@@ -1,0 +1,176 @@
+extends SceneTree
+
+const Run := preload("res://arcade/run.gd")
+const FRAME := 1.0 / 60.0
+var failed := false
+
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		failed = true
+		printerr(message)
+
+
+func _sample_traffic(seed_value: int) -> Array:
+	var run := Run.new()
+	run.start(seed_value)
+	var seen := {}
+	var encounters := []
+	var changing_lane := false
+	for tick in 3600:
+		for i in range(run.traffic.size() - 1, -1, -1):
+			var vehicle: Dictionary = run.traffic[i]
+			if not seen.has(vehicle.id):
+				seen[vehicle.id] = true
+				encounters.append([vehicle.type, vehicle.direction, vehicle.variant, vehicle.color_index])
+			if vehicle.type == "car" and absf(vehicle.lane - roundf(vehicle.lane)) > 0.1:
+				changing_lane = true
+			if vehicle.z < 8.0:
+				run.traffic.remove_at(i)
+		for prop in run.objects:
+			prop.passed = true
+		run.step(0.1, 0.0, false)
+	_check(changing_lane, "Au moins une voiture change réellement de voie sur le parcours")
+	return encounters
+
+
+func _test_generation() -> void:
+	var encounters := _sample_traffic(41)
+	_check(encounters == _sample_traffic(41), "La même graine reproduit le trafic")
+	var directions := {}
+	var shapes := {}
+	var colors := {}
+	var buses := 0
+	for vehicle: Array in encounters:
+		if vehicle[0] == "bus":
+			buses += 1
+			_check(vehicle[1] == -1, "Le bus de trafic arrive en face")
+		else:
+			directions[vehicle[1]] = true
+			shapes[vehicle[2]] = true
+			colors[vehicle[3]] = true
+	_check(buses > 0 and directions.size() == 2 and shapes.size() >= 2 and colors.size() >= 3,
+		"Le trafic généré comprend bus, deux sens, plusieurs silhouettes et couleurs")
+
+
+func _car_impact(speed: float, direction: int, rocket: bool, grace: bool) -> float:
+	var run := Run.new()
+	run.start(27)
+	run.objects.clear()
+	run.traffic.clear()
+	run.speed = speed
+	run.rocket_remaining = 100.0 if rocket else 0.0
+	run.rocket_grace = 2.0 if grace else 0.0
+	run.boost = 1.0
+	var car: Dictionary = run._traffic.add_vehicle("car", direction, run.lane_x, 1.0)
+	var start_lane: float = car.lane
+	var hits := []
+	run.event_happened.connect(func(kind: String, _points: int):
+		if kind == "car_hit": hits.append(kind))
+	for tick in 120:
+		run.step(FRAME, 0, false)
+	_check(hits.size() == 1 and run.health == (3 if rocket or grace else 2),
+		"Un seul accrochage et le bon nombre de cœurs à %.0f km/h" % speed)
+	return absf(car.lane - start_lane) * Run.LANE_WIDTH
+
+
+func _test_passing() -> void:
+	var run := Run.new()
+	run.start(27)
+	run.speed = Run.ROCKET_SPEED
+	run.rocket_remaining = 150.0
+	var other := run._traffic.add_vehicle("bus", -1, -1.0, 11.0)
+	run.step(0.2, 0, false)
+	_check(other.z < -5.0 and run.phase == "driving" and run.health == 3,
+		"Un bus croisé dans la voie voisine laisse la course se poursuivre")
+
+
+func _test_scene() -> void:
+	var temp := OS.get_temp_dir().path_join("bs4-traffic-%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(temp)
+	var arcade = load("res://arcade.tscn").instantiate()
+	arcade.storage_dir = temp
+	root.add_child(arcade)
+	arcade.set_physics_process(false)
+	arcade.get_node("%Primary").pressed.emit()
+	var road = arcade.get_node("Road")
+	var run: Run = arcade.run
+	run.start(27)
+	run.objects.clear()
+	run.traffic.clear()
+	var car: Dictionary = run._traffic.add_vehicle("car", 1, 1.0, 12.0)
+	var bus: Dictionary = run._traffic.add_vehicle("bus", -1, -1.0, 20.0)
+	road.render_run(run)
+	var model: MeshInstance3D = road._traffic._vehicles[car.id]
+	var other: Node3D = road._traffic._vehicles[bus.id]
+	_check(model.basis.z.dot(other.basis.z) < -0.9, "Les modèles se présentent dans les deux sens")
+	var head := model.get_surface_override_material(2) as StandardMaterial3D
+	var tail := model.get_surface_override_material(3) as StandardMaterial3D
+	var front_beam: SpotLight3D = other.get_node("Headlights")
+	_check(is_zero_approx(head.emission_energy_multiplier) and is_zero_approx(tail.emission_energy_multiplier),
+		"Les feux du trafic sont éteints en journée")
+	_check(not front_beam.visible, "Le faisceau du bus de trafic est éteint le jour")
+	run.lap = 4
+	run.lap_progress = 0.4
+	road.render_run(run)
+	_check(head.emission_energy_multiplier > 0 and tail.emission_energy_multiplier > 0,
+		"Les feux avant et arrière s’allument la nuit")
+	_check(front_beam.visible and front_beam.light_energy > 0, "Les phares du bus éclairent la chaussée la nuit")
+	run.traffic.clear()
+	run._traffic.add_vehicle("bus", -1, run.lane_x, 11.0)
+	run.speed = Run.ROCKET_SPEED
+	run.rocket_remaining = 250.0
+	arcade._physics_process(0.2)
+	_check(run.phase == "crashing" and run.health == 0 and not run.finished, "Un choc frontal à 300 km/h déclenche la fin animée")
+	_check(arcade.get_node("%Notice").text.contains("frontal"), "Le HUD annonce le choc frontal")
+	arcade.get_node("%Pause").pressed.emit()
+	var paused := run.crash_progress
+	arcade._physics_process(0.2)
+	_check(run.crash_progress == paused and not arcade.get_node("%EndRun").visible, "La pause fige le vol plané")
+	arcade.get_node("%Primary").pressed.emit()
+	var high := 0.0
+	var final_score := run.score
+	for tick in 300:
+		arcade._physics_process(FRAME)
+		var altitude: float = road._stage.coach.position.y
+		if high <= 2.0 and altitude > 2.0:
+			road.set_reduced_motion(true)
+			road.render_run(run)
+			_check(road._stage.coach.position.y < 1.0, "Les animations réduites gardent le bus près du sol")
+			road.set_reduced_motion(false)
+		high = maxf(high, altitude)
+		if run.finished:
+			break
+	_check(high > 2.0 and run.score == final_score, "Le bus décolle et le score reste figé")
+	_check(run.finished and arcade.get_node("%Primary").text == "Rejouer", "Les résultats suivent l’atterrissage")
+	arcade.get_node("%Primary").pressed.emit()
+	_check(run.health == 3 and is_zero_approx(run.crash_progress), "Rejouer réinitialise l’accident")
+	run.start(27)
+	run.health = 1
+	run._traffic.add_vehicle("car", -1, run.lane_x, 1.0)
+	arcade._physics_process(FRAME)
+	_check(run.phase == "stopping" and run.health == 0, "Le dernier cœur perdu sur une voiture termine la course")
+	arcade.free()
+	await create_timer(0.35).timeout
+	for filename in DirAccess.get_files_at(temp):
+		DirAccess.remove_absolute(temp.path_join(filename))
+	DirAccess.remove_absolute(temp)
+
+
+func _test() -> void:
+	_test_generation()
+	_test_passing()
+	var slow := _car_impact(30.0, 1, false, false)
+	var fast := _car_impact(130.0, -1, false, false)
+	var rocket := _car_impact(300.0, 1, true, false)
+	_car_impact(60.0, -1, false, true)
+	_check(slow > 0.0 and slow < Run.LANE_WIDTH and fast > Run.LANE_WIDTH and rocket > fast,
+		"La projection croît avec la vitesse (%.2f, %.2f et %.2f m)" % [slow, fast, rocket])
+	await _test_scene()
+	if not failed:
+		print("Trafic, accrochages, protection fusée, phares et fin de course vérifiés.")
+	quit(int(failed))

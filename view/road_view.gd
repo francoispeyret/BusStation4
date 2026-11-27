@@ -5,12 +5,14 @@ const Section = preload("res://view/biomes/road_section.gd")
 const Biomes = preload("res://view/biomes/terrain.gd")
 const Stage = preload("res://view/coach_stage.gd")
 const Effects = preload("res://view/arcade_effects.gd")
+const TrafficView = preload("res://view/traffic_view.gd")
 const CHUNKS_AHEAD := [3, 4, 5, 7]
 const PAINT := preload("res://view/biomes/course_paint.tres")
 
 var _props := Props.new()
 var _stage := Stage.new()
 var _effects := Effects.new()
+var _traffic := TrafficView.new()
 var _road_paint := PAINT.duplicate() as ShaderMaterial
 var _shadow_receivers: Array[ShaderMaterial] = []
 var _skylines: Array[MeshInstance3D] = []
@@ -44,6 +46,7 @@ func _ready() -> void:
 	_shadow_receivers.append(_road_paint)
 	add_child(_stage)
 	add_child(_effects)
+	add_child(_traffic)
 	var backdrop := PAINT.duplicate() as ShaderMaterial
 	backdrop.set_shader_parameter("curvature", 0.00095 * 0.64)
 	for angle: float in [0.0, PI * 0.5, PI]:
@@ -72,6 +75,7 @@ func render_run(run, showroom := false) -> void:
 	if _course_id != run.get_instance_id() or _sequence != run.sequence:
 		_course_id = run.get_instance_id()
 		_sequence = run.sequence
+		_traffic.clear()
 		_discard_next_section()
 		for section in _chunks.values():
 			remove_child(section)
@@ -106,6 +110,7 @@ func render_run(run, showroom := false) -> void:
 		_skylines[i].visible = run.intro_progress < 1
 		_skylines[i].position.y = -15 - 84 * settle * settle
 	_update_props(run)
+	_traffic.render_run(run, _stage.camera, _stage.night)
 	_effects.render_run(run, _stage.coach, _stage.model, Biomes.shoulder_color_at.bind(run), showroom, _stage.night)
 
 func _stream_chunks(run, first: int, last: int) -> void:

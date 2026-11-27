@@ -43,6 +43,7 @@ Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Go
 - Les phases `starting`, `driving`, `stopping` appartiennent à la course. Les écrans de pause et de résultats appartiennent au contrôleur. Au troisième cœur perdu ou à la demande d’arrêt, `end_run()` amorce le freinage. Afficher les résultats lorsque `run.finished` devient vrai. Le départ cinématique dure 3,2 s et le réglage d’animations réduites permet de le passer.
 - Le trafic et les paysages ont chacun leur générateur pseudo-aléatoire 32 bits. Le rendu peut appeler `biome_for_lap()` plusieurs tours à l’avance sans modifier les vagues d’obstacles. Une partie commence dans les Collines, la première borne mène à un autre paysage, puis les répétitions sont possibles. Le panneau et le sol se déterminent à la position de la borne.
 - Pour un nouvel obstacle ou bonus, suivre la chaîne dans `run.gd` depuis la génération jusqu’à `_check_contact`, `_encounter` et `event_happened(kind, points)`. Vérifier l’empreinte, le modèle dans `road_props.gd` et les consommateurs du signal dans `arcade.gd` et l’audio. Par exemple, l’objet `ramp` émet l’événement `jump`.
+- Les véhicules de `run.traffic` avancent dans `arcade/traffic.gd` avec leur propre générateur. Leur position Z est relative au joueur, leur vitesse est en m/s et `direction` vaut +1 ou −1. Le rendu dans `view/traffic_view.gd` suit ces positions. Un choc frontal déclenche la phase `crashing` dont `crash_progress` pilote le vol du bus jusqu’aux résultats.
 
 ## Rendu et ressources
 
@@ -73,6 +74,7 @@ Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le 
 | `effects_audio.gd` | Matériaux recevant l’ombre du bus, impacts, projections, propulsion, synthèse et arrêt audio. |
 | `benchmark.gd` | Étapes, fusée de nuit et statistiques d’images hors pause. |
 | `bus_stops.gd` | Demande d’arrêt au clavier, manœuvre automatique, embarquement, sons et bonus. |
+| `traffic.gd` | Circulation dans les deux sens, changements de voie, phares, projection des voitures, perte de cœur, protection fusée et vol plané de fin de course. |
 
 **Comparaison avec BS3.** Les deux oracles JavaScript exécutent le jeu web de référence avec Node.js disponible sous le nom `node` dans le `PATH`. Ils attendent cette disposition sur disque, avec les répertoires BS3 au même niveau que le projet Godot.
 

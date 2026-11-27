@@ -34,6 +34,7 @@ func _drive_to(z: float) -> void:
 	for tick in 1800:
 		if run.road_z >= z or failed:
 			break
+		run.traffic.clear()
 		for object in run.objects:
 			var absolute_z: float = run.road_z + object.z
 			var offset := absolute_z - Road.stop_z(Road.lap_at_z(absolute_z))

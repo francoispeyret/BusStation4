@@ -18,7 +18,7 @@ var _motor_gain := 0.0
 var _sample_time := -1.0
 var _shutdown_pitch := 0.0
 var _shutdown_gain := 0.0
-var _air_brake_played := false
+var _finish_cue_played := false
 
 func _ready() -> void:
 	for player in [motor, rocket, cue, _tones]:
@@ -37,7 +37,7 @@ func start_run(initial_speed := 48.0) -> void:
 	_motor_gain = 0.25 * 0.65
 	_sample_time = -1.0
 	_shutdown_pitch = 0.0
-	_air_brake_played = false
+	_finish_cue_played = false
 	motor.volume_db = linear_to_db(MASTER_GAIN * _motor_gain)
 	motor.pitch_scale = 1.0
 	motor.play()
@@ -50,6 +50,10 @@ func play_cue(stream: AudioStream) -> void:
 	cue.play()
 
 func effect(kind: String) -> void:
+	if kind == "bus_crash":
+		motor.stop()
+		rocket.stop()
+		cue.stop()
 	if kind == "jump":
 		play_cue(RAMP)
 	elif kind == "stop_arrived":
@@ -69,11 +73,16 @@ func finish_run() -> void:
 	motor.stop()
 	rocket.stop()
 	_tones.stop()
-	if not _air_brake_played:
+	if not _finish_cue_played:
 		play_cue(AIR_BRAKE)
-		_air_brake_played = true
+		_finish_cue_played = true
 
 func update_run(run, braking: bool, dt: float) -> void:
+	if run.phase == "crashing":
+		if not _finish_cue_played and run.crash_progress >= run.CRASH_TOUCHDOWN:
+			play_cue(RAMP)
+			_finish_cue_played = true
+		return
 	if run.phase == "stopping":
 		_shutdown(run.stop_progress)
 		return
@@ -108,7 +117,7 @@ func _shutdown(progress: float) -> void:
 	if remaining > 0.0:
 		motor.pitch_scale = lerpf(0.32, _shutdown_pitch, remaining)
 		motor.volume_db = linear_to_db(MASTER_GAIN * _shutdown_gain * remaining)
-	elif not _air_brake_played:
+	elif not _finish_cue_played:
 		motor.stop()
 		play_cue(AIR_BRAKE)
-		_air_brake_played = true
+		_finish_cue_played = true

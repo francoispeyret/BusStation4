@@ -159,11 +159,46 @@ func _pose(run) -> void:
 			pitch -= atan((front - rear) / 3.1)
 			break
 	coach.position = Vector3(x, up, 0)
+	coach.scale = Vector3.ONE
 	coach.rotation = Vector3(-pitch, -(angle + run.heading + run.spin_angle), roll)
+	if run.phase == "crashing":
+		_pose_crash(run)
 	for i in wheels.size():
 		var axle: Dictionary = model.wheels[i]
 		var steer: float = run.steer * 0.28 / (1 + absf(run.speed) / 72) if axle.front else 0.0
 		wheels[i].rotation = Vector3(-fmod(d / float(axle.radius), TAU), -steer, 0)
+
+func _pose_crash(run: Run) -> void:
+	var t := run.crash_progress
+	var launch := clampf((t - 0.04) / (Run.CRASH_TOUCHDOWN - 0.04), 0, 1)
+	var hop := clampf((t - Run.CRASH_TOUCHDOWN) / 0.19, 0, 1)
+	var skip := clampf((t - Run.CRASH_TOUCHDOWN - 0.19) / 0.105, 0, 1)
+	var flight := 4.0 * launch * (1.0 - launch)
+	var hop_arc := 4.0 * hop * (1.0 - hop)
+	var skip_arc := 4.0 * skip * (1.0 - skip)
+	var slide := 1.0 - pow(1.0 - launch, 1.45)
+	var side := run.crash_side
+	var road_frame := Basis(Vector3.UP, -atan(Road.road_slope(run.road_z)))
+	var entry := run.crash_entry_height * (1.0 - launch)
+	if reduced_motion:
+		coach.position += road_frame * Vector3(side * slide * 0.65, entry + 0.50 * flight, slide)
+		coach.rotate_object_local(Vector3.BACK, side * 0.08 * flight)
+		return
+
+	# Le car décrit un tonneau autour du milieu de la caisse, puis ricoche sur ses roues.
+	var travel := 12.0 * slide + 1.8 * hop + 0.55 * skip
+	var lift := entry + 7.25 * flight + 1.45 * hop_arc + 0.42 * skip_arc
+	var drift := side * (3.8 * slide + 0.65 * hop + 0.20 * skip)
+	var belly := Vector3.UP * float(model.height) * 0.48
+	var pivot := coach.transform * belly + road_frame * Vector3(drift, lift, -travel)
+	var yaw := side * (0.55 * slide + 0.16 * hop)
+	var nose := 0.46 * sin(TAU * launch) + 0.16 * sin(TAU * hop)
+	var bank := side * (TAU * smoothstep(0, 1, launch) - 0.22 * hop_arc + 0.08 * skip_arc)
+	coach.basis *= Basis.from_euler(Vector3(nose, yaw, bank))
+	coach.position = pivot - coach.basis * belly
+	var squash := sin(PI * clampf(t / 0.045, 0, 1)) * 0.14
+	squash += sin(PI * clampf((t - Run.CRASH_TOUCHDOWN) / 0.055, 0, 1)) * 0.19
+	coach.scale_object_local(Vector3(1.0 + squash * 0.38, 1.0 - squash, 1.0 + squash * 0.38))
 
 func _frame() -> void:
 	var run := _framed_run
@@ -212,3 +247,12 @@ func _frame() -> void:
 	var facing := Vector3(sin(angle), 0, -cos(angle))
 	camera.position = pivot - facing * radius + Vector3.UP * (aim + tan(pitch) * radius)
 	camera.look_at(camera.position + facing - Vector3.UP * tan(pitch))
+	if run.phase == "crashing" and not reduced_motion:
+		var blend := smoothstep(0, 0.28, run.crash_progress)
+		var belly := coach.transform * (Vector3.UP * float(model.height) * 0.48)
+		var right := forward.cross(Vector3.UP)
+		var eye := belly - forward * (14.0 * scale_factor) - right * run.crash_side * 4.8
+		eye.y = 8.8 * scale_factor + belly.y * 0.32
+		camera.position = camera.position.lerp(eye, blend)
+		var sight := Basis.looking_at(camera.position.direction_to(belly))
+		camera.quaternion = camera.quaternion.slerp(sight.get_rotation_quaternion(), blend)

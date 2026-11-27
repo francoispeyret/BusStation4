@@ -72,6 +72,7 @@ func _initialize() -> void:
 		_check(staged.population._animated.size() == section.population._animated.size(), "Même population sur la section préparée")
 	staged.free()
 	for tick in 16000:
+		run.traffic.clear()
 		for prop in run.objects: prop.passed = true
 		run.step(1.0 / 60.0, 0, false)
 		if run.road_z >= marker: break

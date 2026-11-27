@@ -1,0 +1,110 @@
+extends Node3D
+
+const Car := preload("res://view/traffic_car.gd")
+const Road := preload("res://arcade/road.gd")
+const Biomes := preload("res://view/biomes/terrain.gd")
+const FLEET := preload("res://view/arcade_meshes.res")
+
+var _vehicles := {}
+var _cars: Array[Mesh] = []
+var _paints: Array[StandardMaterial3D] = []
+var _trim := StandardMaterial3D.new()
+var _headlights := StandardMaterial3D.new()
+var _taillights := StandardMaterial3D.new()
+
+func _init() -> void:
+	name = "Traffic"
+	for variant in Car.PROFILES.size():
+		_cars.append(Car.new().build(variant))
+	for color in Car.PALETTE:
+		var paint := StandardMaterial3D.new()
+		paint.albedo_color = color
+		paint.roughness = 0.55
+		_paints.append(paint)
+	_trim.vertex_color_use_as_albedo = true
+	_trim.vertex_color_is_srgb = true
+	for lens in [_headlights, _taillights]:
+		lens.albedo_color = Color("#fff2c3") if lens == _headlights else Color("#ed5245")
+		lens.emission = lens.albedo_color
+		lens.emission_enabled = true
+		lens.emission_energy_multiplier = 0.0
+		lens.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+func clear() -> void:
+	for node: MeshInstance3D in _vehicles.values():
+		remove_child(node)
+		node.queue_free()
+	_vehicles.clear()
+
+func render_run(run, camera: Camera3D, night: float) -> void:
+	_headlights.emission_energy_multiplier = 1.7 * night
+	_taillights.emission_energy_multiplier = 1.1 * night
+	var seen := {}
+	for vehicle: Dictionary in run.traffic:
+		var id: int = vehicle.id
+		var node: MeshInstance3D = _vehicles.get(id)
+		if not node:
+			node = _make_bus(vehicle.variant) if vehicle.type == "bus" else _make_car(vehicle.variant, vehicle.color_index)
+			add_child(node)
+			_vehicles[id] = node
+		var z: float = run.road_z + vehicle.z
+		var offset: float = vehicle.lane * Road.LANE_WIDTH
+		var ground := Biomes.height_at(offset, z, run) if absf(offset) > Road.DRIVABLE_HALF_WIDTH else 0.0
+		node.position = Vector3(Road.road_x(z) + offset, ground + vehicle.get("height", 0.0), -vehicle.z)
+		node.position.y += Biomes.ground_bend(node.position, camera)
+		var yaw := -atan(Road.road_slope(z)) - float(vehicle.get("yaw", 0.0))
+		node.rotation = Vector3(vehicle.get("pitch", 0.0), yaw + (PI if vehicle.direction < 0 else 0.0), vehicle.get("roll", 0.0))
+		var light: SpotLight3D = node.get_node("Headlights")
+		# Un seul faisceau par paire de phares, limité au voisinage de la caméra.
+		light.light_energy = 2.4 * night
+		light.visible = night > 0.01 and camera.global_position.distance_squared_to(node.position) < 65.0 * 65.0
+		seen[id] = true
+	for id: int in _vehicles.keys():
+		if not seen.has(id):
+			_vehicles[id].queue_free()
+			_vehicles.erase(id)
+
+func _make_car(variant_index: int, color_index: int) -> MeshInstance3D:
+	var variant := posmod(variant_index, _cars.size())
+	var car := MeshInstance3D.new()
+	car.mesh = _cars[variant]
+	car.set_surface_override_material(Car.BODY, _paints[posmod(color_index, _paints.size())])
+	car.set_surface_override_material(Car.TRIM, _trim)
+	car.set_surface_override_material(Car.HEADLIGHTS, _headlights)
+	car.set_surface_override_material(Car.TAILLIGHTS, _taillights)
+	var profile: Array = Car.PROFILES[variant]
+	car.scale.z = 1.95 / float(profile[0])
+	_add_headlights(car, float(profile[1]) - 0.20, float(profile[0]))
+	return car
+
+func _make_bus(variant: int) -> MeshInstance3D:
+	var fleet: Array = FLEET.get_meta("fleet")
+	var model: Dictionary = fleet[posmod(variant, fleet.size())]
+	var bus := MeshInstance3D.new()
+	bus.mesh = FLEET.get_item_mesh(FLEET.find_item_by_name(model.id))
+	for i in bus.mesh.get_surface_count():
+		var lens: int = bus.mesh.surface_get_material(i).get_meta("lens", 0)
+		if lens == 1 or lens == 2:
+			bus.set_surface_override_material(i, _headlights if lens == 1 else _taillights)
+	for axle: Dictionary in model.wheels:
+		var wheel := MeshInstance3D.new()
+		wheel.mesh = FLEET.get_item_mesh(FLEET.find_item_by_name(axle.key))
+		wheel.position = Vector3(axle.x, axle.y, -axle.z)
+		bus.add_child(wheel)
+	bus.scale = Vector3(2.32 / model.width, 3.05 / model.height, 6.40 / model.length)
+	_add_headlights(bus, model.headlamp[1], model.headlamp[2])
+	return bus
+
+func _add_headlights(vehicle: MeshInstance3D, height: float, front: float) -> void:
+	var light := SpotLight3D.new()
+	light.name = "Headlights"
+	light.light_color = Color("#ffe6b5")
+	light.spot_range = 28.0
+	light.spot_angle = 25.0
+	light.spot_attenuation = 0.65
+	light.rotation.x = deg_to_rad(-6.0)
+	light.position = Vector3(0, height, -front - 0.08)
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 45.0
+	light.distance_fade_length = 20.0
+	vehicle.add_child(light)
