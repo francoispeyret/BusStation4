@@ -5,6 +5,9 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 // La projection et les passes d'ombres doivent utiliser la même caméra de jeu.
 uniform float curvature = 0.00095;
 uniform bool luminous = false;
+global uniform vec4 landscape_haze;
+// Début du voile et longueur d’atténuation, en mètres depuis la caméra.
+global uniform vec2 landscape_haze_distances;
 varying vec3 world_position;
 
 void vertex() {
@@ -23,4 +26,7 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	ALBEDO = luminous ? vec3(0.0) : paint * (1.0 - coach_shade(world_position, SCREEN_UV));
 	EMISSION = luminous ? paint : vec3(0.0);
+	float beyond = max(0.0, length(VERTEX) - landscape_haze_distances.x);
+	float haze = landscape_haze.a * (1.0 - exp(-beyond / landscape_haze_distances.y));
+	FOG = vec4(landscape_haze.rgb, haze);
 }

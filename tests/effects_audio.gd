@@ -20,8 +20,25 @@ func _check(value: bool, label: String) -> void:
 
 func _test_daylight(stage: Stage, run: Run) -> void:
 	var daylight := stage.daylight
+	var environment := daylight.environment
+	var ambient_colors: Array[Color] = []
+	var fog_colors: Array[Color] = []
+	run.lap_progress = 0.5
+	for biome: String in Run.BIOMES:
+		run.set_route([biome])
+		daylight.sample(run)
+		_check(environment.ambient_light_color not in ambient_colors, "Teinte d’ambiance propre au biome " + biome)
+		_check(environment.fog_light_color not in fog_colors, "Teinte du voile propre au biome " + biome)
+		_check(environment.fog_density > 0.0 and environment.fog_density <= 0.140001, "Voile lointain léger en " + biome)
+		ambient_colors.append(environment.ambient_light_color)
+		fog_colors.append(environment.fog_light_color)
+	_check(environment.fog_enabled and environment.fog_mode == Environment.FOG_MODE_DEPTH
+		and is_equal_approx(environment.fog_depth_begin, 80.0), "Les matériaux standard gardent les 80 premiers mètres dégagés")
+
+	run.set_route(["desert", "forest", "snow", "village", "hills"])
 	for lap in range(1, 5):
 		run.lap = lap
+		run.biome = run.biome_for_lap(lap)
 		run.lap_progress = 0.25
 		daylight.sample(run)
 		var early: Color = daylight.sky_paint.get_shader_parameter("horizon")
@@ -35,12 +52,18 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		var horizon: Color = daylight.sky_paint.get_shader_parameter("horizon")
 		var direction := daylight.sun.basis.z
 		var night := daylight.night
+		var ambient := environment.ambient_light_color
+		var fog_color := environment.fog_light_color
+		var density := environment.fog_density
 		run.lap += 1
+		run.biome = run.biome_for_lap(run.lap)
 		run.lap_progress = 0.0
 		daylight.sample(run)
 		_check(horizon.is_equal_approx(daylight.sky_paint.get_shader_parameter("horizon"))
 			and direction.is_equal_approx(daylight.sun.basis.z) and is_equal_approx(night, daylight.night),
 			"Le ciel, la lumière et les phares se raccordent entre les tours %d et %d" % [lap, lap + 1])
+		_check(ambient.is_equal_approx(environment.ambient_light_color) and fog_color.is_equal_approx(environment.fog_light_color)
+			and is_equal_approx(density, environment.fog_density), "Le voile et l’ambiance se raccordent à la borne du tour %d" % run.lap)
 
 func _test_weather(stage: Stage, run: Run) -> void:
 	var daylight := stage.daylight
@@ -76,7 +99,12 @@ func _test_weather(stage: Stage, run: Run) -> void:
 
 	run.lap = wet_lap
 	run.lap_progress = wet_progress
+	var forest_route: Array[String] = []
+	forest_route.resize(wet_lap + 1)
+	forest_route.fill("forest")
+	run.set_route(forest_route)
 	stage.render_run(run)
+	var wet_density := daylight.environment.fog_density
 	_check(stage.rain.visible, "Les gouttes sont visibles pendant l’orage")
 	var strike := Vector2.ZERO
 	for frame in 1800:
@@ -104,10 +132,12 @@ func _test_weather(stage: Stage, run: Run) -> void:
 		other.lap = wet_lap
 		other.lap_progress = wet_progress
 		other.time = run.time
+		other.set_route(forest_route)
 		stage.render_run(other)
 		if not stage.rain.visible:
 			break
 	_check(not stage.rain.visible, "Une autre graine peut donner du beau temps à la même position")
+	_check(is_equal_approx(daylight.environment.fog_density, wet_density), "La forêt garde la même densité de voile sous l’orage et par temps clair")
 	stage.render_run(run)
 	_check(stage.rain.visible and is_equal_approx(daylight.sky_paint.get_shader_parameter("flash"), strike.x)
 		and is_equal_approx(daylight.sky_paint.get_shader_parameter("bolt"), strike.y), "Revenir à la course restaure la pluie et le même éclair")

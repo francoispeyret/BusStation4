@@ -3,6 +3,20 @@ extends WorldEnvironment
 const Run := preload("res://arcade/run.gd")
 const CYCLE_LAPS := 4
 const STRIKE_INTERVAL := 7.0
+const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
+
+# RVB : teinte de la lumière locale. Alpha : opacité maximale du voile lointain.
+const ATMOSPHERES: Dictionary[String, Color] = {
+	"hills":   Color(0.81, 0.89, 0.71, 0.08),
+	"village": Color(0.99, 0.84, 0.69, 0.07),
+	"forest":  Color(0.59, 0.82, 0.69, 0.14),
+	"mesa":    Color(0.98, 0.70, 0.56, 0.11),
+	"desert":  Color(1.00, 0.84, 0.59, 0.09),
+	"beach":   Color(0.65, 0.90, 0.87, 0.10),
+	"bridge":  Color(0.68, 0.82, 0.92, 0.08),
+	"city":    Color(0.79, 0.76, 0.89, 0.06),
+	"snow":    Color(0.75, 0.88, 1.00, 0.12),
+}
 
 const KEY_TIMES := [0.0, 1.10, 1.88, 2.32, 2.68, 3.16, 3.58, 3.82]
 # Horizon, zénith, lumière ambiante, lumière directe et intensité nocturne.
@@ -43,8 +57,13 @@ func _ready() -> void:
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	environment.ambient_light_energy = 0.72
 	environment.fog_enabled = true
-	environment.fog_density = 0.0016
-	environment.fog_sky_affect = 0.05
+	environment.fog_sky_affect = 0.0
+	# Les matériaux standard approchent l’exponentielle du paysage avec la courbe native.
+	var distances: Vector2 = ProjectSettings.get_setting("shader_globals/landscape_haze_distances").value
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_depth_begin = distances.x
+	environment.fog_depth_end = distances.x + 3.35 * distances.y
+	environment.fog_depth_curve = 0.34
 	sun.directional_shadow_max_distance = 115
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.24
@@ -85,13 +104,30 @@ func sample(run: Run, reduced_motion := false) -> void:
 	var ambient: Color = a[2].lerp(b[2], t)
 	var direct: Color = a[3].lerp(b[3], t)
 	var overcast := Color("#8a9aab").lerp(Color("#485873"), night)
-	environment.ambient_light_color = ambient.lerp(overcast, 0.73 * storm).lerp(Color("#d8e5ff"), 0.30 * flash)
-	environment.fog_light_color = horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
-	environment.fog_density = lerpf(0.0016, 0.0038, storm)
+	var atmosphere := _biome_atmosphere(run)
+	var tint := Color(atmosphere, 1.0)
+	var fill := ambient.lerp(overcast, 0.73 * storm).lerp(Color("#d8e5ff"), 0.30 * flash)
+	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
+	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
+	environment.fog_light_color = air * Color.WHITE.lerp(tint, 0.50)
+	environment.fog_density = atmosphere.a
+	# FOG est mélangé à la lumière en espace linéaire, y compris en GL Compatibility.
+	var fog := environment.fog_light_color.srgb_to_linear()
+	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, atmosphere.a))
 	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash)
 	sun.light_energy = lerpf(0.22, 0.12, night) * (1.0 - 0.62 * storm) + 0.23 * flash
 	var direction := _direction(lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night), lerpf(sun_azimuth, moon_azimuth, night))
 	sun.look_at(sun.global_position - direction)
+
+static func _biome_atmosphere(run: Run) -> Color:
+	var current := ATMOSPHERES[run.biome_for_lap(run.lap)]
+	if run.lap > 1 and run.lap_progress < BIOME_BLEND:
+		var previous := ATMOSPHERES[run.biome_for_lap(run.lap - 1)]
+		return previous.lerp(current, smoothstep(-BIOME_BLEND, BIOME_BLEND, run.lap_progress))
+	if run.lap_progress > 1.0 - BIOME_BLEND:
+		var following := ATMOSPHERES[run.biome_for_lap(run.lap + 1)]
+		return current.lerp(following, smoothstep(-BIOME_BLEND, BIOME_BLEND, run.lap_progress - 1.0))
+	return current
 
 func _choose_storm(course_seed: int, cycle: int) -> void:
 	_course_seed = course_seed

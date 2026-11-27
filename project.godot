@@ -76,6 +76,14 @@ anti_aliasing/quality/msaa_3d=1
 
 [shader_globals]
 
+landscape_haze={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+landscape_haze_distances={
+"type": "vec2",
+"value": Vector2(80, 120)
+}
 shadow_grain_frame={
 "type": "ivec4",
 "value": Vector4i(1100, 640, 0, 0)
