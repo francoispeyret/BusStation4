@@ -2,9 +2,11 @@
 
 Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res://` et des commandes ci-dessous. Bus Station 4 porte l’arcade solo de Bus Station 3 (BS3) en GDScript. Le jeu, ses dix bus, ses neuf paysages et son classement local fonctionnent avec les ressources fournies.
 
-## Commits Git
+## Worktrees, commits et builds
 
-Chaque modification du projet doit faire l’objet d’un commit Git avant la fin de la tâche.
+- Avant de modifier le projet, créer un worktree Git et une branche dédiés à la tâche. Chaque tâche Codex menée en parallèle utilise son propre worktree, y compris pour les tests et les builds.
+- Chaque modification du projet doit faire l’objet d’un commit Git avant la fin de la tâche.
+- Pour chaque commit, construire les versions Linux, Windows et macOS à partir de ce commit en suivant la section [Régénérer les maillages et exporter](#régénérer-les-maillages-et-exporter). Vérifier les trois exports, puis pousser le commit vers `origin`.
 
 ## Lancer le projet
 
