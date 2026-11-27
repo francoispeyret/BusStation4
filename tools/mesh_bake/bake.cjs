@@ -5,9 +5,10 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const {execFileSync} = require('node:child_process');
+const {addCoaches} = require('./coaches.cjs');
 
 const project = path.resolve(__dirname, '../..');
-const dist = path.resolve(project, '../dist');
+const dist = process.env.BS3_DIST || path.resolve(project, '../dist');
 const context = vm.createContext({window: {}});
 for (const file of ['mesh.js', 'bus-models.js', 'bus-boost.js', 'traffic-cone.js',
   'sky.js', 'biomes/catalog.js', 'biomes/countryside.js', 'biomes/hills.js']) {
@@ -56,6 +57,7 @@ const post = new BusMesh.Mesh();
 post.box(0, 0, 0, 0.16, 0.84, 0.16, '#fff2d7');
 post.box(0, 0.56, -0.085, 0.14, 0.17, 0.035, '#da7352');
 models.post = post;
+addCoaches(BusMesh, models, fleet);
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bus-station-mesh-'));
 try {

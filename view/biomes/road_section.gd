@@ -3,6 +3,7 @@ extends MeshInstance3D
 const Terrain = preload("res://view/biomes/terrain.gd")
 const Road = preload("res://arcade/road.gd")
 const Population = preload("res://view/biomes/population.gd")
+const BusStop = preload("res://view/bus_stop.gd")
 const CHUNK := Population.CHUNK
 const SIGN_OFFSET := Road.DRIVABLE_HALF_WIDTH + 2.85
 const EDGE_COLOR := Color("#f7db8c")
@@ -12,6 +13,7 @@ const RAILS := [[5.46, 6.65, 0.045, "#b5baae"], [6.20, 6.48, 0.08, "#92a7a3"],
 
 var population: Population
 var sign: Node3D
+var bus_stop: BusStop
 var _course
 var _index: int
 var _local: int
@@ -68,6 +70,13 @@ func advance_build(rows := 2) -> bool:
 		sign.position = Vector3(Road.road_x(sign_z) + SIGN_OFFSET, 0, start - sign_z)
 		add_child(sign)
 		return false
+	var stop_lap := Terrain.lap_at(start)
+	var stop_z := Road.stop_z(stop_lap)
+	if not bus_stop and stop_z >= start and stop_z < start + CHUNK:
+		bus_stop = BusStop.new()
+		bus_stop.build(_course, stop_lap, start)
+		add_child(bus_stop)
+		return false
 	population = Population.new()
 	add_child(population)
 	population.build(_course, _index)
@@ -105,10 +114,12 @@ func _append_row(start: int, local: int, run) -> void:
 			var l := -4.94 + i * 1.03
 			_strip(_surface, a, a.lerp(b, 3.45 / 4.0), l, l + 0.62, 0.026, Color("#eee9d8"))
 
-func animate(time: float, camera: Camera3D) -> void:
-	population.animate(time)
+func animate(run, stage) -> void:
+	population.animate(run.time)
 	if sign:
-		sign.position.y = Terrain.ground_bend(sign.global_position, camera)
+		sign.position.y = Terrain.ground_bend(sign.global_position, stage.camera)
+	if bus_stop:
+		bus_stop.animate(run, stage)
 
 func _height_row(z: float, run) -> PackedFloat64Array:
 	var lap := Terrain.lap_at(z)
@@ -136,6 +147,10 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 			x = side * (Road.DRIVABLE_HALF_WIDTH + 0.20)
 			_strip(s, a, b, x - 0.11, x + 0.11, 0.01, Color("#e9ddc8"))
 		if theme == "bridge":
+			# Le quai élargit le tablier sur la rive desservie.
+			var lap := Terrain.lap_at(z)
+			if absf(z - Road.stop_z(lap)) < 6.0 and side == run.stop_side(lap):
+				continue
 			for rail in RAILS:
 				var u: float = side * (rail[0] + Road.LANE_WIDTH)
 				var v: float = side * (rail[1] + Road.LANE_WIDTH)

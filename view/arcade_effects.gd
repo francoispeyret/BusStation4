@@ -3,11 +3,14 @@ extends Node3D
 
 const Props = preload("res://view/road_props.gd")
 const ShoulderSpray = preload("res://view/shoulder_spray.gd")
+const SPARK_COUNT := 384
 var _props := Props.new()
 var _pack := Node3D.new()
 var _motor: MeshInstance3D
 var _plume: MeshInstance3D
-var _trail: MeshInstance3D
+var _sparks := MultiMeshInstance3D.new()
+var _spark_paint := ShaderMaterial.new()
+var reduced_motion := false
 var _glow := MeshInstance3D.new()
 var _glow_paint := ShaderMaterial.new()
 var _prepare_boost := true
@@ -21,8 +24,19 @@ func _ready() -> void:
 	add_child(_pack)
 	_motor = _props.make_prop("rocketMotor")
 	_plume = _props.make_prop("rocketFlame")
-	_trail = _props.make_prop("boostTrail")
-	for attachment in [_motor, _plume, _glow, _trail]:
+	_spark_paint.shader = preload("res://view/boost_sparks.gdshader")
+	_sparks.material_override = _spark_paint
+	_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var streaks := MultiMesh.new()
+	streaks.transform_format = MultiMesh.TRANSFORM_3D
+	streaks.mesh = QuadMesh.new()
+	streaks.instance_count = SPARK_COUNT
+	for i in SPARK_COUNT:
+		streaks.set_instance_transform(i, Transform3D.IDENTITY)
+	_sparks.multimesh = streaks
+	# Les trajectoires calculées dans le shader dépassent le quad d'origine.
+	_sparks.custom_aabb = AABB(Vector3(-4, -2, -0.6), Vector3(8, 6, 9))
+	for attachment in [_motor, _plume, _glow, _sparks]:
 		_pack.add_child(attachment)
 		attachment.hide()
 	_glow_paint.shader = preload("res://view/scenery_shadow.gdshader")
@@ -39,7 +53,7 @@ func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable,
 	if _prepare_boost:
 		_prepare_boost = false
 		if DisplayServer.get_name() != "headless":
-			_warm_boost(coach, model)
+			_warm_boost(coach)
 	visible = not showroom
 	if showroom:
 		return
@@ -56,16 +70,16 @@ func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable,
 		for i in range(_drawn.get(kind, 0), pool.size()):
 			pool[i].hide()
 
-func _warm_boost(coach: Node3D, model: Dictionary) -> void:
+func _warm_boost(coach: Node3D) -> void:
 	# Compatibility compile un matériau à son premier dessin. Ces deux copies
 	# partagent les matériaux du turbo et restent sous la chaussée du garage.
 	var warmup := Node3D.new()
 	coach.add_child(warmup)
 	warmup.position.y = -0.6
-	var trail := _trail.duplicate() as MeshInstance3D
-	warmup.add_child(trail)
-	trail.position.z = -model.taillamp[2] - 0.36
-	trail.show()
+	var sparks := _sparks.duplicate() as MultiMeshInstance3D
+	warmup.add_child(sparks)
+	sparks.position.y = -2.0
+	sparks.show()
 	var halo := (_parts["boostHalo"][0] as MeshInstance3D).duplicate() as MeshInstance3D
 	warmup.add_child(halo)
 	halo.scale = Vector3(1.47, 1.0, 2.88)
@@ -88,9 +102,12 @@ func _propulsion(run, model: Dictionary, night: float) -> void:
 		_plume.scale = Vector3(width, width, length)
 		_glow.position = _motor.position + Vector3.BACK * length * 0.65
 		_glow_paint.set_shader_parameter("rocket_power", (0.87 + 0.13 * pulse) * lerpf(0.38, 1.15, night))
-	_trail.visible = run.boost > 0.0
-	if _trail.visible:
-		_trail.position = Vector3(0, 0.085, tail - 0.36 - 0.16 * sin(t * 16.0))
+	_sparks.visible = run.boost > 0.0
+	if _sparks.visible:
+		_sparks.position = Vector3(0, model.taillamp[1] * 0.52, tail + 0.04)
+		_sparks.multimesh.visible_instance_count = 128 if reduced_motion else SPARK_COUNT
+		_spark_paint.set_shader_parameter("nozzle_spacing", model.taillamp[0] * 0.9)
+		_spark_paint.set_shader_parameter("spark_clock", t)
 
 func _impact(run, hit: Dictionary) -> void:
 	var age: float = run.time - hit.start

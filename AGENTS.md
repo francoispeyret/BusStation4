@@ -1,6 +1,6 @@
 # Guide de développement de Bus Station 4
 
-Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res://` et des commandes ci-dessous. Bus Station 4 porte l’arcade solo de Bus Station 3 (BS3) en GDScript. Le jeu, ses cinq bus, ses neuf paysages et son classement local fonctionnent avec les ressources fournies.
+Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res://` et des commandes ci-dessous. Bus Station 4 porte l’arcade solo de Bus Station 3 (BS3) en GDScript. Le jeu, ses dix bus, ses neuf paysages et son classement local fonctionnent avec les ressources fournies.
 
 ## Lancer le projet
 
@@ -33,6 +33,7 @@ Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Go
 - En course, `arcade.gd::_physics_process` avance la simulation à 60 Hz, puis actualise la vue, le son et le HUD. `Run.step` borne le temps de conduite à 0,2 s par appel et découpe les contacts en sous-pas plafonnés à 1/40 s et à environ 1 m. Ce découpage permet de détecter les obstacles même à 300 km/h.
 - Les distances sont en mètres, `speed` en km/h et `lane_x` en voies de 3,65 m. La simulation avance vers +Z. Un objet à `object.z` mètres devant le bus a pour position longitudinale absolue `run.road_z + object.z` et pour coordonnée Godot `-object.z`. Les impacts mémorisent déjà leur Z absolu.
 - Le score vaut `floor(distance) + bonus`. Seuls les mètres conduits alimentent `distance`. Les tours suivent la **ligne centrale** calculée par `Road.progress_at(road_z)`. Utiliser `Road.z_for_lap(lap)` pour placer une borne. À chaque kilomètre, `Run` change le tour et accorde 250 points.
+- Le point de stationnement du tour se trouve à `Road.stop_z(lap)`. Le premier appui sur le frein dans la zone d’approche engage les phases `pulling_in`, `boarding` et `pulling_out`. Le signal `stop_arrived` déclenche le frein pneumatique. `stop_departed` accorde 300 points et déclenche le klaxon.
 - Les phases `starting`, `driving`, `stopping` appartiennent à la course. Les écrans de pause et de résultats appartiennent au contrôleur. Au troisième cœur perdu ou à la demande d’arrêt, `end_run()` amorce le freinage. Afficher les résultats lorsque `run.finished` devient vrai. Le départ cinématique dure 3,2 s et le réglage d’animations réduites permet de le passer.
 - Le trafic et les paysages ont chacun leur générateur pseudo-aléatoire 32 bits. Le rendu peut appeler `biome_for_lap()` plusieurs tours à l’avance sans modifier les vagues d’obstacles. Une partie commence dans les Collines, la première borne mène à un autre paysage, puis les répétitions sont possibles. Le panneau et le sol se déterminent à la position de la borne.
 - Pour un nouvel obstacle ou bonus, suivre la chaîne dans `run.gd` depuis la génération jusqu’à `_check_contact`, `_encounter` et `event_happened(kind, points)`. Vérifier l’empreinte, le modèle dans `road_props.gd` et les consommateurs du signal dans `arcade.gd` et l’audio. Par exemple, l’objet `ramp` émet l’événement `jump`.
@@ -41,8 +42,9 @@ Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Go
 
 - `RoadView.render_run()` conserve un tronçon de 72 m en préparation au-delà des tronçons visibles. `begin_build()` et `advance_build()` répartissent relief, envoi du maillage, panneau et population sur plusieurs images. Préserver l’équivalence avec `build()`, utilisé quand un changement de position exige une section immédiate. L’identité de `Run` et son compteur `sequence` invalident le décor au redémarrage ou après `set_route()`.
 - Pour faire évoluer un paysage, partir de `Run.BIOMES`, puis de `terrain.gd` pour son nom et son sol. `population.gd` regroupe les décors fixes par modèle dans des `MultiMesh`. Les habitants et les impacts suivent `run.time`. Vérifier les deux côtés d’une borne, où un même tronçon peut contenir deux paysages.
-- Les palettes matin, journée, soir et nuit se raccordent sur les 60 derniers mètres du tour en conduite. Les ombres du bus et du décor partagent le grain de `view/shadow_grain.gdshaderinc`. Le paramètre global `shadow_grain_frame` relie `project.godot` à `road_view.gd`, qui lui transmet la taille de sortie après étirement et le compteur d’images avant le dessin. Pour modifier ce grain, vérifier le rendu à 1× et 2×.
-- La métadonnée `fleet` de `view/arcade_meshes.res` alimente le garage et le montage des roues et des phares. Si un bus change, synchroniser son identifiant et sa géométrie avec la fabrique BS3, le convertisseur et `CabinetStore.COACHES`. Les dimensions de collision communes se trouvent dans `run.gd`.
+- La lumière évolue en continu sur quatre tours, du matin à la nuit puis à l’aube suivante. Chaque cycle a une chance sur six de contenir un orage. Sa position dépend de la graine de course et du numéro du cycle. La pluie et les éclairs suivent `run.time` pour respecter la pause.
+- Les ombres du bus et du décor partagent le grain de `view/shadow_grain.gdshaderinc`. Le paramètre global `shadow_grain_frame` relie `project.godot` à `road_view.gd`, qui lui transmet la taille de sortie après étirement et le compteur d’images avant le dessin. Pour modifier ce grain, vérifier le rendu à 1× et 2×.
+- La métadonnée `fleet` de `view/arcade_meshes.res` alimente le garage et le montage des roues et des phares. Les cinq modèles d’origine viennent de la fabrique BS3. Les suivants sont assemblés par `tools/mesh_bake/coaches.cjs`. Pour ajouter un bus, déclarer son identifiant dans `CabinetStore.COACHES` et régénérer la bibliothèque. Les dimensions de collision communes se trouvent dans `run.gd`.
 - Les fichiers `.res` livrés sont des ressources de jeu. Les fichiers `.uid` et `.import` accompagnent leurs sources. Godot régénère le cache `.godot/`. Les marqueurs `.gdignore` dans `build/` et dans les dossiers des convertisseurs écartent ces contenus de l’import.
 
 ## Entrées, stockage et benchmark
@@ -55,7 +57,7 @@ Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Go
 
 ## Choisir les tests
 
-Après l’import, les cinq tests Godot ci-dessous sont autonomes. Pour vérifier le parcours joueur, exécuter `"$GODOT_BIN" --headless --script res://tests/scene_smoke.gd`. Pour une modification ciblée, remplacer `scene_smoke.gd` par le script correspondant.
+Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le parcours joueur, exécuter `"$GODOT_BIN" --headless --script res://tests/scene_smoke.gd`. Pour une modification ciblée, remplacer `scene_smoke.gd` par le script correspondant.
 
 | Script | Ce qu’il vérifie |
 | --- | --- |
@@ -64,6 +66,7 @@ Après l’import, les cinq tests Godot ci-dessous sont autonomes. Pour vérifie
 | `cabinet_options.gd` | Réglages graphiques et sonores, relecture, classement, fichier illisible et stockage indisponible. |
 | `effects_audio.gd` | Matériaux recevant l’ombre du bus, impacts, projections, propulsion, synthèse et arrêt audio. |
 | `benchmark.gd` | Étapes, fusée de nuit et statistiques d’images hors pause. |
+| `bus_stops.gd` | Demande d’arrêt au clavier, manœuvre automatique, embarquement, sons et bonus. |
 
 **Comparaison avec BS3.** Les deux oracles JavaScript exécutent le jeu web de référence avec Node.js disponible sous le nom `node` dans le `PATH`. Ils attendent cette disposition sur disque, avec les répertoires BS3 au même niveau que le projet Godot.
 
@@ -83,13 +86,13 @@ Si les deux jeux sont dans des dossiers séparés, placer une copie temporaire d
 
 `parity.gd` compare l’état **et la suite des événements** avec BS3 sur sept scénarios et 64 points de contrôle. Son pas de 1/64 s est représentable exactement dans les deux moteurs. `landscapes.gd` compare 576 échantillons de terrain et 36 sections animées, puis vérifie le franchissement de la première borne et la préparation du décor à 300 km/h et 30 images/s.
 
-Pour expliquer un écart, partir du premier champ ou événement signalé. Dans le `dist/` de BS3, les références de conduite sont `drive.js`, `bus-handling.js` et `bus-boost.js`. Pour le terrain et les habitants, consulter `biomes/route.js` et la définition du paysage concerné. Les fabriques de la flotte se trouvent dans `bus-models.js`.
+Pour expliquer un écart, partir du premier champ ou événement signalé. Dans le `dist/` de BS3, les références de conduite sont `drive.js`, `bus-handling.js` et `bus-boost.js`. Pour le terrain et les habitants, consulter `biomes/route.js` et la définition du paysage concerné. Les fabriques de la flotte d’origine se trouvent dans `bus-models.js`.
 
 **Test graphique.** Lancer `"$GODOT_BIN" --script res://tests/shadow_grain.gd` avec une fenêtre et un GPU. Il compare les pixels d’images successives à 1× et 2× et exige que le bitume éclairé reste stable. Pour examiner une saccade, mesurer aussi le premier panneau et la première propulsion sur le moteur Compatibility.
 
 ## Régénérer les maillages et exporter
 
-Régénérer la bibliothèque concernée lorsque ses fabriques changent. Depuis la disposition BS3 ci-dessus, les convertisseurs Node appellent Godot via `GODOT_BIN` et écrivent directement dans la destination indiquée.
+Régénérer la bibliothèque concernée lorsque ses fabriques changent. Depuis la disposition BS3 ci-dessus, les convertisseurs Node appellent Godot via `GODOT_BIN` et écrivent directement dans la destination indiquée. Pour la flotte, `BS3_DIST` permet aussi d’indiquer le chemin du dossier `dist/` de BS3.
 
 | Commande | Ressource produite |
 | --- | --- |
@@ -112,7 +115,7 @@ Pour ajouter un média attribué, placer sa notice dans `credits/` et l’ajoute
 
 ## Préparer et publier une release GitHub
 
-Dans **Actions → Builds et releases → Run workflow**, choisir la branche à vérifier. Le workflow `.github/workflows/release.yml` installe Godot Standard 4.7.2 et ses modèles officiels sur Ubuntu, vérifie leurs empreintes SHA-256, exécute les cinq tests autonomes et exporte les trois plateformes. Ce lancement manuel fournit un artefact **BusStation4** à télécharger depuis la page de l’exécution. Lors d’une mise à jour de Godot, remplacer ensemble la version et les deux empreintes dans le workflow. [Archives officielles de Godot](https://github.com/godotengine/godot-builds/releases)
+Dans **Actions → Builds et releases → Run workflow**, choisir la branche à vérifier. Le workflow `.github/workflows/release.yml` installe Godot Standard 4.7.2 et ses modèles officiels sur Ubuntu, vérifie leurs empreintes SHA-256, exécute les tests autonomes et exporte les trois plateformes. Ce lancement manuel fournit un artefact **BusStation4** à télécharger depuis la page de l’exécution. Lors d’une mise à jour de Godot, remplacer ensemble la version et les deux empreintes dans le workflow. [Archives officielles de Godot](https://github.com/godotengine/godot-builds/releases)
 
 Pour publier, choisir le commit de sortie et un tag `vMAJEUR.MINEUR.CORRECTIF` correspondant à `config/version` dans `project.godot`. Pour la version 0.2.0, exécuter ces commandes depuis le commit choisi.
 

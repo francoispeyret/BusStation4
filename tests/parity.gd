@@ -59,7 +59,12 @@ func _replay(scenario: Dictionary) -> void:
 		var label := "%s / point %d" % [scenario.name, _checkpoints]
 		var expected: Dictionary = action.expected
 		for key in expected.state:
-			_compare(label + "/" + key, run.get(key), expected.state[key])
+			var reference: Variant = expected.state[key]
+			if key == "objects":
+				# BS3 génère encore ses vagues à l'emplacement des arrêts de BS4.
+				reference = reference.filter(func(object: Dictionary):
+					return not Run.Road.is_stop_clearway(expected.state.road_z + object.z))
+			_compare(label + "/" + key, run.get(key), reference)
 		_compare(label + "/événements", _events, expected.events)
 		if run.finished:
 			var stopped_at := run.distance

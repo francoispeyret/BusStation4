@@ -1,13 +1,14 @@
 extends RefCounted
 ## Réglages natifs et top 10 local. Chaque résultat signé a son propre fichier.
 
-const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale"]
+const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
+	"belvedere", "lilas", "bivouac", "solaire", "mistral"]
 const DETAILS := ["low", "medium", "high", "extreme"]
 const FPS := [30, 60, 90, 120, 240, 0]
 const SCALES := [1, 2]
 const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1,
-	"volume": 60, "sound": true, "reduced_motion": false, "fullscreen": false,
+	"volume": 60, "sound": true, "reduced_motion": false, "fullscreen": true,
 }
 
 var values := DEFAULTS.duplicate()

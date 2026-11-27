@@ -62,6 +62,7 @@ func set_coach(id: String) -> void:
 
 func set_reduced_motion(enabled: bool) -> void:
 	_stage.reduced_motion = enabled
+	_effects.reduced_motion = enabled
 
 func set_detail(level: int) -> void:
 	_detail = clampi(level, 0, CHUNKS_AHEAD.size() - 1)
@@ -95,7 +96,7 @@ func render_run(run, showroom := false) -> void:
 	for index: int in _chunks:
 		var section: Section = _chunks[index]
 		section.position.z = run.road_z - index * Section.CHUNK
-		section.animate(run.time, _stage.camera)
+		section.animate(run, _stage)
 	var view_z: float = _stage.camera.global_basis.z.z / Vector2(_stage.camera.global_basis.z.x, _stage.camera.global_basis.z.z).length()
 	var relief := Biomes.skyline_scale(run.road_z + 185 * view_z, run)
 	_skylines[0].visible = relief > 0.001

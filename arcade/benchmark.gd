@@ -75,8 +75,9 @@ func sample(seconds: float) -> void:
 	run.objects.clear()
 	var wave := maxi(1, ceili((run.road_z - 20) / 54))
 	while wave * 54 < run.road_z + 210:
-		run.objects.append({"id": wave, "type": PROPS[wave % PROPS.size()], "lane": 1 if wave % 2 else -1,
-			"z": wave * 54 - run.road_z, "passed": false})
+		if not Road.is_stop_clearway(wave * 54):
+			run.objects.append({"id": wave, "type": PROPS[wave % PROPS.size()], "lane": 1 if wave % 2 else -1,
+				"z": wave * 54 - run.road_z, "passed": false})
 		wave += 1
 	var pickup := Road.z_at_distance(3300) - run.road_z
 	if pickup > 0 and pickup < 210:

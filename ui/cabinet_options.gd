@@ -83,6 +83,7 @@ func _apply_graphics() -> void:
 func _apply_window() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	# Choisir le mode après lecture des préférences évite deux transitions simultanées sur macOS.
 	var window := get_tree().root
 	var is_full := window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
 	if is_full != _store.values.fullscreen:

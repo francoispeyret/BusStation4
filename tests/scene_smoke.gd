@@ -1,6 +1,8 @@
 extends SceneTree
 ## Parcourt les commandes de la scène depuis l'accueil, en mode headless.
 
+const Store := preload("res://ui/cabinet_store.gd")
+
 var failed := false
 
 func _initialize() -> void:
@@ -18,6 +20,74 @@ func _key(code: Key, pressed: bool) -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
+func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
+	var buttons: Array[Button] = []
+	for node_name in ["Primary", "Scores", "Settings", "Previous", "Next", "Sound", "Benchmark", "Credits", "Quit"]:
+		var button: Button = menu.get_node("%" + node_name)
+		var rect := button.get_global_rect()
+		_check(button.is_visible_in_tree() and not button.disabled and rect.has_area() and menu.get_global_rect().encloses(rect),
+			"%s utilisable dans la fenêtre de %s" % [node_name, window_size])
+		_check(not button.text.is_empty() or not button.accessibility_name.is_empty(), "%s a un libellé accessible" % node_name)
+		for other in buttons:
+			_check(not rect.intersects(other.get_global_rect()), "%s et %s se chevauchent à %s" % [node_name, other.name, window_size])
+		buttons.append(button)
+	for node_name in ["HomeTitle", "Summary", "Coach", "CoachIndex"]:
+		var control: Control = menu.get_node("%" + node_name)
+		_check(control.is_visible_in_tree() and menu.get_global_rect().encloses(control.get_global_rect()),
+			"%s lisible dans la fenêtre de %s" % [node_name, window_size])
+
+	var primary: Button = menu.get_node("%Primary")
+	var focused := root.gui_get_focus_owner()
+	_check(focused == primary, "Le départ reçoit le focus initial à %s" % window_size)
+	var visited: Array[Control] = []
+	while focused != null and menu.is_ancestor_of(focused) and focused not in visited:
+		visited.append(focused)
+		_key(KEY_TAB, true)
+		_key(KEY_TAB, false)
+		focused = root.gui_get_focus_owner()
+	_check(focused == primary, "La tabulation revient au départ dans le menu à %s" % window_size)
+	for button in buttons:
+		_check(button in visited, "Tabulation jusqu’à %s à %s" % [button.name, window_size])
+
+func _check_resize(menu: Control) -> void:
+	root.mode = Window.MODE_WINDOWED
+	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720)]:
+		root.size = window_size
+		await process_frame
+		var output := root.get_stretch_transform() * menu.get_global_rect()
+		_check(output.is_equal_approx(Rect2(Vector2.ZERO, window_size)), "L’accueil couvre la fenêtre de %s" % window_size)
+		var scale := root.get_stretch_transform().get_scale()
+		_check(is_equal_approx(scale.x, scale.y), "Proportions conservées à %s" % window_size)
+		_check_home_controls(menu, window_size)
+
+func _check_fleet(arcade: Node) -> void:
+	var fleet: Array = arcade.fleet
+	var coach: Label = arcade.get_node("%Coach")
+	var counter: Label = arcade.get_node("%CoachIndex")
+	var stage = arcade.get_node("Road")._stage
+	var reduced_motion: CheckButton = arcade.get_node("%CabinetOptions").get_node("%ReducedMotion")
+	reduced_motion.button_pressed = true
+	_check(fleet.size() == Store.COACHES.size(), "Chaque bus du garage est sélectionnable")
+	var current := 0
+	for direction in [1, -1]:
+		var step_button: Button = arcade.get_node("%Next" if direction == 1 else "%Previous")
+		for step in fleet.size():
+			var spec: Dictionary = fleet[current]
+			_check(coach.text == spec.name and counter.text == "%d / %d" % [current + 1, fleet.size()],
+				"Nom et numéro du bus %d dans le sens %d" % [current + 1, direction])
+			if direction == 1:
+				_check(Store.new(arcade.storage_dir).values.coach == spec.id, "Choix mémorisé pour " + spec.name)
+				var body: MeshInstance3D = stage.coach.get_child(0)
+				_check(body.mesh != null and body.mesh.resource_name == spec.id, "Carrosserie de " + spec.name)
+				_check(stage.wheels.size() == spec.wheels.size() and stage.lamps.size() == 2,
+					"Roues et phares de " + spec.name)
+				for wheel: MeshInstance3D in stage.wheels:
+					_check(wheel.mesh != null, "Maillage des roues de " + spec.name)
+			step_button.pressed.emit()
+			current = posmod(current + direction, fleet.size())
+	_check(coach.text == fleet[0].name and counter.text == "1 / %d" % fleet.size(), "Retour au premier bus")
+	reduced_motion.button_pressed = false
+
 func _check_scene() -> void:
 	var arcade = load("res://arcade.tscn").instantiate()
 	var temp := OS.get_temp_dir().path_join("bs4-scene-%d" % Time.get_ticks_usec())
@@ -27,20 +97,32 @@ func _check_scene() -> void:
 	await process_frame
 	arcade.set_physics_process(false)
 	_check(arcade.get_node("%Menu").visible, "Accueil visible")
+	await _check_resize(arcade.get_node("%Menu"))
 	var home_title: TextureRect = arcade.get_node("%HomeTitle")
 	var title: Label = arcade.get_node("%Title")
 	_check(home_title.is_visible_in_tree() and home_title.texture != null and home_title.accessibility_name == "BusStation4" and not title.visible, "Lettrage de l'accueil")
+	_check_fleet(arcade)
 	arcade.get_node("%Next").pressed.emit()
 	_check(arcade.get_node("%Coach").text == "Combi Lagon", "Choix du bus")
-	arcade.get_node("%Credits").pressed.emit()
+	var credits_button: Button = arcade.get_node("%Credits")
+	credits_button.grab_focus()
+	_key(KEY_ENTER, true)
+	_key(KEY_ENTER, false)
+	var credits_dialog: AcceptDialog = arcade.get_node("%CreditsDialog")
+	_check(credits_dialog.visible and credits_dialog.gui_get_focus_owner() == credits_dialog.get_ok_button(), "Accès clavier aux crédits et au bouton Fermer")
 	var credits: String = arcade.get_node("%CreditsText").text
 	_check(credits.contains("InspectorJ") and credits.contains("Font License") and credits.contains("Godot"), "Crédits embarqués")
-	arcade.get_node("%CreditsDialog").hide()
+	credits_dialog.get_ok_button().pressed.emit()
+	await process_frame
+	_check(not credits_dialog.visible and root.gui_get_focus_owner() == credits_button, "Retour du focus à Crédits après fermeture")
 	arcade.get_node("%Sound").pressed.emit()
 	_check(AudioServer.is_bus_mute(0), "Son coupé")
 	arcade.get_node("%Sound").pressed.emit()
+	arcade.get_node("%Previous").pressed.emit()
+	arcade.get_node("%Previous").pressed.emit()
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.get_node("%HUD").visible and not arcade.get_node("%Menu").visible, "Départ")
+	_check(arcade.get_node("Road")._stage.coach_id == arcade.fleet.back().id, "Départ avec le dernier bus du garage")
 	var motor: AudioStreamWAV = arcade.get_node("Audio").motor.stream
 	_check(motor.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Boucle du moteur")
 	_check(arcade.run.phase == "starting", "Séquence de départ")
@@ -94,6 +176,7 @@ func _check_scene() -> void:
 	_check(arcade.get_node("%Menu").visible and not arcade.get_node("%HUD").visible, "Fin de course à la demande")
 	arcade.get_node("%Home").pressed.emit()
 	_check(home_title.is_visible_in_tree() and not title.visible, "Lettrage au retour à l'accueil")
+	_check(root.gui_get_focus_owner() == arcade.get_node("%Primary"), "Focus sur le départ au retour à l’accueil")
 	if not failed:
 		print("Scène arcade vérifiée : accueil, crédits, son, conduite, pause, reprise et résultats.")
 	arcade.queue_free()

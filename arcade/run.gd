@@ -17,6 +17,10 @@ const LAUNCH_WAIT := 0.65
 const LAUNCH_SPEED := 48.0
 const BRAKE_SECONDS := 3.0
 const OUTRO_SECONDS := 4.5
+const STOP_REQUEST_FAR := 120.0
+const STOP_REQUEST_NEAR := 20.0
+const STOP_REJOIN_METRES := 22.0
+const STOP_REJOIN_SECONDS := 3.2
 const RAMP_KICK := 12.0
 const ROCKET_SPEED := 300.0
 const LANES := [-1, 0, 1]
@@ -53,10 +57,13 @@ var period: String = PERIODS[0]
 var objects: Array[Dictionary] = []
 var finished := false
 var sequence := 0
+var course_seed := 0
 var phase := "driving"
 var intro_progress := 1.0
 var stop_progress := 0.0
 var braking := false
+var served_stop_lap := 0
+var boarding_progress := 0.0
 var jump_height := 0.0
 var jump_progress: float:
 	get: return _jump_progress
@@ -76,6 +83,13 @@ var _lap_biomes: Array[String] = ["hills"]
 var _phase_time := 0.0
 var _stop_speed := 0.0
 var _stop_rpm := 0
+var _brake_held := false
+var _service_path := Curve2D.new()
+var _service_from_z := 0.0
+var _service_target_z := 0.0
+var _service_target_lane := 0.0
+var _service_duration := 0.0
+var _arrival_rate := 0.0
 var _wave := 0
 var _next_wave := 0.0
 var _next_ramp := 0.0
@@ -104,7 +118,8 @@ static func road_slope(z: float) -> float:
 
 func start(seed_value: int, cinematic := false) -> void:
 	sequence += 1
-	_random_state = seed_value & 0xffffffff
+	course_seed = seed_value & 0xffffffff
+	_random_state = course_seed
 	_scenery_seed = (_random_state ^ 0x6d2b79f5) & 0xffffffff
 	_scenery_state = _scenery_seed
 	_lap_biomes = ["hills"]
@@ -121,6 +136,9 @@ func start(seed_value: int, cinematic := false) -> void:
 	gear = 1 if cinematic else 3
 	rpm = 850 if cinematic else 2200
 	braking = false
+	_brake_held = false
+	served_stop_lap = 0
+	boarding_progress = 0.0
 	distance = 0.0
 	time = 0.0
 	health = 3
@@ -164,6 +182,21 @@ func biome_for_lap(number: int) -> String:
 	return _lap_biomes[maxi(1, number) - 1]
 
 
+func stop_side(number: int) -> int:
+	return 1 if hash(Vector2i(course_seed, number)) & 1 else -1
+
+
+func stop_passengers(number: int) -> int:
+	return 1 + (hash(Vector2i(course_seed, number)) >> 1) % 3
+
+
+func can_request_stop() -> bool:
+	if phase != "driving" or lap <= served_stop_lap:
+		return false
+	var ahead := Road.stop_z(lap) - road_z
+	return ahead >= STOP_REQUEST_NEAR and ahead <= STOP_REQUEST_FAR
+
+
 func set_route(ids: Array) -> void:
 	# Le benchmark impose les destinations de ses étapes.
 	for id in ids:
@@ -178,7 +211,7 @@ func set_route(ids: Array) -> void:
 
 func release_controls() -> void:
 	_input = 0.0
-	braking = phase == "stopping"
+	braking = phase in ["stopping", "pulling_in", "boarding"]
 
 
 func end_run() -> void:
@@ -200,22 +233,29 @@ func step(dt: float, steer_input: float, brake_pressed: bool) -> void:
 	if finished or dt <= 0.0 or not is_finite(dt):
 		return
 	var remaining := dt
-	if phase != "stopping":
+	if brake_pressed and not _brake_held and can_request_stop():
+		_begin_pull_in()
+	_brake_held = brake_pressed
+	if phase == "driving" or phase == "starting":
 		_set_input(clampf(steer_input, -1.0, 1.0) if is_finite(steer_input) else 0.0)
 		braking = brake_pressed
 	if phase == "starting":
 		var intro_step := minf(remaining, INTRO_SECONDS - _phase_time)
 		_advance_intro(intro_step)
 		remaining -= intro_step
-	if phase == "driving":
+	if phase != "stopping":
 		remaining = minf(remaining, 0.2)
 	# Les contacts doivent être vérifiés au moins tous les mètres, y compris à 300 km/h.
-	while remaining > 0.00001 and phase == "driving":
+	while remaining > 0.00001 and phase != "stopping":
 		var seconds_per_metre := 3.6 / maxf(speed, 1.0)
 		var interval := minf(remaining, minf(1.0 / 40.0, seconds_per_metre))
-		if rocket_remaining > 0.0:
-			interval = minf(interval, rocket_remaining * seconds_per_metre)
-		_advance(interval)
+		if phase == "driving":
+			if rocket_remaining > 0.0:
+				interval = minf(interval, rocket_remaining * seconds_per_metre)
+			_advance(interval)
+		else:
+			interval = minf(interval, _service_duration - _phase_time)
+			_advance_service(interval)
 		remaining -= interval
 	if phase == "stopping":
 		_advance_stop(minf(remaining, OUTRO_SECONDS - _phase_time))
@@ -259,6 +299,106 @@ func _advance_stop(dt: float) -> void:
 	finished = _phase_time >= OUTRO_SECONDS
 
 
+func _begin_pull_in() -> void:
+	phase = "pulling_in"
+	release_controls()
+	boost = 0.0
+	rocket_remaining = 0.0
+	rocket_grace = 0.0
+	slip = 0.0
+	boarding_progress = 0.0
+	_phase_time = 0.0
+	_prepare_stop_path(Road.stop_z(lap), stop_side(lap) * Road.STOP_LANE)
+	var ahead := _service_path.get_baked_length()
+	var entry_speed := speed / 3.6
+	_service_duration = clampf(ahead / clampf(entry_speed * 0.78, 10.0, 25.0) + 0.65, 1.65, 10.0)
+	_arrival_rate = entry_speed * _service_duration / ahead
+
+
+func _advance_service(dt: float) -> void:
+	_advance_clock(dt)
+	_advance_jump(dt)
+	_phase_time = minf(_phase_time + dt, _service_duration)
+	var t := _phase_time / _service_duration
+	match phase:
+		"pulling_in":
+			# La courbe respecte la vitesse d'entrée et s'achève à vitesse nulle.
+			var rest := 1.0 - t
+			var progress := smoothstep(0.0, 1.0, t) + _arrival_rate * t * rest * rest
+			var rate := 6.0 * t * rest + _arrival_rate * rest * (1.0 - 3.0 * t)
+			if _arrival_rate > 2.0:
+				# Même après une fusée demandée très tard, le bus avance toujours vers le quai.
+				progress = 1.0 - pow(rest, _arrival_rate)
+				rate = _arrival_rate * pow(rest, _arrival_rate - 1.0)
+			_follow_stop_path(progress, rate, dt)
+			if t >= 1.0:
+				phase = "boarding"
+				_phase_time = 0.0
+				_service_duration = 0.45 + 0.9 * stop_passengers(lap)
+				steer = 0.0
+				_event("stop_arrived")
+		"boarding":
+			boarding_progress = t
+			if t >= 1.0:
+				phase = "pulling_out"
+				served_stop_lap = lap
+				braking = false
+				_prepare_stop_path(road_z + STOP_REJOIN_METRES, stop_side(lap))
+				_phase_time = 0.0
+				_service_duration = STOP_REJOIN_SECONDS
+				_event("stop_departed", 300)
+		"pulling_out":
+			_follow_stop_path(t * t, 2.0 * t, dt)
+			if t >= 1.0:
+				phase = "driving"
+				steer = 0.0
+
+
+## Courbe dans le plan (Z local, X monde). La vitesse suit sa longueur réelle,
+## même si le bus arrive en travers depuis l'accotement opposé.
+func _prepare_stop_path(target_z: float, target_lane: float) -> void:
+	_service_from_z = road_z
+	_service_target_z = target_z
+	_service_target_lane = target_lane
+	_service_path.clear_points()
+	_service_path.bake_interval = 0.20
+	var span := target_z - road_z
+	var segments := ceili(span / 5.0)
+	for i in range(segments + 1):
+		var u := float(i) / segments
+		var z := road_z + u * span
+		var offset := lerpf(lane_x, target_lane, smoothstep(0.0, 1.0, u)) * LANE_WIDTH
+		var tangent := road_slope(z) + (target_lane - lane_x) * LANE_WIDTH * 6.0 * u * (1.0 - u) / span
+		if i == 0:
+			tangent = tan(world_heading)
+		var handle := Vector2(1.0, tangent) * (span / (3.0 * segments))
+		_service_path.add_point(Vector2(u * span, road_x(z) + offset), -handle, handle)
+
+
+func _follow_stop_path(progress: float, rate: float, dt: float) -> void:
+	var previous_z := road_z
+	var previous_x := road_x(road_z) + lane_x * LANE_WIDTH
+	var length := _service_path.get_baked_length()
+	var pose := _service_path.sample_baked_with_rotation(progress * length)
+	road_z = _service_from_z + pose.origin.x
+	lane_x = (pose.origin.y - road_x(road_z)) / LANE_WIDTH
+	world_heading = pose.get_rotation()
+	if progress >= 1.0:
+		road_z = _service_target_z
+		lane_x = _service_target_lane
+		world_heading = atan(road_slope(road_z))
+	heading = world_heading - atan(road_slope(road_z))
+	steer = move_toward(steer, clampf(heading / MAX_HEADING, -1.0, 1.0), 6.0 * dt)
+	speed = rate * length / _service_duration * 3.6
+	gear = mini(6, 1 + floori(speed / 21.0))
+	rpm = roundi(850.0 + speed * 80.0 / (1.0 + (gear - 1) * 0.64))
+	var dx := road_x(road_z) + lane_x * LANE_WIDTH - previous_x
+	var dz := road_z - previous_z
+	distance += sqrt(dx * dx + dz * dz)
+	_update_wheel_contact()
+	_update_course(dz)
+
+
 func _roll_along_road(path: float, dt: float) -> void:
 	if path <= 0.0:
 		return
@@ -296,11 +436,16 @@ func _advance(dt: float) -> void:
 				_jump_entry_speed = speed
 	_advance_jump(dt)
 	_update_wheel_contact()
+	_update_course(travel)
+
+
+func _update_course(travel: float) -> void:
 	var progress := Road.progress_at(road_z)
 	lap_progress = fmod(progress, 1.0)
 	var new_lap := 1 + floori(progress)
 	if new_lap > lap:
 		lap = new_lap
+		boarding_progress = 0.0
 		biome = biome_for_lap(lap)
 		period = PERIODS[(lap - 1) % PERIODS.size()]
 		_event("lap", 250)
@@ -395,6 +540,8 @@ func _pick(items: Array) -> Variant:
 
 func _add_object(lane: float, z: float, type: String) -> void:
 	_object_id += 1
+	if Road.is_stop_clearway(road_z + z):
+		return
 	objects.append({"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false})
 
 

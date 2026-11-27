@@ -9,7 +9,7 @@ const HEIGHT := [0.0, -3.0, -2.0, -5.0, -10.0, -52.0]
 const COLORS := {
 	"boost": Color("#ffda75"), "jump": Color("#ffda75"), "repair": Color("#a0f7d3"),
 	"rocket": Color("#ffb96b"), "oil": Color("#b1eaff"),
-	"lap": Color("#e0c3ff"), "spin": Color("#e0c3ff")
+	"lap": Color("#e0c3ff"), "spin": Color("#e0c3ff"), "stop_departed": Color("#a4efd2")
 }
 
 var reduced_motion := false

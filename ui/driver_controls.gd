@@ -38,7 +38,7 @@ func steering() -> float:
 	return left + right
 
 func braking() -> bool:
-	return _driving and (Input.is_action_pressed("brake") or _held.values().has(BRAKE))
+	return _driving and (Input.is_action_pressed(BRAKE) or Input.is_action_just_pressed(BRAKE) or _held.values().has(BRAKE))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _driving or event.device == InputEvent.DEVICE_ID_EMULATION:

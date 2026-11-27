@@ -5,6 +5,9 @@ const LANE_WIDTH := 3.65
 const ROAD_HALF_WIDTH := 1.5 * LANE_WIDTH
 const DRIVABLE_HALF_WIDTH := ROAD_HALF_WIDTH + LANE_WIDTH
 const LAP_METRES := 1000.0
+const STOP_BEFORE_MARKER := 38.0
+const STOP_LANE := 1.85
+const STOP_CLEAR_BEFORE := 130.0
 const PERIOD_Z := TAU / 0.002
 const SAMPLES := 1024
 const SAMPLE_STEP := PERIOD_Z / SAMPLES
@@ -57,6 +60,16 @@ static func z_for_lap(lap: int) -> float:
 		_recent_markers.erase(_recent_markers.keys()[0])
 	_recent_markers[lap] = z
 	return z
+
+
+## Le numéro désigne le tour qui se termine au prochain panneau.
+static func stop_z(lap: int) -> float:
+	return z_for_lap(lap + 1) - STOP_BEFORE_MARKER
+
+
+static func is_stop_clearway(z: float) -> bool:
+	var station := stop_z(lap_at_z(z - STOP_BEFORE_MARKER))
+	return z >= station - STOP_CLEAR_BEFORE and z <= station + STOP_BEFORE_MARKER
 
 
 static func z_at_distance(metres: float) -> float:

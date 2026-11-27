@@ -52,6 +52,10 @@ func play_cue(stream: AudioStream) -> void:
 func effect(kind: String) -> void:
 	if kind == "jump":
 		play_cue(RAMP)
+	elif kind == "stop_arrived":
+		play_cue(AIR_BRAKE)
+	elif kind == "stop_departed":
+		play_cue(HORN)
 	elif _samples.has(kind) and _tones.playing:
 		var playback := _tones.get_stream_playback() as AudioStreamPlaybackPolyphonic
 		playback.play_stream(_samples[kind])

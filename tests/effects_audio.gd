@@ -4,6 +4,7 @@ const Run = preload("res://arcade/run.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const Props = preload("res://view/road_props.gd")
 const RoadView = preload("res://view/road_view.gd")
+const Stage = preload("res://view/coach_stage.gd")
 const Audio = preload("res://audio/arcade_audio.gd")
 const MODEL := {"width": 2.37, "length": 5.23, "height": 3.37, "taillamp": [0.93, 0.87, -2.665]}
 
@@ -16,6 +17,100 @@ func _check(value: bool, label: String) -> void:
 	if not value:
 		push_error(label)
 		_failed = true
+
+func _test_daylight(stage: Stage, run: Run) -> void:
+	var daylight := stage.daylight
+	for lap in range(1, 5):
+		run.lap = lap
+		run.lap_progress = 0.25
+		daylight.sample(run)
+		var early: Color = daylight.sky_paint.get_shader_parameter("horizon")
+		run.lap_progress = 0.75
+		daylight.sample(run)
+		var late: Color = daylight.sky_paint.get_shader_parameter("horizon")
+		_check(not early.is_equal_approx(late), "La couleur de l’horizon évolue pendant le tour %d" % lap)
+
+		run.lap_progress = 1.0
+		daylight.sample(run)
+		var horizon: Color = daylight.sky_paint.get_shader_parameter("horizon")
+		var direction := daylight.sun.basis.z
+		var night := daylight.night
+		run.lap += 1
+		run.lap_progress = 0.0
+		daylight.sample(run)
+		_check(horizon.is_equal_approx(daylight.sky_paint.get_shader_parameter("horizon"))
+			and direction.is_equal_approx(daylight.sun.basis.z) and is_equal_approx(night, daylight.night),
+			"Le ciel, la lumière et les phares se raccordent entre les tours %d et %d" % [lap, lap + 1])
+
+func _test_weather(stage: Stage, run: Run) -> void:
+	var daylight := stage.daylight
+	var wet_cycles := 0
+	var wet_lap := 0
+	var wet_progress := 0.0
+	var dry_lap := 0
+	var saw_fade := false
+	for cycle in 96:
+		var raining := false
+		var saw_storm := false
+		for step in 32:
+			run.lap = cycle * 4 + 1 + floori(step / 8.0)
+			run.lap_progress = (step % 8) / 8.0
+			daylight.sample(run)
+			if daylight.storm > 0.0 and not raining:
+				_check(not saw_storm, "Un seul orage pendant le cycle %d" % cycle)
+				saw_storm = true
+			raining = daylight.storm > 0.0
+			if raining and daylight.storm < 1.0:
+				saw_fade = true
+			if daylight.storm > 0.9 and wet_lap == 0:
+				wet_lap = run.lap
+				wet_progress = run.lap_progress
+		if saw_storm:
+			wet_cycles += 1
+		else:
+			dry_lap = cycle * 4 + 1
+	_check(wet_cycles > 5 and wet_cycles < 30 and saw_fade and wet_lap > 0 and dry_lap > 0,
+		"Une minorité des 96 cycles de la graine fixe comporte un orage progressif (%d)" % wet_cycles)
+	if wet_lap == 0 or dry_lap == 0:
+		return
+
+	run.lap = wet_lap
+	run.lap_progress = wet_progress
+	stage.render_run(run)
+	_check(stage.rain.visible, "Les gouttes sont visibles pendant l’orage")
+	var strike := Vector2.ZERO
+	for frame in 1800:
+		run.time = frame / 60.0
+		daylight.sample(run)
+		strike = Vector2(daylight.sky_paint.get_shader_parameter("flash"), daylight.sky_paint.get_shader_parameter("bolt"))
+		if strike.x > 0.0 and strike.y > 0.0:
+			break
+	_check(strike.x > 0.0 and strike.y > 0.0, "Un éclair et sa lueur apparaissent pendant l’orage")
+	stage.reduced_motion = true
+	stage.render_run(run)
+	_check(stage.rain.visible and daylight.sky_paint.get_shader_parameter("flash") == 0.0
+		and daylight.sky_paint.get_shader_parameter("bolt") == 0.0, "Les animations réduites gardent la pluie et éteignent l’éclair")
+	stage.reduced_motion = false
+	stage.render_run(run)
+
+	run.lap = dry_lap
+	stage.render_run(run)
+	_check(not stage.rain.visible and daylight.sky_paint.get_shader_parameter("flash") == 0.0
+		and daylight.sky_paint.get_shader_parameter("bolt") == 0.0, "Le temps clair enlève la pluie et l’éclair")
+	run.lap = wet_lap
+	var other := Run.new()
+	for seed_value in 24:
+		other.start(seed_value)
+		other.lap = wet_lap
+		other.lap_progress = wet_progress
+		other.time = run.time
+		stage.render_run(other)
+		if not stage.rain.visible:
+			break
+	_check(not stage.rain.visible, "Une autre graine peut donner du beau temps à la même position")
+	stage.render_run(run)
+	_check(stage.rain.visible and is_equal_approx(daylight.sky_paint.get_shader_parameter("flash"), strike.x)
+		and is_equal_approx(daylight.sky_paint.get_shader_parameter("bolt"), strike.y), "Revenir à la course restaure la pluie et le même éclair")
 
 func _test_contact_shadow() -> void:
 	var run := Run.new()
@@ -77,9 +172,41 @@ func _test_contact_shadow() -> void:
 		"Le passage à la nuit allume le même phare")
 	road.free()
 
+func _test_boost_sparks(fx: Effects, coach: Node3D, color: Callable) -> void:
+	var run := Run.new()
+	run.start(27)
+	var frame := 1.0 / 60.0
+	var paint := fx._sparks.material_override as ShaderMaterial
+	run.objects.clear()
+	run.objects.append({"id": -1, "type": "boost", "z": 0.0, "lane": run.lane_x, "passed": false})
+	run.step(frame, 0, false)
+	fx.render_run(run, coach, MODEL, color)
+	_check(run.boost > 0.0 and fx._sparks.visible, "L'éclair déclenche les étincelles dès la collecte")
+	var clock: float = paint.get_shader_parameter("spark_clock")
+	await process_frame
+	fx.render_run(run, coach, MODEL, color)
+	_check(fx._sparks.visible and is_equal_approx(paint.get_shader_parameter("spark_clock"), clock),
+		"Les jets restent figés quand la course est en pause")
+	var continuous := true
+	for tick in ceili(run.boost / frame) + 1:
+		run.objects.clear()
+		run.step(frame, 0, false)
+		fx.render_run(run, coach, MODEL, color)
+		if run.boost <= 0.0:
+			break
+		continuous = continuous and fx._sparks.visible and is_equal_approx(paint.get_shader_parameter("spark_clock"), run.time)
+	_check(continuous, "Les étincelles s'animent à chaque image jusqu'à la fin du boost")
+	_check(run.boost == 0.0 and not fx._sparks.visible, "Les jets s'éteignent dès que le boost expire")
+
 func _test() -> void:
 	_test_contact_shadow()
 	var run := Run.new()
+	run.start(27)
+	var stage := Stage.new()
+	root.add_child(stage)
+	_test_daylight(stage, run)
+	_test_weather(stage, run)
+	stage.free()
 	run.start(27)
 	var coach := Node3D.new()
 	var fx := Effects.new()
@@ -87,10 +214,11 @@ func _test() -> void:
 	for node in [coach, fx, sound]:
 		root.add_child(node)
 	var color := func(_offset: float, _z: float) -> Color: return Color.SADDLE_BROWN
+	await _test_boost_sparks(fx, coach, color)
 	fx.render_run(run, coach, MODEL, color)
 	sound.start_run()
 	var pickup := Props.new().make_prop("repair")
-	_check(pickup.mesh.surface_get_material(0).shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL, "L'éclairage de la traînée ne modifie pas les autres accessoires")
+	_check(pickup.mesh.surface_get_material(0).shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL, "La trousse conserve son éclairage par pixel")
 	Props.new().animate_pickup(pickup, "repair", 1, 10)
 	_check(is_equal_approx(pickup.position.y, 0.12 * sin(3.6)), "Oscillation de la trousse")
 	pickup.free()
@@ -108,7 +236,7 @@ func _test() -> void:
 	for kind in ["cone", "barrier", "waterRipple", "waterDrop", "repairSpark", "boostHalo"]:
 		_check(fx._drawn.get(kind, 0) >= 1, "Animation active pour %s" % kind)
 	_check(fx._drawn.get("repairHalo", 0) == 2, "Double anneau de réparation")
-	_check(fx._motor.visible and fx._plume.visible and fx._glow.visible and fx._trail.visible, "Tuyère, flamme, lumière et traînée de turbo")
+	_check(fx._motor.visible and fx._plume.visible and fx._glow.visible and fx._sparks.visible, "Tuyère, flamme, lumière et étincelles du turbo")
 	var glow_paint: ShaderMaterial = fx._glow.get_active_material(0)
 	_check(glow_paint.shader == preload("res://view/scenery_shadow.gdshader") and glow_paint.get_shader_parameter("rocket_power") > 0.0,
 		"La lueur de la fusée réutilise le shader de projection du décor")
@@ -125,7 +253,7 @@ func _test() -> void:
 
 	run.start(41)
 	fx.render_run(run, coach, MODEL, color)
-	_check(fx._drawn.is_empty() and not fx._glow.visible and not fx._trail.visible, "Réinitialisation des impacts et de la propulsion")
+	_check(fx._drawn.is_empty() and not fx._glow.visible and not fx._sparks.visible, "Réinitialisation des impacts et de la propulsion")
 	for i in 240:
 		run.step(1.0 / 60, -1.0, false)
 		fx.render_run(run, coach, MODEL, color)
@@ -141,5 +269,5 @@ func _test() -> void:
 		node.queue_free()
 	await create_timer(0.35).timeout
 	if not _failed:
-		print("Ombre de contact, impacts, projections, propulsion, synthèse et arrêt audio vérifiés.")
+		print("Cycle jour/nuit, orages, ombre de contact, impacts, projections, propulsion et audio vérifiés.")
 	quit(1 if _failed else 0)

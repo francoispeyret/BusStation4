@@ -39,11 +39,11 @@ jobs:
           unzip -q templates.tpz -x 'templates/android*' 'templates/ios*' 'templates/web*'
           mv templates "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
 
-      - name: Importer le projet et vérifier les cinq tests autonomes
+      - name: Importer le projet et vérifier les tests autonomes
         shell: bash
         run: |
           godot --headless --import
-          for test in scene_smoke driver_ui cabinet_options effects_audio benchmark; do
+          for test in scene_smoke driver_ui cabinet_options effects_audio benchmark bus_stops; do
             godot --headless --script "res://tests/$test.gd"
           done
 

@@ -13,19 +13,19 @@
 [ext_resource type="Script" path="res://ui/rolling_dial.gd" id="9"]
 [ext_resource type="Texture2D" path="res://assets/busstation4-title.png" id="10"]
 
+[ext_resource type="Script" path="res://ui/menu_layout.gd" id="layout"]
+[ext_resource type="Theme" path="res://ui/menu_theme.tres" id="menu"]
+[ext_resource type="Texture2D" path="res://ui/icons/route.svg" id="route"]
+[ext_resource type="Texture2D" path="res://ui/icons/podium.svg" id="podium"]
+[ext_resource type="Texture2D" path="res://ui/icons/settings.svg" id="settings"]
+[ext_resource type="Texture2D" path="res://ui/icons/depart.svg" id="depart"]
+[ext_resource type="Texture2D" path="res://ui/icons/previous.svg" id="previous"]
+[ext_resource type="Texture2D" path="res://ui/icons/next.svg" id="next"]
+[ext_resource type="Texture2D" path="res://ui/icons/nav-next.svg" id="nav-next"]
+
 [sub_resource type="AtlasTexture" id="HomeLettering"]
 atlas = ExtResource("10")
 region = Rect2(8, 102, 2160, 540)
-
-[sub_resource type="Gradient" id="MenuShade"]
-offsets = PackedFloat32Array(0, 0.32, 0.74, 1)
-colors = PackedColorArray(0.10, 0.08, 0.14, 0.98, 0.12, 0.09, 0.16, 0.92, 0.14, 0.10, 0.18, 0.12, 0.14, 0.10, 0.18, 0.0)
-
-[sub_resource type="GradientTexture2D" id="MenuShadeTexture"]
-gradient = SubResource("MenuShade")
-width = 256
-height = 1
-fill_to = Vector2(1, 0)
 
 [node name="Arcade" type="Node"]
 script = ExtResource("1")
@@ -166,136 +166,337 @@ horizontal_alignment = 1
 [node name="DriverControls" parent="UI/Screen/HUD" instance=ExtResource("8")]
 unique_name_in_owner = true
 
-[node name="Menu" type="TextureRect" parent="UI/Screen"]
+[node name="Menu" type="Control" parent="UI/Screen"]
 unique_name_in_owner = true
 anchor_right = 1.0
 anchor_bottom = 1.0
-texture = SubResource("MenuShadeTexture")
-expand_mode = 1
+theme = ExtResource("menu")
 
-[node name="Rail" type="VBoxContainer" parent="UI/Screen/Menu"]
-anchor_top = 0.5
-anchor_bottom = 0.5
-offset_left = 58.0
-offset_right = 490.0
-grow_vertical = 2
-theme_override_constants/separation = 9
+[node name="Layout" type="Control" parent="UI/Screen/Menu"]
+oversampling_with_scale = 2
+mouse_filter = 2
+script = ExtResource("layout")
 
-[node name="Mode" type="Label" parent="UI/Screen/Menu/Rail"]
-theme_type_variation = &"Caption"
-text = "MODE ARCADE"
+[node name="Board" type="ColorRect" parent="UI/Screen/Menu/Layout"]
+mouse_filter = 2
+color = Color(0.0784, 0.1490, 0.1765, 1)
 
-[node name="HomeTitle" type="TextureRect" parent="UI/Screen/Menu/Rail"]
+[node name="Edge" type="ColorRect" parent="UI/Screen/Menu/Layout/Board"]
+mouse_filter = 2
+color = Color(0.7490, 0.5020, 0.3686, 1)
+
+[node name="Header" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Board"]
+offset_left = 32.0
+offset_top = 39.0
+offset_right = 354.0
+offset_bottom = 67.0
+mouse_filter = 2
+theme_override_constants/separation = 13
+
+[node name="RouteMark" type="TextureRect" parent="UI/Screen/Menu/Layout/Board/Header"]
+size_flags_vertical = 4
+texture = ExtResource("route")
+mouse_filter = 2
+
+[node name="Mode" type="Label" parent="UI/Screen/Menu/Layout/Board/Header"]
+theme_type_variation = &"MenuCaption"
+text = "CONDUITE ARCADE"
+
+[node name="HeaderLine" type="ColorRect" parent="UI/Screen/Menu/Layout/Board"]
+offset_left = 32.0
+offset_top = 81.0
+offset_right = 354.0
+offset_bottom = 82.0
+mouse_filter = 2
+color = Color(0.2549, 0.3255, 0.3412, 1)
+
+[node name="Center" type="CenterContainer" parent="UI/Screen/Menu/Layout/Board"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 82.0
+mouse_filter = 2
+
+[node name="Rail" type="GridContainer" parent="UI/Screen/Menu/Layout/Board/Center"]
+custom_minimum_size = Vector2(322, 0)
+mouse_filter = 2
+theme_override_constants/v_separation = 12
+theme_override_constants/h_separation = 40
+
+[node name="Identity" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail"]
+size_flags_horizontal = 3
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="HomeTitle" type="TextureRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 108)
+custom_minimum_size = Vector2(0, 81)
 mouse_filter = 2
 accessibility_name = "BusStation4"
-texture_filter = 4
+texture_filter = 2
 texture = SubResource("HomeLettering")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Title" type="Label" parent="UI/Screen/Menu/Rail"]
+[node name="Title" type="Label" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity"]
 unique_name_in_owner = true
 visible = false
-theme_type_variation = &"Title"
+theme_type_variation = &"MenuTitle"
 
-[node name="Summary" type="Label" parent="UI/Screen/Menu/Rail"]
+[node name="Summary" type="Label" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity"]
 unique_name_in_owner = true
+theme_override_font_sizes/font_size = 18
 autowrap_mode = 2
-text = "Évite les obstacles, vise les tremplins et garde tes trois cœurs."
 
-[node name="Fleet" type="HBoxContainer" parent="UI/Screen/Menu/Rail"]
-unique_name_in_owner = true
-theme_override_constants/separation = 10
-
-[node name="Previous" type="Button" parent="UI/Screen/Menu/Rail/Fleet"]
-unique_name_in_owner = true
-text = "‹"
-tooltip_text = "Bus précédent"
-
-[node name="Coach" type="Label" parent="UI/Screen/Menu/Rail/Fleet"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(165, 0)
-horizontal_alignment = 1
-
-[node name="Next" type="Button" parent="UI/Screen/Menu/Rail/Fleet"]
-unique_name_in_owner = true
-text = "›"
-tooltip_text = "Bus suivant"
-
-[node name="Signing" type="HBoxContainer" parent="UI/Screen/Menu/Rail"]
+[node name="Signing" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity"]
 unique_name_in_owner = true
 visible = false
 theme_override_constants/separation = 8
 
-[node name="Initials" type="LineEdit" parent="UI/Screen/Menu/Rail/Signing"]
+[node name="Initials" type="LineEdit" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity/Signing"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(118, 0)
+custom_minimum_size = Vector2(92, 42)
 max_length = 3
 placeholder_text = "ABC"
+accessibility_name = "Tes trois initiales"
 tooltip_text = "Tes trois initiales"
 
-[node name="SaveScore" type="Button" parent="UI/Screen/Menu/Rail/Signing"]
+[node name="SaveScore" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity/Signing"]
 unique_name_in_owner = true
+size_flags_horizontal = 3
 text = "Signer le score"
 
-[node name="Primary" type="Button" parent="UI/Screen/Menu/Rail"]
-unique_name_in_owner = true
-size_flags_horizontal = 0
-theme_type_variation = &"PrimaryButton"
-text = "Prendre le volant"
+[node name="Commands" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail"]
+size_flags_horizontal = 3
+size_flags_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 12
 
-[node name="EndRun" type="Button" parent="UI/Screen/Menu/Rail"]
+[node name="Actions" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands"]
+theme_override_constants/separation = 5
+
+[node name="Space" type="Control" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+custom_minimum_size = Vector2(0, 10)
+mouse_filter = 2
+
+[node name="Primary" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true
-size_flags_horizontal = 0
+custom_minimum_size = Vector2(0, 54)
+theme_type_variation = &"MenuPrimary"
+text = "Prendre le volant"
+alignment = 0
+icon = ExtResource("depart")
+icon_alignment = 2
+
+[node name="EndRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+unique_name_in_owner = true
 visible = false
+custom_minimum_size = Vector2(0, 42)
 text = "Terminer la course"
 
-[node name="Home" type="Button" parent="UI/Screen/Menu/Rail"]
+[node name="Home" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true
-size_flags_horizontal = 0
-text = "Retour à l’accueil"
 visible = false
+custom_minimum_size = Vector2(0, 42)
+text = "Retour à l’accueil"
 
-[node name="Tools" type="HBoxContainer" parent="UI/Screen/Menu/Rail"]
-theme_override_constants/separation = 8
+[node name="Navigation" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands"]
+theme_override_constants/separation = 0
 
-[node name="Settings" type="Button" parent="UI/Screen/Menu/Rail/Tools"]
+[node name="Scores" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
 unique_name_in_owner = true
-text = "Réglages"
-
-[node name="Scores" type="Button" parent="UI/Screen/Menu/Rail/Tools"]
-unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+theme_type_variation = &"MenuNav"
 text = "Classement"
+icon = ExtResource("podium")
+alignment = 0
 
-[node name="Benchmark" type="Button" parent="UI/Screen/Menu/Rail/Tools"]
+[node name="Chevron" type="TextureRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation/Scores"]
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -32.0
+offset_top = -8.0
+offset_right = -16.0
+offset_bottom = 8.0
+mouse_filter = 2
+texture = ExtResource("nav-next")
+
+[node name="Settings" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
 unique_name_in_owner = true
-text = "Benchmark"
+custom_minimum_size = Vector2(0, 48)
+theme_type_variation = &"MenuNav"
+text = "Réglages"
+icon = ExtResource("settings")
+alignment = 0
 
-[node name="Options" type="HBoxContainer" parent="UI/Screen/Menu/Rail"]
-theme_override_constants/separation = 8
+[node name="Chevron" type="TextureRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation/Settings"]
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -32.0
+offset_top = -8.0
+offset_right = -16.0
+offset_bottom = 8.0
+mouse_filter = 2
+texture = ExtResource("nav-next")
 
-[node name="Sound" type="Button" parent="UI/Screen/Menu/Rail/Options"]
+[node name="Fleet" type="PanelContainer" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(361, 80)
+theme_type_variation = &"FleetPanel"
+mouse_filter = 2
+
+[node name="Row" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Fleet"]
+theme_override_constants/separation = 10
+
+[node name="Vehicle" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Row"]
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 1
+
+[node name="Label" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Vehicle"]
+theme_type_variation = &"CoachCaption"
+text = "CHOIX DU BUS"
+
+[node name="Coach" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Vehicle"]
+unique_name_in_owner = true
+theme_type_variation = &"CoachName"
+
+[node name="CoachIndex" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row"]
+unique_name_in_owner = true
+theme_type_variation = &"CoachCount"
+
+[node name="Previous" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+size_flags_vertical = 4
+theme_type_variation = &"CoachStep"
+icon = ExtResource("previous")
+icon_alignment = 1
+accessibility_name = "Bus précédent"
+tooltip_text = "Bus précédent"
+
+[node name="Next" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(44, 44)
+size_flags_vertical = 4
+theme_type_variation = &"CoachStep"
+icon = ExtResource("next")
+icon_alignment = 1
+accessibility_name = "Bus suivant"
+tooltip_text = "Bus suivant"
+
+[node name="Sound" type="Button" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -168.0
+offset_top = 22.0
+offset_right = -32.0
+offset_bottom = 65.0
+theme_type_variation = &"MenuSound"
 text = "Son activé"
 
-[node name="Credits" type="Button" parent="UI/Screen/Menu/Rail/Options"]
+[node name="Footer" type="ColorRect" parent="UI/Screen/Menu/Layout"]
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -52.0
+mouse_filter = 2
+color = Color(0.0627, 0.1216, 0.1451, 1)
+
+[node name="Line" type="ColorRect" parent="UI/Screen/Menu/Layout/Footer"]
+anchor_right = 1.0
+offset_bottom = 1.0
+mouse_filter = 2
+color = Color(0.2549, 0.3255, 0.3412, 1)
+
+[node name="Keys" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Footer"]
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 32.0
+grow_vertical = 2
+theme_override_constants/separation = 20
+mouse_filter = 2
+
+[node name="Steer" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Footer/Keys"]
+theme_override_constants/separation = 4
+
+[node name="Key1" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Steer"]
+theme_type_variation = &"Keycap"
+custom_minimum_size = Vector2(24, 25)
+horizontal_alignment = 1
+text = "←"
+
+[node name="Key2" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Steer"]
+theme_type_variation = &"Keycap"
+custom_minimum_size = Vector2(24, 25)
+horizontal_alignment = 1
+text = "→"
+
+[node name="Action" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Steer"]
+theme_type_variation = &"KeyHint"
+text = "Braquer"
+
+[node name="Brake" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Footer/Keys"]
+theme_override_constants/separation = 4
+
+[node name="Key1" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Brake"]
+theme_type_variation = &"Keycap"
+custom_minimum_size = Vector2(24, 25)
+horizontal_alignment = 1
+text = "↓"
+
+[node name="Action" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Brake"]
+theme_type_variation = &"KeyHint"
+text = "Freiner"
+
+[node name="Pause" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Footer/Keys"]
+theme_override_constants/separation = 4
+
+[node name="Key1" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Pause"]
+theme_type_variation = &"Keycap"
+custom_minimum_size = Vector2(24, 25)
+horizontal_alignment = 1
+text = "P"
+
+[node name="Action" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Pause"]
+theme_type_variation = &"KeyHint"
+text = "Pause"
+
+[node name="Utilities" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Footer"]
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = -20.0
+grow_horizontal = 0
+alignment = 2
+theme_override_constants/separation = 4
+
+[node name="Benchmark" type="Button" parent="UI/Screen/Menu/Layout/Footer/Utilities"]
 unique_name_in_owner = true
+size_flags_vertical = 4
+custom_minimum_size = Vector2(0, 40)
+theme_type_variation = &"MenuLink"
+text = "Performances"
+tooltip_text = "Tester les performances du jeu"
+
+[node name="Credits" type="Button" parent="UI/Screen/Menu/Layout/Footer/Utilities"]
+unique_name_in_owner = true
+size_flags_vertical = 4
+custom_minimum_size = Vector2(0, 40)
+theme_type_variation = &"MenuLink"
 text = "Crédits"
 
-[node name="Quit" type="Button" parent="UI/Screen/Menu/Rail/Options"]
+[node name="Quit" type="Button" parent="UI/Screen/Menu/Layout/Footer/Utilities"]
 unique_name_in_owner = true
+size_flags_vertical = 4
+custom_minimum_size = Vector2(0, 40)
+theme_type_variation = &"MenuLink"
 text = "Quitter"
-
-[node name="Keys" type="Label" parent="UI/Screen/Menu"]
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 58.0
-offset_bottom = -24.0
-grow_vertical = 0
-theme_override_font_sizes/font_size = 16
-text = "← →  Direction      ↓  Frein      P  Pause"
 
 [node name="CreditsDialog" type="AcceptDialog" parent="UI/Screen"]
 unique_name_in_owner = true
@@ -318,7 +519,7 @@ unique_name_in_owner = true
 
 [node name="BenchmarkDialog" type="AcceptDialog" parent="UI/Screen"]
 unique_name_in_owner = true
-title = "Benchmark"
+title = "Test de performances"
 ok_button_text = "Fermer"
 dialog_close_on_escape = true
 

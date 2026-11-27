@@ -5,6 +5,8 @@ const Bench = preload("res://arcade/benchmark.gd")
 const Biomes = preload("res://view/biomes/terrain.gd")
 const Models = preload("res://view/arcade_meshes.res")
 const Audio = preload("res://audio/arcade_audio.gd")
+const SOUND_ON := preload("res://ui/icons/sound-on.svg")
+const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
 enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED }
 
 const MESSAGES := {
@@ -52,15 +54,18 @@ func _ready() -> void:
 func _preferences_changed() -> void:
 	%Notice.reduced_motion = %CabinetOptions.reduced_motion
 	%Sound.text = "Son activé" if %CabinetOptions.sound_enabled else "Son coupé"
+	%Sound.icon = SOUND_ON if %CabinetOptions.sound_enabled else SOUND_OFF
 	$Road.set_reduced_motion(%CabinetOptions.reduced_motion)
 	if screen in [Screen.BENCHMARK, Screen.BENCH_PAUSED]:
 		benchmark.record_settings(%CabinetOptions.graphics_settings())
 		return
 	var id: String = %CabinetOptions.get_coach()
 	$Road.set_coach(id)
-	for spec: Dictionary in fleet:
+	for index in fleet.size():
+		var spec: Dictionary = fleet[index]
 		if spec.id == id:
 			%Coach.text = spec.name
+			%CoachIndex.text = "%d / %d" % [index + 1, fleet.size()]
 			break
 	if screen == Screen.HOME:
 		$Road.render_run(run, true)
@@ -116,7 +121,7 @@ func _pause() -> void:
 		screen = Screen.PAUSED
 		run.release_controls()
 		$Audio.set_suspended(true)
-		_show_menu("En pause", "%d m parcourus · Tour %d" % [floori(run.distance), run.lap], "Reprendre")
+		_show_menu("En pause", "%d m parcourus · Tour %d" % [floori(run.distance), run.lap], "Reprendre")
 
 func _on_focus_lost() -> void:
 	if screen in [Screen.DRIVING, Screen.BENCHMARK]:
@@ -179,7 +184,7 @@ func _request_finish() -> void:
 
 func _results() -> void:
 	screen = Screen.RESULTS
-	var summary := "%d points   ·   %d m   ·   Tour %d" % [run.score, floori(run.distance), run.lap]
+	var summary := "%d points · %d m · Tour %d" % [run.score, floori(run.distance), run.lap]
 	_show_menu("Fin de course", summary, "Rejouer")
 
 func _show_menu(title: String, summary: String, action: String) -> void:
@@ -194,7 +199,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Signing.visible = screen == Screen.RESULTS and not saved
 	%Home.visible = screen == Screen.RESULTS
 	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase != "stopping")
-	%EndRun.text = "Arrêter le benchmark" if screen == Screen.BENCH_PAUSED else "Terminer la course"
+	%EndRun.text = "Arrêter le test" if screen == Screen.BENCH_PAUSED else "Terminer la course"
 	%Benchmark.visible = screen != Screen.BENCH_PAUSED
 	%Menu.show()
 	%Primary.grab_focus()
@@ -217,6 +222,9 @@ func _on_event(kind: String, points: int) -> void:
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "lap":
 		caption = "Tour %d · %s · %s" % [run.lap, Biomes.NAMES[run.biome], run.period]
+	elif kind == "stop_departed":
+		var passengers := run.stop_passengers(run.served_stop_lap)
+		caption = "1 voyageur à bord" if passengers == 1 else "%d voyageurs à bord" % passengers
 	elif kind == "jump" and run.can_spin:
 		caption = "Grand saut !"
 	if caption.is_empty():
@@ -236,7 +244,17 @@ func _refresh_hud(state, dt: float) -> void:
 	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], state.period]
 	%NoticePanel.visible = screen == Screen.DRIVING and %Notice.visible
 	var status := ""
-	if state.can_spin:
+	if screen == Screen.DRIVING and state.can_request_stop():
+		var side := "gauche" if state.stop_side(state.lap) < 0 else "droite"
+		status = "Arrêt à %s · Freiner (S ou ↓)" % side
+	elif state.phase == "pulling_in":
+		status = "Arrêt demandé · Manœuvre automatique"
+	elif state.phase == "boarding":
+		var count: int = state.stop_passengers(state.lap)
+		status = "Embarquement · %d / %d" % [floori(state.boarding_progress * count), count]
+	elif state.phase == "pulling_out":
+		status = "Redémarrage automatique"
+	elif state.can_spin:
 		status = "Braque pour un 360°"
 	elif state.rocket_remaining > 0:
 		status = "Fusée   %d m" % ceili(state.rocket_remaining)
@@ -289,7 +307,7 @@ func _leave_benchmark() -> void:
 		_results()
 	else:
 		$Road.render_run(run)
-		_show_menu("En pause", "%d m parcourus · Tour %d" % [floori(run.distance), run.lap], "Reprendre")
+		_show_menu("En pause", "%d m parcourus · Tour %d" % [floori(run.distance), run.lap], "Reprendre")
 
 func _save_report() -> void:
 	var path := storage_dir.path_join("benchmark-%s.json" % last_report.startedAtUTC.replace(":", "-"))

@@ -2,11 +2,14 @@ extends Node3D
 ## Modèles articulés, caméra et éclairage de la scène arcade.
 const MODELS := preload("res://view/arcade_meshes.res")
 const Daylight := preload("res://view/daylight.gd")
+const StormRain := preload("res://view/storm_rain.gd")
 const Road := preload("res://arcade/road.gd")
+const Run := preload("res://arcade/run.gd")
 
 var camera := Camera3D.new()
 var coach := Node3D.new()
 var daylight := Daylight.new()
+var rain := StormRain.new()
 var coach_id := ""
 var model: Dictionary
 var night := 0.0
@@ -18,16 +21,19 @@ var opacity := 1.0
 var _requested := "alpin"
 var _displayed_alpha := 1.0
 var _showroom := false
+var _framed_run: Run
 var reduced_motion := false
 
 func _ready() -> void:
 	add_child(daylight)
 	add_child(coach)
 	add_child(camera)
+	add_child(rain)
 	camera.current = true
 	camera.near = 0.25
 	camera.far = 740
 	_mount(_requested)
+	get_viewport().size_changed.connect(_frame)
 
 func set_coach(id: String) -> void:
 	for spec: Dictionary in MODELS.get_meta("fleet"):
@@ -61,7 +67,7 @@ func _mount(id: String) -> void:
 	for side in [-1, 1]:
 		var lamp := SpotLight3D.new()
 		lamp.light_color = Color("#ffe3a8")
-		# La source existe dès le garage ; seule sa puissance suit la nuit.
+		# La source existe dès le garage et sa puissance suit la visibilité.
 		lamp.light_energy = 0.0
 		lamp.spot_range = 58
 		lamp.spot_angle = 24
@@ -102,8 +108,8 @@ func render_run(run, showroom := false) -> void:
 		if _requested != coach_id:
 			_mount(_requested)
 		_displayed_alpha = 1.0
-	daylight.sample(run.lap, run.lap_progress, showroom)
-	night = daylight.night
+	daylight.sample(run, reduced_motion)
+	night = lerpf(daylight.night, 1.0, 0.48 * daylight.storm)
 	opacity = _displayed_alpha
 	if run.rocket_grace > 0:
 		var frequency := 0.5 if reduced_motion else 2.5
@@ -115,7 +121,9 @@ func render_run(run, showroom := false) -> void:
 	for lamp in lamps:
 		lamp.light_energy = 4.0 * night * opacity
 	_pose(run)
-	_frame(run, showroom)
+	_framed_run = run
+	_frame()
+	rain.sample(camera, run.time, daylight.storm, reduced_motion)
 
 func _pose(run) -> void:
 	var d: float = run.road_z
@@ -157,17 +165,21 @@ func _pose(run) -> void:
 		var steer: float = run.steer * 0.28 / (1 + absf(run.speed) / 72) if axle.front else 0.0
 		wheels[i].rotation = Vector3(-fmod(d / float(axle.radius), TAU), -steer, 0)
 
-func _frame(run, showroom: bool) -> void:
+func _frame() -> void:
+	var run := _framed_run
+	if not run:
+		return
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	var tangent := atan(Road.road_slope(run.road_z))
 	var center := Road.road_x(run.road_z)
 	var forward := Vector3(sin(tangent), 0, -cos(tangent))
-	if showroom:
+	if _showroom:
 		var right := Vector3(cos(tangent), 0, sin(tangent))
 		var pivot := coach.position + Vector3.UP * (float(model.height) * 0.4)
 		camera.position = pivot - forward * 8.6 + right * 5.75 + Vector3.UP * 3.8
 		var sight := camera.position.direction_to(pivot).rotated(Vector3.UP, 0.25)
-		camera.fov = 61
+		# Conserver au moins 90° de champ horizontal pour que le bus reste à côté du menu.
+		camera.fov = maxf(61.0, rad_to_deg(2 * atan2(1.0, aspect)))
 		camera.look_at(camera.position + sight + Vector3.UP * 0.045)
 		return
 	camera.fov = rad_to_deg(2 * atan(1.0 / 1.55))
@@ -181,6 +193,12 @@ func _frame(run, showroom: bool) -> void:
 	var ridge := atan((1.0 - 2.0 / 6.0) / 1.55)
 	var chase_pitch := ridge + atan2(height - 2, 115)
 	var follow: float = 0.22 * run.lane_x * Road.LANE_WIDTH
+	if aspect < 1.15:
+		# En portrait, garder le quai et la porte dans le cadre pendant la manœuvre.
+		var dock := 1.0 - smoothstep(5.0, 38.0, absf(run.road_z - Road.stop_z(run.lap)))
+		var at_curb := smoothstep(0.75, Road.STOP_LANE, run.lane_x * run.stop_side(run.lap))
+		var narrow := 1.0 - smoothstep(0.65, 1.15, aspect)
+		follow = lerpf(follow, run.lane_x * Road.LANE_WIDTH, dock * at_curb * narrow)
 	var t: float = run.intro_progress
 	var sweep := t*t*t*(t*(6*t - 15) + 10)
 	var angle := tangent + (PI - 0.39) * (1 - sweep)

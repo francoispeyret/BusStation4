@@ -37,9 +37,12 @@ func _initialize() -> void:
 		population.build(run, int(group.index))
 		population.animate(5.2)
 		var actors := population._animated
-		_check(actors.size() == group.actors.size(), "Nombre d’habitants, section %s" % group.index)
-		for i in mini(actors.size(), group.actors.size()):
-			var expected: Array = group.actors[i]
+		# BS4 réserve le bord de route aux voyageurs de l’arrêt.
+		var references: Array = group.actors.filter(func(actor: Dictionary):
+			return not Population.near_bus_stop(actor.anchorX, actor.anchorZ))
+		_check(actors.size() == references.size(), "Nombre d’habitants, section %s" % group.index)
+		for i in mini(actors.size(), references.size()):
+			var expected: Array = references[i].pose
 			var pos := actors[i].position
 			var delta := Vector3(pos.x - expected[0], pos.y - expected[1], group.index * Population.CHUNK - pos.z - expected[2])
 			_check(delta.length() < 0.0001, "Habitant section %s, index %d, delta %s" % [group.index, i, delta])

@@ -1,0 +1,56 @@
+extends Control
+## Le rail latéral se déploie en deux colonnes au-dessus du garage en fenêtre haute.
+
+const PORTRAIT_ASPECT := 1.15
+const PORTRAIT_SCALE := 1.5
+const BOARD_WIDTH := 386.0
+const FOOTER_HEIGHT := 52.0
+
+@onready var menu: Control = get_parent()
+@onready var board: ColorRect = $Board
+@onready var center: CenterContainer = $Board/Center
+@onready var rail: GridContainer = $Board/Center/Rail
+@onready var fleet: PanelContainer = $Fleet
+
+var portrait := false
+
+func _ready() -> void:
+	menu.resized.connect(_arrange)
+	rail.minimum_size_changed.connect(_fit_board)
+	fleet.minimum_size_changed.connect(_place_fleet)
+	_arrange()
+
+func _arrange() -> void:
+	portrait = menu.size.aspect() < PORTRAIT_ASPECT
+	scale = Vector2.ONE * (PORTRAIT_SCALE if portrait else 1.0)
+	size = menu.size / scale
+	var margin := 24.0 if portrait else 32.0
+	var board_width := size.x if portrait else BOARD_WIDTH
+	var header_end := 60.0 if portrait else 82.0
+	$Board/Header.position = Vector2(margin, 15 if portrait else 39)
+	$Board/HeaderLine.position = Vector2(margin, header_end - 1)
+	$Board/HeaderLine.size = Vector2(board_width - 2.0 * margin, 1)
+	center.offset_top = header_end
+	rail.columns = 2 if portrait else 1
+	rail.custom_minimum_size.x = board_width - 2.0 * margin
+	$Board/Center/Rail/Commands/Actions/Space.visible = not portrait
+	$Sound.position = Vector2(size.x - margin - $Sound.size.x, 8 if portrait else 22)
+	$Footer/Keys.offset_left = margin
+	$Footer/Utilities.offset_right = -margin + 12
+	_fit_board()
+	_place_fleet()
+
+func _fit_board() -> void:
+	if portrait:
+		board.size = Vector2(size.x, center.offset_top + rail.get_combined_minimum_size().y + 24)
+		$Board/Edge.position = Vector2(0, board.size.y - 3)
+		$Board/Edge.size = Vector2(board.size.x, 3)
+	else:
+		board.size = Vector2(BOARD_WIDTH, size.y - FOOTER_HEIGHT)
+		$Board/Edge.position = Vector2(BOARD_WIDTH - 3, 0)
+		$Board/Edge.size = Vector2(3, board.size.y)
+
+func _place_fleet() -> void:
+	fleet.reset_size()
+	var left := (size.x - fleet.size.x) * 0.5 if portrait else size.x - fleet.size.x - 32
+	fleet.position = Vector2(left, size.y - FOOTER_HEIGHT - 25 - fleet.size.y).round()

@@ -106,9 +106,13 @@ func animate(time: float) -> void:
 		var flat_basis := Basis(Vector3.UP, actor.rotation.y).scaled(actor.scale)
 		_shadows.multimesh.set_instance_transform(_static_shadow_count + i, Transform3D(flat_basis, actor.position) * _footprints[i])
 
+static func near_bus_stop(x: float, z: float) -> bool:
+	# Inclut les grands décors et l'excursion maximale des habitants animés.
+	return absf(x) <= 30.0 and absf(z - Road.stop_z(Terrain.lap_at(z))) < 23.0
+
 func _allowed(key: String, local_z: float, x: float, keep_near_sign: bool) -> bool:
 	var z := start + local_z
-	if Terrain.biome_at(z, run) != _theme:
+	if Terrain.biome_at(z, run) != _theme or near_bus_stop(x, z):
 		return false
 	if x < 0 or x > 16 + Road.LANE_WIDTH or keep_near_sign:
 		return true
@@ -192,8 +196,6 @@ func _hills() -> void:
 			_add("post", z, s * (ROAD + 0.99))
 	if posmod(index, 3) == 1:
 		_add("chalet", 40, -22, 1, 0, 0, "", false, true)
-	elif posmod(index, 3) == 0:
-		_add("stop", 42, ROAD + 3)
 
 func _village() -> void:
 	for side: int in [-1, 1]:

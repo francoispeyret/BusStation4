@@ -35,6 +35,9 @@ func _exercise() -> void:
 	_check(road.detail == 1 and options.sound_enabled, "Moyen et son actif par défaut")
 	options.open_settings()
 	_check(options.is_dialog_open(), "Ouverture des réglages")
+	var fullscreen: CheckButton = options.get_node("%Fullscreen")
+	_check(fullscreen.button_pressed, "Plein écran par défaut au premier lancement")
+	fullscreen.button_pressed = false
 	options.get_node("%Detail").item_selected.emit(2)
 	options.get_node("%FPS").item_selected.emit(0)
 	options.get_node("%Scale").item_selected.emit(1)
@@ -62,6 +65,7 @@ func _exercise() -> void:
 	_check(table.get_root().get_child_count() == 10 and first.get_text(1) == "BUS", "Top 10 départagé par distance")
 	_check(first.get_next().get_text(1) == "ETO", "Initiales normalisées")
 	var again := Store.new(directory)
+	_check(not again.values.fullscreen, "Mode fenêtré conservé après relance")
 	_check(again.values.coach == "imperiale" and again.values.reduced_motion, "Préférences après relance")
 	_check(again.values.detail == "high" and again.values.volume == 45 and again.values.sound, "Réglages après relance")
 	_check(again.top_scores().size() == 10, "Classement après relance")

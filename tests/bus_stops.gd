@@ -1,0 +1,161 @@
+extends SceneTree
+
+const Run = preload("res://arcade/run.gd")
+const Road = Run.Road
+const Audio = preload("res://audio/arcade_audio.gd")
+const Section = preload("res://view/biomes/road_section.gd")
+const FRAME := 1.0 / 60.0
+
+var arcade: Node
+var run: Run
+var events: Array = []
+var failed := false
+
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		printerr(message)
+		failed = true
+
+
+func _key(code: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _drive_to(z: float) -> void:
+	for tick in 1800:
+		if run.road_z >= z or failed:
+			break
+		for object in run.objects:
+			var absolute_z: float = run.road_z + object.z
+			var offset := absolute_z - Road.stop_z(Road.lap_at_z(absolute_z))
+			_check(offset < -120 or offset > 30, "Objet %s dans la desserte à %.1f m" % [object.type, offset])
+			object.passed = true
+		var dt := clampf((z - run.road_z) / (Run.ROCKET_SPEED / 3.6), 0.001, 0.2)
+		arcade._physics_process(dt)
+	_check(run.road_z >= z, "Le bus atteint %.1f m" % z)
+
+
+func _serve(lap: int, key: Key) -> void:
+	var z := Road.stop_z(lap)
+	_drive_to(z - (20.05 if lap == 1 else 70.0))
+	if failed:
+		return
+	var section: Section = arcade.get_node("Road")._chunks[floori(z / Section.CHUNK)]
+	var platform = section.bus_stop
+	var count := run.stop_passengers(lap)
+	_check(platform != null and platform.passengers.size() == count, "Les %d voyageurs attendent au tour %d" % [count, lap])
+	if failed:
+		return
+	for passenger: MeshInstance3D in platform.passengers:
+		_check(passenger.is_visible_in_tree(), "Voyageur visible à l’approche")
+	var side := run.stop_side(lap)
+	var prompt: String = arcade.get_node("%Effect").text
+	_check(prompt.contains("gauche" if side == -1 else "droite"), "Le HUD annonce le côté de l’arrêt")
+	if lap == 1:
+		run.lane_x = -2.0 * side
+		run.heading = 0.0
+		run.world_heading = atan(Road.road_slope(run.road_z))
+		run.speed = Run.ROCKET_SPEED
+		run.rocket_remaining = 100.0
+	var opposite_key := KEY_LEFT if side == 1 else KEY_RIGHT
+	_key(opposite_key, true)
+	_key(key, true)
+	arcade._physics_process(FRAME)
+	_check(run.phase == "pulling_in", "Le frein demande l’arrêt au tour %d" % lap)
+	var top_speed := run.speed
+	for tick in 900:
+		if run.phase != "pulling_in":
+			break
+		arcade._physics_process(FRAME)
+		top_speed = maxf(top_speed, run.speed)
+	_check(top_speed <= Run.ROCKET_SPEED + 0.001, "Vitesse excessive pendant le rabattement : %.1f km/h" % top_speed)
+	_check(run.phase == "boarding" and is_zero_approx(run.speed) and is_equal_approx(run.road_z, z)
+		and is_equal_approx(run.lane_x, side * Road.STOP_LANE), "Le bus se gare du bon côté malgré la direction opposée")
+	var sound: Audio = arcade.get_node("Audio")
+	_check(sound.cue.stream == Audio.AIR_BRAKE, "Frein pneumatique à l’immobilisation")
+	var bonus_before := run.score - floori(run.distance)
+	var paused_at := run.boarding_progress
+	arcade.get_node("%Pause").pressed.emit()
+	arcade._physics_process(0.2)
+	_check(run.boarding_progress == paused_at, "La pause suspend la montée des voyageurs")
+	arcade.get_node("%Primary").pressed.emit()
+	var visible_counts := {}
+	for tick in 600:
+		var visible_count := 0
+		for passenger: MeshInstance3D in platform.passengers:
+			if passenger.is_visible_in_tree():
+				visible_count += 1
+		visible_counts[visible_count] = true
+		if run.phase != "boarding":
+			break
+		_check(is_zero_approx(run.speed) and is_equal_approx(run.road_z, z), "Bus immobile pendant la montée")
+		arcade._physics_process(FRAME)
+	for i in range(count + 1):
+		_check(visible_counts.has(i), "Embarquement un à un, %d voyageurs encore à quai" % i)
+	_check(run.phase == "pulling_out" and sound.cue.stream == Audio.HORN, "Klaxon au redémarrage")
+	_check(run.score - floori(run.distance) == bonus_before + 300 and run.served_stop_lap == lap, "300 points à la desserte")
+	_check(arcade.get_node("%Notice").text.contains("300"), "Le HUD annonce la récompense")
+	for tick in 600:
+		if run.phase != "pulling_out":
+			break
+		arcade._physics_process(FRAME)
+	_check(run.phase == "driving" and run.speed > 0 and run.road_z > z, "Retour à la conduite")
+	_key(key, false)
+	arcade._physics_process(FRAME)
+	_check(signf(run.steer) == -side, "La direction répond après le départ")
+	_key(opposite_key, false)
+
+
+func _test() -> void:
+	var temp := OS.get_temp_dir().path_join("bs4-stops-%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(temp)
+	arcade = load("res://arcade.tscn").instantiate()
+	arcade.storage_dir = temp
+	root.add_child(arcade)
+	arcade.set_physics_process(false)
+	arcade.get_node("%Primary").pressed.emit()
+	run = arcade.run
+	# Le premier quai est à gauche avec trois voyageurs, le troisième à droite avec un.
+	run.start(16)
+	run.event_happened.connect(func(kind: String, points: int):
+		if kind.begins_with("stop_"):
+			events.append([kind, points]))
+	var sides := {}
+	var counts := {}
+	for lap in range(1, 33):
+		sides[run.stop_side(lap)] = true
+		counts[run.stop_passengers(lap)] = true
+	_check(sides.size() == 2 and sides.has(-1) and sides.has(1), "Arrêts sur les deux côtés")
+	_check(counts.size() == 3 and counts.has(1) and counts.has(2) and counts.has(3), "Groupes de un à trois voyageurs")
+	_serve(1, KEY_S)
+	if not failed:
+		var skipped := Road.stop_z(2)
+		_drive_to(skipped - 155)
+		_key(KEY_DOWN, true)
+		_drive_to(skipped + 3)
+		_key(KEY_DOWN, false)
+		arcade._physics_process(FRAME)
+		_key(KEY_DOWN, true)
+		arcade._physics_process(FRAME)
+		_key(KEY_DOWN, false)
+		_check(run.phase == "driving" and run.served_stop_lap == 1, "Frein maintenu trop tôt ou pressé après l’arrêt")
+		_serve(3, KEY_DOWN)
+	_check(events == [["stop_arrived", 0], ["stop_departed", 300], ["stop_arrived", 0], ["stop_departed", 300]],
+		"Une arrivée et un départ par desserte, aucun événement à l’arrêt ignoré")
+	arcade.queue_free()
+	await create_timer(0.35).timeout
+	for filename in DirAccess.get_files_at(temp):
+		DirAccess.remove_absolute(temp.path_join(filename))
+	DirAccess.remove_absolute(temp)
+	if not failed:
+		print("Arrêts de bus vérifiés sur trois tours, de la demande au retour de la direction.")
+	quit(int(failed))

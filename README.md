@@ -1,5 +1,7 @@
 <img src="assets/busstation4-title.png" alt="Bus Station 4" width="420">
 
-Un jeu de conduite arcade en 3D. Cinq bus, neuf paysages et trois cœurs pour battre votre record.
+Un jeu de conduite arcade en 3D. Dix bus, neuf paysages et trois cœurs pour battre votre record.
+
+Avant le panneau du tour suivant, un arrêt de bus vous attend à gauche ou à droite. Appuyez sur **S** ou **↓** quand l’arrêt est annoncé. Le bus se gare, embarque un à trois voyageurs et redémarre. Chaque arrêt desservi rapporte **300 points**.
 
 Ouvrez [project.godot](project.godot) dans **Godot 4.7** et appuyez sur **F5**. [Versions téléchargeables](https://github.com/francoispeyret/BusStation4/releases)

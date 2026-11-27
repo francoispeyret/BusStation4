@@ -18,7 +18,7 @@ for (let lap = 1; lap <= ids.length; lap++) {
     const actors = route.biomeActorsInSection(index, ids).filter(a => a.motion);
     inhabitants.push({index, actors: actors.map(a => {
       const {x, y, z} = route.biomeActorPose(a, 5.2);
-      return [x, y, z];
+      return {anchorX: a.x - drive.roadX(a.z), anchorZ: a.z, pose: [x, y, z]};
     })});
   }
 }
