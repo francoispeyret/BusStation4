@@ -1,0 +1,151 @@
+extends RefCounted
+## Véhicules mobiles. Les Z sont relatifs au joueur et les vitesses en m/s.
+const Road = preload("res://arcade/road.gd")
+const CAR_HALF_WIDTH := 0.9
+const CAR_HALF_LENGTH := 1.95
+const BUS_HALF_WIDTH := 1.16
+const BUS_HALF_LENGTH := 3.2
+const SWERVE_SECONDS := 0.8
+const CENTER_SECONDS := 1.4
+
+var vehicles: Array[Dictionary] = []
+var _rng := RandomNumberGenerator.new()
+var _next_spawn := 0.0
+var _serial := 0
+
+
+func reset(course_seed: int) -> void:
+	vehicles.clear()
+	_rng.seed = course_seed ^ 0x5ba71c
+	_next_spawn = _rng.randf_range(22, 58)
+	_serial = 0
+
+
+func add_vehicle(kind: String, direction: int, lane: float, z: float) -> Dictionary:
+	_serial += 1
+	var vehicle := {"id": _serial, "type": kind, "direction": direction, "lane": lane, "z": z,
+		"variant": _rng.randi_range(0, 2), "color_index": _rng.randi_range(0, 7),
+		"speed": _rng.randf_range(4.2, 7.0) if kind == "bus" else _rng.randf_range(8.0, 14.0),
+		"home_lane": lane, "swerve_at": -1.0, "swerve_time": -1.0,
+		"yaw": 0.0, "roll": 0.0, "pitch": 0.0, "height": 0.0}
+	if kind == "car" and _rng.randf() < 0.5:
+		vehicle.swerve_at = _rng.randf_range(45.0, 85.0)
+	vehicles.append(vehicle)
+	return vehicle
+
+
+func advance(run, dt: float, travel: float, driving: bool) -> void:
+	for index in range(vehicles.size() - 1, -1, -1):
+		var vehicle := vehicles[index]
+		vehicle.z -= travel
+		if vehicle.has("impact"):
+			_animate_impact(vehicle, dt)
+		else:
+			_drive_vehicle(run, vehicle, dt)
+			if driving and run.phase == "driving" and _touches_player(run, vehicle):
+				var offset: float = (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
+				var side := signf(offset) if absf(offset) > 0.2 else signf(vehicle.lane)
+				if side == 0.0:
+					side = 1.0 if int(vehicle.id) % 2 else -1.0
+				if vehicle.type == "car":
+					_throw_car(vehicle, side, run.speed, absf(offset))
+				else:
+					vehicle.speed = 0.0
+				run._hit_traffic(vehicle.type, side)
+		if vehicle.z < -25.0 or vehicle.z > 245.0:
+			vehicles.remove_at(index)
+	if driving and run.phase == "driving" and run.road_z >= _next_spawn:
+		_next_spawn = run.road_z + _rng.randf_range(155.0, 255.0)
+		var ahead := _rng.randf_range(140.0, 180.0)
+		if Road.is_stop_clearway(run.road_z) or Road.is_stop_clearway(run.road_z + ahead):
+			return
+		for vehicle in vehicles:
+			if absf(vehicle.z - ahead) < 35.0:
+				return
+		var bus := _rng.randf() < 0.22
+		var direction := -1 if bus or _rng.randf() < 0.48 else 1
+		add_vehicle("bus" if bus else "car", direction, direction, ahead)
+
+
+func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
+	var velocity: float = vehicle.direction * vehicle.speed
+	var z: float = run.road_z + vehicle.z
+	var tangent := atan(Road.road_slope(z))
+	vehicle.z += velocity * cos(tangent) * dt
+	if vehicle.swerve_at >= 0.0 and vehicle.z <= vehicle.swerve_at:
+		vehicle.swerve_at = -1.0
+		var closing_speed: float = run.speed / 3.6 - velocity
+		if vehicle.z > maxf(16.0, closing_speed * 0.95) and _center_is_clear(vehicle):
+			vehicle.swerve_time = 0.0
+	if vehicle.swerve_time < 0.0:
+		return
+	vehicle.swerve_time += dt
+	var t: float = vehicle.swerve_time
+	var back := t >= SWERVE_SECONDS + CENTER_SECONDS
+	var u := clampf((t - SWERVE_SECONDS - CENTER_SECONDS if back else t) / SWERVE_SECONDS, 0.0, 1.0)
+	var from_lane: float = 0.0 if back else vehicle.home_lane
+	var to_lane: float = vehicle.home_lane if back else 0.0
+	vehicle.lane = lerpf(from_lane, to_lane, smoothstep(0.0, 1.0, u))
+	var lateral := (to_lane - from_lane) * Road.LANE_WIDTH * 6.0 * u * (1.0 - u) / SWERVE_SECONDS
+	vehicle.yaw = atan2(vehicle.direction * lateral * cos(tangent), maxf(1.0, vehicle.speed))
+	if back and u >= 1.0:
+		vehicle.swerve_time = -1.0
+
+
+func _center_is_clear(car: Dictionary) -> bool:
+	var horizon := 2.0 * SWERVE_SECONDS + CENTER_SECONDS
+	for other in vehicles:
+		if other.id == car.id or other.has("impact"):
+			continue
+		var gap: float = other.z - car.z
+		var relative_speed: float = other.direction * other.speed - car.direction * car.speed
+		var after := gap + relative_speed * horizon
+		if gap * after <= 0.0 or minf(absf(gap), absf(after)) < 12.0:
+			return false
+	return true
+
+
+func _touches_player(run, vehicle: Dictionary) -> bool:
+	if absf(vehicle.z) > 8.0:
+		return false
+	var bus: bool = vehicle.type == "bus"
+	if run.jump_height > (3.05 if bus else 1.5):
+		return false
+	var z: float = run.road_z + vehicle.z
+	# Un rectangle a les mêmes axes dans les deux sens de circulation.
+	var angle: float = atan(Road.road_slope(z)) + vehicle.yaw
+	var x: float = Road.road_x(z) - Road.road_x(run.road_z) + (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
+	var dx: float = x * cos(angle) - vehicle.z * sin(angle)
+	var dz: float = x * sin(angle) + vehicle.z * cos(angle)
+	return run._touches(dx, dz, run.world_heading - angle, BUS_HALF_WIDTH if bus else CAR_HALF_WIDTH,
+		BUS_HALF_LENGTH if bus else CAR_HALF_LENGTH)
+
+
+func _throw_car(vehicle: Dictionary, side: float, speed_kmh: float, offset: float) -> void:
+	# Un frottement lent écarte à peine les carrosseries. Une fusée projette à plus de 50 m.
+	var speed_ratio := clampf(speed_kmh / 300.0, 0.0, 1.0)
+	var force := pow(speed_ratio, 1.8)
+	var duration := 0.45 + 1.35 * speed_ratio
+	var push := maxf(BUS_HALF_WIDTH + CAR_HALF_WIDTH - offset, 0.15 + 58.0 * force)
+	var forward := lerpf(vehicle.direction * vehicle.speed, speed_kmh / 3.6, smoothstep(25.0, 110.0, speed_kmh))
+	vehicle.impact = {"age": 0.0, "duration": duration, "lane": vehicle.lane, "yaw": vehicle.yaw,
+		"side": side, "range": push, "lift": 0.08 + 6.8 * force,
+		"spin": side * (0.06 + TAU * 1.4 * force), "tilt": side * (0.08 + 2.0 * force),
+		"forward": forward * duration}
+
+
+func _animate_impact(vehicle: Dictionary, dt: float) -> void:
+	var impact: Dictionary = vehicle.impact
+	var before: float = impact.age / impact.duration
+	if before >= 1.0:
+		return
+	impact.age = minf(impact.age + dt, impact.duration)
+	var t: float = impact.age / impact.duration
+	var ease := 1.0 - (1.0 - t) * (1.0 - t)
+	var arc := 4.0 * t * (1.0 - t)
+	vehicle.lane = impact.lane + impact.side * impact.range * ease / Road.LANE_WIDTH
+	vehicle.z += impact.forward * (ease - before * (2.0 - before))
+	vehicle.height = impact.lift * arc
+	vehicle.yaw = impact.yaw + impact.spin * ease
+	vehicle.roll = impact.tilt * arc
+	vehicle.pitch = -0.22 * impact.tilt * sin(TAU * t)

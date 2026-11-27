@@ -51,6 +51,8 @@ func _replay(scenario: Dictionary) -> void:
 				"z": action.get("z", 1.0), "passed": false,
 			})
 		for i in range(int(action.get("frames", 1))):
+			# Les scénarios de référence de BS3 se déroulent sans véhicules mobiles.
+			run.traffic.clear()
 			if action.get("ignore", false):
 				for object in run.objects:
 					object.passed = true
@@ -93,6 +95,7 @@ func _check_route() -> void:
 	var eighth := spectator.biome_for_lap(8)
 	for tick in 5400:
 		for model in [run, spectator]:
+			model.traffic.clear()
 			for object in model.objects:
 				object.passed = true
 			model.step(STEP, 0, false)

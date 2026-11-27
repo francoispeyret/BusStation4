@@ -13,7 +13,8 @@ const MESSAGES := {
 	"cone": "Cône renversé · Bus ralenti", "barrier": "Barrière · −1 cœur",
 	"pothole": "Nid-de-poule · −1 cœur", "oil": "Flaque d’eau",
 	"boost": "Turbo", "repair": "Réparation", "jump": "Saut de tremplin",
-	"spin": "360° !", "rocket": "Fusée · Cœurs protégés sur 400 m, puis encore 2 s"
+	"spin": "360° !", "rocket": "Fusée · Cœurs protégés sur 400 m, puis encore 2 s",
+	"car_hit": "Accrochage · −1 cœur", "bus_crash": "Choc frontal !"
 }
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "ArchivoBlack-OFL", "Rubik-OFL"]
 
@@ -198,7 +199,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Fleet.visible = screen == Screen.HOME
 	%Signing.visible = screen == Screen.RESULTS and not saved
 	%Home.visible = screen == Screen.RESULTS
-	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase != "stopping")
+	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase not in ["stopping", "crashing"])
 	%EndRun.text = "Arrêter le test" if screen == Screen.BENCH_PAUSED else "Terminer la course"
 	%Benchmark.visible = screen != Screen.BENCH_PAUSED
 	%Menu.show()
@@ -220,7 +221,11 @@ func _on_event(kind: String, points: int) -> void:
 		return
 	$Audio.effect(kind)
 	var caption: String = MESSAGES.get(kind, "")
-	if kind == "lap":
+	if kind == "bus_crash":
+		%Notice.reset_notices()
+	elif kind == "car_hit" and (run.rocket_remaining > 0.0 or run.rocket_grace > 0.0):
+		caption = "Accrochage · Cœurs protégés"
+	elif kind == "lap":
 		caption = "Tour %d · %s · %s" % [run.lap, Biomes.NAMES[run.biome], run.period]
 	elif kind == "stop_departed":
 		var passengers := run.stop_passengers(run.served_stop_lap)

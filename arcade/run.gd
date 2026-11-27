@@ -5,6 +5,7 @@ extends RefCounted
 signal event_happened(kind: String, points: int)
 
 const Road = preload("res://arcade/road.gd")
+const Traffic = preload("res://arcade/traffic.gd")
 const LANE_WIDTH := Road.LANE_WIDTH
 const BUS_HALF_WIDTH := 1.16
 const BUS_HALF_LENGTH := 2.54
@@ -17,6 +18,8 @@ const LAUNCH_WAIT := 0.65
 const LAUNCH_SPEED := 48.0
 const BRAKE_SECONDS := 3.0
 const OUTRO_SECONDS := 4.5
+const CRASH_SECONDS := 3.0
+const CRASH_TOUCHDOWN := 0.64
 const STOP_REQUEST_FAR := 120.0
 const STOP_REQUEST_NEAR := 20.0
 const STOP_REJOIN_METRES := 22.0
@@ -55,12 +58,18 @@ var lap_progress := 0.0
 var biome: String = BIOMES[0]
 var period: String = PERIODS[0]
 var objects: Array[Dictionary] = []
+var _traffic := Traffic.new()
+var traffic: Array[Dictionary]:
+	get: return _traffic.vehicles
 var finished := false
 var sequence := 0
 var course_seed := 0
 var phase := "driving"
 var intro_progress := 1.0
 var stop_progress := 0.0
+var crash_progress := 0.0
+var crash_side := 1.0
+var crash_entry_height := 0.0
 var braking := false
 var served_stop_lap := 0
 var boarding_progress := 0.0
@@ -126,6 +135,10 @@ func start(seed_value: int, cinematic := false) -> void:
 	phase = "starting" if cinematic else "driving"
 	intro_progress = 0.0 if cinematic else 1.0
 	stop_progress = 0.0
+	crash_progress = 0.0
+	crash_side = 1.0
+	crash_entry_height = 0.0
+	_traffic.reset(course_seed)
 	_phase_time = 0.0
 	road_z = -LAUNCH_SPEED * (INTRO_SECONDS - LAUNCH_WAIT) / 7.2 if cinematic else 0.0
 	lane_x = 0.0
@@ -215,7 +228,7 @@ func release_controls() -> void:
 
 
 func end_run() -> void:
-	if phase == "stopping" or finished:
+	if phase in ["stopping", "crashing"] or finished:
 		return
 	phase = "stopping"
 	_phase_time = 0.0
@@ -243,22 +256,57 @@ func step(dt: float, steer_input: float, brake_pressed: bool) -> void:
 		var intro_step := minf(remaining, INTRO_SECONDS - _phase_time)
 		_advance_intro(intro_step)
 		remaining -= intro_step
-	if phase != "stopping":
+	if phase not in ["stopping", "crashing"]:
 		remaining = minf(remaining, 0.2)
 	# Les contacts doivent être vérifiés au moins tous les mètres, y compris à 300 km/h.
-	while remaining > 0.00001 and phase != "stopping":
+	while remaining > 0.00001 and phase not in ["stopping", "crashing"]:
 		var seconds_per_metre := 3.6 / maxf(speed, 1.0)
 		var interval := minf(remaining, minf(1.0 / 40.0, seconds_per_metre))
-		if phase == "driving":
+		var previous_z := road_z
+		var driving := phase == "driving"
+		if driving:
 			if rocket_remaining > 0.0:
 				interval = minf(interval, rocket_remaining * seconds_per_metre)
 			_advance(interval)
 		else:
 			interval = minf(interval, _service_duration - _phase_time)
 			_advance_service(interval)
+		_traffic.advance(self, interval, road_z - previous_z, driving)
 		remaining -= interval
 	if phase == "stopping":
-		_advance_stop(minf(remaining, OUTRO_SECONDS - _phase_time))
+		var previous_z := road_z
+		var dt_stop := minf(remaining, OUTRO_SECONDS - _phase_time)
+		_advance_stop(dt_stop)
+		_traffic.advance(self, dt_stop, road_z - previous_z, false)
+	elif phase == "crashing":
+		var dt_crash := minf(remaining, CRASH_SECONDS - _phase_time)
+		_advance_clock(dt_crash)
+		_traffic.advance(self, dt_crash, 0.0, false)
+		_phase_time += dt_crash
+		crash_progress = minf(1.0, _phase_time / CRASH_SECONDS)
+		finished = crash_progress >= 1.0
+
+
+func _hit_traffic(kind: String, side: float) -> void:
+	if kind == "bus":
+		end_run()
+		phase = "crashing"
+		crash_side = side
+		crash_entry_height = jump_height
+		_reset_jump()
+		health = 0
+		speed = 0.0
+		gear = 1
+		rpm = 0
+		_event("bus_crash")
+		return
+	if rocket_remaining <= 0.0 and rocket_grace <= 0.0:
+		health = maxi(0, health - 1)
+		hit = 0.65
+		boost = 0.0
+	_event("car_hit")
+	if health == 0:
+		end_run()
 
 
 func _advance_clock(dt: float) -> void:
@@ -641,11 +689,12 @@ static func _touches(dx: float, dz: float, angle: float, width: float, length: f
 	var s := sin(angle)
 	var c := cos(angle)
 	var abs_s := absf(s)
+	var abs_c := absf(c)
 	return (
-		absf(dx) <= width + BUS_HALF_WIDTH * c + BUS_HALF_LENGTH * abs_s
-		and absf(dz) <= length + BUS_HALF_WIDTH * abs_s + BUS_HALF_LENGTH * c
-		and absf(dx * c - dz * s) <= BUS_HALF_WIDTH + width * c + length * abs_s
-		and absf(dx * s + dz * c) <= BUS_HALF_LENGTH + width * abs_s + length * c
+		absf(dx) <= width + BUS_HALF_WIDTH * abs_c + BUS_HALF_LENGTH * abs_s
+		and absf(dz) <= length + BUS_HALF_WIDTH * abs_s + BUS_HALF_LENGTH * abs_c
+		and absf(dx * c - dz * s) <= BUS_HALF_WIDTH + width * abs_c + length * abs_s
+		and absf(dx * s + dz * c) <= BUS_HALF_LENGTH + width * abs_s + length * abs_c
 	)
 
 

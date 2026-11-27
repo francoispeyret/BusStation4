@@ -43,7 +43,7 @@ jobs:
         shell: bash
         run: |
           godot --headless --import
-          for test in scene_smoke driver_ui cabinet_options effects_audio benchmark bus_stops; do
+          for test in scene_smoke driver_ui cabinet_options effects_audio benchmark bus_stops traffic; do
             godot --headless --script "res://tests/$test.gd"
           done
 

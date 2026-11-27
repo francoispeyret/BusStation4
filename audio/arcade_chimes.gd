@@ -10,6 +10,9 @@ static func build() -> Dictionary:
 	return {
 		"cone": impact,
 		"barrier": impact,
+		"car_hit": _render([[180, 52, 0.22, 0.0, 0.24, true], [710, 235, 0.16, 0.035, 0.12, true]]),
+		"bus_crash": _render([[220, 38, 0.42, 0.0, 0.35, true], [303, 66, 0.34, 0.025, 0.22, true],
+			[335, 1210, 0.59, 0.10, 0.14, false], [1160, 260, 0.72, 0.78, 0.11, false]]),
 		"pothole": _render([[132, 46, 0.18, 0.0, 0.22, true]]),
 		"oil": _render([[340, 100, 0.36, 0.0, 0.07, true]]),
 		"spin": _render([[659, 988, 0.15, 0.0, 0.095, false], [988, 1319, 0.19, 0.095, 0.085, false]]),
