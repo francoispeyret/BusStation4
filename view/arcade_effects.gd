@@ -27,15 +27,17 @@ func _ready() -> void:
 	_spark_paint.shader = preload("res://view/boost_sparks.gdshader")
 	_sparks.material_override = _spark_paint
 	_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ribbon := QuadMesh.new()
+	ribbon.subdivide_depth = 5
 	var streaks := MultiMesh.new()
 	streaks.transform_format = MultiMesh.TRANSFORM_3D
-	streaks.mesh = QuadMesh.new()
+	streaks.mesh = ribbon
 	streaks.instance_count = SPARK_COUNT
 	for i in SPARK_COUNT:
 		streaks.set_instance_transform(i, Transform3D.IDENTITY)
 	_sparks.multimesh = streaks
 	# Les trajectoires calculées dans le shader dépassent le quad d'origine.
-	_sparks.custom_aabb = AABB(Vector3(-4, -2, -0.6), Vector3(8, 6, 9))
+	_sparks.custom_aabb = AABB(Vector3(-7, -4, -0.5), Vector3(14, 8, 10))
 	for attachment in [_motor, _plume, _glow, _sparks]:
 		_pack.add_child(attachment)
 		attachment.hide()
