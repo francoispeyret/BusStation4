@@ -1,0 +1,99 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/cabinet_options.gd" id="1"]
+[ext_resource type="Theme" path="res://ui/arcade_theme.tres" id="2"]
+
+[node name="CabinetOptions" type="Node"]
+script = ExtResource("1")
+
+[node name="Settings" type="AcceptDialog" parent="."]
+title = "Paramètres de la borne"
+theme = ExtResource("2")
+ok_button_text = "Fermer"
+exclusive = true
+unresizable = false
+
+[node name="Scroll" type="ScrollContainer" parent="Settings"]
+horizontal_scroll_mode = 0
+
+[node name="Options" type="VBoxContainer" parent="Settings/Scroll"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="SettingsGrid" type="GridContainer" parent="Settings/Scroll/Options"]
+columns = 2
+theme_override_constants/h_separation = 20
+theme_override_constants/v_separation = 7
+
+[node name="DetailLabel" type="Label" parent="Settings/Scroll/Options/SettingsGrid"]
+text = "Détails graphiques"
+
+[node name="Detail" type="OptionButton" parent="Settings/Scroll/Options/SettingsGrid"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+
+[node name="FPSLabel" type="Label" parent="Settings/Scroll/Options/SettingsGrid"]
+text = "Fréquence cible"
+
+[node name="FPS" type="OptionButton" parent="Settings/Scroll/Options/SettingsGrid"]
+unique_name_in_owner = true
+
+[node name="ScaleLabel" type="Label" parent="Settings/Scroll/Options/SettingsGrid"]
+text = "Résolution 3D"
+
+[node name="Scale" type="OptionButton" parent="Settings/Scroll/Options/SettingsGrid"]
+unique_name_in_owner = true
+
+[node name="VolumeLabel" type="Label" parent="Settings/Scroll/Options/SettingsGrid"]
+unique_name_in_owner = true
+text = "Volume · 60 %"
+
+[node name="Volume" type="HSlider" parent="Settings/Scroll/Options/SettingsGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 28)
+max_value = 100
+step = 1
+
+[node name="SoundEnabled" type="CheckButton" parent="Settings/Scroll/Options"]
+unique_name_in_owner = true
+text = "Son activé"
+
+[node name="Fullscreen" type="CheckButton" parent="Settings/Scroll/Options"]
+unique_name_in_owner = true
+text = "Plein écran"
+
+[node name="ReducedMotion" type="CheckButton" parent="Settings/Scroll/Options"]
+unique_name_in_owner = true
+text = "Réduire les animations"
+
+[node name="SaveState" type="Label" parent="Settings/Scroll/Options"]
+unique_name_in_owner = true
+visible = false
+autowrap_mode = 2
+text = "Réglages conservés pour cette session."
+
+[node name="Scores" type="AcceptDialog" parent="."]
+title = "Classement local"
+theme = ExtResource("2")
+ok_button_text = "Fermer"
+exclusive = true
+unresizable = false
+
+[node name="Content" type="VBoxContainer" parent="Scores"]
+theme_override_constants/separation = 10
+
+[node name="Intro" type="Label" parent="Scores/Content"]
+text = "Les 10 meilleurs scores de cet appareil."
+
+[node name="EmptyScores" type="Label" parent="Scores/Content"]
+unique_name_in_owner = true
+autowrap_mode = 2
+text = "La première place est libre. Termine une course pour y inscrire tes trois lettres."
+
+[node name="Ranking" type="Tree" parent="Scores/Content"]
+unique_name_in_owner = true
+size_flags_vertical = 3
+columns = 4
+column_titles_visible = true
+hide_root = true
+hide_folding = true

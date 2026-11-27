@@ -1,0 +1,179 @@
+extends Node3D
+
+const Props = preload("res://view/road_props.gd")
+const Section = preload("res://view/biomes/road_section.gd")
+const Biomes = preload("res://view/biomes/terrain.gd")
+const Stage = preload("res://view/coach_stage.gd")
+const Effects = preload("res://view/arcade_effects.gd")
+const CHUNKS_AHEAD := [3, 4, 5, 7]
+const PAINT := preload("res://view/biomes/course_paint.tres")
+
+var _props := Props.new()
+var _stage := Stage.new()
+var _effects := Effects.new()
+var _road_paint := PAINT.duplicate() as ShaderMaterial
+var _shadow_receivers: Array[ShaderMaterial] = []
+var _skylines: Array[MeshInstance3D] = []
+var _chunks := {}
+var _visible_props := {}
+var _course_id := 0
+var _sequence := -1
+var _first_chunk := -10000
+var _detail := 1
+var _next_section: Section
+var _next_index := 0
+var _next_ready := false
+var _preparation_frame := -1
+
+func _enter_tree() -> void:
+	RenderingServer.frame_pre_draw.connect(_update_shadow_grain)
+
+func _exit_tree() -> void:
+	RenderingServer.frame_pre_draw.disconnect(_update_shadow_grain)
+
+func _update_shadow_grain() -> void:
+	# Le canevas logique peut être étiré, y compris avec des bandes latérales.
+	var viewport := get_viewport()
+	var pixels := Vector2i((viewport.get_stretch_transform() * viewport.get_visible_rect()).size.round())
+	var frame := Engine.get_frames_drawn()
+	RenderingServer.global_shader_parameter_set(&"shadow_grain_frame",
+		Vector4i(pixels.x, pixels.y, frame & 0x7fffffff, frame >> 31))
+
+func _ready() -> void:
+	_shadow_receivers = _props.shadow_receivers()
+	_shadow_receivers.append(_road_paint)
+	add_child(_stage)
+	add_child(_effects)
+	var backdrop := PAINT.duplicate() as ShaderMaterial
+	backdrop.set_shader_parameter("curvature", 0.00095 * 0.64)
+	for angle: float in [0.0, PI * 0.5, PI]:
+		var skyline := MeshInstance3D.new()
+		skyline.mesh = _props.model("skyline")
+		skyline.material_override = backdrop
+		skyline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		skyline.position.y = -15
+		skyline.rotation.y = angle
+		skyline.extra_cull_margin = 55
+		add_child(skyline)
+		_skylines.append(skyline)
+
+func set_coach(id: String) -> void:
+	_stage.set_coach(id)
+
+func set_reduced_motion(enabled: bool) -> void:
+	_stage.reduced_motion = enabled
+
+func set_detail(level: int) -> void:
+	_detail = clampi(level, 0, CHUNKS_AHEAD.size() - 1)
+	_first_chunk = -10000
+
+func render_run(run, showroom := false) -> void:
+	if _course_id != run.get_instance_id() or _sequence != run.sequence:
+		_course_id = run.get_instance_id()
+		_sequence = run.sequence
+		_discard_next_section()
+		for section in _chunks.values():
+			remove_child(section)
+			section.queue_free()
+		_chunks.clear()
+		_first_chunk = -10000
+	var first := floori(run.road_z / Section.CHUNK) - 1
+	var last := first + 1 + int(CHUNKS_AHEAD[_detail])
+	if first != _first_chunk:
+		_stream_chunks(run, first, last)
+	_prepare_next_section(run, last + 1)
+	_stage.render_run(run, showroom)
+	var chassis := _stage.coach.global_transform
+	var rear := Vector2(chassis.basis.z.x, chassis.basis.z.z).normalized()
+	var pose := Vector4(chassis.origin.x, chassis.origin.z, rear.x, rear.y)
+	var shape := Vector4(_stage.model.width * 0.5, _stage.model.length * 0.5, chassis.origin.y, _stage.opacity)
+	for receiver: ShaderMaterial in _shadow_receivers:
+		receiver.set_shader_parameter("coach_pose", pose)
+		receiver.set_shader_parameter("coach_shape", shape)
+		receiver.set_shader_parameter("coach_axles", _stage.shadow_axles)
+	_props.set_night(_stage.night)
+	for index: int in _chunks:
+		var section: Section = _chunks[index]
+		section.position.z = run.road_z - index * Section.CHUNK
+		section.animate(run.time, _stage.camera)
+	var view_z: float = _stage.camera.global_basis.z.z / Vector2(_stage.camera.global_basis.z.x, _stage.camera.global_basis.z.z).length()
+	var relief := Biomes.skyline_scale(run.road_z + 185 * view_z, run)
+	_skylines[0].visible = relief > 0.001
+	_skylines[0].scale.y = maxf(0.001, relief)
+	var settle := maxf(0.0, 2 * run.intro_progress - 1)
+	for i in [1,2]:
+		_skylines[i].visible = run.intro_progress < 1
+		_skylines[i].position.y = -15 - 84 * settle * settle
+	_update_props(run)
+	_effects.render_run(run, _stage.coach, _stage.model, Biomes.shoulder_color_at.bind(run), showroom, _stage.night)
+
+func _stream_chunks(run, first: int, last: int) -> void:
+	for index: int in _chunks.keys():
+		if index < first or index > last:
+			_chunks[index].queue_free()
+			_chunks.erase(index)
+	for index in range(first, last + 1):
+		if _chunks.has(index):
+			continue
+		var section: Section
+		if _next_section and index == _next_index:
+			section = _next_section
+			_next_section = null
+			# Une téléportation du benchmark peut devancer la préparation.
+			while not _next_ready:
+				_next_ready = section.advance_build(Section.CHUNK / 4)
+			section.show()
+		else:
+			section = Section.new()
+			section.name = "Section_%d" % index
+			section.build(run, index, _road_paint)
+			add_child(section)
+		_chunks[index] = section
+	_first_chunk = first
+
+func _prepare_next_section(run, index: int) -> void:
+	if not _next_section or index != _next_index:
+		_discard_next_section()
+		_next_section = Section.new()
+		_next_section.name = "Section_%d" % index
+		_next_section.hide()
+		add_child(_next_section)
+		_next_section.begin_build(run, index, _road_paint)
+		_next_index = index
+		_next_ready = false
+	var frame := Engine.get_process_frames()
+	if not _next_ready and _preparation_frame != frame:
+		_preparation_frame = frame
+		_next_ready = _next_section.advance_build()
+
+func _discard_next_section() -> void:
+	if _next_section:
+		remove_child(_next_section)
+		_next_section.queue_free()
+		_next_section = null
+
+func _update_props(run) -> void:
+	var seen := {}
+	for object: Dictionary in run.objects:
+		if object.get("collected", false) or object.z < -14:
+			continue
+		var id: int = object.id
+		var prop: Node3D = _visible_props.get(id)
+		# Restart can reuse identifiers for a different course.
+		if prop == null or prop.get_meta("kind") != object.type:
+			if prop:
+				prop.queue_free()
+			prop = _props.make_prop(object.type, true)
+			prop.set_meta("kind", object.type)
+			add_child(prop)
+			_visible_props[id] = prop
+		var z: float = run.road_z + object.z
+		prop.position = Vector3(run.road_x(z) + object.lane * run.LANE_WIDTH, 0, -object.z)
+		prop.rotation.y = -atan(run.road_slope(z))
+		_props.animate_pickup(prop, object.type, run.time, z)
+		prop.position.y += Biomes.ground_bend(prop.position, _stage.camera)
+		seen[id] = true
+	for id: int in _visible_props.keys():
+		if not seen.has(id):
+			_visible_props[id].queue_free()
+			_visible_props.erase(id)

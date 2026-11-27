@@ -1,0 +1,87 @@
+extends SceneTree
+
+const Controls = preload("res://ui/driver_controls.tscn")
+const Notices = preload("res://ui/event_notices.gd")
+var _failed := false
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+func _check(value: bool, label: String) -> void:
+	if not value:
+		push_error(label)
+		_failed = true
+
+func _mouse(pos: Vector2, down: bool) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = down
+	e.position = pos
+	root.push_input(e, true)
+
+func _move(pos: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT
+	e.position = pos
+	root.push_input(e, true)
+
+func _touch(id: int, pos: Vector2, down: bool) -> void:
+	var e := InputEventScreenTouch.new()
+	e.index = id
+	e.position = pos
+	e.pressed = down
+	root.push_input(e, true)
+
+func _test() -> void:
+	var controls = Controls.instantiate()
+	var notices := Notices.new()
+	root.add_child(controls)
+	root.add_child(notices)
+	await process_frame
+	controls.set_driving(true)
+	var origin := root.get_visible_rect().size * 0.5
+	_mouse(origin, true)
+	_move(origin + Vector2(63, 0))
+	var span := clampf(controls.size.x * 0.16, 48, 120)
+	_check(is_equal_approx(controls.steering(), minf(60 / span, 1)), "Direction analogique avec zone morte de 3 px")
+	Input.action_press("drive_left")
+	_check(is_equal_approx(controls.steering(), -1 + minf(60 / span, 1)), "Combinaison glisser et clavier")
+	Input.action_release("drive_left")
+	_mouse(origin, false)
+	_check(controls.steering() == 0, "Relâchement de la souris")
+	var left: Vector2 = controls.get_node("Buttons/Left").get_global_rect().get_center()
+	var brake: Vector2 = controls.get_node("Buttons/Brake").get_global_rect().get_center()
+	_touch(1, left, true)
+	_touch(2, brake, true)
+	_check(controls.steering() == -1 and controls.braking(), "Braquage et frein simultanés à deux doigts")
+	_touch(2, origin, false)
+	_check(controls.steering() == -1 and not controls.braking(), "Relâcher le frein seul, hors du bouton")
+	controls.set_driving(false)
+	controls.set_driving(true)
+	_check(controls.steering() == 0 and not controls.braking(), "Une pause libère toutes les captures")
+	var overlay := Button.new()
+	overlay.position = origin - Vector2(40, 40)
+	overlay.size = Vector2(80, 80)
+	root.add_child(overlay)
+	_mouse(origin, true)
+	_move(origin + Vector2(80, 0))
+	_check(controls.steering() == 0, "Un bouton du HUD garde le clic")
+	_mouse(origin, false)
+
+	notices.push_notice("Grand saut")
+	notices.push_notice("360° !", "spin")
+	notices.advance(0.4)
+	_check(notices.text == "Grand saut" and notices.visible, "Premier message conservé")
+	notices.advance(0.72)
+	_check(notices.text == "360° !" and notices.get_theme_color("font_color") == Color("#e0c3ff"), "Relais du second message après 1,12 s")
+	notices.reduced_motion = true
+	notices.advance(0.4)
+	_check(notices.scale == Vector2.ONE and notices.rotation == 0 and notices.modulate.a > 0.99, "Animation réduite par fondu")
+	notices.advance(1.0)
+	_check(not notices.visible and notices.text.is_empty(), "Fin de la file")
+	notices.push_notice("Barrière")
+	notices.reset_notices()
+	_check(not notices.visible, "Un redémarrage efface les notifications")
+	if not _failed:
+		print("Contrôles souris, multitouch et clavier, capture du HUD et file de notifications vérifiés.")
+	quit(1 if _failed else 0)

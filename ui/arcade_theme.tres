@@ -1,0 +1,110 @@
+[gd_resource type="Theme" format=3]
+
+[ext_resource type="FontFile" path="res://assets/rubik.woff2" id="1"]
+[ext_resource type="FontFile" path="res://assets/archivo-black.woff2" id="2"]
+
+[sub_resource type="StyleBoxFlat" id="Panel"]
+bg_color = Color(0.12, 0.10, 0.16, 0.93)
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="Normal"]
+bg_color = Color(0.25, 0.21, 0.29, 1)
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="Hovered"]
+bg_color = Color(0.36, 0.29, 0.4, 1)
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="Primary"]
+bg_color = Color(1, 0.78, 0.34, 1)
+content_margin_left = 22.0
+content_margin_top = 11.0
+content_margin_right = 22.0
+content_margin_bottom = 11.0
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="Highlight"]
+bg_color = Color(1, 0.86, 0.55, 1)
+content_margin_left = 22.0
+content_margin_top = 11.0
+content_margin_right = 22.0
+content_margin_bottom = 11.0
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+bg_color = Color(0, 0, 0, 0)
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+draw_center = false
+border_color = Color(1, 0.96, 0.85, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+expand_margin_left = 3.0
+expand_margin_top = 3.0
+expand_margin_right = 3.0
+expand_margin_bottom = 3.0
+
+[resource]
+default_font = ExtResource("1")
+default_font_size = 19
+Label/colors/font_color = Color(1, 0.95, 0.85, 1)
+Button/styles/normal = SubResource("Normal")
+Button/styles/hover = SubResource("Hovered")
+Button/styles/pressed = SubResource("Hovered")
+Button/styles/focus = SubResource("Focus")
+Button/colors/font_color = Color(1, 0.95, 0.85, 1)
+PanelContainer/styles/panel = SubResource("Panel")
+PrimaryButton/base_type = &"Button"
+PrimaryButton/styles/normal = SubResource("Primary")
+PrimaryButton/styles/hover = SubResource("Highlight")
+PrimaryButton/styles/pressed = SubResource("Highlight")
+PrimaryButton/colors/font_color = Color(0.14, 0.11, 0.16, 1)
+PrimaryButton/colors/font_focus_color = Color(0.14, 0.11, 0.16, 1)
+PrimaryButton/colors/font_hover_color = Color(0.14, 0.11, 0.16, 1)
+PrimaryButton/colors/font_pressed_color = Color(0.14, 0.11, 0.16, 1)
+PrimaryButton/fonts/font = ExtResource("2")
+Title/base_type = &"Label"
+Title/fonts/font = ExtResource("2")
+Title/font_sizes/font_size = 58
+Title/constants/line_spacing = -12
+Dial/base_type = &"Label"
+Dial/fonts/font = ExtResource("2")
+Dial/font_sizes/font_size = 24
+Caption/base_type = &"Label"
+Caption/colors/font_color = Color(1, 0.79, 0.40, 1)
+Caption/font_sizes/font_size = 16

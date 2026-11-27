@@ -1,0 +1,593 @@
+extends RefCounted
+## Simulation de l'arcade BS3. L'appelant fournit les commandes et le temps écoulé.
+## Les distances et les dimensions sont en mètres, speed est en km/h et lane_x en voies.
+
+signal event_happened(kind: String, points: int)
+
+const Road = preload("res://arcade/road.gd")
+const LANE_WIDTH := Road.LANE_WIDTH
+const BUS_HALF_WIDTH := 1.16
+const BUS_HALF_LENGTH := 2.54
+const WHEELBASE := 3.09
+const REAR_AXLE_Z := -1.55
+const TIRE_WIDTH := 0.29
+const MAX_HEADING := 0.54
+const INTRO_SECONDS := 3.2
+const LAUNCH_WAIT := 0.65
+const LAUNCH_SPEED := 48.0
+const BRAKE_SECONDS := 3.0
+const OUTRO_SECONDS := 4.5
+const RAMP_KICK := 12.0
+const ROCKET_SPEED := 300.0
+const LANES := [-1, 0, 1]
+const HAZARDS := ["cone", "barrier", "oil", "pothole"]
+const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
+const PERIODS := ["Matin", "Journée", "Fin de journée", "Nuit"]
+const IMPACT_DURATIONS := {"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5}
+const FOOTPRINTS := {
+	"cone": [0.46, 0.44], "barrier": [1.12, 0.35], "oil": [1.12, 0.97],
+	"pothole": [1.12, 0.97], "boost": [0.57, 0.20], "repair": [0.56, 0.32],
+	"rocket": [0.76, 0.55],
+}
+
+var road_z := 0.0
+var lane_x := 0.0
+var world_heading := 0.0
+var heading := 0.0
+var steer := 0.0
+var shoulder_contact := 0.0
+var rear_wheels: Array[Dictionary] = [{"side": -1.0}, {"side": 1.0}]
+var impacts: Array[Dictionary] = []
+var hit := 0.0
+var speed := 48.0
+var gear := 3
+var rpm := 2200
+var distance := 0.0
+var time := 0.0
+var health := 3
+var score := 0
+var lap := 1
+var lap_progress := 0.0
+var biome: String = BIOMES[0]
+var period: String = PERIODS[0]
+var objects: Array[Dictionary] = []
+var finished := false
+var sequence := 0
+var phase := "driving"
+var intro_progress := 1.0
+var stop_progress := 0.0
+var braking := false
+var jump_height := 0.0
+var jump_progress: float:
+	get: return _jump_progress
+var can_spin: bool:
+	get: return phase == "driving" and _jump_long and _spin_direction == 0.0
+var spin_angle := 0.0
+var boost := 0.0
+var rocket_remaining := 0.0
+var rocket_grace := 0.0
+var slip := 0.0
+var flat := false
+
+var _random_state := 0
+var _scenery_seed := 0
+var _scenery_state := 0
+var _lap_biomes: Array[String] = ["hills"]
+var _phase_time := 0.0
+var _stop_speed := 0.0
+var _stop_rpm := 0
+var _wave := 0
+var _next_wave := 0.0
+var _next_ramp := 0.0
+var _next_rocket := 0.0
+var _object_id := 0
+var _bonus := 0
+var _input := 0.0
+var _slide_direction := 1.0
+var _jump_entry_speed := 0.0
+var _jump_progress := 0.0
+var _jump_rate := 0.0
+var _jump_peak := 0.0
+var _jump_long := false
+var _spin_direction := 0.0
+var _spin_elapsed := 0.0
+var _spin_duration := 0.0
+
+
+static func road_x(z: float) -> float:
+	return Road.road_x(z)
+
+
+static func road_slope(z: float) -> float:
+	return Road.road_slope(z)
+
+
+func start(seed_value: int, cinematic := false) -> void:
+	sequence += 1
+	_random_state = seed_value & 0xffffffff
+	_scenery_seed = (_random_state ^ 0x6d2b79f5) & 0xffffffff
+	_scenery_state = _scenery_seed
+	_lap_biomes = ["hills"]
+	phase = "starting" if cinematic else "driving"
+	intro_progress = 0.0 if cinematic else 1.0
+	stop_progress = 0.0
+	_phase_time = 0.0
+	road_z = -LAUNCH_SPEED * (INTRO_SECONDS - LAUNCH_WAIT) / 7.2 if cinematic else 0.0
+	lane_x = 0.0
+	world_heading = atan(road_slope(road_z))
+	heading = 0.0
+	steer = 0.0
+	speed = 0.0 if cinematic else LAUNCH_SPEED
+	gear = 1 if cinematic else 3
+	rpm = 850 if cinematic else 2200
+	braking = false
+	distance = 0.0
+	time = 0.0
+	health = 3
+	score = 0
+	lap = 1
+	lap_progress = 0.0
+	biome = BIOMES[0]
+	period = PERIODS[0]
+	finished = false
+	objects.clear()
+	impacts.clear()
+	hit = 0.0
+	_reset_jump()
+	boost = 0.0
+	rocket_remaining = 0.0
+	rocket_grace = 0.0
+	slip = 0.0
+	flat = false
+	_bonus = 0
+	_wave = 0
+	_object_id = 0
+	_input = 0.0
+	_slide_direction = 1.0
+	_next_wave = 55.0
+	_next_ramp = 77.0 + _random() * 22.0
+	_next_rocket = 450.0 + _random() * 300.0
+	_update_wheel_contact()
+	_fill_road()
+
+
+func biome_for_lap(number: int) -> String:
+	# Les requêtes du rendu gardent le même parcours et ne consomment aucun tirage de trafic.
+	while _lap_biomes.size() < number:
+		_scenery_state = (_scenery_state * 1664525 + 1013904223) & 0xffffffff
+		var pick := float(_scenery_state) / 4294967296.0 * BIOMES.size()
+		var index := floori(pick)
+		if _lap_biomes.size() == 1 and index == 0:
+			# Redistribuer un second « Collines » avec la fraction du même tirage.
+			index = 1 + floori(pick * (BIOMES.size() - 1))
+		_lap_biomes.append(BIOMES[index])
+	return _lap_biomes[maxi(1, number) - 1]
+
+
+func set_route(ids: Array) -> void:
+	# Le benchmark impose les destinations de ses étapes.
+	for id in ids:
+		if not id in BIOMES:
+			push_error("Paysage inconnu : %s" % id)
+			return
+	_scenery_state = _scenery_seed
+	_lap_biomes.assign(ids if not ids.is_empty() else ["hills"])
+	biome = biome_for_lap(lap)
+	sequence += 1
+
+
+func release_controls() -> void:
+	_input = 0.0
+	braking = phase == "stopping"
+
+
+func end_run() -> void:
+	if phase == "stopping" or finished:
+		return
+	phase = "stopping"
+	_phase_time = 0.0
+	_stop_speed = speed
+	_stop_rpm = rpm
+	release_controls()
+	steer = 0.0
+	slip = 0.0
+	boost = 0.0
+	rocket_remaining = 0.0
+	rocket_grace = 0.0
+
+
+func step(dt: float, steer_input: float, brake_pressed: bool) -> void:
+	if finished or dt <= 0.0 or not is_finite(dt):
+		return
+	var remaining := dt
+	if phase != "stopping":
+		_set_input(clampf(steer_input, -1.0, 1.0) if is_finite(steer_input) else 0.0)
+		braking = brake_pressed
+	if phase == "starting":
+		var intro_step := minf(remaining, INTRO_SECONDS - _phase_time)
+		_advance_intro(intro_step)
+		remaining -= intro_step
+	if phase == "driving":
+		remaining = minf(remaining, 0.2)
+	# Les contacts doivent être vérifiés au moins tous les mètres, y compris à 300 km/h.
+	while remaining > 0.00001 and phase == "driving":
+		var seconds_per_metre := 3.6 / maxf(speed, 1.0)
+		var interval := minf(remaining, minf(1.0 / 40.0, seconds_per_metre))
+		if rocket_remaining > 0.0:
+			interval = minf(interval, rocket_remaining * seconds_per_metre)
+		_advance(interval)
+		remaining -= interval
+	if phase == "stopping":
+		_advance_stop(minf(remaining, OUTRO_SECONDS - _phase_time))
+
+
+func _advance_clock(dt: float) -> void:
+	time += dt
+	hit = maxf(0.0, hit - dt)
+	for i in range(impacts.size() - 1, -1, -1):
+		if time >= impacts[i].start + impacts[i].duration:
+			impacts.remove_at(i)
+
+
+func _advance_intro(dt: float) -> void:
+	_advance_clock(dt)
+	_phase_time += dt
+	intro_progress = minf(1.0, _phase_time / INTRO_SECONDS)
+	var previous_speed := speed
+	speed = LAUNCH_SPEED * smoothstep(LAUNCH_WAIT, INTRO_SECONDS, _phase_time)
+	gear = mini(3, 1 + floori(speed / 21.0))
+	rpm = roundi(850 + speed * 28)
+	_roll_along_road((previous_speed + speed) * 0.5 * dt / 3.6, dt)
+	if intro_progress == 1.0:
+		phase = "driving"
+
+
+func _advance_stop(dt: float) -> void:
+	_advance_clock(dt)
+	_phase_time += dt
+	_advance_jump(dt)
+	intro_progress = minf(1.0, intro_progress + dt / INTRO_SECONDS)
+	var previous := stop_progress
+	stop_progress = minf(1.0, _phase_time / BRAKE_SECONDS)
+	if previous < 1.0:
+		var rest := 1.0 - stop_progress
+		speed = _stop_speed * rest * rest
+		rpm = roundi(_stop_rpm * rest)
+		gear = mini(6, 1 + floori(speed / 21.0))
+		var path := _stop_speed * BRAKE_SECONDS / 10.8 * (pow(1.0 - previous, 3) - pow(rest, 3))
+		_roll_along_road(path, dt)
+	finished = _phase_time >= OUTRO_SECONDS
+
+
+func _roll_along_road(path: float, dt: float) -> void:
+	if path <= 0.0:
+		return
+	var travel := path * cos(world_heading)
+	var bus_x := road_x(road_z) + lane_x * LANE_WIDTH + path * sin(world_heading)
+	road_z += travel
+	var road_angle := atan(road_slope(road_z))
+	heading *= exp(-2.0 * dt)
+	world_heading = road_angle + heading
+	_limit_to_roadside(bus_x, road_angle)
+	_update_wheel_contact()
+	for object in objects:
+		object.z -= travel
+
+
+func _advance(dt: float) -> void:
+	_advance_clock(dt)
+	boost = maxf(0.0, boost - dt)
+	slip = maxf(0.0, slip - dt)
+	rocket_grace = maxf(0.0, rocket_grace - dt)
+	var powered := rocket_remaining > 0.0
+	var previous_speed := speed
+	_update_speed(dt, powered)
+	gear = mini(6, 1 + floori(speed / 21.0))
+	rpm = roundi(1500.0 + speed * 89.0 / (1.0 + (gear - 1) * 0.64))
+	var path := (previous_speed if powered else speed) * dt / 3.6
+	var travel := _drive(path, dt)
+	distance += path
+	if powered:
+		rocket_remaining = maxf(0.0, rocket_remaining - path)
+		if rocket_remaining < 1e-8:
+			rocket_remaining = 0.0
+			rocket_grace = 2.0
+			if jump_height > 0.0:
+				_jump_entry_speed = speed
+	_advance_jump(dt)
+	_update_wheel_contact()
+	var progress := Road.progress_at(road_z)
+	lap_progress = fmod(progress, 1.0)
+	var new_lap := 1 + floori(progress)
+	if new_lap > lap:
+		lap = new_lap
+		biome = biome_for_lap(lap)
+		period = PERIODS[(lap - 1) % PERIODS.size()]
+		_event("lap", 250)
+	_check_objects(travel)
+	_fill_road()
+	score = floori(distance) + _bonus
+
+
+func _update_speed(dt: float, powered: bool) -> void:
+	if powered:
+		speed = move_toward(speed, 34.0 if braking else ROCKET_SPEED, (200.0 if braking else 55.0) * dt)
+	elif jump_height > 0.0:
+		speed = maxf(_jump_entry_speed, speed - RAMP_KICK * dt / 0.35)
+	else:
+		var cruise := minf(114.0, 78.0 + distance * 0.012)
+		var target := cruise * (0.70 if flat else 1.0) + (39.0 if boost > 0.0 else 0.0)
+		if braking:
+			target = minf(34.0, target)
+		target *= 1.0 - shoulder_contact * (1.0 - 0.62)
+		var rate := 36.0 if boost > 0.0 else 13.0
+		if speed > target:
+			rate = 62.0 + 1.5 * maxf(0.0, speed - 165.0)
+		speed = move_toward(speed, target, rate * dt)
+
+
+func _drive(path: float, dt: float) -> float:
+	var previous_steer := steer
+	var response := 9.0 if _input != 0.0 else 15.0
+	steer += (_input - steer) * (1.0 - exp(-response * dt))
+	if _input == 0.0 and absf(steer) < 0.0001:
+		steer = 0.0
+	var wheel_angle := (previous_steer + steer) * 0.5 * 0.28 / (1.0 + absf(speed) / 72.0)
+	var grip := 1.0
+	var slip_yaw := 0.0
+	if slip > 0.0:
+		grip = 0.55
+		slip_yaw = _slide_direction * 2.1 * sin(slip * 8.3) * sin(PI * slip / 1.6)
+	elif flat:
+		grip = 0.74
+	var old_heading := world_heading
+	var yaw := path / WHEELBASE * tan(wheel_angle) * grip + slip_yaw * dt
+	var road_angle := atan(road_slope(road_z))
+	world_heading = clampf(old_heading + yaw, road_angle - MAX_HEADING, road_angle + MAX_HEADING)
+	var mid_heading := (world_heading + old_heading) * 0.5
+	var travel := path * cos(mid_heading)
+	var bus_x := road_x(road_z) + lane_x * LANE_WIDTH + path * sin(mid_heading)
+	road_z += travel
+	road_angle = atan(road_slope(road_z))
+	if _limit_to_roadside(bus_x, road_angle):
+		world_heading += (road_angle - world_heading) * (1.0 - exp(-7.0 * dt))
+	heading = world_heading - road_angle
+	return travel
+
+
+func _limit_to_roadside(bus_x: float, road_angle: float) -> bool:
+	var angle := world_heading - road_angle
+	var half_span := BUS_HALF_WIDTH * absf(cos(angle)) + BUS_HALF_LENGTH * absf(sin(angle))
+	var limit := Road.DRIVABLE_HALF_WIDTH - (half_span + 0.16) / cos(road_angle)
+	var offset := bus_x - road_x(road_z)
+	lane_x = clampf(offset, -limit, limit) / LANE_WIDTH
+	return absf(offset) > limit
+
+
+func _update_wheel_contact() -> void:
+	shoulder_contact = 0.0
+	var s := sin(world_heading)
+	var c := cos(world_heading)
+	var bus_x := road_x(road_z) + lane_x * LANE_WIDTH
+	for wheel in rear_wheels:
+		wheel.x = bus_x + wheel.side * BUS_HALF_WIDTH * c + REAR_AXLE_Z * s
+		wheel.z = road_z - wheel.side * BUS_HALF_WIDTH * s + REAR_AXLE_Z * c
+		wheel.contact = 0.0 if jump_height > 0.0 else _tire_contact(wheel.x, wheel.z)
+		if jump_height == 0.0:
+			shoulder_contact += wheel.contact + _tire_contact(wheel.x + WHEELBASE * s, wheel.z + WHEELBASE * c)
+	shoulder_contact *= 0.25
+
+
+static func _tire_contact(x: float, z: float) -> float:
+	var beyond := absf(x - road_x(z)) - Road.ROAD_HALF_WIDTH
+	return clampf(0.5 + beyond / TIRE_WIDTH, 0.0, 1.0)
+
+
+# Même tirage 32 bits que tests/start-race.cjs, isolé des appels du rendu.
+func _random() -> float:
+	_random_state = (_random_state * 1664525 + 1013904223) & 0xffffffff
+	return float(_random_state) / 4294967296.0
+
+
+func _pick(items: Array) -> Variant:
+	return items[floori(_random() * items.size())]
+
+
+func _add_object(lane: float, z: float, type: String) -> void:
+	_object_id += 1
+	objects.append({"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false})
+
+
+func _fill_road() -> void:
+	while _next_wave - road_z < 210.0:
+		var z := _next_wave - road_z
+		match _wave:
+			0:
+				_add_object(0, z, "cone")
+				_add_object(-1, z, "boost")
+			1:
+				_add_object(-1, z, "oil")
+			2:
+				_add_object(1, z, "pothole")
+			_:
+				_add_random_wave(z)
+		var previous_wave := _next_wave
+		_next_wave += maxf(38.0, 59.0 - _next_wave / 360.0) + _random() * 12.0
+		if _next_ramp <= _next_wave - 12.0:
+			var ramp_z := maxf(_next_ramp, previous_wave + 12.0)
+			_add_object(_random() * 2.0 - 1.0, ramp_z - road_z, "ramp")
+			_next_ramp = ramp_z + 115.0 + _random() * 60.0
+		_wave += 1
+
+
+func _add_random_wave(z: float) -> void:
+	var safe: int = _pick(LANES)
+	var others := LANES.duplicate()
+	others.erase(safe)
+	var lane: int = _pick(others)
+	_add_object(lane, z, _pick(HAZARDS))
+	if _random() < minf(0.72, 0.18 + _next_wave / 5200.0):
+		others.erase(lane)
+		_add_object(others[0], z, _pick(HAZARDS))
+	if _wave % 12 == 6:
+		_add_object(safe, z, "repair")
+	elif _wave % 3 == 0:
+		_add_object(safe, z, "boost")
+	elif _next_wave >= _next_rocket:
+		_add_object(safe, z, "rocket")
+		_next_rocket = _next_wave + 900.0 + _random() * 500.0
+
+
+func _check_objects(travel: float) -> void:
+	var dodge_points := 0
+	var bus_x := road_x(road_z) + lane_x * LANE_WIDTH
+	var kept := 0
+	for object in objects:
+		object.z -= travel
+		if not object.passed and object.z <= 4.5 and health > 0:
+			dodge_points += _check_contact(object, bus_x)
+		if object.z > -14.0 and not object.get("collected", false):
+			objects[kept] = object
+			kept += 1
+	objects.resize(kept)
+	if dodge_points > 0:
+		_event("dodge", dodge_points)
+
+
+func _check_contact(object: Dictionary, bus_x: float) -> int:
+	var z: float = object.z
+	var object_z := road_z + z
+	var road_angle := atan(road_slope(object_z))
+	var offset := road_x(object_z) + float(object.lane) * LANE_WIDTH - bus_x
+	var dx := offset * cos(road_angle) - z * sin(road_angle)
+	var dz := offset * sin(road_angle) + z * cos(road_angle)
+	var type: String = object.type
+	if type == "ramp":
+		if dz <= 0.0:
+			object.passed = true
+			if jump_height == 0.0 and dz >= -2.6 and absf(dx) <= 1.45 + 0.35:
+				_take_off()
+		return 0
+	var dimensions: Array = FOOTPRINTS[type]
+	if jump_height == 0.0 and _touches(dx, dz, world_heading - road_angle, dimensions[0], dimensions[1]):
+		object.passed = true
+		object.collected = type != "pothole"
+		if IMPACT_DURATIONS.has(type):
+			var side := signf(float(object.lane))
+			if side == 0.0:
+				side = signf(dx)
+			if side == 0.0:
+				side = 1.0 if int(object.id) % 2 != 0 else -1.0
+			impacts.append({"type": type, "x": road_x(object_z) + object.lane * LANE_WIDTH,
+				"z": object_z, "yaw": road_angle, "side": side, "speed": speed / 3.6,
+				"start": time, "duration": IMPACT_DURATIONS[type]})
+		_encounter(type)
+	elif z < -4.5:
+		object.passed = true
+		if type in HAZARDS:
+			return 10
+	return 0
+
+
+# Test des rectangles orientés sur les deux axes du bus et les deux axes de l'objet.
+static func _touches(dx: float, dz: float, angle: float, width: float, length: float) -> bool:
+	var s := sin(angle)
+	var c := cos(angle)
+	var abs_s := absf(s)
+	return (
+		absf(dx) <= width + BUS_HALF_WIDTH * c + BUS_HALF_LENGTH * abs_s
+		and absf(dz) <= length + BUS_HALF_WIDTH * abs_s + BUS_HALF_LENGTH * c
+		and absf(dx * c - dz * s) <= BUS_HALF_WIDTH + width * c + length * abs_s
+		and absf(dx * s + dz * c) <= BUS_HALF_LENGTH + width * abs_s + length * c
+	)
+
+
+func _event(kind: String, points := 0) -> void:
+	_bonus += points
+	score = floori(distance) + _bonus
+	event_happened.emit(kind, points)
+
+
+func _encounter(type: String) -> void:
+	match type:
+		"cone":
+			speed *= 0.75
+		"oil":
+			slip = 1.6
+			_slide_direction = -1.0 if _random() < 0.5 else 1.0
+			speed *= 0.8
+		"barrier", "pothole":
+			if rocket_remaining > 0.0 or rocket_grace > 0.0:
+				return
+			health = maxi(0, health - 1)
+			boost = 0.0
+			if type == "pothole":
+				flat = true
+			else:
+				hit = 0.65
+			speed = maxf(28.0, speed * (0.52 if type == "barrier" else 0.68))
+		"boost":
+			boost = 4.2
+			_event(type, 100)
+			return
+		"repair":
+			health = mini(3, health + 1)
+			flat = false
+			slip = 0.0
+			_event(type, 70)
+			return
+		"rocket":
+			rocket_remaining = 400.0
+			rocket_grace = 0.0
+	_event(type)
+	if health == 0:
+		end_run()
+
+
+func _take_off() -> void:
+	_jump_entry_speed = speed
+	_jump_long = speed >= 72.0
+	var momentum := clampf((speed - 30.0) / 115.0, 0.0, 1.0)
+	_jump_rate = 1.0 / (0.60 + 0.68 * momentum)
+	_jump_peak = 1.75 + 2.9 * momentum
+	jump_height = 0.45
+	speed = minf(ROCKET_SPEED, speed + RAMP_KICK)
+	_update_wheel_contact()
+	_event("jump", 100)
+
+
+func _set_input(value: float) -> void:
+	var previous_direction := signf(_input) if absf(_input) >= 0.12 else 0.0
+	_input = value
+	var direction := signf(value) if absf(value) >= 0.12 else 0.0
+	if _jump_long and _spin_direction == 0.0 and direction != 0.0 and direction != previous_direction:
+		_spin_direction = direction
+		_spin_duration = clampf((1.0 - _jump_progress) / _jump_rate, 0.28, 0.50)
+		_jump_rate = minf(_jump_rate, (1.0 - _jump_progress) / _spin_duration)
+		_event("spin", 50)
+
+
+func _advance_jump(dt: float) -> void:
+	if jump_height == 0.0:
+		return
+	_jump_progress = minf(1.0, _jump_progress + dt * _jump_rate)
+	jump_height = (0.45 + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
+	if _spin_direction != 0.0:
+		_spin_elapsed += dt
+		var t := minf(1.0, _spin_elapsed / _spin_duration)
+		spin_angle = _spin_direction * TAU * t * t * (3.0 - 2.0 * t)
+	if _jump_progress == 1.0:
+		_reset_jump()
+
+
+func _reset_jump() -> void:
+	jump_height = 0.0
+	spin_angle = 0.0
+	_jump_entry_speed = 0.0
+	_jump_progress = 0.0
+	_jump_rate = 0.0
+	_jump_peak = 0.0
+	_jump_long = false
+	_spin_direction = 0.0
+	_spin_duration = 0.0
+	_spin_elapsed = 0.0

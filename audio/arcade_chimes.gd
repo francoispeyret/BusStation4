@@ -1,0 +1,57 @@
+extends RefCounted
+## Transcription des oscillateurs Web Audio d’arcade dans des échantillons PCM natifs.
+
+const SAMPLE_RATE := 24000
+const ATTACK := 0.012
+const QUIET := 0.0001
+
+static func build() -> Dictionary:
+	var impact := _render([[165, 46, 0.18, 0.0, 0.22, true]])
+	return {
+		"cone": impact,
+		"barrier": impact,
+		"pothole": _render([[132, 46, 0.18, 0.0, 0.22, true]]),
+		"oil": _render([[340, 100, 0.36, 0.0, 0.07, true]]),
+		"spin": _render([[659, 988, 0.15, 0.0, 0.095, false], [988, 1319, 0.19, 0.095, 0.085, false]]),
+		"boost": _chord([392, 494, 659]),
+		"repair": _chord([523, 659, 784]),
+		"lap": _chord([523, 659, 784, 1047])
+	}
+
+static func _chord(pitches: Array) -> AudioStreamWAV:
+	var notes := []
+	for i in pitches.size():
+		notes.append([pitches[i], pitches[i], 0.22, i * 0.075, 0.105, false])
+	return _render(notes)
+
+static func _render(notes: Array) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	for note: Array in notes:
+		var count := roundi(float(note[2]) * SAMPLE_RATE)
+		var start := roundi(float(note[3]) * SAMPLE_RATE)
+		if start + count > samples.size():
+			samples.resize(start + count)
+		var phase := 0.0
+		var frequency: float = note[0]
+		var pitch_step := pow(float(note[1]) / frequency, 1.0 / count)
+		var attack_count := roundi(ATTACK * SAMPLE_RATE)
+		var attack_step := pow(float(note[4]) / QUIET, 1.0 / attack_count)
+		var decay_step := pow(QUIET / float(note[4]), 1.0 / (count - attack_count))
+		var amplitude := QUIET
+		for i in count:
+			var wave := sin(phase)
+			if note[5]:
+				wave = (2.0 / PI) * asin(wave)
+			samples[start + i] += amplitude * wave
+			phase += TAU * frequency / SAMPLE_RATE
+			frequency *= pitch_step
+			amplitude *= attack_step if i < attack_count else decay_step
+	var pcm := PackedByteArray()
+	pcm.resize(samples.size() * 2)
+	for i in samples.size():
+		pcm.encode_s16(i * 2, roundi(clampf(samples[i], -1, 1) * 32767))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = SAMPLE_RATE
+	stream.data = pcm
+	return stream

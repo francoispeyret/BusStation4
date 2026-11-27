@@ -1,0 +1,340 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://arcade.gd" id="1"]
+[ext_resource type="Script" path="res://view/road_view.gd" id="2"]
+[ext_resource type="Script" path="res://audio/arcade_audio.gd" id="3"]
+[ext_resource type="Theme" path="res://ui/arcade_theme.tres" id="4"]
+
+[ext_resource type="Script" path="res://ui/lives.gd" id="5"]
+[ext_resource type="Script" path="res://ui/event_notices.gd" id="6"]
+[ext_resource type="PackedScene" path="res://ui/cabinet_options.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://ui/driver_controls.tscn" id="8"]
+
+[ext_resource type="Script" path="res://ui/rolling_dial.gd" id="9"]
+[ext_resource type="Texture2D" path="res://assets/busstation4-title.png" id="10"]
+
+[sub_resource type="AtlasTexture" id="HomeLettering"]
+atlas = ExtResource("10")
+region = Rect2(8, 102, 2160, 540)
+
+[sub_resource type="Gradient" id="MenuShade"]
+offsets = PackedFloat32Array(0, 0.32, 0.74, 1)
+colors = PackedColorArray(0.10, 0.08, 0.14, 0.98, 0.12, 0.09, 0.16, 0.92, 0.14, 0.10, 0.18, 0.12, 0.14, 0.10, 0.18, 0.0)
+
+[sub_resource type="GradientTexture2D" id="MenuShadeTexture"]
+gradient = SubResource("MenuShade")
+width = 256
+height = 1
+fill_to = Vector2(1, 0)
+
+[node name="Arcade" type="Node"]
+script = ExtResource("1")
+
+[node name="Road" type="Node3D" parent="."]
+script = ExtResource("2")
+
+[node name="Audio" type="Node" parent="."]
+script = ExtResource("3")
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="Screen" type="Control" parent="UI"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme = ExtResource("4")
+
+[node name="HUD" type="Control" parent="UI/Screen"]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+visible = false
+
+[node name="Stats" type="PanelContainer" parent="UI/Screen/HUD"]
+offset_left = 24.0
+offset_top = 22.0
+mouse_filter = 2
+
+[node name="Row" type="HBoxContainer" parent="UI/Screen/HUD/Stats"]
+theme_override_constants/separation = 26
+
+[node name="ScoreDial" type="VBoxContainer" parent="UI/Screen/HUD/Stats/Row"]
+theme_override_constants/separation = 0
+
+[node name="Caption" type="Label" parent="UI/Screen/HUD/Stats/Row/ScoreDial"]
+theme_type_variation = &"Caption"
+text = "SCORE"
+
+[node name="Score" type="Control" parent="UI/Screen/HUD/Stats/Row/ScoreDial"]
+unique_name_in_owner = true
+script = ExtResource("9")
+
+[node name="DistanceDial" type="VBoxContainer" parent="UI/Screen/HUD/Stats/Row"]
+theme_override_constants/separation = 0
+
+[node name="Caption" type="Label" parent="UI/Screen/HUD/Stats/Row/DistanceDial"]
+theme_type_variation = &"Caption"
+text = "DISTANCE"
+
+[node name="Distance" type="Control" parent="UI/Screen/HUD/Stats/Row/DistanceDial"]
+unique_name_in_owner = true
+script = ExtResource("9")
+suffix = " m"
+
+[node name="TourDial" type="VBoxContainer" parent="UI/Screen/HUD/Stats/Row"]
+theme_override_constants/separation = 0
+
+[node name="Caption" type="Label" parent="UI/Screen/HUD/Stats/Row/TourDial"]
+theme_type_variation = &"Caption"
+text = "TOUR"
+
+[node name="Tour" type="Control" parent="UI/Screen/HUD/Stats/Row/TourDial"]
+unique_name_in_owner = true
+script = ExtResource("9")
+minimum_digits = 2
+
+[node name="RoutePanel" type="PanelContainer" parent="UI/Screen/HUD"]
+offset_left = 24.0
+offset_top = 99.0
+mouse_filter = 2
+
+[node name="Route" type="Label" parent="UI/Screen/HUD/RoutePanel"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 16
+
+[node name="Condition" type="HBoxContainer" parent="UI/Screen/HUD"]
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -340.0
+offset_top = 22.0
+offset_right = -24.0
+alignment = 2
+theme_override_constants/separation = 10
+
+[node name="LifePanel" type="PanelContainer" parent="UI/Screen/HUD/Condition"]
+
+[node name="Life" type="Control" parent="UI/Screen/HUD/Condition/LifePanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(111, 37)
+script = ExtResource("5")
+
+[node name="Pause" type="Button" parent="UI/Screen/HUD/Condition"]
+unique_name_in_owner = true
+text = "Pause"
+
+[node name="SpeedPanel" type="PanelContainer" parent="UI/Screen/HUD"]
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 24.0
+offset_bottom = -22.0
+grow_vertical = 0
+
+[node name="Speed" type="Control" parent="UI/Screen/HUD/SpeedPanel"]
+unique_name_in_owner = true
+script = ExtResource("9")
+suffix = " km/h"
+
+[node name="NoticePanel" type="PanelContainer" parent="UI/Screen/HUD"]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.34
+anchor_bottom = 0.34
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Notice" type="Label" parent="UI/Screen/HUD/NoticePanel"]
+unique_name_in_owner = true
+
+script = ExtResource("6")
+
+[node name="Effect" type="Label" parent="UI/Screen/HUD"]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_bottom = -24.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/outline_size = 6
+theme_override_colors/font_outline_color = Color(0.12, 0.1, 0.16, 1)
+horizontal_alignment = 1
+
+[node name="DriverControls" parent="UI/Screen/HUD" instance=ExtResource("8")]
+unique_name_in_owner = true
+
+[node name="Menu" type="TextureRect" parent="UI/Screen"]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+texture = SubResource("MenuShadeTexture")
+expand_mode = 1
+
+[node name="Rail" type="VBoxContainer" parent="UI/Screen/Menu"]
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 58.0
+offset_right = 490.0
+grow_vertical = 2
+theme_override_constants/separation = 9
+
+[node name="Mode" type="Label" parent="UI/Screen/Menu/Rail"]
+theme_type_variation = &"Caption"
+text = "MODE ARCADE"
+
+[node name="HomeTitle" type="TextureRect" parent="UI/Screen/Menu/Rail"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 108)
+mouse_filter = 2
+accessibility_name = "BusStation4"
+texture_filter = 4
+texture = SubResource("HomeLettering")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="UI/Screen/Menu/Rail"]
+unique_name_in_owner = true
+visible = false
+theme_type_variation = &"Title"
+
+[node name="Summary" type="Label" parent="UI/Screen/Menu/Rail"]
+unique_name_in_owner = true
+autowrap_mode = 2
+text = "Évite les obstacles, vise les tremplins et garde tes trois cœurs."
+
+[node name="Fleet" type="HBoxContainer" parent="UI/Screen/Menu/Rail"]
+unique_name_in_owner = true
+theme_override_constants/separation = 10
+
+[node name="Previous" type="Button" parent="UI/Screen/Menu/Rail/Fleet"]
+unique_name_in_owner = true
+text = "‹"
+tooltip_text = "Bus précédent"
+
+[node name="Coach" type="Label" parent="UI/Screen/Menu/Rail/Fleet"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(165, 0)
+horizontal_alignment = 1
+
+[node name="Next" type="Button" parent="UI/Screen/Menu/Rail/Fleet"]
+unique_name_in_owner = true
+text = "›"
+tooltip_text = "Bus suivant"
+
+[node name="Signing" type="HBoxContainer" parent="UI/Screen/Menu/Rail"]
+unique_name_in_owner = true
+visible = false
+theme_override_constants/separation = 8
+
+[node name="Initials" type="LineEdit" parent="UI/Screen/Menu/Rail/Signing"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(118, 0)
+max_length = 3
+placeholder_text = "ABC"
+tooltip_text = "Tes trois initiales"
+
+[node name="SaveScore" type="Button" parent="UI/Screen/Menu/Rail/Signing"]
+unique_name_in_owner = true
+text = "Signer le score"
+
+[node name="Primary" type="Button" parent="UI/Screen/Menu/Rail"]
+unique_name_in_owner = true
+size_flags_horizontal = 0
+theme_type_variation = &"PrimaryButton"
+text = "Prendre le volant"
+
+[node name="EndRun" type="Button" parent="UI/Screen/Menu/Rail"]
+unique_name_in_owner = true
+size_flags_horizontal = 0
+visible = false
+text = "Terminer la course"
+
+[node name="Home" type="Button" parent="UI/Screen/Menu/Rail"]
+unique_name_in_owner = true
+size_flags_horizontal = 0
+text = "Retour à l’accueil"
+visible = false
+
+[node name="Tools" type="HBoxContainer" parent="UI/Screen/Menu/Rail"]
+theme_override_constants/separation = 8
+
+[node name="Settings" type="Button" parent="UI/Screen/Menu/Rail/Tools"]
+unique_name_in_owner = true
+text = "Réglages"
+
+[node name="Scores" type="Button" parent="UI/Screen/Menu/Rail/Tools"]
+unique_name_in_owner = true
+text = "Classement"
+
+[node name="Benchmark" type="Button" parent="UI/Screen/Menu/Rail/Tools"]
+unique_name_in_owner = true
+text = "Benchmark"
+
+[node name="Options" type="HBoxContainer" parent="UI/Screen/Menu/Rail"]
+theme_override_constants/separation = 8
+
+[node name="Sound" type="Button" parent="UI/Screen/Menu/Rail/Options"]
+unique_name_in_owner = true
+text = "Son activé"
+
+[node name="Credits" type="Button" parent="UI/Screen/Menu/Rail/Options"]
+unique_name_in_owner = true
+text = "Crédits"
+
+[node name="Quit" type="Button" parent="UI/Screen/Menu/Rail/Options"]
+unique_name_in_owner = true
+text = "Quitter"
+
+[node name="Keys" type="Label" parent="UI/Screen/Menu"]
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 58.0
+offset_bottom = -24.0
+grow_vertical = 0
+theme_override_font_sizes/font_size = 16
+text = "← →  Direction      ↓  Frein      P  Pause"
+
+[node name="CreditsDialog" type="AcceptDialog" parent="UI/Screen"]
+unique_name_in_owner = true
+title = "Crédits de Bus Station 4"
+size = Vector2i(640, 420)
+unresizable = false
+dialog_close_on_escape = true
+ok_button_text = "Fermer"
+
+[node name="CreditsText" type="TextEdit" parent="UI/Screen/CreditsDialog"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(380, 220)
+editable = false
+wrap_mode = 1
+context_menu_enabled = false
+
+
+[node name="CabinetOptions" parent="UI/Screen" instance=ExtResource("7")]
+unique_name_in_owner = true
+
+[node name="BenchmarkDialog" type="AcceptDialog" parent="UI/Screen"]
+unique_name_in_owner = true
+title = "Benchmark"
+ok_button_text = "Fermer"
+dialog_close_on_escape = true
+
+[node name="Content" type="VBoxContainer" parent="UI/Screen/BenchmarkDialog"]
+custom_minimum_size = Vector2(395, 120)
+theme_override_constants/separation = 16
+
+[node name="BenchInfo" type="Label" parent="UI/Screen/BenchmarkDialog/Content"]
+unique_name_in_owner = true
+autowrap_mode = 2
+
+[node name="BenchStart" type="Button" parent="UI/Screen/BenchmarkDialog/Content"]
+unique_name_in_owner = true
+text = "Lancer le parcours de 2 minutes"
+
+[node name="BenchSave" type="Button" parent="UI/Screen/BenchmarkDialog/Content"]
+unique_name_in_owner = true
+text = "Enregistrer le rapport"
+visible = false

@@ -1,0 +1,114 @@
+extends RefCounted
+## Parcours fixe de deux minutes de BusDrive.createBenchmark, échantillonné à chaque image.
+const Run := preload("res://arcade/run.gd")
+const Road := preload("res://arcade/road.gd")
+const STAGES := ["hills", "forest", "desert", "city", "bridge", "snow"]
+const STAGE_SECONDS := 20.0
+const DURATION := 120.0
+const NIGHT_SPEEDS := [Vector2(0,180), Vector2(4,120), Vector2(8,120), Vector2(11,300), Vector2(13.7,300), Vector2(15.95,120), Vector2(20,180)]
+const PROPS := ["cone", "barrier", "oil", "pothole", "ramp", "boost", "repair"]
+
+var run := Run.new()
+var elapsed := 0.0
+var stage := 0
+var _intervals: Array[PackedFloat64Array] = []
+var _last_usec := -1
+var _environment: Dictionary = {}
+var started_at: String
+
+func start(settings: Dictionary, viewport_size: Vector2) -> void:
+	_intervals.clear()
+	for i in STAGES.size():
+		_intervals.append(PackedFloat64Array())
+	started_at = Time.get_datetime_string_from_system(true)
+	_environment = {"os": OS.get_name(), "godot": Engine.get_version_info().string,
+		"renderer": RenderingServer.get_video_adapter_name(), "width": int(viewport_size.x),
+		"height": int(viewport_size.y), "settings": settings.duplicate(true), "coach": "alpin"}
+	_last_usec = -1
+	run.start(27)
+	run.set_route(STAGES + ["snow", "snow"])
+	sample(0.0)
+
+func pause() -> void:
+	_last_usec = -1
+
+func frame(now_usec: int) -> void:
+	if _last_usec >= 0 and now_usec > _last_usec:
+		var ms := (now_usec - _last_usec) / 1000.0
+		_intervals[stage].append(ms)
+		sample(elapsed + ms / 1000.0)
+	_last_usec = now_usec
+
+func sample(seconds: float) -> void:
+	elapsed = clampf(seconds, 0, DURATION)
+	stage = mini(STAGES.size() - 1, floori(elapsed / STAGE_SECONDS))
+	var local := elapsed - STAGE_SECONDS * stage
+	var metres := local * 50
+	run.speed = 180
+	run.rocket_remaining = 0
+	run.rocket_grace = 0
+	if stage == 3:
+		metres = 0
+		for i in range(1, NIGHT_SPEEDS.size()):
+			var a: Vector2 = NIGHT_SPEEDS[i - 1]
+			var b: Vector2 = NIGHT_SPEEDS[i]
+			var dt := minf(local, b.x) - a.x
+			run.speed = lerpf(a.y, b.y, dt / (b.x - a.x))
+			metres += (a.y + run.speed) * 0.5 * dt / 3.6
+			if local <= b.x:
+				break
+		if local >= 8 and local < 13.7:
+			run.rocket_remaining = clampf(700 - metres, 0, 400)
+		elif local >= 13.7:
+			run.rocket_grace = maxf(0, 15.7 - local)
+	run.time = elapsed
+	run.distance = stage * 1000 + metres
+	run.road_z = Road.z_at_distance(run.distance)
+	run.world_heading = atan(Road.road_slope(run.road_z))
+	run.score = floori(run.distance)
+	run.lap = stage + 1
+	run.lap_progress = metres / 1000
+	run.biome = STAGES[stage]
+	run.period = Run.PERIODS[stage % 4]
+	run.gear = mini(6, 1 + floori(run.speed / 21))
+	run.rpm = roundi(1500 + run.speed * 89 / (1 + (run.gear - 1) * 0.64))
+	run.objects.clear()
+	var wave := maxi(1, ceili((run.road_z - 20) / 54))
+	while wave * 54 < run.road_z + 210:
+		run.objects.append({"id": wave, "type": PROPS[wave % PROPS.size()], "lane": 1 if wave % 2 else -1,
+			"z": wave * 54 - run.road_z, "passed": false})
+		wave += 1
+	var pickup := Road.z_at_distance(3300) - run.road_z
+	if pickup > 0 and pickup < 210:
+		run.objects.append({"id": -1, "type": "rocket", "lane": 0, "z": pickup, "passed": false})
+
+func record_settings(settings: Dictionary) -> void:
+	var changes: Array = _environment.get("settingsChanges", [])
+	var last: Dictionary = _environment.settings if changes.is_empty() else changes.back().settings
+	if settings != last:
+		changes.append({"elapsedMs": roundi(elapsed * 1000), "settings": settings.duplicate(true)})
+		_environment["settingsChanges"] = changes
+
+func report() -> Dictionary:
+	var all := PackedFloat64Array()
+	var stages: Array[Dictionary] = []
+	for i in _intervals.size():
+		all.append_array(_intervals[i])
+		var record := _summary(_intervals[i])
+		record["biome"] = STAGES[i]
+		stages.append(record)
+	return {"game": "Bus Station 4", "benchmarkVersion": 1, "startedAtUTC": started_at,
+		"targetDurationMs": DURATION * 1000, "durationMs": roundi(elapsed * 1000),
+		"environment": _environment, "summary": _summary(all), "stages": stages}
+
+static func _summary(intervals: PackedFloat64Array) -> Dictionary:
+	var frames := intervals.size()
+	if frames == 0:
+		return {"frames": 0, "measuredMs": 0.0, "averageFps": null, "p95FrameMs": null, "slowestFrameMs": null}
+	var total := 0.0
+	for value in intervals:
+		total += value
+	var sorted := intervals.duplicate()
+	sorted.sort()
+	return {"frames": frames, "measuredMs": snappedf(total, 0.01), "averageFps": snappedf(1000 * frames / total, 0.01),
+		"p95FrameMs": snappedf(sorted[ceili(frames * 0.95) - 1], 0.01), "slowestFrameMs": snappedf(sorted[-1], 0.01)}

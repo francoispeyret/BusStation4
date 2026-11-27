@@ -1,0 +1,79 @@
+extends SceneTree
+
+const Options := preload("res://ui/cabinet_options.tscn")
+const Store := preload("res://ui/cabinet_store.gd")
+var failed := false
+
+class RoadStub extends Node:
+	var detail := -1
+	func set_detail(level: int) -> void:
+		detail = level
+
+
+func _initialize() -> void:
+	_exercise.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failed = true
+		printerr(message)
+
+
+func _exercise() -> void:
+	var temp := DirAccess.create_temp("bs4-cabinet-")
+	if not temp:
+		printerr("Impossible de créer un stockage de test.")
+		quit(1)
+		return
+	var directory := temp.get_current_dir()
+	var road := RoadStub.new()
+	root.add_child(road)
+	var options = Options.instantiate()
+	root.add_child(options)
+	options.setup(road, directory)
+	_check(road.detail == 1 and options.sound_enabled, "Moyen et son actif par défaut")
+	options.open_settings()
+	_check(options.is_dialog_open(), "Ouverture des réglages")
+	options.get_node("%Detail").item_selected.emit(2)
+	options.get_node("%FPS").item_selected.emit(0)
+	options.get_node("%Scale").item_selected.emit(1)
+	options.get_node("%ReducedMotion").button_pressed = true
+	options.get_node("%Volume").value = 45
+	options.set_coach("imperiale")
+	_check(road.detail == 2 and Engine.max_fps == 30 and root.scaling_3d_scale == 2, "Application du rendu")
+	_check(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(0)), 0.45), "Volume sur le bus audio")
+	options.get_node("%Volume").value = 0
+	_check(not options.sound_enabled and AudioServer.is_bus_mute(0), "Le zéro coupe le son")
+	options.toggle_sound()
+	_check(options.get_node("%Volume").value == 45, "Le volume précédent revient")
+	options.get_node("Settings").hide()
+	_check(not options.is_dialog_open(), "Fermeture des réglages")
+	options.open_scores()
+	_check(options.get_node("%EmptyScores").visible, "Indication du classement vide")
+	options.get_node("Scores").hide()
+	for score in range(12):
+		_check(options.save_score("Éto", score, 42.9), "Signature et stockage")
+	_check(not options.save_score("A1", 100, 10), "Initiales invalides")
+	_check(options.save_score("BUS", 11, 51), "Score à égalité")
+	options.open_scores()
+	var table: Tree = options.get_node("%Ranking")
+	var first := table.get_root().get_first_child()
+	_check(table.get_root().get_child_count() == 10 and first.get_text(1) == "BUS", "Top 10 départagé par distance")
+	_check(first.get_next().get_text(1) == "ETO", "Initiales normalisées")
+	var again := Store.new(directory)
+	_check(again.values.coach == "imperiale" and again.values.reduced_motion, "Préférences après relance")
+	_check(again.values.detail == "high" and again.values.volume == 45 and again.values.sound, "Réglages après relance")
+	_check(again.top_scores().size() == 10, "Classement après relance")
+	var bad := FileAccess.open(directory.path_join("score-broken.json"), FileAccess.WRITE)
+	bad.store_string("incomplet")
+	bad.close()
+	_check(again.top_scores().size() == 10, "Score illisible ignoré")
+	var unavailable := Store.new(directory.path_join("dossier-absent"))
+	_check(unavailable.add_score("AAA", 20, 18) and unavailable.top_scores().size() == 1, "Classement de session si écriture impossible")
+	options.queue_free()
+	road.queue_free()
+	await process_frame
+	if not failed:
+		print("Réglages, volume, flotte et classement local vérifiés.")
+	quit(1 if failed else 0)

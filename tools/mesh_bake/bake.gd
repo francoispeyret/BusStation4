@@ -1,0 +1,53 @@
+extends SceneTree
+
+# Les lentilles BS3 portent leur identifiant de matériau dans le canal rouge.
+func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.is_empty() or args.size() > 3:
+		printerr("Géométrie, destination facultative et catalogue facultatif attendus.")
+		quit(1)
+		return
+	var models: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args[0]))
+	var library := MeshLibrary.new()
+	if args.size() == 3:
+		library.set_meta("fleet", JSON.parse_string(FileAccess.get_file_as_string(args[2])))
+	var materials := {}
+	for key: String in models:
+		var data: Array = models[key]
+		var surfaces := {}
+		for start in range(0, data.size(), 18):
+			var tag := floori((float(data[start + 3]) + 0.1) / 2.0)
+			if not materials.has(tag):
+				var paint := StandardMaterial3D.new()
+				paint.resource_name = ["Carrosserie", "Phares", "Feux arrière"][clampi(tag, 0, 2)]
+				paint.vertex_color_use_as_albedo = true
+				paint.vertex_color_is_srgb = true
+				paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+				paint.roughness = 1
+				paint.set_meta("lens", tag)
+				materials[tag] = paint
+			if not surfaces.has(tag):
+				var surface := SurfaceTool.new()
+				surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+				surface.set_material(materials[tag])
+				surfaces[tag] = surface
+			var surface: SurfaceTool = surfaces[tag]
+			for i in range(start, start + 18, 6):
+				surface.set_smooth_group(-1)
+				surface.set_color(Color(data[i + 3] - 2.0 * tag, data[i + 4], data[i + 5]))
+				surface.add_vertex(Vector3(data[i], data[i + 1], -data[i + 2]))
+		var mesh := ArrayMesh.new()
+		for surface: SurfaceTool in surfaces.values():
+			surface.generate_normals()
+			surface.index()
+			surface.commit(mesh)
+		mesh.resource_name = key
+		var id := library.get_last_unused_item_id()
+		library.create_item(id)
+		library.set_item_name(id, key)
+		library.set_item_mesh(id, mesh)
+	var destination := args[1] if args.size() >= 2 else "res://view/arcade_meshes.res"
+	var error := ResourceSaver.save(library, destination, ResourceSaver.FLAG_COMPRESS)
+	if error != OK:
+		printerr(error_string(error))
+	quit(0 if error == OK else 1)

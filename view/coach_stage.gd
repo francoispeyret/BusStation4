@@ -1,0 +1,196 @@
+extends Node3D
+## Modèles articulés, caméra et éclairage de la scène arcade.
+const MODELS := preload("res://view/arcade_meshes.res")
+const Daylight := preload("res://view/daylight.gd")
+const Road := preload("res://arcade/road.gd")
+
+var camera := Camera3D.new()
+var coach := Node3D.new()
+var daylight := Daylight.new()
+var coach_id := ""
+var model: Dictionary
+var night := 0.0
+var wheels: Array[Node3D] = []
+var shadow_axles := Vector4.ZERO
+var lamps: Array[SpotLight3D] = []
+var paints: Dictionary = {}
+var opacity := 1.0
+var _requested := "alpin"
+var _displayed_alpha := 1.0
+var _showroom := false
+var reduced_motion := false
+
+func _ready() -> void:
+	add_child(daylight)
+	add_child(coach)
+	add_child(camera)
+	camera.current = true
+	camera.near = 0.25
+	camera.far = 740
+	_mount(_requested)
+
+func set_coach(id: String) -> void:
+	for spec: Dictionary in MODELS.get_meta("fleet"):
+		if spec.id == id:
+			_requested = id
+			if is_node_ready() and (not _showroom or reduced_motion) and coach_id != id:
+				_mount(id)
+			return
+
+func _mount(id: String) -> void:
+	for child in coach.get_children():
+		coach.remove_child(child)
+		child.queue_free()
+	wheels.clear()
+	lamps.clear()
+	paints.clear()
+	for spec: Dictionary in MODELS.get_meta("fleet"):
+		if spec.id == id:
+			model = spec
+			break
+	coach_id = model.id
+	_part(coach_id)
+	var axles: Array[float] = []
+	for axle: Dictionary in model.wheels:
+		var wheel := _part(axle.key)
+		wheel.position = Vector3(axle.x, axle.y, -axle.z)
+		wheels.append(wheel)
+		if wheel.position.x > 0:
+			axles.append(wheel.position.z)
+	shadow_axles = Vector4(absf(wheels[0].position.x), axles[0], axles[1], axles.back())
+	for side in [-1, 1]:
+		var lamp := SpotLight3D.new()
+		lamp.light_color = Color("#ffe3a8")
+		# La source existe dès le garage ; seule sa puissance suit la nuit.
+		lamp.light_energy = 0.0
+		lamp.spot_range = 58
+		lamp.spot_angle = 24
+		lamp.spot_attenuation = 0.5
+		lamp.spot_angle_attenuation = 1.2
+		lamp.rotation_degrees = Vector3(-6, -side * 2.0, 0)
+		lamp.position = Vector3(side * model.headlamp[0], model.headlamp[1], -model.headlamp[2] - 0.08)
+		coach.add_child(lamp)
+		lamps.append(lamp)
+
+func _part(key: String) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.mesh = MODELS.get_item_mesh(MODELS.find_item_by_name(key))
+	for i in part.mesh.get_surface_count():
+		var source: StandardMaterial3D = part.mesh.surface_get_material(i)
+		if not paints.has(source):
+			var paint: StandardMaterial3D = source.duplicate()
+			# La même variante opaque à alpha=1 sert aussi au fondu et au clignotement.
+			paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+			var lens: int = source.get_meta("lens")
+			if lens > 0:
+				paint.emission_enabled = true
+				paint.emission = Color("#fff0b7") if lens == 1 else Color("#ed4935")
+				paint.emission_energy_multiplier = 0.0
+			paints[source] = paint
+		part.set_surface_override_material(i, paints[source])
+	coach.add_child(part)
+	return part
+
+func render_run(run, showroom := false) -> void:
+	_showroom = showroom
+	if showroom and not reduced_motion:
+		var fade_step := minf(get_physics_process_delta_time(), 0.1) / 0.2
+		_displayed_alpha = move_toward(_displayed_alpha, 0.0 if coach_id != _requested else 1.0, fade_step)
+		if _displayed_alpha <= 0 and coach_id != _requested:
+			_mount(_requested)
+	else:
+		if _requested != coach_id:
+			_mount(_requested)
+		_displayed_alpha = 1.0
+	daylight.sample(run.lap, run.lap_progress, showroom)
+	night = daylight.night
+	opacity = _displayed_alpha
+	if run.rocket_grace > 0:
+		var frequency := 0.5 if reduced_motion else 2.5
+		opacity *= 1.0 - (0.32 if reduced_motion else 0.74) * pow(sin(PI * frequency * run.rocket_grace), 2)
+	for paint: StandardMaterial3D in paints.values():
+		paint.albedo_color.a = opacity
+		if paint.emission_enabled:
+			paint.emission_energy_multiplier = night * opacity
+	for lamp in lamps:
+		lamp.light_energy = 4.0 * night * opacity
+	_pose(run)
+	_frame(run, showroom)
+
+func _pose(run) -> void:
+	var d: float = run.road_z
+	var angle := atan(Road.road_slope(d))
+	var x: float = Road.road_x(d) + run.lane_x * Road.LANE_WIDTH
+	var bounce := minf(1, run.speed / 70.0)
+	var up: float = 0.035 + sin(d * 1.05) * bounce * 0.018
+	if not run.flat:
+		up += cos(d * 0.73) * 0.008
+	var roll: float = run.steer * 0.072
+	if run.flat:
+		roll += 0.044 + sin(d * 1.6) * 0.013
+	if run.hit > 0.0:
+		roll += sin(run.time * 26) * 0.035 * bounce
+	var pitch := 0.032 * sin(run.stop_progress * PI * 1.28) * (1 - float(run.stop_progress))
+	if run.jump_height > 0:
+		up += run.jump_height
+		pitch -= atan(0.9 / 5.2) * (1.0 - run.jump_progress) + 0.21 * sin(TAU * run.jump_progress)
+		roll += 0.08 * sin(run.spin_angle)
+	else:
+		for obj: Dictionary in run.objects:
+			if obj.type != "ramp" or obj.passed or absf(obj.z) > 5.15:
+				continue
+			var z: float = d + obj.z
+			var tangent := atan(Road.road_slope(z))
+			var dx: float = x - Road.road_x(z) - obj.lane * Road.LANE_WIDTH
+			var along: float = dx * sin(tangent) - obj.z * cos(tangent)
+			if along > 0 or absf(dx * cos(tangent) + obj.z * sin(tangent)) > 1.8:
+				continue
+			var front := maxf(0, along + 1.55 + 2.6) * 0.9 / 5.2
+			var rear := maxf(0, along - 1.55 + 2.6) * 0.9 / 5.2
+			up += (front + rear) * 0.5
+			pitch -= atan((front - rear) / 3.1)
+			break
+	coach.position = Vector3(x, up, 0)
+	coach.rotation = Vector3(-pitch, -(angle + run.heading + run.spin_angle), roll)
+	for i in wheels.size():
+		var axle: Dictionary = model.wheels[i]
+		var steer: float = run.steer * 0.28 / (1 + absf(run.speed) / 72) if axle.front else 0.0
+		wheels[i].rotation = Vector3(-fmod(d / float(axle.radius), TAU), -steer, 0)
+
+func _frame(run, showroom: bool) -> void:
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var tangent := atan(Road.road_slope(run.road_z))
+	var center := Road.road_x(run.road_z)
+	var forward := Vector3(sin(tangent), 0, -cos(tangent))
+	if showroom:
+		var right := Vector3(cos(tangent), 0, sin(tangent))
+		var pivot := coach.position + Vector3.UP * (float(model.height) * 0.4)
+		camera.position = pivot - forward * 8.6 + right * 5.75 + Vector3.UP * 3.8
+		var sight := camera.position.direction_to(pivot).rotated(Vector3.UP, 0.25)
+		camera.fov = 61
+		camera.look_at(camera.position + sight + Vector3.UP * 0.045)
+		return
+	camera.fov = rad_to_deg(2 * atan(1.0 / 1.55))
+	var scale_factor := maxf(1, 0.70 / aspect)
+	var air := maxf(0, run.jump_height - 0.45)
+	var rocket: float = run.rocket_remaining
+	var pull := clampf(minf((400 - rocket) / 18, rocket / 28), 0, 1)
+	var exhaust := (4.65 + 0.42 * maxf(0, model.length - 5) + clampf(4.8 * (aspect - 1.7), 0, 3.2)) * smoothstep(0, 1, pull)
+	var back := 13.3 * scale_factor + air * 0.24 + exhaust
+	var height := 12.9 * scale_factor + air * 0.27
+	var ridge := atan((1.0 - 2.0 / 6.0) / 1.55)
+	var chase_pitch := ridge + atan2(height - 2, 115)
+	var follow: float = 0.22 * run.lane_x * Road.LANE_WIDTH
+	var t: float = run.intro_progress
+	var sweep := t*t*t*(t*(6*t - 15) + 10)
+	var angle := tangent + (PI - 0.39) * (1 - sweep)
+	var minimum := 4.65 + maxf(0, model.height - 3.36) * 0.65
+	var front := maxf(minimum, 1.38 + 2.9 / aspect)
+	var radius := lerpf(front, back, sweep)
+	var pivot := Vector3(center + lerpf(run.lane_x * Road.LANE_WIDTH, follow, sweep), 0, 0)
+	pivot += forward * float(model.headlamp[2]) * 0.51 * (1 - sweep)
+	var pitch := lerpf(ridge - 0.06 + atan((front - minimum) / 32.0), chase_pitch, sweep)
+	var aim := lerpf(1.52, height - tan(chase_pitch) * back, sweep * sweep)
+	var facing := Vector3(sin(angle), 0, -cos(angle))
+	camera.position = pivot - facing * radius + Vector3.UP * (aim + tan(pitch) * radius)
+	camera.look_at(camera.position + facing - Vector3.UP * tan(pitch))

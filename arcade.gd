@@ -1,0 +1,317 @@
+extends Node
+
+const Run = preload("res://arcade/run.gd")
+const Bench = preload("res://arcade/benchmark.gd")
+const Biomes = preload("res://view/biomes/terrain.gd")
+const Models = preload("res://view/arcade_meshes.res")
+const Audio = preload("res://audio/arcade_audio.gd")
+enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED }
+
+const MESSAGES := {
+	"cone": "Cône renversé · Bus ralenti", "barrier": "Barrière · −1 cœur",
+	"pothole": "Nid-de-poule · −1 cœur", "oil": "Flaque d’eau",
+	"boost": "Turbo", "repair": "Réparation", "jump": "Saut de tremplin",
+	"spin": "360° !", "rocket": "Fusée · Cœurs protégés sur 400 m, puis encore 2 s"
+}
+const CREDIT_FILES := ["cinematic-audio", "bus-engine", "ArchivoBlack-OFL", "Rubik-OFL"]
+
+var run := Run.new()
+var screen := Screen.HOME
+var storage_dir := "user://"
+var fleet: Array = Models.get_meta("fleet")
+var saved := false
+var benchmark := Bench.new()
+var benchmark_origin := Screen.HOME
+var bench_audio: Audio
+var last_report := {}
+
+func _ready() -> void:
+	get_window().min_size = Vector2i(660, 384)
+	get_window().focus_exited.connect(_on_focus_lost)
+	run.event_happened.connect(_on_event)
+	%CabinetOptions.setup($Road, storage_dir)
+	%CabinetOptions.preferences_changed.connect(_preferences_changed)
+	%Primary.pressed.connect(_on_primary)
+	%Pause.pressed.connect(_pause)
+	%EndRun.pressed.connect(_request_finish)
+	%Home.pressed.connect(_home)
+	%Previous.pressed.connect(_select_coach.bind(-1))
+	%Next.pressed.connect(_select_coach.bind(1))
+	%Sound.pressed.connect(%CabinetOptions.toggle_sound)
+	%Scores.pressed.connect(%CabinetOptions.open_scores)
+	%Settings.pressed.connect(%CabinetOptions.open_settings)
+	%Benchmark.pressed.connect(_open_benchmark)
+	%BenchStart.pressed.connect(_start_benchmark)
+	%BenchSave.pressed.connect(_save_report)
+	%SaveScore.pressed.connect(_save_score)
+	%Initials.text_submitted.connect(func(_text): _save_score())
+	%Credits.pressed.connect(_show_credits)
+	%Quit.pressed.connect(get_tree().quit)
+	_home()
+
+func _preferences_changed() -> void:
+	%Notice.reduced_motion = %CabinetOptions.reduced_motion
+	%Sound.text = "Son activé" if %CabinetOptions.sound_enabled else "Son coupé"
+	$Road.set_reduced_motion(%CabinetOptions.reduced_motion)
+	if screen in [Screen.BENCHMARK, Screen.BENCH_PAUSED]:
+		benchmark.record_settings(%CabinetOptions.graphics_settings())
+		return
+	var id: String = %CabinetOptions.get_coach()
+	$Road.set_coach(id)
+	for spec: Dictionary in fleet:
+		if spec.id == id:
+			%Coach.text = spec.name
+			break
+	if screen == Screen.HOME:
+		$Road.render_run(run, true)
+
+func _select_coach(offset: int) -> void:
+	for i in fleet.size():
+		if fleet[i].id == %CabinetOptions.get_coach():
+			%CabinetOptions.set_coach(fleet[posmod(i + offset, fleet.size())].id)
+			return
+
+func _home() -> void:
+	screen = Screen.HOME
+	run.start(27)
+	run.objects.clear()
+	run.speed = 54
+	_preferences_changed()
+	_show_menu(%HomeTitle.accessibility_name, "Évite les obstacles, vise les tremplins et garde tes trois cœurs.", "Prendre le volant")
+
+func _on_primary() -> void:
+	if screen == Screen.BENCH_PAUSED:
+		bench_audio.set_suspended(false)
+		benchmark.pause()
+		screen = Screen.BENCHMARK
+		_show_drive()
+		return
+	if screen == Screen.PAUSED:
+		$Audio.set_suspended(false)
+	else:
+		run.start(randi(), not %CabinetOptions.reduced_motion)
+		saved = false
+		%Initials.clear()
+		%Notice.reset_notices()
+		%Life.update_lives(3, 0.0, false)
+		$Audio.start_run(run.speed)
+	screen = Screen.DRIVING
+	_show_drive()
+	$Road.render_run(run)
+	_refresh_hud(run, 0.0)
+
+func _show_drive() -> void:
+	%Menu.hide()
+	%HUD.show()
+	%Pause.release_focus()
+	%DriverControls.set_driving(screen == Screen.DRIVING and run.phase == "driving")
+
+func _pause() -> void:
+	if screen == Screen.BENCHMARK:
+		screen = Screen.BENCH_PAUSED
+		benchmark.pause()
+		bench_audio.set_suspended(true)
+		_show_menu("En pause", _benchmark_label(), "Reprendre")
+	elif screen == Screen.DRIVING:
+		screen = Screen.PAUSED
+		run.release_controls()
+		$Audio.set_suspended(true)
+		_show_menu("En pause", "%d m parcourus · Tour %d" % [floori(run.distance), run.lap], "Reprendre")
+
+func _on_focus_lost() -> void:
+	if screen in [Screen.DRIVING, Screen.BENCHMARK]:
+		_pause()
+
+func _input(event: InputEvent) -> void:
+	if not event.is_action_pressed("toggle_pause") or _dialog_open():
+		return
+	if screen in [Screen.DRIVING, Screen.BENCHMARK]:
+		_pause()
+	elif screen in [Screen.PAUSED, Screen.BENCH_PAUSED]:
+		if event is InputEventKey and event.keycode == KEY_SPACE:
+			return
+		_on_primary()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+func _dialog_open() -> bool:
+	return %CreditsDialog.visible or %BenchmarkDialog.visible or %CabinetOptions.is_dialog_open()
+
+func _physics_process(delta: float) -> void:
+	if screen == Screen.HOME and not _dialog_open() and not %CabinetOptions.reduced_motion:
+		run.time += delta
+		run.road_z += 15.0 * delta / sqrt(1.0 + pow(Run.road_slope(run.road_z), 2))
+		run.world_heading = atan(Run.road_slope(run.road_z))
+		run.lap = 1 + floori(run.time / 12)
+		run.lap_progress = fmod(run.time / 12, 1.0)
+		$Road.render_run(run, true)
+	if screen != Screen.DRIVING:
+		return
+	run.step(delta, %DriverControls.steering(), %DriverControls.braking())
+	%DriverControls.set_driving(run.phase == "driving")
+	$Road.render_run(run)
+	$Audio.update_run(run, run.braking, delta)
+	%Notice.advance(delta)
+	_refresh_hud(run, delta)
+	if run.finished:
+		$Audio.finish_run()
+		_results()
+
+func _process(delta: float) -> void:
+	if screen != Screen.BENCHMARK:
+		return
+	benchmark.frame(Time.get_ticks_usec())
+	$Road.render_run(benchmark.run)
+	bench_audio.update_run(benchmark.run, false, delta)
+	_refresh_hud(benchmark.run, delta)
+	if benchmark.elapsed >= Bench.DURATION:
+		last_report = benchmark.report()
+		_leave_benchmark()
+		_open_benchmark()
+
+func _request_finish() -> void:
+	if screen == Screen.BENCH_PAUSED:
+		_leave_benchmark()
+	elif screen == Screen.PAUSED:
+		run.end_run()
+		_on_primary()
+
+func _results() -> void:
+	screen = Screen.RESULTS
+	var summary := "%d points   ·   %d m   ·   Tour %d" % [run.score, floori(run.distance), run.lap]
+	_show_menu("Fin de course", summary, "Rejouer")
+
+func _show_menu(title: String, summary: String, action: String) -> void:
+	%HUD.hide()
+	%DriverControls.set_driving(false)
+	%HomeTitle.visible = screen == Screen.HOME
+	%Title.visible = screen != Screen.HOME
+	%Title.text = title
+	%Summary.text = summary
+	%Primary.text = action
+	%Fleet.visible = screen == Screen.HOME
+	%Signing.visible = screen == Screen.RESULTS and not saved
+	%Home.visible = screen == Screen.RESULTS
+	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase != "stopping")
+	%EndRun.text = "Arrêter le benchmark" if screen == Screen.BENCH_PAUSED else "Terminer la course"
+	%Benchmark.visible = screen != Screen.BENCH_PAUSED
+	%Menu.show()
+	%Primary.grab_focus()
+
+func _save_score() -> void:
+	if saved or screen != Screen.RESULTS:
+		return
+	saved = %CabinetOptions.save_score(%Initials.text, run.score, run.distance)
+	if saved:
+		%Signing.hide()
+		%CabinetOptions.open_scores(%CabinetOptions.feedback)
+	else:
+		%Initials.grab_focus()
+		%Summary.text = "%d points · %s" % [run.score, %CabinetOptions.feedback]
+
+func _on_event(kind: String, points: int) -> void:
+	if kind == "dodge":
+		return
+	$Audio.effect(kind)
+	var caption: String = MESSAGES.get(kind, "")
+	if kind == "lap":
+		caption = "Tour %d · %s · %s" % [run.lap, Biomes.NAMES[run.biome], run.period]
+	elif kind == "jump" and run.can_spin:
+		caption = "Grand saut !"
+	if caption.is_empty():
+		return
+	if points > 0:
+		caption += "   +%d pts" % points
+	%Notice.push_notice(caption, kind)
+
+func _refresh_hud(state, dt: float) -> void:
+	var animate: bool = not %CabinetOptions.reduced_motion and dt > 0 and not state.finished
+	%Score.update_value(state.score, state.time, animate)
+	%Distance.update_value(floori(state.distance), state.time, animate)
+	%Tour.update_value(state.lap, state.time, animate)
+	%Speed.update_value(roundi(state.speed), state.time, animate)
+	%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion)
+	%Life.get_parent().visible = screen != Screen.BENCHMARK
+	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], state.period]
+	%NoticePanel.visible = screen == Screen.DRIVING and %Notice.visible
+	var status := ""
+	if state.can_spin:
+		status = "Braque pour un 360°"
+	elif state.rocket_remaining > 0:
+		status = "Fusée   %d m" % ceili(state.rocket_remaining)
+	elif state.rocket_grace > 0:
+		status = "Cœurs protégés"
+	elif state.slip > 0:
+		status = "Glissade"
+	elif state.boost > 0:
+		status = "Turbo"
+	elif state.flat:
+		status = "Pneu crevé"
+	elif state.shoulder_contact > 0:
+		status = "Accotement"
+	%Effect.text = status
+
+func _benchmark_label() -> String:
+	return "%s · %d:%02d / 2:00%s" % [Biomes.NAMES[benchmark.run.biome], floori(benchmark.elapsed / 60),
+		floori(benchmark.elapsed) % 60, " · Fusée de nuit" if benchmark.stage == 3 else ""]
+
+func _open_benchmark() -> void:
+	%BenchSave.visible = not last_report.is_empty()
+	%BenchInfo.text = "Six paysages en deux minutes, dont une traversée de la ville en fusée de nuit."
+	if not last_report.is_empty():
+		var m: Dictionary = last_report.summary
+		%BenchInfo.text = "%.1f images/s en moyenne · 95ᵉ percentile %.1f ms · %d images." % [m.averageFps, m.p95FrameMs, m.frames]
+	%BenchmarkDialog.popup_centered_clamped(Vector2i(510, 245), 0.9)
+
+func _start_benchmark() -> void:
+	benchmark_origin = screen
+	%BenchmarkDialog.hide()
+	benchmark.start(%CabinetOptions.graphics_settings(), get_viewport().get_visible_rect().size)
+	bench_audio = Audio.new()
+	add_child(bench_audio)
+	bench_audio.start_run(180)
+	bench_audio.cue.stop()
+	screen = Screen.BENCHMARK
+	$Road.set_coach("alpin")
+	_show_drive()
+	$Road.render_run(benchmark.run)
+	_refresh_hud(benchmark.run, 0)
+
+func _leave_benchmark() -> void:
+	bench_audio.queue_free()
+	screen = benchmark_origin
+	$Road.set_coach(%CabinetOptions.get_coach())
+	if screen == Screen.HOME:
+		_home()
+	elif screen == Screen.RESULTS:
+		$Road.render_run(run)
+		_results()
+	else:
+		$Road.render_run(run)
+		_show_menu("En pause", "%d m parcourus · Tour %d" % [floori(run.distance), run.lap], "Reprendre")
+
+func _save_report() -> void:
+	var path := storage_dir.path_join("benchmark-%s.json" % last_report.startedAtUTC.replace(":", "-"))
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if not file:
+		%BenchInfo.text = "Écriture impossible · " + error_string(FileAccess.get_open_error())
+		return
+	file.store_string(JSON.stringify(last_report, "  "))
+	file.close()
+	%BenchInfo.text = "Rapport enregistré dans " + ProjectSettings.globalize_path(path)
+
+func _show_credits() -> void:
+	if %CreditsText.text.is_empty():
+		var sections := PackedStringArray(["BUS STATION 4", "Moteur Godot\n\n" + Engine.get_license_text()])
+		for file in CREDIT_FILES:
+			sections.append(FileAccess.get_file_as_string("res://credits/%s.txt" % file))
+		for component in Engine.get_copyright_info():
+			sections.append(component.name)
+			for part in component.parts:
+				sections.append("\n".join(part.copyright) + "\n" + part.license)
+		var licenses := Engine.get_license_info()
+		for license_name in licenses:
+			sections.append(license_name + "\n" + licenses[license_name])
+		%CreditsText.text = "\n\n".join(sections)
+	%CreditsDialog.popup_centered_clamped(Vector2i(640, 420), 0.9)
