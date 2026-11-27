@@ -39,6 +39,8 @@ func advance(run, dt: float, travel: float, driving: bool) -> void:
 		var vehicle := vehicles[index]
 		vehicle.z -= travel
 		if vehicle.has("impact"):
+			if vehicle.type == "bus":
+				_drive_vehicle(run, vehicle, dt)
 			_animate_impact(vehicle, dt)
 		else:
 			_drive_vehicle(run, vehicle, dt)
@@ -47,11 +49,13 @@ func advance(run, dt: float, travel: float, driving: bool) -> void:
 				var side := signf(offset) if absf(offset) > 0.2 else signf(vehicle.lane)
 				if side == 0.0:
 					side = 1.0 if int(vehicle.id) % 2 else -1.0
+				run._hit_traffic(vehicle.type, side)
 				if vehicle.type == "car":
 					_throw_car(vehicle, side, run.speed, absf(offset))
-				else:
+				elif run.phase == "crashing":
 					vehicle.speed = 0.0
-				run._hit_traffic(vehicle.type, side)
+				else:
+					_deflect_bus(vehicle, side, run.speed, absf(offset))
 		if vehicle.z < -25.0 or vehicle.z > 245.0:
 			vehicles.remove_at(index)
 	if driving and run.phase == "driving" and run.road_z >= _next_spawn:
@@ -132,6 +136,15 @@ func _throw_car(vehicle: Dictionary, side: float, speed_kmh: float, offset: floa
 		"side": side, "range": push, "lift": 0.08 + 6.8 * force,
 		"spin": side * (0.06 + TAU * 1.4 * force), "tilt": side * (0.08 + 2.0 * force),
 		"forward": forward * duration}
+
+
+func _deflect_bus(vehicle: Dictionary, side: float, speed_kmh: float, offset: float) -> void:
+	# Le car recule le temps de dégager le passage puis repart dans son sens.
+	const DURATION := 0.55
+	var push := maxf(0.9, BUS_HALF_WIDTH * 2.0 + 1.5 - offset)
+	vehicle.impact = {"age": 0.0, "duration": DURATION, "lane": vehicle.lane, "yaw": vehicle.yaw,
+		"side": side, "range": push, "lift": 0.0, "spin": 0.0, "tilt": side * 0.14,
+		"forward": (speed_kmh / 3.6 + vehicle.speed) * DURATION * 0.86}
 
 
 func _animate_impact(vehicle: Dictionary, dt: float) -> void:

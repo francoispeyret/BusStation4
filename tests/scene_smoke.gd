@@ -154,14 +154,18 @@ func _check_scene() -> void:
 	_key(KEY_ESCAPE, false)
 	arcade._physics_process(1.0 / 60.0)
 	_check(arcade.run.distance > position, "Reprise")
-	for hit in 3:
+	for hit in 12:
 		arcade.run.objects.clear()
-		arcade.run.objects.append({"id": -10 - hit, "type": "barrier", "lane": arcade.run.lane_x, "z": 0.1, "passed": false})
+		var hazard := "barrier" if hit % 2 == 0 else "pothole"
+		arcade.run.objects.append({"id": -10 - hit, "type": hazard, "lane": arcade.run.lane_x, "z": 0.1, "passed": false})
 		arcade._physics_process(1.0 / 60.0)
-	_check(arcade.run.phase == "stopping" and not arcade.run.finished, "Freinage au troisième impact")
+		_check(arcade.run.health == 3.0 - (hit + 1) * 0.25, "Chaque barrière et chaque trou coûtent un quart de cœur")
+		if hit < 11:
+			_check(arcade.run.phase == "driving", "Le dernier quart de cœur permet encore de conduire")
+	_check(arcade.run.phase == "stopping" and not arcade.run.finished, "Freinage au douzième quart perdu")
 	for tick in 272:
 		arcade._physics_process(1.0 / 60.0)
-	_check(arcade.get_node("%Primary").text == "Rejouer", "Résultats après la troisième barrière")
+	_check(arcade.get_node("%Primary").text == "Rejouer", "Résultats après la perte des trois cœurs")
 	_check(title.is_visible_in_tree() and title.text == "Fin de course" and not home_title.visible, "Titre des résultats")
 	arcade.get_node("%Initials").text = "ABC"
 	arcade.get_node("%SaveScore").pressed.emit()

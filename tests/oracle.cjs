@@ -1,6 +1,6 @@
 // L'oracle exécute les sources BS3 dans leur environnement de test sans navigateur.
 const assert = require('node:assert/strict');
-const startRace = require('../../tests/start-race.cjs');
+const gameRuntime = require('../../tests/game-runtime.cjs');
 
 const cases = [
   {
@@ -27,6 +27,9 @@ const cases = [
       {spawn: 'oil'}, {frames: 15, steer: 0.6}, {spawn: 'repair'},
       {spawn: 'cone', lane: 1.9, frames: 75}, {spawn: 'barrier'},
       {spawn: 'oil'}, {spawn: 'pothole'}, {spawn: 'barrier', steer: 0.5},
+      {spawn: 'pothole'}, {spawn: 'barrier'}, {spawn: 'repair'},
+      // Les cinq quarts perdus et le cœur réparé laissent onze quarts avant l'arrêt.
+      ...Array.from({length: 11}, (_, i) => ({spawn: i % 2 ? 'pothole' : 'barrier'})),
       {frames: 192}, {frames: 96},
       {restart: true, objects: true},
     ],
@@ -83,10 +86,41 @@ function snapshot(s, events, objects) {
   return {state: structuredClone(state), events: events.splice(0).map(e => [e.type, e.points])};
 }
 
-function newRace(scenario) {
-  const race = startRace(scenario.seed, {cinematic: scenario.cinematic});
-  if (scenario.route) race.state.lapBiomes.splice(0, 1, ...scenario.route);
-  return race;
+function newRace({seed, cinematic, route}) {
+  const runtime = gameRuntime();
+  runtime.Math.random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2 ** 32;
+  };
+  let frame, time = 0;
+  runtime.window.matchMedia = () => ({matches: !cinematic});
+  runtime.requestAnimationFrame = callback => { frame = callback; return 1; };
+  runtime.cancelAnimationFrame = () => {};
+  runtime.clearTimeout = clearTimeout;
+
+  // BS3 détecte chaque contact et appelle onEvent avant de décider si le bus doit s'arrêter.
+  // Lui rendre la vitesse d'entrée du cône et le solde de quarts dès le contact permet
+  // à sa conduite, son score et ses cinématiques de repartir de l'état attendu dans BS4.
+  let quarters = 12;
+  const events = [];
+  const game = runtime.window.BusDrive.create({onEvent(event, state) {
+    if (event.type === 'cone') {
+      const impact = state.impacts.at(-1);
+      assert.equal(impact.type, 'cone');
+      state.speed = impact.speed * 3.6;
+    } else if (event.type === 'barrier' || event.type === 'pothole') {
+      quarters = Math.max(0, quarters - 1);
+      state.health = quarters / 4;
+    } else if (event.type === 'repair') {
+      quarters = Math.min(12, quarters + 4);
+      state.health = quarters / 4;
+    }
+    events.push(event);
+  }});
+  game.start();
+  frame(0);
+  if (route) game.state.lapBiomes.splice(0, 1, ...route);
+  return {game, state: game.state, events, step(ms) { frame(time += ms); }};
 }
 
 for (const scenario of cases) {

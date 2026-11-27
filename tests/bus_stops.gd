@@ -61,6 +61,7 @@ func _serve(lap: int, key: Key) -> void:
 	var side := run.stop_side(lap)
 	var prompt: String = arcade.get_node("%Effect").text
 	_check(prompt.contains("gauche" if side == -1 else "droite"), "Le HUD annonce le côté de l’arrêt")
+	run.health = 0.25
 	if lap == 1:
 		run.lane_x = -2.0 * side
 		run.heading = 0.0
@@ -72,6 +73,7 @@ func _serve(lap: int, key: Key) -> void:
 	_key(key, true)
 	arcade._physics_process(FRAME)
 	_check(run.phase == "pulling_in", "Le frein demande l’arrêt au tour %d" % lap)
+	_check(run.health == 0.25, "Le bus attend d’être à quai pour récupérer sa vie")
 	var top_speed := run.speed
 	for tick in 900:
 		if run.phase != "pulling_in":
@@ -82,6 +84,8 @@ func _serve(lap: int, key: Key) -> void:
 	_check(run.phase == "boarding" and is_zero_approx(run.speed) and is_equal_approx(run.road_z, z)
 		and is_equal_approx(run.lane_x, side * Road.STOP_LANE), "Le bus se gare du bon côté malgré la direction opposée")
 	var sound: Audio = arcade.get_node("Audio")
+	_check(run.health == 3.0 and arcade.get_node("%Notice").text.contains("Pleine santé"),
+		"L’arrivée au quai restaure les trois cœurs et l’annonce au joueur")
 	_check(sound.cue.stream == Audio.AIR_BRAKE, "Frein pneumatique à l’immobilisation")
 	var bonus_before := run.score - floori(run.distance)
 	var paused_at := run.boarding_progress
@@ -140,6 +144,7 @@ func _test() -> void:
 	_serve(1, KEY_S)
 	if not failed:
 		var skipped := Road.stop_z(2)
+		run.health = 1.75
 		_drive_to(skipped - 155)
 		_key(KEY_DOWN, true)
 		_drive_to(skipped + 3)
@@ -149,6 +154,7 @@ func _test() -> void:
 		arcade._physics_process(FRAME)
 		_key(KEY_DOWN, false)
 		_check(run.phase == "driving" and run.served_stop_lap == 1, "Frein maintenu trop tôt ou pressé après l’arrêt")
+		_check(run.health == 1.75, "Passer devant l’arrêt sans s’y garer ne restaure aucun cœur")
 		_serve(3, KEY_DOWN)
 	_check(events == [["stop_arrived", 0], ["stop_departed", 300], ["stop_arrived", 0], ["stop_departed", 300]],
 		"Une arrivée et un départ par desserte, aucun événement à l’arrêt ignoré")

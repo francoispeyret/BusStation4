@@ -73,7 +73,7 @@ func _car_impact(speed: float, direction: int, rocket: bool, grace: bool) -> flo
 		if kind == "car_hit": hits.append(kind))
 	for tick in 120:
 		run.step(FRAME, 0, false)
-	_check(hits.size() == 1 and run.health == (3 if rocket or grace else 2),
+	_check(hits.size() == 1 and run.health == (3.0 if rocket or grace else 2.5),
 		"Un seul accrochage et le bon nombre de cœurs à %.0f km/h" % speed)
 	return absf(car.lane - start_lane) * Run.LANE_WIDTH
 
@@ -120,12 +120,21 @@ func _test_scene() -> void:
 	_check(head.emission_energy_multiplier > 0 and tail.emission_energy_multiplier > 0,
 		"Les feux avant et arrière s’allument la nuit")
 	_check(front_beam.visible and front_beam.light_energy > 0, "Les phares du bus éclairent la chaussée la nuit")
-	run.traffic.clear()
+	run.start(27)
 	run._traffic.add_vehicle("bus", -1, run.lane_x, 11.0)
 	run.speed = Run.ROCKET_SPEED
 	run.rocket_remaining = 250.0
 	arcade._physics_process(0.2)
-	_check(run.phase == "crashing" and run.health == 0 and not run.finished, "Un choc frontal à 300 km/h déclenche la fin animée")
+	_check(run.phase == "driving" and run.health == 2.0, "Le choc avec un bus coûte un seul cœur, même sous fusée")
+	_check(arcade.get_node("%Notice").text.contains("−1 cœur") and arcade.get_node("Audio").motor.playing,
+		"Le HUD annonce le cœur perdu et le moteur continue après le choc")
+	for i in 12:
+		arcade._physics_process(FRAME)
+	_check(run.health == 2.0, "Croiser le même bus sur plusieurs images ne reprend aucun cœur")
+	run.health = 0.75
+	run._traffic.add_vehicle("bus", -1, run.lane_x, 11.0)
+	arcade._physics_process(0.2)
+	_check(run.phase == "crashing" and run.health == 0 and not run.finished, "Perdre le dernier cœur face à un bus déclenche le vol plané")
 	_check(arcade.get_node("%Notice").text.contains("frontal"), "Le HUD annonce le choc frontal")
 	arcade.get_node("%Pause").pressed.emit()
 	var paused := run.crash_progress
@@ -150,10 +159,10 @@ func _test_scene() -> void:
 	arcade.get_node("%Primary").pressed.emit()
 	_check(run.health == 3 and is_zero_approx(run.crash_progress), "Rejouer réinitialise l’accident")
 	run.start(27)
-	run.health = 1
+	run.health = 0.5
 	run._traffic.add_vehicle("car", -1, run.lane_x, 1.0)
 	arcade._physics_process(FRAME)
-	_check(run.phase == "stopping" and run.health == 0, "Le dernier cœur perdu sur une voiture termine la course")
+	_check(run.phase == "stopping" and run.health == 0, "Le dernier demi-cœur perdu sur une voiture termine la course")
 	arcade.free()
 	await create_timer(0.35).timeout
 	for filename in DirAccess.get_files_at(temp):

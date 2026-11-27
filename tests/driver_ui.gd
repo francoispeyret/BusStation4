@@ -2,6 +2,7 @@ extends SceneTree
 
 const Controls = preload("res://ui/driver_controls.tscn")
 const Notices = preload("res://ui/event_notices.gd")
+const Lives = preload("res://ui/lives.gd")
 var _failed := false
 
 func _initialize() -> void:
@@ -32,7 +33,19 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 	e.pressed = down
 	root.push_input(e, true)
 
+func _test_lives() -> void:
+	var lives := Lives.new()
+	root.add_child(lives)
+	for animate: bool in [true, false]:
+		for sample: Array in [[2.75, "2 cœurs et trois quarts"], [2.50, "2 cœurs et demi"],
+				[2.25, "2 cœurs et un quart"], [0.25, "un quart de cœur"], [1.25, "1 cœur et un quart"], [3.0, "3 cœurs"]]:
+			lives.update_lives(sample[0], 0.0, animate)
+			_check(lives.accessibility_name == "Vie du bus, %s sur 3" % sample[1] and lives.tooltip_text == lives.accessibility_name,
+				"Le HUD communique immédiatement %s" % sample[1])
+	lives.free()
+
 func _test() -> void:
+	_test_lives()
 	var controls = Controls.instantiate()
 	var notices := Notices.new()
 	root.add_child(controls)
@@ -83,5 +96,5 @@ func _test() -> void:
 	notices.reset_notices()
 	_check(not notices.visible, "Un redémarrage efface les notifications")
 	if not _failed:
-		print("Contrôles souris, multitouch et clavier, capture du HUD et file de notifications vérifiés.")
+		print("Commandes, capture du HUD, quarts de cœur et file de notifications vérifiés.")
 	quit(1 if _failed else 0)

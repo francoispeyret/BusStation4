@@ -7,6 +7,7 @@ signal event_happened(kind: String, points: int)
 const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
 const LANE_WIDTH := Road.LANE_WIDTH
+const MAX_HEALTH := 3.0
 const BUS_HALF_WIDTH := 1.16
 const BUS_HALF_LENGTH := 2.54
 const WHEELBASE := 3.09
@@ -51,7 +52,7 @@ var gear := 3
 var rpm := 2200
 var distance := 0.0
 var time := 0.0
-var health := 3
+var health := MAX_HEALTH
 var score := 0
 var lap := 1
 var lap_progress := 0.0
@@ -154,7 +155,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	boarding_progress = 0.0
 	distance = 0.0
 	time = 0.0
-	health = 3
+	health = MAX_HEALTH
 	score = 0
 	lap = 1
 	lap_progress = 0.0
@@ -289,19 +290,23 @@ func step(dt: float, steer_input: float, brake_pressed: bool) -> void:
 
 func _hit_traffic(kind: String, side: float) -> void:
 	if kind == "bus":
+		health = maxf(0.0, health - 1.0)
+		if health > 0.0:
+			hit = 0.65
+			_event("bus_hit")
+			return
 		end_run()
 		phase = "crashing"
 		crash_side = side
 		crash_entry_height = jump_height
 		_reset_jump()
-		health = 0
 		speed = 0.0
 		gear = 1
 		rpm = 0
 		_event("bus_crash")
 		return
 	if rocket_remaining <= 0.0 and rocket_grace <= 0.0:
-		health = maxi(0, health - 1)
+		health = maxf(0.0, health - 0.5)
 		hit = 0.65
 		boost = 0.0
 	_event("car_hit")
@@ -384,6 +389,7 @@ func _advance_service(dt: float) -> void:
 				_phase_time = 0.0
 				_service_duration = 0.45 + 0.9 * stop_passengers(lap)
 				steer = 0.0
+				health = MAX_HEALTH
 				_event("stop_arrived")
 		"boarding":
 			boarding_progress = t
@@ -706,8 +712,6 @@ func _event(kind: String, points := 0) -> void:
 
 func _encounter(type: String) -> void:
 	match type:
-		"cone":
-			speed *= 0.75
 		"oil":
 			slip = 1.6
 			_slide_direction = -1.0 if _random() < 0.5 else 1.0
@@ -715,7 +719,7 @@ func _encounter(type: String) -> void:
 		"barrier", "pothole":
 			if rocket_remaining > 0.0 or rocket_grace > 0.0:
 				return
-			health = maxi(0, health - 1)
+			health = maxf(0.0, health - 0.25)
 			boost = 0.0
 			if type == "pothole":
 				flat = true
@@ -727,7 +731,7 @@ func _encounter(type: String) -> void:
 			_event(type, 100)
 			return
 		"repair":
-			health = mini(3, health + 1)
+			health = minf(MAX_HEALTH, health + 1.0)
 			flat = false
 			slip = 0.0
 			_event(type, 70)

@@ -228,7 +228,19 @@ func _test_boost_sparks(fx: Effects, coach: Node3D, color: Callable) -> void:
 	_check(continuous, "Les étincelles s'animent à chaque image jusqu'à la fin du boost")
 	_check(run.boost == 0.0 and not fx._sparks.visible, "Les jets s'éteignent dès que le boost expire")
 
+func _test_cone_speed() -> void:
+	var run := Run.new()
+	var clear_road := Run.new()
+	run.start(27)
+	clear_road.start(27)
+	run.objects.append({"id": -1, "type": "cone", "lane": 0.0, "z": 1.0, "passed": false})
+	run.step(0.2, 0, false)
+	clear_road.step(0.2, 0, false)
+	_check(run.impacts.size() == 1 and run.impacts[0].type == "cone", "Le cône touché se renverse")
+	_check(run.speed == clear_road.speed and run.distance == clear_road.distance, "Le cône laisse le bus poursuivre à la même vitesse")
+
 func _test() -> void:
+	_test_cone_speed()
 	_test_contact_shadow()
 	var run := Run.new()
 	run.start(27)

@@ -10,11 +10,12 @@ const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
 enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED }
 
 const MESSAGES := {
-	"cone": "Cône renversé · Bus ralenti", "barrier": "Barrière · −1 cœur",
-	"pothole": "Nid-de-poule · −1 cœur", "oil": "Flaque d’eau",
+	"cone": "Cône renversé", "barrier": "Barrière · −¼ cœur",
+	"pothole": "Nid-de-poule · −¼ cœur", "oil": "Flaque d’eau",
 	"boost": "Turbo", "repair": "Réparation", "jump": "Saut de tremplin",
-	"spin": "360° !", "rocket": "Fusée · Cœurs protégés sur 400 m, puis encore 2 s",
-	"car_hit": "Accrochage · −1 cœur", "bus_crash": "Choc frontal !"
+	"spin": "360° !", "rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus",
+	"car_hit": "Accrochage · −½ cœur", "bus_hit": "Choc avec un bus · −1 cœur",
+	"bus_crash": "Choc frontal !", "stop_arrived": "À quai · Pleine santé"
 }
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "ArchivoBlack-OFL", "Rubik-OFL"]
 
@@ -99,7 +100,7 @@ func _on_primary() -> void:
 		saved = false
 		%Initials.clear()
 		%Notice.reset_notices()
-		%Life.update_lives(3, 0.0, false)
+		%Life.update_lives(run.health, 0.0, false)
 		$Audio.start_run(run.speed)
 	screen = Screen.DRIVING
 	_show_drive()
@@ -264,7 +265,7 @@ func _refresh_hud(state, dt: float) -> void:
 	elif state.rocket_remaining > 0:
 		status = "Fusée   %d m" % ceili(state.rocket_remaining)
 	elif state.rocket_grace > 0:
-		status = "Cœurs protégés"
+		status = "Protection fusée · Sauf contre les bus"
 	elif state.slip > 0:
 		status = "Glissade"
 	elif state.boost > 0:
