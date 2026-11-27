@@ -4,11 +4,13 @@ extends Node3D
 const Props = preload("res://view/road_props.gd")
 const ShoulderSpray = preload("res://view/shoulder_spray.gd")
 const BoostSparks = preload("res://view/boost_sparks.gd")
+const EngineSmoke = preload("res://view/engine_smoke.gd")
 var _props := Props.new()
 var _pack := Node3D.new()
 var _motor: MeshInstance3D
 var _plume: MeshInstance3D
 var _sparks := BoostSparks.new()
+var _smoke := EngineSmoke.new()
 var reduced_motion := false
 var _glow := MeshInstance3D.new()
 var _glow_paint := ShaderMaterial.new()
@@ -24,6 +26,7 @@ func _ready() -> void:
 	_motor = _props.make_prop("rocketMotor")
 	_plume = _props.make_prop("rocketFlame")
 	add_child(_sparks)
+	add_child(_smoke)
 	for attachment in [_motor, _plume, _glow]:
 		_pack.add_child(attachment)
 		attachment.hide()
@@ -49,6 +52,7 @@ func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable,
 	_pack.global_transform = coach.global_transform
 	_origin_z = run.road_z
 	_propulsion(run, model, night)
+	_smoke.render_run(run, _pack.transform, model, reduced_motion)
 	_spray.render_run(run, shoulder_color)
 	_drawn.clear()
 	for hit in run.impacts:

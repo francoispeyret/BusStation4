@@ -6,7 +6,8 @@ const Props = preload("res://view/road_props.gd")
 const RoadView = preload("res://view/road_view.gd")
 const Stage = preload("res://view/coach_stage.gd")
 const Audio = preload("res://audio/arcade_audio.gd")
-const MODEL := {"width": 2.37, "length": 5.23, "height": 3.37, "taillamp": [0.93, 0.87, -2.665]}
+const MODEL := {"width": 2.37, "length": 5.23, "height": 3.37,
+	"headlamp": [0.82, 1.06, 2.645], "taillamp": [0.93, 0.87, -2.665]}
 
 var _failed := false
 
@@ -305,6 +306,55 @@ func _test_cone_speed() -> void:
 	_check(run.impacts.size() == 1 and run.impacts[0].type == "cone", "Le cône touché se renverse")
 	_check(run.speed == clear_road.speed and run.distance == clear_road.distance, "Le cône laisse le bus poursuivre à la même vitesse")
 
+func _test_engine_smoke(fx: Effects, coach: Node3D, color: Callable) -> void:
+	var run := Run.new()
+	var frame := 1.0 / 60.0
+	var smoke := fx._smoke
+	run.start(27)
+	run.step(frame, 0.0, true)
+	fx.render_run(run, coach, MODEL, color)
+	_check(run.phase == "driving" and not smoke.visible, "Freiner en conduite ordinaire garde le moteur sans fumée")
+	run.step(frame, 0.0, false)
+	run.road_z = Run.Road.stop_z(1) - 45.0
+	run.step(frame, 0.0, true)
+	fx.render_run(run, coach, MODEL, color)
+	_check(run.phase == "pulling_in" and not smoke.visible, "Le ralentissement à un arrêt voyageurs garde le moteur sans fumée")
+
+	run.start(27)
+	run.health = 0.25
+	run.objects.append({"id": -1, "type": "barrier", "lane": 0.0, "z": 1.0, "passed": false})
+	run.step(frame, 0.0, false)
+	coach.position.x = 2.0
+	coach.rotation.y = 0.5
+	fx.render_run(run, coach, MODEL, color)
+	_check(run.phase == "stopping" and run.speed > 0.0 and not run.finished
+		and smoke.visible and smoke.multimesh.visible_instance_count > 0,
+		"La première bouffée apparaît dès le freinage final du bus encore en mouvement")
+	var count := smoke.multimesh.visible_instance_count
+	if DisplayServer.get_name() != "headless" and count > 0:
+		var first := coach.to_local(smoke.to_global(smoke.multimesh.get_instance_transform(0).origin))
+		_check(absf(first.z + MODEL.headlamp[2]) < 0.8 and absf(first.x) <= MODEL.width * 0.5
+			and first.y > 0.0 and first.y < MODEL.height,
+			"La première bouffée part de l’avant de la carrosserie, bus déporté et braqué")
+	fx.render_run(run, coach, MODEL, color)
+	_check(smoke.multimesh.visible_instance_count == count, "Une course en pause conserve ses bouffées")
+	for tick in ceili(Run.OUTRO_SECONDS * 5.0) + 1:
+		run.step(0.2, 0.0, false)
+		fx.render_run(run, coach, MODEL, color)
+	_check(run.finished and is_zero_approx(run.speed) and smoke.visible and smoke.multimesh.visible_instance_count > 0,
+		"Le moteur fume encore sur la dernière image de l’arrêt")
+
+	run.start(27)
+	fx.render_run(run, coach, MODEL, color)
+	_check(not smoke.visible, "Rejouer efface la fumée du moteur")
+	run.health = 1.0
+	run._traffic.add_vehicle("bus", -1, run.lane_x, 1.0)
+	run.step(frame, 0.0, false)
+	fx.render_run(run, coach, MODEL, color)
+	_check(run.phase == "crashing" and smoke.visible and smoke.multimesh.visible_instance_count > 0,
+		"Le choc frontal fatal déclenche aussi la fumée du moteur")
+	coach.transform = Transform3D.IDENTITY
+
 func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
@@ -324,6 +374,7 @@ func _test() -> void:
 		root.add_child(node)
 	var color := func(_offset: float, _z: float) -> Color: return Color.SADDLE_BROWN
 	await _test_boost_sparks(fx, coach, color)
+	_test_engine_smoke(fx, coach, color)
 	fx.render_run(run, coach, MODEL, color)
 	sound.start_run()
 	var pickup := Props.new().make_prop("repair")
