@@ -1,5 +1,5 @@
 extends SceneTree
-## Compare des pixels de sortie consécutifs sur une empreinte de bus immobile.
+## Vérifie le grain du bus et le raccord d'une ombre de décor contre un tronc.
 
 const Run := preload("res://arcade/run.gd")
 const RoadView := preload("res://view/road_view.gd")
@@ -41,8 +41,9 @@ func _test() -> void:
 	_check(supersampled > reference * 0.75 and supersampled < reference * 1.3,
 		"Le suréchantillonnage doit préserver le contraste du grain au pixel de sortie")
 	road.free()
+	await _check_trunk_edge()
 	if not failed:
-		print("Grain animé au pixel de sortie vérifié à 1× et 2×.")
+		print("Grain du bus à 1× et 2× et contour de l'ombre du tronc vérifiés.")
 	quit(1 if failed else 0)
 
 func _check_scale(scale: int) -> float:
@@ -78,3 +79,89 @@ func _check_scale(scale: int) -> float:
 	_check(current.get_region(lit).get_data() == previous.get_region(lit).get_data(),
 		"Le bitume éclairé doit rester stable à %d×" % scale)
 	return amplitude
+
+func _box(viewport: SubViewport, size: Vector3, tint: Color) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	node.mesh = box
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = tint
+	node.material_override = material
+	viewport.add_child(node)
+	return node
+
+func _capture(viewport: SubViewport) -> Image:
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	return viewport.get_texture().get_image()
+
+func _check_trunk_edge() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(384, 256)
+	viewport.own_world_3d = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	# Figer le grain : chaque pixel de sol doit garder la même teinte avec ou sans tronc.
+	RenderingServer.global_shader_parameter_set("shadow_grain_frame", Vector4i(384, 256, 0, 0))
+	var camera := Camera3D.new()
+	viewport.add_child(camera)
+	camera.position = Vector3(3.9, 3.7, 7.2)
+	camera.look_at(Vector3(0, 0.55, 0))
+	camera.fov = 32
+	_box(viewport, Vector3(100, 0.1, 100), Color.WHITE).position.y = -0.05
+	var trunk := _box(viewport, Vector3(0.68, 2.4, 0.7), Color.RED)
+	trunk.rotation.z = 0.19
+	trunk.position = trunk.basis.y * 1.2 - Vector3.UP * 0.12
+	var shadow := preload("res://view/scenery_shadows.gd").new()
+	var poses: Array[Transform3D] = [Transform3D(Basis.from_scale(Vector3(10, 2.1, 10)), Vector3.ZERO)]
+	shadow.build(poses)
+	viewport.add_child(shadow)
+
+	for aa in [Viewport.MSAA_DISABLED, Viewport.MSAA_2X]:
+		viewport.msaa_3d = aa
+		trunk.hide()
+		shadow.show()
+		var open_ground := await _capture(viewport)
+		trunk.show()
+		var shaded := await _capture(viewport)
+		shadow.hide()
+		var unshaded := await _capture(viewport)
+		_check_trunk_pixels(open_ground, shaded, unshaded, aa == Viewport.MSAA_2X)
+	viewport.free()
+
+func _check_trunk_pixels(open_ground: Image, shaded: Image, unshaded: Image, msaa: bool) -> void:
+	var ground_pixels := 0
+	var mixed_pixels := 0
+	var trunk_pixels := 0
+	var halos := 0
+	var mixed_halos := 0
+	var stains := 0
+	for y in shaded.get_height():
+		for x in shaded.get_width():
+			# Le canal vert vaut 1 sur le sol blanc et 0 sur le tronc rouge.
+			var ground_fraction := unshaded.get_pixel(x, y).g
+			var pixel := shaded.get_pixel(x, y)
+			if ground_fraction == 0.0:
+				trunk_pixels += 1
+				if unshaded.get_pixel(x, y).r - pixel.r > 0.08:
+					stains += 1
+				continue
+			var ground := open_ground.get_pixel(x, y).g
+			if ground > 0.9:
+				continue
+			if ground_fraction < 1.0:
+				mixed_pixels += 1
+				if pixel.g - ground_fraction * ground > 0.06:
+					mixed_halos += 1
+			else:
+				ground_pixels += 1
+				if pixel.g - ground > 0.05:
+					halos += 1
+	_check(ground_pixels > 100 and trunk_pixels > 100, "Le sol ombré et le tronc doivent être visibles")
+	_check(halos <= 5, "%d pixels de sol trop clairs près du tronc" % halos)
+	_check(stains <= 3, "%d pixels du tronc reçoivent l'ombre du sol" % stains)
+	if msaa:
+		_check(mixed_pixels >= 20 and mixed_halos <= mixed_pixels * 0.1,
+			"%d pixels mixtes trop clairs sur %d avec MSAA 2×" % [mixed_halos, mixed_pixels])
