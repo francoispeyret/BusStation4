@@ -2,6 +2,10 @@
 
 Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res://` et des commandes ci-dessous. Bus Station 4 porte l’arcade solo de Bus Station 3 (BS3) en GDScript. Le jeu, ses dix bus, ses neuf paysages et son classement local fonctionnent avec les ressources fournies.
 
+## Commits Git
+
+Chaque modification du projet doit faire l’objet d’un commit Git avant la fin de la tâche.
+
 ## Lancer le projet
 
 Utiliser **Godot Standard 4.7** avec le moteur de rendu **GL Compatibility** déclaré dans `project.godot`. Les sources ont été vérifiées avec 4.7.2. La version 4.6.1 correspond aux exécutables historiques de `build/`.
