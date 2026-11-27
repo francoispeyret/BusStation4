@@ -2,78 +2,184 @@ name: Builds et releases
 
 on:
   workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Tester les trois exports sans utiliser les certificats de distribution
+        type: boolean
+        default: false
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
 
+env:
+  GODOT_VERSION: '4.7.2'
+
 jobs:
-  build:
+  linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      GODOT_VERSION: '4.7.2'
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Installer Godot et ses modèles d’export
-        shell: bash
-        working-directory: ${{ runner.temp }}
-        run: |
-          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
-          prefix="Godot_v${GODOT_VERSION}-stable"
-          curl --fail --location --retry 3 --output editor.zip "$base/${prefix}_linux.x86_64.zip"
-          curl --fail --location --retry 3 --output templates.tpz "$base/${prefix}_export_templates.tpz"
-          # Empreintes des deux archives de la release officielle godot-builds.
-          sha256sum --check <<'SUMS'
-          cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  editor.zip
-          f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011  templates.tpz
-          SUMS
-          mkdir -p godot-bin "$HOME/.local/share/godot/export_templates"
-          unzip -q editor.zip -d godot-bin
-          mv "godot-bin/${prefix}_linux.x86_64" godot-bin/godot
-          echo "$PWD/godot-bin" >> "$GITHUB_PATH"
-          unzip -q templates.tpz -x 'templates/android*' 'templates/ios*' 'templates/web*'
-          mv templates "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+      - name: Installer Godot et ses modèles officiels
+        run: bash .github/scripts/install-godot.sh
 
       - name: Importer le projet et vérifier les tests autonomes
         shell: bash
         run: |
-          godot --headless --import
+          "$GODOT_BIN" --headless --import
           for test in scene_smoke driver_ui cabinet_options effects_audio benchmark bus_stops traffic; do
-            godot --headless --script "res://tests/$test.gd"
+            "$GODOT_BIN" --headless --script "res://tests/$test.gd"
           done
 
-      - name: Exporter et empaqueter les trois plateformes
+      - name: Exporter Linux
+        run: |
+          mkdir -p build/linux build/release
+          "$GODOT_BIN" --headless --export-release Linux
+          test -x build/linux/BusStation4.x86_64
+          build/linux/BusStation4.x86_64 --headless --quit
+          tar -czf build/release/BusStation4-linux-x86_64.tar.gz -C build/linux .
+
+      - name: Signer l’attestation de provenance de l’archive Linux
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: build/release/BusStation4-linux-x86_64.tar.gz
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-linux
+          path: build/release/BusStation4-linux-x86_64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  desktop:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: Windows
+            runner: windows-2025
+            folder: windows
+            file: BusStation4-windows-x86_64.zip
+          - preset: macOS
+            runner: macos-15
+            folder: macos
+            file: BusStation4-macos-universal.zip
+    name: Build ${{ matrix.preset }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    environment: ${{ inputs.verify_only && 'export-test' || 'release-signing' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer Godot et ses modèles officiels
+        shell: bash
+        run: bash .github/scripts/install-godot.sh
+
+      - name: Exporter le jeu
+        shell: bash
+        env:
+          PRESET: ${{ matrix.preset }}
+          FOLDER: ${{ matrix.folder }}
+        run: |
+          mkdir -p "build/$FOLDER" build/release
+          "$GODOT_BIN" --headless --import
+          if [[ "$PRESET" == macOS ]]; then
+            "$GODOT_BIN" --headless --export-release macOS "$PWD/build/macos/BusStation4.zip"
+          else
+            "$GODOT_BIN" --headless --export-release "$PRESET"
+          fi
+
+      - name: Contrôler le bundle universel sur macOS pendant un essai
+        if: runner.os == 'macOS' && inputs.verify_only
         shell: bash
         run: |
-          mkdir -p build/{linux,windows,macos,release}
-          godot --headless --export-release Linux
-          godot --headless --export-release Windows
-          godot --headless --export-release macOS "$PWD/build/macos/BusStation4.zip"
+          ditto -x -k build/macos/BusStation4.zip "$RUNNER_TEMP/jeu"
+          apps=("$RUNNER_TEMP/jeu/"*.app)
+          test "${#apps[@]}" -eq 1
+          main=$(plutil -extract CFBundleExecutable raw "${apps[0]}/Contents/Info.plist")
+          binary="${apps[0]}/Contents/MacOS/$main"
+          lipo "$binary" -verify_arch arm64
+          lipo "$binary" -verify_arch x86_64
+          "$binary" --headless --quit
 
-          test -x build/linux/BusStation4.x86_64
-          test -s build/windows/BusStation4.exe
-          unzip -tq build/macos/BusStation4.zip
-          tar -czf build/release/BusStation4-linux-x86_64.tar.gz -C build/linux .
-          (cd build/windows && zip -qr ../release/BusStation4-windows-x86_64.zip .)
-          mv build/macos/BusStation4.zip build/release/BusStation4-macos-universal.zip
-          (cd build/release && sha256sum *.tar.gz *.zip > SHA256SUMS)
+      - name: Signer, notarier et vérifier l’application macOS
+        if: runner.os == 'macOS' && !inputs.verify_only
+        shell: bash
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: bash .github/scripts/sign-macos.sh
 
-      - name: Conserver les archives
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Signer, horodater et vérifier les exécutables Windows
+        if: runner.os == 'Windows' && !inputs.verify_only
+        shell: pwsh
+        env:
+          ESIGNER_USERNAME: ${{ secrets.ESIGNER_USERNAME }}
+          ESIGNER_PASSWORD: ${{ secrets.ESIGNER_PASSWORD }}
+          ESIGNER_CREDENTIAL_ID: ${{ secrets.ESIGNER_CREDENTIAL_ID }}
+          ESIGNER_TOTP_SECRET: ${{ secrets.ESIGNER_TOTP_SECRET }}
+        run: ./.github/scripts/sign-windows.ps1
+
+      - name: Démarrer le jeu Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $target = (Resolve-Path build/windows).Path
+          if (Test-Path build/release/BusStation4-windows-x86_64.zip) {
+            $target = Join-Path $env:RUNNER_TEMP 'jeu-extrait'
+            Expand-Archive build/release/BusStation4-windows-x86_64.zip $target
+          }
+          $game = Start-Process "$target/BusStation4.exe" -WorkingDirectory $target -ArgumentList '--headless','--quit' -PassThru -Wait
+          if ($game.ExitCode -ne 0) { throw "Le jeu a quitté avec le code $($game.ExitCode)." }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.verify_only }}
+        with:
+          name: dist-${{ matrix.folder }}
+          path: build/release/${{ matrix.file }}
+          if-no-files-found: error
+          compression-level: 0
+
+  assemble:
+    if: ${{ !inputs.verify_only }}
+    needs: [linux, desktop]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: release
+
+      - name: Calculer les empreintes des fichiers à distribuer
+        working-directory: release
+        run: sha256sum BusStation4-linux-x86_64.tar.gz BusStation4-windows-x86_64.zip BusStation4-macos-universal.zip > SHA256SUMS
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: BusStation4
-          path: build/release/
+          path: release/
           if-no-files-found: error
           compression-level: 0
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: build
+    needs: assemble
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

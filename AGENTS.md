@@ -123,13 +123,40 @@ Pour ajouter un média attribué, placer sa notice dans `credits/` et l’ajoute
 
 ## Préparer et publier une release GitHub
 
-Dans **Actions → Builds et releases → Run workflow**, choisir la branche à vérifier. Le workflow `.github/workflows/release.yml` installe Godot Standard 4.7.2 et ses modèles officiels sur Ubuntu, vérifie leurs empreintes SHA-256, exécute les tests autonomes et exporte les trois plateformes. Ce lancement manuel fournit un artefact **BusStation4** à télécharger depuis la page de l’exécution. Lors d’une mise à jour de Godot, remplacer ensemble la version et les deux empreintes dans le workflow. [Archives officielles de Godot](https://github.com/godotengine/godot-builds/releases)
+Dans **Actions → Builds et releases → Run workflow**, cocher `verify_only` pour tester une branche sans certificat. Le workflow installe Godot Standard 4.7.2 et ses modèles officiels, exécute les tests autonomes sur Ubuntu et démarre les trois exports sur leur système respectif. Seule l’archive Linux accompagnée d’une attestation de provenance est téléchargeable dans ce mode. Lors d’une mise à jour de Godot, remplacer ensemble la version de `.github/workflows/release.yml` et les quatre empreintes SHA-256 de `.github/scripts/install-godot.sh`. [Archives officielles de Godot](https://github.com/godotengine/godot-builds/releases)
 
-Pour publier, choisir le commit de sortie et un tag `vMAJEUR.MINEUR.CORRECTIF` correspondant à `config/version` dans `project.godot`. Pour la version 0.2.0, exécuter ces commandes depuis le commit choisi.
+### Configurer les identités de signature
+
+Dans **Settings → Environments → release-signing → Environment secrets**, saisir les valeurs ci-dessous. Cet environnement autorise la branche `main` et les tags de version. Les essais utilisent l’environnement `export-test`, sans certificat.
+
+| Plateforme | Secret GitHub | Valeur |
+| --- | --- | --- |
+| macOS | `APPLE_CERTIFICATE_P12_BASE64` | Fichier .p12 exporté depuis le trousseau avec le certificat **Developer ID Application** et sa clé privée, encodé en base64. |
+| macOS | `APPLE_CERTIFICATE_PASSWORD` | Mot de passe choisi à l’export du .p12. |
+| macOS | `APPLE_NOTARY_KEY_BASE64` | Fichier .p8 d’une clé d’équipe App Store Connect autorisée à notarier, encodé en base64. |
+| macOS | `APPLE_NOTARY_KEY_ID`, `APPLE_NOTARY_ISSUER_ID` | Identifiant de cette clé et identifiant d’émetteur dans App Store Connect. |
+| Windows | `ESIGNER_USERNAME`, `ESIGNER_PASSWORD` | Identifiants SSL.com du signataire inscrit à eSigner. |
+| Windows | `ESIGNER_CREDENTIAL_ID` | Identifiant du certificat de signature de code de production activé dans eSigner. |
+| Windows | `ESIGNER_TOTP_SECRET` | Secret TOTP d’automatisation obtenu lors de l’inscription eSigner. |
+
+Sur Mac, la commande suivante transmet le .p12 directement au secret GitHub. Remplacer le nom de fichier et le nom du secret pour transmettre le .p8 de la même façon.
 
 ```sh
-git tag -a v0.2.0 -m "Bus Station 4 v0.2.0"
-git push origin v0.2.0
+base64 -i DeveloperID.p12 | gh secret set APPLE_CERTIFICATE_P12_BASE64 --repo francoispeyret/BusStation4 --env release-signing
 ```
 
-Le push du tag déclenche les tests, les exports puis la publication sur GitHub Releases avec le `GITHUB_TOKEN` fourni par Actions. Les fichiers joints sont un `.tar.gz` Linux x86-64, un `.zip` Windows x86-64, un `.zip` macOS universel et le manifeste `SHA256SUMS`. L’application macOS utilise la signature ad hoc du préréglage actuel et n’est pas notariée par Apple.
+Le titulaire du compte Apple Developer Program peut créer le certificat Developer ID Application. Le service de notarisation utilise la clé d’équipe App Store Connect. [Certificat Apple](https://developer.apple.com/help/account/certificates/create-developer-id-certificates) · [Clé App Store Connect](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/)
+
+Pour Windows, le workflow utilise SSL.com eSigner et CodeSignTool. Un particulier peut demander un certificat **IV Code Signing** à son nom. Activer eSigner pour ce certificat, puis configurer son authentification pour la signature automatisée. [Certificat individuel](https://www.ssl.com/products/software-integrity/code-signing/iv/) · [Guide CodeSignTool](https://www.ssl.com/guide/esigner-codesigntool-command-guide/)
+
+### Tester la signature et publier
+
+Une fois les secrets renseignés, lancer le workflow sur `main` avec `verify_only` décoché. Windows contrôle la signature Authenticode et son horodatage, puis démarre le jeu extrait du ZIP. macOS signe l’application avec le runtime renforcé, attend l’acceptation d’Apple, agrafe le ticket et contrôle avec Gatekeeper la copie extraite du ZIP final. Ce lancement manuel permet de télécharger les trois archives dans l’artefact **BusStation4**.
+
+Pour publier, pousser un nouveau tag `vMAJEUR.MINEUR.CORRECTIF` correspondant à `config/version` dans `project.godot`. Le workflow crée la release après validation des trois plateformes et joint leurs archives et le manifeste `SHA256SUMS`. Si un certificat manque ou que la signature échoue, la publication s’arrête.
+
+Pour vérifier l’attestation de provenance GitHub de l’archive Linux téléchargée, utiliser GitHub CLI.
+
+```sh
+gh attestation verify BusStation4-linux-x86_64.tar.gz --repo francoispeyret/BusStation4
+```
