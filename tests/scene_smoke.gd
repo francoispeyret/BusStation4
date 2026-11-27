@@ -155,6 +155,8 @@ func _check_scene() -> void:
 	_key(KEY_LEFT, false)
 	_key(KEY_DOWN, false)
 	_check(arcade.run.speed <= 34.001 and arcade.run.lane_x < 0, "Direction et frein au clavier")
+	var dial = arcade.get_node("%Speed")
+	_check(dial._speed == roundi(arcade.run.speed) and not dial._rocket_active, "Vitesse de conduite affichée au freinage")
 	_key(KEY_P, true)
 	_key(KEY_P, false)
 	var position: float = arcade.run.distance
@@ -166,8 +168,14 @@ func _check_scene() -> void:
 	arcade.benchmark.sample(70.0)
 	arcade._process(1.0 / 60.0)
 	_check(arcade.benchmark.run.biome == "city" and arcade.benchmark.run.rocket_remaining > 0, "Fusée dans la ville du benchmark")
+	_check(arcade.benchmark.run.speed > 150 and dial._speed == 150 and dial._rocket_active,
+		"Le cadran en fusée atteint sa butée de 150 km/h")
 	_check(arcade.get_node("%Distance").text.begins_with("3 ") and
 		arcade.get_node("%Score").text == arcade.get_node("%Distance").text, "Milliers groupés sur les deux relevés")
+	arcade.benchmark.sample(74.0)
+	arcade._process(1.0 / 60.0)
+	_check(arcade.benchmark.run.rocket_grace > 0 and not dial._rocket_active,
+		"Le cadran s’éteint dès la fin de la propulsion")
 	arcade.get_node("%Pause").pressed.emit()
 	arcade.get_node("%EndRun").pressed.emit()
 	_check(arcade.get_node("%Menu").visible and arcade.run.distance == position, "Retour à la partie suspendue")
