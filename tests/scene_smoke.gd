@@ -60,6 +60,24 @@ func _check_resize(menu: Control) -> void:
 		_check(is_equal_approx(scale.x, scale.y), "Proportions conservées à %s" % window_size)
 		_check_home_controls(menu, window_size)
 
+func _check_hud_layout(arcade: Node) -> void:
+	var notice: Label = arcade.get_node("%Notice")
+	notice.push_notice(arcade.MESSAGES["rocket"], "rocket")
+	arcade._refresh_hud(arcade.run, 0.0)
+	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(660, 720)]:
+		root.size = window_size
+		await process_frame
+		var hud: Rect2 = arcade.get_node("%HUD").get_global_rect()
+		var message := notice.get_global_rect()
+		var speed: Rect2 = arcade.get_node("%Speed").get_global_rect()
+		var left: Rect2 = arcade.get_node("%DriverControls/Buttons/Left").get_global_rect()
+		_check(hud.encloses(message) and message.position.y >= hud.size.y * 0.8 and
+			is_equal_approx(message.get_center().x, hud.get_center().x), "Notification centrée en bas à %s" % window_size)
+		_check(hud.encloses(speed) and speed.get_center().x < hud.size.x * 0.25 and
+			speed.get_center().y > hud.size.y * 0.75, "Compteur dans le coin inférieur gauche à %s" % window_size)
+		_check(not speed.intersects(left) and not speed.intersects(message), "Compteur dégagé à %s" % window_size)
+	notice.reset_notices()
+
 func _check_fleet(arcade: Node) -> void:
 	var fleet: Array = arcade.fleet
 	var coach: Label = arcade.get_node("%Coach")
@@ -126,6 +144,7 @@ func _check_scene() -> void:
 	var motor: AudioStreamWAV = arcade.get_node("Audio").motor.stream
 	_check(motor.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Boucle du moteur")
 	_check(arcade.run.phase == "starting", "Séquence de départ")
+	await _check_hud_layout(arcade)
 	for tick in 193:
 		arcade._physics_process(1.0 / 60.0)
 	_check(arcade.run.phase == "driving" and arcade.run.distance < 1, "Départ sans mètres cinématiques au score")
@@ -147,6 +166,8 @@ func _check_scene() -> void:
 	arcade.benchmark.sample(70.0)
 	arcade._process(1.0 / 60.0)
 	_check(arcade.benchmark.run.biome == "city" and arcade.benchmark.run.rocket_remaining > 0, "Fusée dans la ville du benchmark")
+	_check(arcade.get_node("%Distance").text.begins_with("3 ") and
+		arcade.get_node("%Score").text == arcade.get_node("%Distance").text, "Milliers groupés sur les deux relevés")
 	arcade.get_node("%Pause").pressed.emit()
 	arcade.get_node("%EndRun").pressed.emit()
 	_check(arcade.get_node("%Menu").visible and arcade.run.distance == position, "Retour à la partie suspendue")

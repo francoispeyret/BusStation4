@@ -13,7 +13,7 @@ const MESSAGES := {
 	"cone": "Cône renversé", "barrier": "Barrière · −¼ cœur",
 	"pothole": "Nid-de-poule · −¼ cœur", "oil": "Flaque d’eau",
 	"boost": "Turbo", "repair": "Réparation", "jump": "Saut de tremplin",
-	"spin": "360° !", "rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus",
+	"spin": "360° !", "rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus",
 	"car_hit": "Accrochage · −½ cœur", "bus_hit": "Choc avec un bus · −1 cœur",
 	"bus_crash": "Choc frontal !", "stop_arrived": "À quai · Pleine santé"
 }
@@ -236,15 +236,20 @@ func _on_event(kind: String, points: int) -> void:
 	if caption.is_empty():
 		return
 	if points > 0:
-		caption += "   +%d pts" % points
+		caption += " · +%d pts" % points
 	%Notice.push_notice(caption, kind)
 
+func _format_stat(number: int) -> String:
+	var digits := str(number)
+	for i in range(digits.length() - 3, 0, -3):
+		digits = digits.insert(i, " ")
+	return digits
+
 func _refresh_hud(state, dt: float) -> void:
-	var animate: bool = not %CabinetOptions.reduced_motion and dt > 0 and not state.finished
-	%Score.update_value(state.score, state.time, animate)
-	%Distance.update_value(floori(state.distance), state.time, animate)
-	%Tour.update_value(state.lap, state.time, animate)
-	%Speed.update_value(roundi(state.speed), state.time, animate)
+	%Score.text = _format_stat(state.score)
+	%Distance.text = _format_stat(floori(state.distance))
+	%Tour.text = "TOUR %02d" % state.lap
+	%Speed.set_speed(state.speed)
 	%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion)
 	%Life.get_parent().visible = screen != Screen.BENCHMARK
 	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], state.period]
@@ -263,7 +268,7 @@ func _refresh_hud(state, dt: float) -> void:
 	elif state.can_spin:
 		status = "Braque pour un 360°"
 	elif state.rocket_remaining > 0:
-		status = "Fusée   %d m" % ceili(state.rocket_remaining)
+		status = "Fusée · %d m" % ceili(state.rocket_remaining)
 	elif state.rocket_grace > 0:
 		status = "Protection fusée · Sauf contre les bus"
 	elif state.slip > 0:
@@ -275,6 +280,7 @@ func _refresh_hud(state, dt: float) -> void:
 	elif state.shoulder_contact > 0:
 		status = "Accotement"
 	%Effect.text = status
+	%Effect.visible = not status.is_empty() and not (%NoticePanel.visible and %Notice.text == status)
 
 func _benchmark_label() -> String:
 	return "%s · %d:%02d / 2:00%s" % [Biomes.NAMES[benchmark.run.biome], floori(benchmark.elapsed / 60),

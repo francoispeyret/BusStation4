@@ -79,6 +79,24 @@ expand_margin_top = 3.0
 expand_margin_right = 3.0
 expand_margin_bottom = 3.0
 
+[sub_resource type="StyleBoxFlat" id="RunPanel"]
+bg_color = Color(0.078, 0.149, 0.176, 0.88)
+content_margin_left = 10.0
+content_margin_right = 10.0
+content_margin_top = 4.0
+content_margin_bottom = 4.0
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+
+[sub_resource type="StyleBoxFlat" id="PauseHover"]
+bg_color = Color(0.2, 0.32, 0.35, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_left = 6
+corner_radius_bottom_right = 6
+
 [resource]
 default_font = ExtResource("1")
 default_font_size = 19
@@ -105,6 +123,27 @@ Title/constants/line_spacing = -12
 Dial/base_type = &"Label"
 Dial/fonts/font = ExtResource("2")
 Dial/font_sizes/font_size = 24
-Caption/base_type = &"Label"
-Caption/colors/font_color = Color(1, 0.79, 0.40, 1)
-Caption/font_sizes/font_size = 16
+StatValue/base_type = &"Label"
+StatValue/fonts/font = ExtResource("2")
+StatValue/font_sizes/font_size = 34
+StatValue/colors/font_color = Color(1, 0.98, 0.93, 1)
+StatValue/colors/font_outline_color = Color(0.05, 0.09, 0.11, 0.42)
+StatValue/constants/outline_size = 2
+StatValue/colors/font_shadow_color = Color(0.05, 0.09, 0.11, 0.65)
+StatValue/constants/shadow_offset_x = 0
+StatValue/constants/shadow_offset_y = 2
+StatValue/constants/shadow_outline_size = 1
+StatCaption/base_type = &"StatValue"
+StatCaption/font_sizes/font_size = 15
+StatCaption/colors/font_color = Color(1, 0.92, 0.74, 1)
+StatCaption/constants/shadow_offset_y = 1
+LapNumber/base_type = &"Label"
+LapNumber/fonts/font = ExtResource("2")
+LapNumber/font_sizes/font_size = 14
+LapNumber/colors/font_color = Color(1, 0.81, 0.45, 1)
+RunPanel/base_type = &"PanelContainer"
+RunPanel/styles/panel = SubResource("RunPanel")
+PauseButton/base_type = &"Button"
+PauseButton/styles/normal = SubResource("RunPanel")
+PauseButton/styles/hover = SubResource("PauseHover")
+PauseButton/styles/pressed = SubResource("PauseHover")

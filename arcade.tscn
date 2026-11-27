@@ -10,7 +10,8 @@
 [ext_resource type="PackedScene" path="res://ui/cabinet_options.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://ui/driver_controls.tscn" id="8"]
 
-[ext_resource type="Script" path="res://ui/rolling_dial.gd" id="9"]
+[ext_resource type="Texture2D" path="res://ui/icons/pause.svg" id="pause"]
+[ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
 [ext_resource type="Texture2D" path="res://assets/busstation4-title.png" id="10"]
 
 [ext_resource type="Script" path="res://ui/menu_layout.gd" id="layout"]
@@ -26,6 +27,19 @@
 [sub_resource type="AtlasTexture" id="HomeLettering"]
 atlas = ExtResource("10")
 region = Rect2(8, 102, 2160, 540)
+
+[sub_resource type="StyleBoxFlat" id="EventNotice"]
+resource_local_to_scene = true
+bg_color = Color(0.055, 0.1, 0.12, 0.91)
+content_margin_left = 15.0
+content_margin_top = 6.0
+content_margin_right = 15.0
+content_margin_bottom = 6.0
+border_width_left = 3
+corner_radius_top_left = 3
+corner_radius_top_right = 5
+corner_radius_bottom_left = 3
+corner_radius_bottom_right = 5
 
 [node name="Arcade" type="Node"]
 script = ExtResource("1")
@@ -51,116 +65,134 @@ anchor_bottom = 1.0
 mouse_filter = 2
 visible = false
 
-[node name="Stats" type="PanelContainer" parent="UI/Screen/HUD"]
+[node name="Stats" type="VBoxContainer" parent="UI/Screen/HUD"]
 offset_left = 24.0
-offset_top = 22.0
+offset_top = 20.0
 mouse_filter = 2
+theme_override_constants/separation = 5
 
-[node name="Row" type="HBoxContainer" parent="UI/Screen/HUD/Stats"]
-theme_override_constants/separation = 26
-
-[node name="ScoreDial" type="VBoxContainer" parent="UI/Screen/HUD/Stats/Row"]
-theme_override_constants/separation = 0
-
-[node name="Caption" type="Label" parent="UI/Screen/HUD/Stats/Row/ScoreDial"]
-theme_type_variation = &"Caption"
-text = "SCORE"
-
-[node name="Score" type="Control" parent="UI/Screen/HUD/Stats/Row/ScoreDial"]
-unique_name_in_owner = true
-script = ExtResource("9")
-
-[node name="DistanceDial" type="VBoxContainer" parent="UI/Screen/HUD/Stats/Row"]
-theme_override_constants/separation = 0
-
-[node name="Caption" type="Label" parent="UI/Screen/HUD/Stats/Row/DistanceDial"]
-theme_type_variation = &"Caption"
-text = "DISTANCE"
-
-[node name="Distance" type="Control" parent="UI/Screen/HUD/Stats/Row/DistanceDial"]
-unique_name_in_owner = true
-script = ExtResource("9")
-suffix = " m"
-
-[node name="TourDial" type="VBoxContainer" parent="UI/Screen/HUD/Stats/Row"]
-theme_override_constants/separation = 0
-
-[node name="Caption" type="Label" parent="UI/Screen/HUD/Stats/Row/TourDial"]
-theme_type_variation = &"Caption"
-text = "TOUR"
-
-[node name="Tour" type="Control" parent="UI/Screen/HUD/Stats/Row/TourDial"]
-unique_name_in_owner = true
-script = ExtResource("9")
-minimum_digits = 2
-
-[node name="RoutePanel" type="PanelContainer" parent="UI/Screen/HUD"]
-offset_left = 24.0
-offset_top = 99.0
+[node name="Readings" type="HBoxContainer" parent="UI/Screen/HUD/Stats"]
 mouse_filter = 2
+theme_override_constants/separation = 22
 
-[node name="Route" type="Label" parent="UI/Screen/HUD/RoutePanel"]
+[node name="Points" type="VBoxContainer" parent="UI/Screen/HUD/Stats/Readings"]
+custom_minimum_size = Vector2(104, 0)
+mouse_filter = 2
+theme_override_constants/separation = -3
+
+[node name="Caption" type="Label" parent="UI/Screen/HUD/Stats/Readings/Points"]
+theme_type_variation = &"StatCaption"
+text = "POINTS"
+
+[node name="Score" type="Label" parent="UI/Screen/HUD/Stats/Readings/Points"]
+unique_name_in_owner = true
+theme_type_variation = &"StatValue"
+text = "0"
+
+[node name="Odometer" type="VBoxContainer" parent="UI/Screen/HUD/Stats/Readings"]
+mouse_filter = 2
+theme_override_constants/separation = -3
+
+[node name="Caption" type="Label" parent="UI/Screen/HUD/Stats/Readings/Odometer"]
+theme_type_variation = &"StatCaption"
+text = "MÈTRES"
+
+[node name="Distance" type="Label" parent="UI/Screen/HUD/Stats/Readings/Odometer"]
+unique_name_in_owner = true
+theme_type_variation = &"StatValue"
+text = "0"
+
+[node name="RoutePanel" type="PanelContainer" parent="UI/Screen/HUD/Stats"]
+size_flags_horizontal = 0
+mouse_filter = 2
+theme_type_variation = &"RunPanel"
+
+[node name="Line" type="HBoxContainer" parent="UI/Screen/HUD/Stats/RoutePanel"]
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Tour" type="Label" parent="UI/Screen/HUD/Stats/RoutePanel/Line"]
+unique_name_in_owner = true
+theme_type_variation = &"LapNumber"
+
+[node name="Route" type="Label" parent="UI/Screen/HUD/Stats/RoutePanel/Line"]
 unique_name_in_owner = true
 theme_override_font_sizes/font_size = 16
 
 [node name="Condition" type="HBoxContainer" parent="UI/Screen/HUD"]
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -340.0
-offset_top = 22.0
+offset_left = -24.0
+offset_top = 20.0
 offset_right = -24.0
+grow_horizontal = 0
+mouse_filter = 2
 alignment = 2
 theme_override_constants/separation = 10
 
 [node name="LifePanel" type="PanelContainer" parent="UI/Screen/HUD/Condition"]
+mouse_filter = 2
+theme_type_variation = &"RunPanel"
 
 [node name="Life" type="Control" parent="UI/Screen/HUD/Condition/LifePanel"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(111, 37)
+mouse_filter = 2
 script = ExtResource("5")
 
 [node name="Pause" type="Button" parent="UI/Screen/HUD/Condition"]
 unique_name_in_owner = true
-text = "Pause"
+custom_minimum_size = Vector2(46, 46)
+theme_type_variation = &"PauseButton"
+icon = ExtResource("pause")
+icon_alignment = 1
+tooltip_text = "Mettre en pause"
+accessibility_name = "Mettre en pause"
 
-[node name="SpeedPanel" type="PanelContainer" parent="UI/Screen/HUD"]
+[node name="Speed" type="Control" parent="UI/Screen/HUD"]
+unique_name_in_owner = true
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 24.0
+offset_top = -178.0
+offset_right = 180.0
 offset_bottom = -22.0
-grow_vertical = 0
-
-[node name="Speed" type="Control" parent="UI/Screen/HUD/SpeedPanel"]
-unique_name_in_owner = true
-script = ExtResource("9")
-suffix = " km/h"
-
-[node name="NoticePanel" type="PanelContainer" parent="UI/Screen/HUD"]
-unique_name_in_owner = true
-anchor_left = 0.5
-anchor_right = 0.5
-anchor_top = 0.34
-anchor_bottom = 0.34
-grow_horizontal = 2
-grow_vertical = 2
 mouse_filter = 2
+script = ExtResource("speedometer")
 
-[node name="Notice" type="Label" parent="UI/Screen/HUD/NoticePanel"]
-unique_name_in_owner = true
-
-script = ExtResource("6")
-
-[node name="Effect" type="Label" parent="UI/Screen/HUD"]
-unique_name_in_owner = true
+[node name="Messages" type="VBoxContainer" parent="UI/Screen/HUD"]
 anchor_left = 0.5
 anchor_right = 0.5
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_bottom = -24.0
+offset_top = -22.0
+offset_bottom = -22.0
 grow_horizontal = 2
 grow_vertical = 0
-theme_override_constants/outline_size = 6
-theme_override_colors/font_outline_color = Color(0.12, 0.1, 0.16, 1)
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="NoticePanel" type="CenterContainer" parent="UI/Screen/HUD/Messages"]
+unique_name_in_owner = true
+mouse_filter = 2
+
+[node name="Notice" type="Label" parent="UI/Screen/HUD/Messages/NoticePanel"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("EventNotice")
+horizontal_alignment = 1
+script = ExtResource("6")
+
+[node name="Effect" type="Label" parent="UI/Screen/HUD/Messages"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(1, 0.97, 0.90, 1)
+theme_override_colors/font_outline_color = Color(0.05, 0.09, 0.1, 0.78)
+theme_override_colors/font_shadow_color = Color(0.04, 0.07, 0.08, 0.8)
+theme_override_constants/outline_size = 3
+theme_override_constants/shadow_offset_y = 2
 horizontal_alignment = 1
 
 [node name="DriverControls" parent="UI/Screen/HUD" instance=ExtResource("8")]

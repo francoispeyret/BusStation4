@@ -83,8 +83,11 @@ func _test() -> void:
 
 	notices.push_notice("Grand saut")
 	notices.push_notice("360° !", "spin")
+	var notice_origin := notices.position
 	notices.advance(0.4)
 	_check(notices.text == "Grand saut" and notices.visible, "Premier message conservé")
+	_check(notices.position == notice_origin and notices.scale == Vector2.ONE and notices.rotation == 0,
+		"La notification reste alignée pendant sa lecture")
 	notices.advance(0.72)
 	_check(notices.text == "360° !" and notices.get_theme_color("font_color") == Color("#e0c3ff"), "Relais du second message après 1,12 s")
 	notices.reduced_motion = true
@@ -92,6 +95,13 @@ func _test() -> void:
 	_check(notices.scale == Vector2.ONE and notices.rotation == 0 and notices.modulate.a > 0.99, "Animation réduite par fondu")
 	notices.advance(1.0)
 	_check(not notices.visible and notices.text.is_empty(), "Fin de la file")
+	var long_notice := "Fusée · Cœurs protégés sur 400 m puis 2 s"
+	notices.push_notice(long_notice, "rocket")
+	notices.push_notice("Turbo", "boost")
+	notices.advance(1.2)
+	_check(notices.text == long_notice, "Le temps de lecture tient compte de la longueur du message")
+	notices.advance(2.3)
+	_check(not notices.visible, "Une avance prolongée dépile tous les messages écoulés")
 	notices.push_notice("Barrière")
 	notices.reset_notices()
 	_check(not notices.visible, "Un redémarrage efface les notifications")
