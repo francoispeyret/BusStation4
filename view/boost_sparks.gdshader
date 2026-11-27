@@ -1,8 +1,9 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, skip_vertex_transform;
 
+const int BURST_COUNT = 32;
 uniform float spark_clock = 0.0;
-uniform float nozzle_spacing = 0.85;
+uniform float spark_birth[BURST_COUNT];
 uniform vec4 ember : source_color = vec4(1.0, 0.37, 0.13, 1.0);
 uniform vec4 amber : source_color = vec4(1.0, 0.65, 0.045, 1.0);
 uniform vec4 gold : source_color = vec4(1.0, 0.86, 0.16, 1.0);
@@ -18,20 +19,18 @@ vec3 random_flight(float id, float cycle) {
 
 void vertex() {
 	float id = float(INSTANCE_ID) + 0.5;
-	float side = (INSTANCE_ID % 2 == 0) ? -1.0 : 1.0;
+	float side = ((INSTANCE_ID / BURST_COUNT) % 2 == 0) ? -1.0 : 1.0;
 	float flight = mix(0.24, 0.48, fract(id * 0.618034));
 	float persistence = mix(0.055, 0.14, fract(id * 0.414214));
-	float period = flight + persistence;
-	float cycle = spark_clock / period + fract(id * 0.754878);
-	float age = fract(cycle) * period;
-	vec3 launch = random_flight(id, floor(cycle));
-	vec3 shape = random_flight(id + 41.7, floor(cycle));
+	float birth = spark_birth[INSTANCE_ID % BURST_COUNT];
+	float age = clamp(spark_clock - birth, 0.0, flight + persistence);
+	vec3 launch = random_flight(id, birth);
+	vec3 shape = random_flight(id + 41.7, birth);
 
 	// Chaque rangée du ruban rejoint une position réellement parcourue.
 	// Après l'extinction de la tête, la queue la rattrape et se dissipe.
 	float t = mix(max(0.0, age - persistence), min(age, flight), UV.y);
 	float freshness = clamp(1.0 - (age - t) / persistence, 0.0, 1.0);
-	float birth = spark_clock - age;
 	float gust = sin(13.0 * birth + side * 1.9 + 1.6 * sin(5.3 * birth + side));
 	vec2 kick = vec2(side * (mix(-3.4, 16.8, launch.x) + 2.8 * gust), mix(2.0, 9.0, launch.z));
 	vec2 wake = vec2(side * mix(-5.5, 5.0, shape.z), mix(11.0, 16.0, shape.y));
@@ -41,7 +40,7 @@ void vertex() {
 	vec2 tangent = wake + (kick - wake) * drag * drag;
 	float lift = mix(2.6, 9.2, launch.y);
 	float gravity = mix(21.0, 33.0, shape.z);
-	vec3 center = vec3(side * nozzle_spacing + (shape.x - 0.5) * 0.19 + offset.x,
+	vec3 center = vec3((shape.x - 0.5) * 0.19 + offset.x,
 		(shape.y - 0.5) * 0.12 + t * (lift - 0.5 * gravity * t), offset.y);
 	vec3 velocity = vec3(tangent.x, lift - gravity * t, tangent.y);
 

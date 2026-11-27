@@ -213,9 +213,11 @@ func _test_boost_sparks(fx: Effects, coach: Node3D, color: Callable) -> void:
 	fx.render_run(run, coach, MODEL, color)
 	_check(run.boost > 0.0 and fx._sparks.visible, "L'éclair déclenche les étincelles dès la collecte")
 	var clock: float = paint.get_shader_parameter("spark_clock")
+	var paused_births: PackedFloat32Array = paint.get_shader_parameter("spark_birth")
 	await process_frame
 	fx.render_run(run, coach, MODEL, color)
-	_check(fx._sparks.visible and is_equal_approx(paint.get_shader_parameter("spark_clock"), clock),
+	_check(fx._sparks.visible and is_equal_approx(paint.get_shader_parameter("spark_clock"), clock)
+		and paint.get_shader_parameter("spark_birth") == paused_births,
 		"Les jets restent figés quand la course est en pause")
 	var continuous := true
 	for tick in ceili(run.boost / frame) + 1:
@@ -226,7 +228,71 @@ func _test_boost_sparks(fx: Effects, coach: Node3D, color: Callable) -> void:
 			break
 		continuous = continuous and fx._sparks.visible and is_equal_approx(paint.get_shader_parameter("spark_clock"), run.time)
 	_check(continuous, "Les étincelles s'animent à chaque image jusqu'à la fin du boost")
-	_check(run.boost == 0.0 and not fx._sparks.visible, "Les jets s'éteignent dès que le boost expire")
+	_check(run.boost == 0.0 and fx._sparks.visible, "Les dernières étincelles poursuivent leur vol après le boost")
+	var last_births: PackedFloat32Array = paint.get_shader_parameter("spark_birth")
+	for tick in 60:
+		run.objects.clear()
+		run.step(frame, 0, false)
+		fx.render_run(run, coach, MODEL, color)
+		if tick == 5:
+			_check(paint.get_shader_parameter("spark_birth") == last_births, "Aucune nouvelle étincelle après la fin du boost")
+	_check(not fx._sparks.visible, "Le sillage se dissipe après la fin de l’émission")
+
+func _spark_pose_on_road(sparks: MultiMeshInstance3D, slot: int, road_z: float) -> Transform3D:
+	var pose := sparks.global_transform * sparks.multimesh.get_instance_transform(slot)
+	pose.origin.z -= road_z
+	return pose
+
+func _test_rocket_trail() -> void:
+	var road := RoadView.new()
+	root.add_child(road)
+	var run := Run.new()
+	run.start(27)
+	run.objects.clear()
+	run.objects.append({"id": -1, "type": "rocket", "z": 0.0, "lane": run.lane_x, "passed": false})
+	var frame := 1.0 / 60.0
+	run.step(frame, 0.0, false)
+	road.render_run(run)
+	var sparks := road._effects._sparks
+	_check(run.rocket_remaining > 0.0 and run.boost == 0.0 and sparks.visible,
+		"La fusée seule émet des étincelles dès la collecte")
+	if not sparks.visible:
+		road.free()
+		return
+	var paint := sparks.material_override as ShaderMaterial
+	var births: PackedFloat32Array = paint.get_shader_parameter("spark_birth")
+	var slot := births.find(Array(births).max())
+	var launch := _spark_pose_on_road(sparks, slot, run.road_z)
+	var speed := run.speed
+	var first_heading := run.world_heading
+	for tick in 12:
+		run.objects.clear()
+		run.step(frame, 1.0, false)
+		road.render_run(run)
+	_check(run.speed > speed and absf(run.world_heading - first_heading) > 0.03,
+		"Le bus accélère et change de cap pendant le vol des étincelles")
+	var turned_births: PackedFloat32Array = paint.get_shader_parameter("spark_birth")
+	_check(turned_births[slot] == births[slot] and Array(turned_births).max() > births[slot],
+		"Les émissions du virage coexistent avec celles du début de la fusée")
+	_check(sparks.global_transform.is_equal_approx(Transform3D(Basis.IDENTITY, Vector3.BACK * run.road_z)),
+		"Le sillage défile avec la route indépendamment du déport et du braquage")
+	# Le moteur de rendu headless renvoie l’identité pour chaque instance du MultiMesh.
+	if DisplayServer.get_name() != "headless":
+		_check(_spark_pose_on_road(sparks, slot, run.road_z).is_equal_approx(launch),
+			"L’étincelle déjà émise conserve sa position de départ et sa direction sur la route")
+		var new_slot := turned_births.find(Array(turned_births).max())
+		var new_launch := _spark_pose_on_road(sparks, new_slot, run.road_z)
+		var tail: Array = road._stage.model.taillamp
+		var rear := road._stage.coach.to_global(Vector3(0, tail[1] * 0.52, -tail[2]))
+		var new_position := new_launch.origin + Vector3.BACK * run.road_z
+		_check(new_position.distance_to(rear) < float(tail[0]) + 1.0
+			and new_launch.origin.distance_to(launch.origin) > 1.0 and not new_launch.basis.is_equal_approx(launch.basis),
+			"Les étincelles suivantes partent de la nouvelle position et du nouveau cap du bus")
+	var other := Run.new()
+	other.start(83)
+	road.render_run(other)
+	_check(not sparks.visible, "Une autre course hérite d’une route dégagée des étincelles du premier bus")
+	road.free()
 
 func _test_cone_speed() -> void:
 	var run := Run.new()
@@ -242,6 +308,7 @@ func _test_cone_speed() -> void:
 func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
+	_test_rocket_trail()
 	var run := Run.new()
 	run.start(27)
 	var stage := Stage.new()

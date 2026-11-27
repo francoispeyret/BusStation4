@@ -92,7 +92,7 @@ Si les deux jeux sont dans des dossiers séparés, placer une copie temporaire d
 "$GODOT_BIN" --headless --script res://tests/landscapes.gd
 ```
 
-`parity.gd` compare l’état **et la suite des événements** avec BS3 sur sept scénarios et 78 points de contrôle. L’oracle applique le barème de BS4 au moment du contact dans la simulation JavaScript de BS3. Son pas de 1/64 s est représentable exactement dans les deux moteurs. `landscapes.gd` compare 576 échantillons de terrain et 36 sections animées, puis vérifie le franchissement de la première borne et la préparation du décor à 300 km/h et 30 images/s.
+`parity.gd` compare l’état **et la suite des événements** avec BS3 sur sept scénarios et 78 points de contrôle. L’oracle adapte les collisions et la vitesse de croisière de BS3 aux règles de BS4 dans la simulation JavaScript de référence. Son pas de 1/64 s est représentable exactement dans les deux moteurs. `landscapes.gd` compare 576 échantillons de terrain et 36 sections animées, puis vérifie le franchissement de la première borne et la préparation du décor à 300 km/h et 30 images/s.
 
 Pour expliquer un écart, partir du premier champ ou événement signalé. Dans le `dist/` de BS3, les références de conduite sont `drive.js`, `bus-handling.js` et `bus-boost.js`. Pour le terrain et les habitants, consulter `biomes/route.js` et la définition du paysage concerné. Les fabriques de la flotte d’origine se trouvent dans `bus-models.js`.
 

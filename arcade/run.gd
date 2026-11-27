@@ -8,6 +8,7 @@ const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
 const LANE_WIDTH := Road.LANE_WIDTH
 const MAX_HEALTH := 3.0
+const CRUISE_PENALTY_PER_HEART := 0.05
 const BUS_HALF_WIDTH := 1.16
 const BUS_HALF_LENGTH := 2.54
 const WHEELBASE := 3.09
@@ -515,7 +516,8 @@ func _update_speed(dt: float, powered: bool) -> void:
 		speed = maxf(_jump_entry_speed, speed - RAMP_KICK * dt / 0.35)
 	else:
 		var cruise := minf(114.0, 78.0 + distance * 0.012)
-		var target := cruise * (0.70 if flat else 1.0) + (39.0 if boost > 0.0 else 0.0)
+		cruise *= 1.0 - (MAX_HEALTH - health) * CRUISE_PENALTY_PER_HEART
+		var target := cruise + (39.0 if boost > 0.0 else 0.0)
 		if braking:
 			target = minf(34.0, target)
 		target *= 1.0 - shoulder_contact * (1.0 - 0.62)
@@ -720,12 +722,10 @@ func _encounter(type: String) -> void:
 			if rocket_remaining > 0.0 or rocket_grace > 0.0:
 				return
 			health = maxf(0.0, health - 0.25)
-			boost = 0.0
 			if type == "pothole":
 				flat = true
 			else:
 				hit = 0.65
-			speed = maxf(28.0, speed * (0.52 if type == "barrier" else 0.68))
 		"boost":
 			boost = 4.2
 			_event(type, 100)

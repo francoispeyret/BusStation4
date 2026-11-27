@@ -1,6 +1,24 @@
 // L'oracle exécute les sources BS3 dans leur environnement de test sans navigateur.
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
 const gameRuntime = require('../../tests/game-runtime.cjs');
+
+// Adapter les collisions et la croisière dans le moteur BS3 pour que ses sous-pas
+// repartent de la vitesse et du nombre de cœurs prévus par les règles de BS4.
+const drivePath = require.resolve('../../dist/drive.js');
+let drive = fs.readFileSync(drivePath, 'utf8');
+for (const [oldRule, newRule] of [
+  ['state.speed *= 0.75;', ''], // cône
+  ['state.health = Math.max(0, state.health - 1);\n      state.boost = 0;',
+    'state.health = Math.max(0, state.health - 0.25);'],
+  ["state.speed = Math.max(28, state.speed * (type === 'barrier' ? 0.52 : 0.68));", ''],
+  ['(state.flat ? cruise * 0.70 : cruise)', 'cruise * (0.85 + 0.05 * state.health)'],
+]) {
+  assert.ok(drive.includes(oldRule), 'Règle de référence BS3 introuvable : ' + oldRule);
+  drive = drive.replace(oldRule, newRule);
+}
+const driveWithBS4Rules = new vm.Script(drive, {filename: drivePath});
 
 const cases = [
   {
@@ -88,6 +106,7 @@ function snapshot(s, events, objects) {
 
 function newRace({seed, cinematic, route}) {
   const runtime = gameRuntime();
+  driveWithBS4Rules.runInContext(runtime);
   runtime.Math.random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 2 ** 32;
@@ -98,25 +117,8 @@ function newRace({seed, cinematic, route}) {
   runtime.cancelAnimationFrame = () => {};
   runtime.clearTimeout = clearTimeout;
 
-  // BS3 détecte chaque contact et appelle onEvent avant de décider si le bus doit s'arrêter.
-  // Lui rendre la vitesse d'entrée du cône et le solde de quarts dès le contact permet
-  // à sa conduite, son score et ses cinématiques de repartir de l'état attendu dans BS4.
-  let quarters = 12;
   const events = [];
-  const game = runtime.window.BusDrive.create({onEvent(event, state) {
-    if (event.type === 'cone') {
-      const impact = state.impacts.at(-1);
-      assert.equal(impact.type, 'cone');
-      state.speed = impact.speed * 3.6;
-    } else if (event.type === 'barrier' || event.type === 'pothole') {
-      quarters = Math.max(0, quarters - 1);
-      state.health = quarters / 4;
-    } else if (event.type === 'repair') {
-      quarters = Math.min(12, quarters + 4);
-      state.health = quarters / 4;
-    }
-    events.push(event);
-  }});
+  const game = runtime.window.BusDrive.create({onEvent: event => events.push(event)});
   game.start();
   frame(0);
   if (route) game.state.lapBiomes.splice(0, 1, ...route);

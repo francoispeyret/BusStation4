@@ -89,6 +89,37 @@ func _test_passing() -> void:
 		"Un bus croisé dans la voie voisine laisse la course se poursuivre")
 
 
+func _test_road_hazards() -> void:
+	for hazard in ["barrier", "pothole"]:
+		var run := Run.new()
+		var clear_road := Run.new()
+		for course in [run, clear_road]:
+			course.start(27)
+			course.speed = 105.0
+			course.boost = 2.0
+		run.objects.append({"id": -1, "type": hazard, "lane": 0.0, "z": 1.0, "passed": false})
+		run.step(FRAME, 0.0, false)
+		clear_road.step(FRAME, 0.0, false)
+		_check(run.health == 2.75 and run.flat == (hazard == "pothole"),
+			"Le contact avec %s coûte un quart de cœur" % hazard)
+		_check(run.speed == clear_road.speed and run.boost == clear_road.boost,
+			"Le contact avec %s préserve la vitesse et le turbo en cours" % hazard)
+
+
+func _test_cruise_speed() -> void:
+	for hearts in [3.0, 2.75, 2.0, 1.0, 0.25]:
+		var run := Run.new()
+		run.start(27)
+		run.distance = 3000.0 # La vitesse de croisière atteint ici son plafond de 114 km/h.
+		run.health = hearts
+		run.flat = true
+		var expected: float = 114.0 * (0.85 + 0.05 * hearts)
+		run.speed = expected - 0.1
+		run.step(FRAME, 0.0, false)
+		_check(is_equal_approx(run.speed, expected),
+			"Vitesse de croisière avec %.2f cœurs : %.3f km/h attendus" % [hearts, expected])
+
+
 func _test_scene() -> void:
 	var temp := OS.get_temp_dir().path_join("bs4-traffic-%d" % Time.get_ticks_usec())
 	DirAccess.make_dir_recursive_absolute(temp)
@@ -173,6 +204,8 @@ func _test_scene() -> void:
 func _test() -> void:
 	_test_generation()
 	_test_passing()
+	_test_road_hazards()
+	_test_cruise_speed()
 	var slow := _car_impact(30.0, 1, false, false)
 	var fast := _car_impact(130.0, -1, false, false)
 	var rocket := _car_impact(300.0, 1, true, false)

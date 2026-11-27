@@ -3,13 +3,12 @@ extends Node3D
 
 const Props = preload("res://view/road_props.gd")
 const ShoulderSpray = preload("res://view/shoulder_spray.gd")
-const SPARK_COUNT := 384
+const BoostSparks = preload("res://view/boost_sparks.gd")
 var _props := Props.new()
 var _pack := Node3D.new()
 var _motor: MeshInstance3D
 var _plume: MeshInstance3D
-var _sparks := MultiMeshInstance3D.new()
-var _spark_paint := ShaderMaterial.new()
+var _sparks := BoostSparks.new()
 var reduced_motion := false
 var _glow := MeshInstance3D.new()
 var _glow_paint := ShaderMaterial.new()
@@ -24,21 +23,8 @@ func _ready() -> void:
 	add_child(_pack)
 	_motor = _props.make_prop("rocketMotor")
 	_plume = _props.make_prop("rocketFlame")
-	_spark_paint.shader = preload("res://view/boost_sparks.gdshader")
-	_sparks.material_override = _spark_paint
-	_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var ribbon := QuadMesh.new()
-	ribbon.subdivide_depth = 5
-	var streaks := MultiMesh.new()
-	streaks.transform_format = MultiMesh.TRANSFORM_3D
-	streaks.mesh = ribbon
-	streaks.instance_count = SPARK_COUNT
-	for i in SPARK_COUNT:
-		streaks.set_instance_transform(i, Transform3D.IDENTITY)
-	_sparks.multimesh = streaks
-	# Les trajectoires calculées dans le shader dépassent le quad d'origine.
-	_sparks.custom_aabb = AABB(Vector3(-7, -4, -0.5), Vector3(14, 8, 10))
-	for attachment in [_motor, _plume, _glow, _sparks]:
+	add_child(_sparks)
+	for attachment in [_motor, _plume, _glow]:
 		_pack.add_child(attachment)
 		attachment.hide()
 	_glow_paint.shader = preload("res://view/scenery_shadow.gdshader")
@@ -78,7 +64,11 @@ func _warm_boost(coach: Node3D) -> void:
 	var warmup := Node3D.new()
 	coach.add_child(warmup)
 	warmup.position.y = -0.6
-	var sparks := _sparks.duplicate() as MultiMeshInstance3D
+	var sparks := MultiMeshInstance3D.new()
+	sparks.multimesh = _sparks.multimesh
+	sparks.material_override = _sparks.material_override
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sparks.custom_aabb = AABB(Vector3(-2, -1, -1), Vector3(4, 2, 2))
 	warmup.add_child(sparks)
 	sparks.position.y = -2.0
 	sparks.show()
@@ -104,12 +94,8 @@ func _propulsion(run, model: Dictionary, night: float) -> void:
 		_plume.scale = Vector3(width, width, length)
 		_glow.position = _motor.position + Vector3.BACK * length * 0.65
 		_glow_paint.set_shader_parameter("rocket_power", (0.87 + 0.13 * pulse) * lerpf(0.38, 1.15, night))
-	_sparks.visible = run.boost > 0.0
-	if _sparks.visible:
-		_sparks.position = Vector3(0, model.taillamp[1] * 0.52, tail + 0.04)
-		_sparks.multimesh.visible_instance_count = 128 if reduced_motion else SPARK_COUNT
-		_spark_paint.set_shader_parameter("nozzle_spacing", model.taillamp[0] * 0.9)
-		_spark_paint.set_shader_parameter("spark_clock", t)
+	var exhaust := _pack.transform.translated_local(Vector3(0, model.taillamp[1] * 0.52, tail + 0.04))
+	_sparks.render_run(run, exhaust, model.taillamp[0] * 0.9, reduced_motion)
 
 func _impact(run, hit: Dictionary) -> void:
 	var age: float = run.time - hit.start
