@@ -98,6 +98,7 @@ func _serve(lap: int, key: Key) -> void:
 		run.speed = Run.ROCKET_SPEED
 		run.rocket_remaining = 100.0
 	var opposite_key := KEY_LEFT if side == 1 else KEY_RIGHT
+	var approach_combo := run.combo_tenths
 	_key(opposite_key, true)
 	_key(key, true)
 	arcade._physics_process(FRAME)
@@ -115,6 +116,7 @@ func _serve(lap: int, key: Key) -> void:
 	var sound: Audio = arcade.get_node("Audio")
 	_check(run.health == 3.0 and arcade.get_node("%Notice").text.contains("Pleine santé"),
 		"L’arrivée au quai restaure les trois cœurs et l’annonce au joueur")
+	_check(run.combo_tenths == approach_combo, "La manœuvre automatique jusqu’au quai préserve le combo")
 	_check(sound.cue.stream == Audio.AIR_BRAKE, "Frein pneumatique à l’immobilisation")
 	var bonus_before := run.score - floori(run.distance)
 	var combo_before := run.combo_tenths

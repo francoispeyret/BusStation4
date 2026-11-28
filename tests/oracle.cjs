@@ -14,6 +14,9 @@ for (const [oldRule, newRule] of [
     'state.health = Math.max(0, state.health - 0.25);'],
   ["state.speed = Math.max(28, state.speed * (type === 'barrier' ? 0.52 : 0.68));", ''],
   ['(state.flat ? cruise * 0.70 : cruise)', 'cruise * (0.85 + 0.05 * state.health)'],
+  ['onFinish = () => {} } = {})', 'onFinish = () => {}, onShoulderTravel = () => {} } = {})'],
+  ['updateWheelContact(state);\n      const progress = routeProgressAt(state.roadZ);',
+    'updateWheelContact(state);\n      if (state.shoulderContact > 0) onShoulderTravel(path);\n      const progress = routeProgressAt(state.roadZ);'],
 ]) {
   assert.ok(drive.includes(oldRule), 'Règle de référence BS3 introuvable : ' + oldRule);
   drive = drive.replace(oldRule, newRule);
@@ -119,9 +122,18 @@ function newRace({seed, cinematic, route}) {
   runtime.clearTimeout = clearTimeout;
 
   const events = [];
-  const scoring = {tenths: 10, bonus: 0};
+  const scoring = {tenths: 10, bonus: 0, health: 3, shoulderMetres: 0};
   // BS3 regroupe ses esquives à 10 points par obstacle. BS4 récompense chaque esquive.
-  const game = runtime.window.BusDrive.create({onEvent({type, points}) {
+  const game = runtime.window.BusDrive.create({onShoulderTravel(metres) {
+    scoring.shoulderMetres += metres;
+    scoring.tenths = Math.max(10, scoring.tenths - Math.floor(scoring.shoulderMetres / 10));
+    scoring.shoulderMetres %= 10;
+  }, onEvent({type, points}, state) {
+    if (state.health < scoring.health) {
+      scoring.tenths = 10;
+      scoring.shoulderMetres = 0;
+    }
+    scoring.health = state.health;
     if (type === 'dodge') {
       const count = points / 10;
       points = count * scoring.tenths + count * (count + 1) / 2;
