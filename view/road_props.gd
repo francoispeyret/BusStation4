@@ -57,6 +57,6 @@ func update_radar(prop: MeshInstance3D, speed_ok: bool) -> void:
 		prop.set_surface_override_material(surface, paint)
 
 func animate_pickup(prop: Node3D, kind: String, time: float, absolute_z: float) -> void:
-	if kind in ["boost", "repair", "rocket", "ticket", "shield"]:
+	if kind in ["boost", "repair", "rocket", "ticket", "shield"] or kind in ROAD_ITEMS.BONUS_PICKUPS:
 		prop.position.y = 0.12 * sin(time * 3.0 + absolute_z * 0.06)
 		prop.rotation.y -= 0.29 * sin(time * 2.5 + absolute_z * 0.17)

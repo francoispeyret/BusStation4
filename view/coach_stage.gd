@@ -139,11 +139,16 @@ func render_run(run, showroom := false) -> void:
 		_displayed_alpha = 1.0
 	daylight.sample(run, reduced_motion)
 	night = lerpf(daylight.night, 1.0, 0.48 * daylight.storm)
-	opacity = _displayed_alpha
+	var bonus: String = "" if showroom else run.active_bonus
+	var ghost_opacity := 0.50 if bonus == "ghost" else 1.0
+	opacity = _displayed_alpha * ghost_opacity
 	if run.rocket_grace > 0:
 		var frequency := 0.5 if reduced_motion else 2.5
 		opacity *= 1.0 - (0.32 if reduced_motion else 0.74) * pow(sin(PI * frequency * run.rocket_grace), 2)
+	var transparency := BaseMaterial3D.TRANSPARENCY_ALPHA if bonus == "ghost" else BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
 	for paint: StandardMaterial3D in paints.values():
+		if paint.transparency != transparency:
+			paint.transparency = transparency
 		paint.albedo_color.a = opacity
 		if paint.emission_enabled:
 			paint.emission_energy_multiplier = night * opacity
@@ -153,16 +158,16 @@ func render_run(run, showroom := false) -> void:
 		_decorative_paint.set_shader_parameter("opacity", opacity)
 	for lamp in lamps:
 		lamp.light_energy = 4.0 * night * opacity
-	_pose(run)
+	_pose(run, bonus)
 	if model.has("exhausts") or _exhaust.visible:
 		var exhaust_mount: Node3D = trailer_body if trailer_body else coach
 		_exhaust.render_run(run, global_transform.affine_inverse() * exhaust_mount.global_transform,
-			model, reduced_motion, _displayed_alpha)
+			model, reduced_motion, _displayed_alpha * ghost_opacity)
 	_framed_run = run
 	_frame()
 	rain.sample(camera, run.time, daylight.storm, reduced_motion)
 
-func _pose(run) -> void:
+func _pose(run: Run, bonus: String) -> void:
 	var d: float = run.road_z
 	var angle := atan(Road.road_slope(d))
 	var x: float = Road.road_x(d) + run.lane_x * Road.LANE_WIDTH
@@ -176,11 +181,14 @@ func _pose(run) -> void:
 	if run.hit > 0.0:
 		roll += sin(run.time * 26) * 0.035 * bounce
 	var pitch := 0.032 * sin(run.stop_progress * PI * 1.28) * (1 - float(run.stop_progress))
+	var damped := bonus == "shock_absorber"
+	var height_scale := 0.66 if damped else 1.0
 	if run.jump_height > 0:
 		up += run.jump_height
-		pitch -= atan(0.9 / 5.2) * (1.0 - run.jump_progress) + 0.21 * sin(TAU * run.jump_progress)
+		var jump_pitch := atan(0.9 / 5.2) * (1.0 - run.jump_progress) + 0.21 * sin(TAU * run.jump_progress)
+		pitch -= jump_pitch * minf(run.jump_scale, 1.0)
 		roll += 0.08 * sin(run.spin_angle)
-	else:
+	elif bonus != "ghost":
 		for obj: Dictionary in run.objects:
 			if obj.type != "ramp" or obj.passed or absf(obj.z) > 5.15:
 				continue
@@ -190,16 +198,24 @@ func _pose(run) -> void:
 			var along: float = dx * sin(tangent) - obj.z * cos(tangent)
 			if along > 0 or absf(dx * cos(tangent) + obj.z * sin(tangent)) > 1.8:
 				continue
-			var front := maxf(0, along + 1.55 + 2.6) * 0.9 / 5.2
-			var rear := maxf(0, along - 1.55 + 2.6) * 0.9 / 5.2
+			var slope := (Run.SHOCK_JUMP_SCALE if damped else 1.0) * 0.9 / 5.2
+			var front := maxf(0, along + 1.55 + 2.6) * slope
+			var rear := maxf(0, along - 1.55 + 2.6) * slope
 			up += (front + rear) * 0.5
 			pitch -= atan((front - rear) / 3.1)
 			break
+	if bonus == "spring" and not reduced_motion and run.phase == "driving" and run.jump_height == 0.0:
+		var cycle := fposmod(run.time * 1.8, 1.0)
+		var hop := sin(PI * cycle)
+		up += 0.24 * hop * hop * bounce
+		height_scale += 0.07 * sin(TAU * cycle) * bounce
 	coach.position = Vector3(x, up, 0)
 	coach.scale = Vector3.ONE
 	coach.rotation = Vector3(-pitch, -(angle + run.heading + run.spin_angle), roll)
 	if run.phase == "crashing":
 		_pose_crash(run)
+	else:
+		coach.scale.y = height_scale
 	if _hinge:
 		_pose_trailer(run)
 	for i in wheels.size():

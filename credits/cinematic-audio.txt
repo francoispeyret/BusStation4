@@ -29,6 +29,12 @@ CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
 L’adaptation pour le jeu accélère le ressort, raccourcit sa résonance et
 ajuste son volume. L’extrait est en mono à 24 kHz avec des fondus.
 
+Bonus Ressort (spring-boing.wav)
+Autre adaptation de « BOING! » d’Aeva, sous CC0 1.0 Universal.
+https://opengameart.org/content/boing
+Le son est converti en mono à 24 kHz, coupé à 1,25 seconde et atténué
+avec des fondus à l’attaque et en fin de résonance.
+
 Propulsion de la fusée (rocket-engine.wav)
 « Rocket Engine » de theMinesAreShakin, publié sur OpenGameArt le 17 décembre 2024.
 https://opengameart.org/content/rocket-engine

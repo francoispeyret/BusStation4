@@ -46,24 +46,18 @@ func advance(run, dt: float, travel: float, driving: bool) -> void:
 			_animate_impact(vehicle, dt)
 		else:
 			_drive_vehicle(run, vehicle, dt)
-			if driving and run.phase == "driving" and _touches_player(run, vehicle):
-				var offset: float = (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
-				var side := signf(offset) if absf(offset) > 0.2 else signf(vehicle.lane)
-				if side == 0.0:
-					side = 1.0 if int(vehicle.id) % 2 else -1.0
-				run._hit_traffic(vehicle.type, side)
-				if vehicle.type == "car":
-					_throw_car(vehicle, side, run.speed, absf(offset))
-				elif run.phase == "crashing":
-					vehicle.speed = 0.0
-				else:
-					_deflect_bus(vehicle, side, run.speed, absf(offset))
+		if run._snowplow_contains(run.road_z + vehicle.z):
+			run._record_snowplowed(vehicle, "traffic")
+			vehicles.remove_at(index)
+			continue
+		if not vehicle.has("impact") and driving and run.phase == "driving":
+			_check_player_contact(run, vehicle)
 		if vehicle.z < -25.0 or vehicle.z > 245.0:
 			vehicles.remove_at(index)
 	if driving and run.phase == "driving" and run.road_z >= _next_spawn:
 		_next_spawn = run.road_z + _rng.randf_range(155.0, 255.0)
 		var ahead := _rng.randf_range(140.0, 180.0)
-		if Road.is_stop_clearway(run.road_z) or Road.is_stop_clearway(run.road_z + ahead):
+		if Road.is_stop_clearway(run.road_z) or Road.is_stop_clearway(run.road_z + ahead) or run._snowplow_contains(run.road_z + ahead):
 			return
 		for vehicle in vehicles:
 			if absf(vehicle.z - ahead) < 35.0:
@@ -71,6 +65,29 @@ func advance(run, dt: float, travel: float, driving: bool) -> void:
 		var bus := _rng.randf() < 0.22
 		var direction := -1 if bus or _rng.randf() < 0.48 else 1
 		add_vehicle("bus" if bus else "car", direction, direction, ahead)
+
+
+func _check_player_contact(run, vehicle: Dictionary) -> void:
+	if not _touches_player(run, vehicle):
+		vehicle.erase("ghost_contact")
+		return
+	if run.active_bonus == "ghost":
+		vehicle.ghost_contact = true
+		return
+	# L'effet peut se terminer pendant que les deux véhicules se chevauchent.
+	if vehicle.has("ghost_contact"):
+		return
+	var offset: float = (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
+	var side := signf(offset) if absf(offset) > 0.2 else signf(vehicle.lane)
+	if side == 0.0:
+		side = 1.0 if int(vehicle.id) % 2 else -1.0
+	run._hit_traffic(vehicle.type, side)
+	if vehicle.type == "car":
+		_throw_car(vehicle, side, run.speed, absf(offset))
+	elif run.phase == "crashing":
+		vehicle.speed = 0.0
+	else:
+		_deflect_bus(vehicle, side, run.speed, absf(offset))
 
 
 func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:

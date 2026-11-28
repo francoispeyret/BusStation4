@@ -3,6 +3,7 @@ extends Node3D
 const Car := preload("res://view/traffic_car.gd")
 const Road := preload("res://arcade/road.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
+const Snowplow := preload("res://view/snowplow.gd")
 const FLEET := preload("res://view/arcade_meshes.res")
 
 var _vehicles := {}
@@ -43,11 +44,14 @@ func clear() -> void:
 		node.queue_free()
 	_vehicles.clear()
 
-func render_run(run, camera: Camera3D, night: float) -> void:
+func render_run(run, camera: Camera3D, night: float, reduced_motion := false) -> void:
 	_headlights.emission_energy_multiplier = 1.7 * night
 	_taillights.emission_energy_multiplier = 1.1 * night
 	var seen := {}
-	for vehicle: Dictionary in run.traffic:
+	var traffic: Array = run.traffic
+	if not run.snowplow.is_empty():
+		traffic = traffic + Snowplow.displaced(run, run.snowplow.traffic, reduced_motion)
+	for vehicle: Dictionary in traffic:
 		var id: int = vehicle.id
 		var node: MeshInstance3D = _vehicles.get(id)
 		if not node:

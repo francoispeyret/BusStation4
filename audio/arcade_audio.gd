@@ -4,6 +4,7 @@ const MOTOR = preload("res://audio/bus-engine.wav")
 const ROCKET = preload("res://audio/rocket-engine.wav")
 const HORN = preload("res://audio/departure-horn.wav")
 const RAMP = preload("res://audio/ramp-boing.wav")
+const SPRING = preload("res://audio/spring-boing.wav")
 const AIR_BRAKE = preload("res://audio/air-brake.wav")
 const SHIELD_BREAK = preload("res://audio/shield-break.wav")
 const Chimes = preload("res://audio/arcade_chimes.gd")
@@ -32,6 +33,7 @@ func _ready() -> void:
 	_tones.stream = voices
 	_samples = Chimes.build()
 	_samples["shield_used"] = SHIELD_BREAK
+	_samples["bumper_used"] = SHIELD_BREAK
 
 func start_run(initial_speed := 48.0) -> void:
 	set_suspended(false)
@@ -58,6 +60,8 @@ func effect(kind: String) -> void:
 		cue.stop()
 	if kind == "jump":
 		play_cue(RAMP)
+	elif kind in ["spring", "spring_jump"]:
+		play_cue(SPRING)
 	elif kind == "stop_arrived":
 		play_cue(AIR_BRAKE)
 	elif kind == "stop_departed":

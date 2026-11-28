@@ -1,0 +1,226 @@
+extends SceneTree
+
+const Run := preload("res://arcade/run.gd")
+const Snowplow := preload("res://view/snowplow.gd")
+const Scene := preload("res://arcade.tscn")
+const FRAME := 1.0 / 60.0
+
+var _failed := false
+
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failed = true
+		printerr(message)
+
+
+func _quiet_run() -> Run:
+	var run := Run.new()
+	run.start(27)
+	run.objects.clear()
+	run._next_wave = INF
+	run._traffic._next_spawn = INF
+	return run
+
+
+func _place(run: Run, kind: String, z := 0.1, lane := 0.0) -> Dictionary:
+	run._object_id += 1
+	var object := {"id": run._object_id, "type": kind, "lane": lane, "z": z, "passed": false}
+	run.objects.append(object)
+	return object
+
+
+func _collect(run: Run, kind: String) -> void:
+	_place(run, kind, 0.1, run.lane_x)
+	run.step(FRAME, 0.0, false)
+
+
+func _test_spawns() -> void:
+	var run := Run.new()
+	run.start(27)
+	run._traffic._next_spawn = INF
+	var found := {}
+	for frame in 500:
+		for object: Dictionary in run.objects:
+			object.passed = true
+			if object.type in Run.ROAD_BONUSES:
+				found[object.type] = true
+		if found.size() == Run.ROAD_BONUSES.size():
+			break
+		run.step(0.2, 0.0, false)
+	_check(found.size() == Run.ROAD_BONUSES.size(), "Les cinq bonus apparaissent sur la route en partie normale")
+
+
+func _measure_jump(run: Run) -> Dictionary:
+	var events := []
+	var record := func(kind: String, points: int): events.append([kind, points])
+	run.event_happened.connect(record)
+	run.speed = 78.0
+	run.combo_tenths = Run.BASE_COMBO_TENTHS
+	_place(run, "ramp", 0.0, run.lane_x)
+	const STEP := 1.0 / 240.0
+	run.step(STEP, 0.0, false)
+	var takeoff := run.distance
+	var peak := run.jump_height
+	for frame in 900:
+		if run.jump_height == 0.0:
+			break
+		run.step(STEP, 0.0, false)
+		peak = maxf(peak, run.jump_height)
+	run.event_happened.disconnect(record)
+	return {"peak": peak, "distance": run.distance - takeoff, "event": events.front() if events else []}
+
+
+func _verify_expiry(run: Run, length: float) -> void:
+	var remaining := run.bonus_remaining
+	var before := run.distance
+	_check(is_equal_approx(remaining, length), "Le bonus démarre avec %d m restants" % length)
+	for frame in 2400:
+		if run.active_bonus.is_empty():
+			break
+		run.step(FRAME, 0.0, false)
+	_check(run.active_bonus.is_empty() and run.bonus_remaining == 0.0
+		and run.distance - before >= remaining - 0.001 and run.distance - before < remaining + 0.6,
+		"Le bonus expire après la distance annoncée")
+
+
+func _test_flight() -> void:
+	var normal := _measure_jump(_quiet_run())
+	var run := _quiet_run()
+	_collect(run, "bumper")
+	run.boost = 4.2
+	run.rocket_remaining = 70.0
+	run.rocket_grace = 1.5
+	run.shield_active = true
+	run.slip = 1.0
+	_collect(run, "spring")
+	_check(run.active_bonus == "spring" and run.bonus_remaining == 300.0 and run.bumper_health == 1.0
+		and run.boost == 0.0 and run.rocket_remaining == 0.0 and run.rocket_grace == 0.0
+		and not run.shield_active and run.slip == 0.0, "Le ressort remplace les effets temporaires et conserve le pare-choc")
+	var spring := _measure_jump(run)
+	_check(absf(spring.peak - 2.0 * normal.peak) < 0.01 and absf(spring.distance - 2.0 * normal.distance) < 0.2
+		and normal.event == ["jump", 110] and spring.event == ["spring_jump", 220],
+		"Le ressort double la hauteur, la distance et les points du saut")
+	_collect(run, "shock_absorber")
+	_check(run.active_bonus == "shock_absorber" and run.bonus_remaining == 300.0, "L’amortisseur remplace le ressort")
+	_collect(run, "pothole")
+	_check(run.health == 3.0 and run.bumper_health == 1.0 and not run.flat, "L’amortisseur ignore les nids-de-poule")
+	var damped := _measure_jump(run)
+	_check(absf(damped.peak - 0.25 * normal.peak) < 0.02 and damped.distance < 0.3 * normal.distance,
+		"L’amortisseur réduit le saut à un rebond très court")
+	for kind in ["spring", "shock_absorber"]:
+		_collect(run, kind)
+		_verify_expiry(run, 300.0)
+
+
+func _test_ghost() -> void:
+	var run := _quiet_run()
+	_collect(run, "ghost")
+	_check(run.active_bonus == "ghost" and run.bonus_remaining == 200.0, "Le fantôme s’active pour 200 m")
+	_place(run, "ramp", 0.0)
+	_place(run, "barrier")
+	_place(run, "bumper")
+	var car := run._traffic.add_vehicle("car", -1, 0.0, 0.0)
+	var bus := run._traffic.add_vehicle("bus", -1, 0.0, 2.0)
+	var bonus := run.score - floori(run.distance)
+	run.step(FRAME, 0.0, false)
+	_check(run.health == 3.0 and run.jump_height == 0.0 and run.bumper_health == 0.0 and not car.has("impact")
+		and not bus.has("impact") and run.score - floori(run.distance) == bonus,
+		"Le fantôme traverse les tremplins, obstacles, véhicules et objets à ramasser")
+	run = _quiet_run()
+	_collect(run, "ghost")
+	_verify_expiry(run, 200.0)
+	_collect(run, "barrier")
+	_check(run.health == 2.75, "Les collisions reviennent à l’expiration du fantôme")
+
+
+func _test_snowplow() -> void:
+	var run := _quiet_run()
+	_collect(run, "spring")
+	var cone := _place(run, "cone", 18.0)
+	var ramp := _place(run, "ramp", 299.0)
+	var outside := _place(run, "barrier", 302.0)
+	var car := run._traffic.add_vehicle("car", -1, 1.0, 33.0)
+	_collect(run, "snowflake")
+	_check(run.active_bonus.is_empty() and is_equal_approx(run.snowplow.end_z - run.snowplow.z, 300.0),
+		"Le flocon annule le ressort et dégage 300 m")
+	_check(not cone in run.objects and not ramp in run.objects and outside in run.objects and not car in run.traffic
+		and run.snowplow.objects.size() == 2 and run.snowplow.traffic.size() == 1,
+		"Le chasse-neige retire les objets et véhicules de la distance annoncée")
+	var entering := run._traffic.add_vehicle("bus", 1, 1.0, -0.1)
+	var time_before := run.time
+	run.step(0.2, 0.0, false)
+	_check(not entering in run.traffic and run.snowplow.traffic.size() == 2,
+		"Le trafic entrant dans la portion dégagée est aussi retiré")
+	var debris := Snowplow.displaced(run, run.snowplow.objects, false)
+	_check(debris.size() == 2 and debris[0].get("height", 0.0) > 0.0 and not is_equal_approx(debris[0].lane, cone.lane)
+		and run.time > time_before, "Le premier obstacle est projeté quand la lame l’atteint")
+	run.start(27)
+	_check(run.snowplow.is_empty(), "Une nouvelle course réinitialise le chasse-neige")
+
+
+func _test_bumper() -> void:
+	var run := _quiet_run()
+	_collect(run, "bumper")
+	_collect(run, "barrier")
+	_check(run.health == 3.0 and run.bumper_health == 0.75, "Le pare-choc absorbe un quart avant les cœurs")
+	run.health = 2.0
+	_collect(run, "repair")
+	_check(run.health == 3.0 and run.bumper_health == 0.75, "Le bonus de réparation ne répare que les cœurs")
+	for frame in 50:
+		run.step(0.2, 0.0, false)
+	_check(run.bumper_health == 0.75, "Le pare-choc n’expire pas avec la distance")
+	_collect(run, "rockfall")
+	var events := []
+	run.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	_collect(run, "rockfall")
+	_check(run.health == 2.75 and run.bumper_health == 0.0 and events.count("bumper_used") == 1,
+		"Les dégâts excédentaires passent aux cœurs et le pare-choc ne casse qu’une fois")
+
+
+func _test_scene() -> void:
+	var scene := Scene.instantiate()
+	scene.storage_dir = "user://test-road-bonuses"
+	root.add_child(scene)
+	scene.set_physics_process(false)
+	scene.screen = scene.Screen.DRIVING
+	scene._show_drive()
+	var run: Run = scene.run
+	run.event_happened.disconnect(scene._on_event)
+	run.start(27)
+	run.objects.clear()
+	_collect(run, "bumper")
+	_collect(run, "spring")
+	var road := scene.get_node("Road")
+	road.render_run(run)
+	scene._refresh_hud(run, 0.0)
+	_check(scene.get_node("%Life").custom_minimum_size.x == 148.0 and "Pare-choc" in scene.get_node("%Life").tooltip_text,
+		"Le pare-choc est affiché à côté des trois cœurs")
+	_check(scene.get_node("%Effect").text == "Ressort · 300 m", "Les mètres restants sont affichés dans le HUD")
+	var barrier := _place(run, "barrier", 12.0)
+	_collect(run, "snowflake")
+	road.render_run(run)
+	_check(road._snowplow.visible and road._visible_props.has(barrier.id), "Le camion et l’obstacle à projeter sont rendus ensemble")
+	run.step(0.2, 0.0, false)
+	road.render_run(run)
+	_check(road._visible_props.has(barrier.id) and road._visible_props[barrier.id].position.y > 0.0,
+		"La vue met en l’air l’objet dégagé par le chasse-neige")
+	root.remove_child(scene)
+	scene.free()
+
+
+func _test() -> void:
+	_test_spawns()
+	_test_flight()
+	_test_ghost()
+	_test_snowplow()
+	_test_bumper()
+	_test_scene()
+	await process_frame
+	if not _failed:
+		print("Bonus de route vérifiés : sauts, distances, collisions, chasse-neige, pare-choc et HUD.")
+	quit(1 if _failed else 0)
