@@ -70,6 +70,11 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	_check(not version.get_global_rect().intersects(menu.get_node("%Sound").get_global_rect()) and
 		not version.get_global_rect().intersects(version.get_node("../Mode").get_global_rect()),
 		"Version dégagée dans l’en-tête à %s" % window_size)
+	var footer := menu.get_node("Layout/Footer")
+	var keys: Rect2 = footer.get_node("Keys").get_global_rect()
+	var utilities: Rect2 = footer.get_node("Utilities").get_global_rect()
+	_check(footer.get_global_rect().encloses(keys) and not keys.intersects(utilities),
+		"Les commandes du clavier restent lisibles en bas du menu à %s" % window_size)
 
 	var primary: Button = menu.get_node("%Primary")
 	var focused := root.gui_get_focus_owner()
@@ -397,19 +402,23 @@ func _check_scene() -> void:
 	var motor: AudioStreamWAV = arcade.get_node("Audio").motor.stream
 	_check(motor.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Boucle du moteur")
 	_check(arcade.run.phase == "starting", "Séquence de départ")
+	var dial = arcade.get_node("%Speed")
+	_check(arcade.run.target_speed == 70.0 and dial._target_speed == 70 and dial._speed == 0,
+		"La consigne de 70 km/h est visible dès le départ cinématique")
 	await _check_hud_layout(arcade)
 	for tick in 193:
 		arcade._physics_process(1.0 / 60.0)
 	_check(arcade.run.phase == "driving" and arcade.run.distance < 1, "Départ sans mètres cinématiques au score")
 	_key(KEY_LEFT, true)
 	_key(KEY_DOWN, true)
-	for tick in 60:
+	for tick in 30:
 		arcade._physics_process(1.0 / 60.0)
 	_key(KEY_LEFT, false)
 	_key(KEY_DOWN, false)
-	_check(arcade.run.speed <= 34.001 and arcade.run.lane_x < 0, "Direction et frein au clavier")
-	var dial = arcade.get_node("%Speed")
-	_check(dial._speed == roundi(arcade.run.speed) and not dial._rocket_active, "Vitesse de conduite affichée au freinage")
+	_check(is_equal_approx(arcade.run.target_speed, 50.0) and is_equal_approx(arcade.run.speed, 50.0)
+		and arcade.run.lane_x < 0 and not arcade.run.braking, "Direction et réduction de la consigne au clavier")
+	_check(dial._speed == 50 and dial._target_speed == 50 and not dial._rocket_active,
+		"Le compteur affiche la vitesse réelle et la nouvelle consigne")
 	_key(KEY_P, true)
 	_key(KEY_P, false)
 	var position: float = arcade.run.distance
@@ -424,7 +433,7 @@ func _check_scene() -> void:
 	arcade.benchmark.sample(70.0)
 	arcade._process(1.0 / 60.0)
 	_check(arcade.benchmark.run.biome == "city" and arcade.benchmark.run.rocket_remaining > 0, "Fusée dans la ville du benchmark")
-	_check(arcade.benchmark.run.speed > 150 and dial._speed == 150 and dial._rocket_active,
+	_check(arcade.benchmark.run.speed > 150 and dial._speed == 150 and dial._rocket_active and dial._target_speed == -1,
 		"Le cadran en fusée atteint sa butée de 150 km/h")
 	var fire_meshes: Array[Node] = dial.find_children("*", "MeshInstance3D", true, false)
 	_check(fire_meshes.size() > 0 and fire_meshes[0].mesh != null and fire_meshes[0].get_aabb().size.z > 0,

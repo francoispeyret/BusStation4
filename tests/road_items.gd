@@ -312,7 +312,7 @@ func _test_shoulder_combo() -> void:
 
 	_reset()
 	_run.lane_x = 1.7
-	_run.speed = Run.ROCKET_SPEED - Run.RAMP_KICK
+	_run.speed = Run.ROCKET_SPEED
 	_run.rocket_remaining = 100.0
 	_run._take_off()
 	_drive_until_distance(20.0)
@@ -331,6 +331,7 @@ func _test_scene() -> void:
 	arcade._show_drive()
 	var run: Run = arcade.run
 	run.start(41)
+	run.speed = 55.0
 	run.objects.clear()
 	var types := ["ticket", "shield", "radar", "rockfall"]
 	for i in types.size():

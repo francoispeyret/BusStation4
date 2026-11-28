@@ -37,6 +37,9 @@ func steering() -> float:
 			right = maxf(right, value)
 	return left + right
 
+func speed_input() -> float:
+	return Input.get_axis("speed_down", "speed_up") if _driving else 0.0
+
 func braking() -> bool:
 	return _driving and (Input.is_action_pressed(BRAKE) or Input.is_action_just_pressed(BRAKE) or _held.values().has(BRAKE))
 

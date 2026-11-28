@@ -172,7 +172,7 @@ func _physics_process(delta: float) -> void:
 		$Road.render_run(run, true)
 	if screen != Screen.DRIVING:
 		return
-	run.step(delta, %DriverControls.steering(), %DriverControls.braking())
+	run.step(delta, %DriverControls.steering(), %DriverControls.braking(), %DriverControls.speed_input())
 	%DriverControls.set_driving(run.phase == "driving")
 	$Road.render_run(run)
 	$Audio.update_run(run, run.braking, delta)
@@ -275,7 +275,8 @@ func _refresh_hud(state, dt: float) -> void:
 	%Tour.text = "TOUR %02d" % state.lap
 	%Combo.visible = screen != Screen.BENCHMARK
 	%Combo.set_multiplier(state.combo_tenths, state.time, %CabinetOptions.reduced_motion)
-	%Speed.set_speed(state.speed, state.rocket_remaining > 0.0, dt, %CabinetOptions.reduced_motion)
+	%Speed.set_speed(state.speed, state.rocket_remaining > 0.0, dt, %CabinetOptions.reduced_motion,
+		state.target_speed if screen == Screen.DRIVING else -1.0)
 	%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion, state.bumper_health)
 	%Life.get_parent().visible = screen != Screen.BENCHMARK
 	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], state.period]
@@ -283,7 +284,7 @@ func _refresh_hud(state, dt: float) -> void:
 	var status := ""
 	if screen == Screen.DRIVING and state.can_request_stop():
 		var side := "gauche" if state.stop_side(state.lap) < 0 else "droite"
-		status = "Arrêt à %s · Freiner (S ou ↓)" % side
+		status = "Arrêt à %s · Freiner (B)" % side
 	elif state.phase == "pulling_in":
 		status = "Arrêt demandé · Manœuvre automatique"
 	elif state.phase == "boarding":

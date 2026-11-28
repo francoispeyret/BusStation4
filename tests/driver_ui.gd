@@ -33,6 +33,13 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 	e.pressed = down
 	root.push_input(e, true)
 
+func _key(code: Key, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
 func _test_lives() -> void:
 	var lives := Lives.new()
 	root.add_child(lives)
@@ -51,6 +58,21 @@ func _test() -> void:
 	root.add_child(controls)
 	root.add_child(notices)
 	await process_frame
+	controls.set_driving(true)
+	for key: Key in [KEY_Z, KEY_UP, KEY_S, KEY_DOWN]:
+		_key(key, true)
+		var direction := 1.0 if key == KEY_Z or key == KEY_UP else -1.0
+		_check(controls.speed_input() == direction and not controls.braking(),
+			"%s règle uniquement la consigne" % OS.get_keycode_string(key))
+		_key(key, false)
+		_check(controls.speed_input() == 0, "Relâcher la commande de consigne")
+	_key(KEY_UP, true)
+	_key(KEY_S, true)
+	_check(controls.speed_input() == 0, "Les commandes de consigne opposées se compensent")
+	_key(KEY_S, false)
+	controls.set_driving(false)
+	_check(controls.speed_input() == 0, "La pause suspend le réglage de consigne")
+	_key(KEY_UP, false)
 	controls.set_driving(true)
 	var origin := root.get_visible_rect().size * 0.5
 	_mouse(origin, true)
