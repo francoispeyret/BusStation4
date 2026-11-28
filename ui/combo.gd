@@ -1,17 +1,15 @@
 extends MarginContainer
 
-const FlameViewport := preload("res://ui/dial_fire.gd")
-const FireComposite := preload("res://ui/dial_fire_composite.gdshader")
+const TrailShader := preload("res://ui/combo_trail.gdshader")
 const BASE_COLOR := Color(1.0, 0.98, 0.93)
-const INTENSE_FIRE_TENTHS := 30
-const INTENSE_FIRE_EXTRA_MARGIN := 84
+const LONGEST_TRAIL_TENTHS := 50
+const MIN_TRAIL_LENGTH := 72.0
+const MAX_TRAIL_LENGTH := 344.0
 const GAIN_DURATION := 0.60
 const GAIN_INK := Color("#ffe1a4")
 const GAIN_OUTLINE := Color("#14262c")
 
 var _tenths := 10
-var _heat := 0.0
-var _flames := FlameViewport.new()
 var _fire_image := Sprite2D.new()
 var _fire_material := ShaderMaterial.new()
 var _gain_text := ""
@@ -20,16 +18,13 @@ var _gain_progress := 0.0
 var _reduced_motion := false
 
 @onready var _value: Label = $Value
-@onready var _normal_margin_top := get_theme_constant("margin_top")
 
 
 func _ready() -> void:
-	_flames.supersampling = 1
-	_flames.flat_base = true
-	add_child(_flames)
-	_fire_material.shader = FireComposite
-	_fire_material.set_shader_parameter("root_fade", Vector2(0.71, 0.94))
-	_fire_image.texture = _flames.get_texture()
+	var pixel := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+	pixel.fill(Color.WHITE)
+	_fire_material.shader = TrailShader
+	_fire_image.texture = ImageTexture.create_from_image(pixel)
 	_fire_image.material = _fire_material
 	_fire_image.show_behind_parent = true
 	_fire_image.hide()
@@ -44,16 +39,14 @@ func set_multiplier(tenths: int, run_time: float, reduced_motion: bool) -> void:
 		var gain := tenths - _tenths
 		_gain_text = "+" + _format_tenths(gain) if gain > 0 else ""
 		_gain_started_at = run_time
-		var intense := tenths >= INTENSE_FIRE_TENTHS
-		if intense != (_tenths >= INTENSE_FIRE_TENTHS):
-			var margin := _normal_margin_top + (INTENSE_FIRE_EXTRA_MARGIN if intense else 0)
-			add_theme_constant_override("margin_top", margin)
 		_tenths = tenths
 		@warning_ignore("integer_division")
 		var tier := tenths / 10
 		_value.text = "×" + _format_tenths(tenths)
-		_value.add_theme_color_override("font_color", _tier_color(tier))
-		_heat = 1.0 - 1.0 / (1.0 + (tenths - 10) * 0.11)
+		var tier_color := _tier_color(tier)
+		_value.add_theme_color_override("font_color", tier_color)
+		var fire_hue := 0.029 if tier == 1 else tier_color.h
+		_fire_material.set_shader_parameter("flame_color", Color.from_hsv(fire_hue, 0.88, 1.0))
 		_fire_image.visible = tenths > 10
 	if not _gain_text.is_empty():
 		_gain_progress = clampf((run_time - _gain_started_at) / GAIN_DURATION, 0.0, 1.0)
@@ -63,7 +56,7 @@ func set_multiplier(tenths: int, run_time: float, reduced_motion: bool) -> void:
 		_place_fire()
 		queue_redraw()
 	if _fire_image.is_visible_in_tree():
-		_flames.render_at(0.0 if reduced_motion else run_time * 1.6)
+		_fire_material.set_shader_parameter("trail_time", 0.0 if reduced_motion else run_time)
 
 
 func _draw() -> void:
@@ -88,19 +81,15 @@ func _place_fire() -> void:
 	_value.scale = Vector2.ONE * (1.0 + 0.20 * burst)
 	if not _fire_image.visible:
 		return
-	var intense := _tenths >= INTENSE_FIRE_TENTHS
-	var height := lerpf(24.0, 66.0, _heat) + 14.0 * burst
-	var width := _value.size.x + lerpf(9.0, 32.0, _heat) + 16.0 * burst
-	if intense:
-		height += 55.0 + 26.0 * _heat + 23.0 * burst
-		width += 34.0 + 30.0 * _heat
-	var bottom := get_theme_constant("margin_top") + _value.size.y + 10.0
-	height = minf(height, bottom)
-	var center_x := maxf(_value.size.x * 0.5, width * 0.5 - 18.0)
-	_fire_image.scale = Vector2(width, height) / Vector2(_flames.size)
-	_fire_image.position = Vector2(center_x, bottom - height * 0.5)
-	_fire_material.set_shader_parameter("opacity", 1.0 if intense else minf(1.0, sqrt(_heat) + 0.24 * burst))
-	_fire_material.set_shader_parameter("halo_strength", 0.12 + 0.09 * _heat + 0.11 * burst)
+	var progress := clampf(inverse_lerp(10.0, LONGEST_TRAIL_TENTHS, _tenths), 0.0, 1.0)
+	var length := lerpf(MIN_TRAIL_LENGTH, MAX_TRAIL_LENGTH, progress)
+	var center_y := get_theme_constant("margin_top") + _value.size.y * 0.5
+	var height := minf(lerpf(34.0, 86.0, sqrt(progress)) + 10.0 * burst, center_y * 2.0)
+	var origin_x := _value.size.x * 0.39
+	_fire_image.scale = Vector2(length, height)
+	_fire_image.position = Vector2(origin_x + length * 0.5, center_y)
+	_fire_material.set_shader_parameter("energy", progress)
+	_fire_material.set_shader_parameter("surge", burst)
 
 
 func _gain_burst() -> float:
