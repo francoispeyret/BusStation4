@@ -18,6 +18,8 @@ env:
 
 jobs:
   linux:
+    outputs:
+      omit_windows: ${{ steps.release.outputs.omit_windows }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -29,13 +31,20 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Vérifier la version annoncée au jeu
+      - name: Vérifier la version et les plateformes de la release
+        id: release
         if: github.ref_type == 'tag'
         env:
           TAG: ${{ github.ref_name }}
         run: |
           version=$(sed -n 's/^config\/version="\([^"]*\)"$/\1/p' project.godot)
           test "$TAG" = "v$version"
+          platforms=$(git log -1 --format='%(trailers:key=Release-Platforms,valueonly)')
+          case "$platforms" in
+            linux,macos) echo 'omit_windows=true' >> "$GITHUB_OUTPUT" ;;
+            ''|linux,macos,windows) echo 'omit_windows=false' >> "$GITHUB_OUTPUT" ;;
+            *) echo "Plateformes de release inconnues : $platforms" >&2; exit 1 ;;
+          esac
 
       - name: Installer Godot et ses modèles officiels
         run: bash .github/scripts/install-godot.sh
@@ -147,7 +156,7 @@ jobs:
           fi
 
       - name: Signer, horodater et vérifier les exécutables Windows
-        if: runner.os == 'Windows' && !inputs.verify_only
+        if: runner.os == 'Windows' && !inputs.verify_only && needs.linux.outputs.omit_windows != 'true'
         shell: pwsh
         env:
           ESIGNER_USERNAME: ${{ secrets.ESIGNER_USERNAME }}
@@ -179,7 +188,7 @@ jobs:
           if ($game.ExitCode -ne 0) { throw "Le jeu a quitté avec le code $($game.ExitCode)." }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !inputs.verify_only }}
+        if: ${{ !inputs.verify_only && (runner.os != 'Windows' || needs.linux.outputs.omit_windows != 'true') }}
         with:
           name: dist-${{ matrix.folder }}
           path: build/release/${{ matrix.file }}
@@ -199,7 +208,13 @@ jobs:
 
       - name: Calculer les empreintes des fichiers à distribuer
         working-directory: release
-        run: sha256sum BusStation4-linux-x86_64.tar.gz BusStation4-windows-x86_64.zip BusStation4-macos-universal.zip > SHA256SUMS
+        shell: bash
+        env:
+          OMIT_WINDOWS: ${{ needs.linux.outputs.omit_windows }}
+        run: |
+          files=(BusStation4-linux-x86_64.tar.gz BusStation4-macos-universal.zip)
+          if [[ "$OMIT_WINDOWS" != true ]]; then files+=(BusStation4-windows-x86_64.zip); fi
+          sha256sum "${files[@]}" > SHA256SUMS
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -233,7 +248,8 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           sha256sum --check SHA256SUMS
-          files=(BusStation4-linux-x86_64.tar.gz BusStation4-windows-x86_64.zip BusStation4-macos-universal.zip SHA256SUMS)
+          mapfile -t files < <(awk '{print $2}' SHA256SUMS)
+          files+=(SHA256SUMS)
           if ! draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null); then
             gh release create "$TAG" "${files[@]}" --verify-tag --title "Bus Station 4 $TAG" --generate-notes
           elif [[ "$draft" == true ]]; then
