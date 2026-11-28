@@ -2,6 +2,7 @@ extends RefCounted
 
 const MODELS := preload("res://view/arcade_meshes.res")
 const PROPS := preload("res://view/arcade_props.res")
+const ROAD_ITEMS := preload("res://view/road_item_models.gd")
 var _enamel := ShaderMaterial.new()
 var _ground_paint := ShaderMaterial.new()
 
@@ -16,6 +17,9 @@ func set_night(amount: float) -> void:
 	_enamel.set_shader_parameter("night", amount)
 
 func model(key: String) -> Mesh:
+	var item := ROAD_ITEMS.model(key)
+	if item:
+		return item
 	var id := PROPS.find_item_by_name(key)
 	if id >= 0:
 		return PROPS.get_item_mesh(id)
@@ -24,7 +28,7 @@ func model(key: String) -> Mesh:
 func make_prop(kind: String, with_ground_shadow := false) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = model(kind)
-	if with_ground_shadow and kind in ["cone", "barrier", "ramp", "repair", "boost", "rocket"]:
+	if with_ground_shadow and (kind in ["cone", "barrier", "ramp", "repair", "boost", "rocket"] or kind in ROAD_ITEMS.KINDS):
 		preload("res://view/scenery_shadows.gd").attach_to_prop(node)
 	if kind in ["ramp", "oil", "pothole"]:
 		for index in node.mesh.get_surface_count():
@@ -44,6 +48,6 @@ func make_prop(kind: String, with_ground_shadow := false) -> MeshInstance3D:
 	return node
 
 func animate_pickup(prop: Node3D, kind: String, time: float, absolute_z: float) -> void:
-	if kind in ["boost", "repair", "rocket"]:
+	if kind in ["boost", "repair", "rocket", "ticket", "shield"]:
 		prop.position.y = 0.12 * sin(time * 3.0 + absolute_z * 0.06)
 		prop.rotation.y -= 0.29 * sin(time * 2.5 + absolute_z * 0.17)

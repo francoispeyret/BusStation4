@@ -1,0 +1,267 @@
+extends SceneTree
+
+const Run := preload("res://arcade/run.gd")
+const Audio := preload("res://audio/arcade_audio.gd")
+const Scene := preload("res://arcade.tscn")
+const FRAME := 1.0 / 60.0
+
+var _run := Run.new()
+var _events: Array = []
+var _failed := false
+
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failed = true
+		printerr(message)
+
+
+func _sample_course(seed_value: int) -> Dictionary:
+	var sampled := Run.new()
+	var course := {}
+	sampled.start(seed_value)
+	for i in 480:
+		for item in sampled.objects:
+			if not course.has(item.id):
+				var z := snappedf(sampled.road_z + float(item.z), 0.0001)
+				course[item.id] = [item.type, item.lane, z]
+			item.passed = true
+		sampled.traffic.clear()
+		sampled.step(0.2, 0.0, false)
+	return course
+
+
+func _test_course() -> void:
+	var course := _sample_course(41)
+	_check(course == _sample_course(41), "Une même graine reproduit les objets et leurs voies")
+	var first: Dictionary[String, float] = {}
+	var lanes := {}
+	var hazards := {}
+	for entry: Array in course.values():
+		var kind: String = entry[0]
+		var lane: float = entry[1]
+		var z: float = entry[2]
+		if kind in ["ticket", "shield", "radar", "rockfall"]:
+			first[kind] = minf(z, first.get(kind, INF))
+			_check(not Run.Road.is_stop_clearway(z), "Les nouveaux objets laissent l’approche du quai libre")
+		if kind == "ramp":
+			continue
+		var placement := Vector2(lane, z)
+		_check(not lanes.has(placement), "Deux objets occupent la même voie et le même emplacement")
+		lanes[placement] = true
+		if kind in Run.HAZARDS or kind in ["radar", "rockfall"]:
+			hazards[z] = hazards.get(z, 0) + 1
+	for count in hazards.values():
+		_check(count < Run.LANES.size(), "Chaque vague laisse au moins une voie libre")
+	_check(first.size() == 4, "Les quatre objets sont générés sur le parcours")
+	_check(first.get("ticket", INF) < 150.0 and first.get("radar", INF) < 400.0
+		and first.get("shield", INF) < first.get("rockfall", 0.0), "La première protection précède les éboulis")
+
+
+func _reset() -> void:
+	_run.start(41)
+	_run.objects.clear()
+	_run.traffic.clear()
+	_events.clear()
+
+
+func _spawn(kind: String, z := 0.1, lane := 0.0) -> Dictionary:
+	var object := {"id": _run.objects.size(), "type": kind, "lane": lane, "z": z, "passed": false}
+	_run.objects.append(object)
+	return object
+
+
+func _test_pickups() -> void:
+	_reset()
+	_run.speed = 300.0
+	_spawn("ticket", 7.0)
+	_run.step(0.2, 0.0, false)
+	_check(_run.objects.is_empty() and _events == [["ticket", 120]] and _run.score == floori(_run.distance) + 120,
+		"Le ticket est collecté une seule fois à grande vitesse")
+	_spawn("shield", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_check(_run.shield_active and _events.back() == ["shield", 50], "Le bouclier est équipé et vaut 50 points")
+	for i in 60:
+		_run.objects.clear()
+		_run.traffic.clear()
+		_run.step(0.2, 0.0, false)
+	_check(_run.shield_active, "Le bouclier reste équipé au fil de la course")
+	_spawn("shield", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_run.rocket_grace = 1.0
+	_spawn("pothole", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_check(_run.shield_active and not _run.flat and _run.health == 3.0, "La fusée protège en priorité")
+	_run.rocket_grace = 0.0
+	_spawn("pothole", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_check(not _run.shield_active and _run.health == 3.0 and not _run.flat and _events.back() == ["shield_used", 0],
+		"Le bouclier empêche la perte de cœur et la crevaison")
+	_spawn("barrier", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_check(_run.health == 2.75, "Deux boucliers ramassés donnent une seule protection")
+	_reset()
+	_spawn("shield")
+	_run.step(FRAME, 0.0, false)
+	_run.health = 0.5
+	_run._traffic.add_vehicle("bus", -1, _run.lane_x, 1.0)
+	_run.step(FRAME, 0.0, false)
+	_check(not _run.shield_active and _run.health == 0.5 and _run.phase == "driving" and _events.back() == ["shield_used", 0],
+		"Le bouclier absorbe aussi un choc de bus qui aurait terminé la course")
+	_spawn("shield", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_run._traffic.add_vehicle("car", 1, _run.lane_x, 1.0)
+	_run.step(FRAME, 0.0, false)
+	_check(not _run.shield_active and _run.health == 0.5 and _events.back() == ["shield_used", 0],
+		"Le bouclier absorbe aussi un accrochage avec une voiture")
+	_spawn("shield", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_reset()
+	_check(not _run.shield_active and _run.score == 0, "Rejouer réinitialise le bouclier")
+
+
+func _test_radar() -> void:
+	_reset()
+	_run.distance = 250.0
+	_run.speed = 95.0
+	_spawn("radar")
+	_run.step(0.2, 0.0, false)
+	_check(_events == [["speeding", -100]] and _run.score == floori(_run.distance) - 100 and _run.health == 3.0,
+		"Un excès de vitesse retire 100 points une seule fois")
+	_reset()
+	_run.speed = 92.0
+	_spawn("radar", 23.0)
+	for i in 16:
+		_run.step(0.2, 0.0, true)
+	_check(_events == [["radar_clear", 80]] and _run.score == floori(_run.distance) + 80,
+		"Freiner avant le radar donne 80 points")
+	_reset()
+	_run.speed = 65.4
+	_spawn("radar", 0.001)
+	_run.step(0.001, 0.0, false)
+	_check(_events == [["radar_clear", 80]], "Le radar suit la vitesse entière affichée au compteur")
+	_reset()
+	_run.speed = 92.0
+	_spawn("radar", 0.1, 1.0)
+	_run.step(0.2, 0.0, false)
+	_check(_events.is_empty() and _run.score == floori(_run.distance), "Le radar mesure la vitesse de sa propre voie")
+	_reset()
+	_run.distance = 33.0
+	_run.speed = 94.0
+	_spawn("radar")
+	_run.step(FRAME, 0.0, false)
+	_check(_run.score == 0 and _events == [["speeding", -33]], "Le malus s’arrête à zéro et signale les points réellement retirés")
+
+
+func _test_rockfall() -> void:
+	_reset()
+	_run.health = 0.5
+	var rock := _spawn("rockfall")
+	_run.step(FRAME, 0.0, false)
+	_check(_run.health == 0.0 and _run.phase == "stopping" and _events == [["rockfall", 0]],
+		"Un éboulis coûte un demi-cœur et peut terminer la course")
+	_check(rock.passed and not rock.collected, "L’éboulis reste sur la route après le choc")
+	_reset()
+	_run.speed = 93.0
+	_spawn("ramp")
+	rock = _spawn("rockfall", 14.0)
+	for i in 12:
+		_run.step(0.1, 0.0, false)
+	_check(rock.passed and _run.health == 3.0 and ["jump", 100] in _events and ["dodge", 10] in _events,
+		"Un saut assez haut franchit l’éboulis et récompense l’évitement")
+
+
+func _test_scene() -> void:
+	var arcade := Scene.instantiate()
+	var temp := OS.get_temp_dir().path_join("bs4-road-items-%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(temp)
+	arcade.storage_dir = temp
+	root.add_child(arcade)
+	arcade.set_physics_process(false)
+	arcade.screen = arcade.Screen.DRIVING
+	arcade._show_drive()
+	var run: Run = arcade.run
+	run.start(41)
+	run.objects.clear()
+	var types := ["ticket", "shield", "radar", "rockfall"]
+	for i in types.size():
+		run.objects.append({"id": i, "type": types[i], "lane": 0.0, "z": 24.0 + i * 12.0, "passed": false})
+	var road := arcade.get_node("Road")
+	road.render_run(run)
+	for i in types.size():
+		var prop: MeshInstance3D = road._visible_props.get(i)
+		_check(prop != null and prop.mesh != null and prop.mesh.get_surface_count() == 2,
+			"Maillage et signalétique affichés pour " + types[i])
+	_check(road._visible_props[2].mesh.get_aabb().size.y > 4.0, "Le radar est lisible au-dessus de la voie")
+	run.distance = 250.0
+	run.speed = 90.0
+	run.objects[2].z = 0.1
+	arcade._physics_process(FRAME)
+	_check(arcade.get_node("%Notice").text == "Radar · Excès de vitesse · −100 pts", "Le HUD affiche le score retiré")
+	arcade.get_node("%Notice").reset_notices()
+	run.objects[1].z = 0.1
+	arcade._physics_process(FRAME)
+	_check(arcade.get_node("%Notice").text == "Bouclier activé · +50 pts"
+		and arcade.get_node("%Effect").text == "Bouclier actif", "Le HUD annonce la protection dès le ramassage")
+	_test_shield_effect(arcade, road, run)
+	arcade.queue_free()
+	await create_timer(0.35).timeout
+	for filename in DirAccess.get_files_at(temp):
+		DirAccess.remove_absolute(temp.path_join(filename))
+	DirAccess.remove_absolute(temp)
+
+
+func _test_shield_effect(arcade: Node, road: Node3D, run: Run) -> void:
+	var shield: Node3D = road._effects._shield
+	var panel: MeshInstance3D = shield._panel
+	var coach: Node3D = road._stage.coach
+	var camera: Camera3D = road._stage.camera
+	var mount := coach.global_transform.affine_inverse() * panel.global_transform
+	var top := panel.to_global(Vector3(0, 1.10, -0.46))
+	_check(panel.is_visible_in_tree() and mount.origin.z < -float(road._stage.model.headlamp[2])
+		and camera.is_position_in_frustum(top), "Le bouclier apparaît devant le bus, dans le cadre de la caméra")
+	run.world_heading += 0.3
+	run.heading += 0.3
+	run.jump_height = 1.8
+	road.render_run(run)
+	_check(mount.is_equal_approx(coach.global_transform.affine_inverse() * panel.global_transform),
+		"Le bouclier reste fixé à l’avant quand le bus pivote et décolle")
+	run.jump_height = 0.0
+
+	arcade.get_node("%Notice").reset_notices()
+	run.objects.clear()
+	run.objects.append({"id": -1, "type": "barrier", "lane": run.lane_x, "z": 0.1, "passed": false})
+	arcade._physics_process(FRAME)
+	_check(not panel.visible and shield._burst.is_visible_in_tree() and shield._shards.size() > 1
+		and run.health == Run.MAX_HEALTH and arcade.get_node("%Notice").text == "Bouclier brisé · Choc absorbé",
+		"Le choc remplace le bouclier par des éclats et préserve les cœurs")
+	var first: MeshInstance3D = shield._shards[0]
+	var offset := first.position
+	for i in 8:
+		arcade._physics_process(FRAME)
+	_check(shield._burst.visible and not first.position.is_equal_approx(offset), "Les éclats s’écartent après le choc")
+	var pose := first.global_transform
+	road.render_run(run)
+	_check(first.global_transform.is_equal_approx(pose), "Le rendu des éclats suit l’horloge de course")
+	for i in ceili(Run.SHIELD_BREAK_SECONDS / FRAME):
+		arcade._physics_process(FRAME)
+	_check(not shield._burst.visible and not panel.visible, "Les éclats disparaissent après l’impact")
+	var crack: AudioStreamWAV = arcade.get_node("Audio")._samples.get("shield_used")
+	_check(crack == Audio.SHIELD_BREAK and crack.get_length() > 0.6 and crack.loop_mode == AudioStreamWAV.LOOP_DISABLED,
+		"Le craquement importé est associé à la rupture du bouclier")
+
+
+func _test() -> void:
+	_run.event_happened.connect(func(kind: String, points: int): _events.append([kind, points]))
+	_test_course()
+	_test_pickups()
+	_test_radar()
+	_test_rockfall()
+	await _test_scene()
+	if not _failed:
+		print("Objets de route, contacts et HUD vérifiés.")
+	quit(1 if _failed else 0)

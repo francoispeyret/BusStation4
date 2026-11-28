@@ -19,7 +19,12 @@ static func build() -> Dictionary:
 		"spin": _render([[659, 988, 0.15, 0.0, 0.095, false], [988, 1319, 0.19, 0.095, 0.085, false]]),
 		"boost": _chord([392, 494, 659]),
 		"repair": _chord([523, 659, 784]),
-		"lap": _chord([523, 659, 784, 1047])
+		"lap": _chord([523, 659, 784, 1047]),
+		"ticket": _chord([784, 1175]),
+		"shield": _chord([330, 523, 698]),
+		"radar_clear": _chord([523, 784]),
+		"speeding": _render([[440, 330, 0.16, 0.0, 0.16, true], [330, 165, 0.24, 0.10, 0.18, true]]),
+		"rockfall": _render([[118, 42, 0.31, 0.0, 0.30, true], [191, 78, 0.18, 0.025, 0.13, true]]),
 	}
 
 static func _chord(pitches: Array) -> AudioStreamWAV:
