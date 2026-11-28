@@ -8,6 +8,10 @@ var instruction: String
 var max_health: int
 var health: int
 var active := true
+var entrance_progress := 1.0
+var exit_progress := 0.0
+var outro_seconds := 0.0
+var outro_focus := Vector3.ZERO
 var lane := 0.0
 var z := 0.0
 var invulnerability := 0.0
@@ -27,6 +31,18 @@ func begin(_run) -> void:
 
 func advance(run, _dt: float) -> void:
 	invulnerability = maxf(0.0, _vulnerable_at - run.time)
+
+
+func begin_outro(_run) -> void:
+	pass
+
+
+func advance_outro(_run, elapsed: float) -> void:
+	exit_progress = 1.0 if outro_seconds <= 0.0 else clampf(elapsed / outro_seconds, 0.0, 1.0)
+
+
+func replaces_scenery(_kind: String, _offset: float, _z: float) -> bool:
+	return false
 
 
 func fill_road(_run) -> void:

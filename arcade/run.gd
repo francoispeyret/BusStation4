@@ -9,7 +9,7 @@ const Traffic = preload("res://arcade/traffic.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const TAXI_BOSS_LAP := 2
 const BOSS_SCHEDULE := {TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd")}
-const BOSS_OUTRO_SECONDS := 2.0
+const BOSS_OUTRO_SPEED := 78.0
 const LANE_WIDTH := Road.LANE_WIDTH
 const MAX_HEALTH := 3.0
 const BUS_HALF_WIDTH := 1.16
@@ -251,7 +251,7 @@ func start(seed_value: int, cinematic := false) -> void:
 
 
 func biome_for_lap(number: int) -> String:
-	if _boss_active() and number > lap:
+	if boss != null and number > lap:
 		return boss.biome
 	# Les requêtes du rendu gardent le même parcours et ne consomment aucun tirage de trafic.
 	while _lap_biomes.size() < number:
@@ -300,11 +300,11 @@ func set_route(ids: Array) -> void:
 
 func release_controls() -> void:
 	_input = 0.0
-	braking = phase in ["stopping", "pulling_in", "boarding"]
+	braking = phase in ["stopping", "pulling_in", "boarding", "boss_outro"]
 
 
 func end_run() -> void:
-	if phase in ["stopping", "crashing"] or finished:
+	if phase in ["stopping", "crashing", "boss_outro"] or finished:
 		return
 	phase = "stopping"
 	_phase_time = 0.0
@@ -336,11 +336,11 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 		var intro_step := minf(remaining, INTRO_SECONDS - _phase_time)
 		_advance_intro(intro_step)
 		remaining -= intro_step
-	if phase not in ["stopping", "crashing"]:
+	if phase not in ["stopping", "crashing", "boss_outro"]:
 		remaining = minf(remaining, 0.2)
 	var target_speed_rate := TARGET_SPEED_RATE * clampf(speed_input, -1.0, 1.0) if is_finite(speed_input) else 0.0
 	# Les contacts doivent être vérifiés au moins tous les mètres, y compris à 300 km/h.
-	while remaining > 0.00001 and phase not in ["stopping", "crashing"]:
+	while remaining > 0.00001 and phase not in ["stopping", "crashing", "boss_outro"]:
 		var seconds_per_metre := 3.6 / maxf(speed, 1.0)
 		var interval := minf(remaining, minf(1.0 / 40.0, seconds_per_metre))
 		var previous_z := road_z
@@ -353,7 +353,7 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 		else:
 			interval = minf(interval, _service_duration - _phase_time)
 			_advance_service(interval)
-		if not _boss_active():
+		if boss == null:
 			_traffic.advance(self, interval, road_z - previous_z, driving)
 		remaining -= interval
 	if phase == "stopping":
@@ -361,6 +361,9 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 		var dt_stop := minf(remaining, OUTRO_SECONDS - _phase_time)
 		_advance_stop(dt_stop)
 		_traffic.advance(self, dt_stop, road_z - previous_z, false)
+	elif phase == "boss_outro":
+		_advance_stop(minf(remaining, boss.outro_seconds - _phase_time), boss.outro_seconds)
+		boss.advance_outro(self, _phase_time)
 	elif phase == "crashing":
 		var dt_crash := minf(remaining, CRASH_SECONDS - _phase_time)
 		_advance_clock(dt_crash)
@@ -412,8 +415,6 @@ func _take_damage(hearts: float) -> void:
 
 func _advance_clock(dt: float) -> void:
 	time += dt
-	if boss != null and not boss.active and time - boss.defeated_at >= BOSS_OUTRO_SECONDS:
-		boss = null
 	hit = maxf(0.0, hit - dt)
 	if not snowplow.is_empty() and road_z > snowplow.end_z \
 		and time >= snowplow.start + snowplow.duration + SNOWPLOW_FLIGHT_SECONDS:
@@ -436,7 +437,7 @@ func _advance_intro(dt: float) -> void:
 		phase = "driving"
 
 
-func _advance_stop(dt: float) -> void:
+func _advance_stop(dt: float, total_seconds := OUTRO_SECONDS) -> void:
 	_advance_clock(dt)
 	_phase_time += dt
 	_advance_jump(dt)
@@ -450,7 +451,7 @@ func _advance_stop(dt: float) -> void:
 		gear = mini(6, 1 + floori(speed / 21.0))
 		var path := _stop_speed * BRAKE_SECONDS / 10.8 * (pow(1.0 - previous, 3) - pow(rest, 3))
 		_roll_along_road(path, dt)
-	finished = _phase_time >= OUTRO_SECONDS
+	finished = _phase_time >= total_seconds
 
 
 func _begin_pull_in() -> void:
@@ -596,8 +597,8 @@ func _advance(dt: float) -> void:
 	if _boss_active():
 		boss.advance(self, dt)
 		if not boss.active:
-			_resume_road_after_boss()
-			sequence += 1
+			_begin_boss_outro()
+			return
 	_update_course(travel)
 
 
@@ -653,6 +654,16 @@ func _begin_boss(definition: Script) -> void:
 	snowplow.clear()
 	sequence += 1
 	_event("boss_started")
+
+
+func _begin_boss_outro() -> void:
+	end_run()
+	phase = "boss_outro"
+	_stop_speed = minf(_stop_speed, BOSS_OUTRO_SPEED)
+	boss.begin_outro(self)
+	objects.clear()
+	score = floori(distance) + _bonus
+	sequence += 1
 
 
 func _resume_road_after_boss() -> void:

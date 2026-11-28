@@ -46,7 +46,7 @@ Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Go
 - Le trafic et les paysages ont chacun leur générateur pseudo-aléatoire 32 bits. Le rendu peut appeler `biome_for_lap()` plusieurs tours à l’avance sans modifier les vagues d’obstacles. Une partie commence dans les Collines, la première borne mène à un autre paysage, puis les répétitions sont possibles. Le panneau et le sol se déterminent à la position de la borne. Un boss programmé impose le biome de son tour.
 - Pour un nouvel obstacle ou bonus, suivre la chaîne dans `run.gd` depuis la génération jusqu’à `_check_contact`, `_encounter` et `event_happened(kind, points)`. Vérifier l’empreinte, le modèle dans `road_props.gd` et les consommateurs du signal dans `arcade.gd` et l’audio. Par exemple, l’objet `ramp` émet l’événement `jump`.
 - Les véhicules de `run.traffic` avancent dans `arcade/traffic.gd` avec leur propre générateur. Leur position Z est relative au joueur, leur vitesse est en m/s et `direction` vaut +1 ou −1. Le rendu dans `view/traffic_view.gd` suit ces positions. Un choc de bus non fatal émet `bus_hit` et le véhicule adverse se déporte. Un choc de bus fatal déclenche la phase `crashing` dont `crash_progress` pilote le vol du bus jusqu’aux résultats.
-- Chaque boss définit son biome dans `BIOME`, ainsi que ses attaques et ses objets de route dans un script dérivé de `arcade/bosses/encounter.gd`. Enregistrer ce script par numéro de tour dans `Run.BOSS_SCHEDULE` et ajouter sa présentation dans `view/boss_view.gd`. `Run.TAXI_BOSS_LAP` fixe le tour d’arrivée du taxi. Le HUD lit l’état commun de la rencontre. La course prolonge le biome jusqu’à la victoire et conserve ensuite les destinations prévues.
+- Chaque boss définit son biome dans `BIOME`, ainsi que ses attaques et ses objets de route dans un script dérivé de `arcade/bosses/encounter.gd`. Enregistrer ce script par numéro de tour dans `Run.BOSS_SCHEDULE` et ajouter sa présentation dans `view/boss_view.gd`. `Run.TAXI_BOSS_LAP` fixe le tour d’arrivée du taxi. L’entrée et la scène de victoire suivent le temps de la course. La victoire fige le score, conserve la ville et affiche les résultats après l’effondrement.
 
 ## Rendu et ressources
 
@@ -78,7 +78,7 @@ Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le 
 | `benchmark.gd` | Étapes, fusée de nuit et statistiques d’images hors pause. |
 | `bus_stops.gd` | Demande d’arrêt au clavier, manœuvre automatique, embarquement, sons et bonus. |
 | `traffic.gd` | Circulation dans les deux sens, changements de voie, phares, projection des voitures, perte de cœur, protection fusée et vol plané de fin de course. |
-| `boss_encounter.gd` | Prolongation du biome, objets de route, impacts, invulnérabilité, tirs, esquive et reprise du parcours. |
+| `boss_encounter.gd` | Entrée, prolongation du biome, objets de route, impacts, invulnérabilité, tirs, esquive et crash de victoire. |
 
 **Comparaison avec BS3.** Les deux oracles JavaScript exécutent le jeu web de référence avec Node.js disponible sous le nom `node` dans le `PATH`. Ils attendent cette disposition sur disque, avec les répertoires BS3 au même niveau que le projet Godot.
 

@@ -4,6 +4,7 @@ const MODELS := preload("res://view/arcade_meshes.res")
 const Daylight := preload("res://view/daylight.gd")
 const EngineSmoke := preload("res://view/engine_smoke.gd")
 const StormRain := preload("res://view/storm_rain.gd")
+const Terrain := preload("res://view/biomes/terrain.gd")
 const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 
@@ -323,3 +324,16 @@ func _frame() -> void:
 		camera.position = camera.position.lerp(eye, blend)
 		var sight := Basis.looking_at(camera.position.direction_to(belly))
 		camera.quaternion = camera.quaternion.slerp(sight.get_rotation_quaternion(), blend)
+	elif run.phase == "boss_outro" and run.boss.outro_focus != Vector3.ZERO:
+		_frame_boss_outro(run, facing)
+
+
+func _frame_boss_outro(run: Run, facing: Vector3) -> void:
+	var blend := smoothstep(0.0, 0.30, run.boss.exit_progress)
+	var focus := run.boss.outro_focus
+	focus.z = run.road_z - focus.z
+	focus.y += Terrain.ground_bend(focus, camera)
+	if not reduced_motion:
+		camera.position += blend * (Vector3.UP * 1.3 - facing * 3.5)
+	var aim := Basis.looking_at(camera.position.direction_to(focus))
+	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * 0.68)

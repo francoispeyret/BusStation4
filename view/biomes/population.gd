@@ -114,6 +114,8 @@ func _allowed(key: String, local_z: float, x: float, keep_near_sign: bool) -> bo
 	var z := start + local_z
 	if Terrain.biome_at(z, run) != _theme or near_bus_stop(x, z):
 		return false
+	if run.boss != null and run.boss.replaces_scenery(key, x, z):
+		return false
 	if x < 0 or x > 16 + Road.LANE_WIDTH or keep_near_sign:
 		return true
 	var lap := Terrain.lap_at(z)

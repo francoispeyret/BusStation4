@@ -28,7 +28,7 @@ const MESSAGES := {
 	"boss_defeated": "Boss vaincu !",
 }
 const BONUS_NAMES := {"spring": "Ressort", "shock_absorber": "Amortisseur", "ghost": "Fantôme"}
-const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "ArchivoBlack-OFL", "Rubik-OFL"]
+const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
 
 var run := Run.new()
 var screen := Screen.HOME
@@ -206,7 +206,7 @@ func _request_finish() -> void:
 func _results() -> void:
 	screen = Screen.RESULTS
 	var summary := "%d points · %d m · Tour %d" % [run.score, floori(run.distance), run.lap]
-	_show_menu("Fin de course", summary, "Rejouer")
+	_show_menu("Taxi vaincu !" if run.phase == "boss_outro" else "Fin de course", summary, "Rejouer")
 
 func _show_menu(title: String, summary: String, action: String) -> void:
 	%HUD.hide()
@@ -221,7 +221,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Updates.visible = screen == Screen.HOME
 	%Signing.visible = screen == Screen.RESULTS and not saved
 	%Home.visible = screen == Screen.RESULTS
-	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase not in ["stopping", "crashing"])
+	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase not in ["stopping", "crashing", "boss_outro"])
 	%EndRun.text = "Arrêter le test" if screen == Screen.BENCH_PAUSED else "Terminer la course"
 	%Benchmark.visible = screen != Screen.BENCH_PAUSED
 	%Menu.show()

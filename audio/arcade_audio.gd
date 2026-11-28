@@ -7,14 +7,21 @@ const RAMP = preload("res://audio/ramp-boing.wav")
 const SPRING = preload("res://audio/spring-boing.wav")
 const AIR_BRAKE = preload("res://audio/air-brake.wav")
 const SHIELD_BREAK = preload("res://audio/shield-break.wav")
+const BOSS_TRACK = preload("res://audio/boss/taxi-battle.ogg")
+const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
+const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
+const BOSS_EXPLOSION = preload("res://audio/boss/taxi-explosion.wav")
 const Chimes = preload("res://audio/arcade_chimes.gd")
 const MASTER_GAIN := 0.45
+const BOSS_MUSIC_GAIN := 0.34
 
 var motor := AudioStreamPlayer.new()
 var rocket := AudioStreamPlayer.new()
 var cue := AudioStreamPlayer.new()
 var _tones := AudioStreamPlayer.new()
+var boss_music := AudioStreamPlayer.new()
 var _samples: Dictionary
+var _boss_music_gain := 0.0
 var _previous_speed := 48.0
 var _motor_gain := 0.0
 var _sample_time := -1.0
@@ -23,7 +30,7 @@ var _shutdown_gain := 0.0
 var _finish_cue_played := false
 
 func _ready() -> void:
-	for player in [motor, rocket, cue, _tones]:
+	for player in [motor, rocket, cue, _tones, boss_music]:
 		add_child(player)
 		player.volume_db = linear_to_db(MASTER_GAIN)
 	motor.stream = MOTOR
@@ -31,12 +38,20 @@ func _ready() -> void:
 	var voices := AudioStreamPolyphonic.new()
 	voices.polyphony = 12
 	_tones.stream = voices
+	var loop := BOSS_TRACK.duplicate() as AudioStreamOggVorbis
+	loop.loop = true
+	boss_music.stream = loop
 	_samples = Chimes.build()
 	_samples["shield_used"] = SHIELD_BREAK
 	_samples["bumper_used"] = SHIELD_BREAK
+	_samples["boss_laugh"] = BOSS_LAUGH
+	_samples["boss_scream"] = BOSS_SCREAM
+	_samples["boss_crash"] = BOSS_EXPLOSION
+	_samples["boss_explosion"] = BOSS_EXPLOSION
 
 func start_run(initial_speed := 48.0) -> void:
 	set_suspended(false)
+	boss_music.stop()
 	_previous_speed = initial_speed
 	_motor_gain = 0.25 * 0.65
 	_sample_time = -1.0
@@ -54,6 +69,10 @@ func play_cue(stream: AudioStream) -> void:
 	cue.play()
 
 func effect(kind: String) -> void:
+	if kind == "boss_started":
+		_boss_music_gain = 0.0
+		boss_music.volume_db = -80.0
+		boss_music.play()
 	if kind == "bus_crash":
 		motor.stop()
 		rocket.stop()
@@ -68,10 +87,12 @@ func effect(kind: String) -> void:
 		play_cue(HORN)
 	elif _samples.has(kind) and _tones.playing:
 		var playback := _tones.get_stream_playback() as AudioStreamPlaybackPolyphonic
-		playback.play_stream(_samples[kind])
+		var gain_db := -5.0 if kind == "boss_explosion" else 0.0
+		var pitch := 1.19 if kind == "boss_explosion" else 1.0
+		playback.play_stream(_samples[kind], 0.0, gain_db, pitch)
 
 func set_suspended(suspended: bool) -> void:
-	for player in [motor, rocket, cue, _tones]:
+	for player in [motor, rocket, cue, _tones, boss_music]:
 		player.stream_paused = suspended
 
 func finish_run() -> void:
@@ -79,17 +100,20 @@ func finish_run() -> void:
 	motor.stop()
 	rocket.stop()
 	_tones.stop()
+	boss_music.stop()
 	if not _finish_cue_played:
 		play_cue(AIR_BRAKE)
 		_finish_cue_played = true
 
 func update_run(run, braking: bool, dt: float) -> void:
+	if boss_music.playing:
+		_mix_boss_track(run, dt)
 	if run.phase == "crashing":
 		if not _finish_cue_played and run.crash_progress >= run.CRASH_TOUCHDOWN:
 			play_cue(RAMP)
 			_finish_cue_played = true
 		return
-	if run.phase == "stopping":
+	if run.phase in ["stopping", "boss_outro"]:
 		_shutdown(run.stop_progress)
 		return
 	if run.rocket_remaining > 0 and not rocket.playing:
@@ -113,6 +137,20 @@ func update_run(run, braking: bool, dt: float) -> void:
 	motor.pitch_scale = lerpf(motor.pitch_scale, clampf(pitch, 0.76, 1.70), blend)
 	_motor_gain = lerpf(_motor_gain, target_gain, blend)
 	motor.volume_db = linear_to_db(MASTER_GAIN * _motor_gain)
+
+
+func _mix_boss_track(run, dt: float) -> void:
+	var target := 0.0
+	if run.boss != null:
+		if run.phase == "driving":
+			target = BOSS_MUSIC_GAIN if run.boss.entrance_progress >= 1.0 else BOSS_MUSIC_GAIN * 0.65
+		elif run.phase == "boss_outro":
+			target = BOSS_MUSIC_GAIN * 0.37 * (1.0 - run.boss.exit_progress)
+	_boss_music_gain = move_toward(_boss_music_gain, target, 0.60 * dt)
+	boss_music.volume_db = linear_to_db(maxf(0.0001, MASTER_GAIN * _boss_music_gain))
+	if is_zero_approx(_boss_music_gain) and target == 0.0:
+		boss_music.stop()
+
 
 func _shutdown(progress: float) -> void:
 	if _shutdown_pitch == 0.0:

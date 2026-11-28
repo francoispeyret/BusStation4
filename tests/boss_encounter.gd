@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
+const Taxi := preload("res://arcade/bosses/taxi.gd")
 const BOSS_LAP := Run.TAXI_BOSS_LAP
 const FRAME := 1.0 / 60.0
 
@@ -15,7 +16,7 @@ func _initialize() -> void:
 	_test_road_and_victory()
 	_test_hotdogs()
 	if not _failed:
-		print("Boss vérifié : arrivée au tour %d, boucle, dix impacts, protection, attaque et esquive." % BOSS_LAP)
+		print("Boss vérifié : arrivée au tour %d, invulnérabilité, dix impacts, crash et fin de course." % BOSS_LAP)
 	quit(1 if _failed else 0)
 
 
@@ -77,6 +78,12 @@ func _test_road_and_victory() -> void:
 		"L'entrée en Grande ville déclenche le combat avec dix points de vie.")
 	if _run.boss == null:
 		return
+	_check(_run.boss.entrance_progress == 0.0 and _run.objects.is_empty(),
+		"L'arrivée commence sur une chaussée libre.")
+	_drive_for(Taxi.LAUGH_AT + FRAME, 0.0)
+	_check(_events.count("boss_laugh") == 1 and _run.boss.entrance_progress < 1.0
+		and _run.boss.projectiles.is_empty(), "Le rire accompagne le drift avant les premiers tirs.")
+	_drive_for(Taxi.ENTRANCE_SECONDS - Taxi.LAUGH_AT, 0.0)
 	_check(_run.traffic.is_empty() and _run.objects.any(func(object): return object.type == "boss_bicycle"),
 		"Les premières marques apparaissent après avoir dégagé le trafic.")
 	_check(_run.biome_for_lap(BOSS_LAP + 18) == "city", "Le rendu anticipe une ville continue.")
@@ -88,6 +95,8 @@ func _test_road_and_victory() -> void:
 		"Le tour suivant prolonge la ville.")
 	_check(_run.objects.all(func(object): return object.type in ["boss_bicycle", "pothole", "ramp"]),
 		"Seuls les vélos blancs, nids-de-poule et tremplins restent sur la route.")
+	_run.boss._next_mark = INF
+	_run.boss._next_attack = INF
 
 	_run.objects.clear()
 	_place_marker()
@@ -100,7 +109,9 @@ func _test_road_and_victory() -> void:
 		and _run.boss.projectiles[0].kind == "bicycle" and _run.boss.health == 10,
 		"Un passage sur la marque lance un seul vélo avant l'impact.")
 	_drive_for(0.72, 0.0)
-	_check(_run.boss.health == 9 and _run.boss.invulnerability > 2.9, "Le premier impact protège le taxi trois secondes.")
+	_check(_run.boss.health == 9 and _run.boss.invulnerability > 9.9
+		and _run.boss.invulnerability <= 10.0, "Le premier impact protège le taxi dix secondes.")
+	_drive_for(8.5, 0.0)
 	_place_marker()
 	_drive_for(0.74, 0.0)
 	_check(_run.boss.health == 9 and _events.count("boss_hit") == 1,
@@ -114,13 +125,22 @@ func _test_road_and_victory() -> void:
 		_check(_run.boss.health == 10 - strike, "L'impact %d retire un point de vie." % strike)
 	_check(_events.count("boss_defeated") == 1 and not _run.boss.active and _run.boss.projectiles.is_empty(),
 		"Le dixième impact termine le combat et retire les projectiles.")
-	_check(_run.biome_for_lap(BOSS_LAP + 2) == "forest" and _run.biome_for_lap(BOSS_LAP + 3) == "city"
-		and _run.objects.all(func(object): return object.type != "boss_bicycle"),
-		"La route prévue et les objets ordinaires reviennent après la victoire.")
-	_run.road_z = Run.Road.z_for_lap(BOSS_LAP + 3) - 0.10
-	_drive_for(2.2, 0.0)
-	_check(_run.biome == "city" and _run.boss == null and _events.count("boss_started") == 1,
-		"Un taxi vaincu ne revient pas au cours de la même partie.")
+	_check(_run.phase == "boss_outro" and not _run.finished and _run.objects.is_empty()
+		and _run.biome_for_lap(_run.lap + 1) == "city", "La caméra reste dans la ville pour filmer le crash.")
+	var score := _run.score
+	var outro_road_z := _run.road_z
+	_run.end_run()
+	_drive_for(1.05, 0.0)
+	_check(not _run.finished and _run.boss.crash_progress == 0.0
+		and _events.count("boss_scream") == 1 and not _events.has("boss_crash"),
+		"Le taxi hurle pendant sa sortie de route, avant l'impact.")
+	_drive_for(1.65, 0.0)
+	_check(not _run.finished and _run.boss.crash_progress > 0.0 and _events.count("boss_crash") == 1
+		and _events.count("boss_explosion") >= 2, "Le choc déclenche l'effondrement et les explosions successives.")
+	_drive_for(2.3, 0.0)
+	_check(_run.finished and _run.boss.exit_progress == 1.0 and _run.boss.crash_progress == 1.0
+		and _events.count("boss_explosion") == 3 and _run.score == score and _run.road_z - outro_road_z <= 23.0,
+		"La course se termine après la destruction avec le score et la caméra préservés.")
 	_begin()
 	_check(_run.boss != null and _run.boss.health == 10, "Une nouvelle partie réinitialise le combat.")
 
@@ -129,6 +149,7 @@ func _test_hotdogs() -> void:
 	_begin()
 	if _run.boss == null:
 		return
+	_drive_for(Taxi.ENTRANCE_SECONDS + FRAME, 0.0)
 	_run.objects.clear()
 	_run.boss._next_mark = INF
 	_drive_for(2.3, 0.0)

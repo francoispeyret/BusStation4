@@ -403,6 +403,28 @@ func _test_exhaust(stage: Stage) -> void:
 	_check(not smoke.visible and smoke.multimesh.visible_instance_count == 0,
 		"Un autre bus n'hérite pas de la traînée des pots")
 
+func _test_boss_audio(sound: Audio) -> void:
+	var run := Run.new()
+	run.start(41)
+	sound.start_run()
+	run.event_happened.connect(sound.effect.unbind(1))
+	run.road_z = Run.Road.z_for_lap(Run.TAXI_BOSS_LAP) - 0.1
+	run.step(1.0 / 60.0, 0.0, false)
+	var track := sound.boss_music.stream as AudioStreamOggVorbis
+	_check(sound.boss_music.playing and track != null and track.loop and track.get_length() > 60.0,
+		"L'introduction lance la musique rétro en boucle.")
+	for kind in ["boss_laugh", "boss_scream", "boss_crash", "boss_explosion"]:
+		var wav: AudioStreamWAV = sound._samples[kind]
+		_check(not wav.data.is_empty() and wav.get_length() > 0.5, "Son de cinématique chargé pour " + kind)
+	sound.update_run(run, false, 1.0 / 60.0)
+	sound.set_suspended(true)
+	_check(sound.boss_music.stream_paused, "La pause suspend la musique de combat.")
+	sound.set_suspended(false)
+	run.end_run()
+	sound.update_run(run, false, 1.0)
+	_check(not sound.boss_music.playing, "La musique de combat s'arrête en quittant la rencontre.")
+
+
 func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
@@ -473,6 +495,7 @@ func _test() -> void:
 	_check(sound.motor.pitch_scale < initial_pitch, "Chute de régime à l'arrêt")
 	sound._shutdown(1)
 	_check(not sound.motor.playing and sound.cue.stream == Audio.AIR_BRAKE, "Frein pneumatique à l'immobilisation")
+	_test_boss_audio(sound)
 	sound.finish_run()
 	for node in [coach, fx, sound]:
 		node.queue_free()
