@@ -81,7 +81,7 @@ func _start(run: Run, scenario: Dictionary) -> void:
 
 
 func _check_route() -> void:
-	var run := Run.new()
+	var run := Run.new(true, false)
 	var possible_second := {}
 	for i in 128:
 		run.start(1640531527 * i)
@@ -89,7 +89,7 @@ func _check_route() -> void:
 	_compare("Premier tour des courses", run.biome_for_lap(1), "hills")
 	_compare("Changement de paysage au premier kilomètre", possible_second.has("hills"), false)
 	_compare("Les huit destinations du tour 2 sont accessibles", possible_second.size(), 8)
-	var spectator := Run.new()
+	var spectator := Run.new(true, false)
 	run.start(19)
 	spectator.start(19)
 	var eighth := spectator.biome_for_lap(8)

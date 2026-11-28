@@ -22,7 +22,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var data: Dictionary = JSON.parse_string("".join(output))
-	var run := Run.new()
+	var run := Run.new(true, false)
 	run.start(27)
 	run.set_route(data.ids)
 	for p in data.profile:

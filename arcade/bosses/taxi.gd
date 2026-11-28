@@ -2,6 +2,7 @@ extends "res://arcade/bosses/encounter.gd"
 ## Le taxi vise la position du bus au début de l'annonce. Le tir garde cette cible.
 
 const Road := preload("res://arcade/road.gd")
+const BIOME := "city"
 const BICYCLE := "boss_bicycle"
 const BIKE_SECONDS := 0.70
 const HOTDOG_SECONDS := 1.25
@@ -26,7 +27,7 @@ var _projectile_id := 0
 func _init() -> void:
 	id = "nyc_taxi"
 	title = "Taxi new-yorkais"
-	biome = "city"
+	biome = BIOME
 	instruction = "Passe sur les vélos blancs"
 	max_health = 10
 	z = TAXI_DISTANCE

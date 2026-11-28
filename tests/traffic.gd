@@ -19,7 +19,7 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _sample_traffic(seed_value: int) -> Array:
-	var run := Run.new()
+	var run := Run.new(true, false)
 	run.start(seed_value)
 	var seen := {}
 	var encounters := []

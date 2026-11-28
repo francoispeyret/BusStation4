@@ -158,6 +158,7 @@ func _test() -> void:
 	var temp := OS.get_temp_dir().path_join("bs4-stops-%d" % Time.get_ticks_usec())
 	DirAccess.make_dir_recursive_absolute(temp)
 	arcade = load("res://arcade.tscn").instantiate()
+	arcade.run = Run.new(true, false)
 	arcade.storage_dir = temp
 	root.add_child(arcade)
 	arcade.set_physics_process(false)

@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
+const BOSS_LAP := Run.TAXI_BOSS_LAP
 const FRAME := 1.0 / 60.0
 
 var _run := Run.new()
@@ -10,10 +11,11 @@ var _failed := false
 
 func _initialize() -> void:
 	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
+	_test_scheduled_arrival()
 	_test_road_and_victory()
 	_test_hotdogs()
 	if not _failed:
-		print("Boss vérifié : route, dix impacts, protection, attaque, esquive et redémarrage.")
+		print("Boss vérifié : arrivée au tour %d, boucle, dix impacts, protection, attaque et esquive." % BOSS_LAP)
 	quit(1 if _failed else 0)
 
 
@@ -25,9 +27,13 @@ func _check(condition: bool, message: String) -> void:
 
 func _begin() -> void:
 	_run.start(41)
-	_run.set_route(["hills", "city", "forest", "city"])
+	var route: Array[String] = []
+	route.resize(BOSS_LAP - 1)
+	route.fill("hills")
+	route.append_array(["city", "forest", "city"])
+	_run.set_route(route)
 	_events.clear()
-	_run.road_z = Run.Road.z_for_lap(2) - 0.10
+	_run.road_z = Run.Road.z_for_lap(BOSS_LAP) - 0.10
 	_run._traffic.add_vehicle("car", -1, 0.0, 40.0)
 	_drive_for(FRAME, 0.0)
 
@@ -43,6 +49,28 @@ func _place_marker() -> void:
 	_run._add_object(0.0, 0.8, "boss_bicycle")
 
 
+func _test_scheduled_arrival() -> void:
+	for seed_value in [19, 27, 41]:
+		_run.start(seed_value)
+		_check(_run.lap == 1 and _run.biome == "hills" and _run.boss == null,
+			"Le premier tour de la partie se déroule dans les Collines sans boss.")
+		_check(_run.biome_for_lap(BOSS_LAP) == "city", "La Grande ville est annoncée quels que soient les tirages.")
+	_events.clear()
+	var marker := Run.Road.z_for_lap(BOSS_LAP)
+	var arrived_early := false
+	for i in 7200 * (BOSS_LAP - 1):
+		_run.traffic.clear()
+		for object in _run.objects:
+			object.passed = true
+		_run.step(FRAME, 0.0, false)
+		if _run.road_z >= marker:
+			break
+		arrived_early = arrived_early or _run.boss != null
+	_check(not arrived_early, "Le taxi attend le franchissement de la borne du tour %d." % BOSS_LAP)
+	_check(_run.lap == BOSS_LAP and _run.biome == "city" and _run.boss != null and _events.count("boss_started") == 1,
+		"La course ordinaire déclenche le taxi au début du tour %d." % BOSS_LAP)
+
+
 func _test_road_and_victory() -> void:
 	_begin()
 	_check(_run.boss != null and _run.boss.health == 10 and _events.count("boss_started") == 1,
@@ -51,12 +79,12 @@ func _test_road_and_victory() -> void:
 		return
 	_check(_run.traffic.is_empty() and _run.objects.any(func(object): return object.type == "boss_bicycle"),
 		"Les premières marques apparaissent après avoir dégagé le trafic.")
-	_check(_run.biome_for_lap(20) == "city", "Le rendu anticipe une ville continue.")
-	_run.road_z = Run.Road.stop_z(2) - 50.0
+	_check(_run.biome_for_lap(BOSS_LAP + 18) == "city", "Le rendu anticipe une ville continue.")
+	_run.road_z = Run.Road.stop_z(BOSS_LAP) - 50.0
 	_check(not _run.can_request_stop(), "La course ne quitte pas le combat pour un arrêt.")
-	_run.road_z = Run.Road.z_for_lap(3) - 0.10
+	_run.road_z = Run.Road.z_for_lap(BOSS_LAP + 1) - 0.10
 	_drive_for(FRAME, 0.0)
-	_check(_run.lap == 3 and _run.biome == "city" and _run.biome_for_lap(3) == "city",
+	_check(_run.lap == BOSS_LAP + 1 and _run.biome == "city" and _run.biome_for_lap(BOSS_LAP + 1) == "city",
 		"Le tour suivant prolonge la ville.")
 	_check(_run.objects.all(func(object): return object.type in ["boss_bicycle", "pothole", "ramp"]),
 		"Seuls les vélos blancs, nids-de-poule et tremplins restent sur la route.")
@@ -86,10 +114,10 @@ func _test_road_and_victory() -> void:
 		_check(_run.boss.health == 10 - strike, "L'impact %d retire un point de vie." % strike)
 	_check(_events.count("boss_defeated") == 1 and not _run.boss.active and _run.boss.projectiles.is_empty(),
 		"Le dixième impact termine le combat et retire les projectiles.")
-	_check(_run.biome_for_lap(4) == "forest" and _run.biome_for_lap(5) == "city"
+	_check(_run.biome_for_lap(BOSS_LAP + 2) == "forest" and _run.biome_for_lap(BOSS_LAP + 3) == "city"
 		and _run.objects.all(func(object): return object.type != "boss_bicycle"),
 		"La route prévue et les objets ordinaires reviennent après la victoire.")
-	_run.road_z = Run.Road.z_for_lap(5) - 0.10
+	_run.road_z = Run.Road.z_for_lap(BOSS_LAP + 3) - 0.10
 	_drive_for(2.2, 0.0)
 	_check(_run.biome == "city" and _run.boss == null and _events.count("boss_started") == 1,
 		"Un taxi vaincu ne revient pas au cours de la même partie.")

@@ -7,7 +7,8 @@ signal event_happened(kind: String, points: int)
 const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
-const BOSSES_BY_BIOME := {"city": preload("res://arcade/bosses/taxi.gd")}
+const TAXI_BOSS_LAP := 2
+const BOSS_SCHEDULE := {TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd")}
 const BOSS_OUTRO_SECONDS := 2.0
 const LANE_WIDTH := Road.LANE_WIDTH
 const MAX_HEALTH := 3.0
@@ -126,7 +127,6 @@ var flat := false
 
 var _road_items := true
 var _bosses_enabled := true
-var _defeated_bosses: Dictionary[String, bool] = {}
 var _random_state := 0
 var _scenery_seed := 0
 var _scenery_state := 0
@@ -191,7 +191,6 @@ func start(seed_value: int, cinematic := false) -> void:
 	_scenery_state = _scenery_seed
 	_lap_biomes = ["hills"]
 	boss = null
-	_defeated_bosses.clear()
 	phase = "starting" if cinematic else "driving"
 	intro_progress = 0.0 if cinematic else 1.0
 	stop_progress = 0.0
@@ -263,6 +262,9 @@ func biome_for_lap(number: int) -> String:
 			# Redistribuer un second « Collines » avec la fraction du même tirage.
 			index = 1 + floori(pick * (BIOMES.size() - 1))
 		_lap_biomes.append(BIOMES[index])
+	var encounter := _boss_for_lap(number)
+	if encounter != null:
+		return encounter.BIOME
 	return _lap_biomes[maxi(1, number) - 1]
 
 
@@ -594,7 +596,6 @@ func _advance(dt: float) -> void:
 	if _boss_active():
 		boss.advance(self, dt)
 		if not boss.active:
-			_defeated_bosses[boss.biome] = true
 			_resume_road_after_boss()
 			sequence += 1
 	_update_course(travel)
@@ -624,8 +625,9 @@ func _update_course(travel: float) -> void:
 		biome = biome_for_lap(lap)
 		period = PERIODS[(lap - 1) % PERIODS.size()]
 		_reward("lap", 250)
-	if _bosses_enabled and boss == null and phase == "driving":
-		_try_begin_boss()
+		var encounter := _boss_for_lap(lap)
+		if encounter != null and not _boss_active() and phase == "driving":
+			_begin_boss(encounter)
 	_check_objects(travel)
 	var ahead := 210.0
 	if not snowplow.is_empty():
@@ -638,10 +640,11 @@ func _boss_active() -> bool:
 	return boss != null and boss.active
 
 
-func _try_begin_boss() -> void:
-	var definition: Script = BOSSES_BY_BIOME.get(biome)
-	if definition == null or _defeated_bosses.has(biome):
-		return
+func _boss_for_lap(number: int) -> Script:
+	return BOSS_SCHEDULE.get(number) if _bosses_enabled else null
+
+
+func _begin_boss(definition: Script) -> void:
 	boss = definition.new()
 	boss.begin(self)
 	objects.clear()
