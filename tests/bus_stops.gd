@@ -45,6 +45,34 @@ func _drive_to(z: float) -> void:
 	_check(run.road_z >= z, "Le bus atteint %.1f m" % z)
 
 
+func _check_platform(lap: int, section: Section) -> void:
+	var stop := section.bus_stop
+	var deck := stop.get_node_or_null("Platform") as MeshInstance3D
+	_check(deck != null, "Le quai est présent au tour %d" % lap)
+	if not deck:
+		return
+	var rows := {}
+	var edge_error := 0.0
+	var top := -INF
+	var side := run.stop_side(lap)
+	for vertex: Vector3 in deck.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var point := deck.global_transform * vertex
+		var along := run.road_z - point.z
+		var offset := side * (point.x - Road.road_x(along)) - Road.STOP_LANE * Road.LANE_WIDTH
+		rows[roundi(point.z * 1000)] = true
+		edge_error = maxf(edge_error, minf(absf(offset - 1.6), absf(offset - 5.2)))
+		top = maxf(top, point.y)
+	_check(rows.size() > 2 and edge_error < 0.001, "Les bords du quai suivent le virage au tour %d" % lap)
+	_check(is_equal_approx(top, stop.CURB_HEIGHT), "Le quai conserve sa hauteur avant la projection")
+	var road_paint := section.mesh.surface_get_material(0) as ShaderMaterial
+	for part in stop.get_children():
+		if part is MeshInstance3D:
+			var paint := part.material_override as ShaderMaterial
+			_check(paint != null and paint.shader == road_paint.shader
+				and paint.get_shader_parameter("curvature") == road_paint.get_shader_parameter("curvature"),
+				"Le quai, l'abri et les voyageurs se courbent comme la route")
+
+
 func _serve(lap: int, key: Key) -> void:
 	var z := Road.stop_z(lap)
 	_drive_to(z - (20.05 if lap == 1 else 70.0))
@@ -56,6 +84,7 @@ func _serve(lap: int, key: Key) -> void:
 	_check(platform != null and platform.passengers.size() == count, "Les %d voyageurs attendent au tour %d" % [count, lap])
 	if failed:
 		return
+	_check_platform(lap, section)
 	for passenger: MeshInstance3D in platform.passengers:
 		_check(passenger.is_visible_in_tree(), "Voyageur visible à l’approche")
 	var side := run.stop_side(lap)
