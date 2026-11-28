@@ -12,6 +12,7 @@ const VERGE := {"hills":Color("#a4af62"), "village":Color("#d4c4ab"), "forest":C
 const SHOULDER := {"village":6.0, "bridge":4.33, "city":6.90, "snow":1.16}
 const ASPHALT := {"bridge":Color("#66737a"), "city":Color("#50545e"), "snow":Color("#66737c")}
 const SKYLINE := ["hills", "village", "forest", "snow"]
+const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
 
 static func lap_at(z: float) -> int:
 	return 1 + floori(Road.progress_at(z))
@@ -125,8 +126,15 @@ static func skyline_scale(z: float, run) -> float:
 	var blend := 0.5 + 0.5 * smoothstep(0, 75, dist)
 	return blend if active else 1.0 - blend
 
-static func ground_bend(point: Vector3, camera: Camera3D) -> float:
+static func _bend_offset(point: Vector3, camera: Camera3D) -> Vector3:
 	var ahead := -camera.global_basis.z
-	var distance := Vector2(ahead.x, ahead.z).normalized().dot(Vector2(point.x - camera.global_position.x, point.z - camera.global_position.z))
-	var beyond := maxf(0.0, distance - 24.0)
-	return -0.00095 * beyond * beyond
+	ahead.y = 0.0
+	ahead = ahead.normalized()
+	var depth := ahead.dot(point - camera.global_position)
+	return ahead * maxf(0.0, depth - 24.0)
+
+static func ground_bend(point: Vector3, camera: Camera3D) -> float:
+	return -GROUND_CURVATURE * _bend_offset(point, camera).length_squared()
+
+static func ground_bend_gradient(point: Vector3, camera: Camera3D) -> Vector3:
+	return -2.0 * GROUND_CURVATURE * _bend_offset(point, camera)

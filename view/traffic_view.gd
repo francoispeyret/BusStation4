@@ -52,8 +52,14 @@ func render_run(run, camera: Camera3D, night: float) -> void:
 		var ground := Biomes.height_at(offset, z, run) if absf(offset) > Road.DRIVABLE_HALF_WIDTH else 0.0
 		node.position = Vector3(Road.road_x(z) + offset, ground + vehicle.get("height", 0.0), -vehicle.z)
 		node.position.y += Biomes.ground_bend(node.position, camera)
-		var yaw := -atan(Road.road_slope(z)) - float(vehicle.get("yaw", 0.0))
-		node.rotation = Vector3(vehicle.get("pitch", 0.0), yaw + (PI if vehicle.direction < 0 else 0.0), vehicle.get("roll", 0.0))
+		var forward := Vector3(Road.road_slope(z), 0, -1)
+		forward = forward.rotated(Vector3.UP, -float(vehicle.get("yaw", 0.0))) * float(vehicle.direction)
+		# La pente dans le sens de marche donne la tangente 3D de la voie.
+		var gradient := Biomes.ground_bend_gradient(node.position, camera)
+		forward.y = gradient.dot(forward)
+		var road_frame := Basis.looking_at(forward, Vector3.UP - gradient)
+		var tilt := Vector3(vehicle.get("pitch", 0.0), 0.0, vehicle.get("roll", 0.0))
+		node.quaternion = road_frame.get_rotation_quaternion() * Quaternion.from_euler(tilt)
 		var light: SpotLight3D = node.get_node("Headlights")
 		# Un seul faisceau par paire de phares, limité au voisinage de la caméra.
 		light.light_energy = 2.4 * night

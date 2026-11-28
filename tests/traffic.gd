@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
+const Terrain := preload("res://view/biomes/terrain.gd")
 const FRAME := 1.0 / 60.0
 var failed := false
 
@@ -120,6 +121,47 @@ func _test_cruise_speed() -> void:
 			"Vitesse de croisière avec %.2f cœurs : %.3f km/h attendus" % [hearts, expected])
 
 
+func _lane_point(run: Run, lane: float, z: float, camera: Camera3D) -> Vector3:
+	var point := Vector3(Run.Road.road_x(run.road_z + z) + lane * Run.LANE_WIDTH, 0, -z)
+	point.y = Terrain.ground_bend(point, camera)
+	return point
+
+
+func _test_road_alignment(run: Run, traffic, camera: Camera3D) -> void:
+	# Une caméra de biais par rapport aux voies crée aussi une pente transversale.
+	camera.position = Vector3(Run.Road.road_x(run.road_z), 5.0, 0.0)
+	camera.look_at(camera.position + Vector3(0.36, -0.12, -1.0))
+	for z: float in [8.0, 24.0, 150.0]:
+		for vehicle in run.traffic:
+			vehicle.z = z
+		traffic.render_run(run, camera, 0.0)
+		for vehicle in run.traffic:
+			var node: Node3D = traffic._vehicles[vehicle.id]
+			var front := _lane_point(run, vehicle.lane, z + 0.5, camera)
+			var rear := _lane_point(run, vehicle.lane, z - 0.5, camera)
+			var right := _lane_point(run, vehicle.lane + 0.1, z, camera)
+			var left := _lane_point(run, vehicle.lane - 0.1, z, camera)
+			var forward := rear.direction_to(front)
+			var up := (right - left).cross(forward).normalized()
+			var label := "La voiture" if vehicle.type == "car" else "Le bus"
+			_check((-node.basis.z).angle_to(forward * float(vehicle.direction)) < 0.005,
+				"%s suit la tangente de sa voie à %.0f m" % [label, z])
+			_check(node.basis.y.angle_to(up) < 0.005,
+				"%s garde ses roues dans le plan de la chaussée à %.0f m" % [label, z])
+
+	var car: Dictionary = run.traffic[0]
+	car.z = 8.0
+	car.yaw = 0.27
+	car.pitch = -0.13
+	car.roll = 0.31
+	traffic.render_run(run, camera, 0.0)
+	var model: Node3D = traffic._vehicles[car.id]
+	var yaw := -atan(Run.Road.road_slope(run.road_z + car.z)) - float(car.yaw)
+	var impact := Basis.from_euler(Vector3(car.pitch, yaw, car.roll))
+	_check(model.basis.orthonormalized().is_equal_approx(impact),
+		"Au voisinage du joueur le véhicule conserve sa rotation d’accrochage")
+
+
 func _test_scene() -> void:
 	var temp := OS.get_temp_dir().path_join("bs4-traffic-%d" % Time.get_ticks_usec())
 	DirAccess.make_dir_recursive_absolute(temp)
@@ -151,6 +193,7 @@ func _test_scene() -> void:
 	_check(head.emission_energy_multiplier > 0 and tail.emission_energy_multiplier > 0,
 		"Les feux avant et arrière s’allument la nuit")
 	_check(front_beam.visible and front_beam.light_energy > 0, "Les phares du bus éclairent la chaussée la nuit")
+	_test_road_alignment(run, road._traffic, road._stage.camera)
 	run.start(27)
 	run._traffic.add_vehicle("bus", -1, run.lane_x, 11.0)
 	run.speed = Run.ROCKET_SPEED
