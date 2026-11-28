@@ -142,23 +142,26 @@ func _test_snowplow() -> void:
 	var run := _quiet_run()
 	_collect(run, "spring")
 	var cone := _place(run, "cone", 18.0)
-	var ramp := _place(run, "ramp", 299.0)
-	var outside := _place(run, "barrier", 302.0)
+	var ramp := _place(run, "ramp", 149.0)
+	var outside := _place(run, "barrier", 152.0)
 	var car := run._traffic.add_vehicle("car", -1, 1.0, 33.0)
 	_collect(run, "snowflake")
-	_check(run.active_bonus.is_empty() and is_equal_approx(run.snowplow.end_z - run.snowplow.z, 300.0),
-		"Le flocon annule le ressort et dégage 300 m")
+	_check(run.active_bonus.is_empty() and is_equal_approx(run.snowplow.end_z - run.snowplow.z, 150.0)
+		and is_equal_approx(run.snowplow.duration, 3.0), "Le flocon annule le ressort et dégage 150 m à 180 km/h")
 	_check(not cone in run.objects and not ramp in run.objects and outside in run.objects and not car in run.traffic
 		and run.snowplow.objects.size() == 2 and run.snowplow.traffic.size() == 1,
 		"Le chasse-neige retire les objets et véhicules de la distance annoncée")
 	var entering := run._traffic.add_vehicle("bus", 1, 1.0, -0.1)
-	var time_before := run.time
 	run.step(0.2, 0.0, false)
 	_check(not entering in run.traffic and run.snowplow.traffic.size() == 2,
 		"Le trafic entrant dans la portion dégagée est aussi retiré")
 	var debris := Snowplow.displaced(run, run.snowplow.objects, false)
-	_check(debris.size() == 2 and debris[0].get("height", 0.0) > 0.0 and not is_equal_approx(debris[0].lane, cone.lane)
-		and run.time > time_before, "Le premier obstacle est projeté quand la lame l’atteint")
+	_check(debris.size() == 2 and debris[0].get("height", 0.0) == 0.0,
+		"Le cône à 18 m reste au sol après 10 m de passage du chasse-neige")
+	run.step(0.2, 0.0, false)
+	debris = Snowplow.displaced(run, run.snowplow.objects, false)
+	_check(debris.size() == 2 and debris[0].get("height", 0.0) > 0.0 and not is_equal_approx(debris[0].lane, cone.lane),
+		"Le premier obstacle est projeté quand la lame l’atteint")
 	run.start(27)
 	_check(run.snowplow.is_empty(), "Une nouvelle course réinitialise le chasse-neige")
 
@@ -205,7 +208,12 @@ func _test_scene() -> void:
 	_collect(run, "snowflake")
 	road.render_run(run)
 	_check(road._snowplow.visible and road._visible_props.has(barrier.id), "Le camion et l’obstacle à projeter sont rendus ensemble")
+	var initial_truck_z: float = run.road_z - road._snowplow.position.z
 	run.step(0.2, 0.0, false)
+	road.render_run(run)
+	var truck_z: float = run.road_z - road._snowplow.position.z
+	_check(is_equal_approx(truck_z - initial_truck_z, 10.0), "Le camion parcourt 10 m en 0,2 s")
+	run.step(0.1, 0.0, false)
 	road.render_run(run)
 	_check(road._visible_props.has(barrier.id) and road._visible_props[barrier.id].position.y > 0.0,
 		"La vue met en l’air l’objet dégagé par le chasse-neige")

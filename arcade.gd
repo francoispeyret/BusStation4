@@ -20,7 +20,8 @@ const MESSAGES := {
 	"radar_clear": "Radar · Vitesse respectée", "speeding": "Radar · Excès de vitesse",
 	"rockfall": "Éboulis · −½ cœur",
 	"spring": "Ressort activé", "spring_jump": "Saut avec ressort !",
-	"shock_absorber": "Amortisseur activé", "snowflake": "Chasse-neige · 300 m dégagés",
+	"shock_absorber": "Amortisseur activé",
+	"snowflake": "Chasse-neige · %d m dégagés" % roundi(Run.SNOWPLOW_METRES),
 	"ghost": "Fantôme activé", "bumper": "Pare-choc équipé · +1 cœur de protection",
 	"bumper_used": "Pare-choc détruit",
 }
