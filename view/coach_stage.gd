@@ -144,7 +144,7 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 
 func render_run(run, showroom := false) -> void:
 	_showroom = showroom
-	if showroom and not reduced_motion:
+	if showroom and not reduced_motion and not (_requested_locked or _displayed_locked):
 		var fade_step := minf(get_physics_process_delta_time(), 0.1) / 0.2
 		_displayed_alpha = move_toward(_displayed_alpha, 0.0 if coach_id != _requested else 1.0, fade_step)
 		if _displayed_alpha <= 0 and coach_id != _requested:
@@ -153,7 +153,7 @@ func render_run(run, showroom := false) -> void:
 		if _requested != coach_id:
 			_mount(_requested)
 		_displayed_alpha = 1.0
-	var locked := showroom and (_requested_locked or _displayed_locked)
+	var locked := showroom and _displayed_locked
 	for part in _coach_parts:
 		var silhouette_applied := part.get_surface_override_material(0) == _silhouette
 		if silhouette_applied == locked:
@@ -171,8 +171,6 @@ func render_run(run, showroom := false) -> void:
 		var frequency := 0.5 if reduced_motion else 2.5
 		opacity *= 1.0 - (0.32 if reduced_motion else 0.74) * pow(sin(PI * frequency * run.rocket_grace), 2)
 	var transparency := BaseMaterial3D.TRANSPARENCY_ALPHA if bonus == "ghost" else BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
-	if locked:
-		_silhouette.set_shader_parameter("opacity", opacity)
 	for paint: StandardMaterial3D in paints.values():
 		if paint.transparency != transparency:
 			paint.transparency = transparency
