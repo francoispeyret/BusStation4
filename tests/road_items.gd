@@ -112,6 +112,7 @@ func _test_pickups() -> void:
 	_run.step(FRAME, 0.0, false)
 	_check(not _run.shield_active and _run.health == 0.5 and _run.phase == "driving" and _events.back() == ["shield_used", 0],
 		"Le bouclier absorbe aussi un choc de bus qui aurait terminé la course")
+	_check(_run.combo_tenths == 11, "Le bouclier préserve le combo avec les cœurs")
 	_spawn("shield", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
 	_run._traffic.add_vehicle("car", 1, _run.lane_x, 1.0)
@@ -188,7 +189,7 @@ func _test_combo() -> void:
 		"Chaque obstacle compte une fois et les mètres gardent leur valeur")
 	_spawn("cone", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
-	_check(_run.combo_tenths == 12 and _events.back() == ["cone", 0], "Un choc conserve le combo")
+	_check(_run.combo_tenths == 12 and _events.back() == ["cone", 0], "Un cône sans perte de vie préserve le combo")
 
 	_run.distance = 250.0
 	_run.speed = 90.0
@@ -201,8 +202,68 @@ func _test_combo() -> void:
 	_run.step(FRAME, 0.0, false)
 	_check(_run.rocket_remaining > 0.0 and _run.combo_tenths == 13 and _events.back() == ["rocket", 0],
 		"La fusée fait monter le combo au ramassage")
+	_run.rocket_remaining = 0.0
+	_run._shoulder_metres = 8.0
+	var earned_points := _run.score - floori(_run.distance)
+	_spawn("barrier", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_check(_run.health == 2.75 and _run.combo_tenths == 10 and _run._shoulder_metres == 0.0
+		and _run.score - floori(_run.distance) == earned_points, "Un dégât réinitialise le combo et préserve les points acquis")
+	_spawn("ticket", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_check(_run.combo_tenths == 11 and _events.back() == ["ticket", 132], "Le premier bonus après un choc repart de ×1,0")
 	_reset()
 	_check(_run.combo_tenths == 10 and _run.score == 0, "Une nouvelle course repart à ×1,0")
+
+
+func _drive_until_distance(target: float) -> void:
+	for tick in 600:
+		if _run.distance >= target:
+			return
+		_run.step(FRAME, 0.0, false)
+	_check(false, "Le bus atteint %.1f mètres" % target)
+
+
+func _test_shoulder_combo() -> void:
+	_reset()
+	_run._next_wave = INF
+	_run._traffic._next_spawn = INF
+	_run.combo_tenths = 13
+	_run.lane_x = 1.7
+	_drive_until_distance(6.0)
+	_check(_run.shoulder_contact > 0.0 and _run.combo_tenths == 13, "Six mètres sur l’accotement ne suffisent pas")
+
+	_run.lane_x = 0.0
+	_run.world_heading = atan(Run.road_slope(_run.road_z))
+	_drive_until_distance(_run.distance + 12.0)
+	_check(_run.shoulder_contact == 0.0 and _run.combo_tenths == 13, "Les mètres sur la chaussée ne sont pas comptés")
+
+	_run.lane_x = 1.7
+	_run.world_heading = atan(Run.road_slope(_run.road_z))
+	_drive_until_distance(_run.distance + 5.0)
+	_check(_run.combo_tenths == 12 and _run.score == floori(_run.distance),
+		"Les mètres d’accotement se cumulent et retirent un dixième sans toucher au score")
+	_drive_until_distance(_run.distance + 33.0)
+	_check(_run.combo_tenths == 10, "Le combo s’arrête à ×1,0 après plusieurs tranches de dix mètres")
+
+	_reset()
+	_run.combo_tenths = 12
+	_run._shoulder_metres = 9.9
+	_run.lane_x = 1.1
+	_run.world_heading = atan(Run.road_slope(_run.road_z)) + 0.22
+	_run.step(FRAME, 0.0, false)
+	_check(_run.shoulder_contact > 0.0 and _run.shoulder_contact < 0.25
+		and _run.rear_wheels.all(func(wheel: Dictionary) -> bool: return wheel.contact == 0.0)
+		and _run.combo_tenths == 11, "Un seul pneu avant qui mord sur l’accotement suffit")
+
+	_reset()
+	_run.lane_x = 1.7
+	_run.speed = Run.ROCKET_SPEED - Run.RAMP_KICK
+	_run.rocket_remaining = 100.0
+	_run._take_off()
+	_drive_until_distance(20.0)
+	_check(_run.jump_height > 0.0 and _run.shoulder_contact == 0.0 and _run.combo_tenths == 11,
+		"Vingt mètres au-dessus de l’accotement ne coûtent aucun dixième")
 
 
 func _test_scene() -> void:
@@ -295,6 +356,7 @@ func _test() -> void:
 	_test_radar()
 	_test_rockfall()
 	_test_combo()
+	_test_shoulder_combo()
 	await _test_scene()
 	if not _failed:
 		print("Objets de route, contacts et HUD vérifiés.")

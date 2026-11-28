@@ -33,6 +33,7 @@ const RADAR_HALF_WIDTH := 1.50
 const ROCKFALL_HEIGHT := 1.12
 const SHIELD_BREAK_SECONDS := 0.62
 const BASE_COMBO_TENTHS := 10
+const SHOULDER_COMBO_METRES := 10.0
 const LANES := [-1, 0, 1]
 const HAZARDS := ["cone", "barrier", "oil", "pothole"]
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
@@ -119,6 +120,7 @@ var _next_ramp := 0.0
 var _next_rocket := 0.0
 var _object_id := 0
 var _bonus := 0
+var _shoulder_metres := 0.0
 var _input := 0.0
 var _slide_direction := 1.0
 var _jump_entry_speed := 0.0
@@ -191,6 +193,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	slip = 0.0
 	flat = false
 	_bonus = 0
+	_shoulder_metres = 0.0
 	_wave = 0
 	_object_id = 0
 	_input = 0.0
@@ -311,7 +314,7 @@ func _hit_traffic(kind: String, side: float) -> void:
 	if kind == "bus":
 		if _consume_shield():
 			return
-		health = maxf(0.0, health - 1.0)
+		_take_damage(1.0)
 		if health > 0.0:
 			hit = 0.65
 			_event("bus_hit")
@@ -329,12 +332,18 @@ func _hit_traffic(kind: String, side: float) -> void:
 	if rocket_remaining <= 0.0 and rocket_grace <= 0.0:
 		if _consume_shield():
 			return
-		health = maxf(0.0, health - 0.5)
+		_take_damage(0.5)
 		hit = 0.65
 		boost = 0.0
 	_event("car_hit")
 	if health == 0:
 		end_run()
+
+
+func _take_damage(hearts: float) -> void:
+	health = maxf(0.0, health - hearts)
+	combo_tenths = BASE_COMBO_TENTHS
+	_shoulder_metres = 0.0
 
 
 func _advance_clock(dt: float) -> void:
@@ -513,7 +522,18 @@ func _advance(dt: float) -> void:
 				_jump_entry_speed = speed
 	_advance_jump(dt)
 	_update_wheel_contact()
+	_apply_shoulder_penalty(path)
 	_update_course(travel)
+
+
+func _apply_shoulder_penalty(travelled_metres: float) -> void:
+	if shoulder_contact <= 0.0:
+		return
+	_shoulder_metres += travelled_metres
+	if _shoulder_metres >= SHOULDER_COMBO_METRES:
+		var penalties := floori(_shoulder_metres / SHOULDER_COMBO_METRES)
+		_shoulder_metres -= penalties * SHOULDER_COMBO_METRES
+		combo_tenths = maxi(BASE_COMBO_TENTHS, combo_tenths - penalties)
 
 
 func _update_course(travel: float) -> void:
@@ -770,7 +790,7 @@ func _encounter(type: String) -> void:
 		"barrier", "pothole", "rockfall":
 			if rocket_remaining > 0.0 or rocket_grace > 0.0 or _consume_shield():
 				return
-			health = maxf(0.0, health - (0.5 if type == "rockfall" else 0.25))
+			_take_damage(0.5 if type == "rockfall" else 0.25)
 			if type == "pothole":
 				flat = true
 			else:

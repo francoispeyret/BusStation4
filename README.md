@@ -21,7 +21,7 @@ Avant le panneau du tour suivant, un arrêt de bus vous attend à gauche ou à d
 
 Les tickets jaunes rapportent **120 points de base**. Le bouclier turquoise vaut **50 points de base** et se déploie devant le bus au ramassage. Il reste en place jusqu’au premier choc qui coûterait des cœurs, absorbe ce choc et se brise. Dans la voie du radar, passez à **65 km/h maximum** pour gagner **80 points de base** ou perdez **100 points** si vous roulez plus vite. Les éboulis coûtent **un demi-cœur**. Changez de voie ou franchissez-les en sautant.
 
-Le **combo** commence à **×1,0**. Chaque obstacle esquivé et chaque bonus réussi ajoute **0,1** au multiplicateur avant le calcul des points. Les mètres parcourus valent toujours un point chacun et les amendes gardent leur barème. Le combo se conserve jusqu’à la fin de la course.
+Le **combo** commence à **×1,0**. Chaque obstacle esquivé et chaque bonus réussi ajoute **0,1** au multiplicateur avant le calcul des points. Les mètres parcourus valent toujours un point chacun et les amendes gardent leur barème. Une perte de vie ramène le combo à **×1,0**. En conduite, chaque tranche de **10 m cumulés** avec au moins une roue sur l’accotement retire **0,1** au multiplicateur, jusqu’au plancher de **×1,0**.
 
 Ouvrez [project.godot](project.godot) dans **Godot 4.7** et appuyez sur **F5**. [Versions téléchargeables](https://github.com/francoispeyret/BusStation4/releases)
 
