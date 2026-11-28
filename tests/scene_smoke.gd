@@ -3,6 +3,7 @@ extends SceneTree
 
 const Store := preload("res://ui/cabinet_store.gd")
 const CoachStage := preload("res://view/coach_stage.gd")
+const Combo := preload("res://ui/combo.gd")
 const Run := preload("res://arcade/run.gd")
 
 var failed := false
@@ -96,10 +97,18 @@ func _check_resize(menu: Control) -> void:
 
 func _check_hud_layout(arcade: Node) -> void:
 	var notice: Label = arcade.get_node("%Notice")
-	var combo: Control = arcade.get_node("%Combo")
+	var combo: Combo = arcade.get_node("%Combo")
 	var route: Control = arcade.get_node("%Tour").get_parent().get_parent()
+	var fire := combo._fire_image
+	var combo_before: int = arcade.run.combo_tenths
+	var margin_before := combo.get_theme_constant("margin_top")
 	notice.push_notice(arcade.MESSAGES["rocket"], "rocket")
+	arcade.run.combo_tenths = 29
 	arcade._refresh_hud(arcade.run, 0.0)
+	var regular_scale := fire.scale.y
+	arcade.run.combo_tenths = 30
+	arcade._refresh_hud(arcade.run, 0.0)
+	_check(fire.visible and fire.scale.y > regular_scale * 1.75, "Les flammes grandissent dès ×3,0")
 	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(660, 720)]:
 		root.size = window_size
 		await process_frame
@@ -109,9 +118,12 @@ func _check_hud_layout(arcade: Node) -> void:
 		var left: Rect2 = arcade.get_node("%DriverControls/Buttons/Left").get_global_rect()
 		var combo_rect := combo.get_global_rect()
 		var route_rect := route.get_global_rect()
+		var fire_rect := fire.get_global_transform() * fire.get_rect()
 		_check(combo.is_visible_in_tree() and hud.encloses(combo_rect) and not combo_rect.intersects(speed)
 			and is_equal_approx(combo_rect.position.x, route_rect.position.x)
 			and combo_rect.position.y >= route_rect.end.y, "Combo sous les statistiques à %s" % window_size)
+		_check(hud.encloses(fire_rect) and fire_rect.position.y >= route_rect.end.y and not fire_rect.intersects(speed),
+			"Les flammes du combo laissent les statistiques et le compteur dégagés à %s" % window_size)
 		_check(hud.encloses(message) and message.position.y >= hud.size.y * 0.8 and
 			is_equal_approx(message.get_center().x, hud.get_center().x), "Notification centrée en bas à %s" % window_size)
 		_check(hud.encloses(speed) and speed.get_center().x < hud.size.x * 0.25 and
@@ -123,6 +135,9 @@ func _check_hud_layout(arcade: Node) -> void:
 		_check(fps.is_visible_in_tree() and fps.text.ends_with(" FPS") and hud.encloses(fps_rect) and
 			not right.intersects(fps_rect) and not message.intersects(fps_rect), "FPS lisibles hors des commandes à %s" % window_size)
 	notice.reset_notices()
+	arcade.run.combo_tenths = combo_before
+	arcade._refresh_hud(arcade.run, 0.0)
+	_check(combo.get_theme_constant("margin_top") == margin_before, "Le combo retrouve sa disposition de départ")
 
 func _check_updates(arcade: Node) -> void:
 	var opener: Button = arcade.get_node("%Updates")
