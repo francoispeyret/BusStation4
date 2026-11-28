@@ -3,8 +3,8 @@ extends MarginContainer
 const TrailShader := preload("res://ui/combo_trail.gdshader")
 const BASE_COLOR := Color(1.0, 0.98, 0.93)
 const LONGEST_TRAIL_TENTHS := 50
-const MIN_TRAIL_LENGTH := 72.0
-const MAX_TRAIL_LENGTH := 344.0
+const MIN_TRAIL_LENGTH := 36.0
+const MAX_TRAIL_LENGTH := 172.0
 const GAIN_DURATION := 0.60
 const GAIN_INK := Color("#ffe1a4")
 const GAIN_OUTLINE := Color("#14262c")
