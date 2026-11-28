@@ -205,6 +205,26 @@ func _check_articulation(stage: CoachStage, body: MeshInstance3D) -> void:
 	relative = stage.coach.global_transform.affine_inverse() * trailer.global_transform
 	_check(relative.is_equal_approx(Transform3D.IDENTITY), "Les deux caisses se réalignent au nouveau départ")
 
+func _check_neon(stage: CoachStage) -> void:
+	var paint := stage._decorative_paint
+	_check(paint != null, "Les bandes du Néon Disco ont leur éclairage")
+	if paint == null:
+		return
+	var run := Run.new()
+	run.start(27)
+	run.time = 2.0
+	stage.reduced_motion = false
+	stage.render_run(run)
+	var first: float = paint.get_shader_parameter("hue_shift")
+	run.time += 1.0
+	stage.render_run(run)
+	_check(first > 0.0 and float(paint.get_shader_parameter("hue_shift")) > first,
+		"L'arc-en-ciel suit le temps de course")
+	stage.reduced_motion = true
+	stage.render_run(run)
+	_check(is_zero_approx(float(paint.get_shader_parameter("hue_shift"))),
+		"Les animations réduites figent l'arc-en-ciel")
+
 func _check_fleet(arcade: Node) -> void:
 	var fleet: Array = arcade.fleet
 	var coach: Label = arcade.get_node("%Coach")
@@ -214,6 +234,8 @@ func _check_fleet(arcade: Node) -> void:
 	reduced_motion.button_pressed = true
 	_check(fleet.size() == Store.COACHES.size(), "Chaque bus du garage est sélectionnable")
 	_check("mue" in Store.COACHES and "bloc" in Store.COACHES, "Les deux bus de récupération figurent au garage")
+	for id in ["dragon", "licorne", "neon", "dragster", "militaire", "crs", "pompier"]:
+		_check(id in Store.COACHES, "La variante %s figure au garage" % id)
 	var current := 0
 	for direction in [1, -1]:
 		var step_button: Button = arcade.get_node("%Next" if direction == 1 else "%Previous")
@@ -236,6 +258,12 @@ func _check_fleet(arcade: Node) -> void:
 								"Roues en acier de " + spec.name)
 				if spec.id == "mue":
 					_check_articulation(stage, body)
+				elif spec.id == "neon":
+					_check_neon(stage)
+				elif spec.id == "dragster":
+					var wheels: Array = spec.wheels
+					_check(wheels[0].radius > wheels[1].radius and wheels[1].front,
+						"Le dragster a de grands pneus arrière et un essieu avant directeur")
 			step_button.pressed.emit()
 			current = posmod(current + direction, fleet.size())
 	_check(coach.text == fleet[0].name and counter.text == "1 / %d" % fleet.size(), "Retour au premier bus")

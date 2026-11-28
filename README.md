@@ -1,6 +1,6 @@
 <img src="assets/busstation4-title.png" alt="Bus Station 4" width="420">
 
-Un jeu de conduite arcade en 3D. Douze bus, neuf paysages et trois cœurs pour battre votre record.
+Un jeu de conduite arcade en 3D. Dix-neuf bus, neuf paysages et trois cœurs pour battre votre record.
 
 ## Bande-annonce
 

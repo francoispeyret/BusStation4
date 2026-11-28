@@ -355,6 +355,44 @@ func _test_engine_smoke(fx: Effects, coach: Node3D, color: Callable) -> void:
 		"Le choc frontal fatal déclenche aussi la fumée du moteur")
 	coach.transform = Transform3D.IDENTITY
 
+func _test_exhaust(stage: Stage) -> void:
+	var run := Run.new()
+	run.start(27)
+	var smoke := stage._exhaust
+	for id in ["bloc", "mue"]:
+		stage.set_coach(id)
+		stage.render_run(run)
+		var pipes: Array = stage.model.get("exhausts", [])
+		_check(smoke.visible and pipes.size() == 2 and smoke._puffs.size() == 2,
+			"Deux pots fument en conduite normale sur " + id)
+		for frame in 14:
+			run.step(1.0 / 60.0, 1.0, false)
+			stage.render_run(run)
+		var mount: Node3D = stage.trailer_body if stage.trailer_body else stage.coach
+		if stage.trailer_body:
+			_check(absf(stage._hinge.rotation.y) > 0.01, "La Mue prend le virage avant la mesure des pots")
+		for i in mini(pipes.size(), smoke._previous_origins.size()):
+			var outlet: Array = pipes[i].outlet
+			var direction: Array = pipes[i].direction
+			var lip := Vector3(outlet[0], outlet[1], -outlet[2])
+			var jet := Vector3(direction[0], direction[1], -direction[2])
+			var origin: Vector3 = smoke._previous_origins[i] + Vector3.BACK * run.road_z
+			_check(mount.to_local(origin).is_equal_approx(lip + jet * 0.055),
+				"La fumée suit la bouche du pot en virage sur " + id)
+		var count := smoke.multimesh.visible_instance_count
+		_check(count >= 4, "Les deux pots continuent à émettre en roulant")
+		stage.render_run(run)
+		_check(smoke.multimesh.visible_instance_count == count, "L'échappement se fige en pause")
+	run.start(27)
+	stage.render_run(run, true)
+	_check(smoke.multimesh.visible_instance_count == 2, "Le départ efface la traînée de l'ancienne course")
+	_check(smoke.is_visible_in_tree(), "L'échappement est visible au garage")
+	stage.reduced_motion = true
+	stage.set_coach("alpin")
+	stage.render_run(run, true)
+	_check(not smoke.visible and smoke.multimesh.visible_instance_count == 0,
+		"Un autre bus n'hérite pas de la traînée des pots")
+
 func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
@@ -365,6 +403,7 @@ func _test() -> void:
 	root.add_child(stage)
 	_test_daylight(stage, run)
 	_test_weather(stage, run)
+	_test_exhaust(stage)
 	stage.free()
 	run.start(27)
 	var coach := Node3D.new()

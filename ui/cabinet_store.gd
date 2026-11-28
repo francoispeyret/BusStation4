@@ -2,7 +2,8 @@ extends RefCounted
 ## Réglages natifs et top 10 local. Chaque résultat signé a son propre fichier.
 
 const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
-	"belvedere", "lilas", "bivouac", "solaire", "mistral", "bloc", "mue"]
+	"belvedere", "lilas", "bivouac", "solaire", "mistral", "bloc", "mue",
+	"dragon", "licorne", "neon", "dragster", "militaire", "crs", "pompier"]
 const DETAILS := ["low", "medium", "high", "extreme"]
 const FPS := [30, 60, 90, 120, 240, 0]
 const SCALES := [1, 2]
