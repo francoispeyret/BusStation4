@@ -1,6 +1,9 @@
 const vintage = require('./vintage.cjs');
 const excursion = require('./excursion.cjs');
 const mistral = require('./mistral.cjs');
+const bloc = require('./bloc.cjs');
+const mue = require('./mue.cjs');
+const {scrapKit, steelWheel} = require('./scrap_metal.cjs');
 
 function coachKit(body, BusMesh) {
   function panel(side, plane, points, color) {
@@ -47,7 +50,7 @@ function coachKit(body, BusMesh) {
     }
   }
 
-  return {pane, signboard, lamps,
+  return {pane, signboard, lamps, ...scrapKit(body, BusMesh),
     sidePanel: (plane, points, color) => panel(true, plane, points, color),
     endPanel: (plane, points, color) => panel(false, plane, points, color),
     beam: (a, b, radius, tip, color) => BusMesh.beam(body, a, b, radius, tip, color)};
@@ -56,16 +59,33 @@ function coachKit(body, BusMesh) {
 function addCoaches(BusMesh, models, fleet) {
   // Les roues articulées de l'Alpin ont déjà un maillage orienté pour chaque côté.
   const sideWheels = fleet.find(model => model.id === 'alpin').wheels.filter(wheel => !wheel.front);
-  for (const {build, axles, ...spec} of [...vintage, ...excursion, mistral]) {
+  for (const {build, buildTrailer, axles, wheelStyle, wheelRadius, wheelTrack, ...spec}
+    of [...vintage, ...excursion, mistral, bloc, mue]) {
     const body = new BusMesh.Mesh();
     const kit = coachKit(body, BusMesh);
     build(body, kit);
     kit.lamps(spec.headlamp, true);
-    kit.lamps(spec.taillamp, false);
+    if (buildTrailer) {
+      const trailer = new BusMesh.Mesh();
+      const rearKit = coachKit(trailer, BusMesh);
+      buildTrailer(trailer, rearKit);
+      rearKit.lamps(spec.taillamp, false);
+      spec.trailer = spec.id + '-trailer';
+      models[spec.trailer] = trailer;
+    } else {
+      kit.lamps(spec.taillamp, false);
+    }
     models[spec.id] = body;
-    const wheels = sideWheels.flatMap(wheel => axles.map(z => ({
-      ...wheel, x: Math.sign(wheel.x) * (spec.width / 2 - 0.016), z, front: z === axles.at(-1)
-    })));
+    const wheels = sideWheels.flatMap(source => {
+      const side = Math.sign(source.x);
+      let wheel = {...source, x: side * (spec.width / 2 - 0.016)};
+      if (wheelStyle) {
+        const key = spec.id + '-wheel-' + (side < 0 ? 'left' : 'right');
+        models[key] = steelWheel(BusMesh, side, wheelRadius, wheelStyle === 'spoked');
+        wheel = {key, x: side * wheelTrack, y: wheelRadius, radius: wheelRadius};
+      }
+      return axles.map(z => ({...wheel, z, front: z === axles.at(-1)}));
+    });
     fleet.push({...spec, wheels});
   }
 }

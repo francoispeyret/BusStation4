@@ -14,6 +14,11 @@ var coach_id := ""
 var model: Dictionary
 var night := 0.0
 var wheels: Array[Node3D] = []
+var trailer_body: MeshInstance3D
+var _hinge: Node3D
+var _trailer_heading := 0.0
+var _last_trailer_z := 0.0
+var _trailer_sequence := -1
 var shadow_axles := Vector4.ZERO
 var lamps: Array[SpotLight3D] = []
 var paints: Dictionary = {}
@@ -48,6 +53,9 @@ func _mount(id: String) -> void:
 		coach.remove_child(child)
 		child.queue_free()
 	wheels.clear()
+	trailer_body = null
+	_hinge = null
+	_trailer_sequence = -1
 	lamps.clear()
 	paints.clear()
 	for spec: Dictionary in MODELS.get_meta("fleet"):
@@ -55,10 +63,20 @@ func _mount(id: String) -> void:
 			model = spec
 			break
 	coach_id = model.id
-	_part(coach_id)
+	_part(coach_id, coach)
+	if model.has("trailer"):
+		_hinge = Node3D.new()
+		_hinge.position.z = -float(model.jointZ)
+		coach.add_child(_hinge)
+		trailer_body = _part(model.trailer, _hinge)
+		# Les deux caisses sont dessinées dans le même repère en ligne droite.
+		trailer_body.position = -_hinge.position
 	var axles: Array[float] = []
 	for axle: Dictionary in model.wheels:
-		var wheel := _part(axle.key)
+		var parent := coach
+		if trailer_body and axle.z < model.jointZ:
+			parent = trailer_body
+		var wheel := _part(axle.key, parent)
 		wheel.position = Vector3(axle.x, axle.y, -axle.z)
 		wheels.append(wheel)
 		if wheel.position.x > 0:
@@ -78,7 +96,7 @@ func _mount(id: String) -> void:
 		coach.add_child(lamp)
 		lamps.append(lamp)
 
-func _part(key: String) -> MeshInstance3D:
+func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh = MODELS.get_item_mesh(MODELS.find_item_by_name(key))
 	for i in part.mesh.get_surface_count():
@@ -94,7 +112,7 @@ func _part(key: String) -> MeshInstance3D:
 				paint.emission_energy_multiplier = 0.0
 			paints[source] = paint
 		part.set_surface_override_material(i, paints[source])
-	coach.add_child(part)
+	parent.add_child(part)
 	return part
 
 func render_run(run, showroom := false) -> void:
@@ -163,10 +181,24 @@ func _pose(run) -> void:
 	coach.rotation = Vector3(-pitch, -(angle + run.heading + run.spin_angle), roll)
 	if run.phase == "crashing":
 		_pose_crash(run)
+	if _hinge:
+		_pose_trailer(run)
 	for i in wheels.size():
 		var axle: Dictionary = model.wheels[i]
 		var steer: float = run.steer * 0.28 / (1 + absf(run.speed) / 72) if axle.front else 0.0
 		wheels[i].rotation = Vector3(-fmod(d / float(axle.radius), TAU), -steer, 0)
+
+func _pose_trailer(run: Run) -> void:
+	var travel := run.road_z - _last_trailer_z
+	if _showroom or run != _framed_run or run.sequence != _trailer_sequence or travel < 0.0:
+		_trailer_heading = run.world_heading
+	else:
+		# L'essieu arrière rejoint le cap de la caisse avant à mesure qu'il roule.
+		var drawbar := float(model.jointZ) - float(model.wheels[0].z)
+		_trailer_heading = lerp_angle(_trailer_heading, run.world_heading, 1.0 - exp(-travel / drawbar))
+	_hinge.rotation.y = clampf(angle_difference(_trailer_heading, run.world_heading), -0.30, 0.30)
+	_last_trailer_z = run.road_z
+	_trailer_sequence = run.sequence
 
 func _pose_crash(run: Run) -> void:
 	var t := run.crash_progress

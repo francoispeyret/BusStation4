@@ -40,7 +40,7 @@ func _ready() -> void:
 	_parts["boostHalo"] = [_new_impact("boostHalo")]
 	add_child(_spray)
 
-func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable, showroom := false, night := 0.0) -> void:
+func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable, showroom := false, night := 0.0, trailer: Node3D = null) -> void:
 	if _prepare_boost:
 		_prepare_boost = false
 		if DisplayServer.get_name() != "headless":
@@ -51,8 +51,10 @@ func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable,
 	_props.set_night(night)
 	_pack.global_transform = coach.global_transform
 	_origin_z = run.road_z
-	_propulsion(run, model, night)
 	_smoke.render_run(run, _pack.transform, model, reduced_motion)
+	if trailer:
+		_pack.global_transform = trailer.global_transform
+	_propulsion(run, model, night)
 	_spray.render_run(run, shoulder_color)
 	_drawn.clear()
 	for hit in run.impacts:

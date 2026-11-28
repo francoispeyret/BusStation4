@@ -98,11 +98,11 @@ func _make_bus(variant: int) -> MeshInstance3D:
 	var fleet: Array = FLEET.get_meta("fleet")
 	var model: Dictionary = fleet[posmod(variant, fleet.size())]
 	var bus := MeshInstance3D.new()
-	bus.mesh = FLEET.get_item_mesh(FLEET.find_item_by_name(model.id))
-	for i in bus.mesh.get_surface_count():
-		var lens: int = bus.mesh.surface_get_material(i).get_meta("lens", 0)
-		if lens == 1 or lens == 2:
-			bus.set_surface_override_material(i, _headlights if lens == 1 else _taillights)
+	_set_bus_mesh(bus, model.id)
+	if model.has("trailer"):
+		var trailer := MeshInstance3D.new()
+		_set_bus_mesh(trailer, model.trailer)
+		bus.add_child(trailer)
 	for axle: Dictionary in model.wheels:
 		var wheel := MeshInstance3D.new()
 		wheel.mesh = FLEET.get_item_mesh(FLEET.find_item_by_name(axle.key))
@@ -111,6 +111,13 @@ func _make_bus(variant: int) -> MeshInstance3D:
 	bus.scale = Vector3(2.32 / model.width, 3.05 / model.height, 6.40 / model.length)
 	_add_headlights(bus, model.headlamp[1], model.headlamp[2])
 	return bus
+
+func _set_bus_mesh(part: MeshInstance3D, key: String) -> void:
+	part.mesh = FLEET.get_item_mesh(FLEET.find_item_by_name(key))
+	for i in part.mesh.get_surface_count():
+		var lens: int = part.mesh.surface_get_material(i).get_meta("lens", 0)
+		if lens == 1 or lens == 2:
+			part.set_surface_override_material(i, _headlights if lens == 1 else _taillights)
 
 func _add_headlights(vehicle: MeshInstance3D, height: float, front: float) -> void:
 	var light := SpotLight3D.new()

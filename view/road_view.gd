@@ -111,7 +111,7 @@ func render_run(run, showroom := false) -> void:
 		_skylines[i].position.y = -15 - 84 * settle * settle
 	_update_props(run)
 	_traffic.render_run(run, _stage.camera, _stage.night)
-	_effects.render_run(run, _stage.coach, _stage.model, Biomes.shoulder_color_at.bind(run), showroom, _stage.night)
+	_effects.render_run(run, _stage.coach, _stage.model, Biomes.shoulder_color_at.bind(run), showroom, _stage.night, _stage.trailer_body)
 
 func _stream_chunks(run, first: int, last: int) -> void:
 	for index: int in _chunks.keys():

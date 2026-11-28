@@ -2,6 +2,8 @@ extends SceneTree
 ## Parcourt les commandes de la scène depuis l'accueil, en mode headless.
 
 const Store := preload("res://ui/cabinet_store.gd")
+const CoachStage := preload("res://view/coach_stage.gd")
+const Run := preload("res://arcade/run.gd")
 
 var failed := false
 
@@ -155,6 +157,35 @@ func _check_updates(arcade: Node) -> void:
 	await process_frame
 	_check(not dialog.visible and root.gui_get_focus_owner() == opener, "Fermeture de la fenêtre de mise à jour")
 
+func _check_articulation(stage: CoachStage, body: MeshInstance3D) -> void:
+	var trailer := stage.trailer_body
+	if trailer == null or trailer.mesh == null:
+		_check(false, "La Mue assemble une caisse avant et une remorque")
+		return
+	var run := Run.new()
+	run.start(17)
+	stage.render_run(run)
+	var relative := stage.coach.global_transform.affine_inverse() * trailer.global_transform
+	var extent := body.get_aabb().merge(relative * trailer.get_aabb())
+	var mistral := CoachStage.MODELS.get_item_mesh(CoachStage.MODELS.find_item_by_name("mistral"))
+	_check(absf(extent.size.z - mistral.get_aabb().size.z) < 0.20, "La Mue attelée garde le gabarit du Mistral")
+	var trailer_wheels := 0
+	for i in stage.wheels.size():
+		var rear: bool = stage.model.wheels[i].z < stage.model.jointZ
+		if trailer.is_ancestor_of(stage.wheels[i]):
+			trailer_wheels += 1
+		_check(trailer.is_ancestor_of(stage.wheels[i]) == rear, "Chaque roue suit sa caisse")
+	_check(trailer_wheels == 2, "La remorque porte son essieu arrière")
+	for i in 20:
+		run.step(1.0 / 60, 1.0, false)
+		stage.render_run(run)
+	relative = stage.coach.global_transform.affine_inverse() * trailer.global_transform
+	_check(relative.basis.get_euler().y > 0.01, "La remorque suit le virage avec un retard sur la caisse avant")
+	run.start(19)
+	stage.render_run(run)
+	relative = stage.coach.global_transform.affine_inverse() * trailer.global_transform
+	_check(relative.is_equal_approx(Transform3D.IDENTITY), "Les deux caisses se réalignent au nouveau départ")
+
 func _check_fleet(arcade: Node) -> void:
 	var fleet: Array = arcade.fleet
 	var coach: Label = arcade.get_node("%Coach")
@@ -163,6 +194,7 @@ func _check_fleet(arcade: Node) -> void:
 	var reduced_motion: CheckButton = arcade.get_node("%CabinetOptions").get_node("%ReducedMotion")
 	reduced_motion.button_pressed = true
 	_check(fleet.size() == Store.COACHES.size(), "Chaque bus du garage est sélectionnable")
+	_check("mue" in Store.COACHES and "bloc" in Store.COACHES, "Les deux bus de récupération figurent au garage")
 	var current := 0
 	for direction in [1, -1]:
 		var step_button: Button = arcade.get_node("%Next" if direction == 1 else "%Previous")
@@ -178,6 +210,13 @@ func _check_fleet(arcade: Node) -> void:
 					"Roues et phares de " + spec.name)
 				for wheel: MeshInstance3D in stage.wheels:
 					_check(wheel.mesh != null, "Maillage des roues de " + spec.name)
+					if spec.id in ["bloc", "mue"] and wheel.mesh != null:
+						for surface in wheel.mesh.get_surface_count():
+							var steel := wheel.get_active_material(surface) as StandardMaterial3D
+							_check(steel != null and steel.metallic > 0 and not steel.emission_enabled,
+								"Roues en acier de " + spec.name)
+				if spec.id == "mue":
+					_check_articulation(stage, body)
 			step_button.pressed.emit()
 			current = posmod(current + direction, fleet.size())
 	_check(coach.text == fleet[0].name and counter.text == "1 / %d" % fleet.size(), "Retour au premier bus")

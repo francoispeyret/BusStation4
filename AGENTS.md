@@ -1,6 +1,6 @@
 # Guide de développement de Bus Station 4
 
-Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res://` et des commandes ci-dessous. Bus Station 4 porte l’arcade solo de Bus Station 3 (BS3) en GDScript. Le jeu, ses dix bus, ses neuf paysages et son classement local fonctionnent avec les ressources fournies.
+Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res://` et des commandes ci-dessous. Bus Station 4 porte l’arcade solo de Bus Station 3 (BS3) en GDScript. Le jeu, ses douze bus, ses neuf paysages et son classement local fonctionnent avec les ressources fournies.
 
 ## Worktrees, commits et builds
 

@@ -1,6 +1,6 @@
 extends SceneTree
 
-# Les lentilles BS3 portent leur identifiant de matériau dans le canal rouge.
+# Le canal rouge transporte aussi le matériau (carrosserie, lentilles, acier).
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty() or args.size() > 3:
@@ -19,12 +19,13 @@ func _initialize() -> void:
 			var tag := floori((float(data[start + 3]) + 0.1) / 2.0)
 			if not materials.has(tag):
 				var paint := StandardMaterial3D.new()
-				paint.resource_name = ["Carrosserie", "Phares", "Feux arrière"][clampi(tag, 0, 2)]
+				paint.resource_name = ["Carrosserie", "Phares", "Feux arrière", "Acier"][tag]
 				paint.vertex_color_use_as_albedo = true
 				paint.vertex_color_is_srgb = true
 				paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-				paint.roughness = 1
-				paint.set_meta("lens", tag)
+				paint.roughness = 0.48 if tag == 3 else 1.0
+				paint.metallic = 0.5 if tag == 3 else 0.0
+				paint.set_meta("lens", tag if tag == 1 or tag == 2 else 0)
 				materials[tag] = paint
 			if not surfaces.has(tag):
 				var surface := SurfaceTool.new()
