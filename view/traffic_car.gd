@@ -1,11 +1,13 @@
 extends RefCounted
 ## Trois silhouettes à l'échelle de la route, l'avant orienté vers -Z comme la flotte.
-## Les quatre surfaces séparent la peinture, les garnitures et les deux sortes de feux.
+## Chaque côté de clignotant regroupe ses lentilles avant et arrière.
 
 const BODY := 0
 const TRIM := 1
 const HEADLIGHTS := 2
 const TAILLIGHTS := 3
+const LEFT_INDICATOR := 4
+const RIGHT_INDICATOR := 5
 const PALETTE := [Color("#ec584f"), Color("#ffb642"), Color("#207db1"), Color("#5dbca5"),
 	Color("#e4e0cb"), Color("#9369c6"), Color("#94ba51"), Color("#e57b9b")]
 const RUBBER := Color("#29343d")
@@ -23,7 +25,7 @@ const PROFILES := [
 var _surfaces: Array[SurfaceTool] = []
 
 func build(variant: int) -> ArrayMesh:
-	for i in 4:
+	for i in RIGHT_INDICATOR + 1:
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		surface.set_smooth_group(-1)
@@ -63,8 +65,11 @@ func build(variant: int) -> ArrayMesh:
 		var light_y := belt - 0.20
 		var lens := HEADLIGHTS if sign_z < 0 else TAILLIGHTS
 		for side: float in [-1.0, 1.0]:
-			_box(Vector3(side * 0.59, light_y, face), Vector3(0.32, 0.155, 0.10), TRIM, RUBBER)
-			_box(Vector3(side * 0.59, light_y, face + sign_z * 0.045), Vector3(0.27, 0.115, 0.035), lens)
+			_box(Vector3(side * 0.47, light_y, face), Vector3(0.32, 0.155, 0.10), TRIM, RUBBER)
+			_box(Vector3(side * 0.47, light_y, face + sign_z * 0.045), Vector3(0.27, 0.115, 0.035), lens)
+			var indicator := LEFT_INDICATOR if side < 0.0 else RIGHT_INDICATOR
+			_box(Vector3(side * 0.72, light_y + 0.04, face - sign_z * 0.025),
+				Vector3(0.26, 0.20, 0.22), indicator)
 			_wheel(side, sign_z * (end - 0.58))
 		_box(Vector3(0, 0.39, face), Vector3(1.40, 0.12, 0.15), TRIM, RUBBER)
 		_box(Vector3(0, 0.49, face + sign_z * 0.058), Vector3(0.31, 0.10, 0.035), TRIM, CHROME)

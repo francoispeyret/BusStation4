@@ -1,6 +1,8 @@
 extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
+const Traffic := preload("res://arcade/traffic.gd")
+const Car := preload("res://view/traffic_car.gd")
 const FRAME := 1.0 / 60.0
 var failed := false
 
@@ -55,6 +57,59 @@ func _test_generation() -> void:
 			colors[vehicle[3]] = true
 	_check(buses > 0 and directions.size() == 2 and shapes.size() >= 2 and colors.size() >= 3,
 		"Le trafic généré comprend bus, deux sens, plusieurs silhouettes et couleurs")
+
+
+func _test_lane_signals(direction: int) -> void:
+	var run := Run.new()
+	run.start(27)
+	var car := run._traffic.add_vehicle("car", direction, float(direction), 79.0)
+	car.swerve_at = 80.0
+	_check(car.indicator == 0, "Une voiture en ligne droite démarre clignotants éteints")
+	for target: float in [0.0, float(direction)]:
+		var origin: float = car.lane
+		var side := -1 if target == 0.0 else 1
+		for tick in 120:
+			run._traffic.advance(run, FRAME, 0.0, false)
+			if car.indicator != 0:
+				break
+		_check(car.indicator == side and car.lane == origin and is_zero_approx(car.yaw),
+			"La voiture annonce le bon côté avant de braquer vers la voie %.0f" % target)
+		var warning := 0.0
+		var flashes := 1
+		var previous: int = car.indicator
+		var correct_side := true
+		var lit_in_motion := false
+		for tick in 180:
+			run._traffic.advance(run, FRAME, 0.0, false)
+			correct_side = correct_side and car.indicator in [0, side]
+			if car.lane == target:
+				# L'interpolation peut arrondir la position à la cible une image avant la fin.
+				run._traffic.advance(run, FRAME, 0.0, false)
+				break
+			if car.lane == origin:
+				warning += FRAME
+				if previous == 0 and car.indicator == side:
+					flashes += 1
+			elif car.indicator == side:
+				lit_in_motion = true
+			previous = car.indicator
+		_check(warning >= Traffic.SIGNAL_LEAD_SECONDS - 2.0 * FRAME and flashes >= 2,
+			"Deux éclats préviennent le joueur pendant que la voiture reste dans sa voie")
+		_check(correct_side and lit_in_motion and car.lane == target and car.indicator == 0,
+			"Le clignotement accompagne le déplacement et s’éteint dans la voie %.0f" % target)
+
+
+func _test_interrupted_signal() -> void:
+	var run := Run.new()
+	run.start(27)
+	var car := run._traffic.add_vehicle("car", 1, 1.0, 79.0)
+	car.swerve_at = 80.0
+	run.step(FRAME, 0.0, false)
+	_check(car.indicator == -1, "La voiture annonce son déplacement avant l’accrochage")
+	car.z = 0.5
+	run.lane_x = car.lane
+	run.step(FRAME, 0.0, false)
+	_check(car.has("impact") and car.indicator == 0, "L’accrochage interrompt le clignotement")
 
 
 func _car_impact(speed: float, direction: int, rocket: bool, grace: bool) -> float:
@@ -135,9 +190,17 @@ func _test_scene() -> void:
 	run.traffic.clear()
 	var car: Dictionary = run._traffic.add_vehicle("car", 1, 1.0, 12.0)
 	var bus: Dictionary = run._traffic.add_vehicle("bus", -1, -1.0, 20.0)
+	var oncoming := run._traffic.add_vehicle("car", -1, -1.0, 28.0)
+	oncoming.variant = car.variant
+	car.indicator = -1
 	road.render_run(run)
 	var model: MeshInstance3D = road._traffic._vehicles[car.id]
 	var other: Node3D = road._traffic._vehicles[bus.id]
+	var oncoming_model: MeshInstance3D = road._traffic._vehicles[oncoming.id]
+	var lit := model.get_surface_override_material(Car.LEFT_INDICATOR)
+	var unlit := model.get_surface_override_material(Car.RIGHT_INDICATOR)
+	_check(lit != null and unlit != null and lit != unlit and oncoming_model.get_surface_override_material(Car.LEFT_INDICATOR) == unlit,
+		"De jour, seul le clignotant gauche de la voiture qui tourne s’allume")
 	_check(model.basis.z.dot(other.basis.z) < -0.9, "Les modèles se présentent dans les deux sens")
 	var head := model.get_surface_override_material(2) as StandardMaterial3D
 	var tail := model.get_surface_override_material(3) as StandardMaterial3D
@@ -147,7 +210,11 @@ func _test_scene() -> void:
 	_check(not front_beam.visible, "Le faisceau du bus de trafic est éteint le jour")
 	run.lap = 4
 	run.lap_progress = 0.4
+	car.indicator = 0
+	oncoming.indicator = 1
 	road.render_run(run)
+	_check(model.get_surface_override_material(Car.LEFT_INDICATOR) == unlit and oncoming_model.get_surface_override_material(Car.RIGHT_INDICATOR) == lit,
+		"De nuit, chaque voiture conserve son propre clignotement")
 	_check(head.emission_energy_multiplier > 0 and tail.emission_energy_multiplier > 0,
 		"Les feux avant et arrière s’allument la nuit")
 	_check(front_beam.visible and front_beam.light_energy > 0, "Les phares du bus éclairent la chaussée la nuit")
@@ -203,6 +270,9 @@ func _test_scene() -> void:
 
 func _test() -> void:
 	_test_generation()
+	_test_lane_signals(1)
+	_test_lane_signals(-1)
+	_test_interrupted_signal()
 	_test_passing()
 	_test_road_hazards()
 	_test_cruise_speed()
@@ -214,5 +284,5 @@ func _test() -> void:
 		"La projection croît avec la vitesse (%.2f, %.2f et %.2f m)" % [slow, fast, rocket])
 	await _test_scene()
 	if not failed:
-		print("Trafic, accrochages, protection fusée, phares et fin de course vérifiés.")
+		print("Trafic, clignotants, accrochages, protection fusée, phares et fin de course vérifiés.")
 	quit(int(failed))

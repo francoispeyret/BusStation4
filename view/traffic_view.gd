@@ -11,6 +11,8 @@ var _paints: Array[StandardMaterial3D] = []
 var _trim := StandardMaterial3D.new()
 var _headlights := StandardMaterial3D.new()
 var _taillights := StandardMaterial3D.new()
+var _indicator_off := StandardMaterial3D.new()
+var _indicator_on := StandardMaterial3D.new()
 
 func _init() -> void:
 	name = "Traffic"
@@ -29,6 +31,11 @@ func _init() -> void:
 		lens.emission_enabled = true
 		lens.emission_energy_multiplier = 0.0
 		lens.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_indicator_off.albedo_color = Color("#693919")
+	_indicator_on.albedo_color = Color("#ff6010")
+	_indicator_on.emission_enabled = true
+	_indicator_on.emission = _indicator_on.albedo_color
+	_indicator_on.emission_energy_multiplier = 1.6
 
 func clear() -> void:
 	for node: MeshInstance3D in _vehicles.values():
@@ -54,6 +61,8 @@ func render_run(run, camera: Camera3D, night: float) -> void:
 		node.position.y += Biomes.ground_bend(node.position, camera)
 		var yaw := -atan(Road.road_slope(z)) - float(vehicle.get("yaw", 0.0))
 		node.rotation = Vector3(vehicle.get("pitch", 0.0), yaw + (PI if vehicle.direction < 0 else 0.0), vehicle.get("roll", 0.0))
+		if vehicle.type == "car":
+			_update_indicators(node, vehicle.indicator)
 		var light: SpotLight3D = node.get_node("Headlights")
 		# Un seul faisceau par paire de phares, limité au voisinage de la caméra.
 		light.light_energy = 2.4 * night
@@ -76,6 +85,14 @@ func _make_car(variant_index: int, color_index: int) -> MeshInstance3D:
 	car.scale.z = 1.95 / float(profile[0])
 	_add_headlights(car, float(profile[1]) - 0.20, float(profile[0]))
 	return car
+
+func _update_indicators(car: MeshInstance3D, side: int) -> void:
+	var left := _indicator_on if side < 0 else _indicator_off
+	var right := _indicator_on if side > 0 else _indicator_off
+	if car.get_surface_override_material(Car.LEFT_INDICATOR) != left:
+		car.set_surface_override_material(Car.LEFT_INDICATOR, left)
+	if car.get_surface_override_material(Car.RIGHT_INDICATOR) != right:
+		car.set_surface_override_material(Car.RIGHT_INDICATOR, right)
 
 func _make_bus(variant: int) -> MeshInstance3D:
 	var fleet: Array = FLEET.get_meta("fleet")

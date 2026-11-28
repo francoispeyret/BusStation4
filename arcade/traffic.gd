@@ -7,6 +7,8 @@ const BUS_HALF_WIDTH := 1.16
 const BUS_HALF_LENGTH := 3.2
 const SWERVE_SECONDS := 0.8
 const CENTER_SECONDS := 1.4
+const SIGNAL_LEAD_SECONDS := 1.2
+const BLINK_PERIOD := 0.6
 
 var vehicles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
@@ -26,7 +28,7 @@ func add_vehicle(kind: String, direction: int, lane: float, z: float) -> Diction
 	var vehicle := {"id": _serial, "type": kind, "direction": direction, "lane": lane, "z": z,
 		"variant": _rng.randi_range(0, 2), "color_index": _rng.randi_range(0, 7),
 		"speed": _rng.randf_range(4.2, 7.0) if kind == "bus" else _rng.randf_range(8.0, 14.0),
-		"home_lane": lane, "swerve_at": -1.0, "swerve_time": -1.0,
+		"home_lane": lane, "swerve_at": -1.0, "swerve_time": -1.0, "indicator": 0,
 		"yaw": 0.0, "roll": 0.0, "pitch": 0.0, "height": 0.0}
 	if kind == "car" and _rng.randf() < 0.5:
 		vehicle.swerve_at = _rng.randf_range(45.0, 85.0)
@@ -76,19 +78,28 @@ func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
 	var z: float = run.road_z + vehicle.z
 	var tangent := atan(Road.road_slope(z))
 	vehicle.z += velocity * cos(tangent) * dt
-	if vehicle.swerve_at >= 0.0 and vehicle.z <= vehicle.swerve_at:
+	if vehicle.swerve_time >= 0.0:
+		vehicle.swerve_time += dt
+	elif vehicle.swerve_at >= 0.0:
+		# Anticiper l'annonce pour conserver la distance prévue au début du déport.
+		var closing_speed := maxf(0.0, run.speed / 3.6 - velocity)
+		var gap_at_move: float = vehicle.z - closing_speed * SIGNAL_LEAD_SECONDS
+		if gap_at_move > vehicle.swerve_at:
+			return
 		vehicle.swerve_at = -1.0
-		var closing_speed: float = run.speed / 3.6 - velocity
-		if vehicle.z > maxf(16.0, closing_speed * 0.95) and _center_is_clear(vehicle):
+		if gap_at_move > maxf(16.0, closing_speed * 0.95) and _center_is_clear(vehicle):
 			vehicle.swerve_time = 0.0
 	if vehicle.swerve_time < 0.0:
 		return
-	vehicle.swerve_time += dt
-	var t: float = vehicle.swerve_time
-	var back := t >= SWERVE_SECONDS + CENTER_SECONDS
-	var u := clampf((t - SWERVE_SECONDS - CENTER_SECONDS if back else t) / SWERVE_SECONDS, 0.0, 1.0)
+	# L'annonce du retour occupe la fin du séjour sur la voie centrale.
+	var return_signal_at := SWERVE_SECONDS + CENTER_SECONDS
+	var back: bool = vehicle.swerve_time >= return_signal_at
+	var leg_time: float = vehicle.swerve_time - return_signal_at if back else vehicle.swerve_time
+	var u := clampf((leg_time - SIGNAL_LEAD_SECONDS) / SWERVE_SECONDS, 0.0, 1.0)
 	var from_lane: float = 0.0 if back else vehicle.home_lane
 	var to_lane: float = vehicle.home_lane if back else 0.0
+	var flash_on := u < 1.0 and fmod(leg_time, BLINK_PERIOD) < BLINK_PERIOD * 0.5
+	vehicle.indicator = int(signf(to_lane - from_lane)) * vehicle.direction if flash_on else 0
 	vehicle.lane = lerpf(from_lane, to_lane, smoothstep(0.0, 1.0, u))
 	var lateral := (to_lane - from_lane) * Road.LANE_WIDTH * 6.0 * u * (1.0 - u) / SWERVE_SECONDS
 	vehicle.yaw = atan2(vehicle.direction * lateral * cos(tangent), maxf(1.0, vehicle.speed))
@@ -97,7 +108,7 @@ func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
 
 
 func _center_is_clear(car: Dictionary) -> bool:
-	var horizon := 2.0 * SWERVE_SECONDS + CENTER_SECONDS
+	var horizon := SIGNAL_LEAD_SECONDS + 2.0 * SWERVE_SECONDS + CENTER_SECONDS
 	for other in vehicles:
 		if other.id == car.id or other.has("impact"):
 			continue
@@ -126,6 +137,7 @@ func _touches_player(run, vehicle: Dictionary) -> bool:
 
 
 func _throw_car(vehicle: Dictionary, side: float, speed_kmh: float, offset: float) -> void:
+	vehicle.indicator = 0
 	# Un frottement lent écarte à peine les carrosseries. Une fusée projette à plus de 50 m.
 	var speed_ratio := clampf(speed_kmh / 300.0, 0.0, 1.0)
 	var force := pow(speed_ratio, 1.8)
