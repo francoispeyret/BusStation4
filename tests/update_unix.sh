@@ -5,7 +5,6 @@ helper=$(cd "$(dirname "$0")/.." && pwd)/updates/install.sh
 root=$(mktemp -d "${TMPDIR:-/tmp}/bs4-update-test.XXXXXXXX")
 install="$root/Jeu portable"
 saves="$root/Bus Station 4"
-target="$install/Jeu renommé"
 game_pid=''
 installer_pid=''
 mac_executable=''
@@ -48,7 +47,16 @@ case "$platform" in
         hash() { shasum -a 256 < "$1" | cut -d ' ' -f 1; }
         app="$root/archive/Bus Station 4.app"
         mkdir -p "$app/Contents/MacOS"
-        cp /bin/sleep "$app/Contents/MacOS/Temoin"
+        # Compile an ordinary executable. Re-signing Apple's platform binary can
+        # leave a copied process subject to the platform signature policy.
+        cat > "$root/wait.c" <<'C'
+#include <unistd.h>
+int main(void) {
+    sleep(120);
+    return 0;
+}
+C
+        cc -o "$app/Contents/MacOS/Temoin" "$root/wait.c"
         cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -59,20 +67,25 @@ case "$platform" in
 </dict></plist>
 PLIST
         codesign --force --sign - "$app"
+        codesign --verify --strict "$app"
         ditto -c -k --sequesterRsrc --keepParent "$app" "$root/unsigned"
-        target="$target.app"
         ;;
     *) exit 1 ;;
 esac
 
 # Arguments: case, package, digest, expected handshake, expected exit, result text.
 run_case() {
+    echo "Test $platform : $1"
+    # Give each instance a new inode and bundle, including after a negative case.
+    target="$install/Jeu renommé-$1"
     work="$saves/updates/$1"
     mkdir "$work"
     case "$platform" in
         Linux) cp /bin/sleep "$target"; installed_binary=$target ;;
         Darwin)
+            target="$target.app"
             ditto "$app" "$target"
+            codesign --verify --strict "$target"
             installed_binary="$target/Contents/MacOS/Temoin"
             ;;
     esac
@@ -102,7 +115,14 @@ run_case() {
         sleep 1
         tries=$((tries + 1))
     done
-    kill -0 "$game_pid"
+    if ! kill -0 "$game_pid" 2>/dev/null; then
+        status=0
+        wait "$game_pid" || status=$?
+        game_pid=''
+        echo "Le jeu témoin s’est arrêté pendant le scénario $1 (code $status)." >&2
+        if [ -f "$work/result.txt" ]; then cat "$work/result.txt" >&2; fi
+        exit 1
+    fi
     if [ "$4" = ready ]; then
         [ -f "$work/ready" ]
         # The original binary must be intact until the player agrees to restart.
