@@ -34,6 +34,7 @@ func _ready() -> void:
 	get_window().focus_exited.connect(_on_focus_lost)
 	run.event_happened.connect(_on_event)
 	%CabinetOptions.setup($Road, storage_dir)
+	%UpdateDialog.initialize(storage_dir)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
 	%Primary.pressed.connect(_on_primary)
 	%Pause.pressed.connect(_pause)
@@ -44,6 +45,7 @@ func _ready() -> void:
 	%Sound.pressed.connect(%CabinetOptions.toggle_sound)
 	%Scores.pressed.connect(%CabinetOptions.open_scores)
 	%Settings.pressed.connect(%CabinetOptions.open_settings)
+	%Updates.pressed.connect(%UpdateDialog.open_from.bind(%Updates))
 	%Benchmark.pressed.connect(_open_benchmark)
 	%BenchStart.pressed.connect(_start_benchmark)
 	%BenchSave.pressed.connect(_save_report)
@@ -143,7 +145,7 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _dialog_open() -> bool:
-	return %CreditsDialog.visible or %BenchmarkDialog.visible or %CabinetOptions.is_dialog_open()
+	return %CreditsDialog.visible or %BenchmarkDialog.visible or %UpdateDialog.visible or %CabinetOptions.is_dialog_open()
 
 func _physics_process(delta: float) -> void:
 	if screen == Screen.HOME and not _dialog_open() and not %CabinetOptions.reduced_motion:
@@ -198,6 +200,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Summary.text = summary
 	%Primary.text = action
 	%Fleet.visible = screen == Screen.HOME
+	%Updates.visible = screen == Screen.HOME
 	%Signing.visible = screen == Screen.RESULTS and not saved
 	%Home.visible = screen == Screen.RESULTS
 	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase not in ["stopping", "crashing"])

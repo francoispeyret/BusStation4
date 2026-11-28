@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://ui/event_notices.gd" id="6"]
 [ext_resource type="PackedScene" path="res://ui/cabinet_options.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://ui/driver_controls.tscn" id="8"]
+[ext_resource type="PackedScene" path="res://ui/update_dialog.tscn" id="update_dialog"]
 
 [ext_resource type="Texture2D" path="res://ui/icons/pause.svg" id="pause"]
 [ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
@@ -19,6 +20,7 @@
 [ext_resource type="Texture2D" path="res://ui/icons/route.svg" id="route"]
 [ext_resource type="Texture2D" path="res://ui/icons/podium.svg" id="podium"]
 [ext_resource type="Texture2D" path="res://ui/icons/settings.svg" id="settings"]
+[ext_resource type="Texture2D" path="res://ui/icons/download.svg" id="download"]
 [ext_resource type="Texture2D" path="res://ui/icons/depart.svg" id="depart"]
 [ext_resource type="Texture2D" path="res://ui/icons/previous.svg" id="previous"]
 [ext_resource type="Texture2D" path="res://ui/icons/next.svg" id="next"]
@@ -375,6 +377,26 @@ offset_bottom = 8.0
 mouse_filter = 2
 texture = ExtResource("nav-next")
 
+[node name="Updates" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+theme_type_variation = &"MenuNav"
+text = "Mises à jour"
+icon = ExtResource("download")
+alignment = 0
+
+[node name="Chevron" type="TextureRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation/Updates"]
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -32.0
+offset_top = -8.0
+offset_right = -16.0
+offset_bottom = 8.0
+mouse_filter = 2
+texture = ExtResource("nav-next")
+
 [node name="Fleet" type="PanelContainer" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(361, 80)
@@ -547,6 +569,9 @@ context_menu_enabled = false
 
 
 [node name="CabinetOptions" parent="UI/Screen" instance=ExtResource("7")]
+unique_name_in_owner = true
+
+[node name="UpdateDialog" parent="UI/Screen" instance=ExtResource("update_dialog")]
 unique_name_in_owner = true
 
 [node name="BenchmarkDialog" type="AcceptDialog" parent="UI/Screen"]

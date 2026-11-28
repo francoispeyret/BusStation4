@@ -5,6 +5,33 @@ const Store := preload("res://ui/cabinet_store.gd")
 
 var failed := false
 
+class TestUpdater extends Node:
+	signal changed
+	var state := "idle"
+	var message := "Mise à jour précédente terminée."
+	var progress := -1.0
+	var release_version := "1.12.0"
+	var directory := ""
+
+	func initialize(path: String) -> void:
+		directory = path
+
+	func check_for_update() -> void:
+		state = "checking"
+		message = "Recherche en cours…"
+		changed.emit()
+
+	func install_update() -> void:
+		state = "downloading"
+		message = "Téléchargement en cours…"
+		progress = 0.6
+		changed.emit()
+
+	func cancel() -> void:
+		state = "available" if state == "downloading" else "idle"
+		message = "Opération annulée."
+		changed.emit()
+
 func _initialize() -> void:
 	_check_scene.call_deferred()
 
@@ -22,7 +49,7 @@ func _key(code: Key, pressed: bool) -> void:
 
 func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	var buttons: Array[Button] = []
-	for node_name in ["Primary", "Scores", "Settings", "Previous", "Next", "Sound", "Benchmark", "Credits", "Quit"]:
+	for node_name in ["Primary", "Scores", "Settings", "Updates", "Previous", "Next", "Sound", "Benchmark", "Credits", "Quit"]:
 		var button: Button = menu.get_node("%" + node_name)
 		var rect := button.get_global_rect()
 		_check(button.is_visible_in_tree() and not button.disabled and rect.has_area() and menu.get_global_rect().encloses(rect),
@@ -78,6 +105,46 @@ func _check_hud_layout(arcade: Node) -> void:
 		_check(not speed.intersects(left) and not speed.intersects(message), "Compteur dégagé à %s" % window_size)
 	notice.reset_notices()
 
+func _check_updates(arcade: Node) -> void:
+	var opener: Button = arcade.get_node("%Updates")
+	var dialog: Window = arcade.get_node("%UpdateDialog")
+	var service: TestUpdater = dialog.get_node("Service")
+	var action: Button = dialog.get_node("%Action")
+	var close: Button = dialog.get_node("%Close")
+	var progress: ProgressBar = dialog.get_node("%Progress")
+	var status: Label = dialog.get_node("%Status")
+	_check(service.state == "idle" and service.directory == arcade.storage_dir, "Accueil hors ligne et stockage du jeu transmis au service")
+	opener.grab_focus()
+	_key(KEY_ENTER, true)
+	_key(KEY_ENTER, false)
+	_check(dialog.visible and arcade._dialog_open() and status.text == service.message, "Ouverture clavier et résultat de la dernière mise à jour")
+	_check(dialog.gui_get_focus_owner() == action, "Focus sur la recherche")
+	action.pressed.emit()
+	_check(service.state == "checking" and close.text == "Annuler" and not action.visible, "Recherche et annulation accessibles")
+	service.state = "available"
+	service.message = "La version %s est disponible." % service.release_version
+	service.changed.emit()
+	_check(action.visible and action.text == "Installer et redémarrer" and dialog.get_node("%InstallNotice").visible, "Installation proposée avant tout téléchargement")
+	action.pressed.emit()
+	_check(progress.visible and is_equal_approx(progress.value, 60.0) and not action.visible, "Progression du téléchargement")
+	close.pressed.emit()
+	await process_frame
+	_check(service.state == "available" and not dialog.visible and root.gui_get_focus_owner() == opener, "Annulation du téléchargement et retour au menu")
+	opener.pressed.emit()
+	_check(dialog.gui_get_focus_owner() == close and action.visible, "La mise à jour annulée attend une nouvelle confirmation")
+	service.state = "preparing"
+	service.message = "Préparation…"
+	service.changed.emit()
+	dialog.close_requested.emit()
+	_check(dialog.visible and close.disabled, "L’installation reste au premier plan pendant le remplacement")
+	service.state = "error"
+	service.message = "Connexion interrompue."
+	service.changed.emit()
+	_check(action.visible and action.text == "Réessayer" and status.text == service.message, "Erreur lisible et nouvel essai disponible")
+	dialog.close_requested.emit()
+	await process_frame
+	_check(not dialog.visible and root.gui_get_focus_owner() == opener, "Fermeture de la fenêtre de mise à jour")
+
 func _check_fleet(arcade: Node) -> void:
 	var fleet: Array = arcade.fleet
 	var coach: Label = arcade.get_node("%Coach")
@@ -108,6 +175,7 @@ func _check_fleet(arcade: Node) -> void:
 
 func _check_scene() -> void:
 	var arcade = load("res://arcade.tscn").instantiate()
+	arcade.get_node("%UpdateDialog/Service").set_script(TestUpdater)
 	var temp := OS.get_temp_dir().path_join("bs4-scene-%d" % Time.get_ticks_usec())
 	DirAccess.make_dir_recursive_absolute(temp)
 	arcade.storage_dir = temp
@@ -116,6 +184,7 @@ func _check_scene() -> void:
 	arcade.set_physics_process(false)
 	_check(arcade.get_node("%Menu").visible, "Accueil visible")
 	await _check_resize(arcade.get_node("%Menu"))
+	await _check_updates(arcade)
 	var home_title: TextureRect = arcade.get_node("%HomeTitle")
 	var title: Label = arcade.get_node("%Title")
 	_check(home_title.is_visible_in_tree() and home_title.texture != null and home_title.accessibility_name == "BusStation4" and not title.visible, "Lettrage de l'accueil")
@@ -163,6 +232,7 @@ func _check_scene() -> void:
 	arcade._physics_process(1.0 / 60.0)
 	_check(arcade.get_node("%EndRun").visible and arcade.run.distance == position, "Pause")
 	_check(title.is_visible_in_tree() and title.text == "En pause" and not home_title.visible, "Titre de pause")
+	_check(not arcade.get_node("%Updates").is_visible_in_tree(), "Mises à jour réservées à l’accueil")
 	arcade.get_node("%Benchmark").pressed.emit()
 	arcade.get_node("%BenchStart").pressed.emit()
 	arcade.benchmark.sample(70.0)
