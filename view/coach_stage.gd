@@ -329,7 +329,8 @@ func _frame() -> void:
 
 
 func _frame_boss_outro(run: Run, facing: Vector3) -> void:
-	var blend := smoothstep(0.0, 0.30, run.boss.exit_progress)
+	var progress := run.boss.exit_progress
+	var blend := smoothstep(0.0, 0.30, progress) * (1.0 - smoothstep(0.72, 1.0, progress))
 	var focus := run.boss.outro_focus
 	focus.z = run.road_z - focus.z
 	focus.y += Terrain.ground_bend(focus, camera)

@@ -15,8 +15,9 @@ func _initialize() -> void:
 	_test_scheduled_arrival()
 	_test_road_and_victory()
 	_test_hotdogs()
+	_test_barrage()
 	if not _failed:
-		print("Boss vérifié : arrivée au tour %d, invulnérabilité, dix impacts, crash et fin de course." % BOSS_LAP)
+		print("Boss vérifié au tour %d : six secondes de protection, salves, crash et reprise de la course." % BOSS_LAP)
 	quit(1 if _failed else 0)
 
 
@@ -26,8 +27,8 @@ func _check(condition: bool, message: String) -> void:
 		printerr(message)
 
 
-func _begin() -> void:
-	_run.start(41)
+func _begin(seed_value := 41) -> void:
+	_run.start(seed_value)
 	var route: Array[String] = []
 	route.resize(BOSS_LAP - 1)
 	route.fill("hills")
@@ -109,17 +110,23 @@ func _test_road_and_victory() -> void:
 		and _run.boss.projectiles[0].kind == "bicycle" and _run.boss.health == 10,
 		"Un passage sur la marque lance un seul vélo avant l'impact.")
 	_drive_for(0.72, 0.0)
-	_check(_run.boss.health == 9 and _run.boss.invulnerability > 9.9
-		and _run.boss.invulnerability <= 10.0, "Le premier impact protège le taxi dix secondes.")
-	_drive_for(8.5, 0.0)
+	_check(_run.boss.health == 9 and _run.boss.invulnerability > 5.9
+		and _run.boss.invulnerability <= 6.0, "Le premier impact protège le taxi exactement six secondes.")
+	_drive_for(5.0, 0.0)
 	_place_marker()
 	_drive_for(0.74, 0.0)
 	_check(_run.boss.health == 9 and _events.count("boss_hit") == 1,
 		"Un deuxième vélo lancé pendant la protection ne fait aucun dégât.")
 
+	var crossing_lap := 0
 	for strike in range(2, 11):
 		_drive_for(_run.boss.invulnerability + FRAME, 1.0)
 		_run.objects.clear()
+		if strike == 10:
+			# La dernière attaque atterrit assez près de la borne pour la franchir pendant le crash.
+			crossing_lap = _run.lap + 1
+			_run.road_z = Run.Road.z_for_lap(crossing_lap) - 25.0
+			_run.speed = 62.0
 		_place_marker()
 		_drive_for(0.74, 0.0)
 		_check(_run.boss.health == 10 - strike, "L'impact %d retire un point de vie." % strike)
@@ -127,6 +134,7 @@ func _test_road_and_victory() -> void:
 		"Le dixième impact termine le combat et retire les projectiles.")
 	_check(_run.phase == "boss_outro" and not _run.finished and _run.objects.is_empty()
 		and _run.biome_for_lap(_run.lap + 1) == "city", "La caméra reste dans la ville pour filmer le crash.")
+	var outro_boss := _run.boss
 	var score := _run.score
 	var outro_road_z := _run.road_z
 	_run.end_run()
@@ -138,9 +146,25 @@ func _test_road_and_victory() -> void:
 	_check(not _run.finished and _run.boss.crash_progress > 0.0 and _events.count("boss_crash") == 1
 		and _events.count("boss_explosion") >= 2, "Le choc déclenche l'effondrement et les explosions successives.")
 	_drive_for(2.3, 0.0)
-	_check(_run.finished and _run.boss.exit_progress == 1.0 and _run.boss.crash_progress == 1.0
-		and _events.count("boss_explosion") == 3 and _run.score == score and _run.road_z - outro_road_z <= 23.0,
-		"La course se termine après la destruction avec le score et la caméra préservés.")
+	_check(not _run.finished and _run.phase == "driving" and _run.boss == null
+		and outro_boss.exit_progress == 1.0 and outro_boss.crash_progress == 1.0,
+		"La conduite reprend seulement après la fin de l'effondrement.")
+	_check(_run.boss_for_scenery() == outro_boss, "Les débris restent visibles à la reprise de la conduite.")
+	_check(_events.count("boss_explosion") == 3 and _events.count("boss_outro_finished") == 1
+		and _run.score > score and _run.road_z - outro_road_z <= 23.0 and _run.health == 3.0,
+		"La fin du combat préserve la partie et comptabilise la borne franchie.")
+	_check(_run.lap == crossing_lap and _run.biome == "city"
+		and _run.biome_for_lap(crossing_lap + 1) == "forest"
+		and _run.biome_for_lap(crossing_lap + 2) == "city", "La sortie du combat retrouve l'ordre des destinations.")
+	_check(_run.objects.any(func(object): return object.type in ["cone", "boost", "oil", "repair"])
+		and not _run.objects.any(func(object): return object.type == "boss_bicycle"), "Les objets habituels reviennent.")
+	var resumed_at := _run.road_z
+	_drive_for(0.5, 0.0)
+	_check(_run.road_z > resumed_at and _run.speed > 0.0 and not _run.traffic.is_empty(),
+		"Le bus réaccélère et les véhicules reviennent sur la route.")
+	_run.road_z = outro_boss.scenery_end_z
+	_drive_for(FRAME, 0.0)
+	_check(_run.boss_for_scenery() == null, "Les débris sont libérés une fois le crash dépassé.")
 	_begin()
 	_check(_run.boss != null and _run.boss.health == 10, "Une nouvelle partie réinitialise le combat.")
 
@@ -153,7 +177,7 @@ func _test_hotdogs() -> void:
 	_run.objects.clear()
 	_run.boss._next_mark = INF
 	_drive_for(2.3, 0.0)
-	_check(is_zero_approx(_run.boss.lane), "Le taxi géant reste centré sur les trois voies.")
+	_check(is_zero_approx(_run.boss.lane), "Le taxi géant reste centré sur la chaussée.")
 	_check(_run.boss.attack_warning > 0.0 and absf(_run.boss.target_lane) < 0.01,
 		"L'annonce choisit la position actuelle du bus.")
 	_drive_for(0.85, 1.0)
@@ -170,3 +194,54 @@ func _test_hotdogs() -> void:
 	_drive_for(5.2, 1.0)
 	_check(_run.phase == "stopping" and _run.boss.attack_warning == 0.0 and _run.boss.projectiles.is_empty(),
 		"Le dernier quart de cœur déclenche l'arrêt du bus et termine les attaques.")
+
+
+func _protected_attack(seed_value: int) -> Array[float]:
+	_begin(seed_value)
+	_drive_for(Taxi.ENTRANCE_SECONDS + FRAME, 0.0)
+	_run.objects.clear()
+	_run.boss._next_mark = INF
+	_place_marker()
+	_drive_for(0.74, 0.0)
+	var lanes: Array[float] = []
+	var warning: Array[float] = []
+	for i in 240:
+		_drive_for(FRAME, 0.0)
+		if _run.boss.attack_warning > 0.0:
+			warning.assign(_run.boss.attack_target_lanes)
+		if _events.has("boss_barrage") or _events.has("boss_attack"):
+			break
+	var launched_at := -1.0
+	for shot in _run.boss.projectiles:
+		if shot.kind != "hotdog":
+			continue
+		if launched_at < 0.0:
+			launched_at = shot.launched_at
+		_check(shot.launched_at == launched_at and not lanes.has(shot.target_lane),
+			"Une salve envoie tous les hot-dogs en même temps vers des voies distinctes.")
+		lanes.append(shot.target_lane)
+	_check(not lanes.is_empty() and _run.boss.invulnerability > 0.0, "Le tir testé a lieu pendant la protection.")
+	if lanes.size() > 1:
+		_check(_events.count("boss_barrage") == 1 and not _events.has("boss_attack") and warning == lanes,
+			"Un signal annonce les cibles de la salve avant son départ.")
+		var avoidable := false
+		for lane: float in [-2.0, -1.0, 0.0, 1.0, 2.0]:
+			avoidable = avoidable or lanes.all(func(target: float): return absf(target - lane) > 0.65)
+		_check(avoidable, "Au moins une voie permet d'éviter la salve.")
+	return lanes
+
+
+func _test_barrage() -> void:
+	var single := false
+	var barrage_seed := -1
+	var barrage: Array[float] = []
+	for seed_value in 16:
+		var lanes := _protected_attack(seed_value)
+		if lanes.size() == 1:
+			single = true
+		elif lanes.size() >= 2 and barrage_seed < 0:
+			barrage_seed = seed_value
+			barrage = lanes
+	_check(single and barrage_seed >= 0, "La protection alterne entre tirs simples et salves selon la graine.")
+	if barrage_seed >= 0:
+		_check(_protected_attack(barrage_seed) == barrage, "La même graine reproduit les cibles de la salve.")

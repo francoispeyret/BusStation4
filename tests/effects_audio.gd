@@ -416,6 +416,8 @@ func _test_boss_audio(sound: Audio) -> void:
 	for kind in ["boss_laugh", "boss_scream", "boss_crash", "boss_explosion"]:
 		var wav: AudioStreamWAV = sound._samples[kind]
 		_check(not wav.data.is_empty() and wav.get_length() > 0.5, "Son de cinématique chargé pour " + kind)
+	_check(sound._samples["boss_hit"] == Audio.BOSS_EXPLOSION, "Un vélo qui touche le taxi déclenche une explosion.")
+	_check(sound._samples["boss_barrage"] == sound._samples["boss_attack"], "Une salve partage le signal sonore des tirs.")
 	sound.update_run(run, false, 1.0 / 60.0)
 	sound.set_suspended(true)
 	_check(sound.boss_music.stream_paused, "La pause suspend la musique de combat.")
@@ -423,6 +425,22 @@ func _test_boss_audio(sound: Audio) -> void:
 	run.end_run()
 	sound.update_run(run, false, 1.0)
 	_check(not sound.boss_music.playing, "La musique de combat s'arrête en quittant la rencontre.")
+
+	var frame := 1.0 / 60.0
+	run.start(41)
+	sound.start_run()
+	run.road_z = Run.Road.z_for_lap(Run.TAXI_BOSS_LAP) - 0.1
+	run.step(frame, 0.0, false)
+	var duration: float = run.boss.outro_seconds
+	run.boss.health = 1
+	run.boss._take_hit(run, 0.0)
+	run._begin_boss_outro()
+	for i in ceili(duration / frame) + 2:
+		run.step(frame, 0.0, false)
+		sound.update_run(run, false, frame)
+	_check(run.phase == "driving" and sound.motor.playing and not sound.boss_music.playing
+		and sound._shutdown_pitch == 0.0 and not sound._finish_cue_played,
+		"Le moteur reprend seul après le crash du taxi.")
 
 
 func _test() -> void:

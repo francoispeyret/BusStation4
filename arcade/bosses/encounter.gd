@@ -12,6 +12,7 @@ var entrance_progress := 1.0
 var exit_progress := 0.0
 var outro_seconds := 0.0
 var outro_focus := Vector3.ZERO
+var scenery_end_z := 0.0
 var lane := 0.0
 var z := 0.0
 var invulnerability := 0.0
@@ -19,6 +20,7 @@ var last_hit_at := -100.0
 var defeated_at := -100.0
 var attack_warning := 0.0
 var target_lane := 0.0
+var attack_target_lanes: Array[float] = []
 var projectiles: Array[Dictionary] = []
 var pickup_footprints: Dictionary[String, Vector2] = {}
 
@@ -62,6 +64,7 @@ func _take_hit(run, recovery_seconds: float) -> void:
 		active = false
 		defeated_at = run.time
 		attack_warning = 0.0
+		attack_target_lanes.clear()
 		projectiles.clear()
 	else:
 		invulnerability = recovery_seconds

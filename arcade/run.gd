@@ -90,6 +90,7 @@ var lap_progress := 0.0
 var biome: String = BIOMES[0]
 var period: String = PERIODS[0]
 var boss: BossEncounter
+var defeated_boss: BossEncounter
 var objects: Array[Dictionary] = []
 var _traffic := Traffic.new()
 var traffic: Array[Dictionary]:
@@ -191,6 +192,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	_scenery_state = _scenery_seed
 	_lap_biomes = ["hills"]
 	boss = null
+	defeated_boss = null
 	phase = "starting" if cinematic else "driving"
 	intro_progress = 0.0 if cinematic else 1.0
 	stop_progress = 0.0
@@ -291,9 +293,14 @@ func set_route(ids: Array) -> void:
 			return
 	_scenery_state = _scenery_seed
 	_lap_biomes.assign(ids if not ids.is_empty() else ["hills"])
-	if _boss_active():
+	if boss != null:
+		boss = null
+		if phase == "boss_outro":
+			phase = "driving"
+			stop_progress = 0.0
+			release_controls()
 		_resume_road_after_boss()
-	boss = null
+	defeated_boss = null
 	biome = biome_for_lap(lap)
 	sequence += 1
 
@@ -319,6 +326,7 @@ func end_run() -> void:
 	_clear_active_bonus()
 	if _boss_active():
 		boss.attack_warning = 0.0
+		boss.attack_target_lanes.clear()
 		boss.projectiles.clear()
 
 
@@ -360,10 +368,14 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 		var previous_z := road_z
 		var dt_stop := minf(remaining, OUTRO_SECONDS - _phase_time)
 		_advance_stop(dt_stop)
+		finished = _phase_time >= OUTRO_SECONDS
 		_traffic.advance(self, dt_stop, road_z - previous_z, false)
 	elif phase == "boss_outro":
-		_advance_stop(minf(remaining, boss.outro_seconds - _phase_time), boss.outro_seconds)
+		_advance_stop(minf(remaining, boss.outro_seconds - _phase_time))
+		_update_lap()
 		boss.advance_outro(self, _phase_time)
+		if _phase_time >= boss.outro_seconds:
+			_finish_boss_outro()
 	elif phase == "crashing":
 		var dt_crash := minf(remaining, CRASH_SECONDS - _phase_time)
 		_advance_clock(dt_crash)
@@ -415,6 +427,8 @@ func _take_damage(hearts: float) -> void:
 
 func _advance_clock(dt: float) -> void:
 	time += dt
+	if defeated_boss != null and road_z >= defeated_boss.scenery_end_z:
+		defeated_boss = null
 	hit = maxf(0.0, hit - dt)
 	if not snowplow.is_empty() and road_z > snowplow.end_z \
 		and time >= snowplow.start + snowplow.duration + SNOWPLOW_FLIGHT_SECONDS:
@@ -437,7 +451,7 @@ func _advance_intro(dt: float) -> void:
 		phase = "driving"
 
 
-func _advance_stop(dt: float, total_seconds := OUTRO_SECONDS) -> void:
+func _advance_stop(dt: float) -> void:
 	_advance_clock(dt)
 	_phase_time += dt
 	_advance_jump(dt)
@@ -451,7 +465,6 @@ func _advance_stop(dt: float, total_seconds := OUTRO_SECONDS) -> void:
 		gear = mini(6, 1 + floori(speed / 21.0))
 		var path := _stop_speed * BRAKE_SECONDS / 10.8 * (pow(1.0 - previous, 3) - pow(rest, 3))
 		_roll_along_road(path, dt)
-	finished = _phase_time >= total_seconds
 
 
 func _begin_pull_in() -> void:
@@ -613,11 +626,21 @@ func _apply_shoulder_penalty(travelled_metres: float) -> void:
 
 
 func _update_course(travel: float) -> void:
+	_update_lap()
+	_check_objects(travel)
+	var ahead := 210.0
+	if not snowplow.is_empty():
+		ahead = maxf(ahead, snowplow.end_z - road_z)
+	_fill_road(ahead)
+	score = floori(distance) + _bonus
+
+
+func _update_lap() -> void:
 	var progress := Road.progress_at(road_z)
 	lap_progress = fmod(progress, 1.0)
 	var new_lap := 1 + floori(progress)
 	if new_lap > lap:
-		if _boss_active():
+		if boss != null:
 			# Matérialise les tours supplémentaires pour reprendre le parcours prévu après le combat.
 			for index in range(lap, new_lap):
 				_lap_biomes.insert(index, boss.biome)
@@ -627,14 +650,12 @@ func _update_course(travel: float) -> void:
 		period = PERIODS[(lap - 1) % PERIODS.size()]
 		_reward("lap", 250)
 		var encounter := _boss_for_lap(lap)
-		if encounter != null and not _boss_active() and phase == "driving":
+		if encounter != null and boss == null and phase == "driving":
 			_begin_boss(encounter)
-	_check_objects(travel)
-	var ahead := 210.0
-	if not snowplow.is_empty():
-		ahead = maxf(ahead, snowplow.end_z - road_z)
-	_fill_road(ahead)
-	score = floori(distance) + _bonus
+
+
+func boss_for_scenery() -> BossEncounter:
+	return boss if boss != null else defeated_boss
 
 
 func _boss_active() -> bool:
@@ -664,6 +685,20 @@ func _begin_boss_outro() -> void:
 	objects.clear()
 	score = floori(distance) + _bonus
 	sequence += 1
+
+
+func _finish_boss_outro() -> void:
+	defeated_boss = boss if boss.scenery_end_z > road_z else null
+	boss = null
+	phase = "driving"
+	_phase_time = 0.0
+	stop_progress = 0.0
+	rpm = 850
+	release_controls()
+	_resume_road_after_boss()
+	_fill_road()
+	sequence += 1
+	_event("boss_outro_finished")
 
 
 func _resume_road_after_boss() -> void:

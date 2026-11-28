@@ -46,23 +46,29 @@ func _ready() -> void:
 	_samples["bumper_used"] = SHIELD_BREAK
 	_samples["boss_laugh"] = BOSS_LAUGH
 	_samples["boss_scream"] = BOSS_SCREAM
+	_samples["boss_hit"] = BOSS_EXPLOSION
 	_samples["boss_crash"] = BOSS_EXPLOSION
 	_samples["boss_explosion"] = BOSS_EXPLOSION
+	_samples["boss_barrage"] = _samples["boss_attack"]
 
 func start_run(initial_speed := 48.0) -> void:
 	set_suspended(false)
 	boss_music.stop()
-	_previous_speed = initial_speed
-	_motor_gain = 0.25 * 0.65
-	_sample_time = -1.0
-	_shutdown_pitch = 0.0
-	_finish_cue_played = false
-	motor.volume_db = linear_to_db(MASTER_GAIN * _motor_gain)
-	motor.pitch_scale = 1.0
-	motor.play()
+	_start_motor(initial_speed)
 	rocket.stop()
 	_tones.play()
 	play_cue(HORN)
+
+func _start_motor(initial_speed: float, fade_in := false) -> void:
+	_previous_speed = initial_speed
+	_motor_gain = 0.0 if fade_in else 0.25 * 0.65
+	_sample_time = -1.0
+	_shutdown_pitch = 0.0
+	_shutdown_gain = 0.0
+	_finish_cue_played = false
+	motor.volume_db = linear_to_db(maxf(0.0001, MASTER_GAIN * _motor_gain))
+	motor.pitch_scale = 0.76 if fade_in else 1.0
+	motor.play()
 
 func play_cue(stream: AudioStream) -> void:
 	cue.stream = stream
@@ -87,8 +93,17 @@ func effect(kind: String) -> void:
 		play_cue(HORN)
 	elif _samples.has(kind) and _tones.playing:
 		var playback := _tones.get_stream_playback() as AudioStreamPlaybackPolyphonic
-		var gain_db := -5.0 if kind == "boss_explosion" else 0.0
-		var pitch := 1.19 if kind == "boss_explosion" else 1.0
+		var gain_db := 0.0
+		var pitch := 1.0
+		match kind:
+			"boss_explosion":
+				gain_db = -5.0
+				pitch = 1.19
+			"boss_hit":
+				gain_db = -3.0
+			"boss_barrage":
+				gain_db = 1.0
+				pitch = 0.82
 		playback.play_stream(_samples[kind], 0.0, gain_db, pitch)
 
 func set_suspended(suspended: bool) -> void:
@@ -116,6 +131,8 @@ func update_run(run, braking: bool, dt: float) -> void:
 	if run.phase in ["stopping", "boss_outro"]:
 		_shutdown(run.stop_progress)
 		return
+	if run.phase == "driving" and _shutdown_pitch > 0.0:
+		_start_motor(run.speed, true)
 	if run.rocket_remaining > 0 and not rocket.playing:
 		rocket.play()
 	elif run.rocket_remaining <= 0 and rocket.playing:
@@ -142,7 +159,7 @@ func update_run(run, braking: bool, dt: float) -> void:
 func _mix_boss_track(run, dt: float) -> void:
 	var target := 0.0
 	if run.boss != null:
-		if run.phase == "driving":
+		if run.phase == "driving" and run.boss.active:
 			target = BOSS_MUSIC_GAIN if run.boss.entrance_progress >= 1.0 else BOSS_MUSIC_GAIN * 0.65
 		elif run.phase == "boss_outro":
 			target = BOSS_MUSIC_GAIN * 0.37 * (1.0 - run.boss.exit_progress)

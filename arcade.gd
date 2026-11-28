@@ -206,7 +206,7 @@ func _request_finish() -> void:
 func _results() -> void:
 	screen = Screen.RESULTS
 	var summary := "%d points · %d m · Tour %d" % [run.score, floori(run.distance), run.lap]
-	_show_menu("Taxi vaincu !" if run.phase == "boss_outro" else "Fin de course", summary, "Rejouer")
+	_show_menu("Fin de course", summary, "Rejouer")
 
 func _show_menu(title: String, summary: String, action: String) -> void:
 	%HUD.hide()

@@ -1,5 +1,5 @@
 extends "res://arcade/bosses/encounter.gd"
-## Le taxi vise la position du bus au début de l'annonce. Le tir garde cette cible.
+## Les tirs gardent les voies annoncées. Certaines attaques sont renforcées par le bouclier.
 
 const Road := preload("res://arcade/road.gd")
 const BIOME := "city"
@@ -8,7 +8,8 @@ const BIKE_SECONDS := 0.70
 const HOTDOG_SECONDS := 1.25
 const ATTACK_INTERVAL := 5.20
 const WARNING_SECONDS := 0.82
-const RECOVERY_SECONDS := 10.0
+const RECOVERY_SECONDS := 6.0
+const BARRAGE_CHANCE := 0.72
 const ENTRANCE_SECONDS := 2.5
 const LAUGH_AT := 0.95
 const CRASH_AT := 1.60
@@ -17,7 +18,9 @@ const SCREAM_AT := 0.72
 const SECONDARY_BLASTS := [0.36, 0.81, 1.34]
 const TAXI_DISTANCE := 34.0
 const TAXI_REAR_OFFSET := 5.1
-const TAXI_TRUNK_HEIGHT := 2.3
+const TAXI_TRUNK_HEIGHT := 2.75
+const SHIELD_REAR_OFFSET := 8.5
+const SHIELD_HEIGHT := 3.1
 const MARK_SPACING := 110.0
 const MARK_LANES := [0.0, -1.0, 0.0, 1.0, 1.0, 0.0, -1.0, -1.0, 1.0, 0.0]
 const OBJECTS_AHEAD := 210.0
@@ -34,6 +37,8 @@ var _next_mark := 0.0
 var _wave := 0
 var _projectile_id := 0
 var _outro_elapsed := 0.0
+var _attack_rng := RandomNumberGenerator.new()
+var _last_hotdog_contact := -INF
 
 
 func _init() -> void:
@@ -51,6 +56,7 @@ func _init() -> void:
 func begin(run) -> void:
 	super.begin(run)
 	_started_at = run.time
+	_attack_rng.seed = run.course_seed ^ 0x7a5849
 
 
 func advance(run, dt: float) -> void:
@@ -73,6 +79,7 @@ func advance(run, dt: float) -> void:
 func begin_outro(run) -> void:
 	crash_start_z = run.road_z + z
 	crash_z = run.road_z + 54.0
+	scenery_end_z = crash_z + 32.0
 	var tangent_x: float = Road.road_x(run.road_z) + 54.0 * Road.road_slope(run.road_z)
 	crash_side = -1.0 if Road.road_x(crash_z) > tangent_x else 1.0
 	outro_focus = Vector3(Road.road_x(crash_z) + 15.0 * crash_side, 7.0, crash_z)
@@ -134,15 +141,33 @@ func _advance_attack(run) -> void:
 	if _launch_at >= 0.0:
 		attack_warning = maxf(0.0, _launch_at - run.time)
 		if attack_warning == 0.0:
-			_add_projectile("hotdog", run.time, lane, z - TAXI_REAR_OFFSET, TAXI_TRUNK_HEIGHT)
-			projectiles.back().target_lane = target_lane
+			var barrage := invulnerability > 0.0 and attack_target_lanes.size() > 1
+			if not barrage:
+				attack_target_lanes.resize(1)
+			for aim: float in attack_target_lanes:
+				var from_lane := clampf(0.65 * aim, -1.4, 1.4) if barrage else lane
+				_add_projectile("hotdog", run.time, from_lane, z - TAXI_REAR_OFFSET, TAXI_TRUNK_HEIGHT)
+				projectiles.back().target_lane = aim
+			attack_target_lanes.clear()
 			_launch_at = -1.0
 			_next_attack = run.time + ATTACK_INTERVAL - WARNING_SECONDS
-			run._event("boss_attack")
+			run._event("boss_barrage" if barrage else "boss_attack")
 	elif run.time >= _next_attack:
 		target_lane = run.lane_x
+		attack_target_lanes.assign([target_lane])
+		if invulnerability > WARNING_SECONDS + 0.025 and _attack_rng.randf() < BARRAGE_CHANCE:
+			_choose_barrage_lanes()
 		attack_warning = WARNING_SECONDS
 		_launch_at = run.time + WARNING_SECONDS
+
+
+func _choose_barrage_lanes() -> void:
+	var inside := absf(target_lane) < 0.5
+	var side := (-1.0 if _attack_rng.randf() < 0.5 else 1.0) if inside else signf(target_lane)
+	# Menacer un côté de la chaussée et laisser le côté opposé ouvert.
+	attack_target_lanes.append(side if inside else 0.0)
+	if absf(target_lane - 2.0 * side) >= 0.75 and _attack_rng.randf() < 0.55:
+		attack_target_lanes.append(2.0 * side)
 
 
 func _advance_projectiles(run) -> void:
@@ -153,9 +178,13 @@ func _advance_projectiles(run) -> void:
 		var u := clampf((run.time - shot.launched_at) / flight, 0.0, 1.0)
 		shot.progress = u
 		if bicycle:
-			shot.lane = lerpf(shot.from_lane, clampf(shot.from_lane, -1.15, 1.15), smoothstep(0.0, 1.0, u))
-			shot.z = lerpf(shot.from_z, z - TAXI_REAR_OFFSET, u)
-			shot.height = lerpf(shot.from_height, TAXI_TRUNK_HEIGHT, u) + 2.6 * sin(PI * u)
+			var shield := invulnerability > flight * (1.0 - u)
+			var aim := 0.0 if shield else clampf(shot.from_lane, -1.65, 1.65)
+			var rear := SHIELD_REAR_OFFSET if shield else TAXI_REAR_OFFSET
+			var height := SHIELD_HEIGHT if shield else TAXI_TRUNK_HEIGHT
+			shot.lane = lerpf(shot.from_lane, aim, smoothstep(0.0, 1.0, u))
+			shot.z = lerpf(shot.from_z, z - rear, u)
+			shot.height = lerpf(shot.from_height, height, u) + 2.6 * sin(PI * u)
 			if u >= 1.0:
 				projectiles.remove_at(index)
 				_take_hit(run, RECOVERY_SECONDS)
@@ -167,9 +196,11 @@ func _advance_projectiles(run) -> void:
 			shot.height = lerpf(shot.from_height, 0.85, u) + 1.45 * sin(PI * u)
 			if _touches_bus(shot, run):
 				projectiles.remove_at(index)
-				run._hit_boss_projectile()
-				if run.health == 0.0:
-					return
+				if _last_hotdog_contact != shot.launched_at:
+					_last_hotdog_contact = shot.launched_at
+					run._hit_boss_projectile()
+					if run.health == 0.0:
+						return
 			elif u >= 1.0:
 				projectiles.remove_at(index)
 
