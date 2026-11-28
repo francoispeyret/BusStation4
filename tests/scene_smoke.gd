@@ -101,6 +101,7 @@ func _check_hud_layout(arcade: Node) -> void:
 	var route: Control = arcade.get_node("%Tour").get_parent().get_parent()
 	var fire := combo._fire_image
 	var combo_before: int = arcade.run.combo_tenths
+	var time_before: float = arcade.run.time
 	var margin_before := combo.get_theme_constant("margin_top")
 	notice.push_notice(arcade.MESSAGES["rocket"], "rocket")
 	arcade.run.combo_tenths = 29
@@ -109,6 +110,7 @@ func _check_hud_layout(arcade: Node) -> void:
 	arcade.run.combo_tenths = 30
 	arcade._refresh_hud(arcade.run, 0.0)
 	_check(fire.visible and fire.scale.y > regular_scale * 1.75, "Les flammes grandissent dès ×3,0")
+	_check(combo._gain_text == "+0,1", "Le passage à ×3,0 anime le dernier dixième gagné")
 	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(660, 720)]:
 		root.size = window_size
 		await process_frame
@@ -135,6 +137,16 @@ func _check_hud_layout(arcade: Node) -> void:
 		_check(fps.is_visible_in_tree() and fps.text.ends_with(" FPS") and hud.encloses(fps_rect) and
 			not right.intersects(fps_rect) and not message.intersects(fps_rect), "FPS lisibles hors des commandes à %s" % window_size)
 	notice.reset_notices()
+	arcade.run.combo_tenths = 32
+	arcade._refresh_hud(arcade.run, 0.0)
+	_check(combo._gain_text == "+0,2", "Les gains du même sous-pas s’affichent ensemble")
+	arcade.run.time += 0.30
+	arcade._refresh_hud(arcade.run, 0.0)
+	_check(is_equal_approx(combo._gain_progress, 0.5), "Le gain suit l’horloge de course")
+	arcade.run.time += 0.31
+	arcade._refresh_hud(arcade.run, 0.0)
+	_check(combo._gain_text.is_empty(), "Le gain disparaît à la fin de son animation")
+	arcade.run.time = time_before
 	arcade.run.combo_tenths = combo_before
 	arcade._refresh_hud(arcade.run, 0.0)
 	_check(combo.get_theme_constant("margin_top") == margin_before, "Le combo retrouve sa disposition de départ")
