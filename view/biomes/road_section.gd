@@ -149,7 +149,8 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 		if theme == "bridge":
 			# Le quai élargit le tablier sur la rive desservie.
 			var lap := Terrain.lap_at(z)
-			if absf(z - Road.stop_z(lap)) < 6.0 and side == run.stop_side(lap):
+			var rail_clearance := BusStop.PLATFORM_HALF_LENGTH + (to - from) * 0.5
+			if absf(z - Road.stop_z(lap)) < rail_clearance and side == run.stop_side(lap):
 				continue
 			for rail in RAILS:
 				var u: float = side * (rail[0] + Road.LANE_WIDTH)
