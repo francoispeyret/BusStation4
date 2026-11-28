@@ -7,7 +7,7 @@ signal event_happened(kind: String, points: int)
 const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
-const TAXI_BOSS_LAP := 2
+const TAXI_BOSS_LAP := 10
 const BOSS_SCHEDULE := {TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd")}
 const BOSS_APPROACH_SPEED := 42.0
 const BOSS_OUTRO_SPEED := 78.0
