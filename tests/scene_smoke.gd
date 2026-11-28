@@ -110,7 +110,8 @@ func _check_hud_layout(arcade: Node) -> void:
 	arcade.run.combo_tenths = 30
 	arcade._refresh_hud(arcade.run, 0.0)
 	_check(fire.visible and fire.scale.y > regular_scale * 1.75, "Les flammes grandissent dès ×3,0")
-	_check(combo._gain_text == "+0,1", "Le passage à ×3,0 anime le dernier dixième gagné")
+	_check(combo._value.get_parent() == combo and combo._value.scale.x > 1.0 and combo._gain_text == "+0,1",
+		"Le passage à ×3,0 anime le multiplicateur sans panneau")
 	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(660, 720)]:
 		root.size = window_size
 		await process_frame
@@ -140,12 +141,22 @@ func _check_hud_layout(arcade: Node) -> void:
 	arcade.run.combo_tenths = 32
 	arcade._refresh_hud(arcade.run, 0.0)
 	_check(combo._gain_text == "+0,2", "Les gains du même sous-pas s’affichent ensemble")
+	var burst_height := fire.scale.y
 	arcade.run.time += 0.30
 	arcade._refresh_hud(arcade.run, 0.0)
-	_check(is_equal_approx(combo._gain_progress, 0.5), "Le gain suit l’horloge de course")
+	_check(is_equal_approx(combo._gain_progress, 0.5) and fire.scale.y < burst_height,
+		"La poussée des flammes retombe avec l’animation du gain")
 	arcade.run.time += 0.31
 	arcade._refresh_hud(arcade.run, 0.0)
 	_check(combo._gain_text.is_empty(), "Le gain disparaît à la fin de son animation")
+	var reduced_motion: CheckButton = arcade.get_node("%CabinetOptions").get_node("%ReducedMotion")
+	var reduced_before := reduced_motion.button_pressed
+	reduced_motion.button_pressed = true
+	arcade.run.combo_tenths = 33
+	arcade._refresh_hud(arcade.run, 0.0)
+	_check(combo._gain_text == "+0,1" and combo._value.scale == Vector2.ONE and combo._flames._last_time == 0.0,
+		"Les animations réduites gardent le gain et les flammes fixes")
+	reduced_motion.button_pressed = reduced_before
 	arcade.run.time = time_before
 	arcade.run.combo_tenths = combo_before
 	arcade._refresh_hud(arcade.run, 0.0)

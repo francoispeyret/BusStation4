@@ -238,7 +238,7 @@ func _test_scene() -> void:
 	_check(arcade.get_node("%Notice").text == "Bouclier activé · +55 pts"
 		and arcade.get_node("%Effect").text == "Bouclier actif", "Le HUD annonce la protection dès le ramassage")
 	var combo = arcade.get_node("%Combo")
-	_check(combo.get_node("Badge/Value").text == "×1,1" and combo._gain_text == "+0,1",
+	_check(combo.get_node("Value").text == "×1,1" and combo._gain_text == "+0,1",
 		"Le ramassage actualise le multiplicateur et affiche le gain")
 	_test_shield_effect(arcade, road, run)
 	arcade.queue_free()
