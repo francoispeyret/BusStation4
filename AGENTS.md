@@ -155,7 +155,7 @@ Une fois les secrets renseignés, lancer le workflow sur `main` avec `verify_onl
 
 Pour publier, pousser un nouveau tag `vMAJEUR.MINEUR.CORRECTIF` correspondant à `config/version` dans `project.godot`. Le workflow crée la release après validation des trois plateformes et joint les archives et le manifeste `SHA256SUMS`. Par défaut, Windows exige une signature Authenticode horodatée. Le dernier paragraphe du message du commit tagué permet de choisir une autre distribution.
 
-- `Release-Platforms: linux,macos,windows-unsigned` publie aussi le ZIP Windows portable sans signature Authenticode. Le workflow démarre son exécutable sur Windows, vérifie que la mise à jour intégrée refuse l’archive et indique la procédure d’installation manuelle dans les notes de release.
+- `Release-Platforms: linux,macos,windows-unsigned` publie aussi le ZIP Windows portable sans signature Authenticode. Le workflow teste son installation et son démarrage sur Windows. Le jeu vérifie l’empreinte SHA-256 du ZIP fournie par GitHub. Les anciennes versions qui exigent une signature doivent recevoir le correctif par remplacement manuel de l’exécutable.
 - `Release-Platforms: linux,macos` teste Windows et distribue les archives Linux et macOS.
 
 Pour vérifier l’attestation de provenance GitHub d’une archive Linux ou Windows téléchargée, utiliser GitHub CLI.

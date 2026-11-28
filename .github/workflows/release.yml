@@ -171,7 +171,7 @@ jobs:
         run: ./.github/scripts/sign-windows.ps1
 
       - name: Créer le ZIP Windows portable
-        if: runner.os == 'Windows' && !inputs.verify_only && needs.linux.outputs.windows_mode != 'omit'
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           [IO.Compression.ZipFile]::CreateFromDirectory("$env:GITHUB_WORKSPACE/build/windows", "$env:GITHUB_WORKSPACE/build/release/BusStation4-windows-x86_64.zip")
@@ -179,24 +179,14 @@ jobs:
       - name: Tester la mise à jour Windows et la restauration
         if: runner.os == 'Windows'
         shell: powershell
-        env:
-          WINDOWS_MODE: ${{ needs.linux.outputs.windows_mode }}
-        run: |
-          if (Test-Path build/release/BusStation4-windows-x86_64.zip) {
-            ./tests/update_windows.ps1 -ReleaseArchive build/release/BusStation4-windows-x86_64.zip -UnsignedRelease:($env:WINDOWS_MODE -eq 'unsigned')
-          } else {
-            ./tests/update_windows.ps1
-          }
+        run: ./tests/update_windows.ps1 -ReleaseArchive build/release/BusStation4-windows-x86_64.zip
 
       - name: Démarrer le jeu Windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $target = (Resolve-Path build/windows).Path
-          if (Test-Path build/release/BusStation4-windows-x86_64.zip) {
-            $target = Join-Path $env:RUNNER_TEMP 'jeu-extrait'
-            Expand-Archive build/release/BusStation4-windows-x86_64.zip $target
-          }
+          $target = Join-Path $env:RUNNER_TEMP 'jeu-extrait'
+          Expand-Archive build/release/BusStation4-windows-x86_64.zip $target
           $game = Start-Process "$target/BusStation4.exe" -WorkingDirectory $target -ArgumentList '--headless','--quit' -PassThru -Wait
           if ($game.ExitCode -ne 0) { throw "Le jeu a quitté avec le code $($game.ExitCode)." }
 
@@ -279,7 +269,7 @@ jobs:
             cat > "$RUNNER_TEMP/windows.md" <<'EOF'
           **Windows x86-64** — Téléchargez `BusStation4-windows-x86_64.zip`, extrayez l’archive et lancez `BusStation4.exe`. L’exécutable est distribué sans signature Authenticode. Windows peut afficher un avertissement SmartScreen.
 
-          Pour mettre à jour une installation Windows existante, fermez le jeu et remplacez son exécutable par celui du ZIP. Les scores et les réglages sont conservés. La mise à jour intégrée exige une signature Authenticode.
+          Si votre version affiche une erreur de signature lors de la mise à jour, fermez le jeu et remplacez `BusStation4.exe` par celui du ZIP. Vos scores et réglages sont conservés. Les versions intégrant le correctif peuvent ensuite installer les mises à jour depuis le jeu.
           EOF
             notes=(--notes-file "$RUNNER_TEMP/windows.md")
           fi

@@ -62,15 +62,6 @@ try {
     $zip.Dispose()
     $inputFile.Dispose()
 
-    $problem = "La signature Windows ou l’horodatage de la mise à jour est invalide."
-    $signature = Get-AuthenticodeSignature -LiteralPath $staged
-    if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or !$signature.TimeStamperCertificate) { throw 'signature' }
-    $installedSignature = Get-AuthenticodeSignature -LiteralPath $Target
-    if ($installedSignature.SignerCertificate -and $installedSignature.SignerCertificate.Subject -cne $signature.SignerCertificate.Subject) {
-        $problem = 'La nouvelle version a été signée par un autre éditeur.'
-        throw 'publisher'
-    }
-
     $problem = 'La fermeture du jeu a pris trop de temps pour installer la mise à jour.'
     if ($game.HasExited) { throw 'stopped' }
     [IO.File]::WriteAllBytes([IO.Path]::Combine($Workspace, 'ready'), [byte[]]@())

@@ -1,6 +1,6 @@
-﻿param([string]$ReleaseArchive, [switch]$UnsignedRelease)
+﻿param([string]$ReleaseArchive)
 
-# Test natif en dossiers temporaires. Le Node officiel du runner a une signature horodatée.
+# Test natif en dossiers temporaires avec des exécutables témoins non signés.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'BS4 update ' + [guid]::NewGuid().ToString('N'))
@@ -9,7 +9,14 @@ $saves = [IO.Directory]::CreateDirectory("$root\Godot\app_userdata\Bus Station 4
 $target = "$install\Mon jeu.exe"
 $helper = [IO.Path]::GetFullPath("$PSScriptRoot\..\updates\install.ps1")
 $utf8 = [Text.UTF8Encoding]::new($false)
-$oldNodeOptions = $env:NODE_OPTIONS
+
+function New-TestGame([string]$Name, [string]$MainBody) {
+    $source = "$root\$Name.cs"
+    $executable = "$root\$Name.exe"
+    [IO.File]::WriteAllText($source, "class Game { static int Main() { $MainBody } }", $utf8)
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$executable" $source
+    if ($LASTEXITCODE -ne 0) { throw "Compilation de $Name impossible." }
+}
 
 function New-Archive([string]$Executable, [string]$Name) {
     $sourceDir = [IO.Directory]::CreateDirectory("$root\source-$Name").FullName
@@ -57,10 +64,9 @@ function Test-Install([string]$Name, [string]$Archive, [string]$Digest, [string]
 }
 
 try {
-    $source = 'class Game { static void Main() { System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite); } }'
-    [IO.File]::WriteAllText("$root\fixture.cs", $source, $utf8)
-    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$root\original.exe" "$root\fixture.cs"
-    if ($LASTEXITCODE -ne 0) { throw 'Compilation du jeu témoin impossible.' }
+    New-TestGame 'original' 'System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite); return 0;'
+    New-TestGame 'updated' 'System.IO.File.WriteAllText("updated-started.txt", "ok"); return 0;'
+    New-TestGame 'broken' 'return 1;'
     $original = (Get-FileHash -LiteralPath "$root\original.exe").Hash
     $saveHashes = @{}
     foreach ($entry in @{
@@ -72,32 +78,24 @@ try {
         [IO.File]::WriteAllText($file, $entry.Value, $utf8)
         $saveHashes[$file] = (Get-FileHash -LiteralPath $file).Hash
     }
-    $unsigned = New-Archive "$root\original.exe" 'unsigned'
-    Test-Install 'empreinte' $unsigned ('0' * 64) $original 'intégrité' $false $false
-    Test-Install 'signature' $unsigned (Get-FileHash -LiteralPath $unsigned).Hash $original 'signature' $false $false
+    $updated = New-Archive "$root\updated.exe" 'updated'
+    $updatedDigest = (Get-FileHash -LiteralPath $updated).Hash
+    $updatedHash = (Get-FileHash -LiteralPath "$root\updated.exe").Hash
+    Test-Install 'empreinte' $updated ('0' * 64) $original 'intégrité' $false $false
+    Test-Install 'installation' $updated $updatedDigest $updatedHash 'installée' $true $true
+    if (![IO.File]::Exists("$install\updated-started.txt")) { throw "La nouvelle version ne s’est pas lancée." }
 
-    $node = (Get-Command node.exe).Source
-    $signed = New-Archive $node 'signed'
-    $digest = (Get-FileHash -LiteralPath $signed).Hash
-    $env:NODE_OPTIONS = $null
-    Test-Install 'installation' $signed $digest (Get-FileHash -LiteralPath $node).Hash 'installée' $true $true
-    $env:NODE_OPTIONS = '--bs4-invalid-option-for-rollback-test'
-    Test-Install 'restauration' $signed $digest $original 'restaurée' $true $false
+    $broken = New-Archive "$root\broken.exe" 'broken'
+    Test-Install 'restauration' $broken (Get-FileHash -LiteralPath $broken).Hash $original 'restaurée' $true $false
 
     if ($ReleaseArchive) {
-        $env:NODE_OPTIONS = $oldNodeOptions
         $package = (Resolve-Path -LiteralPath $ReleaseArchive).Path
         $packageHash = (Get-FileHash -LiteralPath $package).Hash
-        if ($UnsignedRelease) {
-            Test-Install 'release' $package $packageHash $original 'signature' $false $false
-        } else {
-            [IO.Compression.ZipFile]::ExtractToDirectory($package, "$root\reference")
-            $reference = (Get-FileHash -LiteralPath "$root\reference\BusStation4.exe").Hash
-            Test-Install 'release' $package $packageHash $reference 'installée' $true $true
-        }
+        [IO.Compression.ZipFile]::ExtractToDirectory($package, "$root\reference")
+        $reference = (Get-FileHash -LiteralPath "$root\reference\BusStation4.exe").Hash
+        Test-Install 'release' $package $packageHash $reference 'installée' $true $true
     }
     Write-Host 'Mise à jour Windows, restauration et conservation des sauvegardes vérifiées.'
 } finally {
-    $env:NODE_OPTIONS = $oldNodeOptions
     [IO.Directory]::Delete($root, $true)
 }
