@@ -1,5 +1,5 @@
 extends WorldEnvironment
-## Le soleil et la météo suivent les kilomètres. Les éclairs suivent l'horloge de course.
+## Le soleil et la météo suivent les kilomètres. Les nuages et les éclairs suivent l'horloge de course.
 const Run := preload("res://arcade/run.gd")
 const CYCLE_LAPS := 4
 const STRIKE_INTERVAL := 7.0
@@ -52,6 +52,7 @@ func _ready() -> void:
 	environment.sky = Sky.new()
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_32
 	sky_paint.shader = preload("res://view/arcade_sky.gdshader")
+	sky_paint.set_shader_parameter("cloud_noise", preload("res://view/cloud_noise.tres"))
 	environment.sky.sky_material = sky_paint
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
@@ -80,7 +81,7 @@ func sample(run: Run, reduced_motion := false) -> void:
 		storm = smoothstep(_storm_start, _storm_start + 0.30, phase) * (1.0 - smoothstep(_storm_end - 0.38, _storm_end, phase))
 	var flash := _sample_lightning(run.time, reduced_motion)
 	sky_paint.set_shader_parameter("storm", storm)
-	sky_paint.set_shader_parameter("weather_time", run.time if storm > 0.0 and not reduced_motion else 0.0)
+	sky_paint.set_shader_parameter("cloud_time", 0.0 if reduced_motion else run.time)
 
 	var i := KEY_TIMES.bsearch(phase, false) - 1
 	var j := (i + 1) % PALETTES.size()

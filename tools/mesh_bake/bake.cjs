@@ -6,22 +6,23 @@ const path = require('node:path');
 const vm = require('node:vm');
 const {execFileSync} = require('node:child_process');
 const {addCoaches} = require('./coaches.cjs');
+const {skyline} = require('./skyline.cjs');
 
 const project = path.resolve(__dirname, '../..');
 const dist = process.env.BS3_DIST || path.resolve(project, '../dist');
 const context = vm.createContext({window: {}});
 for (const file of ['mesh.js', 'bus-models.js', 'bus-boost.js', 'traffic-cone.js',
-  'sky.js', 'biomes/catalog.js', 'biomes/countryside.js', 'biomes/hills.js']) {
+  'biomes/catalog.js', 'biomes/countryside.js', 'biomes/hills.js']) {
   vm.runInContext(fs.readFileSync(path.join(dist, file), 'utf8'), context, {filename: file});
 }
 
-const {BusMesh, BusModels, BusCone, BusBoost, BusSky, BusBiomes, BusCountryside} = context.window;
+const {BusMesh, BusModels, BusCone, BusBoost, BusBiomes, BusCountryside} = context.window;
 const sheep = new BusMesh.Mesh();
 BusBiomes.models.get('sheep')(sheep, 0);
 const models = {
   cone: BusCone.model(),
   boost: BusBoost.model(),
-  skyline: BusSky.backdrop(),
+  skyline: skyline(BusMesh),
   sheep
 };
 const fleet = BusModels.models.map(model => {

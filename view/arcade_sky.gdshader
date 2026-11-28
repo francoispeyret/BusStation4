@@ -9,7 +9,10 @@ uniform float storm = 0.0;
 uniform float flash = 0.0;
 uniform float bolt = 0.0;
 uniform float bolt_azimuth = 0.0;
-uniform float weather_time = 0.0;
+uniform float cloud_time = 0.0;
+uniform sampler2D cloud_noise : hint_default_black, filter_linear_mipmap, repeat_enable;
+
+const float CLOUD_HORIZON = -0.087;
 
 float hash_cell(vec2 p) {
 	vec3 v = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -17,12 +20,27 @@ float hash_cell(vec2 p) {
 	return fract((v.x + v.y) * v.z);
 }
 
-float cloud_noise(vec2 p) {
-	vec2 cell = floor(p);
-	vec2 f = fract(p);
-	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash_cell(cell), hash_cell(cell + vec2(1.0, 0.0)), f.x),
-			mix(hash_cell(cell + vec2(0.0, 1.0)), hash_cell(cell + 1.0), f.x), f.y);
+vec4 cloud_layer(vec3 direction, float dusk) {
+	// La perspective étire la couche à l'horizon. Le bruit contient déjà les octaves.
+	float depth = 0.19 + 0.56 * (direction.y - CLOUD_HORIZON);
+	vec2 uv = direction.xz * (0.10 / depth) + vec2(0.37, 0.58);
+	uv -= cloud_time * vec2(0.0042, 0.0013);
+	float field = texture(cloud_noise, uv).r;
+	float threshold = mix(0.53, 0.31, storm);
+	float density = smoothstep(threshold, threshold + 0.15, field);
+	float opacity = density * smoothstep(CLOUD_HORIZON, 0.008, direction.y);
+
+	// Un échantillon décalé vers la lumière donne du relief aux lobes.
+	vec2 lightward = mix(sun_direction.xz, moon_direction.xz, night) * 0.46 - direction.xz;
+	float neighbor = texture(cloud_noise, uv + 0.026 * lightward).r;
+	float light = clamp(0.62 + 2.4 * (field - neighbor) - 0.28 * density, 0.0, 1.0);
+	vec3 lit = mix(vec3(1.0, 0.98, 0.94), vec3(1.0, 0.82, 0.64), 0.70 * dusk);
+	vec3 shade = mix(vec3(0.68, 0.75, 0.85), horizon.rgb, 0.26 * dusk);
+	lit = mix(lit, vec3(0.32, 0.39, 0.52), night);
+	shade = mix(shade, vec3(0.11, 0.15, 0.25), night);
+	lit = mix(lit, mix(vec3(0.45, 0.50, 0.59), vec3(0.19, 0.24, 0.35), night), storm);
+	shade = mix(shade, mix(vec3(0.22, 0.27, 0.36), vec3(0.065, 0.09, 0.16), night), storm);
+	return vec4(mix(shade, lit, light), opacity);
 }
 
 float stars(vec2 uv) {
@@ -65,33 +83,33 @@ void sky() {
 	paint = mix(paint, vec3(0.89, 0.92, 1.0) - vec3(0.11, 0.10, 0.07) * crater, night * (1.0 - smoothstep(0.024, 0.027, moon_radius)));
 
 	if (storm > 0.0) {
-		// Projection d’une couche de nuages sur la voûte, avec un horizon dégagé par la brume.
-		vec2 cloud_uv = EYEDIR.xz / (0.12 + max(0.0, height)) + vec2(weather_time * 0.034, weather_time * 0.012);
-		float clouds = 0.69 * cloud_noise(cloud_uv) + 0.31 * cloud_noise(cloud_uv * 2.6 + 4.3);
-		float cloud_body = smoothstep(0.22, 0.82, clouds) * smoothstep(-0.008, 0.035, height);
 		float altitude = smoothstep(-0.07, 0.31, height);
 		vec3 rain_haze = mix(vec3(0.55, 0.61, 0.68), vec3(0.18, 0.23, 0.34), night);
-		vec3 cloud_base = mix(vec3(0.20, 0.25, 0.34), vec3(0.056, 0.074, 0.13), night);
-		vec3 overcast = mix(rain_haze, cloud_base, 0.15 + 0.36 * altitude + 0.46 * cloud_body);
-		float cover = smoothstep(0.04, 0.92, storm + (cloud_body - 0.5) * 0.32);
-		paint = mix(paint, overcast, storm * mix(0.44, 1.0, cover));
+		paint = mix(paint, rain_haze, storm * (0.73 - 0.24 * altitude));
+	}
+	// L'éclairage et les reflets de la scène ne lisent pas la cubemap du ciel.
+	float cloud_body = 0.0;
+	if (!AT_CUBEMAP_PASS && height > CLOUD_HORIZON) {
+		vec4 clouds = cloud_layer(EYEDIR, dusk);
+		cloud_body = clouds.a;
+		paint = mix(paint, clouds.rgb, cloud_body);
+	}
 
-		if (flash > 0.0 || bolt > 0.0) {
-			vec2 forward = vec2(sin(bolt_azimuth), -cos(bolt_azimuth));
-			float along = dot(EYEDIR.xz, forward);
-			float side = dot(EYEDIR.xz, vec2(-forward.y, forward.x));
-			float glow = (1.0 - smoothstep(0.0, 0.54, length(vec2(side, (height - 0.11) * 1.6)))) * smoothstep(0.6, 0.95, along);
-			paint += storm * flash * glow * (0.17 + 0.16 * cloud_body) * vec3(0.64, 0.73, 0.95);
-			if (bolt > 0.0 && along > 0.8 && height < 0.26) {
-				float strike = bolt_azimuth * 130.0 + 53.0;
-				float trunk = abs(side - bolt_offset(height, strike));
-				float fork = abs(side - bolt_offset(height, strike) - (0.078 - height) * 0.74);
-				float branch = (1.0 - smoothstep(0.0005, 0.0022, fork)) * smoothstep(0.005, 0.055, height) * (1.0 - step(0.078, height));
-				float line = 1.0 - smoothstep(0.0007, 0.0031, trunk);
-				float halo = (1.0 - smoothstep(0.001, 0.013, trunk)) * 0.25;
-				float ends = smoothstep(-0.015, 0.004, height) * (1.0 - smoothstep(0.17, 0.26, height));
-				paint = mix(paint, vec3(0.9, 0.94, 1.0), storm * bolt * ends * min(1.0, line + halo + branch * 0.65));
-			}
+	if (storm > 0.0 && (flash > 0.0 || bolt > 0.0)) {
+		vec2 forward = vec2(sin(bolt_azimuth), -cos(bolt_azimuth));
+		float along = dot(EYEDIR.xz, forward);
+		float side = dot(EYEDIR.xz, vec2(-forward.y, forward.x));
+		float glow = (1.0 - smoothstep(0.0, 0.54, length(vec2(side, (height - 0.11) * 1.6)))) * smoothstep(0.6, 0.95, along);
+		paint += storm * flash * glow * (0.17 + 0.16 * cloud_body) * vec3(0.64, 0.73, 0.95);
+		if (bolt > 0.0 && along > 0.8 && height < 0.26) {
+			float strike = bolt_azimuth * 130.0 + 53.0;
+			float trunk = abs(side - bolt_offset(height, strike));
+			float fork = abs(side - bolt_offset(height, strike) - (0.078 - height) * 0.74);
+			float branch = (1.0 - smoothstep(0.0005, 0.0022, fork)) * smoothstep(0.005, 0.055, height) * (1.0 - step(0.078, height));
+			float line = 1.0 - smoothstep(0.0007, 0.0031, trunk);
+			float halo = (1.0 - smoothstep(0.001, 0.013, trunk)) * 0.25;
+			float ends = smoothstep(-0.015, 0.004, height) * (1.0 - smoothstep(0.17, 0.26, height));
+			paint = mix(paint, vec3(0.9, 0.94, 1.0), storm * bolt * ends * min(1.0, line + halo + branch * 0.65));
 		}
 	}
 	COLOR = paint;

@@ -25,9 +25,11 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 	var ambient_colors: Array[Color] = []
 	var fog_colors: Array[Color] = []
 	run.lap_progress = 0.5
+	run.time = 12.0
 	for biome: String in Run.BIOMES:
 		run.set_route([biome])
 		daylight.sample(run)
+		_check(daylight.sky_paint.get_shader_parameter("cloud_time") == run.time, "Même position des nuages en " + biome)
 		_check(environment.ambient_light_color not in ambient_colors, "Teinte d’ambiance propre au biome " + biome)
 		_check(environment.fog_light_color not in fog_colors, "Teinte du voile propre au biome " + biome)
 		_check(environment.fog_density > 0.0 and environment.fog_density <= 0.140001, "Voile lointain léger en " + biome)
@@ -56,6 +58,7 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		var ambient := environment.ambient_light_color
 		var fog_color := environment.fog_light_color
 		var density := environment.fog_density
+		var cloud_time: float = daylight.sky_paint.get_shader_parameter("cloud_time")
 		run.lap += 1
 		run.biome = run.biome_for_lap(run.lap)
 		run.lap_progress = 0.0
@@ -63,6 +66,8 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		_check(horizon.is_equal_approx(daylight.sky_paint.get_shader_parameter("horizon"))
 			and direction.is_equal_approx(daylight.sun.basis.z) and is_equal_approx(night, daylight.night),
 			"Le ciel, la lumière et les phares se raccordent entre les tours %d et %d" % [lap, lap + 1])
+		_check(daylight.sky_paint.get_shader_parameter("cloud_time") == cloud_time,
+			"Le vent continue à la borne du tour %d" % run.lap)
 		_check(ambient.is_equal_approx(environment.ambient_light_color) and fog_color.is_equal_approx(environment.fog_light_color)
 			and is_equal_approx(density, environment.fog_density), "Le voile et l’ambiance se raccordent à la borne du tour %d" % run.lap)
 
@@ -119,6 +124,7 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	stage.render_run(run)
 	_check(stage.rain.visible and daylight.sky_paint.get_shader_parameter("flash") == 0.0
 		and daylight.sky_paint.get_shader_parameter("bolt") == 0.0, "Les animations réduites gardent la pluie et éteignent l’éclair")
+	_check(daylight.sky_paint.get_shader_parameter("cloud_time") == 0.0, "Les animations réduites immobilisent les nuages")
 	stage.reduced_motion = false
 	stage.render_run(run)
 
@@ -126,6 +132,10 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	stage.render_run(run)
 	_check(not stage.rain.visible and daylight.sky_paint.get_shader_parameter("flash") == 0.0
 		and daylight.sky_paint.get_shader_parameter("bolt") == 0.0, "Le temps clair enlève la pluie et l’éclair")
+	run.time += 1.0
+	daylight.sample(run)
+	_check(daylight.sky_paint.get_shader_parameter("cloud_time") == run.time, "Les nuages se déplacent aussi par temps clair")
+	run.time -= 1.0
 	run.lap = wet_lap
 	var other := Run.new()
 	for seed_value in 24:
