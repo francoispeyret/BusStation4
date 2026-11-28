@@ -1,7 +1,9 @@
 shader_type canvas_item;
 render_mode unshaded, blend_premul_alpha;
 
-uniform vec4 flame_color : source_color = vec4(1.0, 0.36, 0.12, 1.0);
+uniform vec4 flame_edge_color : source_color = vec4(0.50, 0.04, 0.10, 1.0);
+uniform vec4 flame_color : source_color = vec4(0.81, 0.24, 0.12, 1.0);
+uniform vec4 flame_core_color : source_color = vec4(0.92, 0.68, 0.40, 1.0);
 uniform float trail_time = 0.0;
 uniform float energy : hint_range(0.0, 1.0) = 0.0;
 uniform float surge : hint_range(0.0, 1.0) = 0.0;
@@ -55,8 +57,10 @@ void fragment() {
 	float spark = embers(p) * (0.54 + 0.24 * energy + 0.22 * surge);
 	float alpha = max(0.38 * fire.x, fire.y);
 	alpha = max(alpha, spark) * (0.76 + 0.24 * max(energy, surge));
-	vec3 hot = mix(flame_color.rgb, vec3(1.0, 0.98, 0.92), 0.72);
-	vec3 color = mix(flame_color.rgb * 0.62, flame_color.rgb, fire.y);
-	color = mix(color, hot, max(fire.z, spark));
+	float cooling = 0.37 * smoothstep(0.28, 1.0, p.x);
+	vec3 plume = mix(flame_color.rgb, flame_edge_color.rgb, cooling);
+	vec3 color = mix(flame_edge_color.rgb, plume, fire.y);
+	float heat = smoothstep(0.03, 0.88, max(fire.z, spark));
+	color = mix(color, flame_core_color.rgb, heat);
 	COLOR = vec4(color * alpha, alpha);
 }

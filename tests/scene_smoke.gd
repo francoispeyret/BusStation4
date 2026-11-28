@@ -111,6 +111,14 @@ func _check_hud_layout(arcade: Node) -> void:
 		var color: Color = combo._fire_material.get_shader_parameter("flame_color")
 		_check(color not in colors, "La traînée change de couleur à %d dixièmes" % tenths)
 		colors.append(color)
+		var edge: Color = combo._fire_material.get_shader_parameter("flame_edge_color")
+		var core: Color = combo._fire_material.get_shader_parameter("flame_core_color")
+		var text_color := combo._value.get_theme_color("font_color")
+		var flame_light := maxf(core.srgb_to_linear().get_luminance(), color.srgb_to_linear().get_luminance())
+		_check(is_equal_approx(text_color.h, color.h) and text_color.srgb_to_linear().get_luminance() > flame_light,
+			"Les chiffres sont plus clairs et dans la même teinte à %d dixièmes" % tenths)
+		_check(not is_equal_approx(edge.h, color.h) and not is_equal_approx(core.h, color.h),
+			"Le dégradé varie la teinte entre les bords et le cœur à %d dixièmes" % tenths)
 		var length := fire.scale.x
 		_check(length > previous_length if tenths <= 50 else is_equal_approx(length, previous_length),
 			"La traînée s’allonge jusqu’à ×5,0 à %d dixièmes" % tenths)

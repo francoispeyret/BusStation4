@@ -1,12 +1,10 @@
 extends MarginContainer
 
 const TrailShader := preload("res://ui/combo_trail.gdshader")
-const BASE_COLOR := Color(1.0, 0.98, 0.93)
 const LONGEST_TRAIL_TENTHS := 50
 const MIN_TRAIL_LENGTH := 36.0
 const MAX_TRAIL_LENGTH := 172.0
 const GAIN_DURATION := 0.60
-const GAIN_INK := Color("#ffe1a4")
 const GAIN_OUTLINE := Color("#14262c")
 
 var _tenths := 10
@@ -24,6 +22,7 @@ func _ready() -> void:
 	var pixel := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
 	pixel.fill(Color.WHITE)
 	_fire_material.shader = TrailShader
+	_set_palette(1)
 	_fire_image.texture = ImageTexture.create_from_image(pixel)
 	_fire_image.material = _fire_material
 	_fire_image.show_behind_parent = true
@@ -43,10 +42,7 @@ func set_multiplier(tenths: int, run_time: float, reduced_motion: bool) -> void:
 		@warning_ignore("integer_division")
 		var tier := tenths / 10
 		_value.text = "×" + _format_tenths(tenths)
-		var tier_color := _tier_color(tier)
-		_value.add_theme_color_override("font_color", tier_color)
-		var fire_hue := 0.029 if tier == 1 else tier_color.h
-		_fire_material.set_shader_parameter("flame_color", Color.from_hsv(fire_hue, 0.88, 1.0))
+		_set_palette(tier)
 		_fire_image.visible = tenths > 10
 	if not _gain_text.is_empty():
 		_gain_progress = clampf((run_time - _gain_started_at) / GAIN_DURATION, 0.0, 1.0)
@@ -72,7 +68,8 @@ func _draw() -> void:
 	position += Vector2(23.0, -28.0) * travel
 	draw_string_outline(font, position, _gain_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6,
 		Color(GAIN_OUTLINE, opacity))
-	draw_string(font, position, _gain_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(GAIN_INK, opacity))
+	var gain_ink := Color(_value.get_theme_color("font_color"), opacity)
+	draw_string(font, position, _gain_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, gain_ink)
 
 
 func _place_fire() -> void:
@@ -98,14 +95,15 @@ func _gain_burst() -> float:
 	return 1.0 - smoothstep(0.0, 0.56, _gain_progress)
 
 
+func _set_palette(tier: int) -> void:
+	# Espacer les teintes des paliers successifs sur le cercle chromatique.
+	var hue := 0.029 if tier == 1 else fposmod(0.106 - (tier - 2) * 0.381966, 1.0)
+	_value.add_theme_color_override("font_color", Color.from_hsv(hue, 0.27, 1.0))
+	_fire_material.set_shader_parameter("flame_edge_color", Color.from_hsv(fposmod(hue - 0.052, 1.0), 0.92, 0.50))
+	_fire_material.set_shader_parameter("flame_color", Color.from_hsv(hue, 0.85, 0.81))
+	_fire_material.set_shader_parameter("flame_core_color", Color.from_hsv(fposmod(hue + 0.060, 1.0), 0.57, 0.92))
+
+
 static func _format_tenths(tenths: int) -> String:
 	@warning_ignore("integer_division")
 	return "%d,%d" % [tenths / 10, tenths % 10]
-
-
-static func _tier_color(tier: int) -> Color:
-	if tier == 1:
-		return BASE_COLOR
-	# Espacer les teintes des paliers successifs sur le cercle chromatique.
-	var hue := fposmod(0.106 - (tier - 2) * 0.381966, 1.0)
-	return Color.from_hsv(hue, 0.55, 1.0)
