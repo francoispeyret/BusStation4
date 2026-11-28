@@ -2,14 +2,16 @@
 
 [ext_resource type="Script" path="res://ui/update_dialog.gd" id="dialog"]
 [ext_resource type="Script" path="res://updates/game_updater.gd" id="updater"]
-[ext_resource type="Theme" path="res://ui/arcade_theme.tres" id="theme"]
+[ext_resource type="Theme" path="res://ui/menu_theme.tres" id="theme"]
+[ext_resource type="PackedScene" path="res://ui/dialog_heading.tscn" id="heading"]
 
 [node name="UpdateDialog" type="Window"]
 title = "Mises à jour"
 visible = false
-size = Vector2i(530, 235)
+size = Vector2i(560, 300)
 transient = true
 exclusive = true
+borderless = true
 theme = ExtResource("theme")
 script = ExtResource("dialog")
 
@@ -19,35 +21,52 @@ script = ExtResource("updater")
 [node name="Panel" type="PanelContainer" parent="."]
 anchor_right = 1.0
 anchor_bottom = 1.0
+theme_type_variation = &"DialogPanel"
 
 [node name="Content" type="VBoxContainer" parent="Panel"]
+theme_override_constants/separation = 12
+
+[node name="UpdateHeading" parent="Panel/Content" instance=ExtResource("heading")]
+unique_name_in_owner = true
+text = "Mises à jour"
+
+[node name="Scroll" type="ScrollContainer" parent="Panel/Content"]
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Body" type="VBoxContainer" parent="Panel/Content/Scroll"]
+size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="Version" type="Label" parent="Panel/Content"]
+[node name="Version" type="Label" parent="Panel/Content/Scroll/Body"]
 unique_name_in_owner = true
+theme_type_variation = &"DialogSection"
 
-[node name="Status" type="Label" parent="Panel/Content"]
+[node name="Status" type="Label" parent="Panel/Content/Scroll/Body"]
 unique_name_in_owner = true
 autowrap_mode = 3
 
-[node name="InstallNotice" type="Label" parent="Panel/Content"]
+[node name="InstallNotice" type="Label" parent="Panel/Content/Scroll/Body"]
 unique_name_in_owner = true
+theme_type_variation = &"KeyHint"
 visible = false
 autowrap_mode = 3
 text = "Le jeu redémarrera après l’installation. Tes scores et tes réglages seront conservés."
 
-[node name="Progress" type="ProgressBar" parent="Panel/Content"]
+[node name="Progress" type="ProgressBar" parent="Panel/Content/Scroll/Body"]
 unique_name_in_owner = true
 visible = false
 accessibility_name = "Progression du téléchargement"
 
 [node name="Buttons" type="HBoxContainer" parent="Panel/Content"]
-size_flags_vertical = 10
+theme_override_constants/separation = 12
 alignment = 2
-theme_override_constants/separation = 10
 
 [node name="Action" type="Button" parent="Panel/Content/Buttons"]
 unique_name_in_owner = true
+theme_type_variation = &"MenuPrimary"
+theme_override_font_sizes/font_size = 17
 text = "Rechercher une mise à jour"
 
 [node name="Close" type="Button" parent="Panel/Content/Buttons"]

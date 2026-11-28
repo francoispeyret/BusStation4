@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://ui/cabinet_options.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://ui/driver_controls.tscn" id="8"]
 [ext_resource type="PackedScene" path="res://ui/update_dialog.tscn" id="update_dialog"]
+[ext_resource type="PackedScene" path="res://ui/dialog_heading.tscn" id="heading"]
 
 [ext_resource type="Texture2D" path="res://ui/icons/pause.svg" id="pause"]
 [ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
@@ -200,6 +201,25 @@ horizontal_alignment = 1
 [node name="DriverControls" parent="UI/Screen/HUD" instance=ExtResource("8")]
 unique_name_in_owner = true
 
+[node name="FpsCounter" type="Label" parent="UI/Screen/HUD"]
+unique_name_in_owner = true
+visible = false
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -112.0
+offset_top = -45.0
+offset_right = -24.0
+offset_bottom = -22.0
+mouse_filter = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.96, 0.97, 0.93, 0.92)
+theme_override_colors/font_outline_color = Color(0.04, 0.08, 0.1, 0.76)
+theme_override_constants/outline_size = 3
+horizontal_alignment = 2
+vertical_alignment = 1
+
 [node name="Menu" type="Control" parent="UI/Screen"]
 unique_name_in_owner = true
 anchor_right = 1.0
@@ -233,8 +253,15 @@ texture = ExtResource("route")
 mouse_filter = 2
 
 [node name="Mode" type="Label" parent="UI/Screen/Menu/Layout/Board/Header"]
+size_flags_horizontal = 3
 theme_type_variation = &"MenuCaption"
 text = "CONDUITE ARCADE"
+
+[node name="HomeVersion" type="Label" parent="UI/Screen/Menu/Layout/Board/Header"]
+unique_name_in_owner = true
+theme_type_variation = &"KeyHint"
+horizontal_alignment = 2
+mouse_filter = 2
 
 [node name="HeaderLine" type="ColorRect" parent="UI/Screen/Menu/Layout/Board"]
 offset_left = 32.0
@@ -552,21 +579,49 @@ custom_minimum_size = Vector2(0, 40)
 theme_type_variation = &"MenuLink"
 text = "Quitter"
 
+[node name="DialogShade" type="ColorRect" parent="UI/Screen"]
+unique_name_in_owner = true
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.025, 0.067, 0.082, 0.58)
+
 [node name="CreditsDialog" type="AcceptDialog" parent="UI/Screen"]
 unique_name_in_owner = true
 title = "Crédits de Bus Station 4"
-size = Vector2i(640, 420)
-unresizable = false
+theme = ExtResource("menu")
+exclusive = true
+borderless = true
 dialog_close_on_escape = true
 ok_button_text = "Fermer"
 
-[node name="CreditsText" type="TextEdit" parent="UI/Screen/CreditsDialog"]
+[node name="Content" type="VBoxContainer" parent="UI/Screen/CreditsDialog"]
+theme_override_constants/separation = 12
+
+[node name="CreditsHeading" parent="UI/Screen/CreditsDialog/Content" instance=ExtResource("heading")]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(380, 220)
+text = "Crédits"
+
+[node name="Ticket" type="PanelContainer" parent="UI/Screen/CreditsDialog/Content"]
+theme_type_variation = &"FleetPanel"
+
+[node name="CreditsAuthor" type="Label" parent="UI/Screen/CreditsDialog/Content/Ticket"]
+unique_name_in_owner = true
+theme_type_variation = &"TicketName"
+text = "François Peyret"
+
+[node name="Licenses" type="Label" parent="UI/Screen/CreditsDialog/Content"]
+theme_type_variation = &"DialogSection"
+text = "RESSOURCES ET LICENCES"
+
+[node name="CreditsText" type="TextEdit" parent="UI/Screen/CreditsDialog/Content"]
+unique_name_in_owner = true
+size_flags_vertical = 3
+accessibility_name = "Ressources et licences"
 editable = false
 wrap_mode = 1
 context_menu_enabled = false
-
 
 [node name="CabinetOptions" parent="UI/Screen" instance=ExtResource("7")]
 unique_name_in_owner = true
@@ -577,22 +632,52 @@ unique_name_in_owner = true
 [node name="BenchmarkDialog" type="AcceptDialog" parent="UI/Screen"]
 unique_name_in_owner = true
 title = "Test de performances"
+theme = ExtResource("menu")
+exclusive = true
+borderless = true
 ok_button_text = "Fermer"
 dialog_close_on_escape = true
 
 [node name="Content" type="VBoxContainer" parent="UI/Screen/BenchmarkDialog"]
-custom_minimum_size = Vector2(395, 120)
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 
-[node name="BenchInfo" type="Label" parent="UI/Screen/BenchmarkDialog/Content"]
+[node name="BenchmarkHeading" parent="UI/Screen/BenchmarkDialog/Content" instance=ExtResource("heading")]
 unique_name_in_owner = true
-autowrap_mode = 2
+text = "Performances"
 
-[node name="BenchStart" type="Button" parent="UI/Screen/BenchmarkDialog/Content"]
+[node name="Scroll" type="ScrollContainer" parent="UI/Screen/BenchmarkDialog/Content"]
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Inset" type="MarginContainer" parent="UI/Screen/BenchmarkDialog/Content/Scroll"]
+size_flags_horizontal = 3
+theme_override_constants/margin_left = 5
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 5
+theme_override_constants/margin_bottom = 4
+
+[node name="Actions" type="VBoxContainer" parent="UI/Screen/BenchmarkDialog/Content/Scroll/Inset"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Ticket" type="PanelContainer" parent="UI/Screen/BenchmarkDialog/Content/Scroll/Inset/Actions"]
+theme_type_variation = &"FleetPanel"
+
+[node name="BenchInfo" type="Label" parent="UI/Screen/BenchmarkDialog/Content/Scroll/Inset/Actions/Ticket"]
 unique_name_in_owner = true
+theme_type_variation = &"TicketBody"
+autowrap_mode = 3
+
+[node name="BenchStart" type="Button" parent="UI/Screen/BenchmarkDialog/Content/Scroll/Inset/Actions"]
+unique_name_in_owner = true
+theme_type_variation = &"MenuPrimary"
+icon = ExtResource("depart")
 text = "Lancer le parcours de 2 minutes"
 
-[node name="BenchSave" type="Button" parent="UI/Screen/BenchmarkDialog/Content"]
+[node name="BenchSave" type="Button" parent="UI/Screen/BenchmarkDialog/Content/Scroll/Inset/Actions"]
 unique_name_in_owner = true
+theme_type_variation = &"MenuNav"
+icon = ExtResource("download")
 text = "Enregistrer le rapport"
 visible = false

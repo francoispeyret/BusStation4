@@ -1,7 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/cabinet_options.gd" id="1"]
-[ext_resource type="Theme" path="res://ui/arcade_theme.tres" id="2"]
+[ext_resource type="Theme" path="res://ui/menu_theme.tres" id="2"]
+[ext_resource type="PackedScene" path="res://ui/dialog_heading.tscn" id="heading"]
 
 [node name="CabinetOptions" type="Node"]
 script = ExtResource("1")
@@ -11,65 +12,103 @@ title = "Paramètres de la borne"
 theme = ExtResource("2")
 ok_button_text = "Fermer"
 exclusive = true
-unresizable = false
+borderless = true
 
-[node name="Scroll" type="ScrollContainer" parent="Settings"]
-horizontal_scroll_mode = 0
-
-[node name="Options" type="VBoxContainer" parent="Settings/Scroll"]
-size_flags_horizontal = 3
+[node name="Content" type="VBoxContainer" parent="Settings"]
 theme_override_constants/separation = 12
 
-[node name="SettingsGrid" type="GridContainer" parent="Settings/Scroll/Options"]
-columns = 2
-theme_override_constants/h_separation = 20
-theme_override_constants/v_separation = 7
+[node name="SettingsHeading" parent="Settings/Content" instance=ExtResource("heading")]
+unique_name_in_owner = true
+text = "Paramètres"
 
-[node name="DetailLabel" type="Label" parent="Settings/Scroll/Options/SettingsGrid"]
+[node name="Scroll" type="ScrollContainer" parent="Settings/Content"]
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Inset" type="MarginContainer" parent="Settings/Content/Scroll"]
+size_flags_horizontal = 3
+theme_override_constants/margin_left = 5
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 5
+theme_override_constants/margin_bottom = 4
+
+[node name="Options" type="VBoxContainer" parent="Settings/Content/Scroll/Inset"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 4
+
+[node name="Display" type="Label" parent="Settings/Content/Scroll/Inset/Options"]
+theme_type_variation = &"DialogSection"
+text = "AFFICHAGE"
+
+[node name="SettingsGrid" type="GridContainer" parent="Settings/Content/Scroll/Inset/Options"]
+columns = 2
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 4
+
+[node name="DetailLabel" type="Label" parent="Settings/Content/Scroll/Inset/Options/SettingsGrid"]
+size_flags_horizontal = 3
 text = "Détails graphiques"
 
-[node name="Detail" type="OptionButton" parent="Settings/Scroll/Options/SettingsGrid"]
+[node name="Detail" type="OptionButton" parent="Settings/Content/Scroll/Inset/Options/SettingsGrid"]
 unique_name_in_owner = true
-size_flags_horizontal = 3
+accessibility_name = "Détails graphiques"
+custom_minimum_size = Vector2(150, 0)
 
-[node name="FPSLabel" type="Label" parent="Settings/Scroll/Options/SettingsGrid"]
+[node name="FPSLabel" type="Label" parent="Settings/Content/Scroll/Inset/Options/SettingsGrid"]
 text = "Fréquence cible"
 
-[node name="FPS" type="OptionButton" parent="Settings/Scroll/Options/SettingsGrid"]
+[node name="FPS" type="OptionButton" parent="Settings/Content/Scroll/Inset/Options/SettingsGrid"]
 unique_name_in_owner = true
+accessibility_name = "Fréquence cible"
 
-[node name="ScaleLabel" type="Label" parent="Settings/Scroll/Options/SettingsGrid"]
+[node name="ScaleLabel" type="Label" parent="Settings/Content/Scroll/Inset/Options/SettingsGrid"]
 text = "Résolution 3D"
 
-[node name="Scale" type="OptionButton" parent="Settings/Scroll/Options/SettingsGrid"]
+[node name="Scale" type="OptionButton" parent="Settings/Content/Scroll/Inset/Options/SettingsGrid"]
 unique_name_in_owner = true
+accessibility_name = "Résolution 3D"
 
-[node name="VolumeLabel" type="Label" parent="Settings/Scroll/Options/SettingsGrid"]
+[node name="ShowFps" type="CheckButton" parent="Settings/Content/Scroll/Inset/Options"]
 unique_name_in_owner = true
-text = "Volume · 60 %"
+text = "Afficher les FPS en jeu"
 
-[node name="Volume" type="HSlider" parent="Settings/Scroll/Options/SettingsGrid"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 28)
-max_value = 100
-step = 1
-
-[node name="SoundEnabled" type="CheckButton" parent="Settings/Scroll/Options"]
-unique_name_in_owner = true
-text = "Son activé"
-
-[node name="Fullscreen" type="CheckButton" parent="Settings/Scroll/Options"]
+[node name="Fullscreen" type="CheckButton" parent="Settings/Content/Scroll/Inset/Options"]
 unique_name_in_owner = true
 text = "Plein écran"
 
-[node name="ReducedMotion" type="CheckButton" parent="Settings/Scroll/Options"]
+[node name="ReducedMotion" type="CheckButton" parent="Settings/Content/Scroll/Inset/Options"]
 unique_name_in_owner = true
 text = "Réduire les animations"
 
-[node name="SaveState" type="Label" parent="Settings/Scroll/Options"]
+[node name="Audio" type="Label" parent="Settings/Content/Scroll/Inset/Options"]
+theme_type_variation = &"DialogSection"
+text = "AUDIO"
+
+[node name="VolumeRow" type="HBoxContainer" parent="Settings/Content/Scroll/Inset/Options"]
+theme_override_constants/separation = 12
+
+[node name="VolumeLabel" type="Label" parent="Settings/Content/Scroll/Inset/Options/VolumeRow"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text = "Volume · 60 %"
+
+[node name="Volume" type="HSlider" parent="Settings/Content/Scroll/Inset/Options/VolumeRow"]
+unique_name_in_owner = true
+accessibility_name = "Volume"
+custom_minimum_size = Vector2(150, 32)
+max_value = 100
+step = 1
+
+[node name="SoundEnabled" type="CheckButton" parent="Settings/Content/Scroll/Inset/Options"]
+unique_name_in_owner = true
+text = "Son activé"
+
+[node name="SaveState" type="Label" parent="Settings/Content/Scroll/Inset/Options"]
 unique_name_in_owner = true
 visible = false
 autowrap_mode = 2
+theme_type_variation = &"KeyHint"
 text = "Réglages conservés pour cette session."
 
 [node name="Scores" type="AcceptDialog" parent="."]
@@ -77,18 +116,37 @@ title = "Classement local"
 theme = ExtResource("2")
 ok_button_text = "Fermer"
 exclusive = true
-unresizable = false
+borderless = true
 
 [node name="Content" type="VBoxContainer" parent="Scores"]
-theme_override_constants/separation = 10
+theme_override_constants/separation = 14
+
+[node name="ScoresHeading" parent="Scores/Content" instance=ExtResource("heading")]
+unique_name_in_owner = true
+text = "Classement local"
 
 [node name="Intro" type="Label" parent="Scores/Content"]
+theme_type_variation = &"KeyHint"
+autowrap_mode = 2
 text = "Les 10 meilleurs scores de cet appareil."
 
-[node name="EmptyScores" type="Label" parent="Scores/Content"]
+[node name="EmptyScores" type="PanelContainer" parent="Scores/Content"]
 unique_name_in_owner = true
+size_flags_vertical = 6
+theme_type_variation = &"FleetPanel"
+
+[node name="Message" type="VBoxContainer" parent="Scores/Content/EmptyScores"]
+theme_override_constants/separation = 4
+
+[node name="Title" type="Label" parent="Scores/Content/EmptyScores/Message"]
+theme_type_variation = &"CoachName"
 autowrap_mode = 2
-text = "La première place est libre. Termine une course pour y inscrire tes trois lettres."
+text = "La première place est libre."
+
+[node name="Instructions" type="Label" parent="Scores/Content/EmptyScores/Message"]
+theme_type_variation = &"TicketBody"
+autowrap_mode = 2
+text = "Termine une course pour y inscrire tes trois lettres."
 
 [node name="Ranking" type="Tree" parent="Scores/Content"]
 unique_name_in_owner = true
@@ -97,3 +155,4 @@ columns = 4
 column_titles_visible = true
 hide_root = true
 hide_folding = true
+select_mode = 1

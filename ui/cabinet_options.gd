@@ -13,6 +13,8 @@ var reduced_motion: bool:
 	get: return _store.values.reduced_motion
 var sound_enabled: bool:
 	get: return _store.values.sound
+var show_fps: bool:
+	get: return _store.values.show_fps
 
 
 func setup(road: Node, directory := "user://") -> void:
@@ -26,6 +28,7 @@ func setup(road: Node, directory := "user://") -> void:
 		%Scale.add_item("%d×" % scale)
 	%Detail.item_selected.connect(func(i: int): _change("detail", Store.DETAILS[i]))
 	%FPS.item_selected.connect(func(i: int): _change("targetFps", Store.FPS[i]))
+	%ShowFps.toggled.connect(func(enabled: bool): _change("show_fps", enabled))
 	%Scale.item_selected.connect(func(i: int): _change("resolutionScale", Store.SCALES[i]))
 	%SoundEnabled.toggled.connect(func(enabled: bool): _change("sound", enabled))
 	%Fullscreen.toggled.connect(func(full: bool): _change("fullscreen", full))
@@ -60,6 +63,7 @@ func _sync_controls() -> void:
 	var v := _store.values
 	%Detail.select(Store.DETAILS.find(v.detail))
 	%FPS.select(Store.FPS.find(v.targetFps))
+	%ShowFps.set_pressed_no_signal(v.show_fps)
 	%Scale.select(Store.SCALES.find(v.resolutionScale))
 	%ReducedMotion.set_pressed_no_signal(v.reduced_motion)
 	%Fullscreen.set_pressed_no_signal(v.fullscreen)
@@ -124,7 +128,7 @@ func set_coach(id: String) -> void:
 func open_settings() -> void:
 	_last_focus = get_viewport().gui_get_focus_owner()
 	_sync_controls()
-	$Settings.popup_centered_clamped(Vector2i(530, 444), 0.91)
+	%SettingsHeading.open(Vector2i(550, 540))
 	%Detail.grab_focus()
 
 
@@ -143,7 +147,10 @@ func open_scores(notice := "") -> void:
 		item.set_text(1, row.name)
 		item.set_text(2, "%d pts" % row.score)
 		item.set_text(3, "%d m" % row.distance)
-	$Scores.popup_centered_clamped(Vector2i(580, 458), 0.91)
+		if i == 0:
+			for column in %Ranking.columns:
+				item.set_custom_color(column, %Ranking.get_theme_color("font_color", "DialogSection"))
+	%ScoresHeading.open(Vector2i(600, 294 if scores.is_empty() else 490))
 	$Scores.get_ok_button().grab_focus()
 
 

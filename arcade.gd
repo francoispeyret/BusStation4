@@ -28,9 +28,11 @@ var benchmark := Bench.new()
 var benchmark_origin := Screen.HOME
 var bench_audio: Audio
 var last_report := {}
+var _fps_refresh_in := 0.0
 
 func _ready() -> void:
 	get_window().min_size = Vector2i(660, 384)
+	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
 	get_window().focus_exited.connect(_on_focus_lost)
 	run.event_happened.connect(_on_event)
 	%CabinetOptions.setup($Road, storage_dir)
@@ -52,10 +54,13 @@ func _ready() -> void:
 	%SaveScore.pressed.connect(_save_score)
 	%Initials.text_submitted.connect(func(_text): _save_score())
 	%Credits.pressed.connect(_show_credits)
+	for dialog: Window in [%CreditsDialog, %BenchmarkDialog, %UpdateDialog, %CabinetOptions.get_node("Settings"), %CabinetOptions.get_node("Scores")]:
+		dialog.visibility_changed.connect(func(): %DialogShade.visible = _dialog_open())
 	%Quit.pressed.connect(get_tree().quit)
 	_home()
 
 func _preferences_changed() -> void:
+	%FpsCounter.visible = %CabinetOptions.show_fps
 	%Notice.reduced_motion = %CabinetOptions.reduced_motion
 	%Sound.text = "Son activé" if %CabinetOptions.sound_enabled else "Son coupé"
 	%Sound.icon = SOUND_ON if %CabinetOptions.sound_enabled else SOUND_OFF
@@ -110,6 +115,7 @@ func _on_primary() -> void:
 	_refresh_hud(run, 0.0)
 
 func _show_drive() -> void:
+	_fps_refresh_in = 0.0
 	%Menu.hide()
 	%HUD.show()
 	%Pause.release_focus()
@@ -195,6 +201,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%HUD.hide()
 	%DriverControls.set_driving(false)
 	%HomeTitle.visible = screen == Screen.HOME
+	%HomeVersion.visible = screen == Screen.HOME
 	%Title.visible = screen != Screen.HOME
 	%Title.text = title
 	%Summary.text = summary
@@ -249,6 +256,11 @@ func _format_stat(number: int) -> String:
 	return digits
 
 func _refresh_hud(state, dt: float) -> void:
+	if %FpsCounter.visible:
+		_fps_refresh_in -= dt
+		if _fps_refresh_in <= 0.0:
+			%FpsCounter.text = "%d FPS" % roundi(Engine.get_frames_per_second())
+			_fps_refresh_in = 1.0
 	%Score.text = _format_stat(state.score)
 	%Distance.text = _format_stat(floori(state.distance))
 	%Tour.text = "TOUR %02d" % state.lap
@@ -295,7 +307,8 @@ func _open_benchmark() -> void:
 	if not last_report.is_empty():
 		var m: Dictionary = last_report.summary
 		%BenchInfo.text = "%.1f images/s en moyenne · 95ᵉ percentile %.1f ms · %d images." % [m.averageFps, m.p95FrameMs, m.frames]
-	%BenchmarkDialog.popup_centered_clamped(Vector2i(510, 245), 0.9)
+	%BenchmarkHeading.open(Vector2i(550, 338 if %BenchSave.visible else 280))
+	%BenchStart.grab_focus()
 
 func _start_benchmark() -> void:
 	benchmark_origin = screen
@@ -336,9 +349,10 @@ func _save_report() -> void:
 
 func _show_credits() -> void:
 	if %CreditsText.text.is_empty():
-		var sections := PackedStringArray(["BUS STATION 4", "Moteur Godot\n\n" + Engine.get_license_text()])
+		var sections := PackedStringArray()
 		for file in CREDIT_FILES:
 			sections.append(FileAccess.get_file_as_string("res://credits/%s.txt" % file))
+		sections.append("Moteur Godot\n\n" + Engine.get_license_text())
 		for component in Engine.get_copyright_info():
 			sections.append(component.name)
 			for part in component.parts:
@@ -347,4 +361,4 @@ func _show_credits() -> void:
 		for license_name in licenses:
 			sections.append(license_name + "\n" + licenses[license_name])
 		%CreditsText.text = "\n\n".join(sections)
-	%CreditsDialog.popup_centered_clamped(Vector2i(640, 420), 0.9)
+	%CreditsHeading.open(Vector2i(640, 470))

@@ -248,6 +248,93 @@ expand_margin_top = 2.0
 expand_margin_right = 2.0
 expand_margin_bottom = 2.0
 
+[sub_resource type="StyleBoxFlat" id="DialogFrame"]
+bg_color = Color(0.0784, 0.149, 0.1765, 1)
+content_margin_left = 24.0
+content_margin_top = 18.0
+content_margin_right = 24.0
+content_margin_bottom = 16.0
+border_width_left = 1
+border_width_top = 3
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.749, 0.502, 0.3686, 1)
+
+[sub_resource type="StyleBoxFlat" id="HeadingRule"]
+draw_center = false
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 76.0
+content_margin_bottom = 12.0
+border_width_bottom = 1
+border_color = Color(0.2549, 0.3255, 0.3412, 1)
+
+[sub_resource type="StyleBoxFlat" id="SectionPadding"]
+draw_center = false
+content_margin_top = 7.0
+content_margin_bottom = 2.0
+
+[sub_resource type="StyleBoxFlat" id="Field"]
+bg_color = Color(0.0627, 0.1216, 0.1451, 1)
+content_margin_left = 12.0
+content_margin_top = 7.0
+content_margin_right = 12.0
+content_margin_bottom = 7.0
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.2549, 0.3255, 0.3412, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
+
+[sub_resource type="StyleBoxFlat" id="ToggleRow"]
+draw_center = false
+content_margin_left = 0.0
+content_margin_top = 4.0
+content_margin_right = 0.0
+content_margin_bottom = 4.0
+
+[sub_resource type="StyleBoxFlat" id="ToggleHover"]
+bg_color = Color(0.1412, 0.2275, 0.2588, 1)
+content_margin_left = 0.0
+content_margin_top = 4.0
+content_margin_right = 0.0
+content_margin_bottom = 4.0
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
+
+[sub_resource type="StyleBoxFlat" id="TableHeader"]
+bg_color = Color(0.1412, 0.2275, 0.2588, 1)
+content_margin_left = 5.0
+content_margin_top = 6.0
+content_margin_right = 5.0
+content_margin_bottom = 6.0
+border_width_bottom = 1
+border_color = Color(0.2549, 0.3255, 0.3412, 1)
+
+[sub_resource type="StyleBoxFlat" id="Track"]
+bg_color = Color(0.2549, 0.3255, 0.3412, 1)
+content_margin_top = 2.0
+content_margin_bottom = 2.0
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_left = 3
+corner_radius_bottom_right = 3
+
+[sub_resource type="StyleBoxFlat" id="TrackFill"]
+bg_color = Color(1, 0.8078, 0.451, 1)
+content_margin_top = 2.0
+content_margin_bottom = 2.0
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_left = 3
+corner_radius_bottom_right = 3
+
 [resource]
 default_font = ExtResource("Rubik")
 default_font_size = 18
@@ -334,3 +421,58 @@ Keycap/base_type = &"Label"
 Keycap/font_sizes/font_size = 14
 Keycap/colors/font_color = Color(1, 0.949, 0.851, 1)
 Keycap/styles/normal = SubResource("Key")
+DialogPanel/base_type = &"PanelContainer"
+DialogPanel/styles/panel = SubResource("DialogFrame")
+AcceptDialog/styles/panel = SubResource("DialogFrame")
+AcceptDialog/constants/buttons_separation = 12
+DialogHeading/base_type = &"MenuTitle"
+DialogHeading/font_sizes/font_size = 32
+DialogHeading/styles/normal = SubResource("HeadingRule")
+DialogSection/base_type = &"MenuCaption"
+DialogSection/font_sizes/font_size = 13
+DialogSection/colors/font_color = Color(1, 0.8078, 0.451, 1)
+DialogSection/styles/normal = SubResource("SectionPadding")
+TicketName/base_type = &"CoachName"
+TicketName/font_sizes/font_size = 38
+TicketBody/base_type = &"Label"
+TicketBody/font_sizes/font_size = 17
+TicketBody/colors/font_color = Color(0.0784, 0.149, 0.1765, 1)
+OptionButton/styles/normal = SubResource("Field")
+OptionButton/styles/hover = SubResource("SoundHover")
+OptionButton/styles/pressed = SubResource("SoundPressed")
+OptionButton/styles/focus = SubResource("Focus")
+PopupMenu/styles/panel = SubResource("Field")
+PopupMenu/styles/hover = SubResource("SoundHover")
+PopupMenu/colors/font_color = Color(1, 0.949, 0.851, 1)
+PopupMenu/constants/v_separation = 8
+CheckButton/styles/normal = SubResource("ToggleRow")
+CheckButton/styles/pressed = SubResource("ToggleRow")
+CheckButton/styles/hover = SubResource("ToggleHover")
+CheckButton/styles/hover_pressed = SubResource("ToggleHover")
+CheckButton/styles/focus = SubResource("Focus")
+CheckButton/colors/button_checked_color = Color(1, 0.8078, 0.451, 1)
+HSlider/styles/slider = SubResource("Track")
+HSlider/styles/grabber_area = SubResource("TrackFill")
+HSlider/styles/grabber_area_highlight = SubResource("TrackFill")
+ProgressBar/styles/background = SubResource("Field")
+ProgressBar/styles/fill = SubResource("TrackFill")
+ProgressBar/colors/font_outline_color = Color(0.0784, 0.149, 0.1765, 1)
+ProgressBar/constants/outline_size = 4
+Tree/styles/panel = SubResource("Field")
+Tree/styles/focus = SubResource("Focus")
+Tree/styles/title_button_normal = SubResource("TableHeader")
+Tree/styles/title_button_hover = SubResource("TableHeader")
+Tree/styles/title_button_pressed = SubResource("TableHeader")
+Tree/styles/selected = SubResource("SoundHover")
+Tree/styles/selected_focus = SubResource("SoundPressed")
+Tree/colors/font_color = Color(1, 0.949, 0.851, 1)
+Tree/colors/title_button_color = Color(0.749, 0.8, 0.7804, 1)
+Tree/font_sizes/font_size = 16
+Tree/font_sizes/title_button_font_size = 15
+Tree/constants/v_separation = 8
+Tree/constants/h_separation = 6
+TextEdit/styles/read_only = SubResource("Field")
+TextEdit/styles/focus = SubResource("Focus")
+TextEdit/colors/font_readonly_color = Color(0.86, 0.897, 0.871, 1)
+TextEdit/font_sizes/font_size = 15
+TextEdit/constants/line_spacing = 4

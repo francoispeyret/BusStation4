@@ -58,10 +58,15 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 		for other in buttons:
 			_check(not rect.intersects(other.get_global_rect()), "%s et %s se chevauchent à %s" % [node_name, other.name, window_size])
 		buttons.append(button)
-	for node_name in ["HomeTitle", "Summary", "Coach", "CoachIndex"]:
+	for node_name in ["HomeTitle", "Summary", "Coach", "CoachIndex", "HomeVersion"]:
 		var control: Control = menu.get_node("%" + node_name)
 		_check(control.is_visible_in_tree() and menu.get_global_rect().encloses(control.get_global_rect()),
 			"%s lisible dans la fenêtre de %s" % [node_name, window_size])
+	var version: Label = menu.get_node("%HomeVersion")
+	_check(version.text == "v%s" % ProjectSettings.get_setting("application/config/version"), "Version installée sur l’accueil")
+	_check(not version.get_global_rect().intersects(menu.get_node("%Sound").get_global_rect()) and
+		not version.get_global_rect().intersects(version.get_node("../Mode").get_global_rect()),
+		"Version dégagée dans l’en-tête à %s" % window_size)
 
 	var primary: Button = menu.get_node("%Primary")
 	var focused := root.gui_get_focus_owner()
@@ -103,6 +108,11 @@ func _check_hud_layout(arcade: Node) -> void:
 		_check(hud.encloses(speed) and speed.get_center().x < hud.size.x * 0.25 and
 			speed.get_center().y > hud.size.y * 0.75, "Compteur dans le coin inférieur gauche à %s" % window_size)
 		_check(not speed.intersects(left) and not speed.intersects(message), "Compteur dégagé à %s" % window_size)
+		var fps: Label = arcade.get_node("%FpsCounter")
+		var fps_rect := fps.get_global_rect()
+		var right: Rect2 = arcade.get_node("%DriverControls/Buttons/Right").get_global_rect()
+		_check(fps.is_visible_in_tree() and fps.text.ends_with(" FPS") and hud.encloses(fps_rect) and
+			not right.intersects(fps_rect) and not message.intersects(fps_rect), "FPS lisibles hors des commandes à %s" % window_size)
 	notice.reset_notices()
 
 func _check_updates(arcade: Node) -> void:
@@ -183,6 +193,14 @@ func _check_scene() -> void:
 	await process_frame
 	arcade.set_physics_process(false)
 	_check(arcade.get_node("%Menu").visible, "Accueil visible")
+	arcade.get_node("%Scores").pressed.emit()
+	await process_frame
+	await process_frame
+	var scores_dialog: AcceptDialog = arcade.get_node("%CabinetOptions/Scores")
+	_check(root.get_visible_rect().encloses(Rect2(scores_dialog.position, scores_dialog.size)) and
+		scores_dialog.get_ok_button().is_visible_in_tree(), "Le premier affichage du classement vide tient dans la fenêtre")
+	scores_dialog.get_ok_button().pressed.emit()
+	await process_frame
 	await _check_resize(arcade.get_node("%Menu"))
 	await _check_updates(arcade)
 	var home_title: TextureRect = arcade.get_node("%HomeTitle")
@@ -197,7 +215,15 @@ func _check_scene() -> void:
 	_key(KEY_ENTER, false)
 	var credits_dialog: AcceptDialog = arcade.get_node("%CreditsDialog")
 	_check(credits_dialog.visible and credits_dialog.gui_get_focus_owner() == credits_dialog.get_ok_button(), "Accès clavier aux crédits et au bouton Fermer")
+	await process_frame
+	await process_frame
 	var credits: String = arcade.get_node("%CreditsText").text
+	var author: Label = arcade.get_node("%CreditsAuthor")
+	var notices: Control = arcade.get_node("%CreditsText")
+	_check(author.is_visible_in_tree() and author.text == "François Peyret" and
+		author.get_global_rect().end.y <= notices.get_global_rect().position.y and
+		author.get_theme_font_size("font_size") > notices.get_theme_font_size("font_size"),
+		"François Peyret figure en premier et en grand dans les crédits")
 	_check(credits.contains("InspectorJ") and credits.contains("Font License") and credits.contains("Godot"), "Crédits embarqués")
 	credits_dialog.get_ok_button().pressed.emit()
 	await process_frame
@@ -207,6 +233,13 @@ func _check_scene() -> void:
 	arcade.get_node("%Sound").pressed.emit()
 	arcade.get_node("%Previous").pressed.emit()
 	arcade.get_node("%Previous").pressed.emit()
+	var show_fps: CheckButton = arcade.get_node("%CabinetOptions").get_node("%ShowFps")
+	var fps_counter: Label = arcade.get_node("%FpsCounter")
+	_check(not show_fps.button_pressed, "Compteur FPS désactivé par défaut")
+	arcade.get_node("%Settings").pressed.emit()
+	show_fps.button_pressed = true
+	arcade.get_node("%CabinetOptions/Settings").get_ok_button().pressed.emit()
+	_check(not fps_counter.is_visible_in_tree(), "Le relevé FPS reste réservé à la conduite")
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.get_node("%HUD").visible and not arcade.get_node("%Menu").visible, "Départ")
 	_check(arcade.get_node("Road")._stage.coach_id == arcade.fleet.back().id, "Départ avec le dernier bus du garage")
@@ -232,6 +265,8 @@ func _check_scene() -> void:
 	arcade._physics_process(1.0 / 60.0)
 	_check(arcade.get_node("%EndRun").visible and arcade.run.distance == position, "Pause")
 	_check(title.is_visible_in_tree() and title.text == "En pause" and not home_title.visible, "Titre de pause")
+	_check(not fps_counter.is_visible_in_tree() and not arcade.get_node("%HomeVersion").is_visible_in_tree(),
+		"La pause masque les relevés de conduite et la version de l’accueil")
 	_check(not arcade.get_node("%Updates").is_visible_in_tree(), "Mises à jour réservées à l’accueil")
 	arcade.get_node("%Benchmark").pressed.emit()
 	arcade.get_node("%BenchStart").pressed.emit()
@@ -240,6 +275,9 @@ func _check_scene() -> void:
 	_check(arcade.benchmark.run.biome == "city" and arcade.benchmark.run.rocket_remaining > 0, "Fusée dans la ville du benchmark")
 	_check(arcade.benchmark.run.speed > 150 and dial._speed == 150 and dial._rocket_active,
 		"Le cadran en fusée atteint sa butée de 150 km/h")
+	var fire_meshes: Array[Node] = dial.find_children("*", "MeshInstance3D", true, false)
+	_check(fire_meshes.size() > 0 and fire_meshes[0].mesh != null and fire_meshes[0].get_aabb().size.z > 0,
+		"Les flammes du compteur possèdent un maillage en volume")
 	_check(arcade.get_node("%Distance").text.begins_with("3 ") and
 		arcade.get_node("%Score").text == arcade.get_node("%Distance").text, "Milliers groupés sur les deux relevés")
 	arcade.benchmark.sample(74.0)
@@ -249,10 +287,15 @@ func _check_scene() -> void:
 	arcade.get_node("%Pause").pressed.emit()
 	arcade.get_node("%EndRun").pressed.emit()
 	_check(arcade.get_node("%Menu").visible and arcade.run.distance == position, "Retour à la partie suspendue")
+	arcade.get_node("%Settings").pressed.emit()
+	show_fps.button_pressed = false
+	arcade.get_node("%CabinetOptions/Settings").get_ok_button().pressed.emit()
+	await process_frame
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
 	arcade._physics_process(1.0 / 60.0)
 	_check(arcade.run.distance > position, "Reprise")
+	_check(not fps_counter.is_visible_in_tree(), "Le réglage FPS modifié en pause s’applique à la reprise")
 	for hit in 12:
 		arcade.run.objects.clear()
 		var hazard := "barrier" if hit % 2 == 0 else "pothole"

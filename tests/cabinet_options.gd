@@ -35,11 +35,15 @@ func _exercise() -> void:
 	_check(road.detail == 1 and options.sound_enabled, "Moyen et son actif par défaut")
 	options.open_settings()
 	_check(options.is_dialog_open(), "Ouverture des réglages")
+	var fps_toggle: CheckButton = options.get_node("%ShowFps")
+	_check(not fps_toggle.button_pressed and not options.show_fps, "Compteur de FPS masqué par défaut")
 	var fullscreen: CheckButton = options.get_node("%Fullscreen")
 	_check(fullscreen.button_pressed, "Plein écran par défaut au premier lancement")
 	fullscreen.button_pressed = false
 	options.get_node("%Detail").item_selected.emit(2)
 	options.get_node("%FPS").item_selected.emit(0)
+	fps_toggle.button_pressed = true
+	_check(options.show_fps and Engine.max_fps == 30, "Le relevé des FPS conserve la limite de fréquence choisie")
 	options.get_node("%Scale").item_selected.emit(1)
 	options.get_node("%ReducedMotion").button_pressed = true
 	options.get_node("%Volume").value = 45
@@ -65,6 +69,7 @@ func _exercise() -> void:
 	_check(table.get_root().get_child_count() == 10 and first.get_text(1) == "BUS", "Top 10 départagé par distance")
 	_check(first.get_next().get_text(1) == "ETO", "Initiales normalisées")
 	var again := Store.new(directory)
+	_check(again.values.show_fps, "Affichage des FPS conservé après relance")
 	_check(not again.values.fullscreen, "Mode fenêtré conservé après relance")
 	_check(again.values.coach == "imperiale" and again.values.reduced_motion, "Préférences après relance")
 	_check(again.values.detail == "high" and again.values.volume == 45 and again.values.sound, "Réglages après relance")
@@ -73,6 +78,11 @@ func _exercise() -> void:
 	bad.store_string("incomplet")
 	bad.close()
 	_check(again.top_scores().size() == 10, "Score illisible ignoré")
+	var legacy := FileAccess.open(directory.path_join("cabinet.json"), FileAccess.WRITE)
+	legacy.store_string('{"targetFps": 90}')
+	legacy.close()
+	var migrated := Store.new(directory)
+	_check(not migrated.values.show_fps and migrated.values.targetFps == 90, "Anciennes préférences sans compteur de FPS")
 	var unavailable := Store.new(directory.path_join("dossier-absent"))
 	_check(unavailable.add_score("AAA", 20, 18) and unavailable.top_scores().size() == 1, "Classement de session si écriture impossible")
 	options.queue_free()

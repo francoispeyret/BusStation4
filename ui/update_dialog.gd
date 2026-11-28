@@ -16,7 +16,7 @@ func initialize(directory: String) -> void:
 func open_from(button: Control) -> void:
 	_opener = button
 	_refresh()
-	popup_centered_clamped(Vector2i(530, 245), 0.91)
+	%UpdateHeading.open(Vector2i(560, 300))
 	if %Action.visible and _service.state != "available":
 		%Action.grab_focus()
 	else:
