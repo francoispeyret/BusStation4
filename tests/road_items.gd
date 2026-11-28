@@ -80,11 +80,11 @@ func _test_pickups() -> void:
 	_run.speed = 300.0
 	_spawn("ticket", 7.0)
 	_run.step(0.2, 0.0, false)
-	_check(_run.objects.is_empty() and _events == [["ticket", 120]] and _run.score == floori(_run.distance) + 120,
+	_check(_run.objects.is_empty() and _events == [["ticket", 132]] and _run.score == floori(_run.distance) + 132,
 		"Le ticket est collecté une seule fois à grande vitesse")
 	_spawn("shield", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
-	_check(_run.shield_active and _events.back() == ["shield", 50], "Le bouclier est équipé et vaut 50 points")
+	_check(_run.shield_active and _events.back() == ["shield", 60], "Le bouclier est équipé et rapporte 50 points à ×1,2")
 	for i in 60:
 		_run.objects.clear()
 		_run.traffic.clear()
@@ -137,18 +137,19 @@ func _test_radar() -> void:
 	_spawn("radar", 23.0)
 	for i in 16:
 		_run.step(0.2, 0.0, true)
-	_check(_events == [["radar_clear", 80]] and _run.score == floori(_run.distance) + 80,
-		"Freiner avant le radar donne 80 points")
+	_check(_events == [["radar_clear", 88]] and _run.score == floori(_run.distance) + 88,
+		"Freiner avant le radar rapporte 80 points à ×1,1")
 	_reset()
 	_run.speed = 65.4
 	_spawn("radar", 0.001)
 	_run.step(0.001, 0.0, false)
-	_check(_events == [["radar_clear", 80]], "Le radar suit la vitesse entière affichée au compteur")
+	_check(_events == [["radar_clear", 88]], "Le radar suit la vitesse entière affichée au compteur")
 	_reset()
 	_run.speed = 92.0
 	_spawn("radar", 0.1, 1.0)
 	_run.step(0.2, 0.0, false)
-	_check(_events.is_empty() and _run.score == floori(_run.distance), "Le radar mesure la vitesse de sa propre voie")
+	_check(_events.is_empty() and _run.score == floori(_run.distance) and _run.combo_tenths == 10,
+		"Le radar mesure la vitesse de sa propre voie")
 	_reset()
 	_run.distance = 33.0
 	_run.speed = 94.0
@@ -171,8 +172,37 @@ func _test_rockfall() -> void:
 	rock = _spawn("rockfall", 14.0)
 	for i in 12:
 		_run.step(0.1, 0.0, false)
-	_check(rock.passed and _run.health == 3.0 and ["jump", 100] in _events and ["dodge", 10] in _events,
+	_check(rock.passed and _run.health == 3.0 and ["jump", 110] in _events and ["dodge", 12] in _events,
 		"Un saut assez haut franchit l’éboulis et récompense l’évitement")
+
+
+func _test_combo() -> void:
+	_reset()
+	_spawn("barrier", -4.6, -1.0)
+	_spawn("oil", -4.6, 1.0)
+	_run.step(FRAME, 0.0, false)
+	_check(_run.combo_tenths == 12 and _events == [["dodge", 23]],
+		"Deux obstacles esquivés dans le même sous-pas rapportent 11 puis 12 points")
+	_run.step(0.2, 0.0, false)
+	_check(_run.combo_tenths == 12 and _events.size() == 1 and _run.score == floori(_run.distance) + 23,
+		"Chaque obstacle compte une fois et les mètres gardent leur valeur")
+	_spawn("cone", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_check(_run.combo_tenths == 12 and _events.back() == ["cone", 0], "Un choc conserve le combo")
+
+	_run.distance = 250.0
+	_run.speed = 90.0
+	_spawn("radar", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_check(_run.combo_tenths == 12 and _events.back() == ["speeding", -100]
+		and _run.score == floori(_run.distance) + 23 - 100, "Une amende conserve sa valeur et le combo")
+
+	_spawn("rocket", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
+	_check(_run.rocket_remaining > 0.0 and _run.combo_tenths == 13 and _events.back() == ["rocket", 0],
+		"La fusée fait monter le combo au ramassage")
+	_reset()
+	_check(_run.combo_tenths == 10 and _run.score == 0, "Une nouvelle course repart à ×1,0")
 
 
 func _test_scene() -> void:
@@ -205,8 +235,11 @@ func _test_scene() -> void:
 	arcade.get_node("%Notice").reset_notices()
 	run.objects[1].z = 0.1
 	arcade._physics_process(FRAME)
-	_check(arcade.get_node("%Notice").text == "Bouclier activé · +50 pts"
+	_check(arcade.get_node("%Notice").text == "Bouclier activé · +55 pts"
 		and arcade.get_node("%Effect").text == "Bouclier actif", "Le HUD annonce la protection dès le ramassage")
+	var combo = arcade.get_node("%Combo")
+	_check(combo.get_node("Value").text == "×1,1" and combo._gain_text == "+0,1",
+		"Le ramassage actualise le multiplicateur et affiche le gain")
 	_test_shield_effect(arcade, road, run)
 	arcade.queue_free()
 	await create_timer(0.35).timeout
@@ -261,6 +294,7 @@ func _test() -> void:
 	_test_pickups()
 	_test_radar()
 	_test_rockfall()
+	_test_combo()
 	await _test_scene()
 	if not _failed:
 		print("Objets de route, contacts et HUD vérifiés.")

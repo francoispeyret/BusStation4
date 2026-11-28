@@ -32,6 +32,7 @@ const RADAR_LIMIT := 65
 const RADAR_HALF_WIDTH := 1.50
 const ROCKFALL_HEIGHT := 1.12
 const SHIELD_BREAK_SECONDS := 0.62
+const BASE_COMBO_TENTHS := 10
 const LANES := [-1, 0, 1]
 const HAZARDS := ["cone", "barrier", "oil", "pothole"]
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
@@ -63,6 +64,7 @@ var distance := 0.0
 var time := 0.0
 var health := MAX_HEALTH
 var score := 0
+var combo_tenths := BASE_COMBO_TENTHS
 var lap := 1
 var lap_progress := 0.0
 var biome: String = BIOMES[0]
@@ -172,6 +174,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	time = 0.0
 	health = MAX_HEALTH
 	score = 0
+	combo_tenths = BASE_COMBO_TENTHS
 	lap = 1
 	lap_progress = 0.0
 	biome = BIOMES[0]
@@ -420,7 +423,7 @@ func _advance_service(dt: float) -> void:
 				_prepare_stop_path(road_z + STOP_REJOIN_METRES, stop_side(lap))
 				_phase_time = 0.0
 				_service_duration = STOP_REJOIN_SECONDS
-				_event("stop_departed", 300)
+				_reward("stop_departed", 300)
 		"pulling_out":
 			_follow_stop_path(t * t, 2.0 * t, dt)
 			if t >= 1.0:
@@ -522,7 +525,7 @@ func _update_course(travel: float) -> void:
 		boarding_progress = 0.0
 		biome = biome_for_lap(lap)
 		period = PERIODS[(lap - 1) % PERIODS.size()]
-		_event("lap", 250)
+		_reward("lap", 250)
 	_check_objects(travel)
 	_fill_road()
 	score = floori(distance) + _bonus
@@ -672,22 +675,22 @@ func _add_random_wave(z: float) -> void:
 
 
 func _check_objects(travel: float) -> void:
-	var dodge_points := 0
+	var dodges := 0
 	var bus_x := road_x(road_z) + lane_x * LANE_WIDTH
 	var kept := 0
 	for object in objects:
 		object.z -= travel
-		if not object.passed and object.z <= 4.5 and health > 0:
-			dodge_points += _check_contact(object, bus_x)
+		if not object.passed and object.z <= 4.5 and health > 0 and _check_contact(object, bus_x):
+			dodges += 1
 		if object.z > -14.0 and not object.get("collected", false):
 			objects[kept] = object
 			kept += 1
 	objects.resize(kept)
-	if dodge_points > 0:
-		_event("dodge", dodge_points)
+	if dodges > 0:
+		_reward("dodge", 10, dodges)
 
 
-func _check_contact(object: Dictionary, bus_x: float) -> int:
+func _check_contact(object: Dictionary, bus_x: float) -> bool:
 	var z: float = object.z
 	var object_z := road_z + z
 	var road_angle := atan(road_slope(object_z))
@@ -700,13 +703,13 @@ func _check_contact(object: Dictionary, bus_x: float) -> int:
 			object.passed = true
 			if jump_height == 0.0 and dz >= -2.6 and absf(dx) <= 1.45 + 0.35:
 				_take_off()
-		return 0
+		return false
 	if type == "radar":
 		if dz <= 0.0:
 			object.passed = true
 			if dz >= -2.6 and absf(dx) <= RADAR_HALF_WIDTH:
 				_encounter(type)
-		return 0
+		return false
 	var dimensions: Array = FOOTPRINTS[type]
 	var contact_height := ROCKFALL_HEIGHT if type == "rockfall" else 0.0
 	if jump_height <= contact_height and _touches(dx, dz, world_heading - road_angle, dimensions[0], dimensions[1]):
@@ -724,9 +727,8 @@ func _check_contact(object: Dictionary, bus_x: float) -> int:
 		_encounter(type)
 	elif z < -4.5:
 		object.passed = true
-		if type in HAZARDS or type == "rockfall":
-			return 10
-	return 0
+		return type in HAZARDS or type == "rockfall"
+	return false
 
 
 # Test des rectangles orientés sur les deux axes du bus et les deux axes de l'objet.
@@ -741,6 +743,15 @@ static func _touches(dx: float, dz: float, angle: float, width: float, length: f
 		and absf(dx * c - dz * s) <= BUS_HALF_WIDTH + width * abs_c + length * abs_s
 		and absf(dx * s + dz * c) <= BUS_HALF_LENGTH + width * abs_s + length * abs_c
 	)
+
+
+func _reward(kind: String, base_points := 0, count := 1) -> void:
+	var points := 0
+	for _success in count:
+		combo_tenths += 1
+		@warning_ignore("integer_division")
+		points += (base_points * combo_tenths + 5) / 10
+	_event(kind, points)
 
 
 func _event(kind: String, points := 0) -> void:
@@ -766,30 +777,32 @@ func _encounter(type: String) -> void:
 				hit = 0.65
 		"boost":
 			boost = 4.2
-			_event(type, 100)
+			_reward(type, 100)
 			return
 		"repair":
 			health = minf(MAX_HEALTH, health + 1.0)
 			flat = false
 			slip = 0.0
-			_event(type, 70)
+			_reward(type, 70)
 			return
 		"ticket":
-			_event(type, 120)
+			_reward(type, 120)
 			return
 		"shield":
 			shield_active = true
-			_event(type, 50)
+			_reward(type, 50)
 			return
 		"radar":
 			if roundi(speed) <= RADAR_LIMIT:
-				_event("radar_clear", 80)
+				_reward("radar_clear", 80)
 			else:
 				_event("speeding", -100)
 			return
 		"rocket":
 			rocket_remaining = 400.0
 			rocket_grace = 0.0
+			_reward(type)
+			return
 	_event(type)
 	if health == 0:
 		end_run()
@@ -818,7 +831,7 @@ func _take_off() -> void:
 	jump_height = 0.45
 	speed = minf(ROCKET_SPEED, speed + RAMP_KICK)
 	_update_wheel_contact()
-	_event("jump", 100)
+	_reward("jump", 100)
 
 
 func _set_input(value: float) -> void:
@@ -829,7 +842,7 @@ func _set_input(value: float) -> void:
 		_spin_direction = direction
 		_spin_duration = clampf((1.0 - _jump_progress) / _jump_rate, 0.28, 0.50)
 		_jump_rate = minf(_jump_rate, (1.0 - _jump_progress) / _spin_duration)
-		_event("spin", 50)
+		_reward("spin", 50)
 
 
 func _advance_jump(dt: float) -> void:

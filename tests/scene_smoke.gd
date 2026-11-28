@@ -3,6 +3,7 @@ extends SceneTree
 
 const Store := preload("res://ui/cabinet_store.gd")
 const CoachStage := preload("res://view/coach_stage.gd")
+const Combo := preload("res://ui/combo.gd")
 const Run := preload("res://arcade/run.gd")
 
 var failed := false
@@ -99,10 +100,40 @@ func _check_hud_layout(arcade: Node) -> void:
 	var pause: Button = arcade.get_node("%Pause")
 	var life_panel: Control = arcade.get_node("%Life").get_parent()
 	var effect: Label = arcade.get_node("%Effect")
+	var combo: Combo = arcade.get_node("%Combo")
+	var route: Control = arcade.get_node("%Tour").get_parent().get_parent()
+	var fire := combo._fire_image
+	var combo_before: int = arcade.run.combo_tenths
+	var time_before: float = arcade.run.time
 	notice.push_notice(arcade.MESSAGES["rocket"], "rocket")
 	arcade._on_event("boost", 100)
 	arcade.run.rocket_remaining = 400.0
+	var colors: Array[Color] = []
+	var previous_length := 0.0
+	for tenths in [11, 20, 30, 40, 50, 60, 70]:
+		arcade.run.combo_tenths = tenths
+		arcade._refresh_hud(arcade.run, 0.0)
+		var color: Color = combo._fire_material.get_shader_parameter("flame_color")
+		_check(color not in colors, "La traînée change de couleur à %d dixièmes" % tenths)
+		colors.append(color)
+		var edge: Color = combo._fire_material.get_shader_parameter("flame_edge_color")
+		var core: Color = combo._fire_material.get_shader_parameter("flame_core_color")
+		var text_color := combo._value.get_theme_color("font_color")
+		var flame_light := maxf(core.srgb_to_linear().get_luminance(), color.srgb_to_linear().get_luminance())
+		_check(is_equal_approx(text_color.h, color.h) and text_color.srgb_to_linear().get_luminance() > flame_light,
+			"Les chiffres sont plus clairs et dans la même teinte à %d dixièmes" % tenths)
+		_check(not is_equal_approx(edge.h, color.h) and not is_equal_approx(core.h, color.h),
+			"Le dégradé varie la teinte entre les bords et le cœur à %d dixièmes" % tenths)
+		var length := fire.scale.x
+		_check(length > previous_length if tenths <= 50 else is_equal_approx(length, previous_length),
+			"La traînée s’allonge jusqu’à ×5,0 à %d dixièmes" % tenths)
+		previous_length = length
+	arcade.run.combo_tenths = 71
 	arcade._refresh_hud(arcade.run, 0.0)
+	_check(combo._fire_material.get_shader_parameter("flame_color") == colors.back()
+		and is_equal_approx(fire.scale.x, previous_length), "Le palier garde sa teinte et sa longueur au gain suivant")
+	_check(combo._value.get_parent() == combo and combo._value.scale.x > 1.0 and combo._gain_text == "+0,1",
+		"Le gain anime le multiplicateur sans panneau")
 	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720)]:
 		root.size = window_size
 		await process_frame
@@ -120,6 +151,16 @@ func _check_hud_layout(arcade: Node) -> void:
 			absf(hearts.get_center().x - hud.get_center().x) <= 0.5, "Cœurs centrés en bas à %s" % window_size)
 		_check(effect.is_visible_in_tree() and effect.get_global_rect().end.y <= hearts.position.y,
 			"Indication de conduite au-dessus des cœurs à %s" % window_size)
+		var combo_rect := combo.get_global_rect()
+		var route_rect := route.get_global_rect()
+		var fire_rect := fire.get_global_transform() * fire.get_rect()
+		_check(combo.is_visible_in_tree() and hud.encloses(combo_rect) and not combo_rect.intersects(speed)
+			and is_equal_approx(combo_rect.position.x, route_rect.position.x)
+			and combo_rect.position.y >= route_rect.end.y, "Combo sous les statistiques à %s" % window_size)
+		_check(fire.visible and hud.encloses(fire_rect) and fire_rect.position.x >= combo_rect.position.x
+			and fire_rect.end.x > combo_rect.end.x and fire_rect.position.y >= route_rect.end.y
+			and not fire_rect.intersects(speed) and not fire_rect.intersects(message),
+			"La traînée part à droite sous les statistiques à %s" % window_size)
 		_check(hud.encloses(speed) and speed.get_center().x < hud.size.x * 0.25 and
 			speed.get_center().y > hud.size.y * 0.75, "Compteur dans le coin inférieur gauche à %s" % window_size)
 		_check(not speed.intersects(left) and not speed.intersects(message), "Compteur dégagé à %s" % window_size)
@@ -134,7 +175,31 @@ func _check_hud_layout(arcade: Node) -> void:
 		"Le bonus de points reste aligné à droite après une notification plus longue")
 	notice.reset_notices()
 	arcade.run.rocket_remaining = 0.0
+	arcade.run.combo_tenths = 73
 	arcade._refresh_hud(arcade.run, 0.0)
+	_check(combo._gain_text == "+0,2", "Les gains du même sous-pas s’affichent ensemble")
+	var burst_height := fire.scale.y
+	arcade.run.time += 0.30
+	arcade._refresh_hud(arcade.run, 0.0)
+	_check(is_equal_approx(combo._gain_progress, 0.5) and fire.scale.y < burst_height
+		and is_equal_approx(fire.scale.x, previous_length),
+		"La poussée des flammes retombe avec l’animation du gain")
+	arcade.run.time += 0.31
+	arcade._refresh_hud(arcade.run, 0.0)
+	_check(combo._gain_text.is_empty(), "Le gain disparaît à la fin de son animation")
+	var reduced_motion: CheckButton = arcade.get_node("%CabinetOptions").get_node("%ReducedMotion")
+	var reduced_before := reduced_motion.button_pressed
+	reduced_motion.button_pressed = true
+	arcade.run.combo_tenths = 74
+	arcade._refresh_hud(arcade.run, 0.0)
+	_check(combo._gain_text == "+0,1" and combo._value.scale == Vector2.ONE
+		and combo._fire_material.get_shader_parameter("trail_time") == 0.0,
+		"Les animations réduites gardent le gain et les flammes fixes")
+	reduced_motion.button_pressed = reduced_before
+	arcade.run.time = time_before
+	arcade.run.combo_tenths = combo_before
+	arcade._refresh_hud(arcade.run, 0.0)
+	_check(not fire.visible and combo._value.scale == Vector2.ONE, "Le combo retrouve son affichage de départ")
 
 func _check_updates(arcade: Node) -> void:
 	var opener: Button = arcade.get_node("%Updates")

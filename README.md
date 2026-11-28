@@ -17,9 +17,11 @@ Les voitures roulent dans les deux sens et peuvent changer de voie brusquement. 
 
 Au passage d’un nid-de-poule ou d’une barrière, le bus perd un quart de cœur et garde son élan, même sous turbo. Chaque cœur manquant réduit la vitesse de croisière de 5 %. Les cônes de chantier se renversent au passage. La fusée protège des dégâts des voitures, des trous et des barrières pendant la propulsion et les deux secondes qui suivent.
 
-Avant le panneau du tour suivant, un arrêt de bus vous attend à gauche ou à droite. Appuyez sur **S** ou **↓** quand l’arrêt est annoncé. Vous récupérez **vos trois cœurs** dès que le bus s’immobilise au quai. Le bus embarque un à trois voyageurs et redémarre. Chaque arrêt desservi rapporte **300 points**.
+Avant le panneau du tour suivant, un arrêt de bus vous attend à gauche ou à droite. Appuyez sur **S** ou **↓** quand l’arrêt est annoncé. Vous récupérez **vos trois cœurs** dès que le bus s’immobilise au quai. Le bus embarque un à trois voyageurs et redémarre. Chaque arrêt desservi rapporte **300 points de base**.
 
-Les tickets jaunes rapportent **120 points**. Le bouclier turquoise vaut **50 points** et se déploie devant le bus au ramassage. Il reste en place jusqu’au premier choc qui coûterait des cœurs, absorbe ce choc et se brise. Dans la voie du radar, passez à **65 km/h maximum** pour gagner **80 points** ou perdez **100 points** si vous roulez plus vite. Les éboulis coûtent **un demi-cœur**. Changez de voie ou franchissez-les en sautant.
+Les tickets jaunes rapportent **120 points de base**. Le bouclier turquoise vaut **50 points de base** et se déploie devant le bus au ramassage. Il reste en place jusqu’au premier choc qui coûterait des cœurs, absorbe ce choc et se brise. Dans la voie du radar, passez à **65 km/h maximum** pour gagner **80 points de base** ou perdez **100 points** si vous roulez plus vite. Les éboulis coûtent **un demi-cœur**. Changez de voie ou franchissez-les en sautant.
+
+Le **combo** commence à **×1,0**. Chaque obstacle esquivé et chaque bonus réussi ajoute **0,1** au multiplicateur avant le calcul des points. Les mètres parcourus valent toujours un point chacun et les amendes gardent leur barème. Le combo se conserve jusqu’à la fin de la course.
 
 Ouvrez [project.godot](project.godot) dans **Godot 4.7** et appuyez sur **F5**. [Versions téléchargeables](https://github.com/francoispeyret/BusStation4/releases)
 
