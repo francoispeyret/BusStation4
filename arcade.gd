@@ -15,7 +15,10 @@ const MESSAGES := {
 	"boost": "Turbo", "repair": "Réparation", "jump": "Saut de tremplin",
 	"spin": "360° !", "rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus",
 	"car_hit": "Accrochage · −½ cœur", "bus_hit": "Choc avec un bus · −1 cœur",
-	"bus_crash": "Choc frontal !", "stop_arrived": "À quai · Pleine santé"
+	"bus_crash": "Choc frontal !", "stop_arrived": "À quai · Pleine santé",
+	"ticket": "Ticket de ligne", "shield": "Bouclier récupéré", "shield_used": "Choc absorbé",
+	"radar_clear": "Radar · Vitesse respectée", "speeding": "Radar · Excès de vitesse",
+	"rockfall": "Éboulis · −½ cœur",
 }
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "ArchivoBlack-OFL", "Rubik-OFL"]
 
@@ -245,8 +248,8 @@ func _on_event(kind: String, points: int) -> void:
 		caption = "Grand saut !"
 	if caption.is_empty():
 		return
-	if points > 0:
-		caption += " · +%d pts" % points
+	if points != 0:
+		caption += " · %s%d pts" % ["+" if points > 0 else "−", absi(points)]
 	%Notice.push_notice(caption, kind)
 
 func _format_stat(number: int) -> String:
@@ -294,6 +297,8 @@ func _refresh_hud(state, dt: float) -> void:
 		status = "Pneu crevé"
 	elif state.shoulder_contact > 0:
 		status = "Accotement"
+	elif state.shield_active and state.phase == "driving":
+		status = "Bouclier prêt"
 	%Effect.text = status
 	%Effect.visible = not status.is_empty() and not (%NoticePanel.visible and %Notice.text == status)
 

@@ -28,15 +28,22 @@ const STOP_REJOIN_METRES := 22.0
 const STOP_REJOIN_SECONDS := 3.2
 const RAMP_KICK := 12.0
 const ROCKET_SPEED := 300.0
+const RADAR_LIMIT := 65
+const RADAR_HALF_WIDTH := 1.50
+const ROCKFALL_HEIGHT := 1.12
 const LANES := [-1, 0, 1]
 const HAZARDS := ["cone", "barrier", "oil", "pothole"]
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
 const PERIODS := ["Matin", "Journée", "Fin de journée", "Nuit"]
-const IMPACT_DURATIONS := {"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5}
+const IMPACT_DURATIONS := {
+	"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5,
+	"ticket": 0.50, "shield": 0.85,
+}
 const FOOTPRINTS := {
 	"cone": [0.46, 0.44], "barrier": [1.12, 0.35], "oil": [1.12, 0.97],
 	"pothole": [1.12, 0.97], "boost": [0.57, 0.20], "repair": [0.56, 0.32],
-	"rocket": [0.76, 0.55],
+	"rocket": [0.76, 0.55], "ticket": [0.85, 0.15], "shield": [0.76, 0.18],
+	"rockfall": [1.15, 0.78],
 }
 
 var road_z := 0.0
@@ -84,9 +91,11 @@ var spin_angle := 0.0
 var boost := 0.0
 var rocket_remaining := 0.0
 var rocket_grace := 0.0
+var shield_active := false
 var slip := 0.0
 var flat := false
 
+var _road_items := true
 var _random_state := 0
 var _scenery_seed := 0
 var _scenery_state := 0
@@ -117,6 +126,10 @@ var _jump_long := false
 var _spin_direction := 0.0
 var _spin_elapsed := 0.0
 var _spin_duration := 0.0
+
+
+func _init(with_road_items := true) -> void:
+	_road_items = with_road_items
 
 
 static func road_x(z: float) -> float:
@@ -170,6 +183,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	boost = 0.0
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
+	shield_active = false
 	slip = 0.0
 	flat = false
 	_bonus = 0
@@ -307,6 +321,8 @@ func _hit_traffic(kind: String, side: float) -> void:
 		_event("bus_crash")
 		return
 	if rocket_remaining <= 0.0 and rocket_grace <= 0.0:
+		if _consume_shield():
+			return
 		health = maxf(0.0, health - 0.5)
 		hit = 0.65
 		boost = 0.0
@@ -610,6 +626,8 @@ func _fill_road() -> void:
 				_add_object(-1, z, "boost")
 			1:
 				_add_object(-1, z, "oil")
+				if _road_items:
+					_add_object(0, z, "ticket")
 			2:
 				_add_object(1, z, "pothole")
 			_:
@@ -628,7 +646,12 @@ func _add_random_wave(z: float) -> void:
 	var others := LANES.duplicate()
 	others.erase(safe)
 	var lane: int = _pick(others)
-	_add_object(lane, z, _pick(HAZARDS))
+	var hazard: String = _pick(HAZARDS)
+	var item_wave := _wave % 9 if _road_items else -1
+	match item_wave:
+		4: hazard = "radar"
+		7: hazard = "rockfall"
+	_add_object(lane, z, hazard)
 	if _random() < minf(0.72, 0.18 + _next_wave / 5200.0):
 		others.erase(lane)
 		_add_object(others[0], z, _pick(HAZARDS))
@@ -639,6 +662,10 @@ func _add_random_wave(z: float) -> void:
 	elif _next_wave >= _next_rocket:
 		_add_object(safe, z, "rocket")
 		_next_rocket = _next_wave + 900.0 + _random() * 500.0
+	elif item_wave == 5:
+		_add_object(safe, z, "shield")
+	elif item_wave == 7:
+		_add_object(safe, z, "ticket")
 
 
 func _check_objects(travel: float) -> void:
@@ -671,10 +698,17 @@ func _check_contact(object: Dictionary, bus_x: float) -> int:
 			if jump_height == 0.0 and dz >= -2.6 and absf(dx) <= 1.45 + 0.35:
 				_take_off()
 		return 0
+	if type == "radar":
+		if dz <= 0.0:
+			object.passed = true
+			if dz >= -2.6 and absf(dx) <= RADAR_HALF_WIDTH:
+				_encounter(type)
+		return 0
 	var dimensions: Array = FOOTPRINTS[type]
-	if jump_height == 0.0 and _touches(dx, dz, world_heading - road_angle, dimensions[0], dimensions[1]):
+	var contact_height := ROCKFALL_HEIGHT if type == "rockfall" else 0.0
+	if jump_height <= contact_height and _touches(dx, dz, world_heading - road_angle, dimensions[0], dimensions[1]):
 		object.passed = true
-		object.collected = type != "pothole"
+		object.collected = type not in ["pothole", "rockfall"]
 		if IMPACT_DURATIONS.has(type):
 			var side := signf(float(object.lane))
 			if side == 0.0:
@@ -687,7 +721,7 @@ func _check_contact(object: Dictionary, bus_x: float) -> int:
 		_encounter(type)
 	elif z < -4.5:
 		object.passed = true
-		if type in HAZARDS:
+		if type in HAZARDS or type == "rockfall":
 			return 10
 	return 0
 
@@ -707,6 +741,7 @@ static func _touches(dx: float, dz: float, angle: float, width: float, length: f
 
 
 func _event(kind: String, points := 0) -> void:
+	points = maxi(points, -floori(distance) - _bonus)
 	_bonus += points
 	score = floori(distance) + _bonus
 	event_happened.emit(kind, points)
@@ -718,10 +753,10 @@ func _encounter(type: String) -> void:
 			slip = 1.6
 			_slide_direction = -1.0 if _random() < 0.5 else 1.0
 			speed *= 0.8
-		"barrier", "pothole":
-			if rocket_remaining > 0.0 or rocket_grace > 0.0:
+		"barrier", "pothole", "rockfall":
+			if rocket_remaining > 0.0 or rocket_grace > 0.0 or _consume_shield():
 				return
-			health = maxf(0.0, health - 0.25)
+			health = maxf(0.0, health - (0.5 if type == "rockfall" else 0.25))
 			if type == "pothole":
 				flat = true
 			else:
@@ -736,12 +771,33 @@ func _encounter(type: String) -> void:
 			slip = 0.0
 			_event(type, 70)
 			return
+		"ticket":
+			_event(type, 120)
+			return
+		"shield":
+			shield_active = true
+			_event(type, 50)
+			return
+		"radar":
+			if roundi(speed) <= RADAR_LIMIT:
+				_event("radar_clear", 80)
+			else:
+				_event("speeding", -100)
+			return
 		"rocket":
 			rocket_remaining = 400.0
 			rocket_grace = 0.0
 	_event(type)
 	if health == 0:
 		end_run()
+
+
+func _consume_shield() -> bool:
+	if not shield_active:
+		return false
+	shield_active = false
+	_event("shield_used")
+	return true
 
 
 func _take_off() -> void:

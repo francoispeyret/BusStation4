@@ -31,7 +31,7 @@ func _initialize() -> void:
 
 
 func _replay(scenario: Dictionary) -> void:
-	var run := Run.new()
+	var run := Run.new(false) # L’oracle BS3 utilise les vagues d’origine.
 	run.event_happened.connect(func(kind: String, points: int): _events.append([kind, points]))
 	_start(run, scenario)
 	for action: Dictionary in scenario.actions:

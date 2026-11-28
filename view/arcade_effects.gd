@@ -108,7 +108,7 @@ func _impact(run, hit: Dictionary) -> void:
 	var p: float = age / hit.duration
 	if p < 0.0 or p >= 1.0:
 		return
-	var moving: bool = hit.type == "repair" or hit.type == "boost"
+	var moving: bool = hit.type in ["repair", "boost", "ticket", "shield"]
 	var z: float = run.road_z if moving else hit.z
 	var x: float = run.road_x(z) + run.lane_x * run.LANE_WIDTH if moving else hit.x
 	var yaw: float = run.world_heading if moving else hit.yaw
@@ -130,8 +130,8 @@ func _impact(run, hit: Dictionary) -> void:
 				Vector3(1.0 + 0.11 * crush, 1.0 - 0.29 * crush, depth), 1.0 - smoothstep(0.57, 1.0, p))
 		"oil":
 			_water(p)
-		"repair", "boost":
-			_pickup(p, hit.type == "repair")
+		"repair", "boost", "ticket", "shield":
+			_pickup(p, hit.type in ["repair", "shield"])
 
 func _water(p: float) -> void:
 	var spread := 1.0 - (1.0 - p) * (1.0 - p)
