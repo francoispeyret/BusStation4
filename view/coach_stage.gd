@@ -9,6 +9,9 @@ const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 const GaragePadlock := preload("res://view/garage_padlock.gd")
 const GARAGE_SILHOUETTE := preload("res://view/garage_silhouette.gdshader")
+const UNLOCK_SECONDS := 1.50
+const UNLOCK_REDUCED_SECONDS := 0.65
+const UNLOCK_COLOR_START := 0.54
 
 var camera := Camera3D.new()
 var coach := Node3D.new()
@@ -38,6 +41,8 @@ var _displayed_locked := false
 var _displayed_alpha := 1.0
 var _showroom := false
 var _framed_run: Run
+var _unlocking_coach := ""
+var _unlock_progress := 0.0
 var reduced_motion := false
 
 func _ready() -> void:
@@ -57,6 +62,8 @@ func _ready() -> void:
 func set_coach(id: String, locked := false) -> void:
 	for spec: Dictionary in MODELS.get_meta("fleet"):
 		if spec.id == id:
+			if not _unlocking_coach.is_empty() and (id != _unlocking_coach or not locked):
+				cancel_coach_unlock()
 			_requested = id
 			_requested_locked = locked
 			if coach_id == id:
@@ -64,6 +71,22 @@ func set_coach(id: String, locked := false) -> void:
 			if is_node_ready() and (not _showroom or reduced_motion) and coach_id != id:
 				_mount(id)
 			return
+
+func start_coach_unlock(id: String) -> void:
+	if _showroom and _displayed_locked and coach_id == id:
+		_unlocking_coach = id
+		_unlock_progress = 0.0
+
+func advance_coach_unlock(delta: float) -> bool:
+	if _unlocking_coach.is_empty() or _unlock_progress == 1.0:
+		return false
+	var duration := UNLOCK_REDUCED_SECONDS if reduced_motion else UNLOCK_SECONDS
+	_unlock_progress = minf(1.0, _unlock_progress + delta / duration)
+	return _unlock_progress == 1.0
+
+func cancel_coach_unlock() -> void:
+	_unlocking_coach = ""
+	_unlock_progress = 0.0
 
 func _mount(id: String) -> void:
 	for child in coach.get_children():
@@ -144,6 +167,8 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 
 func render_run(run, showroom := false) -> void:
 	_showroom = showroom
+	if not showroom and not _unlocking_coach.is_empty():
+		cancel_coach_unlock()
 	if showroom and not reduced_motion and not (_requested_locked or _displayed_locked):
 		var fade_step := minf(get_physics_process_delta_time(), 0.1) / 0.2
 		_displayed_alpha = move_toward(_displayed_alpha, 0.0 if coach_id != _requested else 1.0, fade_step)
@@ -154,14 +179,16 @@ func render_run(run, showroom := false) -> void:
 			_mount(_requested)
 		_displayed_alpha = 1.0
 	var locked := showroom and _displayed_locked
+	var unlocking := locked and coach_id == _unlocking_coach
+	var masked := locked and (not unlocking or _unlock_progress <= UNLOCK_COLOR_START)
 	for part in _coach_parts:
 		var silhouette_applied := part.get_surface_override_material(0) == _silhouette
-		if silhouette_applied == locked:
+		if silhouette_applied == masked:
 			continue
 		for surface in part.mesh.get_surface_count():
 			var source := part.mesh.surface_get_material(surface)
 			var paint: Material = _decorative_paint if source.has_meta("decorative_light") else paints[source]
-			part.set_surface_override_material(surface, _silhouette if locked else paint)
+			part.set_surface_override_material(surface, _silhouette if masked else paint)
 	daylight.sample(run, reduced_motion)
 	night = lerpf(daylight.night, 1.0, 0.48 * daylight.storm)
 	var bonus: String = "" if showroom else run.active_bonus
@@ -171,27 +198,33 @@ func render_run(run, showroom := false) -> void:
 		var frequency := 0.5 if reduced_motion else 2.5
 		opacity *= 1.0 - (0.32 if reduced_motion else 0.74) * pow(sin(PI * frequency * run.rocket_grace), 2)
 	var transparency := BaseMaterial3D.TRANSPARENCY_ALPHA if bonus == "ghost" else BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
-	for paint: StandardMaterial3D in paints.values():
+	var color_reveal := smoothstep(UNLOCK_COLOR_START, 0.97, _unlock_progress) if unlocking else 1.0
+	for source: StandardMaterial3D in paints:
+		var paint: StandardMaterial3D = paints[source]
 		if paint.transparency != transparency:
 			paint.transparency = transparency
-		paint.albedo_color.a = opacity
+		var color := source.albedo_color
+		paint.albedo_color = Color(color.r * color_reveal, color.g * color_reveal, color.b * color_reveal, opacity)
 		if paint.emission_enabled:
-			paint.emission_energy_multiplier = night * opacity
+			paint.emission_energy_multiplier = night * opacity * color_reveal
 	if _decorative_paint:
 		var hue := fposmod(run.time * 0.12, 1.0) if model.get("animatedNeon", false) and not reduced_motion else 0.0
 		_decorative_paint.set_shader_parameter("hue_shift", hue)
-		_decorative_paint.set_shader_parameter("opacity", opacity)
+		_decorative_paint.set_shader_parameter("opacity", opacity * color_reveal)
 	for lamp in lamps:
-		lamp.light_energy = 0.0 if locked else 4.0 * night * opacity
+		lamp.light_energy = 0.0 if masked else 4.0 * night * opacity * color_reveal
 	_pose(run, bonus)
-	if locked:
+	if masked:
 		_exhaust.hide()
 	elif model.has("exhausts") or _exhaust.visible:
 		var exhaust_mount: Node3D = trailer_body if trailer_body else coach
 		_exhaust.render_run(run, global_transform.affine_inverse() * exhaust_mount.global_transform,
 			model, reduced_motion, _displayed_alpha * ghost_opacity)
 	_framed_run = run
-	_garage_padlock.visible = locked
+	var lock_exit := 0.77 if reduced_motion else 0.96
+	_garage_padlock.visible = locked and (not unlocking or _unlock_progress < lock_exit)
+	if _garage_padlock.visible:
+		_garage_padlock.set_unlock_pose(_unlock_progress if unlocking else 0.0, reduced_motion)
 	_frame()
 	rain.sample(camera, run.time, daylight.storm, reduced_motion)
 

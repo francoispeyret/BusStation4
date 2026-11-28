@@ -133,6 +133,14 @@ func unlock_coach(id: String) -> bool:
 	return _store.unlock_coach(id)
 
 
+func is_coach_reveal_pending(id: String) -> bool:
+	return _store.is_coach_reveal_pending(id)
+
+
+func acknowledge_coach_reveal(id: String) -> void:
+	_store.acknowledge_coach_reveal(id)
+
+
 func open_settings() -> void:
 	_last_focus = get_viewport().gui_get_focus_owner()
 	_sync_controls()

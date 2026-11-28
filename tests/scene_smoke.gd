@@ -253,21 +253,52 @@ func _check_boss_dialogue(arcade: Node) -> void:
 		_check(run.phase == "boss_outro" and options.is_coach_unlocked(Store.TAXI_REWARD_COACH),
 			"Le vélo décisif débloque le cinquième bus.")
 		var reloaded := Store.new(arcade.storage_dir)
-		_check(reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH) and not reloaded.is_coach_unlocked(Store.COACHES[5]),
-			"Le déblocage persiste et concerne uniquement le bus gagné.")
-	arcade.get_node("Audio").finish_run()
-	arcade._home()
-	for i in arcade.fleet.size():
-		if arcade.get_node("%CoachIndex").text.begins_with("5 /"):
+		_check(reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH) and not reloaded.is_coach_unlocked(Store.COACHES[5])
+			and reloaded.is_coach_reveal_pending(Store.TAXI_REWARD_COACH),
+			"La récompense et sa présentation à l’accueil sont mémorisées dès la victoire.")
+	for tick in 360:
+		if run.phase != "boss_outro":
 			break
-		arcade.get_node("%Next").pressed.emit()
+		run.step(frame, 0.0, false)
+	_check(run.phase == "driving" and arcade.screen == arcade.Screen.DRIVING,
+		"La course reprend après le crash sans ouvrir le garage.")
+	run.end_run()
+	for tick in 272:
+		run.step(frame, 0.0, false)
+	arcade._physics_process(frame)
+	_check(arcade.screen == arcade.Screen.RESULTS, "La fin de course propose le retour à l’accueil.")
+	var home: Button = arcade.get_node("%Home")
 	var primary: Button = arcade.get_node("%Primary")
-	_check(not primary.disabled and options.get_coach() == Store.TAXI_REWARD_COACH, "Le cinquième emplacement devient jouable.")
+	var stage: CoachStage = arcade.get_node("Road")._stage
+	var padlock: Node3D = stage.get_node("GaragePadlock")
+	var next_coach: Button = arcade.get_node("%Next")
+	var reduced_motion: CheckButton = options.get_node("%ReducedMotion")
+	reduced_motion.button_pressed = true
+	home.pressed.emit()
+	var body: MeshInstance3D = stage.coach.get_child(0)
+	_check(arcade.screen == arcade.Screen.HOME and stage.coach_id == Store.TAXI_REWARD_COACH and padlock.visible
+		and body.get_active_material(0) == stage._silhouette and primary.disabled and next_coach.disabled,
+		"L’accueil présente L’Impériale encore noire derrière son cadenas.")
+	next_coach.pressed.emit()
 	primary.pressed.emit()
-	_check(arcade.screen == arcade.Screen.DRIVING and arcade.get_node("Road")._stage.coach_id == Store.TAXI_REWARD_COACH,
+	_check(arcade.screen == arcade.Screen.HOME and arcade._preview_coach == Store.TAXI_REWARD_COACH,
+		"La sélection et le départ attendent la fin de l’animation.")
+	for tick in 150:
+		if not arcade._garage_reveal:
+			break
+		arcade._physics_process(frame)
+	_check(not primary.disabled and not next_coach.disabled and not padlock.visible
+		and body.get_active_material(0) is StandardMaterial3D and options.get_coach() == Store.TAXI_REWARD_COACH,
+		"L’Impériale retrouve ses couleurs et devient jouable, même avec les animations réduites.")
+	_check(not Store.new(arcade.storage_dir).is_coach_reveal_pending(Store.TAXI_REWARD_COACH),
+		"La fin de la présentation est mémorisée.")
+	primary.pressed.emit()
+	_check(arcade.screen == arcade.Screen.DRIVING and stage.coach_id == Store.TAXI_REWARD_COACH,
 		"Le départ monte le bus gagné.")
 	arcade.get_node("Audio").finish_run()
 	arcade._home()
+	_check(not arcade._garage_reveal and not padlock.visible and not primary.disabled,
+		"Les retours suivants affichent directement L’Impériale en couleurs.")
 
 func _check_updates(arcade: Node) -> void:
 	var opener: Button = arcade.get_node("%Updates")

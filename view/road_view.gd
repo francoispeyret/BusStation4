@@ -69,6 +69,15 @@ func _ready() -> void:
 func set_coach(id: String, locked := false) -> void:
 	_stage.set_coach(id, locked)
 
+func start_coach_unlock(id: String) -> void:
+	_stage.start_coach_unlock(id)
+
+func advance_coach_unlock(delta: float) -> bool:
+	return _stage.advance_coach_unlock(delta)
+
+func cancel_coach_unlock() -> void:
+	_stage.cancel_coach_unlock()
+
 func set_reduced_motion(enabled: bool) -> void:
 	_stage.reduced_motion = enabled
 	_effects.reduced_motion = enabled

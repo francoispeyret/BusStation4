@@ -45,6 +45,7 @@ var last_report := {}
 var _fps_refresh_in := 0.0
 var _preview_coach := ""
 var _race_coach := ""
+var _garage_reveal := false
 
 func _ready() -> void:
 	get_window().min_size = Vector2i(660, 384)
@@ -92,7 +93,7 @@ func _preferences_changed() -> void:
 		$Road.set_coach(_race_coach)
 
 func _refresh_garage() -> void:
-	var locked: bool = not %CabinetOptions.is_coach_unlocked(_preview_coach)
+	var locked: bool = _garage_reveal or not %CabinetOptions.is_coach_unlocked(_preview_coach)
 	$Road.set_coach(_preview_coach, locked)
 	for index in fleet.size():
 		var spec: Dictionary = fleet[index]
@@ -104,7 +105,7 @@ func _refresh_garage() -> void:
 	$Road.render_run(run, true)
 
 func _select_coach(offset: int) -> void:
-	if screen != Screen.HOME:
+	if screen != Screen.HOME or _garage_reveal:
 		return
 	for i in fleet.size():
 		if fleet[i].id == _preview_coach:
@@ -119,27 +120,48 @@ func _update_garage_action() -> void:
 	var primary: Button = %Primary
 	var locked: bool = not %CabinetOptions.is_coach_unlocked(_preview_coach)
 	var reason := HOME_SUMMARY
-	if locked:
+	if _garage_reveal:
+		reason = "L’Impériale est à toi !"
+	elif locked:
 		reason = "Choisis un bus débloqué pour prendre le volant."
 		if _preview_coach == Store.TAXI_REWARD_COACH:
 			reason = "Vaincs le taxi pour débloquer ce bus."
 	var had_focus := primary.has_focus()
-	primary.disabled = locked
+	primary.disabled = locked or _garage_reveal
 	primary.text = "Bus verrouillé" if locked else HOME_ACTION
 	primary.tooltip_text = reason if locked else ""
+	%Previous.disabled = _garage_reveal
+	%Next.disabled = _garage_reveal
 	%Summary.text = reason
 	if locked and had_focus:
 		%Next.grab_focus()
 
 func _home() -> void:
-	if screen != Screen.HOME or _preview_coach.is_empty():
+	var begin_reveal: bool = not _garage_reveal and %CabinetOptions.is_coach_reveal_pending(Store.TAXI_REWARD_COACH)
+	if begin_reveal:
+		_garage_reveal = true
+		_preview_coach = Store.TAXI_REWARD_COACH
+	elif screen != Screen.HOME or _preview_coach.is_empty():
 		_preview_coach = %CabinetOptions.get_coach()
 	screen = Screen.HOME
 	run.start(27)
 	run.objects.clear()
 	run.speed = 54
 	_preferences_changed()
+	if begin_reveal:
+		$Road.start_coach_unlock(_preview_coach)
 	_show_menu(%HomeTitle.accessibility_name, HOME_SUMMARY, HOME_ACTION)
+
+func _finish_garage_reveal() -> void:
+	_garage_reveal = false
+	var options := %CabinetOptions
+	options.acknowledge_coach_reveal(_preview_coach)
+	if options.get_coach() == _preview_coach:
+		_refresh_garage()
+	else:
+		options.set_coach(_preview_coach)
+	if get_viewport().gui_get_focus_owner() == null:
+		%Primary.grab_focus()
 
 func _on_primary() -> void:
 	if screen == Screen.BENCH_PAUSED:
@@ -152,7 +174,7 @@ func _on_primary() -> void:
 		$Audio.set_suspended(false)
 	elif screen in [Screen.HOME, Screen.RESULTS]:
 		if screen == Screen.HOME:
-			if not %CabinetOptions.is_coach_unlocked(_preview_coach):
+			if _garage_reveal or not %CabinetOptions.is_coach_unlocked(_preview_coach):
 				return
 			_race_coach = _preview_coach
 		$Road.set_coach(_race_coach)
@@ -219,13 +241,18 @@ func _dialog_open() -> bool:
 	return %CreditsDialog.visible or %BenchmarkDialog.visible or %UpdateDialog.visible or %CabinetOptions.is_dialog_open()
 
 func _physics_process(delta: float) -> void:
-	if screen == Screen.HOME and not _dialog_open() and not %CabinetOptions.reduced_motion:
-		run.time += delta
-		run.road_z += 15.0 * delta / sqrt(1.0 + pow(Run.road_slope(run.road_z), 2))
-		run.world_heading = atan(Run.road_slope(run.road_z))
-		run.lap = 1 + floori(run.time / 12)
-		run.lap_progress = fmod(run.time / 12, 1.0)
-		$Road.render_run(run, true)
+	if screen == Screen.HOME and not _dialog_open():
+		if _garage_reveal and $Road.advance_coach_unlock(delta):
+			_finish_garage_reveal()
+		var moving: bool = not %CabinetOptions.reduced_motion
+		if moving:
+			run.time += delta
+			run.road_z += 15.0 * delta / sqrt(1.0 + pow(Run.road_slope(run.road_z), 2))
+			run.world_heading = atan(Run.road_slope(run.road_z))
+			run.lap = 1 + floori(run.time / 12)
+			run.lap_progress = fmod(run.time / 12, 1.0)
+		if moving or _garage_reveal:
+			$Road.render_run(run, true)
 	if screen != Screen.DRIVING:
 		return
 	run.step(delta, %DriverControls.steering(), %DriverControls.braking(), %DriverControls.speed_input())
@@ -285,10 +312,11 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	else:
 		%Primary.disabled = false
 		%Primary.tooltip_text = ""
-	if %Primary.disabled:
-		%Next.grab_focus()
-	else:
-		%Primary.grab_focus()
+	if not _garage_reveal:
+		if %Primary.disabled:
+			%Next.grab_focus()
+		else:
+			%Primary.grab_focus()
 
 func _save_score() -> void:
 	if saved or screen != Screen.RESULTS:
@@ -404,6 +432,9 @@ func _open_benchmark() -> void:
 
 func _start_benchmark() -> void:
 	benchmark_origin = screen
+	if _garage_reveal:
+		$Road.cancel_coach_unlock()
+		_garage_reveal = false
 	%BenchmarkDialog.hide()
 	benchmark.start(%CabinetOptions.graphics_settings(), get_viewport().get_visible_rect().size)
 	bench_audio = Audio.new()

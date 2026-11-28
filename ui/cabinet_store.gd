@@ -18,8 +18,7 @@ var values := DEFAULTS.duplicate()
 var feedback := ""
 var _base_dir: String
 var _session_scores := {}
-# Une entrée marque un déblocage. Sa valeur indique si le fichier a été enregistré.
-var _unlocked_coaches: Dictionary[String, bool] = {}
+var _coach_progress: Dictionary[String, Dictionary] = {}
 
 
 func _init(directory: String) -> void:
@@ -48,21 +47,50 @@ func is_coach_unlocked(id: String) -> bool:
 	var index := COACHES.find(id)
 	if index < 0:
 		return false
-	if index < STARTER_COACH_COUNT or _unlocked_coaches.has(id):
-		return true
-	var progress = _read(_coach_unlock_file(id))
-	if progress is Dictionary and progress.get("coach") == id:
-		_unlocked_coaches[id] = true
-	return _unlocked_coaches.has(id)
+	return index < STARTER_COACH_COUNT or _coach_progress.has(id) or not _progress_for_coach(id).is_empty()
 
 
 func unlock_coach(id: String) -> bool:
 	if COACHES.find(id) < STARTER_COACH_COUNT:
 		return false
-	var newly_unlocked := not is_coach_unlocked(id)
-	if not _unlocked_coaches.get(id, false):
-		_unlocked_coaches[id] = _write(_coach_unlock_file(id), {"coach": id})
+	var progress := _progress_for_coach(id)
+	var newly_unlocked := progress.is_empty()
+	if newly_unlocked:
+		progress = {"reveal_pending": true, "saved": false}
+		_coach_progress[id] = progress
+	if not progress.saved:
+		_save_coach_progress(id, progress)
 	return newly_unlocked
+
+
+func is_coach_reveal_pending(id: String) -> bool:
+	return COACHES.find(id) >= STARTER_COACH_COUNT and _progress_for_coach(id).get("reveal_pending", false)
+
+
+func acknowledge_coach_reveal(id: String) -> void:
+	if COACHES.find(id) < STARTER_COACH_COUNT:
+		return
+	var progress := _progress_for_coach(id)
+	if progress.is_empty() or (not progress.reveal_pending and progress.saved):
+		return
+	progress.reveal_pending = false
+	_save_coach_progress(id, progress)
+
+
+func _progress_for_coach(id: String) -> Dictionary:
+	var progress: Dictionary = _coach_progress.get(id, {})
+	if not progress.is_empty() and not progress.saved:
+		return progress
+	var stored = _read(_coach_unlock_file(id))
+	if stored is Dictionary and stored.get("coach") == id:
+		var pending = stored.get("reveal_pending")
+		progress = {"reveal_pending": pending is bool and pending, "saved": true}
+		_coach_progress[id] = progress
+	return progress
+
+
+func _save_coach_progress(id: String, progress: Dictionary) -> void:
+	progress.saved = _write(_coach_unlock_file(id), {"coach": id, "reveal_pending": progress.reveal_pending})
 
 
 static func _coach_unlock_file(id: String) -> String:
