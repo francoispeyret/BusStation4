@@ -81,6 +81,10 @@ func render_run(run, showroom := false) -> void:
 			remove_child(section)
 			section.queue_free()
 		_chunks.clear()
+		for prop: MeshInstance3D in _visible_props.values():
+			remove_child(prop)
+			prop.queue_free()
+		_visible_props.clear()
 		_first_chunk = -10000
 	var first := floori(run.road_z / Section.CHUNK) - 1
 	var last := first + 1 + int(CHUNKS_AHEAD[_detail])
@@ -164,15 +168,16 @@ func _update_props(run) -> void:
 		if object.get("collected", false) or object.z < -14:
 			continue
 		var id: int = object.id
-		var prop: Node3D = _visible_props.get(id)
-		# Restart can reuse identifiers for a different course.
+		var prop: MeshInstance3D = _visible_props.get(id)
 		if prop == null or prop.get_meta("kind") != object.type:
 			if prop:
 				prop.queue_free()
-			prop = _props.make_prop(object.type, true)
+			prop = _props.make_prop(object.type, true, object)
 			prop.set_meta("kind", object.type)
 			add_child(prop)
 			_visible_props[id] = prop
+		if object.type == "radar":
+			_props.update_radar(prop, run.radar_speed_ok(object))
 		var z: float = run.road_z + object.z
 		prop.position = Vector3(run.road_x(z) + object.lane * run.LANE_WIDTH, 0, -object.z)
 		prop.rotation.y = -atan(run.road_slope(z))

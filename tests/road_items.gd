@@ -3,6 +3,7 @@ extends SceneTree
 const Run := preload("res://arcade/run.gd")
 const Audio := preload("res://audio/arcade_audio.gd")
 const Scene := preload("res://arcade.tscn")
+const Models := preload("res://view/road_item_models.gd")
 const FRAME := 1.0 / 60.0
 
 var _run := Run.new()
@@ -28,7 +29,7 @@ func _sample_course(seed_value: int) -> Dictionary:
 		for item in sampled.objects:
 			if not course.has(item.id):
 				var z := snappedf(sampled.road_z + float(item.z), 0.0001)
-				course[item.id] = [item.type, item.lane, z]
+				course[item.id] = [item.type, item.lane, z, item.get("lane_count", 1), item.get("speed_limit", 0)]
 			item.passed = true
 		sampled.traffic.clear()
 		sampled.step(0.2, 0.0, false)
@@ -37,7 +38,7 @@ func _sample_course(seed_value: int) -> Dictionary:
 
 func _test_course() -> void:
 	var course := _sample_course(41)
-	_check(course == _sample_course(41), "Une même graine reproduit les objets et leurs voies")
+	_check(course == _sample_course(41), "Une même graine reproduit les objets, leurs voies et les limites des radars")
 	var first: Dictionary[String, float] = {}
 	var lanes := {}
 	var hazards := {}
@@ -45,18 +46,27 @@ func _test_course() -> void:
 		var kind: String = entry[0]
 		var lane: float = entry[1]
 		var z: float = entry[2]
+		var lane_count: int = entry[3]
+		if kind == "radar":
+			var limit: int = entry[4]
+			_check(lane_count in [1, 2, 3] and limit >= 40 and limit <= 90 and limit % 5 == 0,
+				"Chaque radar tire sa largeur et sa limite dans les plages prévues")
 		if kind in ["ticket", "shield", "radar", "rockfall"]:
 			first[kind] = minf(z, first.get(kind, INF))
 			_check(not Run.Road.is_stop_clearway(z), "Les nouveaux objets laissent l’approche du quai libre")
 		if kind == "ramp":
 			continue
-		var placement := Vector2(lane, z)
-		_check(not lanes.has(placement), "Deux objets occupent la même voie et le même emplacement")
-		lanes[placement] = true
-		if kind in Run.HAZARDS or kind in ["radar", "rockfall"]:
-			hazards[z] = hazards.get(z, 0) + 1
+		for i in lane_count:
+			var covered_lane := lane + i - (lane_count - 1) * 0.5
+			var placement := Vector2(covered_lane, z)
+			_check(covered_lane == roundf(covered_lane) and int(covered_lane) in Run.LANES,
+				"Les objets occupent des voies contiguës de la chaussée")
+			_check(not lanes.has(placement), "Deux objets occupent la même voie et le même emplacement")
+			lanes[placement] = true
+		if kind in Run.HAZARDS or kind == "rockfall" or (kind == "radar" and lane_count < Run.LANES.size()):
+			hazards[z] = hazards.get(z, 0) + lane_count
 	for count in hazards.values():
-		_check(count < Run.LANES.size(), "Chaque vague laisse au moins une voie libre")
+		_check(count < Run.LANES.size(), "Les vagues avec obstacles ou radar partiel laissent une voie libre")
 	_check(first.size() == 4, "Les quatre objets sont générés sur le parcours")
 	_check(first.get("ticket", INF) < 150.0 and first.get("radar", INF) < 400.0
 		and first.get("shield", INF) < first.get("rockfall", 0.0), "La première protection précède les éboulis")
@@ -129,13 +139,13 @@ func _test_radar() -> void:
 	_reset()
 	_run.distance = 250.0
 	_run.speed = 95.0
-	_spawn("radar")
+	_spawn("radar").speed_limit = 90
 	_run.step(0.2, 0.0, false)
 	_check(_events == [["speeding", -100]] and _run.score == floori(_run.distance) - 100 and _run.health == 3.0,
 		"Un excès de vitesse retire 100 points une seule fois")
 	_reset()
 	_run.speed = 92.0
-	_spawn("radar", 23.0)
+	_spawn("radar", 23.0).speed_limit = 40
 	for i in 16:
 		_run.step(0.2, 0.0, true)
 	_check(_events == [["radar_clear", 88]] and _run.score == floori(_run.distance) + 88,
@@ -157,6 +167,17 @@ func _test_radar() -> void:
 	_spawn("radar")
 	_run.step(FRAME, 0.0, false)
 	_check(_run.score == 0 and _events == [["speeding", -33]], "Le malus s’arrête à zéro et signale les points réellement retirés")
+	for lane_count in [2, 3]:
+		for lane in Run.LANES:
+			_reset()
+			_run.lane_x = lane
+			_run.speed = 65.0
+			var radar := _spawn("radar", 0.1, -0.5 if lane_count == 2 else 0.0)
+			radar.lane_count = lane_count
+			radar.speed_limit = 70
+			_run.step(0.2, 0.0, false)
+			var expected := [["radar_clear", 88]] if lane_count == 3 or lane <= 0 else []
+			_check(_events == expected, "Un radar de %d voies contrôle la voie %d si elle est couverte" % [lane_count, lane])
 
 
 func _test_rockfall() -> void:
@@ -281,15 +302,31 @@ func _test_scene() -> void:
 	var types := ["ticket", "shield", "radar", "rockfall"]
 	for i in types.size():
 		run.objects.append({"id": i, "type": types[i], "lane": 0.0, "z": 24.0 + i * 12.0, "passed": false})
+	run.objects[2].merge({"lane_count": 3, "speed_limit": 60})
+	run.objects.append({"id": 4, "type": "radar", "lane": 0.5, "z": 84.0, "passed": false,
+		"lane_count": 2, "speed_limit": 90})
 	var road := arcade.get_node("Road")
 	road.render_run(run)
 	for i in types.size():
 		var prop: MeshInstance3D = road._visible_props.get(i)
-		_check(prop != null and prop.mesh != null and prop.mesh.get_surface_count() == 2,
+		var surfaces := 3 if types[i] == "radar" else 2
+		_check(prop != null and prop.mesh != null and prop.mesh.get_surface_count() == surfaces,
 			"Maillage et signalétique affichés pour " + types[i])
-	_check(road._visible_props[2].mesh.get_aabb().size.y > 4.0, "Le radar est lisible au-dessus de la voie")
-	run.distance = 250.0
+	var radar: MeshInstance3D = road._visible_props[2]
+	var other_radar: MeshInstance3D = road._visible_props[4]
+	var radar_mesh := radar.mesh
+	var bounds := radar_mesh.get_aabb()
+	_check(bounds.size.y > 4.0 and bounds.size.x > 3.0 * Run.LANE_WIDTH
+		and is_equal_approx(bounds.size.x - other_radar.mesh.get_aabb().size.x, Run.LANE_WIDTH),
+		"Le portique s’élargit d’une voie sans changer sa hauteur")
+	var status := Models.RADAR_STATUS_SURFACE
+	_check(radar.get_surface_override_material(status) != null, "Le radar est vert en dessous de sa limite")
 	run.speed = 90.0
+	road.render_run(run)
+	_check(radar.get_surface_override_material(status) == null and radar.mesh == radar_mesh
+		and other_radar.get_surface_override_material(status) != null,
+		"À 90 km/h, le radar à 60 passe au rouge et celui à 90 reste vert")
+	run.distance = 250.0
 	run.objects[2].z = 0.1
 	arcade._physics_process(FRAME)
 	_check(arcade.get_node("%Notice").text == "Radar · Excès de vitesse · −100 pts", "Le HUD affiche le score retiré")
