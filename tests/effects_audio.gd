@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Run = preload("res://arcade/run.gd")
+const Taxi = preload("res://arcade/bosses/taxi.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const Props = preload("res://view/road_props.gd")
 const RoadView = preload("res://view/road_view.gd")
@@ -414,12 +415,15 @@ func _test_boss_audio(sound: Audio) -> void:
 	var track := sound.boss_music.stream as AudioStreamOggVorbis
 	_check(not sound.boss_music.playing and track != null and track.loop and track.get_length() > 79.0,
 		"L'approche du taxi ne déclenche pas encore la nouvelle musique.")
-	for i in 246:
+	for i in floori((Taxi.ENTRANCE_DRIFT_AT - 0.25) / frame):
 		run.step(frame, 0.0, false)
 	_check(not sound.boss_music.playing, "La musique attend la manœuvre du taxi.")
-	for i in 42:
+	for i in ceili(0.4 / frame):
 		run.step(frame, 0.0, false)
 	_check(sound.boss_music.playing, "Le drift lance la nouvelle musique rétro en boucle.")
+	var squeal: AudioStreamWAV = sound._samples["boss_drift"]
+	_check(squeal != null and not squeal.data.is_empty() and is_equal_approx(squeal.get_length(), 0.82)
+		and squeal.loop_mode == AudioStreamWAV.LOOP_DISABLED, "Un crissement de pneus joue au début du drift.")
 	var voice: AudioStreamWAV = sound._samples["boss_dialogue_voice"]
 	_check(not voice.data.is_empty() and voice.get_length() < 0.12, "Le dialogue utilise un son bref de voix 8-bit.")
 	sound.effect("boss_dialogue_voice")
@@ -441,7 +445,7 @@ func _test_boss_audio(sound: Audio) -> void:
 	sound.start_run()
 	run.road_z = Run.Road.z_for_lap(Run.TAXI_BOSS_LAP) - 0.1
 	run.step(frame, 0.0, false)
-	for i in 400:
+	for i in ceili(Taxi.ENTRANCE_SECONDS / frame) + 2:
 		run.step(frame, 0.0, false)
 	run.continue_boss_dialogue()
 	var duration: float = run.boss.outro_seconds

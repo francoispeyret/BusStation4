@@ -8,6 +8,8 @@ const LETTERS_PER_VOICE_TICK := 3
 const PORTRAITS := {"nyc_taxi": preload("res://assets/taxi-boss-portrait.png")}
 
 @onready var _portrait: TextureRect = $PortraitCard/Portrait
+@onready var _speech: PanelContainer = $Speech
+@onready var _tail: Polygon2D = $Speech/Tail
 @onready var _name_label: Label = $Speech/Contents/Name
 @onready var _message: Label = $Speech/Contents/Message
 @onready var _continue_button: Button = $Speech/Contents/Continue
@@ -19,6 +21,8 @@ var _letters_since_voice_tick := 0
 
 func _ready() -> void:
 	_continue_button.pressed.connect(_on_continue)
+	_speech.resized.connect(_position_tail)
+	_position_tail()
 
 
 func show_encounter(boss, reduced_motion: bool) -> void:
@@ -32,7 +36,7 @@ func show_encounter(boss, reduced_motion: bool) -> void:
 		_name_label.text = boss.speaker if not boss.speaker.is_empty() else boss.title
 		_portrait.texture = PORTRAITS.get(boss.id)
 		_portrait.get_parent().visible = _portrait.texture != null
-		$Speech/Tail.visible = _portrait.texture != null
+		_tail.visible = _portrait.texture != null
 		_message.text = boss.dialogue
 		_message.visible_characters = 0
 		_reveal_progress = 0.0
@@ -43,6 +47,10 @@ func show_encounter(boss, reduced_motion: bool) -> void:
 	if not visible:
 		show()
 		_continue_button.grab_focus()
+
+
+func _position_tail() -> void:
+	_tail.position = Vector2(_speech.size.x, _speech.size.y * 0.5)
 
 
 func advance(dt: float) -> void:

@@ -29,6 +29,7 @@ static func build() -> Dictionary:
 		"radar_clear": _chord([523, 784]),
 		"speeding": _render([[440, 330, 0.16, 0.0, 0.16, true], [330, 165, 0.24, 0.10, 0.18, true]]),
 		"rockfall": _render([[118, 42, 0.31, 0.0, 0.30, true], [191, 78, 0.18, 0.025, 0.13, true]]),
+		"boss_drift": _tire_squeal(),
 		"boss_dialogue_voice": _render([[155, 111, 0.085, 0.0, 0.31, true],
 			[310, 199, 0.069, 0.0, 0.17, true], [620, 438, 0.039, 0.004, 0.09, false]]),
 		"boss_attack": _render([[440, 171, 0.22, 0.0, 0.11, true]]),
@@ -43,6 +44,29 @@ static func _chord(pitches: Array) -> AudioStreamWAV:
 	for i in pitches.size():
 		notes.append([pitches[i], pitches[i], 0.22, i * 0.075, 0.105, false])
 	return _render(notes)
+
+static func _tire_squeal() -> AudioStreamWAV:
+	const DURATION := 0.82
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 14771
+	var samples := PackedFloat32Array()
+	samples.resize(roundi(DURATION * SAMPLE_RATE))
+	var phase := 0.0
+	var slow_noise := 0.0
+	var fast_noise := 0.0
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		var noise := rng.randf_range(-1.0, 1.0)
+		slow_noise = lerpf(slow_noise, noise, 0.16)
+		fast_noise = lerpf(fast_noise, noise, 0.54)
+		var friction := 1.62 * (fast_noise - slow_noise) + 0.29 * noise
+		var pitch := lerpf(1740.0, 940.0, t / DURATION) + 120.0 * sin(TAU * 8.0 * t) + 240.0 * slow_noise
+		phase += TAU * pitch / SAMPLE_RATE
+		var whistle := sin(phase) + 0.34 * sin(2.04 * phase) + 0.13 * sin(3.09 * phase)
+		var grip := 0.86 + 0.14 * sin(TAU * 23.0 * t)
+		var envelope := smoothstep(0.0, 0.045, t) * (1.0 - smoothstep(0.29, DURATION, t))
+		samples[i] = envelope * grip * (0.26 * whistle + 0.36 * friction)
+	return _pcm(samples)
 
 static func _render(notes: Array) -> AudioStreamWAV:
 	var samples := PackedFloat32Array()
@@ -66,6 +90,9 @@ static func _render(notes: Array) -> AudioStreamWAV:
 			phase += TAU * frequency / SAMPLE_RATE
 			frequency *= pitch_step
 			amplitude *= attack_step if i < attack_count else decay_step
+	return _pcm(samples)
+
+static func _pcm(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var pcm := PackedByteArray()
 	pcm.resize(samples.size() * 2)
 	for i in samples.size():

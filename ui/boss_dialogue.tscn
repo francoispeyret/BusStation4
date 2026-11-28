@@ -22,9 +22,9 @@ shadow_size = 5
 shadow_offset = Vector2(0, 2)
 
 [sub_resource type="StyleBoxFlat" id="SpeechBubble"]
-content_margin_left = 15.0
+content_margin_left = 13.0
 content_margin_top = 11.0
-content_margin_right = 13.0
+content_margin_right = 15.0
 content_margin_bottom = 11.0
 bg_color = Color(1, 0.91, 0.74, 1)
 corner_radius_top_left = 8
@@ -75,32 +75,9 @@ expand_margin_bottom = 3.0
 
 [node name="BossDialogue" type="HBoxContainer"]
 visible = false
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -471.0
-offset_top = -230.0
-offset_right = -23.0
-offset_bottom = -75.0
-grow_horizontal = 0
-grow_vertical = 0
 mouse_filter = 2
 theme_override_constants/separation = 17
 script = ExtResource("dialogue")
-
-[node name="PortraitCard" type="PanelContainer" parent="."]
-custom_minimum_size = Vector2(105, 105)
-layout_mode = 2
-size_flags_vertical = 4
-mouse_filter = 2
-theme_override_styles/panel = SubResource("PortraitFrame")
-
-[node name="Portrait" type="TextureRect" parent="PortraitCard"]
-layout_mode = 2
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 6
 
 [node name="Speech" type="PanelContainer" parent="."]
 layout_mode = 2
@@ -109,9 +86,8 @@ mouse_filter = 2
 theme_override_styles/panel = SubResource("SpeechBubble")
 
 [node name="Tail" type="Polygon2D" parent="Speech"]
-position = Vector2(0, 67)
 color = Color(1, 0.91, 0.74, 1)
-polygon = PackedVector2Array(1, -11, -12, 0, 1, 11)
+polygon = PackedVector2Array(-1, -11, 12, 0, -1, 11)
 
 [node name="Contents" type="VBoxContainer" parent="Speech"]
 layout_mode = 2
@@ -145,3 +121,17 @@ theme_override_styles/hover = SubResource("ContinueHover")
 theme_override_styles/pressed = SubResource("ContinueHover")
 theme_override_styles/focus = SubResource("ContinueFocus")
 text = "Continuer"
+
+[node name="PortraitCard" type="PanelContainer" parent="."]
+custom_minimum_size = Vector2(105, 105)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("PortraitFrame")
+
+[node name="Portrait" type="TextureRect" parent="PortraitCard"]
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+flip_h = true

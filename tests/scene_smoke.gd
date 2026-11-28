@@ -206,6 +206,40 @@ func _check_hud_layout(arcade: Node) -> void:
 	arcade._refresh_hud(arcade.run, 0.0)
 	_check(not fire.visible and combo._value.scale == Vector2.ONE, "Le combo retrouve son affichage de départ")
 
+func _check_boss_dialogue(arcade: Node) -> void:
+	var frame := 1.0 / 60.0
+	root.size = Vector2i(660, 384)
+	await process_frame
+	arcade.get_node("%Primary").pressed.emit()
+	var run: Run = arcade.run
+	run.start(41)
+	run.road_z = Run.Road.z_for_lap(Run.TAXI_BOSS_LAP) - 0.1
+	arcade._physics_process(frame)
+	_check(run.boss != null, "Le taxi arrive à sa borne")
+	if run.boss == null:
+		return
+	for tick in ceili(run.boss.entrance_seconds / frame) + 1:
+		run.step(frame, 0.0, false)
+	arcade._physics_process(frame)
+	var dialogue: Control = arcade.get_node("%BossDialogue")
+	var hud: Control = arcade.get_node("%HUD")
+	_check(run.phase == "boss_dialogue" and dialogue.is_visible_in_tree()
+		and dialogue.get_global_rect().end.is_equal_approx(hud.get_global_rect().end - Vector2(23, 75)),
+		"Le dialogue apparaît directement en bas à droite")
+	var speech: Control = dialogue.get_node("Speech")
+	var portrait: TextureRect = dialogue.get_node("PortraitCard/Portrait")
+	for window_size in [Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 900)]:
+		root.size = window_size
+		await process_frame
+		var bounds := hud.get_global_rect()
+		var popup := dialogue.get_global_rect()
+		_check(bounds.encloses(popup) and popup.end.is_equal_approx(bounds.end - Vector2(23, 75)),
+			"Le dialogue reste ancré au coin inférieur droit à %s" % window_size)
+		_check(portrait.flip_h and speech.get_global_rect().end.x < portrait.get_global_rect().position.x,
+			"La bulle est à gauche du portrait en miroir à %s" % window_size)
+	arcade.get_node("Audio").finish_run()
+	arcade._home()
+
 func _check_updates(arcade: Node) -> void:
 	var opener: Button = arcade.get_node("%Updates")
 	var dialog: Window = arcade.get_node("%UpdateDialog")
@@ -483,6 +517,7 @@ func _check_scene() -> void:
 	arcade.get_node("%Home").pressed.emit()
 	_check(home_title.is_visible_in_tree() and not title.visible, "Lettrage au retour à l'accueil")
 	_check(root.gui_get_focus_owner() == arcade.get_node("%Primary"), "Focus sur le départ au retour à l’accueil")
+	await _check_boss_dialogue(arcade)
 	if not failed:
 		print("Scène arcade vérifiée : accueil, crédits, son, conduite, pause, reprise et résultats.")
 	arcade.queue_free()

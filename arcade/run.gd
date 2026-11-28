@@ -705,7 +705,7 @@ func _advance_boss_intro(dt: float) -> void:
 	var progress := _phase_time / boss.entrance_seconds
 	var previous_speed := speed
 	var cruise := lerpf(_stop_speed, minf(_stop_speed, BOSS_APPROACH_SPEED), smoothstep(0.0, 0.16, progress))
-	speed = cruise * (1.0 - smoothstep(0.42, 1.0, progress))
+	speed = cruise * (1.0 - smoothstep(0.76, 1.0, progress))
 	rpm = roundi(850 + speed * 28)
 	gear = mini(6, 1 + floori(speed / 21.0))
 	var path := (previous_speed + speed) * 0.5 * elapsed / 3.6

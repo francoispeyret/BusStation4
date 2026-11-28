@@ -135,7 +135,8 @@ class BossActor extends Node3D:
 class TaxiActor extends BossActor:
 	const TAXI_SCALE := Vector3(6.887, 3.15, 1.9)
 	const SHIELD_SCALE := Vector3(8.4, 5.0, 2.5)
-	const ENTRANCE_START_Z := 156.0
+	# Le toit doit rester sous la crête de la chaussée au début de l'approche.
+	const ENTRANCE_START_Z := 260.0
 	const DRIFT_START_Z := 51.0
 	const TOWER_OFFSET := 17.5
 	const GAS_INTERVAL := 0.18
