@@ -19,7 +19,7 @@ Au passage d’un nid-de-poule ou d’une barrière, le bus perd un quart de cœ
 
 Avant le panneau du tour suivant, un arrêt de bus vous attend à gauche ou à droite. Appuyez sur **S** ou **↓** quand l’arrêt est annoncé. Vous récupérez **vos trois cœurs** dès que le bus s’immobilise au quai. Le bus embarque un à trois voyageurs et redémarre. Chaque arrêt desservi rapporte **300 points**.
 
-Les tickets jaunes rapportent **120 points**. Un bouclier turquoise vaut **50 points** et absorbe le prochain choc qui coûterait des cœurs, sauf avec un autre bus. Dans la voie du radar, passez à **65 km/h maximum** pour gagner **80 points** ou perdez **100 points** si vous roulez plus vite. Les éboulis coûtent **un demi-cœur**. Changez de voie ou franchissez-les en sautant.
+Les tickets jaunes rapportent **120 points**. Le bouclier turquoise vaut **50 points** et se déploie devant le bus au ramassage. Il reste en place jusqu’au premier choc qui coûterait des cœurs, absorbe ce choc et se brise. Dans la voie du radar, passez à **65 km/h maximum** pour gagner **80 points** ou perdez **100 points** si vous roulez plus vite. Les éboulis coûtent **un demi-cœur**. Changez de voie ou franchissez-les en sautant.
 
 Ouvrez [project.godot](project.godot) dans **Godot 4.7** et appuyez sur **F5**. [Versions téléchargeables](https://github.com/francoispeyret/BusStation4/releases)
 

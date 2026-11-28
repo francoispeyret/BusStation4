@@ -16,11 +16,11 @@ const MESSAGES := {
 	"spin": "360° !", "rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus",
 	"car_hit": "Accrochage · −½ cœur", "bus_hit": "Choc avec un bus · −1 cœur",
 	"bus_crash": "Choc frontal !", "stop_arrived": "À quai · Pleine santé",
-	"ticket": "Ticket de ligne", "shield": "Bouclier récupéré", "shield_used": "Choc absorbé",
+	"ticket": "Ticket de ligne", "shield": "Bouclier activé", "shield_used": "Bouclier brisé · Choc absorbé",
 	"radar_clear": "Radar · Vitesse respectée", "speeding": "Radar · Excès de vitesse",
 	"rockfall": "Éboulis · −½ cœur",
 }
-const CREDIT_FILES := ["cinematic-audio", "bus-engine", "ArchivoBlack-OFL", "Rubik-OFL"]
+const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "ArchivoBlack-OFL", "Rubik-OFL"]
 
 var run := Run.new()
 var screen := Screen.HOME
@@ -298,7 +298,7 @@ func _refresh_hud(state, dt: float) -> void:
 	elif state.shoulder_contact > 0:
 		status = "Accotement"
 	elif state.shield_active and state.phase == "driving":
-		status = "Bouclier prêt"
+		status = "Bouclier actif"
 	%Effect.text = status
 	%Effect.visible = not status.is_empty() and not (%NoticePanel.visible and %Notice.text == status)
 

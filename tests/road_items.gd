@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
+const Audio := preload("res://audio/arcade_audio.gd")
 const Scene := preload("res://arcade.tscn")
 const FRAME := 1.0 / 60.0
 
@@ -84,6 +85,11 @@ func _test_pickups() -> void:
 	_spawn("shield", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
 	_check(_run.shield_active and _events.back() == ["shield", 50], "Le bouclier est équipé et vaut 50 points")
+	for i in 60:
+		_run.objects.clear()
+		_run.traffic.clear()
+		_run.step(0.2, 0.0, false)
+	_check(_run.shield_active, "Le bouclier reste équipé au fil de la course")
 	_spawn("shield", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
 	_run.rocket_grace = 1.0
@@ -101,12 +107,16 @@ func _test_pickups() -> void:
 	_reset()
 	_spawn("shield")
 	_run.step(FRAME, 0.0, false)
+	_run.health = 0.5
 	_run._traffic.add_vehicle("bus", -1, _run.lane_x, 1.0)
 	_run.step(FRAME, 0.0, false)
-	_check(_run.shield_active and _run.health == 2.0 and _events.back()[0] == "bus_hit", "Un bus traverse la protection")
+	_check(not _run.shield_active and _run.health == 0.5 and _run.phase == "driving" and _events.back() == ["shield_used", 0],
+		"Le bouclier absorbe aussi un choc de bus qui aurait terminé la course")
+	_spawn("shield", 0.1, _run.lane_x)
+	_run.step(FRAME, 0.0, false)
 	_run._traffic.add_vehicle("car", 1, _run.lane_x, 1.0)
 	_run.step(FRAME, 0.0, false)
-	_check(not _run.shield_active and _run.health == 2.0 and _events.back() == ["shield_used", 0],
+	_check(not _run.shield_active and _run.health == 0.5 and _events.back() == ["shield_used", 0],
 		"Le bouclier absorbe aussi un accrochage avec une voiture")
 	_spawn("shield", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
@@ -195,13 +205,54 @@ func _test_scene() -> void:
 	arcade.get_node("%Notice").reset_notices()
 	run.objects[1].z = 0.1
 	arcade._physics_process(FRAME)
-	_check(arcade.get_node("%Notice").text == "Bouclier récupéré · +50 pts"
-		and arcade.get_node("%Effect").text == "Bouclier prêt", "Le HUD garde la protection visible après le ramassage")
+	_check(arcade.get_node("%Notice").text == "Bouclier activé · +50 pts"
+		and arcade.get_node("%Effect").text == "Bouclier actif", "Le HUD annonce la protection dès le ramassage")
+	_test_shield_effect(arcade, road, run)
 	arcade.queue_free()
 	await create_timer(0.35).timeout
 	for filename in DirAccess.get_files_at(temp):
 		DirAccess.remove_absolute(temp.path_join(filename))
 	DirAccess.remove_absolute(temp)
+
+
+func _test_shield_effect(arcade: Node, road: Node3D, run: Run) -> void:
+	var shield: Node3D = road._effects._shield
+	var panel: MeshInstance3D = shield._panel
+	var coach: Node3D = road._stage.coach
+	var camera: Camera3D = road._stage.camera
+	var mount := coach.global_transform.affine_inverse() * panel.global_transform
+	var top := panel.to_global(Vector3(0, 1.10, -0.46))
+	_check(panel.is_visible_in_tree() and mount.origin.z < -float(road._stage.model.headlamp[2])
+		and camera.is_position_in_frustum(top), "Le bouclier apparaît devant le bus, dans le cadre de la caméra")
+	run.world_heading += 0.3
+	run.heading += 0.3
+	run.jump_height = 1.8
+	road.render_run(run)
+	_check(mount.is_equal_approx(coach.global_transform.affine_inverse() * panel.global_transform),
+		"Le bouclier reste fixé à l’avant quand le bus pivote et décolle")
+	run.jump_height = 0.0
+
+	arcade.get_node("%Notice").reset_notices()
+	run.objects.clear()
+	run.objects.append({"id": -1, "type": "barrier", "lane": run.lane_x, "z": 0.1, "passed": false})
+	arcade._physics_process(FRAME)
+	_check(not panel.visible and shield._burst.is_visible_in_tree() and shield._shards.size() > 1
+		and run.health == Run.MAX_HEALTH and arcade.get_node("%Notice").text == "Bouclier brisé · Choc absorbé",
+		"Le choc remplace le bouclier par des éclats et préserve les cœurs")
+	var first: MeshInstance3D = shield._shards[0]
+	var offset := first.position
+	for i in 8:
+		arcade._physics_process(FRAME)
+	_check(shield._burst.visible and not first.position.is_equal_approx(offset), "Les éclats s’écartent après le choc")
+	var pose := first.global_transform
+	road.render_run(run)
+	_check(first.global_transform.is_equal_approx(pose), "Le rendu des éclats suit l’horloge de course")
+	for i in ceili(Run.SHIELD_BREAK_SECONDS / FRAME):
+		arcade._physics_process(FRAME)
+	_check(not shield._burst.visible and not panel.visible, "Les éclats disparaissent après l’impact")
+	var crack: AudioStreamWAV = arcade.get_node("Audio")._samples.get("shield_used")
+	_check(crack == Audio.SHIELD_BREAK and crack.get_length() > 0.6 and crack.loop_mode == AudioStreamWAV.LOOP_DISABLED,
+		"Le craquement importé est associé à la rupture du bouclier")
 
 
 func _test() -> void:

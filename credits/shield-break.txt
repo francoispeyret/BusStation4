@@ -1,0 +1,9 @@
+Craquement du bouclier (shield-break.wav)
+
+« Glass Break » de Till Behrend, publié par TinyWorlds sur OpenGameArt
+le 28 janvier 2015.
+https://opengameart.org/content/glass-break
+CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+
+L’extrait a été raccourci et converti en mono à 24 kHz. Son volume a été
+ajusté et des fondus ont été ajoutés.

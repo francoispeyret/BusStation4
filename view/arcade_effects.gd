@@ -5,12 +5,14 @@ const Props = preload("res://view/road_props.gd")
 const ShoulderSpray = preload("res://view/shoulder_spray.gd")
 const BoostSparks = preload("res://view/boost_sparks.gd")
 const EngineSmoke = preload("res://view/engine_smoke.gd")
+const CoachShield = preload("res://view/coach_shield.gd")
 var _props := Props.new()
 var _pack := Node3D.new()
 var _motor: MeshInstance3D
 var _plume: MeshInstance3D
 var _sparks := BoostSparks.new()
 var _smoke := EngineSmoke.new()
+var _shield := CoachShield.new()
 var reduced_motion := false
 var _glow := MeshInstance3D.new()
 var _glow_paint := ShaderMaterial.new()
@@ -27,6 +29,7 @@ func _ready() -> void:
 	_plume = _props.make_prop("rocketFlame")
 	add_child(_sparks)
 	add_child(_smoke)
+	add_child(_shield)
 	for attachment in [_motor, _plume, _glow]:
 		_pack.add_child(attachment)
 		attachment.hide()
@@ -51,6 +54,7 @@ func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable,
 	_props.set_night(night)
 	_pack.global_transform = coach.global_transform
 	_origin_z = run.road_z
+	_shield.render_run(run, coach, model, reduced_motion)
 	_smoke.render_run(run, _pack.transform, model, reduced_motion)
 	if trailer:
 		_pack.global_transform = trailer.global_transform
@@ -58,7 +62,8 @@ func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable,
 	_spray.render_run(run, shoulder_color)
 	_drawn.clear()
 	for hit in run.impacts:
-		_impact(run, hit)
+		if hit.type != "shield_used":
+			_impact(run, hit)
 	for kind: String in _parts:
 		var pool: Array = _parts[kind]
 		for i in range(_drawn.get(kind, 0), pool.size()):

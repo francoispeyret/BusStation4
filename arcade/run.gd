@@ -31,6 +31,7 @@ const ROCKET_SPEED := 300.0
 const RADAR_LIMIT := 65
 const RADAR_HALF_WIDTH := 1.50
 const ROCKFALL_HEIGHT := 1.12
+const SHIELD_BREAK_SECONDS := 0.62
 const LANES := [-1, 0, 1]
 const HAZARDS := ["cone", "barrier", "oil", "pothole"]
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
@@ -305,6 +306,8 @@ func step(dt: float, steer_input: float, brake_pressed: bool) -> void:
 
 func _hit_traffic(kind: String, side: float) -> void:
 	if kind == "bus":
+		if _consume_shield():
+			return
 		health = maxf(0.0, health - 1.0)
 		if health > 0.0:
 			hit = 0.65
@@ -796,6 +799,12 @@ func _consume_shield() -> bool:
 	if not shield_active:
 		return false
 	shield_active = false
+	impacts.append({
+		"type": "shield_used", "x": road_x(road_z) + lane_x * LANE_WIDTH, "z": road_z,
+		"yaw": world_heading + spin_angle, "height": jump_height,
+		"velocity": Vector2(sin(world_heading), cos(world_heading)) * (speed / 3.6),
+		"start": time, "duration": SHIELD_BREAK_SECONDS,
+	})
 	_event("shield_used")
 	return true
 

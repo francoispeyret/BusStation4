@@ -5,6 +5,7 @@ const ROCKET = preload("res://audio/rocket-engine.wav")
 const HORN = preload("res://audio/departure-horn.wav")
 const RAMP = preload("res://audio/ramp-boing.wav")
 const AIR_BRAKE = preload("res://audio/air-brake.wav")
+const SHIELD_BREAK = preload("res://audio/shield-break.wav")
 const Chimes = preload("res://audio/arcade_chimes.gd")
 const MASTER_GAIN := 0.45
 
@@ -30,6 +31,7 @@ func _ready() -> void:
 	voices.polyphony = 12
 	_tones.stream = voices
 	_samples = Chimes.build()
+	_samples["shield_used"] = SHIELD_BREAK
 
 func start_run(initial_speed := 48.0) -> void:
 	set_suspended(false)

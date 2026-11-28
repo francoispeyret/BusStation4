@@ -22,7 +22,6 @@ static func build() -> Dictionary:
 		"lap": _chord([523, 659, 784, 1047]),
 		"ticket": _chord([784, 1175]),
 		"shield": _chord([330, 523, 698]),
-		"shield_used": _render([[520, 210, 0.22, 0.0, 0.18, false]]),
 		"radar_clear": _chord([523, 784]),
 		"speeding": _render([[440, 330, 0.16, 0.0, 0.16, true], [330, 165, 0.24, 0.10, 0.18, true]]),
 		"rockfall": _render([[118, 42, 0.31, 0.0, 0.30, true], [191, 78, 0.18, 0.025, 0.13, true]]),
