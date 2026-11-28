@@ -6,6 +6,9 @@ signal event_happened(kind: String, points: int)
 
 const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
+const BossEncounter = preload("res://arcade/bosses/encounter.gd")
+const BOSSES_BY_BIOME := {"city": preload("res://arcade/bosses/taxi.gd")}
+const BOSS_OUTRO_SECONDS := 2.0
 const LANE_WIDTH := Road.LANE_WIDTH
 const MAX_HEALTH := 3.0
 const BUS_HALF_WIDTH := 1.16
@@ -85,6 +88,7 @@ var lap := 1
 var lap_progress := 0.0
 var biome: String = BIOMES[0]
 var period: String = PERIODS[0]
+var boss: BossEncounter
 var objects: Array[Dictionary] = []
 var _traffic := Traffic.new()
 var traffic: Array[Dictionary]:
@@ -121,6 +125,8 @@ var slip := 0.0
 var flat := false
 
 var _road_items := true
+var _bosses_enabled := true
+var _defeated_bosses: Dictionary[String, bool] = {}
 var _random_state := 0
 var _scenery_seed := 0
 var _scenery_state := 0
@@ -156,8 +162,9 @@ var _spin_elapsed := 0.0
 var _spin_duration := 0.0
 
 
-func _init(with_road_items := true) -> void:
+func _init(with_road_items := true, with_bosses := true) -> void:
 	_road_items = with_road_items
+	_bosses_enabled = with_bosses
 
 
 static func road_x(z: float) -> float:
@@ -183,6 +190,8 @@ func start(seed_value: int, cinematic := false) -> void:
 	_scenery_seed = (_random_state ^ 0x6d2b79f5) & 0xffffffff
 	_scenery_state = _scenery_seed
 	_lap_biomes = ["hills"]
+	boss = null
+	_defeated_bosses.clear()
 	phase = "starting" if cinematic else "driving"
 	intro_progress = 0.0 if cinematic else 1.0
 	stop_progress = 0.0
@@ -243,6 +252,8 @@ func start(seed_value: int, cinematic := false) -> void:
 
 
 func biome_for_lap(number: int) -> String:
+	if _boss_active() and number > lap:
+		return boss.biome
 	# Les requêtes du rendu gardent le même parcours et ne consomment aucun tirage de trafic.
 	while _lap_biomes.size() < number:
 		_scenery_state = (_scenery_state * 1664525 + 1013904223) & 0xffffffff
@@ -264,7 +275,7 @@ func stop_passengers(number: int) -> int:
 
 
 func can_request_stop() -> bool:
-	if phase != "driving" or lap <= served_stop_lap:
+	if phase != "driving" or lap <= served_stop_lap or _boss_active():
 		return false
 	var ahead := Road.stop_z(lap) - road_z
 	return ahead >= STOP_REQUEST_NEAR and ahead <= STOP_REQUEST_FAR
@@ -278,6 +289,9 @@ func set_route(ids: Array) -> void:
 			return
 	_scenery_state = _scenery_seed
 	_lap_biomes.assign(ids if not ids.is_empty() else ["hills"])
+	if _boss_active():
+		_resume_road_after_boss()
+	boss = null
 	biome = biome_for_lap(lap)
 	sequence += 1
 
@@ -301,6 +315,9 @@ func end_run() -> void:
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
 	_clear_active_bonus()
+	if _boss_active():
+		boss.attack_warning = 0.0
+		boss.projectiles.clear()
 
 
 func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0) -> void:
@@ -334,7 +351,8 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 		else:
 			interval = minf(interval, _service_duration - _phase_time)
 			_advance_service(interval)
-		_traffic.advance(self, interval, road_z - previous_z, driving)
+		if not _boss_active():
+			_traffic.advance(self, interval, road_z - previous_z, driving)
 		remaining -= interval
 	if phase == "stopping":
 		var previous_z := road_z
@@ -392,6 +410,8 @@ func _take_damage(hearts: float) -> void:
 
 func _advance_clock(dt: float) -> void:
 	time += dt
+	if boss != null and not boss.active and time - boss.defeated_at >= BOSS_OUTRO_SECONDS:
+		boss = null
 	hit = maxf(0.0, hit - dt)
 	if not snowplow.is_empty() and road_z > snowplow.end_z \
 		and time >= snowplow.start + snowplow.duration + SNOWPLOW_FLIGHT_SECONDS:
@@ -571,6 +591,12 @@ func _advance(dt: float) -> void:
 	_advance_jump(dt)
 	_update_wheel_contact()
 	_apply_shoulder_penalty(path)
+	if _boss_active():
+		boss.advance(self, dt)
+		if not boss.active:
+			_defeated_bosses[boss.biome] = true
+			_resume_road_after_boss()
+			sequence += 1
 	_update_course(travel)
 
 
@@ -589,17 +615,58 @@ func _update_course(travel: float) -> void:
 	lap_progress = fmod(progress, 1.0)
 	var new_lap := 1 + floori(progress)
 	if new_lap > lap:
+		if _boss_active():
+			# Matérialise les tours supplémentaires pour reprendre le parcours prévu après le combat.
+			for index in range(lap, new_lap):
+				_lap_biomes.insert(index, boss.biome)
 		lap = new_lap
 		boarding_progress = 0.0
 		biome = biome_for_lap(lap)
 		period = PERIODS[(lap - 1) % PERIODS.size()]
 		_reward("lap", 250)
+	if _bosses_enabled and boss == null and phase == "driving":
+		_try_begin_boss()
 	_check_objects(travel)
 	var ahead := 210.0
 	if not snowplow.is_empty():
 		ahead = maxf(ahead, snowplow.end_z - road_z)
 	_fill_road(ahead)
 	score = floori(distance) + _bonus
+
+
+func _boss_active() -> bool:
+	return boss != null and boss.active
+
+
+func _try_begin_boss() -> void:
+	var definition: Script = BOSSES_BY_BIOME.get(biome)
+	if definition == null or _defeated_bosses.has(biome):
+		return
+	boss = definition.new()
+	boss.begin(self)
+	objects.clear()
+	impacts.clear()
+	traffic.clear()
+	snowplow.clear()
+	sequence += 1
+	_event("boss_started")
+
+
+func _resume_road_after_boss() -> void:
+	objects.clear()
+	_next_wave = road_z + 45.0
+	_next_ramp = road_z + 85.0
+	_next_rocket = maxf(_next_rocket, road_z + 240.0)
+
+
+func _hit_boss_projectile() -> void:
+	if health <= 0.0 or rocket_remaining > 0.0 or rocket_grace > 0.0 or _consume_shield():
+		return
+	_take_damage(0.25)
+	hit = 0.65
+	_event("boss_player_hit")
+	if health == 0.0:
+		end_run()
 
 
 func _update_speed(dt: float, powered: bool) -> void:
@@ -682,7 +749,7 @@ func _pick(items: Array) -> Variant:
 
 func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}) -> bool:
 	_object_id += 1
-	if Road.is_stop_clearway(road_z + z):
+	if not _boss_active() and Road.is_stop_clearway(road_z + z):
 		return false
 	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}
 	object.merge(properties)
@@ -704,6 +771,9 @@ func _add_road_hazard(lane: float, z: float, type: String) -> void:
 
 
 func _fill_road(ahead := 210.0) -> void:
+	if _boss_active():
+		boss.fill_road(self)
+		return
 	while _next_wave - road_z < ahead:
 		var z := _next_wave - road_z
 		match _wave:
@@ -817,6 +887,15 @@ func _check_contact(object: Dictionary, bus_x: float) -> bool:
 			object.passed = true
 			if not ghost and dz >= -2.6 and absf(dx) <= radar_half_width(int(object.get("lane_count", 1))):
 				_encounter(object)
+		return false
+	if _boss_active() and boss.pickup_footprints.has(type):
+		var footprint: Vector2 = boss.pickup_footprints[type]
+		if jump_height == 0.0 and _touches(dx, dz, world_heading - road_angle, footprint.x, footprint.y):
+			object.passed = true
+			object.collected = true
+			boss.collect(type, self)
+		elif z < -4.5:
+			object.passed = true
 		return false
 	var dimensions: Array = FOOTPRINTS[type]
 	var contact_height := ROCKFALL_HEIGHT if type == "rockfall" else 0.0

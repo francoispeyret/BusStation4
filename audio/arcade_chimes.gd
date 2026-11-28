@@ -29,6 +29,13 @@ static func build() -> Dictionary:
 		"radar_clear": _chord([523, 784]),
 		"speeding": _render([[440, 330, 0.16, 0.0, 0.16, true], [330, 165, 0.24, 0.10, 0.18, true]]),
 		"rockfall": _render([[118, 42, 0.31, 0.0, 0.30, true], [191, 78, 0.18, 0.025, 0.13, true]]),
+		"boss_started": _render([[220, 208, 0.26, 0.0, 0.14, true], [329, 311, 0.26, 0.0, 0.08, true],
+			[220, 196, 0.36, 0.23, 0.15, true], [329, 294, 0.36, 0.23, 0.08, true]]),
+		"boss_attack": _render([[440, 171, 0.22, 0.0, 0.11, true]]),
+		"boss_player_hit": _render([[205, 68, 0.20, 0.0, 0.2, true], [474, 158, 0.17, 0.017, 0.08, false]]),
+		"boss_bicycle": _render([[1240, 1132, 0.20, 0.0, 0.08, false], [1861, 1746, 0.16, 0.012, 0.04, false]]),
+		"boss_hit": _render([[199, 74, 0.20, 0.0, 0.21, true], [523, 261, 0.19, 0.018, 0.09, true]]),
+		"boss_defeated": _chord([392, 523, 659, 784, 1047]),
 	}
 
 static func _chord(pitches: Array) -> AudioStreamWAV:

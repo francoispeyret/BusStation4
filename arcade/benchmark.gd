@@ -8,7 +8,7 @@ const DURATION := 120.0
 const NIGHT_SPEEDS := [Vector2(0,180), Vector2(4,120), Vector2(8,120), Vector2(11,300), Vector2(13.7,300), Vector2(15.95,120), Vector2(20,180)]
 const PROPS := ["cone", "barrier", "oil", "pothole", "ramp", "boost", "repair"]
 
-var run := Run.new()
+var run := Run.new(true, false)
 var elapsed := 0.0
 var stage := 0
 var _intervals: Array[PackedFloat64Array] = []

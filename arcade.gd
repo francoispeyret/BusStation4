@@ -24,6 +24,8 @@ const MESSAGES := {
 	"snowflake": "Chasse-neige · %d m dégagés" % roundi(Run.SNOWPLOW_METRES),
 	"ghost": "Fantôme activé", "bumper": "Pare-choc équipé · +1 cœur de protection",
 	"bumper_used": "Pare-choc détruit",
+	"boss_player_hit": "Hot-dog · −¼ cœur",
+	"boss_defeated": "Boss vaincu !",
 }
 const BONUS_NAMES := {"spring": "Ressort", "shock_absorber": "Amortisseur", "ghost": "Fantôme"}
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "ArchivoBlack-OFL", "Rubik-OFL"]
@@ -281,6 +283,7 @@ func _refresh_hud(state, dt: float) -> void:
 	%Life.get_parent().visible = screen != Screen.BENCHMARK
 	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], state.period]
 	%NoticePanel.visible = screen == Screen.DRIVING and %Notice.visible
+	%BossPanel.show_encounter(state.boss if screen == Screen.DRIVING and state.phase == "driving" else null)
 	var status := ""
 	if screen == Screen.DRIVING and state.can_request_stop():
 		var side := "gauche" if state.stop_side(state.lap) < 0 else "droite"

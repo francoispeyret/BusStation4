@@ -9,6 +9,7 @@
 [ext_resource type="Script" path="res://ui/event_notices.gd" id="6"]
 [ext_resource type="PackedScene" path="res://ui/cabinet_options.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://ui/driver_controls.tscn" id="8"]
+[ext_resource type="Script" path="res://ui/boss_hud.gd" id="boss_hud"]
 [ext_resource type="PackedScene" path="res://ui/update_dialog.tscn" id="update_dialog"]
 [ext_resource type="PackedScene" path="res://ui/dialog_heading.tscn" id="heading"]
 
@@ -137,6 +138,48 @@ theme_override_colors/font_outline_color = Color(0.06, 0.09, 0.11, 0.96)
 theme_override_constants/outline_size = 7
 theme_override_font_sizes/font_size = 36
 text = "×1,0"
+horizontal_alignment = 1
+
+[node name="BossPanel" type="PanelContainer" parent="UI/Screen/HUD"]
+unique_name_in_owner = true
+visible = false
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -139.0
+offset_top = 14.0
+offset_right = 139.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_type_variation = &"RunPanel"
+script = ExtResource("boss_hud")
+
+[node name="Display" type="VBoxContainer" parent="UI/Screen/HUD/BossPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Header" type="HBoxContainer" parent="UI/Screen/HUD/BossPanel/Display"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="UI/Screen/HUD/BossPanel/Display/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"LapNumber"
+theme_override_font_sizes/font_size = 16
+
+[node name="Count" type="Label" parent="UI/Screen/HUD/BossPanel/Display/Header"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+
+[node name="Meter" type="Control" parent="UI/Screen/HUD/BossPanel/Display"]
+custom_minimum_size = Vector2(0, 7)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Instruction" type="Label" parent="UI/Screen/HUD/BossPanel/Display"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
 
 [node name="TopRight" type="VBoxContainer" parent="UI/Screen/HUD"]

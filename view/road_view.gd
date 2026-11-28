@@ -7,6 +7,7 @@ const Stage = preload("res://view/coach_stage.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const TrafficView = preload("res://view/traffic_view.gd")
 const Snowplow = preload("res://view/snowplow.gd")
+const BossView = preload("res://view/boss_view.gd")
 const CHUNKS_AHEAD := [3, 4, 5, 7]
 const PAINT := preload("res://view/biomes/course_paint.tres")
 
@@ -15,6 +16,7 @@ var _stage := Stage.new()
 var _effects := Effects.new()
 var _traffic := TrafficView.new()
 var _snowplow := Snowplow.new()
+var _boss_view := BossView.new()
 var _road_paint := PAINT.duplicate() as ShaderMaterial
 var _shadow_receivers: Array[ShaderMaterial] = []
 var _skylines: Array[MeshInstance3D] = []
@@ -50,6 +52,7 @@ func _ready() -> void:
 	add_child(_effects)
 	add_child(_traffic)
 	add_child(_snowplow)
+	add_child(_boss_view)
 	var backdrop := PAINT.duplicate() as ShaderMaterial
 	backdrop.set_shader_parameter("curvature", 0.00095 * 0.64)
 	for angle: float in [0.0, PI * 0.5, PI]:
@@ -69,6 +72,7 @@ func set_coach(id: String) -> void:
 func set_reduced_motion(enabled: bool) -> void:
 	_stage.reduced_motion = enabled
 	_effects.reduced_motion = enabled
+	_boss_view.reduced_motion = enabled
 
 func set_detail(level: int) -> void:
 	_detail = clampi(level, 0, CHUNKS_AHEAD.size() - 1)
@@ -119,6 +123,7 @@ func render_run(run, showroom := false) -> void:
 	_update_props(run)
 	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion)
 	_snowplow.render_run(run, _stage.camera, showroom, _effects.reduced_motion)
+	_boss_view.render_run(run, _stage.camera, showroom)
 	_effects.render_run(run, _stage.coach, _stage.model, Biomes.shoulder_color_at.bind(run), showroom, _stage.night, _stage.trailer_body)
 
 func _stream_chunks(run, first: int, last: int) -> void:
@@ -172,7 +177,7 @@ func _update_props(run) -> void:
 	if not run.snowplow.is_empty():
 		objects = objects + Snowplow.displaced(run, run.snowplow.objects, _effects.reduced_motion)
 	for object: Dictionary in objects:
-		if object.get("collected", false) or object.z < -14:
+		if object.get("collected", false) or object.z < -14 or BossView.is_road_mark(object.type):
 			continue
 		var id: int = object.id
 		var prop: MeshInstance3D = _visible_props.get(id)

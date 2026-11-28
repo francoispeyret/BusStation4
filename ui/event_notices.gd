@@ -15,6 +15,7 @@ const COLORS := {
 	"spring": Color("#ffda75"), "spring_jump": Color("#ffda75"),
 	"shock_absorber": Color("#a0f7d3"), "snowflake": Color("#b1eaff"),
 	"ghost": Color("#e0c3ff"), "bumper": Color("#e0e9ef"), "bumper_used": Color("#d0d8df"),
+	"boss_defeated": Color("#ffda75"),
 }
 
 var reduced_motion := false
