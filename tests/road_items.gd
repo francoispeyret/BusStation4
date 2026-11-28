@@ -22,7 +22,8 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _sample_course(seed_value: int) -> Dictionary:
-	var sampled := Run.new()
+	# La génération ordinaire du bouclier est vérifiée sans condition de boss.
+	var sampled := Run.new(true, false)
 	var course := {}
 	sampled.start(seed_value)
 	for i in 480:

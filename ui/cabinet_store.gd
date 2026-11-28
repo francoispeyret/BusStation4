@@ -1,9 +1,11 @@
 extends RefCounted
-## Réglages natifs et top 10 local. Chaque résultat signé a son propre fichier.
+## Réglages natifs, progression du garage et top 10 local.
 
 const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
 	"belvedere", "lilas", "bivouac", "solaire", "mistral", "bloc", "mue",
 	"dragon", "licorne", "neon", "dragster", "militaire", "crs", "pompier"]
+const STARTER_COACH_COUNT := 4
+const TAXI_REWARD_COACH := "imperiale"
 const DETAILS := ["low", "medium", "high", "extreme"]
 const FPS := [30, 60, 90, 120, 240, 0]
 const SCALES := [1, 2]
@@ -16,6 +18,8 @@ var values := DEFAULTS.duplicate()
 var feedback := ""
 var _base_dir: String
 var _session_scores := {}
+# Une entrée marque un déblocage. Sa valeur indique si le fichier a été enregistré.
+var _unlocked_coaches: Dictionary[String, bool] = {}
 
 
 func _init(directory: String) -> void:
@@ -25,10 +29,12 @@ func _init(directory: String) -> void:
 		for key in DEFAULTS:
 			if stored.has(key) and _valid(key, stored[key]):
 				values[key] = int(stored[key]) if DEFAULTS[key] is int else stored[key]
+	if not is_coach_unlocked(values.coach):
+		values.coach = DEFAULTS.coach
 
 
 func set_value(key: String, value: Variant) -> bool:
-	if not _valid(key, value):
+	if not _valid(key, value) or (key == "coach" and not is_coach_unlocked(value)):
 		return false
 	values[key] = value
 	# Un autre exemplaire du jeu peut avoir modifié une autre préférence.
@@ -36,6 +42,31 @@ func set_value(key: String, value: Variant) -> bool:
 	var saved: Dictionary = latest if latest is Dictionary else values.duplicate()
 	saved[key] = value
 	return _write("cabinet.json", saved)
+
+
+func is_coach_unlocked(id: String) -> bool:
+	var index := COACHES.find(id)
+	if index < 0:
+		return false
+	if index < STARTER_COACH_COUNT or _unlocked_coaches.has(id):
+		return true
+	var progress = _read(_coach_unlock_file(id))
+	if progress is Dictionary and progress.get("coach") == id:
+		_unlocked_coaches[id] = true
+	return _unlocked_coaches.has(id)
+
+
+func unlock_coach(id: String) -> bool:
+	if COACHES.find(id) < STARTER_COACH_COUNT:
+		return false
+	var newly_unlocked := not is_coach_unlocked(id)
+	if not _unlocked_coaches.get(id, false):
+		_unlocked_coaches[id] = _write(_coach_unlock_file(id), {"coach": id})
+	return newly_unlocked
+
+
+static func _coach_unlock_file(id: String) -> String:
+	return "unlock-coach-%s.json" % id
 
 
 static func _whole(value: Variant) -> bool:

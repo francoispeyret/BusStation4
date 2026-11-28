@@ -33,6 +33,10 @@ func _exercise() -> void:
 	root.add_child(options)
 	options.setup(road, directory)
 	_check(road.detail == 1 and options.sound_enabled, "Moyen et son actif par défaut")
+	for i in Store.COACHES.size():
+		_check(options.is_coach_unlocked(Store.COACHES[i]) == (i < Store.STARTER_COACH_COUNT),
+			"Les quatre premiers bus sont disponibles d'office")
+	_check(not options.unlock_coach("inconnu"), "Les bus inconnus ne sont jamais débloqués")
 	options.open_settings()
 	_check(options.is_dialog_open(), "Ouverture des réglages")
 	var fps_toggle: CheckButton = options.get_node("%ShowFps")
@@ -47,7 +51,13 @@ func _exercise() -> void:
 	options.get_node("%Scale").item_selected.emit(1)
 	options.get_node("%ReducedMotion").button_pressed = true
 	options.get_node("%Volume").value = 45
-	options.set_coach("imperiale")
+	options.set_coach("lagon")
+	options.set_coach(Store.TAXI_REWARD_COACH)
+	_check(options.get_coach() == "lagon", "Le cinquième bus reste verrouillé avant la victoire")
+	_check(options.unlock_coach(Store.TAXI_REWARD_COACH), "Première victoire prise en compte")
+	_check(not options.unlock_coach(Store.TAXI_REWARD_COACH), "Le même bus n'est débloqué qu'une fois")
+	options.set_coach(Store.TAXI_REWARD_COACH)
+	_check(options.get_coach() == Store.TAXI_REWARD_COACH, "Le bus gagné devient jouable")
 	_check(road.detail == 2 and Engine.max_fps == 30 and root.scaling_3d_scale == 2, "Application du rendu")
 	_check(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(0)), 0.45), "Volume sur le bus audio")
 	options.get_node("%Volume").value = 0
@@ -72,6 +82,8 @@ func _exercise() -> void:
 	_check(again.values.show_fps, "Affichage des FPS conservé après relance")
 	_check(not again.values.fullscreen, "Mode fenêtré conservé après relance")
 	_check(again.values.coach == "imperiale" and again.values.reduced_motion, "Préférences après relance")
+	_check(again.is_coach_unlocked(Store.TAXI_REWARD_COACH)
+		and not again.is_coach_unlocked(Store.COACHES[5]), "La victoire ne débloque que le cinquième bus")
 	_check(again.values.detail == "high" and again.values.volume == 45 and again.values.sound, "Réglages après relance")
 	_check(again.top_scores().size() == 10, "Classement après relance")
 	var bad := FileAccess.open(directory.path_join("score-broken.json"), FileAccess.WRITE)
@@ -79,12 +91,21 @@ func _exercise() -> void:
 	bad.close()
 	_check(again.top_scores().size() == 10, "Score illisible ignoré")
 	var legacy := FileAccess.open(directory.path_join("cabinet.json"), FileAccess.WRITE)
-	legacy.store_string('{"targetFps": 90}')
+	legacy.store_string('{"targetFps": 90, "coach": "pompier"}')
 	legacy.close()
 	var migrated := Store.new(directory)
 	_check(not migrated.values.show_fps and migrated.values.targetFps == 90, "Anciennes préférences sans compteur de FPS")
-	var unavailable := Store.new(directory.path_join("dossier-absent"))
+	_check(migrated.values.coach == "alpin" and migrated.is_coach_unlocked(Store.TAXI_REWARD_COACH),
+		"L'ancien bus verrouillé revient au premier choix et le déblocage est conservé")
+	var unavailable_directory := directory.path_join("dossier-absent")
+	var unavailable := Store.new(unavailable_directory)
 	_check(unavailable.add_score("AAA", 20, 18) and unavailable.top_scores().size() == 1, "Classement de session si écriture impossible")
+	_check(unavailable.unlock_coach(Store.TAXI_REWARD_COACH) and unavailable.is_coach_unlocked(Store.TAXI_REWARD_COACH),
+		"Sans stockage, le bus gagné reste disponible en session")
+	DirAccess.make_dir_recursive_absolute(unavailable_directory)
+	_check(not unavailable.unlock_coach(Store.TAXI_REWARD_COACH)
+		and Store.new(unavailable_directory).is_coach_unlocked(Store.TAXI_REWARD_COACH),
+		"Une nouvelle victoire réessaye d'enregistrer le déblocage")
 	options.queue_free()
 	road.queue_free()
 	await process_frame

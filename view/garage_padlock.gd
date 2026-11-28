@@ -1,0 +1,115 @@
+extends Node3D
+## Cadenas placé devant la silhouette sur l'axe qui la relie à la caméra.
+
+
+func _init() -> void:
+	name = "GaragePadlock"
+	hide()
+
+
+func _ready() -> void:
+	var steel := _metal(Color("#b4c3ca"), 0.66, 0.30)
+	var brass := _metal(Color("#be812b"), 0.42, 0.38)
+	var face := _metal(Color("#fac364"), 0.32, 0.34)
+	var recess := _metal(Color("#251b19"), 0.0, 0.78)
+
+	var shackle := TorusMesh.new()
+	shackle.inner_radius = 0.40
+	shackle.outer_radius = 0.64
+	shackle.ring_segments = 24
+	shackle.rings = 12
+	var arch := _part(shackle, steel, Vector3(0.0, 0.38, 0.0))
+	arch.rotation.x = PI * 0.5
+	arch.scale.z = 1.28
+
+	_part(_beveled_box(Vector3(1.64, 1.13, 0.52), 0.19, 0.075), brass, Vector3(0.0, -0.29, 0.0))
+	_part(_beveled_box(Vector3(1.43, 0.91, 0.13), 0.13, 0.045), face, Vector3(0.0, -0.29, 0.26))
+	_part(_beveled_box(Vector3(1.48, 0.08, 0.54), 0.045, 0.018), brass, Vector3(0.0, -0.68, 0.0))
+
+	var keyhole := CylinderMesh.new()
+	keyhole.top_radius = 0.128
+	keyhole.bottom_radius = 0.128
+	keyhole.height = 0.018
+	keyhole.radial_segments = 16
+	keyhole.rings = 1
+	_part(keyhole, recess, Vector3(0.0, -0.20, 0.329)).rotation.x = PI * 0.5
+	_part(_beveled_box(Vector3(0.15, 0.24, 0.022), 0.026, 0.006), recess, Vector3(0.0, -0.34, 0.328))
+
+
+func frame(center: Vector3, camera: Camera3D) -> void:
+	var eye := camera.global_position
+	var position_on_axis := center.lerp(eye, 0.47)
+	var face_camera := Basis.looking_at(eye - position_on_axis, camera.global_basis.y, true)
+	var turn := Basis.from_euler(Vector3(-0.08, 0.34, -0.065))
+	global_transform = Transform3D(face_camera * turn, position_on_axis)
+
+
+func _part(mesh: Mesh, paint: Material, at: Vector3) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	if mesh is PrimitiveMesh:
+		mesh.material = paint
+	else:
+		mesh.surface_set_material(0, paint)
+	part.mesh = mesh
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	part.position = at
+	add_child(part)
+	return part
+
+
+static func _metal(tint: Color, metallic: float, roughness: float) -> StandardMaterial3D:
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = tint
+	paint.metallic = metallic
+	paint.roughness = roughness
+	paint.emission_enabled = true
+	paint.emission = tint
+	paint.emission_energy_multiplier = 0.24
+	return paint
+
+
+static func _beveled_box(size: Vector3, corner: float, bevel: float) -> ArrayMesh:
+	var half := size * 0.5
+	var outline := _rim(Vector2(half.x, half.y), corner)
+	var inner := _rim(Vector2(half.x - bevel, half.y - bevel), corner - bevel)
+	var surfaces: Array[PackedVector2Array] = [inner, outline, outline, inner]
+	var depths := [-half.z, -half.z + bevel, half.z - bevel, half.z]
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	for i in outline.size():
+		var next := (i + 1) % outline.size()
+		_triangle(tool, Vector3(0.0, 0.0, depths[0]),
+			_point(inner[i], depths[0]), _point(inner[next], depths[0]))
+		_triangle(tool, Vector3(0.0, 0.0, depths[3]),
+			_point(inner[next], depths[3]), _point(inner[i], depths[3]))
+		for band in range(surfaces.size() - 1):
+			var front := surfaces[band + 1]
+			var rear := surfaces[band]
+			var a := _point(front[i], depths[band + 1])
+			var b := _point(front[next], depths[band + 1])
+			var c := _point(rear[next], depths[band])
+			var d := _point(rear[i], depths[band])
+			_triangle(tool, a, b, c)
+			_triangle(tool, a, c, d)
+	tool.generate_normals()
+	return tool.commit()
+
+
+static func _rim(half: Vector2, corner: float) -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(-half.x + corner, -half.y), Vector2(half.x - corner, -half.y),
+		Vector2(half.x, -half.y + corner), Vector2(half.x, half.y - corner),
+		Vector2(half.x - corner, half.y), Vector2(-half.x + corner, half.y),
+		Vector2(-half.x, half.y - corner), Vector2(-half.x, -half.y + corner),
+	])
+
+
+static func _point(on_rim: Vector2, depth: float) -> Vector3:
+	return Vector3(on_rim.x, on_rim.y, depth)
+
+
+static func _triangle(tool: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> void:
+	tool.add_vertex(a)
+	tool.add_vertex(b)
+	tool.add_vertex(c)

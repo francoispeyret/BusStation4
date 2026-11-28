@@ -54,6 +54,7 @@ func _init() -> void:
 	entrance_progress = 0.0
 	entrance_seconds = ENTRANCE_SECONDS
 	outro_seconds = CRASH_AT + COLLAPSE_SECONDS
+	unlocks_shield_pickups = true
 	z = TAXI_DISTANCE
 	pickup_footprints[BICYCLE] = Vector2(0.55, 0.90)
 

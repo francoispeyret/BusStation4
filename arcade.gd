@@ -5,10 +5,13 @@ const Bench = preload("res://arcade/benchmark.gd")
 const Biomes = preload("res://view/biomes/terrain.gd")
 const Models = preload("res://view/arcade_meshes.res")
 const Audio = preload("res://audio/arcade_audio.gd")
+const Store := preload("res://ui/cabinet_store.gd")
 const SOUND_ON := preload("res://ui/icons/sound-on.svg")
 const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
 enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED }
 
+const HOME_SUMMARY := "Évite les obstacles, vise les tremplins et garde tes trois cœurs."
+const HOME_ACTION := "Prendre le volant"
 const MESSAGES := {
 	"cone": "Cône renversé", "barrier": "Barrière · −¼ cœur",
 	"pothole": "Nid-de-poule · −¼ cœur", "oil": "Flaque d’eau",
@@ -40,6 +43,8 @@ var benchmark_origin := Screen.HOME
 var bench_audio: Audio
 var last_report := {}
 var _fps_refresh_in := 0.0
+var _preview_coach := ""
+var _race_coach := ""
 
 func _ready() -> void:
 	get_window().min_size = Vector2i(660, 384)
@@ -81,30 +86,60 @@ func _preferences_changed() -> void:
 	if screen in [Screen.BENCHMARK, Screen.BENCH_PAUSED]:
 		benchmark.record_settings(%CabinetOptions.graphics_settings())
 		return
-	var id: String = %CabinetOptions.get_coach()
-	$Road.set_coach(id)
+	if screen == Screen.HOME:
+		_refresh_garage()
+	elif not _race_coach.is_empty():
+		$Road.set_coach(_race_coach)
+
+func _refresh_garage() -> void:
+	var locked: bool = not %CabinetOptions.is_coach_unlocked(_preview_coach)
+	$Road.set_coach(_preview_coach, locked)
 	for index in fleet.size():
 		var spec: Dictionary = fleet[index]
-		if spec.id == id:
+		if spec.id == _preview_coach:
 			%Coach.text = spec.name
 			%CoachIndex.text = "%d / %d" % [index + 1, fleet.size()]
 			break
-	if screen == Screen.HOME:
-		$Road.render_run(run, true)
+	_update_garage_action()
+	$Road.render_run(run, true)
 
 func _select_coach(offset: int) -> void:
+	if screen != Screen.HOME:
+		return
 	for i in fleet.size():
-		if fleet[i].id == %CabinetOptions.get_coach():
-			%CabinetOptions.set_coach(fleet[posmod(i + offset, fleet.size())].id)
+		if fleet[i].id == _preview_coach:
+			_preview_coach = fleet[posmod(i + offset, fleet.size())].id
+			if %CabinetOptions.is_coach_unlocked(_preview_coach) and _preview_coach != %CabinetOptions.get_coach():
+				%CabinetOptions.set_coach(_preview_coach)
+			else:
+				_refresh_garage()
 			return
 
+func _update_garage_action() -> void:
+	var primary: Button = %Primary
+	var locked: bool = not %CabinetOptions.is_coach_unlocked(_preview_coach)
+	var reason := HOME_SUMMARY
+	if locked:
+		reason = "Choisis un bus débloqué pour prendre le volant."
+		if _preview_coach == Store.TAXI_REWARD_COACH:
+			reason = "Vaincs le taxi pour débloquer ce bus."
+	var had_focus := primary.has_focus()
+	primary.disabled = locked
+	primary.text = "Bus verrouillé" if locked else HOME_ACTION
+	primary.tooltip_text = reason if locked else ""
+	%Summary.text = reason
+	if locked and had_focus:
+		%Next.grab_focus()
+
 func _home() -> void:
+	if screen != Screen.HOME or _preview_coach.is_empty():
+		_preview_coach = %CabinetOptions.get_coach()
 	screen = Screen.HOME
 	run.start(27)
 	run.objects.clear()
 	run.speed = 54
 	_preferences_changed()
-	_show_menu(%HomeTitle.accessibility_name, "Évite les obstacles, vise les tremplins et garde tes trois cœurs.", "Prendre le volant")
+	_show_menu(%HomeTitle.accessibility_name, HOME_SUMMARY, HOME_ACTION)
 
 func _on_primary() -> void:
 	if screen == Screen.BENCH_PAUSED:
@@ -115,13 +150,20 @@ func _on_primary() -> void:
 		return
 	if screen == Screen.PAUSED:
 		$Audio.set_suspended(false)
-	else:
+	elif screen in [Screen.HOME, Screen.RESULTS]:
+		if screen == Screen.HOME:
+			if not %CabinetOptions.is_coach_unlocked(_preview_coach):
+				return
+			_race_coach = _preview_coach
+		$Road.set_coach(_race_coach)
 		run.start(randi(), not %CabinetOptions.reduced_motion)
 		saved = false
 		%Initials.clear()
 		%Notice.reset_notices()
 		%Life.update_lives(run.health, 0.0, false, run.bumper_health)
 		$Audio.start_run(run.speed)
+	else:
+		return
 	screen = Screen.DRIVING
 	_show_drive()
 	$Road.render_run(run)
@@ -238,7 +280,15 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%EndRun.text = "Arrêter le test" if screen == Screen.BENCH_PAUSED else "Terminer la course"
 	%Benchmark.visible = screen != Screen.BENCH_PAUSED
 	%Menu.show()
-	%Primary.grab_focus()
+	if screen == Screen.HOME:
+		_update_garage_action()
+	else:
+		%Primary.disabled = false
+		%Primary.tooltip_text = ""
+	if %Primary.disabled:
+		%Next.grab_focus()
+	else:
+		%Primary.grab_focus()
 
 func _save_score() -> void:
 	if saved or screen != Screen.RESULTS:
@@ -258,6 +308,9 @@ func _on_event(kind: String, points: int) -> void:
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "bus_crash":
 		%Notice.reset_notices()
+	elif kind == "boss_defeated" and run.boss != null and run.boss.id == "nyc_taxi":
+		if %CabinetOptions.unlock_coach(Store.TAXI_REWARD_COACH):
+			caption = "Boss vaincu ! · L’Impériale débloquée"
 	elif kind == "car_hit" and (run.rocket_remaining > 0.0 or run.rocket_grace > 0.0):
 		caption = "Accrochage · Cœurs protégés"
 	elif kind == "lap":
@@ -366,10 +419,11 @@ func _start_benchmark() -> void:
 func _leave_benchmark() -> void:
 	bench_audio.queue_free()
 	screen = benchmark_origin
-	$Road.set_coach(%CabinetOptions.get_coach())
 	if screen == Screen.HOME:
 		_home()
-	elif screen == Screen.RESULTS:
+		return
+	$Road.set_coach(_race_coach)
+	if screen == Screen.RESULTS:
 		$Road.render_run(run)
 		_results()
 	else:

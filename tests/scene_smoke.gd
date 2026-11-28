@@ -208,6 +208,8 @@ func _check_hud_layout(arcade: Node) -> void:
 
 func _check_boss_dialogue(arcade: Node) -> void:
 	var frame := 1.0 / 60.0
+	var options := arcade.get_node("%CabinetOptions")
+	_check(not options.is_coach_unlocked(Store.TAXI_REWARD_COACH), "Le cinquième bus attend une victoire contre le taxi.")
 	root.size = Vector2i(660, 384)
 	await process_frame
 	arcade.get_node("%Primary").pressed.emit()
@@ -237,6 +239,33 @@ func _check_boss_dialogue(arcade: Node) -> void:
 			"Le dialogue reste ancré au coin inférieur droit à %s" % window_size)
 		_check(portrait.flip_h and speech.get_global_rect().end.x < portrait.get_global_rect().position.x,
 			"La bulle est à gauche du portrait en miroir à %s" % window_size)
+	var next_dialogue: Button = dialogue.get_node("Speech/Contents/Continue")
+	next_dialogue.pressed.emit()
+	if run.phase == "boss_dialogue":
+		next_dialogue.pressed.emit()
+	_check(run.phase == "driving", "Le joueur peut commencer le combat après le dialogue.")
+	if run.phase == "driving":
+		run.boss.health = 1
+		run.objects.clear()
+		run._add_object(run.lane_x, 0.8, "boss_bicycle")
+		for tick in 50:
+			arcade._physics_process(frame)
+		_check(run.phase == "boss_outro" and options.is_coach_unlocked(Store.TAXI_REWARD_COACH),
+			"Le vélo décisif débloque le cinquième bus.")
+		var reloaded := Store.new(arcade.storage_dir)
+		_check(reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH) and not reloaded.is_coach_unlocked(Store.COACHES[5]),
+			"Le déblocage persiste et concerne uniquement le bus gagné.")
+	arcade.get_node("Audio").finish_run()
+	arcade._home()
+	for i in arcade.fleet.size():
+		if arcade.get_node("%CoachIndex").text.begins_with("5 /"):
+			break
+		arcade.get_node("%Next").pressed.emit()
+	var primary: Button = arcade.get_node("%Primary")
+	_check(not primary.disabled and options.get_coach() == Store.TAXI_REWARD_COACH, "Le cinquième emplacement devient jouable.")
+	primary.pressed.emit()
+	_check(arcade.screen == arcade.Screen.DRIVING and arcade.get_node("Road")._stage.coach_id == Store.TAXI_REWARD_COACH,
+		"Le départ monte le bus gagné.")
 	arcade.get_node("Audio").finish_run()
 	arcade._home()
 
@@ -334,30 +363,49 @@ func _check_fleet(arcade: Node) -> void:
 	var coach: Label = arcade.get_node("%Coach")
 	var counter: Label = arcade.get_node("%CoachIndex")
 	var stage = arcade.get_node("Road")._stage
+	var primary: Button = arcade.get_node("%Primary")
+	var options := arcade.get_node("%CabinetOptions")
 	var reduced_motion: CheckButton = arcade.get_node("%CabinetOptions").get_node("%ReducedMotion")
 	reduced_motion.button_pressed = true
-	_check(fleet.size() == Store.COACHES.size(), "Chaque bus du garage est sélectionnable")
+	_check(fleet.size() == Store.COACHES.size(), "Chaque bus du garage est visible dans le sélecteur")
 	_check("mue" in Store.COACHES and "bloc" in Store.COACHES, "Les deux bus de récupération figurent au garage")
 	for id in ["dragon", "licorne", "neon", "dragster", "militaire", "crs", "pompier"]:
 		_check(id in Store.COACHES, "La variante %s figure au garage" % id)
 	var current := 0
+	var last_available: String = fleet[0].id
 	for direction in [1, -1]:
 		var step_button: Button = arcade.get_node("%Next" if direction == 1 else "%Previous")
 		for step in fleet.size():
 			var spec: Dictionary = fleet[current]
+			var locked := current >= Store.STARTER_COACH_COUNT
 			_check(coach.text == spec.name and counter.text == "%d / %d" % [current + 1, fleet.size()],
 				"Nom et numéro du bus %d dans le sens %d" % [current + 1, direction])
+			_check(primary.disabled == locked and options.is_coach_unlocked(spec.id) != locked,
+				"Disponibilité du bus %d dans le sens %d" % [current + 1, direction])
 			if direction == 1:
-				_check(Store.new(arcade.storage_dir).values.coach == spec.id, "Choix mémorisé pour " + spec.name)
+				if not locked:
+					last_available = spec.id
+				_check(Store.new(arcade.storage_dir).values.coach == last_available, "Dernier bus jouable mémorisé")
 				var body: MeshInstance3D = stage.coach.get_child(0)
 				_check(body.mesh != null and body.mesh.resource_name == spec.id, "Carrosserie de " + spec.name)
+				var padlock: Node3D = stage.get_node_or_null("GaragePadlock")
+				var coat := body.get_active_material(0) as ShaderMaterial
+				var masked := coat != null and coat.shader == CoachStage.GARAGE_SILHOUETTE
+				_check(masked == locked and (padlock != null and padlock.visible) == locked,
+					"Le cadenas et le masque noir suivent le bus présenté.")
+				if current == Store.STARTER_COACH_COUNT:
+					var sequence: int = arcade.run.sequence
+					primary.pressed.emit()
+					_check(arcade.screen == arcade.Screen.HOME and arcade.run.sequence == sequence,
+						"Un bus verrouillé interdit le départ même si le signal est émis directement.")
 				_check(stage.wheels.size() == spec.wheels.size() and stage.lamps.size() == 2,
 					"Roues et phares de " + spec.name)
 				for wheel: MeshInstance3D in stage.wheels:
 					_check(wheel.mesh != null, "Maillage des roues de " + spec.name)
 					if spec.id in ["bloc", "mue"] and wheel.mesh != null:
 						for surface in wheel.mesh.get_surface_count():
-							var steel := wheel.get_active_material(surface) as StandardMaterial3D
+							var source := wheel.mesh.surface_get_material(surface)
+							var steel := stage.paints.get(source) as StandardMaterial3D
 							_check(steel != null and steel.metallic > 0 and not steel.emission_enabled,
 								"Roues en acier de " + spec.name)
 				if spec.id == "mue":
@@ -421,8 +469,6 @@ func _check_scene() -> void:
 	arcade.get_node("%Sound").pressed.emit()
 	_check(AudioServer.is_bus_mute(0), "Son coupé")
 	arcade.get_node("%Sound").pressed.emit()
-	arcade.get_node("%Previous").pressed.emit()
-	arcade.get_node("%Previous").pressed.emit()
 	var show_fps: CheckButton = arcade.get_node("%CabinetOptions").get_node("%ShowFps")
 	var fps_counter: Label = arcade.get_node("%FpsCounter")
 	_check(not show_fps.button_pressed, "Compteur FPS désactivé par défaut")
@@ -432,7 +478,7 @@ func _check_scene() -> void:
 	_check(not fps_counter.is_visible_in_tree(), "Le relevé FPS reste réservé à la conduite")
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.get_node("%HUD").visible and not arcade.get_node("%Menu").visible, "Départ")
-	_check(arcade.get_node("Road")._stage.coach_id == arcade.fleet.back().id, "Départ avec le dernier bus du garage")
+	_check(arcade.get_node("Road")._stage.coach_id == "lagon", "Départ avec le bus disponible sélectionné")
 	var motor: AudioStreamWAV = arcade.get_node("Audio").motor.stream
 	_check(motor.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Boucle du moteur")
 	_check(arcade.run.phase == "starting", "Séquence de départ")

@@ -16,6 +16,7 @@ var exit_progress := 0.0
 var outro_seconds := 0.0
 var outro_focus := Vector3.ZERO
 var scenery_end_z := 0.0
+var unlocks_shield_pickups := false
 var lane := 0.0
 var z := 0.0
 var invulnerability := 0.0

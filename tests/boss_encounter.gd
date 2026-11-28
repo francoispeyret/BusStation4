@@ -17,7 +17,7 @@ func _initialize() -> void:
 	_test_hotdogs()
 	_test_barrage()
 	if not _failed:
-		print("Boss vérifié au tour %d : approche, dialogue, tirs d’une voie, salves et reprise de la course." % BOSS_LAP)
+		print("Boss vérifié au tour %d : approche, dialogue, salves, reprise et déblocage des boucliers." % BOSS_LAP)
 	quit(1 if _failed else 0)
 
 
@@ -65,14 +65,17 @@ func _test_scheduled_arrival() -> void:
 	_events.clear()
 	var marker := Run.Road.z_for_lap(BOSS_LAP)
 	var arrived_early := false
+	var early_shield := false
 	for i in 7200 * (BOSS_LAP - 1):
 		_run.traffic.clear()
 		for object in _run.objects:
+			early_shield = early_shield or object.type == "shield"
 			object.passed = true
 		_run.step(FRAME, 0.0, false)
 		if _run.road_z >= marker:
 			break
 		arrived_early = arrived_early or _run.boss != null
+	_check(not early_shield and not _events.has("shield"), "Aucun bouclier ne jonche la route avant le taxi.")
 	_check(not arrived_early, "Le taxi attend le franchissement de la borne du tour %d." % BOSS_LAP)
 	_check(_run.lap == BOSS_LAP and _run.biome == "city" and _run.boss != null and _events.count("boss_started") == 1,
 		"La course ordinaire déclenche le taxi au début du tour %d." % BOSS_LAP)
@@ -184,8 +187,27 @@ func _test_road_and_victory() -> void:
 	_run.road_z = outro_boss.scenery_end_z
 	_drive_for(FRAME, 0.0)
 	_check(_run.boss_for_scenery() == null, "Les débris sont libérés une fois le crash dépassé.")
-	_begin()
-	_check(_run.boss != null and _run.boss.health == 10, "Une nouvelle partie réinitialise le combat.")
+	_check_shield_wave(true)
+	_run.start(41)
+	_check(_run.boss == null and not _run.shield_active, "Une nouvelle partie réinitialise le combat et les protections.")
+	_check_shield_wave(false)
+
+
+func _check_shield_wave(after_victory: bool) -> void:
+	# Échantillonner une vague de bouclier loin de la zone de dégagement d’un arrêt.
+	_run.road_z = Run.Road.z_for_lap(_run.lap) + 55.0
+	_run.objects.clear()
+	_run._wave = 5
+	_run._next_rocket = INF
+	_run._add_random_wave(1.0)
+	var shield := _run.objects.filter(func(object): return object.type == "shield")
+	_check(shield.size() == (1 if after_victory else 0),
+		"Les vagues peuvent générer un bouclier uniquement après la victoire dans cette partie.")
+	if after_victory and shield.size() == 1:
+		_run.objects.assign(shield)
+		_run.traffic.clear()
+		_drive_for(FRAME, shield[0].lane)
+		_check(_run.shield_active and _events.count("shield") == 1, "Le bus peut ramasser le bouclier après le crash.")
 
 
 func _test_hotdogs() -> void:

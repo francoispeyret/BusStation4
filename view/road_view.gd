@@ -66,8 +66,8 @@ func _ready() -> void:
 		add_child(skyline)
 		_skylines.append(skyline)
 
-func set_coach(id: String) -> void:
-	_stage.set_coach(id)
+func set_coach(id: String, locked := false) -> void:
+	_stage.set_coach(id, locked)
 
 func set_reduced_motion(enabled: bool) -> void:
 	_stage.reduced_motion = enabled

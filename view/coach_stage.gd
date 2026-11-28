@@ -7,6 +7,8 @@ const StormRain := preload("res://view/storm_rain.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
+const GaragePadlock := preload("res://view/garage_padlock.gd")
+const GARAGE_SILHOUETTE := preload("res://view/garage_silhouette.gdshader")
 
 var camera := Camera3D.new()
 var coach := Node3D.new()
@@ -26,8 +28,13 @@ var lamps: Array[SpotLight3D] = []
 var paints: Dictionary = {}
 var _decorative_paint: ShaderMaterial
 var _exhaust := EngineSmoke.new(true)
+var _garage_padlock := GaragePadlock.new()
+var _coach_parts: Array[MeshInstance3D] = []
+var _silhouette := ShaderMaterial.new()
 var opacity := 1.0
 var _requested := "alpin"
+var _requested_locked := false
+var _displayed_locked := false
 var _displayed_alpha := 1.0
 var _showroom := false
 var _framed_run: Run
@@ -39,16 +46,21 @@ func _ready() -> void:
 	add_child(_exhaust)
 	add_child(camera)
 	add_child(rain)
+	add_child(_garage_padlock)
+	_silhouette.shader = GARAGE_SILHOUETTE
 	camera.current = true
 	camera.near = 0.25
 	camera.far = 740
 	_mount(_requested)
 	get_viewport().size_changed.connect(_frame)
 
-func set_coach(id: String) -> void:
+func set_coach(id: String, locked := false) -> void:
 	for spec: Dictionary in MODELS.get_meta("fleet"):
 		if spec.id == id:
 			_requested = id
+			_requested_locked = locked
+			if coach_id == id:
+				_displayed_locked = locked
 			if is_node_ready() and (not _showroom or reduced_motion) and coach_id != id:
 				_mount(id)
 			return
@@ -58,6 +70,7 @@ func _mount(id: String) -> void:
 		coach.remove_child(child)
 		child.queue_free()
 	wheels.clear()
+	_coach_parts.clear()
 	trailer_body = null
 	_hinge = null
 	_trailer_sequence = -1
@@ -69,6 +82,7 @@ func _mount(id: String) -> void:
 			model = spec
 			break
 	coach_id = model.id
+	_displayed_locked = _requested_locked
 	_part(coach_id, coach)
 	if model.has("trailer"):
 		_hinge = Node3D.new()
@@ -125,6 +139,7 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 			paints[source] = paint
 		part.set_surface_override_material(i, paints[source])
 	parent.add_child(part)
+	_coach_parts.append(part)
 	return part
 
 func render_run(run, showroom := false) -> void:
@@ -138,6 +153,15 @@ func render_run(run, showroom := false) -> void:
 		if _requested != coach_id:
 			_mount(_requested)
 		_displayed_alpha = 1.0
+	var locked := showroom and (_requested_locked or _displayed_locked)
+	for part in _coach_parts:
+		var silhouette_applied := part.get_surface_override_material(0) == _silhouette
+		if silhouette_applied == locked:
+			continue
+		for surface in part.mesh.get_surface_count():
+			var source := part.mesh.surface_get_material(surface)
+			var paint: Material = _decorative_paint if source.has_meta("decorative_light") else paints[source]
+			part.set_surface_override_material(surface, _silhouette if locked else paint)
 	daylight.sample(run, reduced_motion)
 	night = lerpf(daylight.night, 1.0, 0.48 * daylight.storm)
 	var bonus: String = "" if showroom else run.active_bonus
@@ -147,6 +171,8 @@ func render_run(run, showroom := false) -> void:
 		var frequency := 0.5 if reduced_motion else 2.5
 		opacity *= 1.0 - (0.32 if reduced_motion else 0.74) * pow(sin(PI * frequency * run.rocket_grace), 2)
 	var transparency := BaseMaterial3D.TRANSPARENCY_ALPHA if bonus == "ghost" else BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+	if locked:
+		_silhouette.set_shader_parameter("opacity", opacity)
 	for paint: StandardMaterial3D in paints.values():
 		if paint.transparency != transparency:
 			paint.transparency = transparency
@@ -158,13 +184,16 @@ func render_run(run, showroom := false) -> void:
 		_decorative_paint.set_shader_parameter("hue_shift", hue)
 		_decorative_paint.set_shader_parameter("opacity", opacity)
 	for lamp in lamps:
-		lamp.light_energy = 4.0 * night * opacity
+		lamp.light_energy = 0.0 if locked else 4.0 * night * opacity
 	_pose(run, bonus)
-	if model.has("exhausts") or _exhaust.visible:
+	if locked:
+		_exhaust.hide()
+	elif model.has("exhausts") or _exhaust.visible:
 		var exhaust_mount: Node3D = trailer_body if trailer_body else coach
 		_exhaust.render_run(run, global_transform.affine_inverse() * exhaust_mount.global_transform,
 			model, reduced_motion, _displayed_alpha * ghost_opacity)
 	_framed_run = run
+	_garage_padlock.visible = locked
 	_frame()
 	rain.sample(camera, run.time, daylight.storm, reduced_motion)
 
@@ -284,6 +313,8 @@ func _frame() -> void:
 		# Conserver au moins 90° de champ horizontal pour que le bus reste à côté du menu.
 		camera.fov = maxf(61.0, rad_to_deg(2 * atan2(1.0, aspect)))
 		camera.look_at(camera.position + sight + Vector3.UP * 0.045)
+		if _garage_padlock.visible:
+			_garage_padlock.frame(coach.global_position + Vector3.UP * (float(model.height) * 0.48), camera)
 		return
 	camera.fov = rad_to_deg(2 * atan(1.0 / 1.55))
 	var scale_factor := maxf(1, 0.70 / aspect)

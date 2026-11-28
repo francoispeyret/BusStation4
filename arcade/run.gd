@@ -130,6 +130,7 @@ var flat := false
 
 var _road_items := true
 var _bosses_enabled := true
+var _shield_pickups_unlocked := false
 var _random_state := 0
 var _scenery_seed := 0
 var _scenery_state := 0
@@ -235,6 +236,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
 	shield_active = false
+	_shield_pickups_unlocked = false
 	_clear_active_bonus()
 	bumper_health = 0.0
 	snowplow.clear()
@@ -747,6 +749,7 @@ func _begin_boss_outro() -> void:
 
 
 func _finish_boss_outro() -> void:
+	_shield_pickups_unlocked = _shield_pickups_unlocked or boss.unlocks_shield_pickups
 	defeated_boss = boss if boss.scenery_end_z > road_z else null
 	boss = null
 	phase = "driving"
@@ -857,6 +860,8 @@ func _pick(items: Array) -> Variant:
 
 func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}) -> bool:
 	_object_id += 1
+	if type == "shield" and _bosses_enabled and not _shield_pickups_unlocked:
+		return false
 	if not _boss_active() and Road.is_stop_clearway(road_z + z):
 		return false
 	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}

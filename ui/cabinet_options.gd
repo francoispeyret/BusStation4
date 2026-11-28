@@ -121,8 +121,16 @@ func get_coach() -> String:
 
 
 func set_coach(id: String) -> void:
-	if id in Store.COACHES:
+	if is_coach_unlocked(id):
 		_change("coach", id)
+
+
+func is_coach_unlocked(id: String) -> bool:
+	return _store.is_coach_unlocked(id)
+
+
+func unlock_coach(id: String) -> bool:
+	return _store.unlock_coach(id)
 
 
 func open_settings() -> void:
