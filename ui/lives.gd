@@ -1,6 +1,7 @@
 extends Control
 
 const ATLAS := preload("res://assets/hearts.png")
+const BUMPER := preload("res://assets/bumper.svg")
 const CELL := 96.0
 const SIZE := 37.0
 const DURATION := 0.69
@@ -9,18 +10,20 @@ const DAMAGE_ORDER: Array[Vector2] = [
 	Vector2.RIGHT, Vector2.ONE, Vector2.DOWN, Vector2.ZERO,
 ]
 var _health := 3.0
+var _bumper := 0.0
 var _ages: Array[float] = [DURATION, DURATION, DURATION]
 var _previous_fill: Array[float] = [1.0, 1.0, 1.0]
 
-func update_lives(value: float, dt: float, animate: bool) -> void:
+func update_lives(value: float, dt: float, animate: bool, bumper := 0.0) -> void:
 	value = clampf(snappedf(value, 0.25), 0.0, 3.0)
+	bumper = clampf(snappedf(bumper, 0.25), 0.0, 1.0)
 	for i in 3:
 		var before := clampf(_health - i, 0.0, 1.0)
 		if before != clampf(value - i, 0.0, 1.0):
 			_previous_fill[i] = before
 			_ages[i] = 0.0
 		_ages[i] = minf(DURATION, _ages[i] + dt) if animate else DURATION
-	if value != _health or tooltip_text.is_empty():
+	if value != _health or bumper != _bumper or tooltip_text.is_empty():
 		var whole := floori(value)
 		var quarters := roundi((value - whole) * 4)
 		var amount := "%d %s" % [whole, "cœur" if whole <= 1 else "cœurs"]
@@ -31,8 +34,12 @@ func update_lives(value: float, dt: float, animate: bool) -> void:
 			else:
 				amount += " et demi" if quarters == 2 else " et %s" % fractions[quarters]
 		tooltip_text = "Vie du bus, %s sur 3" % amount
+		if bumper > 0.0:
+			tooltip_text += " · Pare-choc à %d %%" % roundi(bumper * 100.0)
 		accessibility_name = tooltip_text
+		custom_minimum_size.x = SIZE * (4.0 if bumper > 0.0 else 3.0)
 	_health = value
+	_bumper = bumper
 	queue_redraw()
 
 func _draw() -> void:
@@ -58,6 +65,22 @@ func _draw() -> void:
 				var fall := Vector2(side * (2.0 + 6.0 * t), -sin(PI * t) * 4.0 + 7.0 * t * t)
 				draw_set_transform(center + fall, side * t * 0.64, Vector2.ONE * (1.0 - 0.18 * t))
 				_layer(2 if side < 0 else 3, -half_size, previous_missing, missing, 0.45 * (1.0 - t))
+	if _bumper > 0.0:
+		draw_set_transform(Vector2(3.5 * SIZE, size.y * 0.5))
+		_draw_bumper(-half_size)
+
+func _draw_bumper(pos: Vector2) -> void:
+	var rect := Rect2(pos, Vector2.ONE * SIZE)
+	if _bumper == 1.0:
+		draw_texture_rect(BUMPER, rect, false)
+		return
+	draw_texture_rect(BUMPER, rect, false, Color(0.34, 0.36, 0.39))
+	var source_half := BUMPER.get_size() * 0.5
+	var quarter := Vector2.ONE * SIZE * 0.5
+	for i in range(roundi((1.0 - _bumper) * 4.0), 4):
+		var quadrant := DAMAGE_ORDER[i]
+		draw_texture_rect_region(BUMPER, Rect2(pos + quadrant * quarter, quarter),
+			Rect2(quadrant * source_half, source_half), Color.WHITE, false, false)
 
 func _layer(column: int, pos: Vector2, first := 0, end := 4, alpha := 1.0) -> void:
 	var source_pos := Vector2(column * CELL, 0.0)

@@ -3,14 +3,24 @@ extends RefCounted
 
 const Run := preload("res://arcade/run.gd")
 const FONT := preload("res://assets/archivo-black.woff2")
-const KINDS := ["ticket", "shield", "radar", "rockfall"]
+const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper"]
+const KINDS := ["ticket", "shield", "radar", "rockfall"] + BONUS_PICKUPS
 const RADAR_PANEL_Y := 4.67
 const RADAR_STATUS_SURFACE := 2
+const GHOST_EMOJI := 0x1f47b
 
-static var _models: Dictionary[String, ArrayMesh] = {}
+static var _models: Dictionary[String, Mesh] = {}
 static var _box_mesh := BoxMesh.new()
+static var _cylinder_mesh := _unit_cylinder()
 static var _body_paint := _paint(false)
 static var _sign_paint := _paint(true)
+static var _bumper_paint := _paint(false, 0.40, 0.46)
+
+
+static func _unit_cylinder() -> CylinderMesh:
+	var cylinder := CylinderMesh.new()
+	cylinder.height = 1.0
+	return cylinder
 
 
 static func model(kind: String, object: Dictionary = {}) -> Mesh:
@@ -25,12 +35,22 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		key = "radar_%d_%d" % [lane_count, speed_limit]
 	if _models.has(key):
 		return _models[key]
-	var body := _surface(_body_paint)
+	if kind == "ghost":
+		var emoji := _ghost_emoji_mesh()
+		if emoji:
+			_models[key] = emoji
+			return emoji
+	var body := _surface(_bumper_paint if kind == "bumper" else _body_paint)
 	var signs := _surface(_sign_paint)
 	var status: SurfaceTool
 	match kind:
 		"ticket": _ticket(body, signs)
 		"shield": _shield(body, signs)
+		"bumper": _shield(body, signs, true)
+		"spring": _spring(body, signs)
+		"shock_absorber": _shock_absorber(body, signs)
+		"snowflake": _snowflake(body, signs)
+		"ghost": _ghost(body, signs)
 		"radar":
 			status = _surface(_sign_paint)
 			_radar(body, signs, status, lane_count, speed_limit)
@@ -43,11 +63,12 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 	return mesh
 
 
-static func _paint(unshaded: bool) -> StandardMaterial3D:
+static func _paint(unshaded: bool, metallic := 0.0, roughness := 0.83) -> StandardMaterial3D:
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true
 	paint.vertex_color_is_srgb = true
-	paint.roughness = 0.83
+	paint.metallic = metallic
+	paint.roughness = roughness
 	if unshaded:
 		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	return paint
@@ -76,21 +97,133 @@ static func _ticket(body: SurfaceTool, signs: SurfaceTool) -> void:
 		_box(signs, Vector3(0.51, y, 0.115), Vector3(0.06, 0.09, 0.020), "#764627")
 
 
-static func _shield(body: SurfaceTool, signs: SurfaceTool) -> void:
+static func _shield(body: SurfaceTool, signs: SurfaceTool, metal := false) -> void:
 	var outline := PackedVector2Array([
 		Vector2(0, 0.39), Vector2(0.55, 0.73), Vector2(0.76, 1.16),
 		Vector2(0.76, 1.55), Vector2(0, 1.76), Vector2(-0.76, 1.55),
 		Vector2(-0.76, 1.16), Vector2(-0.55, 0.73),
 	])
-	_plate(body, outline, 0.145, 0.29, Color("#246872"))
+	_plate(body, outline, 0.145, 0.29, Color("#a4abb1" if metal else "#246872"))
 	var inset := PackedVector2Array([
 		Vector2(0, 0.63), Vector2(0.42, 0.88), Vector2(0.58, 1.20),
 		Vector2(0.58, 1.42), Vector2(0, 1.59), Vector2(-0.58, 1.42),
 		Vector2(-0.58, 1.20), Vector2(-0.42, 0.88),
 	])
-	_plate(signs, inset, 0.166, 0.025, Color("#43d9c2"))
-	_box(signs, Vector3(0, 1.18, 0.171), Vector3(0.75, 0.26, 0.016), "#145466")
-	_box(signs, Vector3(0, 1.18, 0.183), Vector3(0.55, 0.12, 0.015), "#d7fff4")
+	_plate(signs, inset, 0.166, 0.025, Color("#868e97" if metal else "#43d9c2"))
+	_box(signs, Vector3(0, 1.18, 0.171), Vector3(0.75, 0.26, 0.016), "#515a62" if metal else "#145466")
+	_box(signs, Vector3(0, 1.18, 0.183), Vector3(0.55, 0.12, 0.015), "#f1f2f3" if metal else "#d7fff4")
+
+
+static func _spring(body: SurfaceTool, signs: SurfaceTool) -> void:
+	_coil(signs, 0.57, 1.65, 0.44, 0.095, 3.0, Color("#f6ae3d"))
+	for y: float in [0.54, 1.68]:
+		_add_primitive(body, _cylinder_mesh, Vector3(0, y, 0), Vector3(1.18, 0.17, 1.18), Color("#634036"))
+		_add_primitive(signs, _cylinder_mesh, Vector3(0, y + 0.073, 0), Vector3(1.08, 0.08, 1.08), Color("#ffdf7d"))
+
+
+static func _shock_absorber(body: SurfaceTool, signs: SurfaceTool) -> void:
+	_add_primitive(body, _cylinder_mesh, Vector3(0, 0.91, 0), Vector3(0.56, 0.78, 0.56), Color("#27647f"))
+	_add_primitive(signs, _cylinder_mesh, Vector3(0, 1.46, 0), Vector3(0.22, 0.65, 0.22), Color("#dce6ed"))
+	_coil(signs, 0.72, 1.52, 0.34, 0.073, 3.0, Color("#5fd1e7"))
+	for y: float in [0.54, 1.73]:
+		_box(body, Vector3(0, y, 0), Vector3(0.85, 0.18, 0.51), "#244454")
+		_box(signs, Vector3(0, y, 0.262), Vector3(0.61, 0.065, 0.02), "#a9eaf4")
+
+
+static func _coil(surface: SurfaceTool, bottom: float, top: float, radius: float, wire: float, turns: float, color: Color) -> void:
+	const SEGMENTS_PER_TURN := 20
+	const SIDES := 8
+	var segments := roundi(turns * SEGMENTS_PER_TURN)
+	var pitch := (top - bottom) / (turns * TAU)
+	var previous := PackedVector3Array()
+	for step in range(segments + 1):
+		var angle := TAU * turns * step / segments
+		var radial := Vector3(cos(angle), 0, sin(angle))
+		var center := radial * radius + Vector3.UP * (bottom + pitch * angle)
+		var tangent := Vector3(-radial.z * radius, pitch, radial.x * radius).normalized()
+		var binormal := radial.cross(tangent)
+		var ring := PackedVector3Array()
+		for side in SIDES:
+			var azimuth := TAU * side / SIDES
+			ring.append(center + wire * (radial * cos(azimuth) + binormal * sin(azimuth)))
+		if step > 0:
+			for side in SIDES:
+				var next := (side + 1) % SIDES
+				var tint := color.lerp(color.lightened(0.35), 0.5 + 0.5 * cos(TAU * side / SIDES))
+				_quad(surface, previous[side], ring[side], ring[next], previous[next], tint)
+		previous = ring
+
+
+static func _snowflake(body: SurfaceTool, signs: SurfaceTool) -> void:
+	var center := Vector2(0, 1.19)
+	for arm in 6:
+		var direction := Vector2.UP.rotated(arm * TAU / 6.0)
+		_ice_branch(body, signs, center, center + direction * 0.82)
+		var fork := center + direction * 0.49
+		for side: float in [-1.0, 1.0]:
+			_ice_branch(body, signs, fork, fork + direction.rotated(side * TAU / 6.0) * 0.30)
+
+
+static func _ice_branch(body: SurfaceTool, signs: SurfaceTool, start: Vector2, end: Vector2) -> void:
+	var side := (end - start).normalized().orthogonal() * 0.098
+	_plate(body, PackedVector2Array([start - side, start + side, end + side, end - side]),
+		0.10, 0.20, Color("#43a8cc"))
+	side *= 0.63
+	_plate(signs, PackedVector2Array([start - side, start + side, end + side, end - side]),
+		0.115, 0.018, Color("#e0f9ff"))
+
+
+static func _ghost_emoji_mesh() -> QuadMesh:
+	var server := TextServerManager.get_primary_interface()
+	var font := SystemFont.new()
+	font.disable_embedded_bitmaps = false
+	font.allow_system_fallback = false
+	font.font_names = ["Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji"]
+	if not font.has_char(GHOST_EMOJI):
+		return null
+	var font_rid: RID = font.get_rids()[0]
+	var size := Vector2i(128, 0)
+	var glyph := server.font_get_glyph_index(font_rid, size.x, GHOST_EMOJI, 0)
+	var index := server.font_get_glyph_texture_idx(font_rid, size, glyph)
+	if index < 0:
+		return null
+	var atlas := server.font_get_texture_image(font_rid, size, index)
+	if atlas == null or atlas.get_format() != Image.FORMAT_RGBA8:
+		return null
+	var region := Rect2i(server.font_get_glyph_uv_rect(font_rid, size, glyph))
+	var image := atlas.get_region(region)
+	image.generate_mipmaps()
+	var paint := StandardMaterial3D.new()
+	paint.albedo_texture = ImageTexture.create_from_image(image)
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	paint.alpha_scissor_threshold = 0.32
+	var face := QuadMesh.new()
+	face.material = paint
+	face.size = Vector2(region.size) * (2.0 / maxf(region.size.x, region.size.y))
+	face.center_offset.y = 1.22
+	return face
+
+
+static func _ghost(body: SurfaceTool, signs: SurfaceTool) -> void:
+	var outline := PackedVector2Array([
+		Vector2(-0.65, 0.56), Vector2(-0.40, 0.70), Vector2(-0.21, 0.48),
+		Vector2(0.08, 0.69), Vector2(0.32, 0.53), Vector2(0.57, 0.68),
+		Vector2(0.61, 1.14), Vector2(0.92, 1.32), Vector2(0.85, 1.56),
+		Vector2(0.55, 1.47), Vector2(0.40, 1.80), Vector2(0.13, 1.98),
+		Vector2(-0.20, 1.98), Vector2(-0.48, 1.79), Vector2(-0.60, 1.46),
+		Vector2(-0.87, 1.54), Vector2(-0.96, 1.31), Vector2(-0.67, 1.14),
+	])
+	_plate(body, outline, 0.11, 0.23, Color("#8c9bc8"))
+	var inset := PackedVector2Array()
+	var center := Vector2(0, 1.16)
+	for point in outline:
+		inset.append(center.lerp(point, 0.88))
+	_plate(signs, inset, 0.128, 0.027, Color("#f3f3ff"))
+	for x: float in [-0.24, 0.22]:
+		_box(signs, Vector3(x, 1.50, 0.137), Vector3(0.15, 0.22, 0.022), "#292946")
+	_box(signs, Vector3(-0.01, 1.19, 0.137), Vector3(0.23, 0.18, 0.022), "#292946")
 
 
 static func _radar(body: SurfaceTool, signs: SurfaceTool, status: SurfaceTool, lane_count: int, speed_limit: int) -> void:

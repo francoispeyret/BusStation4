@@ -6,6 +6,7 @@ const Biomes = preload("res://view/biomes/terrain.gd")
 const Stage = preload("res://view/coach_stage.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const TrafficView = preload("res://view/traffic_view.gd")
+const Snowplow = preload("res://view/snowplow.gd")
 const CHUNKS_AHEAD := [3, 4, 5, 7]
 const PAINT := preload("res://view/biomes/course_paint.tres")
 
@@ -13,6 +14,7 @@ var _props := Props.new()
 var _stage := Stage.new()
 var _effects := Effects.new()
 var _traffic := TrafficView.new()
+var _snowplow := Snowplow.new()
 var _road_paint := PAINT.duplicate() as ShaderMaterial
 var _shadow_receivers: Array[ShaderMaterial] = []
 var _skylines: Array[MeshInstance3D] = []
@@ -47,6 +49,7 @@ func _ready() -> void:
 	add_child(_stage)
 	add_child(_effects)
 	add_child(_traffic)
+	add_child(_snowplow)
 	var backdrop := PAINT.duplicate() as ShaderMaterial
 	backdrop.set_shader_parameter("curvature", 0.00095 * 0.64)
 	for angle: float in [0.0, PI * 0.5, PI]:
@@ -114,7 +117,8 @@ func render_run(run, showroom := false) -> void:
 		_skylines[i].visible = run.intro_progress < 1
 		_skylines[i].position.y = -15 - 84 * settle * settle
 	_update_props(run)
-	_traffic.render_run(run, _stage.camera, _stage.night)
+	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion)
+	_snowplow.render_run(run, _stage.camera, showroom, _effects.reduced_motion)
 	_effects.render_run(run, _stage.coach, _stage.model, Biomes.shoulder_color_at.bind(run), showroom, _stage.night, _stage.trailer_body)
 
 func _stream_chunks(run, first: int, last: int) -> void:
@@ -164,7 +168,10 @@ func _discard_next_section() -> void:
 
 func _update_props(run) -> void:
 	var seen := {}
-	for object: Dictionary in run.objects:
+	var objects: Array = run.objects
+	if not run.snowplow.is_empty():
+		objects = objects + Snowplow.displaced(run, run.snowplow.objects, _effects.reduced_motion)
+	for object: Dictionary in objects:
 		if object.get("collected", false) or object.z < -14:
 			continue
 		var id: int = object.id
@@ -180,9 +187,10 @@ func _update_props(run) -> void:
 			_props.update_radar(prop, run.radar_speed_ok(object))
 		var z: float = run.road_z + object.z
 		prop.position = Vector3(run.road_x(z) + object.lane * run.LANE_WIDTH, 0, -object.z)
-		prop.rotation.y = -atan(run.road_slope(z))
+		prop.rotation = Vector3(float(object.get("pitch", 0.0)),
+			-atan(run.road_slope(z)) - float(object.get("yaw", 0.0)), float(object.get("roll", 0.0)))
 		_props.animate_pickup(prop, object.type, run.time, z)
-		prop.position.y += Biomes.ground_bend(prop.position, _stage.camera)
+		prop.position.y += Biomes.ground_bend(prop.position, _stage.camera) + float(object.get("height", 0.0))
 		seen[id] = true
 	for id: int in _visible_props.keys():
 		if not seen.has(id):

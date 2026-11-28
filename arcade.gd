@@ -19,7 +19,13 @@ const MESSAGES := {
 	"ticket": "Ticket de ligne", "shield": "Bouclier activé", "shield_used": "Bouclier brisé · Choc absorbé",
 	"radar_clear": "Radar · Vitesse respectée", "speeding": "Radar · Excès de vitesse",
 	"rockfall": "Éboulis · −½ cœur",
+	"spring": "Ressort activé", "spring_jump": "Saut avec ressort !",
+	"shock_absorber": "Amortisseur activé",
+	"snowflake": "Chasse-neige · %d m dégagés" % roundi(Run.SNOWPLOW_METRES),
+	"ghost": "Fantôme activé", "bumper": "Pare-choc équipé · +1 cœur de protection",
+	"bumper_used": "Pare-choc détruit",
 }
+const BONUS_NAMES := {"spring": "Ressort", "shock_absorber": "Amortisseur", "ghost": "Fantôme"}
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "ArchivoBlack-OFL", "Rubik-OFL"]
 
 var run := Run.new()
@@ -110,7 +116,7 @@ func _on_primary() -> void:
 		saved = false
 		%Initials.clear()
 		%Notice.reset_notices()
-		%Life.update_lives(run.health, 0.0, false)
+		%Life.update_lives(run.health, 0.0, false, run.bumper_health)
 		$Audio.start_run(run.speed)
 	screen = Screen.DRIVING
 	_show_drive()
@@ -270,7 +276,7 @@ func _refresh_hud(state, dt: float) -> void:
 	%Combo.visible = screen != Screen.BENCHMARK
 	%Combo.set_multiplier(state.combo_tenths, state.time, %CabinetOptions.reduced_motion)
 	%Speed.set_speed(state.speed, state.rocket_remaining > 0.0, dt, %CabinetOptions.reduced_motion)
-	%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion)
+	%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion, state.bumper_health)
 	%Life.get_parent().visible = screen != Screen.BENCHMARK
 	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], state.period]
 	%NoticePanel.visible = screen == Screen.DRIVING and %Notice.visible
@@ -285,6 +291,10 @@ func _refresh_hud(state, dt: float) -> void:
 		status = "Embarquement · %d / %d" % [floori(state.boarding_progress * count), count]
 	elif state.phase == "pulling_out":
 		status = "Redémarrage automatique"
+	elif not state.active_bonus.is_empty():
+		status = "%s · %d m" % [BONUS_NAMES[state.active_bonus], ceili(state.bonus_remaining)]
+		if state.can_spin:
+			status += " · Braque pour un 360°"
 	elif state.can_spin:
 		status = "Braque pour un 360°"
 	elif state.rocket_remaining > 0:

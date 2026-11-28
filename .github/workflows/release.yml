@@ -58,7 +58,7 @@ jobs:
         shell: bash
         run: |
           "$GODOT_BIN" --headless --import
-          for test in scene_smoke driver_ui cabinet_options effects_audio benchmark bus_stops traffic road_items game_updates; do
+          for test in scene_smoke driver_ui cabinet_options effects_audio benchmark bus_stops traffic road_items road_bonuses game_updates; do
             "$GODOT_BIN" --headless --script "res://tests/$test.gd"
           done
 

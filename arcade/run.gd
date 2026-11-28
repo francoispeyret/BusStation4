@@ -27,25 +27,36 @@ const STOP_REQUEST_NEAR := 20.0
 const STOP_REJOIN_METRES := 22.0
 const STOP_REJOIN_SECONDS := 3.2
 const RAMP_KICK := 12.0
+const SPRING_JUMP_SCALE := 2.0
+const SHOCK_JUMP_SCALE := 0.25
 const ROCKET_SPEED := 300.0
 const DEFAULT_RADAR_LIMIT := 65
 const RADAR_LIMITS := [40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90]
 const ROCKFALL_HEIGHT := 1.12
 const SHIELD_BREAK_SECONDS := 0.62
+const SNOWPLOW_METRES := 150.0
+const SNOWPLOW_SPEED_KMH := 180.0
+const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
+const SNOWPLOW_DEBRIS_SECONDS := 1.0
 const BASE_COMBO_TENTHS := 10
 const SHOULDER_COMBO_METRES := 10.0
 const LANES := [-1, 0, 1]
 const HAZARDS := ["cone", "barrier", "oil", "pothole"]
+const ROAD_BONUSES := ["spring", "shock_absorber", "snowflake", "ghost", "bumper"]
+const BONUS_METRES := {"spring": 300.0, "shock_absorber": 300.0, "ghost": 200.0}
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
 const PERIODS := ["Matin", "Journée", "Fin de journée", "Nuit"]
 const IMPACT_DURATIONS := {
 	"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5,
-	"ticket": 0.50, "shield": 0.85,
+	"ticket": 0.50, "shield": 0.85, "spring": 0.62, "shock_absorber": 0.62,
+	"snowflake": 0.60, "ghost": 0.60, "bumper": 0.68,
 }
 const FOOTPRINTS := {
 	"cone": [0.46, 0.44], "barrier": [1.12, 0.35], "oil": [1.12, 0.97],
 	"pothole": [1.12, 0.97], "boost": [0.57, 0.20], "repair": [0.56, 0.32],
 	"rocket": [0.76, 0.55], "ticket": [0.85, 0.15], "shield": [0.76, 0.18],
+	"spring": [0.58, 0.24], "shock_absorber": [0.58, 0.24], "snowflake": [0.64, 0.24],
+	"ghost": [0.60, 0.24], "bumper": [0.76, 0.18],
 	"rockfall": [1.15, 0.78],
 }
 
@@ -89,6 +100,8 @@ var boarding_progress := 0.0
 var jump_height := 0.0
 var jump_progress: float:
 	get: return _jump_progress
+var jump_scale: float:
+	get: return _jump_scale
 var can_spin: bool:
 	get: return phase == "driving" and _jump_long and _spin_direction == 0.0
 var spin_angle := 0.0
@@ -96,6 +109,10 @@ var boost := 0.0
 var rocket_remaining := 0.0
 var rocket_grace := 0.0
 var shield_active := false
+var active_bonus := ""
+var bonus_remaining := 0.0
+var bumper_health := 0.0
+var snowplow: Dictionary = {}
 var slip := 0.0
 var flat := false
 
@@ -118,6 +135,7 @@ var _wave := 0
 var _next_wave := 0.0
 var _next_ramp := 0.0
 var _next_rocket := 0.0
+var _next_road_bonus := 0
 var _object_id := 0
 var _bonus := 0
 var _shoulder_metres := 0.0
@@ -127,6 +145,7 @@ var _jump_entry_speed := 0.0
 var _jump_progress := 0.0
 var _jump_rate := 0.0
 var _jump_peak := 0.0
+var _jump_scale := 1.0
 var _jump_long := false
 var _spin_direction := 0.0
 var _spin_elapsed := 0.0
@@ -198,6 +217,9 @@ func start(seed_value: int, cinematic := false) -> void:
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
 	shield_active = false
+	_clear_active_bonus()
+	bumper_health = 0.0
+	snowplow.clear()
 	slip = 0.0
 	flat = false
 	_bonus = 0
@@ -209,6 +231,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	_next_wave = 55.0
 	_next_ramp = 77.0 + _random() * 22.0
 	_next_rocket = 450.0 + _random() * 300.0
+	_next_road_bonus = 0
 	_update_wheel_contact()
 	_fill_road()
 
@@ -271,6 +294,7 @@ func end_run() -> void:
 	boost = 0.0
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
+	_clear_active_bonus()
 
 
 func step(dt: float, steer_input: float, brake_pressed: bool) -> void:
@@ -349,14 +373,20 @@ func _hit_traffic(kind: String, side: float) -> void:
 
 
 func _take_damage(hearts: float) -> void:
-	health = maxf(0.0, health - hearts)
+	var absorbed := minf(hearts, bumper_health)
+	bumper_health -= absorbed
+	health = maxf(0.0, health - (hearts - absorbed))
 	combo_tenths = BASE_COMBO_TENTHS
 	_shoulder_metres = 0.0
+	if absorbed > 0.0 and bumper_health == 0.0:
+		_event("bumper_used")
 
 
 func _advance_clock(dt: float) -> void:
 	time += dt
 	hit = maxf(0.0, hit - dt)
+	if not snowplow.is_empty() and road_z > snowplow.end_z and time >= snowplow.start + snowplow.duration + SNOWPLOW_DEBRIS_SECONDS:
+		snowplow.clear()
 	for i in range(impacts.size() - 1, -1, -1):
 		if time >= impacts[i].start + impacts[i].duration:
 			impacts.remove_at(i)
@@ -488,7 +518,9 @@ func _follow_stop_path(progress: float, rate: float, dt: float) -> void:
 	rpm = roundi(850.0 + speed * 80.0 / (1.0 + (gear - 1) * 0.64))
 	var dx := road_x(road_z) + lane_x * LANE_WIDTH - previous_x
 	var dz := road_z - previous_z
-	distance += sqrt(dx * dx + dz * dz)
+	var travelled_metres := sqrt(dx * dx + dz * dz)
+	distance += travelled_metres
+	_advance_bonus(travelled_metres)
 	_update_wheel_contact()
 	_update_course(dz)
 
@@ -521,6 +553,7 @@ func _advance(dt: float) -> void:
 	var path := (previous_speed if powered else speed) * dt / 3.6
 	var travel := _drive(path, dt)
 	distance += path
+	_advance_bonus(path)
 	if powered:
 		rocket_remaining = maxf(0.0, rocket_remaining - path)
 		if rocket_remaining < 1e-8:
@@ -555,7 +588,10 @@ func _update_course(travel: float) -> void:
 		period = PERIODS[(lap - 1) % PERIODS.size()]
 		_reward("lap", 250)
 	_check_objects(travel)
-	_fill_road()
+	var ahead := 210.0
+	if not snowplow.is_empty():
+		ahead = maxf(ahead, snowplow.end_z - road_z)
+	_fill_road(ahead)
 	score = floori(distance) + _bonus
 
 
@@ -563,7 +599,7 @@ func _update_speed(dt: float, powered: bool) -> void:
 	if powered:
 		speed = move_toward(speed, 34.0 if braking else ROCKET_SPEED, (200.0 if braking else 55.0) * dt)
 	elif jump_height > 0.0:
-		speed = maxf(_jump_entry_speed, speed - RAMP_KICK * dt / 0.35)
+		speed = maxf(_jump_entry_speed, speed - RAMP_KICK * dt / (0.35 * _jump_scale))
 	else:
 		var cruise := minf(114.0, 78.0 + distance * 0.012)
 		cruise *= 1.0 - (MAX_HEALTH - health) * CRUISE_PENALTY_PER_HEART
@@ -650,11 +686,14 @@ func _add_object(lane: float, z: float, type: String, properties: Dictionary = {
 		return
 	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}
 	object.merge(properties)
-	objects.append(object)
+	if _snowplow_contains(road_z + z):
+		_record_snowplowed(object, "objects")
+	else:
+		objects.append(object)
 
 
-func _fill_road() -> void:
-	while _next_wave - road_z < 210.0:
+func _fill_road(ahead := 210.0) -> void:
+	while _next_wave - road_z < ahead:
 		var z := _next_wave - road_z
 		match _wave:
 			0:
@@ -666,6 +705,8 @@ func _fill_road() -> void:
 					_add_object(0, z, "ticket")
 			2:
 				_add_object(1, z, "pothole")
+				if _road_items:
+					_add_road_bonus(-1, z)
 			_:
 				_add_random_wave(z)
 		var previous_wave := _next_wave
@@ -715,19 +756,31 @@ func _add_random_wave(z: float) -> void:
 		_add_object(safe, z, "shield")
 	elif item_wave == 7:
 		_add_object(safe, z, "ticket")
+	elif _road_items:
+		_add_road_bonus(safe, z)
+
+
+func _add_road_bonus(lane: float, z: float) -> void:
+	_add_object(lane, z, ROAD_BONUSES[_next_road_bonus])
+	_next_road_bonus = (_next_road_bonus + 1) % ROAD_BONUSES.size()
 
 
 func _check_objects(travel: float) -> void:
 	var dodges := 0
 	var bus_x := road_x(road_z) + lane_x * LANE_WIDTH
-	var kept := 0
 	for object in objects:
 		object.z -= travel
-		if not object.passed and object.z <= 4.5 and health > 0 and _check_contact(object, bus_x):
+		if not object.passed and object.z <= 4.5 and health > 0 and not _snowplow_contains(road_z + object.z) \
+				and _check_contact(object, bus_x):
 			dodges += 1
+	var kept := 0
+	for object in objects:
 		if object.z > -14.0 and not object.get("collected", false):
-			objects[kept] = object
-			kept += 1
+			if _snowplow_contains(road_z + object.z):
+				_record_snowplowed(object, "objects")
+			else:
+				objects[kept] = object
+				kept += 1
 	objects.resize(kept)
 	if dodges > 0:
 		_reward("dodge", 10, dodges)
@@ -741,22 +794,25 @@ func _check_contact(object: Dictionary, bus_x: float) -> bool:
 	var dx := offset * cos(road_angle) - z * sin(road_angle)
 	var dz := offset * sin(road_angle) + z * cos(road_angle)
 	var type: String = object.type
+	var ghost := active_bonus == "ghost"
 	if type == "ramp":
 		if dz <= 0.0:
 			object.passed = true
-			if jump_height == 0.0 and dz >= -2.6 and absf(dx) <= 1.45 + 0.35:
+			if not ghost and jump_height == 0.0 and dz >= -2.6 and absf(dx) <= 1.45 + 0.35:
 				_take_off()
 		return false
 	if type == "radar":
 		if dz <= 0.0:
 			object.passed = true
-			if dz >= -2.6 and absf(dx) <= radar_half_width(int(object.get("lane_count", 1))):
+			if not ghost and dz >= -2.6 and absf(dx) <= radar_half_width(int(object.get("lane_count", 1))):
 				_encounter(object)
 		return false
 	var dimensions: Array = FOOTPRINTS[type]
 	var contact_height := ROCKFALL_HEIGHT if type == "rockfall" else 0.0
 	if jump_height <= contact_height and _touches(dx, dz, world_heading - road_angle, dimensions[0], dimensions[1]):
 		object.passed = true
+		if ghost:
+			return false
 		object.collected = type not in ["pothole", "rockfall"]
 		if IMPACT_DURATIONS.has(type):
 			var side := signf(float(object.lane))
@@ -770,7 +826,7 @@ func _check_contact(object: Dictionary, bus_x: float) -> bool:
 		_encounter(object)
 	elif z < -4.5:
 		object.passed = true
-		return type in HAZARDS or type == "rockfall"
+		return not ghost and (type in HAZARDS or type == "rockfall")
 	return false
 
 
@@ -812,6 +868,8 @@ func _encounter(object: Dictionary) -> void:
 			_slide_direction = -1.0 if _random() < 0.5 else 1.0
 			speed *= 0.8
 		"barrier", "pothole", "rockfall":
+			if type == "pothole" and active_bonus == "shock_absorber":
+				return
 			if rocket_remaining > 0.0 or rocket_grace > 0.0 or _consume_shield():
 				return
 			_take_damage(0.5 if type == "rockfall" else 0.25)
@@ -820,6 +878,7 @@ func _encounter(object: Dictionary) -> void:
 			else:
 				hit = 0.65
 		"boost":
+			_clear_active_bonus()
 			boost = 4.2
 			_reward(type, 100)
 			return
@@ -833,7 +892,16 @@ func _encounter(object: Dictionary) -> void:
 			_reward(type, 120)
 			return
 		"shield":
+			_clear_active_bonus()
 			shield_active = true
+			_reward(type, 50)
+			return
+		"spring", "shock_absorber", "ghost", "snowflake":
+			_activate_road_bonus(type)
+			_reward(type, 50)
+			return
+		"bumper":
+			bumper_health = 1.0
 			_reward(type, 50)
 			return
 		"radar":
@@ -843,6 +911,7 @@ func _encounter(object: Dictionary) -> void:
 				_event("speeding", -100)
 			return
 		"rocket":
+			_clear_active_bonus()
 			rocket_remaining = 400.0
 			rocket_grace = 0.0
 			_reward(type)
@@ -850,6 +919,45 @@ func _encounter(object: Dictionary) -> void:
 	_event(type)
 	if health == 0:
 		end_run()
+
+
+func _activate_road_bonus(kind: String) -> void:
+	_clear_active_bonus()
+	boost = 0.0
+	rocket_remaining = 0.0
+	rocket_grace = 0.0
+	shield_active = false
+	slip = 0.0
+	if kind == "snowflake":
+		snowplow = {"z": road_z, "end_z": road_z + SNOWPLOW_METRES, "start": time,
+			"duration": SNOWPLOW_SECONDS, "objects": [], "traffic": []}
+	else:
+		active_bonus = kind
+		bonus_remaining = BONUS_METRES[kind]
+
+
+func _advance_bonus(travelled_metres: float) -> void:
+	if active_bonus.is_empty():
+		return
+	bonus_remaining = maxf(0.0, bonus_remaining - travelled_metres)
+	if is_zero_approx(bonus_remaining):
+		_clear_active_bonus()
+
+
+func _clear_active_bonus() -> void:
+	active_bonus = ""
+	bonus_remaining = 0.0
+
+
+func _snowplow_contains(z: float) -> bool:
+	return not snowplow.is_empty() and z >= snowplow.z and z <= snowplow.end_z
+
+
+func _record_snowplowed(item: Dictionary, group: String) -> void:
+	var record := item.duplicate()
+	record.z += road_z
+	record.cleared_at = time
+	snowplow[group].append(record)
 
 
 func _consume_shield() -> bool:
@@ -867,15 +975,21 @@ func _consume_shield() -> bool:
 
 
 func _take_off() -> void:
+	var has_spring := active_bonus == "spring"
+	var has_shock_absorber := active_bonus == "shock_absorber"
+	if has_spring:
+		_jump_scale = SPRING_JUMP_SCALE
+	elif has_shock_absorber:
+		_jump_scale = SHOCK_JUMP_SCALE
 	_jump_entry_speed = speed
-	_jump_long = speed >= 72.0
+	_jump_long = not has_shock_absorber and speed >= 72.0
 	var momentum := clampf((speed - 30.0) / 115.0, 0.0, 1.0)
-	_jump_rate = 1.0 / (0.60 + 0.68 * momentum)
-	_jump_peak = 1.75 + 2.9 * momentum
-	jump_height = 0.45
+	_jump_rate = 1.0 / ((0.60 + 0.68 * momentum) * _jump_scale)
+	_jump_peak = (1.75 + 2.9 * momentum) * _jump_scale
+	jump_height = 0.45 * _jump_scale
 	speed = minf(ROCKET_SPEED, speed + RAMP_KICK)
 	_update_wheel_contact()
-	_reward("jump", 100)
+	_reward("spring_jump" if has_spring else "jump", 200 if has_spring else 100)
 
 
 func _set_input(value: float) -> void:
@@ -884,7 +998,7 @@ func _set_input(value: float) -> void:
 	var direction := signf(value) if absf(value) >= 0.12 else 0.0
 	if _jump_long and _spin_direction == 0.0 and direction != 0.0 and direction != previous_direction:
 		_spin_direction = direction
-		_spin_duration = clampf((1.0 - _jump_progress) / _jump_rate, 0.28, 0.50)
+		_spin_duration = clampf((1.0 - _jump_progress) / _jump_rate, 0.28 * _jump_scale, 0.50 * _jump_scale)
 		_jump_rate = minf(_jump_rate, (1.0 - _jump_progress) / _spin_duration)
 		_reward("spin", 50)
 
@@ -893,7 +1007,7 @@ func _advance_jump(dt: float) -> void:
 	if jump_height == 0.0:
 		return
 	_jump_progress = minf(1.0, _jump_progress + dt * _jump_rate)
-	jump_height = (0.45 + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
+	jump_height = (0.45 * _jump_scale + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
 	if _spin_direction != 0.0:
 		_spin_elapsed += dt
 		var t := minf(1.0, _spin_elapsed / _spin_duration)
@@ -909,6 +1023,7 @@ func _reset_jump() -> void:
 	_jump_progress = 0.0
 	_jump_rate = 0.0
 	_jump_peak = 0.0
+	_jump_scale = 1.0
 	_jump_long = false
 	_spin_direction = 0.0
 	_spin_duration = 0.0

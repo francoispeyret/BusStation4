@@ -6,6 +6,7 @@ const ShoulderSpray = preload("res://view/shoulder_spray.gd")
 const BoostSparks = preload("res://view/boost_sparks.gd")
 const EngineSmoke = preload("res://view/engine_smoke.gd")
 const CoachShield = preload("res://view/coach_shield.gd")
+const PICKUPS := ["repair", "boost", "ticket", "shield", "spring", "shock_absorber", "snowflake", "ghost", "bumper"]
 var _props := Props.new()
 var _pack := Node3D.new()
 var _motor: MeshInstance3D
@@ -113,7 +114,7 @@ func _impact(run, hit: Dictionary) -> void:
 	var p: float = age / hit.duration
 	if p < 0.0 or p >= 1.0:
 		return
-	var moving: bool = hit.type in ["repair", "boost", "ticket", "shield"]
+	var moving: bool = hit.type in PICKUPS
 	var z: float = run.road_z if moving else hit.z
 	var x: float = run.road_x(z) + run.lane_x * run.LANE_WIDTH if moving else hit.x
 	var yaw: float = run.world_heading if moving else hit.yaw
@@ -135,8 +136,9 @@ func _impact(run, hit: Dictionary) -> void:
 				Vector3(1.0 + 0.11 * crush, 1.0 - 0.29 * crush, depth), 1.0 - smoothstep(0.57, 1.0, p))
 		"oil":
 			_water(p)
-		"repair", "boost", "ticket", "shield":
-			_pickup(p, hit.type in ["repair", "shield"])
+		_:
+			if moving:
+				_pickup(p, hit.type in ["repair", "shield", "bumper", "shock_absorber"])
 
 func _water(p: float) -> void:
 	var spread := 1.0 - (1.0 - p) * (1.0 - p)
