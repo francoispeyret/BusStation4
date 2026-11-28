@@ -1,6 +1,9 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, skip_vertex_transform;
 
+uniform bool exhaust = false;
+uniform float opacity = 1.0;
+
 varying float age;
 varying float seed;
 
@@ -19,7 +22,7 @@ float noise_2d(vec2 p) {
 void vertex() {
 	age = INSTANCE_CUSTOM.r;
 	seed = INSTANCE_CUSTOM.g;
-	float size = mix(0.48, 2.6, age) * mix(0.82, 1.18, seed);
+	float size = mix(exhaust ? 0.51 : 0.48, exhaust ? 1.80 : 2.6, age) * mix(0.82, 1.18, seed);
 	// Le centre reste dans le monde ; seule la silhouette se tourne vers la caméra.
 	VERTEX = MODELVIEW_MATRIX[3].xyz + vec3(VERTEX.xy * size, 0.0);
 }
@@ -32,5 +35,5 @@ void fragment() {
 	float density = 1.0 - smoothstep(0.45, 0.90, edge);
 	float light = clamp(0.78 * cloud - 0.2 * p.y + 0.16 * age, 0.0, 1.0);
 	ALBEDO = mix(vec3(0.045, 0.042, 0.041), vec3(0.26, 0.25, 0.24), light);
-	ALPHA = density * 0.85 * (1.0 - smoothstep(0.36, 1.0, age));
+	ALPHA = density * (exhaust ? 0.67 : 0.85) * opacity * (1.0 - smoothstep(0.36, 1.0, age));
 }

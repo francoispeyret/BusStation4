@@ -2,6 +2,7 @@ extends Node3D
 ## Modèles articulés, caméra et éclairage de la scène arcade.
 const MODELS := preload("res://view/arcade_meshes.res")
 const Daylight := preload("res://view/daylight.gd")
+const EngineSmoke := preload("res://view/engine_smoke.gd")
 const StormRain := preload("res://view/storm_rain.gd")
 const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
@@ -22,6 +23,8 @@ var _trailer_sequence := -1
 var shadow_axles := Vector4.ZERO
 var lamps: Array[SpotLight3D] = []
 var paints: Dictionary = {}
+var _decorative_paint: ShaderMaterial
+var _exhaust := EngineSmoke.new(true)
 var opacity := 1.0
 var _requested := "alpin"
 var _displayed_alpha := 1.0
@@ -32,6 +35,7 @@ var reduced_motion := false
 func _ready() -> void:
 	add_child(daylight)
 	add_child(coach)
+	add_child(_exhaust)
 	add_child(camera)
 	add_child(rain)
 	camera.current = true
@@ -58,6 +62,7 @@ func _mount(id: String) -> void:
 	_trailer_sequence = -1
 	lamps.clear()
 	paints.clear()
+	_decorative_paint = null
 	for spec: Dictionary in MODELS.get_meta("fleet"):
 		if spec.id == id:
 			model = spec
@@ -101,6 +106,12 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	part.mesh = MODELS.get_item_mesh(MODELS.find_item_by_name(key))
 	for i in part.mesh.get_surface_count():
 		var source: StandardMaterial3D = part.mesh.surface_get_material(i)
+		if source.has_meta("decorative_light"):
+			if not _decorative_paint:
+				_decorative_paint = ShaderMaterial.new()
+				_decorative_paint.shader = preload("res://view/coach_lights.gdshader")
+			part.set_surface_override_material(i, _decorative_paint)
+			continue
 		if not paints.has(source):
 			var paint: StandardMaterial3D = source.duplicate()
 			# La même variante opaque à alpha=1 sert aussi au fondu et au clignotement.
@@ -136,9 +147,17 @@ func render_run(run, showroom := false) -> void:
 		paint.albedo_color.a = opacity
 		if paint.emission_enabled:
 			paint.emission_energy_multiplier = night * opacity
+	if _decorative_paint:
+		var hue := fposmod(run.time * 0.12, 1.0) if model.get("animatedNeon", false) and not reduced_motion else 0.0
+		_decorative_paint.set_shader_parameter("hue_shift", hue)
+		_decorative_paint.set_shader_parameter("opacity", opacity)
 	for lamp in lamps:
 		lamp.light_energy = 4.0 * night * opacity
 	_pose(run)
+	if model.has("exhausts") or _exhaust.visible:
+		var exhaust_mount: Node3D = trailer_body if trailer_body else coach
+		_exhaust.render_run(run, global_transform.affine_inverse() * exhaust_mount.global_transform,
+			model, reduced_motion, _displayed_alpha)
 	_framed_run = run
 	_frame()
 	rain.sample(camera, run.time, daylight.storm, reduced_motion)
