@@ -17,7 +17,7 @@ func _initialize() -> void:
 	_test_hotdogs()
 	_test_barrage()
 	if not _failed:
-		print("Boss vérifié au tour %d : six secondes de protection, salves, crash et reprise de la course." % BOSS_LAP)
+		print("Boss vérifié au tour %d : approche, dialogue, tirs d’une voie, salves et reprise de la course." % BOSS_LAP)
 	quit(1 if _failed else 0)
 
 
@@ -51,6 +51,11 @@ func _place_marker() -> void:
 	_run._add_object(0.0, 0.8, "boss_bicycle")
 
 
+func _start_combat() -> void:
+	_drive_for(Taxi.ENTRANCE_SECONDS + FRAME, 0.0)
+	_run.continue_boss_dialogue()
+
+
 func _test_scheduled_arrival() -> void:
 	for seed_value in [19, 27, 41]:
 		_run.start(seed_value)
@@ -79,18 +84,32 @@ func _test_road_and_victory() -> void:
 		"L'entrée en Grande ville déclenche le combat avec dix points de vie.")
 	if _run.boss == null:
 		return
-	_check(_run.boss.entrance_progress == 0.0 and _run.objects.is_empty(),
+	_check(_run.phase == "boss_intro" and _run.boss.entrance_progress < 0.01 and _run.objects.is_empty(),
 		"L'arrivée commence sur une chaussée libre.")
-	_drive_for(Taxi.LAUGH_AT + FRAME, 0.0)
-	_check(_events.count("boss_laugh") == 1 and _run.boss.entrance_progress < 1.0
+	var starting_z := _run.road_z
+	_drive_for(Taxi.ENTRANCE_DRIFT_AT - 0.10, 0.0)
+	_check(_run.road_z > starting_z and not _events.has("boss_drift") and _run.objects.is_empty(),
+		"Le bus continue de rouler pendant l'approche silencieuse.")
+	_drive_for(Taxi.LAUGH_AT - Taxi.ENTRANCE_DRIFT_AT + 0.20, 0.0)
+	_check(_events.count("boss_drift") == 1 and _events.count("boss_laugh") == 1
+		and _run.boss.entrance_progress < 1.0
 		and _run.boss.projectiles.is_empty(), "Le rire accompagne le drift avant les premiers tirs.")
 	_drive_for(Taxi.ENTRANCE_SECONDS - Taxi.LAUGH_AT, 0.0)
+	var dialogue_start := _run.time
+	var dialogue_z := _run.road_z
+	_run.step(0.2, 1.0, true)
+	_check(_run.phase == "boss_dialogue" and _run.time == dialogue_start and _run.road_z == dialogue_z
+		and _run.speed == 0.0 and _run.boss.projectiles.is_empty() and _run.objects.is_empty(),
+		"Le dialogue suspend la conduite et les attaques jusqu'à la confirmation.")
+	_run.continue_boss_dialogue()
+	_check(_run.phase == "driving", "La confirmation rend les commandes au joueur.")
 	_check(_run.traffic.is_empty() and _run.objects.any(func(object): return object.type == "boss_bicycle"),
 		"Les premières marques apparaissent après avoir dégagé le trafic.")
 	_check(_run.biome_for_lap(BOSS_LAP + 18) == "city", "Le rendu anticipe une ville continue.")
 	_run.road_z = Run.Road.stop_z(BOSS_LAP) - 50.0
 	_check(not _run.can_request_stop(), "La course ne quitte pas le combat pour un arrêt.")
 	_run.road_z = Run.Road.z_for_lap(BOSS_LAP + 1) - 0.10
+	_run.speed = 48.0
 	_drive_for(FRAME, 0.0)
 	_check(_run.lap == BOSS_LAP + 1 and _run.biome == "city" and _run.biome_for_lap(BOSS_LAP + 1) == "city",
 		"Le tour suivant prolonge la ville.")
@@ -173,9 +192,14 @@ func _test_hotdogs() -> void:
 	_begin()
 	if _run.boss == null:
 		return
-	_drive_for(Taxi.ENTRANCE_SECONDS + FRAME, 0.0)
+	_start_combat()
 	_run.objects.clear()
 	_run.boss._next_mark = INF
+	var test_hotdog := {"lane": 0.0, "z": 0.0, "height": 1.0}
+	_run.lane_x = 0.68
+	_check(_run.boss._touches_bus(test_hotdog, _run), "Un hot-dog couvre le bord de sa voie.")
+	_run.lane_x = 1.0
+	_check(not _run.boss._touches_bus(test_hotdog, _run), "Le milieu de la voie voisine reste sûr.")
 	_drive_for(2.3, 0.0)
 	_check(is_zero_approx(_run.boss.lane), "Le taxi géant reste centré sur la chaussée.")
 	_check(_run.boss.attack_warning > 0.0 and absf(_run.boss.target_lane) < 0.01,
@@ -198,7 +222,7 @@ func _test_hotdogs() -> void:
 
 func _protected_attack(seed_value: int) -> Array[float]:
 	_begin(seed_value)
-	_drive_for(Taxi.ENTRANCE_SECONDS + FRAME, 0.0)
+	_start_combat()
 	_run.objects.clear()
 	_run.boss._next_mark = INF
 	_place_marker()
@@ -226,7 +250,7 @@ func _protected_attack(seed_value: int) -> Array[float]:
 			"Un signal annonce les cibles de la salve avant son départ.")
 		var avoidable := false
 		for lane: float in [-2.0, -1.0, 0.0, 1.0, 2.0]:
-			avoidable = avoidable or lanes.all(func(target: float): return absf(target - lane) > 0.65)
+			avoidable = avoidable or lanes.all(func(target: float): return absf(target - lane) > 0.85)
 		_check(avoidable, "Au moins une voie permet d'éviter la salve.")
 	return lanes
 

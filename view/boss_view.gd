@@ -2,7 +2,7 @@ extends Node3D
 
 const Models := preload("res://view/boss_models.gd")
 const Road := preload("res://arcade/road.gd")
-const RoadItems := preload("res://view/road_item_models.gd")
+const CoachShield := preload("res://view/coach_shield.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const CrashSet := preload("res://view/boss_crash.gd")
@@ -134,7 +134,9 @@ class BossActor extends Node3D:
 
 class TaxiActor extends BossActor:
 	const TAXI_SCALE := Vector3(6.887, 3.15, 1.9)
-	const SHIELD_SCALE := 2.65
+	const SHIELD_SCALE := Vector3(8.4, 5.0, 2.5)
+	const ENTRANCE_START_Z := 156.0
+	const DRIFT_START_Z := 51.0
 	const TOWER_OFFSET := 17.5
 	const GAS_INTERVAL := 0.18
 	const GAS_LIFETIME := 0.64
@@ -149,7 +151,8 @@ class TaxiActor extends BossActor:
 	const SKID_SAMPLES := ceili(SKID_SECONDS / SKID_INTERVAL)
 
 	var _taxi := Models.taxi()
-	var _shield := MeshInstance3D.new()
+	var _shield: MeshInstance3D
+	var _shield_paint: StandardMaterial3D
 	var _gas := MultiMeshInstance3D.new()
 	var _skid := MultiMeshInstance3D.new()
 	var _tire_marks := MultiMeshInstance3D.new()
@@ -163,9 +166,9 @@ class TaxiActor extends BossActor:
 		name = "NewYorkTaxi"
 		add_child(_taxi)
 		Shadows.attach_to_prop(_taxi)
+		_shield = CoachShield.make_panel()
 		_shield.name = "TaxiShield"
-		_shield.mesh = RoadItems.model("shield")
-		_shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_shield_paint = _shield.material_override as StandardMaterial3D
 		_shield.hide()
 		add_child(_shield)
 		_make_gas()
@@ -183,7 +186,7 @@ class TaxiActor extends BossActor:
 		_set_taxi_pose(pose)
 		_render_skid(run, boss, camera, reduced_motion)
 		_render_gas(run.time, run.time - boss.last_hit_at, true)
-		_render_shield(run, boss, camera)
+		_render_shield(run, boss, camera, reduced_motion)
 		_render_warning(run, boss, camera, reduced_motion)
 
 	func _flash_hit(hit_at: float) -> void:
@@ -197,14 +200,16 @@ class TaxiActor extends BossActor:
 	func _clear_hit_flash() -> void:
 		Models.set_taxi_flash(_taxi, false)
 
-	func _render_shield(run, boss, camera: Camera3D) -> void:
+	func _render_shield(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 		_shield.visible = boss.invulnerability > 0.0
 		if not _shield.visible:
 			return
 		var pose := road_pose(run.road_z, boss.lane, boss.z - Taxi.SHIELD_REAR_OFFSET, Taxi.SHIELD_HEIGHT, camera)
-		pose.basis *= Basis(Vector3.RIGHT, -0.19) * Basis.from_scale(Vector3.ONE * SHIELD_SCALE)
-		pose.origin -= pose.basis * _shield.mesh.get_aabb().get_center()
+		# Les bandes et le dôme sont ceux du bouclier du bus, orientés vers l'arrière.
+		pose.basis *= Basis(Vector3.UP, PI) * Basis.from_scale(SHIELD_SCALE)
+		pose.origin -= pose.basis * CoachShield.CENTRE
 		_shield.transform = pose
+		_shield_paint.albedo_color.a = 1.0 if reduced_motion else 0.94 + 0.06 * cos((run.time - boss.last_hit_at) * TAU)
 
 	func _render_warning(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 		_warning.visible = boss.attack_warning > 0.0
@@ -227,28 +232,36 @@ class TaxiActor extends BossActor:
 
 	static func _entry_pose(road_z: float, taxi_z: float, progress: float, camera: Camera3D,
 			reduced_motion: bool, trail_z := 0.0) -> Transform3D:
-		var rush := smoothstep(0.0, 0.89, progress)
-		var drift := smoothstep(0.24, 0.94, progress)
-		var overshoot := sin(PI * smoothstep(0.53, 1.0, progress))
-		var lane := lerpf(-0.85, 0.0, drift) + 0.30 * overshoot
-		var z := lerpf(83.0, taxi_z, rush) - overshoot * 8.5 + trail_z
+		var elapsed := progress * Taxi.ENTRANCE_SECONDS
+		var approach := minf(elapsed / Taxi.ENTRANCE_DRIFT_AT, 1.0)
+		var drift := _drift_fraction(elapsed)
+		var coasting := 1.0 - pow(1.0 - drift, 2.6)
+		var swing := sin(PI * smoothstep(0.0, 1.0, drift))
+		var lane := -0.74 * swing * swing
+		var z := lerpf(ENTRANCE_START_Z, DRIFT_START_Z, approach) + (taxi_z - DRIFT_START_Z) * coasting + trail_z
 		var pose := road_pose(road_z, lane, z, 0.0, camera)
-		var swing := sin(PI * drift)
 		var movement := 0.48 if reduced_motion else 1.0
-		var lean := Basis.from_euler(Vector3(0.0, (-1.02 * swing + 0.34 * overshoot) * movement,
-			-0.093 * swing * movement))
+		# Le taxi vient de face avant de se remettre dans le sens du bus.
+		var yaw := PI * (1.0 - smoothstep(0.0, 0.89, drift))
+		yaw -= 0.19 * sin(PI * smoothstep(0.68, 1.0, drift)) * movement
+		var lean := Basis.from_euler(Vector3(0.0, yaw, -0.10 * swing * movement))
 		return Transform3D(pose.basis * lean, pose.origin)
+
+	static func _drift_fraction(elapsed: float) -> float:
+		return clampf((elapsed - Taxi.ENTRANCE_DRIFT_AT) / (Taxi.ENTRANCE_SECONDS - Taxi.ENTRANCE_DRIFT_AT), 0.0, 1.0)
 
 	func _render_skid(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 		var t: float = boss.entrance_progress
+		var elapsed := t * Taxi.ENTRANCE_SECONDS
 		var count := 0
 		var marks := 0
-		if t > 0.32 and t < 1.0:
+		if elapsed > Taxi.ENTRANCE_DRIFT_AT and t < 1.0:
 			var pace: float = run.speed / 3.6
 			for i in SKID_SAMPLES:
 				var age := i * SKID_INTERVAL
 				var source := t - age / Taxi.ENTRANCE_SECONDS
-				var strength := smoothstep(0.36, 0.49, source) * (1.0 - smoothstep(0.70, 0.80, source))
+				var drift := _drift_fraction(source * Taxi.ENTRANCE_SECONDS)
+				var strength := smoothstep(0.025, 0.18, drift) * (1.0 - smoothstep(0.58, 0.77, drift))
 				if strength <= 0.01:
 					continue
 				var pose := _entry_pose(run.road_z, boss.z, source, camera, reduced_motion, -age * pace)
@@ -401,10 +414,10 @@ class TaxiActor extends BossActor:
 
 	func _add_reticle() -> void:
 		var reticle := Node3D.new()
-		for x: float in [-1.35, 1.35]:
+		for x: float in [-Road.LANE_WIDTH * 0.5, Road.LANE_WIDTH * 0.5]:
 			for z: float in [-1.62, 1.62]:
 				_warning_line(reticle, Vector3(x - signf(x) * 0.26, 0, z), 0.0)
-				_warning_line(reticle, Vector3(x, 0, z - signf(z) * 0.26), PI * 0.5)
+				_warning_line(reticle, Vector3(x - signf(x) * 0.0575, 0, z - signf(z) * 0.26), PI * 0.5)
 		_warning.add_child(reticle)
 
 	func _warning_line(reticle: Node3D, center: Vector3, angle: float) -> void:

@@ -6,12 +6,14 @@ const BIOME := "city"
 const BICYCLE := "boss_bicycle"
 const BIKE_SECONDS := 0.70
 const HOTDOG_SECONDS := 1.25
+const HOTDOG_HALF_WIDTH := Road.LANE_WIDTH * 0.5
 const ATTACK_INTERVAL := 5.20
 const WARNING_SECONDS := 0.82
 const RECOVERY_SECONDS := 6.0
 const BARRAGE_CHANCE := 0.72
-const ENTRANCE_SECONDS := 2.5
-const LAUGH_AT := 0.95
+const ENTRANCE_SECONDS := 6.6
+const ENTRANCE_DRIFT_AT := 4.35
+const LAUGH_AT := 4.75
 const CRASH_AT := 1.60
 const COLLAPSE_SECONDS := 3.0
 const SCREAM_AT := 0.72
@@ -30,7 +32,7 @@ var crash_z := 0.0
 var crash_start_z := 0.0
 var crash_progress := 0.0
 
-var _started_at := 0.0
+var _combat_started_at := 0.0
 var _next_attack := 0.0
 var _launch_at := -1.0
 var _next_mark := 0.0
@@ -44,10 +46,13 @@ var _last_hotdog_contact := -INF
 func _init() -> void:
 	id = "nyc_taxi"
 	title = "Taxi new-yorkais"
+	speaker = "Malik"
+	dialogue = "Moi, c’est Malik. Ce boulevard est à moi. Montre-moi ce que ton bus a dans le ventre !"
 	biome = BIOME
 	instruction = "Passe sur les vélos blancs"
 	max_health = 10
 	entrance_progress = 0.0
+	entrance_seconds = ENTRANCE_SECONDS
 	outro_seconds = CRASH_AT + COLLAPSE_SECONDS
 	z = TAXI_DISTANCE
 	pickup_footprints[BICYCLE] = Vector2(0.55, 0.90)
@@ -55,22 +60,26 @@ func _init() -> void:
 
 func begin(run) -> void:
 	super.begin(run)
-	_started_at = run.time
 	_attack_rng.seed = run.course_seed ^ 0x7a5849
+
+
+func advance_entrance(run, previous: float, elapsed: float) -> void:
+	super.advance_entrance(run, previous, elapsed)
+	if previous < ENTRANCE_DRIFT_AT and elapsed >= ENTRANCE_DRIFT_AT:
+		run._event("boss_drift")
+	if previous < LAUGH_AT and elapsed >= LAUGH_AT:
+		run._event("boss_laugh")
+
+
+func begin_combat(run) -> void:
+	_combat_started_at = run.time
+	_next_attack = run.time + 2.2
+	_next_mark = run.road_z + 51.0
 
 
 func advance(run, dt: float) -> void:
 	super.advance(run, dt)
-	var age: float = run.time - _started_at
-	if entrance_progress < 1.0:
-		if age - dt < LAUGH_AT and age >= LAUGH_AT:
-			run._event("boss_laugh")
-		entrance_progress = minf(1.0, age / ENTRANCE_SECONDS)
-		if entrance_progress < 1.0:
-			return
-		_next_attack = run.time + 2.2
-		_next_mark = run.road_z + 51.0
-	z = TAXI_DISTANCE + 2.0 * sin((age - ENTRANCE_SECONDS) * 0.57)
+	z = TAXI_DISTANCE + 2.0 * sin((run.time - _combat_started_at) * 0.57)
 	_advance_projectiles(run)
 	if active and run.health > 0.0:
 		_advance_attack(run)
@@ -105,7 +114,7 @@ func replaces_scenery(kind: String, offset: float, absolute_z: float) -> bool:
 
 
 func fill_road(run) -> void:
-	if entrance_progress < 1.0:
+	if run.phase != "driving":
 		return
 	while _next_mark - run.road_z < OBJECTS_AHEAD:
 		var mark_lane: float = MARK_LANES[_wave % MARK_LANES.size()]
@@ -212,4 +221,4 @@ func _touches_bus(shot: Dictionary, run) -> bool:
 	var road_angle := atan(Road.road_slope(ahead))
 	var dx: float = Road.road_x(ahead) - Road.road_x(run.road_z) + (shot.lane - run.lane_x) * Road.LANE_WIDTH
 	return run._touches(dx * cos(road_angle) - shot.z * sin(road_angle),
-		dx * sin(road_angle) + shot.z * cos(road_angle), run.world_heading - road_angle, 0.36, 0.46)
+		dx * sin(road_angle) + shot.z * cos(road_angle), run.world_heading - road_angle, HOTDOG_HALF_WIDTH, 0.46)

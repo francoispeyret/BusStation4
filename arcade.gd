@@ -51,6 +51,8 @@ func _ready() -> void:
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
 	%Primary.pressed.connect(_on_primary)
 	%Pause.pressed.connect(_pause)
+	%BossDialogue.voice_tick.connect($Audio.effect.bind("boss_dialogue_voice"))
+	%BossDialogue.confirmed.connect(_continue_boss_dialogue)
 	%EndRun.pressed.connect(_request_finish)
 	%Home.pressed.connect(_home)
 	%Previous.pressed.connect(_select_coach.bind(-1))
@@ -152,6 +154,9 @@ func _input(event: InputEvent) -> void:
 	if not event.is_action_pressed("toggle_pause") or _dialog_open():
 		return
 	if screen in [Screen.DRIVING, Screen.BENCHMARK]:
+		if screen == Screen.DRIVING and run.phase == "boss_dialogue" \
+				and event is InputEventKey and event.keycode == KEY_SPACE:
+			return
 		_pause()
 	elif screen in [Screen.PAUSED, Screen.BENCH_PAUSED]:
 		if event is InputEventKey and event.keycode == KEY_SPACE:
@@ -160,6 +165,13 @@ func _input(event: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+func _continue_boss_dialogue() -> void:
+	if screen != Screen.DRIVING or run.phase != "boss_dialogue":
+		return
+	run.continue_boss_dialogue()
+	%DriverControls.set_driving(run.phase == "driving")
+	_refresh_hud(run, 0.0)
 
 func _dialog_open() -> bool:
 	return %CreditsDialog.visible or %BenchmarkDialog.visible or %UpdateDialog.visible or %CabinetOptions.is_dialog_open()
@@ -210,6 +222,7 @@ func _results() -> void:
 
 func _show_menu(title: String, summary: String, action: String) -> void:
 	%HUD.hide()
+	%BossDialogue.hide()
 	%DriverControls.set_driving(false)
 	%HomeTitle.visible = screen == Screen.HOME
 	%HomeVersion.visible = screen == Screen.HOME
@@ -284,6 +297,11 @@ func _refresh_hud(state, dt: float) -> void:
 	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], state.period]
 	%NoticePanel.visible = screen == Screen.DRIVING and %Notice.visible
 	%BossPanel.show_encounter(state.boss if screen == Screen.DRIVING and state.phase == "driving" else null)
+	if screen == Screen.DRIVING:
+		%BossDialogue.show_encounter(state.boss if state.phase == "boss_dialogue" else null, %CabinetOptions.reduced_motion)
+		%BossDialogue.advance(dt)
+	else:
+		%BossDialogue.hide()
 	var status := ""
 	if screen == Screen.DRIVING and state.can_request_stop():
 		var side := "gauche" if state.stop_side(state.lap) < 0 else "droite"

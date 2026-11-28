@@ -405,14 +405,25 @@ func _test_exhaust(stage: Stage) -> void:
 
 func _test_boss_audio(sound: Audio) -> void:
 	var run := Run.new()
+	var frame := 1.0 / 60.0
 	run.start(41)
 	sound.start_run()
 	run.event_happened.connect(sound.effect.unbind(1))
 	run.road_z = Run.Road.z_for_lap(Run.TAXI_BOSS_LAP) - 0.1
-	run.step(1.0 / 60.0, 0.0, false)
+	run.step(frame, 0.0, false)
 	var track := sound.boss_music.stream as AudioStreamOggVorbis
-	_check(sound.boss_music.playing and track != null and track.loop and track.get_length() > 60.0,
-		"L'introduction lance la musique rétro en boucle.")
+	_check(not sound.boss_music.playing and track != null and track.loop and track.get_length() > 79.0,
+		"L'approche du taxi ne déclenche pas encore la nouvelle musique.")
+	for i in 246:
+		run.step(frame, 0.0, false)
+	_check(not sound.boss_music.playing, "La musique attend la manœuvre du taxi.")
+	for i in 42:
+		run.step(frame, 0.0, false)
+	_check(sound.boss_music.playing, "Le drift lance la nouvelle musique rétro en boucle.")
+	var voice: AudioStreamWAV = sound._samples["boss_dialogue_voice"]
+	_check(not voice.data.is_empty() and voice.get_length() < 0.12, "Le dialogue utilise un son bref de voix 8-bit.")
+	sound.effect("boss_dialogue_voice")
+	_check(sound._voice_syllable == 1, "La hauteur de la voix varie à chaque groupe de lettres.")
 	for kind in ["boss_laugh", "boss_scream", "boss_crash", "boss_explosion"]:
 		var wav: AudioStreamWAV = sound._samples[kind]
 		_check(not wav.data.is_empty() and wav.get_length() > 0.5, "Son de cinématique chargé pour " + kind)
@@ -426,11 +437,13 @@ func _test_boss_audio(sound: Audio) -> void:
 	sound.update_run(run, false, 1.0)
 	_check(not sound.boss_music.playing, "La musique de combat s'arrête en quittant la rencontre.")
 
-	var frame := 1.0 / 60.0
 	run.start(41)
 	sound.start_run()
 	run.road_z = Run.Road.z_for_lap(Run.TAXI_BOSS_LAP) - 0.1
 	run.step(frame, 0.0, false)
+	for i in 400:
+		run.step(frame, 0.0, false)
+	run.continue_boss_dialogue()
 	var duration: float = run.boss.outro_seconds
 	run.boss.health = 1
 	run.boss._take_hit(run, 0.0)

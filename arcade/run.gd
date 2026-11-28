@@ -9,7 +9,9 @@ const Traffic = preload("res://arcade/traffic.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const TAXI_BOSS_LAP := 2
 const BOSS_SCHEDULE := {TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd")}
+const BOSS_APPROACH_SPEED := 42.0
 const BOSS_OUTRO_SPEED := 78.0
+const CINEMATIC_PHASES := ["stopping", "crashing", "boss_intro", "boss_dialogue", "boss_outro"]
 const LANE_WIDTH := Road.LANE_WIDTH
 const MAX_HEALTH := 3.0
 const BUS_HALF_WIDTH := 1.16
@@ -135,6 +137,7 @@ var _lap_biomes: Array[String] = ["hills"]
 var _phase_time := 0.0
 var _stop_speed := 0.0
 var _stop_rpm := 0
+var _boss_entry_lane := 0.0
 var _brake_held := false
 var _service_path := Curve2D.new()
 var _service_from_z := 0.0
@@ -295,7 +298,7 @@ func set_route(ids: Array) -> void:
 	_lap_biomes.assign(ids if not ids.is_empty() else ["hills"])
 	if boss != null:
 		boss = null
-		if phase == "boss_outro":
+		if phase in ["boss_intro", "boss_dialogue", "boss_outro"]:
 			phase = "driving"
 			stop_progress = 0.0
 			release_controls()
@@ -307,7 +310,7 @@ func set_route(ids: Array) -> void:
 
 func release_controls() -> void:
 	_input = 0.0
-	braking = phase in ["stopping", "pulling_in", "boarding", "boss_outro"]
+	braking = phase in ["stopping", "pulling_in", "boarding", "boss_intro", "boss_dialogue", "boss_outro"]
 
 
 func end_run() -> void:
@@ -331,7 +334,7 @@ func end_run() -> void:
 
 
 func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0) -> void:
-	if finished or dt <= 0.0 or not is_finite(dt):
+	if finished or phase == "boss_dialogue" or dt <= 0.0 or not is_finite(dt):
 		return
 	var remaining := dt
 	if brake_pressed and not _brake_held and can_request_stop():
@@ -344,11 +347,11 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 		var intro_step := minf(remaining, INTRO_SECONDS - _phase_time)
 		_advance_intro(intro_step)
 		remaining -= intro_step
-	if phase not in ["stopping", "crashing", "boss_outro"]:
+	if phase not in CINEMATIC_PHASES:
 		remaining = minf(remaining, 0.2)
 	var target_speed_rate := TARGET_SPEED_RATE * clampf(speed_input, -1.0, 1.0) if is_finite(speed_input) else 0.0
 	# Les contacts doivent être vérifiés au moins tous les mètres, y compris à 300 km/h.
-	while remaining > 0.00001 and phase not in ["stopping", "crashing", "boss_outro"]:
+	while remaining > 0.00001 and phase not in CINEMATIC_PHASES:
 		var seconds_per_metre := 3.6 / maxf(speed, 1.0)
 		var interval := minf(remaining, minf(1.0 / 40.0, seconds_per_metre))
 		var previous_z := road_z
@@ -370,6 +373,8 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 		_advance_stop(dt_stop)
 		finished = _phase_time >= OUTRO_SECONDS
 		_traffic.advance(self, dt_stop, road_z - previous_z, false)
+	elif phase == "boss_intro":
+		_advance_boss_intro(minf(remaining, 0.2))
 	elif phase == "boss_outro":
 		_advance_stop(minf(remaining, boss.outro_seconds - _phase_time))
 		_update_lap()
@@ -674,7 +679,61 @@ func _begin_boss(definition: Script) -> void:
 	traffic.clear()
 	snowplow.clear()
 	sequence += 1
+	if boss.entrance_seconds > 0.0:
+		phase = "boss_intro"
+		_phase_time = 0.0
+		_boss_entry_lane = lane_x
+		speed = minf(speed, 100.0)
+		_stop_speed = speed
+		boost = 0.0
+		rocket_remaining = 0.0
+		rocket_grace = 0.0
+		slip = 0.0
+		steer = 0.0
+		release_controls()
 	_event("boss_started")
+	if boss.entrance_seconds <= 0.0:
+		_finish_boss_intro()
+
+
+func _advance_boss_intro(dt: float) -> void:
+	var previous := _phase_time
+	_phase_time = minf(previous + dt, boss.entrance_seconds)
+	var elapsed := _phase_time - previous
+	_advance_clock(elapsed)
+	_advance_jump(elapsed)
+	var progress := _phase_time / boss.entrance_seconds
+	var previous_speed := speed
+	var cruise := lerpf(_stop_speed, minf(_stop_speed, BOSS_APPROACH_SPEED), smoothstep(0.0, 0.16, progress))
+	speed = cruise * (1.0 - smoothstep(0.42, 1.0, progress))
+	rpm = roundi(850 + speed * 28)
+	gear = mini(6, 1 + floori(speed / 21.0))
+	var path := (previous_speed + speed) * 0.5 * elapsed / 3.6
+	_roll_along_road(path, elapsed)
+	lane_x = lerpf(_boss_entry_lane, 0.0, smoothstep(0.0, 0.75, progress))
+	_update_wheel_contact()
+	distance += path
+	_update_lap()
+	score = floori(distance) + _bonus
+	boss.advance_entrance(self, previous, _phase_time)
+	if _phase_time >= boss.entrance_seconds:
+		_finish_boss_intro()
+
+
+func _finish_boss_intro() -> void:
+	phase = "boss_dialogue"
+	if boss.dialogue.is_empty():
+		continue_boss_dialogue()
+
+
+func continue_boss_dialogue() -> void:
+	if phase != "boss_dialogue":
+		return
+	phase = "driving"
+	_phase_time = 0.0
+	release_controls()
+	boss.begin_combat(self)
+	_fill_road()
 
 
 func _begin_boss_outro() -> void:

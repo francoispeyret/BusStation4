@@ -11,7 +11,7 @@ const OUTLINE: Array[Vector3] = [
 ]
 const RIM := Color(0.65, 1.0, 0.96, 0.97)
 
-var _panel := MeshInstance3D.new()
+var _panel: MeshInstance3D
 var _burst := Node3D.new()
 var _shards: Array[MeshInstance3D] = []
 var _shard_centres := PackedVector3Array()
@@ -19,31 +19,41 @@ var _shard_paint := _glass_paint()
 
 
 func _ready() -> void:
-	var whole := SurfaceTool.new()
-	whole.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_panel = make_panel()
 	for i in OUTLINE.size():
 		var a := OUTLINE[i]
 		var b := OUTLINE[(i + 1) % OUTLINE.size()]
-		var tint := Color(0.20, 0.86, 0.89, 0.28 + 0.10 * (i % 2))
-		_sector(whole, CENTRE, a, b, tint)
 		var centre := (CENTRE + a + b) / 3.0
 		_shard_centres.append(centre)
 		var piece := SurfaceTool.new()
 		piece.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_sector(piece, CENTRE - centre, a - centre, b - centre, tint)
+		_sector(piece, CENTRE - centre, a - centre, b - centre, _tint(i))
 		var shard := MeshInstance3D.new()
 		shard.mesh = piece.commit()
 		shard.material_override = _shard_paint
 		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_burst.add_child(shard)
 		_shards.append(shard)
-	_panel.mesh = whole.commit()
-	_panel.material_override = _glass_paint()
-	_panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_panel)
 	add_child(_burst)
 	_panel.hide()
 	_burst.hide()
+
+
+static func make_panel() -> MeshInstance3D:
+	var whole := SurfaceTool.new()
+	whole.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in OUTLINE.size():
+		_sector(whole, CENTRE, OUTLINE[i], OUTLINE[(i + 1) % OUTLINE.size()], _tint(i))
+	var panel := MeshInstance3D.new()
+	panel.mesh = whole.commit()
+	panel.material_override = _glass_paint()
+	panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return panel
+
+
+static func _tint(index: int) -> Color:
+	return Color(0.20, 0.86, 0.89, 0.28 + 0.10 * (index % 2))
 
 
 func render_run(run, coach: Node3D, model: Dictionary, reduced_motion: bool) -> void:

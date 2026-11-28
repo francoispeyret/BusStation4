@@ -7,13 +7,14 @@ const RAMP = preload("res://audio/ramp-boing.wav")
 const SPRING = preload("res://audio/spring-boing.wav")
 const AIR_BRAKE = preload("res://audio/air-brake.wav")
 const SHIELD_BREAK = preload("res://audio/shield-break.wav")
-const BOSS_TRACK = preload("res://audio/boss/taxi-battle.ogg")
+const BOSS_TRACK = preload("res://audio/boss/taxi-battle-epic.ogg")
 const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
 const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
 const BOSS_EXPLOSION = preload("res://audio/boss/taxi-explosion.wav")
 const Chimes = preload("res://audio/arcade_chimes.gd")
 const MASTER_GAIN := 0.45
 const BOSS_MUSIC_GAIN := 0.34
+const BOSS_VOICE_PITCHES := [1.0, 0.86, 0.96, 1.08, 0.89, 1.02, 0.83]
 
 var motor := AudioStreamPlayer.new()
 var rocket := AudioStreamPlayer.new()
@@ -22,6 +23,7 @@ var _tones := AudioStreamPlayer.new()
 var boss_music := AudioStreamPlayer.new()
 var _samples: Dictionary
 var _boss_music_gain := 0.0
+var _voice_syllable := 0
 var _previous_speed := 48.0
 var _motor_gain := 0.0
 var _sample_time := -1.0
@@ -76,6 +78,8 @@ func play_cue(stream: AudioStream) -> void:
 
 func effect(kind: String) -> void:
 	if kind == "boss_started":
+		_voice_syllable = 0
+	if kind == "boss_drift":
 		_boss_music_gain = 0.0
 		boss_music.volume_db = -80.0
 		boss_music.play()
@@ -104,6 +108,9 @@ func effect(kind: String) -> void:
 			"boss_barrage":
 				gain_db = 1.0
 				pitch = 0.82
+			"boss_dialogue_voice":
+				pitch = BOSS_VOICE_PITCHES[_voice_syllable]
+				_voice_syllable = (_voice_syllable + 1) % BOSS_VOICE_PITCHES.size()
 		playback.play_stream(_samples[kind], 0.0, gain_db, pitch)
 
 func set_suspended(suspended: bool) -> void:
@@ -159,10 +166,15 @@ func update_run(run, braking: bool, dt: float) -> void:
 func _mix_boss_track(run, dt: float) -> void:
 	var target := 0.0
 	if run.boss != null:
-		if run.phase == "driving" and run.boss.active:
-			target = BOSS_MUSIC_GAIN if run.boss.entrance_progress >= 1.0 else BOSS_MUSIC_GAIN * 0.65
-		elif run.phase == "boss_outro":
-			target = BOSS_MUSIC_GAIN * 0.37 * (1.0 - run.boss.exit_progress)
+		match run.phase:
+			"boss_intro":
+				target = BOSS_MUSIC_GAIN * 0.82
+			"boss_dialogue":
+				target = BOSS_MUSIC_GAIN * 0.38
+			"driving":
+				target = BOSS_MUSIC_GAIN
+			"boss_outro":
+				target = BOSS_MUSIC_GAIN * 0.37 * (1.0 - run.boss.exit_progress)
 	_boss_music_gain = move_toward(_boss_music_gain, target, 0.60 * dt)
 	boss_music.volume_db = linear_to_db(maxf(0.0001, MASTER_GAIN * _boss_music_gain))
 	if is_zero_approx(_boss_music_gain) and target == 0.0:

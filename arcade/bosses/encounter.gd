@@ -3,12 +3,15 @@ extends RefCounted
 
 var id: String
 var title: String
+var speaker := ""
+var dialogue := ""
 var biome: String
 var instruction: String
 var max_health: int
 var health: int
 var active := true
 var entrance_progress := 1.0
+var entrance_seconds := 0.0
 var exit_progress := 0.0
 var outro_seconds := 0.0
 var outro_focus := Vector3.ZERO
@@ -29,6 +32,14 @@ var _vulnerable_at := 0.0
 
 func begin(_run) -> void:
 	health = max_health
+
+
+func advance_entrance(_run, _previous: float, elapsed: float) -> void:
+	entrance_progress = clampf(elapsed / entrance_seconds, 0.0, 1.0)
+
+
+func begin_combat(_run) -> void:
+	pass
 
 
 func advance(run, _dt: float) -> void:

@@ -1,0 +1,82 @@
+extends HBoxContainer
+
+signal voice_tick
+signal confirmed
+
+const CHARACTERS_PER_SECOND := 47.0
+const LETTERS_PER_VOICE_TICK := 3
+const PORTRAITS := {"nyc_taxi": preload("res://assets/taxi-boss-portrait.png")}
+
+@onready var _portrait: TextureRect = $PortraitCard/Portrait
+@onready var _name_label: Label = $Speech/Contents/Name
+@onready var _message: Label = $Speech/Contents/Message
+@onready var _continue_button: Button = $Speech/Contents/Continue
+
+var _speaker_id := 0
+var _reveal_progress := 0.0
+var _letters_since_voice_tick := 0
+
+
+func _ready() -> void:
+	_continue_button.pressed.connect(_on_continue)
+
+
+func show_encounter(boss, reduced_motion: bool) -> void:
+	if boss == null:
+		hide()
+		_speaker_id = 0
+		return
+	var speaker_id: int = boss.get_instance_id()
+	if speaker_id != _speaker_id:
+		_speaker_id = speaker_id
+		_name_label.text = boss.speaker if not boss.speaker.is_empty() else boss.title
+		_portrait.texture = PORTRAITS.get(boss.id)
+		_portrait.get_parent().visible = _portrait.texture != null
+		$Speech/Tail.visible = _portrait.texture != null
+		_message.text = boss.dialogue
+		_message.visible_characters = 0
+		_reveal_progress = 0.0
+		_letters_since_voice_tick = LETTERS_PER_VOICE_TICK - 1
+		_continue_button.text = "Afficher le texte"
+	if reduced_motion or _message.text.is_empty():
+		_reveal_all()
+	if not visible:
+		show()
+		_continue_button.grab_focus()
+
+
+func advance(dt: float) -> void:
+	if not is_visible_in_tree() or dt <= 0.0 or _finished_typing():
+		return
+	_reveal_progress += dt * CHARACTERS_PER_SECOND
+	var next_character := mini(_message.text.length(), floori(_reveal_progress))
+	var speak := false
+	for index in range(_message.visible_characters, next_character):
+		var glyph := _message.text[index]
+		if glyph.to_upper() == glyph.to_lower():
+			continue
+		_letters_since_voice_tick += 1
+		if _letters_since_voice_tick >= LETTERS_PER_VOICE_TICK:
+			_letters_since_voice_tick = 0
+			speak = true
+	_message.visible_characters = next_character
+	if speak:
+		voice_tick.emit()
+	if _finished_typing():
+		_reveal_all()
+
+
+func _finished_typing() -> bool:
+	return _message.visible_characters >= _message.text.length()
+
+
+func _reveal_all() -> void:
+	_message.visible_characters = _message.text.length()
+	_continue_button.text = "Continuer"
+
+
+func _on_continue() -> void:
+	if _finished_typing():
+		confirmed.emit()
+	else:
+		_reveal_all()

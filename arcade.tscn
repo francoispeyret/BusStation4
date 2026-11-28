@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://ui/cabinet_options.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://ui/driver_controls.tscn" id="8"]
 [ext_resource type="Script" path="res://ui/boss_hud.gd" id="boss_hud"]
+[ext_resource type="PackedScene" path="res://ui/boss_dialogue.tscn" id="boss_dialogue"]
 [ext_resource type="PackedScene" path="res://ui/update_dialog.tscn" id="update_dialog"]
 [ext_resource type="PackedScene" path="res://ui/dialog_heading.tscn" id="heading"]
 
@@ -279,6 +280,9 @@ theme_override_colors/font_outline_color = Color(0.04, 0.08, 0.1, 0.76)
 theme_override_constants/outline_size = 3
 horizontal_alignment = 2
 vertical_alignment = 1
+
+[node name="BossDialogue" parent="UI/Screen/HUD" instance=ExtResource("boss_dialogue")]
+unique_name_in_owner = true
 
 [node name="Menu" type="Control" parent="UI/Screen"]
 unique_name_in_owner = true
