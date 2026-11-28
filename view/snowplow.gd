@@ -6,7 +6,9 @@ const Biomes := preload("res://view/biomes/terrain.gd")
 const THROW_SECONDS := 0.66
 const BLADE_LEAD := 5.65
 const BLADE_ANGLE := 0.26
+const BODY_WIDTH := 2.0 * Road.LANE_WIDTH
 const REAR_BUMPER_Z := 4.48
+const WHEEL_HUB_WIDTH := 0.94
 const FLIGHT_CLIMB := 135.0
 const FLIGHT_DRIFT := 18.0
 const BEACON_TURNS_PER_SECOND := 1.4
@@ -26,24 +28,25 @@ func _ready() -> void:
 	var red := _emissive("#f23827", 0.85)
 	var dome := _emissive("#ff8619", 0.68)
 	var lens := _emissive("#ffdd48", 2.0)
-	_box(Vector3(0, 1.12, 0.28), Vector3(7.6, 0.72, 8.26), steel)
-	_box(Vector3(0, 2.48, 1.53), Vector3(8.36, 2.35, 5.18), orange)
-	_box(Vector3(0, 3.69, 1.53), Vector3(8.50, 0.16, 5.30), yellow)
-	_box(Vector3(0, 2.51, 4.16), Vector3(8.47, 1.63, 0.18), yellow)
-	_box(Vector3(0, 1.24, REAR_BUMPER_Z), Vector3(9.10, 0.50, 0.48), steel)
-	_box(Vector3(0, 2.91, -2.41), Vector3(5.22, 3.85, 2.87), orange)
-	_box(Vector3(0, 3.89, -3.86), Vector3(4.75, 1.21, 0.05), glass)
+	_box(Vector3(0, 1.12, 0.28), Vector3(BODY_WIDTH - 0.85, 0.72, 8.26), steel)
+	_box(Vector3(0, 2.48, 1.53), Vector3(BODY_WIDTH - 0.14, 2.35, 5.18), orange)
+	_box(Vector3(0, 3.69, 1.53), Vector3(BODY_WIDTH, 0.16, 5.30), yellow)
+	_box(Vector3(0, 2.51, 4.16), Vector3(BODY_WIDTH - 0.03, 1.63, 0.18), yellow)
+	_box(Vector3(0, 1.24, REAR_BUMPER_Z), Vector3(BODY_WIDTH, 0.50, 0.48), steel)
+	_box(Vector3(0, 2.91, -2.41), Vector3(BODY_WIDTH - 0.06, 3.85, 2.87), orange)
+	_box(Vector3(0, 3.89, -3.86), Vector3(BODY_WIDTH - 0.55, 1.21, 0.05), glass)
 	_box(Vector3(0, 0.73, -4.50), Vector3(2.95, 0.50, 2.32), steel)
+	var half_body_width := 0.5 * BODY_WIDTH
 	var wing_width := Road.ROAD_HALF_WIDTH / cos(BLADE_ANGLE)
 	for side: float in [-1.0, 1.0]:
-		_box(Vector3(side * 2.62, 3.84, -2.65), Vector3(0.05, 1.12, 1.97), glass)
-		_box(Vector3(side * 1.96, 2.04, -3.87), Vector3(0.61, 0.40, 0.08), white)
-		_box(Vector3(side * 3.78, 1.28, 4.74), Vector3(0.78, 0.30, 0.07), red)
-		for x: float in [0.98, 1.95, 2.92]:
+		_box(Vector3(side * (half_body_width - 0.02), 3.84, -2.65), Vector3(0.04, 1.12, 1.97), glass)
+		_box(Vector3(side * (half_body_width - 0.64), 2.04, -3.87), Vector3(0.61, 0.40, 0.08), white)
+		_box(Vector3(side * (half_body_width - 0.62), 1.28, 4.74), Vector3(0.78, 0.30, 0.07), red)
+		for x: float in [0.82, 1.64, 2.46]:
 			_box(Vector3(side * x, 2.50, 4.26), Vector3(0.35, 1.61, 0.035), rubber).rotation.z = side * 0.67
 		for z: float in [-2.80, 1.38, 3.39]:
-			_wheel(Vector3(side * 4.26, 0.92, z), rubber, steel)
-		_beacon(Vector3(side * 2.06, 5.12, -2.31), dome, lens, rubber)
+			_wheel(Vector3(side * (half_body_width - 0.5 * WHEEL_HUB_WIDTH), 0.92, z), rubber, steel)
+		_beacon(Vector3(side * (half_body_width - 0.86), 5.12, -2.31), dome, lens, rubber)
 		var wing := Node3D.new()
 		wing.position.z = -BLADE_LEAD
 		wing.rotation.y = -side * BLADE_ANGLE
@@ -178,7 +181,7 @@ func _wheel(center: Vector3, tire: Material, hub: Material) -> void:
 	var cap := mesh.duplicate() as CylinderMesh
 	cap.top_radius = 0.46
 	cap.bottom_radius = 0.46
-	cap.height = 0.94
+	cap.height = WHEEL_HUB_WIDTH
 	_part(cap, center, hub).rotation.z = PI * 0.5
 
 
