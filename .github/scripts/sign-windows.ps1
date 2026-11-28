@@ -34,8 +34,6 @@ try {
             throw "Signature ou horodatage invalide pour $($binary.Name) ($($signature.Status))."
         }
     }
-    [IO.Directory]::CreateDirectory("$env:GITHUB_WORKSPACE/build/release") | Out-Null
-    [IO.Compression.ZipFile]::CreateFromDirectory($inputDirectory, "$env:GITHUB_WORKSPACE/build/release/BusStation4-windows-x86_64.zip")
 } finally {
     Remove-Item -LiteralPath $temp -Recurse -Force
 }

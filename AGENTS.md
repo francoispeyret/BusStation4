@@ -153,10 +153,14 @@ Pour Windows, le workflow utilise SSL.com eSigner et CodeSignTool. Un particulie
 
 Une fois les secrets renseignés, lancer le workflow sur `main` avec `verify_only` décoché. Windows contrôle la signature Authenticode et son horodatage, puis démarre le jeu extrait du ZIP. macOS signe l’application avec le runtime renforcé, attend l’acceptation d’Apple, agrafe le ticket et contrôle avec Gatekeeper la copie extraite du ZIP final. Ce lancement manuel permet de télécharger les trois archives dans l’artefact **BusStation4**.
 
-Pour publier, pousser un nouveau tag `vMAJEUR.MINEUR.CORRECTIF` correspondant à `config/version` dans `project.godot`. Le workflow crée la release après validation des trois plateformes et joint leurs archives et le manifeste `SHA256SUMS`. La signature de chaque archive distribuée est obligatoire. Pour une release limitée à Linux et macOS, ajouter la ligne `Release-Platforms: linux,macos` en dernier paragraphe du message du commit tagué. Le workflow continue de tester Windows et publie uniquement les deux archives demandées avec leurs empreintes.
+Pour publier, pousser un nouveau tag `vMAJEUR.MINEUR.CORRECTIF` correspondant à `config/version` dans `project.godot`. Le workflow crée la release après validation des trois plateformes et joint les archives et le manifeste `SHA256SUMS`. Par défaut, Windows exige une signature Authenticode horodatée. Le dernier paragraphe du message du commit tagué permet de choisir une autre distribution.
 
-Pour vérifier l’attestation de provenance GitHub de l’archive Linux téléchargée, utiliser GitHub CLI.
+- `Release-Platforms: linux,macos,windows-unsigned` publie aussi le ZIP Windows portable sans signature Authenticode. Le workflow démarre son exécutable sur Windows, vérifie que la mise à jour intégrée refuse l’archive et indique la procédure d’installation manuelle dans les notes de release.
+- `Release-Platforms: linux,macos` teste Windows et distribue les archives Linux et macOS.
+
+Pour vérifier l’attestation de provenance GitHub d’une archive Linux ou Windows téléchargée, utiliser GitHub CLI.
 
 ```sh
 gh attestation verify BusStation4-linux-x86_64.tar.gz --repo francoispeyret/BusStation4
+gh attestation verify BusStation4-windows-x86_64.zip --repo francoispeyret/BusStation4
 ```

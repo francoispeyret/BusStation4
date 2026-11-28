@@ -1,4 +1,4 @@
-﻿param([string]$ReleaseArchive)
+﻿param([string]$ReleaseArchive, [switch]$UnsignedRelease)
 
 # Test natif en dossiers temporaires. Le Node officiel du runner a une signature horodatée.
 $ErrorActionPreference = 'Stop'
@@ -87,9 +87,14 @@ try {
     if ($ReleaseArchive) {
         $env:NODE_OPTIONS = $oldNodeOptions
         $package = (Resolve-Path -LiteralPath $ReleaseArchive).Path
-        [IO.Compression.ZipFile]::ExtractToDirectory($package, "$root\reference")
-        $reference = (Get-FileHash -LiteralPath "$root\reference\BusStation4.exe").Hash
-        Test-Install 'release' $package (Get-FileHash -LiteralPath $package).Hash $reference 'installée' $true $true
+        $packageHash = (Get-FileHash -LiteralPath $package).Hash
+        if ($UnsignedRelease) {
+            Test-Install 'release' $package $packageHash $original 'signature' $false $false
+        } else {
+            [IO.Compression.ZipFile]::ExtractToDirectory($package, "$root\reference")
+            $reference = (Get-FileHash -LiteralPath "$root\reference\BusStation4.exe").Hash
+            Test-Install 'release' $package $packageHash $reference 'installée' $true $true
+        }
     }
     Write-Host 'Mise à jour Windows, restauration et conservation des sauvegardes vérifiées.'
 } finally {
