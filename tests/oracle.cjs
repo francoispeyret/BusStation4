@@ -28,7 +28,7 @@ for (const [oldRule, newRule] of [
         let target = (state.flat ? cruise * 0.70 : cruise) + (state.boost ? turbo.speedBonus : 0);
         if (state.braking) target = Math.min(34, target);
         target *= 1 - state.shoulderContact * (1 - SHOULDER_SPEED_FACTOR);`,
-  `      state.targetSpeed = clamp(state.targetSpeed + state.speedInput * 20 * dt, 0, 90);
+  `      state.targetSpeed = clamp(state.targetSpeed + state.speedInput * 40 * dt, 0, 90);
       if (powered) {
         const change = ROCKET_ACCELERATION * dt;
         state.speed += clamp(ROCKET_SPEED - state.speed, -change, change);

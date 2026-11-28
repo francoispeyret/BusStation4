@@ -411,7 +411,7 @@ func _check_scene() -> void:
 	_check(arcade.run.phase == "driving" and arcade.run.distance < 1, "Départ sans mètres cinématiques au score")
 	_key(KEY_LEFT, true)
 	_key(KEY_DOWN, true)
-	for tick in 60:
+	for tick in 30:
 		arcade._physics_process(1.0 / 60.0)
 	_key(KEY_LEFT, false)
 	_key(KEY_DOWN, false)

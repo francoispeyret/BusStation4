@@ -169,7 +169,9 @@ func _test_cruise_speed() -> void:
 	var run := Run.new()
 	run.start(27)
 	_check(run.target_speed == 70.0 and run.speed == 70.0, "Une partie démarre à 70 km/h")
-	_step_on_clear_road(run, 120, 1.0)
+	_step_on_clear_road(run, 30, 1.0)
+	_check(is_equal_approx(run.target_speed, 90.0), "La consigne passe de 70 à 90 km/h en une demi-seconde")
+	_step_on_clear_road(run, 90, 1.0)
 	_check(run.target_speed == 90.0 and run.speed == 90.0, "La consigne et la vitesse plafonnent à 90 km/h")
 	for hearts in [3.0, 2.75, 2.0, 1.0, 0.25]:
 		run.distance = 3000.0
@@ -179,7 +181,7 @@ func _test_cruise_speed() -> void:
 		run.speed = 89.9
 		_step_on_clear_road(run, 1)
 		_check(run.speed == 90.0, "Consigne tenue sur l’accotement avec %.2f cœurs et un pneu crevé" % hearts)
-	_step_on_clear_road(run, 60, -1.0)
+	_step_on_clear_road(run, 30, -1.0)
 	_check(is_equal_approx(run.target_speed, 70.0) and is_equal_approx(run.speed, 70.0),
 		"Un appui prolongé abaisse la consigne et ralentit le bus")
 	_step_on_clear_road(run, 60, 0.0, true)
@@ -201,10 +203,10 @@ func _test_powered_speed() -> void:
 		run.start(27)
 		run.set(power, 1.25 if power == "boost" else 400.0)
 		_step_on_clear_road(run, 60, -1.0, true)
-		_check(run.speed > 90.0 and is_equal_approx(run.target_speed, 50.0),
+		_check(run.speed > 90.0 and is_equal_approx(run.target_speed, 30.0),
 			"Le bonus %s accélère pendant que le joueur réduit sa consigne" % power)
 		_step_on_clear_road(run, 600)
-		_check(run.get(power) == 0.0 and is_equal_approx(run.speed, 50.0),
+		_check(run.get(power) == 0.0 and is_equal_approx(run.speed, 30.0),
 			"Le bus retrouve sa consigne après le bonus %s" % power)
 
 
