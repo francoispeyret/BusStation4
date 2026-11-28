@@ -196,6 +196,8 @@ func _test_scene() -> void:
 	run.event_happened.disconnect(scene._on_event)
 	run.start(27)
 	run.objects.clear()
+	run._next_wave = INF
+	run._traffic._next_spawn = INF
 	_collect(run, "bumper")
 	_collect(run, "spring")
 	var road := scene.get_node("Road")
@@ -217,6 +219,29 @@ func _test_scene() -> void:
 	road.render_run(run)
 	_check(road._visible_props.has(barrier.id) and road._visible_props[barrier.id].position.y > 0.0,
 		"La vue met en l’air l’objet dégagé par le chasse-neige")
+	var snowplow: Snowplow = road._snowplow
+	var beacon: SpotLight3D = snowplow._beacons.front() if snowplow._beacons.size() == 2 else null
+	var initial_beacon_angle := beacon.rotation.y if beacon else 0.0
+	for frame in 13:
+		run.step(0.2, 0.0, false)
+	road.render_run(run)
+	var before_takeoff := snowplow.position
+	_check(snowplow.visible and beacon != null and beacon.light_energy > 0.0
+		and not is_equal_approx(beacon.rotation.y, initial_beacon_angle), "Les deux projecteurs du chasse-neige tournent en course")
+	for frame in 3:
+		run.step(0.2, 0.0, false)
+	road.render_run(run)
+	_check(snowplow.visible and snowplow.position.y > before_takeoff.y and snowplow.position.z < before_takeoff.z,
+		"Le chasse-neige continue vers l’avant et s’élève après les 150 m")
+	run.road_z = run.snowplow.end_z + 1.0
+	for frame in 3:
+		run.step(0.2, 0.0, false)
+	road.render_run(run)
+	_check(snowplow.visible and not run.snowplow.is_empty(), "Dépasser la zone dégagée laisse le chasse-neige finir son vol")
+	for frame in 3:
+		run.step(0.2, 0.0, false)
+	road.render_run(run)
+	_check(not snowplow.visible and run.snowplow.is_empty(), "Le chasse-neige est retiré après son envol")
 	root.remove_child(scene)
 	scene.free()
 

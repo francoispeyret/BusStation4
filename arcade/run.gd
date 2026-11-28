@@ -38,7 +38,7 @@ const SHIELD_BREAK_SECONDS := 0.62
 const SNOWPLOW_METRES := 150.0
 const SNOWPLOW_SPEED_KMH := 180.0
 const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
-const SNOWPLOW_DEBRIS_SECONDS := 1.0
+const SNOWPLOW_FLIGHT_SECONDS := 1.55
 const BASE_COMBO_TENTHS := 10
 const SHOULDER_COMBO_METRES := 10.0
 const LANES := [-1, 0, 1]
@@ -393,7 +393,8 @@ func _take_damage(hearts: float) -> void:
 func _advance_clock(dt: float) -> void:
 	time += dt
 	hit = maxf(0.0, hit - dt)
-	if not snowplow.is_empty() and road_z > snowplow.end_z and time >= snowplow.start + snowplow.duration + SNOWPLOW_DEBRIS_SECONDS:
+	if not snowplow.is_empty() and road_z > snowplow.end_z \
+		and time >= snowplow.start + snowplow.duration + SNOWPLOW_FLIGHT_SECONDS:
 		snowplow.clear()
 	for i in range(impacts.size() - 1, -1, -1):
 		if time >= impacts[i].start + impacts[i].duration:
