@@ -9,10 +9,12 @@ const FACE := Color("#14262ced")
 const MARK := Color("#d3dcd8")
 const INK := Color("#fff8e8")
 const AMBER := Color("#ffce74")
+const TARGET_YELLOW := Color("#ffeb3b")
 const ROCKET_FACE := Color("#842432")
 const ROCKET_RED := Color("#ff796a")
 
 var _speed := 0
+var _target_speed := -1
 var _rocket_active := false
 var _rocket_time := 0.0
 var _flames := FlameViewport.new()
@@ -28,14 +30,16 @@ func _ready() -> void:
 	_fire_image.visible = _rocket_active
 	add_child(_fire_image)
 
-func set_speed(kmh: float, rocket_active := false, dt := 0.0, reduced_motion := false) -> void:
+func set_speed(kmh: float, rocket_active := false, dt := 0.0, reduced_motion := false, target_kmh := -1.0) -> void:
 	var reading := clampi(roundi(kmh), 0, MAX_KMH)
+	var target := clampi(roundi(target_kmh), -1, MAX_KMH)
 	var elapsed := 0.0
 	if rocket_active and _rocket_active and not reduced_motion:
 		elapsed = _rocket_time + dt
-	if reading == _speed and rocket_active == _rocket_active and elapsed == _rocket_time:
+	if reading == _speed and target == _target_speed and rocket_active == _rocket_active and elapsed == _rocket_time:
 		return
 	_speed = reading
+	_target_speed = target
 	_rocket_active = rocket_active
 	_fire_image.visible = rocket_active
 	_rocket_time = elapsed
@@ -69,6 +73,15 @@ func _draw() -> void:
 		draw_line(direction * (44.0 if major else 49.0), direction * 52.0, MARK, 2.0 if major else 1.0, true)
 		if major:
 			_draw_centered(font, str(value), direction * 63.0, 11, INK)
+
+	if _target_speed >= 0:
+		var direction := Vector2.from_angle(_angle(_target_speed))
+		var tangent := direction.orthogonal()
+		draw_colored_polygon(PackedVector2Array([
+			direction * 68.0,
+			direction * 75.0 + tangent * 5.5,
+			direction * 75.0 - tangent * 5.5,
+		]), TARGET_YELLOW)
 
 	var needle := Vector2.from_angle(speed_angle)
 	draw_line(-needle * 6.0, needle * 46.0, accent, 3.0, true)

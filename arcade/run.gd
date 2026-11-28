@@ -8,7 +8,6 @@ const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
 const LANE_WIDTH := Road.LANE_WIDTH
 const MAX_HEALTH := 3.0
-const CRUISE_PENALTY_PER_HEART := 0.05
 const BUS_HALF_WIDTH := 1.16
 const BUS_HALF_LENGTH := 2.54
 const WHEELBASE := 3.09
@@ -17,7 +16,9 @@ const TIRE_WIDTH := 0.29
 const MAX_HEADING := 0.54
 const INTRO_SECONDS := 3.2
 const LAUNCH_WAIT := 0.65
-const LAUNCH_SPEED := 48.0
+const INITIAL_TARGET_SPEED := 70.0
+const MAX_TARGET_SPEED := 90.0
+const TARGET_SPEED_RATE := 20.0
 const BRAKE_SECONDS := 3.0
 const OUTRO_SECONDS := 4.5
 const CRASH_SECONDS := 3.0
@@ -26,9 +27,9 @@ const STOP_REQUEST_FAR := 120.0
 const STOP_REQUEST_NEAR := 20.0
 const STOP_REJOIN_METRES := 22.0
 const STOP_REJOIN_SECONDS := 3.2
-const RAMP_KICK := 12.0
 const SPRING_JUMP_SCALE := 2.0
 const SHOCK_JUMP_SCALE := 0.25
+const BOOST_SPEED := 129.0
 const ROCKET_SPEED := 300.0
 const DEFAULT_RADAR_LIMIT := 65
 const RADAR_LIMITS := [40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90]
@@ -71,9 +72,10 @@ var shoulder_contact := 0.0
 var rear_wheels: Array[Dictionary] = [{"side": -1.0}, {"side": 1.0}]
 var impacts: Array[Dictionary] = []
 var hit := 0.0
-var speed := 48.0
-var gear := 3
-var rpm := 2200
+var speed := INITIAL_TARGET_SPEED
+var target_speed := INITIAL_TARGET_SPEED
+var gear := 4
+var rpm := 2810
 var distance := 0.0
 var time := 0.0
 var health := MAX_HEALTH
@@ -144,7 +146,6 @@ var _bonus := 0
 var _shoulder_metres := 0.0
 var _input := 0.0
 var _slide_direction := 1.0
-var _jump_entry_speed := 0.0
 var _jump_progress := 0.0
 var _jump_rate := 0.0
 var _jump_peak := 0.0
@@ -190,14 +191,15 @@ func start(seed_value: int, cinematic := false) -> void:
 	crash_entry_height = 0.0
 	_traffic.reset(course_seed)
 	_phase_time = 0.0
-	road_z = -LAUNCH_SPEED * (INTRO_SECONDS - LAUNCH_WAIT) / 7.2 if cinematic else 0.0
+	target_speed = INITIAL_TARGET_SPEED
+	road_z = -target_speed * (INTRO_SECONDS - LAUNCH_WAIT) / 7.2 if cinematic else 0.0
 	lane_x = 0.0
 	world_heading = atan(road_slope(road_z))
 	heading = 0.0
 	steer = 0.0
-	speed = 0.0 if cinematic else LAUNCH_SPEED
-	gear = 1 if cinematic else 3
-	rpm = 850 if cinematic else 2200
+	speed = 0.0 if cinematic else target_speed
+	gear = 1 + floori(speed / 21.0)
+	rpm = roundi(850 + speed * 28)
 	braking = false
 	_brake_held = false
 	served_stop_lap = 0
@@ -301,7 +303,7 @@ func end_run() -> void:
 	_clear_active_bonus()
 
 
-func step(dt: float, steer_input: float, brake_pressed: bool) -> void:
+func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0) -> void:
 	if finished or dt <= 0.0 or not is_finite(dt):
 		return
 	var remaining := dt
@@ -317,6 +319,7 @@ func step(dt: float, steer_input: float, brake_pressed: bool) -> void:
 		remaining -= intro_step
 	if phase not in ["stopping", "crashing"]:
 		remaining = minf(remaining, 0.2)
+	var target_speed_rate := TARGET_SPEED_RATE * clampf(speed_input, -1.0, 1.0) if is_finite(speed_input) else 0.0
 	# Les contacts doivent être vérifiés au moins tous les mètres, y compris à 300 km/h.
 	while remaining > 0.00001 and phase not in ["stopping", "crashing"]:
 		var seconds_per_metre := 3.6 / maxf(speed, 1.0)
@@ -326,6 +329,7 @@ func step(dt: float, steer_input: float, brake_pressed: bool) -> void:
 		if driving:
 			if rocket_remaining > 0.0:
 				interval = minf(interval, rocket_remaining * seconds_per_metre)
+			target_speed = clampf(target_speed + target_speed_rate * interval, 0.0, MAX_TARGET_SPEED)
 			_advance(interval)
 		else:
 			interval = minf(interval, _service_duration - _phase_time)
@@ -401,8 +405,8 @@ func _advance_intro(dt: float) -> void:
 	_phase_time += dt
 	intro_progress = minf(1.0, _phase_time / INTRO_SECONDS)
 	var previous_speed := speed
-	speed = LAUNCH_SPEED * smoothstep(LAUNCH_WAIT, INTRO_SECONDS, _phase_time)
-	gear = mini(3, 1 + floori(speed / 21.0))
+	speed = target_speed * smoothstep(LAUNCH_WAIT, INTRO_SECONDS, _phase_time)
+	gear = 1 + floori(speed / 21.0)
 	rpm = roundi(850 + speed * 28)
 	_roll_along_road((previous_speed + speed) * 0.5 * dt / 3.6, dt)
 	if intro_progress == 1.0:
@@ -563,8 +567,6 @@ func _advance(dt: float) -> void:
 		if rocket_remaining < 1e-8:
 			rocket_remaining = 0.0
 			rocket_grace = 2.0
-			if jump_height > 0.0:
-				_jump_entry_speed = speed
 	_advance_jump(dt)
 	_update_wheel_contact()
 	_apply_shoulder_penalty(path)
@@ -601,19 +603,12 @@ func _update_course(travel: float) -> void:
 
 func _update_speed(dt: float, powered: bool) -> void:
 	if powered:
-		speed = move_toward(speed, 34.0 if braking else ROCKET_SPEED, (200.0 if braking else 55.0) * dt)
-	elif jump_height > 0.0:
-		speed = maxf(_jump_entry_speed, speed - RAMP_KICK * dt / (0.35 * _jump_scale))
+		speed = move_toward(speed, ROCKET_SPEED, 55.0 * dt)
+	elif boost > 0.0:
+		speed = move_toward(speed, maxf(speed, BOOST_SPEED), 36.0 * dt)
 	else:
-		var cruise := minf(114.0, 78.0 + distance * 0.012)
-		cruise *= 1.0 - (MAX_HEALTH - health) * CRUISE_PENALTY_PER_HEART
-		var target := cruise + (39.0 if boost > 0.0 else 0.0)
-		if braking:
-			target = minf(34.0, target)
-		target *= 1.0 - shoulder_contact * (1.0 - 0.62)
-		var rate := 36.0 if boost > 0.0 else 13.0
-		if speed > target:
-			rate = 62.0 + 1.5 * maxf(0.0, speed - 165.0)
+		var target := minf(34.0, target_speed) if braking else target_speed
+		var rate := 62.0 + 1.5 * maxf(0.0, speed - 165.0) if speed > target else 13.0
 		speed = move_toward(speed, target, rate * dt)
 
 
@@ -996,13 +991,11 @@ func _take_off() -> void:
 		_jump_scale = SPRING_JUMP_SCALE
 	elif has_shock_absorber:
 		_jump_scale = SHOCK_JUMP_SCALE
-	_jump_entry_speed = speed
 	_jump_long = not has_shock_absorber and speed >= 72.0
 	var momentum := clampf((speed - 30.0) / 115.0, 0.0, 1.0)
 	_jump_rate = 1.0 / ((0.60 + 0.68 * momentum) * _jump_scale)
 	_jump_peak = (1.75 + 2.9 * momentum) * _jump_scale
 	jump_height = 0.45 * _jump_scale
-	speed = minf(ROCKET_SPEED, speed + RAMP_KICK)
 	_update_wheel_contact()
 	_reward("spring_jump" if has_spring else "jump", 200 if has_spring else 100)
 
@@ -1034,7 +1027,6 @@ func _advance_jump(dt: float) -> void:
 func _reset_jump() -> void:
 	jump_height = 0.0
 	spin_angle = 0.0
-	_jump_entry_speed = 0.0
 	_jump_progress = 0.0
 	_jump_rate = 0.0
 	_jump_peak = 0.0

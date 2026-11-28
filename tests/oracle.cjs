@@ -4,8 +4,8 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const gameRuntime = require('../../tests/game-runtime.cjs');
 
-// Adapter les collisions et la croisière dans le moteur BS3 pour que ses sous-pas
-// repartent de la vitesse et du nombre de cœurs prévus par les règles de BS4.
+// Adapter les collisions et le régulateur dans le moteur BS3 pour comparer les
+// trajectoires, les contacts et le score avec les règles de BS4.
 const drivePath = require.resolve('../../dist/drive.js');
 let drive = fs.readFileSync(drivePath, 'utf8');
 for (const [oldRule, newRule] of [
@@ -13,7 +13,28 @@ for (const [oldRule, newRule] of [
   ['state.health = Math.max(0, state.health - 1);\n      state.boost = 0;',
     'state.health = Math.max(0, state.health - 0.25);'],
   ["state.speed = Math.max(28, state.speed * (type === 'barrier' ? 0.52 : 0.68));", ''],
-  ['(state.flat ? cruise * 0.70 : cruise)', 'cruise * (0.85 + 0.05 * state.health)'],
+  ['const LAUNCH_SPEED = 48;', 'const LAUNCH_SPEED = 70;'],
+  ['gear: 3, rpm: 2200, braking: false', 'gear: 4, rpm: 2810, braking: false, targetSpeed: 70, speedInput: 0'],
+  ['Math.min(3, window.BusHandling.gearAt(state.speed))', 'window.BusHandling.gearAt(state.speed)'],
+  ['      state.speed = Math.min(ROCKET_SPEED, state.speed + RAMP_KICK_KMH);\n', ''],
+  [`      if (powered) {
+        const target = state.braking ? 34 : ROCKET_SPEED;
+        const change = (state.braking ? ROCKET_BRAKING : ROCKET_ACCELERATION) * dt;
+        state.speed += clamp(target - state.speed, -change, change);
+      } else if (state.jump) {
+        state.speed = Math.max(state.jump.entrySpeed, state.speed - RAMP_KICK_KMH * dt / RAMP_KICK_SECONDS);
+      } else {
+        const cruise = Math.min(114, 78 + state.distance * 0.012);
+        let target = (state.flat ? cruise * 0.70 : cruise) + (state.boost ? turbo.speedBonus : 0);
+        if (state.braking) target = Math.min(34, target);
+        target *= 1 - state.shoulderContact * (1 - SHOULDER_SPEED_FACTOR);`,
+  `      state.targetSpeed = clamp(state.targetSpeed + state.speedInput * 20 * dt, 0, 90);
+      if (powered) {
+        const change = ROCKET_ACCELERATION * dt;
+        state.speed += clamp(ROCKET_SPEED - state.speed, -change, change);
+      } else {
+        const target = state.boost ? Math.max(state.speed, 129) :
+          state.braking ? Math.min(34, state.targetSpeed) : state.targetSpeed;`],
   ['onFinish = () => {} } = {})', 'onFinish = () => {}, onShoulderTravel = () => {} } = {})'],
   ['updateWheelContact(state);\n      const progress = routeProgressAt(state.roadZ);',
     'updateWheelContact(state);\n      if (state.shoulderContact > 0) onShoulderTravel(path);\n      const progress = routeProgressAt(state.roadZ);'],
@@ -25,10 +46,10 @@ const driveWithBS4Rules = new vm.Script(drive, {filename: drivePath});
 
 const cases = [
   {
-    name: 'Direction, freinage, quatre roues et accotements', seed: 27,
+    name: 'Direction, régulateur, freinage, quatre roues et accotements', seed: 27,
     actions: [
-      {objects: true}, {frames: 62, steer: -0.65}, {frames: 80, steer: -1},
-      {frames: 50, brake: true}, {frames: 85, steer: 1}, {frames: 95, steer: 0.22},
+      {objects: true}, {frames: 62, steer: -0.65, speed_input: 1}, {frames: 80, steer: -1, speed_input: 1},
+      {frames: 50, brake: true}, {frames: 85, steer: 1, speed_input: -1}, {frames: 95, steer: 0.22},
       {frames: 50}, {frames: 1, restart: true, objects: true},
     ],
   },
@@ -91,7 +112,7 @@ const cases = [
 function snapshot({state: s, events, scoring}, objects) {
   const state = {
     road_z: s.roadZ, lane_x: s.laneX, world_heading: s.worldHeading, heading: s.heading,
-    steer: s.steer, speed: s.speed, gear: s.gear, rpm: s.rpm, distance: s.distance,
+    steer: s.steer, speed: s.speed, target_speed: s.targetSpeed, gear: s.gear, rpm: s.rpm, distance: s.distance,
     shoulder_contact: s.shoulderContact, health: s.health,
     score: Math.floor(s.distance) + scoring.bonus, combo_tenths: scoring.tenths,
     flat: s.flat, slip: s.slip, boost: s.boost, rocket_remaining: s.rocketRemaining,
@@ -174,6 +195,7 @@ for (const scenario of cases) {
       if (action.ignore) for (const object of s.objects) object.passed = true;
       race.game.steer(action.steer ?? 0);
       race.game.brake(action.brake ?? false);
+      s.speedInput = action.speed_input ?? 0;
       // 15,625 ms est représentable en binaire aussi bien dans l'horloge JS que dans Godot.
       race.step(1000 / 64);
     }

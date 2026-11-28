@@ -36,6 +36,7 @@ func _arrange() -> void:
 	$Board/Center/Rail/Commands/Actions/Space.visible = not portrait
 	$Sound.position = Vector2(size.x - margin - $Sound.size.x, 8 if portrait else 22)
 	$Footer/Keys.offset_left = margin
+	$Footer/Keys.add_theme_constant_override("separation", 8 if portrait else 20)
 	$Footer/Utilities.offset_right = -margin + 12
 	_fit_board()
 	_place_fleet()

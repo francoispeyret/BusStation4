@@ -73,7 +73,7 @@ func _check_platform(lap: int, section: Section) -> void:
 				"Le quai, l'abri et les voyageurs se courbent comme la route")
 
 
-func _serve(lap: int, key: Key) -> void:
+func _serve(lap: int) -> void:
 	var z := Road.stop_z(lap)
 	_drive_to(z - (20.05 if lap == 1 else 70.0))
 	if failed:
@@ -100,7 +100,7 @@ func _serve(lap: int, key: Key) -> void:
 	var opposite_key := KEY_LEFT if side == 1 else KEY_RIGHT
 	var approach_combo := run.combo_tenths
 	_key(opposite_key, true)
-	_key(key, true)
+	_key(KEY_B, true)
 	arcade._physics_process(FRAME)
 	_check(run.phase == "pulling_in", "Le frein demande l’arrêt au tour %d" % lap)
 	_check(run.health == 0.25, "Le bus attend d’être à quai pour récupérer sa vie")
@@ -148,7 +148,7 @@ func _serve(lap: int, key: Key) -> void:
 			break
 		arcade._physics_process(FRAME)
 	_check(run.phase == "driving" and run.speed > 0 and run.road_z > z, "Retour à la conduite")
-	_key(key, false)
+	_key(KEY_B, false)
 	arcade._physics_process(FRAME)
 	_check(signf(run.steer) == -side, "La direction répond après le départ")
 	_key(opposite_key, false)
@@ -175,21 +175,21 @@ func _test() -> void:
 		counts[run.stop_passengers(lap)] = true
 	_check(sides.size() == 2 and sides.has(-1) and sides.has(1), "Arrêts sur les deux côtés")
 	_check(counts.size() == 3 and counts.has(1) and counts.has(2) and counts.has(3), "Groupes de un à trois voyageurs")
-	_serve(1, KEY_S)
+	_serve(1)
 	if not failed:
 		var skipped := Road.stop_z(2)
 		run.health = 1.75
 		_drive_to(skipped - 155)
-		_key(KEY_DOWN, true)
+		_key(KEY_B, true)
 		_drive_to(skipped + 3)
-		_key(KEY_DOWN, false)
+		_key(KEY_B, false)
 		arcade._physics_process(FRAME)
-		_key(KEY_DOWN, true)
+		_key(KEY_B, true)
 		arcade._physics_process(FRAME)
-		_key(KEY_DOWN, false)
+		_key(KEY_B, false)
 		_check(run.phase == "driving" and run.served_stop_lap == 1, "Frein maintenu trop tôt ou pressé après l’arrêt")
 		_check(run.health == 1.75, "Passer devant l’arrêt sans s’y garer ne restaure aucun cœur")
-		_serve(3, KEY_DOWN)
+		_serve(3)
 	_check(events == ["stop_arrived", "stop_departed", "stop_arrived", "stop_departed"],
 		"Une arrivée et un départ par desserte, aucun événement à l’arrêt ignoré")
 	arcade.queue_free()

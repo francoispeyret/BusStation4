@@ -166,17 +166,54 @@ func _test_road_hazards() -> void:
 
 
 func _test_cruise_speed() -> void:
+	var run := Run.new()
+	run.start(27)
+	_check(run.target_speed == 70.0 and run.speed == 70.0, "Une partie démarre à 70 km/h")
+	_step_on_clear_road(run, 120, 1.0)
+	_check(run.target_speed == 90.0 and run.speed == 90.0, "La consigne et la vitesse plafonnent à 90 km/h")
 	for hearts in [3.0, 2.75, 2.0, 1.0, 0.25]:
-		var run := Run.new()
-		run.start(27)
-		run.distance = 3000.0 # La vitesse de croisière atteint ici son plafond de 114 km/h.
+		run.distance = 3000.0
 		run.health = hearts
 		run.flat = true
-		var expected: float = 114.0 * (0.85 + 0.05 * hearts)
-		run.speed = expected - 0.1
-		run.step(FRAME, 0.0, false)
-		_check(is_equal_approx(run.speed, expected),
-			"Vitesse de croisière avec %.2f cœurs : %.3f km/h attendus" % [hearts, expected])
+		run.shoulder_contact = 1.0
+		run.speed = 89.9
+		_step_on_clear_road(run, 1)
+		_check(run.speed == 90.0, "Consigne tenue sur l’accotement avec %.2f cœurs et un pneu crevé" % hearts)
+	_step_on_clear_road(run, 60, -1.0)
+	_check(is_equal_approx(run.target_speed, 70.0) and is_equal_approx(run.speed, 70.0),
+		"Un appui prolongé abaisse la consigne et ralentit le bus")
+	_step_on_clear_road(run, 60, 0.0, true)
+	_check(is_equal_approx(run.target_speed, 70.0) and run.speed == 34.0,
+		"Le frein agit sur la vitesse et conserve la consigne")
+	_step_on_clear_road(run, 240, -1.0)
+	_check(run.target_speed == 0.0 and run.speed == 0.0, "La consigne minimale permet de s’immobiliser")
+	_step_on_clear_road(run, 1, 1.0)
+	_check(run.target_speed > 0.0 and run.speed > 0.0, "Une hausse de consigne fait repartir le bus")
+	run.start(27, true)
+	_check(run.target_speed == 70.0 and run.speed == 0.0, "Le départ cinématique réinitialise la consigne")
+	_step_on_clear_road(run, 193)
+	_check(run.phase == "driving" and run.speed == 70.0, "Le départ cinématique amène le bus à 70 km/h")
+
+
+func _test_powered_speed() -> void:
+	var run := Run.new()
+	for power: String in ["boost", "rocket_remaining"]:
+		run.start(27)
+		run.set(power, 1.25 if power == "boost" else 400.0)
+		_step_on_clear_road(run, 60, -1.0, true)
+		_check(run.speed > 90.0 and is_equal_approx(run.target_speed, 50.0),
+			"Le bonus %s accélère pendant que le joueur réduit sa consigne" % power)
+		_step_on_clear_road(run, 600)
+		_check(run.get(power) == 0.0 and is_equal_approx(run.speed, 50.0),
+			"Le bus retrouve sa consigne après le bonus %s" % power)
+
+
+func _step_on_clear_road(run: Run, frames: int, speed_input := 0.0, brake := false) -> void:
+	for frame in frames:
+		run.traffic.clear()
+		for object in run.objects:
+			object.passed = true
+		run.step(FRAME, 0.0, brake, speed_input)
 
 
 func _lane_point(run: Run, lane: float, z: float, camera: Camera3D) -> Vector3:
@@ -324,6 +361,7 @@ func _test() -> void:
 	_test_passing()
 	_test_road_hazards()
 	_test_cruise_speed()
+	_test_powered_speed()
 	var slow := _car_impact(30.0, 1, false, false)
 	var fast := _car_impact(130.0, -1, false, false)
 	var rocket := _car_impact(300.0, 1, true, false)
@@ -332,5 +370,5 @@ func _test() -> void:
 		"La projection croît avec la vitesse (%.2f, %.2f et %.2f m)" % [slow, fast, rocket])
 	await _test_scene()
 	if not failed:
-		print("Trafic, clignotants, accrochages, protection fusée, phares et fin de course vérifiés.")
+		print("Trafic, clignotants, régulateur, accrochages, protection fusée, phares et fin de course vérifiés.")
 	quit(int(failed))
