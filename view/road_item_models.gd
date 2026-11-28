@@ -5,6 +5,7 @@ const Run := preload("res://arcade/run.gd")
 const FONT := preload("res://assets/archivo-black.woff2")
 const KINDS := ["ticket", "shield", "radar", "rockfall"]
 const RADAR_PANEL_Y := 4.67
+const RADAR_STATUS_SURFACE := 2
 
 static var _models: Dictionary[String, ArrayMesh] = {}
 static var _box_mesh := BoxMesh.new()
@@ -12,21 +13,33 @@ static var _body_paint := _paint(false)
 static var _sign_paint := _paint(true)
 
 
-static func model(kind: String) -> Mesh:
+static func model(kind: String, object: Dictionary = {}) -> Mesh:
 	if kind not in KINDS:
 		return null
-	if _models.has(kind):
-		return _models[kind]
+	var key := kind
+	var lane_count := 1
+	var speed_limit := Run.DEFAULT_RADAR_LIMIT
+	if kind == "radar":
+		lane_count = int(object.get("lane_count", 1))
+		speed_limit = int(object.get("speed_limit", Run.DEFAULT_RADAR_LIMIT))
+		key = "radar_%d_%d" % [lane_count, speed_limit]
+	if _models.has(key):
+		return _models[key]
 	var body := _surface(_body_paint)
 	var signs := _surface(_sign_paint)
+	var status: SurfaceTool
 	match kind:
 		"ticket": _ticket(body, signs)
 		"shield": _shield(body, signs)
-		"radar": _radar(body, signs)
+		"radar":
+			status = _surface(_sign_paint)
+			_radar(body, signs, status, lane_count, speed_limit)
 		"rockfall": _rockfall(body, signs)
 	var mesh := body.commit()
 	signs.commit(mesh)
-	_models[kind] = mesh
+	if status:
+		status.commit(mesh)
+	_models[key] = mesh
 	return mesh
 
 
@@ -80,20 +93,22 @@ static func _shield(body: SurfaceTool, signs: SurfaceTool) -> void:
 	_box(signs, Vector3(0, 1.18, 0.183), Vector3(0.55, 0.12, 0.015), "#d7fff4")
 
 
-static func _radar(body: SurfaceTool, signs: SurfaceTool) -> void:
+static func _radar(body: SurfaceTool, signs: SurfaceTool, status: SurfaceTool, lane_count: int, speed_limit: int) -> void:
+	var half_width := Run.radar_half_width(lane_count)
+	var width := half_width * 2.0
 	for side: float in [-1.0, 1.0]:
-		var x: float = side * (Run.RADAR_HALF_WIDTH + 0.06)
+		var x := side * half_width
 		_box(body, Vector3(x, 0.13, 0), Vector3(0.42, 0.26, 0.78), "#475257")
 		_box(body, Vector3(x, 2.26, 0), Vector3(0.20, 4.32, 0.30), "#42474d")
 		for y: float in [0.72, 1.28, 1.84, 2.40, 2.96, 3.52]:
 			_box(signs, Vector3(x, y, 0.153), Vector3(0.18, 0.20, 0.02), "#ffc166")
-		_box(signs, Vector3(side * 1.24, RADAR_PANEL_Y, 0.30), Vector3(0.30, 0.22, 0.08), "#ffbf68")
-	_box(body, Vector3(0, RADAR_PANEL_Y, 0), Vector3(3.37, 1.45, 0.44), "#3f4950")
-	_box(signs, Vector3(0, RADAR_PANEL_Y, 0.22), Vector3(3.19, 1.28, 0.08), "#e55a41")
+		_box(signs, Vector3(side * (half_width - 0.32), RADAR_PANEL_Y, 0.30), Vector3(0.30, 0.22, 0.08), "#ffbf68")
+	_box(body, Vector3(0, RADAR_PANEL_Y, 0), Vector3(width + 0.25, 1.45, 0.44), "#3f4950")
+	_box(status, Vector3(0, RADAR_PANEL_Y, 0.22), Vector3(width + 0.07, 1.28, 0.08), "#e55a41")
 	_box(signs, Vector3(0, RADAR_PANEL_Y, 0.27), Vector3(1.94, 1.10, 0.08), "#213036")
 	var numerals := TextMesh.new()
 	numerals.font = FONT
-	numerals.text = str(Run.RADAR_LIMIT)
+	numerals.text = str(speed_limit)
 	numerals.font_size = 56
 	numerals.pixel_size = 0.022
 	numerals.depth = 0.0

@@ -28,8 +28,8 @@ const STOP_REJOIN_METRES := 22.0
 const STOP_REJOIN_SECONDS := 3.2
 const RAMP_KICK := 12.0
 const ROCKET_SPEED := 300.0
-const RADAR_LIMIT := 65
-const RADAR_HALF_WIDTH := 1.50
+const DEFAULT_RADAR_LIMIT := 65
+const RADAR_LIMITS := [40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90]
 const ROCKFALL_HEIGHT := 1.12
 const SHIELD_BREAK_SECONDS := 0.62
 const BASE_COMBO_TENTHS := 10
@@ -143,6 +143,14 @@ static func road_x(z: float) -> float:
 
 static func road_slope(z: float) -> float:
 	return Road.road_slope(z)
+
+
+static func radar_half_width(lane_count: int) -> float:
+	return lane_count * LANE_WIDTH * 0.5
+
+
+func radar_speed_ok(radar: Dictionary) -> bool:
+	return roundi(speed) <= int(radar.get("speed_limit", DEFAULT_RADAR_LIMIT))
 
 
 func start(seed_value: int, cinematic := false) -> void:
@@ -636,11 +644,13 @@ func _pick(items: Array) -> Variant:
 	return items[floori(_random() * items.size())]
 
 
-func _add_object(lane: float, z: float, type: String) -> void:
+func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}) -> void:
 	_object_id += 1
 	if Road.is_stop_clearway(road_z + z):
 		return
-	objects.append({"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false})
+	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}
+	object.merge(properties)
+	objects.append(object)
 
 
 func _fill_road() -> void:
@@ -674,11 +684,24 @@ func _add_random_wave(z: float) -> void:
 	var lane: int = _pick(others)
 	var hazard: String = _pick(HAZARDS)
 	var item_wave := _wave % 9 if _road_items else -1
-	match item_wave:
-		4: hazard = "radar"
-		7: hazard = "rockfall"
-	_add_object(lane, z, hazard)
-	if _random() < minf(0.72, 0.18 + _next_wave / 5200.0):
+	var lane_count := 1
+	if item_wave == 4:
+		lane_count = 1 + floori(_random() * LANES.size())
+		var center := float(lane)
+		match lane_count:
+			2:
+				# Les deux voies couvertes sont contiguës, donc la voie libre est latérale.
+				if safe == 0:
+					safe = -lane
+				center = -0.5 * safe
+			3:
+				center = 0.0
+		_add_object(center, z, "radar", {"lane_count": lane_count, "speed_limit": _pick(RADAR_LIMITS)})
+	else:
+		_add_object(lane, z, "rockfall" if item_wave == 7 else hazard)
+	if lane_count == LANES.size():
+		return
+	if lane_count == 1 and _random() < minf(0.72, 0.18 + _next_wave / 5200.0):
 		others.erase(lane)
 		_add_object(others[0], z, _pick(HAZARDS))
 	if _wave % 12 == 6:
@@ -727,8 +750,8 @@ func _check_contact(object: Dictionary, bus_x: float) -> bool:
 	if type == "radar":
 		if dz <= 0.0:
 			object.passed = true
-			if dz >= -2.6 and absf(dx) <= RADAR_HALF_WIDTH:
-				_encounter(type)
+			if dz >= -2.6 and absf(dx) <= radar_half_width(int(object.get("lane_count", 1))):
+				_encounter(object)
 		return false
 	var dimensions: Array = FOOTPRINTS[type]
 	var contact_height := ROCKFALL_HEIGHT if type == "rockfall" else 0.0
@@ -744,7 +767,7 @@ func _check_contact(object: Dictionary, bus_x: float) -> bool:
 			impacts.append({"type": type, "x": road_x(object_z) + object.lane * LANE_WIDTH,
 				"z": object_z, "yaw": road_angle, "side": side, "speed": speed / 3.6,
 				"start": time, "duration": IMPACT_DURATIONS[type]})
-		_encounter(type)
+		_encounter(object)
 	elif z < -4.5:
 		object.passed = true
 		return type in HAZARDS or type == "rockfall"
@@ -781,7 +804,8 @@ func _event(kind: String, points := 0) -> void:
 	event_happened.emit(kind, points)
 
 
-func _encounter(type: String) -> void:
+func _encounter(object: Dictionary) -> void:
+	var type: String = object.type
 	match type:
 		"oil":
 			slip = 1.6
@@ -813,7 +837,7 @@ func _encounter(type: String) -> void:
 			_reward(type, 50)
 			return
 		"radar":
-			if roundi(speed) <= RADAR_LIMIT:
+			if radar_speed_ok(object):
 				_reward("radar_clear", 80)
 			else:
 				_event("speeding", -100)

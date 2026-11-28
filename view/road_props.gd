@@ -5,10 +5,13 @@ const PROPS := preload("res://view/arcade_props.res")
 const ROAD_ITEMS := preload("res://view/road_item_models.gd")
 var _enamel := ShaderMaterial.new()
 var _ground_paint := ShaderMaterial.new()
+var _radar_green := StandardMaterial3D.new()
 
 func _init() -> void:
 	_enamel.shader = preload("res://view/reflective_paint.gdshader")
 	_ground_paint.shader = _enamel.shader
+	_radar_green.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_radar_green.albedo_color = Color("#36c77b")
 
 func shadow_receivers() -> Array[ShaderMaterial]:
 	return [_ground_paint, _enamel]
@@ -16,8 +19,8 @@ func shadow_receivers() -> Array[ShaderMaterial]:
 func set_night(amount: float) -> void:
 	_enamel.set_shader_parameter("night", amount)
 
-func model(key: String) -> Mesh:
-	var item := ROAD_ITEMS.model(key)
+func model(key: String, object: Dictionary = {}) -> Mesh:
+	var item := ROAD_ITEMS.model(key, object)
 	if item:
 		return item
 	var id := PROPS.find_item_by_name(key)
@@ -25,9 +28,9 @@ func model(key: String) -> Mesh:
 		return PROPS.get_item_mesh(id)
 	return MODELS.get_item_mesh(MODELS.find_item_by_name(key))
 
-func make_prop(kind: String, with_ground_shadow := false) -> MeshInstance3D:
+func make_prop(kind: String, with_ground_shadow := false, object: Dictionary = {}) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	node.mesh = model(kind)
+	node.mesh = model(kind, object)
 	if with_ground_shadow and (kind in ["cone", "barrier", "ramp", "repair", "boost", "rocket"] or kind in ROAD_ITEMS.KINDS):
 		preload("res://view/scenery_shadows.gd").attach_to_prop(node)
 	if kind in ["ramp", "oil", "pothole"]:
@@ -46,6 +49,12 @@ func make_prop(kind: String, with_ground_shadow := false) -> MeshInstance3D:
 				luminous.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 				node.set_surface_override_material(index, luminous)
 	return node
+
+func update_radar(prop: MeshInstance3D, speed_ok: bool) -> void:
+	var surface := ROAD_ITEMS.RADAR_STATUS_SURFACE
+	var paint: Material = _radar_green if speed_ok else null
+	if prop.get_surface_override_material(surface) != paint:
+		prop.set_surface_override_material(surface, paint)
 
 func animate_pickup(prop: Node3D, kind: String, time: float, absolute_z: float) -> void:
 	if kind in ["boost", "repair", "rocket", "ticket", "shield"]:
