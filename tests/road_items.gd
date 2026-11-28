@@ -42,11 +42,26 @@ func _test_course() -> void:
 	var first: Dictionary[String, float] = {}
 	var lanes := {}
 	var hazards := {}
+	var road_hazards := 0
+	var shoulder_hazards := 0
+	var shoulder_sides := {}
 	for entry: Array in course.values():
 		var kind: String = entry[0]
 		var lane: float = entry[1]
 		var z: float = entry[2]
 		var lane_count: int = entry[3]
+		var is_hazard := kind in Run.HAZARDS or kind == "rockfall"
+		var offset := absf(lane) * Run.LANE_WIDTH
+		if offset > Run.Road.ROAD_HALF_WIDTH:
+			shoulder_hazards += 1
+			shoulder_sides[signf(lane)] = true
+			_check(is_hazard and lane_count == 1 and offset < Run.Road.DRIVABLE_HALF_WIDTH,
+				"Les obstacles d’accotement occupent la bande extérieure accessible au bus")
+			_check(not Run.Road.is_stop_clearway(z), "Les obstacles d’accotement laissent l’approche du quai libre")
+			_check(shoulder_hazards * 4 == road_hazards, "Chaque quatrième obstacle de chaussée ajoute un obstacle d’accotement")
+			continue
+		if is_hazard:
+			road_hazards += 1
 		if kind == "radar":
 			var limit: int = entry[4]
 			_check(lane_count in [1, 2, 3] and limit >= 40 and limit <= 90 and limit % 5 == 0,
@@ -63,8 +78,10 @@ func _test_course() -> void:
 				"Les objets occupent des voies contiguës de la chaussée")
 			_check(not lanes.has(placement), "Deux objets occupent la même voie et le même emplacement")
 			lanes[placement] = true
-		if kind in Run.HAZARDS or kind == "rockfall" or (kind == "radar" and lane_count < Run.LANES.size()):
+		if is_hazard or (kind == "radar" and lane_count < Run.LANES.size()):
 			hazards[z] = hazards.get(z, 0) + lane_count
+	_check(shoulder_sides.size() == 2 and shoulder_hazards == floori(road_hazards / 4.0),
+		"Les deux accotements accueillent ensemble un quart du nombre d’obstacles de chaussée")
 	for count in hazards.values():
 		_check(count < Run.LANES.size(), "Les vagues avec obstacles ou radar partiel laissent une voie libre")
 	_check(first.size() == 4, "Les quatre objets sont générés sur le parcours")
@@ -237,6 +254,22 @@ func _test_combo() -> void:
 	_check(_run.combo_tenths == 10 and _run.score == 0, "Une nouvelle course repart à ×1,0")
 
 
+func _test_shoulder_hazard() -> void:
+	_reset()
+	_run._road_hazards_since_shoulder = Run.ROAD_HAZARDS_PER_SHOULDER_HAZARD - 1
+	_run._add_road_hazard(1.0, -4.6, "barrier")
+	var barrier: Dictionary = _run.objects.back()
+	_run.objects[0].passed = true
+	_run.step(FRAME, 0.0, false)
+	_check(barrier.get("shoulder", false) and barrier.passed and _events.is_empty() and _run.combo_tenths == 10,
+		"Rester sur la chaussée en passant un obstacle d’accotement préserve le combo")
+	_run.lane_x = barrier.lane
+	barrier.z = 0.1
+	barrier.passed = false
+	_run.step(FRAME, 0.0, false)
+	_check(_run.health == 2.75 and _events == [["barrier", 0]], "Une collision sur l’accotement coûte un quart de cœur")
+
+
 func _drive_until_distance(target: float) -> void:
 	for tick in 600:
 		if _run.distance >= target:
@@ -393,6 +426,7 @@ func _test() -> void:
 	_test_radar()
 	_test_rockfall()
 	_test_combo()
+	_test_shoulder_hazard()
 	_test_shoulder_combo()
 	await _test_scene()
 	if not _failed:

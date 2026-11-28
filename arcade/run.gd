@@ -42,6 +42,8 @@ const BASE_COMBO_TENTHS := 10
 const SHOULDER_COMBO_METRES := 10.0
 const LANES := [-1, 0, 1]
 const HAZARDS := ["cone", "barrier", "oil", "pothole"]
+const ROAD_HAZARDS_PER_SHOULDER_HAZARD := 4
+const SHOULDER_LANE := (Road.ROAD_HALF_WIDTH + Road.DRIVABLE_HALF_WIDTH) * 0.5 / LANE_WIDTH
 const ROAD_BONUSES := ["spring", "shock_absorber", "snowflake", "ghost", "bumper"]
 const BONUS_METRES := {"spring": 300.0, "shock_absorber": 300.0, "ghost": 200.0}
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
@@ -132,6 +134,7 @@ var _service_target_lane := 0.0
 var _service_duration := 0.0
 var _arrival_rate := 0.0
 var _wave := 0
+var _road_hazards_since_shoulder := 0
 var _next_wave := 0.0
 var _next_ramp := 0.0
 var _next_rocket := 0.0
@@ -225,6 +228,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	_bonus = 0
 	_shoulder_metres = 0.0
 	_wave = 0
+	_road_hazards_since_shoulder = 0
 	_object_id = 0
 	_input = 0.0
 	_slide_direction = 1.0
@@ -680,16 +684,27 @@ func _pick(items: Array) -> Variant:
 	return items[floori(_random() * items.size())]
 
 
-func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}) -> void:
+func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}) -> bool:
 	_object_id += 1
 	if Road.is_stop_clearway(road_z + z):
-		return
+		return false
 	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}
 	object.merge(properties)
 	if _snowplow_contains(road_z + z):
 		_record_snowplowed(object, "objects")
 	else:
 		objects.append(object)
+	return true
+
+
+func _add_road_hazard(lane: float, z: float, type: String) -> void:
+	if not _add_object(lane, z, type) or not _road_items:
+		return
+	_road_hazards_since_shoulder += 1
+	if _road_hazards_since_shoulder == ROAD_HAZARDS_PER_SHOULDER_HAZARD:
+		_road_hazards_since_shoulder = 0
+		var side := 1.0 if hash(Vector2i(course_seed, _wave)) & 1 else -1.0
+		_add_object(side * SHOULDER_LANE, z, type, {"shoulder": true})
 
 
 func _fill_road(ahead := 210.0) -> void:
@@ -697,14 +712,14 @@ func _fill_road(ahead := 210.0) -> void:
 		var z := _next_wave - road_z
 		match _wave:
 			0:
-				_add_object(0, z, "cone")
+				_add_road_hazard(0, z, "cone")
 				_add_object(-1, z, "boost")
 			1:
-				_add_object(-1, z, "oil")
+				_add_road_hazard(-1, z, "oil")
 				if _road_items:
 					_add_object(0, z, "ticket")
 			2:
-				_add_object(1, z, "pothole")
+				_add_road_hazard(1, z, "pothole")
 				if _road_items:
 					_add_road_bonus(-1, z)
 			_:
@@ -739,12 +754,12 @@ func _add_random_wave(z: float) -> void:
 				center = 0.0
 		_add_object(center, z, "radar", {"lane_count": lane_count, "speed_limit": _pick(RADAR_LIMITS)})
 	else:
-		_add_object(lane, z, "rockfall" if item_wave == 7 else hazard)
+		_add_road_hazard(lane, z, "rockfall" if item_wave == 7 else hazard)
 	if lane_count == LANES.size():
 		return
 	if lane_count == 1 and _random() < minf(0.72, 0.18 + _next_wave / 5200.0):
 		others.erase(lane)
-		_add_object(others[0], z, _pick(HAZARDS))
+		_add_road_hazard(others[0], z, _pick(HAZARDS))
 	if _wave % 12 == 6:
 		_add_object(safe, z, "repair")
 	elif _wave % 3 == 0:
@@ -826,7 +841,7 @@ func _check_contact(object: Dictionary, bus_x: float) -> bool:
 		_encounter(object)
 	elif z < -4.5:
 		object.passed = true
-		return not ghost and (type in HAZARDS or type == "rockfall")
+		return not ghost and not object.get("shoulder", false) and (type in HAZARDS or type == "rockfall")
 	return false
 
 
