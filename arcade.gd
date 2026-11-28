@@ -267,6 +267,8 @@ func _refresh_hud(state, dt: float) -> void:
 	%Score.text = _format_stat(state.score)
 	%Distance.text = _format_stat(floori(state.distance))
 	%Tour.text = "TOUR %02d" % state.lap
+	%Combo.visible = screen != Screen.BENCHMARK
+	%Combo.set_multiplier(state.combo_tenths, 0.0 if %CabinetOptions.reduced_motion else state.time)
 	%Speed.set_speed(state.speed, state.rocket_remaining > 0.0, dt, %CabinetOptions.reduced_motion)
 	%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion)
 	%Life.get_parent().visible = screen != Screen.BENCHMARK

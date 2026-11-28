@@ -8,7 +8,7 @@ const FRAME := 1.0 / 60.0
 
 var arcade: Node
 var run: Run
-var events: Array = []
+var events: Array[String] = []
 var failed := false
 
 
@@ -88,6 +88,7 @@ func _serve(lap: int, key: Key) -> void:
 		"L’arrivée au quai restaure les trois cœurs et l’annonce au joueur")
 	_check(sound.cue.stream == Audio.AIR_BRAKE, "Frein pneumatique à l’immobilisation")
 	var bonus_before := run.score - floori(run.distance)
+	var combo_before := run.combo_tenths
 	var paused_at := run.boarding_progress
 	arcade.get_node("%Pause").pressed.emit()
 	arcade._physics_process(0.2)
@@ -107,8 +108,10 @@ func _serve(lap: int, key: Key) -> void:
 	for i in range(count + 1):
 		_check(visible_counts.has(i), "Embarquement un à un, %d voyageurs encore à quai" % i)
 	_check(run.phase == "pulling_out" and sound.cue.stream == Audio.HORN, "Klaxon au redémarrage")
-	_check(run.score - floori(run.distance) == bonus_before + 300 and run.served_stop_lap == lap, "300 points à la desserte")
-	_check(arcade.get_node("%Notice").text.contains("300"), "Le HUD annonce la récompense")
+	var reward := 30 * (combo_before + 1)
+	_check(run.combo_tenths == combo_before + 1 and run.score - floori(run.distance) == bonus_before + reward
+		and run.served_stop_lap == lap, "Les 300 points de la desserte suivent le combo")
+	_check(arcade.get_node("%Notice").text.ends_with("+%d pts" % reward), "Le HUD annonce la récompense")
 	for tick in 600:
 		if run.phase != "pulling_out":
 			break
@@ -131,9 +134,9 @@ func _test() -> void:
 	run = arcade.run
 	# Le premier quai est à gauche avec trois voyageurs, le troisième à droite avec un.
 	run.start(16)
-	run.event_happened.connect(func(kind: String, points: int):
+	run.event_happened.connect(func(kind: String, _points: int):
 		if kind.begins_with("stop_"):
-			events.append([kind, points]))
+			events.append(kind))
 	var sides := {}
 	var counts := {}
 	for lap in range(1, 33):
@@ -156,7 +159,7 @@ func _test() -> void:
 		_check(run.phase == "driving" and run.served_stop_lap == 1, "Frein maintenu trop tôt ou pressé après l’arrêt")
 		_check(run.health == 1.75, "Passer devant l’arrêt sans s’y garer ne restaure aucun cœur")
 		_serve(3, KEY_DOWN)
-	_check(events == [["stop_arrived", 0], ["stop_departed", 300], ["stop_arrived", 0], ["stop_departed", 300]],
+	_check(events == ["stop_arrived", "stop_departed", "stop_arrived", "stop_departed"],
 		"Une arrivée et un départ par desserte, aucun événement à l’arrêt ignoré")
 	arcade.queue_free()
 	await create_timer(0.35).timeout

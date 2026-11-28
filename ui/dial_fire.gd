@@ -7,11 +7,12 @@ const OUTER_HEIGHTS := [27, 43, 30, 58, 32, 46, 64, 35, 52, 28, 54, 36, 47, 24]
 const RINGS := 12
 const SIDES := 10
 
+var supersampling := 2
 var _fire := ShaderMaterial.new()
 var _last_time := -1.0
 
 func _ready() -> void:
-	size = Vector2i(FRAME.size * 2.0)
+	size = Vector2i(FRAME.size * supersampling)
 	transparent_bg = true
 	world_3d = World3D.new()
 	gui_disable_input = true

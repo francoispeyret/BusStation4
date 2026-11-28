@@ -85,11 +85,12 @@ const cases = [
   },
 ];
 
-function snapshot(s, events, objects) {
+function snapshot({state: s, events, scoring}, objects) {
   const state = {
     road_z: s.roadZ, lane_x: s.laneX, world_heading: s.worldHeading, heading: s.heading,
     steer: s.steer, speed: s.speed, gear: s.gear, rpm: s.rpm, distance: s.distance,
-    shoulder_contact: s.shoulderContact, score: s.score, health: s.health,
+    shoulder_contact: s.shoulderContact, health: s.health,
+    score: Math.floor(s.distance) + scoring.bonus, combo_tenths: scoring.tenths,
     flat: s.flat, slip: s.slip, boost: s.boost, rocket_remaining: s.rocketRemaining,
     rocket_grace: s.rocketGrace, jump_height: s.jump?.height ?? 0,
     spin_angle: s.jump?.spinAngle ?? 0, lap: s.lap, lap_progress: s.lapProgress,
@@ -101,7 +102,7 @@ function snapshot(s, events, objects) {
   };
   if (objects) state.objects = s.objects.map(({id, type, lane, z, passed}) => ({id, type, lane, z, passed}));
   // Les positions des roues et le tableau d'impacts sont modifiés en place par la course JS.
-  return {state: structuredClone(state), events: events.splice(0).map(e => [e.type, e.points])};
+  return {state: structuredClone(state), events: events.splice(0)};
 }
 
 function newRace({seed, cinematic, route}) {
@@ -118,11 +119,24 @@ function newRace({seed, cinematic, route}) {
   runtime.clearTimeout = clearTimeout;
 
   const events = [];
-  const game = runtime.window.BusDrive.create({onEvent: event => events.push(event)});
+  const scoring = {tenths: 10, bonus: 0};
+  // BS3 regroupe ses esquives à 10 points par obstacle. BS4 récompense chaque esquive.
+  const game = runtime.window.BusDrive.create({onEvent({type, points}) {
+    if (type === 'dodge') {
+      const count = points / 10;
+      points = count * scoring.tenths + count * (count + 1) / 2;
+      scoring.tenths += count;
+    } else if (points > 0 || type === 'rocket') {
+      scoring.tenths++;
+      points = Math.round(points * scoring.tenths / 10);
+    }
+    scoring.bonus += points;
+    events.push([type, points]);
+  }});
   game.start();
   frame(0);
   if (route) game.state.lapBiomes.splice(0, 1, ...route);
-  return {game, state: game.state, events, step(ms) { frame(time += ms); }};
+  return {game, state: game.state, events, scoring, step(ms) { frame(time += ms); }};
 }
 
 for (const scenario of cases) {
@@ -151,7 +165,7 @@ for (const scenario of cases) {
       // 15,625 ms est représentable en binaire aussi bien dans l'horloge JS que dans Godot.
       race.step(1000 / 64);
     }
-    action.expected = snapshot(s, race.events, action.objects);
+    action.expected = snapshot(race, action.objects);
     for (const [kind] of action.expected.events) seen.add(kind);
   }
   for (const kind of scenario.events ?? []) assert.ok(seen.has(kind), scenario.name + ' : ' + kind);

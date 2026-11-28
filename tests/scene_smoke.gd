@@ -96,6 +96,8 @@ func _check_resize(menu: Control) -> void:
 
 func _check_hud_layout(arcade: Node) -> void:
 	var notice: Label = arcade.get_node("%Notice")
+	var combo: Control = arcade.get_node("%Combo")
+	var route: Control = arcade.get_node("%Tour").get_parent().get_parent()
 	notice.push_notice(arcade.MESSAGES["rocket"], "rocket")
 	arcade._refresh_hud(arcade.run, 0.0)
 	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(660, 720)]:
@@ -105,6 +107,11 @@ func _check_hud_layout(arcade: Node) -> void:
 		var message := notice.get_global_rect()
 		var speed: Rect2 = arcade.get_node("%Speed").get_global_rect()
 		var left: Rect2 = arcade.get_node("%DriverControls/Buttons/Left").get_global_rect()
+		var combo_rect := combo.get_global_rect()
+		var route_rect := route.get_global_rect()
+		_check(combo.is_visible_in_tree() and hud.encloses(combo_rect) and not combo_rect.intersects(speed)
+			and is_equal_approx(combo_rect.position.x, route_rect.position.x)
+			and combo_rect.position.y >= route_rect.end.y, "Combo sous les statistiques à %s" % window_size)
 		_check(hud.encloses(message) and message.position.y >= hud.size.y * 0.8 and
 			is_equal_approx(message.get_center().x, hud.get_center().x), "Notification centrée en bas à %s" % window_size)
 		_check(hud.encloses(speed) and speed.get_center().x < hud.size.x * 0.25 and
