@@ -122,35 +122,37 @@ theme_type_variation = &"LapNumber"
 unique_name_in_owner = true
 theme_override_font_sizes/font_size = 16
 
-[node name="Condition" type="HBoxContainer" parent="UI/Screen/HUD"]
-anchor_left = 1.0
+[node name="TopRight" type="VBoxContainer" parent="UI/Screen/HUD"]
 anchor_right = 1.0
-offset_left = -24.0
+offset_left = 24.0
 offset_top = 20.0
 offset_right = -24.0
-grow_horizontal = 0
+offset_bottom = 20.0
 mouse_filter = 2
-alignment = 2
 theme_override_constants/separation = 10
 
-[node name="LifePanel" type="PanelContainer" parent="UI/Screen/HUD/Condition"]
-mouse_filter = 2
-theme_type_variation = &"RunPanel"
-
-[node name="Life" type="Control" parent="UI/Screen/HUD/Condition/LifePanel"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(111, 37)
-mouse_filter = 2
-script = ExtResource("5")
-
-[node name="Pause" type="Button" parent="UI/Screen/HUD/Condition"]
+[node name="Pause" type="Button" parent="UI/Screen/HUD/TopRight"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(46, 46)
+size_flags_horizontal = 8
 theme_type_variation = &"PauseButton"
 icon = ExtResource("pause")
 icon_alignment = 1
 tooltip_text = "Mettre en pause"
 accessibility_name = "Mettre en pause"
+
+[node name="NoticePanel" type="CenterContainer" parent="UI/Screen/HUD/TopRight"]
+unique_name_in_owner = true
+size_flags_horizontal = 8
+mouse_filter = 2
+
+[node name="Notice" type="Label" parent="UI/Screen/HUD/TopRight/NoticePanel"]
+unique_name_in_owner = true
+mouse_filter = 2
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("EventNotice")
+horizontal_alignment = 1
+script = ExtResource("6")
 
 [node name="Speed" type="Control" parent="UI/Screen/HUD"]
 unique_name_in_owner = true
@@ -163,31 +165,18 @@ offset_bottom = -22.0
 mouse_filter = 2
 script = ExtResource("speedometer")
 
-[node name="Messages" type="VBoxContainer" parent="UI/Screen/HUD"]
-anchor_left = 0.5
-anchor_right = 0.5
+[node name="Status" type="VBoxContainer" parent="UI/Screen/HUD"]
 anchor_top = 1.0
+anchor_right = 1.0
 anchor_bottom = 1.0
 offset_top = -22.0
 offset_bottom = -22.0
-grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
+alignment = 2
 theme_override_constants/separation = 4
 
-[node name="NoticePanel" type="CenterContainer" parent="UI/Screen/HUD/Messages"]
-unique_name_in_owner = true
-mouse_filter = 2
-
-[node name="Notice" type="Label" parent="UI/Screen/HUD/Messages/NoticePanel"]
-unique_name_in_owner = true
-mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("EventNotice")
-horizontal_alignment = 1
-script = ExtResource("6")
-
-[node name="Effect" type="Label" parent="UI/Screen/HUD/Messages"]
+[node name="Effect" type="Label" parent="UI/Screen/HUD/Status"]
 unique_name_in_owner = true
 mouse_filter = 2
 theme_override_font_sizes/font_size = 17
@@ -197,6 +186,17 @@ theme_override_colors/font_shadow_color = Color(0.04, 0.07, 0.08, 0.8)
 theme_override_constants/outline_size = 3
 theme_override_constants/shadow_offset_y = 2
 horizontal_alignment = 1
+
+[node name="LifePanel" type="PanelContainer" parent="UI/Screen/HUD/Status"]
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_type_variation = &"RunPanel"
+
+[node name="Life" type="Control" parent="UI/Screen/HUD/Status/LifePanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(111, 37)
+mouse_filter = 2
+script = ExtResource("5")
 
 [node name="DriverControls" parent="UI/Screen/HUD" instance=ExtResource("8")]
 unique_name_in_owner = true

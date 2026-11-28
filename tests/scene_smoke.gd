@@ -96,17 +96,30 @@ func _check_resize(menu: Control) -> void:
 
 func _check_hud_layout(arcade: Node) -> void:
 	var notice: Label = arcade.get_node("%Notice")
+	var pause: Button = arcade.get_node("%Pause")
+	var life_panel: Control = arcade.get_node("%Life").get_parent()
+	var effect: Label = arcade.get_node("%Effect")
 	notice.push_notice(arcade.MESSAGES["rocket"], "rocket")
+	arcade._on_event("boost", 100)
+	arcade.run.rocket_remaining = 400.0
 	arcade._refresh_hud(arcade.run, 0.0)
-	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(660, 720)]:
+	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720)]:
 		root.size = window_size
 		await process_frame
 		var hud: Rect2 = arcade.get_node("%HUD").get_global_rect()
+		var stats: Rect2 = arcade.get_node("%HUD/Stats").get_global_rect()
 		var message := notice.get_global_rect()
+		var pause_rect := pause.get_global_rect()
+		var hearts := life_panel.get_global_rect()
 		var speed: Rect2 = arcade.get_node("%Speed").get_global_rect()
 		var left: Rect2 = arcade.get_node("%DriverControls/Buttons/Left").get_global_rect()
-		_check(hud.encloses(message) and message.position.y >= hud.size.y * 0.8 and
-			is_equal_approx(message.get_center().x, hud.get_center().x), "Notification centrée en bas à %s" % window_size)
+		_check(notice.is_visible_in_tree() and hud.encloses(message) and is_equal_approx(message.end.x, pause_rect.end.x) and
+			message.position.y >= pause_rect.end.y and message.end.y < hud.get_center().y and not message.intersects(stats),
+			"Notification en haut à droite, sous Pause, à %s" % window_size)
+		_check(life_panel.is_visible_in_tree() and hud.encloses(hearts) and is_equal_approx(hearts.end.y, hud.end.y - 22.0) and
+			absf(hearts.get_center().x - hud.get_center().x) <= 0.5, "Cœurs centrés en bas à %s" % window_size)
+		_check(effect.is_visible_in_tree() and effect.get_global_rect().end.y <= hearts.position.y,
+			"Indication de conduite au-dessus des cœurs à %s" % window_size)
 		_check(hud.encloses(speed) and speed.get_center().x < hud.size.x * 0.25 and
 			speed.get_center().y > hud.size.y * 0.75, "Compteur dans le coin inférieur gauche à %s" % window_size)
 		_check(not speed.intersects(left) and not speed.intersects(message), "Compteur dégagé à %s" % window_size)
@@ -115,7 +128,13 @@ func _check_hud_layout(arcade: Node) -> void:
 		var right: Rect2 = arcade.get_node("%DriverControls/Buttons/Right").get_global_rect()
 		_check(fps.is_visible_in_tree() and fps.text.ends_with(" FPS") and hud.encloses(fps_rect) and
 			not right.intersects(fps_rect) and not message.intersects(fps_rect), "FPS lisibles hors des commandes à %s" % window_size)
+	notice.advance(2.8)
+	await process_frame
+	_check(notice.text == "Turbo · +100 pts" and is_equal_approx(notice.get_global_rect().end.x, pause.get_global_rect().end.x),
+		"Le bonus de points reste aligné à droite après une notification plus longue")
 	notice.reset_notices()
+	arcade.run.rocket_remaining = 0.0
+	arcade._refresh_hud(arcade.run, 0.0)
 
 func _check_updates(arcade: Node) -> void:
 	var opener: Button = arcade.get_node("%Updates")
