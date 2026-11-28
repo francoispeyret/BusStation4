@@ -5,6 +5,7 @@ const Road = preload("res://arcade/road.gd")
 const Population = preload("res://view/biomes/population.gd")
 const BusStop = preload("res://view/bus_stop.gd")
 const CHUNK := Population.CHUNK
+const BAND_WIDTH := 4.0
 const SIGN_OFFSET := Road.DRIVABLE_HALF_WIDTH + 2.85
 const EDGE_COLOR := Color("#f7db8c")
 const LANE_COLOR := Color("#ffe7b8")
@@ -32,7 +33,7 @@ func begin_build(run, index: int, paint: Material) -> void:
 		for j in range(13, -1, -1):
 			_bands.append(-88 - 24 * j)
 		for j in range(-16, 17):
-			_bands.append(j * 4.0)
+			_bands.append(j * BAND_WIDTH)
 		for j in 14:
 			_bands.append(88 + 24 * j)
 	_course = run
@@ -158,7 +159,14 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 				_strip(s, a, b, minf(u, v), maxf(u, v), rail[2], Color(rail[3]))
 
 func _strip(s: SurfaceTool, a: Vector3, b: Vector3, l: float, r: float, y: float, color: Color) -> void:
-	_quad(s, a + Vector3(l,y,0), a + Vector3(r,y,0), b + Vector3(r,y,0), b + Vector3(l,y,0), color)
+	# Les grandes bandes s'enfoncent sous le terrain quand le shader courbe leurs sommets.
+	# Reprendre les subdivisions du terrain proche pour suivre sa courbure.
+	var left := l
+	while left < r:
+		var right := minf(r, (floorf(left / BAND_WIDTH) + 1.0) * BAND_WIDTH)
+		_quad(s, a + Vector3(left, y, 0), a + Vector3(right, y, 0),
+			b + Vector3(right, y, 0), b + Vector3(left, y, 0), color)
+		left = right
 
 func _quad(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
 	s.set_color(color)
