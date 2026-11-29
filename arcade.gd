@@ -27,11 +27,12 @@ const MESSAGES := {
 	"snowflake": "Chasse-neige · %d m dégagés" % roundi(Run.SNOWPLOW_METRES),
 	"ghost": "Fantôme activé", "bumper": "Pare-choc équipé · +1 cœur de protection",
 	"bumper_used": "Pare-choc détruit",
+	"alien": "👽 Soucoupe en approche",
 	"boss_player_hit": "Hot-dog · −¼ cœur",
 	"boss_defeated": "Boss vaincu !",
 }
 const BONUS_NAMES := {"spring": "Ressort", "shock_absorber": "Amortisseur", "ghost": "Fantôme"}
-const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
+const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
 
 var run := Run.new()
 var screen := Screen.HOME
@@ -196,7 +197,7 @@ func _show_drive() -> void:
 	%Menu.hide()
 	%HUD.show()
 	%Pause.release_focus()
-	%DriverControls.set_driving(screen == Screen.DRIVING and run.phase == "driving")
+	%DriverControls.set_driving(screen == Screen.DRIVING and run.phase == "driving" and not run.alien_transport_active())
 
 func _pause() -> void:
 	if screen == Screen.BENCHMARK:
@@ -234,7 +235,7 @@ func _continue_boss_dialogue() -> void:
 	if screen != Screen.DRIVING or run.phase != "boss_dialogue":
 		return
 	run.continue_boss_dialogue()
-	%DriverControls.set_driving(run.phase == "driving")
+	%DriverControls.set_driving(run.phase == "driving" and not run.alien_transport_active())
 	_refresh_hud(run, 0.0)
 
 func _dialog_open() -> bool:
@@ -257,7 +258,7 @@ func _physics_process(delta: float) -> void:
 		return
 	run.step(delta, %DriverControls.steering(), %DriverControls.braking(),
 		%DriverControls.speed_input(), %DriverControls.consume_stop_request())
-	%DriverControls.set_driving(run.phase == "driving")
+	%DriverControls.set_driving(run.phase == "driving" and not run.alien_transport_active())
 	$Road.render_run(run)
 	$Audio.update_run(run, run.braking, delta)
 	%Notice.advance(delta)
@@ -333,7 +334,7 @@ func _save_score() -> void:
 func _on_event(kind: String, points: int) -> void:
 	if kind == "dodge":
 		return
-	$Audio.effect(kind)
+	$Audio.effect(kind, run.boss.id if run.boss != null else "")
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "bus_crash":
 		%Notice.reset_notices()
@@ -395,6 +396,8 @@ func _refresh_hud(state, dt: float) -> void:
 		status = "Embarquement · %d / %d" % [floori(state.boarding_progress * count), count]
 	elif state.phase == "pulling_out":
 		status = "Redémarrage automatique"
+	elif state.alien_transport_active():
+		status = "👽 Transport jusqu’au prochain tour"
 	elif not state.active_bonus.is_empty():
 		status = "%s · %d m" % [BONUS_NAMES[state.active_bonus], ceili(state.bonus_remaining)]
 		if state.can_spin:

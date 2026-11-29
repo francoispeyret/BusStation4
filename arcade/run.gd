@@ -7,8 +7,13 @@ signal event_happened(kind: String, points: int)
 const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
+const AlienRide = preload("res://arcade/alien_ride.gd")
 const TAXI_BOSS_LAP := 10
-const BOSS_SCHEDULE := {TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd")}
+const ALIEN_BOSS_LAP := 20
+const BOSS_SCHEDULE := {
+	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
+	ALIEN_BOSS_LAP: preload("res://arcade/bosses/alien.gd"),
+}
 const BOSS_APPROACH_SPEED := 42.0
 const BOSS_OUTRO_SPEED := 78.0
 const CINEMATIC_PHASES := ["stopping", "crashing", "boss_intro", "boss_dialogue", "boss_outro"]
@@ -51,7 +56,7 @@ const LANES := [-1, 0, 1]
 const HAZARDS := ["cone", "barrier", "oil", "pothole"]
 const ROAD_HAZARDS_PER_SHOULDER_HAZARD := 4
 const SHOULDER_LANE := (Road.ROAD_HALF_WIDTH + Road.DRIVABLE_HALF_WIDTH) * 0.5 / LANE_WIDTH
-const ROAD_BONUSES := ["spring", "shock_absorber", "snowflake", "ghost", "bumper"]
+const ROAD_BONUSES := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien"]
 const BONUS_METRES := {"spring": 300.0, "shock_absorber": 300.0, "ghost": 200.0}
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
 const PERIODS := ["Matin", "Journée", "Fin de journée", "Nuit"]
@@ -66,7 +71,7 @@ const FOOTPRINTS := {
 	"rocket": [0.76, 0.55], "ticket": [0.85, 0.15], "shield": [0.76, 0.18],
 	"spring": [0.58, 0.24], "shock_absorber": [0.58, 0.24], "snowflake": [0.64, 0.24],
 	"ghost": [0.60, 0.24], "bumper": [0.76, 0.18],
-	"rockfall": [1.15, 0.78],
+	"rockfall": [1.15, 0.78], "alien": [0.64, 0.32],
 }
 
 var road_z := 0.0
@@ -125,6 +130,8 @@ var active_bonus := ""
 var bonus_remaining := 0.0
 var bumper_health := 0.0
 var snowplow: Dictionary = {}
+var alien_ride: Dictionary:
+	get: return _alien_transport.pose if _alien_transport != null else {}
 var slip := 0.0
 var flat := false
 
@@ -135,6 +142,10 @@ var _random_state := 0
 var _scenery_seed := 0
 var _scenery_state := 0
 var _lap_biomes: Array[String] = ["hills"]
+var _boss_lap_biomes: Dictionary[int, String] = {}
+var _pending_boss: Script
+var _pending_boss_lap := 0
+var _alien_transport: AlienRide
 var _phase_time := 0.0
 var _stop_speed := 0.0
 var _stop_rpm := 0
@@ -195,6 +206,10 @@ func start(seed_value: int, cinematic := false) -> void:
 	_scenery_seed = (_random_state ^ 0x6d2b79f5) & 0xffffffff
 	_scenery_state = _scenery_seed
 	_lap_biomes = ["hills"]
+	_boss_lap_biomes.clear()
+	_pending_boss = null
+	_pending_boss_lap = 0
+	_alien_transport = null
 	boss = null
 	defeated_boss = null
 	phase = "starting" if cinematic else "driving"
@@ -258,7 +273,7 @@ func start(seed_value: int, cinematic := false) -> void:
 
 
 func biome_for_lap(number: int) -> String:
-	if boss != null and number > lap:
+	if boss != null and number >= lap:
 		return boss.biome
 	# Les requêtes du rendu gardent le même parcours et ne consomment aucun tirage de trafic.
 	while _lap_biomes.size() < number:
@@ -269,6 +284,10 @@ func biome_for_lap(number: int) -> String:
 			# Redistribuer un second « Collines » avec la fraction du même tirage.
 			index = 1 + floori(pick * (BIOMES.size() - 1))
 		_lap_biomes.append(BIOMES[index])
+	if _boss_lap_biomes.has(number):
+		return _boss_lap_biomes[number]
+	if _pending_boss != null and number == _pending_boss_lap:
+		return _pending_boss.BIOME
 	var encounter := _boss_for_lap(number)
 	if encounter != null:
 		return encounter.BIOME
@@ -284,7 +303,7 @@ func stop_passengers(number: int) -> int:
 
 
 func can_request_stop() -> bool:
-	if phase != "driving" or lap <= served_stop_lap or _boss_active():
+	if phase != "driving" or lap <= served_stop_lap or _boss_active() or alien_transport_active():
 		return false
 	var ahead := Road.stop_z(lap) - road_z
 	return ahead >= STOP_REQUEST_NEAR and ahead <= STOP_REQUEST_FAR
@@ -298,6 +317,9 @@ func set_route(ids: Array) -> void:
 			return
 	_scenery_state = _scenery_seed
 	_lap_biomes.assign(ids if not ids.is_empty() else ["hills"])
+	_boss_lap_biomes.clear()
+	_pending_boss = null
+	_pending_boss_lap = 0
 	if boss != null:
 		boss = null
 		if phase in ["boss_intro", "boss_dialogue", "boss_outro"]:
@@ -329,10 +351,11 @@ func end_run() -> void:
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
 	_clear_active_bonus()
+	if _alien_transport != null:
+		_alien_transport = null
+		_reset_jump()
 	if _boss_active():
-		boss.attack_warning = 0.0
-		boss.attack_target_lanes.clear()
-		boss.projectiles.clear()
+		boss.stop_attacks()
 
 
 func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0, stop_requested := false) -> void:
@@ -342,7 +365,7 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 	if (stop_requested or (brake_pressed and not _brake_held)) and can_request_stop():
 		_begin_pull_in()
 	_brake_held = brake_pressed
-	if phase == "driving" or phase == "starting":
+	if phase == "starting" or (phase == "driving" and not alien_transport_active()):
 		_set_input(clampf(steer_input, -1.0, 1.0) if is_finite(steer_input) else 0.0)
 		braking = brake_pressed
 	if phase == "starting":
@@ -358,16 +381,19 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 		var interval := minf(remaining, minf(1.0 / 40.0, seconds_per_metre))
 		var previous_z := road_z
 		var driving := phase == "driving"
+		var in_alien_transport := alien_transport_active()
 		if driving:
 			if rocket_remaining > 0.0:
 				interval = minf(interval, rocket_remaining * seconds_per_metre)
-			target_speed = clampf(target_speed + target_speed_rate * interval, 0.0, MAX_TARGET_SPEED)
+			if not in_alien_transport:
+				target_speed = clampf(target_speed + target_speed_rate * interval, 0.0, MAX_TARGET_SPEED)
 			_advance(interval)
 		else:
 			interval = minf(interval, _service_duration - _phase_time)
 			_advance_service(interval)
-		if boss == null:
-			_traffic.advance(self, interval, road_z - previous_z, driving)
+		if boss == null or (boss.active and not traffic.is_empty()):
+			var traffic_allowed := not in_alien_transport and not alien_transport_active()
+			_traffic.advance(self, interval, road_z - previous_z, driving and traffic_allowed, boss == null and traffic_allowed)
 		remaining -= interval
 	if phase == "stopping":
 		var previous_z := road_z
@@ -594,6 +620,9 @@ func _roll_along_road(path: float, dt: float) -> void:
 
 func _advance(dt: float) -> void:
 	_advance_clock(dt)
+	if alien_transport_active():
+		_advance_alien_transport(dt)
+		return
 	boost = maxf(0.0, boost - dt)
 	slip = maxf(0.0, slip - dt)
 	rocket_grace = maxf(0.0, rocket_grace - dt)
@@ -620,6 +649,28 @@ func _advance(dt: float) -> void:
 			_begin_boss_outro()
 			return
 	_update_course(travel)
+	if _alien_transport != null and not alien_transport_active():
+		_alien_transport.advance(self, dt)
+		if _alien_transport.finished:
+			_alien_transport = null
+			_start_pending_boss()
+
+
+func alien_transport_active() -> bool:
+	return _alien_transport != null and _alien_transport.controls_bus()
+
+
+func _advance_alien_transport(dt: float) -> void:
+	var previous_z := road_z
+	_alien_transport.advance(self, dt)
+	gear = mini(6, 1 + floori(speed / 21.0))
+	rpm = roundi(850.0 + speed * 28.0) if _alien_transport.pose.phase == "approach" else 850
+	if not alien_transport_active():
+		for index in range(objects.size() - 1, -1, -1):
+			if absf(objects[index].z) < 8.0:
+				objects.remove_at(index)
+	_update_wheel_contact()
+	_update_course(road_z - previous_z)
 
 
 func _apply_shoulder_penalty(travelled_metres: float) -> void:
@@ -651,14 +702,28 @@ func _update_lap() -> void:
 			# Matérialise les tours supplémentaires pour reprendre le parcours prévu après le combat.
 			for index in range(lap, new_lap):
 				_lap_biomes.insert(index, boss.biome)
+				_boss_lap_biomes[index + 1] = boss.biome
 		lap = new_lap
+		var encounter := _boss_for_lap(lap)
+		if encounter != null:
+			_pending_boss = encounter
+			_pending_boss_lap = lap
+		if _pending_boss != null and boss != null and _pending_boss_lap <= lap:
+			_pending_boss_lap = lap + 1
 		boarding_progress = 0.0
 		biome = biome_for_lap(lap)
 		period = PERIODS[(lap - 1) % PERIODS.size()]
 		_reward("lap", 250)
-		var encounter := _boss_for_lap(lap)
-		if encounter != null and boss == null and phase == "driving":
-			_begin_boss(encounter)
+		_start_pending_boss()
+
+
+func _start_pending_boss() -> void:
+	if _pending_boss == null or lap < _pending_boss_lap or boss != null or phase != "driving" or _alien_transport != null:
+		return
+	var encounter := _pending_boss
+	_pending_boss = null
+	_pending_boss_lap = 0
+	_begin_boss(encounter)
 
 
 func boss_for_scenery() -> BossEncounter:
@@ -676,6 +741,8 @@ func _boss_for_lap(number: int) -> Script:
 func _begin_boss(definition: Script) -> void:
 	boss = definition.new()
 	boss.begin(self)
+	biome = boss.biome
+	_boss_lap_biomes[lap] = boss.biome
 	objects.clear()
 	impacts.clear()
 	traffic.clear()
@@ -694,6 +761,8 @@ func _begin_boss(definition: Script) -> void:
 		steer = 0.0
 		release_controls()
 	_event("boss_started")
+	if boss.id == "alien":
+		_event("alien_boss_started")
 	if boss.entrance_seconds <= 0.0:
 		_finish_boss_intro()
 
@@ -744,11 +813,13 @@ func _begin_boss_outro() -> void:
 	_stop_speed = minf(_stop_speed, BOSS_OUTRO_SPEED)
 	boss.begin_outro(self)
 	objects.clear()
+	traffic.clear()
 	score = floori(distance) + _bonus
 	sequence += 1
 
 
 func _finish_boss_outro() -> void:
+	var was_alien := boss.id == "alien"
 	_shield_pickups_unlocked = _shield_pickups_unlocked or boss.unlocks_shield_pickups
 	defeated_boss = boss if boss.scenery_end_z > road_z else null
 	boss = null
@@ -761,6 +832,8 @@ func _finish_boss_outro() -> void:
 	_fill_road()
 	sequence += 1
 	_event("boss_outro_finished")
+	if was_alien:
+		_event("alien_boss_finished")
 
 
 func _resume_road_after_boss() -> void:
@@ -955,8 +1028,8 @@ func _add_random_wave(z: float) -> void:
 
 
 func _add_road_bonus(lane: float, z: float) -> void:
-	_add_object(lane, z, ROAD_BONUSES[_next_road_bonus])
-	_next_road_bonus = (_next_road_bonus + 1) % ROAD_BONUSES.size()
+	if _add_object(lane, z, ROAD_BONUSES[_next_road_bonus]):
+		_next_road_bonus = (_next_road_bonus + 1) % ROAD_BONUSES.size()
 
 
 func _check_objects(travel: float) -> void:
@@ -964,7 +1037,8 @@ func _check_objects(travel: float) -> void:
 	var bus_x := road_x(road_z) + lane_x * LANE_WIDTH
 	for object in objects:
 		object.z -= travel
-		if not object.passed and object.z <= 4.5 and health > 0 and not _snowplow_contains(road_z + object.z) \
+		if not object.passed and object.z <= 4.5 and health > 0 and not alien_transport_active() \
+				and not _snowplow_contains(road_z + object.z) \
 				and _check_contact(object, bus_x):
 			dodges += 1
 	var kept := 0
@@ -1107,6 +1181,11 @@ func _encounter(object: Dictionary) -> void:
 			bumper_health = 1.0
 			_reward(type, 50)
 			return
+		"alien":
+			if _alien_transport == null and boss == null:
+				_begin_alien_transport()
+				_reward(type, 50)
+			return
 		"radar":
 			if radar_speed_ok(object):
 				_reward("radar_clear", 80)
@@ -1122,6 +1201,18 @@ func _encounter(object: Dictionary) -> void:
 	_event(type)
 	if health == 0:
 		end_run()
+
+
+func _begin_alien_transport() -> void:
+	_alien_transport = AlienRide.new()
+	_alien_transport.begin(self)
+	_clear_active_bonus()
+	boost = 0.0
+	rocket_remaining = 0.0
+	rocket_grace = 0.0
+	slip = 0.0
+	steer = 0.0
+	release_controls()
 
 
 func _activate_road_bonus(kind: String) -> void:

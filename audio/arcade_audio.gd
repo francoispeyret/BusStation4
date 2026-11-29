@@ -8,6 +8,7 @@ const SPRING = preload("res://audio/spring-boing.wav")
 const AIR_BRAKE = preload("res://audio/air-brake.wav")
 const SHIELD_BREAK = preload("res://audio/shield-break.wav")
 const BOSS_TRACK = preload("res://audio/boss/taxi-battle-epic.ogg")
+const ALIEN_TRACK = preload("res://audio/boss/alien-mesa-signal.ogg")
 const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
 const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
 const BOSS_EXPLOSION = preload("res://audio/boss/taxi-explosion.wav")
@@ -22,6 +23,8 @@ var cue := AudioStreamPlayer.new()
 var _tones := AudioStreamPlayer.new()
 var boss_music := AudioStreamPlayer.new()
 var _samples: Dictionary
+var _taxi_boss_loop: AudioStreamOggVorbis
+var _alien_boss_loop: AudioStreamOggVorbis
 var _boss_music_gain := 0.0
 var _voice_syllable := 0
 var _previous_speed := 48.0
@@ -40,9 +43,9 @@ func _ready() -> void:
 	var voices := AudioStreamPolyphonic.new()
 	voices.polyphony = 12
 	_tones.stream = voices
-	var loop := BOSS_TRACK.duplicate() as AudioStreamOggVorbis
-	loop.loop = true
-	boss_music.stream = loop
+	_taxi_boss_loop = _looping_track(BOSS_TRACK)
+	_alien_boss_loop = _looping_track(ALIEN_TRACK)
+	boss_music.stream = _taxi_boss_loop
 	_samples = Chimes.build()
 	_samples["shield_used"] = SHIELD_BREAK
 	_samples["bumper_used"] = SHIELD_BREAK
@@ -56,6 +59,7 @@ func _ready() -> void:
 func start_run(initial_speed := 48.0) -> void:
 	set_suspended(false)
 	boss_music.stop()
+	boss_music.stream = _taxi_boss_loop
 	_start_motor(initial_speed)
 	rocket.stop()
 	_tones.play()
@@ -76,13 +80,17 @@ func play_cue(stream: AudioStream) -> void:
 	cue.stream = stream
 	cue.play()
 
-func effect(kind: String) -> void:
+func effect(kind: String, boss_id := "") -> void:
+	if kind == "boss_hit" and boss_id == "alien":
+		return
 	if kind == "boss_started":
 		_voice_syllable = 0
-	if kind == "boss_drift":
-		_boss_music_gain = 0.0
-		boss_music.volume_db = -80.0
-		boss_music.play()
+	match kind:
+		"boss_drift":
+			_start_boss_track(_taxi_boss_loop)
+		"alien_boss_started":
+			_voice_syllable = 0
+			_start_boss_track(_alien_boss_loop)
 	if kind == "bus_crash":
 		motor.stop()
 		rocket.stop()
@@ -97,6 +105,7 @@ func effect(kind: String) -> void:
 		play_cue(HORN)
 	elif _samples.has(kind) and _tones.playing:
 		var playback := _tones.get_stream_playback() as AudioStreamPlaybackPolyphonic
+		var sample: AudioStreamWAV = _samples[kind]
 		var gain_db := 0.0
 		var pitch := 1.0
 		match kind:
@@ -111,7 +120,9 @@ func effect(kind: String) -> void:
 			"boss_dialogue_voice":
 				pitch = BOSS_VOICE_PITCHES[_voice_syllable]
 				_voice_syllable = (_voice_syllable + 1) % BOSS_VOICE_PITCHES.size()
-		playback.play_stream(_samples[kind], 0.0, gain_db, pitch)
+				if boss_music.stream == _alien_boss_loop:
+					sample = _samples["alien_dialogue_voice"]
+		playback.play_stream(sample, 0.0, gain_db, pitch)
 
 func set_suspended(suspended: bool) -> void:
 	for player in [motor, rocket, cue, _tones, boss_music]:
@@ -140,6 +151,13 @@ func update_run(run, braking: bool, dt: float) -> void:
 		return
 	if run.phase == "driving" and _shutdown_pitch > 0.0:
 		_start_motor(run.speed, true)
+	if run.alien_ride.get("phase", "") in ["lift", "carry", "drop"]:
+		rocket.stop()
+		_motor_gain = move_toward(_motor_gain, 0.0, 0.8 * dt)
+		motor.volume_db = linear_to_db(maxf(0.0001, MASTER_GAIN * _motor_gain))
+		_previous_speed = run.speed
+		_sample_time = -1.0
+		return
 	if run.rocket_remaining > 0 and not rocket.playing:
 		rocket.play()
 	elif run.rocket_remaining <= 0 and rocket.playing:
@@ -161,6 +179,19 @@ func update_run(run, braking: bool, dt: float) -> void:
 	motor.pitch_scale = lerpf(motor.pitch_scale, clampf(pitch, 0.76, 1.70), blend)
 	_motor_gain = lerpf(_motor_gain, target_gain, blend)
 	motor.volume_db = linear_to_db(MASTER_GAIN * _motor_gain)
+
+
+func _looping_track(track: AudioStreamOggVorbis) -> AudioStreamOggVorbis:
+	var loop := track.duplicate() as AudioStreamOggVorbis
+	loop.loop = true
+	return loop
+
+
+func _start_boss_track(track: AudioStreamOggVorbis) -> void:
+	_boss_music_gain = 0.0
+	boss_music.stream = track
+	boss_music.volume_db = -80.0
+	boss_music.play()
 
 
 func _mix_boss_track(run, dt: float) -> void:

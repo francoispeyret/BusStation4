@@ -37,6 +37,18 @@ static func build() -> Dictionary:
 		"boss_bicycle": _render([[1240, 1132, 0.20, 0.0, 0.08, false], [1861, 1746, 0.16, 0.012, 0.04, false]]),
 		"boss_hit": _render([[199, 74, 0.20, 0.0, 0.21, true], [523, 261, 0.19, 0.018, 0.09, true]]),
 		"boss_defeated": _chord([392, 523, 659, 784, 1047]),
+		"alien_dialogue_voice": _render([[219, 175, 0.090, 0.0, 0.21, true],
+			[481, 549, 0.078, 0.0, 0.15, true], [605, 485, 0.059, 0.006, 0.06, false]]),
+		"alien_boss_beam": _render([[844, 1169, 0.36, 0.0, 0.18, false],
+			[188, 142, 0.53, 0.035, 0.19, true], [633, 398, 0.24, 0.13, 0.10, false]]),
+		"alien_boss_hit": _render([[187, 56, 0.34, 0.0, 0.32, true],
+			[1152, 548, 0.37, 0.011, 0.22, true], [749, 460, 0.42, 0.018, 0.17, false]]),
+		"alien_boss_crash": _render([[113, 40, 0.71, 0.0, 0.43, true],
+			[504, 293, 0.42, 0.05, 0.16, true], [391, 147, 0.33, 0.18, 0.20, true]]),
+		"alien_bonus": _render([[227, 752, 0.67, 0.0, 0.21, true],
+			[910, 1420, 0.49, 0.12, 0.12, false]]),
+		"alien_bonus_drop": _render([[752, 227, 0.67, 0.0, 0.21, true],
+			[1420, 910, 0.49, 0.12, 0.12, false]]),
 	}
 
 static func _chord(pitches: Array) -> AudioStreamWAV:

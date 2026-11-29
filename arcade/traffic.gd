@@ -36,7 +36,7 @@ func add_vehicle(kind: String, direction: int, lane: float, z: float) -> Diction
 	return vehicle
 
 
-func advance(run, dt: float, travel: float, driving: bool) -> void:
+func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true) -> void:
 	for index in range(vehicles.size() - 1, -1, -1):
 		var vehicle := vehicles[index]
 		vehicle.z -= travel
@@ -54,7 +54,7 @@ func advance(run, dt: float, travel: float, driving: bool) -> void:
 			_check_player_contact(run, vehicle)
 		if vehicle.z < -25.0 or vehicle.z > 245.0:
 			vehicles.remove_at(index)
-	if driving and run.phase == "driving" and run.road_z >= _next_spawn:
+	if spawn_traffic and driving and run.phase == "driving" and run.road_z >= _next_spawn:
 		_next_spawn = run.road_z + _rng.randf_range(155.0, 255.0)
 		var ahead := _rng.randf_range(140.0, 180.0)
 		if Road.is_stop_clearway(run.road_z) or Road.is_stop_clearway(run.road_z + ahead) or run._snowplow_contains(run.road_z + ahead):
@@ -65,6 +65,12 @@ func advance(run, dt: float, travel: float, driving: bool) -> void:
 		var bus := _rng.randf() < 0.22
 		var direction := -1 if bus or _rng.randf() < 0.48 else 1
 		add_vehicle("bus" if bus else "car", direction, direction, ahead)
+
+
+func clear_landing_zone() -> void:
+	for index in range(vehicles.size() - 1, -1, -1):
+		if absf(vehicles[index].z) < 20.0:
+			vehicles.remove_at(index)
 
 
 func _check_player_contact(run, vehicle: Dictionary) -> void:

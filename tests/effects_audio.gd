@@ -2,6 +2,7 @@ extends SceneTree
 
 const Run = preload("res://arcade/run.gd")
 const Taxi = preload("res://arcade/bosses/taxi.gd")
+const Alien = preload("res://arcade/bosses/alien.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const Props = preload("res://view/road_props.gd")
 const RoadView = preload("res://view/road_view.gd")
@@ -460,6 +461,35 @@ func _test_boss_audio(sound: Audio) -> void:
 		"Le moteur reprend seul après le crash du taxi.")
 
 
+func _test_alien_audio(sound: Audio) -> void:
+	var run := Run.new()
+	run.start(41)
+	sound.start_run()
+	run.event_happened.connect(sound.effect.unbind(1))
+	run._begin_boss(Alien)
+	var track := sound.boss_music.stream as AudioStreamOggVorbis
+	_check(sound.boss_music.playing and track != null and track.loop and track.bpm > 0.0
+		and is_equal_approx(track.get_length(), 60.0 * track.beat_count / track.bpm),
+		"La descente de la soucoupe lance sa propre musique en boucle.")
+	sound.update_run(run, false, 0.5)
+	var intro_gain := sound._boss_music_gain
+	for i in ceili(Alien.ENTRANCE_SECONDS * 60) + 1:
+		run.step(1.0 / 60, 0.0, false)
+	sound.update_run(run, false, 0.5)
+	_check(run.phase == "boss_dialogue" and sound._boss_music_gain < intro_gain,
+		"La musique baisse pendant le monologue de l'Alien.")
+	sound.set_suspended(true)
+	_check(sound.boss_music.stream_paused, "La pause suspend la musique de l'Alien.")
+	sound.set_suspended(false)
+	run.continue_boss_dialogue()
+	sound.update_run(run, false, 0.5)
+	_check(sound.boss_music.stream == track and sound._boss_music_gain > intro_gain,
+		"La piste de l'Alien continue en combat.")
+	run.end_run()
+	sound.update_run(run, false, 1.0)
+	_check(not sound.boss_music.playing, "La fin de course arrête la piste de l'Alien.")
+
+
 func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
@@ -531,6 +561,7 @@ func _test() -> void:
 	sound._shutdown(1)
 	_check(not sound.motor.playing and sound.cue.stream == Audio.AIR_BRAKE, "Frein pneumatique à l'immobilisation")
 	_test_boss_audio(sound)
+	_test_alien_audio(sound)
 	sound.finish_run()
 	for node in [coach, fx, sound]:
 		node.queue_free()

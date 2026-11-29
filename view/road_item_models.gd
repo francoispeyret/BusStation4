@@ -3,11 +3,11 @@ extends RefCounted
 
 const Run := preload("res://arcade/run.gd")
 const FONT := preload("res://assets/archivo-black.woff2")
-const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper"]
+const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien"]
 const KINDS := ["ticket", "shield", "radar", "rockfall"] + BONUS_PICKUPS
 const RADAR_PANEL_Y := 4.67
 const RADAR_STATUS_SURFACE := 2
-const GHOST_EMOJI := 0x1f47b
+const EMOJI := {"ghost": 0x1f47b, "alien": 0x1f47d}
 
 static var _models: Dictionary[String, Mesh] = {}
 static var _box_mesh := BoxMesh.new()
@@ -35,8 +35,8 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		key = "radar_%d_%d" % [lane_count, speed_limit]
 	if _models.has(key):
 		return _models[key]
-	if kind == "ghost":
-		var emoji := _ghost_emoji_mesh()
+	if kind in EMOJI:
+		var emoji := _emoji_mesh(EMOJI[kind])
 		if emoji:
 			_models[key] = emoji
 			return emoji
@@ -51,6 +51,7 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		"shock_absorber": _shock_absorber(body, signs)
 		"snowflake": _snowflake(body, signs)
 		"ghost": _ghost(body, signs)
+		"alien": _alien(body, signs)
 		"radar":
 			status = _surface(_sign_paint)
 			_radar(body, signs, status, lane_count, speed_limit)
@@ -173,17 +174,17 @@ static func _ice_branch(body: SurfaceTool, signs: SurfaceTool, start: Vector2, e
 		0.115, 0.018, Color("#e0f9ff"))
 
 
-static func _ghost_emoji_mesh() -> QuadMesh:
+static func _emoji_mesh(codepoint: int) -> QuadMesh:
 	var server := TextServerManager.get_primary_interface()
 	var font := SystemFont.new()
 	font.disable_embedded_bitmaps = false
 	font.allow_system_fallback = false
 	font.font_names = ["Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji"]
-	if not font.has_char(GHOST_EMOJI):
+	if not font.has_char(codepoint):
 		return null
 	var font_rid: RID = font.get_rids()[0]
 	var size := Vector2i(128, 0)
-	var glyph := server.font_get_glyph_index(font_rid, size.x, GHOST_EMOJI, 0)
+	var glyph := server.font_get_glyph_index(font_rid, size.x, codepoint, 0)
 	var index := server.font_get_glyph_texture_idx(font_rid, size, glyph)
 	if index < 0:
 		return null
@@ -224,6 +225,32 @@ static func _ghost(body: SurfaceTool, signs: SurfaceTool) -> void:
 	for x: float in [-0.24, 0.22]:
 		_box(signs, Vector3(x, 1.50, 0.137), Vector3(0.15, 0.22, 0.022), "#292946")
 	_box(signs, Vector3(-0.01, 1.19, 0.137), Vector3(0.23, 0.18, 0.022), "#292946")
+
+
+static func _alien(body: SurfaceTool, signs: SurfaceTool) -> void:
+	var outline := PackedVector2Array([
+		Vector2(0, 0.34), Vector2(0.29, 0.44), Vector2(0.65, 0.82), Vector2(0.88, 1.36),
+		Vector2(0.83, 1.68), Vector2(0.55, 1.93), Vector2(0.21, 2.04), Vector2(-0.21, 2.04),
+		Vector2(-0.55, 1.93), Vector2(-0.83, 1.68), Vector2(-0.88, 1.36), Vector2(-0.65, 0.82),
+		Vector2(-0.29, 0.44),
+	])
+	_plate(body, outline, 0.115, 0.25, Color("#647d7e"))
+	var center := Vector2(0, 1.25)
+	var inset := PackedVector2Array()
+	for point in outline:
+		inset.append(center.lerp(point, 0.91))
+	_plate(signs, inset, 0.140, 0.03, Color("#b7d9bf"))
+	for side: float in [-1.0, 1.0]:
+		var eye := PackedVector2Array([
+			Vector2(side * 0.12, 0.99), Vector2(side * 0.39, 0.92), Vector2(side * 0.62, 1.09),
+			Vector2(side * 0.73, 1.42), Vector2(side * 0.58, 1.48), Vector2(side * 0.34, 1.39),
+			Vector2(side * 0.19, 1.20),
+		])
+		if side < 0.0:
+			eye.reverse()
+		_plate(signs, eye, 0.150, 0.02, Color("#15263b"))
+		_box(signs, Vector3(side * 0.46, 1.30, 0.16), Vector3(0.15, 0.043, 0.02), "#a0e5e0")
+	_box(signs, Vector3(0, 0.70, 0.15), Vector3(0.16, 0.042, 0.020), "#425e62")
 
 
 static func _radar(body: SurfaceTool, signs: SurfaceTool, status: SurfaceTool, lane_count: int, speed_limit: int) -> void:

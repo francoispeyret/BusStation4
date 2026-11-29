@@ -7,6 +7,7 @@ const StormRain := preload("res://view/storm_rain.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
+const AlienRide := preload("res://arcade/alien_ride.gd")
 const GaragePadlock := preload("res://view/garage_padlock.gd")
 const GARAGE_SILHOUETTE := preload("res://view/garage_silhouette.gdshader")
 const UNLOCK_SECONDS := 1.50
@@ -193,7 +194,11 @@ func render_run(run, showroom := false) -> void:
 	night = lerpf(daylight.night, 1.0, 0.48 * daylight.storm)
 	var bonus: String = "" if showroom else run.active_bonus
 	var ghost_opacity := 0.50 if bonus == "ghost" else 1.0
-	opacity = _displayed_alpha * ghost_opacity
+	var ride_phase: String = "" if showroom else run.alien_ride.get("phase", "")
+	coach.visible = ride_phase != "carry"
+	opacity = _displayed_alpha * ghost_opacity if coach.visible else 0.0
+	if ride_phase in ["lift", "drop"]:
+		opacity *= 1.0 - smoothstep(0.75, 1.0, run.jump_height / AlienRide.CARRIED_HEIGHT)
 	if run.rocket_grace > 0:
 		var frequency := 0.5 if reduced_motion else 2.5
 		opacity *= 1.0 - (0.32 if reduced_motion else 0.74) * pow(sin(PI * frequency * run.rocket_grace), 2)
@@ -214,7 +219,7 @@ func render_run(run, showroom := false) -> void:
 	for lamp in lamps:
 		lamp.light_energy = 0.0 if masked else 4.0 * night * opacity * color_reveal
 	_pose(run, bonus)
-	if masked:
+	if masked or (not showroom and run.alien_transport_active()):
 		_exhaust.hide()
 	elif model.has("exhausts") or _exhaust.visible:
 		var exhaust_mount: Node3D = trailer_body if trailer_body else coach
@@ -353,10 +358,16 @@ func _frame() -> void:
 	var rocket: float = run.rocket_remaining
 	var pull := clampf(minf((400 - rocket) / 18, rocket / 28), 0, 1)
 	var exhaust := (4.65 + 0.42 * maxf(0, model.length - 5) + clampf(4.8 * (aspect - 1.7), 0, 3.2)) * smoothstep(0, 1, pull)
-	var back := 13.3 * scale_factor + air * 0.24 + exhaust
-	var height := 12.9 * scale_factor + air * 0.27
+	var boss_framing := 0.0
+	if run.boss != null and run.boss.id == "alien":
+		boss_framing = smoothstep(0.30, 0.94, run.boss.entrance_progress) 			* (1.0 - smoothstep(0.0, 0.52, run.boss.exit_progress))
+	var ride: Dictionary = run.alien_ride
+	var ride_framing := 0.0 if ride.is_empty() else 1.0 - smoothstep(13.0, 26.0, float(ride.height))
+	# Pendant le combat, la caméra voit les points d'arrivée sous le disque.
+	var back := (13.3 + 2.6 * ride_framing) * scale_factor + air * 0.24 + exhaust
+	var height := lerpf(12.9, 8.5, boss_framing) * scale_factor + air * 0.27
 	var ridge := atan((1.0 - 2.0 / 6.0) / 1.55)
-	var chase_pitch := ridge + atan2(height - 2, 115)
+	var chase_pitch := ridge + atan2(height - 2, 115) - 0.120 * boss_framing - 0.12 * ride_framing
 	var follow: float = 0.22 * run.lane_x * Road.LANE_WIDTH
 	if aspect < 1.15:
 		# En portrait, garder le quai et la porte dans le cadre pendant la manœuvre.
@@ -394,9 +405,13 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 	var progress := run.boss.exit_progress
 	var blend := smoothstep(0.0, 0.30, progress) * (1.0 - smoothstep(0.72, 1.0, progress))
 	var focus := run.boss.outro_focus
+	var alien := run.boss.id == "alien"
+	if alien:
+		focus.y += 3.6
 	focus.z = run.road_z - focus.z
 	focus.y += Terrain.ground_bend(focus, camera)
 	if not reduced_motion:
-		camera.position += blend * (Vector3.UP * 1.3 - facing * 3.5)
+		var pullback := 7.0 if alien else 3.5
+		camera.position += blend * (Vector3.UP * 1.3 - facing * pullback)
 	var aim := Basis.looking_at(camera.position.direction_to(focus))
 	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * 0.68)

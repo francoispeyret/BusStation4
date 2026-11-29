@@ -51,6 +51,12 @@ func begin_outro(_run) -> void:
 	pass
 
 
+func stop_attacks() -> void:
+	attack_warning = 0.0
+	attack_target_lanes.clear()
+	projectiles.clear()
+
+
 func advance_outro(_run, elapsed: float) -> void:
 	exit_progress = 1.0 if outro_seconds <= 0.0 else clampf(elapsed / outro_seconds, 0.0, 1.0)
 
@@ -75,9 +81,7 @@ func _take_hit(run, recovery_seconds: float) -> void:
 	if health == 0:
 		active = false
 		defeated_at = run.time
-		attack_warning = 0.0
-		attack_target_lanes.clear()
-		projectiles.clear()
+		stop_attacks()
 	else:
 		invulnerability = recovery_seconds
 		_vulnerable_at = run.time + recovery_seconds

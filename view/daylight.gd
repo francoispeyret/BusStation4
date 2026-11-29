@@ -79,6 +79,8 @@ func sample(run: Run, reduced_motion := false) -> void:
 	storm = 0.0
 	if _stormy:
 		storm = smoothstep(_storm_start, _storm_start + 0.30, phase) * (1.0 - smoothstep(_storm_end - 0.38, _storm_end, phase))
+	var alien_shadow := _alien_shadow(run)
+	storm *= 1.0 - alien_shadow
 	var flash := _sample_lightning(run.time, reduced_motion)
 	sky_paint.set_shader_parameter("storm", storm)
 	sky_paint.set_shader_parameter("cloud_time", 0.0 if reduced_motion else run.time)
@@ -88,7 +90,7 @@ func sample(run: Run, reduced_motion := false) -> void:
 	var a: Array = PALETTES[i]
 	var b: Array = PALETTES[j]
 	var t := smoothstep(KEY_TIMES[i], CYCLE_LAPS if j == 0 else KEY_TIMES[j], phase)
-	night = lerpf(a[4], b[4], t)
+	night = lerpf(lerpf(a[4], b[4], t), 1.0, 0.78 * alien_shadow)
 	var orbit := TAU * (phase - 0.16) / CYCLE_LAPS
 	var height := sin(orbit)
 	var bearing := cos(orbit)
@@ -99,11 +101,12 @@ func sample(run: Run, reduced_motion := false) -> void:
 	sky_paint.set_shader_parameter("sun_direction", _direction(sun_height, sun_azimuth))
 	sky_paint.set_shader_parameter("moon_direction", _direction(moon_height, moon_azimuth))
 	sky_paint.set_shader_parameter("night", night)
-	var horizon: Color = a[0].lerp(b[0], t)
+	var horizon: Color = a[0].lerp(b[0], t).lerp(Color("#293653"), alien_shadow)
 	sky_paint.set_shader_parameter("horizon", horizon)
-	sky_paint.set_shader_parameter("zenith", a[1].lerp(b[1], t))
-	var ambient: Color = a[2].lerp(b[2], t)
-	var direct: Color = a[3].lerp(b[3], t)
+	sky_paint.set_shader_parameter("zenith", a[1].lerp(b[1], t).lerp(Color("#0b142e"), alien_shadow))
+	sky_paint.set_shader_parameter("alien_shadow", alien_shadow)
+	var ambient: Color = a[2].lerp(b[2], t).lerp(Color("#99a2bc"), alien_shadow)
+	var direct: Color = a[3].lerp(b[3], t).lerp(Color("#a0aff0"), alien_shadow)
 	var overcast := Color("#8a9aab").lerp(Color("#485873"), night)
 	var atmosphere := _biome_atmosphere(run)
 	var tint := Color(atmosphere, 1.0)
@@ -119,6 +122,12 @@ func sample(run: Run, reduced_motion := false) -> void:
 	sun.light_energy = lerpf(0.22, 0.12, night) * (1.0 - 0.62 * storm) + 0.23 * flash
 	var direction := _direction(lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night), lerpf(sun_azimuth, moon_azimuth, night))
 	sun.look_at(sun.global_position - direction)
+
+static func _alien_shadow(run: Run) -> float:
+	var boss := run.boss
+	if boss == null or boss.id != "alien":
+		return 0.0
+	return smoothstep(0.0, 0.55, boss.entrance_progress) * (1.0 - smoothstep(0.55, 1.0, boss.exit_progress))
 
 static func _biome_atmosphere(run: Run) -> Color:
 	var current := ATMOSPHERES[run.biome_for_lap(run.lap)]

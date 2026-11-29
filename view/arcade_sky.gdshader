@@ -6,6 +6,7 @@ uniform vec3 sun_direction = vec3(0.1, 0.22, -0.97);
 uniform vec3 moon_direction = vec3(-0.1, 0.25, -0.96);
 uniform float night = 0.0;
 uniform float storm = 0.0;
+uniform float alien_shadow = 0.0;
 uniform float flash = 0.0;
 uniform float bolt = 0.0;
 uniform float bolt_azimuth = 0.0;
@@ -26,7 +27,8 @@ vec4 cloud_layer(vec3 direction, float dusk) {
 	vec2 uv = direction.xz * (0.10 / depth) + vec2(0.37, 0.58);
 	uv -= cloud_time * vec2(0.0042, 0.0013);
 	float field = texture(cloud_noise, uv).r;
-	float threshold = mix(0.53, 0.31, storm);
+	float threshold = mix(0.53, 0.38, alien_shadow);
+	threshold = mix(threshold, 0.31, storm);
 	float density = smoothstep(threshold, threshold + 0.15, field);
 	float opacity = density * smoothstep(CLOUD_HORIZON, 0.008, direction.y);
 
@@ -66,16 +68,17 @@ void sky() {
 	vec3 paint = mix(horizon.rgb, zenith.rgb, gradient);
 
 	float solar_radius = distance(EYEDIR, sun_direction);
+	float sunlight = (1.0 - night) * (1.0 - alien_shadow);
 	float moon_radius = distance(EYEDIR, moon_direction);
-	float dusk = (1.0 - night) * (1.0 - smoothstep(0.08, 0.47, sun_direction.y));
+	float dusk = (1.0 - night) * (1.0 - alien_shadow) * (1.0 - smoothstep(0.08, 0.47, sun_direction.y));
 	float afterglow = (1.0 - smoothstep(0.0, 0.47, abs(height))) * (1.0 - smoothstep(0.12, 1.5, solar_radius));
 	paint = mix(paint, vec3(1.0, 0.65, 0.39), dusk * afterglow * 0.29);
 	if (night > 0.0) {
 		float starlight = smoothstep(0.24, 0.9, night) * smoothstep(-0.01, 0.13, height);
 		paint += vec3(0.53, 0.65, 0.82) * stars(SKY_COORDS) * starlight;
 	}
-	paint = mix(paint, vec3(1.0, 0.76, 0.48), (1.0 - night) * 0.46 * (1.0 - smoothstep(0.026, 0.23, solar_radius)));
-	paint = mix(paint, vec3(1.0, 0.95, 0.77), (1.0 - night) * (1.0 - smoothstep(0.024, 0.028, solar_radius)));
+	paint = mix(paint, vec3(1.0, 0.76, 0.48), sunlight * 0.46 * (1.0 - smoothstep(0.026, 0.23, solar_radius)));
+	paint = mix(paint, vec3(1.0, 0.95, 0.77), sunlight * (1.0 - smoothstep(0.024, 0.028, solar_radius)));
 	paint = mix(paint, vec3(0.57, 0.69, 0.91), night * 0.22 * (1.0 - smoothstep(0.026, 0.16, moon_radius)));
 	vec2 lunar_offset = EYEDIR.xy - moon_direction.xy;
 	float crater = 1.0 - smoothstep(0.004, 0.008, distance(lunar_offset, vec2(-0.008, 0.007)));
@@ -92,7 +95,7 @@ void sky() {
 	if (!AT_CUBEMAP_PASS && height > CLOUD_HORIZON) {
 		vec4 clouds = cloud_layer(EYEDIR, dusk);
 		cloud_body = clouds.a;
-		paint = mix(paint, clouds.rgb, cloud_body);
+		paint = mix(paint, clouds.rgb * mix(1.0, 0.44, alien_shadow), cloud_body);
 	}
 
 	if (storm > 0.0 && (flash > 0.0 || bolt > 0.0)) {
