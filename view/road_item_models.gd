@@ -4,7 +4,7 @@ extends RefCounted
 const Run := preload("res://arcade/run.gd")
 const FONT := preload("res://assets/archivo-black.woff2")
 const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien"]
-const KINDS := ["ticket", "shield", "radar", "rockfall"] + BONUS_PICKUPS
+const KINDS := ["ticket", "shield", "radar", "rockfall", "hypnosis", "stop_sign"] + BONUS_PICKUPS
 const RADAR_PANEL_Y := 4.67
 const RADAR_STATUS_SURFACE := 2
 const EMOJI := {"ghost": 0x1f47b, "alien": 0x1f47d}
@@ -56,6 +56,8 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 			status = _surface(_sign_paint)
 			_radar(body, signs, status, lane_count, speed_limit)
 		"rockfall": _rockfall(body, signs)
+		"hypnosis": _hypnosis(body, signs)
+		"stop_sign": _stop_sign(body, signs)
 	var mesh := body.commit()
 	signs.commit(mesh)
 	if status:
@@ -282,6 +284,55 @@ static func _rockfall(body: SurfaceTool, signs: SurfaceTool) -> void:
 	for x: float in [-1.05, 1.05]:
 		_box(body, Vector3(x, 0.29, 0.59), Vector3(0.11, 0.58, 0.14), "#3d3630")
 		_box(signs, Vector3(x, 0.48, 0.666), Vector3(0.13, 0.13, 0.04), "#ffac4d")
+
+
+static func _hypnosis(body: SurfaceTool, signs: SurfaceTool) -> void:
+	const SEGMENTS := 96
+	const TURNS := 2.5
+	const INNER_RADIUS := 0.09
+	const OUTER_RADIUS := 0.91
+	const HALF_STROKE := 0.08
+	const CENTER := Vector2(0, 1.32)
+	_plate(body, _regular_polygon(CENTER, 1.10, 64), 0.08, 0.17, Color("#212122"))
+	_plate(signs, _regular_polygon(CENTER, 1.035, 64), 0.11, 0.04, Color.WHITE)
+	var center := Vector3(CENTER.x, CENTER.y, 0.135)
+	var previous_inner := center + Vector3.RIGHT * (INNER_RADIUS - HALF_STROKE)
+	var previous_outer := center + Vector3.RIGHT * (INNER_RADIUS + HALF_STROKE)
+	for step in range(1, SEGMENTS + 1):
+		var progress := float(step) / SEGMENTS
+		var angle := TAU * TURNS * progress
+		var direction := Vector3(cos(angle), sin(angle), 0)
+		var radius := lerpf(INNER_RADIUS, OUTER_RADIUS, progress)
+		var next_inner := center + direction * (radius - HALF_STROKE)
+		var next_outer := center + direction * (radius + HALF_STROKE)
+		_quad(signs, previous_inner, previous_outer, next_outer, next_inner, Color.BLACK)
+		previous_inner = next_inner
+		previous_outer = next_outer
+
+
+static func _stop_sign(body: SurfaceTool, signs: SurfaceTool) -> void:
+	const CENTER := Vector2(0, 1.90)
+	const OCTAGON_ANGLE := PI / 8.0
+	_box(body, Vector3(0, 0.09, 0), Vector3(0.56, 0.18, 0.52), "#444c50")
+	_box(body, Vector3(0, 0.99, 0), Vector3(0.13, 1.94, 0.14), "#646e73")
+	_plate(body, _regular_polygon(CENTER, 1.04, 8, OCTAGON_ANGLE), 0.091, 0.15, Color("#753639"))
+	_plate(signs, _regular_polygon(CENTER, 1.01, 8, OCTAGON_ANGLE), 0.112, 0.03, Color("#fff9ee"))
+	_plate(signs, _regular_polygon(CENTER, 0.915, 8, OCTAGON_ANGLE), 0.135, 0.03, Color("#c42632"))
+	var lettering := TextMesh.new()
+	lettering.font = FONT
+	lettering.text = "STOP"
+	lettering.font_size = 56
+	lettering.curve_step = 2.0
+	lettering.pixel_size = 1.43 / FONT.get_string_size(lettering.text, HORIZONTAL_ALIGNMENT_CENTER, -1, lettering.font_size).x
+	lettering.depth = 0.0
+	_add_primitive(signs, lettering, Vector3(0, CENTER.y, 0.158), Vector3.ONE, Color("#fff9ee"))
+
+
+static func _regular_polygon(center: Vector2, radius: float, sides: int, offset := 0.0) -> PackedVector2Array:
+	var outline := PackedVector2Array()
+	for side in sides:
+		outline.append(center + Vector2.from_angle(offset + TAU * side / sides) * radius)
+	return outline
 
 
 static func _stone(surface: SurfaceTool, origin: Vector3, size: Vector3, color: Color) -> void:

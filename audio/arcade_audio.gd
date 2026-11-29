@@ -104,7 +104,7 @@ func effect(kind: String, boss_id := "") -> void:
 		play_cue(RAMP)
 	elif kind in ["spring", "spring_jump"]:
 		play_cue(SPRING)
-	elif kind == "stop_arrived":
+	elif kind in ["stop_arrived", "stop_sign"]:
 		play_cue(AIR_BRAKE)
 	elif kind == "stop_departed":
 		play_cue(HORN)

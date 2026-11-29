@@ -44,7 +44,8 @@ const BOOST_SPEED := 129.0
 const ROCKET_SPEED := 300.0
 const DEFAULT_RADAR_LIMIT := 65
 const RADAR_LIMITS := [40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90]
-const ROCKFALL_HEIGHT := 1.12
+const HYPNOSIS_METRES := 150.0
+const STOP_SIGN_SECONDS := 2.0
 const SHIELD_BREAK_SECONDS := 0.62
 const SNOWPLOW_METRES := 150.0
 const SNOWPLOW_SPEED_KMH := 180.0
@@ -54,6 +55,8 @@ const BASE_COMBO_TENTHS := 10
 const SHOULDER_COMBO_METRES := 10.0
 const LANES := [-1, 0, 1]
 const HAZARDS := ["cone", "barrier", "oil", "pothole"]
+const RARE_HAZARDS := ["hypnosis", "stop_sign"]
+const RARE_HAZARD_ROLLS := 40
 const ROAD_HAZARDS_PER_SHOULDER_HAZARD := 4
 const SHOULDER_LANE := (Road.ROAD_HALF_WIDTH + Road.DRIVABLE_HALF_WIDTH) * 0.5 / LANE_WIDTH
 const ROAD_BONUSES := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien"]
@@ -72,7 +75,9 @@ const FOOTPRINTS := {
 	"spring": [0.58, 0.24], "shock_absorber": [0.58, 0.24], "snowflake": [0.64, 0.24],
 	"ghost": [0.60, 0.24], "bumper": [0.76, 0.18],
 	"rockfall": [1.15, 0.78], "alien": [0.64, 0.32],
+	"hypnosis": [1.10, 0.17], "stop_sign": [0.96, 0.26],
 }
+const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
 
 var road_z := 0.0
 var lane_x := 0.0
@@ -128,6 +133,8 @@ var rocket_grace := 0.0
 var shield_active := false
 var active_bonus := ""
 var bonus_remaining := 0.0
+var hypnosis_distance_remaining: float:
+	get: return maxf(0.0, _hypnosis_end_distance - distance)
 var bumper_health := 0.0
 var snowplow: Dictionary = {}
 var alien_ride: Dictionary:
@@ -151,6 +158,10 @@ var _stop_speed := 0.0
 var _stop_rpm := 0
 var _boss_entry_lane := 0.0
 var _brake_held := false
+var _accelerator_held := false
+var _hypnosis_end_distance := 0.0
+var _stop_sign_remaining := 0.0
+var _stop_sign_entry_speed := 0.0
 var _service_path := Curve2D.new()
 var _service_from_z := 0.0
 var _service_target_z := 0.0
@@ -231,6 +242,10 @@ func start(seed_value: int, cinematic := false) -> void:
 	rpm = roundi(850 + speed * 28)
 	braking = false
 	_brake_held = false
+	_accelerator_held = false
+	_hypnosis_end_distance = 0.0
+	_stop_sign_remaining = 0.0
+	_stop_sign_entry_speed = 0.0
 	served_stop_lap = 0
 	boarding_progress = 0.0
 	distance = 0.0
@@ -303,7 +318,8 @@ func stop_passengers(number: int) -> int:
 
 
 func can_request_stop() -> bool:
-	if phase != "driving" or lap <= served_stop_lap or _boss_active() or alien_transport_active():
+	if phase != "driving" or lap <= served_stop_lap or _boss_active() or alien_transport_active() \
+			or _stop_sign_remaining > 0.0:
 		return false
 	var ahead := Road.stop_z(lap) - road_z
 	return ahead >= STOP_REQUEST_NEAR and ahead <= STOP_REQUEST_FAR
@@ -334,7 +350,8 @@ func set_route(ids: Array) -> void:
 
 func release_controls() -> void:
 	_input = 0.0
-	braking = phase in ["stopping", "pulling_in", "boarding", "boss_intro", "boss_dialogue", "boss_outro"]
+	braking = _stop_sign_remaining > 0.0 \
+		or phase in ["stopping", "pulling_in", "boarding", "boss_intro", "boss_dialogue", "boss_outro"]
 
 
 func end_run() -> void:
@@ -344,6 +361,7 @@ func end_run() -> void:
 	_phase_time = 0.0
 	_stop_speed = speed
 	_stop_rpm = rpm
+	_stop_sign_remaining = 0.0
 	release_controls()
 	steer = 0.0
 	slip = 0.0
@@ -362,19 +380,24 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 	if finished or phase == "boss_dialogue" or dt <= 0.0 or not is_finite(dt):
 		return
 	var remaining := dt
-	if (stop_requested or (brake_pressed and not _brake_held)) and can_request_stop():
+	var steering := clampf(steer_input, -1.0, 1.0) if is_finite(steer_input) else 0.0
+	var speed_command := clampf(speed_input, -1.0, 1.0) if is_finite(speed_input) else 0.0
+	var accelerating := speed_command > 0.0
+	var requesting_stop := stop_requested or (brake_pressed and not _brake_held)
+	if hypnosis_distance_remaining > 0.0:
+		requesting_stop = accelerating and not _accelerator_held
+	if requesting_stop and can_request_stop():
 		_begin_pull_in()
 	_brake_held = brake_pressed
-	if phase == "starting" or (phase == "driving" and not alien_transport_active()):
-		_set_input(clampf(steer_input, -1.0, 1.0) if is_finite(steer_input) else 0.0)
-		braking = brake_pressed
+	_accelerator_held = accelerating
 	if phase == "starting":
+		_set_input(steering)
+		braking = brake_pressed
 		var intro_step := minf(remaining, INTRO_SECONDS - _phase_time)
 		_advance_intro(intro_step)
 		remaining -= intro_step
 	if phase not in CINEMATIC_PHASES:
 		remaining = minf(remaining, 0.2)
-	var target_speed_rate := TARGET_SPEED_RATE * clampf(speed_input, -1.0, 1.0) if is_finite(speed_input) else 0.0
 	# Les contacts doivent être vérifiés au moins tous les mètres, y compris à 300 km/h.
 	while remaining > 0.00001 and phase not in CINEMATIC_PHASES:
 		var seconds_per_metre := 3.6 / maxf(speed, 1.0)
@@ -383,10 +406,18 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 		var driving := phase == "driving"
 		var in_alien_transport := alien_transport_active()
 		if driving:
-			if rocket_remaining > 0.0:
+			if _stop_sign_remaining > 0.0:
+				interval = minf(interval, _stop_sign_remaining)
+			elif rocket_remaining > 0.0:
 				interval = minf(interval, rocket_remaining * seconds_per_metre)
 			if not in_alien_transport:
-				target_speed = clampf(target_speed + target_speed_rate * interval, 0.0, MAX_TARGET_SPEED)
+				var inverted := hypnosis_distance_remaining > 0.0
+				_set_input(-steering if inverted else steering)
+				braking = _stop_sign_remaining > 0.0 or (accelerating if inverted else brake_pressed)
+				var adjustment := speed_command
+				if inverted:
+					adjustment = 1.0 if brake_pressed else -speed_command
+				target_speed = clampf(target_speed + adjustment * TARGET_SPEED_RATE * interval, 0.0, MAX_TARGET_SPEED)
 			_advance(interval)
 		else:
 			interval = minf(interval, _service_duration - _phase_time)
@@ -626,12 +657,16 @@ func _advance(dt: float) -> void:
 	boost = maxf(0.0, boost - dt)
 	slip = maxf(0.0, slip - dt)
 	rocket_grace = maxf(0.0, rocket_grace - dt)
-	var powered := rocket_remaining > 0.0
+	var forced_braking := _stop_sign_remaining > 0.0
+	var powered := rocket_remaining > 0.0 and not forced_braking
 	var previous_speed := speed
 	_update_speed(dt, powered)
 	gear = mini(6, 1 + floori(speed / 21.0))
 	rpm = roundi(1500.0 + speed * 89.0 / (1.0 + (gear - 1) * 0.64))
-	var path := (previous_speed if powered else speed) * dt / 3.6
+	var path_speed := previous_speed if powered else speed
+	if forced_braking:
+		path_speed = (previous_speed + speed) * 0.5
+	var path := path_speed * dt / 3.6
 	var travel := _drive(path, dt)
 	distance += path
 	_advance_bonus(path)
@@ -649,6 +684,8 @@ func _advance(dt: float) -> void:
 			_begin_boss_outro()
 			return
 	_update_course(travel)
+	if forced_braking and _stop_sign_remaining == 0.0:
+		_start_pending_boss()
 	if _alien_transport != null and not alien_transport_active():
 		_alien_transport.advance(self, dt)
 		if _alien_transport.finished:
@@ -718,7 +755,8 @@ func _update_lap() -> void:
 
 
 func _start_pending_boss() -> void:
-	if _pending_boss == null or lap < _pending_boss_lap or boss != null or phase != "driving" or _alien_transport != null:
+	if _pending_boss == null or lap < _pending_boss_lap or boss != null or phase != "driving" \
+			or _alien_transport != null or _stop_sign_remaining > 0.0:
 		return
 	var encounter := _pending_boss
 	_pending_boss = null
@@ -854,7 +892,12 @@ func _hit_boss_projectile() -> void:
 
 
 func _update_speed(dt: float, powered: bool) -> void:
-	if powered:
+	if _stop_sign_remaining > 0.0:
+		_stop_sign_remaining = maxf(0.0, _stop_sign_remaining - dt)
+		if is_zero_approx(_stop_sign_remaining):
+			_stop_sign_remaining = 0.0
+		speed = minf(speed, _stop_sign_entry_speed * _stop_sign_remaining / STOP_SIGN_SECONDS)
+	elif powered:
 		speed = move_toward(speed, ROCKET_SPEED, 55.0 * dt)
 	elif boost > 0.0:
 		speed = move_toward(speed, maxf(speed, BOOST_SPEED), 36.0 * dt)
@@ -993,6 +1036,8 @@ func _add_random_wave(z: float) -> void:
 	var hazard: String = _pick(HAZARDS)
 	var item_wave := _wave % 9 if _road_items else -1
 	var lane_count := 1
+	# Le tirage des obstacles rares ne déplace pas la suite aléatoire des vagues.
+	var rare_roll := hash(Vector2i(course_seed ^ 0x4c957f2d, _wave)) % RARE_HAZARD_ROLLS
 	if item_wave == 4:
 		lane_count = 1 + floori(_random() * LANES.size())
 		var center := float(lane)
@@ -1005,6 +1050,8 @@ func _add_random_wave(z: float) -> void:
 			3:
 				center = 0.0
 		_add_object(center, z, "radar", {"lane_count": lane_count, "speed_limit": _pick(RADAR_LIMITS)})
+	elif item_wave >= 0 and item_wave != 7 and _next_wave >= 250.0 and rare_roll < RARE_HAZARDS.size():
+		_add_object(lane, z, RARE_HAZARDS[rare_roll])
 	else:
 		_add_road_hazard(lane, z, "rockfall" if item_wave == 7 else hazard)
 	if lane_count == LANES.size():
@@ -1085,8 +1132,10 @@ func _check_contact(object: Dictionary, bus_x: float) -> bool:
 			object.passed = true
 		return false
 	var dimensions: Array = FOOTPRINTS[type]
-	var contact_height := ROCKFALL_HEIGHT if type == "rockfall" else 0.0
+	var contact_height: float = CONTACT_HEIGHTS.get(type, 0.0)
 	if jump_height <= contact_height and _touches(dx, dz, world_heading - road_angle, dimensions[0], dimensions[1]):
+		if type == "alien" and _stop_sign_remaining > 0.0:
+			return false
 		object.passed = true
 		if ghost:
 			return false
@@ -1103,7 +1152,8 @@ func _check_contact(object: Dictionary, bus_x: float) -> bool:
 		_encounter(object)
 	elif z < -4.5:
 		object.passed = true
-		return not ghost and not object.get("shoulder", false) and (type in HAZARDS or type == "rockfall")
+		return not ghost and not object.get("shoulder", false) \
+			and (type in HAZARDS or type in RARE_HAZARDS or type == "rockfall")
 	return false
 
 
@@ -1140,6 +1190,15 @@ func _event(kind: String, points := 0) -> void:
 func _encounter(object: Dictionary) -> void:
 	var type: String = object.type
 	match type:
+		"hypnosis":
+			_hypnosis_end_distance = distance + HYPNOSIS_METRES
+		"stop_sign":
+			_stop_sign_entry_speed = speed
+			_stop_sign_remaining = STOP_SIGN_SECONDS
+			braking = true
+			boost = 0.0
+			rocket_remaining = 0.0
+			rocket_grace = 0.0
 		"oil":
 			slip = 1.6
 			_slide_direction = -1.0 if _random() < 0.5 else 1.0

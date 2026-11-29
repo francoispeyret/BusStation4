@@ -12,6 +12,7 @@ const COLORS := {
 	"stop_arrived": Color("#a4efd2"), "stop_departed": Color("#a4efd2"),
 	"ticket": Color("#ffda75"), "radar_clear": Color("#a4efd2"),
 	"shield": Color("#91f3e9"), "shield_used": Color("#91f3e9"),
+	"hypnosis": Color("#e0c3ff"),
 	"spring": Color("#ffda75"), "spring_jump": Color("#ffda75"),
 	"shock_absorber": Color("#a0f7d3"), "snowflake": Color("#b1eaff"),
 	"ghost": Color("#e0c3ff"), "bumper": Color("#e0e9ef"), "bumper_used": Color("#d0d8df"),

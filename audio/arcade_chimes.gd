@@ -29,6 +29,7 @@ static func build() -> Dictionary:
 		"radar_clear": _chord([523, 784]),
 		"speeding": _render([[440, 330, 0.16, 0.0, 0.16, true], [330, 165, 0.24, 0.10, 0.18, true]]),
 		"rockfall": _render([[118, 42, 0.31, 0.0, 0.30, true], [191, 78, 0.18, 0.025, 0.13, true]]),
+		"hypnosis": _render([[690, 330, 0.30, 0.0, 0.14, false], [330, 690, 0.34, 0.12, 0.12, false]]),
 		"boss_drift": _tire_squeal(),
 		"boss_dialogue_voice": _render([[155, 111, 0.085, 0.0, 0.31, true],
 			[310, 199, 0.069, 0.0, 0.17, true], [620, 438, 0.039, 0.004, 0.09, false]]),

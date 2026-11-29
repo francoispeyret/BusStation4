@@ -79,7 +79,7 @@ func _test_course() -> void:
 				"Les objets occupent des voies contiguës de la chaussée")
 			_check(not lanes.has(placement), "Deux objets occupent la même voie et le même emplacement")
 			lanes[placement] = true
-		if is_hazard or (kind == "radar" and lane_count < Run.LANES.size()):
+		if is_hazard or kind in Run.RARE_HAZARDS or (kind == "radar" and lane_count < Run.LANES.size()):
 			hazards[z] = hazards.get(z, 0) + lane_count
 	_check(shoulder_sides.size() == 2 and shoulder_hazards == floori(road_hazards / 4.0),
 		"Les deux accotements accueillent ensemble un quart du nombre d’obstacles de chaussée")
@@ -88,6 +88,23 @@ func _test_course() -> void:
 	_check(first.size() == 4, "Les quatre objets sont générés sur le parcours")
 	_check(first.get("ticket", INF) < 150.0 and first.get("radar", INF) < 400.0
 		and first.get("shield", INF) < first.get("rockfall", 0.0), "La première protection précède les éboulis")
+
+
+func _test_rare_hazard_generation() -> void:
+	var counts := {"hypnosis": 0, "stop_sign": 0}
+	var common := 0
+	for seed_value in [17, 41, 58, 99, 160, 219, 405, 904]:
+		for entry: Array in _sample_course(seed_value).values():
+			var lane: float = entry[1]
+			var on_road := lane == roundf(lane) and int(lane) in Run.LANES
+			if entry[0] in Run.HAZARDS and on_road:
+				common += 1
+			elif counts.has(entry[0]):
+				counts[entry[0]] += 1
+				_check(on_road and entry[2] >= 250.0 and not Run.Road.is_stop_clearway(entry[2]),
+					"Les obstacles rares occupent une voie et laissent le départ et les quais libres")
+	for kind: String in counts:
+		_check(counts[kind] > 0 and counts[kind] * 10 < common, "L’apparition de %s reste rare" % kind)
 
 
 func _reset() -> void:
@@ -216,6 +233,76 @@ func _test_rockfall() -> void:
 		"Un saut assez haut franchit l’éboulis et récompense l’évitement")
 
 
+func _test_hypnosis() -> void:
+	_reset()
+	_run._next_wave = INF
+	_run._traffic._next_spawn = INF
+	_spawn("hypnosis")
+	_run.step(FRAME, 0.0, false)
+	var contact_distance := _run.distance
+	_check(_events == [["hypnosis", 0]] and is_equal_approx(_run.hypnosis_distance_remaining, 150.0),
+		"Le premier contact lance 150 mètres d’hypnose")
+	_run.step(FRAME, 1.0, false, 1.0)
+	_check(_run.steer < 0.0 and _run.target_speed < 70.0 and _run.braking,
+		"Droite et accélération deviennent gauche et freinage")
+	var previous_target := _run.target_speed
+	_run.step(0.2, -1.0, false, -1.0, true)
+	_check(_run.steer > 0.0 and _run.target_speed > previous_target and not _run.braking,
+		"Gauche et ralentissement deviennent droite et accélération")
+	previous_target = _run.target_speed
+	_run.step(FRAME, 0.0, true)
+	_check(_run.target_speed > previous_target and not _run.braking, "Le bouton de frein accélère sous hypnose")
+	_run.speed = 0.0
+	_run.target_speed = 0.0
+	var distance_left := _run.hypnosis_distance_remaining
+	_run.step(0.2, 0.0, false)
+	_check(_run.hypnosis_distance_remaining == distance_left, "Le compteur d’hypnose reste fixe à l’arrêt")
+	_run.speed = 70.0
+	_run.target_speed = 70.0
+	_drive_until_distance(contact_distance + 149.0)
+	_check(_run.hypnosis_distance_remaining > 0.0, "L’hypnose dure encore juste avant les 150 mètres")
+	_drive_until_distance(contact_distance + 150.0)
+	_run.step(FRAME, 1.0, false, 1.0)
+	_check(_run.hypnosis_distance_remaining == 0.0 and _run.steer > 0.0 and _run.target_speed > 70.0,
+		"Les commandes retrouvent leur sens après les 150 mètres")
+
+	_reset()
+	_spawn("hypnosis")
+	_run.step(FRAME, 0.0, false)
+	_run.road_z = Run.Road.stop_z(1) - 80.0
+	_run.step(FRAME, 0.0, true, -1.0, true)
+	_check(_run.phase == "driving", "Les commandes de frein inversées ne demandent pas l’arrêt au quai")
+	_run.step(FRAME, 0.0, false, 1.0)
+	_check(_run.phase == "pulling_in", "Sous hypnose, une pression sur l’accélérateur peut demander le quai")
+	_reset()
+	_check(_run.hypnosis_distance_remaining == 0.0, "Le départ suivant efface l’hypnose")
+
+
+func _test_stop_sign() -> void:
+	_reset()
+	_run._next_wave = INF
+	_run._traffic._next_spawn = INF
+	_run.speed = Run.ROCKET_SPEED
+	_run.rocket_remaining = 100.0
+	_spawn("stop_sign")
+	_run.step(0.01, 0.0, false)
+	_check(_events == [["stop_sign", 0]] and _run.rocket_remaining == 0.0 and _run.braking,
+		"Le STOP annule la propulsion et enclenche immédiatement le freinage")
+	for i in 119:
+		_run.step(FRAME, 0.0, false, 1.0)
+	_check(_run.speed > 0.0 and _run.braking, "Le bus roule encore juste avant les deux secondes")
+	_run.step(FRAME, 0.0, false, 1.0)
+	_check(is_zero_approx(_run.speed) and _run.health == Run.MAX_HEALTH and _run.phase == "driving",
+		"Le STOP immobilise le bus en deux secondes même avec l’accélérateur enfoncé")
+	_run.step(FRAME, 0.0, false)
+	_check(_run.speed > 0.0 and not _run.braking and _events == [["stop_sign", 0]],
+		"Le régulateur remet le bus en marche après l’arrêt complet")
+	_reset()
+	_spawn("stop_sign", 0.1, 1.0)
+	_run.step(FRAME, 0.0, false)
+	_check(not _run.braking and _events.is_empty(), "Le STOP laisse passer le bus dans une autre voie")
+
+
 func _test_combo() -> void:
 	_reset()
 	_spawn("barrier", -4.6, -1.0)
@@ -334,11 +421,11 @@ func _test_scene() -> void:
 	run.start(41)
 	run.speed = 55.0
 	run.objects.clear()
-	var types := ["ticket", "shield", "radar", "rockfall"]
+	var types := ["ticket", "shield", "radar", "rockfall"] + Run.RARE_HAZARDS
 	for i in types.size():
 		run.objects.append({"id": i, "type": types[i], "lane": 0.0, "z": 24.0 + i * 12.0, "passed": false})
 	run.objects[2].merge({"lane_count": 3, "speed_limit": 60})
-	run.objects.append({"id": 4, "type": "radar", "lane": 0.5, "z": 84.0, "passed": false,
+	run.objects.append({"id": types.size(), "type": "radar", "lane": 0.5, "z": 108.0, "passed": false,
 		"lane_count": 2, "speed_limit": 90})
 	var road := arcade.get_node("Road")
 	road.render_run(run)
@@ -348,7 +435,7 @@ func _test_scene() -> void:
 		_check(prop != null and prop.mesh != null and prop.mesh.get_surface_count() == surfaces,
 			"Maillage et signalétique affichés pour " + types[i])
 	var radar: MeshInstance3D = road._visible_props[2]
-	var other_radar: MeshInstance3D = road._visible_props[4]
+	var other_radar: MeshInstance3D = road._visible_props[types.size()]
 	var radar_mesh := radar.mesh
 	var bounds := radar_mesh.get_aabb()
 	_check(bounds.size.y > 4.0 and bounds.size.x > 3.0 * Run.LANE_WIDTH
@@ -424,9 +511,12 @@ func _test_shield_effect(arcade: Node, road: Node3D, run: Run) -> void:
 func _test() -> void:
 	_run.event_happened.connect(func(kind: String, points: int): _events.append([kind, points]))
 	_test_course()
+	_test_rare_hazard_generation()
 	_test_pickups()
 	_test_radar()
 	_test_rockfall()
+	_test_hypnosis()
+	_test_stop_sign()
 	_test_combo()
 	_test_shoulder_hazard()
 	_test_shoulder_combo()

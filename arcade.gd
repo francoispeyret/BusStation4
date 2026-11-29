@@ -26,6 +26,7 @@ const MESSAGES := {
 	"ticket": "Ticket de ligne", "shield": "Bouclier activé", "shield_used": "Bouclier brisé · Choc absorbé",
 	"radar_clear": "Radar · Vitesse respectée", "speeding": "Radar · Excès de vitesse",
 	"rockfall": "Éboulis · −½ cœur",
+	"hypnosis": "Hypnose · Commandes inversées", "stop_sign": "STOP · Arrêt en 2 s",
 	"spring": "Ressort activé", "spring_jump": "Saut avec ressort !",
 	"shock_absorber": "Amortisseur activé",
 	"snowflake": "Chasse-neige · %d m dégagés" % roundi(Run.SNOWPLOW_METRES),
@@ -409,7 +410,10 @@ func _refresh_hud(state, dt: float) -> void:
 	else:
 		%BossDialogue.hide()
 	var status := ""
-	if screen == Screen.DRIVING and state.can_request_stop():
+	if screen == Screen.DRIVING and state.phase == "driving" and not alien_transport \
+			and state.hypnosis_distance_remaining > 0.0:
+		status = "Hypnose · %d m" % ceili(state.hypnosis_distance_remaining)
+	elif screen == Screen.DRIVING and state.can_request_stop():
 		var side := "gauche" if state.stop_side(state.lap) < 0 else "droite"
 		status = "Arrêt à %s · S, ↓ ou B" % side
 	elif state.phase == "pulling_in":
