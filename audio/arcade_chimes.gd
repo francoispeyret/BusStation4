@@ -51,6 +51,24 @@ static func build() -> Dictionary:
 			[1420, 910, 0.49, 0.12, 0.12, false]]),
 	}
 
+static func alien_flight() -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(SAMPLE_RATE * 2)
+	# Les oscillateurs bouclent tous sur un nombre entier de cycles.
+	for i in samples.size():
+		var turn := TAU * float(i) / samples.size()
+		var warble := 1.55 * sin(turn * 7.0) + 0.34 * sin(turn * 3.0)
+		var pulse := 0.70 + 0.30 * cos(turn * 13.0 + 0.25 * sin(turn))
+		var hum := 0.24 * sin(turn * 168.0 + 0.44 * sin(turn * 4.0))
+		var whine := 0.23 * sin(turn * 546.0 + warble) + 0.10 * sin(turn * 938.0 + 1.55 * warble)
+		var resonance := 0.10 * sin(turn * 251.0 + 0.56 * sin(turn * 5.0))
+		samples[i] = hum + pulse * (resonance + whine)
+	var stream := _pcm(samples)
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = samples.size()
+	return stream
+
+
 static func _chord(pitches: Array) -> AudioStreamWAV:
 	var notes := []
 	for i in pitches.size():

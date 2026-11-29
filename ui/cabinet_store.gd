@@ -6,6 +6,7 @@ const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
 	"dragon", "licorne", "neon", "dragster", "militaire", "crs", "pompier"]
 const STARTER_COACH_COUNT := 4
 const TAXI_REWARD_COACH := "imperiale"
+const ALIEN_REWARD_COACH := "belvedere"
 const DETAILS := ["low", "medium", "high", "extreme"]
 const FPS := [30, 60, 90, 120, 240, 0]
 const SCALES := [1, 2]

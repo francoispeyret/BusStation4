@@ -12,6 +12,10 @@ enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED }
 
 const HOME_SUMMARY := "Évite les obstacles, vise les tremplins et garde tes trois cœurs."
 const HOME_ACTION := "Prendre le volant"
+const BOSS_REWARDS := {
+	"nyc_taxi": {"coach": Store.TAXI_REWARD_COACH, "opponent": "le taxi", "unlock_label": "L’Impériale débloquée"},
+	"alien": {"coach": Store.ALIEN_REWARD_COACH, "opponent": "l’Alien", "unlock_label": "Le Belvédère débloqué"},
+}
 const MESSAGES := {
 	"cone": "Cône renversé", "barrier": "Barrière · −¼ cœur",
 	"pothole": "Nid-de-poule · −¼ cœur", "oil": "Flaque d’eau",
@@ -122,11 +126,13 @@ func _update_garage_action() -> void:
 	var locked: bool = not %CabinetOptions.is_coach_unlocked(_preview_coach)
 	var reason := HOME_SUMMARY
 	if _garage_reveal:
-		reason = "L’Impériale est à toi !"
+		reason = "%s est à toi !" % %Coach.text
 	elif locked:
 		reason = "Choisis un bus débloqué pour prendre le volant."
-		if _preview_coach == Store.TAXI_REWARD_COACH:
-			reason = "Vaincs le taxi pour débloquer ce bus."
+		for reward: Dictionary in BOSS_REWARDS.values():
+			if reward.coach == _preview_coach:
+				reason = "Vaincs %s pour débloquer ce bus." % reward.opponent
+				break
 	var had_focus := primary.has_focus()
 	primary.disabled = locked or _garage_reveal
 	primary.text = "Bus verrouillé" if locked else HOME_ACTION
@@ -137,26 +143,38 @@ func _update_garage_action() -> void:
 	if locked and had_focus:
 		%Next.grab_focus()
 
+func _next_coach_reveal() -> String:
+	for reward: Dictionary in BOSS_REWARDS.values():
+		if %CabinetOptions.is_coach_reveal_pending(reward.coach):
+			return reward.coach
+	return ""
+
 func _home() -> void:
-	var begin_reveal: bool = not _garage_reveal and %CabinetOptions.is_coach_reveal_pending(Store.TAXI_REWARD_COACH)
-	if begin_reveal:
+	var next_reveal := "" if _garage_reveal else _next_coach_reveal()
+	if not next_reveal.is_empty():
 		_garage_reveal = true
-		_preview_coach = Store.TAXI_REWARD_COACH
-	elif screen != Screen.HOME or _preview_coach.is_empty():
+		_preview_coach = next_reveal
+	elif not _garage_reveal and (screen != Screen.HOME or _preview_coach.is_empty()):
 		_preview_coach = %CabinetOptions.get_coach()
 	screen = Screen.HOME
 	run.start(27)
 	run.objects.clear()
 	run.speed = 54
 	_preferences_changed()
-	if begin_reveal:
+	if not next_reveal.is_empty():
 		$Road.start_coach_unlock(_preview_coach)
 	_show_menu(%HomeTitle.accessibility_name, HOME_SUMMARY, HOME_ACTION)
 
 func _finish_garage_reveal() -> void:
-	_garage_reveal = false
 	var options := %CabinetOptions
 	options.acknowledge_coach_reveal(_preview_coach)
+	var next_reveal := _next_coach_reveal()
+	if not next_reveal.is_empty():
+		_preview_coach = next_reveal
+		_refresh_garage()
+		$Road.start_coach_unlock(_preview_coach)
+		return
+	_garage_reveal = false
 	if options.get_coach() == _preview_coach:
 		_refresh_garage()
 	else:
@@ -334,13 +352,15 @@ func _save_score() -> void:
 func _on_event(kind: String, points: int) -> void:
 	if kind == "dodge":
 		return
-	$Audio.effect(kind, run.boss.id if run.boss != null else "")
+	var boss_id := run.boss.id if run.boss != null else ""
+	$Audio.effect(kind, boss_id)
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "bus_crash":
 		%Notice.reset_notices()
-	elif kind == "boss_defeated" and run.boss != null and run.boss.id == "nyc_taxi":
-		if %CabinetOptions.unlock_coach(Store.TAXI_REWARD_COACH):
-			caption = "Boss vaincu ! · L’Impériale débloquée"
+	elif kind == "boss_defeated" and BOSS_REWARDS.has(boss_id):
+		var reward: Dictionary = BOSS_REWARDS[boss_id]
+		if %CabinetOptions.unlock_coach(reward.coach):
+			caption = "Boss vaincu ! · %s" % reward.unlock_label
 	elif kind == "car_hit" and (run.rocket_remaining > 0.0 or run.rocket_grace > 0.0):
 		caption = "Accrochage · Cœurs protégés"
 	elif kind == "lap":
@@ -373,8 +393,11 @@ func _refresh_hud(state, dt: float) -> void:
 	%Tour.text = "TOUR %02d" % state.lap
 	%Combo.visible = screen != Screen.BENCHMARK
 	%Combo.set_multiplier(state.combo_tenths, state.time, %CabinetOptions.reduced_motion)
+	var alien_transport: bool = state.alien_transport_active()
+	var in_saucer: bool = state.alien_ride.get("phase", "") == "carry"
+	var dial_limit: int = roundi(Run.AlienRide.MAX_SPEED_KMH) if in_saucer else %Speed.MAX_KMH
 	%Speed.set_speed(state.speed, state.rocket_remaining > 0.0, dt, %CabinetOptions.reduced_motion,
-		state.target_speed if screen == Screen.DRIVING else -1.0)
+		state.target_speed if screen == Screen.DRIVING and not alien_transport else -1.0, dial_limit)
 	%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion, state.bumper_health)
 	%Life.get_parent().visible = screen != Screen.BENCHMARK
 	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], state.period]
@@ -396,7 +419,7 @@ func _refresh_hud(state, dt: float) -> void:
 		status = "Embarquement · %d / %d" % [floori(state.boarding_progress * count), count]
 	elif state.phase == "pulling_out":
 		status = "Redémarrage automatique"
-	elif state.alien_transport_active():
+	elif alien_transport:
 		status = "👽 Transport jusqu’au prochain tour"
 	elif not state.active_bonus.is_empty():
 		status = "%s · %d m" % [BONUS_NAMES[state.active_bonus], ceili(state.bonus_remaining)]

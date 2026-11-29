@@ -15,8 +15,8 @@ func _initialize() -> void:
 	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
 	_test_combat()
 	_test_beams()
-	_test_ride(4)
-	_test_ride(BOSS_LAP)
+	_test_ride(4, 200.0, false)
+	_test_ride(BOSS_LAP, 960.0, true)
 	_test_overlapping_boss_schedule()
 	if not _failed:
 		print("Alien vérifié : mesa, impacts de ressort, téléportation, chute et transport jusqu’à la borne.")
@@ -127,10 +127,10 @@ func _test_beams() -> void:
 	_check(sizes.size() == 3, "Le nombre de faisceaux varie entre un, deux et trois.")
 
 
-func _test_ride(destination: int) -> void:
+func _test_ride(destination: int, starting_distance: float, reaches_max_speed: bool) -> void:
 	_reset(11)
 	var marker := Road.z_for_lap(destination)
-	_run.road_z = marker - 200.0
+	_run.road_z = marker - starting_distance
 	_drive(FRAME, 1.0)
 	_run._add_object(1.0, 0.35, "alien")
 	_drive(FRAME, 1.0)
@@ -141,19 +141,41 @@ func _test_ride(destination: int) -> void:
 			break
 		_run.step(FRAME, -1.0, true, -1.0)
 	_check(_run.alien_ride.phase == "carry" and _run.alien_ride.beam == 0.0 and _run.alien_ride.z == 0.0
-		and _run.jump_height > 6.0 and _run.target_speed == Run.INITIAL_TARGET_SPEED,
+		and _run.jump_height > 6.0 and _run.speed == 0.0 and _run.target_speed == Run.INITIAL_TARGET_SPEED,
 		"Le puits soulève le bus, s’éteint et verrouille les commandes pendant le transport.")
 	var carried_at := Road.progress_at(_run.road_z) * Road.LAP_METRES
 	var distance_at_launch := _run.distance
 	_drive(0.2)
 	var travelled := Road.progress_at(_run.road_z) * Road.LAP_METRES - carried_at
-	_check(is_equal_approx(_run.speed, 150.0) and absf(travelled - 150.0 / 3.6 * 0.2) < 0.001,
-		"La soucoupe avance réellement à 150 km/h le long du parcours.")
-	for _frame in 600:
+	var acceleration := Run.AlienRide.ACCELERATION
+	_check(is_equal_approx(_run.speed, acceleration * 0.2 * 3.6)
+		and absf(travelled - 0.5 * acceleration * 0.2 * 0.2) < 0.001,
+		"La soucoupe part à l’arrêt et accélère progressivement sur la ligne centrale du parcours.")
+	var max_speed := Run.AlienRide.MAX_SPEED_KMH
+	var peak := _run.speed
+	var peak_frames := 0
+	var greatest_deceleration := 0.0
+	var greatest_acceleration := 0.0
+	for _frame in 1200:
 		if _run.alien_ride.get("phase", "") != "carry":
 			break
+		var previous_speed := _run.speed
 		_run.step(FRAME, 0.0, false)
-	_check(_run.road_z == marker and _run.lap == destination and _run.distance == distance_at_launch
+		peak = maxf(peak, _run.speed)
+		if is_equal_approx(_run.speed, max_speed):
+			peak_frames += 1
+		var change := (_run.speed - previous_speed) / (3.6 * FRAME)
+		greatest_acceleration = maxf(greatest_acceleration, change)
+		greatest_deceleration = maxf(greatest_deceleration, -change)
+	_check(greatest_acceleration <= acceleration + 0.01 and greatest_deceleration <= Run.AlienRide.BRAKING + 0.01
+		and greatest_deceleration > 0.0, "La vitesse monte et descend dans les limites d’accélération et de freinage.")
+	if reaches_max_speed:
+		_check(is_equal_approx(peak, 400.0) and peak_frames * FRAME < 2.0,
+			"Le vol long atteint 400 km/h brièvement avant de freiner.")
+	else:
+		_check(peak > 0.0 and peak < max_speed and peak_frames == 0,
+			"La vitesse de pointe diminue quand la prochaine borne est plus proche.")
+	_check(_run.road_z == marker and _run.speed == 0.0 and _run.lap == destination and _run.distance == distance_at_launch
 		and _run.alien_ride.phase == "drop" and _run.boss == null,
 		"La soucoupe s’arrête exactement au prochain tour et suspend l’arrivée d’un boss le temps de l’atterrissage.")
 	_drive(0.4)

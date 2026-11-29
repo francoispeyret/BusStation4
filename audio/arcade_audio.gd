@@ -13,6 +13,7 @@ const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
 const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
 const BOSS_EXPLOSION = preload("res://audio/boss/taxi-explosion.wav")
 const Chimes = preload("res://audio/arcade_chimes.gd")
+const AlienRide = preload("res://arcade/alien_ride.gd")
 const MASTER_GAIN := 0.45
 const BOSS_MUSIC_GAIN := 0.34
 const BOSS_VOICE_PITCHES := [1.0, 0.86, 0.96, 1.08, 0.89, 1.02, 0.83]
@@ -22,6 +23,7 @@ var rocket := AudioStreamPlayer.new()
 var cue := AudioStreamPlayer.new()
 var _tones := AudioStreamPlayer.new()
 var boss_music := AudioStreamPlayer.new()
+var alien_flight := AudioStreamPlayer.new()
 var _samples: Dictionary
 var _taxi_boss_loop: AudioStreamOggVorbis
 var _alien_boss_loop: AudioStreamOggVorbis
@@ -35,11 +37,12 @@ var _shutdown_gain := 0.0
 var _finish_cue_played := false
 
 func _ready() -> void:
-	for player in [motor, rocket, cue, _tones, boss_music]:
+	for player in [motor, rocket, cue, _tones, boss_music, alien_flight]:
 		add_child(player)
 		player.volume_db = linear_to_db(MASTER_GAIN)
 	motor.stream = MOTOR
 	rocket.stream = ROCKET
+	alien_flight.stream = Chimes.alien_flight()
 	var voices := AudioStreamPolyphonic.new()
 	voices.polyphony = 12
 	_tones.stream = voices
@@ -58,6 +61,7 @@ func _ready() -> void:
 
 func start_run(initial_speed := 48.0) -> void:
 	set_suspended(false)
+	alien_flight.stop()
 	boss_music.stop()
 	boss_music.stream = _taxi_boss_loop
 	_start_motor(initial_speed)
@@ -92,6 +96,7 @@ func effect(kind: String, boss_id := "") -> void:
 			_voice_syllable = 0
 			_start_boss_track(_alien_boss_loop)
 	if kind == "bus_crash":
+		alien_flight.stop()
 		motor.stop()
 		rocket.stop()
 		cue.stop()
@@ -125,7 +130,7 @@ func effect(kind: String, boss_id := "") -> void:
 		playback.play_stream(sample, 0.0, gain_db, pitch)
 
 func set_suspended(suspended: bool) -> void:
-	for player in [motor, rocket, cue, _tones, boss_music]:
+	for player in [motor, rocket, cue, _tones, boss_music, alien_flight]:
 		player.stream_paused = suspended
 
 func finish_run() -> void:
@@ -134,11 +139,14 @@ func finish_run() -> void:
 	rocket.stop()
 	_tones.stop()
 	boss_music.stop()
+	alien_flight.stop()
 	if not _finish_cue_played:
 		play_cue(AIR_BRAKE)
 		_finish_cue_played = true
 
 func update_run(run, braking: bool, dt: float) -> void:
+	var ride_phase: String = run.alien_ride.get("phase", "")
+	_mix_alien_flight(ride_phase == "carry", run.speed, dt)
 	if boss_music.playing:
 		_mix_boss_track(run, dt)
 	if run.phase == "crashing":
@@ -151,7 +159,7 @@ func update_run(run, braking: bool, dt: float) -> void:
 		return
 	if run.phase == "driving" and _shutdown_pitch > 0.0:
 		_start_motor(run.speed, true)
-	if run.alien_ride.get("phase", "") in ["lift", "carry", "drop"]:
+	if ride_phase in ["lift", "carry", "drop"]:
 		rocket.stop()
 		_motor_gain = move_toward(_motor_gain, 0.0, 0.8 * dt)
 		motor.volume_db = linear_to_db(maxf(0.0001, MASTER_GAIN * _motor_gain))
@@ -179,6 +187,23 @@ func update_run(run, braking: bool, dt: float) -> void:
 	motor.pitch_scale = lerpf(motor.pitch_scale, clampf(pitch, 0.76, 1.70), blend)
 	_motor_gain = lerpf(_motor_gain, target_gain, blend)
 	motor.volume_db = linear_to_db(MASTER_GAIN * _motor_gain)
+
+
+func _mix_alien_flight(flying: bool, speed: float, dt: float) -> void:
+	if not flying:
+		alien_flight.stop()
+		return
+	var ratio := clampf(speed / AlienRide.MAX_SPEED_KMH, 0.0, 1.0)
+	var pitch := lerpf(0.74, 1.46, ratio)
+	var gain := MASTER_GAIN * lerpf(0.23, 0.56, ratio) * smoothstep(0.0, 0.16, ratio)
+	if not alien_flight.playing:
+		alien_flight.pitch_scale = pitch
+		alien_flight.volume_db = -80.0
+		alien_flight.play()
+	var blend := 1.0 - exp(-dt / 0.065)
+	alien_flight.pitch_scale = lerpf(alien_flight.pitch_scale, pitch, blend)
+	var blended_gain := lerpf(db_to_linear(alien_flight.volume_db), gain, blend)
+	alien_flight.volume_db = linear_to_db(maxf(0.0001, blended_gain))
 
 
 func _looping_track(track: AudioStreamOggVorbis) -> AudioStreamOggVorbis:

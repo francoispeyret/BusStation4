@@ -14,6 +14,7 @@ const ROCKET_FACE := Color("#842432")
 const ROCKET_RED := Color("#ff796a")
 
 var _speed := 0
+var _max_kmh := MAX_KMH
 var _target_speed := -1
 var _rocket_active := false
 var _rocket_time := 0.0
@@ -30,15 +31,19 @@ func _ready() -> void:
 	_fire_image.visible = _rocket_active
 	add_child(_fire_image)
 
-func set_speed(kmh: float, rocket_active := false, dt := 0.0, reduced_motion := false, target_kmh := -1.0) -> void:
-	var reading := clampi(roundi(kmh), 0, MAX_KMH)
-	var target := clampi(roundi(target_kmh), -1, MAX_KMH)
+func set_speed(kmh: float, rocket_active := false, dt := 0.0, reduced_motion := false,
+		target_kmh := -1.0, max_kmh := MAX_KMH) -> void:
+	var range_max := maxi(MAX_KMH, max_kmh)
+	var reading := clampi(roundi(kmh), 0, range_max)
+	var target := clampi(roundi(target_kmh), -1, range_max)
 	var elapsed := 0.0
 	if rocket_active and _rocket_active and not reduced_motion:
 		elapsed = _rocket_time + dt
-	if reading == _speed and target == _target_speed and rocket_active == _rocket_active and elapsed == _rocket_time:
+	if reading == _speed and target == _target_speed and rocket_active == _rocket_active \
+			and elapsed == _rocket_time and range_max == _max_kmh:
 		return
 	_speed = reading
+	_max_kmh = range_max
 	_target_speed = target
 	_rocket_active = rocket_active
 	_fire_image.visible = rocket_active
@@ -67,9 +72,11 @@ func _draw() -> void:
 	if _speed > 0:
 		draw_arc(Vector2.ZERO, 53.0, FIRST_ANGLE, speed_angle, 80, accent, 2.0, true)
 	var font := get_theme_font("font", "Label")
-	for value in range(0, MAX_KMH + 1, 5):
+	var minor_step := 5 if _max_kmh == MAX_KMH else 10
+	var major_step := 5 * minor_step
+	for value in range(0, _max_kmh + 1, minor_step):
 		var direction := Vector2.from_angle(_angle(value))
-		var major := value % 25 == 0
+		var major := value % major_step == 0
 		draw_line(direction * (44.0 if major else 49.0), direction * 52.0, MARK, 2.0 if major else 1.0, true)
 		if major:
 			_draw_centered(font, str(value), direction * 63.0, 11, INK)
@@ -91,7 +98,7 @@ func _draw() -> void:
 	_draw_centered(font, "km/h", Vector2(0, 55), 14, MARK)
 
 func _angle(kmh: int) -> float:
-	return lerpf(FIRST_ANGLE, LAST_ANGLE, float(kmh) / MAX_KMH)
+	return lerpf(FIRST_ANGLE, LAST_ANGLE, float(kmh) / _max_kmh)
 
 func _draw_centered(font: Font, label: String, center: Vector2, px: int, color: Color) -> void:
 	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x

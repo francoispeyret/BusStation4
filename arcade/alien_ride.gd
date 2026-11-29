@@ -1,9 +1,11 @@
 extends RefCounted
 
 const Road := preload("res://arcade/road.gd")
-const SPEED_KMH := 150.0
-const APPROACH_SECONDS := 1.35
-const LIFT_SECONDS := 1.15
+const MAX_SPEED_KMH := 400.0
+const ACCELERATION := 14.0 # m/s²
+const BRAKING := 16.0 # m/s²
+const APPROACH_SECONDS := 0.85
+const LIFT_SECONDS := 0.90
 const DROP_SECONDS := 1.25
 const DEPART_SECONDS := 1.55
 const HOVER_HEIGHT := 10.8
@@ -17,6 +19,11 @@ var _start_speed := 0.0
 var _start_lane := 0.0
 var _target_z := 0.0
 var _landing_z := 0.0
+var _flight_from := 0.0
+var _flight_length := 0.0
+var _peak_speed := 0.0
+var _brake_at := 0.0
+var _flight_seconds := 0.0
 
 
 func begin(run) -> void:
@@ -50,17 +57,11 @@ func advance(run, dt: float) -> void:
 			run.jump_height = CARRIED_HEIGHT * progress
 			run.lane_x = _start_lane * (1.0 - progress)
 			pose.lane = run.lane_x
-			pose.beam = smoothstep(0.0, 0.25, _elapsed) * (1.0 - smoothstep(0.86, LIFT_SECONDS, _elapsed))
+			pose.beam = smoothstep(0.0, 0.18, _elapsed) * (1.0 - smoothstep(0.67, LIFT_SECONDS, _elapsed))
 			if _elapsed >= LIFT_SECONDS:
-				_phase("carry")
-				pose.beam = 0.0
-				run.speed = SPEED_KMH
+				_begin_flight(run)
 		"carry":
-			_move_bus(run, SPEED_KMH * dt / 3.6, 0.0, _target_z)
-			if run.road_z >= _target_z:
-				_phase("drop")
-				run.speed = 0.0
-				run._event("alien_bonus_drop")
+			_advance_flight(run)
 		"drop":
 			var progress := smoothstep(0.0, DROP_SECONDS, _elapsed)
 			run.jump_height = CARRIED_HEIGHT * (1.0 - progress)
@@ -83,12 +84,59 @@ func _phase(kind: String) -> void:
 	_elapsed = 0.0
 
 
+func _begin_flight(run) -> void:
+	_phase("carry")
+	pose.beam = 0.0
+	run.speed = 0.0
+	_flight_from = _road_metres(run.road_z)
+	_flight_length = maxf(0.0, _road_metres(_target_z) - _flight_from)
+	# La place nécessaire à l’accélération et au freinage fixe la vitesse de pointe.
+	var distance_factor := 0.5 * (1.0 / ACCELERATION + 1.0 / BRAKING)
+	_peak_speed = minf(MAX_SPEED_KMH / 3.6, sqrt(_flight_length / distance_factor))
+	var cruise_length := maxf(0.0, _flight_length - distance_factor * _peak_speed * _peak_speed)
+	var cruise_seconds := cruise_length / _peak_speed if _peak_speed > 0.0 else 0.0
+	_brake_at = _peak_speed / ACCELERATION + cruise_seconds
+	_flight_seconds = _brake_at + _peak_speed / BRAKING
+
+
+func _advance_flight(run) -> void:
+	if _elapsed >= _flight_seconds:
+		_place_bus(run, _target_z, 0.0)
+		_phase("drop")
+		run.speed = 0.0
+		run._event("alien_bonus_drop")
+		return
+	var speed_mps: float
+	var travelled: float
+	var acceleration_seconds := _peak_speed / ACCELERATION
+	if _elapsed < acceleration_seconds:
+		speed_mps = ACCELERATION * _elapsed
+		travelled = 0.5 * speed_mps * _elapsed
+	elif _elapsed < _brake_at:
+		speed_mps = _peak_speed
+		travelled = _peak_speed * (_elapsed - 0.5 * acceleration_seconds)
+	else:
+		var seconds_left := _flight_seconds - _elapsed
+		speed_mps = BRAKING * seconds_left
+		travelled = _flight_length - 0.5 * speed_mps * seconds_left
+	_place_bus(run, Road.z_at_distance(_flight_from + travelled), 0.0)
+	run.speed = speed_mps * 3.6
+
+
 func _move_bus(run, distance: float, lane: float, limit_z: float) -> float:
-	var previous := Road.progress_at(run.road_z) * Road.LAP_METRES - 1e-8
-	var limit := Road.progress_at(limit_z) * Road.LAP_METRES - 1e-8
+	var previous := _road_metres(run.road_z)
+	var limit := _road_metres(limit_z)
 	var next := minf(previous + distance, limit)
-	run.road_z = limit_z if next >= limit else Road.z_at_distance(next)
-	run.lane_x = lane
-	run.world_heading = atan(Road.road_slope(run.road_z))
-	run.heading = 0.0
+	_place_bus(run, limit_z if next >= limit else Road.z_at_distance(next), lane)
 	return next - previous
+
+
+static func _road_metres(road_z: float) -> float:
+	return Road.progress_at(road_z) * Road.LAP_METRES - 1e-8
+
+
+static func _place_bus(run, road_z: float, lane: float) -> void:
+	run.road_z = road_z
+	run.lane_x = lane
+	run.world_heading = atan(Road.road_slope(road_z))
+	run.heading = 0.0

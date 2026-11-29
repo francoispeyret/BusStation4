@@ -206,6 +206,41 @@ func _check_hud_layout(arcade: Node) -> void:
 	arcade._refresh_hud(arcade.run, 0.0)
 	_check(not fire.visible and combo._value.scale == Vector2.ONE, "Le combo retrouve son affichage de départ")
 
+func _check_alien_reward(arcade: Node, frame: float) -> void:
+	var run: Run = arcade.run
+	run.road_z = Run.Road.z_for_lap(Run.ALIEN_BOSS_LAP) - 0.1
+	run.speed = Run.INITIAL_TARGET_SPEED
+	arcade._physics_process(frame)
+	if run.boss == null or run.boss.id != "alien":
+		_check(false, "L’Alien arrive au vingtième tour.")
+		return
+	for tick in ceili(run.boss.entrance_seconds / frame) + 1:
+		run.step(frame, 0.0, false)
+	arcade._continue_boss_dialogue()
+	run.boss.health = 1
+	run.speed = Run.INITIAL_TARGET_SPEED
+	run.objects.clear()
+	run._activate_road_bonus("spring")
+	run._add_object(0.0, 0.35, "ramp")
+	for tick in 120:
+		if run.phase != "driving":
+			break
+		run.lane_x = 0.0
+		run.world_heading = atan(Run.road_slope(run.road_z))
+		run.step(frame, 0.0, false)
+	var reloaded := Store.new(arcade.storage_dir)
+	_check(run.phase == "boss_outro" and reloaded.is_coach_unlocked(Store.ALIEN_REWARD_COACH)
+		and reloaded.is_coach_reveal_pending(Store.ALIEN_REWARD_COACH)
+		and reloaded.is_coach_reveal_pending(Store.TAXI_REWARD_COACH),
+		"Le saut décisif débloque Le Belvédère et les deux présentations restent en attente.")
+	var notice: Label = arcade.get_node("%Notice")
+	_check(notice._queue.any(func(entry: Dictionary): return entry.message.contains("Le Belvédère débloqué")),
+		"La notification de victoire annonce le sixième bus.")
+	for tick in 360:
+		if run.phase != "boss_outro":
+			break
+		run.step(frame, 0.0, false)
+
 func _check_boss_dialogue(arcade: Node) -> void:
 	var frame := 1.0 / 60.0
 	var options := arcade.get_node("%CabinetOptions")
@@ -253,7 +288,7 @@ func _check_boss_dialogue(arcade: Node) -> void:
 		_check(run.phase == "boss_outro" and options.is_coach_unlocked(Store.TAXI_REWARD_COACH),
 			"Le vélo décisif débloque le cinquième bus.")
 		var reloaded := Store.new(arcade.storage_dir)
-		_check(reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH) and not reloaded.is_coach_unlocked(Store.COACHES[5])
+		_check(reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH) and not reloaded.is_coach_unlocked(Store.ALIEN_REWARD_COACH)
 			and reloaded.is_coach_reveal_pending(Store.TAXI_REWARD_COACH),
 			"La récompense et sa présentation à l’accueil sont mémorisées dès la victoire.")
 	for tick in 360:
@@ -262,6 +297,7 @@ func _check_boss_dialogue(arcade: Node) -> void:
 		run.step(frame, 0.0, false)
 	_check(run.phase == "driving" and arcade.screen == arcade.Screen.DRIVING,
 		"La course reprend après le crash sans ouvrir le garage.")
+	_check_alien_reward(arcade, frame)
 	run.end_run()
 	for tick in 272:
 		run.step(frame, 0.0, false)
@@ -284,21 +320,32 @@ func _check_boss_dialogue(arcade: Node) -> void:
 	_check(arcade.screen == arcade.Screen.HOME and arcade._preview_coach == Store.TAXI_REWARD_COACH,
 		"La sélection et le départ attendent la fin de l’animation.")
 	for tick in 150:
+		if arcade._preview_coach != Store.TAXI_REWARD_COACH:
+			break
+		arcade._physics_process(frame)
+	var reloaded := Store.new(arcade.storage_dir)
+	body = stage.coach.get_child(0)
+	_check(stage.coach_id == Store.ALIEN_REWARD_COACH and padlock.visible
+		and body.get_active_material(0) == stage._silhouette and primary.disabled and next_coach.disabled
+		and not reloaded.is_coach_reveal_pending(Store.TAXI_REWARD_COACH)
+		and reloaded.is_coach_reveal_pending(Store.ALIEN_REWARD_COACH),
+		"L’accueil présente Le Belvédère juste après L’Impériale et conserve le départ verrouillé.")
+	for tick in 150:
 		if not arcade._garage_reveal:
 			break
 		arcade._physics_process(frame)
 	_check(not primary.disabled and not next_coach.disabled and not padlock.visible
-		and body.get_active_material(0) is StandardMaterial3D and options.get_coach() == Store.TAXI_REWARD_COACH,
-		"L’Impériale retrouve ses couleurs et devient jouable, même avec les animations réduites.")
-	_check(not Store.new(arcade.storage_dir).is_coach_reveal_pending(Store.TAXI_REWARD_COACH),
-		"La fin de la présentation est mémorisée.")
+		and body.get_active_material(0) is StandardMaterial3D and options.get_coach() == Store.ALIEN_REWARD_COACH,
+		"Le Belvédère retrouve ses couleurs et devient jouable, même avec les animations réduites.")
+	_check(not Store.new(arcade.storage_dir).is_coach_reveal_pending(Store.ALIEN_REWARD_COACH),
+		"La fin de la seconde présentation est mémorisée.")
 	primary.pressed.emit()
-	_check(arcade.screen == arcade.Screen.DRIVING and stage.coach_id == Store.TAXI_REWARD_COACH,
-		"Le départ monte le bus gagné.")
+	_check(arcade.screen == arcade.Screen.DRIVING and stage.coach_id == Store.ALIEN_REWARD_COACH,
+		"Le départ monte le sixième bus gagné.")
 	arcade.get_node("Audio").finish_run()
 	arcade._home()
 	_check(not arcade._garage_reveal and not padlock.visible and not primary.disabled,
-		"Les retours suivants affichent directement L’Impériale en couleurs.")
+		"Les retours suivants affichent directement Le Belvédère en couleurs.")
 
 func _check_updates(arcade: Node) -> void:
 	var opener: Button = arcade.get_node("%Updates")
@@ -413,6 +460,9 @@ func _check_fleet(arcade: Node) -> void:
 				"Nom et numéro du bus %d dans le sens %d" % [current + 1, direction])
 			_check(primary.disabled == locked and options.is_coach_unlocked(spec.id) != locked,
 				"Disponibilité du bus %d dans le sens %d" % [current + 1, direction])
+			if spec.id == Store.ALIEN_REWARD_COACH:
+				_check(current == 5 and primary.tooltip_text == "Vaincs l’Alien pour débloquer ce bus.",
+					"Le sixième bus indique la victoire requise contre l’Alien.")
 			if direction == 1:
 				if not locked:
 					last_available = spec.id

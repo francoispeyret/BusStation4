@@ -490,6 +490,66 @@ func _test_alien_audio(sound: Audio) -> void:
 	_check(not sound.boss_music.playing, "La fin de course arrête la piste de l'Alien.")
 
 
+func _test_alien_flight_audio(sound: Audio) -> void:
+	const FRAME := 1.0 / 60.0
+	var run := Run.new()
+	run.start(41)
+	sound.start_run()
+	var player := sound.alien_flight
+	var stream := player.stream as AudioStreamWAV
+	var pcm := stream.data
+	var first := pcm.decode_s16(0)
+	var next := pcm.decode_s16(2)
+	var last := pcm.decode_s16(pcm.size() - 2)
+	_check(stream.loop_mode == AudioStreamWAV.LOOP_FORWARD and stream.loop_end == stream.mix_rate * 2
+		and absi((first - last) - (next - first)) <= 8, "La propulsion OVNI boucle sans saut de phase.")
+	run._begin_alien_transport()
+	var quiet_approach := true
+	var heard_flight := false
+	var launch_pitch := 0.0
+	var peak_pitch := 0.0
+	var peak_volume := -80.0
+	var landing_pitch := 0.0
+	for tick in 1800:
+		run.step(FRAME, 0.0, false)
+		sound.update_run(run, false, FRAME)
+		var phase: String = run.alien_ride.get("phase", "")
+		if phase != "carry":
+			if heard_flight:
+				break
+			quiet_approach = quiet_approach and not player.playing
+			continue
+		if not heard_flight:
+			heard_flight = player.playing
+			launch_pitch = player.pitch_scale
+			sound.set_suspended(true)
+			_check(player.stream_paused, "La pause suspend aussi la propulsion OVNI.")
+			sound.set_suspended(false)
+			_check(not player.stream_paused and player.playing, "La reprise conserve la boucle en cours.")
+		peak_pitch = maxf(peak_pitch, player.pitch_scale)
+		peak_volume = maxf(peak_volume, player.volume_db)
+		landing_pitch = player.pitch_scale
+	_check(quiet_approach and heard_flight and peak_volume > -17.0,
+		"La propulsion OVNI est réservée au transport et reste audible à pleine vitesse.")
+	_check(peak_pitch > launch_pitch + 0.30 and peak_pitch > landing_pitch + 0.30,
+		"La hauteur de la propulsion suit l'accélération et le freinage de la soucoupe.")
+	_check(run.alien_ride.get("phase") == "drop" and not player.playing,
+		"Le rayon de dépose commence après l'arrêt de la propulsion.")
+
+	run.start(41)
+	sound.start_run()
+	run._begin_alien_transport()
+	for tick in 240:
+		run.step(FRAME, 0.0, false)
+		if run.alien_ride.get("phase") == "carry":
+			break
+	sound.update_run(run, false, FRAME)
+	_check(player.playing, "Un deuxième vol active de nouveau la propulsion.")
+	run.end_run()
+	sound.update_run(run, false, FRAME)
+	_check(not player.playing, "L'arrêt de la course interrompt immédiatement la propulsion OVNI.")
+
+
 func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
@@ -562,6 +622,7 @@ func _test() -> void:
 	_check(not sound.motor.playing and sound.cue.stream == Audio.AIR_BRAKE, "Frein pneumatique à l'immobilisation")
 	_test_boss_audio(sound)
 	_test_alien_audio(sound)
+	_test_alien_flight_audio(sound)
 	sound.finish_run()
 	for node in [coach, fx, sound]:
 		node.queue_free()
