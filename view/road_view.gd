@@ -1,6 +1,7 @@
 extends Node3D
 
 const Props = preload("res://view/road_props.gd")
+const Road = preload("res://arcade/road.gd")
 const Section = preload("res://view/biomes/road_section.gd")
 const Biomes = preload("res://view/biomes/terrain.gd")
 const Stage = preload("res://view/coach_stage.gd")
@@ -10,6 +11,7 @@ const Snowplow = preload("res://view/snowplow.gd")
 const BossView = preload("res://view/boss_view.gd")
 const AlienView = preload("res://view/alien_view.gd")
 const CHUNKS_AHEAD := [3, 4, 5, 7]
+const INTRO_REAR_CHUNK := -2
 const PAINT := preload("res://view/biomes/course_paint.tres")
 
 var _props := Props.new()
@@ -23,6 +25,7 @@ var _road_paint := PAINT.duplicate() as ShaderMaterial
 var _shadow_receivers: Array[ShaderMaterial] = []
 var _skylines: Array[MeshInstance3D] = []
 var _chunks := {}
+var _opening_chunks: Dictionary[int, Section] = {}
 var _visible_props := {}
 var _course_id := 0
 var _sequence := -1
@@ -69,6 +72,47 @@ func _ready() -> void:
 		add_child(skyline)
 		_skylines.append(skyline)
 
+func prepare_start_materials() -> SubViewport:
+	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
+		return null
+	# Compatibility compile au premier dessin. Rendre les accessoires du départ
+	# et les premiers effets hors écran pendant que le garage s'affiche.
+	var preview := SubViewport.new()
+	preview.size = Vector2i(64, 64)
+	preview.msaa_3d = get_viewport().msaa_3d
+	preview.world_3d = World3D.new()
+	preview.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(preview)
+
+	var models := Node3D.new()
+	preview.add_child(models)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 24.0
+	camera.environment = _stage.daylight.environment.duplicate()
+	camera.environment.background_mode = Environment.BG_COLOR
+	models.add_child(camera)
+	camera.position = Vector3(0, 10, 10)
+	camera.look_at(Vector3.ZERO)
+	models.add_child(_stage.daylight.sun.duplicate())
+
+	var ground := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(24, 24)
+	ground.mesh = plane
+	ground.material_override = _road_paint
+	models.add_child(ground)
+
+	var kinds := ["cone", "boost", "ramp", "oil", "ticket", "pothole"]
+	for i in kinds.size():
+		var prop := _props.make_prop(kinds[i], true)
+		models.add_child(prop)
+		prop.position = Vector3(3.0 * (i - 2.5), 0.0, -4.0)
+	_effects.add_start_effect_previews(models)
+	_traffic.add_start_vehicle_previews(models)
+	RenderingServer.frame_post_draw.connect(preview.queue_free, CONNECT_ONE_SHOT)
+	return preview
+
 func set_coach(id: String, locked := false) -> void:
 	_stage.set_coach(id, locked)
 
@@ -97,9 +141,8 @@ func render_run(run, showroom := false) -> void:
 		_sequence = run.sequence
 		_traffic.clear()
 		_discard_next_section()
-		for section in _chunks.values():
-			remove_child(section)
-			section.queue_free()
+		for index: int in _chunks:
+			_release_section(index, _chunks[index])
 		_chunks.clear()
 		for prop: MeshInstance3D in _visible_props.values():
 			remove_child(prop)
@@ -110,7 +153,12 @@ func render_run(run, showroom := false) -> void:
 	var last := first + 1 + int(CHUNKS_AHEAD[_detail])
 	if first != _first_chunk:
 		_stream_chunks(run, first, last)
-	_prepare_next_section(run, last + 1)
+	var next := last + 1
+	if showroom and not _stage.reduced_motion and not _opening_chunks.has(INTRO_REAR_CHUNK) \
+			and not _chunks.has(INTRO_REAR_CHUNK) and _can_reuse_opening(run, INTRO_REAR_CHUNK):
+		# La caméra du départ cinématique regarde d'abord derrière le bus.
+		next = INTRO_REAR_CHUNK
+	_prepare_next_section(run, next)
 	_stage.render_run(run, showroom)
 	var chassis := _stage.coach.global_transform
 	var rear := Vector2(chassis.basis.z.x, chassis.basis.z.z).normalized()
@@ -144,7 +192,7 @@ func render_run(run, showroom := false) -> void:
 func _stream_chunks(run, first: int, last: int) -> void:
 	for index: int in _chunks.keys():
 		if index < first or index > last:
-			_chunks[index].queue_free()
+			_release_section(index, _chunks[index])
 			_chunks.erase(index)
 	for index in range(first, last + 1):
 		if _chunks.has(index):
@@ -156,35 +204,68 @@ func _stream_chunks(run, first: int, last: int) -> void:
 			# Une téléportation du benchmark peut devancer la préparation.
 			while not _next_ready:
 				_next_ready = section.advance_build(Section.CHUNK / 4)
-			section.show()
 		else:
-			section = Section.new()
-			section.name = "Section_%d" % index
-			section.build(run, index, _road_paint)
-			add_child(section)
+			section = _opening_section(run, index)
+			if not section:
+				section = _new_section(index)
+				section.build(run, index, _road_paint)
+		_remember_opening_section(run, index, section)
+		section.population.run = run
+		section.show()
 		_chunks[index] = section
 	_first_chunk = first
 
 func _prepare_next_section(run, index: int) -> void:
 	if not _next_section or index != _next_index:
 		_discard_next_section()
-		_next_section = Section.new()
-		_next_section.name = "Section_%d" % index
-		_next_section.hide()
-		add_child(_next_section)
-		_next_section.begin_build(run, index, _road_paint)
+		_next_section = _opening_section(run, index)
 		_next_index = index
-		_next_ready = false
+		_next_ready = _next_section != null
+		if not _next_ready:
+			_next_section = _new_section(index)
+			_next_section.begin_build(run, index, _road_paint)
 	var frame := Engine.get_process_frames()
 	if not _next_ready and _preparation_frame != frame:
 		_preparation_frame = frame
 		_next_ready = _next_section.advance_build()
+		if _next_ready:
+			_remember_opening_section(run, index, _next_section)
 
 func _discard_next_section() -> void:
 	if _next_section:
-		remove_child(_next_section)
-		_next_section.queue_free()
+		_release_section(_next_index, _next_section)
 		_next_section = null
+
+func _new_section(index: int) -> Section:
+	var section := Section.new()
+	section.name = "Section_%d" % index
+	section.hide()
+	add_child(section)
+	return section
+
+func _can_reuse_opening(run, index: int) -> bool:
+	# Les Collines du départ dépendent du numéro de section. Garder seulement
+	# la première vue, à distance du quai et du raccord avec le paysage suivant.
+	return index >= INTRO_REAR_CHUNK and index <= CHUNKS_AHEAD.back() \
+		and (index + 1) * Section.CHUNK <= Road.stop_z(1) - Road.STOP_CLEAR_BEFORE \
+		and run.boss_for_scenery() == null and run.biome_for_lap(1) == "hills"
+
+func _opening_section(run, index: int) -> Section:
+	if _opening_chunks.has(index) and _can_reuse_opening(run, index):
+		return _opening_chunks[index]
+	return null
+
+func _remember_opening_section(run, index: int, section: Section) -> void:
+	if not _opening_chunks.has(index) and _can_reuse_opening(run, index):
+		_opening_chunks[index] = section
+
+func _release_section(index: int, section: Section) -> void:
+	if _opening_chunks.get(index) == section:
+		section.hide()
+		section.population.run = null
+	else:
+		remove_child(section)
+		section.queue_free()
 
 func _update_props(run) -> void:
 	var seen := {}

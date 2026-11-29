@@ -10,6 +10,7 @@ const RADAR_STATUS_SURFACE := 2
 const EMOJI := {"ghost": 0x1f47b, "alien": 0x1f47d}
 
 static var _models: Dictionary[String, Mesh] = {}
+static var _emoji_models_prepared := false
 static var _box_mesh := BoxMesh.new()
 static var _cylinder_mesh := _unit_cylinder()
 static var _body_paint := _paint(false)
@@ -33,13 +34,10 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		lane_count = int(object.get("lane_count", 1))
 		speed_limit = int(object.get("speed_limit", Run.DEFAULT_RADAR_LIMIT))
 		key = "radar_%d_%d" % [lane_count, speed_limit]
+	if kind in EMOJI and not _emoji_models_prepared:
+		_prepare_emoji_models()
 	if _models.has(key):
 		return _models[key]
-	if kind in EMOJI:
-		var emoji := _emoji_mesh(EMOJI[kind])
-		if emoji:
-			_models[key] = emoji
-			return emoji
 	var body := _surface(_bumper_paint if kind == "bumper" else _body_paint)
 	var signs := _surface(_sign_paint)
 	var status: SurfaceTool
@@ -176,14 +174,23 @@ static func _ice_branch(body: SurfaceTool, signs: SurfaceTool, start: Vector2, e
 		0.115, 0.018, Color("#e0f9ff"))
 
 
-static func _emoji_mesh(codepoint: int) -> QuadMesh:
-	var server := TextServerManager.get_primary_interface()
+static func _prepare_emoji_models() -> void:
+	# Charger la police système une fois et ne conserver que les maillages.
 	var font := SystemFont.new()
 	font.disable_embedded_bitmaps = false
 	font.allow_system_fallback = false
 	font.font_names = ["Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji"]
+	for kind: String in EMOJI:
+		var mesh := _emoji_mesh(font, EMOJI[kind])
+		if mesh:
+			_models[kind] = mesh
+	_emoji_models_prepared = true
+
+
+static func _emoji_mesh(font: SystemFont, codepoint: int) -> QuadMesh:
 	if not font.has_char(codepoint):
 		return null
+	var server := TextServerManager.get_primary_interface()
 	var font_rid: RID = font.get_rids()[0]
 	var size := Vector2i(128, 0)
 	var glyph := server.font_get_glyph_index(font_rid, size.x, codepoint, 0)

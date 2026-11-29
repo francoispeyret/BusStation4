@@ -38,6 +38,16 @@ func _init() -> void:
 	_indicator_on.emission = _indicator_on.albedo_color
 	_indicator_on.emission_energy_multiplier = 1.6
 
+func add_start_vehicle_previews(parent: Node3D) -> void:
+	var car := _make_car(0, 0)
+	var bus := _make_bus(0)
+	_update_indicators(car, -1)
+	car.position = Vector3(-6, 0, 4)
+	bus.position = Vector3(6, 0, 4)
+	for vehicle in [car, bus]:
+		vehicle.get_node("Headlights").hide()
+		parent.add_child(vehicle)
+
 func clear() -> void:
 	for node: MeshInstance3D in _vehicles.values():
 		remove_child(node)

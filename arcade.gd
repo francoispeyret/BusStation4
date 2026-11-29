@@ -83,6 +83,9 @@ func _ready() -> void:
 		dialog.visibility_changed.connect(func(): %DialogShade.visible = _dialog_open())
 	%Quit.pressed.connect(get_tree().quit)
 	_home()
+	var start_preview: SubViewport = $Road.prepare_start_materials()
+	if start_preview:
+		%Combo.add_trail_preview(start_preview)
 
 func _preferences_changed() -> void:
 	%FpsCounter.visible = %CabinetOptions.show_fps

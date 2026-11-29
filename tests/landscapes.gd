@@ -110,3 +110,29 @@ func _check_streaming(run: Run) -> void:
 	_check(entered.sign != null and entered.population != null and entered.mesh != null,
 		"Un changement de parcours en cours de préparation fournit immédiatement la borne et le sol")
 	road.free()
+	_check_opening_sections()
+
+func _check_opening_sections() -> void:
+	var road := RoadView.new()
+	root.add_child(road)
+	var garage := Run.new()
+	garage.start(27)
+	road.render_run(garage, true)
+	var hills: Section = road._chunks[0]
+
+	var race := Run.new()
+	race.start(91, true)
+	# Le départ doit fonctionner même avant la fin de la préparation au garage.
+	road.render_run(race)
+	_check(road._chunks[0] == hills and hills.population.run == race,
+		"Le départ réutilise les Collines du garage et anime leurs habitants avec la nouvelle course")
+	var rear: Section = road._chunks.get(-2)
+	_check(rear != null and rear.population != null, "Le décor de la caméra arrière est complet au premier départ")
+	race.set_route(["forest"])
+	road.render_run(race)
+	_check(road._chunks[0] != hills and not hills.visible and hills.population.run == null,
+		"Un autre paysage masque les Collines conservées et libère l’ancienne course")
+	race.start(23)
+	road.render_run(race)
+	_check(road._chunks[0] == hills and hills.visible, "Rejouer réutilise les Collines à nouveau")
+	road.free()

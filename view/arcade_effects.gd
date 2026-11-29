@@ -17,7 +17,6 @@ var _shield := CoachShield.new()
 var reduced_motion := false
 var _glow := MeshInstance3D.new()
 var _glow_paint := ShaderMaterial.new()
-var _prepare_boost := true
 var _spray := ShoulderSpray.new()
 var _parts := {}
 var _drawn := {}
@@ -45,10 +44,6 @@ func _ready() -> void:
 	add_child(_spray)
 
 func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable, showroom := false, night := 0.0, trailer: Node3D = null) -> void:
-	if _prepare_boost:
-		_prepare_boost = false
-		if DisplayServer.get_name() != "headless":
-			_warm_boost(coach)
 	visible = not showroom
 	if showroom:
 		return
@@ -70,25 +65,23 @@ func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable,
 		for i in range(_drawn.get(kind, 0), pool.size()):
 			pool[i].hide()
 
-func _warm_boost(coach: Node3D) -> void:
-	# Compatibility compile un matériau à son premier dessin. Ces deux copies
-	# partagent les matériaux du turbo et restent sous la chaussée du garage.
-	var warmup := Node3D.new()
-	coach.add_child(warmup)
-	warmup.position.y = -0.6
+func add_start_effect_previews(parent: Node3D) -> void:
+	# Les copies partagent les matériaux utilisés au premier choc et au premier turbo.
+	_parts["cone"] = [_new_impact("cone")]
 	var sparks := MultiMeshInstance3D.new()
 	sparks.multimesh = _sparks.multimesh
 	sparks.material_override = _sparks.material_override
 	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sparks.custom_aabb = AABB(Vector3(-2, -1, -1), Vector3(4, 2, 2))
-	warmup.add_child(sparks)
-	sparks.position.y = -2.0
-	sparks.show()
+	parent.add_child(sparks)
 	var halo := (_parts["boostHalo"][0] as MeshInstance3D).duplicate() as MeshInstance3D
-	warmup.add_child(halo)
+	parent.add_child(halo)
 	halo.scale = Vector3(1.47, 1.0, 2.88)
 	halo.show()
-	RenderingServer.frame_post_draw.connect(warmup.queue_free, CONNECT_ONE_SHOT)
+	var cone := (_parts["cone"][0] as MeshInstance3D).duplicate() as MeshInstance3D
+	parent.add_child(cone)
+	cone.position.x = -3.0
+	cone.show()
 
 func _propulsion(run, model: Dictionary, night: float) -> void:
 	var t: float = run.time

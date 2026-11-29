@@ -31,6 +31,14 @@ func _ready() -> void:
 	_value.resized.connect(_place_fire)
 
 
+func add_trail_preview(viewport: SubViewport) -> void:
+	var trail := _fire_image.duplicate() as Sprite2D
+	trail.position = Vector2(viewport.size) * 0.5
+	trail.scale = Vector2(24, 16)
+	viewport.add_child(trail)
+	trail.show()
+
+
 func set_multiplier(tenths: int, run_time: float, reduced_motion: bool) -> void:
 	var redraw := tenths != _tenths or not _gain_text.is_empty() or reduced_motion != _reduced_motion
 	_reduced_motion = reduced_motion
