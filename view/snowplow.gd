@@ -14,7 +14,9 @@ const FLIGHT_DRIFT := 18.0
 const BEACON_TURNS_PER_SECOND := 1.4
 
 var _paints: Array[StandardMaterial3D] = []
+var _paint_colors: Array[Color] = []
 var _beacons: Array[SpotLight3D] = []
+var _flashing := false
 
 
 func _ready() -> void:
@@ -80,14 +82,35 @@ func render_run(run, camera: Camera3D, showroom: bool, reduced_motion: bool) -> 
 		opacity = 1.0
 		var flight := airtime / Run.SNOWPLOW_FLIGHT_SECONDS
 		var speed := (float(sweep.end_z) - float(sweep.z)) / duration
-		var climb := flight * flight * lerpf(0.45, 1.0, flight)
 		# Prolonger la tangente au point de décollage pendant la montée.
-		position += forward * speed * airtime + Vector3.UP * FLIGHT_CLIMB * climb
-		if not reduced_motion:
-			position += basis.x * FLIGHT_DRIFT * flight * flight
-			var tilt := smoothstep(0.0, 0.65, flight)
-			basis = basis.rotated(basis.x, 0.79 * tilt)
-			basis = basis.rotated(-basis.z, 0.27 * tilt)
+		position += forward * speed * airtime
+		transform = flight_pose(transform, flight, reduced_motion)
+	_animate_paint(elapsed, opacity, reduced_motion)
+
+
+func show_boss(pose: Transform3D, time: float, reduced_motion: bool, opacity: float, flash: float) -> void:
+	transform = pose
+	visible = opacity > 0.0
+	_animate_paint(time, opacity, reduced_motion)
+	if flash > 0.0 or _flashing:
+		for i in _paints.size():
+			_paints[i].albedo_color = _paint_colors[i].lerp(Color("#f53936"), flash)
+			_paints[i].albedo_color.a = opacity
+		_flashing = flash > 0.0
+
+
+static func flight_pose(pose: Transform3D, progress: float, reduced_motion: bool) -> Transform3D:
+	var climb := progress * progress * lerpf(0.45, 1.0, progress)
+	pose.origin += Vector3.UP * FLIGHT_CLIMB * climb
+	if not reduced_motion:
+		pose.origin += pose.basis.x * FLIGHT_DRIFT * progress * progress
+		var tilt := smoothstep(0.0, 0.65, progress)
+		pose.basis = pose.basis.rotated(pose.basis.x, 0.79 * tilt)
+		pose.basis = pose.basis.rotated(-pose.basis.z, 0.27 * tilt)
+	return pose
+
+
+func _animate_paint(elapsed: float, opacity: float, reduced_motion: bool) -> void:
 	var transparency := BaseMaterial3D.TRANSPARENCY_ALPHA if opacity < 1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
 	for paint in _paints:
 		if paint.transparency != transparency:
@@ -133,6 +156,7 @@ func _paint(html: String) -> StandardMaterial3D:
 	paint.albedo_color = Color(html)
 	paint.roughness = 0.67
 	_paints.append(paint)
+	_paint_colors.append(paint.albedo_color)
 	return paint
 
 

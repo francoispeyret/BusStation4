@@ -4,6 +4,7 @@ const Run = preload("res://arcade/run.gd")
 const Taxi = preload("res://arcade/bosses/taxi.gd")
 const Alien = preload("res://arcade/bosses/alien.gd")
 const Spider = preload("res://arcade/bosses/spider.gd")
+const Snowplow = preload("res://arcade/bosses/snowplow.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const Props = preload("res://view/road_props.gd")
 const RoadView = preload("res://view/road_view.gd")
@@ -656,6 +657,48 @@ func _test_spider_audio(sound: Audio) -> void:
 		and not sound.boss_music.playing, "Le moteur et les effets reprennent sur la route.")
 
 
+func _test_snowplow_audio(sound: Audio) -> void:
+	const FRAME := 1.0 / 60.0
+	var run := Run.new()
+	run.start(41)
+	sound.start_run()
+	var on_event := func(kind: String, _points: int) -> void:
+		sound.effect(kind, run.boss.id if run.boss != null else "")
+	run.event_happened.connect(on_event)
+	run._begin_boss(Snowplow)
+	var battle := sound.boss_music.stream as AudioStreamOggVorbis
+	_check(sound.boss_music.playing and battle == sound._snowplow_boss_loop and battle.loop and battle.bpm == 156.0
+		and is_equal_approx(battle.get_length(), 60.0 * battle.beat_count / battle.bpm),
+		"L'arrivée du chasse-neige lance sa musique de combat en boucle.")
+	sound.update_run(run, false, 0.5)
+	var entrance_gain := sound._boss_music_gain
+	for i in ceili(Taxi.ENTRANCE_SECONDS / FRAME) + 1:
+		run.step(FRAME, 0.0, false)
+	sound.update_run(run, false, 0.5)
+	_check(run.phase == "boss_dialogue" and sound.boss_music.stream == battle and sound._boss_music_gain < entrance_gain,
+		"Le drift garde la piste du chasse-neige, qui baisse pendant le dialogue.")
+	run.continue_boss_dialogue()
+	sound.update_run(run, false, 0.5)
+	_check(sound.boss_music.stream == battle and sound._boss_music_gain > entrance_gain,
+		"La musique du chasse-neige reprend pendant le combat.")
+	run.boss.health = 1
+	run.boss._take_hit(run, 0.0)
+	run._begin_boss_outro()
+	for i in ceili(Snowplow.ASCENT_AT / FRAME) + 1:
+		run.step(FRAME, 0.0, false)
+		sound.update_run(run, false, FRAME)
+	var fanfare := sound.boss_music.stream as AudioStreamOggVorbis
+	_check(sound.boss_music.playing and fanfare == Audio.SNOWPLOW_ASCENSION and not fanfare.loop
+		and fanfare.get_length() <= Snowplow.OUTRO_SECONDS - Snowplow.ASCENT_AT,
+		"L'ascension remplace la boucle par la fanfare complète.")
+	sound.set_suspended(true)
+	_check(sound.boss_music.stream_paused, "La pause suspend la fanfare.")
+	sound.start_run()
+	_check(not sound.boss_music.playing and sound.boss_music.stream == sound._taxi_boss_loop,
+		"Une nouvelle course arrête la fanfare et réinitialise la piste.")
+	run.event_happened.disconnect(on_event)
+
+
 func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
@@ -731,6 +774,7 @@ func _test() -> void:
 	_test_alien_audio(sound)
 	_test_alien_flight_audio(sound)
 	_test_spider_audio(sound)
+	_test_snowplow_audio(sound)
 	sound.finish_run()
 	for node in [coach, fx, sound]:
 		node.queue_free()

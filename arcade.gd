@@ -38,11 +38,12 @@ const MESSAGES := {
 	"boss_player_hit": "Hot-dog · −¼ cœur",
 	"spider_laser_hit": "Laser · −¼ cœur",
 	"spider_blast_hit": "Décharge laser · −½ cœur",
+	"snowplow_bank_hit": "Tas de neige · −¼ cœur",
 	"boss_defeated": "Boss vaincu !",
 }
 const BONUS_NAMES := {"shock_absorber": "Amortisseur", "ghost": "Fantôme"}
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
-	"spider-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
+	"spider-boss-audio", "snowplow-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
 
 var run := Run.new()
 var screen := Screen.HOME
@@ -639,7 +640,7 @@ func _open_boss_debug() -> void:
 			list.add_child(button)
 	_boss_debug_from_credits = %CreditsDialog.visible
 	%CreditsDialog.hide()
-	%BossDebugHeading.open(Vector2i(450, 266))
+	%BossDebugHeading.open(Vector2i(450, 322))
 	if list.get_child_count() > 0:
 		list.get_child(0).grab_focus()
 

@@ -1,0 +1,174 @@
+extends SceneTree
+
+const Run := preload("res://arcade/run.gd")
+const Road := preload("res://arcade/road.gd")
+const Snowplow := preload("res://arcade/bosses/snowplow.gd")
+const Taxi := preload("res://arcade/bosses/taxi.gd")
+const BOSS_LAP := Run.SNOWPLOW_BOSS_LAP
+const FRAME := 1.0 / 60.0
+const MONOLOGUE := "Tu es arrivé sur mon domaine et les pistes ne sont pas encore ouvertes !\nTon bus n'est pas le bienvenu ! Que le plus valeureux de nous deux s'envole pour le valhalla !"
+
+var _run := Run.new()
+var _events: Array[String] = []
+var _failed := false
+
+
+func _initialize() -> void:
+	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
+	_test_entrance()
+	_test_snow()
+	_test_combat(70.0)
+	_test_combat(90.0)
+	if not _failed:
+		print("Chasse-neige vérifié du dialogue en montagne jusqu'à la victoire et à l'envol.")
+	quit(1 if _failed else 0)
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failed = true
+		printerr(message)
+
+
+func _drive(seconds: float, lane := 0.0) -> void:
+	for _frame in ceili(seconds / FRAME):
+		_run.lane_x = lane
+		_run.world_heading = atan(Road.road_slope(_run.road_z))
+		_run.step(FRAME, 0.0, false)
+
+
+func _begin_intro() -> Snowplow:
+	_run.start(41)
+	var route: Array[String] = []
+	route.resize(BOSS_LAP - 1)
+	route.fill("hills")
+	route.append_array(["desert", "forest", "bridge"])
+	_run.set_route(route)
+	_events.clear()
+	_run.road_z = Road.z_for_lap(BOSS_LAP) - 0.60
+	_drive(FRAME)
+	_check(_run.boss == null and _run.biome_for_lap(BOSS_LAP) == "snow",
+		"Le panneau annonce la montagne avant que le bus franchisse la borne.")
+	_drive(2.0 * FRAME)
+	return _run.boss as Snowplow
+
+
+func _begin_combat() -> Snowplow:
+	var boss := _begin_intro()
+	if boss != null:
+		_drive(boss.entrance_seconds + FRAME)
+		_run.continue_boss_dialogue()
+	return boss
+
+
+func _test_entrance() -> void:
+	var boss := _begin_intro()
+	_check(boss != null and _run.phase == "boss_intro" and _run.biome == "snow"
+		and boss.health == 10 and _events.count("snowplow_intro") == 1,
+		"Le chasse-neige arrive au tour 40 en montagne avec dix points de vie.")
+	if boss == null:
+		return
+	_check(boss.dialogue == MONOLOGUE and is_equal_approx(boss.entrance_seconds, Taxi.ENTRANCE_SECONDS),
+		"La pilote a son monologue et l'approche dure aussi longtemps que celle du taxi.")
+	_drive(boss.entrance_seconds + FRAME)
+	var paused_at := _run.time
+	var paused_z := _run.road_z
+	_drive(0.6)
+	_check(_run.phase == "boss_dialogue" and _run.time == paused_at and _run.road_z == paused_z
+		and not boss.jets_active and _run.objects.is_empty(),
+		"Le dialogue suspend la conduite avant le démarrage des flots de neige.")
+	_run.continue_boss_dialogue()
+	_check(_run.phase == "driving" and boss.jets_active and boss.course != null and boss.course.start_z == paused_z
+		and _run.biome_for_lap(BOSS_LAP + 3) == "snow" and _run.traffic.is_empty(),
+		"La confirmation démarre les flots et prolonge la montagne.")
+
+
+func _test_snow() -> void:
+	var boss := _begin_combat()
+	if boss == null:
+		return
+	_run.speed = 70.0
+	_drive(0.55)
+	var start := boss.course.start_z
+	var end := boss.course.end_z
+	_check(end > _run.road_z and end > start and end < _run.road_z + boss.z,
+		"Les deux bancs se déposent depuis le début du combat jusque derrière le chasse-neige.")
+	for offset in range(0, floori(end - start)):
+		var absolute_z := start + offset
+		var left := boss.course.bounds(absolute_z, -1)
+		var right := boss.course.bounds(absolute_z, 1)
+		_check(is_equal_approx(right.x - left.y, 2.0) and left.y >= -1.5 and right.x <= 1.5,
+			"Les rives laissent deux voies dégagées sur la chaussée.")
+	_check(_run.health == Run.MAX_HEALTH, "Rouler au milieu des rives ne touche pas la neige.")
+	_drive(FRAME, -1.70)
+	_check(_run.health == Run.MAX_HEALTH - 0.25 and boss.health == 10 and _events.count("snowplow_bank_hit") == 1,
+		"Un contact sans bouclier enlève un quart de cœur au bus.")
+	_drive(0.45)
+	_run.shield_active = true
+	_drive(FRAME, 1.7)
+	var cleared_z := _run.road_z
+	_check(not _run.shield_active and _events.count("shield_used") == 1
+		and _events.count("snowplow_snowball") == 1 and boss.projectiles.size() == 1
+		and boss.projectiles.front().kind == "snowball" and boss.health == 10,
+		"Le bouclier absorbe le contact et transforme la neige en un projectile.")
+	_check(boss.course.is_cleared(cleared_z - 9.0, 1) and boss.course.is_cleared(cleared_z + 9.0, 1)
+		and not boss.course.is_cleared(cleared_z + 11.0, 1) and not boss.course.is_cleared(cleared_z, -1),
+		"Toucher un banc avec un bouclier débarrasse la rive sur une vingtaine de mètres.")
+	_drive(0.5)
+	_check(boss.health == 10, "La boule est d'abord visible en vol.")
+	_drive(0.34)
+	_check(boss.health == 9 and boss.invulnerability > Taxi.RECOVERY_SECONDS - 0.10
+		and boss.invulnerability <= Taxi.RECOVERY_SECONDS and _events.count("boss_hit") == 1,
+		"La boule retire un point de vie et rend le chasse-neige invulnérable pendant six secondes.")
+	_run.shield_active = true
+	_drive(FRAME, -1.7)
+	_drive(0.85)
+	_check(boss.health == 9 and _events.count("snowplow_snowball") == 2 and _events.count("boss_hit") == 1,
+		"La période d'invulnérabilité empêche un deuxième impact de retirer des points de vie.")
+
+
+func _test_combat(speed: float) -> void:
+	const LOOKAHEAD := 8.0
+	var boss := _begin_combat()
+	if boss == null:
+		return
+	_run.target_speed = speed
+	var saw_next_mountain_lap := false
+	for _frame in 120 * 60:
+		if not boss.active or _run.health <= 0.0:
+			break
+		var ahead := _run.road_z + LOOKAHEAD
+		var lane := boss.course.center_lane(ahead)
+		if _run.shield_active and boss.invulnerability == 0.0 and boss.projectiles.is_empty():
+			lane += 1.3 if boss.health % 2 == 0 else -1.3
+		elif not _run.shield_active:
+			for object in _run.objects:
+				if object.type == "shield" and not object.passed and object.z >= 0.0 and object.z < 16.0:
+					lane = object.lane
+					break
+		var bus_x := Road.road_x(_run.road_z) + _run.lane_x * Road.LANE_WIDTH
+		var target_x := Road.road_x(ahead) + lane * Road.LANE_WIDTH
+		var target_heading := atan2(target_x - bus_x, LOOKAHEAD)
+		var steer := clampf(4.0 * (target_heading - _run.world_heading), -1.0, 1.0)
+		_run.step(FRAME, steer, false)
+		if _run.lap > BOSS_LAP and _run.biome == "snow":
+			saw_next_mountain_lap = true
+	_check(_run.health == Run.MAX_HEALTH and _events.count("shield") == 10 and _events.count("shield_used") == 10
+		and _events.count("snowplow_snowball") == 10 and _events.count("boss_hit") == 10 and boss.health == 0,
+		"Le parcours fournit les dix boucliers nécessaires pour gagner sans perdre de vie à %.0f km/h." % speed)
+	_check(saw_next_mountain_lap and _run.biome_for_lap(_run.lap + 1) == "snow",
+		"La montagne continue après la borne suivante et jusqu'à la fin de l'envol.")
+	_check(_run.phase == "boss_outro" and not boss.jets_active and boss.projectiles.is_empty()
+		and _events.count("boss_defeated") == 1, "Le dixième impact déclenche la victoire et arrête les flots.")
+	if _run.phase != "boss_outro":
+		return
+	_drive(0.44)
+	_check(_events.count("snowplow_ascension") == 0 and boss.ascent_progress == 0.0,
+		"Le chasse-neige attend sous le halo avant l'envol.")
+	_drive(0.25)
+	_check(_events.count("snowplow_ascension") == 1 and boss.ascent_progress > 0.0,
+		"La fanfare commence au début de l'envol.")
+	_drive(boss.outro_seconds)
+	_check(_events.count("snowplow_ascension") == 1 and _events.count("boss_outro_finished") == 1
+		and boss.ascent_progress == 1.0 and _run.phase == "driving" and _run.boss == null and not _run.finished
+		and _run.biome_for_lap(_run.lap + 1) == "forest", "La route et le parcours reprennent après l'envol.")

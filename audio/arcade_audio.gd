@@ -14,6 +14,8 @@ const SPIDER_LASER = preload("res://audio/boss/spider-laser.ogg")
 const SPIDER_DISCHARGE = preload("res://audio/boss/spider-discharge.ogg")
 const SPIDER_EXPLOSION = preload("res://audio/boss/spider-explosion.ogg")
 const SPIDER_GROWL = preload("res://audio/boss/spider-growl.wav")
+const SNOWPLOW_TRACK = preload("res://audio/boss/snowplow-battle.ogg")
+const SNOWPLOW_ASCENSION = preload("res://audio/boss/snowplow-ascension.ogg")
 const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
 const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
 const BOSS_EXPLOSION = preload("res://audio/boss/taxi-explosion.wav")
@@ -21,6 +23,7 @@ const Chimes = preload("res://audio/arcade_chimes.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider = preload("res://arcade/bosses/spider.gd")
 const SPIDER_ID := "mechanical_spider"
+const SNOWPLOW_ID := "snowplow"
 const MASTER_GAIN := 0.45
 const BOSS_MUSIC_GAIN := 0.34
 const BOSS_VOICE_PITCHES := [1.0, 0.86, 0.96, 1.08, 0.89, 1.02, 0.83]
@@ -36,6 +39,7 @@ var _samples: Dictionary
 var _taxi_boss_loop: AudioStreamOggVorbis
 var _alien_boss_loop: AudioStreamOggVorbis
 var _spider_boss_loop: AudioStreamOggVorbis
+var _snowplow_boss_loop: AudioStreamOggVorbis
 var _spider_sweep: AudioStreamWAV
 var _spider_charge: AudioStreamWAV
 var _spider_spoke := false
@@ -62,6 +66,7 @@ func _ready() -> void:
 	_taxi_boss_loop = _looping_track(BOSS_TRACK)
 	_alien_boss_loop = _looping_track(ALIEN_TRACK)
 	_spider_boss_loop = _looping_track(SPIDER_TRACK)
+	_snowplow_boss_loop = _looping_track(SNOWPLOW_TRACK)
 	_spider_sweep = Chimes.spider_sweep()
 	_spider_charge = Chimes.spider_charge(Spider.CHARGE_SECONDS)
 	spider_cannon.volume_db = linear_to_db(MASTER_GAIN * 0.45)
@@ -80,6 +85,7 @@ func _ready() -> void:
 	_samples["spider_charge_fired"] = SPIDER_DISCHARGE
 	_samples["spider_laser_hit"] = _samples["boss_player_hit"]
 	_samples["spider_blast_hit"] = _samples["boss_player_hit"]
+	_samples["snowplow_bank_hit"] = _samples["snowplow_impact"]
 
 func start_run(initial_speed := 48.0) -> void:
 	set_suspended(false)
@@ -109,15 +115,16 @@ func play_cue(stream: AudioStream) -> void:
 	cue.play()
 
 func effect(kind: String, boss_id := "") -> void:
-	if kind == "boss_hit" and boss_id == "alien":
+	if kind == "boss_hit" and boss_id in ["alien", SPIDER_ID]:
 		return
-	if boss_id == SPIDER_ID and kind in ["boss_hit", "boss_defeated"]:
+	if kind == "boss_defeated" and boss_id in [SPIDER_ID, SNOWPLOW_ID]:
 		return
 	if kind == "boss_started":
 		_voice_syllable = 0
 	match kind:
 		"boss_drift":
-			_start_boss_track(_taxi_boss_loop)
+			if boss_id != SNOWPLOW_ID:
+				_start_boss_track(_taxi_boss_loop)
 		"alien_boss_started":
 			_voice_syllable = 0
 			_start_boss_track(_alien_boss_loop)
@@ -128,6 +135,13 @@ func effect(kind: String, boss_id := "") -> void:
 		"spider_boss_explosion":
 			play_cue(SPIDER_EXPLOSION)
 			return
+		"snowplow_intro":
+			_start_boss_track(_snowplow_boss_loop)
+		"snowplow_ascension":
+			boss_music.stop()
+			boss_music.stream = SNOWPLOW_ASCENSION
+			boss_music.volume_db = linear_to_db(MASTER_GAIN * 0.64)
+			boss_music.play()
 	if kind == "bus_crash":
 		alien_flight.stop()
 		_set_spider_cannon(null)
@@ -152,6 +166,8 @@ func effect(kind: String, boss_id := "") -> void:
 				pitch = 1.19
 			"boss_hit":
 				gain_db = -3.0
+				if boss_id == SNOWPLOW_ID:
+					sample = _samples["snowplow_impact"]
 			"boss_barrage":
 				gain_db = 1.0
 				pitch = 0.82
@@ -162,6 +178,8 @@ func effect(kind: String, boss_id := "") -> void:
 					sample = _samples["alien_dialogue_voice"]
 				elif boss_id == SPIDER_ID or boss_music.stream == _spider_boss_loop:
 					sample = _samples["spider_dialogue_voice"]
+				elif boss_id == SNOWPLOW_ID or boss_music.stream == _snowplow_boss_loop:
+					sample = _samples["snowplow_dialogue_voice"]
 			"spider_sweep_started":
 				gain_db = -7.0
 			"spider_charge_fired":
@@ -169,6 +187,9 @@ func effect(kind: String, boss_id := "") -> void:
 				_play_effect(SPIDER_EXPLOSION, -14.0, 1.17)
 			"spider_blast_hit":
 				pitch = 0.80
+			"snowplow_bank_hit":
+				gain_db = -6.0
+				pitch = 0.83
 		_play_effect(sample, gain_db, pitch)
 
 func _play_effect(sample: AudioStream, gain_db: float, pitch: float) -> void:
@@ -195,7 +216,7 @@ func finish_run() -> void:
 func update_run(run, braking: bool, dt: float) -> void:
 	var ride_phase: String = run.alien_ride.get("phase", "")
 	_mix_alien_flight(ride_phase == "carry", run.speed, dt)
-	if boss_music.playing:
+	if boss_music.playing and boss_music.stream != SNOWPLOW_ASCENSION:
 		_mix_boss_track(run, dt)
 	if _mix_spider(run):
 		return
