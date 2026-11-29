@@ -168,8 +168,10 @@ func _test_spider_night(stage: Stage) -> void:
 		daylight.sample(run)
 		if daylight.storm > 0.4:
 			break
+	var regular_period: String = Run.PERIODS[(run.lap - 1) % Run.PERIODS.size()]
+	var regular_night := daylight.night
 	var regular_storm := daylight.storm
-	_check(daylight.night == 0.0 and regular_storm > 0.4, "Le cycle ordinaire du tour 30 peut être orageux en journée.")
+	_check(regular_storm > 0.4, "Le cycle ordinaire du tour de l’araignée peut être orageux.")
 
 	var announced_period: Array[String] = []
 	var record_period := func(kind, _points):
@@ -198,7 +200,8 @@ func _test_spider_night(stage: Stage) -> void:
 	run.lap_progress = 0.25
 	run._finish_boss_outro()
 	daylight.sample(run)
-	_check(run.period == "Journée" and daylight.night == 0.0 and is_equal_approx(daylight.storm, regular_storm)
+	_check(run.period == regular_period and is_equal_approx(daylight.night, regular_night)
+		and is_equal_approx(daylight.storm, regular_storm)
 		and daylight.sky_paint.get_shader_parameter("show_clouds") == true, "Le ciel du parcours reprend après le combat.")
 
 

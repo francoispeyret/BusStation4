@@ -63,9 +63,9 @@ func _begin_combat() -> Snowplow:
 
 func _test_entrance() -> void:
 	var boss := _begin_intro()
-	_check(boss != null and _run.phase == "boss_intro" and _run.biome == "snow"
+	_check(boss != null and _run.lap == 20 and _run.phase == "boss_intro" and _run.biome == "snow"
 		and boss.health == 10 and _events.count("snowplow_intro") == 1,
-		"Le chasse-neige arrive au tour 40 en montagne avec dix points de vie.")
+		"Le chasse-neige arrive au tour 20 en montagne avec dix points de vie.")
 	if boss == null:
 		return
 	_check(boss.dialogue == MONOLOGUE and is_equal_approx(boss.entrance_seconds, Taxi.ENTRANCE_SECONDS),

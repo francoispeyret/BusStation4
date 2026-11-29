@@ -268,7 +268,7 @@ func _count_oil_waves() -> int:
 
 func _test_puddles() -> void:
 	_reset(41)
-	_run.road_z = Road.z_for_lap(36) + 110.0
+	_run.road_z = Road.z_for_lap(Run.SPIDER_BOSS_LAP + 6) + 110.0
 	_check(_count_oil_waves() == 0, "L’huile rare reste absente avant la victoire et après une nouvelle partie.")
 	var effects: Array[Vector3] = []
 	for kind in ["oil", Run.OIL_SPILL]:
@@ -286,18 +286,23 @@ func _test_deferred_bosses() -> void:
 	_cross_marker(Run.TAXI_BOSS_LAP)
 	_drive(_run.boss.entrance_seconds + FRAME)
 	_run.continue_boss_dialogue()
+	_cross_marker(Run.SNOWPLOW_BOSS_LAP)
 	_cross_marker(Run.ALIEN_BOSS_LAP)
 	_cross_marker(Run.SPIDER_BOSS_LAP)
-	_check(_run.boss.id == "nyc_taxi", "Le taxi peut rester actif après les tours des deux autres boss.")
+	_check(_run.boss.id == "nyc_taxi", "Le taxi peut rester actif après les tours des trois autres boss.")
 	_finish_current_boss()
-	_cross_marker(Run.SPIDER_BOSS_LAP + 1)
-	_check(_run.boss != null and _run.boss.id == "alien", "Le passage du tour 30 conserve l’Alien en attente.")
-	if _run.boss == null:
-		return
-	_drive(_run.boss.entrance_seconds + FRAME)
-	_run.continue_boss_dialogue()
-	_finish_current_boss()
-	_cross_marker(Run.SPIDER_BOSS_LAP + 2)
+	var next_lap := Run.SPIDER_BOSS_LAP + 1
+	for expected_id: String in ["snowplow", "alien"]:
+		_cross_marker(next_lap)
+		var expected_boss_started := _run.boss != null and _run.boss.id == expected_id
+		_check(expected_boss_started, "Le tour %d lance le boss en attente %s." % [next_lap, expected_id])
+		if not expected_boss_started:
+			return
+		_drive(_run.boss.entrance_seconds + FRAME)
+		_run.continue_boss_dialogue()
+		_finish_current_boss()
+		next_lap += 1
+	_cross_marker(next_lap)
 	_check(_run.boss is Spider, "L’Araignée attend la première borne libre après l’Alien.")
 
 
