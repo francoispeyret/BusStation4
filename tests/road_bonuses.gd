@@ -39,20 +39,66 @@ func _collect(run: Run, kind: String) -> void:
 	run.step(FRAME, 0.0, false)
 
 
-func _test_spawns() -> void:
-	var run := Run.new()
+func _sample_loot(run: Run, z: float, draws: int) -> Dictionary:
+	var counts := {}
+	for draw in draws:
+		var kind := run._roll_road_loot(z)
+		counts[kind] = counts.get(kind, 0) + 1
+	return counts
+
+
+func _test_loot_weights() -> void:
+	const DRAWS := 20000
+	var run := Run.new(true, false)
 	run.start(27)
-	run._traffic._next_spawn = INF
-	var found := {}
-	for frame in 500:
-		for object: Dictionary in run.objects:
-			object.passed = true
-			if object.type in Run.ROAD_BONUSES:
-				found[object.type] = true
-		if found.size() == Run.ROAD_BONUSES.size():
-			break
+	run.objects.clear()
+	var counts := _sample_loot(run, 200.0, DRAWS)
+	_check(counts.size() == Run.LOOT_WEIGHTS.size(), "Le tirage peut fournir tous les bonus de route")
+	for kind: String in Run.LOOT_WEIGHTS:
+		var percentage := 100.0 * int(counts.get(kind, 0)) / DRAWS
+		_check(absf(percentage - int(Run.LOOT_WEIGHTS[kind])) < 1.1,
+			"La fréquence de %s correspond à son poids (%.2f %%)" % [kind, percentage])
+	run.start(27)
+	run.objects.clear()
+	_check(counts == _sample_loot(run, 200.0, DRAWS), "Relancer une graine reproduit les tirages des bonus")
+
+
+func _test_loot_cooldown() -> void:
+	var run := _quiet_run()
+	var queued := _place(run, "ticket", 65.0, 1.0)
+	var separation := Run.LOOT_COOLDOWN_METRES + 2.0 * Run.LOOT_CONTACT_MARGIN
+	_check(not _sample_loot(run, 65.0 + separation - 1.0, 500).has("ticket")
+		and _sample_loot(run, 65.0 + separation, 500).has("ticket"),
+		"Un ticket préchargé réserve sa zone jusqu’à la marge de contact")
+	queued.passed = true
+	_check(run._loot_ready_z.is_empty() and _sample_loot(run, 100.0, 500).has("ticket"),
+		"Un bonus manqué ne déclenche aucune recharge")
+	run.objects.clear()
+	_collect(run, "ticket")
+	var pickup_z := run.road_z
+	var eligible_from := Run.LOOT_COOLDOWN_METRES + Run.LOOT_CONTACT_MARGIN
+	var close_loot := _sample_loot(run, eligible_from - 1.0, 500)
+	_check(run._loot_ready_z.get("ticket") == pickup_z + Run.LOOT_COOLDOWN_METRES
+		and not close_loot.has("ticket") and close_loot.has("boost")
+		and _sample_loot(run, eligible_from, 500).has("ticket"),
+		"Le ramassage bloque seulement ce type de bonus jusqu’à la distance prévue")
+	run.speed = 0.0
+	run.target_speed = 0.0
+	for frame in 75:
 		run.step(0.2, 0.0, false)
-	_check(found.size() == Run.ROAD_BONUSES.size(), "Les cinq bonus apparaissent sur la route en partie normale")
+	_check(run.road_z == pickup_z and not _sample_loot(run, 100.0, 500).has("ticket"),
+		"Le délai reste actif tant que le bus ne parcourt pas la route")
+	run.start(27)
+	_check(run._loot_ready_z.is_empty(), "Une nouvelle course réinitialise les délais de recharge")
+
+
+func _test_alien_cooldown() -> void:
+	var run := _quiet_run()
+	var landing := Run.Road.z_for_lap(run.lap + 1)
+	_collect(run, "alien")
+	_check(run.alien_transport_active()
+		and run._loot_ready_z.get("alien") == landing + Run.LOOT_COOLDOWN_OVERRIDES.alien,
+		"La recharge du transport Alien s’étend au-delà de la borne d’atterrissage")
 
 
 func _measure_jump(run: Run) -> Dictionary:
@@ -247,7 +293,9 @@ func _test_scene() -> void:
 
 
 func _test() -> void:
-	_test_spawns()
+	_test_loot_weights()
+	_test_loot_cooldown()
+	_test_alien_cooldown()
 	_test_flight()
 	_test_ghost()
 	_test_snowplow()
@@ -255,5 +303,5 @@ func _test() -> void:
 	_test_scene()
 	await process_frame
 	if not _failed:
-		print("Bonus de route vérifiés : sauts, distances, collisions, chasse-neige, pare-choc et HUD.")
+		print("Bonus de route vérifiés : tirages, recharges, effets et HUD.")
 	quit(1 if _failed else 0)

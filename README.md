@@ -25,6 +25,26 @@ Les tickets jaunes rapportent **120 points de base**. Le bouclier turquoise vaut
 
 Le **combo** commence à **×1,0**. Chaque obstacle esquivé et chaque bonus réussi ajoute **0,1** au multiplicateur avant le calcul des points. Les mètres parcourus valent toujours un point chacun et les amendes gardent leur barème. Une perte de vie ramène le combo à **×1,0**. En conduite, chaque tranche de **10 m cumulés** avec au moins une roue sur l’accotement retire **0,1** au multiplicateur, jusqu’au plancher de **×1,0**.
 
+## Chances des bonus de route
+
+Chaque emplacement aléatoire tire un bonus parmi les types disponibles. Le turbo et le ticket de départ sont garantis. Les objets placés par les boss suivent leur scénario.
+
+| Bonus | Avant la victoire contre le taxi | Après la victoire | Délai après ramassage |
+| --- | ---: | ---: | ---: |
+| Turbo | 25,26 % | 24 % | 160 m |
+| Ticket de ligne | 21,05 % | 20 % | 160 m |
+| Ressort | 13,68 % | 13 % | 160 m |
+| Amortisseur | 12,63 % | 12 % | 160 m |
+| Réparation | 9,47 % | 9 % | 160 m |
+| Pare-choc | 7,37 % | 7 % | 220 m |
+| Bouclier | 0 % | 5 % | 220 m |
+| Chasse-neige | 4,21 % | 4 % | 220 m |
+| Fantôme | 3,16 % | 3 % | 240 m |
+| Fusée | 2,11 % | 2 % | 500 m |
+| Soucoupe Alien | 1,05 % | 1 % | 650 m après l’atterrissage |
+
+Ces valeurs supposent que tous les types débloqués sont disponibles. Un bonus ramassé est exclu des emplacements dans sa zone de recharge. Les bonus déjà placés devant le bus sont espacés pour respecter ce délai si vous les ramassez. Manquer un bonus ne lance aucun délai. À chaque tirage, les chances des types encore disponibles sont recalculées en proportion de leurs poids.
+
 Ouvrez [project.godot](project.godot) dans **Godot 4.7** et appuyez sur **F5**. [Versions téléchargeables](https://github.com/francoispeyret/BusStation4/releases)
 
 Depuis l’accueil, ouvrez **Mises à jour** puis **Rechercher une mise à jour**. Si une version plus récente est disponible, **Installer et redémarrer** télécharge l’archive officielle de votre plateforme, la vérifie et relance le jeu au même emplacement. Les scores et les réglages sont conservés. Cette fonction nécessite une première version équipée du bouton, dans un dossier où vous pouvez modifier l’application.

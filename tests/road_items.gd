@@ -85,9 +85,8 @@ func _test_course() -> void:
 		"Les deux accotements accueillent ensemble un quart du nombre d’obstacles de chaussée")
 	for count in hazards.values():
 		_check(count < Run.LANES.size(), "Les vagues avec obstacles ou radar partiel laissent une voie libre")
-	_check(first.size() == 4, "Les quatre objets sont générés sur le parcours")
 	_check(first.get("ticket", INF) < 150.0 and first.get("radar", INF) < 400.0
-		and first.get("shield", INF) < first.get("rockfall", 0.0), "La première protection précède les éboulis")
+		and first.get("rockfall", INF) < 600.0, "Le ticket de départ, le radar et les premiers éboulis gardent leur placement")
 
 
 func _test_rare_hazard_generation() -> void:

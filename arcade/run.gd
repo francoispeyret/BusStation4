@@ -59,7 +59,17 @@ const RARE_HAZARDS := ["hypnosis", "stop_sign"]
 const RARE_HAZARD_ROLLS := 40
 const ROAD_HAZARDS_PER_SHOULDER_HAZARD := 4
 const SHOULDER_LANE := (Road.ROAD_HALF_WIDTH + Road.DRIVABLE_HALF_WIDTH) * 0.5 / LANE_WIDTH
-const ROAD_BONUSES := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien"]
+const LOOT_WEIGHTS := {
+	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
+	"bumper": 7, "shield": 5, "snowflake": 4, "ghost": 3, "rocket": 2, "alien": 1,
+}
+const LOOT_COOLDOWN_METRES := 160.0
+const LOOT_COOLDOWN_OVERRIDES := {
+	"bumper": 220.0, "shield": 220.0, "snowflake": 220.0, "ghost": 240.0,
+	"rocket": 500.0, "alien": 650.0,
+}
+# La prise peut avoir lieu quelques mètres avant ou après la position de l’objet.
+const LOOT_CONTACT_MARGIN := 6.0
 const BONUS_METRES := {"spring": 300.0, "shock_absorber": 300.0, "ghost": 200.0}
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
 const PERIODS := ["Matin", "Journée", "Fin de journée", "Nuit"]
@@ -146,6 +156,8 @@ var _road_items := true
 var _bosses_enabled := true
 var _shield_pickups_unlocked := false
 var _random_state := 0
+var _loot_rng := RandomNumberGenerator.new()
+var _loot_ready_z: Dictionary[String, float] = {}
 var _scenery_seed := 0
 var _scenery_state := 0
 var _lap_biomes: Array[String] = ["hills"]
@@ -173,7 +185,6 @@ var _road_hazards_since_shoulder := 0
 var _next_wave := 0.0
 var _next_ramp := 0.0
 var _next_rocket := 0.0
-var _next_road_bonus := 0
 var _object_id := 0
 var _bonus := 0
 var _shoulder_metres := 0.0
@@ -214,6 +225,8 @@ func start(seed_value: int, cinematic := false) -> void:
 	sequence += 1
 	course_seed = seed_value & 0xffffffff
 	_random_state = course_seed
+	_loot_rng.seed = course_seed ^ 0x9e3779b9
+	_loot_ready_z.clear()
 	_scenery_seed = (_random_state ^ 0x6d2b79f5) & 0xffffffff
 	_scenery_state = _scenery_seed
 	_lap_biomes = ["hills"]
@@ -282,7 +295,6 @@ func start(seed_value: int, cinematic := false) -> void:
 	_next_wave = 55.0
 	_next_ramp = 77.0 + _random() * 22.0
 	_next_rocket = 450.0 + _random() * 300.0
-	_next_road_bonus = 0
 	_update_wheel_contact()
 	_fill_road()
 
@@ -1016,7 +1028,7 @@ func _fill_road(ahead := 210.0) -> void:
 			2:
 				_add_road_hazard(1, z, "pothole")
 				if _road_items:
-					_add_road_bonus(-1, z)
+					_add_road_loot(-1, z)
 			_:
 				_add_random_wave(z)
 		var previous_wave := _next_wave
@@ -1059,24 +1071,56 @@ func _add_random_wave(z: float) -> void:
 	if lane_count == 1 and _random() < minf(0.72, 0.18 + _next_wave / 5200.0):
 		others.erase(lane)
 		_add_road_hazard(others[0], z, _pick(HAZARDS))
-	if _wave % 12 == 6:
+	if _road_items:
+		_add_road_loot(safe, z)
+	# Le parcours de référence BS3 conserve ses apparitions programmées.
+	elif _wave % 12 == 6:
 		_add_object(safe, z, "repair")
 	elif _wave % 3 == 0:
 		_add_object(safe, z, "boost")
 	elif _next_wave >= _next_rocket:
 		_add_object(safe, z, "rocket")
 		_next_rocket = _next_wave + 900.0 + _random() * 500.0
-	elif item_wave == 5:
-		_add_object(safe, z, "shield")
-	elif item_wave == 7:
-		_add_object(safe, z, "ticket")
-	elif _road_items:
-		_add_road_bonus(safe, z)
 
 
-func _add_road_bonus(lane: float, z: float) -> void:
-	if _add_object(lane, z, ROAD_BONUSES[_next_road_bonus]):
-		_next_road_bonus = (_next_road_bonus + 1) % ROAD_BONUSES.size()
+func _add_road_loot(lane: float, z: float) -> void:
+	if Road.is_stop_clearway(road_z + z):
+		return
+	var kind := _roll_road_loot(z)
+	if not kind.is_empty():
+		_add_object(lane, z, kind)
+
+
+func _roll_road_loot(z: float) -> String:
+	var spawn_z := road_z + z
+	var nearby := {}
+	# Les objets préchargés réservent assez de place pour un éventuel ramassage.
+	for object in objects:
+		var kind: String = object.type
+		if LOOT_WEIGHTS.has(kind) and not object.passed \
+				and absf(z - float(object.z)) < _loot_cooldown(kind) + 2.0 * LOOT_CONTACT_MARGIN:
+			nearby[kind] = true
+	var eligible: Array[String] = []
+	var total_weight := 0
+	for kind: String in LOOT_WEIGHTS:
+		if nearby.has(kind) or spawn_z - LOOT_CONTACT_MARGIN < _loot_ready_z.get(kind, -INF):
+			continue
+		if kind == "shield" and _bosses_enabled and not _shield_pickups_unlocked:
+			continue
+		eligible.append(kind)
+		total_weight += int(LOOT_WEIGHTS[kind])
+	if total_weight == 0:
+		return ""
+	var roll := _loot_rng.randi_range(1, total_weight)
+	for kind in eligible:
+		roll -= int(LOOT_WEIGHTS[kind])
+		if roll <= 0:
+			return kind
+	return ""
+
+
+static func _loot_cooldown(kind: String) -> float:
+	return LOOT_COOLDOWN_OVERRIDES.get(kind, LOOT_COOLDOWN_METRES)
 
 
 func _check_objects(travel: float) -> void:
@@ -1189,6 +1233,11 @@ func _event(kind: String, points := 0) -> void:
 
 func _encounter(object: Dictionary) -> void:
 	var type: String = object.type
+	if type == "alien" and (_alien_transport != null or boss != null):
+		return
+	if _road_items and boss == null and LOOT_WEIGHTS.has(type):
+		var cooldown_from := Road.z_for_lap(lap + 1) if type == "alien" else road_z
+		_loot_ready_z[type] = cooldown_from + _loot_cooldown(type)
 	match type:
 		"hypnosis":
 			_hypnosis_end_distance = distance + HYPNOSIS_METRES
@@ -1241,9 +1290,8 @@ func _encounter(object: Dictionary) -> void:
 			_reward(type, 50)
 			return
 		"alien":
-			if _alien_transport == null and boss == null:
-				_begin_alien_transport()
-				_reward(type, 50)
+			_begin_alien_transport()
+			_reward(type, 50)
 			return
 		"radar":
 			if radar_speed_ok(object):

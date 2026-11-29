@@ -187,23 +187,26 @@ func _test_road_and_victory() -> void:
 	_run.road_z = outro_boss.scenery_end_z
 	_drive_for(FRAME, 0.0)
 	_check(_run.boss_for_scenery() == null, "Les débris sont libérés une fois le crash dépassé.")
-	_check_shield_wave(true)
+	_check_shield_loot(true)
 	_run.start(41)
 	_check(_run.boss == null and not _run.shield_active, "Une nouvelle partie réinitialise le combat et les protections.")
-	_check_shield_wave(false)
+	_check_shield_loot(false)
 
 
-func _check_shield_wave(after_victory: bool) -> void:
-	# Échantillonner une vague de bouclier loin de la zone de dégagement d’un arrêt.
+func _check_shield_loot(after_victory: bool) -> void:
+	# Échantillonner le butin loin de la zone de dégagement d’un arrêt.
 	_run.road_z = Run.Road.z_for_lap(_run.lap) + 55.0
-	_run.objects.clear()
 	_run._wave = 5
-	_run._next_rocket = INF
-	_run._add_random_wave(1.0)
-	var shield := _run.objects.filter(func(object): return object.type == "shield")
-	_check(shield.size() == (1 if after_victory else 0),
-		"Les vagues peuvent générer un bouclier uniquement après la victoire dans cette partie.")
-	if after_victory and shield.size() == 1:
+	var shield: Array[Dictionary] = []
+	for draw in 200:
+		_run.objects.clear()
+		_run._add_random_wave(1.0)
+		shield = _run.objects.filter(func(object): return object.type == "shield")
+		if not shield.is_empty():
+			break
+	_check(after_victory == (not shield.is_empty()),
+		"Le tirage peut générer un bouclier uniquement après la victoire dans cette partie.")
+	if after_victory and not shield.is_empty():
 		_run.objects.assign(shield)
 		_run.traffic.clear()
 		_drive_for(FRAME, shield[0].lane)
