@@ -20,6 +20,8 @@ func set_night(amount: float) -> void:
 	_enamel.set_shader_parameter("night", amount)
 
 func model(key: String, object: Dictionary = {}) -> Mesh:
+	if key == "oilDrop":
+		key = "waterDrop"
 	var item := ROAD_ITEMS.model(key, object)
 	if item:
 		return item
@@ -36,7 +38,8 @@ func make_prop(kind: String, with_ground_shadow := false, object: Dictionary = {
 	if kind in ["ramp", "oil", "pothole"]:
 		for index in node.mesh.get_surface_count():
 			node.set_surface_override_material(index, _ground_paint)
-	if kind in ["oil", "pothole", "rocketFlame", "boostTrail", "waterRipple", "waterDrop", "repairHalo", "repairSpark", "boostHalo"]:
+	if kind in ["oil", "oil_spill", "pothole", "rocketFlame", "boostTrail", "waterRipple", "waterDrop",
+			"oilDrop", "repairHalo", "repairSpark", "boostHalo"]:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if kind in ["rocket", "rocketMotor", "ramp", "rocketFlame", "boostTrail"]:
 		for index in node.mesh.get_surface_count():

@@ -128,20 +128,26 @@ func _impact(run, hit: Dictionary) -> void:
 				(2.0 + hit.speed * 0.36) * skid, hit.side * 0.16 * fall, 0, pitch,
 				Vector3(1.0 + 0.11 * crush, 1.0 - 0.29 * crush, depth), 1.0 - smoothstep(0.57, 1.0, p))
 		"oil":
-			_water(p)
+			_splash(p, false)
+		"oil_spill":
+			_splash(p, true)
 		_:
 			if moving:
 				_pickup(p, hit.type in ["repair", "shield", "bumper", "shock_absorber"])
 
-func _water(p: float) -> void:
+func _splash(p: float, oily: bool) -> void:
 	var spread := 1.0 - (1.0 - p) * (1.0 - p)
-	_part("oil", 0, 0, 0, 0, 0, 0, Vector3(1 + 1.38 * spread, 1, 1 + 0.80 * spread), 1 - smoothstep(0.32, 1, p))
-	_part("waterRipple", 0, 0.048, 0, 0, 0, 0, Vector3(1.10 + 2.2 * spread, 1, 1.05 + 1.27 * spread), 0.72 * sin(PI * p))
+	_part("oil_spill" if oily else "oil", 0, 0, 0, 0, 0, 0,
+		Vector3(1 + 1.38 * spread, 1, 1 + 0.80 * spread), 1 - smoothstep(0.32, 1, p))
+	if not oily:
+		_part("waterRipple", 0, 0.048, 0, 0, 0, 0,
+			Vector3(1.10 + 2.2 * spread, 1, 1.05 + 1.27 * spread), 0.72 * sin(PI * p))
+	var droplet := "oilDrop" if oily else "waterDrop"
 	for i in 6:
 		var side := 1.0 if i % 2 else -1.0
 		var row := floorf(i * 0.5)
 		var t := minf(1, p / (0.63 + 0.09 * row))
-		_part("waterDrop", side * (0.70 + (0.95 + 0.38 * row) * t), 0.11 + 3.7 * t * (1 - t),
+		_part(droplet, side * (0.70 + (0.95 + 0.38 * row) * t), 0.11 + 3.7 * t * (1 - t),
 			(row - 1) * 0.64 + 1.35 * t, 0, -side * t * 0.9, 0, Vector3.ONE * (0.80 + 0.18 * row),
 			(1 - smoothstep(0.60, 1.0, t)) * smoothstep(0.0, 0.08, p))
 
@@ -164,6 +170,9 @@ func _pickup(p: float, repair: bool) -> void:
 func _new_impact(kind: String) -> MeshInstance3D:
 	var part := _props.make_prop(kind)
 	var paint: StandardMaterial3D = part.mesh.surface_get_material(0).duplicate()
+	if kind == "oilDrop":
+		paint.vertex_color_use_as_albedo = false
+		paint.albedo_color = Color("#26202e")
 	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS
 	part.material_override = paint
 	part.hide()

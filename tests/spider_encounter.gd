@@ -1,0 +1,307 @@
+extends SceneTree
+
+const Run := preload("res://arcade/run.gd")
+const Road := preload("res://arcade/road.gd")
+const Spider := preload("res://arcade/bosses/spider.gd")
+const FRAME := 1.0 / 60.0
+
+var _run := Run.new()
+var _events: Array[String] = []
+var _failed := false
+
+
+func _initialize() -> void:
+	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
+	_test_entrance()
+	_test_sweep()
+	_test_charge_damage()
+	_test_flank()
+	_test_combat(41, 70.0)
+	_test_combat(72, 90.0)
+	_test_puddles()
+	_test_deferred_bosses()
+	if not _failed:
+		print("Araignée vérifiée : arrivée dans le désert, balayages et esquives, dix impacts, trois charges et reprise de la route.")
+	quit(1 if _failed else 0)
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failed = true
+		printerr(message)
+
+
+func _reset(seed_value: int) -> void:
+	_run.start(seed_value)
+	_run.objects.clear()
+	_run._next_wave = INF
+	_run._traffic._next_spawn = INF
+	_events.clear()
+
+
+func _drive(seconds: float, lane := 0.0) -> void:
+	for _frame in ceili(seconds / FRAME):
+		_run.lane_x = lane
+		_run.world_heading = atan(Road.road_slope(_run.road_z))
+		_run.step(FRAME, 0.0, false)
+
+
+func _cross_marker(lap: int) -> void:
+	_run.road_z = Road.z_for_lap(lap) - 0.10
+	_run.speed = 70.0
+	_drive(FRAME)
+
+
+func _begin_intro(seed_value: int) -> Spider:
+	_reset(seed_value)
+	_cross_marker(Run.SPIDER_BOSS_LAP)
+	return _run.boss as Spider
+
+
+func _begin_combat(seed_value: int) -> Spider:
+	var boss := _begin_intro(seed_value)
+	_drive(Spider.ENTRANCE_SECONDS + FRAME)
+	_run.continue_boss_dialogue()
+	return boss
+
+
+func _test_entrance() -> void:
+	var boss := _begin_intro(41)
+	_check(boss != null and _run.phase == "boss_intro" and _run.biome == "desert"
+		and boss.health == 10 and _events.count("spider_boss_started") == 1,
+		"L’Araignée entre dans le désert avec dix points de vie.")
+	if boss == null:
+		return
+	var initial_z := _run.road_z + boss.z
+	_drive(Spider.ENTRANCE_MOVE_AT - 0.20)
+	_check(is_equal_approx(initial_z, _run.road_z + boss.z) and boss.walk_distance == 0.0,
+		"L’Araignée reste immobile dans la fumée au début de son entrée.")
+	_drive(0.85)
+	var walking_z := boss.z
+	_drive(0.35)
+	_check(absf(boss.z - walking_z) < 0.02 and boss.walk_distance > 2.0,
+		"Une fois en marche, l’Araignée conserve son avance sur le bus.")
+	var kinds := {}
+	for object in _run.objects:
+		kinds[object.type] = true
+	_check(kinds.size() == 4 and kinds.has("boost") and kinds.has("ramp")
+		and kinds.has(Run.OIL_SPILL) and kinds.has("shield"),
+		"Le parcours du boss contient les quatre objets, même si le taxi n’a pas été affronté.")
+	var boosts := _run.objects.filter(func(object: Dictionary): return object.type == "boost")
+	_check(not boosts.is_empty() and boosts.all(func(object: Dictionary): return absf(object.lane) == Spider.BOOST_LANE)
+		and Spider.BOOST_LANE * Road.LANE_WIDTH > Road.ROAD_HALF_WIDTH,
+		"Les turbos guident vers les flancs depuis les accotements.")
+	_drive(Spider.ENTRANCE_SECONDS)
+	var paused_at := _run.time
+	_drive(0.5)
+	_check(_run.phase == "boss_dialogue" and _run.time == paused_at,
+		"Le dialogue suspend le parcours jusqu’à la confirmation.")
+	_run.continue_boss_dialogue()
+	_check(_run.phase == "driving" and _run.biome_for_lap(Run.SPIDER_BOSS_LAP + 1) == "desert",
+		"Le désert se prolonge pendant le combat.")
+
+
+func _test_sweep() -> void:
+	var boss := _begin_combat(21)
+	_run.target_speed = 0.0
+	_drive(2.25)
+	_check(boss.sweeping and boss._sweep_duration >= 1.0 and boss._sweep_duration <= 3.0,
+		"Le laser s’allume pour une durée comprise entre une et trois secondes.")
+	var started_at := boss._sweep_started_at
+	_run.shield_active = true
+	_drive(0.10, boss.beam_lane)
+	_check(not _run.shield_active and _events.count("shield_used") == 1
+		and _run.health == Run.MAX_HEALTH, "Le bouclier intercepte un balayage entier.")
+	_drive(boss._sweep_duration - (_run.time - started_at) + FRAME, boss.beam_lane)
+	_check(not boss.sweeping and boss.scorches.size() >= 5
+		and boss.scorches.front().kind == "sweep", "Le balayage laisse une traînée de marques au sol.")
+	var first_ended_at := started_at + boss._sweep_duration
+	_drive(first_ended_at + Spider.SWEEP_REST - _run.time - FRAME)
+	_check(not boss.sweeping, "Aucun balayage ne commence pendant les six secondes de pause.")
+	_drive(2.0 * FRAME)
+	_check(boss.sweeping and boss._sweep_started_at - first_ended_at >= Spider.SWEEP_REST
+		and boss._sweep_started_at - first_ended_at < Spider.SWEEP_REST + 2.0 * FRAME,
+		"Le laser reprend après les six secondes de pause.")
+	boss.stop_attacks()
+	boss._next_sweep_at = INF
+	_run.speed = 100.0
+	_run._take_off()
+	# Le bus rejoint le point du laser à la hauteur maximale de son saut.
+	_drive(0.51)
+	boss._begin_sweep(_run)
+	boss.beam_lane = boss._sweep_from
+	var hits := _events.count("spider_laser_hit")
+	var health := _run.health
+	_check(_run.jump_height > Spider.BEAM_HEIGHT + Spider.BEAM_RADIUS and boss.sweeping,
+		"Le tremplin fait passer le bus au-dessus du rayon.")
+	_drive(3.0 * FRAME, boss.beam_lane)
+	_check(_events.count("spider_laser_hit") == hits, "Le rayon ne touche pas le bus en hauteur.")
+	_run._reset_jump()
+	_drive(4.0 * FRAME, boss.beam_lane)
+	_check(_events.count("spider_laser_hit") == hits + 1 and _run.health == health - 0.25,
+		"Au sol, le même rayon retire exactement un quart de cœur.")
+
+
+func _test_charge_damage() -> void:
+	var boss := _begin_combat(21)
+	_run.target_speed = 0.0
+	boss._queued_charges = 1
+	_drive(FRAME)
+	var aim_lane := boss.target_lane
+	_drive(Spider.CHARGE_SECONDS - 3.0 * FRAME, aim_lane)
+	_check(_run.health == Run.MAX_HEALTH and boss.target_lane == aim_lane
+		and boss.attack_warning > 0.0 and boss.charge_progress > 0.9,
+		"Les projecteurs maintiennent la cible durant la charge sans infliger de dégâts.")
+	_drive(4.0 * FRAME, aim_lane)
+	_check(_run.health == Run.MAX_HEALTH - 0.5 and _events.count("spider_blast_hit") == 1
+		and boss.attack_target_lanes.is_empty(), "La décharge retire exactement un demi-cœur dans la zone ciblée.")
+
+
+func _test_flank() -> void:
+	_check(is_equal_approx(Spider.BOSS_WIDTH, 5.0 * Road.LANE_WIDTH), "L’Araignée fait cinq voies de large.")
+	for side in [-1.0, 1.0]:
+		var boss := _begin_combat(21)
+		boss._next_sweep_at = INF
+		_run.objects.clear()
+		var angle := atan(Road.road_slope(_run.road_z))
+		_run.world_heading = angle + side * Run.MAX_HEADING
+		var shoulder_x: float = Road.road_x(_run.road_z) + side * Spider.BOOST_LANE * Road.LANE_WIDTH
+		_run._limit_to_roadside(shoulder_x, angle)
+		var flank_lane := _run.lane_x
+		_check(absf(flank_lane) >= Spider.FLANK_INNER_LANE, "Le flanc reste accessible avec le volant braqué.")
+		boss.z = Spider.CONTACT_DISTANCE
+		_drive(FRAME, flank_lane)
+		_check(boss.health == 10, "Un contact de flanc sans turbo ne blesse pas l’Araignée.")
+		boss.z = Spider.CONTACT_DISTANCE
+		_run.boost = 4.2
+		_drive(0.1)
+		_drive(0.1, side * (Spider.FLANK_INNER_LANE - 0.10))
+		_check(boss.health == 10, "Le turbo ne blesse pas l’Araignée depuis l’intérieur de son envergure.")
+		_drive(0.1, flank_lane)
+		_drive(1.0, flank_lane)
+		_check(boss.health == 9, "Un turbo touche une seule fois le flanc.")
+
+
+func _test_combat(seed_value: int, speed: float) -> void:
+	var boss := _begin_combat(seed_value)
+	_run.target_speed = speed
+	var seen_shields := {}
+	var starts: Array[float] = []
+	var fires: Array[float] = []
+	var thresholds: Array[int] = []
+	var following_boost := 0.0
+	var bound := 120 * 60
+	for _frame in bound:
+		if not boss.active or _run.health <= 0.0:
+			break
+		for object in _run.objects:
+			if object.type == "shield":
+				seen_shields[object.id] = true
+		var lane := _safe_lane(boss)
+		if boss.attack_warning > 0.0:
+			lane = -signf(boss.target_lane)
+			_check(boss.attack_target_lanes.size() == 2
+				and boss.attack_target_lanes[1] - boss.attack_target_lanes[0] == 1.0,
+				"La zone éclairée couvre deux voies contiguës.")
+		elif _run.boost > 0.0 and not boss._boost_hit:
+			lane = following_boost
+		else:
+			for object in _run.objects:
+				if object.type == "boost" and not object.passed and object.z >= 0.0 and object.z < 20.0:
+					following_boost = object.lane
+					lane = following_boost
+					break
+		_drive(FRAME, lane)
+		if _events.count("spider_charge_started") > starts.size():
+			starts.append(_run.time)
+			thresholds.append(boss.health)
+		if _events.count("spider_charge_fired") > fires.size():
+			fires.append(_run.time)
+			_check(boss.explosions.back().kind == "charge", "La décharge explose sur sa zone d’impact.")
+	_check(_events.count("boost") == 10 and _events.count("spider_boss_hit") == 10
+		and boss.health == 0 and _run.phase == "boss_outro",
+		"Dix turbos ramassés et dix chocs de flanc terminent le combat à %.0f km/h de consigne." % speed)
+	_check(seen_shields.size() in [1, 2], "Le boss propose un ou deux boucliers de fer sur tout le combat.")
+	_check(thresholds == [7, 4, 1] and fires.size() == 3, "Les trois charges surviennent à 7, 4 et 1 PV.")
+	_check(_events.count("spider_blast_hit") == 0, "Quitter la zone éclairée évite la décharge.")
+	for i in mini(starts.size(), fires.size()):
+		_check(absf(fires[i] - starts[i] - Spider.CHARGE_SECONDS) <= FRAME + 0.001,
+			"Le canon annonce chaque décharge pendant trois secondes.")
+	if _run.phase != "boss_outro":
+		return
+	_drive(Spider.COLLAPSE_SECONDS + FRAME)
+	var crash_z := _run.road_z + boss.z
+	_check(boss.collapse_progress == 1.0 and not boss.exploded and boss.outro_glow < 0.02,
+		"L’Araignée s’effondre et s’immobilise avant l’explosion.")
+	_drive(Spider.EXPLODE_AT - _run._phase_time - 2.0 * FRAME)
+	_check(not boss.exploded and boss.outro_glow > 0.95 and is_equal_approx(crash_z, _run.road_z + boss.z),
+		"Les yeux s’illuminent pendant les trois secondes de silence.")
+	_drive(3.0 * FRAME)
+	_check(boss.exploded and _events.count("spider_boss_explosion") == 1
+		and boss.scorches.back().kind == "outro" and is_equal_approx(boss.scorches.back().absolute_z, crash_z),
+		"L’explosion finale noircit le sol sous l’Araignée.")
+	_drive(Spider.OUTRO_SECONDS - _run._phase_time + FRAME)
+	_check(_run.phase == "driving" and _run.boss == null and _run.boss_for_scenery() == boss
+		and _run._oil_spills_unlocked, "La conduite reprend, la trace reste au sol et l’huile devient disponible.")
+	var oil_waves := _count_oil_waves()
+	_check(oil_waves > 0 and oil_waves <= 24, "Après la victoire, l’huile apparaît rarement sur la route classique.")
+
+
+func _safe_lane(boss: Spider) -> float:
+	if boss.sweeping:
+		return -signf(boss.beam_lane) * 1.9
+	return 0.0
+
+
+func _count_oil_waves() -> int:
+	var total := 0
+	var wave_z := 250.0 if Road.is_stop_clearway(_run.road_z + 50.0) else 50.0
+	for wave in range(10, 430):
+		_run.objects.clear()
+		_run._wave = wave
+		_run._next_wave = _run.road_z + wave_z
+		_run._add_random_wave(wave_z)
+		if _run.objects.any(func(object: Dictionary): return object.type == Run.OIL_SPILL):
+			total += 1
+	return total
+
+
+func _test_puddles() -> void:
+	_reset(41)
+	_run.road_z = Road.z_for_lap(36) + 110.0
+	_check(_count_oil_waves() == 0, "L’huile rare reste absente avant la victoire et après une nouvelle partie.")
+	var effects: Array[Vector3] = []
+	for kind in ["oil", Run.OIL_SPILL]:
+		_reset(12)
+		_run._add_object(0.0, 0.35, kind)
+		_drive(FRAME)
+		_check(_events.count(kind) == 1 and _run.slip > 0.0,
+			"Chaque flaque a son événement et fait déraper le bus.")
+		effects.append(Vector3(_run.speed, _run.slip, _run._slide_direction))
+	_check(effects[0] == effects[1], "L’huile et l’eau ont le même effet sur la conduite.")
+
+
+func _test_deferred_bosses() -> void:
+	_reset(3)
+	_cross_marker(Run.TAXI_BOSS_LAP)
+	_drive(_run.boss.entrance_seconds + FRAME)
+	_run.continue_boss_dialogue()
+	_cross_marker(Run.ALIEN_BOSS_LAP)
+	_cross_marker(Run.SPIDER_BOSS_LAP)
+	_check(_run.boss.id == "nyc_taxi", "Le taxi peut rester actif après les tours des deux autres boss.")
+	_finish_current_boss()
+	_cross_marker(Run.SPIDER_BOSS_LAP + 1)
+	_check(_run.boss != null and _run.boss.id == "alien", "Le passage du tour 30 conserve l’Alien en attente.")
+	if _run.boss == null:
+		return
+	_drive(_run.boss.entrance_seconds + FRAME)
+	_run.continue_boss_dialogue()
+	_finish_current_boss()
+	_cross_marker(Run.SPIDER_BOSS_LAP + 2)
+	_check(_run.boss is Spider, "L’Araignée attend la première borne libre après l’Alien.")
+
+
+func _finish_current_boss() -> void:
+	_run.boss.active = false
+	_run._begin_boss_outro()
+	_drive(_run.boss.outro_seconds + FRAME)

@@ -3,6 +3,7 @@ extends SceneTree
 const Run = preload("res://arcade/run.gd")
 const Taxi = preload("res://arcade/bosses/taxi.gd")
 const Alien = preload("res://arcade/bosses/alien.gd")
+const Spider = preload("res://arcade/bosses/spider.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const Props = preload("res://view/road_props.gd")
 const RoadView = preload("res://view/road_view.gd")
@@ -154,6 +155,51 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	stage.render_run(run)
 	_check(stage.rain.visible and is_equal_approx(daylight.sky_paint.get_shader_parameter("flash"), strike.x)
 		and is_equal_approx(daylight.sky_paint.get_shader_parameter("bolt"), strike.y), "Revenir à la course restaure la pluie et le même éclair")
+
+
+func _test_spider_night(stage: Stage) -> void:
+	var run := Run.new()
+	var daylight := stage.daylight
+	for seed_value in 96:
+		run.start(seed_value)
+		run.lap = Run.SPIDER_BOSS_LAP
+		run.lap_progress = 0.25
+		daylight.sample(run)
+		if daylight.storm > 0.4:
+			break
+	var regular_storm := daylight.storm
+	_check(daylight.night == 0.0 and regular_storm > 0.4, "Le cycle ordinaire du tour 30 peut être orageux en journée.")
+
+	var announced_period: Array[String] = []
+	var record_period := func(kind, _points):
+		if kind == "lap":
+			announced_period.append(run.period)
+	run.event_happened.connect(record_period)
+	run.lap -= 1
+	run.road_z = Run.Road.z_for_lap(Run.SPIDER_BOSS_LAP) + 0.1
+	run._update_lap()
+	run.event_happened.disconnect(record_period)
+	_check(announced_period == ["Nuit"] and run.phase == "boss_intro", "La borne annonce la nuit dès l’entrée de l’araignée.")
+	run.lap_progress = 0.25
+	for phase: String in ["boss_intro", "boss_dialogue", "driving", "boss_outro"]:
+		run.phase = phase
+		stage.render_run(run)
+		_check(run.period == "Nuit" and daylight.night == 1.0 and daylight.storm == 0.0
+			and daylight.sky_paint.get_shader_parameter("show_clouds") == false and not stage.rain.visible
+			and daylight.sky_paint.get_shader_parameter("flash") == 0.0,
+			"L’arène de l’araignée reste en nuit claire pendant %s." % phase)
+	run.lap += 4
+	run.lap_progress = 0.9
+	daylight.sample(run)
+	_check(daylight.night == 1.0 and daylight.storm == 0.0 and run.period == "Nuit",
+		"La nuit du boss se prolonge au-delà du tour d’arrivée.")
+	run.lap = Run.SPIDER_BOSS_LAP
+	run.lap_progress = 0.25
+	run._finish_boss_outro()
+	daylight.sample(run)
+	_check(run.period == "Journée" and daylight.night == 0.0 and is_equal_approx(daylight.storm, regular_storm)
+		and daylight.sky_paint.get_shader_parameter("show_clouds") == true, "Le ciel du parcours reprend après le combat.")
+
 
 func _test_contact_shadow() -> void:
 	var run := Run.new()
@@ -550,6 +596,66 @@ func _test_alien_flight_audio(sound: Audio) -> void:
 	_check(not player.playing, "L'arrêt de la course interrompt immédiatement la propulsion OVNI.")
 
 
+func _test_spider_audio(sound: Audio) -> void:
+	const FRAME := 1.0 / 60.0
+	var run := Run.new()
+	run.start(41)
+	sound.start_run()
+	run.event_happened.connect(func(kind: String, _points: int) -> void:
+		sound.effect(kind, Audio.SPIDER_ID))
+	run._begin_boss(Spider)
+	var boss := run.boss as Spider
+	var track := sound.boss_music.stream as AudioStreamOggVorbis
+	_check(sound.boss_music.playing and track.loop and track.bpm == 185.0
+		and is_equal_approx(track.get_length(), 60.0 * track.beat_count / track.bpm),
+		"La musique à 185 BPM accompagne l’apparition de l’Araignée et peut boucler sur une mesure.")
+	for i in ceili(boss.entrance_seconds / FRAME) + 1:
+		run.step(FRAME, 0.0, false)
+	sound.update_run(run, false, FRAME)
+	_check(run.phase == "boss_dialogue" and sound._spider_spoke
+		and Audio.SPIDER_GROWL.format == AudioStreamWAV.FORMAT_8_BITS,
+		"Le grognement 8-bit accompagne le dialogue même sans animation du texte.")
+	run.continue_boss_dialogue()
+	boss.sweeping = true
+	sound.update_run(run, false, FRAME)
+	_check(sound.spider_cannon.playing and sound.spider_cannon.stream == sound._spider_sweep
+		and sound._spider_sweep.loop_mode == AudioStreamWAV.LOOP_FORWARD,
+		"Le laser reste audible pendant tout le balayage.")
+	sound.set_suspended(true)
+	_check(sound.spider_cannon.stream_paused and sound.boss_music.stream_paused,
+		"La pause suspend le rayon et la musique.")
+	sound.set_suspended(false)
+	boss.sweeping = false
+	sound.update_run(run, false, FRAME)
+	_check(not sound.spider_cannon.playing, "Le laser se tait entre les attaques.")
+	boss.attack_warning = Spider.CHARGE_SECONDS
+	sound.update_run(run, false, FRAME)
+	_check(sound.spider_cannon.playing and sound.spider_cannon.stream == sound._spider_charge
+		and is_equal_approx(sound._spider_charge.get_length(), Spider.CHARGE_SECONDS),
+		"La montée en puissance du canon dure autant que l’avertissement.")
+
+	boss.active = false
+	run._begin_boss_outro()
+	for i in ceili((Spider.COLLAPSE_SECONDS + 0.1) / FRAME):
+		run.step(FRAME, 0.0, false)
+		sound.update_run(run, false, FRAME)
+	_check(not sound.motor.playing and not sound.rocket.playing and not sound.cue.playing
+		and not sound.boss_music.playing and not sound.spider_cannon.playing and not sound._tones.playing,
+		"Le moteur, la musique et les effets se taisent après l’effondrement.")
+	while run.phase == "boss_outro" and boss.exit_progress * boss.outro_seconds < Spider.EXPLODE_AT + 0.1:
+		run.step(FRAME, 0.0, false)
+		sound.update_run(run, false, FRAME)
+	_check(sound.cue.stream == Audio.SPIDER_EXPLOSION and sound.cue.playing,
+		"L’explosion finale rompt le silence.")
+	for i in ceili(boss.outro_seconds / FRAME):
+		if run.phase != "boss_outro":
+			break
+		run.step(FRAME, 0.0, false)
+		sound.update_run(run, false, FRAME)
+	_check(run.phase == "driving" and sound.motor.playing and sound._tones.playing
+		and not sound.boss_music.playing, "Le moteur et les effets reprennent sur la route.")
+
+
 func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
@@ -560,6 +666,7 @@ func _test() -> void:
 	root.add_child(stage)
 	_test_daylight(stage, run)
 	_test_weather(stage, run)
+	_test_spider_night(stage)
 	_test_exhaust(stage)
 	stage.free()
 	run.start(27)
@@ -623,6 +730,7 @@ func _test() -> void:
 	_test_boss_audio(sound)
 	_test_alien_audio(sound)
 	_test_alien_flight_audio(sound)
+	_test_spider_audio(sound)
 	sound.finish_run()
 	for node in [coach, fx, sound]:
 		node.queue_free()

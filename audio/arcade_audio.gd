@@ -9,11 +9,18 @@ const AIR_BRAKE = preload("res://audio/air-brake.wav")
 const SHIELD_BREAK = preload("res://audio/shield-break.wav")
 const BOSS_TRACK = preload("res://audio/boss/taxi-battle-epic.ogg")
 const ALIEN_TRACK = preload("res://audio/boss/alien-mesa-signal.ogg")
+const SPIDER_TRACK = preload("res://audio/boss/spider-battle.ogg")
+const SPIDER_LASER = preload("res://audio/boss/spider-laser.ogg")
+const SPIDER_DISCHARGE = preload("res://audio/boss/spider-discharge.ogg")
+const SPIDER_EXPLOSION = preload("res://audio/boss/spider-explosion.ogg")
+const SPIDER_GROWL = preload("res://audio/boss/spider-growl.wav")
 const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
 const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
 const BOSS_EXPLOSION = preload("res://audio/boss/taxi-explosion.wav")
 const Chimes = preload("res://audio/arcade_chimes.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
+const Spider = preload("res://arcade/bosses/spider.gd")
+const SPIDER_ID := "mechanical_spider"
 const MASTER_GAIN := 0.45
 const BOSS_MUSIC_GAIN := 0.34
 const BOSS_VOICE_PITCHES := [1.0, 0.86, 0.96, 1.08, 0.89, 1.02, 0.83]
@@ -24,9 +31,15 @@ var cue := AudioStreamPlayer.new()
 var _tones := AudioStreamPlayer.new()
 var boss_music := AudioStreamPlayer.new()
 var alien_flight := AudioStreamPlayer.new()
+var spider_cannon := AudioStreamPlayer.new()
 var _samples: Dictionary
 var _taxi_boss_loop: AudioStreamOggVorbis
 var _alien_boss_loop: AudioStreamOggVorbis
+var _spider_boss_loop: AudioStreamOggVorbis
+var _spider_sweep: AudioStreamWAV
+var _spider_charge: AudioStreamWAV
+var _spider_spoke := false
+var _spider_outro_silent := false
 var _boss_music_gain := 0.0
 var _voice_syllable := 0
 var _previous_speed := 48.0
@@ -37,7 +50,7 @@ var _shutdown_gain := 0.0
 var _finish_cue_played := false
 
 func _ready() -> void:
-	for player in [motor, rocket, cue, _tones, boss_music, alien_flight]:
+	for player in [motor, rocket, cue, _tones, boss_music, alien_flight, spider_cannon]:
 		add_child(player)
 		player.volume_db = linear_to_db(MASTER_GAIN)
 	motor.stream = MOTOR
@@ -48,6 +61,10 @@ func _ready() -> void:
 	_tones.stream = voices
 	_taxi_boss_loop = _looping_track(BOSS_TRACK)
 	_alien_boss_loop = _looping_track(ALIEN_TRACK)
+	_spider_boss_loop = _looping_track(SPIDER_TRACK)
+	_spider_sweep = Chimes.spider_sweep()
+	_spider_charge = Chimes.spider_charge(Spider.CHARGE_SECONDS)
+	spider_cannon.volume_db = linear_to_db(MASTER_GAIN * 0.45)
 	boss_music.stream = _taxi_boss_loop
 	_samples = Chimes.build()
 	_samples["shield_used"] = SHIELD_BREAK
@@ -58,10 +75,17 @@ func _ready() -> void:
 	_samples["boss_crash"] = BOSS_EXPLOSION
 	_samples["boss_explosion"] = BOSS_EXPLOSION
 	_samples["boss_barrage"] = _samples["boss_attack"]
+	_samples["oil_spill"] = _samples["oil"]
+	_samples["spider_sweep_started"] = SPIDER_LASER
+	_samples["spider_charge_fired"] = SPIDER_DISCHARGE
+	_samples["spider_laser_hit"] = _samples["boss_player_hit"]
+	_samples["spider_blast_hit"] = _samples["boss_player_hit"]
 
 func start_run(initial_speed := 48.0) -> void:
 	set_suspended(false)
 	alien_flight.stop()
+	_set_spider_cannon(null)
+	_spider_outro_silent = false
 	boss_music.stop()
 	boss_music.stream = _taxi_boss_loop
 	_start_motor(initial_speed)
@@ -87,6 +111,8 @@ func play_cue(stream: AudioStream) -> void:
 func effect(kind: String, boss_id := "") -> void:
 	if kind == "boss_hit" and boss_id == "alien":
 		return
+	if boss_id == SPIDER_ID and kind in ["boss_hit", "boss_defeated"]:
+		return
 	if kind == "boss_started":
 		_voice_syllable = 0
 	match kind:
@@ -95,8 +121,16 @@ func effect(kind: String, boss_id := "") -> void:
 		"alien_boss_started":
 			_voice_syllable = 0
 			_start_boss_track(_alien_boss_loop)
+		"spider_boss_started":
+			_voice_syllable = 0
+			_spider_spoke = false
+			_start_boss_track(_spider_boss_loop)
+		"spider_boss_explosion":
+			play_cue(SPIDER_EXPLOSION)
+			return
 	if kind == "bus_crash":
 		alien_flight.stop()
+		_set_spider_cannon(null)
 		motor.stop()
 		rocket.stop()
 		cue.stop()
@@ -109,8 +143,7 @@ func effect(kind: String, boss_id := "") -> void:
 	elif kind == "stop_departed":
 		play_cue(HORN)
 	elif _samples.has(kind) and _tones.playing:
-		var playback := _tones.get_stream_playback() as AudioStreamPlaybackPolyphonic
-		var sample: AudioStreamWAV = _samples[kind]
+		var sample: AudioStream = _samples[kind]
 		var gain_db := 0.0
 		var pitch := 1.0
 		match kind:
@@ -127,10 +160,24 @@ func effect(kind: String, boss_id := "") -> void:
 				_voice_syllable = (_voice_syllable + 1) % BOSS_VOICE_PITCHES.size()
 				if boss_music.stream == _alien_boss_loop:
 					sample = _samples["alien_dialogue_voice"]
+				elif boss_id == SPIDER_ID or boss_music.stream == _spider_boss_loop:
+					sample = _samples["spider_dialogue_voice"]
+			"spider_sweep_started":
+				gain_db = -7.0
+			"spider_charge_fired":
+				gain_db = -5.0
+				_play_effect(SPIDER_EXPLOSION, -14.0, 1.17)
+			"spider_blast_hit":
+				pitch = 0.80
+		_play_effect(sample, gain_db, pitch)
+
+func _play_effect(sample: AudioStream, gain_db: float, pitch: float) -> void:
+	if _tones.playing:
+		var playback := _tones.get_stream_playback() as AudioStreamPlaybackPolyphonic
 		playback.play_stream(sample, 0.0, gain_db, pitch)
 
 func set_suspended(suspended: bool) -> void:
-	for player in [motor, rocket, cue, _tones, boss_music, alien_flight]:
+	for player in [motor, rocket, cue, _tones, boss_music, alien_flight, spider_cannon]:
 		player.stream_paused = suspended
 
 func finish_run() -> void:
@@ -140,6 +187,7 @@ func finish_run() -> void:
 	_tones.stop()
 	boss_music.stop()
 	alien_flight.stop()
+	_set_spider_cannon(null)
 	if not _finish_cue_played:
 		play_cue(AIR_BRAKE)
 		_finish_cue_played = true
@@ -149,6 +197,8 @@ func update_run(run, braking: bool, dt: float) -> void:
 	_mix_alien_flight(ride_phase == "carry", run.speed, dt)
 	if boss_music.playing:
 		_mix_boss_track(run, dt)
+	if _mix_spider(run):
+		return
 	if run.phase == "crashing":
 		if not _finish_cue_played and run.crash_progress >= run.CRASH_TOUCHDOWN:
 			play_cue(RAMP)
@@ -187,6 +237,45 @@ func update_run(run, braking: bool, dt: float) -> void:
 	motor.pitch_scale = lerpf(motor.pitch_scale, clampf(pitch, 0.76, 1.70), blend)
 	_motor_gain = lerpf(_motor_gain, target_gain, blend)
 	motor.volume_db = linear_to_db(MASTER_GAIN * _motor_gain)
+
+func _set_spider_cannon(sample: AudioStream) -> void:
+	if spider_cannon.stream == sample:
+		return
+	spider_cannon.stop()
+	spider_cannon.stream = sample
+	if sample != null:
+		spider_cannon.play()
+
+func _mix_spider(run) -> bool:
+	var encountered: bool = run.boss != null and run.boss.id == SPIDER_ID
+	var cannon: AudioStream = null
+	if encountered and run.phase == "driving":
+		if run.boss.attack_warning > 0.0:
+			cannon = _spider_charge
+		elif run.boss.sweeping:
+			cannon = _spider_sweep
+	_set_spider_cannon(cannon)
+	if encountered and run.phase == "boss_dialogue" and not _spider_spoke:
+		_spider_spoke = true
+		_play_effect(SPIDER_GROWL, -4.0, 1.0)
+	if not encountered or run.phase != "boss_outro":
+		if _spider_outro_silent and run.phase == "driving":
+			_spider_outro_silent = false
+			_tones.play()
+		return false
+	var elapsed: float = run.boss.exit_progress * run.boss.outro_seconds
+	if elapsed < Spider.COLLAPSE_SECONDS:
+		_shutdown(elapsed / Spider.COLLAPSE_SECONDS)
+	elif not _spider_outro_silent:
+		_spider_outro_silent = true
+		if _shutdown_pitch == 0.0:
+			_shutdown_pitch = motor.pitch_scale
+		motor.stop()
+		rocket.stop()
+		boss_music.stop()
+		cue.stop()
+		_tones.stop()
+	return true
 
 
 func _mix_alien_flight(flying: bool, speed: float, dt: float) -> void:

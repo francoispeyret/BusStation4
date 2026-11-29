@@ -442,8 +442,14 @@ func _test_scene() -> void:
 	run.objects[2].merge({"lane_count": 3, "speed_limit": 60})
 	run.objects.append({"id": types.size(), "type": "radar", "lane": 0.5, "z": 108.0, "passed": false,
 		"lane_count": 2, "speed_limit": 90})
+	var oil_id := types.size() + 1
+	run.objects.append({"id": oil_id, "type": Run.OIL_SPILL, "lane": 1.0, "z": 17.0, "passed": false})
 	var road := arcade.get_node("Road")
 	road.render_run(run)
+	var slick: MeshInstance3D = road._visible_props.get(oil_id)
+	_check(slick != null and slick.mesh is ArrayMesh and slick.mesh != road._props.model("oil")
+		and slick.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		and slick.mesh.get_aabb().size.y < 0.10, "La flaque d’huile a un maillage plat distinct de l’eau")
 	var minimum_depth := {"shield": 0.35, "hypnosis": 0.5, "alien": 0.6, "stop_sign": 0.3}
 	for i in types.size():
 		var prop: MeshInstance3D = road._visible_props.get(i)

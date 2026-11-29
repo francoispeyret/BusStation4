@@ -1,9 +1,9 @@
 extends Node3D
 
 const Models := preload("res://view/boss_models.gd")
-const Road := preload("res://arcade/road.gd")
 const CoachShield := preload("res://view/coach_shield.gd")
-const Biomes := preload("res://view/biomes/terrain.gd")
+const BossActor := preload("res://view/boss_actor.gd")
+const SpiderActor := preload("res://view/spider_view.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const CrashSet := preload("res://view/boss_crash.gd")
 const Shadows := preload("res://view/scenery_shadows.gd")
@@ -57,6 +57,8 @@ func _make_actor(id: String) -> BossActor:
 	match id:
 		"nyc_taxi":
 			return TaxiActor.new()
+		"mechanical_spider":
+			return SpiderActor.new()
 	return null
 
 
@@ -116,20 +118,6 @@ func _remove_unseen(nodes: Dictionary[int, Node3D], seen: Dictionary) -> void:
 			nodes[id].hide()
 			nodes[id].queue_free()
 			nodes.erase(id)
-
-
-class BossActor extends Node3D:
-	func render_boss(_run, _boss, _camera: Camera3D, _reduced_motion: bool) -> void:
-		pass
-
-	static func road_pose(road_z: float, lane: float, z: float, height: float, camera: Camera3D) -> Transform3D:
-		var absolute_z := road_z + z
-		var origin := Vector3(Road.road_x(absolute_z) + lane * Road.LANE_WIDTH, 0.0, -z)
-		origin.y = height + Biomes.ground_bend(origin, camera)
-		var forward := Vector3(Road.road_slope(absolute_z), 0.0, -1.0)
-		var gradient := Biomes.ground_bend_gradient(origin, camera)
-		forward.y = gradient.dot(forward)
-		return Transform3D(Basis.looking_at(forward, Vector3.UP - gradient), origin)
 
 
 class TaxiActor extends BossActor:

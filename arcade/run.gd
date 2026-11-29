@@ -8,11 +8,14 @@ const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
+const Spider := preload("res://arcade/bosses/spider.gd")
 const TAXI_BOSS_LAP := 10
 const ALIEN_BOSS_LAP := 20
+const SPIDER_BOSS_LAP := 30
 const BOSS_SCHEDULE := {
 	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
 	ALIEN_BOSS_LAP: preload("res://arcade/bosses/alien.gd"),
+	SPIDER_BOSS_LAP: Spider,
 }
 const BOSS_APPROACH_SPEED := 42.0
 const BOSS_OUTRO_SPEED := 78.0
@@ -57,6 +60,7 @@ const SHOULDER_COMBO_METRES := 10.0
 const SHOULDER_COMBO_PENALTY := 10
 const LANES := [-1, 0, 1]
 const HAZARDS := ["cone", "barrier", "oil", "pothole"]
+const OIL_SPILL := "oil_spill"
 const RARE_HAZARDS := ["hypnosis", "stop_sign"]
 const RARE_HAZARD_ROLLS := 40
 const ROAD_HAZARDS_PER_SHOULDER_HAZARD := 4
@@ -75,19 +79,20 @@ const LOOT_CONTACT_MARGIN := 6.0
 const BONUS_METRES := {"shock_absorber": 300.0, "ghost": 200.0}
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
 const PERIODS := ["Matin", "Journée", "Fin de journée", "Nuit"]
+const PUDDLE_FOOTPRINT := [1.12, 0.97]
 const IMPACT_DURATIONS := {
 	"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5,
 	"ticket": 0.50, "shield": 0.85, "spring": 0.62, "shock_absorber": 0.62,
-	"snowflake": 0.60, "ghost": 0.60, "bumper": 0.68,
+	"snowflake": 0.60, "ghost": 0.60, "bumper": 0.68, OIL_SPILL: 0.68,
 }
 const FOOTPRINTS := {
-	"cone": [0.46, 0.44], "barrier": [1.12, 0.35], "oil": [1.12, 0.97],
+	"cone": [0.46, 0.44], "barrier": [1.12, 0.35], "oil": PUDDLE_FOOTPRINT,
 	"pothole": [1.12, 0.97], "boost": [0.57, 0.20], "repair": [0.56, 0.32],
 	"rocket": [0.76, 0.55], "ticket": [0.85, 0.15], "shield": [0.76, 0.18],
 	"spring": [0.58, 0.24], "shock_absorber": [0.58, 0.24], "snowflake": [0.64, 0.24],
 	"ghost": [0.60, 0.24], "bumper": [0.76, 0.18],
 	"rockfall": [1.15, 0.78], "alien": [0.64, 0.32],
-	"hypnosis": [1.10, 0.17], "stop_sign": [0.96, 0.26],
+	"hypnosis": [1.10, 0.17], "stop_sign": [0.96, 0.26], OIL_SPILL: PUDDLE_FOOTPRINT,
 }
 const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
 
@@ -112,7 +117,9 @@ var combo_hundredths := BASE_COMBO_HUNDREDTHS
 var lap := 1
 var lap_progress := 0.0
 var biome: String = BIOMES[0]
-var period: String = PERIODS[0]
+var period: String = PERIODS[0]:
+	get:
+		return PERIODS.back() if is_clear_night() else period
 var boss: BossEncounter
 var defeated_boss: BossEncounter
 var debug_boss_lap := 0
@@ -159,6 +166,7 @@ var flat := false
 var _road_items := true
 var _bosses_enabled := true
 var _shield_pickups_unlocked := false
+var _oil_spills_unlocked := false
 var _random_state := 0
 var _loot_rng := RandomNumberGenerator.new()
 var _loot_ready_z: Dictionary[String, float] = {}
@@ -166,7 +174,7 @@ var _scenery_seed := 0
 var _scenery_state := 0
 var _lap_biomes: Array[String] = ["hills"]
 var _boss_lap_biomes: Dictionary[int, String] = {}
-var _pending_boss: Script
+var _pending_bosses: Array[Script] = []
 var _pending_boss_lap := 0
 var _alien_transport: AlienRide
 var _phase_time := 0.0
@@ -235,7 +243,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	_scenery_state = _scenery_seed
 	_lap_biomes = ["hills"]
 	_boss_lap_biomes.clear()
-	_pending_boss = null
+	_pending_bosses.clear()
 	_pending_boss_lap = 0
 	_alien_transport = null
 	boss = null
@@ -286,6 +294,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	shield_active = false
 	spring_ready = false
 	_shield_pickups_unlocked = false
+	_oil_spills_unlocked = false
 	_clear_active_bonus()
 	bumper_health = 0.0
 	snowplow.clear()
@@ -336,8 +345,8 @@ func biome_for_lap(number: int) -> String:
 		_lap_biomes.append(BIOMES[index])
 	if _boss_lap_biomes.has(number):
 		return _boss_lap_biomes[number]
-	if _pending_boss != null and number == _pending_boss_lap:
-		return _pending_boss.BIOME
+	if not _pending_bosses.is_empty() and number == _pending_boss_lap:
+		return _pending_bosses.front().BIOME
 	var encounter := _boss_for_lap(number)
 	if encounter != null:
 		return encounter.BIOME
@@ -369,7 +378,7 @@ func set_route(ids: Array) -> void:
 	_scenery_state = _scenery_seed
 	_lap_biomes.assign(ids if not ids.is_empty() else ["hills"])
 	_boss_lap_biomes.clear()
-	_pending_boss = null
+	_pending_bosses.clear()
 	_pending_boss_lap = 0
 	if boss != null:
 		boss = null
@@ -778,9 +787,10 @@ func _update_lap() -> void:
 		lap = new_lap
 		var encounter := _boss_for_lap(lap)
 		if encounter != null:
-			_pending_boss = encounter
-			_pending_boss_lap = lap
-		if _pending_boss != null and boss != null and _pending_boss_lap <= lap:
+			if _pending_bosses.is_empty():
+				_pending_boss_lap = lap
+			_pending_bosses.append(encounter)
+		if not _pending_bosses.is_empty() and boss != null and _pending_boss_lap <= lap:
 			_pending_boss_lap = lap + 1
 		boarding_progress = 0.0
 		biome = biome_for_lap(lap)
@@ -790,13 +800,21 @@ func _update_lap() -> void:
 
 
 func _start_pending_boss() -> void:
-	if _pending_boss == null or lap < _pending_boss_lap or boss != null or phase != "driving" \
-			or _alien_transport != null or _stop_sign_remaining > 0.0:
+	if not _can_start_pending_boss():
 		return
-	var encounter := _pending_boss
-	_pending_boss = null
-	_pending_boss_lap = 0
+	var encounter: Script = _pending_bosses.pop_front()
+	_pending_boss_lap = 0 if _pending_bosses.is_empty() else lap + 1
 	_begin_boss(encounter)
+
+
+func _can_start_pending_boss() -> bool:
+	return not _pending_bosses.is_empty() and lap >= _pending_boss_lap and boss == null \
+		and phase == "driving" and _alien_transport == null and _stop_sign_remaining <= 0.0
+
+
+func is_clear_night() -> bool:
+	# L’annonce de la borne précède le démarrage du boss.
+	return boss is Spider or (_can_start_pending_boss() and _pending_bosses.front() == Spider)
 
 
 func boss_for_scenery() -> BossEncounter:
@@ -834,8 +852,11 @@ func _begin_boss(definition: Script) -> void:
 		steer = 0.0
 		release_controls()
 	_event("boss_started")
-	if boss.id == "alien":
-		_event("alien_boss_started")
+	match boss.id:
+		"alien":
+			_event("alien_boss_started")
+		"mechanical_spider":
+			_event("spider_boss_started")
 	if boss.entrance_seconds <= 0.0:
 		_finish_boss_intro()
 
@@ -903,6 +924,7 @@ func _finish_boss_outro() -> void:
 	release_controls()
 	if not finished:
 		_shield_pickups_unlocked = _shield_pickups_unlocked or encounter.unlocks_shield_pickups
+		_oil_spills_unlocked = _oil_spills_unlocked or encounter.id == "mechanical_spider"
 		_resume_road_after_boss()
 		_fill_road()
 	sequence += 1
@@ -918,12 +940,12 @@ func _resume_road_after_boss() -> void:
 	_next_rocket = maxf(_next_rocket, road_z + 240.0)
 
 
-func _hit_boss_projectile() -> void:
+func _hit_boss_projectile(damage := 0.25, event_kind := "boss_player_hit") -> void:
 	if health <= 0.0 or rocket_remaining > 0.0 or rocket_grace > 0.0 or _consume_shield():
 		return
-	_take_damage(0.25)
+	_take_damage(damage)
 	hit = 0.65
-	_event("boss_player_hit")
+	_event(event_kind)
 	if health == 0.0:
 		end_run()
 
@@ -1013,7 +1035,7 @@ func _pick(items: Array) -> Variant:
 
 func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}) -> bool:
 	_object_id += 1
-	if type == "shield" and _bosses_enabled and not _shield_pickups_unlocked:
+	if type == "shield" and _bosses_enabled and not _shield_pickups_unlocked and not _boss_active():
 		return false
 	if not _boss_active() and Road.is_stop_clearway(road_z + z):
 		return false
@@ -1075,6 +1097,7 @@ func _add_random_wave(z: float) -> void:
 	var lane_count := 1
 	# Le tirage des obstacles rares ne déplace pas la suite aléatoire des vagues.
 	var rare_roll := hash(Vector2i(course_seed ^ 0x4c957f2d, _wave)) % RARE_HAZARD_ROLLS
+	var rare_wave := item_wave >= 0 and item_wave != 7 and _next_wave >= 250.0
 	if item_wave == 4:
 		lane_count = 1 + floori(_random() * LANES.size())
 		var center := float(lane)
@@ -1087,8 +1110,10 @@ func _add_random_wave(z: float) -> void:
 			3:
 				center = 0.0
 		_add_object(center, z, "radar", {"lane_count": lane_count, "speed_limit": _pick(RADAR_LIMITS)})
-	elif item_wave >= 0 and item_wave != 7 and _next_wave >= 250.0 and rare_roll < RARE_HAZARDS.size():
+	elif rare_wave and rare_roll < RARE_HAZARDS.size():
 		_add_object(lane, z, RARE_HAZARDS[rare_roll])
+	elif rare_wave and rare_roll == RARE_HAZARDS.size() and _oil_spills_unlocked:
+		_add_road_hazard(lane, z, OIL_SPILL)
 	else:
 		_add_road_hazard(lane, z, "rockfall" if item_wave == 7 else hazard)
 	if lane_count == LANES.size():
@@ -1222,7 +1247,7 @@ func _check_contact(object: Dictionary, bus_x: float) -> bool:
 	elif z < -4.5:
 		object.passed = true
 		return not ghost and not object.get("shoulder", false) \
-			and (type in HAZARDS or type in RARE_HAZARDS or type == "rockfall")
+			and (type in HAZARDS or type in RARE_HAZARDS or type == "rockfall" or type == OIL_SPILL)
 	return false
 
 
@@ -1275,7 +1300,7 @@ func _encounter(object: Dictionary) -> void:
 			boost = 0.0
 			rocket_remaining = 0.0
 			rocket_grace = 0.0
-		"oil":
+		"oil", OIL_SPILL:
 			slip = 1.6
 			_slide_direction = -1.0 if _random() < 0.5 else 1.0
 			speed *= 0.8

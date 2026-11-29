@@ -24,6 +24,10 @@ static func _unit_cylinder() -> CylinderMesh:
 
 
 static func model(kind: String, object: Dictionary = {}) -> Mesh:
+	if kind == "oil_spill":
+		if not _models.has(kind):
+			_models[kind] = _oil_spill()
+		return _models[kind]
 	if kind not in KINDS:
 		return null
 	var key := kind
@@ -64,6 +68,45 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		status.commit(mesh)
 	_models[key] = mesh
 	return mesh
+
+
+static func _oil_spill() -> ArrayMesh:
+	const SIDES := 32
+	const RADII := [0.0, 0.51, 0.80, 1.0]
+	const OIL := Color("#12111a")
+	const EDGE := Color("#22181a")
+	const FILM := [Color("#343d63"), Color("#48665f"), Color("#785967")]
+	var paint := _paint(false, 0.24, 0.31)
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var surface := _surface(paint)
+	for ring in RADII.size():
+		for i in SIDES:
+			# Les bandes irrégulières d'irisation suivent le bord noir de la flaque.
+			var angle := TAU * i / SIDES
+			var outline := 0.87 + 0.08 * sin(3.0 * angle) + 0.05 * cos(7.0 * angle)
+			var radius: float = RADII[ring] * outline
+			var color := OIL
+			if ring == 3:
+				color = EDGE
+			elif ring > 0:
+				var band := 0.5 + 0.5 * sin(2.0 * angle + ring * 0.8)
+				var tint := FILM[0].lerp(FILM[1], 0.5 + 0.5 * cos(angle))
+				tint = tint.lerp(FILM[2], 0.5 + 0.5 * sin(angle + ring))
+				color = OIL.lerp(tint, band * (0.40 if ring == 1 else 0.82))
+			surface.set_color(color)
+			surface.set_normal(Vector3.UP)
+			surface.add_vertex(Vector3(1.12 * radius * cos(angle), 0.026, 0.97 * radius * sin(angle)))
+	for ring in range(1, RADII.size()):
+		for i in SIDES:
+			var inner := (ring - 1) * SIDES
+			var outer := ring * SIDES
+			var next := (i + 1) % SIDES
+			for index in [inner + i, outer + i, outer + next]:
+				surface.add_index(index)
+			if ring > 1:
+				for index in [inner + i, outer + next, inner + next]:
+					surface.add_index(index)
+	return surface.commit()
 
 
 static func _paint(unshaded: bool, metallic := 0.0, roughness := 0.83) -> StandardMaterial3D:

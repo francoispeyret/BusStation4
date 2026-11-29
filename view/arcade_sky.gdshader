@@ -11,6 +11,7 @@ uniform float flash = 0.0;
 uniform float bolt = 0.0;
 uniform float bolt_azimuth = 0.0;
 uniform float cloud_time = 0.0;
+uniform bool show_clouds = true;
 uniform sampler2D cloud_noise : hint_default_black, filter_linear_mipmap, repeat_enable;
 
 const float CLOUD_HORIZON = -0.087;
@@ -92,7 +93,7 @@ void sky() {
 	}
 	// L'éclairage et les reflets de la scène ne lisent pas la cubemap du ciel.
 	float cloud_body = 0.0;
-	if (!AT_CUBEMAP_PASS && height > CLOUD_HORIZON) {
+	if (show_clouds && !AT_CUBEMAP_PASS && height > CLOUD_HORIZON) {
 		vec4 clouds = cloud_layer(EYEDIR, dusk);
 		cloud_body = clouds.a;
 		paint = mix(paint, clouds.rgb * mix(1.0, 0.44, alien_shadow), cloud_body);
