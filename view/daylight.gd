@@ -4,6 +4,7 @@ const Run := preload("res://arcade/run.gd")
 const CYCLE_LAPS := 4
 const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
+const CLEAR_NIGHT_PHASE := 3.36
 
 # RVB : teinte de la lumière locale. Alpha : opacité maximale du voile lointain.
 const ATMOSPHERES: Dictionary[String, Color] = {
@@ -73,18 +74,22 @@ func _ready() -> void:
 
 func sample(run: Run, reduced_motion := false) -> void:
 	var phase := posmod(run.lap - 1, CYCLE_LAPS) + clampf(run.lap_progress, 0.0, 1.0)
+	var clear_night := run.is_clear_night()
 	var cycle := floori(float(run.lap - 1) / CYCLE_LAPS)
 	if _course_seed != run.course_seed or _cycle != cycle:
 		_choose_storm(run.course_seed, cycle)
 	storm = 0.0
-	if _stormy:
+	if _stormy and not clear_night:
 		storm = smoothstep(_storm_start, _storm_start + 0.30, phase) * (1.0 - smoothstep(_storm_end - 0.38, _storm_end, phase))
 	var alien_shadow := _alien_shadow(run)
 	storm *= 1.0 - alien_shadow
 	var flash := _sample_lightning(run.time, reduced_motion)
 	sky_paint.set_shader_parameter("storm", storm)
 	sky_paint.set_shader_parameter("cloud_time", 0.0 if reduced_motion else run.time)
+	sky_paint.set_shader_parameter("show_clouds", not clear_night)
 
+	if clear_night:
+		phase = CLEAR_NIGHT_PHASE
 	var i := KEY_TIMES.bsearch(phase, false) - 1
 	var j := (i + 1) % PALETTES.size()
 	var a: Array = PALETTES[i]
@@ -95,9 +100,9 @@ func sample(run: Run, reduced_motion := false) -> void:
 	var height := sin(orbit)
 	var bearing := cos(orbit)
 	var sun_height := 8.5 + 32.0 * height
-	var moon_height := -4.0 - 7.5 * height
+	var moon_height := 19.0 if clear_night else -4.0 - 7.5 * height
 	var sun_azimuth := -31.0 * bearing
-	var moon_azimuth := 24.0 * bearing
+	var moon_azimuth := -15.0 if clear_night else 24.0 * bearing
 	sky_paint.set_shader_parameter("sun_direction", _direction(sun_height, sun_azimuth))
 	sky_paint.set_shader_parameter("moon_direction", _direction(moon_height, moon_azimuth))
 	sky_paint.set_shader_parameter("night", night)

@@ -156,6 +156,51 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	_check(stage.rain.visible and is_equal_approx(daylight.sky_paint.get_shader_parameter("flash"), strike.x)
 		and is_equal_approx(daylight.sky_paint.get_shader_parameter("bolt"), strike.y), "Revenir à la course restaure la pluie et le même éclair")
 
+
+func _test_spider_night(stage: Stage) -> void:
+	var run := Run.new()
+	var daylight := stage.daylight
+	for seed_value in 96:
+		run.start(seed_value)
+		run.lap = Run.SPIDER_BOSS_LAP
+		run.lap_progress = 0.25
+		daylight.sample(run)
+		if daylight.storm > 0.4:
+			break
+	var regular_storm := daylight.storm
+	_check(daylight.night == 0.0 and regular_storm > 0.4, "Le cycle ordinaire du tour 30 peut être orageux en journée.")
+
+	var announced_period: Array[String] = []
+	var record_period := func(kind, _points):
+		if kind == "lap":
+			announced_period.append(run.period)
+	run.event_happened.connect(record_period)
+	run.lap -= 1
+	run.road_z = Run.Road.z_for_lap(Run.SPIDER_BOSS_LAP) + 0.1
+	run._update_lap()
+	run.event_happened.disconnect(record_period)
+	_check(announced_period == ["Nuit"] and run.phase == "boss_intro", "La borne annonce la nuit dès l’entrée de l’araignée.")
+	run.lap_progress = 0.25
+	for phase: String in ["boss_intro", "boss_dialogue", "driving", "boss_outro"]:
+		run.phase = phase
+		stage.render_run(run)
+		_check(run.period == "Nuit" and daylight.night == 1.0 and daylight.storm == 0.0
+			and daylight.sky_paint.get_shader_parameter("show_clouds") == false and not stage.rain.visible
+			and daylight.sky_paint.get_shader_parameter("flash") == 0.0,
+			"L’arène de l’araignée reste en nuit claire pendant %s." % phase)
+	run.lap += 4
+	run.lap_progress = 0.9
+	daylight.sample(run)
+	_check(daylight.night == 1.0 and daylight.storm == 0.0 and run.period == "Nuit",
+		"La nuit du boss se prolonge au-delà du tour d’arrivée.")
+	run.lap = Run.SPIDER_BOSS_LAP
+	run.lap_progress = 0.25
+	run._finish_boss_outro()
+	daylight.sample(run)
+	_check(run.period == "Journée" and daylight.night == 0.0 and is_equal_approx(daylight.storm, regular_storm)
+		and daylight.sky_paint.get_shader_parameter("show_clouds") == true, "Le ciel du parcours reprend après le combat.")
+
+
 func _test_contact_shadow() -> void:
 	var run := Run.new()
 	run.start(27)
@@ -621,6 +666,7 @@ func _test() -> void:
 	root.add_child(stage)
 	_test_daylight(stage, run)
 	_test_weather(stage, run)
+	_test_spider_night(stage)
 	_test_exhaust(stage)
 	stage.free()
 	run.start(27)

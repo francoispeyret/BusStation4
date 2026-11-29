@@ -113,7 +113,7 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	_model.transform = pose
 	if _model.visible:
 		_model.animate_model(boss.walk_distance, gait, boss.collapse_progress, glow, heat, recoil,
-			now - boss.last_hit_at, reduced_motion)
+			now - boss.last_hit_at, reduced_motion, _foot_ground.bind(run, camera))
 		var aim_point := pose * Vector3(0, 1.2, 28.0)
 		if charging or recoil > 0.0:
 			aim_point = charge_pose.origin
@@ -121,7 +121,7 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 			aim_point = beam_target
 		_model.aim_cannon(aim_point)
 	_shadow.visible = _model.visible
-	_shadow.transform = _stretched(pose.translated_local(Vector3(0.0, 0.046, 0.0)), 11.0, 12.0)
+	_shadow.transform = _stretched(pose.translated_local(Vector3(0.0, 0.046, 0.0)), Spider.BOSS_WIDTH * 0.75, 12.0)
 	_render_eyes(run, boss, camera, charge_pose, charging, glow, reduced_motion)
 	_render_weapons(run, boss, camera, beam_target, charge_pose, charging, heat, recoil, reduced_motion)
 	_render_scorches(run, boss.scorches, camera)
@@ -129,6 +129,15 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	_render_entry_smoke(pose, entered, boss.entrance_seconds, reduced_motion)
 	_render_explosions(run, boss.explosions, camera, reduced_motion)
 	_smoke.visible_instance_count = _smoke_count
+
+
+func _foot_ground(point: Vector3, run, camera: Camera3D) -> float:
+	var absolute_z: float = run.road_z - point.z
+	var offset := point.x - Road.road_x(absolute_z)
+	var surface := -0.03
+	if absf(offset) > Road.DRIVABLE_HALF_WIDTH:
+		surface = Biomes.height_at(offset, absolute_z, run)
+	return surface + Biomes.ground_bend(point, camera)
 
 
 func _render_eyes(run, boss, camera: Camera3D, charge_pose: Transform3D,
@@ -194,7 +203,7 @@ func _render_entry_smoke(pose: Transform3D, elapsed: float, duration: float, red
 		var seed := _seed(i)
 		var age := fposmod(seed + elapsed * 0.18, 1.0)
 		var lateral := 2.0 * _seed(i * 8 + 3) - 1.0
-		var p := Vector3(lateral * (4.6 + age * 4.3), 1.3 + age * (4.0 + 4.7 * seed),
+		var p := Vector3(lateral * (4.6 + age * 4.3) * Model.WIDTH_SCALE, 1.3 + age * (5.0 + 5.9 * seed),
 			2.5 + (2.0 * _seed(i * 5 + 3) - 1.0) * 6.0 + 1.4 * age)
 		_add_smoke(pose * p, age, seed, 0.92, opacity)
 

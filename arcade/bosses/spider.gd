@@ -2,13 +2,13 @@ extends "res://arcade/bosses/encounter.gd"
 
 const Road := preload("res://arcade/road.gd")
 const BIOME := "desert"
-const BOSS_WIDTH := 4.0 * Road.LANE_WIDTH
+const BOSS_WIDTH := 5.0 * Road.LANE_WIDTH
 const ENTRANCE_SECONDS := 5.2
 const ENTRANCE_MOVE_AT := 2.35
 const FOLLOW_DISTANCE := 31.0
 const CONTACT_DISTANCE := 7.8
-const FLANK_INNER_LANE := 1.15
-const FLANK_OUTER_LANE := 2.30
+const FLANK_INNER_LANE := 1.43
+const FLANK_OUTER_LANE := BOSS_WIDTH / (2.0 * Road.LANE_WIDTH)
 const SWEEP_SECONDS := Vector2(1.0, 3.0)
 const SWEEP_REST := 6.0
 const SWEEP_EDGE := 2.22
@@ -23,6 +23,7 @@ const OUTRO_SECONDS := EXPLODE_AT + 1.85
 const OUTRO_COAST := 24.0
 const ITEM_LOOKAHEAD := 210.0
 const SUPPLY_GAP := Vector2(157.0, 175.0)
+const BOOST_LANE := 1.70
 const SCORCH_SPACING := 0.90
 const SCORCH_TRAIL := 48.0
 const EXPLOSION_SECONDS := 2.0
@@ -107,7 +108,7 @@ func fill_road(run) -> void:
 	var horizon: float = run.road_z + ITEM_LOOKAHEAD
 	while _next_supply_z < horizon:
 		var relative_z: float = _next_supply_z - run.road_z
-		var boost_lane := 1.35 if _road_rng.randf() < 0.5 else -1.35
+		var boost_lane := BOOST_LANE if _road_rng.randf() < 0.5 else -BOOST_LANE
 		run._add_object(boost_lane, relative_z, "boost")
 		run._add_object(float(_road_rng.randi_range(-1, 1)), relative_z + 39.0, "ramp")
 		run._add_object(float(_road_rng.randi_range(-1, 1)), relative_z + 71.0, run.OIL_SPILL)

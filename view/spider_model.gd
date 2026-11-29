@@ -1,6 +1,7 @@
 extends Node3D
 
 const Road := preload("res://arcade/road.gd")
+const Spider := preload("res://arcade/bosses/spider.gd")
 const STEEL_SHADER := preload("res://view/spider_steel.gdshader")
 const CARBON := Color("#282b30")
 const BLACK := Color("#16181b")
@@ -8,15 +9,30 @@ const EDGE := Color("#45494b")
 const STEEL := Color("#7b7b76")
 const RUST := Color("#774731")
 const BRASS := Color("#9a6339")
+const WIDTH_SCALE := Spider.BOSS_WIDTH / (4.0 * Road.LANE_WIDTH)
+const HEIGHT_SCALE := 1.4
+const BODY_SCALE := Vector3(WIDTH_SCALE, HEIGHT_SCALE, 1.0)
 const HIP_Z := [2.24, 1.00, -0.49, -1.91]
 const KNEES := [Vector3(4.15, 3.45, 3.67), Vector3(5.10, 3.94, 1.50),
 	Vector3(4.88, 4.22, -1.31), Vector3(3.75, 4.00, -3.48)]
-const TOES := [Vector3(5.87, 0.09, 5.42), Vector3(Road.LANE_WIDTH * 2.0 - 0.23, 0.09, 2.14),
+const TOES := [Vector3(5.87, 0.09, 5.42), Vector3(Road.LANE_WIDTH * 2.0 - 0.36, 0.09, 2.14),
 	Vector3(6.60, 0.09, -1.82), Vector3(5.78, 0.09, -5.15)]
-const BODY_HEIGHT := 3.18
-const CANNON_PIVOT := Vector3(0, 1.88, -0.75)
+const BODY_HEIGHT := 3.18 * HEIGHT_SCALE
+const TAIL_REST := [
+	Vector3(0, 1.12, -2.76), Vector3(0, 1.78, -4.58), Vector3(0, 2.87, -4.85),
+	Vector3(0, 3.55, -3.80), Vector3(0.06, 3.58, -2.22), Vector3(0.14, 3.50, -0.46),
+	Vector3(0.19, 3.34, 1.46), Vector3(0.23, 3.15, 3.39),
+]
+const TAIL_FOLDED := [
+	Vector3(0, 0.92, -2.76), Vector3(0.18, 0.79, -4.27), Vector3(0.55, 0.42, -5.34),
+	Vector3(1.19, 0.24, -5.98), Vector3(2.18, 0.49, -5.92), Vector3(2.93, 0.80, -5.21),
+	Vector3(3.45, 0.84, -4.23), Vector3(3.73, 0.87, -2.94),
+]
 const MUZZLE := Vector3(0, 0, -4.58)
-const STRIDE_METRES := 8.2
+const STRIDE_METRES := 8.1
+const STEP_TRAVEL := 4.80
+const STEP_LIFT := 1.55
+const SWING_FRACTION := 0.40
 const EYES := [
 	Vector3(-1.24, 0.01, 3.71), Vector3(-0.48, 0.48, 3.83),
 	Vector3(0.48, 0.48, 3.83), Vector3(1.24, 0.01, 3.71),
@@ -30,6 +46,7 @@ var _body := Node3D.new()
 var _cannon := Node3D.new()
 var _barrel := Node3D.new()
 var _legs: Array[Leg] = []
+var _tail: Array[MeshInstance3D] = []
 
 
 func _ready() -> void:
@@ -39,6 +56,7 @@ func _ready() -> void:
 	_body.name = "Chassis"
 	add_child(_body)
 	_build_body()
+	_build_tail()
 	_build_cannon()
 	for side in [-1.0, 1.0]:
 		for joint in HIP_Z.size():
@@ -46,21 +64,22 @@ func _ready() -> void:
 
 
 func animate_model(distance: float, gait: float, collapse: float, glow: float, charge: float,
-		recoil: float, hit_age: float, reduced_motion: bool) -> void:
+		recoil: float, hit_age: float, reduced_motion: bool, ground_height: Callable) -> void:
 	var phase := distance * TAU / STRIDE_METRES
 	var motion := gait * (0.55 if reduced_motion else 1.0)
 	var tuck := smoothstep(0.0, 1.0, collapse)
 	var impact := (1.0 - smoothstep(0.0, 0.35, hit_age)) * (0.08 if reduced_motion else 0.22)
-	_body.position = Vector3(0.035 * cos(phase) * motion,
-		lerpf(BODY_HEIGHT, 0.94, tuck) + cos(phase * 2.0) * motion * 0.13,
+	_body.position = Vector3(0.10 * cos(phase) * motion,
+		lerpf(BODY_HEIGHT, 1.22, tuck) + cos(phase * 2.0) * motion * 0.24,
 		-impact)
-	_body.rotation = Vector3(motion * sin(phase) * 0.033 + tuck * 0.12, 0,
-		(motion * cos(phase) * 0.029 + tuck * 0.07) * (1.0 - 0.45 * tuck))
+	_body.rotation = Vector3(motion * sin(phase) * 0.049 + tuck * 0.12, motion * cos(phase) * 0.022,
+		(motion * cos(phase) * 0.042 + tuck * 0.07) * (1.0 - 0.45 * tuck))
 	_barrel.position.z = recoil * 1.10 - charge * 0.19
 	_eye_paint.albedo_color = Color("#ff161b").lerp(Color("#fff1c9"), glow)
 	_coil_paint.albedo_color = Color("#702d23").lerp(Color("#ffffb2"), clampf(charge + recoil, 0.0, 1.0))
 	for leg in _legs:
-		_pose_leg(leg, phase, motion * (1.0 - tuck), tuck)
+		_pose_leg(leg, phase, motion * (1.0 - tuck), tuck, ground_height)
+	_pose_tail(phase, motion, tuck, charge, recoil)
 
 
 func aim_cannon(target: Vector3) -> void:
@@ -74,7 +93,8 @@ func muzzle() -> Vector3:
 
 
 func eye(index: int) -> Vector3:
-	return _body.to_global(EYES[index] + Vector3(0, 0, EYE_SIZE[index] * 0.38))
+	var center: Vector3 = EYES[index]
+	return _body.to_global((center + Vector3(0, 0, EYE_SIZE[index] * 0.38)) * BODY_SCALE)
 
 
 func _build_body() -> void:
@@ -112,19 +132,53 @@ func _build_body() -> void:
 		metal.rod(center - Vector3.BACK * 0.30, center + Vector3.BACK * 0.085, radius * 1.36, BLACK)
 		metal.gear(center + Vector3.BACK * 0.12, Vector3.BACK, radius * 1.11, 0.13, 10, RUST)
 		glass.shell(center + Vector3.BACK * 0.20, Vector3(1.88, 1.88, 0.63) * radius, Color.WHITE)
-	metal.attach(_body, "Charpente")
-	glass.attach(_body, "Quatre lentilles")
+	metal.attach(_body, "Charpente").scale = BODY_SCALE
+	glass.attach(_body, "Quatre lentilles").scale = BODY_SCALE
+
+
+func _build_tail() -> void:
+	var mount := Metal.new(_steel)
+	var base: Vector3 = TAIL_REST[0]
+	mount.rod(Vector3(0, 0.48, -2.56), base, 1.18, BLACK)
+	mount.gear(base, Vector3.RIGHT, 0.92, 1.94, 14, RUST)
+	mount.attach(_body, "Ancrage de la queue")
+	for i in TAIL_REST.size() - 1:
+		var metal := Metal.new(_steel)
+		var width := lerpf(1.35, 0.75, i / float(TAIL_REST.size() - 2))
+		metal.box(Vector3(0, 0, -0.54), Vector3(width * 0.83, 0.58, 0.82), CARBON)
+		metal.box(Vector3(0, 0.31, -0.52), Vector3(width, 0.17, 0.73), EDGE)
+		metal.gear(Vector3.ZERO, Vector3.RIGHT, 0.39, width * 1.1, 10, RUST if i % 2 == 0 else EDGE)
+		for side in [-1.0, 1.0]:
+			var x: float = side * width * 0.44
+			metal.box(Vector3(x, 0, -0.46), Vector3(0.15, 0.36, 0.82), EDGE)
+			metal.rod(Vector3(x, -0.27, -0.09), Vector3(x * 0.86, -0.24, -0.91), 0.10, BRASS)
+			metal.box(Vector3(x, 0.15, -0.65), Vector3(0.22, 0.18, 0.14), STEEL)
+		if i < 4:
+			metal.rod(Vector3(0, 0.32, -0.43), Vector3(0, 0.66, -0.65), 0.18, STEEL, true)
+		_tail.append(metal.attach(_body, "Segment de queue %d" % (i + 1)))
+
+
+func _pose_tail(phase: float, gait: float, collapse: float, charge: float, recoil: float) -> void:
+	var start: Vector3 = TAIL_REST[0].lerp(TAIL_FOLDED[0], collapse)
+	for i in _tail.size():
+		var leverage := (i + 1.0) / _tail.size()
+		var tension := leverage * (1.0 - collapse)
+		var end: Vector3 = TAIL_REST[i + 1].lerp(TAIL_FOLDED[i + 1], collapse)
+		end.x += 0.68 * tension * sin(phase - leverage) * gait
+		end.y += tension * (0.16 * gait * cos(phase - leverage) + 0.34 * charge + 0.22 * recoil)
+		end.z += tension * (0.39 * maxf(charge, recoil) - 0.06 * recoil)
+		_tail[i].transform = _span(start, end)
+		start = end
+	_cannon.position = start
 
 
 func _build_cannon() -> void:
-	_cannon.name = "Affût"
-	_cannon.position = CANNON_PIVOT
+	_cannon.name = "Articulation du dard"
 	_body.add_child(_cannon)
 	_cannon.add_child(_barrel)
 	var mount := Metal.new(_steel)
-	mount.gear(Vector3(0, 1.19, CANNON_PIVOT.z), Vector3.UP, 1.24, 0.28, 16, RUST)
-	mount.rod(Vector3(0, 0.98, CANNON_PIVOT.z), CANNON_PIVOT, 1.05, BLACK)
-	mount.attach(_body, "Couronne de tourelle")
+	mount.gear(Vector3.ZERO, Vector3.RIGHT, 0.68, 1.62, 14, RUST)
+	mount.attach(_cannon, "Couronne du dard")
 	var metal := Metal.new(_steel)
 	var energy := Metal.new(_coil_paint)
 	metal.shell(Vector3(0, 0.06, -0.25), Vector3(2.25, 1.42, 2.36), EDGE)
@@ -142,7 +196,7 @@ func _build_cannon() -> void:
 	# Le tube sombre reste creusé en façade, autour du noyau incandescent.
 	metal.rim(Vector3(0, 0, -4.56), 0.76, 0.46, 0.12, STEEL)
 	energy.rod(Vector3(0, 0, -4.50), Vector3(0, 0, -4.523), 0.39, Color.WHITE)
-	metal.attach(_barrel, "Canon dorsal")
+	metal.attach(_barrel, "Canon du dard")
 	energy.attach(_barrel, "Bobines laser")
 
 
@@ -173,24 +227,27 @@ func _build_leg(side: float, index: int) -> void:
 	_legs.append(leg)
 
 
-func _pose_leg(leg: Leg, phase: float, gait: float, collapse: float) -> void:
+func _pose_leg(leg: Leg, phase: float, gait: float, collapse: float, ground_height: Callable) -> void:
 	var side := leg.side
 	var index := leg.index
 	var step_phase := fposmod((phase / TAU) + 0.49 * float((index + int(side > 0.0)) % 2) + 0.033 * index, 1.0)
-	var recovery := smoothstep(0.0, 0.35, step_phase)
-	var stride := (recovery - smoothstep(0.35, 1.0, step_phase) - 0.5) * 2.75 * gait
-	var lift := sin(PI * recovery) * gait
-	var hip := _body.transform * Vector3(side * (2.24 if index < 3 else 2.08), -0.29, HIP_Z[index])
+	var swing := smoothstep(0.0, SWING_FRACTION, step_phase)
+	var stance := clampf((step_phase - SWING_FRACTION) / (1.0 - SWING_FRACTION), 0.0, 1.0)
+	# En appui, le sabot recule sous le châssis au rythme de l'avancée.
+	var stride := (0.5 - swing + stance) * STEP_TRAVEL * gait
+	var lift := sin(PI * swing) * gait
+	var hip := _body.transform * (Vector3(side * (2.24 if index < 3 else 2.08), -0.29, HIP_Z[index]) * BODY_SCALE)
 	var knee: Vector3 = KNEES[index]
-	knee.x = side * lerpf(knee.x, 4.02, collapse)
-	knee.y = lerpf(knee.y + lift * 0.34, 0.50 + index * 0.13, collapse)
-	knee.z += stride * 0.50 - 0.36 * collapse
+	knee.x = side * lerpf(knee.x * WIDTH_SCALE + lift * 0.46, 4.80, collapse)
+	knee.y = lerpf(knee.y * HEIGHT_SCALE + lift * 0.83, 0.56 + index * 0.13, collapse)
+	knee.z += stride * 0.59 - 0.36 * collapse
 	var toe: Vector3 = TOES[index]
-	toe.x = side * (toe.x - 1.35 * collapse)
-	toe.y += 0.78 * lift
+	toe.x = side * (toe.x * WIDTH_SCALE + lift * 0.17 - 1.55 * collapse)
 	toe.z += stride - (index - 1.5) * collapse * 0.88
+	var foot := to_global(toe)
+	foot.y = ground_height.call(foot) + toe.y + STEP_LIFT * lift
 	leg.upper.transform = _span(hip, knee)
-	leg.lower.transform = _span(knee, toe)
+	leg.lower.transform = _span(knee, to_local(foot))
 
 
 static func _span(start: Vector3, end: Vector3) -> Transform3D:

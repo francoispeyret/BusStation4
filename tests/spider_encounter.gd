@@ -87,6 +87,10 @@ func _test_entrance() -> void:
 	_check(kinds.size() == 4 and kinds.has("boost") and kinds.has("ramp")
 		and kinds.has(Run.OIL_SPILL) and kinds.has("shield"),
 		"Le parcours du boss contient les quatre objets, même si le taxi n’a pas été affronté.")
+	var boosts := _run.objects.filter(func(object: Dictionary): return object.type == "boost")
+	_check(not boosts.is_empty() and boosts.all(func(object: Dictionary): return absf(object.lane) == Spider.BOOST_LANE)
+		and Spider.BOOST_LANE * Road.LANE_WIDTH > Road.ROAD_HALF_WIDTH,
+		"Les turbos guident vers les flancs depuis les accotements.")
 	_drive(Spider.ENTRANCE_SECONDS)
 	var paused_at := _run.time
 	_drive(0.5)
@@ -154,19 +158,28 @@ func _test_charge_damage() -> void:
 
 
 func _test_flank() -> void:
-	var boss := _begin_combat(21)
-	boss._next_sweep_at = INF
-	_run.objects.clear()
-	boss.z = Spider.CONTACT_DISTANCE
-	_drive(FRAME, Spider.FLANK_INNER_LANE + 0.1)
-	_check(boss.health == 10, "Un contact de flanc sans turbo ne blesse pas l’Araignée.")
-	boss.z = Spider.CONTACT_DISTANCE
-	_run.boost = 4.2
-	_drive(0.1)
-	_check(boss.health == 10, "Le turbo ne blesse pas l’Araignée par le milieu.")
-	_drive(0.1, Spider.FLANK_INNER_LANE + 0.1)
-	_drive(1.0, Spider.FLANK_INNER_LANE + 0.1)
-	_check(boss.health == 9, "Un turbo touche une seule fois le flanc.")
+	_check(is_equal_approx(Spider.BOSS_WIDTH, 5.0 * Road.LANE_WIDTH), "L’Araignée fait cinq voies de large.")
+	for side in [-1.0, 1.0]:
+		var boss := _begin_combat(21)
+		boss._next_sweep_at = INF
+		_run.objects.clear()
+		var angle := atan(Road.road_slope(_run.road_z))
+		_run.world_heading = angle + side * Run.MAX_HEADING
+		var shoulder_x: float = Road.road_x(_run.road_z) + side * Spider.BOOST_LANE * Road.LANE_WIDTH
+		_run._limit_to_roadside(shoulder_x, angle)
+		var flank_lane := _run.lane_x
+		_check(absf(flank_lane) >= Spider.FLANK_INNER_LANE, "Le flanc reste accessible avec le volant braqué.")
+		boss.z = Spider.CONTACT_DISTANCE
+		_drive(FRAME, flank_lane)
+		_check(boss.health == 10, "Un contact de flanc sans turbo ne blesse pas l’Araignée.")
+		boss.z = Spider.CONTACT_DISTANCE
+		_run.boost = 4.2
+		_drive(0.1)
+		_drive(0.1, side * (Spider.FLANK_INNER_LANE - 0.10))
+		_check(boss.health == 10, "Le turbo ne blesse pas l’Araignée depuis l’intérieur de son envergure.")
+		_drive(0.1, flank_lane)
+		_drive(1.0, flank_lane)
+		_check(boss.health == 9, "Un turbo touche une seule fois le flanc.")
 
 
 func _test_combat(seed_value: int, speed: float) -> void:

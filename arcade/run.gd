@@ -8,13 +8,14 @@ const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
+const Spider := preload("res://arcade/bosses/spider.gd")
 const TAXI_BOSS_LAP := 10
 const ALIEN_BOSS_LAP := 20
 const SPIDER_BOSS_LAP := 30
 const BOSS_SCHEDULE := {
 	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
 	ALIEN_BOSS_LAP: preload("res://arcade/bosses/alien.gd"),
-	SPIDER_BOSS_LAP: preload("res://arcade/bosses/spider.gd"),
+	SPIDER_BOSS_LAP: Spider,
 }
 const BOSS_APPROACH_SPEED := 42.0
 const BOSS_OUTRO_SPEED := 78.0
@@ -116,7 +117,9 @@ var combo_hundredths := BASE_COMBO_HUNDREDTHS
 var lap := 1
 var lap_progress := 0.0
 var biome: String = BIOMES[0]
-var period: String = PERIODS[0]
+var period: String = PERIODS[0]:
+	get:
+		return PERIODS.back() if is_clear_night() else period
 var boss: BossEncounter
 var defeated_boss: BossEncounter
 var debug_boss_lap := 0
@@ -797,12 +800,21 @@ func _update_lap() -> void:
 
 
 func _start_pending_boss() -> void:
-	if _pending_bosses.is_empty() or lap < _pending_boss_lap or boss != null or phase != "driving" \
-			or _alien_transport != null or _stop_sign_remaining > 0.0:
+	if not _can_start_pending_boss():
 		return
 	var encounter: Script = _pending_bosses.pop_front()
 	_pending_boss_lap = 0 if _pending_bosses.is_empty() else lap + 1
 	_begin_boss(encounter)
+
+
+func _can_start_pending_boss() -> bool:
+	return not _pending_bosses.is_empty() and lap >= _pending_boss_lap and boss == null \
+		and phase == "driving" and _alien_transport == null and _stop_sign_remaining <= 0.0
+
+
+func is_clear_night() -> bool:
+	# L’annonce de la borne précède le démarrage du boss.
+	return boss is Spider or (_can_start_pending_boss() and _pending_bosses.front() == Spider)
 
 
 func boss_for_scenery() -> BossEncounter:
