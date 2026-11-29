@@ -190,22 +190,6 @@ corner_radius_top_right = 6
 corner_radius_bottom_left = 6
 corner_radius_bottom_right = 6
 
-[sub_resource type="StyleBoxFlat" id="Key"]
-bg_color = Color(0, 0, 0, 0)
-content_margin_left = 4.0
-content_margin_top = 1.0
-content_margin_right = 4.0
-content_margin_bottom = 1.0
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.3961, 0.4549, 0.4588, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_left = 4
-corner_radius_bottom_right = 4
-
 [sub_resource type="StyleBoxFlat" id="Focus"]
 bg_color = Color(0, 0, 0, 0)
 content_margin_left = 0.0
@@ -417,10 +401,6 @@ CoachCount/colors/font_color = Color(0.3255, 0.349, 0.3333, 1)
 KeyHint/base_type = &"Label"
 KeyHint/font_sizes/font_size = 15
 KeyHint/colors/font_color = Color(0.749, 0.8, 0.7804, 1)
-Keycap/base_type = &"Label"
-Keycap/font_sizes/font_size = 14
-Keycap/colors/font_color = Color(1, 0.949, 0.851, 1)
-Keycap/styles/normal = SubResource("Key")
 DialogPanel/base_type = &"PanelContainer"
 DialogPanel/styles/panel = SubResource("DialogFrame")
 AcceptDialog/styles/panel = SubResource("DialogFrame")

@@ -5,16 +5,38 @@ const PORTRAIT_ASPECT := 1.15
 const PORTRAIT_SCALE := 1.5
 const BOARD_WIDTH := 386.0
 const FOOTER_HEIGHT := 52.0
+const STICK_ICON := preload("res://ui/icons/controls/pad-stick.svg")
+const XBOX_KEYS := [
+	[STICK_ICON, "Stick gauche"],
+	[preload("res://ui/icons/controls/xbox-rt.svg"), "RT"],
+	[preload("res://ui/icons/controls/xbox-lt.svg"), "LT"],
+	[preload("res://ui/icons/controls/xbox-x.svg"), "X"],
+	[preload("res://ui/icons/controls/xbox-menu.svg"), "Menu"],
+]
+const PLAYSTATION_KEYS := [
+	[STICK_ICON, "Stick gauche"],
+	[preload("res://ui/icons/controls/ps-r2.svg"), "R2"],
+	[preload("res://ui/icons/controls/ps-l2.svg"), "L2"],
+	[preload("res://ui/icons/controls/ps-square.svg"), "Carré"],
+	[preload("res://ui/icons/controls/ps-options.svg"), "Options"],
+]
 
 @onready var menu: Control = get_parent()
 @onready var board: ColorRect = $Board
 @onready var center: CenterContainer = $Board/Center
 @onready var rail: GridContainer = $Board/Center/Rail
 @onready var fleet: PanelContainer = $Fleet
+@onready var _key_icons: Array[TextureRect] = [
+	$Footer/Keys/Steer/Key1, $Footer/Keys/Speed/Key1, $Footer/Keys/Speed/Key2,
+	$Footer/Keys/Brake/Key1, $Footer/Keys/Pause/Key1,
+]
 
 var portrait := false
+var _desktop_keys: Array[Array] = []
 
 func _ready() -> void:
+	for icon: TextureRect in _key_icons:
+		_desktop_keys.append([icon.texture, icon.accessibility_name])
 	menu.resized.connect(_arrange)
 	visibility_changed.connect(_refresh_oversampling, CONNECT_DEFERRED)
 	rail.minimum_size_changed.connect(_fit_board)
@@ -69,25 +91,16 @@ func _place_fleet() -> void:
 
 
 func show_gamepad_keys(active: bool, playstation: bool) -> void:
-	var steer: Label = $Footer/Keys/Steer/Key1
-	var second_steer: Label = $Footer/Keys/Steer/Key2
-	var faster: Label = $Footer/Keys/Speed/Key1
-	var slower: Label = $Footer/Keys/Speed/Key2
-	var brake: Label = $Footer/Keys/Brake/Key1
-	var pause: Label = $Footer/Keys/Pause/Key1
-	steer.text = "LS" if active else ""
-	steer.accessibility_name = "Stick gauche" if active else "Flèche gauche"
+	var keys: Array = _desktop_keys
+	if active:
+		keys = PLAYSTATION_KEYS if playstation else XBOX_KEYS
+	for i in _key_icons.size():
+		_key_icons[i].texture = keys[i][0]
+		_key_icons[i].accessibility_name = keys[i][1]
+
+	var steer := _key_icons[0]
+	var second_steer: TextureRect = $Footer/Keys/Steer/Key2
 	second_steer.visible = not active
 	var cap_width := second_steer.custom_minimum_size.x
-	steer.custom_minimum_size.x = cap_width * 2.0 + $Footer/Keys/Steer.get_theme_constant("separation") if active else cap_width
-	faster.text = ("R2" if playstation else "RT") if active else ""
-	faster.accessibility_name = faster.text if active else "Flèche haut"
-	slower.text = ("L2" if playstation else "LT") if active else ""
-	slower.accessibility_name = slower.text if active else "Flèche bas"
-	for key: Label in [steer, faster, slower]:
-		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if active else HORIZONTAL_ALIGNMENT_LEFT
-		key.get_node("Arrow").visible = not active
-	brake.text = ("□" if playstation else "X") if active else "B"
-	brake.accessibility_name = ("Carré" if playstation else "X") if active else ""
-	pause.text = "≡" if active else "P"
-	pause.accessibility_name = ("Options" if playstation else "Menu") if active else ""
+	var arrow_gap := second_steer.get_parent_control().get_theme_constant("separation")
+	steer.custom_minimum_size.x = 2.0 * cap_width + arrow_gap if active else cap_width

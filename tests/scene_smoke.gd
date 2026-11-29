@@ -163,12 +163,15 @@ func _check_hud_layout(arcade: Node) -> void:
 		var score_rect := score.get_global_rect()
 		var fire_rect := fire.get_global_transform() * fire.get_rect()
 		_check(route.is_visible_in_tree() and pause.is_visible_in_tree() and hud.encloses(route_rect) and hud.encloses(pause_rect)
-			and pause_rect.position.x < hud.size.x * 0.25 and route_rect.position.x > pause_rect.end.x
-			and absf(route_rect.get_center().y - pause_rect.get_center().y) <= 1.0,
-			"Statut du tour à droite du bouton Pause à %s" % window_size)
+			and is_equal_approx(route_rect.end.x, hud.end.x - 24.0) and route_rect.position.x > pause_rect.end.x
+			and is_equal_approx(pause_rect.position.y, hud.position.y + 20.0)
+			and absf(route_rect.get_center().y - pause_rect.get_center().y) <= 1.0
+			and maxf(route_rect.end.y, pause_rect.end.y) <= message.position.y,
+			"Pause et statut du tour alignés en haut à droite au-dessus de la notification à %s" % window_size)
 		_check(combo.is_visible_in_tree() and hud.encloses(combo_rect) and not combo_rect.intersects(speed)
 			and is_equal_approx(combo_rect.position.x, score_rect.position.x)
-			and combo_rect.position.y >= score_rect.end.y + 8.0 and combo_rect.end.y <= route_rect.position.y,
+			and combo_rect.position.y >= score_rect.end.y + 8.0
+			and not combo_rect.intersects(pause_rect) and not combo_rect.intersects(route_rect),
 			"Combo placé sous le score à %s" % window_size)
 		_check(fire.visible and hud.encloses(fire_rect) and fire_rect.position.x >= combo_rect.position.x
 			and fire_rect.end.x > combo_rect.end.x and fire_rect.position.y >= score_rect.end.y
