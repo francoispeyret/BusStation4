@@ -1,4 +1,24 @@
-<svg width="116" height="108" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 58 54" fill="none"><g transform="rotate(-7 29 28)">
-<path fill="#f59d6a" d="M12 8Q12 3 18 3h25q7 0 7 8v32q0 6-6 6H18q-7 0-7-7z"/><path fill="#ff776a" d="M15 10q0-5 6-5h23q6 0 6 6v31q0 6-6 6H20q-6 0-6-6z"/>
-<path stroke="#ffd370" stroke-width="3.5" stroke-linecap="round" d="M5 21h8M2 27h9M6 33h6"/>
-<rect x="19" y="13" width="26" height="23" rx="5" fill="#30273e"/><path fill="#fff2cf" d="M21 18h10v10H20v-8q0-2 1-2Zm13 0h8q2 0 2 3v7H34z"/><path fill="#f7ba95" d="m21 18 6 0-6 7z"/><rect x="21" y="31" width="4" height="3" rx="1.5" fill="#ffd473"/><rect x="38" y="31" width="4" height="3" rx="1.5" fill="#ffd473"/><path stroke="#30273e" stroke-linecap="round" stroke-width="4" d="M22 36v3M41 36v3"/><path stroke="#fff2cf" stroke-linecap="round" stroke-width="2.5" d="M28 10h9"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 256 256">
+  <rect width="256" height="256" rx="54" fill="#202D3C"/>
+  <path fill="#F2D9AD" d="M65 45H191Q200 45 205 53L215 65V81
+    C198 81 198 103 215 103V117C198 117 198 139 215 139V153
+    C198 153 198 175 215 175V189L205 202Q200 211 191 211H65
+    Q56 211 51 202L41 189V175C58 175 58 153 41 153V139
+    C58 139 58 117 41 117V103C58 103 58 81 41 81V65L51 53Q56 45 65 45Z"/>
+  <g fill="#202D3C">
+    <circle cx="69" cy="69" r="3.6"/>
+    <circle cx="69" cy="90" r="3.6"/>
+    <circle cx="69" cy="111" r="3.6"/>
+    <circle cx="69" cy="132" r="3.6"/>
+    <circle cx="69" cy="153" r="3.6"/>
+    <circle cx="69" cy="174" r="3.6"/>
+  </g>
+  <path fill="#BC3829" fill-rule="evenodd"
+    transform="translate(89 64) scale(0.3353293413) translate(-1793 -176)"
+    d="M1922 176H2012Q2017 176 2016 181L2012 359H2044Q2048 359 2048 364V421
+       Q2048 426 2043 426H2011V444Q2011 449 2017 450H2032Q2036 450 2036 455V505
+       Q2036 510 2031 510H1897Q1892 510 1892 506V455Q1892 450 1897 450H1910
+       Q1918 450 1919 442V426H1798Q1793 426 1793 421V364Q1793 362 1797 356
+       L1918 180Q1920 176 1922 176ZM1921 268L1863 360H1921Z"/>
+  <path fill="#BC3829" d="M41 189H215L207 198H49Z"/>
+</svg>
