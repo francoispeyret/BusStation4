@@ -436,7 +436,7 @@ func _test_scene() -> void:
 	run.start(41)
 	run.speed = 55.0
 	run.objects.clear()
-	var types := ["ticket", "shield", "radar", "rockfall"] + Run.RARE_HAZARDS
+	var types := ["ticket", "shield", "radar", "rockfall"] + Run.RARE_HAZARDS + ["alien"]
 	for i in types.size():
 		run.objects.append({"id": i, "type": types[i], "lane": 0.0, "z": 24.0 + i * 12.0, "passed": false})
 	run.objects[2].merge({"lane_count": 3, "speed_limit": 60})
@@ -444,11 +444,15 @@ func _test_scene() -> void:
 		"lane_count": 2, "speed_limit": 90})
 	var road := arcade.get_node("Road")
 	road.render_run(run)
+	var minimum_depth := {"shield": 0.35, "hypnosis": 0.5, "alien": 0.6, "stop_sign": 0.3}
 	for i in types.size():
 		var prop: MeshInstance3D = road._visible_props.get(i)
 		var surfaces := 3 if types[i] == "radar" else 2
 		_check(prop != null and prop.mesh != null and prop.mesh.get_surface_count() == surfaces,
 			"Maillage et signalétique affichés pour " + types[i])
+		if types[i] in minimum_depth and prop != null and prop.mesh != null:
+			_check(_prop_body_depth(prop.mesh, types[i] == "stop_sign") > minimum_depth[types[i]],
+				"Le corps présente du relief pour " + types[i])
 	var radar: MeshInstance3D = road._visible_props[2]
 	var other_radar: MeshInstance3D = road._visible_props[types.size()]
 	var radar_mesh := radar.mesh
@@ -481,6 +485,18 @@ func _test_scene() -> void:
 	for filename in DirAccess.get_files_at(temp):
 		DirAccess.remove_absolute(temp.path_join(filename))
 	DirAccess.remove_absolute(temp)
+
+
+func _prop_body_depth(mesh: Mesh, is_stop_sign: bool) -> float:
+	var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var min_z := INF
+	var max_z := -INF
+	for vertex in vertices:
+		# Mesurer l’octogone du STOP, à l’écart de son pied et de son support.
+		if not is_stop_sign or (vertex.y > 0.9 and absf(vertex.x) > 0.5):
+			min_z = minf(min_z, vertex.z)
+			max_z = maxf(max_z, vertex.z)
+	return max_z - min_z
 
 
 func _test_shield_effect(arcade: Node, road: Node3D, run: Run) -> void:

@@ -10,6 +10,8 @@ const OUTLINE: Array[Vector3] = [
 	Vector3(-0.69, 0.82, 0.10), Vector3(-0.38, 1.04, -0.36),
 ]
 const RIM := Color(0.65, 1.0, 0.96, 0.97)
+const RIM_SIDE := Color(0.14, 0.63, 0.70, 0.68)
+const RIM_BEVEL := Color(0.30, 0.87, 0.88, 0.72)
 
 var _panel: MeshInstance3D
 var _burst := Node3D.new()
@@ -113,9 +115,15 @@ static func _glass_paint() -> StandardMaterial3D:
 static func _sector(surface: SurfaceTool, centre: Vector3, a: Vector3, b: Vector3, tint: Color) -> void:
 	var inner_a := a.lerp(centre, 0.065)
 	var inner_b := b.lerp(centre, 0.065)
+	var lip_a := a.lerp(centre, 0.032) + Vector3.FORWARD * 0.14
+	var lip_b := b.lerp(centre, 0.032) + Vector3.FORWARD * 0.14
 	_triangle(surface, centre, inner_a, inner_b, tint)
 	_triangle(surface, inner_a, a, b, RIM)
 	_triangle(surface, inner_a, b, inner_b, RIM)
+	_triangle(surface, a, lip_a, lip_b, RIM_SIDE)
+	_triangle(surface, a, lip_b, b, RIM_SIDE)
+	_triangle(surface, lip_a, inner_a, inner_b, RIM_BEVEL)
+	_triangle(surface, lip_a, inner_b, lip_b, RIM_BEVEL)
 
 
 static func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, tint: Color) -> void:

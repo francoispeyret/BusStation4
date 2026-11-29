@@ -7,10 +7,9 @@ const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumpe
 const KINDS := ["ticket", "shield", "radar", "rockfall", "hypnosis", "stop_sign"] + BONUS_PICKUPS
 const RADAR_PANEL_Y := 4.67
 const RADAR_STATUS_SURFACE := 2
-const EMOJI := {"ghost": 0x1f47b, "alien": 0x1f47d}
+const GHOST_EMOJI := 0x1f47b
 
 static var _models: Dictionary[String, Mesh] = {}
-static var _emoji_models_prepared := false
 static var _box_mesh := BoxMesh.new()
 static var _cylinder_mesh := _unit_cylinder()
 static var _body_paint := _paint(false)
@@ -34,17 +33,20 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		lane_count = int(object.get("lane_count", 1))
 		speed_limit = int(object.get("speed_limit", Run.DEFAULT_RADAR_LIMIT))
 		key = "radar_%d_%d" % [lane_count, speed_limit]
-	if kind in EMOJI and not _emoji_models_prepared:
-		_prepare_emoji_models()
 	if _models.has(key):
 		return _models[key]
+	if kind == "ghost":
+		var emoji := _ghost_emoji()
+		if emoji != null:
+			_models[key] = emoji
+			return emoji
 	var body := _surface(_bumper_paint if kind == "bumper" else _body_paint)
 	var signs := _surface(_sign_paint)
 	var status: SurfaceTool
 	match kind:
 		"ticket": _ticket(body, signs)
 		"shield": _shield(body, signs)
-		"bumper": _shield(body, signs, true)
+		"bumper": _bumper(body, signs)
 		"spring": _spring(body, signs)
 		"shock_absorber": _shock_absorber(body, signs)
 		"snowflake": _snowflake(body, signs)
@@ -98,21 +100,72 @@ static func _ticket(body: SurfaceTool, signs: SurfaceTool) -> void:
 		_box(signs, Vector3(0.51, y, 0.115), Vector3(0.06, 0.09, 0.020), "#764627")
 
 
-static func _shield(body: SurfaceTool, signs: SurfaceTool, metal := false) -> void:
+static func _shield(body: SurfaceTool, signs: SurfaceTool) -> void:
+	const CENTER := Vector2(0, 1.14)
+	var outline := PackedVector2Array([
+		Vector2(0, 0.39), Vector2(0.30, 0.55), Vector2(0.55, 0.76), Vector2(0.71, 1.06),
+		Vector2(0.76, 1.34), Vector2(0.71, 1.55), Vector2(0.36, 1.66), Vector2(0, 1.76),
+		Vector2(-0.36, 1.66), Vector2(-0.71, 1.55), Vector2(-0.76, 1.34), Vector2(-0.71, 1.06),
+		Vector2(-0.55, 0.76), Vector2(-0.30, 0.55),
+	])
+	# Le contour se replie vers l’arrière et encadre une coque bombée.
+	var rear_inset := _shield_ring(outline, CENTER, 0.80, -0.14)
+	var rear_lip := _shield_ring(outline, CENTER, 0.95, -0.22)
+	var outer := _shield_ring(outline, CENTER, 1.0, -0.12)
+	var bevel := _shield_ring(outline, CENTER, 0.93, 0.04)
+	var trim := _shield_ring(outline, CENTER, 0.85, 0.085)
+	var face := _shield_ring(outline, CENTER, 0.72, 0.17)
+	var crown := _shield_ring(outline, CENTER, 0.39, 0.29)
+	_shield_band(body, rear_inset, rear_lip, Color("#196a70"))
+	_shield_band(body, rear_lip, outer, Color("#174d5a"))
+	_shield_band(body, outer, bevel, Color("#2c8388"))
+	_shield_band(signs, bevel, trim, Color("#6ae4cd"))
+	_shield_band(body, trim, face, Color("#205c68"))
+	_shield_band(body, face, crown, Color("#29847f"))
+	var front_center := Vector3(CENTER.x, CENTER.y, 0.34)
+	var back_center := Vector3(CENTER.x, CENTER.y, -0.10)
+	for i in outline.size():
+		var next := (i + 1) % outline.size()
+		_triangle(body, crown[i], crown[next], front_center, Color("#318e84"))
+		_triangle(body, rear_inset[next], rear_inset[i], back_center, Color("#19525e"))
+
+	var boss := Vector2(0, 1.18)
+	_plate(body, _regular_polygon(boss, 0.33, 6, PI / 6.0), 0.44, 0.26, Color("#164d5d"))
+	_plate(signs, _regular_polygon(boss, 0.23, 6, PI / 6.0), 0.47, 0.035, Color("#c7fff0"))
+	for x: float in [-0.29, 0.29]:
+		_box(body, Vector3(x, 1.19, -0.25), Vector3(0.17, 0.21, 0.24), "#216873")
+	_box(body, Vector3(0, 1.19, -0.36), Vector3(0.65, 0.12, 0.12), "#183e4b")
+
+
+static func _shield_ring(outline: PackedVector2Array, center: Vector2, scale: float, depth: float) -> PackedVector3Array:
+	var ring := PackedVector3Array()
+	for point in outline:
+		var position := center.lerp(point, scale)
+		ring.append(Vector3(position.x, position.y, depth - 0.20 * absf(position.x)))
+	return ring
+
+
+static func _shield_band(surface: SurfaceTool, outer: PackedVector3Array, inner: PackedVector3Array, color: Color) -> void:
+	for i in outer.size():
+		var next := (i + 1) % outer.size()
+		_quad(surface, outer[i], outer[next], inner[next], inner[i], color)
+
+
+static func _bumper(body: SurfaceTool, signs: SurfaceTool) -> void:
 	var outline := PackedVector2Array([
 		Vector2(0, 0.39), Vector2(0.55, 0.73), Vector2(0.76, 1.16),
 		Vector2(0.76, 1.55), Vector2(0, 1.76), Vector2(-0.76, 1.55),
 		Vector2(-0.76, 1.16), Vector2(-0.55, 0.73),
 	])
-	_plate(body, outline, 0.145, 0.29, Color("#a4abb1" if metal else "#246872"))
+	_plate(body, outline, 0.145, 0.29, Color("#a4abb1"))
 	var inset := PackedVector2Array([
 		Vector2(0, 0.63), Vector2(0.42, 0.88), Vector2(0.58, 1.20),
 		Vector2(0.58, 1.42), Vector2(0, 1.59), Vector2(-0.58, 1.42),
 		Vector2(-0.58, 1.20), Vector2(-0.42, 0.88),
 	])
-	_plate(signs, inset, 0.166, 0.025, Color("#868e97" if metal else "#43d9c2"))
-	_box(signs, Vector3(0, 1.18, 0.171), Vector3(0.75, 0.26, 0.016), "#515a62" if metal else "#145466")
-	_box(signs, Vector3(0, 1.18, 0.183), Vector3(0.55, 0.12, 0.015), "#f1f2f3" if metal else "#d7fff4")
+	_plate(signs, inset, 0.166, 0.025, Color("#868e97"))
+	_box(signs, Vector3(0, 1.18, 0.171), Vector3(0.75, 0.26, 0.016), "#515a62")
+	_box(signs, Vector3(0, 1.18, 0.183), Vector3(0.55, 0.12, 0.015), "#f1f2f3")
 
 
 static func _spring(body: SurfaceTool, signs: SurfaceTool) -> void:
@@ -174,26 +227,17 @@ static func _ice_branch(body: SurfaceTool, signs: SurfaceTool, start: Vector2, e
 		0.115, 0.018, Color("#e0f9ff"))
 
 
-static func _prepare_emoji_models() -> void:
-	# Charger la police système une fois et ne conserver que les maillages.
+static func _ghost_emoji() -> QuadMesh:
 	var font := SystemFont.new()
 	font.disable_embedded_bitmaps = false
 	font.allow_system_fallback = false
 	font.font_names = ["Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji"]
-	for kind: String in EMOJI:
-		var mesh := _emoji_mesh(font, EMOJI[kind])
-		if mesh:
-			_models[kind] = mesh
-	_emoji_models_prepared = true
-
-
-static func _emoji_mesh(font: SystemFont, codepoint: int) -> QuadMesh:
-	if not font.has_char(codepoint):
+	if not font.has_char(GHOST_EMOJI):
 		return null
 	var server := TextServerManager.get_primary_interface()
 	var font_rid: RID = font.get_rids()[0]
 	var size := Vector2i(128, 0)
-	var glyph := server.font_get_glyph_index(font_rid, size.x, codepoint, 0)
+	var glyph := server.font_get_glyph_index(font_rid, size.x, GHOST_EMOJI, 0)
 	var index := server.font_get_glyph_texture_idx(font_rid, size, glyph)
 	if index < 0:
 		return null
@@ -237,29 +281,57 @@ static func _ghost(body: SurfaceTool, signs: SurfaceTool) -> void:
 
 
 static func _alien(body: SurfaceTool, signs: SurfaceTool) -> void:
-	var outline := PackedVector2Array([
-		Vector2(0, 0.34), Vector2(0.29, 0.44), Vector2(0.65, 0.82), Vector2(0.88, 1.36),
-		Vector2(0.83, 1.68), Vector2(0.55, 1.93), Vector2(0.21, 2.04), Vector2(-0.21, 2.04),
-		Vector2(-0.55, 1.93), Vector2(-0.83, 1.68), Vector2(-0.88, 1.36), Vector2(-0.65, 0.82),
-		Vector2(-0.29, 0.44),
-	])
-	_plate(body, outline, 0.115, 0.25, Color("#647d7e"))
-	var center := Vector2(0, 1.25)
-	var inset := PackedVector2Array()
-	for point in outline:
-		inset.append(center.lerp(point, 0.91))
-	_plate(signs, inset, 0.140, 0.03, Color("#b7d9bf"))
+	const HEIGHT := 1.80
+	const WIDTH_TAPER := 1.16
+	const DEPTH_TAPER := 0.23
+	const TILT := -0.18
+	const CHIN := Color("#7ab49a")
+	const BROW := Color("#c9ead5")
+	var sphere := SphereMesh.new()
+	sphere.radial_segments = 24
+	sphere.rings = 12
+	var skull := sphere.get_mesh_arrays()
+	var points: PackedVector3Array = skull[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = skull[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = skull[Mesh.ARRAY_INDEX]
+	for index in indices:
+		var point := points[index]
+		var normal := normals[index]
+		var width := 1.58 + WIDTH_TAPER * point.y
+		var depth := 1.17 + DEPTH_TAPER * point.y
+		# La déformation élargit le front et ramène le menton vers l'avant.
+		normal.x /= width
+		normal.z /= depth
+		normal.y -= normal.x * WIDTH_TAPER * point.x + normal.z * (DEPTH_TAPER * point.z + TILT)
+		normal.y /= HEIGHT
+		body.set_normal(normal.normalized())
+		body.set_color(CHIN.lerp(BROW, smoothstep(-0.5, 0.5, point.y)))
+		body.add_vertex(Vector3(point.x * width, 1.24 + HEIGHT * point.y, point.z * depth + TILT * point.y))
+
+	sphere.radial_segments = 16
+	sphere.rings = 8
+	var detail := sphere.get_mesh_arrays()
 	for side: float in [-1.0, 1.0]:
-		var eye := PackedVector2Array([
-			Vector2(side * 0.12, 0.99), Vector2(side * 0.39, 0.92), Vector2(side * 0.62, 1.09),
-			Vector2(side * 0.73, 1.42), Vector2(side * 0.58, 1.48), Vector2(side * 0.34, 1.39),
-			Vector2(side * 0.19, 1.20),
-		])
-		if side < 0.0:
-			eye.reverse()
-		_plate(signs, eye, 0.150, 0.02, Color("#15263b"))
-		_box(signs, Vector3(side * 0.46, 1.30, 0.16), Vector3(0.15, 0.043, 0.02), "#a0e5e0")
-	_box(signs, Vector3(0, 0.70, 0.15), Vector3(0.16, 0.042, 0.020), "#425e62")
+		var eye := Vector3(side * 0.39, 1.34, 0.46)
+		var tilt := Basis.from_euler(Vector3(0, side * 0.40, side * 0.48))
+		_alien_detail(body, detail, eye, tilt, Vector3(0.73, 0.38, 0.27), Color("#142334"))
+		var glint := eye + tilt * Vector3(-0.085, 0.066, 0.119)
+		_alien_detail(signs, detail, glint, tilt, Vector3(0.15, 0.049, 0.035), Color("#d7f8ed"))
+	_alien_detail(body, detail, Vector3(0, 0.79, 0.524), Basis.IDENTITY,
+		Vector3(0.22, 0.046, 0.07), Color("#334c46"))
+	body.index()
+	signs.index()
+
+
+static func _alien_detail(surface: SurfaceTool, sphere: Array, center: Vector3, tilt: Basis, size: Vector3,
+		color: Color) -> void:
+	var points: PackedVector3Array = sphere[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = sphere[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = sphere[Mesh.ARRAY_INDEX]
+	surface.set_color(color)
+	for index in indices:
+		surface.set_normal((tilt * (normals[index] / size)).normalized())
+		surface.add_vertex(center + tilt * (points[index] * size))
 
 
 static func _radar(body: SurfaceTool, signs: SurfaceTool, status: SurfaceTool, lane_count: int, speed_limit: int) -> void:
@@ -294,45 +366,137 @@ static func _rockfall(body: SurfaceTool, signs: SurfaceTool) -> void:
 
 
 static func _hypnosis(body: SurfaceTool, signs: SurfaceTool) -> void:
-	const SEGMENTS := 96
-	const TURNS := 2.5
+	const CENTER := Vector3(0, 1.32, 0)
+	const FACE_RADIUS := 0.99
+	const FACE_RINGS := 8
+	# Profil du carter depuis le dos, suivi par le rebord autour du cadran.
+	var housing := PackedVector2Array([
+		Vector2(0, -0.39), Vector2(0.62, -0.39), Vector2(0.87, -0.32),
+		Vector2(1.06, -0.21), Vector2(1.10, -0.13), Vector2(1.10, 0.09),
+		Vector2(1.06, 0.19), Vector2(1.02, 0.22), Vector2(FACE_RADIUS, _hypnosis_face_z(FACE_RADIUS)),
+	])
+	var housing_colors := [
+		"#383a4a", "#515467", "#363949", "#697086", "#2b2d3b", "#53586e", "#707488", "#21212a",
+	]
+	for i in range(housing.size() - 1):
+		_hypnosis_ring(body, CENTER, housing[i], housing[i + 1], Color(housing_colors[i]))
+	for i in FACE_RINGS:
+		var outer := FACE_RADIUS * float(FACE_RINGS - i) / FACE_RINGS
+		var inner := FACE_RADIUS * float(FACE_RINGS - i - 1) / FACE_RINGS
+		var ivory := Color("#fffdf5").lerp(Color("#dfdfeb"), outer * outer)
+		_hypnosis_ring(signs, CENTER, Vector2(outer, _hypnosis_face_z(outer)),
+			Vector2(inner, _hypnosis_face_z(inner)), ivory)
+	_hypnosis_spiral(body, signs, CENTER)
+
+
+static func _hypnosis_face_z(radius: float) -> float:
+	return 0.255 - 0.08 * radius * radius
+
+
+static func _hypnosis_ring(surface: SurfaceTool, center: Vector3, rear: Vector2, front: Vector2, color: Color) -> void:
+	const SIDES := 48
+	for i in SIDES:
+		var first := Vector2.from_angle(TAU * i / SIDES)
+		var next := Vector2.from_angle(TAU * (i + 1) / SIDES)
+		var a := center + Vector3(first.x * rear.x, first.y * rear.x, rear.y)
+		var b := center + Vector3(next.x * rear.x, next.y * rear.x, rear.y)
+		var c := center + Vector3(next.x * front.x, next.y * front.x, front.y)
+		var d := center + Vector3(first.x * front.x, first.y * front.x, front.y)
+		if rear.x > 0.0:
+			_triangle(surface, a, b, c, color)
+		if front.x > 0.0:
+			_triangle(surface, a, c, d, color)
+
+
+static func _hypnosis_spiral(body: SurfaceTool, signs: SurfaceTool, center: Vector3) -> void:
+	const SEGMENTS := 80
+	const END_ANGLE := TAU * 2.5
 	const INNER_RADIUS := 0.09
-	const OUTER_RADIUS := 0.91
-	const HALF_STROKE := 0.08
-	const CENTER := Vector2(0, 1.32)
-	_plate(body, _regular_polygon(CENTER, 1.10, 64), 0.08, 0.17, Color("#212122"))
-	_plate(signs, _regular_polygon(CENTER, 1.035, 64), 0.11, 0.04, Color.WHITE)
-	var center := Vector3(CENTER.x, CENTER.y, 0.135)
-	var previous_inner := center + Vector3.RIGHT * (INNER_RADIUS - HALF_STROKE)
-	var previous_outer := center + Vector3.RIGHT * (INNER_RADIUS + HALF_STROKE)
-	for step in range(1, SEGMENTS + 1):
+	const OUTER_RADIUS := 0.90
+	const RADIAL_ADVANCE := (OUTER_RADIUS - INNER_RADIUS) / END_ANGLE
+	const HALF_WIDTH := 0.079
+	const BEVEL := 0.016
+	const HEIGHT := 0.107
+	const DARK := Color("#12121a")
+	const EDGE := Color("#333344")
+	var previous := PackedVector3Array()
+	for step in range(SEGMENTS + 1):
 		var progress := float(step) / SEGMENTS
-		var angle := TAU * TURNS * progress
-		var direction := Vector3(cos(angle), sin(angle), 0)
+		var angle := END_ANGLE * progress
+		var direction := Vector2.from_angle(angle)
 		var radius := lerpf(INNER_RADIUS, OUTER_RADIUS, progress)
-		var next_inner := center + direction * (radius - HALF_STROKE)
-		var next_outer := center + direction * (radius + HALF_STROKE)
-		_quad(signs, previous_inner, previous_outer, next_outer, next_inner, Color.BLACK)
-		previous_inner = next_inner
-		previous_outer = next_outer
+		var tangent := direction * RADIAL_ADVANCE + Vector2(-direction.y, direction.x) * radius
+		var across := Vector2(tangent.y, -tangent.x).normalized() * HALF_WIDTH
+		var path := center + Vector3(direction.x * radius, direction.y * radius, _hypnosis_face_z(radius) - 0.018)
+		var edge := Vector3(across.x, across.y, 0)
+		var lip := edge * (1.0 - BEVEL / HALF_WIDTH)
+		var bevel_base := Vector3.BACK * (HEIGHT - BEVEL)
+		var top := Vector3.BACK * HEIGHT
+		var section := PackedVector3Array([
+			path - edge, path + edge, path + edge + bevel_base, path + lip + top,
+			path - lip + top, path - edge + bevel_base,
+		])
+		if step > 0:
+			for i in range(1, section.size()):
+				var next := (i + 1) % section.size()
+				var surface := signs if i == 3 else body
+				var color := EDGE if i == 2 or i == 4 else DARK
+				_quad(surface, previous[i], section[i], section[next], previous[next], color)
+		if step == 0 or step == SEGMENTS:
+			if step == SEGMENTS:
+				section.reverse()
+			for i in range(1, section.size() - 1):
+				_triangle(body, section[0], section[i], section[i + 1], DARK)
+		previous = section
 
 
 static func _stop_sign(body: SurfaceTool, signs: SurfaceTool) -> void:
 	const CENTER := Vector2(0, 1.90)
 	const OCTAGON_ANGLE := PI / 8.0
-	_box(body, Vector3(0, 0.09, 0), Vector3(0.56, 0.18, 0.52), "#444c50")
-	_box(body, Vector3(0, 0.99, 0), Vector3(0.13, 1.94, 0.14), "#646e73")
-	_plate(body, _regular_polygon(CENTER, 1.04, 8, OCTAGON_ANGLE), 0.091, 0.15, Color("#753639"))
-	_plate(signs, _regular_polygon(CENTER, 1.01, 8, OCTAGON_ANGLE), 0.112, 0.03, Color("#fff9ee"))
-	_plate(signs, _regular_polygon(CENTER, 0.915, 8, OCTAGON_ANGLE), 0.135, 0.03, Color("#c42632"))
+	var rubber := CylinderMesh.new()
+	rubber.radial_segments = 8
+	rubber.rings = 0
+	rubber.height = 1.0
+	rubber.bottom_radius = 0.55
+	rubber.top_radius = 0.41
+	_add_primitive(body, rubber, Vector3(0, 0.115, -0.08), Vector3(0.82, 0.23, 0.94), Color("#3c454b"))
+	_box(body, Vector3(0, 0.24, -0.09), Vector3(0.29, 0.16, 0.28), "#4f575d")
+	_box(body, Vector3(0, 1.09, -0.12), Vector3(0.15, 1.80, 0.18), "#78828a")
+	_box(body, Vector3(0, 1.90, -0.245), Vector3(0.59, 0.42, 0.16), "#555d65")
+	for x: float in [-0.21, 0.21]:
+		_box(body, Vector3(x, 1.90, -0.329), Vector3(0.095, 0.095, 0.034), "#a1a8ac")
+
+	# Les flancs et les chanfreins relient le dos métallique à la face réfléchissante.
+	var profiles: Array[Vector2] = [Vector2(0.96, -0.21), Vector2(1.04, -0.15),
+		Vector2(1.04, 0.12), Vector2(1.00, 0.20)]
+	var edge_colors: Array[Color] = [Color("#7d8a92"), Color("#65444c"), Color("#9e2937")]
+	var rings: Array[PackedVector3Array] = []
+	for profile in profiles:
+		var ring := PackedVector3Array()
+		for point in _regular_polygon(CENTER, profile.x, 8, OCTAGON_ANGLE):
+			ring.append(Vector3(point.x, point.y, profile.y))
+		rings.append(ring)
+	var face := _regular_polygon(CENTER, 0.91, 8, OCTAGON_ANGLE)
+	for side in 8:
+		var next := (side + 1) % 8
+		for layer in edge_colors.size():
+			var rear := rings[layer]
+			var front := rings[layer + 1]
+			_quad(body, rear[side], rear[next], front[next], front[side], edge_colors[layer])
+		_triangle(body, Vector3(CENTER.x, CENTER.y, -0.21), rings[0][next], rings[0][side], Color("#5f6971"))
+		var a := Vector3(face[side].x, face[side].y, 0.19)
+		var b := Vector3(face[next].x, face[next].y, 0.19)
+		_quad(signs, rings[3][side], rings[3][next], b, a, Color("#fff9ee"))
+		_triangle(signs, Vector3(CENTER.x, CENTER.y, 0.19), a, b, Color("#c42632"))
+
 	var lettering := TextMesh.new()
 	lettering.font = FONT
 	lettering.text = "STOP"
 	lettering.font_size = 56
 	lettering.curve_step = 2.0
 	lettering.pixel_size = 1.43 / FONT.get_string_size(lettering.text, HORIZONTAL_ALIGNMENT_CENTER, -1, lettering.font_size).x
-	lettering.depth = 0.0
-	_add_primitive(signs, lettering, Vector3(0, CENTER.y, 0.158), Vector3.ONE, Color("#fff9ee"))
+	lettering.depth = 0.05
+	_add_primitive(signs, lettering, Vector3(0, CENTER.y, 0.215), Vector3.ONE, Color("#fff9ee"))
 
 
 static func _regular_polygon(center: Vector2, radius: float, sides: int, offset := 0.0) -> PackedVector2Array:
