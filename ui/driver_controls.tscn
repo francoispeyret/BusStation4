@@ -1,6 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/driver_controls.gd" id="1"]
+[ext_resource type="Texture2D" path="res://ui/icons/arrow-left.svg" id="arrow-left"]
+[ext_resource type="Texture2D" path="res://ui/icons/arrow-right.svg" id="arrow-right"]
 
 [sub_resource type="StyleBoxFlat" id="Rest"]
 bg_color = Color(0.14, 0.11, 0.20, 0.76)
@@ -50,8 +52,10 @@ focus_mode = 0
 toggle_mode = true
 theme_override_styles/normal = SubResource("Rest")
 theme_override_styles/pressed = SubResource("Held")
-text = "←"
+icon = ExtResource("arrow-left")
+icon_alignment = 1
 tooltip_text = "Braquer à gauche"
+accessibility_name = "Braquer à gauche"
 
 [node name="Brake" type="Button" parent="Buttons"]
 anchor_left = 1.0
@@ -83,5 +87,7 @@ focus_mode = 0
 toggle_mode = true
 theme_override_styles/normal = SubResource("Rest")
 theme_override_styles/pressed = SubResource("Held")
-text = "→"
+icon = ExtResource("arrow-right")
+icon_alignment = 1
 tooltip_text = "Braquer à droite"
+accessibility_name = "Braquer à droite"

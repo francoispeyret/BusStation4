@@ -29,6 +29,10 @@
 [ext_resource type="Texture2D" path="res://ui/icons/previous.svg" id="previous"]
 [ext_resource type="Texture2D" path="res://ui/icons/next.svg" id="next"]
 [ext_resource type="Texture2D" path="res://ui/icons/nav-next.svg" id="nav-next"]
+[ext_resource type="Texture2D" path="res://ui/icons/arrow-left.svg" id="arrow-left"]
+[ext_resource type="Texture2D" path="res://ui/icons/arrow-right.svg" id="arrow-right"]
+[ext_resource type="Texture2D" path="res://ui/icons/arrow-up.svg" id="arrow-up"]
+[ext_resource type="Texture2D" path="res://ui/icons/arrow-down.svg" id="arrow-down"]
 
 [sub_resource type="AtlasTexture" id="HomeLettering"]
 atlas = ExtResource("10")
@@ -598,14 +602,36 @@ theme_override_constants/separation = 4
 [node name="Key1" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Steer"]
 theme_type_variation = &"Keycap"
 custom_minimum_size = Vector2(24, 25)
-horizontal_alignment = 1
-text = "←"
+accessibility_name = "Flèche gauche"
+
+[node name="Arrow" type="TextureRect" parent="UI/Screen/Menu/Layout/Footer/Keys/Steer/Key1"]
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+mouse_filter = 2
+texture = ExtResource("arrow-left")
 
 [node name="Key2" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Steer"]
 theme_type_variation = &"Keycap"
 custom_minimum_size = Vector2(24, 25)
-horizontal_alignment = 1
-text = "→"
+accessibility_name = "Flèche droite"
+
+[node name="Arrow" type="TextureRect" parent="UI/Screen/Menu/Layout/Footer/Keys/Steer/Key2"]
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+mouse_filter = 2
+texture = ExtResource("arrow-right")
 
 [node name="Action" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Steer"]
 theme_type_variation = &"KeyHint"
@@ -617,14 +643,36 @@ theme_override_constants/separation = 4
 [node name="Key1" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Speed"]
 theme_type_variation = &"Keycap"
 custom_minimum_size = Vector2(24, 25)
-horizontal_alignment = 1
-text = "↑"
+accessibility_name = "Flèche haut"
+
+[node name="Arrow" type="TextureRect" parent="UI/Screen/Menu/Layout/Footer/Keys/Speed/Key1"]
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+mouse_filter = 2
+texture = ExtResource("arrow-up")
 
 [node name="Key2" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Speed"]
 theme_type_variation = &"Keycap"
 custom_minimum_size = Vector2(24, 25)
-horizontal_alignment = 1
-text = "↓"
+accessibility_name = "Flèche bas"
+
+[node name="Arrow" type="TextureRect" parent="UI/Screen/Menu/Layout/Footer/Keys/Speed/Key2"]
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+mouse_filter = 2
+texture = ExtResource("arrow-down")
 
 [node name="Action" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Speed"]
 theme_type_variation = &"KeyHint"
