@@ -14,7 +14,6 @@
 [ext_resource type="PackedScene" path="res://ui/update_dialog.tscn" id="update_dialog"]
 [ext_resource type="PackedScene" path="res://ui/dialog_heading.tscn" id="heading"]
 
-[ext_resource type="Texture2D" path="res://ui/icons/pause.svg" id="pause"]
 [ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
 [ext_resource type="Script" path="res://ui/combo.gd" id="combo"]
 [ext_resource type="Texture2D" path="res://assets/busstation4-title.png" id="10"]
@@ -181,34 +180,20 @@ offset_bottom = 20.0
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="RouteControls" type="HBoxContainer" parent="UI/Screen/HUD/TopRight"]
+[node name="RoutePanel" type="PanelContainer" parent="UI/Screen/HUD/TopRight"]
 size_flags_horizontal = 8
-mouse_filter = 2
-theme_override_constants/separation = 12
-
-[node name="Pause" type="Button" parent="UI/Screen/HUD/TopRight/RouteControls"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(46, 46)
-theme_type_variation = &"PauseButton"
-icon = ExtResource("pause")
-icon_alignment = 1
-tooltip_text = "Mettre en pause"
-accessibility_name = "Mettre en pause"
-
-[node name="RoutePanel" type="PanelContainer" parent="UI/Screen/HUD/TopRight/RouteControls"]
-size_flags_vertical = 4
 mouse_filter = 2
 theme_type_variation = &"RunPanel"
 
-[node name="Line" type="HBoxContainer" parent="UI/Screen/HUD/TopRight/RouteControls/RoutePanel"]
+[node name="Line" type="HBoxContainer" parent="UI/Screen/HUD/TopRight/RoutePanel"]
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="Tour" type="Label" parent="UI/Screen/HUD/TopRight/RouteControls/RoutePanel/Line"]
+[node name="Tour" type="Label" parent="UI/Screen/HUD/TopRight/RoutePanel/Line"]
 unique_name_in_owner = true
 theme_type_variation = &"LapNumber"
 
-[node name="Route" type="Label" parent="UI/Screen/HUD/TopRight/RouteControls/RoutePanel/Line"]
+[node name="Route" type="Label" parent="UI/Screen/HUD/TopRight/RoutePanel/Line"]
 unique_name_in_owner = true
 theme_override_font_sizes/font_size = 16
 

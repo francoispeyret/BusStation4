@@ -126,7 +126,8 @@ func _serve(lap: int, key: Key) -> void:
 	var bonus_before := run.score - floori(run.distance)
 	var combo_before := run.combo_hundredths
 	var paused_at := run.boarding_progress
-	arcade.get_node("%Pause").pressed.emit()
+	_key(KEY_P, true)
+	_key(KEY_P, false)
 	arcade._physics_process(0.2)
 	_check(run.boarding_progress == paused_at, "La pause suspend la montée des voyageurs")
 	arcade.get_node("%Primary").pressed.emit()

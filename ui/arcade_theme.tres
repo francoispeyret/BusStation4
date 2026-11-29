@@ -90,13 +90,6 @@ corner_radius_top_right = 6
 corner_radius_bottom_left = 6
 corner_radius_bottom_right = 6
 
-[sub_resource type="StyleBoxFlat" id="PauseHover"]
-bg_color = Color(0.2, 0.32, 0.35, 1)
-corner_radius_top_left = 6
-corner_radius_top_right = 6
-corner_radius_bottom_left = 6
-corner_radius_bottom_right = 6
-
 [resource]
 default_font = ExtResource("1")
 default_font_size = 19
@@ -143,7 +136,3 @@ LapNumber/font_sizes/font_size = 14
 LapNumber/colors/font_color = Color(1, 0.81, 0.45, 1)
 RunPanel/base_type = &"PanelContainer"
 RunPanel/styles/panel = SubResource("RunPanel")
-PauseButton/base_type = &"Button"
-PauseButton/styles/normal = SubResource("RunPanel")
-PauseButton/styles/hover = SubResource("PauseHover")
-PauseButton/styles/pressed = SubResource("PauseHover")

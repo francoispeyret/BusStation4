@@ -321,7 +321,12 @@ func _test_scene() -> void:
 	arcade._physics_process(0.2)
 	_check(run.phase == "crashing" and run.health == 0 and not run.finished, "Perdre le dernier cœur face à un bus déclenche le vol plané")
 	_check(arcade.get_node("%Notice").text.contains("frontal"), "Le HUD annonce le choc frontal")
-	arcade.get_node("%Pause").pressed.emit()
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = KEY_P
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
 	var paused := run.crash_progress
 	arcade._physics_process(0.2)
 	_check(run.crash_progress == paused and not arcade.get_node("%EndRun").visible, "La pause fige le vol plané")

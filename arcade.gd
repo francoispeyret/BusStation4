@@ -66,7 +66,6 @@ func _ready() -> void:
 	%UpdateDialog.initialize(storage_dir)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
 	%Primary.pressed.connect(_on_primary)
-	%Pause.pressed.connect(_pause)
 	%BossDialogue.voice_tick.connect($Audio.effect.bind("boss_dialogue_voice"))
 	%BossDialogue.confirmed.connect(_continue_boss_dialogue)
 	%EndRun.pressed.connect(_request_finish)
@@ -241,7 +240,6 @@ func _show_drive() -> void:
 	_fps_refresh_in = 0.0
 	%Menu.hide()
 	%HUD.show()
-	%Pause.release_focus()
 	%DriverControls.set_driving(screen == Screen.DRIVING and run.phase == "driving" and not run.alien_transport_active())
 
 func _pause() -> void:

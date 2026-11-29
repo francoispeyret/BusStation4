@@ -102,7 +102,7 @@ func _check_resize(menu: Control) -> void:
 
 func _check_hud_layout(arcade: Node) -> void:
 	var notice: Label = arcade.get_node("%Notice")
-	var pause: Button = arcade.get_node("%Pause")
+	_check(arcade.get_node_or_null("%Pause") == null, "Le HUD de conduite ne comporte pas de bouton Pause")
 	var life_panel: Control = arcade.get_node("%Life").get_parent()
 	var effect: Label = arcade.get_node("%Effect")
 	var combo: Combo = arcade.get_node("%Combo")
@@ -147,7 +147,6 @@ func _check_hud_layout(arcade: Node) -> void:
 		var hud: Rect2 = arcade.get_node("%HUD").get_global_rect()
 		var stats: Rect2 = arcade.get_node("%HUD/Stats").get_global_rect()
 		var message := notice.get_global_rect()
-		var pause_rect := pause.get_global_rect()
 		var hearts := life_panel.get_global_rect()
 		var speed: Rect2 = arcade.get_node("%Speed").get_global_rect()
 		var left: Rect2 = arcade.get_node("%DriverControls/Buttons/Left").get_global_rect()
@@ -162,20 +161,19 @@ func _check_hud_layout(arcade: Node) -> void:
 		var route_rect := route.get_global_rect()
 		var score_rect := score.get_global_rect()
 		var fire_rect := fire.get_global_transform() * fire.get_rect()
-		_check(route.is_visible_in_tree() and pause.is_visible_in_tree() and hud.encloses(route_rect) and hud.encloses(pause_rect)
-			and is_equal_approx(route_rect.end.x, hud.end.x - 24.0) and route_rect.position.x > pause_rect.end.x
-			and is_equal_approx(pause_rect.position.y, hud.position.y + 20.0)
-			and absf(route_rect.get_center().y - pause_rect.get_center().y) <= 1.0
-			and maxf(route_rect.end.y, pause_rect.end.y) <= message.position.y,
-			"Pause et statut du tour alignés en haut à droite au-dessus de la notification à %s" % window_size)
+		_check(route.is_visible_in_tree() and hud.encloses(route_rect)
+			and is_equal_approx(route_rect.end.x, hud.end.x - 24.0)
+			and is_equal_approx(route_rect.position.y, hud.position.y + 20.0)
+			and route_rect.end.y <= message.position.y,
+			"Statut du tour aligné en haut à droite au-dessus de la notification à %s" % window_size)
 		_check(combo.is_visible_in_tree() and hud.encloses(combo_rect) and not combo_rect.intersects(speed)
 			and is_equal_approx(combo_rect.position.x, score_rect.position.x)
 			and combo_rect.position.y >= score_rect.end.y + 8.0
-			and not combo_rect.intersects(pause_rect) and not combo_rect.intersects(route_rect),
+			and not combo_rect.intersects(route_rect),
 			"Combo placé sous le score à %s" % window_size)
 		_check(fire.visible and hud.encloses(fire_rect) and fire_rect.position.x >= combo_rect.position.x
 			and fire_rect.end.x > combo_rect.end.x and fire_rect.position.y >= score_rect.end.y
-			and not fire_rect.intersects(pause_rect) and not fire_rect.intersects(route_rect)
+			and not fire_rect.intersects(route_rect)
 			and not fire_rect.intersects(speed) and not fire_rect.intersects(message),
 			"La traînée dégage le score et le statut du tour à %s" % window_size)
 		_check(hud.encloses(speed) and speed.get_center().x < hud.size.x * 0.25 and
@@ -727,7 +725,8 @@ func _check_scene() -> void:
 	arcade._process(1.0 / 60.0)
 	_check(arcade.benchmark.run.rocket_grace > 0 and not dial._rocket_active,
 		"Le cadran s’éteint dès la fin de la propulsion")
-	arcade.get_node("%Pause").pressed.emit()
+	_key(KEY_P, true)
+	_key(KEY_P, false)
 	arcade.get_node("%EndRun").pressed.emit()
 	_check(arcade.get_node("%Menu").visible and arcade.run.distance == position, "Retour à la partie suspendue")
 	arcade.get_node("%Settings").pressed.emit()
@@ -758,7 +757,8 @@ func _check_scene() -> void:
 	arcade.get_node("%CabinetOptions").get_node("Scores").hide()
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.run.distance == 0 and arcade.run.health == 3, "Nouvelle course")
-	arcade.get_node("%Pause").pressed.emit()
+	_key(KEY_P, true)
+	_key(KEY_P, false)
 	arcade.get_node("%EndRun").pressed.emit()
 	for tick in 272:
 		arcade._physics_process(1.0 / 60.0)
