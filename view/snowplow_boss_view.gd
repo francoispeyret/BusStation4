@@ -272,6 +272,9 @@ static func _snow_paint(color: Color) -> StandardMaterial3D:
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = color
 	paint.roughness = 0.95
+	paint.emission_enabled = true
+	paint.emission = color
+	paint.emission_energy_multiplier = 0.50
 	return paint
 
 
