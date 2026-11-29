@@ -438,6 +438,12 @@ visible = false
 custom_minimum_size = Vector2(0, 42)
 text = "Terminer la course"
 
+[node name="BossDebugSelect" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 42)
+text = "Choisir un boss"
+
 [node name="Home" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true
 visible = false
@@ -713,9 +719,21 @@ unique_name_in_owner = true
 theme_type_variation = &"TicketName"
 text = "François Peyret"
 
-[node name="Licenses" type="Label" parent="UI/Screen/CreditsDialog/Content"]
+[node name="LicensesHeader" type="HBoxContainer" parent="UI/Screen/CreditsDialog/Content"]
+
+[node name="Licenses" type="Label" parent="UI/Screen/CreditsDialog/Content/LicensesHeader"]
+size_flags_horizontal = 3
 theme_type_variation = &"DialogSection"
 text = "RESSOURCES ET LICENCES"
+
+[node name="BossDebug" type="Button" parent="UI/Screen/CreditsDialog/Content/LicensesHeader"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(40, 40)
+theme_type_variation = &"MenuLink"
+theme_override_font_sizes/font_size = 22
+accessibility_name = "Combats de boss"
+text = "🛰️"
 
 [node name="CreditsText" type="TextEdit" parent="UI/Screen/CreditsDialog/Content"]
 unique_name_in_owner = true
@@ -724,6 +742,39 @@ accessibility_name = "Ressources et licences"
 editable = false
 wrap_mode = 1
 context_menu_enabled = false
+
+[node name="BossDebugDialog" type="AcceptDialog" parent="UI/Screen"]
+unique_name_in_owner = true
+title = "Combats de boss"
+theme = ExtResource("menu")
+exclusive = true
+borderless = true
+dialog_close_on_escape = true
+ok_button_text = "Fermer"
+
+[node name="Content" type="VBoxContainer" parent="UI/Screen/BossDebugDialog"]
+theme_override_constants/separation = 12
+
+[node name="BossDebugHeading" parent="UI/Screen/BossDebugDialog/Content" instance=ExtResource("heading")]
+unique_name_in_owner = true
+text = "Combats de boss"
+
+[node name="Scroll" type="ScrollContainer" parent="UI/Screen/BossDebugDialog/Content"]
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Inset" type="MarginContainer" parent="UI/Screen/BossDebugDialog/Content/Scroll"]
+size_flags_horizontal = 3
+theme_override_constants/margin_left = 5
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 5
+theme_override_constants/margin_bottom = 4
+
+[node name="BossDebugList" type="VBoxContainer" parent="UI/Screen/BossDebugDialog/Content/Scroll/Inset"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
 
 [node name="CabinetOptions" parent="UI/Screen" instance=ExtResource("7")]
 unique_name_in_owner = true

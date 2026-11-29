@@ -52,6 +52,7 @@ var _fps_refresh_in := 0.0
 var _preview_coach := ""
 var _race_coach := ""
 var _garage_reveal := false
+var _boss_debug_from_credits := false
 
 func _ready() -> void:
 	get_window().min_size = Vector2i(660, 384)
@@ -79,7 +80,12 @@ func _ready() -> void:
 	%SaveScore.pressed.connect(_save_score)
 	%Initials.text_submitted.connect(func(_text): _save_score())
 	%Credits.pressed.connect(_show_credits)
-	for dialog: Window in [%CreditsDialog, %BenchmarkDialog, %UpdateDialog, %CabinetOptions.get_node("Settings"), %CabinetOptions.get_node("Scores")]:
+	%BossDebug.pressed.connect(_open_boss_debug)
+	%BossDebugSelect.pressed.connect(_open_boss_debug)
+	%BossDebugDialog.confirmed.connect(_close_boss_debug, CONNECT_DEFERRED)
+	%BossDebugDialog.canceled.connect(_close_boss_debug, CONNECT_DEFERRED)
+	for dialog: Window in [%CreditsDialog, %BossDebugDialog, %BenchmarkDialog, %UpdateDialog,
+			%CabinetOptions.get_node("Settings"), %CabinetOptions.get_node("Scores")]:
 		dialog.visibility_changed.connect(func(): %DialogShade.visible = _dialog_open())
 	%Quit.pressed.connect(get_tree().quit)
 	_home()
@@ -195,6 +201,9 @@ func _on_primary() -> void:
 		return
 	if screen == Screen.PAUSED:
 		$Audio.set_suspended(false)
+	elif screen == Screen.RESULTS and run.debug_boss_lap > 0:
+		_start_boss_debug(run.debug_boss_lap)
+		return
 	elif screen in [Screen.HOME, Screen.RESULTS]:
 		if screen == Screen.HOME:
 			if _garage_reveal or not %CabinetOptions.is_coach_unlocked(_preview_coach):
@@ -202,13 +211,19 @@ func _on_primary() -> void:
 			_race_coach = _preview_coach
 		$Road.set_coach(_race_coach)
 		run.start(randi(), not %CabinetOptions.reduced_motion)
-		saved = false
-		%Initials.clear()
-		%Notice.reset_notices()
+		_reset_run_ui()
 		%Life.update_lives(run.health, 0.0, false, run.bumper_health)
 		$Audio.start_run(run.speed)
 	else:
 		return
+	_enter_drive()
+
+func _reset_run_ui() -> void:
+	saved = false
+	%Initials.clear()
+	%Notice.reset_notices()
+
+func _enter_drive() -> void:
 	screen = Screen.DRIVING
 	_show_drive()
 	$Road.render_run(run)
@@ -261,7 +276,8 @@ func _continue_boss_dialogue() -> void:
 	_refresh_hud(run, 0.0)
 
 func _dialog_open() -> bool:
-	return %CreditsDialog.visible or %BenchmarkDialog.visible or %UpdateDialog.visible or %CabinetOptions.is_dialog_open()
+	return %CreditsDialog.visible or %BossDebugDialog.visible or %BenchmarkDialog.visible \
+		or %UpdateDialog.visible or %CabinetOptions.is_dialog_open()
 
 func _physics_process(delta: float) -> void:
 	if screen == Screen.HOME and not _dialog_open():
@@ -310,6 +326,15 @@ func _request_finish() -> void:
 
 func _results() -> void:
 	screen = Screen.RESULTS
+	if run.debug_boss_lap > 0:
+		var encounter := run.defeated_boss if run.defeated_boss != null else run.boss
+		var title := "Défaite"
+		if run.defeated_boss != null:
+			title = "Victoire"
+		elif run.health > 0.0:
+			title = "Combat interrompu"
+		_show_menu(title, encounter.title, "Rejouer")
+		return
 	var summary := "%d points · %d m · Tour %d" % [run.score, floori(run.distance), run.lap]
 	_show_menu("Fin de course", summary, "Rejouer")
 
@@ -325,10 +350,15 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Primary.text = action
 	%Fleet.visible = screen == Screen.HOME
 	%Updates.visible = screen == Screen.HOME
-	%Signing.visible = screen == Screen.RESULTS and not saved
+	var debug_boss := run.debug_boss_lap > 0
+	%Signing.visible = screen == Screen.RESULTS and not saved and not debug_boss
+	%BossDebugSelect.visible = screen == Screen.RESULTS and debug_boss
 	%Home.visible = screen == Screen.RESULTS
 	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase not in ["stopping", "crashing", "boss_outro"])
-	%EndRun.text = "Arrêter le test" if screen == Screen.BENCH_PAUSED else "Terminer la course"
+	if screen == Screen.BENCH_PAUSED:
+		%EndRun.text = "Arrêter le test"
+	else:
+		%EndRun.text = "Arrêter le combat" if debug_boss else "Terminer la course"
 	%Benchmark.visible = screen != Screen.BENCH_PAUSED
 	%Menu.show()
 	if screen == Screen.HOME:
@@ -343,7 +373,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 			%Primary.grab_focus()
 
 func _save_score() -> void:
-	if saved or screen != Screen.RESULTS:
+	if saved or screen != Screen.RESULTS or run.debug_boss_lap > 0:
 		return
 	saved = %CabinetOptions.save_score(%Initials.text, run.score, run.distance)
 	if saved:
@@ -361,7 +391,7 @@ func _on_event(kind: String, points: int) -> void:
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "bus_crash":
 		%Notice.reset_notices()
-	elif kind == "boss_defeated" and BOSS_REWARDS.has(boss_id):
+	elif kind == "boss_defeated" and run.debug_boss_lap == 0 and BOSS_REWARDS.has(boss_id):
 		var reward: Dictionary = BOSS_REWARDS[boss_id]
 		if %CabinetOptions.unlock_coach(reward.coach):
 			caption = "Boss vaincu ! · %s" % reward.unlock_label
@@ -506,6 +536,7 @@ func _save_report() -> void:
 	%BenchInfo.text = "Rapport enregistré dans " + ProjectSettings.globalize_path(path)
 
 func _show_credits() -> void:
+	%BossDebug.visible = screen == Screen.HOME
 	if %CreditsText.text.is_empty():
 		var sections := PackedStringArray()
 		for file in CREDIT_FILES:
@@ -520,3 +551,48 @@ func _show_credits() -> void:
 			sections.append(license_name + "\n" + licenses[license_name])
 		%CreditsText.text = "\n\n".join(sections)
 	%CreditsHeading.open(Vector2i(640, 470))
+
+func _open_boss_debug() -> void:
+	var list: VBoxContainer = %BossDebugList
+	if list.get_child_count() == 0:
+		var laps := Run.BOSS_SCHEDULE.keys()
+		laps.sort()
+		for boss_lap: int in laps:
+			var encounter: Run.BossEncounter = Run.BOSS_SCHEDULE[boss_lap].new()
+			var button := Button.new()
+			button.text = encounter.title
+			button.custom_minimum_size.y = 48.0
+			button.theme_type_variation = &"MenuNav"
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			button.pressed.connect(_start_boss_debug.bind(boss_lap))
+			list.add_child(button)
+	_boss_debug_from_credits = %CreditsDialog.visible
+	%CreditsDialog.hide()
+	%BossDebugHeading.open(Vector2i(450, 266))
+	if list.get_child_count() > 0:
+		list.get_child(0).grab_focus()
+
+func _close_boss_debug() -> void:
+	if _boss_debug_from_credits:
+		_boss_debug_from_credits = false
+		_show_credits()
+		%BossDebug.grab_focus()
+	else:
+		%BossDebugSelect.grab_focus()
+
+func _start_boss_debug(boss_lap: int) -> void:
+	if screen not in [Screen.HOME, Screen.RESULTS] or not Run.BOSS_SCHEDULE.has(boss_lap):
+		return
+	if screen == Screen.HOME:
+		_race_coach = %CabinetOptions.get_coach()
+		if _garage_reveal:
+			$Road.cancel_coach_unlock()
+			_garage_reveal = false
+	$Road.set_coach(_race_coach)
+	_reset_run_ui()
+	# Le départ de l’Alien déclenche sa musique pendant l’initialisation de la course.
+	$Audio.start_run(Run.INITIAL_TARGET_SPEED)
+	run.start_boss_debug(boss_lap, randi())
+	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
+	%BossDebugDialog.hide()
+	_enter_drive()

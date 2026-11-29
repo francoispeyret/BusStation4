@@ -206,17 +206,7 @@ func _check_hud_layout(arcade: Node) -> void:
 	arcade._refresh_hud(arcade.run, 0.0)
 	_check(not fire.visible and combo._value.scale == Vector2.ONE, "Le combo retrouve son affichage de départ")
 
-func _check_alien_reward(arcade: Node, frame: float) -> void:
-	var run: Run = arcade.run
-	run.road_z = Run.Road.z_for_lap(Run.ALIEN_BOSS_LAP) - 0.1
-	run.speed = Run.INITIAL_TARGET_SPEED
-	arcade._physics_process(frame)
-	if run.boss == null or run.boss.id != "alien":
-		_check(false, "L’Alien arrive au vingtième tour.")
-		return
-	for tick in ceili(run.boss.entrance_seconds / frame) + 1:
-		run.step(frame, 0.0, false)
-	arcade._continue_boss_dialogue()
+func _hit_alien_with_spring(run: Run, frame: float) -> void:
 	run.boss.health = 1
 	run.speed = Run.INITIAL_TARGET_SPEED
 	run.objects.clear()
@@ -228,6 +218,19 @@ func _check_alien_reward(arcade: Node, frame: float) -> void:
 		run.lane_x = 0.0
 		run.world_heading = atan(Run.road_slope(run.road_z))
 		run.step(frame, 0.0, false)
+
+func _check_alien_reward(arcade: Node, frame: float) -> void:
+	var run: Run = arcade.run
+	run.road_z = Run.Road.z_for_lap(Run.ALIEN_BOSS_LAP) - 0.1
+	run.speed = Run.INITIAL_TARGET_SPEED
+	arcade._physics_process(frame)
+	if run.boss == null or run.boss.id != "alien":
+		_check(false, "L’Alien arrive au vingtième tour.")
+		return
+	for tick in ceili(run.boss.entrance_seconds / frame) + 1:
+		run.step(frame, 0.0, false)
+	arcade._continue_boss_dialogue()
+	_hit_alien_with_spring(run, frame)
 	var reloaded := Store.new(arcade.storage_dir)
 	_check(run.phase == "boss_outro" and reloaded.is_coach_unlocked(Store.ALIEN_REWARD_COACH)
 		and reloaded.is_coach_reveal_pending(Store.ALIEN_REWARD_COACH)
@@ -346,6 +349,109 @@ func _check_boss_dialogue(arcade: Node) -> void:
 	arcade._home()
 	_check(not arcade._garage_reveal and not padlock.visible and not primary.disabled,
 		"Les retours suivants affichent directement Le Belvédère en couleurs.")
+
+func _enter_debug_combat(arcade: Node, boss_lap: int, frame: float) -> bool:
+	var run: Run = arcade.run
+	var definition: Script = Run.BOSS_SCHEDULE[boss_lap]
+	var started: bool = arcade.screen == arcade.Screen.DRIVING and run.phase == "boss_intro" \
+		and run.boss != null and run.boss.get_script() == definition
+	_check(started, "Le boss choisi commence directement par son entrée.")
+	if not started:
+		return false
+	_check(run.debug_boss_lap == boss_lap and run.lap == boss_lap and run.biome == definition.BIOME
+		and run.distance == 0.0 and run.score == 0 and run.health == Run.MAX_HEALTH,
+		"Le combat de debug commence avec le bon décor et un état neuf.")
+	for tick in ceili(run.boss.entrance_seconds / frame) + 1:
+		run.step(frame, 0.0, false)
+	arcade._physics_process(frame)
+	var dialogue: Control = arcade.get_node("%BossDialogue")
+	_check(run.phase == "boss_dialogue" and dialogue.is_visible_in_tree(), "Le combat de debug présente le dialogue du boss.")
+	var next_dialogue: Button = dialogue.get_node("Speech/Contents/Continue")
+	next_dialogue.pressed.emit()
+	if run.phase == "boss_dialogue":
+		next_dialogue.pressed.emit()
+	_check(run.phase == "driving" and run.boss.active, "Le dialogue débouche sur le combat jouable.")
+	return run.phase == "driving"
+
+func _check_debug_result(arcade: Node, title: String, frame: float, seconds: float) -> void:
+	var run: Run = arcade.run
+	for tick in ceili(seconds / frame) + 1:
+		run.step(frame, 0.0, false)
+	arcade._physics_process(frame)
+	_check(run.finished and arcade.screen == arcade.Screen.RESULTS and arcade.get_node("%Title").text == title,
+		"Le combat de debug termine sur l’écran de %s." % title.to_lower())
+	_check(not arcade.get_node("%Signing").visible, "Les résultats de debug masquent la signature.")
+	arcade.get_node("%Initials").text = "DBG"
+	arcade.get_node("%SaveScore").pressed.emit()
+	var reloaded := Store.new(arcade.storage_dir)
+	_check(reloaded.top_scores().is_empty() and not reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH)
+		and not reloaded.is_coach_unlocked(Store.ALIEN_REWARD_COACH), "Le mode debug préserve le classement et les récompenses.")
+
+func _check_debug_bosses(arcade: Node) -> void:
+	var frame := 1.0 / 60.0
+	var credits: AcceptDialog = arcade.get_node("%CreditsDialog")
+	var satellite: Button = arcade.get_node("%BossDebug")
+	var dialog: AcceptDialog = arcade.get_node("%BossDebugDialog")
+	var list: VBoxContainer = arcade.get_node("%BossDebugList")
+	_check(not dialog.visible and not satellite.is_visible_in_tree(), "L’entrée du mode debug reste dans les crédits.")
+	arcade.get_node("%Credits").pressed.emit()
+	_check(satellite.is_visible_in_tree() and satellite.text == "🛰️" and not satellite.accessibility_name.is_empty(),
+		"Le satellite est accessible dans les crédits.")
+	satellite.grab_focus()
+	_key(KEY_ENTER, true)
+	_key(KEY_ENTER, false)
+	await process_frame
+	_check(dialog.visible and arcade._dialog_open() and not credits.visible, "Le satellite ouvre le catalogue des boss au clavier.")
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	await process_frame
+	_check(credits.visible and not dialog.visible and credits.gui_get_focus_owner() == satellite,
+		"Échap rouvre les crédits en redonnant le focus au satellite.")
+	satellite.pressed.emit()
+	await process_frame
+	_check(root.get_visible_rect().encloses(Rect2(dialog.position, dialog.size)), "La liste de boss tient dans la fenêtre.")
+	var laps: Array = Run.BOSS_SCHEDULE.keys()
+	laps.sort()
+	_check(list.get_child_count() == laps.size(), "Le catalogue contient tous les boss programmés.")
+	if list.get_child_count() != laps.size():
+		return
+	for index in laps.size():
+		var definition: Script = Run.BOSS_SCHEDULE[laps[index]]
+		var entry: Button = list.get_child(index)
+		_check(entry.is_visible_in_tree() and not entry.disabled and entry.text == definition.new().title,
+			"Le boss du tour %d peut être sélectionné." % laps[index])
+	list.get_child(laps.find(Run.TAXI_BOSS_LAP)).pressed.emit()
+	if not _enter_debug_combat(arcade, Run.TAXI_BOSS_LAP, frame):
+		return
+	var run: Run = arcade.run
+	var taxi_outro := run.boss.outro_seconds
+	run.boss.health = 1
+	run.objects.clear()
+	run._add_object(0.0, 0.8, "boss_bicycle")
+	for tick in 50:
+		run.lane_x = 0.0
+		run.world_heading = atan(Run.road_slope(run.road_z))
+		run.step(frame, 0.0, false)
+	_check(run.phase == "boss_outro" and not run.finished, "La victoire de debug joue la sortie du taxi.")
+	_check_debug_result(arcade, "Victoire", frame, taxi_outro)
+	arcade.get_node("%Primary").pressed.emit()
+	if not _enter_debug_combat(arcade, Run.TAXI_BOSS_LAP, frame):
+		return
+	run.health = 0.25
+	run._hit_boss_projectile()
+	_check_debug_result(arcade, "Défaite", frame, Run.OUTRO_SECONDS)
+	arcade.get_node("%BossDebugSelect").pressed.emit()
+	_check(dialog.visible, "Les résultats donnent accès à un autre boss.")
+	list.get_child(laps.find(Run.ALIEN_BOSS_LAP)).pressed.emit()
+	if not _enter_debug_combat(arcade, Run.ALIEN_BOSS_LAP, frame):
+		return
+	var alien_outro := run.boss.outro_seconds
+	_hit_alien_with_spring(run, frame)
+	_check(run.phase == "boss_outro" and not run.finished, "La victoire de debug joue la sortie de l’Alien.")
+	_check_debug_result(arcade, "Victoire", frame, alien_outro)
+	arcade.get_node("%Home").pressed.emit()
+	_check(arcade.screen == arcade.Screen.HOME and not dialog.visible and run.debug_boss_lap == 0,
+		"Le retour à l’accueil quitte le mode debug.")
 
 func _check_updates(arcade: Node) -> void:
 	var opener: Button = arcade.get_node("%Updates")
@@ -547,6 +653,7 @@ func _check_scene() -> void:
 	credits_dialog.get_ok_button().pressed.emit()
 	await process_frame
 	_check(not credits_dialog.visible and root.gui_get_focus_owner() == credits_button, "Retour du focus à Crédits après fermeture")
+	await _check_debug_bosses(arcade)
 	arcade.get_node("%Sound").pressed.emit()
 	_check(AudioServer.is_bus_mute(0), "Son coupé")
 	arcade.get_node("%Sound").pressed.emit()
@@ -560,6 +667,8 @@ func _check_scene() -> void:
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.get_node("%HUD").visible and not arcade.get_node("%Menu").visible, "Départ")
 	_check(arcade.get_node("Road")._stage.coach_id == "lagon", "Départ avec le bus disponible sélectionné")
+	_check(arcade.run.debug_boss_lap == 0 and arcade.run.lap == 1 and arcade.run.boss == null,
+		"Une course normale après le debug reprend au premier tour.")
 	var motor: AudioStreamWAV = arcade.get_node("Audio").motor.stream
 	_check(motor.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Boucle du moteur")
 	_check(arcade.run.phase == "starting", "Séquence de départ")
@@ -646,7 +755,7 @@ func _check_scene() -> void:
 	_check(root.gui_get_focus_owner() == arcade.get_node("%Primary"), "Focus sur le départ au retour à l’accueil")
 	await _check_boss_dialogue(arcade)
 	if not failed:
-		print("Scène arcade vérifiée : accueil, crédits, son, conduite, pause, reprise et résultats.")
+		print("Scène arcade vérifiée : accueil, crédits, mode boss, son, conduite, pause, reprise et résultats.")
 	arcade.queue_free()
 	await create_timer(0.35).timeout
 	for filename in DirAccess.get_files_at(temp):

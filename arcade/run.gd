@@ -113,6 +113,7 @@ var biome: String = BIOMES[0]
 var period: String = PERIODS[0]
 var boss: BossEncounter
 var defeated_boss: BossEncounter
+var debug_boss_lap := 0
 var objects: Array[Dictionary] = []
 var _traffic := Traffic.new()
 var traffic: Array[Dictionary]:
@@ -236,6 +237,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	_alien_transport = null
 	boss = null
 	defeated_boss = null
+	debug_boss_lap = 0
 	phase = "starting" if cinematic else "driving"
 	intro_progress = 0.0 if cinematic else 1.0
 	stop_progress = 0.0
@@ -297,6 +299,23 @@ func start(seed_value: int, cinematic := false) -> void:
 	_next_rocket = 450.0 + _random() * 300.0
 	_update_wheel_contact()
 	_fill_road()
+
+
+func start_boss_debug(boss_lap: int, seed_value: int) -> bool:
+	var encounter: Script = BOSS_SCHEDULE.get(boss_lap)
+	if encounter == null:
+		return false
+	start(seed_value)
+	debug_boss_lap = boss_lap
+	lap = boss_lap
+	road_z = Road.z_for_lap(lap)
+	period = PERIODS[(lap - 1) % PERIODS.size()]
+	world_heading = atan(road_slope(road_z))
+	_update_wheel_contact()
+	# Initialise les destinations précédentes avant de prolonger le biome du combat.
+	biome_for_lap(lap)
+	_begin_boss(encounter)
+	return true
 
 
 func biome_for_lap(number: int) -> String:
@@ -785,7 +804,7 @@ func _boss_active() -> bool:
 
 
 func _boss_for_lap(number: int) -> Script:
-	return BOSS_SCHEDULE.get(number) if _bosses_enabled else null
+	return BOSS_SCHEDULE.get(number) if _bosses_enabled and debug_boss_lap == 0 else null
 
 
 func _begin_boss(definition: Script) -> void:
@@ -869,20 +888,22 @@ func _begin_boss_outro() -> void:
 
 
 func _finish_boss_outro() -> void:
-	var was_alien := boss.id == "alien"
-	_shield_pickups_unlocked = _shield_pickups_unlocked or boss.unlocks_shield_pickups
-	defeated_boss = boss if boss.scenery_end_z > road_z else null
+	var encounter := boss
+	finished = debug_boss_lap > 0
+	defeated_boss = encounter if finished or encounter.scenery_end_z > road_z else null
 	boss = null
 	phase = "driving"
 	_phase_time = 0.0
 	stop_progress = 0.0
 	rpm = 850
 	release_controls()
-	_resume_road_after_boss()
-	_fill_road()
+	if not finished:
+		_shield_pickups_unlocked = _shield_pickups_unlocked or encounter.unlocks_shield_pickups
+		_resume_road_after_boss()
+		_fill_road()
 	sequence += 1
 	_event("boss_outro_finished")
-	if was_alien:
+	if encounter.id == "alien":
 		_event("alien_boss_finished")
 
 
