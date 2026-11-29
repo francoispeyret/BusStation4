@@ -20,6 +20,7 @@ const BOSS_REWARDS := {
 const MESSAGES := {
 	"cone": "Cône renversé", "barrier": "Barrière · −¼ cœur",
 	"pothole": "Nid-de-poule · −¼ cœur", "oil": "Flaque d’eau",
+	"oil_spill": "Flaque d’huile",
 	"boost": "Turbo", "repair": "Réparation", "jump": "Saut de tremplin",
 	"spin": "360° !", "rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus",
 	"car_hit": "Accrochage · −½ cœur", "bus_hit": "Choc avec un bus · −1 cœur",
@@ -35,10 +36,13 @@ const MESSAGES := {
 	"bumper_used": "Pare-choc détruit",
 	"alien": "👽 Soucoupe en approche",
 	"boss_player_hit": "Hot-dog · −¼ cœur",
+	"spider_laser_hit": "Laser · −¼ cœur",
+	"spider_blast_hit": "Décharge laser · −½ cœur",
 	"boss_defeated": "Boss vaincu !",
 }
 const BONUS_NAMES := {"shock_absorber": "Amortisseur", "ghost": "Fantôme"}
-const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
+const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
+	"spider-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
 
 var run := Run.new()
 var screen := Screen.HOME
@@ -66,7 +70,7 @@ func _ready() -> void:
 	%UpdateDialog.initialize(storage_dir)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
 	%Primary.pressed.connect(_on_primary)
-	%BossDialogue.voice_tick.connect($Audio.effect.bind("boss_dialogue_voice"))
+	%BossDialogue.voice_tick.connect(_play_boss_dialogue_voice)
 	%BossDialogue.confirmed.connect(_continue_boss_dialogue)
 	%EndRun.pressed.connect(_request_finish)
 	%Home.pressed.connect(_home)
@@ -284,6 +288,10 @@ func _input(event: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+func _play_boss_dialogue_voice() -> void:
+	if run.boss != null:
+		$Audio.effect("boss_dialogue_voice", run.boss.id)
 
 func _continue_boss_dialogue() -> void:
 	if screen != Screen.DRIVING or run.phase != "boss_dialogue":

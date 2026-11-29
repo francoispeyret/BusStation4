@@ -1,0 +1,17 @@
+Araignée mécanique
+
+Musique de combat — 8bit Action Boss Battle (Climax), 185 BPM, MintoDog. Piste originale utilisée en boucle.
+https://opengameart.org/content/8bit-action-boss-battle
+
+Déclenchement du laser, décharge et explosion — Sci-Fi Sounds, Kenney.
+Échantillons laserRetro_001, laserLarge_002 et explosionCrunch_004.
+https://kenney.nl/assets/sci-fi-sounds
+
+Grognement du nain — growl, auteur anonyme sur OpenGameArt.
+Converti en mono, filtré, ralenti et quantifié sur 8 bits.
+https://opengameart.org/content/growl
+
+Les médias externes sont sous CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Voix du dialogue, balayage continu, charge du laser et chocs métalliques — Synthèse de Bus Station 4.

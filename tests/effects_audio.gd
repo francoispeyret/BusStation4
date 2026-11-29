@@ -3,6 +3,7 @@ extends SceneTree
 const Run = preload("res://arcade/run.gd")
 const Taxi = preload("res://arcade/bosses/taxi.gd")
 const Alien = preload("res://arcade/bosses/alien.gd")
+const Spider = preload("res://arcade/bosses/spider.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const Props = preload("res://view/road_props.gd")
 const RoadView = preload("res://view/road_view.gd")
@@ -550,6 +551,66 @@ func _test_alien_flight_audio(sound: Audio) -> void:
 	_check(not player.playing, "L'arrêt de la course interrompt immédiatement la propulsion OVNI.")
 
 
+func _test_spider_audio(sound: Audio) -> void:
+	const FRAME := 1.0 / 60.0
+	var run := Run.new()
+	run.start(41)
+	sound.start_run()
+	run.event_happened.connect(func(kind: String, _points: int) -> void:
+		sound.effect(kind, Audio.SPIDER_ID))
+	run._begin_boss(Spider)
+	var boss := run.boss as Spider
+	var track := sound.boss_music.stream as AudioStreamOggVorbis
+	_check(sound.boss_music.playing and track.loop and track.bpm == 185.0
+		and is_equal_approx(track.get_length(), 60.0 * track.beat_count / track.bpm),
+		"La musique à 185 BPM accompagne l’apparition de l’Araignée et peut boucler sur une mesure.")
+	for i in ceili(boss.entrance_seconds / FRAME) + 1:
+		run.step(FRAME, 0.0, false)
+	sound.update_run(run, false, FRAME)
+	_check(run.phase == "boss_dialogue" and sound._spider_spoke
+		and Audio.SPIDER_GROWL.format == AudioStreamWAV.FORMAT_8_BITS,
+		"Le grognement 8-bit accompagne le dialogue même sans animation du texte.")
+	run.continue_boss_dialogue()
+	boss.sweeping = true
+	sound.update_run(run, false, FRAME)
+	_check(sound.spider_cannon.playing and sound.spider_cannon.stream == sound._spider_sweep
+		and sound._spider_sweep.loop_mode == AudioStreamWAV.LOOP_FORWARD,
+		"Le laser reste audible pendant tout le balayage.")
+	sound.set_suspended(true)
+	_check(sound.spider_cannon.stream_paused and sound.boss_music.stream_paused,
+		"La pause suspend le rayon et la musique.")
+	sound.set_suspended(false)
+	boss.sweeping = false
+	sound.update_run(run, false, FRAME)
+	_check(not sound.spider_cannon.playing, "Le laser se tait entre les attaques.")
+	boss.attack_warning = Spider.CHARGE_SECONDS
+	sound.update_run(run, false, FRAME)
+	_check(sound.spider_cannon.playing and sound.spider_cannon.stream == sound._spider_charge
+		and is_equal_approx(sound._spider_charge.get_length(), Spider.CHARGE_SECONDS),
+		"La montée en puissance du canon dure autant que l’avertissement.")
+
+	boss.active = false
+	run._begin_boss_outro()
+	for i in ceili((Spider.COLLAPSE_SECONDS + 0.1) / FRAME):
+		run.step(FRAME, 0.0, false)
+		sound.update_run(run, false, FRAME)
+	_check(not sound.motor.playing and not sound.rocket.playing and not sound.cue.playing
+		and not sound.boss_music.playing and not sound.spider_cannon.playing and not sound._tones.playing,
+		"Le moteur, la musique et les effets se taisent après l’effondrement.")
+	while run.phase == "boss_outro" and boss.exit_progress * boss.outro_seconds < Spider.EXPLODE_AT + 0.1:
+		run.step(FRAME, 0.0, false)
+		sound.update_run(run, false, FRAME)
+	_check(sound.cue.stream == Audio.SPIDER_EXPLOSION and sound.cue.playing,
+		"L’explosion finale rompt le silence.")
+	for i in ceili(boss.outro_seconds / FRAME):
+		if run.phase != "boss_outro":
+			break
+		run.step(FRAME, 0.0, false)
+		sound.update_run(run, false, FRAME)
+	_check(run.phase == "driving" and sound.motor.playing and sound._tones.playing
+		and not sound.boss_music.playing, "Le moteur et les effets reprennent sur la route.")
+
+
 func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
@@ -623,6 +684,7 @@ func _test() -> void:
 	_test_boss_audio(sound)
 	_test_alien_audio(sound)
 	_test_alien_flight_audio(sound)
+	_test_spider_audio(sound)
 	sound.finish_run()
 	for node in [coach, fx, sound]:
 		node.queue_free()

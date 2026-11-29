@@ -52,7 +52,45 @@ static func build() -> Dictionary:
 			[910, 1420, 0.49, 0.12, 0.12, false]]),
 		"alien_bonus_drop": _render([[752, 227, 0.67, 0.0, 0.21, true],
 			[1420, 910, 0.49, 0.12, 0.12, false]]),
+		"spider_dialogue_voice": _render([[118, 83, 0.10, 0.0, 0.35, true],
+			[354, 249, 0.085, 0.0, 0.19, true], [483, 390, 0.06, 0.004, 0.10, true]]),
+		"spider_boss_hit": _render([[183, 65, 0.24, 0.0, 0.30, true],
+			[977, 410, 0.16, 0.008, 0.20, true], [1321, 529, 0.21, 0.020, 0.08, false]]),
+		"spider_boss_collapse": _render([[143, 35, 0.47, 0.0, 0.38, true],
+			[504, 187, 0.18, 0.09, 0.19, true], [379, 121, 0.28, 0.22, 0.24, true],
+			[936, 250, 0.28, 0.31, 0.12, false], [158, 42, 0.27, 0.51, 0.30, true]]),
 	}
+
+static func spider_sweep() -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(SAMPLE_RATE / 2)
+	for i in samples.size():
+		var turn := TAU * float(i) / samples.size()
+		var fundamental := sin(turn * 92.0 + 1.4 * sin(turn * 3.0))
+		var buzz := (2.0 / PI) * asin(sin(turn * 173.0 + 2.1 * sin(turn * 5.0)))
+		var whistle := sin(turn * 306.0 + 1.4 * sin(turn * 7.0))
+		var pulse := 0.75 + 0.25 * cos(turn * 10.0)
+		samples[i] = 0.22 * fundamental + pulse * (0.22 * buzz + 0.11 * whistle)
+	var stream := _pcm(samples)
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_end = samples.size()
+	return stream
+
+static func spider_charge(duration: float) -> AudioStreamWAV:
+	var samples := PackedFloat32Array()
+	samples.resize(roundi(duration * SAMPLE_RATE))
+	var phase := 0.0
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		var progress := t / duration
+		var pitch := lerpf(105.0, 830.0, pow(progress, 1.65))
+		phase += TAU * pitch / SAMPLE_RATE
+		var tremolo := 0.73 + 0.27 * sin(TAU * (4.0 * t + 1.8 * t * t))
+		var buzz := (2.0 / PI) * asin(sin(phase + 0.55 * sin(phase * 0.5)))
+		var attack := smoothstep(0.0, 0.05, t)
+		var release := 1.0 - smoothstep(duration - 0.012, duration, t)
+		samples[i] = attack * release * tremolo * (0.16 + 0.39 * progress) * buzz
+	return _pcm(samples)
 
 static func alien_flight() -> AudioStreamWAV:
 	var samples := PackedFloat32Array()
