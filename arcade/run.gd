@@ -335,11 +335,11 @@ func end_run() -> void:
 		boss.projectiles.clear()
 
 
-func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0) -> void:
+func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0, stop_requested := false) -> void:
 	if finished or phase == "boss_dialogue" or dt <= 0.0 or not is_finite(dt):
 		return
 	var remaining := dt
-	if brake_pressed and not _brake_held and can_request_stop():
+	if (stop_requested or (brake_pressed and not _brake_held)) and can_request_stop():
 		_begin_pull_in()
 	_brake_held = brake_pressed
 	if phase == "driving" or phase == "starting":

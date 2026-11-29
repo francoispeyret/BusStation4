@@ -73,7 +73,7 @@ func _check_platform(lap: int, section: Section) -> void:
 				"Le quai, l'abri et les voyageurs se courbent comme la route")
 
 
-func _serve(lap: int) -> void:
+func _serve(lap: int, key: Key) -> void:
 	var z := Road.stop_z(lap)
 	_drive_to(z - (20.05 if lap == 1 else 70.0))
 	if failed:
@@ -90,6 +90,7 @@ func _serve(lap: int) -> void:
 	var side := run.stop_side(lap)
 	var prompt: String = arcade.get_node("%Effect").text
 	_check(prompt.contains("gauche" if side == -1 else "droite"), "Le HUD annonce le côté de l’arrêt")
+	_check(prompt.contains("S, ↓ ou B"), "Le HUD indique les commandes de desserte")
 	run.health = 0.25
 	if lap == 1:
 		run.lane_x = -2.0 * side
@@ -99,10 +100,14 @@ func _serve(lap: int) -> void:
 		run.rocket_remaining = 100.0
 	var opposite_key := KEY_LEFT if side == 1 else KEY_RIGHT
 	var approach_combo := run.combo_tenths
+	var approach_target := run.target_speed
 	_key(opposite_key, true)
-	_key(KEY_B, true)
+	_key(key, true)
+	if key == KEY_S:
+		_key(key, false)
 	arcade._physics_process(FRAME)
-	_check(run.phase == "pulling_in", "Le frein demande l’arrêt au tour %d" % lap)
+	_check(run.phase == "pulling_in", "%s demande l’arrêt au tour %d" % [OS.get_keycode_string(key), lap])
+	_check(run.target_speed == approach_target, "La demande d’arrêt conserve la consigne")
 	_check(run.health == 0.25, "Le bus attend d’être à quai pour récupérer sa vie")
 	var top_speed := run.speed
 	for tick in 900:
@@ -148,7 +153,7 @@ func _serve(lap: int) -> void:
 			break
 		arcade._physics_process(FRAME)
 	_check(run.phase == "driving" and run.speed > 0 and run.road_z > z, "Retour à la conduite")
-	_key(KEY_B, false)
+	_key(key, false)
 	arcade._physics_process(FRAME)
 	_check(signf(run.steer) == -side, "La direction répond après le départ")
 	_key(opposite_key, false)
@@ -176,12 +181,17 @@ func _test() -> void:
 		counts[run.stop_passengers(lap)] = true
 	_check(sides.size() == 2 and sides.has(-1) and sides.has(1), "Arrêts sur les deux côtés")
 	_check(counts.size() == 3 and counts.has(1) and counts.has(2) and counts.has(3), "Groupes de un à trois voyageurs")
-	_serve(1)
+	_serve(1, KEY_S)
 	if not failed:
 		var skipped := Road.stop_z(2)
 		run.health = 1.75
 		_drive_to(skipped - 155)
 		_key(KEY_B, true)
+		_drive_to(skipped - Run.STOP_REQUEST_FAR - 1.0)
+		_key(KEY_S, true)
+		_drive_to(skipped - Run.STOP_REQUEST_FAR + 1.0)
+		_key(KEY_S, false)
+		_check(run.phase == "driving", "Maintenir le ralentissement depuis l’extérieur de la zone ne demande pas l’arrêt")
 		_drive_to(skipped + 3)
 		_key(KEY_B, false)
 		arcade._physics_process(FRAME)
@@ -190,8 +200,10 @@ func _test() -> void:
 		_key(KEY_B, false)
 		_check(run.phase == "driving" and run.served_stop_lap == 1, "Frein maintenu trop tôt ou pressé après l’arrêt")
 		_check(run.health == 1.75, "Passer devant l’arrêt sans s’y garer ne restaure aucun cœur")
-		_serve(3)
-	_check(events == ["stop_arrived", "stop_departed", "stop_arrived", "stop_departed"],
+		_serve(3, KEY_DOWN)
+	if not failed:
+		_serve(4, KEY_B)
+	_check(events == ["stop_arrived", "stop_departed", "stop_arrived", "stop_departed", "stop_arrived", "stop_departed"],
 		"Une arrivée et un départ par desserte, aucun événement à l’arrêt ignoré")
 	arcade.queue_free()
 	await create_timer(0.35).timeout
@@ -199,5 +211,5 @@ func _test() -> void:
 		DirAccess.remove_absolute(temp.path_join(filename))
 	DirAccess.remove_absolute(temp)
 	if not failed:
-		print("Arrêts de bus vérifiés sur trois tours, de la demande au retour de la direction.")
+		print("Arrêts de bus vérifiés avec S, ↓ et B, de la demande au retour de la direction.")
 	quit(int(failed))

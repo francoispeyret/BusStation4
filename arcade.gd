@@ -255,7 +255,8 @@ func _physics_process(delta: float) -> void:
 			$Road.render_run(run, true)
 	if screen != Screen.DRIVING:
 		return
-	run.step(delta, %DriverControls.steering(), %DriverControls.braking(), %DriverControls.speed_input())
+	run.step(delta, %DriverControls.steering(), %DriverControls.braking(),
+		%DriverControls.speed_input(), %DriverControls.consume_stop_request())
 	%DriverControls.set_driving(run.phase == "driving")
 	$Road.render_run(run)
 	$Audio.update_run(run, run.braking, delta)
@@ -386,7 +387,7 @@ func _refresh_hud(state, dt: float) -> void:
 	var status := ""
 	if screen == Screen.DRIVING and state.can_request_stop():
 		var side := "gauche" if state.stop_side(state.lap) < 0 else "droite"
-		status = "Arrêt à %s · Freiner (B)" % side
+		status = "Arrêt à %s · S, ↓ ou B" % side
 	elif state.phase == "pulling_in":
 		status = "Arrêt demandé · Manœuvre automatique"
 	elif state.phase == "boarding":

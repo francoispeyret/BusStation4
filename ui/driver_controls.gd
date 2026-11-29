@@ -3,6 +3,7 @@ extends Control
 const MOUSE := -1
 const NONE := -2
 const BRAKE := "brake"
+const SPEED_DOWN := "speed_down"
 
 var _driving := false
 var _touchscreen := false
@@ -10,6 +11,7 @@ var _held := {}
 var _drag_id := NONE
 var _drag_start_x := 0.0
 var _drag_range := 120.0
+var _stop_requested := false
 
 func _ready() -> void:
 	_touchscreen = DisplayServer.is_touchscreen_available()
@@ -24,6 +26,7 @@ func set_driving(active: bool) -> void:
 func release_all() -> void:
 	_drag_id = NONE
 	_held.clear()
+	_stop_requested = false
 	_update_buttons()
 
 func steering() -> float:
@@ -38,7 +41,12 @@ func steering() -> float:
 	return left + right
 
 func speed_input() -> float:
-	return Input.get_axis("speed_down", "speed_up") if _driving else 0.0
+	return Input.get_axis(SPEED_DOWN, "speed_up") if _driving else 0.0
+
+func consume_stop_request() -> bool:
+	var requested := _stop_requested
+	_stop_requested = false
+	return requested
 
 func braking() -> bool:
 	return _driving and (Input.is_action_pressed(BRAKE) or Input.is_action_just_pressed(BRAKE) or _held.values().has(BRAKE))
@@ -58,7 +66,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func _input(event: InputEvent) -> void:
 	if not _driving or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
-	if event is InputEventScreenDrag:
+	if event.is_action_pressed(SPEED_DOWN):
+		_stop_requested = true
+	elif event is InputEventScreenDrag:
 		_move(event.index, event.position.x)
 	elif event is InputEventMouseMotion:
 		_move(MOUSE, event.position.x)

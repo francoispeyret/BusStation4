@@ -19,7 +19,7 @@ Chaque partie commence avec une consigne de **70 km/h**, indiquée par le curseu
 
 Au passage d’un nid-de-poule ou d’une barrière, le bus perd un quart de cœur et garde son élan, même sous turbo. Les cônes de chantier se renversent au passage. La fusée protège des dégâts des voitures, des trous et des barrières pendant la propulsion et les deux secondes qui suivent.
 
-Avant le panneau du tour suivant, un arrêt de bus vous attend à gauche ou à droite. Appuyez sur **B** quand l’arrêt est annoncé. Vous récupérez **vos trois cœurs** dès que le bus s’immobilise au quai. Le bus embarque un à trois voyageurs et redémarre. Chaque arrêt desservi rapporte **300 points de base**.
+Avant le panneau du tour suivant, un arrêt de bus vous attend à gauche ou à droite. Appuyez sur **S**, **↓** ou **B** quand l’arrêt est annoncé. Vous récupérez **vos trois cœurs** dès que le bus s’immobilise au quai. Le bus embarque un à trois voyageurs et redémarre. Chaque arrêt desservi rapporte **300 points de base**.
 
 Les tickets jaunes rapportent **120 points de base**. Le bouclier turquoise vaut **50 points de base** et se déploie devant le bus au ramassage. Il reste en place jusqu’au premier choc qui coûterait des cœurs, absorbe ce choc et se brise. Chaque radar couvre **une à trois voies** et affiche une limite tirée au hasard de **40 à 90 km/h**, par pas de **5 km/h**. Le panneau est vert quand le compteur indique une vitesse autorisée et rouge au-dessus. Dans les voies surveillées, vous gagnez **80 points de base** si vous respectez la limite ou perdez **100 points** si vous la dépassez. Les éboulis coûtent **un demi-cœur**. Changez de voie ou franchissez-les en sautant.
 
