@@ -16,13 +16,17 @@ var portrait := false
 
 func _ready() -> void:
 	menu.resized.connect(_arrange)
+	visibility_changed.connect(_refresh_oversampling, CONNECT_DEFERRED)
 	rail.minimum_size_changed.connect(_fit_board)
 	fleet.minimum_size_changed.connect(_place_fleet)
 	_arrange()
 
 func _arrange() -> void:
 	portrait = menu.size.aspect() < PORTRAIT_ASPECT
-	scale = Vector2.ONE * (PORTRAIT_SCALE if portrait else 1.0)
+	var layout_scale := Vector2.ONE * (PORTRAIT_SCALE if portrait else 1.0)
+	if scale != layout_scale:
+		scale = layout_scale
+		_refresh_oversampling()
 	size = menu.size / scale
 	var margin := 24.0 if portrait else 32.0
 	var board_width := size.x if portrait else BOARD_WIDTH
@@ -40,6 +44,13 @@ func _arrange() -> void:
 	$Footer/Utilities.offset_right = -margin + 12
 	_fit_board()
 	_place_fleet()
+
+func _refresh_oversampling() -> void:
+	if not is_visible_in_tree():
+		return
+	# Godot 4.7 ne propage pas le changement d’échelle du parent au suréchantillonnage des enfants.
+	oversampling_with_scale = OVERSAMPLING_WITH_SCALE_DISABLED
+	oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
 
 func _fit_board() -> void:
 	if portrait:
