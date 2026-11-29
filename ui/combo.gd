@@ -1,13 +1,15 @@
 extends MarginContainer
 
 const TrailShader := preload("res://ui/combo_trail.gdshader")
-const LONGEST_TRAIL_TENTHS := 50
+const HUNDREDTHS_PER_UNIT := 100
+const LONGEST_TRAIL_HUNDREDTHS := 500
 const MIN_TRAIL_LENGTH := 36.0
 const MAX_TRAIL_LENGTH := 172.0
+const TRAIL_BURST_HEIGHT := 10.0
 const GAIN_DURATION := 0.60
 const GAIN_OUTLINE := Color("#14262c")
 
-var _tenths := 10
+var _hundredths := HUNDREDTHS_PER_UNIT
 var _fire_image := Sprite2D.new()
 var _fire_material := ShaderMaterial.new()
 var _gain_text := ""
@@ -39,19 +41,19 @@ func add_trail_preview(viewport: SubViewport) -> void:
 	trail.show()
 
 
-func set_multiplier(tenths: int, run_time: float, reduced_motion: bool) -> void:
-	var redraw := tenths != _tenths or not _gain_text.is_empty() or reduced_motion != _reduced_motion
+func set_multiplier(hundredths: int, run_time: float, reduced_motion: bool) -> void:
+	var redraw := hundredths != _hundredths or not _gain_text.is_empty() or reduced_motion != _reduced_motion
 	_reduced_motion = reduced_motion
-	if tenths != _tenths:
-		var gain := tenths - _tenths
-		_gain_text = "+" + _format_tenths(gain) if gain > 0 else ""
+	if hundredths != _hundredths:
+		var gain := hundredths - _hundredths
+		_gain_text = "+" + _format_hundredths(gain) if gain > 0 else ""
 		_gain_started_at = run_time
-		_tenths = tenths
+		_hundredths = hundredths
 		@warning_ignore("integer_division")
-		var tier := tenths / 10
-		_value.text = "×" + _format_tenths(tenths)
+		var tier := hundredths / HUNDREDTHS_PER_UNIT
+		_value.text = "×" + _format_hundredths(hundredths)
 		_set_palette(tier)
-		_fire_image.visible = tenths > 10
+		_fire_image.visible = hundredths > HUNDREDTHS_PER_UNIT
 	if not _gain_text.is_empty():
 		_gain_progress = clampf((run_time - _gain_started_at) / GAIN_DURATION, 0.0, 1.0)
 		if _gain_progress >= 1.0:
@@ -86,12 +88,13 @@ func _place_fire() -> void:
 	_value.scale = Vector2.ONE * (1.0 + 0.20 * burst)
 	if not _fire_image.visible:
 		return
-	var progress := clampf(inverse_lerp(10.0, LONGEST_TRAIL_TENTHS, _tenths), 0.0, 1.0)
+	var progress := clampf(inverse_lerp(HUNDREDTHS_PER_UNIT, LONGEST_TRAIL_HUNDREDTHS, _hundredths), 0.0, 1.0)
 	var length := lerpf(MIN_TRAIL_LENGTH, MAX_TRAIL_LENGTH, progress)
 	var center_y := get_theme_constant("margin_top") + _value.size.y * 0.5
-	var height := minf(lerpf(34.0, 86.0, sqrt(progress)) + 10.0 * burst, center_y * 2.0)
+	var height_limit := center_y * 2.0 - TRAIL_BURST_HEIGHT
+	var height := lerpf(minf(34.0, height_limit), minf(86.0, height_limit), sqrt(progress))
 	var origin_x := _value.size.x * 0.39
-	_fire_image.scale = Vector2(length, height)
+	_fire_image.scale = Vector2(length, height + TRAIL_BURST_HEIGHT * burst)
 	_fire_image.position = Vector2(origin_x + length * 0.5, center_y)
 	_fire_material.set_shader_parameter("energy", progress)
 	_fire_material.set_shader_parameter("surge", burst)
@@ -112,6 +115,8 @@ func _set_palette(tier: int) -> void:
 	_fire_material.set_shader_parameter("flame_core_color", Color.from_hsv(fposmod(hue + 0.060, 1.0), 0.57, 0.92))
 
 
-static func _format_tenths(tenths: int) -> String:
+static func _format_hundredths(hundredths: int) -> String:
 	@warning_ignore("integer_division")
-	return "%d,%d" % [tenths / 10, tenths % 10]
+	var whole := hundredths / HUNDREDTHS_PER_UNIT
+	var fraction := hundredths % HUNDREDTHS_PER_UNIT
+	return ("%d,%02d" % [whole, fraction]).trim_suffix("0")

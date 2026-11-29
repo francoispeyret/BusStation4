@@ -51,8 +51,10 @@ const SNOWPLOW_METRES := 150.0
 const SNOWPLOW_SPEED_KMH := 180.0
 const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
 const SNOWPLOW_FLIGHT_SECONDS := 1.55
-const BASE_COMBO_TENTHS := 10
+const BASE_COMBO_HUNDREDTHS := 100
+const PICKUP_COMBO_GAIN := 5
 const SHOULDER_COMBO_METRES := 10.0
+const SHOULDER_COMBO_PENALTY := 10
 const LANES := [-1, 0, 1]
 const HAZARDS := ["cone", "barrier", "oil", "pothole"]
 const RARE_HAZARDS := ["hypnosis", "stop_sign"]
@@ -106,7 +108,7 @@ var distance := 0.0
 var time := 0.0
 var health := MAX_HEALTH
 var score := 0
-var combo_tenths := BASE_COMBO_TENTHS
+var combo_hundredths := BASE_COMBO_HUNDREDTHS
 var lap := 1
 var lap_progress := 0.0
 var biome: String = BIOMES[0]
@@ -268,7 +270,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	time = 0.0
 	health = MAX_HEALTH
 	score = 0
-	combo_tenths = BASE_COMBO_TENTHS
+	combo_hundredths = BASE_COMBO_HUNDREDTHS
 	lap = 1
 	lap_progress = 0.0
 	biome = BIOMES[0]
@@ -516,7 +518,7 @@ func _take_damage(hearts: float) -> void:
 	var absorbed := minf(hearts, bumper_health)
 	bumper_health -= absorbed
 	health = maxf(0.0, health - (hearts - absorbed))
-	combo_tenths = BASE_COMBO_TENTHS
+	combo_hundredths = BASE_COMBO_HUNDREDTHS
 	_shoulder_metres = 0.0
 	if absorbed > 0.0 and bumper_health == 0.0:
 		_event("bumper_used")
@@ -750,7 +752,7 @@ func _apply_shoulder_penalty(travelled_metres: float) -> void:
 	if _shoulder_metres >= SHOULDER_COMBO_METRES:
 		var penalties := floori(_shoulder_metres / SHOULDER_COMBO_METRES)
 		_shoulder_metres -= penalties * SHOULDER_COMBO_METRES
-		combo_tenths = maxi(BASE_COMBO_TENTHS, combo_tenths - penalties)
+		_reduce_combo(penalties * SHOULDER_COMBO_PENALTY)
 
 
 func _update_course(travel: float) -> void:
@@ -783,7 +785,7 @@ func _update_lap() -> void:
 		boarding_progress = 0.0
 		biome = biome_for_lap(lap)
 		period = PERIODS[(lap - 1) % PERIODS.size()]
-		_reward("lap", 250)
+		_reward("lap", 250, 10 if health == MAX_HEALTH else 0)
 		_start_pending_boss()
 
 
@@ -1165,7 +1167,7 @@ func _check_objects(travel: float) -> void:
 				kept += 1
 	objects.resize(kept)
 	if dodges > 0:
-		_reward("dodge", 10, dodges)
+		_reward("dodge", 10, 0, dodges)
 
 
 func _check_contact(object: Dictionary, bus_x: float) -> bool:
@@ -1238,13 +1240,15 @@ static func _touches(dx: float, dz: float, angle: float, width: float, length: f
 	)
 
 
-func _reward(kind: String, base_points := 0, count := 1) -> void:
-	var points := 0
-	for _success in count:
-		combo_tenths += 1
-		@warning_ignore("integer_division")
-		points += (base_points * combo_tenths + 5) / 10
-	_event(kind, points)
+func _reward(kind: String, base_points: int, combo_gain := 0, count := 1) -> void:
+	combo_hundredths += combo_gain
+	@warning_ignore("integer_division")
+	var points := (base_points * combo_hundredths + 50) / 100
+	_event(kind, points * count)
+
+
+func _reduce_combo(penalty: int) -> void:
+	combo_hundredths = maxi(BASE_COMBO_HUNDREDTHS, combo_hundredths - penalty)
 
 
 func _event(kind: String, points := 0) -> void:
@@ -1288,45 +1292,46 @@ func _encounter(object: Dictionary) -> void:
 		"boost":
 			_clear_active_bonus()
 			boost = 4.2
-			_reward(type, 100)
+			_reward(type, 100, PICKUP_COMBO_GAIN)
 			return
 		"repair":
 			health = minf(MAX_HEALTH, health + 1.0)
 			flat = false
 			slip = 0.0
-			_reward(type, 70)
+			_reward(type, 70, PICKUP_COMBO_GAIN)
 			return
 		"ticket":
-			_reward(type, 120)
+			_reward(type, 120, PICKUP_COMBO_GAIN)
 			return
 		"shield":
 			_clear_active_bonus()
 			shield_active = true
-			_reward(type, 50)
+			_reward(type, 50, PICKUP_COMBO_GAIN)
 			return
 		"spring", "shock_absorber", "ghost", "snowflake":
 			_activate_road_bonus(type)
-			_reward(type, 50)
+			_reward(type, 50, PICKUP_COMBO_GAIN)
 			return
 		"bumper":
 			bumper_health = 1.0
-			_reward(type, 50)
+			_reward(type, 50, PICKUP_COMBO_GAIN)
 			return
 		"alien":
 			_begin_alien_transport()
-			_reward(type, 50)
+			_reward(type, 50, PICKUP_COMBO_GAIN)
 			return
 		"radar":
 			if radar_speed_ok(object):
-				_reward("radar_clear", 80)
+				_reward("radar_clear", 80, 25)
 			else:
+				_reduce_combo(150)
 				_event("speeding", -100)
 			return
 		"rocket":
 			_clear_active_bonus()
 			rocket_remaining = 400.0
 			rocket_grace = 0.0
-			_reward(type)
+			_reward(type, 0, PICKUP_COMBO_GAIN)
 			return
 	_event(type)
 	if health == 0:
@@ -1414,7 +1419,7 @@ func _take_off() -> void:
 	_jump_peak = (1.75 + 2.9 * momentum) * _jump_scale
 	jump_height = 0.45 * _jump_scale
 	_update_wheel_contact()
-	_reward("spring_jump" if has_spring else "jump", 200 if has_spring else 100)
+	_reward("spring_jump" if has_spring else "jump", 200 if has_spring else 100, 10)
 
 
 func _set_input(value: float) -> void:
@@ -1425,7 +1430,7 @@ func _set_input(value: float) -> void:
 		_spin_direction = direction
 		_spin_duration = clampf((1.0 - _jump_progress) / _jump_rate, 0.28 * _jump_scale, 0.50 * _jump_scale)
 		_jump_rate = minf(_jump_rate, (1.0 - _jump_progress) / _spin_duration)
-		_reward("spin", 50)
+		_reward("spin", 50, 5)
 
 
 func _advance_jump(dt: float) -> void:

@@ -122,14 +122,14 @@ func _car_impact(speed: float, direction: int, rocket: bool, grace: bool) -> flo
 	run.rocket_remaining = 100.0 if rocket else 0.0
 	run.rocket_grace = 2.0 if grace else 0.0
 	run.boost = 1.0
-	run.combo_tenths = 27
+	run.combo_hundredths = 270
 	var car: Dictionary = run._traffic.add_vehicle("car", direction, run.lane_x, 1.0)
 	var start_lane: float = car.lane
 	var hits := []
 	run.event_happened.connect(func(kind: String, _points: int):
 		if kind == "car_hit": hits.append(kind))
 	run.step(FRAME, 0.0, false)
-	_check(run.combo_tenths == (27 if rocket or grace else 10), "Le combo repart seulement si la voiture coûte de la vie")
+	_check(run.combo_hundredths == (270 if rocket or grace else 100), "Le combo repart seulement si la voiture coûte de la vie")
 	for tick in 119:
 		run.step(FRAME, 0, false)
 	_check(hits.size() == 1 and run.health == (3.0 if rocket or grace else 2.5),
@@ -307,7 +307,7 @@ func _test_scene() -> void:
 	run._traffic.add_vehicle("bus", -1, run.lane_x, 11.0)
 	run.speed = Run.ROCKET_SPEED
 	run.rocket_remaining = 250.0
-	run.combo_tenths = 27
+	run.combo_hundredths = 270
 	arcade._physics_process(0.2)
 	_check(run.phase == "driving" and run.health == 2.0, "Le choc avec un bus coûte un seul cœur, même sous fusée")
 	_check(arcade.get_node("%Combo/Value").text == "×1,0", "Le HUD remet le combo à zéro après le choc de bus")

@@ -43,6 +43,8 @@ for (const [oldRule, newRule] of [
   drive = drive.replace(oldRule, newRule);
 }
 const driveWithBS4Rules = new vm.Script(drive, {filename: drivePath});
+const BASE_COMBO = 100;
+const COMBO_GAINS = {jump: 10, spin: 5, boost: 5, repair: 5, rocket: 5};
 
 const cases = [
   {
@@ -114,7 +116,7 @@ function snapshot({state: s, events, scoring}, objects) {
     road_z: s.roadZ, lane_x: s.laneX, world_heading: s.worldHeading, heading: s.heading,
     steer: s.steer, speed: s.speed, target_speed: s.targetSpeed, gear: s.gear, rpm: s.rpm, distance: s.distance,
     shoulder_contact: s.shoulderContact, health: s.health,
-    score: Math.floor(s.distance) + scoring.bonus, combo_tenths: scoring.tenths,
+    score: Math.floor(s.distance) + scoring.bonus, combo_hundredths: scoring.hundredths,
     flat: s.flat, slip: s.slip, boost: s.boost, rocket_remaining: s.rocketRemaining,
     rocket_grace: s.rocketGrace, jump_height: s.jump?.height ?? 0,
     spin_angle: s.jump?.spinAngle ?? 0, lap: s.lap, lap_progress: s.lapProgress,
@@ -143,25 +145,24 @@ function newRace({seed, cinematic, route}) {
   runtime.clearTimeout = clearTimeout;
 
   const events = [];
-  const scoring = {tenths: 10, bonus: 0, health: 3, shoulderMetres: 0};
-  // BS3 regroupe ses esquives à 10 points par obstacle. BS4 récompense chaque esquive.
+  const scoring = {hundredths: BASE_COMBO, bonus: 0, health: 3, shoulderMetres: 0};
   const game = runtime.window.BusDrive.create({onShoulderTravel(metres) {
     scoring.shoulderMetres += metres;
-    scoring.tenths = Math.max(10, scoring.tenths - Math.floor(scoring.shoulderMetres / 10));
+    const penalty = Math.floor(scoring.shoulderMetres / 10) * 10;
+    scoring.hundredths = Math.max(BASE_COMBO, scoring.hundredths - penalty);
     scoring.shoulderMetres %= 10;
   }, onEvent({type, points}, state) {
     if (state.health < scoring.health) {
-      scoring.tenths = 10;
+      scoring.hundredths = BASE_COMBO;
       scoring.shoulderMetres = 0;
     }
     scoring.health = state.health;
+    scoring.hundredths += type === 'lap' && state.health === 3 ? 10 : COMBO_GAINS[type] ?? 0;
     if (type === 'dodge') {
-      const count = points / 10;
-      points = count * scoring.tenths + count * (count + 1) / 2;
-      scoring.tenths += count;
-    } else if (points > 0 || type === 'rocket') {
-      scoring.tenths++;
-      points = Math.round(points * scoring.tenths / 10);
+      // BS3 regroupe ses esquives à 10 points par obstacle. BS4 arrondit chaque récompense.
+      points = (points / 10) * Math.round(10 * scoring.hundredths / 100);
+    } else if (points > 0) {
+      points = Math.round(points * scoring.hundredths / 100);
     }
     scoring.bonus += points;
     events.push([type, points]);

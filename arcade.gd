@@ -426,7 +426,7 @@ func _refresh_hud(state, dt: float) -> void:
 	%Distance.text = _format_stat(floori(state.distance))
 	%Tour.text = "TOUR %02d" % state.lap
 	%Combo.visible = screen != Screen.BENCHMARK
-	%Combo.set_multiplier(state.combo_tenths, state.time, %CabinetOptions.reduced_motion)
+	%Combo.set_multiplier(state.combo_hundredths, state.time, %CabinetOptions.reduced_motion)
 	var alien_transport: bool = state.alien_transport_active()
 	var in_saucer: bool = state.alien_ride.get("phase", "") == "carry"
 	var dial_limit: int = roundi(Run.AlienRide.MAX_SPEED_KMH) if in_saucer else %Speed.MAX_KMH

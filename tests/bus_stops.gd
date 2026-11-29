@@ -99,7 +99,7 @@ func _serve(lap: int, key: Key) -> void:
 		run.speed = Run.ROCKET_SPEED
 		run.rocket_remaining = 100.0
 	var opposite_key := KEY_LEFT if side == 1 else KEY_RIGHT
-	var approach_combo := run.combo_tenths
+	var approach_combo := run.combo_hundredths
 	var approach_target := run.target_speed
 	_key(opposite_key, true)
 	_key(key, true)
@@ -121,10 +121,10 @@ func _serve(lap: int, key: Key) -> void:
 	var sound: Audio = arcade.get_node("Audio")
 	_check(run.health == 3.0 and arcade.get_node("%Notice").text.contains("Pleine santé"),
 		"L’arrivée au quai restaure les trois cœurs et l’annonce au joueur")
-	_check(run.combo_tenths == approach_combo, "La manœuvre automatique jusqu’au quai préserve le combo")
+	_check(run.combo_hundredths == approach_combo, "La manœuvre automatique jusqu’au quai préserve le combo")
 	_check(sound.cue.stream == Audio.AIR_BRAKE, "Frein pneumatique à l’immobilisation")
 	var bonus_before := run.score - floori(run.distance)
-	var combo_before := run.combo_tenths
+	var combo_before := run.combo_hundredths
 	var paused_at := run.boarding_progress
 	arcade.get_node("%Pause").pressed.emit()
 	arcade._physics_process(0.2)
@@ -144,9 +144,9 @@ func _serve(lap: int, key: Key) -> void:
 	for i in range(count + 1):
 		_check(visible_counts.has(i), "Embarquement un à un, %d voyageurs encore à quai" % i)
 	_check(run.phase == "pulling_out" and sound.cue.stream == Audio.HORN, "Klaxon au redémarrage")
-	var reward := 30 * (combo_before + 1)
-	_check(run.combo_tenths == combo_before + 1 and run.score - floori(run.distance) == bonus_before + reward
-		and run.served_stop_lap == lap, "Les 300 points de la desserte suivent le combo")
+	var reward := 3 * combo_before
+	_check(run.combo_hundredths == combo_before and run.score - floori(run.distance) == bonus_before + reward
+		and run.served_stop_lap == lap, "La desserte rapporte 300 points de base et préserve le combo")
 	_check(arcade.get_node("%Notice").text.ends_with("+%d pts" % reward), "Le HUD annonce la récompense")
 	for tick in 600:
 		if run.phase != "pulling_out":

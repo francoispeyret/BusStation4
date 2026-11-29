@@ -39,6 +39,15 @@ func _collect(run: Run, kind: String) -> void:
 	run.step(FRAME, 0.0, false)
 
 
+func _test_pickup_combo() -> void:
+	for kind: String in Run.LOOT_WEIGHTS:
+		var run := _quiet_run()
+		_collect(run, kind)
+		_check(run.combo_hundredths == 105, "Le ramassage de %s ajoute 0,05 au combo" % kind)
+		run.step(FRAME, 0.0, false)
+		_check(run.combo_hundredths == 105, "Le ramassage de %s ne compte qu’une fois" % kind)
+
+
 func _sample_loot(run: Run, z: float, draws: int) -> Dictionary:
 	var counts := {}
 	for draw in draws:
@@ -106,7 +115,7 @@ func _measure_jump(run: Run) -> Dictionary:
 	var record := func(kind: String, points: int): events.append([kind, points])
 	run.event_happened.connect(record)
 	run.speed = 78.0
-	run.combo_tenths = Run.BASE_COMBO_TENTHS
+	run.combo_hundredths = Run.BASE_COMBO_HUNDREDTHS
 	_place(run, "ramp", 0.0, run.lane_x)
 	const STEP := 1.0 / 240.0
 	run.step(STEP, 0.0, false)
@@ -168,6 +177,22 @@ func _test_flight() -> void:
 	_check(not run.spring_ready, "Une nouvelle course réinitialise le ressort")
 
 
+func _test_trick_combo() -> void:
+	var run := _quiet_run()
+	var events: Array = []
+	run.event_happened.connect(func(kind: String, points: int): events.append([kind, points]))
+	run.speed = 85.0
+	run.target_speed = 85.0
+	_place(run, "ramp", 0.0)
+	run.step(FRAME, 0.0, false)
+	_check(run.jump_height > 0.0 and run.combo_hundredths == 110 and events == [["jump", 110]],
+		"Le tremplin ajoute 0,1 au combo au décollage")
+	run.step(FRAME, 1.0, false)
+	run.step(FRAME, -1.0, false)
+	_check(run.combo_hundredths == 115 and events == [["jump", 110], ["spin", 58]],
+		"La figure ajoute 0,05 au combo une seule fois pendant le saut")
+
+
 func _test_ghost() -> void:
 	var run := _quiet_run()
 	_collect(run, "spring")
@@ -179,9 +204,10 @@ func _test_ghost() -> void:
 	var car := run._traffic.add_vehicle("car", -1, 0.0, 0.0)
 	var bus := run._traffic.add_vehicle("bus", -1, 0.0, 2.0)
 	var bonus := run.score - floori(run.distance)
+	var combo := run.combo_hundredths
 	run.step(FRAME, 0.0, false)
 	_check(run.health == 3.0 and run.jump_height == 0.0 and run.spring_ready and run.bumper_health == 0.0 and not car.has("impact")
-		and not bus.has("impact") and run.score - floori(run.distance) == bonus,
+		and not bus.has("impact") and run.score - floori(run.distance) == bonus and run.combo_hundredths == combo,
 		"Le fantôme traverse les tremplins, obstacles, véhicules et objets à ramasser en conservant le ressort")
 	run = _quiet_run()
 	_collect(run, "ghost")
@@ -299,10 +325,12 @@ func _test_scene() -> void:
 
 
 func _test() -> void:
+	_test_pickup_combo()
 	_test_loot_weights()
 	_test_loot_cooldown()
 	_test_alien_cooldown()
 	_test_flight()
+	_test_trick_combo()
 	_test_ghost()
 	_test_snowplow()
 	_test_bumper()

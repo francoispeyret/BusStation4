@@ -234,10 +234,10 @@ func _test_hotdogs() -> void:
 		"Le hot-dog conserve sa cible lorsque le bus change de voie.")
 	_drive_for(1.3, 1.0)
 	_check(_run.health == 3.0 and not _events.has("boss_player_hit"), "Un changement de voie permet d'esquiver.")
-	_run.combo_tenths = Run.BASE_COMBO_TENTHS + 5
+	_run.combo_hundredths = Run.BASE_COMBO_HUNDREDTHS + 50
 	_drive_for(5.2, 1.0)
 	_check(_run.health == 2.75 and _events.count("boss_player_hit") == 1
-		and _run.combo_tenths == Run.BASE_COMBO_TENTHS,
+		and _run.combo_hundredths == Run.BASE_COMBO_HUNDREDTHS,
 		"Un hot-dog retire un quart de cœur et réinitialise le combo.")
 	_run.health = 0.25
 	_drive_for(5.2, 1.0)

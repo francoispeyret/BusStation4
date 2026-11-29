@@ -124,11 +124,11 @@ func _test_pickups() -> void:
 	_run.speed = 300.0
 	_spawn("ticket", 7.0)
 	_run.step(0.2, 0.0, false)
-	_check(_run.objects.is_empty() and _events == [["ticket", 132]] and _run.score == floori(_run.distance) + 132,
+	_check(_run.objects.is_empty() and _events == [["ticket", 126]] and _run.score == floori(_run.distance) + 126,
 		"Le ticket est collecté une seule fois à grande vitesse")
 	_spawn("shield", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
-	_check(_run.shield_active and _events.back() == ["shield", 60], "Le bouclier est équipé et rapporte 50 points à ×1,2")
+	_check(_run.shield_active and _events.back() == ["shield", 55], "Le bouclier est équipé et rapporte 50 points à ×1,1")
 	for i in 60:
 		_run.objects.clear()
 		_run.traffic.clear()
@@ -156,7 +156,7 @@ func _test_pickups() -> void:
 	_run.step(FRAME, 0.0, false)
 	_check(not _run.shield_active and _run.health == 0.5 and _run.phase == "driving" and _events.back() == ["shield_used", 0],
 		"Le bouclier absorbe aussi un choc de bus qui aurait terminé la course")
-	_check(_run.combo_tenths == 11, "Le bouclier préserve le combo avec les cœurs")
+	_check(_run.combo_hundredths == 105, "Le bouclier préserve le combo avec les cœurs")
 	_spawn("shield", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
 	_run._traffic.add_vehicle("car", 1, _run.lane_x, 1.0)
@@ -173,34 +173,38 @@ func _test_radar() -> void:
 	_reset()
 	_run.distance = 250.0
 	_run.speed = 95.0
+	_run.combo_hundredths = 285
 	_spawn("radar").speed_limit = 90
 	_run.step(0.2, 0.0, false)
-	_check(_events == [["speeding", -100]] and _run.score == floori(_run.distance) - 100 and _run.health == 3.0,
-		"Un excès de vitesse retire 100 points une seule fois")
+	_check(_events == [["speeding", -100]] and _run.score == floori(_run.distance) - 100
+		and _run.health == 3.0 and _run.combo_hundredths == 135,
+		"Un excès de vitesse retire 100 points et 1,5 au combo une seule fois")
 	_reset()
 	_run.speed = 92.0
 	_spawn("radar", 23.0).speed_limit = 40
 	for i in 16:
 		_run.step(0.2, 0.0, true)
-	_check(_events == [["radar_clear", 88]] and _run.score == floori(_run.distance) + 88,
-		"Freiner avant le radar rapporte 80 points à ×1,1")
+	_check(_events == [["radar_clear", 100]] and _run.score == floori(_run.distance) + 100
+		and _run.combo_hundredths == 125, "Freiner avant le radar rapporte 80 points à ×1,25")
 	_reset()
 	_run.speed = 65.4
 	_spawn("radar", 0.001)
 	_run.step(0.001, 0.0, false)
-	_check(_events == [["radar_clear", 88]], "Le radar suit la vitesse entière affichée au compteur")
+	_check(_events == [["radar_clear", 100]], "Le radar suit la vitesse entière affichée au compteur")
 	_reset()
 	_run.speed = 92.0
 	_spawn("radar", 0.1, 1.0)
 	_run.step(0.2, 0.0, false)
-	_check(_events.is_empty() and _run.score == floori(_run.distance) and _run.combo_tenths == 10,
+	_check(_events.is_empty() and _run.score == floori(_run.distance) and _run.combo_hundredths == 100,
 		"Le radar mesure la vitesse de sa propre voie")
 	_reset()
 	_run.distance = 33.0
 	_run.speed = 94.0
+	_run.combo_hundredths = 145
 	_spawn("radar")
 	_run.step(FRAME, 0.0, false)
-	_check(_run.score == 0 and _events == [["speeding", -33]], "Le malus s’arrête à zéro et signale les points réellement retirés")
+	_check(_run.score == 0 and _events == [["speeding", -33]] and _run.combo_hundredths == 100,
+		"Une amende respecte les planchers du score et du combo et signale les points réellement retirés")
 	for lane_count in [2, 3]:
 		for lane in Run.LANES:
 			_reset()
@@ -210,7 +214,7 @@ func _test_radar() -> void:
 			radar.lane_count = lane_count
 			radar.speed_limit = 70
 			_run.step(0.2, 0.0, false)
-			var expected := [["radar_clear", 88]] if lane_count == 3 or lane <= 0 else []
+			var expected := [["radar_clear", 100]] if lane_count == 3 or lane <= 0 else []
 			_check(_events == expected, "Un radar de %d voies contrôle la voie %d si elle est couverte" % [lane_count, lane])
 
 
@@ -228,8 +232,8 @@ func _test_rockfall() -> void:
 	rock = _spawn("rockfall", 14.0)
 	for i in 12:
 		_run.step(0.1, 0.0, false)
-	_check(rock.passed and _run.health == 3.0 and ["jump", 110] in _events and ["dodge", 12] in _events,
-		"Un saut assez haut franchit l’éboulis et récompense l’évitement")
+	_check(rock.passed and _run.health == 3.0 and ["jump", 110] in _events and ["dodge", 11] in _events
+		and _run.combo_hundredths == 110, "Un saut assez haut franchit l’éboulis sans gain de combo supplémentaire")
 
 
 func _test_hypnosis() -> void:
@@ -304,41 +308,53 @@ func _test_stop_sign() -> void:
 
 func _test_combo() -> void:
 	_reset()
+	_run.combo_hundredths = 105
 	_spawn("barrier", -4.6, -1.0)
 	_spawn("oil", -4.6, 1.0)
+	_spawn("ticket", -4.6, 1.0)
 	_run.step(FRAME, 0.0, false)
-	_check(_run.combo_tenths == 12 and _events == [["dodge", 23]],
-		"Deux obstacles esquivés dans le même sous-pas rapportent 11 puis 12 points")
+	_check(_run.combo_hundredths == 105 and _events == [["dodge", 22]],
+		"Deux obstacles esquivés dans le même sous-pas rapportent chacun 11 points, sans gain de combo")
 	_run.step(0.2, 0.0, false)
-	_check(_run.combo_tenths == 12 and _events.size() == 1 and _run.score == floori(_run.distance) + 23,
+	_check(_run.combo_hundredths == 105 and _events.size() == 1 and _run.score == floori(_run.distance) + 22,
 		"Chaque obstacle compte une fois et les mètres gardent leur valeur")
 	_spawn("cone", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
-	_check(_run.combo_tenths == 12 and _events.back() == ["cone", 0], "Un cône sans perte de vie préserve le combo")
-
-	_run.distance = 250.0
-	_run.speed = 90.0
-	_spawn("radar", 0.1, _run.lane_x)
-	_run.step(FRAME, 0.0, false)
-	_check(_run.combo_tenths == 12 and _events.back() == ["speeding", -100]
-		and _run.score == floori(_run.distance) + 23 - 100, "Une amende conserve sa valeur et le combo")
+	_check(_run.combo_hundredths == 105 and _events.back() == ["cone", 0], "Un cône sans perte de vie préserve le combo")
 
 	_spawn("rocket", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
-	_check(_run.rocket_remaining > 0.0 and _run.combo_tenths == 13 and _events.back() == ["rocket", 0],
+	_check(_run.rocket_remaining > 0.0 and _run.combo_hundredths == 110 and _events.back() == ["rocket", 0],
 		"La fusée fait monter le combo au ramassage")
 	_run.rocket_remaining = 0.0
 	_run._shoulder_metres = 8.0
 	var earned_points := _run.score - floori(_run.distance)
 	_spawn("barrier", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
-	_check(_run.health == 2.75 and _run.combo_tenths == 10 and _run._shoulder_metres == 0.0
+	_check(_run.health == 2.75 and _run.combo_hundredths == 100 and _run._shoulder_metres == 0.0
 		and _run.score - floori(_run.distance) == earned_points, "Un dégât réinitialise le combo et préserve les points acquis")
 	_spawn("ticket", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
-	_check(_run.combo_tenths == 11 and _events.back() == ["ticket", 132], "Le premier bonus après un choc repart de ×1,0")
+	_check(_run.combo_hundredths == 105 and _events.back() == ["ticket", 126], "Le premier bonus après un choc repart de ×1,0")
 	_reset()
-	_check(_run.combo_tenths == 10 and _run.score == 0, "Une nouvelle course repart à ×1,0")
+	_check(_run.combo_hundredths == 100 and _run.score == 0, "Une nouvelle course repart à ×1,0")
+
+
+func _test_lap_combo() -> void:
+	for full_life in [true, false]:
+		_reset()
+		_run._next_wave = INF
+		_run._traffic._next_spawn = INF
+		_run.health = Run.MAX_HEALTH if full_life else Run.MAX_HEALTH - 0.25
+		_run.combo_hundredths = 125
+		_run.road_z = Run.Road.z_for_lap(2) - 0.1
+		_run.world_heading = atan(Run.road_slope(_run.road_z))
+		_run.step(FRAME, 0.0, false)
+		_run.step(FRAME, 0.0, false)
+		var expected_combo := 135 if full_life else 125
+		var expected_points := 338 if full_life else 313
+		_check(_run.lap == 2 and _run.combo_hundredths == expected_combo and _events == [["lap", expected_points]],
+			"La borne rapporte 250 points de base et 0,1 au combo seulement avec tous les cœurs")
 
 
 func _test_shoulder_hazard() -> void:
@@ -348,7 +364,7 @@ func _test_shoulder_hazard() -> void:
 	var barrier: Dictionary = _run.objects.back()
 	_run.objects[0].passed = true
 	_run.step(FRAME, 0.0, false)
-	_check(barrier.get("shoulder", false) and barrier.passed and _events.is_empty() and _run.combo_tenths == 10,
+	_check(barrier.get("shoulder", false) and barrier.passed and _events.is_empty() and _run.combo_hundredths == 100,
 		"Rester sur la chaussée en passant un obstacle d’accotement préserve le combo")
 	_run.lane_x = barrier.lane
 	barrier.z = 0.1
@@ -369,33 +385,33 @@ func _test_shoulder_combo() -> void:
 	_reset()
 	_run._next_wave = INF
 	_run._traffic._next_spawn = INF
-	_run.combo_tenths = 13
+	_run.combo_hundredths = 130
 	_run.lane_x = 1.7
 	_drive_until_distance(6.0)
-	_check(_run.shoulder_contact > 0.0 and _run.combo_tenths == 13, "Six mètres sur l’accotement ne suffisent pas")
+	_check(_run.shoulder_contact > 0.0 and _run.combo_hundredths == 130, "Six mètres sur l’accotement ne suffisent pas")
 
 	_run.lane_x = 0.0
 	_run.world_heading = atan(Run.road_slope(_run.road_z))
 	_drive_until_distance(_run.distance + 12.0)
-	_check(_run.shoulder_contact == 0.0 and _run.combo_tenths == 13, "Les mètres sur la chaussée ne sont pas comptés")
+	_check(_run.shoulder_contact == 0.0 and _run.combo_hundredths == 130, "Les mètres sur la chaussée ne sont pas comptés")
 
 	_run.lane_x = 1.7
 	_run.world_heading = atan(Run.road_slope(_run.road_z))
 	_drive_until_distance(_run.distance + 5.0)
-	_check(_run.combo_tenths == 12 and _run.score == floori(_run.distance),
+	_check(_run.combo_hundredths == 120 and _run.score == floori(_run.distance),
 		"Les mètres d’accotement se cumulent et retirent un dixième sans toucher au score")
 	_drive_until_distance(_run.distance + 33.0)
-	_check(_run.combo_tenths == 10, "Le combo s’arrête à ×1,0 après plusieurs tranches de dix mètres")
+	_check(_run.combo_hundredths == 100, "Le combo s’arrête à ×1,0 après plusieurs tranches de dix mètres")
 
 	_reset()
-	_run.combo_tenths = 12
+	_run.combo_hundredths = 120
 	_run._shoulder_metres = 9.9
 	_run.lane_x = 1.1
 	_run.world_heading = atan(Run.road_slope(_run.road_z)) + 0.22
 	_run.step(FRAME, 0.0, false)
 	_check(_run.shoulder_contact > 0.0 and _run.shoulder_contact < 0.25
 		and _run.rear_wheels.all(func(wheel: Dictionary) -> bool: return wheel.contact == 0.0)
-		and _run.combo_tenths == 11, "Un seul pneu avant qui mord sur l’accotement suffit")
+		and _run.combo_hundredths == 110, "Un seul pneu avant qui mord sur l’accotement suffit")
 
 	_reset()
 	_run.lane_x = 1.7
@@ -403,7 +419,7 @@ func _test_shoulder_combo() -> void:
 	_run.rocket_remaining = 100.0
 	_run._take_off()
 	_drive_until_distance(20.0)
-	_check(_run.jump_height > 0.0 and _run.shoulder_contact == 0.0 and _run.combo_tenths == 11,
+	_check(_run.jump_height > 0.0 and _run.shoulder_contact == 0.0 and _run.combo_hundredths == 110,
 		"Vingt mètres au-dessus de l’accotement ne coûtent aucun dixième")
 
 
@@ -454,10 +470,10 @@ func _test_scene() -> void:
 	arcade.get_node("%Notice").reset_notices()
 	run.objects[1].z = 0.1
 	arcade._physics_process(FRAME)
-	_check(arcade.get_node("%Notice").text == "Bouclier activé · +55 pts"
+	_check(arcade.get_node("%Notice").text == "Bouclier activé · +53 pts"
 		and arcade.get_node("%Effect").text == "Bouclier actif", "Le HUD annonce la protection dès le ramassage")
 	var combo = arcade.get_node("%Combo")
-	_check(combo.get_node("Value").text == "×1,1" and combo._gain_text == "+0,1",
+	_check(combo.get_node("Value").text == "×1,05" and combo._gain_text == "+0,05",
 		"Le ramassage actualise le multiplicateur et affiche le gain")
 	_test_shield_effect(arcade, road, run)
 	arcade.queue_free()
@@ -517,6 +533,7 @@ func _test() -> void:
 	_test_hypnosis()
 	_test_stop_sign()
 	_test_combo()
+	_test_lap_combo()
 	_test_shoulder_hazard()
 	_test_shoulder_combo()
 	await _test_scene()
