@@ -14,13 +14,27 @@ const INSET := Color("#273a4b")
 const FRAME := Color("#d0ced0")
 const COOL := Color("#70f9ff")
 const WARM := Color("#ffcc72")
+const BOSS_BLUE := Color("#4095ff")
+const BOSS_YELLOW := Color("#ffe057")
+const BEACON_PERIOD := 3.6
+const BREAKUP_SECTORS := [1, 4, 2, 5, 3, 0]
+const PANELS_PER_SECTOR := 3
 
 static var _hull: ArrayMesh
 static var _pilot: ArrayMesh
 static var _canopy: Mesh
 static var _lamps: MultiMesh
+static var _hull_sections: Array[ArrayMesh] = []
 
+var is_boss := false
 var _lamp_paint := ShaderMaterial.new()
+var _hull_part: MeshInstance3D
+var _pilot_part: MeshInstance3D
+var _canopy_part: MeshInstance3D
+var _lights := MultiMeshInstance3D.new()
+var _ground_lights: Array[SpotLight3D] = []
+var _sections: Array[MeshInstance3D] = []
+var _lost_sections := 0
 
 
 func _ready() -> void:
@@ -29,33 +43,94 @@ func _ready() -> void:
 		_pilot = _make_pilot()
 		_canopy = _make_canopy()
 		_lamps = _make_lamps()
-	_add_part("Hull", _hull)
-	_add_part("Pilot", _pilot)
-	_add_part("Canopy", _canopy)
+	_hull_part = _add_part("Hull", _hull)
+	_pilot_part = _add_part("Pilot", _pilot)
+	_canopy_part = _add_part("Canopy", _canopy)
 	_lamp_paint.shader = LAMP_SHADER
-	var lights := MultiMeshInstance3D.new()
-	lights.name = "RunningLights"
-	lights.multimesh = _lamps
-	lights.material_override = _lamp_paint
-	lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(lights)
+	_lights.name = "RunningLights"
+	_lights.multimesh = _lamps
+	_lights.material_override = _lamp_paint
+	_lights.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_lights)
+	if is_boss:
+		_make_boss_details()
 
 
 func sample(time: float, reduced_motion: bool, hit: float, power: float) -> void:
 	_lamp_paint.set_shader_parameter("sweep", 0.0 if reduced_motion else fposmod(time * 0.38, 1.0))
 	_lamp_paint.set_shader_parameter("hit", hit * (0.48 if reduced_motion else 1.0))
 	_lamp_paint.set_shader_parameter("power", power)
+	if is_boss:
+		var wave := 0.5 + 0.5 * cos(TAU * time / BEACON_PERIOD)
+		var blue := 0.5 if reduced_motion else smoothstep(0.06, 0.94, wave)
+		var pulses := Vector2(blue, 1.0 - blue)
+		_lamp_paint.set_shader_parameter("beacon_pulse", pulses)
+		for i in _ground_lights.size():
+			_ground_lights[i].light_energy = lerpf(0.28, 5.8, pulses[i]) * power
 
 
-func _add_part(part_name: String, mesh: Mesh) -> void:
+func _make_boss_details() -> void:
+	_lamp_paint.set_shader_parameter("boss_lights", true)
+	for side: float in [1.0, -1.0]:
+		var light := SpotLight3D.new()
+		light.name = "BlueGroundLight" if side > 0.0 else "YellowGroundLight"
+		light.light_color = BOSS_BLUE if side > 0.0 else BOSS_YELLOW
+		light.light_energy = 0.0
+		light.light_specular = 0.15
+		light.spot_range = 42.0
+		light.spot_angle = 53.0
+		light.spot_attenuation = 0.70
+		light.spot_angle_attenuation = 0.85
+		light.position = Vector3(side * 4.7, BELLY, 1.2)
+		light.basis = Basis.looking_at(Vector3(side * 0.24, -1.0, 0.11), Vector3.FORWARD)
+		add_child(light)
+		_ground_lights.append(light)
+
+
+func show_breakup(lost_sections: int) -> void:
+	if lost_sections == _lost_sections:
+		return
+	_lost_sections = lost_sections
+	while _sections.size() < BREAKUP_SECTORS.size():
+		prepare_breakup()
+	_hull_part.visible = lost_sections == 0
+	_lights.visible = lost_sections == 0
+	_pilot_part.visible = lost_sections < _sections.size()
+	_canopy_part.visible = _pilot_part.visible
+	for i in _sections.size():
+		_sections[i].visible = lost_sections > 0 and i >= lost_sections
+
+
+func prepare_breakup() -> void:
+	if _sections.size() < BREAKUP_SECTORS.size():
+		var i := _sections.size()
+		var section := _add_part("HullSection%d" % i, breakup_mesh(i))
+		section.hide()
+		_sections.append(section)
+
+
+static func breakup_mesh(index: int) -> ArrayMesh:
+	while _hull_sections.size() <= index:
+		var sector: int = BREAKUP_SECTORS[_hull_sections.size()]
+		_hull_sections.append(_make_hull(sector * PANELS_PER_SECTOR, PANELS_PER_SECTOR))
+	return _hull_sections[index]
+
+
+static func breakup_center(index: int) -> Vector3:
+	var angle := TAU * (float(BREAKUP_SECTORS[index]) + 0.5) / BREAKUP_SECTORS.size()
+	return Vector3(cos(angle), 0.08, DEPTH_SCALE * sin(angle)) * 5.65
+
+
+func _add_part(part_name: String, mesh: Mesh) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = part_name
 	part.mesh = mesh
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(part)
+	return part
 
 
-static func _make_hull() -> ArrayMesh:
+static func _make_hull(first_panel := 0, panel_count := PANELS) -> ArrayMesh:
 	var alloy := _surface(_paint(0.38, 0.48))
 	var panels := [
 		Vector3(0.0, BELLY, 0), Vector3(2.21, BELLY, 0), Vector3(2.42, -0.72, 0),
@@ -70,12 +145,13 @@ static func _make_hull() -> ArrayMesh:
 	]
 	var colors := [INSET, EDGE, STEEL, EDGE, STEEL, INSET, STEEL, EDGE, FRAME, EDGE, FRAME,
 		EDGE, STEEL, INSET, EDGE, STEEL, INSET, FRAME, STEEL, STEEL, EDGE, FRAME, EDGE, INSET]
-	_lathe(alloy, panels, colors, DEPTH_SCALE, true)
+	var last_panel := first_panel + panel_count
+	_lathe(alloy, panels, colors, DEPTH_SCALE, true, first_panel * 8, last_panel * 8)
 	var pearl := _surface(_paint(0.14, 0.58, 0.28))
 	var vents := _surface(_paint(0.0, 0.73))
 	var ellipsoid := _unit_sphere()
 	var box := BoxMesh.new()
-	for i in PANELS:
+	for i in range(first_panel, last_panel):
 		var angle := TAU * (i + 0.5) / PANELS
 		var radial := Vector3(cos(angle), 0, DEPTH_SCALE * sin(angle))
 		var yaw := PI * 0.5 - angle
@@ -89,6 +165,9 @@ static func _make_hull() -> ArrayMesh:
 		_oval(alloy, ellipsoid, radial * 6.44 - Vector3.UP * 0.44, Vector3(0.91, 0.30, 0.91), EDGE)
 		_oval(pearl, ellipsoid, radial * 6.44 - Vector3.UP * 0.56, Vector3(0.60, 0.11, 0.60), COOL)
 	for outlet: float in [-4.7, 0.0, 4.7]:
+		var panel := PANELS / 2 if outlet < 0.0 else 0
+		if panel < first_panel or panel >= last_panel:
+			continue
 		var center := Vector3(outlet, -0.59, 0.0)
 		_oval(alloy, ellipsoid, center, Vector3(1.70, 0.42, 1.70), FRAME)
 		_oval(vents, ellipsoid, center - Vector3.UP * 0.12, Vector3(1.47, 0.17, 1.47), EDGE)
@@ -175,12 +254,13 @@ static func _make_lamps() -> MultiMesh:
 	return mesh
 
 
-static func _lathe(surface: SurfaceTool, profile: Array, colors: Array, depth: float, plated: bool) -> void:
+static func _lathe(surface: SurfaceTool, profile: Array, colors: Array, depth: float, plated: bool,
+		first_sector := 0, last_sector := SECTORS) -> void:
 	for band in range(profile.size() - 1):
 		var lower: Vector3 = profile[band]
 		var upper: Vector3 = profile[band + 1]
 		var normal := Vector2(upper.y - lower.y, lower.x - upper.x).normalized()
-		for sector in SECTORS:
+		for sector in range(first_sector, last_sector):
 			var from := TAU * sector / SECTORS
 			var to := TAU * (sector + 1) / SECTORS
 			var a := Vector3(cos(from), 0, sin(from))

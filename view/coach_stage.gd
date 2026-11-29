@@ -218,7 +218,7 @@ func render_run(run, showroom := false) -> void:
 		_decorative_paint.set_shader_parameter("opacity", opacity * color_reveal)
 	for lamp in lamps:
 		lamp.light_energy = 0.0 if masked else 4.0 * night * opacity * color_reveal
-	_pose(run, bonus)
+	_pose(run, bonus, not showroom and run.spring_ready)
 	if masked or (not showroom and run.alien_transport_active()):
 		_exhaust.hide()
 	elif model.has("exhausts") or _exhaust.visible:
@@ -233,7 +233,7 @@ func render_run(run, showroom := false) -> void:
 	_frame()
 	rain.sample(camera, run.time, daylight.storm, reduced_motion)
 
-func _pose(run: Run, bonus: String) -> void:
+func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
 	var d: float = run.road_z
 	var angle := atan(Road.road_slope(d))
 	var x: float = Road.road_x(d) + run.lane_x * Road.LANE_WIDTH
@@ -247,7 +247,7 @@ func _pose(run: Run, bonus: String) -> void:
 	if run.hit > 0.0:
 		roll += sin(run.time * 26) * 0.035 * bounce
 	var pitch := 0.032 * sin(run.stop_progress * PI * 1.28) * (1 - float(run.stop_progress))
-	var damped := bonus == "shock_absorber"
+	var damped := bonus == "shock_absorber" and not spring_ready and run.jump_scale != Run.SPRING_JUMP_SCALE
 	var height_scale := 0.66 if damped else 1.0
 	if run.jump_height > 0:
 		up += run.jump_height
@@ -270,7 +270,7 @@ func _pose(run: Run, bonus: String) -> void:
 			up += (front + rear) * 0.5
 			pitch -= atan((front - rear) / 3.1)
 			break
-	if bonus == "spring" and not reduced_motion and run.phase == "driving" and run.jump_height == 0.0:
+	if spring_ready and not reduced_motion and run.phase == "driving" and run.jump_height == 0.0:
 		var cycle := fposmod(run.time * 1.8, 1.0)
 		var hop := sin(PI * cycle)
 		up += 0.24 * hop * hop * bounce

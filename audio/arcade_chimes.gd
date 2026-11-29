@@ -46,6 +46,8 @@ static func build() -> Dictionary:
 			[1152, 548, 0.37, 0.011, 0.22, true], [749, 460, 0.42, 0.018, 0.17, false]]),
 		"alien_boss_crash": _render([[113, 40, 0.71, 0.0, 0.43, true],
 			[504, 293, 0.42, 0.05, 0.16, true], [391, 147, 0.33, 0.18, 0.20, true]]),
+		"alien_boss_explosion": _render([[145, 43, 0.30, 0.0, 0.27, true],
+			[460, 120, 0.17, 0.007, 0.17, true], [793, 235, 0.20, 0.016, 0.08, false]]),
 		"alien_bonus": _render([[227, 752, 0.67, 0.0, 0.21, true],
 			[910, 1420, 0.49, 0.12, 0.12, false]]),
 		"alien_bonus_drop": _render([[752, 227, 0.67, 0.0, 0.21, true],

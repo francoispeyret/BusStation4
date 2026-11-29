@@ -19,7 +19,7 @@ func _initialize() -> void:
 	_test_ride(BOSS_LAP, 960.0, true)
 	_test_overlapping_boss_schedule()
 	if not _failed:
-		print("Alien vérifié : mesa, impacts de ressort, téléportation, chute et transport jusqu’à la borne.")
+		print("Alien vérifié : dix impacts de ressort, téléportation à distance, destruction et transport jusqu’à la borne.")
 	quit(1 if _failed else 0)
 
 
@@ -37,11 +37,13 @@ func _reset(seed_value: int) -> void:
 	_events.clear()
 
 
-func _drive(seconds: float, lane := 0.0) -> void:
+func _drive(seconds: float, lane := 0.0, clear_traffic := false) -> void:
 	for _frame in ceili(seconds / FRAME):
 		if not _run.alien_transport_active():
 			_run.lane_x = lane
 			_run.world_heading = atan(Road.road_slope(_run.road_z))
+		if clear_traffic:
+			_run.traffic.clear()
 		_run.step(FRAME, 0.0, false)
 
 
@@ -56,10 +58,38 @@ func _start_combat() -> void:
 	_run.continue_boss_dialogue()
 
 
+func _wait_for_phase(boss: Alien, expected: Alien.CombatPhase, lane := 0.0, clear_traffic := false) -> bool:
+	for _frame in 600:
+		if boss.combat_phase == expected:
+			return true
+		_drive(FRAME, lane, clear_traffic)
+	_check(false, "La soucoupe atteint la phase %s." % Alien.CombatPhase.find_key(expected))
+	return false
+
+
+func _drive_attack_window(boss: Alien, powered: bool) -> void:
+	var springs := _run.objects.filter(func(object: Dictionary): return object.type == "spring")
+	var ramps := _run.objects.filter(func(object: Dictionary): return object.type == "ramp")
+	var has_aligned_pair: bool = springs.size() == 1 and ramps.size() == 1 \
+		and springs[0].lane == ramps[0].lane and springs[0].z < ramps[0].z
+	_check(has_aligned_pair, "Une paire ressort-tremplin alignée est disponible pendant la phase proche.")
+	if not has_aligned_pair:
+		return
+	var lane: float = ramps[0].lane
+	var previous_health := boss.health
+	for _frame in 360:
+		if boss.combat_phase != Alien.CombatPhase.CLOSE or boss.health < previous_health:
+			break
+		if not powered:
+			_run.spring_ready = false
+		_drive(FRAME, lane, true)
+
+
 func _test_combat() -> void:
 	_begin_intro()
 	_check(_run.lap == BOSS_LAP and _run.biome == "mesa" and _run.phase == "boss_intro"
-		and _run.boss.health == 5, "L’Alien entre à la borne du vingtième tour avec cinq points de vie.")
+		and _run.boss.health == 10 and _run.boss.max_health == 10,
+		"L’Alien entre à la borne du vingtième tour avec dix points de vie.")
 	var sky_height: float = _run.boss.height
 	_drive(Alien.ENTRANCE_SECONDS * 0.5)
 	_check(_run.boss.height < sky_height and _run.boss.height > Alien.FLIGHT_HEIGHT,
@@ -67,37 +97,34 @@ func _test_combat() -> void:
 	_start_combat()
 	_check(_run.phase == "driving" and _events.count("alien_boss_started") == 1 and _run.biome_for_lap(BOSS_LAP + 8) == "mesa",
 		"La confirmation lance le combat dans un mesa continu.")
-	var boss := _run.boss
-	var ramps := _run.objects.filter(func(object: Dictionary): return object.type == "ramp")
-	_check(ramps.size() >= 3 and absf(ramps[1].z - ramps[0].z - Alien.RAMP_SPACING / 3.0) < 0.01,
-		"Les tremplins reprennent l’espacement moyen divisé par trois.")
-	boss._next_attack = INF
-	_drive(6.5)
-	_check(_events.count("spring") == 1 and _events.count("spring_jump") == 1 and boss.health == 4 and boss.invulnerability == 0.0,
-		"Le ressort et le premier vrai tremplin frappent une fois, sans protection temporaire.")
-	_run.objects.clear()
-	boss._next_ramp_z = INF
-	boss._next_spring_z = INF
-	_run._clear_active_bonus()
-	_drive(0.75)
-	_run._add_object(0.0, 0.35, "ramp")
-	_drive(1.3)
-	_check(_events.count("jump") == 1 and boss.health == 4, "Un tremplin ordinaire ne touche pas la soucoupe.")
-	_run.road_z = Road.z_for_lap(BOSS_LAP + 1) - 0.08
-	_drive(FRAME)
-	_check(_run.lap == BOSS_LAP + 1 and _run.biome == "mesa" and _run.biome_for_lap(BOSS_LAP + 1) == "mesa",
+	var boss := _run.boss as Alien
+	_drive_attack_window(boss, true)
+	_check(_events.count("spring") == 1 and _events.count("spring_jump") == 1 and boss.health == 9
+		and not _run.spring_ready, "Le premier saut renforcé consomme sa charge et retire un point de vie.")
+	if not _wait_for_phase(boss, Alien.CombatPhase.ATTACKING, 0.0, true) \
+			or not _wait_for_phase(boss, Alien.CombatPhase.CLOSE, 0.0, true):
+		return
+	_drive_attack_window(boss, false)
+	_check(_events.count("jump") == 1 and boss.health == 9, "Un tremplin ordinaire ne touche pas la soucoupe.")
+	for strike in range(2, 11):
+		if not _wait_for_phase(boss, Alien.CombatPhase.ATTACKING, 0.0, true) \
+				or not _wait_for_phase(boss, Alien.CombatPhase.CLOSE, 0.0, true):
+			return
+		_drive_attack_window(boss, true)
+		_check(boss.health == 10 - strike and not _run.spring_ready,
+			"La paire de la phase proche permet de retirer un point de vie (%d)." % strike)
+	_check(_run.lap > BOSS_LAP and _run.biome == "mesa" and _run.biome_for_lap(BOSS_LAP + 1) == "mesa",
 		"La prochaine borne prolonge le mesa pendant le combat.")
-	_run._activate_road_bonus("spring")
-	for strike in range(2, 6):
-		_run._add_object(0.0, 0.35, "ramp")
-		_drive(1.95 if strike < 5 else 0.85)
-		_check(boss.health == 5 - strike and boss.invulnerability == 0.0,
-			"Chaque nouveau saut au ressort peut retirer immédiatement un point de vie (%d)." % strike)
-	_check(_run.phase == "boss_outro" and _events.count("alien_boss_hit") == 5 and _events.count("boss_defeated") == 1,
-		"Le cinquième choc ouvre la chute de la soucoupe.")
+	_check(_run.phase == "boss_outro" and _events.count("alien_boss_hit") == 10 and _events.count("boss_defeated") == 1,
+		"Le dixième choc ouvre la chute de la soucoupe.")
 	_drive(Alien.TOUCHDOWN_AT + FRAME)
-	_check(is_equal_approx(boss.roll, -PI * 0.5) and _events.count("alien_boss_crash") == 1,
+	_check(is_equal_approx(boss.roll, -PI * 0.5) and _events.count("alien_boss_crash") == 1
+		and boss.breakup_poses.is_empty(),
 		"La soucoupe touche le sol sur la tranche.")
+	for index in Alien.BREAKUP_TIMES.size():
+		_drive(Alien.BREAKUP_TIMES[index] - _run._phase_time + FRAME)
+		_check(_events.count("alien_boss_explosion") == index + 1 and boss.breakup_poses.size() == index + 1,
+			"L’explosion %d se produit pendant le roulement." % (index + 1))
 	_drive(Alien.OUTRO_SECONDS)
 	_check(_run.boss == null and _run.phase == "driving" and boss.lane < -10.0 and _events.count("alien_boss_finished") == 1,
 		"La soucoupe quitte la route par la gauche et la course reprend.")
@@ -108,22 +135,28 @@ func _test_beams() -> void:
 	for seed_value in 12:
 		_begin_intro(seed_value)
 		_start_combat()
-		_run.objects.clear()
-		_run.boss._next_ramp_z = INF
-		_run.boss._next_spring_z = INF
-		_run.boss._next_attack = _run.time
-		_run.speed = 70.0
-		_drive(FRAME, 0.25)
-		var beams: Array[Dictionary] = _run.boss.beams
+		var boss := _run.boss as Alien
+		if not _wait_for_phase(boss, Alien.CombatPhase.RETREATING, 0.25) \
+				or not _wait_for_phase(boss, Alien.CombatPhase.ATTACKING, 0.25):
+			return
+		var beams := boss.beams
 		sizes[beams.size()] = true
-		_check(beams.size() in [1, 2, 3] and absf(beams[0].lane - 0.25) < 0.01 and _run.traffic.is_empty(),
-			"Le premier faisceau cible la voie du bus avant l’apparition des véhicules.")
+		_check(beams.size() in [1, 2, 3] and absf(beams[0].lane - 0.25) < 0.01
+			and boss.z >= Alien.ATTACK_DISTANCE - 2.0 and _run.traffic.is_empty(),
+			"La soucoupe s’éloigne avant de cibler la voie du bus.")
+		if beams.is_empty():
+			return
 		var count := beams.size()
-		_drive(Alien.BEAM_TELEPORT_AT + FRAME, beams[0].lane)
-		_check(_run.traffic.size() == count and beams.all(func(beam: Dictionary): return beam.teleported),
-			"Chaque faisceau matérialise un véhicule de circulation au sol.")
-		_drive(1.25, beams[0].lane)
+		var aim: float = beams[0].lane
+		_drive(Alien.BEAM_TELEPORT_AT + FRAME, aim)
+		_check(_run.traffic.size() == count and _run.traffic.all(func(vehicle: Dictionary): return vehicle.z > 50.0),
+			"Chaque faisceau matérialise un véhicule à plus de 50 mètres du bus.")
+		_drive(1.0, aim)
+		_check(_run.health == Run.MAX_HEALTH, "Le joueur a le temps de quitter la voie ciblée.")
+		_drive(3.0, aim)
 		_check(_run.health < Run.MAX_HEALTH, "Rouler dans la cible cause un véritable choc de circulation.")
+		_check(boss.combat_phase == Alien.CombatPhase.CLOSE and absf(boss.z - Alien.FLIGHT_DISTANCE) < 1.0,
+			"Après l’attaque, la soucoupe revient à portée du saut.")
 	_check(sizes.size() == 3, "Le nombre de faisceaux varie entre un, deux et trois.")
 
 

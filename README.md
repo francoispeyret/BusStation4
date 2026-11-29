@@ -29,6 +29,8 @@ Le **combo** commence à **×1,0**. Chaque obstacle esquivé et chaque bonus ré
 
 Chaque emplacement aléatoire tire un bonus parmi les types disponibles. Le turbo et le ticket de départ sont garantis. Les objets placés par les boss suivent leur scénario.
 
+Le ressort se conserve sans limite de distance et se consomme au décollage sur le prochain tremplin. Il double la hauteur, la portée et les points du saut. Vous pouvez garder un ressort en réserve pendant que d’autres bonus sont actifs.
+
 | Bonus | Avant la victoire contre le taxi | Après la victoire | Délai après ramassage |
 | --- | ---: | ---: | ---: |
 | Turbo | 25,26 % | 24 % | 160 m |

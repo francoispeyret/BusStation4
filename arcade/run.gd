@@ -70,7 +70,7 @@ const LOOT_COOLDOWN_OVERRIDES := {
 }
 # La prise peut avoir lieu quelques mètres avant ou après la position de l’objet.
 const LOOT_CONTACT_MARGIN := 6.0
-const BONUS_METRES := {"spring": 300.0, "shock_absorber": 300.0, "ghost": 200.0}
+const BONUS_METRES := {"shock_absorber": 300.0, "ghost": 200.0}
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
 const PERIODS := ["Matin", "Journée", "Fin de journée", "Nuit"]
 const IMPACT_DURATIONS := {
@@ -142,6 +142,7 @@ var boost := 0.0
 var rocket_remaining := 0.0
 var rocket_grace := 0.0
 var shield_active := false
+var spring_ready := false
 var active_bonus := ""
 var bonus_remaining := 0.0
 var hypnosis_distance_remaining: float:
@@ -281,6 +282,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
 	shield_active = false
+	spring_ready = false
 	_shield_pickups_unlocked = false
 	_clear_active_bonus()
 	bumper_health = 0.0
@@ -1344,6 +1346,9 @@ func _begin_alien_transport() -> void:
 
 
 func _activate_road_bonus(kind: String) -> void:
+	if kind == "spring":
+		spring_ready = true
+		return
 	_clear_active_bonus()
 	boost = 0.0
 	rocket_remaining = 0.0
@@ -1397,13 +1402,13 @@ func _consume_shield() -> bool:
 
 
 func _take_off() -> void:
-	var has_spring := active_bonus == "spring"
-	var has_shock_absorber := active_bonus == "shock_absorber"
+	var has_spring := spring_ready
+	spring_ready = false
 	if has_spring:
 		_jump_scale = SPRING_JUMP_SCALE
-	elif has_shock_absorber:
+	elif active_bonus == "shock_absorber":
 		_jump_scale = SHOCK_JUMP_SCALE
-	_jump_long = not has_shock_absorber and speed >= 72.0
+	_jump_long = _jump_scale != SHOCK_JUMP_SCALE and speed >= 72.0
 	var momentum := clampf((speed - 30.0) / 115.0, 0.0, 1.0)
 	_jump_rate = 1.0 / ((0.60 + 0.68 * momentum) * _jump_scale)
 	_jump_peak = (1.75 + 2.9 * momentum) * _jump_scale

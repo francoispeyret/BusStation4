@@ -27,7 +27,7 @@ const MESSAGES := {
 	"radar_clear": "Radar · Vitesse respectée", "speeding": "Radar · Excès de vitesse",
 	"rockfall": "Éboulis · −½ cœur",
 	"hypnosis": "Hypnose · Commandes inversées", "stop_sign": "STOP · Arrêt en 2 s",
-	"spring": "Ressort activé", "spring_jump": "Saut avec ressort !",
+	"spring": "Ressort prêt", "spring_jump": "Saut avec ressort !",
 	"shock_absorber": "Amortisseur activé",
 	"snowflake": "Chasse-neige · %d m dégagés" % roundi(Run.SNOWPLOW_METRES),
 	"ghost": "Fantôme activé", "bumper": "Pare-choc équipé · +1 cœur de protection",
@@ -36,7 +36,7 @@ const MESSAGES := {
 	"boss_player_hit": "Hot-dog · −¼ cœur",
 	"boss_defeated": "Boss vaincu !",
 }
-const BONUS_NAMES := {"spring": "Ressort", "shock_absorber": "Amortisseur", "ghost": "Fantôme"}
+const BONUS_NAMES := {"shock_absorber": "Amortisseur", "ghost": "Fantôme"}
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
 
 var run := Run.new()
@@ -478,6 +478,8 @@ func _refresh_hud(state, dt: float) -> void:
 		status = "Accotement"
 	elif state.shield_active and state.phase == "driving":
 		status = "Bouclier actif"
+	if screen == Screen.DRIVING and state.phase == "driving" and state.spring_ready and not alien_transport:
+		status = MESSAGES.spring if status.is_empty() else "%s · %s" % [status, MESSAGES.spring]
 	%Effect.text = status
 	%Effect.visible = not status.is_empty() and not (%NoticePanel.visible and %Notice.text == status)
 

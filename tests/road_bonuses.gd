@@ -110,6 +110,7 @@ func _measure_jump(run: Run) -> Dictionary:
 	_place(run, "ramp", 0.0, run.lane_x)
 	const STEP := 1.0 / 240.0
 	run.step(STEP, 0.0, false)
+	var spring_ready_at_takeoff := run.spring_ready
 	var takeoff := run.distance
 	var peak := run.jump_height
 	for frame in 900:
@@ -118,7 +119,8 @@ func _measure_jump(run: Run) -> Dictionary:
 		run.step(STEP, 0.0, false)
 		peak = maxf(peak, run.jump_height)
 	run.event_happened.disconnect(record)
-	return {"peak": peak, "distance": run.distance - takeoff, "event": events.front() if events else []}
+	return {"peak": peak, "distance": run.distance - takeoff, "event": events.front() if events else [],
+		"spring_ready_at_takeoff": spring_ready_at_takeoff}
 
 
 func _verify_expiry(run: Run, length: float) -> void:
@@ -138,33 +140,37 @@ func _test_flight() -> void:
 	var normal := _measure_jump(_quiet_run())
 	var run := _quiet_run()
 	_collect(run, "bumper")
-	run.boost = 4.2
-	run.rocket_remaining = 70.0
-	run.rocket_grace = 1.5
-	run.shield_active = true
-	run.slip = 1.0
+	_collect(run, "shield")
 	_collect(run, "spring")
-	_check(run.active_bonus == "spring" and run.bonus_remaining == 300.0 and run.bumper_health == 1.0
-		and run.boost == 0.0 and run.rocket_remaining == 0.0 and run.rocket_grace == 0.0
-		and not run.shield_active and run.slip == 0.0, "Le ressort remplace les effets temporaires et conserve le pare-choc")
-	var spring := _measure_jump(run)
-	_check(absf(spring.peak - 2.0 * normal.peak) < 0.01 and absf(spring.distance - 2.0 * normal.distance) < 0.2
-		and normal.event == ["jump", 110] and spring.event == ["spring_jump", 220],
-		"Le ressort double la hauteur, la distance et les points du saut")
+	_check(run.spring_ready and run.active_bonus.is_empty() and run.shield_active and run.bumper_health == 1.0,
+		"Le ressort se charge sans annuler le bouclier ni le pare-choc")
+	var armed_at := run.distance
+	for frame in 150:
+		run.step(0.2, 0.0, false)
+	_check(run.distance > armed_at + 500.0 and run.spring_ready, "Le ressort reste chargé au-delà de 500 m")
+	_collect(run, "spring")
 	_collect(run, "shock_absorber")
-	_check(run.active_bonus == "shock_absorber" and run.bonus_remaining == 300.0, "L’amortisseur remplace le ressort")
+	_check(run.spring_ready and run.active_bonus == "shock_absorber" and run.bonus_remaining == 300.0,
+		"L’amortisseur et le ressort peuvent être actifs simultanément")
 	_collect(run, "pothole")
 	_check(run.health == 3.0 and run.bumper_health == 1.0 and not run.flat, "L’amortisseur ignore les nids-de-poule")
+	var spring := _measure_jump(run)
+	_check(absf(spring.peak - 2.0 * normal.peak) < 0.01 and absf(spring.distance - 2.0 * normal.distance) < 0.2
+		and normal.event == ["jump", 110] and spring.event == ["spring_jump", 220] and not spring.spring_ready_at_takeoff,
+		"Le ressort se consomme au décollage et double la hauteur, la distance et les points du saut")
 	var damped := _measure_jump(run)
-	_check(absf(damped.peak - 0.25 * normal.peak) < 0.02 and damped.distance < 0.3 * normal.distance,
-		"L’amortisseur réduit le saut à un rebond très court")
-	for kind in ["spring", "shock_absorber"]:
-		_collect(run, kind)
-		_verify_expiry(run, 300.0)
+	_check(absf(damped.peak - 0.25 * normal.peak) < 0.02 and damped.distance < 0.3 * normal.distance
+		and damped.event == ["jump", 110], "Le ressort ne se cumule pas et l’amortisseur réduit le saut suivant")
+	_collect(run, "shock_absorber")
+	_verify_expiry(run, 300.0)
+	_collect(run, "spring")
+	run.start(27)
+	_check(not run.spring_ready, "Une nouvelle course réinitialise le ressort")
 
 
 func _test_ghost() -> void:
 	var run := _quiet_run()
+	_collect(run, "spring")
 	_collect(run, "ghost")
 	_check(run.active_bonus == "ghost" and run.bonus_remaining == 200.0, "Le fantôme s’active pour 200 m")
 	_place(run, "ramp", 0.0)
@@ -174,9 +180,9 @@ func _test_ghost() -> void:
 	var bus := run._traffic.add_vehicle("bus", -1, 0.0, 2.0)
 	var bonus := run.score - floori(run.distance)
 	run.step(FRAME, 0.0, false)
-	_check(run.health == 3.0 and run.jump_height == 0.0 and run.bumper_health == 0.0 and not car.has("impact")
+	_check(run.health == 3.0 and run.jump_height == 0.0 and run.spring_ready and run.bumper_health == 0.0 and not car.has("impact")
 		and not bus.has("impact") and run.score - floori(run.distance) == bonus,
-		"Le fantôme traverse les tremplins, obstacles, véhicules et objets à ramasser")
+		"Le fantôme traverse les tremplins, obstacles, véhicules et objets à ramasser en conservant le ressort")
 	run = _quiet_run()
 	_collect(run, "ghost")
 	_verify_expiry(run, 200.0)
@@ -192,8 +198,8 @@ func _test_snowplow() -> void:
 	var outside := _place(run, "barrier", 152.0)
 	var car := run._traffic.add_vehicle("car", -1, 1.0, 33.0)
 	_collect(run, "snowflake")
-	_check(run.active_bonus.is_empty() and is_equal_approx(run.snowplow.end_z - run.snowplow.z, 150.0)
-		and is_equal_approx(run.snowplow.duration, 3.0), "Le flocon annule le ressort et dégage 150 m à 180 km/h")
+	_check(run.spring_ready and run.active_bonus.is_empty() and is_equal_approx(run.snowplow.end_z - run.snowplow.z, 150.0)
+		and is_equal_approx(run.snowplow.duration, 3.0), "Le flocon conserve le ressort et dégage 150 m à 180 km/h")
 	_check(not cone in run.objects and not ramp in run.objects and outside in run.objects and not car in run.traffic
 		and run.snowplow.objects.size() == 2 and run.snowplow.traffic.size() == 1,
 		"Le chasse-neige retire les objets et véhicules de la distance annoncée")
@@ -251,7 +257,7 @@ func _test_scene() -> void:
 	scene._refresh_hud(run, 0.0)
 	_check(scene.get_node("%Life").custom_minimum_size.x == 148.0 and "Pare-choc" in scene.get_node("%Life").tooltip_text,
 		"Le pare-choc est affiché à côté des trois cœurs")
-	_check(scene.get_node("%Effect").text == "Ressort · 300 m", "Les mètres restants sont affichés dans le HUD")
+	_check(scene.get_node("%Effect").text == "Ressort prêt", "Le HUD indique la charge du ressort")
 	var barrier := _place(run, "barrier", 12.0)
 	_collect(run, "snowflake")
 	road.render_run(run)

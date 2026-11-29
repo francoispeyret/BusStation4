@@ -1,5 +1,7 @@
 extends "res://arcade/bosses/encounter.gd"
 
+enum CombatPhase { CLOSE, RETREATING, ATTACKING, RETURNING }
+
 const Road := preload("res://arcade/road.gd")
 const BIOME := "mesa"
 const DIAMETER := 5.0 * Road.LANE_WIDTH
@@ -9,32 +11,43 @@ const FLIGHT_HEIGHT := 7.0
 const COACH_ROOF := 2.9
 const FLIGHT_DISTANCE := 8.9
 const ENTRANCE_SECONDS := 6.0
-const ATTACK_INTERVAL := 6.0
+const RETREAT_SECONDS := 1.6
+const RETURN_SECONDS := 1.9
+const ATTACK_DISTANCE := 80.0
+const ATTACK_HEIGHT := 10.0
 const BEAM_TELEPORT_AT := 1.05
 const BEAM_SECONDS := 1.65
+const SPRING_LEAD := 32.0
+const RAMP_LEAD := 49.0
+const RAMP_CLEARANCE := 22.0
+const PHASE_INSTRUCTIONS := {
+	CombatPhase.CLOSE: "Ressort, puis tremplin",
+	CombatPhase.RETREATING: "L’Alien s’éloigne",
+	CombatPhase.ATTACKING: "Évite les véhicules",
+	CombatPhase.RETURNING: "Prépare ton saut",
+}
 const TOUCHDOWN_AT := 1.6
 const OUTRO_SECONDS := 5.2
+const BREAKUP_TIMES := [1.78, 2.13, 2.52, 2.97, 3.43, 3.91]
 const MARK_LANES := [0.0, 1.0, 0.0, -1.0]
-# Espacements moyens en course tardive, zones de dégagement des arrêts comprises.
-const SPRING_SPACING := 810.0
-const RAMP_SPACING := 185.0
-const ITEM_FREQUENCY := 3.0
 
 var height := 29.0
 var roll := 0.0
 var yaw := 0.0
 var pitch := 0.0
 var beams: Array[Dictionary] = []
+var combat_phase := CombatPhase.CLOSE
+# Chaque origine contient la voie, la hauteur et le Z absolu du vaisseau au moment de l’explosion.
+var breakup_poses: Array[Transform3D] = []
 
 var _attack_rng := RandomNumberGenerator.new()
-var _next_attack := 0.0
-var _attack_started_at := 0.0
-var _first_spring_z := 0.0
-var _next_spring_z := 0.0
-var _next_ramp_z := 0.0
-var _spring_set := 0
-var _ramp_set := 0
-var _combat_started_at := 0.0
+var _phase_started_at := 0.0
+var _close_until_z := 0.0
+var _close_lane := 0.0
+var _retreat_from := Vector2.ZERO
+var _attack_z := 0.0
+var _return_from_z := 0.0
+var _pass_index := 0
 var _hit_this_jump := false
 var _outro_elapsed := 0.0
 var _outro_start := Vector3.ZERO
@@ -46,8 +59,8 @@ func _init() -> void:
 	speaker = "Alien"
 	dialogue = "C'est toi qui a lancé un chasse-neige dans l'espace ? Pff, Ton mode de transport est dépassé !\nTu vas voir de quoi mon vaisseau spatial est capable !"
 	biome = BIOME
-	instruction = "Ressort, puis tremplin"
-	max_health = 5
+	instruction = PHASE_INSTRUCTIONS[CombatPhase.CLOSE]
+	max_health = 10
 	entrance_progress = 0.0
 	entrance_seconds = ENTRANCE_SECONDS
 	outro_seconds = OUTRO_SECONDS
@@ -67,25 +80,69 @@ func advance_entrance(run, previous: float, elapsed: float) -> void:
 
 
 func begin_combat(run) -> void:
-	_combat_started_at = run.time
-	_next_attack = run.time + 5.7
-	_first_spring_z = run.road_z + 32.0
-	_next_spring_z = _first_spring_z
-	_next_ramp_z = run.road_z + 49.0
+	_begin_close_pass(run)
 
 
 func advance(run, _dt: float) -> void:
-	var elapsed: float = run.time - _combat_started_at
-	z = FLIGHT_DISTANCE + 0.56 * sin(elapsed * 0.74)
-	height = FLIGHT_HEIGHT + 0.17 * sin(elapsed * 1.36)
+	_advance_combat_phase(run)
 	if run.jump_height == 0.0:
 		_hit_this_jump = false
-	if not _hit_this_jump and run.jump_scale == run.SPRING_JUMP_SCALE and _touches_coach(run):
+	if combat_phase == CombatPhase.CLOSE and not _hit_this_jump \
+			and run.jump_scale == run.SPRING_JUMP_SCALE and _touches_coach(run):
 		_hit_this_jump = true
 		_take_hit(run, 0.0)
 		run._event("alien_boss_hit")
-	if active and run.health > 0.0:
-		_advance_beams(run)
+
+
+func _advance_combat_phase(run) -> void:
+	var age: float = run.time - _phase_started_at
+	match combat_phase:
+		CombatPhase.CLOSE:
+			z = FLIGHT_DISTANCE + 0.56 * sin(age * 0.74)
+			height = FLIGHT_HEIGHT + 0.17 * sin(age * 1.36)
+			if run.road_z >= _close_until_z:
+				_retreat_from = Vector2(z, height)
+				_set_combat_phase(CombatPhase.RETREATING, run.time)
+		CombatPhase.RETREATING:
+			var progress := smoothstep(0.0, RETREAT_SECONDS, age)
+			lane = lerpf(_close_lane, 0.0, progress)
+			z = lerpf(_retreat_from.x, ATTACK_DISTANCE, progress)
+			height = lerpf(_retreat_from.y, ATTACK_HEIGHT, progress)
+			if age >= RETREAT_SECONDS:
+				_attack_z = run.road_z + z
+				_set_combat_phase(CombatPhase.ATTACKING, run.time)
+				_open_beams(run)
+		CombatPhase.ATTACKING:
+			z = _attack_z - run.road_z
+			if age >= BEAM_SECONDS:
+				stop_attacks()
+				_return_from_z = z
+				_pass_index += 1
+				_close_lane = MARK_LANES[_pass_index % MARK_LANES.size()]
+				_set_combat_phase(CombatPhase.RETURNING, run.time)
+			else:
+				_advance_beams(run, age)
+		CombatPhase.RETURNING:
+			var progress := smoothstep(0.0, RETURN_SECONDS, age)
+			lane = lerpf(0.0, _close_lane, progress)
+			z = lerpf(_return_from_z, FLIGHT_DISTANCE, progress)
+			height = lerpf(ATTACK_HEIGHT, FLIGHT_HEIGHT, progress)
+			if age >= RETURN_SECONDS:
+				_begin_close_pass(run)
+
+
+func _set_combat_phase(next_phase: CombatPhase, now: float) -> void:
+	combat_phase = next_phase
+	_phase_started_at = now
+	instruction = PHASE_INSTRUCTIONS[next_phase]
+
+
+func _begin_close_pass(run) -> void:
+	_set_combat_phase(CombatPhase.CLOSE, run.time)
+	# Le passage dure jusqu’au tremplin, même si le joueur roule lentement.
+	run._add_object(_close_lane, SPRING_LEAD, "spring")
+	run._add_object(_close_lane, RAMP_LEAD, "ramp")
+	_close_until_z = run.road_z + RAMP_LEAD + RAMP_CLEARANCE
 
 
 func _touches_coach(run) -> bool:
@@ -100,35 +157,7 @@ func _touches_coach(run) -> bool:
 		+ pow(depth / (HALF_DEPTH + run.BUS_HALF_LENGTH), 2.0) <= 1.0
 
 
-func fill_road(run) -> void:
-	if run.phase != "driving":
-		return
-	var spring_interval := SPRING_SPACING / ITEM_FREQUENCY
-	while _next_spring_z - run.road_z < 210.0:
-		var spring_lane: float = MARK_LANES[_spring_set % MARK_LANES.size()]
-		run._add_object(spring_lane, _next_spring_z - run.road_z, "spring")
-		_next_spring_z += spring_interval
-		_spring_set += 1
-	while _next_ramp_z - run.road_z < 210.0:
-		var spring_set := floori((_next_ramp_z - _first_spring_z) / spring_interval)
-		var ramp_lane: float = MARK_LANES[spring_set % MARK_LANES.size()]
-		run._add_object(ramp_lane, _next_ramp_z - run.road_z, "ramp")
-		var spread := 20.0 * sin(_ramp_set * 2.4)
-		_next_ramp_z += (RAMP_SPACING + spread) / ITEM_FREQUENCY
-		_ramp_set += 1
-
-
-func _advance_beams(run) -> void:
-	if beams.is_empty():
-		if run.time >= _next_attack:
-			_open_beams(run)
-		return
-	var age: float = run.time - _attack_started_at
-	if age >= BEAM_SECONDS:
-		beams.clear()
-		attack_warning = 0.0
-		attack_target_lanes.clear()
-		return
+func _advance_beams(run, age: float) -> void:
 	attack_warning = maxf(0.0, BEAM_TELEPORT_AT - age)
 	var strength := smoothstep(0.0, 0.30, age) * (1.0 - smoothstep(BEAM_TELEPORT_AT + 0.08, BEAM_SECONDS, age))
 	for beam in beams:
@@ -144,16 +173,13 @@ func _open_beams(run) -> void:
 	target_lane = clampf(run.lane_x, -1.38, 1.38)
 	var side := -signf(target_lane) if absf(target_lane) > 0.42 else (-1.0 if _attack_rng.randf() < 0.5 else 1.0)
 	var count := _attack_rng.randi_range(1, 3)
-	var ahead := 19.0 + float(run.speed) / 3.6 * BEAM_TELEPORT_AT
 	for index in count:
 		var aim := target_lane + index * 0.90 * side
-		var distance := ahead + index * 2.6
+		var distance := z + index * 2.6
 		var kind := "bus" if index == 0 and _attack_rng.randf() < 0.18 else "car"
 		beams.append({"lane": aim, "z": distance, "absolute_z": run.road_z + distance,
 			"strength": 0.0, "teleported": false, "vehicle": kind})
 		attack_target_lanes.append(aim)
-	_attack_started_at = run.time
-	_next_attack = run.time + ATTACK_INTERVAL
 	attack_warning = BEAM_TELEPORT_AT
 	run._event("alien_boss_beam")
 
@@ -170,23 +196,35 @@ func begin_outro(run) -> void:
 
 func advance_outro(run, elapsed: float) -> void:
 	super.advance_outro(run, elapsed)
+	if _outro_elapsed < TOUCHDOWN_AT and elapsed >= TOUCHDOWN_AT:
+		run._event("alien_boss_crash")
+	while breakup_poses.size() < BREAKUP_TIMES.size():
+		var burst_at: float = BREAKUP_TIMES[breakup_poses.size()]
+		if elapsed < burst_at:
+			break
+		_set_outro_pose(run.road_z, burst_at)
+		breakup_poses.append(Transform3D(Basis.from_euler(Vector3(pitch, yaw, roll)),
+			Vector3(lane, height, run.road_z + z)))
+		run._event("alien_boss_explosion")
+	_set_outro_pose(run.road_z, elapsed)
+	_outro_elapsed = elapsed
+
+
+func _set_outro_pose(road_z: float, elapsed: float) -> void:
 	if elapsed < TOUCHDOWN_AT:
 		var turn := smoothstep(0.0, TOUCHDOWN_AT, elapsed)
 		roll = -PI * 0.5 * turn
 		lane = _outro_start.x - 0.58 * turn
 		height = maxf(lerpf(_outro_start.y, DIAMETER * 0.5, turn) + 5.8 * sin(PI * turn),
 			0.1 + DIAMETER * 0.5 * sin(-roll))
-		z = _outro_start.z - run.road_z + 5.0 * turn
-	else:
-		var rolling := (elapsed - TOUCHDOWN_AT) / (outro_seconds - TOUCHDOWN_AT)
-		var swing := sin(TAU * 2.1 * rolling) * sin(PI * rolling)
-		var escape := smoothstep(0.34, 1.0, rolling)
-		lane = _outro_start.x - 0.58 + 0.76 * swing - 14.0 * escape
-		z = _outro_start.z - run.road_z + 5.0 + 28.0 * rolling
-		yaw = 0.35 * swing + 1.15 * escape
-		roll = -PI * 0.5
-		pitch = -2.8 * rolling - 4.1 * escape
-		height = DIAMETER * 0.5 + 0.12 * absf(sin(pitch))
-		if _outro_elapsed < TOUCHDOWN_AT:
-			run._event("alien_boss_crash")
-	_outro_elapsed = elapsed
+		z = _outro_start.z - road_z + 5.0 * turn
+		return
+	var rolling := (elapsed - TOUCHDOWN_AT) / (outro_seconds - TOUCHDOWN_AT)
+	var swing := sin(TAU * 2.1 * rolling) * sin(PI * rolling)
+	var escape := smoothstep(0.34, 1.0, rolling)
+	lane = _outro_start.x - 0.58 + 0.76 * swing - 14.0 * escape
+	z = _outro_start.z - road_z + 5.0 + 28.0 * rolling
+	yaw = 0.35 * swing + 1.15 * escape
+	roll = -PI * 0.5
+	pitch = -2.8 * rolling - 4.1 * escape
+	height = DIAMETER * 0.5 + 0.12 * absf(sin(pitch))
