@@ -6,6 +6,7 @@ const Biomes = preload("res://view/biomes/terrain.gd")
 const Models = preload("res://view/arcade_meshes.res")
 const Audio = preload("res://audio/arcade_audio.gd")
 const Store := preload("res://ui/cabinet_store.gd")
+const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const SOUND_ON := preload("res://ui/icons/sound-on.svg")
 const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
 enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED }
@@ -45,6 +46,7 @@ var storage_dir := "user://"
 var fleet: Array = Models.get_meta("fleet")
 var saved := false
 var benchmark := Bench.new()
+var gamepad_ui := GamepadUI.new()
 var benchmark_origin := Screen.HOME
 var bench_audio: Audio
 var last_report := {}
@@ -53,6 +55,7 @@ var _preview_coach := ""
 var _race_coach := ""
 var _garage_reveal := false
 var _boss_debug_from_credits := false
+var _score_summary := ""
 
 func _ready() -> void:
 	get_window().min_size = Vector2i(660, 384)
@@ -84,9 +87,13 @@ func _ready() -> void:
 	%BossDebugSelect.pressed.connect(_open_boss_debug)
 	%BossDebugDialog.confirmed.connect(_close_boss_debug, CONNECT_DEFERRED)
 	%BossDebugDialog.canceled.connect(_close_boss_debug, CONNECT_DEFERRED)
+	add_child(gamepad_ui)
+	gamepad_ui.mode_changed.connect(_on_input_mode_changed)
+	gamepad_ui.initials_editing_changed.connect(_on_initials_editing_changed)
 	for dialog: Window in [%CreditsDialog, %BossDebugDialog, %BenchmarkDialog, %UpdateDialog,
 			%CabinetOptions.get_node("Settings"), %CabinetOptions.get_node("Scores")]:
 		dialog.visibility_changed.connect(func(): %DialogShade.visible = _dialog_open())
+		gamepad_ui.watch_dialog(dialog)
 	%Quit.pressed.connect(get_tree().quit)
 	_home()
 	var start_preview: SubViewport = $Road.prepare_start_materials()
@@ -152,6 +159,7 @@ func _update_garage_action() -> void:
 	%Summary.text = reason
 	if locked and had_focus:
 		%Next.grab_focus()
+	_update_gamepad_focus_links()
 
 func _next_coach_reveal() -> String:
 	for reward: Dictionary in BOSS_REWARDS.values():
@@ -253,9 +261,18 @@ func _on_focus_lost() -> void:
 		_pause()
 
 func _input(event: InputEvent) -> void:
-	if not event.is_action_pressed("toggle_pause") or _dialog_open():
+	if _dialog_open():
+		return
+	if %Signing.is_visible_in_tree() and gamepad_ui.handle_initials(event, %Initials, %SaveScore):
+		get_viewport().set_input_as_handled()
+		return
+	var pause_requested := event.is_action_pressed("toggle_pause")
+	var gamepad_back := event is InputEventJoypadButton and event.is_action_pressed("ui_cancel")
+	if not (pause_requested or gamepad_back):
 		return
 	if screen in [Screen.DRIVING, Screen.BENCHMARK]:
+		if not pause_requested:
+			return
 		if screen == Screen.DRIVING and run.phase == "boss_dialogue" \
 				and event is InputEventKey and event.keycode == KEY_SPACE:
 			return
@@ -264,6 +281,8 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.keycode == KEY_SPACE:
 			return
 		_on_primary()
+	elif screen == Screen.RESULTS and gamepad_back:
+		_home()
 	else:
 		return
 	get_viewport().set_input_as_handled()
@@ -366,11 +385,49 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	else:
 		%Primary.disabled = false
 		%Primary.tooltip_text = ""
-	if not _garage_reveal:
-		if %Primary.disabled:
-			%Next.grab_focus()
-		else:
-			%Primary.grab_focus()
+	if not _garage_reveal or not gamepad_ui.confirm_glyph().is_empty():
+		_focus_menu_entry()
+	_update_gamepad_focus_links()
+
+
+func _on_input_mode_changed() -> void:
+	var active := not gamepad_ui.confirm_glyph().is_empty()
+	$UI/Screen/Menu/Layout.show_gamepad_keys(active, gamepad_ui.playstation_active())
+	_update_gamepad_focus_links()
+	var focus := get_viewport().gui_get_focus_owner()
+	if active and %Menu.visible and not _dialog_open() and (focus == null or (focus is BaseButton and focus.disabled)):
+		_focus_menu_entry()
+
+
+func _focus_menu_entry() -> void:
+	var first: Button = %Primary if not %Primary.disabled else %Next
+	if first.disabled:
+		first = %Scores
+	first.grab_focus()
+
+
+func _update_gamepad_focus_links() -> void:
+	var active := not gamepad_ui.confirm_glyph().is_empty()
+	var garage: Control = %Previous if active and %Fleet.visible and not %Previous.disabled else null
+	var commands: Control = %Updates if %Primary.disabled else %Primary
+	for control: Control in [%Primary, %Scores, %Settings, %Updates]:
+		control.focus_neighbor_right = control.get_path_to(garage) if garage else NodePath()
+	%Previous.focus_neighbor_left = %Previous.get_path_to(commands) if garage else NodePath()
+	%Sound.focus_neighbor_left = %Sound.get_path_to(commands) if garage else NodePath()
+	%Sound.focus_neighbor_bottom = %Sound.get_path_to(garage) if garage else NodePath()
+	var signing: bool = active and %Signing.visible
+	%Primary.focus_neighbor_left = %Primary.get_path_to(%SaveScore) if signing else NodePath()
+	%SaveScore.focus_neighbor_left = %SaveScore.get_path_to(%Initials) if signing else NodePath()
+	%SaveScore.focus_neighbor_right = %SaveScore.get_path_to(%Primary) if signing else NodePath()
+	%Initials.focus_neighbor_right = %Initials.get_path_to(%SaveScore) if signing else NodePath()
+
+
+func _on_initials_editing_changed(editing: bool) -> void:
+	if editing:
+		_score_summary = %Summary.text
+		%Summary.text = "↑↓ Lettre · ←→ Position · %s Valider" % gamepad_ui.confirm_glyph()
+	elif screen == Screen.RESULTS:
+		%Summary.text = _score_summary
 
 func _save_score() -> void:
 	if saved or screen != Screen.RESULTS or run.debug_boss_lap > 0:
@@ -378,6 +435,9 @@ func _save_score() -> void:
 	saved = %CabinetOptions.save_score(%Initials.text, run.score, run.distance)
 	if saved:
 		%Signing.hide()
+		_update_gamepad_focus_links()
+		if not gamepad_ui.confirm_glyph().is_empty():
+			%Primary.grab_focus()
 		%CabinetOptions.open_scores(%CabinetOptions.feedback)
 	else:
 		%Initials.grab_focus()
@@ -448,7 +508,10 @@ func _refresh_hud(state, dt: float) -> void:
 		status = "Hypnose · %d m" % ceili(state.hypnosis_distance_remaining)
 	elif screen == Screen.DRIVING and state.can_request_stop():
 		var side := "gauche" if state.stop_side(state.lap) < 0 else "droite"
-		status = "Arrêt à %s · S, ↓ ou B" % side
+		var prompt := "S, ↓ ou B"
+		if not gamepad_ui.confirm_glyph().is_empty():
+			prompt = "L2 ou □" if gamepad_ui.playstation_active() else "LT ou X"
+		status = "Arrêt à %s · %s" % [side, prompt]
 	elif state.phase == "pulling_in":
 		status = "Arrêt demandé · Manœuvre automatique"
 	elif state.phase == "boarding":

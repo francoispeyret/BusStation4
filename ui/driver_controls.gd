@@ -67,7 +67,9 @@ func _input(event: InputEvent) -> void:
 	if not _driving or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	if event.is_action_pressed(SPEED_DOWN):
-		_stop_requested = true
+		# Une gâchette tenue règle la vitesse sans redemander l'arrêt.
+		if not event is InputEventJoypadMotion or Input.is_action_just_pressed_by_event(SPEED_DOWN, event):
+			_stop_requested = true
 	elif event is InputEventScreenDrag:
 		_move(event.index, event.position.x)
 	elif event is InputEventMouseMotion:

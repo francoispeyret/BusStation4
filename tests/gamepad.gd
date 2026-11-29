@@ -1,0 +1,203 @@
+extends SceneTree
+## Parcourt l'arcade avec une manette simulée sur un port secondaire.
+
+const Run := preload("res://arcade/run.gd")
+const DEVICE := 3
+const FRAME := 1.0 / 60.0
+
+var failed := false
+
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		printerr("ÉCHEC — " + message)
+		failed = true
+
+
+func _send(event: InputEvent) -> void:
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _tap(button: JoyButton) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.device = DEVICE
+		event.button_index = button
+		event.pressed = pressed
+		_send(event)
+
+
+func _axis(axis: JoyAxis, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.device = DEVICE
+	event.axis = axis
+	event.axis_value = value
+	_send(event)
+
+
+func _key(code: Key) -> void:
+	for pressed: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.pressed = pressed
+		_send(event)
+
+
+func _check_menus(arcade: Node) -> void:
+	var primary: Button = arcade.get_node("%Primary")
+	var scores: Button = arcade.get_node("%Scores")
+	var settings_button: Button = arcade.get_node("%Settings")
+	var settings: Window = arcade.get_node("%CabinetOptions/Settings")
+	var detail: OptionButton = arcade.get_node("%CabinetOptions/%Detail")
+	var frame_rate: OptionButton = arcade.get_node("%CabinetOptions/%FPS")
+	var popup := frame_rate.get_popup()
+	var original_rect := primary.get_global_rect()
+	_check(root.gui_get_focus_owner() == primary, "Départ sélectionné à l’accueil")
+	_check(arcade.gamepad_ui.confirm_glyph() == "", "Aucun pictogramme manette au démarrage")
+
+	_axis(JOY_AXIS_LEFT_Y, 0.05)
+	_check(root.gui_get_focus_owner() == primary and arcade.gamepad_ui.confirm_glyph() == "",
+		"La dérive du stick conserve le mode bureau et son focus")
+	_axis(JOY_AXIS_LEFT_Y, 0.0)
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(root.gui_get_focus_owner() == scores, "La croix descend de Départ à Classement")
+	_check(arcade.gamepad_ui.confirm_glyph() == "A", "La première action allume l’indicateur A")
+	_axis(JOY_AXIS_LEFT_Y, 0.8)
+	_check(root.gui_get_focus_owner() == settings_button, "Le stick descend de Classement à Réglages")
+	_axis(JOY_AXIS_LEFT_Y, 0.84)
+	_check(root.gui_get_focus_owner() == settings_button, "Le stick maintenu ne répète pas à chaque événement")
+	_axis(JOY_AXIS_LEFT_Y, 0.0)
+	await process_frame
+	_check(settings_button.has_node("GamepadPrompt"), "Le bouton sélectionné affiche le focus et la validation manette")
+	_check(primary.get_global_rect() == original_rect, "L’indicateur de manette laisse la mise en page en place")
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	_check(settings.visible and settings.gui_get_focus_owner() == detail, "A ouvre les réglages et cible le premier choix")
+
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_tap(JOY_BUTTON_A)
+	_check(popup.visible, "La croix et A ouvrent la liste de fréquences d’image")
+	var selected := frame_rate.selected
+	_tap(JOY_BUTTON_DPAD_UP if selected > 0 else JOY_BUTTON_DPAD_DOWN)
+	_tap(JOY_BUTTON_A)
+	_check(settings.visible and not popup.visible and frame_rate.selected != selected, "La croix et A changent la valeur dans la liste")
+	_tap(JOY_BUTTON_A)
+	_tap(JOY_BUTTON_B)
+	await process_frame
+	_check(settings.visible and not popup.visible, "B ferme la liste au premier plan")
+	_tap(JOY_BUTTON_B)
+	await process_frame
+	_check(not settings.visible and root.gui_get_focus_owner() == settings_button, "B rend le focus au bouton Réglages")
+
+	_key(KEY_TAB)
+	_check(root.gui_get_focus_owner() == arcade.get_node("%Updates") and arcade.gamepad_ui.confirm_glyph() == "",
+		"La tabulation reprend la navigation du bureau")
+	_check(not settings_button.has_node("GamepadPrompt"), "Le focus du bureau reprend son style d’origine")
+	scores.grab_focus()
+	_key(KEY_ENTER)
+	var scores_dialog: AcceptDialog = arcade.get_node("%CabinetOptions/Scores")
+	_check(scores_dialog.visible, "Entrée valide encore au clavier")
+	_tap(JOY_BUTTON_B)
+	await process_frame
+	_check(not scores_dialog.visible and root.gui_get_focus_owner() == scores, "Le retour manette fonctionne après une validation au clavier")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(root.gui_get_focus_owner() == arcade.get_node("%Next"), "La croix rejoint le sélecteur du garage")
+	var mouse := InputEventMouseMotion.new()
+	mouse.position = Vector2(200, 180)
+	mouse.relative = Vector2(18, -5)
+	mouse.screen_relative = mouse.relative
+	_send(mouse)
+	_check(arcade.gamepad_ui.confirm_glyph() == "", "Le mouvement de la souris rétablit aussi le mode bureau")
+
+
+func _check_driving(arcade: Node) -> void:
+	var controls = arcade.get_node("%DriverControls")
+	var run: Run = arcade.run
+	arcade.get_node("%CabinetOptions/%ReducedMotion").button_pressed = true
+	arcade.get_node("%Primary").grab_focus()
+	_tap(JOY_BUTTON_A)
+	_check(arcade.screen == arcade.Screen.DRIVING and run.phase == "driving", "A lance la conduite")
+	_tap(JOY_BUTTON_START)
+	_check(arcade.screen == arcade.Screen.PAUSED and root.gui_get_focus_owner() == arcade.get_node("%Primary"),
+		"Start ouvre la pause et sélectionne Reprendre")
+	_tap(JOY_BUTTON_START)
+	_check(arcade.screen == arcade.Screen.DRIVING, "Start reprend la course")
+
+	var initial_speed := run.target_speed
+	_axis(JOY_AXIS_LEFT_X, -0.6)
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.65)
+	var steering: float = controls.steering()
+	var throttle: float = controls.speed_input()
+	_check(steering > -1.0 and steering < 0.0 and throttle > 0.0 and throttle < 1.0, "Stick et accélérateur analogiques")
+	arcade._physics_process(FRAME)
+	_check(run.target_speed > initial_speed and run.steer < 0.0, "Le bus braque et augmente sa consigne")
+	_axis(JOY_AXIS_LEFT_X, 0.0)
+	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_axis(JOY_AXIS_TRIGGER_LEFT, 0.6)
+	var slowdown: float = controls.speed_input()
+	_check(slowdown < 0.0 and slowdown > -1.0 and not controls.braking(), "L2 réduit graduellement la consigne")
+	_check(controls.consume_stop_request(), "Un nouvel appui sur L2 demande la desserte")
+	_axis(JOY_AXIS_TRIGGER_LEFT, 0.75)
+	_check(not controls.consume_stop_request(), "Maintenir L2 ne demande pas un deuxième arrêt")
+	_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_axis(JOY_AXIS_TRIGGER_LEFT, 0.6)
+	_check(controls.consume_stop_request(), "Relâcher puis réappuyer sur L2 redemande la desserte")
+	var target := run.target_speed
+	arcade._physics_process(FRAME)
+	_check(run.target_speed < target, "L2 ralentit le bus en conduite")
+	_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+	_check(is_zero_approx(controls.steering()) and is_zero_approx(controls.speed_input()), "Le relâchement recentre les commandes")
+
+
+func _check_signing(arcade: Node) -> void:
+	arcade._results()
+	await process_frame
+	var initials: LineEdit = arcade.get_node("%Initials")
+	var sign_button: Button = arcade.get_node("%SaveScore")
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	_check(root.gui_get_focus_owner() == initials, "La croix rejoint les initiales après une course")
+	_tap(JOY_BUTTON_A)
+	_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_A)
+	_check(initials.text == "BBA" and root.gui_get_focus_owner() == sign_button,
+		"Les initiales se composent à la croix avant la confirmation")
+	_tap(JOY_BUTTON_A)
+	_check(arcade.saved and arcade.get_node("%CabinetOptions/Scores").visible, "La manette peut signer et ouvrir le classement")
+	_tap(JOY_BUTTON_B)
+	await process_frame
+	_check(not arcade.get_node("%CabinetOptions/Scores").visible and root.gui_get_focus_owner() == arcade.get_node("%Primary"),
+		"Fermer le classement après la signature revient au bouton Rejouer")
+
+
+func _test() -> void:
+	var arcade := preload("res://arcade.tscn").instantiate()
+	var temp := OS.get_temp_dir().path_join("bs4-gamepad-%d" % Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(temp)
+	arcade.storage_dir = temp
+	root.add_child(arcade)
+	await process_frame
+	arcade.set_physics_process(false)
+	var gamepad_script: GDScript = arcade.gamepad_ui.get_script()
+	_check(gamepad_script.is_playstation("DualSense Wireless Controller", "", {}), "DualSense reconnue par son nom")
+	_check(gamepad_script.is_playstation("Wireless Controller", "", {"vendor_id": 0x054c}), "Manette Sony reconnue par son identifiant")
+	_check(not gamepad_script.is_playstation("Xbox Wireless Controller", "", {"vendor_id": 0x045e}), "Xbox garde l’indicateur A")
+	await _check_menus(arcade)
+	_check_driving(arcade)
+	await _check_signing(arcade)
+	arcade.queue_free()
+	await create_timer(0.35).timeout
+	for filename in DirAccess.get_files_at(temp):
+		DirAccess.remove_absolute(temp.path_join(filename))
+	DirAccess.remove_absolute(temp)
+	if not failed:
+		print("Manette vérifiée dans les menus, les réglages, la pause et la conduite.")
+	quit(1 if failed else 0)

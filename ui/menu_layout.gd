@@ -66,3 +66,28 @@ func _place_fleet() -> void:
 	fleet.reset_size()
 	var left := (size.x - fleet.size.x) * 0.5 if portrait else size.x - fleet.size.x - 32
 	fleet.position = Vector2(left, size.y - FOOTER_HEIGHT - 25 - fleet.size.y).round()
+
+
+func show_gamepad_keys(active: bool, playstation: bool) -> void:
+	var steer: Label = $Footer/Keys/Steer/Key1
+	var second_steer: Label = $Footer/Keys/Steer/Key2
+	var faster: Label = $Footer/Keys/Speed/Key1
+	var slower: Label = $Footer/Keys/Speed/Key2
+	var brake: Label = $Footer/Keys/Brake/Key1
+	var pause: Label = $Footer/Keys/Pause/Key1
+	steer.text = "LS" if active else ""
+	steer.accessibility_name = "Stick gauche" if active else "Flèche gauche"
+	second_steer.visible = not active
+	var cap_width := second_steer.custom_minimum_size.x
+	steer.custom_minimum_size.x = cap_width * 2.0 + $Footer/Keys/Steer.get_theme_constant("separation") if active else cap_width
+	faster.text = ("R2" if playstation else "RT") if active else ""
+	faster.accessibility_name = faster.text if active else "Flèche haut"
+	slower.text = ("L2" if playstation else "LT") if active else ""
+	slower.accessibility_name = slower.text if active else "Flèche bas"
+	for key: Label in [steer, faster, slower]:
+		key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER if active else HORIZONTAL_ALIGNMENT_LEFT
+		key.get_node("Arrow").visible = not active
+	brake.text = ("□" if playstation else "X") if active else "B"
+	brake.accessibility_name = ("Carré" if playstation else "X") if active else ""
+	pause.text = "≡" if active else "P"
+	pause.accessibility_name = ("Options" if playstation else "Menu") if active else ""
