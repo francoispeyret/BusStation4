@@ -71,6 +71,9 @@ jobs:
           "$GODOT_BIN" --headless --export-release Linux
           test -x build/linux/BusStation4.x86_64
           build/linux/BusStation4.x86_64 --headless --quit
+          mkdir -p "$RUNNER_TEMP/bs4-export-smoke"
+          "$GODOT_BIN" --headless --path "$RUNNER_TEMP/bs4-export-smoke" \
+            --main-pack "$PWD/build/linux/BusStation4.x86_64" --script "$PWD/tests/scene_smoke.gd"
           tar -czf build/release/BusStation4-linux-x86_64.tar.gz -C build/linux .
 
       - name: Signer l’attestation de provenance de l’archive Linux

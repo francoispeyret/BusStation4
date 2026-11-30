@@ -93,9 +93,11 @@ func _check_resize(menu: Control) -> void:
 	root.mode = Window.MODE_WINDOWED
 	var layout := menu.get_node("Layout")
 	var panel: Control = menu.get_node("%MenuPanel")
+	var pages: Control = panel.get_node("Content/Pages")
 	var board: Control = layout.get_node("Board")
 	var footer: Control = layout.get_node("Footer")
 	var settings: Button = menu.get_node("%Settings")
+	var tabs: TabContainer = menu.get_node("%CabinetOptions/%SettingsTabs")
 	var back: Button = menu.get_node("%PanelBack")
 	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720)]:
 		root.size = window_size
@@ -112,6 +114,9 @@ func _check_resize(menu: Control) -> void:
 		var end := Vector2(menu.get_global_rect().end.x, footer.get_global_rect().position.y)
 		_check(panel.is_visible_in_tree() and panel.get_global_rect().is_equal_approx(Rect2(origin, end - origin)),
 			"Le panneau occupe toute la zone d’aperçu à %s" % window_size)
+		_check(tabs.get_global_rect().is_equal_approx(pages.get_global_rect())
+			and tabs.get_current_tab_control().get_global_rect().has_area(),
+			"Les onglets et leurs réglages disposent de toute la zone de contenu à %s" % window_size)
 		_check(settings.button_pressed and settings.is_visible_in_tree() and not menu.get_node("%Fleet").is_visible_in_tree()
 			and panel.get_global_rect().encloses(back.get_global_rect()), "La navigation et le retour restent accessibles à %s" % window_size)
 		back.pressed.emit()
@@ -505,6 +510,7 @@ func _check_debug_bosses(arcade: Node) -> void:
 func _check_updates(arcade: Node) -> void:
 	var opener: Button = arcade.get_node("%Updates")
 	var panel: Control = arcade.get_node("%UpdatePanel")
+	var pages: Control = panel.get_parent()
 	var service: TestUpdater = panel.get_node("Service")
 	var action: Button = panel.get_node("%Action")
 	var back: Button = arcade.get_node("%PanelBack")
@@ -514,7 +520,11 @@ func _check_updates(arcade: Node) -> void:
 	opener.grab_focus()
 	_key(KEY_ENTER, true)
 	_key(KEY_ENTER, false)
+	await process_frame
 	_check(panel.is_visible_in_tree() and status.text == service.message, "Ouverture clavier et résultat de la dernière mise à jour")
+	_check(panel.get_global_rect().is_equal_approx(pages.get_global_rect())
+		and panel.get_global_rect().encloses(action.get_global_rect()),
+		"Le panneau de mise à jour affiche l’action de recherche dans la zone de contenu")
 	_check(root.gui_get_focus_owner() == action, "Focus sur la recherche")
 	action.pressed.emit()
 	_check(service.state == "checking" and back.text == "Annuler" and not action.visible, "Recherche et annulation accessibles")
@@ -678,8 +688,9 @@ func _check_scene() -> void:
 	await process_frame
 	await process_frame
 	var scores: Control = arcade.get_node("%CabinetOptions/ScoresPanel")
+	var pages: Control = arcade.get_node("%MenuPanel/Content/Pages")
 	var back: Button = arcade.get_node("%PanelBack")
-	_check(scores.is_visible_in_tree() and root.get_visible_rect().encloses(scores.get_global_rect()) and
+	_check(scores.is_visible_in_tree() and scores.get_global_rect().is_equal_approx(pages.get_global_rect()) and
 		back.is_visible_in_tree(), "Le premier affichage du classement vide tient dans le panneau")
 	back.pressed.emit()
 	await process_frame
@@ -815,8 +826,10 @@ func _check_scene() -> void:
 	arcade.get_node("%Initials").text = "ABC"
 	arcade.get_node("%SaveScore").pressed.emit()
 	_check(arcade.saved and not arcade.get_node("%Signing").visible, "Inscription au classement")
-	_check(scores.is_visible_in_tree() and arcade.get_node("%CabinetOptions/%Ranking").is_visible_in_tree(),
-		"La signature ouvre le classement mis à jour")
+	await process_frame
+	var ranking: Tree = arcade.get_node("%CabinetOptions/%Ranking")
+	_check(ranking.is_visible_in_tree() and scores.get_global_rect().encloses(ranking.get_global_rect())
+		and is_equal_approx(ranking.size.x, pages.size.x), "La signature ouvre le classement sur toute la largeur du panneau")
 	back.pressed.emit()
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.run.distance == 0 and arcade.run.health == 3, "Nouvelle course")
