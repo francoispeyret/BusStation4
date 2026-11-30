@@ -377,6 +377,11 @@ func _enter_debug_combat(arcade: Node, boss_lap: int, frame: float) -> bool:
 	arcade._physics_process(frame)
 	var dialogue: Control = arcade.get_node("%BossDialogue")
 	_check(run.phase == "boss_dialogue" and dialogue.is_visible_in_tree(), "Le combat de debug présente le dialogue du boss.")
+	if boss_lap == Run.SNOWPLOW_BOSS_LAP:
+		var portrait: TextureRect = dialogue.get_node("PortraitCard/Portrait")
+		var message: Label = dialogue.get_node("Speech/Contents/Message")
+		_check(portrait.texture != null and portrait.texture.resource_path == "res://assets/snowplow-boss-portrait.png"
+			and message.text == run.boss.dialogue, "Le dialogue de la Valkyrie affiche son portrait et son monologue.")
 	var next_dialogue: Button = dialogue.get_node("Speech/Contents/Continue")
 	next_dialogue.pressed.emit()
 	if run.phase == "boss_dialogue":
@@ -460,6 +465,20 @@ func _check_debug_bosses(arcade: Node) -> void:
 	_hit_alien_with_spring(run, frame)
 	_check(run.phase == "boss_outro" and not run.finished, "La victoire de debug joue la sortie de l’Alien.")
 	_check_debug_result(arcade, "Victoire", frame, alien_outro)
+	arcade.get_node("%BossDebugSelect").pressed.emit()
+	list.get_child(laps.find(Run.SNOWPLOW_BOSS_LAP)).pressed.emit()
+	if not _enter_debug_combat(arcade, Run.SNOWPLOW_BOSS_LAP, frame):
+		return
+	var snowplow_outro := run.boss.outro_seconds
+	run.boss.health = 1
+	run.shield_active = true
+	run.speed = 40.0
+	for tick in 52:
+		run.lane_x = 1.75
+		run.world_heading = atan(Run.road_slope(run.road_z))
+		run.step(frame, 0.0, false)
+	_check(run.phase == "boss_outro" and not run.finished, "La victoire de debug joue l’ascension du Chasse-neige.")
+	_check_debug_result(arcade, "Victoire", frame, snowplow_outro)
 	arcade.get_node("%Home").pressed.emit()
 	_check(arcade.screen == arcade.Screen.HOME and not dialog.visible and run.debug_boss_lap == 0,
 		"Le retour à l’accueil quitte le mode debug.")

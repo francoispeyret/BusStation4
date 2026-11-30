@@ -320,14 +320,14 @@ func _test_ride(destination: int, starting_distance: float, reaches_max_speed: b
 
 func _test_overlapping_boss_schedule() -> void:
 	_reset(3)
-	_run.road_z = Road.z_for_lap(Run.TAXI_BOSS_LAP) - 0.10
+	_run.road_z = Road.z_for_lap(Run.SNOWPLOW_BOSS_LAP) - 0.10
 	_drive(FRAME)
 	_drive(_run.boss.entrance_seconds + FRAME)
 	_run.continue_boss_dialogue()
 	_run.road_z = Road.z_for_lap(BOSS_LAP) - 0.10
 	_run.speed = 70.0
 	_drive(FRAME)
-	_check(_run.lap == BOSS_LAP and _run.biome == "city", "Un taxi encore actif garde sa ville au tour réservé à l’Alien.")
+	_check(_run.lap == BOSS_LAP and _run.biome == "snow", "Le chasse-neige conserve la montagne au tour réservé à l’Alien.")
 	_run.boss.active = false
 	_run._begin_boss_outro()
 	_drive(_run.boss.outro_seconds + FRAME)
@@ -336,4 +336,4 @@ func _test_overlapping_boss_schedule() -> void:
 	_run.speed = 70.0
 	_drive(FRAME)
 	_check(_run.boss != null and _run.boss.id == "alien" and _run.biome == "mesa",
-		"L’Alien attend la première borne libre lorsque le taxi s’éternise.")
+		"L’Alien attend la première borne libre lorsque le chasse-neige s’éternise.")

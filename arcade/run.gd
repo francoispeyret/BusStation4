@@ -10,10 +10,12 @@ const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const TAXI_BOSS_LAP := 10
-const ALIEN_BOSS_LAP := 20
-const SPIDER_BOSS_LAP := 30
+const SNOWPLOW_BOSS_LAP := 20
+const ALIEN_BOSS_LAP := 30
+const SPIDER_BOSS_LAP := 40
 const BOSS_SCHEDULE := {
 	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
+	SNOWPLOW_BOSS_LAP: preload("res://arcade/bosses/snowplow.gd"),
 	ALIEN_BOSS_LAP: preload("res://arcade/bosses/alien.gd"),
 	SPIDER_BOSS_LAP: Spider,
 }
@@ -857,6 +859,8 @@ func _begin_boss(definition: Script) -> void:
 			_event("alien_boss_started")
 		"mechanical_spider":
 			_event("spider_boss_started")
+		"snowplow":
+			_event("snowplow_intro")
 	if boss.entrance_seconds <= 0.0:
 		_finish_boss_intro()
 

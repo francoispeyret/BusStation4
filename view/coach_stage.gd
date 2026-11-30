@@ -406,10 +406,14 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 	var blend := smoothstep(0.0, 0.30, progress) * (1.0 - smoothstep(0.72, 1.0, progress))
 	var focus := run.boss.outro_focus
 	var alien := run.boss.id == "alien"
+	var snowplow := run.boss.id == "snowplow"
 	if alien:
 		focus.y += 3.6
 	focus.z = run.road_z - focus.z
 	focus.y += Terrain.ground_bend(focus, camera)
+	if snowplow and not reduced_motion:
+		# Garder le décollage au milieu du faisceau pendant que la caméra se relève.
+		focus.y += 13.0 * smoothstep(0.18, 0.64, progress)
 	if not reduced_motion:
 		var pullback := 7.0 if alien else 3.5
 		camera.position += blend * (Vector3.UP * 1.3 - facing * pullback)

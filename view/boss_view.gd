@@ -4,6 +4,7 @@ const Models := preload("res://view/boss_models.gd")
 const CoachShield := preload("res://view/coach_shield.gd")
 const BossActor := preload("res://view/boss_actor.gd")
 const SpiderActor := preload("res://view/spider_view.gd")
+const SnowplowActor := preload("res://view/snowplow_boss_view.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const CrashSet := preload("res://view/boss_crash.gd")
 const Shadows := preload("res://view/scenery_shadows.gd")
@@ -59,6 +60,8 @@ func _make_actor(id: String) -> BossActor:
 			return TaxiActor.new()
 		"mechanical_spider":
 			return SpiderActor.new()
+		"snowplow":
+			return SnowplowActor.new()
 	return null
 
 
@@ -97,6 +100,8 @@ func _render_projectiles(run, camera: Camera3D, projectiles: Array[Dictionary]) 
 			if projectile.kind == "bicycle":
 				prop.rotate_object_local(Vector3.UP, 0.55 * sin(PI * progress))
 				prop.rotate_object_local(Vector3.BACK, -0.34 + 0.88 * progress)
+			elif projectile.kind == "snowball":
+				prop.rotate_object_local(Vector3.RIGHT, TAU * progress)
 			else:
 				prop.rotate_object_local(Vector3.BACK, 0.34 * sin(TAU * progress))
 		seen[id] = true
@@ -109,6 +114,8 @@ func _make_projectile(kind: String) -> Node3D:
 			return Models.hotdog()
 		"bicycle":
 			return Models.bicycle()
+		"snowball":
+			return SnowplowActor.make_snowball()
 	return null
 
 
@@ -123,9 +130,6 @@ func _remove_unseen(nodes: Dictionary[int, Node3D], seen: Dictionary) -> void:
 class TaxiActor extends BossActor:
 	const TAXI_SCALE := Vector3(6.887, 3.15, 1.9)
 	const SHIELD_SCALE := Vector3(8.4, 5.0, 2.5)
-	# Le toit doit rester sous la crête de la chaussée au début de l'approche.
-	const ENTRANCE_START_Z := 260.0
-	const DRIFT_START_Z := 51.0
 	const TOWER_OFFSET := 17.5
 	const GAS_INTERVAL := 0.18
 	const GAS_LIFETIME := 0.64
@@ -221,20 +225,8 @@ class TaxiActor extends BossActor:
 
 	static func _entry_pose(road_z: float, taxi_z: float, progress: float, camera: Camera3D,
 			reduced_motion: bool, trail_z := 0.0) -> Transform3D:
-		var elapsed := progress * Taxi.ENTRANCE_SECONDS
-		var approach := minf(elapsed / Taxi.ENTRANCE_DRIFT_AT, 1.0)
-		var drift := _drift_fraction(elapsed)
-		var coasting := 1.0 - pow(1.0 - drift, 2.6)
-		var swing := sin(PI * smoothstep(0.0, 1.0, drift))
-		var lane := -0.74 * swing * swing
-		var z := lerpf(ENTRANCE_START_Z, DRIFT_START_Z, approach) + (taxi_z - DRIFT_START_Z) * coasting + trail_z
-		var pose := road_pose(road_z, lane, z, 0.0, camera)
-		var movement := 0.48 if reduced_motion else 1.0
-		# Le taxi vient de face avant de se remettre dans le sens du bus.
-		var yaw := PI * (1.0 - smoothstep(0.0, 0.89, drift))
-		yaw -= 0.19 * sin(PI * smoothstep(0.68, 1.0, drift)) * movement
-		var lean := Basis.from_euler(Vector3(0.0, yaw, -0.10 * swing * movement))
-		return Transform3D(pose.basis * lean, pose.origin)
+		return turning_approach(road_z, taxi_z, progress * Taxi.ENTRANCE_SECONDS, Taxi.ENTRANCE_DRIFT_AT,
+			Taxi.ENTRANCE_SECONDS, camera, reduced_motion, trail_z)
 
 	static func _drift_fraction(elapsed: float) -> float:
 		return clampf((elapsed - Taxi.ENTRANCE_DRIFT_AT) / (Taxi.ENTRANCE_SECONDS - Taxi.ENTRANCE_DRIFT_AT), 0.0, 1.0)
