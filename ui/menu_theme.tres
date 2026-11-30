@@ -232,26 +232,45 @@ expand_margin_top = 2.0
 expand_margin_right = 2.0
 expand_margin_bottom = 2.0
 
-[sub_resource type="StyleBoxFlat" id="DialogFrame"]
-bg_color = Color(0.0784, 0.149, 0.1765, 1)
-content_margin_left = 24.0
-content_margin_top = 18.0
-content_margin_right = 24.0
-content_margin_bottom = 16.0
-border_width_left = 1
-border_width_top = 3
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.749, 0.502, 0.3686, 1)
+[sub_resource type="StyleBoxFlat" id="MenuPanel"]
+bg_color = Color(0.059, 0.118, 0.145, 1)
+content_margin_left = 32.0
+content_margin_top = 24.0
+content_margin_right = 32.0
+content_margin_bottom = 24.0
 
-[sub_resource type="StyleBoxFlat" id="HeadingRule"]
+[sub_resource type="StyleBoxFlat" id="TabBody"]
 draw_center = false
-content_margin_left = 0.0
-content_margin_top = 0.0
-content_margin_right = 76.0
-content_margin_bottom = 12.0
-border_width_bottom = 1
+content_margin_top = 12.0
+border_width_top = 1
 border_color = Color(0.2549, 0.3255, 0.3412, 1)
+
+[sub_resource type="StyleBoxFlat" id="TabIdle"]
+draw_center = false
+content_margin_left = 16.0
+content_margin_top = 10.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+
+[sub_resource type="StyleBoxFlat" id="TabHover"]
+bg_color = Color(0.1412, 0.2275, 0.2588, 1)
+content_margin_left = 16.0
+content_margin_top = 10.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+
+[sub_resource type="StyleBoxFlat" id="TabSelected"]
+bg_color = Color(0.1412, 0.2275, 0.2588, 1)
+content_margin_left = 16.0
+content_margin_top = 10.0
+content_margin_right = 16.0
+content_margin_bottom = 10.0
+border_width_bottom = 1
+border_color = Color(1, 0.8078, 0.451, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
 
 [sub_resource type="StyleBoxFlat" id="SectionPadding"]
 draw_center = false
@@ -401,17 +420,29 @@ CoachCount/colors/font_color = Color(0.3255, 0.349, 0.3333, 1)
 KeyHint/base_type = &"Label"
 KeyHint/font_sizes/font_size = 15
 KeyHint/colors/font_color = Color(0.749, 0.8, 0.7804, 1)
-DialogPanel/base_type = &"PanelContainer"
-DialogPanel/styles/panel = SubResource("DialogFrame")
-AcceptDialog/styles/panel = SubResource("DialogFrame")
-AcceptDialog/constants/buttons_separation = 12
-DialogHeading/base_type = &"MenuTitle"
-DialogHeading/font_sizes/font_size = 32
-DialogHeading/styles/normal = SubResource("HeadingRule")
-DialogSection/base_type = &"MenuCaption"
-DialogSection/font_sizes/font_size = 13
-DialogSection/colors/font_color = Color(1, 0.8078, 0.451, 1)
-DialogSection/styles/normal = SubResource("SectionPadding")
+MenuPanel/base_type = &"PanelContainer"
+MenuPanel/styles/panel = SubResource("MenuPanel")
+MenuPanelTitle/base_type = &"MenuTitle"
+MenuPanelTitle/font_sizes/font_size = 32
+MenuBack/base_type = &"Button"
+MenuBack/styles/normal = SubResource("Field")
+MenuSection/base_type = &"MenuCaption"
+MenuSection/font_sizes/font_size = 13
+MenuSection/colors/font_color = Color(1, 0.8078, 0.451, 1)
+MenuSection/styles/normal = SubResource("SectionPadding")
+MenuScrollInset/base_type = &"MarginContainer"
+MenuScrollInset/constants/margin_left = 5
+MenuScrollInset/constants/margin_top = 5
+MenuScrollInset/constants/margin_right = 9
+MenuScrollInset/constants/margin_bottom = 5
+TabContainer/styles/panel = SubResource("TabBody")
+TabContainer/styles/tab_unselected = SubResource("TabIdle")
+TabContainer/styles/tab_hovered = SubResource("TabHover")
+TabContainer/styles/tab_selected = SubResource("TabSelected")
+TabContainer/styles/tab_focus = SubResource("Focus")
+TabContainer/colors/font_unselected_color = Color(0.749, 0.8, 0.7804, 1)
+TabContainer/colors/font_hovered_color = Color(1, 0.949, 0.851, 1)
+TabContainer/colors/font_selected_color = Color(1, 0.8078, 0.451, 1)
 TicketName/base_type = &"CoachName"
 TicketName/font_sizes/font_size = 38
 TicketBody/base_type = &"Label"

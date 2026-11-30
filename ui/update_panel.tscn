@@ -1,0 +1,49 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/update_panel.gd" id="panel"]
+[ext_resource type="Script" path="res://updates/game_updater.gd" id="updater"]
+
+[node name="UpdatePanel" type="ScrollContainer"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+horizontal_scroll_mode = 0
+follow_focus = true
+script = ExtResource("panel")
+
+[node name="Service" type="Node" parent="."]
+script = ExtResource("updater")
+
+[node name="Inset" type="MarginContainer" parent="."]
+size_flags_horizontal = 3
+theme_type_variation = &"MenuScrollInset"
+
+[node name="Body" type="VBoxContainer" parent="Inset"]
+theme_override_constants/separation = 14
+
+[node name="Version" type="Label" parent="Inset/Body"]
+unique_name_in_owner = true
+theme_type_variation = &"MenuSection"
+
+[node name="Status" type="Label" parent="Inset/Body"]
+unique_name_in_owner = true
+autowrap_mode = 3
+
+[node name="InstallNotice" type="Label" parent="Inset/Body"]
+unique_name_in_owner = true
+theme_type_variation = &"KeyHint"
+visible = false
+autowrap_mode = 3
+text = "Le jeu redémarrera après l’installation. Tes scores et tes réglages seront conservés."
+
+[node name="Progress" type="ProgressBar" parent="Inset/Body"]
+unique_name_in_owner = true
+visible = false
+accessibility_name = "Progression du téléchargement"
+
+[node name="Action" type="Button" parent="Inset/Body"]
+unique_name_in_owner = true
+size_flags_horizontal = 0
+theme_type_variation = &"MenuPrimary"
+theme_override_font_sizes/font_size = 17
+text = "Rechercher une mise à jour"

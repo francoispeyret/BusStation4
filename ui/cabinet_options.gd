@@ -1,4 +1,4 @@
-extends Node
+extends Control
 
 signal preferences_changed
 
@@ -6,7 +6,6 @@ const Store := preload("res://ui/cabinet_store.gd")
 
 var _store: Store
 var _road: Node
-var _last_focus: Control
 var feedback: String:
 	get: return _store.feedback
 var reduced_motion: bool:
@@ -34,8 +33,6 @@ func setup(road: Node, directory := "user://") -> void:
 	%Fullscreen.toggled.connect(func(full: bool): _change("fullscreen", full))
 	%ReducedMotion.toggled.connect(func(enabled: bool): _change("reduced_motion", enabled))
 	%Volume.value_changed.connect(_on_volume_changed)
-	$Settings.visibility_changed.connect(_restore_focus.bind($Settings))
-	$Scores.visibility_changed.connect(_restore_focus.bind($Scores))
 	var headers := ["Rang", "Nom", "Score", "Distance"]
 	for i in headers.size():
 		%Ranking.set_column_title(i, headers[i])
@@ -141,16 +138,8 @@ func acknowledge_coach_reveal(id: String) -> void:
 	_store.acknowledge_coach_reveal(id)
 
 
-func open_settings() -> void:
-	_last_focus = get_viewport().gui_get_focus_owner()
-	_sync_controls()
-	%SettingsHeading.open(Vector2i(550, 540))
-	%Detail.grab_focus()
-
-
-func open_scores(notice := "") -> void:
-	$Scores/Content/Intro.text = notice if not notice.is_empty() else "Les 10 meilleurs scores de cet appareil."
-	_last_focus = get_viewport().gui_get_focus_owner()
+func refresh_scores(notice := "") -> void:
+	$ScoresPanel/Intro.text = notice if not notice.is_empty() else "Les 10 meilleurs scores de cet appareil."
 	var scores := _store.top_scores()
 	%Ranking.clear()
 	%Ranking.visible = not scores.is_empty()
@@ -165,18 +154,7 @@ func open_scores(notice := "") -> void:
 		item.set_text(3, "%d m" % row.distance)
 		if i == 0:
 			for column in %Ranking.columns:
-				item.set_custom_color(column, %Ranking.get_theme_color("font_color", "DialogSection"))
-	%ScoresHeading.open(Vector2i(600, 294 if scores.is_empty() else 490))
-	$Scores.get_ok_button().grab_focus()
-
-
-func _restore_focus(dialog: Window) -> void:
-	if not dialog.visible and is_instance_valid(_last_focus) and _last_focus.is_visible_in_tree():
-		_last_focus.grab_focus.call_deferred()
-
-
-func is_dialog_open() -> bool:
-	return $Settings.visible or $Scores.visible
+				item.set_custom_color(column, %Ranking.get_theme_color("font_color", "MenuSection"))
 
 
 func save_score(initials: String, score: int, distance: float) -> bool:

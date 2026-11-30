@@ -37,8 +37,11 @@ func _exercise() -> void:
 		_check(options.is_coach_unlocked(Store.COACHES[i]) == (i < Store.STARTER_COACH_COUNT),
 			"Les quatre premiers bus sont disponibles d'office")
 	_check(not options.unlock_coach("inconnu"), "Les bus inconnus ne sont jamais débloqués")
-	options.open_settings()
-	_check(options.is_dialog_open(), "Ouverture des réglages")
+	var settings: Control = options.get_node("SettingsPanel")
+	var tabs: TabContainer = options.get_node("%SettingsTabs")
+	settings.show()
+	_check(tabs.get_tab_count() == 3 and tabs.get_tab_title(0) == "Affichage" and tabs.get_tab_title(1) == "Son"
+		and tabs.get_tab_title(2) == "Accessibilité", "Les réglages sont classés par catégorie")
 	var fps_toggle: CheckButton = options.get_node("%ShowFps")
 	_check(not fps_toggle.button_pressed and not options.show_fps, "Compteur de FPS masqué par défaut")
 	var fullscreen: CheckButton = options.get_node("%Fullscreen")
@@ -49,7 +52,13 @@ func _exercise() -> void:
 	fps_toggle.button_pressed = true
 	_check(options.show_fps and Engine.max_fps == 30, "Le relevé des FPS conserve la limite de fréquence choisie")
 	options.get_node("%Scale").item_selected.emit(1)
+	tabs.current_tab = 2
+	_check(options.get_node("%ReducedMotion").is_visible_in_tree() and not fullscreen.is_visible_in_tree(),
+		"L’onglet Accessibilité présente les animations")
 	options.get_node("%ReducedMotion").button_pressed = true
+	tabs.current_tab = 1
+	_check(options.get_node("%SoundEnabled").is_visible_in_tree() and options.get_node("%Volume").is_visible_in_tree()
+		and not options.get_node("%ReducedMotion").is_visible_in_tree(), "L’onglet Son présente les deux réglages audio")
 	options.get_node("%Volume").value = 45
 	options.set_coach("lagon")
 	options.set_coach(Store.TAXI_REWARD_COACH)
@@ -74,16 +83,14 @@ func _exercise() -> void:
 	_check(not options.sound_enabled and AudioServer.is_bus_mute(0), "Le zéro coupe le son")
 	options.toggle_sound()
 	_check(options.get_node("%Volume").value == 45, "Le volume précédent revient")
-	options.get_node("Settings").hide()
-	_check(not options.is_dialog_open(), "Fermeture des réglages")
-	options.open_scores()
+	settings.hide()
+	options.refresh_scores()
 	_check(options.get_node("%EmptyScores").visible, "Indication du classement vide")
-	options.get_node("Scores").hide()
 	for score in range(12):
 		_check(options.save_score("Éto", score, 42.9), "Signature et stockage")
 	_check(not options.save_score("A1", 100, 10), "Initiales invalides")
 	_check(options.save_score("BUS", 11, 51), "Score à égalité")
-	options.open_scores()
+	options.refresh_scores()
 	var table: Tree = options.get_node("%Ranking")
 	var first := table.get_root().get_first_child()
 	_check(table.get_root().get_child_count() == 10 and first.get_text(1) == "BUS", "Top 10 départagé par distance")

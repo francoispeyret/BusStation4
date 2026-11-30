@@ -26,6 +26,7 @@ const PLAYSTATION_KEYS := [
 @onready var center: CenterContainer = $Board/Center
 @onready var rail: GridContainer = $Board/Center/Rail
 @onready var fleet: PanelContainer = $Fleet
+@onready var panel: PanelContainer = $MenuPanel
 @onready var _key_icons: Array[TextureRect] = [
 	$Footer/Keys/Steer/Key1, $Footer/Keys/Speed/Key1, $Footer/Keys/Speed/Key2,
 	$Footer/Keys/Brake/Key1, $Footer/Keys/Pause/Key1,
@@ -83,11 +84,19 @@ func _fit_board() -> void:
 		board.size = Vector2(BOARD_WIDTH, size.y - FOOTER_HEIGHT)
 		$Board/Edge.position = Vector2(BOARD_WIDTH - 3, 0)
 		$Board/Edge.size = Vector2(3, board.size.y)
+	panel.position = Vector2(0, board.size.y) if portrait else Vector2(board.size.x, 0)
+	panel.size = Vector2(size.x, size.y - FOOTER_HEIGHT) - panel.position
 
 func _place_fleet() -> void:
 	fleet.reset_size()
 	var left := (size.x - fleet.size.x) * 0.5 if portrait else size.x - fleet.size.x - 32
 	fleet.position = Vector2(left, size.y - FOOTER_HEIGHT - 25 - fleet.size.y).round()
+
+
+func set_navigation_locked(locked: bool) -> void:
+	for area: Control in [board, $Footer]:
+		area.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if locked else MOUSE_BEHAVIOR_INHERITED
+		area.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if locked else FOCUS_BEHAVIOR_INHERITED
 
 
 func show_gamepad_keys(active: bool, playstation: bool) -> void:

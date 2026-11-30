@@ -59,7 +59,8 @@ var _fps_refresh_in := 0.0
 var _preview_coach := ""
 var _race_coach := ""
 var _garage_reveal := false
-var _boss_debug_from_credits := false
+var _active_panel: Control
+var _panel_opener: Button
 var _score_summary := ""
 
 func _ready() -> void:
@@ -68,7 +69,8 @@ func _ready() -> void:
 	get_window().focus_exited.connect(_on_focus_lost)
 	run.event_happened.connect(_on_event)
 	%CabinetOptions.setup($Road, storage_dir)
-	%UpdateDialog.initialize(storage_dir)
+	%UpdatePanel.initialize(storage_dir)
+	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
 	%Primary.pressed.connect(_on_primary)
 	%BossDialogue.voice_tick.connect(_play_boss_dialogue_voice)
@@ -78,26 +80,22 @@ func _ready() -> void:
 	%Previous.pressed.connect(_select_coach.bind(-1))
 	%Next.pressed.connect(_select_coach.bind(1))
 	%Sound.pressed.connect(%CabinetOptions.toggle_sound)
-	%Scores.pressed.connect(%CabinetOptions.open_scores)
-	%Settings.pressed.connect(%CabinetOptions.open_settings)
-	%Updates.pressed.connect(%UpdateDialog.open_from.bind(%Updates))
+	%Scores.pressed.connect(_open_scores)
+	%Settings.pressed.connect(_open_settings)
+	%Updates.pressed.connect(_open_updates)
+	%PanelBack.pressed.connect(_close_panel)
 	%Benchmark.pressed.connect(_open_benchmark)
 	%BenchStart.pressed.connect(_start_benchmark)
 	%BenchSave.pressed.connect(_save_report)
 	%SaveScore.pressed.connect(_save_score)
 	%Initials.text_submitted.connect(func(_text): _save_score())
 	%Credits.pressed.connect(_show_credits)
-	%BossDebug.pressed.connect(_open_boss_debug)
-	%BossDebugSelect.pressed.connect(_open_boss_debug)
-	%BossDebugDialog.confirmed.connect(_close_boss_debug, CONNECT_DEFERRED)
-	%BossDebugDialog.canceled.connect(_close_boss_debug, CONNECT_DEFERRED)
+	%BossDebug.pressed.connect(_open_boss_debug.bind(%BossDebug))
+	%BossDebugSelect.pressed.connect(_open_boss_debug.bind(%BossDebugSelect))
 	add_child(gamepad_ui)
 	gamepad_ui.mode_changed.connect(_on_input_mode_changed)
 	gamepad_ui.initials_editing_changed.connect(_on_initials_editing_changed)
-	for dialog: Window in [%CreditsDialog, %BossDebugDialog, %BenchmarkDialog, %UpdateDialog,
-			%CabinetOptions.get_node("Settings"), %CabinetOptions.get_node("Scores")]:
-		dialog.visibility_changed.connect(func(): %DialogShade.visible = _dialog_open())
-		gamepad_ui.watch_dialog(dialog)
+	gamepad_ui.watch_options(%CabinetOptions)
 	%Quit.pressed.connect(get_tree().quit)
 	_home()
 	var start_preview: SubViewport = $Road.prepare_start_materials()
@@ -243,6 +241,7 @@ func _enter_drive() -> void:
 
 func _show_drive() -> void:
 	_fps_refresh_in = 0.0
+	_set_panel(null)
 	%Menu.hide()
 	%HUD.show()
 	%DriverControls.set_driving(screen == Screen.DRIVING and run.phase == "driving" and not run.alien_transport_active())
@@ -264,10 +263,13 @@ func _on_focus_lost() -> void:
 		_pause()
 
 func _input(event: InputEvent) -> void:
-	if _dialog_open():
-		return
 	if %Signing.is_visible_in_tree() and gamepad_ui.handle_initials(event, %Initials, %SaveScore):
 		get_viewport().set_input_as_handled()
+		return
+	if _active_panel != null:
+		if event.is_action_pressed("ui_cancel") and not gamepad_ui.is_option_open():
+			get_viewport().set_input_as_handled()
+			_close_panel()
 		return
 	var pause_requested := event.is_action_pressed("toggle_pause")
 	var gamepad_back := event is InputEventJoypadButton and event.is_action_pressed("ui_cancel")
@@ -301,12 +303,8 @@ func _continue_boss_dialogue() -> void:
 	%DriverControls.set_driving(run.phase == "driving" and not run.alien_transport_active())
 	_refresh_hud(run, 0.0)
 
-func _dialog_open() -> bool:
-	return %CreditsDialog.visible or %BossDebugDialog.visible or %BenchmarkDialog.visible \
-		or %UpdateDialog.visible or %CabinetOptions.is_dialog_open()
-
 func _physics_process(delta: float) -> void:
-	if screen == Screen.HOME and not _dialog_open():
+	if screen == Screen.HOME and _active_panel == null:
 		if _garage_reveal and $Road.advance_coach_unlock(delta):
 			_finish_garage_reveal()
 		var moving: bool = not %CabinetOptions.reduced_motion
@@ -365,6 +363,7 @@ func _results() -> void:
 	_show_menu("Fin de course", summary, "Rejouer")
 
 func _show_menu(title: String, summary: String, action: String) -> void:
+	_set_panel(null)
 	%HUD.hide()
 	%BossDialogue.hide()
 	%DriverControls.set_driving(false)
@@ -374,7 +373,6 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Title.text = title
 	%Summary.text = summary
 	%Primary.text = action
-	%Fleet.visible = screen == Screen.HOME
 	%Updates.visible = screen == Screen.HOME
 	var debug_boss := run.debug_boss_lap > 0
 	%Signing.visible = screen == Screen.RESULTS and not saved and not debug_boss
@@ -402,7 +400,7 @@ func _on_input_mode_changed() -> void:
 	$UI/Screen/Menu/Layout.show_gamepad_keys(active, gamepad_ui.playstation_active())
 	_update_gamepad_focus_links()
 	var focus := get_viewport().gui_get_focus_owner()
-	if active and %Menu.visible and not _dialog_open() and (focus == null or (focus is BaseButton and focus.disabled)):
+	if active and %Menu.visible and _active_panel == null and (focus == null or (focus is BaseButton and focus.disabled)):
 		_focus_menu_entry()
 
 
@@ -416,9 +414,10 @@ func _focus_menu_entry() -> void:
 func _update_gamepad_focus_links() -> void:
 	var active := not gamepad_ui.confirm_glyph().is_empty()
 	var garage: Control = %Previous if active and %Fleet.visible and not %Previous.disabled else null
+	var right: Control = %PanelBack if active and _active_panel != null else garage
 	var commands: Control = %Updates if %Primary.disabled else %Primary
 	for control: Control in [%Primary, %Scores, %Settings, %Updates]:
-		control.focus_neighbor_right = control.get_path_to(garage) if garage else NodePath()
+		control.focus_neighbor_right = control.get_path_to(right) if right else NodePath()
 	%Previous.focus_neighbor_left = %Previous.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_left = %Sound.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_bottom = %Sound.get_path_to(garage) if garage else NodePath()
@@ -442,13 +441,66 @@ func _save_score() -> void:
 	saved = %CabinetOptions.save_score(%Initials.text, run.score, run.distance)
 	if saved:
 		%Signing.hide()
-		_update_gamepad_focus_links()
-		if not gamepad_ui.confirm_glyph().is_empty():
-			%Primary.grab_focus()
-		%CabinetOptions.open_scores(%CabinetOptions.feedback)
+		_open_scores(%CabinetOptions.feedback, %Primary)
 	else:
 		%Initials.grab_focus()
 		%Summary.text = "%d points · %s" % [run.score, %CabinetOptions.feedback]
+
+func _set_panel(panel: Control, title := "", opener: Button = null, entry: Control = null) -> void:
+	var leaving_update := _active_panel == %UpdatePanel and panel != %UpdatePanel
+	if leaving_update and not %UpdatePanel.can_leave():
+		return
+	if _active_panel != null and _active_panel != panel:
+		_active_panel.hide()
+	_active_panel = panel
+	_panel_opener = opener
+	if leaving_update:
+		%UpdatePanel.cancel()
+	%MenuPanel.visible = panel != null
+	%Fleet.visible = panel == null and screen == Screen.HOME
+	%Sound.visible = panel == null
+	for link: Button in [%Scores, %Settings, %Updates]:
+		link.set_pressed_no_signal(link == opener)
+	if panel != null:
+		%PanelTitle.text = title
+		panel.show()
+	_sync_panel_navigation()
+	_update_gamepad_focus_links()
+	if panel != null:
+		(entry if entry != null else %PanelBack).grab_focus()
+
+func _close_panel() -> void:
+	if _active_panel == %BossDebugPanel and _panel_opener == %BossDebug:
+		_show_credits()
+		%BossDebug.grab_focus()
+		return
+	var opener := _panel_opener
+	_set_panel(null)
+	if _active_panel == null:
+		if is_instance_valid(opener) and opener.is_visible_in_tree() and not opener.disabled:
+			opener.grab_focus()
+		else:
+			_focus_menu_entry()
+
+func _sync_panel_navigation() -> void:
+	var updating := _active_panel == %UpdatePanel
+	var locked: bool = updating and not %UpdatePanel.can_leave()
+	%PanelBack.disabled = locked
+	%PanelBack.text = %UpdatePanel.back_label() if updating else "Retour"
+	$UI/Screen/Menu/Layout.set_navigation_locked(locked)
+	if updating and not locked and get_viewport().gui_get_focus_owner() == null:
+		%PanelBack.grab_focus()
+
+func _open_settings() -> void:
+	var tabs: TabContainer = %CabinetOptions.get_node("%SettingsTabs")
+	_set_panel(%CabinetOptions.get_node("SettingsPanel"), %Settings.text, %Settings, tabs.get_tab_bar())
+
+func _open_scores(notice := "", opener: Button = null) -> void:
+	%CabinetOptions.refresh_scores(notice)
+	_set_panel(%CabinetOptions.get_node("ScoresPanel"), "Classement local", opener if opener != null else %Scores)
+
+func _open_updates() -> void:
+	_set_panel(%UpdatePanel, %Updates.text, %Updates, %UpdatePanel.entry_control())
 
 func _on_event(kind: String, points: int) -> void:
 	if kind == "dodge":
@@ -563,15 +615,13 @@ func _open_benchmark() -> void:
 	if not last_report.is_empty():
 		var m: Dictionary = last_report.summary
 		%BenchInfo.text = "%.1f images/s en moyenne · 95ᵉ percentile %.1f ms · %d images." % [m.averageFps, m.p95FrameMs, m.frames]
-	%BenchmarkHeading.open(Vector2i(550, 338 if %BenchSave.visible else 280))
-	%BenchStart.grab_focus()
+	_set_panel(%BenchmarkPanel, "Performances", %Benchmark, %BenchStart)
 
 func _start_benchmark() -> void:
 	benchmark_origin = screen
 	if _garage_reveal:
 		$Road.cancel_coach_unlock()
 		_garage_reveal = false
-	%BenchmarkDialog.hide()
 	benchmark.start(%CabinetOptions.graphics_settings(), get_viewport().get_visible_rect().size)
 	bench_audio = Audio.new()
 	add_child(bench_audio)
@@ -622,9 +672,9 @@ func _show_credits() -> void:
 		for license_name in licenses:
 			sections.append(license_name + "\n" + licenses[license_name])
 		%CreditsText.text = "\n\n".join(sections)
-	%CreditsHeading.open(Vector2i(640, 470))
+	_set_panel(%CreditsPanel, %Credits.text, %Credits)
 
-func _open_boss_debug() -> void:
+func _open_boss_debug(opener: Button) -> void:
 	var list: VBoxContainer = %BossDebugList
 	if list.get_child_count() == 0:
 		var laps := Run.BOSS_SCHEDULE.keys()
@@ -638,19 +688,8 @@ func _open_boss_debug() -> void:
 			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			button.pressed.connect(_start_boss_debug.bind(boss_lap))
 			list.add_child(button)
-	_boss_debug_from_credits = %CreditsDialog.visible
-	%CreditsDialog.hide()
-	%BossDebugHeading.open(Vector2i(450, 322))
-	if list.get_child_count() > 0:
-		list.get_child(0).grab_focus()
-
-func _close_boss_debug() -> void:
-	if _boss_debug_from_credits:
-		_boss_debug_from_credits = false
-		_show_credits()
-		%BossDebug.grab_focus()
-	else:
-		%BossDebugSelect.grab_focus()
+	var first := list.get_child(0) as Button if list.get_child_count() > 0 else null
+	_set_panel(%BossDebugPanel, "Combats de boss", opener, first)
 
 func _start_boss_debug(boss_lap: int) -> void:
 	if screen not in [Screen.HOME, Screen.RESULTS] or not Run.BOSS_SCHEDULE.has(boss_lap):
@@ -666,5 +705,4 @@ func _start_boss_debug(boss_lap: int) -> void:
 	$Audio.start_run(Run.INITIAL_TARGET_SPEED)
 	run.start_boss_debug(boss_lap, randi())
 	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
-	%BossDebugDialog.hide()
 	_enter_drive()

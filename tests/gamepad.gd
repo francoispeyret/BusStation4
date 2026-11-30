@@ -52,7 +52,8 @@ func _check_menus(arcade: Node) -> void:
 	var primary: Button = arcade.get_node("%Primary")
 	var scores: Button = arcade.get_node("%Scores")
 	var settings_button: Button = arcade.get_node("%Settings")
-	var settings: Window = arcade.get_node("%CabinetOptions/Settings")
+	var settings: Control = arcade.get_node("%CabinetOptions/SettingsPanel")
+	var tabs: TabContainer = arcade.get_node("%CabinetOptions/%SettingsTabs")
 	var detail: OptionButton = arcade.get_node("%CabinetOptions/%Detail")
 	var frame_rate: OptionButton = arcade.get_node("%CabinetOptions/%FPS")
 	var popup := frame_rate.get_popup()
@@ -77,8 +78,18 @@ func _check_menus(arcade: Node) -> void:
 	_check(primary.get_global_rect() == original_rect, "L’indicateur de manette laisse la mise en page en place")
 	_tap(JOY_BUTTON_A)
 	await process_frame
-	_check(settings.visible and settings.gui_get_focus_owner() == detail, "A ouvre les réglages et cible le premier choix")
+	_check(settings.visible and root.gui_get_focus_owner() == tabs.get_tab_bar(), "A ouvre les réglages et cible les onglets")
 
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(tabs.current_tab == 1 and arcade.get_node("%CabinetOptions/%Volume").is_visible_in_tree(),
+		"La croix ouvre les réglages du son")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(tabs.current_tab == 2 and arcade.get_node("%CabinetOptions/%ReducedMotion").is_visible_in_tree(),
+		"La croix ouvre les réglages d’accessibilité")
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(root.gui_get_focus_owner() == detail, "La croix descend des onglets au premier réglage d’affichage")
 	_tap(JOY_BUTTON_DPAD_DOWN)
 	_tap(JOY_BUTTON_A)
 	_check(popup.visible, "La croix et A ouvrent la liste de fréquences d’image")
@@ -100,11 +111,11 @@ func _check_menus(arcade: Node) -> void:
 	_check(not settings_button.has_node("GamepadPrompt"), "Le focus du bureau reprend son style d’origine")
 	scores.grab_focus()
 	_key(KEY_ENTER)
-	var scores_dialog: AcceptDialog = arcade.get_node("%CabinetOptions/Scores")
-	_check(scores_dialog.visible, "Entrée valide encore au clavier")
+	var scores_panel: Control = arcade.get_node("%CabinetOptions/ScoresPanel")
+	_check(scores_panel.visible, "Entrée valide encore au clavier")
 	_tap(JOY_BUTTON_B)
 	await process_frame
-	_check(not scores_dialog.visible and root.gui_get_focus_owner() == scores, "Le retour manette fonctionne après une validation au clavier")
+	_check(not scores_panel.visible and root.gui_get_focus_owner() == scores, "Le retour manette fonctionne après une validation au clavier")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_check(root.gui_get_focus_owner() == arcade.get_node("%Next"), "La croix rejoint le sélecteur du garage")
@@ -171,10 +182,10 @@ func _check_signing(arcade: Node) -> void:
 	_check(initials.text == "BBA" and root.gui_get_focus_owner() == sign_button,
 		"Les initiales se composent à la croix avant la confirmation")
 	_tap(JOY_BUTTON_A)
-	_check(arcade.saved and arcade.get_node("%CabinetOptions/Scores").visible, "La manette peut signer et ouvrir le classement")
+	_check(arcade.saved and arcade.get_node("%CabinetOptions/ScoresPanel").visible, "La manette peut signer et ouvrir le classement")
 	_tap(JOY_BUTTON_B)
 	await process_frame
-	_check(not arcade.get_node("%CabinetOptions/Scores").visible and root.gui_get_focus_owner() == arcade.get_node("%Primary"),
+	_check(not arcade.get_node("%CabinetOptions/ScoresPanel").visible and root.gui_get_focus_owner() == arcade.get_node("%Primary"),
 		"Fermer le classement après la signature revient au bouton Rejouer")
 
 

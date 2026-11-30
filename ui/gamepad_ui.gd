@@ -10,7 +10,6 @@ const FOCUS_COLOR := Color("#ffe19b")
 var _device := -1
 var _playstation := false
 var _axis_values := {}
-var _dialogs: Array[Window] = []
 var _option_popups: Array[PopupMenu] = []
 var _prompt := Control.new()
 var _outline := StyleBoxFlat.new()
@@ -29,7 +28,7 @@ func _ready() -> void:
 	_outline.border_color = FOCUS_COLOR
 	_outline.set_border_width_all(2)
 	_outline.set_corner_radius_all(6)
-	get_window().window_input.connect(_on_window_input)
+	get_window().window_input.connect(_observe_input)
 	Input.joy_connection_changed.connect(_on_connection_changed)
 
 
@@ -38,42 +37,18 @@ func _exit_tree() -> void:
 		_prompt.free()
 
 
-func watch_dialog(dialog: Window) -> void:
-	dialog.window_input.connect(_on_window_input)
-	dialog.visibility_changed.connect(_on_dialog_visibility.bind(dialog))
-	for option: OptionButton in dialog.find_children("*", "OptionButton", true, false):
+func watch_options(settings: Control) -> void:
+	for option: OptionButton in settings.find_children("*", "OptionButton", true, false):
 		var popup := option.get_popup()
 		_option_popups.append(popup)
 		popup.window_input.connect(_observe_input)
 
 
-func _on_window_input(event: InputEvent) -> void:
-	_observe_input(event)
-	if not (event is InputEventJoypadButton and event.is_action_pressed("ui_cancel")) or _dialogs.is_empty():
-		return
+func is_option_open() -> bool:
 	for popup: PopupMenu in _option_popups:
 		if popup.visible:
-			return
-	# Les fenêtres intégrées reçoivent l'événement via la fenêtre principale.
-	# Fermer après sa propagation pour que Retour n'atteigne pas le menu dessous.
-	_close_dialog.call_deferred(_dialogs.back())
-
-
-func _close_dialog(dialog: Window) -> void:
-	if not dialog.visible:
-		return
-	if dialog is AcceptDialog:
-		dialog.hide()
-		dialog.canceled.emit()
-	else:
-		dialog.close_requested.emit()
-
-
-func _on_dialog_visibility(dialog: Window) -> void:
-	if dialog.visible:
-		_dialogs.append(dialog)
-	else:
-		_dialogs.erase(dialog)
+			return true
+	return false
 
 
 func confirm_glyph() -> String:
@@ -146,8 +121,7 @@ func _process(_dt: float) -> void:
 
 
 func _refresh_prompt() -> void:
-	var window := get_window() if _dialogs.is_empty() else _dialogs.back() as Window
-	var focus := window.gui_get_focus_owner() if _device >= 0 else null
+	var focus := get_viewport().gui_get_focus_owner() if _device >= 0 else null
 	if focus is BaseButton and focus.disabled:
 		focus = null
 	if focus != null and not focus.is_visible_in_tree():

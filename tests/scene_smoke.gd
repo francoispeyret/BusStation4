@@ -91,6 +91,12 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 
 func _check_resize(menu: Control) -> void:
 	root.mode = Window.MODE_WINDOWED
+	var layout := menu.get_node("Layout")
+	var panel: Control = menu.get_node("%MenuPanel")
+	var board: Control = layout.get_node("Board")
+	var footer: Control = layout.get_node("Footer")
+	var settings: Button = menu.get_node("%Settings")
+	var back: Button = menu.get_node("%PanelBack")
 	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720)]:
 		root.size = window_size
 		await process_frame
@@ -99,6 +105,19 @@ func _check_resize(menu: Control) -> void:
 		var scale := root.get_stretch_transform().get_scale()
 		_check(is_equal_approx(scale.x, scale.y), "Proportions conservées à %s" % window_size)
 		_check_home_controls(menu, window_size)
+		settings.pressed.emit()
+		await process_frame
+		var board_end := board.get_global_rect().end
+		var origin := Vector2(0, board_end.y) if layout.portrait else Vector2(board_end.x, 0)
+		var end := Vector2(menu.get_global_rect().end.x, footer.get_global_rect().position.y)
+		_check(panel.is_visible_in_tree() and panel.get_global_rect().is_equal_approx(Rect2(origin, end - origin)),
+			"Le panneau occupe toute la zone d’aperçu à %s" % window_size)
+		_check(settings.button_pressed and settings.is_visible_in_tree() and not menu.get_node("%Fleet").is_visible_in_tree()
+			and panel.get_global_rect().encloses(back.get_global_rect()), "La navigation et le retour restent accessibles à %s" % window_size)
+		back.pressed.emit()
+		_check(not panel.visible and menu.get_node("%Fleet").is_visible_in_tree() and root.gui_get_focus_owner() == settings,
+			"Retour à l’aperçu et au bouton d’origine à %s" % window_size)
+		menu.get_node("%Primary").grab_focus()
 
 func _check_hud_layout(arcade: Node) -> void:
 	var notice: Label = arcade.get_node("%Notice")
@@ -405,11 +424,11 @@ func _check_debug_result(arcade: Node, title: String, frame: float, seconds: flo
 
 func _check_debug_bosses(arcade: Node) -> void:
 	var frame := 1.0 / 60.0
-	var credits: AcceptDialog = arcade.get_node("%CreditsDialog")
+	var credits: Control = arcade.get_node("%CreditsPanel")
 	var satellite: Button = arcade.get_node("%BossDebug")
-	var dialog: AcceptDialog = arcade.get_node("%BossDebugDialog")
+	var panel: Control = arcade.get_node("%BossDebugPanel")
 	var list: VBoxContainer = arcade.get_node("%BossDebugList")
-	_check(not dialog.visible and not satellite.is_visible_in_tree(), "L’entrée du mode debug reste dans les crédits.")
+	_check(not panel.visible and not satellite.is_visible_in_tree(), "L’entrée du mode debug reste dans les crédits.")
 	arcade.get_node("%Credits").pressed.emit()
 	_check(satellite.is_visible_in_tree() and satellite.text == "🛰️" and not satellite.accessibility_name.is_empty(),
 		"Le satellite est accessible dans les crédits.")
@@ -417,15 +436,15 @@ func _check_debug_bosses(arcade: Node) -> void:
 	_key(KEY_ENTER, true)
 	_key(KEY_ENTER, false)
 	await process_frame
-	_check(dialog.visible and arcade._dialog_open() and not credits.visible, "Le satellite ouvre le catalogue des boss au clavier.")
+	_check(panel.is_visible_in_tree() and not credits.visible, "Le satellite ouvre le catalogue des boss au clavier.")
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
 	await process_frame
-	_check(credits.visible and not dialog.visible and credits.gui_get_focus_owner() == satellite,
+	_check(credits.visible and not panel.visible and root.gui_get_focus_owner() == satellite,
 		"Échap rouvre les crédits en redonnant le focus au satellite.")
 	satellite.pressed.emit()
 	await process_frame
-	_check(root.get_visible_rect().encloses(Rect2(dialog.position, dialog.size)), "La liste de boss tient dans la fenêtre.")
+	_check(root.get_visible_rect().encloses(panel.get_global_rect()), "La liste de boss tient dans la fenêtre.")
 	var laps: Array = Run.BOSS_SCHEDULE.keys()
 	laps.sort()
 	_check(list.get_child_count() == laps.size(), "Le catalogue contient tous les boss programmés.")
@@ -457,7 +476,7 @@ func _check_debug_bosses(arcade: Node) -> void:
 	run._hit_boss_projectile()
 	_check_debug_result(arcade, "Défaite", frame, Run.OUTRO_SECONDS)
 	arcade.get_node("%BossDebugSelect").pressed.emit()
-	_check(dialog.visible, "Les résultats donnent accès à un autre boss.")
+	_check(panel.visible, "Les résultats donnent accès à un autre boss.")
 	list.get_child(laps.find(Run.ALIEN_BOSS_LAP)).pressed.emit()
 	if not _enter_debug_combat(arcade, Run.ALIEN_BOSS_LAP, frame):
 		return
@@ -480,48 +499,55 @@ func _check_debug_bosses(arcade: Node) -> void:
 	_check(run.phase == "boss_outro" and not run.finished, "La victoire de debug joue l’ascension du Chasse-neige.")
 	_check_debug_result(arcade, "Victoire", frame, snowplow_outro)
 	arcade.get_node("%Home").pressed.emit()
-	_check(arcade.screen == arcade.Screen.HOME and not dialog.visible and run.debug_boss_lap == 0,
+	_check(arcade.screen == arcade.Screen.HOME and not panel.visible and run.debug_boss_lap == 0,
 		"Le retour à l’accueil quitte le mode debug.")
 
 func _check_updates(arcade: Node) -> void:
 	var opener: Button = arcade.get_node("%Updates")
-	var dialog: Window = arcade.get_node("%UpdateDialog")
-	var service: TestUpdater = dialog.get_node("Service")
-	var action: Button = dialog.get_node("%Action")
-	var close: Button = dialog.get_node("%Close")
-	var progress: ProgressBar = dialog.get_node("%Progress")
-	var status: Label = dialog.get_node("%Status")
+	var panel: Control = arcade.get_node("%UpdatePanel")
+	var service: TestUpdater = panel.get_node("Service")
+	var action: Button = panel.get_node("%Action")
+	var back: Button = arcade.get_node("%PanelBack")
+	var progress: ProgressBar = panel.get_node("%Progress")
+	var status: Label = panel.get_node("%Status")
 	_check(service.state == "idle" and service.directory == arcade.storage_dir, "Accueil hors ligne et stockage du jeu transmis au service")
 	opener.grab_focus()
 	_key(KEY_ENTER, true)
 	_key(KEY_ENTER, false)
-	_check(dialog.visible and arcade._dialog_open() and status.text == service.message, "Ouverture clavier et résultat de la dernière mise à jour")
-	_check(dialog.gui_get_focus_owner() == action, "Focus sur la recherche")
+	_check(panel.is_visible_in_tree() and status.text == service.message, "Ouverture clavier et résultat de la dernière mise à jour")
+	_check(root.gui_get_focus_owner() == action, "Focus sur la recherche")
 	action.pressed.emit()
-	_check(service.state == "checking" and close.text == "Annuler" and not action.visible, "Recherche et annulation accessibles")
+	_check(service.state == "checking" and back.text == "Annuler" and not action.visible, "Recherche et annulation accessibles")
+	arcade.get_node("%Settings").pressed.emit()
+	_check(service.state == "idle" and not panel.visible and arcade.get_node("%CabinetOptions/SettingsPanel").visible,
+		"Changer de panneau annule la recherche")
+	opener.pressed.emit()
+	action.pressed.emit()
 	service.state = "available"
 	service.message = "La version %s est disponible." % service.release_version
 	service.changed.emit()
-	_check(action.visible and action.text == "Installer et redémarrer" and dialog.get_node("%InstallNotice").visible, "Installation proposée avant tout téléchargement")
+	_check(action.visible and action.text == "Installer et redémarrer" and panel.get_node("%InstallNotice").visible, "Installation proposée avant tout téléchargement")
 	action.pressed.emit()
 	_check(progress.visible and is_equal_approx(progress.value, 60.0) and not action.visible, "Progression du téléchargement")
-	close.pressed.emit()
+	back.pressed.emit()
 	await process_frame
-	_check(service.state == "available" and not dialog.visible and root.gui_get_focus_owner() == opener, "Annulation du téléchargement et retour au menu")
+	_check(service.state == "available" and not panel.visible and root.gui_get_focus_owner() == opener, "Annulation du téléchargement et retour au menu")
 	opener.pressed.emit()
-	_check(dialog.gui_get_focus_owner() == close and action.visible, "La mise à jour annulée attend une nouvelle confirmation")
+	_check(root.gui_get_focus_owner() == back and action.visible, "La mise à jour annulée attend une nouvelle confirmation")
 	service.state = "preparing"
 	service.message = "Préparation…"
 	service.changed.emit()
-	dialog.close_requested.emit()
-	_check(dialog.visible and close.disabled, "L’installation reste au premier plan pendant le remplacement")
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	arcade.get_node("%Settings").pressed.emit()
+	_check(panel.visible and back.disabled, "L’installation reste au premier plan pendant le remplacement")
 	service.state = "error"
 	service.message = "Connexion interrompue."
 	service.changed.emit()
 	_check(action.visible and action.text == "Réessayer" and status.text == service.message, "Erreur lisible et nouvel essai disponible")
-	dialog.close_requested.emit()
+	back.pressed.emit()
 	await process_frame
-	_check(not dialog.visible and root.gui_get_focus_owner() == opener, "Fermeture de la fenêtre de mise à jour")
+	_check(not panel.visible and root.gui_get_focus_owner() == opener, "Retour depuis le panneau de mise à jour")
 
 func _check_articulation(stage: CoachStage, body: MeshInstance3D) -> void:
 	var trailer := stage.trailer_body
@@ -640,7 +666,7 @@ func _check_fleet(arcade: Node) -> void:
 
 func _check_scene() -> void:
 	var arcade = load("res://arcade.tscn").instantiate()
-	arcade.get_node("%UpdateDialog/Service").set_script(TestUpdater)
+	arcade.get_node("%UpdatePanel/Service").set_script(TestUpdater)
 	var temp := OS.get_temp_dir().path_join("bs4-scene-%d" % Time.get_ticks_usec())
 	DirAccess.make_dir_recursive_absolute(temp)
 	arcade.storage_dir = temp
@@ -651,11 +677,13 @@ func _check_scene() -> void:
 	arcade.get_node("%Scores").pressed.emit()
 	await process_frame
 	await process_frame
-	var scores_dialog: AcceptDialog = arcade.get_node("%CabinetOptions/Scores")
-	_check(root.get_visible_rect().encloses(Rect2(scores_dialog.position, scores_dialog.size)) and
-		scores_dialog.get_ok_button().is_visible_in_tree(), "Le premier affichage du classement vide tient dans la fenêtre")
-	scores_dialog.get_ok_button().pressed.emit()
+	var scores: Control = arcade.get_node("%CabinetOptions/ScoresPanel")
+	var back: Button = arcade.get_node("%PanelBack")
+	_check(scores.is_visible_in_tree() and root.get_visible_rect().encloses(scores.get_global_rect()) and
+		back.is_visible_in_tree(), "Le premier affichage du classement vide tient dans le panneau")
+	back.pressed.emit()
 	await process_frame
+	arcade.get_node("%Primary").grab_focus()
 	await _check_resize(arcade.get_node("%Menu"))
 	await _check_updates(arcade)
 	var home_title: TextureRect = arcade.get_node("%HomeTitle")
@@ -668,8 +696,8 @@ func _check_scene() -> void:
 	credits_button.grab_focus()
 	_key(KEY_ENTER, true)
 	_key(KEY_ENTER, false)
-	var credits_dialog: AcceptDialog = arcade.get_node("%CreditsDialog")
-	_check(credits_dialog.visible and credits_dialog.gui_get_focus_owner() == credits_dialog.get_ok_button(), "Accès clavier aux crédits et au bouton Fermer")
+	var credits_panel: Control = arcade.get_node("%CreditsPanel")
+	_check(credits_panel.visible and root.gui_get_focus_owner() == back, "Accès clavier aux crédits et au bouton Retour")
 	await process_frame
 	await process_frame
 	var credits: String = arcade.get_node("%CreditsText").text
@@ -680,9 +708,9 @@ func _check_scene() -> void:
 		author.get_theme_font_size("font_size") > notices.get_theme_font_size("font_size"),
 		"François Peyret figure en premier et en grand dans les crédits")
 	_check(credits.contains("InspectorJ") and credits.contains("Font License") and credits.contains("Godot"), "Crédits embarqués")
-	credits_dialog.get_ok_button().pressed.emit()
+	back.pressed.emit()
 	await process_frame
-	_check(not credits_dialog.visible and root.gui_get_focus_owner() == credits_button, "Retour du focus à Crédits après fermeture")
+	_check(not credits_panel.visible and root.gui_get_focus_owner() == credits_button, "Retour du focus à Crédits")
 	await _check_debug_bosses(arcade)
 	arcade.get_node("%Sound").pressed.emit()
 	_check(AudioServer.is_bus_mute(0), "Son coupé")
@@ -692,7 +720,7 @@ func _check_scene() -> void:
 	_check(not show_fps.button_pressed, "Compteur FPS désactivé par défaut")
 	arcade.get_node("%Settings").pressed.emit()
 	show_fps.button_pressed = true
-	arcade.get_node("%CabinetOptions/Settings").get_ok_button().pressed.emit()
+	back.pressed.emit()
 	_check(not fps_counter.is_visible_in_tree(), "Le relevé FPS reste réservé à la conduite")
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.get_node("%HUD").visible and not arcade.get_node("%Menu").visible, "Départ")
@@ -729,7 +757,9 @@ func _check_scene() -> void:
 		"La pause masque les relevés de conduite et la version de l’accueil")
 	_check(not arcade.get_node("%Updates").is_visible_in_tree(), "Mises à jour réservées à l’accueil")
 	arcade.get_node("%Benchmark").pressed.emit()
+	_check(arcade.get_node("%BenchmarkPanel").is_visible_in_tree(), "Le test de performances s’ouvre dans le panneau")
 	arcade.get_node("%BenchStart").pressed.emit()
+	_check(not arcade.get_node("%MenuPanel").visible, "Le panneau se ferme au lancement du test")
 	arcade.benchmark.sample(70.0)
 	arcade._process(1.0 / 60.0)
 	_check(arcade.benchmark.run.biome == "city" and arcade.benchmark.run.rocket_remaining > 0, "Fusée dans la ville du benchmark")
@@ -748,9 +778,21 @@ func _check_scene() -> void:
 	_key(KEY_P, false)
 	arcade.get_node("%EndRun").pressed.emit()
 	_check(arcade.get_node("%Menu").visible and arcade.run.distance == position, "Retour à la partie suspendue")
+	arcade.get_node("%Benchmark").pressed.emit()
+	arcade.get_node("%BenchStart").pressed.emit()
+	var now := Time.get_ticks_usec()
+	arcade.benchmark.frame(now - 18_000)
+	arcade.benchmark.frame(now)
+	arcade.benchmark.sample(120.0)
+	arcade._process(0.0)
+	_check(arcade.screen == arcade.Screen.PAUSED and arcade.get_node("%BenchSave").is_visible_in_tree()
+		and arcade.run.distance == position, "Le rapport s’affiche dans le panneau de la partie suspendue")
 	arcade.get_node("%Settings").pressed.emit()
 	show_fps.button_pressed = false
-	arcade.get_node("%CabinetOptions/Settings").get_ok_button().pressed.emit()
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	_check(arcade.screen == arcade.Screen.PAUSED and not arcade.get_node("%MenuPanel").visible,
+		"Échap revient de Réglages à la pause")
 	await process_frame
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
@@ -773,7 +815,9 @@ func _check_scene() -> void:
 	arcade.get_node("%Initials").text = "ABC"
 	arcade.get_node("%SaveScore").pressed.emit()
 	_check(arcade.saved and not arcade.get_node("%Signing").visible, "Inscription au classement")
-	arcade.get_node("%CabinetOptions").get_node("Scores").hide()
+	_check(scores.is_visible_in_tree() and arcade.get_node("%CabinetOptions/%Ranking").is_visible_in_tree(),
+		"La signature ouvre le classement mis à jour")
+	back.pressed.emit()
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.run.distance == 0 and arcade.run.health == 3, "Nouvelle course")
 	_key(KEY_P, true)

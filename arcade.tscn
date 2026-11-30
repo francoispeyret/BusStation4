@@ -11,8 +11,7 @@
 [ext_resource type="PackedScene" path="res://ui/driver_controls.tscn" id="8"]
 [ext_resource type="Script" path="res://ui/boss_hud.gd" id="boss_hud"]
 [ext_resource type="PackedScene" path="res://ui/boss_dialogue.tscn" id="boss_dialogue"]
-[ext_resource type="PackedScene" path="res://ui/update_dialog.tscn" id="update_dialog"]
-[ext_resource type="PackedScene" path="res://ui/dialog_heading.tscn" id="heading"]
+[ext_resource type="PackedScene" path="res://ui/update_panel.tscn" id="update_panel"]
 
 [ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
 [ext_resource type="Script" path="res://ui/combo.gd" id="combo"]
@@ -452,6 +451,7 @@ theme_override_constants/separation = 0
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 theme_type_variation = &"MenuNav"
+toggle_mode = true
 text = "Classement"
 icon = ExtResource("podium")
 alignment = 0
@@ -472,6 +472,7 @@ texture = ExtResource("nav-next")
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 theme_type_variation = &"MenuNav"
+toggle_mode = true
 text = "Réglages"
 icon = ExtResource("settings")
 alignment = 0
@@ -492,6 +493,7 @@ texture = ExtResource("nav-next")
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 theme_type_variation = &"MenuNav"
+toggle_mode = true
 text = "Mises à jour"
 icon = ExtResource("download")
 alignment = 0
@@ -688,46 +690,68 @@ custom_minimum_size = Vector2(0, 40)
 theme_type_variation = &"MenuLink"
 text = "Quitter"
 
-[node name="DialogShade" type="ColorRect" parent="UI/Screen"]
+[node name="MenuPanel" type="PanelContainer" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+visible = false
+theme_type_variation = &"MenuPanel"
+
+[node name="Content" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel"]
+theme_override_constants/separation = 16
+
+[node name="Header" type="HBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content"]
+theme_override_constants/separation = 16
+
+[node name="PanelTitle" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Header"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_type_variation = &"MenuPanelTitle"
+autowrap_mode = 2
+
+[node name="PanelBack" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Header"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 42)
+size_flags_vertical = 4
+theme_type_variation = &"MenuBack"
+text = "Retour"
+
+[node name="Rule" type="ColorRect" parent="UI/Screen/Menu/Layout/MenuPanel/Content"]
+custom_minimum_size = Vector2(0, 1)
+mouse_filter = 2
+color = Color(0.2549, 0.3255, 0.3412, 1)
+
+[node name="Pages" type="Control" parent="UI/Screen/Menu/Layout/MenuPanel/Content"]
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="CabinetOptions" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages" instance=ExtResource("7")]
+unique_name_in_owner = true
+
+[node name="UpdatePanel" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages" instance=ExtResource("update_panel")]
+unique_name_in_owner = true
+
+[node name="CreditsPanel" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
 unique_name_in_owner = true
 visible = false
 anchor_right = 1.0
 anchor_bottom = 1.0
-mouse_filter = 2
-color = Color(0.025, 0.067, 0.082, 0.58)
-
-[node name="CreditsDialog" type="AcceptDialog" parent="UI/Screen"]
-unique_name_in_owner = true
-title = "Crédits de Bus Station 4"
-theme = ExtResource("menu")
-exclusive = true
-borderless = true
-dialog_close_on_escape = true
-ok_button_text = "Fermer"
-
-[node name="Content" type="VBoxContainer" parent="UI/Screen/CreditsDialog"]
 theme_override_constants/separation = 12
 
-[node name="CreditsHeading" parent="UI/Screen/CreditsDialog/Content" instance=ExtResource("heading")]
-unique_name_in_owner = true
-text = "Crédits"
-
-[node name="Ticket" type="PanelContainer" parent="UI/Screen/CreditsDialog/Content"]
+[node name="Ticket" type="PanelContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel"]
 theme_type_variation = &"FleetPanel"
 
-[node name="CreditsAuthor" type="Label" parent="UI/Screen/CreditsDialog/Content/Ticket"]
+[node name="CreditsAuthor" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/Ticket"]
 unique_name_in_owner = true
 theme_type_variation = &"TicketName"
 text = "François Peyret"
 
-[node name="LicensesHeader" type="HBoxContainer" parent="UI/Screen/CreditsDialog/Content"]
+[node name="LicensesHeader" type="HBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel"]
 
-[node name="Licenses" type="Label" parent="UI/Screen/CreditsDialog/Content/LicensesHeader"]
+[node name="Licenses" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/LicensesHeader"]
 size_flags_horizontal = 3
-theme_type_variation = &"DialogSection"
+theme_type_variation = &"MenuSection"
 text = "RESSOURCES ET LICENCES"
 
-[node name="BossDebug" type="Button" parent="UI/Screen/CreditsDialog/Content/LicensesHeader"]
+[node name="BossDebug" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/LicensesHeader"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(40, 40)
@@ -736,7 +760,7 @@ theme_override_font_sizes/font_size = 22
 accessibility_name = "Combats de boss"
 text = "🛰️"
 
-[node name="CreditsText" type="TextEdit" parent="UI/Screen/CreditsDialog/Content"]
+[node name="CreditsText" type="TextEdit" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel"]
 unique_name_in_owner = true
 size_flags_vertical = 3
 accessibility_name = "Ressources et licences"
@@ -744,94 +768,54 @@ editable = false
 wrap_mode = 1
 context_menu_enabled = false
 
-[node name="BossDebugDialog" type="AcceptDialog" parent="UI/Screen"]
+[node name="BossDebugPanel" type="ScrollContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
 unique_name_in_owner = true
-title = "Combats de boss"
-theme = ExtResource("menu")
-exclusive = true
-borderless = true
-dialog_close_on_escape = true
-ok_button_text = "Fermer"
-
-[node name="Content" type="VBoxContainer" parent="UI/Screen/BossDebugDialog"]
-theme_override_constants/separation = 12
-
-[node name="BossDebugHeading" parent="UI/Screen/BossDebugDialog/Content" instance=ExtResource("heading")]
-unique_name_in_owner = true
-text = "Combats de boss"
-
-[node name="Scroll" type="ScrollContainer" parent="UI/Screen/BossDebugDialog/Content"]
-size_flags_vertical = 3
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
 horizontal_scroll_mode = 0
 follow_focus = true
 
-[node name="Inset" type="MarginContainer" parent="UI/Screen/BossDebugDialog/Content/Scroll"]
+[node name="Inset" type="MarginContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BossDebugPanel"]
 size_flags_horizontal = 3
-theme_override_constants/margin_left = 5
-theme_override_constants/margin_top = 4
-theme_override_constants/margin_right = 5
-theme_override_constants/margin_bottom = 4
+theme_type_variation = &"MenuScrollInset"
 
-[node name="BossDebugList" type="VBoxContainer" parent="UI/Screen/BossDebugDialog/Content/Scroll/Inset"]
+[node name="BossDebugList" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BossDebugPanel/Inset"]
 unique_name_in_owner = true
-size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="CabinetOptions" parent="UI/Screen" instance=ExtResource("7")]
+[node name="BenchmarkPanel" type="ScrollContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
 unique_name_in_owner = true
-
-[node name="UpdateDialog" parent="UI/Screen" instance=ExtResource("update_dialog")]
-unique_name_in_owner = true
-
-[node name="BenchmarkDialog" type="AcceptDialog" parent="UI/Screen"]
-unique_name_in_owner = true
-title = "Test de performances"
-theme = ExtResource("menu")
-exclusive = true
-borderless = true
-ok_button_text = "Fermer"
-dialog_close_on_escape = true
-
-[node name="Content" type="VBoxContainer" parent="UI/Screen/BenchmarkDialog"]
-theme_override_constants/separation = 12
-
-[node name="BenchmarkHeading" parent="UI/Screen/BenchmarkDialog/Content" instance=ExtResource("heading")]
-unique_name_in_owner = true
-text = "Performances"
-
-[node name="Scroll" type="ScrollContainer" parent="UI/Screen/BenchmarkDialog/Content"]
-size_flags_vertical = 3
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
 horizontal_scroll_mode = 0
 follow_focus = true
 
-[node name="Inset" type="MarginContainer" parent="UI/Screen/BenchmarkDialog/Content/Scroll"]
+[node name="Inset" type="MarginContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BenchmarkPanel"]
 size_flags_horizontal = 3
-theme_override_constants/margin_left = 5
-theme_override_constants/margin_top = 4
-theme_override_constants/margin_right = 5
-theme_override_constants/margin_bottom = 4
+theme_type_variation = &"MenuScrollInset"
 
-[node name="Actions" type="VBoxContainer" parent="UI/Screen/BenchmarkDialog/Content/Scroll/Inset"]
-size_flags_horizontal = 3
+[node name="Actions" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BenchmarkPanel/Inset"]
 theme_override_constants/separation = 12
 
-[node name="Ticket" type="PanelContainer" parent="UI/Screen/BenchmarkDialog/Content/Scroll/Inset/Actions"]
+[node name="Ticket" type="PanelContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BenchmarkPanel/Inset/Actions"]
 theme_type_variation = &"FleetPanel"
 
-[node name="BenchInfo" type="Label" parent="UI/Screen/BenchmarkDialog/Content/Scroll/Inset/Actions/Ticket"]
+[node name="BenchInfo" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BenchmarkPanel/Inset/Actions/Ticket"]
 unique_name_in_owner = true
 theme_type_variation = &"TicketBody"
 autowrap_mode = 3
 
-[node name="BenchStart" type="Button" parent="UI/Screen/BenchmarkDialog/Content/Scroll/Inset/Actions"]
+[node name="BenchStart" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BenchmarkPanel/Inset/Actions"]
 unique_name_in_owner = true
 theme_type_variation = &"MenuPrimary"
 icon = ExtResource("depart")
 text = "Lancer le parcours de 2 minutes"
 
-[node name="BenchSave" type="Button" parent="UI/Screen/BenchmarkDialog/Content/Scroll/Inset/Actions"]
+[node name="BenchSave" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BenchmarkPanel/Inset/Actions"]
 unique_name_in_owner = true
+visible = false
 theme_type_variation = &"MenuNav"
 icon = ExtResource("download")
 text = "Enregistrer le rapport"
-visible = false
