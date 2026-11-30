@@ -55,6 +55,7 @@ var _finish_cue_played := false
 
 func _ready() -> void:
 	for player in [motor, rocket, cue, _tones, boss_music, alien_flight, spider_cannon]:
+		player.bus = &"BossMusic" if player == boss_music else &"SoundEffects"
 		add_child(player)
 		player.volume_db = linear_to_db(MASTER_GAIN)
 	motor.stream = MOTOR
@@ -195,7 +196,7 @@ func effect(kind: String, boss_id := "") -> void:
 func _play_effect(sample: AudioStream, gain_db: float, pitch: float) -> void:
 	if _tones.playing:
 		var playback := _tones.get_stream_playback() as AudioStreamPlaybackPolyphonic
-		playback.play_stream(sample, 0.0, gain_db, pitch)
+		playback.play_stream(sample, 0.0, gain_db, pitch, AudioServer.PLAYBACK_TYPE_DEFAULT, _tones.bus)
 
 func set_suspended(suspended: bool) -> void:
 	for player in [motor, rocket, cue, _tones, boss_music, alien_flight, spider_cannon]:

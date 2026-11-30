@@ -721,6 +721,9 @@ func _test() -> void:
 	var sound := Audio.new()
 	for node in [coach, fx, sound]:
 		root.add_child(node)
+	_check(sound.boss_music.bus == &"BossMusic", "Les pistes de boss utilisent le bus musique")
+	for player in [sound.motor, sound.rocket, sound.cue, sound._tones, sound.alien_flight, sound.spider_cannon]:
+		_check(player.bus == &"SoundEffects", "Les bruitages et les boucles d’ambiance utilisent le bus des effets")
 	var color := func(_offset: float, _z: float) -> Color: return Color.SADDLE_BROWN
 	await _test_boost_sparks(fx, coach, color)
 	_test_engine_smoke(fx, coach, color)

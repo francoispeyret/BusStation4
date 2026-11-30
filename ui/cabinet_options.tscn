@@ -70,38 +70,65 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 text = "Plein écran"
 
-[node name="Son" type="ScrollContainer" parent="SettingsPanel/SettingsTabs"]
+[node name="Audio" type="ScrollContainer" parent="SettingsPanel/SettingsTabs"]
 visible = false
 horizontal_scroll_mode = 0
 follow_focus = true
 
-[node name="Inset" type="MarginContainer" parent="SettingsPanel/SettingsTabs/Son"]
+[node name="Inset" type="MarginContainer" parent="SettingsPanel/SettingsTabs/Audio"]
 size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
 
-[node name="Options" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Son/Inset"]
+[node name="Options" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Audio/Inset"]
 theme_override_constants/separation = 10
 
-[node name="SoundEnabled" type="CheckButton" parent="SettingsPanel/SettingsTabs/Son/Inset/Options"]
+[node name="SoundEnabled" type="CheckButton" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 text = "Son activé"
 
-[node name="VolumeRow" type="HBoxContainer" parent="SettingsPanel/SettingsTabs/Son/Inset/Options"]
-theme_override_constants/separation = 16
+[node name="Volumes" type="GridContainer" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options"]
+columns = 2
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 8
 
-[node name="VolumeLabel" type="Label" parent="SettingsPanel/SettingsTabs/Son/Inset/Options/VolumeRow"]
+[node name="VolumeLabel" type="Label" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
-text = "Volume · 60 %"
+text = "Volume général · 60 %"
 
-[node name="Volume" type="HSlider" parent="SettingsPanel/SettingsTabs/Son/Inset/Options/VolumeRow"]
+[node name="Volume" type="HSlider" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 42)
 size_flags_horizontal = 3
-accessibility_name = "Volume"
+accessibility_name = "Volume général"
 max_value = 100
 step = 1
+value = 60
+
+[node name="BossMusicVolumeLabel" type="Label" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
+unique_name_in_owner = true
+text = "Musique des boss · 100 %"
+
+[node name="BossMusicVolume" type="HSlider" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 42)
+accessibility_name = "Musique des boss"
+max_value = 100
+step = 1
+value = 100
+
+[node name="EffectsVolumeLabel" type="Label" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
+unique_name_in_owner = true
+text = "Effets sonores · 100 %"
+
+[node name="EffectsVolume" type="HSlider" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 42)
+accessibility_name = "Effets sonores"
+max_value = 100
+step = 1
+value = 100
 
 [node name="Accessibilité" type="ScrollContainer" parent="SettingsPanel/SettingsTabs"]
 visible = false

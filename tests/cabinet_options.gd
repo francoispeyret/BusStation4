@@ -40,7 +40,7 @@ func _exercise() -> void:
 	var settings: Control = options.get_node("SettingsPanel")
 	var tabs: TabContainer = options.get_node("%SettingsTabs")
 	settings.show()
-	_check(tabs.get_tab_count() == 3 and tabs.get_tab_title(0) == "Affichage" and tabs.get_tab_title(1) == "Son"
+	_check(tabs.get_tab_count() == 3 and tabs.get_tab_title(0) == "Affichage" and tabs.get_tab_title(1) == "Audio"
 		and tabs.get_tab_title(2) == "Accessibilité", "Les réglages sont classés par catégorie")
 	var fps_toggle: CheckButton = options.get_node("%ShowFps")
 	_check(not fps_toggle.button_pressed and not options.show_fps, "Compteur de FPS masqué par défaut")
@@ -57,9 +57,29 @@ func _exercise() -> void:
 		"L’onglet Accessibilité présente les animations")
 	options.get_node("%ReducedMotion").button_pressed = true
 	tabs.current_tab = 1
-	_check(options.get_node("%SoundEnabled").is_visible_in_tree() and options.get_node("%Volume").is_visible_in_tree()
-		and not options.get_node("%ReducedMotion").is_visible_in_tree(), "L’onglet Son présente les deux réglages audio")
-	options.get_node("%Volume").value = 45
+	var volume: HSlider = options.get_node("%Volume")
+	var music_volume: HSlider = options.get_node("%BossMusicVolume")
+	var effects_volume: HSlider = options.get_node("%EffectsVolume")
+	_check(options.get_node("%SoundEnabled").is_visible_in_tree() and volume.is_visible_in_tree()
+		and music_volume.is_visible_in_tree() and effects_volume.is_visible_in_tree()
+		and not options.get_node("%ReducedMotion").is_visible_in_tree(), "L’onglet Audio présente les trois volumes")
+	_check(volume.value == 60 and music_volume.value == 100 and effects_volume.value == 100, "Mixage par défaut conservé")
+	volume.value = 45
+	music_volume.value = 25
+	effects_volume.value = 70
+	var music_bus := AudioServer.get_bus_index(&"BossMusic")
+	var effects_bus := AudioServer.get_bus_index(&"SoundEffects")
+	_check(music_bus > 0 and effects_bus > 0 and AudioServer.get_bus_send(music_bus) == &"Master"
+		and AudioServer.get_bus_send(effects_bus) == &"Master", "Le volume général reçoit musique et effets")
+	_check(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(music_bus)), 0.25)
+		and is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(effects_bus)), 0.70), "Gains des catégories indépendants")
+	effects_volume.value = 0
+	_check(AudioServer.is_bus_mute(effects_bus) and not AudioServer.is_bus_mute(music_bus)
+		and options.sound_enabled, "Les effets peuvent être coupés seuls")
+	effects_volume.value = 70
+	music_volume.value = 0
+	_check(AudioServer.is_bus_mute(music_bus) and not AudioServer.is_bus_mute(effects_bus)
+		and options.sound_enabled, "La musique peut être coupée seule")
 	options.set_coach("lagon")
 	options.set_coach(Store.TAXI_REWARD_COACH)
 	_check(options.get_coach() == "lagon", "Le cinquième bus reste verrouillé avant la victoire")
@@ -79,10 +99,13 @@ func _exercise() -> void:
 	_check(options.get_coach() == Store.TAXI_REWARD_COACH, "Le bus gagné devient jouable")
 	_check(road.detail == 2 and Engine.max_fps == 30 and root.scaling_3d_scale == 2, "Application du rendu")
 	_check(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(0)), 0.45), "Volume sur le bus audio")
-	options.get_node("%Volume").value = 0
+	volume.value = 0
 	_check(not options.sound_enabled and AudioServer.is_bus_mute(0), "Le zéro coupe le son")
+	effects_volume.value = 80
+	_check(AudioServer.is_bus_mute(0), "Ajuster les effets laisse la coupure générale active")
 	options.toggle_sound()
-	_check(options.get_node("%Volume").value == 45, "Le volume précédent revient")
+	_check(volume.value == 45 and music_volume.value == 0 and effects_volume.value == 80
+		and AudioServer.is_bus_mute(music_bus), "Le volume général revient avec les réglages propres à chaque catégorie")
 	settings.hide()
 	options.refresh_scores()
 	_check(options.get_node("%EmptyScores").visible, "Indication du classement vide")
@@ -102,19 +125,22 @@ func _exercise() -> void:
 	_check(again.is_coach_unlocked(Store.TAXI_REWARD_COACH)
 		and not again.is_coach_unlocked(Store.COACHES[5]), "La victoire ne débloque que le cinquième bus")
 	_check(again.values.detail == "high" and again.values.volume == 45 and again.values.sound, "Réglages après relance")
+	_check(again.values.boss_music_volume == 0 and again.values.effects_volume == 80, "Volumes des catégories après relance")
 	_check(again.top_scores().size() == 10, "Classement après relance")
 	var bad := FileAccess.open(directory.path_join("score-broken.json"), FileAccess.WRITE)
 	bad.store_string("incomplet")
 	bad.close()
 	_check(again.top_scores().size() == 10, "Score illisible ignoré")
 	var legacy := FileAccess.open(directory.path_join("cabinet.json"), FileAccess.WRITE)
-	legacy.store_string('{"targetFps": 90, "coach": "pompier"}')
+	legacy.store_string('{"targetFps": 90, "coach": "pompier", "volume": 35, "sound": false}')
 	legacy.close()
 	var legacy_unlock := FileAccess.open(directory.path_join("unlock-coach-imperiale.json"), FileAccess.WRITE)
 	legacy_unlock.store_string('{"coach":"imperiale"}')
 	legacy_unlock.close()
 	var migrated := Store.new(directory)
 	_check(not migrated.values.show_fps and migrated.values.targetFps == 90, "Anciennes préférences sans compteur de FPS")
+	_check(migrated.values.volume == 35 and not migrated.values.sound and migrated.values.boss_music_volume == 100
+		and migrated.values.effects_volume == 100, "Les anciens réglages audio gardent leur volume et leur coupure")
 	_check(migrated.values.coach == "alpin" and migrated.is_coach_unlocked(Store.TAXI_REWARD_COACH),
 		"L'ancien bus verrouillé revient au premier choix et le déblocage est conservé")
 	_check(not migrated.is_coach_reveal_pending(Store.TAXI_REWARD_COACH), "Un ancien déblocage ne déclenche pas la présentation")

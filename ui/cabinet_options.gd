@@ -33,6 +33,8 @@ func setup(road: Node, directory := "user://") -> void:
 	%Fullscreen.toggled.connect(func(full: bool): _change("fullscreen", full))
 	%ReducedMotion.toggled.connect(func(enabled: bool): _change("reduced_motion", enabled))
 	%Volume.value_changed.connect(_on_volume_changed)
+	%BossMusicVolume.value_changed.connect(func(value: float): _change("boss_music_volume", roundi(value)))
+	%EffectsVolume.value_changed.connect(func(value: float): _change("effects_volume", roundi(value)))
 	var headers := ["Rang", "Nom", "Score", "Distance"]
 	for i in headers.size():
 		%Ranking.set_column_title(i, headers[i])
@@ -51,7 +53,7 @@ func _change(key: String, value: Variant) -> void:
 	match key:
 		"detail", "resolutionScale", "targetFps": _apply_graphics()
 		"fullscreen": _apply_window()
-		"sound", "volume": _apply_sound()
+		"sound", "volume", "boss_music_volume", "effects_volume": _apply_sound()
 	_sync_controls()
 	preferences_changed.emit()
 
@@ -65,9 +67,14 @@ func _sync_controls() -> void:
 	%ReducedMotion.set_pressed_no_signal(v.reduced_motion)
 	%Fullscreen.set_pressed_no_signal(v.fullscreen)
 	%SoundEnabled.set_pressed_no_signal(v.sound)
-	var percent: int = v.volume if v.sound else 0
-	%Volume.set_value_no_signal(percent)
-	%VolumeLabel.text = "Volume · %d %%" % percent
+	_sync_volume(%Volume, %VolumeLabel, "Volume général", v.volume if v.sound else 0)
+	_sync_volume(%BossMusicVolume, %BossMusicVolumeLabel, "Musique des boss", v.boss_music_volume)
+	_sync_volume(%EffectsVolume, %EffectsVolumeLabel, "Effets sonores", v.effects_volume)
+
+
+func _sync_volume(slider: HSlider, label: Label, title: String, percent: int) -> void:
+	slider.set_value_no_signal(percent)
+	label.text = "%s · %d %%" % [title, percent]
 
 
 func _apply_graphics() -> void:
@@ -94,6 +101,14 @@ func _apply_window() -> void:
 func _apply_sound() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(_store.values.volume / 100.0))
 	AudioServer.set_bus_mute(0, not sound_enabled)
+	_apply_category_volume(&"BossMusic", _store.values.boss_music_volume)
+	_apply_category_volume(&"SoundEffects", _store.values.effects_volume)
+
+
+func _apply_category_volume(bus_name: StringName, percent: int) -> void:
+	var bus := AudioServer.get_bus_index(bus_name)
+	AudioServer.set_bus_volume_db(bus, linear_to_db(maxi(percent, 1) / 100.0))
+	AudioServer.set_bus_mute(bus, percent == 0)
 
 
 func _on_volume_changed(value: float) -> void:

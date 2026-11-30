@@ -12,7 +12,8 @@ const FPS := [30, 60, 90, 120, 240, 0]
 const SCALES := [1, 2]
 const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1,
-	"volume": 60, "sound": true, "reduced_motion": false, "fullscreen": true, "show_fps": false,
+	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
+	"reduced_motion": false, "fullscreen": true, "show_fps": false,
 }
 
 var values := DEFAULTS.duplicate()
@@ -109,6 +110,7 @@ static func _valid(key: String, value: Variant) -> bool:
 		"targetFps": return _whole(value) and int(value) in FPS
 		"resolutionScale": return _whole(value) and int(value) in SCALES
 		"volume": return _whole(value) and value >= 1 and value <= 100
+		"boss_music_volume", "effects_volume": return _whole(value) and value >= 0 and value <= 100
 		"sound", "reduced_motion", "fullscreen", "show_fps": return value is bool
 	return false
 
