@@ -60,18 +60,28 @@ func _verify() -> void:
 		await physics_frame
 	_check(p1.phase == "driving" and p2.phase == "driving" and p2.intro_progress == 1.0,
 		"Les deux joueurs prennent le volant à la fin de la cinématique.")
-	var initial: Vector2 = Vector2(p1.lane_x, p2.lane_x)
+	var initial := Vector2(p1.lane_x, p2.lane_x)
 	_key(KEY_D, true)
 	_key(KEY_LEFT, true)
-	for frame in 90:
+	for frame in 40:
 		await physics_frame
-		if p1.lane_x > p2.lane_x:
-			break
-	_key(KEY_D, false)
+	var touching := Vector2(p1.lane_x, p2.lane_x)
+	_check(touching.x > initial.x and touching.y < initial.y and touching.x < touching.y,
+		"Les bus se rapprochent sous les commandes des deux joueurs et restent chacun de leur côté.")
+	var sparks := false
+	for frame in 20:
+		await physics_frame
+		var burst: MultiMeshInstance3D = road._effects._contact_sparks
+		sparks = sparks or (burst != null and burst.visible and burst.multimesh.visible_instance_count > 0)
+	_check(sparks and Vector2(p1.lane_x, p2.lane_x).is_equal_approx(touching),
+		"Deux commandes opposées de force égale produisent des étincelles sans déplacer les bus.")
 	_key(KEY_LEFT, false)
-	_check(p1.lane_x > initial.x and p2.lane_x < initial.y, "Les deux claviers logiques doivent rester indépendants.")
-	_check(p1.lane_x > p2.lane_x and p1.health == Run.MAX_HEALTH and p2.health == Run.MAX_HEALTH,
-		"Les bus doivent se traverser sans perdre de cœur.")
+	for frame in 12:
+		await physics_frame
+	_key(KEY_D, false)
+	_check(p2.lane_x > touching.y and p1.lane_x < p2.lane_x
+		and p1.health == Run.MAX_HEALTH and p2.health == Run.MAX_HEALTH,
+		"Le joueur qui continue à pousser déplace son équipier sans lui retirer de cœur.")
 	var partner_lane := p2.lane_x
 	_key(KEY_RIGHT, true)
 	_key(KEY_UP, true)
@@ -123,7 +133,7 @@ func _verify() -> void:
 	await create_timer(0.35).timeout
 	DirAccess.remove_absolute(path)
 	if _failures == 0:
-		print("Scène coop vérifiée : catalogue, départ cinématique, clavier, traversée, profondeur, réapparition au quai, pause et résultats.")
+		print("Scène coop vérifiée : catalogue, départ cinématique, clavier, poussée, profondeur, réapparition au quai, pause et résultats.")
 	quit(0 if _failures == 0 else 1)
 
 

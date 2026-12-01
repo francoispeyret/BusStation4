@@ -11,6 +11,8 @@ static func build() -> Dictionary:
 		"cone": impact,
 		"barrier": impact,
 		"bus_hit": impact,
+		"coop_bus_contact": _coop_bus_collision(false),
+		"coop_bus_impact": _coop_bus_collision(true),
 		"car_hit": _render([[180, 52, 0.22, 0.0, 0.24, true], [710, 235, 0.16, 0.035, 0.12, true]]),
 		"bus_crash": _render([[220, 38, 0.42, 0.0, 0.35, true], [303, 66, 0.34, 0.025, 0.22, true],
 			[335, 1210, 0.59, 0.10, 0.14, false], [1160, 260, 0.72, 0.78, 0.11, false]]),
@@ -121,6 +123,31 @@ static func _chord(pitches: Array) -> AudioStreamWAV:
 	for i in pitches.size():
 		notes.append([pitches[i], pitches[i], 0.22, i * 0.075, 0.105, false])
 	return _render(notes)
+
+static func _coop_bus_collision(hard: bool) -> AudioStreamWAV:
+	var duration := 0.23 if hard else 0.10
+	var body_pitch := 96.0 if hard else 168.0
+	var body_gain := 0.43 if hard else 0.19
+	var noise_gain := 0.26 if hard else 0.16
+	var metal_decay := 27.0 if hard else 49.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 24881
+	var samples := PackedFloat32Array()
+	samples.resize(roundi(duration * SAMPLE_RATE))
+	var low_noise := 0.0
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		var noise := rng.randf_range(-1.0, 1.0)
+		low_noise = lerpf(low_noise, noise, 0.19)
+		# Le grave vient de la caisse. Les résonances courtes évoquent la tôle.
+		var phase := TAU * (body_pitch * t + 1.35 * (1.0 - exp(-t / 0.025)))
+		var body := body_gain * (sin(phase) + 0.24 * sin(phase * 1.73)) * exp(-t * metal_decay)
+		var metal := (0.12 * sin(TAU * 579.0 * t) + 0.075 * sin(TAU * 1279.0 * t)) * exp(-t * metal_decay * 1.65)
+		var strike := noise_gain * (noise - low_noise) * exp(-t * 93.0)
+		var envelope := smoothstep(0.0, 0.002, t) * (1.0 - smoothstep(duration - 0.025, duration, t))
+		samples[i] = envelope * (strike + body + metal)
+	return _pcm(samples)
+
 
 static func _tire_squeal() -> AudioStreamWAV:
 	const DURATION := 0.82

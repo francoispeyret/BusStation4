@@ -12,6 +12,7 @@ signal session_lost(text: String)
 const CoopRun := preload("res://arcade/coop_run.gd")
 const Lan := preload("res://arcade/coop_lan.gd")
 const Store := preload("res://ui/cabinet_store.gd")
+const MODELS := preload("res://view/arcade_meshes.res")
 
 const KEYBOARD := "local_keyboard"
 const GAMEPADS := "local_gamepads"
@@ -202,6 +203,10 @@ func _start_race(seed: int, play_intro: bool) -> void:
 	_clear_race()
 	race = CoopRun.new()
 	race.start(seed, play_intro)
+	for model: Dictionary in MODELS.get_meta("fleet"):
+		for player in players.size():
+			if players[player].coach == model.id:
+				race.players[player].coach_contact_size = Vector2(model.width, model.length)
 	status_changed.emit("")
 	race_started.emit()
 

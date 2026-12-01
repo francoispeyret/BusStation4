@@ -173,7 +173,7 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	_coach_parts.append(part)
 	return part
 
-func render_run(run, showroom := false, shared_night := 0.0, overlap_alpha := 1.0) -> void:
+func render_run(run, showroom := false, shared_night := 0.0) -> void:
 	_showroom = showroom
 	if not showroom and not _unlocking_coach.is_empty():
 		cancel_coach_unlock()
@@ -206,13 +206,13 @@ func render_run(run, showroom := false, shared_night := 0.0, overlap_alpha := 1.
 	var ghost_opacity := 0.50 if bonus == "ghost" else 1.0
 	var ride_phase: String = "" if showroom else run.alien_ride.get("phase", "")
 	coach.visible = ride_phase != "carry"
-	opacity = _displayed_alpha * ghost_opacity * overlap_alpha if coach.visible else 0.0
+	opacity = _displayed_alpha * ghost_opacity if coach.visible else 0.0
 	if ride_phase in ["lift", "drop"]:
 		opacity *= 1.0 - smoothstep(0.75, 1.0, run.jump_height / AlienRide.CARRIED_HEIGHT)
 	if run.rocket_grace > 0:
 		var frequency := 0.5 if reduced_motion else 2.5
 		opacity *= 1.0 - (0.32 if reduced_motion else 0.74) * pow(sin(PI * frequency * run.rocket_grace), 2)
-	var transparency := BaseMaterial3D.TRANSPARENCY_ALPHA if bonus == "ghost" or overlap_alpha < 1.0 \
+	var transparency := BaseMaterial3D.TRANSPARENCY_ALPHA if bonus == "ghost" \
 		else BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
 	var color_reveal := smoothstep(UNLOCK_COLOR_START, 0.97, _unlock_progress) if unlocking else 1.0
 	for source: StandardMaterial3D in paints:

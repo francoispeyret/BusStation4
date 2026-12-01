@@ -98,7 +98,7 @@ func _test_session() -> bool:
 	if not _check(await _until(func(): return host.race != null and guest.race != null), "départ commun"):
 		return false
 	var neutral: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
-	var controls: Array[Vector4] = [Vector4.ZERO, Vector4(-0.65, 0.0, -0.5, 1.0)]
+	var controls: Array[Vector4] = [Vector4.ZERO, Vector4(-0.8, 0.0, -0.5, 1.0)]
 	var advance: Array[Vector4] = [Vector4.ZERO, Vector4(0.0, 0.0, 0.6, 0.0)]
 	for frame in 130:
 		var input := controls if frame < 60 else advance if frame < 112 else neutral
@@ -127,6 +127,9 @@ func _test_session() -> bool:
 		return false
 	var first := host.race.players[0]
 	var second := host.race.players[1]
+	if not _check(first.lane_x < -1.1 and first.health == 3.0 and second.health == 3.0,
+			"l’invité peut pousser le bus de l’hôte sans dégâts"):
+		return false
 	if not _check(first.depth_offset == 0.0 and second.depth_offset > 1.0 and second.road_z > first.road_z
 			and is_equal_approx(first.course_z(), second.course_z()), "le placement invité conserve l’avancement commun"):
 		return false

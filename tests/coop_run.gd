@@ -11,6 +11,7 @@ var _failures := 0
 func _initialize() -> void:
 	_check_shared_road()
 	_check_depth_placement()
+	_check_coach_contacts()
 	_check_shared_controls()
 	_check_stop_respawn()
 	_check_shared_boss()
@@ -32,11 +33,11 @@ func _check_shared_road() -> void:
 	first._traffic.vehicles.clear()
 	first._next_wave = 410.0
 	first._traffic._next_spawn = 410.0
-	_place(first, 1.0, 2.0)
+	_place(first, 1.0, 0.0)
 	_place(second, 1.0, 2.0)
 	coop.step(1.0 / 60.0, NEUTRAL)
 	_check(first.health == 3.0 and second.health == 3.0 and is_equal_approx(first.road_z, second.road_z),
-		"Les bus joueurs peuvent se superposer sans collision.")
+		"Les bus peuvent rouler côte à côte sans perdre de cœurs.")
 	_check(second.shoulder_contact == 0.0, "La cinquième voie fait partie de la chaussée.")
 	_place(first, 10.0, 2.0)
 	_place(second, 10.0, -2.0)
@@ -49,6 +50,7 @@ func _check_shared_road() -> void:
 	coop.step(1.0 / 60.0, NEUTRAL)
 	_check(second.health == 2.75 and first.health == 3.0, "Les dégâts du nid-de-poule touchent le bon joueur.")
 	_place(first, second.road_z, -2.0)
+	_place(second, second.road_z, 0.0)
 	coop.step(1.0 / 60.0, NEUTRAL)
 	_check(first.health == 2.75, "Un obstacle persistant peut atteindre les deux joueurs.")
 	_place(first, 10.0, -2.0)
@@ -77,13 +79,13 @@ func _check_depth_placement() -> void:
 	first.objects.clear()
 	first._next_wave = 550.0
 	first._traffic._next_spawn = 550.0
-	_place(first, 10.0, 0.0, 2.0)
-	_place(second, 10.0, 0.0, 4.0)
+	_place(first, 10.0, -1.0, 2.0)
+	_place(second, 10.0, 1.0, 4.0)
 	const STEP := 1.0 / 60.0
 	for frame in 16:
 		coop.step(STEP, [Vector4(0.0, 0.0, 1.0, 0.0), Vector4(0.0, 0.0, -1.0, 0.0)])
 	_check(first.depth_offset > second.depth_offset and first.road_z > second.road_z
-		and first.health == 3.0 and second.health == 3.0, "Les bus se traversent en profondeur sur la même voie.")
+		and first.health == 3.0 and second.health == 3.0, "Les bus sur des voies distinctes avancent et reculent indépendamment.")
 	_check(first.target_speed == Run.INITIAL_TARGET_SPEED and first.speed == second.speed
 		and is_equal_approx(first.course_z(), second.course_z()),
 		"Le placement en profondeur reste indépendant de l’allure et de l’avancement communs.")
@@ -93,6 +95,88 @@ func _check_depth_placement() -> void:
 	coop.step(STEP, [Vector4(0.0, 0.0, 1.0, 0.0), Vector4(0.0, 0.0, -1.0, 0.0)])
 	_check(first.target_speed == Run.INITIAL_TARGET_SPEED and first.target_speed == second.target_speed,
 		"Les commandes opposées aux deux butées s’annulent.")
+
+
+func _check_coach_contacts() -> void:
+	const STEP := 1.0 / 60.0
+	var coop := CoopRun.new()
+	var first := coop.players[0]
+	var second := coop.players[1]
+	var half_gap := Run.BUS_HALF_WIDTH / Road.LANE_WIDTH
+	var events: Array[String] = []
+	first.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	_prepare_contact_case(coop, -half_gap, half_gap)
+	coop.step(STEP, [Vector4(0.25, 0.0, 0.0, 0.0), Vector4.ZERO])
+	var gentle_push := second.lane_x - half_gap
+	_check(gentle_push > 0.0 and first.lane_x > -half_gap and events == ["coop_bus_contact"],
+		"Une poussée analogique faible déplace les deux bus et déclenche un bruit léger.")
+
+	events.clear()
+	_prepare_contact_case(coop, -half_gap, half_gap)
+	coop.step(STEP, [Vector4(1.0, 0.0, 0.0, 0.0), Vector4.ZERO])
+	_check(second.lane_x - half_gap > 4.0 * gentle_push and second.lane_x - first.lane_x > 2.0 * half_gap
+		and events == ["coop_bus_impact"],
+		"Une arrivée latérale rapide donne un choc plus marqué et un bruit distinct.")
+	_check(first.impacts.size() == 1 and first.impacts[0].type == "coop_bump"
+		and first.impacts[0].height == 0.0 and first.impacts[0].strength >= 0.75
+		and first.health == Run.MAX_HEALTH and second.health == Run.MAX_HEALTH and first.score == 0 and second.score == 0,
+		"La collision alliée crée un impact sans retirer de cœurs ni donner de points.")
+
+	events.clear()
+	_prepare_contact_case(coop, -half_gap, half_gap)
+	for frame in 20:
+		coop.step(STEP, [Vector4(1.0, 0.0, 0.0, 0.0), Vector4(-1.0, 0.0, 0.0, 0.0)])
+	_check(is_equal_approx(first.lane_x, -half_gap) and is_equal_approx(second.lane_x, half_gap)
+		and first.heading == 0.0 and second.heading == 0.0 and first.steer > 0.0 and second.steer < 0.0,
+		"Des commandes de même force bloquent les carrosseries mais braquent encore les roues.")
+	_check(first.impacts.size() >= 2 and events == ["coop_bus_contact"],
+		"L’égalité entretient les étincelles sans répéter le bruit à chaque image.")
+
+	for stronger in [0, 1]:
+		_prepare_contact_case(coop, -half_gap, half_gap)
+		var inputs: Array[Vector4] = [Vector4(0.8, 0.0, 0.0, 0.0), Vector4(-0.4, 0.0, 0.0, 0.0)]
+		if stronger == 1:
+			inputs = [Vector4(0.4, 0.0, 0.0, 0.0), Vector4(-0.8, 0.0, 0.0, 0.0)]
+		coop.step(STEP, inputs)
+		var direction := 1.0 if stronger == 0 else -1.0
+		_check((first.lane_x + half_gap) * direction > 0.0 and (second.lane_x - half_gap) * direction > 0.0,
+			"Le joueur qui presse le plus fort entraîne les deux bus, quel que soit son rôle.")
+
+	var half_width := first._coach_contact_limit().x / Road.LANE_WIDTH
+	_prepare_contact_case(coop, half_width - 2.0 * half_gap, half_width)
+	coop.step(STEP, [Vector4(1.0, 0.0, 0.0, 0.0), Vector4.ZERO])
+	_check(is_equal_approx(second.lane_x, half_width) and is_equal_approx(second.lane_x - first.lane_x, 2.0 * half_gap),
+		"La poussée ne fait ni sortir le bus de l’accotement ni pénétrer les carrosseries.")
+
+	events.clear()
+	_prepare_contact_case(coop, 0.0, 0.0)
+	first.coach_contact_size.y = 4.0
+	second.coach_contact_size.y = 6.0
+	_place(first, 10.0, 0.0, 2.0)
+	_place(second, 10.0, 0.0, 7.0)
+	coop.step(STEP, [Vector4(0.0, 0.0, 1.0, 0.0), Vector4.ZERO])
+	_check(first.depth_offset > 2.0 and second.depth_offset > 7.0
+		and second.depth_offset - first.depth_offset > 5.0 and events == ["coop_bus_impact"],
+		"Un choc de l’arrière pousse le bus de devant en tenant compte des deux longueurs.")
+	_check(first.target_speed == Run.INITIAL_TARGET_SPEED and first.speed == second.speed
+		and is_equal_approx(first.course_z(), second.course_z()),
+		"Un contact en profondeur ne modifie ni la consigne ni l’avancement commun.")
+
+	_prepare_contact_case(coop, -half_gap, half_gap)
+	first.jump_height = 2.0
+	coop.step(STEP, [Vector4(1.0, 0.0, 0.0, 0.0), Vector4.ZERO])
+	_check(is_equal_approx(second.lane_x, half_gap) and first.impacts.is_empty(),
+		"Un saut sépare les deux carrosseries en hauteur.")
+
+
+func _prepare_contact_case(coop: CoopRun, first_lane: float, second_lane: float) -> void:
+	coop.start(121)
+	var first := coop.players[0]
+	first.objects.clear()
+	first._next_wave = 550.0
+	first._traffic._next_spawn = 550.0
+	_place(first, 10.0, first_lane)
+	_place(coop.players[1], 10.0, second_lane)
 
 
 func _check_shared_controls() -> void:

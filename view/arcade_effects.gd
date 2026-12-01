@@ -7,6 +7,9 @@ const BoostSparks = preload("res://view/boost_sparks.gd")
 const EngineSmoke = preload("res://view/engine_smoke.gd")
 const CoachShield = preload("res://view/coach_shield.gd")
 const PICKUPS := ["repair", "boost", "ticket", "shield", "spring", "shock_absorber", "snowflake", "ghost", "bumper"]
+const CONTACT_SPARK_CAPACITY := 64
+const CONTACT_SPARK_HOT := Color("#fff4b8")
+const CONTACT_SPARK_COOL := Color("#ff7b32")
 var _props := Props.new()
 var _pack := Node3D.new()
 var _motor: MeshInstance3D
@@ -14,6 +17,8 @@ var _plume: MeshInstance3D
 var _sparks := BoostSparks.new()
 var _smoke := EngineSmoke.new()
 var _shield := CoachShield.new()
+var _contact_sparks: MultiMeshInstance3D
+var _contact_spark_count := 0
 var reduced_motion := false
 var _glow := MeshInstance3D.new()
 var _glow_paint := ShaderMaterial.new()
@@ -57,9 +62,13 @@ func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable,
 	_propulsion(run, model, night)
 	_spray.render_run(run, shoulder_color)
 	_drawn.clear()
+	_contact_spark_count = 0
 	for hit in run.impacts:
 		if hit.type != "shield_used":
-			_impact(run, hit)
+			_impact(run, hit, model.height)
+	if _contact_sparks:
+		_contact_sparks.multimesh.visible_instance_count = _contact_spark_count
+		_contact_sparks.visible = _contact_spark_count > 0
 	for kind: String in _parts:
 		var pool: Array = _parts[kind]
 		for i in range(_drawn.get(kind, 0), pool.size()):
@@ -102,7 +111,7 @@ func _propulsion(run, model: Dictionary, night: float) -> void:
 	var exhaust := _pack.transform.translated_local(Vector3(0, model.taillamp[1] * 0.52, tail + 0.04))
 	_sparks.render_run(run, exhaust, model.taillamp[0] * 0.9, reduced_motion)
 
-func _impact(run, hit: Dictionary) -> void:
+func _impact(run, hit: Dictionary, coach_height: float) -> void:
 	var age: float = run.time - hit.start
 	var p: float = age / hit.duration
 	if p < 0.0 or p >= 1.0:
@@ -131,9 +140,69 @@ func _impact(run, hit: Dictionary) -> void:
 			_splash(p, false)
 		"oil_spill":
 			_splash(p, true)
+		"coop_bump":
+			_contact_burst(hit, age, coach_height)
 		_:
 			if moving:
 				_pickup(p, hit.type in ["repair", "shield", "bumper", "shock_absorber"])
+
+func _contact_burst(hit: Dictionary, age: float, coach_height: float) -> void:
+	if _contact_sparks == null:
+		_make_contact_sparks()
+	var strength := clampf(hit.strength, 0.0, 1.0)
+	var count := roundi(lerpf(5.0, 13.0, strength))
+	var spread := lerpf(3.0, 7.2, strength)
+	if reduced_motion:
+		count = mini(count, 5)
+		spread *= 0.66
+	var animation := _contact_sparks.multimesh
+	# Le haut de la jointure reste visible à la caméra de poursuite.
+	var origin := Vector3.UP * (float(hit.get("height", 0.0)) + coach_height * 0.90)
+	for i in count:
+		if _contact_spark_count == CONTACT_SPARK_CAPACITY:
+			break
+		var clock := age - 0.009 * (i % 3)
+		var variation := fposmod((i + 1) * 0.61803398875, 1.0)
+		var lifetime: float = hit.duration * (0.62 + 0.38 * variation)
+		if clock < 0.0 or clock >= lifetime:
+			continue
+		var progress := clock / lifetime
+		var angle := TAU * variation
+		var lift := lerpf(5.2, 8.8, strength) * (0.73 + 0.48 * fposmod(i * 0.381966, 1.0))
+		var launch := Vector3(cos(angle) * spread, lift, sin(angle) * spread * 0.86)
+		var position := origin + launch * clock - Vector3.UP * 8.5 * clock * clock
+		var motion := launch - Vector3.UP * 17.0 * clock
+		var tail := motion.length() * lerpf(0.046, 0.080, strength) * (1.0 - 0.53 * progress)
+		var width := lerpf(0.048, 0.076, strength) * (1.0 - 0.70 * progress)
+		var basis := Basis.looking_at(motion.normalized()) * Basis.from_scale(Vector3(width, width, tail))
+		var color := CONTACT_SPARK_HOT.lerp(CONTACT_SPARK_COOL, smoothstep(0.05, 0.90, progress))
+		color.a = lerpf(0.68, 0.97, strength) * (1.0 - smoothstep(0.28, 1.0, progress))
+		animation.set_instance_transform(_contact_spark_count, _frame * Transform3D(basis, position))
+		animation.set_instance_color(_contact_spark_count, color)
+		_contact_spark_count += 1
+
+
+func _make_contact_sparks() -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3.ONE
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.vertex_color_use_as_albedo = true
+	paint.vertex_color_is_srgb = true
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = true
+	multimesh.mesh = mesh
+	multimesh.instance_count = CONTACT_SPARK_CAPACITY
+	multimesh.visible_instance_count = 0
+	_contact_sparks = MultiMeshInstance3D.new()
+	_contact_sparks.name = "CoopImpactSparks"
+	_contact_sparks.multimesh = multimesh
+	_contact_sparks.material_override = paint
+	_contact_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_contact_sparks)
 
 func _splash(p: float, oily: bool) -> void:
 	var spread := 1.0 - (1.0 - p) * (1.0 - p)

@@ -9,6 +9,7 @@ const Traffic = preload("res://arcade/traffic.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
+const CoopContact := preload("res://arcade/coop_contact.gd")
 const TAXI_BOSS_LAP := 10
 const SNOWPLOW_BOSS_LAP := 20
 const ALIEN_BOSS_LAP := 30
@@ -144,6 +145,7 @@ var road_half_width := Road.ROAD_HALF_WIDTH
 var drivable_half_width := Road.DRIVABLE_HALF_WIDTH
 var stop_lane := Road.STOP_LANE
 var player_index := 0
+var coach_contact_size := 2.0 * Vector2(BUS_HALF_WIDTH, BUS_HALF_LENGTH)
 var finished := false
 var sequence := 0
 var course_seed := 0
@@ -236,6 +238,7 @@ var _teammate: WeakRef
 var _partner_steering := 0.0
 var _partner_depth := 0.0
 var _partner_motion_time := 0.0
+var _coach_contact := CoopContact.new()
 
 
 func _init(with_road_items := true, with_bosses := true, wide_road := false) -> void:
@@ -286,6 +289,7 @@ func _local_road_items(items: Array[Dictionary]) -> Array[Dictionary]:
 
 
 func _take_shared_road(previous) -> void:
+	_coach_contact.reset()
 	# Les objets restent dans le même monde lorsque le bus qui fixe son origine change.
 	var delta: float = previous.road_z - road_z
 	_objects = previous._objects
@@ -402,6 +406,7 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0) -> void:
 	finished = false
 	_objects.clear()
 	_passed_objects.clear()
+	_coach_contact.reset()
 	impacts.clear()
 	hit = 0.0
 	_reset_jump()
@@ -911,7 +916,8 @@ func _roll_along_road(path: float, dt: float) -> void:
 		object.z -= travel
 
 
-func _advance(dt: float, depth_command: float, motion_driver = null, shared_path := 0.0) -> void:
+func _advance(dt: float, depth_command: float, motion_driver = null, shared_path := 0.0,
+	shared_placement := Vector2.ZERO, align_with_road := false) -> void:
 	_advance_clock(dt)
 	if motion_driver == null and alien_transport_active():
 		_advance_alien_transport(dt)
@@ -920,27 +926,39 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 	slip = maxf(0.0, slip - dt)
 	rocket_grace = maxf(0.0, rocket_grace - dt)
 	var slip_sway := _slip_sway(slip)
-	var placement := _placement(dt, depth_command, slip, slip_sway)
+	var placement := _placement(dt, depth_command, slip, slip_sway) if motion_driver == null else shared_placement
 	var previous_depth := depth_offset
-	depth_offset = clampf(depth_offset + placement.y, 0.0, MAX_DEPTH_OFFSET)
-	var depth_travel := depth_offset - previous_depth
 	var forced_braking := _stop_sign_remaining > 0.0
 	var powered := rocket_remaining > 0.0 and not forced_braking
 	var partner = teammate() if motion_driver == null else null
 	var partner_drives: bool = partner != null and partner.health > 0.0 and partner.phase == "driving"
+	var partner_placement := Vector2.ZERO
+	var contact := {}
 	if motion_driver == null:
 		# La consigne vient uniquement de la part de commande exercée en butée.
-		var adjustment := _depth_adjustment(depth_command, placement.y, depth_travel)
+		var intended_depth := clampf(previous_depth + placement.y, 0.0, MAX_DEPTH_OFFSET) - previous_depth
+		var adjustment := _depth_adjustment(depth_command, placement.y, intended_depth)
 		if partner_drives:
 			var steering := clampf(_partner_steering, -1.0, 1.0) if is_finite(_partner_steering) else 0.0
 			partner._set_input(-steering if partner.hypnosis_distance_remaining > 0.0 else steering)
 			var partner_slip := maxf(0.0, partner.slip - dt)
-			var partner_travel: float = partner._placement(dt, _partner_depth, partner_slip, partner._slip_sway(partner_slip)).y
-			var partner_depth_delta: float = clampf(partner.depth_offset + partner_travel, 0.0, MAX_DEPTH_OFFSET) - partner.depth_offset
-			var other := _depth_adjustment(_partner_depth, partner_travel, partner_depth_delta)
+			partner_placement = partner._placement(dt, _partner_depth, partner_slip, partner._slip_sway(partner_slip))
+			var partner_depth_delta: float = clampf(partner.depth_offset + partner_placement.y, 0.0, MAX_DEPTH_OFFSET) - partner.depth_offset
+			var other := _depth_adjustment(_partner_depth, partner_placement.y, partner_depth_delta)
 			adjustment = clampf(adjustment + other, minf(0.0, minf(adjustment, other)),
 				maxf(0.0, maxf(adjustment, other)))
 		target_speed = clampf(target_speed + adjustment * TARGET_SPEED_RATE * dt, 0.0, MAX_TARGET_SPEED)
+		if partner_drives and not partner.alien_transport_active() and absf(jump_height - partner.jump_height) < 1.10:
+			contact = _coach_contact.resolve(self, partner, placement, partner_placement, Vector2(_input, depth_command).limit_length(),
+				Vector2(partner._input, _partner_depth).limit_length(), dt)
+			if not contact.is_empty():
+				placement = contact.first
+				partner_placement = contact.second
+				align_with_road = true
+		elif partner != null:
+			_coach_contact.reset()
+	depth_offset = clampf(previous_depth + placement.y, 0.0, MAX_DEPTH_OFFSET)
+	var depth_travel := depth_offset - previous_depth
 	var shared_power: bool = powered or (partner_drives and partner.rocket_remaining > 0.0 and not forced_braking)
 	var shared_boost: bool = partner_drives and partner.boost > dt
 	var previous_speed := speed
@@ -955,7 +973,7 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 		path_speed = (previous_speed + speed) * 0.5
 	var path := path_speed * dt / 3.6 if motion_driver == null else shared_path
 	var reference_z: float = INF if motion_driver == null else motion_driver.course_z()
-	var travel := _drive(path + depth_travel, placement.x, dt, slip_sway, reference_z)
+	var travel := _drive(path + depth_travel, placement.x, dt, slip_sway, reference_z, align_with_road)
 	distance += path
 	_advance_bonus(path)
 	if powered:
@@ -972,8 +990,10 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 			object.z -= travel
 		travel = 0.0
 		partner.braking = braking
-		partner._advance(dt, _partner_depth, self, path)
+		partner._advance(dt, _partner_depth, self, path, partner_placement, align_with_road)
 		_partner_motion_time += dt
+		if not contact.is_empty() and contact.spark:
+			_record_coop_bump(contact, partner)
 	if _world_driver == null and boss != null:
 		if boss.active:
 			boss.advance(self, dt)
@@ -989,6 +1009,22 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 		if _alien_transport.finished:
 			_alien_transport = null
 			_start_pending_boss()
+
+
+func _coach_contact_limit() -> Vector2:
+	return Vector2(drivable_half_width - BUS_HALF_WIDTH - 0.16, MAX_DEPTH_OFFSET)
+
+
+func _record_coop_bump(contact: Dictionary, partner) -> void:
+	var point: Vector2 = contact.point
+	var z := Road.z_at_distance(Road.metres_at_z(course_z()) + point.y)
+	impacts.append({
+		"type": "coop_bump", "x": road_x(z) + point.x, "z": z, "yaw": atan(road_slope(z)),
+		"height": 0.5 * (jump_height + partner.jump_height), "strength": contact.strength,
+		"start": time, "duration": CoopContact.BUMP_SECONDS,
+	})
+	if not contact.sound.is_empty():
+		_event(contact.sound)
 
 
 func _slip_sway(remaining: float) -> float:
@@ -1254,7 +1290,8 @@ func _update_speed(dt: float, powered: bool, shared_boost := false) -> void:
 		speed = move_toward(speed, target, rate * dt)
 
 
-func _drive(forward_metres: float, lateral_metres: float, dt: float, slip_sway: float, reference_z := INF) -> float:
+func _drive(forward_metres: float, lateral_metres: float, dt: float, slip_sway: float, reference_z := INF,
+	align_with_road := false) -> float:
 	var response := 9.0 if _input != 0.0 else 15.0
 	steer += (_input - steer) * (1.0 - exp(-response * dt))
 	if _input == 0.0 and absf(steer) < 0.0001:
@@ -1269,7 +1306,7 @@ func _drive(forward_metres: float, lateral_metres: float, dt: float, slip_sway: 
 	lane_x = clampf(offset + lateral_metres, -side_limit, side_limit) / LANE_WIDTH
 	var room := side_limit - offset * signf(_input)
 	var turn := steer * smoothstep(0.0, 0.8, room)
-	heading = clampf(atan2(turn * PLACEMENT_SPEED, maxf(PLACEMENT_SPEED, speed / 3.6))
+	heading = 0.0 if align_with_road else clampf(atan2(turn * PLACEMENT_SPEED, maxf(PLACEMENT_SPEED, speed / 3.6))
 		+ slip_sway * 0.35, -MAX_HEADING, MAX_HEADING)
 	world_heading = atan(road_slope(road_z)) + heading
 	return road_z - previous_z

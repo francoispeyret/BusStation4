@@ -740,6 +740,28 @@ func _test_snowplow_audio(sound: Audio) -> void:
 	run.event_happened.disconnect(on_event)
 
 
+func _test_coop_collision_audio(sound: Audio) -> void:
+	var peaks: Array[int] = []
+	for kind: String in ["coop_bus_contact", "coop_bus_impact"]:
+		var sample: AudioStreamWAV = sound._samples[kind]
+		var pcm := sample.data
+		var peak := 0
+		for byte in range(0, pcm.size(), 2):
+			peak = maxi(peak, absi(pcm.decode_s16(byte)))
+		peaks.append(peak)
+		_check(sample.loop_mode == AudioStreamWAV.LOOP_DISABLED and sample.get_length() < 0.25
+			and pcm.decode_s16(0) == 0 and pcm.decode_s16(pcm.size() - 2) == 0,
+			"Le choc coop %s est bref et sans coupure sèche dans l'échantillon." % kind)
+	_check(peaks[0] > 0 and peaks[1] > peaks[0] * 1.5, "L’impact appuyé se distingue du contact léger.")
+	var motor_playback := sound.motor.get_stream_playback()
+	var cue_stream := sound.cue.stream
+	sound.effect("coop_bus_contact")
+	sound.effect("coop_bus_impact")
+	_check(sound.motor.playing and sound.motor.get_stream_playback() == motor_playback
+		and sound._tones.playing and sound.cue.stream == cue_stream,
+		"Les chocs coop passent dans les effets sans couper le moteur ou le klaxon.")
+
+
 func _test_survivor_engine() -> void:
 	const Session := preload("res://arcade/coop_session.gd")
 	const STEP := 1.0 / 60.0
@@ -809,6 +831,7 @@ func _test() -> void:
 	_test_engine_smoke(fx, coach, color)
 	fx.render_run(run, coach, MODEL, color)
 	sound.start_run()
+	_test_coop_collision_audio(sound)
 	var pickup := Props.new().make_prop("repair")
 	_check(pickup.mesh.surface_get_material(0).shading_mode == BaseMaterial3D.SHADING_MODE_PER_PIXEL, "La trousse conserve son éclairage par pixel")
 	Props.new().animate_pickup(pickup, "repair", 1, 10)

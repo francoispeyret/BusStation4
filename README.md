@@ -29,7 +29,7 @@ Le **combo** commence à **×1,0**. Seuls les sauts de tremplin et les tours ter
 
 ## Arcade coop à deux
 
-Depuis l’accueil, ouvrez **mode coop**. Sélectionnez chacun un bus différent dans le catalogue, confirmez-le, puis indiquez que vous êtes **Prêt**. La partie reprend les règles de l’arcade sur cinq voies. Les deux bus peuvent se traverser sans dégâts. Le score et les cœurs sont propres à chaque pilote.
+Depuis l’accueil, ouvrez **mode coop**. Sélectionnez chacun un bus différent dans le catalogue, confirmez-le, puis indiquez que vous êtes **Prêt**. La partie reprend les règles de l’arcade sur cinq voies. Le score et les cœurs sont propres à chaque pilote.
 
 | Mode | Commandes |
 | --- | --- |
@@ -38,6 +38,8 @@ Depuis l’accueil, ouvrez **mode coop**. Sélectionnez chacun un bus différent
 | LAN · Héberger / Rejoindre | Sur le même réseau, l’hôte affiche l’adresse à saisir sur le second ordinateur. Le clavier à l’écran accepte les adresses IPv4 à la manette. Les deux machines doivent lancer la même version. Chaque joueur peut utiliser son clavier ou une manette. Les bus disponibles sont ceux débloqués chez l’hôte. |
 
 Une caméra commune cadre les deux bus en local comme en LAN. Les deux bus avancent à la même allure sur le circuit et chaque pilote règle sa position latérale et en profondeur. Maintenir la commande en butée règle la consigne partagée. Chaque joueur peut freiner les deux bus ou demander un arrêt au quai pour rendre tous leurs cœurs aux deux pilotes. Le turbo et la fusée accélèrent les deux bus dès que l’un des pilotes les ramasse. Deux commandes de vitesse opposées de même intensité s’annulent. Deux commandes dans le même sens ne se cumulent pas.
+
+Les bus des joueurs peuvent se pousser sans perdre de cœur. Une arrivée rapide de côté ou par l’arrière produit un choc plus marqué. Si les deux pilotes poussent en sens opposé, la commande la plus forte l’emporte. À force égale, les bus restent en place et des étincelles apparaissent au contact.
 
 Si un bus est détruit, le pilote restant peut le récupérer en desservant l’arrêt de fin de tour. Le bus de retour arrive par l’arrière, se place à côté de son équipier et les deux pilotes repartent avec tous leurs cœurs.
 

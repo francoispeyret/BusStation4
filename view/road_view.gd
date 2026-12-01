@@ -188,8 +188,7 @@ func _render_partner(run: Run) -> void:
 	var bend := Biomes.ground_bend(Vector3(x, 0.0, -ahead), _stage.camera)
 	_partner_stage.position = Vector3(0.0, bend, -ahead)
 	var separation := maxf(absf(ahead) / 5.2, absf(_partner.lane_x - run.lane_x) * Road.LANE_WIDTH / 2.45)
-	var alpha := lerpf(0.30, 1.0, smoothstep(0.55, 1.05, separation))
-	_partner_stage.render_run(_partner, false, _stage.night, alpha)
+	_partner_stage.render_run(_partner, false, _stage.night)
 	_partner_effects.position.z = -ahead
 	_partner_effects.render_run(_partner, _partner_stage.coach, _partner_stage.model,
 		Biomes.shoulder_color_at.bind(_partner), _partner.alien_transport_active(),
