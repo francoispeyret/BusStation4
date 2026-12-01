@@ -20,6 +20,7 @@ var _stage := Stage.new()
 var _effects := Effects.new()
 var _traffic := TrafficView.new()
 var _snowplow := Snowplow.new()
+var _second_snowplow: Snowplow
 var _boss_view := BossView.new()
 var _alien_view := AlienView.new()
 var _road_paint := PAINT.duplicate() as ShaderMaterial
@@ -270,13 +271,29 @@ func render_run(run, showroom := false) -> void:
 		_skylines[i].position.y = -15 - 84 * settle * settle
 	_update_props(run)
 	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion)
-	_snowplow.render_run(run, _stage.camera, showroom, _effects.reduced_motion)
+	_render_snowplows(run, showroom)
 	_boss_view.render_run(run, _stage.camera, showroom)
 	_alien_view.render_run(run, _stage.camera, showroom)
 	_effects.render_run(run, _stage.coach, _stage.model, Biomes.shoulder_color_at.bind(run),
 		showroom or run.alien_transport_active(), _stage.night, _stage.trailer_body)
 	if _partner != null:
 		_render_partner(run)
+
+func _render_snowplows(run: Run, showroom: bool) -> void:
+	var companion: Run = run.teammate()
+	var first := run.snowplow
+	var second := {}
+	if companion != null:
+		if first.is_empty():
+			first = companion.snowplow
+		else:
+			second = companion.snowplow
+	_snowplow.render_run(run, first, _stage.camera, showroom, _effects.reduced_motion)
+	if _second_snowplow == null and not second.is_empty():
+		_second_snowplow = Snowplow.new()
+		add_child(_second_snowplow)
+	if _second_snowplow != null:
+		_second_snowplow.render_run(run, second, _stage.camera, showroom, _effects.reduced_motion)
 
 func _stream_chunks(run, first: int, last: int) -> void:
 	for index: int in _chunks.keys():
@@ -359,8 +376,9 @@ func _release_section(index: int, section: Section) -> void:
 func _update_props(run) -> void:
 	var seen := {}
 	var objects: Array = run.objects
-	if not run.snowplow.is_empty():
-		objects = objects + Snowplow.displaced(run, run.snowplow.objects, _effects.reduced_motion)
+	var displaced := Snowplow.displaced(run, "objects", _effects.reduced_motion)
+	if not displaced.is_empty():
+		objects = objects + displaced
 	for object: Dictionary in objects:
 		if object.get("collected", false) or BossView.is_road_mark(object.type) \
 				or (run.lanes.size() > 3 and object.z > 245.0):

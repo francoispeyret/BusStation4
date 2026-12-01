@@ -47,7 +47,7 @@ var _absolute_z := 0.0
 var _previous_road_z := 0.0
 var _outro_start_z := 0.0
 var _outro_stop_z := 0.0
-var _boost_hit := false
+var _boost_hits: Dictionary[int, bool] = {}
 var _next_sweep_at := INF
 var _sweep_started_at := 0.0
 var _sweep_duration := 0.0
@@ -123,26 +123,33 @@ func fill_road(run) -> void:
 
 func advance(run, dt: float) -> void:
 	super.advance(run, dt)
-	_advance_movement(run, dt)
+	var players: Array = run.contact_drivers()
+	_advance_movement(run, players, dt)
 	while not scorches.is_empty() and scorches.front().absolute_z < run.road_z - SCORCH_TRAIL:
 		scorches.pop_front()
 	while not explosions.is_empty() and explosions.front().time + EXPLOSION_SECONDS < run.time:
 		explosions.pop_front()
 	_advance_attack(run)
-	if run.health > 0.0 and _touches_flank(run):
-		_boost_hit = true
-		_take_hit(run, 0.0)
-		run._event("spider_boss_hit")
+	for player in players:
+		if not active or player.health <= 0.0 or not _touches_flank(player):
+			continue
+		_boost_hits[player.player_index] = true
+		_take_hit(player, 0.0)
+		player._event("spider_boss_hit")
 		if health in [7, 4, 1]:
 			_queued_charges += 1
 			if not sweeping and not is_finite(_charge_at):
 				_begin_charge(run)
 
 
-func _advance_movement(run, dt: float) -> void:
-	if run.boost <= 0.0:
-		_boost_hit = false
-	if run.boost > 0.0 and not _boost_hit:
+func _advance_movement(run, players: Array, dt: float) -> void:
+	var pursuing := false
+	for player in players:
+		if player.boost <= 0.0:
+			_boost_hits.erase(player.player_index)
+		elif player.health > 0.0 and not _boost_hits.has(player.player_index):
+			pursuing = true
+	if pursuing:
 		var pursuit_speed := maxf(0.0, run.speed - maxf(run.target_speed, 45.0)) / 3.6
 		z = maxf(CONTACT_DISTANCE, z - pursuit_speed * dt)
 	else:
@@ -157,7 +164,8 @@ func _move_to(absolute_z: float) -> void:
 
 
 func _touches_flank(run) -> bool:
-	if run.boost <= 0.0 or _boost_hit or z > CONTACT_DISTANCE or run.jump_height > CHARGE_HEIGHT:
+	if run.boost <= 0.0 or _boost_hits.has(run.player_index) \
+			or absf(run.boss_relative_z(z)) > CONTACT_DISTANCE or run.jump_height > CHARGE_HEIGHT:
 		return false
 	# Le dernier flanc reste protégé jusqu’à la troisième décharge.
 	if health == 1 and (_queued_charges > 0 or is_finite(_charge_at)):

@@ -66,7 +66,7 @@ func _test() -> void:
 	host.close()
 	guest.close()
 	if await _test_session():
-		print("Coop LAN : connexion, catalogue hôte, conduite synchronisée, pause, rejouer et reconnexion vérifiés.")
+		print("Coop LAN : connexion, catalogue, conduite et flocon synchronisés, pause, rejouer et reconnexion vérifiés.")
 		quit()
 
 
@@ -133,12 +133,31 @@ func _test_session() -> bool:
 	if not _check(first.depth_offset == 0.0 and second.depth_offset > 1.0 and second.road_z > first.road_z
 			and is_equal_approx(first.course_z(), second.course_z()), "le placement invité conserve l’avancement commun"):
 		return false
+	for peer: Session in [host, guest]:
+		var driver := peer.race.camera_run()
+		var collector := peer.race.players[1]
+		driver._objects.clear()
+		driver._add_object(collector.lane_x, collector.road_z - driver.road_z + 1.0, "snowflake")
+		driver._add_object(2.0, 40.0, "cone")
 	host.request_action("resume")
 	if not _check(await _until(func():
 		guest.tick(STEP, neutral)
 		return not host.paused and not guest.paused), "reprise partagée"):
 		return false
+	for frame in 8:
+		host.tick(STEP, neutral.duplicate())
+		guest.tick(STEP, neutral)
+		await process_frame
 	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return host.paused and guest.paused), "pause après le flocon"):
+		return false
+	var sweep := host.race.players[1].snowplow
+	if not _check(not sweep.is_empty() and not sweep.objects.is_empty() and sweep.objects[0].type == "cone"
+			and sweep == guest.race.players[1].snowplow and host.race.players[0].snowplow.is_empty(),
+			"le flocon de l’invité dégage les mêmes objets dans les deux simulations"):
+		return false
 	host.request_action("end")
 	for frame in 310:
 		host.tick(STEP, neutral.duplicate())

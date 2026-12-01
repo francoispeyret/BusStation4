@@ -16,6 +16,7 @@ const BEACON_TURNS_PER_SECOND := 1.4
 var _paints: Array[StandardMaterial3D] = []
 var _paint_colors: Array[Color] = []
 var _beacons: Array[SpotLight3D] = []
+var _wings: Array[Node3D] = []
 var _flashing := false
 
 
@@ -53,13 +54,13 @@ func _ready() -> void:
 		wing.position.z = -BLADE_LEAD
 		wing.rotation.y = -side * BLADE_ANGLE
 		add_child(wing)
+		_wings.append(wing)
 		_box(Vector3(side * wing_width * 0.5, 1.19, 0), Vector3(wing_width, 2.14, 0.34), yellow, wing).rotation.x = 0.23
 		_box(Vector3(side * wing_width * 0.5, 0.20, -0.24), Vector3(wing_width, 0.32, 0.40), steel, wing)
 	hide()
 
 
-func render_run(run, camera: Camera3D, showroom: bool, reduced_motion: bool) -> void:
-	var sweep: Dictionary = run.snowplow
+func render_run(run: Run, sweep: Dictionary, camera: Camera3D, showroom: bool, reduced_motion: bool) -> void:
 	if showroom or sweep.is_empty():
 		hide()
 		return
@@ -69,6 +70,8 @@ func render_run(run, camera: Camera3D, showroom: bool, reduced_motion: bool) -> 
 	visible = elapsed >= 0.0 and airtime < Run.SNOWPLOW_FLIGHT_SECONDS
 	if not visible:
 		return
+	for wing in _wings:
+		wing.scale.x = run.road_half_width / Road.ROAD_HALF_WIDTH
 	var z := lerpf(sweep.z, sweep.end_z, minf(elapsed / duration, 1.0)) - BLADE_LEAD
 	position = Vector3(Road.road_x(z), 0.0, run.road_z - z)
 	position.y = Biomes.ground_bend(position, camera)
@@ -123,31 +126,34 @@ func _animate_paint(elapsed: float, opacity: float, reduced_motion: bool) -> voi
 		light.light_energy = 7.0 * opacity
 
 
-static func displaced(run, records: Array, reduced_motion: bool) -> Array[Dictionary]:
-	var sweep: Dictionary = run.snowplow
+static func displaced(run: Run, group: String, reduced_motion: bool) -> Array[Dictionary]:
 	var poses: Array[Dictionary] = []
-	for record: Dictionary in records:
-		var reach := inverse_lerp(float(sweep.z), float(sweep.end_z), float(record.z))
-		var swept_at := float(sweep.start) + reach * float(sweep.duration)
-		var elapsed := float(run.time) - maxf(swept_at, record.cleared_at)
-		var p := elapsed / THROW_SECONDS
-		if p >= 1.0:
+	for owner: Run in [run, run.teammate()]:
+		if owner == null or owner.snowplow.is_empty():
 			continue
-		var pose := record.duplicate()
-		pose.z -= run.road_z
-		if p > 0.0:
-			var side := signf(float(record.lane))
-			if side == 0.0:
-				side = -1.0 if int(record.id) % 2 == 0 else 1.0
-			var slide := p * (2.0 - p)
-			pose.lane += side * slide * 3.5
-			pose.z += 9.0 * slide
-			pose.height = float(record.get("height", 0.0)) + (5.4 if reduced_motion else 20.0) * p * (1.0 - p)
-			if not reduced_motion:
-				pose.yaw = float(record.get("yaw", 0.0)) + side * slide * 2.8
-				pose.roll = float(record.get("roll", 0.0)) + side * slide * 3.9
-				pose.pitch = float(record.get("pitch", 0.0)) + slide * 2.1
-		poses.append(pose)
+		var sweep := owner.snowplow
+		for record: Dictionary in sweep[group]:
+			var reach := inverse_lerp(float(sweep.z), float(sweep.end_z), float(record.z))
+			var swept_at := float(sweep.start) + reach * float(sweep.duration)
+			var elapsed := run.time - maxf(swept_at, record.cleared_at)
+			var p := elapsed / THROW_SECONDS
+			if p >= 1.0:
+				continue
+			var pose := record.duplicate()
+			pose.z -= run.road_z
+			if p > 0.0:
+				var side := signf(float(record.lane))
+				if side == 0.0:
+					side = -1.0 if int(record.id) % 2 == 0 else 1.0
+				var slide := p * (2.0 - p)
+				pose.lane += side * slide * 3.5
+				pose.z += 9.0 * slide
+				pose.height = float(record.get("height", 0.0)) + (5.4 if reduced_motion else 20.0) * p * (1.0 - p)
+				if not reduced_motion:
+					pose.yaw = float(record.get("yaw", 0.0)) + side * slide * 2.8
+					pose.roll = float(record.get("roll", 0.0)) + side * slide * 3.9
+					pose.pitch = float(record.get("pitch", 0.0)) + slide * 2.1
+			poses.append(pose)
 	return poses
 
 

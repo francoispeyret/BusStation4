@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Run = preload("res://arcade/run.gd")
+const CoopRun = preload("res://arcade/coop_run.gd")
 const Taxi = preload("res://arcade/bosses/taxi.gd")
 const Alien = preload("res://arcade/bosses/alien.gd")
 const Spider = preload("res://arcade/bosses/spider.gd")
@@ -302,6 +303,113 @@ func _test_rear_visibility() -> void:
 			and road._boss_view._marks.is_empty() and road._traffic._vehicles.is_empty(),
 			"Les objets et véhicules sont retirés au-delà de la marge arrière")
 	viewport.free()
+
+func _test_coop_snowplow() -> void:
+	var race := CoopRun.new()
+	var road := RoadView.new()
+	root.add_child(road)
+	road.set_detail(0)
+	var commands: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+	for player in 2:
+		race.start(27)
+		var driver := race.camera_run()
+		var partner := race.players[1]
+		partner.depth_offset = 8.0
+		partner.road_z = partner._road_z_at_course(driver.course_z())
+		road.set_partner(partner, "lagon")
+		var collector := race.players[player]
+		var offset := collector.road_z - driver.road_z
+		var flake := {"id": -1, "type": "snowflake", "z": offset + 0.1, "lane": collector.lane_x, "passed": false}
+		var cone := {"id": -2, "type": "cone", "z": offset + 14.0, "lane": -2.0, "passed": false}
+		driver.objects.assign([flake, cone])
+		driver._next_wave = INF
+		driver._traffic._next_spawn = INF
+		var car := driver._traffic.add_vehicle("car", 1, 2.0, offset + 17.0)
+		car.speed = 0.0
+		race.step(1.0 / 60.0, commands)
+		var label := "Flocon ramassé par J%d" % (player + 1)
+		_check(race.camera_run() == driver and not collector.snowplow.is_empty(), label + " avec la même caméra")
+		road.render_run(driver)
+		var truck := road._snowplow
+		_check(truck.visible and road._visible_props.has(cone.id) and road._traffic._vehicles.has(car.id),
+			label + " rend le camion, le cône et la voiture à déblayer")
+		var start_z := driver.road_z - truck.position.z
+		for frame in 3:
+			race.step(0.2, commands)
+		road.render_run(driver)
+		_check(truck.visible and is_equal_approx(driver.road_z - truck.position.z - start_z, 30.0),
+			label + " fait avancer le camion de 30 m dans le repère commun")
+		var cone_node: MeshInstance3D = road._visible_props.get(cone.id)
+		var car_node: MeshInstance3D = road._traffic._vehicles.get(car.id)
+		_check(cone_node != null and cone_node.position.y > 0.0 and car_node != null and car_node.position.y > 0.0,
+			label + " projette les objets et le trafic après le passage de la lame")
+	road.free()
+
+
+func _test_coop_pickup_effects() -> void:
+	var race := CoopRun.new()
+	var road := RoadView.new()
+	root.add_child(road)
+	road.set_detail(0)
+	var commands: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+	var frame := 1.0 / 60.0
+	for kind: String in Run.LOOT_WEIGHTS:
+		race.start(27)
+		var driver := race.camera_run()
+		var partner := race.players[1]
+		partner.depth_offset = 10.0
+		partner.road_z = partner._road_z_at_course(driver.course_z())
+		road.set_partner(partner, "lagon")
+		var pickup := {"id": -1, "type": kind, "z": partner.road_z - driver.road_z + 0.1,
+			"lane": partner.lane_x, "passed": false}
+		driver.objects.assign([pickup])
+		driver._next_wave = INF
+		driver._traffic._next_spawn = INF
+		road.render_run(driver)
+		var prop: MeshInstance3D = road._visible_props.get(pickup.id)
+		_check(prop != null and prop.mesh != null, "Le modèle de %s est rendu avant le ramassage" % kind)
+		race.step(frame, commands)
+		if kind == "alien":
+			race.step(frame, commands)
+			road.set_partner(driver, "alpin")
+			road.render_run(race.camera_run())
+			_check(race.camera_run() == partner and road._alien_view._bonus_ship.visible,
+				"La soucoupe apparaît quand J2 ramasse le bonus alien")
+			continue
+		road.render_run(driver)
+		var effects := road._partner_effects
+		var stage := road._partner_stage
+		_check(not road._visible_props.has(pickup.id), "%s disparaît après le ramassage de J2" % kind)
+		if kind != "rocket":
+			var ring_kind := "repairHalo" if kind in ["repair", "shield", "bumper", "shock_absorber"] else "boostHalo"
+			var rings: Array = effects._parts.get(ring_kind, [])
+			_check(not rings.is_empty() and rings[0].visible
+				and is_equal_approx(rings[0].global_position.z, stage.coach.global_position.z),
+				"L’anneau de %s suit J2 dans la profondeur" % kind)
+		match kind:
+			"boost":
+				_check(effects._sparks.visible, "Le turbo émet des étincelles derrière J2")
+			"rocket":
+				_check(effects._motor.visible and effects._plume.visible, "La fusée et sa flamme se montent sur J2")
+			"spring":
+				_check(partner.spring_ready and not is_equal_approx(stage.coach.scale.y, 1.0),
+					"Le ressort prêt anime la suspension de J2")
+			"shock_absorber":
+				_check(is_equal_approx(stage.coach.scale.y, 0.66), "L’amortisseur abaisse la suspension de J2")
+			"ghost":
+				_check(is_equal_approx(stage.opacity, 0.50), "Le fantôme rend le bus de J2 translucide")
+			"shield":
+				var shield := effects._shield
+				_check(shield._panel.visible, "Le bouclier se déploie devant J2")
+				driver.objects.append({"id": -2, "type": "barrier", "z": partner.road_z - driver.road_z + 0.1,
+					"lane": partner.lane_x, "passed": false})
+				race.step(frame, commands)
+				road.render_run(driver)
+				_check(not shield._panel.visible and shield._burst.visible
+					and absf(shield._burst.global_position.z - stage.coach.global_position.z) < 4.0,
+					"Le bouclier se brise devant J2, à sa profondeur dans la scène")
+	road.free()
+
 
 func _test_boost_sparks(fx: Effects, coach: Node3D, color: Callable) -> void:
 	var run := Run.new()
@@ -807,6 +915,8 @@ func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
 	_test_rear_visibility()
+	_test_coop_snowplow()
+	_test_coop_pickup_effects()
 	_test_rocket_trail()
 	var run := Run.new()
 	run.start(27)

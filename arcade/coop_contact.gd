@@ -14,6 +14,7 @@ var _axis := -1
 var _direction := 0.0
 var _hard_contact := false
 var _pressing := false
+var _ghost_overlap := false
 var _next_sparks := 0.0
 var _next_sound := 0.0
 
@@ -23,6 +24,7 @@ func reset() -> void:
 	_direction = 0.0
 	_hard_contact = false
 	_pressing = false
+	_ghost_overlap = false
 	_next_sparks = 0.0
 	_next_sound = 0.0
 
@@ -31,12 +33,22 @@ func resolve(first, second, first_motion: Vector2, second_motion: Vector2,
 	first_input: Vector2, second_input: Vector2, dt: float) -> Dictionary:
 	var first_start := Vector2(first.lane_x * first.LANE_WIDTH, first.depth_offset)
 	var second_start := Vector2(second.lane_x * second.LANE_WIDTH, second.depth_offset)
+	var extent: Vector2 = 0.5 * (first.coach_contact_size + second.coach_contact_size)
+	var original_gap := second_start - first_start
+	if first.active_bonus == "ghost" or second.active_bonus == "ghost":
+		reset()
+		_ghost_overlap = true
+		return {}
+	if _ghost_overlap:
+		# L’expiration du fantôme laisse d’abord sortir les carrosseries qui se chevauchent.
+		var clearance := original_gap.abs() - extent
+		if clearance.x < -CONTACT_EPSILON and clearance.y < -CONTACT_EPSILON:
+			return {}
+		_ghost_overlap = false
 	var first_limit: Vector2 = first._coach_contact_limit()
 	var second_limit: Vector2 = second._coach_contact_limit()
 	var first_end := (first_start + first_motion).clamp(Vector2(-first_limit.x, 0.0), first_limit)
 	var second_end := (second_start + second_motion).clamp(Vector2(-second_limit.x, 0.0), second_limit)
-	var extent: Vector2 = 0.5 * (first.coach_contact_size + second.coach_contact_size)
-	var original_gap := second_start - first_start
 	var proposed_gap := second_end - first_end
 	var overlap := extent - proposed_gap.abs()
 	if overlap.x < -CONTACT_EPSILON or overlap.y < -CONTACT_EPSILON:

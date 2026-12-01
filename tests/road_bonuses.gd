@@ -1,9 +1,13 @@
 extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
+const CoopRun := preload("res://arcade/coop_run.gd")
 const Snowplow := preload("res://view/snowplow.gd")
 const Scene := preload("res://arcade.tscn")
 const FRAME := 1.0 / 60.0
+const NEUTRAL: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+const PICKUP_POINTS := {"boost": 105, "ticket": 126, "spring": 53, "shock_absorber": 53, "repair": 74,
+	"bumper": 53, "shield": 53, "snowflake": 53, "ghost": 53, "rocket": 0, "alien": 53}
 
 var _failed := false
 
@@ -27,6 +31,16 @@ func _quiet_run() -> Run:
 	return run
 
 
+func _quiet_coop() -> CoopRun:
+	var race := CoopRun.new()
+	race.start(27)
+	var driver := race.camera_run()
+	driver.objects.clear()
+	driver._traffic._next_spawn = INF
+	driver._next_wave = INF
+	return race
+
+
 func _place(run: Run, kind: String, z := 0.1, lane := 0.0) -> Dictionary:
 	run._object_id += 1
 	var object := {"id": run._object_id, "type": kind, "lane": lane, "z": z, "passed": false}
@@ -46,6 +60,206 @@ func _test_pickup_combo() -> void:
 		_check(run.combo_hundredths == 105, "Le ramassage de %s ajoute 0,05 au combo" % kind)
 		run.step(FRAME, 0.0, false)
 		_check(run.combo_hundredths == 105, "Le ramassage de %s ne compte qu’une fois" % kind)
+
+
+func _test_coop_pickups() -> void:
+	_check(Run.LOOT_WEIGHTS.size() == PICKUP_POINTS.size(), "Chaque bonus de route a une vérification coop")
+	for player_index in 2:
+		for kind: String in Run.LOOT_WEIGHTS:
+			var race := _quiet_coop()
+			var driver := race.camera_run()
+			var player := race.players[player_index]
+			var other := race.players[1 - player_index]
+			var events := []
+			var other_events := []
+			player.event_happened.connect(func(event: String, points: int): events.append([event, points]))
+			other.event_happened.connect(func(event: String, points: int): other_events.append([event, points]))
+			player.depth_offset = 7.0
+			player.road_z = player._road_z_at_course(0.0)
+			player.health = 1.5
+			var item := _place(driver, kind, player.road_z - driver.road_z + 0.1, player.lane_x)
+			var barrier := {}
+			var car := {}
+			if kind == "snowflake":
+				barrier = _place(driver, "barrier", float(item.z) + 22.0, other.lane_x)
+				car = driver._traffic.add_vehicle("car", -1, other.lane_x, float(item.z) + 27.0)
+			race.step(FRAME, NEUTRAL)
+			_check(events == [[kind, PICKUP_POINTS[kind]]] and other_events.is_empty()
+				and player.combo_hundredths == 105 and other.combo_hundredths == 100
+				and not item in player.world_driver().objects and player.world_driver()._loot_ready_z.has(kind),
+				"%s est ramassé une seule fois et crédité seulement à J%d" % [kind, player_index + 1])
+			match kind:
+				"boost", "rocket":
+					var speed_before := player.speed
+					race.step(FRAME, NEUTRAL)
+					var powered := player.rocket_remaining > 0.0 if kind == "rocket" else player.boost > 0.0
+					_check(powered and player.speed > speed_before and is_equal_approx(other.speed, player.speed),
+						"%s ramassé par J%d accélère les deux joueurs" % [kind, player_index + 1])
+				"repair":
+					_check(player.health == 2.5 and other.health == Run.MAX_HEALTH, "La réparation rend un cœur au pilote")
+				"spring":
+					_check(player.spring_ready and not other.spring_ready, "Le ressort est chargé pour le bon pilote")
+				"shield":
+					_check(player.shield_active and not other.shield_active, "Le bouclier protège le bus qui le ramasse")
+				"bumper":
+					_check(player.bumper_health == 1.0 and other.bumper_health == 0.0, "Le pare-choc équipe le bon bus")
+				"ghost", "shock_absorber":
+					_check(player.active_bonus == kind and player.bonus_remaining == Run.BONUS_METRES[kind]
+						and other.active_bonus.is_empty(), "%s a sa durée habituelle et agit sur le bon bus" % kind)
+				"snowflake":
+					_check(not player.snowplow.is_empty() and other.snowplow.is_empty()
+						and not barrier in player.world_driver().objects and not car in player.world_driver().traffic
+						and player.snowplow.objects.size() == 1 and player.snowplow.traffic.size() == 1,
+						"Le chasse-neige de J%d dégage les objets et le trafic pour les deux pilotes" % (player_index + 1))
+				"alien":
+					race.step(FRAME, NEUTRAL)
+					_check(race.camera_run() == player and player.alien_ride.phase == "approach"
+						and not other.alien_transport_active(), "La soucoupe emporte le bon bus et la caméra le suit")
+					for tick in 6:
+						if player.alien_ride.phase == "lift":
+							break
+						race.step(0.2, NEUTRAL)
+					var car_during_lift := player._traffic.add_vehicle("car", -1, other.lane_x, other.road_z - player.road_z)
+					race.step(FRAME, NEUTRAL)
+					_check(player.alien_ride.phase == "lift" and other.health == Run.MAX_HEALTH and not car_during_lift.has("impact"),
+						"Le trafic n’endommage pas le coéquipier pendant le pilotage automatique de la soucoupe")
+					for tick in 220:
+						if player.alien_ride.phase == "drop":
+							break
+						race.step(0.2, NEUTRAL)
+					var marker := Run.Road.z_for_lap(2)
+					_check(player.alien_ride.phase == "drop" and player.jump_height > 0.0 and player.speed == 0.0
+						and player.lap == 2 and other.lap == 2 and is_equal_approx(player.course_z(), marker)
+						and is_equal_approx(other.course_z(), marker) and player.depth_offset == 7.0 and other.depth_offset == 0.0,
+						"La soucoupe redépose J%d à la borne commune malgré les placements différents" % (player_index + 1))
+					for tick in 220:
+						if not player.alien_transport_active():
+							break
+						race.step(0.2, NEUTRAL)
+					_check(player.alien_ride.phase == "depart" and player.jump_height == 0.0 and player.lap == 2
+						and other.lap == player.lap and is_equal_approx(other.course_z(), player.course_z()),
+						"Le transport de J%d reprend la conduite à la même borne pour les deux bus" % (player_index + 1))
+
+	var race := _quiet_coop()
+	var first := race.players[0]
+	var second := race.players[1]
+	first.lane_x = -0.38
+	second.lane_x = 0.38
+	_place(first, "ticket")
+	race.step(FRAME, NEUTRAL)
+	_check(first.combo_hundredths + second.combo_hundredths == 205 and first.objects.is_empty(),
+		"Deux bus qui touchent simultanément un ticket ne le ramassent qu’une fois")
+
+
+func _test_coop_crossings() -> void:
+	var race := _quiet_coop()
+	var first := race.players[0]
+	var second := race.players[1]
+	first.lane_x = -0.38
+	second.lane_x = 0.38
+	second.spring_ready = true
+	_place(first, "ramp", 0.0)
+	for tick in 4:
+		race.step(FRAME, NEUTRAL)
+	_check(first.jump_height > 0.0 and second.jump_height > first.jump_height and not second.spring_ready
+		and first.score - floori(first.distance) == 110 and second.score - floori(second.distance) == 220,
+		"Les deux bus utilisent le même tremplin et seul le ressort chargé est consommé")
+
+	for covered in [1, 5]:
+		for fast in [false, true]:
+			race = _quiet_coop()
+			first = race.players[0]
+			second = race.players[1]
+			first.lane_x = -2.0
+			second.lane_x = 2.0
+			first.speed = 80.0 if fast else 68.0
+			first.target_speed = first.speed
+			first.distance = 500.0
+			second.distance = 500.0
+			var radar := _place(first, "radar", 0.0, -2.0 if covered == 1 else 0.0)
+			radar.lane_count = covered
+			radar.speed_limit = 70
+			for tick in 14:
+				race.step(FRAME, NEUTRAL)
+			var points := -100 if fast else 100
+			_check(first.score - floori(first.distance) == points
+				and second.score - floori(second.distance) == (points if covered == 5 else 0)
+				and is_equal_approx(first.speed, second.speed),
+				"Un radar de %d voie(s) à la vitesse %.0f contrôle chaque bus couvert une fois" % [covered, first.speed])
+			race.step(FRAME, NEUTRAL)
+			_check(first.score - floori(first.distance) == points
+				and second.score - floori(second.distance) == (points if covered == 5 else 0),
+				"Repasser dans la portée du radar ne double pas ses points")
+
+
+func _test_coop_ghost_contact() -> void:
+	for ghost_index in 2:
+		var race := _quiet_coop()
+		var first := race.players[0]
+		var second := race.players[1]
+		var ghost := race.players[ghost_index]
+		var other := race.players[1 - ghost_index]
+		first.lane_x = -0.36
+		second.lane_x = 0.36
+		_place(first, "ghost", 0.1, ghost.lane_x)
+		race.step(FRAME, NEUTRAL)
+		var inputs: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+		inputs[ghost_index].x = 1.0 if ghost_index == 0 else -1.0
+		var other_lane := other.lane_x
+		for tick in 20:
+			race.step(FRAME, inputs)
+		_check(absf(ghost.lane_x - other_lane) < 0.05 and is_equal_approx(other.lane_x, other_lane)
+			and first.impacts.all(func(impact: Dictionary): return impact.type != "coop_bump"),
+			"J%d traverse le bus partenaire sous l’effet du fantôme, sans étincelles" % (ghost_index + 1))
+		ghost.bonus_remaining = 0.1
+		race.step(FRAME, NEUTRAL)
+		race.step(FRAME, NEUTRAL)
+		_check(ghost.active_bonus.is_empty() and absf(ghost.lane_x - other_lane) < 0.05
+			and is_equal_approx(other.lane_x, other_lane), "Le fantôme peut expirer pendant le chevauchement sans éjection")
+		for tick in 22:
+			race.step(FRAME, inputs)
+		inputs[ghost_index].x *= -1.0
+		for tick in 13:
+			race.step(FRAME, inputs)
+		_check(not is_equal_approx(other.lane_x, other_lane)
+			and first.impacts.any(func(impact: Dictionary): return impact.type == "coop_bump"),
+			"La poussée et les étincelles reviennent au contact suivant")
+
+
+func _test_coop_propulsion_stops() -> void:
+	for player_index in 2:
+		for kind in ["boost", "rocket"]:
+			var race := _quiet_coop()
+			var driver := race.camera_run()
+			var powered := race.players[player_index]
+			var other := race.players[1 - player_index]
+			_place(driver, kind, 0.1, powered.lane_x)
+			race.step(FRAME, NEUTRAL)
+			_check(powered.boost > 0.0 or powered.rocket_remaining > 0.0, "Le bonus de propulsion s’active avant le STOP")
+			_place(driver, "stop_sign", 0.1, other.lane_x)
+			race.step(FRAME, NEUTRAL)
+			_check(other._stop_sign_remaining > 0.0 and powered.boost == 0.0 and powered.rocket_remaining == 0.0,
+				"Un STOP touché par l’équipier annule %s de J%d" % [kind, player_index + 1])
+			for tick in 132:
+				race.step(FRAME, NEUTRAL)
+			_check(powered.rocket_grace == 0.0 and powered.speed < Run.INITIAL_TARGET_SPEED and other.speed == powered.speed,
+				"Les deux bus reprennent au régulateur après le STOP")
+
+			var station := _quiet_coop()
+			driver = station.camera_run()
+			powered = station.players[player_index]
+			var approach := Run.Road.stop_z(1) - 80.0
+			for player in station.players:
+				player.road_z = approach
+				player.world_heading = atan(Run.road_slope(approach))
+			_place(driver, kind, 0.1, powered.lane_x)
+			station.step(FRAME, NEUTRAL)
+			_check(powered.boost > 0.0 or powered.rocket_remaining > 0.0, "Le bonus de propulsion s’active avant le quai")
+			var commands: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+			commands[1 - player_index].w = 1.0
+			station.step(FRAME, commands)
+			_check(powered.phase == "pulling_in" and powered.boost == 0.0 and powered.rocket_remaining == 0.0,
+				"L’arrêt au quai annule %s de J%d dès l’approche" % [kind, player_index + 1])
 
 
 func _sample_loot(run: Run, z: float, draws: int) -> Dictionary:
@@ -104,10 +318,18 @@ func _test_loot_cooldown() -> void:
 func _test_alien_cooldown() -> void:
 	var run := _quiet_run()
 	var landing := Run.Road.z_for_lap(run.lap + 1)
+	run.depth_offset = 7.0
+	run.road_z = run._road_z_at_course(0.0)
 	_collect(run, "alien")
 	_check(run.alien_transport_active()
 		and run._loot_ready_z.get("alien") == landing + Run.LOOT_COOLDOWN_OVERRIDES.alien,
 		"La recharge du transport Alien s’étend au-delà de la borne d’atterrissage")
+	for tick in 220:
+		if run.alien_ride.phase == "drop":
+			break
+		run.step(0.2, 0.0, false)
+	_check(run.lap == 2 and run.alien_ride.phase == "drop" and is_equal_approx(run.course_z(), landing)
+		and run.depth_offset == 7.0, "En solo, la soucoupe atteint la borne avec un placement avancé")
 
 
 func _measure_jump(run: Run) -> Dictionary:
@@ -233,11 +455,11 @@ func _test_snowplow() -> void:
 	run.step(0.2, 0.0, false)
 	_check(not entering in run.traffic and run.snowplow.traffic.size() == 2,
 		"Le trafic entrant dans la portion dégagée est aussi retiré")
-	var debris := Snowplow.displaced(run, run.snowplow.objects, false)
+	var debris := Snowplow.displaced(run, "objects", false)
 	_check(debris.size() == 2 and debris[0].get("height", 0.0) == 0.0,
 		"Le cône à 18 m reste au sol après 10 m de passage du chasse-neige")
 	run.step(0.2, 0.0, false)
-	debris = Snowplow.displaced(run, run.snowplow.objects, false)
+	debris = Snowplow.displaced(run, "objects", false)
 	_check(debris.size() == 2 and debris[0].get("height", 0.0) > 0.0 and not is_equal_approx(debris[0].lane, cone.lane),
 		"Le premier obstacle est projeté quand la lame l’atteint")
 	run.start(27)
@@ -326,6 +548,10 @@ func _test_scene() -> void:
 
 func _test() -> void:
 	_test_pickup_combo()
+	_test_coop_pickups()
+	_test_coop_crossings()
+	_test_coop_ghost_contact()
+	_test_coop_propulsion_stops()
 	_test_loot_weights()
 	_test_loot_cooldown()
 	_test_alien_cooldown()
@@ -337,5 +563,5 @@ func _test() -> void:
 	_test_scene()
 	await process_frame
 	if not _failed:
-		print("Bonus de route vérifiés : tirages, recharges, effets et HUD.")
+		print("Bonus de route vérifiés en solo et en coop : ramassages, recharges, tremplins, radars, effets et HUD.")
 	quit(1 if _failed else 0)

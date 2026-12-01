@@ -176,6 +176,8 @@ var bonus_remaining := 0.0
 var hypnosis_distance_remaining: float:
 	get: return maxf(0.0, _hypnosis_end_distance - distance)
 var bumper_health := 0.0
+var last_damage_to_hearts := 0.0
+var last_damage_to_bumper := 0.0
 var snowplow: Dictionary = {}
 var alien_ride: Dictionary:
 	get: return _alien_transport.pose if _alien_transport != null else {}
@@ -261,6 +263,14 @@ func world_driver():
 
 func teammate():
 	return null if _teammate == null else _teammate.get_ref()
+
+
+func shared_rocket_active() -> bool:
+	if world_driver()._stop_sign_remaining > 0.0:
+		return false
+	var partner = teammate()
+	return rocket_remaining > 0.0 or (partner != null and partner.phase == "driving"
+		and partner.health > 0.0 and partner.rocket_remaining > 0.0)
 
 
 func boss_relative_z(z: float) -> float:
@@ -419,6 +429,8 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0) -> void:
 	_oil_spills_unlocked = false
 	_clear_active_bonus()
 	bumper_health = 0.0
+	last_damage_to_hearts = 0.0
+	last_damage_to_bumper = 0.0
 	snowplow.clear()
 	slip = 0.0
 	flat = false
@@ -655,12 +667,14 @@ func _hit_traffic(kind: String, side: float) -> void:
 
 
 func _take_damage(hearts: float) -> void:
-	var absorbed := minf(hearts, bumper_health)
-	bumper_health -= absorbed
-	health = maxf(0.0, health - (hearts - absorbed))
-	combo_hundredths = BASE_COMBO_HUNDREDTHS
-	_shoulder_metres = 0.0
-	if absorbed > 0.0 and bumper_health == 0.0:
+	last_damage_to_bumper = minf(hearts, bumper_health)
+	last_damage_to_hearts = minf(health, hearts - last_damage_to_bumper)
+	bumper_health -= last_damage_to_bumper
+	health -= last_damage_to_hearts
+	if last_damage_to_hearts > 0.0:
+		combo_hundredths = BASE_COMBO_HUNDREDTHS
+		_shoulder_metres = 0.0
+	if last_damage_to_bumper > 0.0 and bumper_health == 0.0:
 		_event("bumper_used")
 
 
@@ -709,10 +723,11 @@ func _advance_stop(dt: float) -> void:
 func _begin_pull_in() -> void:
 	phase = "pulling_in"
 	release_controls()
-	boost = 0.0
-	rocket_remaining = 0.0
-	rocket_grace = 0.0
+	_cancel_shared_propulsion()
 	slip = 0.0
+	var partner = teammate()
+	if partner != null:
+		partner.slip = 0.0
 	boarding_progress = 0.0
 	_phase_time = 0.0
 	_prepare_stop_path(Road.stop_z(lap), stop_side(lap) * stop_lane)
@@ -1654,9 +1669,7 @@ func _encounter(object: Dictionary) -> void:
 			_stop_sign_entry_speed = speed
 			_stop_sign_remaining = STOP_SIGN_SECONDS
 			braking = true
-			boost = 0.0
-			rocket_remaining = 0.0
-			rocket_grace = 0.0
+			_cancel_shared_propulsion()
 		"oil", OIL_SPILL:
 			slip = 1.6
 			_slide_direction = -1.0 if _random() < 0.5 else 1.0
@@ -1720,6 +1733,14 @@ func _encounter(object: Dictionary) -> void:
 	_event(type)
 	if health == 0:
 		end_run()
+
+
+func _cancel_shared_propulsion() -> void:
+	for player in [self, teammate()]:
+		if player != null:
+			player.boost = 0.0
+			player.rocket_remaining = 0.0
+			player.rocket_grace = 0.0
 
 
 func _begin_alien_transport() -> void:

@@ -91,9 +91,10 @@ func _check_snow_contact(run) -> void:
 	if run._consume_shield():
 		course.clear(run.road_z, side)
 		_projectile_id += 1
+		var from_z: float = 1.0 - run.boss_relative_z(0.0)
 		projectiles.append({"id": _projectile_id, "kind": "snowball", "lane": run.lane_x,
-			"z": 1.0, "height": 0.70, "progress": 0.0, "launched_at": run.time, "from_lane": run.lane_x,
-			"from_z": 1.0 - run.boss_relative_z(0.0)})
+			"z": from_z, "height": 0.70, "progress": 0.0, "launched_at": run.time, "from_lane": run.lane_x,
+			"from_z": from_z})
 		_next_bank_hit_at[run.player_index] = run.time + BANK_HIT_COOLDOWN
 		run._event("snowplow_snowball")
 	elif run.time >= _next_bank_hit_at.get(run.player_index, 0.0):

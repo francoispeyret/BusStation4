@@ -59,8 +59,9 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false) ->
 	_taillights.emission_energy_multiplier = 1.1 * night
 	var seen := {}
 	var traffic: Array = run.traffic
-	if not run.snowplow.is_empty():
-		traffic = traffic + Snowplow.displaced(run, run.snowplow.traffic, reduced_motion)
+	var displaced := Snowplow.displaced(run, "traffic", reduced_motion)
+	if not displaced.is_empty():
+		traffic = traffic + displaced
 	for vehicle: Dictionary in traffic:
 		if run.lanes.size() > 3 and vehicle.z > 245.0:
 			continue

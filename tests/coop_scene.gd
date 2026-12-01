@@ -114,6 +114,8 @@ func _verify() -> void:
 	_check(is_equal_approx(p1.course_z(), p2.course_z()) and is_equal_approx(p1.speed, p2.speed),
 		"Les deux bus doivent partager l’avancement de la route et la vitesse.")
 	_check(p1.target_speed < Run.INITIAL_TARGET_SPEED, "Le ralentissement de J1 doit modifier l’allure commune.")
+	_verify_shared_rocket(game, p1, p2)
+	_verify_coop_bumper(game, p1, p2)
 	_verify_revival(game, p1, p2)
 	game._pause()
 	_check(session.paused, "La pause doit suspendre toute la course.")
@@ -133,8 +135,50 @@ func _verify() -> void:
 	await create_timer(0.35).timeout
 	DirAccess.remove_absolute(path)
 	if _failures == 0:
-		print("Scène coop vérifiée : catalogue, départ cinématique, clavier, poussée, profondeur, réapparition au quai, pause et résultats.")
+		print("Scène coop vérifiée : catalogue, conduite, fusée et pare-choc des deux pilotes, retour au quai et résultats.")
 	quit(0 if _failures == 0 else 1)
+
+
+func _verify_shared_rocket(game: Node, driver: Run, partner: Run) -> void:
+	const STEP := 1.0 / 60.0
+	var meter := game.get_node("%Speed")
+	var audio := game.get_node("Audio")
+	driver.objects.clear()
+	driver.traffic.clear()
+	for pilot: Run in [driver, partner]:
+		game.get_node("%Notice").reset_notices()
+		driver._add_object(pilot.lane_x, pilot.road_z - driver.road_z + 1.0, "rocket")
+		game._physics_process(STEP)
+		_check(pilot.rocket_remaining > 0.0 and pilot.teammate().rocket_remaining == 0.0,
+			"J%d ramasse la fusée sur sa voie." % (pilot.player_index + 1))
+		_check(meter._rocket_active and audio.rocket.playing and audio.motor.playing,
+			"La fusée de J%d allume le compteur et déclenche la propulsion sonore commune." % (pilot.player_index + 1))
+		_check(game.get_node("%Notice").text.begins_with("J%d · Fusée" % (pilot.player_index + 1)),
+			"Le HUD identifie le joueur qui ramasse la fusée.")
+		pilot.rocket_remaining = 0.0
+		game._physics_process(STEP)
+		_check(not meter._rocket_active and not audio.rocket.playing,
+			"La fin de la fusée coupe ses effets communs.")
+
+
+func _verify_coop_bumper(game: Node, driver: Run, partner: Run) -> void:
+	const STEP := 1.0 / 60.0
+	var notice := game.get_node("%Notice")
+	for pilot: Run in [driver, partner]:
+		driver._add_object(pilot.lane_x, pilot.road_z - driver.road_z + 1.0, "bumper")
+		game._physics_process(STEP)
+		var combo := pilot.combo_hundredths
+		var other: Run = pilot.teammate()
+		var other_protection := other.bumper_health
+		notice.reset_notices()
+		driver._add_object(pilot.lane_x, pilot.road_z - driver.road_z + 1.0, "barrier")
+		game._physics_process(STEP)
+		_check(pilot.bumper_health == 0.75 and other.bumper_health == other_protection
+			and pilot.health == Run.MAX_HEALTH and pilot.combo_hundredths == combo,
+			"Le pare-choc de J%d absorbe sa collision sans transférer les dégâts ni supprimer son combo." % (pilot.player_index + 1))
+		_check(notice.text == "J%d · Barrière · Pare-choc touché" % (pilot.player_index + 1),
+			"Le HUD affiche quel pare-choc a absorbé le choc.")
+		pilot.bumper_health = 0.0
 
 
 func _verify_revival(game: Node, survivor: Run, destroyed: Run) -> void:

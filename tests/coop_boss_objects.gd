@@ -1,0 +1,244 @@
+extends SceneTree
+
+const CoopRun := preload("res://arcade/coop_run.gd")
+const Run := preload("res://arcade/run.gd")
+const Road := preload("res://arcade/road.gd")
+const Alien := preload("res://arcade/bosses/alien.gd")
+const Snowplow := preload("res://arcade/bosses/snowplow.gd")
+const Spider := preload("res://arcade/bosses/spider.gd")
+const Taxi := preload("res://arcade/bosses/taxi.gd")
+const STEP := 1.0 / 60.0
+const IDLE: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+
+var _failed := false
+
+
+func _initialize() -> void:
+	for player_index in 2:
+		_test_taxi_bicycle(player_index)
+		_test_taxi_hotdog(player_index)
+		_test_spider_turbo(player_index)
+		_test_spider_attacks(player_index)
+		_test_alien_jump(player_index)
+		_test_alien_beam(player_index)
+		_test_snowball(player_index)
+	if not _failed:
+		print("Objets des quatre boss vérifiés pour chacun des deux joueurs coop.")
+	quit(1 if _failed else 0)
+
+
+func _begin_combat(definition: Script) -> CoopRun:
+	var coop := CoopRun.new()
+	coop.start(41)
+	var driver := coop.camera_run()
+	driver._begin_boss(definition)
+	_drive(coop, driver.boss.entrance_seconds + STEP)
+	coop.continue_boss_dialogue()
+	_check(coop.players.all(func(player): return player.phase == "driving"), "Les deux bus sont en phase de combat.")
+	driver.objects.clear()
+	driver.traffic.clear()
+	return coop
+
+
+func _drive(coop: CoopRun, duration: float) -> void:
+	for frame in ceili(duration / STEP):
+		coop.step(STEP, IDLE)
+
+
+func _place(player: Run, course_z: float, lane: float, depth: float) -> void:
+	player.depth_offset = depth
+	player.road_z = player._road_z_at_course(course_z)
+	player.lane_x = lane
+	player.world_heading = atan(Road.road_slope(player.road_z))
+	player.heading = 0.0
+
+
+func _test_taxi_bicycle(player_index: int) -> void:
+	var coop := _begin_combat(Taxi)
+	var driver := coop.camera_run()
+	var player := coop.players[player_index]
+	var partner := coop.players[1 - player_index]
+	var boss := driver.boss as Taxi
+	boss._next_attack = INF
+	boss._next_mark = INF
+	var course_z := driver.course_z()
+	_place(player, course_z, 0.0, 7.5)
+	_place(partner, course_z, -1.7, 0.0)
+	var events: Array[String] = []
+	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, Taxi.BICYCLE)
+	coop.step(STEP, IDLE)
+	_check(events.count(Taxi.BICYCLE) == 1 and boss.projectiles.size() == 1
+		and boss.projectiles[0].kind == "bicycle", "Le Joueur %d lance le vélo depuis la marque." % (player_index + 1))
+	_drive(coop, Taxi.BIKE_SECONDS + STEP)
+	_check(boss.health == boss.max_health - 1 and driver.objects.is_empty(),
+		"Le vélo du Joueur %d touche le taxi une fois." % (player_index + 1))
+
+
+func _test_taxi_hotdog(player_index: int) -> void:
+	var coop := _begin_combat(Taxi)
+	var driver := coop.camera_run()
+	var player := coop.players[player_index]
+	var partner := coop.players[1 - player_index]
+	var boss := driver.boss as Taxi
+	boss._next_attack = INF
+	boss._next_mark = INF
+	var course_z := driver.course_z()
+	_place(player, course_z, 0.0, 7.5)
+	_place(partner, course_z, -1.7, 0.0)
+	var events: Array[String] = []
+	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	var start_z := 2.0 * (player.road_z - driver.road_z + 2.5)
+	boss._add_projectile("hotdog", driver.time - Taxi.HOTDOG_SECONDS * 0.5, player.lane_x, start_z, 0.0)
+	boss.projectiles.back().target_lane = player.lane_x
+	_drive(coop, 0.25)
+	_check(events.count("boss_player_hit") == 1 and player.health == Run.MAX_HEALTH - 0.25
+		and partner.health == Run.MAX_HEALTH and boss.projectiles.is_empty(),
+		"Le hot-dog atteint une fois le Joueur %d à sa profondeur." % (player_index + 1))
+
+
+func _test_spider_turbo(player_index: int) -> void:
+	var coop := _begin_combat(Spider)
+	var driver := coop.camera_run()
+	var player := coop.players[player_index]
+	var partner := coop.players[1 - player_index]
+	var boss := driver.boss as Spider
+	boss._next_sweep_at = INF
+	boss._next_supply_z = INF
+	var course_z := driver.course_z()
+	_place(player, course_z, Spider.BOOST_LANE, 0.0)
+	_place(partner, course_z, 0.0, 0.0)
+	driver.speed = Run.INITIAL_TARGET_SPEED
+	boss.z = Spider.CONTACT_DISTANCE + 3.0
+	var events: Array[String] = []
+	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	driver._add_object(player.lane_x, 0.35, "boost")
+	_drive(coop, 1.3)
+	_check(events.count("boost") == 1 and events.count("spider_boss_hit") == 1
+		and boss.health == boss.max_health - 1 and player.boost > 0.0 and partner.boost == 0.0,
+		"Le turbo du Joueur %d lui permet de toucher une fois le flanc de l’Araignée." % (player_index + 1))
+	_drive(coop, 1.0)
+	_check(events.count("spider_boss_hit") == 1 and boss.health == boss.max_health - 1,
+		"Le Joueur %d ne peut porter qu’un coup pendant ce turbo." % (player_index + 1))
+
+
+func _test_spider_attacks(player_index: int) -> void:
+	var coop := _begin_combat(Spider)
+	var driver := coop.camera_run()
+	var player := coop.players[player_index]
+	var partner := coop.players[1 - player_index]
+	var boss := driver.boss as Spider
+	boss._next_supply_z = INF
+	var course_z := driver.course_z()
+	_place(player, course_z, 1.65, 7.5)
+	_place(partner, course_z, -1.65, 0.0)
+	var events: Array[String] = []
+	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	boss._begin_sweep(driver)
+	boss._sweep_from = player.lane_x
+	boss._sweep_to = player.lane_x - 0.2
+	boss.beam_z = player.road_z - driver.road_z + 0.35
+	_drive(coop, 0.15)
+	_check(events.count("spider_laser_hit") == 1 and player.health == Run.MAX_HEALTH - 0.25
+		and partner.health == Run.MAX_HEALTH, "Le laser atteint une fois le Joueur %d." % (player_index + 1))
+	boss.stop_attacks()
+	boss.target_lane = player.lane_x
+	boss.charge_z = player.road_z - driver.road_z + 0.35
+	boss._charge_at = driver.time + STEP * 0.5
+	coop.step(STEP, IDLE)
+	_check(events.count("spider_blast_hit") == 1 and player.health == Run.MAX_HEALTH - 0.75
+		and partner.health == Run.MAX_HEALTH, "La décharge atteint une fois le Joueur %d." % (player_index + 1))
+
+
+func _test_alien_jump(player_index: int) -> void:
+	var coop := _begin_combat(Alien)
+	var driver := coop.camera_run()
+	var player := coop.players[player_index]
+	var partner := coop.players[1 - player_index]
+	var boss := driver.boss as Alien
+	boss._next_ramp_z = INF
+	boss._next_spring_z = INF
+	var course_z := driver.course_z()
+	_place(player, course_z, 0.0 if player_index == 0 else 2.0, 0.0 if player_index == 0 else 7.5)
+	_place(partner, course_z, -1.7 if player_index == 0 else 0.0, 0.0)
+	boss.lane = 0.0
+	var events: Array[String] = []
+	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "spring")
+	coop.step(STEP, IDLE)
+	_check(player.spring_ready and not partner.spring_ready, "Le Joueur %d ramasse le ressort." % (player_index + 1))
+	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "ramp")
+	_drive(coop, 0.75)
+	_check(events.count("spring_jump") == 1 and events.count("alien_boss_hit") == 1
+		and boss.health == boss.max_health - 1,
+		"Le saut renforcé du Joueur %d atteint la soucoupe dans son repère de profondeur." % (player_index + 1))
+
+
+func _test_alien_beam(player_index: int) -> void:
+	var coop := _begin_combat(Alien)
+	var driver := coop.camera_run()
+	var player := coop.players[player_index]
+	var partner := coop.players[1 - player_index]
+	var boss := driver.boss as Alien
+	boss._next_ramp_z = INF
+	boss._next_spring_z = INF
+	var course_z := driver.course_z()
+	_place(player, course_z, 0.0, 7.5)
+	_place(partner, course_z, -1.7, 0.0)
+	boss._set_combat_phase(Alien.CombatPhase.ATTACKING, driver.time - Alien.BEAM_TELEPORT_AT)
+	boss._attack_z = driver.road_z + Alien.ATTACK_DISTANCE
+	boss._open_beams(driver)
+	var beam: Dictionary = boss.beams.front()
+	beam.lane = player.lane_x
+	beam.absolute_z = player.road_z + 0.60
+	var events: Array[String] = []
+	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	coop.step(STEP, IDLE)
+	var event := String(beam.vehicle) + "_hit"
+	var damage := 1.0 if beam.vehicle == "bus" else 0.5
+	_check(beam.teleported and events.count(event) == 1 and player.health == Run.MAX_HEALTH - damage
+		and partner.health == Run.MAX_HEALTH, "Le véhicule téléporté par le rayon atteint le Joueur %d." % (player_index + 1))
+
+
+func _test_snowball(player_index: int) -> void:
+	var coop := _begin_combat(Snowplow)
+	var driver := coop.camera_run()
+	var player := coop.players[player_index]
+	var partner := coop.players[1 - player_index]
+	var boss := driver.boss as Snowplow
+	boss._next_shield_z = INF
+	player.lane_x = 0.0
+	partner.lane_x = 0.0
+	_drive(coop, 0.55)
+	var course_z := driver.course_z()
+	var events: Array[String] = []
+	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	_place(player, course_z, -1.8, 7.5)
+	_place(partner, course_z, 0.0, 0.0)
+	coop.step(STEP, IDLE)
+	_check(events.count("snowplow_bank_hit") == 1 and player.health == Run.MAX_HEALTH - 0.25
+		and partner.health == Run.MAX_HEALTH, "Le banc de neige atteint le Joueur %d sans bouclier." % (player_index + 1))
+	course_z = driver.course_z()
+	_place(player, course_z, 0.0, 7.5)
+	_place(partner, course_z, 0.0, 0.0)
+	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.3, "shield")
+	coop.step(STEP, IDLE)
+	_check(player.shield_active and not partner.shield_active,
+		"Le Joueur %d ramasse le bouclier du chasse-neige." % (player_index + 1))
+	_place(player, driver.course_z(), 1.8, 7.5)
+	coop.step(STEP, IDLE)
+	_check(not player.shield_active and events.count("snowplow_snowball") == 1
+		and boss.projectiles.size() == 1, "Le Joueur %d transforme la neige en projectile." % (player_index + 1))
+	if not boss.projectiles.is_empty():
+		var shot: Dictionary = boss.projectiles.front()
+		_check(is_equal_approx(shot.z, 1.0 - player.boss_relative_z(0.0)),
+			"La boule apparaît à l’avant du bus du Joueur %d." % (player_index + 1))
+	_drive(coop, Snowplow.SNOWBALL_SECONDS + STEP)
+	_check(boss.health == boss.max_health - 1,
+		"La boule du Joueur %d touche le chasse-neige." % (player_index + 1))
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failed = true
+		printerr(message)

@@ -240,9 +240,10 @@ func update_run(run, braking: bool, dt: float) -> void:
 		_previous_speed = run.speed
 		_sample_time = -1.0
 		return
-	if run.rocket_remaining > 0 and not rocket.playing:
+	var rocket_active: bool = run.shared_rocket_active()
+	if rocket_active and not rocket.playing:
 		rocket.play()
-	elif run.rocket_remaining <= 0 and rocket.playing:
+	elif not rocket_active and rocket.playing:
 		rocket.stop()
 	# La version navigateur échantillonne le régime au plus toutes les 90 ms.
 	if _sample_time >= 0.0 and run.time - _sample_time < 0.09:
@@ -253,7 +254,11 @@ func update_run(run, braking: bool, dt: float) -> void:
 	_previous_speed = speed
 	_sample_time = run.time
 	var load_factor := 0.0 if braking else clampf(accel / 32, 0, 1)
-	var turbo := 0.0 if braking else minf(1, run.boost / 0.30)
+	var boost: float = run.boost
+	var partner = run.teammate()
+	if partner != null and partner.phase == "driving" and partner.health > 0.0:
+		boost = maxf(boost, partner.boost)
+	var turbo := 0.0 if braking else minf(1.0, boost / 0.30)
 	var pitch := 0.84 + (float(run.rpm) - 2500) * 0.00018 + (speed - 35) * 0.0025
 	pitch += load_factor * 0.10 + turbo * 0.18 - clampf(-accel / 40, 0, 1) * 0.04
 	var target_gain := 0.25 * (0.65 + load_factor * 0.15 + turbo * 0.13 - (0.15 if braking else 0.0))

@@ -29,7 +29,7 @@ var _flight_seconds := 0.0
 func begin(run) -> void:
 	_start_speed = run.speed
 	_start_lane = run.lane_x
-	_target_z = Road.z_for_lap(run.lap + 1)
+	_target_z = run._road_z_at_course(Road.z_for_lap(run.lap + 1))
 	pose = {"phase": "approach", "lane": _start_lane, "z": 25.0, "height": 28.0, "beam": 0.0}
 
 

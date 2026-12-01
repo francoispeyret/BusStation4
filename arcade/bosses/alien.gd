@@ -180,11 +180,12 @@ func fill_road(run) -> void:
 func _touches_coach(run) -> bool:
 	if run.jump_height <= 0.0 or run.jump_height + COACH_ROOF < height - HULL_UNDERSIDE:
 		return false
-	var saucer_z: float = run.road_z + run.boss_relative_z(z)
+	var relative_z: float = run.boss_relative_z(z)
+	var saucer_z: float = run.road_z + relative_z
 	var angle := atan(Road.road_slope(saucer_z))
 	var offset: float = Road.road_x(run.road_z) - Road.road_x(saucer_z) + (run.lane_x - lane) * Road.LANE_WIDTH
-	var x := offset * cos(angle) + z * sin(angle)
-	var depth := offset * sin(angle) - z * cos(angle)
+	var x := offset * cos(angle) + relative_z * sin(angle)
+	var depth := offset * sin(angle) - relative_z * cos(angle)
 	return pow(x / (DIAMETER * 0.5 + run.BUS_HALF_WIDTH), 2.0) \
 		+ pow(depth / (HALF_DEPTH + run.BUS_HALF_LENGTH), 2.0) <= 1.0
 

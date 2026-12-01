@@ -203,7 +203,7 @@ func _test_combat(seed_value: int, speed: float) -> void:
 			_check(boss.attack_target_lanes.size() == 2
 				and boss.attack_target_lanes[1] - boss.attack_target_lanes[0] == 1.0,
 				"La zone éclairée couvre deux voies contiguës.")
-		elif _run.boost > 0.0 and not boss._boost_hit:
+		elif _run.boost > 0.0 and not boss._boost_hits.has(_run.player_index):
 			lane = following_boost
 		else:
 			for object in _run.objects:

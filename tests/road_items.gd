@@ -449,6 +449,10 @@ func _test_scene() -> void:
 	run.objects.append({"id": oil_id, "type": Run.OIL_SPILL, "lane": 1.0, "z": 17.0, "passed": false})
 	var road := arcade.get_node("Road")
 	road.render_run(run)
+	for kind: String in Run.FOOTPRINTS.keys() + ["ramp", "radar"]:
+		var mesh: Mesh = road._props.model(kind)
+		_check(mesh != null and mesh.get_surface_count() > 0 and mesh.get_aabb().size.length_squared() > 0.0,
+			"Le modèle de route est disponible pour " + kind)
 	var slick: MeshInstance3D = road._visible_props.get(oil_id)
 	_check(slick != null and slick.mesh is ArrayMesh and slick.mesh != road._props.model("oil")
 		and slick.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -489,11 +493,37 @@ func _test_scene() -> void:
 	_check(combo.get_node("Value").text == "×1,05" and combo._gain_text == "+0,05",
 		"Le ramassage actualise le multiplicateur et affiche le gain")
 	_test_shield_effect(arcade, road, run)
+	_test_bumper_feedback(arcade, run)
 	arcade.queue_free()
 	await create_timer(0.35).timeout
 	for filename in DirAccess.get_files_at(temp):
 		DirAccess.remove_absolute(temp.path_join(filename))
 	DirAccess.remove_absolute(temp)
+
+
+func _test_bumper_feedback(arcade: Node, run: Run) -> void:
+	run.start(41)
+	run.objects.clear()
+	run.traffic.clear()
+	var notice := arcade.get_node("%Notice")
+	var hits := ["bumper", "barrier", "rockfall", "rockfall"]
+	var protection := [1.0, 0.75, 0.25, 0.0]
+	for i in hits.size():
+		notice.reset_notices()
+		run._add_object(run.lane_x, 1.0, hits[i])
+		arcade._physics_process(FRAME)
+		_check(run.bumper_health == protection[i], "Le pare-choc absorbe la part prévue du choc.")
+		match i:
+			1, 2:
+				_check(run.health == Run.MAX_HEALTH and run.combo_hundredths == 105
+					and notice.text.ends_with("Pare-choc touché"),
+					"Un choc absorbé signale le pare-choc et préserve le combo.")
+			3:
+				_check(run.health == 2.75 and run.combo_hundredths == 100,
+					"Seul le surplus de dégâts atteint les cœurs et réinitialise le combo.")
+				notice.advance(notice._duration)
+				_check(notice.text == "Éboulis · Pare-choc touché · −¼ cœur",
+					"Le HUD affiche exactement la part du choc qui atteint les cœurs.")
 
 
 func _prop_body_depth(mesh: Mesh, is_stop_sign: bool) -> float:

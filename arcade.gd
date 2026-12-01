@@ -46,6 +46,9 @@ const MESSAGES := {
 	"boss_defeated": "Boss vaincu !",
 }
 const BONUS_NAMES := {"shock_absorber": "Amortisseur", "ghost": "Fantôme"}
+const DAMAGE_EVENTS := ["barrier", "pothole", "rockfall", "car_hit", "bus_hit",
+	"boss_player_hit", "spider_laser_hit", "spider_blast_hit", "snowplow_bank_hit"]
+const HEART_LOSS := ["", "−¼ cœur", "−½ cœur", "−¾ cœur", "−1 cœur"]
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
 	"spider-boss-audio", "snowplow-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
 
@@ -595,6 +598,11 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 			caption = "Boss vaincu ! · %s" % reward.unlock_label
 	elif kind == "car_hit" and (state.rocket_remaining > 0.0 or state.rocket_grace > 0.0):
 		caption = "Accrochage · Cœurs protégés"
+	elif kind in DAMAGE_EVENTS and state.last_damage_to_bumper > 0.0:
+		caption = caption.get_slice(" · ", 0) + " · Pare-choc touché"
+		var damage := roundi(state.last_damage_to_hearts * 4.0)
+		if damage > 0:
+			caption += " · " + HEART_LOSS[damage]
 	elif kind == "lap":
 		caption = "Tour %d · %s · %s" % [state.lap, Biomes.NAMES[state.biome], state.period]
 	elif kind == "stop_departed":
@@ -632,7 +640,7 @@ func _refresh_hud(state, dt: float) -> void:
 	var alien_transport: bool = state.alien_transport_active()
 	var in_saucer: bool = state.alien_ride.get("phase", "") == "carry"
 	var dial_limit: int = roundi(Run.AlienRide.MAX_SPEED_KMH) if in_saucer else %Speed.MAX_KMH
-	%Speed.set_speed(state.speed, state.rocket_remaining > 0.0, dt, %CabinetOptions.reduced_motion,
+	%Speed.set_speed(state.speed, state.shared_rocket_active(), dt, %CabinetOptions.reduced_motion,
 		state.target_speed if screen == Screen.DRIVING and not alien_transport else -1.0, dial_limit)
 	%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion, state.bumper_health)
 	%Life.get_parent().visible = screen != Screen.BENCHMARK

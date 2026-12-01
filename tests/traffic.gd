@@ -1,5 +1,6 @@
 extends SceneTree
 
+const CoopRun := preload("res://arcade/coop_run.gd")
 const Run := preload("res://arcade/run.gd")
 const Traffic := preload("res://arcade/traffic.gd")
 const Car := preload("res://view/traffic_car.gd")
@@ -163,6 +164,106 @@ func _test_road_hazards() -> void:
 			"Le contact avec %s coûte un quart de cœur" % hazard)
 		_check(run.speed == clear_road.speed and run.boost == clear_road.boost,
 			"Le contact avec %s préserve la vitesse et le turbo en cours" % hazard)
+
+
+func _interaction_fixture(index: int) -> Dictionary:
+	var coop := CoopRun.new() if index >= 0 else null
+	var driver := Run.new() if coop == null else coop.camera_run()
+	if coop == null:
+		driver.start(27)
+	else:
+		coop.start(27)
+	driver.objects.clear()
+	driver.traffic.clear()
+	driver._next_wave = INF
+	driver._traffic._next_spawn = INF
+	var player := driver if coop == null else coop.players[index]
+	var partner := null if coop == null else coop.players[1 - index]
+	if partner != null:
+		player.depth_offset = 7.0
+		player.road_z = player._road_z_at_course(0.0)
+		player.world_heading = atan(Run.road_slope(player.road_z))
+	var events: Array[String] = []
+	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	var step := func(frames: int, steer := 0.0) -> void:
+		var inputs: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+		if coop != null:
+			inputs[index] = Vector4(steer, 0.0, 0.0, 0.0)
+		for frame in frames:
+			if coop == null:
+				driver.step(FRAME, steer, false)
+			else:
+				coop.step(FRAME, inputs)
+	return {"driver": driver, "player": player, "partner": partner, "step": step,
+		"events": events, "label": "Solo" if index < 0 else "Joueur %d" % (index + 1)}
+
+
+func _test_all_road_hazards() -> void:
+	for index in [-1, 0, 1]:
+		for kind: String in Run.HAZARDS + Run.RARE_HAZARDS + ["rockfall", Run.OIL_SPILL]:
+			var state := _interaction_fixture(index)
+			var driver: Run = state.driver
+			var player: Run = state.player
+			var partner: Run = state.partner
+			var step: Callable = state.step
+			var events: Array[String] = state.events
+			var label := "%s / %s" % [state.label, kind]
+			_check(driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, kind), label)
+			step.call(1)
+			var damage := 0.0
+			if kind == "rockfall":
+				damage = 0.5
+			elif kind in ["barrier", "pothole"]:
+				damage = 0.25
+			_check(events.count(kind) == 1 and player.health == Run.MAX_HEALTH - damage
+				and player.flat == (kind == "pothole"), "%s / événement et dégâts attendus" % label)
+			_check(partner == null or (partner.health == Run.MAX_HEALTH and not partner.flat
+				and partner.slip == 0.0 and partner.hypnosis_distance_remaining == 0.0),
+				"%s / les états du partenaire sont préservés" % label)
+			if kind in ["oil", Run.OIL_SPILL]:
+				_check(player.slip > 1.5 and is_equal_approx(player.speed, Run.INITIAL_TARGET_SPEED * 0.8)
+					and (partner == null or player.speed == partner.speed), "%s / le bus dérape à l’allure commune" % label)
+			elif kind == "hypnosis":
+				var before := player.lane_x
+				step.call(10, 1.0)
+				_check(player.hypnosis_distance_remaining > 0.0 and player.lane_x < before,
+					"%s / la commande de direction est inversée" % label)
+			elif kind == "stop_sign":
+				step.call(60)
+				_check(is_equal_approx(player.speed, Run.INITIAL_TARGET_SPEED * 0.5)
+					and (partner == null or player.speed == partner.speed), "%s / arrêt progressif de l’équipe" % label)
+				step.call(60)
+				_check(is_zero_approx(player.speed) and player._stop_sign_remaining == 0.0, "%s / arrêt au bout de 2 s" % label)
+				step.call(8)
+				_check(player.speed > 0.0, "%s / reprise automatique" % label)
+			step.call(1)
+			_check(events.count(kind) == 1, "%s / un seul contact par bus et par objet" % label)
+
+
+func _test_all_traffic_contacts() -> void:
+	for index in [-1, 0, 1]:
+		for kind in ["car", "bus"]:
+			for defense in ["", "shield", "rocket", "ghost"]:
+				var state := _interaction_fixture(index)
+				var driver: Run = state.driver
+				var player: Run = state.player
+				var partner: Run = state.partner
+				var step: Callable = state.step
+				var events: Array[String] = state.events
+				var label := "%s / %s / %s" % [state.label, kind, defense]
+				player.shield_active = defense == "shield"
+				player.rocket_remaining = 100.0 if defense == "rocket" else 0.0
+				if defense == "ghost":
+					player._activate_road_bonus("ghost")
+				var vehicle := driver._traffic.add_vehicle(kind, -1, player.lane_x, player.road_z - driver.road_z + 0.35)
+				step.call(5)
+				var protected: bool = defense in ["shield", "ghost"] or (defense == "rocket" and kind == "car")
+				var damage := 0.0 if protected else (1.0 if kind == "bus" else 0.5)
+				var event_count := 0 if defense in ["shield", "ghost"] else 1
+				_check(player.health == Run.MAX_HEALTH - damage and not player.shield_active
+					and events.count(kind + "_hit") == event_count and events.count("shield_used") == int(defense == "shield")
+					and vehicle.has("impact") == (defense != "ghost"), "%s / dégâts, protection et réaction du trafic" % label)
+				_check(partner == null or partner.health == Run.MAX_HEALTH, "%s / le partenaire garde ses cœurs" % label)
 
 
 func _test_placement() -> void:
@@ -457,6 +558,8 @@ func _test() -> void:
 	_test_interrupted_signal()
 	_test_passing()
 	_test_road_hazards()
+	_test_all_road_hazards()
+	_test_all_traffic_contacts()
 	_test_placement()
 	_test_cruise_speed()
 	_test_powered_speed()

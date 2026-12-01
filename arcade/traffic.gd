@@ -59,14 +59,13 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 			vehicles.remove_at(index)
 			continue
 		for player in drivers:
-			var can_touch: bool = (driving if player == run else not player.alien_transport_active()) \
-				and player.phase == "driving"
+			var can_touch: bool = driving and player.phase == "driving" and not player.alien_transport_active()
 			if not vehicle.has("impact") and can_touch:
 				_check_player_contact(player, vehicle, run.road_z - player.road_z)
 		if vehicle.z <= rear_limit or vehicle.z > leader.road_z - run.road_z + 245.0:
 			vehicles.remove_at(index)
-	var can_spawn: bool = driving if leader == run else not leader.alien_transport_active()
-	if spawn_traffic and can_spawn and leader.phase == "driving" and leader.road_z >= _next_spawn:
+	if spawn_traffic and driving and not leader.alien_transport_active() \
+			and leader.phase == "driving" and leader.road_z >= _next_spawn:
 		_next_spawn = leader.road_z + _rng.randf_range(155.0, 255.0)
 		var ahead: float = leader.road_z - run.road_z + _rng.randf_range(140.0, 180.0)
 		if Road.is_stop_clearway(leader.road_z) or Road.is_stop_clearway(run.road_z + ahead) or run._snowplow_at(run.road_z + ahead) != null:
