@@ -21,7 +21,7 @@ const BOSS_SCHEDULE := {
 }
 const BOSS_APPROACH_SPEED := 42.0
 const BOSS_OUTRO_SPEED := 78.0
-const CINEMATIC_PHASES := ["stopping", "crashing", "boss_intro", "boss_dialogue", "boss_outro"]
+const CINEMATIC_PHASES := ["stopping", "crashing", "boss_intro", "boss_dialogue", "boss_outro", "respawning"]
 const LANE_WIDTH := Road.LANE_WIDTH
 const MAX_HEALTH := 3.0
 const BUS_HALF_WIDTH := 1.16
@@ -784,6 +784,68 @@ func _follow_team_stop(driver, dt: float) -> void:
 	score = floori(distance) + _bonus
 
 
+func _begin_stop_respawn(driver, approach_distance: float, duration: float) -> void:
+	var side: float = driver.stop_side(driver.lap)
+	road_z = driver.road_z - approach_distance
+	lane_x = driver.lane_x - side * 1.8
+	world_heading = atan(road_slope(road_z))
+	heading = 0.0
+	steer = 0.0
+	time = driver.time
+	lap = driver.lap
+	lap_progress = driver.lap_progress
+	biome = driver.biome
+	period = driver.period
+	depth_offset = driver.depth_offset
+	target_speed = driver.target_speed
+	intro_progress = 1.0
+	stop_progress = 0.0
+	crash_progress = 0.0
+	crash_entry_height = 0.0
+	hit = 0.0
+	impacts.clear()
+	flat = false
+	slip = 0.0
+	snowplow.clear()
+	boost = 0.0
+	rocket_remaining = 0.0
+	rocket_grace = 0.0
+	shield_active = false
+	spring_ready = false
+	bumper_health = 0.0
+	_hypnosis_end_distance = 0.0
+	_stop_sign_remaining = 0.0
+	_stop_sign_entry_speed = 0.0
+	_alien_transport = null
+	_pending_bosses.clear()
+	_pending_boss_lap = 0
+	_passed_objects.clear()
+	_brake_held = false
+	_advance_held = false
+	_clear_active_bonus()
+	_reset_jump()
+	finished = false
+	phase = "respawning"
+	release_controls()
+	_service_duration = duration
+	_prepare_stop_path(driver.road_z, driver.lane_x - side)
+	_event("coach_respawning")
+
+
+func _advance_stop_respawn(driver, dt: float) -> void:
+	var t := clampf(driver._phase_time / _service_duration, 0.0, 1.0)
+	time = driver.time
+	_follow_stop_path(smoothstep(0.0, 1.0, t), 6.0 * t * (1.0 - t), dt, false)
+	if t < 1.0:
+		return
+	health = MAX_HEALTH
+	served_stop_lap = lap
+	boarding_progress = driver.boarding_progress
+	phase = "boarding"
+	release_controls()
+	_event("coach_revived")
+
+
 ## Courbe dans le plan (Z local, X monde). La vitesse suit sa longueur réelle,
 ## même si le bus arrive en travers depuis l'accotement opposé.
 func _prepare_stop_path(target_z: float, target_lane: float) -> void:
@@ -805,7 +867,7 @@ func _prepare_stop_path(target_z: float, target_lane: float) -> void:
 		_service_path.add_point(Vector2(u * span, road_x(z) + offset), -handle, handle)
 
 
-func _follow_stop_path(progress: float, rate: float, dt: float) -> void:
+func _follow_stop_path(progress: float, rate: float, dt: float, count_trip := true) -> void:
 	var previous_z := road_z
 	var previous_x := road_x(road_z) + lane_x * LANE_WIDTH
 	var length := _service_path.get_baked_length()
@@ -822,6 +884,9 @@ func _follow_stop_path(progress: float, rate: float, dt: float) -> void:
 	speed = rate * length / _service_duration * 3.6
 	gear = mini(6, 1 + floori(speed / 21.0))
 	rpm = roundi(850.0 + speed * 80.0 / (1.0 + (gear - 1) * 0.64))
+	if not count_trip:
+		_update_wheel_contact()
+		return
 	var dx := road_x(road_z) + lane_x * LANE_WIDTH - previous_x
 	var dz := road_z - previous_z
 	var travelled_metres := sqrt(dx * dx + dz * dz)

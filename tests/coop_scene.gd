@@ -104,6 +104,7 @@ func _verify() -> void:
 	_check(is_equal_approx(p1.course_z(), p2.course_z()) and is_equal_approx(p1.speed, p2.speed),
 		"Les deux bus doivent partager l’avancement de la route et la vitesse.")
 	_check(p1.target_speed < Run.INITIAL_TARGET_SPEED, "Le ralentissement de J1 doit modifier l’allure commune.")
+	_verify_revival(game, p1, p2)
 	game._pause()
 	_check(session.paused, "La pause doit suspendre toute la course.")
 	game._request_finish()
@@ -122,8 +123,69 @@ func _verify() -> void:
 	await create_timer(0.35).timeout
 	DirAccess.remove_absolute(path)
 	if _failures == 0:
-		print("Scène coop vérifiée : catalogue, départ cinématique, deux claviers logiques, traversée, profondeur, pause et résultats.")
+		print("Scène coop vérifiée : catalogue, départ cinématique, clavier, traversée, profondeur, réapparition au quai, pause et résultats.")
 	quit(0 if _failures == 0 else 1)
+
+
+func _verify_revival(game: Node, survivor: Run, destroyed: Run) -> void:
+	const STEP := 1.0 / 60.0
+	var approach := Run.Road.stop_z(survivor.lap) - 65.0
+	for player: Run in [survivor, destroyed]:
+		player.road_z = approach
+		player.depth_offset = 0.0
+		player.world_heading = atan(Run.road_slope(approach))
+		player.heading = 0.0
+		player.speed = Run.INITIAL_TARGET_SPEED
+		player.target_speed = Run.INITIAL_TARGET_SPEED
+	survivor.objects.clear()
+	survivor._traffic.vehicles.clear()
+	survivor._next_wave = approach + 400.0
+	survivor._traffic._next_spawn = approach + 400.0
+	survivor.health = 1.25
+	destroyed.health = 1.0
+	destroyed._hit_traffic("bus", 1.0)
+	var road := game.get_node("Road")
+	var hud := game.get_node("%CoopHUD")
+	game._physics_process(STEP)
+	_check(hud._effects[destroyed.player_index].text == "Retour au prochain quai desservi",
+		"Le joueur détruit est informé qu'il peut revenir au quai.")
+
+	_key(KEY_S, true)
+	game._physics_process(STEP)
+	_key(KEY_S, false)
+	for frame in 600:
+		if destroyed.phase == "respawning":
+			break
+		game._physics_process(STEP)
+	_check(destroyed.phase == "respawning" and survivor.phase == "boarding",
+		"La réapparition commence à l'arrivée du survivant au quai.")
+	if destroyed.phase != "respawning":
+		return
+
+	var camera: Camera3D = road._stage.camera
+	var model: Node3D = road._partner_stage.coach
+	_check(road._partner_stage.visible and camera.is_position_behind(model.global_position + Vector3.UP),
+		"Le modèle du bus réapparaît derrière la caméra.")
+	_check(hud._effects[destroyed.player_index].text == "Retour en cours…",
+		"Le HUD annonce la manœuvre de réapparition.")
+
+	var entered_view := false
+	for frame in 300:
+		game._physics_process(STEP)
+		entered_view = entered_view or camera.is_position_in_frustum(model.global_position + Vector3.UP)
+		if destroyed.phase != "respawning":
+			break
+	_check(entered_view and absf(destroyed.road_z - survivor.road_z) < 0.25
+		and absf(destroyed.lane_x - survivor.lane_x) > 0.65,
+		"Le bus entre dans le cadre et se gare à côté du survivant.")
+
+	for frame in 360:
+		if survivor.phase == "driving" and destroyed.phase == "driving":
+			break
+		game._physics_process(STEP)
+	_check(survivor.phase == "driving" and destroyed.phase == "driving"
+		and survivor.health == Run.MAX_HEALTH and destroyed.health == Run.MAX_HEALTH,
+		"Les deux joueurs repartent avec tous leurs cœurs.")
 
 
 func _key(code: Key, pressed: bool) -> void:

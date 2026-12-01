@@ -40,7 +40,7 @@ func show_driver(player: int, state, score: String, status: String, delta: float
 	var combo: String = ("%.2f" % (state.combo_hundredths / 100.0)).replace(".", ",")
 	_scores[player].text = "%s pts · ×%s" % [score, combo]
 	_lives[player].update_lives(state.health, delta, not reduced_motion, state.bumper_health)
-	_effects[player].text = "Course terminée" if state.finished else status
+	_effects[player].text = "Course terminée" if state.finished and status.is_empty() else status
 	_effects[player].visible = not _effects[player].text.is_empty()
 
 

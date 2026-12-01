@@ -177,7 +177,8 @@ func _render_partner(run: Run) -> void:
 	_driver_label.visible = _stage.coach.visible and not run.finished
 	_driver_label.position = _stage.coach.global_position + Vector3.UP * (_stage.model.height + 0.76)
 	var ahead: float = _partner.road_z - run.road_z
-	var available: bool = not _partner.finished and ahead > -26.0 and ahead < 155.0
+	var respawning := _partner.phase == "respawning"
+	var available := not _partner.finished and (ahead > -26.0 or respawning) and ahead < 155.0
 	_partner_stage.visible = available
 	_partner_effects.visible = available
 	if not available:

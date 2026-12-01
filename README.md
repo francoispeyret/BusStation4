@@ -39,6 +39,8 @@ Depuis l’accueil, ouvrez **mode coop**. Sélectionnez chacun un bus différent
 
 Une caméra commune cadre les deux bus en local comme en LAN. Les deux bus avancent à la même allure sur le circuit et chaque pilote règle sa position latérale et en profondeur. Maintenir la commande en butée règle la consigne partagée. Chaque joueur peut freiner les deux bus ou demander un arrêt au quai pour rendre tous leurs cœurs aux deux pilotes. Le turbo et la fusée accélèrent les deux bus dès que l’un des pilotes les ramasse. Deux commandes de vitesse opposées de même intensité s’annulent. Deux commandes dans le même sens ne se cumulent pas.
 
+Si un bus est détruit, le pilote restant peut le récupérer en desservant l’arrêt de fin de tour. Le bus de retour arrive par l’arrière, se place à côté de son équipier et les deux pilotes repartent avec tous leurs cœurs.
+
 Le salon LAN écoute sur le port TCP **45124**.
 
 ## Chances des bonus de route

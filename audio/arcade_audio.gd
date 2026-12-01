@@ -115,7 +115,7 @@ func play_cue(stream: AudioStream) -> void:
 	cue.stream = stream
 	cue.play()
 
-func effect(kind: String, boss_id := "") -> void:
+func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 	if kind == "boss_hit" and boss_id in ["alien", SPIDER_ID]:
 		return
 	if kind == "boss_defeated" and boss_id in [SPIDER_ID, SNOWPLOW_ID]:
@@ -143,7 +143,7 @@ func effect(kind: String, boss_id := "") -> void:
 			boss_music.stream = SNOWPLOW_ASCENSION
 			boss_music.volume_db = linear_to_db(MASTER_GAIN * 0.64)
 			boss_music.play()
-	if kind == "bus_crash":
+	if kind == "bus_crash" and stop_engine_on_crash:
 		alien_flight.stop()
 		_set_spider_cannon(null)
 		motor.stop()
@@ -222,6 +222,8 @@ func update_run(run, braking: bool, dt: float) -> void:
 	if _mix_spider(run):
 		return
 	if run.phase == "crashing":
+		motor.stop()
+		rocket.stop()
 		if not _finish_cue_played and run.crash_progress >= run.CRASH_TOUCHDOWN:
 			play_cue(RAMP)
 			_finish_cue_played = true

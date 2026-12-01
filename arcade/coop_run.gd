@@ -4,6 +4,9 @@ extends RefCounted
 const Run := preload("res://arcade/run.gd")
 const BOSS_PHASES := ["boss_intro", "boss_dialogue", "boss_outro"]
 const STOP_PHASES := ["pulling_in", "boarding", "pulling_out"]
+const RESPAWN_DISTANCE := 56.0
+const RESPAWN_SECONDS := 3.2
+const RESPAWN_DOCK_SECONDS := 0.35
 
 var players: Array[Run] = [Run.new(true, true, true), Run.new(true, true, true)]
 var _driver_index := 0
@@ -73,6 +76,14 @@ func _shared_command(player: Run, command: Vector4) -> Vector4:
 
 func _follow_shared_motion(driver: Run, partner: Run, remainder: float,
 	previous_phase: String, previous_distance: float, dt: float) -> void:
+	if (driver.phase == "boarding" and driver.health > 0.0
+			and partner.health <= 0.0 and partner.phase != "respawning"):
+		driver._service_duration = maxf(driver._service_duration, RESPAWN_SECONDS + RESPAWN_DOCK_SECONDS)
+		driver.boarding_progress = driver._phase_time / driver._service_duration
+		partner._begin_stop_respawn(driver, RESPAWN_DISTANCE, RESPAWN_SECONDS)
+	if partner.phase == "respawning":
+		partner._advance_stop_respawn(driver, remainder)
+		return
 	if partner.phase in ["stopping", "crashing"] or partner.finished:
 		partner.step(dt, 0.0, false)
 	elif remainder > 0.00001:

@@ -28,6 +28,7 @@ const MESSAGES := {
 	"spin": "360° !", "rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus",
 	"car_hit": "Accrochage · −½ cœur", "bus_hit": "Choc avec un bus · −1 cœur",
 	"bus_crash": "Choc frontal !", "stop_arrived": "À quai · Pleine santé",
+	"coach_revived": "Retour en course · Pleine santé",
 	"ticket": "Ticket de ligne", "shield": "Bouclier activé", "shield_used": "Bouclier brisé · Choc absorbé",
 	"radar_clear": "Radar · Vitesse respectée", "speeding": "Radar · Excès de vitesse",
 	"rockfall": "Éboulis · −½ cœur",
@@ -575,14 +576,16 @@ func _on_coop_event(kind: String, points: int, player: int) -> void:
 		if _coop_event_frame.has(kind):
 			return
 		_coop_event_frame[kind] = true
-	_present_event(state, kind, points, "" if shared else "J%d · " % (state.player_index + 1))
+	var partner := _coop.race.players[1 - player]
+	var stop_engine_on_crash := partner.health <= 0.0 or partner.finished
+	_present_event(state, kind, points, "" if shared else "J%d · " % (state.player_index + 1), stop_engine_on_crash)
 
 
-func _present_event(state: Run, kind: String, points: int, player_prefix := "") -> void:
+func _present_event(state: Run, kind: String, points: int, player_prefix := "", stop_engine_on_crash := true) -> void:
 	if kind == "dodge":
 		return
 	var boss_id := state.boss.id if state.boss != null else ""
-	$Audio.effect(kind, boss_id)
+	$Audio.effect(kind, boss_id, stop_engine_on_crash)
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "bus_crash":
 		%Notice.reset_notices()
@@ -651,6 +654,12 @@ func _refresh_hud(state, dt: float) -> void:
 
 
 func _driver_status(state: Run) -> String:
+	if _coop_active():
+		if state.phase == "respawning":
+			return "Retour en cours…"
+		if state.health <= 0.0:
+			var partner := _coop.race.players[1 - state.player_index]
+			return "Retour au prochain quai desservi" if partner.health > 0.0 else ""
 	var alien_transport := state.alien_transport_active()
 	var status := ""
 	if screen == Screen.DRIVING and state.phase == "driving" and not alien_transport \
@@ -986,7 +995,12 @@ func _render_coop_race(delta: float) -> void:
 		$Road.set_coach(_coop.players[state.player_index].coach)
 		$Road.set_partner(_coop.race.players[partner], _coop.players[partner].coach)
 	$Road.render_run(state)
-	$Audio.update_run(state, state.braking, delta)
+	var sound_state := state
+	if state.health <= 0.0 or state.finished:
+		var partner := _coop.race.players[1 - state.player_index]
+		if partner.health > 0.0 and not partner.finished:
+			sound_state = partner
+	$Audio.update_run(sound_state, sound_state.braking, delta)
 	%Notice.advance(delta)
 	_refresh_hud(state, delta)
 	_coop_event_frame.clear()

@@ -740,6 +740,47 @@ func _test_snowplow_audio(sound: Audio) -> void:
 	run.event_happened.disconnect(on_event)
 
 
+func _test_survivor_engine() -> void:
+	const Session := preload("res://arcade/coop_session.gd")
+	const STEP := 1.0 / 60.0
+	var game := preload("res://arcade.tscn").instantiate()
+	var path := OS.get_temp_dir().path_join("bs4-coop-audio-%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(path)
+	game.storage_dir = path
+	root.add_child(game)
+	game.set_physics_process(false)
+	var sound: Audio = game.get_node("Audio")
+	for contact: String in ["bus", "car"]:
+		for victim_index in 2:
+			game._open_coop()
+			game._select_coop_mode(Session.KEYBOARD)
+			var session: Session = game._coop
+			session.cinematic = false
+			session.confirm_coach(0)
+			session.confirm_coach(1)
+			session.set_ready(0, true)
+			session.set_ready(1, true)
+			var victim := session.race.players[victim_index]
+			var survivor := session.race.players[1 - victim_index]
+			var playback := sound.motor.get_stream_playback()
+			victim.health = 1.0 if contact == "bus" else 0.5
+			victim._hit_traffic(contact, 1.0)
+			_check(victim.health == 0.0 and sound.motor.playing, "Le moteur reste audible à la disparition de J%d." % (victim_index + 1))
+			game._render_coop_race(STEP)
+			game._physics_process(STEP)
+			_check(session.race.camera_run() == survivor and sound.motor.playing
+				and sound.motor.get_stream_playback() == playback and sound._shutdown_pitch == 0.0,
+				"Le moteur du survivant continue après la perte de J%d sur %s." % [victim_index + 1, contact])
+			game._home()
+	game._on_primary()
+	game.run.health = 1.0
+	game.run._hit_traffic("bus", 1.0)
+	_check(not sound.motor.playing, "Le choc fatal en solo coupe toujours le moteur.")
+	sound.finish_run()
+	game.queue_free()
+	DirAccess.remove_absolute(path)
+
+
 func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
@@ -820,6 +861,7 @@ func _test() -> void:
 	_test_alien_flight_audio(sound)
 	_test_spider_audio(sound)
 	_test_snowplow_audio(sound)
+	_test_survivor_engine()
 	sound.finish_run()
 	for node in [coach, fx, sound]:
 		node.queue_free()

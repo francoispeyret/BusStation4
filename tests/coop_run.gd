@@ -12,10 +12,11 @@ func _initialize() -> void:
 	_check_shared_road()
 	_check_depth_placement()
 	_check_shared_controls()
+	_check_stop_respawn()
 	_check_shared_boss()
 	_check_reproducibility()
 	if _failures == 0:
-		print("Coop arcade : chaussée, placement en profondeur, allure, contacts et boss partagés.")
+		print("Coop arcade : chaussée, placement, allure, contacts, retour au quai et boss partagés.")
 	quit(_failures)
 
 
@@ -130,6 +131,82 @@ func _check_shared_controls() -> void:
 	_check(first.health == 3.0 and second.health == 3.0 and first.served_stop_lap == 1
 		and second.served_stop_lap == 1 and is_equal_approx(first.course_z(), second.course_z()),
 		"Les deux joueurs embarquent et reprennent la conduite au même rythme.")
+
+
+func _check_stop_respawn() -> void:
+	const STEP := 1.0 / 60.0
+	var coop := CoopRun.new()
+	coop.start(118)
+	for lap in [1, 2]:
+		var destroyed := coop.camera_run()
+		var survivor := coop.players[1 - destroyed.player_index]
+		destroyed.objects.clear()
+		destroyed.traffic.clear()
+		destroyed._next_wave = Road.stop_z(lap) + 600.0
+		destroyed._traffic._next_spawn = Road.stop_z(lap) + 600.0
+		for player in coop.players:
+			_place(player, Road.stop_z(lap) - 105.0, -1.0 if player.player_index == 0 else 1.0)
+			player.lap = lap
+		survivor.health = 1.5
+		destroyed.health = 0.75
+		destroyed.spring_ready = true
+		destroyed.flat = true
+		destroyed._hit_traffic("bus", 1.0)
+		var previous_score := destroyed.score
+		var previous_distance := destroyed.distance
+		var events: Array[String] = []
+		destroyed.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+		for frame in 190:
+			coop.step(STEP, NEUTRAL)
+		_check(destroyed.finished and destroyed.health == 0.0 and coop.camera_run() == survivor,
+			"Le bus détruit reste hors course jusqu’au quai et la caméra suit le survivant.")
+		var request := NEUTRAL.duplicate()
+		request[survivor.player_index] = Vector4(0.0, 0.0, 0.0, 1.0)
+		coop.step(STEP, request)
+		_check(survivor.phase == "pulling_in", "Le survivant peut seul demander la desserte.")
+		for frame in 600:
+			if destroyed.phase == "respawning":
+				break
+			coop.step(STEP, NEUTRAL)
+		_check(survivor.phase == "boarding" and destroyed.phase == "respawning" and not destroyed.finished
+			and survivor.road_z - destroyed.road_z >= CoopRun.RESPAWN_DISTANCE - 1.0,
+			"À l’arrivée au quai, le bus réapparaît derrière et le survivant attend.")
+		_check(events.count("coach_respawning") == 1 and destroyed.health == 0.0 and not coop.is_finished(),
+			"La manœuvre commence une seule fois sans mettre fin à la coop.")
+		var entry_z := destroyed.road_z
+		for frame in 60:
+			coop.step(STEP, NEUTRAL)
+		_check(destroyed.road_z > entry_z + 3.0 and destroyed.road_z < survivor.road_z
+			and destroyed.speed > 0.0 and survivor.speed == 0.0,
+			"Le bus de retour roule réellement vers le quai pendant l’attente.")
+		for frame in 240:
+			if destroyed.phase != "respawning":
+				break
+			coop.step(STEP, NEUTRAL)
+		_check(destroyed.phase == "boarding" and is_equal_approx(destroyed.road_z, survivor.road_z)
+			and absf(destroyed.lane_x - survivor.lane_x) >= 0.9,
+			"Le bus revient à côté de son équipier avant le départ.")
+		_check(destroyed.health == Run.MAX_HEALTH and survivor.health == Run.MAX_HEALTH
+			and not destroyed.spring_ready and not destroyed.flat and events.count("coach_revived") == 1,
+			"Les deux bus sont réparés et les anciens effets du bus détruit sont effacés.")
+		_check(destroyed.score == previous_score and destroyed.distance == previous_distance,
+			"La manœuvre de réapparition préserve les points et les mètres déjà gagnés.")
+		for frame in 250:
+			if survivor.phase == "driving":
+				break
+			coop.step(STEP, NEUTRAL)
+		_check(survivor.phase == "driving" and destroyed.phase == "driving"
+			and destroyed.served_stop_lap == lap and survivor.served_stop_lap == lap,
+			"Les deux joueurs repartent et récupèrent leurs commandes ensemble.")
+		_check(destroyed.score - previous_score < 100 and destroyed.score > previous_score,
+			"Le bus restauré gagne les mètres de la sortie sans recevoir de prime rétroactive.")
+
+	for player in coop.players:
+		player.health = 0.75
+		player._hit_traffic("bus", 1.0)
+	for frame in 190:
+		coop.step(STEP, NEUTRAL)
+	_check(coop.is_finished(), "Les deux bus détruits mettent toujours fin à la partie.")
 
 
 func _check_shared_boss() -> void:
