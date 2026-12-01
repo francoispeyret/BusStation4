@@ -221,8 +221,7 @@ func _test_all_road_hazards() -> void:
 				and partner.slip == 0.0 and partner.hypnosis_distance_remaining == 0.0),
 				"%s / les états du partenaire sont préservés" % label)
 			if kind in ["oil", Run.OIL_SPILL]:
-				_check(player.slip > 1.5 and is_equal_approx(player.speed, Run.INITIAL_TARGET_SPEED * 0.8)
-					and (partner == null or player.speed == partner.speed), "%s / le bus dérape à l’allure commune" % label)
+				_check_puddle_effect(state, index, label)
 			elif kind == "hypnosis":
 				var before := player.lane_x
 				step.call(10, 1.0)
@@ -238,6 +237,33 @@ func _test_all_road_hazards() -> void:
 				_check(player.speed > 0.0, "%s / reprise automatique" % label)
 			step.call(1)
 			_check(events.count(kind) == 1, "%s / un seul contact par bus et par objet" % label)
+
+
+func _check_puddle_effect(state: Dictionary, index: int, label: String) -> void:
+	var player: Run = state.player
+	var partner: Run = state.partner
+	_check(player.slip > 1.5, "%s / la flaque fait déraper le bus qui la touche" % label)
+	if partner == null:
+		_check(is_equal_approx(player.speed, Run.INITIAL_TARGET_SPEED * 0.8),
+			"%s / le bus solo perd 20 %% de vitesse au contact" % label)
+		return
+
+	var clear_road := _interaction_fixture(index)
+	var clear_player: Run = clear_road.player
+	var clear_partner: Run = clear_road.partner
+	clear_road.step.call(1)
+	_check(player.speed == clear_player.speed and partner.speed == clear_partner.speed,
+		"%s / la flaque préserve l’allure commune dès le contact" % label)
+	state.step.call(12)
+	clear_road.step.call(12)
+	_check(not is_equal_approx(player.world_heading, clear_player.world_heading),
+		"%s / le dérapage modifie le cap du bus touché" % label)
+	_check(partner.slip == 0.0 and partner.speed == clear_partner.speed
+		and is_equal_approx(partner.world_heading, clear_partner.world_heading)
+		and is_equal_approx(partner.lane_x, clear_partner.lane_x)
+		and is_equal_approx(partner.road_z, clear_partner.road_z)
+		and partner.health == Run.MAX_HEALTH and player.health == Run.MAX_HEALTH,
+		"%s / le partenaire poursuit sa trajectoire sans dérapage ni dégâts" % label)
 
 
 func _test_all_traffic_contacts() -> void:
@@ -406,30 +432,49 @@ func _test_shoulder_speed() -> void:
 	_step_on_clear_road(run, 1)
 	_check(run.speed < before and run.target_speed == 70.0, "Un seul pneu sur l’accotement déclenche le ralentissement.")
 
-	for propulsion in ["boost", "rocket_remaining"]:
-		run.start(27, false, 1.7)
-		run.target_speed = 80.0
-		run.speed = 80.0
-		run.set(propulsion, 5.0 if propulsion == "boost" else 400.0)
-		_step_on_clear_road(run, 60)
-		_check(run.shoulder_contact > 0.0 and is_equal_approx(run.speed, 56.0)
-			and run.target_speed == 80.0 and run.get(propulsion) > 0.0,
-			"L’accotement limite l’allure à 70 % de la consigne pendant la propulsion " + propulsion)
-		run.lane_x = 0.0
-		run.world_heading = atan(Run.road_slope(run.road_z))
-		run._update_wheel_contact()
-		_step_on_clear_road(run, 2)
-		_check(run.shoulder_contact == 0.0 and run.speed > 56.0 and run.target_speed == 80.0,
-			"La propulsion reprend après le retour sur la chaussée pour " + propulsion)
+	run.start(27, false, 1.7)
+	run.target_speed = 80.0
+	run.speed = 80.0
+	run.boost = 5.0
+	_step_on_clear_road(run, 60)
+	_check(run.shoulder_contact > 0.0 and is_equal_approx(run.speed, 56.0)
+		and run.target_speed == 80.0 and run.boost > 0.0,
+		"L’accotement limite l’allure à 70 % de la consigne pendant le turbo")
+	run.lane_x = 0.0
+	run.world_heading = atan(Run.road_slope(run.road_z))
+	run._update_wheel_contact()
+	_step_on_clear_road(run, 2)
+	_check(run.shoulder_contact == 0.0 and run.speed > 56.0 and run.target_speed == 80.0,
+		"Le turbo reprend après le retour sur la chaussée")
+
+	run.start(27, false, 1.7)
+	var on_road := Run.new()
+	on_road.start(27)
+	for coach: Run in [run, on_road]:
+		coach.target_speed = 80.0
+		coach.speed = 56.0
+		coach.rocket_remaining = 50.0
+		_step_on_clear_road(coach, 60)
+	_check(run.shoulder_contact > 0.0 and on_road.shoulder_contact == 0.0
+		and run.speed > 100.0 and is_equal_approx(run.speed, on_road.speed)
+		and is_equal_approx(run.distance, on_road.distance)
+		and is_equal_approx(run.rocket_remaining, on_road.rocket_remaining),
+		"La fusée accélère et se consomme à l’identique sur la chaussée et l’accotement")
+	_step_on_clear_road(run, 180)
+	_check(run.shoulder_contact > 0.0 and run.rocket_remaining == 0.0
+		and is_equal_approx(run.speed, 56.0) and run.target_speed == 80.0,
+		"L’allure revient à 70 % de la consigne quand la fusée s’épuise sur l’accotement")
 
 	run.start(27, false, 1.7)
 	_step_on_clear_road(run, 60, 0.0, true)
 	_check(run.shoulder_contact > 0.0 and run.speed <= 34.0 and run.target_speed == 70.0,
 		"Le frein peut ralentir davantage sans modifier la consigne.")
+	run.rocket_remaining = 100.0
 	run._encounter({"type": "stop_sign"})
 	_step_on_clear_road(run, 120)
-	_check(run.shoulder_contact > 0.0 and is_zero_approx(run.speed) and run.target_speed == 70.0,
-		"Le STOP immobilise le bus sur l’accotement sans modifier la consigne.")
+	_check(run.shoulder_contact > 0.0 and is_zero_approx(run.speed)
+		and run.rocket_remaining == 0.0 and run.target_speed == 70.0,
+		"Le STOP annule la fusée et immobilise le bus sur l’accotement.")
 
 
 func _test_powered_speed() -> void:

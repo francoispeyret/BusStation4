@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_check_sustained_side_push()
 	_check_shared_controls()
 	_check_shared_shoulder_speed()
+	_check_shared_rocket_on_shoulder()
 	_check_stop_respawn()
 	_check_shared_boss()
 	_check_reproducibility()
@@ -333,6 +334,37 @@ func _check_shared_shoulder_speed() -> void:
 		_check(first.shoulder_contact == 0.0 and second.shoulder_contact == 0.0
 			and is_equal_approx(first.speed, TARGET) and first.speed == second.speed,
 			"Le retour des deux bus sur la chaussée rétablit l’allure commune.")
+
+
+func _check_shared_rocket_on_shoulder() -> void:
+	const STEP := 1.0 / 60.0
+	var coop := CoopRun.new()
+	for rocket_owner in 2:
+		for shoulder_owner in 2:
+			coop.start(118)
+			var first := coop.players[0]
+			var second := coop.players[1]
+			var rocket := coop.players[rocket_owner]
+			first.objects.clear()
+			first._next_wave = INF
+			first._traffic._next_spawn = INF
+			first.target_speed = 80.0
+			first.speed = 56.0
+			rocket.rocket_remaining = 50.0
+			var label := "Fusée de J%d, accotement de J%d" % [rocket_owner + 1, shoulder_owner + 1]
+			for frame in 240:
+				var z := first.course_z()
+				_place(first, z, -2.8 if shoulder_owner == 0 else -1.0)
+				_place(second, z, 2.8 if shoulder_owner == 1 else 1.0)
+				coop.step(STEP, NEUTRAL)
+				if frame == 59:
+					_check(first.speed > 100.0 and first.speed == second.speed
+						and is_equal_approx(first.course_z(), second.course_z())
+						and is_equal_approx(rocket.rocket_remaining, 50.0 - first.distance),
+						"%s : la fusée propulse les deux bus au même rythme." % label)
+			_check(rocket.rocket_remaining == 0.0 and is_equal_approx(first.speed, 56.0)
+				and first.speed == second.speed and first.target_speed == 80.0 and second.target_speed == 80.0,
+				"%s : la vitesse sur l’accotement reprend quand la fusée s’épuise." % label)
 
 
 func _check_stop_respawn() -> void:

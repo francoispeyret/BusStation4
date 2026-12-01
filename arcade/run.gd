@@ -968,8 +968,7 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 		target_speed = clampf(target_speed + adjustment * TARGET_SPEED_RATE * dt, 0.0, MAX_TARGET_SPEED)
 	var shoulder_limited: bool = shoulder_contact > 0.0 or (partner_drives
 		and not partner.alien_transport_active() and partner.shoulder_contact > 0.0)
-	var shared_power: bool = not shoulder_limited and (powered
-		or (partner_drives and partner.rocket_remaining > 0.0 and not forced_braking))
+	var shared_power: bool = powered or (partner_drives and partner.rocket_remaining > 0.0 and not forced_braking)
 	var shared_boost: bool = partner_drives and partner.boost > dt
 	var previous_speed := speed
 	_update_speed(dt, shared_power, shared_boost, shoulder_limited)
@@ -1693,9 +1692,8 @@ func _encounter(object: Dictionary) -> void:
 		"oil", OIL_SPILL:
 			slip = 1.6
 			_slide_direction = -1.0 if _random() < 0.5 else 1.0
-			var driver = world_driver()
-			driver.speed *= 0.8
-			speed = driver.speed
+			if teammate() == null:
+				speed *= 0.8
 		"barrier", "pothole", "rockfall":
 			if type == "pothole" and active_bonus == "shock_absorber":
 				return
