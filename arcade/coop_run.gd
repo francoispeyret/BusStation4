@@ -88,6 +88,9 @@ func _follow_shared_motion(driver: Run, partner: Run, remainder: float,
 			partner.distance += metres
 			partner._advance_bonus(metres)
 			partner.score = floori(partner.distance) + partner._bonus
+	if partner.phase == "starting" and driver.phase == "driving":
+		partner.intro_progress = 1.0
+		partner.phase = "driving"
 	partner.road_z = partner._road_z_at_course(driver.course_z())
 	partner.speed = driver.speed
 	partner.target_speed = driver.target_speed

@@ -2,7 +2,6 @@ extends SceneTree
 
 const Arcade := preload("res://arcade.tscn")
 const Session := preload("res://arcade/coop_session.gd")
-const Store := preload("res://ui/cabinet_store.gd")
 const Run := preload("res://arcade/run.gd")
 
 var _failures := 0
@@ -23,8 +22,6 @@ func _verify() -> void:
 	var path := OS.get_temp_dir().path_join("bs4-coop-test-%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(path)
 	game.storage_dir = path
-	var store := Store.new(path)
-	store.set_value("reduced_motion", true)
 	root.add_child(game)
 	await process_frame
 	_check(game.get_node("%Coop").visible, "L’accès coop doit être visible à l’accueil.")
@@ -56,6 +53,13 @@ func _verify() -> void:
 		"Les deux bus doivent partager la caméra du jeu.")
 	var p1: Run = session.race.players[0]
 	var p2: Run = session.race.players[1]
+	_check(p1.phase == "starting" and p2.phase == "starting", "Les deux bus jouent la cinématique de départ.")
+	for frame in ceili(Run.INTRO_SECONDS * Engine.physics_ticks_per_second) + 2:
+		if p1.phase != "starting":
+			break
+		await physics_frame
+	_check(p1.phase == "driving" and p2.phase == "driving" and p2.intro_progress == 1.0,
+		"Les deux joueurs prennent le volant à la fin de la cinématique.")
 	var initial: Vector2 = Vector2(p1.lane_x, p2.lane_x)
 	_key(KEY_D, true)
 	_key(KEY_LEFT, true)
@@ -68,11 +72,28 @@ func _verify() -> void:
 	_check(p1.lane_x > initial.x and p2.lane_x < initial.y, "Les deux claviers logiques doivent rester indépendants.")
 	_check(p1.lane_x > p2.lane_x and p1.health == Run.MAX_HEALTH and p2.health == Run.MAX_HEALTH,
 		"Les bus doivent se traverser sans perdre de cœur.")
+	var partner_lane := p2.lane_x
+	_key(KEY_RIGHT, true)
+	_key(KEY_UP, true)
+	for frame in 30:
+		await physics_frame
+	_key(KEY_RIGHT, false)
+	_key(KEY_UP, false)
+	_check(p2.lane_x > partner_lane and p2.depth_offset > 2.0 and p1.depth_offset == 0.0,
+		"Les flèches droite et haut déplacent le second bus sans avancer le premier.")
+	var advanced_depth := p2.depth_offset
+	_key(KEY_DOWN, true)
+	for frame in 10:
+		await physics_frame
+	_key(KEY_DOWN, false)
+	_check(p2.depth_offset < advanced_depth and p1.depth_offset == 0.0,
+		"La flèche bas recule uniquement le second bus.")
+	var partner_depth := p2.depth_offset
 	_key(KEY_Z, true)
 	for frame in 30:
 		await physics_frame
 	_key(KEY_Z, false)
-	_check(p1.depth_offset > 2.0 and p2.depth_offset == 0.0 and p1.road_z > p2.road_z,
+	_check(p1.depth_offset > 2.0 and is_equal_approx(p2.depth_offset, partner_depth) and p1.road_z > p2.road_z,
 		"La commande de profondeur de J1 avance uniquement son bus.")
 	_check(p1.target_speed == Run.INITIAL_TARGET_SPEED and p1.target_speed == p2.target_speed,
 		"La consigne reste stable avant la butée.")
@@ -99,10 +120,9 @@ func _verify() -> void:
 	root.remove_child(game)
 	game.free()
 	await create_timer(0.35).timeout
-	DirAccess.remove_absolute(path.path_join("cabinet.json"))
 	DirAccess.remove_absolute(path)
 	if _failures == 0:
-		print("Scène coop vérifiée : catalogue, départ, claviers, traversée, profondeur, pause et résultats.")
+		print("Scène coop vérifiée : catalogue, départ cinématique, deux claviers logiques, traversée, profondeur, pause et résultats.")
 	quit(0 if _failures == 0 else 1)
 
 
@@ -111,3 +131,4 @@ func _key(code: Key, pressed: bool) -> void:
 	event.keycode = code
 	event.pressed = pressed
 	Input.parse_input_event(event)
+	Input.flush_buffered_events()

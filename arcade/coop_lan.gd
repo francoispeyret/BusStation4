@@ -5,7 +5,8 @@ signal peer_lost(reason: String)
 signal message_received(message: Dictionary)
 
 const DEFAULT_PORT := 45124
-const PROTOCOL_VERSION := 1
+# La version couvre aussi la simulation rejouée par les deux pairs.
+const PROTOCOL_VERSION := 2
 const HEADER_SIZE := 4
 const MAX_PACKET_SIZE := 16 * 1024
 const MAX_BUFFER_SIZE := 8 * MAX_PACKET_SIZE
