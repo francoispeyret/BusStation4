@@ -345,6 +345,72 @@ func _test_coop_snowplow() -> void:
 			label + " projette les objets et le trafic après le passage de la lame")
 	road.free()
 
+func _test_shoulder_vibration() -> void:
+	var road := RoadView.new()
+	root.add_child(road)
+	var race := CoopRun.new()
+	race.start(41)
+	var first := race.players[0]
+	road.set_partner(race.players[1], "lagon")
+	for edge_index in 2:
+		var edge := race.players[edge_index]
+		var other := race.players[1 - edge_index]
+		var inside_stage: Stage = road._partner_stage if edge_index == 0 else road._stage
+		var outside_stage: Stage = road._stage if edge_index == 0 else road._partner_stage
+		edge.lane_x = 2.85
+		other.lane_x = 0.0
+		edge.time = 0.21
+		other.time = edge.time
+		edge._update_wheel_contact()
+		other._update_wheel_contact()
+		var contact := edge.shoulder_contact
+		_check(contact > 0.0 and other.shoulder_contact == 0.0, "Les deux bus sont de part et d’autre du bord de la chaussée.")
+		edge.shoulder_contact = 0.0
+		road.render_run(first)
+		var calm := inside_stage.coach.transform
+		var outside_calm := outside_stage.coach.transform
+		var camera_pose: Transform3D = road._stage.camera.transform
+		edge.shoulder_contact = contact
+		road.render_run(first)
+		var vibrating := inside_stage.coach.transform
+		_check(not vibrating.is_equal_approx(calm) and not outside_stage.coach.transform.is_equal_approx(outside_calm),
+			"Les carrosseries vibrent quand J%d mord sur l’accotement." % (edge_index + 1))
+		road.render_run(first)
+		_check(inside_stage.coach.transform.is_equal_approx(vibrating), "La vibration se fige avec le temps de course.")
+		first.time += 1.0 / 60.0
+		race.players[1].time = first.time
+		road.render_run(first)
+		_check(not inside_stage.coach.transform.is_equal_approx(vibrating)
+			and road._stage.camera.transform.is_equal_approx(camera_pose), "La caisse vibre et la caméra reste stable.")
+		road.set_reduced_motion(true)
+		road.render_run(first)
+		_check(inside_stage.coach.transform.is_equal_approx(calm), "Les mouvements réduits coupent la vibration.")
+		road.set_reduced_motion(false)
+		other.jump_height = 0.75
+		road.render_run(first)
+		var airborne := inside_stage.coach.transform
+		edge.shoulder_contact = 0.0
+		road.render_run(first)
+		_check(inside_stage.coach.transform.is_equal_approx(airborne), "Le bus en l’air ne vibre pas sur l’accotement.")
+		other.jump_height = 0.0
+	road.clear_partner()
+	var solo := Run.new()
+	solo.start(41)
+	solo.lane_x = 1.85
+	solo._update_wheel_contact()
+	road.render_run(solo)
+	var solo_first: Transform3D = road._stage.coach.transform
+	solo.time += 1.0 / 60.0
+	road.render_run(solo)
+	_check(solo.shoulder_contact > 0.0 and not road._stage.coach.transform.is_equal_approx(solo_first),
+		"Le bus solo vibre quand ses pneus mordent sur l’accotement.")
+	road.render_run(solo, true)
+	var showroom: Transform3D = road._stage.coach.transform
+	solo.time += 1.0 / 60.0
+	road.render_run(solo, true)
+	_check(road._stage.coach.transform.is_equal_approx(showroom), "La caisse reste stable au garage.")
+	road.free()
+
 
 func _test_coop_pickup_effects() -> void:
 	var race := CoopRun.new()
@@ -916,6 +982,7 @@ func _test() -> void:
 	_test_contact_shadow()
 	_test_rear_visibility()
 	_test_coop_snowplow()
+	_test_shoulder_vibration()
 	_test_coop_pickup_effects()
 	_test_rocket_trail()
 	var run := Run.new()

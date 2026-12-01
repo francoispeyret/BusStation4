@@ -767,7 +767,7 @@ func _check_scene() -> void:
 	_key(KEY_DOWN, false)
 	_check(arcade.run.depth_offset == 0.0 and arcade.run.target_speed < 70.0 and not arcade.run.braking,
 		"Maintenir la flèche du bas réduit la consigne à la butée proche")
-	_check(dial._speed == 50 and dial._target_speed == 50 and not dial._rocket_active,
+	_check(dial._speed == roundi(arcade.run.speed) and dial._target_speed == 50 and not dial._rocket_active,
 		"Le compteur affiche la vitesse réelle et la nouvelle consigne")
 	_key(KEY_P, true)
 	_key(KEY_P, false)

@@ -381,8 +381,10 @@ func _test_flight() -> void:
 	_check(run.spring_ready and run.active_bonus.is_empty() and run.shield_active and run.bumper_health == 1.0,
 		"Le ressort se charge sans annuler le bouclier ni le pare-choc")
 	var armed_at := run.distance
-	for frame in 150:
+	for frame in 220:
 		run.step(0.2, 0.0, false)
+		if run.distance > armed_at + 500.0:
+			break
 	_check(run.distance > armed_at + 500.0 and run.spring_ready, "Le ressort reste chargé au-delà de 500 m")
 	_collect(run, "spring")
 	_collect(run, "shock_absorber")

@@ -204,7 +204,8 @@ func _test_combat(seed_value: int, speed: float) -> void:
 				and boss.attack_target_lanes[1] - boss.attack_target_lanes[0] == 1.0,
 				"La zone éclairée couvre deux voies contiguës.")
 		elif _run.boost > 0.0 and not boss._boost_hits.has(_run.player_index):
-			lane = following_boost
+			# Revenir sur le bitume pour profiter du turbo, puis viser le flanc à portée de choc.
+			lane = following_boost if boss.z <= Spider.CONTACT_DISTANCE + 2.0 else signf(following_boost) * 0.90
 		else:
 			for object in _run.objects:
 				if object.type == "boost" and not object.passed and object.z >= 0.0 and object.z < 20.0:

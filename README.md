@@ -17,7 +17,7 @@ Les voitures roulent dans les deux sens et peuvent changer de voie brusquement. 
 
 Braquez le bus avec **Q** et **D** ou les flèches latérales. Quand les roues se redressent, le bus garde son cap. Braquez pour suivre les virages. Utilisez **Z** et **S** ou **↑** et **↓** pour avancer ou reculer dans le cadre. À la manette, utilisez le stick gauche ou la croix directionnelle. Les gâchettes agissent aussi sur la profondeur. À la souris et au tactile, glissez dans la direction souhaitée. La plage en profondeur mesure **13,075 m** pour toute la flotte.
 
-Chaque partie commence avec une consigne de **70 km/h**, indiquée par le curseur jaune du compteur. Maintenez la commande vers l’avant en butée avant pour augmenter la consigne, ou vers l’arrière en butée arrière pour la réduire. Le régulateur suit la consigne entre **0 et 90 km/h**. Le turbo et la fusée accélèrent temporairement le bus au-delà de la consigne, puis le régulateur reprend.
+Chaque partie commence avec une consigne de **70 km/h**, indiquée par le curseur jaune du compteur. Maintenez la commande vers l’avant en butée avant pour augmenter la consigne, ou vers l’arrière en butée arrière pour la réduire. Le régulateur suit la consigne entre **0 et 90 km/h**. Le turbo et la fusée accélèrent temporairement le bus au-delà de la consigne, puis le régulateur reprend. Dès qu’une roue mord sur l’accotement, le bus ralentit vers **70 % de la consigne**.
 
 Au passage d’un nid-de-poule ou d’une barrière, le bus perd un quart de cœur et garde son élan, même sous turbo. Les cônes de chantier se renversent au passage. La fusée protège des dégâts des voitures, des trous et des barrières pendant la propulsion et les deux secondes qui suivent.
 
@@ -40,6 +40,8 @@ Depuis l’accueil, ouvrez **mode coop**. Sélectionnez chacun un bus différent
 Une caméra commune cadre les deux bus en local comme en LAN. Les deux bus avancent à la même allure sur le circuit et chaque pilote règle sa position latérale et en profondeur. Maintenir la commande en butée règle la consigne partagée. Chaque joueur peut freiner les deux bus ou demander un arrêt au quai pour rendre tous leurs cœurs aux deux pilotes. Le turbo et la fusée accélèrent les deux bus dès que l’un des pilotes les ramasse. Deux commandes de vitesse opposées de même intensité s’annulent. Deux commandes dans le même sens ne se cumulent pas.
 
 Les bus des joueurs peuvent se pousser sans perdre de cœur. Une arrivée rapide de côté ou par l’arrière produit un choc plus marqué. Si les deux pilotes poussent en sens opposé, la commande la plus forte l’emporte. À force égale, les bus restent en place et des étincelles apparaissent au contact.
+
+Quand l’un des bus mord sur l’accotement, les deux ralentissent vers **70 % de la consigne commune**. Les caisses vibrent tant qu’une roue mord sur l’accotement, avec un mouvement plus léger pour le bus resté sur la chaussée.
 
 Si un bus est détruit, le pilote restant peut le récupérer en desservant l’arrêt de fin de tour. Le bus de retour arrive par l’arrière, se place à côté de son équipier et les deux pilotes repartent avec tous leurs cœurs.
 

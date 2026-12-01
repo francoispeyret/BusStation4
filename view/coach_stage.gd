@@ -261,6 +261,17 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
 		roll += 0.044 + sin(d * 1.6) * 0.013
 	if run.hit > 0.0:
 		roll += sin(run.time * 26) * 0.035 * bounce
+	if not _showroom and not reduced_motion and run.phase == "driving" and not run.finished \
+			and run.jump_height == 0.0 and not run.alien_transport_active():
+		var contact := run.shoulder_contact
+		var partner: Run = run.teammate()
+		if partner != null and partner.phase == "driving" and partner.health > 0.0 \
+				and not partner.finished and not partner.alien_transport_active():
+			contact = maxf(contact, partner.shoulder_contact * 0.55)
+		var vibration := bounce * minf(1.0, sqrt(contact * 2.0))
+		var t := run.time + 0.037 * run.player_index
+		up += (0.5 + 0.5 * sin(TAU * 11.0 * t)) * 0.085 * vibration
+		roll += sin(TAU * 8.0 * t) * 0.018 * vibration
 	var pitch := 0.032 * sin(run.stop_progress * PI * 1.28) * (1 - float(run.stop_progress))
 	var damped := bonus == "shock_absorber" and not spring_ready and run.jump_scale != Run.SPRING_JUMP_SCALE
 	var height_scale := 0.66 if damped else 1.0

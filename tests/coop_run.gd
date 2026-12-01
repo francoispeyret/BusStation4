@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_check_coach_contacts()
 	_check_sustained_side_push()
 	_check_shared_controls()
+	_check_shared_shoulder_speed()
 	_check_stop_respawn()
 	_check_shared_boss()
 	_check_reproducibility()
@@ -294,6 +295,44 @@ func _check_shared_controls() -> void:
 	_check(first.health == 3.0 and second.health == 3.0 and first.served_stop_lap == 1
 		and second.served_stop_lap == 1 and is_equal_approx(first.course_z(), second.course_z()),
 		"Les deux joueurs embarquent et reprennent la conduite au même rythme.")
+
+
+func _check_shared_shoulder_speed() -> void:
+	const STEP := 1.0 / 60.0
+	const TARGET := 80.0
+	const SHOULDER_SPEED := 56.0
+	for wheels_on_shoulder: Vector2i in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+		var coop := CoopRun.new()
+		coop.start(118)
+		var first := coop.players[0]
+		var second := coop.players[1]
+		first.objects.clear()
+		first._next_wave = INF
+		first._traffic._next_spawn = INF
+		first.target_speed = TARGET
+		first.speed = TARGET
+		var first_shoulder := wheels_on_shoulder.x != 0
+		var second_shoulder := wheels_on_shoulder.y != 0
+		for frame in 60:
+			var z := first.course_z()
+			_place(first, z, -2.8 if first_shoulder else -1.0)
+			_place(second, z, 2.8 if second_shoulder else 1.0)
+			coop.step(STEP, NEUTRAL)
+		_check((first.shoulder_contact > 0.0) == first_shoulder
+			and (second.shoulder_contact > 0.0) == second_shoulder,
+			"Les roues détectent les accotements de J1 et J2 indépendamment.")
+		_check(is_equal_approx(first.speed, SHOULDER_SPEED) and first.speed == second.speed
+			and first.target_speed == TARGET and second.target_speed == TARGET
+			and is_equal_approx(first.course_z(), second.course_z()),
+			"Un ou deux bus sur l’accotement limitent l’allure commune à 70 %% de la consigne (%s)." % wheels_on_shoulder)
+		for frame in 120:
+			var z := first.course_z()
+			_place(first, z, -1.0)
+			_place(second, z, 1.0)
+			coop.step(STEP, NEUTRAL)
+		_check(first.shoulder_contact == 0.0 and second.shoulder_contact == 0.0
+			and is_equal_approx(first.speed, TARGET) and first.speed == second.speed,
+			"Le retour des deux bus sur la chaussée rétablit l’allure commune.")
 
 
 func _check_stop_respawn() -> void:

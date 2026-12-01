@@ -352,47 +352,84 @@ func _test_cruise_speed() -> void:
 	var travel_seconds := Run.MAX_DEPTH_OFFSET / Run.PLACEMENT_SPEED
 	var travel_frames := floori(travel_seconds / FRAME)
 	var time_at_limit := (travel_frames + 1) * FRAME - travel_seconds
-	_step_on_clear_road(run, travel_frames, 1.0)
+	_step_on_centerline(run, travel_frames, 1.0)
 	_check(run.depth_offset < Run.MAX_DEPTH_OFFSET and is_equal_approx(run.target_speed, 70.0),
 		"L’appui vers l’avant conserve la consigne jusqu’à la butée éloignée")
-	_step_on_clear_road(run, 1, 1.0)
+	_step_on_centerline(run, 1, 1.0)
 	_check(run.depth_offset == Run.MAX_DEPTH_OFFSET
 		and is_equal_approx(run.target_speed, 70.0 + Run.TARGET_SPEED_RATE * time_at_limit),
 		"Seule la fraction de l’image passée à la butée éloignée augmente la consigne")
-	_step_on_clear_road(run, 120, 1.0)
+	_step_on_centerline(run, 120, 1.0)
 	_check(run.target_speed == 90.0 and run.speed == 90.0, "La consigne et la vitesse plafonnent à 90 km/h")
 	for hearts in [3.0, 2.75, 2.0, 1.0, 0.25]:
 		run.distance = 3000.0
 		run.health = hearts
 		run.flat = true
-		run.shoulder_contact = 1.0
 		run.speed = 89.9
-		_step_on_clear_road(run, 1)
-		_check(run.speed == 90.0, "Consigne tenue sur l’accotement avec %.2f cœurs et un pneu crevé" % hearts)
-	_step_on_clear_road(run, travel_frames, -1.0)
+		_step_on_centerline(run, 1)
+		_check(run.speed == 90.0, "Consigne tenue sur la chaussée avec %.2f cœurs et un pneu crevé" % hearts)
+	_step_on_centerline(run, travel_frames, -1.0)
 	_check(run.depth_offset > 0.0 and run.target_speed == 90.0,
 		"L’appui vers l’arrière conserve la consigne jusqu’à la butée proche")
-	_step_on_clear_road(run, 1, -1.0)
+	_step_on_centerline(run, 1, -1.0)
 	_check(run.depth_offset == 0.0 and is_equal_approx(run.target_speed, 90.0 - Run.TARGET_SPEED_RATE * time_at_limit),
 		"Seule la fraction de l’image passée à la butée proche réduit la consigne")
-	_step_on_clear_road(run, 29, -1.0)
+	_step_on_centerline(run, 29, -1.0)
 	var target := run.target_speed
 	_check(target < 71.0 and is_equal_approx(run.speed, target), "Un appui prolongé à la butée proche ralentit le bus")
-	_step_on_clear_road(run, 60, 0.0, true)
+	_step_on_centerline(run, 60, 0.0, true)
 	_check(is_equal_approx(run.target_speed, target) and run.speed == 34.0,
 		"Le frein agit sur la vitesse et conserve la consigne")
-	_step_on_clear_road(run, 240, -1.0)
+	_step_on_centerline(run, 240, -1.0)
 	_check(run.target_speed == 0.0 and run.speed == 0.0, "La consigne minimale permet de s’immobiliser")
-	_step_on_clear_road(run, travel_frames, 1.0)
+	_step_on_centerline(run, travel_frames, 1.0)
 	_check(run.target_speed == 0.0 and run.speed == 0.0 and run.depth_offset > 0.0,
 		"Le bus à l’arrêt peut atteindre l’autre bout de la zone à consigne nulle")
-	_step_on_clear_road(run, 1, 1.0)
+	_step_on_centerline(run, 1, 1.0)
 	_check(run.target_speed > 0.0 and run.speed > 0.0, "La hausse de consigne à la butée éloignée fait repartir le bus")
 	run.start(27, true)
 	_check(run.target_speed == 70.0 and run.speed == 0.0 and run.depth_offset == 0.0,
 		"Le départ cinématique réinitialise le placement et la consigne")
-	_step_on_clear_road(run, 193)
+	_step_on_centerline(run, 193)
 	_check(run.phase == "driving" and run.speed == 70.0, "Le départ cinématique amène le bus à 70 km/h")
+
+
+func _test_shoulder_speed() -> void:
+	var run := Run.new()
+	run.start(27, false, 1.1)
+	run.world_heading += 0.22
+	_step_on_clear_road(run, 1)
+	var before := run.speed
+	_check(run.shoulder_contact > 0.0 and run.shoulder_contact < 0.25
+		and run.rear_wheels.all(func(wheel: Dictionary) -> bool: return wheel.contact == 0.0),
+		"Un seul pneu avant est en contact avec l’accotement.")
+	_step_on_clear_road(run, 1)
+	_check(run.speed < before and run.target_speed == 70.0, "Un seul pneu sur l’accotement déclenche le ralentissement.")
+
+	for propulsion in ["boost", "rocket_remaining"]:
+		run.start(27, false, 1.7)
+		run.target_speed = 80.0
+		run.speed = 80.0
+		run.set(propulsion, 5.0 if propulsion == "boost" else 400.0)
+		_step_on_clear_road(run, 60)
+		_check(run.shoulder_contact > 0.0 and is_equal_approx(run.speed, 56.0)
+			and run.target_speed == 80.0 and run.get(propulsion) > 0.0,
+			"L’accotement limite l’allure à 70 % de la consigne pendant la propulsion " + propulsion)
+		run.lane_x = 0.0
+		run.world_heading = atan(Run.road_slope(run.road_z))
+		run._update_wheel_contact()
+		_step_on_clear_road(run, 2)
+		_check(run.shoulder_contact == 0.0 and run.speed > 56.0 and run.target_speed == 80.0,
+			"La propulsion reprend après le retour sur la chaussée pour " + propulsion)
+
+	run.start(27, false, 1.7)
+	_step_on_clear_road(run, 60, 0.0, true)
+	_check(run.shoulder_contact > 0.0 and run.speed <= 34.0 and run.target_speed == 70.0,
+		"Le frein peut ralentir davantage sans modifier la consigne.")
+	run._encounter({"type": "stop_sign"})
+	_step_on_clear_road(run, 120)
+	_check(run.shoulder_contact > 0.0 and is_zero_approx(run.speed) and run.target_speed == 70.0,
+		"Le STOP immobilise le bus sur l’accotement sans modifier la consigne.")
 
 
 func _test_powered_speed() -> void:
@@ -400,10 +437,10 @@ func _test_powered_speed() -> void:
 	for power: String in ["boost", "rocket_remaining"]:
 		run.start(27)
 		run.set(power, 1.25 if power == "boost" else 400.0)
-		_step_on_clear_road(run, 60, -1.0, true)
+		_step_on_centerline(run, 60, -1.0, true)
 		_check(run.speed > 90.0 and is_equal_approx(run.target_speed, 30.0),
 			"Le bonus %s accélère pendant que le joueur réduit sa consigne" % power)
-		_step_on_clear_road(run, 600)
+		_step_on_centerline(run, 600)
 		_check(run.get(power) == 0.0 and is_equal_approx(run.speed, 30.0),
 			"Le bus retrouve sa consigne après le bonus %s" % power)
 
@@ -414,6 +451,14 @@ func _step_on_clear_road(run: Run, frames: int, depth_input := 0.0, brake := fal
 		for object in run.objects:
 			object.passed = true
 		run.step(FRAME, 0.0, brake, depth_input)
+
+
+func _step_on_centerline(run: Run, frames: int, depth_input := 0.0, brake := false) -> void:
+	for frame in frames:
+		run.lane_x = 0.0
+		run.world_heading = atan(Run.road_slope(run.road_z))
+		run._update_wheel_contact()
+		_step_on_clear_road(run, 1, depth_input, brake)
 
 
 func _lane_point(run: Run, lane: float, z: float, camera: Camera3D) -> Vector3:
@@ -592,6 +637,7 @@ func _test() -> void:
 	_test_placement()
 	_test_manual_steering()
 	_test_cruise_speed()
+	_test_shoulder_speed()
 	_test_powered_speed()
 	var slow := _car_impact(30.0, 1, false, false)
 	var fast := _car_impact(130.0, -1, false, false)

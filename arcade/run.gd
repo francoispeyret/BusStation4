@@ -39,6 +39,7 @@ const LAUNCH_WAIT := 0.65
 const INITIAL_TARGET_SPEED := 70.0
 const MAX_TARGET_SPEED := 90.0
 const TARGET_SPEED_RATE := 40.0
+const SHOULDER_SPEED_FACTOR := 0.70
 const BRAKE_SECONDS := 3.0
 const OUTRO_SECONDS := 4.5
 const CRASH_SECONDS := 3.0
@@ -965,10 +966,13 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 			adjustment = clampf(adjustment + other, minf(0.0, minf(adjustment, other)),
 				maxf(0.0, maxf(adjustment, other)))
 		target_speed = clampf(target_speed + adjustment * TARGET_SPEED_RATE * dt, 0.0, MAX_TARGET_SPEED)
-	var shared_power: bool = powered or (partner_drives and partner.rocket_remaining > 0.0 and not forced_braking)
+	var shoulder_limited: bool = shoulder_contact > 0.0 or (partner_drives
+		and not partner.alien_transport_active() and partner.shoulder_contact > 0.0)
+	var shared_power: bool = not shoulder_limited and (powered
+		or (partner_drives and partner.rocket_remaining > 0.0 and not forced_braking))
 	var shared_boost: bool = partner_drives and partner.boost > dt
 	var previous_speed := speed
-	_update_speed(dt, shared_power, shared_boost)
+	_update_speed(dt, shared_power, shared_boost, shoulder_limited)
 	if motion_driver != null:
 		speed = motion_driver.speed
 		target_speed = motion_driver.target_speed
@@ -1284,7 +1288,7 @@ func _hit_boss_projectile(damage := 0.25, event_kind := "boss_player_hit") -> vo
 		end_run()
 
 
-func _update_speed(dt: float, powered: bool, shared_boost := false) -> void:
+func _update_speed(dt: float, powered: bool, shared_boost: bool, shoulder_limited: bool) -> void:
 	if _stop_sign_remaining > 0.0:
 		_stop_sign_remaining = maxf(0.0, _stop_sign_remaining - dt)
 		if is_zero_approx(_stop_sign_remaining):
@@ -1292,10 +1296,12 @@ func _update_speed(dt: float, powered: bool, shared_boost := false) -> void:
 		speed = minf(speed, _stop_sign_entry_speed * _stop_sign_remaining / STOP_SIGN_SECONDS)
 	elif powered:
 		speed = move_toward(speed, ROCKET_SPEED, 55.0 * dt)
-	elif boost > 0.0 or shared_boost:
+	elif not shoulder_limited and (boost > 0.0 or shared_boost):
 		speed = move_toward(speed, maxf(speed, BOOST_SPEED), 36.0 * dt)
 	else:
-		var target := minf(34.0, target_speed) if braking else target_speed
+		var target := target_speed * SHOULDER_SPEED_FACTOR if shoulder_limited else target_speed
+		if braking:
+			target = minf(34.0, target)
 		var rate := 62.0 + 1.5 * maxf(0.0, speed - 165.0) if speed > target else 13.0
 		speed = move_toward(speed, target, rate * dt)
 
