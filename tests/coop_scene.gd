@@ -3,6 +3,7 @@ extends SceneTree
 const Arcade := preload("res://arcade.tscn")
 const Session := preload("res://arcade/coop_session.gd")
 const Run := preload("res://arcade/run.gd")
+const Lives := preload("res://ui/lives.gd")
 
 var _failures := 0
 
@@ -60,6 +61,7 @@ func _verify() -> void:
 		await physics_frame
 	_check(p1.phase == "driving" and p2.phase == "driving" and p2.intro_progress == 1.0,
 		"Les deux joueurs prennent le volant à la fin de la cinématique.")
+	await _verify_health_hud(game, p1, p2)
 	var initial := Vector2(p1.lane_x, p2.lane_x)
 	_key(KEY_D, true)
 	_key(KEY_LEFT, true)
@@ -135,8 +137,68 @@ func _verify() -> void:
 	await create_timer(0.35).timeout
 	DirAccess.remove_absolute(path)
 	if _failures == 0:
-		print("Scène coop vérifiée : catalogue, conduite, fusée et pare-choc des deux pilotes, retour au quai et résultats.")
+		print("Scène coop vérifiée : catalogue, PV centrés, conduite, bonus, retour au quai et résultats.")
 	quit(0 if _failures == 0 else 1)
+
+
+func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
+	var original_size := root.size
+	var was_processing := game.is_physics_processing()
+	game.set_physics_process(false)
+	var hud: Control = game.get_node("%HUD")
+	var coop := game.get_node("%CoopHUD")
+	var left: Control = coop._lives[0]
+	var right: Control = coop._lives[1]
+	var yellow: Variant = left.get("heart_color")
+	var green: Variant = right.get("heart_color")
+	_check(yellow is Color and yellow.h > 0.08 and yellow.h < 0.20 and yellow.s > 0.35,
+		"Les PV de J1 sont jaunes.")
+	_check(green is Color and green.h > 0.22 and green.h < 0.46 and green.s > 0.35,
+		"Les PV de J2 sont verts.")
+	_check(game.get_node("%Life").get("heart_color") == Color.WHITE and not game.get_node("%Status").visible,
+		"La coop affiche ses deux jauges et conserve la couleur d’origine de la jauge solo.")
+
+	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(660, 720)]:
+		root.size = window_size
+		await process_frame
+		var bounds := hud.get_global_rect()
+		var center := bounds.get_center()
+		var left_slots := _heart_slots(left)
+		var right_slots := _heart_slots(right)
+		var midpoint := (left_slots.get_center() + right_slots.get_center()) * 0.5
+		_check(left.is_visible_in_tree() and right.is_visible_in_tree()
+			and bounds.encloses(left_slots) and bounds.encloses(right_slots)
+			and left_slots.end.x < center.x and right_slots.position.x > center.x,
+			"J1 et J2 occupent des côtés distincts du centre à %s." % window_size)
+		_check(midpoint.distance_to(center) <= 1.0
+			and is_equal_approx(left_slots.get_center().y, right_slots.get_center().y),
+			"Les deux groupes de cœurs restent alignés au centre à %s." % window_size)
+		first.bumper_health = 1.0
+		coop.show_driver(0, first, "100", "Arrêt demandé · Manœuvre automatique", 0.0, true)
+		coop.show_driver(1, second, "120", "", 0.0, true)
+		await process_frame
+		_check(left_slots.is_equal_approx(_heart_slots(left)) and right_slots.is_equal_approx(_heart_slots(right)),
+			"Le pare-choc et les messages de J1 laissent les cœurs en place à %s." % window_size)
+		first.bumper_health = 0.0
+		second.bumper_health = 1.0
+		coop.show_driver(0, first, "100", "", 0.0, true)
+		coop.show_driver(1, second, "120", "Retour au prochain quai desservi", 0.0, true)
+		await process_frame
+		_check(left_slots.is_equal_approx(_heart_slots(left)) and right_slots.is_equal_approx(_heart_slots(right)),
+			"Le pare-choc et les messages de J2 laissent les cœurs en place à %s." % window_size)
+		second.bumper_health = 0.0
+		game._refresh_hud(first, 0.0)
+	root.size = original_size
+	await process_frame
+	game.set_physics_process(was_processing)
+
+
+func _heart_slots(gauge: Control) -> Rect2:
+	var rect := gauge.get_global_rect()
+	if gauge.get("bumper_on_left") == true:
+		rect.position.x += Lives.SIZE
+	rect.size.x = 3.0 * Lives.SIZE
+	return rect
 
 
 func _verify_shared_rocket(game: Node, driver: Run, partner: Run) -> void:
