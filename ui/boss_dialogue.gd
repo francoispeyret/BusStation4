@@ -25,7 +25,7 @@ var _letters_since_voice_tick := 0
 
 
 func _ready() -> void:
-	_continue_button.pressed.connect(_on_continue)
+	_continue_button.pressed.connect(request_continue)
 	_speech.resized.connect(_position_tail)
 	_position_tail()
 
@@ -88,7 +88,7 @@ func _reveal_all() -> void:
 	_continue_button.text = "Continuer"
 
 
-func _on_continue() -> void:
+func request_continue() -> void:
 	if _finished_typing():
 		confirmed.emit()
 	else:

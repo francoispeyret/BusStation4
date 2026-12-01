@@ -49,10 +49,11 @@ func _ready() -> void:
 
 
 func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
-	var ground := road_pose(run.road_z, boss.lane, boss.z, 0.0, camera)
+	var relative_z: float = run.boss_relative_z(boss.z)
+	var ground := road_pose(run.road_z, boss.lane, relative_z, 0.0, camera)
 	var pose := ground
 	if boss.entrance_progress < 1.0:
-		pose = turning_approach(run.road_z, boss.z, boss.entrance_progress * boss.entrance_seconds,
+		pose = turning_approach(run.road_z, relative_z, boss.entrance_progress * boss.entrance_seconds,
 			Taxi.ENTRANCE_DRIFT_AT, boss.entrance_seconds, camera, reduced_motion)
 	var ascent: float = boss.ascent_progress
 	var exit: float = boss.exit_progress

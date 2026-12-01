@@ -54,7 +54,7 @@ var _close_until_z := 0.0
 var _retreat_from := Vector3.ZERO
 var _attack_z := 0.0
 var _return_from_z := 0.0
-var _hit_this_jump := false
+var _hit_this_jump: Dictionary[int, bool] = {}
 var _outro_elapsed := 0.0
 var _outro_start := Vector3.ZERO
 
@@ -98,13 +98,14 @@ func begin_combat(run) -> void:
 
 func advance(run, dt: float) -> void:
 	_advance_combat_phase(run, dt)
-	if run.jump_height == 0.0:
-		_hit_this_jump = false
-	if combat_phase == CombatPhase.CLOSE and not _hit_this_jump \
-			and run.jump_scale == run.SPRING_JUMP_SCALE and _touches_coach(run):
-		_hit_this_jump = true
-		_take_hit(run, 0.0)
-		run._event("alien_boss_hit")
+	for player in run.contact_drivers():
+		if player.jump_height == 0.0:
+			_hit_this_jump.erase(player.player_index)
+		if active and combat_phase == CombatPhase.CLOSE and not _hit_this_jump.has(player.player_index) \
+				and player.jump_scale == player.SPRING_JUMP_SCALE and _touches_coach(player):
+			_hit_this_jump[player.player_index] = true
+			_take_hit(player, 0.0)
+			player._event("alien_boss_hit")
 
 
 func _advance_combat_phase(run, dt: float) -> void:
@@ -179,7 +180,7 @@ func fill_road(run) -> void:
 func _touches_coach(run) -> bool:
 	if run.jump_height <= 0.0 or run.jump_height + COACH_ROOF < height - HULL_UNDERSIDE:
 		return false
-	var saucer_z: float = run.road_z + z
+	var saucer_z: float = run.road_z + run.boss_relative_z(z)
 	var angle := atan(Road.road_slope(saucer_z))
 	var offset: float = Road.road_x(run.road_z) - Road.road_x(saucer_z) + (run.lane_x - lane) * Road.LANE_WIDTH
 	var x := offset * cos(angle) + z * sin(angle)

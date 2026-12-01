@@ -6,6 +6,7 @@
 [ext_resource type="Theme" path="res://ui/arcade_theme.tres" id="4"]
 
 [ext_resource type="Script" path="res://ui/lives.gd" id="5"]
+[ext_resource type="Script" path="res://ui/coop_hud.gd" id="coop_hud"]
 [ext_resource type="Script" path="res://ui/event_notices.gd" id="6"]
 [ext_resource type="PackedScene" path="res://ui/cabinet_options.tscn" id="7"]
 [ext_resource type="PackedScene" path="res://ui/driver_controls.tscn" id="8"]
@@ -221,6 +222,7 @@ mouse_filter = 2
 script = ExtResource("speedometer")
 
 [node name="Status" type="VBoxContainer" parent="UI/Screen/HUD"]
+unique_name_in_owner = true
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -252,6 +254,23 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(111, 37)
 mouse_filter = 2
 script = ExtResource("5")
+
+[node name="CoopHUD" type="HBoxContainer" parent="UI/Screen/HUD"]
+unique_name_in_owner = true
+visible = false
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -373.0
+offset_top = -22.0
+offset_right = -24.0
+offset_bottom = -22.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 8
+script = ExtResource("coop_hud")
 
 [node name="DriverControls" parent="UI/Screen/HUD" instance=ExtResource("8")]
 unique_name_in_owner = true
@@ -380,6 +399,7 @@ stretch_mode = 5
 unique_name_in_owner = true
 visible = false
 theme_type_variation = &"MenuTitle"
+autowrap_mode = 2
 
 [node name="Summary" type="Label" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity"]
 unique_name_in_owner = true
@@ -426,6 +446,15 @@ alignment = 0
 icon = ExtResource("depart")
 icon_alignment = 2
 
+[node name="Coop" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+theme_type_variation = &"MenuCoop"
+text = "mode coop"
+alignment = 0
+icon = ExtResource("depart")
+icon_alignment = 2
+
 [node name="EndRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true
 visible = false
@@ -445,7 +474,7 @@ custom_minimum_size = Vector2(0, 42)
 text = "Retour à l’accueil"
 
 [node name="Navigation" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands"]
-theme_override_constants/separation = 0
+theme_override_constants/separation = 2
 
 [node name="Scores" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
 unique_name_in_owner = true

@@ -1,0 +1,398 @@
+extends Node
+## Le salon appartient à l’hôte. Les deux machines rejouent les mêmes pas de Run.
+
+signal lobby_changed
+signal status_changed(text: String)
+signal race_started
+signal race_advanced(delta: float)
+signal race_paused(paused: bool)
+signal race_finished
+signal session_lost(text: String)
+
+const CoopRun := preload("res://arcade/coop_run.gd")
+const Lan := preload("res://arcade/coop_lan.gd")
+const Store := preload("res://ui/cabinet_store.gd")
+
+const KEYBOARD := "local_keyboard"
+const GAMEPADS := "local_gamepads"
+const HOST := "lan_host"
+const JOIN := "lan_join"
+const MAX_QUEUED_MESSAGES := 180
+
+var mode := ""
+var players: Array[Dictionary] = []
+var unlocked: Array[String] = []
+var race: CoopRun
+var paused := false
+var finished := false
+var cinematic := true
+var lan := Lan.new()
+
+var _remote_input := Vector4.ZERO
+var _last_sent_input := Vector4.ZERO
+var _incoming: Array[Dictionary] = []
+var _pads_available := false
+
+
+func _ready() -> void:
+	add_child(lan)
+	lan.peer_ready.connect(_on_peer_ready)
+	lan.peer_lost.connect(_on_peer_lost)
+	lan.message_received.connect(_on_message)
+
+
+func open(selected_mode: String, host_catalogue: Array[String]) -> void:
+	close()
+	mode = selected_mode
+	if mode == JOIN:
+		return
+	unlocked = host_catalogue.duplicate()
+	_reset_players()
+	if mode == HOST:
+		var result := lan.host()
+		if result != OK:
+			status_changed.emit("Impossible d’héberger la partie · %s" % error_string(result))
+			return
+	lobby_changed.emit()
+	if mode == HOST:
+		_show_host_address()
+
+
+func join(address: String) -> void:
+	if mode != JOIN:
+		return
+	var result := lan.join(address)
+	if result == OK:
+		status_changed.emit("Connexion à %s…" % address)
+	else:
+		status_changed.emit("Connexion impossible · %s" % error_string(result))
+
+
+func close() -> void:
+	lan.close()
+	mode = ""
+	players.clear()
+	unlocked.clear()
+	_clear_race()
+
+
+func local_players() -> Array:
+	if mode == HOST:
+		return [0]
+	if mode == JOIN:
+		return [1]
+	return [0, 1]
+
+
+func set_pads_available(available: bool) -> void:
+	_pads_available = available
+	if mode == GAMEPADS and not available:
+		for player in players:
+			player.ready = false
+		lobby_changed.emit()
+
+
+func select_coach(player: int, id: String) -> void:
+	_submit_lobby({"type": "select", "id": id}, player)
+
+
+func confirm_coach(player: int) -> void:
+	_submit_lobby({"type": "confirm"}, player)
+
+
+func set_ready(player: int, ready: bool) -> void:
+	_submit_lobby({"type": "ready", "ready": ready}, player)
+
+
+func request_action(action: String, player := -1) -> void:
+	if player == -1:
+		player = local_players()[0]
+	if player not in local_players():
+		return
+	if mode == JOIN:
+		lan.send({"type": "action", "action": action})
+	else:
+		_apply_and_relay_action(action, player)
+
+
+func tick(delta: float, input: Array[Vector4]) -> void:
+	if race == null:
+		return
+	if mode == JOIN:
+		if not paused and not finished and (input[1] != _last_sent_input or input[1].w > 0.0):
+			lan.send({"type": "input", "input": _encode_input(input[1])})
+			_last_sent_input = input[1]
+		_advance_client()
+		return
+	if paused or finished:
+		return
+	if mode == HOST:
+		input[1] = _remote_input
+		_remote_input.w = 0.0
+		if not lan.send({"type": "frame", "p1": _encode_input(input[0]), "p2": _encode_input(input[1])}):
+			return
+		delta = _network_step()
+	_advance_race(delta, input)
+
+
+func _clear_race() -> void:
+	race = null
+	paused = false
+	finished = false
+	_incoming.clear()
+	_remote_input = Vector4.ZERO
+	_last_sent_input = Vector4.ZERO
+
+
+func _reset_players() -> void:
+	players = [
+		{"coach": unlocked[0] if not unlocked.is_empty() else "", "confirmed": false, "ready": false},
+		{"coach": unlocked[1] if unlocked.size() > 1 else "", "confirmed": false, "ready": false},
+	]
+
+
+func _submit_lobby(message: Dictionary, player: int) -> void:
+	if race != null or player not in local_players():
+		return
+	if mode == JOIN:
+		lan.send(message)
+	else:
+		_apply_lobby(message, player)
+
+
+func _apply_lobby(message: Dictionary, player: int) -> void:
+	if players.size() != 2 or race != null:
+		return
+	var current := players[player]
+	var partner := players[1 - player]
+	match message.get("type"):
+		"select":
+			var id: Variant = message.get("id")
+			if id not in unlocked or (partner.confirmed and id == partner.coach):
+				return
+			current.coach = id
+			current.confirmed = false
+			current.ready = false
+		"confirm":
+			if current.coach not in unlocked or (partner.confirmed and current.coach == partner.coach):
+				return
+			current.confirmed = true
+		"ready":
+			var value: Variant = message.get("ready")
+			if not current.confirmed or not value is bool or (mode == GAMEPADS and not _pads_available):
+				return
+			current.ready = value
+		_:
+			return
+	_publish_lobby()
+	if players[0].ready and players[1].ready and (mode != HOST or lan.connected()):
+		var seed := randi()
+		if mode == HOST and not lan.send({"type": "start", "seed": seed, "cinematic": cinematic}):
+			return
+		_start_race(seed, cinematic)
+
+
+func _publish_lobby() -> void:
+	if mode == HOST:
+		lan.send({"type": "lobby", "players": players, "unlocked": unlocked})
+	lobby_changed.emit()
+
+
+func _start_race(seed: int, play_intro: bool) -> void:
+	_clear_race()
+	race = CoopRun.new()
+	race.start(seed, play_intro)
+	status_changed.emit("")
+	race_started.emit()
+
+
+func _advance_race(delta: float, input: Array[Vector4]) -> void:
+	race.step(delta, input)
+	race_advanced.emit(delta)
+	if race.is_finished():
+		finished = true
+		race_finished.emit()
+
+
+func _apply_and_relay_action(action: String, player: int) -> void:
+	if not _can_apply_action(action, player):
+		return
+	if mode == HOST and not lan.send({"type": "race_action", "action": action}):
+		return
+	_apply_race_action(action)
+
+
+func _can_apply_action(action: String, player: int) -> bool:
+	if race == null:
+		return false
+	match action:
+		"pause": return not paused and not finished
+		"resume", "end": return paused and not finished
+		"dialogue": return not paused and not finished and race.players[player].phase == "boss_dialogue"
+		"reselect": return finished
+	return false
+
+
+func _apply_race_action(action: String) -> void:
+	match action:
+		"pause":
+			race.release_controls()
+			_remote_input = Vector4.ZERO
+			_last_sent_input = Vector4.ZERO
+			paused = true
+			race_paused.emit(true)
+		"resume":
+			paused = false
+			race_paused.emit(false)
+		"end":
+			race.end_run()
+			paused = false
+			race_paused.emit(false)
+		"dialogue":
+			race.continue_boss_dialogue()
+		"reselect":
+			var queued := _incoming.duplicate()
+			_clear_race()
+			_incoming.assign(queued)
+			for player in players:
+				player.confirmed = false
+				player.ready = false
+			_publish_lobby()
+
+
+func _advance_client() -> void:
+	# La file est ordonnée par le transport. Rattraper un retard sans perdre de pas.
+	var frames := 0
+	while not _incoming.is_empty() and frames < 5:
+		var message: Dictionary = _incoming.pop_front()
+		if message.type == "race_action":
+			_apply_race_action(message.action)
+		elif message.type == "lobby":
+			_receive_lobby(message)
+		elif race != null and not paused and not finished:
+			var input: Array[Vector4] = [message.p1, message.p2]
+			_advance_race(_network_step(), input)
+			frames += 1
+
+
+func _on_peer_ready() -> void:
+	if mode == HOST:
+		_publish_lobby()
+		status_changed.emit("Joueur 2 connecté")
+	elif mode == JOIN:
+		status_changed.emit("Connecté · réception du catalogue…")
+
+
+func _show_host_address() -> void:
+	var addresses := Lan.local_addresses()
+	var address := "l’adresse IP de cet ordinateur" if addresses.is_empty() else " / ".join(addresses)
+	status_changed.emit("En attente du joueur 2 · %s · port %d" % [address, lan.listening_port()])
+
+
+func _on_peer_lost(reason: String) -> void:
+	_clear_race()
+	if mode == HOST:
+		_reset_players()
+		lobby_changed.emit()
+		_show_host_address()
+	elif mode == JOIN:
+		players.clear()
+		unlocked.clear()
+		session_lost.emit(reason)
+
+
+func _on_message(message: Dictionary) -> void:
+	if mode == HOST:
+		match message.get("type"):
+			"select", "confirm", "ready":
+				_apply_lobby(message, 1)
+			"input":
+				var input := _decode_input(message.get("input"))
+				if input.is_finite() and race != null and not paused and not finished:
+					var stop := clampf(maxf(input.w, _remote_input.w), 0.0, 1.0)
+					_remote_input = Vector4(clampf(input.x, -1.0, 1.0), clampf(input.y, 0.0, 1.0),
+						clampf(input.z, -1.0, 1.0), stop)
+			"action":
+				var action: Variant = message.get("action")
+				if action is String:
+					_apply_and_relay_action(action, 1)
+	elif mode == JOIN:
+		match message.get("type"):
+			"lobby":
+				if race == null:
+					_receive_lobby(message)
+				else:
+					_incoming.append(message)
+			"start":
+				var world_seed: Variant = message.get("seed")
+				if (race == null and players.size() == 2 and players[0].ready and players[1].ready
+						and _valid_seed(world_seed) and message.get("cinematic") is bool):
+					_start_race(int(world_seed), message.cinematic)
+			"frame", "race_action":
+				_receive_race_message(message)
+
+
+func _receive_lobby(message: Dictionary) -> void:
+	var incoming_players: Variant = message.get("players")
+	var incoming_coaches: Variant = message.get("unlocked")
+	if race != null or not incoming_players is Array or incoming_players.size() != 2 or not incoming_coaches is Array:
+		return
+	var available: Array[String] = []
+	for id: Variant in incoming_coaches:
+		if not id is String or not Store.COACHES.has(id) or available.has(id):
+			return
+		available.append(id)
+	var lineup: Array[Dictionary] = []
+	for player: Variant in incoming_players:
+		if (not player is Dictionary or player.get("coach") not in available
+				or not player.get("confirmed") is bool or not player.get("ready") is bool):
+			return
+		if player.ready and not player.confirmed:
+			return
+		lineup.append(player)
+	if lineup[0].confirmed and lineup[1].confirmed and lineup[0].coach == lineup[1].coach:
+		return
+	unlocked = available
+	players = lineup
+	lobby_changed.emit()
+
+
+func _receive_race_message(message: Dictionary) -> void:
+	if race == null:
+		return
+	if message.type == "frame":
+		var p1 := _decode_input(message.get("p1"))
+		var p2 := _decode_input(message.get("p2"))
+		if not p1.is_finite() or not p2.is_finite():
+			return
+		message = {"type": "frame", "p1": p1, "p2": p2}
+	elif message.get("action") not in ["pause", "resume", "end", "dialogue", "reselect"]:
+		return
+	if _incoming.size() >= MAX_QUEUED_MESSAGES:
+		lan.close()
+		_on_peer_lost("La connexion LAN est trop lente.")
+		return
+	_incoming.append(message)
+
+
+static func _network_step() -> float:
+	# Les deux pairs appliquent exactement le même pas, sans arrondi de sérialisation.
+	return 1.0 / Engine.physics_ticks_per_second
+
+
+static func _valid_seed(value: Variant) -> bool:
+	return (value is int or value is float) and value >= 0 and value <= 0xffffffff and value == floorf(value)
+
+
+static func _encode_input(input: Vector4) -> Array:
+	return [input.x, input.y, input.z, input.w]
+
+
+static func _decode_input(value: Variant) -> Vector4:
+	if not value is Array or value.size() != 4:
+		return Vector4(INF, INF, INF, INF)
+	for component: Variant in value:
+		if not (component is int or component is float) or not is_finite(component):
+			return Vector4(INF, INF, INF, INF)
+	return Vector4(clampf(value[0], -1, 1), clampf(value[1], 0, 1),
+		clampf(value[2], -1, 1), clampf(value[3], 0, 1))

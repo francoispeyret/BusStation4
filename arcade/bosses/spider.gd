@@ -53,7 +53,7 @@ var _sweep_started_at := 0.0
 var _sweep_duration := 0.0
 var _sweep_from := 0.0
 var _sweep_to := 0.0
-var _sweep_hit := false
+var _sweep_hit: Dictionary[int, bool] = {}
 var _previous_scorch: Dictionary = {}
 var _mark_id := 0
 var _charge_at := INF
@@ -194,7 +194,7 @@ func _begin_sweep(run) -> void:
 		var first := _sweep_from
 		_sweep_from = _sweep_to
 		_sweep_to = first
-	_sweep_hit = false
+	_sweep_hit.clear()
 	_previous_scorch = {}
 	sweeping = true
 	instruction = "Évite le balayage laser"
@@ -205,10 +205,11 @@ func _advance_sweep(run) -> void:
 	var progress := clampf((run.time - _sweep_started_at) / _sweep_duration, 0.0, 1.0)
 	beam_lane = lerpf(_sweep_from, _sweep_to, progress)
 	_burn_road(run)
-	if not _sweep_hit and run.jump_height <= BEAM_HEIGHT + BEAM_RADIUS \
-			and _touches_zone(run, beam_lane, beam_z, BEAM_RADIUS, 1.10):
-		_sweep_hit = true
-		run._hit_boss_projectile(0.25, "spider_laser_hit")
+	for player in run.contact_drivers():
+		if not _sweep_hit.has(player.player_index) and player.jump_height <= BEAM_HEIGHT + BEAM_RADIUS \
+				and _touches_zone(player, beam_lane, player.boss_relative_z(beam_z), BEAM_RADIUS, 1.10):
+			_sweep_hit[player.player_index] = true
+			player._hit_boss_projectile(0.25, "spider_laser_hit")
 	if progress == 1.0:
 		sweeping = false
 		_next_sweep_at = _sweep_started_at + _sweep_duration + SWEEP_REST
@@ -249,9 +250,10 @@ func _fire_charge(run) -> void:
 	instruction = FLANK_INSTRUCTION
 	_add_explosion(target_lane, run.road_z + charge_z, run.time, "charge")
 	run._event("spider_charge_fired")
-	if run.jump_height <= CHARGE_HEIGHT \
-			and _touches_zone(run, target_lane, charge_z, Road.LANE_WIDTH, CHARGE_DEPTH * 0.5):
-		run._hit_boss_projectile(0.5, "spider_blast_hit")
+	for player in run.contact_drivers():
+		if player.jump_height <= CHARGE_HEIGHT \
+				and _touches_zone(player, target_lane, player.boss_relative_z(charge_z), Road.LANE_WIDTH, CHARGE_DEPTH * 0.5):
+			player._hit_boss_projectile(0.5, "spider_blast_hit")
 
 
 func _touches_zone(run, aim_lane: float, relative_z: float, half_width: float, half_depth: float) -> bool:

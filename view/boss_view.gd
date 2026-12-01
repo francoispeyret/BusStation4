@@ -94,7 +94,8 @@ func _render_projectiles(run, camera: Camera3D, projectiles: Array[Dictionary]) 
 				continue
 			add_child(prop)
 			_projectiles[id] = prop
-		prop.transform = BossActor.road_pose(run.road_z, projectile.lane, projectile.z, projectile.height, camera)
+		prop.transform = BossActor.road_pose(run.road_z, projectile.lane,
+			run.boss_relative_z(projectile.z), projectile.height, camera)
 		if not reduced_motion:
 			var progress: float = projectile.progress
 			if projectile.kind == "bicycle":
@@ -174,8 +175,9 @@ class TaxiActor extends BossActor:
 			_render_crash(run, boss, camera, reduced_motion)
 			return
 		var entrance: float = boss.entrance_progress
-		var pose := _entry_pose(run.road_z, boss.z, entrance, camera, reduced_motion) if entrance < 1.0 \
-			else road_pose(run.road_z, boss.lane, boss.z, 0.0, camera)
+		var relative_z: float = run.boss_relative_z(boss.z)
+		var pose := _entry_pose(run.road_z, relative_z, entrance, camera, reduced_motion) if entrance < 1.0 \
+			else road_pose(run.road_z, boss.lane, relative_z, 0.0, camera)
 		_set_taxi_pose(pose)
 		_render_skid(run, boss, camera, reduced_motion)
 		_render_gas(run.time, run.time - boss.last_hit_at, true)
@@ -197,7 +199,8 @@ class TaxiActor extends BossActor:
 		_shield.visible = boss.invulnerability > 0.0
 		if not _shield.visible:
 			return
-		var pose := road_pose(run.road_z, boss.lane, boss.z - Taxi.SHIELD_REAR_OFFSET, Taxi.SHIELD_HEIGHT, camera)
+		var pose := road_pose(run.road_z, boss.lane,
+			run.boss_relative_z(boss.z - Taxi.SHIELD_REAR_OFFSET), Taxi.SHIELD_HEIGHT, camera)
 		# Les bandes et le dôme sont ceux du bouclier du bus, orientés vers l'arrière.
 		pose.basis *= Basis(Vector3.UP, PI) * Basis.from_scale(SHIELD_SCALE)
 		pose.origin -= pose.basis * CoachShield.CENTRE
@@ -217,7 +220,7 @@ class TaxiActor extends BossActor:
 			var reticle := _warning.get_child(i) as Node3D
 			reticle.visible = i < lanes.size()
 			if reticle.visible:
-				reticle.transform = road_pose(run.road_z, lanes[i], 9.0, 0.065, camera)
+				reticle.transform = road_pose(run.road_z, lanes[i], run.boss_relative_z(9.0), 0.065, camera)
 
 	func _set_taxi_pose(pose: Transform3D) -> void:
 		_taxi.transform = Transform3D(pose.basis * Basis.from_scale(TAXI_SCALE), pose.origin)
@@ -245,8 +248,9 @@ class TaxiActor extends BossActor:
 				var strength := smoothstep(0.025, 0.18, drift) * (1.0 - smoothstep(0.58, 0.77, drift))
 				if strength <= 0.01:
 					continue
-				var pose := _entry_pose(run.road_z, boss.z, source, camera, reduced_motion, -age * pace)
-				var previous := _entry_pose(run.road_z, boss.z, source - SKID_INTERVAL / Taxi.ENTRANCE_SECONDS,
+				var relative_z: float = run.boss_relative_z(boss.z)
+				var pose := _entry_pose(run.road_z, relative_z, source, camera, reduced_motion, -age * pace)
+				var previous := _entry_pose(run.road_z, relative_z, source - SKID_INTERVAL / Taxi.ENTRANCE_SECONDS,
 					camera, reduced_motion, -(age + SKID_INTERVAL) * pace)
 				for side in REAR_WHEELS.size():
 					var wheel: Vector3 = REAR_WHEELS[side]

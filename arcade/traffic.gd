@@ -37,7 +37,13 @@ func add_vehicle(kind: String, direction: int, lane: float, z: float) -> Diction
 
 
 func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true) -> void:
+	var drivers: Array = run.contact_drivers()
+	var leader = run
 	var rear_limit: float = run.course_z() - run.road_z - Road.REAR_VISIBILITY_METRES
+	for player in drivers:
+		if player.road_z > leader.road_z:
+			leader = player
+		rear_limit = minf(rear_limit, player.course_z() - run.road_z - Road.REAR_VISIBILITY_METRES)
 	for index in range(vehicles.size() - 1, -1, -1):
 		var vehicle := vehicles[index]
 		vehicle.z -= travel
@@ -47,42 +53,51 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 			_animate_impact(vehicle, dt)
 		else:
 			_drive_vehicle(run, vehicle, dt)
-		if run._snowplow_contains(run.road_z + vehicle.z):
-			run._record_snowplowed(vehicle, "traffic")
+		var plow = run._snowplow_at(run.road_z + vehicle.z)
+		if plow != null:
+			plow._record_snowplowed(vehicle, "traffic", run.road_z - plow.road_z)
 			vehicles.remove_at(index)
 			continue
-		if not vehicle.has("impact") and driving and run.phase == "driving":
-			_check_player_contact(run, vehicle)
-		if vehicle.z <= rear_limit or vehicle.z > 245.0:
+		for player in drivers:
+			var can_touch: bool = (driving if player == run else not player.alien_transport_active()) \
+				and player.phase == "driving"
+			if not vehicle.has("impact") and can_touch:
+				_check_player_contact(player, vehicle, run.road_z - player.road_z)
+		if vehicle.z <= rear_limit or vehicle.z > leader.road_z - run.road_z + 245.0:
 			vehicles.remove_at(index)
-	if spawn_traffic and driving and run.phase == "driving" and run.road_z >= _next_spawn:
-		_next_spawn = run.road_z + _rng.randf_range(155.0, 255.0)
-		var ahead := _rng.randf_range(140.0, 180.0)
-		if Road.is_stop_clearway(run.road_z) or Road.is_stop_clearway(run.road_z + ahead) or run._snowplow_contains(run.road_z + ahead):
+	var can_spawn: bool = driving if leader == run else not leader.alien_transport_active()
+	if spawn_traffic and can_spawn and leader.phase == "driving" and leader.road_z >= _next_spawn:
+		_next_spawn = leader.road_z + _rng.randf_range(155.0, 255.0)
+		var ahead: float = leader.road_z - run.road_z + _rng.randf_range(140.0, 180.0)
+		if Road.is_stop_clearway(leader.road_z) or Road.is_stop_clearway(run.road_z + ahead) or run._snowplow_at(run.road_z + ahead) != null:
 			return
 		for vehicle in vehicles:
 			if absf(vehicle.z - ahead) < 35.0:
 				return
 		var bus := _rng.randf() < 0.22
 		var direction := -1 if bus or _rng.randf() < 0.48 else 1
-		add_vehicle("bus" if bus else "car", direction, direction, ahead)
+		var lane := direction
+		if run.lanes.size() > 3:
+			lane *= _rng.randi_range(1, 2)
+		add_vehicle("bus" if bus else "car", direction, lane, ahead)
 
 
-func clear_landing_zone() -> void:
+func clear_landing_zone(delta := 0.0) -> void:
 	for index in range(vehicles.size() - 1, -1, -1):
-		if absf(vehicles[index].z) < 20.0:
+		if absf(vehicles[index].z + delta) < 20.0:
 			vehicles.remove_at(index)
 
 
-func _check_player_contact(run, vehicle: Dictionary) -> void:
-	if not _touches_player(run, vehicle):
-		vehicle.erase("ghost_contact")
+func _check_player_contact(run, vehicle: Dictionary, delta := 0.0) -> void:
+	var ghost_key: Variant = "ghost_contact" if run.teammate() == null else run.player_index
+	if not _touches_player(run, vehicle, vehicle.z + delta):
+		vehicle.erase(ghost_key)
 		return
 	if run.active_bonus == "ghost":
-		vehicle.ghost_contact = true
+		vehicle[ghost_key] = true
 		return
 	# L'effet peut se terminer pendant que les deux véhicules se chevauchent.
-	if vehicle.has("ghost_contact"):
+	if vehicle.has(ghost_key):
 		return
 	var offset: float = (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
 	var side := signf(offset) if absf(offset) > 0.2 else signf(vehicle.lane)
@@ -144,18 +159,18 @@ func _center_is_clear(car: Dictionary) -> bool:
 	return true
 
 
-func _touches_player(run, vehicle: Dictionary) -> bool:
-	if absf(vehicle.z) > 8.0:
+func _touches_player(run, vehicle: Dictionary, local_z: float) -> bool:
+	if absf(local_z) > 8.0:
 		return false
 	var bus: bool = vehicle.type == "bus"
 	if run.jump_height > (3.05 if bus else 1.5):
 		return false
-	var z: float = run.road_z + vehicle.z
+	var z: float = run.road_z + local_z
 	# Un rectangle a les mêmes axes dans les deux sens de circulation.
 	var angle: float = atan(Road.road_slope(z)) + vehicle.yaw
 	var x: float = Road.road_x(z) - Road.road_x(run.road_z) + (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
-	var dx: float = x * cos(angle) - vehicle.z * sin(angle)
-	var dz: float = x * sin(angle) + vehicle.z * cos(angle)
+	var dx: float = x * cos(angle) - local_z * sin(angle)
+	var dz: float = x * sin(angle) + local_z * cos(angle)
 	return run._touches(dx, dz, run.world_heading - angle, BUS_HALF_WIDTH if bus else CAR_HALF_WIDTH,
 		BUS_HALF_LENGTH if bus else CAR_HALF_LENGTH)
 

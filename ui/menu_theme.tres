@@ -36,6 +36,39 @@ corner_radius_top_right = 5
 corner_radius_bottom_left = 5
 corner_radius_bottom_right = 5
 
+[sub_resource type="StyleBoxFlat" id="CoopNormal"]
+bg_color = Color(0.49, 0.85, 0.64, 1)
+content_margin_left = 20.0
+content_margin_top = 11.0
+content_margin_right = 20.0
+content_margin_bottom = 11.0
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="CoopHover"]
+bg_color = Color(0.60, 0.93, 0.73, 1)
+content_margin_left = 20.0
+content_margin_top = 11.0
+content_margin_right = 20.0
+content_margin_bottom = 11.0
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
+[sub_resource type="StyleBoxFlat" id="CoopPressed"]
+bg_color = Color(0.35, 0.75, 0.53, 1)
+content_margin_left = 20.0
+content_margin_top = 11.0
+content_margin_right = 20.0
+content_margin_bottom = 11.0
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
 [sub_resource type="StyleBoxFlat" id="NavNormal"]
 bg_color = Color(0, 0, 0, 0)
 content_margin_left = 8.0
@@ -364,6 +397,11 @@ MenuPrimary/colors/font_focus_color = Color(0.0784, 0.149, 0.1765, 1)
 MenuPrimary/colors/font_hover_color = Color(0.0784, 0.149, 0.1765, 1)
 MenuPrimary/colors/font_pressed_color = Color(0.0784, 0.149, 0.1765, 1)
 MenuPrimary/colors/font_hover_pressed_color = Color(0.0784, 0.149, 0.1765, 1)
+MenuCoop/base_type = &"MenuPrimary"
+MenuCoop/styles/normal = SubResource("CoopNormal")
+MenuCoop/styles/hover = SubResource("CoopHover")
+MenuCoop/styles/pressed = SubResource("CoopPressed")
+MenuCoop/styles/hover_pressed = SubResource("CoopPressed")
 MenuNav/base_type = &"Button"
 MenuNav/styles/normal = SubResource("NavNormal")
 MenuNav/styles/hover = SubResource("NavHover")

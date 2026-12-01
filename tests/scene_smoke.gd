@@ -52,7 +52,7 @@ func _key(code: Key, pressed: bool) -> void:
 
 func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	var buttons: Array[Button] = []
-	for node_name in ["Primary", "Scores", "Settings", "Updates", "Previous", "Next", "Sound", "Benchmark", "Credits", "Quit"]:
+	for node_name in ["Primary", "Coop", "Scores", "Settings", "Updates", "Previous", "Next", "Sound", "Benchmark", "Credits", "Quit"]:
 		var button: Button = menu.get_node("%" + node_name)
 		var rect := button.get_global_rect()
 		_check(button.is_visible_in_tree() and not button.disabled and rect.has_area() and menu.get_global_rect().encloses(rect),

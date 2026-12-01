@@ -24,6 +24,7 @@ class Stream:
 var index: int
 var start: int
 var run
+var _road_expansion := 0.0
 var _theme: String
 var _groups := {}
 var _animated: Array[Actor] = []
@@ -37,6 +38,7 @@ static var _mesh_cache := {}
 
 func build(course, chunk_index: int) -> void:
 	run = course
+	_road_expansion = run.road_half_width - Road.ROAD_HALF_WIDTH
 	index = chunk_index
 	start = index * CHUNK
 	var first := Terrain.biome_at(start, run)
@@ -112,10 +114,10 @@ static func near_bus_stop(x: float, z: float) -> bool:
 
 func _allowed(key: String, local_z: float, x: float, keep_near_sign: bool) -> bool:
 	var z := start + local_z
-	if Terrain.biome_at(z, run) != _theme or near_bus_stop(x, z):
+	if Terrain.biome_at(z, run) != _theme or near_bus_stop(_expanded_offset(x), z):
 		return false
 	var encounter = run.boss_for_scenery()
-	if encounter != null and encounter.replaces_scenery(key, x, z):
+	if encounter != null and encounter.replaces_scenery(key, _expanded_offset(x), z):
 		return false
 	if x < 0 or x > 16 + Road.LANE_WIDTH or keep_near_sign:
 		return true
@@ -128,11 +130,15 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0, lift :
 	var phase := _phases.next() * TAU
 	if not _allowed(key, local_z, x, keep_near_sign):
 		return
+	x = _expanded_offset(x)
 	var pos := Vector3(Road.road_x(z) + x, lift if on_road else Terrain.height_at(x, z, run) + lift, -local_z)
 	if motion.is_empty():
 		if not _groups.has(key):
 			_groups[key] = []
-		_groups[key].append(Transform3D(Basis(Vector3.UP, -yaw).scaled(Vector3.ONE * size), pos))
+		var model_scale := Vector3.ONE * size
+		if key == "bridgePortal0":
+			model_scale.x *= 1.0 + _road_expansion / (6.34 + Road.LANE_WIDTH)
+		_groups[key].append(Transform3D(Basis(Vector3.UP, -yaw).scaled(model_scale), pos))
 	else:
 		var actor := Actor.new()
 		actor.mesh = _mesh(key)
@@ -146,6 +152,9 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0, lift :
 		actor.yaw = yaw
 		add_child(actor)
 		_animated.append(actor)
+
+func _expanded_offset(x: float) -> float:
+	return x + signf(x) * _road_expansion
 
 func _hills() -> void:
 	var side := -1.0 if index % 2 else 1.0
@@ -188,8 +197,9 @@ func _hills() -> void:
 		if not _allowed("fencePost", z, fence_x, false): continue
 		_add("fencePost", z, fence_x)
 		if i == 5: continue
-		var a := Vector3(Road.road_x(start + z) + fence_x, Terrain.height_at(fence_x, start + z, run), -z)
-		var b := Vector3(Road.road_x(start + z + 4) + fence_x, Terrain.height_at(fence_x, start + z + 4, run), -z - 4)
+		var x := _expanded_offset(fence_x)
+		var a := Vector3(Road.road_x(start + z) + x, Terrain.height_at(x, start + z, run), -z)
+		var b := Vector3(Road.road_x(start + z + 4) + x, Terrain.height_at(x, start + z + 4, run), -z - 4)
 		if not _groups.has("fenceRail"):
 			_groups["fenceRail"] = []
 		for y in [0.43, 0.84]:
@@ -235,7 +245,7 @@ func _forest() -> void:
 			for i in 8:
 				var z := (i + 0.15 + 0.7 * trees.next()) * CHUNK / 8
 				var x := s * (ROAD + 5 + row * 8 + trees.next() * 5)
-				var size := minf(12 + trees.next() * 7.5, 23.5 - Terrain.height_at(x, start + z, run))
+				var size := minf(12 + trees.next() * 7.5, 23.5 - Terrain.height_at(_expanded_offset(x), start + z, run))
 				_add("fir%d" % trees.variant(), z, x, size)
 
 func _mesa() -> void:

@@ -14,10 +14,10 @@ const UNLOCK_SECONDS := 1.50
 const UNLOCK_REDUCED_SECONDS := 0.65
 const UNLOCK_COLOR_START := 0.54
 
-var camera := Camera3D.new()
+var camera: Camera3D
 var coach := Node3D.new()
-var daylight := Daylight.new()
-var rain := StormRain.new()
+var daylight: Daylight
+var rain: StormRain
 var coach_id := ""
 var model: Dictionary
 var night := 0.0
@@ -32,7 +32,7 @@ var lamps: Array[SpotLight3D] = []
 var paints: Dictionary = {}
 var _decorative_paint: ShaderMaterial
 var _exhaust := EngineSmoke.new(true)
-var _garage_padlock := GaragePadlock.new()
+var _garage_padlock: GaragePadlock
 var _coach_parts: Array[MeshInstance3D] = []
 var _silhouette := ShaderMaterial.new()
 var opacity := 1.0
@@ -45,20 +45,27 @@ var _framed_run: Run
 var _unlocking_coach := ""
 var _unlock_progress := 0.0
 var reduced_motion := false
+var partner_view := false
+var companion: Run
 
 func _ready() -> void:
-	add_child(daylight)
 	add_child(coach)
 	add_child(_exhaust)
-	add_child(camera)
-	add_child(rain)
-	add_child(_garage_padlock)
 	_silhouette.shader = GARAGE_SILHOUETTE
-	camera.current = true
-	camera.near = 0.25
-	camera.far = 740
 	_mount(_requested)
-	get_viewport().size_changed.connect(_frame)
+	if not partner_view:
+		daylight = Daylight.new()
+		camera = Camera3D.new()
+		rain = StormRain.new()
+		_garage_padlock = GaragePadlock.new()
+		add_child(daylight)
+		add_child(camera)
+		add_child(rain)
+		add_child(_garage_padlock)
+		camera.current = true
+		camera.near = 0.25
+		camera.far = 740
+		get_viewport().size_changed.connect(_frame)
 
 func set_coach(id: String, locked := false) -> void:
 	for spec: Dictionary in MODELS.get_meta("fleet"):
@@ -166,7 +173,7 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	_coach_parts.append(part)
 	return part
 
-func render_run(run, showroom := false) -> void:
+func render_run(run, showroom := false, shared_night := 0.0, overlap_alpha := 1.0) -> void:
 	_showroom = showroom
 	if not showroom and not _unlocking_coach.is_empty():
 		cancel_coach_unlock()
@@ -190,19 +197,23 @@ func render_run(run, showroom := false) -> void:
 			var source := part.mesh.surface_get_material(surface)
 			var paint: Material = _decorative_paint if source.has_meta("decorative_light") else paints[source]
 			part.set_surface_override_material(surface, _silhouette if masked else paint)
-	daylight.sample(run, reduced_motion)
-	night = lerpf(daylight.night, 1.0, 0.48 * daylight.storm)
+	if partner_view:
+		night = shared_night
+	else:
+		daylight.sample(run, reduced_motion)
+		night = lerpf(daylight.night, 1.0, 0.48 * daylight.storm)
 	var bonus: String = "" if showroom else run.active_bonus
 	var ghost_opacity := 0.50 if bonus == "ghost" else 1.0
 	var ride_phase: String = "" if showroom else run.alien_ride.get("phase", "")
 	coach.visible = ride_phase != "carry"
-	opacity = _displayed_alpha * ghost_opacity if coach.visible else 0.0
+	opacity = _displayed_alpha * ghost_opacity * overlap_alpha if coach.visible else 0.0
 	if ride_phase in ["lift", "drop"]:
 		opacity *= 1.0 - smoothstep(0.75, 1.0, run.jump_height / AlienRide.CARRIED_HEIGHT)
 	if run.rocket_grace > 0:
 		var frequency := 0.5 if reduced_motion else 2.5
 		opacity *= 1.0 - (0.32 if reduced_motion else 0.74) * pow(sin(PI * frequency * run.rocket_grace), 2)
-	var transparency := BaseMaterial3D.TRANSPARENCY_ALPHA if bonus == "ghost" else BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+	var transparency := BaseMaterial3D.TRANSPARENCY_ALPHA if bonus == "ghost" or overlap_alpha < 1.0 \
+		else BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
 	var color_reveal := smoothstep(UNLOCK_COLOR_START, 0.97, _unlock_progress) if unlocking else 1.0
 	for source: StandardMaterial3D in paints:
 		var paint: StandardMaterial3D = paints[source]
@@ -220,20 +231,22 @@ func render_run(run, showroom := false) -> void:
 		lamp.light_energy = 0.0 if masked else 4.0 * night * opacity * color_reveal
 	_pose(run, bonus, not showroom and run.spring_ready)
 	_framed_run = run
-	var lock_exit := 0.77 if reduced_motion else 0.96
-	_garage_padlock.visible = locked and (not unlocking or _unlock_progress < lock_exit)
-	if _garage_padlock.visible:
-		_garage_padlock.set_unlock_pose(_unlock_progress if unlocking else 0.0, reduced_motion)
-	_frame()
-	if not showroom:
-		coach.position.y += Terrain.ground_bend(coach.global_position, camera)
+	if not partner_view:
+		var lock_exit := 0.77 if reduced_motion else 0.96
+		_garage_padlock.visible = locked and (not unlocking or _unlock_progress < lock_exit)
+		if _garage_padlock.visible:
+			_garage_padlock.set_unlock_pose(_unlock_progress if unlocking else 0.0, reduced_motion)
+		_frame()
+		if not showroom:
+			coach.position.y += Terrain.ground_bend(coach.global_position, camera)
 	if masked or (not showroom and run.alien_transport_active()):
 		_exhaust.hide()
 	elif model.has("exhausts") or _exhaust.visible:
 		var exhaust_mount: Node3D = trailer_body if trailer_body else coach
 		_exhaust.render_run(run, global_transform.affine_inverse() * exhaust_mount.global_transform,
 			model, reduced_motion, _displayed_alpha * ghost_opacity)
-	rain.sample(camera, run.time, daylight.storm, reduced_motion)
+	if not partner_view:
+		rain.sample(camera, run.time, daylight.storm, reduced_motion)
 
 func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
 	var d: float = run.road_z
@@ -357,9 +370,14 @@ func _frame() -> void:
 		return
 	camera.fov = rad_to_deg(2 * atan(1.0 / 1.55))
 	# Garder toute la zone de placement dans le cadre, même en portrait.
-	var scale_factor := maxf(1, 1.02 / aspect)
+	var wide_road := companion != null
+	var scale_factor := maxf(1.0, (1.24 if wide_road else 1.02) / aspect)
+	if wide_road:
+		scale_factor *= 1.10
 	var air := maxf(0, run.jump_height - 0.45)
 	var rocket: float = run.rocket_remaining
+	if wide_road:
+		rocket = maxf(rocket, companion.rocket_remaining)
 	var pull := clampf(minf((400 - rocket) / 18, rocket / 28), 0, 1)
 	var exhaust := (4.65 + 0.42 * maxf(0, model.length - 5) + clampf(4.8 * (aspect - 1.7), 0, 3.2)) * smoothstep(0, 1, pull)
 	var boss_framing := 0.0
@@ -372,11 +390,15 @@ func _frame() -> void:
 	var height := lerpf(12.9, 8.5, boss_framing) * scale_factor + air * 0.27
 	var ridge := atan((1.0 - 2.0 / 6.0) / 1.55)
 	var chase_pitch := ridge + atan2(height - 2, 115) - 0.120 * boss_framing - 0.12 * ride_framing
+	var aim_lane := run.lane_x
 	var dock_offset := 0.0
+	if wide_road and not companion.finished:
+		aim_lane = 0.5 * (aim_lane + companion.lane_x)
+		dock_offset = 0.22 * aim_lane * Road.LANE_WIDTH
 	if aspect < 1.15 and run.phase in ["pulling_in", "boarding", "pulling_out"]:
 		# En portrait, garder le quai et la porte dans le cadre pendant la manœuvre.
 		var dock := 1.0 - smoothstep(5.0, 38.0, absf(run.road_z - Road.stop_z(run.lap)))
-		var at_curb := smoothstep(0.75, Road.STOP_LANE, run.lane_x * run.stop_side(run.lap))
+		var at_curb := smoothstep(0.75, float(run.stop_lane), run.lane_x * run.stop_side(run.lap))
 		var narrow := 1.0 - smoothstep(0.65, 1.15, aspect)
 		dock_offset = run.lane_x * Road.LANE_WIDTH * dock * at_curb * narrow
 	var t: float = run.intro_progress
@@ -384,8 +406,10 @@ func _frame() -> void:
 	var angle := tangent + (PI - 0.39) * (1 - sweep)
 	var minimum := 4.65 + maxf(0, model.height - 3.36) * 0.65
 	var front := maxf(minimum, 1.38 + 2.9 / aspect)
+	if wide_road:
+		front = maxf(front, 12.0 * scale_factor)
 	var radius := lerpf(front, back, sweep)
-	var offset := lerpf(run.lane_x * Road.LANE_WIDTH, dock_offset, sweep)
+	var offset := lerpf(aim_lane * Road.LANE_WIDTH, dock_offset, sweep)
 	var pivot := Vector3(center + offset, 0, run.road_z - course_z)
 	pivot += forward * float(model.headlamp[2]) * 0.51 * (1 - sweep)
 	var pitch := lerpf(ridge - 0.06 + atan((front - minimum) / 32.0), chase_pitch, sweep)

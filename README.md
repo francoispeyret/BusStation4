@@ -27,6 +27,20 @@ Les tickets jaunes rapportent **120 points de base**. Le bouclier turquoise vaut
 
 Le **combo** commence à **×1,0**. Seuls les sauts de tremplin et les tours terminés avec les trois cœurs (**+0,10** chacun), les figures en l’air et les objets bonus ramassés (**+0,05** chacun), et les radars franchis à la vitesse autorisée (**+0,25**) font monter le multiplicateur. Il s’applique aux points de récompense, y compris ceux des esquives. Les mètres parcourus valent toujours un point chacun et les amendes gardent leur barème. Un radar franchi en excès de vitesse retire **1,50** au combo. En conduite, chaque tranche de **10 m cumulés** avec au moins une roue sur l’accotement retire **0,10**. Le combo a un plancher de **×1,0** et revient à cette valeur à chaque perte de vie.
 
+## Arcade coop à deux
+
+Depuis l’accueil, ouvrez **mode coop**. Sélectionnez chacun un bus différent dans le catalogue, confirmez-le, puis indiquez que vous êtes **Prêt**. La partie reprend les règles de l’arcade sur cinq voies. Les deux bus peuvent se traverser sans dégâts. Le score et les cœurs sont propres à chaque pilote.
+
+| Mode | Commandes |
+| --- | --- |
+| Clavier local | J1 utilise **ZQSD** ou **WASD** et **B** pour freiner. J2 utilise les **flèches** et **Entrée** pour freiner. |
+| Deux manettes locales | Branchez les deux manettes. Le stick gauche ou la croix directionnelle déplace le bus, les gâchettes agissent aussi sur la profondeur et **X** (Xbox) ou **Carré** (PlayStation) freine. |
+| LAN · Héberger / Rejoindre | Sur le même réseau, l’hôte affiche l’adresse à saisir sur le second ordinateur. Le clavier à l’écran accepte les adresses IPv4 à la manette. Les deux machines doivent lancer la même version. Chaque joueur peut utiliser son clavier ou une manette. Les bus disponibles sont ceux débloqués chez l’hôte. |
+
+Une caméra commune cadre les deux bus en local comme en LAN. Les deux bus avancent à la même allure sur le circuit et chaque pilote règle sa position latérale et en profondeur. Maintenir la commande en butée règle la consigne partagée. Chaque joueur peut freiner les deux bus ou demander un arrêt au quai pour rendre tous leurs cœurs aux deux pilotes. Le turbo et la fusée accélèrent les deux bus dès que l’un des pilotes les ramasse. Deux commandes de vitesse opposées de même intensité s’annulent. Deux commandes dans le même sens ne se cumulent pas.
+
+Le salon LAN écoute sur le port TCP **45124**.
+
 ## Chances des bonus de route
 
 Chaque emplacement aléatoire tire un bonus parmi les types disponibles. Le turbo et le ticket de départ sont garantis. Les objets placés par les boss suivent leur scénario.

@@ -2,6 +2,7 @@ extends Node3D
 
 const Props = preload("res://view/road_props.gd")
 const Road = preload("res://arcade/road.gd")
+const Run := preload("res://arcade/run.gd")
 const Section = preload("res://view/biomes/road_section.gd")
 const Biomes = preload("res://view/biomes/terrain.gd")
 const Stage = preload("res://view/coach_stage.gd")
@@ -35,6 +36,11 @@ var _next_section: Section
 var _next_index := 0
 var _next_ready := false
 var _preparation_frame := -1
+var _partner: Run
+var _partner_stage: Stage
+var _partner_effects: Effects
+var _partner_label: Label3D
+var _driver_label: Label3D
 
 func _enter_tree() -> void:
 	RenderingServer.frame_pre_draw.connect(_update_shadow_grain)
@@ -116,6 +122,84 @@ func prepare_start_materials() -> SubViewport:
 func set_coach(id: String, locked := false) -> void:
 	_stage.set_coach(id, locked)
 
+func set_partner(run: Run, id: String) -> void:
+	_partner = run
+	_stage.companion = run
+	if _partner_stage == null:
+		_partner_stage = Stage.new()
+		_partner_stage.partner_view = true
+		_partner_stage.reduced_motion = _stage.reduced_motion
+		_partner_stage.set_coach(id)
+		add_child(_partner_stage)
+		_partner_effects = Effects.new()
+		_partner_effects.reduced_motion = _stage.reduced_motion
+		add_child(_partner_effects)
+		_partner_label = _new_driver_label()
+		_driver_label = _new_driver_label()
+	else:
+		_partner_stage.set_coach(id)
+	_set_driver_label(_partner_label, run.player_index)
+	_set_driver_label(_driver_label, 1 - run.player_index)
+
+
+func clear_partner() -> void:
+	if _partner == null:
+		return
+	_partner = null
+	_stage.companion = null
+	for node: Node3D in [_partner_stage, _partner_effects, _partner_label, _driver_label]:
+		node.hide()
+		node.queue_free()
+	_partner_stage = null
+	_partner_effects = null
+	_partner_label = null
+	_driver_label = null
+
+
+func _new_driver_label() -> Label3D:
+	var label := Label3D.new()
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	label.font_size = 38
+	label.pixel_size = 0.018
+	label.outline_size = 8
+	label.hide()
+	add_child(label)
+	return label
+
+
+func _set_driver_label(label: Label3D, player: int) -> void:
+	label.modulate = Color("#ffce73") if player == 0 else Color("#76e1af")
+	label.text = "J%d" % (player + 1)
+
+
+func _render_partner(run: Run) -> void:
+	_driver_label.visible = _stage.coach.visible and not run.finished
+	_driver_label.position = _stage.coach.global_position + Vector3.UP * (_stage.model.height + 0.76)
+	var ahead: float = _partner.road_z - run.road_z
+	var available: bool = not _partner.finished and ahead > -26.0 and ahead < 155.0
+	_partner_stage.visible = available
+	_partner_effects.visible = available
+	if not available:
+		_partner_label.hide()
+		return
+	var x: float = Road.road_x(_partner.road_z) + _partner.lane_x * Road.LANE_WIDTH
+	var bend := Biomes.ground_bend(Vector3(x, 0.0, -ahead), _stage.camera)
+	_partner_stage.position = Vector3(0.0, bend, -ahead)
+	var separation := maxf(absf(ahead) / 5.2, absf(_partner.lane_x - run.lane_x) * Road.LANE_WIDTH / 2.45)
+	var alpha := lerpf(0.30, 1.0, smoothstep(0.55, 1.05, separation))
+	_partner_stage.render_run(_partner, false, _stage.night, alpha)
+	_partner_effects.position.z = -ahead
+	_partner_effects.render_run(_partner, _partner_stage.coach, _partner_stage.model,
+		Biomes.shoulder_color_at.bind(_partner), _partner.alien_transport_active(),
+		_stage.night, _partner_stage.trailer_body)
+	_partner_label.visible = _partner_stage.coach.visible and ahead > -6.0 and ahead < 75.0
+	_partner_label.position = _partner_stage.coach.global_position + Vector3.UP * (_partner_stage.model.height + 0.76)
+	if separation < 1.0:
+		_partner_label.position.x += 0.70
+		_driver_label.position.x -= 0.70
+
+
 func start_coach_unlock(id: String) -> void:
 	_stage.start_coach_unlock(id)
 
@@ -130,6 +214,9 @@ func set_reduced_motion(enabled: bool) -> void:
 	_effects.reduced_motion = enabled
 	_boss_view.reduced_motion = enabled
 	_alien_view.reduced_motion = enabled
+	if _partner_stage != null:
+		_partner_stage.reduced_motion = enabled
+		_partner_effects.reduced_motion = enabled
 
 func set_detail(level: int) -> void:
 	_detail = clampi(level, 0, CHUNKS_AHEAD.size() - 1)
@@ -188,6 +275,8 @@ func render_run(run, showroom := false) -> void:
 	_alien_view.render_run(run, _stage.camera, showroom)
 	_effects.render_run(run, _stage.coach, _stage.model, Biomes.shoulder_color_at.bind(run),
 		showroom or run.alien_transport_active(), _stage.night, _stage.trailer_body)
+	if _partner != null:
+		_render_partner(run)
 
 func _stream_chunks(run, first: int, last: int) -> void:
 	for index: int in _chunks.keys():
@@ -246,7 +335,7 @@ func _new_section(index: int) -> Section:
 func _can_reuse_opening(run, index: int) -> bool:
 	# Les Collines du départ dépendent du numéro de section. Garder seulement
 	# la première vue, à distance du quai et du raccord avec le paysage suivant.
-	return index >= INTRO_REAR_CHUNK and index <= CHUNKS_AHEAD.back() \
+	return run.lanes.size() == 3 and index >= INTRO_REAR_CHUNK and index <= CHUNKS_AHEAD.back() \
 		and (index + 1) * Section.CHUNK <= Road.stop_z(1) - Road.STOP_CLEAR_BEFORE \
 		and run.boss_for_scenery() == null and run.biome_for_lap(1) == "hills"
 
@@ -273,7 +362,8 @@ func _update_props(run) -> void:
 	if not run.snowplow.is_empty():
 		objects = objects + Snowplow.displaced(run, run.snowplow.objects, _effects.reduced_motion)
 	for object: Dictionary in objects:
-		if object.get("collected", false) or BossView.is_road_mark(object.type):
+		if object.get("collected", false) or BossView.is_road_mark(object.type) \
+				or (run.lanes.size() > 3 and object.z > 245.0):
 			continue
 		var id: int = object.id
 		var prop: MeshInstance3D = _visible_props.get(id)

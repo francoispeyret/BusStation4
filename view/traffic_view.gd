@@ -62,6 +62,8 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false) ->
 	if not run.snowplow.is_empty():
 		traffic = traffic + Snowplow.displaced(run, run.snowplow.traffic, reduced_motion)
 	for vehicle: Dictionary in traffic:
+		if run.lanes.size() > 3 and vehicle.z > 245.0:
+			continue
 		var id: int = vehicle.id
 		var node: MeshInstance3D = _vehicles.get(id)
 		if not node:
@@ -70,7 +72,7 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false) ->
 			_vehicles[id] = node
 		var z: float = run.road_z + vehicle.z
 		var offset: float = vehicle.lane * Road.LANE_WIDTH
-		var ground := Biomes.height_at(offset, z, run) if absf(offset) > Road.DRIVABLE_HALF_WIDTH else 0.0
+		var ground := Biomes.height_at(offset, z, run) if absf(offset) > run.drivable_half_width else 0.0
 		node.position = Vector3(Road.road_x(z) + offset, ground + vehicle.get("height", 0.0), -vehicle.z)
 		node.position.y += Biomes.ground_bend(node.position, camera)
 		var forward := Vector3(Road.road_slope(z), 0, -1)

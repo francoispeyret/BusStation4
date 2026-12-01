@@ -25,7 +25,7 @@ var ascent_progress := 0.0
 
 var _next_shield_z := 0.0
 var _shield_side := 0.0
-var _next_bank_hit_at := 0.0
+var _next_bank_hit_at: Dictionary[int, float] = {}
 var _projectile_id := 0
 var _outro_start_z := 0.0
 var _ascent_started := false
@@ -71,10 +71,14 @@ func advance(run, dt: float) -> void:
 	var absolute_z: float = run.road_z + z
 	lane = course.center_lane(absolute_z - DEPOSIT_OFFSET)
 	course.extend(absolute_z - DEPOSIT_OFFSET)
-	course.prune(run.road_z - 36.0)
+	var trailing_z: float = run.road_z
+	for player in run.contact_drivers():
+		trailing_z = minf(trailing_z, player.road_z)
+	course.prune(trailing_z - 36.0)
 	_advance_snowballs(run)
 	if active and run.health > 0.0:
-		_check_snow_contact(run)
+		for player in run.contact_drivers():
+			_check_snow_contact(player)
 		instruction = SHIELD_INSTRUCTION if run.shield_active else PICKUP_INSTRUCTION
 
 
@@ -88,11 +92,12 @@ func _check_snow_contact(run) -> void:
 		course.clear(run.road_z, side)
 		_projectile_id += 1
 		projectiles.append({"id": _projectile_id, "kind": "snowball", "lane": run.lane_x,
-			"z": 1.0, "height": 0.70, "progress": 0.0, "launched_at": run.time, "from_lane": run.lane_x})
-		_next_bank_hit_at = run.time + BANK_HIT_COOLDOWN
+			"z": 1.0, "height": 0.70, "progress": 0.0, "launched_at": run.time, "from_lane": run.lane_x,
+			"from_z": 1.0 - run.boss_relative_z(0.0)})
+		_next_bank_hit_at[run.player_index] = run.time + BANK_HIT_COOLDOWN
 		run._event("snowplow_snowball")
-	elif run.time >= _next_bank_hit_at:
-		_next_bank_hit_at = run.time + BANK_HIT_COOLDOWN
+	elif run.time >= _next_bank_hit_at.get(run.player_index, 0.0):
+		_next_bank_hit_at[run.player_index] = run.time + BANK_HIT_COOLDOWN
 		run._hit_boss_projectile(0.25, "snowplow_bank_hit")
 
 
@@ -102,7 +107,7 @@ func _advance_snowballs(run) -> void:
 		var progress := clampf((run.time - shot.launched_at) / SNOWBALL_SECONDS, 0.0, 1.0)
 		shot.progress = progress
 		shot.lane = lerpf(shot.from_lane, lane, smoothstep(0.0, 1.0, progress))
-		shot.z = lerpf(1.0, z - SNOWBALL_REAR_OFFSET, progress)
+		shot.z = lerpf(shot.from_z, z - SNOWBALL_REAR_OFFSET, progress)
 		shot.height = lerpf(0.70, SNOWBALL_TARGET_HEIGHT, progress) + 3.0 * sin(PI * progress)
 		if progress >= 1.0:
 			projectiles.remove_at(index)

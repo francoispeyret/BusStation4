@@ -55,8 +55,9 @@ func render_run(run, camera: Camera3D, showroom: bool) -> void:
 func _render_boss(run, boss, camera: Camera3D) -> void:
 	if run.phase == "boss_intro":
 		_boss_ship.prepare_breakup()
-	var height: float = boss.height if boss.active else _crash_height(run, boss.lane, boss.z, boss.height)
-	var pose := _road_pose(run.road_z, boss.lane, boss.z, height, camera)
+	var relative_z: float = run.boss_relative_z(boss.z)
+	var height: float = boss.height if boss.active else _crash_height(run, boss.lane, relative_z, boss.height)
+	var pose := _road_pose(run.road_z, boss.lane, relative_z, height, camera)
 	var hit_age := float(run.time) - float(boss.last_hit_at)
 	var hit := (1.0 - smoothstep(0.0, 0.48, hit_age)) if hit_age >= 0.0 else 0.0
 	var amplitude := 0.30 if reduced_motion else 1.0
@@ -85,7 +86,7 @@ func _render_boss(run, boss, camera: Camera3D) -> void:
 			_attack[i].hide()
 			continue
 		var target := beams[i]
-		var ground := _road_pose(run.road_z, target.lane, target.z, 0.036, camera)
+		var ground := _road_pose(run.road_z, target.lane, target.absolute_z - run.road_z, 0.036, camera)
 		var outlet := pose * Vector3(_outlet_x(beams, i, boss.lane), Saucer.BELLY, 0.0)
 		_attack[i].show_beam(outlet, ground, target.strength, run.time + 0.17 * i, false, false, reduced_motion)
 

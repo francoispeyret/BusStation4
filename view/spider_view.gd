@@ -95,9 +95,9 @@ func _ready() -> void:
 
 
 func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
-	var pose := road_pose(run.road_z, boss.lane, boss.z, 0.0, camera)
-	var beam_target := road_pose(run.road_z, boss.beam_lane, boss.beam_z, Spider.BEAM_HEIGHT, camera).origin
-	var charge_pose := road_pose(run.road_z, boss.target_lane, boss.charge_z, 0.08, camera)
+	var pose := road_pose(run.road_z, boss.lane, run.boss_relative_z(boss.z), 0.0, camera)
+	var beam_target := road_pose(run.road_z, boss.beam_lane, run.boss_relative_z(boss.beam_z), Spider.BEAM_HEIGHT, camera).origin
+	var charge_pose := road_pose(run.road_z, boss.target_lane, run.boss_relative_z(boss.charge_z), 0.08, camera)
 	var now: float = run.time
 	var charging: bool = boss.active and boss.attack_warning > 0.0
 	var discharge := _recent_discharge(boss.explosions, now)
@@ -135,7 +135,7 @@ func _foot_ground(point: Vector3, run, camera: Camera3D) -> float:
 	var absolute_z: float = run.road_z - point.z
 	var offset := point.x - Road.road_x(absolute_z)
 	var surface := -0.03
-	if absf(offset) > Road.DRIVABLE_HALF_WIDTH:
+	if absf(offset) > run.drivable_half_width:
 		surface = Biomes.height_at(offset, absolute_z, run)
 	return surface + Biomes.ground_bend(point, camera)
 
@@ -151,7 +151,7 @@ func _render_eyes(run, boss, camera: Camera3D, charge_pose: Transform3D,
 			continue
 		var index := float(i) - 1.5
 		var scan := 0.68 * sin(run.time * 1.33 + i * 0.34) if not reduced_motion else 0.0
-		var relative: float = boss.z - (19.0 + absf(index) * 3.2)
+		var relative: float = run.boss_relative_z(boss.z) - (19.0 + absf(index) * 3.2)
 		var ground := road_pose(run.road_z, boss.lane + index * 0.47 + scan, relative, 0.052, camera)
 		if charging:
 			ground = charge_pose.translated_local(Vector3(index * 1.65, 0.008, 0.73 * sin(i * 2.4)))
@@ -177,7 +177,7 @@ func _render_weapons(run, boss, camera: Camera3D, beam_target: Vector3, charge_p
 		var muzzle := _model.muzzle()
 		_connect(_beam, muzzle, beam_target, 0.10 + pulse * 0.055)
 		_connect(_beam_halo, muzzle, beam_target, Spider.BEAM_RADIUS * (0.90 + 0.20 * pulse))
-		var ground := road_pose(run.road_z, boss.beam_lane, boss.beam_z, 0.20, camera).origin
+		var ground := road_pose(run.road_z, boss.beam_lane, run.boss_relative_z(boss.beam_z), 0.20, camera).origin
 		_impact.position = (beam_target + ground) * 0.5
 		_impact.scale = Vector3(0.48, 1.80, 0.48) * (0.91 + 0.18 * pulse)
 	elif discharging:

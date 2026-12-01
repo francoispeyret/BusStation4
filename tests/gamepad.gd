@@ -2,6 +2,7 @@ extends SceneTree
 ## Parcourt l'arcade avec une manette simulée sur un port secondaire.
 
 const Run := preload("res://arcade/run.gd")
+const CoopSession := preload("res://arcade/coop_session.gd")
 const DEVICE := 3
 const FRAME := 1.0 / 60.0
 
@@ -32,9 +33,9 @@ func _tap(button: JoyButton) -> void:
 		_send(event)
 
 
-func _axis(axis: JoyAxis, value: float) -> void:
+func _axis(axis: JoyAxis, value: float, device := DEVICE) -> void:
 	var event := InputEventJoypadMotion.new()
-	event.device = DEVICE
+	event.device = device
 	event.axis = axis
 	event.axis_value = value
 	_send(event)
@@ -50,6 +51,7 @@ func _key(code: Key) -> void:
 
 func _check_menus(arcade: Node) -> void:
 	var primary: Button = arcade.get_node("%Primary")
+	var coop: Button = arcade.get_node("%Coop")
 	var scores: Button = arcade.get_node("%Scores")
 	var settings_button: Button = arcade.get_node("%Settings")
 	var settings: Control = arcade.get_node("%CabinetOptions/SettingsPanel")
@@ -66,8 +68,16 @@ func _check_menus(arcade: Node) -> void:
 		"La dérive du stick conserve le mode bureau et son focus")
 	_axis(JOY_AXIS_LEFT_Y, 0.0)
 	_tap(JOY_BUTTON_DPAD_DOWN)
-	_check(root.gui_get_focus_owner() == scores, "La croix descend de Départ à Classement")
+	_check(root.gui_get_focus_owner() == coop, "La croix descend de Départ à Mode coop")
 	_check(arcade.gamepad_ui.confirm_glyph() == "A", "La première action allume l’indicateur A")
+	_tap(JOY_BUTTON_A)
+	_check(arcade._coop_menu.visible, "A ouvre les modes coop")
+	_tap(JOY_BUTTON_B)
+	_check(not arcade._coop_menu.visible and root.gui_get_focus_owner() == primary,
+		"B revient à l’accueil depuis les modes coop")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(root.gui_get_focus_owner() == scores, "La croix descend de Mode coop à Classement")
 	_axis(JOY_AXIS_LEFT_Y, 0.8)
 	_check(root.gui_get_focus_owner() == settings_button, "Le stick descend de Classement à Réglages")
 	_axis(JOY_AXIS_LEFT_Y, 0.84)
@@ -194,6 +204,37 @@ func _check_signing(arcade: Node) -> void:
 		"Fermer le classement après la signature revient au bouton Rejouer")
 
 
+func _check_coop_driving(arcade: Node) -> void:
+	arcade._home()
+	arcade._open_coop()
+	arcade._select_coop_mode(CoopSession.GAMEPADS)
+	# Les événements injectés ne créent pas de périphériques SDL.
+	arcade._coop_pads.assign([DEVICE, DEVICE + 1])
+	arcade._update_coop_pads()
+	var session: CoopSession = arcade._coop
+	for player in 2:
+		session.confirm_coach(player)
+		session.set_ready(player, true)
+	if session.race == null:
+		_check(false, "Deux manettes et deux joueurs prêts lancent la course")
+		return
+	var p1: Run = session.race.players[0]
+	var p2: Run = session.race.players[1]
+	var before := Vector2(p1.lane_x, p2.lane_x)
+	_axis(JOY_AXIS_LEFT_X, -0.65)
+	_axis(JOY_AXIS_LEFT_X, 0.65, DEVICE + 1)
+	_axis(JOY_AXIS_TRIGGER_LEFT, 0.75, DEVICE + 1)
+	for frame in 40:
+		arcade._physics_process(FRAME)
+	_check(p1.lane_x < before.x and p2.lane_x > before.y, "Les deux sticks pilotent chacun leur bus")
+	_check(p1.speed == p2.speed and p1.target_speed < Run.INITIAL_TARGET_SPEED,
+		"La gâchette de la seconde manette ralentit les deux bus")
+	_axis(JOY_AXIS_LEFT_X, 0.0)
+	_axis(JOY_AXIS_LEFT_X, 0.0, DEVICE + 1)
+	_axis(JOY_AXIS_TRIGGER_LEFT, 0.0, DEVICE + 1)
+	arcade._home()
+
+
 func _test() -> void:
 	var arcade := preload("res://arcade.tscn").instantiate()
 	var temp := OS.get_temp_dir().path_join("bs4-gamepad-%d" % Time.get_ticks_usec())
@@ -209,6 +250,7 @@ func _test() -> void:
 	await _check_menus(arcade)
 	_check_driving(arcade)
 	await _check_signing(arcade)
+	_check_coop_driving(arcade)
 	arcade.queue_free()
 	await create_timer(0.35).timeout
 	for filename in DirAccess.get_files_at(temp):

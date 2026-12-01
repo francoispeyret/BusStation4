@@ -7,9 +7,12 @@ const Models = preload("res://view/arcade_meshes.res")
 const Audio = preload("res://audio/arcade_audio.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
+const CoopSession := preload("res://arcade/coop_session.gd")
+const CoopMenu := preload("res://ui/coop_menu.gd")
+const CoopInput := preload("res://ui/coop_driver_input.gd")
 const SOUND_ON := preload("res://ui/icons/sound-on.svg")
 const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
-enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED }
+enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU }
 
 const HOME_SUMMARY := "Évite les obstacles, vise les tremplins et garde tes trois cœurs."
 const HOME_ACTION := "Prendre le volant"
@@ -63,16 +66,27 @@ var _active_panel: Control
 var _panel_opener: Button
 var _score_summary := ""
 
+var _coop: CoopSession
+var _coop_menu: CoopMenu
+var _coop_in_catalogue := false
+var _coop_drivers: Array[CoopInput] = []
+var _coop_pads: Array[int] = [-1, -1]
+var _coop_score_queue: Array[int] = []
+var _coop_camera_run: Run
+var _coop_event_frame := {}
+
 func _ready() -> void:
 	get_window().min_size = Vector2i(660, 384)
 	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
 	get_window().focus_exited.connect(_on_focus_lost)
+	Input.joy_connection_changed.connect(_coop_pads_changed)
 	run.event_happened.connect(_on_event)
 	%CabinetOptions.setup($Road, storage_dir)
 	%UpdatePanel.initialize(storage_dir)
 	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
 	%Primary.pressed.connect(_on_primary)
+	%Coop.pressed.connect(_open_coop)
 	%BossDialogue.voice_tick.connect(_play_boss_dialogue_voice)
 	%BossDialogue.confirmed.connect(_continue_boss_dialogue)
 	%EndRun.pressed.connect(_request_finish)
@@ -113,7 +127,7 @@ func _preferences_changed() -> void:
 		return
 	if screen == Screen.HOME:
 		_refresh_garage()
-	elif not _race_coach.is_empty():
+	elif not _coop_active() and not _race_coach.is_empty():
 		$Road.set_coach(_race_coach)
 
 func _refresh_garage() -> void:
@@ -170,6 +184,8 @@ func _next_coach_reveal() -> String:
 	return ""
 
 func _home() -> void:
+	if _coop != null and screen != Screen.HOME:
+		_close_coop()
 	var next_reveal := "" if _garage_reveal else _next_coach_reveal()
 	if not next_reveal.is_empty():
 		_garage_reveal = true
@@ -203,6 +219,11 @@ func _finish_garage_reveal() -> void:
 		%Primary.grab_focus()
 
 func _on_primary() -> void:
+	if _coop_active():
+		if %Primary.disabled:
+			return
+		_coop.request_action("reselect" if screen == Screen.RESULTS else "resume")
+		return
 	if screen == Screen.BENCH_PAUSED:
 		bench_audio.set_suspended(false)
 		benchmark.pause()
@@ -244,9 +265,13 @@ func _show_drive() -> void:
 	_set_panel(null)
 	%Menu.hide()
 	%HUD.show()
-	%DriverControls.set_driving(screen == Screen.DRIVING and run.phase == "driving" and not run.alien_transport_active())
+	%DriverControls.set_driving(not _coop_active() and screen == Screen.DRIVING
+		and run.phase == "driving" and not run.alien_transport_active())
 
 func _pause() -> void:
+	if _coop_active():
+		_coop.request_action("pause")
+		return
 	if screen == Screen.BENCHMARK:
 		screen = Screen.BENCH_PAUSED
 		benchmark.pause()
@@ -263,7 +288,12 @@ func _on_focus_lost() -> void:
 		_pause()
 
 func _input(event: InputEvent) -> void:
+	if screen == Screen.COOP_MENU:
+		return
 	if %Signing.is_visible_in_tree() and gamepad_ui.handle_initials(event, %Initials, %SaveScore):
+		get_viewport().set_input_as_handled()
+		return
+	if _coop_active() and _active_panel == null and _handle_coop_input(event):
 		get_viewport().set_input_as_handled()
 		return
 	if _active_panel != null:
@@ -293,10 +323,17 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _play_boss_dialogue_voice() -> void:
-	if run.boss != null:
-		$Audio.effect("boss_dialogue_voice", run.boss.id)
+	var state := _coop_camera_run if _coop_active() else run
+	if state != null and state.boss != null:
+		$Audio.effect("boss_dialogue_voice", state.boss.id)
 
 func _continue_boss_dialogue() -> void:
+	if _coop_active():
+		for player: int in _coop.local_players():
+			if _coop.race.players[player].phase == "boss_dialogue":
+				_coop.request_action("dialogue", player)
+				break
+		return
 	if screen != Screen.DRIVING or run.phase != "boss_dialogue":
 		return
 	run.continue_boss_dialogue()
@@ -304,6 +341,14 @@ func _continue_boss_dialogue() -> void:
 	_refresh_hud(run, 0.0)
 
 func _physics_process(delta: float) -> void:
+	if _coop_active():
+		var input: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+		if screen == Screen.DRIVING:
+			for player: int in _coop.local_players():
+				var state := _coop.race.players[player]
+				input[player] = _coop_drivers[player].sample(state.phase == "driving")
+		_coop.tick(delta, input)
+		return
 	if screen == Screen.HOME and _active_panel == null:
 		if _garage_reveal and $Road.advance_coach_unlock(delta):
 			_finish_garage_reveal()
@@ -342,7 +387,9 @@ func _process(delta: float) -> void:
 		_open_benchmark()
 
 func _request_finish() -> void:
-	if screen == Screen.BENCH_PAUSED:
+	if _coop_active():
+		_coop.request_action("end")
+	elif screen == Screen.BENCH_PAUSED:
 		_leave_benchmark()
 	elif screen == Screen.PAUSED:
 		run.end_run()
@@ -374,8 +421,10 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Summary.text = summary
 	%Primary.text = action
 	%Updates.visible = screen == Screen.HOME
-	var debug_boss := run.debug_boss_lap > 0
-	%Signing.visible = screen == Screen.RESULTS and not saved and not debug_boss
+	%Coop.visible = screen == Screen.HOME
+	var debug_boss := not _coop_active() and run.debug_boss_lap > 0
+	%Signing.visible = screen == Screen.RESULTS and not saved and not debug_boss \
+		and (not _coop_active() or not _coop_score_queue.is_empty())
 	%BossDebugSelect.visible = screen == Screen.RESULTS and debug_boss
 	%Home.visible = screen == Screen.RESULTS
 	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase not in ["stopping", "crashing", "boss_outro"])
@@ -383,7 +432,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 		%EndRun.text = "Arrêter le test"
 	else:
 		%EndRun.text = "Arrêter le combat" if debug_boss else "Terminer la course"
-	%Benchmark.visible = screen != Screen.BENCH_PAUSED
+	%Benchmark.visible = screen != Screen.BENCH_PAUSED and not _coop_active()
 	%Menu.show()
 	if screen == Screen.HOME:
 		_update_garage_action()
@@ -416,7 +465,7 @@ func _update_gamepad_focus_links() -> void:
 	var garage: Control = %Previous if active and %Fleet.visible and not %Previous.disabled else null
 	var right: Control = %PanelBack if active and _active_panel != null else garage
 	var commands: Control = %Updates if %Primary.disabled else %Primary
-	for control: Control in [%Primary, %Scores, %Settings, %Updates]:
+	for control: Control in [%Primary, %Coop, %Scores, %Settings, %Updates]:
 		control.focus_neighbor_right = control.get_path_to(right) if right else NodePath()
 	%Previous.focus_neighbor_left = %Previous.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_left = %Sound.get_path_to(commands) if garage else NodePath()
@@ -436,15 +485,28 @@ func _on_initials_editing_changed(editing: bool) -> void:
 		%Summary.text = _score_summary
 
 func _save_score() -> void:
-	if saved or screen != Screen.RESULTS or run.debug_boss_lap > 0:
+	if saved or screen != Screen.RESULTS or (not _coop_active() and run.debug_boss_lap > 0):
 		return
-	saved = %CabinetOptions.save_score(%Initials.text, run.score, run.distance)
+	var score_run := run
+	if _coop_active():
+		if _coop_score_queue.is_empty():
+			return
+		score_run = _coop.race.players[_coop_score_queue[0]]
+	saved = %CabinetOptions.save_score(%Initials.text, score_run.score, score_run.distance)
+	if saved and _coop_active():
+		_coop_score_queue.pop_front()
+		if not _coop_score_queue.is_empty():
+			saved = false
+			_prompt_coop_signature()
+			%Initials.grab_focus()
+			return
+		%Initials.placeholder_text = "AAA"
 	if saved:
 		%Signing.hide()
 		_open_scores(%CabinetOptions.feedback, %Primary)
 	else:
 		%Initials.grab_focus()
-		%Summary.text = "%d points · %s" % [run.score, %CabinetOptions.feedback]
+		%Summary.text = "%d points · %s" % [score_run.score, %CabinetOptions.feedback]
 
 func _set_panel(panel: Control, title := "", opener: Button = null, entry: Control = null) -> void:
 	var leaving_update := _active_panel == %UpdatePanel and panel != %UpdatePanel
@@ -503,31 +565,45 @@ func _open_updates() -> void:
 	_set_panel(%UpdatePanel, %Updates.text, %Updates, %UpdatePanel.entry_control())
 
 func _on_event(kind: String, points: int) -> void:
+	_present_event(run, kind, points)
+
+
+func _on_coop_event(kind: String, points: int, player: int) -> void:
+	var state := _coop.race.players[player]
+	var shared: bool = kind.begins_with("boss_") and kind != "boss_player_hit"
+	if shared:
+		if _coop_event_frame.has(kind):
+			return
+		_coop_event_frame[kind] = true
+	_present_event(state, kind, points, "" if shared else "J%d · " % (state.player_index + 1))
+
+
+func _present_event(state: Run, kind: String, points: int, player_prefix := "") -> void:
 	if kind == "dodge":
 		return
-	var boss_id := run.boss.id if run.boss != null else ""
+	var boss_id := state.boss.id if state.boss != null else ""
 	$Audio.effect(kind, boss_id)
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "bus_crash":
 		%Notice.reset_notices()
-	elif kind == "boss_defeated" and run.debug_boss_lap == 0 and BOSS_REWARDS.has(boss_id):
+	elif kind == "boss_defeated" and state.debug_boss_lap == 0 and BOSS_REWARDS.has(boss_id):
 		var reward: Dictionary = BOSS_REWARDS[boss_id]
 		if %CabinetOptions.unlock_coach(reward.coach):
 			caption = "Boss vaincu ! · %s" % reward.unlock_label
-	elif kind == "car_hit" and (run.rocket_remaining > 0.0 or run.rocket_grace > 0.0):
+	elif kind == "car_hit" and (state.rocket_remaining > 0.0 or state.rocket_grace > 0.0):
 		caption = "Accrochage · Cœurs protégés"
 	elif kind == "lap":
-		caption = "Tour %d · %s · %s" % [run.lap, Biomes.NAMES[run.biome], run.period]
+		caption = "Tour %d · %s · %s" % [state.lap, Biomes.NAMES[state.biome], state.period]
 	elif kind == "stop_departed":
-		var passengers := run.stop_passengers(run.served_stop_lap)
+		var passengers := state.stop_passengers(state.served_stop_lap)
 		caption = "1 voyageur à bord" if passengers == 1 else "%d voyageurs à bord" % passengers
-	elif kind == "jump" and run.can_spin:
+	elif kind == "jump" and state.can_spin:
 		caption = "Grand saut !"
 	if caption.is_empty():
 		return
 	if points != 0:
 		caption += " · %s%d pts" % ["+" if points > 0 else "−", absi(points)]
-	%Notice.push_notice(caption, kind)
+	%Notice.push_notice(player_prefix + caption, kind)
 
 func _format_stat(number: int) -> String:
 	var digits := str(number)
@@ -541,10 +617,14 @@ func _refresh_hud(state, dt: float) -> void:
 		if _fps_refresh_in <= 0.0:
 			%FpsCounter.text = "%d FPS" % roundi(Engine.get_frames_per_second())
 			_fps_refresh_in = 1.0
+	var coop := _coop_active()
+	%Score.get_parent().visible = not coop
+	%Status.visible = not coop
+	%CoopHUD.visible = coop
 	%Score.text = _format_stat(state.score)
 	%Distance.text = _format_stat(floori(state.distance))
 	%Tour.text = "TOUR %02d" % state.lap
-	%Combo.visible = screen != Screen.BENCHMARK
+	%Combo.visible = screen != Screen.BENCHMARK and not coop
 	%Combo.set_multiplier(state.combo_hundredths, state.time, %CabinetOptions.reduced_motion)
 	var alien_transport: bool = state.alien_transport_active()
 	var in_saucer: bool = state.alien_ride.get("phase", "") == "carry"
@@ -561,6 +641,17 @@ func _refresh_hud(state, dt: float) -> void:
 		%BossDialogue.advance(dt)
 	else:
 		%BossDialogue.hide()
+	if coop:
+		for player: Run in _coop.race.players:
+			%CoopHUD.show_driver(player.player_index, player, _format_stat(player.score),
+				_driver_status(player), dt, %CabinetOptions.reduced_motion)
+	var status := _driver_status(state)
+	%Effect.text = status
+	%Effect.visible = not status.is_empty() and not (%NoticePanel.visible and %Notice.text == status)
+
+
+func _driver_status(state: Run) -> String:
+	var alien_transport := state.alien_transport_active()
 	var status := ""
 	if screen == Screen.DRIVING and state.phase == "driving" and not alien_transport \
 			and state.hypnosis_distance_remaining > 0.0:
@@ -568,7 +659,12 @@ func _refresh_hud(state, dt: float) -> void:
 	elif screen == Screen.DRIVING and state.can_request_stop():
 		var side := "gauche" if state.stop_side(state.lap) < 0 else "droite"
 		var prompt := "S, ↓ ou B"
-		if not gamepad_ui.confirm_glyph().is_empty():
+		if _coop_active():
+			match _coop.mode:
+				CoopSession.KEYBOARD: prompt = "S ou B" if state.player_index == 0 else "↓ ou Entrée"
+				CoopSession.GAMEPADS: prompt = "LT / L2 ou X / □"
+				_: prompt = "S, ↓, B ou LT / L2"
+		elif not gamepad_ui.confirm_glyph().is_empty():
 			prompt = "L2 ou □" if gamepad_ui.playstation_active() else "LT ou X"
 		status = "Arrêt à %s · %s" % [side, prompt]
 	elif state.phase == "pulling_in":
@@ -602,8 +698,7 @@ func _refresh_hud(state, dt: float) -> void:
 		status = "Bouclier actif"
 	if screen == Screen.DRIVING and state.phase == "driving" and state.spring_ready and not alien_transport:
 		status = MESSAGES.spring if status.is_empty() else "%s · %s" % [status, MESSAGES.spring]
-	%Effect.text = status
-	%Effect.visible = not status.is_empty() and not (%NoticePanel.visible and %Notice.text == status)
+	return status
 
 func _benchmark_label() -> String:
 	return "%s · %d:%02d / 2:00%s" % [Biomes.NAMES[benchmark.run.biome], floori(benchmark.elapsed / 60),
@@ -706,3 +801,267 @@ func _start_boss_debug(boss_lap: int) -> void:
 	run.start_boss_debug(boss_lap, randi())
 	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
 	_enter_drive()
+
+
+func _coop_active() -> bool:
+	return _coop != null and _coop.race != null
+
+
+func _open_coop() -> void:
+	if screen != Screen.HOME:
+		return
+	_set_panel(null)
+	if _active_panel != null:
+		return
+	if _garage_reveal:
+		$Road.cancel_coach_unlock()
+		_garage_reveal = false
+	if _coop == null:
+		_coop = CoopSession.new()
+		add_child(_coop)
+		_coop.lobby_changed.connect(_show_coop_catalogue)
+		_coop.status_changed.connect(_set_coop_status)
+		_coop.race_started.connect(_begin_coop_race)
+		_coop.race_advanced.connect(_render_coop_race)
+		_coop.race_paused.connect(_show_coop_pause)
+		_coop.race_finished.connect(_show_coop_results)
+		_coop.session_lost.connect(_coop_session_lost)
+		_coop_menu = CoopMenu.new()
+		$UI.add_child(_coop_menu)
+		_coop_menu.back_requested.connect(_back_from_coop)
+		_coop_menu.mode_requested.connect(_select_coop_mode)
+		_coop_menu.join_requested.connect(_coop.join)
+		_coop_menu.coach_selected.connect(_coop.select_coach)
+		_coop_menu.coach_confirmed.connect(_coop.confirm_coach)
+		_coop_menu.ready_changed.connect(_coop.set_ready)
+	screen = Screen.COOP_MENU
+	%Menu.hide()
+	$Road.hide()
+	_coop_menu.show_modes()
+
+
+func _back_from_coop() -> void:
+	if _coop.mode.is_empty():
+		_home()
+		return
+	_coop.close()
+	_coop_in_catalogue = false
+	_coop_menu.show_modes()
+
+
+func _close_coop() -> void:
+	_clear_coop_presentation()
+	_coop.close()
+	_coop_menu.hide()
+	_coop_in_catalogue = false
+	_coop_score_queue.clear()
+	%Initials.placeholder_text = "AAA"
+	$Road.show()
+
+
+func _select_coop_mode(mode: String) -> void:
+	_coop_in_catalogue = false
+	_coop.cinematic = not %CabinetOptions.reduced_motion
+	_coop.open(mode, _unlocked_coaches())
+	if mode == CoopSession.JOIN:
+		_coop_menu.show_join()
+	_assign_coop_pads()
+	_update_coop_pads()
+
+
+func _unlocked_coaches() -> Array[String]:
+	var available: Array[String] = []
+	for id: String in Store.COACHES:
+		if %CabinetOptions.is_coach_unlocked(id):
+			available.append(id)
+	return available
+
+
+func _show_coop_catalogue() -> void:
+	if _coop_active() or _coop.players.is_empty():
+		return
+	_clear_coop_presentation()
+	screen = Screen.COOP_MENU
+	$Road.hide()
+	%Menu.hide()
+	if not _coop_in_catalogue:
+		_coop_menu.show_catalogue(_coop.mode, _coop.local_players(), _coop.unlocked, _coop.players, _catalogue_pads())
+		_coop_in_catalogue = true
+	else:
+		_coop_menu.update_catalogue(_coop.unlocked, _coop.players)
+
+
+func _set_coop_status(message: String) -> void:
+	_coop_menu.set_status(message)
+
+
+func _coop_session_lost(message: String) -> void:
+	_clear_coop_presentation()
+	screen = Screen.COOP_MENU
+	$Road.hide()
+	%Menu.hide()
+	_coop_in_catalogue = false
+	_coop_menu.show_join()
+	_set_coop_status(message)
+
+
+func _assign_coop_pads() -> void:
+	var present := Input.get_connected_joypads()
+	for player in 2:
+		if _coop_pads[player] not in present:
+			_coop_pads[player] = -1
+	for player in 2:
+		if _coop_pads[player] >= 0:
+			continue
+		for device: int in present:
+			if device not in _coop_pads:
+				_coop_pads[player] = device
+				break
+
+
+func _catalogue_pads() -> Array:
+	if _coop.mode == CoopSession.GAMEPADS:
+		return _coop_pads.duplicate()
+	if _coop.mode in [CoopSession.HOST, CoopSession.JOIN] and _coop_pads[0] >= 0:
+		return [_coop_pads[0]]
+	return []
+
+
+func _coop_pads_changed(_device: int, _connected: bool) -> void:
+	if _coop != null and not _coop.mode.is_empty():
+		_assign_coop_pads()
+		_update_coop_pads()
+
+
+func _update_coop_pads() -> void:
+	var available := _coop_pads[0] >= 0 and _coop_pads[1] >= 0
+	_coop.set_pads_available(available)
+	if _coop_in_catalogue:
+		_coop_menu.set_gamepads(_catalogue_pads())
+	if _coop.mode == CoopSession.GAMEPADS:
+		if _coop_active():
+			for player in 2:
+				_coop_drivers[player].gamepad = _coop_pads[player]
+			if not available:
+				_coop.request_action("pause")
+				if screen == Screen.PAUSED:
+					%Summary.text = "Reconnecte les deux manettes pour reprendre."
+			%Primary.disabled = not available
+		else:
+			_set_coop_status("" if available else "Connecte deux manettes pour lancer la course.")
+	elif _coop_active() and _coop.mode in [CoopSession.HOST, CoopSession.JOIN]:
+		_coop_drivers[_coop.local_players()[0]].gamepad = _coop_pads[0]
+
+
+func _begin_coop_race() -> void:
+	screen = Screen.DRIVING
+	_reset_run_ui()
+	%Menu.hide()
+	_coop_menu.hide()
+	_coop_in_catalogue = false
+	_coop_drivers = [CoopInput.new(), CoopInput.new()]
+	for player: int in _coop.local_players():
+		var driver := _coop_drivers[player]
+		match _coop.mode:
+			CoopSession.KEYBOARD:
+				driver.keyboard_player = player
+			CoopSession.GAMEPADS:
+				driver.keyboard_player = -2
+				driver.gamepad = _coop_pads[player]
+			_:
+				driver.gamepad = _coop_pads[0]
+	for state: Run in _coop.race.players:
+		state.event_happened.connect(_on_coop_event.bind(state.player_index))
+	$Road.show()
+	$Audio.start_run(_coop.race.camera_run().speed)
+	_show_drive()
+	_render_coop_race(0.0)
+
+
+func _render_coop_race(delta: float) -> void:
+	var state: Run = _coop.race.camera_run()
+	if state != _coop_camera_run:
+		_coop_camera_run = state
+		var partner := 1 - state.player_index
+		$Road.set_coach(_coop.players[state.player_index].coach)
+		$Road.set_partner(_coop.race.players[partner], _coop.players[partner].coach)
+	$Road.render_run(state)
+	$Audio.update_run(state, state.braking, delta)
+	%Notice.advance(delta)
+	_refresh_hud(state, delta)
+	_coop_event_frame.clear()
+
+
+func _show_coop_pause(paused: bool) -> void:
+	for driver in _coop_drivers:
+		driver.reset()
+	$Audio.set_suspended(paused)
+	if paused:
+		screen = Screen.PAUSED
+		_show_menu("Coop en pause", _coop_summary(), "Reprendre")
+		if _coop.mode == CoopSession.GAMEPADS and -1 in _coop_pads:
+			%Primary.disabled = true
+	else:
+		screen = Screen.DRIVING
+		_show_drive()
+		_render_coop_race(0.0)
+
+
+func _show_coop_results() -> void:
+	screen = Screen.RESULTS
+	$Audio.finish_run()
+	_coop_score_queue.assign(_coop.local_players())
+	if _coop.mode != CoopSession.JOIN:
+		_coop.unlocked = _unlocked_coaches()
+	_show_menu("Fin de course", _coop_summary(), "Rejouer en coop")
+	_prompt_coop_signature()
+
+
+func _prompt_coop_signature() -> void:
+	%Initials.clear()
+	%Initials.placeholder_text = "J%d" % (_coop_score_queue[0] + 1)
+	%Initials.accessibility_name = "Initiales du joueur %d" % (_coop_score_queue[0] + 1)
+
+
+func _coop_summary() -> String:
+	var p1 := _coop.race.players[0]
+	var p2 := _coop.race.players[1]
+	return "J1 · %d points · %d m\nJ2 · %d points · %d m" % [
+		p1.score, floori(p1.distance), p2.score, floori(p2.distance)]
+
+
+func _clear_coop_presentation() -> void:
+	if _coop_camera_run != null:
+		$Audio.finish_run()
+		$Road.clear_partner()
+		%HUD.hide()
+		%CoopHUD.hide()
+		%Status.show()
+		%Score.get_parent().show()
+		_coop_camera_run = null
+	_coop_event_frame.clear()
+	_coop_drivers.clear()
+
+
+func _handle_coop_input(event: InputEvent) -> bool:
+	if screen != Screen.DRIVING and screen != Screen.PAUSED:
+		return false
+	for player: int in _coop.local_players():
+		var state := _coop.race.players[player]
+		_coop_drivers[player].observe(event, screen == Screen.DRIVING and state.phase == "driving")
+	if screen == Screen.DRIVING and _coop_camera_run.phase == "boss_dialogue" \
+			and event.is_action_pressed("ui_accept", false, true):
+		if not event is InputEventJoypadButton or _coop_drivers.any(func(driver): return driver.gamepad == event.device):
+			%BossDialogue.request_continue()
+		return true
+	if not event.is_action_pressed("toggle_pause", false, true):
+		return false
+	if event is InputEventKey and event.keycode == KEY_SPACE and screen == Screen.PAUSED:
+		return false
+	if event is InputEventJoypadButton and not _coop_drivers.any(func(driver): return driver.gamepad == event.device):
+		return true
+	if screen == Screen.DRIVING:
+		_coop.request_action("pause")
+	elif not %Primary.disabled:
+		_coop.request_action("resume")
+	return true

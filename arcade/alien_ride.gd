@@ -71,7 +71,7 @@ func advance(run, dt: float) -> void:
 				_landing_z = run.road_z
 				pose.beam = 0.0
 				run.speed = run.target_speed
-				run._traffic.clear_landing_zone()
+				run.world_driver()._traffic.clear_landing_zone(run.boss_relative_z(0.0))
 		"depart":
 			var progress := smoothstep(0.0, DEPART_SECONDS, _elapsed)
 			pose.z = _landing_z + 55.0 * progress - run.road_z

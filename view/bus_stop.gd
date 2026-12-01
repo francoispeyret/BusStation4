@@ -23,7 +23,7 @@ func build(run, lap: int, section_start: int) -> void:
 	_lap = lap
 	_side = run.stop_side(lap)
 	var z := Road.stop_z(lap)
-	position = Vector3(Road.road_x(z) + _side * Road.STOP_LANE * Road.LANE_WIDTH, 0, section_start - z)
+	position = Vector3(Road.road_x(z) + _side * run.stop_lane * Road.LANE_WIDTH, 0, section_start - z)
 	rotation.y = -atan(Road.road_slope(z))
 	if not _bus_letters:
 		_lit_paint = PAINT.duplicate()

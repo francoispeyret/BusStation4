@@ -1,0 +1,175 @@
+extends SceneTree
+
+const Lan := preload("res://arcade/coop_lan.gd")
+const Session := preload("res://arcade/coop_session.gd")
+const STEP := 1.0 / 60.0
+
+var _host_messages: Array[Dictionary] = []
+var _guest_messages: Array[Dictionary] = []
+var _host_disconnects := 0
+var _extra_disconnects := 0
+
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _test() -> void:
+	var host := Lan.new()
+	var guest := Lan.new()
+	var extra := Lan.new()
+	root.add_child(host)
+	root.add_child(guest)
+	root.add_child(extra)
+	host.message_received.connect(_host_messages.append)
+	guest.message_received.connect(_guest_messages.append)
+	host.peer_lost.connect(func(_reason: String) -> void: _host_disconnects += 1)
+	extra.peer_lost.connect(func(_reason: String) -> void: _extra_disconnects += 1)
+	if not _check(host.host(0) == OK, "écoute sur un port libre"):
+		return
+	var port := host.listening_port()
+	if not _check(port > 0 and guest.join(" 127.0.0.1 ", port) == OK, "connexion à l’hôte"):
+		return
+	if not _check(await _until(func() -> bool: return host.connected() and guest.connected()), "échange des versions"):
+		return
+	if not _check(extra.join("127.0.0.1", port) == OK, "tentative d’un troisième joueur"):
+		return
+	if not _check(await _until(func() -> bool: return _extra_disconnects == 1), "refus du troisième joueur"):
+		return
+	if not _check(host.connected() and guest.connected(), "les deux joueurs conservent leur connexion"):
+		return
+
+	var payload := "Équipage ".repeat(900)
+	for i in range(24):
+		if not _check(host.send({"type": "frame", "sequence": i, "packet": payload}), "envoi d’une trame"):
+			return
+	if not _check(guest.send({"type": "input", "axes": [-1.0, 0.125], "brake": true}), "commandes invité vers hôte"):
+		return
+	if not _check(await _until(func() -> bool: return _guest_messages.size() == 24 and _host_messages.size() == 1),
+			"réception bidirectionnelle"):
+		return
+	for i in range(_guest_messages.size()):
+		if not _check(_guest_messages[i]["sequence"] == i and _guest_messages[i]["packet"] == payload,
+				"trames complètes et ordonnées"):
+			return
+	if not _check(_host_messages[0]["axes"] == [-1.0, 0.125] and _host_messages[0]["brake"], "commandes décodées"):
+		return
+	guest.close()
+	if not _check(await _until(func() -> bool: return _host_disconnects == 1), "déconnexion signalée à l’hôte"):
+		return
+	if not _check(not host.connected() and host.listening_port() == port, "hôte de nouveau disponible"):
+		return
+	if not _check(guest.join("127.0.0.1", port) == OK, "reconnexion possible"):
+		return
+	if not _check(await _until(func() -> bool: return host.connected() and guest.connected()), "nouvelle partie connectée"):
+		return
+	host.close()
+	guest.close()
+	if await _test_session():
+		print("Coop LAN : connexion, catalogue hôte, conduite synchronisée, pause, rejouer et reconnexion vérifiés.")
+		quit()
+
+
+func _test_session() -> bool:
+	var host := Session.new()
+	var guest := Session.new()
+	root.add_child(host)
+	root.add_child(guest)
+	host.cinematic = false
+	var garage: Array[String] = ["alpin", "lagon", "ecolier", "nocturne", "imperiale"]
+	host.open(Session.HOST, garage)
+	guest.open(Session.JOIN, [])
+	guest.join("127.0.0.1")
+	if not _check(await _until(func(): return guest.players.size() == 2), "réception du catalogue hôte"):
+		return false
+	if not _check(guest.unlocked == garage, "l’invité utilise les déblocages de l’hôte"):
+		return false
+	host.confirm_coach(0)
+	host.set_ready(0, true)
+	guest.select_coach(1, "alpin")
+	guest.select_coach(1, "belvedere")
+	guest.confirm_coach(1)
+	if not _check(await _until(func(): return guest.players[1].confirmed), "confirmation du choix invité"):
+		return false
+	if not _check(guest.players[1].coach == "lagon" and host.race == null,
+			"le doublon, le bus verrouillé et le départ anticipé sont refusés"):
+		return false
+	guest.set_ready(1, true)
+	if not _check(await _until(func(): return host.race != null and guest.race != null), "départ commun"):
+		return false
+	var neutral: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+	var controls: Array[Vector4] = [Vector4.ZERO, Vector4(-0.65, 0.0, -0.5, 1.0)]
+	var advance: Array[Vector4] = [Vector4.ZERO, Vector4(0.0, 0.0, 0.6, 0.0)]
+	for frame in 130:
+		var input := controls if frame < 60 else advance if frame < 112 else neutral
+		guest.tick(STEP, input)
+		host.tick(STEP, neutral.duplicate())
+		await process_frame
+	guest.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return host.paused and guest.paused), "pause demandée par l’invité"):
+		return false
+	for player in 2:
+		var a := host.race.players[player]
+		var b := guest.race.players[player]
+		if not _check(a.course_seed == b.course_seed and a.road_z == b.road_z and a.lane_x == b.lane_x
+				and a.depth_offset == b.depth_offset and a.speed == b.speed and a.score == b.score and a.health == b.health,
+				"état du joueur %d divergent : %s / %s" % [player + 1,
+					[a.course_seed, a.road_z, a.lane_x, a.depth_offset, a.speed, a.score, a.health],
+					[b.course_seed, b.road_z, b.lane_x, b.depth_offset, b.speed, b.score, b.health]]):
+			return false
+	if not _check(host.race.players[1].steer < 0.0 or host.race.players[1].lane_x < 0.0,
+			"le braquage invité dirige le second bus"):
+		return false
+	if not _check(host.race.players[0].target_speed < 70.0
+			and host.race.players[0].speed == host.race.players[1].speed, "la consigne invitée agit sur les deux bus"):
+		return false
+	var first := host.race.players[0]
+	var second := host.race.players[1]
+	if not _check(first.depth_offset == 0.0 and second.depth_offset > 1.0 and second.road_z > first.road_z
+			and is_equal_approx(first.course_z(), second.course_z()), "le placement invité conserve l’avancement commun"):
+		return false
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not host.paused and not guest.paused), "reprise partagée"):
+		return false
+	host.request_action("pause")
+	host.request_action("end")
+	for frame in 310:
+		host.tick(STEP, neutral.duplicate())
+		guest.tick(STEP, neutral)
+		await process_frame
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return host.finished and guest.finished), "les deux clients atteignent les résultats"):
+		return false
+	guest.request_action("reselect")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return host.race == null and guest.race == null), "rejouer rouvre les deux catalogues"):
+		return false
+	if not _check(not host.players[0].ready and not guest.players[1].ready, "les joueurs doivent se déclarer prêts à nouveau"):
+		return false
+	guest.close()
+	if not _check(await _until(func(): return not host.lan.connected()), "le salon reste disponible après le départ de l’invité"):
+		return false
+	host.close()
+	host.queue_free()
+	guest.queue_free()
+	return true
+
+
+func _until(condition: Callable) -> bool:
+	var deadline := Time.get_ticks_msec() + 3000
+	while not condition.call() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	return condition.call()
+
+
+func _check(condition: bool, label: String) -> bool:
+	if not condition:
+		push_error("Coop LAN : " + label)
+		quit(1)
+	return condition

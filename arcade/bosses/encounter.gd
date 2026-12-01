@@ -47,6 +47,14 @@ func advance(run, _dt: float) -> void:
 	invulnerability = maxf(0.0, _vulnerable_at - run.time)
 
 
+func rebase(delta: float) -> void:
+	z += delta
+	for shot in projectiles:
+		shot.z += delta
+		if shot.has("from_z"):
+			shot.from_z += delta
+
+
 func begin_outro(_run) -> void:
 	pass
 
@@ -88,3 +96,6 @@ func _take_hit(run, recovery_seconds: float) -> void:
 	run._event("boss_hit")
 	if not active:
 		run._event("boss_defeated")
+		var partner = run.teammate()
+		if partner != null:
+			partner._event("boss_defeated")

@@ -3,7 +3,7 @@ extends Control
 
 const PORTRAIT_ASPECT := 1.15
 const PORTRAIT_SCALE := 1.5
-const BOARD_WIDTH := 386.0
+const BOARD_WIDTH := 406.0
 const FOOTER_HEIGHT := 52.0
 const STICK_ICON := preload("res://ui/icons/controls/pad-stick.svg")
 const XBOX_KEYS := [
@@ -51,16 +51,19 @@ func _arrange() -> void:
 		scale = layout_scale
 		_refresh_oversampling()
 	size = menu.size / scale
-	var margin := 24.0 if portrait else 32.0
+	var margin := 24.0 if portrait else 36.0
 	var board_width := size.x if portrait else BOARD_WIDTH
-	var header_end := 60.0 if portrait else 82.0
-	$Board/Header.position = Vector2(margin, 15 if portrait else 39)
+	var header_end := 62.0 if portrait else 88.0
+	$Board/Header.position = Vector2(margin, 16 if portrait else 40)
 	$Board/HeaderLine.position = Vector2(margin, header_end - 1)
 	$Board/HeaderLine.size = Vector2(board_width - 2.0 * margin, 1)
 	center.offset_top = header_end
 	rail.columns = 2 if portrait else 1
 	rail.custom_minimum_size.x = board_width - 2.0 * margin
-	$Board/Center/Rail/Commands/Actions/Space.visible = not portrait
+	var actions := $Board/Center/Rail/Commands/Actions
+	actions.get_node("Space").visible = not portrait
+	actions.add_theme_constant_override("separation", 6 if portrait else 9)
+	rail.add_theme_constant_override("v_separation", 12 if portrait else 16)
 	$Sound.position = Vector2(size.x - margin - $Sound.size.x, 8 if portrait else 22)
 	$Footer/Keys.offset_left = margin
 	$Footer/Keys.add_theme_constant_override("separation", 8 if portrait else 20)
@@ -77,7 +80,7 @@ func _refresh_oversampling() -> void:
 
 func _fit_board() -> void:
 	if portrait:
-		board.size = Vector2(size.x, center.offset_top + rail.get_combined_minimum_size().y + 24)
+		board.size = Vector2(size.x, center.offset_top + rail.get_combined_minimum_size().y + 26)
 		$Board/Edge.position = Vector2(0, board.size.y - 3)
 		$Board/Edge.size = Vector2(board.size.x, 3)
 	else:

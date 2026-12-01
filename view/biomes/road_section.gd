@@ -6,7 +6,6 @@ const Population = preload("res://view/biomes/population.gd")
 const BusStop = preload("res://view/bus_stop.gd")
 const CHUNK := Population.CHUNK
 const BAND_WIDTH := 4.0
-const SIGN_OFFSET := Road.DRIVABLE_HALF_WIDTH + 2.85
 const EDGE_COLOR := Color("#f7db8c")
 const LANE_COLOR := Color("#ffe7b8")
 const RAILS := [[5.46, 6.65, 0.045, "#b5baae"], [6.20, 6.48, 0.08, "#92a7a3"],
@@ -68,7 +67,7 @@ func advance_build(rows := 2) -> bool:
 	var sign_z := Road.z_for_lap(lap)
 	if not sign and lap > 1 and sign_z >= start and sign_z < start + CHUNK:
 		sign = _sign(lap, _course.biome_for_lap(lap))
-		sign.position = Vector3(Road.road_x(sign_z) + SIGN_OFFSET, 0, start - sign_z)
+		sign.position = Vector3(Road.road_x(sign_z) + _course.drivable_half_width + 2.85, 0, start - sign_z)
 		add_child(sign)
 		return false
 	var stop_lap := Terrain.lap_at(start)
@@ -95,7 +94,7 @@ func _append_row(start: int, local: int, run) -> void:
 		var l := _bands[i]
 		var r := _bands[i + 1]
 		var light := clampf(1.0 - 0.28 * (_near[i+1] - _near[i]) / (r - l) + 0.14 * (far[i] - _near[i]) / 4.0, 0.55, 1.3)
-		var color := Terrain.surface(theme, (l + r) * 0.5, z + 2)
+		var color := Terrain.surface(theme, Terrain.base_offset((l + r) * 0.5, run), z + 2)
 		color = Color(color.r * light, color.g * light, color.b * light)
 		_quad(_surface, a + Vector3(l, _near[i] - 0.06, 0), a + Vector3(r, _near[i+1] - 0.06, 0),
 			b + Vector3(r, far[i+1] - 0.06, 0), b + Vector3(l, far[i] - 0.06, 0), color)
@@ -108,10 +107,12 @@ func _append_row(start: int, local: int, run) -> void:
 	else:
 		_road(_surface, a, b, z, z + 4, run)
 	if local % 12 == 0:
-		for x in [-Road.LANE_WIDTH / 2, Road.LANE_WIDTH / 2]:
+		for i in range(1, run.lanes.size()):
+			var x: float = i * Road.LANE_WIDTH - run.road_half_width
 			_strip(_surface, a, a.lerp(b, 3.7 / 4.0), x - 0.08, x + 0.08, 0.015, LANE_COLOR)
 	if theme == "city" and posmod(z, 72) == 28:
-		for i in 10:
+		var extra := floori((run.road_half_width - Road.ROAD_HALF_WIDTH) / 1.03)
+		for i in range(-extra, 10 + extra):
 			var l := -4.94 + i * 1.03
 			_strip(_surface, a, a.lerp(b, 3.45 / 4.0), l, l + 0.62, 0.026, Color("#eee9d8"))
 
@@ -128,24 +129,25 @@ func _height_row(z: float, run) -> PackedFloat64Array:
 	var weight := Terrain.terrain_scale(z, lap, theme, run)
 	var row := PackedFloat64Array()
 	for offset in _bands:
-		row.append(Terrain.height(theme, offset, z) * weight)
+		row.append(Terrain.height(theme, Terrain.base_offset(offset, run), z) * weight)
 	return row
 
 func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var z := (from + to) * 0.5
 	var theme := Terrain.biome_at(z, run)
-	var edge := Road.ROAD_HALF_WIDTH
+	var edge: float = run.road_half_width
+	var drivable_edge: float = run.drivable_half_width
 	var verge := edge + float(Terrain.SHOULDER.get(theme, 0.68))
 	_strip(s, a, b, -verge, verge, -0.015, Terrain.VERGE[theme])
 	_strip(s, a, b, -edge, edge, 0, Terrain.ASPHALT.get(theme, Color("#595564")))
 	for side: float in [-1.0, 1.0]:
 		var x := side * (edge - 0.18)
 		_strip(s, a, b, x - 0.055, x + 0.055, 0.013, EDGE_COLOR)
-		if verge < Road.DRIVABLE_HALF_WIDTH:
-			var outer := side * Road.DRIVABLE_HALF_WIDTH
+		if verge < drivable_edge:
+			var outer := side * drivable_edge
 			_strip(s, a, b, minf(side * verge, outer), maxf(side * verge, outer), -0.030, Terrain.shoulder_color_at(outer, z, run))
 		if theme in ["village", "city"]:
-			x = side * (Road.DRIVABLE_HALF_WIDTH + 0.20)
+			x = side * (drivable_edge + 0.20)
 			_strip(s, a, b, x - 0.11, x + 0.11, 0.01, Color("#e9ddc8"))
 		if theme == "bridge":
 			# Le quai élargit le tablier sur la rive desservie.
@@ -154,8 +156,9 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 			if absf(z - Road.stop_z(lap)) < rail_clearance and side == run.stop_side(lap):
 				continue
 			for rail in RAILS:
-				var u: float = side * (rail[0] + Road.LANE_WIDTH)
-				var v: float = side * (rail[1] + Road.LANE_WIDTH)
+				var widening := edge - Road.ROAD_HALF_WIDTH
+				var u: float = side * (rail[0] + Road.LANE_WIDTH + widening)
+				var v: float = side * (rail[1] + Road.LANE_WIDTH + widening)
 				_strip(s, a, b, minf(u, v), maxf(u, v), rail[2], Color(rail[3]))
 
 func _strip(s: SurfaceTool, a: Vector3, b: Vector3, l: float, r: float, y: float, color: Color) -> void:

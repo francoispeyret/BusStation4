@@ -40,7 +40,7 @@ var _wave := 0
 var _projectile_id := 0
 var _outro_elapsed := 0.0
 var _attack_rng := RandomNumberGenerator.new()
-var _last_hotdog_contact := -INF
+var _last_hotdog_contact: Dictionary[int, float] = {}
 
 
 func _init() -> void:
@@ -137,7 +137,7 @@ func fill_road(run) -> void:
 func collect(kind: String, run) -> void:
 	if not active or entrance_progress < 1.0 or kind != BICYCLE:
 		return
-	_add_projectile("bicycle", run.time, run.lane_x, 2.5, 1.7 + run.jump_height)
+	_add_projectile("bicycle", run.time, run.lane_x, 2.5 - run.boss_relative_z(0.0), 1.7 + run.jump_height)
 	run._event(BICYCLE)
 
 
@@ -204,22 +204,26 @@ func _advance_projectiles(run) -> void:
 			shot.lane = lerpf(shot.from_lane, shot.target_lane, smoothstep(0.0, 0.85, u))
 			shot.z = lerpf(shot.from_z, -5.0, u)
 			shot.height = lerpf(shot.from_height, 0.85, u) + 1.45 * sin(PI * u)
-			if _touches_bus(shot, run):
+			var impacted := []
+			for player in run.contact_drivers():
+				if _touches_bus(shot, player):
+					impacted.append(player)
+			if not impacted.is_empty() or u >= 1.0:
 				projectiles.remove_at(index)
-				if _last_hotdog_contact != shot.launched_at:
-					_last_hotdog_contact = shot.launched_at
-					run._hit_boss_projectile()
-					if run.health == 0.0:
-						return
-			elif u >= 1.0:
-				projectiles.remove_at(index)
+			for player in impacted:
+				if _last_hotdog_contact.get(player.player_index, -INF) != shot.launched_at:
+					_last_hotdog_contact[player.player_index] = shot.launched_at
+					player._hit_boss_projectile()
+			if run.health == 0.0:
+				return
 
 
 func _touches_bus(shot: Dictionary, run) -> bool:
-	if absf(shot.z) > 4.5 or shot.height + 0.30 < run.jump_height:
+	var relative_z: float = run.boss_relative_z(shot.z)
+	if absf(relative_z) > 4.5 or shot.height + 0.30 < run.jump_height:
 		return false
-	var ahead: float = run.road_z + shot.z
+	var ahead: float = run.road_z + relative_z
 	var road_angle := atan(Road.road_slope(ahead))
 	var dx: float = Road.road_x(ahead) - Road.road_x(run.road_z) + (shot.lane - run.lane_x) * Road.LANE_WIDTH
-	return run._touches(dx * cos(road_angle) - shot.z * sin(road_angle),
-		dx * sin(road_angle) + shot.z * cos(road_angle), run.world_heading - road_angle, HOTDOG_HALF_WIDTH, 0.46)
+	return run._touches(dx * cos(road_angle) - relative_z * sin(road_angle),
+		dx * sin(road_angle) + relative_z * cos(road_angle), run.world_heading - road_angle, HOTDOG_HALF_WIDTH, 0.46)

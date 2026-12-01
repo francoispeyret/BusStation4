@@ -36,7 +36,11 @@ static func terrain_scale(z: float, lap: int, biome: String, run) -> float:
 static func height_at(offset: float, z: float, run) -> float:
 	var lap := lap_at(z)
 	var biome: String = run.biome_for_lap(lap)
-	return height(biome, offset, z) * terrain_scale(z, lap, biome, run)
+	return height(biome, base_offset(offset, run), z) * terrain_scale(z, lap, biome, run)
+
+static func base_offset(offset: float, run) -> float:
+	var extra: float = run.road_half_width - Road.ROAD_HALF_WIDTH
+	return signf(offset) * maxf(0.0, absf(offset) - extra)
 
 static func basin(offset: float, z: float, period: float, center_z: float, shore: float, rx: float, rz: float) -> float:
 	var cycle := floori((z - center_z) / period + 0.5)
@@ -110,10 +114,11 @@ static func surface(biome: String, x: float, z: float) -> Color:
 
 static func shoulder_color_at(offset: float, z: float, run) -> Color:
 	var biome := biome_at(z, run)
-	var verge := Road.ROAD_HALF_WIDTH + float(SHOULDER.get(biome, 0.68))
+	var verge: float = run.road_half_width + float(SHOULDER.get(biome, 0.68))
 	if absf(offset) <= verge:
 		return VERGE[biome]
-	return surface(biome, signf(offset) * (verge + Road.DRIVABLE_HALF_WIDTH) * 0.5, floorf(z / 4) * 4 + 2)
+	return surface(biome, base_offset(signf(offset) * (verge + run.drivable_half_width) * 0.5, run),
+		floorf(z / 4) * 4 + 2)
 
 static func skyline_scale(z: float, run) -> float:
 	var lap := lap_at(z)
