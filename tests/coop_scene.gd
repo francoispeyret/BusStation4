@@ -79,9 +79,9 @@ func _verify() -> void:
 	for frame in 12:
 		await physics_frame
 	_key(KEY_D, false)
-	_check(p2.lane_x > touching.y and p1.lane_x < p2.lane_x
+	_check((p2.lane_x - touching.y) * Run.LANE_WIDTH > 0.30 and p1.lane_x < p2.lane_x
 		and p1.health == Run.MAX_HEALTH and p2.health == Run.MAX_HEALTH,
-		"Le joueur qui continue à pousser déplace son équipier sans lui retirer de cœur.")
+		"Le braquage maintenu pousse visiblement le bus partenaire sans lui retirer de cœur.")
 	var partner_lane := p2.lane_x
 	_key(KEY_RIGHT, true)
 	_key(KEY_UP, true)

@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_check_manual_steering()
 	_check_depth_placement()
 	_check_coach_contacts()
+	_check_sustained_side_push()
 	_check_shared_controls()
 	_check_stop_respawn()
 	_check_shared_boss()
@@ -212,6 +213,49 @@ func _prepare_contact_case(coop: CoopRun, first_lane: float, second_lane: float)
 	first._traffic._next_spawn = 550.0
 	_place(first, 10.0, first_lane)
 	_place(coop.players[1], 10.0, second_lane)
+
+
+func _check_sustained_side_push() -> void:
+	const STEP := 1.0 / 60.0
+	var half_gap := Run.BUS_HALF_WIDTH / Road.LANE_WIDTH
+	for player_index in 2:
+		for direction: float in [-1.0, 1.0]:
+			for pressure: float in [0.35, 1.0]:
+				var coop := CoopRun.new()
+				var pusher := coop.players[player_index]
+				var receiver := coop.players[1 - player_index]
+				var initial_lane := (half_gap + 0.10) * direction
+				var first_lane := -initial_lane if player_index == 0 else initial_lane
+				_prepare_contact_case(coop, first_lane, -first_lane)
+				var commands := NEUTRAL.duplicate()
+				commands[player_index].x = pressure * direction
+				var contact := false
+				for tick in 90:
+					coop.step(STEP, commands)
+					contact = not coop.camera_run().impacts.is_empty()
+					if contact:
+						break
+				var label := "J%d vers %s à %.0f %%" % [player_index + 1,
+					"la droite" if direction > 0 else "la gauche", 100.0 * pressure]
+				_check(contact, "%s atteint le bus partenaire en braquant." % label)
+				if not contact:
+					continue
+				var first_mark := receiver.lane_x
+				for tick in 30:
+					coop.step(STEP, commands)
+				var second_mark := receiver.lane_x
+				for tick in 30:
+					coop.step(STEP, commands)
+				var distance_pushed := (receiver.lane_x - first_mark) * direction * Road.LANE_WIDTH
+				var second_half := (receiver.lane_x - second_mark) * direction * Road.LANE_WIDTH
+				var minimum_displacement := 0.6 if pressure < 1.0 else 1.4
+				_check(distance_pushed > minimum_displacement and second_half > 0.25 * minimum_displacement,
+					"%s continue de pousser le bus partenaire après le contact (%.2f m en une seconde)."
+					% [label, distance_pushed])
+				_check((receiver.lane_x - pusher.lane_x) * direction >= 2.0 * half_gap - 0.001
+					and pusher.health == Run.MAX_HEALTH and receiver.health == Run.MAX_HEALTH
+					and is_equal_approx(pusher.course_z(), receiver.course_z()),
+					"%s pousse sans chevauchement ni dégât en gardant la progression commune." % label)
 
 
 func _check_shared_controls() -> void:

@@ -5,6 +5,7 @@ const CONTACT_EPSILON := 0.00005
 const RELEASE_GAP := 0.26
 const IMPACT_SPEED := 5.4
 const IMPACT_PLACEMENT := 0.20
+const STEERING_PUSH_SPEED := 4.0
 const BUMP_SECONDS := 0.32
 const SPARK_INTERVAL := 0.16
 const SOUND_INTERVAL := 0.14
@@ -70,14 +71,21 @@ func resolve(first, second, first_motion: Vector2, second_motion: Vector2,
 	var first_pressure := first_input[axis] * direction
 	var second_pressure := -second_input[axis] * direction
 	var opposed := first_pressure > 0.0 and second_pressure > 0.0
+	var pressing_side := axis == 0 and (first_pressure > 0.0 or second_pressure > 0.0)
 	var advantage := first_pressure - second_pressure
 	var tied := opposed and absf(advantage) <= PRESSURE_EPSILON
+	var impact_speed := maxf(0.0, closure) / dt
 	var translation := 0.5 * (first_travel + second_travel)
 	if opposed:
 		translation = 0.0 if tied else 0.75 * first.PLACEMENT_SPEED * dt * advantage * direction
+	elif pressing_side and impact_speed < IMPACT_SPEED:
+		# Le braquage continue de pousser lorsque le contact aligne les carrosseries.
+		var pressure := maxf(first_pressure, 0.0) - maxf(second_pressure, 0.0)
+		var push := STEERING_PUSH_SPEED * dt * pressure * direction
+		if absf(push) > absf(translation):
+			translation = push
 
 	var new_contact := _axis != axis or _direction != direction
-	var impact_speed := maxf(0.0, closure) / dt
 	var strong := impact_speed >= IMPACT_SPEED and not tied
 	var strong_onset := strong and (new_contact or not _hard_contact)
 	if new_contact:
@@ -107,7 +115,7 @@ func resolve(first, second, first_motion: Vector2, second_motion: Vector2,
 		else:
 			first_end[axis] = clampf(first_end[axis] + shove, first_min, first_limit[axis])
 
-	var pressing := closure > CONTACT_EPSILON or opposed
+	var pressing := closure > CONTACT_EPSILON or opposed or pressing_side
 	var pressure_onset := pressing and (new_contact or not _pressing)
 	_pressing = pressing
 	var spark: bool = pressing and (pressure_onset or strong_onset or first.time >= _next_sparks)
