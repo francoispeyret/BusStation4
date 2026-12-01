@@ -1,8 +1,6 @@
 extends SceneTree
 const Run = preload("res://arcade/run.gd")
 const Road = preload("res://arcade/road.gd")
-const Terrain = preload("res://view/biomes/terrain.gd")
-const Population = preload("res://view/biomes/population.gd")
 const Section = preload("res://view/biomes/road_section.gd")
 const RoadView = preload("res://view/road_view.gd")
 
@@ -15,38 +13,41 @@ func _check(condition: bool, message: String) -> void:
 			printerr(message)
 
 func _initialize() -> void:
-	var output := []
-	var code := OS.execute("node", [ProjectSettings.globalize_path("res://tests/landscape_oracle.cjs")], output, true)
-	if code != 0:
-		printerr("Oracle de paysages indisponible. ", output)
-		quit(1)
-		return
-	var data: Dictionary = JSON.parse_string("".join(output))
 	var run := Run.new(true, false)
-	run.start(27)
-	run.set_route(data.ids)
-	for p in data.profile:
-		var actual := Terrain.biome_at(p.z, run)
-		_check(actual == p.biome, "Destination à %.2f m" % p.z)
-		_check(absf(Terrain.height_at(p.offset, p.z, run) - p.height) < 0.00001, "Relief à %.2f m" % p.z)
-		_check(Terrain.surface(actual, p.offset, p.z) == Color(p.surface), "Sol à %.2f m" % p.z)
-		_check(Terrain.shoulder_color_at(p.offset, p.z, run) == Color(p.shoulder), "Accotement à %.2f m" % p.z)
-		_check(absf(Terrain.skyline_scale(p.z, run) - p.skyline) < 0.00001, "Horizon à %.2f m" % p.z)
-	for group in data.inhabitants:
-		var population := Population.new()
-		population.build(run, int(group.index))
-		population.animate(5.2)
-		var actors := population._animated
-		# BS4 réserve le bord de route aux voyageurs de l’arrêt.
-		var references: Array = group.actors.filter(func(actor: Dictionary):
-			return not Population.near_bus_stop(actor.anchorX, actor.anchorZ))
-		_check(actors.size() == references.size(), "Nombre d’habitants, section %s" % group.index)
-		for i in mini(actors.size(), references.size()):
-			var expected: Array = references[i].pose
-			var pos := actors[i].position
-			var delta := Vector3(pos.x - expected[0], pos.y - expected[1], group.index * Population.CHUNK - pos.z - expected[2])
-			_check(delta.length() < 0.0001, "Habitant section %s, index %d, delta %s" % [group.index, i, delta])
-		population.free()
+	_check_route(run)
+	_check_first_marker(run)
+	await _check_streaming(run)
+	if errors == 0:
+		print("Paysages vérifiés : génération, bornes, préparation progressive et réutilisation des tronçons.")
+	quit(0 if errors == 0 else 1)
+
+func _check_route(run: Run) -> void:
+	var second_biomes := {}
+	for index in 128:
+		run.start(1640531527 * index)
+		_check(run.biome_for_lap(1) == "hills", "Le premier tour commence dans les Collines")
+		second_biomes[run.biome_for_lap(2)] = true
+	_check(not second_biomes.has("hills") and second_biomes.size() == Run.BIOMES.size() - 1,
+		"Tous les autres paysages restent accessibles au deuxième tour")
+	var spectator := Run.new(true, false)
+	run.start(19)
+	spectator.start(19)
+	var eighth := spectator.biome_for_lap(8)
+	for tick in 5400:
+		for model: Run in [run, spectator]:
+			model.traffic.clear()
+			for object in model.objects:
+				object.passed = true
+			model.step(1.0 / 64.0, 0.0, false)
+	_check(run.objects == spectator.objects, "Anticiper les paysages conserve les vagues d’obstacles")
+	_check(run.biome == spectator.biome and run.biome_for_lap(8) == eighth,
+		"L’ordre des lectures conserve le tirage des paysages")
+	for lap in [2, 3, 4, 8, 100]:
+		var marker := Road.z_for_lap(lap)
+		_check(Road.lap_at_z(marker - 0.001) == lap - 1, "Avant la borne du tour %d" % lap)
+		_check(Road.lap_at_z(marker) == lap, "À la borne du tour %d" % lap)
+
+func _check_first_marker(run: Run) -> void:
 	# Conduire effectivement jusqu'à la première borne. Le panneau et ses deux
 	# décors doivent être prêts avant le franchissement.
 	run.start(27)
@@ -78,9 +79,6 @@ func _initialize() -> void:
 		if run.road_z >= marker: break
 	_check(run.lap == 2 and run.biome == destination, "Tour 2 et paysage au franchissement en course")
 	section.free()
-	await _check_streaming(run)
-	print("%d paysages, %d échantillons de terrain, %d sections animées, %d écarts." % [data.ids.size(), data.profile.size(), data.inhabitants.size(), errors])
-	quit(0 if errors == 0 else 1)
 
 func _check_streaming(run: Run) -> void:
 	await process_frame

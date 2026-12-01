@@ -78,36 +78,17 @@ Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le 
 | `driver_ui.gd` | Clavier, glissement, multitouch, priorité du HUD et file de notifications. |
 | `cabinet_options.gd` | Réglages graphiques et sonores, relecture, classement, fichier illisible et stockage indisponible. |
 | `effects_audio.gd` | Matériaux recevant l’ombre du bus, impacts, projections, propulsion, synthèse et arrêt audio. |
+| `landscapes.gd` | Génération déterministe, bornes de tour, préparation du décor à 300 km/h et 30 images/s et réutilisation des tronçons du garage. |
 | `benchmark.gd` | Étapes, fusée de nuit et statistiques d’images hors pause. |
 | `bus_stops.gd` | Demande d’arrêt au clavier, manœuvre automatique, embarquement, sons et bonus. |
 | `traffic.gd` | Circulation dans les deux sens, changements de voie, phares, projection des voitures, perte de cœur, protection fusée et vol plané de fin de course. |
 | `boss_encounter.gd` | Entrée, prolongation du biome, objets de route, impacts, invulnérabilité, tirs, esquive et crash de victoire. |
 
-**Comparaison avec BS3.** Les deux oracles JavaScript exécutent le jeu web de référence avec Node.js disponible sous le nom `node` dans le `PATH`. Ils attendent cette disposition sur disque, avec les répertoires BS3 au même niveau que le projet Godot.
-
-```text
-dossier-de-travail/
-├── bus-station-4/    # ce projet, avec ses propres tests Godot
-├── dist/             # distribution web BS3, dont index.html et les fabriques JS
-└── tests/            # tests BS3, dont start-race.cjs et game-runtime.cjs
-```
-
-Si les deux jeux sont dans des dossiers séparés, placer une copie temporaire du projet Godot à côté de deux liens nommés `dist` et `tests` pointant vers les répertoires correspondants de BS3. Dans l’arborescence locale, leurs sources se trouvent sous `../../BusStation3/bus-station-3/` depuis ce projet. Exécuter les commandes dans la copie après l’import.
-
-```sh
-"$GODOT_BIN" --headless --script res://tests/parity.gd
-"$GODOT_BIN" --headless --script res://tests/landscapes.gd
-```
-
-`parity.gd` compare l’état **et la suite des événements** avec BS3 sur sept scénarios et 78 points de contrôle. L’oracle adapte les collisions, le régulateur de vitesse et les récompenses de BS3 aux règles de BS4 dans la simulation JavaScript de référence. Son pas de 1/64 s est représentable exactement dans les deux moteurs. `landscapes.gd` compare 576 échantillons de terrain et 36 sections animées, puis vérifie le franchissement de la première borne et la préparation du décor à 300 km/h et 30 images/s.
-
-Pour expliquer un écart, partir du premier champ ou événement signalé. Dans le `dist/` de BS3, les références de conduite sont `drive.js`, `bus-handling.js` et `bus-boost.js`. Pour le terrain et les habitants, consulter `biomes/route.js` et la définition du paysage concerné. Les fabriques de la flotte d’origine se trouvent dans `bus-models.js`.
-
 **Test graphique.** Lancer `"$GODOT_BIN" --script res://tests/shadow_grain.gd` avec une fenêtre et un GPU. Il compare les pixels d’images successives à 1× et 2× et exige que le bitume éclairé reste stable. Pour examiner une saccade, mesurer aussi le premier panneau et la première propulsion sur le moteur Compatibility.
 
 ## Régénérer les maillages et exporter
 
-Régénérer la bibliothèque concernée lorsque ses fabriques changent. Depuis la disposition BS3 ci-dessus, les convertisseurs Node appellent Godot via `GODOT_BIN` et écrivent directement dans la destination indiquée. Pour la flotte, `BS3_DIST` permet aussi d’indiquer le chemin du dossier `dist/` de BS3.
+Régénérer la bibliothèque concernée lorsque ses fabriques changent. Pour cette opération, placer le dossier `dist/` de Bus Station 3 à côté du projet Godot. Le convertisseur d’accessoires utilise aussi le dossier `tests/` de Bus Station 3 au même niveau. Pour la flotte, la variable `BS3_DIST` permet d’indiquer directement le chemin du dossier `dist/`. Les convertisseurs Node appellent Godot via `GODOT_BIN` et écrivent les ressources aux emplacements ci-dessous.
 
 | Commande | Ressource produite |
 | --- | --- |
