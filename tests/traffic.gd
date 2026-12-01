@@ -267,21 +267,29 @@ func _test_all_traffic_contacts() -> void:
 
 
 func _test_placement() -> void:
-	for input: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2(1.0, 1.0)]:
+	for input: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2(1.0, 1.0)]:
 		var run := Run.new()
 		run.start(27)
+		var start_heading := run.world_heading
 		run.step(0.2, input.x, false, input.y)
-		var displacement := Vector2(run.lane_x * Run.LANE_WIDTH, Run.Road.metres_at_z(run.road_z) - run.distance)
-		var expected := input.limit_length() * Run.PLACEMENT_SPEED * 0.2
-		_check(displacement.is_equal_approx(expected) and is_equal_approx(run.depth_offset, expected.y),
-			"Le placement %s utilise la même vitesse maximale sur tous les axes" % input)
+		var expected_depth := input.limit_length().y * Run.PLACEMENT_SPEED * 0.2
+		var actual_depth := Run.Road.metres_at_z(run.road_z) - run.distance
+		_check(is_equal_approx(actual_depth, expected_depth) and is_equal_approx(run.depth_offset, expected_depth),
+			"Le placement en profondeur respecte la commande %s" % input)
 		_check(is_equal_approx(Run.Road.metres_at_z(run.course_z()), run.distance),
 			"La progression suit la distance de conduite après un déplacement dans la zone")
+		if input.x != 0.0:
+			_check((run.world_heading - start_heading) * input.x > 0.0 and run.lane_x * input.x > 0.0,
+				"Le braquage %s change le cap et la trajectoire dans le sens demandé" % input)
 
 	var stopped := Run.new()
 	stopped.start(27)
 	stopped.speed = 0.0
 	stopped.target_speed = 0.0
+	var stopped_heading := stopped.world_heading
+	stopped.step(0.2, 1.0, false)
+	_check(stopped.steer > 0.0 and stopped.lane_x == 0.0 and stopped.road_z == 0.0
+		and stopped.world_heading == stopped_heading, "Le bus immobile braque ses roues sur place")
 	var cone := {"id": -1, "type": "cone", "lane": 0.0, "z": 6.0, "passed": false}
 	stopped.objects.append(cone)
 	var car := stopped._traffic.add_vehicle("car", 1, 1.0, 12.0)
@@ -308,11 +316,32 @@ func _test_placement() -> void:
 	for frame in 7:
 		stopped.step(0.2, 0.0, false, 1.0)
 	_check(hazard.z < -4.5 and not hazard.passed, "Un obstacle derrière le bus reste accessible en reculant")
-	for frame in 2:
-		stopped.step(0.2, 1.0, false)
+	stopped.lane_x = hazard.lane
 	for frame in 3:
 		stopped.step(0.2, 0.0, false, -1.0)
 	_check(hazard.passed and stopped.health == 2.75, "Le bus peut heurter un obstacle en revenant vers la caméra")
+
+
+func _test_manual_steering() -> void:
+	var run := Run.new()
+	run.start(27)
+	var initial_heading := run.world_heading
+	var initial_x := Run.road_x(run.road_z)
+	_step_on_clear_road(run, 120)
+	var straight_x := initial_x + run.road_z * tan(initial_heading)
+	var actual_x := Run.road_x(run.road_z) + run.lane_x * Run.LANE_WIDTH
+	_check(is_equal_approx(run.world_heading, initial_heading) and is_equal_approx(actual_x, straight_x)
+		and run.lane_x > 0.3, "Sans commande le bus garde sa trajectoire et quitte le centre dans le virage")
+
+	run.start(27)
+	for frame in 18:
+		run.step(FRAME, 0.4, false)
+	_step_on_clear_road(run, 60)
+	var turned_heading := run.world_heading
+	_step_on_clear_road(run, 12)
+	_check(turned_heading > initial_heading + 0.02 and run.steer == 0.0
+		and is_equal_approx(run.world_heading, turned_heading),
+		"Relâcher la direction recentre les roues et conserve le cap acquis par le braquage")
 
 
 func _test_cruise_speed() -> void:
@@ -561,6 +590,7 @@ func _test() -> void:
 	_test_all_road_hazards()
 	_test_all_traffic_contacts()
 	_test_placement()
+	_test_manual_steering()
 	_test_cruise_speed()
 	_test_powered_speed()
 	var slow := _car_impact(30.0, 1, false, false)

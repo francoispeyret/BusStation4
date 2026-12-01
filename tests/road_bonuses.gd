@@ -203,26 +203,31 @@ func _test_coop_ghost_contact() -> void:
 		second.lane_x = 0.36
 		_place(first, "ghost", 0.1, ghost.lane_x)
 		race.step(FRAME, NEUTRAL)
-		var inputs: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
-		inputs[ghost_index].x = 1.0 if ghost_index == 0 else -1.0
-		var other_lane := other.lane_x
-		for tick in 20:
-			race.step(FRAME, inputs)
-		_check(absf(ghost.lane_x - other_lane) < 0.05 and is_equal_approx(other.lane_x, other_lane)
+		var direction := 1.0 if ghost_index == 0 else -1.0
+		ghost.world_heading += 0.32 * direction
+		for tick in 45:
+			if (ghost.lane_x - other.lane_x) * direction >= 0.0:
+				break
+			race.step(FRAME, NEUTRAL)
+		_check((ghost.lane_x - other.lane_x) * direction >= 0.0 and absf(ghost.lane_x - other.lane_x) < 0.09
 			and first.impacts.all(func(impact: Dictionary): return impact.type != "coop_bump"),
 			"J%d traverse le bus partenaire sous l’effet du fantôme, sans étincelles" % (ghost_index + 1))
 		ghost.bonus_remaining = 0.1
 		race.step(FRAME, NEUTRAL)
-		race.step(FRAME, NEUTRAL)
-		_check(ghost.active_bonus.is_empty() and absf(ghost.lane_x - other_lane) < 0.05
-			and is_equal_approx(other.lane_x, other_lane), "Le fantôme peut expirer pendant le chevauchement sans éjection")
-		for tick in 22:
-			race.step(FRAME, inputs)
-		inputs[ghost_index].x *= -1.0
-		for tick in 13:
-			race.step(FRAME, inputs)
-		_check(not is_equal_approx(other.lane_x, other_lane)
-			and first.impacts.any(func(impact: Dictionary): return impact.type == "coop_bump"),
+		_check(ghost.active_bonus.is_empty() and absf(ghost.lane_x - other.lane_x) < 0.18,
+			"Le fantôme peut expirer pendant le chevauchement sans éjection")
+		for tick in 45:
+			race.step(FRAME, NEUTRAL)
+			if (ghost.lane_x - other.lane_x) * direction > 0.75:
+				break
+		ghost.world_heading = atan(Run.road_slope(ghost.road_z)) - 0.42 * direction
+		var hit := false
+		for tick in 45:
+			race.step(FRAME, NEUTRAL)
+			hit = first.impacts.any(func(impact: Dictionary): return impact.type == "coop_bump")
+			if hit:
+				break
+		_check(hit and ghost.health == Run.MAX_HEALTH and other.health == Run.MAX_HEALTH,
 			"La poussée et les étincelles reviennent au contact suivant")
 
 

@@ -10,6 +10,7 @@ var _failures := 0
 
 func _initialize() -> void:
 	_check_shared_road()
+	_check_manual_steering()
 	_check_depth_placement()
 	_check_coach_contacts()
 	_check_shared_controls()
@@ -17,7 +18,7 @@ func _initialize() -> void:
 	_check_shared_boss()
 	_check_reproducibility()
 	if _failures == 0:
-		print("Coop arcade : chaussée, placement, allure, contacts, retour au quai et boss partagés.")
+		print("Coop arcade : cap manuel, placement, allure, contacts, retour au quai et boss partagés.")
 	quit(_failures)
 
 
@@ -71,6 +72,36 @@ func _check_shared_road() -> void:
 		"Le changement de pilote du monde conserve la position absolue des obstacles.")
 
 
+func _check_manual_steering() -> void:
+	const STEP := 1.0 / 60.0
+	var coop := CoopRun.new()
+	coop.start(121)
+	var first := coop.players[0]
+	var second := coop.players[1]
+	first.objects.clear()
+	first._traffic.vehicles.clear()
+	first._next_wave = INF
+	first._traffic._next_spawn = INF
+	_place(first, 45.0, -1.0)
+	_place(second, 45.0, 1.0)
+	var cap := first.world_heading
+	for tick in 60:
+		coop.step(STEP, NEUTRAL)
+	_check(is_equal_approx(first.world_heading, cap) and is_equal_approx(second.world_heading, cap)
+		and first.heading > 0.06 and second.heading > 0.06,
+		"Les deux bus gardent leur cap dans une courbe sans braquage.")
+	_check(first.lane_x > -0.85 and second.lane_x > 1.15
+		and is_equal_approx(second.lane_x - first.lane_x, 2.0),
+		"La route se décale sous les deux bus qui roulent en ligne droite.")
+	_check(is_equal_approx(first.course_z(), second.course_z()) and first.speed == second.speed,
+		"La direction manuelle conserve la progression commune.")
+	var commands: Array[Vector4] = [Vector4.ZERO, Vector4(0.35, 0.0, 0.0, 0.0)]
+	for tick in 18:
+		coop.step(STEP, commands)
+	_check(is_equal_approx(first.world_heading, cap) and second.world_heading > cap + 0.025,
+		"Le joueur 2 change son cap sans tourner le bus du joueur 1.")
+
+
 func _check_depth_placement() -> void:
 	var coop := CoopRun.new()
 	coop.start(121)
@@ -106,6 +137,7 @@ func _check_coach_contacts() -> void:
 	var events: Array[String] = []
 	first.event_happened.connect(func(kind: String, _points: int): events.append(kind))
 	_prepare_contact_case(coop, -half_gap, half_gap)
+	first.world_heading += 0.06
 	coop.step(STEP, [Vector4(0.25, 0.0, 0.0, 0.0), Vector4.ZERO])
 	var gentle_push := second.lane_x - half_gap
 	_check(gentle_push > 0.0 and first.lane_x > -half_gap and events == ["coop_bus_contact"],
@@ -113,6 +145,7 @@ func _check_coach_contacts() -> void:
 
 	events.clear()
 	_prepare_contact_case(coop, -half_gap, half_gap)
+	first.world_heading += 0.40
 	coop.step(STEP, [Vector4(1.0, 0.0, 0.0, 0.0), Vector4.ZERO])
 	_check(second.lane_x - half_gap > 4.0 * gentle_push and second.lane_x - first.lane_x > 2.0 * half_gap
 		and events == ["coop_bus_impact"],
@@ -163,9 +196,11 @@ func _check_coach_contacts() -> void:
 		"Un contact en profondeur ne modifie ni la consigne ni l’avancement commun.")
 
 	_prepare_contact_case(coop, -half_gap, half_gap)
+	first.world_heading += 0.40
 	first.jump_height = 2.0
 	coop.step(STEP, [Vector4(1.0, 0.0, 0.0, 0.0), Vector4.ZERO])
-	_check(is_equal_approx(second.lane_x, half_gap) and first.impacts.is_empty(),
+	_check(first.lane_x > -half_gap + 0.025 and absf(second.lane_x - half_gap) < 0.001
+		and first.impacts.is_empty(),
 		"Un saut sépare les deux carrosseries en hauteur.")
 
 

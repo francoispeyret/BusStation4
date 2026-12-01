@@ -410,8 +410,8 @@ func _test_shoulder_combo() -> void:
 	_run.combo_hundredths = 120
 	_run._shoulder_metres = 9.9
 	_run.lane_x = 1.1
-	_run.steer = 0.4
-	_run.step(FRAME, 0.4, false)
+	_run.world_heading = atan(Run.road_slope(_run.road_z)) + 0.22
+	_run.step(FRAME, 0.0, false)
 	_check(_run.shoulder_contact > 0.0 and _run.shoulder_contact < 0.25
 		and _run.rear_wheels.all(func(wheel: Dictionary) -> bool: return wheel.contact == 0.0)
 		and _run.combo_hundredths == 110, "Un seul pneu avant qui mord sur l’accotement suffit")

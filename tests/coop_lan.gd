@@ -97,6 +97,13 @@ func _test_session() -> bool:
 	guest.set_ready(1, true)
 	if not _check(await _until(func(): return host.race != null and guest.race != null), "départ commun"):
 		return false
+	var contacts: Array[Array] = [[], []]
+	for peer_index in 2:
+		var peer := host if peer_index == 0 else guest
+		var events := contacts[peer_index]
+		peer.race.players[0].event_happened.connect(func(kind: String, _points: int) -> void:
+			if kind.begins_with("coop_bus_"):
+				events.append(kind))
 	var neutral: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 	var controls: Array[Vector4] = [Vector4.ZERO, Vector4(-0.8, 0.0, -0.5, 1.0)]
 	var advance: Array[Vector4] = [Vector4.ZERO, Vector4(0.0, 0.0, 0.6, 0.0)]
@@ -114,10 +121,11 @@ func _test_session() -> bool:
 		var a := host.race.players[player]
 		var b := guest.race.players[player]
 		if not _check(a.course_seed == b.course_seed and a.road_z == b.road_z and a.lane_x == b.lane_x
-				and a.depth_offset == b.depth_offset and a.speed == b.speed and a.score == b.score and a.health == b.health,
+				and a.depth_offset == b.depth_offset and a.world_heading == b.world_heading
+				and a.speed == b.speed and a.score == b.score and a.health == b.health,
 				"état du joueur %d divergent : %s / %s" % [player + 1,
-					[a.course_seed, a.road_z, a.lane_x, a.depth_offset, a.speed, a.score, a.health],
-					[b.course_seed, b.road_z, b.lane_x, b.depth_offset, b.speed, b.score, b.health]]):
+					[a.course_seed, a.road_z, a.lane_x, a.depth_offset, a.world_heading, a.speed, a.score, a.health],
+					[b.course_seed, b.road_z, b.lane_x, b.depth_offset, b.world_heading, b.speed, b.score, b.health]]):
 			return false
 	if not _check(host.race.players[1].steer < 0.0 or host.race.players[1].lane_x < 0.0,
 			"le braquage invité dirige le second bus"):
@@ -127,8 +135,9 @@ func _test_session() -> bool:
 		return false
 	var first := host.race.players[0]
 	var second := host.race.players[1]
-	if not _check(first.lane_x < -1.1 and first.health == 3.0 and second.health == 3.0,
-			"l’invité peut pousser le bus de l’hôte sans dégâts"):
+	if not _check(not contacts[0].is_empty() and contacts[0] == contacts[1]
+			and first.health == 3.0 and second.health == 3.0,
+			"les deux postes rejouent le contact de l’invité avec le bus hôte sans dégâts"):
 		return false
 	if not _check(first.depth_offset == 0.0 and second.depth_offset > 1.0 and second.road_z > first.road_z
 			and is_equal_approx(first.course_z(), second.course_z()), "le placement invité conserve l’avancement commun"):
