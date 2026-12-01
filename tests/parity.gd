@@ -56,7 +56,7 @@ func _replay(scenario: Dictionary) -> void:
 			if action.get("ignore", false):
 				for object in run.objects:
 					object.passed = true
-			run.step(STEP, action.get("steer", 0.0), action.get("brake", false), action.get("speed_input", 0.0))
+			run.step(STEP, action.get("steer", 0.0), action.get("brake", false), action.get("depth_input", 0.0))
 		_checkpoints += 1
 		var label := "%s / point %d" % [scenario.name, _checkpoints]
 		var expected: Dictionary = action.expected

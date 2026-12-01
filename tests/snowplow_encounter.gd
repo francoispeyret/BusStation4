@@ -146,10 +146,7 @@ func _test_combat(speed: float) -> void:
 				if object.type == "shield" and not object.passed and object.z >= 0.0 and object.z < 16.0:
 					lane = object.lane
 					break
-		var bus_x := Road.road_x(_run.road_z) + _run.lane_x * Road.LANE_WIDTH
-		var target_x := Road.road_x(ahead) + lane * Road.LANE_WIDTH
-		var target_heading := atan2(target_x - bus_x, LOOKAHEAD)
-		var steer := clampf(4.0 * (target_heading - _run.world_heading), -1.0, 1.0)
+		var steer := clampf(2.0 * (lane - _run.lane_x), -1.0, 1.0)
 		_run.step(FRAME, steer, false)
 		if _run.lap > BOSS_LAP and _run.biome == "snow":
 			saw_next_mountain_lap = true

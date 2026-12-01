@@ -319,7 +319,7 @@ func _physics_process(delta: float) -> void:
 	if screen != Screen.DRIVING:
 		return
 	run.step(delta, %DriverControls.steering(), %DriverControls.braking(),
-		%DriverControls.speed_input(), %DriverControls.consume_stop_request())
+		%DriverControls.depth_input(), %DriverControls.consume_stop_request())
 	%DriverControls.set_driving(run.phase == "driving" and not run.alien_transport_active())
 	$Road.render_run(run)
 	$Audio.update_run(run, run.braking, delta)

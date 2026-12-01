@@ -749,13 +749,24 @@ func _check_scene() -> void:
 		arcade._physics_process(1.0 / 60.0)
 	_check(arcade.run.phase == "driving" and arcade.run.distance < 1, "Départ sans mètres cinématiques au score")
 	_key(KEY_LEFT, true)
-	_key(KEY_DOWN, true)
+	_key(KEY_UP, true)
 	for tick in 30:
 		arcade._physics_process(1.0 / 60.0)
 	_key(KEY_LEFT, false)
+	_key(KEY_UP, false)
+	var advanced: float = arcade.run.depth_offset
+	_check(advanced > 0.0 and arcade.run.lane_x < 0.0 and arcade.run.target_speed == 70.0,
+		"Le clavier place le bus en diagonale sans modifier la consigne")
+	_key(KEY_DOWN, true)
+	for tick in 15:
+		arcade._physics_process(1.0 / 60.0)
+	_check(arcade.run.depth_offset > 0.0 and arcade.run.depth_offset < advanced and arcade.run.target_speed == 70.0,
+		"La flèche du bas rapproche le bus avant de réduire la consigne")
+	for tick in 36:
+		arcade._physics_process(1.0 / 60.0)
 	_key(KEY_DOWN, false)
-	_check(is_equal_approx(arcade.run.target_speed, 50.0) and is_equal_approx(arcade.run.speed, 50.0)
-		and arcade.run.lane_x < 0 and not arcade.run.braking, "Direction et réduction de la consigne au clavier")
+	_check(arcade.run.depth_offset == 0.0 and arcade.run.target_speed < 70.0 and not arcade.run.braking,
+		"Maintenir la flèche du bas réduit la consigne à la butée proche")
 	_check(dial._speed == 50 and dial._target_speed == 50 and not dial._rocket_active,
 		"Le compteur affiche la vitesse réelle et la nouvelle consigne")
 	_key(KEY_P, true)

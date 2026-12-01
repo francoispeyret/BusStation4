@@ -9,7 +9,7 @@ var _driving := false
 var _touchscreen := false
 var _held := {}
 var _drag_id := NONE
-var _drag_start_x := 0.0
+var _drag_origin := Vector2.ZERO
 var _drag_range := 120.0
 var _stop_requested := false
 
@@ -30,18 +30,21 @@ func release_all() -> void:
 	_update_buttons()
 
 func steering() -> float:
+	return _axis(0, "drive_left", "drive_right")
+
+func depth_input() -> float:
+	return _axis(1, SPEED_DOWN, "speed_up")
+
+func _axis(index: int, negative_action: StringName, positive_action: StringName) -> float:
 	if not _driving:
 		return 0.0
-	var left := -Input.get_action_strength("drive_left")
-	var right := Input.get_action_strength("drive_right")
+	var negative := -Input.get_action_strength(negative_action)
+	var positive := Input.get_action_strength(positive_action)
 	for value in _held.values():
-		if value is float:
-			left = minf(left, value)
-			right = maxf(right, value)
-	return left + right
-
-func speed_input() -> float:
-	return Input.get_axis(SPEED_DOWN, "speed_up") if _driving else 0.0
+		if value is Vector2:
+			negative = minf(negative, value[index])
+			positive = maxf(positive, value[index])
+	return negative + positive
 
 func consume_stop_request() -> bool:
 	var requested := _stop_requested
@@ -67,13 +70,13 @@ func _input(event: InputEvent) -> void:
 	if not _driving or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	if event.is_action_pressed(SPEED_DOWN):
-		# Une gâchette tenue règle la vitesse sans redemander l'arrêt.
+		# Un axe maintenu ne redemande pas l'arrêt.
 		if not event is InputEventJoypadMotion or Input.is_action_just_pressed_by_event(SPEED_DOWN, event):
 			_stop_requested = true
 	elif event is InputEventScreenDrag:
-		_move(event.index, event.position.x)
+		_move(event.index, event.position)
 	elif event is InputEventMouseMotion:
-		_move(MOUSE, event.position.x)
+		_move(MOUSE, event.position)
 	elif event is InputEventScreenTouch and (not event.pressed or event.canceled):
 		_release(event.index)
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
@@ -83,28 +86,31 @@ func _begin(id: int, pos: Vector2) -> void:
 	if _held.has(id):
 		return
 	if $Buttons.visible and $Buttons/Left.get_global_rect().has_point(pos):
-		_held[id] = -1.0
+		_held[id] = Vector2.LEFT
 	elif $Buttons.visible and $Buttons/Right.get_global_rect().has_point(pos):
-		_held[id] = 1.0
+		_held[id] = Vector2.RIGHT
 	elif $Buttons.visible and $Buttons/Brake.get_global_rect().has_point(pos):
 		_held[id] = BRAKE
 	elif _drag_id == NONE:
 		_drag_id = id
-		_drag_start_x = pos.x
+		_drag_origin = pos
 		_drag_range = clampf(size.x * 0.16, 48.0, 120.0)
-		_held[id] = 0.0
+		_held[id] = Vector2.ZERO
 	else:
 		return
 	_update_buttons()
 	get_viewport().set_input_as_handled()
 
-func _move(id: int, x: float) -> void:
+func _move(id: int, pos: Vector2) -> void:
 	if id != _drag_id:
 		return
-	var dx := x - _drag_start_x
-	_held[id] = signf(dx) * clampf((absf(dx) - 3.0) / _drag_range, 0.0, 1.0)
+	var offset := pos - _drag_origin
+	_held[id] = Vector2(_drag_axis(offset.x), _drag_axis(-offset.y))
 	_update_buttons()
 	get_viewport().set_input_as_handled()
+
+func _drag_axis(offset: float) -> float:
+	return signf(offset) * clampf((absf(offset) - 3.0) / _drag_range, 0.0, 1.0)
 
 func _release(id: int) -> void:
 	if not _held.erase(id):
@@ -118,9 +124,9 @@ func _update_buttons() -> void:
 	var left := false
 	var right := false
 	for value in _held.values():
-		if value is float:
-			left = left or value < 0
-			right = right or value > 0
+		if value is Vector2:
+			left = left or value.x < 0
+			right = right or value.x > 0
 	$Buttons/Left.set_pressed_no_signal(left)
 	$Buttons/Right.set_pressed_no_signal(right)
 	$Buttons/Brake.set_pressed_no_signal(_held.values().has(BRAKE))

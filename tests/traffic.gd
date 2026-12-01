@@ -165,13 +165,71 @@ func _test_road_hazards() -> void:
 			"Le contact avec %s préserve la vitesse et le turbo en cours" % hazard)
 
 
+func _test_placement() -> void:
+	for input: Vector2 in [Vector2.RIGHT, Vector2.DOWN, Vector2(1.0, 1.0)]:
+		var run := Run.new()
+		run.start(27)
+		run.step(0.2, input.x, false, input.y)
+		var displacement := Vector2(run.lane_x * Run.LANE_WIDTH, Run.Road.metres_at_z(run.road_z) - run.distance)
+		var expected := input.limit_length() * Run.PLACEMENT_SPEED * 0.2
+		_check(displacement.is_equal_approx(expected) and is_equal_approx(run.depth_offset, expected.y),
+			"Le placement %s utilise la même vitesse maximale sur tous les axes" % input)
+		_check(is_equal_approx(Run.Road.metres_at_z(run.course_z()), run.distance),
+			"La progression suit la distance de conduite après un déplacement dans la zone")
+
+	var stopped := Run.new()
+	stopped.start(27)
+	stopped.speed = 0.0
+	stopped.target_speed = 0.0
+	var cone := {"id": -1, "type": "cone", "lane": 0.0, "z": 6.0, "passed": false}
+	stopped.objects.append(cone)
+	var car := stopped._traffic.add_vehicle("car", 1, 1.0, 12.0)
+	car.speed = 0.0
+	stopped.step(0.2, 0.0, false, 1.0)
+	_check(stopped.road_z > 0.0 and stopped.speed == 0.0 and stopped.target_speed == 0.0
+		and stopped.distance == 0.0 and stopped.score == 0,
+		"Le placement du bus arrêté déplace sa position physique sans ajouter de mètres ni de points")
+	_check(is_equal_approx(stopped.road_z + cone.z, 6.0) and is_equal_approx(stopped.road_z + car.z, 12.0)
+		and not cone.passed, "Les objets et les véhicules gardent leur position absolue pendant le placement")
+	stopped.step(0.2, 0.0, false, -1.0)
+	_check(is_zero_approx(stopped.road_z) and stopped.depth_offset == 0.0 and stopped.target_speed == 0.0,
+		"Le bus arrêté peut revenir à sa position de départ")
+	for frame in 3:
+		stopped.step(0.2, 0.0, false, 1.0)
+	_check(cone.passed and stopped.depth_offset > 0.0 and is_zero_approx(stopped.speed),
+		"Le placement en profondeur détecte les collisions à la position réelle du bus")
+
+	stopped.start(27)
+	stopped.speed = 0.0
+	stopped.target_speed = 0.0
+	var hazard := {"id": -1, "type": "barrier", "lane": 1.0, "z": 5.0, "passed": false}
+	stopped.objects.append(hazard)
+	for frame in 7:
+		stopped.step(0.2, 0.0, false, 1.0)
+	_check(hazard.z < -4.5 and not hazard.passed, "Un obstacle derrière le bus reste accessible en reculant")
+	for frame in 2:
+		stopped.step(0.2, 1.0, false)
+	for frame in 3:
+		stopped.step(0.2, 0.0, false, -1.0)
+	_check(hazard.passed and stopped.health == 2.75, "Le bus peut heurter un obstacle en revenant vers la caméra")
+
+
 func _test_cruise_speed() -> void:
 	var run := Run.new()
 	run.start(27)
 	_check(run.target_speed == 70.0 and run.speed == 70.0, "Une partie démarre à 70 km/h")
-	_step_on_clear_road(run, 30, 1.0)
-	_check(is_equal_approx(run.target_speed, 90.0), "La consigne passe de 70 à 90 km/h en une demi-seconde")
-	_step_on_clear_road(run, 90, 1.0)
+	_check(is_equal_approx(Run.MAX_DEPTH_OFFSET, 2.5 * 5.23), "La plage est fixée à 2,5 longueurs de L’Alpin")
+	var travel_seconds := Run.MAX_DEPTH_OFFSET / Run.PLACEMENT_SPEED
+	var travel_frames := floori(travel_seconds / FRAME)
+	var time_at_limit := (travel_frames + 1) * FRAME - travel_seconds
+	_step_on_clear_road(run, travel_frames, 1.0)
+	_check(run.depth_offset < Run.MAX_DEPTH_OFFSET and is_equal_approx(run.target_speed, 70.0),
+		"L’appui vers l’avant conserve la consigne jusqu’à la butée éloignée")
+	_step_on_clear_road(run, 1, 1.0)
+	_check(run.depth_offset == Run.MAX_DEPTH_OFFSET
+		and is_equal_approx(run.target_speed, 70.0 + Run.TARGET_SPEED_RATE * time_at_limit),
+		"Seule la fraction de l’image passée à la butée éloignée augmente la consigne")
+	_step_on_clear_road(run, 120, 1.0)
 	_check(run.target_speed == 90.0 and run.speed == 90.0, "La consigne et la vitesse plafonnent à 90 km/h")
 	for hearts in [3.0, 2.75, 2.0, 1.0, 0.25]:
 		run.distance = 3000.0
@@ -181,18 +239,28 @@ func _test_cruise_speed() -> void:
 		run.speed = 89.9
 		_step_on_clear_road(run, 1)
 		_check(run.speed == 90.0, "Consigne tenue sur l’accotement avec %.2f cœurs et un pneu crevé" % hearts)
-	_step_on_clear_road(run, 30, -1.0)
-	_check(is_equal_approx(run.target_speed, 70.0) and is_equal_approx(run.speed, 70.0),
-		"Un appui prolongé abaisse la consigne et ralentit le bus")
+	_step_on_clear_road(run, travel_frames, -1.0)
+	_check(run.depth_offset > 0.0 and run.target_speed == 90.0,
+		"L’appui vers l’arrière conserve la consigne jusqu’à la butée proche")
+	_step_on_clear_road(run, 1, -1.0)
+	_check(run.depth_offset == 0.0 and is_equal_approx(run.target_speed, 90.0 - Run.TARGET_SPEED_RATE * time_at_limit),
+		"Seule la fraction de l’image passée à la butée proche réduit la consigne")
+	_step_on_clear_road(run, 29, -1.0)
+	var target := run.target_speed
+	_check(target < 71.0 and is_equal_approx(run.speed, target), "Un appui prolongé à la butée proche ralentit le bus")
 	_step_on_clear_road(run, 60, 0.0, true)
-	_check(is_equal_approx(run.target_speed, 70.0) and run.speed == 34.0,
+	_check(is_equal_approx(run.target_speed, target) and run.speed == 34.0,
 		"Le frein agit sur la vitesse et conserve la consigne")
 	_step_on_clear_road(run, 240, -1.0)
 	_check(run.target_speed == 0.0 and run.speed == 0.0, "La consigne minimale permet de s’immobiliser")
+	_step_on_clear_road(run, travel_frames, 1.0)
+	_check(run.target_speed == 0.0 and run.speed == 0.0 and run.depth_offset > 0.0,
+		"Le bus à l’arrêt peut atteindre l’autre bout de la zone à consigne nulle")
 	_step_on_clear_road(run, 1, 1.0)
-	_check(run.target_speed > 0.0 and run.speed > 0.0, "Une hausse de consigne fait repartir le bus")
+	_check(run.target_speed > 0.0 and run.speed > 0.0, "La hausse de consigne à la butée éloignée fait repartir le bus")
 	run.start(27, true)
-	_check(run.target_speed == 70.0 and run.speed == 0.0, "Le départ cinématique réinitialise la consigne")
+	_check(run.target_speed == 70.0 and run.speed == 0.0 and run.depth_offset == 0.0,
+		"Le départ cinématique réinitialise le placement et la consigne")
 	_step_on_clear_road(run, 193)
 	_check(run.phase == "driving" and run.speed == 70.0, "Le départ cinématique amène le bus à 70 km/h")
 
@@ -210,12 +278,12 @@ func _test_powered_speed() -> void:
 			"Le bus retrouve sa consigne après le bonus %s" % power)
 
 
-func _step_on_clear_road(run: Run, frames: int, speed_input := 0.0, brake := false) -> void:
+func _step_on_clear_road(run: Run, frames: int, depth_input := 0.0, brake := false) -> void:
 	for frame in frames:
 		run.traffic.clear()
 		for object in run.objects:
 			object.passed = true
-		run.step(FRAME, 0.0, brake, speed_input)
+		run.step(FRAME, 0.0, brake, depth_input)
 
 
 func _lane_point(run: Run, lane: float, z: float, camera: Camera3D) -> Vector3:
@@ -269,6 +337,7 @@ func _test_scene() -> void:
 	arcade.get_node("%Primary").pressed.emit()
 	var road = arcade.get_node("Road")
 	var run: Run = arcade.run
+	_test_placement_camera(run, road._stage)
 	run.start(27)
 	run.objects.clear()
 	run.traffic.clear()
@@ -360,6 +429,27 @@ func _test_scene() -> void:
 	DirAccess.remove_absolute(temp)
 
 
+func _test_placement_camera(run: Run, stage: Node3D) -> void:
+	run.start(27)
+	run.speed = 0.0
+	run.target_speed = 0.0
+	stage.render_run(run)
+	var camera: Camera3D = stage.camera
+	var origin := camera.position
+	var basis := camera.basis
+	for frame in 8:
+		run.step(0.2, 1.0, false, 1.0)
+	stage.render_run(run)
+	var camera_world := camera.position - Vector3.BACK * run.road_z
+	_check(camera_world.is_equal_approx(origin) and camera.basis.is_equal_approx(basis),
+		"La caméra reste attachée à la zone pendant un placement diagonal")
+	run.target_speed = 70.0
+	run.step(0.2, 0.0, false)
+	stage.render_run(run)
+	_check(camera.position.z - run.road_z < camera_world.z and run.distance > 0.0,
+		"La propulsion fait avancer la caméra et sa zone sur la route")
+
+
 func _test() -> void:
 	_test_generation()
 	_test_lane_signals(1)
@@ -367,6 +457,7 @@ func _test() -> void:
 	_test_interrupted_signal()
 	_test_passing()
 	_test_road_hazards()
+	_test_placement()
 	_test_cruise_speed()
 	_test_powered_speed()
 	var slow := _car_impact(30.0, 1, false, false)

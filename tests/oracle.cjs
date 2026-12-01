@@ -4,17 +4,49 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const gameRuntime = require('../../tests/game-runtime.cjs');
 
-// Adapter les collisions et le régulateur dans le moteur BS3 pour comparer les
+// Adapter les collisions, le placement et le régulateur dans le moteur BS3 pour comparer les
 // trajectoires, les contacts et le score avec les règles de BS4.
 const drivePath = require.resolve('../../dist/drive.js');
 let drive = fs.readFileSync(drivePath, 'utf8');
+const placement = `      const sway = slideDirection * Math.sin(state.slip * 8.3) * Math.sin(Math.PI * state.slip / 1.6);
+      const steer = state.slip ? clamp(0.55 * (steeringInput + sway), -1, 1)
+        : state.flat ? 0.74 * steeringInput : steeringInput;
+      // Vector2 stocke ses composantes en simple précision dans Godot Standard.
+      const inputX = Math.fround(steer), inputZ = Math.fround(state.depthInput);
+      const squaredLength = Math.fround(Math.fround(inputX * inputX) + Math.fround(inputZ * inputZ));
+      const norm = Math.max(1, Math.fround(Math.sqrt(squaredLength)));
+      const step = Math.fround(PLACEMENT_SPEED * dt);
+      const across = Math.fround(Math.fround(inputX / norm) * step);
+      const forward = Math.fround(Math.fround(inputZ / norm) * step);
+      const before = state.depthOffset;
+      state.depthOffset = clamp(before + forward, 0, MAX_DEPTH_OFFSET);
+      const depthTravel = state.depthOffset - before;
+      if (forward) {
+        const heldAtLimit = 1 - clamp(depthTravel / forward, 0, 1);
+        state.targetSpeed = clamp(state.targetSpeed + state.depthInput * 40 * dt * heldAtLimit, 0, 90);
+      }
+`;
 for (const [oldRule, newRule] of [
+  ['  const MAX_HEADING_FROM_ROAD = 0.54;', `  const MAX_HEADING_FROM_ROAD = 0.54;
+  const PLACEMENT_SPEED = 8;
+  const MAX_DEPTH_OFFSET = 2.5 * 5.23;
+  const PLACEMENT_SIDE_LIMIT = DRIVABLE_HALF_WIDTH - BUS_HALF_WIDTH - 0.16;`],
+  ['  function routeProgressAt(z) {\n    if (z <= 0) return 0;', '  function roadDistanceAt(z) {'],
+  [`    // Roundoff from the inverse lookup must not leave the bus on the previous lap at its sign.
+    return (metres + 1e-8) / LAP_METRES;
+  }`, `    return metres;
+  }
+  function routeProgressAt(z) {
+    // Corrige l'arrondi du calcul inverse au franchissement de la borne.
+    return z <= 0 ? 0 : (roadDistanceAt(z) + 1e-8) / LAP_METRES;
+  }`],
   ['state.speed *= 0.75;', ''], // cône
   ['state.health = Math.max(0, state.health - 1);\n      state.boost = 0;',
     'state.health = Math.max(0, state.health - 0.25);'],
   ["state.speed = Math.max(28, state.speed * (type === 'barrier' ? 0.52 : 0.68));", ''],
   ['const LAUNCH_SPEED = 48;', 'const LAUNCH_SPEED = 70;'],
-  ['gear: 3, rpm: 2200, braking: false', 'gear: 4, rpm: 2810, braking: false, targetSpeed: 70, speedInput: 0'],
+  ['gear: 3, rpm: 2200, braking: false',
+    'gear: 4, rpm: 2810, braking: false, targetSpeed: 70, depthInput: 0, depthOffset: 0'],
   ['Math.min(3, window.BusHandling.gearAt(state.speed))', 'window.BusHandling.gearAt(state.speed)'],
   ['      state.speed = Math.min(ROCKET_SPEED, state.speed + RAMP_KICK_KMH);\n', ''],
   [`      if (powered) {
@@ -28,8 +60,7 @@ for (const [oldRule, newRule] of [
         let target = (state.flat ? cruise * 0.70 : cruise) + (state.boost ? turbo.speedBonus : 0);
         if (state.braking) target = Math.min(34, target);
         target *= 1 - state.shoulderContact * (1 - SHOULDER_SPEED_FACTOR);`,
-  `      state.targetSpeed = clamp(state.targetSpeed + state.speedInput * 40 * dt, 0, 90);
-      if (powered) {
+  placement + `      if (powered) {
         const change = ROCKET_ACCELERATION * dt;
         state.speed += clamp(ROCKET_SPEED - state.speed, -change, change);
       } else {
@@ -37,21 +68,50 @@ for (const [oldRule, newRule] of [
           state.braking ? Math.min(34, state.targetSpeed) : state.targetSpeed;`],
   ['onFinish = () => {} } = {})', 'onFinish = () => {}, onShoulderTravel = () => {} } = {})'],
   ['updateWheelContact(state);\n      const progress = routeProgressAt(state.roadZ);',
-    'updateWheelContact(state);\n      if (state.shoulderContact > 0) onShoulderTravel(path);\n      const progress = routeProgressAt(state.roadZ);'],
+    `updateWheelContact(state);
+      if (state.shoulderContact > 0) onShoulderTravel(path);
+      const courseZ = state.depthOffset ? roadZAtDistance(roadDistanceAt(state.roadZ) - state.depthOffset) : state.roadZ;
+      const progress = routeProgressAt(courseZ);`],
+  ['} else if (object.z < -4.5) {', '} else if (object.z + state.roadZ - courseZ < -4.5) {'],
+  ['object.z > -14 && !object.collected', 'object.z + state.roadZ - courseZ > -14 && !object.collected'],
+  ['let step = Math.min(remaining, 1 / 40, secondsPerMetre);',
+    'let step = Math.min(remaining, 1 / 40, 3.6 / (Math.max(1, state.speed) + PLACEMENT_SPEED * 3.6));'],
 ]) {
   assert.ok(drive.includes(oldRule), 'Règle de référence BS3 introuvable : ' + oldRule);
   drive = drive.replace(oldRule, newRule);
 }
+const steeringStart = drive.indexOf('      // Bicycle steering in world coordinates.');
+const steeringEnd = drive.indexOf('      state.distance += path;', steeringStart);
+assert.ok(steeringStart >= 0 && steeringEnd > steeringStart, 'Placement de référence BS3 introuvable');
+drive = drive.slice(0, steeringStart) + `      const path = (powered ? previousSpeed : state.speed) * dt / 3.6;
+      const oldZ = state.roadZ;
+      const forwardMetres = path + depthTravel;
+      if (forwardMetres) state.roadZ = roadZAtDistance(roadDistanceAt(oldZ) + forwardMetres);
+      const travel = state.roadZ - oldZ;
+      const offset = state.laneX * LANE_WIDTH;
+      state.laneX = clamp(offset + across, -PLACEMENT_SIDE_LIMIT, PLACEMENT_SIDE_LIMIT) / LANE_WIDTH;
+      state.steer += (steeringInput - state.steer) * (1 - Math.exp(-(steeringInput ? 9 : 15) * dt));
+      if (!steeringInput && Math.abs(state.steer) < 0.0001) state.steer = 0;
+      const room = clamp((PLACEMENT_SIDE_LIMIT - offset * Math.sign(steeringInput)) / 0.8, 0, 1);
+      const turn = state.steer * room * room * (3 - 2 * room);
+      state.heading = clamp(Math.atan2(turn * PLACEMENT_SPEED, Math.max(PLACEMENT_SPEED, state.speed / 3.6))
+        + sway * 0.35, -MAX_HEADING_FROM_ROAD, MAX_HEADING_FROM_ROAD);
+      state.worldHeading = Math.atan(roadSlope(state.roadZ)) + state.heading;
+` + drive.slice(steeringEnd);
+const roadsideStart = drive.indexOf('      const newRoadAngle = Math.atan(roadSlope(state.roadZ));');
+const roadsideEnd = drive.indexOf('      advanceJump(dt);', roadsideStart);
+assert.ok(roadsideStart >= 0 && roadsideEnd > roadsideStart, 'Alignement de référence BS3 introuvable');
+drive = drive.slice(0, roadsideStart) + drive.slice(roadsideEnd);
 const driveWithBS4Rules = new vm.Script(drive, {filename: drivePath});
 const BASE_COMBO = 100;
 const COMBO_GAINS = {jump: 10, spin: 5, boost: 5, repair: 5, rocket: 5};
 
 const cases = [
   {
-    name: 'Direction, régulateur, freinage, quatre roues et accotements', seed: 27,
+    name: 'Placement, butées, freinage, quatre roues et accotements', seed: 27,
     actions: [
-      {objects: true}, {frames: 62, steer: -0.65, speed_input: 1}, {frames: 80, steer: -1, speed_input: 1},
-      {frames: 50, brake: true}, {frames: 85, steer: 1, speed_input: -1}, {frames: 95, steer: 0.22},
+      {objects: true}, {frames: 62, steer: -0.65, depth_input: 1}, {frames: 80, steer: -1, depth_input: 1},
+      {frames: 50, brake: true}, {frames: 85, steer: 1, depth_input: -1}, {frames: 95, steer: 0.22, depth_input: -1},
       {frames: 50}, {frames: 1, restart: true, objects: true},
     ],
   },
@@ -113,7 +173,7 @@ const cases = [
 
 function snapshot({state: s, events, scoring}, objects) {
   const state = {
-    road_z: s.roadZ, lane_x: s.laneX, world_heading: s.worldHeading, heading: s.heading,
+    road_z: s.roadZ, lane_x: s.laneX, depth_offset: s.depthOffset, world_heading: s.worldHeading, heading: s.heading,
     steer: s.steer, speed: s.speed, target_speed: s.targetSpeed, gear: s.gear, rpm: s.rpm, distance: s.distance,
     shoulder_contact: s.shoulderContact, health: s.health,
     score: Math.floor(s.distance) + scoring.bonus, combo_hundredths: scoring.hundredths,
@@ -196,7 +256,7 @@ for (const scenario of cases) {
       if (action.ignore) for (const object of s.objects) object.passed = true;
       race.game.steer(action.steer ?? 0);
       race.game.brake(action.brake ?? false);
-      s.speedInput = action.speed_input ?? 0;
+      s.depthInput = action.depth_input ?? 0;
       // 15,625 ms est représentable en binaire aussi bien dans l'horloge JS que dans Godot.
       race.step(1000 / 64);
     }

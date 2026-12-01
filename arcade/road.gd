@@ -40,12 +40,16 @@ static func _prepare_lengths() -> void:
 static func progress_at(z: float) -> float:
 	if z <= 0.0:
 		return 0.0
+	return (metres_at_z(z) + 1e-8) / LAP_METRES
+
+
+static func metres_at_z(z: float) -> float:
 	_prepare_lengths()
 	var cycle := floorf(z / PERIOD_Z)
 	var sample_pos := (z - cycle * PERIOD_Z) / SAMPLE_STEP
 	var i := mini(SAMPLES - 1, floori(sample_pos))
 	var metres := cycle * _lengths[SAMPLES] + lerpf(_lengths[i], _lengths[i + 1], sample_pos - i)
-	return (metres + 1e-8) / LAP_METRES
+	return metres
 
 
 static func lap_at_z(z: float) -> int:

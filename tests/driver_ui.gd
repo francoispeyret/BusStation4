@@ -33,6 +33,12 @@ func _touch(id: int, pos: Vector2, down: bool) -> void:
 	e.pressed = down
 	root.push_input(e, true)
 
+func _drag(id: int, pos: Vector2) -> void:
+	var e := InputEventScreenDrag.new()
+	e.index = id
+	e.position = pos
+	root.push_input(e, true)
+
 func _key(code: Key, down: bool) -> void:
 	var event := InputEventKey.new()
 	event.keycode = code
@@ -62,28 +68,29 @@ func _test() -> void:
 	for key: Key in [KEY_Z, KEY_UP, KEY_S, KEY_DOWN]:
 		_key(key, true)
 		var direction := 1.0 if key == KEY_Z or key == KEY_UP else -1.0
-		_check(controls.speed_input() == direction and not controls.braking(),
-			"%s règle uniquement la consigne" % OS.get_keycode_string(key))
+		_check(controls.depth_input() == direction and not controls.braking(),
+			"%s commande le placement en profondeur" % OS.get_keycode_string(key))
 		_key(key, false)
-		_check(controls.speed_input() == 0, "Relâcher la commande de consigne")
+		_check(controls.depth_input() == 0, "Relâcher la commande de profondeur")
 	_key(KEY_UP, true)
 	_key(KEY_S, true)
-	_check(controls.speed_input() == 0, "Les commandes de consigne opposées se compensent")
+	_check(controls.depth_input() == 0, "Les commandes de profondeur opposées se compensent")
 	_key(KEY_S, false)
 	controls.set_driving(false)
-	_check(controls.speed_input() == 0, "La pause suspend le réglage de consigne")
+	_check(controls.depth_input() == 0, "La pause suspend le placement")
 	_key(KEY_UP, false)
 	controls.set_driving(true)
 	var origin := root.get_visible_rect().size * 0.5
 	_mouse(origin, true)
-	_move(origin + Vector2(63, 0))
+	_move(origin + Vector2(63, -63))
 	var span := clampf(controls.size.x * 0.16, 48, 120)
 	_check(is_equal_approx(controls.steering(), minf(60 / span, 1)), "Direction analogique avec zone morte de 3 px")
+	_check(controls.depth_input() == controls.steering(), "Le glissement diagonal commande les deux axes")
 	Input.action_press("drive_left")
 	_check(is_equal_approx(controls.steering(), -1 + minf(60 / span, 1)), "Combinaison glisser et clavier")
 	Input.action_release("drive_left")
 	_mouse(origin, false)
-	_check(controls.steering() == 0, "Relâchement de la souris")
+	_check(controls.steering() == 0 and controls.depth_input() == 0, "Relâchement de la souris")
 	var left: Vector2 = controls.get_node("Buttons/Left").get_global_rect().get_center()
 	var brake: Vector2 = controls.get_node("Buttons/Brake").get_global_rect().get_center()
 	_touch(1, left, true)
@@ -91,9 +98,16 @@ func _test() -> void:
 	_check(controls.steering() == -1 and controls.braking(), "Braquage et frein simultanés à deux doigts")
 	_touch(2, origin, false)
 	_check(controls.steering() == -1 and not controls.braking(), "Relâcher le frein seul, hors du bouton")
+	_touch(1, left, false)
+	_touch(1, origin, true)
+	_drag(1, origin + Vector2(0, 63))
+	_touch(2, brake, true)
+	_check(is_equal_approx(controls.depth_input(), -minf(60 / span, 1)) and controls.braking(),
+		"Glissement en profondeur et frein simultanés à deux doigts")
 	controls.set_driving(false)
 	controls.set_driving(true)
-	_check(controls.steering() == 0 and not controls.braking(), "Une pause libère toutes les captures")
+	_check(controls.steering() == 0 and controls.depth_input() == 0 and not controls.braking(),
+		"Une pause libère toutes les captures")
 	var overlay := Button.new()
 	overlay.position = origin - Vector2(40, 40)
 	overlay.size = Vector2(80, 80)

@@ -144,15 +144,19 @@ func _check_driving(arcade: Node) -> void:
 	_axis(JOY_AXIS_LEFT_X, -0.6)
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.65)
 	var steering: float = controls.steering()
-	var throttle: float = controls.speed_input()
-	_check(steering > -1.0 and steering < 0.0 and throttle > 0.0 and throttle < 1.0, "Stick et accélérateur analogiques")
+	var advance: float = controls.depth_input()
+	_check(steering > -1.0 and steering < 0.0 and advance > 0.0 and advance < 1.0, "Stick et gâchette analogiques")
 	arcade._physics_process(FRAME)
-	_check(run.target_speed > initial_speed and run.steer < 0.0, "Le bus braque et augmente sa consigne")
+	_check(run.depth_offset > 0.0 and run.target_speed == initial_speed and run.lane_x < 0.0,
+		"Le bus se déplace sur les deux axes")
 	_axis(JOY_AXIS_LEFT_X, 0.0)
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	_axis(JOY_AXIS_LEFT_Y, -0.7)
+	_check(controls.depth_input() > 0.0, "Le stick gauche commande aussi la profondeur")
+	_axis(JOY_AXIS_LEFT_Y, 0.0)
 	_axis(JOY_AXIS_TRIGGER_LEFT, 0.6)
-	var slowdown: float = controls.speed_input()
-	_check(slowdown < 0.0 and slowdown > -1.0 and not controls.braking(), "L2 réduit graduellement la consigne")
+	var retreat: float = controls.depth_input()
+	_check(retreat < 0.0 and retreat > -1.0 and not controls.braking(), "L2 commande le placement vers l’arrière")
 	_check(controls.consume_stop_request(), "Un nouvel appui sur L2 demande la desserte")
 	_axis(JOY_AXIS_TRIGGER_LEFT, 0.75)
 	_check(not controls.consume_stop_request(), "Maintenir L2 ne demande pas un deuxième arrêt")
@@ -160,10 +164,11 @@ func _check_driving(arcade: Node) -> void:
 	_axis(JOY_AXIS_TRIGGER_LEFT, 0.6)
 	_check(controls.consume_stop_request(), "Relâcher puis réappuyer sur L2 redemande la desserte")
 	var target := run.target_speed
-	arcade._physics_process(FRAME)
-	_check(run.target_speed < target, "L2 ralentit le bus en conduite")
+	for tick in 5:
+		arcade._physics_process(FRAME)
+	_check(run.depth_offset == 0.0 and run.target_speed < target, "L2 réduit la consigne en butée arrière")
 	_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-	_check(is_zero_approx(controls.steering()) and is_zero_approx(controls.speed_input()), "Le relâchement recentre les commandes")
+	_check(is_zero_approx(controls.steering()) and is_zero_approx(controls.depth_input()), "Le relâchement recentre les commandes")
 
 
 func _check_signing(arcade: Node) -> void:

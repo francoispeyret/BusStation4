@@ -219,18 +219,20 @@ func render_run(run, showroom := false) -> void:
 	for lamp in lamps:
 		lamp.light_energy = 0.0 if masked else 4.0 * night * opacity * color_reveal
 	_pose(run, bonus, not showroom and run.spring_ready)
-	if masked or (not showroom and run.alien_transport_active()):
-		_exhaust.hide()
-	elif model.has("exhausts") or _exhaust.visible:
-		var exhaust_mount: Node3D = trailer_body if trailer_body else coach
-		_exhaust.render_run(run, global_transform.affine_inverse() * exhaust_mount.global_transform,
-			model, reduced_motion, _displayed_alpha * ghost_opacity)
 	_framed_run = run
 	var lock_exit := 0.77 if reduced_motion else 0.96
 	_garage_padlock.visible = locked and (not unlocking or _unlock_progress < lock_exit)
 	if _garage_padlock.visible:
 		_garage_padlock.set_unlock_pose(_unlock_progress if unlocking else 0.0, reduced_motion)
 	_frame()
+	if not showroom:
+		coach.position.y += Terrain.ground_bend(coach.global_position, camera)
+	if masked or (not showroom and run.alien_transport_active()):
+		_exhaust.hide()
+	elif model.has("exhausts") or _exhaust.visible:
+		var exhaust_mount: Node3D = trailer_body if trailer_body else coach
+		_exhaust.render_run(run, global_transform.affine_inverse() * exhaust_mount.global_transform,
+			model, reduced_motion, _displayed_alpha * ghost_opacity)
 	rain.sample(camera, run.time, daylight.storm, reduced_motion)
 
 func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
@@ -338,8 +340,9 @@ func _frame() -> void:
 	if not run:
 		return
 	var aspect := get_viewport().get_visible_rect().size.aspect()
-	var tangent := atan(Road.road_slope(run.road_z))
-	var center := Road.road_x(run.road_z)
+	var course_z := run.road_z if _showroom else run.course_z()
+	var tangent := atan(Road.road_slope(course_z))
+	var center := Road.road_x(course_z)
 	var forward := Vector3(sin(tangent), 0, -cos(tangent))
 	if _showroom:
 		var right := Vector3(cos(tangent), 0, sin(tangent))
@@ -353,7 +356,8 @@ func _frame() -> void:
 			_garage_padlock.frame(coach.global_position + Vector3.UP * (float(model.height) * 0.48), camera)
 		return
 	camera.fov = rad_to_deg(2 * atan(1.0 / 1.55))
-	var scale_factor := maxf(1, 0.70 / aspect)
+	# Garder toute la zone de placement dans le cadre, même en portrait.
+	var scale_factor := maxf(1, 1.02 / aspect)
 	var air := maxf(0, run.jump_height - 0.45)
 	var rocket: float = run.rocket_remaining
 	var pull := clampf(minf((400 - rocket) / 18, rocket / 28), 0, 1)
@@ -368,20 +372,21 @@ func _frame() -> void:
 	var height := lerpf(12.9, 8.5, boss_framing) * scale_factor + air * 0.27
 	var ridge := atan((1.0 - 2.0 / 6.0) / 1.55)
 	var chase_pitch := ridge + atan2(height - 2, 115) - 0.120 * boss_framing - 0.12 * ride_framing
-	var follow: float = 0.22 * run.lane_x * Road.LANE_WIDTH
-	if aspect < 1.15:
+	var dock_offset := 0.0
+	if aspect < 1.15 and run.phase in ["pulling_in", "boarding", "pulling_out"]:
 		# En portrait, garder le quai et la porte dans le cadre pendant la manœuvre.
 		var dock := 1.0 - smoothstep(5.0, 38.0, absf(run.road_z - Road.stop_z(run.lap)))
 		var at_curb := smoothstep(0.75, Road.STOP_LANE, run.lane_x * run.stop_side(run.lap))
 		var narrow := 1.0 - smoothstep(0.65, 1.15, aspect)
-		follow = lerpf(follow, run.lane_x * Road.LANE_WIDTH, dock * at_curb * narrow)
+		dock_offset = run.lane_x * Road.LANE_WIDTH * dock * at_curb * narrow
 	var t: float = run.intro_progress
 	var sweep := t*t*t*(t*(6*t - 15) + 10)
 	var angle := tangent + (PI - 0.39) * (1 - sweep)
 	var minimum := 4.65 + maxf(0, model.height - 3.36) * 0.65
 	var front := maxf(minimum, 1.38 + 2.9 / aspect)
 	var radius := lerpf(front, back, sweep)
-	var pivot := Vector3(center + lerpf(run.lane_x * Road.LANE_WIDTH, follow, sweep), 0, 0)
+	var offset := lerpf(run.lane_x * Road.LANE_WIDTH, dock_offset, sweep)
+	var pivot := Vector3(center + offset, 0, run.road_z - course_z)
 	pivot += forward * float(model.headlamp[2]) * 0.51 * (1 - sweep)
 	var pitch := lerpf(ridge - 0.06 + atan((front - minimum) / 32.0), chase_pitch, sweep)
 	var aim := lerpf(1.52, height - tan(chase_pitch) * back, sweep * sweep)

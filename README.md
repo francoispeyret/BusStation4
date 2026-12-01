@@ -15,7 +15,9 @@ Un jeu de conduite arcade en 3D. Dix-neuf bus, neuf paysages et trois cœurs pou
 
 Les voitures roulent dans les deux sens et peuvent changer de voie brusquement. Un accrochage avec une voiture coûte un demi-cœur. Plus vous allez vite, plus la voiture est projetée loin. Un choc avec un autre bus coûte un cœur, même sous fusée. Si ce choc épuise votre vie, votre bus fait un vol plané.
 
-Chaque partie commence avec une consigne de **70 km/h**, indiquée par le curseur jaune du compteur. Maintenez **Z** ou **↑** pour l’augmenter, et **S** ou **↓** pour la réduire. Le régulateur suit la consigne entre **0 et 90 km/h**. Le turbo et la fusée accélèrent temporairement le bus au-delà de la consigne, puis le régulateur reprend.
+Déplacez le bus à gauche ou à droite avec **Q** et **D** ou les flèches latérales, et vers l’avant ou l’arrière avec **Z** et **S** ou **↑** et **↓**. À la manette, utilisez le stick gauche ou la croix directionnelle. Les gâchettes agissent aussi sur la profondeur. À la souris et au tactile, glissez dans la direction souhaitée. La caméra cadre la zone de placement, qui avance sur la route avec la vitesse du jeu. La plage en profondeur mesure **13,075 m** pour toute la flotte. La vitesse de placement est la même sur les deux axes et en diagonale.
+
+Chaque partie commence avec une consigne de **70 km/h**, indiquée par le curseur jaune du compteur. Maintenez la commande vers l’avant en butée avant pour augmenter la consigne, ou vers l’arrière en butée arrière pour la réduire. Le régulateur suit la consigne entre **0 et 90 km/h**. Le turbo et la fusée accélèrent temporairement le bus au-delà de la consigne, puis le régulateur reprend.
 
 Au passage d’un nid-de-poule ou d’une barrière, le bus perd un quart de cœur et garde son élan, même sous turbo. Les cônes de chantier se renversent au passage. La fusée protège des dégâts des voitures, des trous et des barrières pendant la propulsion et les deux secondes qui suivent.
 

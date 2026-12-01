@@ -419,9 +419,9 @@ func _test_engine_smoke(fx: Effects, coach: Node3D, color: Callable) -> void:
 
 func _test_exhaust(stage: Stage) -> void:
 	var run := Run.new()
-	run.start(27)
 	var smoke := stage._exhaust
 	for id in ["bloc", "mue"]:
+		run.start(27)
 		stage.set_coach(id)
 		stage.render_run(run)
 		var pipes: Array = stage.model.get("exhausts", [])

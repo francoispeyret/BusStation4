@@ -30,6 +30,10 @@ const WHEELBASE := 3.09
 const REAR_AXLE_Z := -1.55
 const TIRE_WIDTH := 0.29
 const MAX_HEADING := 0.54
+const BASE_COACH_LENGTH := 5.23 # Longueur de L’Alpin dans le catalogue.
+const MAX_DEPTH_OFFSET := 2.5 * BASE_COACH_LENGTH
+const PLACEMENT_SPEED := 8.0
+const PLACEMENT_SIDE_LIMIT := Road.DRIVABLE_HALF_WIDTH - BUS_HALF_WIDTH - 0.16
 const INTRO_SECONDS := 3.2
 const LAUNCH_WAIT := 0.65
 const INITIAL_TARGET_SPEED := 70.0
@@ -100,6 +104,7 @@ const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
 
 var road_z := 0.0
 var lane_x := 0.0
+var depth_offset := 0.0
 var world_heading := 0.0
 var heading := 0.0
 var steer := 0.0
@@ -184,7 +189,7 @@ var _stop_speed := 0.0
 var _stop_rpm := 0
 var _boss_entry_lane := 0.0
 var _brake_held := false
-var _accelerator_held := false
+var _advance_held := false
 var _hypnosis_end_distance := 0.0
 var _stop_sign_remaining := 0.0
 var _stop_sign_entry_speed := 0.0
@@ -235,6 +240,10 @@ func radar_speed_ok(radar: Dictionary) -> bool:
 	return roundi(speed) <= int(radar.get("speed_limit", DEFAULT_RADAR_LIMIT))
 
 
+func course_z() -> float:
+	return road_z if depth_offset == 0.0 else Road.z_at_distance(Road.metres_at_z(road_z) - depth_offset)
+
+
 func start(seed_value: int, cinematic := false) -> void:
 	sequence += 1
 	course_seed = seed_value & 0xffffffff
@@ -262,6 +271,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	target_speed = INITIAL_TARGET_SPEED
 	road_z = -target_speed * (INTRO_SECONDS - LAUNCH_WAIT) / 7.2 if cinematic else 0.0
 	lane_x = 0.0
+	depth_offset = 0.0
 	world_heading = atan(road_slope(road_z))
 	heading = 0.0
 	steer = 0.0
@@ -270,7 +280,7 @@ func start(seed_value: int, cinematic := false) -> void:
 	rpm = roundi(850 + speed * 28)
 	braking = false
 	_brake_held = false
-	_accelerator_held = false
+	_advance_held = false
 	_hypnosis_end_distance = 0.0
 	_stop_sign_remaining = 0.0
 	_stop_sign_entry_speed = 0.0
@@ -422,20 +432,20 @@ func end_run() -> void:
 		boss.stop_attacks()
 
 
-func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0, stop_requested := false) -> void:
+func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0, stop_requested := false) -> void:
 	if finished or phase == "boss_dialogue" or dt <= 0.0 or not is_finite(dt):
 		return
 	var remaining := dt
 	var steering := clampf(steer_input, -1.0, 1.0) if is_finite(steer_input) else 0.0
-	var speed_command := clampf(speed_input, -1.0, 1.0) if is_finite(speed_input) else 0.0
-	var accelerating := speed_command > 0.0
+	var depth_command := clampf(depth_input, -1.0, 1.0) if is_finite(depth_input) else 0.0
+	var advancing := depth_command > 0.0
 	var requesting_stop := stop_requested or (brake_pressed and not _brake_held)
 	if hypnosis_distance_remaining > 0.0:
-		requesting_stop = accelerating and not _accelerator_held
+		requesting_stop = advancing and not _advance_held
 	if requesting_stop and can_request_stop():
 		_begin_pull_in()
 	_brake_held = brake_pressed
-	_accelerator_held = accelerating
+	_advance_held = advancing
 	if phase == "starting":
 		_set_input(steering)
 		braking = brake_pressed
@@ -447,7 +457,8 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 	# Les contacts doivent être vérifiés au moins tous les mètres, y compris à 300 km/h.
 	while remaining > 0.00001 and phase not in CINEMATIC_PHASES:
 		var seconds_per_metre := 3.6 / maxf(speed, 1.0)
-		var interval := minf(remaining, minf(1.0 / 40.0, seconds_per_metre))
+		var contact_interval := 3.6 / (maxf(speed, 1.0) + PLACEMENT_SPEED * 3.6)
+		var interval := minf(remaining, minf(1.0 / 40.0, contact_interval))
 		var previous_z := road_z
 		var driving := phase == "driving"
 		var in_alien_transport := alien_transport_active()
@@ -456,15 +467,15 @@ func step(dt: float, steer_input: float, brake_pressed: bool, speed_input := 0.0
 				interval = minf(interval, _stop_sign_remaining)
 			elif rocket_remaining > 0.0:
 				interval = minf(interval, rocket_remaining * seconds_per_metre)
+			var depth := 0.0
 			if not in_alien_transport:
 				var inverted := hypnosis_distance_remaining > 0.0
 				_set_input(-steering if inverted else steering)
-				braking = _stop_sign_remaining > 0.0 or (accelerating if inverted else brake_pressed)
-				var adjustment := speed_command
+				braking = _stop_sign_remaining > 0.0 or (advancing if inverted else brake_pressed)
+				depth = depth_command
 				if inverted:
-					adjustment = 1.0 if brake_pressed else -speed_command
-				target_speed = clampf(target_speed + adjustment * TARGET_SPEED_RATE * interval, 0.0, MAX_TARGET_SPEED)
-			_advance(interval)
+					depth = 1.0 if brake_pressed else -depth_command
+			_advance(interval, depth)
 		else:
 			interval = minf(interval, _service_duration - _phase_time)
 			_advance_service(interval)
@@ -695,7 +706,7 @@ func _roll_along_road(path: float, dt: float) -> void:
 		object.z -= travel
 
 
-func _advance(dt: float) -> void:
+func _advance(dt: float, depth_command: float) -> void:
 	_advance_clock(dt)
 	if alien_transport_active():
 		_advance_alien_transport(dt)
@@ -703,6 +714,21 @@ func _advance(dt: float) -> void:
 	boost = maxf(0.0, boost - dt)
 	slip = maxf(0.0, slip - dt)
 	rocket_grace = maxf(0.0, rocket_grace - dt)
+	var slip_sway := _slide_direction * sin(slip * 8.3) * sin(PI * slip / 1.6)
+	var lateral := _input
+	if slip > 0.0:
+		lateral = clampf(lateral * 0.55 + slip_sway * 0.55, -1.0, 1.0)
+	elif flat:
+		lateral *= 0.74
+	var placement := Vector2(lateral, depth_command).limit_length() * (PLACEMENT_SPEED * dt)
+	var previous_depth := depth_offset
+	depth_offset = clampf(depth_offset + placement.y, 0.0, MAX_DEPTH_OFFSET)
+	var depth_travel := depth_offset - previous_depth
+	# Seul le temps d'appui contre la butée règle la consigne.
+	if placement.y != 0.0:
+		var held_at_limit := 1.0 - clampf(depth_travel / placement.y, 0.0, 1.0)
+		target_speed = clampf(target_speed + depth_command * TARGET_SPEED_RATE * dt * held_at_limit,
+			0.0, MAX_TARGET_SPEED)
 	var forced_braking := _stop_sign_remaining > 0.0
 	var powered := rocket_remaining > 0.0 and not forced_braking
 	var previous_speed := speed
@@ -713,7 +739,7 @@ func _advance(dt: float) -> void:
 	if forced_braking:
 		path_speed = (previous_speed + speed) * 0.5
 	var path := path_speed * dt / 3.6
-	var travel := _drive(path, dt)
+	var travel := _drive(path + depth_travel, placement.x, dt, slip_sway)
 	distance += path
 	_advance_bonus(path)
 	if powered:
@@ -777,7 +803,7 @@ func _update_course(travel: float) -> void:
 
 
 func _update_lap() -> void:
-	var progress := Road.progress_at(road_z)
+	var progress := Road.progress_at(course_z())
 	lap_progress = fmod(progress, 1.0)
 	var new_lap := 1 + floori(progress)
 	if new_lap > lap:
@@ -970,33 +996,22 @@ func _update_speed(dt: float, powered: bool) -> void:
 		speed = move_toward(speed, target, rate * dt)
 
 
-func _drive(path: float, dt: float) -> float:
-	var previous_steer := steer
+func _drive(forward_metres: float, lateral_metres: float, dt: float, slip_sway: float) -> float:
 	var response := 9.0 if _input != 0.0 else 15.0
 	steer += (_input - steer) * (1.0 - exp(-response * dt))
 	if _input == 0.0 and absf(steer) < 0.0001:
 		steer = 0.0
-	var wheel_angle := (previous_steer + steer) * 0.5 * 0.28 / (1.0 + absf(speed) / 72.0)
-	var grip := 1.0
-	var slip_yaw := 0.0
-	if slip > 0.0:
-		grip = 0.55
-		slip_yaw = _slide_direction * 2.1 * sin(slip * 8.3) * sin(PI * slip / 1.6)
-	elif flat:
-		grip = 0.74
-	var old_heading := world_heading
-	var yaw := path / WHEELBASE * tan(wheel_angle) * grip + slip_yaw * dt
-	var road_angle := atan(road_slope(road_z))
-	world_heading = clampf(old_heading + yaw, road_angle - MAX_HEADING, road_angle + MAX_HEADING)
-	var mid_heading := (world_heading + old_heading) * 0.5
-	var travel := path * cos(mid_heading)
-	var bus_x := road_x(road_z) + lane_x * LANE_WIDTH + path * sin(mid_heading)
-	road_z += travel
-	road_angle = atan(road_slope(road_z))
-	if _limit_to_roadside(bus_x, road_angle):
-		world_heading += (road_angle - world_heading) * (1.0 - exp(-7.0 * dt))
-	heading = world_heading - road_angle
-	return travel
+	var previous_z := road_z
+	if forward_metres != 0.0:
+		road_z = Road.z_at_distance(Road.metres_at_z(road_z) + forward_metres)
+	var offset := lane_x * LANE_WIDTH
+	lane_x = clampf(offset + lateral_metres, -PLACEMENT_SIDE_LIMIT, PLACEMENT_SIDE_LIMIT) / LANE_WIDTH
+	var room := PLACEMENT_SIDE_LIMIT - offset * signf(_input)
+	var turn := steer * smoothstep(0.0, 0.8, room)
+	heading = clampf(atan2(turn * PLACEMENT_SPEED, maxf(PLACEMENT_SPEED, speed / 3.6))
+		+ slip_sway * 0.35, -MAX_HEADING, MAX_HEADING)
+	world_heading = atan(road_slope(road_z)) + heading
+	return road_z - previous_z
 
 
 func _limit_to_roadside(bus_x: float, road_angle: float) -> bool:
@@ -1179,16 +1194,18 @@ static func _loot_cooldown(kind: String) -> float:
 
 func _check_objects(travel: float) -> void:
 	var dodges := 0
+	# Un obstacle reste accessible tant que le bus peut revenir à sa hauteur.
+	var depth_z := road_z - course_z()
 	var bus_x := road_x(road_z) + lane_x * LANE_WIDTH
 	for object in objects:
 		object.z -= travel
 		if not object.passed and object.z <= 4.5 and health > 0 and not alien_transport_active() \
 				and not _snowplow_contains(road_z + object.z) \
-				and _check_contact(object, bus_x):
+				and _check_contact(object, bus_x, depth_z):
 			dodges += 1
 	var kept := 0
 	for object in objects:
-		if object.z > -14.0 and not object.get("collected", false):
+		if object.z + depth_z > -14.0 and not object.get("collected", false):
 			if _snowplow_contains(road_z + object.z):
 				_record_snowplowed(object, "objects")
 			else:
@@ -1199,7 +1216,7 @@ func _check_objects(travel: float) -> void:
 		_reward("dodge", 10, 0, dodges)
 
 
-func _check_contact(object: Dictionary, bus_x: float) -> bool:
+func _check_contact(object: Dictionary, bus_x: float, depth_z: float) -> bool:
 	var z: float = object.z
 	var object_z := road_z + z
 	var road_angle := atan(road_slope(object_z))
@@ -1226,7 +1243,7 @@ func _check_contact(object: Dictionary, bus_x: float) -> bool:
 			object.passed = true
 			object.collected = true
 			boss.collect(type, self)
-		elif z < -4.5:
+		elif z + depth_z < -4.5:
 			object.passed = true
 		return false
 	var dimensions: Array = FOOTPRINTS[type]
@@ -1248,7 +1265,7 @@ func _check_contact(object: Dictionary, bus_x: float) -> bool:
 				"z": object_z, "yaw": road_angle, "side": side, "speed": speed / 3.6,
 				"start": time, "duration": IMPACT_DURATIONS[type]})
 		_encounter(object)
-	elif z < -4.5:
+	elif z + depth_z < -4.5:
 		object.passed = true
 		return not ghost and not object.get("shoulder", false) \
 			and (type in HAZARDS or type in RARE_HAZARDS or type == "rockfall" or type == OIL_SPILL)
