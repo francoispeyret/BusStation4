@@ -37,6 +37,7 @@ func add_vehicle(kind: String, direction: int, lane: float, z: float) -> Diction
 
 
 func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true) -> void:
+	var rear_limit: float = run.course_z() - run.road_z - Road.REAR_VISIBILITY_METRES
 	for index in range(vehicles.size() - 1, -1, -1):
 		var vehicle := vehicles[index]
 		vehicle.z -= travel
@@ -52,7 +53,7 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 			continue
 		if not vehicle.has("impact") and driving and run.phase == "driving":
 			_check_player_contact(run, vehicle)
-		if vehicle.z < -25.0 or vehicle.z > 245.0:
+		if vehicle.z <= rear_limit or vehicle.z > 245.0:
 			vehicles.remove_at(index)
 	if spawn_traffic and driving and run.phase == "driving" and run.road_z >= _next_spawn:
 		_next_spawn = run.road_z + _rng.randf_range(155.0, 255.0)

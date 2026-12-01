@@ -73,7 +73,7 @@ for (const [oldRule, newRule] of [
       const courseZ = state.depthOffset ? roadZAtDistance(roadDistanceAt(state.roadZ) - state.depthOffset) : state.roadZ;
       const progress = routeProgressAt(courseZ);`],
   ['} else if (object.z < -4.5) {', '} else if (object.z + state.roadZ - courseZ < -4.5) {'],
-  ['object.z > -14 && !object.collected', 'object.z + state.roadZ - courseZ > -14 && !object.collected'],
+  ['object.z > -14 && !object.collected', 'object.z + state.roadZ - courseZ > -56 && !object.collected'],
   ['let step = Math.min(remaining, 1 / 40, secondsPerMetre);',
     'let step = Math.min(remaining, 1 / 40, 3.6 / (Math.max(1, state.speed) + PLACEMENT_SPEED * 3.6));'],
 ]) {

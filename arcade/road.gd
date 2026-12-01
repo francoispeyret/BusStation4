@@ -4,6 +4,8 @@ extends RefCounted
 const LANE_WIDTH := 3.65
 const ROAD_HALF_WIDTH := 1.5 * LANE_WIDTH
 const DRIVABLE_HALF_WIDTH := ROAD_HALF_WIDTH + LANE_WIDTH
+## Marge derrière le repère du parcours pour les cadrages larges et les objets longs.
+const REAR_VISIBILITY_METRES := 56.0
 const LAP_METRES := 1000.0
 const STOP_BEFORE_MARKER := 38.0
 const STOP_LANE := 1.85

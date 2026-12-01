@@ -273,7 +273,7 @@ func _update_props(run) -> void:
 	if not run.snowplow.is_empty():
 		objects = objects + Snowplow.displaced(run, run.snowplow.objects, _effects.reduced_motion)
 	for object: Dictionary in objects:
-		if object.get("collected", false) or object.z < -14 or BossView.is_road_mark(object.type):
+		if object.get("collected", false) or BossView.is_road_mark(object.type):
 			continue
 		var id: int = object.id
 		var prop: MeshInstance3D = _visible_props.get(id)

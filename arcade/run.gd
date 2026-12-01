@@ -1205,7 +1205,7 @@ func _check_objects(travel: float) -> void:
 			dodges += 1
 	var kept := 0
 	for object in objects:
-		if object.z + depth_z > -14.0 and not object.get("collected", false):
+		if object.z + depth_z > -Road.REAR_VISIBILITY_METRES and not object.get("collected", false):
 			if _snowplow_contains(road_z + object.z):
 				_record_snowplowed(object, "objects")
 			else:

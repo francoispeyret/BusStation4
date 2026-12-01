@@ -265,6 +265,44 @@ func _test_contact_shadow() -> void:
 		"Le passage à la nuit allume le même phare")
 	road.free()
 
+func _test_rear_visibility() -> void:
+	var viewport := SubViewport.new()
+	root.add_child(viewport)
+	var road := RoadView.new()
+	viewport.add_child(road)
+	var run := Run.new()
+	for sample: Vector3i in [Vector3i(1280, 720, 19), Vector3i(660, 2000, 35)]:
+		viewport.size = Vector2i(sample.x, sample.y)
+		run.start(27)
+		run.depth_offset = Run.MAX_DEPTH_OFFSET
+		run.road_z = Run.Road.z_at_distance(160.0 + run.depth_offset)
+		var ramp := {"id": -1, "type": "ramp", "z": -float(sample.z), "lane": 0.0, "passed": true}
+		var mark := {"id": -2, "type": "boss_bicycle", "z": ramp.z, "lane": 0.0, "passed": true}
+		run.objects.assign([ramp, mark])
+		var bus := run._traffic.add_vehicle("bus", -1, 0.0, ramp.z)
+		run._check_objects(0.0)
+		run._traffic.advance(run, 0.0, 0.0, false)
+		road.render_run(run)
+		var camera := road._stage.camera
+		road._boss_view._render_road_marks(run, camera, true)
+		var prop: MeshInstance3D = road._visible_props.get(ramp.id)
+		_check(prop != null and camera.is_position_in_frustum(prop.position + Vector3.UP * 0.45),
+			"Le tremplin reste visible derrière le bus en %d × %d" % [sample.x, sample.y])
+		_check(road._boss_view._marks.has(mark.id) and road._traffic._vehicles.has(bus.id),
+			"Le marquage de boss et le trafic restent disponibles au même endroit")
+
+		var beyond_view := run.course_z() - run.road_z - Run.Road.REAR_VISIBILITY_METRES - 1.0
+		ramp.z = beyond_view
+		mark.z = beyond_view
+		bus.z = beyond_view
+		run._check_objects(0.0)
+		run._traffic.advance(run, 0.0, 0.0, false)
+		road.render_run(run)
+		_check(run.objects.is_empty() and run.traffic.is_empty() and road._visible_props.is_empty()
+			and road._boss_view._marks.is_empty() and road._traffic._vehicles.is_empty(),
+			"Les objets et véhicules sont retirés au-delà de la marge arrière")
+	viewport.free()
+
 func _test_boost_sparks(fx: Effects, coach: Node3D, color: Callable) -> void:
 	var run := Run.new()
 	run.start(27)
@@ -705,6 +743,7 @@ func _test_snowplow_audio(sound: Audio) -> void:
 func _test() -> void:
 	_test_cone_speed()
 	_test_contact_shadow()
+	_test_rear_visibility()
 	_test_rocket_trail()
 	var run := Run.new()
 	run.start(27)

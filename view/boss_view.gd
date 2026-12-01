@@ -69,7 +69,7 @@ func _render_road_marks(run, camera: Camera3D, active: bool) -> void:
 	var seen := {}
 	if active:
 		for object: Dictionary in run.objects:
-			if not is_road_mark(object.type) or object.get("collected", false) or object.z < -14:
+			if not is_road_mark(object.type) or object.get("collected", false):
 				continue
 			var id: int = object.id
 			var mark: Node3D = _marks.get(id)
