@@ -137,7 +137,7 @@ func _verify() -> void:
 	await create_timer(0.35).timeout
 	DirAccess.remove_absolute(path)
 	if _failures == 0:
-		print("Scène coop vérifiée : catalogue, PV centrés, conduite, bonus, retour au quai et résultats.")
+		print("Scène coop vérifiée : catalogue, PV en bas au centre, conduite, bonus, retour au quai et résultats.")
 	quit(0 if _failures == 0 else 1)
 
 
@@ -149,6 +149,8 @@ func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
 	var coop := game.get_node("%CoopHUD")
 	var left: Control = coop._lives[0]
 	var right: Control = coop._lives[1]
+	var left_score: Label = coop._scores[0]
+	var right_score: Label = coop._scores[1]
 	var yellow: Variant = left.get("heart_color")
 	var green: Variant = right.get("heart_color")
 	_check(yellow is Color and yellow.h > 0.08 and yellow.h < 0.20 and yellow.s > 0.35,
@@ -157,6 +159,10 @@ func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
 		"Les PV de J2 sont verts.")
 	_check(game.get_node("%Life").get("heart_color") == Color.WHITE and not game.get_node("%Status").visible,
 		"La coop affiche ses deux jauges et conserve la couleur d’origine de la jauge solo.")
+	_check(_has_no_health_panel(left, coop) and _has_no_health_panel(right, coop),
+		"Les cœurs coop s’affichent directement sur la route sans panneau.")
+	_check(left.get("bumper_on_left") != true and right.get("bumper_on_left") != true,
+		"Le pare-choc occupe le quatrième emplacement, à droite des cœurs.")
 
 	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(660, 720)]:
 		root.size = window_size
@@ -165,27 +171,41 @@ func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
 		var center := bounds.get_center()
 		var left_slots := _heart_slots(left)
 		var right_slots := _heart_slots(right)
-		var midpoint := (left_slots.get_center() + right_slots.get_center()) * 0.5
+		var left_score_rect := left_score.get_global_rect()
+		var right_score_rect := right_score.get_global_rect()
 		_check(left.is_visible_in_tree() and right.is_visible_in_tree()
 			and bounds.encloses(left_slots) and bounds.encloses(right_slots)
 			and left_slots.end.x < center.x and right_slots.position.x > center.x,
 			"J1 et J2 occupent des côtés distincts du centre à %s." % window_size)
-		_check(midpoint.distance_to(center) <= 1.0
-			and is_equal_approx(left_slots.get_center().y, right_slots.get_center().y),
-			"Les deux groupes de cœurs restent alignés au centre à %s." % window_size)
+		_check(absf((left_slots.get_center().x + right_slots.get_center().x) * 0.5 - center.x) <= 1.0
+			and is_equal_approx(left_slots.end.y, right_slots.end.y)
+			and absf(bounds.end.y - left_slots.end.y - 22.0) <= 1.0,
+			"Les deux groupes de cœurs restent alignés en bas au centre à %s." % window_size)
+		_check(left_score.is_visible_in_tree() and right_score.is_visible_in_tree()
+			and left_score_rect.end.y <= left_slots.position.y and right_score_rect.end.y <= right_slots.position.y
+			and absf(left_score_rect.get_center().x - left_slots.get_center().x) <= 1.0
+			and absf(right_score_rect.get_center().x - right_slots.get_center().x) <= 1.0,
+			"Le score de chaque joueur s’affiche juste au-dessus de ses cœurs à %s." % window_size)
 		first.bumper_health = 1.0
-		coop.show_driver(0, first, "100", "Arrêt demandé · Manœuvre automatique", 0.0, true)
+		coop.show_driver(0, first, "1 234 567", "Arrêt demandé · Manœuvre automatique", 0.0, true)
 		coop.show_driver(1, second, "120", "", 0.0, true)
 		await process_frame
-		_check(left_slots.is_equal_approx(_heart_slots(left)) and right_slots.is_equal_approx(_heart_slots(right)),
-			"Le pare-choc et les messages de J1 laissent les cœurs en place à %s." % window_size)
+		_check(left_slots.is_equal_approx(_heart_slots(left)) and right_slots.is_equal_approx(_heart_slots(right))
+			and left_score_rect.is_equal_approx(left_score.get_global_rect())
+			and right_score_rect.is_equal_approx(right_score.get_global_rect())
+			and left_score.text.contains("1 234 567") and left.get("_bumper") == 1.0
+			and left.get_global_rect().end.x >= left_slots.end.x + Lives.SIZE - 1.0,
+			"Le pare-choc de J1 s’étend à droite et les cœurs restent alignés quand le score et le message changent à %s." % window_size)
 		first.bumper_health = 0.0
 		second.bumper_health = 1.0
 		coop.show_driver(0, first, "100", "", 0.0, true)
 		coop.show_driver(1, second, "120", "Retour au prochain quai desservi", 0.0, true)
 		await process_frame
-		_check(left_slots.is_equal_approx(_heart_slots(left)) and right_slots.is_equal_approx(_heart_slots(right)),
-			"Le pare-choc et les messages de J2 laissent les cœurs en place à %s." % window_size)
+		_check(left_slots.is_equal_approx(_heart_slots(left)) and right_slots.is_equal_approx(_heart_slots(right))
+			and left_score_rect.is_equal_approx(left_score.get_global_rect())
+			and right_score_rect.is_equal_approx(right_score.get_global_rect())
+			and right.get("_bumper") == 1.0 and right.get_global_rect().end.x >= right_slots.end.x + Lives.SIZE - 1.0,
+			"Le pare-choc et les messages de J2 laissent les cœurs et les scores en place à %s." % window_size)
 		second.bumper_health = 0.0
 		game._refresh_hud(first, 0.0)
 	root.size = original_size
@@ -195,10 +215,17 @@ func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
 
 func _heart_slots(gauge: Control) -> Rect2:
 	var rect := gauge.get_global_rect()
-	if gauge.get("bumper_on_left") == true:
-		rect.position.x += Lives.SIZE
 	rect.size.x = 3.0 * Lives.SIZE
 	return rect
+
+
+func _has_no_health_panel(gauge: Control, hud: Control) -> bool:
+	var node := gauge.get_parent()
+	while node != null and node != hud:
+		if node is PanelContainer:
+			return false
+		node = node.get_parent()
+	return node == hud
 
 
 func _verify_shared_rocket(game: Node, driver: Run, partner: Run) -> void:

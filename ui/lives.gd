@@ -18,12 +18,6 @@ var heart_color: Color = Color.WHITE:
 			heart_color = value
 			_heart_atlas = ATLAS if value == Color.WHITE else _colored_atlas(value)
 			queue_redraw()
-var bumper_on_left := false:
-	set(value):
-		bumper_on_left = value
-		_update_minimum_width(_bumper)
-		queue_redraw()
-
 var _heart_atlas: Texture2D = ATLAS
 var _health := 3.0
 var _bumper := 0.0
@@ -53,16 +47,15 @@ func update_lives(value: float, dt: float, animate: bool, bumper := 0.0) -> void
 		if bumper > 0.0:
 			tooltip_text += " · Pare-choc à %d %%" % roundi(bumper * 100.0)
 		accessibility_name = tooltip_text
-		_update_minimum_width(bumper)
+		custom_minimum_size.x = SIZE * (4.0 if bumper > 0.0 else 3.0)
 	_health = value
 	_bumper = bumper
 	queue_redraw()
 
 func _draw() -> void:
 	var half_size := Vector2.ONE * SIZE * 0.5
-	var first_heart := 1.5 if bumper_on_left else 0.5
 	for i in 3:
-		var center := Vector2((i + first_heart) * SIZE, size.y * 0.5)
+		var center := Vector2((i + 0.5) * SIZE, size.y * 0.5)
 		var fill := clampf(_health - i, 0.0, 1.0)
 		var missing := roundi((1.0 - fill) * 4)
 		var previous_missing := roundi((1.0 - _previous_fill[i]) * 4)
@@ -83,12 +76,8 @@ func _draw() -> void:
 				draw_set_transform(center + fall, side * t * 0.64, Vector2.ONE * (1.0 - 0.18 * t))
 				_layer(2 if side < 0 else 3, -half_size, previous_missing, missing, 0.45 * (1.0 - t))
 	if _bumper > 0.0:
-		var slot := 0.5 if bumper_on_left else 3.5
-		draw_set_transform(Vector2(slot * SIZE, size.y * 0.5))
+		draw_set_transform(Vector2(3.5 * SIZE, size.y * 0.5))
 		_draw_bumper(-half_size)
-
-func _update_minimum_width(bumper: float) -> void:
-	custom_minimum_size.x = SIZE * (4.0 if bumper_on_left or bumper > 0.0 else 3.0)
 
 func _draw_bumper(pos: Vector2) -> void:
 	var rect := Rect2(pos, Vector2.ONE * SIZE)
