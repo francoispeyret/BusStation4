@@ -10,13 +10,17 @@ static func face_colors(a: Vector3, b: Vector3, c: Vector3, base: Color, strengt
 	var ramp := Vector3(0.0, 0.5, 1.0)
 	if high - low > 0.0001:
 		ramp = (distances - Vector3.ONE * low) / (high - low)
-	var hue := base.h
+	# Une nuance commune aux trois sommets distingue la face de ses voisines.
+	var seed := hash(a + b + c)
+	var hue_offset := float((seed >> 8) & 0xff) / 127.5 - 1.0
+	var value_offset := float((seed >> 16) & 0xff) / 127.5 - 1.0
+	var hue := fposmod(base.h + 0.004 * hue_offset, 1.0)
 	var saturation := base.s
-	var value := base.v
+	var value := minf(1.0, base.v * (1.0 + 0.016 * value_offset))
 	# Les verts lumineux acceptent des écarts plus marqués sur les faces ensoleillées.
-	var accent := smoothstep(0.48, 0.82, saturation) * smoothstep(0.42, 0.70, value)
+	var accent := smoothstep(0.48, 0.82, saturation) * smoothstep(0.42, 0.70, base.v)
 	var fade := (0.045 + 0.013 * accent) * smoothstep(0.02, 0.22, saturation) * strength
-	var light := minf(value, (0.012 + 0.050 * value + 0.026 * accent) * strength)
+	var light := minf(value, (0.012 + 0.050 * base.v + 0.026 * accent) * strength)
 	var shade := Color.from_hsv(hue, minf(1.0, saturation + fade), value - light, SURFACE)
 	var lit := Color.from_hsv(hue, maxf(0.0, saturation - fade), minf(1.0, value + light), SURFACE)
 	return PackedColorArray([shade.lerp(lit, ramp.x), shade.lerp(lit, ramp.y), shade.lerp(lit, ramp.z)])
