@@ -1,6 +1,7 @@
 extends WorldEnvironment
 ## Le soleil et la météo suivent le parcours. Les nuages et les éclairs suivent l'horloge de course.
 const Run := preload("res://arcade/run.gd")
+const CloudShadows := preload("res://view/cloud_shadows.gd")
 const CYCLE_LAPS := 4
 const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
@@ -8,17 +9,17 @@ const CLEAR_NIGHT_PHASE := 3.36
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
 
 # L'alpha de la teinte indique l'opacité maximale du voile lointain.
-enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER }
+enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER, SUN_GAIN }
 const ATMOSPHERES: Dictionary[String, Array] = {
-	"hills": [Color("#89d7d1"), Color("#168ca4"), Color("#17587d"), Color("#9ad9d3"), Color(0.83, 0.92, 1.00, 0.09), 0.62],
-	"village": [Color("#f4ac9f"), Color("#9f547f"), Color("#684277"), Color("#ffcec0"), Color(0.96, 0.79, 0.86, 0.07), 0.48],
-	"forest": [Color("#78c7b3"), Color("#126879"), Color("#1b5068"), Color("#8cccb4"), Color(0.63, 0.85, 0.84, 0.14), 0.75],
-	"mesa": [Color("#ffaf83"), Color("#574672"), Color("#583768"), Color("#f8a78d"), Color(0.93, 0.69, 0.82, 0.11), 0.66],
-	"desert": [Color("#ffc89a"), Color("#93637e"), Color("#8a566c"), Color("#ffd5a1"), Color(1.00, 0.82, 0.76, 0.09), 0.26],
-	"beach": [Color("#b2e3cc"), Color("#158da6"), Color("#247492"), Color("#e0edd1"), Color(0.66, 0.90, 0.93, 0.10), 0.36],
-	"bridge": [Color("#91c6d6"), Color("#286a95"), Color("#2d527d"), Color("#b3dce0"), Color(0.66, 0.80, 1.00, 0.10), 0.57],
-	"city": [Color("#d2a4c1"), Color("#524b87"), Color("#413963"), Color("#cfa8c9"), Color(0.83, 0.73, 1.00, 0.08), 0.48],
-	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73],
+	"hills": [Color("#89d7d1"), Color("#168ca4"), Color("#17587d"), Color("#9ad9d3"), Color(0.83, 0.92, 1.00, 0.09), 0.62, 0.60],
+	"village": [Color("#f4ac9f"), Color("#9f547f"), Color("#684277"), Color("#ffcec0"), Color(0.96, 0.79, 0.86, 0.07), 0.48, 0.60],
+	"forest": [Color("#78c7b3"), Color("#126879"), Color("#1b5068"), Color("#8cccb4"), Color(0.63, 0.85, 0.84, 0.14), 0.75, 0.65],
+	"mesa": [Color("#ffaf83"), Color("#574672"), Color("#583768"), Color("#f8a78d"), Color(0.93, 0.69, 0.82, 0.11), 0.66, 0.60],
+	"desert": [Color("#ffc89a"), Color("#93637e"), Color("#8a566c"), Color("#ffd5a1"), Color(1.00, 0.82, 0.76, 0.09), 0.26, 0.48],
+	"beach": [Color("#b2e3cc"), Color("#158da6"), Color("#247492"), Color("#e0edd1"), Color(0.66, 0.90, 0.93, 0.10), 0.36, 0.54],
+	"bridge": [Color("#91c6d6"), Color("#286a95"), Color("#2d527d"), Color("#b3dce0"), Color(0.66, 0.80, 1.00, 0.10), 0.57, 0.55],
+	"city": [Color("#d2a4c1"), Color("#524b87"), Color("#413963"), Color("#cfa8c9"), Color(0.83, 0.73, 1.00, 0.08), 0.48, 0.54],
+	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73, 0.34],
 }
 
 const KEY_TIMES := [0.0, 1.10, 1.88, 2.32, 2.68, 3.16, 3.58, 3.82]
@@ -35,6 +36,7 @@ const PALETTES := [
 ]
 var sun := DirectionalLight3D.new()
 var sky_paint := ShaderMaterial.new()
+var cloud_shadows := CloudShadows.new()
 var night := 0.0
 var storm := 0.0
 var snowstorm := 0.0
@@ -73,6 +75,7 @@ func _ready() -> void:
 	sun.shadow_opacity = 0.32
 	sun.light_specular = 0.0
 	add_child(sun)
+	add_child(cloud_shadows)
 
 func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var phase := posmod(run.lap - 1, CYCLE_LAPS) + clampf(run.lap_progress, 0.0, 1.0)
@@ -87,9 +90,10 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	snowstorm = 0.0 if showroom else _snowstorm_intensity(run)
 	storm *= (1.0 - alien_shadow) * (1.0 - snowstorm)
 	var flash := _sample_lightning(run.time, reduced_motion)
+	var cloud_time := 0.0 if reduced_motion else run.time
 	sky_paint.set_shader_parameter("storm", storm)
 	sky_paint.set_shader_parameter("snowstorm", snowstorm)
-	sky_paint.set_shader_parameter("cloud_time", 0.0 if reduced_motion else run.time)
+	sky_paint.set_shader_parameter("cloud_time", cloud_time)
 	sky_paint.set_shader_parameter("show_clouds", not clear_night)
 
 	if clear_night:
@@ -103,11 +107,12 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var orbit := TAU * (phase - 0.16) / CYCLE_LAPS
 	var height := sin(orbit)
 	var bearing := cos(orbit)
-	var sun_height := 8.5 + 32.0 * height
+	var sun_height := 14.0 + 26.0 * height
 	var moon_height := 19.0 if clear_night else -4.0 - 7.5 * height
-	var sun_azimuth := -31.0 * bearing
+	var sun_azimuth := 16.0 + 38.0 * bearing
 	var moon_azimuth := -15.0 if clear_night else 24.0 * bearing
-	sky_paint.set_shader_parameter("sun_direction", _direction(sun_height, sun_azimuth))
+	var sun_direction := _direction(sun_height, sun_azimuth)
+	sky_paint.set_shader_parameter("sun_direction", sun_direction)
 	sky_paint.set_shader_parameter("moon_direction", _direction(moon_height, moon_azimuth))
 	sky_paint.set_shader_parameter("night", night)
 	var current := ATMOSPHERES[run.biome_for_lap(run.lap)]
@@ -125,7 +130,9 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var local_cloud_shadow: Color = previous[Atmosphere.CLOUD_SHADOW].lerp(following[Atmosphere.CLOUD_SHADOW], transition)
 	var local_cloud_light: Color = previous[Atmosphere.CLOUD_LIGHT].lerp(following[Atmosphere.CLOUD_LIGHT], transition)
 	var cloud_cover := lerpf(previous[Atmosphere.CLOUD_COVER], following[Atmosphere.CLOUD_COVER], transition)
+	var sun_gain := lerpf(previous[Atmosphere.SUN_GAIN], following[Atmosphere.SUN_GAIN], transition)
 	var daylight := (1.0 - night) * (1.0 - alien_shadow)
+	var sunbreak := daylight * smoothstep(0.06, 0.22, sun_direction.y) * (1.0 - smoothstep(0.16, 0.72, storm)) * (1.0 - snowstorm)
 	var evening := smoothstep(1.75, 2.32, phase) * (1.0 - smoothstep(3.60, 4.0, phase))
 	var horizon_weight := lerpf(0.83, 0.47, evening)
 	var horizon: Color = a[0].lerp(b[0], t).lerp(local_horizon, horizon_weight * daylight).lerp(Color("#293653"), alien_shadow)
@@ -143,8 +150,10 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var tint := Color(atmosphere, 1.0)
 	var snow_cloud := Color("#a5bacd").lerp(Color("#7286a4"), night)
 	var fill := ambient.lerp(overcast, 0.73 * storm).lerp(Color("#d8e5ff"), 0.30 * flash)
+	fill = fill.lerp(Color("#93abd7"), 0.26 * sunbreak)
 	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
 	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
+	environment.ambient_light_energy = lerpf(0.68, 0.53, sunbreak)
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
 	environment.fog_light_color = (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
 	environment.fog_density = lerpf(atmosphere.a, 0.68, snowstorm)
@@ -155,10 +164,15 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var fog := environment.fog_light_color.srgb_to_linear()
 	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, environment.fog_density))
 	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
+	direct = direct.lerp(Color("#ffd09a"), 0.63 * sunbreak)
 	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash).lerp(snow_cloud, 0.70 * snowstorm)
-	sun.light_energy = lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm) + 0.29 * flash
+	sun.light_energy = lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm) + 0.29 * flash + sun_gain * sunbreak
+	sun.shadow_opacity = lerpf(0.32, 0.59, sunbreak)
 	var direction := _direction(lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night), lerpf(sun_azimuth, moon_azimuth, night))
 	sun.look_at(sun.global_position - direction)
+	RenderingServer.global_shader_parameter_set(&"cloud_light_sun", Vector4(direction.x, direction.y, direction.z, sunbreak))
+	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, 0.0))
+	cloud_shadows.visible = sunbreak > 0.001
 
 static func _alien_shadow(run: Run) -> float:
 	var boss := run.boss

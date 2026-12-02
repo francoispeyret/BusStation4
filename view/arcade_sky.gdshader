@@ -1,5 +1,7 @@
 shader_type sky;
 
+#include "res://view/cloud_light.gdshaderinc"
+
 uniform vec4 horizon : source_color = vec4(0.62, 0.82, 0.76, 1.0);
 uniform vec4 zenith : source_color = vec4(0.09, 0.55, 0.65, 1.0);
 uniform vec4 cloud_shadow : source_color = vec4(0.14, 0.39, 0.53, 1.0);
@@ -16,7 +18,6 @@ uniform float bolt = 0.0;
 uniform float bolt_azimuth = 0.0;
 uniform float cloud_time = 0.0;
 uniform bool show_clouds = true;
-uniform sampler2D cloud_noise : hint_default_black, filter_linear_mipmap, repeat_enable;
 
 const float CLOUD_HORIZON = -0.048;
 const float HALF_TURN = 3.14159265;
@@ -75,6 +76,8 @@ vec4 cloud_layer(vec3 direction, float dusk, float pigment) {
 	float cover = clamp(max(cloud_cover, max(storm, alien_shadow)), 0.0, 1.0);
 	vec3 lit = mix(cloud_light.rgb, vec3(1.0, 0.61, 0.38), 0.46 * dusk);
 	vec3 shade = mix(cloud_shadow.rgb, vec3(0.42, 0.30, 0.53), 0.25 * dusk);
+	lit = mix(lit, vec3(1.0, 0.86, 0.62), 0.36 * cloud_light_sun.w);
+	shade = mix(shade, vec3(0.09, 0.23, 0.37), 0.29 * cloud_light_sun.w);
 	lit = mix(lit, vec3(0.37, 0.43, 0.61), night);
 	shade = mix(shade, vec3(0.10, 0.14, 0.25), night);
 	lit = mix(lit, mix(vec3(0.48, 0.48, 0.63), vec3(0.19, 0.24, 0.37), night), storm);
@@ -139,6 +142,21 @@ void sky() {
 	float dusk = (1.0 - night) * (1.0 - alien_shadow) * (1.0 - smoothstep(0.08, 0.47, sun_direction.y));
 	float afterglow = (1.0 - smoothstep(0.0, 0.47, abs(height))) * (1.0 - smoothstep(0.12, 1.5, solar_radius));
 	paint = mix(paint, vec3(1.0, 0.65, 0.39), dusk * afterglow * 0.29);
+	float opening = 0.0;
+	float cloud_rim = 0.0;
+	float sunward = 1.0 - smoothstep(0.15, 1.14, solar_radius);
+	if (show_clouds && !AT_CUBEMAP_PASS && cloud_light_sun.w > 0.0 && height > 0.045) {
+		// Les trouées dans le ciel et leurs taches lumineuses au sol partagent le même plan.
+		float travel = max(CLOUD_LIGHT_HEIGHT - POSITION.y, 0.0) / height;
+		float density = cloud_coverage(POSITION.xz + EYEDIR.xz * travel);
+		// Fondre la projection rasante dans le lavis de l'horizon.
+		float sky_weight = smoothstep(0.045, 0.17, height) * cloud_light_sun.w;
+		float projected_shadow = density * sky_weight;
+		opening = (1.0 - density) * sky_weight;
+		cloud_rim = 4.0 * density * (1.0 - density) * sky_weight;
+		paint = mix(paint, cloud_shadow.rgb, 0.46 * projected_shadow);
+		sunlight *= 1.0 - 0.90 * projected_shadow;
+	}
 	if (night > 0.0) {
 		float starlight = smoothstep(0.24, 0.9, night) * smoothstep(-0.01, 0.13, height);
 		paint += vec3(0.53, 0.65, 0.82) * stars(SKY_COORDS) * starlight;
@@ -160,9 +178,12 @@ void sky() {
 	float cloud_body = 0.0;
 	if (show_clouds && !AT_CUBEMAP_PASS && height > CLOUD_HORIZON) {
 		vec4 clouds = cloud_layer(EYEDIR, dusk, brush);
+		clouds *= 1.0 - 0.66 * opening * sunward;
 		cloud_body = clouds.a;
 		paint = paint * (1.0 - cloud_body) + clouds.rgb * mix(1.0, 0.49, alien_shadow);
 	}
+	float scatter = sunward * (0.25 * opening * (1.0 - cloud_body) + 0.17 * cloud_rim);
+	paint = mix(paint, vec3(1.0, 0.83, 0.55), scatter);
 	paint *= 1.0 + 0.11 * brush + 0.29 * tooth;
 	if (snowstorm > 0.0) {
 		vec3 low_cloud = mix(vec3(0.65, 0.73, 0.80), vec3(0.45, 0.53, 0.64), night);
