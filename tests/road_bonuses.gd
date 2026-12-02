@@ -62,6 +62,56 @@ func _test_pickup_combo() -> void:
 		_check(run.combo_hundredths == 105, "Le ramassage de %s ne compte qu’une fois" % kind)
 
 
+func _test_rocket_pickups() -> void:
+	for kind: String in Run.LOOT_WEIGHTS:
+		var run := _quiet_run()
+		_collect(run, "rocket")
+		var fuel := run.rocket_remaining
+		var distance := run.distance
+		_collect(run, kind)
+		_check(run.combo_hundredths == 110, "%s est ramassé pendant la propulsion" % kind)
+		match kind:
+			"alien":
+				_check(run.rocket_remaining == 0.0 and run.alien_transport_active(), "La soucoupe prend le relais de la fusée")
+			"rocket":
+				_check(run.rocket_remaining == fuel, "Une seconde fusée recharge la propulsion")
+			_:
+				_check(run.rocket_remaining > 0.0 and is_equal_approx(run.rocket_remaining, fuel - (run.distance - distance)),
+					"La fusée continue de se consommer normalement après le ramassage de %s" % kind)
+				var speed_before := run.speed
+				run.step(FRAME, 0.0, false)
+				_check(run.speed > speed_before, "La fusée continue d’accélérer après le ramassage de %s" % kind)
+	var run := _quiet_run()
+	run.rocket_grace = 1.0
+	_collect(run, "shock_absorber")
+	_check(run.active_bonus == "shock_absorber" and is_equal_approx(run.rocket_grace, 1.0 - FRAME),
+		"L’amortisseur s’active pendant la protection de la fusée")
+
+
+func _test_coop_rocket_pickups() -> void:
+	for rocket_owner in 2:
+		for pickup_owner in 2:
+			for kind: String in ["shock_absorber", "alien"]:
+				var race := _quiet_coop()
+				var driver := race.camera_run()
+				var powered := race.players[rocket_owner]
+				var collector := race.players[pickup_owner]
+				_place(driver, "rocket", 0.1, powered.lane_x)
+				race.step(FRAME, NEUTRAL)
+				_check(powered.rocket_remaining > 0.0, "J%d démarre la fusée commune" % (rocket_owner + 1))
+				_place(driver, kind, 0.1, collector.lane_x)
+				race.step(FRAME, NEUTRAL)
+				if kind == "alien":
+					_check(powered.rocket_remaining == 0.0 and collector.alien_transport_active(),
+						"La soucoupe de J%d coupe la fusée de J%d" % [pickup_owner + 1, rocket_owner + 1])
+				else:
+					var speed_before := powered.speed
+					race.step(FRAME, NEUTRAL)
+					_check(collector.active_bonus == kind and powered.rocket_remaining > 0.0
+						and powered.speed > speed_before and race.players[0].speed == race.players[1].speed,
+						"L’amortisseur de J%d se cumule avec la fusée de J%d" % [pickup_owner + 1, rocket_owner + 1])
+
+
 func _test_coop_pickups() -> void:
 	_check(Run.LOOT_WEIGHTS.size() == PICKUP_POINTS.size(), "Chaque bonus de route a une vérification coop")
 	for player_index in 2:
@@ -549,12 +599,21 @@ func _test_scene() -> void:
 		run.step(0.2, 0.0, false)
 	road.render_run(run)
 	_check(not snowplow.visible and run.snowplow.is_empty(), "Le chasse-neige est retiré après son envol")
+	run.start(27)
+	_collect(run, "rocket")
+	_collect(run, "shock_absorber")
+	scene._refresh_hud(run, 0.0)
+	var status: String = scene.get_node("%Effect").text
+	_check(status.begins_with("Fusée · ") and "Amortisseur · " in status,
+		"Le HUD affiche les distances restantes de la fusée et de l’amortisseur")
 	root.remove_child(scene)
 	scene.free()
 
 
 func _test() -> void:
 	_test_pickup_combo()
+	_test_rocket_pickups()
+	_test_coop_rocket_pickups()
 	_test_coop_pickups()
 	_test_coop_crossings()
 	_test_coop_ghost_contact()

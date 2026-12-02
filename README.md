@@ -19,7 +19,7 @@ Braquez le bus avec **Q** et **D** ou les flèches latérales. Quand les roues s
 
 Chaque partie commence avec une consigne de **70 km/h**, indiquée par le curseur jaune du compteur. Maintenez la commande vers l’avant en butée avant pour augmenter la consigne, ou vers l’arrière en butée arrière pour la réduire. Le régulateur suit la consigne entre **0 et 90 km/h**. Le turbo et la fusée accélèrent temporairement le bus au-delà de la consigne, puis le régulateur reprend. Dès qu’une roue mord sur l’accotement, le bus ralentit vers **70 % de la consigne**. Le turbo et la fusée gardent la priorité sur ce ralentissement.
 
-Au passage d’un nid-de-poule ou d’une barrière, le bus perd un quart de cœur et garde son élan, même sous turbo. Les cônes de chantier se renversent au passage. La fusée protège des dégâts des voitures, des trous et des barrières pendant la propulsion et les deux secondes qui suivent.
+Au passage d’un nid-de-poule ou d’une barrière, le bus perd un quart de cœur et garde son élan, même sous turbo. Les cônes de chantier se renversent au passage. La fusée protège des dégâts des voitures, des trous et des barrières pendant la propulsion et les deux secondes qui suivent. Les bonus au sol se cumulent avec la fusée. La soucoupe interrompt la propulsion dès qu’un pilote la ramasse.
 
 Avant le panneau du tour suivant, un arrêt de bus vous attend à gauche ou à droite. Appuyez sur **S**, **↓** ou **B** quand l’arrêt est annoncé. Vous récupérez **vos trois cœurs** dès que le bus s’immobilise au quai. Le bus embarque un à trois voyageurs et redémarre. Chaque arrêt desservi rapporte **300 points de base**.
 

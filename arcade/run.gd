@@ -1768,6 +1768,10 @@ func _begin_alien_transport() -> void:
 	boost = 0.0
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
+	var partner = teammate()
+	if partner != null:
+		partner.rocket_remaining = 0.0
+		partner.rocket_grace = 0.0
 	slip = 0.0
 	steer = 0.0
 	release_controls()
@@ -1779,8 +1783,6 @@ func _activate_road_bonus(kind: String) -> void:
 		return
 	_clear_active_bonus()
 	boost = 0.0
-	rocket_remaining = 0.0
-	rocket_grace = 0.0
 	shield_active = false
 	slip = 0.0
 	if kind == "snowflake":

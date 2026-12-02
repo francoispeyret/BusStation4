@@ -708,6 +708,8 @@ func _driver_status(state: Run) -> String:
 		status = "👽 Transport jusqu’au prochain tour"
 	elif not state.active_bonus.is_empty():
 		status = "%s · %d m" % [BONUS_NAMES[state.active_bonus], ceili(state.bonus_remaining)]
+		if state.rocket_remaining > 0.0:
+			status = "Fusée · %d m · %s" % [ceili(state.rocket_remaining), status]
 		if state.can_spin:
 			status += " · Braque pour un 360°"
 	elif state.can_spin:
