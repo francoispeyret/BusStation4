@@ -48,6 +48,7 @@ func begin_build(run, index: int, paint: Material) -> void:
 	_surface = SurfaceTool.new()
 	_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_surface.set_material(paint)
+	_surface.set_uv2(Vector2.ZERO)
 
 ## Permet de répartir le relief, l'envoi du maillage, le panneau et les habitants
 ## sur des images distinctes. Une section achevée peut alors entrer dans la scène.
@@ -222,6 +223,7 @@ func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
 	_ground_triangle(ab, c, ac, normal, outer)
 
 func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color) -> void:
+	_surface.set_uv2(Vector2.ZERO)
 	_surface.set_color(color)
 	_surface.set_normal(Vector3.UP if color.a < 0.4 else normal)
 	_surface.add_vertex(a)
@@ -285,6 +287,7 @@ func _quad(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color
 		Oil.add_face(s, a, c, b, color)
 		Oil.add_face(s, a, d, c, color)
 		return
+	s.set_uv2(Vector2.ZERO)
 	s.set_color(color)
 	s.add_vertex(a)
 	s.add_vertex(c)

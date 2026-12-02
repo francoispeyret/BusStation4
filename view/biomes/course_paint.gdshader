@@ -6,7 +6,7 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 uniform float curvature = 0.00095;
 uniform bool luminous = false;
 uniform bool follows_course = true;
-uniform sampler2D oil_brush : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D oil_brush : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform float course_paint_scroll;
 global uniform vec4 landscape_haze;
 // Début du voile et longueur d’atténuation, en mètres depuis la caméra.
@@ -37,19 +37,18 @@ float pigment_coverage(vec2 point) {
 	return 1.0 - smoothstep(0.32, 1.05, max(footprint.x, footprint.y));
 }
 
-vec3 painted_oil(vec3 base, vec3 point, vec3 normal) {
-	vec3 axis = abs(normal);
-	// Projeter la toile sur le plan de la face qui préserve le mieux les traces.
-	vec2 plane = point.xz;
-	if (axis.y < max(axis.x, axis.z)) {
-		plane = axis.x > axis.z ? point.zy : point.xy;
-	}
-	vec2 crosswise = vec2(0.81 * plane.x - 0.59 * plane.y, 0.59 * plane.x + 0.81 * plane.y);
-	// Le trait large reste lisible quand les stries fines se fondent en un pixel.
-	const float average = 0.523;
-	float stroke = texture(oil_brush, plane / 9.2).r - average;
-	float bristles = texture(oil_brush, crosswise / 3.2 + vec2(0.37, 0.12)).r - average;
-	return base * (1.0 + 1.04 * stroke + 0.46 * bristles);
+// Quatre cadrages serrés autour d'une touche, orientés selon ses stries.
+const vec2 OIL_CENTERS[4] = {vec2(0.427, 0.139), vec2(0.487, 0.420), vec2(0.346, 0.618), vec2(0.564, 0.803)};
+const vec2 OIL_LENGTHS[4] = {vec2(0.188, -0.060), vec2(0.157, -0.066), vec2(0.130, -0.057), vec2(0.150, 0.064)};
+const vec2 OIL_WIDTHS[4] = {vec2(0.023, 0.073), vec2(0.027, 0.073), vec2(0.030, 0.077), vec2(-0.030, 0.062)};
+
+vec3 painted_oil(vec3 base, vec2 face_uv) {
+	// La tranche de U choisit la touche. Chaque face parcourt le motif une fois.
+	int swatch = clamp(int(floor((face_uv.x + 0.25) * 0.5)), 0, 3);
+	vec2 point = face_uv - vec2(2.0 * float(swatch) + 0.5, 0.42);
+	vec2 brush_uv = OIL_CENTERS[swatch] + point.x * OIL_LENGTHS[swatch] + point.y * OIL_WIDTHS[swatch];
+	float stroke = texture(oil_brush, brush_uv).r - 0.55;
+	return base * (1.0 + 1.30 * stroke);
 }
 
 vec3 painted_surface(vec3 base, vec3 point, float surface) {
@@ -88,8 +87,7 @@ void fragment() {
 	if (!luminous) {
 		// Alpha code le pigment opaque. 0,72 sélectionne l'essai des Collines.
 		if (abs(COLOR.a - 0.72) < 0.04) {
-			vec3 world_normal = mat3(INV_VIEW_MATRIX) * NORMAL;
-			paint = painted_oil(paint, pigment_position, world_normal);
+			paint = painted_oil(paint, UV2);
 		} else {
 			paint = painted_surface(paint, pigment_position, COLOR.a);
 		}

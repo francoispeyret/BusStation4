@@ -50,7 +50,10 @@ func build(course, chunk_index: int) -> void:
 	var relief := SurfaceTool.new()
 	relief.begin(Mesh.PRIMITIVE_TRIANGLES)
 	relief.set_material(Landforms.PAINT)
+	var uses_oil := first == "hills" or last == "hills"
 	for biome in ([first] if first == last else [first, last]):
+		if uses_oil:
+			relief.set_uv2(Vector2.ZERO)
 		Landforms.append_bank(relief, run, start, CHUNK, biome)
 		_theme = biome
 		_rng = Stream.new(index + 911)
@@ -144,11 +147,16 @@ static func _oil_mesh(source: ArrayMesh) -> ArrayMesh:
 			arrays = surface.commit_to_arrays()
 			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			var brush_uvs := PackedVector2Array()
+			brush_uvs.resize(vertices.size())
 			for j in range(0, vertices.size(), 3):
 				var gradient := Oil.face_colors(vertices[j], vertices[j + 1], vertices[j + 2], colors[j], 0.7)
+				var uvs := Oil.face_uvs(vertices[j], vertices[j + 1], vertices[j + 2])
 				for corner in 3:
 					colors[j + corner] = gradient[corner]
+					brush_uvs[j + corner] = uvs[corner]
 			arrays[Mesh.ARRAY_COLOR] = colors
+			arrays[Mesh.ARRAY_TEX_UV2] = brush_uvs
 		painted.add_surface_from_arrays(primitive, arrays)
 		painted.surface_set_material(i, source.surface_get_material(i))
 	return painted
