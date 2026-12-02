@@ -6,6 +6,7 @@ const Population = preload("res://view/biomes/population.gd")
 const BusStop = preload("res://view/bus_stop.gd")
 const CHUNK := Population.CHUNK
 const BAND_WIDTH := 4.0
+const OUTER_BANDS := [88.0, 120.0, 164.0, 220.0, 300.0, 400.0]
 const EDGE_COLOR := Color("#f7db8c")
 const LANE_COLOR := Color("#ffe7b8")
 const RAILS := [[5.46, 6.65, 0.045, "#b5baae"], [6.20, 6.48, 0.08, "#92a7a3"],
@@ -18,8 +19,9 @@ var _course
 var _index: int
 var _local: int
 var _surface: SurfaceTool
-var _near: PackedFloat64Array
+var _near: PackedVector3Array
 static var _bands := PackedFloat64Array()
+static var _band_jitter := PackedFloat64Array()
 static var _sign_paint: ShaderMaterial
 
 func build(run, index: int, paint: Material) -> void:
@@ -29,20 +31,22 @@ func build(run, index: int, paint: Material) -> void:
 
 func begin_build(run, index: int, paint: Material) -> void:
 	if _bands.is_empty():
-		for j in range(13, -1, -1):
-			_bands.append(-88 - 24 * j)
+		for i in range(OUTER_BANDS.size() - 1, -1, -1):
+			_bands.append(-OUTER_BANDS[i])
 		for j in range(-16, 17):
 			_bands.append(j * BAND_WIDTH)
-		for j in 14:
-			_bands.append(88 + 24 * j)
+		_bands.append_array(PackedFloat64Array(OUTER_BANDS))
+		_band_jitter.resize(_bands.size())
+		for i in range(1, _bands.size() - 1):
+			var spacing := minf(_bands[i] - _bands[i - 1], _bands[i + 1] - _bands[i])
+			_band_jitter[i] = 0.30 * spacing * smoothstep(13.0, 27.0, absf(_bands[i]))
 	_course = run
 	_index = index
 	_local = 0
-	_near = _height_row(index * CHUNK, run)
+	_near = _terrain_row(index * CHUNK, index * CHUNK, run)
 	_surface = SurfaceTool.new()
 	_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_surface.set_material(paint)
-	_surface.set_normal(Vector3.UP)
 
 ## Permet de répartir le relief, l'envoi du maillage, le panneau et les habitants
 ## sur des images distinctes. Une section achevée peut alors entrer dans la scène.
@@ -86,35 +90,41 @@ func advance_build(rows := 2) -> bool:
 
 func _append_row(start: int, local: int, run) -> void:
 	var z := start + local
-	var far := _height_row(z + 4, run)
+	var far := _terrain_row(start, z + 4, run)
 	var theme := Terrain.biome_at(z + 2, run)
-	var a := Vector3(Road.road_x(z), 0, -local)
-	var b := Vector3(Road.road_x(z + 4), 0, -local - 4)
-	for i in range(_bands.size() - 1):
-		var l := _bands[i]
-		var r := _bands[i + 1]
-		var light := clampf(1.0 - 0.28 * (_near[i+1] - _near[i]) / (r - l) + 0.14 * (far[i] - _near[i]) / 4.0, 0.55, 1.3)
-		var color := Terrain.surface(theme, Terrain.base_offset((l + r) * 0.5, run), z + 2)
-		color = Color(color.r * light, color.g * light, color.b * light)
-		_quad(_surface, a + Vector3(l, _near[i] - 0.06, 0), a + Vector3(r, _near[i+1] - 0.06, 0),
-			b + Vector3(r, far[i+1] - 0.06, 0), b + Vector3(l, far[i] - 0.06, 0), color)
-	_near = far
 	var boundary := Road.z_for_lap(Terrain.lap_at(z) + 1)
+	var crosses_biome := boundary > z - 1.2 and boundary < z + 5.2
+	for i in range(_bands.size() - 1):
+		var a := _near[i]
+		var b := _near[i + 1]
+		var c := far[i + 1]
+		var d := far[i]
+		var fleck := _pigment_sample(i, z, 701)
+		if _pigment_sample(i, z, 979) > 0.5:
+			_terrain_face(a, d, b, start, theme, crosses_biome, fleck, run)
+			_terrain_face(b, d, c, start, theme, crosses_biome, 1.0 - fleck, run)
+		else:
+			_terrain_face(a, c, b, start, theme, crosses_biome, fleck, run)
+			_terrain_face(a, d, c, start, theme, crosses_biome, 1.0 - fleck, run)
+	_near = far
+	var road_near := Vector3(Road.road_x(z), 0, -local)
+	var road_far := Vector3(Road.road_x(z + 4), 0, -local - 4)
+	_surface.set_normal(Vector3.UP)
 	if boundary > z and boundary < z + 4:
 		var join := Vector3(Road.road_x(boundary), 0, start - boundary)
-		_road(_surface, a, join, z, boundary, run)
-		_road(_surface, join, b, boundary, z + 4, run)
+		_road(_surface, road_near, join, z, boundary, run)
+		_road(_surface, join, road_far, boundary, z + 4, run)
 	else:
-		_road(_surface, a, b, z, z + 4, run)
+		_road(_surface, road_near, road_far, z, z + 4, run)
 	if local % 12 == 0:
 		for i in range(1, run.lanes.size()):
 			var x: float = i * Road.LANE_WIDTH - run.road_half_width
-			_strip(_surface, a, a.lerp(b, 3.7 / 4.0), x - 0.08, x + 0.08, 0.015, LANE_COLOR)
+			_strip(_surface, road_near, road_near.lerp(road_far, 3.7 / 4.0), x - 0.08, x + 0.08, 0.015, LANE_COLOR)
 	if theme == "city" and posmod(z, 72) == 28:
 		var extra := floori((run.road_half_width - Road.ROAD_HALF_WIDTH) / 1.03)
 		for i in range(-extra, 10 + extra):
 			var l := -4.94 + i * 1.03
-			_strip(_surface, a, a.lerp(b, 3.45 / 4.0), l, l + 0.62, 0.026, Color("#eee9d8"))
+			_strip(_surface, road_near, road_near.lerp(road_far, 3.45 / 4.0), l, l + 0.62, 0.026, Color("#eee9d8"))
 
 func animate(run, stage) -> void:
 	population.animate(run.time)
@@ -123,14 +133,81 @@ func animate(run, stage) -> void:
 	if bus_stop:
 		bus_stop.animate(run, stage)
 
-func _height_row(z: float, run) -> PackedFloat64Array:
+func _terrain_row(start: int, z: int, run) -> PackedVector3Array:
 	var lap := Terrain.lap_at(z)
 	var theme: String = run.biome_for_lap(lap)
 	var weight := Terrain.terrain_scale(z, lap, theme, run)
-	var row := PackedFloat64Array()
-	for offset in _bands:
-		row.append(Terrain.height(theme, Terrain.base_offset(offset, run), z) * weight)
+	var row := PackedVector3Array()
+	var center := Road.road_x(z)
+	for i in _bands.size():
+		var offset := _bands[i]
+		var delta_z := 0.0
+		var x := center + offset
+		if _band_jitter[i] > 0.0:
+			# Les bords de section partagent la même rangée dans le repère du parcours.
+			offset += _band_jitter[i] * (2.0 * _pigment_sample(i, z, 19) - 1.0)
+			delta_z = minf(_band_jitter[i], 1.2) * (2.0 * _pigment_sample(i, z, 23) - 1.0)
+			x = Road.road_x(z + delta_z) + offset
+		var y := Terrain.height(theme, Terrain.base_offset(offset, run), z + delta_z) * weight - 0.06
+		row.append(Vector3(x, y, start - z - delta_z))
 	return row
+
+func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, theme: String,
+		crosses_biome: bool, fleck: float, run) -> void:
+	var center := _terrain_coordinates((a + b + c) / 3.0, start, run)
+	var biome := Terrain.biome_at(center.y, run) if crosses_biome else theme
+	var normal := (c - a).cross(b - a).normalized()
+	var wet := biome == "bridge"
+	if biome in Terrain.SHORE_BIOMES:
+		var depth := Terrain.shore_distance(biome, center.x, center.y)
+		wet = depth >= 0.0
+		if absf(depth) < 10.0:
+			var da := _shore_distance(a, start, biome, run)
+			var db := _shore_distance(b, start, biome, run)
+			var dc := _shore_distance(c, start, biome, run)
+			wet = da >= 0.0
+			var b_wet := db >= 0.0
+			var c_wet := dc >= 0.0
+			if wet != b_wet or wet != c_wet:
+				# Placer seul le sommet de l'autre rive en premier, sans inverser la face.
+				if wet == b_wet:
+					_split_shore(c, a, b, Vector3(dc, da, db), center, biome, normal, fleck)
+				elif wet == c_wet:
+					_split_shore(b, c, a, Vector3(db, dc, da), center, biome, normal, fleck)
+				else:
+					_split_shore(a, b, c, Vector3(da, db, dc), center, biome, normal, fleck)
+				return
+	var color := Terrain.surface(biome, center.x, center.y, normal, fleck, wet)
+	_ground_triangle(a, b, c, normal, color)
+
+func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
+		center: Vector2, biome: String, normal: Vector3, fleck: float) -> void:
+	var ab := a.lerp(b, depths.x / (depths.x - depths.y))
+	var ac := a.lerp(c, depths.x / (depths.x - depths.z))
+	var wet := depths.x >= 0.0
+	var inner := Terrain.surface(biome, center.x, center.y, normal, fleck, wet)
+	var outer := Terrain.surface(biome, center.x, center.y, normal, fleck, not wet)
+	_ground_triangle(a, ab, ac, normal, inner)
+	_ground_triangle(ab, b, c, normal, outer)
+	_ground_triangle(ab, c, ac, normal, outer)
+
+func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color) -> void:
+	_surface.set_color(color)
+	_surface.set_normal(Vector3.UP if color.a < 0.4 else normal)
+	_surface.add_vertex(a)
+	_surface.add_vertex(b)
+	_surface.add_vertex(c)
+
+static func _terrain_coordinates(point: Vector3, start: int, run) -> Vector2:
+	var z := start - point.z
+	return Vector2(Terrain.base_offset(point.x - Road.road_x(z), run), z)
+
+static func _shore_distance(point: Vector3, start: int, biome: String, run) -> float:
+	var course := _terrain_coordinates(point, start, run)
+	return Terrain.shore_distance(biome, course.x, course.y)
+
+static func _pigment_sample(band: int, z: int, salt: int) -> float:
+	return float(hash(Vector3i(band, z, salt)) & 0xffff) / 65535.0
 
 func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var z := (from + to) * 0.5
@@ -139,7 +216,7 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 	var drivable_edge: float = run.drivable_half_width
 	var verge := edge + float(Terrain.SHOULDER.get(theme, 0.68))
 	_strip(s, a, b, -verge, verge, -0.015, Terrain.VERGE[theme])
-	_strip(s, a, b, -edge, edge, 0, Terrain.ASPHALT.get(theme, Color("#595564")))
+	_strip(s, a, b, -edge, edge, 0, Terrain.ASPHALT.get(theme, Color("#535366")))
 	for side: float in [-1.0, 1.0]:
 		var x := side * (edge - 0.18)
 		_strip(s, a, b, x - 0.055, x + 0.055, 0.013, EDGE_COLOR)

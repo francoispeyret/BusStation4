@@ -5,6 +5,8 @@ extends Node3D
 const Terrain = preload("res://view/biomes/terrain.gd")
 const Road = preload("res://arcade/road.gd")
 const Actor = preload("res://view/biomes/inhabitants.gd")
+const Landforms = preload("res://view/biomes/painted_landforms.gd")
+const Conifers = preload("res://view/biomes/painted_conifers.gd")
 const Shadows = preload("res://view/scenery_shadows.gd")
 const MODELS := preload("res://view/biomes/models.res")
 const ORIGINAL := preload("res://view/arcade_meshes.res")
@@ -43,7 +45,11 @@ func build(course, chunk_index: int) -> void:
 	start = index * CHUNK
 	var first := Terrain.biome_at(start, run)
 	var last := Terrain.biome_at(start + CHUNK - 0.000001, run)
+	var relief := SurfaceTool.new()
+	relief.begin(Mesh.PRIMITIVE_TRIANGLES)
+	relief.set_material(Landforms.PAINT)
 	for biome in ([first] if first == last else [first, last]):
+		Landforms.append_bank(relief, run, start, CHUNK, biome)
 		_theme = biome
 		_rng = Stream.new(index + 911)
 		_phases = Stream.new(index + 337)
@@ -57,6 +63,14 @@ func build(course, chunk_index: int) -> void:
 			"bridge": _bridge()
 			"city": _city()
 			"snow": _snow()
+	var relief_mesh := relief.commit()
+	if relief_mesh and relief_mesh.get_surface_count() > 0:
+		var banks := MeshInstance3D.new()
+		banks.name = "ReliefPeint"
+		banks.mesh = relief_mesh
+		banks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		banks.extra_cull_margin = 48
+		add_child(banks)
 	var poses: Array[Transform3D] = []
 	for key: String in _groups:
 		var transforms: Array = _groups[key]
@@ -90,6 +104,12 @@ func build(course, chunk_index: int) -> void:
 
 static func _mesh(key: String) -> Mesh:
 	if not _mesh_cache.has(key):
+		match key:
+			"tree0": _mesh_cache[key] = Conifers.make("hills", 0)
+			"fir0", "fir1", "fir2": _mesh_cache[key] = Conifers.make("forest", int(key.right(1)))
+			"snowSpruce0", "snowSpruce1", "snowSpruce2": _mesh_cache[key] = Conifers.make("snow", int(key.right(1)))
+		if _mesh_cache.has(key):
+			return _mesh_cache[key]
 		var item := MODELS.find_item_by_name(key)
 		if item >= 0:
 			_mesh_cache[key] = MODELS.get_item_mesh(item)
@@ -240,13 +260,19 @@ func _forest() -> void:
 	if index % 3 == 0:
 		_add("deer1", 43, side * (ROAD + 6.5), 0.72, side * 1.1, 0, "graze")
 	var trees := Stream.new(index + 2371)
+	var clearing_side := -1 if posmod(index, 4) < 2 else 1
 	for s: int in [-1, 1]:
 		for row in 4:
 			for i in 8:
 				var z := (i + 0.15 + 0.7 * trees.next()) * CHUNK / 8
 				var x := s * (ROAD + 5 + row * 8 + trees.next() * 5)
 				var size := minf(12 + trees.next() * 7.5, 23.5 - Terrain.height_at(_expanded_offset(x), start + z, run))
-				_add("fir%d" % trees.variant(), z, x, size)
+				var kind := trees.variant()
+				if s == clearing_side and posmod(index, 3) != 2 and absf(z - 0.52 * CHUNK) < 13.0 + row * 2.7:
+					if row % 2 == 1:
+						continue
+					size *= 0.43 + row * 0.09
+				_add("fir%d" % kind, z, x, size, TAU * i / 7)
 
 func _mesa() -> void:
 	for side: int in [-1, 1]:

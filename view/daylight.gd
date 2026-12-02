@@ -6,30 +6,31 @@ const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
 const CLEAR_NIGHT_PHASE := 3.36
 
-# RVB : teinte de la lumière locale. Alpha : opacité maximale du voile lointain.
-const ATMOSPHERES: Dictionary[String, Color] = {
-	"hills":   Color(0.81, 0.89, 0.71, 0.08),
-	"village": Color(0.99, 0.84, 0.69, 0.07),
-	"forest":  Color(0.59, 0.82, 0.69, 0.14),
-	"mesa":    Color(0.98, 0.70, 0.56, 0.11),
-	"desert":  Color(1.00, 0.84, 0.59, 0.09),
-	"beach":   Color(0.65, 0.90, 0.87, 0.10),
-	"bridge":  Color(0.68, 0.82, 0.92, 0.08),
-	"city":    Color(0.79, 0.76, 0.89, 0.06),
-	"snow":    Color(0.75, 0.88, 1.00, 0.12),
+# L'alpha de la teinte indique l'opacité maximale du voile lointain.
+enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER }
+const ATMOSPHERES: Dictionary[String, Array] = {
+	"hills": [Color("#89d7d1"), Color("#168ca4"), Color("#17587d"), Color("#9ad9d3"), Color(0.83, 0.92, 1.00, 0.09), 0.62],
+	"village": [Color("#f4ac9f"), Color("#9f547f"), Color("#684277"), Color("#ffcec0"), Color(0.96, 0.79, 0.86, 0.07), 0.48],
+	"forest": [Color("#78c7b3"), Color("#126879"), Color("#1b5068"), Color("#8cccb4"), Color(0.63, 0.85, 0.84, 0.14), 0.75],
+	"mesa": [Color("#ffaf83"), Color("#574672"), Color("#583768"), Color("#f8a78d"), Color(0.93, 0.69, 0.82, 0.11), 0.66],
+	"desert": [Color("#ffc89a"), Color("#93637e"), Color("#8a566c"), Color("#ffd5a1"), Color(1.00, 0.82, 0.76, 0.09), 0.26],
+	"beach": [Color("#b2e3cc"), Color("#158da6"), Color("#247492"), Color("#e0edd1"), Color(0.66, 0.90, 0.93, 0.10), 0.36],
+	"bridge": [Color("#91c6d6"), Color("#286a95"), Color("#2d527d"), Color("#b3dce0"), Color(0.66, 0.80, 1.00, 0.10), 0.57],
+	"city": [Color("#d2a4c1"), Color("#524b87"), Color("#413963"), Color("#cfa8c9"), Color(0.83, 0.73, 1.00, 0.08), 0.48],
+	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73],
 }
 
 const KEY_TIMES := [0.0, 1.10, 1.88, 2.32, 2.68, 3.16, 3.58, 3.82]
 # Horizon, zénith, lumière ambiante, lumière directe et intensité nocturne.
 const PALETTES := [
-	[Color("#ffd09e"), Color("#80a9d0"), Color("#ffebd5"), Color("#ffddac"), 0.0],
-	[Color("#d8eff8"), Color("#458fd0"), Color("#f3f8ff"), Color("#fff6e6"), 0.0],
-	[Color("#ffe0aa"), Color("#7696c1"), Color("#ffead3"), Color("#ffd198"), 0.0],
-	[Color("#ff9c75"), Color("#736696"), Color("#e5bdc0"), Color("#ffad87"), 0.08],
-	[Color("#aa86a5"), Color("#394874"), Color("#abb1cf"), Color("#d1badb"), 0.56],
-	[Color("#384967"), Color("#101a38"), Color("#566689"), Color("#9aafda"), 1.0],
-	[Color("#4b5679"), Color("#1b274a"), Color("#657794"), Color("#a2b7da"), 1.0],
-	[Color("#c49aa8"), Color("#52628d"), Color("#b6b9d0"), Color("#ebc2bc"), 0.52],
+	[Color("#f5b38a"), Color("#2c8ca4"), Color("#b6b8dc"), Color("#ffd29c"), 0.0],
+	[Color("#ade2d6"), Color("#148cae"), Color("#c3d5ed"), Color("#fff2d6"), 0.0],
+	[Color("#f8c392"), Color("#537fa3"), Color("#c2b9dc"), Color("#ffc18e"), 0.0],
+	[Color("#fd946e"), Color("#74518c"), Color("#b79bc7"), Color("#ffad7d"), 0.08],
+	[Color("#b47ea5"), Color("#3d406e"), Color("#9ba4cb"), Color("#dea8bc"), 0.56],
+	[Color("#3b4e6d"), Color("#121934"), Color("#55638d"), Color("#9baee8"), 1.0],
+	[Color("#4d577c"), Color("#1b2647"), Color("#626f98"), Color("#a6b5e3"), 1.0],
+	[Color("#c99caf"), Color("#495e89"), Color("#aca9cc"), Color("#f3bcae"), 0.52],
 ]
 var sun := DirectionalLight3D.new()
 var sky_paint := ShaderMaterial.new()
@@ -57,7 +58,7 @@ func _ready() -> void:
 	environment.sky.sky_material = sky_paint
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
-	environment.ambient_light_energy = 0.72
+	environment.ambient_light_energy = 0.68
 	environment.fog_enabled = true
 	environment.fog_sky_affect = 0.0
 	# Les matériaux standard approchent l’exponentielle du paysage avec la courbe native.
@@ -68,7 +69,7 @@ func _ready() -> void:
 	environment.fog_depth_curve = 0.34
 	sun.directional_shadow_max_distance = 115
 	sun.shadow_enabled = true
-	sun.shadow_opacity = 0.24
+	sun.shadow_opacity = 0.32
 	sun.light_specular = 0.0
 	add_child(sun)
 
@@ -106,14 +107,36 @@ func sample(run: Run, reduced_motion := false) -> void:
 	sky_paint.set_shader_parameter("sun_direction", _direction(sun_height, sun_azimuth))
 	sky_paint.set_shader_parameter("moon_direction", _direction(moon_height, moon_azimuth))
 	sky_paint.set_shader_parameter("night", night)
-	var horizon: Color = a[0].lerp(b[0], t).lerp(Color("#293653"), alien_shadow)
+	var current := ATMOSPHERES[run.biome_for_lap(run.lap)]
+	var previous := current
+	var following := current
+	var transition := 0.0
+	if run.lap > 1 and run.lap_progress < BIOME_BLEND:
+		previous = ATMOSPHERES[run.biome_for_lap(run.lap - 1)]
+		transition = smoothstep(-BIOME_BLEND, BIOME_BLEND, run.lap_progress)
+	elif run.lap_progress > 1.0 - BIOME_BLEND:
+		following = ATMOSPHERES[run.biome_for_lap(run.lap + 1)]
+		transition = smoothstep(-BIOME_BLEND, BIOME_BLEND, run.lap_progress - 1.0)
+	var local_horizon: Color = previous[Atmosphere.HORIZON].lerp(following[Atmosphere.HORIZON], transition)
+	var local_zenith: Color = previous[Atmosphere.ZENITH].lerp(following[Atmosphere.ZENITH], transition)
+	var local_cloud_shadow: Color = previous[Atmosphere.CLOUD_SHADOW].lerp(following[Atmosphere.CLOUD_SHADOW], transition)
+	var local_cloud_light: Color = previous[Atmosphere.CLOUD_LIGHT].lerp(following[Atmosphere.CLOUD_LIGHT], transition)
+	var cloud_cover := lerpf(previous[Atmosphere.CLOUD_COVER], following[Atmosphere.CLOUD_COVER], transition)
+	var daylight := (1.0 - night) * (1.0 - alien_shadow)
+	var evening := smoothstep(1.75, 2.32, phase) * (1.0 - smoothstep(3.60, 4.0, phase))
+	var horizon_weight := lerpf(0.83, 0.47, evening)
+	var horizon: Color = a[0].lerp(b[0], t).lerp(local_horizon, horizon_weight * daylight).lerp(Color("#293653"), alien_shadow)
+	var zenith: Color = a[1].lerp(b[1], t).lerp(local_zenith, 0.79 * daylight).lerp(Color("#0b142e"), alien_shadow)
 	sky_paint.set_shader_parameter("horizon", horizon)
-	sky_paint.set_shader_parameter("zenith", a[1].lerp(b[1], t).lerp(Color("#0b142e"), alien_shadow))
+	sky_paint.set_shader_parameter("zenith", zenith)
+	sky_paint.set_shader_parameter("cloud_shadow", local_cloud_shadow)
+	sky_paint.set_shader_parameter("cloud_light", local_cloud_light)
+	sky_paint.set_shader_parameter("cloud_cover", cloud_cover)
 	sky_paint.set_shader_parameter("alien_shadow", alien_shadow)
 	var ambient: Color = a[2].lerp(b[2], t).lerp(Color("#99a2bc"), alien_shadow)
 	var direct: Color = a[3].lerp(b[3], t).lerp(Color("#a0aff0"), alien_shadow)
-	var overcast := Color("#8a9aab").lerp(Color("#485873"), night)
-	var atmosphere := _biome_atmosphere(run)
+	var overcast := Color("#8396a8").lerp(Color("#485873"), night)
+	var atmosphere: Color = previous[Atmosphere.TINT].lerp(following[Atmosphere.TINT], transition)
 	var tint := Color(atmosphere, 1.0)
 	var fill := ambient.lerp(overcast, 0.73 * storm).lerp(Color("#d8e5ff"), 0.30 * flash)
 	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
@@ -124,7 +147,7 @@ func sample(run: Run, reduced_motion := false) -> void:
 	var fog := environment.fog_light_color.srgb_to_linear()
 	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, atmosphere.a))
 	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash)
-	sun.light_energy = lerpf(0.22, 0.12, night) * (1.0 - 0.62 * storm) + 0.23 * flash
+	sun.light_energy = lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) + 0.29 * flash
 	var direction := _direction(lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night), lerpf(sun_azimuth, moon_azimuth, night))
 	sun.look_at(sun.global_position - direction)
 
@@ -133,16 +156,6 @@ static func _alien_shadow(run: Run) -> float:
 	if boss == null or boss.id != "alien":
 		return 0.0
 	return smoothstep(0.0, 0.55, boss.entrance_progress) * (1.0 - smoothstep(0.55, 1.0, boss.exit_progress))
-
-static func _biome_atmosphere(run: Run) -> Color:
-	var current := ATMOSPHERES[run.biome_for_lap(run.lap)]
-	if run.lap > 1 and run.lap_progress < BIOME_BLEND:
-		var previous := ATMOSPHERES[run.biome_for_lap(run.lap - 1)]
-		return previous.lerp(current, smoothstep(-BIOME_BLEND, BIOME_BLEND, run.lap_progress))
-	if run.lap_progress > 1.0 - BIOME_BLEND:
-		var following := ATMOSPHERES[run.biome_for_lap(run.lap + 1)]
-		return current.lerp(following, smoothstep(-BIOME_BLEND, BIOME_BLEND, run.lap_progress - 1.0))
-	return current
 
 func _choose_storm(course_seed: int, cycle: int) -> void:
 	_course_seed = course_seed

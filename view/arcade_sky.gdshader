@@ -1,7 +1,10 @@
 shader_type sky;
 
-uniform vec4 horizon : source_color = vec4(1.0, 0.72, 0.49, 1.0);
-uniform vec4 zenith : source_color = vec4(0.53, 0.64, 0.82, 1.0);
+uniform vec4 horizon : source_color = vec4(0.62, 0.82, 0.76, 1.0);
+uniform vec4 zenith : source_color = vec4(0.09, 0.55, 0.65, 1.0);
+uniform vec4 cloud_shadow : source_color = vec4(0.14, 0.39, 0.53, 1.0);
+uniform vec4 cloud_light : source_color = vec4(0.69, 0.86, 0.81, 1.0);
+uniform float cloud_cover = 0.62;
 uniform vec3 sun_direction = vec3(0.1, 0.22, -0.97);
 uniform vec3 moon_direction = vec3(-0.1, 0.25, -0.96);
 uniform float night = 0.0;
@@ -14,7 +17,8 @@ uniform float cloud_time = 0.0;
 uniform bool show_clouds = true;
 uniform sampler2D cloud_noise : hint_default_black, filter_linear_mipmap, repeat_enable;
 
-const float CLOUD_HORIZON = -0.087;
+const float CLOUD_HORIZON = -0.048;
+const float HALF_TURN = 3.14159265;
 
 float hash_cell(vec2 p) {
 	vec3 v = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -22,28 +26,81 @@ float hash_cell(vec2 p) {
 	return fract((v.x + v.y) * v.z);
 }
 
-vec4 cloud_layer(vec3 direction, float dusk) {
-	// La perspective étire la couche à l'horizon. Le bruit contient déjà les octaves.
-	float depth = 0.19 + 0.56 * (direction.y - CLOUD_HORIZON);
-	vec2 uv = direction.xz * (0.10 / depth) + vec2(0.37, 0.58);
-	uv -= cloud_time * vec2(0.0042, 0.0013);
-	float field = texture(cloud_noise, uv).r;
-	float threshold = mix(0.53, 0.38, alien_shadow);
-	threshold = mix(threshold, 0.31, storm);
-	float density = smoothstep(threshold, threshold + 0.15, field);
-	float opacity = density * smoothstep(CLOUD_HORIZON, 0.008, direction.y);
+void composite(inout vec4 paint, vec4 front) {
+	paint = front + paint * (1.0 - front.a);
+}
 
-	// Un échantillon décalé vers la lumière donne du relief aux lobes.
-	vec2 lightward = mix(sun_direction.xz, moon_direction.xz, night) * 0.46 - direction.xz;
-	float neighbor = texture(cloud_noise, uv + 0.026 * lightward).r;
-	float light = clamp(0.62 + 2.4 * (field - neighbor) - 0.28 * density, 0.0, 1.0);
-	vec3 lit = mix(vec3(1.0, 0.98, 0.94), vec3(1.0, 0.82, 0.64), 0.70 * dusk);
-	vec3 shade = mix(vec3(0.68, 0.75, 0.85), horizon.rgb, 0.26 * dusk);
-	lit = mix(lit, vec3(0.32, 0.39, 0.52), night);
-	shade = mix(shade, vec3(0.11, 0.15, 0.25), night);
-	lit = mix(lit, mix(vec3(0.45, 0.50, 0.59), vec3(0.19, 0.24, 0.35), night), storm);
-	shade = mix(shade, mix(vec3(0.22, 0.27, 0.36), vec3(0.065, 0.09, 0.16), night), storm);
-	return vec4(mix(shade, lit, light), opacity);
+void cloud_lobe(inout vec4 bank, vec2 point, vec2 center, vec2 radii, vec2 lightward, vec3 shade, vec3 lit, float pigment) {
+	vec2 ellipse = (point - center) / radii;
+	float distance_squared = dot(ellipse, ellipse);
+	float mask = 1.0 - smoothstep(0.94, 1.02, distance_squared);
+	float dome = sqrt(max(0.0, 1.0 - distance_squared));
+	float facing = dot(ellipse, lightward);
+	float body = facing * 0.61 + dome * 0.63 + pigment * 0.15;
+	float glaze = 0.14 * smoothstep(-0.43, -0.21, body)
+		+ 0.32 * smoothstep(0.12, 0.43, body)
+		+ 0.33 * smoothstep(0.54, 0.79, body);
+	float rim = smoothstep(0.52, 0.92, distance_squared) * smoothstep(0.24, 0.88, facing);
+	vec3 color = mix(shade, lit, clamp(glaze + 0.42 * rim, 0.0, 1.0));
+	composite(bank, vec4(color, 1.0) * mask);
+}
+
+vec4 cloud_bank(vec2 point, vec2 lightward, vec3 shade, vec3 lit, float pigment) {
+	if (abs(point.x) > 1.72 || abs(point.y) > 1.26) {
+		return vec4(0.0);
+	}
+	// Les lobes se recouvrent comme des aplats de gouache. Le lavis déforme leurs bords.
+	float wash = texture(cloud_noise, point * vec2(0.076, 0.079) + vec2(0.68, 0.57)).r - 0.5;
+	point += vec2(wash * 0.12, wash * -0.09 + pigment * 0.016);
+	vec4 bank = vec4(0.0);
+	cloud_lobe(bank, point, vec2(-1.04, -0.24), vec2(0.58, 0.41), lightward, shade, lit, wash);
+	cloud_lobe(bank, point, vec2(-0.60, 0.17), vec2(0.51, 0.69), lightward, shade, lit, wash);
+	cloud_lobe(bank, point, vec2(-0.06, 0.32), vec2(0.45, 0.81), lightward, shade, lit, wash);
+	cloud_lobe(bank, point, vec2(0.39, 0.12), vec2(0.51, 0.70), lightward, shade, lit, wash);
+	cloud_lobe(bank, point, vec2(0.89, -0.17), vec2(0.54, 0.49), lightward, shade, lit, wash);
+	cloud_lobe(bank, point, vec2(0.48, -0.28), vec2(0.57, 0.45), lightward, shade, lit, wash);
+	cloud_lobe(bank, point, vec2(0.01, -0.04), vec2(0.52, 0.64), lightward, shade, lit, wash);
+	cloud_lobe(bank, point, vec2(-0.55, -0.28), vec2(0.49, 0.48), lightward, shade, lit, wash);
+	return bank;
+}
+
+float around(float angle) {
+	return mod(angle + HALF_TURN, 2.0 * HALF_TURN) - HALF_TURN;
+}
+
+vec4 cloud_layer(vec3 direction, float dusk, float pigment) {
+	float drift = cloud_time * 0.0048;
+	float azimuth = atan(direction.x, -direction.z) - drift;
+	float cover = clamp(max(cloud_cover, max(storm, alien_shadow)), 0.0, 1.0);
+	vec3 lit = mix(cloud_light.rgb, vec3(1.0, 0.61, 0.38), 0.46 * dusk);
+	vec3 shade = mix(cloud_shadow.rgb, vec3(0.42, 0.30, 0.53), 0.25 * dusk);
+	lit = mix(lit, vec3(0.37, 0.43, 0.61), night);
+	shade = mix(shade, vec3(0.10, 0.14, 0.25), night);
+	lit = mix(lit, mix(vec3(0.48, 0.48, 0.63), vec3(0.19, 0.24, 0.37), night), storm);
+	shade = mix(shade, mix(vec3(0.20, 0.24, 0.38), vec3(0.065, 0.09, 0.18), night), storm);
+	vec3 lantern = mix(sun_direction, moon_direction, night);
+	vec2 lightward = normalize(vec2(lantern.x - 0.12, 0.45 + max(0.0, lantern.y)));
+
+	// Le lavis lointain est projeté sur un plan et s'étire vers l'horizon.
+	float depth = 0.15 + 0.66 * (direction.y - CLOUD_HORIZON);
+	vec2 wash_uv = direction.xz * (0.11 / depth) + vec2(0.38, 0.59) - vec2(drift * 0.24, drift * 0.15);
+	float field = texture(cloud_noise, wash_uv).r;
+	float density = smoothstep(0.62 - 0.33 * cover, 0.79 - 0.25 * cover, field);
+	vec4 bank = vec4(mix(shade, lit, 0.37), 1.0) * density * (0.30 + 0.52 * storm);
+
+	float width = mix(0.25, 0.41, cover);
+	float elevation = direction.y - mix(0.174, 0.115, cover);
+	vec4 distant = cloud_bank(vec2(around(azimuth - 0.69) / (width * 1.21), (elevation - 0.018) / 0.123),
+		lightward, shade, lit, pigment);
+	composite(bank, distant * (0.46 + 0.49 * cover));
+	float near_azimuth = -around(azimuth + 0.54);
+	vec4 near = cloud_bank(vec2(near_azimuth / width, (elevation + 0.064 * near_azimuth) / 0.139),
+		vec2(-lightward.x, lightward.y), shade, lit, pigment);
+	composite(bank, near * (0.72 + 0.28 * cover));
+	vec4 rear = cloud_bank(vec2(around(azimuth + 2.77) / (width * 1.44), (elevation - 0.007) / 0.15),
+		lightward, shade, lit, pigment);
+	composite(bank, rear * (0.59 + 0.39 * cover));
+	return bank * smoothstep(CLOUD_HORIZON, 0.036, direction.y);
 }
 
 float stars(vec2 uv) {
@@ -65,8 +122,15 @@ float bolt_offset(float height, float strike) {
 
 void sky() {
 	float height = EYEDIR.y;
-	float gradient = 0.55 * smoothstep(-0.04, 0.19, height) + 0.45 * smoothstep(0.02, 0.72, height);
+	float gradient = 0.72 * smoothstep(-0.05, 0.27, height) + 0.28 * smoothstep(-0.01, 0.77, height);
 	vec3 paint = mix(horizon.rgb, zenith.rgb, gradient);
+
+	float brush = 0.0;
+	float tooth = 0.0;
+	if (!AT_CUBEMAP_PASS) {
+		brush = texture(cloud_noise, SKY_COORDS * vec2(18.0, 47.0)).r - 0.5;
+		tooth = texture(cloud_noise, SKY_COORDS * vec2(231.0, 465.0)).r - 0.5;
+	}
 
 	float solar_radius = distance(EYEDIR, sun_direction);
 	float sunlight = (1.0 - night) * (1.0 - alien_shadow);
@@ -94,10 +158,11 @@ void sky() {
 	// L'éclairage et les reflets de la scène ne lisent pas la cubemap du ciel.
 	float cloud_body = 0.0;
 	if (show_clouds && !AT_CUBEMAP_PASS && height > CLOUD_HORIZON) {
-		vec4 clouds = cloud_layer(EYEDIR, dusk);
+		vec4 clouds = cloud_layer(EYEDIR, dusk, brush);
 		cloud_body = clouds.a;
-		paint = mix(paint, clouds.rgb * mix(1.0, 0.44, alien_shadow), cloud_body);
+		paint = paint * (1.0 - cloud_body) + clouds.rgb * mix(1.0, 0.49, alien_shadow);
 	}
+	paint *= 1.0 + 0.11 * brush + 0.29 * tooth;
 
 	if (storm > 0.0 && (flash > 0.0 || bolt > 0.0)) {
 		vec2 forward = vec2(sin(bolt_azimuth), -cos(bolt_azimuth));
