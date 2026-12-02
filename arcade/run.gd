@@ -1295,7 +1295,7 @@ func _update_speed(dt: float, powered: bool, shared_boost: bool, shoulder_limite
 		speed = minf(speed, _stop_sign_entry_speed * _stop_sign_remaining / STOP_SIGN_SECONDS)
 	elif powered:
 		speed = move_toward(speed, ROCKET_SPEED, 55.0 * dt)
-	elif not shoulder_limited and (boost > 0.0 or shared_boost):
+	elif boost > 0.0 or shared_boost:
 		speed = move_toward(speed, maxf(speed, BOOST_SPEED), 36.0 * dt)
 	else:
 		var target := target_speed * SHOULDER_SPEED_FACTOR if shoulder_limited else target_speed

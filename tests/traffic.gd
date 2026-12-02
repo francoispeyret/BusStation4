@@ -433,22 +433,23 @@ func _test_shoulder_speed() -> void:
 	_check(run.speed < before and run.target_speed == 70.0, "Un seul pneu sur l’accotement déclenche le ralentissement.")
 
 	run.start(27, false, 1.7)
-	run.target_speed = 80.0
-	run.speed = 80.0
-	run.boost = 5.0
-	_step_on_clear_road(run, 60)
-	_check(run.shoulder_contact > 0.0 and is_equal_approx(run.speed, 56.0)
-		and run.target_speed == 80.0 and run.boost > 0.0,
-		"L’accotement limite l’allure à 70 % de la consigne pendant le turbo")
-	run.lane_x = 0.0
-	run.world_heading = atan(Run.road_slope(run.road_z))
-	run._update_wheel_contact()
-	_step_on_clear_road(run, 2)
-	_check(run.shoulder_contact == 0.0 and run.speed > 56.0 and run.target_speed == 80.0,
-		"Le turbo reprend après le retour sur la chaussée")
+	var on_road := Run.new()
+	on_road.start(27)
+	for coach: Run in [run, on_road]:
+		coach.target_speed = 80.0
+		coach.speed = 80.0
+		coach.boost = 1.25
+		_step_on_clear_road(coach, 60)
+	_check(run.shoulder_contact > 0.0 and on_road.shoulder_contact == 0.0
+		and run.speed > 110.0 and is_equal_approx(run.speed, on_road.speed)
+		and is_equal_approx(run.distance, on_road.distance) and run.boost > 0.0,
+		"Le turbo accélère à l’identique sur la chaussée et l’accotement")
+	_step_on_clear_road(run, 120)
+	_check(run.shoulder_contact > 0.0 and run.boost == 0.0
+		and is_equal_approx(run.speed, 56.0) and run.target_speed == 80.0,
+		"L’allure revient à 70 % de la consigne quand le turbo s’épuise sur l’accotement")
 
 	run.start(27, false, 1.7)
-	var on_road := Run.new()
 	on_road.start(27)
 	for coach: Run in [run, on_road]:
 		coach.target_speed = 80.0

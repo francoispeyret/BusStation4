@@ -146,9 +146,9 @@ func _test_spider_turbo_on_shoulder(player_index: int) -> void:
 		_place(player, course_z, Spider.BOOST_LANE, 0.0)
 		_place(partner, course_z, -2.8, Run.MAX_DEPTH_OFFSET)
 		coop.step(STEP, IDLE)
-	_check(partner.shoulder_contact > 0.0 and is_equal_approx(driver.speed,
-		Run.INITIAL_TARGET_SPEED * Run.SHOULDER_SPEED_FACTOR),
-		"L’accotement du partenaire ralentit toujours les deux bus.")
+	_check(partner.shoulder_contact > 0.0 and is_equal_approx(player.speed, Run.BOOST_SPEED)
+		and player.speed == partner.speed,
+		"Le turbo accélère les deux bus même si le partenaire roule sur l’accotement.")
 	_check(events.count("boost") == 1 and events.count("spider_boss_hit") == 1
 		and boss.health == boss.max_health - 1 and player.boost > 0.0 and partner.boost == 0.0,
 		"Le Joueur %d rattrape le flanc avec un turbo même derrière son partenaire sur l’accotement." % (player_index + 1))

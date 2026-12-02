@@ -17,7 +17,7 @@ Les voitures roulent dans les deux sens et peuvent changer de voie brusquement. 
 
 Braquez le bus avec **Q** et **D** ou les flèches latérales. Quand les roues se redressent, le bus garde son cap. Braquez pour suivre les virages. Utilisez **Z** et **S** ou **↑** et **↓** pour avancer ou reculer dans le cadre. À la manette, utilisez le stick gauche ou la croix directionnelle. Les gâchettes agissent aussi sur la profondeur. À la souris et au tactile, glissez dans la direction souhaitée. La plage en profondeur mesure **13,075 m** pour toute la flotte.
 
-Chaque partie commence avec une consigne de **70 km/h**, indiquée par le curseur jaune du compteur. Maintenez la commande vers l’avant en butée avant pour augmenter la consigne, ou vers l’arrière en butée arrière pour la réduire. Le régulateur suit la consigne entre **0 et 90 km/h**. Le turbo et la fusée accélèrent temporairement le bus au-delà de la consigne, puis le régulateur reprend. Dès qu’une roue mord sur l’accotement, le bus ralentit vers **70 % de la consigne**. La fusée garde la priorité sur ce ralentissement.
+Chaque partie commence avec une consigne de **70 km/h**, indiquée par le curseur jaune du compteur. Maintenez la commande vers l’avant en butée avant pour augmenter la consigne, ou vers l’arrière en butée arrière pour la réduire. Le régulateur suit la consigne entre **0 et 90 km/h**. Le turbo et la fusée accélèrent temporairement le bus au-delà de la consigne, puis le régulateur reprend. Dès qu’une roue mord sur l’accotement, le bus ralentit vers **70 % de la consigne**. Le turbo et la fusée gardent la priorité sur ce ralentissement.
 
 Au passage d’un nid-de-poule ou d’une barrière, le bus perd un quart de cœur et garde son élan, même sous turbo. Les cônes de chantier se renversent au passage. La fusée protège des dégâts des voitures, des trous et des barrières pendant la propulsion et les deux secondes qui suivent.
 
@@ -41,7 +41,7 @@ Une caméra commune cadre les deux bus en local comme en LAN. Les deux bus avanc
 
 Les bus des joueurs peuvent se pousser sans perdre de cœur. Une arrivée rapide de côté ou par l’arrière produit un choc plus marqué. Si les deux pilotes poussent en sens opposé, la commande la plus forte l’emporte. À force égale, les bus restent en place et des étincelles apparaissent au contact.
 
-Quand l’un des bus mord sur l’accotement, le régulateur ramène les deux bus vers **70 % de la consigne commune**. La fusée garde la priorité pour les deux bus. Les caisses vibrent tant qu’une roue mord sur l’accotement, avec un mouvement plus léger pour le bus resté sur la chaussée. Une flaque fait glisser le bus qui la traverse et l’allure commune est conservée.
+Quand l’un des bus mord sur l’accotement, le régulateur ramène les deux bus vers **70 % de la consigne commune**. Le turbo et la fusée gardent la priorité pour les deux bus. Les caisses vibrent tant qu’une roue mord sur l’accotement, avec un mouvement plus léger pour le bus resté sur la chaussée. Une flaque fait glisser le bus qui la traverse et l’allure commune est conservée.
 
 Si un bus est détruit, le pilote restant peut le récupérer en desservant l’arrêt de fin de tour. Le bus de retour arrive par l’arrière, se place à côté de son équipier et les deux pilotes repartent avec tous leurs cœurs.
 
