@@ -25,6 +25,7 @@ const SHIELD_INSTRUCTION := "Roule sur un tas de neige"
 
 var course: SnowCourse
 var jets_active := false
+var jets_started_at := 0.0
 var ascent_progress := 0.0
 
 var _next_shield_z := 0.0
@@ -59,10 +60,11 @@ func advance_entrance(run, previous: float, elapsed: float) -> void:
 
 func begin_combat(run) -> void:
 	var width := COOP_CORRIDOR_WIDTH if run.teammate() != null else SOLO_CORRIDOR_WIDTH
-	course = SnowCourse.new(run.road_z, width)
-	course.extend(run.road_z + z - DEPOSIT_OFFSET)
+	var landing_z: float = run.road_z + z - DEPOSIT_OFFSET
+	course = SnowCourse.new(landing_z, width, run.road_half_width / Road.LANE_WIDTH)
 	_next_shield_z = run.road_z + FIRST_SHIELD_DISTANCE
 	_next_puddle_z = run.road_z + FIRST_PUDDLE_DISTANCE
+	jets_started_at = run.time
 	jets_active = true
 
 

@@ -269,20 +269,27 @@ func _test_snowball(player_index: int) -> void:
 	var partner := coop.players[1 - player_index]
 	var boss := driver.boss as Snowplow
 	boss._next_shield_z = INF
-	player.lane_x = 0.0
-	partner.lane_x = 0.0
-	_drive(coop, 0.55)
+	var outer_lane := driver.road_half_width / Road.LANE_WIDTH - 0.06
+	var first_z := boss.course.start_z
+	_check(boss.course.end_z == first_z and boss.course.bank_side(outer_lane, first_z) == 0,
+		"Les jets commencent sans banc de neige prédéposé en coop.")
+	driver.speed = Run.INITIAL_TARGET_SPEED
+	for _frame in 2 * 60:
+		var reference_z := driver.course_z()
+		_place(driver, reference_z, 0.0, 0.0)
+		_place(coop.players[1], reference_z, 0.0, 7.5)
+		coop.step(STEP, IDLE)
 	var course_z := driver.course_z()
 	var left_edge := boss.course.bounds(course_z, -1).y
 	var right_edge := boss.course.bounds(course_z, 1).x
 	_check(is_equal_approx(right_edge - left_edge, 2.0), "Le couloir du chasse-neige garde deux voies en coop.")
 	var events: Array[String] = []
 	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
-	_place(player, course_z, -1.8, 7.5)
+	_place(player, course_z, -outer_lane, 7.5)
 	_place(partner, course_z, 0.0, 0.0)
 	coop.step(STEP, IDLE)
 	_check(events.count("snowplow_bank_hit") == 1 and player.health == Run.MAX_HEALTH - 0.25
-		and partner.health == Run.MAX_HEALTH, "Le banc de neige atteint le Joueur %d sans bouclier." % (player_index + 1))
+		and partner.health == Run.MAX_HEALTH, "Le banc gauche atteint le Joueur %d sur l’extérieur de la chaussée." % (player_index + 1))
 	course_z = driver.course_z()
 	_place(player, course_z, 0.0, 7.5)
 	_place(partner, course_z, 0.0, 0.0)
@@ -290,7 +297,7 @@ func _test_snowball(player_index: int) -> void:
 	coop.step(STEP, IDLE)
 	_check(player.shield_active and not partner.shield_active,
 		"Le Joueur %d ramasse le bouclier du chasse-neige." % (player_index + 1))
-	_place(player, driver.course_z(), 1.8, 7.5)
+	_place(player, driver.course_z(), outer_lane, 7.5)
 	coop.step(STEP, IDLE)
 	_check(not player.shield_active and events.count("snowplow_snowball") == 1
 		and boss.projectiles.size() == 1, "Le Joueur %d transforme la neige en projectile." % (player_index + 1))

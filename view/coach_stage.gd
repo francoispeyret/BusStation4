@@ -3,7 +3,7 @@ extends Node3D
 const MODELS := preload("res://view/arcade_meshes.res")
 const Daylight := preload("res://view/daylight.gd")
 const EngineSmoke := preload("res://view/engine_smoke.gd")
-const StormRain := preload("res://view/storm_rain.gd")
+const Precipitation := preload("res://view/precipitation.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
@@ -17,7 +17,8 @@ const UNLOCK_COLOR_START := 0.54
 var camera: Camera3D
 var coach := Node3D.new()
 var daylight: Daylight
-var rain: StormRain
+var rain: Precipitation
+var snowfall: Precipitation
 var coach_id := ""
 var model: Dictionary
 var night := 0.0
@@ -56,7 +57,7 @@ func _ready() -> void:
 	if not partner_view:
 		daylight = Daylight.new()
 		camera = Camera3D.new()
-		rain = StormRain.new()
+		rain = Precipitation.new()
 		_garage_padlock = GaragePadlock.new()
 		add_child(daylight)
 		add_child(camera)
@@ -200,8 +201,8 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 	if partner_view:
 		night = shared_night
 	else:
-		daylight.sample(run, reduced_motion)
-		night = lerpf(daylight.night, 1.0, 0.48 * daylight.storm)
+		daylight.sample(run, reduced_motion, showroom)
+		night = lerpf(daylight.night, 1.0, maxf(0.48 * daylight.storm, 0.42 * daylight.snowstorm))
 	var bonus: String = "" if showroom else run.active_bonus
 	var ghost_opacity := 0.50 if bonus == "ghost" else 1.0
 	var ride_phase: String = "" if showroom else run.alien_ride.get("phase", "")
@@ -247,6 +248,11 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 			model, reduced_motion, _displayed_alpha * ghost_opacity)
 	if not partner_view:
 		rain.sample(camera, run.time, daylight.storm, reduced_motion)
+		if snowfall == null and daylight.snowstorm > 0.0:
+			snowfall = Precipitation.new(true)
+			add_child(snowfall)
+		if snowfall != null:
+			snowfall.sample(camera, run.time, daylight.snowstorm, reduced_motion)
 
 func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
 	var d: float = run.road_z

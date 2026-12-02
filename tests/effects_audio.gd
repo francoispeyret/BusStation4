@@ -6,6 +6,8 @@ const Taxi = preload("res://arcade/bosses/taxi.gd")
 const Alien = preload("res://arcade/bosses/alien.gd")
 const Spider = preload("res://arcade/bosses/spider.gd")
 const Snowplow = preload("res://arcade/bosses/snowplow.gd")
+const SnowCourse = preload("res://arcade/bosses/snow_course.gd")
+const SnowBanks = preload("res://view/snowplow_banks.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const Props = preload("res://view/road_props.gd")
 const RoadView = preload("res://view/road_view.gd")
@@ -157,6 +159,109 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	stage.render_run(run)
 	_check(stage.rain.visible and is_equal_approx(daylight.sky_paint.get_shader_parameter("flash"), strike.x)
 		and is_equal_approx(daylight.sky_paint.get_shader_parameter("bolt"), strike.y), "Revenir à la course restaure la pluie et le même éclair")
+
+
+func _test_snow_banks() -> void:
+	var banks := SnowBanks.new()
+	root.add_child(banks)
+	var solo := SnowCourse.new(0.0, Snowplow.SOLO_CORRIDOR_WIDTH, 1.5)
+	solo.extend(7.0)
+	banks.render_course(solo, 0.0)
+	var solo_mesh: MeshInstance3D = banks._chunks.get(0)
+	_check(solo_mesh != null and solo_mesh.mesh != null, "Le dépôt crée un maillage pour les deux bancs.")
+	if solo_mesh != null and solo_mesh.mesh != null:
+		var solo_width := solo_mesh.mesh.get_aabb().size.x
+		var coop := SnowCourse.new(0.0, Snowplow.COOP_CORRIDOR_WIDTH, 2.5)
+		coop.extend(7.0)
+		banks.render_course(coop, 0.0)
+		var coop_mesh: MeshInstance3D = banks._chunks.get(0)
+		_check(coop_mesh != null and coop_mesh.mesh != null
+			and coop_mesh.mesh.get_aabb().size.x > solo_width + Run.LANE_WIDTH and not solo_mesh.visible,
+			"Une course coop élargit le maillage jusqu’aux bords de sa chaussée.")
+		banks.render_course(SnowCourse.new(0.0, Snowplow.COOP_CORRIDOR_WIDTH, 2.5), 0.0)
+		_check(banks._chunks.is_empty() and (coop_mesh == null or not coop_mesh.visible),
+			"Un nouveau combat repart sans banc visible, même au même endroit.")
+	banks.free()
+
+
+func _test_snowstorm(stage: Stage) -> void:
+	var run := Run.new()
+	var daylight := stage.daylight
+	var environment := daylight.environment
+	for seed_value in 96:
+		run.start(seed_value)
+		run.lap = Run.SNOWPLOW_BOSS_LAP
+		run.lap_progress = 0.45
+		daylight.sample(run)
+		if daylight.storm > 0.5:
+			break
+	_check(daylight.storm > 0.5 and daylight.snowstorm == 0.0, "L’orage normal précède le combat du Chasse-neige.")
+	run.road_z = Run.Road.z_for_lap(run.lap) + 450.0
+	run._begin_boss(Snowplow)
+	var boss := run.boss
+	for frame in ceili(boss.entrance_seconds * 30.0):
+		run.step(1.0 / 60.0, 0.0, false)
+	stage.render_run(run)
+	_check(daylight.snowstorm > 0.0 and daylight.snowstorm < 1.0, "La tempête monte pendant l’arrivée du Chasse-neige.")
+	for frame in ceili(boss.entrance_seconds * 30.0) + 1:
+		run.step(1.0 / 60.0, 0.0, false)
+	run.continue_boss_dialogue()
+	stage.render_run(run)
+	_check(daylight.snowstorm == 1.0 and daylight.storm == 0.0 and stage.snowfall.visible and not stage.rain.visible,
+		"La tempête de neige remplace la pluie pendant tout le combat.")
+	_check(environment.fog_depth_begin < 40.0 and environment.fog_density > 0.5
+		and daylight.sky_paint.get_shader_parameter("flash") == 0.0,
+		"Le voile de neige se rapproche sous un ciel sans éclairs.")
+	var field := stage.snowfall.multimesh
+	var full_density := field.visible_instance_count
+	var clock: float = stage.snowfall._paint.get_shader_parameter("weather_clock")
+	stage.render_run(run)
+	_check(clock == run.time and stage.snowfall._paint.get_shader_parameter("weather_clock") == clock,
+		"Sans temps de course écoulé, les flocons restent immobiles.")
+	stage.reduced_motion = true
+	stage.render_run(run)
+	_check(stage.snowfall.visible and field.visible_instance_count < full_density
+		and stage.snowfall._paint.get_shader_parameter("weather_clock") < clock,
+		"Les animations réduites ralentissent et espacent les flocons.")
+	stage.reduced_motion = false
+	stage.render_run(run, true)
+	_check(not stage.snowfall.visible and environment.fog_depth_begin == 80.0,
+		"Le garage efface la tempête de neige et remet le voile lointain.")
+	boss.active = false
+	run._begin_boss_outro()
+	run.step(boss.outro_seconds * 0.5, 0.0, false)
+	stage.render_run(run)
+	_check(daylight.snowstorm > 0.0 and daylight.snowstorm < 1.0 and stage.snowfall.visible,
+		"La neige se dissipe pendant l’envol.")
+	run.step(boss.outro_seconds, 0.0, false)
+	stage.render_run(run)
+	_check(daylight.snowstorm == 0.0 and not stage.snowfall.visible and environment.fog_depth_begin == 80.0,
+		"La fin de l’envol ramène la météo habituelle.")
+
+	var coop := CoopRun.new()
+	coop.start(41)
+	var driver := coop.camera_run()
+	driver._begin_boss(Snowplow)
+	var frames := ceili(driver.boss.entrance_seconds * 60.0) + 1
+	var idle: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+	for frame in frames:
+		coop.step(1.0 / 60.0, idle)
+	coop.continue_boss_dialogue()
+	stage.render_run(driver)
+	_check(daylight.snowstorm == 1.0 and stage.snowfall.visible, "La caméra partagée montre la tempête en coop.")
+	driver.health = 0.0
+	driver.end_run()
+	coop.step(1.0 / 60.0, idle)
+	var survivor := coop.camera_run()
+	stage.render_run(survivor)
+	_check(survivor != driver and daylight.snowstorm == 1.0 and stage.snowfall.visible,
+		"La tempête reste active pour le bus survivant.")
+	survivor.health = 0.0
+	survivor.end_run()
+	survivor.step(Run.OUTRO_SECONDS, 0.0, false)
+	stage.render_run(survivor)
+	_check(survivor.finished and daylight.snowstorm == 0.0 and not stage.snowfall.visible,
+		"La tempête cesse lorsqu’aucun bus ne poursuit le combat.")
 
 
 func _test_spider_night(stage: Stage) -> void:
@@ -902,15 +1007,15 @@ func _test_snowplow_audio(sound: Audio) -> void:
 	for i in ceili(Snowplow.ASCENT_AT / FRAME) + 1:
 		run.step(FRAME, 0.0, false)
 		sound.update_run(run, false, FRAME)
-	var fanfare := sound.boss_music.stream as AudioStreamOggVorbis
-	_check(sound.boss_music.playing and fanfare == Audio.SNOWPLOW_ASCENSION and not fanfare.loop
-		and fanfare.get_length() <= Snowplow.OUTRO_SECONDS - Snowplow.ASCENT_AT,
-		"L'ascension remplace la boucle par la fanfare complète.")
+	var choir := sound.boss_music.stream as AudioStreamOggVorbis
+	_check(sound.boss_music.playing and choir == Audio.SNOWPLOW_ASCENSION and not choir.loop
+		and choir.get_length() <= Snowplow.OUTRO_SECONDS - Snowplow.ASCENT_AT,
+		"L'ascension remplace la boucle par le chœur complet.")
 	sound.set_suspended(true)
-	_check(sound.boss_music.stream_paused, "La pause suspend la fanfare.")
+	_check(sound.boss_music.stream_paused, "La pause suspend le chœur.")
 	sound.start_run()
 	_check(not sound.boss_music.playing and sound.boss_music.stream == sound._taxi_boss_loop,
-		"Une nouvelle course arrête la fanfare et réinitialise la piste.")
+		"Une nouvelle course arrête le chœur et réinitialise la piste.")
 	run.event_happened.disconnect(on_event)
 
 
@@ -991,6 +1096,8 @@ func _test() -> void:
 	root.add_child(stage)
 	_test_daylight(stage, run)
 	_test_weather(stage, run)
+	_test_snow_banks()
+	_test_snowstorm(stage)
 	_test_spider_night(stage)
 	_test_exhaust(stage)
 	stage.free()

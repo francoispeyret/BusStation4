@@ -6,6 +6,7 @@ uniform vec3 sun_direction = vec3(0.1, 0.22, -0.97);
 uniform vec3 moon_direction = vec3(-0.1, 0.25, -0.96);
 uniform float night = 0.0;
 uniform float storm = 0.0;
+uniform float snowstorm = 0.0;
 uniform float alien_shadow = 0.0;
 uniform float flash = 0.0;
 uniform float bolt = 0.0;
@@ -97,6 +98,12 @@ void sky() {
 		vec4 clouds = cloud_layer(EYEDIR, dusk);
 		cloud_body = clouds.a;
 		paint = mix(paint, clouds.rgb * mix(1.0, 0.44, alien_shadow), cloud_body);
+	}
+	if (snowstorm > 0.0) {
+		vec3 low_cloud = mix(vec3(0.65, 0.73, 0.80), vec3(0.45, 0.53, 0.64), night);
+		vec3 high_cloud = mix(vec3(0.42, 0.52, 0.63), vec3(0.25, 0.34, 0.47), night);
+		float altitude = smoothstep(-0.02, 0.62, height);
+		paint = mix(paint, mix(low_cloud, high_cloud, altitude), snowstorm * (0.97 - 0.16 * altitude));
 	}
 
 	if (storm > 0.0 && (flash > 0.0 || bolt > 0.0)) {

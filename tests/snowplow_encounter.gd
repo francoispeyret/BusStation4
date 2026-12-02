@@ -79,21 +79,24 @@ func _test_entrance() -> void:
 		and not boss.jets_active and _run.objects.is_empty(),
 		"Le dialogue suspend la conduite avant le démarrage des flots de neige.")
 	_run.continue_boss_dialogue()
-	_check(_run.phase == "driving" and boss.jets_active and boss.course != null and boss.course.start_z == paused_z
+	_check(_run.phase == "driving" and boss.jets_active and boss.course != null
+		and is_equal_approx(boss.course.start_z, paused_z + boss.z - Snowplow.DEPOSIT_OFFSET)
+		and boss.course.start_z == boss.course.end_z
 		and _run.biome_for_lap(BOSS_LAP + 3) == "snow" and _run.traffic.is_empty(),
-		"La confirmation démarre les flots et prolonge la montagne.")
+		"La confirmation démarre les flots sans banc déjà tracé et prolonge la montagne.")
 
 
 func _test_snow() -> void:
 	var boss := _begin_combat()
 	if boss == null:
 		return
+	_run.objects.clear()
 	_run.speed = 70.0
 	_drive(0.55)
 	var start := boss.course.start_z
 	var end := boss.course.end_z
 	_check(end > _run.road_z and end > start and end < _run.road_z + boss.z,
-		"Les deux bancs se déposent depuis le début du combat jusque derrière le chasse-neige.")
+		"Les deux bancs s'allongent derrière le chasse-neige quand il avance.")
 	for offset in range(0, floori(end - start)):
 		var absolute_z := start + offset
 		var left := boss.course.bounds(absolute_z, -1)
@@ -101,6 +104,7 @@ func _test_snow() -> void:
 		_check(is_equal_approx(right.x - left.y, 1.5) and left.y >= -1.5 and right.x <= 1.5,
 			"Les rives laissent une voie et demie dégagée sur la chaussée en solo.")
 	_check(_run.health == Run.MAX_HEALTH, "Rouler au milieu des rives ne touche pas la neige.")
+	_drive(1.3)
 	_drive(FRAME, -1.70)
 	_check(_run.health == Run.MAX_HEALTH - 0.25 and boss.health == 10 and _events.count("snowplow_bank_hit") == 1,
 		"Un contact sans bouclier enlève un quart de cœur au bus.")
@@ -112,9 +116,10 @@ func _test_snow() -> void:
 		and _events.count("snowplow_snowball") == 1 and boss.projectiles.size() == 1
 		and boss.projectiles.front().kind == "snowball" and boss.health == 10,
 		"Le bouclier absorbe le contact et transforme la neige en un projectile.")
-	_check(boss.course.is_cleared(cleared_z - 9.0, 1) and boss.course.is_cleared(cleared_z + 9.0, 1)
-		and not boss.course.is_cleared(cleared_z + 11.0, 1) and not boss.course.is_cleared(cleared_z, -1),
-		"Toucher un banc avec un bouclier débarrasse la rive sur une vingtaine de mètres.")
+	_check(boss.course.is_cleared(cleared_z - 10.0, 1) and boss.course.is_cleared(cleared_z + 14.0, 1)
+		and not boss.course.is_cleared(cleared_z - 10.1, 1) and not boss.course.is_cleared(cleared_z + 14.1, 1)
+		and not boss.course.is_cleared(cleared_z, -1),
+		"Le bouclier dégage le banc sur 10 m derrière le bus et 14 m devant.")
 	_drive(0.5)
 	_check(boss.health == 10, "La boule est d'abord visible en vol.")
 	_drive(0.34)
@@ -138,7 +143,7 @@ func _test_water() -> void:
 		return
 	var first: Dictionary = puddles.front()
 	var first_z := _run.road_z + float(first.z)
-	_check(is_equal_approx(first_z - boss.course.start_z, Snowplow.FIRST_PUDDLE_DISTANCE)
+	_check(is_equal_approx(first_z - _run.road_z, Snowplow.FIRST_PUDDLE_DISTANCE)
 		and first.lane > boss.course.center_lane(first_z) and first.lane < boss.course.bounds(first_z, 1).x,
 		"La première flaque longe le banc droit à mi-chemin entre deux boucliers.")
 	for _frame in 12 * 60:
@@ -206,7 +211,7 @@ func _test_combat(speed: float) -> void:
 		"Le chasse-neige attend sous le halo avant l'envol.")
 	_drive(0.25)
 	_check(_events.count("snowplow_ascension") == 1 and boss.ascent_progress > 0.0,
-		"La fanfare commence au début de l'envol.")
+		"Le chœur commence au début de l'envol.")
 	_drive(boss.outro_seconds)
 	_check(_events.count("snowplow_ascension") == 1 and _events.count("boss_outro_finished") == 1
 		and boss.ascent_progress == 1.0 and _run.phase == "driving" and _run.boss == null and not _run.finished

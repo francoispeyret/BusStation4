@@ -506,7 +506,9 @@ func _check_debug_bosses(arcade: Node) -> void:
 	run.boss.health = 1
 	run.shield_active = true
 	run.speed = 40.0
-	for tick in 52:
+	for tick in 4 * 60:
+		if run.phase == "boss_outro":
+			break
 		run.lane_x = 1.75
 		run.world_heading = atan(Run.road_slope(run.road_z))
 		run.step(frame, 0.0, false)

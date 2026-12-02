@@ -1,24 +1,30 @@
 extends MultiMeshInstance3D
-## Un seul maillage instancié pour les traînées de pluie autour de la caméra.
+## Une nappe de pluie ou de neige instanciée autour de la caméra.
 
-const DROP_COUNT := 720
+const RAIN_COUNT := 720
+const SNOW_COUNT := 1040
+var _snowflakes: bool
 var _paint := ShaderMaterial.new()
+
+func _init(snowflakes := false) -> void:
+	_snowflakes = snowflakes
 
 func _ready() -> void:
 	visible = false
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_paint.shader = preload("res://view/storm_rain.gdshader")
+	_paint.shader = preload("res://view/precipitation.gdshader")
+	_paint.set_shader_parameter("snowflakes", _snowflakes)
 	material_override = _paint
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
 	multimesh.mesh = QuadMesh.new()
-	multimesh.instance_count = DROP_COUNT
+	multimesh.instance_count = SNOW_COUNT if _snowflakes else RAIN_COUNT
 	# Le shader déplace les sommets au-delà des positions initiales des instances.
-	custom_aabb = AABB(Vector3(-45, -24, -49), Vector3(90, 40, 48))
+	custom_aabb = AABB(Vector3(-63, -24, -51), Vector3(126, 43, 50))
 	var random := RandomNumberGenerator.new()
 	random.seed = 31271
-	for i in DROP_COUNT:
+	for i in multimesh.instance_count:
 		var origin := Vector3(random.randf_range(-36, 36), 0, -random.randf_range(4, 46))
 		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, origin))
 		multimesh.set_instance_custom_data(i, Color(random.randf(), random.randf(), random.randf(), random.randf()))
@@ -31,6 +37,8 @@ func sample(camera: Camera3D, time: float, intensity: float, reduced_motion: boo
 	# Le champ suit le cap, mais garde la verticale même quand la caméra plonge.
 	global_transform = Transform3D(Basis(Vector3.UP, camera.global_rotation.y), camera.global_position)
 	var density := lerpf(0.18, 1.0, strength) * (0.4 if reduced_motion else 1.0)
-	multimesh.visible_instance_count = ceili(DROP_COUNT * density)
-	_paint.set_shader_parameter("rain_clock", time * (0.60 if reduced_motion else 1.0))
-	_paint.set_shader_parameter("opacity", strength * (0.36 if reduced_motion else 0.64))
+	multimesh.visible_instance_count = ceili(multimesh.instance_count * density)
+	var pace := 0.60 if reduced_motion else 1.0
+	var opacity := 0.36 if reduced_motion else 0.64
+	_paint.set_shader_parameter("weather_clock", time * pace)
+	_paint.set_shader_parameter("opacity", strength * opacity)

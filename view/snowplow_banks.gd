@@ -12,9 +12,18 @@ const SNOW_COLORS := [Color("#8fadc1"), Color("#b9cedc"), Color("#f4fbfd"),
 
 var _chunks: Dictionary[int, MeshInstance3D] = {}
 var _spans: Dictionary[int, Array] = {}
+var _course_id := 0
 
 
 func render_course(course, road_z: float) -> void:
+	var course_id: int = course.get_instance_id() if course != null else 0
+	if course_id != _course_id:
+		for chunk: MeshInstance3D in _chunks.values():
+			chunk.hide()
+			chunk.queue_free()
+		_chunks.clear()
+		_spans.clear()
+		_course_id = course_id
 	if course == null:
 		hide()
 		return

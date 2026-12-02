@@ -1,10 +1,11 @@
 extends WorldEnvironment
-## Le soleil et la météo suivent les kilomètres. Les nuages et les éclairs suivent l'horloge de course.
+## Le soleil et la météo suivent le parcours. Les nuages et les éclairs suivent l'horloge de course.
 const Run := preload("res://arcade/run.gd")
 const CYCLE_LAPS := 4
 const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
 const CLEAR_NIGHT_PHASE := 3.36
+const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
 
 # RVB : teinte de la lumière locale. Alpha : opacité maximale du voile lointain.
 const ATMOSPHERES: Dictionary[String, Color] = {
@@ -35,7 +36,9 @@ var sun := DirectionalLight3D.new()
 var sky_paint := ShaderMaterial.new()
 var night := 0.0
 var storm := 0.0
+var snowstorm := 0.0
 
+var _clear_haze: Vector2
 var _rng := RandomNumberGenerator.new()
 var _course_seed := -1
 var _cycle := -1
@@ -61,10 +64,8 @@ func _ready() -> void:
 	environment.fog_enabled = true
 	environment.fog_sky_affect = 0.0
 	# Les matériaux standard approchent l’exponentielle du paysage avec la courbe native.
-	var distances: Vector2 = ProjectSettings.get_setting("shader_globals/landscape_haze_distances").value
+	_clear_haze = ProjectSettings.get_setting("shader_globals/landscape_haze_distances").value
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_depth_begin = distances.x
-	environment.fog_depth_end = distances.x + 3.35 * distances.y
 	environment.fog_depth_curve = 0.34
 	sun.directional_shadow_max_distance = 115
 	sun.shadow_enabled = true
@@ -72,7 +73,7 @@ func _ready() -> void:
 	sun.light_specular = 0.0
 	add_child(sun)
 
-func sample(run: Run, reduced_motion := false) -> void:
+func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var phase := posmod(run.lap - 1, CYCLE_LAPS) + clampf(run.lap_progress, 0.0, 1.0)
 	var clear_night := run.is_clear_night()
 	var cycle := floori(float(run.lap - 1) / CYCLE_LAPS)
@@ -82,9 +83,11 @@ func sample(run: Run, reduced_motion := false) -> void:
 	if _stormy and not clear_night:
 		storm = smoothstep(_storm_start, _storm_start + 0.30, phase) * (1.0 - smoothstep(_storm_end - 0.38, _storm_end, phase))
 	var alien_shadow := _alien_shadow(run)
-	storm *= 1.0 - alien_shadow
+	snowstorm = 0.0 if showroom else _snowstorm_intensity(run)
+	storm *= (1.0 - alien_shadow) * (1.0 - snowstorm)
 	var flash := _sample_lightning(run.time, reduced_motion)
 	sky_paint.set_shader_parameter("storm", storm)
+	sky_paint.set_shader_parameter("snowstorm", snowstorm)
 	sky_paint.set_shader_parameter("cloud_time", 0.0 if reduced_motion else run.time)
 	sky_paint.set_shader_parameter("show_clouds", not clear_night)
 
@@ -115,16 +118,22 @@ func sample(run: Run, reduced_motion := false) -> void:
 	var overcast := Color("#8a9aab").lerp(Color("#485873"), night)
 	var atmosphere := _biome_atmosphere(run)
 	var tint := Color(atmosphere, 1.0)
+	var snow_cloud := Color("#a5bacd").lerp(Color("#7286a4"), night)
 	var fill := ambient.lerp(overcast, 0.73 * storm).lerp(Color("#d8e5ff"), 0.30 * flash)
+	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
 	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
-	environment.fog_light_color = air * Color.WHITE.lerp(tint, 0.50)
-	environment.fog_density = atmosphere.a
+	environment.fog_light_color = (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
+	environment.fog_density = lerpf(atmosphere.a, 0.68, snowstorm)
+	var haze := _clear_haze.lerp(SNOWSTORM_HAZE, snowstorm)
+	environment.fog_depth_begin = haze.x
+	environment.fog_depth_end = haze.x + 3.35 * haze.y
 	# FOG est mélangé à la lumière en espace linéaire, y compris en GL Compatibility.
 	var fog := environment.fog_light_color.srgb_to_linear()
-	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, atmosphere.a))
-	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash)
-	sun.light_energy = lerpf(0.22, 0.12, night) * (1.0 - 0.62 * storm) + 0.23 * flash
+	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, environment.fog_density))
+	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
+	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash).lerp(snow_cloud, 0.70 * snowstorm)
+	sun.light_energy = lerpf(0.22, 0.12, night) * (1.0 - 0.62 * storm) * (1.0 - 0.62 * snowstorm) + 0.23 * flash
 	var direction := _direction(lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night), lerpf(sun_azimuth, moon_azimuth, night))
 	sun.look_at(sun.global_position - direction)
 
@@ -133,6 +142,18 @@ static func _alien_shadow(run: Run) -> float:
 	if boss == null or boss.id != "alien":
 		return 0.0
 	return smoothstep(0.0, 0.55, boss.entrance_progress) * (1.0 - smoothstep(0.55, 1.0, boss.exit_progress))
+
+static func _snowstorm_intensity(run: Run) -> float:
+	var boss := run.boss
+	if boss == null or boss.id != "snowplow" or run.finished:
+		return 0.0
+	var arrival := smoothstep(0.12, 0.90, boss.entrance_progress)
+	var departure := boss.exit_progress
+	if run.phase == "stopping":
+		departure = run.stop_progress
+	elif run.phase == "crashing":
+		departure = run.crash_progress
+	return arrival * (1.0 - smoothstep(0.10, 0.90, departure))
 
 static func _biome_atmosphere(run: Run) -> Color:
 	var current := ATMOSPHERES[run.biome_for_lap(run.lap)]

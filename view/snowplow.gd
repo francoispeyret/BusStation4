@@ -22,19 +22,19 @@ var _flashing := false
 
 func _ready() -> void:
 	name = "Snowplow"
-	var orange := _paint("#ed791c")
+	var orange := _paint("#eb5d23")
+	var safety_orange := _paint("#ff8136")
 	var steel := _paint("#344a59")
 	var rubber := _paint("#24272c")
 	var glass := _paint("#253c51")
-	var yellow := _paint("#ffd335")
 	var white := _emissive("#fff4cb", 0.65)
 	var red := _emissive("#f23827", 0.85)
 	var dome := _emissive("#ff8619", 0.68)
 	var lens := _emissive("#ffdd48", 2.0)
 	_box(Vector3(0, 1.12, 0.28), Vector3(BODY_WIDTH - 0.85, 0.72, 8.26), steel)
 	_box(Vector3(0, 2.48, 1.53), Vector3(BODY_WIDTH - 0.14, 2.35, 5.18), orange)
-	_box(Vector3(0, 3.69, 1.53), Vector3(BODY_WIDTH, 0.16, 5.30), yellow)
-	_box(Vector3(0, 2.51, 4.16), Vector3(BODY_WIDTH - 0.03, 1.63, 0.18), yellow)
+	_box(Vector3(0, 3.69, 1.53), Vector3(BODY_WIDTH, 0.16, 5.30), safety_orange)
+	_box(Vector3(0, 2.51, 4.16), Vector3(BODY_WIDTH - 0.03, 1.63, 0.18), safety_orange)
 	_box(Vector3(0, 1.24, REAR_BUMPER_Z), Vector3(BODY_WIDTH, 0.50, 0.48), steel)
 	_box(Vector3(0, 2.91, -2.41), Vector3(BODY_WIDTH - 0.06, 3.85, 2.87), orange)
 	_box(Vector3(0, 3.89, -3.86), Vector3(BODY_WIDTH - 0.55, 1.21, 0.05), glass)
@@ -55,7 +55,7 @@ func _ready() -> void:
 		wing.rotation.y = -side * BLADE_ANGLE
 		add_child(wing)
 		_wings.append(wing)
-		_box(Vector3(side * wing_width * 0.5, 1.19, 0), Vector3(wing_width, 2.14, 0.34), yellow, wing).rotation.x = 0.23
+		_box(Vector3(side * wing_width * 0.5, 1.19, 0), Vector3(wing_width, 2.14, 0.34), safety_orange, wing).rotation.x = 0.23
 		_box(Vector3(side * wing_width * 0.5, 0.20, -0.24), Vector3(wing_width, 0.32, 0.40), steel, wing)
 	hide()
 

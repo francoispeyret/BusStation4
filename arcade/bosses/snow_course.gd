@@ -1,8 +1,9 @@
 extends RefCounted
 ## Deux bancs de neige délimitent un couloir. Les Z sont absolus.
 
-const BANK_OUTER_LANE := 2.15
-const CLEAR_RADIUS := 10.0
+const BANK_SHOULDER_LANES := 0.65
+const CLEAR_BEHIND := 10.0
+const CLEAR_AHEAD := 14.0
 const WEAVE_AMPLITUDE := 0.45
 const WEAVE_LENGTH := 132.0
 const WEAVE_ENTRY_LENGTH := 32.0
@@ -10,13 +11,15 @@ const WEAVE_ENTRY_LENGTH := 32.0
 var start_z: float
 var end_z: float
 var _corridor_half_width: float
+var _bank_outer_lane: float
 var _clearings: Array[Dictionary] = []
 
 
-func _init(first_z: float, corridor_width: float) -> void:
+func _init(first_z: float, corridor_width: float, road_half_lanes: float) -> void:
 	start_z = first_z
 	end_z = first_z
 	_corridor_half_width = corridor_width * 0.5
+	_bank_outer_lane = road_half_lanes + BANK_SHOULDER_LANES
 
 
 func extend(absolute_z: float) -> void:
@@ -33,12 +36,12 @@ func center_lane(absolute_z: float) -> float:
 func bounds(absolute_z: float, side: int) -> Vector2:
 	var center := center_lane(absolute_z)
 	if side < 0:
-		return Vector2(-BANK_OUTER_LANE, center - _corridor_half_width)
-	return Vector2(center + _corridor_half_width, BANK_OUTER_LANE)
+		return Vector2(-_bank_outer_lane, center - _corridor_half_width)
+	return Vector2(center + _corridor_half_width, _bank_outer_lane)
 
 
 func bank_side(lane: float, absolute_z: float, extra_width := 0.0) -> int:
-	if absolute_z < start_z or absolute_z > end_z:
+	if absolute_z <= start_z or absolute_z > end_z:
 		return 0
 	for side: int in [-1, 1]:
 		var bank := bounds(absolute_z, side)
@@ -48,7 +51,7 @@ func bank_side(lane: float, absolute_z: float, extra_width := 0.0) -> int:
 
 
 func clear(absolute_z: float, side: int) -> void:
-	_clearings.append({"side": side, "from_z": absolute_z - CLEAR_RADIUS, "to_z": absolute_z + CLEAR_RADIUS})
+	_clearings.append({"side": side, "from_z": absolute_z - CLEAR_BEHIND, "to_z": absolute_z + CLEAR_AHEAD})
 
 
 func is_cleared(absolute_z: float, side: int) -> bool:

@@ -70,7 +70,7 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	_render_halo(ground, pose, exit, ascent, run.time, reduced_motion)
 	_snow_count = 0
 	if boss.jets_active:
-		_render_jets(run, boss.course, pose, camera, reduced_motion)
+		_render_jets(run, boss, pose, camera, reduced_motion)
 	elif boss.entrance_progress < 1.0:
 		_render_entry_powder(pose, boss, reduced_motion)
 	if hit_age < 0.70:
@@ -89,19 +89,22 @@ func _render_shield(boss, pose: Transform3D, time: float, reduced_motion: bool) 
 	_shield_paint.albedo_color.a = 0.88 if reduced_motion else 0.88 + 0.12 * cos((time - boss.last_hit_at) * TAU)
 
 
-func _render_jets(run, course, pose: Transform3D, camera: Camera3D, reduced_motion: bool) -> void:
-	var landing_z: float = course.end_z
+func _render_jets(run, boss, pose: Transform3D, camera: Camera3D, reduced_motion: bool) -> void:
+	var landing_z: float = boss.course.end_z
+	var elapsed: float = run.time - boss.jets_started_at
 	for side: int in [-1, 1]:
-		var bank: Vector2 = course.bounds(landing_z, side)
+		var bank: Vector2 = boss.course.bounds(landing_z, side)
 		var lane := lerpf(bank.x, bank.y, 0.66 if side < 0 else 0.34)
 		var target := road_pose(run.road_z, lane, landing_z - run.road_z, 0.39, camera).origin
 		var outlet := pose * Vector3(side * NOZZLE.x, NOZZLE.y, NOZZLE.z)
-		var cycle: float = run.time + side * 0.016
+		var cycle := elapsed + side * 0.016
 		var tick := floori(cycle / JET_INTERVAL)
 		for i in JET_PUFFS:
+			var born := tick - i
+			if born < 0:
+				break
 			if reduced_motion and i % 2 != 0:
 				continue
-			var born := tick - i
 			var age := clampf((cycle - born * JET_INTERVAL) / JET_LIFETIME, 0.0, 1.0)
 			var seed := _seed(born * 13 + side)
 			var air := sin(PI * age)
