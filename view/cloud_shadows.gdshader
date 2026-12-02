@@ -1,0 +1,36 @@
+shader_type spatial;
+render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_draw_never, blend_mul;
+
+#include "res://view/cloud_light.gdshaderinc"
+
+uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
+
+void vertex() {
+	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+}
+
+void fragment() {
+	float depth = textureLod(scene_depth, SCREEN_UV, 0.0).r;
+	// La profondeur inversée vaut zéro pour les pixels du ciel.
+	if (depth <= 0.0) {
+		discard;
+	}
+	vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, depth);
+	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		ndc.z = depth * 2.0 - 1.0;
+	#endif
+	vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
+	vec3 receiver = (INV_VIEW_MATRIX * vec4(view.xyz / view.w, 1.0)).xyz;
+	// Projeter la lumière sur le relief avant la courbure visuelle de la piste.
+	vec2 forward = -INV_VIEW_MATRIX[2].xz;
+	forward /= max(length(forward), 0.0001);
+	float beyond = max(0.0, dot(receiver.xz - INV_VIEW_MATRIX[3].xz, forward) - 24.0);
+	receiver.y += 0.00095 * beyond * beyond;
+	float travel = max(CLOUD_LIGHT_HEIGHT - receiver.y, 0.0) / max(cloud_light_sun.y, 0.14);
+	vec2 cloud_xz = receiver.xz + cloud_light_sun.xz * travel;
+	float cloud = cloud_coverage(cloud_xz) * cloud_light_sun.w;
+	float receding = smoothstep(260.0, 620.0, -view.z / view.w);
+	cloud *= mix(1.0, 0.46, receding);
+	ALBEDO = mix(vec3(1.0), vec3(0.55, 0.62, 0.79), cloud);
+	ALPHA = 1.0;
+}

@@ -40,6 +40,7 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		_check(environment.fog_density > 0.0 and environment.fog_density <= 0.140001, "Voile lointain léger en " + biome)
 		ambient_colors.append(environment.ambient_light_color)
 		fog_colors.append(environment.fog_light_color)
+	_check(daylight.cloud_shadows.visible, "Les ombres des nuages se projettent par beau temps")
 	_check(environment.fog_enabled and environment.fog_mode == Environment.FOG_MODE_DEPTH
 		and is_equal_approx(environment.fog_depth_begin, 80.0), "Les matériaux standard gardent les 80 premiers mètres dégagés")
 
@@ -59,6 +60,7 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		daylight.sample(run)
 		var horizon: Color = daylight.sky_paint.get_shader_parameter("horizon")
 		var direction := daylight.sun.basis.z
+		var sun_energy := daylight.sun.light_energy
 		var night := daylight.night
 		var ambient := environment.ambient_light_color
 		var fog_color := environment.fog_light_color
@@ -69,7 +71,8 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		run.lap_progress = 0.0
 		daylight.sample(run)
 		_check(horizon.is_equal_approx(daylight.sky_paint.get_shader_parameter("horizon"))
-			and direction.is_equal_approx(daylight.sun.basis.z) and is_equal_approx(night, daylight.night),
+			and direction.is_equal_approx(daylight.sun.basis.z) and is_equal_approx(night, daylight.night)
+			and is_equal_approx(sun_energy, daylight.sun.light_energy),
 			"Le ciel, la lumière et les phares se raccordent entre les tours %d et %d" % [lap, lap + 1])
 		_check(daylight.sky_paint.get_shader_parameter("cloud_time") == cloud_time,
 			"Le vent continue à la borne du tour %d" % run.lap)
@@ -117,6 +120,7 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	stage.render_run(run)
 	var wet_density := daylight.environment.fog_density
 	_check(stage.rain.visible, "Les gouttes sont visibles pendant l’orage")
+	_check(not daylight.cloud_shadows.visible, "Le ciel couvert supprime les trouées en plein orage")
 	var strike := Vector2.ZERO
 	for frame in 1800:
 		run.time = frame / 60.0
@@ -190,7 +194,7 @@ func _test_spider_night(stage: Stage) -> void:
 		stage.render_run(run)
 		_check(run.period == "Nuit" and daylight.night == 1.0 and daylight.storm == 0.0
 			and daylight.sky_paint.get_shader_parameter("show_clouds") == false and not stage.rain.visible
-			and daylight.sky_paint.get_shader_parameter("flash") == 0.0,
+			and daylight.sky_paint.get_shader_parameter("flash") == 0.0 and not daylight.cloud_shadows.visible,
 			"L’arène de l’araignée reste en nuit claire pendant %s." % phase)
 	run.lap += 4
 	run.lap_progress = 0.9
