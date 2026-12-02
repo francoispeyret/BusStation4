@@ -3,7 +3,7 @@ render_mode unshaded, shadows_disabled;
 
 uniform float sweep;
 uniform float hit;
-uniform float power = 1.0;
+uniform float thrust;
 uniform bool boss_lights = false;
 uniform vec2 beacon_pulse = vec2(0.5);
 varying float position_along_rim;
@@ -24,5 +24,6 @@ void fragment() {
 		brightness = 0.18 + 0.87 * mix(beacon_pulse.x, beacon_pulse.y, beacon);
 	}
 	tint = mix(tint, vec3(1.0, 0.18, 0.08), hit);
-	ALBEDO = tint * mix(0.15, brightness, power);
+	tint = mix(tint, vec3(0.67, 0.91, 1.0), thrust * 0.78);
+	ALBEDO = tint * mix(brightness, 1.24, thrust);
 }

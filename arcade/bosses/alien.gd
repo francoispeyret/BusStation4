@@ -30,9 +30,8 @@ const PHASE_INSTRUCTIONS := {
 	CombatPhase.ATTACKING: "Évite les véhicules",
 	CombatPhase.RETURNING: "Prépare ton saut",
 }
-const TOUCHDOWN_AT := 1.6
-const OUTRO_SECONDS := 5.2
-const BREAKUP_TIMES := [1.78, 2.13, 2.52, 2.97, 3.43, 3.91]
+const ESCAPE_AT := 0.28
+const OUTRO_SECONDS := 1.35
 
 var height := 29.0
 var roll := 0.0
@@ -40,8 +39,6 @@ var yaw := 0.0
 var pitch := 0.0
 var beams: Array[Dictionary] = []
 var combat_phase := CombatPhase.CLOSE
-# Chaque origine contient la voie, la hauteur et le Z absolu du vaisseau au moment de l’explosion.
-var breakup_poses: Array[Transform3D] = []
 
 var _attack_rng := RandomNumberGenerator.new()
 var _ramp_rng := RandomNumberGenerator.new()
@@ -55,8 +52,8 @@ var _retreat_from := Vector3.ZERO
 var _attack_z := 0.0
 var _return_from_z := 0.0
 var _hit_this_jump: Dictionary[int, bool] = {}
-var _outro_elapsed := 0.0
 var _outro_start := Vector3.ZERO
+var _escaping := false
 
 
 func _init() -> void:
@@ -224,40 +221,21 @@ func stop_attacks() -> void:
 
 func begin_outro(run) -> void:
 	_outro_start = Vector3(lane, height, run.road_z + z)
-	outro_focus = Vector3(Road.road_x(_outro_start.z) - 4.6, 5.6, _outro_start.z)
+	var focus_z := _outro_start.z + 6.0
+	outro_focus = Vector3(Road.road_x(focus_z) + lane * Road.LANE_WIDTH - 2.0, height + 4.0, focus_z)
 
 
 func advance_outro(run, elapsed: float) -> void:
 	super.advance_outro(run, elapsed)
-	if _outro_elapsed < TOUCHDOWN_AT and elapsed >= TOUCHDOWN_AT:
-		run._event("alien_boss_crash")
-	while breakup_poses.size() < BREAKUP_TIMES.size():
-		var burst_at: float = BREAKUP_TIMES[breakup_poses.size()]
-		if elapsed < burst_at:
-			break
-		_set_outro_pose(run.road_z, burst_at)
-		breakup_poses.append(Transform3D(Basis.from_euler(Vector3(pitch, yaw, roll)),
-			Vector3(lane, height, run.road_z + z)))
-		run._event("alien_boss_explosion")
-	_set_outro_pose(run.road_z, elapsed)
-	_outro_elapsed = elapsed
-
-
-func _set_outro_pose(road_z: float, elapsed: float) -> void:
-	if elapsed < TOUCHDOWN_AT:
-		var turn := smoothstep(0.0, TOUCHDOWN_AT, elapsed)
-		roll = -PI * 0.5 * turn
-		lane = _outro_start.x - 0.58 * turn
-		height = maxf(lerpf(_outro_start.y, DIAMETER * 0.5, turn) + 5.8 * sin(PI * turn),
-			0.1 + DIAMETER * 0.5 * sin(-roll))
-		z = _outro_start.z - road_z + 5.0 * turn
-		return
-	var rolling := (elapsed - TOUCHDOWN_AT) / (outro_seconds - TOUCHDOWN_AT)
-	var swing := sin(TAU * 2.1 * rolling) * sin(PI * rolling)
-	var escape := smoothstep(0.34, 1.0, rolling)
-	lane = _outro_start.x - 0.58 + 0.76 * swing - 14.0 * escape
-	z = _outro_start.z - road_z + 5.0 + 28.0 * rolling
-	yaw = 0.35 * swing + 1.15 * escape
-	roll = -PI * 0.5
-	pitch = -2.8 * rolling - 4.1 * escape
-	height = DIAMETER * 0.5 + 0.12 * absf(sin(pitch))
+	var charge := smoothstep(0.0, ESCAPE_AT, elapsed)
+	var flight := clampf((elapsed - ESCAPE_AT) / (outro_seconds - ESCAPE_AT), 0.0, 1.0)
+	var travel := flight * flight
+	lane = _outro_start.x - 0.30 * charge - 4.1 * travel
+	height = _outro_start.y - 0.60 * charge + 71.0 * travel
+	z = _outro_start.z - run.road_z + 2.2 * charge + 44.0 * travel
+	roll = -0.22 * charge + 0.16 * flight
+	yaw = 0.17 * charge + 0.12 * flight
+	pitch = 0.17 * charge + 0.35 * flight
+	if not _escaping and elapsed >= ESCAPE_AT:
+		_escaping = true
+		run._event("alien_boss_escape")

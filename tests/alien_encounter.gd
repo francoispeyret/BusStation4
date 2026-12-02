@@ -20,7 +20,7 @@ func _initialize() -> void:
 	_test_ride(BOSS_LAP, 960.0, true)
 	_test_overlapping_boss_schedule()
 	if not _failed:
-		print("Alien vérifié : objets anticipés, salves selon les PV, dix impacts, destruction et transport jusqu’à la borne.")
+		print("Alien vérifié : objets anticipés, salves selon les PV, dix impacts, fuite et transport jusqu’à la borne.")
 	quit(1 if _failed else 0)
 
 
@@ -193,18 +193,22 @@ func _test_combat() -> void:
 	_check(_run.lap > BOSS_LAP and _run.biome == "mesa" and _run.biome_for_lap(BOSS_LAP + 1) == "mesa",
 		"La prochaine borne prolonge le mesa pendant le combat.")
 	_check(_run.phase == "boss_outro" and _events.count("alien_boss_hit") == 10 and _events.count("boss_defeated") == 1,
-		"Le dixième choc ouvre la chute de la soucoupe.")
-	_drive(Alien.TOUCHDOWN_AT + FRAME)
-	_check(is_equal_approx(boss.roll, -PI * 0.5) and _events.count("alien_boss_crash") == 1
-		and boss.breakup_poses.is_empty(),
-		"La soucoupe touche le sol sur la tranche.")
-	for index in Alien.BREAKUP_TIMES.size():
-		_drive(Alien.BREAKUP_TIMES[index] - _run._phase_time + FRAME)
-		_check(_events.count("alien_boss_explosion") == index + 1 and boss.breakup_poses.size() == index + 1,
-			"L’explosion %d se produit pendant le roulement." % (index + 1))
-	_drive(Alien.OUTRO_SECONDS)
-	_check(_run.boss == null and _run.phase == "driving" and boss.lane < -10.0 and _events.count("alien_boss_finished") == 1,
-		"La soucoupe quitte la route par la gauche et la course reprend.")
+		"Le dixième choc déclenche la fuite de la soucoupe.")
+	var launch_height := boss.height
+	var launch_z := _run.road_z + boss.z
+	_drive(Alien.ESCAPE_AT - 2.0 * FRAME - _run._phase_time)
+	_check(boss.roll < 0.0 and absf(boss.height - launch_height) < 1.0 and not _events.has("alien_boss_escape"),
+		"La soucoupe s’incline brièvement avant de mettre les gaz.")
+	_drive(Alien.ESCAPE_AT + FRAME - _run._phase_time)
+	_check(_events.count("alien_boss_escape") == 1 and boss.pitch > 0.0,
+		"Le signal de départ accompagne le cabrage de la soucoupe.")
+	_drive(0.7 * Alien.OUTRO_SECONDS - _run._phase_time)
+	_check(_run.phase == "boss_outro" and boss.height > launch_height + 20.0 and _run.road_z + boss.z > launch_z + 15.0,
+		"La soucoupe accélère vers le ciel et s’éloigne du bus.")
+	_drive(Alien.OUTRO_SECONDS + FRAME - _run._phase_time)
+	_check(_run.boss == null and _run.phase == "driving" and _events.count("alien_boss_escape") == 1
+		and _events.count("alien_boss_finished") == 1,
+		"La course reprend à la fin de la fuite.")
 
 
 func _test_beams() -> void:

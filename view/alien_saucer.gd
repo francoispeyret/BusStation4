@@ -8,6 +8,8 @@ const DEPTH_SCALE := 0.86
 const BELLY := -0.80
 const PANELS := 18
 const SECTORS := PANELS * 8
+const LAMPS_PER_PANEL := 5
+const UPPER_LAMP_RADIUS := 8.67
 const STEEL := Color("#9baeb9")
 const EDGE := Color("#394956")
 const INSET := Color("#273a4b")
@@ -17,35 +19,24 @@ const WARM := Color("#ffcc72")
 const BOSS_BLUE := Color("#4095ff")
 const BOSS_YELLOW := Color("#ffe057")
 const BEACON_PERIOD := 3.6
-const BREAKUP_SECTORS := [1, 4, 2, 5, 3, 0]
-const PANELS_PER_SECTOR := 3
 
 static var _hull: ArrayMesh
-static var _pilot: ArrayMesh
 static var _canopy: Mesh
 static var _lamps: MultiMesh
-static var _hull_sections: Array[ArrayMesh] = []
 
 var is_boss := false
 var _lamp_paint := ShaderMaterial.new()
-var _hull_part: MeshInstance3D
-var _pilot_part: MeshInstance3D
-var _canopy_part: MeshInstance3D
 var _lights := MultiMeshInstance3D.new()
 var _ground_lights: Array[SpotLight3D] = []
-var _sections: Array[MeshInstance3D] = []
-var _lost_sections := 0
 
 
 func _ready() -> void:
 	if not _hull:
 		_hull = _make_hull()
-		_pilot = _make_pilot()
 		_canopy = _make_canopy()
 		_lamps = _make_lamps()
-	_hull_part = _add_part("Hull", _hull)
-	_pilot_part = _add_part("Pilot", _pilot)
-	_canopy_part = _add_part("Canopy", _canopy)
+	_add_part("Hull", _hull)
+	_add_part("Canopy", _canopy)
 	_lamp_paint.shader = LAMP_SHADER
 	_lights.name = "RunningLights"
 	_lights.multimesh = _lamps
@@ -56,17 +47,18 @@ func _ready() -> void:
 		_make_boss_details()
 
 
-func sample(time: float, reduced_motion: bool, hit: float, power: float) -> void:
+func sample(time: float, reduced_motion: bool, hit: float, thrust := 0.0) -> void:
+	var boost := thrust * (0.46 if reduced_motion else 1.0)
 	_lamp_paint.set_shader_parameter("sweep", 0.0 if reduced_motion else fposmod(time * 0.38, 1.0))
 	_lamp_paint.set_shader_parameter("hit", hit * (0.48 if reduced_motion else 1.0))
-	_lamp_paint.set_shader_parameter("power", power)
+	_lamp_paint.set_shader_parameter("thrust", boost)
 	if is_boss:
 		var wave := 0.5 + 0.5 * cos(TAU * time / BEACON_PERIOD)
 		var blue := 0.5 if reduced_motion else smoothstep(0.06, 0.94, wave)
 		var pulses := Vector2(blue, 1.0 - blue)
 		_lamp_paint.set_shader_parameter("beacon_pulse", pulses)
 		for i in _ground_lights.size():
-			_ground_lights[i].light_energy = lerpf(0.28, 5.8, pulses[i]) * power
+			_ground_lights[i].light_energy = lerpf(lerpf(0.28, 5.8, pulses[i]), 7.3, boost)
 
 
 func _make_boss_details() -> void:
@@ -87,50 +79,15 @@ func _make_boss_details() -> void:
 		_ground_lights.append(light)
 
 
-func show_breakup(lost_sections: int) -> void:
-	if lost_sections == _lost_sections:
-		return
-	_lost_sections = lost_sections
-	while _sections.size() < BREAKUP_SECTORS.size():
-		prepare_breakup()
-	_hull_part.visible = lost_sections == 0
-	_lights.visible = lost_sections == 0
-	_pilot_part.visible = lost_sections < _sections.size()
-	_canopy_part.visible = _pilot_part.visible
-	for i in _sections.size():
-		_sections[i].visible = lost_sections > 0 and i >= lost_sections
-
-
-func prepare_breakup() -> void:
-	if _sections.size() < BREAKUP_SECTORS.size():
-		var i := _sections.size()
-		var section := _add_part("HullSection%d" % i, breakup_mesh(i))
-		section.hide()
-		_sections.append(section)
-
-
-static func breakup_mesh(index: int) -> ArrayMesh:
-	while _hull_sections.size() <= index:
-		var sector: int = BREAKUP_SECTORS[_hull_sections.size()]
-		_hull_sections.append(_make_hull(sector * PANELS_PER_SECTOR, PANELS_PER_SECTOR))
-	return _hull_sections[index]
-
-
-static func breakup_center(index: int) -> Vector3:
-	var angle := TAU * (float(BREAKUP_SECTORS[index]) + 0.5) / BREAKUP_SECTORS.size()
-	return Vector3(cos(angle), 0.08, DEPTH_SCALE * sin(angle)) * 5.65
-
-
-func _add_part(part_name: String, mesh: Mesh) -> MeshInstance3D:
+func _add_part(part_name: String, mesh: Mesh) -> void:
 	var part := MeshInstance3D.new()
 	part.name = part_name
 	part.mesh = mesh
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(part)
-	return part
 
 
-static func _make_hull(first_panel := 0, panel_count := PANELS) -> ArrayMesh:
+static func _make_hull() -> ArrayMesh:
 	var alloy := _surface(_paint(0.38, 0.48))
 	var panels := [
 		Vector3(0.0, BELLY, 0), Vector3(2.21, BELLY, 0), Vector3(2.42, -0.72, 0),
@@ -145,13 +102,12 @@ static func _make_hull(first_panel := 0, panel_count := PANELS) -> ArrayMesh:
 	]
 	var colors := [INSET, EDGE, STEEL, EDGE, STEEL, INSET, STEEL, EDGE, FRAME, EDGE, FRAME,
 		EDGE, STEEL, INSET, EDGE, STEEL, INSET, FRAME, STEEL, STEEL, EDGE, FRAME, EDGE, INSET]
-	var last_panel := first_panel + panel_count
-	_lathe(alloy, panels, colors, DEPTH_SCALE, true, first_panel * 8, last_panel * 8)
+	_lathe(alloy, panels, colors, DEPTH_SCALE, true)
 	var pearl := _surface(_paint(0.14, 0.58, 0.28))
 	var vents := _surface(_paint(0.0, 0.73))
 	var ellipsoid := _unit_sphere()
 	var box := BoxMesh.new()
-	for i in range(first_panel, last_panel):
+	for i in PANELS:
 		var angle := TAU * (i + 0.5) / PANELS
 		var radial := Vector3(cos(angle), 0, DEPTH_SCALE * sin(angle))
 		var yaw := PI * 0.5 - angle
@@ -161,13 +117,11 @@ static func _make_hull(first_panel := 0, panel_count := PANELS) -> ArrayMesh:
 		for slot: float in [-1.0, 0.0, 1.0]:
 			var louver := radial * 7.17 + Vector3.UP * 0.766 + pose.x * slot * 0.36
 			_primitive(vents, box, Transform3D(pose * Basis.from_scale(Vector3(0.22, 0.045, 0.20)), louver), INSET)
-		_oval(vents, ellipsoid, radial * 8.67 + Vector3.UP * 0.39, Vector3(0.63, 0.18, 0.55), INSET)
+		_oval(vents, ellipsoid, radial * UPPER_LAMP_RADIUS + Vector3.UP * 0.39,
+			Vector3(0.63, 0.18, 0.55), INSET, _lamp_yaw(angle))
 		_oval(alloy, ellipsoid, radial * 6.44 - Vector3.UP * 0.44, Vector3(0.91, 0.30, 0.91), EDGE)
 		_oval(pearl, ellipsoid, radial * 6.44 - Vector3.UP * 0.56, Vector3(0.60, 0.11, 0.60), COOL)
 	for outlet: float in [-4.7, 0.0, 4.7]:
-		var panel := PANELS / 2 if outlet < 0.0 else 0
-		if panel < first_panel or panel >= last_panel:
-			continue
 		var center := Vector3(outlet, -0.59, 0.0)
 		_oval(alloy, ellipsoid, center, Vector3(1.70, 0.42, 1.70), FRAME)
 		_oval(vents, ellipsoid, center - Vector3.UP * 0.12, Vector3(1.47, 0.17, 1.47), EDGE)
@@ -178,52 +132,12 @@ static func _make_hull(first_panel := 0, panel_count := PANELS) -> ArrayMesh:
 	return mesh
 
 
-static func _make_pilot() -> ArrayMesh:
-	var body := _surface(_paint(0.0, 0.91, 0.37))
-	var eyes := _surface(_paint(0.08, 0.25))
-	var ellipsoid := _unit_sphere()
-	var upholstery := Color("#31495e")
-	var skin := Color("#b1bcba")
-	var shirt := Color("#d63b45")
-	var flower := Color("#ffdc8b")
-	_oval(body, ellipsoid, Vector3(0, 2.16, -0.39), Vector3(1.22, 1.71, 0.43), upholstery)
-	_oval(body, ellipsoid, Vector3(0, 1.92, -0.08), Vector3(1.73, 0.72, 1.51), upholstery)
-	_oval(body, ellipsoid, Vector3(0, 2.13, 0.27), Vector3(1.31, 1.18, 0.77), shirt)
-	_oval(body, ellipsoid, Vector3(0, 2.51, 0.30), Vector3(0.45, 0.56, 0.38), skin.darkened(0.19))
-	_oval(body, ellipsoid, Vector3(0, 2.82, 0.39), Vector3(1.12, 0.93, 0.85), skin)
-	_oval(body, ellipsoid, Vector3(0, 3.18, 0.35), Vector3(1.47, 1.20, 1.15), skin)
-	_oval(body, ellipsoid, Vector3(0, 2.71, 0.755), Vector3(0.285, 0.035, 0.063), skin.darkened(0.49))
-	for side: float in [-1.0, 1.0]:
-		_oval(body, ellipsoid, Vector3(side * 0.63, 2.21, 0.33), Vector3(0.57, 0.57, 0.55), shirt,
-			Vector3(0.0, 0.0, side * 0.43))
-		_oval(body, ellipsoid, Vector3(side * 0.74, 1.96, 0.59), Vector3(0.26, 0.37, 0.67), skin,
-			Vector3(0.35, -side * 0.27, 0.0))
-		_oval(body, ellipsoid, Vector3(side * 0.23, 2.41, 0.58), Vector3(0.18, 0.39, 0.077), shirt.lightened(0.30),
-			Vector3(0.0, 0.0, side * 0.48))
-		_oval(eyes, ellipsoid, Vector3(side * 0.40, 3.10, 0.794), Vector3(0.59, 0.30, 0.18), Color("#050b17"),
-			Vector3(0.0, side * 0.37, side * 0.46))
-		_oval(body, ellipsoid, Vector3(side * 0.45 - 0.08, 3.17, 0.876), Vector3(0.110, 0.043, 0.032), FRAME)
-		_oval(body, ellipsoid, Vector3(side * 0.092, 2.878, 0.811), Vector3(0.044, 0.055, 0.038), skin.darkened(0.47))
-		for spot: Vector3 in [Vector3(side * 0.44, 2.19, 0.589), Vector3(side * 0.22, 1.99, 0.607),
-			Vector3(side * 0.68, 2.34, 0.546)]:
-			for petal in 5:
-				var angle := TAU * petal / 5.0
-				var radial := Vector3(cos(angle), sin(angle), 0)
-				_oval(body, ellipsoid, spot + radial * 0.065, Vector3(0.113, 0.064, 0.035), flower,
-					Vector3(0.0, 0.0, angle))
-			_oval(body, ellipsoid, spot + Vector3.BACK * 0.017, Vector3(0.066, 0.066, 0.035), WARM)
-	var mesh := _commit(body)
-	_commit(eyes, mesh)
-	return mesh
-
-
 static func _make_canopy() -> Mesh:
-	var glass := _paint(0.0, 0.18)
-	glass.albedo_color = Color(0.44, 0.87, 0.94, 0.22)
-	glass.rim_enabled = true
-	glass.rim = 0.85
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var surface := _surface(glass)
+	var finish := _paint(0.28, 0.23)
+	finish.albedo_color = Color("#285967")
+	finish.rim_enabled = true
+	finish.rim = 0.65
+	var surface := _surface(finish)
 	var radii: Array[Vector3] = []
 	var colors: Array[Color] = []
 	for i in range(16):
@@ -241,12 +155,12 @@ static func _make_lamps() -> MultiMesh:
 	mesh.use_colors = true
 	mesh.use_custom_data = true
 	mesh.mesh = _unit_sphere()
-	mesh.instance_count = PANELS * 5
+	mesh.instance_count = PANELS * LAMPS_PER_PANEL
 	for i in mesh.instance_count:
-		var a := TAU * i / mesh.instance_count
-		var heading := Basis(Vector3.UP, PI * 0.5 - a)
-		var center := Vector3(8.67 * cos(a), 0.47, DEPTH_SCALE * 8.67 * sin(a))
-		var beacon := i % 5 == 2
+		var a := TAU * (i + 0.5) / mesh.instance_count
+		var heading := Basis(Vector3.UP, _lamp_yaw(a))
+		var center := Vector3(cos(a), 0.0, DEPTH_SCALE * sin(a)) * UPPER_LAMP_RADIUS + Vector3.UP * 0.47
+		var beacon := i % LAMPS_PER_PANEL == 2
 		var size := Vector3(0.50, 0.21, 0.31) if beacon else Vector3(0.23, 0.12, 0.21)
 		mesh.set_instance_transform(i, Transform3D(heading * Basis.from_scale(size), center))
 		mesh.set_instance_color(i, WARM if beacon else COOL)
@@ -254,13 +168,17 @@ static func _make_lamps() -> MultiMesh:
 	return mesh
 
 
-static func _lathe(surface: SurfaceTool, profile: Array, colors: Array, depth: float, plated: bool,
-		first_sector := 0, last_sector := SECTORS) -> void:
+static func _lamp_yaw(angle: float) -> float:
+	# L’axe long des feux suit la tangente de la coque elliptique.
+	return PI * 0.5 - atan2(sin(angle), DEPTH_SCALE * cos(angle))
+
+
+static func _lathe(surface: SurfaceTool, profile: Array, colors: Array, depth: float, plated: bool) -> void:
 	for band in range(profile.size() - 1):
 		var lower: Vector3 = profile[band]
 		var upper: Vector3 = profile[band + 1]
 		var normal := Vector2(upper.y - lower.y, lower.x - upper.x).normalized()
-		for sector in range(first_sector, last_sector):
+		for sector in SECTORS:
 			var from := TAU * sector / SECTORS
 			var to := TAU * (sector + 1) / SECTORS
 			var a := Vector3(cos(from), 0, sin(from))
@@ -293,8 +211,8 @@ static func _lathe(surface: SurfaceTool, profile: Array, colors: Array, depth: f
 
 
 static func _oval(surface: SurfaceTool, unit: Mesh, center: Vector3, size: Vector3, tint: Color,
-		rotation := Vector3.ZERO) -> void:
-	_primitive(surface, unit, Transform3D(Basis.from_euler(rotation) * Basis.from_scale(size), center), tint)
+		yaw := 0.0) -> void:
+	_primitive(surface, unit, Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), center), tint)
 
 
 static func _primitive(surface: SurfaceTool, mesh: Mesh, pose: Transform3D, tint: Color) -> void:

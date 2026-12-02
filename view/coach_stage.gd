@@ -447,8 +447,6 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 	var focus := run.boss.outro_focus
 	var alien := run.boss.id == "alien"
 	var snowplow := run.boss.id == "snowplow"
-	if alien:
-		focus.y += 3.6
 	focus.z = run.road_z - focus.z
 	focus.y += Terrain.ground_bend(focus, camera)
 	if snowplow and not reduced_motion:
