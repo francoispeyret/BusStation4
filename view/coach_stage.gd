@@ -1,6 +1,7 @@
 extends Node3D
 ## Modèles articulés, caméra et éclairage de la scène arcade.
 const MODELS := preload("res://view/arcade_meshes.res")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Daylight := preload("res://view/daylight.gd")
 const EngineSmoke := preload("res://view/engine_smoke.gd")
 const Precipitation := preload("res://view/precipitation.gd")
@@ -150,7 +151,7 @@ func _mount(id: String) -> void:
 
 func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
-	part.mesh = MODELS.get_item_mesh(MODELS.find_item_by_name(key))
+	part.mesh = PaintedMesh.standard(MODELS.get_item_mesh(MODELS.find_item_by_name(key)))
 	for i in part.mesh.get_surface_count():
 		var source: StandardMaterial3D = part.mesh.surface_get_material(i)
 		if source.has_meta("decorative_light"):

@@ -1,7 +1,7 @@
 [gd_resource type="ShaderMaterial" format=3]
 
 [ext_resource type="Shader" path="res://view/biomes/course_paint.gdshader" id="1"]
-[ext_resource type="Texture2D" path="res://view/biomes/oil_brush.png" id="2"]
+[ext_resource type="Texture2D" path="res://view/biomes/oil_strokes.png" id="2"]
 
 [resource]
 shader = ExtResource("1")

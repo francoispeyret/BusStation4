@@ -5,9 +5,11 @@ const Road := preload("res://arcade/road.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
 const Snowplow := preload("res://view/snowplow.gd")
 const FLEET := preload("res://view/arcade_meshes.res")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
+
+static var _cars: Array[Mesh] = []
 
 var _vehicles := {}
-var _cars: Array[Mesh] = []
 var _paints: Array[StandardMaterial3D] = []
 var _trim := StandardMaterial3D.new()
 var _headlights := StandardMaterial3D.new()
@@ -17,15 +19,16 @@ var _indicator_on := StandardMaterial3D.new()
 
 func _init() -> void:
 	name = "Traffic"
-	for variant in Car.PROFILES.size():
-		_cars.append(Car.new().build(variant))
+	if _cars.is_empty():
+		for variant in Car.PROFILES.size():
+			_cars.append(PaintedMesh.standard(Car.new().build(variant), [Car.BODY, Car.TRIM]))
 	for color in Car.PALETTE:
 		var paint := StandardMaterial3D.new()
 		paint.albedo_color = color
 		paint.roughness = 0.55
+		PaintedMesh.apply_detail(paint)
 		_paints.append(paint)
-	_trim.vertex_color_use_as_albedo = true
-	_trim.vertex_color_is_srgb = true
+	PaintedMesh.apply_detail(_trim)
 	for lens in [_headlights, _taillights]:
 		lens.albedo_color = Color("#fff2c3") if lens == _headlights else Color("#ed5245")
 		lens.emission = lens.albedo_color
@@ -128,7 +131,7 @@ func _make_bus(variant: int) -> MeshInstance3D:
 		bus.add_child(trailer)
 	for axle: Dictionary in model.wheels:
 		var wheel := MeshInstance3D.new()
-		wheel.mesh = FLEET.get_item_mesh(FLEET.find_item_by_name(axle.key))
+		wheel.mesh = PaintedMesh.standard(FLEET.get_item_mesh(FLEET.find_item_by_name(axle.key)))
 		wheel.position = Vector3(axle.x, axle.y, -axle.z)
 		bus.add_child(wheel)
 	bus.scale = Vector3(2.32 / model.width, 3.05 / model.height, 6.40 / model.length)
@@ -136,7 +139,7 @@ func _make_bus(variant: int) -> MeshInstance3D:
 	return bus
 
 func _set_bus_mesh(part: MeshInstance3D, key: String) -> void:
-	part.mesh = FLEET.get_item_mesh(FLEET.find_item_by_name(key))
+	part.mesh = PaintedMesh.standard(FLEET.get_item_mesh(FLEET.find_item_by_name(key)))
 	for i in part.mesh.get_surface_count():
 		var lens: int = part.mesh.surface_get_material(i).get_meta("lens", 0)
 		if lens == 1 or lens == 2:

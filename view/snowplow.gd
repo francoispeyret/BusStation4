@@ -3,6 +3,7 @@ extends Node3D
 const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const THROW_SECONDS := 0.66
 const BLADE_LEAD := 5.65
 const BLADE_ANGLE := 0.26
@@ -217,6 +218,11 @@ func _wheel(center: Vector3, tire: Material, hub: Material) -> void:
 
 func _part(mesh: Mesh, center: Vector3, paint: Material, parent: Node3D = null) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
+	var solid := paint as StandardMaterial3D
+	if solid != null and not solid.emission_enabled:
+		if not solid.detail_enabled:
+			PaintedMesh.apply_detail(solid)
+		mesh = PaintedMesh.standard(mesh, [0])
 	part.mesh = mesh
 	part.position = center
 	part.material_override = paint

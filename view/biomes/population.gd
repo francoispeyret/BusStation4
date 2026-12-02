@@ -7,7 +7,7 @@ const Road = preload("res://arcade/road.gd")
 const Actor = preload("res://view/biomes/inhabitants.gd")
 const Landforms = preload("res://view/biomes/painted_landforms.gd")
 const Conifers = preload("res://view/biomes/painted_conifers.gd")
-const Oil = preload("res://view/biomes/oil_pigment.gd")
+const PaintedMesh = preload("res://view/painted_mesh.gd")
 const Shadows = preload("res://view/scenery_shadows.gd")
 const MODELS := preload("res://view/biomes/models.res")
 const ORIGINAL := preload("res://view/arcade_meshes.res")
@@ -29,7 +29,7 @@ var start: int
 var run
 var _road_expansion := 0.0
 var _theme: String
-var _groups: Dictionary[bool, Dictionary] = {false: {}, true: {}}
+var _groups: Dictionary[String, Array] = {}
 var _animated: Array[Actor] = []
 var _shadows := Shadows.new()
 var _moving_shadows: Array[Actor] = []
@@ -37,8 +37,7 @@ var _footprints: Array[Transform3D] = []
 var _static_shadow_count := 0
 var _rng: Stream
 var _phases: Stream
-static var _mesh_cache := {}
-static var _hills_mesh_cache: Dictionary[String, Mesh] = {}
+static var _mesh_cache: Dictionary[String, Mesh] = {}
 
 func build(course, chunk_index: int) -> void:
 	run = course
@@ -50,10 +49,7 @@ func build(course, chunk_index: int) -> void:
 	var relief := SurfaceTool.new()
 	relief.begin(Mesh.PRIMITIVE_TRIANGLES)
 	relief.set_material(Landforms.PAINT)
-	var uses_oil := first == "hills" or last == "hills"
 	for biome in ([first] if first == last else [first, last]):
-		if uses_oil:
-			relief.set_uv2(Vector2.ZERO)
 		Landforms.append_bank(relief, run, start, CHUNK, biome)
 		_theme = biome
 		_rng = Stream.new(index + 911)
@@ -77,27 +73,25 @@ func build(course, chunk_index: int) -> void:
 		banks.extra_cull_margin = 48
 		add_child(banks)
 	var poses: Array[Transform3D] = []
-	for oil: bool in _groups:
-		var groups := _groups[oil]
-		for key: String in groups:
-			var transforms: Array = groups[key]
-			var multi := MultiMesh.new()
-			multi.transform_format = MultiMesh.TRANSFORM_3D
-			multi.mesh = _mesh(key, oil)
-			multi.instance_count = transforms.size()
-			for i in transforms.size():
-				multi.set_instance_transform(i, transforms[i])
-			var group := MultiMeshInstance3D.new()
-			group.multimesh = multi
-			if key.begins_with("meadowPatch") or key.begins_with("meadowGrass") or key.begins_with("seaFoam"):
-				group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			elif key not in ["fenceRail", "bridgePortal0"]:
-				var footprint := Shadows.footprint(multi.mesh)
-				for pose: Transform3D in transforms:
-					poses.append(pose * footprint)
-			group.extra_cull_margin = 48
-			add_child(group)
-		groups.clear()
+	for key: String in _groups:
+		var transforms := _groups[key]
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.mesh = _mesh(key)
+		multi.instance_count = transforms.size()
+		for i in transforms.size():
+			multi.set_instance_transform(i, transforms[i])
+		var group := MultiMeshInstance3D.new()
+		group.multimesh = multi
+		if key.begins_with("meadowPatch") or key.begins_with("meadowGrass") or key.begins_with("seaFoam"):
+			group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif key not in ["fenceRail", "bridgePortal0"]:
+			var footprint := Shadows.footprint(multi.mesh)
+			for pose: Transform3D in transforms:
+				poses.append(pose * footprint)
+		group.extra_cull_margin = 48
+		add_child(group)
+	_groups.clear()
 	_static_shadow_count = poses.size()
 	for actor in _animated:
 		if actor.lift > 2.0:
@@ -109,57 +103,23 @@ func build(course, chunk_index: int) -> void:
 	_shadows.build(poses)
 	add_child(_shadows)
 
-static func _mesh(key: String, oil := false) -> Mesh:
-	if oil:
-		if not _hills_mesh_cache.has(key):
-			_hills_mesh_cache[key] = _oil_mesh(_mesh(key) as ArrayMesh)
-		return _hills_mesh_cache[key]
+static func _mesh(key: String) -> Mesh:
 	if not _mesh_cache.has(key):
+		var source: Mesh
 		match key:
-			"tree0": _mesh_cache[key] = Conifers.make("hills", 0)
-			"fir0", "fir1", "fir2": _mesh_cache[key] = Conifers.make("forest", int(key.right(1)))
-			"snowSpruce0", "snowSpruce1", "snowSpruce2": _mesh_cache[key] = Conifers.make("snow", int(key.right(1)))
-		if _mesh_cache.has(key):
-			return _mesh_cache[key]
-		var item := MODELS.find_item_by_name(key)
-		if item >= 0:
-			_mesh_cache[key] = MODELS.get_item_mesh(item)
-		else:
-			var deco: Mesh = ORIGINAL.get_item_mesh(ORIGINAL.find_item_by_name(key)).duplicate()
-			for i in deco.get_surface_count():
-				deco.surface_set_material(i, preload("res://view/biomes/course_paint.tres"))
-			_mesh_cache[key] = deco
+			"tree0": source = Conifers.make("hills", 0)
+			"fir0", "fir1", "fir2": source = Conifers.make("forest", int(key.right(1)))
+			"snowSpruce0", "snowSpruce1", "snowSpruce2": source = Conifers.make("snow", int(key.right(1)))
+			_:
+				var item := MODELS.find_item_by_name(key)
+				if item >= 0:
+					source = MODELS.get_item_mesh(item)
+				else:
+					source = ORIGINAL.get_item_mesh(ORIGINAL.find_item_by_name(key)).duplicate()
+					for i in source.get_surface_count():
+						source.surface_set_material(i, Landforms.PAINT)
+		_mesh_cache[key] = source if key.begins_with("seaFoam") else PaintedMesh.course(source)
 	return _mesh_cache[key]
-
-static func _oil_mesh(source: ArrayMesh) -> ArrayMesh:
-	var painted := ArrayMesh.new()
-	painted.resource_name = source.resource_name
-	for i in source.get_surface_count():
-		var primitive := source.surface_get_primitive_type(i)
-		var material := source.surface_get_material(i) as ShaderMaterial
-		var arrays := source.surface_get_arrays(i)
-		if primitive == Mesh.PRIMITIVE_TRIANGLES and material and material.shader == Landforms.PAINT.shader \
-				and not material.get_shader_parameter("luminous") and arrays[Mesh.ARRAY_COLOR] != null:
-			# Une arête indexée pouvait appartenir à deux faces de même couleur.
-			var surface := SurfaceTool.new()
-			surface.create_from(source, i)
-			surface.deindex()
-			arrays = surface.commit_to_arrays()
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-			var brush_uvs := PackedVector2Array()
-			brush_uvs.resize(vertices.size())
-			for j in range(0, vertices.size(), 3):
-				var gradient := Oil.face_colors(vertices[j], vertices[j + 1], vertices[j + 2], colors[j], 0.7)
-				var uvs := Oil.face_uvs(vertices[j], vertices[j + 1], vertices[j + 2])
-				for corner in 3:
-					colors[j + corner] = gradient[corner]
-					brush_uvs[j + corner] = uvs[corner]
-			arrays[Mesh.ARRAY_COLOR] = colors
-			arrays[Mesh.ARRAY_TEX_UV2] = brush_uvs
-		painted.add_surface_from_arrays(primitive, arrays)
-		painted.surface_set_material(i, source.surface_get_material(i))
-	return painted
 
 func animate(time: float) -> void:
 	for actor in _animated:
@@ -193,18 +153,16 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0, lift :
 		return
 	x = _expanded_offset(x)
 	var pos := Vector3(Road.road_x(z) + x, lift if on_road else Terrain.height_at(x, z, run) + lift, -local_z)
-	var oil := _theme == "hills"
 	if motion.is_empty():
-		var groups := _groups[oil]
-		if not groups.has(key):
-			groups[key] = []
+		if not _groups.has(key):
+			_groups[key] = []
 		var model_scale := Vector3.ONE * size
 		if key == "bridgePortal0":
 			model_scale.x *= 1.0 + _road_expansion / (6.34 + Road.LANE_WIDTH)
-		groups[key].append(Transform3D(Basis(Vector3.UP, -yaw).scaled(model_scale), pos))
+		_groups[key].append(Transform3D(Basis(Vector3.UP, -yaw).scaled(model_scale), pos))
 	else:
 		var actor := Actor.new()
-		actor.mesh = _mesh(key, oil)
+		actor.mesh = _mesh(key)
 		actor.extra_cull_margin = 48
 		actor.scale = Vector3.ONE * size
 		actor.base = pos
@@ -263,11 +221,10 @@ func _hills() -> void:
 		var x := _expanded_offset(fence_x)
 		var a := Vector3(Road.road_x(start + z) + x, Terrain.height_at(x, start + z, run), -z)
 		var b := Vector3(Road.road_x(start + z + 4) + x, Terrain.height_at(x, start + z + 4, run), -z - 4)
-		var groups := _groups[true]
-		if not groups.has("fenceRail"):
-			groups["fenceRail"] = []
+		if not _groups.has("fenceRail"):
+			_groups["fenceRail"] = []
 		for y in [0.43, 0.84]:
-			groups["fenceRail"].append(Transform3D(Basis(Vector3.RIGHT, Vector3.UP, a - b), a + Vector3.UP * y))
+			_groups["fenceRail"].append(Transform3D(Basis(Vector3.RIGHT, Vector3.UP, a - b), a + Vector3.UP * y))
 	for z in [4, 28, 52]:
 		for s in [-1, 1]:
 			_add("post", z, s * (ROAD + 0.99))

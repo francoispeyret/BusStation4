@@ -1,6 +1,7 @@
 extends Node3D
 ## Cadenas placé devant la silhouette sur l'axe qui la relie à la caméra.
 
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const SHACKLE_HINGE := 0.52
 const SHACKLE_THICKNESS := 0.12
 
@@ -67,7 +68,7 @@ func _part(mesh: Mesh, paint: Material, at: Vector3) -> MeshInstance3D:
 		mesh.material = paint
 	else:
 		mesh.surface_set_material(0, paint)
-	part.mesh = mesh
+	part.mesh = PaintedMesh.standard(mesh, [0])
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	part.position = at
 	add_child(part)

@@ -2,6 +2,7 @@ extends "res://view/boss_actor.gd"
 
 const Spider := preload("res://arcade/bosses/spider.gd")
 const Model := preload("res://view/spider_model.gd")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const GROUND_SHADER := preload("res://view/spider_ground.gdshader")
 const LIGHT_SHADER := preload("res://view/spider_light.gdshader")
 const SMOKE_SHADER := preload("res://view/engine_smoke.gdshader")
@@ -93,9 +94,9 @@ func _ready() -> void:
 	flame.set_shader_parameter("fire", true)
 	_fire = _batch("Gerbe incandescente", _plume, flame, 48)
 	var rubble := StandardMaterial3D.new()
-	rubble.vertex_color_use_as_albedo = true
 	rubble.roughness = 0.87
-	_debris = _batch("Éclats métalliques", BoxMesh.new(), rubble, DEBRIS_CAPACITY)
+	PaintedMesh.apply_detail(rubble)
+	_debris = _batch("Éclats métalliques", PaintedMesh.standard(BoxMesh.new(), [0]), rubble, DEBRIS_CAPACITY)
 
 
 func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:

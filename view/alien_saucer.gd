@@ -2,6 +2,7 @@ extends Node3D
 ## Même soucoupe pour la rencontre et le bonus. Le diamètre vaut cinq voies.
 
 const Road := preload("res://arcade/road.gd")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const LAMP_SHADER := preload("res://view/alien_saucer_lights.gdshader")
 const CANOPY_SHADER := preload("res://view/alien_canopy.gdshader")
 const PILOT_SCENE := preload("res://assets/alien-tourist.glb")
@@ -196,7 +197,7 @@ static func _make_hull() -> ArrayMesh:
 	var mesh := _commit(alloy)
 	_commit(vents, mesh)
 	_commit(pearl, mesh)
-	return mesh
+	return PaintedMesh.standard(mesh) as ArrayMesh
 
 
 static func _make_seat() -> Mesh:
@@ -205,7 +206,7 @@ static func _make_seat() -> Mesh:
 	_oval(surface, cushion, Vector3(0, 0.66, -0.64), Vector3(1.75, 0.70, 1.50), INSET)
 	_oval(surface, cushion, Vector3(0, 1.04, -0.67), Vector3(2.22, 0.48, 1.74), EDGE)
 	_oval(surface, cushion, Vector3(0, 1.98, -1.20), Vector3(2.22, 2.20, 0.62), EDGE)
-	return _commit(surface)
+	return PaintedMesh.standard(_commit(surface))
 
 
 static func _make_canopy() -> Mesh:

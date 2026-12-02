@@ -2,6 +2,7 @@ extends TextureRect
 ## Vue de catalogue issue des mêmes maillages et du même masque que le garage.
 
 const MODELS := preload("res://view/arcade_meshes.res")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const SILHOUETTE := preload("res://view/garage_silhouette.gdshader")
 
 var _stage := SubViewport.new()
@@ -60,7 +61,7 @@ func show_coach(spec: Dictionary, locked: bool) -> void:
 
 func _add_part(key: String, offset := Vector3.ZERO) -> void:
 	var part := MeshInstance3D.new()
-	part.mesh = MODELS.get_item_mesh(MODELS.find_item_by_name(key))
+	part.mesh = PaintedMesh.standard(MODELS.get_item_mesh(MODELS.find_item_by_name(key)))
 	part.position = offset
 	if _locked:
 		part.material_override = _mask

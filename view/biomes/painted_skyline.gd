@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Oil := preload("res://view/biomes/oil_pigment.gd")
 const BASE_Y := -180.0
 const SEGMENTS := 60
 
@@ -46,8 +47,5 @@ static func _facet(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3,
 	var normal := (b - a).cross(c - a).normalized()
 	var t := clampf(0.34 + 0.54 * normal.dot(Vector3(-0.88, 0.30, 0.32)) + fleck, 0.0, 1.0)
 	surface.set_normal(normal)
-	surface.set_color(shade.lerp(light, t))
 	# Godot utilise un ordre horaire pour les faces avant.
-	surface.add_vertex(a)
-	surface.add_vertex(c)
-	surface.add_vertex(b)
+	Oil.add_face(surface, a, c, b, shade.lerp(light, t), 0.25)

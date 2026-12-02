@@ -1,0 +1,118 @@
+extends RefCounted
+
+const Oil := preload("res://view/biomes/oil_pigment.gd")
+const ATLAS := preload("res://view/biomes/oil_strokes.png")
+const COURSE_SHADER := preload("res://view/biomes/course_paint.gdshader")
+
+static func course(source: Mesh, force := false) -> Mesh:
+	var key := &"oil_course_forced" if force else &"oil_course"
+	if source.has_meta(key):
+		return source.get_meta(key)
+	var surfaces: Array[int] = []
+	for i in source.get_surface_count():
+		var material := source.surface_get_material(i) as ShaderMaterial
+		var course_surface := material != null and material.shader == COURSE_SHADER
+		if course_surface and material.get_shader_parameter("luminous"):
+			continue
+		if (course_surface or force) and _triangles(source, i):
+			surfaces.append(i)
+	var mesh := _painted_copy(source, surfaces, false)
+	source.set_meta(key, mesh if mesh != source else null)
+	return mesh
+
+static func standard(source: Mesh, force_surfaces: Array[int] = []) -> Mesh:
+	var variants: Dictionary = source.get_meta(&"oil_standard", {})
+	var key := str(force_surfaces)
+	if variants.has(key):
+		return variants[key]
+	var surfaces: Array[int] = []
+	for i in source.get_surface_count():
+		if (i in force_surfaces or _flat_material(source.surface_get_material(i))) and _triangles(source, i):
+			surfaces.append(i)
+	var mesh := _painted_copy(source, surfaces, true)
+	if mesh != source:
+		variants[key] = mesh
+		source.set_meta(&"oil_standard", variants)
+	return mesh
+
+static func apply_detail(material: StandardMaterial3D, vertex_ink := true) -> void:
+	material.detail_enabled = true
+	material.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
+	material.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	material.detail_albedo = ATLAS
+	if vertex_ink:
+		material.vertex_color_use_as_albedo = true
+		material.vertex_color_is_srgb = true
+
+static func _flat_material(material: Material) -> bool:
+	var paint := material as StandardMaterial3D
+	return paint != null and paint.albedo_texture == null and not paint.detail_enabled \
+		and paint.albedo_color.a >= 1.0 and paint.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
+		and paint.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and not paint.emission_enabled \
+		and paint.get_meta("lens", 0) == 0 and not paint.has_meta("decorative_light")
+
+static func _triangles(source: Mesh, index: int) -> bool:
+	return not source is ArrayMesh or source.surface_get_primitive_type(index) == Mesh.PRIMITIVE_TRIANGLES
+
+static func _painted_copy(source: Mesh, surfaces: Array[int], use_standard: bool) -> Mesh:
+	if surfaces.is_empty():
+		return source
+	var result := ArrayMesh.new()
+	result.resource_name = source.resource_name
+	if source is ArrayMesh:
+		result.custom_aabb = source.custom_aabb
+	for i in source.get_surface_count():
+		var material := source.surface_get_material(i)
+		var arrays := source.surface_get_arrays(i)
+		var primitive: Mesh.PrimitiveType = source.surface_get_primitive_type(i) if source is ArrayMesh else Mesh.PRIMITIVE_TRIANGLES
+		if i in surfaces:
+			var standard_paint := material as StandardMaterial3D
+			var vertex_ink := not use_standard or standard_paint == null or standard_paint.vertex_color_use_as_albedo
+			arrays = _painted_arrays(source, i, use_standard, vertex_ink)
+			if use_standard and standard_paint != null:
+				standard_paint = standard_paint.duplicate()
+				apply_detail(standard_paint)
+				material = standard_paint
+		result.add_surface_from_arrays(primitive, arrays)
+		result.surface_set_material(i, material)
+		if source is ArrayMesh:
+			result.surface_set_name(i, source.surface_get_name(i))
+	return result
+
+static func _painted_arrays(source: Mesh, index: int, use_standard: bool, vertex_ink: bool) -> Array:
+	# Chaque face reçoit ses propres trois pigments et ses coordonnées de touche.
+	var surface := SurfaceTool.new()
+	surface.create_from(source, index)
+	surface.deindex()
+	var arrays := surface.commit_to_arrays()
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var original := PackedColorArray()
+	if vertex_ink and arrays[Mesh.ARRAY_COLOR] != null:
+		original = arrays[Mesh.ARRAY_COLOR]
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	colors.resize(vertices.size())
+	uvs.resize(vertices.size())
+	var fallback := Color(0.96, 0.96, 0.96) if use_standard else Color.WHITE
+	for i in range(0, vertices.size(), 3):
+		var a := vertices[i]
+		var b := vertices[i + 1]
+		var c := vertices[i + 2]
+		var base := original[i] if not original.is_empty() else fallback
+		var pigment := Oil.face_colors(a, b, c, base, 0.7)
+		var brush_uvs := Oil.face_uvs(a, b, c)
+		for j in 3:
+			var ink := original[i + j] if not original.is_empty() else fallback
+			var color := (pigment[j] + ink - base).clamp()
+			color.a = ink.a if use_standard else Oil.SURFACE
+			colors[i + j] = color
+			uvs[i + j] = _atlas_uv(brush_uvs[j]) if use_standard else brush_uvs[j]
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV2] = uvs
+	return arrays
+
+static func _atlas_uv(face_uv: Vector2) -> Vector2:
+	var swatch := floorf((face_uv.x + 0.25) * 0.5)
+	var local_uv := face_uv - Vector2(2.0 * swatch, 0.0)
+	var padded := Vector2(0.03515625, 0.03515625) + local_uv * 0.9296875
+	return Vector2((swatch + padded.x) * 0.25, padded.y)

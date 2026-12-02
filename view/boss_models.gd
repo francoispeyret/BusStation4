@@ -2,6 +2,7 @@ extends RefCounted
 ## Les projectiles partagent leurs maillages. Le taxi alterne la peinture de sa carrosserie.
 
 const FONT := preload("res://assets/archivo-black.woff2")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const TAXI_BODY := 0
 const CAB_YELLOW := Color("#ffc02d")
 const CAB_AMBER := Color("#dc820e")
@@ -124,7 +125,7 @@ static func _make_taxi() -> ArrayMesh:
 	var mesh := _commit(body)
 	_commit(trim, mesh)
 	_commit(lamps, mesh)
-	return mesh
+	return PaintedMesh.standard(mesh) as ArrayMesh
 
 
 static func _make_hotdog() -> ArrayMesh:
@@ -146,7 +147,7 @@ static func _make_hotdog() -> ArrayMesh:
 	_tube(toppings, previous, Vector3(0.77, 0.310, 0.055), 0.028, mustard)
 	var mesh := _commit(surface)
 	_commit(toppings, mesh)
-	return mesh
+	return PaintedMesh.standard(mesh, [1]) as ArrayMesh
 
 
 static func _hotdog_piece(surface: SurfaceTool, position: Vector3, size: Vector3, tint: Color, yaw := 0.0) -> void:
@@ -189,7 +190,7 @@ static func _make_bicycle() -> ArrayMesh:
 	_box_at(enamel, Vector3(-0.50, 0.24, 0.02), Vector3(0.10, 0.08, 0.09), Color("#f4644e"))
 	var mesh := _commit(surface)
 	_commit(enamel, mesh)
-	return mesh
+	return PaintedMesh.standard(mesh, [1]) as ArrayMesh
 
 
 static func _bike_wheel(surface: SurfaceTool, axle: Vector3) -> void:

@@ -2,6 +2,7 @@ extends MeshInstance3D
 
 const Terrain = preload("res://view/biomes/terrain.gd")
 const Oil = preload("res://view/biomes/oil_pigment.gd")
+const PaintedMesh = preload("res://view/painted_mesh.gd")
 const Road = preload("res://arcade/road.gd")
 const Population = preload("res://view/biomes/population.gd")
 const BusStop = preload("res://view/bus_stop.gd")
@@ -48,6 +49,7 @@ func begin_build(run, index: int, paint: Material) -> void:
 	_surface = SurfaceTool.new()
 	_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_surface.set_material(paint)
+	_surface.set_uv(Vector2.ZERO)
 	_surface.set_uv2(Vector2.ZERO)
 
 ## Permet de répartir le relief, l'envoi du maillage, le panneau et les habitants
@@ -98,9 +100,9 @@ func _append_row(start: int, local: int, run) -> void:
 	var near_lap := Terrain.lap_at(z - 1.2)
 	var terrain_boundary := Road.z_for_lap(near_lap + 1)
 	var crosses_biome := terrain_boundary < z + 5.2
-	var hills_border := INF
-	if crosses_biome and (run.biome_for_lap(near_lap) == "hills") != (run.biome_for_lap(near_lap + 1) == "hills"):
-		hills_border = start - terrain_boundary
+	var biome_border := INF
+	if crosses_biome and run.biome_for_lap(near_lap) != run.biome_for_lap(near_lap + 1):
+		biome_border = start - terrain_boundary
 	for i in range(_bands.size() - 1):
 		var a := _near[i]
 		var b := _near[i + 1]
@@ -108,11 +110,11 @@ func _append_row(start: int, local: int, run) -> void:
 		var d := far[i]
 		var fleck := _pigment_sample(i, z, 701)
 		if _pigment_sample(i, z, 979) > 0.5:
-			_terrain_face(a, d, b, start, theme, crosses_biome, fleck, run, hills_border)
-			_terrain_face(b, d, c, start, theme, crosses_biome, 1.0 - fleck, run, hills_border)
+			_terrain_face(a, d, b, start, theme, crosses_biome, fleck, run, biome_border)
+			_terrain_face(b, d, c, start, theme, crosses_biome, 1.0 - fleck, run, biome_border)
 		else:
-			_terrain_face(a, c, b, start, theme, crosses_biome, fleck, run, hills_border)
-			_terrain_face(a, d, c, start, theme, crosses_biome, 1.0 - fleck, run, hills_border)
+			_terrain_face(a, c, b, start, theme, crosses_biome, fleck, run, biome_border)
+			_terrain_face(a, d, c, start, theme, crosses_biome, 1.0 - fleck, run, biome_border)
 	_near = far
 	var road_near := Vector3(Road.road_x(z), 0, -local)
 	var road_far := Vector3(Road.road_x(z + 4), 0, -local - 4)
@@ -160,16 +162,16 @@ func _terrain_row(start: int, z: int, run) -> PackedVector3Array:
 	return row
 
 func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, theme: String,
-		crosses_biome: bool, fleck: float, run, hills_border := INF) -> void:
-	if hills_border != INF and minf(a.z, minf(b.z, c.z)) < hills_border and maxf(a.z, maxf(b.z, c.z)) > hills_border:
+		crosses_biome: bool, fleck: float, run, biome_border := INF) -> void:
+	if biome_border != INF and minf(a.z, minf(b.z, c.z)) < biome_border and maxf(a.z, maxf(b.z, c.z)) > biome_border:
 		# Découper à la borne avant les rivages pour peindre chaque côté dans son biome.
-		var a_near := a.z > hills_border
-		if a_near == (b.z > hills_border):
-			_split_hills_border(c, a, b, start, theme, fleck, run, hills_border)
-		elif a_near == (c.z > hills_border):
-			_split_hills_border(b, c, a, start, theme, fleck, run, hills_border)
+		var a_near := a.z > biome_border
+		if a_near == (b.z > biome_border):
+			_split_biome_border(c, a, b, start, theme, fleck, run, biome_border)
+		elif a_near == (c.z > biome_border):
+			_split_biome_border(b, c, a, start, theme, fleck, run, biome_border)
 		else:
-			_split_hills_border(a, b, c, start, theme, fleck, run, hills_border)
+			_split_biome_border(a, b, c, start, theme, fleck, run, biome_border)
 		return
 	var center := _terrain_coordinates((a + b + c) / 3.0, start, run)
 	var biome := Terrain.biome_at(center.y, run) if crosses_biome else theme
@@ -195,13 +197,9 @@ func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, theme: String
 					_split_shore(a, b, c, Vector3(da, db, dc), center, biome, normal, fleck)
 				return
 	var color := Terrain.surface(biome, center.x, center.y, normal, fleck, wet)
-	if biome == "hills":
-		_surface.set_normal(normal)
-		Oil.add_face(_surface, a, b, c, color)
-	else:
-		_ground_triangle(a, b, c, normal, color)
+	_ground_triangle(a, b, c, normal, color, biome, center.x)
 
-func _split_hills_border(a: Vector3, b: Vector3, c: Vector3, start: int, theme: String,
+func _split_biome_border(a: Vector3, b: Vector3, c: Vector3, start: int, theme: String,
 		fleck: float, run, border: float) -> void:
 	var ab := a.lerp(b, (border - a.z) / (b.z - a.z))
 	var ac := a.lerp(c, (border - a.z) / (c.z - a.z))
@@ -218,17 +216,38 @@ func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
 	var wet := depths.x >= 0.0
 	var inner := Terrain.surface(biome, center.x, center.y, normal, fleck, wet)
 	var outer := Terrain.surface(biome, center.x, center.y, normal, fleck, not wet)
-	_ground_triangle(a, ab, ac, normal, inner)
-	_ground_triangle(ab, b, c, normal, outer)
-	_ground_triangle(ab, c, ac, normal, outer)
+	_ground_triangle(a, ab, ac, normal, inner, biome, center.x)
+	_ground_triangle(ab, b, c, normal, outer, biome, center.x)
+	_ground_triangle(ab, c, ac, normal, outer, biome, center.x)
 
-func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color) -> void:
-	_surface.set_uv2(Vector2.ZERO)
-	_surface.set_color(color)
-	_surface.set_normal(Vector3.UP if color.a < 0.4 else normal)
-	_surface.add_vertex(a)
-	_surface.add_vertex(b)
-	_surface.add_vertex(c)
+func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color,
+		biome: String, center_offset: float) -> void:
+	_surface.set_uv(Vector2.ZERO)
+	if color.a < 0.4:
+		_surface.set_normal(Vector3.UP)
+		_surface.set_uv2(Vector2.ZERO)
+		_surface.set_color(color)
+		_surface.add_vertex(a)
+		_surface.add_vertex(b)
+		_surface.add_vertex(c)
+		return
+	_surface.set_normal(normal)
+	if biome not in Terrain.SOFT_SHOULDERS or absf(center_offset) >= _course.drivable_half_width + BAND_WIDTH:
+		Oil.add_face(_surface, a, b, c, color)
+		return
+	# UV2 cadre le pinceau. UV mesure le dégradé transversal de la bordure.
+	var kind := 12.0 if biome == "snow" else 11.0
+	var colors := Oil.face_colors(a, b, c, color)
+	var brush := Oil.face_uvs(a, b, c)
+	var points := [a, b, c]
+	for i in 3:
+		var point: Vector3 = points[i]
+		var z := _index * CHUNK - point.z
+		var fraction := Terrain.shoulder_fraction(point.x - Road.road_x(z), _course)
+		_surface.set_uv(Vector2(fraction, kind))
+		_surface.set_uv2(brush[i])
+		_surface.set_color(colors[i])
+		_surface.add_vertex(point)
 
 static func _terrain_coordinates(point: Vector3, start: int, run) -> Vector2:
 	var z := start - point.z
@@ -247,16 +266,17 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 	var edge: float = run.road_half_width
 	var drivable_edge: float = run.drivable_half_width
 	var verge := edge + float(Terrain.SHOULDER.get(theme, 0.68))
-	var oil := theme == "hills"
-	_strip(s, a, b, -verge, verge, -0.015, Terrain.VERGE[theme], oil)
-	_strip(s, a, b, -edge, edge, 0, Terrain.ASPHALT.get(theme, Color("#535366")))
+	var soft := theme in Terrain.SOFT_SHOULDERS
+	if not soft:
+		_strip(s, a, b, -verge, verge, -0.015, Terrain.VERGE[theme], true)
+	_strip(s, a, b, -edge, edge, 0, Terrain.asphalt_color(theme))
 	for side: float in [-1.0, 1.0]:
 		var x := side * (edge - 0.18)
 		_strip(s, a, b, x - 0.055, x + 0.055, 0.013, EDGE_COLOR)
-		if verge < drivable_edge:
+		if not soft and verge < drivable_edge:
 			var outer := side * drivable_edge
 			_strip(s, a, b, minf(side * verge, outer), maxf(side * verge, outer), -0.030,
-				Terrain.shoulder_color_at(outer, z, run), oil)
+				Terrain.shoulder_color_at(outer, z, run), true)
 		if theme in ["village", "city"]:
 			x = side * (drivable_edge + 0.20)
 			_strip(s, a, b, x - 0.11, x + 0.11, 0.01, Color("#e9ddc8"))
@@ -270,7 +290,7 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 				var widening := edge - Road.ROAD_HALF_WIDTH
 				var u: float = side * (rail[0] + Road.LANE_WIDTH + widening)
 				var v: float = side * (rail[1] + Road.LANE_WIDTH + widening)
-				_strip(s, a, b, minf(u, v), maxf(u, v), rail[2], Color(rail[3]))
+				_strip(s, a, b, minf(u, v), maxf(u, v), rail[2], Color(rail[3]), true)
 
 func _strip(s: SurfaceTool, a: Vector3, b: Vector3, l: float, r: float, y: float, color: Color, oil := false) -> void:
 	# Les grandes bandes s'enfoncent sous le terrain quand le shader courbe leurs sommets.
@@ -283,6 +303,7 @@ func _strip(s: SurfaceTool, a: Vector3, b: Vector3, l: float, r: float, y: float
 		left = right
 
 func _quad(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, oil: bool) -> void:
+	s.set_uv(Vector2.ZERO)
 	if oil:
 		Oil.add_face(s, a, c, b, color)
 		Oil.add_face(s, a, d, c, color)
@@ -345,7 +366,7 @@ func _sign_part(parent: Node, pos: Vector3, primitive: PrimitiveMesh, color: Col
 	part.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	part.surface_set_material(0, _sign_paint)
 	var node := MeshInstance3D.new()
-	node.mesh = part
+	node.mesh = PaintedMesh.course(part) if primitive is BoxMesh else part
 	node.position = pos
 	parent.add_child(node)
 	return node

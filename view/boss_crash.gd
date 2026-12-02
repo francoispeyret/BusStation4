@@ -2,6 +2,7 @@ extends Node3D
 ## Décor articulé du crash, calé sur la progression de la simulation.
 
 const SMOKE_SHADER := preload("res://view/engine_smoke.gdshader")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const STOREYS := 7
 const STOREY_HEIGHT := 2.75
 const WIDTH := 10.2
@@ -46,7 +47,9 @@ func _ready() -> void:
 	flame.rings = 4
 	_fire = _make_instances("Fireballs", flame, _paint(true), BURSTS.size() * 5)
 	_sparks = _make_instances("Sparks", box, _paint(true), PULSES.size() * 10)
-	_rubble = _make_instances("Debris", box, _paint(false), 32)
+	var rubble_paint := _paint(false)
+	PaintedMesh.apply_detail(rubble_paint)
+	_rubble = _make_instances("Debris", PaintedMesh.standard(box, [0]), rubble_paint, 32)
 	var smoke_paint := ShaderMaterial.new()
 	smoke_paint.shader = SMOKE_SHADER
 	smoke_paint.set_shader_parameter("tint", Color("#83eb32"))
@@ -223,7 +226,7 @@ func _make_floor(index: int) -> ArrayMesh:
 	var mesh := wall.commit()
 	lit.index()
 	lit.commit(mesh)
-	return mesh
+	return PaintedMesh.standard(mesh) as ArrayMesh
 
 
 func _block(surface: SurfaceTool, center: Vector3, size: Vector3, color: Color) -> void:

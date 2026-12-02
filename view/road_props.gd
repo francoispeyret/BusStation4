@@ -3,6 +3,8 @@ extends RefCounted
 const MODELS := preload("res://view/arcade_meshes.res")
 const PROPS := preload("res://view/arcade_props.res")
 const ROAD_ITEMS := preload("res://view/road_item_models.gd")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
+const FLUIDS_AND_EFFECTS := ["oil", "oil_spill", "pothole", "rocketFlame", "boostTrail", "waterRipple", "waterDrop", "oilDrop", "repairHalo", "repairSpark", "boostHalo"]
 var _enamel := ShaderMaterial.new()
 var _ground_paint := ShaderMaterial.new()
 var _radar_green := StandardMaterial3D.new()
@@ -10,6 +12,8 @@ var _radar_green := StandardMaterial3D.new()
 func _init() -> void:
 	_enamel.shader = preload("res://view/reflective_paint.gdshader")
 	_ground_paint.shader = _enamel.shader
+	for paint in [_enamel, _ground_paint]:
+		paint.set_shader_parameter("oil_brush", PaintedMesh.ATLAS)
 	_radar_green.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_radar_green.albedo_color = Color("#36c77b")
 
@@ -33,13 +37,16 @@ func model(key: String, object: Dictionary = {}) -> Mesh:
 func make_prop(kind: String, with_ground_shadow := false, object: Dictionary = {}) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = model(kind, object)
+	if kind == "ramp":
+		node.mesh = PaintedMesh.course(node.mesh, true)
+	elif kind not in FLUIDS_AND_EFFECTS:
+		node.mesh = PaintedMesh.standard(node.mesh)
 	if with_ground_shadow and (kind in ["cone", "barrier", "ramp", "repair", "boost", "rocket"] or kind in ROAD_ITEMS.KINDS):
 		preload("res://view/scenery_shadows.gd").attach_to_prop(node)
 	if kind in ["ramp", "oil", "pothole"]:
 		for index in node.mesh.get_surface_count():
 			node.set_surface_override_material(index, _ground_paint)
-	if kind in ["oil", "oil_spill", "pothole", "rocketFlame", "boostTrail", "waterRipple", "waterDrop",
-			"oilDrop", "repairHalo", "repairSpark", "boostHalo"]:
+	if kind in FLUIDS_AND_EFFECTS:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if kind in ["rocket", "rocketMotor", "ramp", "rocketFlame", "boostTrail"]:
 		for index in node.mesh.get_surface_count():

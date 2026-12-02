@@ -4,6 +4,7 @@ const Taxi := preload("res://arcade/bosses/taxi.gd")
 const Snowplow := preload("res://view/snowplow.gd")
 const SnowBanks := preload("res://view/snowplow_banks.gd")
 const CoachShield := preload("res://view/coach_shield.gd")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const POWDER_SHADER := preload("res://view/engine_smoke.gdshader")
 const HALO_SHADER := preload("res://view/snowplow_halo.gdshader")
 const JET_PUFFS := 17
@@ -14,7 +15,7 @@ const NOZZLE := Vector3(2.83, 4.54, 2.88)
 const BEAM_HEIGHT := 104.0
 const GOLD := Color("#ffdb72")
 
-static var _snowball_mesh: SphereMesh
+static var _snowball_mesh: Mesh
 static var _snowball_paint: StandardMaterial3D
 static var _powder_paint: StandardMaterial3D
 static var _cold_paint: StandardMaterial3D
@@ -182,11 +183,15 @@ func _make_nozzles() -> void:
 	lip.ring_segments = 6
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color("#253c51")
+	PaintedMesh.apply_detail(metal)
+	PaintedMesh.apply_detail(dark)
+	var chute_mesh := PaintedMesh.standard(tube, [0])
+	var ring_mesh := PaintedMesh.standard(lip, [0])
 	for side: int in [-1, 1]:
 		var outlet := Vector3(side * NOZZLE.x, NOZZLE.y, NOZZLE.z)
 		var axis := Vector3(side * 0.45, 0.28, 0.85).normalized()
-		var chute := _mesh(_nozzles, tube, metal)
-		var ring := _mesh(_nozzles, lip, dark)
+		var chute := _mesh(_nozzles, chute_mesh, metal)
+		var ring := _mesh(_nozzles, ring_mesh, dark)
 		chute.basis = Basis(Quaternion(Vector3.UP, axis))
 		chute.position = outlet - axis * 0.64
 		ring.basis = chute.basis
@@ -253,9 +258,10 @@ func _make_halo() -> void:
 
 static func make_snowball() -> Node3D:
 	if _snowball_mesh == null:
-		_snowball_mesh = SphereMesh.new()
-		_snowball_mesh.radial_segments = 11
-		_snowball_mesh.rings = 5
+		var shape := SphereMesh.new()
+		shape.radial_segments = 11
+		shape.rings = 5
+		_snowball_mesh = PaintedMesh.standard(shape, [0])
 		_snowball_paint = _snow_paint(Color("#effbff"))
 		_powder_paint = _snow_paint(Color("#daeef9"))
 		_cold_paint = _snow_paint(Color("#a0c4da"))
@@ -279,6 +285,7 @@ static func _snow_paint(color: Color) -> StandardMaterial3D:
 	paint.emission_enabled = true
 	paint.emission = color
 	paint.emission_energy_multiplier = 0.50
+	PaintedMesh.apply_detail(paint)
 	return paint
 
 

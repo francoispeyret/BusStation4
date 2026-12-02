@@ -19,6 +19,7 @@ const PIGMENTS := {
 const VERGE := {"hills":Color("#a7aa72"), "village":Color("#cbb89c"), "forest":Color("#89936c"), "mesa":Color("#d8a47f"),
 	"desert":Color("#e3bf8e"), "beach":Color("#ddbb91"), "bridge":Color("#a7b9b8"), "city":Color("#b9b3b8"), "snow":Color("#dbe7e9")}
 const SHOULDER := {"village":6.0, "bridge":4.33, "city":6.90, "snow":1.16}
+const SOFT_SHOULDERS := ["hills", "snow", "desert"]
 const ASPHALT := {"bridge":Color("#566775"), "city":Color("#4f4e62"), "snow":Color("#576475")}
 const SKYLINE := ["hills", "village", "forest", "snow"]
 const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
@@ -155,8 +156,17 @@ static func _water(depth: Color, shallows: Color, shallow: float, fleck: float) 
 	var mix_ := clampf(shallow + (fleck - 0.5) * 0.14, 0.0, 1.0)
 	return Color(depth.lerp(shallows, mix_), WATER_PIGMENT)
 
+static func asphalt_color(biome: String) -> Color:
+	return ASPHALT.get(biome, Color("#535366"))
+
+static func shoulder_fraction(offset: float, run) -> float:
+	return (absf(offset) - run.road_half_width) / (run.drivable_half_width - run.road_half_width)
+
 static func shoulder_color_at(offset: float, z: float, run) -> Color:
 	var biome := biome_at(z, run)
+	if biome in SOFT_SHOULDERS:
+		var color := surface(biome, base_offset(offset, run), z)
+		return asphalt_color(biome).lerp(Color(color, 1.0), smoothstep(0.0, 1.0, shoulder_fraction(offset, run)))
 	var verge: float = run.road_half_width + float(SHOULDER.get(biome, 0.68))
 	if absf(offset) <= verge:
 		return VERGE[biome]

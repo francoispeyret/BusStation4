@@ -2,6 +2,7 @@ extends Node3D
 ## Origine au centre du bus garé, avant du bus vers -Z.
 const Road = preload("res://arcade/road.gd")
 const Terrain = preload("res://view/biomes/terrain.gd")
+const PaintedMesh = preload("res://view/painted_mesh.gd")
 const FURNITURE := preload("res://view/arcade_meshes.res")
 const PEOPLE := preload("res://view/biomes/models.res")
 const PAINT := preload("res://view/biomes/course_paint.tres")
@@ -15,7 +16,8 @@ var _side: int
 var _waiting: Array[Vector3] = []
 var _lamp := OmniLight3D.new()
 static var _cube := BoxMesh.new()
-static var _boxes: Dictionary[String, ArrayMesh] = {}
+static var _boxes: Dictionary[String, Mesh] = {}
+static var _models: Dictionary[String, Mesh] = {}
 static var _lit_paint: ShaderMaterial
 static var _bus_letters: ArrayMesh
 
@@ -34,7 +36,7 @@ func build(run, lap: int, section_start: int) -> void:
 		label.font_size = 48
 		label.pixel_size = 0.012
 		label.depth = 0.0
-		_bus_letters = _painted_mesh(label.get_mesh_arrays(), "#ffeccc")
+		_bus_letters = _colored_mesh(label.get_mesh_arrays(), "#ffeccc")
 	var platform := _platform_part(z, Vector3(3.6, 0.40, 2 * PLATFORM_HALF_LENGTH), 3.4, CURB_HEIGHT - 0.20, "#c7bca7")
 	platform.name = "Platform"
 	_platform_part(z, Vector3(0.15, 0.025, 8.8), 1.82, CURB_HEIGHT, "#f6c365").name = "CurbStripe"
@@ -42,7 +44,7 @@ func build(run, lap: int, section_start: int) -> void:
 	for i in run.stop_passengers(lap):
 		var key := "walker%d" % posmod(lap + i, 3)
 		var waiting := Vector3(_side * (2.7 + 0.14 * (i % 2)), CURB_HEIGHT, -1.55 + 1.12 * i)
-		var rider := _part(PEOPLE.get_item_mesh(PEOPLE.find_item_by_name(key)), waiting)
+		var rider := _part(_painted_model(PEOPLE, key), waiting)
 		rider.rotation.y = _side * PI * 0.5
 		passengers.append(rider)
 		_waiting.append(waiting)
@@ -64,7 +66,7 @@ func _platform_part(stop_z: float, size_: Vector3, offset: float, y: float, hex:
 		normals[i] = normals[i].normalized()
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
-	var part := _part(_painted_mesh(arrays, hex), Vector3.ZERO)
+	var part := _part(PaintedMesh.course(_colored_mesh(arrays, hex), true), Vector3.ZERO)
 	# Annule la rotation héritée du bus pour raccorder le quai aux rangées de la route.
 	part.basis = basis.inverse()
 	return part
@@ -80,14 +82,16 @@ func _make_shelter() -> void:
 	_lamp.omni_range = 6.0
 	add_child(_lamp)
 
-	_part(FURNITURE.get_item_mesh(FURNITURE.find_item_by_name("stop")), Vector3(_side * 3.86, CURB_HEIGHT, 0.89))
+	_part(_painted_model(FURNITURE, "stop"), Vector3(_side * 3.86, CURB_HEIGHT, 0.89))
 	_box(Vector3(1.54, 0.64, 0.16), 3.86, 3.15, 0.89, "#23576a")
 	_part(_bus_letters, Vector3(_side * 3.86, 3.15, 0.98), _lit_paint)
 
 func _box(size_: Vector3, x: float, y: float, z: float, hex: String, lit := false) -> void:
-	if not _boxes.has(hex):
-		_boxes[hex] = _painted_mesh(_cube.get_mesh_arrays(), hex)
-	var part := _part(_boxes[hex], Vector3(_side * x, y, z), _lit_paint if lit else PAINT)
+	var key := hex + str(lit)
+	if not _boxes.has(key):
+		var mesh := _colored_mesh(_cube.get_mesh_arrays(), hex)
+		_boxes[key] = mesh if lit else PaintedMesh.course(mesh, true)
+	var part := _part(_boxes[key], Vector3(_side * x, y, z), _lit_paint if lit else PAINT)
 	part.scale = size_
 
 func _part(mesh_: Mesh, point: Vector3, paint: Material = PAINT) -> MeshInstance3D:
@@ -99,7 +103,12 @@ func _part(mesh_: Mesh, point: Vector3, paint: Material = PAINT) -> MeshInstance
 	add_child(part)
 	return part
 
-static func _painted_mesh(arrays: Array, hex: String) -> ArrayMesh:
+static func _painted_model(library: MeshLibrary, key: String) -> Mesh:
+	if not _models.has(key):
+		_models[key] = PaintedMesh.course(library.get_item_mesh(library.find_item_by_name(key)), true)
+	return _models[key]
+
+static func _colored_mesh(arrays: Array, hex: String) -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = null
 	arrays[Mesh.ARRAY_TANGENT] = null
 	var colors := PackedColorArray()

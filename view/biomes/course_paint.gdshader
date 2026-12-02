@@ -1,13 +1,13 @@
 shader_type spatial;
 render_mode world_vertex_coords, cull_disabled, specular_disabled;
 #include "res://view/coach_shadow.gdshaderinc"
+#include "res://view/oil_brush.gdshaderinc"
 
 // La projection et les passes d'ombres doivent utiliser la même caméra de jeu.
 uniform float curvature = 0.00095;
 uniform bool luminous = false;
 uniform bool follows_course = true;
 uniform float extra_haze = 0.0;
-uniform sampler2D oil_brush : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform float course_paint_scroll;
 global uniform vec4 landscape_haze;
 // Début du voile et longueur d’atténuation, en mètres depuis la caméra.
@@ -36,20 +36,6 @@ float pigment_noise(vec2 point) {
 float pigment_coverage(vec2 point) {
 	vec2 footprint = fwidth(point);
 	return 1.0 - smoothstep(0.32, 1.05, max(footprint.x, footprint.y));
-}
-
-// Quatre cadrages serrés autour d'une touche, orientés selon ses stries.
-const vec2 OIL_CENTERS[4] = {vec2(0.427, 0.139), vec2(0.487, 0.420), vec2(0.346, 0.618), vec2(0.564, 0.803)};
-const vec2 OIL_LENGTHS[4] = {vec2(0.188, -0.060), vec2(0.157, -0.066), vec2(0.130, -0.057), vec2(0.150, 0.064)};
-const vec2 OIL_WIDTHS[4] = {vec2(0.023, 0.073), vec2(0.027, 0.073), vec2(0.030, 0.077), vec2(-0.030, 0.062)};
-
-vec3 painted_oil(vec3 base, vec2 face_uv) {
-	// La tranche de U choisit la touche. Chaque face parcourt le motif une fois.
-	int swatch = clamp(int(floor((face_uv.x + 0.25) * 0.5)), 0, 3);
-	vec2 point = face_uv - vec2(2.0 * float(swatch) + 0.5, 0.42);
-	vec2 brush_uv = OIL_CENTERS[swatch] + point.x * OIL_LENGTHS[swatch] + point.y * OIL_WIDTHS[swatch];
-	float stroke = texture(oil_brush, brush_uv).r - 0.55;
-	return base * (1.0 + 0.43 * stroke);
 }
 
 vec3 painted_surface(vec3 base, vec3 point, float surface) {
@@ -86,9 +72,15 @@ void vertex() {
 void fragment() {
 	vec3 paint = COLOR.rgb;
 	if (!luminous) {
-		// Alpha code le pigment opaque. 0,72 sélectionne l'essai des Collines.
+		// Alpha code le type de pigment sur le maillage opaque.
 		if (abs(COLOR.a - 0.72) < 0.04) {
 			paint = painted_oil(paint, UV2);
+			if (UV.y > 10.5 && UV.y < 12.5) {
+				// Prolonger la teinte de la chaussée sous l'accotement peint.
+				vec3 asphalt = (UV.y > 11.5 ? vec3(87.0, 100.0, 117.0) : vec3(83.0, 83.0, 102.0)) / 255.0;
+				vec3 road = painted_surface(asphalt, pigment_position, 1.0);
+				paint = mix(road, paint, smoothstep(0.0, 1.0, UV.x));
+			}
 		} else {
 			paint = painted_surface(paint, pigment_position, COLOR.a);
 		}
