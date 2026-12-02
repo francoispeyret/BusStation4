@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_entrance()
 	_test_sweep()
 	_test_charge_damage()
+	_test_stomps()
 	_test_flank()
 	_test_combat(41, 70.0)
 	_test_combat(72, 90.0)
@@ -103,13 +104,23 @@ func _test_entrance() -> void:
 
 func _test_sweep() -> void:
 	var boss := _begin_combat(21)
+	boss._next_stomp_at = INF
 	_run.target_speed = 0.0
-	_drive(2.25)
-	_check(boss.sweeping and boss._sweep_duration >= 1.0 and boss._sweep_duration <= 3.0,
-		"Le laser s’allume pour une durée comprise entre une et trois secondes.")
-	var started_at := boss._sweep_started_at
+	_drive(1.7)
+	var aim_lane := boss.beam_lane
+	var warning_started_at := boss._next_sweep_at - Spider.SWEEP_WARNING_SECONDS
 	_run.shield_active = true
-	_drive(0.10, boss.beam_lane)
+	_drive(boss._next_sweep_at - _run.time - 2.0 * FRAME, aim_lane)
+	_check(boss.sweep_warning > 0.0 and not boss.sweeping and boss.beam_lane == aim_lane
+		and _events.count("spider_sweep_started") == 0 and _run.shield_active and boss.scorches.is_empty(),
+		"Le pré-laser verrouille la cible sans toucher le bus ni brûler le sol.")
+	_drive(3.0 * FRAME, aim_lane)
+	var started_at := boss._sweep_started_at
+	_check(boss.sweeping and boss.sweep_warning == 0.0 and _events.count("spider_sweep_started") == 1
+		and started_at - warning_started_at >= Spider.SWEEP_WARNING_SECONDS - 0.0001
+		and started_at - warning_started_at < Spider.SWEEP_WARNING_SECONDS + FRAME + 0.0001
+		and boss._sweep_duration >= 1.0 and boss._sweep_duration <= 3.0,
+		"Le laser s’allume après 0,6 seconde de visée pour une à trois secondes.")
 	_check(not _run.shield_active and _events.count("shield_used") == 1
 		and _run.health == Run.MAX_HEALTH, "Le bouclier intercepte un balayage entier.")
 	_drive(boss._sweep_duration - (_run.time - started_at) + FRAME, boss.beam_lane)
@@ -117,19 +128,18 @@ func _test_sweep() -> void:
 		and boss.scorches.front().kind == "sweep", "Le balayage laisse une traînée de marques au sol.")
 	var first_ended_at := started_at + boss._sweep_duration
 	_drive(first_ended_at + Spider.SWEEP_REST - _run.time - FRAME)
-	_check(not boss.sweeping, "Aucun balayage ne commence pendant les six secondes de pause.")
-	_drive(2.0 * FRAME)
+	_check(boss.sweep_warning > 0.0 and not boss.sweeping, "Le pré-laser annonce le prochain balayage pendant la pause.")
+	_drive(3.0 * FRAME)
 	_check(boss.sweeping and boss._sweep_started_at - first_ended_at >= Spider.SWEEP_REST
 		and boss._sweep_started_at - first_ended_at < Spider.SWEEP_REST + 2.0 * FRAME,
 		"Le laser reprend après les six secondes de pause.")
 	boss.stop_attacks()
-	boss._next_sweep_at = INF
 	_run.speed = 100.0
 	_run._take_off()
 	# Le bus rejoint le point du laser à la hauteur maximale de son saut.
 	_drive(0.51)
+	boss._begin_sweep_warning(_run)
 	boss._begin_sweep(_run)
-	boss.beam_lane = boss._sweep_from
 	var hits := _events.count("spider_laser_hit")
 	var health := _run.health
 	_check(_run.jump_height > Spider.BEAM_HEIGHT + Spider.BEAM_RADIUS and boss.sweeping,
@@ -145,16 +155,60 @@ func _test_sweep() -> void:
 func _test_charge_damage() -> void:
 	var boss := _begin_combat(21)
 	_run.target_speed = 0.0
+	boss._begin_sweep_warning(_run)
 	boss._queued_charges = 1
 	_drive(FRAME)
 	var aim_lane := boss.target_lane
 	_drive(Spider.CHARGE_SECONDS - 3.0 * FRAME, aim_lane)
 	_check(_run.health == Run.MAX_HEALTH and boss.target_lane == aim_lane
-		and boss.attack_warning > 0.0 and boss.charge_progress > 0.9,
+		and boss.attack_warning > 0.0 and boss.charge_progress > 0.9 and boss.sweep_warning == 0.0,
 		"Les projecteurs maintiennent la cible durant la charge sans infliger de dégâts.")
 	_drive(4.0 * FRAME, aim_lane)
 	_check(_run.health == Run.MAX_HEALTH - 0.5 and _events.count("spider_blast_hit") == 1
 		and boss.attack_target_lanes.is_empty(), "La décharge retire exactement un demi-cœur dans la zone ciblée.")
+
+
+func _test_stomps() -> void:
+	var boss := _begin_combat(41)
+	boss._next_sweep_at = INF
+	boss._next_supply_z = INF
+	_run.objects.clear()
+	_drive(boss._next_stomp_at - _run.time + FRAME)
+	_check(is_finite(boss.stomp_started_at) and not is_finite(boss.stomp_impact_z) and _run.objects.is_empty(),
+		"L’Araignée lève une patte avant de creuser le premier nid-de-poule.")
+	_drive(Spider.STOMP_WINDUP + FRAME)
+	_check(_run.objects.size() == 1 and _events.count("spider_stomp") == 1,
+		"La patte crée un seul nid-de-poule à l’impact.")
+	if _run.objects.size() != 1:
+		return
+	var hole: Dictionary = _run.objects.front()
+	var first_side := signf(hole.lane)
+	var edge := absf(hole.lane) * Road.LANE_WIDTH
+	_check(hole.type == "pothole" and hole.shoulder and edge > _run.road_half_width
+		and edge < _run.drivable_half_width and absf(_run.road_z + hole.z - boss.stomp_impact_z) < 0.001,
+		"Le nid-de-poule occupe le point d’impact sur l’accotement.")
+	var first_impact := boss.stomp_impact_z
+	_drive(0.5)
+	_check(absf(_run.road_z + hole.z - first_impact) < 0.001, "Le nid-de-poule reste fixé au sol.")
+	_drive(3.0, hole.lane)
+	_check(_events.count("pothole") == 1 and _run.health == Run.MAX_HEALTH - 0.25,
+		"Un bus qui poursuit sa route sur l’accotement heurte le nid-de-poule.")
+	var saw_other_side := false
+	var previous_stomp := boss.stomp_started_at
+	for _i in range(7):
+		_drive(boss._next_stomp_at - _run.time + Spider.STOMP_WINDUP + FRAME)
+		var interval := boss.stomp_started_at - previous_stomp
+		_check(interval >= Spider.STOMP_INTERVAL.x and interval <= Spider.STOMP_INTERVAL.y + FRAME,
+			"Les coups de patte reviennent à des intervalles bornés.")
+		previous_stomp = boss.stomp_started_at
+		saw_other_side = saw_other_side or signf(boss.stomp_lane) != first_side
+	_check(saw_other_side, "Les deux accotements peuvent être frappés.")
+	_drive(boss._next_stomp_at - _run.time + FRAME)
+	boss.stop_attacks()
+	var impacts := _events.count("spider_stomp")
+	_drive(Spider.STOMP_INTERVAL.y + Spider.STOMP_WINDUP + FRAME)
+	_check(not is_finite(boss.stomp_started_at) and _events.count("spider_stomp") == impacts,
+		"L’arrêt des attaques annule le coup de patte en préparation.")
 
 
 func _test_flank() -> void:

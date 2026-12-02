@@ -18,10 +18,12 @@ func _initialize() -> void:
 		_test_taxi_bicycle(player_index)
 		_test_taxi_hotdog(player_index)
 		_test_spider_turbo(player_index)
+		_test_spider_turbo_on_shoulder(player_index)
 		_test_spider_attacks(player_index)
 		_test_alien_jump(player_index)
 		_test_alien_beam(player_index)
 		_test_snowball(player_index)
+	_test_spider_two_turbos()
 	if not _failed:
 		print("Objets des quatre boss vérifiés pour chacun des deux joueurs coop.")
 	quit(1 if _failed else 0)
@@ -122,6 +124,62 @@ func _test_spider_turbo(player_index: int) -> void:
 		"Le Joueur %d ne peut porter qu’un coup pendant ce turbo." % (player_index + 1))
 
 
+func _test_spider_turbo_on_shoulder(player_index: int) -> void:
+	var coop := _begin_combat(Spider)
+	var driver := coop.camera_run()
+	var player := coop.players[player_index]
+	var partner := coop.players[1 - player_index]
+	var boss := driver.boss as Spider
+	boss._next_sweep_at = INF
+	boss._next_supply_z = INF
+	boss.z = Spider.FOLLOW_DISTANCE
+	var course_z := driver.course_z()
+	_place(player, course_z, Spider.BOOST_LANE, 0.0)
+	_place(partner, course_z, -2.8, Run.MAX_DEPTH_OFFSET)
+	partner._update_wheel_contact()
+	driver.speed = Run.INITIAL_TARGET_SPEED * Run.SHOULDER_SPEED_FACTOR
+	var events: Array[String] = []
+	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "boost")
+	for _frame in ceili(4.1 / STEP):
+		course_z = driver.course_z()
+		_place(player, course_z, Spider.BOOST_LANE, 0.0)
+		_place(partner, course_z, -2.8, Run.MAX_DEPTH_OFFSET)
+		coop.step(STEP, IDLE)
+	_check(partner.shoulder_contact > 0.0 and is_equal_approx(driver.speed,
+		Run.INITIAL_TARGET_SPEED * Run.SHOULDER_SPEED_FACTOR),
+		"L’accotement du partenaire ralentit toujours les deux bus.")
+	_check(events.count("boost") == 1 and events.count("spider_boss_hit") == 1
+		and boss.health == boss.max_health - 1 and player.boost > 0.0 and partner.boost == 0.0,
+		"Le Joueur %d rattrape le flanc avec un turbo même derrière son partenaire sur l’accotement." % (player_index + 1))
+
+
+func _test_spider_two_turbos() -> void:
+	var coop := _begin_combat(Spider)
+	var driver := coop.camera_run()
+	var boss := driver.boss as Spider
+	boss._next_sweep_at = INF
+	boss._next_supply_z = INF
+	boss.z = Spider.FOLLOW_DISTANCE
+	var lanes := [-Spider.BOOST_LANE, Spider.BOOST_LANE]
+	var depths := [0.0, Run.MAX_DEPTH_OFFSET]
+	var hitters: Array[int] = []
+	for player_index in 2:
+		var player := coop.players[player_index]
+		_place(player, driver.course_z(), lanes[player_index], depths[player_index])
+		driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "boost")
+		player.event_happened.connect(func(kind: String, _points: int):
+			if kind == "spider_boss_hit":
+				hitters.append(player_index))
+	for _frame in ceili(3.0 / STEP):
+		var course_z := driver.course_z()
+		for player_index in 2:
+			_place(coop.players[player_index], course_z, lanes[player_index], depths[player_index])
+		coop.step(STEP, IDLE)
+	_check(hitters == [1, 0] and boss.health == boss.max_health - 2,
+		"Avec deux turbos, le bus le plus avancé touche en premier, puis son partenaire.")
+
+
 func _test_spider_attacks(player_index: int) -> void:
 	var coop := _begin_combat(Spider)
 	var driver := coop.camera_run()
@@ -134,10 +192,14 @@ func _test_spider_attacks(player_index: int) -> void:
 	_place(partner, course_z, -1.65, 0.0)
 	var events: Array[String] = []
 	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
-	boss._begin_sweep(driver)
+	boss._begin_sweep_warning(driver)
 	boss._sweep_from = player.lane_x
 	boss._sweep_to = player.lane_x - 0.2
+	boss.beam_lane = player.lane_x
 	boss.beam_z = player.road_z - driver.road_z + 0.35
+	_drive(coop, Spider.SWEEP_WARNING_SECONDS - 2.0 * STEP)
+	_check(events.count("spider_laser_hit") == 0 and player.health == Run.MAX_HEALTH
+		and boss.sweep_warning > 0.0, "Le pré-laser laisse au Joueur %d le temps de réagir." % (player_index + 1))
 	_drive(coop, 0.15)
 	_check(events.count("spider_laser_hit") == 1 and player.health == Run.MAX_HEALTH - 0.25
 		and partner.health == Run.MAX_HEALTH, "Le laser atteint une fois le Joueur %d." % (player_index + 1))
