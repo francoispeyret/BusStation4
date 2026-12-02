@@ -6,6 +6,7 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 uniform float curvature = 0.00095;
 uniform bool luminous = false;
 uniform bool follows_course = true;
+uniform sampler2D oil_brush : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform float course_paint_scroll;
 global uniform vec4 landscape_haze;
 // Début du voile et longueur d’atténuation, en mètres depuis la caméra.
@@ -34,6 +35,21 @@ float pigment_noise(vec2 point) {
 float pigment_coverage(vec2 point) {
 	vec2 footprint = fwidth(point);
 	return 1.0 - smoothstep(0.32, 1.05, max(footprint.x, footprint.y));
+}
+
+vec3 painted_oil(vec3 base, vec3 point, vec3 normal) {
+	vec3 axis = abs(normal);
+	// Projeter la toile sur le plan de la face qui préserve le mieux les traces.
+	vec2 plane = point.xz;
+	if (axis.y < max(axis.x, axis.z)) {
+		plane = axis.x > axis.z ? point.zy : point.xy;
+	}
+	vec2 crosswise = vec2(0.81 * plane.x - 0.59 * plane.y, 0.59 * plane.x + 0.81 * plane.y);
+	// Le trait large reste lisible quand les stries fines se fondent en un pixel.
+	const float average = 0.523;
+	float stroke = texture(oil_brush, plane / 9.2).r - average;
+	float bristles = texture(oil_brush, crosswise / 3.2 + vec2(0.37, 0.12)).r - average;
+	return base * (1.0 + 1.04 * stroke + 0.46 * bristles);
 }
 
 vec3 painted_surface(vec3 base, vec3 point, float surface) {
@@ -68,7 +84,17 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 paint = luminous ? COLOR.rgb : clamp(painted_surface(COLOR.rgb, pigment_position, COLOR.a), 0.0, 1.0);
+	vec3 paint = COLOR.rgb;
+	if (!luminous) {
+		// Alpha code le pigment opaque. 0,72 sélectionne l'essai des Collines.
+		if (abs(COLOR.a - 0.72) < 0.04) {
+			vec3 world_normal = mat3(INV_VIEW_MATRIX) * NORMAL;
+			paint = painted_oil(paint, pigment_position, world_normal);
+		} else {
+			paint = painted_surface(paint, pigment_position, COLOR.a);
+		}
+		paint = clamp(paint, 0.0, 1.0);
+	}
 	if (!OUTPUT_IS_SRGB) {
 		paint = mix(paint / 12.92, pow((paint + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), paint));
 	}
