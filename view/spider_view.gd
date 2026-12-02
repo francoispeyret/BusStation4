@@ -14,6 +14,8 @@ const FIRE_PALETTE := [Color("#fff3ae"), Color("#ff8c27"), Color("#ed4d1a"), Col
 var _model := Model.new()
 var _beam: MeshInstance3D
 var _beam_halo: MeshInstance3D
+var _sweep_guide: MeshInstance3D
+var _sweep_target: MeshInstance3D
 var _impact: MeshInstance3D
 var _charge_orb: MeshInstance3D
 var _warning: MeshInstance3D
@@ -56,6 +58,8 @@ func _ready() -> void:
 	_glow_paint = _paint(Color(1.0, 0.45, 0.15, 0.83), true)
 	_beam_halo = _mesh("Halo laser", _filament, _paint(Color(1.0, 0.025, 0.018, 0.25), true))
 	_beam = _mesh("Rayon laser", _filament, _paint(Color("#ff4a43")))
+	_sweep_guide = _mesh("Faisceau de visée", _filament, _paint(Color("#ffbf63")))
+	_sweep_target = _mesh("Cible du balayage", _plane, _ground(2.0))
 	_impact = _mesh("Impact du rayon", _plume, _paint(Color("#ffc078"), true))
 	_charge_orb = _mesh("Charge du canon", _plume, _glow_paint)
 	_warning = _mesh("Zone à évacuer", _plane, _ground(2.0))
@@ -112,12 +116,26 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	_model.visible = not boss.exploded
 	_model.transform = pose
 	if _model.visible:
+		var stomp_age: float = now - boss.stomp_started_at
+		var stomp_target := Vector3.ZERO
+		var stomp_weight := 0.0
+		if stomp_age >= 0.0 and stomp_age < Spider.STOMP_WINDUP + Spider.STOMP_RECOVERY:
+			var relative: float = run.boss_relative_z(boss.z) - Spider.STOMP_BEHIND
+			if is_finite(boss.stomp_impact_z):
+				relative = boss.stomp_impact_z - run.road_z
+			var raised := smoothstep(0.0, 0.34, stomp_age)
+			var drop := smoothstep(0.39, Spider.STOMP_WINDUP, stomp_age)
+			var height := 0.08 + 3.2 * raised * (1.0 - drop)
+			stomp_target = road_pose(run.road_z, boss.stomp_lane, relative, height, camera).origin
+			stomp_weight = raised * (1.0 - smoothstep(Spider.STOMP_WINDUP,
+				Spider.STOMP_WINDUP + Spider.STOMP_RECOVERY, stomp_age))
 		_model.animate_model(boss.walk_distance, gait, boss.collapse_progress, glow, heat, recoil,
-			now - boss.last_hit_at, reduced_motion, _foot_ground.bind(run, camera))
+			now - boss.last_hit_at, reduced_motion, _foot_ground.bind(run, camera),
+			signf(boss.stomp_lane), stomp_target, stomp_weight)
 		var aim_point := pose * Vector3(0, 1.2, 28.0)
 		if charging or recoil > 0.0:
 			aim_point = charge_pose.origin
-		elif boss.sweeping:
+		elif boss.sweeping or boss.sweep_warning > 0.0:
 			aim_point = beam_target
 		_model.aim_cannon(aim_point)
 	_shadow.visible = _model.visible
@@ -128,6 +146,7 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	_smoke_count = 0
 	_render_entry_smoke(pose, entered, boss.entrance_seconds, reduced_motion)
 	_render_explosions(run, boss.explosions, camera, reduced_motion)
+	_render_stomp_dust(run, boss, camera, reduced_motion)
 	_smoke.visible_instance_count = _smoke_count
 
 
@@ -168,11 +187,18 @@ func _render_eyes(run, boss, camera: Camera3D, charge_pose: Transform3D,
 func _render_weapons(run, boss, camera: Camera3D, beam_target: Vector3, charge_pose: Transform3D,
 		charging: bool, heat: float, recoil: float, reduced_motion: bool) -> void:
 	var firing: bool = _model.visible and boss.sweeping
+	var aiming: bool = _model.visible and boss.active and boss.sweep_warning > 0.0
 	var discharging := _model.visible and recoil > 0.52
 	var pulse := 0.5 if reduced_motion else 0.5 + 0.5 * sin(run.time * 22.0)
 	_beam.visible = firing or discharging
 	_beam_halo.visible = _beam.visible
 	_impact.visible = firing
+	_sweep_guide.visible = aiming
+	_sweep_target.visible = aiming
+	if aiming:
+		_connect(_sweep_guide, _model.muzzle(), beam_target, 0.055)
+		var target := road_pose(run.road_z, boss.beam_lane, run.boss_relative_z(boss.beam_z), 0.08, camera)
+		_sweep_target.transform = _stretched(target, 2.0 * Spider.BEAM_RADIUS, 2.0 * Spider.BEAM_HALF_DEPTH)
 	if firing:
 		var muzzle := _model.muzzle()
 		_connect(_beam, muzzle, beam_target, 0.10 + pulse * 0.055)
@@ -312,6 +338,19 @@ func _add_smoke(center: Vector3, age: float, seed: float, volume: float, opacity
 	_smoke.set_instance_transform(_smoke_count, Transform3D(Basis.IDENTITY, center))
 	_smoke.set_instance_custom_data(_smoke_count, Color(age, seed, volume, opacity))
 	_smoke_count += 1
+
+
+func _render_stomp_dust(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
+	var age: float = (run.time - boss.stomp_started_at - Spider.STOMP_WINDUP) / 0.65
+	if not is_finite(boss.stomp_impact_z) or age < 0.0 or age >= 1.0:
+		return
+	var pose := road_pose(run.road_z, boss.stomp_lane, boss.stomp_impact_z - run.road_z, 0.16, camera)
+	for i in (4 if reduced_motion else 9):
+		var seed := _seed(i)
+		var angle := TAU * seed
+		var spread := 0.4 + age * (1.0 + 1.8 * _seed(i + 11))
+		var offset := Vector3(cos(angle) * spread, age * 0.95, sin(angle) * spread)
+		_add_smoke(pose * offset, age, seed, 0.25, 0.78)
 
 
 func _mesh(label: String, geometry: Mesh, paint: Material) -> MeshInstance3D:

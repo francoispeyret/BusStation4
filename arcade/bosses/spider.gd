@@ -7,16 +7,23 @@ const ENTRANCE_SECONDS := 5.2
 const ENTRANCE_MOVE_AT := 2.35
 const FOLLOW_DISTANCE := 31.0
 const CONTACT_DISTANCE := 7.8
+const COOP_PURSUIT_SPEED := 10.0
 const FLANK_INNER_LANE := 1.43
 const FLANK_OUTER_LANE := BOSS_WIDTH / (2.0 * Road.LANE_WIDTH)
 const SWEEP_SECONDS := Vector2(1.0, 3.0)
+const SWEEP_WARNING_SECONDS := 0.6
 const SWEEP_REST := 6.0
 const SWEEP_EDGE := 2.22
 const BEAM_HEIGHT := 1.1
 const BEAM_RADIUS := 0.46
+const BEAM_HALF_DEPTH := 1.10
 const CHARGE_SECONDS := 3.0
 const CHARGE_DEPTH := 8.0
 const CHARGE_HEIGHT := 2.35
+const STOMP_INTERVAL := Vector2(4.0, 6.0)
+const STOMP_WINDUP := 0.55
+const STOMP_RECOVERY := 0.24
+const STOMP_BEHIND := 2.2
 const COLLAPSE_SECONDS := 0.95
 const EXPLODE_AT := COLLAPSE_SECONDS + 3.0
 const OUTRO_SECONDS := EXPLODE_AT + 1.85
@@ -31,10 +38,14 @@ const FLANK_INSTRUCTION := "Vise un flanc avec un turbo"
 
 var walk_distance := 0.0
 var sweeping := false
+var sweep_warning := 0.0
 var beam_lane := 0.0
 var beam_z := 1.25
 var charge_progress := 0.0
 var charge_z := 2.15
+var stomp_lane := 0.0
+var stomp_started_at := INF
+var stomp_impact_z := INF
 var scorches: Array[Dictionary] = []
 var explosions: Array[Dictionary] = []
 var collapse_progress := 0.0
@@ -43,6 +54,7 @@ var exploded := false
 
 var _attack_rng := RandomNumberGenerator.new()
 var _road_rng := RandomNumberGenerator.new()
+var _stomp_rng := RandomNumberGenerator.new()
 var _absolute_z := 0.0
 var _previous_road_z := 0.0
 var _outro_start_z := 0.0
@@ -58,6 +70,8 @@ var _previous_scorch: Dictionary = {}
 var _mark_id := 0
 var _charge_at := INF
 var _queued_charges := 0
+var _next_stomp_at := INF
+var _stomp_pending := false
 var _next_supply_z := 0.0
 var _supply_index := 0
 var _second_shield := false
@@ -80,6 +94,7 @@ func begin(run) -> void:
 	super.begin(run)
 	_attack_rng.seed = run.course_seed ^ 0x1e875a67
 	_road_rng.seed = run.course_seed ^ 0x65b74da1
+	_stomp_rng.seed = run.course_seed ^ 0x31a9f26c
 	_second_shield = _road_rng.randf() < 0.5
 	var approach_speed := minf(run.speed, run.BOSS_APPROACH_SPEED)
 	var slowdown_seconds := entrance_seconds * 0.16
@@ -102,9 +117,12 @@ func advance_entrance(run, previous: float, elapsed: float) -> void:
 
 func begin_combat(run) -> void:
 	_next_sweep_at = run.time + 2.2
+	_next_stomp_at = run.time + _stomp_rng.randf_range(STOMP_INTERVAL.x, STOMP_INTERVAL.y)
 
 
 func fill_road(run) -> void:
+	if _stomp_pending:
+		_place_stomp_hole(run)
 	var horizon: float = run.road_z + ITEM_LOOKAHEAD
 	while _next_supply_z < horizon:
 		var relative_z: float = _next_supply_z - run.road_z
@@ -130,6 +148,8 @@ func advance(run, dt: float) -> void:
 	while not explosions.is_empty() and explosions.front().time + EXPLOSION_SECONDS < run.time:
 		explosions.pop_front()
 	_advance_attack(run)
+	if active and run.health > 0.0:
+		_advance_stomp(run)
 	for player in players:
 		if not active or player.health <= 0.0 or not _touches_flank(player):
 			continue
@@ -143,15 +163,27 @@ func advance(run, dt: float) -> void:
 
 
 func _advance_movement(run, players: Array, dt: float) -> void:
-	var pursuing := false
+	var coop: bool = run.teammate() != null
+	var pursuit_target := -INF
+	var flank_target := -INF
 	for player in players:
 		if player.boost <= 0.0:
 			_boost_hits.erase(player.player_index)
 		elif player.health > 0.0 and not _boost_hits.has(player.player_index):
-			pursuing = true
-	if pursuing:
+			var player_target := CONTACT_DISTANCE
+			if coop:
+				player_target -= player.boss_relative_z(0.0)
+				if _lines_up_with_flank(player):
+					flank_target = maxf(flank_target, player_target)
+			pursuit_target = maxf(pursuit_target, player_target)
+	if is_finite(pursuit_target):
 		var pursuit_speed := maxf(0.0, run.speed - maxf(run.target_speed, 45.0)) / 3.6
-		z = maxf(CONTACT_DISTANCE, z - pursuit_speed * dt)
+		if coop:
+			# Atteindre d’abord le bus le plus avancé qui peut toucher un flanc.
+			var target := flank_target if is_finite(flank_target) else pursuit_target
+			z = move_toward(z, target, maxf(COOP_PURSUIT_SPEED, pursuit_speed) * dt)
+		else:
+			z = maxf(CONTACT_DISTANCE, z - pursuit_speed * dt)
 	else:
 		z = move_toward(z, FOLLOW_DISTANCE, 17.5 * dt)
 	_move_to(run.road_z + z)
@@ -163,15 +195,44 @@ func _move_to(absolute_z: float) -> void:
 	_absolute_z = absolute_z
 
 
+func _advance_stomp(run) -> void:
+	if run.time >= _next_stomp_at:
+		var side := -1.0 if _stomp_rng.randf() < 0.5 else 1.0
+		stomp_lane = side * (run.road_half_width + run.drivable_half_width) * 0.5 / Road.LANE_WIDTH
+		stomp_started_at = run.time
+		stomp_impact_z = INF
+		_next_stomp_at = run.time + _stomp_rng.randf_range(STOMP_INTERVAL.x, STOMP_INTERVAL.y)
+	if not is_finite(stomp_impact_z) and run.time >= stomp_started_at + STOMP_WINDUP:
+		stomp_impact_z = _absolute_z - STOMP_BEHIND
+		_stomp_pending = true
+
+
+func _place_stomp_hole(run) -> void:
+	_stomp_pending = false
+	var relative_z: float = stomp_impact_z - run.road_z
+	run._event("spider_stomp")
+	# En cas d’arrêt, plusieurs coups au même endroit ne superposent pas de trous.
+	for object in run.objects:
+		if object.type == "pothole" and object.lane == stomp_lane and absf(object.z - relative_z) < 2.0:
+			return
+	run._add_object(stomp_lane, relative_z, "pothole", {"shoulder": true})
+
+
 func _touches_flank(run) -> bool:
+	var contact_center: float = -run.boss_relative_z(0.0)
 	if run.boost <= 0.0 or _boost_hits.has(run.player_index) \
-			or absf(run.boss_relative_z(z)) > CONTACT_DISTANCE or run.jump_height > CHARGE_HEIGHT:
+			or z < contact_center - CONTACT_DISTANCE or z > contact_center + CONTACT_DISTANCE:
 		return false
 	# Le dernier flanc reste protégé jusqu’à la troisième décharge.
 	if health == 1 and (_queued_charges > 0 or is_finite(_charge_at)):
 		return false
+	return _lines_up_with_flank(run)
+
+
+func _lines_up_with_flank(run) -> bool:
 	var lateral_distance := absf(run.lane_x - lane)
-	return lateral_distance >= FLANK_INNER_LANE and lateral_distance <= FLANK_OUTER_LANE
+	return lateral_distance >= FLANK_INNER_LANE and lateral_distance <= FLANK_OUTER_LANE \
+		and run.jump_height <= CHARGE_HEIGHT
 
 
 func _advance_attack(run) -> void:
@@ -187,13 +248,17 @@ func _advance_attack(run) -> void:
 			return
 	if _queued_charges > 0:
 		_begin_charge(run)
-	elif run.time >= _next_sweep_at:
-		_begin_sweep(run)
-		_advance_sweep(run)
+	elif sweep_warning > 0.0:
+		if run.time >= _next_sweep_at:
+			_begin_sweep(run)
+			_advance_sweep(run)
+		else:
+			sweep_warning = _next_sweep_at - run.time
+	elif run.time >= _next_sweep_at - SWEEP_WARNING_SECONDS:
+		_begin_sweep_warning(run)
 
 
-func _begin_sweep(run) -> void:
-	_sweep_started_at = run.time
+func _begin_sweep_warning(run) -> void:
 	_sweep_duration = _attack_rng.randf_range(SWEEP_SECONDS.x, SWEEP_SECONDS.y)
 	var span := _attack_rng.randf_range(1.4, 2.95)
 	_sweep_from = _attack_rng.randf_range(-SWEEP_EDGE, SWEEP_EDGE - span)
@@ -202,6 +267,15 @@ func _begin_sweep(run) -> void:
 		var first := _sweep_from
 		_sweep_from = _sweep_to
 		_sweep_to = first
+	beam_lane = _sweep_from
+	sweep_warning = SWEEP_WARNING_SECONDS
+	_next_sweep_at = run.time + sweep_warning
+	instruction = "Écarte-toi du laser"
+
+
+func _begin_sweep(run) -> void:
+	sweep_warning = 0.0
+	_sweep_started_at = run.time
 	_sweep_hit.clear()
 	_previous_scorch = {}
 	sweeping = true
@@ -215,7 +289,7 @@ func _advance_sweep(run) -> void:
 	_burn_road(run)
 	for player in run.contact_drivers():
 		if not _sweep_hit.has(player.player_index) and player.jump_height <= BEAM_HEIGHT + BEAM_RADIUS \
-				and _touches_zone(player, beam_lane, player.boss_relative_z(beam_z), BEAM_RADIUS, 1.10):
+				and _touches_zone(player, beam_lane, player.boss_relative_z(beam_z), BEAM_RADIUS, BEAM_HALF_DEPTH):
 			_sweep_hit[player.player_index] = true
 			player._hit_boss_projectile(0.25, "spider_laser_hit")
 	if progress == 1.0:
@@ -240,6 +314,7 @@ func _burn_road(run) -> void:
 
 func _begin_charge(run) -> void:
 	_queued_charges -= 1
+	sweep_warning = 0.0
 	var right_chance := clampf(0.5 + run.lane_x * 0.35, 0.12, 0.88)
 	target_lane = 0.5 if _attack_rng.randf() < right_chance else -0.5
 	attack_target_lanes.assign([target_lane - 0.5, target_lane + 0.5])
@@ -276,7 +351,13 @@ func _touches_zone(run, aim_lane: float, relative_z: float, half_width: float, h
 
 func stop_attacks() -> void:
 	super.stop_attacks()
+	_next_stomp_at = INF
+	_stomp_pending = false
+	stomp_started_at = INF
+	stomp_impact_z = INF
 	sweeping = false
+	sweep_warning = 0.0
+	_next_sweep_at = INF
 	charge_progress = 0.0
 	_charge_at = INF
 	_queued_charges = 0

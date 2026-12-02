@@ -64,7 +64,8 @@ func _ready() -> void:
 
 
 func animate_model(distance: float, gait: float, collapse: float, glow: float, charge: float,
-		recoil: float, hit_age: float, reduced_motion: bool, ground_height: Callable) -> void:
+		recoil: float, hit_age: float, reduced_motion: bool, ground_height: Callable,
+		stomp_side: float, stomp_target: Vector3, stomp_weight: float) -> void:
 	var phase := distance * TAU / STRIDE_METRES
 	var motion := gait * (0.55 if reduced_motion else 1.0)
 	var tuck := smoothstep(0.0, 1.0, collapse)
@@ -78,7 +79,8 @@ func animate_model(distance: float, gait: float, collapse: float, glow: float, c
 	_eye_paint.albedo_color = Color("#ff161b").lerp(Color("#fff1c9"), glow)
 	_coil_paint.albedo_color = Color("#702d23").lerp(Color("#ffffb2"), clampf(charge + recoil, 0.0, 1.0))
 	for leg in _legs:
-		_pose_leg(leg, phase, motion * (1.0 - tuck), tuck, ground_height)
+		var weight := stomp_weight if leg.side == stomp_side and leg.index == 1 else 0.0
+		_pose_leg(leg, phase, motion * (1.0 - tuck), tuck, ground_height, stomp_target, weight)
 	_pose_tail(phase, motion, tuck, charge, recoil)
 
 
@@ -227,7 +229,8 @@ func _build_leg(side: float, index: int) -> void:
 	_legs.append(leg)
 
 
-func _pose_leg(leg: Leg, phase: float, gait: float, collapse: float, ground_height: Callable) -> void:
+func _pose_leg(leg: Leg, phase: float, gait: float, collapse: float, ground_height: Callable,
+		stomp_target: Vector3, stomp_weight: float) -> void:
 	var side := leg.side
 	var index := leg.index
 	var step_phase := fposmod((phase / TAU) + 0.49 * float((index + int(side > 0.0)) % 2) + 0.033 * index, 1.0)
@@ -246,6 +249,10 @@ func _pose_leg(leg: Leg, phase: float, gait: float, collapse: float, ground_heig
 	toe.z += stride - (index - 1.5) * collapse * 0.88
 	var foot := to_global(toe)
 	foot.y = ground_height.call(foot) + toe.y + STEP_LIFT * lift
+	if stomp_weight > 0.0:
+		var extension := to_local(stomp_target) - to_local(foot)
+		knee += extension * (0.32 * stomp_weight)
+		foot = foot.lerp(stomp_target, stomp_weight)
 	leg.upper.transform = _span(hip, knee)
 	leg.lower.transform = _span(knee, to_local(foot))
 
