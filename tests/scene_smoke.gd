@@ -5,6 +5,7 @@ const Store := preload("res://ui/cabinet_store.gd")
 const CoachStage := preload("res://view/coach_stage.gd")
 const Combo := preload("res://ui/combo.gd")
 const Run := preload("res://arcade/run.gd")
+const Alien := preload("res://arcade/bosses/alien.gd")
 
 var failed := false
 
@@ -275,10 +276,24 @@ func _check_alien_reward(arcade: Node, frame: float) -> void:
 	var notice: Label = arcade.get_node("%Notice")
 	_check(notice._queue.any(func(entry: Dictionary): return entry.message.contains("Le Belvédère débloqué")),
 		"La notification de victoire annonce le sixième bus.")
-	for tick in 360:
+	var road := arcade.get_node("Road")
+	var saucers = road._alien_view
+	road.render_run(run)
+	_check(saucers._boss_ship.visible and not saucers._escape_trail.visible,
+		"La soucoupe commence sa montée avant de laisser une traînée.")
+	var trail_sample := Alien.ESCAPE_END + 0.6
+	for tick in ceili((trail_sample - run._phase_time) / frame):
+		run.step(frame, 0.0, false)
+	road.render_run(run)
+	_check(run.phase == "boss_outro" and not saucers._boss_ship.visible and saucers._escape_trail.visible,
+		"La traînée reste visible après la disparition de la soucoupe.")
+	for tick in ceili((Alien.OUTRO_SECONDS - trail_sample) / frame) + 1:
 		if run.phase != "boss_outro":
 			break
 		run.step(frame, 0.0, false)
+	road.render_run(run)
+	_check(run.phase == "driving" and not saucers._escape_trail.visible,
+		"La traînée s’éteint au retour à la conduite.")
 
 func _check_boss_dialogue(arcade: Node) -> void:
 	var frame := 1.0 / 60.0

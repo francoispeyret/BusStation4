@@ -30,8 +30,15 @@ const PHASE_INSTRUCTIONS := {
 	CombatPhase.ATTACKING: "Évite les véhicules",
 	CombatPhase.RETURNING: "Prépare ton saut",
 }
-const ESCAPE_AT := 0.28
-const OUTRO_SECONDS := 1.35
+const ESCAPE_AT := 4.0
+const ESCAPE_SECONDS := 1.0
+const ESCAPE_END := ESCAPE_AT + ESCAPE_SECONDS
+const TRAIL_SECONDS := 4.0
+const OUTRO_SECONDS := ESCAPE_END + TRAIL_SECONDS
+const LIFT_DISTANCE := 68.0
+const LIFT_HEIGHT := 24.0
+const ESCAPE_DISTANCE := 2320.0
+const ESCAPE_HEIGHT := 1110.0
 
 var height := 29.0
 var roll := 0.0
@@ -39,6 +46,8 @@ var yaw := 0.0
 var pitch := 0.0
 var beams: Array[Dictionary] = []
 var combat_phase := CombatPhase.CLOSE
+var outro_position := Vector3.ZERO
+var escape_start := Vector3.ZERO
 
 var _attack_rng := RandomNumberGenerator.new()
 var _ramp_rng := RandomNumberGenerator.new()
@@ -53,6 +62,7 @@ var _attack_z := 0.0
 var _return_from_z := 0.0
 var _hit_this_jump: Dictionary[int, bool] = {}
 var _outro_start := Vector3.ZERO
+var _escape_span := Vector3.ZERO
 var _escaping := false
 
 
@@ -220,22 +230,30 @@ func stop_attacks() -> void:
 
 
 func begin_outro(run) -> void:
-	_outro_start = Vector3(lane, height, run.road_z + z)
-	var focus_z := _outro_start.z + 6.0
-	outro_focus = Vector3(Road.road_x(focus_z) + lane * Road.LANE_WIDTH - 2.0, height + 4.0, focus_z)
+	var absolute_z: float = run.road_z + z
+	var slope := Road.road_slope(absolute_z)
+	_outro_start = Vector3(Road.road_x(absolute_z) + lane * Road.LANE_WIDTH, height, absolute_z)
+	escape_start = _outro_start + Vector3(slope * LIFT_DISTANCE - 5.2, LIFT_HEIGHT, LIFT_DISTANCE)
+	_escape_span = Vector3((slope - 0.28) * ESCAPE_DISTANCE, ESCAPE_HEIGHT, ESCAPE_DISTANCE)
+	outro_position = _outro_start
+	outro_focus = _outro_start + Vector3(-1.0, 4.0, 8.0)
 
 
 func advance_outro(run, elapsed: float) -> void:
 	super.advance_outro(run, elapsed)
-	var charge := smoothstep(0.0, ESCAPE_AT, elapsed)
-	var flight := clampf((elapsed - ESCAPE_AT) / (outro_seconds - ESCAPE_AT), 0.0, 1.0)
-	var travel := flight * flight
-	lane = _outro_start.x - 0.30 * charge - 4.1 * travel
-	height = _outro_start.y - 0.60 * charge + 71.0 * travel
-	z = _outro_start.z - run.road_z + 2.2 * charge + 44.0 * travel
-	roll = -0.22 * charge + 0.16 * flight
-	yaw = 0.17 * charge + 0.12 * flight
-	pitch = 0.17 * charge + 0.35 * flight
+	var lift := clampf(elapsed / ESCAPE_AT, 0.0, 1.0)
+	var ascent := _outro_start.lerp(escape_start, lift * lift)
+	var warp := clampf((elapsed - ESCAPE_AT) / ESCAPE_SECONDS, 0.0, 1.0)
+	# Une impulsion au départ, puis une accélération qui emporte la soucoupe au loin.
+	var travel := warp * (0.065 + 0.935 * warp * warp * warp)
+	outro_position = ascent + _escape_span * travel
+	outro_focus = ascent + Vector3(-1.0, 4.0, 8.0)
+	lane = (outro_position.x - Road.road_x(outro_position.z)) / Road.LANE_WIDTH
+	height = outro_position.y
+	z = outro_position.z - run.road_z
+	roll = -0.14 * smoothstep(0.0, 0.72, lift) + 0.12 * warp
+	yaw = 0.09 * lift + 0.16 * warp
+	pitch = 0.16 * lift + 0.31 * smoothstep(0.0, 0.34, warp)
 	if not _escaping and elapsed >= ESCAPE_AT:
 		_escaping = true
 		run._event("alien_boss_escape")

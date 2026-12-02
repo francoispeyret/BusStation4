@@ -5,14 +5,17 @@ const Biomes := preload("res://view/biomes/terrain.gd")
 const Alien := preload("res://arcade/bosses/alien.gd")
 const Saucer := preload("res://view/alien_saucer.gd")
 const Beam := preload("res://view/alien_beam.gd")
+const EscapeTrail := preload("res://view/alien_escape_trail.gd")
 const MAX_ATTACK_BEAMS := 3
 const OUTER_OUTLET := 4.7
+const TRAIL_REACH := 620.0
 
 var reduced_motion := false
 var _boss_ship := Saucer.new()
 var _bonus_ship := Saucer.new()
 var _attack: Array[Beam] = []
 var _tractor := Beam.new()
+var _escape_trail := EscapeTrail.new()
 
 
 func _ready() -> void:
@@ -30,14 +33,17 @@ func _ready() -> void:
 		_attack.append(beam)
 	_tractor.name = "TractorBeam"
 	add_child(_tractor)
+	_escape_trail.name = "EscapeTrail"
+	add_child(_escape_trail)
 
 
 func render_run(run, camera: Camera3D, showroom: bool) -> void:
 	var boss := run.boss as Alien
-	_boss_ship.visible = not showroom and boss != null
-	if _boss_ship.visible:
+	if not showroom and boss != null:
 		_render_boss(run, boss, camera)
 	else:
+		_boss_ship.hide()
+		_escape_trail.hide()
 		for beam in _attack:
 			beam.hide()
 	var ride: Dictionary = run.alien_ride
@@ -49,8 +55,15 @@ func render_run(run, camera: Camera3D, showroom: bool) -> void:
 
 
 func _render_boss(run, boss: Alien, camera: Camera3D) -> void:
+	var elapsed := boss.exit_progress * boss.outro_seconds
 	var relative_z: float = run.boss_relative_z(boss.z)
-	var pose := _road_pose(run.road_z, boss.lane, relative_z, boss.height, camera)
+	var pose: Transform3D
+	if elapsed >= Alien.ESCAPE_AT:
+		pose = _render_escape(run.road_z, boss, elapsed, camera)
+	else:
+		_escape_trail.hide()
+		pose = _road_pose(run.road_z, boss.lane, relative_z, boss.height, camera)
+	_boss_ship.visible = elapsed < Alien.ESCAPE_END
 	var hit_age := float(run.time) - float(boss.last_hit_at)
 	var hit := (1.0 - smoothstep(0.0, 0.48, hit_age)) if hit_age >= 0.0 else 0.0
 	var amplitude := 0.30 if reduced_motion else 1.0
@@ -59,7 +72,7 @@ func _render_boss(run, boss: Alien, camera: Camera3D) -> void:
 	pose.basis *= Basis.from_euler(Vector3(boss.pitch + 0.041 * knock, boss.yaw, boss.roll + 0.089 * knock))
 	_boss_ship.transform = pose
 	var beams: Array[Dictionary] = boss.beams
-	var thrust := smoothstep(0.0, Alien.ESCAPE_AT, boss.exit_progress * boss.outro_seconds)
+	var thrust := smoothstep(0.0, Alien.ESCAPE_AT, elapsed)
 	_boss_ship.sample(run.time, reduced_motion, hit, thrust)
 	for i in _attack.size():
 		if i >= beams.size():
@@ -69,6 +82,19 @@ func _render_boss(run, boss: Alien, camera: Camera3D) -> void:
 		var ground := _road_pose(run.road_z, target.lane, target.absolute_z - run.road_z, 0.036, camera)
 		var outlet := pose * Vector3(_outlet_x(beams, i, boss.lane), Saucer.BELLY, 0.0)
 		_attack[i].show_beam(outlet, ground, target.strength, run.time + 0.17 * i, false, false, reduced_motion)
+
+
+func _render_escape(road_z: float, boss: Alien, elapsed: float, camera: Camera3D) -> Transform3D:
+	var start := Vector3(boss.escape_start.x, boss.escape_start.y, road_z - boss.escape_start.z)
+	start.y += Biomes.ground_bend(start, camera)
+	# La courbure du terrain s'arrête au point de départ de la trajectoire dans le ciel.
+	var span := (boss.outro_position - boss.escape_start) * Vector3(1.0, 1.0, -1.0)
+	var origin := start + Vector3(0.0, Saucer.BELLY, 0.0)
+	var progress := clampf((elapsed - Alien.ESCAPE_AT) / Alien.ESCAPE_SECONDS, 0.0, 1.0)
+	var fade := 1.0 - smoothstep(Alien.ESCAPE_END + 0.28, Alien.OUTRO_SECONDS, elapsed)
+	_escape_trail.show_trail(origin, origin + span.limit_length(TRAIL_REACH), progress, fade, reduced_motion)
+	var forward := Vector3(Road.road_slope(boss.escape_start.z), 0.0, -1.0)
+	return Transform3D(Basis.looking_at(forward), start + span)
 
 
 static func _outlet_x(beams: Array[Dictionary], index: int, boss_lane: float) -> float:

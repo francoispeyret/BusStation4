@@ -9,6 +9,7 @@ const AIR_BRAKE = preload("res://audio/air-brake.wav")
 const SHIELD_BREAK = preload("res://audio/shield-break.wav")
 const BOSS_TRACK = preload("res://audio/boss/taxi-battle-epic.ogg")
 const ALIEN_TRACK = preload("res://audio/boss/alien-mesa-signal.ogg")
+const ALIEN_ESCAPE = preload("res://audio/boss/alien-escape.wav")
 const SPIDER_TRACK = preload("res://audio/boss/spider-battle.ogg")
 const SPIDER_LASER = preload("res://audio/boss/spider-laser.ogg")
 const SPIDER_DISCHARGE = preload("res://audio/boss/spider-discharge.ogg")
@@ -80,6 +81,7 @@ func _ready() -> void:
 	_samples["boss_hit"] = BOSS_EXPLOSION
 	_samples["boss_crash"] = BOSS_EXPLOSION
 	_samples["boss_explosion"] = BOSS_EXPLOSION
+	_samples["alien_boss_escape"] = ALIEN_ESCAPE
 	_samples["boss_barrage"] = _samples["boss_attack"]
 	_samples["oil_spill"] = _samples["oil"]
 	_samples["spider_sweep_started"] = SPIDER_LASER

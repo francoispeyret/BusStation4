@@ -195,16 +195,27 @@ func _test_combat() -> void:
 	_check(_run.phase == "boss_outro" and _events.count("alien_boss_hit") == 10 and _events.count("boss_defeated") == 1,
 		"Le dixième choc déclenche la fuite de la soucoupe.")
 	var launch_height := boss.height
-	var launch_z := _run.road_z + boss.z
+	_drive(1.0 - _run._phase_time)
+	var first_lift := boss.height - launch_height
+	_drive(2.0 - _run._phase_time)
+	_check(first_lift > 0.0 and first_lift < 3.0 and boss.height - launch_height > 3.0 * first_lift,
+		"La montée part doucement et accélère d’une seconde à la suivante.")
 	_drive(Alien.ESCAPE_AT - 2.0 * FRAME - _run._phase_time)
-	_check(boss.roll < 0.0 and absf(boss.height - launch_height) < 1.0 and not _events.has("alien_boss_escape"),
-		"La soucoupe s’incline brièvement avant de mettre les gaz.")
+	_check(boss.roll < 0.0 and boss.height > launch_height + 22.0 and not _events.has("alien_boss_escape"),
+		"La soucoupe monte pendant quatre secondes avant le départ rapide.")
 	_drive(Alien.ESCAPE_AT + FRAME - _run._phase_time)
 	_check(_events.count("alien_boss_escape") == 1 and boss.pitch > 0.0,
 		"Le signal de départ accompagne le cabrage de la soucoupe.")
-	_drive(0.7 * Alien.OUTRO_SECONDS - _run._phase_time)
-	_check(_run.phase == "boss_outro" and boss.height > launch_height + 20.0 and _run.road_z + boss.z > launch_z + 15.0,
-		"La soucoupe accélère vers le ciel et s’éloigne du bus.")
+	_drive(Alien.ESCAPE_AT + 0.4 - _run._phase_time)
+	_check(boss.outro_position.z - boss.escape_start.z > 100.0 and boss.height > boss.escape_start.y + 45.0,
+		"La seconde du départ rapide emporte la soucoupe vers le haut et loin devant le bus.")
+	_drive(Alien.ESCAPE_END + FRAME - _run._phase_time)
+	var distant_position := boss.outro_position
+	_check(distant_position.z > boss.escape_start.z + 2000.0 and distant_position.y > 1000.0,
+		"La soucoupe atteint le ciel lointain en une seconde.")
+	_drive(Alien.OUTRO_SECONDS - 2.0 * FRAME - _run._phase_time)
+	_check(_run.phase == "boss_outro" and boss.outro_position == distant_position and not _events.has("alien_boss_finished"),
+		"Le point de fuite reste fixe pendant les quatre secondes de la traînée.")
 	_drive(Alien.OUTRO_SECONDS + FRAME - _run._phase_time)
 	_check(_run.boss == null and _run.phase == "driving" and _events.count("alien_boss_escape") == 1
 		and _events.count("alien_boss_finished") == 1,

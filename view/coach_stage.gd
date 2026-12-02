@@ -399,7 +399,8 @@ func _frame() -> void:
 	var exhaust := (4.65 + 0.42 * maxf(0, model.length - 5) + clampf(4.8 * (aspect - 1.7), 0, 3.2)) * smoothstep(0, 1, pull)
 	var boss_framing := 0.0
 	if run.boss != null and run.boss.id == "alien":
-		boss_framing = smoothstep(0.30, 0.94, run.boss.entrance_progress) 			* (1.0 - smoothstep(0.0, 0.52, run.boss.exit_progress))
+		boss_framing = smoothstep(0.30, 0.94, run.boss.entrance_progress) \
+			* (1.0 - smoothstep(0.82, 1.0, run.boss.exit_progress))
 	var ride: Dictionary = run.alien_ride
 	var ride_framing := 0.0 if ride.is_empty() else 1.0 - smoothstep(13.0, 26.0, float(ride.height))
 	# Pendant le combat, la caméra voit les points d'arrivée sous le disque.
@@ -449,9 +450,10 @@ func _frame() -> void:
 
 func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 	var progress := run.boss.exit_progress
-	var blend := smoothstep(0.0, 0.30, progress) * (1.0 - smoothstep(0.72, 1.0, progress))
-	var focus := run.boss.outro_focus
 	var alien := run.boss.id == "alien"
+	var blend := smoothstep(0.0, 0.20 if alien else 0.30, progress) \
+		* (1.0 - smoothstep(0.82 if alien else 0.72, 1.0, progress))
+	var focus := run.boss.outro_focus
 	var snowplow := run.boss.id == "snowplow"
 	focus.z = run.road_z - focus.z
 	focus.y += Terrain.ground_bend(focus, camera)
@@ -459,7 +461,7 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 		# Garder le décollage au milieu du faisceau pendant que la caméra se relève.
 		focus.y += 13.0 * smoothstep(0.18, 0.64, progress)
 	if not reduced_motion:
-		var pullback := 7.0 if alien else 3.5
-		camera.position += blend * (Vector3.UP * 1.3 - facing * pullback)
+		var pullback := 8.5 if alien else 3.5
+		camera.position += blend * (Vector3.UP * (0.7 if alien else 1.3) - facing * pullback)
 	var aim := Basis.looking_at(camera.position.direction_to(focus))
-	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * 0.68)
+	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * (0.58 if alien else 0.68))
