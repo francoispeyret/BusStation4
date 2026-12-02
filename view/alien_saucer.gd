@@ -3,6 +3,10 @@ extends Node3D
 
 const Road := preload("res://arcade/road.gd")
 const LAMP_SHADER := preload("res://view/alien_saucer_lights.gdshader")
+const PILOT_SCENE := preload("res://assets/alien-tourist.glb")
+const PILOT_IDLE := &"ChairSitIdle"
+const PILOT_SCALE := 1.57
+const COCKPIT_LAYER := 1 << 1
 const RADIUS := 2.5 * Road.LANE_WIDTH
 const DEPTH_SCALE := 0.86
 const BELLY := -0.80
@@ -21,10 +25,14 @@ const BOSS_YELLOW := Color("#ffe057")
 const BEACON_PERIOD := 3.6
 
 static var _hull: ArrayMesh
+static var _seat: Mesh
 static var _canopy: Mesh
 static var _lamps: MultiMesh
 
 var is_boss := false
+var _pilot_animation: AnimationPlayer
+var _pilot_idle_length := 0.0
+var _pilot_idle_time := -1.0
 var _lamp_paint := ShaderMaterial.new()
 var _lights := MultiMeshInstance3D.new()
 var _ground_lights: Array[SpotLight3D] = []
@@ -33,9 +41,12 @@ var _ground_lights: Array[SpotLight3D] = []
 func _ready() -> void:
 	if not _hull:
 		_hull = _make_hull()
+		_seat = _make_seat()
 		_canopy = _make_canopy()
 		_lamps = _make_lamps()
 	_add_part("Hull", _hull)
+	_add_part("PilotSeat", _seat).layers = COCKPIT_LAYER
+	_add_pilot()
 	_add_part("Canopy", _canopy)
 	_lamp_paint.shader = LAMP_SHADER
 	_lights.name = "RunningLights"
@@ -48,6 +59,7 @@ func _ready() -> void:
 
 
 func sample(time: float, reduced_motion: bool, hit: float, thrust := 0.0) -> void:
+	_sample_pilot(time, reduced_motion)
 	var boost := thrust * (0.46 if reduced_motion else 1.0)
 	_lamp_paint.set_shader_parameter("sweep", 0.0 if reduced_motion else fposmod(time * 0.38, 1.0))
 	_lamp_paint.set_shader_parameter("hit", hit * (0.48 if reduced_motion else 1.0))
@@ -59,6 +71,39 @@ func sample(time: float, reduced_motion: bool, hit: float, thrust := 0.0) -> voi
 		_lamp_paint.set_shader_parameter("beacon_pulse", pulses)
 		for i in _ground_lights.size():
 			_ground_lights[i].light_energy = lerpf(lerpf(0.28, 5.8, pulses[i]), 7.3, boost)
+
+
+func _add_pilot() -> void:
+	var pilot := PILOT_SCENE.instantiate() as Node3D
+	pilot.name = "Pilot"
+	pilot.position = Vector3(-0.31, 1.59, 0.50)
+	pilot.scale = Vector3.ONE * PILOT_SCALE
+	add_child(pilot)
+	for mesh: MeshInstance3D in pilot.find_children("*", "MeshInstance3D", true, false):
+		mesh.layers = COCKPIT_LAYER
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var cabin_light := OmniLight3D.new()
+	cabin_light.name = "CockpitLight"
+	cabin_light.position = Vector3(0.50, 3.28, 1.42)
+	cabin_light.light_cull_mask = COCKPIT_LAYER
+	cabin_light.light_color = Color("#fff1db")
+	cabin_light.light_energy = 1.75
+	cabin_light.omni_range = 3.10
+	cabin_light.omni_attenuation = 0.75
+	add_child(cabin_light)
+	_pilot_animation = pilot.get_node("AnimationPlayer")
+	_pilot_animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_pilot_idle_length = _pilot_animation.get_animation(PILOT_IDLE).length
+	_pilot_animation.play(PILOT_IDLE)
+	_sample_pilot(0.0, false)
+
+
+func _sample_pilot(time: float, reduced_motion: bool) -> void:
+	# Échantillonner le temps de course fige la pose pendant une pause.
+	var idle_time := 0.0 if reduced_motion else fposmod(time, _pilot_idle_length)
+	if idle_time != _pilot_idle_time:
+		_pilot_animation.seek(idle_time, true)
+		_pilot_idle_time = idle_time
 
 
 func _make_boss_details() -> void:
@@ -79,12 +124,13 @@ func _make_boss_details() -> void:
 		_ground_lights.append(light)
 
 
-func _add_part(part_name: String, mesh: Mesh) -> void:
+func _add_part(part_name: String, mesh: Mesh) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.name = part_name
 	part.mesh = mesh
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(part)
+	return part
 
 
 static func _make_hull() -> ArrayMesh:
@@ -132,12 +178,22 @@ static func _make_hull() -> ArrayMesh:
 	return mesh
 
 
+static func _make_seat() -> Mesh:
+	var surface := _surface(_paint(0.04, 0.65))
+	var cushion := _unit_sphere()
+	_oval(surface, cushion, Vector3(0, 1.85, -0.29), Vector3(0.75, 0.68, 0.66), INSET)
+	_oval(surface, cushion, Vector3(0, 2.21, -0.27), Vector3(1.18, 0.28, 0.79), EDGE)
+	_oval(surface, cushion, Vector3(0, 2.65, -0.47), Vector3(1.06, 1.05, 0.37), EDGE)
+	return _commit(surface)
+
+
 static func _make_canopy() -> Mesh:
-	var finish := _paint(0.28, 0.23)
-	finish.albedo_color = Color("#285967")
-	finish.rim_enabled = true
-	finish.rim = 0.65
-	var surface := _surface(finish)
+	var glass := _paint(0.0, 0.18)
+	glass.albedo_color = Color(0.44, 0.87, 0.94, 0.17)
+	glass.rim_enabled = true
+	glass.rim = 0.85
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var surface := _surface(glass)
 	var radii: Array[Vector3] = []
 	var colors: Array[Color] = []
 	for i in range(16):
