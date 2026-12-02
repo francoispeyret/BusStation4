@@ -5,6 +5,7 @@ const Road = preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 const Section = preload("res://view/biomes/road_section.gd")
 const Biomes = preload("res://view/biomes/terrain.gd")
+const PaintedSkyline = preload("res://view/biomes/painted_skyline.gd")
 const Stage = preload("res://view/coach_stage.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const TrafficView = preload("res://view/traffic_view.gd")
@@ -68,9 +69,11 @@ func _ready() -> void:
 	add_child(_alien_view)
 	var backdrop := PAINT.duplicate() as ShaderMaterial
 	backdrop.set_shader_parameter("curvature", 0.00095 * 0.64)
+	backdrop.set_shader_parameter("follows_course", false)
+	var ridge := PaintedSkyline.build()
 	for angle: float in [0.0, PI * 0.5, PI]:
 		var skyline := MeshInstance3D.new()
-		skyline.mesh = _props.model("skyline")
+		skyline.mesh = ridge
 		skyline.material_override = backdrop
 		skyline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		skyline.position.y = -15
@@ -224,6 +227,7 @@ func set_detail(level: int) -> void:
 	_first_chunk = -10000
 
 func render_run(run, showroom := false) -> void:
+	RenderingServer.global_shader_parameter_set(&"course_paint_scroll", run.road_z)
 	if _course_id != run.get_instance_id() or _sequence != run.sequence:
 		_course_id = run.get_instance_id()
 		_sequence = run.sequence

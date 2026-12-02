@@ -5,12 +5,61 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 // La projection et les passes d'ombres doivent utiliser la même caméra de jeu.
 uniform float curvature = 0.00095;
 uniform bool luminous = false;
+uniform bool follows_course = true;
+global uniform float course_paint_scroll;
 global uniform vec4 landscape_haze;
 // Début du voile et longueur d’atténuation, en mètres depuis la caméra.
 global uniform vec2 landscape_haze_distances;
 varying vec3 world_position;
+varying vec3 pigment_position;
+
+float pigment_hash(vec2 cell) {
+	vec3 p = fract(cell.xyx * vec3(0.1031, 0.1030, 0.0973));
+	p += dot(p, p.yzx + 33.33);
+	return fract((p.x + p.y) * p.z);
+}
+
+float pigment_noise(vec2 point) {
+	vec2 cell = floor(point);
+	vec2 f = fract(point);
+	vec2 blend = f * f * (3.0 - 2.0 * f);
+	float a = pigment_hash(cell);
+	float b = pigment_hash(cell + vec2(1.0, 0.0));
+	float c = pigment_hash(cell + vec2(0.0, 1.0));
+	float d = pigment_hash(cell + vec2(1.0, 1.0));
+	return mix(mix(a, b, blend.x), mix(c, d, blend.x), blend.y);
+}
+
+// Fondre les détails dès qu'ils deviennent plus petits que le pixel.
+float pigment_coverage(vec2 point) {
+	vec2 footprint = fwidth(point);
+	return 1.0 - smoothstep(0.32, 1.05, max(footprint.x, footprint.y));
+}
+
+vec3 painted_surface(vec3 base, vec3 point, float surface) {
+	vec2 fibers = vec2(point.x + 0.52 * point.y, point.z + 0.51 * point.y - 0.26 * point.x);
+	vec2 grain = fibers * vec2(7.5, 10.5);
+	float tooth = (pigment_noise(grain) - 0.5) * pigment_coverage(grain);
+	if (surface < 0.4) {
+		// Les rehauts s'étirent en travers de l'eau et se rompent comme au pinceau sec.
+		vec2 stroke = point.xz * vec2(0.23, 3.1);
+		float glint = smoothstep(0.70, 0.90, pigment_noise(stroke)) * pigment_coverage(stroke);
+		vec2 bands = point.xz * vec2(0.065, 0.71);
+		float ripple = (pigment_noise(bands) - 0.5) * pigment_coverage(bands);
+		return base * (1.0 + 0.24 * ripple + 0.08 * tooth) + glint * vec3(0.20, 0.29, 0.27);
+	}
+	vec2 washes = fibers * vec2(0.16, 0.46);
+	float brush = (pigment_noise(washes) - 0.5) * pigment_coverage(washes);
+	float spread = surface < 0.8 ? 0.25 : 0.09;
+	return base * (1.0 + spread * (brush + 0.46 * tooth)) + brush * spread * vec3(0.055, 0.016, -0.024);
+}
 
 void vertex() {
+	// La route défile autour du bus ; le pigment reste fixé à sa position sur le parcours.
+	pigment_position = VERTEX;
+	if (follows_course) {
+		pigment_position.z -= course_paint_scroll;
+	}
 	vec2 forward = normalize(-MAIN_CAM_INV_VIEW_MATRIX[2].xz);
 	float depth = dot(VERTEX.xz - MAIN_CAM_INV_VIEW_MATRIX[3].xz, forward);
 	float beyond = max(0.0, depth - 24.0);
@@ -19,7 +68,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 paint = COLOR.rgb;
+	vec3 paint = luminous ? COLOR.rgb : clamp(painted_surface(COLOR.rgb, pigment_position, COLOR.a), 0.0, 1.0);
 	if (!OUTPUT_IS_SRGB) {
 		paint = mix(paint / 12.92, pow((paint + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), paint));
 	}
