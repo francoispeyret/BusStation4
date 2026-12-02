@@ -21,11 +21,46 @@ static func face_colors(a: Vector3, b: Vector3, c: Vector3, base: Color, strengt
 	var lit := Color.from_hsv(hue, maxf(0.0, saturation - fade), minf(1.0, value + light), SURFACE)
 	return PackedColorArray([shade.lerp(lit, ramp.x), shade.lerp(lit, ramp.y), shade.lerp(lit, ramp.z)])
 
+static func face_uvs(a: Vector3, b: Vector3, c: Vector3) -> PackedVector2Array:
+	# La plus longue arête oriente la touche, quelle que soit la taille de la face.
+	var ab := b - a
+	var bc := c - b
+	var ca := a - c
+	var start := 0
+	var edge := ab
+	var across := -ca
+	if bc.length_squared() > edge.length_squared():
+		start = 1
+		edge = bc
+		across = -ab
+	if ca.length_squared() > edge.length_squared():
+		start = 2
+		edge = ca
+		across = -bc
+	var projected := 0.5
+	var length_squared := edge.length_squared()
+	if length_squared > 0.0:
+		projected = clampf(across.dot(edge) / length_squared, 0.0, 1.0)
+	# Chaque motif occupe un intervalle distinct dans UV2.x, sans repli sur la face.
+	var variation := hash(a + b + c)
+	var swatch := float(variation & 3) * 2.0
+	var mirrored := (variation & 4) != 0
+	var uvs := PackedVector2Array()
+	uvs.resize(3)
+	uvs[start] = Vector2(swatch + float(mirrored), 0.0)
+	uvs[(start + 1) % 3] = Vector2(swatch + float(not mirrored), 0.0)
+	uvs[(start + 2) % 3] = Vector2(swatch + (1.0 - projected if mirrored else projected), 1.0)
+	return uvs
+
 static func add_face(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, base: Color, strength := 1.0) -> void:
 	var colors := face_colors(a, b, c, base, strength)
+	var uvs := face_uvs(a, b, c)
 	surface.set_color(colors[0])
+	surface.set_uv2(uvs[0])
 	surface.add_vertex(a)
 	surface.set_color(colors[1])
+	surface.set_uv2(uvs[1])
 	surface.add_vertex(b)
 	surface.set_color(colors[2])
+	surface.set_uv2(uvs[2])
 	surface.add_vertex(c)
