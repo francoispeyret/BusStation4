@@ -3,6 +3,7 @@ extends Node3D
 
 const Road := preload("res://arcade/road.gd")
 const LAMP_SHADER := preload("res://view/alien_saucer_lights.gdshader")
+const CANOPY_SHADER := preload("res://view/alien_canopy.gdshader")
 const PILOT_SCENE := preload("res://assets/alien-tourist.glb")
 const PILOT_SHADER := preload("res://view/alien_pilot.gdshader")
 const PILOT_IDLE := &"ChairSitIdle"
@@ -10,8 +11,10 @@ const PILOT_SCALE := 4.71
 const COCKPIT_LAYER := 1 << 1
 const RADIUS := 2.5 * Road.LANE_WIDTH
 const DEPTH_SCALE := 0.86
+const CANOPY_BASE := 1.63
 const CANOPY_RADIUS := 3.00
 const CANOPY_RISE := 4.00
+const CANOPY_THICKNESS := 0.15
 const CANOPY_BANDS := 24
 const COCKPIT_FLOOR := 0.40
 const BELLY := -0.80
@@ -38,6 +41,7 @@ var is_boss := false
 var _pilot_animation: AnimationPlayer
 var _pilot_idle_length := 0.0
 var _pilot_idle_time := -1.0
+var _canopy_paint: ShaderMaterial
 var _lamp_paint := ShaderMaterial.new()
 var _lights := MultiMeshInstance3D.new()
 var _ground_lights: Array[SpotLight3D] = []
@@ -52,7 +56,9 @@ func _ready() -> void:
 	_add_part("Hull", _hull)
 	_add_part("PilotSeat", _seat).layers = COCKPIT_LAYER
 	_add_pilot()
-	_add_part("Canopy", _canopy)
+	var canopy := _add_part("Canopy", _canopy)
+	_canopy_paint = _canopy.surface_get_material(0).duplicate()
+	canopy.set_surface_override_material(0, _canopy_paint)
 	_lamp_paint.shader = LAMP_SHADER
 	_lights.name = "RunningLights"
 	_lights.multimesh = _lamps
@@ -65,6 +71,7 @@ func _ready() -> void:
 
 func sample(time: float, reduced_motion: bool, hit: float, thrust := 0.0) -> void:
 	_sample_pilot(time, reduced_motion)
+	_canopy_paint.set_shader_parameter("gas_time", 0.0 if reduced_motion else time)
 	var boost := thrust * (0.46 if reduced_motion else 1.0)
 	_lamp_paint.set_shader_parameter("sweep", 0.0 if reduced_motion else fposmod(time * 0.38, 1.0))
 	_lamp_paint.set_shader_parameter("hit", hit * (0.48 if reduced_motion else 1.0))
@@ -202,21 +209,33 @@ static func _make_seat() -> Mesh:
 
 
 static func _make_canopy() -> Mesh:
-	var glass := _paint(0.0, 0.18)
-	glass.albedo_color = Color(0.44, 0.87, 0.94, 0.17)
-	glass.rim_enabled = true
-	glass.rim = 0.85
-	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	var surface := _surface(glass)
-	var radii: Array[Vector3] = []
+	var outer_size := Vector2(CANOPY_RADIUS, CANOPY_RISE)
+	var inner_size := outer_size - Vector2.ONE * CANOPY_THICKNESS
+	var exterior := _surface(_canopy_paint_for(outer_size, false))
+	var interior := _surface(_canopy_paint_for(inner_size, true))
+	var outer_profile: Array[Vector3] = [Vector3(inner_size.x, CANOPY_BASE, 0)]
+	var inner_profile: Array[Vector3] = []
 	var colors: Array[Color] = []
+	colors.resize(CANOPY_BANDS + 1)
+	colors.fill(Color.WHITE)
 	for i in range(CANOPY_BANDS + 1):
 		var angle := PI * 0.5 * i / CANOPY_BANDS
-		radii.append(Vector3(CANOPY_RADIUS * cos(angle), 1.63 + CANOPY_RISE * sin(angle), 0))
-		if i > 0:
-			colors.append(Color.WHITE)
-	_lathe(surface, radii, colors, DEPTH_SCALE, false)
-	return _commit(surface)
+		var arc := Vector2(cos(angle), sin(angle))
+		outer_profile.append(Vector3(outer_size.x * arc.x, CANOPY_BASE + outer_size.y * arc.y, 0))
+		inner_profile.append(Vector3(inner_size.x * arc.x, CANOPY_BASE + inner_size.y * arc.y, 0))
+	_lathe(exterior, outer_profile, colors, DEPTH_SCALE, false)
+	_lathe(interior, inner_profile, colors, DEPTH_SCALE, false)
+	return _commit(interior, _commit(exterior))
+
+
+static func _canopy_paint_for(size: Vector2, interior: bool) -> ShaderMaterial:
+	var paint := ShaderMaterial.new()
+	paint.shader = CANOPY_SHADER
+	paint.render_priority = -1 if interior else 0
+	paint.set_shader_parameter("interior_face", interior)
+	paint.set_shader_parameter("profile_base", CANOPY_BASE)
+	paint.set_shader_parameter("profile_radii", Vector3(size.x, size.y, size.x * DEPTH_SCALE))
+	return paint
 
 
 static func _make_lamps() -> MultiMesh:
