@@ -4,10 +4,14 @@ const Road := preload("res://arcade/road.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const SnowCourse := preload("res://arcade/bosses/snow_course.gd")
 const BIOME := "snow"
+const SOLO_CORRIDOR_WIDTH := 1.5
+const COOP_CORRIDOR_WIDTH := 2.0
 const FOLLOW_DISTANCE := 42.0
 const DEPOSIT_OFFSET := 12.0
 const FIRST_SHIELD_DISTANCE := 35.0
 const SHIELD_SPACING := 175.0
+const FIRST_PUDDLE_DISTANCE := FIRST_SHIELD_DISTANCE + SHIELD_SPACING * 0.5
+const PUDDLE_BANK_INSET := 0.13
 const SUPPLY_LOOKAHEAD := 210.0
 const BANK_HIT_COOLDOWN := 1.4
 const SNOWBALL_SECONDS := 0.80
@@ -25,6 +29,8 @@ var ascent_progress := 0.0
 
 var _next_shield_z := 0.0
 var _shield_side := 0.0
+var _next_puddle_z := 0.0
+var _puddle_side := 1
 var _next_bank_hit_at: Dictionary[int, float] = {}
 var _projectile_id := 0
 var _outro_start_z := 0.0
@@ -52,18 +58,28 @@ func advance_entrance(run, previous: float, elapsed: float) -> void:
 
 
 func begin_combat(run) -> void:
-	course = SnowCourse.new(run.road_z)
+	var width := COOP_CORRIDOR_WIDTH if run.teammate() != null else SOLO_CORRIDOR_WIDTH
+	course = SnowCourse.new(run.road_z, width)
 	course.extend(run.road_z + z - DEPOSIT_OFFSET)
 	_next_shield_z = run.road_z + FIRST_SHIELD_DISTANCE
+	_next_puddle_z = run.road_z + FIRST_PUDDLE_DISTANCE
 	jets_active = true
 
 
 func fill_road(run) -> void:
-	while jets_active and _next_shield_z - run.road_z < SUPPLY_LOOKAHEAD:
+	if not jets_active:
+		return
+	while _next_shield_z - run.road_z < SUPPLY_LOOKAHEAD:
 		var pickup_lane := course.center_lane(_next_shield_z) + 0.32 * _shield_side
 		run._add_object(pickup_lane, _next_shield_z - run.road_z, "shield")
 		_shield_side = 1.0 if _shield_side <= 0.0 else -1.0
 		_next_shield_z += SHIELD_SPACING
+	while _next_puddle_z - run.road_z < SUPPLY_LOOKAHEAD:
+		var bank := course.bounds(_next_puddle_z, _puddle_side)
+		var puddle_lane := bank.x - PUDDLE_BANK_INSET if _puddle_side > 0 else bank.y + PUDDLE_BANK_INSET
+		run._add_object(puddle_lane, _next_puddle_z - run.road_z, "oil")
+		_puddle_side = -_puddle_side
+		_next_puddle_z += SHIELD_SPACING
 
 
 func advance(run, dt: float) -> void:

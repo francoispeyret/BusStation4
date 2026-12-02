@@ -211,6 +211,9 @@ func _test_snowball(player_index: int) -> void:
 	partner.lane_x = 0.0
 	_drive(coop, 0.55)
 	var course_z := driver.course_z()
+	var left_edge := boss.course.bounds(course_z, -1).y
+	var right_edge := boss.course.bounds(course_z, 1).x
+	_check(is_equal_approx(right_edge - left_edge, 2.0), "Le couloir du chasse-neige garde deux voies en coop.")
 	var events: Array[String] = []
 	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
 	_place(player, course_z, -1.8, 7.5)

@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
 	_test_entrance()
 	_test_snow()
+	_test_water()
 	_test_combat(70.0)
 	_test_combat(90.0)
 	if not _failed:
@@ -97,8 +98,8 @@ func _test_snow() -> void:
 		var absolute_z := start + offset
 		var left := boss.course.bounds(absolute_z, -1)
 		var right := boss.course.bounds(absolute_z, 1)
-		_check(is_equal_approx(right.x - left.y, 2.0) and left.y >= -1.5 and right.x <= 1.5,
-			"Les rives laissent deux voies dégagées sur la chaussée.")
+		_check(is_equal_approx(right.x - left.y, 1.5) and left.y >= -1.5 and right.x <= 1.5,
+			"Les rives laissent une voie et demie dégagée sur la chaussée en solo.")
 	_check(_run.health == Run.MAX_HEALTH, "Rouler au milieu des rives ne touche pas la neige.")
 	_drive(FRAME, -1.70)
 	_check(_run.health == Run.MAX_HEALTH - 0.25 and boss.health == 10 and _events.count("snowplow_bank_hit") == 1,
@@ -127,6 +128,36 @@ func _test_snow() -> void:
 		"La période d'invulnérabilité empêche un deuxième impact de retirer des points de vie.")
 
 
+func _test_water() -> void:
+	var boss := _begin_combat()
+	if boss == null:
+		return
+	var puddles := _run.objects.filter(func(object: Dictionary) -> bool: return object.type == "oil")
+	_check(puddles.size() == 1, "Une première flaque d’eau apparaît après le premier bouclier.")
+	if puddles.size() != 1:
+		return
+	var first: Dictionary = puddles.front()
+	var first_z := _run.road_z + float(first.z)
+	_check(is_equal_approx(first_z - boss.course.start_z, Snowplow.FIRST_PUDDLE_DISTANCE)
+		and first.lane > boss.course.center_lane(first_z) and first.lane < boss.course.bounds(first_z, 1).x,
+		"La première flaque longe le banc droit à mi-chemin entre deux boucliers.")
+	for _frame in 12 * 60:
+		if _run.slip > 0.0:
+			break
+		var lane := float(first.lane) if first.z < 5.0 else boss.course.center_lane(_run.road_z)
+		_drive(FRAME, lane)
+	_check(_events.count("oil") == 1 and _run.slip > 0.0 and _run.health == Run.MAX_HEALTH,
+		"Toucher la flaque fait déraper le bus sans lui retirer de vie.")
+	var second := _run.objects.filter(func(object: Dictionary) -> bool: return object.type == "oil")
+	_check(second.size() == 1, "La flaque suivante entre dans le parcours en avançant.")
+	if second.size() == 1:
+		var second_z := _run.road_z + float(second.front().z)
+		_check(is_equal_approx(second_z - first_z, Snowplow.SHIELD_SPACING)
+			and second.front().lane < boss.course.center_lane(second_z)
+			and second.front().lane > boss.course.bounds(second_z, -1).y,
+			"Les flaques alternent entre les deux bancs de neige.")
+
+
 func _test_combat(speed: float) -> void:
 	const LOOKAHEAD := 8.0
 	var boss := _begin_combat()
@@ -140,12 +171,19 @@ func _test_combat(speed: float) -> void:
 		var ahead := _run.road_z + LOOKAHEAD
 		var lane := boss.course.center_lane(ahead)
 		if _run.shield_active and boss.invulnerability == 0.0 and boss.projectiles.is_empty():
-			lane += 1.3 if boss.health % 2 == 0 else -1.3
+			var side := 1 if boss.health % 2 == 0 else -1
+			var bank := boss.course.bounds(ahead, side)
+			lane = bank.x + 0.16 if side > 0 else bank.y - 0.16
 		elif not _run.shield_active:
 			for object in _run.objects:
 				if object.type == "shield" and not object.passed and object.z >= 0.0 and object.z < 16.0:
 					lane = object.lane
 					break
+		for object in _run.objects:
+			if object.type == "oil" and object.z > -5.0 and object.z < 23.0:
+				var side := signf(object.lane - boss.course.center_lane(_run.road_z + object.z))
+				lane = boss.course.center_lane(ahead) - 0.24 * side
+				break
 		var target_x := Road.road_x(ahead) + lane * Run.LANE_WIDTH
 		var bus_x := Road.road_x(_run.road_z) + _run.lane_x * Run.LANE_WIDTH
 		var target_heading := atan2(target_x - bus_x, LOOKAHEAD)
@@ -153,6 +191,7 @@ func _test_combat(speed: float) -> void:
 		_run.step(FRAME, steer, false)
 		if _run.lap > BOSS_LAP and _run.biome == "snow":
 			saw_next_mountain_lap = true
+	_check(_events.count("oil") == 0, "Les flaques peuvent être évitées à %.0f km/h." % speed)
 	_check(_run.health == Run.MAX_HEALTH and _events.count("shield") == 10 and _events.count("shield_used") == 10
 		and _events.count("snowplow_snowball") == 10 and _events.count("boss_hit") == 10 and boss.health == 0,
 		"Le parcours fournit les dix boucliers nécessaires pour gagner sans perdre de vie à %.0f km/h." % speed)
