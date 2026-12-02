@@ -1,6 +1,7 @@
 extends MeshInstance3D
 
 const Terrain = preload("res://view/biomes/terrain.gd")
+const Oil = preload("res://view/biomes/oil_pigment.gd")
 const Road = preload("res://arcade/road.gd")
 const Population = preload("res://view/biomes/population.gd")
 const BusStop = preload("res://view/bus_stop.gd")
@@ -93,7 +94,12 @@ func _append_row(start: int, local: int, run) -> void:
 	var far := _terrain_row(start, z + 4, run)
 	var theme := Terrain.biome_at(z + 2, run)
 	var boundary := Road.z_for_lap(Terrain.lap_at(z) + 1)
-	var crosses_biome := boundary > z - 1.2 and boundary < z + 5.2
+	var near_lap := Terrain.lap_at(z - 1.2)
+	var terrain_boundary := Road.z_for_lap(near_lap + 1)
+	var crosses_biome := terrain_boundary < z + 5.2
+	var hills_border := INF
+	if crosses_biome and (run.biome_for_lap(near_lap) == "hills") != (run.biome_for_lap(near_lap + 1) == "hills"):
+		hills_border = start - terrain_boundary
 	for i in range(_bands.size() - 1):
 		var a := _near[i]
 		var b := _near[i + 1]
@@ -101,11 +107,11 @@ func _append_row(start: int, local: int, run) -> void:
 		var d := far[i]
 		var fleck := _pigment_sample(i, z, 701)
 		if _pigment_sample(i, z, 979) > 0.5:
-			_terrain_face(a, d, b, start, theme, crosses_biome, fleck, run)
-			_terrain_face(b, d, c, start, theme, crosses_biome, 1.0 - fleck, run)
+			_terrain_face(a, d, b, start, theme, crosses_biome, fleck, run, hills_border)
+			_terrain_face(b, d, c, start, theme, crosses_biome, 1.0 - fleck, run, hills_border)
 		else:
-			_terrain_face(a, c, b, start, theme, crosses_biome, fleck, run)
-			_terrain_face(a, d, c, start, theme, crosses_biome, 1.0 - fleck, run)
+			_terrain_face(a, c, b, start, theme, crosses_biome, fleck, run, hills_border)
+			_terrain_face(a, d, c, start, theme, crosses_biome, 1.0 - fleck, run, hills_border)
 	_near = far
 	var road_near := Vector3(Road.road_x(z), 0, -local)
 	var road_far := Vector3(Road.road_x(z + 4), 0, -local - 4)
@@ -153,7 +159,17 @@ func _terrain_row(start: int, z: int, run) -> PackedVector3Array:
 	return row
 
 func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, theme: String,
-		crosses_biome: bool, fleck: float, run) -> void:
+		crosses_biome: bool, fleck: float, run, hills_border := INF) -> void:
+	if hills_border != INF and minf(a.z, minf(b.z, c.z)) < hills_border and maxf(a.z, maxf(b.z, c.z)) > hills_border:
+		# Découper à la borne avant les rivages pour peindre chaque côté dans son biome.
+		var a_near := a.z > hills_border
+		if a_near == (b.z > hills_border):
+			_split_hills_border(c, a, b, start, theme, fleck, run, hills_border)
+		elif a_near == (c.z > hills_border):
+			_split_hills_border(b, c, a, start, theme, fleck, run, hills_border)
+		else:
+			_split_hills_border(a, b, c, start, theme, fleck, run, hills_border)
+		return
 	var center := _terrain_coordinates((a + b + c) / 3.0, start, run)
 	var biome := Terrain.biome_at(center.y, run) if crosses_biome else theme
 	var normal := (c - a).cross(b - a).normalized()
@@ -178,7 +194,21 @@ func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, theme: String
 					_split_shore(a, b, c, Vector3(da, db, dc), center, biome, normal, fleck)
 				return
 	var color := Terrain.surface(biome, center.x, center.y, normal, fleck, wet)
-	_ground_triangle(a, b, c, normal, color)
+	if biome == "hills":
+		_surface.set_normal(normal)
+		Oil.add_face(_surface, a, b, c, color)
+	else:
+		_ground_triangle(a, b, c, normal, color)
+
+func _split_hills_border(a: Vector3, b: Vector3, c: Vector3, start: int, theme: String,
+		fleck: float, run, border: float) -> void:
+	var ab := a.lerp(b, (border - a.z) / (b.z - a.z))
+	var ac := a.lerp(c, (border - a.z) / (c.z - a.z))
+	_terrain_face(a, ab, ac, start, theme, true, fleck, run)
+	if not ab.is_equal_approx(b):
+		_terrain_face(ab, b, c, start, theme, true, fleck, run)
+	if not ac.is_equal_approx(c):
+		_terrain_face(ab, c, ac, start, theme, true, fleck, run)
 
 func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
 		center: Vector2, biome: String, normal: Vector3, fleck: float) -> void:
@@ -215,14 +245,16 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 	var edge: float = run.road_half_width
 	var drivable_edge: float = run.drivable_half_width
 	var verge := edge + float(Terrain.SHOULDER.get(theme, 0.68))
-	_strip(s, a, b, -verge, verge, -0.015, Terrain.VERGE[theme])
+	var oil := theme == "hills"
+	_strip(s, a, b, -verge, verge, -0.015, Terrain.VERGE[theme], oil)
 	_strip(s, a, b, -edge, edge, 0, Terrain.ASPHALT.get(theme, Color("#535366")))
 	for side: float in [-1.0, 1.0]:
 		var x := side * (edge - 0.18)
 		_strip(s, a, b, x - 0.055, x + 0.055, 0.013, EDGE_COLOR)
 		if verge < drivable_edge:
 			var outer := side * drivable_edge
-			_strip(s, a, b, minf(side * verge, outer), maxf(side * verge, outer), -0.030, Terrain.shoulder_color_at(outer, z, run))
+			_strip(s, a, b, minf(side * verge, outer), maxf(side * verge, outer), -0.030,
+				Terrain.shoulder_color_at(outer, z, run), oil)
 		if theme in ["village", "city"]:
 			x = side * (drivable_edge + 0.20)
 			_strip(s, a, b, x - 0.11, x + 0.11, 0.01, Color("#e9ddc8"))
@@ -238,17 +270,21 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 				var v: float = side * (rail[1] + Road.LANE_WIDTH + widening)
 				_strip(s, a, b, minf(u, v), maxf(u, v), rail[2], Color(rail[3]))
 
-func _strip(s: SurfaceTool, a: Vector3, b: Vector3, l: float, r: float, y: float, color: Color) -> void:
+func _strip(s: SurfaceTool, a: Vector3, b: Vector3, l: float, r: float, y: float, color: Color, oil := false) -> void:
 	# Les grandes bandes s'enfoncent sous le terrain quand le shader courbe leurs sommets.
 	# Reprendre les subdivisions du terrain proche pour suivre sa courbure.
 	var left := l
 	while left < r:
 		var right := minf(r, (floorf(left / BAND_WIDTH) + 1.0) * BAND_WIDTH)
 		_quad(s, a + Vector3(left, y, 0), a + Vector3(right, y, 0),
-			b + Vector3(right, y, 0), b + Vector3(left, y, 0), color)
+			b + Vector3(right, y, 0), b + Vector3(left, y, 0), color, oil)
 		left = right
 
-func _quad(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
+func _quad(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, oil: bool) -> void:
+	if oil:
+		Oil.add_face(s, a, c, b, color)
+		Oil.add_face(s, a, d, c, color)
+		return
 	s.set_color(color)
 	s.add_vertex(a)
 	s.add_vertex(c)

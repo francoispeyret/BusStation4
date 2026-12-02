@@ -4,6 +4,7 @@ extends RefCounted
 
 const Road = preload("res://arcade/road.gd")
 const Terrain = preload("res://view/biomes/terrain.gd")
+const Oil = preload("res://view/biomes/oil_pigment.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const SIDES := 7
 const PAINT_DIRECTION := Vector3(-0.49, 0.61, 0.62)
@@ -81,16 +82,17 @@ static func _append_peak(surface: SurfaceTool, run, start: int, biome: String, r
 		ledge.append(span * lerpf(0.85, 0.57, taper) + slant * 0.45 + Vector3.UP * dimensions.y * rng.randf_range(0.30, 0.56))
 		crest.append(span * lerpf(0.71, 0.24, taper) + slant + Vector3.UP * dimensions.y * rng.randf_range(0.62, 0.86))
 	var tip := slant * 1.32 + Vector3.UP * dimensions.y
+	var oil := biome == "hills"
 	for i in SIDES:
 		var j := (i + 1) % SIDES
-		_face(surface, foot, dimensions.y, pigments, rng, bottom[i], bottom[j], ledge[j])
-		_face(surface, foot, dimensions.y, pigments, rng, bottom[i], ledge[j], ledge[i])
-		_face(surface, foot, dimensions.y, pigments, rng, ledge[i], ledge[j], crest[i])
-		_face(surface, foot, dimensions.y, pigments, rng, ledge[j], crest[j], crest[i])
-		_face(surface, foot, dimensions.y, pigments, rng, crest[i], crest[j], tip)
+		_face(surface, foot, dimensions.y, pigments, rng, bottom[i], bottom[j], ledge[j], oil)
+		_face(surface, foot, dimensions.y, pigments, rng, bottom[i], ledge[j], ledge[i], oil)
+		_face(surface, foot, dimensions.y, pigments, rng, ledge[i], ledge[j], crest[i], oil)
+		_face(surface, foot, dimensions.y, pigments, rng, ledge[j], crest[j], crest[i], oil)
+		_face(surface, foot, dimensions.y, pigments, rng, crest[i], crest[j], tip, oil)
 
 static func _face(surface: SurfaceTool, foot: Vector3, height: float, pigments: Array, rng: RandomNumberGenerator,
-		a: Vector3, b: Vector3, c: Vector3) -> void:
+		a: Vector3, b: Vector3, c: Vector3, oil: bool) -> void:
 	var normal := (c - a).cross(b - a).normalized()
 	var light := smoothstep(-0.58, 0.94, normal.dot(PAINT_DIRECTION) + rng.randf_range(-0.24, 0.24))
 	var elevation := (a.y + b.y + c.y) / (3.0 * height)
@@ -101,6 +103,9 @@ static func _face(surface: SurfaceTool, foot: Vector3, height: float, pigments: 
 	var shade: Color = pigments[0]
 	var color := shade.lerp(rock, smoothstep(0.0, 0.51, light)).lerp(accent, 0.86 * smoothstep(0.46, 1.0, light))
 	surface.set_normal(normal)
+	if oil:
+		Oil.add_face(surface, foot + a, foot + b, foot + c, color)
+		return
 	surface.set_color(Color(color, 0.6))
 	surface.add_vertex(foot + a)
 	surface.add_vertex(foot + b)
