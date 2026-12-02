@@ -10,6 +10,7 @@ var _failures := 0
 
 func _initialize() -> void:
 	_check_shared_road()
+	_check_lighting_handoff()
 	_check_manual_steering()
 	_check_depth_placement()
 	_check_coach_contacts()
@@ -73,6 +74,27 @@ func _check_shared_road() -> void:
 		"Le survivant poursuit une partie après l’arrêt du premier bus.")
 	_check(is_equal_approx(second.road_z + last_object.z, absolute_z),
 		"Le changement de pilote du monde conserve la position absolue des obstacles.")
+
+
+func _check_lighting_handoff() -> void:
+	var coop := CoopRun.new()
+	coop.start(47)
+	var first := coop.players[0]
+	var second := coop.players[1]
+	first.time = 0.80 * Run.LIGHT_CYCLE_SECONDS
+	second.time = 17.0
+	var shared_time := first.lighting_time()
+	_check(second.period == "Nuit" and is_equal_approx(second.lighting_time(), shared_time),
+		"Les deux joueurs partagent le même cycle lumineux même si leurs animations ont des horloges différentes.")
+	first.health = 0.0
+	first.end_run()
+	var step := 1.0 / 60.0
+	coop.step(step, NEUTRAL)
+	_check(coop.camera_run() == second and is_equal_approx(second.lighting_time(), shared_time + step)
+		and is_equal_approx(second.time, 17.0 + step),
+		"Le changement de pilote conserve l’heure du monde et l’horloge des animations du bus.")
+	coop.start(47)
+	_check(is_zero_approx(coop.camera_run().lighting_time()), "Une nouvelle course commence à l’aube.")
 
 
 func _check_manual_steering() -> void:

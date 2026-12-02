@@ -69,7 +69,14 @@ func sample(seconds: float) -> void:
 	run.lap = stage + 1
 	run.lap_progress = metres / 1000
 	run.biome = STAGES[stage]
-	run.period = Run.PERIODS[stage % 4]
+	# Le parcours de deux minutes traverse les quatre ambiances à des instants fixes.
+	var lighting_period := stage % Run.LIGHT_PERIOD_STARTS.size()
+	var lighting_cycle := floori(float(stage) / Run.LIGHT_PERIOD_STARTS.size())
+	var lighting_start: float = Run.LIGHT_PERIOD_STARTS[lighting_period]
+	var lighting_end: float = Run.LIGHT_PERIOD_STARTS[lighting_period + 1] \
+		if lighting_period + 1 < Run.LIGHT_PERIOD_STARTS.size() else Run.LIGHT_CYCLE_SECONDS
+	run.lighting_time_override = lighting_cycle * Run.LIGHT_CYCLE_SECONDS \
+		+ lerpf(lighting_start, lighting_end, local / STAGE_SECONDS)
 	run.gear = mini(6, 1 + floori(run.speed / 21))
 	run.rpm = roundi(1500 + run.speed * 89 / (1 + (run.gear - 1) * 0.64))
 	run.objects.clear()

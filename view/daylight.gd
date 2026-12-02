@@ -1,11 +1,10 @@
 extends WorldEnvironment
-## Le soleil et la météo suivent les kilomètres. Les nuages et les éclairs suivent l'horloge de course.
+## Le ciel, la météo et leurs animations suivent l'horloge de course.
 const Run := preload("res://arcade/run.gd")
 const CloudShadows := preload("res://view/cloud_shadows.gd")
-const CYCLE_LAPS := 4
 const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
-const CLEAR_NIGHT_PHASE := 3.36
+const CLEAR_NIGHT_PHASE := 3.42
 
 # L'alpha de la teinte indique l'opacité maximale du voile lointain.
 enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER, SUN_GAIN }
@@ -21,7 +20,7 @@ const ATMOSPHERES: Dictionary[String, Array] = {
 	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73, 0.34],
 }
 
-const KEY_TIMES := [0.0, 1.10, 1.88, 2.32, 2.68, 3.16, 3.58, 3.82]
+const KEY_TIMES := [0.0, 1.30, 2.40, 2.82, 3.0, 3.20, 3.66, 3.83]
 # Horizon, zénith, lumière ambiante, lumière directe et intensité nocturne.
 const PALETTES := [
 	[Color("#f5b38a"), Color("#2c8ca4"), Color("#b6b8dc"), Color("#ffd29c"), 0.0],
@@ -77,9 +76,9 @@ func _ready() -> void:
 	add_child(cloud_shadows)
 
 func sample(run: Run, reduced_motion := false) -> void:
-	var phase := posmod(run.lap - 1, CYCLE_LAPS) + clampf(run.lap_progress, 0.0, 1.0)
+	var phase := run.lighting_phase()
 	var clear_night := run.is_clear_night()
-	var cycle := floori(float(run.lap - 1) / CYCLE_LAPS)
+	var cycle := run.lighting_cycle()
 	if _course_seed != run.course_seed or _cycle != cycle:
 		_choose_storm(run.course_seed, cycle)
 	storm = 0.0
@@ -87,8 +86,9 @@ func sample(run: Run, reduced_motion := false) -> void:
 		storm = smoothstep(_storm_start, _storm_start + 0.30, phase) * (1.0 - smoothstep(_storm_end - 0.38, _storm_end, phase))
 	var alien_shadow := _alien_shadow(run)
 	storm *= 1.0 - alien_shadow
-	var flash := _sample_lightning(run.time, reduced_motion)
-	var cloud_time := 0.0 if reduced_motion else run.time
+	var weather_time := run.time if run.lighting_time_override >= 0.0 else run.lighting_time()
+	var flash := _sample_lightning(weather_time, reduced_motion)
+	var cloud_time := 0.0 if reduced_motion else weather_time
 	sky_paint.set_shader_parameter("storm", storm)
 	sky_paint.set_shader_parameter("cloud_time", cloud_time)
 	sky_paint.set_shader_parameter("show_clouds", not clear_night)
@@ -99,15 +99,15 @@ func sample(run: Run, reduced_motion := false) -> void:
 	var j := (i + 1) % PALETTES.size()
 	var a: Array = PALETTES[i]
 	var b: Array = PALETTES[j]
-	var t := smoothstep(KEY_TIMES[i], CYCLE_LAPS if j == 0 else KEY_TIMES[j], phase)
-	night = lerpf(lerpf(a[4], b[4], t), 1.0, 0.78 * alien_shadow)
-	var orbit := TAU * (phase - 0.16) / CYCLE_LAPS
-	var height := sin(orbit)
-	var bearing := cos(orbit)
-	var sun_height := 14.0 + 26.0 * height
-	var moon_height := 19.0 if clear_night else -4.0 - 7.5 * height
-	var sun_azimuth := 16.0 + 38.0 * bearing
-	var moon_azimuth := -15.0 if clear_night else 24.0 * bearing
+	var t := smoothstep(KEY_TIMES[i], Run.LIGHT_PHASES if j == 0 else KEY_TIMES[j], phase)
+	var natural_night := lerpf(a[4], b[4], t)
+	night = lerpf(natural_night, 1.0, 0.78 * alien_shadow)
+	var orbit := TAU * phase / Run.LIGHT_PHASES
+	var sun_height := 18.0 + 25.0 * cos(orbit - TAU * 1.27 / Run.LIGHT_PHASES)
+	var sun_azimuth := 16.0 + 38.0 * cos(orbit - TAU * 0.16 / Run.LIGHT_PHASES)
+	var lunar_orbit := orbit - TAU * 3.40 / Run.LIGHT_PHASES
+	var moon_height := 19.0 if clear_night else 14.0 + 15.0 * cos(lunar_orbit)
+	var moon_azimuth := -15.0 if clear_night else -14.0 + 25.0 * sin(lunar_orbit)
 	var sun_direction := _direction(sun_height, sun_azimuth)
 	sky_paint.set_shader_parameter("sun_direction", sun_direction)
 	sky_paint.set_shader_parameter("moon_direction", _direction(moon_height, moon_azimuth))
@@ -129,8 +129,11 @@ func sample(run: Run, reduced_motion := false) -> void:
 	var cloud_cover := lerpf(previous[Atmosphere.CLOUD_COVER], following[Atmosphere.CLOUD_COVER], transition)
 	var sun_gain := lerpf(previous[Atmosphere.SUN_GAIN], following[Atmosphere.SUN_GAIN], transition)
 	var daylight := (1.0 - night) * (1.0 - alien_shadow)
-	var sunbreak := daylight * smoothstep(0.06, 0.22, sun_direction.y) * (1.0 - smoothstep(0.16, 0.72, storm))
-	var evening := smoothstep(1.75, 2.32, phase) * (1.0 - smoothstep(3.60, 4.0, phase))
+	var clear_sky := 1.0 - smoothstep(0.16, 0.72, storm)
+	var sunbreak := daylight * smoothstep(0.06, 0.22, sun_direction.y) * clear_sky
+	var moonbreak := 0.0 if clear_night else natural_night * (1.0 - alien_shadow) * clear_sky
+	var cloud_light := sunbreak + 0.88 * moonbreak
+	var evening := smoothstep(2.40, 2.82, phase) * (1.0 - smoothstep(3.66, Run.LIGHT_PHASES, phase))
 	var horizon_weight := lerpf(0.83, 0.47, evening)
 	var horizon: Color = a[0].lerp(b[0], t).lerp(local_horizon, horizon_weight * daylight).lerp(Color("#293653"), alien_shadow)
 	var zenith: Color = a[1].lerp(b[1], t).lerp(local_zenith, 0.79 * daylight).lerp(Color("#0b142e"), alien_shadow)
@@ -147,8 +150,9 @@ func sample(run: Run, reduced_motion := false) -> void:
 	var tint := Color(atmosphere, 1.0)
 	var fill := ambient.lerp(overcast, 0.73 * storm).lerp(Color("#d8e5ff"), 0.30 * flash)
 	fill = fill.lerp(Color("#93abd7"), 0.26 * sunbreak)
+	fill = fill.lerp(Color("#6576a2"), 0.32 * moonbreak)
 	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
-	environment.ambient_light_energy = lerpf(0.68, 0.53, sunbreak)
+	environment.ambient_light_energy = 0.68 - 0.15 * sunbreak - 0.08 * moonbreak
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
 	environment.fog_light_color = air * Color.WHITE.lerp(tint, 0.50)
 	environment.fog_density = atmosphere.a
@@ -156,14 +160,16 @@ func sample(run: Run, reduced_motion := false) -> void:
 	var fog := environment.fog_light_color.srgb_to_linear()
 	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, atmosphere.a))
 	direct = direct.lerp(Color("#ffd09a"), 0.63 * sunbreak)
+	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)
 	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash)
-	sun.light_energy = lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) + 0.29 * flash + sun_gain * sunbreak
-	sun.shadow_opacity = lerpf(0.32, 0.59, sunbreak)
+	sun.light_energy = lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) + 0.29 * flash
+	sun.light_energy += sun_gain * sunbreak + 0.45 * moonbreak
+	sun.shadow_opacity = 0.32 + 0.27 * sunbreak + 0.17 * moonbreak
 	var direction := _direction(lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night), lerpf(sun_azimuth, moon_azimuth, night))
 	sun.look_at(sun.global_position - direction)
-	RenderingServer.global_shader_parameter_set(&"cloud_light_sun", Vector4(direction.x, direction.y, direction.z, sunbreak))
-	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, 0.0))
-	cloud_shadows.visible = sunbreak > 0.001
+	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(direction.x, direction.y, direction.z, cloud_light))
+	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
+	cloud_shadows.visible = cloud_light > 0.001
 
 static func _alien_shadow(run: Run) -> float:
 	var boss := run.boss
@@ -178,7 +184,7 @@ func _choose_storm(course_seed: int, cycle: int) -> void:
 	_stormy = _rng.randi_range(1, 6) == 1
 	if _stormy:
 		var duration := _rng.randf_range(1.3, 1.65)
-		_storm_start = _rng.randf_range(0.03, CYCLE_LAPS - duration - 0.03)
+		_storm_start = _rng.randf_range(0.03, Run.LIGHT_PHASES - duration - 0.03)
 		_storm_end = _storm_start + duration
 		_strike_seed = _rng.randi()
 		_strike_slot = -1

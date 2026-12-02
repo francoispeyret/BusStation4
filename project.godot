@@ -107,7 +107,7 @@ anti_aliasing/quality/msaa_3d=1
 
 [shader_globals]
 
-cloud_light_sun={
+cloud_light_source={
 "type": "vec4",
 "value": Vector4(0, 1, 0, 0)
 }

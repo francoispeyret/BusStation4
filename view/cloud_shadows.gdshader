@@ -26,11 +26,12 @@ void fragment() {
 	forward /= max(length(forward), 0.0001);
 	float beyond = max(0.0, dot(receiver.xz - INV_VIEW_MATRIX[3].xz, forward) - 24.0);
 	receiver.y += 0.00095 * beyond * beyond;
-	float travel = max(CLOUD_LIGHT_HEIGHT - receiver.y, 0.0) / max(cloud_light_sun.y, 0.14);
-	vec2 cloud_xz = receiver.xz + cloud_light_sun.xz * travel;
-	float cloud = cloud_coverage(cloud_xz) * cloud_light_sun.w;
+	float travel = max(CLOUD_LIGHT_HEIGHT - receiver.y, 0.0) / max(cloud_light_source.y, 0.14);
+	vec2 cloud_xz = receiver.xz + cloud_light_source.xz * travel;
+	float cloud = cloud_coverage(cloud_xz) * cloud_light_source.w;
 	float receding = smoothstep(260.0, 620.0, -view.z / view.w);
 	cloud *= mix(1.0, 0.46, receding);
-	ALBEDO = mix(vec3(1.0), vec3(0.55, 0.62, 0.79), cloud);
+	vec3 shade = mix(vec3(0.55, 0.62, 0.79), vec3(0.45, 0.52, 0.75), cloud_light_weather.w);
+	ALBEDO = mix(vec3(1.0), shade, cloud);
 	ALPHA = 1.0;
 }

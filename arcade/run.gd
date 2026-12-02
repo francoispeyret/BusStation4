@@ -86,6 +86,9 @@ const LOOT_CONTACT_MARGIN := 6.0
 const BONUS_METRES := {"shock_absorber": 300.0, "ghost": 200.0}
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
 const PERIODS := ["Matin", "Journée", "Fin de journée", "Nuit"]
+const LIGHT_CYCLE_SECONDS := 240.0
+const LIGHT_PHASES := 4.0
+const LIGHT_PERIOD_STARTS := [0.0, 48.0, 150.0, 180.0]
 const PUDDLE_FOOTPRINT := [1.12, 0.97]
 const IMPACT_DURATIONS := {
 	"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5,
@@ -119,15 +122,20 @@ var gear := 4
 var rpm := 2810
 var distance := 0.0
 var time := 0.0
+# Le benchmark dispose d'une horloge d'éclairage indépendante de ses effets.
+var lighting_time_override := -1.0
 var health := MAX_HEALTH
 var score := 0
 var combo_hundredths := BASE_COMBO_HUNDREDTHS
 var lap := 1
 var lap_progress := 0.0
 var biome: String = BIOMES[0]
-var period: String = PERIODS[0]:
+var period: String:
 	get:
-		return PERIODS.back() if is_clear_night() else period
+		if is_clear_night():
+			return PERIODS.back()
+		var cycle_time := fposmod(lighting_time(), LIGHT_CYCLE_SECONDS)
+		return PERIODS[LIGHT_PERIOD_STARTS.bsearch(cycle_time, false) - 1]
 var boss: BossEncounter:
 	get: return world_driver()._boss
 	set(value): _boss = value
@@ -235,6 +243,7 @@ var _boss: BossEncounter
 var _defeated_boss: BossEncounter
 var _objects: Array[Dictionary] = []
 var _passed_objects: Dictionary[int, bool] = {}
+var _lighting_time_offset := 0.0
 var _world_driver: WeakRef
 var _teammate: WeakRef
 var _partner_steering := 0.0
@@ -259,6 +268,21 @@ func world_driver():
 		if driver != null:
 			return driver
 	return self
+
+
+func lighting_time() -> float:
+	var driver = world_driver()
+	if driver != self:
+		return driver.lighting_time()
+	return lighting_time_override if lighting_time_override >= 0.0 else time + _lighting_time_offset
+
+
+func lighting_phase() -> float:
+	return fposmod(lighting_time(), LIGHT_CYCLE_SECONDS) * LIGHT_PHASES / LIGHT_CYCLE_SECONDS
+
+
+func lighting_cycle() -> int:
+	return floori(lighting_time() / LIGHT_CYCLE_SECONDS)
 
 
 func teammate():
@@ -300,6 +324,7 @@ func _local_road_items(items: Array[Dictionary]) -> Array[Dictionary]:
 
 func _take_shared_road(previous) -> void:
 	_coach_contact.reset()
+	_lighting_time_offset = previous.lighting_time() - time
 	# Les objets restent dans le même monde lorsque le bus qui fixe son origine change.
 	var delta: float = previous.road_z - road_z
 	_objects = previous._objects
@@ -406,13 +431,14 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0) -> void:
 	boarding_progress = 0.0
 	distance = 0.0
 	time = 0.0
+	lighting_time_override = -1.0
+	_lighting_time_offset = 0.0
 	health = MAX_HEALTH
 	score = 0
 	combo_hundredths = BASE_COMBO_HUNDREDTHS
 	lap = 1
 	lap_progress = 0.0
 	biome = BIOMES[0]
-	period = PERIODS[0]
 	finished = false
 	_objects.clear()
 	_passed_objects.clear()
@@ -456,7 +482,6 @@ func start_boss_debug(boss_lap: int, seed_value: int) -> bool:
 	debug_boss_lap = boss_lap
 	lap = boss_lap
 	road_z = Road.z_for_lap(lap)
-	period = PERIODS[(lap - 1) % PERIODS.size()]
 	world_heading = atan(road_slope(road_z))
 	_update_wheel_contact()
 	# Initialise les destinations précédentes avant de prolonger le biome du combat.
@@ -815,7 +840,6 @@ func _begin_stop_respawn(driver, approach_distance: float, duration: float) -> v
 	lap = driver.lap
 	lap_progress = driver.lap_progress
 	biome = driver.biome
-	period = driver.period
 	depth_offset = driver.depth_offset
 	target_speed = driver.target_speed
 	intro_progress = 1.0
@@ -1117,7 +1141,6 @@ func _update_lap() -> void:
 			_pending_boss_lap = lap + 1
 		boarding_progress = 0.0
 		biome = biome_for_lap(lap)
-		period = PERIODS[(lap - 1) % PERIODS.size()]
 		_reward("lap", 250, 10 if health == MAX_HEALTH else 0)
 		_start_pending_boss()
 
