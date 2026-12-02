@@ -26,7 +26,7 @@ var _boss_view := BossView.new()
 var _alien_view := AlienView.new()
 var _road_paint := PAINT.duplicate() as ShaderMaterial
 var _shadow_receivers: Array[ShaderMaterial] = []
-var _skylines: Array[MeshInstance3D] = []
+var _skyline := MeshInstance3D.new()
 var _chunks := {}
 var _opening_chunks: Dictionary[int, Section] = {}
 var _visible_props := {}
@@ -68,19 +68,15 @@ func _ready() -> void:
 	add_child(_boss_view)
 	add_child(_alien_view)
 	var backdrop := PAINT.duplicate() as ShaderMaterial
-	backdrop.set_shader_parameter("curvature", 0.00095 * 0.64)
+	backdrop.set_shader_parameter("curvature", 0.0)
 	backdrop.set_shader_parameter("follows_course", false)
-	var ridge := PaintedSkyline.build()
-	for angle: float in [0.0, PI * 0.5, PI]:
-		var skyline := MeshInstance3D.new()
-		skyline.mesh = ridge
-		skyline.material_override = backdrop
-		skyline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		skyline.position.y = -15
-		skyline.rotation.y = angle
-		skyline.extra_cull_margin = 55
-		add_child(skyline)
-		_skylines.append(skyline)
+	backdrop.set_shader_parameter("extra_haze", 0.26)
+	_skyline.name = "DistantSkyline"
+	_skyline.mesh = PaintedSkyline.build()
+	_skyline.material_override = backdrop
+	_skyline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_skyline.position.y = PaintedSkyline.BASE_Y
+	add_child(_skyline)
 
 func prepare_start_materials() -> SubViewport:
 	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
@@ -266,13 +262,10 @@ func render_run(run, showroom := false) -> void:
 		section.position.z = run.road_z - index * Section.CHUNK
 		section.animate(run, _stage)
 	var view_z: float = _stage.camera.global_basis.z.z / Vector2(_stage.camera.global_basis.z.x, _stage.camera.global_basis.z.z).length()
+	# Le profil dépend du biome visible à l'horizon de conduite.
 	var relief := Biomes.skyline_scale(run.road_z + 185 * view_z, run)
-	_skylines[0].visible = relief > 0.001
-	_skylines[0].scale.y = maxf(0.001, relief)
-	var settle := maxf(0.0, 2 * run.intro_progress - 1)
-	for i in [1,2]:
-		_skylines[i].visible = run.intro_progress < 1
-		_skylines[i].position.y = -15 - 84 * settle * settle
+	_skyline.visible = relief > 0.001
+	_skyline.scale.y = maxf(0.001, relief)
 	_update_props(run)
 	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion)
 	_render_snowplows(run, showroom)

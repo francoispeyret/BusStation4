@@ -6,6 +6,7 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 uniform float curvature = 0.00095;
 uniform bool luminous = false;
 uniform bool follows_course = true;
+uniform float extra_haze = 0.0;
 uniform sampler2D oil_brush : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
 global uniform float course_paint_scroll;
 global uniform vec4 landscape_haze;
@@ -101,5 +102,5 @@ void fragment() {
 	EMISSION = luminous ? paint : vec3(0.0);
 	float beyond = max(0.0, length(VERTEX) - landscape_haze_distances.x);
 	float haze = landscape_haze.a * (1.0 - exp(-beyond / landscape_haze_distances.y));
-	FOG = vec4(landscape_haze.rgb, haze);
+	FOG = vec4(landscape_haze.rgb, mix(haze, 1.0, extra_haze));
 }

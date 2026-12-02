@@ -65,7 +65,7 @@ func _ready() -> void:
 		add_child(_garage_padlock)
 		camera.current = true
 		camera.near = 0.25
-		camera.far = 740
+		camera.far = 1200
 		get_viewport().size_changed.connect(_frame)
 
 func set_coach(id: String, locked := false) -> void:
