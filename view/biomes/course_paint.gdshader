@@ -48,7 +48,7 @@ vec3 painted_oil(vec3 base, vec2 face_uv) {
 	vec2 point = face_uv - vec2(2.0 * float(swatch) + 0.5, 0.42);
 	vec2 brush_uv = OIL_CENTERS[swatch] + point.x * OIL_LENGTHS[swatch] + point.y * OIL_WIDTHS[swatch];
 	float stroke = texture(oil_brush, brush_uv).r - 0.55;
-	return base * (1.0 + 1.30 * stroke);
+	return base * (1.0 + 0.43 * stroke);
 }
 
 vec3 painted_surface(vec3 base, vec3 point, float surface) {
