@@ -14,9 +14,9 @@ static func face_colors(a: Vector3, b: Vector3, c: Vector3, base: Color, strengt
 	var seed := hash(a + b + c)
 	var hue_offset := float((seed >> 8) & 0xff) / 127.5 - 1.0
 	var value_offset := float((seed >> 16) & 0xff) / 127.5 - 1.0
-	var hue := fposmod(base.h + 0.004 * hue_offset, 1.0)
+	var hue := fposmod(base.h + 0.012 * hue_offset, 1.0)
 	var saturation := base.s
-	var value := minf(1.0, base.v * (1.0 + 0.016 * value_offset))
+	var value := minf(1.0, base.v * (1.0 + 0.048 * value_offset))
 	# Les verts lumineux acceptent des écarts plus marqués sur les faces ensoleillées.
 	var accent := smoothstep(0.48, 0.82, saturation) * smoothstep(0.42, 0.70, base.v)
 	var fade := (0.045 + 0.013 * accent) * smoothstep(0.02, 0.22, saturation) * strength
