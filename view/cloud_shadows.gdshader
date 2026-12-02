@@ -5,6 +5,9 @@ render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_dr
 
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 
+const float CLOUD_FALLOFF_BEGIN = 80.0;
+const float CLOUD_FALLOFF_END = 150.0;
+
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
 }
@@ -21,16 +24,20 @@ void fragment() {
 	#endif
 	vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
 	vec3 receiver = (INV_VIEW_MATRIX * vec4(view.xyz / view.w, 1.0)).xyz;
+	vec2 from_camera = receiver.xz - INV_VIEW_MATRIX[3].xz;
+	// La projection se fond avant les crêtes lointaines, calées sur le cadre de conduite.
+	float reach = 1.0 - smoothstep(CLOUD_FALLOFF_BEGIN, CLOUD_FALLOFF_END, length(from_camera));
+	if (reach <= 0.0) {
+		discard;
+	}
 	// Projeter la lumière sur le relief avant la courbure visuelle de la piste.
 	vec2 forward = -INV_VIEW_MATRIX[2].xz;
 	forward /= max(length(forward), 0.0001);
-	float beyond = max(0.0, dot(receiver.xz - INV_VIEW_MATRIX[3].xz, forward) - 24.0);
+	float beyond = max(0.0, dot(from_camera, forward) - 24.0);
 	receiver.y += 0.00095 * beyond * beyond;
 	float travel = max(CLOUD_LIGHT_HEIGHT - receiver.y, 0.0) / max(cloud_light_source.y, 0.14);
 	vec2 cloud_xz = receiver.xz + cloud_light_source.xz * travel;
-	float cloud = cloud_coverage(cloud_xz) * cloud_light_source.w;
-	float receding = smoothstep(260.0, 620.0, -view.z / view.w);
-	cloud *= mix(1.0, 0.46, receding);
+	float cloud = cloud_coverage(cloud_xz) * cloud_light_source.w * reach;
 	vec3 shade = mix(vec3(0.55, 0.62, 0.79), vec3(0.45, 0.52, 0.75), cloud_light_weather.w);
 	ALBEDO = mix(vec3(1.0), shade, cloud);
 	ALPHA = 1.0;
