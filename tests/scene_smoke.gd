@@ -43,10 +43,11 @@ func _check(condition: bool, label: String) -> void:
 		printerr("ÉCHEC — " + label)
 		failed = true
 
-func _key(code: Key, pressed: bool) -> void:
+func _key(code: Key, pressed: bool, echo := false) -> void:
 	var event := InputEventKey.new()
 	event.keycode = code
 	event.pressed = pressed
+	event.echo = echo
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
@@ -301,6 +302,15 @@ func _check_boss_dialogue(arcade: Node) -> void:
 	_check(run.phase == "boss_dialogue" and dialogue.is_visible_in_tree()
 		and dialogue.get_global_rect().end.is_equal_approx(hud.get_global_rect().end - Vector2(23, 75)),
 		"Le dialogue apparaît directement en bas à droite")
+	var message: Label = dialogue.get_node("Speech/Contents/Message")
+	_key(KEY_F, false)
+	_check(message.visible_characters < message.text.length(), "Le relâchement laisse le texte se dérouler.")
+	_key(KEY_F, true)
+	_check(message.visible_characters == message.text.length() and run.phase == "boss_dialogue",
+		"Une touche sans action affiche tout le texte et attend un deuxième appui.")
+	_key(KEY_F, true, true)
+	_key(KEY_F, false)
+	_check(run.phase == "boss_dialogue", "La répétition et le relâchement ne valident pas le dialogue.")
 	var speech: Control = dialogue.get_node("Speech")
 	var portrait: TextureRect = dialogue.get_node("PortraitCard/Portrait")
 	for window_size in [Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 900)]:
@@ -312,11 +322,10 @@ func _check_boss_dialogue(arcade: Node) -> void:
 			"Le dialogue reste ancré au coin inférieur droit à %s" % window_size)
 		_check(portrait.flip_h and speech.get_global_rect().end.x < portrait.get_global_rect().position.x,
 			"La bulle est à gauche du portrait en miroir à %s" % window_size)
-	var next_dialogue: Button = dialogue.get_node("Speech/Contents/Continue")
-	next_dialogue.pressed.emit()
-	if run.phase == "boss_dialogue":
-		next_dialogue.pressed.emit()
-	_check(run.phase == "driving", "Le joueur peut commencer le combat après le dialogue.")
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	_check(run.phase == "driving" and arcade.screen == arcade.Screen.DRIVING,
+		"Échap valide le dialogue et commence le combat sans mettre le jeu en pause.")
 	if run.phase == "driving":
 		run.boss.health = 1
 		run.objects.clear()

@@ -297,13 +297,17 @@ func _input(event: InputEvent) -> void:
 	if %Signing.is_visible_in_tree() and gamepad_ui.handle_initials(event, %Initials, %SaveScore):
 		get_viewport().set_input_as_handled()
 		return
-	if _coop_active() and _active_panel == null and _handle_coop_input(event):
-		get_viewport().set_input_as_handled()
-		return
 	if _active_panel != null:
 		if event.is_action_pressed("ui_cancel") and not gamepad_ui.is_option_open():
 			get_viewport().set_input_as_handled()
 			_close_panel()
+		return
+	if _coop_active():
+		if _handle_coop_input(event):
+			get_viewport().set_input_as_handled()
+			return
+	elif _handle_boss_dialogue_input(event, run):
+		get_viewport().set_input_as_handled()
 		return
 	var pause_requested := event.is_action_pressed("toggle_pause")
 	var gamepad_back := event is InputEventJoypadButton and event.is_action_pressed("ui_cancel")
@@ -311,9 +315,6 @@ func _input(event: InputEvent) -> void:
 		return
 	if screen in [Screen.DRIVING, Screen.BENCHMARK]:
 		if not pause_requested:
-			return
-		if screen == Screen.DRIVING and run.phase == "boss_dialogue" \
-				and event is InputEventKey and event.keycode == KEY_SPACE:
 			return
 		_pause()
 	elif screen in [Screen.PAUSED, Screen.BENCH_PAUSED]:
@@ -325,6 +326,18 @@ func _input(event: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+func _handle_boss_dialogue_input(event: InputEvent, state: Run) -> bool:
+	if screen != Screen.DRIVING or state.phase != "boss_dialogue":
+		return false
+	if not (event is InputEventKey or event is InputEventJoypadButton):
+		return false
+	if event is InputEventJoypadButton and _coop_active() \
+			and not _coop_drivers.any(func(driver): return driver.gamepad == event.device):
+		return true
+	if event.is_pressed() and not event.is_echo():
+		%BossDialogue.request_continue()
+	return true
 
 func _play_boss_dialogue_voice() -> void:
 	var state := _coop_camera_run if _coop_active() else run
@@ -1071,10 +1084,7 @@ func _handle_coop_input(event: InputEvent) -> bool:
 	for player: int in _coop.local_players():
 		var state := _coop.race.players[player]
 		_coop_drivers[player].observe(event, screen == Screen.DRIVING and state.phase == "driving")
-	if screen == Screen.DRIVING and _coop_camera_run.phase == "boss_dialogue" \
-			and event.is_action_pressed("ui_accept", false, true):
-		if not event is InputEventJoypadButton or _coop_drivers.any(func(driver): return driver.gamepad == event.device):
-			%BossDialogue.request_continue()
+	if _handle_boss_dialogue_input(event, _coop_camera_run):
 		return true
 	if not event.is_action_pressed("toggle_pause", false, true):
 		return false

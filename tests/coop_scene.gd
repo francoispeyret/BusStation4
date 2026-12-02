@@ -119,6 +119,7 @@ func _verify() -> void:
 	_verify_shared_rocket(game, p1, p2)
 	_verify_coop_bumper(game, p1, p2)
 	_verify_revival(game, p1, p2)
+	_verify_boss_dialogue(game, session)
 	game._pause()
 	_check(session.paused, "La pause doit suspendre toute la course.")
 	game._request_finish()
@@ -329,6 +330,35 @@ func _verify_revival(game: Node, survivor: Run, destroyed: Run) -> void:
 	_check(survivor.phase == "driving" and destroyed.phase == "driving"
 		and survivor.health == Run.MAX_HEALTH and destroyed.health == Run.MAX_HEALTH,
 		"Les deux joueurs repartent avec tous leurs cœurs.")
+
+
+func _verify_boss_dialogue(game: Node, session: Session) -> void:
+	var driver := session.race.camera_run()
+	driver._begin_boss(Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP])
+	driver._finish_boss_intro()
+	game._physics_process(1.0 / 60.0)
+	var message: Label = game.get_node("%BossDialogue/Speech/Contents/Message")
+	game._coop_drivers[0].gamepad = 0
+	_press_pad_button(1, JOY_BUTTON_A)
+	_check(message.visible_characters < message.text.length(),
+		"Une manette non attribuée ne peut pas faire avancer le dialogue coop.")
+	_press_pad_button(0, JOY_BUTTON_LEFT_SHOULDER)
+	_check(message.visible_characters == message.text.length() and driver.phase == "boss_dialogue",
+		"Un bouton quelconque d’une manette attribuée affiche tout le texte du dialogue coop.")
+	_press_pad_button(0, JOY_BUTTON_START)
+	_check(not session.paused and session.race.players.all(func(player): return player.phase == "driving"),
+		"Start valide le dialogue coop pour les deux joueurs sans mettre la course en pause.")
+	game._coop_drivers[0].gamepad = -1
+
+
+func _press_pad_button(device: int, button: JoyButton) -> void:
+	for pressed in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.device = device
+		event.button_index = button
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
 
 
 func _key(code: Key, pressed: bool) -> void:
