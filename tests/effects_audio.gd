@@ -32,7 +32,7 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 	var ambient_colors: Array[Color] = []
 	var fog_colors: Array[Color] = []
 	run.lap_progress = 0.5
-	run.time = 12.0
+	run.time = 60.0
 	for biome: String in Run.BIOMES:
 		run.set_route([biome])
 		daylight.sample(run)
@@ -48,16 +48,27 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 
 	run.set_route(["desert", "forest", "snow", "village", "hills"])
 	for lap in range(1, 5):
+		run.time = 60.0
 		run.lap = lap
 		run.biome = run.biome_for_lap(lap)
 		run.lap_progress = 0.25
+		run.road_z = Run.Road.z_at_distance((lap - 1) * Run.Road.LAP_METRES + 250.0)
 		daylight.sample(run)
 		var early: Color = daylight.sky_paint.get_shader_parameter("horizon")
+		var early_direction := daylight.sun.basis.z
 		run.lap_progress = 0.75
+		run.road_z = Run.Road.z_at_distance((lap - 1) * Run.Road.LAP_METRES + 750.0)
 		daylight.sample(run)
 		var late: Color = daylight.sky_paint.get_shader_parameter("horizon")
-		_check(not early.is_equal_approx(late), "La couleur de l’horizon évolue pendant le tour %d" % lap)
+		_check(early.is_equal_approx(late) and early_direction.is_equal_approx(daylight.sun.basis.z),
+			"La lumière garde son heure à temps fixe pendant le tour %d" % lap)
+		run.time += 24.0
+		daylight.sample(run)
+		var later: Color = daylight.sky_paint.get_shader_parameter("horizon")
+		_check(not early.is_equal_approx(later) and not early_direction.is_equal_approx(daylight.sun.basis.z),
+			"Le ciel et le soleil progressent avec le temps au même endroit du tour %d" % lap)
 
+		run.road_z = Run.Road.z_for_lap(lap + 1)
 		run.lap_progress = 1.0
 		daylight.sample(run)
 		var horizon: Color = daylight.sky_paint.get_shader_parameter("horizon")
@@ -81,19 +92,60 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		_check(ambient.is_equal_approx(environment.ambient_light_color) and fog_color.is_equal_approx(environment.fog_light_color)
 			and is_equal_approx(density, environment.fog_density), "Le voile et l’ambiance se raccordent à la borne du tour %d" % run.lap)
 
+func _test_light_clock(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	run.start(27)
+	for sample: Array in [[0.0, "Matin"], [47.99, "Matin"], [48.01, "Journée"], [149.99, "Journée"],
+			[150.01, "Fin de journée"], [179.99, "Fin de journée"], [180.01, "Nuit"], [239.99, "Nuit"], [240.01, "Matin"]]:
+		run.time = sample[0]
+		_check(run.period == sample[1] and is_equal_approx(run.lighting_phase(),
+			fposmod(run.time, Run.LIGHT_CYCLE_SECONDS) * Run.LIGHT_PHASES / Run.LIGHT_CYCLE_SECONDS),
+			"L’horloge progresse linéairement, avec 180 secondes de jour et 60 de nuit, à %.2f s" % run.time)
+	run.time = 179.99
+	run.target_speed = 0.0
+	run.speed = 0.0
+	var start_z := run.road_z
+	run.step(0.05, 0.0, false)
+	_check(is_equal_approx(run.road_z, start_z) and run.lap == 1 and run.period == "Nuit",
+		"La nuit tombe même lorsque le bus reste arrêté")
+
+	var daylight := stage.daylight
+	run.time = 204.0
+	daylight.sample(run)
+	var moon_direction: Vector3 = daylight.sky_paint.get_shader_parameter("moon_direction")
+	_check(daylight.night > 0.95 and daylight.storm == 0.0 and daylight.cloud_shadows.visible
+		and daylight.sky_paint.get_shader_parameter("show_clouds") and moon_direction.dot(daylight.sun.basis.z) > 0.99,
+		"La lune projette des ombres de nuages pendant une nuit ordinaire")
+	daylight.sample(run, true)
+	_check(daylight.cloud_shadows.visible and daylight.sky_paint.get_shader_parameter("cloud_time") == 0.0,
+		"Les animations réduites figent les nuages sans perdre le clair-obscur lunaire")
+	run.time = Run.LIGHT_CYCLE_SECONDS - 0.0001
+	daylight.sample(run)
+	var horizon: Color = daylight.sky_paint.get_shader_parameter("horizon")
+	var direction := daylight.sun.basis.z
+	var intensity := daylight.sun.light_energy
+	var night := daylight.night
+	run.time = Run.LIGHT_CYCLE_SECONDS
+	daylight.sample(run)
+	_check(run.lighting_cycle() == 1 and is_zero_approx(run.lighting_phase())
+		and horizon.is_equal_approx(daylight.sky_paint.get_shader_parameter("horizon"))
+		and direction.distance_to(daylight.sun.basis.z) < 0.0001
+		and is_equal_approx(intensity, daylight.sun.light_energy) and is_equal_approx(night, daylight.night),
+		"Le cycle se raccorde sans saut lumineux à l’aube suivante")
+
+
 func _test_weather(stage: Stage, run: Run) -> void:
 	var daylight := stage.daylight
+	run.start(27)
 	var wet_cycles := 0
-	var wet_lap := 0
-	var wet_progress := 0.0
-	var dry_lap := 0
+	var wet_time := -1.0
+	var dry_time := -1.0
 	var saw_fade := false
 	for cycle in 96:
 		var raining := false
 		var saw_storm := false
 		for step in 32:
-			run.lap = cycle * 4 + 1 + floori(step / 8.0)
-			run.lap_progress = (step % 8) / 8.0
+			run.time = (cycle + step / 32.0) * Run.LIGHT_CYCLE_SECONDS
 			daylight.sample(run)
 			if daylight.storm > 0.0 and not raining:
 				_check(not saw_storm, "Un seul orage pendant le cycle %d" % cycle)
@@ -101,23 +153,19 @@ func _test_weather(stage: Stage, run: Run) -> void:
 			raining = daylight.storm > 0.0
 			if raining and daylight.storm < 1.0:
 				saw_fade = true
-			if daylight.storm > 0.9 and wet_lap == 0:
-				wet_lap = run.lap
-				wet_progress = run.lap_progress
+			if daylight.storm > 0.9 and wet_time < 0.0:
+				wet_time = run.time
 		if saw_storm:
 			wet_cycles += 1
 		else:
-			dry_lap = cycle * 4 + 1
-	_check(wet_cycles > 5 and wet_cycles < 30 and saw_fade and wet_lap > 0 and dry_lap > 0,
+			dry_time = cycle * Run.LIGHT_CYCLE_SECONDS
+	_check(wet_cycles > 5 and wet_cycles < 30 and saw_fade and wet_time >= 0.0 and dry_time >= 0.0,
 		"Une minorité des 96 cycles de la graine fixe comporte un orage progressif (%d)" % wet_cycles)
-	if wet_lap == 0 or dry_lap == 0:
+	if wet_time < 0.0 or dry_time < 0.0:
 		return
 
-	run.lap = wet_lap
-	run.lap_progress = wet_progress
-	var forest_route: Array[String] = []
-	forest_route.resize(wet_lap + 1)
-	forest_route.fill("forest")
+	run.time = wet_time
+	var forest_route := ["forest", "forest", "forest"]
 	run.set_route(forest_route)
 	stage.render_run(run)
 	var wet_density := daylight.environment.fog_density
@@ -125,12 +173,21 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	_check(not daylight.cloud_shadows.visible, "Le ciel couvert supprime les trouées en plein orage")
 	var strike := Vector2.ZERO
 	for frame in 1800:
-		run.time = frame / 60.0
+		run.time = wet_time + frame / 60.0
 		daylight.sample(run)
 		strike = Vector2(daylight.sky_paint.get_shader_parameter("flash"), daylight.sky_paint.get_shader_parameter("bolt"))
 		if strike.x > 0.0 and strike.y > 0.0:
 			break
 	_check(strike.x > 0.0 and strike.y > 0.0, "Un éclair et sa lueur apparaissent pendant l’orage")
+	var strike_time := run.time
+	var strike_storm := daylight.storm
+	run.lap += 1
+	run.lap_progress = 0.5
+	daylight.sample(run)
+	_check(is_equal_approx(daylight.storm, strike_storm)
+		and is_equal_approx(daylight.sky_paint.get_shader_parameter("flash"), strike.x)
+		and is_equal_approx(daylight.sky_paint.get_shader_parameter("bolt"), strike.y),
+		"Le même orage et le même éclair persistent à une heure donnée après la borne")
 	stage.reduced_motion = true
 	stage.render_run(run)
 	_check(stage.rain.visible and daylight.sky_paint.get_shader_parameter("flash") == 0.0
@@ -139,20 +196,19 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	stage.reduced_motion = false
 	stage.render_run(run)
 
-	run.lap = dry_lap
+	run.time = dry_time
 	stage.render_run(run)
 	_check(not stage.rain.visible and daylight.sky_paint.get_shader_parameter("flash") == 0.0
 		and daylight.sky_paint.get_shader_parameter("bolt") == 0.0, "Le temps clair enlève la pluie et l’éclair")
 	run.time += 1.0
 	daylight.sample(run)
 	_check(daylight.sky_paint.get_shader_parameter("cloud_time") == run.time, "Les nuages se déplacent aussi par temps clair")
-	run.time -= 1.0
-	run.lap = wet_lap
+	run.time = strike_time
 	var other := Run.new()
 	for seed_value in 24:
 		other.start(seed_value)
-		other.lap = wet_lap
-		other.lap_progress = wet_progress
+		other.lap = run.lap
+		other.lap_progress = run.lap_progress
 		other.time = run.time
 		other.set_route(forest_route)
 		stage.render_run(other)
@@ -196,6 +252,7 @@ func _test_snowstorm(stage: Stage) -> void:
 		run.start(seed_value)
 		run.lap = Run.SNOWPLOW_BOSS_LAP
 		run.lap_progress = 0.45
+		run.time = 144.0
 		daylight.sample(run)
 		if daylight.storm > 0.5:
 			break
@@ -214,8 +271,8 @@ func _test_snowstorm(stage: Stage) -> void:
 	_check(daylight.snowstorm == 1.0 and daylight.storm == 0.0 and stage.snowfall.visible and not stage.rain.visible,
 		"La tempête de neige remplace la pluie pendant tout le combat.")
 	_check(environment.fog_depth_begin < 40.0 and environment.fog_density > 0.5
-		and daylight.sky_paint.get_shader_parameter("flash") == 0.0,
-		"Le voile de neige se rapproche sous un ciel sans éclairs.")
+		and daylight.sky_paint.get_shader_parameter("flash") == 0.0 and not daylight.cloud_shadows.visible,
+		"Le voile de neige se rapproche sous un ciel sans éclairs ni trouées.")
 	var field := stage.snowfall.multimesh
 	var full_density := field.visible_instance_count
 	var clock: float = stage.snowfall._paint.get_shader_parameter("weather_clock")
@@ -275,10 +332,11 @@ func _test_spider_night(stage: Stage) -> void:
 		run.start(seed_value)
 		run.lap = Run.SPIDER_BOSS_LAP
 		run.lap_progress = 0.25
+		run.time = 144.0
 		daylight.sample(run)
 		if daylight.storm > 0.4:
 			break
-	var regular_period: String = Run.PERIODS[(run.lap - 1) % Run.PERIODS.size()]
+	var regular_period := run.period
 	var regular_night := daylight.night
 	var regular_storm := daylight.storm
 	_check(regular_storm > 0.4, "Le cycle ordinaire du tour de l’araignée peut être orageux.")
@@ -368,8 +426,7 @@ func _test_contact_shadow() -> void:
 	_check(body.albedo_color.a < 0.99 and body.transparency == day_material,
 		"La fin de propulsion fait clignoter le bus avec le matériau déjà dessiné")
 	run.rocket_grace = 0.0
-	run.lap = 4
-	run.lap_progress = 0.3
+	run.time = 204.0
 	road.render_run(run)
 	_check(lamp.is_visible_in_tree() and lamp.light_energy > 0.0 and body.transparency == day_material,
 		"Le passage à la nuit allume le même phare")
@@ -1099,6 +1156,7 @@ func _test() -> void:
 	var stage := Stage.new()
 	root.add_child(stage)
 	_test_daylight(stage, run)
+	_test_light_clock(stage)
 	_test_weather(stage, run)
 	_test_snow_banks()
 	_test_snowstorm(stage)

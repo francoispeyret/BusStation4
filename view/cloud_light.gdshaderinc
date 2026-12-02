@@ -1,4 +1,6 @@
-global uniform vec4 cloud_light_sun;
+// Direction du soleil ou de la lune et intensité de la projection.
+global uniform vec4 cloud_light_source;
+// Dérive en mètres, couverture moyenne et part de clarté lunaire.
 global uniform vec4 cloud_light_weather;
 global uniform float course_paint_scroll;
 uniform sampler2D cloud_noise : hint_default_black, filter_linear_mipmap, repeat_enable;

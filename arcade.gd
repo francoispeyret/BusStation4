@@ -374,8 +374,9 @@ func _physics_process(delta: float) -> void:
 			run.time += delta
 			run.road_z += 15.0 * delta / sqrt(1.0 + pow(Run.road_slope(run.road_z), 2))
 			run.world_heading = atan(Run.road_slope(run.road_z))
-			run.lap = 1 + floori(run.time / 12)
-			run.lap_progress = fmod(run.time / 12, 1.0)
+			var progress := Run.Road.progress_at(run.road_z)
+			run.lap = 1 + floori(progress)
+			run.lap_progress = fmod(progress, 1.0)
 		if moving or _garage_reveal:
 			$Road.render_run(run, true)
 	if screen != Screen.DRIVING:
