@@ -14,6 +14,7 @@ const LANE_COLOR := Color("#ffe7b8")
 const BRIDGE_EDGE := 6.70 + Road.LANE_WIDTH
 const BRIDGE_UNDERSIDE := -0.62
 const BRIDGE_DECK := Color("#a6afb1")
+const SHORE_WAVE_WIDTHS := {"mesa": 2.8, "desert": 2.5, "beach": 5.5}
 const RAILS := [[5.46, 6.65, 0.045, "#b5baae"], [6.20, 6.48, 0.08, "#92a7a3"],
 	[6.24, 6.44, 0.64, "#809a99"], [6.20, 6.48, 1.30, "#b9cbbe"]]
 
@@ -150,6 +151,7 @@ func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, biome: String
 	var center := _terrain_coordinates((a + b + c) / 3.0, start, run)
 	var normal := (c - a).cross(b - a).normalized()
 	var wet := biome == "bridge"
+	var shore := Vector3.ZERO
 	if biome in Terrain.SHORE_BIOMES:
 		var da := _water_depth(a, start, biome)
 		var db := _water_depth(b, start, biome)
@@ -166,8 +168,10 @@ func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, biome: String
 			else:
 				_split_shore(a, b, c, Vector3(da, db, dc), center, biome, normal, fleck)
 			return
+		if wet:
+			shore = Vector3(_shore_distance(a, biome), _shore_distance(b, biome), _shore_distance(c, biome))
 	var color := Terrain.surface(biome, center.x, center.y, normal, fleck, wet)
-	_ground_triangle(a, b, c, normal, color, biome, center.x)
+	_ground_triangle(a, b, c, normal, color, biome, center.x, shore)
 
 func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
 		center: Vector2, biome: String, normal: Vector3, fleck: float) -> void:
@@ -176,19 +180,31 @@ func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
 	var wet := depths.x > 0.0
 	var inner := Terrain.surface(biome, center.x, center.y, normal, fleck, wet)
 	var outer := Terrain.surface(biome, center.x, center.y, normal, fleck, not wet)
-	_ground_triangle(a, ab, ac, normal, inner, biome, center.x)
-	_ground_triangle(ab, b, c, normal, outer, biome, center.x)
-	_ground_triangle(ab, c, ac, normal, outer, biome, center.x)
+	# Les intersections découpées portent la distance zéro, sur le contour visible.
+	var inner_shore := Vector3.ZERO
+	var outer_shore := Vector3.ZERO
+	if wet:
+		inner_shore.x = _shore_distance(a, biome)
+	else:
+		outer_shore.y = _shore_distance(b, biome)
+		outer_shore.z = _shore_distance(c, biome)
+	_ground_triangle(a, ab, ac, normal, inner, biome, center.x, inner_shore)
+	_ground_triangle(ab, b, c, normal, outer, biome, center.x, outer_shore)
+	_ground_triangle(ab, c, ac, normal, outer, biome, center.x, Vector3(0.0, outer_shore.z, 0.0))
 
 func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color,
-		biome: String, center_offset: float) -> void:
+		biome: String, center_offset: float, shore: Vector3) -> void:
 	_surface.set_uv(Vector2.ZERO)
 	if color.a < 0.4:
 		_surface.set_normal(Vector3.UP)
 		_surface.set_uv2(Vector2.ZERO)
 		_surface.set_color(color)
 		var start := _index * CHUNK
-		for point: Vector3 in [a, b, c]:
+		var wave_width: float = SHORE_WAVE_WIDTHS.get(biome, 0.0)
+		var points := [a, b, c]
+		for i in 3:
+			var point: Vector3 = points[i]
+			_surface.set_uv(Vector2(shore[i], wave_width))
 			point.y = _grid.water_height(biome, start - point.z)
 			_surface.add_vertex(point)
 		return
@@ -216,6 +232,10 @@ static func _terrain_coordinates(point: Vector3, start: int, run) -> Vector2:
 
 func _water_depth(point: Vector3, start: int, biome: String) -> float:
 	return _grid.water_height(biome, start - point.z) - point.y
+
+func _shore_distance(point: Vector3, biome: String) -> float:
+	var coords := _terrain_coordinates(point, _index * CHUNK, _course)
+	return maxf(0.0, Terrain.shore_distance(biome, coords.x, coords.y))
 
 func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var z := (from + to) * 0.5
