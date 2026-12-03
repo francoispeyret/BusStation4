@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode world_vertex_coords, cull_disabled, specular_disabled;
 #include "res://view/coach_shadow.gdshaderinc"
 #include "res://view/oil_brush.gdshaderinc"
+#include "res://view/biomes/wind_waker_water.gdshaderinc"
 
 // La projection et les passes d'ombres doivent utiliser la même caméra de jeu.
 uniform float curvature = 0.00095;
@@ -43,14 +44,6 @@ vec3 painted_surface(vec3 base, vec3 point, float surface) {
 	vec2 fibers = vec2(point.x + 0.52 * point.y, point.z + 0.51 * point.y - 0.26 * point.x);
 	vec2 grain = fibers * vec2(7.5, 10.5);
 	float tooth = (pigment_noise(grain) - 0.5) * pigment_coverage(grain);
-	if (surface < 0.4) {
-		// Les rehauts s'étirent en travers de l'eau et se rompent comme au pinceau sec.
-		vec2 stroke = point.xz * vec2(0.23, 3.1) + vec2(-0.12, 0.20) * scenery_wind_time;
-		float glint = smoothstep(0.70, 0.90, pigment_noise(stroke)) * pigment_coverage(stroke);
-		vec2 bands = point.xz * vec2(0.065, 0.71);
-		float ripple = (pigment_noise(bands) - 0.5) * pigment_coverage(bands);
-		return base * (1.0 + 0.24 * ripple + 0.08 * tooth) + glint * vec3(0.20, 0.29, 0.27);
-	}
 	vec2 washes = fibers * vec2(0.16, 0.46);
 	float brush = (pigment_noise(washes) - 0.5) * pigment_coverage(washes);
 	float spread = surface < 0.8 ? 0.25 : 0.09;
@@ -80,7 +73,10 @@ void fragment() {
 	vec3 paint = COLOR.rgb;
 	if (!luminous) {
 		// Alpha code le type de pigment sur le maillage opaque.
-		if (abs(COLOR.a - 0.72) < 0.04) {
+		if (COLOR.a < 0.4) {
+			vec3 view_direction = normalize(CAMERA_POSITION_WORLD - world_position);
+			paint = wind_waker_water(paint, pigment_position.xz, UV, scenery_wind_time, view_direction, OUTPUT_IS_SRGB);
+		} else if (abs(COLOR.a - 0.72) < 0.04) {
 			paint = painted_oil(paint, UV2);
 			if (UV.y > 10.5 && UV.y < 12.5) {
 				// Prolonger la teinte de la chaussée sous l'accotement peint.

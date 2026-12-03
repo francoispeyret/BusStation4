@@ -48,6 +48,7 @@ const PALETTES := [
 ]
 var sun := DirectionalLight3D.new()
 var sky_paint := ShaderMaterial.new()
+var water_paint: ShaderMaterial
 var cloud_shadows := CloudShadows.new()
 var night := 0.0
 var storm := 0.0
@@ -93,7 +94,7 @@ func _ready() -> void:
 	add_child(cloud_shadows)
 
 func align_ground_horizon(camera: Camera3D) -> void:
-	sky_paint.set_shader_parameter("ground_horizon", Terrain.ground_horizon(camera))
+	_set_reflected_sky_parameter(&"ground_horizon", Terrain.ground_horizon(camera))
 
 func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var phase := run.lighting_phase()
@@ -137,7 +138,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var sun_direction := _direction(sun_height, sun_azimuth)
 	sky_paint.set_shader_parameter("sun_direction", sun_direction)
 	sky_paint.set_shader_parameter("moon_direction", _direction(moon_height, moon_azimuth))
-	sky_paint.set_shader_parameter("night", night)
+	_set_reflected_sky_parameter(&"night", night)
 	var current := ATMOSPHERES[run.biome_for_lap(run.lap)]
 	var previous := current
 	var following := current
@@ -164,8 +165,8 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var horizon_weight := lerpf(0.83, 0.47, evening)
 	var horizon: Color = a[0].lerp(b[0], t).lerp(local_horizon, horizon_weight * daylight).lerp(Color("#293653"), alien_shadow)
 	var zenith: Color = a[1].lerp(b[1], t).lerp(local_zenith, 0.79 * daylight).lerp(Color("#0b142e"), alien_shadow)
-	sky_paint.set_shader_parameter("horizon", horizon)
-	sky_paint.set_shader_parameter("zenith", zenith)
+	_set_reflected_sky_parameter(&"horizon", horizon)
+	_set_reflected_sky_parameter(&"zenith", zenith)
 	sky_paint.set_shader_parameter("cloud_shadow", local_cloud_shadow)
 	sky_paint.set_shader_parameter("cloud_light", local_cloud_light)
 	sky_paint.set_shader_parameter("cloud_cover", cloud_cover)
@@ -208,9 +209,14 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
 	cloud_shadows.visible = cloud_light > 0.001
 
+func _set_reflected_sky_parameter(parameter: StringName, value: Variant) -> void:
+	sky_paint.set_shader_parameter(parameter, value)
+	if water_paint:
+		water_paint.set_shader_parameter(parameter, value)
+
 func _sample_panoramas(phase: float, visibility: float) -> void:
 	if visibility <= 0.0:
-		sky_paint.set_shader_parameter("panorama_weights", Vector4.ZERO)
+		_set_reflected_sky_parameter(&"panorama_weights", Vector4.ZERO)
 		return
 
 	var snow := smoothstep(0.06, 0.94, snowstorm)
@@ -223,7 +229,7 @@ func _sample_panoramas(phase: float, visibility: float) -> void:
 		_bind_panorama(3, SkyProfile.SNOWSTORM, 0)
 	var transition := _bind_period_panoramas(phase) if clear > 0.0 else 0.0
 	var weights := Vector4(clear * (1.0 - transition), clear * transition, rain, snow)
-	sky_paint.set_shader_parameter("panorama_weights", weights * visibility)
+	_set_reflected_sky_parameter(&"panorama_weights", weights * visibility)
 
 func _bind_period_panoramas(phase: float) -> float:
 	var seconds := phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES
@@ -248,10 +254,10 @@ func _bind_panorama(layer: int, profile: int, cycle: int) -> void:
 		return
 	_panorama_keys[layer] = key
 	var panorama := _choose_panorama(SKY_PANORAMAS[profile], _course_seed, profile, cycle)
-	sky_paint.set_shader_parameter(SKY_SAMPLERS[layer], panorama)
+	_set_reflected_sky_parameter(SKY_SAMPLERS[layer], panorama)
 	var yaw := float(hash([_course_seed, profile, cycle]) % 1001) / 1000.0
 	_panorama_yaws[layer] = lerpf(-0.15, 0.15, yaw)
-	sky_paint.set_shader_parameter("panorama_yaws", _panorama_yaws)
+	_set_reflected_sky_parameter(&"panorama_yaws", _panorama_yaws)
 
 static func _choose_panorama(variants: Array, seed: int, profile: int, cycle: int) -> Texture2D:
 	# Un ordre mélangé par course donne une variante stable, sans répétition sur deux cycles de suite.

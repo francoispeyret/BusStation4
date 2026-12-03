@@ -2,7 +2,9 @@
 
 [ext_resource type="Shader" path="res://view/biomes/course_paint.gdshader" id="1"]
 [ext_resource type="Texture2D" path="res://view/biomes/oil_strokes.png" id="2"]
+[ext_resource type="Texture2D" path="res://view/biomes/wind_waker_pattern.png" id="3"]
 
 [resource]
 shader = ExtResource("1")
 shader_parameter/oil_brush = ExtResource("2")
+shader_parameter/water_pattern = ExtResource("3")
