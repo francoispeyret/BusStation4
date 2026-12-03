@@ -19,7 +19,7 @@ const PIGMENTS := {
 const VERGE := {"hills":Color("#a7aa72"), "village":Color("#cbb89c"), "forest":Color("#89936c"), "mesa":Color("#d8a47f"),
 	"desert":Color("#e3bf8e"), "beach":Color("#ddbb91"), "bridge":Color("#a7b9b8"), "city":Color("#b9b3b8"), "snow":Color("#dbe7e9")}
 const SHOULDER := {"village":6.0, "bridge":4.33, "city":6.90, "snow":1.16}
-const SOFT_SHOULDERS := ["hills", "snow", "desert"]
+const SOFT_SHOULDERS := ["hills", "snow", "desert", "beach"]
 const ASPHALT := {"bridge":Color("#566775"), "city":Color("#4f4e62"), "snow":Color("#576475")}
 const SKYLINE := ["hills", "village", "forest", "snow"]
 const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
