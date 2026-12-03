@@ -2,6 +2,7 @@ extends RefCounted
 ## Les placements et le rendu échantillonnent les mêmes triangles, dans le
 ## repère de la section. La courbure de caméra s'applique ensuite au shader.
 
+const City := preload("res://view/biomes/city_layout.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Road := preload("res://arcade/road.gd")
 const STEP := 4
@@ -15,12 +16,16 @@ static var _jitter := PackedFloat64Array()
 
 var start: int
 var run
+var city_crossing: bool
+var city_plaza: int
 var _rows: Dictionary[float, PackedVector3Array] = {}
 var _cuts: Dictionary[int, float] = {}
 
 func _init(course, section_start: int) -> void:
 	run = course
 	start = section_start
+	city_crossing = City.has_crossing(start, run)
+	city_plaza = City.plaza_side(start, run)
 	if not bands.is_empty():
 		return
 	for i in range(OUTER_BANDS.size() - 1, -1, -1):
@@ -143,7 +148,27 @@ func _height_in_row(point: Vector2, band: int, from: float, to: float) -> float:
 	return INF
 
 func _paving_height(x: float, z: float, biome: String) -> float:
-	var lateral := absf(x - center_at(z))
+	var center := center_at(z)
+	var lateral := absf(x - center)
+	if biome == "city":
+		var local := z - start
+		var wide := City.widening(run)
+		if city_crossing and local >= City.CROSS_FROM and local <= City.CROSS_TO and absf(x) <= City.EDGE + wide:
+			return 0.0
+		if lateral <= run.drivable_half_width:
+			return 0.0
+		if lateral <= run.drivable_half_width + City.BOULEVARD_SIDEWALK:
+			return City.SIDEWALK_TOP
+		if city_plaza == signf(x - center) and local >= City.PLAZA_FROM and local <= City.PLAZA_TO \
+				and lateral <= run.drivable_half_width + City.PLAZA_FAR:
+			return City.SIDEWALK_TOP
+		for street: float in City.AVENUES:
+			var distance := absf(absf(x) - street - wide)
+			if distance <= City.AVENUE_HALF_WIDTH:
+				return 0.0
+			if distance <= City.AVENUE_HALF_WIDTH + City.SIDEWALK_WIDTH:
+				return City.SIDEWALK_TOP
+		return -INF
 	if lateral <= run.road_half_width:
 		return 0.0
 	if biome in Terrain.SOFT_SHOULDERS:

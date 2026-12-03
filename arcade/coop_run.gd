@@ -132,7 +132,8 @@ func _share_boss_phase(driver: Run, partner: Run, previous_boss: Run.BossEncount
 		"boss_outro":
 			if partner.phase != "boss_outro":
 				partner._enter_boss_outro()
-				partner.sequence += 1
+				if driver.boss.id != "nyc_taxi":
+					partner.sequence += 1
 		_:
 			if previous_boss != null and driver.boss == null and partner.phase == "boss_outro":
 				partner._finish_boss_outro(previous_boss)

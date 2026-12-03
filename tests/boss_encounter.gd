@@ -1,6 +1,8 @@
 extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
+const RoadView := preload("res://view/road_view.gd")
+const Section := preload("res://view/biomes/road_section.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const BOSS_LAP := Run.TAXI_BOSS_LAP
 const FRAME := 1.0 / 60.0
@@ -11,6 +13,7 @@ var _failed := false
 
 
 func _initialize() -> void:
+	await process_frame
 	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
 	_test_scheduled_arrival()
 	_test_road_and_victory()
@@ -141,6 +144,9 @@ func _test_road_and_victory() -> void:
 		"Un deuxième vélo lancé pendant la protection ne fait aucun dégât.")
 
 	var crossing_lap := 0
+	var scene := RoadView.new()
+	root.add_child(scene)
+	scene.set_detail(0)
 	for strike in range(2, 11):
 		_drive_for(_run.boss.invulnerability + FRAME, 1.0)
 		_run.objects.clear()
@@ -149,6 +155,7 @@ func _test_road_and_victory() -> void:
 			crossing_lap = _run.lap + 1
 			_run.road_z = Run.Road.z_for_lap(crossing_lap) - 25.0
 			_run.speed = 62.0
+			scene.render_run(_run)
 		_place_marker()
 		_drive_for(0.74, 0.0)
 		_check(_run.boss.health == 10 - strike, "L'impact %d retire un point de vie." % strike)
@@ -156,7 +163,22 @@ func _test_road_and_victory() -> void:
 		"Le dixième impact termine le combat et retire les projectiles.")
 	_check(_run.phase == "boss_outro" and not _run.finished and _run.objects.is_empty()
 		and _run.biome_for_lap(_run.lap + 1) == "city", "La caméra reste dans la ville pour filmer le crash.")
-	var outro_boss := _run.boss
+	var outro_boss := _run.boss as Taxi
+	var lot := outro_boss.crash_lot
+	var chunk_index := floori(float(lot.section_start) / Section.CHUNK)
+	var section: Section = scene._chunks.get(chunk_index)
+	var loft: MultiMeshInstance3D
+	if section:
+		loft = section.population._crash_lofts.get(lot.row)
+	_check(loft != null and loft.visible, "La parcelle visée contient déjà l'immeuble intact avant la finale.")
+	scene.render_run(_run)
+	_check(section != null and scene._chunks.get(chunk_index) == section and loft != null and not loft.visible,
+		"La finale prend en charge ce seul immeuble sans reconstruire le tronçon.")
+	var start_pose := outro_boss.outro_taxi_pose(0.0)
+	var contact := outro_boss.outro_taxi_pose(Taxi.CRASH_AT)
+	_check(is_equal_approx(start_pose.z, outro_boss.crash_start_z) and contact.z > start_pose.z \
+		and absf(lot.face_x - contact.x) < absf(lot.face_x - start_pose.x),
+		"Le taxi poursuit sa trajectoire du combat vers la façade choisie.")
 	var score := _run.score
 	var outro_road_z := _run.road_z
 	_run.end_run()
@@ -172,6 +194,9 @@ func _test_road_and_victory() -> void:
 		and outro_boss.exit_progress == 1.0 and outro_boss.crash_progress == 1.0,
 		"La conduite reprend seulement après la fin de l'effondrement.")
 	_check(_run.boss_for_scenery() == outro_boss, "Les débris restent visibles à la reprise de la conduite.")
+	scene.render_run(_run)
+	_check(section != null and scene._chunks.get(chunk_index) == section and loft != null and not loft.visible,
+		"La reprise conserve le tronçon du crash et l'immeuble reste au sol.")
 	_check(_events.count("boss_explosion") == 3 and _events.count("boss_outro_finished") == 1
 		and _run.score > score and _run.road_z - outro_road_z <= 23.0 and _run.health == 3.0,
 		"La fin du combat préserve la partie et comptabilise la borne franchie.")
@@ -187,6 +212,9 @@ func _test_road_and_victory() -> void:
 	_run.road_z = outro_boss.scenery_end_z
 	_drive_for(FRAME, 0.0)
 	_check(_run.boss_for_scenery() == null, "Les débris sont libérés une fois le crash dépassé.")
+	scene.render_run(_run)
+	_check(not scene._chunks.has(chunk_index), "Le tronçon est hors du décor quand les débris sont libérés.")
+	scene.free()
 	_check_shield_loot(true)
 	_run.start(41)
 	_check(_run.boss == null and not _run.shield_active, "Une nouvelle partie réinitialise le combat et les protections.")

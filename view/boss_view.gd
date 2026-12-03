@@ -131,7 +131,6 @@ func _remove_unseen(nodes: Dictionary[int, Node3D], seen: Dictionary) -> void:
 class TaxiActor extends BossActor:
 	const TAXI_SCALE := Vector3(6.887, 3.15, 1.9)
 	const SHIELD_SCALE := Vector3(8.4, 5.0, 2.5)
-	const TOWER_OFFSET := 17.5
 	const GAS_INTERVAL := 0.18
 	const GAS_LIFETIME := 0.64
 	const HIT_INTERVAL := 0.060
@@ -275,38 +274,62 @@ class TaxiActor extends BossActor:
 		_tire_marks.multimesh.set_instance_transform(index, Transform3D(basis, 0.5 * (start + end)))
 		_tire_marks.multimesh.set_instance_color(index, Color(0.08, 0.07, 0.09, strength * 0.54))
 
-	func _render_crash(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
+	func _render_crash(run, boss: Taxi, camera: Camera3D, reduced_motion: bool) -> void:
 		if not _crash:
 			_crash = CrashSet.new()
 			add_child(_crash)
 		_shield.hide()
 		_warning.hide()
-		_skid.multimesh.visible_instance_count = 0
-		_tire_marks.multimesh.visible_instance_count = 0
-		var side: float = boss.crash_side
-		var elapsed: float = boss.exit_progress * boss.outro_seconds
-		var impact_age := -1.0
-		if elapsed >= Taxi.CRASH_AT:
-			impact_age = maxf(boss.crash_progress * Taxi.COLLAPSE_SECONDS, run.time - boss.defeated_at - Taxi.CRASH_AT)
-		var z: float = boss.crash_z - run.road_z
-		var tower_pose := road_pose(run.road_z, side * TOWER_OFFSET / Road.LANE_WIDTH, z, 0.0, camera)
-		tower_pose.basis = Basis(Vector3.UP, -atan(Road.road_slope(boss.crash_z)))
-		_crash.render_set(tower_pose, impact_age, side, reduced_motion)
-		_taxi.visible = impact_age < 0.13
+		var scene_elapsed := boss.exit_progress * boss.outro_seconds
+		var elapsed := maxf(scene_elapsed, run.time - boss.defeated_at) if boss.exit_progress == 1.0 else scene_elapsed
+		var impact_age := elapsed - Taxi.CRASH_AT
+		var side := float(boss.crash_side)
+		var tower_pose := boss.crash_lot.pose_at(run.road_z)
+		_crash.render_set(tower_pose, impact_age, side, reduced_motion, camera)
+		_render_outro_skid(run, boss, camera, elapsed, reduced_motion)
+		_taxi.visible = impact_age < 0.20
 		_gas.visible = _taxi.visible
-		if not _taxi.visible:
-			return
-		var rush := clampf(elapsed / Taxi.CRASH_AT, 0.0, 1.0)
-		var turn := smoothstep(0.11, 0.95, rush)
-		var side_offset := side * 8.5 * pow(maxf(0.0, (rush - 0.11) / 0.89), 1.45)
-		var taxi_z := lerpf(boss.crash_start_z, boss.crash_z + 1.15, rush * (0.38 + 0.62 * rush))
-		var lift := 0.22 * turn if reduced_motion else 1.35 * pow(turn, 3.0)
-		var pose := road_pose(run.road_z, side_offset / Road.LANE_WIDTH, taxi_z - run.road_z, lift, camera)
-		var tip := smoothstep(0.0, 0.13, maxf(0.0, impact_age))
-		pose.basis *= Basis.from_euler(Vector3(-0.12 * turn + 0.29 * tip, -side * (1.14 * turn + 0.10 * tip),
-			side * (0.11 * turn + 0.31 * tip) * (0.45 if reduced_motion else 1.0)))
-		_set_taxi_pose(pose)
-		_render_gas(run.time, run.time - boss.last_hit_at, elapsed < Taxi.CRASH_AT)
+		if _taxi.visible:
+			_set_taxi_pose(_outro_pose(run.road_z, boss, elapsed, camera, reduced_motion))
+			_render_gas(run.time, run.time - boss.last_hit_at, impact_age < 0.0)
+
+	static func _outro_pose(road_z: float, boss: Taxi, elapsed: float, camera: Camera3D, reduced_motion: bool) -> Transform3D:
+		var path := boss.outro_taxi_pose(elapsed)
+		var origin := Vector3(path.x, 0.0, road_z - path.z)
+		var drift := smoothstep(0.18, Taxi.CRASH_AT, elapsed)
+		var impact := smoothstep(0.0, 0.20, elapsed - Taxi.CRASH_AT)
+		origin.y = Biomes.ground_bend(origin, camera) + (0.25 if reduced_motion else 0.62) * drift
+		var bank := (0.08 * drift + 0.17 * impact) * (0.36 if reduced_motion else 1.0)
+		var basis := Basis.from_euler(Vector3(-0.06 * drift + 0.14 * impact, -path.y, boss.crash_side * bank))
+		return Transform3D(basis, origin)
+
+	func _render_outro_skid(run, boss: Taxi, camera: Camera3D, elapsed: float, reduced_motion: bool) -> void:
+		var marks := 0
+		var puffs := 0
+		for i in SKID_SAMPLES:
+			var age := float(i) * SKID_INTERVAL
+			var time := elapsed - age
+			if time < 0.15 or time >= Taxi.CRASH_AT:
+				continue
+			var strength := smoothstep(0.15, 0.65, time) * (1.0 - smoothstep(0.10, SKID_SECONDS, age))
+			var pose := _outro_pose(run.road_z, boss, time, camera, reduced_motion)
+			var previous := _outro_pose(run.road_z, boss, time - SKID_INTERVAL, camera, reduced_motion)
+			for i_wheel in REAR_WHEELS.size():
+				var wheel: Vector3 = REAR_WHEELS[i_wheel]
+				var track := pose * wheel
+				var z: float = run.road_z - track.z
+				if absf(track.x - Road.road_x(z)) > run.drivable_half_width - 0.20:
+					continue
+				_draw_tire_mark(marks, previous * wheel, track, camera, strength * 0.72)
+				marks += 1
+				if not reduced_motion:
+					track.y += 1.8 * age
+					_skid.multimesh.set_instance_transform(puffs, Transform3D(Basis.IDENTITY, track))
+					_skid.multimesh.set_instance_custom_data(puffs, Color(age / SKID_SECONDS,
+						fposmod(0.618 * (i + i_wheel + 1), 1.0), 0.42, strength * 0.62))
+					puffs += 1
+		_tire_marks.multimesh.visible_instance_count = marks
+		_skid.multimesh.visible_instance_count = puffs
 
 	func _make_gas() -> void:
 		var smoke := ShaderMaterial.new()

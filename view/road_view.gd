@@ -14,6 +14,7 @@ const BossView = preload("res://view/boss_view.gd")
 const AlienView = preload("res://view/alien_view.gd")
 const CHUNKS_AHEAD := [3, 4, 5, 7]
 const INTRO_REAR_CHUNK := -2
+const Taxi := preload("res://arcade/bosses/taxi.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 
 var _props := Props.new()
@@ -32,6 +33,7 @@ var _opening_chunks: Dictionary[int, Section] = {}
 var _visible_props := {}
 var _course_id := 0
 var _sequence := -1
+var _rendered_boss := 0
 var _first_chunk := -10000
 var _detail := 1
 var _next_section: Section
@@ -233,19 +235,28 @@ func radar_flash_origin(run: Run, lane: float, absolute_z: float) -> Vector2:
 func render_run(run, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"course_paint_scroll", run.road_z)
 	RenderingServer.global_shader_parameter_set(&"scenery_wind_time", 0.0 if _stage.reduced_motion else run.time)
-	if _course_id != run.get_instance_id() or _sequence != run.sequence:
+	var same_run: bool = _course_id == run.get_instance_id()
+	if not same_run or _sequence != run.sequence:
+		var defeated := run.defeated_boss as Taxi
+		var taxi_resume: bool = same_run and run.sequence == _sequence + 1 and run.boss == null \
+			and defeated != null and defeated.get_instance_id() == _rendered_boss
 		_course_id = run.get_instance_id()
 		_sequence = run.sequence
 		_traffic.clear()
 		_discard_next_section()
-		for index: int in _chunks:
-			_release_section(index, _chunks[index])
-		_chunks.clear()
+		for index: int in _chunks.keys():
+			var section: Section = _chunks[index]
+			# La parcelle sinistrée reste en ville le temps de la dépasser, même à une borne.
+			if taxi_resume and (index * Section.CHUNK == defeated.crash_lot.section_start or section.population.matches_route(run)):
+				continue
+			_release_section(index, section)
+			_chunks.erase(index)
 		for prop: MeshInstance3D in _visible_props.values():
 			remove_child(prop)
 			prop.queue_free()
 		_visible_props.clear()
 		_first_chunk = -10000
+	_rendered_boss = run.boss.get_instance_id() if run.boss != null else 0
 	var first := floori(run.road_z / Section.CHUNK) - 1
 	var last := first + 1 + int(CHUNKS_AHEAD[_detail])
 	if first != _first_chunk:

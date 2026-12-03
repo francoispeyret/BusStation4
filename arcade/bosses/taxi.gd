@@ -1,6 +1,8 @@
 extends "res://arcade/bosses/encounter.gd"
 ## Les tirs gardent les voies annoncées. Certaines attaques sont renforcées par le bouclier.
 
+const City := preload("res://view/biomes/city_layout.gd")
+const Lots := preload("res://view/biomes/city_lots.gd")
 const Road := preload("res://arcade/road.gd")
 const BIOME := "city"
 const BICYCLE := "boss_bicycle"
@@ -31,6 +33,8 @@ var crash_side := 1.0
 var crash_z := 0.0
 var crash_start_z := 0.0
 var crash_progress := 0.0
+var crash_lot: Lots.CrashLot
+var crash_path := PackedVector2Array()
 
 var _combat_started_at := 0.0
 var _next_attack := 0.0
@@ -87,12 +91,53 @@ func advance(run, dt: float) -> void:
 
 
 func begin_outro(run) -> void:
-	crash_start_z = run.road_z + z
-	crash_z = run.road_z + 54.0
-	scenery_end_z = crash_z + 32.0
-	var tangent_x: float = Road.road_x(run.road_z) + 54.0 * Road.road_slope(run.road_z)
-	crash_side = -1.0 if Road.road_x(crash_z) > tangent_x else 1.0
-	outro_focus = Vector3(Road.road_x(crash_z) + 15.0 * crash_side, 7.0, crash_z)
+	crash_start_z = run.road_z + run.boss_relative_z(z)
+	var tangent_x: float = Road.road_x(run.road_z) + 56.0 * Road.road_slope(run.road_z)
+	var ideal_z: float = run.road_z + 56.0
+	var preferred_side := -1 if Road.road_x(ideal_z) > tangent_x else 1
+	var best := INF
+	var first := floori(crash_start_z / City.BLOCK_LENGTH) * City.BLOCK_LENGTH
+	for start in range(first, first + 3 * City.BLOCK_LENGTH, City.BLOCK_LENGTH):
+		for lot in Lots.crash_lots(start, run):
+			if lot.z < crash_start_z + 9.0:
+				continue
+			var distance := absf(lot.z - ideal_z) + (0.0 if lot.side == preferred_side else 7.0)
+			if distance < best:
+				best = distance
+				crash_lot = lot
+	if not crash_lot:
+		# La ville est prolongée par le combat. Ce repli couvre un parcours de débogage modifié.
+		crash_lot = Lots.CrashLot.new()
+		crash_lot.z = ideal_z
+		crash_lot.side = preferred_side
+		crash_lot.section_start = floori(ideal_z / City.BLOCK_LENGTH) * City.BLOCK_LENGTH
+		crash_lot.row = -1
+		crash_lot.face_x = Road.road_x(ideal_z) + preferred_side * (run.drivable_half_width + City.BOULEVARD_SIDEWALK)
+		crash_lot.transform = Transform3D(Basis(Vector3.UP, preferred_side * PI * 0.5),
+			Vector3(crash_lot.face_x + preferred_side * 6.2, -0.07, 0.0))
+	crash_z = crash_lot.z
+	crash_side = crash_lot.side
+	scenery_end_z = crash_lot.section_start + 2.0 * City.BLOCK_LENGTH
+	var departure := Vector2(Road.road_x(crash_start_z) + lane * Road.LANE_WIDTH, crash_start_z)
+	var contact := Vector2(crash_lot.face_x - crash_side * 8.25, crash_z - 1.25)
+	var span := departure.distance_to(contact)
+	var tangent := Vector2(Road.road_slope(crash_start_z), 1.0).normalized()
+	var approach := Vector2(0.94 * crash_side, 0.34)
+	crash_path = PackedVector2Array([departure, departure + tangent * minf(12.0, span * 0.40),
+		contact - approach * minf(9.0, span * 0.36), contact])
+	outro_focus = Vector3(departure.x, 3.0, departure.y)
+
+func outro_taxi_pose(elapsed: float) -> Vector3:
+	var t := clampf(elapsed / CRASH_AT, 0.0, 1.0)
+	var a := crash_path[0].lerp(crash_path[1], t)
+	var b := crash_path[1].lerp(crash_path[2], t)
+	var c := crash_path[2].lerp(crash_path[3], t)
+	var u := a.lerp(b, t)
+	var v := b.lerp(c, t)
+	var point := u.lerp(v, t)
+	var heading := u.direction_to(v)
+	point += heading * 1.35 * smoothstep(0.0, 0.20, elapsed - CRASH_AT)
+	return Vector3(point.x, atan2(heading.x, heading.y), point.y)
 
 
 func advance_outro(run, elapsed: float) -> void:
@@ -100,6 +145,9 @@ func advance_outro(run, elapsed: float) -> void:
 	_outro_elapsed = elapsed
 	super.advance_outro(run, elapsed)
 	crash_progress = 1.0 if exit_progress == 1.0 else clampf((elapsed - CRASH_AT) / COLLAPSE_SECONDS, 0.0, 1.0)
+	var taxi := outro_taxi_pose(elapsed)
+	var tower := Vector3(crash_lot.face_x, lerpf(5.4, 2.5, crash_progress), crash_z)
+	outro_focus = Vector3(taxi.x, 3.0, taxi.z).lerp(tower, smoothstep(0.46, 1.0, elapsed / CRASH_AT))
 	if previous < SCREAM_AT and elapsed >= SCREAM_AT:
 		run._event("boss_scream")
 	if previous < CRASH_AT and elapsed >= CRASH_AT:
@@ -109,21 +157,18 @@ func advance_outro(run, elapsed: float) -> void:
 			run._event("boss_explosion")
 
 
-func replaces_scenery(kind: String, offset: float, absolute_z: float) -> bool:
-	return not active and kind.begins_with("cityTower") and offset * crash_side > 0.0 \
-		and absf(offset) < 28.0 and absf(absolute_z - crash_z) < 15.0
-
-
 func fill_road(run) -> void:
 	if run.phase != "driving":
 		return
 	while _next_mark - run.road_z < OBJECTS_AHEAD:
 		var mark_lane: float = MARK_LANES[_wave % MARK_LANES.size()]
 		var mark_z: float = _next_mark - run.road_z
-		# Les passages piétons occupent les mètres 28 à 32 de chaque section de ville.
-		var paint_offset := fposmod(_next_mark, 72.0)
-		if paint_offset >= 24.0 and paint_offset <= 35.0:
-			mark_z += 37.0 - paint_offset
+		var block := floori(_next_mark / City.BLOCK_LENGTH) * City.BLOCK_LENGTH
+		var paint_offset := _next_mark - block
+		var crossing_end := City.CROSSWALK_FAR + City.CROSSWALK_LENGTH
+		if paint_offset >= City.CROSSWALK_NEAR - 2.0 and paint_offset <= crossing_end + 2.0 \
+				and City.has_crossing(block, run):
+			mark_z += crossing_end + 4.0 - paint_offset
 		run._add_object(mark_lane, mark_z, BICYCLE)
 		if _wave % 2 == 0:
 			var pothole_lane := -mark_lane if mark_lane != 0.0 else float(1 - _wave % 4)

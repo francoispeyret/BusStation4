@@ -1263,7 +1263,8 @@ func _begin_boss_outro() -> void:
 	boss.begin_outro(self)
 	_objects.clear()
 	traffic.clear()
-	sequence += 1
+	if boss.id != "nyc_taxi":
+		sequence += 1
 
 
 func _enter_boss_outro() -> void:

@@ -1,6 +1,12 @@
 extends Node3D
 ## Les décors d'une section sont groupés par modèle et préparés hors écran.
 
+const CrashSet := preload("res://view/boss_crash.gd")
+const Lots := preload("res://view/biomes/city_lots.gd")
+const Taxi := preload("res://arcade/bosses/taxi.gd")
+const City := preload("res://view/biomes/city_layout.gd")
+const CityBuildings := preload("res://view/biomes/city_buildings.gd")
+const CityDecor := preload("res://view/biomes/city_decor.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Road := preload("res://arcade/road.gd")
@@ -14,9 +20,14 @@ const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Shadows := preload("res://view/scenery_shadows.gd")
 const MODELS := preload("res://view/biomes/models.res")
 const ORIGINAL := preload("res://view/arcade_meshes.res")
-const CHUNK := 72
+const CHUNK := City.BLOCK_LENGTH
 const ROAD := Road.DRIVABLE_HALF_WIDTH
-const GROUPS_PER_STEP := 6
+const GROUPS_PER_STEP := 8
+const CRASH_LOFT := "cityCrashLoft"
+const CITY_FRONT := ["cityShop0", "cityLoft1", "cityOffice0", "cityCivic1", "cityLoft0",
+	"cityShop1", "cityOffice1", "cityTowerNew0", "cityLoft1", "cityCivic0"]
+const CITY_BACK := ["cityLoft0", "cityOffice0", "cityTowerNew0", "cityOffice1",
+	"cityTowerNew1", "cityCivic0", "cityLoft1", "cityTowerNew1"]
 const DETAIL_MODELS := ["meadow_bloom", "meadow_wheat", "heather", "fern_bank", "mushroom_ring", "mesa_scrub",
 	"oasis_reeds", "dune_grass", "snow_grass", "seaFoam0"]
 
@@ -46,6 +57,7 @@ var _group_keys: Array[String] = []
 var _grid: Grid
 var _layout: Placement
 var _relief: SurfaceTool
+var _crash_lofts: Dictionary[int, MultiMeshInstance3D] = {}
 var _groups: Dictionary[String, Array] = {}
 var _animated: Array[Actor] = []
 var _shadows: Shadows
@@ -145,19 +157,34 @@ func _add_group(key: String) -> void:
 	var group := MultiMeshInstance3D.new()
 	group.name = key
 	group.multimesh = multi
+	if key.begins_with(CRASH_LOFT):
+		_crash_lofts[int(key.trim_prefix(CRASH_LOFT))] = group
 	if key in DETAIL_MODELS:
 		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	elif key not in ["bridgePortal0", "bridge_pier"]:
-		var footprint := Shadows.footprint(multi.mesh)
-		for pose: Transform3D in transforms:
-			_shadow_poses.append(pose * footprint)
+		if key in CITY_FRONT or key in CITY_BACK or key.begins_with(CRASH_LOFT):
+			for pose: Transform3D in transforms:
+				var footprint := Shadows.footprint(multi.mesh, pose.basis.get_scale())
+				_shadow_poses.append(Transform3D(pose.basis.orthonormalized(), pose.origin) * footprint)
+		else:
+			var footprint := Shadows.footprint(multi.mesh)
+			for pose: Transform3D in transforms:
+				_shadow_poses.append(pose * footprint)
 	group.extra_cull_margin = 48.0
 	add_child(group)
 
 static func _mesh(key: String) -> Mesh:
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
-	var original := Models.make(key)
+	var original: Mesh
+	if key.begins_with(CRASH_LOFT):
+		original = CrashSet.intact_mesh()
+	elif key.begins_with("city"):
+		original = CityBuildings.mesh(key)
+		if not original:
+			original = CityDecor.mesh(key)
+	if not original:
+		original = Models.make(key)
 	if original:
 		_mesh_cache[key] = original
 		return original
@@ -180,7 +207,17 @@ static func _mesh(key: String) -> Mesh:
 	_mesh_cache[key] = painted
 	return painted
 
+func matches_route(course) -> bool:
+	return _themes.front() == Terrain.biome_at(start, course) \
+		and _themes.back() == Terrain.biome_at(start + CHUNK - 0.000001, course)
+
 func animate(time: float, reduced_motion: bool) -> void:
+	if not _crash_lofts.is_empty():
+		var boss = run.boss_for_scenery()
+		if boss is Taxi and boss.crash_lot != null and boss.crash_lot.section_start == start:
+			var loft: MultiMeshInstance3D = _crash_lofts.get(boss.crash_lot.row)
+			if loft:
+				loft.hide()
 	if absf(run.road_z - (start + CHUNK * 0.5)) > 191.0:
 		return
 	for actor in _animated:
@@ -211,9 +248,7 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 	if not site:
 		return false
 	if motion.is_empty():
-		if not _groups.has(key):
-			_groups[key] = []
-		_groups[key].append(site.pose)
+		_group_pose(key, site.pose)
 		return true
 	var actor := Actor.new()
 	actor.name = "%s_%d" % [key, _animated.size()]
@@ -413,29 +448,133 @@ func _bridge() -> void:
 				0.96 + _rng.next() * 0.40, 0.8, Placement.Support.WATER)
 
 func _city() -> void:
-	var plaza_side := 1 if index % 2 == 0 else -1
+	var from := 0.55
+	var to := CHUNK - 0.55
+	var first_lap := Terrain.lap_at(start)
+	if Terrain.biome_at(start, run) != "city":
+		from = maxf(from, Road.z_for_lap(first_lap + 1) - start + 0.65)
+	if Terrain.biome_at(start + CHUNK - 0.000001, run) != "city":
+		to = minf(to, Road.z_for_lap(first_lap + 1) - start - 0.65)
+	var crossing := _grid.city_crossing
+	var plaza_side := _grid.city_plaza
+	var wide := City.widening(run)
+	var limits := Lots.limits(crossing)
+	var crash_rows: Dictionary[int, int] = {}
+	for lot in Lots.crash_lots(start, run):
+		var key := "%s%d" % [CRASH_LOFT, lot.row]
+		var pose := lot.pose_at(start)
+		var site := _layout.place(key, "city", _mesh(key).get_aabb(), lot.z - start,
+			pose.origin.x - Grid.center_at(lot.z), pose.basis, Placement.Support.DECK,
+			pose.origin.y, Vector3.ZERO, false, 0.0, 0.0)
+		if site:
+			_group_pose(key, site.pose)
+			crash_rows[lot.row] = lot.side
 	for side: int in [-1, 1]:
-		_add("walker%d" % _rng.variant(), 34.4 if side < 0 else 40.3, side * (ROAD + 1.44), 1.0, 0.0, Placement.Support.GROUND, "walk")
-		_add("cityLamp0", 22.8 if side < 0 else 53.8, side * (ROAD + 0.99), 1.0, PI if side < 0 else 0.0)
-	for i in 3:
-		_add("pigeon", 14.8 + i * 6.9, plaza_side * (ROAD + 2.05 + i * 0.51), 1.09, 0.0, Placement.Support.GROUND, "walk")
-	_add("market_kiosk", 36.2, plaza_side * (ROAD + 5.04), 1.13, plaza_side * PI * 0.5, Placement.Support.FOUNDATION)
-	_add("cityBench0", 15.0, -plaza_side * (ROAD + 2.94), 1.0, PI if plaza_side > 0 else 0.0)
-	_add("metroEntrance0", 47.1, -plaza_side * (ROAD + 3.22), 1.0, 0.0, Placement.Support.FOUNDATION)
-	for side: int in [-1, 1]:
-		for i in 3:
-			var z := 12.9 + i * 34.5 + _rng.next() * 3.5 if i < 2 else 28.1 + _rng.next() * 11.6
-			var x := side * (ROAD + 9.7 + _rng.next() * 2.2) if i < 2 else side * (ROAD + 23.9 + _rng.next() * 7.0)
-			var size := 0.91 + _rng.next() * 0.19 if i < 2 else 1.10 + _rng.next() * 0.23
-			if i == 1 and side == plaza_side:
-				_add("cityTowerAnnex", z, side * (ROAD + 8.44), 1.12, side * PI * 0.48, Placement.Support.FOUNDATION)
-			else:
-				_add("cityTower%d" % _rng.variant(), z, x, size, -0.08 + _rng.next() * 0.16, Placement.Support.FOUNDATION)
-		_add("cityTowerAnnex", 34.5 if side > 0 else 35.2, side * (ROAD + 17.9), 1.08, side * PI * 0.5, Placement.Support.FOUNDATION)
-		for i in 4:
-			var z := 6.0 + i * 18.1
-			_add("street_tree", z, side * (ROAD + 3.91), 1.18 - _rng.next() * 0.25, 0.06 * i, Placement.Support.FOUNDATION)
-			_add("village_garden", z + 4.03, side * (ROAD + 3.78), 1.04, PI * 0.5)
+		_city_furniture(side, from, to, crossing, side == plaza_side)
+		for row in range(limits.size() - 1):
+			if crossing and row == 2:
+				continue
+			var near := maxf(from, limits[row] + Lots.LOT_MARGIN)
+			var far := minf(to, limits[row + 1] - Lots.LOT_MARGIN)
+			if far - near < 5.2:
+				continue
+			var front := Lots.frontage(side, start + near, start + far, run)
+			if side == plaza_side and near < City.PLAZA_TO and far > City.PLAZA_FROM:
+				front += City.PLAZA_FAR - City.BOULEVARD_SIDEWALK + 0.6
+			var back := Lots.rear_edge(run)
+			var inner := Lots.inner_edge(front, back)
+			if crash_rows.get(row) != side:
+				_city_building(side, near, far, front, inner, row, 0)
+			if inner < back:
+				_city_building(side, near, far, inner + 0.88, back, row, 1)
+			for i in City.AVENUES.size():
+				var avenue: float = City.AVENUES[i] + wide
+				var next: float = City.AVENUES[i + 1] + wide if i + 1 < City.AVENUES.size() else City.EDGE + wide
+				var back_curb := City.AVENUE_HALF_WIDTH + City.SIDEWALK_WIDTH if i + 1 < City.AVENUES.size() else 0.0
+				_city_building(side, near, far, avenue + City.AVENUE_HALF_WIDTH + City.SIDEWALK_WIDTH + 0.60,
+					next - back_curb - 0.65, row, i + 2)
+
+func _city_building(side: int, from: float, to: float, front: float, back: float, row: int, belt: int) -> void:
+	if back - front < 5.8:
+		return
+	var z := 0.5 * (from + to)
+	var x := side * 0.5 * (front + back)
+	var palette := CITY_FRONT if belt == 0 else CITY_BACK
+	var seed := hash(Vector3i(index, row + 13 * belt, side))
+	var key: String = palette[posmod(seed, palette.size())]
+	var face_boulevard := belt == 0
+	var yaw := side * PI * 0.5 if face_boulevard else (PI if belt % 2 == 0 else 0.0)
+	var height := 0.91 + 0.20 * _rng.next()
+	var dimensions := Vector3(to - from, height, back - front) if face_boulevard else Vector3(back - front, height, to - from)
+	var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(dimensions)
+	var model := _mesh(key)
+	var site := _layout.place(key, "city", model.get_aabb(), z, x - Grid.center_at(start + z), basis,
+		Placement.Support.DECK, -0.07, Vector3.ZERO, false, 0.0, 0.0)
+	if site:
+		_group_pose(key, site.pose)
+
+func _city_furniture(side: int, from: float, to: float, crossing: bool, plaza: bool) -> void:
+	var curb: float = run.drivable_half_width
+	if crossing:
+		_city_prop("citySignal", 22.0 if side > 0 else 42.0, side * (curb + 1.28), PI if side > 0 else 0.0)
+		_city_prop("cityStreetBlade", 41.4 if side > 0 else 22.0, side * (curb + 3.26), side * PI * 0.5)
+	for z in [7.6, 48.5, 64.0]:
+		_city_prop("cityStreetLamp", z, side * (curb + 0.66), PI if side > 0 else 0.0)
+	for z in [12.4, 58.2]:
+		_city_prop("cityTree", z, side * (curb + 2.45), side * PI * 0.5)
+	_city_prop("cityHydrant", 18.5, side * (curb + 0.56))
+	_city_prop("cityMailbox" if posmod(index + side, 2) else "cityNewspaper",
+		15.7 if side < 0 else 65.8, side * (curb + 1.29), -side * PI * 0.5)
+	_city_prop("cityBench0", 5.0, side * (curb + 3.10), -side * PI * 0.5)
+	if not plaza and posmod(index + side, 4) == 1:
+		_city_prop("metroEntrance0", 50.2, side * (curb + 2.7), side * PI * 0.5)
+	if plaza:
+		_city_prop("cityFountain", 55.8, side * (curb + 9.0))
+		_city_prop("market_kiosk", 65.4, side * (curb + 10.7), side * PI * 0.5)
+		_add("street_tree", 44.8, side * (ROAD + 6.7), 1.0, 0.0)
+		_city_prop("cityTree", 67.7, side * (curb + 6.7))
+		for z in [45.4, 66.0]:
+			_city_prop("cityBollard", z, side * (curb + 4.65))
+		_add("pigeon", 48.0, side * (ROAD + 11.0), 1.06, 0.0, Placement.Support.GROUND, "walk")
+	for z in [14.0, 58.0]:
+		_add("walker%d" % _rng.variant(), z, side * (ROAD + 1.28), 1.0, 0.0,
+			Placement.Support.GROUND, "walk")
+	var wide := City.widening(run)
+	for i in 2:
+		var avenue: float = side * (City.AVENUES[i] + wide)
+		for z in [8.4, 17.4, 47.4, 63.6]:
+			if z < from + 2.5 or z > to - 2.5:
+				continue
+			var lane_side := 1 if posmod(index + floori(z) + i, 3) else -1
+			var parked_x := avenue + lane_side * (City.AVENUE_HALF_WIDTH - 1.18)
+			var curb_x := avenue + lane_side * (City.AVENUE_HALF_WIDTH + 0.38)
+			var center := Grid.center_at(start + z)
+			_city_prop("cityParkedCar%d" % posmod(index + floori(z) + side, 2),
+				z, parked_x - center, 0.0 if lane_side < 0 else PI, 0.0)
+			if i == 0:
+				_city_prop("cityMeter", z, curb_x - center)
+		for z in [19.9, 60.2]:
+			var x := avenue + side * (City.AVENUE_HALF_WIDTH + 1.2) - Grid.center_at(start + z)
+			_city_prop("cityStreetLamp", z, x, PI if side > 0 else 0.0)
+	if crossing:
+		for i in City.AVENUES.size():
+			var avenue: float = side * (City.AVENUES[i] + wide)
+			var z := 40.1 if i % 2 == 0 else 23.8
+			var center := Grid.center_at(start + z)
+			_city_prop("cityStreetBlade", z, avenue - center + side * (City.AVENUE_HALF_WIDTH + 0.9), PI * 0.5)
+
+func _city_prop(key: String, local_z: float, offset: float, yaw := 0.0, elevation := City.SIDEWALK_TOP) -> void:
+	var model := _mesh(key)
+	var basis := Basis(Vector3.UP, yaw)
+	var site := _layout.place(key, "city", model.get_aabb(), local_z, offset, basis,
+		Placement.Support.DECK, elevation, Vector3.ZERO, false, 0.0, 0.0)
+	if site:
+		_group_pose(key, site.pose)
+
+func _group_pose(key: String, pose: Transform3D) -> void:
+	if not _groups.has(key):
+		_groups[key] = []
+	_groups[key].append(pose)
 
 func _snow() -> void:
 	var side := 1 if index % 2 == 0 else -1
