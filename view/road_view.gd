@@ -62,6 +62,7 @@ func _ready() -> void:
 	_shadow_receivers = _props.shadow_receivers()
 	_shadow_receivers.append(_road_paint)
 	add_child(_stage)
+	_stage.daylight.water_paint = _road_paint
 	add_child(_effects)
 	add_child(_traffic)
 	add_child(_snowplow)

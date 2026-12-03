@@ -74,7 +74,8 @@ void fragment() {
 	if (!luminous) {
 		// Alpha code le type de pigment sur le maillage opaque.
 		if (COLOR.a < 0.4) {
-			paint = wind_waker_water(paint, pigment_position.xz, UV, scenery_wind_time);
+			vec3 view_direction = normalize(CAMERA_POSITION_WORLD - world_position);
+			paint = wind_waker_water(paint, pigment_position.xz, UV, scenery_wind_time, view_direction, OUTPUT_IS_SRGB);
 		} else if (abs(COLOR.a - 0.72) < 0.04) {
 			paint = painted_oil(paint, UV2);
 			if (UV.y > 10.5 && UV.y < 12.5) {
