@@ -1,6 +1,7 @@
 extends MeshInstance3D
 
 const City := preload("res://view/biomes/city_layout.gd")
+const Village := preload("res://view/biomes/village_layout.gd")
 const Terrain = preload("res://view/biomes/terrain.gd")
 const TerrainGrid = preload("res://view/biomes/terrain_grid.gd")
 const Oil = preload("res://view/biomes/oil_pigment.gd")
@@ -17,6 +18,12 @@ const CITY_SIDE_STREET := Color("#5b5963")
 const CITY_WALK := Color("#b5ada8")
 const CITY_CURB := Color("#8f8990")
 const CITY_PAINT := Color("#e9e3d6")
+const VILLAGE_STONE := Color("#cbc0aa")
+const VILLAGE_SQUARE := Color("#bcb1a3")
+const VILLAGE_DIRT := Color("#aa8161")
+const VILLAGE_TRACK := Color("#896847")
+const VILLAGE_FIELD := Color("#aa8d57")
+const VILLAGE_COURTYARD := Color("#b2a288")
 const BRIDGE_EDGE := 6.70 + Road.LANE_WIDTH
 const BRIDGE_UNDERSIDE := -0.62
 const BRIDGE_DECK := Color("#a6afb1")
@@ -171,6 +178,16 @@ func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, biome: String
 		if wet:
 			shore = Vector3(_shore_distance(a, biome), _shore_distance(b, biome), _shore_distance(c, biome))
 	var color := Terrain.surface(biome, center.x, center.y, normal, fleck, wet)
+	if biome == "village":
+		var side := 1 if center.x > 0 else -1
+		var plan := _grid.village
+		var field := plan.field_band(side)
+		var offset := absf(center.x) - Road.DRIVABLE_HALF_WIDTH
+		var local := center.y - start
+		if offset > field.x and offset < field.y and not plan.in_path(side, local, 1.7):
+			color = VILLAGE_FIELD.lerp(color, 0.24 + 0.19 * fleck)
+		elif plan.farmyard(side) and offset > 3.8 and offset < field.x and local > 35.4 and local < 68.5:
+			color = VILLAGE_COURTYARD.lerp(color, 0.16 + 0.23 * fleck)
 	_ground_triangle(a, b, c, normal, color, biome, center.x, shore)
 
 func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
@@ -243,6 +260,9 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 	if theme == "city":
 		_city_road(s, a, b, from, to, run)
 		return
+	if theme == "village":
+		_village_road(s, a, b, from, to, run)
+		return
 	var edge: float = run.road_half_width
 	var drivable_edge: float = run.drivable_half_width
 	var verge := edge + float(Terrain.SHOULDER.get(theme, 0.68))
@@ -262,9 +282,6 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 			var outer := side * drivable_edge
 			_strip(s, a, b, minf(side * verge, outer), maxf(side * verge, outer), TerrainGrid.SHOULDER_Y,
 				Terrain.shoulder_color_at(outer, z, run), true)
-		if theme == "village":
-			x = side * (drivable_edge + 0.20)
-			_strip(s, a, b, x - 0.11, x + 0.11, 0.01, Color("#e9ddc8"))
 		if theme == "bridge":
 			var widening := edge - Road.ROAD_HALF_WIDTH
 			var deck_edge := side * (BRIDGE_EDGE + widening)
@@ -283,6 +300,70 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 				_strip(s, a, b, minf(u, v), maxf(u, v), top, pigment, true)
 				_long_face(s, a, b, u, top, top - 0.069, pigment, -side)
 				_long_face(s, a, b, v, top, top - 0.069, pigment, side)
+
+func _village_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
+	var local := from - _grid.start
+	var end := to - _grid.start
+	var layout := _grid.village
+	if layout.has_path(-1) or layout.has_path(1):
+		for cut: float in [Village.CROSS - Village.CROSS_HALF, Village.CROSS - Village.TRACK_OUTER,
+				Village.CROSS - Village.TRACK_INNER, Village.CROSS + Village.TRACK_INNER,
+				Village.CROSS + Village.TRACK_OUTER, Village.CROSS + Village.CROSS_HALF]:
+			if cut > local + 0.00001 and cut < end - 0.00001:
+				var join := a.lerp(b, (cut - local) / (end - local))
+				_village_road(s, a, join, from, _grid.start + cut, run)
+				_village_road(s, join, b, _grid.start + cut, to, run)
+				return
+	var edge: float = run.road_half_width
+	var curb: float = run.drivable_half_width
+	var middle := 0.5 * (local + end)
+	_strip(s, a, b, -edge, edge, 0.0, Terrain.asphalt_color("village"))
+	for side: int in [-1, 1]:
+		if layout.in_path(side, middle):
+			var track := absf(middle - Village.CROSS)
+			var color := VILLAGE_TRACK if track > Village.TRACK_INNER and track < Village.TRACK_OUTER else VILLAGE_DIRT
+			_village_path(s, a, b, from, to, side, edge, curb + layout.path_depth(side), color)
+			continue
+		var shoulder := VILLAGE_STONE if layout.built_up(side) else Terrain.VERGE["village"].lerp(Color("#9e9a72"), 0.54)
+		_strip(s, a, b, minf(side * edge, side * curb), maxf(side * edge, side * curb),
+			TerrainGrid.VERGE_Y, shoulder, true)
+		var line := side * (edge - 0.18)
+		_strip(s, a, b, line - 0.045, line + 0.045, 0.013, EDGE_COLOR)
+		if not layout.built_up(side):
+			continue
+		var back := curb + Village.WALK_WIDTH
+		_strip(s, a, b, minf(side * curb, side * back), maxf(side * curb, side * back),
+			Village.WALK_TOP, VILLAGE_STONE, true)
+		_long_face(s, a, b, curb * side, Village.WALK_TOP, TerrainGrid.VERGE_Y, VILLAGE_STONE.darkened(0.20), side)
+		if layout.square(side):
+			var begin := maxf(local, Village.SQUARE_FROM)
+			var finish := minf(end, Village.SQUARE_TO)
+			if begin < finish:
+				var sa := a.lerp(b, (begin - local) / (end - local))
+				var sb := a.lerp(b, (finish - local) / (end - local))
+				var plaza_edge := side * (curb + Village.SQUARE_DEPTH)
+				_strip(s, sa, sb, minf(side * back, plaza_edge), maxf(side * back, plaza_edge),
+					Village.WALK_TOP, VILLAGE_SQUARE, true)
+
+func _village_path(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float,
+		side: int, edge: float, end: float, color: Color) -> void:
+	var width := ceili((end - edge) / 3.0)
+	var near := a + Vector3(side * edge, -0.005, 0.0)
+	var far := b + Vector3(side * edge, -0.005, 0.0)
+	for i in range(1, width + 1):
+		var offset := side * lerpf(edge, end, float(i) / width)
+		var c := a + Vector3(offset, 0.0, 0.0)
+		var d := b + Vector3(offset, 0.0, 0.0)
+		var clearance := lerpf(0.082, 0.155, smoothstep(25.0, 53.0, absf(offset)))
+		c.y = maxf(-0.005, _grid.height(c.x, from, false) + clearance)
+		d.y = maxf(-0.005, _grid.height(d.x, to, false) + clearance)
+		var pigment := color.lerp(VILLAGE_DIRT, smoothstep(0.74, 1.0, float(i) / width) * 0.62)
+		if side > 0:
+			_quad(s, near, c, d, far, pigment, true)
+		else:
+			_quad(s, c, near, far, d, pigment, true)
+		near = c
+		far = d
 
 func _city_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var local := from - _index * CHUNK

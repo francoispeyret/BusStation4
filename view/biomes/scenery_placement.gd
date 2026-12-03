@@ -111,7 +111,7 @@ func _valid_extent(kind: String, biome: String, swept: AABB, support: Support, r
 			return false
 		var lap: int = Terrain.lap_at(z)
 		var stop := Road.stop_z(lap)
-		if biome == "city":
+		if biome in ["city", "village"]:
 			var platform_edge: float = ground.run.stop_lane * Road.LANE_WIDTH + 5.4
 			if signf(near + far) == ground.run.stop_side(lap) and lateral < platform_edge \
 					and first < stop + 7.5 and last > stop - 7.5:
@@ -149,6 +149,12 @@ func reserve_landform(bounds: AABB) -> void:
 	_cover(bounds)
 
 func _reserve(bounds: AABB) -> bool:
+	if not is_clear(bounds):
+		return false
+	_cover(bounds)
+	return true
+
+func is_clear(bounds: AABB) -> bool:
 	var zone := _xz(bounds)
 	var low := Vector2i((zone.position / CELL).floor())
 	var high := Vector2i((zone.end / CELL).floor())
@@ -157,7 +163,6 @@ func _reserve(bounds: AABB) -> bool:
 			for other: AABB in _occupied.get(Vector2i(x, z), []):
 				if bounds.intersects(other):
 					return false
-	_cover(bounds)
 	return true
 
 func _cover(bounds: AABB) -> void:

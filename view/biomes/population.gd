@@ -7,6 +7,9 @@ const Taxi := preload("res://arcade/bosses/taxi.gd")
 const City := preload("res://view/biomes/city_layout.gd")
 const CityBuildings := preload("res://view/biomes/city_buildings.gd")
 const CityDecor := preload("res://view/biomes/city_decor.gd")
+const Village := preload("res://view/biomes/village_layout.gd")
+const VillageBuildings := preload("res://view/biomes/village_buildings.gd")
+const VillageDecor := preload("res://view/biomes/village_decor.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Road := preload("res://arcade/road.gd")
@@ -29,7 +32,7 @@ const CITY_FRONT := ["cityShop0", "cityLoft1", "cityOffice0", "cityCivic1", "cit
 const CITY_BACK := ["cityLoft0", "cityOffice0", "cityTowerNew0", "cityOffice1",
 	"cityTowerNew1", "cityCivic0", "cityLoft1", "cityTowerNew1"]
 const DETAIL_MODELS := ["meadow_bloom", "meadow_wheat", "heather", "fern_bank", "mushroom_ring", "mesa_scrub",
-	"oasis_reeds", "dune_grass", "snow_grass", "seaFoam0"]
+	"oasis_reeds", "dune_grass", "snow_grass", "seaFoam0", "villageWheat"]
 
 class Stream:
 	var state: int
@@ -183,6 +186,10 @@ static func _mesh(key: String) -> Mesh:
 		original = CityBuildings.mesh(key)
 		if not original:
 			original = CityDecor.mesh(key)
+	elif key.begins_with("village"):
+		original = VillageBuildings.make(key)
+		if not original:
+			original = VillageDecor.make(key)
 	if not original:
 		original = Models.make(key)
 	if original:
@@ -309,33 +316,144 @@ func _hills() -> void:
 			_add("post", z, s * (ROAD + 0.99))
 
 func _village() -> void:
-	var depths := {"home": 2.75, "shop": 3.0, "mairie": 3.5, "ecole": 3.5}
-	var plaza_side := 1 if index % 2 else -1
-	_add("village_cat", 44.8, -plaza_side * (ROAD + 2.08), 1.39, 0.0, Placement.Support.GROUND, "prowl")
-	if posmod(index, 3) != 0:
-		_add("village_well", 35.7, plaza_side * (ROAD + 5.2), 1.12, 0.19, Placement.Support.FOUNDATION)
+	var plan := _grid.village
 	for side: int in [-1, 1]:
-		var pos := 15.0 + _rng.next() * 37.0
-		_add("walker%d" % _rng.variant(), pos, side * (ROAD + 1.48), 1.0, 0.0, Placement.Support.GROUND, "stroll")
-		for i in 3:
-			var lot := posmod(index * 3 + i, 12)
-			var z := i * 21.3 + (8 if side < 0 else 17) + _rng.next() * 2
-			var hint := "home"
-			if side < 0 and lot == 2: hint = "mairie"
-			elif side > 0 and lot == 7: hint = "ecole"
-			elif (lot + (2 if side > 0 else 0)) % 4 == 0: hint = "shop"
-			var yaw := atan(Road.road_slope(start + z))
-			if hint == "home" and (lot + side) % 3 != 0:
-				_add("village_cottage", z, side * (ROAD + 6.46), 1.13, yaw + side * PI * 0.5, Placement.Support.FOUNDATION)
-			else:
-				_add("%s%d_%d" % [hint, side, _rng.variant()], z, side * (ROAD + depths[hint] + 6.2), 1.0, yaw, Placement.Support.FOUNDATION)
-			_add("village_garden" if i % 2 == 0 else "window_planter", z + 5.3, side * (ROAD + 2.04), 1.0, yaw + PI * 0.5)
-			_add("street_tree" if (lot % 2) == 0 else "village_garden", z - 3.5,
-				side * (ROAD + 3.85), 1.0, yaw + PI * 0.45, Placement.Support.FOUNDATION)
-			if lot % 2 == 0:
-				_add("home%d_%d" % [side, _rng.variant()], z + 6.7, side * (ROAD + 17.8 + 4.5 * _rng.next()),
-					0.88, yaw, Placement.Support.FOUNDATION)
-	_patch("meadow_bloom", Vector2(26.0, plaza_side * (ROAD + 7.5)), Vector2(2.6, 2.4), 6, 0.91)
+		if plan.has_path(side):
+			var z := start + Village.CROSS
+			var edge: float = Grid.center_at(z) + side * run.road_half_width
+			var tip: float = Grid.center_at(z) + side * (run.drivable_half_width + plan.path_depth(side))
+			_layout.reserve_landform(AABB(Vector3(minf(edge, tip) - 1.4, -1.0, -Village.CROSS - Village.CROSS_HALF),
+				Vector3(absf(tip - edge) + 2.8, 8.0, 2.0 * Village.CROSS_HALF)))
+			_add("villageSign", Village.CROSS - Village.CROSS_HALF - 1.0, side * (ROAD + 1.25), 0.84, -side * 0.20)
+		if plan.built_up(side):
+			_village_streets(side, plan)
+		else:
+			_village_farm(side, plan)
+		var hedge := plan.field_band(side).y + 3.2
+		for span in plan.spans(side, 4.5, 3.4):
+			for i in maxi(0, floori((span.y - span.x) / 8.0)):
+				var z := span.x + 3.4 + i * 8.0 + _rng.next() * 2.1
+				_add("tree%d" % (1 + _rng.variant() % 2), z, side * (ROAD + hedge + 3.0 * _rng.next()),
+					5.2 + 3.0 * _rng.next(), _rng.next() * TAU)
+		_village_wheat(side, plan)
+
+func _village_streets(side: int, plan: Village) -> void:
+	var square := plan.square(side)
+	var town_hall := plan.quarter == 7 and side < 0
+	var school := plan.quarter == 8 and side > 0
+	if square:
+		var church := plan.quarter == 5
+		_add("villageChurch" if church else "villageMarket", 54.0, side * (ROAD + (23.0 if church else 18.2)),
+			1.0, side * PI * 0.50, Placement.Support.FOUNDATION)
+		_add("villageFountain", 54.0, side * (ROAD + 8.5))
+		for z: float in [42.4, 65.2]:
+			_add("street_tree", z, side * (ROAD + 10.8), 1.48)
+			_add("cityBench0", z, side * (ROAD + 7.1), 0.96, side * PI * 0.53)
+			_add("villagePlanter", z, side * (ROAD + 4.5), 1.0, side * PI * 0.50)
+	elif town_hall or school:
+		var kind := "mairie" if town_hall else "ecole"
+		_add("%s%d_1" % [kind, side], 43.5, side * (ROAD + 9.4), 1.10, 0.0, Placement.Support.FOUNDATION)
+	elif plan.quarter == 4 and side > 0:
+		_add("villageLavoir", 52.0, side * (ROAD + 22.2), 1.0, side * PI * 0.50, Placement.Support.FOUNDATION)
+	for span in plan.spans(side, 1.10, 0.8):
+		var main := span
+		if square:
+			main.y = minf(main.y, Village.SQUARE_FROM - 0.2)
+		if town_hall or school:
+			_village_houses(side, Vector2(main.x, minf(main.y, 35.0)), 0, plan.quarter)
+			main.x = maxf(main.x, 52.0)
+		_village_houses(side, main, 0, plan.quarter)
+		_village_houses(side, span, 1, plan.quarter)
+		_village_houses(side, span, 2, plan.quarter)
+	for z: float in [6.8, 19.0, 43.1, 65.8]:
+		if not plan.in_path(side, z, 2.0):
+			_add("villageLamp", z, side * (ROAD + 0.88))
+	for z: float in [11.1, 25.5, 49.1, 60.2]:
+		if not plan.in_path(side, z, 3.25) and (not square or z < Village.SQUARE_FROM):
+			var key := "villagePlanter" if posmod(floori(z) + side, 3) == 0 else "villageWall"
+			_add(key, z, side * (ROAD + 2.85), 1.0, PI * 0.5 if key == "villagePlanter" else 0.0)
+	var walking_z := 51.0 if side > 0 else 17.4
+	_add("walker%d" % _rng.variant(), walking_z, side * (ROAD + 1.5), 1.0, 0.0, Placement.Support.GROUND, "stroll")
+	if posmod(index + side, 3) == 0:
+		_add("village_cat", 55.0, side * (ROAD + 3.8), 1.14, 0.0, Placement.Support.GROUND, "prowl")
+
+func _village_houses(side: int, span: Vector2, row: int, quarter: int) -> void:
+	var length_ := span.y - span.x
+	if length_ < 7.65:
+		return
+	var count := maxi(1, floori(length_ / (9.5 if row == 0 else 10.8)))
+	var interval := length_ / count
+	for i in count:
+		var z := span.x + (i + 0.5) * interval
+		var variation := posmod(index * 9 + i * 5 + side * 4 + row, 12)
+		var road_gap := 7.0 + float(row) * 11.6 + 0.9 * _rng.next()
+		var yaw := atan(Road.road_slope(start + z))
+		var key := "home%d_%d" % [side, _rng.variant()]
+		var size := 0.95 + 0.10 * _rng.next()
+		if row == 0 and quarter >= 3 and quarter <= 8 and posmod(variation + side, 5) == 0 and interval >= 10.0:
+			key = "shop%d_%d" % [side, _rng.variant()]
+		elif row != 0 and variation % 3 != 0:
+			key = "village_cottage"
+			yaw += side * PI * 0.5
+			size *= 1.17
+		var available := interval - 0.55
+		var rotated := Transform3D(Basis(Vector3.UP, -yaw), Vector3.ZERO) * _mesh(key).get_aabb()
+		size = minf(size, available / rotated.size.z)
+		_add(key, z, side * (ROAD + road_gap), size, yaw, Placement.Support.FOUNDATION)
+		if row > 0:
+			_add("street_tree" if variation % 2 == 0 else "village_garden",
+				z + interval * 0.31, side * (ROAD + road_gap - 4.4), 1.28, yaw)
+
+func _village_farm(side: int, plan: Village) -> void:
+	if plan.farmyard(side):
+		_add("villageBarn", 48.5, side * (ROAD + 15.1), 1.0, side * PI * 0.50, Placement.Support.FOUNDATION)
+		_add("village_cottage", 62.0, side * (ROAD + 10.8), 1.34, side * PI * 0.48, Placement.Support.FOUNDATION)
+		_add("village_well", 51.8, side * (ROAD + 7.6), 0.88)
+		_add("hay_bales", 58.2, side * (ROAD + 16.4), 1.0, side * 0.63)
+		var tractor := "villageTractorBlue" if plan.quarter == 10 else "villageTractor"
+		_add(tractor, 39.9, side * (ROAD + 5.8), 1.0, -side * PI * 0.33)
+	elif (plan.quarter in [0, 12] and side < 0) or (plan.quarter == 2 and side > 0):
+		_add("villageTractorBlue", 22.0, side * (ROAD + 6.6), 1.0, side * PI * 0.26)
+	for z: float in [5.0, 9.4, 13.8, 18.2, 22.6, 43.4, 47.8, 52.2, 56.6, 61.0, 65.4]:
+		if not plan.in_path(side, z, 3.1):
+			var mid_x := side * (ROAD + 4.5)
+			_add("villageWall", z, mid_x, 1.09, atan(Road.road_slope(start + z)))
+			if posmod(floori(z) + index, 5) == 0:
+				_add("street_tree", z, side * (ROAD + 2.05), 1.62)
+
+func _village_wheat(side: int, plan: Village) -> void:
+	var range_ := plan.field_band(side)
+	var offset_base: float = run.drivable_half_width
+	var bounds := _mesh("villageWheat").get_aabb()
+	for span in plan.spans(side, 1.7, 1.8):
+		var length_ := span.y - span.x
+		if length_ < 4.0:
+			continue
+		var count := maxi(1, roundi(length_ / 9.4))
+		var step := length_ / count
+		# Les sillons restent rectilignes quand la chaussée tourne dans la parcelle.
+		var edge := side * Grid.center_at(start + span.x)
+		for z in range(ceili(span.x), ceili(span.y), Grid.STEP):
+			edge = maxf(edge, side * Grid.center_at(start + z))
+		edge = maxf(edge, side * Grid.center_at(start + span.y))
+		var inside := edge + offset_base + range_.x
+		var outside := side * Grid.center_at(start + 0.5 * (span.x + span.y)) + offset_base + range_.y
+		var rows := floori((outside - inside) / 1.72)
+		for row in rows:
+			var x := side * (inside + (row + 0.5) * 1.72)
+			for i in count:
+				var z := start + span.x + (i + 0.5) * step
+				var front_z := z - step * 0.47
+				var back_z := z + step * 0.47
+				var front_y := Terrain.height_at(x - Grid.center_at(front_z), front_z, run)
+				var back_y := Terrain.height_at(x - Grid.center_at(back_z), back_z, run)
+				var axis := Vector3(0, back_y - front_y, front_z - back_z)
+				var size := Vector3(1.0, 0.92 + 0.13 * _rng.next(), axis.length() / bounds.size.z)
+				var basis := Basis.looking_at(axis) * Basis.from_scale(size)
+				var origin := Vector3(x, _grid.height(x, z, false) - 0.028, start - z) - basis * (bounds.get_center() * Vector3(1, 0, 1))
+				var pose := Transform3D(basis, origin)
+				if _layout.is_clear((pose * bounds).grow(0.10)):
+					_group_pose("villageWheat", pose)
 
 func _forest() -> void:
 	var side := 1 if index % 2 else -1

@@ -3,6 +3,7 @@ extends RefCounted
 ## repère de la section. La courbure de caméra s'applique ensuite au shader.
 
 const City := preload("res://view/biomes/city_layout.gd")
+const Village := preload("res://view/biomes/village_layout.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Road := preload("res://arcade/road.gd")
 const STEP := 4
@@ -18,6 +19,7 @@ var start: int
 var run
 var city_crossing: bool
 var city_plaza: int
+var village: Village
 var _rows: Dictionary[float, PackedVector3Array] = {}
 var _cuts: Dictionary[int, float] = {}
 
@@ -26,6 +28,7 @@ func _init(course, section_start: int) -> void:
 	start = section_start
 	city_crossing = City.has_crossing(start, run)
 	city_plaza = City.plaza_side(start, run)
+	village = Village.new(start, run)
 	if not bands.is_empty():
 		return
 	for i in range(OUTER_BANDS.size() - 1, -1, -1):
@@ -169,6 +172,15 @@ func _paving_height(x: float, z: float, biome: String) -> float:
 			if distance <= City.AVENUE_HALF_WIDTH + City.SIDEWALK_WIDTH:
 				return City.SIDEWALK_TOP
 		return -INF
+	if biome == "village":
+		var side := 1 if x > center else -1
+		var local := z - start
+		if village.built_up(side) and not village.in_path(side, local) and lateral > run.drivable_half_width:
+			if lateral <= run.drivable_half_width + Village.WALK_WIDTH:
+				return Village.WALK_TOP
+			if village.square(side) and local >= Village.SQUARE_FROM and local <= Village.SQUARE_TO \
+					and lateral <= run.drivable_half_width + Village.SQUARE_DEPTH:
+				return Village.WALK_TOP
 	if lateral <= run.road_half_width:
 		return 0.0
 	if biome in Terrain.SOFT_SHOULDERS:

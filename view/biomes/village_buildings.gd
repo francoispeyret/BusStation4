@@ -1,0 +1,250 @@
+extends RefCounted
+## Repères du village en mètres, avec l'entrée principale tournée vers +Z.
+
+const Shape := preload("res://view/biomes/faceted_mesh.gd")
+const LIMESTONE := Color("#c9b698")
+const TRIM := Color("#ded0b3")
+const SLATE := Color("#535967")
+const TILE := Color("#a5533c")
+const OAK := Color("#654936")
+const IRON := Color("#504743")
+
+var _body := Shape.new()
+
+static func make(key: String) -> Mesh:
+	var building := new()
+	match key:
+		"villageChurch": building._church()
+		"villageMarket": building._market()
+		"villageLavoir": building._lavoir()
+		"villageBarn": building._barn()
+		_: return null
+	var result := building._body.mesh()
+	result.resource_name = key
+	return result
+
+func _church() -> void:
+	_body.box(Vector3(0, 0.18, -1.55), Vector3(8.22, 0.36, 12.88), LIMESTONE.darkened(0.20))
+	_body.box(Vector3(0, 3.13, -1.52), Vector3(7.7, 6.26, 12.5), LIMESTONE)
+	_gable(Vector3(0, 6.23, -1.52), Vector2(8.5, 13.12), 2.66, SLATE, LIMESTONE)
+	for side: int in [-1, 1]:
+		var outward := Vector3.RIGHT * side
+		for z: float in [-5.9, -2.05, 1.8]:
+			_body.box(Vector3(4.0 * side, 1.96, z - 1.42), Vector3(0.96, 3.92, 0.71), TRIM)
+			_body.box(Vector3(4.0 * side, 3.87, z - 1.42), Vector3(1.09, 0.23, 0.84), LIMESTONE.darkened(0.16))
+			var window := Vector3(side * 3.865, 2.67, z)
+			_arch(window, outward, 0.87, 1.47, 0.17, Color("#465463"), TRIM)
+			_panel(window + outward * 0.01, outward, Vector2(-0.035, 0.08), Vector2(0.035, 1.63), Color("#aa8e74"))
+		_masonry(outward * 3.86 + Vector3(0, 0, -0.75), outward, 11.8, 6, 0.87, LIMESTONE)
+	_arch(Vector3(0, 2.0, -7.786), Vector3.FORWARD, 1.35, 2.35, 0.19, Color("#536773"), TRIM)
+
+	const TOWER_Z := 5.05
+	_body.box(Vector3(0, 5.47, TOWER_Z), Vector3(4.72, 10.94, 4.72), LIMESTONE.lightened(0.04))
+	_body.box(Vector3(0, 10.87, TOWER_Z), Vector3(5.1, 0.33, 5.1), TRIM)
+	_body.box(Vector3(0, 7.58, TOWER_Z), Vector3(4.86, 0.18, 4.86), TRIM)
+	for side: Vector3 in [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT]:
+		var facade := Vector3(0, 8.07, TOWER_Z) + 2.37 * side
+		_arch(facade, side, 1.51, 1.38, 0.21, Color("#423d39"), TRIM)
+		for slat in 5:
+			var y := 0.21 + slat * 0.26
+			_panel(facade + side * 0.014, side, Vector2(-0.69, y), Vector2(0.69, y + 0.095), OAK)
+		_masonry(Vector3(0, 0, TOWER_Z) + 2.366 * side, side, 4.5, 7, 0.96, LIMESTONE)
+	for x: float in [-2.29, 2.29]:
+		for z: float in [-2.29, 2.29]:
+			for course in 8:
+				_body.box(Vector3(x, 0.55 + course * 1.12, TOWER_Z + z), Vector3(0.40, 0.29, 0.40), TRIM)
+	var portal := Vector3(0, 0.29, 7.426)
+	_arch(portal, Vector3.BACK, 1.97, 2.12, 0.31, OAK, TRIM)
+	for x: float in [-0.71, -0.47, -0.24, 0.0, 0.24, 0.47, 0.71]:
+		_panel(portal + Vector3.BACK * 0.014, Vector3.BACK, Vector2(x, 0.0), Vector2(x + 0.024, 2.04), OAK.darkened(0.28))
+	_body.box(Vector3(0, 0.08, 7.89), Vector3(3.04, 0.16, 0.91), LIMESTONE.darkened(0.19))
+	_body.box(Vector3(0, 0.218, 7.72), Vector3(2.69, 0.136, 0.57), LIMESTONE)
+	_clock(Vector3(0, 6.09, 7.425))
+	var roof := Shape.ring(Vector3(0, 11.035, TOWER_Z), Vector2.ONE * 3.68, 4, PI * 0.25)
+	var shoulder := Shape.ring(Vector3(0, 11.63, TOWER_Z), Vector2.ONE * 3.21, 4, PI * 0.25)
+	_body.bands(roof, shoulder, SLATE.lightened(0.13))
+	for side in 4:
+		_body.face(shoulder[side], shoulder[(side + 1) % 4], Vector3(0, 14.68, TOWER_Z), SLATE.lightened(0.035 * side))
+	_body.oval(Vector3(0, 14.72, TOWER_Z), Vector3(0.14, 0.17, 0.14), Color("#665848"))
+	_body.box(Vector3(0, 15.20, TOWER_Z), Vector3(0.08, 0.82, 0.08), IRON)
+	_body.box(Vector3(0, 15.33, TOWER_Z), Vector3(0.60, 0.08, 0.08), IRON)
+
+func _clock(center: Vector3) -> void:
+	_body.tube(center, center + Vector3.BACK * 0.085, 0.78, 0.78, SLATE, 16)
+	_body.tube(center + Vector3.BACK * 0.085, center + Vector3.BACK * 0.10, 0.66, 0.66, TRIM, 16)
+	var face := center + Vector3.BACK * 0.107
+	for tick in 12:
+		var angle := tick * TAU / 12
+		var direction := Vector3(sin(angle), cos(angle), 0)
+		_body.tube(face + direction * 0.53, face + direction * 0.61, 0.018, 0.018, IRON, 4)
+	_body.tube(face, face + Vector3(-0.29, 0.16, 0), 0.048, 0.018, IRON, 4)
+	_body.tube(face, face + Vector3(0.10, 0.49, 0), 0.034, 0.015, IRON, 4)
+
+func _market() -> void:
+	_body.box(Vector3(0, 0.09, 0), Vector3(10.65, 0.18, 7.32), LIMESTONE)
+	for x: float in [-4.6, -1.54, 1.54, 4.6]:
+		for z: float in [-2.95, 2.95]:
+			_body.box(Vector3(x, 0.37, z), Vector3(0.58, 0.38, 0.58), TRIM)
+			_body.box(Vector3(x, 1.94, z), Vector3(0.28, 2.85, 0.28), OAK)
+			var brace := Vector3(x, 2.48, z)
+			_body.tube(brace, brace + Vector3(-signf(x) * 0.83, 0.8, 0), 0.12, 0.10, OAK, 4)
+			_body.tube(brace, brace + Vector3(0, 0.8, -signf(z) * 0.79), 0.12, 0.10, OAK, 4)
+		_body.box(Vector3(x, 3.34, 0), Vector3(0.23, 0.21, 6.51), OAK)
+	for z: float in [-2.95, 2.95]:
+		_body.box(Vector3(0, 3.37, z), Vector3(10.37, 0.25, 0.28), OAK)
+	_gable(Vector3(0, 3.48, 0), Vector2(7.46, 10.88), 1.55, TILE, Color.TRANSPARENT, PI * 0.5)
+	for x: float in [-4.82, 4.82]:
+		_body.tube(Vector3(x, 3.43, -3.32), Vector3(x, 4.88, 0), 0.135, 0.135, OAK, 4)
+		_body.tube(Vector3(x, 4.88, 0), Vector3(x, 3.43, 3.32), 0.135, 0.135, OAK, 4)
+		_body.box(Vector3(x, 4.05, 0), Vector3(0.24, 1.28, 0.23), OAK)
+	_market_table(Vector3(-2.95, 0.18, 1.41), Color("#b05341"), Color("#d09444"))
+	_market_table(Vector3(0.0, 0.18, -1.25), Color("#626c54"), Color("#b77843"))
+	_market_table(Vector3(2.95, 0.18, 1.41), Color("#6c7377"), Color("#c19a5e"))
+
+func _market_table(origin: Vector3, cloth: Color, produce: Color) -> void:
+	for x: float in [-0.73, 0.73]:
+		for z: float in [-0.30, 0.30]:
+			_body.box(origin + Vector3(x, 0.45, z), Vector3(0.11, 0.90, 0.11), OAK)
+	_body.box(origin + Vector3(0, 0.88, 0), Vector3(1.78, 0.14, 0.88), OAK.lightened(0.16))
+	_body.box(origin + Vector3(0, 0.82, 0.445), Vector3(1.81, 0.38, 0.05), cloth)
+	for i in 3:
+		var x := -0.57 + i * 0.57
+		_body.box(origin + Vector3(x, 1.00, -0.08), Vector3(0.47, 0.12, 0.51), OAK.lightened(0.20))
+		_body.oval(origin + Vector3(x, 1.113, -0.07), Vector3(0.19, 0.101, 0.20), produce.lightened(0.07 * i))
+
+func _lavoir() -> void:
+	var stone := LIMESTONE.darkened(0.07)
+	_body.box(Vector3(0, 0.07, 0), Vector3(6.76, 0.14, 4.87), TRIM)
+	_body.box(Vector3(0, 0.69, -1.9), Vector3(6.48, 1.10, 0.42), stone)
+	_body.box(Vector3(0, 1.27, -1.9), Vector3(6.62, 0.14, 0.54), TRIM)
+	for x: float in [-2.97, 2.97]:
+		for z: float in [-1.89, 1.72]:
+			_body.box(Vector3(x, 0.39, z), Vector3(0.58, 0.51, 0.58), stone)
+			_body.box(Vector3(x, 1.54, z), Vector3(0.22, 1.96, 0.22), OAK)
+		_body.box(Vector3(x, 2.45, -0.09), Vector3(0.18, 0.19, 4.47), OAK)
+	_gable(Vector3(0, 2.51, -0.08), Vector2(4.88, 6.89), 0.89, TILE.lightened(0.08), Color.TRANSPARENT, PI * 0.5)
+	_body.box(Vector3(0, 0.54, 0.11), Vector3(4.74, 0.81, 2.58), stone)
+	_body.box(Vector3(0, 0.956, 0.11), Vector3(4.29, 0.03, 1.93), Color("#759d96"))
+	for z: float in [-1.07, 1.28]:
+		_body.box(Vector3(0, 0.97, z), Vector3(4.97, 0.18, 0.42), TRIM)
+	for x: float in [-2.32, 2.32]:
+		_body.box(Vector3(x, 0.97, 0.11), Vector3(0.32, 0.18, 2.06), TRIM)
+	for i in 7:
+		var z := -0.66 + i * 0.25
+		var x := 1.26 * sin(i * 5.83)
+		_body.box(Vector3(x, 0.976, z), Vector3(0.57 + 0.35 * cos(i * 1.9), 0.008, 0.055), Color("#9fbbb0"))
+	_body.box(Vector3(0, 0.63, 2.01), Vector3(1.17, 0.15, 0.32), OAK.lightened(0.20))
+	for x: float in [-0.44, 0.44]:
+		_body.box(Vector3(x, 0.35, 2.01), Vector3(0.13, 0.41, 0.19), OAK)
+
+func _barn() -> void:
+	var stone := Color("#a89678")
+	var door := Color("#745342")
+	_body.box(Vector3(0, 2.30, 0), Vector3(11.02, 4.60, 7.37), stone)
+	_body.box(Vector3(0, 0.23, 0), Vector3(11.15, 0.46, 7.61), stone.darkened(0.16))
+	_gable(Vector3(0, 4.56, 0), Vector2(8.12, 11.76), 1.83, TILE, stone, PI * 0.5)
+	for side: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]:
+		var long_wall := is_zero_approx(side.x)
+		_masonry(side * (3.692 if long_wall else 5.516), side, 10.81 if long_wall else 7.25, 6, 0.73, stone)
+	for x: float in [-5.42, 5.42]:
+		for z: float in [-3.61, 3.61]:
+			for row in 6:
+				_body.box(Vector3(x, 0.54 + row * 0.70, z), Vector3(0.51, 0.29, 0.51), TRIM.darkened(0.13))
+	var entry := Vector3(0, 0.04, 3.702)
+	_arch(entry, Vector3.BACK, 3.86, 2.36, 0.22, door, LIMESTONE)
+	for i in range(-5, 6):
+		var x := i * 0.332
+		_panel(entry + Vector3.BACK * 0.012, Vector3.BACK, Vector2(x, 0.01), Vector2(x + 0.035, 2.34), door.darkened(0.26))
+	for x: float in [-1.91, 1.91]:
+		for y: float in [0.85, 2.1]:
+			_panel(entry + Vector3.BACK * 0.017, Vector3.BACK, Vector2(minf(x, x * 0.68), y), Vector2(maxf(x, x * 0.68), y + 0.10), IRON)
+	_body.box(Vector3(0, 0.045, 3.91), Vector3(4.07, 0.09, 0.54), stone.darkened(0.20))
+	for x: float in [-3.7, 3.7]:
+		var shutter := Vector3(x, 1.66, 3.70)
+		_panel(shutter, Vector3.BACK, Vector2(-0.62, -0.12), Vector2(0.62, 1.34), LIMESTONE)
+		_panel(shutter + Vector3.BACK * 0.010, Vector3.BACK, Vector2(-0.51, 0), Vector2(0.51, 1.22), Color("#646d62"))
+		for y: float in [0.17, 0.92]:
+			_panel(shutter + Vector3.BACK * 0.015, Vector3.BACK, Vector2(-0.51, y), Vector2(0.51, y + 0.085), Color("#899384"))
+	for side: Vector3 in [Vector3.RIGHT, Vector3.LEFT]:
+		_arch(side * 5.526 + Vector3.UP * 4.21, side, 1.13, 0.81, 0.15, door.darkened(0.25), LIMESTONE)
+
+func _gable(origin: Vector3, size: Vector2, height: float, tile: Color, wall: Color, yaw := 0.0) -> void:
+	# Aplats de tuiles dans le sens du rampant, interrompus par les nuances des rangées.
+	const ROWS := 5
+	const BAYS := 5
+	var half := size * 0.5
+	for side: int in [-1, 1]:
+		for row in ROWS:
+			var low := float(row) / ROWS
+			var high := float(row + 1) / ROWS
+			for bay in BAYS:
+				var from := lerpf(-half.y, half.y, float(bay) / BAYS)
+				var to := lerpf(-half.y, half.y, float(bay + 1) / BAYS)
+				var a := Vector3(side * half.x * (1.0 - low), height * low, from)
+				var b := Vector3(side * half.x * (1.0 - high), height * high, from)
+				var c := Vector3(b.x, b.y, to)
+				var d := Vector3(a.x, a.y, to)
+				var color := tile.lightened(0.043 * sin(row * 1.53 + bay * 1.28 + side))
+				if side < 0:
+					_roof_quad(origin, a, b, c, d, color, yaw)
+				else:
+					_roof_quad(origin, d, c, b, a, color, yaw)
+		var eave := Vector3(side * half.x, -0.058, 0)
+		_body.box(origin + eave.rotated(Vector3.UP, yaw), Vector3(0.105, 0.13, size.y), tile.darkened(0.2), yaw)
+	_body.box(origin + Vector3.UP * height, Vector3(0.13, 0.12, size.y + 0.03), tile.lightened(0.10), yaw)
+	for end: int in [-1, 1]:
+		var z := end * half.y
+		var peak := Vector3(0, height, z)
+		var rim := tile.darkened(0.23)
+		var left := Vector3(-half.x * end, 0, z)
+		var right := Vector3(half.x * end, 0, z)
+		_roof_quad(origin, left, peak, peak - Vector3.UP * 0.12, left - Vector3.UP * 0.12, rim, yaw)
+		_roof_quad(origin, peak, right, right - Vector3.UP * 0.12, peak - Vector3.UP * 0.12, rim, yaw)
+		if wall.a > 0.0:
+			var inset := Vector3(0, -0.04, -end * 0.38)
+			_body.face(origin + (right * Vector3(0.94, 1, 1) + inset).rotated(Vector3.UP, yaw),
+				origin + (left * Vector3(0.94, 1, 1) + inset).rotated(Vector3.UP, yaw),
+				origin + (peak + inset).rotated(Vector3.UP, yaw), wall)
+	if wall.a == 0.0:
+		var a := Vector3(-half.x, -0.12, -half.y)
+		var b := Vector3(0, height - 0.12, -half.y)
+		var c := Vector3(half.x, -0.12, -half.y)
+		var length := Vector3.BACK * size.y
+		_roof_quad(origin, a, a + length, b + length, b, OAK, yaw)
+		_roof_quad(origin, b, b + length, c + length, c, OAK, yaw)
+
+func _roof_quad(origin: Vector3, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, yaw: float) -> void:
+	_body.quad(origin + a.rotated(Vector3.UP, yaw), origin + b.rotated(Vector3.UP, yaw),
+		origin + c.rotated(Vector3.UP, yaw), origin + d.rotated(Vector3.UP, yaw), color)
+
+func _masonry(origin: Vector3, outward: Vector3, width: float, courses: int, step: float, stone: Color) -> void:
+	var half := width * 0.5
+	for row in courses:
+		var y := (row + 0.44) * step
+		for i in 5:
+			var x := half * (0.36 * (i - 2) + 0.11 * sin(row * 3.6 + i * 4.86))
+			var wide := 0.12 + 0.16 * absf(cos(i * 1.83 + row * 0.8))
+			var shade := 0.047 * sin(row * 5.7 + i * 2.1)
+			_panel(origin, outward, Vector2(x - wide, y), Vector2(x + wide, y + 0.15), stone.lightened(shade))
+
+func _arch(origin: Vector3, outward: Vector3, width: float, spring: float, frame: float, opening: Color, stone: Color) -> void:
+	var half := width * 0.5
+	_panel(origin, outward, Vector2(-half, 0), Vector2(half, spring), opening)
+	_panel(origin, outward, Vector2(-half - frame, 0), Vector2(-half, spring), stone)
+	_panel(origin, outward, Vector2(half, 0), Vector2(half + frame, spring), stone)
+	var top := origin + Vector3.UP * spring
+	var across := outward.cross(Vector3.UP)
+	for i in 8:
+		var a := PI * i / 8.0
+		var b := PI * (i + 1) / 8.0
+		var left := cos(a) * across + sin(a) * Vector3.UP
+		var right := cos(b) * across + sin(b) * Vector3.UP
+		_body.face(top, top + left * half, top + right * half, opening)
+		var joint := outward * 0.003
+		_body.quad(top + joint + left * half, top + joint + left * (half + frame),
+			top + joint + right * (half + frame), top + joint + right * half, stone.lightened(0.06 * sin(i * 3.1 + 1)))
+
+func _panel(origin: Vector3, outward: Vector3, lower: Vector2, upper: Vector2, color: Color) -> void:
+	var across := outward.cross(Vector3.UP)
+	_body.quad(origin + across * lower.x + Vector3.UP * lower.y, origin + across * upper.x + Vector3.UP * lower.y,
+		origin + across * upper.x + Vector3.UP * upper.y, origin + across * lower.x + Vector3.UP * upper.y, color)
