@@ -15,13 +15,13 @@ static func _material(curved: bool) -> ShaderMaterial:
 		_prop_material.set_shader_parameter("bend_with_terrain", false)
 	return _landscape_material if curved else _prop_material
 
-static func footprint(mesh: Mesh) -> Transform3D:
+static func footprint(mesh: Mesh, scale_: Vector3 = Vector3.ONE) -> Transform3D:
 	var bounds := mesh.get_aabb()
-	var size := bounds.size
+	var size := bounds.size * scale_
 	var penumbra := clampf(0.47 * size.y, 0.25, 3.2)
 	var width := size.x + 2.0 * penumbra
 	var length := size.z + 2.0 * penumbra
-	var center := bounds.get_center()
+	var center := bounds.get_center() * scale_
 	var vertical := 0.50 + 0.28 * maxf(width, length)
 	return Transform3D(Basis.from_scale(Vector3(width, vertical, length)), Vector3(center.x, 0, center.z))
 

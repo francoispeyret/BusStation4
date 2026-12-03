@@ -3,6 +3,7 @@ extends SceneTree
 const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
 const Section := preload("res://view/biomes/road_section.gd")
+const City := preload("res://view/biomes/city_layout.gd")
 const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Placement := preload("res://view/biomes/scenery_placement.gd")
@@ -13,11 +14,12 @@ const LANDMARKS := {
 	"hills": ["dry_wall", "hay_bales", "ewe"], "village": ["village_well", "village_cottage", "village_cat"],
 	"forest": ["fern_bank", "forest_log", "stag"], "mesa": ["mesa_hoodoo", "sandstone_scree", "rock_lizard"],
 	"desert": ["oasis_palm", "desert_ruin", "dromedary"], "beach": ["lifeguard_station", "driftwood", "shore_crab"],
-	"bridge": ["bridge_pier", "bridge_pennant", "cormorant"], "city": ["market_kiosk", "cityTowerAnnex", "pigeon"],
+	"bridge": ["bridge_pier", "bridge_pennant", "cormorant"], "city": ["market_kiosk", "cityTowerNew0", "citySignal", "cityParkedCar0", "cityFountain", "pigeon"],
 	"snow": ["snow_rack", "snow_rocks", "snow_hare"],
 }
 const DECK := ["bridge_pier", "bridgePortal0", "bridgePost0", "bridge_pennant"]
 const WATER := ["seaFoam0"]
+const CANTILEVERS := ["citySignal", "cityStreetLamp"]
 
 var _errors := 0
 var _sections := 0
@@ -67,6 +69,7 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	var bottoms := PackedVector3Array()
 	var bounds: Array[AABB] = []
 	var keys: Array[String] = []
+	var city_buildings := Vector2i.ZERO
 	for child in population.get_children():
 		if child is MultiMeshInstance3D and child.multimesh.mesh is ArrayMesh:
 			var key: String = child.name
@@ -79,6 +82,16 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 				var pose: Transform3D = child.multimesh.get_instance_transform(i)
 				var extent: AABB = pose * local
 				_check_scene_extent(grid, key, extent, hint)
+				if key in CANTILEVERS:
+					_check_clearance(grid, mesh, pose, hint)
+				if key.begins_with("city") and extent.size.y >= 8.0:
+					if extent.get_center().x < Grid.center_at(grid.start - extent.get_center().z):
+						city_buildings.x += 1
+					else:
+						city_buildings.y += 1
+					if grid.city_crossing:
+						_check(-extent.position.z <= City.CROSS_FROM or -extent.end.z >= City.CROSS_TO,
+							"%s : un bâtiment empiète sur la rue transversale" % hint)
 				bounds.append(extent)
 				keys.append(key)
 				if check_surface and key not in DECK and key not in WATER:
@@ -113,6 +126,9 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 		for j in range(i):
 			var overlap := bounds[i].intersection(bounds[j]).size
 			_check(minf(overlap.x, minf(overlap.y, overlap.z)) < 0.021, "%s : %s chevauche %s" % [hint, keys[i], keys[j]])
+	if grid.city_crossing and Terrain.biome_at(grid.start, run) == "city" \
+			and Terrain.biome_at(grid.start + Section.CHUNK - 0.001, run) == "city":
+		_check(city_buildings.x >= 12 and city_buildings.y >= 12, "%s : îlot clairsemé" % hint)
 	if check_surface:
 		_check_ground(section, grid, supports, bottoms, hint)
 	section.free()
@@ -140,9 +156,21 @@ func _check_scene_extent(grid: Grid, key: String, extent: AABB, hint: String) ->
 	if key in DECK:
 		return
 	_check(Terrain.biome_at(first, grid.run) == Terrain.biome_at(last, grid.run), "%s : %s franchit une borne" % [hint, key])
+	if key in CANTILEVERS:
+		return
 	var x := Grid.center_at(0.5 * (first + last))
 	var reach := (extent.position.x - x) if extent.get_center().x > x else (x - extent.end.x)
 	_check(reach >= grid.run.drivable_half_width - 0.025, "%s : %s sur l'accotement roulable" % [hint, key])
+
+func _check_clearance(grid: Grid, mesh: ArrayMesh, pose: Transform3D, hint: String) -> void:
+	for surface in mesh.get_surface_count():
+		var vertices: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for vertex in vertices:
+			var point := pose * vertex
+			var x := Grid.center_at(grid.start - point.z)
+			if absf(point.x - x) <= grid.run.drivable_half_width and point.y < 4.2:
+				_check(false, "%s : le mobilier en surplomb gêne les véhicules" % hint)
+				return
 
 func _check_ground(section: Section, grid: Grid, roots: PackedVector3Array, bottoms: PackedVector3Array, hint: String) -> void:
 	var arrays := section.mesh.surface_get_arrays(0)

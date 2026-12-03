@@ -159,6 +159,8 @@ static func surface(biome: String, x: float, z: float, normal := Vector3.UP, fle
 			return _water(Color("#2d6783"), Color("#579ead"), current, fleck)
 		"village":
 			glaze += 0.24 * signf(sin(z * 0.071 + x * 0.02))
+		"city":
+			return Color("#a9a4a8").lerp(Color("#b8afb0"), fleck * 0.35)
 		"snow":
 			glaze -= 0.39 * smoothstep(0.06, 0.33, 1.0 - normal.y)
 	var palette: Array = PIGMENTS[biome]
@@ -179,6 +181,8 @@ static func shoulder_fraction(offset: float, run) -> float:
 
 static func shoulder_color_at(offset: float, z: float, run) -> Color:
 	var biome := biome_at(z, run)
+	if biome == "city":
+		return asphalt_color(biome)
 	if biome in SOFT_SHOULDERS:
 		var color := surface(biome, base_offset(offset, run), z)
 		return asphalt_color(biome).lerp(Color(color, 1.0), smoothstep(0.0, 1.0, shoulder_fraction(offset, run)))

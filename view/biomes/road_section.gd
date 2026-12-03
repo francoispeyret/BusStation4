@@ -1,5 +1,6 @@
 extends MeshInstance3D
 
+const City := preload("res://view/biomes/city_layout.gd")
 const Terrain = preload("res://view/biomes/terrain.gd")
 const TerrainGrid = preload("res://view/biomes/terrain_grid.gd")
 const Oil = preload("res://view/biomes/oil_pigment.gd")
@@ -11,6 +12,11 @@ const CHUNK := Population.CHUNK
 const BAND_WIDTH := float(TerrainGrid.STEP)
 const EDGE_COLOR := Color("#f7db8c")
 const LANE_COLOR := Color("#ffe7b8")
+const CITY_ASPHALT := Color("#504f5a")
+const CITY_SIDE_STREET := Color("#5b5963")
+const CITY_WALK := Color("#b5ada8")
+const CITY_CURB := Color("#8f8990")
+const CITY_PAINT := Color("#e9e3d6")
 const BRIDGE_EDGE := 6.70 + Road.LANE_WIDTH
 const BRIDGE_UNDERSIDE := -0.62
 const BRIDGE_DECK := Color("#a6afb1")
@@ -101,26 +107,20 @@ func _append_row(start: int, local: int, run) -> void:
 		_terrain_span(start, cut, end, run)
 	else:
 		_terrain_span(start, z, end, run)
-	var theme := Terrain.biome_at(z + 2, run)
 	var boundary := Road.z_for_lap(Terrain.lap_at(z) + 1)
 	var road_near := Vector3(Road.road_x(z), 0, -local)
-	var road_far := Vector3(Road.road_x(z + 4), 0, -local - 4)
+	var road_far := Vector3(Road.road_x(end), 0, -local - TerrainGrid.STEP)
 	_surface.set_normal(Vector3.UP)
-	if boundary > z and boundary < z + 4:
+	if boundary > z and boundary < end:
 		var join := Vector3(Road.road_x(boundary), 0, start - boundary)
 		_road(_surface, road_near, join, z, boundary, run)
-		_road(_surface, join, road_far, boundary, z + 4, run)
+		_road(_surface, join, road_far, boundary, end, run)
 	else:
-		_road(_surface, road_near, road_far, z, z + 4, run)
-	if local % 12 == 0:
+		_road(_surface, road_near, road_far, z, end, run)
+	if local % 12 == 0 and (not _grid.city_crossing or local + 3.7 < City.CROSSWALK_NEAR or local > City.CROSSWALK_FAR + City.CROSSWALK_LENGTH):
 		for i in range(1, run.lanes.size()):
 			var x: float = i * Road.LANE_WIDTH - run.road_half_width
 			_strip(_surface, road_near, road_near.lerp(road_far, 3.7 / 4.0), x - 0.08, x + 0.08, 0.015, LANE_COLOR)
-	if theme == "city" and posmod(z, 72) == 28:
-		var extra := floori((run.road_half_width - Road.ROAD_HALF_WIDTH) / 1.03)
-		for i in range(-extra, 10 + extra):
-			var l := -4.94 + i * 1.03
-			_strip(_surface, road_near, road_near.lerp(road_far, 3.45 / 4.0), l, l + 0.62, 0.026, Color("#eee9d8"))
 
 func animate(run, stage) -> void:
 	population.animate(run.time, stage.reduced_motion)
@@ -240,6 +240,9 @@ func _shore_distance(point: Vector3, biome: String) -> float:
 func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var z := (from + to) * 0.5
 	var theme := Terrain.biome_at(z, run)
+	if theme == "city":
+		_city_road(s, a, b, from, to, run)
+		return
 	var edge: float = run.road_half_width
 	var drivable_edge: float = run.drivable_half_width
 	var verge := edge + float(Terrain.SHOULDER.get(theme, 0.68))
@@ -259,7 +262,7 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 			var outer := side * drivable_edge
 			_strip(s, a, b, minf(side * verge, outer), maxf(side * verge, outer), TerrainGrid.SHOULDER_Y,
 				Terrain.shoulder_color_at(outer, z, run), true)
-		if theme in ["village", "city"]:
+		if theme == "village":
 			x = side * (drivable_edge + 0.20)
 			_strip(s, a, b, x - 0.11, x + 0.11, 0.01, Color("#e9ddc8"))
 		if theme == "bridge":
@@ -280,6 +283,117 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 				_strip(s, a, b, minf(u, v), maxf(u, v), top, pigment, true)
 				_long_face(s, a, b, u, top, top - 0.069, pigment, -side)
 				_long_face(s, a, b, v, top, top - 0.069, pigment, side)
+
+func _city_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
+	var local := from - _index * CHUNK
+	var length := to - from
+	# Les bords de rue tombent parfois au milieu d'une rangée du terrain.
+	if _grid.city_crossing:
+		for cut in [City.CROSS_FROM, City.CROSS_TO]:
+			if cut > local and cut < local + length:
+				var join := a.lerp(b, (cut - local) / length)
+				_city_road(s, a, join, from, from + cut - local, run)
+				_city_road(s, join, b, from + cut - local, to, run)
+				return
+	var road_edge: float = run.road_half_width
+	var curb: float = run.drivable_half_width
+	var wide := City.widening(run)
+	var world_a := Vector3(0, 0, a.z)
+	var world_b := Vector3(0, 0, b.z)
+	if _grid.city_crossing and local >= City.CROSS_FROM and local < City.CROSS_TO:
+		_strip(s, world_a, world_b, -City.EDGE - wide, City.EDGE + wide, 0.0, CITY_SIDE_STREET)
+		_strip(s, a, b, -curb, curb, 0.003, CITY_ASPHALT)
+		_city_cross_street_paint(s, a, b, world_a, world_b, local, length, curb, wide)
+		return
+	_strip(s, a, b, -curb, curb, 0.0, CITY_ASPHALT)
+	for side: int in [-1, 1]:
+		_city_walk(s, a, b, side * curb, side * (curb + City.BOULEVARD_SIDEWALK))
+		var edge := side * (road_edge + 0.08)
+		if not _grid.city_crossing or local < City.CROSSWALK_NEAR - 2.0 or local >= City.CROSSWALK_FAR + City.CROSSWALK_LENGTH:
+			_strip(s, a, b, edge - 0.05, edge + 0.05, 0.013, CITY_PAINT)
+		for avenue: float in City.AVENUES:
+			var center := side * (avenue + wide)
+			var left := center - City.AVENUE_HALF_WIDTH
+			var right := center + City.AVENUE_HALF_WIDTH
+			_strip(s, world_a, world_b, left, right, 0.0, CITY_SIDE_STREET)
+			_city_walk(s, world_a, world_b, left, left - City.SIDEWALK_WIDTH)
+			_city_walk(s, world_a, world_b, right, right + City.SIDEWALK_WIDTH)
+			if fposmod(local + 0.001, 12.0) < 4.0:
+				_strip(s, world_a, world_b, center - 0.07, center + 0.07, 0.014, LANE_COLOR)
+		if _grid.city_plaza == side:
+			var begin := maxf(local, City.PLAZA_FROM)
+			var end := minf(local + length, City.PLAZA_TO)
+			if begin < end:
+				var pa := a.lerp(b, (begin - local) / length)
+				var pb := a.lerp(b, (end - local) / length)
+				_strip(s, pa, pb, minf(side * (curb + City.BOULEVARD_SIDEWALK), side * (curb + City.PLAZA_FAR)),
+					maxf(side * (curb + City.BOULEVARD_SIDEWALK), side * (curb + City.PLAZA_FAR)), City.SIDEWALK_TOP, Color("#c5afa4"))
+	if _grid.city_crossing:
+		for crosswalk in [City.CROSSWALK_NEAR, City.CROSSWALK_FAR]:
+			var begin := maxf(local, crosswalk)
+			var end := minf(local + length, crosswalk + City.CROSSWALK_LENGTH)
+			if begin >= end:
+				continue
+			var ca := a.lerp(b, (begin - local) / length)
+			var cb := a.lerp(b, (end - local) / length)
+			var bars := floori((2.0 * curb - 0.8) / 1.08)
+			for i in bars:
+				var x := (i - 0.5 * (bars - 1)) * 1.08
+				_strip(s, ca, cb, x - 0.30, x + 0.30, 0.026, CITY_PAINT)
+
+func _city_walk(s: SurfaceTool, a: Vector3, b: Vector3, curb: float, back: float) -> void:
+	var left := minf(curb, back)
+	var right := maxf(curb, back)
+	_strip(s, a, b, left, right, City.SIDEWALK_TOP, CITY_WALK)
+	_long_face(s, a, b, curb, City.SIDEWALK_TOP, -0.035, CITY_CURB, -signf(back - curb))
+	var inset := curb + 0.26 * signf(back - curb)
+	var seam := CITY_CURB.lerp(CITY_WALK, 0.48)
+	_strip(s, a, b, inset - 0.027, inset + 0.027, City.SIDEWALK_TOP + 0.014, seam)
+	if fposmod(-a.z + 0.001, BAND_WIDTH) < 0.002:
+		_strip(s, a, a.lerp(b, minf(1.0, 0.035 / (a.z - b.z))), left, right, City.SIDEWALK_TOP + 0.014, seam)
+
+func _city_cross_street_paint(s: SurfaceTool, a: Vector3, b: Vector3, wa: Vector3, wb: Vector3,
+		local: float, length: float, curb: float, wide: float) -> void:
+	# Les bandes suivent les trottoirs et restent à l'extérieur des voies du bus.
+	for bar in 10:
+		var z := City.CROSS_FROM + 0.68 + bar * 1.13
+		var begin := maxf(local, z)
+		var end := minf(local + length, z + 0.55)
+		if begin >= end:
+			continue
+		var u := (begin - local) / length
+		var v := (end - local) / length
+		for side: int in [-1, 1]:
+			var x := side * (curb + 0.52)
+			var y := side * (curb + 3.03)
+			_strip(s, a.lerp(b, u), a.lerp(b, v), minf(x, y), maxf(x, y), 0.025, CITY_PAINT)
+			for avenue: float in City.AVENUES:
+				for corner: int in [-1, 1]:
+					var lip := side * (avenue + wide) + corner * (City.AVENUE_HALF_WIDTH + 0.45)
+					var outer := lip + corner * 1.92
+					_strip(s, wa.lerp(wb, u), wa.lerp(wb, v), minf(lip, outer), maxf(lip, outer), 0.025, CITY_PAINT)
+	for stripe in [31.78, 32.05]:
+		var begin := maxf(local, stripe)
+		var end := minf(local + length, stripe + 0.09)
+		if begin >= end:
+			continue
+		var u := (begin - local) / length
+		var v := (end - local) / length
+		for side: int in [-1, 1]:
+			var inner := curb + 4.4
+			for i in City.AVENUES.size():
+				var avenue: float = City.AVENUES[i] + wide
+				var outer := side * (avenue - City.AVENUE_HALF_WIDTH - 3.1)
+				var base_a := a if i == 0 else wa
+				var base_b := b if i == 0 else wb
+				var from_a := base_a.lerp(base_b, u) + Vector3(side * inner, 0.0, 0.0)
+				var from_b := base_a.lerp(base_b, v) + Vector3(side * inner, 0.0, 0.0)
+				var to_a := wa.lerp(wb, u) + Vector3(outer, 0.0, 0.0)
+				if side > 0:
+					_strip(s, from_a, from_b, 0.0, to_a.x - from_a.x, 0.018, LANE_COLOR)
+				else:
+					_strip(s, from_a, from_b, to_a.x - from_a.x, 0.0, 0.018, LANE_COLOR)
+				inner = avenue + City.AVENUE_HALF_WIDTH + 3.1
 
 func _long_face(s: SurfaceTool, a: Vector3, b: Vector3, x: float, top: float, bottom: float, color: Color, side: float) -> void:
 	var near_top := a + Vector3(x, top, 0)

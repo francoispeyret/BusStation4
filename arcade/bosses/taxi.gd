@@ -1,6 +1,7 @@
 extends "res://arcade/bosses/encounter.gd"
 ## Les tirs gardent les voies annoncées. Certaines attaques sont renforcées par le bouclier.
 
+const City := preload("res://view/biomes/city_layout.gd")
 const Road := preload("res://arcade/road.gd")
 const BIOME := "city"
 const BICYCLE := "boss_bicycle"
@@ -120,10 +121,12 @@ func fill_road(run) -> void:
 	while _next_mark - run.road_z < OBJECTS_AHEAD:
 		var mark_lane: float = MARK_LANES[_wave % MARK_LANES.size()]
 		var mark_z: float = _next_mark - run.road_z
-		# Les passages piétons occupent les mètres 28 à 32 de chaque section de ville.
-		var paint_offset := fposmod(_next_mark, 72.0)
-		if paint_offset >= 24.0 and paint_offset <= 35.0:
-			mark_z += 37.0 - paint_offset
+		var block := floori(_next_mark / City.BLOCK_LENGTH) * City.BLOCK_LENGTH
+		var paint_offset := _next_mark - block
+		var crossing_end := City.CROSSWALK_FAR + City.CROSSWALK_LENGTH
+		if paint_offset >= City.CROSSWALK_NEAR - 2.0 and paint_offset <= crossing_end + 2.0 \
+				and City.has_crossing(block, run):
+			mark_z += crossing_end + 4.0 - paint_offset
 		run._add_object(mark_lane, mark_z, BICYCLE)
 		if _wave % 2 == 0:
 			var pothole_lane := -mark_lane if mark_lane != 0.0 else float(1 - _wave % 4)

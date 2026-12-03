@@ -110,7 +110,13 @@ func _valid_extent(kind: String, biome: String, swept: AABB, support: Support, r
 		if support != Support.DECK and lateral < ground.run.drivable_half_width + 0.13:
 			return false
 		var lap: int = Terrain.lap_at(z)
-		if lateral < ground.run.drivable_half_width + 20.0 and first < Road.stop_z(lap) + 22.0 and last > Road.stop_z(lap) - 22.0:
+		var stop := Road.stop_z(lap)
+		if biome == "city":
+			var platform_edge: float = ground.run.stop_lane * Road.LANE_WIDTH + 5.4
+			if signf(near + far) == ground.run.stop_side(lap) and lateral < platform_edge \
+					and first < stop + 7.5 and last > stop - 7.5:
+				return false
+		elif lateral < ground.run.drivable_half_width + 20.0 and first < stop + 22.0 and last > stop - 22.0:
 			return false
 		# Conserver la visibilité de la borne et l'emprise de ses deux montants.
 		var sign_x: float = ground.run.drivable_half_width + 2.85
@@ -118,8 +124,10 @@ func _valid_extent(kind: String, biome: String, swept: AABB, support: Support, r
 			var next := Road.z_for_lap(lap + 1)
 			if (next - last < 5.2 and next - first > -3.0) or (lap > 1 and first - Road.z_for_lap(lap) < 4.2):
 				return false
-		if boss != null and boss.replaces_scenery(kind, 0.5 * (near + far), z):
-			return false
+		if boss != null:
+			var offset := signf(near + far) * lateral if biome == "city" else 0.5 * (near + far)
+			if boss.replaces_scenery(kind, offset, z):
+				return false
 		if support == Support.WATER and biome == "bridge" and lateral < ground.run.road_half_width + 5.7:
 			return false
 		if wet and support != Support.AIR and support != Support.DECK:
