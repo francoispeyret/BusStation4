@@ -138,23 +138,54 @@ func _test_sky_panoramas(stage: Stage) -> void:
 	run.start(1591927987)
 	var daylight := stage.daylight
 	var paint := daylight.sky_paint
+	var panoramas: Array = daylight.SKY_PANORAMAS
+	_check(panoramas.size() == 6 and panoramas.all(func(deck): return deck.size() == 2),
+		"Deux panoramas sont disponibles pour chaque horaire et chaque météo")
+	if panoramas.size() != 6 or not panoramas.all(func(deck): return deck.size() == 2):
+		return
+
+	var clear_weights := Vector4(1.0, 0.0, 0.0, 0.0)
+	var sample_times := [8.0, 75.0, 164.0, 210.0]
+	for period in sample_times.size():
+		run.time = sample_times[period]
+		daylight.sample(run)
+		var expected := daylight._choose_panorama(panoramas[period], run.course_seed, period, 0)
+		_check(paint.get_shader_parameter("panorama") == expected
+			and paint.get_shader_parameter("panorama_weights") == clear_weights,
+			"Le panorama de la période %d s’affiche par temps clair" % period)
+
 	run.time = 8.0
 	daylight.sample(run)
-	_check(paint.get_shader_parameter("panorama") == preload("res://assets/skies/aube-corail.png")
-		and paint.get_shader_parameter("panorama_blend") == 1.0, "Aube corail est visible le matin")
-	var yaw: float = paint.get_shader_parameter("panorama_yaw")
+	var morning: Texture2D = paint.get_shader_parameter("panorama")
 	run.set_route(["beach"])
 	run.time = 12.0
 	daylight.sample(run)
-	_check(paint.get_shader_parameter("panorama_blend") == 1.0
-		and paint.get_shader_parameter("panorama_yaw") == yaw, "Le panorama dépend du cycle et reste stable en changeant de biome")
-	run.time = 45.0
-	daylight.sample(run)
-	_check(is_equal_approx(paint.get_shader_parameter("panorama_blend"), 0.5), "Le panorama se fond à la fin du matin")
-	for time in [49.0, 170.0, 210.0, 240.0]:
-		run.time = time
-		daylight.sample(run)
-		_check(paint.get_shader_parameter("panorama_blend") == 0.0, "Raccord au ciel procédural à %.0f s" % time)
+	_check(paint.get_shader_parameter("panorama") == morning
+		and paint.get_shader_parameter("panorama_weights") == clear_weights,
+		"Le panorama dépend du cycle et reste stable en changeant de biome")
+
+	var boundaries := [48.0, 150.0, 180.0, Run.LIGHT_CYCLE_SECONDS]
+	for outgoing_period in boundaries.size():
+		var incoming_period := (outgoing_period + 1) % sample_times.size()
+		var incoming_cycle := 1 if incoming_period == 0 else 0
+		var outgoing := daylight._choose_panorama(panoramas[outgoing_period], run.course_seed, outgoing_period, 0)
+		var incoming := daylight._choose_panorama(panoramas[incoming_period], run.course_seed, incoming_period, incoming_cycle)
+		var boundary: float = boundaries[outgoing_period]
+		var preceding_weight := 1.0
+		for offset: float in [-0.5, 0.0, 0.5]:
+			run.time = boundary + offset
+			daylight.sample(run)
+			var weights: Vector4 = paint.get_shader_parameter("panorama_weights")
+			_check(paint.get_shader_parameter("panorama") == outgoing
+				and paint.get_shader_parameter("panorama_next") == incoming
+				and is_equal_approx(weights.x + weights.y, 1.0)
+				and is_zero_approx(weights.z) and is_zero_approx(weights.w)
+				and weights.x < preceding_weight and weights.x > 0.0,
+				"Le fondu conserve les deux panoramas de part et d’autre de %.0f s" % boundary)
+			if offset == 0.0:
+				_check(weights.is_equal_approx(Vector4(0.5, 0.5, 0.0, 0.0)),
+					"Les deux panoramas se partagent également la transition à %.0f s" % boundary)
+			preceding_weight = weights.x
 
 	var variants := [ImageTexture.new(), ImageTexture.new(), ImageTexture.new()]
 	var previous: Texture2D
@@ -202,6 +233,10 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	stage.render_run(run)
 	var wet_density := daylight.environment.fog_density
 	_check(stage.rain.visible, "Les gouttes sont visibles pendant l’orage")
+	var rain_panorama: Texture2D = daylight.sky_paint.get_shader_parameter("panorama_rain")
+	var storm_weights: Vector4 = daylight.sky_paint.get_shader_parameter("panorama_weights")
+	_check(rain_panorama in daylight.SKY_PANORAMAS[4] and storm_weights.z > 0.9 and is_zero_approx(storm_weights.w),
+		"Le panorama d’orage s’affiche pendant les fortes pluies")
 	_check(not daylight.cloud_shadows.visible, "Le ciel couvert supprime les trouées en plein orage")
 	var strike := Vector2.ZERO
 	for frame in 1800:
@@ -302,6 +337,11 @@ func _test_snowstorm(stage: Stage) -> void:
 	stage.render_run(run)
 	_check(daylight.snowstorm == 1.0 and daylight.storm == 0.0 and stage.snowfall.visible and not stage.rain.visible,
 		"La tempête de neige remplace la pluie pendant tout le combat.")
+	var snow_panorama: Texture2D = daylight.sky_paint.get_shader_parameter("panorama_snow")
+	var snow_weights: Vector4 = daylight.sky_paint.get_shader_parameter("panorama_weights")
+	_check(snow_panorama in daylight.SKY_PANORAMAS[5]
+		and snow_weights.is_equal_approx(Vector4(0.0, 0.0, 0.0, 1.0)),
+		"Le panorama de tempête de neige recouvre le ciel pendant le combat")
 	_check(environment.fog_depth_begin < 40.0 and environment.fog_density > 0.5
 		and daylight.sky_paint.get_shader_parameter("flash") == 0.0 and not daylight.cloud_shadows.visible,
 		"Le voile de neige se rapproche sous un ciel sans éclairs ni trouées.")
@@ -389,7 +429,8 @@ func _test_spider_night(stage: Stage) -> void:
 		stage.render_run(run)
 		_check(run.period == "Nuit" and daylight.night == 1.0 and daylight.storm == 0.0
 			and daylight.sky_paint.get_shader_parameter("show_clouds") == false and not stage.rain.visible
-			and daylight.sky_paint.get_shader_parameter("flash") == 0.0 and not daylight.cloud_shadows.visible,
+			and daylight.sky_paint.get_shader_parameter("flash") == 0.0 and not daylight.cloud_shadows.visible
+			and daylight.sky_paint.get_shader_parameter("panorama_weights") == Vector4.ZERO,
 			"L’arène de l’araignée reste en nuit claire pendant %s." % phase)
 	run.lap += 4
 	run.lap_progress = 0.9

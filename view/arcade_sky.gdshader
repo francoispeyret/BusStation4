@@ -19,8 +19,11 @@ uniform float bolt_azimuth = 0.0;
 uniform float cloud_time = 0.0;
 uniform bool show_clouds = true;
 uniform sampler2D panorama : source_color, filter_linear_mipmap, repeat_disable;
-uniform float panorama_yaw = 0.0;
-uniform float panorama_blend = 0.0;
+uniform sampler2D panorama_next : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D panorama_rain : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D panorama_snow : source_color, filter_linear_mipmap, repeat_disable;
+uniform vec4 panorama_yaws = vec4(0.0);
+uniform vec4 panorama_weights = vec4(0.0);
 
 const float CLOUD_HORIZON = -0.048;
 const float HALF_TURN = 3.14159265;
@@ -73,8 +76,8 @@ float around(float angle) {
 	return mod(angle + HALF_TURN, 2.0 * HALF_TURN) - HALF_TURN;
 }
 
-vec3 panorama_color(vec3 direction) {
-	float azimuth = around(atan(direction.x, -direction.z) + panorama_yaw);
+vec3 panorama_color(sampler2D source, vec3 direction, float yaw) {
+	float azimuth = around(atan(direction.x, -direction.z) + yaw);
 	float latitude = asin(clamp(direction.y, -1.0, 1.0)) / (0.5 * HALF_TURN);
 	float elevation = abs(latitude);
 	// Ramener les nuages près de l'horizon dans le cadre incliné de conduite.
@@ -85,14 +88,14 @@ vec3 panorama_color(vec3 direction) {
 	float edge = min(uv.x, 1.0 - uv.x);
 	if (edge < 0.035) {
 		// Éviter un niveau de mipmap trop flou au saut de longitude.
-		color = textureLod(panorama, uv, 0.0).rgb;
-		vec3 opposite = textureLod(panorama, vec2(1.0 - uv.x, uv.y), 0.0).rgb;
+		color = textureLod(source, uv, 0.0).rgb;
+		vec3 opposite = textureLod(source, vec2(1.0 - uv.x, uv.y), 0.0).rgb;
 		color = mix(0.5 * (color + opposite), color, smoothstep(0.0, 0.035, edge));
 	} else {
-		color = texture(panorama, uv).rgb;
+		color = texture(source, uv).rgb;
 	}
 	if (elevation > 0.88) {
-		color = mix(color, texture(panorama, vec2(0.5, uv.y)).rgb, smoothstep(0.88, 1.0, elevation));
+		color = mix(color, texture(source, vec2(0.5, uv.y)).rgb, smoothstep(0.88, 1.0, elevation));
 	}
 	return color;
 }
@@ -155,8 +158,9 @@ float bolt_offset(float height, float strike) {
 
 void sky() {
 	float height = EYEDIR.y;
-	float painted = AT_CUBEMAP_PASS ? 0.0 : panorama_blend;
-	float procedural = 1.0 - painted;
+	vec4 weights = AT_CUBEMAP_PASS ? vec4(0.0) : panorama_weights;
+	float procedural = clamp(1.0 - dot(weights, vec4(1.0)), 0.0, 1.0);
+	float weather_art = weights.z + weights.w;
 	float gradient = 0.72 * smoothstep(-0.05, 0.27, height) + 0.28 * smoothstep(-0.01, 0.77, height);
 	vec3 paint = mix(horizon.rgb, zenith.rgb, gradient);
 
@@ -173,8 +177,19 @@ void sky() {
 	float dusk = (1.0 - night) * (1.0 - alien_shadow) * (1.0 - smoothstep(0.08, 0.47, sun_direction.y));
 	float afterglow = (1.0 - smoothstep(0.0, 0.47, abs(height))) * (1.0 - smoothstep(0.12, 1.5, solar_radius));
 	paint = mix(paint, vec3(1.0, 0.65, 0.39), dusk * afterglow * 0.29);
-	if (painted > 0.0) {
-		paint = mix(paint, panorama_color(EYEDIR), painted);
+	paint *= procedural;
+	if (weights.x > 0.0) {
+		paint += weights.x * panorama_color(panorama, EYEDIR, panorama_yaws.x);
+	}
+	if (weights.y > 0.0) {
+		paint += weights.y * panorama_color(panorama_next, EYEDIR, panorama_yaws.y);
+	}
+	vec3 weather_grade = mix(vec3(1.0), vec3(0.42, 0.49, 0.65), night);
+	if (weights.z > 0.0) {
+		paint += weights.z * weather_grade * panorama_color(panorama_rain, EYEDIR, panorama_yaws.z);
+	}
+	if (weights.w > 0.0) {
+		paint += weights.w * weather_grade * panorama_color(panorama_snow, EYEDIR, panorama_yaws.w);
 	}
 	float opening = 0.0;
 	float cloud_rim = 0.0;
@@ -194,11 +209,13 @@ void sky() {
 		transmission = 1.0 - 0.90 * projected_shadow;
 	}
 	if (night > 0.0) {
-		float starlight = smoothstep(0.24, 0.9, night) * smoothstep(-0.01, 0.13, height) * transmission;
+		float starlight = smoothstep(0.24, 0.9, night) * smoothstep(-0.01, 0.13, height)
+			* transmission * (1.0 - weather_art);
 		paint += vec3(0.53, 0.65, 0.82) * stars(SKY_COORDS) * starlight;
 	}
-	sunlight *= transmission;
-	float moonlight = night * transmission;
+	float sky_light = transmission * (1.0 - 0.92 * weather_art);
+	sunlight *= sky_light;
+	float moonlight = night * sky_light;
 	paint = mix(paint, vec3(1.0, 0.76, 0.48), sunlight * 0.46 * (1.0 - smoothstep(0.026, 0.23, solar_radius)));
 	paint = mix(paint, vec3(1.0, 0.95, 0.77), sunlight * (1.0 - smoothstep(0.024, 0.028, solar_radius)));
 	paint = mix(paint, vec3(0.57, 0.69, 0.91), moonlight * 0.22 * (1.0 - smoothstep(0.026, 0.16, moon_radius)));
@@ -210,7 +227,7 @@ void sky() {
 	if (storm > 0.0) {
 		float altitude = smoothstep(-0.07, 0.31, height);
 		vec3 rain_haze = mix(vec3(0.55, 0.61, 0.68), vec3(0.18, 0.23, 0.34), night);
-		paint = mix(paint, rain_haze, storm * (0.73 - 0.24 * altitude));
+		paint = mix(paint, rain_haze, storm * (0.73 - 0.24 * altitude) * (1.0 - weights.z));
 	}
 	// L'éclairage et les reflets de la scène ne lisent pas la cubemap du ciel.
 	float cloud_body = 0.0;
@@ -227,7 +244,7 @@ void sky() {
 		vec3 low_cloud = mix(vec3(0.65, 0.73, 0.80), vec3(0.45, 0.53, 0.64), night);
 		vec3 high_cloud = mix(vec3(0.42, 0.52, 0.63), vec3(0.25, 0.34, 0.47), night);
 		float altitude = smoothstep(-0.02, 0.62, height);
-		paint = mix(paint, mix(low_cloud, high_cloud, altitude), snowstorm * (0.97 - 0.16 * altitude));
+		paint = mix(paint, mix(low_cloud, high_cloud, altitude), snowstorm * (0.97 - 0.16 * altitude) * (1.0 - weights.w));
 	}
 
 	if (storm > 0.0 && (flash > 0.0 || bolt > 0.0)) {
