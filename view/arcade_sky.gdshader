@@ -24,6 +24,7 @@ uniform sampler2D panorama_rain : source_color, filter_linear_mipmap, repeat_dis
 uniform sampler2D panorama_snow : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 panorama_yaws = vec4(0.0);
 uniform vec4 panorama_weights = vec4(0.0);
+uniform vec2 ground_horizon = vec2(0.0);
 global uniform vec4 landscape_haze;
 global uniform vec2 landscape_haze_distances;
 
@@ -79,9 +80,8 @@ float around(float angle) {
 	return mod(angle + HALF_TURN, 2.0 * HALF_TURN) - HALF_TURN;
 }
 
-vec3 panorama_color(sampler2D source, vec3 direction, float yaw) {
+vec3 panorama_color(sampler2D source, vec3 direction, float yaw, float latitude) {
 	float azimuth = around(atan(direction.x, -direction.z) + yaw);
-	float latitude = asin(clamp(direction.y, -1.0, 1.0)) / (0.5 * HALF_TURN);
 	float elevation = abs(latitude);
 	// Ramener les nuages près de l'horizon dans le cadre incliné de conduite.
 	float vertical = elevation / mix(0.095, 1.0, elevation);
@@ -161,6 +161,11 @@ float bolt_offset(float height, float strike) {
 
 void sky() {
 	float height = EYEDIR.y;
+	// La courbure du sol dépend de la profondeur dans l'axe de la caméra.
+	float slope = min(0.0, dot(EYEDIR.xz, ground_horizon)) / max(length(EYEDIR.xz), 0.001);
+	float horizon_elevation = atan(slope);
+	float elevation = asin(clamp(height, -1.0, 1.0)) - horizon_elevation;
+	float latitude = elevation / (0.5 * HALF_TURN - sign(elevation) * horizon_elevation);
 	vec4 weights = AT_CUBEMAP_PASS ? vec4(0.0) : panorama_weights;
 	float procedural = clamp(1.0 - dot(weights, vec4(1.0)), 0.0, 1.0);
 	float weather_art = weights.z + weights.w;
@@ -182,17 +187,17 @@ void sky() {
 	paint = mix(paint, vec3(1.0, 0.65, 0.39), dusk * afterglow * 0.29);
 	paint *= procedural;
 	if (weights.x > 0.0) {
-		paint += weights.x * panorama_color(panorama, EYEDIR, panorama_yaws.x);
+		paint += weights.x * panorama_color(panorama, EYEDIR, panorama_yaws.x, latitude);
 	}
 	if (weights.y > 0.0) {
-		paint += weights.y * panorama_color(panorama_next, EYEDIR, panorama_yaws.y);
+		paint += weights.y * panorama_color(panorama_next, EYEDIR, panorama_yaws.y, latitude);
 	}
 	vec3 weather_grade = mix(vec3(1.0), vec3(0.42, 0.49, 0.65), night);
 	if (weights.z > 0.0) {
-		paint += weights.z * weather_grade * panorama_color(panorama_rain, EYEDIR, panorama_yaws.z);
+		paint += weights.z * weather_grade * panorama_color(panorama_rain, EYEDIR, panorama_yaws.z, latitude);
 	}
 	if (weights.w > 0.0) {
-		paint += weights.w * weather_grade * panorama_color(panorama_snow, EYEDIR, panorama_yaws.w);
+		paint += weights.w * weather_grade * panorama_color(panorama_snow, EYEDIR, panorama_yaws.w, latitude);
 	}
 	float opening = 0.0;
 	float cloud_rim = 0.0;
@@ -270,7 +275,7 @@ void sky() {
 	COLOR = paint;
 	if (!AT_CUBEMAP_PASS) {
 		// Un rayon rasant traverse une plus grande épaisseur de brume.
-		float distance_in_layer = HAZE_LAYER_HEIGHT / max(abs(height), 0.001);
+		float distance_in_layer = HAZE_LAYER_HEIGHT / max(abs(sin(elevation)), 0.001);
 		float beyond = max(0.0, distance_in_layer - landscape_haze_distances.x);
 		// La brume s'accumule au-delà des reliefs visibles.
 		float density = 1.0 - pow(1.0 - landscape_haze.a, 3.0);

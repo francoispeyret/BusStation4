@@ -390,6 +390,7 @@ func _frame() -> void:
 		# Conserver au moins 90° de champ horizontal pour que le bus reste à côté du menu.
 		camera.fov = maxf(61.0, rad_to_deg(2 * atan2(1.0, aspect)))
 		camera.look_at(camera.position + sight + Vector3.UP * 0.045)
+		daylight.align_ground_horizon(camera)
 		if _garage_padlock.visible:
 			_garage_padlock.frame(coach.global_position + Vector3.UP * (float(model.height) * 0.48), camera)
 		return
@@ -453,6 +454,7 @@ func _frame() -> void:
 		camera.quaternion = camera.quaternion.slerp(sight.get_rotation_quaternion(), blend)
 	elif run.phase == "boss_outro" and run.boss.outro_focus != Vector3.ZERO:
 		_frame_boss_outro(run, facing)
+	daylight.align_ground_horizon(camera)
 
 
 func _frame_boss_outro(run: Run, facing: Vector3) -> void:

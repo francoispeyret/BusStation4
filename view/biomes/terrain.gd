@@ -23,6 +23,7 @@ const SOFT_SHOULDERS := ["hills", "snow", "desert"]
 const ASPHALT := {"bridge":Color("#566775"), "city":Color("#4f4e62"), "snow":Color("#576475")}
 const SKYLINE := ["hills", "village", "forest", "snow"]
 const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
+const GROUND_BEND_START := 24.0
 const LAND_PIGMENT := 0.6
 const WATER_PIGMENT := 0.25
 const SHORE_BIOMES := ["mesa", "desert", "beach"]
@@ -198,15 +199,26 @@ static func skyline_scale(z: float, run) -> float:
 	var blend := 0.5 + 0.5 * smoothstep(0, 75, dist)
 	return blend if active else 1.0 - blend
 
-static func _bend_offset(point: Vector3, camera: Camera3D) -> Vector3:
+static func _ground_forward(camera: Camera3D) -> Vector3:
 	var ahead := -camera.global_basis.z
 	ahead.y = 0.0
-	ahead = ahead.normalized()
+	return ahead.normalized()
+
+static func _bend_offset(point: Vector3, camera: Camera3D) -> Vector3:
+	var ahead := _ground_forward(camera)
 	var depth := ahead.dot(point - camera.global_position)
-	return ahead * maxf(0.0, depth - 24.0)
+	return ahead * maxf(0.0, depth - GROUND_BEND_START)
 
 static func ground_bend(point: Vector3, camera: Camera3D) -> float:
 	return -GROUND_CURVATURE * _bend_offset(point, camera).length_squared()
 
 static func ground_bend_gradient(point: Vector3, camera: Camera3D) -> Vector3:
 	return -2.0 * GROUND_CURVATURE * _bend_offset(point, camera)
+
+static func ground_horizon(camera: Camera3D) -> Vector2:
+	# La chaussée est à y = 0 avant la courbure. Son horizon est vu à la tangente.
+	var eye_height := maxf(camera.global_position.y, 0.0)
+	var depth := sqrt(GROUND_BEND_START * GROUND_BEND_START + eye_height / GROUND_CURVATURE)
+	var slope := -2.0 * GROUND_CURVATURE * (depth - GROUND_BEND_START)
+	var forward := _ground_forward(camera)
+	return Vector2(forward.x, forward.z) * slope

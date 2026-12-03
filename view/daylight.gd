@@ -2,6 +2,7 @@ extends WorldEnvironment
 ## Le ciel, la météo et leurs animations suivent l'horloge de course.
 const Run := preload("res://arcade/run.gd")
 const CloudShadows := preload("res://view/cloud_shadows.gd")
+const Terrain := preload("res://view/biomes/terrain.gd")
 const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
 const CLEAR_NIGHT_PHASE := 3.42
@@ -90,6 +91,9 @@ func _ready() -> void:
 	sun.light_specular = 0.0
 	add_child(sun)
 	add_child(cloud_shadows)
+
+func align_ground_horizon(camera: Camera3D) -> void:
+	sky_paint.set_shader_parameter("ground_horizon", Terrain.ground_horizon(camera))
 
 func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var phase := run.lighting_phase()

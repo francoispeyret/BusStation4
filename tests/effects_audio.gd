@@ -12,6 +12,7 @@ const Effects = preload("res://view/arcade_effects.gd")
 const Props = preload("res://view/road_props.gd")
 const RoadView = preload("res://view/road_view.gd")
 const Stage = preload("res://view/coach_stage.gd")
+const Terrain = preload("res://view/biomes/terrain.gd")
 const Audio = preload("res://audio/arcade_audio.gd")
 const MODEL := {"width": 2.37, "length": 5.23, "height": 3.37,
 	"headlamp": [0.82, 1.06, 2.645], "taillamp": [0.93, 0.87, -2.665]}
@@ -132,6 +133,26 @@ func _test_light_clock(stage: Stage) -> void:
 		and direction.distance_to(daylight.sun.basis.z) < 0.0001
 		and is_equal_approx(intensity, daylight.sun.light_energy) and is_equal_approx(night, daylight.night),
 		"Le cycle se raccorde sans saut lumineux à l’aube suivante")
+
+func _test_sky_horizon(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	run.start(27)
+	run.set_route(["bridge"])
+	for jump_height in [0.0, 12.0]:
+		run.jump_height = jump_height
+		stage.render_run(run)
+		var camera := stage.camera
+		var eye := camera.global_position
+		var ahead := -camera.global_basis.z
+		ahead.y = 0.0
+		ahead = ahead.normalized()
+		var slope := -INF
+		for depth in range(25, 220):
+			var point := Vector3(eye.x, 0.0, eye.z) + depth * ahead
+			slope = maxf(slope, (Terrain.ground_bend(point, camera) - eye.y) / depth)
+		var horizon: Vector2 = stage.daylight.sky_paint.get_shader_parameter("ground_horizon")
+		_check(horizon.distance_to(Vector2(ahead.x, ahead.z) * slope) < 0.0001,
+			"Le panorama rejoint la tangente de la chaussée, même lorsque la caméra monte")
 
 func _test_sky_panoramas(stage: Stage) -> void:
 	var run := Run.new(false, false)
@@ -1230,6 +1251,7 @@ func _test() -> void:
 	root.add_child(stage)
 	_test_daylight(stage, run)
 	_test_light_clock(stage)
+	_test_sky_horizon(stage)
 	_test_sky_panoramas(stage)
 	_test_weather(stage, run)
 	_test_snow_banks()
