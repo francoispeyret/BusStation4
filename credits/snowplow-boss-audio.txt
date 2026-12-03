@@ -1,7 +1,7 @@
 Boss chasse-neige
 
 Musique de combat — La Tempête du col (156 BPM).
-Chœur de l’ascension — Les Voix du Valhalla.
+Fanfare de l’ascension — Les Cors du Valhalla (synthèse 8 bits).
 Compositions et synthèses originales pour Bus Station 4.
 Les deux pistes sont publiées sous CC0 1.0.
 https://creativecommons.org/publicdomain/zero/1.0/

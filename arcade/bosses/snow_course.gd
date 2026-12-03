@@ -2,8 +2,8 @@ extends RefCounted
 ## Deux bancs de neige délimitent un couloir. Les Z sont absolus.
 
 const BANK_SHOULDER_LANES := 0.65
-const CLEAR_BEHIND := 10.0
-const CLEAR_AHEAD := 14.0
+const CLEAR_BEHIND := 4.0
+const CLEAR_AHEAD := 20.0
 const WEAVE_AMPLITUDE := 0.45
 const WEAVE_LENGTH := 132.0
 const WEAVE_ENTRY_LENGTH := 32.0

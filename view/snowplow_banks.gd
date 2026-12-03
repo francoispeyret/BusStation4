@@ -5,6 +5,7 @@ const Paint := preload("res://view/biomes/course_paint.tres")
 const CHUNK := 12.0
 const PINCH := 1.3
 const FRONT_STEP := 0.4
+const MELT_DEPTH := 1.65
 const PROFILE := [0.0, 0.16, 0.40, 0.62, 0.85, 1.0]
 const HEIGHTS := [0.0, 0.58, 0.99, 0.91, 0.43, 0.0]
 const SNOW_COLORS := [Color("#8fadc1"), Color("#b9cedc"), Color("#f4fbfd"),
@@ -15,7 +16,7 @@ var _spans: Dictionary[int, Array] = {}
 var _course_id := 0
 
 
-func render_course(course, road_z: float) -> void:
+func render_course(course, road_z: float, melt := 0.0) -> void:
 	var course_id: int = course.get_instance_id() if course != null else 0
 	if course_id != _course_id:
 		for chunk: MeshInstance3D in _chunks.values():
@@ -24,9 +25,10 @@ func render_course(course, road_z: float) -> void:
 		_chunks.clear()
 		_spans.clear()
 		_course_id = course_id
-	if course == null:
+	if course == null or melt >= 1.0:
 		hide()
 		return
+	position.y = -MELT_DEPTH * melt
 	show()
 	var deposited_to := floorf(course.end_z / FRONT_STEP) * FRONT_STEP
 	var first := floori(maxf(course.start_z, road_z - 22.0) / CHUNK)

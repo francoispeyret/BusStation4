@@ -4,6 +4,7 @@ const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
 const Snowplow := preload("res://arcade/bosses/snowplow.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
+const BossView := preload("res://view/boss_view.gd")
 const BOSS_LAP := Run.SNOWPLOW_BOSS_LAP
 const FRAME := 1.0 / 60.0
 const MONOLOGUE := "Tu es arrivé sur mon domaine et les pistes ne sont pas encore ouvertes !\nTon bus n'est pas le bienvenu ! Que le plus valeureux de nous deux s'envole pour le valhalla !"
@@ -14,6 +15,10 @@ var _failed := false
 
 
 func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _test() -> void:
 	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
 	_test_entrance()
 	_test_snow()
@@ -116,10 +121,10 @@ func _test_snow() -> void:
 		and _events.count("snowplow_snowball") == 1 and boss.projectiles.size() == 1
 		and boss.projectiles.front().kind == "snowball" and boss.health == 10,
 		"Le bouclier absorbe le contact et transforme la neige en un projectile.")
-	_check(boss.course.is_cleared(cleared_z - 10.0, 1) and boss.course.is_cleared(cleared_z + 14.0, 1)
-		and not boss.course.is_cleared(cleared_z - 10.1, 1) and not boss.course.is_cleared(cleared_z + 14.1, 1)
+	_check(boss.course.is_cleared(cleared_z - 4.0, 1) and boss.course.is_cleared(cleared_z + 20.0, 1)
+		and not boss.course.is_cleared(cleared_z - 4.1, 1) and not boss.course.is_cleared(cleared_z + 20.1, 1)
 		and not boss.course.is_cleared(cleared_z, -1),
-		"Le bouclier dégage le banc sur 10 m derrière le bus et 14 m devant.")
+		"Le bouclier dégage le banc sur 20 m devant le bus et 4 m derrière.")
 	_drive(0.5)
 	_check(boss.health == 10, "La boule est d'abord visible en vol.")
 	_drive(0.34)
@@ -204,15 +209,48 @@ func _test_combat(speed: float) -> void:
 		"La montagne continue après la borne suivante et jusqu'à la fin de l'envol.")
 	_check(_run.phase == "boss_outro" and not boss.jets_active and boss.projectiles.is_empty()
 		and _events.count("boss_defeated") == 1, "Le dixième impact déclenche la victoire et arrête les flots.")
-	if _run.phase != "boss_outro":
+	if _run.phase == "boss_outro":
+		_test_outro(boss)
+
+
+func _test_outro(boss: Snowplow) -> void:
+	var view := BossView.new()
+	var camera := Camera3D.new()
+	root.add_child(view)
+	root.add_child(camera)
+	view.render_run(_run, camera, false)
+	var actor = view._actor
+	_check(actor != null, "Le Chasse-neige reste visible au début de la victoire.")
+	if actor == null:
+		view.free()
+		camera.free()
 		return
+	var banks = actor._banks
+	var chunk_index := floori(_run.road_z / banks.CHUNK)
+	var chunk: MeshInstance3D = banks._chunks.get(chunk_index)
+	_check(banks.is_visible_in_tree() and is_zero_approx(banks.position.y) and chunk != null and chunk.mesh != null,
+		"Les bancs restent à la surface au début de la victoire.")
+	var initial_mesh: Mesh = chunk.mesh if chunk != null else null
 	_drive(0.44)
 	_check(_events.count("snowplow_ascension") == 0 and boss.ascent_progress == 0.0,
 		"Le chasse-neige attend sous le halo avant l'envol.")
 	_drive(0.25)
 	_check(_events.count("snowplow_ascension") == 1 and boss.ascent_progress > 0.0,
-		"Le chœur commence au début de l'envol.")
-	_drive(boss.outro_seconds)
+		"Les cors commencent au début de l'envol.")
+	_drive(1.55)
+	view.render_run(_run, camera, false)
+	_check(banks.is_visible_in_tree() and banks.position.y < 0.0 and initial_mesh != null
+		and banks.position.y + initial_mesh.get_aabb().end.y > 0.0 and chunk.mesh == initial_mesh,
+		"Les bancs s'enfoncent progressivement pendant l'envol sans remplacer leur maillage.")
+	_drive(boss.outro_seconds - _run._phase_time - 4.0 * FRAME)
+	view.render_run(_run, camera, false)
+	_check(_run.phase == "boss_outro" and not banks.is_visible_in_tree(),
+		"Les bancs disparaissent avant que la route reprenne.")
+	_drive(0.15)
+	view.render_run(_run, camera, false)
+	_check(view._actor == null, "La route libère la vue du Chasse-neige à la fin de l'envol.")
+	view.free()
+	camera.free()
 	_check(_events.count("snowplow_ascension") == 1 and _events.count("boss_outro_finished") == 1
 		and boss.ascent_progress == 1.0 and _run.phase == "driving" and _run.boss == null and not _run.finished
 		and _run.biome_for_lap(_run.lap + 1) == "forest", "La route et le parcours reprennent après l'envol.")

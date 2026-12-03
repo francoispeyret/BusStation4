@@ -66,7 +66,7 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	_truck.show_boss(pose, run.time, reduced_motion, opacity, flash)
 	_nozzles.transform = pose
 	_nozzles.visible = ascent < 0.70
-	_banks.render_course(boss.course, run.road_z)
+	_banks.render_course(boss.course, run.road_z, smoothstep(0.08, 0.96, exit))
 	_render_shield(boss, ground, run.time, reduced_motion)
 	_render_halo(ground, pose, exit, ascent, run.time, reduced_motion)
 	_snow_count = 0

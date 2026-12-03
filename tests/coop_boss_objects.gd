@@ -301,6 +301,11 @@ func _test_snowball(player_index: int) -> void:
 	coop.step(STEP, IDLE)
 	_check(not player.shield_active and events.count("snowplow_snowball") == 1
 		and boss.projectiles.size() == 1, "Le Joueur %d transforme la neige en projectile." % (player_index + 1))
+	var cleared_z := player.road_z
+	_check(boss.course.is_cleared(cleared_z - 4.0, 1) and boss.course.is_cleared(cleared_z + 20.0, 1)
+		and not boss.course.is_cleared(cleared_z - 4.1, 1) and not boss.course.is_cleared(cleared_z + 20.1, 1)
+		and not boss.course.is_cleared(cleared_z, -1),
+		"Le Joueur %d dégage le banc sur 20 m devant son bus et 4 m derrière." % (player_index + 1))
 	if not boss.projectiles.is_empty():
 		var shot: Dictionary = boss.projectiles.front()
 		_check(is_equal_approx(shot.z, 1.0 - player.boss_relative_z(0.0)),

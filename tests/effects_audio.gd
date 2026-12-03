@@ -1141,15 +1141,15 @@ func _test_snowplow_audio(sound: Audio) -> void:
 	for i in ceili(Snowplow.ASCENT_AT / FRAME) + 1:
 		run.step(FRAME, 0.0, false)
 		sound.update_run(run, false, FRAME)
-	var choir := sound.boss_music.stream as AudioStreamOggVorbis
-	_check(sound.boss_music.playing and choir == Audio.SNOWPLOW_ASCENSION and not choir.loop
-		and choir.get_length() <= Snowplow.OUTRO_SECONDS - Snowplow.ASCENT_AT,
-		"L'ascension remplace la boucle par le chœur complet.")
+	var fanfare := sound.boss_music.stream as AudioStreamOggVorbis
+	_check(sound.boss_music.playing and fanfare == Audio.SNOWPLOW_ASCENSION and not fanfare.loop
+		and fanfare.get_length() <= Snowplow.OUTRO_SECONDS - Snowplow.ASCENT_AT,
+		"L'ascension remplace la boucle par la fanfare complète.")
 	sound.set_suspended(true)
-	_check(sound.boss_music.stream_paused, "La pause suspend le chœur.")
+	_check(sound.boss_music.stream_paused, "La pause suspend la fanfare.")
 	sound.start_run()
 	_check(not sound.boss_music.playing and sound.boss_music.stream == sound._taxi_boss_loop,
-		"Une nouvelle course arrête le chœur et réinitialise la piste.")
+		"Une nouvelle course arrête la fanfare et réinitialise la piste.")
 	run.event_happened.disconnect(on_event)
 
 
