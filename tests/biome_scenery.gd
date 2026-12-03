@@ -7,6 +7,7 @@ const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Placement := preload("res://view/biomes/scenery_placement.gd")
 const Actor := preload("res://view/biomes/inhabitants.gd")
+const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const LANDMARKS := {
 	"hills": ["dry_wall", "hay_bales", "ewe"], "village": ["village_well", "village_cottage", "village_cat"],
@@ -87,10 +88,16 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 			var key := String(child.name).rsplit("_", false, 1)[0]
 			seen[key] = true
 			child.animate(12.5, grid)
+			_check_paws(child, grid, hint)
 			if child.get_child_count() > 0:
+				var first_pose: Transform3D = child.transform
 				var first: Transform3D = child.get_child(0).transform
 				child.animate(13.71, grid)
+				_check_paws(child, grid, hint)
 				_check(first != child.get_child(0).transform, "%s : articulation immobile de %s" % [hint, key])
+				child.animate(12.5, grid)
+				_check(first_pose == child.transform and first == child.get_child(0).transform,
+					"%s : la pose de %s dépend de l'image précédente" % [hint, key])
 				seen.articulation = true
 			var extent: AABB = child.transform * child.mesh.get_aabb()
 			for part: MeshInstance3D in child.get_children():
@@ -109,6 +116,21 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	if check_surface:
 		_check_ground(section, grid, supports, bottoms, hint)
 	section.free()
+
+func _check_paws(actor: Actor, grid: Grid, hint: String) -> void:
+	if not actor._model or actor.on_water or actor.elevation > 0.25:
+		return
+	var lowest := INF
+	for i in actor._model.parts.size():
+		var part := actor._model.parts[i]
+		if part.joint != Wildlife.Joint.LEG:
+			continue
+		var sole := actor.transform * actor._pieces[i].transform * part.foot
+		var gap := sole.y - grid.height(sole.x, grid.start - sole.z)
+		lowest = minf(lowest, gap)
+		_check(gap > -0.065, "%s : une patte de %s traverse le terrain" % [hint, actor.name])
+	if lowest < INF and actor.motion != "hop":
+		_check(lowest < 0.060, "%s : aucun appui au sol pour %s" % [hint, actor.name])
 
 func _check_scene_extent(grid: Grid, key: String, extent: AABB, hint: String) -> void:
 	var first := grid.start - extent.end.z

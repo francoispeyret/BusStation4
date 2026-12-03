@@ -11,17 +11,19 @@ class Part:
 	var sign_: float
 	var origin: Vector3
 	var mesh: ArrayMesh
+	var foot: Vector3
 
 class Model:
 	var body: ArrayMesh
 	var parts: Array[Part] = []
 	var bounds: AABB
 
-	func add(shape: Shape, joint: Joint, origin: Vector3, sign_ := 1.0) -> void:
+	func add(shape: Shape, joint: Joint, origin: Vector3, sign_ := 1.0, foot := Vector3.ZERO) -> void:
 		var part := Part.new()
 		part.joint = joint
 		part.sign_ = sign_
 		part.origin = origin
+		part.foot = foot
 		part.mesh = shape.mesh()
 		parts.append(part)
 
@@ -127,7 +129,7 @@ static func _quadruped(kind: String) -> Model:
 			leg.tube(Vector3.ZERO, knee, width * 0.33, width * 0.20, hide, 5)
 			leg.tube(knee, toe, width * 0.20, width * 0.15, hide.darkened(0.16), 5)
 			leg.box(toe, Vector3(width * 0.48, width * 0.30, width * 0.62), points)
-			model.add(leg, Joint.LEG, hip, side * end)
+			model.add(leg, Joint.LEG, hip, side * end, toe - Vector3.UP * width * 0.15)
 	var tail := Shape.new()
 	var short := kind in ["ewe", "stag", "snow_hare"]
 	var rear := Vector3(width * 0.18, width * (1.7 if kind == "village_cat" else 0.27), length_ * (0.40 if short else 0.80))
@@ -193,7 +195,8 @@ static func _bird(kind: String) -> Model:
 			var foot := Shape.new()
 			foot.tube(Vector3.ZERO, Vector3(0, -height * 0.64, -0.019), 0.022, 0.016, Color("#ac7277"), 4)
 			foot.box(Vector3(0, -height * 0.64, -0.04), Vector3(0.079, 0.026, 0.122), Color("#be8183"))
-			model.add(foot, Joint.LEG, Vector3(0.08 * side, height * 0.64 + 0.013, 0.015), side)
+			model.add(foot, Joint.LEG, Vector3(0.08 * side, height * 0.64 + 0.013, 0.015), side,
+				Vector3(0, -height * 0.64 - 0.013, -0.04))
 	return model.finish(body)
 
 static func _crab() -> Model:
@@ -209,8 +212,10 @@ static func _crab() -> Model:
 			var foot := Shape.new()
 			var knee := Vector3(0.27 * side, 0.13, 0.11 + 0.03 * i)
 			foot.tube(Vector3.ZERO, knee, 0.047, 0.033, shell, 4)
-			foot.tube(knee, Vector3(0.43 * side, -0.22, knee.z + 0.09), 0.034, 0.016, shell.darkened(0.27), 4)
-			model.add(foot, Joint.LEG, Vector3(0.27 * side, 0.22, (i - 1) * 0.16), side * (-1.0 if i % 2 == 0 else 1.0))
+			var toe := Vector3(0.43 * side, -0.22, knee.z + 0.09)
+			foot.tube(knee, toe, 0.034, 0.016, shell.darkened(0.27), 4)
+			model.add(foot, Joint.LEG, Vector3(0.27 * side, 0.22, (i - 1) * 0.16), side * (-1.0 if i % 2 == 0 else 1.0),
+				toe - Vector3.UP * 0.008)
 		var claw := Shape.new()
 		var elbow := Vector3(0.17 * side, 0.09, -0.13)
 		claw.tube(Vector3.ZERO, elbow, 0.065, 0.058, shell, 5)

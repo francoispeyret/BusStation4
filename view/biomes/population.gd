@@ -219,7 +219,7 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 	actor.name = "%s_%d" % [key, _animated.size()]
 	actor.mesh = source
 	actor.extra_cull_margin = 48
-	actor.scale = Vector3.ONE * size
+	actor.body_scale = size
 	actor.base = site.pose.origin
 	actor.motion = motion
 	actor.along = z

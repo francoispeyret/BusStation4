@@ -30,6 +30,7 @@ var along: float
 var offset: float
 var yaw: float
 var elevation: float
+var body_scale := 1.0
 var on_water: bool
 var _model: Wildlife.Model
 var _pieces: Array[MeshInstance3D] = []
@@ -119,21 +120,21 @@ func animate(t: float, grid: TerrainGrid) -> void:
 	var ground_y := grid.height(world_x, absolute_z, not on_water)
 	position = Vector3(world_x, ground_y + elevation + y, base.z - z)
 	var attitude := Vector3(-pitch, -heading, roll)
+	var posed := Basis.from_euler(attitude)
 	if not on_water and elevation < 0.25 and (_model or motion == "ski"):
 		var step := 0.27
 		var dx := (grid.height(world_x + step, absolute_z) - ground_y) / step
 		var dz := (grid.height(world_x, absolute_z + step) - ground_y) / step
 		var up := Vector3(-dx, 1.0, dz).normalized()
-		var forward := Basis.from_euler(attitude).z
-		var right := up.cross(forward).normalized()
-		basis = Basis(right, up, right.cross(up)).scaled(scale)
-	else:
-		rotation = attitude
+		var right := up.cross(posed.z).normalized()
+		posed = Basis(right, up, right.cross(up))
+	basis = posed.scaled(Vector3.ONE * body_scale)
 	if _model:
-		_articulate(t, stride)
+		_articulate(t, stride, y, grid)
 
-func _articulate(t: float, stride: float) -> void:
+func _articulate(t: float, stride: float, rise: float, grid: TerrainGrid) -> void:
 	var step := (4.1 if motion == "desert_walk" else 7.6) * t + phase
+	var vertical := basis.inverse() * Vector3.UP
 	for i in _pieces.size():
 		var part := _model.parts[i]
 		var node := _pieces[i]
@@ -141,8 +142,9 @@ func _articulate(t: float, stride: float) -> void:
 			Wildlife.Joint.LEG:
 				var swing := part.sign_ * sin(step) * stride
 				var knee := maxf(0.0, part.sign_ * cos(step)) * stride
-				node.position.y = part.origin.y + knee * part.origin.y * 0.13 - 0.08 * part.origin.y * absf(swing)
-				node.rotation.x = swing * (0.21 if motion == "scuttle" else 0.36)
+				node.basis = Basis(Vector3.RIGHT, swing * (0.21 if motion == "scuttle" else 0.36))
+				var clearance := rise + 0.13 * knee * part.origin.y * basis.y.length() - 0.013
+				_plant_leg(node, part.foot, clearance, vertical, grid)
 			Wildlife.Joint.HEAD:
 				var nod := -0.96 * maxf(0.0, sin(t * 0.74 + phase)) if motion == "graze" else 0.10 * sin(step)
 				node.rotation = Vector3(nod, 0.14 * sin(t * 0.68 + phase), 0.0)
@@ -157,3 +159,12 @@ func _articulate(t: float, stride: float) -> void:
 					node.rotation.z = part.sign_ * (0.12 + 0.64 * burst * sin(t * beat + phase))
 			Wildlife.Joint.CLAW:
 				node.rotation.x = 0.18 + 0.26 * sin(step * 0.51 + part.sign_)
+
+func _plant_leg(leg: MeshInstance3D, sole: Vector3, clearance: float, vertical: Vector3, grid: TerrainGrid) -> void:
+	# Ajuster sous la hanche sans déplacer l'articulation ni faire glisser la patte.
+	var pose := transform * leg.transform
+	var tip := pose * sole
+	var floor_y := grid.height(tip.x, grid.start - tip.z)
+	var length_ := -pose.basis.y.y * sole.y
+	var correction := clampf(floor_y + clearance - tip.y, -0.60 * length_, 0.70 * length_)
+	leg.basis.y += vertical * (correction / sole.y)
