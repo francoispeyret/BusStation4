@@ -373,12 +373,14 @@ func _frame() -> void:
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	var framing_z := run.road_z if _showroom else run.course_z()
 	var wide_road := companion != null
-	if wide_road and not _showroom \
-			and run.phase not in Run.CINEMATIC_PHASES and companion.phase not in Run.CINEMATIC_PHASES \
-			and run.health > 0.0 and companion.health > 0.0 and not run.finished and not companion.finished \
+	if wide_road and not _showroom and run.health > 0.0 and companion.health > 0.0 \
+			and not run.finished and not companion.finished \
 			and not run.alien_transport_active() and not companion.alien_transport_active():
-		# Suivre le bus en retrait pour avancer avec les deux sans en laisser un hors champ.
-		framing_z = minf(run.road_z, companion.road_z)
+		var taxi_finale := run.phase == "boss_outro" and run.boss.id == "nyc_taxi" \
+			and companion.phase in ["driving", "boss_outro"]
+		if taxi_finale or (run.phase not in Run.CINEMATIC_PHASES and companion.phase not in Run.CINEMATIC_PHASES):
+			# Le taxi garde le même repère des deux bus de part et d'autre du plan de fin.
+			framing_z = minf(run.road_z, companion.road_z)
 	var tangent := atan(Road.road_slope(framing_z))
 	var center := Road.road_x(framing_z)
 	var forward := Vector3(sin(tangent), 0, -cos(tangent))
@@ -458,6 +460,18 @@ func _frame() -> void:
 
 
 func _frame_boss_outro(run: Run, facing: Vector3) -> void:
+	if run.boss.id == "nyc_taxi":
+		var progress := run.boss.exit_progress
+		var amount := smoothstep(0.0, 0.24, progress) * (1.0 - smoothstep(0.68, 1.0, progress))
+		var target := run.boss.outro_focus
+		target.z = run.road_z - target.z
+		if not reduced_motion:
+			camera.position += amount * (Vector3.UP * 0.80 - facing * 3.2)
+		target.y += Terrain.ground_bend(target, camera)
+		var aim := Basis.looking_at(camera.position.direction_to(target))
+		camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(),
+			amount * (0.32 if reduced_motion else 0.77))
+		return
 	var progress := run.boss.exit_progress
 	var alien := run.boss.id == "alien"
 	var blend := smoothstep(0.0, 0.20 if alien else 0.30, progress) \

@@ -1,6 +1,9 @@
 extends Node3D
 ## Les décors d'une section sont groupés par modèle et préparés hors écran.
 
+const CrashSet := preload("res://view/boss_crash.gd")
+const Lots := preload("res://view/biomes/city_lots.gd")
+const Taxi := preload("res://arcade/bosses/taxi.gd")
 const City := preload("res://view/biomes/city_layout.gd")
 const CityBuildings := preload("res://view/biomes/city_buildings.gd")
 const CityDecor := preload("res://view/biomes/city_decor.gd")
@@ -20,6 +23,7 @@ const ORIGINAL := preload("res://view/arcade_meshes.res")
 const CHUNK := City.BLOCK_LENGTH
 const ROAD := Road.DRIVABLE_HALF_WIDTH
 const GROUPS_PER_STEP := 8
+const CRASH_LOFT := "cityCrashLoft"
 const CITY_FRONT := ["cityShop0", "cityLoft1", "cityOffice0", "cityCivic1", "cityLoft0",
 	"cityShop1", "cityOffice1", "cityTowerNew0", "cityLoft1", "cityCivic0"]
 const CITY_BACK := ["cityLoft0", "cityOffice0", "cityTowerNew0", "cityOffice1",
@@ -53,6 +57,7 @@ var _group_keys: Array[String] = []
 var _grid: Grid
 var _layout: Placement
 var _relief: SurfaceTool
+var _crash_lofts: Dictionary[int, MultiMeshInstance3D] = {}
 var _groups: Dictionary[String, Array] = {}
 var _animated: Array[Actor] = []
 var _shadows: Shadows
@@ -152,10 +157,12 @@ func _add_group(key: String) -> void:
 	var group := MultiMeshInstance3D.new()
 	group.name = key
 	group.multimesh = multi
+	if key.begins_with(CRASH_LOFT):
+		_crash_lofts[int(key.trim_prefix(CRASH_LOFT))] = group
 	if key in DETAIL_MODELS:
 		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	elif key not in ["bridgePortal0", "bridge_pier"]:
-		if key in CITY_FRONT or key in CITY_BACK:
+		if key in CITY_FRONT or key in CITY_BACK or key.begins_with(CRASH_LOFT):
 			for pose: Transform3D in transforms:
 				var footprint := Shadows.footprint(multi.mesh, pose.basis.get_scale())
 				_shadow_poses.append(Transform3D(pose.basis.orthonormalized(), pose.origin) * footprint)
@@ -170,7 +177,9 @@ static func _mesh(key: String) -> Mesh:
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
 	var original: Mesh
-	if key.begins_with("city"):
+	if key.begins_with(CRASH_LOFT):
+		original = CrashSet.intact_mesh()
+	elif key.begins_with("city"):
 		original = CityBuildings.mesh(key)
 		if not original:
 			original = CityDecor.mesh(key)
@@ -198,7 +207,17 @@ static func _mesh(key: String) -> Mesh:
 	_mesh_cache[key] = painted
 	return painted
 
+func matches_route(course) -> bool:
+	return _themes.front() == Terrain.biome_at(start, course) \
+		and _themes.back() == Terrain.biome_at(start + CHUNK - 0.000001, course)
+
 func animate(time: float, reduced_motion: bool) -> void:
+	if not _crash_lofts.is_empty():
+		var boss = run.boss_for_scenery()
+		if boss is Taxi and boss.crash_lot != null and boss.crash_lot.section_start == start:
+			var loft: MultiMeshInstance3D = _crash_lofts.get(boss.crash_lot.row)
+			if loft:
+				loft.hide()
 	if absf(run.road_z - (start + CHUNK * 0.5)) > 191.0:
 		return
 	for actor in _animated:
@@ -439,39 +458,41 @@ func _city() -> void:
 	var crossing := _grid.city_crossing
 	var plaza_side := _grid.city_plaza
 	var wide := City.widening(run)
+	var limits := Lots.limits(crossing)
+	var crash_rows: Dictionary[int, int] = {}
+	for lot in Lots.crash_lots(start, run):
+		var key := "%s%d" % [CRASH_LOFT, lot.row]
+		var pose := lot.pose_at(start)
+		var site := _layout.place(key, "city", _mesh(key).get_aabb(), lot.z - start,
+			pose.origin.x - Grid.center_at(lot.z), pose.basis, Placement.Support.DECK,
+			pose.origin.y, Vector3.ZERO, false, 0.0, 0.0)
+		if site:
+			_group_pose(key, site.pose)
+			crash_rows[lot.row] = lot.side
 	for side: int in [-1, 1]:
 		_city_furniture(side, from, to, crossing, side == plaza_side)
-		var limits := [0.55, 11.0, 22.35, 41.4, 56.0, CHUNK - 0.55] if crossing \
-			else [0.55, 14.5, 28.7, 42.8, 57.1, CHUNK - 0.55]
 		for row in range(limits.size() - 1):
 			if crossing and row == 2:
 				continue
-			var near := maxf(from, float(limits[row]) + 0.40)
-			var far := minf(to, float(limits[row + 1]) - 0.40)
+			var near := maxf(from, limits[row] + Lots.LOT_MARGIN)
+			var far := minf(to, limits[row + 1] - Lots.LOT_MARGIN)
 			if far - near < 5.2:
 				continue
-			var front := _city_frontage(side, start + near, start + far)
+			var front := Lots.frontage(side, start + near, start + far, run)
 			if side == plaza_side and near < City.PLAZA_TO and far > City.PLAZA_FROM:
 				front += City.PLAZA_FAR - City.BOULEVARD_SIDEWALK + 0.6
-			var back: float = City.AVENUES.front() + wide - City.AVENUE_HALF_WIDTH - City.SIDEWALK_WIDTH - 0.60
-			var split := minf(front + 19.0, back)
-			if back - split > 10.0:
-				_city_building(side, near, far, front, split - 0.44, row, 0)
-				_city_building(side, near, far, split + 0.44, back, row, 1)
-			else:
-				_city_building(side, near, far, front, back, row, 0)
+			var back := Lots.rear_edge(run)
+			var inner := Lots.inner_edge(front, back)
+			if crash_rows.get(row) != side:
+				_city_building(side, near, far, front, inner, row, 0)
+			if inner < back:
+				_city_building(side, near, far, inner + 0.88, back, row, 1)
 			for i in City.AVENUES.size():
 				var avenue: float = City.AVENUES[i] + wide
 				var next: float = City.AVENUES[i + 1] + wide if i + 1 < City.AVENUES.size() else City.EDGE + wide
 				var back_curb := City.AVENUE_HALF_WIDTH + City.SIDEWALK_WIDTH if i + 1 < City.AVENUES.size() else 0.0
 				_city_building(side, near, far, avenue + City.AVENUE_HALF_WIDTH + City.SIDEWALK_WIDTH + 0.60,
 					next - back_curb - 0.65, row, i + 2)
-
-func _city_frontage(side: int, from: float, to: float) -> float:
-	var edge := maxf(side * Grid.center_at(from), side * Grid.center_at(to))
-	for z in range(ceili(from / Grid.STEP) * Grid.STEP, ceili(to), Grid.STEP):
-		edge = maxf(edge, side * Grid.center_at(z))
-	return edge + run.drivable_half_width + City.BOULEVARD_SIDEWALK + 0.35
 
 func _city_building(side: int, from: float, to: float, front: float, back: float, row: int, belt: int) -> void:
 	if back - front < 5.8:
@@ -487,8 +508,7 @@ func _city_building(side: int, from: float, to: float, front: float, back: float
 	var dimensions := Vector3(to - from, height, back - front) if face_boulevard else Vector3(back - front, height, to - from)
 	var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(dimensions)
 	var model := _mesh(key)
-	# La catégorie historique des tours réserve le volume du crash du taxi.
-	var site := _layout.place("cityTower", "city", model.get_aabb(), z, x - Grid.center_at(start + z), basis,
+	var site := _layout.place(key, "city", model.get_aabb(), z, x - Grid.center_at(start + z), basis,
 		Placement.Support.DECK, -0.07, Vector3.ZERO, false, 0.0, 0.0)
 	if site:
 		_group_pose(key, site.pose)
