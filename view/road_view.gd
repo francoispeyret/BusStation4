@@ -262,11 +262,18 @@ func render_run(run, showroom := false) -> void:
 		var section: Section = _chunks[index]
 		section.position.z = run.road_z - index * Section.CHUNK
 		section.animate(run, _stage)
-	var view_z: float = _stage.camera.global_basis.z.z / Vector2(_stage.camera.global_basis.z.x, _stage.camera.global_basis.z.z).length()
+	var camera := _stage.camera
+	var view_back := Vector2(camera.global_basis.z.x, camera.global_basis.z.z).normalized()
 	# Le profil dépend du biome visible à l'horizon de conduite.
-	var relief := Biomes.skyline_scale(run.road_z + 185 * view_z, run)
+	var relief := Biomes.skyline_scale(run.road_z + 185 * view_back.y, run)
 	_skyline.visible = relief > 0.001
-	_skyline.scale.y = maxf(0.001, relief)
+	var framing_z: float = run.road_z if showroom else run.course_z()
+	_skyline.position.x = Road.road_x(framing_z)
+	_skyline.rotation.y = -atan(Road.road_slope(framing_z))
+	# Conserver les crêtes sur les côtés, y compris dans un cadrage portrait.
+	var aspect := camera.get_viewport().get_visible_rect().size.aspect()
+	_skyline.scale.x = clampf(aspect * 9.0 / 16.0, 0.35, 1.4)
+	_skyline.scale.y = maxf(0.001, relief * lerpf(0.90, 1.0, smoothstep(0.56, 1.25, aspect)))
 	_update_props(run)
 	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion)
 	_render_snowplows(run, showroom)
