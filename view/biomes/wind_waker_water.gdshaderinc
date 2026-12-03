@@ -6,9 +6,9 @@ group_uniforms Water;
 // Le masque périodique pré-calcule les 75 cercles du shader d'origine.
 uniform sampler2D water_pattern : filter_linear_mipmap, repeat_enable;
 uniform float water_tile_size : hint_range(4.0, 60.0, 0.5) = 24.0;
-uniform float water_distortion_speed : hint_range(0.0, 4.0, 0.05) = 1.15;
-uniform float shore_wave_speed : hint_range(0.0, 1.0, 0.01) = 0.34;
-uniform float water_reflection_strength : hint_range(0.0, 1.0, 0.01) = 0.68;
+uniform float water_distortion_speed : hint_range(0.0, 4.0, 0.05) = 3.0;
+uniform float shore_wave_speed : hint_range(0.0, 1.0, 0.01) = 0.48;
+uniform float water_reflection_strength : hint_range(0.0, 1.0, 0.01) = 0.90;
 group_uniforms;
 
 // Le panorama actif est déjà en mémoire. La réflexion ne redessine pas la scène.
@@ -19,15 +19,15 @@ vec3 water_reflection(vec3 water, vec3 view_direction, vec2 ripples, bool srgb) 
 	float procedural = clamp(1.0 - dot(panorama_weights, vec4(1.0)), 0.0, 1.0);
 	vec3 reflected = sky_gradient(ray.y) * procedural;
 	if (procedural < 1.0) {
-		reflected += sample_sky_panorama(ray, sky_elevations(ray), panorama_weights, 2.0);
+		reflected += sample_sky_panorama(ray, sky_elevations(ray), panorama_weights, 1.2);
 	}
 	if (!srgb) {
 		reflected = mix(12.92 * reflected, 1.055 * pow(reflected, vec3(1.0 / 2.4)) - 0.055,
 			step(vec3(0.0031308), reflected));
 	}
 	float grazing = 1.0 - clamp(view_direction.y, 0.0, 1.0);
-	float fresnel = 0.13 + 0.82 * grazing * grazing;
-	return mix(water, reflected * vec3(0.82, 0.94, 1.0), water_reflection_strength * fresnel);
+	float fresnel = 0.24 + 0.74 * grazing * grazing;
+	return mix(water, reflected * vec3(0.88, 0.96, 1.0), water_reflection_strength * fresnel);
 }
 
 float shore_foam(vec2 point, float distance, float pixel_width, float time) {
@@ -48,6 +48,12 @@ float shore_foam(vec2 point, float distance, float pixel_width, float time) {
 }
 
 vec3 wind_waker_water(vec3 base, vec2 point, vec2 shore, float time, vec3 view_direction, bool srgb) {
+	float shore_distance = shore.y > 0.0 ? shore.x / shore.y : 1.0;
+	float pixel_width = fwidth(shore_distance);
+	// Les cellules et l'écume du large se fondent dans les hauts-fonds.
+	float offshore = smoothstep(0.13, 0.98, shore_distance);
+	vec3 shallows = mix(base, vec3(0.52, 0.81, 0.76), 0.35);
+
 	vec2 uv = point / water_tile_size;
 	float motion = time * water_distortion_speed;
 	float d1 = uv.x + uv.y + 0.07 * motion;
@@ -56,15 +62,15 @@ vec3 wind_waker_water(vec3 base, vec2 point, vec2 shore, float time, vec3 view_d
 	float shade = texture(water_pattern, uv + distortion).r;
 	float foam = texture(water_pattern, vec2(1.0) - uv - distortion.yx).r;
 	vec3 foam_color = vec3(0.875, 0.988, 1.0);
-	vec3 water = mix(base, base * vec3(0.73, 0.85, 0.92), shade);
+	vec3 water = mix(shallows, base, offshore);
+	water = mix(water, water * vec3(0.73, 0.85, 0.92), shade * offshore);
 	if (water_reflection_strength > 0.0) {
-		water = water_reflection(water, view_direction, distortion, srgb);
+		water = water_reflection(water, view_direction, distortion * mix(0.65, 1.0, offshore), srgb);
 	}
-	water = mix(water, foam_color, 0.67 * foam);
+	water = mix(water, foam_color, 0.67 * foam * offshore);
 
-	float pixel_width = fwidth(shore.x) / max(shore.y, 0.001);
-	if (shore.y > 0.0 && shore.x < shore.y) {
-		water = mix(water, foam_color, shore_foam(point, shore.x / shore.y, pixel_width, time));
+	if (shore_distance < 1.0) {
+		water = mix(water, foam_color, shore_foam(point, shore_distance, pixel_width, time));
 	}
 	return water;
 }
