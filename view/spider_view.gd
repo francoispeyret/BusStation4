@@ -9,6 +9,8 @@ const SMOKE_SHADER := preload("res://view/engine_smoke.gdshader")
 const SCORCH_CAPACITY := 160
 const PUFF_CAPACITY := 64
 const DEBRIS_CAPACITY := 72
+const DISCHARGE_RECOIL_SECONDS := 0.35
+const DISCHARGE_MAX_FRAME_STEP := 1.0 / 30.0
 const DEBRIS_PALETTE := [Color("#a7361d"), Color("#242127"), Color("#5b4b3b"), Color("#cc803d")]
 const FIRE_PALETTE := [Color("#fff3ae"), Color("#ff8c27"), Color("#ed4d1a"), Color("#ffbd50")]
 
@@ -37,6 +39,9 @@ var _cone := CylinderMesh.new()
 var _plume := SphereMesh.new()
 var _shaft_paint := ShaderMaterial.new()
 var _glow_paint: StandardMaterial3D
+var _discharge: Dictionary = {}
+var _discharge_age := DISCHARGE_RECOIL_SECONDS
+var _discharge_frame := -1
 
 
 func _ready() -> void:
@@ -105,11 +110,11 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	var charge_pose := road_pose(run.road_z, boss.target_lane, run.boss_relative_z(boss.charge_z), 0.08, camera)
 	var now: float = run.time
 	var charging: bool = boss.active and boss.attack_warning > 0.0
-	var discharge := _recent_discharge(boss.explosions, now)
+	_update_discharge(boss.explosions)
 	var recoil := 0.0
-	if not discharge.is_empty():
-		charge_pose = road_pose(run.road_z, discharge.lane, discharge.absolute_z - run.road_z, 0.16, camera)
-		recoil = 1.0 - smoothstep(0.0, 0.35, now - discharge.time)
+	if _discharge_age < DISCHARGE_RECOIL_SECONDS:
+		charge_pose = road_pose(run.road_z, _discharge.lane, _discharge.absolute_z - run.road_z, 0.16, camera)
+		recoil = 1.0 - smoothstep(0.0, DISCHARGE_RECOIL_SECONDS, _discharge_age)
 	var entered: float = boss.entrance_progress * boss.entrance_seconds
 	var gait := smoothstep(Spider.ENTRANCE_MOVE_AT, Spider.ENTRANCE_MOVE_AT + 0.55, entered)
 	var heat: float = boss.charge_progress if charging else 0.0
@@ -425,12 +430,21 @@ static func _place(instances: MultiMesh, index: int, center: Vector3, size: Vect
 	instances.set_instance_color(index, color)
 
 
-static func _recent_discharge(blasts: Array[Dictionary], time: float) -> Dictionary:
+func _update_discharge(blasts: Array[Dictionary]) -> void:
+	var frame := Engine.get_process_frames()
 	for i in range(blasts.size() - 1, -1, -1):
 		var blast := blasts[i]
-		if blast.kind == "charge" and time - blast.time < 0.35:
-			return blast
-	return {}
+		if blast.kind != "charge":
+			continue
+		if blast.id > _discharge.get("id", 0):
+			_discharge = blast
+			_discharge_age = 0.0
+			_discharge_frame = frame
+		break
+	# Le rattrapage LAN peut rejouer plusieurs pas avant l’affichage d’une image.
+	if _discharge_age < DISCHARGE_RECOIL_SECONDS and _discharge_frame != frame:
+		_discharge_age += minf(get_process_delta_time(), DISCHARGE_MAX_FRAME_STEP)
+		_discharge_frame = frame
 
 
 static func _seed(id: int) -> float:

@@ -2,6 +2,8 @@ extends SceneTree
 
 const Lan := preload("res://arcade/coop_lan.gd")
 const Session := preload("res://arcade/coop_session.gd")
+const Spider := preload("res://arcade/bosses/spider.gd")
+const SpiderView := preload("res://view/spider_view.gd")
 const STEP := 1.0 / 60.0
 
 var _host_messages: Array[Dictionary] = []
@@ -66,7 +68,7 @@ func _test() -> void:
 	host.close()
 	guest.close()
 	if await _test_session():
-		print("Coop LAN : connexion, catalogue, conduite, accotement, flocon, pause, rejeu et reconnexion vérifiés.")
+		print("Coop LAN : connexion, conduite, flocon, décharge de l’Araignée, pause, rejeu et reconnexion vérifiés.")
 		quit()
 
 
@@ -176,6 +178,8 @@ func _test_session() -> bool:
 			and sweep == guest.race.players[1].snowplow and host.race.players[0].snowplow.is_empty(),
 			"le flocon de l’invité dégage les mêmes objets dans les deux simulations"):
 		return false
+	if not await _test_spider_discharge(host, guest, neutral):
+		return false
 	host.request_action("end")
 	for frame in 310:
 		host.tick(STEP, neutral.duplicate())
@@ -199,6 +203,60 @@ func _test_session() -> bool:
 	host.queue_free()
 	guest.queue_free()
 	return true
+
+
+func _test_spider_discharge(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
+	var host_driver := host.race.camera_run()
+	var guest_driver := guest.race.camera_run()
+	for driver in [host_driver, guest_driver]:
+		driver._begin_boss(Spider)
+		driver._finish_boss_intro()
+		driver.continue_boss_dialogue()
+		var boss := driver.boss as Spider
+		boss.target_lane = driver.lane_x
+		boss.charge_z = 0.35
+		boss._charge_at = driver.time + STEP * 0.5
+	var health := host_driver.health
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour la décharge de l’Araignée"):
+		return false
+	const BACKLOG := 24
+	for frame in BACKLOG:
+		host.tick(STEP, neutral.duplicate())
+	if not _check(await _until(func(): return guest._incoming.size() == BACKLOG), "réception de la rafale de trames"):
+		return false
+	var camera := Camera3D.new()
+	var view := SpiderView.new()
+	root.add_child(camera)
+	root.add_child(view)
+	var render_guest := func(_delta: float): view.render_boss(guest_driver, guest_driver.boss, camera, false)
+	guest.race_advanced.connect(render_guest)
+	# Plusieurs pas de rattrapage peuvent précéder le dessin d’une seule image.
+	while not guest._incoming.is_empty():
+		guest.tick(STEP, neutral)
+	guest.race_advanced.disconnect(render_guest)
+	var beam_visible := view._beam.visible and view._beam_halo.visible
+	var beam_expired := await _until(func():
+		render_guest.call(0.0)
+		return not view._beam.visible and not view._beam_halo.visible)
+	view.free()
+	camera.free()
+	var host_boss := host_driver.boss as Spider
+	var guest_boss := guest_driver.boss as Spider
+	if not _check(host_driver.time == guest_driver.time and host_driver.health == health - 0.5
+			and guest_driver.health == host_driver.health and guest_boss.explosions == host_boss.explosions,
+			"les deux postes appliquent les mêmes dégâts et enregistrent la même décharge"):
+		return false
+	if not _check(beam_visible, "le rayon de la décharge reste visible sur l’image qui suit le rattrapage LAN"):
+		return false
+	if not _check(beam_expired, "le rayon disparaît à la fin de son animation"):
+		return false
+	host.request_action("pause")
+	return _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "pause après la décharge de l’Araignée")
 
 
 func _until(condition: Callable) -> bool:
