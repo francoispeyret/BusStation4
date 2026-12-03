@@ -61,6 +61,7 @@ func _verify() -> void:
 		await physics_frame
 	_check(p1.phase == "driving" and p2.phase == "driving" and p2.intro_progress == 1.0,
 		"Les deux joueurs prennent le volant à la fin de la cinématique.")
+	_verify_shared_camera(game, p1, p2)
 	await _verify_health_hud(game, p1, p2)
 	var initial := Vector2(p1.lane_x, p2.lane_x)
 	_key(KEY_D, true)
@@ -138,8 +139,52 @@ func _verify() -> void:
 	await create_timer(0.35).timeout
 	DirAccess.remove_absolute(path)
 	if _failures == 0:
-		print("Scène coop vérifiée : catalogue, PV en bas au centre, conduite, bonus, retour au quai et résultats.")
+		print("Scène coop vérifiée : catalogue, cadrage partagé, PV, conduite, bonus, retour au quai et résultats.")
 	quit(0 if _failures == 0 else 1)
+
+
+func _verify_shared_camera(game: Node, first: Run, second: Run) -> void:
+	var road := game.get_node("Road")
+	var camera: Camera3D = road._stage.camera
+	var screen_height := camera.get_viewport().get_visible_rect().size.y
+	var course_z := first.course_z()
+	var limit := Run.MAX_DEPTH_OFFSET
+	var rear_framing := Vector2.ZERO
+	for offsets: Vector2 in [Vector2.ZERO, Vector2(limit, limit), Vector2(limit, 0), Vector2(0, limit)]:
+		first.depth_offset = offsets.x
+		second.depth_offset = offsets.y
+		first.road_z = first._road_z_at_course(course_z)
+		second.road_z = second._road_z_at_course(course_z)
+		game._render_coop_race(0.0)
+		var first_centre: Vector3 = road._stage.coach.global_position + Vector3.UP * 1.5
+		var second_centre: Vector3 = road._partner_stage.coach.global_position + Vector3.UP * 1.5
+		_check(road._partner_stage.visible and camera.is_position_in_frustum(first_centre)
+			and camera.is_position_in_frustum(second_centre), "Les deux bus restent visibles aux butées %s." % offsets)
+		var framing := Vector2(camera.unproject_position(first_centre).y,
+			camera.unproject_position(second_centre).y) / screen_height
+		if offsets == Vector2.ZERO:
+			rear_framing = framing
+		elif offsets.x == offsets.y:
+			_check((framing - rear_framing).length() < 0.07 and minf(framing.x, framing.y) > 0.6,
+				"Côte à côte en butée avant, les bus retrouvent leur cadrage en bas de l’écran (%s)." % framing)
+			var driving_camera := camera.position
+			first.phase = "pulling_in"
+			second.phase = "pulling_in"
+			game._render_coop_race(0.0)
+			_check(camera.position.is_equal_approx(driving_camera),
+				"La caméra garde son cadrage au déclenchement de l’arrêt au quai en butée avant.")
+			first.phase = "driving"
+			second.phase = "driving"
+		else:
+			var rear := framing.x if offsets.x == 0.0 else framing.y
+			var front := framing.y if offsets.x == 0.0 else framing.x
+			_check(rear > 0.6 and rear - front > 0.15,
+				"Le bus en retrait reste en bas et le bus de tête reste devant (%s)." % framing)
+	first.depth_offset = 0.0
+	second.depth_offset = 0.0
+	first.road_z = course_z
+	second.road_z = course_z
+	game._render_coop_race(0.0)
 
 
 func _verify_health_hud(game: Node, first: Run, second: Run) -> void:

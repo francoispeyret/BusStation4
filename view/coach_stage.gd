@@ -371,9 +371,16 @@ func _frame() -> void:
 	if not run:
 		return
 	var aspect := get_viewport().get_visible_rect().size.aspect()
-	var course_z := run.road_z if _showroom else run.course_z()
-	var tangent := atan(Road.road_slope(course_z))
-	var center := Road.road_x(course_z)
+	var framing_z := run.road_z if _showroom else run.course_z()
+	var wide_road := companion != null
+	if wide_road and not _showroom \
+			and run.phase not in Run.CINEMATIC_PHASES and companion.phase not in Run.CINEMATIC_PHASES \
+			and run.health > 0.0 and companion.health > 0.0 and not run.finished and not companion.finished \
+			and not run.alien_transport_active() and not companion.alien_transport_active():
+		# Suivre le bus en retrait pour avancer avec les deux sans en laisser un hors champ.
+		framing_z = minf(run.road_z, companion.road_z)
+	var tangent := atan(Road.road_slope(framing_z))
+	var center := Road.road_x(framing_z)
 	var forward := Vector3(sin(tangent), 0, -cos(tangent))
 	if _showroom:
 		var right := Vector3(cos(tangent), 0, sin(tangent))
@@ -388,7 +395,6 @@ func _frame() -> void:
 		return
 	camera.fov = rad_to_deg(2 * atan(1.0 / 1.55))
 	# Garder toute la zone de placement dans le cadre, même en portrait.
-	var wide_road := companion != null
 	var scale_factor := maxf(1.0, (1.24 if wide_road else 1.02) / aspect)
 	if wide_road:
 		scale_factor *= 1.10
@@ -429,7 +435,7 @@ func _frame() -> void:
 		front = maxf(front, 12.0 * scale_factor)
 	var radius := lerpf(front, back, sweep)
 	var offset := lerpf(aim_lane * Road.LANE_WIDTH, dock_offset, sweep)
-	var pivot := Vector3(center + offset, 0, run.road_z - course_z)
+	var pivot := Vector3(center + offset, 0, run.road_z - framing_z)
 	pivot += forward * float(model.headlamp[2]) * 0.51 * (1 - sweep)
 	var pitch := lerpf(ridge - 0.06 + atan((front - minimum) / 32.0), chase_pitch, sweep)
 	var aim := lerpf(1.52, height - tan(chase_pitch) * back, sweep * sweep)
