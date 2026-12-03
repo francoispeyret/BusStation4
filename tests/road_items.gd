@@ -480,10 +480,21 @@ func _test_scene() -> void:
 	_check(radar.get_surface_override_material(status) == null and radar.mesh == radar_mesh
 		and other_radar.get_surface_override_material(status) != null,
 		"À 90 km/h, le radar à 60 passe au rouge et celui à 90 reste vert")
+	var flash := arcade.get_node("%RadarFlash") as ColorRect
+	_check(not flash.visible, "Le radar ne flashe pas avant le franchissement")
 	run.distance = 250.0
 	run.objects[2].z = 0.1
+	run.objects[2].lane = -1.0
 	arcade._physics_process(FRAME)
 	_check(arcade.get_node("%Notice").text == "Radar · Excès de vitesse · −100 pts", "Le HUD affiche le score retiré")
+	var camera: Camera3D = road._stage.camera
+	var projected := camera.unproject_position(radar.to_global(Vector3(0, Models.RADAR_PANEL_Y, 0.32)))
+	var origin: Vector2 = flash.material.get_shader_parameter("origin")
+	_check(flash.visible and origin.is_equal_approx((projected / flash.size).clamp(Vector2.ZERO, Vector2.ONE)),
+		"L’éclair part du portique en excès, sur la gauche de la route")
+	flash._process(0.0)
+	flash._process(0.25)
+	_check(not flash.visible, "L’éclair s’efface en moins d’un quart de seconde")
 	arcade.get_node("%Notice").reset_notices()
 	run.objects[1].z = 0.1
 	arcade._physics_process(FRAME)
@@ -494,6 +505,15 @@ func _test_scene() -> void:
 		"Le ramassage actualise le multiplicateur et affiche le gain")
 	_test_shield_effect(arcade, road, run)
 	_test_bumper_feedback(arcade, run)
+	var options := arcade.get_node("%CabinetOptions")
+	options._change("reduced_motion", true)
+	arcade.get_node("%Notice").reset_notices()
+	run.start(41)
+	run.distance = 250.0
+	run.objects.assign([{"id": 0, "type": "radar", "lane": 0.0, "z": 0.1, "passed": false, "speed_limit": 40}])
+	arcade._physics_process(FRAME)
+	_check(not flash.visible and arcade.get_node("%Notice").text == "Radar · Excès de vitesse · −100 pts",
+		"Les animations réduites conservent l’avis d’excès sans afficher l’éclair")
 	arcade.queue_free()
 	await create_timer(0.35).timeout
 	for filename in DirAccess.get_files_at(temp):

@@ -223,6 +223,13 @@ func set_detail(level: int) -> void:
 	_detail = clampi(level, 0, CHUNKS_AHEAD.size() - 1)
 	_first_chunk = -10000
 
+func radar_flash_origin(run: Run, lane: float, absolute_z: float) -> Vector2:
+	var camera := _stage.camera
+	var emitter := Vector3(Run.road_x(absolute_z) + lane * Run.LANE_WIDTH, 0.0, run.road_z - absolute_z)
+	emitter.y = Biomes.ground_bend(emitter, camera) + Props.ROAD_ITEMS.RADAR_PANEL_Y
+	emitter += Vector3.BACK.rotated(Vector3.UP, -atan(Run.road_slope(absolute_z))) * 0.32
+	return camera.unproject_position(to_global(emitter))
+
 func render_run(run, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"course_paint_scroll", run.road_z)
 	RenderingServer.global_shader_parameter_set(&"scenery_wind_time", 0.0 if _stage.reduced_motion else run.time)

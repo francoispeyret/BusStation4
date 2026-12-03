@@ -69,6 +69,7 @@ var _garage_reveal := false
 var _active_panel: Control
 var _panel_opener: Button
 var _score_summary := ""
+var _pending_radar := Vector2.INF
 
 var _coop: CoopSession
 var _coop_menu: CoopMenu
@@ -85,6 +86,7 @@ func _ready() -> void:
 	get_window().focus_exited.connect(_on_focus_lost)
 	Input.joy_connection_changed.connect(_coop_pads_changed)
 	run.event_happened.connect(_on_event)
+	run.radar_speeding.connect(_on_radar_speeding)
 	%CabinetOptions.setup($Road, storage_dir)
 	%UpdatePanel.initialize(storage_dir)
 	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
@@ -126,6 +128,8 @@ func _preferences_changed() -> void:
 	%Sound.text = "Son activé" if %CabinetOptions.sound_enabled else "Son coupé"
 	%Sound.icon = SOUND_ON if %CabinetOptions.sound_enabled else SOUND_OFF
 	$Road.set_reduced_motion(%CabinetOptions.reduced_motion)
+	if %CabinetOptions.reduced_motion:
+		%RadarFlash.clear()
 	if screen in [Screen.BENCHMARK, Screen.BENCH_PAUSED]:
 		benchmark.record_settings(%CabinetOptions.graphics_settings())
 		return
@@ -261,7 +265,7 @@ func _reset_run_ui() -> void:
 func _enter_drive() -> void:
 	screen = Screen.DRIVING
 	_show_drive()
-	$Road.render_run(run)
+	_render_drive_road(run)
 	_refresh_hud(run, 0.0)
 
 func _show_drive() -> void:
@@ -384,7 +388,7 @@ func _physics_process(delta: float) -> void:
 	run.step(delta, %DriverControls.steering(), %DriverControls.braking(),
 		%DriverControls.depth_input(), %DriverControls.consume_stop_request())
 	%DriverControls.set_driving(run.phase == "driving" and not run.alien_transport_active())
-	$Road.render_run(run)
+	_render_drive_road(run)
 	$Audio.update_run(run, run.braking, delta)
 	%Notice.advance(delta)
 	_refresh_hud(run, delta)
@@ -430,6 +434,8 @@ func _results() -> void:
 func _show_menu(title: String, summary: String, action: String) -> void:
 	_set_panel(null)
 	%HUD.hide()
+	%RadarFlash.clear()
+	_pending_radar = Vector2.INF
 	%BossDialogue.hide()
 	%DriverControls.set_driving(false)
 	%HomeTitle.visible = screen == Screen.HOME
@@ -586,6 +592,22 @@ func _on_event(kind: String, points: int) -> void:
 	_present_event(run, kind, points)
 
 
+func _on_radar_speeding(lane: float, absolute_z: float) -> void:
+	var radar := Vector2(lane, absolute_z)
+	if screen == Screen.DRIVING and radar != _pending_radar:
+		_pending_radar = radar
+		$Audio.effect("speeding")
+
+
+func _render_drive_road(state: Run) -> void:
+	$Road.render_run(state)
+	if _pending_radar == Vector2.INF:
+		return
+	if not %CabinetOptions.reduced_motion:
+		%RadarFlash.play_at($Road.radar_flash_origin(state, _pending_radar.x, _pending_radar.y))
+	_pending_radar = Vector2.INF
+
+
 func _on_coop_event(kind: String, points: int, player: int) -> void:
 	var state := _coop.race.players[player]
 	var shared: bool = kind.begins_with("boss_") and kind != "boss_player_hit"
@@ -602,7 +624,8 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 	if kind == "dodge":
 		return
 	var boss_id := state.boss.id if state.boss != null else ""
-	$Audio.effect(kind, boss_id, stop_engine_on_crash)
+	if kind != "speeding":
+		$Audio.effect(kind, boss_id, stop_engine_on_crash)
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "bus_crash":
 		%Notice.reset_notices()
@@ -1005,6 +1028,7 @@ func _begin_coop_race() -> void:
 				driver.gamepad = _coop_pads[0]
 	for state: Run in _coop.race.players:
 		state.event_happened.connect(_on_coop_event.bind(state.player_index))
+		state.radar_speeding.connect(_on_radar_speeding)
 	$Road.show()
 	$Audio.start_run(_coop.race.camera_run().speed)
 	_show_drive()
@@ -1018,7 +1042,7 @@ func _render_coop_race(delta: float) -> void:
 		var partner := 1 - state.player_index
 		$Road.set_coach(_coop.players[state.player_index].coach)
 		$Road.set_partner(_coop.race.players[partner], _coop.players[partner].coach)
-	$Road.render_run(state)
+	_render_drive_road(state)
 	var sound_state := state
 	if state.health <= 0.0 or state.finished:
 		var partner := _coop.race.players[1 - state.player_index]
@@ -1072,6 +1096,8 @@ func _clear_coop_presentation() -> void:
 	if _coop_camera_run != null:
 		$Audio.finish_run()
 		$Road.clear_partner()
+		%RadarFlash.clear()
+		_pending_radar = Vector2.INF
 		%HUD.hide()
 		%CoopHUD.hide()
 		%Status.show()

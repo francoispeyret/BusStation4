@@ -16,6 +16,7 @@
 
 [ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
 [ext_resource type="Script" path="res://ui/combo.gd" id="combo"]
+[ext_resource type="Script" path="res://ui/radar_flash.gd" id="radar_flash"]
 [ext_resource type="Texture2D" path="res://assets/busstation4-title.png" id="10"]
 
 [ext_resource type="Script" path="res://ui/menu_layout.gd" id="layout"]
@@ -68,6 +69,14 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 theme = ExtResource("4")
+
+[node name="RadarFlash" type="ColorRect" parent="UI/Screen"]
+unique_name_in_owner = true
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("radar_flash")
 
 [node name="HUD" type="Control" parent="UI/Screen"]
 unique_name_in_owner = true

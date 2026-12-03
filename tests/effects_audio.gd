@@ -1309,6 +1309,10 @@ func _test() -> void:
 	for kind in ["pothole", "cone", "barrier", "oil", "repair", "boost", "spin", "lap"]:
 		var wav: AudioStreamWAV = sound._samples[kind]
 		_check(wav.get_length() > 0.17 and not wav.data.is_empty(), "Synthèse de " + kind)
+	var radar: AudioStreamWAV = sound._samples["speeding"]
+	_check(radar.format == AudioStreamWAV.FORMAT_8_BITS and radar.get_length() > 0.0
+		and radar.get_length() < 0.25 and radar.data.count(0) < radar.data.size(),
+		"L’excès de vitesse déclenche un bruit d’obturateur 8 bits bref.")
 	_check(is_equal_approx(sound._samples.lap.get_length(), 0.445), "Quatre notes décalées de 75 ms au changement de tour")
 	_check(sound.cue.stream == Audio.RAMP, "Échantillon de tremplin")
 	sound.set_suspended(true)

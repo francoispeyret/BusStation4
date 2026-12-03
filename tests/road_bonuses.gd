@@ -226,16 +226,25 @@ func _test_coop_crossings() -> void:
 			first.target_speed = first.speed
 			first.distance = 500.0
 			second.distance = 500.0
-			var radar := _place(first, "radar", 0.0, -2.0 if covered == 1 else 0.0)
+			second.depth_offset = 0.9
+			second.road_z = second._road_z_at_course(first.course_z())
+			var radar := _place(first, "radar", 4.0, -2.0 if covered == 1 else 0.0)
 			radar.lane_count = covered
 			radar.speed_limit = 70
-			for tick in 14:
+			var flash_first: Array[Vector2] = []
+			var flash_second: Array[Vector2] = []
+			first.radar_speeding.connect(func(lane: float, z: float): flash_first.append(Vector2(lane, z)))
+			second.radar_speeding.connect(func(lane: float, z: float): flash_second.append(Vector2(lane, z)))
+			var origin := Vector2(radar.lane, first.road_z + radar.z)
+			for tick in 30:
 				race.step(FRAME, NEUTRAL)
 			var points := -100 if fast else 100
 			_check(first.score - floori(first.distance) == points
 				and second.score - floori(second.distance) == (points if covered == 5 else 0)
 				and is_equal_approx(first.speed, second.speed),
 				"Un radar de %d voie(s) à la vitesse %.0f contrôle chaque bus couvert une fois" % [covered, first.speed])
+			_check(flash_first == ([origin] if fast else []) and flash_second == ([origin] if fast and covered == 5 else []),
+				"En coop, seuls les excès signalent un éclair à la position commune du portique")
 			race.step(FRAME, NEUTRAL)
 			_check(first.score - floori(first.distance) == points
 				and second.score - floori(second.distance) == (points if covered == 5 else 0),

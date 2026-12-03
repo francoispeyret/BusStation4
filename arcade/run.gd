@@ -3,6 +3,7 @@ extends RefCounted
 ## Les distances et les dimensions sont en mètres, speed est en km/h et lane_x en voies.
 
 signal event_happened(kind: String, points: int)
+signal radar_speeding(lane: float, absolute_z: float)
 
 const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
@@ -1766,6 +1767,7 @@ func _encounter(object: Dictionary) -> void:
 			else:
 				_reduce_combo(150)
 				_event("speeding", -100)
+				radar_speeding.emit(object.lane, world_driver().road_z + object.z)
 			return
 		"rocket":
 			_clear_active_bonus()

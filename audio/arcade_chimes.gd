@@ -29,7 +29,7 @@ static func build() -> Dictionary:
 		"ghost": _render([[325, 660, 0.37, 0.0, 0.12, false], [530, 270, 0.38, 0.13, 0.10, false]]),
 		"bumper": _chord([330, 440, 660]),
 		"radar_clear": _chord([523, 784]),
-		"speeding": _render([[440, 330, 0.16, 0.0, 0.16, true], [330, 165, 0.24, 0.10, 0.18, true]]),
+		"speeding": _radar_shutter(),
 		"rockfall": _render([[118, 42, 0.31, 0.0, 0.30, true], [191, 78, 0.18, 0.025, 0.13, true]]),
 		"hypnosis": _render([[690, 330, 0.30, 0.0, 0.14, false], [330, 690, 0.34, 0.12, 0.12, false]]),
 		"boss_drift": _tire_squeal(),
@@ -121,6 +121,30 @@ static func _chord(pitches: Array) -> AudioStreamWAV:
 	for i in pitches.size():
 		notes.append([pitches[i], pitches[i], 0.22, i * 0.075, 0.105, false])
 	return _render(notes)
+
+# Le son d’obturateur généré ici est dédié au domaine public sous CC0 1.0.
+# https://creativecommons.org/publicdomain/zero/1.0/
+static func _radar_shutter() -> AudioStreamWAV:
+	const DURATION := 0.18
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9329
+	var pcm := PackedByteArray()
+	pcm.resize(roundi(DURATION * SAMPLE_RATE))
+	var phase := 0.0
+	for i in pcm.size():
+		var t := float(i) / SAMPLE_RATE
+		var pitch := lerpf(380.0, 1570.0, exp(-26.0 * t))
+		phase = fposmod(phase + pitch / SAMPLE_RATE, 1.0)
+		var pulse := 1.0 if phase < 0.25 else -1.0 / 3.0
+		var click := 0.26 * exp(-t / 0.008) + 0.12 * exp(-absf(t - 0.028) / 0.004)
+		var sample := click * rng.randf_range(-1.0, 1.0) + 0.45 * pulse * exp(-t / 0.034)
+		var envelope := smoothstep(0.0, 0.0015, t) * (1.0 - smoothstep(0.13, DURATION, t))
+		pcm.encode_s8(i, roundi(sample * envelope * 127.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_8_BITS
+	stream.mix_rate = SAMPLE_RATE
+	stream.data = pcm
+	return stream
 
 static func _coop_bus_collision(hard: bool) -> AudioStreamWAV:
 	var duration := 0.23 if hard else 0.10
