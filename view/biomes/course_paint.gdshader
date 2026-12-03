@@ -7,8 +7,6 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 // La projection et les passes d'ombres doivent utiliser la même caméra de jeu.
 uniform float curvature = 0.00095;
 uniform bool luminous = false;
-uniform bool follows_course = true;
-uniform float extra_haze = 0.0;
 global uniform float course_paint_scroll;
 global uniform float scenery_wind_time;
 global uniform vec4 landscape_haze;
@@ -58,10 +56,7 @@ void vertex() {
 		VERTEX.xz += UV.x * (vec2(0.68, 0.39) * bend + vec2(0.34, -0.48) * gust);
 	}
 	// La route défile autour du bus ; le pigment reste fixé à sa position sur le parcours.
-	pigment_position = VERTEX;
-	if (follows_course) {
-		pigment_position.z -= course_paint_scroll;
-	}
+	pigment_position = VERTEX - vec3(0.0, 0.0, course_paint_scroll);
 	vec2 forward = normalize(-MAIN_CAM_INV_VIEW_MATRIX[2].xz);
 	float depth = dot(VERTEX.xz - MAIN_CAM_INV_VIEW_MATRIX[3].xz, forward);
 	float beyond = max(0.0, depth - 24.0);
@@ -97,5 +92,5 @@ void fragment() {
 	EMISSION = luminous ? paint : vec3(0.0);
 	float beyond = max(0.0, length(VERTEX) - landscape_haze_distances.x);
 	float haze = landscape_haze.a * (1.0 - exp(-beyond / landscape_haze_distances.y));
-	FOG = vec4(landscape_haze.rgb, mix(haze, 1.0, extra_haze));
+	FOG = vec4(landscape_haze.rgb, haze);
 }

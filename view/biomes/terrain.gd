@@ -21,7 +21,6 @@ const VERGE := {"hills":Color("#a7aa72"), "village":Color("#cbb89c"), "forest":C
 const SHOULDER := {"village":6.0, "bridge":4.33, "city":6.90, "snow":1.16}
 const SOFT_SHOULDERS := ["hills", "snow", "desert", "beach"]
 const ASPHALT := {"bridge":Color("#566775"), "city":Color("#4f4e62"), "snow":Color("#576475")}
-const SKYLINE := ["hills", "forest", "snow"]
 const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
 const GROUND_BEND_START := 24.0
 const LAND_PIGMENT := 0.6
@@ -191,17 +190,6 @@ static func shoulder_color_at(offset: float, z: float, run) -> Color:
 		return VERGE[biome]
 	var offset_at_mid: float = signf(offset) * (verge + run.drivable_half_width) * 0.5
 	return Color(surface(biome, base_offset(offset_at_mid, run), floorf(z / 4) * 4 + 2), 1.0)
-
-static func skyline_scale(z: float, run) -> float:
-	var lap := lap_at(z)
-	var active: bool = run.biome_for_lap(lap) in SKYLINE
-	var near_start := lap > 1 and z - Road.z_for_lap(lap) < 75
-	var boundary := Road.z_for_lap(lap if near_start else lap + 1)
-	var dist := absf(z - boundary)
-	if dist >= 75 or active == (run.biome_for_lap(lap - 1 if near_start else lap + 1) in SKYLINE):
-		return float(active)
-	var blend := 0.5 + 0.5 * smoothstep(0, 75, dist)
-	return blend if active else 1.0 - blend
 
 static func _ground_forward(camera: Camera3D) -> Vector3:
 	var ahead := -camera.global_basis.z
