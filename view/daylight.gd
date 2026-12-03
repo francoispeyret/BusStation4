@@ -6,6 +6,9 @@ const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
 const CLEAR_NIGHT_PHASE := 3.42
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
+const SKY_FADE_SECONDS := 6.0
+# Même ordre que Run.LIGHT_PERIOD_STARTS.
+const SKY_PANORAMAS := [[preload("res://assets/skies/aube-corail.png")], [], [], []]
 
 # L'alpha de la teinte indique l'opacité maximale du voile lointain.
 enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER, SUN_GAIN }
@@ -51,6 +54,8 @@ var _strike_seed := 0
 var _strike_slot := -1
 var _strike_time := 0.0
 var _bolt_azimuth := 0.0
+var _panorama_period := -1
+var _panorama: Texture2D
 
 func _ready() -> void:
 	environment = Environment.new()
@@ -82,6 +87,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var cycle := run.lighting_cycle()
 	if _course_seed != run.course_seed or _cycle != cycle:
 		_choose_storm(run.course_seed, cycle)
+		_panorama_period = -1
 	storm = 0.0
 	if _stormy and not clear_night:
 		storm = smoothstep(_storm_start, _storm_start + 0.30, phase) * (1.0 - smoothstep(_storm_end - 0.38, _storm_end, phase))
@@ -133,6 +139,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var sun_gain := lerpf(previous[Atmosphere.SUN_GAIN], following[Atmosphere.SUN_GAIN], transition)
 	var daylight := (1.0 - night) * (1.0 - alien_shadow)
 	var clear_sky := (1.0 - smoothstep(0.16, 0.72, storm)) * (1.0 - snowstorm)
+	_sample_panorama(phase, 0.0 if clear_night else clear_sky * (1.0 - alien_shadow))
 	var sunbreak := daylight * smoothstep(0.06, 0.22, sun_direction.y) * clear_sky
 	var moonbreak := 0.0 if clear_night else natural_night * (1.0 - alien_shadow) * clear_sky
 	var cloud_light := sunbreak + 0.88 * moonbreak
@@ -179,6 +186,41 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(direction.x, direction.y, direction.z, cloud_light))
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
 	cloud_shadows.visible = cloud_light > 0.001
+
+func _sample_panorama(phase: float, visibility: float) -> void:
+	var seconds := phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES
+	var period := Run.LIGHT_PERIOD_STARTS.bsearch(seconds, false) - 1
+	if period != _panorama_period:
+		_panorama_period = period
+		var variants: Array = SKY_PANORAMAS[period]
+		_panorama = null
+		if not variants.is_empty():
+			_panorama = _choose_panorama(variants, _course_seed, period, _cycle)
+			sky_paint.set_shader_parameter("panorama", _panorama)
+			var yaw := float(hash([_course_seed, period, _cycle]) % 1001) / 1000.0
+			sky_paint.set_shader_parameter("panorama_yaw", lerpf(-0.15, 0.15, yaw))
+	var blend := 0.0
+	if _panorama != null:
+		var start: float = Run.LIGHT_PERIOD_STARTS[period]
+		var end: float = Run.LIGHT_PERIOD_STARTS[period + 1] if period + 1 < Run.LIGHT_PERIOD_STARTS.size() else Run.LIGHT_CYCLE_SECONDS
+		var fade_in := 1.0 if _cycle == 0 and period == 0 else smoothstep(start, start + SKY_FADE_SECONDS, seconds)
+		var fade_out := 1.0 - smoothstep(end - SKY_FADE_SECONDS, end, seconds)
+		blend = visibility * fade_in * fade_out
+	sky_paint.set_shader_parameter("panorama_blend", blend)
+
+static func _choose_panorama(variants: Array, seed: int, period: int, cycle: int) -> Texture2D:
+	# Un ordre mélangé par course donne une variante stable, sans répétition sur deux cycles de suite.
+	if variants.size() == 1:
+		return variants[0]
+	var order := variants.duplicate()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seed, period])
+	for i in range(order.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var variant: Texture2D = order[i]
+		order[i] = order[j]
+		order[j] = variant
+	return order[posmod(cycle, order.size())]
 
 static func _alien_shadow(run: Run) -> float:
 	var boss := run.boss

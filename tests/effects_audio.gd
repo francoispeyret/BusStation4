@@ -133,6 +133,38 @@ func _test_light_clock(stage: Stage) -> void:
 		and is_equal_approx(intensity, daylight.sun.light_energy) and is_equal_approx(night, daylight.night),
 		"Le cycle se raccorde sans saut lumineux à l’aube suivante")
 
+func _test_sky_panoramas(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	run.start(1591927987)
+	var daylight := stage.daylight
+	var paint := daylight.sky_paint
+	run.time = 8.0
+	daylight.sample(run)
+	_check(paint.get_shader_parameter("panorama") == preload("res://assets/skies/aube-corail.png")
+		and paint.get_shader_parameter("panorama_blend") == 1.0, "Aube corail est visible le matin")
+	var yaw: float = paint.get_shader_parameter("panorama_yaw")
+	run.set_route(["beach"])
+	run.time = 12.0
+	daylight.sample(run)
+	_check(paint.get_shader_parameter("panorama_blend") == 1.0
+		and paint.get_shader_parameter("panorama_yaw") == yaw, "Le panorama dépend du cycle et reste stable en changeant de biome")
+	run.time = 45.0
+	daylight.sample(run)
+	_check(is_equal_approx(paint.get_shader_parameter("panorama_blend"), 0.5), "Le panorama se fond à la fin du matin")
+	for time in [49.0, 170.0, 210.0, 240.0]:
+		run.time = time
+		daylight.sample(run)
+		_check(paint.get_shader_parameter("panorama_blend") == 0.0, "Raccord au ciel procédural à %.0f s" % time)
+
+	var variants := [ImageTexture.new(), ImageTexture.new(), ImageTexture.new()]
+	var previous: Texture2D
+	for cycle in 9:
+		var variant := daylight._choose_panorama(variants, run.course_seed, 0, cycle)
+		_check(variant in variants and variant != previous
+			and variant == daylight._choose_panorama(variants, run.course_seed, 0, cycle),
+			"Le choix est stable et diffère du cycle précédent")
+		previous = variant
+
 
 func _test_weather(stage: Stage, run: Run) -> void:
 	var daylight := stage.daylight
@@ -1157,6 +1189,7 @@ func _test() -> void:
 	root.add_child(stage)
 	_test_daylight(stage, run)
 	_test_light_clock(stage)
+	_test_sky_panoramas(stage)
 	_test_weather(stage, run)
 	_test_snow_banks()
 	_test_snowstorm(stage)

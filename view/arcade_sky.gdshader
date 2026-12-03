@@ -18,6 +18,9 @@ uniform float bolt = 0.0;
 uniform float bolt_azimuth = 0.0;
 uniform float cloud_time = 0.0;
 uniform bool show_clouds = true;
+uniform sampler2D panorama : source_color, filter_linear_mipmap, repeat_disable;
+uniform float panorama_yaw = 0.0;
+uniform float panorama_blend = 0.0;
 
 const float CLOUD_HORIZON = -0.048;
 const float HALF_TURN = 3.14159265;
@@ -68,6 +71,30 @@ vec4 cloud_bank(vec2 point, vec2 lightward, vec3 shade, vec3 lit, float pigment)
 
 float around(float angle) {
 	return mod(angle + HALF_TURN, 2.0 * HALF_TURN) - HALF_TURN;
+}
+
+vec3 panorama_color(vec3 direction) {
+	float azimuth = around(atan(direction.x, -direction.z) + panorama_yaw);
+	float latitude = asin(clamp(direction.y, -1.0, 1.0)) / (0.5 * HALF_TURN);
+	float elevation = abs(latitude);
+	// Ramener les nuages près de l'horizon dans le cadre incliné de conduite.
+	float vertical = elevation / mix(0.095, 1.0, elevation);
+	vec2 uv = vec2(0.5 + (azimuth + 0.58 * sin(azimuth)) / (2.0 * HALF_TURN),
+		mix(0.55, latitude >= 0.0 ? 0.0 : 1.0, vertical));
+	vec3 color;
+	float edge = min(uv.x, 1.0 - uv.x);
+	if (edge < 0.035) {
+		// Éviter un niveau de mipmap trop flou au saut de longitude.
+		color = textureLod(panorama, uv, 0.0).rgb;
+		vec3 opposite = textureLod(panorama, vec2(1.0 - uv.x, uv.y), 0.0).rgb;
+		color = mix(0.5 * (color + opposite), color, smoothstep(0.0, 0.035, edge));
+	} else {
+		color = texture(panorama, uv).rgb;
+	}
+	if (elevation > 0.88) {
+		color = mix(color, texture(panorama, vec2(0.5, uv.y)).rgb, smoothstep(0.88, 1.0, elevation));
+	}
+	return color;
 }
 
 vec4 cloud_layer(vec3 direction, float dusk, float pigment) {
@@ -128,12 +155,14 @@ float bolt_offset(float height, float strike) {
 
 void sky() {
 	float height = EYEDIR.y;
+	float painted = AT_CUBEMAP_PASS ? 0.0 : panorama_blend;
+	float procedural = 1.0 - painted;
 	float gradient = 0.72 * smoothstep(-0.05, 0.27, height) + 0.28 * smoothstep(-0.01, 0.77, height);
 	vec3 paint = mix(horizon.rgb, zenith.rgb, gradient);
 
 	float brush = 0.0;
 	float tooth = 0.0;
-	if (!AT_CUBEMAP_PASS) {
+	if (!AT_CUBEMAP_PASS && procedural > 0.0) {
 		brush = texture(cloud_noise, SKY_COORDS * vec2(18.0, 47.0)).r - 0.5;
 		tooth = texture(cloud_noise, SKY_COORDS * vec2(231.0, 465.0)).r - 0.5;
 	}
@@ -144,16 +173,19 @@ void sky() {
 	float dusk = (1.0 - night) * (1.0 - alien_shadow) * (1.0 - smoothstep(0.08, 0.47, sun_direction.y));
 	float afterglow = (1.0 - smoothstep(0.0, 0.47, abs(height))) * (1.0 - smoothstep(0.12, 1.5, solar_radius));
 	paint = mix(paint, vec3(1.0, 0.65, 0.39), dusk * afterglow * 0.29);
+	if (painted > 0.0) {
+		paint = mix(paint, panorama_color(EYEDIR), painted);
+	}
 	float opening = 0.0;
 	float cloud_rim = 0.0;
 	float transmission = 1.0;
 	float lightward = 1.0 - smoothstep(0.15, 1.14, mix(solar_radius, moon_radius, night));
-	if (show_clouds && !AT_CUBEMAP_PASS && cloud_light_source.w > 0.0 && height > 0.045) {
+	if (show_clouds && !AT_CUBEMAP_PASS && procedural > 0.0 && cloud_light_source.w > 0.0 && height > 0.045) {
 		// Les trouées dans le ciel et leurs taches lumineuses au sol partagent le même plan.
 		float travel = max(CLOUD_LIGHT_HEIGHT - POSITION.y, 0.0) / height;
 		float density = cloud_coverage(POSITION.xz + EYEDIR.xz * travel);
 		// Fondre la projection rasante dans le lavis de l'horizon.
-		float sky_weight = smoothstep(0.045, 0.17, height) * cloud_light_source.w;
+		float sky_weight = smoothstep(0.045, 0.17, height) * cloud_light_source.w * procedural;
 		float projected_shadow = density * sky_weight;
 		opening = (1.0 - density) * sky_weight;
 		cloud_rim = 4.0 * density * (1.0 - density) * sky_weight;
@@ -182,15 +214,15 @@ void sky() {
 	}
 	// L'éclairage et les reflets de la scène ne lisent pas la cubemap du ciel.
 	float cloud_body = 0.0;
-	if (show_clouds && !AT_CUBEMAP_PASS && height > CLOUD_HORIZON) {
+	if (show_clouds && !AT_CUBEMAP_PASS && procedural > 0.0 && height > CLOUD_HORIZON) {
 		vec4 clouds = cloud_layer(EYEDIR, dusk, brush);
-		clouds *= 1.0 - 0.66 * opening * lightward;
+		clouds *= (1.0 - 0.66 * opening * lightward) * procedural;
 		cloud_body = clouds.a;
 		paint = paint * (1.0 - cloud_body) + clouds.rgb * mix(1.0, 0.49, alien_shadow);
 	}
 	float scatter = lightward * (0.25 * opening * (1.0 - cloud_body) + 0.17 * cloud_rim);
 	paint = mix(paint, mix(vec3(1.0, 0.83, 0.55), vec3(0.64, 0.76, 0.98), night), scatter);
-	paint *= 1.0 + 0.11 * brush + 0.29 * tooth;
+	paint *= 1.0 + (0.11 * brush + 0.29 * tooth) * procedural;
 	if (snowstorm > 0.0) {
 		vec3 low_cloud = mix(vec3(0.65, 0.73, 0.80), vec3(0.45, 0.53, 0.64), night);
 		vec3 high_cloud = mix(vec3(0.42, 0.52, 0.63), vec3(0.25, 0.34, 0.47), night);
