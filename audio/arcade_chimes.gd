@@ -28,6 +28,8 @@ static func build() -> Dictionary:
 		"snowflake": _render([[980, 410, 0.46, 0.0, 0.15, false], [120, 58, 0.46, 0.0, 0.14, true]]),
 		"ghost": _render([[325, 660, 0.37, 0.0, 0.12, false], [530, 270, 0.38, 0.13, 0.10, false]]),
 		"bumper": _chord([330, 440, 660]),
+		"ram": _chord([247, 370, 659]),
+		"ram_destroyed": _render([[176, 39, 0.31, 0.0, 0.36, true], [986, 182, 0.23, 0.015, 0.15, true]]),
 		"radar_clear": _chord([523, 784]),
 		"speeding": _radar_shutter(),
 		"rockfall": _render([[118, 42, 0.31, 0.0, 0.30, true], [191, 78, 0.18, 0.025, 0.13, true]]),

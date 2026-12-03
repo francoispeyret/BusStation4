@@ -38,6 +38,8 @@ const MESSAGES := {
 	"snowflake": "Chasse-neige · %d m dégagés" % roundi(Run.SNOWPLOW_METRES),
 	"ghost": "Fantôme activé", "bumper": "Pare-choc équipé · +1 cœur de protection",
 	"bumper_used": "Pare-choc détruit",
+	"ram": "Bélier prêt · Percute une voiture de face",
+	"ram_destroyed": "Voiture détruite",
 	"alien": "👽 Soucoupe en approche",
 	"boss_player_hit": "Hot-dog · −¼ cœur",
 	"spider_laser_hit": "Laser · −¼ cœur",
@@ -70,6 +72,8 @@ var _active_panel: Control
 var _panel_opener: Button
 var _score_summary := ""
 var _pending_radar := Vector2.INF
+var _late_game_trial := false
+var _trial_destroyed := 0
 
 var _coop: CoopSession
 var _coop_menu: CoopMenu
@@ -81,6 +85,12 @@ var _coop_camera_run: Run
 var _coop_event_frame := {}
 
 func _ready() -> void:
+	_late_game_trial = OS.has_feature("late_game_trial") or "--late-game-trial" in OS.get_cmdline_user_args()
+	if _late_game_trial:
+		storage_dir = storage_dir.path_join("late-game-trial")
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(storage_dir))
+		get_window().title = "Bus Station 4 · Test Bélier"
+		%Scores.hide()
 	get_window().min_size = Vector2i(660, 384)
 	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
 	get_window().focus_exited.connect(_on_focus_lost)
@@ -117,7 +127,10 @@ func _ready() -> void:
 	gamepad_ui.initials_editing_changed.connect(_on_initials_editing_changed)
 	gamepad_ui.watch_options(%CabinetOptions)
 	%Quit.pressed.connect(get_tree().quit)
-	_home()
+	if _late_game_trial:
+		_start_late_game_trial.call_deferred()
+	else:
+		_home()
 	var start_preview: SubViewport = $Road.prepare_start_materials()
 	if start_preview:
 		%Combo.add_trail_preview(start_preview)
@@ -240,6 +253,9 @@ func _on_primary() -> void:
 		return
 	if screen == Screen.PAUSED:
 		$Audio.set_suspended(false)
+	elif screen == Screen.RESULTS and _late_game_trial:
+		_start_late_game_trial()
+		return
 	elif screen == Screen.RESULTS and run.debug_boss_lap > 0:
 		_start_boss_debug(run.debug_boss_lap)
 		return
@@ -261,6 +277,17 @@ func _reset_run_ui() -> void:
 	saved = false
 	%Initials.clear()
 	%Notice.reset_notices()
+
+func _start_late_game_trial() -> void:
+	_race_coach = "alpin"
+	$Road.set_coach(_race_coach)
+	_reset_run_ui()
+	_trial_destroyed = 0
+	run.start_late_game_trial()
+	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
+	$Audio.start_run(run.speed)
+	_enter_drive()
+	_preferences_changed()
 
 func _enter_drive() -> void:
 	screen = Screen.DRIVING
@@ -325,7 +352,7 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventKey and event.keycode == KEY_SPACE:
 			return
 		_on_primary()
-	elif screen == Screen.RESULTS and gamepad_back:
+	elif screen == Screen.RESULTS and gamepad_back and not _late_game_trial:
 		_home()
 	else:
 		return
@@ -414,11 +441,19 @@ func _request_finish() -> void:
 	elif screen == Screen.BENCH_PAUSED:
 		_leave_benchmark()
 	elif screen == Screen.PAUSED:
-		run.end_run()
-		_on_primary()
+		if _late_game_trial:
+			_start_late_game_trial()
+		else:
+			run.end_run()
+			_on_primary()
 
 func _results() -> void:
 	screen = Screen.RESULTS
+	if _late_game_trial:
+		var title := "Passage terminé" if run.late_game_trial_completed() else "Bus hors service"
+		var destroyed := "1 voiture détruite" if _trial_destroyed == 1 else "%d voitures détruites" % _trial_destroyed
+		_show_menu(title, "%d m · %s" % [floori(run.distance), destroyed], "Rejouer le passage")
+		return
 	if run.debug_boss_lap > 0:
 		var encounter := run.defeated_boss if run.defeated_boss != null else run.boss
 		var title := "Défaite"
@@ -447,16 +482,18 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Updates.visible = screen == Screen.HOME
 	%Coop.visible = screen == Screen.HOME
 	var debug_boss := not _coop_active() and run.debug_boss_lap > 0
-	%Signing.visible = screen == Screen.RESULTS and not saved and not debug_boss \
+	%Signing.visible = screen == Screen.RESULTS and not saved and not debug_boss and not _late_game_trial \
 		and (not _coop_active() or not _coop_score_queue.is_empty())
 	%BossDebugSelect.visible = screen == Screen.RESULTS and debug_boss
-	%Home.visible = screen == Screen.RESULTS
+	%Home.visible = screen == Screen.RESULTS and not _late_game_trial
 	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase not in ["stopping", "crashing", "boss_outro"])
 	if screen == Screen.BENCH_PAUSED:
 		%EndRun.text = "Arrêter le test"
+	elif _late_game_trial:
+		%EndRun.text = "Recommencer le passage"
 	else:
 		%EndRun.text = "Arrêter le combat" if debug_boss else "Terminer la course"
-	%Benchmark.visible = screen != Screen.BENCH_PAUSED and not _coop_active()
+	%Benchmark.visible = screen != Screen.BENCH_PAUSED and not _coop_active() and not _late_game_trial
 	%Menu.show()
 	if screen == Screen.HOME:
 		_update_garage_action()
@@ -509,7 +546,7 @@ func _on_initials_editing_changed(editing: bool) -> void:
 		%Summary.text = _score_summary
 
 func _save_score() -> void:
-	if saved or screen != Screen.RESULTS or (not _coop_active() and run.debug_boss_lap > 0):
+	if saved or _late_game_trial or screen != Screen.RESULTS or (not _coop_active() and run.debug_boss_lap > 0):
 		return
 	var score_run := run
 	if _coop_active():
@@ -589,6 +626,8 @@ func _open_updates() -> void:
 	_set_panel(%UpdatePanel, %Updates.text, %Updates, %UpdatePanel.entry_control())
 
 func _on_event(kind: String, points: int) -> void:
+	if _late_game_trial and kind == "ram_destroyed":
+		_trial_destroyed += 1
 	_present_event(run, kind, points)
 
 
@@ -682,6 +721,8 @@ func _refresh_hud(state, dt: float) -> void:
 	%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion, state.bumper_health)
 	%Life.get_parent().visible = screen != Screen.BENCHMARK
 	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], state.period]
+	if _late_game_trial:
+		%Route.text = "Après le Chasse-neige"
 	%NoticePanel.visible = screen == Screen.DRIVING and %Notice.visible
 	%BossPanel.show_encounter(state.boss if screen == Screen.DRIVING and state.phase == "driving" else null)
 	if screen == Screen.DRIVING:
@@ -754,6 +795,9 @@ func _driver_status(state: Run) -> String:
 		status = "Bouclier actif"
 	if screen == Screen.DRIVING and state.phase == "driving" and state.spring_ready and not alien_transport:
 		status = MESSAGES.spring if status.is_empty() else "%s · %s" % [status, MESSAGES.spring]
+	if state.ram_remaining > 0.0:
+		var ram_status := "Bélier prêt · %d m" % ceili(state.ram_remaining)
+		status = ram_status if status.is_empty() else "%s · %s" % [ram_status, status]
 	return status
 
 func _benchmark_label() -> String:

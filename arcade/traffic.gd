@@ -9,6 +9,7 @@ const SWERVE_SECONDS := 0.8
 const CENTER_SECONDS := 1.4
 const SIGNAL_LEAD_SECONDS := 1.2
 const BLINK_PERIOD := 0.6
+const RAM_PROJECTION_KMH := 190.0
 
 var vehicles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
@@ -102,6 +103,10 @@ func _check_player_contact(run, vehicle: Dictionary, delta := 0.0) -> void:
 	var side := signf(offset) if absf(offset) > 0.2 else signf(vehicle.lane)
 	if side == 0.0:
 		side = 1.0 if int(vehicle.id) % 2 else -1.0
+	if vehicle.type == "car" and run.ram_remaining > 0.0 and _at_front_bumper(run, vehicle, vehicle.z + delta):
+		_throw_car(vehicle, side, maxf(run.speed, RAM_PROJECTION_KMH), absf(offset))
+		run._ram_destroyed()
+		return
 	run._hit_traffic(vehicle.type, side)
 	if vehicle.type == "car":
 		_throw_car(vehicle, side, run.speed, absf(offset))
@@ -109,6 +114,16 @@ func _check_player_contact(run, vehicle: Dictionary, delta := 0.0) -> void:
 		vehicle.speed = 0.0
 	else:
 		_deflect_bus(vehicle, side, run.speed, absf(offset))
+
+
+func _at_front_bumper(run, vehicle: Dictionary, local_z: float) -> bool:
+	var x: float = Road.road_x(run.road_z + local_z) - Road.road_x(run.road_z) \
+		+ (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
+	var sine := sin(float(run.world_heading))
+	var cosine := cos(float(run.world_heading))
+	var forward := x * sine + local_z * cosine
+	var lateral := x * cosine - local_z * sine
+	return forward >= float(run.coach_contact_size.y) * 0.5 and absf(lateral) <= BUS_HALF_WIDTH + 0.30
 
 
 func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:

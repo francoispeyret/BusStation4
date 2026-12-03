@@ -11,6 +11,7 @@ const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const CoopContact := preload("res://arcade/coop_contact.gd")
+const LateGameTrial := preload("res://arcade/late_game_trial.gd")
 const TAXI_BOSS_LAP := 10
 const SNOWPLOW_BOSS_LAP := 20
 const ALIEN_BOSS_LAP := 30
@@ -53,6 +54,7 @@ const SPRING_JUMP_SCALE := 2.0
 const SHOCK_JUMP_SCALE := 0.25
 const BOOST_SPEED := 129.0
 const ROCKET_SPEED := 300.0
+const RAM_METRES := 120.0
 const DEFAULT_RADAR_LIMIT := 65
 const RADAR_LIMITS := [40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90]
 const HYPNOSIS_METRES := 150.0
@@ -97,6 +99,7 @@ const IMPACT_DURATIONS := {
 	"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5,
 	"ticket": 0.50, "shield": 0.85, "spring": 0.62, "shock_absorber": 0.62,
 	"snowflake": 0.60, "ghost": 0.60, "bumper": 0.68, OIL_SPILL: 0.68,
+	"ram": 0.60,
 }
 const FOOTPRINTS := {
 	"cone": [0.46, 0.44], "barrier": [1.12, 0.35], "oil": PUDDLE_FOOTPRINT,
@@ -104,6 +107,7 @@ const FOOTPRINTS := {
 	"rocket": [0.76, 0.55], "ticket": [0.85, 0.15], "shield": [0.76, 0.18],
 	"spring": [0.58, 0.24], "shock_absorber": [0.58, 0.24], "snowflake": [0.64, 0.24],
 	"ghost": [0.60, 0.24], "bumper": [0.76, 0.18],
+	"ram": [0.86, 0.30],
 	"rockfall": [1.15, 0.78], "alien": [0.64, 0.32],
 	"hypnosis": [1.10, 0.17], "stop_sign": [0.96, 0.26], OIL_SPILL: PUDDLE_FOOTPRINT,
 }
@@ -187,6 +191,7 @@ var bonus_remaining := 0.0
 var hypnosis_distance_remaining: float:
 	get: return maxf(0.0, _hypnosis_end_distance - distance)
 var bumper_health := 0.0
+var ram_remaining := 0.0
 var last_damage_to_hearts := 0.0
 var last_damage_to_bumper := 0.0
 var snowplow: Dictionary = {}
@@ -199,6 +204,8 @@ var _road_items := true
 var _bosses_enabled := true
 var _shield_pickups_unlocked := false
 var _oil_spills_unlocked := false
+var _late_game_trial: LateGameTrial
+var _late_game_trial_completed := false
 var _random_state := 0
 var _loot_rng := RandomNumberGenerator.new()
 var _loot_ready_z: Dictionary[String, float] = {}
@@ -392,6 +399,8 @@ func _road_z_at_course(reference_z: float) -> float:
 
 func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_start := LIGHT_NOON_SECONDS) -> void:
 	sequence += 1
+	_late_game_trial = null
+	_late_game_trial_completed = false
 	course_seed = seed_value & 0xffffffff
 	_random_state = course_seed
 	_loot_rng.seed = course_seed ^ 0x9e3779b9
@@ -458,6 +467,7 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_star
 	_oil_spills_unlocked = false
 	_clear_active_bonus()
 	bumper_health = 0.0
+	ram_remaining = 0.0
 	last_damage_to_hearts = 0.0
 	last_damage_to_bumper = 0.0
 	snowplow.clear()
@@ -475,6 +485,31 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_star
 	_next_rocket = 450.0 + _random() * 300.0
 	_update_wheel_contact()
 	_fill_road()
+
+
+func start_late_game_trial() -> void:
+	start(LateGameTrial.SEED)
+	_late_game_trial = LateGameTrial.new()
+	lap = LateGameTrial.LAP
+	biome = LateGameTrial.BIOME
+	_lap_biomes.resize(lap)
+	_lap_biomes.fill(biome)
+	road_z = Road.z_for_lap(lap)
+	_late_game_trial.start_z = road_z
+	world_heading = atan(road_slope(road_z))
+	_objects.clear()
+	_object_id = 0
+	_update_wheel_contact()
+	_fill_road()
+	_late_game_trial.spawn_traffic(self, _traffic, 180.0)
+
+
+func late_game_trial_active() -> bool:
+	return _late_game_trial != null
+
+
+func late_game_trial_completed() -> bool:
+	return _late_game_trial_completed
 
 
 func start_boss_debug(boss_lap: int, seed_value: int) -> bool:
@@ -577,6 +612,7 @@ func end_run() -> void:
 	boost = 0.0
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
+	ram_remaining = 0.0
 	_clear_active_bonus()
 	if _alien_transport != null:
 		_alien_transport = null
@@ -636,7 +672,10 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 			_advance_service(interval)
 		if _world_driver == null and (boss == null or (boss.active and not traffic.is_empty())):
 			var traffic_allowed := not in_alien_transport and not alien_transport_active()
-			_traffic.advance(self, interval, road_z - previous_z, driving and traffic_allowed, boss == null and traffic_allowed)
+			var standard_spawn := boss == null and traffic_allowed and _late_game_trial == null
+			_traffic.advance(self, interval, road_z - previous_z, driving and traffic_allowed, standard_spawn)
+			if _late_game_trial != null and phase == "driving":
+				_advance_late_game_trial()
 		remaining -= interval
 	if phase == "stopping":
 		var previous_z := road_z
@@ -662,6 +701,20 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 		_phase_time += dt_crash
 		crash_progress = minf(1.0, _phase_time / CRASH_SECONDS)
 		finished = crash_progress >= 1.0
+
+
+func _advance_late_game_trial() -> void:
+	if course_z() >= _late_game_trial.start_z + LateGameTrial.LENGTH:
+		_late_game_trial_completed = true
+		_event("trial_finished")
+		end_run()
+	else:
+		_late_game_trial.spawn_traffic(self, _traffic, 180.0)
+
+
+func _ram_destroyed() -> void:
+	ram_remaining = 0.0
+	_reward("ram_destroyed", 10)
 
 
 func _hit_traffic(kind: String, side: float) -> void:
@@ -1029,6 +1082,7 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 	var travel := _drive(path + depth_travel, placement.x, dt, reference_z, align_with_road)
 	distance += path
 	_advance_bonus(path)
+	ram_remaining = maxf(0.0, ram_remaining - path)
 	if powered:
 		rocket_remaining = maxf(0.0, rocket_remaining - path)
 		if rocket_remaining < 1e-8:
@@ -1441,6 +1495,9 @@ func _add_road_hazard(lane: float, z: float, type: String) -> void:
 func _fill_road(ahead := 210.0) -> void:
 	if _world_driver != null:
 		return
+	if _late_game_trial != null:
+		_late_game_trial.fill_road(self, ahead)
+		return
 	if _boss_active():
 		boss.fill_road(self)
 		return
@@ -1757,6 +1814,10 @@ func _encounter(object: Dictionary) -> void:
 		"bumper":
 			bumper_health = 1.0
 			_reward(type, 50, PICKUP_COMBO_GAIN)
+			return
+		"ram":
+			ram_remaining = RAM_METRES
+			_event(type)
 			return
 		"alien":
 			_begin_alien_transport()

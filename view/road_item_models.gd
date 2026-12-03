@@ -3,7 +3,7 @@ extends RefCounted
 
 const Run := preload("res://arcade/run.gd")
 const FONT := preload("res://assets/archivo-black.woff2")
-const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien"]
+const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien", "ram"]
 const KINDS := ["ticket", "shield", "radar", "rockfall", "hypnosis", "stop_sign"] + BONUS_PICKUPS
 const RADAR_PANEL_Y := 4.67
 const RADAR_STATUS_SURFACE := 2
@@ -51,6 +51,7 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		"ticket": _ticket(body, signs)
 		"shield": _shield(body, signs)
 		"bumper": _bumper(body, signs)
+		"ram": _ram(body, signs)
 		"spring": _spring(body, signs)
 		"shock_absorber": _shock_absorber(body, signs)
 		"snowflake": _snowflake(body, signs)
@@ -209,6 +210,22 @@ static func _bumper(body: SurfaceTool, signs: SurfaceTool) -> void:
 	_plate(signs, inset, 0.166, 0.025, Color("#868e97"))
 	_box(signs, Vector3(0, 1.18, 0.171), Vector3(0.75, 0.26, 0.016), "#515a62")
 	_box(signs, Vector3(0, 1.18, 0.183), Vector3(0.55, 0.12, 0.015), "#f1f2f3")
+
+
+static func _ram(body: SurfaceTool, signs: SurfaceTool) -> void:
+	var outline := PackedVector2Array([
+		Vector2(-0.88, 0.62), Vector2(0.88, 0.62), Vector2(0.88, 1.29),
+		Vector2(0, 1.80), Vector2(-0.88, 1.29),
+	])
+	_plate(body, outline, 0.19, 0.44, Color("#a13228"))
+	_plate(signs, outline, 0.226, 0.035, Color("#ff7139"))
+	var arrow := PackedVector2Array([
+		Vector2(-0.56, 1.11), Vector2(0, 1.49), Vector2(0.56, 1.11),
+		Vector2(0.56, 0.93), Vector2(0, 1.30), Vector2(-0.56, 0.93),
+	])
+	_plate(signs, arrow, 0.25, 0.020, Color("#fff1c8"))
+	for x: float in [-0.66, 0.66]:
+		_box(body, Vector3(x, 0.72, 0.17), Vector3(0.22, 0.30, 0.37), "#75312c")
 
 
 static func _spring(body: SurfaceTool, signs: SurfaceTool) -> void:
