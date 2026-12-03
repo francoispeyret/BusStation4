@@ -78,6 +78,7 @@ func _ready() -> void:
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	environment.ambient_light_energy = 0.68
 	environment.fog_enabled = true
+	# Le ciel applique le voile de distance en fonction de l’élévation du regard.
 	environment.fog_sky_affect = 0.0
 	# Les matériaux standard approchent l’exponentielle du paysage avec la courbe native.
 	_clear_haze = ProjectSettings.get_setting("shader_globals/landscape_haze_distances").value

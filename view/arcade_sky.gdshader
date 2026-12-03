@@ -24,9 +24,12 @@ uniform sampler2D panorama_rain : source_color, filter_linear_mipmap, repeat_dis
 uniform sampler2D panorama_snow : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 panorama_yaws = vec4(0.0);
 uniform vec4 panorama_weights = vec4(0.0);
+global uniform vec4 landscape_haze;
+global uniform vec2 landscape_haze_distances;
 
 const float CLOUD_HORIZON = -0.048;
 const float HALF_TURN = 3.14159265;
+const float HAZE_LAYER_HEIGHT = 18.0;
 
 float hash_cell(vec2 p) {
 	vec3 v = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -265,4 +268,13 @@ void sky() {
 		}
 	}
 	COLOR = paint;
+	if (!AT_CUBEMAP_PASS) {
+		// Un rayon rasant traverse une plus grande épaisseur de brume.
+		float distance_in_layer = HAZE_LAYER_HEIGHT / max(abs(height), 0.001);
+		float beyond = max(0.0, distance_in_layer - landscape_haze_distances.x);
+		// La brume s'accumule au-delà des reliefs visibles.
+		float density = 1.0 - pow(1.0 - landscape_haze.a, 3.0);
+		float haze = density * (1.0 - exp(-beyond / landscape_haze_distances.y));
+		FOG = vec4(landscape_haze.rgb, haze);
+	}
 }
