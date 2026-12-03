@@ -89,6 +89,8 @@ const PERIODS := ["Matin", "Journée", "Fin de journée", "Nuit"]
 const LIGHT_CYCLE_SECONDS := 240.0
 const LIGHT_PHASES := 4.0
 const LIGHT_PERIOD_STARTS := [0.0, 48.0, 150.0, 180.0]
+const LIGHT_NOON_PHASE := 1.27
+const LIGHT_NOON_SECONDS := LIGHT_CYCLE_SECONDS * LIGHT_NOON_PHASE / LIGHT_PHASES
 const PUDDLE_FOOTPRINT := [1.12, 0.97]
 const IMPACT_DURATIONS := {
 	"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5,
@@ -387,7 +389,7 @@ func _road_z_at_course(reference_z: float) -> float:
 	return reference_z if depth_offset == 0.0 else Road.z_at_distance(Road.metres_at_z(reference_z) + depth_offset)
 
 
-func start(seed_value: int, cinematic := false, start_lane := 0.0) -> void:
+func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_start := LIGHT_NOON_SECONDS) -> void:
 	sequence += 1
 	course_seed = seed_value & 0xffffffff
 	_random_state = course_seed
@@ -432,7 +434,7 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0) -> void:
 	distance = 0.0
 	time = 0.0
 	lighting_time_override = -1.0
-	_lighting_time_offset = 0.0
+	_lighting_time_offset = lighting_start
 	health = MAX_HEALTH
 	score = 0
 	combo_hundredths = BASE_COMBO_HUNDREDTHS

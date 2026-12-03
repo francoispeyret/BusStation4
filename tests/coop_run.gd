@@ -81,7 +81,7 @@ func _check_lighting_handoff() -> void:
 	coop.start(47)
 	var first := coop.players[0]
 	var second := coop.players[1]
-	first.time = 0.80 * Run.LIGHT_CYCLE_SECONDS
+	first.time = 0.80 * Run.LIGHT_CYCLE_SECONDS - Run.LIGHT_NOON_SECONDS
 	second.time = 17.0
 	var shared_time := first.lighting_time()
 	_check(second.period == "Nuit" and is_equal_approx(second.lighting_time(), shared_time),
@@ -93,8 +93,11 @@ func _check_lighting_handoff() -> void:
 	_check(coop.camera_run() == second and is_equal_approx(second.lighting_time(), shared_time + step)
 		and is_equal_approx(second.time, 17.0 + step),
 		"Le changement de pilote conserve l’heure du monde et l’horloge des animations du bus.")
-	coop.start(47)
-	_check(is_zero_approx(coop.camera_run().lighting_time()), "Une nouvelle course commence à l’aube.")
+	coop.start(47, true)
+	for player in coop.players:
+		_check(player.period == "Journée" and is_zero_approx(player.time)
+			and is_equal_approx(player.lighting_phase(), Run.LIGHT_NOON_PHASE),
+			"Une nouvelle course coop commence à midi pour les deux joueurs.")
 
 
 func _check_manual_steering() -> void:

@@ -37,7 +37,7 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 	for biome: String in Run.BIOMES:
 		run.set_route([biome])
 		daylight.sample(run)
-		_check(daylight.sky_paint.get_shader_parameter("cloud_time") == run.time, "Même position des nuages en " + biome)
+		_check(daylight.sky_paint.get_shader_parameter("cloud_time") == run.lighting_time(), "Même position des nuages en " + biome)
 		_check(environment.ambient_light_color not in ambient_colors, "Teinte d’ambiance propre au biome " + biome)
 		_check(environment.fog_light_color not in fog_colors, "Teinte du voile propre au biome " + biome)
 		_check(environment.fog_density > 0.0 and environment.fog_density <= 0.140001, "Voile lointain léger en " + biome)
@@ -95,7 +95,15 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 
 func _test_light_clock(stage: Stage) -> void:
 	var run := Run.new(false, false)
-	run.start(27)
+	var daylight := stage.daylight
+	for cinematic in [false, true]:
+		run.start(27, cinematic)
+		daylight.sample(run)
+		var sun_direction: Vector3 = daylight.sky_paint.get_shader_parameter("sun_direction")
+		_check(run.period == "Journée" and is_zero_approx(run.time)
+			and sun_direction.is_equal_approx(Vector3.UP) and daylight.sun.global_basis.z.is_equal_approx(Vector3.UP),
+			"Le disque solaire et la lumière sont au zénith au départ, avec ou sans cinématique.")
+	run.start(27, false, 0.0, 0.0)
 	for sample: Array in [[0.0, "Matin"], [47.99, "Matin"], [48.01, "Journée"], [149.99, "Journée"],
 			[150.01, "Fin de journée"], [179.99, "Fin de journée"], [180.01, "Nuit"], [239.99, "Nuit"], [240.01, "Matin"]]:
 		run.time = sample[0]
@@ -110,7 +118,6 @@ func _test_light_clock(stage: Stage) -> void:
 	_check(is_equal_approx(run.road_z, start_z) and run.lap == 1 and run.period == "Nuit",
 		"La nuit tombe même lorsque le bus reste arrêté")
 
-	var daylight := stage.daylight
 	run.time = 204.0
 	daylight.sample(run)
 	var moon_direction: Vector3 = daylight.sky_paint.get_shader_parameter("moon_direction")
@@ -156,7 +163,7 @@ func _test_sky_horizon(stage: Stage) -> void:
 
 func _test_sky_panoramas(stage: Stage) -> void:
 	var run := Run.new(false, false)
-	run.start(1591927987)
+	run.start(1591927987, false, 0.0, 0.0)
 	var daylight := stage.daylight
 	var paint := daylight.sky_paint
 	var panoramas: Array = daylight.SKY_PANORAMAS
@@ -220,7 +227,7 @@ func _test_sky_panoramas(stage: Stage) -> void:
 
 func _test_weather(stage: Stage, run: Run) -> void:
 	var daylight := stage.daylight
-	run.start(27)
+	run.start(27, false, 0.0, 0.0)
 	var wet_cycles := 0
 	var wet_time := -1.0
 	var dry_time := -1.0
@@ -294,7 +301,7 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	run.time = strike_time
 	var other := Run.new()
 	for seed_value in 24:
-		other.start(seed_value)
+		other.start(seed_value, false, 0.0, 0.0)
 		other.lap = run.lap
 		other.lap_progress = run.lap_progress
 		other.time = run.time
@@ -520,7 +527,7 @@ func _test_contact_shadow() -> void:
 	_check(body.albedo_color.a < 0.99 and body.transparency == day_material,
 		"La fin de propulsion fait clignoter le bus avec le matériau déjà dessiné")
 	run.rocket_grace = 0.0
-	run.time = 204.0
+	run.time = 204.0 - Run.LIGHT_NOON_SECONDS
 	road.render_run(run)
 	_check(lamp.is_visible_in_tree() and lamp.light_energy > 0.0 and body.transparency == day_material,
 		"Le passage à la nuit allume le même phare")

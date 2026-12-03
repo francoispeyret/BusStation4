@@ -197,7 +197,7 @@ func _home() -> void:
 	elif not _garage_reveal and (screen != Screen.HOME or _preview_coach.is_empty()):
 		_preview_coach = %CabinetOptions.get_coach()
 	screen = Screen.HOME
-	run.start(27)
+	run.start(27, false, 0.0, 0.0)
 	run.objects.clear()
 	run.speed = 54
 	_preferences_changed()

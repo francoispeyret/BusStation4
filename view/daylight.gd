@@ -127,7 +127,9 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var natural_night := lerpf(a[4], b[4], t)
 	night = lerpf(natural_night, 1.0, 0.78 * alien_shadow)
 	var orbit := TAU * phase / Run.LIGHT_PHASES
-	var sun_height := 18.0 + 25.0 * cos(orbit - TAU * 1.27 / Run.LIGHT_PHASES)
+	var sun_arc := cos(orbit - TAU * Run.LIGHT_NOON_PHASE / Run.LIGHT_PHASES)
+	# Rehausse l’arc jusqu’à 90° à midi tout en gardant les hauteurs à l’aube et au crépuscule.
+	var sun_height := 18.0 + 25.0 * sun_arc + 47.0 * pow(maxf(0.0, sun_arc), 4.0)
 	var sun_azimuth := 16.0 + 38.0 * cos(orbit - TAU * 0.16 / Run.LIGHT_PHASES)
 	var lunar_orbit := orbit - TAU * 3.40 / Run.LIGHT_PHASES
 	var moon_height := 19.0 if clear_night else 14.0 + 15.0 * cos(lunar_orbit)
@@ -196,8 +198,12 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sun.light_energy = lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm) + 0.29 * flash
 	sun.light_energy += sun_gain * sunbreak + 0.45 * moonbreak
 	sun.shadow_opacity = 0.32 + 0.27 * sunbreak + 0.17 * moonbreak
-	var direction := _direction(lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night), lerpf(sun_azimuth, moon_azimuth, night))
-	sun.look_at(sun.global_position - direction)
+	var light_height := lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night)
+	var light_azimuth := lerpf(sun_azimuth, moon_azimuth, night)
+	var direction := _direction(light_height, light_azimuth)
+	# L’azimut garde un axe horizontal stable même quand la lumière est verticale.
+	var right := _direction(0.0, light_azimuth - 90.0)
+	sun.global_basis = Basis(right, direction.cross(right), direction)
 	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(direction.x, direction.y, direction.z, cloud_light))
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
 	cloud_shadows.visible = cloud_light > 0.001
