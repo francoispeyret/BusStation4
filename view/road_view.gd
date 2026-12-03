@@ -5,7 +5,6 @@ const Road = preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 const Section = preload("res://view/biomes/road_section.gd")
 const Biomes = preload("res://view/biomes/terrain.gd")
-const PaintedSkyline = preload("res://view/biomes/painted_skyline.gd")
 const Stage = preload("res://view/coach_stage.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const TrafficView = preload("res://view/traffic_view.gd")
@@ -27,7 +26,6 @@ var _boss_view := BossView.new()
 var _alien_view := AlienView.new()
 var _road_paint := PAINT.duplicate() as ShaderMaterial
 var _shadow_receivers: Array[ShaderMaterial] = []
-var _skyline := MeshInstance3D.new()
 var _chunks := {}
 var _opening_chunks: Dictionary[int, Section] = {}
 var _visible_props := {}
@@ -70,16 +68,6 @@ func _ready() -> void:
 	add_child(_snowplow)
 	add_child(_boss_view)
 	add_child(_alien_view)
-	var backdrop := PAINT.duplicate() as ShaderMaterial
-	backdrop.set_shader_parameter("curvature", 0.0)
-	backdrop.set_shader_parameter("follows_course", false)
-	backdrop.set_shader_parameter("extra_haze", 0.26)
-	_skyline.name = "DistantSkyline"
-	_skyline.mesh = PaintedSkyline.build()
-	_skyline.material_override = backdrop
-	_skyline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_skyline.position.y = PaintedSkyline.BASE_Y
-	add_child(_skyline)
 
 func prepare_start_materials() -> SubViewport:
 	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
@@ -281,11 +269,6 @@ func render_run(run, showroom := false) -> void:
 		var section: Section = _chunks[index]
 		section.position.z = run.road_z - index * Section.CHUNK
 		section.animate(run, _stage)
-	var view_z: float = _stage.camera.global_basis.z.z / Vector2(_stage.camera.global_basis.z.x, _stage.camera.global_basis.z.z).length()
-	# Le profil dépend du biome visible à l'horizon de conduite.
-	var relief := Biomes.skyline_scale(run.road_z + 185 * view_z, run)
-	_skyline.visible = relief > 0.001
-	_skyline.scale.y = maxf(0.001, relief)
 	_update_props(run)
 	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion)
 	_render_snowplows(run, showroom)
