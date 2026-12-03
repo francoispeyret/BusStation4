@@ -40,6 +40,10 @@ func build(run, lap: int, section_start: int) -> void:
 	var platform := _platform_part(z, Vector3(3.6, 0.40, 2 * PLATFORM_HALF_LENGTH), 3.4, CURB_HEIGHT - 0.20, "#c7bca7")
 	platform.name = "Platform"
 	_platform_part(z, Vector3(0.15, 0.025, 8.8), 1.82, CURB_HEIGHT, "#f6c365").name = "CurbStripe"
+	if run.biome_for_lap(lap) == "bridge":
+		var foot := Terrain.water_level("bridge", z, run) - 0.82
+		for along: float in [-3.23, 3.23]:
+			_box(Vector3(0.83, -0.21 - foot, 0.92), 4.64, (foot - 0.21) * 0.5, along, "#819396")
 	_make_shelter()
 	for i in run.stop_passengers(lap):
 		var key := "walker%d" % posmod(lap + i, 3)

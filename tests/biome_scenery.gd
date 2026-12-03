@@ -1,0 +1,179 @@
+extends SceneTree
+
+const Run := preload("res://arcade/run.gd")
+const Road := preload("res://arcade/road.gd")
+const Section := preload("res://view/biomes/road_section.gd")
+const Grid := preload("res://view/biomes/terrain_grid.gd")
+const Terrain := preload("res://view/biomes/terrain.gd")
+const Placement := preload("res://view/biomes/scenery_placement.gd")
+const Actor := preload("res://view/biomes/inhabitants.gd")
+const PAINT := preload("res://view/biomes/course_paint.tres")
+const LANDMARKS := {
+	"hills": ["dry_wall", "hay_bales", "ewe"], "village": ["village_well", "village_cottage", "village_cat"],
+	"forest": ["fern_bank", "forest_log", "stag"], "mesa": ["mesa_hoodoo", "sandstone_scree", "rock_lizard"],
+	"desert": ["oasis_palm", "desert_ruin", "dromedary"], "beach": ["lifeguard_station", "driftwood", "shore_crab"],
+	"bridge": ["bridge_pier", "bridge_pennant", "cormorant"], "city": ["market_kiosk", "cityTowerAnnex", "pigeon"],
+	"snow": ["snow_rack", "snow_rocks", "snow_hare"],
+}
+const DECK := ["bridge_pier", "bridgePortal0", "bridgePost0", "bridge_pennant"]
+const WATER := ["seaFoam0"]
+
+var _errors := 0
+var _sections := 0
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_errors += 1
+		if _errors <= 22:
+			printerr(message)
+
+func _initialize() -> void:
+	if DisplayServer.get_name() == "headless":
+		printerr("Ce test lit les transformations MultiMesh sur le moteur de rendu. Lancer Godot avec une fenêtre.")
+		quit(2)
+		return
+	for wide: bool in [false, true]:
+		var run := Run.new(true, false, wide)
+		for i in Run.BIOMES.size():
+			var biome: String = Run.BIOMES[i]
+			run.start(27 + i)
+			run.set_route([biome, biome, biome])
+			var seen := {}
+			for index in range(2, 14):
+				_audit_section(run, index, seen, index % 4 == 2)
+			for model: String in LANDMARKS[biome]:
+				_check(seen.has(model), "%s / %d voies : %s est absent" % [biome, run.lanes.size(), model])
+			_check(seen.has("wind") and seen.has("articulation"), "%s : animation de végétation ou de faune absente" % biome)
+			run.set_route([biome, Run.BIOMES[(i + 1) % Run.BIOMES.size()]])
+			var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
+			for index in range(seam - 1, seam + 2):
+				_audit_section(run, index, {}, index == seam)
+		_check_reservations(run)
+	if _errors == 0:
+		print("%d sections : décors des neuf biomes, voies dégagées, appuis, rives, mouvement et raccords." % _sections)
+	else:
+		printerr("%d écarts dans %d sections" % [_errors, _sections])
+	quit(0 if _errors == 0 else 1)
+
+func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool) -> void:
+	var section := Section.new()
+	section.build(run, index, PAINT)
+	_sections += 1
+	var population := section.population
+	var grid := population._grid
+	var hint := "%s/%d/%d" % [Terrain.biome_at(grid.start + 32, run), run.lanes.size(), index]
+	var supports := PackedVector3Array()
+	var bottoms := PackedVector3Array()
+	var bounds: Array[AABB] = []
+	var keys: Array[String] = []
+	for child in population.get_children():
+		if child is MultiMeshInstance3D and child.multimesh.mesh is ArrayMesh:
+			var key: String = child.name
+			var mesh: ArrayMesh = child.multimesh.mesh
+			seen[key] = true
+			if mesh.has_meta(&"wind_reach"):
+				seen.wind = true
+			var local := mesh.get_aabb()
+			for i in child.multimesh.instance_count:
+				var pose: Transform3D = child.multimesh.get_instance_transform(i)
+				var extent: AABB = pose * local
+				_check_scene_extent(grid, key, extent, hint)
+				bounds.append(extent)
+				keys.append(key)
+				if check_surface and key not in DECK and key not in WATER:
+					supports.append(pose.origin)
+					bottoms.append(Vector3(extent.get_center().x, extent.position.y, extent.get_center().z))
+		elif child is Actor:
+			var key := String(child.name).rsplit("_", false, 1)[0]
+			seen[key] = true
+			child.animate(12.5, grid)
+			if child.get_child_count() > 0:
+				var first: Transform3D = child.get_child(0).transform
+				child.animate(13.71, grid)
+				_check(first != child.get_child(0).transform, "%s : articulation immobile de %s" % [hint, key])
+				seen.articulation = true
+			var extent: AABB = child.transform * child.mesh.get_aabb()
+			for part: MeshInstance3D in child.get_children():
+				extent = extent.merge(child.transform * part.transform * part.mesh.get_aabb())
+			_check_scene_extent(grid, key, extent, hint)
+			bounds.append(extent)
+			keys.append(key)
+			if child.on_water:
+				var z: float = grid.start - child.position.z
+				var level := grid.water_height(Terrain.biome_at(z, run), z)
+				_check(extent.position.y < level + 0.06, "%s : %s flotte au-dessus de l'eau" % [hint, key])
+	for i in bounds.size():
+		for j in range(i):
+			var overlap := bounds[i].intersection(bounds[j]).size
+			_check(minf(overlap.x, minf(overlap.y, overlap.z)) < 0.021, "%s : %s chevauche %s" % [hint, keys[i], keys[j]])
+	if check_surface:
+		_check_ground(section, grid, supports, bottoms, hint)
+	section.free()
+
+func _check_scene_extent(grid: Grid, key: String, extent: AABB, hint: String) -> void:
+	var first := grid.start - extent.end.z
+	var last := grid.start - extent.position.z
+	_check(first >= grid.start - 0.025 and last <= grid.start + Section.CHUNK + 0.025,
+		"%s : %s franchit la section" % [hint, key])
+	if key in DECK:
+		return
+	_check(Terrain.biome_at(first, grid.run) == Terrain.biome_at(last, grid.run), "%s : %s franchit une borne" % [hint, key])
+	var x := Grid.center_at(0.5 * (first + last))
+	var reach := (extent.position.x - x) if extent.get_center().x > x else (x - extent.end.x)
+	_check(reach >= grid.run.drivable_half_width - 0.025, "%s : %s sur l'accotement roulable" % [hint, key])
+
+func _check_ground(section: Section, grid: Grid, roots: PackedVector3Array, bottoms: PackedVector3Array, hint: String) -> void:
+	var arrays := section.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var all_water := false
+	for i in range(0, triangles.size(), 3):
+		if colors[triangles[i]].a >= 0.4:
+			continue
+		var a := vertices[triangles[i]]
+		var b := vertices[triangles[i + 1]]
+		var c := vertices[triangles[i + 2]]
+		var z := grid.start - (a.z + b.z + c.z) / 3.0
+		var biome := Terrain.biome_at(z, grid.run)
+		if not Terrain.WATER_LEVELS.has(biome):
+			continue
+		var plateau := true
+		for point: Vector3 in [a, b, c]:
+			var along := grid.start - point.z
+			var lap := Terrain.lap_at(along)
+			plateau = plateau and Terrain.biome_at(along, grid.run) == biome \
+				and is_equal_approx(Terrain.terrain_scale(along, lap, biome, grid.run), 1.0)
+		if plateau:
+			all_water = true
+			_check(maxf(absf(a.y - b.y), absf(a.y - c.y)) < 0.003,
+				"%s : un triangle d'eau remonte sur la rive" % hint)
+	for i in range(0, roots.size(), 4):
+		var root := roots[i]
+		var bottom := bottoms[i]
+		var surface := -INF
+		var z := grid.start - root.z
+		for j in range(0, triangles.size(), 3):
+			var h := Grid._on_face(Vector2(root.x, root.z), vertices[triangles[j]], vertices[triangles[j + 1]], vertices[triangles[j + 2]])
+			if h != INF:
+				surface = maxf(h, surface)
+		_check(absf(surface - grid.height(root.x, z)) < 0.070, "%s : ancrage différent de la facette affichée" % hint)
+		# Les socles conformes compensent le relief sous l'emprise du bâtiment.
+		_check(bottom.y - surface < (1.05 if section.population.has_node("Soubassements") else 0.055),
+			"%s : un objet est détaché du sol" % hint)
+	if Terrain.biome_at(grid.start + 36.0, grid.run) == "bridge" and not section.sign:
+		_check(all_water, "%s : section du pont sans surface d'eau" % hint)
+
+func _check_reservations(run: Run) -> void:
+	run.set_route(["hills", "village"])
+	var layout := Placement.new(Grid.new(run, 0), Section.CHUNK)
+	var item := AABB(Vector3(-0.50, 0, -0.75), Vector3(1, 1.3, 1.5))
+	var edge := run.drivable_half_width
+	_check(layout.place("rock", "hills", item, 22.0, edge + 0.2, Basis.IDENTITY,
+		Placement.Support.GROUND, 0, Vector3.ZERO, false, 0, 0) == null, "Une trace de décor déborde sur la route")
+	_check(layout.place("rock", "hills", item, 0.45, edge + 4.0, Basis.IDENTITY,
+		Placement.Support.GROUND, 0, Vector3.ZERO, false, 0, 0) == null, "Une trace déborde sur la section précédente")
+	_check(layout.place("rock", "hills", item, 24.0, edge + 4.0, Basis.IDENTITY,
+		Placement.Support.GROUND, 0, Vector3.ZERO, false, 0, 0) != null, "Un emplacement libre doit rester utilisable")
+	_check(layout.place("rock", "hills", item, 24.1, edge + 4.2, Basis.IDENTITY,
+		Placement.Support.GROUND, 0, Vector3.ZERO, false, 0, 0) == null, "L'emprise autorise deux décors au même emplacement")

@@ -1,18 +1,24 @@
 extends Node3D
-## Une section de 72 m. La géométrie statique est instanciée par modèle,
-## les habitants animés utilisent les trajectoires de la version navigateur.
+## Les décors d'une section sont groupés par modèle et préparés hors écran.
 
-const Terrain = preload("res://view/biomes/terrain.gd")
-const Road = preload("res://arcade/road.gd")
-const Actor = preload("res://view/biomes/inhabitants.gd")
-const Landforms = preload("res://view/biomes/painted_landforms.gd")
-const Conifers = preload("res://view/biomes/painted_conifers.gd")
-const PaintedMesh = preload("res://view/painted_mesh.gd")
-const Shadows = preload("res://view/scenery_shadows.gd")
+const Terrain := preload("res://view/biomes/terrain.gd")
+const Grid := preload("res://view/biomes/terrain_grid.gd")
+const Road := preload("res://arcade/road.gd")
+const Actor := preload("res://view/biomes/inhabitants.gd")
+const Wildlife := preload("res://view/biomes/wildlife_models.gd")
+const Landforms := preload("res://view/biomes/painted_landforms.gd")
+const Conifers := preload("res://view/biomes/painted_conifers.gd")
+const Models := preload("res://view/biomes/scenery_models.gd")
+const Placement := preload("res://view/biomes/scenery_placement.gd")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
+const Shadows := preload("res://view/scenery_shadows.gd")
 const MODELS := preload("res://view/biomes/models.res")
 const ORIGINAL := preload("res://view/arcade_meshes.res")
 const CHUNK := 72
 const ROAD := Road.DRIVABLE_HALF_WIDTH
+const GROUPS_PER_STEP := 6
+const DETAIL_MODELS := ["meadow_bloom", "meadow_wheat", "heather", "fern_bank", "mushroom_ring", "mesa_scrub",
+	"oasis_reeds", "dune_grass", "snow_grass", "seaFoam0"]
 
 class Stream:
 	var state: int
@@ -26,32 +32,54 @@ class Stream:
 
 var index: int
 var start: int
-var run
+var run:
+	set(course):
+		run = course
+		if _grid:
+			_grid.run = course
 var _road_expansion := 0.0
 var _theme: String
+var _themes: Array[String] = []
+var _theme_index := 0
+var _group_index := 0
+var _group_keys: Array[String] = []
+var _grid: Grid
+var _layout: Placement
+var _relief: SurfaceTool
 var _groups: Dictionary[String, Array] = {}
 var _animated: Array[Actor] = []
-var _shadows := Shadows.new()
+var _shadows: Shadows
 var _moving_shadows: Array[Actor] = []
 var _footprints: Array[Transform3D] = []
+var _shadow_poses: Array[Transform3D] = []
 var _static_shadow_count := 0
 var _rng: Stream
 var _phases: Stream
 static var _mesh_cache: Dictionary[String, Mesh] = {}
 
-func build(course, chunk_index: int) -> void:
+func begin_build(course, chunk_index: int, grid: Grid) -> void:
+	_grid = grid
 	run = course
 	_road_expansion = run.road_half_width - Road.ROAD_HALF_WIDTH
 	index = chunk_index
 	start = index * CHUNK
-	var first := Terrain.biome_at(start, run)
+	_themes.append(Terrain.biome_at(start, run))
 	var last := Terrain.biome_at(start + CHUNK - 0.000001, run)
-	var relief := SurfaceTool.new()
-	relief.begin(Mesh.PRIMITIVE_TRIANGLES)
-	relief.set_material(Landforms.PAINT)
-	for biome in ([first] if first == last else [first, last]):
-		Landforms.append_bank(relief, run, start, CHUNK, biome)
-		_theme = biome
+	if _themes[0] != last:
+		_themes.append(last)
+	_layout = Placement.new(grid, CHUNK)
+	_relief = SurfaceTool.new()
+	_relief.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_relief.set_material(Landforms.PAINT)
+	var extents: Array[AABB] = []
+	for biome in _themes:
+		Landforms.append_bank(_relief, grid, CHUNK, biome, extents)
+	for extent in extents:
+		_layout.reserve_landform(extent)
+
+func advance_build() -> bool:
+	if _theme_index < _themes.size():
+		_theme = _themes[_theme_index]
 		_rng = Stream.new(index + 911)
 		_phases = Stream.new(index + 337)
 		match _theme:
@@ -64,305 +92,371 @@ func build(course, chunk_index: int) -> void:
 			"bridge": _bridge()
 			"city": _city()
 			"snow": _snow()
-	var relief_mesh := relief.commit()
-	if relief_mesh and relief_mesh.get_surface_count() > 0:
-		var banks := MeshInstance3D.new()
-		banks.name = "ReliefPeint"
-		banks.mesh = relief_mesh
-		banks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		banks.extra_cull_margin = 48
-		add_child(banks)
-	var poses: Array[Transform3D] = []
-	for key: String in _groups:
-		var transforms := _groups[key]
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.mesh = _mesh(key)
-		multi.instance_count = transforms.size()
-		for i in transforms.size():
-			multi.set_instance_transform(i, transforms[i])
-		var group := MultiMeshInstance3D.new()
-		group.multimesh = multi
-		if key.begins_with("meadowPatch") or key.begins_with("meadowGrass") or key.begins_with("seaFoam"):
-			group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		elif key not in ["fenceRail", "bridgePortal0"]:
-			var footprint := Shadows.footprint(multi.mesh)
-			for pose: Transform3D in transforms:
-				poses.append(pose * footprint)
-		group.extra_cull_margin = 48
-		add_child(group)
+		_theme_index += 1
+		return false
+	if _layout:
+		_add_mesh(_relief.commit(), "ReliefPeint")
+		if _layout.footing_count:
+			_add_mesh(_layout.footing.mesh(), "Soubassements")
+		_relief = null
+		_layout = null
+		_group_keys = _groups.keys()
+		return false
+	var deadline := mini(_group_index + GROUPS_PER_STEP, _group_keys.size())
+	for i in range(_group_index, deadline):
+		_add_group(_group_keys[i])
+	_group_index = deadline
+	if _group_index < _group_keys.size():
+		return false
 	_groups.clear()
-	_static_shadow_count = poses.size()
+	_group_keys.clear()
+	_static_shadow_count = _shadow_poses.size()
 	for actor in _animated:
-		if actor.lift > 2.0:
+		if actor.on_water or actor.elevation > 2.0:
 			continue
 		_moving_shadows.append(actor)
 		var footprint := Shadows.footprint(actor.mesh)
 		_footprints.append(footprint)
-		poses.append(Transform3D(actor.basis, actor.base) * footprint)
-	_shadows.build(poses)
+		_shadow_poses.append(actor.transform * footprint)
+	_shadows = Shadows.new()
+	_shadows.build(_shadow_poses)
+	_shadow_poses.clear()
 	add_child(_shadows)
+	return true
+
+func _add_mesh(mesh: Mesh, label: String) -> void:
+	if not mesh or mesh.get_surface_count() == 0:
+		return
+	var instance := MeshInstance3D.new()
+	instance.name = label
+	instance.mesh = mesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	instance.extra_cull_margin = 48.0
+	add_child(instance)
+
+func _add_group(key: String) -> void:
+	var transforms := _groups[key]
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = _mesh(key)
+	multi.instance_count = transforms.size()
+	for i in transforms.size():
+		multi.set_instance_transform(i, transforms[i])
+	var group := MultiMeshInstance3D.new()
+	group.name = key
+	group.multimesh = multi
+	if key in DETAIL_MODELS:
+		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif key not in ["bridgePortal0", "bridge_pier"]:
+		var footprint := Shadows.footprint(multi.mesh)
+		for pose: Transform3D in transforms:
+			_shadow_poses.append(pose * footprint)
+	group.extra_cull_margin = 48.0
+	add_child(group)
 
 static func _mesh(key: String) -> Mesh:
-	if not _mesh_cache.has(key):
-		var source: Mesh
-		match key:
-			"tree0": source = Conifers.make("hills", 0)
-			"fir0", "fir1", "fir2": source = Conifers.make("forest", int(key.right(1)))
-			"snowSpruce0", "snowSpruce1", "snowSpruce2": source = Conifers.make("snow", int(key.right(1)))
-			_:
-				var item := MODELS.find_item_by_name(key)
-				if item >= 0:
-					source = MODELS.get_item_mesh(item)
-				else:
-					source = ORIGINAL.get_item_mesh(ORIGINAL.find_item_by_name(key)).duplicate()
-					for i in source.get_surface_count():
-						source.surface_set_material(i, Landforms.PAINT)
-		_mesh_cache[key] = source if key.begins_with("seaFoam") else PaintedMesh.course(source)
-	return _mesh_cache[key]
+	if _mesh_cache.has(key):
+		return _mesh_cache[key]
+	var original := Models.make(key)
+	if original:
+		_mesh_cache[key] = original
+		return original
+	var source: Mesh
+	match key:
+		"tree0": source = Conifers.make("hills", 0)
+		"fir0", "fir1", "fir2": source = Conifers.make("forest", int(key.right(1)))
+		"snowSpruce0", "snowSpruce1", "snowSpruce2": source = Conifers.make("snow", int(key.right(1)))
+		_:
+			var item := MODELS.find_item_by_name(key)
+			if item >= 0:
+				source = MODELS.get_item_mesh(item)
+			else:
+				source = ORIGINAL.get_item_mesh(ORIGINAL.find_item_by_name(key)).duplicate()
+				for i in source.get_surface_count():
+					source.surface_set_material(i, Landforms.PAINT)
+	var painted := source if key.begins_with("seaFoam") else PaintedMesh.course(source)
+	if source.has_meta(&"wind_reach"):
+		painted.set_meta(&"wind_reach", source.get_meta(&"wind_reach"))
+	_mesh_cache[key] = painted
+	return painted
 
-func animate(time: float) -> void:
+func animate(time: float, reduced_motion: bool) -> void:
+	if absf(run.road_z - (start + CHUNK * 0.5)) > 191.0:
+		return
 	for actor in _animated:
-		actor.animate(time, run)
+		actor.animate(0.0 if reduced_motion else time, _grid)
 	for i in _moving_shadows.size():
 		var actor := _moving_shadows[i]
 		var flat_basis := Basis(Vector3.UP, actor.rotation.y).scaled(actor.scale)
 		_shadows.multimesh.set_instance_transform(_static_shadow_count + i, Transform3D(flat_basis, actor.position) * _footprints[i])
 
-static func near_bus_stop(x: float, z: float) -> bool:
-	# Inclut les grands décors et l'excursion maximale des habitants animés.
-	return absf(x) <= 30.0 and absf(z - Road.stop_z(Terrain.lap_at(z))) < 23.0
-
-func _allowed(key: String, local_z: float, x: float, keep_near_sign: bool) -> bool:
+func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
+		support := Placement.Support.GROUND, motion := "", lift := 0.0, root_radius := 0.0) -> bool:
 	var z := start + local_z
-	if Terrain.biome_at(z, run) != _theme or near_bus_stop(_expanded_offset(x), z):
+	if local_z < 0.0 or local_z > CHUNK or Terrain.biome_at(z, run) != _theme:
 		return false
-	var encounter = run.boss_for_scenery()
-	if encounter != null and encounter.replaces_scenery(key, _expanded_offset(x), z):
+	var wildlife := Wildlife.get_model(key) if not motion.is_empty() else null
+	var source := wildlife.body if wildlife else _mesh(key)
+	var bounds := wildlife.bounds if wildlife else source.get_aabb()
+	var model_scale := Vector3.ONE * size
+	if key in ["bridgePortal0", "bridge_pier"]:
+		model_scale.x *= 1.0 + _road_expansion / (6.34 + Road.LANE_WIDTH)
+	var offset := x + signf(x) * _road_expansion
+	var heading := yaw + atan(Road.road_slope(z)) if not motion.is_empty() else yaw
+	var basis := Basis(Vector3.UP, -heading).scaled(model_scale)
+	var excursion: Vector3 = Actor.EXCURSIONS.get(motion, Vector3.ZERO)
+	var flex := float(source.get_meta(&"wind_reach", 0.0)) * 1.04
+	var site := _layout.place(key, _theme, bounds, local_z, offset, basis, support, lift, excursion,
+		motion in Actor.TURNING, root_radius, flex)
+	if not site:
 		return false
-	if x < 0 or x > 16 + Road.LANE_WIDTH or keep_near_sign:
-		return true
-	var lap := Terrain.lap_at(z)
-	var clearance := 4.0 if key in ["post", "fencePost"] else 32.0
-	return Road.z_for_lap(lap + 1) - z > clearance and (lap == 1 or z - Road.z_for_lap(lap) > 7.0)
-
-func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0, lift := 0.0, motion := "", on_road := false, keep_near_sign := false) -> void:
-	var z := start + local_z
-	var phase := _phases.next() * TAU
-	if not _allowed(key, local_z, x, keep_near_sign):
-		return
-	x = _expanded_offset(x)
-	var pos := Vector3(Road.road_x(z) + x, lift if on_road else Terrain.height_at(x, z, run) + lift, -local_z)
 	if motion.is_empty():
 		if not _groups.has(key):
 			_groups[key] = []
-		var model_scale := Vector3.ONE * size
-		if key == "bridgePortal0":
-			model_scale.x *= 1.0 + _road_expansion / (6.34 + Road.LANE_WIDTH)
-		_groups[key].append(Transform3D(Basis(Vector3.UP, -yaw).scaled(model_scale), pos))
-	else:
-		var actor := Actor.new()
-		actor.mesh = _mesh(key)
-		actor.extra_cull_margin = 48
-		actor.scale = Vector3.ONE * size
-		actor.base = pos
-		actor.motion = motion
-		actor.along = z
-		actor.phase = phase
-		actor.lift = lift
-		actor.yaw = yaw
-		add_child(actor)
-		_animated.append(actor)
+		_groups[key].append(site.pose)
+		return true
+	var actor := Actor.new()
+	actor.name = "%s_%d" % [key, _animated.size()]
+	actor.mesh = source
+	actor.extra_cull_margin = 48
+	actor.scale = Vector3.ONE * size
+	actor.base = site.pose.origin
+	actor.motion = motion
+	actor.along = z
+	actor.offset = offset
+	actor.phase = _phases.next() * TAU
+	actor.elevation = site.elevation
+	actor.yaw = heading
+	actor.on_water = support == Placement.Support.WATER
+	if support == Placement.Support.AIR:
+		actor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	actor.rig(wildlife)
+	actor.animate(run.time, _grid)
+	add_child(actor)
+	_animated.append(actor)
+	return true
 
-func _expanded_offset(x: float) -> float:
-	return x + signf(x) * _road_expansion
+func _patch(key: String, center: Vector2, span: Vector2, count: int, size := 1.0, root := 0.0) -> void:
+	var spin := _rng.next() * TAU
+	for i in count:
+		var angle := spin + i * 2.399963
+		var radius := 0.32 + 0.68 * _rng.next()
+		var pos := center + Vector2(cos(angle), sin(angle)) * span * radius
+		_add(key, pos.x, pos.y, size * (0.66 + 0.68 * _rng.next()), _rng.next() * TAU,
+			Placement.Support.GROUND, "", 0.0, root)
 
 func _hills() -> void:
 	var side := -1.0 if index % 2 else 1.0
-	for i in 3:
-		var z := 14 + i * 4 + _rng.next() * 3
-		var x := side * (11 + _rng.next() * 5)
-		var yaw := _rng.next() * TAU
-		_add("sheep%d" % i, z, x, 0.9 + _rng.next() * 0.21, yaw, 0, "graze")
-	var detail := Stream.new(index + 843)
-	for i in 32:
-		side = 1.0 if i % 2 else -1.0
-		var z := detail.next() * CHUNK
-		var gap := 4.8 + detail.next() * 5 if i < 10 else 11 + detail.next() * 38
-		if not _allowed("tree", z, side * (ROAD + gap), false):
-			continue
-		var size := 3 + detail.next() * 6
-		var kind := 0 if detail.next() < 0.62 else 1 + floori(detail.next() * 2)
-		_add("tree%d" % kind, z, side * (ROAD + gap), size)
-		if kind == 0: detail.next() # Couleur du sapin choisie par BusCountryside.tree.
-	for i in 36:
-		var z := detail.next() * CHUNK
-		side = 1.0 if detail.next() < 0.5 else -1.0
-		var x := side * (ROAD + 0.96 + detail.next() * 27)
-		var size := 0.3 + detail.next() * 1.6
-		_add("meadowPatch%d" % (0 if i % 3 == 0 else 1), z, x, size, 0, -0.026, "", false, true)
-	for i in 31:
-		var z := detail.next() * CHUNK
-		side = 1.0 if detail.next() < 0.5 else -1.0
-		var x := side * (ROAD + 1.2 + detail.next() * 4)
-		if Terrain.biome_at(start + z, run) != _theme:
-			continue
-		if i % 4 == 0:
-			_add("meadowRock", z, x, 1, -i, 0, "", false, true)
-		else:
-			_add("meadowGrass%d" % (0 if i % 5 == 0 else 1), z, x, 1, 0, 0, "", false, true)
-			for blade in 3: detail.next()
-	var fence_x := (-1.0 if index % 4 < 2 else 1.0) * (ROAD + 2.2)
-	for i in 6:
-		var z := 6.0 + i * 4.0
-		if not _allowed("fencePost", z, fence_x, false): continue
-		_add("fencePost", z, fence_x)
-		if i == 5: continue
-		var x := _expanded_offset(fence_x)
-		var a := Vector3(Road.road_x(start + z) + x, Terrain.height_at(x, start + z, run), -z)
-		var b := Vector3(Road.road_x(start + z + 4) + x, Terrain.height_at(x, start + z + 4, run), -z - 4)
-		if not _groups.has("fenceRail"):
-			_groups["fenceRail"] = []
-		for y in [0.43, 0.84]:
-			_groups["fenceRail"].append(Transform3D(Basis(Vector3.RIGHT, Vector3.UP, a - b), a + Vector3.UP * y))
+	for i in 4:
+		_add("ewe", 16.0 + 4.3 * i + _rng.next() * 1.4, side * (13.7 + 3.1 * _rng.next()),
+			0.76 + 0.38 * _rng.next(), _rng.next() * TAU, Placement.Support.GROUND, "graze")
+	_add("hay_bales", 38.0 + _rng.next() * 13, -side * (14.3 + _rng.next() * 6), 1.07, 0.46 * side)
+	if posmod(index, 2) == 1:
+		_add("swallow", 42.0, side * 16.5, 1.35, 0.0, Placement.Support.AIR, "dart", 3.7)
+	var wall_x := -side * (ROAD + 2.3)
+	for i in 5:
+		var z := 9.0 + i * 4.12
+		_add("dry_wall", z, wall_x, 1.0, atan(Road.road_slope(start + z)), Placement.Support.GROUND, "", 0.0, 0.62)
+	if posmod(index, 3) == 1:
+		_add("farm_barn", 48.0, -side * 14.43, 0.93, -side * PI * 0.39, Placement.Support.FOUNDATION)
+	for i in 29:
+		var s := -1 if i % 2 else 1
+		var z := 3.8 + _rng.next() * 64.4
+		var gap := 5.2 + _rng.next() * 7.5 if i < 10 else 13 + _rng.next() * 35.0
+		var key := "tree%d" % _rng.variant()
+		_add(key, z, s * (ROAD + gap), 3.5 + _rng.next() * 5.5, TAU * _rng.next(), Placement.Support.GROUND, "", 0.0, 0.25)
+	for i in 8:
+		var x := (ROAD + 2.0 + _rng.next() * 12.0) * (side if i % 3 else -side)
+		var z := 5.0 + i * 8.6
+		_patch("meadow_bloom" if i % 3 == 0 else "meadow_wheat", Vector2(z, x), Vector2(4.7, 2.4), 7, 1.12)
 	for z in [4, 28, 52]:
 		for s in [-1, 1]:
 			_add("post", z, s * (ROAD + 0.99))
-	if posmod(index, 3) == 1:
-		_add("chalet", 40, -22, 1, 0, 0, "", false, true)
 
 func _village() -> void:
+	var depths := {"home": 2.75, "shop": 3.0, "mairie": 3.5, "ecole": 3.5}
+	var plaza_side := 1 if index % 2 else -1
+	_add("village_cat", 44.8, -plaza_side * (ROAD + 2.08), 1.39, 0.0, Placement.Support.GROUND, "prowl")
+	if posmod(index, 3) != 0:
+		_add("village_well", 35.7, plaza_side * (ROAD + 5.2), 1.12, 0.19, Placement.Support.FOUNDATION)
 	for side: int in [-1, 1]:
-		var pos := 12 + _rng.next() * 40
-		_add("walker%d" % _rng.variant(), pos, side * (ROAD + 1.35), 1, 0, 0, "stroll")
-	var lots := Stream.new(index + 2371)
-	var depths := {"home":2.75,"shop":3.0,"mairie":3.5,"ecole":3.5}
-	for side: int in [-1, 1]:
+		var pos := 15.0 + _rng.next() * 37.0
+		_add("walker%d" % _rng.variant(), pos, side * (ROAD + 1.48), 1.0, 0.0, Placement.Support.GROUND, "stroll")
 		for i in 3:
 			var lot := posmod(index * 3 + i, 12)
-			var z := i * 24 + (8 if side < 0 else 16) + lots.next() * 2
-			var kind := "home"
-			if side < 0 and lot == 2: kind = "mairie"
-			elif side > 0 and lot == 7: kind = "ecole"
-			elif (lot + (2 if side > 0 else 0)) % 4 == 0: kind = "shop"
-			_add("%s%d_%d" % [kind, side, lots.variant()], z, side * (ROAD + depths[kind] + 5.15))
-			if lot % 3 == 1:
-				var gap := 4.3 + lots.next()
-				var size := 4 + lots.next() * 2.5
-				_add("tree%d" % (1 + lots.variant() % 2), z + (11 if side < 0 else -11), side * (ROAD + gap), size)
+			var z := i * 21.3 + (8 if side < 0 else 17) + _rng.next() * 2
+			var hint := "home"
+			if side < 0 and lot == 2: hint = "mairie"
+			elif side > 0 and lot == 7: hint = "ecole"
+			elif (lot + (2 if side > 0 else 0)) % 4 == 0: hint = "shop"
+			var yaw := atan(Road.road_slope(start + z))
+			if hint == "home" and (lot + side) % 3 != 0:
+				_add("village_cottage", z, side * (ROAD + 6.46), 1.13, yaw + side * PI * 0.5, Placement.Support.FOUNDATION)
+			else:
+				_add("%s%d_%d" % [hint, side, _rng.variant()], z, side * (ROAD + depths[hint] + 6.2), 1.0, yaw, Placement.Support.FOUNDATION)
+			_add("village_garden" if i % 2 == 0 else "window_planter", z + 5.3, side * (ROAD + 2.04), 1.0, yaw + PI * 0.5)
+			_add("street_tree" if (lot % 2) == 0 else "village_garden", z - 3.5,
+				side * (ROAD + 3.85), 1.0, yaw + PI * 0.45, Placement.Support.FOUNDATION)
 			if lot % 2 == 0:
-				var extra_z := i * 24 + 3 + lots.next() * 17
-				var extra_gap := 22 + lots.next() * 8
-				_add("home%d_%d" % [side, lots.variant()], extra_z, side * (ROAD + extra_gap))
+				_add("home%d_%d" % [side, _rng.variant()], z + 6.7, side * (ROAD + 17.8 + 4.5 * _rng.next()),
+					0.88, yaw, Placement.Support.FOUNDATION)
+	_patch("meadow_bloom", Vector2(26.0, plaza_side * (ROAD + 7.5)), Vector2(2.6, 2.4), 6, 0.91)
 
 func _forest() -> void:
-	var side := 1.0 if index % 2 else -1.0
-	_add("deer0", 19 + _rng.next() * 25, side * (ROAD + 3.5 + _rng.next() * 2), 1, side * 0.8, 0, "graze")
+	var side := 1 if index % 2 else -1
+	_add("stag", 24.0 + _rng.next() * 20.0, side * (ROAD + 4.1 + _rng.next() * 3.1),
+		1.05, side * 0.81, Placement.Support.GROUND, "graze")
 	if index % 3 == 0:
-		_add("deer1", 43, side * (ROAD + 6.5), 0.72, side * 1.1, 0, "graze")
-	var trees := Stream.new(index + 2371)
+		_add("stag", 48, side * (ROAD + 7.1), 0.72, side * 1.1, Placement.Support.GROUND, "graze")
+	_add("forest_log", 32.5, -side * (ROAD + 3.9), 1.30, side * 0.81, Placement.Support.GROUND, "", 0.0, 0.78)
 	var clearing_side := -1 if posmod(index, 4) < 2 else 1
 	for s: int in [-1, 1]:
 		for row in 4:
 			for i in 8:
-				var z := (i + 0.15 + 0.7 * trees.next()) * CHUNK / 8
-				var x := s * (ROAD + 5 + row * 8 + trees.next() * 5)
-				var size := minf(12 + trees.next() * 7.5, 23.5 - Terrain.height_at(_expanded_offset(x), start + z, run))
-				var kind := trees.variant()
-				if s == clearing_side and posmod(index, 3) != 2 and absf(z - 0.52 * CHUNK) < 13.0 + row * 2.7:
-					if row % 2 == 1:
-						continue
-					size *= 0.43 + row * 0.09
-				_add("fir%d" % kind, z, x, size, TAU * i / 7)
+				var z := (i + 0.20 + 0.60 * _rng.next()) * CHUNK / 8
+				var x := s * (ROAD + 6.0 + row * 8.3 + _rng.next() * 4.4)
+				var size := 10.1 + _rng.next() * 8.1
+				if s == clearing_side and absf(z - 0.52 * CHUNK) < 9.0 + row * 2.5:
+					if row % 2 == 1: continue
+					size *= 0.49 + row * 0.089
+				_add("fir%d" % _rng.variant(), z, x, size, TAU * _rng.next(), Placement.Support.GROUND, "", 0.0, 0.24)
+		for i in 5:
+			var center := Vector2(8.7 + i * 13.7, s * (ROAD + 2.7 + _rng.next() * 7.1))
+			_patch("fern_bank", center, Vector2(4.9, 2.75), 6, 1.40)
+			_patch("mushroom_ring" if i % 2 == 0 else "heather", center + Vector2(3.1, s * 0.75), Vector2(2.3, 1.8), 3, 1.1)
 
 func _mesa() -> void:
-	for side: int in [-1, 1]:
-		var z := CHUNK * (0.27 + _rng.next() * 0.44)
-		var x := side * (31 + _rng.next() * 9)
-		if Terrain.lake(x, start + z) > 2.6:
-			_add("sandstoneButte%d" % posmod(index + (1 if side > 0 else 0), 3), z, x, 0.69 + _rng.next() * 0.39)
-		z = CHUNK * (0.15 + _rng.next() * 0.7)
-		x = side * (63 + _rng.next() * 21)
-		var size := 1.12 + _rng.next() * 0.48
-		_add("sandstoneButte%d" % _rng.variant(), z, x, size)
-		for i in 2:
-			z = CHUNK * (0.07 + 0.43 * i + _rng.next() * 0.29)
-			x = side * (ROAD + 1.5 + _rng.next() * 9)
-			if Terrain.lake(x, start + z) > 1.35:
-				_add("cactus%d" % i, z, x, 0.58 + _rng.next() * 0.55)
-	var side := -1 if posmod(index, 2) else 1
-	_add("condor0", CHUNK * 0.58, side * (13 + _rng.next() * 6), 1.1, side * 0.81, 7 + _rng.next() * 3, "soar")
+	var side := 1 if index % 2 else -1
+	var lizard_z := 23.8 + _rng.next() * 9.0
+	if not _add("rock_lizard", lizard_z, side * (ROAD + 2.0), 1.22, 0.49 * side, Placement.Support.GROUND, "crawl"):
+		_add("rock_lizard", lizard_z + 9.7, -side * (ROAD + 2.0), 1.22, -0.49 * side, Placement.Support.GROUND, "crawl")
+	_add("condor", 43.5, -side * 22.0, 1.07, 0, Placement.Support.AIR, "soar", 7.6)
+	for s: int in [-1, 1]:
+		var z := CHUNK * (0.28 + _rng.next() * 0.38)
+		_add("sandstoneButte%d" % _rng.variant(), z, s * (54 + _rng.next() * 15), 1.01 + _rng.next() * 0.26)
+		for i in 3:
+			var local := 12.4 + i * 21.6 + _rng.next() * 3.4
+			var offset := s * (ROAD + 4.1 + _rng.next() * 13.5)
+			_add("mesa_hoodoo", local, offset + 6.0 * s, 0.69 + 0.44 * _rng.next(), _rng.next() * TAU)
+			_add("cactus%d" % _rng.variant(), local - 4.3, offset, 0.76 + _rng.next() * 0.46, 1.3 * _rng.next())
+			_patch("mesa_scrub", Vector2(local, offset - 2.0 * s), Vector2(5.1, 3.3), 5, 1.26)
+			_patch("sandstone_scree", Vector2(local + 5.7, offset + 3.3 * s), Vector2(4.3, 3.3), 3, 1.25)
 
 func _desert() -> void:
-	if posmod(index, 6) == 2:
-		var side := -1 if posmod(floori(index / 6.0), 2) else 1
-		for p in [Vector2(0.24,14), Vector2(0.48,11.6), Vector2(0.78,16), Vector2(0.80,37), Vector2(0.30,39)]:
-			var size := 0.83 + _rng.next() * 0.34
-			_add("palm%d" % _rng.variant(), p.x * CHUNK, side * p.y, size)
-	if posmod(index, 10) == 5:
-		var side := 1 if posmod(floori(index / 10.0), 2) else -1
-		_add("pyramid0", CHUNK * 0.55, side * 33, 1.06, 0, 0, "", true)
+	var side := -1 if index % 2 else 1
+	var oasis_planted := false
+	for i in 8:
+		var z := 4.1 + 8.4 * i
+		for s: int in [-1, 1]:
+			for x: float in [15.9, 20.7, 29.7, 34.8, 39.9, 46.3]:
+				var ring := Terrain.oasis(s * x, start + z)
+				if ring > 1.43 and ring < 2.10:
+					if _add("oasis_palm", z, s * x, 0.87 + _rng.next() * 0.29, _rng.next() * TAU, Placement.Support.GROUND, "", 0.0, 0.31):
+						oasis_planted = true
+					_patch("oasis_reeds", Vector2(z + 1.6, s * x), Vector2(3.7, 2.1), 4, 1.16)
+	if posmod(index, 4) == 1:
+		_add("pyramid0", 39.5, -side * 38.0, 0.65, 0.0, Placement.Support.FOUNDATION)
+	if posmod(index, 3) != 0:
+		_add("desert_ruin", 29.0, side * (15.8 + _rng.next() * 3.7), 1.01, 0.42 * side, Placement.Support.FOUNDATION)
 	if posmod(index, 3) == 0:
-		var side := 1 if posmod(index, 2) else -1
-		_add("dromedary0", CHUNK * 0.4, side * 13.4, 1, side * 0.83, 0, "desert_walk")
-		_add("dromedary0", CHUNK * 0.51, side * 15.2, 0.77, side * 0.73, 0, "desert_walk")
+		_add("dromedary", 38.5, side * 13.9, 1.04, 0.04, Placement.Support.GROUND, "desert_walk")
+		_add("dromedary", 49.0, side * 16.0, 0.77, -0.36, Placement.Support.GROUND, "desert_walk")
+	else:
+		_add("fennec", 42.5, -side * (ROAD + 3.28), 1.28, 0.02, Placement.Support.GROUND, "prowl")
+	for i in (5 if oasis_planted else 4):
+		var z := 5.9 + i * 13 + _rng.next() * 4.7
+		var offset := (ROAD + 2.4 + _rng.next() * 9.1) * (side if i % 2 == 0 else -side)
+		_patch("dune_grass", Vector2(z, offset), Vector2(4.2, 2.6), 4, 1.07)
+		if i % 2 == 0:
+			_add("sandstone_scree", z + 2.3, offset + side * 8.1, 1.13, 1.71 * i)
 
 func _beach() -> void:
-	for i in 4:
-		var z := CHUNK * (i + 0.25 + _rng.next() * 0.42) / 4
-		_add("seaCliff%d" % posmod(i + index, 3), z, -(ROAD + 8 + _rng.next() * 9), 0.75 + _rng.next() * 0.54, _rng.next() * 2)
+	if posmod(index, 3) == 2:
+		_add("lifeguard_station", 38.0, 12.63, 1.0, -PI * 0.43, Placement.Support.FOUNDATION)
+	_add("shore_crab", 21.5 + 6.1 * _rng.next(), 15.9, 1.15, 0.18, Placement.Support.GROUND, "scuttle")
+	_add("seaTurtle0", 54.0, 16.7, 1.08, 1.18, Placement.Support.GROUND, "crawl")
+	for i in 3:
+		_add("gull", 13.0 + i * 13.2, 19.4 + i * 2.7, 0.88 + i * 0.07, 0.0, Placement.Support.AIR, "glide", 5.0 + i * 1.2)
+	for i in 5:
+		var z := 7.9 + i * 13.8
+		_add("seaCliff%d" % posmod(i + index, 3), z, -(ROAD + 12.0 + _rng.next() * 14), 0.76 + _rng.next() * 0.63, _rng.next() * TAU)
+		_add("seaFoam0", z + 1.2, Terrain.tide(start + z) + 1.75 + _rng.next(), 0.82 + _rng.next() * 0.31, 0.09, Placement.Support.WATER)
 		if i % 2 == 0:
-			_add("seaCliff%d" % posmod(i + index + 1, 3), z, -(33 + _rng.next() * 11), 1.45 + _rng.next() * 0.47)
-		_add("seaFoam0", z, 21.9 + _rng.next() * 4, 0.7 + _rng.next() * 0.6, 0.2)
-	for i in 2:
-		_add("palm%d" % posmod(index + i, 3), CHUNK * (i * 0.5 + 0.16 + _rng.next() * 0.19), 10.8 + _rng.next() * 3.4, 0.84 + _rng.next() * 0.28)
-	_add("seaTurtle0", CHUNK * 0.63, 16.2 + _rng.next(), 0.92 + _rng.next() * 0.33, 1.18, 0, "crawl")
-	for i in 2:
-		_add("gull0", CHUNK * (0.29 + 0.067 * i), 13 + i * 2.2, 1 + i * 0.08, -0.52, 3.7 + i * 0.9, "glide")
+			_add("oasis_palm", z, 12.2 + _rng.next() * 3.1, 0.94 + _rng.next() * 0.2, _rng.next() * TAU, Placement.Support.GROUND, "", 0.0, 0.30)
+			_add("driftwood", z + 4.3, 15.9 + _rng.next(), 0.83, -0.62)
+		_patch("dune_grass", Vector2(z + 3.7, 12.3 + 2.9 * _rng.next()), Vector2(4.8, 1.7), 6, 1.02)
+		_patch("beach_stones", Vector2(z + 2.0, -(ROAD + 4.6 + _rng.next() * 5.0)), Vector2(4.5, 3.3), 5, 0.87)
 
 func _bridge() -> void:
-	for side: int in [-1,1]:
-		for i in 8:
-			_add("bridgePost0", (i + 0.5) * CHUNK / 8, side * (6.34 + Road.LANE_WIDTH), 1, 0, 0, "", true, true)
-	if posmod(index,2) == 0:
-		_add("bridgePortal0", CHUNK * 0.52, 0, 1, 0, 0, "", true, true)
 	var side := -1 if posmod(index, 2) else 1
+	for i in [19.5, 55.0]:
+		_add("bridge_pier", i, 0.0, 1.0, atan(Road.road_slope(start + i)), Placement.Support.DECK)
+	if posmod(index, 2) == 0:
+		_add("bridgePortal0", 36.0, 0.0, 1.0, atan(Road.road_slope(start + 36.0)), Placement.Support.DECK)
+	for s: int in [-1, 1]:
+		for i in 8:
+			_add("bridgePost0", (i + 0.5) * CHUNK / 8, s * (6.34 + Road.LANE_WIDTH), 1.0, 0, Placement.Support.DECK)
+		_add("bridge_pennant", 26.0 if s > 0 else 47.0, s * (6.37 + Road.LANE_WIDTH), 1.08, 0.0 if s > 0 else PI,
+			Placement.Support.DECK, "", -0.01)
+		_add("channel_buoy", 17.7 if s > 0 else 54.7, s * (18.9 + _rng.next() * 6.7), 1.10, 0.0, Placement.Support.WATER, "bob")
+		_add("cormorant", 33.5 if s > 0 else 20.2, s * (19.8 + _rng.next() * 5.3), 1.12,
+			0.0, Placement.Support.AIR, "glide", 7.0 + _rng.next() * 2.9)
 	var boat := "fishingBoat" if posmod(index, 3) == 0 else "sailboat"
-	_add("%s%d" % [boat, posmod(index, 3)], CHUNK * (0.26 + _rng.next() * 0.2), side * (18 + _rng.next() * 9), 0.96 + _rng.next() * 0.27, side * (0.53 + _rng.next() * 0.51), 0, "sail")
+	_add("%s%d" % [boat, posmod(index, 3)], 34.0 + _rng.next() * 5.5, side * (29.0 + _rng.next() * 4.0),
+		1.02 + _rng.next() * 0.15, side * (0.37 + _rng.next() * 0.5), Placement.Support.WATER, "sail")
 	if posmod(index, 3) != 2:
-		_add("humpback0", CHUNK * (0.53 + _rng.next() * 0.16), -side * (17 + _rng.next() * 7), 1.09 + _rng.next() * 0.22, -side * (0.81 + _rng.next() * 0.38), 0, "swim")
-	for bank: int in [-1,1]:
+		_add("humpback0", 45.0 + _rng.next() * 5, -side * (26.0 + _rng.next() * 7.0), 1.19,
+			-side * 0.75, Placement.Support.WATER, "swim")
+	for s: int in [-1, 1]:
 		for i in 3:
-			_add("seaFoam0", CHUNK * (i + 0.2 + _rng.next() * 0.48) / 3, bank * (15 + _rng.next() * 23), 0.9 + _rng.next() * 0.67, 0.8)
+			_add("seaFoam0", 9.5 + i * 23.6 + _rng.next() * 4.8, s * (17.3 + _rng.next() * 17.0),
+				0.96 + _rng.next() * 0.40, 0.8, Placement.Support.WATER)
 
 func _city() -> void:
+	var plaza_side := 1 if index % 2 == 0 else -1
+	for side: int in [-1, 1]:
+		_add("walker%d" % _rng.variant(), 34.4 if side < 0 else 40.3, side * (ROAD + 1.44), 1.0, 0.0, Placement.Support.GROUND, "walk")
+		_add("cityLamp0", 22.8 if side < 0 else 53.8, side * (ROAD + 0.99), 1.0, PI if side < 0 else 0.0)
+	for i in 3:
+		_add("pigeon", 14.8 + i * 6.9, plaza_side * (ROAD + 2.05 + i * 0.51), 1.09, 0.0, Placement.Support.GROUND, "walk")
+	_add("market_kiosk", 36.2, plaza_side * (ROAD + 5.04), 1.13, plaza_side * PI * 0.5, Placement.Support.FOUNDATION)
+	_add("cityBench0", 15.0, -plaza_side * (ROAD + 2.94), 1.0, PI if plaza_side > 0 else 0.0)
+	_add("metroEntrance0", 47.1, -plaza_side * (ROAD + 3.22), 1.0, 0.0, Placement.Support.FOUNDATION)
 	for side: int in [-1, 1]:
 		for i in 3:
-			var z := (0.19 + i * 0.5) * CHUNK + _rng.next() * 4 if i < 2 else CHUNK * (0.36 + _rng.next() * 0.28)
-			var x := side * (ROAD + 9.8 + _rng.next() * 1.6) if i < 2 else side * (ROAD + 23 + _rng.next() * 5)
-			var variant := _rng.variant()
-			var size := 0.94 + _rng.next() * 0.14 if i < 2 else 1.08 + _rng.next() * 0.18
-			_add("cityTower%d" % variant, z, x, size)
-		_add("cityLamp0", 25 if side < 0 else 51, side * (ROAD + 0.95), 1, PI if side < 0 else 0)
-		_add("walker%d" % _rng.variant(), 29 if side < 0 else 45, side * (ROAD + 1.7), 1, 0, 0, "walk")
-	var side := 1 if index % 2 == 0 else -1
-	_add("cityBench0", 14, side * (ROAD + 2.45), 1, PI if side < 0 else 0)
-	_add("metroEntrance0", 49, -side * (ROAD + 2.16))
+			var z := 12.9 + i * 34.5 + _rng.next() * 3.5 if i < 2 else 28.1 + _rng.next() * 11.6
+			var x := side * (ROAD + 9.7 + _rng.next() * 2.2) if i < 2 else side * (ROAD + 23.9 + _rng.next() * 7.0)
+			var size := 0.91 + _rng.next() * 0.19 if i < 2 else 1.10 + _rng.next() * 0.23
+			if i == 1 and side == plaza_side:
+				_add("cityTowerAnnex", z, side * (ROAD + 8.44), 1.12, side * PI * 0.48, Placement.Support.FOUNDATION)
+			else:
+				_add("cityTower%d" % _rng.variant(), z, x, size, -0.08 + _rng.next() * 0.16, Placement.Support.FOUNDATION)
+		_add("cityTowerAnnex", 34.5 if side > 0 else 35.2, side * (ROAD + 17.9), 1.08, side * PI * 0.5, Placement.Support.FOUNDATION)
+		for i in 4:
+			var z := 6.0 + i * 18.1
+			_add("street_tree", z, side * (ROAD + 3.91), 1.18 - _rng.next() * 0.25, 0.06 * i, Placement.Support.FOUNDATION)
+			_add("village_garden", z + 4.03, side * (ROAD + 3.78), 1.04, PI * 0.5)
 
 func _snow() -> void:
-	for side: int in [-1, 1]:
-		for i in 4:
-			var z := (i + 0.25 + _rng.next() * 0.55) * CHUNK / 4
-			var x := side * (ROAD + 6.0 + _rng.next() * 19)
-			var size := 0.90 + _rng.next() * 0.74
-			_add("snowSpruce%d" % _rng.variant(), z, x, size, _rng.next() * 1.5)
-		for i in 2:
-			_add("snowPole0", i * CHUNK * 0.5 + 7, side * (ROAD + 1.49))
 	var side := 1 if index % 2 == 0 else -1
-	if index % 3 == 0:
-		_add("snowChalet%d" % _rng.variant(), CHUNK * 0.65, side * (ROAD + 13), 1, side * 0.30)
+	if posmod(index, 3) != 1:
+		var cabin := "snowChalet%d" % _rng.variant()
+		if not _add(cabin, 43.8, side * (ROAD + 6.48), 0.98, side * 0.19, Placement.Support.FOUNDATION):
+			_add(cabin, 50.7, -side * (ROAD + 5.45), 0.94, -side * 0.12, Placement.Support.FOUNDATION)
+		_add("snow_rack", 51.3, side * (ROAD + 3.05), 1.12, -side * 0.60, Placement.Support.FOUNDATION)
+	for i in 2:
+		_add("snow_hare", 19.7 + i * 8.5, -side * (ROAD + 3.2 + i * 1.3), 1.23 - 0.14 * i, 0.0, Placement.Support.GROUND, "hop")
 	if index % 2 == 0:
-		_add("skier%d" % _rng.variant(), CHUNK * 0.28, -side * (ROAD + 3.85), 1, 0, 0, "ski")
-	else:
-		_add("snowHare0", CHUNK * 0.52, side * (ROAD + 3.8), 1.18, 0, 0, "hop")
-		_add("snowHare1", CHUNK * 0.52 + 1.7, side * (ROAD + 5.1), 0.92, 0, 0, "hop")
+		_add("skier%d" % _rng.variant(), 44.3, -side * (ROAD + 6.38), 1.0, 0.0, Placement.Support.GROUND, "ski")
+	for s: int in [-1, 1]:
+		for i in 7:
+			var z := (i + 0.24 + _rng.next() * 0.55) * CHUNK / 7
+			var offset := s * (ROAD + 5.5 + _rng.next() * (21.5 if i % 2 else 12.5))
+			var size := 0.78 + _rng.next() * 0.72
+			_add("snowSpruce%d" % _rng.variant(), z, offset, size, _rng.next() * TAU, Placement.Support.GROUND, "", 0.0, 0.30)
+		for i in 2:
+			_add("snowPole0", i * CHUNK * 0.5 + 7.0, s * (ROAD + 1.49))
+		for i in 4:
+			var center := Vector2(8.2 + i * 16.8, s * (ROAD + 2.45 + _rng.next() * 6.0))
+			_patch("snow_grass", center, Vector2(4.3, 2.0), 5, 0.98)
+			_patch("snow_rocks", center + Vector2(2.6, s * 2.5), Vector2(2.9, 2.4), 2, 1.18)

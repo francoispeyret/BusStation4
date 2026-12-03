@@ -85,7 +85,7 @@ Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le 
 | `traffic.gd` | Circulation dans les deux sens, changements de voie, phares, projection des voitures, perte de cœur, protection fusée et vol plané de fin de course. |
 | `boss_encounter.gd` | Entrée, prolongation du biome, objets de route, impacts, invulnérabilité, tirs, esquive et crash de victoire. |
 
-**Test graphique.** Lancer `"$GODOT_BIN" --script res://tests/shadow_grain.gd` avec une fenêtre et un GPU. Il compare les pixels d’images successives à 1× et 2× et exige que le bitume éclairé reste stable. Pour examiner une saccade, mesurer aussi le premier panneau et la première propulsion sur le moteur Compatibility.
+**Test graphique.** Lancer `"$GODOT_BIN" --script res://tests/shadow_grain.gd` avec une fenêtre et un GPU. Il compare les pixels d’images successives à 1× et 2× et exige que le bitume éclairé reste stable. Pour examiner une saccade, mesurer aussi le premier panneau et la première propulsion sur le moteur Compatibility. Lancer `"$GODOT_BIN" --script res://tests/biome_scenery.gd` avec le même moteur pour vérifier les emprises des décors, les appuis, les rives et les habitants sur les trois et cinq voies.
 
 ## Régénérer les maillages et exporter
 

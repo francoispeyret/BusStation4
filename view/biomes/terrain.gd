@@ -26,6 +26,7 @@ const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
 const LAND_PIGMENT := 0.6
 const WATER_PIGMENT := 0.25
 const SHORE_BIOMES := ["mesa", "desert", "beach"]
+const WATER_LEVELS := {"mesa": -0.68, "desert": -0.58, "beach": -1.70, "bridge": -4.4}
 
 static func lap_at(z: float) -> int:
 	return 1 + floori(Road.progress_at(z))
@@ -86,24 +87,37 @@ static func height(biome: String, x: float, z: float) -> float:
 		"mesa":
 			var terrace := smoothstep(10, 28, absf(x)) * (4.4 + 2.7 * sin(x * 0.083 + z * 0.025))
 			var rise := terrace + smoothstep(27, 45, absf(x)) * (4.5 + 2.2 * cos(x * 0.032 - z * 0.033))
-			h = lerpf(-0.70, rise, clampf((lake(x, z) - 0.93) * 2.8, 0, 1))
+			h = _shore_height(lake(x, z) - 1.03, WATER_LEVELS[biome], rise, 0.53, 2.8)
 		"desert":
 			var slope := clampf((absf(x) - 7.4) / 22, 0, 1)
 			var dune := slope * slope * (1 + wind(x, z)) * (4.4 + 2.1 * sin(z * 0.018 - x * 0.042))
-			h = lerpf(-0.6, dune, clampf((oasis(x, z) - 0.92) * 2.2, 0, 1))
+			h = _shore_height(oasis(x, z) - 1.05, WATER_LEVELS[biome], dune, 0.59, 2.1)
 		"beach":
 			if x < 0:
 				var shelf := clampf((-x - 7) / 23, 0, 1)
 				h = shelf * shelf * (7.5 + 3.2 * sin(z * 0.073 + x * 0.127) + 2.3 * cos(z * 0.033))
 			else:
-				h = -1.8 * clampf((x - 7.5) / (tide(z) - 8.4), 0, 1)
+				var edge := tide(z) - 0.90
+				var distance := edge - x
+				h = _shore_height(distance, WATER_LEVELS[biome], 0.0, edge - 7.5, 0.17)
 		"bridge":
-			h = -4.4
+			h = WATER_LEVELS[biome]
 		"snow":
 			var drift := 3.85 + 1.85 * sin(z * 0.039 + x * 0.067) + 0.66 * cos(z * 0.083)
 			var crest := 1.0 - absf(sin(z * 0.036 + x * 0.048))
 			h = smoothstep(7, 34, absf(x)) * drift + smoothstep(28, 72, absf(x)) * crest * 9.0
 	return h * clampf((absf(x) - 12) / 4, 0, 1) if h > 0 else h
+
+static func _shore_height(distance: float, water_level: float, relief: float, width: float, drop: float) -> float:
+	if distance < 0.0:
+		return water_level + maxf(-2.2, distance * drop)
+	return lerpf(water_level, relief, smoothstep(0.0, width, distance))
+
+static func water_level(biome: String, z: float, run) -> float:
+	var lap := lap_at(z)
+	if run.biome_for_lap(lap) != biome:
+		return 0.0
+	return float(WATER_LEVELS[biome]) * terrain_scale(z, lap, biome, run)
 
 ## Champ signé du rivage, positif du côté de l'eau. L'échelle en mètres
 ## permet d'écarter les facettes qui n'approchent pas le contour du bassin.

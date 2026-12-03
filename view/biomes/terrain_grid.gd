@@ -1,0 +1,166 @@
+extends RefCounted
+## Les placements et le rendu échantillonnent les mêmes triangles, dans le
+## repère de la section. La courbure de caméra s'applique ensuite au shader.
+
+const Terrain := preload("res://view/biomes/terrain.gd")
+const Road := preload("res://arcade/road.gd")
+const STEP := 4
+const OUTER_BANDS := [88.0, 120.0, 164.0, 220.0, 300.0, 400.0]
+const GROUND_Y := -0.06
+const VERGE_Y := -0.015
+const SHOULDER_Y := -0.030
+
+static var bands := PackedFloat64Array()
+static var _jitter := PackedFloat64Array()
+
+var start: int
+var run
+var _rows: Dictionary[float, PackedVector3Array] = {}
+var _cuts: Dictionary[int, float] = {}
+
+func _init(course, section_start: int) -> void:
+	run = course
+	start = section_start
+	if not bands.is_empty():
+		return
+	for i in range(OUTER_BANDS.size() - 1, -1, -1):
+		bands.append(-OUTER_BANDS[i])
+	for offset in range(-64, 65, STEP):
+		bands.append(offset)
+	bands.append_array(PackedFloat64Array(OUTER_BANDS))
+	_jitter.resize(bands.size())
+	for i in range(1, bands.size() - 1):
+		var spacing := minf(bands[i] - bands[i - 1], bands[i + 1] - bands[i])
+		_jitter[i] = 0.30 * spacing * smoothstep(13.0, 27.0, absf(bands[i]))
+
+func row(z: float) -> PackedVector3Array:
+	if _rows.has(z):
+		return _rows[z]
+	var lap := Terrain.lap_at(z)
+	var biome: String = run.biome_for_lap(lap)
+	var weight := Terrain.terrain_scale(z, lap, biome, run)
+	var next := Road.z_for_lap(lap + 1)
+	var previous := Road.z_for_lap(lap)
+	var border := INF
+	if run.biome_for_lap(lap + 1) != biome:
+		border = absf(z - next)
+	if lap > 1 and run.biome_for_lap(lap - 1) != biome:
+		border = minf(border, absf(z - previous))
+	var salt := floori(z)
+	var result := PackedVector3Array()
+	for i in bands.size():
+		var offset := bands[i]
+		var shift := 0.0
+		if _jitter[i] > 0.0 and border > 0.00001:
+			offset += _jitter[i] * (2.0 * sample(i, salt, 19) - 1.0)
+			shift = minf(minf(_jitter[i], 1.2), border * 0.86) * (2.0 * sample(i, salt, 23) - 1.0)
+		var x := Road.road_x(z + shift) + offset
+		var y := Terrain.height(biome, Terrain.base_offset(offset, run), z + shift) * weight + GROUND_Y
+		result.append(Vector3(x, y, start - z - shift))
+	_rows[z] = result
+	return result
+
+func cut_at(z: int) -> float:
+	if _cuts.has(z):
+		return _cuts[z]
+	var lap := Terrain.lap_at(z)
+	var border := Road.z_for_lap(lap + 1)
+	var cut := border if border > z and border < z + STEP and run.biome_for_lap(lap) != run.biome_for_lap(lap + 1) else INF
+	_cuts[z] = cut
+	return cut
+
+static func sample(band: int, z: int, salt: int) -> float:
+	return float(hash(Vector3i(band, z, salt)) & 0xffff) / 65535.0
+
+static func reverse_diagonal(band: int, z: int) -> bool:
+	return sample(band, z, 979) > 0.5
+
+static func center_at(z: float) -> float:
+	var a := floorf(z / STEP) * STEP
+	var b := a + STEP
+	var boundary := Road.z_for_lap(Terrain.lap_at(a) + 1)
+	if boundary > a and boundary < b:
+		if z < boundary:
+			b = boundary
+		else:
+			a = boundary
+	return lerpf(Road.road_x(a), Road.road_x(b), (z - a) / (b - a))
+
+func height(x: float, z: float, include_paving := true) -> float:
+	var h := _facet_height(x, z)
+	var biome := Terrain.biome_at(z, run)
+	if biome in Terrain.WATER_LEVELS:
+		h = maxf(h, water_height(biome, z))
+	return maxf(h, _paving_height(x, z, biome)) if include_paving else h
+
+func water_height(biome: String, z: float) -> float:
+	return Terrain.water_level(biome, z, run) + GROUND_Y
+
+func is_wet(biome: String, x: float, z: float) -> bool:
+	return _facet_height(x, z) <= water_height(biome, z) + 0.0001
+
+func _facet_height(x: float, z: float) -> float:
+	var origin := floori(z / STEP) * STEP
+	var offset := x - Road.road_x(z)
+	var band := clampi(bands.bsearch(offset) - 1, 0, bands.size() - 2)
+	var point := Vector2(x, start - z)
+	# Une rangée irrégulière peut passer de l'autre côté du Z de référence.
+	for shift: int in [0, -STEP, STEP]:
+		var along := origin + shift
+		var end := along + STEP
+		var cut := cut_at(along)
+		if cut < INF:
+			var h := _height_in_row(point, band, along, cut)
+			if h == INF:
+				h = _height_in_row(point, band, cut, end)
+			if h != INF:
+				return h
+		else:
+			var h := _height_in_row(point, band, along, end)
+			if h != INF:
+				return h
+	return Terrain.height_at(offset, z, run) + GROUND_Y
+
+func _height_in_row(point: Vector2, band: int, from: float, to: float) -> float:
+	var near := row(from)
+	var far := row(to)
+	for i in range(maxi(0, band - 2), mini(band + 3, bands.size() - 1)):
+		var a := near[i]
+		var b := near[i + 1]
+		var c := far[i + 1]
+		var d := far[i]
+		var h := INF
+		if reverse_diagonal(i, floori(from)):
+			h = _on_face(point, a, d, b)
+			if h == INF:
+				h = _on_face(point, b, d, c)
+		else:
+			h = _on_face(point, a, c, b)
+			if h == INF:
+				h = _on_face(point, a, d, c)
+		if h != INF:
+			return h
+	return INF
+
+func _paving_height(x: float, z: float, biome: String) -> float:
+	var lateral := absf(x - center_at(z))
+	if lateral <= run.road_half_width:
+		return 0.0
+	if biome in Terrain.SOFT_SHOULDERS:
+		return -INF
+	if lateral <= run.road_half_width + float(Terrain.SHOULDER.get(biome, 0.68)):
+		return VERGE_Y
+	return SHOULDER_Y if lateral <= run.drivable_half_width else -INF
+
+static func _on_face(point: Vector2, a: Vector3, b: Vector3, c: Vector3) -> float:
+	var ab := Vector2(b.x - a.x, b.z - a.z)
+	var ac := Vector2(c.x - a.x, c.z - a.z)
+	var ap := point - Vector2(a.x, a.z)
+	var determinant := ab.cross(ac)
+	if absf(determinant) < 0.00001:
+		return INF
+	var u := ap.cross(ac) / determinant
+	var v := ab.cross(ap) / determinant
+	if minf(u, v) < -0.00001 or u + v > 1.00001:
+		return INF
+	return a.y + u * (b.y - a.y) + v * (c.y - a.y)

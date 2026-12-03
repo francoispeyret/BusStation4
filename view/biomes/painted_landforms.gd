@@ -2,6 +2,7 @@ extends RefCounted
 ## Les formations restent sur les rives. Le relief roulable et ses raccords
 ## conservent leur propre maillage.
 
+const Grid = preload("res://view/biomes/terrain_grid.gd")
 const Road = preload("res://arcade/road.gd")
 const Terrain = preload("res://view/biomes/terrain.gd")
 const Oil = preload("res://view/biomes/oil_pigment.gd")
@@ -23,21 +24,21 @@ const PIGMENTS := {
 
 # Distance à la route, hauteur moyenne, rayon latéral et rayon longitudinal.
 const BANKS := {
-	"hills": Vector4(56.0, 40.0, 25.0, 26.0),
-	"village": Vector4(66.0, 24.0, 32.0, 25.0),
-	"forest": Vector4(58.0, 47.0, 23.0, 25.0),
-	"mesa": Vector4(75.0, 46.0, 28.0, 23.0),
-	"desert": Vector4(65.0, 29.0, 29.0, 23.0),
-	"beach": Vector4(49.0, 30.0, 20.0, 21.0),
-	"bridge": Vector4(77.0, 32.0, 23.0, 20.0),
-	"snow": Vector4(55.0, 56.0, 23.0, 24.0),
+	"hills": Vector4(73.0, 42.0, 24.0, 26.0),
+	"village": Vector4(85.0, 30.0, 28.0, 25.0),
+	"forest": Vector4(76.0, 49.0, 24.0, 25.0),
+	"mesa": Vector4(97.0, 49.0, 25.0, 23.0),
+	"desert": Vector4(84.0, 29.0, 27.0, 23.0),
+	"beach": Vector4(65.0, 34.0, 22.0, 21.0),
+	"bridge": Vector4(100.0, 28.0, 22.0, 20.0),
+	"snow": Vector4(73.0, 56.0, 24.0, 24.0),
 }
 const RIDGE_TAPER := {"village": 0.52, "mesa": 0.12, "desert": 0.52, "beach": 0.26, "bridge": 0.47}
 
-static func append_bank(surface: SurfaceTool, run, start: int, length: int, biome: String) -> void:
+static func append_bank(surface: SurfaceTool, grid: Grid, length: int, biome: String, extents: Array[AABB]) -> void:
 	if not BANKS.has(biome):
 		return
-	var section := floori(float(start) / length)
+	var section := floori(float(grid.start) / length)
 	if biome in ["village", "desert"] and posmod(section, 3) == 1:
 		return
 	var bank: Vector4 = BANKS[biome]
@@ -51,25 +52,28 @@ static func append_bank(surface: SurfaceTool, run, start: int, length: int, biom
 	var taper: float = RIDGE_TAPER.get(biome, 0.88)
 	var pigments: Array = PIGMENTS[biome]
 	var peak_scale := rng.randf_range(0.79, 1.11)
-	_append_peak(surface, run, start, biome, rng, pigments, taper, Vector2(side * offset, length * 0.53 + sway),
+	_append_peak(surface, grid, length, biome, rng, pigments, taper, extents, Vector2(side * offset, length * 0.53 + sway),
 		Vector3(bank.z, bank.y * peak_scale, bank.w))
-	_append_peak(surface, run, start, biome, rng, pigments, taper,
+	_append_peak(surface, grid, length, biome, rng, pigments, taper, extents,
 		Vector2(side * (offset + 2.0), length * 0.22 + sway), Vector3(bank.z * 0.61, bank.y * 0.49, bank.w * 0.67))
 	var across := biome != "bridge" or posmod(section, 2) == 0
 	if across:
 		var width := 0.64 if biome == "beach" else 0.85
-		_append_peak(surface, run, start, biome, rng, pigments, taper,
+		_append_peak(surface, grid, length, biome, rng, pigments, taper, extents,
 			Vector2(-side * (offset + 7.0), length * 0.72 - sway), Vector3(bank.z * width, bank.y * 0.66, bank.w * 0.72))
 
-static func _append_peak(surface: SurfaceTool, run, start: int, biome: String, rng: RandomNumberGenerator,
-		pigments: Array, taper: float, site: Vector2, dimensions: Vector3) -> void:
-	var z := start + site.y
-	# Tenir compte de l'emprise de la formation, même au milieu d'un tronçon mixte.
-	var reach := dimensions.z * 1.14
-	if Terrain.biome_at(z - reach, run) != biome or Terrain.biome_at(z + reach, run) != biome:
+static func _append_peak(surface: SurfaceTool, grid: Grid, length: int, biome: String, rng: RandomNumberGenerator,
+		pigments: Array, taper: float, extents: Array[AABB], site: Vector2, dimensions: Vector3) -> void:
+	# Une formation reste entière, jusque sous le niveau le plus bas du sol ou de l'eau.
+	var reach := dimensions.z * 1.15
+	site.y = clampf(site.y, reach + 0.1, length - reach - 0.1)
+	var z := grid.start + site.y
+	if Terrain.biome_at(z - reach, grid.run) != biome or Terrain.biome_at(z + reach, grid.run) != biome:
 		return
-	var offset: float = site.x + signf(site.x) * (run.road_half_width - Road.ROAD_HALF_WIDTH)
-	var foot := Vector3(Road.road_x(z) + offset, Terrain.height_at(offset, z, run) - 3.2, -site.y)
+	var offset: float = site.x + signf(site.x) * (grid.run.road_half_width - Road.ROAD_HALF_WIDTH)
+	var x := Grid.center_at(z) + offset
+	var foot := Vector3(x, grid.height(x, z, false), -site.y)
+	var buried := (-6.0 if biome == "bridge" else -4.0) - foot.y
 	var spin := rng.randf_range(0.0, TAU)
 	var slant := Vector3(rng.randf_range(-0.39, 0.39), 0.0, rng.randf_range(-0.32, 0.32)) * dimensions
 	var bottom := PackedVector3Array()
@@ -78,10 +82,15 @@ static func _append_peak(surface: SurfaceTool, run, start: int, biome: String, r
 	for i in SIDES:
 		var angle := spin + i * TAU / SIDES + rng.randf_range(-0.12, 0.12)
 		var span := Vector3(cos(angle), 0.0, sin(angle)) * dimensions * rng.randf_range(0.82, 1.13)
-		bottom.append(span)
+		bottom.append(span + Vector3.UP * buried)
 		ledge.append(span * lerpf(0.85, 0.57, taper) + slant * 0.45 + Vector3.UP * dimensions.y * rng.randf_range(0.30, 0.56))
 		crest.append(span * lerpf(0.71, 0.24, taper) + slant + Vector3.UP * dimensions.y * rng.randf_range(0.62, 0.86))
 	var tip := slant * 1.32 + Vector3.UP * dimensions.y
+	var envelope := AABB(foot + tip, Vector3.ZERO)
+	for rim: PackedVector3Array in [bottom, ledge, crest]:
+		for point in rim:
+			envelope = envelope.expand(foot + point)
+	extents.append(envelope)
 	for i in SIDES:
 		var j := (i + 1) % SIDES
 		_face(surface, foot, dimensions.y, pigments, rng, bottom[i], bottom[j], ledge[j])

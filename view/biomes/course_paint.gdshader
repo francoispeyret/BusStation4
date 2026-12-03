@@ -9,6 +9,7 @@ uniform bool luminous = false;
 uniform bool follows_course = true;
 uniform float extra_haze = 0.0;
 global uniform float course_paint_scroll;
+global uniform float scenery_wind_time;
 global uniform vec4 landscape_haze;
 // Début du voile et longueur d’atténuation, en mètres depuis la caméra.
 global uniform vec2 landscape_haze_distances;
@@ -44,7 +45,7 @@ vec3 painted_surface(vec3 base, vec3 point, float surface) {
 	float tooth = (pigment_noise(grain) - 0.5) * pigment_coverage(grain);
 	if (surface < 0.4) {
 		// Les rehauts s'étirent en travers de l'eau et se rompent comme au pinceau sec.
-		vec2 stroke = point.xz * vec2(0.23, 3.1);
+		vec2 stroke = point.xz * vec2(0.23, 3.1) + vec2(-0.12, 0.20) * scenery_wind_time;
 		float glint = smoothstep(0.70, 0.90, pigment_noise(stroke)) * pigment_coverage(stroke);
 		vec2 bands = point.xz * vec2(0.065, 0.71);
 		float ripple = (pigment_noise(bands) - 0.5) * pigment_coverage(bands);
@@ -57,6 +58,12 @@ vec3 painted_surface(vec3 base, vec3 point, float surface) {
 }
 
 void vertex() {
+	if (abs(UV.y - 6.0) < 0.25 && UV.x > 0.0) {
+		vec2 root = MODEL_MATRIX[3].xz - vec2(0.0, course_paint_scroll);
+		float bend = sin(1.75 * scenery_wind_time + dot(root, vec2(0.18, 0.11)));
+		float gust = sin(0.47 * scenery_wind_time + dot(root, vec2(0.052, -0.07)));
+		VERTEX.xz += UV.x * (vec2(0.68, 0.39) * bend + vec2(0.34, -0.48) * gust);
+	}
 	// La route défile autour du bus ; le pigment reste fixé à sa position sur le parcours.
 	pigment_position = VERTEX;
 	if (follows_course) {

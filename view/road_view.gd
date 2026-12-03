@@ -224,6 +224,7 @@ func set_detail(level: int) -> void:
 
 func render_run(run, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"course_paint_scroll", run.road_z)
+	RenderingServer.global_shader_parameter_set(&"scenery_wind_time", 0.0 if _stage.reduced_motion else run.time)
 	if _course_id != run.get_instance_id() or _sequence != run.sequence:
 		_course_id = run.get_instance_id()
 		_sequence = run.sequence

@@ -1,82 +1,159 @@
 extends MeshInstance3D
-## Pose échantillonnée sur l'horloge de la course, comme biomeActorPose dans BS3.
+## Les trajectoires et les articulations suivent le même temps que la course.
 
-const Terrain = preload("res://view/biomes/terrain.gd")
-const Road = preload("res://arcade/road.gd")
+const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
+const Wildlife := preload("res://view/biomes/wildlife_models.gd")
+
+const EXCURSIONS := {
+	"graze": Vector3(0.13, 0.12, 0.23),
+	"stroll": Vector3(0.0, 0.07, 2.1),
+	"walk": Vector3(0.0, 0.07, 2.15),
+	"prowl": Vector3(0.27, 0.08, 1.65),
+	"desert_walk": Vector3(0.14, 0.10, 2.65),
+	"crawl": Vector3(0.55, 0.06, 0.84),
+	"scuttle": Vector3(0.82, 0.10, 0.56),
+	"soar": Vector3(2.3, 0.75, 4.5),
+	"glide": Vector3(1.9, 0.66, 2.35),
+	"dart": Vector3(2.2, 0.65, 2.75),
+	"sail": Vector3(1.60, 0.18, 4.2),
+	"swim": Vector3(1.6, 0.68, 3.5),
+	"bob": Vector3(0.14, 0.19, 0.20),
+	"ski": Vector3(0.0, 0.07, 3.8),
+	"hop": Vector3(0.22, 0.29, 1.50),
+}
+const TURNING := ["stroll", "walk", "prowl", "desert_walk", "soar", "glide", "dart", "ski", "hop"]
 
 var motion: String
 var phase: float
 var base: Vector3
 var along: float
+var offset: float
 var yaw: float
-var lift: float
+var elevation: float
+var on_water: bool
+var _model: Wildlife.Model
+var _pieces: Array[MeshInstance3D] = []
 
-func animate(t: float, run) -> void:
+func rig(model: Wildlife.Model) -> void:
+	_model = model
+	if _model == null:
+		return
+	for part in model.parts:
+		var node := MeshInstance3D.new()
+		node.mesh = part.mesh
+		node.position = part.origin
+		node.extra_cull_margin = 48.0
+		add_child(node)
+		_pieces.append(node)
+
+func animate(t: float, grid: TerrainGrid) -> void:
 	var p := phase
 	var x := 0.0
 	var y := 0.0
 	var z := 0.0
 	var pitch := 0.0
 	var roll := 0.0
-	var turn := 0.0
+	var heading := yaw
+	var stride := 0.0
 	match motion:
 		"graze":
-			pitch = 0.055 * sin(0.8 * t + p)
-			turn = 0.11 * sin(0.48 * t + p)
-		"stroll":
-			var travel := 0.32 * t + p
-			z = 2.1 * sin(travel)
-			turn = atan2(0.12, cos(travel))
-			y = 0.045 * absf(sin(3 * t + p))
-		"walk":
-			var travel := 0.48 * t + p
-			z = 2.15 * sin(travel)
-			y = 0.025 * absf(sin(5.6 * t + p))
-			turn = PI * 0.5 * (1 - tanh(5 * cos(travel)))
-		"soar":
-			x = 2.3 * sin(t * 0.43 + p)
-			z = 5 * sin(t * 0.28 + p)
-			y = 0.62 * sin(t * 0.72 + p)
-			roll = 0.21 * sin(t * 0.46 + p)
-		"desert_walk":
-			z = 1.65 * sin(t * 0.30 + p)
-			y = 0.055 * absf(sin(t * 3.7 + p))
-			pitch = 0.027 * sin(t * 3.7 + p)
-		"glide":
-			x = 1.9 * sin(t * 0.43 + p)
-			z = 2.35 * sin(t * 0.37 + p)
-			y = 0.46 * sin(t * 0.73 + p)
-			roll = 0.20 * sin(t * 0.62 + p)
+			x = 0.13 * sin(0.41 * t + p)
+			z = 0.23 * sin(0.37 * t + p)
+			heading += 0.15 * sin(0.48 * t + p)
+			stride = 0.18
+		"stroll", "walk", "prowl", "desert_walk", "ski", "hop":
+			var travel := t * (0.73 if motion == "hop" else 0.38) + p
+			var forward := cos(travel)
+			var reach: Vector3 = EXCURSIONS[motion]
+			z = reach.z * sin(travel)
+			x = reach.x * cos(travel * 1.35)
+			heading += PI * 0.5 * (1.0 - tanh(5.5 * forward))
+			stride = 0.36 + 0.64 * absf(forward)
+			if motion == "hop":
+				var push := maxf(0.0, sin(t * 4.5 + p)) * stride
+				y = 0.29 * push * push
+				pitch = 0.13 * push
+			elif _model == null:
+				y = 0.035 * absf(sin(t * 4.6 + p)) * stride
 		"crawl":
 			x = 0.55 * sin(t * 0.23 + p)
 			z = 0.84 * sin(t * 0.31 + p)
-			roll = 0.035 * sin(t * 2 + p)
+			roll = 0.025 * sin(t * 3.0 + p)
+			stride = 0.62
+		"scuttle":
+			var sweep := t * 0.96 + p
+			x = 0.82 * sin(sweep)
+			z = 0.56 * sin(sweep * 0.63)
+			heading += 0.29 * sin(sweep)
+			stride = absf(cos(sweep))
+		"soar", "glide", "dart":
+			var speed := 0.89 if motion == "dart" else 0.39
+			var track := t * speed + p
+			var reach: Vector3 = EXCURSIONS[motion]
+			x = reach.x * cos(track)
+			z = reach.z * sin(track)
+			y = reach.y * sin(t * 0.81 + p)
+			heading = atan2(-reach.x * sin(track), reach.z * cos(track))
+			roll = 0.21 * sin(track + 0.5)
+			pitch = 0.063 * cos(t * 0.81 + p)
 		"sail":
 			x = 1.60 * sin(t * 0.17 + p)
 			z = 4.2 * sin(t * 0.23 + p)
 			y = 0.09 * sin(t * 0.97 + p)
-			roll = 0.060 * sin(t * 0.81 + p)
+			roll = 0.055 * sin(t * 0.81 + p)
 			pitch = 0.025 * sin(t * 1.13 + p)
 		"swim":
 			x = 1.6 * sin(t * 0.26 + p)
 			z = 3.5 * sin(t * 0.23 + p)
-			y = -0.06 + 0.66 * sin(t * 0.78 + p)
-			pitch = 0.19 * sin(t * 0.78 + p + 0.9)
+			y = -0.07 + 0.57 * sin(t * 0.78 + p)
+			pitch = 0.17 * sin(t * 0.78 + p + 0.9)
 			roll = 0.08 * cos(t * 0.78 + p)
-		"ski":
-			var track := t * 0.34 + p
-			z = 3.8 * sin(track)
-			y = 0.026 * absf(sin(t * 2.1 + p))
-			turn = PI * 0.5 * (1 - tanh(6 * cos(track)))
-			pitch = 0.038 * sin(t * 2.1 + p)
-		"hop":
-			var track := t * 0.73 + p
-			var h := maxf(0, sin(track * 3))
-			z = 1.1 * sin(track)
-			y = h * h * 0.27
-			turn = PI * 0.5 * (1 - tanh(5 * cos(track)))
-			pitch = h * 0.09
-	position = base + Vector3(x, y, -z)
-	if x != 0.0 or z != 0.0:
-		position.y = Terrain.height_at(base.x + x - Road.road_x(along + z), along + z, run) + lift + y
-	rotation = Vector3(-pitch, -yaw - turn, roll)
+		"bob":
+			x = 0.14 * sin(t * 0.69 + p)
+			z = 0.20 * sin(t * 0.51 + p)
+			y = 0.08 * sin(t * 1.62 + p)
+			roll = 0.13 * sin(t * 1.18 + p)
+			pitch = 0.06 * cos(t * 1.52 + p)
+	var absolute_z := along + z
+	var world_x := TerrainGrid.center_at(absolute_z) + offset + x
+	var ground_y := grid.height(world_x, absolute_z, not on_water)
+	position = Vector3(world_x, ground_y + elevation + y, base.z - z)
+	var attitude := Vector3(-pitch, -heading, roll)
+	if not on_water and elevation < 0.25 and (_model or motion == "ski"):
+		var step := 0.27
+		var dx := (grid.height(world_x + step, absolute_z) - ground_y) / step
+		var dz := (grid.height(world_x, absolute_z + step) - ground_y) / step
+		var up := Vector3(-dx, 1.0, dz).normalized()
+		var forward := Basis.from_euler(attitude).z
+		var right := up.cross(forward).normalized()
+		basis = Basis(right, up, right.cross(up)).scaled(scale)
+	else:
+		rotation = attitude
+	if _model:
+		_articulate(t, stride)
+
+func _articulate(t: float, stride: float) -> void:
+	var step := (4.1 if motion == "desert_walk" else 7.6) * t + phase
+	for i in _pieces.size():
+		var part := _model.parts[i]
+		var node := _pieces[i]
+		match part.joint:
+			Wildlife.Joint.LEG:
+				var swing := part.sign_ * sin(step) * stride
+				var knee := maxf(0.0, part.sign_ * cos(step)) * stride
+				node.position.y = part.origin.y + knee * part.origin.y * 0.13 - 0.08 * part.origin.y * absf(swing)
+				node.rotation.x = swing * (0.21 if motion == "scuttle" else 0.36)
+			Wildlife.Joint.HEAD:
+				var nod := -0.96 * maxf(0.0, sin(t * 0.74 + phase)) if motion == "graze" else 0.10 * sin(step)
+				node.rotation = Vector3(nod, 0.14 * sin(t * 0.68 + phase), 0.0)
+			Wildlife.Joint.TAIL:
+				node.rotation.y = 0.24 * sin(t * 2.65 + phase)
+			Wildlife.Joint.WING:
+				if motion == "walk":
+					node.rotation = Vector3(0.0, -1.32 * part.sign_, 0.18 * part.sign_)
+				else:
+					var burst := 0.26 + 0.69 * smoothstep(0.10, 0.67, sin(t * 0.96 + phase))
+					var beat := 14.0 if motion == "dart" else (6.2 if motion == "soar" else 9.1)
+					node.rotation.z = part.sign_ * (0.12 + 0.64 * burst * sin(t * beat + phase))
+			Wildlife.Joint.CLAW:
+				node.rotation.x = 0.18 + 0.26 * sin(step * 0.51 + part.sign_)

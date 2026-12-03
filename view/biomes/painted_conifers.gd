@@ -27,6 +27,7 @@ static func make(biome: String, variant: int) -> ArrayMesh:
 		var high := lean * 0.47 + Vector3.UP * 0.61
 		_triangle(surface, a, b, high + b * 0.56, TRUNK, scale, 0.0)
 		_triangle(surface, a, high + b * 0.56, high + a * 0.56, TRUNK, scale, 0.0)
+	var sway := 0.15 if biome == "snow" else 0.18
 	for tier in 4:
 		var height := 0.22 + 0.164 * tier
 		var phase := rng.randf_range(0.0, TAU)
@@ -42,17 +43,19 @@ static func make(biome: String, variant: int) -> ArrayMesh:
 			rim.append(pivot + Vector3(cos(spin) * branch, rng.randf_range(-0.022, 0.043), sin(spin) * branch))
 		for i in SIDES:
 			var j := (i + 1) % SIDES
-			_triangle(surface, rim[i], rim[j], upper, foliage, scale, 0.44 if biome == "snow" else 0.03 * tier)
-			_triangle(surface, rim[j], rim[i], lower, foliage, scale, -0.21)
-	return surface.commit()
+			_triangle(surface, rim[i], rim[j], upper, foliage, scale, 0.44 if biome == "snow" else 0.03 * tier, sway)
+			_triangle(surface, rim[j], rim[i], lower, foliage, scale, -0.21, sway)
+	var mesh := surface.commit()
+	mesh.set_meta(&"wind_reach", sway)
+	return mesh
 
-static func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, palette: Array, scale: float, lift: float) -> void:
+static func _triangle(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, palette: Array, scale: float, lift: float, sway := 0.0) -> void:
 	var normal := (c - a).cross(b - a).normalized()
 	var tone := clampf(0.42 + 0.48 * normal.dot(LIGHT) + lift, 0.0, 1.0)
 	var dark: Color = palette[0]
 	var color := dark.lerp(palette[1], smoothstep(0.0, 0.64, tone)).lerp(palette[2], smoothstep(0.48, 1.0, tone))
 	surface.set_normal(normal)
 	surface.set_color(Color(color, 0.6))
-	surface.add_vertex(a * scale)
-	surface.add_vertex(b * scale)
-	surface.add_vertex(c * scale)
+	for point: Vector3 in [a, b, c]:
+		surface.set_uv(Vector2(sway * smoothstep(0.25, 1.0, point.y), 6.0) if sway > 0 else Vector2.ZERO)
+		surface.add_vertex(point * scale)
