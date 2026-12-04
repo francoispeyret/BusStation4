@@ -210,6 +210,36 @@ func _test_twilight_light(stage: Stage) -> void:
 		and moon_direction.dot(light.global_basis.z) > 0.99,
 		"Le clair de lune directionnel prend le relais au cœur de la nuit")
 
+func _test_sunset_glare(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	run.start(1591927987, false, 0.0, 0.0)
+	var daylight := stage.daylight
+	var rays := daylight.sunset_rays
+	var paint := rays.material_override as ShaderMaterial
+	for time: float in [Run.LIGHT_NOON_SECONDS, 180.0, 205.0, 238.0, 278.0]:
+		run.time = time
+		daylight.sample(run)
+		_check(not rays.visible and is_zero_approx(daylight.sky_paint.get_shader_parameter(&"sunset_glare")),
+			"L’éblouissement reste limité à la fin du coucher à %.0f s" % time)
+
+	run.time = 193.0
+	daylight.sample(run)
+	var sun_direction: Vector3 = daylight.sky_paint.get_shader_parameter(&"sun_direction")
+	var ray_direction: Vector3 = paint.get_shader_parameter(&"sun_direction")
+	_check(rays.visible and ray_direction.is_equal_approx(sun_direction)
+		and is_equal_approx(paint.get_shader_parameter(&"strength"), 1.0),
+		"Les rayons sont centrés sur le disque solaire à la fin du coucher")
+	_check(is_equal_approx(daylight.sun.shadow_opacity, 1.0) and daylight.sun.light_energy > 2.7
+		and is_equal_approx(daylight.sun.global_basis.z.y, sin(deg_to_rad(6.0)))
+		and daylight.environment.ambient_light_energy < 0.36,
+		"Le soleil bas projette des ombres longues et denses sur la route")
+	daylight.sample(run, true)
+	_check(not rays.visible and is_equal_approx(daylight.sky_paint.get_shader_parameter(&"sunset_glare"), 0.5),
+		"Les animations réduites atténuent l’éblouissement et coupent les rayons")
+	daylight.sample(run, false, true)
+	_check(not rays.visible and is_zero_approx(daylight.sky_paint.get_shader_parameter(&"sunset_glare")),
+		"Le garage ne déclenche pas l’éblouissement")
+
 func _test_sky_horizon(stage: Stage) -> void:
 	var run := Run.new(false, false)
 	run.start(27)
@@ -1331,6 +1361,7 @@ func _test() -> void:
 	_test_light_clock(stage)
 	_test_cloud_shadow_fades(stage)
 	_test_twilight_light(stage)
+	_test_sunset_glare(stage)
 	_test_sky_horizon(stage)
 	_test_sky_panoramas(stage)
 	_test_weather(stage, run)

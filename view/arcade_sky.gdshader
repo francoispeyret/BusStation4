@@ -18,6 +18,7 @@ uniform float cloud_time = 0.0;
 uniform bool show_clouds = true;
 uniform float twilight = 0.0;
 uniform vec4 twilight_color : source_color = vec4(1.0, 0.67, 0.45, 1.0);
+uniform float sunset_glare = 0.0;
 global uniform vec4 landscape_haze;
 global uniform vec2 landscape_haze_distances;
 
@@ -183,7 +184,12 @@ void sky() {
 	sunlight *= sky_light;
 	float moonlight = night * sky_light;
 	paint = mix(paint, vec3(1.0, 0.76, 0.48), sunlight * 0.46 * (1.0 - smoothstep(0.026, 0.23, solar_radius)));
-	paint = mix(paint, vec3(1.0, 0.95, 0.77), sunlight * (1.0 - smoothstep(0.024, 0.028, solar_radius)));
+	float sun_disk = 1.0 - smoothstep(0.024, 0.028, solar_radius);
+	paint = mix(paint, vec3(1.0, 0.95, 0.77), sunlight * sun_disk);
+	if (!AT_CUBEMAP_PASS && sunset_glare > 0.0) {
+		float aureole = 1.0 - smoothstep(0.013, 0.13, solar_radius);
+		paint += vec3(1.0, 0.79, 0.49) * sunset_glare * sky_light * (0.50 * sun_disk + 0.24 * aureole);
+	}
 	paint = mix(paint, vec3(0.57, 0.69, 0.91), moonlight * 0.22 * (1.0 - smoothstep(0.026, 0.16, moon_radius)));
 	vec2 lunar_offset = EYEDIR.xy - moon_direction.xy;
 	float crater = 1.0 - smoothstep(0.004, 0.008, distance(lunar_offset, vec2(-0.008, 0.007)));

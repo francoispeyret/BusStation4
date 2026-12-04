@@ -2,6 +2,7 @@ extends WorldEnvironment
 ## Le ciel, la météo et leurs animations suivent l'horloge de course.
 const Run := preload("res://arcade/run.gd")
 const CloudShadows := preload("res://view/cloud_shadows.gd")
+const SunsetRays := preload("res://view/sunset_rays.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
@@ -58,6 +59,7 @@ var sun := DirectionalLight3D.new()
 var sky_paint := ShaderMaterial.new()
 var water_paint: ShaderMaterial
 var cloud_shadows := CloudShadows.new()
+var sunset_rays := SunsetRays.new()
 var night := 0.0
 var storm := 0.0
 var snowstorm := 0.0
@@ -100,6 +102,7 @@ func _ready() -> void:
 	sun.light_specular = 0.0
 	add_child(sun)
 	add_child(cloud_shadows)
+	add_child(sunset_rays)
 
 func align_ground_horizon(camera: Camera3D) -> void:
 	_set_reflected_sky_parameter(&"ground_horizon", Terrain.ground_horizon(camera))
@@ -169,10 +172,13 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var clear_light := clear_sky * (1.0 - alien_shadow)
 	var low_sun := smoothstep(-0.055, 0.045, sun_direction.y) * (1.0 - smoothstep(0.13, 0.44, sun_direction.y))
 	var twilight := 0.0 if clear_night else low_sun * clear_light * lerpf(1.0, 0.72, night)
+	var last_sun := 0.0 if showroom or clear_night else clear_light * _late_sunset(phase)
 	var dawn := 1.0 - smoothstep(1.0, 2.40, phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, phase)
 	var twilight_color := Color("#ffad73").lerp(Color("#ffda9d"), dawn)
 	sky_paint.set_shader_parameter(&"twilight", twilight)
 	sky_paint.set_shader_parameter(&"twilight_color", twilight_color)
+	sky_paint.set_shader_parameter(&"sunset_glare", last_sun * (0.50 if reduced_motion else 1.0))
+	sunset_rays.sample(sun_direction, last_sun, reduced_motion)
 	if water_paint:
 		water_paint.set_shader_parameter(&"solar_glint", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, twilight))
 	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow)
@@ -201,7 +207,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
 	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
 	var fill_reduction := clear_light * lerpf(0.18, 0.12, night)
-	environment.ambient_light_energy = 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight
+	environment.ambient_light_energy = 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
 	air = air.lerp(twilight_color, 0.16 * twilight)
 	environment.fog_light_color = (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
@@ -218,14 +224,19 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	direct = direct.lerp(twilight_color, 0.75 * twilight)
 	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash).lerp(snow_cloud, 0.70 * snowstorm)
 	sun.light_energy = lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm) + 0.29 * flash
-	sun.light_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight
-	sun.shadow_opacity = 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
+	sun.light_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight + 1.65 * last_sun
+	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
+	sun.shadow_opacity = lerpf(shadow_opacity, 1.0, last_sun)
+	# Évite les stries d’auto-ombrage sur les facettes éclairées en lumière rasante.
+	sun.shadow_normal_bias = lerpf(2.0, 3.2, last_sun)
 	var light_height := lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night)
 	var light_azimuth := lerpf(sun_azimuth, moon_azimuth, night)
 	var cloud_direction := _direction(light_height, light_azimuth)
 	# Éclaire le relief de biais sans accélérer le déplacement des ombres de nuages.
 	var grazing_height := lerpf(light_height, maxf(3.5, sun_height), twilight)
-	var grazing_azimuth := lerpf(light_azimuth, sun_azimuth, twilight)
+	# Un angle légèrement relevé garde des ombres longues et assez de lumière sur la chaussée.
+	grazing_height = lerpf(grazing_height, maxf(6.0, sun_height), last_sun)
+	var grazing_azimuth := lerpf(light_azimuth, sun_azimuth, maxf(twilight, last_sun))
 	var direction := _direction(grazing_height, grazing_azimuth)
 	# L’azimut garde un axe horizontal stable même quand la lumière est verticale.
 	var right := _direction(0.0, grazing_azimuth - 90.0)
@@ -233,6 +244,9 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(cloud_direction.x, cloud_direction.y, cloud_direction.z, cloud_light))
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
 	cloud_shadows.set_strength(cloud_light * _cloud_shadow_fade(phase))
+
+static func _late_sunset(phase: float) -> float:
+	return smoothstep(2.61, 2.72, phase) * (1.0 - smoothstep(2.81, 2.92, phase))
 
 static func _cloud_shadow_fade(phase: float) -> float:
 	var seconds := phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES
