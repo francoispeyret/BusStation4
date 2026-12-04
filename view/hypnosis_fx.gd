@@ -6,7 +6,6 @@ const ARC_LENGTH := TAU * 0.41
 const ARC_STEPS := 32
 const TUBE_SIDES := 8
 const STAR_SIZES := [0.30, 0.25, 0.33, 0.22, 0.28]
-const ARC_EDGE := Color("#9f91e6")
 
 var _arcs: Array[Node3D] = []
 var _stars: Array[MeshInstance3D] = []
@@ -19,14 +18,25 @@ func _ready() -> void:
 	hide()
 	add_child(_orbit)
 	var ink := StandardMaterial3D.new()
-	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# Le mode éclairé permet à GL Compatibility d’afficher l’émission du matériau.
+	ink.albedo_color = Color.BLACK
 	ink.cull_mode = BaseMaterial3D.CULL_DISABLED
-	ink.vertex_color_use_as_albedo = true
-	var halo := StandardMaterial3D.new()
-	halo.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	halo.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# Dessiner l’effet après la projection des ombres des nuages sur le décor.
+	ink.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ink.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_ALWAYS
+	ink.disable_ambient_light = true
+	ink.disable_fog = true
+	ink.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	ink.emission_enabled = true
+	ink.emission = Color.WHITE
+	ink.emission_energy_multiplier = 1.25
+	var halo := ink.duplicate() as StandardMaterial3D
+	halo.cull_mode = BaseMaterial3D.CULL_BACK
+	halo.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_OPAQUE_ONLY
 	halo.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	halo.albedo_color = Color(0.65, 0.52, 1.0, 0.23)
+	halo.albedo_color = Color(0.0, 0.0, 0.0, 0.23)
+	halo.emission = Color("#ddd2ff")
+	halo.emission_energy_multiplier = 0.80
 	var arc_mesh := _arc_mesh(0.044)
 	var halo_mesh := _arc_mesh(0.09)
 	for i in 2:
@@ -36,7 +46,6 @@ func _ready() -> void:
 		_add_piece(arc, arc_mesh, ink)
 		_add_piece(arc, halo_mesh, halo)
 	var star_ink := ink.duplicate() as StandardMaterial3D
-	star_ink.vertex_color_use_as_albedo = false
 	star_ink.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	star_ink.billboard_keep_scale = true
 	var star_mesh := _star_mesh()
@@ -44,12 +53,17 @@ func _ready() -> void:
 		var star := _add_piece(_orbit, star_mesh, star_ink)
 		star.scale = Vector3.ONE * size
 		_stars.append(star)
-	_light.position = Vector3(0, -0.37, 0.12)
-	_light.light_color = Color("#eee0ff")
+	_light.position = Vector3(0.0, -0.05, 0.58)
+	_light.light_color = Color.WHITE
 	_light.light_energy = 0.0
-	_light.omni_range = 2.45
-	_light.omni_attenuation = 1.65
+	_light.light_specular = 0.35
+	_light.omni_range = 3.0
+	_light.omni_attenuation = 0.95
 	add_child(_light)
+
+
+func set_light_mask(mask: int) -> void:
+	_light.light_cull_mask = mask
 
 
 func set_active(active: bool, time: float, reduced_motion := false) -> void:
@@ -81,7 +95,7 @@ func set_active(active: bool, time: float, reduced_motion := false) -> void:
 		star.position = Vector3(cos(angle) * radius, lift + (0.035 if reduced_motion else 0.20) * bob,
 			sin(angle) * radius)
 		star.scale = Vector3.ONE * (float(STAR_SIZES[i]) * twinkle)
-	_light.light_energy = 0.72 + 0.21 * pulse + 0.44 * (1.0 - appear)
+	_light.light_energy = 1.65 + 0.24 * pulse + 0.63 * (1.0 - appear)
 
 
 static func _add_piece(parent: Node3D, mesh: Mesh, paint: Material) -> MeshInstance3D:
@@ -103,9 +117,9 @@ static func _arc_mesh(width: float) -> ArrayMesh:
 		var taper := lerpf(0.08, 1.0, pow(sin(PI * fraction), 0.44))
 		for j in TUBE_SIDES:
 			var side := TAU * float(j) / TUBE_SIDES
-			surface.set_color(ARC_EDGE.lerp(Color.WHITE, absf(sin(side))))
-			surface.add_vertex(radial * (ORBIT_RADIUS + cos(side) * width * taper)
-				+ Vector3.UP * sin(side) * width * taper)
+			var normal := radial * cos(side) + Vector3.UP * sin(side)
+			surface.set_normal(normal)
+			surface.add_vertex(radial * ORBIT_RADIUS + normal * width * taper)
 	for i in ARC_STEPS:
 		for j in TUBE_SIDES:
 			var start := i * TUBE_SIDES + j
@@ -118,6 +132,7 @@ static func _arc_mesh(width: float) -> ArrayMesh:
 static func _star_mesh() -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_normal(Vector3.BACK)
 	surface.add_vertex(Vector3.ZERO)
 	for i in 10:
 		var angle := PI / 2.0 + float(i) * TAU / 10.0

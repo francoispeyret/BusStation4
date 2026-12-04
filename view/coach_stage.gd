@@ -15,6 +15,7 @@ const GARAGE_SILHOUETTE := preload("res://view/garage_silhouette.gdshader")
 const UNLOCK_SECONDS := 1.50
 const UNLOCK_REDUCED_SECONDS := 0.65
 const UNLOCK_COLOR_START := 0.54
+const HYPNOSIS_LIGHT_LAYER := 3
 
 var camera: Camera3D
 var coach := Node3D.new()
@@ -121,7 +122,10 @@ func _mount(id: String) -> void:
 			break
 	coach_id = model.id
 	_displayed_locked = _requested_locked
-	_part(coach_id, coach)
+	# Chaque lumière vise la caisse de son bus, y compris quand les deux bus se croisent.
+	var body_layer := HYPNOSIS_LIGHT_LAYER + int(partner_view)
+	_part(coach_id, coach).set_layer_mask_value(body_layer, true)
+	_hypnosis_fx.set_light_mask(1 << (body_layer - 1))
 	_hypnosis_fx.position = Vector3(0, model.height + 0.78, -float(model.headlamp[2]) + 0.72)
 	if model.has("trailer"):
 		_hinge = Node3D.new()
