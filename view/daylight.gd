@@ -97,8 +97,8 @@ func _ready() -> void:
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_depth_curve = 0.34
 	sun.directional_shadow_max_distance = 115
-	# Recouvrir les cascades pour continuer à projeter les ombres longues à leur raccord.
-	sun.directional_shadow_blend_splits = true
+	# Une carte continue garde la même projection sur toute la chaussée quand le soleil est bas.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.32
 	sun.light_specular = 0.0

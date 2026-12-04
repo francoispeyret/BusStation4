@@ -108,37 +108,42 @@ func _check_directional_shadow_continuity() -> void:
 	root.add_child(viewport)
 	var camera := Camera3D.new()
 	viewport.add_child(camera)
-	camera.position = Vector3(0, 3.5, 0)
-	camera.look_at(Vector3(0, 0, -18.0))
-	camera.fov = 55.0
+	camera.position = Vector3(0, 12.9, 0)
+	camera.look_at(Vector3(0, 0, -23.6))
+	camera.fov = 65.7
+	camera.near = 0.25
+	camera.far = 1200.0
 	var daylight := Daylight.new()
 	viewport.add_child(daylight)
 	daylight.environment.ambient_light_color = Color.WHITE
 	daylight.environment.ambient_light_energy = 0.25
 	daylight.environment.fog_enabled = false
 	var sun := daylight.sun
-	var direction := Vector3(0.0, sin(deg_to_rad(6.0)), -cos(deg_to_rad(6.0)))
+	var elevation := deg_to_rad(3.5)
+	var direction := Vector3(0.0, sin(elevation), -cos(elevation))
 	sun.basis = Basis(Vector3.RIGHT, direction.cross(Vector3.RIGHT), direction)
 	sun.light_energy = 4.0
-	sun.shadow_opacity = 1.0
-	sun.shadow_normal_bias = 3.2
+	sun.shadow_opacity = 0.85
 	var ground := _box(viewport, Vector3(130.0, 0.04, 130.0), Color.WHITE)
-	ground.position = Vector3(0.0, -0.02, -50.0)
+	ground.position = Vector3(0.0, -0.02, -59.0)
 	(ground.material_override as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	_box(viewport, Vector3(0.80, 6.0, 0.31), Color.WHITE).position = Vector3(0.0, 3.0, -38.0)
+	_box(viewport, Vector3(0.60, 6.0, 0.31), Color.WHITE).position = Vector3(0.0, 3.0, -55.0)
 	var picture := await _capture(viewport)
-	# Suivre l’ombre de part et d’autre du raccord situé à environ 23 m de la caméra.
-	var contrasts := PackedFloat32Array()
-	for step in range(160, 209):
-		var z := -step / 8.0
+	# Suivre le même poteau au premier plan et à mi-distance, sous la lumière rasante.
+	var previous_contrast := 0.0
+	var weakest_contrast := 1.0
+	var largest_step := 0.0
+	for i in 137:
+		var z := -16.0 - 0.25 * i
 		var shaded := Vector2i(camera.unproject_position(Vector3(0.0, 0.0, z)).round())
 		var lit := Vector2i(camera.unproject_position(Vector3(1.5, 0.0, z)).round())
-		contrasts.append(picture.get_pixelv(lit).r - picture.get_pixelv(shaded).r)
-	var largest_step := 0.0
-	for i in range(1, contrasts.size()):
-		largest_step = maxf(largest_step, absf(contrasts[i] - contrasts[i - 1]))
-	_check(contrasts[0] > 0.12 and contrasts[-1] > 0.08, "L’ombre du poteau reste visible après le raccord")
-	_check(largest_step < 0.10, "L’ombre ne doit pas sauter au raccord entre cascades (écart %.2f)" % largest_step)
+		var contrast := picture.get_pixelv(lit).r - picture.get_pixelv(shaded).r
+		weakest_contrast = minf(weakest_contrast, contrast)
+		if i > 0:
+			largest_step = maxf(largest_step, absf(contrast - previous_contrast))
+		previous_contrast = contrast
+	_check(weakest_contrast > 0.08, "L’ombre rasante du poteau doit rester visible jusqu’à 50 m (contraste %.2f)" % weakest_contrast)
+	_check(largest_step < 0.06, "L’intensité de l’ombre ne doit pas changer brutalement sur le sol (écart %.2f)" % largest_step)
 	viewport.free()
 
 func _check_trunk_edge() -> void:
