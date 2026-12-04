@@ -215,6 +215,23 @@ func _test_coop_crossings() -> void:
 		and first.score - floori(first.distance) == 110 and second.score - floori(second.distance) == 220,
 		"Les deux bus utilisent le même tremplin et seul le ressort chargé est consommé")
 
+	for width in [2, 5]:
+		race = _quiet_coop()
+		first = race.players[0]
+		second = race.players[1]
+		first.lane_x = -2.0
+		second.lane_x = 2.0
+		second.depth_offset = 0.9
+		second.road_z = second._road_z_at_course(first.course_z())
+		var ramp := _place(first, "ramp", 3.0, -1.5 if width == 2 else 0.0)
+		ramp.lane_count = width
+		for tick in 20:
+			race.step(FRAME, NEUTRAL)
+		_check(first.jump_height > 0.0 and (second.jump_height > 0.0) == (width == 5)
+			and first.score - floori(first.distance) == 110
+			and second.score - floori(second.distance) == (110 if width == 5 else 0),
+			"Le tremplin de %d voies déclenche un seul saut pour chaque bus sur une voie couverte" % width)
+
 	for covered in [1, 5]:
 		for fast in [false, true]:
 			race = _quiet_coop()

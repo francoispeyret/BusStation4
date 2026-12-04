@@ -4,6 +4,7 @@ const Run := preload("res://arcade/run.gd")
 const Audio := preload("res://audio/arcade_audio.gd")
 const Scene := preload("res://arcade.tscn")
 const Models := preload("res://view/road_item_models.gd")
+const RoadView := preload("res://view/road_view.gd")
 const FRAME := 1.0 / 60.0
 
 var _run := Run.new()
@@ -104,6 +105,52 @@ func _test_rare_hazard_generation() -> void:
 					"Les obstacles rares occupent une voie et laissent le départ et les quais libres")
 	for kind: String in counts:
 		_check(counts[kind] > 0 and counts[kind] * 10 < common, "L’apparition de %s reste rare" % kind)
+
+
+func _test_ramp_generation() -> void:
+	for wide_road in [false, true]:
+		var sampled := Run.new(true, false, wide_road)
+		var counts := {1: 0, 2: 0, 3: 0, 5: 0}
+		var total := 0
+		for seed_value in range(1, 25):
+			sampled.start(seed_value)
+			sampled._fill_road(10000.0)
+			for object in sampled.objects:
+				if object.type != "ramp":
+					continue
+				var width := int(object.get("lane_count", 1))
+				total += 1
+				counts[width] += 1
+				if width > 1:
+					var first: float = object.lane - (width - 1) * 0.5
+					_check(first == roundf(first) and int(first) in sampled.lanes
+						and int(first) + width - 1 in sampled.lanes,
+						"Chaque tremplin large suit des voies contiguës sur la chaussée")
+		var expected := {1: 0.65, 2: 0.20, 3: 0.10, 5: 0.05} if wide_road else {1: 0.65, 2: 0.20, 3: 0.15}
+		for width: int in expected:
+			var rate := float(counts[width]) / total
+			_check(absf(rate - float(expected[width])) < 0.025,
+				"La fréquence des tremplins de %d voies sur %d est de %.1f %%" % [width, sampled.lanes.size(), rate * 100.0])
+
+
+func _test_ramp_view() -> void:
+	var road := RoadView.new()
+	root.add_child(road)
+	var run := Run.new(true, false, true)
+	for width in [2, 3, 5]:
+		run.start(41, false, -2.0)
+		run.road_z = 100.0
+		var center: float = -2.0 + (width - 1) * 0.5
+		var ramp := {"id": 1, "type": "ramp", "lane": center, "z": 2.0, "passed": false, "lane_count": width}
+		run.objects.assign([ramp])
+		road.render_run(run)
+		var prop: MeshInstance3D = road._visible_props.get(ramp.id)
+		_check(prop != null and is_equal_approx(prop.mesh.get_aabb().size.x * prop.scale.x, width * Run.LANE_WIDTH)
+			and is_equal_approx(prop.position.x, Run.road_x(run.road_z + ramp.z) + center * Run.LANE_WIDTH),
+			"Le maillage du tremplin de %d voies couvre les voies prévues" % width)
+		_check(road._stage.coach.rotation.x > 0.1,
+			"Le bus s’incline sur le bord du tremplin de %d voies avant de décoller" % width)
+	road.free()
 
 
 func _reset() -> void:
@@ -601,6 +648,8 @@ func _test() -> void:
 	_run.event_happened.connect(func(kind: String, points: int): _events.append([kind, points]))
 	_test_course()
 	_test_rare_hazard_generation()
+	_test_ramp_generation()
+	_test_ramp_view()
 	_test_pickups()
 	_test_radar()
 	_test_rockfall()

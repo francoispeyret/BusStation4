@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Road := preload("res://arcade/road.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
 const PROPS := preload("res://view/arcade_props.res")
 const ROAD_ITEMS := preload("res://view/road_item_models.gd")
@@ -39,6 +40,9 @@ func make_prop(kind: String, with_ground_shadow := false, object: Dictionary = {
 	node.mesh = model(kind, object)
 	if kind == "ramp":
 		node.mesh = PaintedMesh.course(node.mesh, true)
+		var lane_count := int(object.get("lane_count", 1))
+		if lane_count > 1:
+			node.scale.x = lane_count * Road.LANE_WIDTH / node.mesh.get_aabb().size.x
 	elif kind not in FLUIDS_AND_EFFECTS:
 		node.mesh = PaintedMesh.standard(node.mesh)
 	if with_ground_shadow and (kind in ["cone", "barrier", "ramp", "repair", "boost", "rocket"] or kind in ROAD_ITEMS.KINDS):
