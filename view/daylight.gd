@@ -2,12 +2,18 @@ extends WorldEnvironment
 ## Le ciel, la météo et leurs animations suivent l'horloge de course.
 const Run := preload("res://arcade/run.gd")
 const CloudShadows := preload("res://view/cloud_shadows.gd")
+const SunsetRays := preload("res://view/sunset_rays.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
 const CLEAR_NIGHT_PHASE := 3.42
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
-const SKY_FADE_SECONDS := 3.0
+const SUN_BASE_HEIGHT := 18.0
+const SUN_ARC_HEIGHT := 25.0
+const SUN_HORIZON_ANGLE := acos(-SUN_BASE_HEIGHT / SUN_ARC_HEIGHT)
+const SUN_HORIZON_EASING_ANGLE := 0.55
+# Demi-durée du fondu, selon le panorama qui arrive.
+const SKY_FADE_HALF_SECONDS := [14.0, 8.0, 8.0, 14.0]
 # Les quatre premières entrées suivent Run.LIGHT_PERIOD_STARTS.
 enum SkyProfile { MORNING, DAY, EVENING, NIGHT, STORM, SNOWSTORM }
 const SKY_PANORAMAS := [
@@ -34,7 +40,10 @@ const ATMOSPHERES: Dictionary[String, Array] = {
 	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73, 0.34],
 }
 
-const KEY_TIMES := [0.0, 1.30, 2.40, 2.82, 3.0, 3.20, 3.66, 3.83]
+const FULL_NIGHT_START_PHASE := 3.20
+const FULL_NIGHT_END_PHASE := 3.66
+const MOON_SHADOW_FADE_PHASE := 0.12
+const KEY_TIMES := [0.0, 1.30, 2.40, 2.82, 3.0, FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, 3.83]
 # Horizon, zénith, lumière ambiante, lumière directe et intensité nocturne.
 const PALETTES := [
 	[Color("#f5b38a"), Color("#2c8ca4"), Color("#b6b8dc"), Color("#ffd29c"), 0.0],
@@ -50,6 +59,7 @@ var sun := DirectionalLight3D.new()
 var sky_paint := ShaderMaterial.new()
 var water_paint: ShaderMaterial
 var cloud_shadows := CloudShadows.new()
+var sunset_rays := SunsetRays.new()
 var night := 0.0
 var storm := 0.0
 var snowstorm := 0.0
@@ -92,6 +102,7 @@ func _ready() -> void:
 	sun.light_specular = 0.0
 	add_child(sun)
 	add_child(cloud_shadows)
+	add_child(sunset_rays)
 
 func align_ground_horizon(camera: Camera3D) -> void:
 	_set_reflected_sky_parameter(&"ground_horizon", Terrain.ground_horizon(camera))
@@ -128,10 +139,14 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var natural_night := lerpf(a[4], b[4], t)
 	night = lerpf(natural_night, 1.0, 0.78 * alien_shadow)
 	var orbit := TAU * phase / Run.LIGHT_PHASES
-	var sun_arc := cos(orbit - TAU * Run.LIGHT_NOON_PHASE / Run.LIGHT_PHASES)
+	var sun_orbit := _ease_sun_orbit(orbit)
+	var sun_arc := cos(sun_orbit - TAU * Run.LIGHT_NOON_PHASE / Run.LIGHT_PHASES)
 	# Rehausse l’arc jusqu’à 90° à midi tout en gardant les hauteurs à l’aube et au crépuscule.
-	var sun_height := 18.0 + 25.0 * sun_arc + 47.0 * pow(maxf(0.0, sun_arc), 4.0)
-	var sun_azimuth := 16.0 + 38.0 * cos(orbit - TAU * 0.16 / Run.LIGHT_PHASES)
+	var sun_height := SUN_BASE_HEIGHT + SUN_ARC_HEIGHT * sun_arc + 47.0 * pow(maxf(0.0, sun_arc), 4.0)
+	# Prolonge la descente sous le niveau du sol pour franchir aussi l’horizon courbe vu en hauteur.
+	var below_ground := maxf(0.0, -sun_height)
+	sun_height -= 0.085 * below_ground * below_ground * below_ground
+	var sun_azimuth := 16.0 + 38.0 * cos(sun_orbit - TAU * 0.16 / Run.LIGHT_PHASES)
 	var lunar_orbit := orbit - TAU * 3.40 / Run.LIGHT_PHASES
 	var moon_height := 19.0 if clear_night else 14.0 + 15.0 * cos(lunar_orbit)
 	var moon_azimuth := -15.0 if clear_night else -14.0 + 25.0 * sin(lunar_orbit)
@@ -157,6 +172,21 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var sun_gain := lerpf(previous[Atmosphere.SUN_GAIN], following[Atmosphere.SUN_GAIN], transition)
 	var daylight := (1.0 - night) * (1.0 - alien_shadow)
 	var clear_sky := (1.0 - smoothstep(0.16, 0.72, storm)) * (1.0 - snowstorm)
+	var clear_light := clear_sky * (1.0 - alien_shadow)
+	var low_sun := smoothstep(-0.055, 0.045, sun_direction.y) * (1.0 - smoothstep(0.13, 0.44, sun_direction.y))
+	var twilight := 0.0 if clear_night else low_sun * clear_light * lerpf(1.0, 0.72, night)
+	var sunset := 0.0 if showroom or clear_night else clear_light * smoothstep(2.61, 2.72, phase)
+	var last_sun := sunset * (1.0 - smoothstep(2.81, 2.92, phase))
+	# Garder le disque lumineux pendant qu’il passe derrière la géométrie, même si la nuit commence.
+	var setting_sun := sunset * (1.0 - smoothstep(3.13, 3.24, phase))
+	var dawn := 1.0 - smoothstep(1.0, 2.40, phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, phase)
+	var twilight_color := Color("#ffad73").lerp(Color("#ffda9d"), dawn)
+	sky_paint.set_shader_parameter(&"twilight", twilight)
+	sky_paint.set_shader_parameter(&"twilight_color", twilight_color)
+	sky_paint.set_shader_parameter(&"setting_sun", setting_sun)
+	sunset_rays.sample(sun_direction, setting_sun, reduced_motion)
+	if water_paint:
+		water_paint.set_shader_parameter(&"solar_glint", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, twilight))
 	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow)
 	var sunbreak := daylight * smoothstep(0.06, 0.22, sun_direction.y) * clear_sky
 	var moonbreak := 0.0 if clear_night else natural_night * (1.0 - alien_shadow) * clear_sky
@@ -182,8 +212,10 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	fill = fill.lerp(Color("#6576a2"), 0.32 * moonbreak)
 	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
 	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
-	environment.ambient_light_energy = 0.68 - 0.15 * sunbreak - 0.08 * moonbreak
+	var fill_reduction := clear_light * lerpf(0.18, 0.12, night)
+	environment.ambient_light_energy = 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
+	air = air.lerp(twilight_color, 0.16 * twilight)
 	environment.fog_light_color = (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
 	environment.fog_density = lerpf(atmosphere.a, 0.68, snowstorm)
 	var haze := _clear_haze.lerp(SNOWSTORM_HAZE, snowstorm)
@@ -195,19 +227,41 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
 	direct = direct.lerp(Color("#ffd09a"), 0.63 * sunbreak)
 	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)
+	direct = direct.lerp(twilight_color, 0.75 * twilight)
 	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash).lerp(snow_cloud, 0.70 * snowstorm)
 	sun.light_energy = lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm) + 0.29 * flash
-	sun.light_energy += sun_gain * sunbreak + 0.45 * moonbreak
-	sun.shadow_opacity = 0.32 + 0.27 * sunbreak + 0.17 * moonbreak
+	sun.light_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight + 1.65 * last_sun
+	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
+	sun.shadow_opacity = lerpf(shadow_opacity, 1.0, last_sun)
+	# Évite les stries d’auto-ombrage sur les facettes éclairées en lumière rasante.
+	sun.shadow_normal_bias = lerpf(2.0, 3.2, last_sun)
 	var light_height := lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night)
 	var light_azimuth := lerpf(sun_azimuth, moon_azimuth, night)
-	var direction := _direction(light_height, light_azimuth)
+	var cloud_direction := _direction(light_height, light_azimuth)
+	# Éclaire le relief de biais sans accélérer le déplacement des ombres de nuages.
+	var grazing_height := lerpf(light_height, maxf(3.5, sun_height), twilight)
+	# Un angle légèrement relevé garde des ombres longues et assez de lumière sur la chaussée.
+	grazing_height = lerpf(grazing_height, maxf(6.0, sun_height), last_sun)
+	var grazing_azimuth := lerpf(light_azimuth, sun_azimuth, maxf(twilight, last_sun))
+	var direction := _direction(grazing_height, grazing_azimuth)
 	# L’azimut garde un axe horizontal stable même quand la lumière est verticale.
-	var right := _direction(0.0, light_azimuth - 90.0)
+	var right := _direction(0.0, grazing_azimuth - 90.0)
 	sun.global_basis = Basis(right, direction.cross(right), direction)
-	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(direction.x, direction.y, direction.z, cloud_light))
+	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(cloud_direction.x, cloud_direction.y, cloud_direction.z, cloud_light))
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
-	cloud_shadows.visible = cloud_light > 0.001
+	cloud_shadows.set_strength(cloud_light * _cloud_shadow_fade(phase))
+
+static func _cloud_shadow_fade(phase: float) -> float:
+	var seconds := phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES
+	var morning_end: float = Run.LIGHT_PERIOD_STARTS[1]
+	var evening_start: float = Run.LIGHT_PERIOD_STARTS[2]
+	var evening_middle := lerpf(evening_start, Run.LIGHT_PERIOD_STARTS[3], 0.5)
+	var solar := smoothstep(morning_end * 0.5, morning_end, seconds)
+	solar *= 1.0 - smoothstep(evening_start, evening_middle, seconds)
+	# Attendre que la direction de la lumière soit passée du soleil à la lune.
+	var lunar := smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_START_PHASE + MOON_SHADOW_FADE_PHASE, phase)
+	lunar *= 1.0 - smoothstep(FULL_NIGHT_END_PHASE - MOON_SHADOW_FADE_PHASE, FULL_NIGHT_END_PHASE, phase)
+	return solar + lunar
 
 func _set_reflected_sky_parameter(parameter: StringName, value: Variant) -> void:
 	sky_paint.set_shader_parameter(parameter, value)
@@ -238,15 +292,24 @@ func _bind_period_panoramas(phase: float) -> float:
 	var start: float = Run.LIGHT_PERIOD_STARTS[entry]
 	var following := (entry + 1) % count
 	var end: float = Run.LIGHT_CYCLE_SECONDS if following == 0 else Run.LIGHT_PERIOD_STARTS[following]
-	if seconds < start + SKY_FADE_SECONDS and (entry != 0 or _cycle > 0):
+	var fade_in: float = SKY_FADE_HALF_SECONDS[entry]
+	var fade_out: float = SKY_FADE_HALF_SECONDS[following]
+	if seconds < start + fade_in and (entry != 0 or _cycle > 0):
 		_bind_panorama(0, posmod(entry - 1, count), _cycle - int(entry == 0))
 		_bind_panorama(1, entry, _cycle)
-		return smoothstep(start - SKY_FADE_SECONDS, start + SKY_FADE_SECONDS, seconds)
+		return smoothstep(start - fade_in, start + fade_in, seconds)
 	_bind_panorama(0, entry, _cycle)
-	if seconds > end - SKY_FADE_SECONDS:
+	if seconds > end - fade_out:
 		_bind_panorama(1, following, _cycle + int(following == 0))
-		return smoothstep(end - SKY_FADE_SECONDS, end + SKY_FADE_SECONDS, seconds)
+		return smoothstep(end - fade_out, end + fade_out, seconds)
 	return 0.0
+
+static func _ease_sun_orbit(orbit: float) -> float:
+	var from_noon := wrapf(orbit - TAU * Run.LIGHT_NOON_PHASE / Run.LIGHT_PHASES, -PI, PI)
+	var from_horizon := absf(from_noon) - SUN_HORIZON_ANGLE
+	# Divise la vitesse par deux à l’horizon et la raccorde à la trajectoire de part et d’autre.
+	var easing := 1.0 - smoothstep(0.0, SUN_HORIZON_EASING_ANGLE, absf(from_horizon))
+	return orbit - 0.5 * signf(from_noon) * from_horizon * easing
 
 func _bind_panorama(layer: int, profile: int, cycle: int) -> void:
 	var key := Vector2i(profile, cycle)

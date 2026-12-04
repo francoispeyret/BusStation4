@@ -1,4 +1,4 @@
-// Direction du soleil ou de la lune et intensité de la projection.
+// Direction du soleil ou de la lune et intensité de l’éclairage des nuages.
 global uniform vec4 cloud_light_source;
 // Dérive en mètres, couverture moyenne et part de clarté lunaire.
 global uniform vec4 cloud_light_weather;

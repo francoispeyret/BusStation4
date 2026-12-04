@@ -18,7 +18,7 @@ func _initialize() -> void:
 	_check(is_equal_approx(bench.run.distance, 3300) and is_equal_approx(bench.run.rocket_remaining, 400), "Allumage à 300 m")
 	bench.sample(71)
 	_check(is_equal_approx(bench.run.speed, 300) and bench.run.period == "Nuit", "Ville de nuit à pleine vitesse")
-	_check(is_equal_approx(bench.run.time, 71.0) and bench.run.lighting_time() >= 180.0,
+	_check(is_equal_approx(bench.run.time, 71.0) and bench.run.lighting_time() >= Bench.Run.LIGHT_PERIOD_STARTS[3],
 		"L’éclairage nocturne du benchmark a sa propre horloge, distincte des effets de course")
 	bench.sample(73.7)
 	_check(is_equal_approx(bench.run.distance, 3700) and is_equal_approx(bench.run.rocket_grace, 2.0), "Extinction à 700 m")

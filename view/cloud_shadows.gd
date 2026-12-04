@@ -17,3 +17,7 @@ func _init() -> void:
 	paint.render_priority = -100
 	material_override = paint
 	hide()
+
+func set_strength(strength: float) -> void:
+	(material_override as ShaderMaterial).set_shader_parameter(&"shadow_strength", strength)
+	visible = strength > 0.001

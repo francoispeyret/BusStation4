@@ -104,13 +104,13 @@ func _test_light_clock(stage: Stage) -> void:
 			and sun_direction.is_equal_approx(Vector3.UP) and daylight.sun.global_basis.z.is_equal_approx(Vector3.UP),
 			"Le disque solaire et la lumière sont au zénith au départ, avec ou sans cinématique.")
 	run.start(27, false, 0.0, 0.0)
-	for sample: Array in [[0.0, "Matin"], [47.99, "Matin"], [48.01, "Journée"], [149.99, "Journée"],
-			[150.01, "Fin de journée"], [179.99, "Fin de journée"], [180.01, "Nuit"], [239.99, "Nuit"], [240.01, "Matin"]]:
+	for sample: Array in [[0.0, "Matin"], [55.99, "Matin"], [56.01, "Journée"], [174.99, "Journée"],
+			[175.01, "Fin de journée"], [209.99, "Fin de journée"], [210.01, "Nuit"], [279.99, "Nuit"], [280.01, "Matin"]]:
 		run.time = sample[0]
 		_check(run.period == sample[1] and is_equal_approx(run.lighting_phase(),
 			fposmod(run.time, Run.LIGHT_CYCLE_SECONDS) * Run.LIGHT_PHASES / Run.LIGHT_CYCLE_SECONDS),
-			"L’horloge progresse linéairement, avec 180 secondes de jour et 60 de nuit, à %.2f s" % run.time)
-	run.time = 179.99
+			"L’horloge progresse linéairement, avec 210 secondes de jour et 70 de nuit, à %.2f s" % run.time)
+	run.time = Run.LIGHT_PERIOD_STARTS[3] - 0.01
 	run.target_speed = 0.0
 	run.speed = 0.0
 	var start_z := run.road_z
@@ -118,7 +118,25 @@ func _test_light_clock(stage: Stage) -> void:
 	_check(is_equal_approx(run.road_z, start_z) and run.lap == 1 and run.period == "Nuit",
 		"La nuit tombe même lorsque le bus reste arrêté")
 
-	run.time = 204.0
+	for crossing_phase: float in [2.78, 3.76]:
+		var crossing := crossing_phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES
+		var angular_steps: Array[float] = []
+		for offset: float in [-12.0, 0.0, 12.0]:
+			run.time = crossing + offset - 0.5
+			daylight.sample(run)
+			var before: Vector3 = daylight.sky_paint.get_shader_parameter("sun_direction")
+			run.time += 1.0
+			daylight.sample(run)
+			var after: Vector3 = daylight.sky_paint.get_shader_parameter("sun_direction")
+			angular_steps.append(before.angle_to(after))
+			var rises := crossing_phase > 3.0
+			_check((after.y > before.y) == rises, "Le soleil poursuit son mouvement à %.1f s" % run.time)
+			if offset == 0.0:
+				_check(before.y * after.y < 0.0, "Le soleil franchit l’horizon à %.1f s" % crossing)
+		_check(angular_steps[1] < 0.7 * minf(angular_steps[0], angular_steps[2]),
+			"Le mouvement du soleil ralentit près de l’horizon à %.1f s" % crossing)
+
+	run.time = 0.85 * Run.LIGHT_CYCLE_SECONDS
 	daylight.sample(run)
 	var moon_direction: Vector3 = daylight.sky_paint.get_shader_parameter("moon_direction")
 	_check(daylight.night > 0.95 and daylight.storm == 0.0 and daylight.cloud_shadows.visible
@@ -133,6 +151,7 @@ func _test_light_clock(stage: Stage) -> void:
 	var direction := daylight.sun.basis.z
 	var intensity := daylight.sun.light_energy
 	var night := daylight.night
+	var cloud_time: float = daylight.sky_paint.get_shader_parameter("cloud_time")
 	run.time = Run.LIGHT_CYCLE_SECONDS
 	daylight.sample(run)
 	_check(run.lighting_cycle() == 1 and is_zero_approx(run.lighting_phase())
@@ -140,6 +159,93 @@ func _test_light_clock(stage: Stage) -> void:
 		and direction.distance_to(daylight.sun.basis.z) < 0.0001
 		and is_equal_approx(intensity, daylight.sun.light_energy) and is_equal_approx(night, daylight.night),
 		"Le cycle se raccorde sans saut lumineux à l’aube suivante")
+	_check(is_equal_approx(daylight.sky_paint.get_shader_parameter("cloud_time") - cloud_time, 0.0001),
+		"Le vent continue à l’aube suivante")
+
+func _test_cloud_shadow_fades(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	run.start(1591927987, false, 0.0, 0.0)
+	var daylight := stage.daylight
+	var paint := daylight.cloud_shadows.material_override as ShaderMaterial
+	var samples := [[0.0, 0.0], [28.0, 0.0], [42.0, 0.5], [56.0, 1.0],
+		[192.5, 0.0], [210.0, 0.0], [224.0, 0.0], [228.2, 0.44],
+		[238.0, 0.88], [252.0, 0.44], [256.2, 0.0], [279.99, 0.0], [280.0, 0.0], [308.0, 0.0]]
+	for sample: Array in samples:
+		run.time = sample[0]
+		daylight.sample(run)
+		var strength: float = paint.get_shader_parameter(&"shadow_strength")
+		_check(is_equal_approx(strength, sample[1]) and daylight.cloud_shadows.visible == (sample[1] > 0.0),
+			"La projection des ombres suit le fondu à %.2f s" % run.time)
+		_check(daylight.sky_paint.get_shader_parameter("show_clouds")
+			and daylight.sky_paint.get_shader_parameter("cloud_time") == run.time,
+			"Les nuages continuent dans le ciel pendant le fondu des ombres à %.2f s" % run.time)
+
+func _test_twilight_light(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	run.start(1591927987, false, 0.0, 0.0)
+	var daylight := stage.daylight
+	var light := daylight.sun
+	for time: float in [186.0, 278.0]:
+		run.time = time
+		daylight.sample(run)
+		_check(daylight.sky_paint.get_shader_parameter(&"twilight") > 0.8,
+			"Le halo accompagne le soleil bas à %.0f s" % time)
+		_check(light.global_basis.z.y > 0.0 and light.global_basis.z.y < 0.22
+			and light.light_energy > 1.25 and light.shadow_opacity > 0.6
+			and light.light_color.r > light.light_color.b + 0.18
+			and daylight.environment.ambient_light_energy < 0.5,
+			"La lumière rasante et chaude éclaire le relief à %.0f s" % time)
+
+	run.time = Run.LIGHT_NOON_SECONDS
+	daylight.sample(run)
+	_check(is_zero_approx(daylight.sky_paint.get_shader_parameter(&"twilight"))
+		and light.global_basis.z.is_equal_approx(Vector3.UP)
+		and light.light_energy > 1.0 and light.shadow_opacity > 0.65
+		and daylight.environment.ambient_light_energy < 0.5,
+		"Le plein jour renforce le contraste entre la lumière et l’ombre")
+	run.time = 0.85 * Run.LIGHT_CYCLE_SECONDS
+	daylight.sample(run)
+	var moon_direction: Vector3 = daylight.sky_paint.get_shader_parameter(&"moon_direction")
+	_check(is_zero_approx(daylight.sky_paint.get_shader_parameter(&"twilight"))
+		and moon_direction.dot(light.global_basis.z) > 0.99,
+		"Le clair de lune directionnel prend le relais au cœur de la nuit")
+
+func _test_sunset_glare(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	run.start(1591927987, false, 0.0, 0.0)
+	var daylight := stage.daylight
+	var rays := daylight.sunset_rays
+	var paint := rays.material_override as ShaderMaterial
+	for time: float in [Run.LIGHT_NOON_SECONDS, 180.0, 230.0, 238.0, 278.0]:
+		run.time = time
+		daylight.sample(run)
+		_check(not rays.visible and is_zero_approx(daylight.sky_paint.get_shader_parameter(&"setting_sun")),
+			"L’éblouissement reste limité à la fin du coucher à %.0f s" % time)
+
+	run.time = 193.0
+	daylight.sample(run)
+	var sun_direction: Vector3 = daylight.sky_paint.get_shader_parameter(&"sun_direction")
+	var ray_direction: Vector3 = paint.get_shader_parameter(&"sun_direction")
+	_check(rays.visible and ray_direction.is_equal_approx(sun_direction)
+		and is_equal_approx(paint.get_shader_parameter(&"strength"), 1.0),
+		"Les rayons sont centrés sur le disque solaire à la fin du coucher")
+	_check(is_equal_approx(daylight.sun.shadow_opacity, 1.0) and daylight.sun.light_energy > 2.7
+		and is_equal_approx(daylight.sun.global_basis.z.y, sin(deg_to_rad(6.0)))
+		and daylight.environment.ambient_light_energy < 0.36,
+		"Le soleil bas projette des ombres longues et denses sur la route")
+
+	run.time = 210.0
+	daylight.sample(run)
+	_check(daylight.night > 0.5 and rays.visible
+		and is_equal_approx(paint.get_shader_parameter(&"strength"), 1.0)
+		and is_equal_approx(daylight.sky_paint.get_shader_parameter(&"setting_sun"), 1.0),
+		"La nuit ne fait pas pâlir le disque ni les rayons avant leur occultation par le relief")
+	daylight.sample(run, true)
+	_check(not rays.visible and is_equal_approx(daylight.sky_paint.get_shader_parameter(&"setting_sun"), 1.0),
+		"Les animations réduites coupent le halo d’éblouissement et les rayons")
+	daylight.sample(run, false, true)
+	_check(not rays.visible and is_zero_approx(daylight.sky_paint.get_shader_parameter(&"setting_sun")),
+		"Le garage ne déclenche pas l’éblouissement")
 
 func _test_sky_horizon(stage: Stage) -> void:
 	var run := Run.new(false, false)
@@ -161,6 +267,18 @@ func _test_sky_horizon(stage: Stage) -> void:
 		_check(horizon.distance_to(Vector2(ahead.x, ahead.z) * slope) < 0.0001,
 			"Le panorama rejoint la tangente de la chaussée, même lorsque la caméra monte")
 
+	run.time = 218.0 - Run.LIGHT_NOON_SECONDS
+	stage.render_run(run)
+	var sun_direction: Vector3 = stage.daylight.sky_paint.get_shader_parameter("sun_direction")
+	var sun_heading := Vector2(sun_direction.x, sun_direction.z).normalized()
+	# La caméra commune en portrait très étroit peut monter bien plus haut.
+	var camera_height := stage.camera.position.y
+	stage.camera.position.y = 50.0
+	var horizon_angle := atan(minf(0.0, Terrain.ground_horizon(stage.camera).dot(sun_heading)))
+	stage.camera.position.y = camera_height
+	_check(asin(sun_direction.y) + 0.028 < horizon_angle,
+		"Le disque descend entièrement sous l’horizon courbe, même lorsque la caméra monte")
+
 func _test_sky_panoramas(stage: Stage) -> void:
 	var run := Run.new(false, false)
 	run.start(1591927987, false, 0.0, 0.0)
@@ -173,9 +291,9 @@ func _test_sky_panoramas(stage: Stage) -> void:
 		return
 
 	var clear_weights := Vector4(1.0, 0.0, 0.0, 0.0)
-	var sample_times := [8.0, 75.0, 164.0, 210.0]
-	for period in sample_times.size():
-		run.time = sample_times[period]
+	var sample_fractions := [0.03, 0.31, 0.68, 0.875]
+	for period in sample_fractions.size():
+		run.time = sample_fractions[period] * Run.LIGHT_CYCLE_SECONDS
 		daylight.sample(run)
 		var expected := daylight._choose_panorama(panoramas[period], run.course_seed, period, 0)
 		_check(paint.get_shader_parameter("panorama") == expected
@@ -192,15 +310,17 @@ func _test_sky_panoramas(stage: Stage) -> void:
 		and paint.get_shader_parameter("panorama_weights") == clear_weights,
 		"Le panorama dépend du cycle et reste stable en changeant de biome")
 
-	var boundaries := [48.0, 150.0, 180.0, Run.LIGHT_CYCLE_SECONDS]
+	var boundaries := Run.LIGHT_PERIOD_STARTS.slice(1) + [Run.LIGHT_CYCLE_SECONDS]
+	var blend_offsets := [6.0, 6.0, 12.0, 12.0]
 	for outgoing_period in boundaries.size():
-		var incoming_period := (outgoing_period + 1) % sample_times.size()
+		var incoming_period := (outgoing_period + 1) % sample_fractions.size()
 		var incoming_cycle := 1 if incoming_period == 0 else 0
 		var outgoing := daylight._choose_panorama(panoramas[outgoing_period], run.course_seed, outgoing_period, 0)
 		var incoming := daylight._choose_panorama(panoramas[incoming_period], run.course_seed, incoming_period, incoming_cycle)
 		var boundary: float = boundaries[outgoing_period]
 		var preceding_weight := 1.0
-		for offset: float in [-0.5, 0.0, 0.5]:
+		var blend_offset: float = blend_offsets[outgoing_period]
+		for offset: float in [-blend_offset, -0.5, 0.0, 0.5, blend_offset]:
 			run.time = boundary + offset
 			daylight.sample(run)
 			var weights: Vector4 = paint.get_shader_parameter("panorama_weights")
@@ -527,7 +647,7 @@ func _test_contact_shadow() -> void:
 	_check(body.albedo_color.a < 0.99 and body.transparency == day_material,
 		"La fin de propulsion fait clignoter le bus avec le matériau déjà dessiné")
 	run.rocket_grace = 0.0
-	run.time = 204.0 - Run.LIGHT_NOON_SECONDS
+	run.time = 0.85 * Run.LIGHT_CYCLE_SECONDS - Run.LIGHT_NOON_SECONDS
 	road.render_run(run)
 	_check(lamp.is_visible_in_tree() and lamp.light_energy > 0.0 and body.transparency == day_material,
 		"Le passage à la nuit allume le même phare")
@@ -1258,6 +1378,9 @@ func _test() -> void:
 	root.add_child(stage)
 	_test_daylight(stage, run)
 	_test_light_clock(stage)
+	_test_cloud_shadow_fades(stage)
+	_test_twilight_light(stage)
+	_test_sunset_glare(stage)
 	_test_sky_horizon(stage)
 	_test_sky_panoramas(stage)
 	_test_weather(stage, run)
