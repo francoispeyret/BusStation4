@@ -16,10 +16,10 @@ var _next_spawn := 0.0
 var _serial := 0
 
 
-func reset(course_seed: int) -> void:
+func reset(course_seed: int, start_z := 0.0) -> void:
 	vehicles.clear()
 	_rng.seed = course_seed ^ 0x5ba71c
-	_next_spawn = _rng.randf_range(22, 58)
+	_next_spawn = start_z + _rng.randf_range(22, 58)
 	_serial = 0
 
 

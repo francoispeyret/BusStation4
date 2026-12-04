@@ -110,6 +110,8 @@ mkdir -p build/linux build/windows build/macos
 
 `export_presets.cfg` produit `build/linux/BusStation4.x86_64` et `build/windows/BusStation4.exe` avec PCK embarqué, ainsi que l’application universelle `build/macos/BusStation4.app`. Les trois préréglages incluent `credits/*.txt` et excluent `build/*` et `tests/*`.
 
+Dans un export dédié au **Level Test**, ajouter la fonctionnalité personnalisée `level_test` au préréglage pour ouvrir le sélecteur de tours dès le lancement. L’argument `-- --level-test` ouvre aussi ce sélecteur avec le projet ou un export standard. En jeu, il est accessible dans **Crédits → Level Test**.
+
 Pour ajouter un média attribué, placer sa notice dans `credits/` et l’ajouter à `arcade.gd::CREDIT_FILES` pour l’afficher dans le jeu. Les notices existantes couvrent les polices Rubik et Archivo Black et les cinq enregistrements, dont le frein pneumatique d’InspectorJ sous CC BY 4.0.
 
 ## Préparer et publier une release GitHub

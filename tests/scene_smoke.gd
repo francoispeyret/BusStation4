@@ -589,6 +589,58 @@ func _check_debug_bosses(arcade: Node) -> void:
 	_check(arcade.screen == arcade.Screen.HOME and not panel.visible and run.debug_boss_lap == 0,
 		"Le retour à l’accueil quitte le mode debug.")
 
+func _check_level_test(arcade: Node) -> void:
+	var entry: Button = arcade.get_node("%LevelTest")
+	var panel: Control = arcade.get_node("%LevelTestPanel")
+	var field: SpinBox = arcade.get_node("%CompletedLaps")
+	var number := field.get_line_edit()
+	_check(not entry.is_visible_in_tree() and not panel.visible, "Level Test est accessible depuis les crédits.")
+	arcade.get_node("%Credits").pressed.emit()
+	_check(entry.is_visible_in_tree() and arcade.get_node("%BossDebug").is_visible_in_tree(),
+		"Les crédits affichent Level Test à côté des combats de boss.")
+	entry.pressed.emit()
+	await process_frame
+	_check(panel.is_visible_in_tree() and number.has_focus() and field.value == 0.0,
+		"Le sélecteur s’ouvre sur zéro tour écoulé.")
+	var right := InputEventJoypadButton.new()
+	right.button_index = JOY_BUTTON_DPAD_RIGHT
+	right.pressed = true
+	Input.parse_input_event(right)
+	Input.flush_buffered_events()
+	var release := InputEventJoypadButton.new()
+	release.button_index = JOY_BUTTON_DPAD_RIGHT
+	Input.parse_input_event(release)
+	Input.flush_buffered_events()
+	_check(field.value == 1.0 and number.text == "1" and arcade.get_node("%LevelTestPreview").text == "Départ au tour 2",
+		"La croix directionnelle modifie le tour de départ.")
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	_check(not panel.visible and entry.has_focus(), "Échap revient à Level Test dans les crédits.")
+	entry.pressed.emit()
+	number.text = str(Run.TAXI_BOSS_LAP - 1)
+	_key(KEY_ENTER, true)
+	_key(KEY_ENTER, false)
+	var run: Run = arcade.run
+	_check(arcade.screen == arcade.Screen.DRIVING and run.lap == Run.TAXI_BOSS_LAP
+		and is_equal_approx(run.course_z(), Run.Road.z_for_lap(run.lap))
+		and run.boss != null and run.boss.id == "nyc_taxi",
+		"La saisie de neuf tours lance le dixième tour avec le taxi.")
+	_check(run.distance == 0.0 and run.score == 0 and run.debug_boss_lap == 0,
+		"Le départ avancé garde une distance et un score à zéro.")
+	arcade._on_event("boss_defeated", 0)
+	arcade._results()
+	_check(not arcade.get_node("%Signing").visible, "Level Test masque la signature.")
+	arcade.get_node("%Initials").text = "TST"
+	arcade.get_node("%SaveScore").pressed.emit()
+	var reloaded := Store.new(arcade.storage_dir)
+	_check(reloaded.top_scores().is_empty() and not reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH),
+		"Level Test préserve le classement et les récompenses.")
+	arcade.get_node("%Primary").pressed.emit()
+	_check(arcade.screen == arcade.Screen.DRIVING and run.lap == Run.TAXI_BOSS_LAP,
+		"Rejouer reprend au même tour.")
+	arcade.get_node("Audio").finish_run()
+	arcade._home()
+
 func _check_updates(arcade: Node) -> void:
 	var opener: Button = arcade.get_node("%Updates")
 	var panel: Control = arcade.get_node("%UpdatePanel")
@@ -809,6 +861,7 @@ func _check_scene() -> void:
 	await process_frame
 	_check(not credits_panel.visible and root.gui_get_focus_owner() == credits_button, "Retour du focus à Crédits")
 	await _check_debug_bosses(arcade)
+	await _check_level_test(arcade)
 	arcade.get_node("%Sound").pressed.emit()
 	_check(AudioServer.is_bus_mute(0), "Son coupé")
 	arcade.get_node("%Sound").pressed.emit()
@@ -943,7 +996,7 @@ func _check_scene() -> void:
 	_check(root.gui_get_focus_owner() == arcade.get_node("%Primary"), "Focus sur le départ au retour à l’accueil")
 	await _check_boss_dialogue(arcade)
 	if not failed:
-		print("Scène arcade vérifiée : accueil, crédits, mode boss, son, conduite, pause, reprise et résultats.")
+		print("Scène arcade vérifiée : accueil, crédits, modes boss et Level Test, son, conduite, pause, reprise et résultats.")
 	arcade.queue_free()
 	await create_timer(0.35).timeout
 	for filename in DirAccess.get_files_at(temp):

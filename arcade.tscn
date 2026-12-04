@@ -813,6 +813,13 @@ theme_override_font_sizes/font_size = 22
 accessibility_name = "Combats de boss"
 text = "🛰️"
 
+[node name="LevelTest" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/LicensesHeader"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 40)
+theme_type_variation = &"MenuLink"
+text = "Level Test"
+
 [node name="CreditsText" type="TextEdit" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel"]
 unique_name_in_owner = true
 size_flags_vertical = 3
@@ -836,6 +843,40 @@ theme_type_variation = &"MenuScrollInset"
 [node name="BossDebugList" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BossDebugPanel/Inset"]
 unique_name_in_owner = true
 theme_override_constants/separation = 8
+
+[node name="LevelTestPanel" type="ScrollContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
+unique_name_in_owner = true
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Form" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/LevelTestPanel"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="CompletedLapsLabel" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/LevelTestPanel/Form"]
+text = "Tours déjà écoulés"
+
+[node name="CompletedLaps" type="SpinBox" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/LevelTestPanel/Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 42)
+size_flags_horizontal = 0
+accessibility_name = "Tours déjà écoulés"
+alignment = 1
+
+[node name="LevelTestPreview" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/LevelTestPanel/Form"]
+unique_name_in_owner = true
+text = "Départ au tour 1"
+
+[node name="LevelTestStart" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/LevelTestPanel/Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+size_flags_horizontal = 0
+theme_type_variation = &"MenuPrimary"
+icon = ExtResource("depart")
+text = "Lancer la partie"
 
 [node name="BenchmarkPanel" type="ScrollContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
 unique_name_in_owner = true

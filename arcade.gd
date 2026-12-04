@@ -16,6 +16,7 @@ enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU
 
 const HOME_SUMMARY := "Évite les obstacles, vise les tremplins et garde tes trois cœurs."
 const HOME_ACTION := "Prendre le volant"
+const LEVEL_TEST_TITLE := "Level Test"
 const COACH_REWARDS := {
 	Store.TAXI_REWARD_COACH: {
 		"boss": "nyc_taxi", "opponent": "le taxi", "unlock_label": "L’Impériale débloquée",
@@ -75,6 +76,7 @@ var last_report := {}
 var _fps_refresh_in := 0.0
 var _preview_coach := ""
 var _race_coach := ""
+var _level_test_laps := -1
 var _garage_reveal := false
 var _active_panel: Control
 var _panel_opener: Button
@@ -122,12 +124,19 @@ func _ready() -> void:
 	%Credits.pressed.connect(_show_credits)
 	%BossDebug.pressed.connect(_open_boss_debug.bind(%BossDebug))
 	%BossDebugSelect.pressed.connect(_open_boss_debug.bind(%BossDebugSelect))
+	%LevelTest.pressed.connect(_open_level_test.bind(%LevelTest))
+	%CompletedLaps.max_value = Run.MAX_LEVEL_TEST_LAPS
+	%CompletedLaps.value_changed.connect(_refresh_level_test_preview)
+	%CompletedLaps.get_line_edit().text_submitted.connect(func(_text): _launch_level_test())
+	%LevelTestStart.pressed.connect(_launch_level_test)
 	add_child(gamepad_ui)
 	gamepad_ui.mode_changed.connect(_on_input_mode_changed)
 	gamepad_ui.initials_editing_changed.connect(_on_initials_editing_changed)
 	gamepad_ui.watch_options(%CabinetOptions)
 	%Quit.pressed.connect(get_tree().quit)
 	_home()
+	if OS.has_feature("level_test") or "--level-test" in OS.get_cmdline_user_args():
+		_open_level_test()
 	var start_preview: SubViewport = $Road.prepare_start_materials()
 	if start_preview:
 		%Combo.add_trail_preview(start_preview)
@@ -209,6 +218,7 @@ func _home() -> void:
 	elif not _garage_reveal and (screen != Screen.HOME or _preview_coach.is_empty()):
 		_preview_coach = %CabinetOptions.get_coach()
 	screen = Screen.HOME
+	_level_test_laps = -1
 	run.start(27, false, 0.0, 0.0)
 	run.objects.clear()
 	run.speed = 54
@@ -250,6 +260,9 @@ func _on_primary() -> void:
 		$Audio.set_suspended(false)
 	elif screen == Screen.RESULTS and run.debug_boss_lap > 0:
 		_start_boss_debug(run.debug_boss_lap)
+		return
+	elif screen == Screen.RESULTS and _level_test_laps >= 0:
+		_start_level_test(_level_test_laps)
 		return
 	elif screen in [Screen.HOME, Screen.RESULTS]:
 		if screen == Screen.HOME:
@@ -313,6 +326,8 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel") and not gamepad_ui.is_option_open():
 			get_viewport().set_input_as_handled()
 			_close_panel()
+		elif _active_panel == %LevelTestPanel and _handle_level_test_gamepad(event):
+			get_viewport().set_input_as_handled()
 		return
 	if _coop_active():
 		if _handle_coop_input(event):
@@ -437,7 +452,7 @@ func _results() -> void:
 		_show_menu(title, encounter.title, "Rejouer")
 		return
 	var summary := "%d points · %d m · Tour %d" % [run.score, floori(run.distance), run.lap]
-	_show_menu("Fin de course", summary, "Rejouer")
+	_show_menu("Fin du Level Test" if _level_test_laps >= 0 else "Fin de course", summary, "Rejouer")
 
 func _show_menu(title: String, summary: String, action: String) -> void:
 	_set_panel(null)
@@ -455,7 +470,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Updates.visible = screen == Screen.HOME
 	%Coop.visible = screen == Screen.HOME
 	var debug_boss := not _coop_active() and run.debug_boss_lap > 0
-	%Signing.visible = screen == Screen.RESULTS and not saved and not debug_boss \
+	%Signing.visible = screen == Screen.RESULTS and not saved and not debug_boss and _level_test_laps < 0 \
 		and (not _coop_active() or not _coop_score_queue.is_empty())
 	%BossDebugSelect.visible = screen == Screen.RESULTS and debug_boss
 	%Home.visible = screen == Screen.RESULTS
@@ -517,7 +532,7 @@ func _on_initials_editing_changed(editing: bool) -> void:
 		%Summary.text = _score_summary
 
 func _save_score() -> void:
-	if saved or screen != Screen.RESULTS or (not _coop_active() and run.debug_boss_lap > 0):
+	if saved or screen != Screen.RESULTS or _level_test_laps >= 0 or (not _coop_active() and run.debug_boss_lap > 0):
 		return
 	var score_run := run
 	if _coop_active():
@@ -564,9 +579,10 @@ func _set_panel(panel: Control, title := "", opener: Button = null, entry: Contr
 		(entry if entry != null else %PanelBack).grab_focus()
 
 func _close_panel() -> void:
-	if _active_panel == %BossDebugPanel and _panel_opener == %BossDebug:
+	if _panel_opener in [%BossDebug, %LevelTest]:
+		var entry := _panel_opener
 		_show_credits()
-		%BossDebug.grab_focus()
+		entry.grab_focus()
 		return
 	var opener := _panel_opener
 	_set_panel(null)
@@ -637,7 +653,7 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "bus_crash":
 		%Notice.reset_notices()
-	elif kind == "boss_defeated" and state.debug_boss_lap == 0:
+	elif kind == "boss_defeated" and state.debug_boss_lap == 0 and _level_test_laps < 0:
 		for coach: String in COACH_REWARDS:
 			var reward: Dictionary = COACH_REWARDS[coach]
 			if reward.boss == boss_id and %CabinetOptions.unlock_coach(coach):
@@ -819,6 +835,7 @@ func _save_report() -> void:
 
 func _show_credits() -> void:
 	%BossDebug.visible = screen == Screen.HOME
+	%LevelTest.visible = screen == Screen.HOME
 	if %CreditsText.text.is_empty():
 		var sections := PackedStringArray()
 		for file in CREDIT_FILES:
@@ -833,6 +850,41 @@ func _show_credits() -> void:
 			sections.append(license_name + "\n" + licenses[license_name])
 		%CreditsText.text = "\n\n".join(sections)
 	_set_panel(%CreditsPanel, %Credits.text, %Credits)
+
+func _open_level_test(opener: Button = null) -> void:
+	_set_panel(%LevelTestPanel, LEVEL_TEST_TITLE, opener, %CompletedLaps.get_line_edit())
+
+func _refresh_level_test_preview(completed: float) -> void:
+	%LevelTestPreview.text = "Départ au tour %d" % (int(completed) + 1)
+
+func _handle_level_test_gamepad(event: InputEvent) -> bool:
+	var field: SpinBox = %CompletedLaps
+	if not field.get_line_edit().has_focus() or not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		return false
+	if event.is_action_pressed("ui_accept"):
+		_launch_level_test()
+		return true
+	for action: StringName in [&"ui_left", &"ui_right"]:
+		if event.is_action_pressed(action):
+			if event is InputEventJoypadButton or Input.is_action_just_pressed_by_event(action, event):
+				field.apply()
+				field.value += -1 if action == &"ui_left" else 1
+				field.get_line_edit().text = str(int(field.value))
+			return true
+	return false
+
+func _launch_level_test() -> void:
+	if _active_panel != %LevelTestPanel or screen != Screen.HOME:
+		return
+	%CompletedLaps.apply()
+	_start_level_test(int(%CompletedLaps.value))
+
+func _start_level_test(completed_laps: int) -> void:
+	_level_test_laps = completed_laps
+	_prepare_test_run()
+	run.start_level_test(completed_laps, randi())
+	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
+	_enter_drive()
 
 func _open_boss_debug(opener: Button) -> void:
 	var list: VBoxContainer = %BossDebugList
@@ -854,6 +906,13 @@ func _open_boss_debug(opener: Button) -> void:
 func _start_boss_debug(boss_lap: int) -> void:
 	if screen not in [Screen.HOME, Screen.RESULTS] or not Run.BOSS_SCHEDULE.has(boss_lap):
 		return
+	_level_test_laps = -1
+	_prepare_test_run()
+	run.start_boss_debug(boss_lap, randi())
+	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
+	_enter_drive()
+
+func _prepare_test_run() -> void:
 	if screen == Screen.HOME:
 		_race_coach = %CabinetOptions.get_coach()
 		if _garage_reveal:
@@ -863,9 +922,6 @@ func _start_boss_debug(boss_lap: int) -> void:
 	_reset_run_ui()
 	# Le départ de l’Alien déclenche sa musique pendant l’initialisation de la course.
 	$Audio.start_run(Run.INITIAL_TARGET_SPEED)
-	run.start_boss_debug(boss_lap, randi())
-	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
-	_enter_drive()
 
 
 func _coop_active() -> bool:

@@ -21,6 +21,7 @@ const BOSS_SCHEDULE := {
 	ALIEN_BOSS_LAP: preload("res://arcade/bosses/alien.gd"),
 	SPIDER_BOSS_LAP: Spider,
 }
+const MAX_LEVEL_TEST_LAPS := 999
 const BOSS_APPROACH_SPEED := 42.0
 const BOSS_OUTRO_SPEED := 78.0
 const CINEMATIC_PHASES := ["stopping", "crashing", "boss_intro", "boss_dialogue", "boss_outro", "respawning"]
@@ -398,6 +399,21 @@ func _road_z_at_course(reference_z: float) -> float:
 
 
 func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_start := LIGHT_NOON_SECONDS) -> void:
+	_reset_start(seed_value, cinematic, start_lane, lighting_start, 0)
+	_fill_road()
+
+
+func start_level_test(completed_laps: int, seed_value: int) -> void:
+	_reset_start(seed_value, false, 0.0, LIGHT_NOON_SECONDS, clampi(completed_laps, 0, MAX_LEVEL_TEST_LAPS))
+	var encounter := _boss_for_lap(lap)
+	if encounter == null:
+		_fill_road()
+	else:
+		_begin_boss(encounter)
+
+
+func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_start: float,
+	completed_laps: int) -> void:
 	sequence += 1
 	course_seed = seed_value & 0xffffffff
 	_random_state = course_seed
@@ -419,10 +435,12 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_star
 	crash_progress = 0.0
 	crash_side = 1.0
 	crash_entry_height = 0.0
-	_traffic.reset(course_seed)
 	_phase_time = 0.0
 	target_speed = INITIAL_TARGET_SPEED
-	road_z = -target_speed * (INTRO_SECONDS - LAUNCH_WAIT) / 7.2 if cinematic else 0.0
+	lap = completed_laps + 1
+	var start_z := Road.z_for_lap(lap) if completed_laps > 0 else 0.0
+	road_z = start_z - target_speed * (INTRO_SECONDS - LAUNCH_WAIT) / 7.2 if cinematic else start_z
+	_traffic.reset(course_seed, start_z)
 	lane_x = start_lane
 	depth_offset = 0.0
 	world_heading = atan(road_slope(road_z))
@@ -446,9 +464,8 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_star
 	health = MAX_HEALTH
 	score = 0
 	combo_hundredths = BASE_COMBO_HUNDREDTHS
-	lap = 1
 	lap_progress = 0.0
-	biome = BIOMES[0]
+	biome = biome_for_lap(lap) if completed_laps > 0 else BIOMES[0]
 	finished = false
 	_objects.clear()
 	_passed_objects.clear()
@@ -461,8 +478,8 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_star
 	rocket_grace = 0.0
 	shield_active = false
 	spring_ready = false
-	_shield_pickups_unlocked = false
-	_oil_spills_unlocked = false
+	_shield_pickups_unlocked = _bosses_enabled and completed_laps >= TAXI_BOSS_LAP
+	_oil_spills_unlocked = _bosses_enabled and completed_laps >= SPIDER_BOSS_LAP
 	_clear_active_bonus()
 	bumper_health = 0.0
 	last_damage_to_hearts = 0.0
@@ -472,16 +489,16 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_star
 	flat = false
 	_bonus = 0
 	_shoulder_metres = 0.0
-	_wave = 0
+	# Les trois premières vagues sont réservées au départ du premier tour.
+	_wave = 3 if completed_laps > 0 else 0
 	_road_hazards_since_shoulder = 0
 	_object_id = 0
 	_input = 0.0
 	_slide_direction = 1.0
-	_next_wave = 55.0
-	_next_ramp = 77.0 + _random() * 22.0
-	_next_rocket = 450.0 + _random() * 300.0
+	_next_wave = start_z + 55.0
+	_next_ramp = start_z + 77.0 + _random() * 22.0
+	_next_rocket = start_z + 450.0 + _random() * 300.0
 	_update_wheel_contact()
-	_fill_road()
 
 
 func start_boss_debug(boss_lap: int, seed_value: int) -> bool:
