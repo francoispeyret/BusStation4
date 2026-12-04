@@ -4,6 +4,7 @@ const MODELS := preload("res://view/arcade_meshes.res")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Daylight := preload("res://view/daylight.gd")
 const EngineSmoke := preload("res://view/engine_smoke.gd")
+const HypnosisFX := preload("res://view/hypnosis_fx.gd")
 const Precipitation := preload("res://view/precipitation.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Road := preload("res://arcade/road.gd")
@@ -34,6 +35,7 @@ var lamps: Array[SpotLight3D] = []
 var paints: Dictionary = {}
 var _decorative_paint: ShaderMaterial
 var _exhaust := EngineSmoke.new(true)
+var _hypnosis_fx := HypnosisFX.new()
 var _garage_padlock: GaragePadlock
 var _coach_parts: Array[MeshInstance3D] = []
 var _silhouette := ShaderMaterial.new()
@@ -52,6 +54,9 @@ var companion: Run
 
 func _ready() -> void:
 	add_child(coach)
+	_hypnosis_fx.name = "HypnosisFX"
+	# Le remontage du bus remplace les pièces visibles et conserve cet effet.
+	coach.add_child(_hypnosis_fx, false, Node.INTERNAL_MODE_BACK)
 	add_child(_exhaust)
 	_silhouette.shader = GARAGE_SILHOUETTE
 	_mount(_requested)
@@ -117,6 +122,7 @@ func _mount(id: String) -> void:
 	coach_id = model.id
 	_displayed_locked = _requested_locked
 	_part(coach_id, coach)
+	_hypnosis_fx.position = Vector3(0, model.height + 0.78, -float(model.headlamp[2]) + 0.72)
 	if model.has("trailer"):
 		_hinge = Node3D.new()
 		_hinge.position.z = -float(model.jointZ)
@@ -208,6 +214,8 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 	var ghost_opacity := 0.50 if bonus == "ghost" else 1.0
 	var ride_phase: String = "" if showroom else run.alien_ride.get("phase", "")
 	coach.visible = ride_phase != "carry"
+	_hypnosis_fx.set_active(not showroom and coach.visible and not run.finished and run.health > 0.0
+		and run.hypnosis_distance_remaining > 0.0, run.time, reduced_motion)
 	opacity = _displayed_alpha * ghost_opacity if coach.visible else 0.0
 	if ride_phase in ["lift", "drop"]:
 		opacity *= 1.0 - smoothstep(0.75, 1.0, run.jump_height / AlienRide.CARRIED_HEIGHT)
