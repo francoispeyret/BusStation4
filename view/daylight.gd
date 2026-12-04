@@ -7,7 +7,12 @@ const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
 const CLEAR_NIGHT_PHASE := 3.42
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
-const SKY_FADE_SECONDS := 3.0
+const SUN_BASE_HEIGHT := 18.0
+const SUN_ARC_HEIGHT := 25.0
+const SUN_HORIZON_ANGLE := acos(-SUN_BASE_HEIGHT / SUN_ARC_HEIGHT)
+const SUN_HORIZON_EASING_ANGLE := 0.55
+# Demi-durée du fondu, selon le panorama qui arrive.
+const SKY_FADE_HALF_SECONDS := [14.0, 8.0, 8.0, 14.0]
 # Les quatre premières entrées suivent Run.LIGHT_PERIOD_STARTS.
 enum SkyProfile { MORNING, DAY, EVENING, NIGHT, STORM, SNOWSTORM }
 const SKY_PANORAMAS := [
@@ -128,10 +133,11 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var natural_night := lerpf(a[4], b[4], t)
 	night = lerpf(natural_night, 1.0, 0.78 * alien_shadow)
 	var orbit := TAU * phase / Run.LIGHT_PHASES
-	var sun_arc := cos(orbit - TAU * Run.LIGHT_NOON_PHASE / Run.LIGHT_PHASES)
+	var sun_orbit := _ease_sun_orbit(orbit)
+	var sun_arc := cos(sun_orbit - TAU * Run.LIGHT_NOON_PHASE / Run.LIGHT_PHASES)
 	# Rehausse l’arc jusqu’à 90° à midi tout en gardant les hauteurs à l’aube et au crépuscule.
-	var sun_height := 18.0 + 25.0 * sun_arc + 47.0 * pow(maxf(0.0, sun_arc), 4.0)
-	var sun_azimuth := 16.0 + 38.0 * cos(orbit - TAU * 0.16 / Run.LIGHT_PHASES)
+	var sun_height := SUN_BASE_HEIGHT + SUN_ARC_HEIGHT * sun_arc + 47.0 * pow(maxf(0.0, sun_arc), 4.0)
+	var sun_azimuth := 16.0 + 38.0 * cos(sun_orbit - TAU * 0.16 / Run.LIGHT_PHASES)
 	var lunar_orbit := orbit - TAU * 3.40 / Run.LIGHT_PHASES
 	var moon_height := 19.0 if clear_night else 14.0 + 15.0 * cos(lunar_orbit)
 	var moon_azimuth := -15.0 if clear_night else -14.0 + 25.0 * sin(lunar_orbit)
@@ -238,15 +244,24 @@ func _bind_period_panoramas(phase: float) -> float:
 	var start: float = Run.LIGHT_PERIOD_STARTS[entry]
 	var following := (entry + 1) % count
 	var end: float = Run.LIGHT_CYCLE_SECONDS if following == 0 else Run.LIGHT_PERIOD_STARTS[following]
-	if seconds < start + SKY_FADE_SECONDS and (entry != 0 or _cycle > 0):
+	var fade_in: float = SKY_FADE_HALF_SECONDS[entry]
+	var fade_out: float = SKY_FADE_HALF_SECONDS[following]
+	if seconds < start + fade_in and (entry != 0 or _cycle > 0):
 		_bind_panorama(0, posmod(entry - 1, count), _cycle - int(entry == 0))
 		_bind_panorama(1, entry, _cycle)
-		return smoothstep(start - SKY_FADE_SECONDS, start + SKY_FADE_SECONDS, seconds)
+		return smoothstep(start - fade_in, start + fade_in, seconds)
 	_bind_panorama(0, entry, _cycle)
-	if seconds > end - SKY_FADE_SECONDS:
+	if seconds > end - fade_out:
 		_bind_panorama(1, following, _cycle + int(following == 0))
-		return smoothstep(end - SKY_FADE_SECONDS, end + SKY_FADE_SECONDS, seconds)
+		return smoothstep(end - fade_out, end + fade_out, seconds)
 	return 0.0
+
+static func _ease_sun_orbit(orbit: float) -> float:
+	var from_noon := wrapf(orbit - TAU * Run.LIGHT_NOON_PHASE / Run.LIGHT_PHASES, -PI, PI)
+	var from_horizon := absf(from_noon) - SUN_HORIZON_ANGLE
+	# Divise la vitesse par deux à l’horizon et la raccorde à la trajectoire de part et d’autre.
+	var easing := 1.0 - smoothstep(0.0, SUN_HORIZON_EASING_ANGLE, absf(from_horizon))
+	return orbit - 0.5 * signf(from_noon) * from_horizon * easing
 
 func _bind_panorama(layer: int, profile: int, cycle: int) -> void:
 	var key := Vector2i(profile, cycle)

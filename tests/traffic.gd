@@ -563,7 +563,7 @@ func _test_scene() -> void:
 	_check(is_zero_approx(head.emission_energy_multiplier) and is_zero_approx(tail.emission_energy_multiplier),
 		"Les feux du trafic sont éteints en journée")
 	_check(not front_beam.visible, "Le faisceau du bus de trafic est éteint le jour")
-	run.time = 204.0 - Run.LIGHT_NOON_SECONDS
+	run.time = 0.85 * Run.LIGHT_CYCLE_SECONDS - Run.LIGHT_NOON_SECONDS
 	car.indicator = 0
 	oncoming.indicator = 1
 	road.render_run(run)
