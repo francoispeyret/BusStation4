@@ -539,7 +539,7 @@ func _test_rear_visibility() -> void:
 	var road := RoadView.new()
 	viewport.add_child(road)
 	var run := Run.new()
-	for sample: Vector3i in [Vector3i(1280, 720, 19), Vector3i(660, 2000, 35)]:
+	for sample: Vector3i in [Vector3i(1280, 720, 6), Vector3i(660, 2000, 28)]:
 		viewport.size = Vector2i(sample.x, sample.y)
 		run.start(27)
 		run.depth_offset = Run.MAX_DEPTH_OFFSET

@@ -653,21 +653,38 @@ func _test_placement_camera(run: Run, stage: Node3D) -> void:
 	run.start(27)
 	run.speed = 0.0
 	run.target_speed = 0.0
+	var course_z := Run.Road.z_at_distance(160.0)
+	run.road_z = course_z
 	stage.render_run(run)
 	var camera: Camera3D = stage.camera
-	var origin := camera.position
-	var basis := camera.basis
-	for frame in 8:
-		run.step(0.2, 1.0, false, 1.0)
+	var rear_view := camera.transform
+	var rear_centre: Vector3 = stage.coach.global_position + Vector3.UP * 1.5
+	var rear_y := camera.unproject_position(rear_centre).y
+	var rear_distance := camera.global_position.distance_to(rear_centre)
+	var screen_height := camera.get_viewport().get_visible_rect().size.y
+	for depth: float in [Run.MAX_DEPTH_OFFSET * 0.5, Run.MAX_DEPTH_OFFSET]:
+		run.depth_offset = depth
+		run.road_z = run._road_z_at_course(course_z)
+		stage.render_run(run)
+		var centre: Vector3 = stage.coach.global_position + Vector3.UP * 1.5
+		var y := camera.unproject_position(centre).y
+		_check(camera.is_position_in_frustum(centre) and absf(y - rear_y) < screen_height * 0.02
+			and absf(camera.global_position.distance_to(centre) - rear_distance) < 0.1,
+			"Le bus solo conserve son cadrage à %.2f m de profondeur" % depth)
+	var front_view := camera.transform
+	run.phase = "pulling_in"
 	stage.render_run(run)
-	var camera_world := camera.position - Vector3.BACK * run.road_z
-	_check(camera_world.is_equal_approx(origin) and camera.basis.is_equal_approx(basis),
-		"La caméra reste attachée à la zone pendant un placement diagonal")
+	_check(camera.transform.is_equal_approx(front_view), "Le cadrage solo reste stable à l’engagement de l’arrêt")
+	run.phase = "driving"
+	run.depth_offset = 0.0
+	run.road_z = course_z
+	stage.render_run(run)
+	_check(camera.transform.is_equal_approx(rear_view), "Reculer le bus solo retrouve le cadrage de la butée arrière")
 	run.target_speed = 70.0
 	run.step(0.2, 0.0, false)
 	stage.render_run(run)
-	_check(camera.position.z - run.road_z < camera_world.z and run.distance > 0.0,
-		"La propulsion fait avancer la caméra et sa zone sur la route")
+	_check(camera.position.z - run.road_z < rear_view.origin.z - course_z and run.distance > 0.0,
+		"La propulsion fait avancer la caméra sur la route")
 
 
 func _test() -> void:

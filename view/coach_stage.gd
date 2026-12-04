@@ -371,8 +371,8 @@ func _frame() -> void:
 	if not run:
 		return
 	var aspect := get_viewport().get_visible_rect().size.aspect()
-	var framing_z := run.road_z if _showroom else run.course_z()
 	var wide_road := companion != null
+	var framing_z := run.course_z() if wide_road and not _showroom else run.road_z
 	if wide_road and not _showroom and run.health > 0.0 and companion.health > 0.0 \
 			and not run.finished and not companion.finished \
 			and not run.alien_transport_active() and not companion.alien_transport_active():
