@@ -34,6 +34,7 @@ const TIRE_WIDTH := 0.29
 const MAX_HEADING := 0.54
 const BASE_COACH_LENGTH := 5.23 # Longueur de L’Alpin dans le catalogue.
 const MAX_DEPTH_OFFSET := 2.5 * BASE_COACH_LENGTH
+const SOLO_DEPTH_OFFSET := 0.08
 const PLACEMENT_SPEED := 8.0
 const INTRO_SECONDS := 3.2
 const LAUNCH_WAIT := 0.65
@@ -247,6 +248,7 @@ var _defeated_boss: BossEncounter
 var _objects: Array[Dictionary] = []
 var _passed_objects: Dictionary[int, bool] = {}
 var _lighting_time_offset := 0.0
+var _max_depth_offset := SOLO_DEPTH_OFFSET
 var _world_driver: WeakRef
 var _teammate: WeakRef
 var _partner_steering := 0.0
@@ -259,6 +261,7 @@ func _init(with_road_items := true, with_bosses := true, wide_road := false) -> 
 	_road_items = with_road_items
 	_bosses_enabled = with_bosses
 	if wide_road:
+		_max_depth_offset = MAX_DEPTH_OFFSET
 		lanes = COOP_LANES
 		road_half_width += LANE_WIDTH
 		drivable_half_width += LANE_WIDTH
@@ -981,14 +984,15 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 		command = Vector2(_input, depth_command).limit_length()
 		placement.y = command.y * PLACEMENT_SPEED * dt
 		# La consigne vient uniquement de la part de commande exercée en butée.
-		var intended_depth := clampf(previous_depth + placement.y, 0.0, MAX_DEPTH_OFFSET) - previous_depth
+		var intended_depth := clampf(previous_depth + placement.y, 0.0, _max_depth_offset) - previous_depth
 		var adjustment := _depth_adjustment(depth_command, placement.y, intended_depth)
 		if partner_drives:
 			var steering := clampf(_partner_steering, -1.0, 1.0) if is_finite(_partner_steering) else 0.0
 			partner._set_input(-steering if partner.hypnosis_distance_remaining > 0.0 else steering)
 			partner_command = Vector2(partner._input, _partner_depth).limit_length()
 			partner_placement.y = partner_command.y * PLACEMENT_SPEED * dt
-			var partner_depth_delta: float = clampf(partner.depth_offset + partner_placement.y, 0.0, MAX_DEPTH_OFFSET) - partner.depth_offset
+			var partner_depth_delta: float = clampf(partner.depth_offset + partner_placement.y, 0.0,
+				partner._max_depth_offset) - partner.depth_offset
 			var other := _depth_adjustment(_partner_depth, partner_placement.y, partner_depth_delta)
 			adjustment = clampf(adjustment + other, minf(0.0, minf(adjustment, other)),
 				maxf(0.0, maxf(adjustment, other)))
@@ -1023,7 +1027,7 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 			placement = contact.first
 			partner_placement = contact.second
 			align_with_road = true
-	depth_offset = clampf(previous_depth + placement.y, 0.0, MAX_DEPTH_OFFSET)
+	depth_offset = clampf(previous_depth + placement.y, 0.0, _max_depth_offset)
 	var depth_travel := depth_offset - previous_depth
 	var reference_z: float = INF if motion_driver == null else motion_driver.course_z()
 	var travel := _drive(path + depth_travel, placement.x, dt, reference_z, align_with_road)
@@ -1065,7 +1069,7 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 
 
 func _coach_contact_limit() -> Vector2:
-	return Vector2(drivable_half_width - BUS_HALF_WIDTH - 0.16, MAX_DEPTH_OFFSET)
+	return Vector2(drivable_half_width - BUS_HALF_WIDTH - 0.16, _max_depth_offset)
 
 
 func _record_coop_bump(contact: Dictionary, partner) -> void:

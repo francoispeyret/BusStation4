@@ -298,7 +298,7 @@ func _test_placement() -> void:
 		run.start(27)
 		var start_heading := run.world_heading
 		run.step(0.2, input.x, false, input.y)
-		var expected_depth := input.limit_length().y * Run.PLACEMENT_SPEED * 0.2
+		var expected_depth := minf(input.limit_length().y * Run.PLACEMENT_SPEED * 0.2, Run.SOLO_DEPTH_OFFSET)
 		var actual_depth := Run.Road.metres_at_z(run.road_z) - run.distance
 		_check(is_equal_approx(actual_depth, expected_depth) and is_equal_approx(run.depth_offset, expected_depth),
 			"Le placement en profondeur respecte la commande %s" % input)
@@ -320,32 +320,22 @@ func _test_placement() -> void:
 	stopped.objects.append(cone)
 	var car := stopped._traffic.add_vehicle("car", 1, 1.0, 12.0)
 	car.speed = 0.0
-	stopped.step(0.2, 0.0, false, 1.0)
+	var placement_seconds := Run.SOLO_DEPTH_OFFSET / Run.PLACEMENT_SPEED
+	stopped.step(placement_seconds, 0.0, false, 1.0)
 	_check(stopped.road_z > 0.0 and stopped.speed == 0.0 and stopped.target_speed == 0.0
 		and stopped.distance == 0.0 and stopped.score == 0,
 		"Le placement du bus arrêté déplace sa position physique sans ajouter de mètres ni de points")
 	_check(is_equal_approx(stopped.road_z + cone.z, 6.0) and is_equal_approx(stopped.road_z + car.z, 12.0)
 		and not cone.passed, "Les objets et les véhicules gardent leur position absolue pendant le placement")
-	stopped.step(0.2, 0.0, false, -1.0)
+	var hazard := {"id": -2, "type": "barrier", "lane": 0.0,
+		"z": Run.Road.z_at_distance(-2.85) - stopped.road_z, "passed": false}
+	stopped.objects.append(hazard)
+	stopped.step(FRAME, 0.0, false)
+	_check(not hazard.passed, "La barrière est hors de portée à la butée avant")
+	stopped.step(placement_seconds, 0.0, false, -1.0)
 	_check(is_zero_approx(stopped.road_z) and stopped.depth_offset == 0.0 and stopped.target_speed == 0.0,
 		"Le bus arrêté peut revenir à sa position de départ")
-	for frame in 3:
-		stopped.step(0.2, 0.0, false, 1.0)
-	_check(cone.passed and stopped.depth_offset > 0.0 and is_zero_approx(stopped.speed),
-		"Le placement en profondeur détecte les collisions à la position réelle du bus")
-
-	stopped.start(27)
-	stopped.speed = 0.0
-	stopped.target_speed = 0.0
-	var hazard := {"id": -1, "type": "barrier", "lane": 1.0, "z": 5.0, "passed": false}
-	stopped.objects.append(hazard)
-	for frame in 7:
-		stopped.step(0.2, 0.0, false, 1.0)
-	_check(hazard.z < -4.5 and not hazard.passed, "Un obstacle derrière le bus reste accessible en reculant")
-	stopped.lane_x = hazard.lane
-	for frame in 3:
-		stopped.step(0.2, 0.0, false, -1.0)
-	_check(hazard.passed and stopped.health == 2.75, "Le bus peut heurter un obstacle en revenant vers la caméra")
+	_check(hazard.passed and stopped.health == 2.75, "Le recul solo détecte le contact à la position réelle du bus")
 
 
 func _test_manual_steering() -> void:
@@ -374,17 +364,13 @@ func _test_cruise_speed() -> void:
 	var run := Run.new()
 	run.start(27)
 	_check(run.target_speed == 70.0 and run.speed == 70.0, "Une partie démarre à 70 km/h")
-	_check(is_equal_approx(Run.MAX_DEPTH_OFFSET, 2.5 * 5.23), "La plage est fixée à 2,5 longueurs de L’Alpin")
-	var travel_seconds := Run.MAX_DEPTH_OFFSET / Run.PLACEMENT_SPEED
-	var travel_frames := floori(travel_seconds / FRAME)
-	var time_at_limit := (travel_frames + 1) * FRAME - travel_seconds
-	_step_on_centerline(run, travel_frames, 1.0)
-	_check(run.depth_offset < Run.MAX_DEPTH_OFFSET and is_equal_approx(run.target_speed, 70.0),
-		"L’appui vers l’avant conserve la consigne jusqu’à la butée éloignée")
+	var travel_seconds := Run.SOLO_DEPTH_OFFSET / Run.PLACEMENT_SPEED
+	var time_at_limit := FRAME - travel_seconds
+	_check(time_at_limit > 0.0, "En solo, une pression à fond atteint la butée en moins d’une image à 60 Hz")
 	_step_on_centerline(run, 1, 1.0)
-	_check(run.depth_offset == Run.MAX_DEPTH_OFFSET
+	_check(run.depth_offset == Run.SOLO_DEPTH_OFFSET
 		and is_equal_approx(run.target_speed, 70.0 + Run.TARGET_SPEED_RATE * time_at_limit),
-		"Seule la fraction de l’image passée à la butée éloignée augmente la consigne")
+		"La consigne augmente dès la première image à la butée avant solo")
 	_step_on_centerline(run, 120, 1.0)
 	_check(run.target_speed == 90.0 and run.speed == 90.0, "La consigne et la vitesse plafonnent à 90 km/h")
 	for hearts in [3.0, 2.75, 2.0, 1.0, 0.25]:
@@ -394,12 +380,9 @@ func _test_cruise_speed() -> void:
 		run.speed = 89.9
 		_step_on_centerline(run, 1)
 		_check(run.speed == 90.0, "Consigne tenue sur la chaussée avec %.2f cœurs et un pneu crevé" % hearts)
-	_step_on_centerline(run, travel_frames, -1.0)
-	_check(run.depth_offset > 0.0 and run.target_speed == 90.0,
-		"L’appui vers l’arrière conserve la consigne jusqu’à la butée proche")
 	_step_on_centerline(run, 1, -1.0)
 	_check(run.depth_offset == 0.0 and is_equal_approx(run.target_speed, 90.0 - Run.TARGET_SPEED_RATE * time_at_limit),
-		"Seule la fraction de l’image passée à la butée proche réduit la consigne")
+		"La consigne diminue dès la première image à la butée arrière solo")
 	_step_on_centerline(run, 29, -1.0)
 	var target := run.target_speed
 	_check(target < 71.0 and is_equal_approx(run.speed, target), "Un appui prolongé à la butée proche ralentit le bus")
@@ -408,11 +391,9 @@ func _test_cruise_speed() -> void:
 		"Le frein agit sur la vitesse et conserve la consigne")
 	_step_on_centerline(run, 240, -1.0)
 	_check(run.target_speed == 0.0 and run.speed == 0.0, "La consigne minimale permet de s’immobiliser")
-	_step_on_centerline(run, travel_frames, 1.0)
-	_check(run.target_speed == 0.0 and run.speed == 0.0 and run.depth_offset > 0.0,
-		"Le bus à l’arrêt peut atteindre l’autre bout de la zone à consigne nulle")
 	_step_on_centerline(run, 1, 1.0)
-	_check(run.target_speed > 0.0 and run.speed > 0.0, "La hausse de consigne à la butée éloignée fait repartir le bus")
+	_check(run.target_speed > 0.0 and run.speed > 0.0 and run.depth_offset == Run.SOLO_DEPTH_OFFSET,
+		"Une pression vers l’avant fait repartir le bus arrêté dès la première image")
 	run.start(27, true)
 	_check(run.target_speed == 70.0 and run.speed == 0.0 and run.depth_offset == 0.0,
 		"Le départ cinématique réinitialise le placement et la consigne")
@@ -660,18 +641,20 @@ func _test_placement_camera(run: Run, stage: Node3D) -> void:
 	var rear_view := camera.transform
 	var rear_centre: Vector3 = stage.coach.global_position + Vector3.UP * 1.5
 	var rear_y := camera.unproject_position(rear_centre).y
-	var rear_distance := camera.global_position.distance_to(rear_centre)
 	var screen_height := camera.get_viewport().get_visible_rect().size.y
-	for depth: float in [Run.MAX_DEPTH_OFFSET * 0.5, Run.MAX_DEPTH_OFFSET]:
+	for depth: float in [Run.SOLO_DEPTH_OFFSET * 0.5, Run.SOLO_DEPTH_OFFSET]:
 		run.depth_offset = depth
 		run.road_z = run._road_z_at_course(course_z)
 		stage.render_run(run)
 		var centre: Vector3 = stage.coach.global_position + Vector3.UP * 1.5
 		var y := camera.unproject_position(centre).y
-		_check(camera.is_position_in_frustum(centre) and absf(y - rear_y) < screen_height * 0.02
-			and absf(camera.global_position.distance_to(centre) - rear_distance) < 0.1,
+		_check(camera.is_position_in_frustum(centre) and absf(y - rear_y) < screen_height * 0.02,
 			"Le bus solo conserve son cadrage à %.2f m de profondeur" % depth)
 	var front_view := camera.transform
+	run.depth_offset = 0.0
+	stage.render_run(run)
+	_check(camera.transform.is_equal_approx(front_view), "Le cadrage solo dépend de la position réelle du bus")
+	run.depth_offset = Run.SOLO_DEPTH_OFFSET
 	run.phase = "pulling_in"
 	stage.render_run(run)
 	_check(camera.transform.is_equal_approx(front_view), "Le cadrage solo reste stable à l’engagement de l’arrêt")

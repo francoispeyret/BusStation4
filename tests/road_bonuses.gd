@@ -382,7 +382,7 @@ func _test_loot_cooldown() -> void:
 func _test_alien_cooldown() -> void:
 	var run := _quiet_run()
 	var landing := Run.Road.z_for_lap(run.lap + 1)
-	run.depth_offset = 7.0
+	run.depth_offset = Run.SOLO_DEPTH_OFFSET
 	run.road_z = run._road_z_at_course(0.0)
 	_collect(run, "alien")
 	_check(run.alien_transport_active()
@@ -393,7 +393,7 @@ func _test_alien_cooldown() -> void:
 			break
 		run.step(0.2, 0.0, false)
 	_check(run.lap == 2 and run.alien_ride.phase == "drop" and is_equal_approx(run.course_z(), landing)
-		and run.depth_offset == 7.0, "En solo, la soucoupe atteint la borne avec un placement avancé")
+		and run.depth_offset == Run.SOLO_DEPTH_OFFSET, "En solo, la soucoupe atteint la borne avec un placement avancé")
 
 
 func _measure_jump(run: Run) -> Dictionary:

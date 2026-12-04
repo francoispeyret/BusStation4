@@ -250,12 +250,12 @@ func _test_hypnosis() -> void:
 		"Droite et avant deviennent gauche et arrière avec freinage à la butée proche")
 	var previous_target := _run.target_speed
 	_run.step(0.2, -1.0, false, -1.0, true)
-	_check(_run.steer > 0.0 and _run.depth_offset > 0.0 and is_equal_approx(_run.target_speed, previous_target)
-		and not _run.braking, "Gauche et arrière deviennent droite et avant sans changer la consigne")
-	var previous_depth := _run.depth_offset
+	_check(_run.steer > 0.0 and _run.depth_offset == Run.SOLO_DEPTH_OFFSET and _run.target_speed > previous_target
+		and not _run.braking, "Gauche et arrière deviennent droite et avant avec hausse de la consigne en butée")
+	previous_target = _run.target_speed
 	_run.step(FRAME, 0.0, true)
-	_check(_run.depth_offset > previous_depth and is_equal_approx(_run.target_speed, previous_target) and not _run.braking,
-		"Le bouton de frein place le bus vers l’avant sous hypnose")
+	_check(_run.depth_offset == Run.SOLO_DEPTH_OFFSET and _run.target_speed > previous_target and not _run.braking,
+		"Le bouton de frein commande l’avance et augmente la consigne en butée sous hypnose")
 	_run.speed = 0.0
 	_run.target_speed = 0.0
 	var distance_left := _run.hypnosis_distance_remaining
@@ -266,10 +266,9 @@ func _test_hypnosis() -> void:
 	_drive_until_distance(contact_distance + 149.0)
 	_check(_run.hypnosis_distance_remaining > 0.0, "L’hypnose dure encore juste avant les 150 mètres")
 	_drive_until_distance(contact_distance + 150.0)
-	previous_depth = _run.depth_offset
 	_run.step(FRAME, 1.0, false, 1.0)
-	_check(_run.hypnosis_distance_remaining == 0.0 and _run.steer > 0.0 and _run.depth_offset > previous_depth
-		and not _run.braking and is_equal_approx(_run.target_speed, 70.0),
+	_check(_run.hypnosis_distance_remaining == 0.0 and _run.steer > 0.0 and _run.depth_offset == Run.SOLO_DEPTH_OFFSET
+		and not _run.braking and _run.target_speed > 70.0,
 		"Les commandes retrouvent leur sens après les 150 mètres")
 
 	_reset()

@@ -542,7 +542,7 @@ func _test_rear_visibility() -> void:
 	for sample: Vector3i in [Vector3i(1280, 720, 6), Vector3i(660, 2000, 28)]:
 		viewport.size = Vector2i(sample.x, sample.y)
 		run.start(27)
-		run.depth_offset = Run.MAX_DEPTH_OFFSET
+		run.depth_offset = Run.SOLO_DEPTH_OFFSET
 		run.road_z = Run.Road.z_at_distance(160.0 + run.depth_offset)
 		var ramp := {"id": -1, "type": "ramp", "z": -float(sample.z), "lane": 0.0, "passed": true}
 		var mark := {"id": -2, "type": "boss_bicycle", "z": ramp.z, "lane": 0.0, "passed": true}

@@ -159,8 +159,8 @@ func _check_driving(arcade: Node) -> void:
 	var initial_heading := run.world_heading
 	for tick in 24:
 		arcade._physics_process(FRAME)
-	_check(run.depth_offset > 0.0 and run.target_speed == initial_speed and run.world_heading < initial_heading,
-		"Le stick braque le bus pendant que la gâchette le déplace en profondeur")
+	_check(run.depth_offset == Run.SOLO_DEPTH_OFFSET and run.target_speed > initial_speed and run.world_heading < initial_heading,
+		"Le stick braque le bus pendant que la gâchette augmente la consigne en solo")
 	_axis(JOY_AXIS_LEFT_X, 0.0)
 	_axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
 	_axis(JOY_AXIS_LEFT_Y, -0.7)
