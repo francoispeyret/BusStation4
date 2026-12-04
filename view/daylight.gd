@@ -39,7 +39,10 @@ const ATMOSPHERES: Dictionary[String, Array] = {
 	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73, 0.34],
 }
 
-const KEY_TIMES := [0.0, 1.30, 2.40, 2.82, 3.0, 3.20, 3.66, 3.83]
+const FULL_NIGHT_START_PHASE := 3.20
+const FULL_NIGHT_END_PHASE := 3.66
+const MOON_SHADOW_FADE_PHASE := 0.12
+const KEY_TIMES := [0.0, 1.30, 2.40, 2.82, 3.0, FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, 3.83]
 # Horizon, zénith, lumière ambiante, lumière directe et intensité nocturne.
 const PALETTES := [
 	[Color("#f5b38a"), Color("#2c8ca4"), Color("#b6b8dc"), Color("#ffd29c"), 0.0],
@@ -213,7 +216,19 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sun.global_basis = Basis(right, direction.cross(right), direction)
 	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(direction.x, direction.y, direction.z, cloud_light))
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
-	cloud_shadows.visible = cloud_light > 0.001
+	cloud_shadows.set_strength(cloud_light * _cloud_shadow_fade(phase))
+
+static func _cloud_shadow_fade(phase: float) -> float:
+	var seconds := phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES
+	var morning_end: float = Run.LIGHT_PERIOD_STARTS[1]
+	var evening_start: float = Run.LIGHT_PERIOD_STARTS[2]
+	var evening_middle := lerpf(evening_start, Run.LIGHT_PERIOD_STARTS[3], 0.5)
+	var solar := smoothstep(morning_end * 0.5, morning_end, seconds)
+	solar *= 1.0 - smoothstep(evening_start, evening_middle, seconds)
+	# Attendre que la direction de la lumière soit passée du soleil à la lune.
+	var lunar := smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_START_PHASE + MOON_SHADOW_FADE_PHASE, phase)
+	lunar *= 1.0 - smoothstep(FULL_NIGHT_END_PHASE - MOON_SHADOW_FADE_PHASE, FULL_NIGHT_END_PHASE, phase)
+	return solar + lunar
 
 func _set_reflected_sky_parameter(parameter: StringName, value: Variant) -> void:
 	sky_paint.set_shader_parameter(parameter, value)

@@ -162,6 +162,24 @@ func _test_light_clock(stage: Stage) -> void:
 	_check(is_equal_approx(daylight.sky_paint.get_shader_parameter("cloud_time") - cloud_time, 0.0001),
 		"Le vent continue à l’aube suivante")
 
+func _test_cloud_shadow_fades(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	run.start(1591927987, false, 0.0, 0.0)
+	var daylight := stage.daylight
+	var paint := daylight.cloud_shadows.material_override as ShaderMaterial
+	var samples := [[0.0, 0.0], [28.0, 0.0], [42.0, 0.5], [56.0, 1.0],
+		[192.5, 0.0], [210.0, 0.0], [224.0, 0.0], [228.2, 0.44],
+		[238.0, 0.88], [252.0, 0.44], [256.2, 0.0], [279.99, 0.0], [280.0, 0.0], [308.0, 0.0]]
+	for sample: Array in samples:
+		run.time = sample[0]
+		daylight.sample(run)
+		var strength: float = paint.get_shader_parameter(&"shadow_strength")
+		_check(is_equal_approx(strength, sample[1]) and daylight.cloud_shadows.visible == (sample[1] > 0.0),
+			"La projection des ombres suit le fondu à %.2f s" % run.time)
+		_check(daylight.sky_paint.get_shader_parameter("show_clouds")
+			and daylight.sky_paint.get_shader_parameter("cloud_time") == run.time,
+			"Les nuages continuent dans le ciel pendant le fondu des ombres à %.2f s" % run.time)
+
 func _test_sky_horizon(stage: Stage) -> void:
 	var run := Run.new(false, false)
 	run.start(27)
@@ -1281,6 +1299,7 @@ func _test() -> void:
 	root.add_child(stage)
 	_test_daylight(stage, run)
 	_test_light_clock(stage)
+	_test_cloud_shadow_fades(stage)
 	_test_sky_horizon(stage)
 	_test_sky_panoramas(stage)
 	_test_weather(stage, run)

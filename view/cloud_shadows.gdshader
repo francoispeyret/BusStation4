@@ -4,6 +4,7 @@ render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_dr
 #include "res://view/cloud_light.gdshaderinc"
 
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
+uniform float shadow_strength : hint_range(0.0, 1.0) = 0.0;
 
 const float CLOUD_FALLOFF_BEGIN = 80.0;
 const float CLOUD_FALLOFF_END = 150.0;
@@ -37,7 +38,7 @@ void fragment() {
 	receiver.y += 0.00095 * beyond * beyond;
 	float travel = max(CLOUD_LIGHT_HEIGHT - receiver.y, 0.0) / max(cloud_light_source.y, 0.14);
 	vec2 cloud_xz = receiver.xz + cloud_light_source.xz * travel;
-	float cloud = cloud_coverage(cloud_xz) * cloud_light_source.w * reach;
+	float cloud = cloud_coverage(cloud_xz) * shadow_strength * reach;
 	vec3 shade = mix(vec3(0.55, 0.62, 0.79), vec3(0.45, 0.52, 0.75), cloud_light_weather.w);
 	ALBEDO = mix(vec3(1.0), shade, cloud);
 	ALPHA = 1.0;
