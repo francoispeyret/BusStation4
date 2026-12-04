@@ -11,10 +11,10 @@ const Actor := preload("res://view/biomes/inhabitants.gd")
 const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const LANDMARKS := {
-	"hills": ["dry_wall", "hay_bales", "ewe"], "village": ["village_well", "village_cottage", "village_cat"],
+	"hills": ["dry_wall", "hay_bales", "ewe"], "village": ["dry_wall", "village_well", "village_cottage", "village_cat"],
 	"forest": ["fern_bank", "forest_log", "stag"], "mesa": ["mesa_hoodoo", "sandstone_scree", "rock_lizard"],
 	"desert": ["oasis_palm", "desert_ruin", "dromedary"], "beach": ["lifeguard_station", "driftwood", "shore_crab"],
-	"bridge": ["bridge_pier", "bridge_pennant", "cormorant"], "city": ["market_kiosk", "cityTowerNew0", "citySignal", "cityParkedCar0", "cityFountain", "pigeon"],
+	"bridge": ["bridge_pier", "bridge_pennant", "cormorant"], "city": ["market_kiosk", "cityTowerNew0", "citySignal", "cityParkedCar0", "cityFountain", "cityTree", "pigeon"],
 	"snow": ["snow_rack", "snow_rocks", "snow_hare"],
 }
 const DECK := ["bridge_pier", "bridgePortal0", "bridgePost0", "bridge_pennant"]
@@ -46,6 +46,8 @@ func _initialize() -> void:
 				_audit_section(run, index, seen, index % 4 == 2)
 			for model: String in LANDMARKS[biome]:
 				_check(seen.has(model), "%s / %d voies : %s est absent" % [biome, run.lanes.size(), model])
+			if biome == "city":
+				_check(not seen.has("street_tree") and not seen.has("oasis_palm"), "Un arbre exotique subsiste en ville")
 			_check(seen.has("wind") and seen.has("articulation"), "%s : animation de végétation ou de faune absente" % biome)
 			run.set_route([biome, Run.BIOMES[(i + 1) % Run.BIOMES.size()]])
 			var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
@@ -97,6 +99,11 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 				if check_surface and key not in DECK and key not in WATER:
 					supports.append(pose.origin)
 					bottoms.append(Vector3(extent.get_center().x, extent.position.y, extent.get_center().z))
+					if key.begins_with("seaCliff") or key == "beach_stones":
+						_check_rock_base(grid, mesh, pose, "%s/%s" % [hint, key])
+		elif child is MeshInstance3D and String(child.name).begins_with("dry_wall_"):
+			seen.dry_wall = true
+			_check_field_wall(grid, child.mesh, hint)
 		elif child is Actor:
 			var key := String(child.name).rsplit("_", false, 1)[0]
 			seen[key] = true
@@ -132,6 +139,50 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	if check_surface:
 		_check_ground(section, grid, supports, bottoms, hint)
 	section.free()
+
+func _check_field_wall(grid: Grid, mesh: Mesh, hint: String) -> void:
+	var extent := mesh.get_aabb()
+	var first := ceili(-extent.end.z * 4.0)
+	var last := floori(-extent.position.z * 4.0)
+	_check(last - first >= 34, "%s : muret fragmenté" % hint)
+	var covered := PackedByteArray()
+	covered.resize(last - first + 1)
+	var vertices := mesh.get_faces()
+	var biome := Terrain.biome_at(grid.start + 0.125 * (first + last), grid.run)
+	for i in range(0, vertices.size(), 3):
+		var a := vertices[i]
+		var b := vertices[i + 1]
+		var c := vertices[i + 2]
+		var along := grid.start - a.z
+		var offset := a.x - Grid.center_at(along)
+		if absf(offset) < grid.run.drivable_half_width or Terrain.biome_at(along, grid.run) != biome \
+				or (biome == "village" and grid.village.in_path(int(signf(offset)), -a.z)):
+			_check(false, "%s : muret hors de sa parcelle" % hint)
+			return
+		if a.y - grid.height(a.x, along) > 0.24:
+			var from := ceili(-maxf(a.z, maxf(b.z, c.z)) * 4.0)
+			var to := floori(-minf(a.z, minf(b.z, c.z)) * 4.0)
+			for j in range(from, to + 1):
+				covered[j - first] = 1
+	# Les pierres d'extrémité peuvent dépasser de part et d'autre du corps du muret.
+	for i in range(1, covered.size() - 1):
+		if covered[i] == 0:
+			_check(false, "%s : interruption dans le corps du muret" % hint)
+			return
+
+func _check_rock_base(grid: Grid, mesh: Mesh, pose: Transform3D, hint: String) -> void:
+	var vertices := mesh.get_faces()
+	for i in range(0, vertices.size(), 3):
+		for edge in 3:
+			var point := vertices[i + edge]
+			var next := vertices[i + (edge + 1) % 3]
+			if point.y > 0.001 or next.y > 0.001:
+				continue
+			for fraction in [0.0, 0.25, 0.5, 0.75]:
+				var world := pose * point.lerp(next, fraction)
+				if world.y > grid.height(world.x, grid.start - world.z) + 0.05:
+					_check(false, "%s : le bord d'un rocher flotte" % hint)
+					return
 
 func _check_paws(actor: Actor, grid: Grid, hint: String) -> void:
 	if not actor._model or actor.on_water or actor.elevation > 0.25:

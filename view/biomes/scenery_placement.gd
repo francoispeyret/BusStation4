@@ -148,6 +148,15 @@ func _ground_range(rect: Rect2) -> Vector2:
 func reserve_landform(bounds: AABB) -> void:
 	_cover(bounds)
 
+func reserve_ground_strip(kind: String, biome: String, parts: Array[AABB]) -> bool:
+	# Les tranches contiguës décrivent une seule emprise qui suit la route.
+	for part in parts:
+		if not _valid_extent(kind, biome, part, Support.GROUND, Vector2.ZERO, false) or not is_clear(part.grow(INSET)):
+			return false
+	for part in parts:
+		_cover(part.grow(INSET))
+	return true
+
 func _reserve(bounds: AABB) -> bool:
 	if not is_clear(bounds):
 		return false

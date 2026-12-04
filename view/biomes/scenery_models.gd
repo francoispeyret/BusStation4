@@ -8,6 +8,7 @@ const NEEDLES := Color("#365e58")
 const LEAVES := Color("#638654")
 const STONE := Color("#858b7c")
 const SNOW := Color("#d9ece8")
+const WALL_LENGTH := 20.0
 
 static func make(key: String) -> ArrayMesh:
 	match key:
@@ -77,12 +78,22 @@ static func _hay() -> ArrayMesh:
 
 static func _wall() -> ArrayMesh:
 	var m := Shape.new()
+	for i in 10:
+		var z := (i - 4.5) * WALL_LENGTH / 10.0
+		m.box(Vector3(0.0, 0.16, z), Vector3(0.50, 0.62, WALL_LENGTH / 10.0), STONE.darkened(0.40))
 	for level in 3:
-		for i in 5 - level:
-			var z := (i - (4.0 - level) * 0.5) * 0.72
-			var block := STONE.lerp(Color("#a69b83"), 0.25 * ((i + level) % 4))
-			var cap := LEAVES.darkened(0.12) if level == 2 and i == 1 else block.lightened(0.09)
-			m.stone(Vector3(0.06 * sin(i * 2.8), level * 0.24, z), Vector3(0.81 - level * 0.12, 0.35, 0.92), block, 0.8 * (i + level), cap)
+		var count := 26 - level % 2
+		var joint := -WALL_LENGTH * 0.5 + 0.035
+		for i in count:
+			var next := -WALL_LENGTH * 0.5 + (i + 1) * WALL_LENGTH / count
+			next += 0.16 * sin(i * 2.4 + level * 1.7) if i < count - 1 else -0.035
+			var z := (joint + next) * 0.5
+			var block := STONE.lerp(Color("#a69b83"), 0.19 * posmod(i + 3 * level, 5))
+			var cap := LEAVES.darkened(0.12) if level == 2 and i % 8 == 3 else block.lightened(0.09)
+			var base := Vector3(0.036 * sin(i * 2.8), level * 0.23 - 0.085, z)
+			var size := Vector3(0.80 - level * 0.075, 0.31 + 0.045 * cos(i * 2.8), next - joint + 0.05)
+			m.stone(base, size, block, 0.8 * (i + level), cap)
+			joint = next
 	return m.mesh()
 
 static func _cottage(barn: bool) -> ArrayMesh:

@@ -71,6 +71,7 @@ var _static_shadow_count := 0
 var _rng: Stream
 var _phases: Stream
 static var _mesh_cache: Dictionary[String, Mesh] = {}
+static var _rock_contacts: Dictionary[String, PackedVector3Array] = {}
 
 func begin_build(course, chunk_index: int, grid: Grid) -> void:
 	_grid = grid
@@ -250,6 +251,9 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 	var basis := Basis(Vector3.UP, -heading).scaled(model_scale)
 	var excursion: Vector3 = Actor.EXCURSIONS.get(motion, Vector3.ZERO)
 	var flex := float(source.get_meta(&"wind_reach", 0.0)) * 1.04
+	if key.begins_with("seaCliff") or key == "beach_stones":
+		var center := Vector3(Grid.center_at(z) + offset, 0.0, -local_z)
+		lift = _beach_rock_lift(key, source, Transform3D(basis, center))
 	var site := _layout.place(key, _theme, bounds, local_z, offset, basis, support, lift, excursion,
 		motion in Actor.TURNING, root_radius, flex)
 	if not site:
@@ -295,10 +299,8 @@ func _hills() -> void:
 	_add("hay_bales", 38.0 + _rng.next() * 13, -side * (14.3 + _rng.next() * 6), 1.07, 0.46 * side)
 	if posmod(index, 2) == 1:
 		_add("swallow", 42.0, side * 16.5, 1.35, 0.0, Placement.Support.AIR, "dart", 3.7)
-	var wall_x := -side * (ROAD + 2.3)
-	for i in 5:
-		var z := 9.0 + i * 4.12
-		_add("dry_wall", z, wall_x, 1.0, atan(Road.road_slope(start + z)), Placement.Support.GROUND, "", 0.0, 0.62)
+	var wall_start := 6.7 + 1.3 * sin(index * 2.4)
+	_field_wall(wall_start, wall_start + Models.WALL_LENGTH, -side * (ROAD + 2.3))
 	if posmod(index, 3) == 1:
 		_add("farm_barn", 48.0, -side * 14.43, 0.93, -side * PI * 0.39, Placement.Support.FOUNDATION)
 	for i in 29:
@@ -314,6 +316,45 @@ func _hills() -> void:
 	for z in [4, 28, 52]:
 		for s in [-1, 1]:
 			_add("post", z, s * (ROAD + 0.99))
+
+func _field_wall(from: float, to: float, offset: float) -> void:
+	var length := to - from
+	if length < 9.0:
+		return
+	# La travée suit le tracé et le niveau du sol, avec une emprise vérifiée par tronçon court.
+	var source := _mesh("dry_wall") as ArrayMesh
+	var profile := source.get_aabb()
+	var steps := ceili(length / Grid.STEP)
+	var anchors := PackedVector3Array()
+	var parts: Array[AABB] = []
+	for i in steps + 1:
+		var z := lerpf(from, to, float(i) / steps)
+		var x := Grid.center_at(start + z) + offset + signf(offset) * _road_expansion
+		var anchor := Vector3(x, _grid.height(x, start + z) - 0.07, -z)
+		if i > 0:
+			var previous := anchors[i - 1]
+			var low := previous.min(anchor) + Vector3(profile.position.x, profile.position.y, 0)
+			var high := previous.max(anchor) + Vector3(profile.end.x, profile.end.y, 0)
+			parts.append(AABB(low, high - low))
+		anchors.append(anchor)
+	if not _layout.reserve_ground_strip("dry_wall", _theme, parts):
+		return
+	var arrays := source.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in vertices.size():
+		var vertex := vertices[i]
+		var progress := clampf((0.5 - vertex.z / Models.WALL_LENGTH) * steps, 0.0, steps)
+		var step := mini(floori(progress), steps - 1)
+		vertices[i] = anchors[step].lerp(anchors[step + 1], progress - step) + Vector3(vertex.x, vertex.y, 0.0)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, source.surface_get_material(0))
+	_add_mesh(mesh, "dry_wall_" + str(get_child_count()))
+	var shadow := Shadows.footprint(source, Vector3(1.0, 1.0, length / (steps * Models.WALL_LENGTH)))
+	for i in steps:
+		var heading := Basis(Vector3.UP, -atan2(anchors[i + 1].x - anchors[i].x, length / steps))
+		_shadow_poses.append(Transform3D(heading, anchors[i].lerp(anchors[i + 1], 0.5)) * shadow)
 
 func _village() -> void:
 	var plan := _grid.village
@@ -414,12 +455,13 @@ func _village_farm(side: int, plan: Village) -> void:
 		_add(tractor, 39.9, side * (ROAD + 5.8), 1.0, -side * PI * 0.33)
 	elif (plan.quarter in [0, 12] and side < 0) or (plan.quarter == 2 and side > 0):
 		_add("villageTractorBlue", 22.0, side * (ROAD + 6.6), 1.0, side * PI * 0.26)
+	var wall_offset := side * (ROAD + 4.5)
+	# L'interruption entre les deux parcelles laisse le chemin transversal et l'accès à la ferme dégagés.
+	_field_wall(maxf(2.8, plan.first + 1.0), minf(24.8, plan.last - 1.0), wall_offset)
+	_field_wall(maxf(43.2, plan.first + 1.0), minf(67.6, plan.last - 1.0), wall_offset)
 	for z: float in [5.0, 9.4, 13.8, 18.2, 22.6, 43.4, 47.8, 52.2, 56.6, 61.0, 65.4]:
-		if not plan.in_path(side, z, 3.1):
-			var mid_x := side * (ROAD + 4.5)
-			_add("villageWall", z, mid_x, 1.09, atan(Road.road_slope(start + z)))
-			if posmod(floori(z) + index, 5) == 0:
-				_add("street_tree", z, side * (ROAD + 2.05), 1.62)
+		if not plan.in_path(side, z, 3.1) and posmod(floori(z) + index, 5) == 0:
+			_add("street_tree", z, side * (ROAD + 2.05), 1.62)
 
 func _village_wheat(side: int, plan: Village) -> void:
 	var range_ := plan.field_band(side)
@@ -540,6 +582,27 @@ func _beach() -> void:
 		_patch("dune_grass", Vector2(z + 3.7, 12.3 + 2.9 * _rng.next()), Vector2(4.8, 1.7), 6, 1.02)
 		_patch("beach_stones", Vector2(z + 2.0, -(ROAD + 4.6 + _rng.next() * 5.0)), Vector2(4.5, 3.3), 5, 0.87)
 
+func _beach_rock_lift(key: String, mesh: Mesh, pose: Transform3D) -> float:
+	if not _rock_contacts.has(key):
+		var contacts := {}
+		var vertices := mesh.get_faces()
+		for i in range(0, vertices.size(), 3):
+			for edge in 3:
+				var point := vertices[i + edge]
+				var next := vertices[i + (edge + 1) % 3]
+				if point.y <= 0.001:
+					contacts[point] = true
+					if next.y <= 0.001:
+						contacts[point.lerp(next, 0.5)] = true
+		_rock_contacts[key] = PackedVector3Array(contacts.keys())
+	var center_y := _grid.height(pose.origin.x, start - pose.origin.z)
+	var lift := 0.0
+	# Enfoncer la base dans le talus, y compris du côté aval.
+	for contact in _rock_contacts[key]:
+		var point := pose * contact
+		lift = minf(lift, _grid.height(point.x, start - point.z) - center_y - point.y - 0.05)
+	return lift
+
 func _bridge() -> void:
 	var side := -1 if posmod(index, 2) else 1
 	for i in [19.5, 55.0]:
@@ -649,7 +712,7 @@ func _city_furniture(side: int, from: float, to: float, crossing: bool, plaza: b
 	if plaza:
 		_city_prop("cityFountain", 55.8, side * (curb + 9.0))
 		_city_prop("market_kiosk", 65.4, side * (curb + 10.7), side * PI * 0.5)
-		_add("street_tree", 44.8, side * (ROAD + 6.7), 1.0, 0.0)
+		_city_prop("cityTree", 44.8, side * (curb + 6.7))
 		_city_prop("cityTree", 67.7, side * (curb + 6.7))
 		for z in [45.4, 66.0]:
 			_city_prop("cityBollard", z, side * (curb + 4.65))
