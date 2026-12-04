@@ -166,6 +166,15 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var sun_gain := lerpf(previous[Atmosphere.SUN_GAIN], following[Atmosphere.SUN_GAIN], transition)
 	var daylight := (1.0 - night) * (1.0 - alien_shadow)
 	var clear_sky := (1.0 - smoothstep(0.16, 0.72, storm)) * (1.0 - snowstorm)
+	var clear_light := clear_sky * (1.0 - alien_shadow)
+	var low_sun := smoothstep(-0.055, 0.045, sun_direction.y) * (1.0 - smoothstep(0.13, 0.44, sun_direction.y))
+	var twilight := 0.0 if clear_night else low_sun * clear_light * lerpf(1.0, 0.72, night)
+	var dawn := 1.0 - smoothstep(1.0, 2.40, phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, phase)
+	var twilight_color := Color("#ffad73").lerp(Color("#ffda9d"), dawn)
+	sky_paint.set_shader_parameter(&"twilight", twilight)
+	sky_paint.set_shader_parameter(&"twilight_color", twilight_color)
+	if water_paint:
+		water_paint.set_shader_parameter(&"solar_glint", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, twilight))
 	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow)
 	var sunbreak := daylight * smoothstep(0.06, 0.22, sun_direction.y) * clear_sky
 	var moonbreak := 0.0 if clear_night else natural_night * (1.0 - alien_shadow) * clear_sky
@@ -191,8 +200,10 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	fill = fill.lerp(Color("#6576a2"), 0.32 * moonbreak)
 	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
 	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
-	environment.ambient_light_energy = 0.68 - 0.15 * sunbreak - 0.08 * moonbreak
+	var fill_reduction := clear_light * lerpf(0.18, 0.12, night)
+	environment.ambient_light_energy = 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
+	air = air.lerp(twilight_color, 0.16 * twilight)
 	environment.fog_light_color = (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
 	environment.fog_density = lerpf(atmosphere.a, 0.68, snowstorm)
 	var haze := _clear_haze.lerp(SNOWSTORM_HAZE, snowstorm)
@@ -204,17 +215,22 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
 	direct = direct.lerp(Color("#ffd09a"), 0.63 * sunbreak)
 	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)
+	direct = direct.lerp(twilight_color, 0.75 * twilight)
 	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash).lerp(snow_cloud, 0.70 * snowstorm)
 	sun.light_energy = lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm) + 0.29 * flash
-	sun.light_energy += sun_gain * sunbreak + 0.45 * moonbreak
-	sun.shadow_opacity = 0.32 + 0.27 * sunbreak + 0.17 * moonbreak
+	sun.light_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight
+	sun.shadow_opacity = 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
 	var light_height := lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night)
 	var light_azimuth := lerpf(sun_azimuth, moon_azimuth, night)
-	var direction := _direction(light_height, light_azimuth)
+	var cloud_direction := _direction(light_height, light_azimuth)
+	# Éclaire le relief de biais sans accélérer le déplacement des ombres de nuages.
+	var grazing_height := lerpf(light_height, maxf(3.5, sun_height), twilight)
+	var grazing_azimuth := lerpf(light_azimuth, sun_azimuth, twilight)
+	var direction := _direction(grazing_height, grazing_azimuth)
 	# L’azimut garde un axe horizontal stable même quand la lumière est verticale.
-	var right := _direction(0.0, light_azimuth - 90.0)
+	var right := _direction(0.0, grazing_azimuth - 90.0)
 	sun.global_basis = Basis(right, direction.cross(right), direction)
-	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(direction.x, direction.y, direction.z, cloud_light))
+	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(cloud_direction.x, cloud_direction.y, cloud_direction.z, cloud_light))
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
 	cloud_shadows.set_strength(cloud_light * _cloud_shadow_fade(phase))
 

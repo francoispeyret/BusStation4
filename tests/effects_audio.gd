@@ -180,6 +180,36 @@ func _test_cloud_shadow_fades(stage: Stage) -> void:
 			and daylight.sky_paint.get_shader_parameter("cloud_time") == run.time,
 			"Les nuages continuent dans le ciel pendant le fondu des ombres à %.2f s" % run.time)
 
+func _test_twilight_light(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	run.start(1591927987, false, 0.0, 0.0)
+	var daylight := stage.daylight
+	var light := daylight.sun
+	for time: float in [186.0, 278.0]:
+		run.time = time
+		daylight.sample(run)
+		_check(daylight.sky_paint.get_shader_parameter(&"twilight") > 0.8,
+			"Le halo accompagne le soleil bas à %.0f s" % time)
+		_check(light.global_basis.z.y > 0.0 and light.global_basis.z.y < 0.22
+			and light.light_energy > 1.25 and light.shadow_opacity > 0.6
+			and light.light_color.r > light.light_color.b + 0.18
+			and daylight.environment.ambient_light_energy < 0.5,
+			"La lumière rasante et chaude éclaire le relief à %.0f s" % time)
+
+	run.time = Run.LIGHT_NOON_SECONDS
+	daylight.sample(run)
+	_check(is_zero_approx(daylight.sky_paint.get_shader_parameter(&"twilight"))
+		and light.global_basis.z.is_equal_approx(Vector3.UP)
+		and light.light_energy > 1.0 and light.shadow_opacity > 0.65
+		and daylight.environment.ambient_light_energy < 0.5,
+		"Le plein jour renforce le contraste entre la lumière et l’ombre")
+	run.time = 0.85 * Run.LIGHT_CYCLE_SECONDS
+	daylight.sample(run)
+	var moon_direction: Vector3 = daylight.sky_paint.get_shader_parameter(&"moon_direction")
+	_check(is_zero_approx(daylight.sky_paint.get_shader_parameter(&"twilight"))
+		and moon_direction.dot(light.global_basis.z) > 0.99,
+		"Le clair de lune directionnel prend le relais au cœur de la nuit")
+
 func _test_sky_horizon(stage: Stage) -> void:
 	var run := Run.new(false, false)
 	run.start(27)
@@ -1300,6 +1330,7 @@ func _test() -> void:
 	_test_daylight(stage, run)
 	_test_light_clock(stage)
 	_test_cloud_shadow_fades(stage)
+	_test_twilight_light(stage)
 	_test_sky_horizon(stage)
 	_test_sky_panoramas(stage)
 	_test_weather(stage, run)

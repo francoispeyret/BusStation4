@@ -9,10 +9,11 @@ uniform float water_tile_size : hint_range(4.0, 60.0, 0.5) = 24.0;
 uniform float water_distortion_speed : hint_range(0.0, 4.0, 0.05) = 3.0;
 uniform float shore_wave_speed : hint_range(0.0, 1.0, 0.01) = 0.48;
 uniform float water_reflection_strength : hint_range(0.0, 1.0, 0.01) = 0.90;
+uniform vec4 solar_glint = vec4(0.0);
 group_uniforms;
 
 // Le panorama actif est déjà en mémoire. La réflexion ne redessine pas la scène.
-vec3 water_reflection(vec3 water, vec3 view_direction, vec2 ripples, bool srgb) {
+vec3 water_reflection(vec3 water, vec3 view_direction, vec2 ripples, float wave_shade, bool srgb) {
 	vec3 normal = normalize(vec3(0.27 * ripples.x, 1.0, 0.27 * ripples.y));
 	vec3 ray = reflect(-view_direction, normal);
 	ray.y = max(ray.y, 0.0);
@@ -27,7 +28,19 @@ vec3 water_reflection(vec3 water, vec3 view_direction, vec2 ripples, bool srgb) 
 	}
 	float grazing = 1.0 - clamp(view_direction.y, 0.0, 1.0);
 	float fresnel = 0.24 + 0.74 * grazing * grazing;
-	return mix(water, reflected * vec3(0.88, 0.96, 1.0), water_reflection_strength * fresnel);
+	float reflection = water_reflection_strength * fresnel;
+	water = mix(water, reflected * vec3(0.88, 0.96, 1.0), reflection);
+	if (solar_glint.w > 0.0) {
+		// Les rides interrompent le reflet, étroit en azimut et étiré vers le premier plan.
+		vec2 heading = solar_glint.xz / max(length(solar_glint.xz), 0.001);
+		float across = abs(dot(ray.xz, vec2(-heading.y, heading.x)));
+		float toward = smoothstep(0.30, 0.80, dot(ray.xz, heading));
+		float width = 1.0 - smoothstep(0.025, 0.22, across);
+		float lengthwise = 1.0 - smoothstep(0.04, 0.38, abs(ray.y - solar_glint.y));
+		float glint = solar_glint.w * reflection * toward * width * lengthwise * mix(0.84, 0.32, wave_shade);
+		water = mix(water, vec3(1.0, 0.76, 0.44), glint);
+	}
+	return water;
 }
 
 float shore_foam(vec2 point, float distance, float pixel_width, float time) {
@@ -65,7 +78,7 @@ vec3 wind_waker_water(vec3 base, vec2 point, vec2 shore, float time, vec3 view_d
 	vec3 water = mix(shallows, base, offshore);
 	water = mix(water, water * vec3(0.73, 0.85, 0.92), shade * offshore);
 	if (water_reflection_strength > 0.0) {
-		water = water_reflection(water, view_direction, distortion * mix(0.65, 1.0, offshore), srgb);
+		water = water_reflection(water, view_direction, distortion * mix(0.65, 1.0, offshore), shade, srgb);
 	}
 	water = mix(water, foam_color, 0.67 * foam * offshore);
 

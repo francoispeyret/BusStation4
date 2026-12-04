@@ -16,6 +16,8 @@ uniform float bolt = 0.0;
 uniform float bolt_azimuth = 0.0;
 uniform float cloud_time = 0.0;
 uniform bool show_clouds = true;
+uniform float twilight = 0.0;
+uniform vec4 twilight_color : source_color = vec4(1.0, 0.67, 0.45, 1.0);
 global uniform vec4 landscape_haze;
 global uniform vec2 landscape_haze_distances;
 
@@ -146,6 +148,14 @@ void sky() {
 	paint *= procedural;
 	if (!AT_CUBEMAP_PASS && procedural < 1.0) {
 		paint += sample_sky_panorama(EYEDIR, elevations, weights, 0.0);
+	}
+	if (!AT_CUBEMAP_PASS && twilight > 0.0) {
+		// La brume prend la couleur du soleil entre les nuages peints et le paysage.
+		float horizon_glow = exp(-8.0 * abs(height - max(0.0, sun_direction.y)));
+		float sunward = smoothstep(0.40, 0.99, dot(EYEDIR, sun_direction));
+		float scatter_glow = twilight * horizon_glow * sunward;
+		paint = mix(paint, twilight_color.rgb, 0.36 * scatter_glow);
+		paint += twilight_color.rgb * (0.10 * scatter_glow);
 	}
 	float opening = 0.0;
 	float cloud_rim = 0.0;
