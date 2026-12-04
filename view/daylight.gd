@@ -143,6 +143,9 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var sun_arc := cos(sun_orbit - TAU * Run.LIGHT_NOON_PHASE / Run.LIGHT_PHASES)
 	# Rehausse l’arc jusqu’à 90° à midi tout en gardant les hauteurs à l’aube et au crépuscule.
 	var sun_height := SUN_BASE_HEIGHT + SUN_ARC_HEIGHT * sun_arc + 47.0 * pow(maxf(0.0, sun_arc), 4.0)
+	# Prolonge la descente sous le niveau du sol pour franchir aussi l’horizon courbe vu en hauteur.
+	var below_ground := maxf(0.0, -sun_height)
+	sun_height -= 0.085 * below_ground * below_ground * below_ground
 	var sun_azimuth := 16.0 + 38.0 * cos(sun_orbit - TAU * 0.16 / Run.LIGHT_PHASES)
 	var lunar_orbit := orbit - TAU * 3.40 / Run.LIGHT_PHASES
 	var moon_height := 19.0 if clear_night else 14.0 + 15.0 * cos(lunar_orbit)
@@ -172,13 +175,16 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var clear_light := clear_sky * (1.0 - alien_shadow)
 	var low_sun := smoothstep(-0.055, 0.045, sun_direction.y) * (1.0 - smoothstep(0.13, 0.44, sun_direction.y))
 	var twilight := 0.0 if clear_night else low_sun * clear_light * lerpf(1.0, 0.72, night)
-	var last_sun := 0.0 if showroom or clear_night else clear_light * _late_sunset(phase)
+	var sunset := 0.0 if showroom or clear_night else clear_light * smoothstep(2.61, 2.72, phase)
+	var last_sun := sunset * (1.0 - smoothstep(2.81, 2.92, phase))
+	# Garder le disque lumineux pendant qu’il passe derrière la géométrie, même si la nuit commence.
+	var setting_sun := sunset * (1.0 - smoothstep(3.13, 3.24, phase))
 	var dawn := 1.0 - smoothstep(1.0, 2.40, phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, phase)
 	var twilight_color := Color("#ffad73").lerp(Color("#ffda9d"), dawn)
 	sky_paint.set_shader_parameter(&"twilight", twilight)
 	sky_paint.set_shader_parameter(&"twilight_color", twilight_color)
-	sky_paint.set_shader_parameter(&"sunset_glare", last_sun * (0.50 if reduced_motion else 1.0))
-	sunset_rays.sample(sun_direction, last_sun, reduced_motion)
+	sky_paint.set_shader_parameter(&"setting_sun", setting_sun)
+	sunset_rays.sample(sun_direction, setting_sun, reduced_motion)
 	if water_paint:
 		water_paint.set_shader_parameter(&"solar_glint", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, twilight))
 	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow)
@@ -244,9 +250,6 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(cloud_direction.x, cloud_direction.y, cloud_direction.z, cloud_light))
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
 	cloud_shadows.set_strength(cloud_light * _cloud_shadow_fade(phase))
-
-static func _late_sunset(phase: float) -> float:
-	return smoothstep(2.61, 2.72, phase) * (1.0 - smoothstep(2.81, 2.92, phase))
 
 static func _cloud_shadow_fade(phase: float) -> float:
 	var seconds := phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES

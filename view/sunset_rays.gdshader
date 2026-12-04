@@ -10,11 +10,12 @@ varying flat float frame_fade;
 varying flat float sun_radius;
 
 const int RAY_SAMPLES = 12;
-const vec2 DISK_TAPS[13] = {
+const vec2 DISK_TAPS[15] = {
 	vec2(0.0), vec2(0.204, 0.000), vec2(-0.261, 0.239), vec2(0.040, -0.455),
 	vec2(0.329, 0.429), vec2(-0.603, -0.107), vec2(0.571, -0.363),
 	vec2(-0.191, 0.711), vec2(-0.364, -0.702), vec2(0.791, 0.289),
-	vec2(-0.822, 0.339), vec2(0.396, -0.847), vec2(0.293, 0.934)
+	vec2(-0.822, 0.339), vec2(0.396, -0.847), vec2(0.293, 0.934),
+	vec2(0.0, 0.98), vec2(0.0, -0.98)
 };
 
 float open_sky(vec2 uv) {
@@ -29,7 +30,7 @@ void vertex() {
 	sun_uv = 0.5 + 0.5 * sun_clip.xy / max(sun_clip.w, 0.001);
 	vec2 edge = min(sun_uv, 1.0 - sun_uv);
 	frame_fade = step(0.001, sun_clip.w) * smoothstep(0.0, 0.10, min(edge.x, edge.y));
-	sun_radius = 0.012 * abs(PROJECTION_MATRIX[1][1]);
+	sun_radius = 0.014 * abs(PROJECTION_MATRIX[1][1]) / max(sun_clip.w, 0.001);
 }
 
 void fragment() {

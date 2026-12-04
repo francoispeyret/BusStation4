@@ -216,10 +216,10 @@ func _test_sunset_glare(stage: Stage) -> void:
 	var daylight := stage.daylight
 	var rays := daylight.sunset_rays
 	var paint := rays.material_override as ShaderMaterial
-	for time: float in [Run.LIGHT_NOON_SECONDS, 180.0, 205.0, 238.0, 278.0]:
+	for time: float in [Run.LIGHT_NOON_SECONDS, 180.0, 230.0, 238.0, 278.0]:
 		run.time = time
 		daylight.sample(run)
-		_check(not rays.visible and is_zero_approx(daylight.sky_paint.get_shader_parameter(&"sunset_glare")),
+		_check(not rays.visible and is_zero_approx(daylight.sky_paint.get_shader_parameter(&"setting_sun")),
 			"L’éblouissement reste limité à la fin du coucher à %.0f s" % time)
 
 	run.time = 193.0
@@ -233,11 +233,18 @@ func _test_sunset_glare(stage: Stage) -> void:
 		and is_equal_approx(daylight.sun.global_basis.z.y, sin(deg_to_rad(6.0)))
 		and daylight.environment.ambient_light_energy < 0.36,
 		"Le soleil bas projette des ombres longues et denses sur la route")
+
+	run.time = 210.0
+	daylight.sample(run)
+	_check(daylight.night > 0.5 and rays.visible
+		and is_equal_approx(paint.get_shader_parameter(&"strength"), 1.0)
+		and is_equal_approx(daylight.sky_paint.get_shader_parameter(&"setting_sun"), 1.0),
+		"La nuit ne fait pas pâlir le disque ni les rayons avant leur occultation par le relief")
 	daylight.sample(run, true)
-	_check(not rays.visible and is_equal_approx(daylight.sky_paint.get_shader_parameter(&"sunset_glare"), 0.5),
-		"Les animations réduites atténuent l’éblouissement et coupent les rayons")
+	_check(not rays.visible and is_equal_approx(daylight.sky_paint.get_shader_parameter(&"setting_sun"), 1.0),
+		"Les animations réduites coupent le halo d’éblouissement et les rayons")
 	daylight.sample(run, false, true)
-	_check(not rays.visible and is_zero_approx(daylight.sky_paint.get_shader_parameter(&"sunset_glare")),
+	_check(not rays.visible and is_zero_approx(daylight.sky_paint.get_shader_parameter(&"setting_sun")),
 		"Le garage ne déclenche pas l’éblouissement")
 
 func _test_sky_horizon(stage: Stage) -> void:
@@ -259,6 +266,18 @@ func _test_sky_horizon(stage: Stage) -> void:
 		var horizon: Vector2 = stage.daylight.sky_paint.get_shader_parameter("ground_horizon")
 		_check(horizon.distance_to(Vector2(ahead.x, ahead.z) * slope) < 0.0001,
 			"Le panorama rejoint la tangente de la chaussée, même lorsque la caméra monte")
+
+	run.time = 218.0 - Run.LIGHT_NOON_SECONDS
+	stage.render_run(run)
+	var sun_direction: Vector3 = stage.daylight.sky_paint.get_shader_parameter("sun_direction")
+	var sun_heading := Vector2(sun_direction.x, sun_direction.z).normalized()
+	# La caméra commune en portrait très étroit peut monter bien plus haut.
+	var camera_height := stage.camera.position.y
+	stage.camera.position.y = 50.0
+	var horizon_angle := atan(minf(0.0, Terrain.ground_horizon(stage.camera).dot(sun_heading)))
+	stage.camera.position.y = camera_height
+	_check(asin(sun_direction.y) + 0.028 < horizon_angle,
+		"Le disque descend entièrement sous l’horizon courbe, même lorsque la caméra monte")
 
 func _test_sky_panoramas(stage: Stage) -> void:
 	var run := Run.new(false, false)
