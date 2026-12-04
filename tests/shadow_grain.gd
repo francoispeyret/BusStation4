@@ -1,8 +1,9 @@
 extends SceneTree
-## Vérifie le grain du bus et le raccord d'une ombre de décor contre un tronc.
+## Vérifie le grain du bus et la continuité des ombres du décor.
 
 const Run := preload("res://arcade/run.gd")
 const RoadView := preload("res://view/road_view.gd")
+const Daylight := preload("res://view/daylight.gd")
 const PATCH := 40
 var failed := false
 
@@ -42,8 +43,9 @@ func _test() -> void:
 		"Le suréchantillonnage doit préserver le contraste du grain au pixel de sortie")
 	road.free()
 	await _check_trunk_edge()
+	await _check_directional_shadow_continuity()
 	if not failed:
-		print("Grain du bus à 1× et 2× et contour de l'ombre du tronc vérifiés.")
+		print("Grain du bus à 1× et 2×, contour du tronc et continuité des ombres longues vérifiés.")
 	quit(1 if failed else 0)
 
 func _check_scale(scale: int) -> float:
@@ -96,6 +98,48 @@ func _capture(viewport: SubViewport) -> Image:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	return viewport.get_texture().get_image()
+
+func _check_directional_shadow_continuity() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1280, 720)
+	viewport.own_world_3d = true
+	viewport.msaa_3d = Viewport.MSAA_4X
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var camera := Camera3D.new()
+	viewport.add_child(camera)
+	camera.position = Vector3(0, 3.5, 0)
+	camera.look_at(Vector3(0, 0, -18.0))
+	camera.fov = 55.0
+	var daylight := Daylight.new()
+	viewport.add_child(daylight)
+	daylight.environment.ambient_light_color = Color.WHITE
+	daylight.environment.ambient_light_energy = 0.25
+	daylight.environment.fog_enabled = false
+	var sun := daylight.sun
+	var direction := Vector3(0.0, sin(deg_to_rad(6.0)), -cos(deg_to_rad(6.0)))
+	sun.basis = Basis(Vector3.RIGHT, direction.cross(Vector3.RIGHT), direction)
+	sun.light_energy = 4.0
+	sun.shadow_opacity = 1.0
+	sun.shadow_normal_bias = 3.2
+	var ground := _box(viewport, Vector3(130.0, 0.04, 130.0), Color.WHITE)
+	ground.position = Vector3(0.0, -0.02, -50.0)
+	(ground.material_override as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	_box(viewport, Vector3(0.80, 6.0, 0.31), Color.WHITE).position = Vector3(0.0, 3.0, -38.0)
+	var picture := await _capture(viewport)
+	# Suivre l’ombre de part et d’autre du raccord situé à environ 23 m de la caméra.
+	var contrasts := PackedFloat32Array()
+	for step in range(160, 209):
+		var z := -step / 8.0
+		var shaded := Vector2i(camera.unproject_position(Vector3(0.0, 0.0, z)).round())
+		var lit := Vector2i(camera.unproject_position(Vector3(1.5, 0.0, z)).round())
+		contrasts.append(picture.get_pixelv(lit).r - picture.get_pixelv(shaded).r)
+	var largest_step := 0.0
+	for i in range(1, contrasts.size()):
+		largest_step = maxf(largest_step, absf(contrasts[i] - contrasts[i - 1]))
+	_check(contrasts[0] > 0.12 and contrasts[-1] > 0.08, "L’ombre du poteau reste visible après le raccord")
+	_check(largest_step < 0.10, "L’ombre ne doit pas sauter au raccord entre cascades (écart %.2f)" % largest_step)
+	viewport.free()
 
 func _check_trunk_edge() -> void:
 	var viewport := SubViewport.new()
