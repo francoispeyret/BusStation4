@@ -307,7 +307,8 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
 			var tangent := atan(Road.road_slope(z))
 			var dx: float = x - Road.road_x(z) - obj.lane * Road.LANE_WIDTH
 			var along: float = dx * sin(tangent) - obj.z * cos(tangent)
-			if along > 0 or absf(dx * cos(tangent) + obj.z * sin(tangent)) > 1.8:
+			var half_width := Run.ramp_half_width(int(obj.get("lane_count", 1)))
+			if along > 0 or absf(dx * cos(tangent) + obj.z * sin(tangent)) > half_width:
 				continue
 			var slope := (Run.SHOCK_JUMP_SCALE if damped else 1.0) * 0.9 / 5.2
 			var front := maxf(0, along + 1.55 + 2.6) * slope

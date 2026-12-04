@@ -381,6 +381,10 @@ static func radar_half_width(lane_count: int) -> float:
 	return lane_count * LANE_WIDTH * 0.5
 
 
+static func ramp_half_width(lane_count: int) -> float:
+	return lane_count * LANE_WIDTH * 0.5 if lane_count > 1 else 1.8
+
+
 func radar_speed_ok(radar: Dictionary) -> bool:
 	return roundi(speed) <= int(radar.get("speed_limit", DEFAULT_RADAR_LIMIT))
 
@@ -1442,6 +1446,26 @@ func _add_road_hazard(lane: float, z: float, type: String) -> void:
 		_add_object(side * shoulder_lane, z, type, {"shoulder": true})
 
 
+func _add_ramp(z: float) -> void:
+	var placement := _random()
+	var lane_count := 1
+	if _road_items:
+		# Un tirage séparé conserve la séquence des vagues et l’espacement des tremplins.
+		var width_roll := hash(Vector2i(course_seed ^ 0x341e52a7, _wave)) % 100
+		if width_roll < 5:
+			lane_count = lanes.size()
+		elif width_roll < 15:
+			lane_count = 3
+		elif width_roll < 35:
+			lane_count = 2
+	if lane_count == 1:
+		var last_lane: float = lanes.back()
+		_add_object(placement * (2.0 * last_lane) - last_lane, z, "ramp")
+		return
+	var first := float(lanes.front()) + floorf(placement * (lanes.size() - lane_count + 1))
+	_add_object(first + (lane_count - 1) * 0.5, z, "ramp", {"lane_count": lane_count})
+
+
 func _fill_road(ahead := 210.0) -> void:
 	if _world_driver != null:
 		return
@@ -1468,8 +1492,7 @@ func _fill_road(ahead := 210.0) -> void:
 		_next_wave += maxf(38.0, 59.0 - _next_wave / 360.0) + _random() * 12.0
 		if _next_ramp <= _next_wave - 12.0:
 			var ramp_z := maxf(_next_ramp, previous_wave + 12.0)
-			var last_lane: float = lanes.back()
-			_add_object(_random() * (2.0 * last_lane) - last_lane, ramp_z - road_z, "ramp")
+			_add_ramp(ramp_z - road_z)
 			_next_ramp = ramp_z + 115.0 + _random() * 60.0
 		_wave += 1
 
@@ -1627,7 +1650,8 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 	if type == "ramp":
 		if dz <= 0.0:
 			_mark_object_passed(object)
-			if not ghost and jump_height == 0.0 and dz >= -2.6 and absf(dx) <= 1.45 + 0.35:
+			var half_width := ramp_half_width(int(object.get("lane_count", 1)))
+			if not ghost and jump_height == 0.0 and dz >= -2.6 and absf(dx) <= half_width:
 				_take_off()
 		return false
 	if type == "radar":
