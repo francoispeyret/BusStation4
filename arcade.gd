@@ -16,9 +16,19 @@ enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU
 
 const HOME_SUMMARY := "Évite les obstacles, vise les tremplins et garde tes trois cœurs."
 const HOME_ACTION := "Prendre le volant"
-const BOSS_REWARDS := {
-	"nyc_taxi": {"coach": Store.TAXI_REWARD_COACH, "opponent": "le taxi", "unlock_label": "L’Impériale débloquée"},
-	"alien": {"coach": Store.ALIEN_REWARD_COACH, "opponent": "l’Alien", "unlock_label": "Le Belvédère débloqué"},
+const COACH_REWARDS := {
+	Store.TAXI_REWARD_COACH: {
+		"boss": "nyc_taxi", "opponent": "le taxi", "unlock_label": "L’Impériale débloquée",
+	},
+	Store.ALIEN_LEGACY_REWARD_COACH: {
+		"boss": "alien", "opponent": "l’Alien", "unlock_label": "Le Belvédère débloqué",
+	},
+	Store.ALIEN_REWARD_COACH: {
+		"boss": "alien", "opponent": "l’Alien", "unlock_label": "Le Tramway des Lilas débloqué",
+	},
+	Store.SPIDER_REWARD_COACH: {
+		"boss": "mechanical_spider", "opponent": "l’Araignée mécanique", "unlock_label": "Le Bivouac débloqué",
+	},
 }
 const MESSAGES := {
 	"cone": "Cône renversé", "barrier": "Barrière · −¼ cœur",
@@ -169,11 +179,9 @@ func _update_garage_action() -> void:
 	if _garage_reveal:
 		reason = "%s est à toi !" % %Coach.text
 	elif locked:
-		reason = "Choisis un bus débloqué pour prendre le volant."
-		for reward: Dictionary in BOSS_REWARDS.values():
-			if reward.coach == _preview_coach:
-				reason = "Vaincs %s pour débloquer ce bus." % reward.opponent
-				break
+		var reward: Dictionary = COACH_REWARDS.get(_preview_coach, {})
+		reason = "Choisis un bus débloqué pour prendre le volant." if reward.is_empty() \
+			else "Vaincs %s pour débloquer ce bus." % reward.opponent
 	var had_focus := primary.has_focus()
 	primary.disabled = locked or _garage_reveal
 	primary.text = "Bus verrouillé" if locked else HOME_ACTION
@@ -186,9 +194,9 @@ func _update_garage_action() -> void:
 	_update_gamepad_focus_links()
 
 func _next_coach_reveal() -> String:
-	for reward: Dictionary in BOSS_REWARDS.values():
-		if %CabinetOptions.is_coach_reveal_pending(reward.coach):
-			return reward.coach
+	for coach: String in COACH_REWARDS:
+		if %CabinetOptions.is_coach_reveal_pending(coach):
+			return coach
 	return ""
 
 func _home() -> void:
@@ -629,10 +637,11 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "bus_crash":
 		%Notice.reset_notices()
-	elif kind == "boss_defeated" and state.debug_boss_lap == 0 and BOSS_REWARDS.has(boss_id):
-		var reward: Dictionary = BOSS_REWARDS[boss_id]
-		if %CabinetOptions.unlock_coach(reward.coach):
-			caption = "Boss vaincu ! · %s" % reward.unlock_label
+	elif kind == "boss_defeated" and state.debug_boss_lap == 0:
+		for coach: String in COACH_REWARDS:
+			var reward: Dictionary = COACH_REWARDS[coach]
+			if reward.boss == boss_id and %CabinetOptions.unlock_coach(coach):
+				caption += " · " + reward.unlock_label
 	elif kind == "car_hit" and (state.rocket_remaining > 0.0 or state.rocket_grace > 0.0):
 		caption = "Accrochage · Cœurs protégés"
 	elif kind in DAMAGE_EVENTS and state.last_damage_to_bumper > 0.0:

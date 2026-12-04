@@ -144,6 +144,21 @@ func _exercise() -> void:
 	_check(migrated.values.coach == "alpin" and migrated.is_coach_unlocked(Store.TAXI_REWARD_COACH),
 		"L'ancien bus verrouillé revient au premier choix et le déblocage est conservé")
 	_check(not migrated.is_coach_reveal_pending(Store.TAXI_REWARD_COACH), "Un ancien déblocage ne déclenche pas la présentation")
+	var alien_unlock := FileAccess.open(directory.path_join("unlock-coach-belvedere.json"), FileAccess.WRITE)
+	alien_unlock.store_string('{"coach":"belvedere","reveal_pending":false}')
+	alien_unlock.close()
+	var alien_progress := Store.new(directory)
+	_check(alien_progress.is_coach_unlocked(Store.ALIEN_LEGACY_REWARD_COACH)
+		and not alien_progress.is_coach_reveal_pending(Store.ALIEN_LEGACY_REWARD_COACH)
+		and alien_progress.is_coach_unlocked(Store.ALIEN_REWARD_COACH)
+		and alien_progress.is_coach_reveal_pending(Store.ALIEN_REWARD_COACH)
+		and not alien_progress.is_coach_unlocked(Store.SPIDER_REWARD_COACH),
+		"Une ancienne victoire contre l’Alien programme uniquement la nouvelle récompense")
+	alien_progress.acknowledge_coach_reveal(Store.ALIEN_REWARD_COACH)
+	var reloaded_alien_progress := Store.new(directory)
+	_check(reloaded_alien_progress.is_coach_unlocked(Store.ALIEN_REWARD_COACH)
+		and not reloaded_alien_progress.is_coach_reveal_pending(Store.ALIEN_REWARD_COACH),
+		"La nouvelle récompense n’est présentée qu’une fois après migration")
 	var unavailable_directory := directory.path_join("dossier-absent")
 	var unavailable := Store.new(unavailable_directory)
 	_check(unavailable.add_score("AAA", 20, 18) and unavailable.top_scores().size() == 1, "Classement de session si écriture impossible")

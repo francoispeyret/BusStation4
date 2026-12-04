@@ -6,7 +6,9 @@ const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
 	"dragon", "licorne", "neon", "dragster", "militaire", "crs", "pompier"]
 const STARTER_COACH_COUNT := 4
 const TAXI_REWARD_COACH := "imperiale"
-const ALIEN_REWARD_COACH := "belvedere"
+const ALIEN_LEGACY_REWARD_COACH := "belvedere"
+const ALIEN_REWARD_COACH := "lilas"
+const SPIDER_REWARD_COACH := "bivouac"
 const DETAILS := ["low", "medium", "high", "extreme"]
 const FPS := [30, 60, 90, 120, 240, 0]
 const SCALES := [1, 2]
@@ -30,6 +32,9 @@ func _init(directory: String) -> void:
 		for key in DEFAULTS:
 			if stored.has(key) and _valid(key, stored[key]):
 				values[key] = int(stored[key]) if DEFAULTS[key] is int else stored[key]
+	# Le Belvédère atteste d’une victoire contre l’Alien dans une ancienne sauvegarde.
+	if is_coach_unlocked(ALIEN_LEGACY_REWARD_COACH) and not is_coach_unlocked(ALIEN_REWARD_COACH):
+		unlock_coach(ALIEN_REWARD_COACH)
 	if not is_coach_unlocked(values.coach):
 		values.coach = DEFAULTS.coach
 
