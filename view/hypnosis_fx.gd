@@ -7,9 +7,6 @@ const ARC_STEPS := 32
 const TUBE_SIDES := 8
 const STAR_SIZES := [0.30, 0.25, 0.33, 0.22, 0.28]
 const ARC_EDGE := Color("#9f91e6")
-const STAR_RIM := Color("#a97153")
-const STAR_TIPS := Color("#ffdb68")
-const STAR_CENTER := Color("#fff9d6")
 
 var _arcs: Array[Node3D] = []
 var _stars: Array[MeshInstance3D] = []
@@ -30,8 +27,8 @@ func _ready() -> void:
 	halo.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	halo.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	halo.albedo_color = Color(0.65, 0.52, 1.0, 0.23)
-	var arc_mesh := _arc_mesh(0.072)
-	var halo_mesh := _arc_mesh(0.14)
+	var arc_mesh := _arc_mesh(0.044)
+	var halo_mesh := _arc_mesh(0.09)
 	for i in 2:
 		var arc := Node3D.new()
 		_orbit.add_child(arc)
@@ -39,6 +36,7 @@ func _ready() -> void:
 		_add_piece(arc, arc_mesh, ink)
 		_add_piece(arc, halo_mesh, halo)
 	var star_ink := ink.duplicate() as StandardMaterial3D
+	star_ink.vertex_color_use_as_albedo = false
 	star_ink.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	star_ink.billboard_keep_scale = true
 	var star_mesh := _star_mesh()
@@ -120,19 +118,13 @@ static func _arc_mesh(width: float) -> ArrayMesh:
 static func _star_mesh() -> ArrayMesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.set_color(STAR_CENTER)
 	surface.add_vertex(Vector3.ZERO)
 	for i in 10:
 		var angle := PI / 2.0 + float(i) * TAU / 10.0
 		var radius := 1.0 if i % 2 == 0 else 0.48
-		var point := Vector3(cos(angle), sin(angle), 0.0) * radius
-		surface.set_color(STAR_TIPS)
-		surface.add_vertex(point * 0.85)
-		surface.set_color(STAR_RIM)
-		surface.add_vertex(point)
+		surface.add_vertex(Vector3(cos(angle), sin(angle), 0.0) * radius)
 	for i in 10:
-		var edge := 1 + i * 2
-		var next := 1 + ((i + 1) % 10) * 2
-		for index in [0, edge, next, edge, edge + 1, next, next, edge + 1, next + 1]:
-			surface.add_index(index)
+		surface.add_index(0)
+		surface.add_index(1 + i)
+		surface.add_index(1 + (i + 1) % 10)
 	return surface.commit()
