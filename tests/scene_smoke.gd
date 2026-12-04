@@ -589,6 +589,34 @@ func _check_debug_bosses(arcade: Node) -> void:
 	_check(arcade.screen == arcade.Screen.HOME and not panel.visible and run.debug_boss_lap == 0,
 		"Le retour à l’accueil quitte le mode debug.")
 
+func _check_level_test_layout(arcade: Node) -> void:
+	var panel: Control = arcade.get_node("%LevelTestPanel")
+	var pages := panel.get_parent_control()
+	var field: SpinBox = arcade.get_node("%CompletedLaps")
+	var start: Button = arcade.get_node("%LevelTestStart")
+	var back: Button = arcade.get_node("%PanelBack")
+	var entry: Button = arcade.get_node("%LevelTest")
+	var boss: Button = arcade.get_node("%BossDebug")
+	var credits_text: Control = arcade.get_node("%CreditsText")
+	var initial_size := root.size
+	for window_size in [Vector2i(3840, 2160), Vector2i(3440, 1440), Vector2i(3000, 2610), Vector2i(660, 384)]:
+		root.size = window_size
+		await process_frame
+		await process_frame
+		var selector := panel.get_global_rect()
+		_check(panel.is_visible_in_tree() and selector.encloses(field.get_global_rect().grow(2.0))
+			and selector.encloses(start.get_global_rect().grow(2.0)),
+			"Le champ, le bouton de départ et leurs contours tiennent dans Level Test à %s." % window_size)
+		back.pressed.emit()
+		await process_frame
+		var content := pages.get_global_rect().grow(0.01)
+		_check(entry.is_visible_in_tree() and content.encloses(entry.get_global_rect())
+			and content.encloses(boss.get_global_rect()) and content.encloses(credits_text.get_global_rect()),
+			"Le texte et les deux entrées de test tiennent dans les crédits à %s." % window_size)
+		entry.pressed.emit()
+	root.size = initial_size
+	await process_frame
+
 func _check_level_test(arcade: Node) -> void:
 	var entry: Button = arcade.get_node("%LevelTest")
 	var panel: Control = arcade.get_node("%LevelTestPanel")
@@ -602,6 +630,7 @@ func _check_level_test(arcade: Node) -> void:
 	await process_frame
 	_check(panel.is_visible_in_tree() and number.has_focus() and field.value == 0.0,
 		"Le sélecteur s’ouvre sur zéro tour écoulé.")
+	await _check_level_test_layout(arcade)
 	var right := InputEventJoypadButton.new()
 	right.button_index = JOY_BUTTON_DPAD_RIGHT
 	right.pressed = true

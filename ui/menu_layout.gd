@@ -2,7 +2,8 @@ extends Control
 ## Le rail latéral se déploie en deux colonnes au-dessus du garage en fenêtre haute.
 
 const PORTRAIT_ASPECT := 1.15
-const PORTRAIT_SCALE := 1.5
+const PORTRAIT_MAX_SCALE := 1.5
+const PORTRAIT_MIN_LAYOUT_HEIGHT := 720.0
 const BOARD_WIDTH := 406.0
 const FOOTER_HEIGHT := 52.0
 const STICK_ICON := preload("res://ui/icons/controls/pad-stick.svg")
@@ -46,7 +47,9 @@ func _ready() -> void:
 
 func _arrange() -> void:
 	portrait = menu.size.aspect() < PORTRAIT_ASPECT
-	var layout_scale := Vector2.ONE * (PORTRAIT_SCALE if portrait else 1.0)
+	var layout_scale := Vector2.ONE
+	if portrait:
+		layout_scale *= minf(PORTRAIT_MAX_SCALE, menu.size.y / PORTRAIT_MIN_LAYOUT_HEIGHT)
 	if scale != layout_scale:
 		scale = layout_scale
 		_refresh_oversampling()
