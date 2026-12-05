@@ -17,6 +17,7 @@ const SPIDER_EXPLOSION = preload("res://audio/boss/spider-explosion.ogg")
 const SPIDER_GROWL = preload("res://audio/boss/spider-growl.wav")
 const SNOWPLOW_TRACK = preload("res://audio/boss/snowplow-battle.ogg")
 const SNOWPLOW_ASCENSION = preload("res://audio/boss/snowplow-ascension.ogg")
+const JACKIE_TRACK = preload("res://audio/boss/jackie-battle.ogg")
 const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
 const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
 const BOSS_EXPLOSION = preload("res://audio/boss/taxi-explosion.wav")
@@ -25,6 +26,7 @@ const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider = preload("res://arcade/bosses/spider.gd")
 const SPIDER_ID := "mechanical_spider"
 const SNOWPLOW_ID := "snowplow"
+const JACKIE_ID := "jackie_tuning"
 const MASTER_GAIN := 0.45
 const BOSS_MUSIC_GAIN := 0.34
 const BOSS_VOICE_PITCHES := [1.0, 0.86, 0.96, 1.08, 0.89, 1.02, 0.83]
@@ -41,6 +43,7 @@ var _taxi_boss_loop: AudioStreamOggVorbis
 var _alien_boss_loop: AudioStreamOggVorbis
 var _spider_boss_loop: AudioStreamOggVorbis
 var _snowplow_boss_loop: AudioStreamOggVorbis
+var _jackie_boss_loop: AudioStreamOggVorbis
 var _spider_sweep: AudioStreamWAV
 var _spider_charge: AudioStreamWAV
 var _spider_spoke := false
@@ -69,6 +72,7 @@ func _ready() -> void:
 	_alien_boss_loop = _looping_track(ALIEN_TRACK)
 	_spider_boss_loop = _looping_track(SPIDER_TRACK)
 	_snowplow_boss_loop = _looping_track(SNOWPLOW_TRACK)
+	_jackie_boss_loop = _looping_track(JACKIE_TRACK)
 	_spider_sweep = Chimes.spider_sweep()
 	_spider_charge = Chimes.spider_charge(Spider.CHARGE_SECONDS)
 	spider_cannon.volume_db = linear_to_db(MASTER_GAIN * 0.45)
@@ -118,7 +122,7 @@ func play_cue(stream: AudioStream) -> void:
 	cue.play()
 
 func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
-	if kind == "boss_hit" and boss_id in ["alien", SPIDER_ID]:
+	if kind == "boss_hit" and boss_id in ["alien", SPIDER_ID, JACKIE_ID]:
 		return
 	if kind == "boss_defeated" and boss_id in [SPIDER_ID, SNOWPLOW_ID]:
 		return
@@ -140,6 +144,8 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 			return
 		"snowplow_intro":
 			_start_boss_track(_snowplow_boss_loop)
+		"jackie_boss_started":
+			_start_boss_track(_jackie_boss_loop)
 		"snowplow_ascension":
 			boss_music.stop()
 			boss_music.stream = SNOWPLOW_ASCENSION
@@ -183,6 +189,12 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 					sample = _samples["spider_dialogue_voice"]
 				elif boss_id == SNOWPLOW_ID or boss_music.stream == _snowplow_boss_loop:
 					sample = _samples["snowplow_dialogue_voice"]
+				elif boss_id == JACKIE_ID:
+					sample = _samples["jackie_dialogue_voice"]
+			"jackie_boss_started", "jackie_boss_drift", "jackie_boss_escape":
+				gain_db = -4.0
+			"jackie_attack_hypnosis", "jackie_attack_hotdog":
+				gain_db = -5.0
 			"spider_sweep_started":
 				gain_db = -7.0
 			"spider_charge_fired":

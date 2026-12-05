@@ -10,16 +10,19 @@ const Traffic = preload("res://arcade/traffic.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
+const Jackie := preload("res://arcade/bosses/jackie.gd")
 const CoopContact := preload("res://arcade/coop_contact.gd")
 const TAXI_BOSS_LAP := 10
 const SNOWPLOW_BOSS_LAP := 20
 const ALIEN_BOSS_LAP := 30
 const SPIDER_BOSS_LAP := 40
+const JACKIE_BOSS_LAP := 50
 const BOSS_SCHEDULE := {
 	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
 	SNOWPLOW_BOSS_LAP: preload("res://arcade/bosses/snowplow.gd"),
 	ALIEN_BOSS_LAP: preload("res://arcade/bosses/alien.gd"),
 	SPIDER_BOSS_LAP: Spider,
+	JACKIE_BOSS_LAP: Jackie,
 }
 const MAX_LEVEL_TEST_LAPS := 999
 const BOSS_APPROACH_SPEED := 42.0
@@ -109,6 +112,7 @@ const FOOTPRINTS := {
 	"ghost": [0.60, 0.24], "bumper": [0.76, 0.18],
 	"rockfall": [1.15, 0.78], "alien": [0.64, 0.32],
 	"hypnosis": [1.10, 0.17], "stop_sign": [0.96, 0.26], OIL_SPILL: PUDDLE_FOOTPRINT,
+	Jackie.HOTDOG: [0.92, 0.40],
 }
 const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
 
@@ -1074,6 +1078,8 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 		if not contact.is_empty() and contact.spark:
 			_record_coop_bump(contact, partner)
 	if _world_driver == null and boss != null:
+		if boss.active and boss is Jackie:
+			boss.advance_controls(self, dt, command, partner_command)
 		if boss.active:
 			boss.advance(self, dt)
 		if not boss.active:
@@ -1224,6 +1230,8 @@ func _begin_boss(definition: Script) -> void:
 			_event("spider_boss_started")
 		"snowplow":
 			_event("snowplow_intro")
+		"jackie_tuning":
+			_event("jackie_boss_started")
 	if boss.entrance_seconds <= 0.0:
 		_finish_boss_intro()
 
@@ -1758,6 +1766,11 @@ func _encounter(object: Dictionary) -> void:
 	match type:
 		"hypnosis":
 			_hypnosis_end_distance = distance + HYPNOSIS_METRES
+			if boss is Jackie and object.has("jackie_car_id"):
+				boss.link_player(self, object.jackie_car_id)
+		Jackie.HOTDOG:
+			_hit_boss_projectile()
+			return
 		"stop_sign":
 			_stop_sign_entry_speed = speed
 			_stop_sign_remaining = STOP_SIGN_SECONDS

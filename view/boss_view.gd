@@ -5,6 +5,7 @@ const CoachShield := preload("res://view/coach_shield.gd")
 const BossActor := preload("res://view/boss_actor.gd")
 const SpiderActor := preload("res://view/spider_view.gd")
 const SnowplowActor := preload("res://view/snowplow_boss_view.gd")
+const JackieActor := preload("res://view/jackie_view.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const CrashSet := preload("res://view/boss_crash.gd")
 const Shadows := preload("res://view/scenery_shadows.gd")
@@ -62,6 +63,8 @@ func _make_actor(id: String) -> BossActor:
 			return SpiderActor.new()
 		"snowplow":
 			return SnowplowActor.new()
+		"jackie_tuning":
+			return JackieActor.new()
 	return null
 
 

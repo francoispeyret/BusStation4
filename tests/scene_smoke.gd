@@ -472,11 +472,17 @@ func _enter_debug_combat(arcade: Node, boss_lap: int, frame: float) -> bool:
 	arcade._physics_process(frame)
 	var dialogue: Control = arcade.get_node("%BossDialogue")
 	_check(run.phase == "boss_dialogue" and dialogue.is_visible_in_tree(), "Le combat de debug présente le dialogue du boss.")
-	if boss_lap == Run.SNOWPLOW_BOSS_LAP:
+	var portrait_path: String = {
+		Run.SNOWPLOW_BOSS_LAP: "res://assets/snowplow-boss-portrait.png",
+		Run.JACKIE_BOSS_LAP: "res://assets/jackie-boss-portrait.png",
+	}.get(boss_lap, "")
+	if not portrait_path.is_empty():
 		var portrait: TextureRect = dialogue.get_node("PortraitCard/Portrait")
+		var speaker: Label = dialogue.get_node("Speech/Contents/Name")
 		var message: Label = dialogue.get_node("Speech/Contents/Message")
-		_check(portrait.texture != null and portrait.texture.resource_path == "res://assets/snowplow-boss-portrait.png"
-			and message.text == run.boss.dialogue, "Le dialogue de la Valkyrie affiche son portrait et son monologue.")
+		_check(portrait.texture != null and portrait.texture.resource_path == portrait_path
+			and speaker.text == run.boss.speaker and message.text == run.boss.dialogue,
+			"Le dialogue affiche le portrait et le monologue de %s." % run.boss.speaker)
 	var next_dialogue: Button = dialogue.get_node("Speech/Contents/Continue")
 	next_dialogue.pressed.emit()
 	if run.phase == "boss_dialogue":
@@ -585,6 +591,13 @@ func _check_debug_bosses(arcade: Node) -> void:
 	_hit_spider_with_boost(run, frame)
 	_check(run.phase == "boss_outro" and not run.finished, "La victoire de debug joue la sortie de l’Araignée.")
 	_check_debug_result(arcade, "Victoire", frame, Spider.OUTRO_SECONDS)
+	arcade.get_node("%BossDebugSelect").pressed.emit()
+	list.get_child(laps.find(Run.JACKIE_BOSS_LAP)).pressed.emit()
+	if not _enter_debug_combat(arcade, Run.JACKIE_BOSS_LAP, frame):
+		return
+	run.health = 0.25
+	run._hit_boss_projectile()
+	_check_debug_result(arcade, "Défaite", frame, Run.OUTRO_SECONDS)
 	arcade.get_node("%Home").pressed.emit()
 	_check(arcade.screen == arcade.Screen.HOME and not panel.visible and run.debug_boss_lap == 0,
 		"Le retour à l’accueil quitte le mode debug.")

@@ -61,7 +61,7 @@ const DAMAGE_EVENTS := ["barrier", "pothole", "rockfall", "car_hit", "bus_hit",
 	"boss_player_hit", "spider_laser_hit", "spider_blast_hit", "snowplow_bank_hit"]
 const HEART_LOSS := ["", "−¼ cœur", "−½ cœur", "−¾ cœur", "−1 cœur"]
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
-	"spider-boss-audio", "snowplow-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
+	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
 
 var run := Run.new()
 var screen := Screen.HOME

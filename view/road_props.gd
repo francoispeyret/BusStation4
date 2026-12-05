@@ -4,6 +4,7 @@ const Road := preload("res://arcade/road.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
 const PROPS := preload("res://view/arcade_props.res")
 const ROAD_ITEMS := preload("res://view/road_item_models.gd")
+const BossModels := preload("res://view/boss_models.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const FLUIDS_AND_EFFECTS := ["oil", "oil_spill", "pothole", "rocketFlame", "boostTrail", "waterRipple", "waterDrop", "oilDrop", "repairHalo", "repairSpark", "boostHalo"]
 var _enamel := ShaderMaterial.new()
@@ -25,6 +26,8 @@ func set_night(amount: float) -> void:
 	_enamel.set_shader_parameter("night", amount)
 
 func model(key: String, object: Dictionary = {}) -> Mesh:
+	if key == "jackie_hotdog":
+		return BossModels.hotdog_mesh()
 	if key == "oilDrop":
 		key = "waterDrop"
 	var item := ROAD_ITEMS.model(key, object)
@@ -71,6 +74,8 @@ func update_radar(prop: MeshInstance3D, speed_ok: bool) -> void:
 		prop.set_surface_override_material(surface, paint)
 
 func animate_pickup(prop: Node3D, kind: String, time: float, absolute_z: float) -> void:
+	if kind == "jackie_hotdog":
+		prop.position.y = -BossModels.hotdog_mesh().get_aabb().position.y + 0.02
 	if kind in ["boost", "repair", "rocket", "ticket", "shield"] or kind in ROAD_ITEMS.BONUS_PICKUPS:
 		prop.position.y = 0.12 * sin(time * 3.0 + absolute_z * 0.06)
 		prop.rotation.y -= 0.29 * sin(time * 2.5 + absolute_z * 0.17)
