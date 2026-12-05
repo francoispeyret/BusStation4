@@ -5,7 +5,8 @@ const Run := preload("res://arcade/run.gd")
 const FONT := preload("res://assets/archivo-black.woff2")
 const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien"]
 const KINDS := ["ticket", "shield", "radar", "rockfall", "hypnosis", "stop_sign"] + BONUS_PICKUPS
-const RADAR_PANEL_Y := 4.67
+const RADAR_PANEL_HEIGHT := 1.45
+const RADAR_PANEL_Y := Run.RADAR_HEIGHT - RADAR_PANEL_HEIGHT * 0.5
 const RADAR_STATUS_SURFACE := 2
 const GHOST_EMOJI := 0x1f47b
 
@@ -387,7 +388,7 @@ static func _radar(body: SurfaceTool, signs: SurfaceTool, status: SurfaceTool, l
 		for y: float in [0.72, 1.28, 1.84, 2.40, 2.96, 3.52]:
 			_box(signs, Vector3(x, y, 0.153), Vector3(0.18, 0.20, 0.02), "#ffc166")
 		_box(signs, Vector3(side * (half_width - 0.32), RADAR_PANEL_Y, 0.30), Vector3(0.30, 0.22, 0.08), "#ffbf68")
-	_box(body, Vector3(0, RADAR_PANEL_Y, 0), Vector3(width + 0.25, 1.45, 0.44), "#3f4950")
+	_box(body, Vector3(0, RADAR_PANEL_Y, 0), Vector3(width + 0.25, RADAR_PANEL_HEIGHT, 0.44), "#3f4950")
 	_box(status, Vector3(0, RADAR_PANEL_Y, 0.22), Vector3(width + 0.07, 1.28, 0.08), "#e55a41")
 	_box(signs, Vector3(0, RADAR_PANEL_Y, 0.27), Vector3(1.94, 1.10, 0.08), "#213036")
 	var numerals := TextMesh.new()

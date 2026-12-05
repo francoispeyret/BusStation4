@@ -265,6 +265,29 @@ func _test_radar() -> void:
 			_check(_events == expected, "Un radar de %d voies contrôle la voie %d si elle est couverte" % [lane_count, lane])
 
 
+func _test_radar_jump() -> void:
+	for spring in [false, true]:
+		_reset()
+		_run._next_wave = INF
+		_run._traffic._next_spawn = INF
+		_run.distance = 500.0
+		_run.speed = 80.0
+		_run.target_speed = 80.0
+		_run.spring_ready = spring
+		_spawn("ramp")
+		var radar := _spawn("radar", 16.0)
+		radar.speed_limit = 70
+		for tick in 60:
+			_run.step(FRAME, 0.0, false)
+			if radar.passed:
+				break
+		var radar_top := Models.model("radar", radar).get_aabb().end.y
+		_check(radar.passed and _run.jump_height > 0.0 and (_run.jump_height > radar_top) == spring,
+			"Le saut simple et le saut avec ressort passent de part et d’autre du haut du portique")
+		var expected := [["spring_jump", 220]] if spring else [["jump", 110], ["speeding", -100]]
+		_check(_events == expected, "Le radar sanctionne uniquement le bus qui passe sous le haut du portique")
+
+
 func _test_rockfall() -> void:
 	_reset()
 	_run.health = 0.5
@@ -652,6 +675,7 @@ func _test() -> void:
 	_test_ramp_view()
 	_test_pickups()
 	_test_radar()
+	_test_radar_jump()
 	_test_rockfall()
 	_test_hypnosis()
 	_test_stop_sign()

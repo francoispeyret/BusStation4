@@ -55,6 +55,7 @@ const SPRING_JUMP_SCALE := 2.0
 const SHOCK_JUMP_SCALE := 0.25
 const BOOST_SPEED := 129.0
 const ROCKET_SPEED := 300.0
+const RADAR_HEIGHT := 5.395
 const DEFAULT_RADAR_LIMIT := 65
 const RADAR_LIMITS := [40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90]
 const HYPNOSIS_METRES := 150.0
@@ -1674,7 +1675,8 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 	if type == "radar":
 		if dz <= 0.0:
 			_mark_object_passed(object)
-			if not ghost and dz >= -2.6 and absf(dx) <= radar_half_width(int(object.get("lane_count", 1))):
+			if (not ghost and jump_height <= RADAR_HEIGHT and dz >= -2.6
+					and absf(dx) <= radar_half_width(int(object.get("lane_count", 1)))):
 				_encounter(object)
 		return false
 	if _boss_active() and boss.pickup_footprints.has(type):

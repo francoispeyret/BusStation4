@@ -268,6 +268,28 @@ func _test_coop_crossings() -> void:
 				"Repasser dans la portée du radar ne double pas ses points")
 
 
+func _test_coop_radar_jump() -> void:
+	var race := _quiet_coop()
+	var first := race.players[0]
+	var second := race.players[1]
+	first.distance = 500.0
+	second.distance = 500.0
+	first.speed = 80.0
+	first.target_speed = 80.0
+	second.spring_ready = true
+	_place(first, "ramp", 0.1, second.lane_x)
+	var radar := _place(first, "radar", 16.0)
+	radar.lane_count = 5
+	radar.speed_limit = 70
+	for tick in 60:
+		race.step(FRAME, NEUTRAL)
+		if radar.passed:
+			break
+	_check(radar.passed and second.jump_height > 0.0 and first.jump_height == 0.0
+		and first.score - floori(first.distance) == -100 and second.score - floori(second.distance) == 220,
+		"En coop, le radar sanctionne le bus au sol et laisse passer celui qui saute au-dessus du portique")
+
+
 func _test_coop_ghost_contact() -> void:
 	for ghost_index in 2:
 		var race := _quiet_coop()
@@ -642,6 +664,7 @@ func _test() -> void:
 	_test_coop_rocket_pickups()
 	_test_coop_pickups()
 	_test_coop_crossings()
+	_test_coop_radar_jump()
 	_test_coop_ghost_contact()
 	_test_coop_propulsion_stops()
 	_test_loot_weights()
