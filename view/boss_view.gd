@@ -219,7 +219,8 @@ class TaxiActor extends BossActor:
 			var reticle := _warning.get_child(i) as Node3D
 			reticle.visible = i < lanes.size()
 			if reticle.visible:
-				reticle.transform = road_pose(run.road_z, lanes[i], run.boss_relative_z(9.0), 0.065, camera)
+				reticle.transform = road_pose(run.road_z, lanes[i],
+					run.boss_relative_z(9.0 + boss.attack_target_offset_z), 0.065, camera)
 
 	func _set_taxi_pose(pose: Transform3D) -> void:
 		_taxi.transform = Transform3D(pose.basis * Basis.from_scale(TAXI_SCALE), pose.origin)

@@ -9,6 +9,7 @@ const BICYCLE := "boss_bicycle"
 const BIKE_SECONDS := 0.70
 const HOTDOG_SECONDS := 1.25
 const HOTDOG_HALF_WIDTH := Road.LANE_WIDTH * 0.5
+const HOTDOG_END_Z := -5.0
 const ATTACK_INTERVAL := 5.20
 const WARNING_SECONDS := 0.82
 const RECOVERY_SECONDS := 6.0
@@ -35,6 +36,7 @@ var crash_start_z := 0.0
 var crash_progress := 0.0
 var crash_lot: Lots.CrashLot
 var crash_path := PackedVector2Array()
+var attack_target_offset_z := 0.0
 
 var _combat_started_at := 0.0
 var _next_attack := 0.0
@@ -88,6 +90,14 @@ func advance(run, dt: float) -> void:
 	_advance_projectiles(run)
 	if active and run.health > 0.0:
 		_advance_attack(run)
+
+
+func rebase(delta: float) -> void:
+	super.rebase(delta)
+	attack_target_offset_z += delta
+	for shot in projectiles:
+		if shot.has("target_z"):
+			shot.target_z += delta
 
 
 func begin_outro(run) -> void:
@@ -203,12 +213,15 @@ func _advance_attack(run) -> void:
 				var from_lane := clampf(0.65 * aim, -1.4, 1.4) if barrage else lane
 				_add_projectile("hotdog", run.time, from_lane, z - TAXI_REAR_OFFSET, TAXI_TRUNK_HEIGHT)
 				projectiles.back().target_lane = aim
+				projectiles.back().target_z = HOTDOG_END_Z + attack_target_offset_z
 			attack_target_lanes.clear()
 			_launch_at = -1.0
 			_next_attack = run.time + ATTACK_INTERVAL - WARNING_SECONDS
 			run._event("boss_barrage" if barrage else "boss_attack")
 	elif run.time >= _next_attack:
-		target_lane = run.lane_x
+		var target = _next_attack_target(run)
+		target_lane = target.lane_x
+		attack_target_offset_z = -target.boss_relative_z(0.0)
 		attack_target_lanes.assign([target_lane])
 		if invulnerability > WARNING_SECONDS + 0.025 and _attack_rng.randf() < BARRAGE_CHANCE:
 			_choose_barrage_lanes()
@@ -247,7 +260,7 @@ func _advance_projectiles(run) -> void:
 					return
 		else:
 			shot.lane = lerpf(shot.from_lane, shot.target_lane, smoothstep(0.0, 0.85, u))
-			shot.z = lerpf(shot.from_z, -5.0, u)
+			shot.z = lerpf(shot.from_z, shot.get("target_z", HOTDOG_END_Z), u)
 			shot.height = lerpf(shot.from_height, 0.85, u) + 1.45 * sin(PI * u)
 			var impacted := []
 			for player in run.contact_drivers():

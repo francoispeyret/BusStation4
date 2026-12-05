@@ -7,12 +7,15 @@ const CLEAR_AHEAD := 20.0
 const WEAVE_AMPLITUDE := 0.45
 const WEAVE_LENGTH := 132.0
 const WEAVE_ENTRY_LENGTH := 32.0
+const JET_ATTACK_LENGTH := 52.0
+const JET_ATTACK_TRANSITION := 14.0
 
 var start_z: float
 var end_z: float
 var _corridor_half_width: float
 var _bank_outer_lane: float
 var _clearings: Array[Dictionary] = []
+var _jet_attacks: Array[Dictionary] = []
 
 
 func _init(first_z: float, corridor_width: float, road_half_lanes: float) -> void:
@@ -26,10 +29,21 @@ func extend(absolute_z: float) -> void:
 	end_z = maxf(end_z, absolute_z)
 
 
+func add_jet_attack(absolute_z: float, corridor_lane: float) -> void:
+	_jet_attacks.append({"z": absolute_z, "lane": corridor_lane})
+
+
 func center_lane(absolute_z: float) -> float:
 	var distance := absolute_z - start_z
-	return WEAVE_AMPLITUDE * sin(TAU * distance / WEAVE_LENGTH) \
+	var weave := WEAVE_AMPLITUDE * sin(TAU * distance / WEAVE_LENGTH) \
 		* smoothstep(0.0, WEAVE_ENTRY_LENGTH, distance)
+	for index in range(_jet_attacks.size() - 1, -1, -1):
+		var attack := _jet_attacks[index]
+		var progress: float = absolute_z - attack.z
+		if progress >= 0.0:
+			var reach := minf(progress, JET_ATTACK_LENGTH - progress)
+			return lerpf(weave, attack.lane, smoothstep(0.0, JET_ATTACK_TRANSITION, reach))
+	return weave
 
 
 # Les bornes latérales restent accessibles lorsque le banc n'est pas encore déposé.
@@ -83,3 +97,5 @@ func prune(behind_z: float) -> void:
 	for index in range(_clearings.size() - 1, -1, -1):
 		if _clearings[index].to_z < behind_z:
 			_clearings.remove_at(index)
+	while not _jet_attacks.is_empty() and _jet_attacks.front().z + JET_ATTACK_LENGTH < behind_z:
+		_jet_attacks.pop_front()

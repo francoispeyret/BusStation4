@@ -8,6 +8,9 @@ const SOLO_CORRIDOR_WIDTH := 1.5
 const COOP_CORRIDOR_WIDTH := 2.0
 const FOLLOW_DISTANCE := 42.0
 const DEPOSIT_OFFSET := 12.0
+const COOP_FIRST_JET_ATTACK_DISTANCE := 48.0
+const COOP_JET_ATTACK_SPACING := 72.0
+const COOP_JET_ATTACK_EDGE_MARGIN := 0.20
 const FIRST_SHIELD_DISTANCE := 35.0
 const SHIELD_SPACING := 175.0
 const FIRST_PUDDLE_DISTANCE := FIRST_SHIELD_DISTANCE + SHIELD_SPACING * 0.5
@@ -32,6 +35,7 @@ var _next_shield_z := 0.0
 var _shield_side := 0.0
 var _next_puddle_z := 0.0
 var _puddle_side := 1
+var _next_jet_attack_z := INF
 var _next_bank_hit_at: Dictionary[int, float] = {}
 var _projectile_id := 0
 var _outro_start_z := 0.0
@@ -62,6 +66,8 @@ func begin_combat(run) -> void:
 	var width := COOP_CORRIDOR_WIDTH if run.teammate() != null else SOLO_CORRIDOR_WIDTH
 	var landing_z: float = run.road_z + z - DEPOSIT_OFFSET
 	course = SnowCourse.new(landing_z, width, run.road_half_width / Road.LANE_WIDTH)
+	if run.teammate() != null:
+		_next_jet_attack_z = landing_z + COOP_FIRST_JET_ATTACK_DISTANCE
 	_next_shield_z = run.road_z + FIRST_SHIELD_DISTANCE
 	_next_puddle_z = run.road_z + FIRST_PUDDLE_DISTANCE
 	jets_started_at = run.time
@@ -71,12 +77,14 @@ func begin_combat(run) -> void:
 func fill_road(run) -> void:
 	if not jets_active:
 		return
-	while _next_shield_z - run.road_z < SUPPLY_LOOKAHEAD:
+	# Les objets suivent la géométrie des bancs jusqu’au prochain choix de cible.
+	var supply_end := minf(run.road_z + SUPPLY_LOOKAHEAD, _next_jet_attack_z)
+	while _next_shield_z < supply_end:
 		var pickup_lane := course.center_lane(_next_shield_z) + 0.32 * _shield_side
 		run._add_object(pickup_lane, _next_shield_z - run.road_z, "shield")
 		_shield_side = 1.0 if _shield_side <= 0.0 else -1.0
 		_next_shield_z += SHIELD_SPACING
-	while _next_puddle_z - run.road_z < SUPPLY_LOOKAHEAD:
+	while _next_puddle_z < supply_end:
 		var bank := course.bounds(_next_puddle_z, _puddle_side)
 		var puddle_lane := bank.x - PUDDLE_BANK_INSET if _puddle_side > 0 else bank.y + PUDDLE_BANK_INSET
 		run._add_object(puddle_lane, _next_puddle_z - run.road_z, "oil")
@@ -87,8 +95,11 @@ func fill_road(run) -> void:
 func advance(run, dt: float) -> void:
 	super.advance(run, dt)
 	var absolute_z: float = run.road_z + z
-	lane = course.center_lane(absolute_z - DEPOSIT_OFFSET)
-	course.extend(absolute_z - DEPOSIT_OFFSET)
+	var landing_z := absolute_z - DEPOSIT_OFFSET
+	while landing_z >= _next_jet_attack_z:
+		_begin_jet_attack(run)
+	lane = course.center_lane(landing_z)
+	course.extend(landing_z)
 	var trailing_z: float = run.road_z
 	for player in run.contact_drivers():
 		trailing_z = minf(trailing_z, player.road_z)
@@ -98,6 +109,16 @@ func advance(run, dt: float) -> void:
 		for player in run.contact_drivers():
 			_check_snow_contact(player)
 		instruction = SHIELD_INSTRUCTION if run.shield_active else PICKUP_INSTRUCTION
+
+
+func _begin_jet_attack(run) -> void:
+	var target = _next_attack_target(run)
+	var side := signf(target.lane_x)
+	if side == 0.0:
+		side = -1.0 if target.player_index == 0 else 1.0
+	var center: float = run.road_half_width / Road.LANE_WIDTH - 0.5 * COOP_CORRIDOR_WIDTH - COOP_JET_ATTACK_EDGE_MARGIN
+	course.add_jet_attack(_next_jet_attack_z, -side * center)
+	_next_jet_attack_z += COOP_JET_ATTACK_SPACING
 
 
 func _check_snow_contact(run) -> void:

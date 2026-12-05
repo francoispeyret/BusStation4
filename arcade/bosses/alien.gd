@@ -210,7 +210,9 @@ func _advance_beams(run, age: float) -> void:
 
 
 func _open_beams(run) -> void:
-	target_lane = clampf(run.lane_x, -1.38, 1.38)
+	var target = _next_attack_target(run)
+	var lane_limit: float = run.road_half_width / Road.LANE_WIDTH - 0.12
+	target_lane = clampf(target.lane_x, -lane_limit, lane_limit)
 	var side := -signf(target_lane) if absf(target_lane) > 0.42 else (-1.0 if _attack_rng.randf() < 0.5 else 1.0)
 	var count := 1 if health > 5 else _attack_rng.randi_range(2, 3)
 	for index in count:

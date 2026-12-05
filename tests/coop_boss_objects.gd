@@ -24,6 +24,7 @@ func _initialize() -> void:
 		_test_alien_beam(player_index)
 		_test_snowball(player_index)
 	_test_spider_two_turbos()
+	_test_spider_targeting()
 	if not _failed:
 		print("Objets des quatre boss vérifiés pour chacun des deux joueurs coop.")
 	quit(1 if _failed else 0)
@@ -210,6 +211,45 @@ func _test_spider_attacks(player_index: int) -> void:
 	coop.step(STEP, IDLE)
 	_check(events.count("spider_blast_hit") == 1 and player.health == Run.MAX_HEALTH - 0.75
 		and partner.health == Run.MAX_HEALTH, "La décharge atteint une fois le Joueur %d." % (player_index + 1))
+
+
+func _test_spider_targeting() -> void:
+	var coop := _begin_combat(Spider)
+	var first := coop.players[0]
+	var second := coop.players[1]
+	var boss := first.boss as Spider
+	var course_z := first.course_z()
+	_place(first, course_z, -2.0, 0.0)
+	_place(second, course_z, 2.0, Run.MAX_DEPTH_OFFSET)
+	boss._begin_sweep_warning(first)
+	_check(minf(boss._sweep_from, boss._sweep_to) <= first.lane_x
+		and maxf(boss._sweep_from, boss._sweep_to) >= first.lane_x
+		and maxf(boss._sweep_from, boss._sweep_to) < second.lane_x
+		and is_equal_approx(first.boss_relative_z(boss.beam_z), Spider.BEAM_AHEAD),
+		"Le premier balayage vise la voie extérieure et la profondeur du Joueur 1.")
+	boss._queued_charges = 1
+	boss._begin_charge(first)
+	_check(boss.target_lane == second.lane_x
+		and is_equal_approx(second.boss_relative_z(boss.charge_z), Spider.CHARGE_AHEAD),
+		"La décharge suivante se centre sur le Joueur 2 à l’autre bout de la route.")
+	var blast_z := first.road_z + boss.charge_z
+	second._take_shared_road(first)
+	_check(is_equal_approx(second.road_z + boss.charge_z, blast_z),
+		"Le changement de pilote du monde conserve la position annoncée de la décharge.")
+	boss._fire_charge(second)
+	_check(second.health == Run.MAX_HEALTH - 0.5 and first.health == Run.MAX_HEALTH,
+		"La décharge touche le Joueur 2 à la profondeur visée.")
+	boss._next_stomp_at = second.time
+	boss._advance_stomp(second)
+	var stomp_x := boss.stomp_lane * Road.LANE_WIDTH
+	_check(stomp_x < -second.road_half_width and stomp_x > -second.drivable_half_width,
+		"La patte suivante frappe l’accotement du côté du Joueur 1 après le changement de pilote.")
+	boss._begin_sweep_warning(second)
+	_check(minf(boss._sweep_from, boss._sweep_to) > first.lane_x
+		and minf(boss._sweep_from, boss._sweep_to) <= second.lane_x
+		and maxf(boss._sweep_from, boss._sweep_to) >= second.lane_x
+		and is_equal_approx(second.boss_relative_z(boss.beam_z), Spider.BEAM_AHEAD),
+		"Le balayage suivant revient à la voie extérieure du Joueur 2.")
 
 
 func _test_alien_jump(player_index: int) -> void:

@@ -29,10 +29,12 @@ var projectiles: Array[Dictionary] = []
 var pickup_footprints: Dictionary[String, Vector2] = {}
 
 var _vulnerable_at := 0.0
+var _last_target_index := -1
 
 
 func begin(_run) -> void:
 	health = max_health
+	_last_target_index = -1
 
 
 func advance_entrance(_run, _previous: float, elapsed: float) -> void:
@@ -79,6 +81,18 @@ func fill_road(_run) -> void:
 
 func collect(_kind: String, _run) -> void:
 	pass
+
+
+func _next_attack_target(run):
+	var target = run
+	var partner = run.teammate()
+	if partner != null and partner.health > 0.0 and not partner.finished:
+		var first_turn_for_partner: bool = _last_target_index < 0 and partner.player_index < run.player_index
+		if first_turn_for_partner or _last_target_index == run.player_index or run.health <= 0.0 or run.finished:
+			target = partner
+	_last_target_index = target.player_index
+	return target
+
 
 
 func _take_hit(run, recovery_seconds: float) -> void:

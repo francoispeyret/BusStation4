@@ -2,11 +2,14 @@ extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
+const CoopRun := preload("res://arcade/coop_run.gd")
+const SnowCourse := preload("res://arcade/bosses/snow_course.gd")
 const Snowplow := preload("res://arcade/bosses/snowplow.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const BossView := preload("res://view/boss_view.gd")
 const BOSS_LAP := Run.SNOWPLOW_BOSS_LAP
 const FRAME := 1.0 / 60.0
+const COOP_IDLE: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 const MONOLOGUE := "Tu es arrivé sur mon domaine et les pistes ne sont pas encore ouvertes !\nTon bus n'est pas le bienvenu ! Que le plus valeureux de nous deux s'envole pour le valhalla !"
 
 var _run := Run.new()
@@ -25,6 +28,7 @@ func _test() -> void:
 	_test_water()
 	_test_combat(70.0)
 	_test_combat(90.0)
+	_test_coop_jets()
 	if not _failed:
 		print("Chasse-neige vérifié du dialogue en montagne jusqu'à la victoire et à l'envol.")
 	quit(1 if _failed else 0)
@@ -34,6 +38,47 @@ func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failed = true
 		printerr(message)
+
+
+func _test_coop_jets() -> void:
+	var coop := CoopRun.new()
+	coop.start(41)
+	var driver := coop.camera_run()
+	driver._begin_boss(Snowplow)
+	var boss := driver.boss as Snowplow
+	for _frame in ceili((boss.entrance_seconds + FRAME) / FRAME):
+		coop.step(FRAME, COOP_IDLE)
+	coop.continue_boss_dialogue()
+	if boss.course == null:
+		_check(false, "Le Chasse-neige démarre ses jets en coop.")
+		return
+	var first_middle := boss.course.start_z + Snowplow.COOP_FIRST_JET_ATTACK_DISTANCE \
+		+ 0.5 * SnowCourse.JET_ATTACK_LENGTH
+	var first_puddle_z := driver.road_z + Snowplow.FIRST_PUDDLE_DISTANCE
+	var road_edge := driver.road_half_width / Road.LANE_WIDTH
+	for attack in 3:
+		var middle := first_middle + attack * Snowplow.COOP_JET_ATTACK_SPACING
+		for _frame in 10 * 60:
+			if boss.course.end_z >= middle:
+				break
+			for player in coop.players:
+				player.lane_x = -0.75 if player.player_index == 0 else 0.75
+				player.world_heading = atan(Road.road_slope(player.road_z))
+			coop.step(FRAME, COOP_IDLE)
+		var side := -1 if attack % 2 == 0 else 1
+		var left := boss.course.bounds(middle, -1).y
+		var right := boss.course.bounds(middle, 1).x
+		_check(boss.course.bank_side(side * 0.75, middle) == side
+			and boss.course.bank_side(-side * 0.75, middle) == 0
+			and is_equal_approx(right - left, Snowplow.COOP_CORRIDOR_WIDTH)
+			and left >= -road_edge and right <= road_edge,
+			"Le jet %d menace le Joueur %d et laisse deux voies praticables." % [attack + 1, attack % 2 + 1])
+		if attack == 0:
+			var puddle_lane := boss.course.bounds(first_puddle_z, 1).x - Snowplow.PUDDLE_BANK_INSET
+			_check(driver.objects.any(func(object):
+				return object.type == "oil" and is_equal_approx(driver.road_z + object.z, first_puddle_z) \
+					and is_equal_approx(object.lane, puddle_lane)
+			), "La flaque reste au bord du banc déposé par le jet.")
 
 
 func _drive(seconds: float, lane := 0.0) -> void:

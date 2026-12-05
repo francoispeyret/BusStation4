@@ -17,9 +17,11 @@ const SWEEP_EDGE := 2.22
 const BEAM_HEIGHT := 1.1
 const BEAM_RADIUS := 0.46
 const BEAM_HALF_DEPTH := 1.10
+const BEAM_AHEAD := 1.25
 const CHARGE_SECONDS := 3.0
 const CHARGE_DEPTH := 8.0
 const CHARGE_HEIGHT := 2.35
+const CHARGE_AHEAD := 2.15
 const STOMP_INTERVAL := Vector2(4.0, 6.0)
 const STOMP_WINDUP := 0.55
 const STOMP_RECOVERY := 0.24
@@ -40,9 +42,9 @@ var walk_distance := 0.0
 var sweeping := false
 var sweep_warning := 0.0
 var beam_lane := 0.0
-var beam_z := 1.25
+var beam_z := BEAM_AHEAD
 var charge_progress := 0.0
-var charge_z := 2.15
+var charge_z := CHARGE_AHEAD
 var stomp_lane := 0.0
 var stomp_started_at := INF
 var stomp_impact_z := INF
@@ -118,6 +120,12 @@ func advance_entrance(run, previous: float, elapsed: float) -> void:
 func begin_combat(run) -> void:
 	_next_sweep_at = run.time + 2.2
 	_next_stomp_at = run.time + _stomp_rng.randf_range(STOMP_INTERVAL.x, STOMP_INTERVAL.y)
+
+
+func rebase(delta: float) -> void:
+	super.rebase(delta)
+	beam_z += delta
+	charge_z += delta
 
 
 func fill_road(run) -> void:
@@ -198,6 +206,10 @@ func _move_to(absolute_z: float) -> void:
 func _advance_stomp(run) -> void:
 	if run.time >= _next_stomp_at:
 		var side := -1.0 if _stomp_rng.randf() < 0.5 else 1.0
+		if run.teammate() != null:
+			var target = _next_attack_target(run)
+			if not is_zero_approx(target.lane_x):
+				side = signf(target.lane_x)
 		stomp_lane = side * (run.road_half_width + run.drivable_half_width) * 0.5 / Road.LANE_WIDTH
 		stomp_started_at = run.time
 		stomp_impact_z = INF
@@ -261,7 +273,13 @@ func _advance_attack(run) -> void:
 func _begin_sweep_warning(run) -> void:
 	_sweep_duration = _attack_rng.randf_range(SWEEP_SECONDS.x, SWEEP_SECONDS.y)
 	var span := _attack_rng.randf_range(1.4, 2.95)
-	_sweep_from = _attack_rng.randf_range(-SWEEP_EDGE, SWEEP_EDGE - span)
+	if run.teammate() == null:
+		_sweep_from = _attack_rng.randf_range(-SWEEP_EDGE, SWEEP_EDGE - span)
+	else:
+		var target = _next_attack_target(run)
+		var edge := maxf(SWEEP_EDGE, absf(target.lane_x))
+		_sweep_from = clampf(target.lane_x - span * 0.5, -edge, edge - span)
+		beam_z = BEAM_AHEAD - target.boss_relative_z(0.0)
 	_sweep_to = _sweep_from + span
 	if _attack_rng.randf() < 0.5:
 		var first := _sweep_from
@@ -315,8 +333,13 @@ func _burn_road(run) -> void:
 func _begin_charge(run) -> void:
 	_queued_charges -= 1
 	sweep_warning = 0.0
-	var right_chance := clampf(0.5 + run.lane_x * 0.35, 0.12, 0.88)
-	target_lane = 0.5 if _attack_rng.randf() < right_chance else -0.5
+	if run.teammate() == null:
+		var right_chance := clampf(0.5 + run.lane_x * 0.35, 0.12, 0.88)
+		target_lane = 0.5 if _attack_rng.randf() < right_chance else -0.5
+	else:
+		var target = _next_attack_target(run)
+		target_lane = target.lane_x
+		charge_z = CHARGE_AHEAD - target.boss_relative_z(0.0)
 	attack_target_lanes.assign([target_lane - 0.5, target_lane + 0.5])
 	charge_progress = 0.0
 	attack_warning = CHARGE_SECONDS

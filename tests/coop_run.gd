@@ -1,8 +1,10 @@
 extends SceneTree
 
+const Alien := preload("res://arcade/bosses/alien.gd")
 const CoopRun := preload("res://arcade/coop_run.gd")
-const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
+const Run := preload("res://arcade/run.gd")
+const Taxi := preload("res://arcade/bosses/taxi.gd")
 const NEUTRAL: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 
 var _failures := 0
@@ -20,9 +22,10 @@ func _initialize() -> void:
 	_check_shared_rocket_on_shoulder()
 	_check_stop_respawn()
 	_check_shared_boss()
+	_check_boss_attack_targets()
 	_check_reproducibility()
 	if _failures == 0:
-		print("Coop arcade : cap manuel, placement, allure, contacts, retour au quai et boss partagés.")
+		print("Coop arcade : conduite, contacts, retour au quai, boss partagés et cibles alternées.")
 	quit(_failures)
 
 
@@ -494,6 +497,55 @@ func _check_shared_boss() -> void:
 	for _frame in 60:
 		coop.step(1.0 / 60.0, NEUTRAL)
 	_check(boss.health < boss.max_health, "Le deuxième joueur peut toucher le boss avec un objet du solo.")
+
+
+func _check_boss_attack_targets() -> void:
+	var coop := CoopRun.new()
+	coop.start(531)
+	var first := coop.players[0]
+	var second := coop.players[1]
+	_place(first, 200.0, -2.0)
+	_place(second, 200.0, 2.0, Run.MAX_DEPTH_OFFSET)
+	var taxi := Taxi.new()
+	taxi.begin(first)
+	taxi.begin_combat(first)
+	first.time = taxi._next_attack
+	taxi._advance_attack(first)
+	_check(taxi.attack_target_lanes == [-2.0] and is_zero_approx(taxi.attack_target_offset_z),
+		"Le taxi avertit d’abord le premier bus.")
+	first.time = taxi._launch_at
+	taxi._advance_attack(first)
+	first.time = taxi._next_attack
+	taxi._advance_attack(first)
+	var target_depth := second.road_z - first.road_z
+	_check(taxi.attack_target_lanes == [2.0] and is_equal_approx(taxi.attack_target_offset_z, target_depth),
+		"Le deuxième avertissement du taxi suit la voie et la profondeur du second bus.")
+	second.lane_x = 1.0
+	first.time = taxi._launch_at
+	taxi._advance_attack(first)
+	var shot: Dictionary = taxi.projectiles.back()
+	_check(shot.target_lane == 2.0 and is_equal_approx(shot.target_z, target_depth + Taxi.HOTDOG_END_Z),
+		"Le hot-dog vise la position annoncée même si le second bus se décale.")
+	taxi.rebase(-target_depth)
+	_check(is_zero_approx(taxi.attack_target_offset_z) and is_equal_approx(shot.target_z, Taxi.HOTDOG_END_Z),
+		"Le changement de pilote du monde garde le point d’arrivée du tir.")
+
+	second.lane_x = 2.0
+	var alien := Alien.new()
+	alien.begin(first)
+	alien._open_beams(first)
+	_check(alien.attack_target_lanes == [-2.0], "La première vague de rayons vise le premier bus.")
+	alien.stop_attacks()
+	alien._open_beams(first)
+	_check(alien.attack_target_lanes == [2.0], "La vague suivante vise le second bus sur la cinquième voie.")
+	alien.stop_attacks()
+	first.health = 0.0
+	alien._open_beams(second)
+	_check(alien.attack_target_lanes == [2.0], "Après un changement de pilote, le boss vise le survivant.")
+	alien.stop_attacks()
+	first.health = Run.MAX_HEALTH
+	alien._open_beams(second)
+	_check(alien.attack_target_lanes == [-2.0], "L’alternance reprend dès que le premier bus revient en jeu.")
 
 
 func _check_reproducibility() -> void:
