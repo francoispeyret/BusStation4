@@ -138,5 +138,5 @@ static func _road_metres(road_z: float) -> float:
 static func _place_bus(run, road_z: float, lane: float) -> void:
 	run.road_z = road_z
 	run.lane_x = lane
-	run.world_heading = atan(Road.road_slope(road_z))
+	run.world_heading = atan(run.road_slope_at(road_z))
 	run.heading = 0.0

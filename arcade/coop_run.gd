@@ -90,7 +90,7 @@ func _follow_shared_motion(driver: Run, partner: Run, remainder: float,
 		partner._advance_clock(remainder)
 		partner._advance_jump(remainder)
 		partner.intro_progress = driver.intro_progress
-		partner.world_heading = atan(Run.road_slope(driver.road_z))
+		partner.world_heading = atan(driver.road_slope_at(driver.road_z))
 		partner.heading = 0.0
 		if driver.phase in STOP_PHASES or previous_phase in STOP_PHASES:
 			partner._follow_team_stop(driver, remainder)

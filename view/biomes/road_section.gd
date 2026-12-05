@@ -9,6 +9,7 @@ const PaintedMesh = preload("res://view/painted_mesh.gd")
 const Road = preload("res://arcade/road.gd")
 const Population = preload("res://view/biomes/population.gd")
 const BusStop = preload("res://view/bus_stop.gd")
+const JunctionLandmarks := preload("res://view/biomes/junction_landmarks.gd")
 const CHUNK := Population.CHUNK
 const BAND_WIDTH := float(TerrainGrid.STEP)
 const EDGE_COLOR := Color("#f7db8c")
@@ -34,6 +35,7 @@ const RAILS := [[5.46, 6.65, 0.045, "#b5baae"], [6.20, 6.48, 0.08, "#92a7a3"],
 var population: Population
 var sign: Node3D
 var bus_stop: BusStop
+var _junction_signs: Array[Node3D] = []
 var _course
 var _index: int
 var _local: int
@@ -94,6 +96,7 @@ func advance_build(rows := 2) -> bool:
 		add_child(bus_stop)
 		return false
 	if not population:
+		_add_junction_landmarks(start)
 		population = Population.new()
 		add_child(population)
 		population.begin_build(_course, _index, _grid)
@@ -125,14 +128,31 @@ func _append_row(start: int, local: int, run) -> void:
 	else:
 		_road(_surface, road_near, road_far, z, end, run)
 	if local % 12 == 0 and (not _grid.city_crossing or local + 3.7 < City.CROSSWALK_NEAR or local > City.CROSSWALK_FAR + City.CROSSWALK_LENGTH):
-		for i in range(1, run.lanes.size()):
-			var x: float = i * Road.LANE_WIDTH - run.road_half_width
-			_strip(_surface, road_near, road_near.lerp(road_far, 3.7 / 4.0), x - 0.08, x + 0.08, 0.015, LANE_COLOR)
+		_lane_dashes(road_near, road_near.lerp(road_far, 3.7 / TerrainGrid.STEP), z, run)
+
+func _lane_dashes(a: Vector3, b: Vector3, z: float, run) -> void:
+	var lap := Terrain.lap_at(z)
+	if run.biome_for_lap(lap) == Road.JUNCTION_BIOME:
+		var near := Road.junction_offset(z, lap)
+		var far := Road.junction_offset(z + 3.7, lap)
+		if maxf(near, far) > 0.0:
+			if minf(near, far) > run.road_half_width:
+				for side: float in [-1, 1]:
+					_add_dashes(a + Vector3.RIGHT * side * near, b + Vector3.RIGHT * side * far, run)
+			return
+	_add_dashes(a, b, run)
+
+func _add_dashes(a: Vector3, b: Vector3, run) -> void:
+	for i in range(1, run.lanes.size()):
+		var x: float = i * Road.LANE_WIDTH - run.road_half_width
+		_strip(_surface, a, b, x - 0.08, x + 0.08, 0.015, LANE_COLOR)
 
 func animate(run, stage) -> void:
 	population.animate(run.time, stage.reduced_motion)
 	if sign:
 		sign.position.y = Terrain.ground_bend(sign.global_position, stage.camera)
+	for board in _junction_signs:
+		board.position.y = Terrain.ground_bend(board.global_position, stage.camera)
 	if bus_stop:
 		bus_stop.animate(run, stage)
 
@@ -226,7 +246,14 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 			_surface.add_vertex(point)
 		return
 	_surface.set_normal(normal)
-	if biome not in Terrain.SOFT_SHOULDERS or absf(center_offset) >= _course.drivable_half_width + BAND_WIDTH:
+	var junction_lap := 0
+	var distance := absf(center_offset)
+	if biome == Road.JUNCTION_BIOME:
+		var center := (a + b + c) / 3.0
+		var z := _index * CHUNK - center.z
+		junction_lap = Terrain.lap_at(z)
+		distance = absf(absf(center.x - Road.road_x(z)) - Road.junction_offset(z, junction_lap))
+	if biome not in Terrain.SOFT_SHOULDERS or distance >= _course.drivable_half_width + BAND_WIDTH:
 		Oil.add_face(_surface, a, b, c, color)
 		return
 	# UV2 cadre le pinceau. UV mesure le dégradé transversal de la bordure.
@@ -237,7 +264,10 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 	for i in 3:
 		var point: Vector3 = points[i]
 		var z := _index * CHUNK - point.z
-		var fraction := Terrain.shoulder_fraction(point.x - Road.road_x(z), _course)
+		var offset := absf(point.x - Road.road_x(z))
+		if junction_lap > 0:
+			offset -= Road.junction_offset(z, junction_lap)
+		var fraction := Terrain.shoulder_fraction(offset, _course)
 		_surface.set_uv(Vector2(fraction, kind))
 		_surface.set_uv2(brush[i])
 		_surface.set_color(colors[i])
@@ -264,6 +294,13 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 		_village_road(s, a, b, from, to, run)
 		return
 	var edge: float = run.road_half_width
+	if theme == Road.JUNCTION_BIOME:
+		var lap := Terrain.lap_at(z)
+		var near := Road.junction_offset(from, lap)
+		var far := Road.junction_offset(to, lap)
+		if maxf(near, far) > 0.0:
+			_junction_road(s, a, b, near, far, edge)
+			return
 	var drivable_edge: float = run.drivable_half_width
 	var verge := edge + float(Terrain.SHOULDER.get(theme, 0.68))
 	var soft := theme in Terrain.SOFT_SHOULDERS
@@ -300,6 +337,31 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 				_strip(s, a, b, minf(u, v), maxf(u, v), top, pigment, true)
 				_long_face(s, a, b, u, top, top - 0.069, pigment, -side)
 				_long_face(s, a, b, v, top, top - 0.069, pigment, side)
+
+func _junction_road(s: SurfaceTool, a: Vector3, b: Vector3, near: float, far: float, edge: float) -> void:
+	var asphalt := Terrain.asphalt_color(Road.JUNCTION_BIOME)
+	# Chaque branche s'arrête sur l'axe tant que les deux chaussées se rejoignent.
+	var near_edges := Vector2(maxf(0.0, near - edge), near + edge)
+	var far_edges := Vector2(maxf(0.0, far - edge), far + edge)
+	var bands := ceili(maxf(near_edges.y - near_edges.x, far_edges.y - far_edges.x) / BAND_WIDTH)
+	for side: float in [-1, 1]:
+		var na := a + Vector3.RIGHT * near * side
+		var nb := b + Vector3.RIGHT * far * side
+		for i in bands:
+			var lower := float(i) / bands
+			var upper := float(i + 1) / bands
+			var left_near := Vector3.RIGHT * side * lerpf(near_edges.x, near_edges.y, lower)
+			var right_near := Vector3.RIGHT * side * lerpf(near_edges.x, near_edges.y, upper)
+			var left_far := Vector3.RIGHT * side * lerpf(far_edges.x, far_edges.y, lower)
+			var right_far := Vector3.RIGHT * side * lerpf(far_edges.x, far_edges.y, upper)
+			if side > 0.0:
+				_quad(s, a + left_near, a + right_near, b + right_far, b + left_far, asphalt, false)
+			else:
+				_quad(s, a + right_near, a + left_near, b + left_far, b + right_far, asphalt, false)
+		var outer := side * (edge - 0.18)
+		_strip(s, na, nb, outer - 0.055, outer + 0.055, 0.013, EDGE_COLOR)
+		if minf(near, far) > edge:
+			_strip(s, na, nb, -outer - 0.055, -outer + 0.055, 0.013, EDGE_COLOR)
 
 func _village_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var local := from - _grid.start
@@ -517,10 +579,6 @@ func _quad(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color
 func _sign(lap: int, theme: String, origin: Vector3) -> Node3D:
 	var sign := Node3D.new()
 	sign.name = "Tour%d" % lap
-	if not _sign_paint:
-		_sign_paint = preload("res://view/biomes/course_paint.tres").duplicate()
-		# La position du panneau complet suit déjà la courbure dans animate().
-		_sign_paint.set_shader_parameter("curvature", 0.0)
 	var absolute_z := _index * CHUNK - origin.z
 	if theme == "bridge":
 		_box(sign, Vector3(-0.23, -0.21, 0), Vector3(4.25, 0.42, 3.0), "#a6a5a1")
@@ -533,24 +591,69 @@ func _sign(lap: int, theme: String, origin: Vector3) -> Node3D:
 	_box(sign, Vector3(0,4,0), Vector3(3.64,0.91,0.14), "#465455")
 	_box(sign, Vector3(0,2.62,0.08), Vector3(4.57,1.44,0.02), "#fff5d7")
 	_box(sign, Vector3(0,4,0.08), Vector3(3.50,0.79,0.02), "#f5cc64")
-	_sign_text(sign, Terrain.NAMES[theme].to_upper(), 2.62, 0.013 if theme == "city" else 0.018)
-	_sign_text(sign, "TOUR %d" % lap, 4.0, 0.013)
+	_sign_text(sign, Terrain.NAMES[theme].to_upper(), Vector2(0, 2.62), 0.013 if theme == "city" else 0.018, 4.31)
+	_sign_text(sign, "TOUR %d" % lap, Vector2(0, 4.0), 0.013, 3.3)
 	return sign
+
+func _add_junction_landmarks(start: int) -> void:
+	for lap in range(Terrain.lap_at(start), Terrain.lap_at(start + CHUNK) + 1):
+		if _course.biome_for_lap(lap) != Road.JUNCTION_BIOME:
+			continue
+		var origin := Road.z_for_lap(lap)
+		var approach := origin + Road.JUNCTION_START - 20.0
+		var island := origin + Road.JUNCTION_START + 50.0
+		if approach >= start and approach < start + CHUNK:
+			_add_junction_sign(start, approach, _course.drivable_half_width + 3.65, "Approche")
+		if island >= start and island < start + CHUNK:
+			_add_junction_sign(start, island, 0.0, "Îlot")
+		var overlook := origin + Road.JUNCTION_START + 74.0
+		if overlook < start or overlook >= start + CHUNK:
+			continue
+		var edge: float = Road.junction_offset(overlook, lap) + _course.drivable_half_width
+		for side: int in [-1, 1]:
+			var castle := MeshInstance3D.new()
+			castle.name = "ChâteauClair" if side < 0 else "ChâteauSombre"
+			castle.mesh = JunctionLandmarks.castle(side > 0)
+			var x := TerrainGrid.center_at(overlook) + side * (edge + 12.0)
+			castle.position = Vector3(x, _grid.height(x, overlook, false), start - overlook)
+			castle.extra_cull_margin = 48.0
+			add_child(castle)
+
+func _add_junction_sign(start: int, z: float, offset: float, label: String) -> void:
+	var board := Node3D.new()
+	board.name = label
+	var x := TerrainGrid.center_at(z) + offset
+	var foot := _grid.height(x, z, false) - 0.06
+	board.position = Vector3(x, 0.0, start - z)
+	_box(board, Vector3(0, (2.78 + foot) * 0.5, 0), Vector3(0.20, 2.78 - foot, 0.24), "#755341")
+	for side: int in [-1, 1]:
+		var y := 2.48 if side < 0 else 2.25
+		var color := "#ffe2a0" if side < 0 else "#ffbdab"
+		_box(board, Vector3(side * 1.36, y, 0), Vector3(2.62, 0.78, 0.15), color)
+		var arrow := MeshInstance3D.new()
+		arrow.mesh = JunctionLandmarks.arrow_tip(side, Color(color))
+		arrow.material_override = _sign_material()
+		arrow.position = Vector3(side * 2.67, y, 0.075)
+		arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		board.add_child(arrow)
+		_sign_text(board, "−10 %" if side < 0 else "+10 %", Vector2(side * 1.4, y), 0.0125, 2.24)
+	add_child(board)
+	_junction_signs.append(board)
 
 func _box(parent: Node, pos: Vector3, size_: Vector3, hex: String) -> void:
 	var box := BoxMesh.new()
 	box.size = size_
 	_sign_part(parent, pos, box, Color(hex))
 
-func _sign_text(parent: Node, title: String, y: float, pixels: float) -> void:
+func _sign_text(parent: Node, title: String, center: Vector2, pixels: float, width: float) -> void:
 	var label := TextMesh.new()
 	label.depth = 0.0
 	label.curve_step = 2.0
 	label.text = title
 	label.font = preload("res://assets/archivo-black.woff2")
 	label.font_size = 44
-	label.pixel_size = minf(pixels, (3.3 if y > 3 else 4.31) / label.font.get_string_size(title, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size).x)
-	var lettering := _sign_part(parent, Vector3(0, y, 0.105), label, Color("#293c42"))
+	label.pixel_size = minf(pixels, width / label.font.get_string_size(title, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size).x)
+	var lettering := _sign_part(parent, Vector3(center.x, center.y, 0.105), label, Color("#293c42"))
 	lettering.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 ## Panneau, supports et lettrage emploient le même shader opaque que la route.
@@ -565,9 +668,16 @@ func _sign_part(parent: Node, pos: Vector3, primitive: PrimitiveMesh, color: Col
 	arrays[Mesh.ARRAY_COLOR] = colors
 	var part := ArrayMesh.new()
 	part.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	part.surface_set_material(0, _sign_paint)
+	part.surface_set_material(0, _sign_material())
 	var node := MeshInstance3D.new()
 	node.mesh = PaintedMesh.course(part) if primitive is BoxMesh else part
 	node.position = pos
 	parent.add_child(node)
 	return node
+
+static func _sign_material() -> ShaderMaterial:
+	if not _sign_paint:
+		_sign_paint = preload("res://view/biomes/course_paint.tres").duplicate()
+		# La position du panneau complet suit déjà la courbure dans animate().
+		_sign_paint.set_shader_parameter("curvature", 0.0)
+	return _sign_paint

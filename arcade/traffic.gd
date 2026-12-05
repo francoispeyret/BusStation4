@@ -9,27 +9,36 @@ const SWERVE_SECONDS := 0.8
 const CENTER_SECONDS := 1.4
 const SIGNAL_LEAD_SECONDS := 1.2
 const BLINK_PERIOD := 0.6
+const SHIELD_START_LAP := 80
+const SHIELD_CHANCE := 0.05
+const MIN_SPAWN_INTERVAL := 8.0
+const MIN_SPAWN_CLEARANCE := 12.0
 
 var vehicles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
+var _shield_rng := RandomNumberGenerator.new()
 var _next_spawn := 0.0
+var _spawn_multiplier := 1.0
 var _serial := 0
 
 
 func reset(course_seed: int, start_z := 0.0) -> void:
 	vehicles.clear()
 	_rng.seed = course_seed ^ 0x5ba71c
+	_shield_rng.seed = course_seed ^ 0x625afe
 	_next_spawn = start_z + _rng.randf_range(22, 58)
+	_spawn_multiplier = 1.0
 	_serial = 0
 
 
-func add_vehicle(kind: String, direction: int, lane: float, z: float) -> Dictionary:
+func add_vehicle(kind: String, direction: int, lane: float, z: float, lap := 1) -> Dictionary:
 	_serial += 1
 	var vehicle := {"id": _serial, "type": kind, "direction": direction, "lane": lane, "z": z,
 		"variant": _rng.randi_range(0, 2), "color_index": _rng.randi_range(0, 7),
 		"speed": _rng.randf_range(4.2, 7.0) if kind == "bus" else _rng.randf_range(8.0, 14.0),
 		"home_lane": lane, "swerve_at": -1.0, "swerve_time": -1.0, "indicator": 0,
-		"yaw": 0.0, "roll": 0.0, "pitch": 0.0, "height": 0.0}
+		"yaw": 0.0, "roll": 0.0, "pitch": 0.0, "height": 0.0,
+		"shield_active": lap >= SHIELD_START_LAP and _shield_rng.randf() < SHIELD_CHANCE}
 	if kind == "car" and _rng.randf() < 0.5:
 		vehicle.swerve_at = _rng.randf_range(45.0, 85.0)
 	vehicles.append(vehicle)
@@ -53,7 +62,11 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 			_animate_impact(vehicle, dt)
 		else:
 			_drive_vehicle(run, vehicle, dt)
-		var plow = run._snowplow_at(run.road_z + vehicle.z)
+		var vehicle_z: float = run.road_z + vehicle.z
+		if run.is_junction_at(vehicle_z):
+			vehicles.remove_at(index)
+			continue
+		var plow = run._snowplow_at(vehicle_z)
 		if plow != null:
 			plow._record_snowplowed(vehicle, "traffic", run.road_z - plow.road_z)
 			vehicles.remove_at(index)
@@ -64,21 +77,32 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 				_check_player_contact(player, vehicle, run.road_z - player.road_z)
 		if vehicle.z <= rear_limit or vehicle.z > leader.road_z - run.road_z + 245.0:
 			vehicles.remove_at(index)
-	if spawn_traffic and driving and not leader.alien_transport_active() \
-			and leader.phase == "driving" and leader.road_z >= _next_spawn:
-		_next_spawn = leader.road_z + _rng.randf_range(155.0, 255.0)
-		var ahead: float = leader.road_z - run.road_z + _rng.randf_range(140.0, 180.0)
-		if Road.is_stop_clearway(leader.road_z) or Road.is_stop_clearway(run.road_z + ahead) or run._snowplow_at(run.road_z + ahead) != null:
+	if not spawn_traffic or not driving or leader.alien_transport_active() or leader.phase != "driving":
+		return
+	var multiplier: float = run.traffic_multiplier()
+	if multiplier != _spawn_multiplier:
+		if leader.road_z < _next_spawn:
+			# L'attente restante suit la densité dès le passage de la borne ou le choix de voie.
+			_next_spawn = leader.road_z + (_next_spawn - leader.road_z) * _spawn_multiplier / multiplier
+		_spawn_multiplier = multiplier
+	if leader.road_z < _next_spawn:
+		return
+	_next_spawn = leader.road_z + maxf(MIN_SPAWN_INTERVAL, _rng.randf_range(155.0, 255.0) / multiplier)
+	var ahead: float = leader.road_z - run.road_z + _rng.randf_range(140.0, 180.0)
+	var spawn_z: float = run.road_z + ahead
+	if Road.is_stop_clearway(leader.road_z) or Road.is_stop_clearway(spawn_z) \
+			or run.is_junction_at(leader.road_z) or run.is_junction_at(spawn_z) or run._snowplow_at(spawn_z) != null:
+		return
+	var clearance := clampf(35.0 / multiplier, MIN_SPAWN_CLEARANCE, 35.0)
+	for vehicle in vehicles:
+		if absf(vehicle.z - ahead) < clearance:
 			return
-		for vehicle in vehicles:
-			if absf(vehicle.z - ahead) < 35.0:
-				return
-		var bus := _rng.randf() < 0.22
-		var direction := -1 if bus or _rng.randf() < 0.48 else 1
-		var lane := direction
-		if run.lanes.size() > 3:
-			lane *= _rng.randi_range(1, 2)
-		add_vehicle("bus" if bus else "car", direction, lane, ahead)
+	var bus := _rng.randf() < 0.22
+	var direction := -1 if bus or _rng.randf() < 0.48 else 1
+	var lane := direction
+	if run.lanes.size() > 3:
+		lane *= _rng.randi_range(1, 2)
+	add_vehicle("bus" if bus else "car", direction, lane, ahead, run.lap)
 
 
 func clear_landing_zone(delta := 0.0) -> void:
@@ -88,21 +112,25 @@ func clear_landing_zone(delta := 0.0) -> void:
 
 
 func _check_player_contact(run, vehicle: Dictionary, delta := 0.0) -> void:
-	var ghost_key: Variant = "ghost_contact" if run.teammate() == null else run.player_index
+	var contact_key: Variant = "protected_contact" if run.teammate() == null else run.player_index
 	if not _touches_player(run, vehicle, vehicle.z + delta):
-		vehicle.erase(ghost_key)
+		vehicle.erase(contact_key)
 		return
 	if run.active_bonus == "ghost":
-		vehicle[ghost_key] = true
+		vehicle[contact_key] = true
 		return
-	# L'effet peut se terminer pendant que les deux véhicules se chevauchent.
-	if vehicle.has(ghost_key):
+	# Le fantôme ou le bouclier peut disparaître avant la fin du chevauchement.
+	if vehicle.has(contact_key):
 		return
 	var offset: float = (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
 	var side := signf(offset) if absf(offset) > 0.2 else signf(vehicle.lane)
 	if side == 0.0:
 		side = 1.0 if int(vehicle.id) % 2 else -1.0
 	run._hit_traffic(vehicle.type, side)
+	if vehicle.get("shield_active", false):
+		vehicle.shield_active = false
+		vehicle[contact_key] = true
+		return
 	if vehicle.type == "car":
 		_throw_car(vehicle, side, run.speed, absf(offset))
 	elif run.phase == "crashing":
@@ -114,7 +142,7 @@ func _check_player_contact(run, vehicle: Dictionary, delta := 0.0) -> void:
 func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
 	var velocity: float = vehicle.direction * vehicle.speed
 	var z: float = run.road_z + vehicle.z
-	var tangent := atan(Road.road_slope(z))
+	var tangent := atan(float(run.road_slope_at(z)))
 	vehicle.z += velocity * cos(tangent) * dt
 	if vehicle.swerve_time >= 0.0:
 		vehicle.swerve_time += dt
@@ -166,8 +194,8 @@ func _touches_player(run, vehicle: Dictionary, local_z: float) -> bool:
 		return false
 	var z: float = run.road_z + local_z
 	# Un rectangle a les mêmes axes dans les deux sens de circulation.
-	var angle: float = atan(Road.road_slope(z)) + vehicle.yaw
-	var x: float = Road.road_x(z) - Road.road_x(run.road_z) + (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
+	var angle: float = atan(run.road_slope_at(z)) + vehicle.yaw
+	var x: float = run.road_center_at(z) - run.road_center_at(run.road_z) + (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
 	var dx: float = x * cos(angle) - local_z * sin(angle)
 	var dz: float = x * sin(angle) + local_z * cos(angle)
 	return run._touches(dx, dz, run.world_heading - angle, BUS_HALF_WIDTH if bus else CAR_HALF_WIDTH,

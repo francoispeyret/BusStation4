@@ -40,6 +40,8 @@ const MESSAGES := {
 	"car_hit": "Accrochage · −½ cœur", "bus_hit": "Choc avec un bus · −1 cœur",
 	"bus_crash": "Choc frontal !", "stop_arrived": "À quai · Pleine santé",
 	"coach_revived": "Retour en course · Pleine santé",
+	"junction_left": "Branche gauche · Trafic −10 %",
+	"junction_right": "Branche droite · Trafic +10 %",
 	"ticket": "Ticket de ligne", "shield": "Bouclier activé", "shield_used": "Bouclier brisé · Choc absorbé",
 	"radar_clear": "Radar · Vitesse respectée", "speeding": "Radar · Excès de vitesse",
 	"rockfall": "Éboulis · −½ cœur",
@@ -634,7 +636,7 @@ func _render_drive_road(state: Run) -> void:
 
 func _on_coop_event(kind: String, points: int, player: int) -> void:
 	var state := _coop.race.players[player]
-	var shared: bool = kind.begins_with("boss_") and kind != "boss_player_hit"
+	var shared := (kind.begins_with("boss_") and kind != "boss_player_hit") or kind.begins_with("junction_")
 	if shared:
 		if _coop_event_frame.has(kind):
 			return

@@ -48,7 +48,7 @@ func render_run(run, ground_color: Callable) -> void:
 				var sample := _previous_wheels[i].lerp(Vector3(wheel.x, wheel.contact, wheel.z), fraction)
 				var speed_ms: float = run.speed / 3.6
 				if run.jump_height <= 0.0 and sample.y > 0.0 and _random.randf() < minf(1, speed_ms / 22.0) * sample.y:
-					var surface_color: Color = ground_color.call(sample.x - run.road_x(sample.z), sample.z)
+					var surface_color: Color = ground_color.call(sample.x - run.road_center_at(sample.z), sample.z)
 					_throw_chips(start, sample, wheel.side, run.world_heading, speed_ms, surface_color)
 		for i in run.rear_wheels.size():
 			var wheel: Dictionary = run.rear_wheels[i]

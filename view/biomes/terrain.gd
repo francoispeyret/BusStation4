@@ -4,7 +4,8 @@ extends RefCounted
 
 const Road = preload("res://arcade/road.gd")
 const NAMES := {"hills":"Collines", "village":"Village", "forest":"Forêt", "mesa":"Mésa",
-	"desert":"Désert", "beach":"Plage", "bridge":"Pont", "city":"Grande ville", "snow":"Neige"}
+	"desert":"Désert", "beach":"Plage", "bridge":"Pont", "city":"Grande ville", "snow":"Neige",
+	Road.JUNCTION_BIOME:"Embranchement"}
 ## Pigment de base, ombre colorée et glacis clair de chaque paysage.
 const PIGMENTS := {
 	"hills": [Color("#8d9f63"), Color("#3d7067"), Color("#c9bb72")],
@@ -15,11 +16,12 @@ const PIGMENTS := {
 	"beach": [Color("#dbb78c"), Color("#aa747a"), Color("#efd3a7")],
 	"city": [Color("#9197a1"), Color("#625a73"), Color("#bdb1b5")],
 	"snow": [Color("#c6dce1"), Color("#7697b4"), Color("#f5edde")],
+	Road.JUNCTION_BIOME: [Color("#7d9a5d"), Color("#4f7455"), Color("#c9bd76")],
 }
 const VERGE := {"hills":Color("#a7aa72"), "village":Color("#cbb89c"), "forest":Color("#89936c"), "mesa":Color("#d8a47f"),
 	"desert":Color("#e3bf8e"), "beach":Color("#ddbb91"), "bridge":Color("#a7b9b8"), "city":Color("#b9b3b8"), "snow":Color("#dbe7e9")}
 const SHOULDER := {"village":6.0, "bridge":4.33, "city":6.90, "snow":1.16}
-const SOFT_SHOULDERS := ["hills", "snow", "desert", "beach"]
+const SOFT_SHOULDERS := ["hills", "snow", "desert", "beach", Road.JUNCTION_BIOME]
 const ASPHALT := {"bridge":Color("#566775"), "city":Color("#4f4e62"), "snow":Color("#576475")}
 const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
 const GROUND_BEND_START := 24.0
@@ -106,6 +108,10 @@ static func height(biome: String, x: float, z: float) -> float:
 			var drift := 3.85 + 1.85 * sin(z * 0.039 + x * 0.067) + 0.66 * cos(z * 0.083)
 			var crest := 1.0 - absf(sin(z * 0.036 + x * 0.048))
 			h = smoothstep(7, 34, absf(x)) * drift + smoothstep(28, 72, absf(x)) * crest * 9.0
+		Road.JUNCTION_BIOME:
+			var ridge := 3.8 + 1.7 * sin(z * 0.041 + x * 0.072)
+			h = smoothstep(36.0, 62.0, absf(x)) * ridge
+			h += smoothstep(55.0, 89.0, x) * (4.0 + 2.7 * cos(x * 0.12 - z * 0.09))
 	return h * clampf((absf(x) - 12) / 4, 0, 1) if h > 0 else h
 
 static func _shore_height(distance: float, water_level: float, relief: float, width: float, drop: float) -> float:
@@ -166,7 +172,10 @@ static func surface(biome: String, x: float, z: float, normal := Vector3.UP, fle
 	var base: Color = palette[0]
 	var accent: Color = palette[1 if glaze < 0.0 else 2]
 	glaze *= lerpf(0.38, 1.0, smoothstep(8.5, 23.0, absf(x)))
-	return Color(base.lerp(accent, minf(absf(glaze), 0.92)), LAND_PIGMENT)
+	var ground := base.lerp(accent, minf(absf(glaze), 0.92))
+	if biome == Road.JUNCTION_BIOME:
+		ground = ground.lerp(Color("#405b56"), 0.46 * smoothstep(12.0, 46.0, x))
+	return Color(ground, LAND_PIGMENT)
 
 static func _water(depth: Color, shallows: Color, shallow: float, fleck: float) -> Color:
 	var mix_ := clampf(shallow + (fleck - 0.5) * 0.14, 0.0, 1.0)

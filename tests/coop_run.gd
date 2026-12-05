@@ -21,8 +21,9 @@ func _initialize() -> void:
 	_check_stop_respawn()
 	_check_shared_boss()
 	_check_reproducibility()
+	_check_shared_junction()
 	if _failures == 0:
-		print("Coop arcade : cap manuel, placement, allure, contacts, retour au quai et boss partagés.")
+		print("Coop arcade : cap manuel, placement, allure, contacts, retour au quai, boss et embranchements partagés.")
 	quit(_failures)
 
 
@@ -513,6 +514,31 @@ func _check_reproducibility() -> void:
 		_check(player.road_z == replica.road_z and player.lane_x == replica.lane_x
 			and player.depth_offset == replica.depth_offset and player.speed == replica.speed and player.score == replica.score,
 			"Une partie coop est reproductible à graine et commandes égales.")
+
+
+func _check_shared_junction() -> void:
+	const JUNCTION_LAP := 9
+	var coop := CoopRun.new()
+	coop.start(449)
+	var host := coop.players[0]
+	var guest := coop.players[1]
+	var approach_z := Road.z_for_lap(JUNCTION_LAP) + Road.JUNCTION_DECISION - 0.1
+	_place(host, approach_z, -1.0)
+	_place(guest, approach_z, 1.0, 3.0)
+	host._update_lap()
+	guest._update_lap()
+	# Le second bus peut piloter le monde pendant que l’hôte dirige encore son bus.
+	guest._take_shared_road(host)
+	coop._driver_index = 1
+	coop.step(1.0 / 60.0, NEUTRAL)
+	for player in coop.players:
+		_check(player.junction_choice(JUNCTION_LAP) == -1,
+			"L’hôte choisit la branche même si le second bus pilote le monde")
+		_check(is_equal_approx(player.traffic_multiplier(), 1.05 * 1.05 * 0.9),
+			"Les deux joueurs partagent la densité de la branche choisie par l’hôte")
+	host._take_shared_road(guest)
+	_check(host.junction_choice(JUNCTION_LAP) == -1 and is_equal_approx(host.traffic_multiplier(), 1.05 * 1.05 * 0.9),
+		"Un changement de pilote du monde conserve la branche et sa densité")
 
 
 func _place(player: Run, course_z: float, lane: float, depth := 0.0) -> void:

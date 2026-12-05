@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Lan := preload("res://arcade/coop_lan.gd")
+const Road := preload("res://arcade/road.gd")
 const Session := preload("res://arcade/coop_session.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const SpiderView := preload("res://view/spider_view.gd")
@@ -68,7 +69,7 @@ func _test() -> void:
 	host.close()
 	guest.close()
 	if await _test_session():
-		print("Coop LAN : connexion, conduite, flocon, décharge de l’Araignée, pause, rejeu et reconnexion vérifiés.")
+		print("Coop LAN : connexion, conduite, flocon, embranchement, décharge de l’Araignée, pause, rejeu et reconnexion vérifiés.")
 		quit()
 
 
@@ -178,6 +179,8 @@ func _test_session() -> bool:
 			and sweep == guest.race.players[1].snowplow and host.race.players[0].snowplow.is_empty(),
 			"le flocon de l’invité dégage les mêmes objets dans les deux simulations"):
 		return false
+	if not await _test_junction(host, guest, neutral):
+		return false
 	if not await _test_spider_discharge(host, guest, neutral):
 		return false
 	host.request_action("end")
@@ -203,6 +206,45 @@ func _test_session() -> bool:
 	host.queue_free()
 	guest.queue_free()
 	return true
+
+
+func _test_junction(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
+	const JUNCTION_LAP := 9
+	const BACKLOG := 9
+	var course_z := Road.z_for_lap(JUNCTION_LAP) + Road.JUNCTION_DECISION - 0.1
+	for peer: Session in [host, guest]:
+		var driver := peer.race.camera_run()
+		driver.objects.clear()
+		driver.traffic.clear()
+		peer.race.players[1].snowplow.clear()
+		for player in peer.race.players:
+			player.road_z = player._road_z_at_course(course_z)
+			player.lane_x = -1.0 if player.player_index == 0 else 1.0
+			player.world_heading = atan(Road.road_slope(player.road_z))
+			player._update_wheel_contact()
+			player._update_lap()
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour l’embranchement"):
+		return false
+	for tick in BACKLOG:
+		host.tick(STEP, neutral.duplicate())
+	if not _check(await _until(func(): return guest._incoming.size() == BACKLOG), "réception des pas de l’embranchement"):
+		return false
+	while not guest._incoming.is_empty():
+		guest.tick(STEP, neutral)
+	var host_driver := host.race.camera_run()
+	var guest_driver := guest.race.camera_run()
+	if not _check(host_driver.junction_choice(JUNCTION_LAP) == -1 and guest_driver.junction_choice(JUNCTION_LAP) == -1
+			and is_equal_approx(host_driver.traffic_multiplier(), 1.05 * 1.05 * 0.9)
+			and host_driver.traffic_multiplier() == guest_driver.traffic_multiplier()
+			and host_driver.road_z == guest_driver.road_z, "les deux postes rejouent la branche de l’hôte et sa densité"):
+		return false
+	host.request_action("pause")
+	return _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "pause après l’embranchement")
 
 
 func _test_spider_discharge(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:

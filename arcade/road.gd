@@ -10,6 +10,13 @@ const LAP_METRES := 1000.0
 const STOP_BEFORE_MARKER := 38.0
 const STOP_LANE := 1.85
 const STOP_CLEAR_BEFORE := 130.0
+const JUNCTION_BIOME := "junction"
+const JUNCTION_DECISION := 48.0
+const JUNCTION_START := 64.0
+const JUNCTION_DIVERGED := 132.0
+const JUNCTION_REJOIN := 172.0
+const JUNCTION_END := 240.0
+const JUNCTION_OFFSET := 23.0
 const PERIOD_Z := TAU / 0.002
 const SAMPLES := 1024
 const SAMPLE_STEP := PERIOD_Z / SAMPLES
@@ -24,6 +31,20 @@ static func road_x(z: float) -> float:
 
 static func road_slope(z: float) -> float:
 	return 0.132 * cos(z * 0.012) + 0.176 * cos(z * 0.022 + 0.7)
+
+
+static func junction_offset(z: float, lap: int) -> float:
+	var along := z - z_for_lap(lap)
+	return JUNCTION_OFFSET * (smoothstep(JUNCTION_START, JUNCTION_DIVERGED, along)
+		- smoothstep(JUNCTION_REJOIN, JUNCTION_END, along))
+
+
+static func junction_slope(z: float, lap: int) -> float:
+	var along := z - z_for_lap(lap)
+	var diverging := clampf((along - JUNCTION_START) / (JUNCTION_DIVERGED - JUNCTION_START), 0.0, 1.0)
+	var rejoining := clampf((along - JUNCTION_REJOIN) / (JUNCTION_END - JUNCTION_REJOIN), 0.0, 1.0)
+	return 6.0 * JUNCTION_OFFSET * (diverging * (1.0 - diverging) / (JUNCTION_DIVERGED - JUNCTION_START)
+		- rejoining * (1.0 - rejoining) / (JUNCTION_END - JUNCTION_REJOIN))
 
 
 static func _prepare_lengths() -> void:

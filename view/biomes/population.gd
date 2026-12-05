@@ -108,6 +108,7 @@ func advance_build() -> bool:
 			"bridge": _bridge()
 			"city": _city()
 			"snow": _snow()
+			Road.JUNCTION_BIOME: _junction()
 		_theme_index += 1
 		return false
 	if _layout:
@@ -316,6 +317,26 @@ func _hills() -> void:
 	for z in [4, 28, 52]:
 		for s in [-1, 1]:
 			_add("post", z, s * (ROAD + 0.99))
+
+func _junction() -> void:
+	for i in 14:
+		var local := 3.8 + i * 4.7 + _rng.next() * 2.8
+		var z := start + local
+		var lap := Terrain.lap_at(z)
+		var from_marker := z - Road.z_for_lap(lap)
+		var edge := Road.junction_offset(z, lap) + ROAD
+		var side := -1.0 if i % 2 == 0 else 1.0
+		# Dégager l'approche du panneau et les deux promontoires.
+		var margin := 5.7
+		if absf(from_marker - (Road.JUNCTION_START - 20.0)) < 9.0:
+			margin = 13.0
+		if absf(from_marker - (Road.JUNCTION_START + 74.0)) < 15.0:
+			margin = 25.0
+		var key := "tree0" if side < 0 else "fir%d" % _rng.variant()
+		_add(key, local, side * (edge + margin + 14.0 * _rng.next()), 4.6 + _rng.next() * 5.2,
+			TAU * _rng.next(), Placement.Support.GROUND, "", 0.0, 0.25)
+		var detail := "meadow_bloom" if side < 0 else "snow_rocks"
+		_add(detail, local, side * (edge + 1.2 + 3.0 * _rng.next()), 0.76 + _rng.next() * 0.45, TAU * _rng.next())
 
 func _field_wall(from: float, to: float, offset: float) -> void:
 	var length := to - from

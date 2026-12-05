@@ -153,6 +153,8 @@ func _height_in_row(point: Vector2, band: int, from: float, to: float) -> float:
 func _paving_height(x: float, z: float, biome: String) -> float:
 	var center := center_at(z)
 	var lateral := absf(x - center)
+	if biome == Road.JUNCTION_BIOME:
+		lateral = absf(lateral - Road.junction_offset(z, Terrain.lap_at(z)))
 	if biome == "city":
 		var local := z - start
 		var wide := City.widening(run)

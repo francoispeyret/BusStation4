@@ -1,6 +1,7 @@
 extends WorldEnvironment
 ## Le ciel, la météo et leurs animations suivent l'horloge de course.
 const Run := preload("res://arcade/run.gd")
+const Road := preload("res://arcade/road.gd")
 const CloudShadows := preload("res://view/cloud_shadows.gd")
 const SunsetRays := preload("res://view/sunset_rays.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
@@ -38,6 +39,7 @@ const ATMOSPHERES: Dictionary[String, Array] = {
 	"bridge": [Color("#91c6d6"), Color("#286a95"), Color("#2d527d"), Color("#b3dce0"), Color(0.66, 0.80, 1.00, 0.10), 0.57, 0.55],
 	"city": [Color("#d2a4c1"), Color("#524b87"), Color("#413963"), Color("#cfa8c9"), Color(0.83, 0.73, 1.00, 0.08), 0.48, 0.54],
 	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73, 0.34],
+	Road.JUNCTION_BIOME: [Color("#a4cdb9"), Color("#327b96"), Color("#365074"), Color("#b3c9c4"), Color(0.77, 0.85, 0.98, 0.10), 0.66, 0.58],
 }
 
 const FULL_NIGHT_START_PHASE := 3.20

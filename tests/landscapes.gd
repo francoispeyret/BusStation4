@@ -16,9 +16,10 @@ func _initialize() -> void:
 	var run := Run.new(true, false)
 	_check_route(run)
 	_check_first_marker(run)
+	_check_junction_progression()
 	await _check_streaming(run)
 	if errors == 0:
-		print("Paysages vérifiés : génération, bornes, préparation progressive et réutilisation des tronçons.")
+		print("Paysages vérifiés : génération, bornes, embranchements, préparation et réutilisation des tronçons.")
 	quit(0 if errors == 0 else 1)
 
 func _check_route(run: Run) -> void:
@@ -79,6 +80,60 @@ func _check_first_marker(run: Run) -> void:
 		if run.road_z >= marker: break
 	_check(run.lap == 2 and run.biome == destination, "Tour 2 et paysage au franchissement en course")
 	section.free()
+
+func _check_junction_progression() -> void:
+	const SEED := 27
+	const STEP := 1.0 / 60.0
+	var run := Run.new(false, false)
+	run.start_level_test(3, SEED)
+	_check(is_equal_approx(run.traffic_multiplier(), 1.0), "Le trafic garde sa densité avant quatre tours terminés")
+	run.road_z = Road.z_for_lap(5) - 0.1
+	run.world_heading = atan(run.road_slope_at(run.road_z))
+	run.step(STEP, 0.0, false)
+	_check(run.lap == 5 and is_equal_approx(run.traffic_multiplier(), 1.05),
+		"La quatrième borne augmente la densité du trafic de 5 %")
+	for lap: int in [8, 9, 10, 16, 17, 18]:
+		var expected := lap in [9, 17]
+		_check((run.biome_for_lap(lap) == Road.JUNCTION_BIOME) == expected, "Embranchement prévu au tour %d : %s" % [lap, expected])
+	var branch_multiplier := 1.0
+	for lap: int in [9, 17]:
+		var direction := -1 if lap == 9 else 1
+		var start_z := Road.z_for_lap(lap)
+		run.road_z = start_z
+		run._update_lap()
+		var expected_before := pow(1.05, floori((lap - 1) / 4.0)) * branch_multiplier
+		_check(run.junction_choice(lap) == 0 and is_equal_approx(run.traffic_multiplier(), expected_before),
+			"L’embranchement ne change pas le trafic avant le choix")
+		run.road_z = start_z + Road.JUNCTION_DECISION - 0.1
+		run.lane_x = float(direction)
+		run.world_heading = atan(run.road_slope_at(run.road_z))
+		run.step(STEP, 0.0, false)
+		branch_multiplier *= 0.9 if direction < 0 else 1.1
+		_check(run.junction_choice(lap) == direction, "Le bus emprunte le côté choisi au tour %d" % lap)
+		var branch_z := start_z + 0.5 * (Road.JUNCTION_START + Road.JUNCTION_END)
+		_check(signf(run.road_center_at(branch_z) - Road.road_x(branch_z)) == float(direction),
+			"Le tracé suit la branche choisie au tour %d" % lap)
+		for i in 6:
+			run.step(STEP, 0.0, false)
+		_check(is_equal_approx(run.traffic_multiplier(), pow(1.05, floori((lap - 1) / 4.0)) * branch_multiplier),
+			"Les variations de densité se cumulent et chaque choix s’applique une fois")
+	run.start_level_test(79, SEED)
+	_check(run.lap == 80 and is_equal_approx(run.traffic_multiplier(), pow(1.05, 19.0)) and run.junction_choice(17) == 0,
+		"Level Test applique la difficulté du tour demandé et réinitialise les embranchements")
+	const BOSS_JUNCTION_LAP := Run.SPIDER_BOSS_LAP + 1
+	var boss_run := Run.new()
+	boss_run.start_level_test(Run.SPIDER_BOSS_LAP, SEED)
+	_check(boss_run.biome == Road.JUNCTION_BIOME, "Un parcours libre propose l’embranchement du tour 41")
+	boss_run.start_level_test(Run.SPIDER_BOSS_LAP - 1, SEED)
+	var boss_biome := boss_run.boss.biome
+	_check(boss_run.biome_for_lap(BOSS_JUNCTION_LAP) == boss_biome, "Le biome du boss reste présent pendant le combat")
+	boss_run.road_z = Road.z_for_lap(BOSS_JUNCTION_LAP)
+	boss_run._update_lap()
+	boss_run._finish_boss_outro()
+	_check(boss_run.biome_for_lap(BOSS_JUNCTION_LAP) == boss_biome
+		and boss_run.biome_for_lap(BOSS_JUNCTION_LAP + 1) == Road.JUNCTION_BIOME,
+		"Un combat qui couvre l’embranchement le reporte au premier tour libre")
+
 
 func _check_streaming(run: Run) -> void:
 	await process_frame

@@ -175,7 +175,7 @@ func _render_partner(run: Run) -> void:
 	if not available:
 		_partner_label.hide()
 		return
-	var x: float = Road.road_x(_partner.road_z) + _partner.lane_x * Road.LANE_WIDTH
+	var x: float = _partner.road_center_at(_partner.road_z) + _partner.lane_x * Road.LANE_WIDTH
 	var bend := Biomes.ground_bend(Vector3(x, 0.0, -ahead), _stage.camera)
 	_partner_stage.position = Vector3(0.0, bend, -ahead)
 	var separation := maxf(absf(ahead) / 5.2, absf(_partner.lane_x - run.lane_x) * Road.LANE_WIDTH / 2.45)
@@ -215,9 +215,9 @@ func set_detail(level: int) -> void:
 
 func radar_flash_origin(run: Run, lane: float, absolute_z: float) -> Vector2:
 	var camera := _stage.camera
-	var emitter := Vector3(Run.road_x(absolute_z) + lane * Run.LANE_WIDTH, 0.0, run.road_z - absolute_z)
+	var emitter := Vector3(run.road_center_at(absolute_z) + lane * Run.LANE_WIDTH, 0.0, run.road_z - absolute_z)
 	emitter.y = Biomes.ground_bend(emitter, camera) + Props.ROAD_ITEMS.RADAR_PANEL_Y
-	emitter += Vector3.BACK.rotated(Vector3.UP, -atan(Run.road_slope(absolute_z))) * 0.32
+	emitter += Vector3.BACK.rotated(Vector3.UP, -atan(run.road_slope_at(absolute_z))) * 0.32
 	return camera.unproject_position(to_global(emitter))
 
 func render_run(run, showroom := false) -> void:
@@ -395,9 +395,9 @@ func _update_props(run) -> void:
 		if object.type == "radar":
 			_props.update_radar(prop, run.radar_speed_ok(object))
 		var z: float = run.road_z + object.z
-		prop.position = Vector3(run.road_x(z) + object.lane * run.LANE_WIDTH, 0, -object.z)
+		prop.position = Vector3(run.road_center_at(z) + object.lane * run.LANE_WIDTH, 0, -object.z)
 		prop.rotation = Vector3(float(object.get("pitch", 0.0)),
-			-atan(run.road_slope(z)) - float(object.get("yaw", 0.0)), float(object.get("roll", 0.0)))
+			-atan(run.road_slope_at(z)) - float(object.get("yaw", 0.0)), float(object.get("roll", 0.0)))
 		_props.animate_pickup(prop, object.type, run.time, z)
 		prop.position.y += Biomes.ground_bend(prop.position, _stage.camera) + float(object.get("height", 0.0))
 		seen[id] = true

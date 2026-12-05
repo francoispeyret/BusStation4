@@ -9,6 +9,7 @@ const COLORS := {
 	"boost": Color("#ffda75"), "jump": Color("#ffda75"), "repair": Color("#a0f7d3"),
 	"rocket": Color("#ffb96b"), "oil": Color("#b1eaff"),
 	"lap": Color("#e0c3ff"), "spin": Color("#e0c3ff"),
+	"junction_left": Color("#a4efd2"), "junction_right": Color("#ffb96b"),
 	"stop_arrived": Color("#a4efd2"), "stop_departed": Color("#a4efd2"),
 	"ticket": Color("#ffda75"), "radar_clear": Color("#a4efd2"),
 	"shield": Color("#91f3e9"), "shield_used": Color("#91f3e9"),

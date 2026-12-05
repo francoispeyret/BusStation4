@@ -118,12 +118,12 @@ func _impact(run, hit: Dictionary, coach_height: float) -> void:
 		return
 	var moving: bool = hit.type in PICKUPS
 	var z: float = run.road_z if moving else hit.z
-	var x: float = run.road_x(z) + run.lane_x * run.LANE_WIDTH if moving else hit.x
+	var x: float = run.road_center_at(z) + run.lane_x * run.LANE_WIDTH if moving else hit.x
 	var yaw: float = run.world_heading if moving else hit.yaw
 	_frame = Transform3D(Basis(Vector3.UP, -yaw), Vector3(x, 0, _origin_z - z))
 	match hit.type:
 		"cone":
-			var verge := maxf(2.2, 1.5 * run.LANE_WIDTH - hit.side * (hit.x - run.road_x(hit.z)) + 1.9)
+			var verge := maxf(2.2, 1.5 * run.LANE_WIDTH - hit.side * (hit.x - run.road_center_at(hit.z)) + 1.9)
 			_part("cone", hit.side * verge * p * (1.5 - 0.5 * p), 8 * p - 6.4 * p * p,
 				hit.speed * age * (1.04 - 0.20 * p), hit.side * p * 2.4, -hit.side * p * 5.9,
 				p * 3.4, Vector3.ONE, 1.0 - smoothstep(0.52, 1.0, p))

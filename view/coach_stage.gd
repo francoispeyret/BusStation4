@@ -269,8 +269,8 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 
 func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
 	var d: float = run.road_z
-	var angle := atan(Road.road_slope(d))
-	var x: float = Road.road_x(d) + run.lane_x * Road.LANE_WIDTH
+	var angle := atan(run.road_slope_at(d))
+	var x: float = run.road_center_at(d) + run.lane_x * Road.LANE_WIDTH
 	var bounce := minf(1, run.speed / 70.0)
 	var up: float = 0.035 + sin(d * 1.05) * bounce * 0.018
 	if not run.flat:
@@ -304,8 +304,8 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
 			if obj.type != "ramp" or obj.passed or absf(obj.z) > 5.15:
 				continue
 			var z: float = d + obj.z
-			var tangent := atan(Road.road_slope(z))
-			var dx: float = x - Road.road_x(z) - obj.lane * Road.LANE_WIDTH
+			var tangent := atan(run.road_slope_at(z))
+			var dx: float = x - run.road_center_at(z) - obj.lane * Road.LANE_WIDTH
 			var along: float = dx * sin(tangent) - obj.z * cos(tangent)
 			var half_width := Run.ramp_half_width(int(obj.get("lane_count", 1)))
 			if along > 0 or absf(dx * cos(tangent) + obj.z * sin(tangent)) > half_width:
@@ -357,7 +357,7 @@ func _pose_crash(run: Run) -> void:
 	var skip_arc := 4.0 * skip * (1.0 - skip)
 	var slide := 1.0 - pow(1.0 - launch, 1.45)
 	var side := run.crash_side
-	var road_frame := Basis(Vector3.UP, -atan(Road.road_slope(run.road_z)))
+	var road_frame := Basis(Vector3.UP, -atan(run.road_slope_at(run.road_z)))
 	var entry := run.crash_entry_height * (1.0 - launch)
 	if reduced_motion:
 		coach.position += road_frame * Vector3(side * slide * 0.65, entry + 0.50 * flight, slide)
@@ -394,8 +394,8 @@ func _frame() -> void:
 		if taxi_finale or (run.phase not in Run.CINEMATIC_PHASES and companion.phase not in Run.CINEMATIC_PHASES):
 			# Le taxi garde le même repère des deux bus de part et d'autre du plan de fin.
 			framing_z = minf(run.road_z, companion.road_z)
-	var tangent := atan(Road.road_slope(framing_z))
-	var center := Road.road_x(framing_z)
+	var tangent := atan(run.road_slope_at(framing_z))
+	var center := run.road_center_at(framing_z)
 	var forward := Vector3(sin(tangent), 0, -cos(tangent))
 	if _showroom:
 		var right := Vector3(cos(tangent), 0, sin(tangent))

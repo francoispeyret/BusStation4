@@ -61,6 +61,28 @@ func _test_generation() -> void:
 		"Le trafic généré comprend bus, deux sens, plusieurs silhouettes et couleurs")
 
 
+func _test_shield_generation() -> void:
+	var before := Traffic.new()
+	var after := Traffic.new()
+	var replay := Traffic.new()
+	for traffic in [before, after, replay]:
+		traffic.reset(41)
+	var count := 0
+	var unchanged := true
+	var deterministic := true
+	for index in 1000:
+		var kind := "car" if index % 2 == 0 else "bus"
+		var early := before.add_vehicle(kind, -1, -1.0, 100.0, 79)
+		var later := after.add_vehicle(kind, -1, -1.0, 100.0, 80)
+		var repeated := replay.add_vehicle(kind, -1, -1.0, 100.0, 80)
+		count += int(later.shield_active)
+		deterministic = deterministic and later == repeated
+		unchanged = unchanged and not early.shield_active and early.variant == later.variant \
+			and early.color_index == later.color_index and early.speed == later.speed
+	_check(deterministic and count >= 30 and count <= 70, "Dès le tour 80, environ 5 % des véhicules portent un bouclier reproductible")
+	_check(unchanged, "Avant le tour 80, aucun bouclier et le même tirage de véhicules")
+
+
 func _test_lane_signals(direction: int) -> void:
 	var run := Run.new()
 	run.start(27)
@@ -290,6 +312,30 @@ func _test_all_traffic_contacts() -> void:
 					and events.count(kind + "_hit") == event_count and events.count("shield_used") == int(defense == "shield")
 					and vehicle.has("impact") == (defense != "ghost"), "%s / dégâts, protection et réaction du trafic" % label)
 				_check(partner == null or partner.health == Run.MAX_HEALTH, "%s / le partenaire garde ses cœurs" % label)
+
+
+func _test_shielded_contacts() -> void:
+	for index in [-1, 0, 1]:
+		for kind in ["car", "bus"]:
+			var state := _interaction_fixture(index)
+			var driver: Run = state.driver
+			var player: Run = state.player
+			var step: Callable = state.step
+			var events: Array[String] = state.events
+			var label := "%s / véhicule protégé %s" % [state.label, kind]
+			var vehicle := driver._traffic.add_vehicle(kind, -1, player.lane_x, player.road_z - driver.road_z + 0.35)
+			vehicle.shield_active = true
+			step.call(5)
+			var damage := 1.0 if kind == "bus" else 0.5
+			_check(not vehicle.shield_active and not vehicle.has("impact")
+				and events.count(kind + "_hit") == 1 and player.health == Run.MAX_HEALTH - damage,
+				"%s / le bouclier évite la déviation du trafic et le contact coûte une seule fois" % label)
+			vehicle.z = 150.0
+			step.call(1)
+			vehicle.z = player.road_z - driver.road_z + 0.35
+			step.call(1)
+			_check(vehicle.has("impact") and events.count(kind + "_hit") == 2,
+				"%s / un nouveau contact dévie le véhicule après la perte du bouclier" % label)
 
 
 func _test_placement() -> void:
@@ -547,11 +593,17 @@ func _test_scene() -> void:
 	var bus: Dictionary = run._traffic.add_vehicle("bus", -1, -1.0, 20.0)
 	var oncoming := run._traffic.add_vehicle("car", -1, -1.0, 28.0)
 	oncoming.variant = car.variant
+	car.shield_active = true
+	bus.shield_active = true
 	car.indicator = -1
 	road.render_run(run)
 	var model: MeshInstance3D = road._traffic._vehicles[car.id]
 	var other: Node3D = road._traffic._vehicles[bus.id]
 	var oncoming_model: MeshInstance3D = road._traffic._vehicles[oncoming.id]
+	var car_shield := model.get_node_or_null("TrafficShield") as Node3D
+	var bus_shield := other.get_node_or_null("TrafficShield") as Node3D
+	_check(car_shield != null and car_shield.visible and bus_shield != null and bus_shield.visible
+		and not oncoming_model.has_node("TrafficShield"), "Le bouclier du trafic s’affiche dans les deux sens")
 	var lit := model.get_surface_override_material(Car.LEFT_INDICATOR)
 	var unlit := model.get_surface_override_material(Car.RIGHT_INDICATOR)
 	_check(lit != null and unlit != null and lit != unlit and oncoming_model.get_surface_override_material(Car.LEFT_INDICATOR) == unlit,
@@ -565,8 +617,11 @@ func _test_scene() -> void:
 	_check(not front_beam.visible, "Le faisceau du bus de trafic est éteint le jour")
 	run.time = 0.85 * Run.LIGHT_CYCLE_SECONDS - Run.LIGHT_NOON_SECONDS
 	car.indicator = 0
+	car.shield_active = false
 	oncoming.indicator = 1
 	road.render_run(run)
+	_check(car_shield != null and not car_shield.visible and bus_shield != null and bus_shield.visible,
+		"Le bouclier consommé disparaît du seul véhicule touché")
 	_check(model.get_surface_override_material(Car.LEFT_INDICATOR) == unlit and oncoming_model.get_surface_override_material(Car.RIGHT_INDICATOR) == lit,
 		"De nuit, chaque voiture conserve son propre clignotement")
 	_check(head.emission_energy_multiplier > 0 and tail.emission_energy_multiplier > 0,
@@ -672,6 +727,7 @@ func _test_placement_camera(run: Run, stage: Node3D) -> void:
 
 func _test() -> void:
 	_test_generation()
+	_test_shield_generation()
 	_test_lane_signals(1)
 	_test_lane_signals(-1)
 	_test_interrupted_signal()
@@ -679,6 +735,7 @@ func _test() -> void:
 	_test_road_hazards()
 	_test_all_road_hazards()
 	_test_all_traffic_contacts()
+	_test_shielded_contacts()
 	_test_placement()
 	_test_manual_steering()
 	_test_cruise_speed()

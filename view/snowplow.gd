@@ -74,9 +74,9 @@ func render_run(run: Run, sweep: Dictionary, camera: Camera3D, showroom: bool, r
 	for wing in _wings:
 		wing.scale.x = run.road_half_width / Road.ROAD_HALF_WIDTH
 	var z := lerpf(sweep.z, sweep.end_z, minf(elapsed / duration, 1.0)) - BLADE_LEAD
-	position = Vector3(Road.road_x(z), 0.0, run.road_z - z)
+	position = Vector3(run.road_center_at(z), 0.0, run.road_z - z)
 	position.y = Biomes.ground_bend(position, camera)
-	var forward := Vector3(Road.road_slope(z), 0, -1)
+	var forward := Vector3(run.road_slope_at(z), 0, -1)
 	var gradient := Biomes.ground_bend_gradient(position, camera)
 	forward.y = gradient.dot(forward)
 	basis = Basis.looking_at(forward, Vector3.UP - gradient)

@@ -62,7 +62,7 @@ func _render_boss(run, boss: Alien, camera: Camera3D) -> void:
 		pose = _render_escape(run.road_z, boss, elapsed, camera)
 	else:
 		_escape_trail.hide()
-		pose = _road_pose(run.road_z, boss.lane, relative_z, boss.height, camera)
+		pose = _road_pose(run, boss.lane, relative_z, boss.height, camera)
 	_boss_ship.visible = elapsed < Alien.ESCAPE_END
 	var hit_age := float(run.time) - float(boss.last_hit_at)
 	var hit := (1.0 - smoothstep(0.0, 0.48, hit_age)) if hit_age >= 0.0 else 0.0
@@ -79,7 +79,7 @@ func _render_boss(run, boss: Alien, camera: Camera3D) -> void:
 			_attack[i].hide()
 			continue
 		var target := beams[i]
-		var ground := _road_pose(run.road_z, target.lane, target.absolute_z - run.road_z, 0.036, camera)
+		var ground := _road_pose(run, target.lane, target.absolute_z - run.road_z, 0.036, camera)
 		var outlet := pose * Vector3(_outlet_x(beams, i, boss.lane), Saucer.BELLY, 0.0)
 		_attack[i].show_beam(outlet, ground, target.strength, run.time + 0.17 * i, false, false, reduced_motion)
 
@@ -108,19 +108,19 @@ static func _outlet_x(beams: Array[Dictionary], index: int, boss_lane: float) ->
 
 
 func _render_bonus(run, ride: Dictionary, camera: Camera3D) -> void:
-	var pose := _road_pose(run.road_z, ride.lane, ride.z, ride.height, camera)
+	var pose := _road_pose(run, ride.lane, ride.z, ride.height, camera)
 	_bonus_ship.transform = pose
 	_bonus_ship.sample(run.time, reduced_motion, 0.0)
-	var ground := _road_pose(run.road_z, run.lane_x, 0.0, 0.040, camera)
+	var ground := _road_pose(run, run.lane_x, 0.0, 0.040, camera)
 	var outlet := pose * Vector3(0.0, Saucer.BELLY, 0.0)
 	_tractor.show_beam(outlet, ground, ride.beam, run.time, true, ride.phase == "lift", reduced_motion)
 
 
-static func _road_pose(road_z: float, lane: float, z: float, height: float, camera: Camera3D) -> Transform3D:
-	var absolute_z := road_z + z
-	var origin := Vector3(Road.road_x(absolute_z) + lane * Road.LANE_WIDTH, 0.0, -z)
+static func _road_pose(run, lane: float, z: float, height: float, camera: Camera3D) -> Transform3D:
+	var absolute_z: float = run.road_z + z
+	var origin := Vector3(run.road_center_at(absolute_z) + lane * Road.LANE_WIDTH, 0.0, -z)
 	origin.y = height + Biomes.ground_bend(origin, camera)
 	var gradient := Biomes.ground_bend_gradient(origin, camera)
-	var forward := Vector3(Road.road_slope(absolute_z), 0.0, -1.0)
+	var forward := Vector3(run.road_slope_at(absolute_z), 0.0, -1.0)
 	forward.y = gradient.dot(forward)
 	return Transform3D(Basis.looking_at(forward, Vector3.UP - gradient), origin)

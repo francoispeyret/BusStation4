@@ -1,7 +1,9 @@
 extends Node3D
 
 const Car := preload("res://view/traffic_car.gd")
+const CoachShield := preload("res://view/coach_shield.gd")
 const Road := preload("res://arcade/road.gd")
+const Traffic := preload("res://arcade/traffic.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
 const Snowplow := preload("res://view/snowplow.gd")
 const FLEET := preload("res://view/arcade_meshes.res")
@@ -74,12 +76,18 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false) ->
 			node = _make_bus(vehicle.variant) if vehicle.type == "bus" else _make_car(vehicle.variant, vehicle.color_index)
 			add_child(node)
 			_vehicles[id] = node
+		var shield := node.get_node_or_null("TrafficShield") as Node3D
+		var shield_active: bool = vehicle.get("shield_active", false)
+		if shield_active and shield == null:
+			shield = _mount_shield(node, vehicle.type == "bus")
+		if shield != null:
+			shield.visible = shield_active
 		var z: float = run.road_z + vehicle.z
 		var offset: float = vehicle.lane * Road.LANE_WIDTH
 		var ground := Biomes.height_at(offset, z, run) if absf(offset) > run.drivable_half_width else 0.0
-		node.position = Vector3(Road.road_x(z) + offset, ground + vehicle.get("height", 0.0), -vehicle.z)
+		node.position = Vector3(run.road_center_at(z) + offset, ground + vehicle.get("height", 0.0), -vehicle.z)
 		node.position.y += Biomes.ground_bend(node.position, camera)
-		var forward := Vector3(Road.road_slope(z), 0, -1)
+		var forward := Vector3(run.road_slope_at(z), 0, -1)
 		forward = forward.rotated(Vector3.UP, -float(vehicle.get("yaw", 0.0))) * float(vehicle.direction)
 		# La pente dans le sens de marche donne la tangente 3D de la voie.
 		var gradient := Biomes.ground_bend_gradient(node.position, camera)
@@ -98,6 +106,26 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false) ->
 		if not seen.has(id):
 			_vehicles[id].queue_free()
 			_vehicles.erase(id)
+
+func _mount_shield(vehicle: MeshInstance3D, bus: bool) -> Node3D:
+	var shield := Node3D.new()
+	shield.name = "TrafficShield"
+	# Le maillage du véhicule est remis à l'échelle indépendamment des deux panneaux.
+	shield.scale = Vector3.ONE / vehicle.scale
+	var width := 2.0 * (Traffic.BUS_HALF_WIDTH if bus else Traffic.CAR_HALF_WIDTH)
+	var height := vehicle.get_aabb().size.y * vehicle.scale.y
+	var half_length := Traffic.BUS_HALF_LENGTH if bus else Traffic.CAR_HALF_LENGTH
+	var front := CoachShield.make_panel()
+	front.material_override.albedo_color = Color("#84adff")
+	front.scale = Vector3(width, height * 0.88, 0.7)
+	front.position = Vector3(0, 0.10, -half_length - 0.18)
+	var rear := front.duplicate() as MeshInstance3D
+	rear.position.z = -front.position.z
+	rear.rotation.y = PI
+	shield.add_child(front)
+	shield.add_child(rear)
+	vehicle.add_child(shield)
+	return shield
 
 func _make_car(variant_index: int, color_index: int) -> MeshInstance3D:
 	var variant := posmod(variant_index, _cars.size())

@@ -310,7 +310,9 @@ func _safe_lane(boss: Spider) -> float:
 
 func _count_oil_waves() -> int:
 	var total := 0
-	var wave_z := 250.0 if Road.is_stop_clearway(_run.road_z + 50.0) else 50.0
+	var wave_z := 50.0
+	while Road.is_stop_clearway(_run.road_z + wave_z) or _run.is_junction_at(_run.road_z + wave_z):
+		wave_z += 50.0
 	for wave in range(10, 430):
 		_run.objects.clear()
 		_run._wave = wave
