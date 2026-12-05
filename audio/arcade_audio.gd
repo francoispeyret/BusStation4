@@ -17,6 +17,8 @@ const SPIDER_EXPLOSION = preload("res://audio/boss/spider-explosion.ogg")
 const SPIDER_GROWL = preload("res://audio/boss/spider-growl.wav")
 const SNOWPLOW_TRACK = preload("res://audio/boss/snowplow-battle.ogg")
 const SNOWPLOW_ASCENSION = preload("res://audio/boss/snowplow-ascension.ogg")
+const SURFER_TRACK = preload("res://audio/boss/surfer-battle.ogg")
+const SURFER_WAVES = preload("res://audio/boss/surfer-waves.ogg")
 const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
 const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
 const BOSS_EXPLOSION = preload("res://audio/boss/taxi-explosion.wav")
@@ -25,8 +27,10 @@ const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider = preload("res://arcade/bosses/spider.gd")
 const SPIDER_ID := "mechanical_spider"
 const SNOWPLOW_ID := "snowplow"
+const SURFER_ID := "surfer"
 const MASTER_GAIN := 0.45
 const BOSS_MUSIC_GAIN := 0.34
+const SURFER_WAVES_GAIN := 0.18
 const BOSS_VOICE_PITCHES := [1.0, 0.86, 0.96, 1.08, 0.89, 1.02, 0.83]
 
 var motor := AudioStreamPlayer.new()
@@ -36,11 +40,14 @@ var _tones := AudioStreamPlayer.new()
 var boss_music := AudioStreamPlayer.new()
 var alien_flight := AudioStreamPlayer.new()
 var spider_cannon := AudioStreamPlayer.new()
+var surfer_waves := AudioStreamPlayer.new()
 var _samples: Dictionary
 var _taxi_boss_loop: AudioStreamOggVorbis
 var _alien_boss_loop: AudioStreamOggVorbis
 var _spider_boss_loop: AudioStreamOggVorbis
 var _snowplow_boss_loop: AudioStreamOggVorbis
+var _surfer_boss_loop: AudioStreamOggVorbis
+var _surfer_waves_gain := 0.0
 var _spider_sweep: AudioStreamWAV
 var _spider_charge: AudioStreamWAV
 var _spider_spoke := false
@@ -55,7 +62,7 @@ var _shutdown_gain := 0.0
 var _finish_cue_played := false
 
 func _ready() -> void:
-	for player in [motor, rocket, cue, _tones, boss_music, alien_flight, spider_cannon]:
+	for player in [motor, rocket, cue, _tones, boss_music, alien_flight, spider_cannon, surfer_waves]:
 		player.bus = &"BossMusic" if player == boss_music else &"SoundEffects"
 		add_child(player)
 		player.volume_db = linear_to_db(MASTER_GAIN)
@@ -69,6 +76,8 @@ func _ready() -> void:
 	_alien_boss_loop = _looping_track(ALIEN_TRACK)
 	_spider_boss_loop = _looping_track(SPIDER_TRACK)
 	_snowplow_boss_loop = _looping_track(SNOWPLOW_TRACK)
+	_surfer_boss_loop = _looping_track(SURFER_TRACK)
+	surfer_waves.stream = _looping_track(SURFER_WAVES)
 	_spider_sweep = Chimes.spider_sweep()
 	_spider_charge = Chimes.spider_charge(Spider.CHARGE_SECONDS)
 	spider_cannon.volume_db = linear_to_db(MASTER_GAIN * 0.45)
@@ -93,6 +102,7 @@ func _ready() -> void:
 func start_run(initial_speed := 48.0) -> void:
 	set_suspended(false)
 	alien_flight.stop()
+	_stop_surfer_waves()
 	_set_spider_cannon(null)
 	_spider_outro_silent = false
 	boss_music.stop()
@@ -124,6 +134,8 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 		return
 	if kind == "boss_started":
 		_voice_syllable = 0
+		if boss_id == SURFER_ID:
+			_start_boss_track(_surfer_boss_loop)
 	match kind:
 		"boss_drift":
 			if boss_id != SNOWPLOW_ID:
@@ -171,6 +183,9 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 				gain_db = -3.0
 				if boss_id == SNOWPLOW_ID:
 					sample = _samples["snowplow_impact"]
+				elif boss_id == SURFER_ID:
+					sample = _samples["surfer_ball_land"]
+					pitch = 0.87
 			"boss_barrage":
 				gain_db = 1.0
 				pitch = 0.82
@@ -183,6 +198,8 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 					sample = _samples["spider_dialogue_voice"]
 				elif boss_id == SNOWPLOW_ID or boss_music.stream == _snowplow_boss_loop:
 					sample = _samples["snowplow_dialogue_voice"]
+				elif boss_id == SURFER_ID:
+					sample = _samples["surfer_dialogue_voice"]
 			"spider_sweep_started":
 				gain_db = -7.0
 			"spider_charge_fired":
@@ -201,7 +218,7 @@ func _play_effect(sample: AudioStream, gain_db: float, pitch: float) -> void:
 		playback.play_stream(sample, 0.0, gain_db, pitch, AudioServer.PLAYBACK_TYPE_DEFAULT, _tones.bus)
 
 func set_suspended(suspended: bool) -> void:
-	for player in [motor, rocket, cue, _tones, boss_music, alien_flight, spider_cannon]:
+	for player in [motor, rocket, cue, _tones, boss_music, alien_flight, spider_cannon, surfer_waves]:
 		player.stream_paused = suspended
 
 func finish_run() -> void:
@@ -211,6 +228,7 @@ func finish_run() -> void:
 	_tones.stop()
 	boss_music.stop()
 	alien_flight.stop()
+	_stop_surfer_waves()
 	_set_spider_cannon(null)
 	if not _finish_cue_played:
 		play_cue(AIR_BRAKE)
@@ -219,6 +237,7 @@ func finish_run() -> void:
 func update_run(run, braking: bool, dt: float) -> void:
 	var ride_phase: String = run.alien_ride.get("phase", "")
 	_mix_alien_flight(ride_phase == "carry", run.speed, dt)
+	_mix_surfer_waves(run, dt)
 	if boss_music.playing and boss_music.stream != SNOWPLOW_ASCENSION:
 		_mix_boss_track(run, dt)
 	if _mix_spider(run):
@@ -330,6 +349,29 @@ func _looping_track(track: AudioStreamOggVorbis) -> AudioStreamOggVorbis:
 	var loop := track.duplicate() as AudioStreamOggVorbis
 	loop.loop = true
 	return loop
+
+
+func _mix_surfer_waves(run, dt: float) -> void:
+	var target := 0.0
+	if run.boss != null and run.boss.id == SURFER_ID:
+		match run.phase:
+			"boss_intro", "boss_dialogue", "driving":
+				target = SURFER_WAVES_GAIN
+			"boss_outro":
+				target = SURFER_WAVES_GAIN * (1.0 - run.boss.exit_progress)
+	_surfer_waves_gain = move_toward(_surfer_waves_gain, target, SURFER_WAVES_GAIN * dt)
+	if _surfer_waves_gain <= 0.0:
+		if surfer_waves.playing:
+			surfer_waves.stop()
+		return
+	surfer_waves.volume_db = linear_to_db(MASTER_GAIN * _surfer_waves_gain)
+	if not surfer_waves.playing:
+		surfer_waves.play()
+
+
+func _stop_surfer_waves() -> void:
+	surfer_waves.stop()
+	_surfer_waves_gain = 0.0
 
 
 func _start_boss_track(track: AudioStreamOggVorbis) -> void:

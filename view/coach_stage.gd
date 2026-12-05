@@ -409,7 +409,18 @@ func _frame() -> void:
 		if _garage_padlock.visible:
 			_garage_padlock.frame(coach.global_position + Vector3.UP * (float(model.height) * 0.48), camera)
 		return
-	camera.fov = rad_to_deg(2 * atan(1.0 / 1.55))
+	var field := 1.0 / 1.55
+	if run.boss != null and run.boss.id == "surfer":
+		# En format étroit, le cadre contient aussi le surfeur au-delà du rivage.
+		var reveal := smoothstep(0.12, 0.80, run.boss.entrance_progress)
+		var narrow := 1.0 - smoothstep(0.55, 0.84, aspect)
+		field *= 1.0 + 0.24 * narrow * reveal
+		if wide_road:
+			# Lorsque les deux bus avancent, le recul de la caméra diminue d'autant.
+			var portrait := 1.0 - smoothstep(0.94, 1.20, aspect)
+			var shared_depth := minf(run.depth_offset, companion.depth_offset)
+			field *= 1.0 + 0.18 * portrait * reveal * smoothstep(0.0, Run.MAX_DEPTH_OFFSET, shared_depth)
+	camera.fov = rad_to_deg(2 * atan(field))
 	# Garder toute la zone de placement dans le cadre, même en portrait.
 	var scale_factor := maxf(1.0, (1.24 if wide_road else 1.02) / aspect)
 	if wide_road:
@@ -473,6 +484,20 @@ func _frame() -> void:
 
 
 func _frame_boss_outro(run: Run, facing: Vector3) -> void:
+	if run.boss.id == "surfer":
+		var progress := run.boss.exit_progress
+		var amount := smoothstep(0.0, 0.34, progress) * (1.0 - smoothstep(0.82, 1.0, progress))
+		var target := run.boss.outro_focus
+		target.z = run.road_z - target.z
+		target.y -= 2.1 * smoothstep(0.40, 0.87, progress)
+		if not reduced_motion:
+			var closeup := target + Vector3(-3.5, 6.5, 9.0)
+			camera.position = camera.position.lerp(closeup, 0.64 * amount)
+		target.y += Terrain.ground_bend(target, camera)
+		var aim := Basis.looking_at(camera.position.direction_to(target))
+		camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(),
+			amount * (0.40 if reduced_motion else 0.94))
+		return
 	if run.boss.id == "nyc_taxi":
 		var progress := run.boss.exit_progress
 		var amount := smoothstep(0.0, 0.24, progress) * (1.0 - smoothstep(0.68, 1.0, progress))

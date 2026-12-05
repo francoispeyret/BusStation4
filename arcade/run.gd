@@ -15,11 +15,13 @@ const TAXI_BOSS_LAP := 10
 const SNOWPLOW_BOSS_LAP := 20
 const ALIEN_BOSS_LAP := 30
 const SPIDER_BOSS_LAP := 40
+const SURFER_BOSS_LAP := 60
 const BOSS_SCHEDULE := {
 	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
 	SNOWPLOW_BOSS_LAP: preload("res://arcade/bosses/snowplow.gd"),
 	ALIEN_BOSS_LAP: preload("res://arcade/bosses/alien.gd"),
 	SPIDER_BOSS_LAP: Spider,
+	SURFER_BOSS_LAP: preload("res://arcade/bosses/surfer.gd"),
 }
 const MAX_LEVEL_TEST_LAPS := 999
 const BOSS_APPROACH_SPEED := 42.0
@@ -1490,6 +1492,10 @@ func _fill_road(ahead := 210.0) -> void:
 	if _boss_active():
 		boss.fill_road(self)
 		return
+	_fill_road_waves(ahead)
+
+
+func _fill_road_waves(ahead: float, allowed_loot: Array[String] = []) -> void:
 	while _next_wave - road_z < ahead:
 		var z := _next_wave - road_z
 		match _wave:
@@ -1505,7 +1511,7 @@ func _fill_road(ahead := 210.0) -> void:
 				if _road_items:
 					_add_road_loot(-1, z)
 			_:
-				_add_random_wave(z)
+				_add_random_wave(z, allowed_loot)
 		var previous_wave := _next_wave
 		_next_wave += maxf(38.0, 59.0 - _next_wave / 360.0) + _random() * 12.0
 		if _next_ramp <= _next_wave - 12.0:
@@ -1515,7 +1521,7 @@ func _fill_road(ahead := 210.0) -> void:
 		_wave += 1
 
 
-func _add_random_wave(z: float) -> void:
+func _add_random_wave(z: float, allowed_loot: Array[String] = []) -> void:
 	var safe: int = _pick(lanes)
 	var others := lanes.duplicate()
 	others.erase(safe)
@@ -1546,7 +1552,7 @@ func _add_random_wave(z: float) -> void:
 		_add_object(center, z, "radar", {"lane_count": lane_count, "speed_limit": _pick(RADAR_LIMITS)})
 	elif rare_wave and rare_roll < RARE_HAZARDS.size():
 		_add_object(lane, z, RARE_HAZARDS[rare_roll])
-	elif rare_wave and rare_roll == RARE_HAZARDS.size() and _oil_spills_unlocked:
+	elif rare_wave and rare_roll == RARE_HAZARDS.size() and (_oil_spills_unlocked or _boss_active()):
 		_add_road_hazard(lane, z, OIL_SPILL)
 	else:
 		_add_road_hazard(lane, z, "rockfall" if item_wave == 7 else hazard)
@@ -1555,8 +1561,8 @@ func _add_random_wave(z: float) -> void:
 	if lane_count == 1 and _random() < minf(0.72, 0.18 + _next_wave / 5200.0):
 		others.erase(lane)
 		_add_road_hazard(others[0], z, _pick(HAZARDS))
-	if _road_items:
-		_add_road_loot(safe, z)
+	if _road_items or not allowed_loot.is_empty():
+		_add_road_loot(safe, z, allowed_loot)
 	# Le parcours de référence BS3 conserve ses apparitions programmées.
 	elif _wave % 12 == 6:
 		_add_object(safe, z, "repair")
@@ -1567,15 +1573,15 @@ func _add_random_wave(z: float) -> void:
 		_next_rocket = _next_wave + 900.0 + _random() * 500.0
 
 
-func _add_road_loot(lane: float, z: float) -> void:
-	if Road.is_stop_clearway(road_z + z):
+func _add_road_loot(lane: float, z: float, allowed_loot: Array[String] = []) -> void:
+	if not _boss_active() and Road.is_stop_clearway(road_z + z):
 		return
-	var kind := _roll_road_loot(z)
+	var kind := _roll_road_loot(z, allowed_loot)
 	if not kind.is_empty():
 		_add_object(lane, z, kind)
 
 
-func _roll_road_loot(z: float) -> String:
+func _roll_road_loot(z: float, allowed_loot: Array[String] = []) -> String:
 	var spawn_z := road_z + z
 	var nearby := {}
 	# Les objets préchargés réservent assez de place pour un éventuel ramassage.
@@ -1587,9 +1593,11 @@ func _roll_road_loot(z: float) -> String:
 	var eligible: Array[String] = []
 	var total_weight := 0
 	for kind: String in LOOT_WEIGHTS:
+		if not allowed_loot.is_empty() and kind not in allowed_loot:
+			continue
 		if nearby.has(kind) or spawn_z - LOOT_CONTACT_MARGIN < _loot_ready_z.get(kind, -INF):
 			continue
-		if kind == "shield" and _bosses_enabled and not _shield_pickups_unlocked:
+		if kind == "shield" and _bosses_enabled and not _shield_pickups_unlocked and not _boss_active():
 			continue
 		eligible.append(kind)
 		total_weight += int(LOOT_WEIGHTS[kind])

@@ -46,6 +46,8 @@ static func build() -> Dictionary:
 			[229, 540, 0.37, 0.04, 0.15, true], [975, 240, 0.14, 0.20, 0.074, true]]),
 		"snowplow_impact": _render([[136, 47, 0.30, 0.0, 0.36, true],
 			[228, 68, 0.21, 0.012, 0.17, true], [802, 297, 0.19, 0.019, 0.09, false]]),
+		"surfer_dialogue_voice": _surfer_voice(),
+		"surfer_ball_land": _surfer_ball_pop(),
 		"alien_dialogue_voice": _render([[219, 175, 0.090, 0.0, 0.21, true],
 			[481, 549, 0.078, 0.0, 0.15, true], [605, 485, 0.059, 0.006, 0.06, false]]),
 		"alien_boss_beam": _render([[844, 1169, 0.36, 0.0, 0.18, false],
@@ -66,6 +68,45 @@ static func build() -> Dictionary:
 			[504, 187, 0.18, 0.09, 0.19, true], [379, 121, 0.28, 0.22, 0.24, true],
 			[936, 250, 0.28, 0.31, 0.12, false], [158, 42, 0.27, 0.51, 0.30, true]]),
 	}
+
+static func _surfer_voice() -> AudioStreamWAV:
+	const DURATION := 0.082
+	var samples := PackedFloat32Array()
+	samples.resize(roundi(DURATION * SAMPLE_RATE))
+	var phase := 0.0
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		var lift := sin(PI * (t / DURATION))
+		var pitch := lerpf(228.0, 172.0, t / DURATION) + 71.0 * lift
+		phase = fposmod(phase + pitch / SAMPLE_RATE, 1.0)
+		var duty := lerpf(0.18, 0.40, lift)
+		var pulse := 1.0 - duty if phase < duty else -duty
+		var formant := sin(TAU * phase * 3.0) * (1.0 - lift * 0.57)
+		var envelope := smoothstep(0.0, 0.005, t) * (1.0 - smoothstep(0.037, DURATION, t))
+		samples[i] = envelope * (0.55 * pulse + 0.11 * formant)
+	return _pcm(samples)
+
+
+static func _surfer_ball_pop() -> AudioStreamWAV:
+	const DURATION := 0.105
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 28160
+	var samples := PackedFloat32Array()
+	samples.resize(roundi(DURATION * SAMPLE_RATE))
+	var phase := 0.0
+	var noise := 0.0
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		if i % 6 == 0:
+			noise = 1.0 if (rng.randi() & 1) != 0 else -1.0
+		var pitch := lerpf(118.0, 1140.0, exp(-t / 0.011))
+		phase = fposmod(phase + pitch / SAMPLE_RATE, 1.0)
+		var ring := 1.0 if phase < 0.25 else -1.0 / 3.0
+		var crack := noise * (0.67 * exp(-t / 0.010) + 0.24 * exp(-absf(t - 0.012) / 0.004))
+		var envelope := smoothstep(0.0, 0.0012, t) * (1.0 - smoothstep(0.058, DURATION, t))
+		samples[i] = envelope * (crack + 0.33 * ring * exp(-t / 0.024))
+	return _pcm(samples)
+
 
 static func spider_sweep() -> AudioStreamWAV:
 	var samples := PackedFloat32Array()

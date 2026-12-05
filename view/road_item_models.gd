@@ -2,8 +2,9 @@ extends RefCounted
 ## Maillages partagés. Chaque objet a une surface mate et des repères lisibles de nuit.
 
 const Run := preload("res://arcade/run.gd")
+const SurferBall := preload("res://view/surfer_ball_mesh.gd")
 const FONT := preload("res://assets/archivo-black.woff2")
-const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien"]
+const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien", "surfer_ball"]
 const KINDS := ["ticket", "shield", "radar", "rockfall", "hypnosis", "stop_sign"] + BONUS_PICKUPS
 const RADAR_PANEL_HEIGHT := 1.45
 const RADAR_PANEL_Y := Run.RADAR_HEIGHT - RADAR_PANEL_HEIGHT * 0.5
@@ -25,6 +26,8 @@ static func _unit_cylinder() -> CylinderMesh:
 
 
 static func model(kind: String, object: Dictionary = {}) -> Mesh:
+	if kind == "surfer_ball":
+		return SurferBall.pickup()
 	if kind == "oil_spill":
 		if not _models.has(kind):
 			_models[kind] = _oil_spill()

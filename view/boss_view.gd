@@ -5,6 +5,8 @@ const CoachShield := preload("res://view/coach_shield.gd")
 const BossActor := preload("res://view/boss_actor.gd")
 const SpiderActor := preload("res://view/spider_view.gd")
 const SnowplowActor := preload("res://view/snowplow_boss_view.gd")
+const SurferActor := preload("res://view/surfer_view.gd")
+const SurferBall := preload("res://view/surfer_ball_mesh.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const CrashSet := preload("res://view/boss_crash.gd")
 const Shadows := preload("res://view/scenery_shadows.gd")
@@ -16,6 +18,7 @@ var _boss_instance := 0
 var _actor: BossActor
 var _marks: Dictionary[int, Node3D] = {}
 var _projectiles: Dictionary[int, Node3D] = {}
+var _landings: Dictionary[int, Node3D] = {}
 
 
 func _init() -> void:
@@ -51,6 +54,7 @@ func _clear() -> void:
 		_actor = null
 	_remove_unseen(_marks, {})
 	_remove_unseen(_projectiles, {})
+	_remove_unseen(_landings, {})
 	_boss_instance = 0
 
 
@@ -62,6 +66,8 @@ func _make_actor(id: String) -> BossActor:
 			return SpiderActor.new()
 		"snowplow":
 			return SnowplowActor.new()
+		"surfer":
+			return SurferActor.new()
 	return null
 
 
@@ -85,6 +91,7 @@ func _render_road_marks(run, camera: Camera3D, active: bool) -> void:
 
 func _render_projectiles(run, camera: Camera3D, projectiles: Array[Dictionary]) -> void:
 	var seen := {}
+	var warned := {}
 	for projectile in projectiles:
 		var id: int = projectile.id
 		var prop: Node3D = _projectiles.get(id)
@@ -101,12 +108,16 @@ func _render_projectiles(run, camera: Camera3D, projectiles: Array[Dictionary]) 
 			if projectile.kind == "bicycle":
 				prop.rotate_object_local(Vector3.UP, 0.55 * sin(PI * progress))
 				prop.rotate_object_local(Vector3.BACK, -0.34 + 0.88 * progress)
-			elif projectile.kind == "snowball":
+			elif projectile.kind in ["snowball", "surfer_ball"]:
 				prop.rotate_object_local(Vector3.RIGHT, TAU * progress)
 			else:
 				prop.rotate_object_local(Vector3.BACK, 0.34 * sin(TAU * progress))
+		if projectile.kind == "surfer_ball" and not projectile.returning:
+			_render_ball_landing(run, camera, projectile)
+			warned[id] = true
 		seen[id] = true
 	_remove_unseen(_projectiles, seen)
+	_remove_unseen(_landings, warned)
 
 
 func _make_projectile(kind: String) -> Node3D:
@@ -117,7 +128,36 @@ func _make_projectile(kind: String) -> Node3D:
 			return Models.bicycle()
 		"snowball":
 			return SnowplowActor.make_snowball()
+		"surfer_ball":
+			var ball := MeshInstance3D.new()
+			ball.mesh = SurferBall.projectile()
+			ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			return ball
 	return null
+
+
+func _render_ball_landing(run, camera: Camera3D, shot: Dictionary) -> void:
+	var marker: MeshInstance3D = _landings.get(shot.id)
+	if marker == null:
+		marker = MeshInstance3D.new()
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.94
+		ring.outer_radius = 1.10
+		ring.rings = 28
+		ring.ring_segments = 5
+		marker.mesh = ring
+		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var paint := StandardMaterial3D.new()
+		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		marker.material_override = paint
+		_landings[shot.id] = marker
+		add_child(marker)
+	marker.transform = BossActor.road_pose(run.road_z, shot.target_lane,
+		run.boss_relative_z(shot.target_z), 0.058, camera)
+	var growth := 1.0 if reduced_motion else lerpf(1.48, 1.0, shot.progress)
+	marker.scale = Vector3(growth, 0.40, growth)
+	var paint := marker.material_override as StandardMaterial3D
+	paint.albedo_color = Color("#ffdb8d").lerp(Color("#ff8558"), shot.progress)
 
 
 func _remove_unseen(nodes: Dictionary[int, Node3D], seen: Dictionary) -> void:
