@@ -14,12 +14,50 @@ func _check(condition: bool, message: String) -> void:
 
 func _initialize() -> void:
 	var run := Run.new(true, false)
+	_check_road_shapes()
 	_check_route(run)
 	_check_first_marker(run)
 	await _check_streaming(run)
 	if errors == 0:
-		print("Paysages vérifiés : génération, bornes, préparation progressive et réutilisation des tronçons.")
+		print("Paysages vérifiés : tracé, génération, bornes, préparation progressive et réutilisation des tronçons.")
 	quit(0 if errors == 0 else 1)
+
+
+func _check_road_shapes() -> void:
+	var straights := 0
+	var tight_left := 0
+	var tight_right := 0
+	for section in Road.SECTION_COUNT:
+		var center := (section + 0.5) * Road.SECTION_METRES
+		var slope := Road.road_slope(center)
+		var slope_change := Road.road_slope(center + 0.5) - Road.road_slope(center - 0.5)
+		if absf(slope_change) < 1e-9:
+			straights += 1
+			var span := Road.SECTION_METRES * 0.4
+			var from_z := center - span * 0.5
+			var to_z := center + span * 0.5
+			_check(is_equal_approx(Road.road_slope(from_z), slope)
+				and is_equal_approx(Road.road_slope(to_z), slope)
+				and is_equal_approx(Road.road_x(to_z) - Road.road_x(from_z), span * slope),
+				"Ligne droite sur plus de 40 m sur la portion %d" % section)
+		elif slope_change < -0.007:
+			tight_left += 1
+		elif slope_change > 0.007:
+			tight_right += 1
+
+		for fraction in [-0.5, -0.2, 0.0, 0.2, 0.5]:
+			var z: float = center + fraction * Road.SECTION_METRES
+			var measured_slope := (Road.road_x(z + 0.01) - Road.road_x(z - 0.01)) / 0.02
+			_check(absf(Road.road_slope(z) - measured_slope) < 1e-6,
+				"Pente continue au point %.2f" % z)
+			var previous_cycle := z - Road.PERIOD_Z
+			var metres := Road.metres_at_z(previous_cycle)
+			_check(absf(Road.z_at_distance(metres) - previous_cycle) < 1e-8,
+				"Distance inversible au point %.2f" % previous_cycle)
+	_check(straights == 9 and tight_left == 3 and tight_right == 3,
+		"Le tracé contient 15 %% de droites et 10 %% de virages serrés : %d droites, %d à gauche, %d à droite"
+		% [straights, tight_left, tight_right])
+
 
 func _check_route(run: Run) -> void:
 	var second_biomes := {}

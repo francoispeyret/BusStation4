@@ -10,20 +10,83 @@ const LAP_METRES := 1000.0
 const STOP_BEFORE_MARKER := 38.0
 const STOP_LANE := 1.85
 const STOP_CLEAR_BEFORE := 130.0
-const PERIOD_Z := TAU / 0.002
-const SAMPLES := 1024
+## Deux périodes du tracé d’origine. Les 60 portions comprennent 3 virages
+## serrés à gauche, 3 à droite et 9 lignes droites.
+const PERIOD_Z := TAU / 0.001
+const SECTION_COUNT := 60
+const SECTION_METRES := PERIOD_Z / SECTION_COUNT
+const HALF_SECTION := SECTION_METRES * 0.5
+const STRAIGHT_SECTIONS := [2, 8, 14, 20, 26, 33, 40, 47, 56]
+const STRAIGHT_TRANSITION := SECTION_METRES * 0.30
+# Un déport positif accentue un virage à gauche, un déport négatif à droite.
+const TIGHT_OFFSETS := {4: -3.8, 11: 3.8, 23: -3.8, 30: 3.8, 42: -3.8, 57: 3.8}
+
+const SAMPLES := 2048
 const SAMPLE_STEP := PERIOD_Z / SAMPLES
 
 static var _lengths := PackedFloat64Array()
 static var _recent_markers: Dictionary = {}
+static var _straight_lines := _prepare_straight_lines()
 
 
 static func road_x(z: float) -> float:
-	return 11.0 * sin(z * 0.012) + 8.0 * sin(z * 0.022 + 0.7)
+	var base_x := _base_x(z)
+	var section_pos := fposmod(z, PERIOD_Z) / SECTION_METRES
+	var section := int(section_pos)
+	var t := 2.0 * (section_pos - section) - 1.0
+	if _straight_lines.has(section):
+		var line: Vector2 = _straight_lines[section]
+		var line_x := line.x + line.y * t * HALF_SECTION
+		return lerpf(base_x, line_x, _smooth_weight(_straight_transition(t)))
+	var tight_offset := float(TIGHT_OFFSETS.get(section, 0.0))
+	var envelope := 1.0 - t * t
+	return base_x + tight_offset * envelope * envelope * envelope
 
 
 static func road_slope(z: float) -> float:
+	var base_slope := _base_slope(z)
+	var section_pos := fposmod(z, PERIOD_Z) / SECTION_METRES
+	var section := int(section_pos)
+	var t := 2.0 * (section_pos - section) - 1.0
+	if _straight_lines.has(section):
+		var line: Vector2 = _straight_lines[section]
+		var line_x := line.x + line.y * t * HALF_SECTION
+		var u := _straight_transition(t)
+		var remaining := 1.0 - u
+		var weight_slope := -signf(t) * 30.0 * u * u * remaining * remaining / STRAIGHT_TRANSITION
+		return lerpf(base_slope, line.y, _smooth_weight(u)) + weight_slope * (line_x - _base_x(z))
+	var tight_offset := float(TIGHT_OFFSETS.get(section, 0.0))
+	var envelope := 1.0 - t * t
+	return base_slope - 6.0 * tight_offset * t * envelope * envelope / HALF_SECTION
+
+
+static func _base_x(z: float) -> float:
+	return 11.0 * sin(z * 0.012) + 8.0 * sin(z * 0.022 + 0.7)
+
+
+static func _base_slope(z: float) -> float:
 	return 0.132 * cos(z * 0.012) + 0.176 * cos(z * 0.022 + 0.7)
+
+
+static func _prepare_straight_lines() -> Dictionary:
+	var lines := {}
+	# La sécante du tracé d’origine répartit le déport entre les deux raccords.
+	var chord_half := SECTION_METRES / 3.0
+	for section: int in STRAIGHT_SECTIONS:
+		var center := (section + 0.5) * SECTION_METRES
+		var start_x := _base_x(center - chord_half)
+		var end_x := _base_x(center + chord_half)
+		lines[section] = Vector2((start_x + end_x) * 0.5, (end_x - start_x) / (2.0 * chord_half))
+	return lines
+
+
+static func _straight_transition(t: float) -> float:
+	return minf(1.0, (1.0 - absf(t)) * HALF_SECTION / STRAIGHT_TRANSITION)
+
+
+## Raccord quintique à la ligne droite, avec pente et courbure continues.
+static func _smooth_weight(u: float) -> float:
+	return u * u * u * (10.0 + u * (-15.0 + 6.0 * u))
 
 
 static func _prepare_lengths() -> void:
