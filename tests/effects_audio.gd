@@ -44,6 +44,9 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		ambient_colors.append(environment.ambient_light_color)
 		fog_colors.append(environment.fog_light_color)
 	_check(daylight.cloud_shadows.visible, "Les ombres des nuages se projettent par beau temps")
+	_check(daylight.sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL
+		and daylight.cloud_shadows.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY,
+		"Les nuages et les objets partagent la carte d’ombres du soleil ou de la lune")
 	_check(environment.fog_enabled and environment.fog_mode == Environment.FOG_MODE_DEPTH
 		and is_equal_approx(environment.fog_depth_begin, 80.0), "Les matériaux standard gardent les 80 premiers mètres dégagés")
 

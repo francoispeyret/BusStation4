@@ -87,6 +87,7 @@ Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le 
 | `boss_encounter.gd` | Entrée, prolongation du biome, objets de route, impacts, invulnérabilité, tirs, esquive et crash de victoire. |
 
 **Test graphique.** Lancer `"$GODOT_BIN" --script res://tests/biome_scenery.gd` avec une fenêtre, un GPU et le moteur Compatibility pour vérifier les emprises des décors, les appuis, les rives et les habitants sur les trois et cinq voies. Pour examiner une saccade, mesurer aussi le premier panneau et la première propulsion avec le même moteur.
+Le test `"$GODOT_BIN" --script res://tests/directional_shadows.gd` mesure la continuité d’une ombre rasante sur la chaussée et l’accotement et vérifie le recouvrement par les nuages avec le même moteur.
 
 ## Régénérer les maillages et exporter
 
