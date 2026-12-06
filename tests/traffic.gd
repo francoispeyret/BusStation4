@@ -539,6 +539,7 @@ func _test_scene() -> void:
 	arcade.get_node("%Primary").pressed.emit()
 	var road = arcade.get_node("Road")
 	var run: Run = arcade.run
+	_test_camera_motion(run, road._stage)
 	_test_placement_camera(run, road._stage)
 	run.start(27)
 	run.objects.clear()
@@ -668,6 +669,51 @@ func _test_placement_camera(run: Run, stage: Node3D) -> void:
 	stage.render_run(run)
 	_check(camera.position.z - run.road_z < rear_view.origin.z - course_z and run.distance > 0.0,
 		"La propulsion fait avancer la caméra sur la route")
+
+
+func _test_camera_motion(run: Run, stage: Node3D) -> void:
+	var camera: Camera3D = stage.camera
+	# Ce tronçon contient une sortie de ligne droite et un virage serré.
+	var start := Run.Road.metres_at_z(2150.0)
+	var finish := Run.Road.metres_at_z(2500.0)
+	var metres_per_second := Run.ROCKET_SPEED / 3.6
+	for hz: int in [30, 60]:
+		run.start(27)
+		run.speed = Run.ROCKET_SPEED
+		run.rocket_remaining = 200.0
+		var previous_yaw := 0.0
+		var previous_x := 0.0
+		var previous_lateral_speed := 0.0
+		var peak_yaw_speed := 0.0
+		var peak_lateral_acceleration := 0.0
+		var bus_visible := true
+		var samples := ceili((finish - start) / metres_per_second * hz)
+		for sample in samples:
+			run.time = float(sample) / hz
+			run.road_z = Run.Road.z_at_distance(start + run.time * metres_per_second)
+			stage.render_run(run)
+			var yaw := camera.rotation.y
+			var x := camera.position.x
+			var lateral_speed := (x - previous_x) * hz
+			if sample > 0:
+				peak_yaw_speed = maxf(peak_yaw_speed, absf(angle_difference(previous_yaw, yaw)) * hz)
+			if sample > 1:
+				var acceleration := absf(lateral_speed - previous_lateral_speed) * hz
+				peak_lateral_acceleration = maxf(peak_lateral_acceleration, acceleration)
+			previous_yaw = yaw
+			previous_x = x
+			previous_lateral_speed = lateral_speed
+			var centre: Vector3 = stage.coach.global_position + Vector3.UP * 1.5
+			bus_visible = bus_visible and camera.is_position_in_frustum(centre)
+		var yaw_degrees := rad_to_deg(peak_yaw_speed)
+		_check(yaw_degrees < 50.0,
+			"La rotation de la caméra reste sous 50°/s à %d Hz (%.1f°/s)" % [hz, yaw_degrees])
+		_check(peak_lateral_acceleration < 110.0,
+			"À %d Hz, la caméra limite les à-coups latéraux (%.1f m/s²)" % [hz, peak_lateral_acceleration])
+		_check(bus_visible, "Le bus reste cadré à %d Hz dans les virages pris à la fusée" % hz)
+		var paused_pose := camera.transform
+		stage.render_run(run)
+		_check(camera.transform.is_equal_approx(paused_pose), "Rafraîchir une image en pause garde la caméra fixe")
 
 
 func _test() -> void:

@@ -17,6 +17,9 @@ const UNLOCK_SECONDS := 1.50
 const UNLOCK_REDUCED_SECONDS := 0.65
 const UNLOCK_COLOR_START := 0.54
 const HYPNOSIS_LIGHT_LAYER := 3
+const CAMERA_ROAD_SAMPLE := 24.0
+const CAMERA_RESPONSE := 16.0
+const CAMERA_CUT_DISTANCE := 60.0
 
 var camera: Camera3D
 var coach := Node3D.new()
@@ -47,6 +50,12 @@ var _displayed_locked := false
 var _displayed_alpha := 1.0
 var _showroom := false
 var _framed_run: Run
+var _camera_run: Run
+var _camera_time := 0.0
+var _camera_reference_z := 0.0
+var _camera_approach := Transform3D.IDENTITY
+var _camera_pose := Transform3D.IDENTITY
+var _camera_fov := 0.0
 var _unlocking_coach := ""
 var _unlock_progress := 0.0
 var reduced_motion := false
@@ -73,7 +82,7 @@ func _ready() -> void:
 		camera.current = true
 		camera.near = 0.25
 		camera.far = 1200
-		get_viewport().size_changed.connect(_frame)
+		get_viewport().size_changed.connect(_frame.bind(true))
 
 func set_coach(id: String, locked := false) -> void:
 	for spec: Dictionary in MODELS.get_meta("fleet"):
@@ -375,7 +384,7 @@ func _pose_crash(run: Run) -> void:
 	squash += sin(PI * clampf((t - Run.CRASH_TOUCHDOWN) / 0.055, 0, 1)) * 0.19
 	coach.scale_object_local(Vector3(1.0 + squash * 0.38, 1.0 - squash, 1.0 + squash * 0.38))
 
-func _frame() -> void:
+func _frame(reset_camera := false) -> void:
 	var run := _framed_run
 	if not run:
 		return
@@ -390,10 +399,13 @@ func _frame() -> void:
 		if taxi_finale or (run.phase not in Run.CINEMATIC_PHASES and companion.phase not in Run.CINEMATIC_PHASES):
 			# Le taxi garde le même repère des deux bus de part et d'autre du plan de fin.
 			framing_z = minf(run.road_z, companion.road_z)
-	var tangent := atan(Road.road_slope(framing_z))
-	var center := Road.road_x(framing_z)
+	var road_frame := _camera_road_frame(framing_z) if not _showroom \
+		else Vector2(Road.road_x(framing_z), atan(Road.road_slope(framing_z)))
+	var tangent := road_frame.y
+	var center := road_frame.x
 	var forward := Vector3(sin(tangent), 0, -cos(tangent))
 	if _showroom:
+		_camera_run = null
 		var right := Vector3(cos(tangent), 0, sin(tangent))
 		var pivot := coach.position + Vector3.UP * (float(model.height) * 0.4)
 		camera.position = pivot - forward * 8.6 + right * 5.75 + Vector3.UP * 3.8
@@ -476,7 +488,45 @@ func _frame() -> void:
 		camera.quaternion = camera.quaternion.slerp(sight.get_rotation_quaternion(), blend)
 	elif run.phase == "boss_outro" and run.boss.outro_focus != Vector3.ZERO:
 		_frame_boss_outro(run, facing)
+	# Le Z de la scène est centré sur le bus qui conduit. Suivre le parcours commun
+	# évite que la caméra saute lorsque ce bus change en coop.
+	var reference_z := run.course_z() if wide_road else run.road_z
+	var reference_x := center if reference_z == framing_z else _camera_road_frame(reference_z).x
+	_follow_camera(run, reference_z, reference_x, reset_camera)
 	daylight.align_ground_horizon(camera)
+
+
+static func _camera_road_frame(z: float) -> Vector2:
+	# Une portion de route donne un repère plus stable qu'une tangente en un point.
+	var rear := Road.road_x(z - CAMERA_ROAD_SAMPLE)
+	var ahead := Road.road_x(z + CAMERA_ROAD_SAMPLE)
+	var center := (rear + 4.0 * Road.road_x(z) + ahead) / 6.0
+	return Vector2(center, atan((ahead - rear) / (2.0 * CAMERA_ROAD_SAMPLE)))
+
+
+func _follow_camera(run: Run, reference_z: float, reference_x: float, reset_camera: bool) -> void:
+	# Le filtre suit les écarts au repère mobile sans prendre de retard sur la vitesse du bus.
+	var origin := Vector3(reference_x, 0.0, run.road_z - reference_z)
+	var target := Transform3D(camera.basis, camera.position - origin)
+	var elapsed := run.time - _camera_time
+	var handoff := _camera_run != null and _camera_run != run and _camera_run == companion
+	var possible_travel := Run.ROCKET_SPEED / 3.6 * maxf(0.0, elapsed)
+	var cut := absf(reference_z - _camera_reference_z) > CAMERA_CUT_DISTANCE + possible_travel
+	if reset_camera or cut or (not handoff and (run != _camera_run or elapsed < 0.0 or run.time == 0.0)):
+		_camera_approach = target
+		_camera_pose = target
+		_camera_fov = camera.fov
+	else:
+		var weight := 1.0 - exp(-CAMERA_RESPONSE * maxf(0.0, elapsed))
+		# Deux interpolations successives amortissent aussi le début d'un changement de cible.
+		_camera_approach = _camera_approach.interpolate_with(target, weight)
+		_camera_pose = _camera_pose.interpolate_with(_camera_approach, weight)
+		_camera_fov = lerpf(_camera_fov, camera.fov, weight)
+	camera.transform = Transform3D(_camera_pose.basis, _camera_pose.origin + origin)
+	camera.fov = _camera_fov
+	_camera_run = run
+	_camera_time = run.time
+	_camera_reference_z = reference_z
 
 
 func _frame_boss_outro(run: Run, facing: Vector3) -> void:

@@ -2,8 +2,10 @@ extends SceneTree
 
 const Arcade := preload("res://arcade.tscn")
 const Session := preload("res://arcade/coop_session.gd")
+const CoopRun := preload("res://arcade/coop_run.gd")
 const Run := preload("res://arcade/run.gd")
 const Lives := preload("res://ui/lives.gd")
+const Stage := preload("res://view/coach_stage.gd")
 
 var _failures := 0
 
@@ -19,6 +21,7 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _verify() -> void:
+	_verify_camera_handoff()
 	var game := Arcade.instantiate()
 	var path := OS.get_temp_dir().path_join("bs4-coop-test-%d" % OS.get_process_id())
 	DirAccess.make_dir_recursive_absolute(path)
@@ -155,6 +158,8 @@ func _verify_shared_camera(game: Node, first: Run, second: Run) -> void:
 		second.depth_offset = offsets.y
 		first.road_z = first._road_z_at_course(course_z)
 		second.road_z = second._road_z_at_course(course_z)
+		# Chaque cas place instantanément les deux bus pour vérifier leur cadrage stabilisé.
+		road._stage._frame(true)
 		game._render_coop_race(0.0)
 		var first_centre: Vector3 = road._stage.coach.global_position + Vector3.UP * 1.5
 		var second_centre: Vector3 = road._partner_stage.coach.global_position + Vector3.UP * 1.5
@@ -184,7 +189,46 @@ func _verify_shared_camera(game: Node, first: Run, second: Run) -> void:
 	second.depth_offset = 0.0
 	first.road_z = course_z
 	second.road_z = course_z
+	road._stage._frame(true)
 	game._render_coop_race(0.0)
+
+
+func _verify_camera_handoff() -> void:
+	var race := CoopRun.new()
+	race.start(27)
+	var first := race.players[0]
+	var second := race.players[1]
+	first.depth_offset = 5.0
+	second.depth_offset = 12.0
+	for player: Run in race.players:
+		player.road_z = player._road_z_at_course(2460.0)
+		player.world_heading = atan(Run.road_slope(player.road_z))
+		player.speed = 90.0
+		player.target_speed = 90.0
+		player.time = 1.0
+	first.objects.clear()
+	first._traffic.vehicles.clear()
+	first._next_wave = first.road_z + 400.0
+	first._traffic._next_spawn = first.road_z + 400.0
+	var stage := Stage.new()
+	root.add_child(stage)
+	stage.companion = second
+	stage.render_run(first)
+	var previous := stage.camera.transform
+	var previous_road_z := first.road_z
+	first.health = 0.0
+	race.step(1.0 / 60.0, [Vector4.ZERO, Vector4.ZERO])
+	_check(race.camera_run() == second, "Le bus survivant devient le repère du cadrage.")
+	stage.companion = first
+	stage.render_run(second)
+	var current := stage.camera.transform
+	var previous_angle := previous.basis.get_rotation_quaternion()
+	var current_angle := current.basis.get_rotation_quaternion()
+	var camera_travel := current.origin - previous.origin
+	camera_travel.z -= second.road_z - previous_road_z
+	_check(previous_angle.angle_to(current_angle) < deg_to_rad(0.5) and camera_travel.length() < 0.8,
+		"Le changement de bus repère ne provoque pas de saut de la caméra dans le monde.")
+	stage.free()
 
 
 func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
