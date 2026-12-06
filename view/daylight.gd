@@ -244,8 +244,8 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
 	var shadow_depth := clear_light * lerpf(0.58, 0.32, night)
 	sun.shadow_opacity = lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, last_sun)
-	# Évite les stries d’auto-ombrage sur les facettes éclairées en lumière rasante.
-	sun.shadow_normal_bias = lerpf(2.0, 3.2, last_sun)
+	# La carte plus fine permet un biais plus faible pour préserver les ombres au sol.
+	sun.shadow_normal_bias = lerpf(1.2, 1.8, last_sun)
 	var light_height := lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night)
 	var light_azimuth := lerpf(sun_azimuth, moon_azimuth, night)
 	var cloud_direction := _direction(light_height, light_azimuth)

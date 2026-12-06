@@ -176,11 +176,16 @@ func _check_coach_shadow() -> void:
 			print("L’Alpin à midi, contraste sous la caisse %.3f." % contrast)
 		elif phase == 2.77:
 			var roof_pixel := Vector2i(472, 120)
-			var stripe := absf(_average_luminance(reference, roof_pixel) - _average_luminance(shaded, roof_pixel))
+			var darkened := 0
+			for y in range(-10, 11):
+				for x in range(-10, 11):
+					var pixel := roof_pixel + Vector2i(x, y)
+					if reference.get_pixelv(pixel).get_luminance() - shaded.get_pixelv(pixel).get_luminance() > 0.025:
+						darkened += 1
 			var ground_pixel := Vector2i(270, 580)
 			var contrast := _average_luminance(reference, ground_pixel) - _average_luminance(shaded, ground_pixel)
-			_check(stripe < 0.06 and contrast > 0.075, "Le toit de l’Impériale reste régulier au soleil rasant.")
-			print("Impériale au crépuscule, écart sur le toit %.3f et contraste au sol %.3f." % [stripe, contrast])
+			_check(darkened <= 22 and contrast > 0.075, "Le toit de l’Impériale reste régulier au soleil rasant.")
+			print("Impériale au crépuscule, %d pixels assombris sur le toit et contraste au sol %.3f." % [darkened, contrast])
 		else:
 			_check_coach_panel(camera, coach, shaded, reference, phase == 0.60)
 	viewport.free()
