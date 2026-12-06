@@ -29,7 +29,7 @@ func _check(value: bool, label: String) -> void:
 
 func _check_fixed_ambient(environment: Environment, context: String) -> void:
 	_check(environment.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR
-		and environment.ambient_light_color.is_equal_approx(Color("#0D214F"))
+		and environment.ambient_light_color.is_equal_approx(Color("#0C296B"))
 		and is_equal_approx(environment.ambient_light_energy, 0.68),
 		"La lumière ambiante garde sa couleur et son énergie " + context)
 

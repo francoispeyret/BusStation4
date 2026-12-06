@@ -92,7 +92,7 @@ func _ready() -> void:
 	sky_paint.set_shader_parameter(&"panorama_alien", ALIEN_PANORAMA)
 	environment.sky.sky_material = sky_paint
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#0D214F")
+	environment.ambient_light_color = Color("#0C296B")
 	environment.ambient_light_energy = 0.68
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	environment.fog_enabled = true
