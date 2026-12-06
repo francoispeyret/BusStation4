@@ -2,7 +2,6 @@
 
 [ext_resource type="Script" path="res://arcade.gd" id="1"]
 [ext_resource type="Script" path="res://view/road_view.gd" id="2"]
-[ext_resource type="PackedScene" path="res://view/shadow_color_grade.tscn" id="shadow_grade"]
 [ext_resource type="Script" path="res://audio/arcade_audio.gd" id="3"]
 [ext_resource type="Theme" path="res://ui/arcade_theme.tres" id="4"]
 
@@ -63,8 +62,6 @@ script = ExtResource("2")
 
 [node name="Audio" type="Node" parent="."]
 script = ExtResource("3")
-
-[node name="ShadowColorGrade" parent="." instance=ExtResource("shadow_grade")]
 
 [node name="UI" type="CanvasLayer" parent="."]
 
