@@ -160,6 +160,19 @@ func _test_session() -> bool:
 		guest.tick(STEP, neutral)
 		return not host.paused and not guest.paused), "reprise partagée"):
 		return false
+	for frame in 12:
+		host.tick(STEP, neutral.duplicate())
+		guest.tick(STEP, neutral)
+		await process_frame
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return second.time == guest.race.players[1].time), "rattrapage des trames après le ramassage du flocon"):
+		return false
+	if not _check(second.spell_queue == ["snowflake"] and second.snowplow.is_empty()
+			and guest.race.players[1].spell_queue == second.spell_queue and first.spell_queue.is_empty(),
+			"le flocon est mis en réserve sur les deux postes et seulement pour J2"):
+		return false
+	guest.tick(STEP, neutral, 2)
 	for frame in 36:
 		host.tick(STEP, neutral.duplicate())
 		guest.tick(STEP, neutral)
@@ -222,6 +235,7 @@ func _test_alien_ride(host: Session, guest: Session, neutral: Array[Vector4]) ->
 			player.lane_x = -1.0 if index == 0 else 1.0
 			player.world_heading = atan(Run.road_slope(player.road_z))
 			player.snowplow.clear()
+			player._clear_spells()
 			player._update_wheel_contact()
 			player.event_happened.connect(func(kind: String, _points: int):
 				if kind == "alien":
@@ -242,6 +256,19 @@ func _test_alien_ride(host: Session, guest: Session, neutral: Array[Vector4]) ->
 
 	var first := host.race.players[0]
 	var second := host.race.players[1]
+	for frame in 12:
+		host.tick(STEP, neutral.duplicate())
+		guest.tick(STEP, neutral)
+		await process_frame
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return second.time == guest.race.players[1].time), "rattrapage des trames après le ramassage de l’OVNI"):
+		return false
+	if not _check(second.spell_queue == ["alien"] and not second.alien_transport_active()
+			and guest.race.players[1].spell_queue == second.spell_queue,
+			"l’OVNI reste en réserve jusqu’à son activation"):
+		return false
+	guest.tick(STEP, neutral, 2)
 	for frame in 75:
 		host.tick(STEP, neutral.duplicate())
 		guest.tick(STEP, neutral)

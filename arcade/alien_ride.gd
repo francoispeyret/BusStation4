@@ -15,6 +15,7 @@ var pose: Dictionary = {}
 var finished := false
 
 var _elapsed := 0.0
+var _control_elapsed := 0.0
 var _start_speed := 0.0
 var _start_lane := 0.0
 var _flight_lane := 0.0
@@ -32,11 +33,21 @@ func begin(run, shared: bool) -> void:
 	_start_lane = run.lane_x
 	_flight_lane = _start_lane if shared else 0.0
 	_target_z = run._road_z_at_course(Road.z_for_lap(run.lap + 1))
+	# La décélération symétrique de l'approche parcourt la moitié de la distance à vitesse initiale.
+	var approach_metres := _start_speed / 3.6 * APPROACH_SECONDS * 0.85 * 0.5
+	_plan_flight(maxf(0.0, _road_metres(_target_z) - _road_metres(run.road_z) - approach_metres))
 	pose = {"phase": "approach", "lane": _start_lane, "z": 25.0, "height": 28.0, "beam": 0.0}
 
 
 func controls_bus() -> bool:
 	return pose.phase != "depart"
+
+
+func spell_progress() -> float:
+	if not controls_bus():
+		return 1.0
+	var duration := APPROACH_SECONDS + LIFT_SECONDS + _flight_seconds + DROP_SECONDS
+	return minf(0.999, _control_elapsed / duration)
 
 
 func rebase_departure(offset: float) -> void:
@@ -45,6 +56,8 @@ func rebase_departure(offset: float) -> void:
 
 func advance(run, dt: float) -> void:
 	_elapsed += dt
+	if controls_bus():
+		_control_elapsed += dt
 	match pose.phase:
 		"approach":
 			var progress := smoothstep(0.0, APPROACH_SECONDS, _elapsed)
@@ -95,10 +108,14 @@ func _begin_flight(run) -> void:
 	run.speed = 0.0
 	_flight_from = _road_metres(run.road_z)
 	_flight_length = maxf(0.0, _road_metres(_target_z) - _flight_from)
+	_plan_flight(_flight_length)
+
+
+func _plan_flight(length: float) -> void:
 	# La place nécessaire à l’accélération et au freinage fixe la vitesse de pointe.
 	var distance_factor := 0.5 * (1.0 / ACCELERATION + 1.0 / BRAKING)
-	_peak_speed = minf(MAX_SPEED_KMH / 3.6, sqrt(_flight_length / distance_factor))
-	var cruise_length := maxf(0.0, _flight_length - distance_factor * _peak_speed * _peak_speed)
+	_peak_speed = minf(MAX_SPEED_KMH / 3.6, sqrt(length / distance_factor))
+	var cruise_length := maxf(0.0, length - distance_factor * _peak_speed * _peak_speed)
 	var cruise_seconds := cruise_length / _peak_speed if _peak_speed > 0.0 else 0.0
 	_brake_at = _peak_speed / ACCELERATION + cruise_seconds
 	_flight_seconds = _brake_at + _peak_speed / BRAKING

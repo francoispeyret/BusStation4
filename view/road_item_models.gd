@@ -4,7 +4,7 @@ extends RefCounted
 const Run := preload("res://arcade/run.gd")
 const SurferBall := preload("res://view/surfer_ball_mesh.gd")
 const FONT := preload("res://assets/archivo-black.woff2")
-const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien", "surfer_ball"]
+const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien", "surfer_ball", "balloon"]
 const KINDS := ["ticket", "shield", "radar", "rockfall", "hypnosis", "stop_sign"] + BONUS_PICKUPS
 const RADAR_PANEL_HEIGHT := 1.45
 const RADAR_PANEL_Y := Run.RADAR_HEIGHT - RADAR_PANEL_HEIGHT * 0.5
@@ -12,17 +12,36 @@ const RADAR_STATUS_SURFACE := 2
 const GHOST_EMOJI := 0x1f47b
 
 static var _models: Dictionary[String, Mesh] = {}
+static var _saucer_icon: Mesh
 static var _box_mesh := BoxMesh.new()
 static var _cylinder_mesh := _unit_cylinder()
+static var _icon_sphere := _unit_sphere()
 static var _body_paint := _paint(false)
 static var _sign_paint := _paint(true)
 static var _bumper_paint := _paint(false, 0.40, 0.46)
+static var _balloon_paint := _spell_paint(Color("#ff716e"))
+static var _saucer_paint := _spell_paint(Color("#54c972"))
 
 
 static func _unit_cylinder() -> CylinderMesh:
 	var cylinder := CylinderMesh.new()
 	cylinder.height = 1.0
 	return cylinder
+
+
+static func _unit_sphere() -> SphereMesh:
+	var sphere := SphereMesh.new()
+	sphere.radial_segments = 24
+	sphere.rings = 12
+	return sphere
+
+
+static func spell_icon(kind: String) -> Mesh:
+	if kind == "alien":
+		if _saucer_icon == null:
+			_saucer_icon = _make_saucer_icon()
+		return _saucer_icon
+	return model(kind)
 
 
 static func model(kind: String, object: Dictionary = {}) -> Mesh:
@@ -48,7 +67,12 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		if emoji != null:
 			_models[key] = emoji
 			return emoji
-	var body := _surface(_bumper_paint if kind == "bumper" else _body_paint)
+	var paint := _body_paint
+	if kind == "bumper":
+		paint = _bumper_paint
+	elif kind == "balloon":
+		paint = _balloon_paint
+	var body := _surface(paint)
 	var signs := _surface(_sign_paint)
 	var status: SurfaceTool
 	match kind:
@@ -60,6 +84,7 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		"snowflake": _snowflake(body, signs)
 		"ghost": _ghost(body, signs)
 		"alien": _alien(body, signs)
+		"balloon": _balloon(body, signs)
 		"radar":
 			status = _surface(_sign_paint)
 			_radar(body, signs, status, lane_count, speed_limit)
@@ -121,6 +146,14 @@ static func _paint(unshaded: bool, metallic := 0.0, roughness := 0.83) -> Standa
 	paint.roughness = roughness
 	if unshaded:
 		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return paint
+
+
+static func _spell_paint(tint: Color) -> StandardMaterial3D:
+	var paint := _paint(false, 0.0, 0.35)
+	paint.emission_enabled = true
+	paint.emission = tint
+	paint.emission_energy_multiplier = 0.28
 	return paint
 
 
@@ -272,6 +305,41 @@ static func _ice_branch(body: SurfaceTool, signs: SurfaceTool, start: Vector2, e
 	side *= 0.63
 	_plate(signs, PackedVector2Array([start - side, start + side, end + side, end - side]),
 		0.115, 0.018, Color("#e0f9ff"))
+
+
+static func _make_saucer_icon() -> Mesh:
+	var body := _surface(_saucer_paint)
+	var signs := _surface(_sign_paint)
+	_add_primitive(body, _icon_sphere, Vector3.ZERO, Vector3(1.70, 0.35, 1.48), Color("#64c475"))
+	_add_primitive(body, _icon_sphere, Vector3(0, 0.04, 0), Vector3(1.37, 0.31, 1.22), Color("#a3e98d"))
+	_add_primitive(body, _icon_sphere, Vector3(0, 0.17, 0), Vector3(0.71, 0.65, 0.68), Color("#69aa92"))
+	for index in 10:
+		var angle := TAU * index / 10.0
+		var point := Vector3(0.70 * cos(angle), 0.13, 0.61 * sin(angle))
+		_add_primitive(signs, _icon_sphere, point, Vector3.ONE * 0.092, Color("#faffae"))
+	var mesh := body.commit()
+	signs.commit(mesh)
+	return mesh
+
+
+static func _balloon(body: SurfaceTool, signs: SurfaceTool) -> void:
+	var coral := Color("#ff7773")
+	_add_primitive(body, _icon_sphere, Vector3(0, 1.33, 0), Vector3(1.25, 1.37, 0.95), coral)
+	_add_primitive(body, _icon_sphere, Vector3(0, 0.64, 0), Vector3(0.25, 0.16, 0.20), coral.darkened(0.18))
+	# Une corde ondulée reste visible quand le ballon tourne dans la réserve.
+	const POINTS := 8
+	const SIDES := 5
+	for index in POINTS:
+		var from := float(index) / POINTS
+		var to := float(index + 1) / POINTS
+		var a := Vector3(0.10 * sin(TAU * from), 0.15 + 0.46 * from, 0)
+		var b := Vector3(0.10 * sin(TAU * to), 0.15 + 0.46 * to, 0)
+		for side in SIDES:
+			var first := TAU * side / SIDES
+			var second := TAU * (side + 1) / SIDES
+			var u := Vector3(cos(first), 0, sin(first)) * 0.026
+			var v := Vector3(cos(second), 0, sin(second)) * 0.026
+			_quad(signs, a + u, b + u, b + v, a + v, Color("#ffe4d5"))
 
 
 static func _ghost_emoji() -> QuadMesh:

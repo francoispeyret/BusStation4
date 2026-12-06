@@ -63,6 +63,7 @@ func _verify() -> void:
 		"Les deux joueurs prennent le volant à la fin de la cinématique.")
 	_verify_shared_camera(game, p1, p2)
 	await _verify_health_hud(game, p1, p2)
+	_verify_spell_controls(game, p1, p2)
 	var initial := Vector2(p1.lane_x, p2.lane_x)
 	_key(KEY_D, true)
 	_key(KEY_LEFT, true)
@@ -134,6 +135,7 @@ func _verify() -> void:
 	game._back_from_coop()
 	game._back_from_coop()
 	_check(game.get_node("%Coop").visible and not menu.visible, "Retour doit restaurer l’accueil de l’arcade.")
+	await _verify_solo_spell_controls(game)
 	root.remove_child(game)
 	game.free()
 	await create_timer(0.35).timeout
@@ -141,6 +143,44 @@ func _verify() -> void:
 	if _failures == 0:
 		print("Scène coop vérifiée : catalogue, cadrage partagé, PV, conduite, bonus, retour au quai et résultats.")
 	quit(0 if _failures == 0 else 1)
+
+
+func _verify_spell_controls(game: Node, first: Run, second: Run) -> void:
+	first.spell_queue.append("balloon")
+	second.spell_queue.append("balloon")
+	_key(KEY_SPACE, true)
+	_key(KEY_SPACE, false)
+	game._physics_process(1.0 / Engine.physics_ticks_per_second)
+	_check(first.active_spell == "balloon" and second.active_spell.is_empty() and not game._coop.paused,
+		"Espace active le pouvoir de J1 en laissant J2 et la pause indépendants.")
+	_key(KEY_0, true)
+	_key(KEY_0, false)
+	game._physics_process(1.0 / Engine.physics_ticks_per_second)
+	_check(second.active_spell == "balloon", "0 active le pouvoir de J2.")
+	first._clear_spells()
+	second._clear_spells()
+	game._render_coop_race(0.0)
+
+
+func _verify_solo_spell_controls(game: Node) -> void:
+	game.get_node("%Primary").pressed.emit()
+	var state: Run = game.run
+	for frame in ceili(Run.INTRO_SECONDS * Engine.physics_ticks_per_second) + 2:
+		if state.phase != "starting":
+			break
+		await physics_frame
+	var step := 1.0 / Engine.physics_ticks_per_second
+	state.spell_queue.append("balloon")
+	_key(KEY_SPACE, true)
+	_key(KEY_SPACE, false)
+	game._physics_process(step)
+	_check(state.active_spell == "balloon" and game.get_node("%HUD").visible,
+		"En solo, Espace lance le pouvoir et laisse la course active.")
+	state._clear_spells()
+	state.spell_queue.append("balloon")
+	_press_pad_button(0, JOY_BUTTON_A)
+	game._physics_process(step)
+	_check(state.active_spell == "balloon", "Le bouton d’action principal lance le pouvoir en solo.")
 
 
 func _verify_shared_camera(game: Node, first: Run, second: Run) -> void:

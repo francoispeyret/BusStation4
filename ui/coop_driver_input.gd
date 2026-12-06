@@ -1,6 +1,8 @@
 extends RefCounted
 
 const ACTIONS := [&"drive_left", &"drive_right", &"speed_down", &"speed_up", &"brake"]
+const SPELL_ACTION := &"release_spell"
+const RIGHT_SPELL_ACTION := &"release_spell_right"
 const SHARED_KEYBOARD := [
 	[[KEY_Q, KEY_A], [KEY_D], [KEY_S], [KEY_Z, KEY_W], [KEY_B]],
 	[[KEY_LEFT], [KEY_RIGHT], [KEY_DOWN], [KEY_UP], [KEY_ENTER, KEY_KP_ENTER]],
@@ -12,6 +14,7 @@ var gamepad := -1
 var _keys: Array[Key] = []
 var _previous_slowdown := false
 var _stop_requested := false
+var _spell_requested := false
 var _bindings: Dictionary = {}
 
 
@@ -21,6 +24,13 @@ func _init() -> void:
 
 
 func observe(event: InputEvent, enabled: bool) -> void:
+	if enabled and is_spell_event(event):
+		if event is InputEventJoypadButton and gamepad >= 0 and event.device == gamepad:
+			_spell_requested = true
+		elif event is InputEventKey and _uses_keyboard():
+			var action := RIGHT_SPELL_ACTION if keyboard_player == 1 else SPELL_ACTION
+			if keyboard_player == -1 or event.is_action_pressed(action):
+				_spell_requested = true
 	if not event is InputEventKey or not _uses_keyboard():
 		return
 	var code: Key = event.keycode
@@ -36,6 +46,7 @@ func sample(enabled: bool) -> Vector4:
 	if not enabled:
 		_previous_slowdown = false
 		_stop_requested = false
+		_spell_requested = false
 		return Vector4.ZERO
 	var slowdown := _strength(2)
 	var stop := _stop_requested or (slowdown > 0.0 and not _previous_slowdown)
@@ -45,10 +56,21 @@ func sample(enabled: bool) -> Vector4:
 		_strength(3) - slowdown, float(stop))
 
 
+func consume_spell_request() -> bool:
+	var requested := _spell_requested
+	_spell_requested = false
+	return requested
+
+
 func reset() -> void:
 	_keys.clear()
 	_previous_slowdown = false
 	_stop_requested = false
+	_spell_requested = false
+
+
+static func is_spell_event(event: InputEvent) -> bool:
+	return event.is_action_pressed(SPELL_ACTION) or event.is_action_pressed(RIGHT_SPELL_ACTION)
 
 
 func _uses_keyboard() -> bool:

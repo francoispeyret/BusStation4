@@ -86,6 +86,8 @@ func _ready() -> void:
 	spider_cannon.volume_db = linear_to_db(MASTER_GAIN * 0.45)
 	boss_music.stream = _taxi_boss_loop
 	_samples = Chimes.build()
+	for spell: String in ["snowflake", "alien", "balloon"]:
+		_samples[spell] = _samples["spell_stored"]
 	_samples["shield_used"] = SHIELD_BREAK
 	_samples["bumper_used"] = SHIELD_BREAK
 	_samples["boss_laugh"] = BOSS_LAUGH

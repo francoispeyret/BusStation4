@@ -766,7 +766,10 @@ func _test_coop_snowplow() -> void:
 		var car := driver._traffic.add_vehicle("car", 1, 2.0, offset + 17.0)
 		car.speed = 0.0
 		race.step(1.0 / 60.0, commands)
-		var label := "Flocon ramassé par J%d" % (player + 1)
+		var label := "Flocon déclenché par J%d" % (player + 1)
+		_check(collector.spell_queue == ["snowflake"] and collector.snowplow.is_empty(),
+			"Le flocon attend dans la file du joueur qui le ramasse.")
+		_check(collector.release_spell(), label)
 		_check(race.camera_run() == driver and not collector.snowplow.is_empty(), label + " avec la même caméra")
 		road.render_run(driver)
 		var truck := road._snowplow
@@ -878,6 +881,7 @@ func _test_coop_pickup_effects() -> void:
 		_check(prop != null and prop.mesh != null, "Le modèle de %s est rendu avant le ramassage" % kind)
 		race.step(frame, commands)
 		if kind == "alien":
+			_check(partner.release_spell(), "J2 lance le transport avec sa commande de pouvoir")
 			var ship := road._alien_view
 			for ride_phase: String in ["lift", "drop"]:
 				for tick in 250:

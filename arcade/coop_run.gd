@@ -27,7 +27,7 @@ func start(seed: int, cinematic := false) -> void:
 	players[1]._world_driver = weakref(players[0])
 
 
-func step(dt: float, inputs: Array[Vector4]) -> void:
+func step(dt: float, inputs: Array[Vector4], spell_presses := 0) -> void:
 	var driver := camera_run()
 	var partner := players[1 - _driver_index]
 	if partner.health > 0.0 and not partner.finished and (
@@ -45,6 +45,9 @@ func step(dt: float, inputs: Array[Vector4]) -> void:
 	if driver.boss != null and not driver.boss.active and driver.phase == "driving":
 		driver._begin_boss_outro()
 	var previous_boss := driver.boss
+	for player in players:
+		if (spell_presses & (1 << player.player_index)) != 0:
+			player.release_spell()
 	var raw_driver := inputs[_driver_index]
 	var raw_partner := inputs[1 - _driver_index]
 	var command := _shared_command(driver, raw_driver)

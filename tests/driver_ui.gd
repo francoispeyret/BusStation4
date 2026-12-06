@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Controls = preload("res://ui/driver_controls.tscn")
+const CoopControls = preload("res://ui/coop_driver_input.gd")
 const Notices = preload("res://ui/event_notices.gd")
 const Lives = preload("res://ui/lives.gd")
 var _failed := false
@@ -57,8 +58,26 @@ func _test_lives() -> void:
 				"Le HUD communique immédiatement %s" % sample[1])
 	lives.free()
 
+func _test_spell_input() -> void:
+	var driver := CoopControls.new()
+	driver.keyboard_player = -2
+	driver.gamepad = 1
+	var event := InputEventJoypadButton.new()
+	event.device = 0
+	event.button_index = JOY_BUTTON_A
+	event.pressed = true
+	driver.observe(event, true)
+	_check(not driver.consume_spell_request(), "Le bouton d’action d’une autre manette ne déclenche aucun pouvoir.")
+	event.device = 1
+	driver.observe(event, true)
+	_check(driver.consume_spell_request() and not driver.consume_spell_request(),
+		"Le bouton d’action primaire produit une seule demande pour sa manette.")
+	driver.observe(event, false)
+	_check(not driver.consume_spell_request(), "Aucun pouvoir n’est mis en attente pendant la pause.")
+
 func _test() -> void:
 	_test_lives()
+	_test_spell_input()
 	var controls = Controls.instantiate()
 	var notices := Notices.new()
 	root.add_child(controls)

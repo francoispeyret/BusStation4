@@ -13,6 +13,7 @@ const Run := preload("res://arcade/run.gd")
 const AlienRide := preload("res://arcade/alien_ride.gd")
 const GaragePadlock := preload("res://view/garage_padlock.gd")
 const SnowplowBossView := preload("res://view/snowplow_boss_view.gd")
+const SpellStack := preload("res://view/spell_stack.gd")
 const GARAGE_SILHOUETTE := preload("res://view/garage_silhouette.gdshader")
 const COACH_SHADOW := preload("res://view/coach_shadow.gdshader")
 const UNLOCK_SECONDS := 1.50
@@ -40,6 +41,7 @@ var paints: Dictionary = {}
 var _decorative_paint: ShaderMaterial
 var _exhaust := EngineSmoke.new(true)
 var _hypnosis_fx := HypnosisFX.new()
+var _spell_stack := SpellStack.new()
 var _garage_padlock: GaragePadlock
 var _coach_parts: Array[MeshInstance3D] = []
 var _shadow_casters: Array[MeshInstance3D] = []
@@ -63,6 +65,8 @@ func _ready() -> void:
 	_hypnosis_fx.name = "HypnosisFX"
 	# Le remontage du bus remplace les pièces visibles et conserve cet effet.
 	coach.add_child(_hypnosis_fx, false, Node.INTERNAL_MODE_BACK)
+	_spell_stack.name = "SpellStack"
+	coach.add_child(_spell_stack, false, Node.INTERNAL_MODE_BACK)
 	add_child(_exhaust)
 	_shadow_paint.shader = COACH_SHADOW
 	_shadow_paint.set_shader_parameter(&"shadow_map_size",
@@ -143,6 +147,8 @@ func _mount(id: String) -> void:
 		trailer_body = _part(model.trailer, _hinge)
 		# Les deux caisses sont dessinées dans le même repère en ligne droite.
 		trailer_body.position = -_hinge.position
+	var rear_mesh := trailer_body.mesh if trailer_body else _coach_parts[0].mesh
+	_spell_stack.mount(rear_mesh.get_aabb().end.z, model.width, model.height, model.taillamp[1])
 	for axle: Dictionary in model.wheels:
 		var parent := coach
 		if trailer_body and axle.z < model.jointZ:
@@ -271,6 +277,11 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 	_rear_light.light_energy = (1.9 if braking else 0.48) * night * opacity * color_reveal
 	_rear_light.visible = not masked and _rear_light.light_energy > 0.01
 	_pose(run, bonus, not showroom and run.spring_ready)
+	if showroom or not coach.visible or run.finished or run.health <= 0.0:
+		_spell_stack.hide()
+	else:
+		_spell_stack.transform = _hinge.transform * trailer_body.transform if _hinge else Transform3D.IDENTITY
+		_spell_stack.render_run(run, reduced_motion)
 	_framed_run = run
 	if not partner_view:
 		var lock_exit := 0.77 if reduced_motion else 0.96

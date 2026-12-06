@@ -319,8 +319,11 @@ func _test_ride(destination: int, starting_distance: float, reaches_max_speed: b
 	_drive(FRAME, 1.0)
 	_run._add_object(1.0, 0.35, "alien")
 	_drive(FRAME, 1.0)
+	_check(_run.spell_queue == ["alien"] and not _run.alien_transport_active(),
+		"Le bonus de soucoupe attend dans la file après le ramassage.")
+	_check(_run.release_spell(), "La commande de pouvoir appelle la soucoupe.")
 	_check(_run.alien_transport_active() and _run.alien_ride.phase == "approach" and _events.count("alien") == 1,
-		"Le bonus au sol appelle un deuxième exemplaire de la soucoupe.")
+		"La commande appelle un deuxième exemplaire de la soucoupe.")
 	for _frame in 240:
 		if _run.alien_ride.get("phase", "") not in ["approach", "lift"]:
 			break

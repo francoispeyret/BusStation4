@@ -7,7 +7,7 @@ const Scene := preload("res://arcade.tscn")
 const FRAME := 1.0 / 60.0
 const NEUTRAL: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 const PICKUP_POINTS := {"boost": 105, "ticket": 126, "spring": 53, "shock_absorber": 53, "repair": 74,
-	"bumper": 53, "shield": 53, "snowflake": 53, "ghost": 53, "rocket": 0, "alien": 53}
+	"bumper": 53, "shield": 53, "snowflake": 53, "ghost": 53, "rocket": 0, "alien": 53, "balloon": 53}
 
 var _failed := false
 
@@ -72,7 +72,10 @@ func _test_rocket_pickups() -> void:
 		_check(run.combo_hundredths == 110, "%s est ramassé pendant la propulsion" % kind)
 		match kind:
 			"alien":
-				_check(run.rocket_remaining == 0.0 and run.alien_transport_active(), "La soucoupe prend le relais de la fusée")
+				_check(run.rocket_remaining > 0.0 and not run.alien_transport_active(),
+					"La soucoupe est stockée pendant la propulsion")
+				_check(run.release_spell() and run.rocket_remaining == 0.0 and run.alien_transport_active(),
+					"La soucoupe prend le relais de la fusée à l’activation")
 			"rocket":
 				_check(run.rocket_remaining == fuel, "Une seconde fusée recharge la propulsion")
 			_:
@@ -102,7 +105,9 @@ func _test_coop_rocket_pickups() -> void:
 				_place(driver, kind, 0.1, collector.lane_x)
 				race.step(FRAME, NEUTRAL)
 				if kind == "alien":
-					_check(powered.rocket_remaining == 0.0 and collector.alien_transport_active(),
+					_check(powered.rocket_remaining > 0.0 and not collector.alien_transport_active(),
+						"J%d stocke sa soucoupe pendant la propulsion de J%d" % [pickup_owner + 1, rocket_owner + 1])
+					_check(collector.release_spell() and powered.rocket_remaining == 0.0 and collector.alien_transport_active(),
 						"La soucoupe de J%d coupe la fusée de J%d" % [pickup_owner + 1, rocket_owner + 1])
 				else:
 					var speed_before := powered.speed
@@ -157,16 +162,21 @@ func _test_coop_pickups() -> void:
 					_check(player.active_bonus == kind and player.bonus_remaining == Run.BONUS_METRES[kind]
 						and other.active_bonus.is_empty(), "%s a sa durée habituelle et agit sur le bon bus" % kind)
 				"snowflake":
+					_check(player.snowplow.is_empty() and player.release_spell(),
+						"Le flocon de J%d attend l’activation" % (player_index + 1))
+					race.step(FRAME, NEUTRAL)
 					_check(not player.snowplow.is_empty() and other.snowplow.is_empty()
 						and not barrier in player.world_driver().objects and not car in player.world_driver().traffic
 						and player.snowplow.objects.size() == 1 and player.snowplow.traffic.size() == 1,
 						"Le chasse-neige de J%d dégage les objets et le trafic pour les deux pilotes" % (player_index + 1))
 				"alien":
+					_check(not player.alien_transport_active() and player.release_spell(),
+						"La soucoupe de J%d attend l’activation" % (player_index + 1))
 					race.step(FRAME, NEUTRAL)
 					var player_lane := player.lane_x
 					var other_lane := other.lane_x
 					_check(race.camera_run() == driver and player.alien_ride.get("phase") == "approach"
-						and other.alien_ride == player.alien_ride, "Une soucoupe approche des deux bus au ramassage")
+						and other.alien_ride == player.alien_ride, "Une soucoupe approche des deux bus à l’activation")
 					for tick in 6:
 						if player.alien_ride.phase == "lift":
 							break
@@ -448,7 +458,7 @@ func _test_alien_cooldown() -> void:
 	run.depth_offset = Run.SOLO_DEPTH_OFFSET
 	run.road_z = run._road_z_at_course(0.0)
 	_collect(run, "alien")
-	_check(run.alien_transport_active()
+	_check(run.release_spell() and run.alien_transport_active()
 		and run._loot_ready_z.get("alien") == landing + Run.LOOT_COOLDOWN_OVERRIDES.alien,
 		"La recharge du transport Alien s’étend au-delà de la borne d’atterrissage")
 	for tick in 220:
@@ -575,6 +585,8 @@ func _test_snowplow() -> void:
 	var outside := _place(run, "barrier", 152.0)
 	var car := run._traffic.add_vehicle("car", -1, 1.0, 33.0)
 	_collect(run, "snowflake")
+	_check(run.snowplow.is_empty() and run.release_spell(), "Le flocon déclenche le chasse-neige à l’activation")
+	run.step(FRAME, 0.0, false)
 	_check(run.spring_ready and run.active_bonus.is_empty() and is_equal_approx(run.snowplow.end_z - run.snowplow.z, 150.0)
 		and is_equal_approx(run.snowplow.duration, 3.0), "Le flocon conserve le ressort et dégage 150 m à 180 km/h")
 	_check(not cone in run.objects and not ramp in run.objects and outside in run.objects and not car in run.traffic
@@ -637,6 +649,7 @@ func _test_scene() -> void:
 	_check(scene.get_node("%Effect").text == "Ressort prêt", "Le HUD indique la charge du ressort")
 	var barrier := _place(run, "barrier", 12.0)
 	_collect(run, "snowflake")
+	_check(run.release_spell(), "Le flocon est disponible en course")
 	road.render_run(run)
 	_check(road._snowplow.visible and road._visible_props.has(barrier.id), "Le camion et l’obstacle à projeter sont rendus ensemble")
 	var initial_truck_z: float = run.road_z - road._snowplow.position.z

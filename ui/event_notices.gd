@@ -16,7 +16,9 @@ const COLORS := {
 	"spring": Color("#ffda75"), "spring_jump": Color("#ffda75"),
 	"shock_absorber": Color("#a0f7d3"), "snowflake": Color("#b1eaff"),
 	"ghost": Color("#e0c3ff"), "bumper": Color("#e0e9ef"), "bumper_used": Color("#d0d8df"),
-	"alien": Color("#9eefca"),
+	"alien": Color("#9eefca"), "balloon": Color("#ffc0b4"),
+	"spell_snowflake": Color("#b1eaff"), "spell_alien": Color("#9eefca"),
+	"spell_balloon": Color("#ffc0b4"),
 	"boss_defeated": Color("#ffda75"),
 }
 

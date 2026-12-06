@@ -70,6 +70,12 @@ const SNOWPLOW_METRES := 150.0
 const SNOWPLOW_SPEED_KMH := 180.0
 const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
 const SNOWPLOW_FLIGHT_SECONDS := 1.55
+const SPELL_CAPACITY := 3
+const SPELLS := ["snowflake", "alien", "balloon"]
+const SPELL_FINISH_SECONDS := 0.12
+const BALLOON_SECONDS := 4.0
+const BALLOON_TRANSITION_SECONDS := 0.52
+const BALLOON_HEIGHT := 4.0
 const BASE_COMBO_HUNDREDTHS := 100
 const PICKUP_COMBO_GAIN := 5
 const SHOULDER_COMBO_METRES := 10.0
@@ -83,12 +89,12 @@ const RARE_HAZARD_ROLLS := 40
 const ROAD_HAZARDS_PER_SHOULDER_HAZARD := 4
 const LOOT_WEIGHTS := {
 	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
-	"bumper": 7, "shield": 5, "snowflake": 4, "ghost": 3, "rocket": 2, "alien": 1,
+	"bumper": 7, "shield": 5, "snowflake": 4, "ghost": 3, "balloon": 3, "rocket": 2, "alien": 1,
 }
 const LOOT_COOLDOWN_METRES := 160.0
 const LOOT_COOLDOWN_OVERRIDES := {
 	"bumper": 220.0, "shield": 220.0, "snowflake": 220.0, "ghost": 240.0,
-	"rocket": 500.0, "alien": 650.0,
+	"balloon": 260.0, "rocket": 500.0, "alien": 650.0,
 }
 # La prise peut avoir lieu quelques mètres avant ou après la position de l’objet.
 const LOOT_CONTACT_MARGIN := 6.0
@@ -106,7 +112,7 @@ const PUDDLE_FOOTPRINT := [1.12, 0.97]
 const IMPACT_DURATIONS := {
 	"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5,
 	"ticket": 0.50, "shield": 0.85, "spring": 0.62, "shock_absorber": 0.62,
-	"snowflake": 0.60, "ghost": 0.60, "bumper": 0.68, OIL_SPILL: 0.68,
+	"snowflake": 0.60, "ghost": 0.60, "bumper": 0.68, "balloon": 0.60, OIL_SPILL: 0.68,
 }
 const FOOTPRINTS := {
 	"cone": [0.46, 0.44], "barrier": [1.12, 0.35], "oil": PUDDLE_FOOTPRINT,
@@ -114,7 +120,7 @@ const FOOTPRINTS := {
 	"rocket": [0.76, 0.55], "ticket": [0.85, 0.15], "shield": [0.76, 0.18],
 	"spring": [0.58, 0.24], "shock_absorber": [0.58, 0.24], "snowflake": [0.64, 0.24],
 	"ghost": [0.60, 0.24], "bumper": [0.76, 0.18],
-	"rockfall": [1.15, 0.78], "alien": [0.64, 0.32],
+	"rockfall": [1.15, 0.78], "alien": [0.64, 0.32], "balloon": [0.65, 0.40],
 	"hypnosis": [1.10, 0.17], "stop_sign": [0.96, 0.26], OIL_SPILL: PUDDLE_FOOTPRINT,
 	Jackie.HOTDOG: [0.92, 0.40],
 }
@@ -196,6 +202,20 @@ var shield_active := false
 var spring_ready := false
 var active_bonus := ""
 var bonus_remaining := 0.0
+var spell_queue: Array[String] = []
+var active_spell := ""
+var spell_completed := 0
+var spell_progress: float:
+	get:
+		match active_spell:
+			"snowflake":
+				return 1.0 if snowplow.is_empty() else clampf((time - _spell_started) / SNOWPLOW_SECONDS, 0.0, 1.0)
+			"alien":
+				var transport: AlienRide = world_driver()._alien_transport
+				return 1.0 if transport == null else transport.spell_progress()
+			"balloon":
+				return clampf((time - _spell_started) / BALLOON_SECONDS, 0.0, 1.0)
+		return 0.0
 var hypnosis_distance_remaining: float:
 	get: return maxf(0.0, _hypnosis_end_distance - distance)
 var bumper_health := 0.0
@@ -223,6 +243,8 @@ var _boss_lap_biomes: Dictionary[int, String] = {}
 var _pending_bosses: Array[Script] = []
 var _pending_boss_lap := 0
 var _alien_transport: AlienRide
+var _spell_started := 0.0
+var _spell_finished_at := -1.0
 var _phase_time := 0.0
 var _stop_speed := 0.0
 var _stop_rpm := 0
@@ -515,6 +537,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_shield_pickups_unlocked = _bosses_enabled and completed_laps >= TAXI_BOSS_LAP
 	_oil_spills_unlocked = _bosses_enabled and completed_laps >= SPIDER_BOSS_LAP
 	_clear_active_bonus()
+	_clear_spells()
 	bumper_health = 0.0
 	last_damage_to_hearts = 0.0
 	last_damage_to_bumper = 0.0
@@ -621,6 +644,55 @@ func release_controls() -> void:
 		or phase in ["stopping", "pulling_in", "boarding", "boss_intro", "boss_dialogue", "boss_outro"]
 
 
+func release_spell() -> bool:
+	if (phase != "driving" or finished or health <= 0.0 or spell_queue.is_empty()
+			or not active_spell.is_empty() or alien_transport_active()):
+		return false
+	var kind := spell_queue[0]
+	match kind:
+		"snowflake":
+			_activate_road_bonus(kind)
+		"alien":
+			var partner = teammate()
+			if (world_driver()._alien_transport != null or boss != null or _stop_sign_remaining > 0.0
+					or (partner != null and partner.active_spell == "balloon" and partner.spell_progress < 1.0)):
+				return false
+			_begin_alien_transport()
+			var next_pickup := Road.z_for_lap(lap + 1) + _loot_cooldown(kind)
+			var cooldowns: Dictionary[String, float] = world_driver()._loot_ready_z
+			cooldowns[kind] = maxf(cooldowns.get(kind, -INF), next_pickup)
+		"balloon":
+			if jump_height > 0.0:
+				return false
+	active_spell = kind
+	_spell_started = time
+	_spell_finished_at = -1.0
+	_event("spell_" + kind)
+	return true
+
+
+func _advance_spell() -> void:
+	if active_spell.is_empty() or spell_progress < 1.0:
+		return
+	if _spell_finished_at < 0.0:
+		_spell_finished_at = time
+		if active_spell == "balloon":
+			_reset_jump()
+	elif time - _spell_finished_at >= SPELL_FINISH_SECONDS:
+		spell_queue.pop_front()
+		active_spell = ""
+		spell_completed += 1
+
+
+func _clear_spells() -> void:
+	if active_spell == "balloon" and _spell_finished_at < 0.0:
+		_reset_jump()
+	spell_queue.clear()
+	active_spell = ""
+	spell_completed = 0
+	_spell_finished_at = -1.0
+
+
 func end_run() -> void:
 	if phase in ["stopping", "crashing", "boss_outro"] or finished:
 		return
@@ -636,6 +708,7 @@ func end_run() -> void:
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
 	_clear_active_bonus()
+	_clear_spells()
 	if _alien_transport != null:
 		_alien_transport = null
 		_reset_jump()
@@ -766,6 +839,7 @@ func _take_damage(hearts: float) -> void:
 
 func _advance_clock(dt: float) -> void:
 	time += dt
+	_advance_spell()
 	if defeated_boss != null and road_z >= defeated_boss.scenery_end_z:
 		defeated_boss = null
 	hit = maxf(0.0, hit - dt)
@@ -928,6 +1002,7 @@ func _begin_stop_respawn(driver, approach_distance: float, duration: float) -> v
 	_brake_held = false
 	_advance_held = false
 	_clear_active_bonus()
+	_clear_spells()
 	_reset_jump()
 	finished = false
 	phase = "respawning"
@@ -1502,6 +1577,8 @@ func _add_object(lane: float, z: float, type: String, properties: Dictionary = {
 	if not _boss_active() and Road.is_stop_clearway(road_z + z):
 		return false
 	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}
+	if LOOT_WEIGHTS.has(type):
+		object.pickup_type = _pickup_type(type)
 	object.merge(properties)
 	var plow = _snowplow_at(road_z + z)
 	if plow != null:
@@ -1569,7 +1646,9 @@ func _fill_road_waves(ahead: float, allowed_loot: Array[String] = []) -> void:
 			_:
 				_add_random_wave(z, allowed_loot)
 		var previous_wave := _next_wave
-		_next_wave += maxf(38.0, 59.0 - _next_wave / 360.0) + _random() * 12.0
+		var late_density := smoothstep(9000.0, 34000.0, _next_wave) if _road_items else 0.0
+		var minimum_gap := lerpf(38.0, 27.0, late_density)
+		_next_wave += maxf(minimum_gap, 59.0 - _next_wave / 360.0) + _random() * 12.0
 		if _next_ramp <= _next_wave - 12.0:
 			var ramp_z := maxf(_next_ramp, previous_wave + 12.0)
 			_add_ramp(ramp_z - road_z)
@@ -1671,6 +1750,10 @@ static func _loot_cooldown(kind: String) -> float:
 	return LOOT_COOLDOWN_OVERRIDES.get(kind, LOOT_COOLDOWN_METRES)
 
 
+static func _pickup_type(kind: String) -> String:
+	return "spell" if kind in SPELLS else "effect"
+
+
 func _check_objects(travel: float) -> void:
 	var driver = world_driver()
 	var shared: Array[Dictionary] = driver._objects
@@ -1759,7 +1842,7 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 	var dimensions: Array = FOOTPRINTS[type]
 	var contact_height: float = CONTACT_HEIGHTS.get(type, 0.0)
 	if jump_height <= contact_height and _touches(dx, dz, world_heading - road_angle, dimensions[0], dimensions[1]):
-		if type == "alien" and _stop_sign_remaining > 0.0:
+		if object.get("pickup_type", _pickup_type(type)) == "spell" and spell_queue.size() >= SPELL_CAPACITY:
 			return false
 		_mark_object_passed(object)
 		if ghost:
@@ -1816,11 +1899,15 @@ func _event(kind: String, points := 0) -> void:
 
 func _encounter(object: Dictionary) -> void:
 	var type: String = object.type
-	if type == "alien" and (_current_alien_transport() != null or boss != null):
+	var is_spell: bool = object.get("pickup_type", _pickup_type(type)) == "spell"
+	if is_spell and spell_queue.size() >= SPELL_CAPACITY:
 		return
 	if _road_items and boss == null and LOOT_WEIGHTS.has(type):
-		var cooldown_from := Road.z_for_lap(lap + 1) if type == "alien" else road_z
-		world_driver()._loot_ready_z[type] = cooldown_from + _loot_cooldown(type)
+		world_driver()._loot_ready_z[type] = road_z + _loot_cooldown(type)
+	if is_spell:
+		spell_queue.append(type)
+		_reward(type, 50, PICKUP_COMBO_GAIN)
+		return
 	match type:
 		"hypnosis":
 			_hypnosis_end_distance = distance + HYPNOSIS_METRES
@@ -1868,16 +1955,12 @@ func _encounter(object: Dictionary) -> void:
 			shield_active = true
 			_reward(type, 50, PICKUP_COMBO_GAIN)
 			return
-		"spring", "shock_absorber", "ghost", "snowflake":
+		"spring", "shock_absorber", "ghost":
 			_activate_road_bonus(type)
 			_reward(type, 50, PICKUP_COMBO_GAIN)
 			return
 		"bumper":
 			bumper_health = 1.0
-			_reward(type, 50, PICKUP_COMBO_GAIN)
-			return
-		"alien":
-			_begin_alien_transport()
 			_reward(type, 50, PICKUP_COMBO_GAIN)
 			return
 		"radar":
@@ -2021,6 +2104,11 @@ func _set_input(value: float) -> void:
 
 
 func _advance_jump(dt: float) -> void:
+	if active_spell == "balloon" and _spell_finished_at < 0.0:
+		var elapsed := time - _spell_started
+		jump_height = BALLOON_HEIGHT * smoothstep(0.0, BALLOON_TRANSITION_SECONDS, elapsed) \
+			* (1.0 - smoothstep(BALLOON_SECONDS - BALLOON_TRANSITION_SECONDS, BALLOON_SECONDS, elapsed))
+		return
 	if jump_height == 0.0:
 		return
 	_jump_progress = minf(1.0, _jump_progress + dt * _jump_rate)

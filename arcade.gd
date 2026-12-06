@@ -46,10 +46,12 @@ const MESSAGES := {
 	"hypnosis": "Hypnose · Commandes inversées", "stop_sign": "STOP · Arrêt en 2 s",
 	"spring": "Ressort prêt", "spring_jump": "Saut avec ressort !",
 	"shock_absorber": "Amortisseur activé",
-	"snowflake": "Chasse-neige · %d m dégagés" % roundi(Run.SNOWPLOW_METRES),
+	"snowflake": "Flocon en réserve",
+	"alien": "OVNI en réserve", "balloon": "Ballon en réserve",
+	"spell_snowflake": "Chasse-neige · %d m dégagés" % roundi(Run.SNOWPLOW_METRES),
+	"spell_alien": "👽 Soucoupe en approche", "spell_balloon": "Ballon · Le bus s’envole",
 	"ghost": "Fantôme activé", "bumper": "Pare-choc équipé · +1 cœur de protection",
 	"bumper_used": "Pare-choc détruit",
-	"alien": "👽 Soucoupe en approche",
 	"boss_player_hit": "Hot-dog · −¼ cœur",
 	"spider_laser_hit": "Laser · −¼ cœur",
 	"spider_blast_hit": "Décharge laser · −½ cœur",
@@ -349,6 +351,10 @@ func _input(event: InputEvent) -> void:
 	elif _handle_boss_dialogue_input(event, run):
 		get_viewport().set_input_as_handled()
 		return
+	elif screen == Screen.DRIVING and CoopInput.is_spell_event(event):
+		%DriverControls.request_spell()
+		get_viewport().set_input_as_handled()
+		return
 	var pause_requested := event.is_action_pressed("toggle_pause")
 	var gamepad_back := event is InputEventJoypadButton and event.is_action_pressed("ui_cancel")
 	if not (pause_requested or gamepad_back):
@@ -414,11 +420,15 @@ func _continue_boss_dialogue() -> void:
 func _physics_process(delta: float) -> void:
 	if _coop_active():
 		var input: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+		var spell_presses := 0
 		if screen == Screen.DRIVING:
 			for player: int in _coop.local_players():
 				var state := _coop.race.players[player]
-				input[player] = _coop_drivers[player].sample(state.phase == "driving")
-		_coop.tick(delta, input)
+				var driver := _coop_drivers[player]
+				input[player] = driver.sample(state.phase == "driving")
+				if driver.consume_spell_request():
+					spell_presses |= 1 << player
+		_coop.tick(delta, input, spell_presses)
 		return
 	if screen == Screen.HOME and _active_panel == null:
 		if _garage_reveal and $Road.advance_coach_unlock(delta):
@@ -435,6 +445,8 @@ func _physics_process(delta: float) -> void:
 			$Road.render_run(run, true)
 	if screen != Screen.DRIVING:
 		return
+	if %DriverControls.consume_spell_request():
+		run.release_spell()
 	run.step(delta, %DriverControls.steering(), %DriverControls.braking(),
 		%DriverControls.depth_input(), %DriverControls.consume_stop_request())
 	%DriverControls.set_driving(run.phase == "driving" and not run.alien_transport_active())
@@ -1212,6 +1224,8 @@ func _handle_coop_input(event: InputEvent) -> bool:
 		var state := _coop.race.players[player]
 		_coop_drivers[player].observe(event, screen == Screen.DRIVING and state.phase == "driving")
 	if _handle_boss_dialogue_input(event, _coop_camera_run):
+		return true
+	if screen == Screen.DRIVING and CoopInput.is_spell_event(event):
 		return true
 	if not event.is_action_pressed("toggle_pause", false, true):
 		return false

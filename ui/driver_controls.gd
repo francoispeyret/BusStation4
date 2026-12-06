@@ -12,6 +12,7 @@ var _drag_id := NONE
 var _drag_origin := Vector2.ZERO
 var _drag_range := 120.0
 var _stop_requested := false
+var _spell_requested := false
 
 func _ready() -> void:
 	_touchscreen = DisplayServer.is_touchscreen_available()
@@ -27,6 +28,7 @@ func release_all() -> void:
 	_drag_id = NONE
 	_held.clear()
 	_stop_requested = false
+	_spell_requested = false
 	_update_buttons()
 
 func steering() -> float:
@@ -49,6 +51,14 @@ func _axis(index: int, negative_action: StringName, positive_action: StringName)
 func consume_stop_request() -> bool:
 	var requested := _stop_requested
 	_stop_requested = false
+	return requested
+
+func request_spell() -> void:
+	_spell_requested = _driving
+
+func consume_spell_request() -> bool:
+	var requested := _spell_requested
+	_spell_requested = false
 	return requested
 
 func braking() -> bool:
