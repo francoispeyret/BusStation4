@@ -270,6 +270,8 @@ func _test_outro(boss: Snowplow) -> void:
 		view.free()
 		camera.free()
 		return
+	var bridge: MeshInstance3D = actor._bridge
+	var truck: Node3D = actor._truck
 	var banks = actor._banks
 	var chunk_index := floori(_run.road_z / banks.CHUNK)
 	var chunk: MeshInstance3D = banks._chunks.get(chunk_index)
@@ -277,18 +279,38 @@ func _test_outro(boss: Snowplow) -> void:
 		"Les bancs restent à la surface au début de la victoire.")
 	var initial_mesh: Mesh = chunk.mesh if chunk != null else null
 	_drive(0.44)
+	view.render_run(_run, camera, false)
+	var bridge_mesh := bridge.mesh
+	var bridge_ground := Vector2(bridge.position.x, _run.road_z - bridge.position.z)
+	_check(bridge.is_visible_in_tree() and bridge_mesh != null,
+		"Le pont arc-en-ciel apparaît devant le Chasse-neige avant le décollage.")
 	_check(_events.count("snowplow_ascension") == 0 and boss.ascent_progress == 0.0,
-		"Le chasse-neige attend sous le halo avant l'envol.")
+		"Le Chasse-neige attend l'ouverture du pont avant de s'élancer.")
 	_drive(0.25)
+	view.render_run(_run, camera, false)
+	var takeoff := bridge.to_local(truck.global_position)
 	_check(_events.count("snowplow_ascension") == 1 and boss.ascent_progress > 0.0,
-		"Les cors commencent au début de l'envol.")
+		"Le cri du corbeau est déclenché au début de l'envol.")
 	_drive(1.55)
 	view.render_run(_run, camera, false)
+	var climb := bridge.to_local(truck.global_position)
+	var expected_pose: Transform3D = actor.bridge_pose(bridge.transform, boss.ascent_progress)
+	_check(bridge.is_visible_in_tree() and bridge.mesh == bridge_mesh
+		and Vector2(bridge.position.x, _run.road_z - bridge.position.z).is_equal_approx(bridge_ground),
+		"Le pont garde son ancrage et son maillage pendant la montée.")
+	_check(truck.visible and truck.transform.is_equal_approx(expected_pose) and climb.y > takeoff.y and climb.z < takeoff.z,
+		"Le Chasse-neige avance et s'incline en suivant la pente du pont.")
+	view.reduced_motion = true
+	view.render_run(_run, camera, false)
+	_check(bridge.is_visible_in_tree() and truck.visible and truck.transform.is_equal_approx(expected_pose),
+		"L'option Animations réduites conserve le pont et la trajectoire du Chasse-neige.")
 	_check(banks.is_visible_in_tree() and banks.position.y < 0.0 and initial_mesh != null
 		and banks.position.y + initial_mesh.get_aabb().end.y > 0.0 and chunk.mesh == initial_mesh,
 		"Les bancs s'enfoncent progressivement pendant l'envol sans remplacer leur maillage.")
 	_drive(boss.outro_seconds - _run._phase_time - 4.0 * FRAME)
 	view.render_run(_run, camera, false)
+	_check(not bridge.is_visible_in_tree() and not truck.is_visible_in_tree(),
+		"Le pont et le Chasse-neige s'effacent avant le retour à la conduite.")
 	_check(_run.phase == "boss_outro" and not banks.is_visible_in_tree(),
 		"Les bancs disparaissent avant que la route reprenne.")
 	_drive(0.15)

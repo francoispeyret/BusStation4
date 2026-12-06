@@ -22,7 +22,7 @@ const SNOWBALL_REAR_OFFSET := 4.2
 const SNOWBALL_TARGET_HEIGHT := 2.4
 const ASCENT_AT := 0.55
 const OUTRO_SECONDS := 4.5
-const OUTRO_COAST := 15.0
+const OUTRO_COAST := 9.0
 const PICKUP_INSTRUCTION := "Ramasse un bouclier"
 const SHIELD_INSTRUCTION := "Roule sur un tas de neige"
 
@@ -30,6 +30,7 @@ var course: SnowCourse
 var jets_active := false
 var jets_started_at := 0.0
 var ascent_progress := 0.0
+var bridge_start_z := 0.0
 
 var _next_shield_z := 0.0
 var _shield_side := 0.0
@@ -38,7 +39,6 @@ var _puddle_side := 1
 var _next_jet_attack_z := INF
 var _next_bank_hit_at: Dictionary[int, float] = {}
 var _projectile_id := 0
-var _outro_start_z := 0.0
 var _ascent_started := false
 
 
@@ -162,13 +162,13 @@ func stop_attacks() -> void:
 
 
 func begin_outro(run) -> void:
-	_outro_start_z = run.road_z + z
-	_set_outro_focus(_outro_start_z)
+	bridge_start_z = run.road_z + z + OUTRO_COAST
+	_set_outro_focus(bridge_start_z - OUTRO_COAST)
 
 
 func advance_outro(run, elapsed: float) -> void:
 	super.advance_outro(run, elapsed)
-	var absolute_z := _outro_start_z + OUTRO_COAST * smoothstep(0.0, 1.55, elapsed)
+	var absolute_z := bridge_start_z - OUTRO_COAST * (1.0 - minf(elapsed / ASCENT_AT, 1.0))
 	z = absolute_z - run.road_z
 	_set_outro_focus(absolute_z)
 	ascent_progress = clampf((elapsed - ASCENT_AT) / (outro_seconds - ASCENT_AT), 0.0, 1.0)

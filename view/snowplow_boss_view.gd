@@ -6,19 +6,26 @@ const SnowBanks := preload("res://view/snowplow_banks.gd")
 const CoachShield := preload("res://view/coach_shield.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const POWDER_SHADER := preload("res://view/engine_smoke.gdshader")
-const HALO_SHADER := preload("res://view/snowplow_halo.gdshader")
+const BRIDGE_SHADER := preload("res://view/snowplow_bridge.gdshader")
 const JET_PUFFS := 17
 const HIT_PUFFS := 24
 const JET_INTERVAL := 0.048
 const JET_LIFETIME := JET_PUFFS * JET_INTERVAL
 const NOZZLE := Vector3(2.83, 4.54, 2.88)
-const BEAM_HEIGHT := 104.0
-const GOLD := Color("#ffdb72")
+const BRIDGE_START := Vector3(0.0, 0.12, 0.0)
+const BRIDGE_ENTRY := Vector3(0.0, 0.12, -20.0)
+const BRIDGE_CLIMB := Vector3(34.0, 15.0, -37.0)
+const BRIDGE_END := Vector3(39.0, 64.0, -66.0)
+const BRIDGE_WIDTH := 12.0
+const BRIDGE_STEPS := 40
+const BRIDGE_COLORS := [Color("#fd5260"), Color("#ff9650"), Color("#ffdb69"), Color("#7de493"),
+	Color("#64e7e9"), Color("#688dfa"), Color("#bf7bfa")]
 
 static var _snowball_mesh: Mesh
 static var _snowball_paint: StandardMaterial3D
 static var _powder_paint: StandardMaterial3D
 static var _cold_paint: StandardMaterial3D
+static var _bridge_mesh: Mesh
 
 var _truck := Snowplow.new()
 var _banks := SnowBanks.new()
@@ -27,12 +34,8 @@ var _shield_paint: StandardMaterial3D
 var _nozzles := Node3D.new()
 var _snow := MultiMesh.new()
 var _snow_count := 0
-var _beam: MeshInstance3D
-var _halo: MeshInstance3D
-var _ground_ring: MeshInstance3D
-var _beam_paint := ShaderMaterial.new()
-var _ring_paint := StandardMaterial3D.new()
-var _light := OmniLight3D.new()
+var _bridge: MeshInstance3D
+var _bridge_paint := ShaderMaterial.new()
 
 
 func _ready() -> void:
@@ -41,7 +44,7 @@ func _ready() -> void:
 	add_child(_banks)
 	_make_nozzles()
 	_make_powder()
-	_make_halo()
+	_make_bridge()
 	_shield = CoachShield.make_panel()
 	_shield.name = "Bouclier de givre"
 	_shield_paint = _shield.material_override as StandardMaterial3D
@@ -58,17 +61,21 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 			Taxi.ENTRANCE_DRIFT_AT, boss.entrance_seconds, camera, reduced_motion)
 	var ascent: float = boss.ascent_progress
 	var exit: float = boss.exit_progress
-	if not boss.active:
-		pose = Snowplow.flight_pose(ground, ascent, reduced_motion)
+	if exit > 0.0:
+		var base := road_pose(run.road_z, boss.lane, boss.bridge_start_z - run.road_z, 0.0, camera)
+		_render_bridge(base, exit)
+		if ascent > 0.0:
+			pose = bridge_pose(base, ascent)
+	else:
+		_bridge.hide()
 	var hit_age: float = run.time - boss.last_hit_at
 	var flash := 0.0 if reduced_motion else 0.63 * (1.0 - smoothstep(0.0, 0.17, hit_age))
-	var opacity := 1.0 - smoothstep(0.66, 0.89, ascent)
+	var opacity := 1.0 - smoothstep(0.84, 0.98, ascent)
 	_truck.show_boss(pose, run.time, reduced_motion, opacity, flash)
 	_nozzles.transform = pose
 	_nozzles.visible = ascent < 0.70
 	_banks.render_course(boss.course, run.road_z, smoothstep(0.08, 0.96, exit))
 	_render_shield(boss, ground, run.time, reduced_motion)
-	_render_halo(ground, pose, exit, ascent, run.time, reduced_motion)
 	_snow_count = 0
 	if boss.jets_active:
 		_render_jets(run, boss, pose, camera, reduced_motion)
@@ -141,26 +148,17 @@ func _render_contact(pose: Transform3D, hit_age: float, reduced_motion: bool) ->
 		_add_puff(point, age, seed, 0.46, 0.78)
 
 
-func _render_halo(ground: Transform3D, pose: Transform3D, exit: float, ascent: float,
-		time: float, reduced_motion: bool) -> void:
-	var intensity := smoothstep(0.0, 0.115, exit) * (1.0 - smoothstep(0.77, 1.0, exit))
-	_beam.visible = intensity > 0.0
-	_halo.visible = _beam.visible and ascent < 0.82
-	_ground_ring.visible = _beam.visible
-	_light.visible = _beam.visible and ascent < 0.48
-	if not _beam.visible:
-		return
-	var core := ground.origin.lerp(pose.origin, 0.60)
-	core.y = ground.origin.y
-	_beam.position = core + Vector3.UP * (0.5 * BEAM_HEIGHT)
-	_beam_paint.set_shader_parameter("strength", 0.34 * intensity)
-	_beam_paint.set_shader_parameter("shimmer", 0.0 if reduced_motion else time * 2.15)
-	_ground_ring.position = ground.origin + Vector3.UP * 0.19
-	_halo.position = pose.origin + Vector3.UP * 6.65
-	_halo.rotation = Vector3.ZERO if reduced_motion else Vector3(0.15, 0.2 * time, -0.08)
-	_ring_paint.albedo_color.a = 0.58 * intensity
-	_light.position = pose.origin + Vector3(0.0, 7.1, 2.0)
-	_light.light_energy = 2.9 * intensity
+static func bridge_pose(base: Transform3D, progress: float) -> Transform3D:
+	var center := BRIDGE_START.bezier_interpolate(BRIDGE_ENTRY, BRIDGE_CLIMB, BRIDGE_END, progress)
+	var tangent := BRIDGE_START.bezier_derivative(BRIDGE_ENTRY, BRIDGE_CLIMB, BRIDGE_END, progress)
+	return base * Transform3D(Basis.looking_at(tangent), center)
+
+
+func _render_bridge(base: Transform3D, exit: float) -> void:
+	var opacity := smoothstep(0.0, 0.12, exit) * (1.0 - smoothstep(0.79, 0.98, exit))
+	_bridge.visible = opacity > 0.0
+	_bridge.transform = base
+	_bridge_paint.set_shader_parameter("opacity", opacity)
 
 
 func _make_nozzles() -> void:
@@ -223,37 +221,31 @@ func _add_puff(point: Vector3, age: float, seed: float, size: float, opacity: fl
 	_snow_count += 1
 
 
-func _make_halo() -> void:
-	var cylinder := CylinderMesh.new()
-	cylinder.height = BEAM_HEIGHT
-	cylinder.top_radius = 8.2
-	cylinder.bottom_radius = 5.05
-	cylinder.radial_segments = 32
-	cylinder.rings = 0
-	cylinder.cap_top = false
-	cylinder.cap_bottom = false
-	_beam_paint.shader = HALO_SHADER
-	_beam = _mesh(self, cylinder, _beam_paint)
-	_beam.name = "Rayon du Valhalla"
-	_ring_paint.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_ring_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_ring_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ring_paint.albedo_color = GOLD
-	var ring := TorusMesh.new()
-	ring.inner_radius = 4.62
-	ring.outer_radius = 4.80
-	ring.rings = 36
-	ring.ring_segments = 6
-	_ground_ring = _mesh(self, ring, _ring_paint)
-	_ground_ring.name = "Cercle au sol"
-	_halo = _mesh(self, ring, _ring_paint)
-	_halo.name = "Auréole"
-	_halo.scale = Vector3(0.78, 0.78, 0.78)
-	_light.light_color = GOLD
-	_light.omni_range = 18.0
-	_light.omni_attenuation = 1.5
-	_light.hide()
-	add_child(_light)
+func _make_bridge() -> void:
+	if _bridge_mesh == null:
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var row_width := 2 * BRIDGE_COLORS.size()
+		for i in range(BRIDGE_STEPS + 1):
+			var progress := float(i) / BRIDGE_STEPS
+			var pose := bridge_pose(Transform3D.IDENTITY, progress)
+			for band in BRIDGE_COLORS.size():
+				# Chaque bande garde ses sommets pour obtenir une limite nette entre les couleurs.
+				for edge in 2:
+					var across := float(band + edge) / BRIDGE_COLORS.size()
+					surface.set_color(BRIDGE_COLORS[band])
+					surface.set_uv(Vector2(across, progress))
+					surface.add_vertex(pose * Vector3((across - 0.5) * BRIDGE_WIDTH, 0.0, 0.0))
+				if i > 0:
+					var near_edge := (i - 1) * row_width + 2 * band
+					var far_edge := near_edge + row_width
+					for corner: int in [near_edge, near_edge + 1, far_edge, far_edge, near_edge + 1, far_edge + 1]:
+						surface.add_index(corner)
+		_bridge_mesh = surface.commit()
+	_bridge_paint.shader = BRIDGE_SHADER
+	_bridge = _mesh(self, _bridge_mesh, _bridge_paint)
+	_bridge.name = "Pont du Valhalla"
+	_bridge.hide()
 
 
 static func make_snowball() -> Node3D:

@@ -16,7 +16,6 @@ const SPIDER_DISCHARGE = preload("res://audio/boss/spider-discharge.ogg")
 const SPIDER_EXPLOSION = preload("res://audio/boss/spider-explosion.ogg")
 const SPIDER_GROWL = preload("res://audio/boss/spider-growl.wav")
 const SNOWPLOW_TRACK = preload("res://audio/boss/snowplow-battle.ogg")
-const SNOWPLOW_ASCENSION = preload("res://audio/boss/snowplow-ascension.ogg")
 const SURFER_TRACK = preload("res://audio/boss/surfer-battle.ogg")
 const SURFER_WAVES = preload("res://audio/boss/surfer-waves.ogg")
 const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
@@ -154,9 +153,8 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 			_start_boss_track(_snowplow_boss_loop)
 		"snowplow_ascension":
 			boss_music.stop()
-			boss_music.stream = SNOWPLOW_ASCENSION
-			boss_music.volume_db = linear_to_db(MASTER_GAIN * 0.64)
-			boss_music.play()
+			play_cue(_samples[kind])
+			return
 	if kind == "bus_crash" and stop_engine_on_crash:
 		alien_flight.stop()
 		_set_spider_cannon(null)
@@ -238,7 +236,7 @@ func update_run(run, braking: bool, dt: float) -> void:
 	var ride_phase: String = run.alien_ride.get("phase", "")
 	_mix_alien_flight(ride_phase == "carry", run.speed, dt)
 	_mix_surfer_waves(run, dt)
-	if boss_music.playing and boss_music.stream != SNOWPLOW_ASCENSION:
+	if boss_music.playing:
 		_mix_boss_track(run, dt)
 	if _mix_spider(run):
 		return

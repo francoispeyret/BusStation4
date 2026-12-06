@@ -46,6 +46,7 @@ static func build() -> Dictionary:
 			[229, 540, 0.37, 0.04, 0.15, true], [975, 240, 0.14, 0.20, 0.074, true]]),
 		"snowplow_impact": _render([[136, 47, 0.30, 0.0, 0.36, true],
 			[228, 68, 0.21, 0.012, 0.17, true], [802, 297, 0.19, 0.019, 0.09, false]]),
+		"snowplow_ascension": _raven_call(),
 		"surfer_dialogue_voice": _surfer_voice(),
 		"surfer_ball_land": _surfer_ball_pop(),
 		"alien_dialogue_voice": _render([[219, 175, 0.090, 0.0, 0.21, true],
@@ -68,6 +69,53 @@ static func build() -> Dictionary:
 			[504, 187, 0.18, 0.09, 0.19, true], [379, 121, 0.28, 0.22, 0.24, true],
 			[936, 250, 0.28, 0.31, 0.12, false], [158, 42, 0.27, 0.51, 0.30, true]]),
 	}
+
+static func _raven_call() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31817
+	var dry := PackedFloat32Array()
+	dry.resize(roundi(1.15 * SAMPLE_RATE))
+	var radius := Vector3(0.90, 0.88, 0.82)
+	var formants := 2.0 * radius * Vector3(cos(TAU * 1060.0 / SAMPLE_RATE),
+		cos(TAU * 1840.0 / SAMPLE_RATE), cos(TAU * 2820.0 / SAMPLE_RATE))
+	var damping := radius * radius
+	for call: Vector4 in [Vector4(0.0, 0.34, 385.0, 0.81), Vector4(0.47, 0.33, 330.0, 0.76)]:
+		var start := roundi(call.x * SAMPLE_RATE)
+		var duration := call.y
+		var pitch := call.z
+		var gain := call.w
+		var phase := 0.0
+		var breath := 0.0
+		var previous_excitation := 0.0
+		var resonance := Vector3.ZERO
+		var previous_resonance := Vector3.ZERO
+		for i in roundi(duration * SAMPLE_RATE):
+			var t := float(i) / SAMPLE_RATE
+			var progress := t / duration
+			var noise := rng.randf_range(-1.0, 1.0)
+			breath = lerpf(breath, noise, 0.20)
+			var lift := sin(PI * pow(progress, 0.52))
+			var frequency := pitch * (1.0 - 0.42 * progress + 0.21 * lift)
+			frequency += 24.0 * sin(TAU * 26.0 * t) + 32.0 * breath
+			phase = fposmod(phase + frequency / SAMPLE_RATE, 1.0)
+			# Les impulsions irrégulières et le souffle passent par trois résonances de gorge.
+			var excitation := exp(-phase * 11.0) + 0.38 * breath
+			var voiced := formants * resonance - damping * previous_resonance \
+				+ Vector3.ONE * (excitation - previous_excitation)
+			previous_excitation = excitation
+			previous_resonance = resonance
+			resonance = voiced
+			var rasp := 0.74 + 0.26 * cos(TAU * (22.0 + pitch * 0.015) * t)
+			var envelope := smoothstep(0.0, 0.018, t) * (1.0 - smoothstep(0.11, duration, t))
+			var sound := voiced.dot(Vector3(0.36, 0.22, 0.14)) + 0.20 * sin(TAU * phase)
+			dry[start + i] = gain * envelope * rasp * sound
+	var samples := dry.duplicate()
+	for echo: Vector2 in [Vector2(0.083, 0.14), Vector2(0.171, 0.10), Vector2(0.31, 0.05)]:
+		var offset := roundi(echo.x * SAMPLE_RATE)
+		for i in range(offset, samples.size()):
+			samples[i] += echo.y * dry[i - offset]
+	return _pcm(samples)
+
 
 static func _surfer_voice() -> AudioStreamWAV:
 	const DURATION := 0.082

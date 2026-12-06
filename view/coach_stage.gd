@@ -11,6 +11,7 @@ const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 const AlienRide := preload("res://arcade/alien_ride.gd")
 const GaragePadlock := preload("res://view/garage_padlock.gd")
+const SnowplowBossView := preload("res://view/snowplow_boss_view.gd")
 const GARAGE_SILHOUETTE := preload("res://view/garage_silhouette.gdshader")
 const UNLOCK_SECONDS := 1.50
 const UNLOCK_REDUCED_SECONDS := 0.65
@@ -484,6 +485,9 @@ func _frame() -> void:
 
 
 func _frame_boss_outro(run: Run, facing: Vector3) -> void:
+	if run.boss.id == "snowplow":
+		_frame_snowplow_outro(run, facing)
+		return
 	if run.boss.id == "surfer":
 		var progress := run.boss.exit_progress
 		var amount := smoothstep(0.0, 0.34, progress) * (1.0 - smoothstep(0.82, 1.0, progress))
@@ -515,14 +519,24 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 	var blend := smoothstep(0.0, 0.20 if alien else 0.30, progress) \
 		* (1.0 - smoothstep(0.82 if alien else 0.72, 1.0, progress))
 	var focus := run.boss.outro_focus
-	var snowplow := run.boss.id == "snowplow"
 	focus.z = run.road_z - focus.z
 	focus.y += Terrain.ground_bend(focus, camera)
-	if snowplow and not reduced_motion:
-		# Garder le décollage au milieu du faisceau pendant que la caméra se relève.
-		focus.y += 13.0 * smoothstep(0.18, 0.64, progress)
 	if not reduced_motion:
 		var pullback := 8.5 if alien else 3.5
 		camera.position += blend * (Vector3.UP * (0.7 if alien else 1.3) - facing * pullback)
 	var aim := Basis.looking_at(camera.position.direction_to(focus))
 	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * (0.58 if alien else 0.68))
+
+
+func _frame_snowplow_outro(run: Run, facing: Vector3) -> void:
+	var boss := run.boss
+	var progress := boss.exit_progress
+	var blend := smoothstep(0.0, 0.18, progress) * (1.0 - smoothstep(0.82, 1.0, progress))
+	if not reduced_motion:
+		var right := facing.cross(Vector3.UP)
+		camera.position += blend * (Vector3.UP * 3.1 - facing * 5.2 - right * 5.4)
+	var base := SnowplowBossView.road_pose(run.road_z, boss.lane, boss.bridge_start_z - run.road_z, 0.0, camera)
+	var along_bridge := lerpf(0.35, 0.83, smoothstep(0.13, 0.82, progress))
+	var focus := SnowplowBossView.bridge_pose(base, along_bridge).origin + Vector3.UP * 2.3
+	var aim := Basis.looking_at(camera.position.direction_to(focus))
+	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * (0.82 if reduced_motion else 0.94))
