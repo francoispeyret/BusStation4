@@ -54,6 +54,10 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	_render_sinking(water, time, farewell, reduced_motion)
 
 
+func hand_world_position() -> Vector3:
+	return _model.hand_world_position()
+
+
 func _render_wake(run, boss, camera: Camera3D, z: float, reduced_motion: bool) -> void:
 	var time: float = run.time
 	var moving := smoothstep(0.0, 28.0, float(run.speed))

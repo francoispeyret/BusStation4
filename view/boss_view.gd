@@ -113,6 +113,11 @@ func _render_projectiles(run, camera: Camera3D, projectiles: Array[Dictionary]) 
 			else:
 				prop.rotate_object_local(Vector3.BACK, 0.34 * sin(TAU * progress))
 		if projectile.kind == "surfer_ball" and not projectile.returning:
+			var surfer := _actor as SurferActor
+			if surfer != null:
+				# Raccorde le départ du ballon à la main avant de rejoindre son arc.
+				var flight := smoothstep(0.0, 0.22, projectile.progress)
+				prop.global_position = surfer.hand_world_position().lerp(prop.global_position, flight)
 			_render_ball_landing(run, camera, projectile)
 			warned[id] = true
 		seen[id] = true
