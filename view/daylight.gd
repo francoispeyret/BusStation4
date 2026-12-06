@@ -185,6 +185,11 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var last_sun := sunset * (1.0 - smoothstep(2.81, 2.92, phase))
 	# Garder le disque lumineux pendant qu’il passe derrière la géométrie, même si la nuit commence.
 	var setting_sun := sunset * (1.0 - smoothstep(3.13, 3.24, phase))
+	var night_depth := smoothstep(0.60, 1.0, natural_night) * (1.0 - alien_shadow) * (1.0 - setting_sun)
+	# Adoucir la baisse de lumière dans l'arène de l'Araignée et par mauvais temps.
+	night_depth *= 0.60 if clear_night else lerpf(1.0, 0.65, maxf(storm, snowstorm))
+	var sky_exposure := lerpf(1.0, 0.60, night_depth)
+	_set_reflected_sky_parameter(&"sky_exposure", sky_exposure)
 	var dawn := 1.0 - smoothstep(1.0, 2.40, phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, phase)
 	var twilight_color := Color("#ffad73").lerp(Color("#ffda9d"), dawn)
 	sky_paint.set_shader_parameter(&"twilight", twilight)
@@ -219,29 +224,36 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
 	var ambient_linear := (fill * Color.WHITE.lerp(tint, 0.42)).srgb_to_linear()
 	var luminance := ambient_linear.get_luminance()
-	# Conserver la luminance de l'ombre et une légère teinte d'ambiance.
-	environment.ambient_light_color = Color(luminance, luminance, luminance).lerp(ambient_linear, 0.20).linear_to_srgb()
-	var fill_reduction := clear_light * lerpf(0.18, 0.12, night)
-	environment.ambient_light_energy = 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
+	var subdued_fill := Color(luminance, luminance, luminance).lerp(ambient_linear, 0.20)
+	# Par temps clair, l'ombre reçoit une lumière ambiante plus sombre et plus bleue.
+	var cool_fill := ambient_linear * Color(0.63, 0.77, 1.0)
+	var cool_fill_weight := clear_light * lerpf(1.0, 0.80, night) * (1.0 - flash)
+	environment.ambient_light_color = subdued_fill.lerp(cool_fill, cool_fill_weight).linear_to_srgb()
+	var fill_reduction := clear_light * lerpf(0.22, 0.12, night)
+	var ambient_energy := 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
+	environment.ambient_light_energy = ambient_energy * lerpf(1.0, 0.58, night_depth * (1.0 - flash))
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
 	air = air.lerp(twilight_color, 0.16 * twilight)
-	environment.fog_light_color = (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
+	var fog_light := (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
+	# Le voile du paysage et le brouillard natif partagent la même couleur linéaire.
+	var fog := fog_light.srgb_to_linear().lerp(Color.BLACK, (1.0 - sky_exposure) * (1.0 - flash))
+	environment.fog_light_color = fog.linear_to_srgb()
 	environment.fog_density = lerpf(atmosphere.a, 0.68, snowstorm)
 	var haze := _clear_haze.lerp(SNOWSTORM_HAZE, snowstorm)
 	environment.fog_depth_begin = haze.x
 	environment.fog_depth_end = haze.x + 3.35 * haze.y
-	# FOG est mélangé à la lumière en espace linéaire, y compris en GL Compatibility.
-	var fog := environment.fog_light_color.srgb_to_linear()
 	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, environment.fog_density))
 	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
 	direct = direct.lerp(Color("#ffd09a"), 0.63 * sunbreak)
 	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)
 	direct = direct.lerp(twilight_color, 0.75 * twilight)
 	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash).lerp(snow_cloud, 0.70 * snowstorm)
-	sun.light_energy = lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm) + 0.29 * flash
-	sun.light_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight + 1.65 * last_sun
+	var direct_energy := lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm)
+	direct_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight + 1.65 * last_sun
+	sun.light_energy = direct_energy * lerpf(1.0, 0.62, night_depth) + 0.29 * flash
 	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
-	sun.shadow_opacity = lerpf(shadow_opacity, 1.0, last_sun)
+	var shadow_depth := clear_light * lerpf(0.58, 0.32, night)
+	sun.shadow_opacity = lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, last_sun)
 	# Évite les stries d’auto-ombrage sur les facettes éclairées en lumière rasante.
 	sun.shadow_normal_bias = lerpf(2.0, 3.2, last_sun)
 	var light_height := lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night)

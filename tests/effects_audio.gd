@@ -620,50 +620,13 @@ func _test_spider_night(stage: Stage) -> void:
 		and daylight.sky_paint.get_shader_parameter("show_clouds") == true, "Le ciel du parcours reprend après le combat.")
 
 
-func _test_contact_shadow() -> void:
+func _test_coach_lights() -> void:
 	var run := Run.new()
 	run.start(27)
-	run.objects.clear()
-	for kind: String in ["ramp", "oil", "pothole"]:
-		run.objects.append({"id": run.objects.size(), "type": kind, "z": 12.0, "lane": 0.0, "passed": false})
 	var road := RoadView.new()
 	root.add_child(road)
-	road.render_run(run, true)
-	var paint := road._road_paint
-	var garage: Vector4 = paint.get_shader_parameter("coach_shape")
-	_check(garage.w == 1.0 and garage.z < 0.1, "Ombre de contact présente au garage")
-	var section: MeshInstance3D = road._chunks[0]
-	_check(section.get_active_material(0) == paint, "L’asphalte et les marquages reçoivent l’ombre du bus")
-	_check(road._visible_props.size() == run.objects.size(), "Les trois accessoires de chaussée sont en place")
-	for prop: MeshInstance3D in road._visible_props.values():
-		for index in prop.mesh.get_surface_count():
-			_check(prop.get_active_material(index) in road._shadow_receivers, "Ombre reçue par " + str(prop.get_meta("kind")))
-
 	road.set_coach("lagon")
-	road.render_run(run, true)
-	var fade: Vector4 = paint.get_shader_parameter("coach_shape")
-	_check(fade.w > 0 and fade.w < garage.w and is_equal_approx(fade.w, road._stage.opacity), "Fondu simultané du bus et de son ombre")
-	run.lane_x = 0.85
-	run.heading = 0.4
 	road.render_run(run)
-	var ground: Vector4 = paint.get_shader_parameter("coach_shape")
-	var pose: Vector4 = paint.get_shader_parameter("coach_pose")
-	var axles: Vector4 = paint.get_shader_parameter("coach_axles")
-	_check(ground.w == 1.0 and ground.z < 0.1 and ground.y < garage.y, "Le Combi au sol a une empreinte plus courte que L’Alpin")
-	var coach := road._stage.coach
-	var rear := Vector2(coach.basis.z.x, coach.basis.z.z).normalized()
-	_check(pose.is_equal_approx(Vector4(coach.position.x, coach.position.z, rear.x, rear.y)), "L’ombre suit le déport et le braquage du bus")
-	_check(axles.x > 0.0 and axles.y * axles.z < 0.0, "Les roues avant et arrière ont des contacts distincts")
-
-	run.jump_height = 3.0
-	road.render_run(run)
-	for receiver: ShaderMaterial in road._shadow_receivers:
-		var airborne: Vector4 = receiver.get_shader_parameter("coach_shape")
-		_check(is_equal_approx(airborne.z - ground.z, run.jump_height) and airborne.w == 1.0, "La réception reste visible et tient compte de la hauteur du saut")
-		_check(receiver.get_shader_parameter("coach_axles") == axles, "Les accessoires et la chaussée partagent les empreintes de roue")
-	run.jump_height = 0.0
-	road.render_run(run)
-	_check(ground.is_equal_approx(paint.get_shader_parameter("coach_shape")), "L’ombre de contact revient à l’atterrissage")
 	var body: StandardMaterial3D = road._stage.coach.get_child(0).get_active_material(0)
 	var day_material := body.transparency
 	var lamp := road._stage.lamps[0]
@@ -1421,7 +1384,7 @@ func _test_survivor_engine() -> void:
 
 func _test() -> void:
 	_test_cone_speed()
-	_test_contact_shadow()
+	_test_coach_lights()
 	_test_rear_visibility()
 	_test_coop_snowplow()
 	_test_shoulder_vibration()
@@ -1481,8 +1444,8 @@ func _test() -> void:
 	_check(fx._drawn.get("repairHalo", 0) == 2, "Double anneau de réparation")
 	_check(fx._motor.visible and fx._plume.visible and fx._glow.visible and fx._sparks.visible, "Tuyère, flamme, lumière et étincelles du turbo")
 	var glow_paint: ShaderMaterial = fx._glow.get_active_material(0)
-	_check(glow_paint.shader == preload("res://view/scenery_shadow.gdshader") and glow_paint.get_shader_parameter("rocket_power") > 0.0,
-		"La lueur de la fusée réutilise le shader de projection du décor")
+	_check(glow_paint.shader == preload("res://view/rocket_glow.gdshader") and glow_paint.get_shader_parameter("rocket_power") > 0.0,
+		"La fusée projette une lueur sur les surfaces visibles")
 	_check(is_equal_approx(fx._motor.position.y, MODEL.height + 0.20), "Moteur fixé sur le toit")
 	_check(sound.rocket.playing, "Boucle de fusée")
 	for kind in ["pothole", "cone", "barrier", "oil", "repair", "boost", "spin", "lap"]:
@@ -1522,5 +1485,5 @@ func _test() -> void:
 		node.queue_free()
 	await create_timer(0.35).timeout
 	if not _failed:
-		print("Cycle jour/nuit, orages, ombre de contact, impacts, projections, propulsion et audio vérifiés.")
+		print("Cycle jour/nuit, orages, phares, impacts, projections, propulsion et audio vérifiés.")
 	quit(1 if _failed else 0)

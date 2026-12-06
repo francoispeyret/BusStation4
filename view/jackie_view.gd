@@ -64,7 +64,7 @@ func render_boss(run, boss: Jackie, camera: Camera3D, reduced_motion: bool) -> v
 		model.visible = crash < Jackie.EXPLODE_PROGRESS and boss.exit_progress < 1.0 \
 			and boss.entrance_progress > 0.045
 		if model.visible:
-			model.animate(run.time, run.distance + z, car.controlled, crash >= 0.0, reduced_motion)
+			model.animate(run.time, run.distance + z, car.controlled, reduced_motion)
 		if crash >= 0.0:
 			_render_crash(run, car, camera, crash, reduced_motion)
 		elif entering:

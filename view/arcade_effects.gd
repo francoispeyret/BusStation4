@@ -38,8 +38,7 @@ func _ready() -> void:
 	for attachment in [_motor, _plume, _glow]:
 		_pack.add_child(attachment)
 		attachment.hide()
-	_glow_paint.shader = preload("res://view/scenery_shadow.gdshader")
-	_glow_paint.set_shader_parameter("bend_with_terrain", false)
+	_glow_paint.shader = preload("res://view/rocket_glow.gdshader")
 	_glow_paint.render_priority = 1
 	_glow.material_override = _glow_paint
 	_glow.mesh = BoxMesh.new()

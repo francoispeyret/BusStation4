@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Bus Station 4"
 config/description="Arcade de conduite"
-config/version="0.51.4"
+config/version="0.51.5"
 run/main_scene="res://arcade.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 boot_splash/bg_color=Color(0.0784314, 0.14902, 0.176471, 1)
@@ -131,8 +131,4 @@ landscape_haze={
 landscape_haze_distances={
 "type": "vec2",
 "value": Vector2(80, 120)
-}
-shadow_grain_frame={
-"type": "ivec4",
-"value": Vector4i(1100, 640, 0, 0)
 }
