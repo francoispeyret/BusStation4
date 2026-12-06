@@ -121,7 +121,7 @@ func _advance_combat_phase(run, dt: float) -> void:
 	match combat_phase:
 		CombatPhase.CLOSE:
 			lane = move_toward(lane, coach_lane, CLOSE_LANE_RATE * dt)
-			z = FLIGHT_DISTANCE + 0.56 * sin(age * 0.74)
+			z = _close_flight_z(run) + 0.56 * sin(age * 0.74)
 			height = FLIGHT_HEIGHT + 0.17 * sin(age * 1.36)
 			if run.road_z >= _close_until_z:
 				_retreat_from = Vector3(lane, z, height)
@@ -146,7 +146,7 @@ func _advance_combat_phase(run, dt: float) -> void:
 		CombatPhase.RETURNING:
 			var progress := smoothstep(0.0, RETURN_SECONDS, age)
 			lane = move_toward(lane, coach_lane, CLOSE_LANE_RATE * dt * progress)
-			z = lerpf(_return_from_z, FLIGHT_DISTANCE, progress)
+			z = lerpf(_return_from_z, _close_flight_z(run), progress)
 			height = lerpf(ATTACK_HEIGHT, FLIGHT_HEIGHT, progress)
 			if age >= RETURN_SECONDS:
 				_begin_close_pass(run)
@@ -160,7 +160,15 @@ func _set_combat_phase(next_phase: CombatPhase, now: float) -> void:
 
 func _begin_close_pass(run) -> void:
 	_set_combat_phase(CombatPhase.CLOSE, run.time)
+	z = _close_flight_z(run)
 	_close_until_z = run.road_z + CLOSE_DISTANCE
+
+
+func _close_flight_z(run) -> float:
+	var rear_z: float = run.road_z
+	for player in run.contact_drivers():
+		rear_z = minf(rear_z, player.road_z)
+	return FLIGHT_DISTANCE + (rear_z - run.road_z)
 
 
 func fill_road(run) -> void:

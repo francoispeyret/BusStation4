@@ -23,6 +23,7 @@ func _initialize() -> void:
 		_test_alien_jump(player_index)
 		_test_alien_beam(player_index)
 		_test_snowball(player_index)
+	_test_alien_follow_depth()
 	_test_spider_two_turbos()
 	_test_spider_targeting()
 	if not _failed:
@@ -274,6 +275,36 @@ func _test_alien_jump(player_index: int) -> void:
 	_check(events.count("spring_jump") == 1 and events.count("alien_boss_hit") == 1
 		and boss.health == boss.max_health - 1,
 		"Le saut renforcé du Joueur %d atteint la soucoupe dans son repère de profondeur." % (player_index + 1))
+
+
+func _test_alien_follow_depth() -> void:
+	var coop := _begin_combat(Alien)
+	var driver := coop.camera_run()
+	var partner := coop.players[1]
+	var boss := driver.boss as Alien
+	boss._next_ramp_z = INF
+	boss._next_spring_z = INF
+	for rear_index in 2:
+		var rear := coop.players[rear_index]
+		var front := coop.players[1 - rear_index]
+		var course_z := driver.course_z()
+		_place(rear, course_z, -1.0, 0.0)
+		_place(front, course_z, 1.0, Run.MAX_DEPTH_OFFSET)
+		coop.step(STEP, IDLE)
+		_check(coop.camera_run() == driver and absf(rear.boss_relative_z(boss.z) - Alien.FLIGHT_DISTANCE) <= 0.56,
+			"L’ovni prend le Joueur %d pour repère de profondeur quand il est derrière." % (rear_index + 1))
+	boss._return_from_z = Alien.ATTACK_DISTANCE
+	boss._set_combat_phase(Alien.CombatPhase.RETURNING, driver.time - Alien.RETURN_SECONDS * 0.5)
+	coop.step(STEP, IDLE)
+	var progress := smoothstep(0.0, Alien.RETURN_SECONDS, driver.time - boss._phase_started_at)
+	var return_z := lerpf(partner.boss_relative_z(Alien.ATTACK_DISTANCE), Alien.FLIGHT_DISTANCE, progress)
+	_check(is_equal_approx(partner.boss_relative_z(boss.z), return_z),
+		"L’ovni revient vers la profondeur du bus arrière après l’attaque.")
+	_drive(coop, Alien.RETURN_SECONDS * 0.5)
+	partner.health = 0.0
+	coop.step(STEP, IDLE)
+	_check(boss.combat_phase == Alien.CombatPhase.CLOSE and absf(boss.z - Alien.FLIGHT_DISTANCE) <= 0.56,
+		"L’ovni suit la profondeur du bus encore en jeu quand l’autre est éliminé.")
 
 
 func _test_alien_beam(player_index: int) -> void:
