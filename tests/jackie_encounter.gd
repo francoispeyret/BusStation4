@@ -63,7 +63,10 @@ func _test_solo() -> void:
 	boss._warn_at = INF
 	boss._supply_z = INF
 	if not attack_objects.is_empty():
-		_test_solo_reveal(run, attack_objects[0], events)
+		var ball: Dictionary = attack_objects[0]
+		_check(_gap_before_contact(run, run.road_z + ball.z, ball.lane, "hypnosis") > 24.0,
+			"La première boule est visible avant d’atteindre sa distance de révélation.")
+		_test_solo_reveal(run, ball, events)
 	run.objects.clear()
 	_test_drop_rate(run, boss)
 
@@ -131,9 +134,9 @@ func _test_solo_reveal(run: Run, ball: Dictionary, events: Array[String]) -> voi
 	var gap := _gap_before_contact(run, world_z, ball.lane, "hypnosis")
 	_check(ball.type == "hypnosis" and ball.id == ball_id and ball.jackie_revealed_at >= ball.jackie_dropped_at
 		and absf(run.road_z + ball.z - world_z) < 0.00001
-		and gap >= 11.5 and gap <= 12.0 and events.count("jackie_attack_hypnosis") == 1
+		and gap >= 19.5 and gap <= 20.0 and events.count("jackie_attack_hypnosis") == 1
 		and run.hypnosis_distance_remaining == 0.0,
-		"La boule révèle son objet environ douze mètres avant le premier contact possible.")
+		"La boule révèle son objet environ vingt mètres avant le premier contact possible.")
 
 
 func _test_drop_rate(run: Run, boss: Jackie) -> void:
@@ -226,13 +229,13 @@ func _test_coop_hypnosis_rotation(boss: Jackie, first: Run, second: Run) -> void
 
 func _test_coop_reveal(coop: CoopRun, first: Run, second: Run) -> void:
 	first.speed = 70.0
-	first._add_object(second.lane_x, second.road_z - first.road_z + 16.7, Jackie.DISCO_BALL, {
+	first._add_object(second.lane_x, second.road_z - first.road_z + 24.7, Jackie.DISCO_BALL, {
 		"jackie_car_id": 3, "jackie_payload": Jackie.HOTDOG, "jackie_dropped_at": first.time,
 	})
 	var ball: Dictionary = first.objects.front()
 	coop.step(STEP, IDLE)
 	_check(ball.type == Jackie.DISCO_BALL and second.health == Run.MAX_HEALTH,
-		"La boule est encore neutre quand le bus avancé est à plus de douze mètres du contact.")
+		"La boule est encore neutre quand le bus avancé est à plus de vingt mètres du contact.")
 	for frame in 60:
 		if ball.type != Jackie.DISCO_BALL:
 			break
@@ -241,8 +244,8 @@ func _test_coop_reveal(coop: CoopRun, first: Run, second: Run) -> void:
 	var front_gap := _gap_before_contact(second, world_z, ball.lane, Jackie.HOTDOG)
 	var rear_gap := _gap_before_contact(first, world_z, ball.lane, Jackie.HOTDOG)
 	_check(ball.type == Jackie.HOTDOG and ball.jackie_revealed_at >= ball.jackie_dropped_at
-		and front_gap >= 11.5 and front_gap <= 12.0 and rear_gap > 16.0 and second.health == Run.MAX_HEALTH,
-		"Le hot-dog se révèle douze mètres avant le contact avec le bus de tête en coop.")
+		and front_gap >= 19.5 and front_gap <= 20.0 and rear_gap > 24.0 and second.health == Run.MAX_HEALTH,
+		"Le hot-dog se révèle vingt mètres avant le contact avec le bus de tête en coop.")
 
 
 func _test_first_coop_drop() -> void:
@@ -254,7 +257,7 @@ func _test_first_coop_drop() -> void:
 		coop.step(STEP, IDLE)
 	var drops := first.objects.filter(func(object): return object.has("jackie_car_id"))
 	_check(drops.size() == 1 and drops[0].type == Jackie.DISCO_BALL
-		and _gap_before_contact(second, first.road_z + drops[0].z, drops[0].lane, "hypnosis") > 16.0,
+		and _gap_before_contact(second, first.road_z + drops[0].z, drops[0].lane, "hypnosis") > 24.0,
 		"Le bus avancé au maximum voit la boule disco tomber avant la révélation.")
 
 
