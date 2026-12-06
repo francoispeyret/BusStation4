@@ -226,13 +226,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	fill = fill.lerp(Color("#93abd7"), 0.26 * sunbreak)
 	fill = fill.lerp(Color("#6576a2"), 0.32 * moonbreak)
 	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
-	var ambient_linear := (fill * Color.WHITE.lerp(tint, 0.42)).srgb_to_linear()
-	var luminance := ambient_linear.get_luminance()
-	var subdued_fill := Color(luminance, luminance, luminance).lerp(ambient_linear, 0.20)
-	# Par temps clair, l'ombre reçoit une lumière ambiante plus sombre et plus bleue.
-	var cool_fill := ambient_linear * Color(0.63, 0.77, 1.0)
-	var cool_fill_weight := clear_light * lerpf(1.0, 0.80, night) * (1.0 - flash)
-	environment.ambient_light_color = subdued_fill.lerp(cool_fill, cool_fill_weight).linear_to_srgb()
+	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
 	var fill_reduction := clear_light * lerpf(0.22, 0.12, night)
 	var ambient_energy := 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
 	environment.ambient_light_energy = ambient_energy * lerpf(1.0, 0.58, night_depth * (1.0 - flash))
