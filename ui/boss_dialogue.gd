@@ -10,6 +10,7 @@ const PORTRAITS := {
 	"alien": preload("res://assets/alien-boss-portrait.png"),
 	"mechanical_spider": preload("res://assets/spider-boss-portrait.png"),
 	"snowplow": preload("res://assets/snowplow-boss-portrait.png"),
+	"jackie_tuning": preload("res://assets/jackie-boss-portrait.png"),
 	"surfer": preload("res://assets/surfer-boss-portrait.png"),
 }
 

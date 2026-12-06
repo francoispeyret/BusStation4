@@ -14,11 +14,13 @@ var _driver_index := 0
 
 func start(seed: int, cinematic := false) -> void:
 	_driver_index = 0
-	for index in players.size():
+	var player_count := players.size()
+	for index in player_count:
 		var player := players[index]
 		player._world_driver = null
 		player._teammate = null
 		player.player_index = index
+		player.player_count = player_count
 		player.start(seed, cinematic, -1.0 if index == 0 else 1.0)
 	players[0]._teammate = weakref(players[1])
 	players[1]._teammate = weakref(players[0])

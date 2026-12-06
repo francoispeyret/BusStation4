@@ -4,8 +4,7 @@ const Road := preload("res://arcade/road.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const SnowCourse := preload("res://arcade/bosses/snow_course.gd")
 const BIOME := "snow"
-const SOLO_CORRIDOR_WIDTH := 1.5
-const COOP_CORRIDOR_WIDTH := 2.0
+const CORRIDOR_EXTRA_LANES := 0.5
 const FOLLOW_DISTANCE := 42.0
 const DEPOSIT_OFFSET := 12.0
 const COOP_FIRST_JET_ATTACK_DISTANCE := 48.0
@@ -37,6 +36,7 @@ var _shield_side := 0.0
 var _next_puddle_z := 0.0
 var _puddle_side := 1
 var _next_jet_attack_z := INF
+var _jet_attack_offset := 0.0
 var _next_bank_hit_at: Dictionary[int, float] = {}
 var _projectile_id := 0
 var _ascent_started := false
@@ -63,10 +63,12 @@ func advance_entrance(run, previous: float, elapsed: float) -> void:
 
 
 func begin_combat(run) -> void:
-	var width := COOP_CORRIDOR_WIDTH if run.teammate() != null else SOLO_CORRIDOR_WIDTH
+	var width := float(run.player_count) + CORRIDOR_EXTRA_LANES
+	var road_half_lanes: float = run.road_half_width / Road.LANE_WIDTH
 	var landing_z: float = run.road_z + z - DEPOSIT_OFFSET
-	course = SnowCourse.new(landing_z, width, run.road_half_width / Road.LANE_WIDTH)
-	if run.teammate() != null:
+	course = SnowCourse.new(landing_z, width, road_half_lanes)
+	if run.player_count > 1:
+		_jet_attack_offset = maxf(0.0, road_half_lanes - width * 0.5 - COOP_JET_ATTACK_EDGE_MARGIN)
 		_next_jet_attack_z = landing_z + COOP_FIRST_JET_ATTACK_DISTANCE
 	_next_shield_z = run.road_z + FIRST_SHIELD_DISTANCE
 	_next_puddle_z = run.road_z + FIRST_PUDDLE_DISTANCE
@@ -116,8 +118,7 @@ func _begin_jet_attack(run) -> void:
 	var side := signf(target.lane_x)
 	if side == 0.0:
 		side = -1.0 if target.player_index == 0 else 1.0
-	var center: float = run.road_half_width / Road.LANE_WIDTH - 0.5 * COOP_CORRIDOR_WIDTH - COOP_JET_ATTACK_EDGE_MARGIN
-	course.add_jet_attack(_next_jet_attack_z, -side * center)
+	course.add_jet_attack(_next_jet_attack_z, -side * _jet_attack_offset)
 	_next_jet_attack_z += COOP_JET_ATTACK_SPACING
 
 

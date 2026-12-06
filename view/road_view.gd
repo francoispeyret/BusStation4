@@ -380,7 +380,7 @@ func _update_props(run) -> void:
 	if not displaced.is_empty():
 		objects = objects + displaced
 	for object: Dictionary in objects:
-		if object.get("collected", false) or BossView.is_road_mark(object.type) \
+		if object.get("collected", false) or BossView.renders_road_object(object.type) \
 				or (run.lanes.size() > 3 and object.z > 245.0):
 			continue
 		var id: int = object.id

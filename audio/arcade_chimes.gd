@@ -49,6 +49,20 @@ static func build() -> Dictionary:
 		"snowplow_ascension": _raven_call(),
 		"surfer_dialogue_voice": _surfer_voice(),
 		"surfer_ball_land": _surfer_ball_pop(),
+		"jackie_boss_started": _jackie_engine(false),
+		"jackie_boss_drift": _jackie_skid(false),
+		"jackie_boss_growl": _jackie_growl(),
+		"jackie_dialogue_voice": _render([[238, 198, 0.081, 0.0, 0.24, true],
+			[714, 603, 0.049, 0.003, 0.12, true], [1428, 1188, 0.043, 0.006, 0.06, false]]),
+		"jackie_disco_drop": _render([[1568, 1175, 0.095, 0.0, 0.24, true],
+			[1319, 1760, 0.11, 0.029, 0.16, true], [1976, 2349, 0.10, 0.060, 0.095, false]]),
+		"jackie_attack_hypnosis": _render([[523, 784, 0.23, 0.0, 0.21, true],
+			[1047, 784, 0.28, 0.035, 0.14, true], [1568, 1175, 0.24, 0.08, 0.08, false]]),
+		"jackie_attack_hotdog": _render([[465, 126, 0.14, 0.0, 0.19, true],
+			[155, 65, 0.12, 0.17, 0.12, true]]),
+		"jackie_car_spin": _jackie_skid(true),
+		"jackie_car_explosion": _jackie_explosion(),
+		"jackie_boss_escape": _jackie_engine(true),
 		"alien_dialogue_voice": _render([[219, 175, 0.090, 0.0, 0.21, true],
 			[481, 549, 0.078, 0.0, 0.15, true], [605, 485, 0.059, 0.006, 0.06, false]]),
 		"alien_boss_beam": _render([[844, 1169, 0.36, 0.0, 0.18, false],
@@ -210,6 +224,111 @@ static func _chord(pitches: Array) -> AudioStreamWAV:
 	for i in pitches.size():
 		notes.append([pitches[i], pitches[i], 0.22, i * 0.075, 0.105, false])
 	return _render(notes)
+
+
+static func _jackie_engine(escaping: bool) -> AudioStreamWAV:
+	var duration := 2.45 if escaping else 3.2
+	var samples := PackedFloat32Array()
+	samples.resize(roundi(duration * SAMPLE_RATE))
+	var phase := 0.0
+	var second_phase := 0.0
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		var progress := t / duration
+		var gear := fposmod(t / 0.78, 1.0)
+		var pitch := 75.0 + 92.0 * progress + 72.0 * smoothstep(0.0, 0.96, gear)
+		var gain := smoothstep(0.0, 0.78, progress) * (1.0 - smoothstep(0.92, 1.0, progress))
+		if escaping:
+			pitch *= lerpf(1.0, 0.73, smoothstep(0.28, 1.0, progress))
+			gain = smoothstep(0.0, 0.12, progress) * (1.0 - smoothstep(0.29, 1.0, progress))
+		phase = fposmod(phase + pitch / SAMPLE_RATE, 1.0)
+		second_phase = fposmod(second_phase + pitch * 1.055 / SAMPLE_RATE, 1.0)
+		var cylinders := 0.49 * _pulse(phase, 0.36) + 0.26 * _pulse(second_phase, 0.20)
+		cylinders += 0.09 * _pulse(fposmod(phase * 3.0, 1.0), 0.22)
+		var shift := 0.86 + 0.14 * smoothstep(0.0, 0.17, gear)
+		samples[i] = gain * shift * cylinders
+	return _chip_pcm(samples)
+
+
+static func _jackie_skid(spinning: bool) -> AudioStreamWAV:
+	var duration := 0.55 if spinning else 0.82
+	var samples := PackedFloat32Array()
+	samples.resize(roundi(duration * SAMPLE_RATE))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 33531 if spinning else 8728
+	var phase := 0.0
+	var noise := 0.0
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		if i % 4 == 0:
+			noise = rng.randf_range(-1.0, 1.0)
+		var pitch := lerpf(1560.0, 850.0, t / duration) + 190.0 * sin(TAU * t * (11.0 if spinning else 4.0))
+		phase = fposmod(phase + pitch / SAMPLE_RATE, 1.0)
+		var envelope := smoothstep(0.0, 0.026, t) * (1.0 - smoothstep(0.15, duration, t))
+		samples[i] = envelope * (0.32 * noise + 0.39 * _pulse(phase, 0.19))
+	return _chip_pcm(samples)
+
+
+static func _jackie_growl() -> AudioStreamWAV:
+	const DURATION := 0.57
+	var samples := PackedFloat32Array()
+	samples.resize(roundi(DURATION * SAMPLE_RATE))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 61121
+	var voice_phase := 0.0
+	var noise := 0.0
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		var rasp := sin(TAU * 29.0 * t) + 0.37 * sin(TAU * 51.0 * t)
+		var onset := smoothstep(0.018, 0.23, t)
+		var pitch := lerpf(184.0, 236.0, onset) - 48.0 * smoothstep(0.29, DURATION, t) + 7.0 * rasp
+		voice_phase = fposmod(voice_phase + pitch / SAMPLE_RATE, 2.0)
+		if i % 4 == 0:
+			noise = rng.randf_range(-1.0, 1.0)
+		var glottis := fposmod(voice_phase, 1.0)
+		var ring := pow(1.0 - glottis, 3.0)
+		var vowel := lerpf(2.4, 3.5, onset)
+		var formants := sin(TAU * vowel * glottis) + 0.52 * sin(TAU * 6.1 * glottis)
+		formants += 0.22 * sin(TAU * 11.4 * glottis)
+		var voice := 0.41 * ring * formants + 0.11 * _pulse(voice_phase / 2.0, 0.32)
+		var envelope := smoothstep(0.0, 0.045, t) * (1.0 - smoothstep(0.30, DURATION, t))
+		samples[i] = envelope * (voice * (0.86 + 0.14 * rasp) + noise * lerpf(0.22, 0.08, onset))
+	return _chip_pcm(samples)
+
+
+static func _jackie_explosion() -> AudioStreamWAV:
+	const DURATION := 0.48
+	var samples := PackedFloat32Array()
+	samples.resize(roundi(DURATION * SAMPLE_RATE))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 56631
+	var noise := 0.0
+	for i in samples.size():
+		var t := float(i) / SAMPLE_RATE
+		if i % 6 == 0:
+			noise = rng.randf_range(-1.0, 1.0)
+		var phase := 48.0 * t + 6.2 * (1.0 - exp(-t * 15.0))
+		var body := 0.38 * _pulse(fposmod(phase, 1.0), 0.42) * exp(-t * 9.0)
+		var sparks := 0.49 * noise * exp(-t * 13.0)
+		samples[i] = smoothstep(0.0, 0.003, t) * (1.0 - smoothstep(0.33, DURATION, t)) * (body + sparks)
+	return _chip_pcm(samples)
+
+
+static func _pulse(phase: float, duty: float) -> float:
+	return 1.0 - duty if phase < duty else -duty
+
+
+static func _chip_pcm(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var pcm := PackedByteArray()
+	pcm.resize(samples.size())
+	for i in samples.size():
+		pcm.encode_s8(i, roundi(clampf(samples[i], -1, 1) * 127.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_8_BITS
+	stream.mix_rate = SAMPLE_RATE
+	stream.data = pcm
+	return stream
+
 
 # Le son d’obturateur généré ici est dédié au domaine public sous CC0 1.0.
 # https://creativecommons.org/publicdomain/zero/1.0/

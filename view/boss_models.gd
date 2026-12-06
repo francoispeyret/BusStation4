@@ -39,9 +39,13 @@ static func set_taxi_flash(taxi_node: Node3D, enabled: bool) -> void:
 
 
 static func hotdog() -> Node3D:
+	return _instance(hotdog_mesh())
+
+
+static func hotdog_mesh() -> ArrayMesh:
 	if _hotdog == null:
 		_hotdog = _make_hotdog()
-	return _instance(_hotdog)
+	return _hotdog
 
 
 static func bicycle() -> Node3D:
