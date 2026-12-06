@@ -219,8 +219,11 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
 	var ambient_linear := (fill * Color.WHITE.lerp(tint, 0.42)).srgb_to_linear()
 	var luminance := ambient_linear.get_luminance()
-	# Conserver la luminance de l'ombre et une légère teinte d'ambiance.
-	environment.ambient_light_color = Color(luminance, luminance, luminance).lerp(ambient_linear, 0.20).linear_to_srgb()
+	var subdued_fill := Color(luminance, luminance, luminance).lerp(ambient_linear, 0.20)
+	# Par temps clair, l'ombre reçoit une lumière ambiante plus sombre et plus bleue.
+	var cool_fill := ambient_linear * Color(0.63, 0.77, 1.0)
+	var cool_fill_weight := clear_light * lerpf(1.0, 0.80, night) * (1.0 - flash)
+	environment.ambient_light_color = subdued_fill.lerp(cool_fill, cool_fill_weight).linear_to_srgb()
 	var fill_reduction := clear_light * lerpf(0.18, 0.12, night)
 	environment.ambient_light_energy = 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
@@ -241,7 +244,8 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sun.light_energy = lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm) + 0.29 * flash
 	sun.light_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight + 1.65 * last_sun
 	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
-	sun.shadow_opacity = lerpf(shadow_opacity, 1.0, last_sun)
+	var shadow_depth := clear_light * lerpf(0.40, 0.25, night)
+	sun.shadow_opacity = lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, last_sun)
 	# Évite les stries d’auto-ombrage sur les facettes éclairées en lumière rasante.
 	sun.shadow_normal_bias = lerpf(2.0, 3.2, last_sun)
 	var light_height := lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night)
