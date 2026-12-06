@@ -44,6 +44,7 @@ const ATMOSPHERES: Dictionary[String, Array] = {
 const FULL_NIGHT_START_PHASE := 3.20
 const FULL_NIGHT_END_PHASE := 3.66
 const MOON_SHADOW_FADE_PHASE := 0.12
+const SHADOW_BLUE := Color("#0d214f")
 const KEY_TIMES := [0.0, 1.30, 2.40, 2.82, 3.0, FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, 3.83]
 # Horizon, zénith, lumière ambiante, lumière directe et intensité nocturne.
 const PALETTES := [
@@ -227,6 +228,12 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var subdued_fill := Color(luminance, luminance, luminance).lerp(ambient_linear, 0.20)
 	# Par temps clair, l'ombre reçoit une lumière ambiante plus sombre et plus bleue.
 	var cool_fill := ambient_linear * Color(0.63, 0.77, 1.0)
+	# Rapprocher la teinte du bleu marine à luminance égale, dans la plage sRGB.
+	var navy := SHADOW_BLUE.srgb_to_linear()
+	var navy_fill := Color(navy * (cool_fill.get_luminance() / navy.get_luminance()), 1.0)
+	var blue_headroom := maxf(0.0, 1.0 - cool_fill.b)
+	var navy_weight := minf(0.25, blue_headroom / maxf(0.001, navy_fill.b - cool_fill.b))
+	cool_fill = cool_fill.lerp(navy_fill, navy_weight)
 	var cool_fill_weight := clear_light * lerpf(1.0, 0.80, night) * (1.0 - flash)
 	environment.ambient_light_color = subdued_fill.lerp(cool_fill, cool_fill_weight).linear_to_srgb()
 	var fill_reduction := clear_light * lerpf(0.22, 0.12, night)
