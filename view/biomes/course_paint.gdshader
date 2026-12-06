@@ -88,8 +88,13 @@ void fragment() {
 		paint = mix(paint / 12.92, pow((paint + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), paint));
 	}
 	ROUGHNESS = 1.0;
-	ALBEDO = luminous ? vec3(0.0) : paint * (1.0 - coach_shade(world_position, SCREEN_UV));
-	EMISSION = luminous ? paint : vec3(0.0);
+	// La prairie reçoit une lumière fixe et les terres arides restent dans l’ombre.
+	float permanent_light = UV.y > 12.5 && UV.y < 13.5 ? UV.x : 0.0;
+	float meadow = max(0.0, -permanent_light);
+	float badlands = max(0.0, permanent_light);
+	float sunlight = 1.0 - 0.82 * meadow - 0.94 * badlands;
+	ALBEDO = luminous ? vec3(0.0) : paint * sunlight * (1.0 - coach_shade(world_position, SCREEN_UV));
+	EMISSION = luminous ? paint : paint * (0.82 * meadow + 0.44 * badlands);
 	float beyond = max(0.0, length(VERTEX) - landscape_haze_distances.x);
 	float haze = landscape_haze.a * (1.0 - exp(-beyond / landscape_haze_distances.y));
 	FOG = vec4(landscape_haze.rgb, haze);

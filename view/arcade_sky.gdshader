@@ -19,6 +19,8 @@ uniform bool show_clouds = true;
 uniform float twilight = 0.0;
 uniform vec4 twilight_color : source_color = vec4(1.0, 0.67, 0.45, 1.0);
 uniform float setting_sun : hint_range(0.0, 1.0) = 0.0;
+// Intensité, normale horizontale et décalage du plan qui sépare le ciel en deux.
+uniform vec4 junction_sky = vec4(0.0);
 global uniform vec4 landscape_haze;
 global uniform vec2 landscape_haze_distances;
 
@@ -115,6 +117,51 @@ float stars(vec2 uv) {
 	vec2 center = vec2(hash_cell(cell + 17.0), hash_cell(cell - 9.0)) * 0.7 + 0.15;
 	float radius = length(fract(grid) - center);
 	return smoothstep(0.78, 1.0, brightness) * (1.0 - smoothstep(0.025, 0.080, radius));
+}
+
+vec3 junction_sky_color(vec3 direction, float height, vec2 camera_xz, vec2 coords) {
+	vec2 right = junction_sky.yz;
+	vec2 forward = vec2(right.y, -right.x);
+	float side = dot(direction.xz, right);
+	float camera_side = dot(camera_xz, right) - junction_sky.w;
+	float azimuth = atan(side, dot(direction.xz, forward));
+	float drift = 0.027 * sin(cloud_time * 0.058);
+	float pigment = texture(cloud_noise, coords * vec2(23.0, 43.0)).r - 0.5;
+	float grain = texture(cloud_noise, coords * vec2(213.0, 391.0)).r - 0.5;
+	float front = 0.041 * sin(height * 11.0 - 0.48) + pigment * 0.052;
+	float boundary = side + clamp(camera_side / 165.0, -0.25, 0.25) + front;
+	float storm_edge = smoothstep(-0.09, 0.10, boundary);
+	float elevation = 0.81 * smoothstep(-0.015, 0.30, height) + 0.19 * smoothstep(0.02, 0.76, height);
+	float cloud_fade = smoothstep(CLOUD_HORIZON, 0.042, height);
+	vec2 lightward = vec2(-0.63, 0.78);
+
+	vec3 pearl = mix(vec3(0.70, 0.91, 0.86), vec3(0.24, 0.44, 0.63), night);
+	vec3 turquoise = mix(vec3(0.15, 0.58, 0.81), vec3(0.060, 0.19, 0.33), night);
+	vec3 fair_sky = mix(pearl, turquoise, elevation);
+	fair_sky += vec3(0.40, 0.58, 0.83) * stars(coords) * night * smoothstep(0.07, 0.24, height);
+	vec3 milk_shade = mix(vec3(0.53, 0.70, 0.75), vec3(0.30, 0.45, 0.63), night);
+	vec3 milk_light = mix(vec3(1.0, 0.96, 0.85), vec3(0.81, 0.87, 0.97), night);
+	vec4 puffs = cloud_bank(vec2(around(azimuth + 0.26 - drift) / 0.060, (height - 0.104) / 0.029),
+		lightward, milk_shade, milk_light, pigment) * 0.89;
+	composite(puffs, cloud_bank(vec2(around(azimuth + 0.46 - drift) / 0.102, (height - 0.190) / 0.055),
+		lightward, milk_shade, milk_light, pigment));
+	composite(puffs, cloud_bank(vec2(around(azimuth + 0.74 - drift) / 0.085, (height - 0.127) / 0.040),
+		lightward, milk_shade, milk_light, pigment));
+	fair_sky = fair_sky * (1.0 - puffs.a * cloud_fade) + puffs.rgb * cloud_fade;
+
+	vec3 purple_haze = mix(vec3(0.29, 0.25, 0.35), vec3(0.095, 0.10, 0.17), night);
+	vec3 slate = mix(vec3(0.070, 0.082, 0.15), vec3(0.025, 0.031, 0.066), night);
+	vec3 storm_sky = mix(purple_haze, slate, elevation);
+	vec3 storm_shade = mix(vec3(0.044, 0.042, 0.082), vec3(0.019, 0.022, 0.052), night);
+	vec3 storm_light = mix(vec3(0.27, 0.24, 0.36), vec3(0.13, 0.15, 0.24), night);
+	vec4 clouds = cloud_bank(vec2(around(azimuth - 0.26 + drift) / 0.18, (height - 0.088) / 0.085),
+		lightward, storm_shade, storm_light * 1.18, pigment) * 0.74;
+	composite(clouds, cloud_bank(vec2(around(azimuth - 0.52 + drift) / 0.27, (height - 0.20) / 0.19),
+		lightward, storm_shade, storm_light, pigment));
+	composite(clouds, cloud_bank(vec2(around(azimuth - 0.83 + drift) / 0.34, (height - 0.36) / 0.24),
+		lightward, storm_shade, storm_light * 0.83, pigment));
+	storm_sky = storm_sky * (1.0 - clouds.a * cloud_fade) + clouds.rgb * cloud_fade;
+	return mix(fair_sky, storm_sky, storm_edge) * (1.0 + 0.14 * pigment + 0.20 * grain);
 }
 
 // Les sommets restent fixes pendant toute la décharge.
@@ -232,6 +279,9 @@ void sky() {
 			float ends = smoothstep(-0.015, 0.004, height) * (1.0 - smoothstep(0.17, 0.26, height));
 			paint = mix(paint, vec3(0.9, 0.94, 1.0), storm * bolt * ends * min(1.0, line + halo + branch * 0.65));
 		}
+	}
+	if (!AT_CUBEMAP_PASS && junction_sky.x > 0.0) {
+		paint = mix(paint, junction_sky_color(EYEDIR, elevations.x, POSITION.xz, SKY_COORDS), junction_sky.x);
 	}
 	COLOR = paint;
 	if (!AT_CUBEMAP_PASS) {

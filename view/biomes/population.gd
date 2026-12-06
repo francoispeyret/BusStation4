@@ -326,15 +326,16 @@ func _junction() -> void:
 		var from_marker := z - Road.z_for_lap(lap)
 		var edge := Road.junction_offset(z, lap) + ROAD
 		var side := -1.0 if i % 2 == 0 else 1.0
-		# Dégager l'approche du panneau et les deux promontoires.
+		# Dégager l’approche du panneau.
 		var margin := 5.7
 		if absf(from_marker - (Road.JUNCTION_START - 20.0)) < 9.0:
 			margin = 13.0
-		if absf(from_marker - (Road.JUNCTION_START + 74.0)) < 15.0:
-			margin = 25.0
 		var key := "tree0" if side < 0 else "fir%d" % _rng.variant()
-		_add(key, local, side * (edge + margin + 14.0 * _rng.next()), 4.6 + _rng.next() * 5.2,
-			TAU * _rng.next(), Placement.Support.GROUND, "", 0.0, 0.25)
+		var offset := side * (edge + margin + 14.0 * _rng.next())
+		var size := 4.6 + _rng.next() * 5.2
+		var yaw := TAU * _rng.next()
+		if absf(Terrain.junction_light(offset, z)) < 0.35:
+			_add(key, local, offset, size, yaw, Placement.Support.GROUND, "", 0.0, 0.25)
 		var detail := "meadow_bloom" if side < 0 else "snow_rocks"
 		_add(detail, local, side * (edge + 1.2 + 3.0 * _rng.next()), 0.76 + _rng.next() * 0.45, TAU * _rng.next())
 

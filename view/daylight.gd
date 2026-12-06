@@ -7,6 +7,8 @@ const SunsetRays := preload("res://view/sunset_rays.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
+const JUNCTION_SKY_APPROACH := 110.0
+const JUNCTION_SKY_EXIT := 80.0
 const CLEAR_NIGHT_PHASE := 3.42
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
 const SUN_BASE_HEIGHT := 18.0
@@ -130,6 +132,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sky_paint.set_shader_parameter("snowstorm", snowstorm)
 	sky_paint.set_shader_parameter("cloud_time", cloud_time)
 	sky_paint.set_shader_parameter("show_clouds", not clear_night)
+	_sample_junction_sky(run, 0.0 if showroom or clear_night else 1.0 - maxf(alien_shadow, snowstorm))
 
 	if clear_night:
 		phase = CLEAR_NIGHT_PHASE
@@ -269,6 +272,26 @@ func _set_reflected_sky_parameter(parameter: StringName, value: Variant) -> void
 	sky_paint.set_shader_parameter(parameter, value)
 	if water_paint:
 		water_paint.set_shader_parameter(parameter, value)
+
+func _sample_junction_sky(run: Run, visibility: float) -> void:
+	var profile := Vector4.ZERO
+	if visibility > 0.0:
+		var z := run.road_z
+		var lap := Road.lap_at_z(z)
+		var marker := Road.z_for_lap(lap)
+		if z - marker > Road.JUNCTION_END + JUNCTION_SKY_EXIT:
+			lap += 1
+			marker = Road.z_for_lap(lap)
+		var along := z - marker
+		var strength := smoothstep(-JUNCTION_SKY_APPROACH, Road.JUNCTION_DECISION, along) \
+			* (1.0 - smoothstep(Road.JUNCTION_REJOIN, Road.JUNCTION_END + JUNCTION_SKY_EXIT, along))
+		if strength > 0.0 and run.biome_for_lap(lap) == Road.JUNCTION_BIOME:
+			var anchor_z := marker + Road.JUNCTION_DIVERGED
+			var right := Vector2(1.0, Road.road_slope(anchor_z)).normalized()
+			# La scène recale son origine Z sur le bus. Le plan du ciel reste fixé à la route.
+			var anchor := Vector2(Road.road_x(anchor_z), z - anchor_z)
+			profile = Vector4(strength * visibility, right.x, right.y, right.dot(anchor))
+	sky_paint.set_shader_parameter(&"junction_sky", profile)
 
 func _sample_panoramas(phase: float, visibility: float) -> void:
 	if visibility <= 0.0:

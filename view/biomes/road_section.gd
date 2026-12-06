@@ -39,10 +39,12 @@ var _junction_signs: Array[Node3D] = []
 var _course
 var _index: int
 var _local: int
+var _junction_detail_step: int
 var _surface: SurfaceTool
 var _near: PackedVector3Array
 var _grid: TerrainGrid
 static var _sign_paint: ShaderMaterial
+static var _direction_paint: ShaderMaterial
 
 func build(run, index: int, paint: Material) -> void:
 	begin_build(run, index, paint)
@@ -53,6 +55,7 @@ func begin_build(run, index: int, paint: Material) -> void:
 	_course = run
 	_index = index
 	_local = 0
+	_junction_detail_step = 0
 	_grid = TerrainGrid.new(run, index * CHUNK)
 	_near = _grid.row(index * CHUNK)
 	_surface = SurfaceTool.new()
@@ -95,8 +98,12 @@ func advance_build(rows := 2) -> bool:
 		bus_stop.build(_course, stop_lap, start)
 		add_child(bus_stop)
 		return false
+	while _junction_detail_step < 2:
+		var side := 2 * _junction_detail_step - 1
+		_junction_detail_step += 1
+		if _add_junction_landmarks(start, side):
+			return false
 	if not population:
-		_add_junction_landmarks(start)
 		population = Population.new()
 		add_child(population)
 		population.begin_build(_course, _index, _grid)
@@ -254,6 +261,9 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 		junction_lap = Terrain.lap_at(z)
 		distance = absf(absf(center.x - Road.road_x(z)) - Road.junction_offset(z, junction_lap))
 	if biome not in Terrain.SOFT_SHOULDERS or distance >= _course.drivable_half_width + BAND_WIDTH:
+		if junction_lap > 0:
+			var center_z := _index * CHUNK - (a.z + b.z + c.z) / 3.0
+			_surface.set_uv(Vector2(Terrain.junction_light(center_offset, center_z), 13.0))
 		Oil.add_face(_surface, a, b, c, color)
 		return
 	# UV2 cadre le pinceau. UV mesure le dégradé transversal de la bordure.
@@ -595,29 +605,26 @@ func _sign(lap: int, theme: String, origin: Vector3) -> Node3D:
 	_sign_text(sign, "TOUR %d" % lap, Vector2(0, 4.0), 0.013, 3.3)
 	return sign
 
-func _add_junction_landmarks(start: int) -> void:
+func _add_junction_landmarks(start: int, side: int) -> bool:
 	for lap in range(Terrain.lap_at(start), Terrain.lap_at(start + CHUNK) + 1):
 		if _course.biome_for_lap(lap) != Road.JUNCTION_BIOME:
 			continue
 		var origin := Road.z_for_lap(lap)
 		var approach := origin + Road.JUNCTION_START - 20.0
 		var island := origin + Road.JUNCTION_START + 50.0
-		if approach >= start and approach < start + CHUNK:
-			_add_junction_sign(start, approach, _course.drivable_half_width + 3.65, "Approche")
-		if island >= start and island < start + CHUNK:
+		if side < 0 and approach >= start and approach < start + CHUNK:
+			_add_junction_sign(start, approach, _course.drivable_half_width + 5.7, "Approche")
+		if side < 0 and island >= start and island < start + CHUNK:
 			_add_junction_sign(start, island, 0.0, "Îlot")
-		var overlook := origin + Road.JUNCTION_START + 74.0
+		var overlook := origin + Road.JUNCTION_DIVERGED + (26.0 if side < 0 else 30.0)
 		if overlook < start or overlook >= start + CHUNK:
 			continue
-		var edge: float = Road.junction_offset(overlook, lap) + _course.drivable_half_width
-		for side: int in [-1, 1]:
-			var castle := MeshInstance3D.new()
-			castle.name = "ChâteauClair" if side < 0 else "ChâteauSombre"
-			castle.mesh = JunctionLandmarks.castle(side > 0)
-			var x := TerrainGrid.center_at(overlook) + side * (edge + 12.0)
-			castle.position = Vector3(x, _grid.height(x, overlook, false), start - overlook)
-			castle.extra_cull_margin = 48.0
-			add_child(castle)
+		var edge := Road.junction_offset(overlook, lap) + Road.DRIVABLE_HALF_WIDTH + Road.LANE_WIDTH
+		var x := TerrainGrid.center_at(overlook) + side * (edge + 15.0)
+		var center := Vector3(x, _grid.height(x, overlook, false), start - overlook)
+		add_child(JunctionLandmarks.build(_grid, center, side))
+		return true
+	return false
 
 func _add_junction_sign(start: int, z: float, offset: float, label: String) -> void:
 	var board := Node3D.new()
@@ -625,27 +632,30 @@ func _add_junction_sign(start: int, z: float, offset: float, label: String) -> v
 	var x := TerrainGrid.center_at(z) + offset
 	var foot := _grid.height(x, z, false) - 0.06
 	board.position = Vector3(x, 0.0, start - z)
-	_box(board, Vector3(0, (2.78 + foot) * 0.5, 0), Vector3(0.20, 2.78 - foot, 0.24), "#755341")
+	_box(board, Vector3(0, (4.30 + foot) * 0.5, 0), Vector3(0.31, 4.30 - foot, 0.34), "#755341")
 	for side: int in [-1, 1]:
-		var y := 2.48 if side < 0 else 2.25
-		var color := "#ffe2a0" if side < 0 else "#ffbdab"
-		_box(board, Vector3(side * 1.36, y, 0), Vector3(2.62, 0.78, 0.15), color)
+		var y := 3.86 if side < 0 else 3.49
+		var color := "#ffeaa6" if side < 0 else "#ffd1bd"
+		var panel := _box(board, Vector3(side * 2.12, y, 0), Vector3(4.10, 1.24, 0.20), color)
+		panel.material_override = _direction_material()
 		var arrow := MeshInstance3D.new()
 		arrow.mesh = JunctionLandmarks.arrow_tip(side, Color(color))
-		arrow.material_override = _sign_material()
-		arrow.position = Vector3(side * 2.67, y, 0.075)
+		arrow.material_override = _direction_material()
+		arrow.position = Vector3(side * 4.16, y, 0.10)
+		arrow.scale = Vector3(1.60, 1.59, 1.0)
 		arrow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		board.add_child(arrow)
-		_sign_text(board, "−10 %" if side < 0 else "+10 %", Vector2(side * 1.4, y), 0.0125, 2.24)
+		var lettering := _sign_text(board, "−10 %" if side < 0 else "+10 %", Vector2(side * 2.12, y), 0.020, 3.65)
+		lettering.material_override = _direction_material()
 	add_child(board)
 	_junction_signs.append(board)
 
-func _box(parent: Node, pos: Vector3, size_: Vector3, hex: String) -> void:
+func _box(parent: Node, pos: Vector3, size_: Vector3, hex: String) -> MeshInstance3D:
 	var box := BoxMesh.new()
 	box.size = size_
-	_sign_part(parent, pos, box, Color(hex))
+	return _sign_part(parent, pos, box, Color(hex))
 
-func _sign_text(parent: Node, title: String, center: Vector2, pixels: float, width: float) -> void:
+func _sign_text(parent: Node, title: String, center: Vector2, pixels: float, width: float) -> MeshInstance3D:
 	var label := TextMesh.new()
 	label.depth = 0.0
 	label.curve_step = 2.0
@@ -655,6 +665,7 @@ func _sign_text(parent: Node, title: String, center: Vector2, pixels: float, wid
 	label.pixel_size = minf(pixels, width / label.font.get_string_size(title, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size).x)
 	var lettering := _sign_part(parent, Vector3(center.x, center.y, 0.105), label, Color("#293c42"))
 	lettering.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return lettering
 
 ## Panneau, supports et lettrage emploient le même shader opaque que la route.
 ## Les lettres vectorielles gardent leur contour sans pipeline de texte transparent.
@@ -681,3 +692,9 @@ static func _sign_material() -> ShaderMaterial:
 		# La position du panneau complet suit déjà la courbure dans animate().
 		_sign_paint.set_shader_parameter("curvature", 0.0)
 	return _sign_paint
+
+static func _direction_material() -> ShaderMaterial:
+	if not _direction_paint:
+		_direction_paint = _sign_material().duplicate()
+		_direction_paint.set_shader_parameter("luminous", true)
+	return _direction_paint

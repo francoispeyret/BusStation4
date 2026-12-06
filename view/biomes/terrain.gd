@@ -27,6 +27,8 @@ const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
 const GROUND_BEND_START := 24.0
 const LAND_PIGMENT := 0.6
 const WATER_PIGMENT := 0.25
+const JUNCTION_MEADOW := [Color("#99c76a"), Color("#5d9f72"), Color("#d9de90")]
+const JUNCTION_BADLANDS := [Color("#6b605c"), Color("#4d435c"), Color("#937765")]
 const SHORE_BIOMES := ["mesa", "desert", "beach"]
 const WATER_LEVELS := {"mesa": -0.68, "desert": -0.58, "beach": -1.70, "bridge": -4.4}
 
@@ -111,7 +113,8 @@ static func height(biome: String, x: float, z: float) -> float:
 		Road.JUNCTION_BIOME:
 			var ridge := 3.8 + 1.7 * sin(z * 0.041 + x * 0.072)
 			h = smoothstep(36.0, 62.0, absf(x)) * ridge
-			h += smoothstep(55.0, 89.0, x) * (4.0 + 2.7 * cos(x * 0.12 - z * 0.09))
+			var gullies := 1.0 - absf(cos(x * 0.24 - z * 0.10))
+			h += smoothstep(40.0, 72.0, x) * maxf(0.0, junction_light(x, z)) * (2.0 + gullies * 4.5)
 	return h * clampf((absf(x) - 12) / 4, 0, 1) if h > 0 else h
 
 static func _shore_height(distance: float, water_level: float, relief: float, width: float, drop: float) -> float:
@@ -174,8 +177,17 @@ static func surface(biome: String, x: float, z: float, normal := Vector3.UP, fle
 	glaze *= lerpf(0.38, 1.0, smoothstep(8.5, 23.0, absf(x)))
 	var ground := base.lerp(accent, minf(absf(glaze), 0.92))
 	if biome == Road.JUNCTION_BIOME:
-		ground = ground.lerp(Color("#405b56"), 0.46 * smoothstep(12.0, 46.0, x))
+		var light := junction_light(x, z)
+		var local_palette := JUNCTION_MEADOW if light < 0.0 else JUNCTION_BADLANDS
+		var local_paint: Color = local_palette[0].lerp(local_palette[1 if glaze < 0.0 else 2], minf(absf(glaze) * 1.25, 1.0))
+		ground = ground.lerp(local_paint, absf(light))
 	return Color(ground, LAND_PIGMENT)
+
+## Valeur négative du côté de la prairie éclairée, positive côté terres arides.
+static func junction_light(offset: float, z: float) -> float:
+	var along := z - Road.z_for_lap(lap_at(z))
+	var weight := smoothstep(14.0, 69.0, along) * (1.0 - smoothstep(200.0, 292.0, along))
+	return signf(offset) * smoothstep(14.0, 37.0, absf(offset)) * weight
 
 static func _water(depth: Color, shallows: Color, shallow: float, fleck: float) -> Color:
 	var mix_ := clampf(shallow + (fleck - 0.5) * 0.14, 0.0, 1.0)
