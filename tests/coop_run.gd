@@ -86,9 +86,14 @@ func _check_lighting_handoff() -> void:
 	var second := coop.players[1]
 	first.time = 0.80 * Run.LIGHT_CYCLE_SECONDS - Run.LIGHT_NOON_SECONDS
 	second.time = 17.0
-	var shared_time := first.lighting_time()
-	_check(second.period == "Nuit" and is_equal_approx(second.lighting_time(), shared_time),
+	_check(second.period == "Nuit" and is_equal_approx(second.lighting_time(), first.lighting_time()),
 		"Les deux joueurs partagent le même cycle lumineux même si leurs animations ont des horloges différentes.")
+	var first_time := first.time
+	second.set_lighting_hour(22.5)
+	var shared_time := first.lighting_time()
+	_check(is_equal_approx(first.lighting_hour(), 22.5) and is_equal_approx(second.lighting_hour(), 22.5)
+		and is_equal_approx(first.time, first_time) and is_equal_approx(second.time, 17.0),
+		"Le réglage de l’heure par le second bus décale seulement l’éclairage commun.")
 	first.health = 0.0
 	first.end_run()
 	var step := 1.0 / 60.0
@@ -99,7 +104,7 @@ func _check_lighting_handoff() -> void:
 	coop.start(47, true)
 	for player in coop.players:
 		_check(player.period == "Journée" and is_zero_approx(player.time)
-			and is_equal_approx(player.lighting_phase(), Run.LIGHT_NOON_PHASE),
+			and is_equal_approx(player.lighting_hour(), 12.0),
 			"Une nouvelle course coop commence à midi pour les deux joueurs.")
 
 

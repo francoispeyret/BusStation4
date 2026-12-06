@@ -100,6 +100,8 @@ const LIGHT_PHASES := 4.0
 const LIGHT_PERIOD_STARTS := [0.0, 56.0, 175.0, 210.0]
 const LIGHT_NOON_PHASE := 1.27
 const LIGHT_NOON_SECONDS := LIGHT_CYCLE_SECONDS * LIGHT_NOON_PHASE / LIGHT_PHASES
+const CLEAR_NIGHT_PHASE := 3.42
+const LIGHT_DAY_HOURS := 24.0
 const PUDDLE_FOOTPRINT := [1.12, 0.97]
 const IMPACT_DURATIONS := {
 	"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5,
@@ -259,6 +261,7 @@ var _defeated_boss: BossEncounter
 var _objects: Array[Dictionary] = []
 var _passed_objects: Dictionary[int, bool] = {}
 var _lighting_time_offset := 0.0
+var _debug_lighting_boss: BossEncounter
 var _max_depth_offset := SOLO_DEPTH_OFFSET
 var _world_driver: WeakRef
 var _teammate: WeakRef
@@ -292,6 +295,21 @@ func lighting_time() -> float:
 	if driver != self:
 		return driver.lighting_time()
 	return lighting_time_override if lighting_time_override >= 0.0 else time + _lighting_time_offset
+
+
+func lighting_hour() -> float:
+	var phase := CLEAR_NIGHT_PHASE if is_clear_night() else lighting_phase()
+	return fposmod(12.0 + (phase - LIGHT_NOON_PHASE) * LIGHT_DAY_HOURS / LIGHT_PHASES, LIGHT_DAY_HOURS)
+
+
+func set_lighting_hour(hour: float) -> void:
+	var driver = world_driver()
+	var seconds_from_noon := (clampf(hour, 0.0, LIGHT_DAY_HOURS) - 12.0) * LIGHT_CYCLE_SECONDS / LIGHT_DAY_HOURS
+	var within_cycle := fposmod(LIGHT_NOON_SECONDS + seconds_from_noon, LIGHT_CYCLE_SECONDS)
+	var clock: float = driver.lighting_cycle() * LIGHT_CYCLE_SECONDS + within_cycle
+	driver.lighting_time_override = -1.0
+	driver._lighting_time_offset = clock - driver.time
+	driver._debug_lighting_boss = driver._boss if driver._boss is Spider else null
 
 
 func lighting_phase() -> float:
@@ -342,6 +360,7 @@ func _local_road_items(items: Array[Dictionary]) -> Array[Dictionary]:
 func _take_shared_road(previous) -> void:
 	_coach_contact.reset()
 	_lighting_time_offset = previous.lighting_time() - time
+	_debug_lighting_boss = previous._debug_lighting_boss
 	# Les objets restent dans le même monde lorsque le bus qui fixe son origine change.
 	var delta: float = previous.road_z - road_z
 	if previous._alien_transport != null and not previous.alien_transport_active():
@@ -475,6 +494,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	time = 0.0
 	lighting_time_override = -1.0
 	_lighting_time_offset = lighting_start
+	_debug_lighting_boss = null
 	health = MAX_HEALTH
 	score = 0
 	combo_hundredths = BASE_COMBO_HUNDREDTHS
@@ -1221,8 +1241,11 @@ func _can_start_pending_boss() -> bool:
 
 
 func is_clear_night() -> bool:
+	var encounter := boss
+	if encounter is Spider:
+		return encounter != world_driver()._debug_lighting_boss
 	# L’annonce de la borne précède le démarrage du boss.
-	return boss is Spider or (_can_start_pending_boss() and _pending_bosses.front() == Spider)
+	return _can_start_pending_boss() and _pending_bosses.front() == Spider
 
 
 func boss_for_scenery() -> BossEncounter:

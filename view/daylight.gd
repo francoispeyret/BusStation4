@@ -6,7 +6,6 @@ const SunsetRays := preload("res://view/sunset_rays.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
-const CLEAR_NIGHT_PHASE := 3.42
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
 const SUN_BASE_HEIGHT := 18.0
 const SUN_ARC_HEIGHT := 25.0
@@ -140,7 +139,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sky_paint.set_shader_parameter("show_clouds", not clear_night)
 
 	if clear_night:
-		phase = CLEAR_NIGHT_PHASE
+		phase = Run.CLEAR_NIGHT_PHASE
 	var i := KEY_TIMES.bsearch(phase, false) - 1
 	var j := (i + 1) % PALETTES.size()
 	var a: Array = PALETTES[i]

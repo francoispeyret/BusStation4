@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://ui/boss_hud.gd" id="boss_hud"]
 [ext_resource type="PackedScene" path="res://ui/boss_dialogue.tscn" id="boss_dialogue"]
 [ext_resource type="PackedScene" path="res://ui/update_panel.tscn" id="update_panel"]
+[ext_resource type="PackedScene" path="res://ui/debug_panel.tscn" id="debug_panel"]
 
 [ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
 [ext_resource type="Script" path="res://ui/combo.gd" id="combo"]
@@ -919,3 +920,15 @@ visible = false
 theme_type_variation = &"MenuNav"
 icon = ExtResource("download")
 text = "Enregistrer le rapport"
+
+[node name="DebugPanel" parent="UI/Screen" instance=ExtResource("debug_panel")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -304.0
+offset_top = 92.0
+offset_right = -24.0
+offset_bottom = 156.0
+grow_horizontal = 0

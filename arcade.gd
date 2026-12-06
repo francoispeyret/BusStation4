@@ -101,6 +101,7 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(_coop_pads_changed)
 	run.event_happened.connect(_on_event)
 	run.radar_speeding.connect(_on_radar_speeding)
+	%DebugPanel.hour_changed.connect(_set_debug_hour)
 	%CabinetOptions.setup($Road, storage_dir)
 	%UpdatePanel.initialize(storage_dir)
 	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
@@ -331,6 +332,16 @@ func _input(event: InputEvent) -> void:
 		elif _active_panel == %LevelTestPanel and _handle_level_test_gamepad(event):
 			get_viewport().set_input_as_handled()
 		return
+	if event.is_action_pressed("toggle_debug_panel", false, true):
+		var state := _debug_lighting_run()
+		if state != null:
+			if %DebugPanel.visible:
+				%DebugPanel.hide()
+			else:
+				%DebugPanel.set_hour(state.lighting_hour())
+				%DebugPanel.show()
+			get_viewport().set_input_as_handled()
+		return
 	if _coop_active():
 		if _handle_coop_input(event):
 			get_viewport().set_input_as_handled()
@@ -355,6 +366,20 @@ func _input(event: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+func _debug_lighting_run() -> Run:
+	if _active_panel != null or screen not in [Screen.HOME, Screen.DRIVING, Screen.PAUSED]:
+		return null
+	return _coop.race.camera_run() if _coop_active() else run
+
+func _set_debug_hour(hour: float) -> void:
+	var state := _debug_lighting_run()
+	if state == null:
+		return
+	state.set_lighting_hour(hour)
+	$Road.render_run(state, screen == Screen.HOME)
+	if screen == Screen.DRIVING:
+		_refresh_hud(state, 0.0)
 
 func _handle_boss_dialogue_input(event: InputEvent, state: Run) -> bool:
 	if screen != Screen.DRIVING or state.phase != "boss_dialogue":
@@ -422,6 +447,12 @@ func _physics_process(delta: float) -> void:
 		_results()
 
 func _process(delta: float) -> void:
+	if %DebugPanel.visible:
+		var state := _debug_lighting_run()
+		if state == null:
+			%DebugPanel.hide()
+		else:
+			%DebugPanel.set_hour(state.lighting_hour())
 	if screen != Screen.BENCHMARK:
 		return
 	benchmark.frame(Time.get_ticks_usec())

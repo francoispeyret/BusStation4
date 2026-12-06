@@ -1,0 +1,43 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/debug_panel.gd" id="panel"]
+[ext_resource type="Theme" path="res://ui/arcade_theme.tres" id="arcade"]
+[ext_resource type="Theme" path="res://ui/menu_theme.tres" id="slider"]
+
+[node name="DebugPanel" type="PanelContainer"]
+mouse_filter = 0
+theme = ExtResource("arcade")
+theme_type_variation = &"RunPanel"
+script = ExtResource("panel")
+
+[node name="Layout" type="VBoxContainer" parent="."]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Header" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="Caption" type="Label" parent="Layout/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"StatCaption"
+text = "HEURE DU JEU"
+
+[node name="HourReadout" type="Label" parent="Layout/Header"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"LapNumber"
+text = "12:00"
+
+[node name="HourSlider" type="HSlider" parent="Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(192, 28)
+layout_mode = 2
+focus_mode = 0
+theme = ExtResource("slider")
+accessibility_name = "Heure du jeu"
+max_value = 24.0
+step = 0.1
+value = 12.0

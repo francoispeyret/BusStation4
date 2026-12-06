@@ -96,6 +96,12 @@ toggle_pause={
 ]
 }
 
+toggle_debug_panel={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"shift_pressed":true,"keycode":79)
+]
+}
+
 [rendering]
 
 lights_and_shadows/directional_shadow/size=2048
