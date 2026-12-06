@@ -44,7 +44,7 @@ const FULL_NIGHT_START_PHASE := 3.20
 const FULL_NIGHT_END_PHASE := 3.66
 const MOON_SHADOW_FADE_PHASE := 0.12
 const KEY_TIMES := [0.0, 1.30, 2.40, 2.82, 3.0, FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, 3.83]
-# Horizon, zénith, lumière ambiante, lumière directe et intensité nocturne.
+# Horizon, zénith, teinte du voile, lumière directe et intensité nocturne.
 const PALETTES := [
 	[Color("#f5b38a"), Color("#2c8ca4"), Color("#b6b8dc"), Color("#ffd29c"), 0.0],
 	[Color("#ade2d6"), Color("#148cae"), Color("#c3d5ed"), Color("#fff2d6"), 0.0],
@@ -92,8 +92,9 @@ func _ready() -> void:
 	sky_paint.set_shader_parameter(&"panorama_alien", ALIEN_PANORAMA)
 	environment.sky.sky_material = sky_paint
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	environment.ambient_light_color = Color("#0D214F")
 	environment.ambient_light_energy = 0.68
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	environment.fog_enabled = true
 	# Le ciel applique le voile de distance en fonction de l’élévation du regard.
 	environment.fog_sky_affect = 0.0
@@ -215,21 +216,13 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sky_paint.set_shader_parameter("cloud_light", local_cloud_light)
 	sky_paint.set_shader_parameter("cloud_cover", cloud_cover)
 	_set_reflected_sky_parameter(&"alien_shadow", alien_shadow)
-	var ambient: Color = a[2].lerp(b[2], t).lerp(Color("#99a2bc"), alien_shadow)
+	var fog_tint: Color = a[2].lerp(b[2], t).lerp(Color("#99a2bc"), alien_shadow)
 	var direct: Color = a[3].lerp(b[3], t).lerp(Color("#a0aff0"), alien_shadow)
 	var overcast := Color("#8396a8").lerp(Color("#485873"), night)
 	var atmosphere: Color = previous[Atmosphere.TINT].lerp(following[Atmosphere.TINT], transition)
 	var tint := Color(atmosphere, 1.0)
 	var snow_cloud := Color("#a5bacd").lerp(Color("#7286a4"), night)
-	var fill := ambient.lerp(overcast, 0.73 * storm).lerp(Color("#d8e5ff"), 0.30 * flash)
-	fill = fill.lerp(Color("#93abd7"), 0.26 * sunbreak)
-	fill = fill.lerp(Color("#6576a2"), 0.32 * moonbreak)
-	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
-	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
-	var fill_reduction := clear_light * lerpf(0.22, 0.12, night)
-	var ambient_energy := 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
-	environment.ambient_light_energy = ambient_energy * lerpf(1.0, 0.58, night_depth * (1.0 - flash))
-	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
+	var air := horizon.lerp(fog_tint, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
 	air = air.lerp(twilight_color, 0.16 * twilight)
 	var fog_light := (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
 	# Le voile du paysage et le brouillard natif partagent la même couleur linéaire.

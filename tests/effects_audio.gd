@@ -27,10 +27,16 @@ func _check(value: bool, label: String) -> void:
 		push_error(label)
 		_failed = true
 
+func _check_fixed_ambient(environment: Environment, context: String) -> void:
+	_check(environment.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR
+		and environment.ambient_light_color.is_equal_approx(Color("#0D214F"))
+		and is_equal_approx(environment.ambient_light_energy, 0.68),
+		"La lumière ambiante garde sa couleur et son énergie " + context)
+
 func _test_daylight(stage: Stage, run: Run) -> void:
 	var daylight := stage.daylight
 	var environment := daylight.environment
-	var ambient_colors: Array[Color] = []
+	_check_fixed_ambient(environment, "dès son initialisation")
 	var fog_colors: Array[Color] = []
 	run.lap_progress = 0.5
 	run.time = 60.0
@@ -38,10 +44,9 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		run.set_route([biome])
 		daylight.sample(run)
 		_check(daylight.sky_paint.get_shader_parameter("cloud_time") == run.lighting_time(), "Même position des nuages en " + biome)
-		_check(environment.ambient_light_color not in ambient_colors, "Teinte d’ambiance propre au biome " + biome)
+		_check_fixed_ambient(environment, "dans le biome " + biome)
 		_check(environment.fog_light_color not in fog_colors, "Teinte du voile propre au biome " + biome)
 		_check(environment.fog_density > 0.0 and environment.fog_density <= 0.140001, "Voile lointain léger en " + biome)
-		ambient_colors.append(environment.ambient_light_color)
 		fog_colors.append(environment.fog_light_color)
 	_check(daylight.cloud_shadows.visible, "Les ombres des nuages se projettent par beau temps")
 	_check(daylight.sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -79,7 +84,6 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		var direction := daylight.sun.basis.z
 		var sun_energy := daylight.sun.light_energy
 		var night := daylight.night
-		var ambient := environment.ambient_light_color
 		var fog_color := environment.fog_light_color
 		var density := environment.fog_density
 		var cloud_time: float = daylight.sky_paint.get_shader_parameter("cloud_time")
@@ -93,8 +97,8 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 			"Le ciel, la lumière et les phares se raccordent entre les tours %d et %d" % [lap, lap + 1])
 		_check(daylight.sky_paint.get_shader_parameter("cloud_time") == cloud_time,
 			"Le vent continue à la borne du tour %d" % run.lap)
-		_check(ambient.is_equal_approx(environment.ambient_light_color) and fog_color.is_equal_approx(environment.fog_light_color)
-			and is_equal_approx(density, environment.fog_density), "Le voile et l’ambiance se raccordent à la borne du tour %d" % run.lap)
+		_check(fog_color.is_equal_approx(environment.fog_light_color) and is_equal_approx(density, environment.fog_density),
+			"Le voile se raccorde à la borne du tour %d" % run.lap)
 
 func _test_light_clock(stage: Stage) -> void:
 	var run := Run.new(false, false)
@@ -195,23 +199,24 @@ func _test_twilight_light(stage: Stage) -> void:
 			"Le halo accompagne le soleil bas à %.0f s" % time)
 		_check(light.global_basis.z.y > 0.0 and light.global_basis.z.y < 0.22
 			and light.light_energy > 1.25 and light.shadow_opacity > 0.6
-			and light.light_color.r > light.light_color.b + 0.18
-			and daylight.environment.ambient_light_energy < 0.5,
+			and light.light_color.r > light.light_color.b + 0.18,
 			"La lumière rasante et chaude éclaire le relief à %.0f s" % time)
+		_check_fixed_ambient(daylight.environment, "au soleil rasant à %.0f s" % time)
 
 	run.time = Run.LIGHT_NOON_SECONDS
 	daylight.sample(run)
 	_check(is_zero_approx(daylight.sky_paint.get_shader_parameter(&"twilight"))
 		and light.global_basis.z.is_equal_approx(Vector3.UP)
-		and light.light_energy > 1.0 and light.shadow_opacity > 0.65
-		and daylight.environment.ambient_light_energy < 0.5,
+		and light.light_energy > 1.0 and light.shadow_opacity > 0.65,
 		"Le plein jour renforce le contraste entre la lumière et l’ombre")
+	_check_fixed_ambient(daylight.environment, "à midi")
 	run.time = 0.85 * Run.LIGHT_CYCLE_SECONDS
 	daylight.sample(run)
 	var moon_direction: Vector3 = daylight.sky_paint.get_shader_parameter(&"moon_direction")
 	_check(is_zero_approx(daylight.sky_paint.get_shader_parameter(&"twilight"))
 		and moon_direction.dot(light.global_basis.z) > 0.99,
 		"Le clair de lune directionnel prend le relais au cœur de la nuit")
+	_check_fixed_ambient(daylight.environment, "au cœur de la nuit")
 
 func _test_sunset_glare(stage: Stage) -> void:
 	var run := Run.new(false, false)
@@ -233,8 +238,7 @@ func _test_sunset_glare(stage: Stage) -> void:
 		and is_equal_approx(paint.get_shader_parameter(&"strength"), 1.0),
 		"Les rayons sont centrés sur le disque solaire à la fin du coucher")
 	_check(is_equal_approx(daylight.sun.shadow_opacity, 1.0) and daylight.sun.light_energy > 2.7
-		and is_equal_approx(daylight.sun.global_basis.z.y, sin(deg_to_rad(6.0)))
-		and daylight.environment.ambient_light_energy < 0.36,
+		and is_equal_approx(daylight.sun.global_basis.z.y, sin(deg_to_rad(6.0))),
 		"Le soleil bas projette des ombres longues et denses sur la route")
 
 	run.time = 210.0
