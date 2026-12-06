@@ -106,10 +106,14 @@ func _check_cloud_overlap() -> void:
 	var light_pixel := Vector2i(camera.unproject_position(Vector3(3.0, 0.0, 2.0)).round())
 	var shadow_pixel := Vector2i(camera.unproject_position(Vector3(-5.3, 0.0, 2.0)).round())
 	var values: Array[Vector2] = []
-	for strength: float in [0.0, 0.5, 1.0]:
+	for strength: float in [0.0, 0.23, 0.5, 0.77, 1.0]:
 		clouds.set_strength(strength, direction)
 		var image := await _capture(viewport)
-		values.append(Vector2(_average_luminance(image, light_pixel), _average_luminance(image, shadow_pixel)))
+		if strength > 0.0 and strength < 1.0:
+			_check(_luminance_spread(image, light_pixel) < 0.02,
+				"La couverture uniforme de %.0f %% ne doit pas produire de blocs de lumière." % (100.0 * strength))
+		if strength in [0.0, 0.5, 1.0]:
+			values.append(Vector2(_average_luminance(image, light_pixel), _average_luminance(image, shadow_pixel)))
 	_check(values[0].x > values[1].x + 0.03 and values[1].x > values[2].x + 0.03,
 		"La couverture des nuages atténue progressivement la lumière.")
 	_check(absf(values[0].y - values[1].y) < 0.025 and absf(values[0].y - values[2].y) < 0.025,
@@ -200,6 +204,17 @@ func _check_coach_panel(camera: Camera3D, coach: Node3D, shaded: Image, referenc
 	var ground_shadow := _average_luminance(reference, ground_pixel) - _average_luminance(shaded, ground_pixel)
 	_check(ground_shadow > 0.045, "L’Alpin projette toujours une ombre visible sur la route.")
 	print("L’Alpin de près, contraste au sol %.3f." % ground_shadow)
+
+
+func _luminance_spread(image: Image, center: Vector2i) -> float:
+	var darkest := 1.0
+	var lightest := 0.0
+	for y in range(-20, 21):
+		for x in range(-20, 21):
+			var luma := image.get_pixelv(center + Vector2i(x, y)).get_luminance()
+			darkest = minf(darkest, luma)
+			lightest = maxf(lightest, luma)
+	return lightest - darkest
 
 
 func _average_luminance(image: Image, center: Vector2i) -> float:

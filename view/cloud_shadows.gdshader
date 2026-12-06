@@ -16,14 +16,12 @@ void fragment() {
 	float rise = CLOUD_LIGHT_HEIGHT - world_position.y;
 	vec2 cloud_xz = world_position.xz + light_slope * rise;
 	float coverage = cloud_coverage(cloud_xz) * shadow_strength;
-	// Chacun des 13 texels du filtre Compatibility reçoit un niveau différent.
+	// Les 13 lectures couvrent tous les niveaux. Répartir aussi les cinq premières
+	// pour éviter que le filtre tranche trop tôt sous une couverture partielle.
 	uvec2 texel = uvec2(FRAGCOORD.xy);
-	uint level = (texel.x + 5u * texel.y) % 13u;
-	// Décaler les seuils dans chaque niveau pour fondre la couverture sans bandes.
-	uint hash = texel.x * 374761393u + texel.y * 668265263u;
-	hash = (hash ^ (hash >> 13u)) * 1274126177u;
-	float offset = float(hash & 255u) / 256.0;
-	float threshold = (float(level) + offset) / 13.0;
+	uint level = (2u * texel.x + 3u * texel.y) % 13u;
+	// Un seuil commun à chaque niveau garde une couverture uniforme après filtrage.
+	float threshold = (float(level) + 0.5) / 13.0;
 	if (coverage <= threshold) {
 		discard;
 	}
