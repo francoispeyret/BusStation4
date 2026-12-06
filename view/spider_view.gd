@@ -23,7 +23,6 @@ var _impact: MeshInstance3D
 var _charge_orb: MeshInstance3D
 var _warning: MeshInstance3D
 var _shockwave: MeshInstance3D
-var _shadow: MeshInstance3D
 var _blast_light := OmniLight3D.new()
 var _eyes: Array[SpotLight3D] = []
 var _shafts: Array[MeshInstance3D] = []
@@ -70,7 +69,6 @@ func _ready() -> void:
 	_charge_orb = _mesh("Charge du canon", _plume, _glow_paint)
 	_warning = _mesh("Zone à évacuer", _plane, _ground(2.0))
 	_shockwave = _mesh("Onde de choc", _plane, _ground(4.0))
-	_shadow = _mesh("Ombre de l’araignée", _plane, _ground(0.0))
 	_blast_light.name = "Lumière de l’explosion"
 	_blast_light.light_color = Color("#ff9c52")
 	_blast_light.omni_attenuation = 1.55
@@ -93,7 +91,7 @@ func _ready() -> void:
 	haze.set_shader_parameter("tint", Color(0.032, 0.025, 0.027, 0.93))
 	haze.set_shader_parameter("size_scale", 3.6)
 	_smoke = _batch("Fumée noire", QuadMesh.new(), haze, PUFF_CAPACITY, true)
-	_scorches = _batch("Traces brûlées", _plane, _ground(0.0, true), SCORCH_CAPACITY, true)
+	_scorches = _batch("Traces brûlées", _plane, _ground(1.0, true), SCORCH_CAPACITY, true)
 	var flame := ShaderMaterial.new()
 	flame.shader = LIGHT_SHADER
 	flame.set_shader_parameter("fire", true)
@@ -144,8 +142,6 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 		elif boss.sweeping or boss.sweep_warning > 0.0:
 			aim_point = beam_target
 		_model.aim_cannon(aim_point)
-	_shadow.visible = _model.visible
-	_shadow.transform = _stretched(pose.translated_local(Vector3(0.0, 0.046, 0.0)), Spider.BOSS_WIDTH * 0.75, 12.0)
 	_render_eyes(run, boss, camera, charge_pose, charging, glow, reduced_motion)
 	_render_weapons(run, boss, camera, beam_target, charge_pose, charging, heat, recoil, reduced_motion)
 	_render_scorches(run, boss.scorches, camera)

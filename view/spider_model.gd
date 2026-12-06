@@ -135,7 +135,7 @@ func _build_body() -> void:
 		metal.gear(center + Vector3.BACK * 0.12, Vector3.BACK, radius * 1.11, 0.13, 10, RUST)
 		glass.shell(center + Vector3.BACK * 0.20, Vector3(1.88, 1.88, 0.63) * radius, Color.WHITE)
 	metal.attach(_body, "Charpente").scale = BODY_SCALE
-	glass.attach(_body, "Quatre lentilles").scale = BODY_SCALE
+	glass.attach(_body, "Quatre lentilles", false).scale = BODY_SCALE
 
 
 func _build_tail() -> void:
@@ -199,7 +199,7 @@ func _build_cannon() -> void:
 	metal.rim(Vector3(0, 0, -4.56), 0.76, 0.46, 0.12, STEEL)
 	energy.rod(Vector3(0, 0, -4.50), Vector3(0, 0, -4.523), 0.39, Color.WHITE)
 	metal.attach(_barrel, "Canon du dard")
-	energy.attach(_barrel, "Bobines laser")
+	energy.attach(_barrel, "Bobines laser", false)
 
 
 func _build_leg(side: float, index: int) -> void:
@@ -354,7 +354,7 @@ class Metal:
 		for i in index:
 			_indices.append(first + i)
 
-	func attach(parent: Node3D, label: String) -> MeshInstance3D:
+	func attach(parent: Node3D, label: String, casts_shadow := true) -> MeshInstance3D:
 		var data := []
 		data.resize(Mesh.ARRAY_MAX)
 		data[Mesh.ARRAY_VERTEX] = _verts
@@ -367,6 +367,7 @@ class Metal:
 		part.name = label
 		part.mesh = mesh
 		part.material_override = _paint
-		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not casts_shadow:
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(part)
 		return part

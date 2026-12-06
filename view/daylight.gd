@@ -103,6 +103,10 @@ func _ready() -> void:
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	environment.fog_depth_curve = 0.34
 	sun.directional_shadow_max_distance = 115
+	# Une carte continue garde les longues ombres liées au sol sur toute la chaussée.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	# Inclure la couche nuageuse située au-dessus du volume cadré.
+	sun.directional_shadow_pancake_size = 100.0
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.32
 	sun.light_specular = 0.0
@@ -270,7 +274,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sun.global_basis = Basis(right, direction.cross(right), direction)
 	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(cloud_direction.x, cloud_direction.y, cloud_direction.z, cloud_light))
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
-	cloud_shadows.set_strength(cloud_light * _cloud_shadow_fade(phase))
+	cloud_shadows.set_strength(cloud_light * _cloud_shadow_fade(phase), direction)
 
 static func _cloud_shadow_fade(phase: float) -> float:
 	var seconds := phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES

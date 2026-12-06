@@ -32,10 +32,7 @@ void fragment() {
 	float strength = pattern.a;
 	vec3 paint = vec3(0.0);
 	float opacity = 0.0;
-	if (mode < 0.5) {
-		// Shadow of the steel chassis.
-		opacity = (1.0 - smoothstep(0.47, 0.98, radius)) * 0.52;
-	} else if (mode < 1.5) {
+	if (mode < 1.5) {
 		// Soot and cooling fragments in the grooves in the asphalt.
 		float rough = noise_2d(p * 6.2 + seed * 9.0);
 		float grain = noise_2d(p * 37.0 + seed * 11.0);
