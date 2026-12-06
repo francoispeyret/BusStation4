@@ -25,6 +25,7 @@ const SKY_PANORAMAS := [
 	[preload("res://assets/skies/voile-opalin.png"), preload("res://assets/skies/tempete-polaire.png")],
 ]
 const SKY_SAMPLERS := [&"panorama", &"panorama_next", &"panorama_rain", &"panorama_snow"]
+const ALIEN_PANORAMA := preload("res://assets/skies/orage-ardoise.png")
 
 # L'alpha de la teinte indique l'opacité maximale du voile lointain.
 enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER, SUN_GAIN }
@@ -57,7 +58,11 @@ const PALETTES := [
 ]
 var sun := DirectionalLight3D.new()
 var sky_paint := ShaderMaterial.new()
-var water_paint: ShaderMaterial
+var water_paint: ShaderMaterial:
+	set(value):
+		water_paint = value
+		if water_paint:
+			water_paint.set_shader_parameter(&"panorama_alien", ALIEN_PANORAMA)
 var cloud_shadows := CloudShadows.new()
 var sunset_rays := SunsetRays.new()
 var night := 0.0
@@ -85,6 +90,7 @@ func _ready() -> void:
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_32
 	sky_paint.shader = preload("res://view/arcade_sky.gdshader")
 	sky_paint.set_shader_parameter("cloud_noise", preload("res://view/cloud_noise.tres"))
+	sky_paint.set_shader_parameter(&"panorama_alien", ALIEN_PANORAMA)
 	environment.sky.sky_material = sky_paint
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
@@ -200,7 +206,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sky_paint.set_shader_parameter("cloud_shadow", local_cloud_shadow)
 	sky_paint.set_shader_parameter("cloud_light", local_cloud_light)
 	sky_paint.set_shader_parameter("cloud_cover", cloud_cover)
-	sky_paint.set_shader_parameter("alien_shadow", alien_shadow)
+	_set_reflected_sky_parameter(&"alien_shadow", alien_shadow)
 	var ambient: Color = a[2].lerp(b[2], t).lerp(Color("#99a2bc"), alien_shadow)
 	var direct: Color = a[3].lerp(b[3], t).lerp(Color("#a0aff0"), alien_shadow)
 	var overcast := Color("#8396a8").lerp(Color("#485873"), night)

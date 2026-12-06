@@ -33,8 +33,7 @@ func step(dt: float, inputs: Array[Vector4]) -> void:
 	if partner.health > 0.0 and not partner.finished and (
 		driver.health <= 0.0 or driver.finished
 		or (driver.phase == "driving" and not driver.alien_transport_active()
-			and (partner.alien_transport_active()
-				or (partner._stop_sign_remaining > 0.0 and driver._stop_sign_remaining <= 0.0)))
+			and partner._stop_sign_remaining > 0.0 and driver._stop_sign_remaining <= 0.0)
 	):
 		partner._take_shared_road(driver)
 		_driver_index = 1 - _driver_index
@@ -90,7 +89,8 @@ func _follow_shared_motion(driver: Run, partner: Run, remainder: float,
 		partner.step(dt, 0.0, false)
 	elif remainder > 0.00001:
 		partner._advance_clock(remainder)
-		partner._advance_jump(remainder)
+		if not partner.alien_transport_active():
+			partner._advance_jump(remainder)
 		partner.intro_progress = driver.intro_progress
 		partner.world_heading = atan(Run.road_slope(driver.road_z))
 		partner.heading = 0.0
@@ -152,6 +152,9 @@ func release_controls() -> void:
 
 
 func end_run() -> void:
+	var partner := players[1 - _driver_index]
+	if partner.alien_transport_active():
+		partner._reset_jump()
 	for player in players:
 		player.end_run()
 

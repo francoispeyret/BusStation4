@@ -46,8 +46,11 @@ func _ready() -> void:
 
 
 func show_beam(outlet: Vector3, ground: Transform3D, strength: float, time: float, tractor: bool,
-		lifting: bool, reduced_motion: bool) -> void:
-	var span := outlet - ground.origin
+		lifting: bool, reduced_motion: bool, target_height := 0.0) -> void:
+	var target := ground.origin
+	if target_height > 0.0:
+		target.y += clampf(target_height, 0.0, maxf(0.0, outlet.y - target.y - 0.65))
+	var span := outlet - target
 	visible = strength > 0.0 and span.y > 0.6
 	if not visible:
 		return
@@ -56,7 +59,7 @@ func show_beam(outlet: Vector3, ground: Transform3D, strength: float, time: floa
 	var flow := time * (-1.18 if lifting else 1.18)
 	if reduced_motion:
 		flow = 0.0
-	_column.position = ground.origin
+	_column.position = target
 	_column_paint.set_shader_parameter("span", span)
 	_column_paint.set_shader_parameter("radius", radius)
 	_column_paint.set_shader_parameter("tint", tint)

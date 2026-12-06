@@ -17,6 +17,7 @@ var finished := false
 var _elapsed := 0.0
 var _start_speed := 0.0
 var _start_lane := 0.0
+var _flight_lane := 0.0
 var _target_z := 0.0
 var _landing_z := 0.0
 var _flight_from := 0.0
@@ -26,15 +27,20 @@ var _brake_at := 0.0
 var _flight_seconds := 0.0
 
 
-func begin(run) -> void:
+func begin(run, shared: bool) -> void:
 	_start_speed = run.speed
 	_start_lane = run.lane_x
+	_flight_lane = _start_lane if shared else 0.0
 	_target_z = run._road_z_at_course(Road.z_for_lap(run.lap + 1))
 	pose = {"phase": "approach", "lane": _start_lane, "z": 25.0, "height": 28.0, "beam": 0.0}
 
 
 func controls_bus() -> bool:
 	return pose.phase != "depart"
+
+
+func rebase_departure(offset: float) -> void:
+	_landing_z += offset
 
 
 func advance(run, dt: float) -> void:
@@ -55,7 +61,7 @@ func advance(run, dt: float) -> void:
 		"lift":
 			var progress := smoothstep(0.0, LIFT_SECONDS, _elapsed)
 			run.jump_height = CARRIED_HEIGHT * progress
-			run.lane_x = _start_lane * (1.0 - progress)
+			run.lane_x = lerpf(_start_lane, _flight_lane, progress)
 			pose.lane = run.lane_x
 			pose.beam = smoothstep(0.0, 0.18, _elapsed) * (1.0 - smoothstep(0.67, LIFT_SECONDS, _elapsed))
 			if _elapsed >= LIFT_SECONDS:
@@ -71,7 +77,6 @@ func advance(run, dt: float) -> void:
 				_landing_z = run.road_z
 				pose.beam = 0.0
 				run.speed = run.target_speed
-				run.world_driver()._traffic.clear_landing_zone(run.boss_relative_z(0.0))
 		"depart":
 			var progress := smoothstep(0.0, DEPART_SECONDS, _elapsed)
 			pose.z = _landing_z + 55.0 * progress - run.road_z
@@ -101,7 +106,7 @@ func _begin_flight(run) -> void:
 
 func _advance_flight(run) -> void:
 	if _elapsed >= _flight_seconds:
-		_place_bus(run, _target_z, 0.0)
+		_place_bus(run, _target_z, _flight_lane)
 		_phase("drop")
 		run.speed = 0.0
 		run._event("alien_bonus_drop")
@@ -119,7 +124,7 @@ func _advance_flight(run) -> void:
 		var seconds_left := _flight_seconds - _elapsed
 		speed_mps = BRAKING * seconds_left
 		travelled = _flight_length - 0.5 * speed_mps * seconds_left
-	_place_bus(run, Road.z_at_distance(_flight_from + travelled), 0.0)
+	_place_bus(run, Road.z_at_distance(_flight_from + travelled), _flight_lane)
 	run.speed = speed_mps * 3.6
 
 

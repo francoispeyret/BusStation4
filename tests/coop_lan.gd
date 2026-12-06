@@ -2,6 +2,7 @@ extends SceneTree
 
 const Lan := preload("res://arcade/coop_lan.gd")
 const Session := preload("res://arcade/coop_session.gd")
+const Run := preload("res://arcade/run.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const SpiderView := preload("res://view/spider_view.gd")
 const STEP := 1.0 / 60.0
@@ -68,7 +69,7 @@ func _test() -> void:
 	host.close()
 	guest.close()
 	if await _test_session():
-		print("Coop LAN : connexion, conduite, flocon, décharge de l’Araignée, pause, rejeu et reconnexion vérifiés.")
+		print("Coop LAN : connexion, conduite, flocon, transport OVNI, décharge de l’Araignée, pause, rejeu et reconnexion vérifiés.")
 		quit()
 
 
@@ -178,6 +179,8 @@ func _test_session() -> bool:
 			and sweep == guest.race.players[1].snowplow and host.race.players[0].snowplow.is_empty(),
 			"le flocon de l’invité dégage les mêmes objets dans les deux simulations"):
 		return false
+	if not await _test_alien_ride(host, guest, neutral):
+		return false
 	if not await _test_spider_discharge(host, guest, neutral):
 		return false
 	host.request_action("end")
@@ -202,6 +205,81 @@ func _test_session() -> bool:
 	host.close()
 	host.queue_free()
 	guest.queue_free()
+	return true
+
+
+func _test_alien_ride(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
+	var marker := Run.Road.z_for_lap(2)
+	var pickups: Array[Array] = [[], []]
+	for peer_index in 2:
+		var peer := host if peer_index == 0 else guest
+		var driver := peer.race.camera_run()
+		var events := pickups[peer_index]
+		for index in 2:
+			var player := peer.race.players[index]
+			player.depth_offset = 7.0 * index
+			player.road_z = player._road_z_at_course(marker - 185.0)
+			player.lane_x = -1.0 if index == 0 else 1.0
+			player.world_heading = atan(Run.road_slope(player.road_z))
+			player.snowplow.clear()
+			player._update_wheel_contact()
+			player.event_happened.connect(func(kind: String, _points: int):
+				if kind == "alien":
+					events.append(index))
+		driver._objects.clear()
+		driver.traffic.clear()
+		driver._traffic._next_spawn = INF
+		driver._next_wave = marker + 240.0
+		var collector := peer.race.players[1]
+		if not _check(driver._add_object(collector.lane_x, collector.road_z - driver.road_z + 1.0, "alien"),
+				"placement du bonus OVNI sur la route"):
+			return false
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour le transport OVNI"):
+		return false
+
+	var first := host.race.players[0]
+	var second := host.race.players[1]
+	for frame in 75:
+		host.tick(STEP, neutral.duplicate())
+		guest.tick(STEP, neutral)
+		await process_frame
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return first.time == guest.race.players[0].time), "rattrapage des trames pendant l’aspiration"):
+		return false
+	if not _check(first.alien_ride.get("phase") == "lift" and second.alien_ride.get("phase") == "lift"
+			and first.jump_height > 0.0 and first.jump_height == second.jump_height
+			and first.jump_height == guest.race.players[0].jump_height
+			and second.jump_height == guest.race.players[1].jump_height
+			and first.road_z == guest.race.players[0].road_z and second.road_z == guest.race.players[1].road_z
+			and first.road_z < second.road_z and pickups == [[1], [1]],
+			"les deux postes aspirent les deux bus ensemble et créditent le bonus à J2"):
+		return false
+
+	for frame in 620:
+		if not first.alien_transport_active():
+			break
+		host.tick(STEP, neutral.duplicate())
+		guest.tick(STEP, neutral)
+		await process_frame
+	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "pause après l’atterrissage de l’OVNI"):
+		return false
+	for index in 2:
+		var a := host.race.players[index]
+		var b := guest.race.players[index]
+		if not _check(not a.alien_transport_active() and not b.alien_transport_active()
+				and a.jump_height == 0.0 and b.jump_height == 0.0
+				and a.depth_offset == 7.0 * index and a.depth_offset == b.depth_offset
+				and is_equal_approx(a.course_z(), marker) and a.road_z == b.road_z
+				and a.lane_x == b.lane_x and a.speed == b.speed and a.score == b.score,
+				"les deux postes redéposent J%d au même emplacement et reprennent la conduite" % (index + 1)):
+			return false
 	return true
 
 

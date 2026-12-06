@@ -8,6 +8,7 @@ const Beam := preload("res://view/alien_beam.gd")
 const EscapeTrail := preload("res://view/alien_escape_trail.gd")
 const MAX_ATTACK_BEAMS := 3
 const OUTER_OUTLET := 4.7
+const TRACTOR_BODY_FRACTION := 0.80
 const TRAIL_REACH := 620.0
 
 var reduced_motion := false
@@ -15,6 +16,7 @@ var _boss_ship := Saucer.new()
 var _bonus_ship := Saucer.new()
 var _attack: Array[Beam] = []
 var _tractor := Beam.new()
+var _partner_tractor := Beam.new()
 var _escape_trail := EscapeTrail.new()
 
 
@@ -33,11 +35,13 @@ func _ready() -> void:
 		_attack.append(beam)
 	_tractor.name = "TractorBeam"
 	add_child(_tractor)
+	_partner_tractor.name = "PartnerTractorBeam"
+	add_child(_partner_tractor)
 	_escape_trail.name = "EscapeTrail"
 	add_child(_escape_trail)
 
 
-func render_run(run, camera: Camera3D, showroom: bool) -> void:
+func render_run(run, camera: Camera3D, showroom: bool, coach_heights: Vector2) -> void:
 	var boss := run.boss as Alien
 	if not showroom and boss != null:
 		_render_boss(run, boss, camera)
@@ -49,9 +53,10 @@ func render_run(run, camera: Camera3D, showroom: bool) -> void:
 	var ride: Dictionary = run.alien_ride
 	_bonus_ship.visible = not showroom and not ride.is_empty()
 	if _bonus_ship.visible:
-		_render_bonus(run, ride, camera)
+		_render_bonus(run, ride, camera, coach_heights)
 	else:
 		_tractor.hide()
+		_partner_tractor.hide()
 
 
 func _render_boss(run, boss: Alien, camera: Camera3D) -> void:
@@ -107,13 +112,34 @@ static func _outlet_x(beams: Array[Dictionary], index: int, boss_lane: float) ->
 	return (first + index * direction) * OUTER_OUTLET
 
 
-func _render_bonus(run, ride: Dictionary, camera: Camera3D) -> void:
-	var pose := _road_pose(run.road_z, ride.lane, ride.z, ride.height, camera)
+func _render_bonus(run, ride: Dictionary, camera: Camera3D, coach_heights: Vector2) -> void:
+	var partner = run.teammate()
+	var shared: bool = partner != null and not partner.alien_ride.is_empty()
+	var ship_lane: float = ride.lane
+	var ship_z: float = ride.z
+	if shared:
+		var centre_z: float = (run.road_z + partner.road_z) * 0.5
+		var centre_x := (Road.road_x(run.road_z) + Road.road_x(partner.road_z)) * 0.5
+		centre_x += (run.lane_x + partner.lane_x) * 0.5 * Road.LANE_WIDTH
+		ship_z += centre_z - run.road_z
+		ship_lane = (centre_x - Road.road_x(centre_z)) / Road.LANE_WIDTH
+	var pose := _road_pose(run.road_z, ship_lane, ship_z, ride.height, camera)
 	_bonus_ship.transform = pose
 	_bonus_ship.sample(run.time, reduced_motion, 0.0)
 	var ground := _road_pose(run.road_z, run.lane_x, 0.0, 0.040, camera)
 	var outlet := pose * Vector3(0.0, Saucer.BELLY, 0.0)
-	_tractor.show_beam(outlet, ground, ride.beam, run.time, true, ride.phase == "lift", reduced_motion)
+	var lifting: bool = ride.phase == "lift"
+	if shared:
+		var partner_ground := _road_pose(run.road_z, partner.lane_x, partner.road_z - run.road_z, 0.040, camera)
+		var separation := (partner_ground.origin - ground.origin) * Vector3(1.0, 0.0, 1.0)
+		var offset := separation.limit_length(2.0 * OUTER_OUTLET) * 0.5
+		_tractor.show_beam(outlet - offset, ground, ride.beam, run.time, true, lifting, reduced_motion,
+			run.jump_height + TRACTOR_BODY_FRACTION * coach_heights.x)
+		_partner_tractor.show_beam(outlet + offset, partner_ground, ride.beam, run.time, true, lifting, reduced_motion,
+			partner.jump_height + TRACTOR_BODY_FRACTION * coach_heights.y)
+	else:
+		_tractor.show_beam(outlet, ground, ride.beam, run.time, true, lifting, reduced_motion)
+		_partner_tractor.hide()
 
 
 static func _road_pose(road_z: float, lane: float, z: float, height: float, camera: Camera3D) -> Transform3D:

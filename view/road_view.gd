@@ -273,7 +273,8 @@ func render_run(run, showroom := false) -> void:
 	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion)
 	_render_snowplows(run, showroom)
 	_boss_view.render_run(run, _stage.camera, showroom)
-	_alien_view.render_run(run, _stage.camera, showroom)
+	var coach_heights := Vector2(_stage.model.height, _partner_stage.model.height) if _partner_stage != null else Vector2.ZERO
+	_alien_view.render_run(run, _stage.camera, showroom, coach_heights)
 	_effects.render_run(run, _stage.coach, _stage.model, Biomes.shoulder_color_at.bind(run),
 		showroom or run.alien_transport_active(), _stage.night, _stage.trailer_body)
 	if _partner != null:
