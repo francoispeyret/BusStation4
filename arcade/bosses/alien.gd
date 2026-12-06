@@ -17,6 +17,7 @@ const ATTACK_DISTANCE := 80.0
 const ATTACK_HEIGHT := 10.0
 const BEAM_TELEPORT_AT := 1.05
 const BEAM_SECONDS := 1.65
+const MAX_VEHICLES_PER_WAVE := 3
 const CLOSE_DISTANCE := 138.0
 const CLOSE_LANE_RATE := 2.0
 const ITEM_LOOKAHEAD := 210.0
@@ -50,6 +51,8 @@ var outro_position := Vector3.ZERO
 var escape_start := Vector3.ZERO
 
 var _attack_rng := RandomNumberGenerator.new()
+var _wave_rng := RandomNumberGenerator.new()
+var _second_wave_pending := false
 var _ramp_rng := RandomNumberGenerator.new()
 var _spring_rng := RandomNumberGenerator.new()
 var _next_ramp_z := 0.0
@@ -83,6 +86,7 @@ func _init() -> void:
 func begin(run) -> void:
 	super.begin(run)
 	_attack_rng.seed = run.course_seed ^ 0x29ba738f
+	_wave_rng.seed = run.course_seed ^ 0x5e2c986b
 	_ramp_rng.seed = run.course_seed ^ 0x4b31c9a7
 	_spring_rng.seed = run.course_seed ^ 0x1fd730cb
 	# Les premiers objets restent devant le bus à la fin de la descente.
@@ -124,8 +128,8 @@ func _advance_combat_phase(run, dt: float) -> void:
 			z = _close_flight_z(run) + 0.56 * sin(age * 0.74)
 			height = FLIGHT_HEIGHT + 0.17 * sin(age * 1.36)
 			if run.road_z >= _close_until_z:
-				_retreat_from = Vector3(lane, z, height)
-				_set_combat_phase(CombatPhase.RETREATING, run.time)
+				_second_wave_pending = _wave_rng.randi_range(1, 3) == 1
+				_begin_retreat(run.time)
 		CombatPhase.RETREATING:
 			var progress := smoothstep(0.0, RETREAT_SECONDS, age)
 			lane = lerpf(_retreat_from.x, 0.0, progress)
@@ -138,9 +142,13 @@ func _advance_combat_phase(run, dt: float) -> void:
 		CombatPhase.ATTACKING:
 			z = _attack_z - run.road_z
 			if age >= BEAM_SECONDS:
+				var repeat := _second_wave_pending
 				stop_attacks()
-				_return_from_z = z
-				_set_combat_phase(CombatPhase.RETURNING, run.time)
+				if repeat:
+					_begin_retreat(run.time)
+				else:
+					_return_from_z = z
+					_set_combat_phase(CombatPhase.RETURNING, run.time)
 			else:
 				_advance_beams(run, age)
 		CombatPhase.RETURNING:
@@ -169,6 +177,11 @@ func _close_flight_z(run) -> float:
 	for player in run.contact_drivers():
 		rear_z = minf(rear_z, player.road_z)
 	return FLIGHT_DISTANCE + (rear_z - run.road_z)
+
+
+func _begin_retreat(now: float) -> void:
+	_retreat_from = Vector3(lane, z, height)
+	_set_combat_phase(CombatPhase.RETREATING, now)
 
 
 func fill_road(run) -> void:
@@ -222,7 +235,7 @@ func _open_beams(run) -> void:
 	var lane_limit: float = run.road_half_width / Road.LANE_WIDTH - 0.12
 	target_lane = clampf(target.lane_x, -lane_limit, lane_limit)
 	var side := -signf(target_lane) if absf(target_lane) > 0.42 else (-1.0 if _attack_rng.randf() < 0.5 else 1.0)
-	var count := 1 if health > 5 else _attack_rng.randi_range(2, 3)
+	var count := 1 if health > 5 else _attack_rng.randi_range(2, MAX_VEHICLES_PER_WAVE)
 	for index in count:
 		var aim := target_lane + index * 0.90 * side
 		var distance := z + index * 2.6
@@ -237,6 +250,7 @@ func _open_beams(run) -> void:
 func stop_attacks() -> void:
 	super.stop_attacks()
 	beams.clear()
+	_second_wave_pending = false
 
 
 func begin_outro(run) -> void:

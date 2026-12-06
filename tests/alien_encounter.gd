@@ -16,11 +16,12 @@ func _initialize() -> void:
 	_test_boss_road_objects()
 	_test_combat()
 	_test_beams()
+	_test_wave_sequences()
 	_test_ride(4, 200.0, false)
 	_test_ride(BOSS_LAP, 960.0, true)
 	_test_overlapping_boss_schedule()
 	if not _failed:
-		print("Alien vérifié : objets anticipés, salves selon les PV, dix impacts, fuite et transport jusqu’à la borne.")
+		print("Alien vérifié : objets anticipés, vagues simples et doubles, dix impacts, fuite et transport jusqu’à la borne.")
 	quit(1 if _failed else 0)
 
 
@@ -260,9 +261,55 @@ func _test_volley(health: int, seed_value: int) -> int:
 	_check(_run.health == Run.MAX_HEALTH, "Le joueur a le temps de quitter la voie ciblée.")
 	_drive(3.0, aim)
 	_check(_run.health < Run.MAX_HEALTH, "Rouler dans la cible cause un véritable choc de circulation.")
-	_check(boss.combat_phase == Alien.CombatPhase.CLOSE and absf(boss.z - Alien.FLIGHT_DISTANCE) < 1.0,
-		"Après l’attaque, la soucoupe revient à portée du saut.")
+	if _wait_for_phase(boss, Alien.CombatPhase.CLOSE, aim, true):
+		_check(absf(boss.z - Alien.FLIGHT_DISTANCE) < 1.0, "Après l’attaque, la soucoupe revient à portée du saut.")
 	return count
+
+
+func _test_wave_sequences() -> void:
+	var double_waves := 0
+	for seed_value in 24:
+		var counts := _attack_wave_counts(seed_value)
+		_check(counts.size() in [1, 2], "Une attaque de l’OVNI comporte une ou deux vagues.")
+		if counts.size() == 2:
+			double_waves += 1
+			_check(counts == _attack_wave_counts(seed_value), "Les vagues sont reproductibles pour une même graine.")
+	_check(double_waves > 0 and double_waves < 24, "Le nombre de vagues varie selon la graine.")
+
+
+func _attack_wave_counts(seed_value: int) -> Array[int]:
+	const TEST_LANE := 0.25
+	var counts: Array[int] = []
+	_begin_intro(seed_value)
+	_start_combat()
+	var boss := _run.boss as Alien
+	_run.target_speed = Run.MAX_TARGET_SPEED
+	if not _wait_for_phase(boss, Alien.CombatPhase.RETREATING, TEST_LANE):
+		return counts
+	boss.health = 5
+	if not _wait_for_phase(boss, Alien.CombatPhase.ATTACKING, TEST_LANE):
+		return counts
+	while boss.combat_phase == Alien.CombatPhase.ATTACKING and counts.size() < 3:
+		var count := boss.beams.size()
+		counts.append(count)
+		_check(count in [2, 3] and boss.attack_warning == Alien.BEAM_TELEPORT_AT and _run.traffic.is_empty(),
+			"Chaque vague annonce au plus trois véhicules avant leur téléportation.")
+		_drive(Alien.BEAM_TELEPORT_AT - 2.0 * FRAME, TEST_LANE)
+		_check(_run.traffic.is_empty(), "Aucun véhicule n’apparaît avant la fin de l’avertissement.")
+		_drive(4.0 * FRAME, TEST_LANE)
+		_check(_run.traffic.size() == count and _run.traffic.all(func(vehicle: Dictionary): return vehicle.z > 45.0),
+			"Chaque vague matérialise ses véhicules en amont du bus.")
+		_drive(Alien.BEAM_SECONDS - Alien.BEAM_TELEPORT_AT, TEST_LANE)
+		_check(_run.traffic.size() == count and boss.beams.is_empty() and boss.attack_warning == 0.0,
+			"Les rayons disparaissent sans matérialiser de véhicules supplémentaires.")
+		if boss.combat_phase != Alien.CombatPhase.RETREATING:
+			break
+		_run.traffic.clear()
+		if not _wait_for_phase(boss, Alien.CombatPhase.ATTACKING, TEST_LANE):
+			break
+	_check(boss.combat_phase == Alien.CombatPhase.RETURNING and _events.count("alien_boss_beam") == counts.size(),
+		"L’OVNI repart vers le bus après sa dernière vague.")
+	return counts
 
 
 func _test_ride(destination: int, starting_distance: float, reaches_max_speed: bool) -> void:

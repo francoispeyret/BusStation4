@@ -6,7 +6,6 @@ const Alien := preload("res://arcade/bosses/alien.gd")
 const Saucer := preload("res://view/alien_saucer.gd")
 const Beam := preload("res://view/alien_beam.gd")
 const EscapeTrail := preload("res://view/alien_escape_trail.gd")
-const MAX_ATTACK_BEAMS := 3
 const OUTER_OUTLET := 4.7
 const TRACTOR_BODY_FRACTION := 0.80
 const TRAIL_REACH := 620.0
@@ -28,7 +27,7 @@ func _ready() -> void:
 	for ship in [_boss_ship, _bonus_ship]:
 		ship.hide()
 		add_child(ship)
-	for i in MAX_ATTACK_BEAMS:
+	for i in Alien.MAX_VEHICLES_PER_WAVE:
 		var beam := Beam.new()
 		beam.name = "AttackBeam%d" % i
 		add_child(beam)
