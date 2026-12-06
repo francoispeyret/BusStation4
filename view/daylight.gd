@@ -211,7 +211,10 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	fill = fill.lerp(Color("#93abd7"), 0.26 * sunbreak)
 	fill = fill.lerp(Color("#6576a2"), 0.32 * moonbreak)
 	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
-	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
+	var ambient_linear := (fill * Color.WHITE.lerp(tint, 0.42)).srgb_to_linear()
+	var luminance := ambient_linear.get_luminance()
+	# Conserver la luminance de l'ombre et une légère teinte d'ambiance.
+	environment.ambient_light_color = Color(luminance, luminance, luminance).lerp(ambient_linear, 0.20).linear_to_srgb()
 	var fill_reduction := clear_light * lerpf(0.18, 0.12, night)
 	environment.ambient_light_energy = 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)

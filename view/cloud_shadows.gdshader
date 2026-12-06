@@ -39,7 +39,8 @@ void fragment() {
 	float travel = max(CLOUD_LIGHT_HEIGHT - receiver.y, 0.0) / max(cloud_light_source.y, 0.14);
 	vec2 cloud_xz = receiver.xz + cloud_light_source.xz * travel;
 	float cloud = cloud_coverage(cloud_xz) * shadow_strength * reach;
-	vec3 shade = mix(vec3(0.55, 0.62, 0.79), vec3(0.45, 0.52, 0.75), cloud_light_weather.w);
-	ALBEDO = mix(vec3(1.0), shade, cloud);
+	// Facteurs de luminance de jour et de nuit, appliqués à tous les canaux.
+	float shade = mix(0.617392, 0.521724, cloud_light_weather.w);
+	ALBEDO = vec3(mix(1.0, shade, cloud));
 	ALPHA = 1.0;
 }
