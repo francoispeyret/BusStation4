@@ -1,6 +1,7 @@
 uniform vec4 horizon : source_color = vec4(0.62, 0.82, 0.76, 1.0);
 uniform vec4 zenith : source_color = vec4(0.09, 0.55, 0.65, 1.0);
 uniform float night = 0.0;
+uniform float sky_exposure = 1.0;
 uniform sampler2D panorama : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D panorama_next : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D panorama_rain : source_color, filter_linear_mipmap, repeat_disable;
@@ -19,7 +20,7 @@ float around(float angle) {
 
 vec3 sky_gradient(float height) {
 	float gradient = 0.72 * smoothstep(-0.05, 0.27, height) + 0.28 * smoothstep(-0.01, 0.77, height);
-	return mix(horizon.rgb, zenith.rgb, gradient);
+	return mix(horizon.rgb, zenith.rgb, gradient) * sky_exposure;
 }
 
 vec3 panorama_color(sampler2D source, float heading, float latitude, float blur) {
@@ -80,5 +81,5 @@ vec3 sample_sky_panorama(vec3 direction, vec2 elevations, vec4 weights, float bl
 		vec3 alien_grade = mix(clouds, value * vec3(0.69, 0.60, 0.99), 0.68);
 		paint += alien_shadow * alien_grade;
 	}
-	return paint;
+	return paint * sky_exposure;
 }

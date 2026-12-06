@@ -40,7 +40,7 @@ void fragment() {
 	vec2 cloud_xz = receiver.xz + cloud_light_source.xz * travel;
 	float cloud = cloud_coverage(cloud_xz) * shadow_strength * reach;
 	// La projection absorbe davantage le rouge et le vert que le bleu.
-	vec3 shade = mix(vec3(0.44, 0.54, 0.78), vec3(0.36, 0.45, 0.73), cloud_light_weather.w);
+	vec3 shade = mix(vec3(0.40, 0.49, 0.73), vec3(0.32, 0.42, 0.68), cloud_light_weather.w);
 	ALBEDO = mix(vec3(1.0), shade, cloud);
 	ALPHA = 1.0;
 }
