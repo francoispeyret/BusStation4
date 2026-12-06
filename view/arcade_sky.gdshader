@@ -10,7 +10,6 @@ uniform vec3 sun_direction = vec3(0.1, 0.22, -0.97);
 uniform vec3 moon_direction = vec3(-0.1, 0.25, -0.96);
 uniform float storm = 0.0;
 uniform float snowstorm = 0.0;
-uniform float alien_shadow = 0.0;
 uniform float flash = 0.0;
 uniform float bolt = 0.0;
 uniform float bolt_azimuth = 0.0;
@@ -72,7 +71,7 @@ vec4 cloud_bank(vec2 point, vec2 lightward, vec3 shade, vec3 lit, float pigment)
 vec4 cloud_layer(vec3 direction, float dusk, float pigment) {
 	float drift = cloud_time * 0.0048;
 	float azimuth = atan(direction.x, -direction.z) - drift;
-	float cover = clamp(max(cloud_cover, max(storm, alien_shadow)), 0.0, 1.0);
+	float cover = clamp(max(cloud_cover, storm), 0.0, 1.0);
 	vec3 lit = mix(cloud_light.rgb, vec3(1.0, 0.61, 0.38), 0.46 * dusk);
 	vec3 shade = mix(cloud_shadow.rgb, vec3(0.42, 0.30, 0.53), 0.25 * dusk);
 	lit = mix(lit, vec3(0.37, 0.43, 0.61), night);
@@ -129,8 +128,8 @@ void sky() {
 	float height = EYEDIR.y;
 	vec2 elevations = sky_elevations(EYEDIR);
 	vec4 weights = AT_CUBEMAP_PASS ? vec4(0.0) : panorama_weights;
-	float procedural = clamp(1.0 - dot(weights, vec4(1.0)), 0.0, 1.0);
-	float weather_art = weights.z + weights.w;
+	float procedural = AT_CUBEMAP_PASS ? 1.0 : procedural_sky_weight(weights);
+	float weather_art = AT_CUBEMAP_PASS ? 0.0 : weights.z + weights.w + alien_shadow;
 	vec3 paint = sky_gradient(height);
 
 	float brush = 0.0;
@@ -204,7 +203,7 @@ void sky() {
 		vec4 clouds = cloud_layer(EYEDIR, dusk, brush);
 		clouds *= (1.0 - 0.66 * opening * lightward) * procedural;
 		cloud_body = clouds.a;
-		paint = paint * (1.0 - cloud_body) + clouds.rgb * mix(1.0, 0.49, alien_shadow);
+		paint = paint * (1.0 - cloud_body) + clouds.rgb;
 	}
 	float scatter = lightward * (0.25 * opening * (1.0 - cloud_body) + 0.17 * cloud_rim);
 	paint = mix(paint, mix(vec3(1.0, 0.83, 0.55), vec3(0.64, 0.76, 0.98), night), scatter);

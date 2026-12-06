@@ -163,32 +163,56 @@ func _test_coop_pickups() -> void:
 						"Le chasse-neige de J%d dégage les objets et le trafic pour les deux pilotes" % (player_index + 1))
 				"alien":
 					race.step(FRAME, NEUTRAL)
-					_check(race.camera_run() == player and player.alien_ride.phase == "approach"
-						and not other.alien_transport_active(), "La soucoupe emporte le bon bus et la caméra le suit")
+					var player_lane := player.lane_x
+					var other_lane := other.lane_x
+					_check(race.camera_run() == driver and player.alien_ride.get("phase") == "approach"
+						and other.alien_ride == player.alien_ride, "Une soucoupe approche des deux bus au ramassage")
 					for tick in 6:
 						if player.alien_ride.phase == "lift":
 							break
 						race.step(0.2, NEUTRAL)
-					var car_during_lift := player._traffic.add_vehicle("car", -1, other.lane_x, other.road_z - player.road_z)
+					var car_during_lift := driver._traffic.add_vehicle("car", -1, other.lane_x, other.road_z - driver.road_z)
 					race.step(FRAME, NEUTRAL)
-					_check(player.alien_ride.phase == "lift" and other.health == Run.MAX_HEALTH and not car_during_lift.has("impact"),
-						"Le trafic n’endommage pas le coéquipier pendant le pilotage automatique de la soucoupe")
+					_check(player.alien_ride.phase == "lift" and other.alien_transport_active()
+						and player.jump_height > 0.0 and is_equal_approx(other.jump_height, player.jump_height)
+						and other.health == Run.MAX_HEALTH and not car_during_lift.has("impact"),
+						"Les deux bus sont aspirés à la même hauteur et à l’abri du trafic")
+					for tick in 6:
+						if player.alien_ride.phase == "carry":
+							break
+						race.step(0.2, NEUTRAL)
+					_check(player.alien_ride.phase == "carry" and other.alien_ride.get("phase") == "carry"
+						and is_equal_approx(player.jump_height, Run.AlienRide.CARRIED_HEIGHT)
+						and is_equal_approx(other.jump_height, player.jump_height),
+						"Les deux bus voyagent à bord de la même soucoupe")
 					for tick in 220:
 						if player.alien_ride.phase == "drop":
 							break
 						race.step(0.2, NEUTRAL)
 					var marker := Run.Road.z_for_lap(2)
 					_check(player.alien_ride.phase == "drop" and player.jump_height > 0.0 and player.speed == 0.0
+						and other.alien_ride.get("phase") == "drop" and is_equal_approx(other.jump_height, player.jump_height)
 						and player.lap == 2 and other.lap == 2 and is_equal_approx(player.course_z(), marker)
 						and is_equal_approx(other.course_z(), marker) and player.depth_offset == 7.0 and other.depth_offset == 0.0,
-						"La soucoupe redépose J%d à la borne commune malgré les placements différents" % (player_index + 1))
+						"La soucoupe redépose les deux bus ensemble à la borne commune malgré leurs placements différents")
 					for tick in 220:
 						if not player.alien_transport_active():
 							break
 						race.step(0.2, NEUTRAL)
 					_check(player.alien_ride.phase == "depart" and player.jump_height == 0.0 and player.lap == 2
+						and other.jump_height == 0.0 and not other.alien_transport_active()
+						and absf(player.lane_x - player_lane) < 0.01 and absf(other.lane_x - other_lane) < 0.01
 						and other.lap == player.lap and is_equal_approx(other.course_z(), player.course_z()),
-						"Le transport de J%d reprend la conduite à la même borne pour les deux bus" % (player_index + 1))
+						"Les deux bus reprennent la conduite à la même borne avec leur placement respectif")
+					var team_events := events + other_events
+					_check(team_events.count(["alien_bonus", 0]) == 1 and team_events.count(["alien_bonus_drop", 0]) == 1,
+						"Les deux bus partagent le même signal sonore au décollage et à l’atterrissage")
+					var next_driver := race.players[1]
+					next_driver._encounter({"type": "stop_sign"})
+					race.step(FRAME, NEUTRAL)
+					_check(race.camera_run() == next_driver and next_driver.braking
+						and next_driver.alien_ride.get("phase") == "depart",
+						"La soucoupe termine son départ quand J2 déclenche le freinage commun")
 
 	var race := _quiet_coop()
 	var first := race.players[0]

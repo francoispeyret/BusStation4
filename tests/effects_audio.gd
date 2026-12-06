@@ -345,6 +345,32 @@ func _test_sky_panoramas(stage: Stage) -> void:
 		previous = variant
 
 
+func _test_alien_sky(stage: Stage) -> void:
+	var run := Run.new()
+	run.start(1591927987, false, 0.0, 0.0)
+	run.time = 0.31 * Run.LIGHT_CYCLE_SECONDS
+	var daylight := stage.daylight
+	var paint := daylight.sky_paint
+	daylight.sample(run)
+	var clear_weights: Vector4 = paint.get_shader_parameter("panorama_weights")
+	run._begin_boss(Alien)
+	var boss := run.boss
+	for phase in [Vector3(0.275, 0.0, 0.5), Vector3(1.0, 0.0, 1.0), Vector3(1.0, 0.775, 0.5)]:
+		boss.entrance_progress = phase.x
+		boss.exit_progress = phase.y
+		daylight.sample(run)
+		var weights: Vector4 = paint.get_shader_parameter("panorama_weights")
+		_check(is_equal_approx(paint.get_shader_parameter("alien_shadow"), phase.z)
+			and weights.is_equal_approx(clear_weights * (1.0 - phase.z))
+			and paint.get_shader_parameter("panorama_alien") == daylight.ALIEN_PANORAMA,
+			"Le panorama peint se fond avec le ciel de la course pendant le combat de l’Alien (%s)." % phase)
+	run._finish_boss_outro()
+	daylight.sample(run)
+	var restored_weights: Vector4 = paint.get_shader_parameter("panorama_weights")
+	_check(is_zero_approx(paint.get_shader_parameter("alien_shadow")) and restored_weights.is_equal_approx(clear_weights),
+		"Le panorama de la course revient après le combat de l’Alien.")
+
+
 func _test_weather(stage: Stage, run: Run) -> void:
 	var daylight := stage.daylight
 	run.start(27, false, 0.0, 0.0)
@@ -810,8 +836,11 @@ func _test_coop_pickup_effects() -> void:
 		race.start(27)
 		var driver := race.camera_run()
 		var partner := race.players[1]
-		partner.depth_offset = 10.0
+		partner.depth_offset = Run.MAX_DEPTH_OFFSET if kind == "alien" else 10.0
 		partner.road_z = partner._road_z_at_course(driver.course_z())
+		if kind == "alien":
+			driver.lane_x = -2.0
+			partner.lane_x = 2.0
 		road.set_partner(partner, "lagon")
 		var pickup := {"id": -1, "type": kind, "z": partner.road_z - driver.road_z + 0.1,
 			"lane": partner.lane_x, "passed": false}
@@ -823,11 +852,35 @@ func _test_coop_pickup_effects() -> void:
 		_check(prop != null and prop.mesh != null, "Le modèle de %s est rendu avant le ramassage" % kind)
 		race.step(frame, commands)
 		if kind == "alien":
-			race.step(frame, commands)
-			road.set_partner(driver, "alpin")
-			road.render_run(race.camera_run())
-			_check(race.camera_run() == partner and road._alien_view._bonus_ship.visible,
-				"La soucoupe apparaît quand J2 ramasse le bonus alien")
+			var ship := road._alien_view
+			for ride_phase: String in ["lift", "drop"]:
+				for tick in 250:
+					var reached_phase: bool = driver.alien_ride.get("phase") == ride_phase
+					if reached_phase and driver.jump_height >= 2.0 and driver.jump_height <= 4.5 \
+							and driver.alien_ride.get("beam", 0.0) > 0.5:
+						break
+					race.step(0.2 if ride_phase == "drop" and not reached_phase else frame, commands)
+				road.render_run(driver)
+				var driver_target := ship._tractor._column.position
+				var partner_target := ship._partner_tractor._column.position
+				var driver_ground := ship._tractor._pad.position
+				var partner_ground := ship._partner_tractor._pad.position
+				_check(driver.alien_ride.get("phase") == ride_phase and ship._bonus_ship.visible
+					and ship._tractor.visible and ship._partner_tractor.visible
+					and is_equal_approx(driver_target.x, road._stage.coach.position.x)
+					and is_equal_approx(partner_target.x, road._partner_stage.coach.position.x)
+					and is_equal_approx(driver_target.z, 0.0)
+					and is_equal_approx(partner_target.z, driver.road_z - partner.road_z)
+					and is_equal_approx(driver_ground.z, driver_target.z)
+					and is_equal_approx(partner_ground.z, partner_target.z)
+					and is_equal_approx(driver_target.y - driver_ground.y,
+						driver.jump_height + ship.TRACTOR_BODY_FRACTION * road._stage.model.height)
+					and is_equal_approx(partner_target.y - partner_ground.y,
+						partner.jump_height + ship.TRACTOR_BODY_FRACTION * road._partner_stage.model.height),
+					"La soucoupe vise la caisse de chaque bus pendant %s et garde les motifs au sol" % ride_phase)
+			road.render_run(driver, true)
+			_check(not ship._tractor.visible and not ship._partner_tractor.visible,
+				"Les deux rayons disparaissent en revenant au garage")
 			continue
 		road.render_run(driver)
 		var effects := road._partner_effects
@@ -1385,6 +1438,7 @@ func _test() -> void:
 	_test_sunset_glare(stage)
 	_test_sky_horizon(stage)
 	_test_sky_panoramas(stage)
+	_test_alien_sky(stage)
 	_test_weather(stage, run)
 	_test_snow_banks()
 	_test_snowstorm(stage)

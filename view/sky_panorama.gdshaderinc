@@ -5,9 +5,11 @@ uniform sampler2D panorama : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D panorama_next : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D panorama_rain : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D panorama_snow : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D panorama_alien : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec4 panorama_yaws = vec4(0.0);
 uniform vec4 panorama_weights = vec4(0.0);
 uniform vec2 ground_horizon = vec2(0.0);
+uniform float alien_shadow = 0.0;
 
 const float HALF_TURN = 3.14159265;
 
@@ -50,6 +52,10 @@ vec2 sky_elevations(vec3 direction) {
 	return vec2(asin(clamp(direction.y, -1.0, 1.0)) - horizon_elevation, horizon_elevation);
 }
 
+float procedural_sky_weight(vec4 weights) {
+	return clamp(1.0 - dot(weights, vec4(1.0)) - alien_shadow, 0.0, 1.0);
+}
+
 vec3 sample_sky_panorama(vec3 direction, vec2 elevations, vec4 weights, float blur) {
 	float latitude = elevations.x / (0.5 * HALF_TURN - sign(elevations.x) * elevations.y);
 	float azimuth = atan(direction.x, -direction.z);
@@ -66,6 +72,13 @@ vec3 sample_sky_panorama(vec3 direction, vec2 elevations, vec4 weights, float bl
 	}
 	if (weights.w > 0.0) {
 		paint += weights.w * weather_grade * panorama_color(panorama_snow, azimuth + panorama_yaws.w, latitude, blur);
+	}
+	if (alien_shadow > 0.0) {
+		vec3 clouds = panorama_color(panorama_alien, azimuth + 0.58, latitude, blur);
+		// Plus de violet sous l’OVNI, avec les contrastes et les coups de pinceau du panorama.
+		float value = dot(clouds, vec3(0.2126, 0.7152, 0.0722));
+		vec3 alien_grade = mix(clouds, value * vec3(0.69, 0.60, 0.99), 0.68);
+		paint += alien_shadow * alien_grade;
 	}
 	return paint;
 }

@@ -201,7 +201,9 @@ var last_damage_to_hearts := 0.0
 var last_damage_to_bumper := 0.0
 var snowplow: Dictionary = {}
 var alien_ride: Dictionary:
-	get: return _alien_transport.pose if _alien_transport != null else {}
+	get:
+		var transport := _current_alien_transport()
+		return transport.pose if transport != null else {}
 var slip := 0.0
 var flat := false
 
@@ -342,6 +344,10 @@ func _take_shared_road(previous) -> void:
 	_lighting_time_offset = previous.lighting_time() - time
 	# Les objets restent dans le même monde lorsque le bus qui fixe son origine change.
 	var delta: float = previous.road_z - road_z
+	if previous._alien_transport != null and not previous.alien_transport_active():
+		_alien_transport = previous._alien_transport
+		_alien_transport.rebase_departure(-delta)
+		previous._alien_transport = null
 	_objects = previous._objects
 	_traffic = previous._traffic
 	for items in [_objects, _traffic.vehicles]:
@@ -1120,7 +1126,18 @@ static func _depth_adjustment(command: float, requested: float, travelled: float
 
 
 func alien_transport_active() -> bool:
-	return _alien_transport != null and _alien_transport.controls_bus()
+	var transport := _current_alien_transport()
+	return transport != null and transport.controls_bus()
+
+
+func _current_alien_transport() -> AlienRide:
+	if _world_driver != null and _can_join_alien_transport():
+		return world_driver()._alien_transport
+	return _alien_transport
+
+
+func _can_join_alien_transport() -> bool:
+	return phase == "driving" and not finished and health > 0.0
 
 
 func _advance_alien_transport(dt: float) -> void:
@@ -1128,8 +1145,15 @@ func _advance_alien_transport(dt: float) -> void:
 	_alien_transport.advance(self, dt)
 	gear = mini(6, 1 + floori(speed / 21.0))
 	rpm = roundi(850.0 + speed * 28.0) if _alien_transport.pose.phase == "approach" else 850
+	var partner = teammate()
+	if partner != null and partner._can_join_alien_transport():
+		partner.road_z = partner._road_z_at_course(course_z())
+		if _alien_transport.pose.phase != "approach":
+			partner.jump_height = jump_height
 	if not alien_transport_active():
 		_clear_alien_landing_zone()
+		if partner != null and partner._can_join_alien_transport():
+			partner._clear_alien_landing_zone()
 	_update_wheel_contact()
 	_update_course(road_z - previous_z)
 
@@ -1769,7 +1793,7 @@ func _event(kind: String, points := 0) -> void:
 
 func _encounter(object: Dictionary) -> void:
 	var type: String = object.type
-	if type == "alien" and (_alien_transport != null or boss != null):
+	if type == "alien" and (_current_alien_transport() != null or boss != null):
 		return
 	if _road_items and boss == null and LOOT_WEIGHTS.has(type):
 		var cooldown_from := Road.z_for_lap(lap + 1) if type == "alien" else road_z
@@ -1861,19 +1885,19 @@ func _cancel_shared_propulsion() -> void:
 
 
 func _begin_alien_transport() -> void:
-	_alien_transport = AlienRide.new()
-	_alien_transport.begin(self)
+	var driver = world_driver()
+	var partner = driver.teammate()
+	var shared: bool = partner != null and partner._can_join_alien_transport()
+	driver._alien_transport = AlienRide.new()
+	driver._alien_transport.begin(driver, shared)
 	_clear_active_bonus()
-	boost = 0.0
-	rocket_remaining = 0.0
-	rocket_grace = 0.0
-	var partner = teammate()
-	if partner != null:
-		partner.rocket_remaining = 0.0
-		partner.rocket_grace = 0.0
-	slip = 0.0
-	steer = 0.0
-	release_controls()
+	_cancel_shared_propulsion()
+	for player in [driver, partner] if shared else [driver]:
+		player.slip = 0.0
+		player.steer = 0.0
+		if shared:
+			player._reset_jump()
+		player.release_controls()
 
 
 func _activate_road_bonus(kind: String) -> void:
@@ -1926,6 +1950,7 @@ func _record_snowplowed(item: Dictionary, group: String, z_delta := 0.0) -> void
 func _clear_alien_landing_zone() -> void:
 	var driver = world_driver()
 	var delta := boss_relative_z(0.0)
+	driver._traffic.clear_landing_zone(delta)
 	for index in range(driver._objects.size() - 1, -1, -1):
 		if absf(driver._objects[index].z + delta) < 8.0:
 			driver._objects.remove_at(index)

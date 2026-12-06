@@ -17,7 +17,7 @@ vec3 water_reflection(vec3 water, vec3 view_direction, vec2 ripples, float wave_
 	vec3 normal = normalize(vec3(0.27 * ripples.x, 1.0, 0.27 * ripples.y));
 	vec3 ray = reflect(-view_direction, normal);
 	ray.y = max(ray.y, 0.0);
-	float procedural = clamp(1.0 - dot(panorama_weights, vec4(1.0)), 0.0, 1.0);
+	float procedural = procedural_sky_weight(panorama_weights);
 	vec3 reflected = sky_gradient(ray.y) * procedural;
 	if (procedural < 1.0) {
 		reflected += sample_sky_panorama(ray, sky_elevations(ray), panorama_weights, 1.2);
