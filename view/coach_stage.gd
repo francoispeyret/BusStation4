@@ -148,7 +148,8 @@ func _mount(id: String) -> void:
 		# Les deux caisses sont dessinées dans le même repère en ligne droite.
 		trailer_body.position = -_hinge.position
 	var rear_mesh := trailer_body.mesh if trailer_body else _coach_parts[0].mesh
-	_spell_stack.mount(rear_mesh.get_aabb().end.z, model.width, model.height, model.taillamp[1])
+	var rear_bounds := rear_mesh.get_aabb()
+	_spell_stack.mount(rear_bounds.end.z, model.width, minf(model.height, rear_bounds.end.y), model.taillamp[1])
 	for axle: Dictionary in model.wheels:
 		var parent := coach
 		if trailer_body and axle.z < model.jointZ:

@@ -743,6 +743,45 @@ func _test_rear_visibility() -> void:
 			"Les objets et véhicules sont retirés au-delà de la marge arrière")
 	viewport.free()
 
+func _test_spell_bubbles() -> void:
+	var stage := Stage.new()
+	stage.partner_view = true
+	root.add_child(stage)
+	var run := Run.new()
+	run.start(23)
+	run.objects.clear()
+	run.traffic.clear()
+	run._next_wave = INF
+	run._traffic._next_spawn = INF
+	stage.render_run(run)
+	var stack := stage._spell_stack
+	var top: MeshInstance3D = stack.get_node("Globe1")
+	var middle: MeshInstance3D = stack.get_node("Globe2")
+	var bottom: MeshInstance3D = stack.get_node("Globe3")
+	var glass := top.material_override as ShaderMaterial
+	_check(not stack.visible, "La pile est invisible quand le bus ne porte aucun pouvoir.")
+	run._add_object(run.lane_x, 0.2, "snowflake")
+	run.step(1.0 / 60.0, 0.0, false)
+	stage.render_run(run)
+	_check(top.is_visible_in_tree() and not middle.visible and not bottom.visible
+		and is_zero_approx(glass.get_shader_parameter("fill")),
+		"Le premier ramassage révèle et commence à remplir la première bulle seule.")
+	run.time += 0.16
+	stage.render_run(run)
+	var filling: float = glass.get_shader_parameter("fill")
+	_check(filling > 0.0 and filling < 1.0, "Le verre se remplit progressivement.")
+	stage.render_run(run)
+	_check(is_equal_approx(filling, glass.get_shader_parameter("fill")), "Le remplissage suit le temps de course.")
+	stage.reduced_motion = true
+	run.spell_queue.append_array(["alien", "balloon"])
+	stage.render_run(run)
+	var rear_roof := minf(stage.model.height, stage._coach_parts[0].mesh.get_aabb().end.y)
+	_check(middle.visible and bottom.visible and is_equal_approx(glass.get_shader_parameter("fill"), 1.0)
+		and top.position.y + top.scale.y <= rear_roof and bottom.position.y - bottom.scale.y >= stage.model.taillamp[1],
+		"La pile pleine tient sur l’arrière de l’Alpin et apparaît immédiatement en animations réduites.")
+	stage.free()
+
+
 func _test_coop_snowplow() -> void:
 	var race := CoopRun.new()
 	var road := RoadView.new()
@@ -1454,6 +1493,7 @@ func _test() -> void:
 	_test_coach_lights()
 	_test_roadside_lamps()
 	_test_rear_visibility()
+	_test_spell_bubbles()
 	_test_coop_snowplow()
 	_test_shoulder_vibration()
 	_test_coop_pickup_effects()
@@ -1519,6 +1559,15 @@ func _test() -> void:
 	for kind in ["pothole", "cone", "barrier", "oil", "repair", "boost", "spin", "lap"]:
 		var wav: AudioStreamWAV = sound._samples[kind]
 		_check(wav.get_length() > 0.17 and not wav.data.is_empty(), "Synthèse de " + kind)
+	var stored: AudioStreamWAV = sound._samples["spell_stored"]
+	var pcm := stored.data
+	var peak := 0
+	for byte in range(0, pcm.size(), 2):
+		peak = maxi(peak, absi(pcm.decode_s16(byte)))
+	_check(stored.get_length() < 0.30 and peak >= 7000,
+		"Le signal de ramassage des pouvoirs est bref et ressort du bruit du moteur.")
+	for kind: String in Run.SPELLS:
+		_check(sound._samples[kind] == stored, "Le ramassage de %s déclenche le signal de mise en réserve." % kind)
 	var radar: AudioStreamWAV = sound._samples["speeding"]
 	_check(radar.format == AudioStreamWAV.FORMAT_8_BITS and radar.get_length() > 0.0
 		and radar.get_length() < 0.25 and radar.data.count(0) < radar.data.size(),
