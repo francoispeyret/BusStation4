@@ -32,7 +32,6 @@ var _hinge: Node3D
 var _trailer_heading := 0.0
 var _last_trailer_z := 0.0
 var _trailer_sequence := -1
-var shadow_axles := Vector4.ZERO
 var lamps: Array[SpotLight3D] = []
 var paints: Dictionary = {}
 var _decorative_paint: ShaderMaterial
@@ -135,7 +134,6 @@ func _mount(id: String) -> void:
 		trailer_body = _part(model.trailer, _hinge)
 		# Les deux caisses sont dessinées dans le même repère en ligne droite.
 		trailer_body.position = -_hinge.position
-	var axles: Array[float] = []
 	for axle: Dictionary in model.wheels:
 		var parent := coach
 		if trailer_body and axle.z < model.jointZ:
@@ -143,9 +141,6 @@ func _mount(id: String) -> void:
 		var wheel := _part(axle.key, parent)
 		wheel.position = Vector3(axle.x, axle.y, -axle.z)
 		wheels.append(wheel)
-		if wheel.position.x > 0:
-			axles.append(wheel.position.z)
-	shadow_axles = Vector4(absf(wheels[0].position.x), axles[0], axles[1], axles.back())
 	for side in [-1, 1]:
 		var lamp := SpotLight3D.new()
 		lamp.light_color = Color("#ffe3a8")

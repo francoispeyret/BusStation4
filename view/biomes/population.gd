@@ -20,7 +20,6 @@ const Conifers := preload("res://view/biomes/painted_conifers.gd")
 const Models := preload("res://view/biomes/scenery_models.gd")
 const Placement := preload("res://view/biomes/scenery_placement.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
-const Shadows := preload("res://view/scenery_shadows.gd")
 const MODELS := preload("res://view/biomes/models.res")
 const ORIGINAL := preload("res://view/arcade_meshes.res")
 const CHUNK := City.BLOCK_LENGTH
@@ -63,11 +62,6 @@ var _relief: SurfaceTool
 var _crash_lofts: Dictionary[int, MultiMeshInstance3D] = {}
 var _groups: Dictionary[String, Array] = {}
 var _animated: Array[Actor] = []
-var _shadows: Shadows
-var _moving_shadows: Array[Actor] = []
-var _footprints: Array[Transform3D] = []
-var _shadow_poses: Array[Transform3D] = []
-var _static_shadow_count := 0
 var _rng: Stream
 var _phases: Stream
 static var _mesh_cache: Dictionary[String, Mesh] = {}
@@ -126,18 +120,6 @@ func advance_build() -> bool:
 		return false
 	_groups.clear()
 	_group_keys.clear()
-	_static_shadow_count = _shadow_poses.size()
-	for actor in _animated:
-		if actor.on_water or actor.elevation > 2.0:
-			continue
-		_moving_shadows.append(actor)
-		var footprint := Shadows.footprint(actor.mesh)
-		_footprints.append(footprint)
-		_shadow_poses.append(actor.transform * footprint)
-	_shadows = Shadows.new()
-	_shadows.build(_shadow_poses)
-	_shadow_poses.clear()
-	add_child(_shadows)
 	return true
 
 func _add_mesh(mesh: Mesh, label: String) -> void:
@@ -165,15 +147,6 @@ func _add_group(key: String) -> void:
 		_crash_lofts[int(key.trim_prefix(CRASH_LOFT))] = group
 	if key in DETAIL_MODELS:
 		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	elif key not in ["bridgePortal0", "bridge_pier"]:
-		if key in CITY_FRONT or key in CITY_BACK or key.begins_with(CRASH_LOFT):
-			for pose: Transform3D in transforms:
-				var footprint := Shadows.footprint(multi.mesh, pose.basis.get_scale())
-				_shadow_poses.append(Transform3D(pose.basis.orthonormalized(), pose.origin) * footprint)
-		else:
-			var footprint := Shadows.footprint(multi.mesh)
-			for pose: Transform3D in transforms:
-				_shadow_poses.append(pose * footprint)
 	group.extra_cull_margin = 48.0
 	add_child(group)
 
@@ -230,10 +203,6 @@ func animate(time: float, reduced_motion: bool) -> void:
 		return
 	for actor in _animated:
 		actor.animate(0.0 if reduced_motion else time, _grid)
-	for i in _moving_shadows.size():
-		var actor := _moving_shadows[i]
-		var flat_basis := Basis(Vector3.UP, actor.rotation.y).scaled(actor.scale)
-		_shadows.multimesh.set_instance_transform(_static_shadow_count + i, Transform3D(flat_basis, actor.position) * _footprints[i])
 
 func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 		support := Placement.Support.GROUND, motion := "", lift := 0.0, root_radius := 0.0) -> bool:
@@ -351,10 +320,6 @@ func _field_wall(from: float, to: float, offset: float) -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mesh.surface_set_material(0, source.surface_get_material(0))
 	_add_mesh(mesh, "dry_wall_" + str(get_child_count()))
-	var shadow := Shadows.footprint(source, Vector3(1.0, 1.0, length / (steps * Models.WALL_LENGTH)))
-	for i in steps:
-		var heading := Basis(Vector3.UP, -atan2(anchors[i + 1].x - anchors[i].x, length / steps))
-		_shadow_poses.append(Transform3D(heading, anchors[i].lerp(anchors[i + 1], 0.5)) * shadow)
 
 func _village() -> void:
 	var plan := _grid.village

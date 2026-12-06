@@ -11,7 +11,6 @@ const SurferActor := preload("res://view/surfer_view.gd")
 const SurferBall := preload("res://view/surfer_ball_mesh.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const CrashSet := preload("res://view/boss_crash.gd")
-const Shadows := preload("res://view/scenery_shadows.gd")
 const SMOKE_SHADER := preload("res://view/engine_smoke.gdshader")
 const BICYCLE_MARK := "boss_bicycle"
 
@@ -207,7 +206,6 @@ class TaxiActor extends BossActor:
 	func _ready() -> void:
 		name = "NewYorkTaxi"
 		add_child(_taxi)
-		Shadows.attach_to_prop(_taxi)
 		_shield = CoachShield.make_panel()
 		_shield.name = "TaxiShield"
 		_shield_paint = _shield.material_override as StandardMaterial3D

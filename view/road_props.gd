@@ -19,9 +19,6 @@ func _init() -> void:
 	_radar_green.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_radar_green.albedo_color = Color("#36c77b")
 
-func shadow_receivers() -> Array[ShaderMaterial]:
-	return [_ground_paint, _enamel]
-
 func set_night(amount: float) -> void:
 	_enamel.set_shader_parameter("night", amount)
 
@@ -38,7 +35,7 @@ func model(key: String, object: Dictionary = {}) -> Mesh:
 		return PROPS.get_item_mesh(id)
 	return MODELS.get_item_mesh(MODELS.find_item_by_name(key))
 
-func make_prop(kind: String, with_ground_shadow := false, object: Dictionary = {}) -> MeshInstance3D:
+func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = model(kind, object)
 	if kind == "ramp":
@@ -48,8 +45,6 @@ func make_prop(kind: String, with_ground_shadow := false, object: Dictionary = {
 			node.scale.x = lane_count * Road.LANE_WIDTH / node.mesh.get_aabb().size.x
 	elif kind not in FLUIDS_AND_EFFECTS:
 		node.mesh = PaintedMesh.standard(node.mesh)
-	if with_ground_shadow and (kind in ["cone", "barrier", "ramp", "repair", "boost", "rocket"] or kind in ROAD_ITEMS.KINDS):
-		preload("res://view/scenery_shadows.gd").attach_to_prop(node)
 	if kind in ["ramp", "oil", "pothole"]:
 		for index in node.mesh.get_surface_count():
 			node.set_surface_override_material(index, _ground_paint)

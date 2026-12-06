@@ -25,7 +25,6 @@ var _second_snowplow: Snowplow
 var _boss_view := BossView.new()
 var _alien_view := AlienView.new()
 var _road_paint := PAINT.duplicate() as ShaderMaterial
-var _shadow_receivers: Array[ShaderMaterial] = []
 var _chunks := {}
 var _opening_chunks: Dictionary[int, Section] = {}
 var _visible_props := {}
@@ -44,23 +43,7 @@ var _partner_effects: Effects
 var _partner_label: Label3D
 var _driver_label: Label3D
 
-func _enter_tree() -> void:
-	RenderingServer.frame_pre_draw.connect(_update_shadow_grain)
-
-func _exit_tree() -> void:
-	RenderingServer.frame_pre_draw.disconnect(_update_shadow_grain)
-
-func _update_shadow_grain() -> void:
-	# Le canevas logique peut être étiré, y compris avec des bandes latérales.
-	var viewport := get_viewport()
-	var pixels := Vector2i((viewport.get_stretch_transform() * viewport.get_visible_rect()).size.round())
-	var frame := Engine.get_frames_drawn()
-	RenderingServer.global_shader_parameter_set(&"shadow_grain_frame",
-		Vector4i(pixels.x, pixels.y, frame & 0x7fffffff, frame >> 31))
-
 func _ready() -> void:
-	_shadow_receivers = _props.shadow_receivers()
-	_shadow_receivers.append(_road_paint)
 	add_child(_stage)
 	_stage.daylight.water_paint = _road_paint
 	add_child(_effects)
@@ -102,7 +85,7 @@ func prepare_start_materials() -> SubViewport:
 
 	var kinds := ["cone", "boost", "ramp", "oil", "ticket", "pothole"]
 	for i in kinds.size():
-		var prop := _props.make_prop(kinds[i], true)
+		var prop := _props.make_prop(kinds[i])
 		models.add_child(prop)
 		prop.position = Vector3(3.0 * (i - 2.5), 0.0, -4.0)
 	_effects.add_start_effect_previews(models)
@@ -256,14 +239,6 @@ func render_run(run, showroom := false) -> void:
 		next = INTRO_REAR_CHUNK
 	_prepare_next_section(run, next)
 	_stage.render_run(run, showroom)
-	var chassis := _stage.coach.global_transform
-	var rear := Vector2(chassis.basis.z.x, chassis.basis.z.z).normalized()
-	var pose := Vector4(chassis.origin.x, chassis.origin.z, rear.x, rear.y)
-	var shape := Vector4(_stage.model.width * 0.5, _stage.model.length * 0.5, chassis.origin.y, _stage.opacity)
-	for receiver: ShaderMaterial in _shadow_receivers:
-		receiver.set_shader_parameter("coach_pose", pose)
-		receiver.set_shader_parameter("coach_shape", shape)
-		receiver.set_shader_parameter("coach_axles", _stage.shadow_axles)
 	_props.set_night(_stage.night)
 	for index: int in _chunks:
 		var section: Section = _chunks[index]
@@ -389,7 +364,7 @@ func _update_props(run) -> void:
 		if prop == null or prop.get_meta("kind") != object.type:
 			if prop:
 				prop.queue_free()
-			prop = _props.make_prop(object.type, true, object)
+			prop = _props.make_prop(object.type, object)
 			prop.set_meta("kind", object.type)
 			add_child(prop)
 			_visible_props[id] = prop

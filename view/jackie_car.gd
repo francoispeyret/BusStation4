@@ -4,7 +4,6 @@ extends Node3D
 const TrafficCar := preload("res://view/traffic_car.gd")
 const Road := preload("res://arcade/road.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
-const Shadows := preload("res://view/scenery_shadows.gd")
 const NEON := preload("res://view/jackie_neon.gdshader")
 const PROFILES := [2, 0, 2, 1, 2]
 const PROPORTIONS := [Vector2(1.52, 1.59), Vector2(1.50, 1.78),
@@ -30,7 +29,6 @@ var outlets := PackedVector3Array()
 var rear_anchor := Vector3.ZERO
 var _wheels: Array[Node3D] = []
 var _neon_paint := ShaderMaterial.new()
-var _shadow: Node3D
 var _variant: int
 var _wheel_radius: float
 
@@ -72,8 +70,6 @@ func _init(variant: int) -> void:
 	body.set_surface_override_material(TrafficCar.TAILLIGHTS, _rear)
 	body.set_surface_override_material(TrafficCar.LEFT_INDICATOR, _rear)
 	body.set_surface_override_material(TrafficCar.RIGHT_INDICATOR, _rear)
-	Shadows.attach_to_prop(body)
-	_shadow = body.get_child(0)
 	_part(chassis, _kits[variant])
 
 	for side: float in [-1.0, 1.0]:
@@ -89,11 +85,10 @@ func _init(variant: int) -> void:
 	neon.material_override = _neon_paint
 
 
-func animate(time: float, odometer: float, controlled: bool, airborne: bool, reduced_motion: bool) -> void:
+func animate(time: float, odometer: float, controlled: bool, reduced_motion: bool) -> void:
 	var phase := 0.13 * _variant + (0.0 if reduced_motion else time * 0.44)
 	_neon_paint.set_shader_parameter("phase", fposmod(phase, 1.0))
 	_neon_paint.set_shader_parameter("gain", 1.12 if controlled else 0.84)
-	_shadow.visible = not airborne
 	var spin := fposmod(odometer / _wheel_radius, TAU) if not reduced_motion else 0.0
 	for wheel in _wheels:
 		wheel.rotation.x = spin
