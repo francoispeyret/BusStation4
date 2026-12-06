@@ -2,6 +2,7 @@ extends "res://arcade/bosses/encounter.gd"
 
 const Road := preload("res://arcade/road.gd")
 const BIOME := "village"
+const DISCO_BALL := "jackie_disco_ball"
 const HOTDOG := "jackie_hotdog"
 const ROW_SIZE := 5
 const FRONT_Z := 26.0
@@ -20,11 +21,13 @@ const ENTRANCE_SECONDS := 5.2
 const OUTRO_SECONDS := 3.8
 const WARNING_SECONDS := 1.1
 const FORMATION_SECONDS := 3.2
+const DROP_BEHIND := 4.4
+const REVEAL_AHEAD := 2.0
 const SPIN_SECONDS := 0.95
 const EXPLODE_PROGRESS := 0.58
 const SUPPLY_SPACING := 147.0
 const HYPNOSIS_INSTRUCTION := "Prends une hypnose pour contrôler une auto"
-const CONTROL_INSTRUCTION := "Commandes inversées · Vise le bord"
+const CONTROL_INSTRUCTION := "Braque jusqu’au bord de l’accotement"
 
 var cars: Array[Dictionary] = []
 var active_row := 0
@@ -35,6 +38,8 @@ var _pattern := 0
 var _warn_at := INF
 var _drop_at := INF
 var _pending_drops: Array[Dictionary] = []
+var _hypnosis_due := true
+var _last_reveal_at: Dictionary[String, float] = {}
 var _road_rng := RandomNumberGenerator.new()
 var _supply_z := 0.0
 var _supply_index := 0
@@ -60,8 +65,8 @@ func begin(run) -> void:
 	super.begin(run)
 	_road_rng.seed = run.course_seed ^ 0x43f6841a
 	_second_shield = _road_rng.randf() < 0.5
-	_edge_lane = run.road_half_width / Road.LANE_WIDTH - 0.23
-	_slot_spacing = (_edge_lane - 0.13) / 2.0
+	_edge_lane = run.drivable_half_width / Road.LANE_WIDTH
+	_slot_spacing = (_edge_lane - 0.5) / 2.0
 	for row in 2:
 		for slot in ROW_SIZE:
 			var slot_lane := _slot_lane(slot)
@@ -70,7 +75,7 @@ func begin(run) -> void:
 				"lane": slot_lane, "z": 227.0 + _row_distance(row) + 2.0 * absf(slot_lane),
 				"yaw": PI, "crash_progress": -1.0, "crash_direction": 0.0,
 				"controlled": false, "controlled_player": -1, "active": row == active_row,
-				"fleeing": false, "attack": "",
+				"fleeing": false, "attack": "", "attack_kind": "",
 			})
 	z = cars[0].z
 
@@ -81,11 +86,11 @@ func advance_entrance(run, previous: float, elapsed: float) -> void:
 		var stagger: float = car.index * 0.047 + car.row * 0.11
 		var approach := clampf((elapsed - stagger) / DRIFT_AT, 0.0, 1.0)
 		var drift := smoothstep(DRIFT_AT + stagger, ENTRANCE_SECONDS - 0.10, elapsed)
-		var stagger_depth := smoothstep(0.65, 1.0, approach) * (1.0 - smoothstep(0.80, 1.0, drift))
+		var stagger_depth := smoothstep(0.65, 1.0, approach) * (1.0 - smoothstep(0.92, 1.0, drift))
 		var side := 1.0 if car.index >= 2 else -1.0
 		var slot_lane := _slot_lane(car.index)
 		car.lane = slot_lane + side * 0.10 * sin(PI * drift)
-		var drift_spacing: float = (3.8 if car.index % 2 == 0 else -3.8) + (car.index - 2) * 0.65
+		var drift_spacing: float = (5.0 if car.index % 2 == 0 else -5.0) + (car.index - 2) * 0.85
 		car.z = (_row_distance(car.row) + 227.0 * (1.0 - approach)
 			+ 9.0 * approach * (1.0 - drift) + drift_spacing * stagger_depth)
 		car.yaw = side * (PI * (1.0 - drift) - 0.21 * sin(PI * drift * drift))
@@ -97,7 +102,7 @@ func advance_entrance(run, previous: float, elapsed: float) -> void:
 
 
 func begin_combat(run) -> void:
-	_supply_z = run.road_z + 58.0
+	_supply_z = run.road_z + 74.0
 	_warn_at = run.time + FORMATION_SECONDS
 
 
@@ -131,7 +136,9 @@ func fill_road(run) -> void:
 	if run.phase != "driving":
 		return
 	for drop in _pending_drops:
-		run._add_object(drop.lane, drop.absolute_z - run.road_z, drop.kind, {"jackie_car_id": drop.car_id})
+		run._add_object(drop.lane, drop.absolute_z - run.road_z, DISCO_BALL, {
+			"jackie_car_id": drop.car_id, "jackie_payload": drop.kind, "jackie_dropped_at": run.time,
+		})
 	_pending_drops.clear()
 	while _supply_z - run.road_z < 210.0:
 		var relative_z: float = _supply_z - run.road_z
@@ -145,6 +152,31 @@ func fill_road(run) -> void:
 		_supply_z += SUPPLY_SPACING
 
 
+func try_reveal_disco_ball(run, ball: Dictionary) -> void:
+	var absolute_z: float = run.road_z + ball.z
+	var road_angle := atan(Road.road_slope(absolute_z))
+	var road_c := cos(road_angle)
+	var road_s := sin(road_angle)
+	var ball_x := Road.road_x(absolute_z) + float(ball.lane) * Road.LANE_WIDTH
+	var kind: String = ball.jackie_payload
+	var item_half_depth: float = run.FOOTPRINTS[kind][1]
+	for player in run.contact_drivers():
+		if player.health <= 0.0 or player.finished:
+			continue
+		var player_x := Road.road_x(player.road_z) + float(player.lane_x) * Road.LANE_WIDTH
+		var gap := (ball_x - player_x) * road_s + (absolute_z - float(player.road_z)) * road_c
+		var yaw: float = player.world_heading - road_angle
+		# Anticiper le premier contact possible, mesuré depuis le nez du bus.
+		var nose: float = player.BUS_HALF_LENGTH * absf(cos(yaw)) + player.BUS_HALF_WIDTH * absf(sin(yaw))
+		if gap <= nose + item_half_depth + REVEAL_AHEAD:
+			ball.type = kind
+			ball.jackie_revealed_at = run.time
+			if _last_reveal_at.get(kind, -INF) != run.time:
+				_last_reveal_at[kind] = run.time
+				run._event("jackie_attack_hypnosis" if kind == "hypnosis" else "jackie_attack_hotdog")
+			return
+
+
 func link_player(player, car_id: int) -> void:
 	if not active or car_id < 0 or car_id >= cars.size():
 		return
@@ -156,7 +188,7 @@ func link_player(player, car_id: int) -> void:
 			return
 	car.controlled = true
 	car.controlled_player = player.player_index
-	car.attack = ""
+	_clear_attack(car)
 	instruction = CONTROL_INSTRUCTION
 
 
@@ -192,7 +224,7 @@ func stop_attacks() -> void:
 	_drop_at = INF
 	_pending_drops.clear()
 	for car in cars:
-		car.attack = ""
+		_clear_attack(car)
 		_unlink(car)
 
 
@@ -227,7 +259,7 @@ func _plan_attacks(run) -> void:
 			nearest = minf(nearest, car.z)
 	if not is_finite(nearest):
 		return
-	var target = _next_attack_target(run)
+	var target = _next_attack_target(run) if _hypnosis_due else null
 	var leaders: Array[Dictionary] = []
 	var hypnosis_source: Dictionary = {}
 	var best := INF
@@ -235,12 +267,15 @@ func _plan_attacks(run) -> void:
 		if not car.active or car.controlled or car.z > nearest + 1.0:
 			continue
 		leaders.append(car)
+		if target == null:
+			continue
 		var lateral_distance := absf(float(car.lane) - float(target.lane_x))
 		if lateral_distance < best:
 			hypnosis_source = car
 			best = lateral_distance
 	for car in leaders:
-		car.attack = "hypnosis" if car.id == hypnosis_source.id else "hotdog"
+		car.attack = DISCO_BALL
+		car.attack_kind = "hypnosis" if car.id == hypnosis_source.get("id", -1) else HOTDOG
 		attack_target_lanes.append(car.lane)
 	_warn_at = INF
 	_drop_at = run.time + WARNING_SECONDS
@@ -248,22 +283,18 @@ func _plan_attacks(run) -> void:
 
 func _release_attacks(run) -> void:
 	var hypnosis := false
-	var hotdog := false
 	for car in cars:
 		if car.attack.is_empty():
 			continue
-		var drops_hypnosis: bool = car.attack == "hypnosis"
 		_pending_drops.append({
-			"kind": "hypnosis" if drops_hypnosis else HOTDOG,
-			"car_id": car.id, "lane": car.lane, "absolute_z": run.road_z + car.z - 2.7,
+			"kind": car.attack_kind, "car_id": car.id, "lane": car.lane,
+			"absolute_z": run.road_z + car.z - DROP_BEHIND,
 		})
-		hypnosis = hypnosis or drops_hypnosis
-		hotdog = hotdog or not drops_hypnosis
-		car.attack = ""
-	if hypnosis:
-		run._event("jackie_attack_hypnosis")
-	if hotdog:
-		run._event("jackie_attack_hotdog")
+		hypnosis = hypnosis or car.attack_kind == "hypnosis"
+		_clear_attack(car)
+	if not _pending_drops.is_empty():
+		_hypnosis_due = not hypnosis
+		run._event("jackie_disco_drop")
 	attack_target_lanes.clear()
 	_drop_at = INF
 	_warn_at = run.time + FORMATION_SECONDS
@@ -275,12 +306,18 @@ func _unlink(car: Dictionary) -> void:
 	car.controlled_player = -1
 
 
+func _clear_attack(car: Dictionary) -> void:
+	car.attack = ""
+	car.attack_kind = ""
+
+
 func _lose_car(run, player, car: Dictionary) -> void:
 	_unlink(car)
 	car.active = false
 	player._hypnosis_end_distance = player.distance
 	for object in run.objects:
-		if object.type == "hypnosis" and object.get("jackie_car_id") == car.id:
+		if (object.type == "hypnosis" or (object.type == DISCO_BALL and object.jackie_payload == "hypnosis")) \
+				and object.get("jackie_car_id") == car.id:
 			object.collected = true
 	if health == 1:
 		car.fleeing = true
@@ -300,7 +337,7 @@ func _lose_car(run, player, car: Dictionary) -> void:
 		_drop_at = INF
 		attack_target_lanes.clear()
 		for other in cars:
-			other.attack = ""
+			_clear_attack(other)
 			other.active = other.row == active_row
 
 

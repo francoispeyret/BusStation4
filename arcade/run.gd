@@ -1627,6 +1627,8 @@ func _check_objects(travel: float) -> void:
 	for object in shared:
 		if _world_driver == null:
 			object.z -= travel
+		if object.type == Jackie.DISCO_BALL and boss is Jackie and not object.get("collected", false):
+			boss.try_reveal_disco_ball(driver, object)
 		var local_z: float = object.z + delta
 		var passed: bool = object.passed if solo else _passed_objects.has(object.id)
 		if (not passed and not object.get("collected", false) and local_z <= 4.5

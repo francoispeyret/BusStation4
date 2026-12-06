@@ -193,6 +193,8 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 					sample = _samples["jackie_dialogue_voice"]
 			"jackie_boss_started", "jackie_boss_drift", "jackie_boss_escape":
 				gain_db = -4.0
+			"jackie_disco_drop":
+				gain_db = -8.0
 			"jackie_attack_hypnosis", "jackie_attack_hotdog":
 				gain_db = -5.0
 			"spider_sweep_started":

@@ -14,7 +14,7 @@ func _initialize() -> void:
 	_test_solo()
 	_test_coop()
 	if not _failed:
-		print("Jackie vérifiée en solo et en coop : formations, objets, contrôle et fuite.")
+		print("Jackie vérifiée en solo et en coop : formations, boules disco, accotements et fuite.")
 	quit(1 if _failed else 0)
 
 
@@ -38,21 +38,29 @@ func _test_solo() -> void:
 	_check(run.phase == "boss_dialogue" and absf(boss.cars[0].yaw) < 0.01
 		and events.count("jackie_boss_drift") == 1 and events.count("jackie_boss_growl") == 1,
 		"Le dérapage replace les véhicules dans le sens du bus avant le dialogue.")
+	_check(is_equal_approx(boss.cars[0].lane, -2.0) and is_equal_approx(boss.cars[4].lane, 2.0)
+		and is_equal_approx(boss.cars[5].lane, -2.0) and is_equal_approx(boss.cars[9].lane, 2.0),
+		"Les deux rangées occupent aussi le centre des accotements en solo.")
 	run.continue_boss_dialogue()
 	var supplies: Array = run.objects.map(func(object: Dictionary): return object.type)
 	_check("ramp" in supplies and "boost" in supplies and "shield" in supplies and Run.OIL_SPILL in supplies,
 		"Les objets de route du combat comprennent tremplins, turbos, boucliers et flaques.")
 
 	_drive(run, Jackie.FORMATION_SECONDS + STEP)
-	_check(boss.cars[2].attack == "hypnosis" and boss.attack_target_lanes.size() == 1,
+	_check(boss.cars[2].attack == Jackie.DISCO_BALL and boss.attack_target_lanes.size() == 1,
 		"Dans la formation en V, seule la voiture centrale annonce une attaque.")
 	_drive(run, Jackie.WARNING_SECONDS + STEP)
-	_check(run.objects.any(func(object: Dictionary):
-		return object.type == "hypnosis" and object.get("jackie_car_id") == 2),
-		"L’hypnose déposée sur la route identifie la voiture qui l’a lâchée.")
+	var attack_objects := run.objects.filter(func(object): return object.has("jackie_car_id"))
+	_check(attack_objects.size() == 1 and attack_objects[0].type == Jackie.DISCO_BALL
+		and attack_objects[0].jackie_car_id == 2 and events.count("jackie_disco_drop") == 1
+		and events.count("jackie_attack_hypnosis") == 0,
+		"La voiture lâche une boule neutre qui conserve son identité.")
 	boss._warn_at = INF
 	boss._supply_z = INF
+	if not attack_objects.is_empty():
+		_test_solo_reveal(run, attack_objects[0], events)
 	run.objects.clear()
+	_test_drop_rate(run, boss)
 
 	var centre := boss.cars[2]
 	var lane_before: float = centre.lane
@@ -64,9 +72,12 @@ func _test_solo() -> void:
 		"Ramasser le disque permet de contrôler sa voiture.")
 	run.step(STEP, -1.0, false)
 	_check(centre.lane > lane_before, "Le véhicule suit le braquage inversé du bus.")
-	_drive(run, 1.25, -1.0)
+	_drive(run, 1.12, -1.0)
+	_check(boss.health == 10 and centre.lane > run.road_half_width / Run.LANE_WIDTH
+		and centre.crash_progress < 0.0, "Entrer sur l’accotement ne détruit pas la voiture.")
+	_drive(run, 0.55, -1.0)
 	_check(boss.health == 9 and centre.crash_progress >= 0.0 and not centre.controlled,
-		"Le bord de la chaussée déclenche un seul dégât et libère la commande.")
+		"Atteindre le bord extérieur de l’accotement déclenche un seul dégât.")
 	_drive(run, Jackie.SPIN_SECONDS)
 	_check(events.count("jackie_car_explosion") == 1, "La voiture explose pendant sa vrille.")
 
@@ -79,8 +90,9 @@ func _test_solo() -> void:
 	_check(boss.cars[6].attack != "" and boss.cars[8].attack != "" and boss.attack_target_lanes.size() == 2,
 		"Deux voitures attaquent ensemble dans la formation alternée.")
 	_drive(run, Jackie.WARNING_SECONDS + STEP)
-	_check(run.objects.any(func(object: Dictionary): return object.type == Jackie.HOTDOG),
-		"Une salve alternée dépose également un hot-dog au sol.")
+	_check(run.objects.any(func(object: Dictionary):
+		return object.type == Jackie.DISCO_BALL and object.jackie_payload == Jackie.HOTDOG),
+		"Une salve alternée peut révéler un hot-dog après sa boule disco.")
 	run.objects.clear()
 	boss._warn_at = INF
 	run._add_object(run.lane_x, 0.35, Jackie.HOTDOG)
@@ -104,6 +116,43 @@ func _test_solo() -> void:
 		"La course normale reprend après le départ de Jackie.")
 
 
+func _test_solo_reveal(run: Run, ball: Dictionary, events: Array[String]) -> void:
+	var ball_id: int = ball.id
+	var world_z: float = run.road_z + ball.z
+	for frame in 150:
+		if ball.type != Jackie.DISCO_BALL:
+			break
+		run.step(STEP, 0.0, false)
+	var tangent := atan(Road.road_slope(world_z))
+	var road_direction := Vector2(sin(tangent), cos(tangent))
+	var ball_position := Vector2(Road.road_x(world_z) + ball.lane * Run.LANE_WIDTH, world_z)
+	var bus_position := Vector2(Road.road_x(run.road_z) + run.lane_x * Run.LANE_WIDTH, run.road_z)
+	var yaw := run.world_heading - tangent
+	var projected_nose := Vector2(Run.BUS_HALF_WIDTH, Run.BUS_HALF_LENGTH).dot(Vector2(absf(sin(yaw)), absf(cos(yaw))))
+	var gap := (ball_position - bus_position).dot(road_direction) - projected_nose - Run.FOOTPRINTS["hypnosis"][1]
+	_check(ball.type == "hypnosis" and ball.id == ball_id and ball.jackie_revealed_at >= ball.jackie_dropped_at
+		and absf(run.road_z + ball.z - world_z) < 0.00001
+		and gap >= 1.5 and gap <= Jackie.REVEAL_AHEAD and events.count("jackie_attack_hypnosis") == 1
+		and run.hypnosis_distance_remaining == 0.0,
+		"La boule révèle son objet à environ deux mètres du nez sans le ramasser.")
+
+
+func _test_drop_rate(run: Run, boss: Jackie) -> void:
+	# La première salve a déjà donné une hypnose. Sur les six suivantes, trois sont possibles.
+	var hypnosis_count := 0
+	for volley in 6:
+		boss._plan_attacks(run)
+		boss._release_attacks(run)
+		boss.fill_road(run)
+		var hypnosis_balls := run.objects.filter(func(object):
+			return object.type == Jackie.DISCO_BALL and object.jackie_payload == "hypnosis")
+		_check(hypnosis_balls.size() == volley % 2, "Une salve sur deux propose une seule hypnose.")
+		hypnosis_count += hypnosis_balls.size()
+		run.objects.clear()
+	_check(hypnosis_count == 3, "La cadence laisse des salves de hot-dogs sans bloquer le combat.")
+	boss._warn_at = INF
+
+
 func _test_coop() -> void:
 	var coop := CoopRun.new()
 	coop.start(41)
@@ -118,11 +167,16 @@ func _test_coop() -> void:
 		"Les partenaires partagent le même état de combat.")
 	if boss == null:
 		return
+	_check(is_equal_approx(boss.cars[0].lane, -3.0) and is_equal_approx(boss.cars[4].lane, 3.0),
+		"La rangée couvre les accotements de la route à cinq voies en coop.")
 	boss._warn_at = INF
 	boss._supply_z = INF
 	first.objects.clear()
+	_test_coop_hypnosis_rotation(boss, first, second)
 	_place(first, first.course_z(), -1.0, 0.0)
 	_place(second, first.course_z(), 1.0, 7.0)
+	_test_coop_reveal(coop, first, second)
+	first.objects.clear()
 	_link_near_bus(first, first, 2)
 	_link_near_bus(first, second, 3)
 	coop.step(STEP, IDLE)
@@ -146,6 +200,42 @@ func _test_coop() -> void:
 		"La relève conserve le lien du joueur survivant et libère le véhicule de son partenaire.")
 	_check(absf(second.road_z + car_two.z - car_absolute_z) < 1.0,
 		"La relève préserve la position du véhicule dans le monde.")
+
+
+func _test_coop_hypnosis_rotation(boss: Jackie, first: Run, second: Run) -> void:
+	_place(first, first.course_z(), -1.5, 0.0)
+	_place(second, first.course_z(), 1.5, 7.0)
+	var hypnosis_lanes: Array[float] = []
+	for volley in 3:
+		boss._plan_attacks(first)
+		boss._release_attacks(first)
+		boss.fill_road(first)
+		for object in first.objects:
+			if object.type == Jackie.DISCO_BALL and object.jackie_payload == "hypnosis":
+				hypnosis_lanes.append(object.lane)
+		first.objects.clear()
+	_check(hypnosis_lanes == [-1.5, 1.5],
+		"L’hypnose alterne entre les deux joueurs même avec une salve de hot-dogs entre les deux.")
+	boss._warn_at = INF
+
+
+func _test_coop_reveal(coop: CoopRun, first: Run, second: Run) -> void:
+	first.speed = 70.0
+	first._add_object(second.lane_x, second.road_z - first.road_z + 6.7, Jackie.DISCO_BALL, {
+		"jackie_car_id": 3, "jackie_payload": Jackie.HOTDOG, "jackie_dropped_at": first.time,
+	})
+	var ball: Dictionary = first.objects.front()
+	coop.step(STEP, IDLE)
+	_check(ball.type == Jackie.DISCO_BALL and second.health == Run.MAX_HEALTH,
+		"La boule est encore neutre quand le bus avancé est à plus de deux mètres du contact.")
+	for frame in 60:
+		if ball.type != Jackie.DISCO_BALL:
+			break
+		coop.step(STEP, IDLE)
+	var relative_to_front: float = first.road_z + ball.z - second.road_z
+	_check(ball.type == Jackie.HOTDOG and ball.jackie_revealed_at >= ball.jackie_dropped_at and ball.z > 10.0
+		and relative_to_front >= 4.6 and relative_to_front <= 5.3 and second.health == Run.MAX_HEALTH,
+		"La course coop révèle la boule à portée du bus en tête et avant que celui-ci la touche.")
 
 
 func _link_near_bus(driver: Run, player: Run, car_id: int) -> void:

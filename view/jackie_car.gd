@@ -2,12 +2,13 @@ extends Node3D
 ## Carrosseries de série, kits et peintures personnalisés du gang.
 
 const TrafficCar := preload("res://view/traffic_car.gd")
+const Road := preload("res://arcade/road.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Shadows := preload("res://view/scenery_shadows.gd")
 const NEON := preload("res://view/jackie_neon.gdshader")
 const PROFILES := [2, 0, 2, 1, 2]
-const SCALES := [Vector3(0.94, 1.06, 1.07), Vector3(0.93, 1.04, 1.10),
-	Vector3(0.92, 0.97, 1.14), Vector3(0.89, 0.98, 1.07), Vector3(0.85, 1.05, 1.18)]
+const PROPORTIONS := [Vector2(1.52, 1.59), Vector2(1.50, 1.78),
+	Vector2(1.47, 1.65), Vector2(1.48, 1.61), Vector2(1.59, 1.69)]
 const PAINTS := [Color("#f93b94"), Color("#10d9d1"), Color("#ff802e"),
 	Color("#8028e8"), Color("#b9ed27")]
 const STRIPES := [Color("#ffe748"), Color("#ff65c5"), Color("#604ef2"),
@@ -26,10 +27,12 @@ static var _rear: StandardMaterial3D
 static var _chrome: StandardMaterial3D
 
 var outlets := PackedVector3Array()
+var rear_anchor := Vector3.ZERO
 var _wheels: Array[Node3D] = []
 var _neon_paint := ShaderMaterial.new()
 var _shadow: Node3D
 var _variant: int
+var _wheel_radius: float
 
 
 func _init(variant: int) -> void:
@@ -54,7 +57,11 @@ func _init(variant: int) -> void:
 		_neons[variant] = _make_neon(length)
 
 	var chassis := Node3D.new()
-	chassis.scale = SCALES[variant]
+	var proportions: Vector2 = PROPORTIONS[variant]
+	var width := _kits[variant].get_aabb().size.x
+	chassis.scale = Vector3(Road.LANE_WIDTH / width, proportions.x, proportions.y)
+	rear_anchor = chassis.scale * Vector3(0.0, 0.68, length + 0.16)
+	_wheel_radius = 0.32 * (proportions.x + proportions.y) * 0.5
 	add_child(chassis)
 	var body := _part(chassis, _bodies[profile_index])
 	var paint := _paint(PAINTS[variant], 0.25, 0.41)
@@ -87,9 +94,9 @@ func animate(time: float, odometer: float, controlled: bool, airborne: bool, red
 	_neon_paint.set_shader_parameter("phase", fposmod(phase, 1.0))
 	_neon_paint.set_shader_parameter("gain", 1.12 if controlled else 0.84)
 	_shadow.visible = not airborne
-	var spin := fposmod(odometer / 0.34, TAU) if not reduced_motion else 0.0
-	for i in _wheels.size():
-		_wheels[i].rotation.x = spin
+	var spin := fposmod(odometer / _wheel_radius, TAU) if not reduced_motion else 0.0
+	for wheel in _wheels:
+		wheel.rotation.x = spin
 
 
 static func _make_kit(variant: int, profile: Array) -> Mesh:
@@ -100,6 +107,12 @@ static func _make_kit(variant: int, profile: Array) -> Mesh:
 	var accent: Color = STRIPES[variant]
 	var kit := _surface(_paint(Color.WHITE, 0.18, 0.48))
 	var trim := _surface(_chrome)
+	var roof_length: float = profile[6] - profile[5]
+	var roof_center: float = 0.5 * (profile[5] + profile[6])
+	_box_at(kit, Vector3(-0.15, profile[2] + 0.012, roof_center),
+		Vector3(0.20, 0.018, roof_length - 0.09), accent)
+	_box_at(kit, Vector3(0.02, profile[2] + 0.012, roof_center),
+		Vector3(0.062, 0.018, roof_length - 0.09), primary.lightened(0.62))
 	for side: float in [-1.0, 1.0]:
 		_box_at(kit, Vector3(side * 0.82, 0.36, 0), Vector3(0.17, 0.22, 2.0), DARK)
 		_box_at(kit, Vector3(side * 0.90, 0.37, 0), Vector3(0.038, 0.072, 1.97), accent)

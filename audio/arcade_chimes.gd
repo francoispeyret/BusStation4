@@ -51,6 +51,8 @@ static func build() -> Dictionary:
 		"jackie_boss_growl": _jackie_growl(),
 		"jackie_dialogue_voice": _render([[238, 198, 0.081, 0.0, 0.24, true],
 			[714, 603, 0.049, 0.003, 0.12, true], [1428, 1188, 0.043, 0.006, 0.06, false]]),
+		"jackie_disco_drop": _render([[1568, 1175, 0.095, 0.0, 0.24, true],
+			[1319, 1760, 0.11, 0.029, 0.16, true], [1976, 2349, 0.10, 0.060, 0.095, false]]),
 		"jackie_attack_hypnosis": _render([[523, 784, 0.23, 0.0, 0.21, true],
 			[1047, 784, 0.28, 0.035, 0.14, true], [1568, 1175, 0.24, 0.08, 0.08, false]]),
 		"jackie_attack_hotdog": _render([[465, 126, 0.14, 0.0, 0.19, true],

@@ -6,6 +6,7 @@ const BossActor := preload("res://view/boss_actor.gd")
 const SpiderActor := preload("res://view/spider_view.gd")
 const SnowplowActor := preload("res://view/snowplow_boss_view.gd")
 const JackieActor := preload("res://view/jackie_view.gd")
+const Jackie := preload("res://arcade/bosses/jackie.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const CrashSet := preload("res://view/boss_crash.gd")
 const Shadows := preload("res://view/scenery_shadows.gd")
@@ -23,8 +24,8 @@ func _init() -> void:
 	name = "BossEncounter"
 
 
-static func is_road_mark(kind: String) -> bool:
-	return kind == BICYCLE_MARK
+static func renders_road_object(kind: String) -> bool:
+	return kind == BICYCLE_MARK or kind == Jackie.DISCO_BALL
 
 
 func render_run(run, camera: Camera3D, showroom: bool) -> void:
@@ -72,7 +73,7 @@ func _render_road_marks(run, camera: Camera3D, active: bool) -> void:
 	var seen := {}
 	if active:
 		for object: Dictionary in run.objects:
-			if not is_road_mark(object.type) or object.get("collected", false):
+			if object.type != BICYCLE_MARK or object.get("collected", false):
 				continue
 			var id: int = object.id
 			var mark: Node3D = _marks.get(id)
