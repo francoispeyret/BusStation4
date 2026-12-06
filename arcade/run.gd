@@ -161,6 +161,7 @@ var road_half_width := Road.ROAD_HALF_WIDTH
 var drivable_half_width := Road.DRIVABLE_HALF_WIDTH
 var stop_lane := Road.STOP_LANE
 var player_index := 0
+var player_count := 1
 var coach_contact_size := 2.0 * Vector2(BUS_HALF_WIDTH, BUS_HALF_LENGTH)
 var finished := false
 var sequence := 0

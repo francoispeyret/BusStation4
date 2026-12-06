@@ -29,6 +29,7 @@ func _test() -> void:
 	_test_combat(70.0)
 	_test_combat(90.0)
 	_test_coop_jets()
+	_test_four_player_width()
 	if not _failed:
 		print("Chasse-neige vérifié du dialogue en montagne jusqu'à la victoire et à l'envol.")
 	quit(1 if _failed else 0)
@@ -70,15 +71,34 @@ func _test_coop_jets() -> void:
 		var right := boss.course.bounds(middle, 1).x
 		_check(boss.course.bank_side(side * 0.75, middle) == side
 			and boss.course.bank_side(-side * 0.75, middle) == 0
-			and is_equal_approx(right - left, Snowplow.COOP_CORRIDOR_WIDTH)
+			and is_equal_approx(right - left, 2.5)
 			and left >= -road_edge and right <= road_edge,
-			"Le jet %d menace le Joueur %d et laisse deux voies praticables." % [attack + 1, attack % 2 + 1])
+			"Le jet %d menace le Joueur %d et laisse deux voies et demie praticables." % [attack + 1, attack % 2 + 1])
 		if attack == 0:
 			var puddle_lane := boss.course.bounds(first_puddle_z, 1).x - Snowplow.PUDDLE_BANK_INSET
 			_check(driver.objects.any(func(object):
 				return object.type == "oil" and is_equal_approx(driver.road_z + object.z, first_puddle_z) \
 					and is_equal_approx(object.lane, puddle_lane)
 			), "La flaque reste au bord du banc déposé par le jet.")
+
+
+func _test_four_player_width() -> void:
+	var layout := Run.new(true, true, true)
+	layout.player_count = 4
+	var boss := Snowplow.new()
+	boss.begin_combat(layout)
+	layout.road_z += Snowplow.COOP_FIRST_JET_ATTACK_DISTANCE
+	boss.advance(layout, FRAME)
+	var jet_middle := boss.course.end_z + 0.5 * SnowCourse.JET_ATTACK_LENGTH
+	_check(boss.course.center_lane(jet_middle) > 0.0, "Le premier jet déporte le couloir dans la configuration à quatre bus.")
+	var road_edge := layout.road_half_width / Road.LANE_WIDTH
+	for offset in ceili(2.0 * SnowCourse.WEAVE_LENGTH):
+		var absolute_z := boss.course.start_z + offset
+		var left := boss.course.bounds(absolute_z, -1).y
+		var right := boss.course.bounds(absolute_z, 1).x
+		if not is_equal_approx(right - left, 4.5) or left < -road_edge or right > road_edge:
+			_check(false, "À quatre joueurs, les virages et les jets gardent 4,5 voies libres sur la chaussée de cinq voies.")
+			return
 
 
 func _drive(seconds: float, lane := 0.0) -> void:

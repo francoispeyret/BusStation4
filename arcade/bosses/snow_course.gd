@@ -14,6 +14,7 @@ var start_z: float
 var end_z: float
 var _corridor_half_width: float
 var _bank_outer_lane: float
+var _weave_amplitude: float
 var _clearings: Array[Dictionary] = []
 var _jet_attacks: Array[Dictionary] = []
 
@@ -23,6 +24,7 @@ func _init(first_z: float, corridor_width: float, road_half_lanes: float) -> voi
 	end_z = first_z
 	_corridor_half_width = corridor_width * 0.5
 	_bank_outer_lane = road_half_lanes + BANK_SHOULDER_LANES
+	_weave_amplitude = clampf(road_half_lanes - _corridor_half_width, 0.0, WEAVE_AMPLITUDE)
 
 
 func extend(absolute_z: float) -> void:
@@ -35,7 +37,7 @@ func add_jet_attack(absolute_z: float, corridor_lane: float) -> void:
 
 func center_lane(absolute_z: float) -> float:
 	var distance := absolute_z - start_z
-	var weave := WEAVE_AMPLITUDE * sin(TAU * distance / WEAVE_LENGTH) \
+	var weave := _weave_amplitude * sin(TAU * distance / WEAVE_LENGTH) \
 		* smoothstep(0.0, WEAVE_ENTRY_LENGTH, distance)
 	for index in range(_jet_attacks.size() - 1, -1, -1):
 		var attack := _jet_attacks[index]

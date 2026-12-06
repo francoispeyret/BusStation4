@@ -439,21 +439,21 @@ func _test_weather(stage: Stage, run: Run) -> void:
 func _test_snow_banks() -> void:
 	var banks := SnowBanks.new()
 	root.add_child(banks)
-	var solo := SnowCourse.new(0.0, Snowplow.SOLO_CORRIDOR_WIDTH, 1.5)
+	var solo := SnowCourse.new(0.0, 1.5, 1.5)
 	solo.extend(7.0)
 	banks.render_course(solo, 0.0)
 	var solo_mesh: MeshInstance3D = banks._chunks.get(0)
 	_check(solo_mesh != null and solo_mesh.mesh != null, "Le dépôt crée un maillage pour les deux bancs.")
 	if solo_mesh != null and solo_mesh.mesh != null:
 		var solo_width := solo_mesh.mesh.get_aabb().size.x
-		var coop := SnowCourse.new(0.0, Snowplow.COOP_CORRIDOR_WIDTH, 2.5)
+		var coop := SnowCourse.new(0.0, 2.5, 2.5)
 		coop.extend(7.0)
 		banks.render_course(coop, 0.0)
 		var coop_mesh: MeshInstance3D = banks._chunks.get(0)
 		_check(coop_mesh != null and coop_mesh.mesh != null
 			and coop_mesh.mesh.get_aabb().size.x > solo_width + Run.LANE_WIDTH and not solo_mesh.visible,
 			"Une course coop élargit le maillage jusqu’aux bords de sa chaussée.")
-		banks.render_course(SnowCourse.new(0.0, Snowplow.COOP_CORRIDOR_WIDTH, 2.5), 0.0)
+		banks.render_course(SnowCourse.new(0.0, 2.5, 2.5), 0.0)
 		_check(banks._chunks.is_empty() and (coop_mesh == null or not coop_mesh.visible),
 			"Un nouveau combat repart sans banc visible, même au même endroit.")
 	banks.free()
