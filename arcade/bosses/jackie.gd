@@ -5,8 +5,9 @@ const BIOME := "village"
 const DISCO_BALL := "jackie_disco_ball"
 const HOTDOG := "jackie_hotdog"
 const ROW_SIZE := 5
-const FRONT_Z := 26.0
-const WAITING_Z := 71.0
+const FRONT_Z := 34.0
+const WAITING_Z := 79.0
+const COOP_EXTRA_DISTANCE := 16.0
 const PATTERN_STEP_Z := 7.0
 const PATTERNS := [
 	[2, 1, 0, 1, 2],
@@ -21,8 +22,10 @@ const ENTRANCE_SECONDS := 5.2
 const OUTRO_SECONDS := 3.8
 const WARNING_SECONDS := 1.1
 const FORMATION_SECONDS := 3.2
+const FORMATION_DEPTH_SPEED := 12.0
+const FORMATION_LANE_SPEED := 0.85
 const DROP_BEHIND := 4.4
-const REVEAL_AHEAD := 2.0
+const REVEAL_AHEAD := 20.0
 const SPIN_SECONDS := 0.95
 const EXPLODE_PROGRESS := 0.58
 const SUPPLY_SPACING := 147.0
@@ -34,6 +37,7 @@ var active_row := 0
 
 var _edge_lane := 0.0
 var _slot_spacing := 0.0
+var _formation_offset := 0.0
 var _pattern := 0
 var _warn_at := INF
 var _drop_at := INF
@@ -67,6 +71,8 @@ func begin(run) -> void:
 	_second_shield = _road_rng.randf() < 0.5
 	_edge_lane = run.drivable_half_width / Road.LANE_WIDTH
 	_slot_spacing = (_edge_lane - 0.5) / 2.0
+	# Laisser le temps de voir la boule même quand un bus avance en butée de profondeur.
+	_formation_offset = COOP_EXTRA_DISTANCE if run.teammate() != null else 0.0
 	for row in 2:
 		for slot in ROW_SIZE:
 			var slot_lane := _slot_lane(slot)
@@ -116,18 +122,22 @@ func advance(run, dt: float) -> void:
 	super.advance(run, dt)
 	_advance_crashes(run)
 	var course_offset: float = run.course_z() - run.road_z
+	var formation_ready := true
 	for car in cars:
 		if car.crash_progress >= 0.0 or car.controlled:
 			continue
+		var target_lane := _slot_lane(car.index)
 		var target_z := course_offset + _row_distance(car.row)
 		if car.active:
 			target_z += PATTERNS[_pattern][car.index] * PATTERN_STEP_Z
-		car.lane = move_toward(car.lane, _slot_lane(car.index), 1.3 * dt)
-		car.z = move_toward(car.z, target_z, 22.0 * dt)
+		car.lane = move_toward(car.lane, target_lane, FORMATION_LANE_SPEED * dt)
+		car.z = move_toward(car.z, target_z, FORMATION_DEPTH_SPEED * dt)
 		car.yaw = move_toward(car.yaw, 0.0, 2.4 * dt)
+		if car.active and (not is_equal_approx(car.z, target_z) or not is_equal_approx(car.lane, target_lane)):
+			formation_ready = false
 	if run.time >= _drop_at:
 		_release_attacks(run)
-	elif run.time >= _warn_at:
+	elif formation_ready and run.time >= _warn_at:
 		_plan_attacks(run)
 	attack_warning = maxf(0.0, _drop_at - run.time) if is_finite(_drop_at) else 0.0
 
@@ -194,7 +204,7 @@ func link_player(player, car_id: int) -> void:
 
 func advance_controls(run, dt: float, command: Vector2, partner_command: Vector2) -> void:
 	var partner = run.teammate()
-	var course_offset: float = run.course_z() - run.road_z
+	var front_z: float = run.course_z() - run.road_z + _row_distance(active_row)
 	var linked := false
 	for car in cars:
 		if not car.controlled:
@@ -207,7 +217,7 @@ func advance_controls(run, dt: float, command: Vector2, partner_command: Vector2
 		var motion := command if local else partner_command
 		car.lane = move_toward(car.lane, signf(motion.x) * _edge_lane, absf(motion.x) * 1.8 * dt)
 		car.z = clampf(car.z + motion.y * 6.0 * dt,
-			course_offset + FRONT_Z - 5.0, course_offset + FRONT_Z + 4.0 * PATTERN_STEP_Z + 5.0)
+			front_z - 5.0, front_z + 4.0 * PATTERN_STEP_Z + 5.0)
 		car.yaw = move_toward(car.yaw, -0.61 * motion.x, 3.8 * dt)
 		if absf(car.lane) >= _edge_lane:
 			_lose_car(run, player, car)
@@ -249,7 +259,7 @@ func _slot_lane(slot: int) -> float:
 
 
 func _row_distance(row: int) -> float:
-	return FRONT_Z if row == active_row else WAITING_Z
+	return _formation_offset + (FRONT_Z if row == active_row else WAITING_Z)
 
 
 func _plan_attacks(run) -> void:
