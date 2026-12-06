@@ -71,6 +71,7 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	var hit_age: float = run.time - boss.last_hit_at
 	var flash := 0.0 if reduced_motion else 0.63 * (1.0 - smoothstep(0.0, 0.17, hit_age))
 	var opacity := 1.0 - smoothstep(0.84, 0.98, ascent)
+	_truck.lamp_level = lamp_level
 	_truck.show_boss(pose, run.time, reduced_motion, opacity, flash)
 	_nozzles.transform = pose
 	_nozzles.visible = ascent < 0.70

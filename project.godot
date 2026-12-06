@@ -130,6 +130,26 @@ course_paint_scroll={
 "type": "float",
 "value": 0.0
 }
+headlight_origin={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+headlight_axis={
+"type": "vec3",
+"value": Vector3(0, 0, -1)
+}
+partner_headlight_origin={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+partner_headlight_axis={
+"type": "vec3",
+"value": Vector3(0, 0, -1)
+}
+fixture_light={
+"type": "float",
+"value": 0.0
+}
 landscape_haze={
 "type": "vec4",
 "value": Vector4(0, 0, 0, 0)

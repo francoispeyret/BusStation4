@@ -1,6 +1,7 @@
 extends Node3D
 
 const Car := preload("res://view/traffic_car.gd")
+const VehicleLights := preload("res://view/vehicle_lights.gd")
 const Road := preload("res://arcade/road.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
 const Snowplow := preload("res://view/snowplow.gd")
@@ -58,8 +59,8 @@ func clear() -> void:
 	_vehicles.clear()
 
 func render_run(run, camera: Camera3D, night: float, reduced_motion := false) -> void:
-	_headlights.emission_energy_multiplier = 1.7 * night
-	_taillights.emission_energy_multiplier = 1.1 * night
+	_headlights.emission_energy_multiplier = 1.65 * night
+	_taillights.emission_energy_multiplier = 0.88 * night
 	var seen := {}
 	var traffic: Array = run.traffic
 	var displaced := Snowplow.displaced(run, "traffic", reduced_motion)
@@ -88,10 +89,11 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false) ->
 		var tilt := Vector3(vehicle.get("pitch", 0.0), 0.0, vehicle.get("roll", 0.0))
 		node.quaternion = road_frame.get_rotation_quaternion() * Quaternion.from_euler(tilt)
 		if vehicle.type == "car":
-			_update_indicators(node, vehicle.indicator)
+			var hazard: bool = vehicle.has("impact") and (reduced_motion or fmod(run.time, 0.84) < 0.42)
+			_update_indicators(node, vehicle.indicator, hazard)
 		var light: SpotLight3D = node.get_node("Headlights")
 		# Un seul faisceau par paire de phares, limité au voisinage de la caméra.
-		light.light_energy = 2.4 * night
+		light.light_energy = 4.1 * night
 		light.visible = night > 0.01 and camera.global_position.distance_squared_to(node.position) < 65.0 * 65.0
 		seen[id] = true
 	for id: int in _vehicles.keys():
@@ -112,9 +114,9 @@ func _make_car(variant_index: int, color_index: int) -> MeshInstance3D:
 	_add_headlights(car, float(profile[1]) - 0.20, float(profile[0]))
 	return car
 
-func _update_indicators(car: MeshInstance3D, side: int) -> void:
-	var left := _indicator_on if side < 0 else _indicator_off
-	var right := _indicator_on if side > 0 else _indicator_off
+func _update_indicators(car: MeshInstance3D, side: int, hazard := false) -> void:
+	var left := _indicator_on if side < 0 or hazard else _indicator_off
+	var right := _indicator_on if side > 0 or hazard else _indicator_off
 	if car.get_surface_override_material(Car.LEFT_INDICATOR) != left:
 		car.set_surface_override_material(Car.LEFT_INDICATOR, left)
 	if car.get_surface_override_material(Car.RIGHT_INDICATOR) != right:
@@ -146,15 +148,4 @@ func _set_bus_mesh(part: MeshInstance3D, key: String) -> void:
 			part.set_surface_override_material(i, _headlights if lens == 1 else _taillights)
 
 func _add_headlights(vehicle: MeshInstance3D, height: float, front: float) -> void:
-	var light := SpotLight3D.new()
-	light.name = "Headlights"
-	light.light_color = Color("#ffe6b5")
-	light.spot_range = 28.0
-	light.spot_angle = 25.0
-	light.spot_attenuation = 0.65
-	light.rotation.x = deg_to_rad(-6.0)
-	light.position = Vector3(0, height, -front - 0.08)
-	light.distance_fade_enabled = true
-	light.distance_fade_begin = 45.0
-	light.distance_fade_length = 20.0
-	vehicle.add_child(light)
+	vehicle.add_child(VehicleLights.traffic_beam(Vector3(0, height, -front - 0.08)))

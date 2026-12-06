@@ -23,8 +23,35 @@ function bake(name, build) {
   if (!mesh.data.length) throw new Error('Empty mesh ' + name);
   models[name] = mesh.data;
 }
+function fixtures(mesh, name) {
+  const start = mesh.data.length;
+  switch (name) {
+    case 'bridgePortal':
+      mesh.box(0, 10.27, 0, 2.10, .12, .43, '#fff0c1');
+      break;
+    case 'bridgePost':
+      mesh.box(0, 1.17, 0, .224, .10, .252, '#f0ce88');
+      break;
+    case 'snowPole':
+      mesh.box(0, 1.14, 0, .116, .14, .116, '#ffdc9b');
+      break;
+    case 'metroEntrance':
+      for (const x of [-.67,.67]) mesh.box(x, 2.65, .94, .24, .24, .24, '#95efbb');
+      break;
+    case 'sailboat':
+    case 'fishingBoat':
+      mesh.box(-.82, .68, .34, .15, .13, .18, '#fc664e');
+      mesh.box(.82, .68, .34, .15, .13, .18, '#73e6b1');
+      mesh.box(0, name === 'sailboat' ? 6.46 : 3.32, .30, .13, .13, .13, '#ffe4ad');
+      break;
+  }
+  for (let i = start + 3; i < mesh.data.length; i += 6) mesh.data[i] += 6;
+}
 for (const [name, factory] of BusBiomes.models) {
-  for (let variant = 0; variant < 3; ++variant) bake(name + variant, mesh => factory(mesh, variant));
+  for (let variant = 0; variant < 3; ++variant) bake(name + variant, mesh => {
+    factory(mesh, variant);
+    fixtures(mesh, name);
+  });
 }
 const village = BusBiomes.definitions.get('village');
 const forest = BusBiomes.definitions.get('forest');
@@ -32,7 +59,18 @@ for (let variant = 0; variant < 3; ++variant) {
   bake('fir' + variant, mesh => forest.drawRoadside(mesh, {x: 0, y: 0, size: 1, variant}, 0));
   for (const side of [-1, 1]) {
     for (const kind of ['home', 'shop', 'mairie', 'ecole']) {
-      bake(kind + side + '_' + variant, mesh => village.canvasBuilding(mesh, kind, 0, 0, 0, side, variant));
+      bake(kind + side + '_' + variant, mesh => {
+        // Only glazing uses this swatch in the BS3 factory. Frames and signs keep their pigments.
+        const quad = mesh.quad.bind(mesh);
+        let pane = 0;
+        mesh.quad = (a, b, c, d, color, shade) => {
+          const lit = color === '#527f86' && (pane++ + variant) % 3 !== 2;
+          const start = mesh.data.length;
+          quad(a, b, c, d, lit ? (kind === 'ecole' ? '#d2dcbb' : '#f1ca8e') : color, shade);
+          if (lit) for (let i = start + 3; i < mesh.data.length; i += 6) mesh.data[i] += 6;
+        };
+        village.canvasBuilding(mesh, kind, 0, 0, 0, side, variant);
+      });
     }
   }
   bake('tree' + variant, mesh => BusCountryside.tree(mesh, 0, 0, 1, variant, BusMesh.random(843)));

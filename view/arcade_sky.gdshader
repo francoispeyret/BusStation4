@@ -161,12 +161,13 @@ void sky() {
 	float cloud_rim = 0.0;
 	float transmission = 1.0;
 	float lightward = 1.0 - smoothstep(0.15, 1.14, mix(solar_radius, moon_radius, night));
-	if (show_clouds && !AT_CUBEMAP_PASS && procedural > 0.0 && cloud_light_source.w > 0.0 && height > 0.045) {
+	if (show_clouds && !AT_CUBEMAP_PASS && cloud_light_source.w > 0.0 && height > 0.045) {
 		// Les trouées dans le ciel et leurs taches lumineuses au sol partagent le même plan.
 		float travel = max(CLOUD_LIGHT_HEIGHT - POSITION.y, 0.0) / height;
 		float density = cloud_coverage(POSITION.xz + EYEDIR.xz * travel);
 		// Fondre la projection rasante dans le lavis de l'horizon.
-		float sky_weight = smoothstep(0.045, 0.17, height) * cloud_light_source.w * procedural;
+		float veil = mix(0.32 * sunlight * (1.0 - weather_art), 1.0, procedural);
+		float sky_weight = smoothstep(0.045, 0.17, height) * cloud_light_source.w * veil;
 		float projected_shadow = density * sky_weight;
 		opening = (1.0 - density) * sky_weight;
 		cloud_rim = 4.0 * density * (1.0 - density) * sky_weight;

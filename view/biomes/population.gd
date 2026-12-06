@@ -13,6 +13,7 @@ const VillageDecor := preload("res://view/biomes/village_decor.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Road := preload("res://arcade/road.gd")
+const RoadsideLights := preload("res://view/roadside_lights.gd")
 const Actor := preload("res://view/biomes/inhabitants.gd")
 const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 const Landforms := preload("res://view/biomes/painted_landforms.gd")
@@ -50,6 +51,7 @@ var run:
 		run = course
 		if _grid:
 			_grid.run = course
+var light_mounts := PackedVector4Array()
 var _road_expansion := 0.0
 var _theme: String
 var _themes: Array[String] = []
@@ -102,6 +104,10 @@ func advance_build() -> bool:
 			"bridge": _bridge()
 			"city": _city()
 			"snow": _snow()
+		if _theme in ["forest", "mesa", "desert"]:
+			for side: int in [-1, 1]:
+				for z: float in [12.0, 48.0]:
+					_add("road_reflector", z, side * (ROAD + 1.10), 1.0, atan(Road.road_slope(start + z)))
 		_theme_index += 1
 		return false
 	if _layout:
@@ -284,7 +290,7 @@ func _hills() -> void:
 		_patch("meadow_bloom" if i % 3 == 0 else "meadow_wheat", Vector2(z, x), Vector2(4.7, 2.4), 7, 1.12)
 	for z in [4, 28, 52]:
 		for s in [-1, 1]:
-			_add("post", z, s * (ROAD + 0.99))
+			_add("road_reflector", z, s * (ROAD + 0.99), 1.0, atan(Road.road_slope(start + z)))
 
 func _field_wall(from: float, to: float, offset: float) -> void:
 	var length := to - from
@@ -721,6 +727,10 @@ func _group_pose(key: String, pose: Transform3D) -> void:
 	if not _groups.has(key):
 		_groups[key] = []
 	_groups[key].append(pose)
+	if RoadsideLights.MOUNTS.has(key):
+		var mount: Vector4 = RoadsideLights.MOUNTS[key]
+		var point := pose * Vector3(mount.x, mount.y, mount.z)
+		light_mounts.append(Vector4(point.x, point.y, point.z, mount.w))
 
 func _snow() -> void:
 	var side := 1 if index % 2 == 0 else -1

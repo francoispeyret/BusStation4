@@ -5,7 +5,8 @@ const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const SIDES := [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT]
 const GLASS := Color("#40545f")
-const LIGHT := Color("#e8bb7a")
+const LIGHT := Color("#ffce88")
+const OFFICE_LIGHT := Color("#d0e5df")
 const ROOF := Color("#645d62")
 
 static var _cache: Dictionary[String, Mesh] = {}
@@ -41,6 +42,7 @@ func _init() -> void:
 	if _lit_paint == null:
 		_lit_paint = PAINT.duplicate()
 		_lit_paint.set_shader_parameter("luminous", true)
+		_lit_paint.set_shader_parameter("window_glass", true)
 	_lit.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_lit.set_material(_lit_paint)
 
@@ -161,8 +163,9 @@ func _windows(width: float, base: float, floors: int, bays: int, pitch: float, f
 				var center := Vector2((bay + 0.5 - bays * 0.5) * spacing, base + (floor_index + 0.5) * pitch)
 				var half := Vector2(spacing, pitch) * fill * 0.5
 				var pattern := (side * 7 + floor_index * 11 + bay * 13 + floors) % 17
-				var glow := pattern in [2, 7, 11]
-				var color := LIGHT.darkened(0.19 + pattern * 0.010) if glow else glass.lightened(0.036 * (pattern % 4))
+				var glow := pattern in [1, 2, 7, 10, 11, 15]
+				var lit := OFFICE_LIGHT if bays == 6 and pattern % 3 != 1 else LIGHT
+				var color := lit.darkened(0.08 + 0.04 * (pattern % 5)) if glow else glass.lightened(0.036 * (pattern % 4))
 				_panel(SIDES[side], width * 0.5 + 0.004, center - half, center + half, color, glow)
 
 func _entrance(side: Vector3, width: float, top: float, frame: Color, bays: int) -> void:
@@ -174,7 +177,7 @@ func _entrance(side: Vector3, width: float, top: float, frame: Color, bays: int)
 		var x := -half + bay * span
 		var glow := bay == 1 and side in [Vector3.FORWARD, Vector3.RIGHT]
 		_panel(side, reach + 0.004, Vector2(x + 0.012, 0.96 if bay != 1 else 0.33),
-			Vector2(x + span - 0.012, top - 0.53), LIGHT.darkened(0.27) if glow else GLASS, glow)
+			Vector2(x + span - 0.012, top - 0.53), LIGHT.darkened(0.15) if glow else GLASS, glow)
 
 func _cornice(width: float, y: float, color: Color) -> void:
 	_block(width + 0.025, y - 0.30, y + 0.04, color)
@@ -204,7 +207,10 @@ func _panel(side: Vector3, reach: float, lower: Vector2, upper: Vector2, color: 
 	if glow:
 		_lit.set_color(color)
 		_lit.set_normal(side)
-		for point in [a, b, c, a, c, d]:
-			_lit.add_vertex(point)
+		var points := [a, b, c, a, c, d]
+		const PANES := [Vector2(0, 16), Vector2(1, 16), Vector2(1, 17), Vector2(0, 16), Vector2(1, 17), Vector2(0, 17)]
+		for i in points.size():
+			_lit.set_uv(PANES[i])
+			_lit.add_vertex(points[i])
 	else:
 		_body.quad(a, b, c, d, color)

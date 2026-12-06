@@ -20,6 +20,7 @@ var _props := Props.new()
 var _stage := Stage.new()
 var _effects := Effects.new()
 var _traffic := TrafficView.new()
+var _roadside_lights := preload("res://view/roadside_lights.gd").new()
 var _snowplow := Snowplow.new()
 var _second_snowplow: Snowplow
 var _boss_view := BossView.new()
@@ -46,8 +47,10 @@ var _driver_label: Label3D
 func _ready() -> void:
 	add_child(_stage)
 	_stage.daylight.water_paint = _road_paint
+	_stage.daylight.cloud_shafts_enabled = _detail > 0
 	add_child(_effects)
 	add_child(_traffic)
+	add_child(_roadside_lights)
 	add_child(_snowplow)
 	add_child(_boss_view)
 	add_child(_alien_view)
@@ -194,6 +197,8 @@ func set_reduced_motion(enabled: bool) -> void:
 
 func set_detail(level: int) -> void:
 	_detail = clampi(level, 0, CHUNKS_AHEAD.size() - 1)
+	if _stage.daylight:
+		_stage.daylight.cloud_shafts_enabled = _detail > 0
 	_first_chunk = -10000
 
 func radar_flash_origin(run: Run, lane: float, absolute_z: float) -> Vector2:
@@ -244,16 +249,28 @@ func render_run(run, showroom := false) -> void:
 		var section: Section = _chunks[index]
 		section.position.z = run.road_z - index * Section.CHUNK
 		section.animate(run, _stage)
+	_roadside_lights.sample(_chunks, _stage.camera, _stage.night, _detail)
 	_update_props(run)
 	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion)
 	_render_snowplows(run, showroom)
-	_boss_view.render_run(run, _stage.camera, showroom)
+	_boss_view.render_run(run, _stage.camera, showroom, _stage.night)
 	var coach_heights := Vector2(_stage.model.height, _partner_stage.model.height) if _partner_stage != null else Vector2.ZERO
 	_alien_view.render_run(run, _stage.camera, showroom, coach_heights)
 	_effects.render_run(run, _stage.coach, _stage.model, Biomes.shoulder_color_at.bind(run),
 		showroom or run.alien_transport_active(), _stage.night, _stage.trailer_body)
 	if _partner != null:
 		_render_partner(run)
+	_publish_headlights(_stage, &"headlight_origin", &"headlight_axis")
+	_publish_headlights(_partner_stage, &"partner_headlight_origin", &"partner_headlight_axis")
+
+func _publish_headlights(stage: Stage, origin_name: StringName, axis_name: StringName) -> void:
+	var source := Vector4.ZERO
+	if stage != null and stage.is_visible_in_tree() and stage.lamps[0].light_energy > 0.001:
+		var lamp := stage.lamps[0]
+		var point := (lamp.global_position + stage.lamps[1].global_position) * 0.5
+		source = Vector4(point.x, point.y, point.z, minf(1.0, lamp.light_energy / 5.6))
+		RenderingServer.global_shader_parameter_set(axis_name, -stage.coach.global_basis.z.normalized())
+	RenderingServer.global_shader_parameter_set(origin_name, source)
 
 func _render_snowplows(run: Run, showroom: bool) -> void:
 	var companion: Run = run.teammate()
@@ -264,11 +281,13 @@ func _render_snowplows(run: Run, showroom: bool) -> void:
 			first = companion.snowplow
 		else:
 			second = companion.snowplow
+	_snowplow.lamp_level = _stage.night
 	_snowplow.render_run(run, first, _stage.camera, showroom, _effects.reduced_motion)
 	if _second_snowplow == null and not second.is_empty():
 		_second_snowplow = Snowplow.new()
 		add_child(_second_snowplow)
 	if _second_snowplow != null:
+		_second_snowplow.lamp_level = _stage.night
 		_second_snowplow.render_run(run, second, _stage.camera, showroom, _effects.reduced_motion)
 
 func _stream_chunks(run, first: int, last: int) -> void:

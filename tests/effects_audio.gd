@@ -227,8 +227,17 @@ func _test_sunset_glare(stage: Stage) -> void:
 	for time: float in [Run.LIGHT_NOON_SECONDS, 180.0, 230.0, 238.0, 278.0]:
 		run.time = time
 		daylight.sample(run)
-		_check(not rays.visible and is_zero_approx(daylight.sky_paint.get_shader_parameter(&"setting_sun")),
+		_check(is_zero_approx(paint.get_shader_parameter(&"strength")) and is_zero_approx(daylight.sky_paint.get_shader_parameter(&"setting_sun")),
 			"L’éblouissement reste limité à la fin du coucher à %.0f s" % time)
+
+	run.time = Run.LIGHT_NOON_SECONDS
+	daylight.sample(run)
+	_check(rays.visible and paint.get_shader_parameter(&"scattering") > 0.0, "Les trouées des nuages éclairent l'air en journée")
+	daylight.sample(run, true)
+	_check(not rays.visible, "Les animations réduites coupent aussi la diffusion diurne")
+	run.time = 238.0
+	daylight.sample(run)
+	_check(not rays.visible, "La lune ne projette pas de rayons solaires")
 
 	run.time = 193.0
 	daylight.sample(run)
@@ -638,6 +647,18 @@ func _test_coach_lights() -> void:
 	var day_material := body.transparency
 	var caster: MeshInstance3D = road._stage._shadow_casters[0]
 	var lamp := road._stage.lamps[0]
+	var rear: StandardMaterial3D
+	for source: StandardMaterial3D in road._stage.paints:
+		if source.get_meta("lens", 0) == 2:
+			rear = road._stage.paints[source]
+	_check(rear != null, "La flotte sépare les feux arrière des phares")
+	if rear != null:
+		run.braking = true
+		road.render_run(run)
+		_check(rear.emission_energy_multiplier > 1.0, "Le feu stop fonctionne au soleil")
+		run.braking = false
+		road.render_run(run)
+		_check(is_zero_approx(rear.emission_energy_multiplier), "Relâcher le frein éteint le feu stop")
 	_check(lamp.is_visible_in_tree() and is_zero_approx(lamp.light_energy), "Phare préparé et éteint en journée")
 	run.rocket_grace = 0.6
 	road.render_run(run)
@@ -653,6 +674,35 @@ func _test_coach_lights() -> void:
 	road.render_run(run)
 	_check(lamp.is_visible_in_tree() and lamp.light_energy > 0.0 and body.transparency == day_material and caster.visible,
 		"Le passage à la nuit allume le même phare et le bus retrouve son ombre après le bonus")
+	road.free()
+
+func _test_roadside_lamps() -> void:
+	var road := RoadView.new()
+	root.add_child(road)
+	var run := Run.new(false, false)
+	run.start(27)
+	run.set_route(["city"])
+	run.road_z = 356.0
+	run.phase = "driving"
+	run.set_lighting_hour(0.0)
+	for detail in [0, 3]:
+		road.set_detail(detail)
+		road.render_run(run)
+		var count := 0
+		for lamp: OmniLight3D in road._roadside_lights.get_children():
+			if lamp.is_visible_in_tree() and lamp.light_energy > 0.0:
+				count += 1
+		_check(count > 0 and count <= mini(5, 2 + detail), "Budget des lampadaires actifs au niveau %d" % detail)
+	run.set_lighting_hour(12)
+	road.render_run(run)
+	_check(not road._roadside_lights.visible, "Les lampadaires s’éteignent à midi")
+	run.start(27)
+	run.set_route(["desert"])
+	run.road_z = 356.0
+	run.set_lighting_hour(0)
+	road.render_run(run)
+	for lamp: OmniLight3D in road._roadside_lights.get_children():
+		_check(not lamp.is_visible_in_tree(), "Recharger le désert libère les sources de la ville")
 	road.free()
 
 func _test_rear_visibility() -> void:
@@ -1398,6 +1448,7 @@ func _test_survivor_engine() -> void:
 func _test() -> void:
 	_test_cone_speed()
 	_test_coach_lights()
+	_test_roadside_lamps()
 	_test_rear_visibility()
 	_test_coop_snowplow()
 	_test_shoulder_vibration()

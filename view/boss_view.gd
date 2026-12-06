@@ -30,7 +30,7 @@ static func renders_road_object(kind: String) -> bool:
 	return kind == BICYCLE_MARK or kind == Jackie.DISCO_BALL
 
 
-func render_run(run, camera: Camera3D, showroom: bool) -> void:
+func render_run(run, camera: Camera3D, showroom: bool, lamp_level := 0.0) -> void:
 	var boss = run.boss_for_scenery()
 	if boss == null or showroom:
 		_clear()
@@ -43,6 +43,7 @@ func render_run(run, camera: Camera3D, showroom: bool) -> void:
 			add_child(_actor)
 	if not _actor:
 		return
+	_actor.lamp_level = lamp_level
 	_actor.render_boss(run, boss, camera, reduced_motion)
 	_render_road_marks(run, camera, boss.active)
 	_render_projectiles(run, camera, boss.projectiles)
@@ -192,6 +193,7 @@ class TaxiActor extends BossActor:
 	const SKID_SAMPLES := ceili(SKID_SECONDS / SKID_INTERVAL)
 
 	var _taxi := Models.taxi()
+	var _headlight := preload("res://view/vehicle_lights.gd").traffic_beam(Vector3(0, 0.81, -2.80))
 	var _shield: MeshInstance3D
 	var _shield_paint: StandardMaterial3D
 	var _gas := MultiMeshInstance3D.new()
@@ -206,6 +208,7 @@ class TaxiActor extends BossActor:
 	func _ready() -> void:
 		name = "NewYorkTaxi"
 		add_child(_taxi)
+		_taxi.add_child(_headlight)
 		_shield = CoachShield.make_panel()
 		_shield.name = "TaxiShield"
 		_shield_paint = _shield.material_override as StandardMaterial3D
@@ -216,6 +219,8 @@ class TaxiActor extends BossActor:
 		_make_warning()
 
 	func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
+		_headlight.light_energy = 4.1 * lamp_level
+		_headlight.visible = lamp_level > 0.01
 		_flash_hit(boss.last_hit_at)
 		if not boss.active:
 			_render_crash(run, boss, camera, reduced_motion)

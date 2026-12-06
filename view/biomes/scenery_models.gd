@@ -19,6 +19,7 @@ static func make(key: String) -> ArrayMesh:
 		"oasis_reeds": return _tufts(Color("#7f955e"), Color("#c19562"), Color("#a88057"), 1.08, 11)
 		"dune_grass": return _tufts(Color("#a49158"), Color("#e2cb87"), Color("#c5ad70"), 0.79, 10)
 		"snow_grass": return _tufts(Color("#829b9a"), Color("#b9aaa0"), Color("#dddbd0"), 0.47, 6)
+		"road_reflector": return _road_reflector()
 		"hay_bales": return _hay()
 		"dry_wall": return _wall()
 		"farm_barn": return _cottage(true)
@@ -61,6 +62,15 @@ static func _tufts(stems: Color, seed: Color, accent: Color, height: float, coun
 		m.tube(joint, tip, 0.011, 0.009, stems, 3, Vector2(0.06, 0.16))
 		m.tube(tip - Vector3.UP * 0.06, tip + Vector3.UP * 0.065, 0.038, 0.021,
 			accent if i % 3 == 0 else seed, 4, Vector2(0.13, 0.18))
+	return m.mesh()
+
+static func _road_reflector() -> ArrayMesh:
+	var m := Shape.new()
+	m.box(Vector3.UP * 0.42, Vector3(0.15, 0.84, 0.12), Color("#c0bba9"))
+	m.box(Vector3.UP * 0.78, Vector3(0.16, 0.20, 0.13), Color("#484a4b"))
+	for side: float in [-1.0, 1.0]:
+		m.lamp_box(Vector3(0, 0.78, side * 0.071), Vector3(0.116, 0.118, 0.018),
+			Color("#ffcf82") if side > 0.0 else Color("#dddcca"), Shape.Lens.REFLECTOR)
 	return m.mesh()
 
 static func _hay() -> ArrayMesh:
@@ -109,7 +119,10 @@ static func _cottage(barn: bool) -> ArrayMesh:
 		m.box(Vector3(x * body.x, 0.5 * body.y, front + 0.047), Vector3(0.16, body.y, 0.19), BARK)
 		m.tube(Vector3(x * (body.x - 0.35), body.y - 0.45, front), Vector3(x * (body.x - 0.61), body.y - 0.05, front + 0.30), 0.071, 0.069, WOOD, 4)
 		var window := Vector3(x * body.x * 0.67, body.y * 0.62, front + 0.058)
-		m.box(window, Vector3(0.77, 0.92, 0.10), Color("#678b8b"))
+		if x > 0.0 or not barn:
+			m.lamp_box(window, Vector3(0.77, 0.92, 0.10), Color("#e6bc84") if x < 0.0 else Color("#f7d599"), Shape.Lens.WINDOW)
+		else:
+			m.box(window, Vector3(0.77, 0.92, 0.10), Color("#678b8b"))
 		m.box(window + Vector3.BACK * 0.066, Vector3(0.065, 0.88, 0.060), plaster.lightened(0.13))
 		m.box(window + Vector3.BACK * 0.067, Vector3(0.74, 0.067, 0.05), plaster.lightened(0.09))
 		for edge: float in [-1, 1]:
@@ -310,6 +323,7 @@ static func _lifeguard() -> ArrayMesh:
 	m.box(Vector3(0.36, 2.32, 0.671), Vector3(0.57, 1.34, 0.08), blue.darkened(0.28))
 	m.box(Vector3(-0.54, 2.49, 0.674), Vector3(0.72, 0.62, 0.11), trim)
 	m.box(Vector3(-0.54, 2.49, 0.74), Vector3(0.58, 0.48, 0.06), Color("#366275"))
+	m.lamp_box(Vector3(0.36, 3.00, 0.78), Vector3(0.34, 0.12, 0.17), Color("#ffe4b2"))
 	for i in 6:
 		m.box(Vector3(0.36, 0.12 + 0.22 * i, 2.14 - i * 0.13), Vector3(0.72, 0.15, 0.28), WOOD)
 	_roof(m, Vector3(0, 3.09, -0.18), 2.84, 2.30, 0.77, Color("#d47d67"))
@@ -335,7 +349,7 @@ static func _buoy() -> ArrayMesh:
 	for i in 3:
 		var ray := Vector3(cos(i * TAU / 3), 0, sin(i * TAU / 3))
 		m.tube(ray * 0.29 + Vector3.UP * 0.69, ray * 0.15 + Vector3.UP * 1.43, 0.039, 0.033, red, 4)
-	m.tube(Vector3.UP * 1.34, Vector3.UP * 1.58, 0.18, 0.17, pearl, 6)
+	m.lamp_box(Vector3.UP * 1.46, Vector3(0.28, 0.24, 0.28), Color("#ff8d57"))
 	m.tube(Vector3.UP * 1.58, Vector3.UP * 1.70, 0.21, 0.05, red, 6)
 	return m.mesh()
 
@@ -372,6 +386,7 @@ static func _kiosk() -> ArrayMesh:
 	m.box(Vector3(0, 2.19, -0.21), Vector3(2.78, 0.23, 1.77), Color("#c58b67"))
 	m.box(Vector3(0, 1.52, 0.558), Vector3(2.18, 0.89, 0.05), paint.darkened(0.39))
 	m.box(Vector3(0, 1.05, 0.70), Vector3(2.33, 0.14, 0.43), WOOD.lightened(0.20))
+	m.lamp_box(Vector3(0, 2.02, 0.62), Vector3(1.86, 0.08, 0.10), Color("#ffe8b6"))
 	for i in 8:
 		var x := -1.30 + 0.325 * i
 		var a := Vector3(x, 2.19, 0.54)

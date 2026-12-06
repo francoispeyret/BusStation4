@@ -1,11 +1,16 @@
 shader_type spatial;
 render_mode world_vertex_coords, cull_disabled, specular_disabled;
 #include "res://view/oil_brush.gdshaderinc"
+#include "res://view/retroreflection.gdshaderinc"
 #include "res://view/biomes/wind_waker_water.gdshaderinc"
 
 // La projection et les passes d'ombres doivent utiliser la même caméra de jeu.
 uniform float curvature = 0.00095;
 uniform bool luminous = false;
+// Les signaux de circulation et panneaux de service restent lisibles en plein jour.
+uniform bool always_lit = false;
+uniform bool window_glass = false;
+global uniform float fixture_light;
 global uniform float course_paint_scroll;
 global uniform float scenery_wind_time;
 global uniform vec4 landscape_haze;
@@ -13,6 +18,7 @@ global uniform vec4 landscape_haze;
 global uniform vec2 landscape_haze_distances;
 varying vec3 world_position;
 varying vec3 pigment_position;
+varying flat float signal_power;
 
 float pigment_hash(vec2 cell) {
 	vec3 p = fract(cell.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -48,6 +54,14 @@ vec3 painted_surface(vec3 base, vec3 point, float surface) {
 }
 
 void vertex() {
+	signal_power = 1.0;
+	if (abs(UV.y - 7.0) < 0.25) {
+		// Les deux côtés du même carrefour suivent le temps de course et le même îlot.
+		float block = floor((course_paint_scroll - MODEL_MATRIX[3].z) / 72.0);
+		float phase = mod(scenery_wind_time + block * 3.0, 24.0);
+		float channel = phase < 15.0 ? 2.0 : (phase < 18.0 ? 1.0 : 0.0);
+		signal_power = abs(UV.x - channel) < 0.25 ? 1.0 : 0.035;
+	}
 	if (abs(UV.y - 6.0) < 0.25 && UV.x > 0.0) {
 		vec2 root = MODEL_MATRIX[3].xz - vec2(0.0, course_paint_scroll);
 		float bend = sin(1.75 * scenery_wind_time + dot(root, vec2(0.18, 0.11)));
@@ -87,8 +101,25 @@ void fragment() {
 		paint = mix(paint / 12.92, pow((paint + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), paint));
 	}
 	ROUGHNESS = 1.0;
-	ALBEDO = luminous ? vec3(0.0) : paint;
-	EMISSION = luminous ? paint : vec3(0.0);
+	float lamp = luminous ? (always_lit ? 1.0 : fixture_light) : 0.0;
+	if (abs(UV.y - 9.0) < 0.25) {
+		lamp = 0.43 * reflected_headlights(world_position);
+	} else if (luminous && abs(UV.y - 8.0) < 0.25) {
+		lamp = reflected_headlights(world_position);
+	}
+	vec3 pane = OUTPUT_IS_SRGB ? vec3(0.32, 0.46, 0.50) : vec3(0.084, 0.18, 0.214);
+	bool pane_uv = UV.y >= 15.99 && UV.y <= 17.01;
+	ALBEDO = (window_glass || pane_uv ? mix(pane, paint, 0.17) : paint) * (1.0 - lamp);
+	vec3 light = paint;
+	if (pane_uv) {
+		vec2 uv = UV - vec2(0.0, 16.0);
+		float footprint = max(fwidth(uv.x), 0.001);
+		float mullion = (1.0 - smoothstep(0.012, 0.018 + footprint, abs(uv.x - 0.49)))
+			* (1.0 - smoothstep(0.05, 0.24, footprint));
+		light *= mix(vec3(1.0, 0.96, 0.86), vec3(0.72, 0.68, 0.67), smoothstep(0.52, 1.0, uv.y));
+		light *= 1.0 - 0.70 * mullion;
+	}
+	EMISSION = light * lamp * signal_power;
 	float beyond = max(0.0, length(VERTEX) - landscape_haze_distances.x);
 	float haze = landscape_haze.a * (1.0 - exp(-beyond / landscape_haze_distances.y));
 	FOG = vec4(landscape_haze.rgb, haze);

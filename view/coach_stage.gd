@@ -3,6 +3,7 @@ extends Node3D
 const MODELS := preload("res://view/arcade_meshes.res")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Daylight := preload("res://view/daylight.gd")
+const VehicleLights := preload("res://view/vehicle_lights.gd")
 const EngineSmoke := preload("res://view/engine_smoke.gd")
 const HypnosisFX := preload("res://view/hypnosis_fx.gd")
 const Precipitation := preload("res://view/precipitation.gd")
@@ -34,6 +35,7 @@ var _trailer_heading := 0.0
 var _last_trailer_z := 0.0
 var _trailer_sequence := -1
 var lamps: Array[SpotLight3D] = []
+var _rear_light: SpotLight3D
 var paints: Dictionary = {}
 var _decorative_paint: ShaderMaterial
 var _exhaust := EngineSmoke.new(true)
@@ -148,19 +150,22 @@ func _mount(id: String) -> void:
 		var wheel := _part(axle.key, parent)
 		wheel.position = Vector3(axle.x, axle.y, -axle.z)
 		wheels.append(wheel)
-	for side in [-1, 1]:
-		var lamp := SpotLight3D.new()
-		lamp.light_color = Color("#ffe3a8")
-		# La source existe dès le garage et sa puissance suit la visibilité.
-		lamp.light_energy = 0.0
-		lamp.spot_range = 58
-		lamp.spot_angle = 24
-		lamp.spot_attenuation = 0.5
-		lamp.spot_angle_attenuation = 1.2
-		lamp.rotation_degrees = Vector3(-6, -side * 2.0, 0)
-		lamp.position = Vector3(side * model.headlamp[0], model.headlamp[1], -model.headlamp[2] - 0.08)
+	for side: int in [-1, 1]:
+		var point := Vector3(side * model.headlamp[0], model.headlamp[1], -model.headlamp[2] - 0.09)
+		# Feu gauche plus court, feu droit ouvert vers le bas-côté.
+		var lamp := VehicleLights.headlight(point, 53.0 if side < 0 else 64.0, 24.0 if side < 0 else 29.0, 5.5)
+		lamp.rotation_degrees.y = 1.0 if side < 0 else -5.0
 		coach.add_child(lamp)
 		lamps.append(lamp)
+	_rear_light = SpotLight3D.new()
+	_rear_light.light_color = Color("#ff3924")
+	_rear_light.light_specular = 0.1
+	_rear_light.spot_range = 4.5
+	_rear_light.spot_angle = 52.0
+	_rear_light.rotation_degrees = Vector3(-26.0, 180.0, 0.0)
+	_rear_light.hide()
+	(trailer_body if trailer_body else coach).add_child(_rear_light)
+	_rear_light.position = Vector3(0, model.taillamp[1], -model.taillamp[2] + 0.27)
 
 func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
@@ -227,7 +232,7 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 		night = shared_night
 	else:
 		daylight.sample(run, reduced_motion, showroom)
-		night = lerpf(daylight.night, 1.0, maxf(0.48 * daylight.storm, 0.42 * daylight.snowstorm))
+		night = daylight.lamp_level
 	var bonus: String = "" if showroom else run.active_bonus
 	var ghost_opacity := 0.50 if bonus == "ghost" else 1.0
 	var ride_phase: String = "" if showroom else run.alien_ride.get("phase", "")
@@ -246,6 +251,8 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 	for shadow in _shadow_casters:
 		shadow.visible = casts_shadow
 	var color_reveal := smoothstep(UNLOCK_COLOR_START, 0.97, _unlock_progress) if unlocking else 1.0
+	var braking: bool = not showroom and run.braking
+	var tail_energy := 2.0 if braking else 0.65 * night
 	for source: StandardMaterial3D in paints:
 		var paint: StandardMaterial3D = paints[source]
 		if paint.transparency != transparency:
@@ -253,13 +260,16 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 		var color := source.albedo_color
 		paint.albedo_color = Color(color.r * color_reveal, color.g * color_reveal, color.b * color_reveal, opacity)
 		if paint.emission_enabled:
-			paint.emission_energy_multiplier = night * opacity * color_reveal
+			var front := int(source.get_meta("lens", 0)) == 1
+			paint.emission_energy_multiplier = (1.45 * night if front else tail_energy) * opacity * color_reveal
 	if _decorative_paint:
 		var hue := fposmod(run.time * 0.12, 1.0) if model.get("animatedNeon", false) and not reduced_motion else 0.0
 		_decorative_paint.set_shader_parameter("hue_shift", hue)
 		_decorative_paint.set_shader_parameter("opacity", opacity * color_reveal)
 	for lamp in lamps:
-		lamp.light_energy = 0.0 if masked else 4.0 * night * opacity * color_reveal
+		lamp.light_energy = 0.0 if masked else 5.6 * night * opacity * color_reveal
+	_rear_light.light_energy = (1.9 if braking else 0.48) * night * opacity * color_reveal
+	_rear_light.visible = not masked and _rear_light.light_energy > 0.01
 	_pose(run, bonus, not showroom and run.spring_ready)
 	_framed_run = run
 	if not partner_view:

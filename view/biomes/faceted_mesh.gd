@@ -6,8 +6,14 @@ const PAINT := preload("res://view/biomes/course_paint.tres")
 const WIND_UV := 6.0
 const LIGHT := Vector3(-0.49, 0.61, 0.62)
 
+enum Lens { LAMP, REFLECTOR, WINDOW }
+static var _unit_lens := BoxMesh.new()
 var _surface := SurfaceTool.new()
 var _wind_reach := 0.0
+# Canal du feu tricolore sur les faces de ses lentilles (rouge, orange, vert).
+var signal_channel := -1
+var _lamps: SurfaceTool
+static var _lamp_paint: ShaderMaterial
 
 func _init() -> void:
 	_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -15,6 +21,9 @@ func _init() -> void:
 
 func mesh() -> ArrayMesh:
 	var result := _surface.commit()
+	if _lamps:
+		_lamps.index()
+		_lamps.commit(result)
 	if _wind_reach > 0.0:
 		result.set_meta(&"wind_reach", _wind_reach)
 	return result
@@ -29,10 +38,37 @@ func face(a: Vector3, b: Vector3, c: Vector3, pigment: Color, wind := Vector3.ZE
 	var brush := Oil.face_uvs(a, b, c)
 	var points := [a, b, c]
 	for i in 3:
-		_surface.set_uv(Vector2(wind[i], WIND_UV) if wind != Vector3.ZERO else Vector2.ZERO)
+		var uv := Vector2(wind[i], WIND_UV) if wind != Vector3.ZERO else Vector2.ZERO
+		_surface.set_uv(Vector2(signal_channel, 7.0) if signal_channel >= 0 else uv)
 		_surface.set_color(colors[i])
 		_surface.set_uv2(brush[i])
 		_surface.add_vertex(points[i])
+
+# Toutes les verrines d'un modèle partagent une surface et conservent leur fonction en UV.
+func lamp_box(center: Vector3, size: Vector3, color: Color, type := Lens.LAMP) -> void:
+	var arrays := _unit_lens.get_mesh_arrays()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var surface := _lamp_surface()
+	surface.set_color(color)
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	for i in arrays[Mesh.ARRAY_INDEX]:
+		var uv := Vector2(0, 8) if type == Lens.REFLECTOR else Vector2.ZERO
+		if type == Lens.WINDOW:
+			uv = Vector2(uvs[i].x, 17.0 - uvs[i].y)
+		surface.set_uv(uv)
+		surface.set_normal(normals[i])
+		surface.add_vertex(center + points[i] * size)
+
+func _lamp_surface() -> SurfaceTool:
+	if not _lamps:
+		if not _lamp_paint:
+			_lamp_paint = PAINT.duplicate()
+			_lamp_paint.set_shader_parameter(&"luminous", true)
+		_lamps = SurfaceTool.new()
+		_lamps.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_lamps.set_material(_lamp_paint)
+	return _lamps
 
 func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
 	face(a, b, c, color)

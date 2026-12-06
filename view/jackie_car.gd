@@ -27,6 +27,7 @@ static var _chrome: StandardMaterial3D
 
 var outlets := PackedVector3Array()
 var rear_anchor := Vector3.ZERO
+var _headlight: SpotLight3D
 var _wheels: Array[Node3D] = []
 var _neon_paint := ShaderMaterial.new()
 var _variant: int
@@ -61,6 +62,8 @@ func _init(variant: int) -> void:
 	rear_anchor = chassis.scale * Vector3(0.0, 0.68, length + 0.16)
 	_wheel_radius = 0.32 * (proportions.x + proportions.y) * 0.5
 	add_child(chassis)
+	_headlight = preload("res://view/vehicle_lights.gd").traffic_beam(Vector3(0, float(profile[1]) - 0.20, -length - 0.18))
+	chassis.add_child(_headlight)
 	var body := _part(chassis, _bodies[profile_index])
 	var paint := _paint(PAINTS[variant], 0.25, 0.41)
 	PaintedMesh.apply_detail(paint)
@@ -85,7 +88,9 @@ func _init(variant: int) -> void:
 	neon.material_override = _neon_paint
 
 
-func animate(time: float, odometer: float, controlled: bool, reduced_motion: bool) -> void:
+func animate(time: float, odometer: float, controlled: bool, reduced_motion: bool, lamp_level := 0.0) -> void:
+	_headlight.light_energy = 3.8 * lamp_level
+	_headlight.visible = lamp_level > 0.01
 	var phase := 0.13 * _variant + (0.0 if reduced_motion else time * 0.44)
 	_neon_paint.set_shader_parameter("phase", fposmod(phase, 1.0))
 	_neon_paint.set_shader_parameter("gain", 1.12 if controlled else 0.84)

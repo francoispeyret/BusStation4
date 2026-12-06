@@ -27,17 +27,17 @@ const SKY_SAMPLERS := [&"panorama", &"panorama_next", &"panorama_rain", &"panora
 const ALIEN_PANORAMA := preload("res://assets/skies/orage-ardoise.png")
 
 # L'alpha de la teinte indique l'opacité maximale du voile lointain.
-enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER, SUN_GAIN }
+enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER, SUN_GAIN, SUN_COLOR, HAZE_RANGE, SCATTER }
 const ATMOSPHERES: Dictionary[String, Array] = {
-	"hills": [Color("#89d7d1"), Color("#168ca4"), Color("#17587d"), Color("#9ad9d3"), Color(0.83, 0.92, 1.00, 0.09), 0.62, 0.60],
-	"village": [Color("#f4ac9f"), Color("#9f547f"), Color("#684277"), Color("#ffcec0"), Color(0.96, 0.79, 0.86, 0.07), 0.48, 0.60],
-	"forest": [Color("#78c7b3"), Color("#126879"), Color("#1b5068"), Color("#8cccb4"), Color(0.63, 0.85, 0.84, 0.14), 0.75, 0.65],
-	"mesa": [Color("#ffaf83"), Color("#574672"), Color("#583768"), Color("#f8a78d"), Color(0.93, 0.69, 0.82, 0.11), 0.66, 0.60],
-	"desert": [Color("#ffc89a"), Color("#93637e"), Color("#8a566c"), Color("#ffd5a1"), Color(1.00, 0.82, 0.76, 0.09), 0.26, 0.48],
-	"beach": [Color("#b2e3cc"), Color("#158da6"), Color("#247492"), Color("#e0edd1"), Color(0.66, 0.90, 0.93, 0.10), 0.36, 0.54],
-	"bridge": [Color("#91c6d6"), Color("#286a95"), Color("#2d527d"), Color("#b3dce0"), Color(0.66, 0.80, 1.00, 0.10), 0.57, 0.55],
-	"city": [Color("#d2a4c1"), Color("#524b87"), Color("#413963"), Color("#cfa8c9"), Color(0.83, 0.73, 1.00, 0.08), 0.48, 0.54],
-	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73, 0.34],
+	"hills": [Color("#89d7d1"), Color("#168ca4"), Color("#17587d"), Color("#9ad9d3"), Color(0.83, 0.92, 1.00, 0.09), 0.62, 0.60, Color("#fff0c9"), 1.14, 0.65],
+	"village": [Color("#f4ac9f"), Color("#9f547f"), Color("#684277"), Color("#ffcec0"), Color(0.96, 0.79, 0.86, 0.07), 0.48, 0.60, Color("#ffe1b3"), 1.03, 0.54],
+	"forest": [Color("#78c7b3"), Color("#126879"), Color("#1b5068"), Color("#8cccb4"), Color(0.63, 0.85, 0.84, 0.14), 0.75, 0.65, Color("#ffebb0"), 0.80, 1.00],
+	"mesa": [Color("#ffaf83"), Color("#574672"), Color("#583768"), Color("#f8a78d"), Color(0.93, 0.69, 0.82, 0.11), 0.66, 0.60, Color("#ffc28b"), 1.16, 0.80],
+	"desert": [Color("#ffc89a"), Color("#93637e"), Color("#8a566c"), Color("#ffd5a1"), Color(1.00, 0.82, 0.76, 0.09), 0.26, 0.48, Color("#ffdfa1"), 1.32, 0.56],
+	"beach": [Color("#b2e3cc"), Color("#158da6"), Color("#247492"), Color("#e0edd1"), Color(0.66, 0.90, 0.93, 0.10), 0.36, 0.54, Color("#fff2d6"), 0.93, 0.72],
+	"bridge": [Color("#91c6d6"), Color("#286a95"), Color("#2d527d"), Color("#b3dce0"), Color(0.66, 0.80, 1.00, 0.10), 0.57, 0.55, Color("#f3eddb"), 0.85, 0.85],
+	"city": [Color("#d2a4c1"), Color("#524b87"), Color("#413963"), Color("#cfa8c9"), Color(0.83, 0.73, 1.00, 0.08), 0.48, 0.54, Color("#ffe5c7"), 0.92, 0.47],
+	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73, 0.34, Color("#fff8e6"), 1.19, 0.64],
 }
 
 const FULL_NIGHT_START_PHASE := 3.20
@@ -65,6 +65,8 @@ var water_paint: ShaderMaterial:
 var cloud_shadows := CloudShadows.new()
 var sunset_rays := SunsetRays.new()
 var night := 0.0
+var lamp_level := 0.0
+var cloud_shafts_enabled := true
 var storm := 0.0
 var snowstorm := 0.0
 
@@ -180,11 +182,16 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var local_cloud_light: Color = previous[Atmosphere.CLOUD_LIGHT].lerp(following[Atmosphere.CLOUD_LIGHT], transition)
 	var cloud_cover := lerpf(previous[Atmosphere.CLOUD_COVER], following[Atmosphere.CLOUD_COVER], transition)
 	var sun_gain := lerpf(previous[Atmosphere.SUN_GAIN], following[Atmosphere.SUN_GAIN], transition)
+	var local_sun: Color = previous[Atmosphere.SUN_COLOR].lerp(following[Atmosphere.SUN_COLOR], transition)
+	var haze_range := lerpf(previous[Atmosphere.HAZE_RANGE], following[Atmosphere.HAZE_RANGE], transition)
+	var scatter := lerpf(previous[Atmosphere.SCATTER], following[Atmosphere.SCATTER], transition)
 	var daylight := (1.0 - night) * (1.0 - alien_shadow)
 	var clear_sky := (1.0 - smoothstep(0.16, 0.72, storm)) * (1.0 - snowstorm)
 	var clear_light := clear_sky * (1.0 - alien_shadow)
 	var low_sun := smoothstep(-0.055, 0.045, sun_direction.y) * (1.0 - smoothstep(0.13, 0.44, sun_direction.y))
 	var twilight := 0.0 if clear_night else low_sun * clear_light * lerpf(1.0, 0.72, night)
+	# L'heure dorée commence avant que le disque touche l'horizon, aussi bien le matin que le soir.
+	var golden := clear_light * daylight * smoothstep(0.0, 0.09, sun_direction.y) * (1.0 - smoothstep(0.27, 0.61, sun_direction.y))
 	var sunset := 0.0 if showroom or clear_night else clear_light * smoothstep(2.61, 2.72, phase)
 	var last_sun := sunset * (1.0 - smoothstep(2.81, 2.92, phase))
 	# Garder le disque lumineux pendant qu’il passe derrière la géométrie, même si la nuit commence.
@@ -195,13 +202,20 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var sky_exposure := lerpf(1.0, 0.60, night_depth)
 	_set_reflected_sky_parameter(&"sky_exposure", sky_exposure)
 	var dawn := 1.0 - smoothstep(1.0, 2.40, phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, phase)
-	var twilight_color := Color("#ffad73").lerp(Color("#ffda9d"), dawn)
-	sky_paint.set_shader_parameter(&"twilight", twilight)
+	var twilight_color := Color("#ff9d59").lerp(Color("#ffd998"), dawn).lerp(local_sun, 0.16)
+	var warm_air := maxf(twilight, 0.72 * golden)
+	lamp_level = maxf(smoothstep(0.03, 0.86, night), maxf(0.52 * storm, 0.54 * snowstorm))
+	lamp_level = maxf(lamp_level, 0.41 * twilight)
+	RenderingServer.global_shader_parameter_set(&"fixture_light", lamp_level)
+	sky_paint.set_shader_parameter(&"twilight", warm_air)
 	sky_paint.set_shader_parameter(&"twilight_color", twilight_color)
 	sky_paint.set_shader_parameter(&"setting_sun", setting_sun)
-	sunset_rays.sample(sun_direction, setting_sun, reduced_motion)
+	var shafts := scatter * daylight * clear_sky * smoothstep(0.06, 0.27, sun_direction.y)
+	if showroom or clear_night or not cloud_shafts_enabled:
+		shafts = 0.0
+	sunset_rays.sample(sun_direction, setting_sun, reduced_motion, shafts, local_sun.lerp(twilight_color, warm_air))
 	if water_paint:
-		water_paint.set_shader_parameter(&"solar_glint", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, twilight))
+		water_paint.set_shader_parameter(&"solar_glint", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, warm_air))
 	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow)
 	var sunbreak := daylight * smoothstep(0.06, 0.22, sun_direction.y) * clear_sky
 	var moonbreak := 0.0 if clear_night else natural_night * (1.0 - alien_shadow) * clear_sky
@@ -223,23 +237,24 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var tint := Color(atmosphere, 1.0)
 	var snow_cloud := Color("#a5bacd").lerp(Color("#7286a4"), night)
 	var air := horizon.lerp(fog_tint, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
-	air = air.lerp(twilight_color, 0.16 * twilight)
+	air = air.lerp(twilight_color, 0.36 * warm_air)
 	var fog_light := (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
 	# Le voile du paysage et le brouillard natif partagent la même couleur linéaire.
 	var fog := fog_light.srgb_to_linear().lerp(Color.BLACK, (1.0 - sky_exposure) * (1.0 - flash))
 	environment.fog_light_color = fog.linear_to_srgb()
 	environment.fog_density = lerpf(atmosphere.a, 0.68, snowstorm)
-	var haze := _clear_haze.lerp(SNOWSTORM_HAZE, snowstorm)
+	var haze := Vector2(_clear_haze.x, _clear_haze.y * lerpf(1.0, haze_range, daylight)).lerp(SNOWSTORM_HAZE, snowstorm)
 	environment.fog_depth_begin = haze.x
 	environment.fog_depth_end = haze.x + 3.35 * haze.y
 	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, environment.fog_density))
 	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
-	direct = direct.lerp(Color("#ffd09a"), 0.63 * sunbreak)
+	direct = direct.lerp(local_sun, 0.83 * sunbreak)
 	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)
-	direct = direct.lerp(twilight_color, 0.75 * twilight)
+	direct = direct.lerp(twilight_color, maxf(0.82 * twilight, 0.74 * golden))
 	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash).lerp(snow_cloud, 0.70 * snowstorm)
 	var direct_energy := lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm)
 	direct_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight + 1.65 * last_sun
+	direct_energy += 0.25 * golden * (1.0 - twilight)
 	sun.light_energy = direct_energy * lerpf(1.0, 0.62, night_depth) + 0.29 * flash
 	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
 	var shadow_depth := clear_light * lerpf(0.58, 0.32, night)

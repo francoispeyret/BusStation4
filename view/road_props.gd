@@ -9,18 +9,28 @@ const PaintedMesh := preload("res://view/painted_mesh.gd")
 const FLUIDS_AND_EFFECTS := ["oil", "oil_spill", "pothole", "rocketFlame", "boostTrail", "waterRipple", "waterDrop", "oilDrop", "repairHalo", "repairSpark", "boostHalo"]
 var _enamel := ShaderMaterial.new()
 var _ground_paint := ShaderMaterial.new()
+var _wet_paint := ShaderMaterial.new()
+var _stripes := ShaderMaterial.new()
+var _pickup := ShaderMaterial.new()
 var _radar_green := StandardMaterial3D.new()
 
 func _init() -> void:
 	_enamel.shader = preload("res://view/reflective_paint.gdshader")
+	_stripes.shader = _enamel.shader
+	_stripes.set_shader_parameter(&"reflective_stripes", true)
+	_pickup.shader = _enamel.shader
+	_pickup.set_shader_parameter(&"pickup", true)
 	_ground_paint.shader = _enamel.shader
-	for paint in [_enamel, _ground_paint]:
+	_wet_paint.shader = _enamel.shader
+	_wet_paint.set_shader_parameter(&"wet_surface", true)
+	for paint in [_enamel, _ground_paint, _wet_paint, _stripes, _pickup]:
 		paint.set_shader_parameter("oil_brush", PaintedMesh.ATLAS)
 	_radar_green.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_radar_green.albedo_color = Color("#36c77b")
 
 func set_night(amount: float) -> void:
 	_enamel.set_shader_parameter("night", amount)
+	_pickup.set_shader_parameter("night", amount)
 
 func model(key: String, object: Dictionary = {}) -> Mesh:
 	if key == "jackie_hotdog":
@@ -45,9 +55,13 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 			node.scale.x = lane_count * Road.LANE_WIDTH / node.mesh.get_aabb().size.x
 	elif kind not in FLUIDS_AND_EFFECTS:
 		node.mesh = PaintedMesh.standard(node.mesh)
+	if kind in ["cone", "barrier"]:
+		node.material_override = _stripes
+	elif kind in ["boost", "repair"]:
+		node.material_override = _pickup
 	if kind in ["ramp", "oil", "pothole"]:
 		for index in node.mesh.get_surface_count():
-			node.set_surface_override_material(index, _ground_paint)
+			node.set_surface_override_material(index, _wet_paint if kind == "oil" else _ground_paint)
 	if kind in FLUIDS_AND_EFFECTS:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if kind in ["rocket", "rocketMotor", "ramp", "rocketFlame", "boostTrail"]:

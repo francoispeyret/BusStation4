@@ -30,6 +30,7 @@ func build(run, lap: int, section_start: int) -> void:
 	if not _bus_letters:
 		_lit_paint = PAINT.duplicate()
 		_lit_paint.set_shader_parameter("luminous", true)
+		_lit_paint.set_shader_parameter("always_lit", true)
 		var label := TextMesh.new()
 		label.text = "BUS"
 		label.font = preload("res://assets/archivo-black.woff2")
@@ -83,7 +84,11 @@ func _make_shelter() -> void:
 	_lamp.position = Vector3(_side * 2.85, LAMP_HEIGHT, -0.50)
 	_lamp.light_color = Color("#ffdc9c")
 	_lamp.light_specular = 0.0
-	_lamp.omni_range = 6.0
+	_lamp.omni_range = 8.5
+	_lamp.omni_attenuation = 0.85
+	_lamp.distance_fade_enabled = true
+	_lamp.distance_fade_begin = 40.0
+	_lamp.distance_fade_length = 20.0
 	add_child(_lamp)
 
 	_part(_painted_model(FURNITURE, "stop"), Vector3(_side * 3.86, CURB_HEIGHT, 0.89))
@@ -127,7 +132,7 @@ func animate(run, stage) -> void:
 	# Le shader courbe les maillages. La source lumineuse suit la même projection.
 	_lamp.position.y = LAMP_HEIGHT + Terrain.ground_bend(_lamp.global_position, stage.camera)
 	_lamp.visible = stage.night > 0.01
-	_lamp.light_energy = 1.6 * stage.night
+	_lamp.light_energy = 3.2 * stage.night
 	var progress := 0.0
 	if run.served_stop_lap == _lap:
 		progress = 1.0

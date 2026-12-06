@@ -500,7 +500,8 @@ func _strip(s: SurfaceTool, a: Vector3, b: Vector3, l: float, r: float, y: float
 		left = right
 
 func _quad(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, oil: bool) -> void:
-	s.set_uv(Vector2.ZERO)
+	var marked := color == LANE_COLOR or color == EDGE_COLOR or color == CITY_PAINT
+	s.set_uv(Vector2(0, 9) if marked else Vector2.ZERO)
 	if oil:
 		Oil.add_face(s, a, c, b, color)
 		Oil.add_face(s, a, d, c, color)

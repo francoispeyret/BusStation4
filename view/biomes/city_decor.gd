@@ -6,6 +6,7 @@ const SIGN_FONT := preload("res://assets/archivo-black.woff2")
 const METAL := "#39464c"
 const STONE := "#a4a59e"
 static var _light_paint: ShaderMaterial
+static var _signal_paint: ShaderMaterial
 
 
 static func mesh(key: String) -> Mesh:
@@ -30,8 +31,10 @@ static func mesh(key: String) -> Mesh:
 		if _light_paint == null:
 			_light_paint = Shape.PAINT.duplicate()
 			_light_paint.set_shader_parameter("luminous", true)
+			_signal_paint = _light_paint.duplicate()
+			_signal_paint.set_shader_parameter("always_lit", true)
 		model.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, lights.mesh().surface_get_arrays(0))
-		model.surface_set_material(1, _light_paint)
+		model.surface_set_material(1, _signal_paint if key == "citySignal" else _light_paint)
 	return model
 
 
@@ -55,7 +58,10 @@ static func _signal_head(solid: Shape, lights: Shape, p: Vector3) -> void:
 		var lens := p + Vector3(0, 0.28 - 0.28 * i, 0.18)
 		_round(solid, lens, 0.121, 0.121, 0.035, ["#442d2a", "#574a2f", "#294139"][i], Vector3.BACK)
 		_box(solid, lens + Vector3(0, 0.12, 0.065), Vector3(0.242, 0.06, 0.19), "#333a35")
-	_round(lights, p + Vector3(0, -0.28, 0.202), 0.095, 0.095, 0.018, "#8ee1a0", Vector3.BACK)
+		lights.signal_channel = i
+		_round(lights, lens + Vector3.BACK * 0.022, 0.105, 0.105, 0.018,
+			["#ff4b32", "#ffc53c", "#63ef98"][i], Vector3.BACK)
+	lights.signal_channel = -1
 
 
 static func _lamp(solid: Shape, lights: Shape) -> void:
@@ -163,6 +169,8 @@ static func _fountain(solid: Shape) -> void:
 			_beam(solid, previous, point, 0.042, "#9ac7c7")
 			previous = point
 		_round(solid, outward * 2.25 + Vector3.UP * 0.454, 0.20, 0.20, 0.012, "#87b6b4")
+		if i % 2 == 0:
+			solid.lamp_box(outward * 2.76 + Vector3.UP * 0.456, Vector3(0.23, 0.024, 0.23), Color("#96ddcc"))
 
 
 static func _parked_car(solid: Shape, body: String, trim: String) -> void:
@@ -177,8 +185,8 @@ static func _parked_car(solid: Shape, body: String, trim: String) -> void:
 		for z: float in [-1.36, 1.36]:
 			_round(solid, Vector3(x, 0.34, z), 0.34, 0.34, 0.22, "#2f3437", Vector3.RIGHT, 10)
 			_round(solid, Vector3(side * 0.936, 0.34, z), 0.16, 0.16, 0.018, "#abb1ac", Vector3.RIGHT)
-		_box(solid, Vector3(side * 0.61, 0.68, 2.184), Vector3(0.36, 0.12, 0.04), "#f1deb1")
-		_box(solid, Vector3(side * 0.62, 0.68, -2.183), Vector3(0.34, 0.11, 0.04), "#b0493f")
+		solid.lamp_box(Vector3(side * 0.61, 0.68, 2.184), Vector3(0.36, 0.12, 0.04), Color("#938774"), Shape.Lens.REFLECTOR)
+		solid.lamp_box(Vector3(side * 0.62, 0.68, -2.183), Vector3(0.34, 0.11, 0.04), Color("#8e3531"), Shape.Lens.REFLECTOR)
 		_box(solid, Vector3(side * 0.855, 1.00, 0.67), Vector3(0.20, 0.13, 0.23), body)
 	var base := [Vector3(-0.83, 0.82, -1.42), Vector3(0.83, 0.82, -1.42), Vector3(0.83, 0.82, 1.03), Vector3(-0.83, 0.82, 1.03)]
 	var roof := [Vector3(-0.67, 1.38, -1.02), Vector3(0.67, 1.38, -1.02), Vector3(0.67, 1.38, 0.46), Vector3(-0.67, 1.38, 0.46)]

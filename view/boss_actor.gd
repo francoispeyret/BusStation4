@@ -5,6 +5,8 @@ const Biomes := preload("res://view/biomes/terrain.gd")
 const APPROACH_START_Z := 260.0
 const DRIFT_START_Z := 51.0
 
+var lamp_level := 0.0
+
 
 func render_boss(_run, _boss, _camera: Camera3D, _reduced_motion: bool) -> void:
 	pass

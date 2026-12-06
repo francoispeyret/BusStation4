@@ -60,6 +60,8 @@ func _church() -> void:
 	_body.box(Vector3(0, 0.08, 7.89), Vector3(3.04, 0.16, 0.91), LIMESTONE.darkened(0.19))
 	_body.box(Vector3(0, 0.218, 7.72), Vector3(2.69, 0.136, 0.57), LIMESTONE)
 	_clock(Vector3(0, 6.09, 7.425))
+	for x: float in [-1.52, 1.52]:
+		_body.lamp_box(Vector3(x, 2.63, 7.46), Vector3(0.19, 0.30, 0.23), Color("#f4cd90"))
 	var roof := Shape.ring(Vector3(0, 11.035, TOWER_Z), Vector2.ONE * 3.68, 4, PI * 0.25)
 	var shoulder := Shape.ring(Vector3(0, 11.63, TOWER_Z), Vector2.ONE * 3.21, 4, PI * 0.25)
 	_body.bands(roof, shoulder, SLATE.lightened(0.13))
@@ -97,6 +99,9 @@ func _market() -> void:
 		_body.tube(Vector3(x, 3.43, -3.32), Vector3(x, 4.88, 0), 0.135, 0.135, OAK, 4)
 		_body.tube(Vector3(x, 4.88, 0), Vector3(x, 3.43, 3.32), 0.135, 0.135, OAK, 4)
 		_body.box(Vector3(x, 4.05, 0), Vector3(0.24, 1.28, 0.23), OAK)
+	for x: float in [-3.1, 0.0, 3.1]:
+		_body.box(Vector3(x, 3.03, 0), Vector3(0.05, 0.60, 0.05), IRON)
+		_body.lamp_box(Vector3(x, 2.68, 0), Vector3(0.33, 0.18, 0.33), Color("#ffdda1"))
 	_market_table(Vector3(-2.95, 0.18, 1.41), Color("#b05341"), Color("#d09444"))
 	_market_table(Vector3(0.0, 0.18, -1.25), Color("#626c54"), Color("#b77843"))
 	_market_table(Vector3(2.95, 0.18, 1.41), Color("#6c7377"), Color("#c19a5e"))
@@ -150,6 +155,7 @@ func _barn() -> void:
 		for z: float in [-3.61, 3.61]:
 			for row in 6:
 				_body.box(Vector3(x, 0.54 + row * 0.70, z), Vector3(0.51, 0.29, 0.51), TRIM.darkened(0.13))
+	_body.lamp_box(Vector3(2.34, 2.62, 3.74), Vector3(0.26, 0.21, 0.22), Color("#f2c385"))
 	var entry := Vector3(0, 0.04, 3.702)
 	_arch(entry, Vector3.BACK, 3.86, 2.36, 0.22, door, LIMESTONE)
 	for i in range(-5, 6):

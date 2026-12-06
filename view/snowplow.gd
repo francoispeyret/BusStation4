@@ -19,6 +19,8 @@ var _paint_colors: Array[Color] = []
 var _beacons: Array[SpotLight3D] = []
 var _wings: Array[Node3D] = []
 var _flashing := false
+var lamp_level := 0.0
+var _work_lights: Array[SpotLight3D] = []
 
 
 func _ready() -> void:
@@ -51,6 +53,11 @@ func _ready() -> void:
 		for z: float in [-2.80, 1.38, 3.39]:
 			_wheel(Vector3(side * (half_body_width - 0.5 * WHEEL_HUB_WIDTH), 0.92, z), rubber, steel)
 		_beacon(Vector3(side * (half_body_width - 0.86), 5.12, -2.31), dome, lens, rubber)
+		var point := Vector3(side * (half_body_width - 0.64), 2.04, -3.96)
+		var work := preload("res://view/vehicle_lights.gd").traffic_beam(point)
+		work.rotation_degrees = Vector3(-8.0, -side * 7.0, 0.0)
+		add_child(work)
+		_work_lights.append(work)
 		var wing := Node3D.new()
 		wing.position.z = -BLADE_LEAD
 		wing.rotation.y = -side * BLADE_ANGLE
@@ -120,6 +127,9 @@ func _animate_paint(elapsed: float, opacity: float, reduced_motion: bool) -> voi
 		if paint.transparency != transparency:
 			paint.transparency = transparency
 		paint.albedo_color.a = opacity
+	for work in _work_lights:
+		work.light_energy = 4.5 * lamp_level * opacity
+		work.visible = work.light_energy > 0.01
 	var spin := 0.0 if reduced_motion else TAU * BEACON_TURNS_PER_SECOND * elapsed
 	for i in _beacons.size():
 		var light := _beacons[i]

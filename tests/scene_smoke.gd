@@ -833,6 +833,9 @@ func _check_fleet(arcade: Node) -> void:
 						"Un bus verrouillé interdit le départ même si le signal est émis directement.")
 				_check(stage.wheels.size() == spec.wheels.size() and stage.lamps.size() == 2,
 					"Roues et phares de " + spec.name)
+				var rear_mount: Node3D = stage.trailer_body if spec.has("trailer") else stage.coach
+				_check(stage._rear_light.get_parent() == rear_mount and stage._rear_light.position.z > 0.0
+					and stage.lamps[1].spot_range > stage.lamps[0].spot_range, "Montage des feux de " + spec.name)
 				for wheel: MeshInstance3D in stage.wheels:
 					_check(wheel.mesh != null, "Maillage des roues de " + spec.name)
 					if spec.id in ["bloc", "mue"] and wheel.mesh != null:

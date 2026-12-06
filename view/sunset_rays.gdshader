@@ -1,6 +1,9 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_draw_never, blend_add;
 
+#include "res://view/cloud_light.gdshaderinc"
+uniform float scattering = 0.0;
+uniform vec4 shaft_color : source_color = vec4(1.0, 0.89, 0.70, 1.0);
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
 uniform vec3 sun_direction = vec3(0.0, 0.0, -1.0);
 uniform float strength : hint_range(0.0, 1.0) = 0.0;
@@ -33,12 +36,11 @@ void vertex() {
 	sun_radius = 0.014 * abs(PROJECTION_MATRIX[1][1]) / max(sun_clip.w, 0.001);
 }
 
-void fragment() {
-	vec2 aspect = vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0);
-	vec2 offset = (SCREEN_UV - sun_uv) * aspect;
+float sunset_glare(vec2 screen_uv, vec2 aspect) {
+	vec2 offset = (screen_uv - sun_uv) * aspect;
 	float radius = length(offset);
 	if (frame_fade <= 0.0 || radius >= 0.68) {
-		discard;
+		return 0.0;
 	}
 	// Répartir les mesures sur le disque pour fondre l'occlusion par le relief.
 	vec2 disk = sun_radius / aspect;
@@ -48,13 +50,13 @@ void fragment() {
 	}
 	source /= float(DISK_TAPS.length());
 	if (source <= 0.0) {
-		discard;
+		return 0.0;
 	}
 	// Les silhouettes interrompent les rayons qui pointent vers le soleil.
 	float transmission = 0.0;
 	for (int i = 0; i < RAY_SAMPLES; i++) {
 		float progress = (float(i) + 0.5) / float(RAY_SAMPLES);
-		transmission += open_sky(mix(SCREEN_UV, sun_uv, progress));
+		transmission += open_sky(mix(screen_uv, sun_uv, progress));
 	}
 	transmission /= float(RAY_SAMPLES);
 	float angle = atan(offset.y, offset.x + 0.00001);
@@ -64,9 +66,53 @@ void fragment() {
 	float reach = smoothstep(sun_radius, 2.8 * sun_radius, radius)
 		* (1.0 - smoothstep(0.15, mix(0.33, 0.68, fan), radius));
 	float shafts = (0.17 * spread + 0.065 * streaks) * reach * transmission * transmission;
-	shafts *= mix(0.32, 1.0, open_sky(SCREEN_UV));
+	shafts *= mix(0.32, 1.0, open_sky(screen_uv));
 	float glare = 0.34 * exp(-270.0 * radius * radius) + 0.13 * exp(-38.0 * radius * radius);
 	glare *= 1.0 - smoothstep(0.27, 0.68, radius);
-	ALBEDO = vec3(1.0, 0.76, 0.46);
-	ALPHA = strength * frame_fade * source * (shafts + glare);
+	return frame_fade * source * (shafts + glare);
+}
+
+// Intégrer la lumière reçue entre la caméra et le premier objet opaque, sous les nuages.
+float cloud_shafts(vec3 eye, vec3 ray, float reach) {
+	const int SAMPLES = 6;
+	float limit = min(reach, 175.0);
+	if (ray.y > 0.001) {
+		limit = min(limit, max(0.0, CLOUD_LIGHT_HEIGHT - eye.y) / ray.y);
+	}
+	float stride = limit / float(SAMPLES);
+	float light = 0.0;
+	vec2 slope = sun_direction.xz / max(sun_direction.y, 0.15);
+	for (int i = 0; i < SAMPLES; i++) {
+		float distance_along = (float(i) + 0.5) * stride;
+		vec3 point = eye + ray * distance_along;
+		vec2 on_cloud = point.xz + slope * (CLOUD_LIGHT_HEIGHT - point.y);
+		float opening = 1.0 - cloud_coverage(on_cloud);
+		float density = exp(-0.006 * distance_along - 0.012 * abs(point.y - 14.0));
+		light += opening * density;
+	}
+	float forward = max(0.0, dot(ray, sun_direction));
+	return light * stride * (0.0018 + 0.0025 * forward * forward);
+}
+
+void fragment() {
+	vec3 light = vec3(0.0);
+	if (scattering > 0.001) {
+		float depth = textureLod(scene_depth, SCREEN_UV, 0.0).r;
+		vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, mix(CLIP_SPACE_FAR, 1.0, depth));
+		vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);
+		vec3 ray = mat3(INV_VIEW_MATRIX) * normalize(view.xyz);
+		float reach = length(view.xyz) / max(view.w, 0.00001);
+		light = shaft_color.rgb * scattering * cloud_shafts(CAMERA_POSITION_WORLD, ray, reach);
+	}
+	if (strength > 0.001) {
+		float glare = sunset_glare(SCREEN_UV, vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0));
+		if (glare > 0.0 && sun_direction.y > 0.045) {
+			float rise = max(0.0, CLOUD_LIGHT_HEIGHT - CAMERA_POSITION_WORLD.y);
+			vec2 disk_cloud = CAMERA_POSITION_WORLD.xz + sun_direction.xz * rise / sun_direction.y;
+			glare *= 1.0 - 0.75 * smoothstep(0.045, 0.16, sun_direction.y) * cloud_coverage(disk_cloud);
+		}
+		light += vec3(1.0, 0.76, 0.46) * strength * glare;
+	}
+	ALBEDO = light;
+	ALPHA = 1.0;
 }
