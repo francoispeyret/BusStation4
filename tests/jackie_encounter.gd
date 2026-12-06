@@ -13,6 +13,7 @@ var _failed := false
 func _initialize() -> void:
 	_test_solo()
 	_test_coop()
+	_test_first_coop_drop()
 	if not _failed:
 		print("Jackie vérifiée en solo et en coop : formations, boules disco, accotements et fuite.")
 	quit(1 if _failed else 0)
@@ -46,7 +47,11 @@ func _test_solo() -> void:
 	_check("ramp" in supplies and "boost" in supplies and "shield" in supplies and Run.OIL_SPILL in supplies,
 		"Les objets de route du combat comprennent tremplins, turbos, boucliers et flaques.")
 
-	_drive(run, Jackie.FORMATION_SECONDS + STEP)
+	var initial_z: float = boss.cars[0].z
+	_drive(run, 0.5)
+	_check(is_equal_approx(boss.cars[0].z - initial_z, 6.0) and boss.attack_target_lanes.is_empty(),
+		"La voiture rejoint progressivement sa formation avant de viser le bus.")
+	_drive(run, Jackie.FORMATION_SECONDS - 0.5 + STEP)
 	_check(boss.cars[2].attack == Jackie.DISCO_BALL and boss.attack_target_lanes.size() == 1,
 		"Dans la formation en V, seule la voiture centrale annonce une attaque.")
 	_drive(run, Jackie.WARNING_SECONDS + STEP)
@@ -123,18 +128,12 @@ func _test_solo_reveal(run: Run, ball: Dictionary, events: Array[String]) -> voi
 		if ball.type != Jackie.DISCO_BALL:
 			break
 		run.step(STEP, 0.0, false)
-	var tangent := atan(Road.road_slope(world_z))
-	var road_direction := Vector2(sin(tangent), cos(tangent))
-	var ball_position := Vector2(Road.road_x(world_z) + ball.lane * Run.LANE_WIDTH, world_z)
-	var bus_position := Vector2(Road.road_x(run.road_z) + run.lane_x * Run.LANE_WIDTH, run.road_z)
-	var yaw := run.world_heading - tangent
-	var projected_nose := Vector2(Run.BUS_HALF_WIDTH, Run.BUS_HALF_LENGTH).dot(Vector2(absf(sin(yaw)), absf(cos(yaw))))
-	var gap := (ball_position - bus_position).dot(road_direction) - projected_nose - Run.FOOTPRINTS["hypnosis"][1]
+	var gap := _gap_before_contact(run, world_z, ball.lane, "hypnosis")
 	_check(ball.type == "hypnosis" and ball.id == ball_id and ball.jackie_revealed_at >= ball.jackie_dropped_at
 		and absf(run.road_z + ball.z - world_z) < 0.00001
-		and gap >= 1.5 and gap <= Jackie.REVEAL_AHEAD and events.count("jackie_attack_hypnosis") == 1
+		and gap >= 11.5 and gap <= 12.0 and events.count("jackie_attack_hypnosis") == 1
 		and run.hypnosis_distance_remaining == 0.0,
-		"La boule révèle son objet à environ deux mètres du nez sans le ramasser.")
+		"La boule révèle son objet environ douze mètres avant le premier contact possible.")
 
 
 func _test_drop_rate(run: Run, boss: Jackie) -> void:
@@ -153,15 +152,21 @@ func _test_drop_rate(run: Run, boss: Jackie) -> void:
 	boss._warn_at = INF
 
 
-func _test_coop() -> void:
+func _start_coop_combat() -> CoopRun:
 	var coop := CoopRun.new()
 	coop.start(41)
 	var first := coop.players[0]
-	var second := coop.players[1]
 	first._begin_boss(Jackie)
 	for frame in ceili((Jackie.ENTRANCE_SECONDS + STEP) / STEP):
 		coop.step(STEP, IDLE)
 	coop.continue_boss_dialogue()
+	return coop
+
+
+func _test_coop() -> void:
+	var coop := _start_coop_combat()
+	var first := coop.players[0]
+	var second := coop.players[1]
 	var boss := first.boss as Jackie
 	_check(boss != null and second.boss == boss and second.phase == "driving",
 		"Les partenaires partagent le même état de combat.")
@@ -221,21 +226,46 @@ func _test_coop_hypnosis_rotation(boss: Jackie, first: Run, second: Run) -> void
 
 func _test_coop_reveal(coop: CoopRun, first: Run, second: Run) -> void:
 	first.speed = 70.0
-	first._add_object(second.lane_x, second.road_z - first.road_z + 6.7, Jackie.DISCO_BALL, {
+	first._add_object(second.lane_x, second.road_z - first.road_z + 16.7, Jackie.DISCO_BALL, {
 		"jackie_car_id": 3, "jackie_payload": Jackie.HOTDOG, "jackie_dropped_at": first.time,
 	})
 	var ball: Dictionary = first.objects.front()
 	coop.step(STEP, IDLE)
 	_check(ball.type == Jackie.DISCO_BALL and second.health == Run.MAX_HEALTH,
-		"La boule est encore neutre quand le bus avancé est à plus de deux mètres du contact.")
+		"La boule est encore neutre quand le bus avancé est à plus de douze mètres du contact.")
 	for frame in 60:
 		if ball.type != Jackie.DISCO_BALL:
 			break
 		coop.step(STEP, IDLE)
-	var relative_to_front: float = first.road_z + ball.z - second.road_z
-	_check(ball.type == Jackie.HOTDOG and ball.jackie_revealed_at >= ball.jackie_dropped_at and ball.z > 10.0
-		and relative_to_front >= 4.6 and relative_to_front <= 5.3 and second.health == Run.MAX_HEALTH,
-		"La course coop révèle la boule à portée du bus en tête et avant que celui-ci la touche.")
+	var world_z: float = first.road_z + ball.z
+	var front_gap := _gap_before_contact(second, world_z, ball.lane, Jackie.HOTDOG)
+	var rear_gap := _gap_before_contact(first, world_z, ball.lane, Jackie.HOTDOG)
+	_check(ball.type == Jackie.HOTDOG and ball.jackie_revealed_at >= ball.jackie_dropped_at
+		and front_gap >= 11.5 and front_gap <= 12.0 and rear_gap > 16.0 and second.health == Run.MAX_HEALTH,
+		"Le hot-dog se révèle douze mètres avant le contact avec le bus de tête en coop.")
+
+
+func _test_first_coop_drop() -> void:
+	var coop := _start_coop_combat()
+	var first := coop.players[0]
+	var second := coop.players[1]
+	_place(second, first.course_z(), 0.0, Run.MAX_DEPTH_OFFSET)
+	for frame in ceili((Jackie.FORMATION_SECONDS + Jackie.WARNING_SECONDS + STEP) / STEP):
+		coop.step(STEP, IDLE)
+	var drops := first.objects.filter(func(object): return object.has("jackie_car_id"))
+	_check(drops.size() == 1 and drops[0].type == Jackie.DISCO_BALL
+		and _gap_before_contact(second, first.road_z + drops[0].z, drops[0].lane, "hypnosis") > 16.0,
+		"Le bus avancé au maximum voit la boule disco tomber avant la révélation.")
+
+
+func _gap_before_contact(run: Run, world_z: float, lane: float, kind: String) -> float:
+	var tangent := atan(Road.road_slope(world_z))
+	var road_direction := Vector2(sin(tangent), cos(tangent))
+	var ball_position := Vector2(Road.road_x(world_z) + lane * Run.LANE_WIDTH, world_z)
+	var bus_position := Vector2(Road.road_x(run.road_z) + run.lane_x * Run.LANE_WIDTH, run.road_z)
+	var yaw := run.world_heading - tangent
+	var projected_nose := Vector2(Run.BUS_HALF_WIDTH, Run.BUS_HALF_LENGTH).dot(Vector2(absf(sin(yaw)), absf(cos(yaw))))
+	return (ball_position - bus_position).dot(road_direction) - projected_nose - Run.FOOTPRINTS[kind][1]
 
 
 func _link_near_bus(driver: Run, player: Run, car_id: int) -> void:
