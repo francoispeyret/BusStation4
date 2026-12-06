@@ -632,17 +632,23 @@ func _test_coach_lights() -> void:
 	road.render_run(run)
 	var body: StandardMaterial3D = road._stage.coach.get_child(0).get_active_material(0)
 	var day_material := body.transparency
+	var caster: MeshInstance3D = road._stage._shadow_casters[0]
 	var lamp := road._stage.lamps[0]
 	_check(lamp.is_visible_in_tree() and is_zero_approx(lamp.light_energy), "Phare préparé et éteint en journée")
 	run.rocket_grace = 0.6
 	road.render_run(run)
-	_check(body.albedo_color.a < 0.99 and body.transparency == day_material,
+	_check(body.albedo_color.a < 0.99 and body.transparency == day_material and caster.visible,
 		"La fin de propulsion fait clignoter le bus avec le matériau déjà dessiné")
 	run.rocket_grace = 0.0
+	run.active_bonus = "ghost"
+	road.render_run(run)
+	_check(body.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and is_equal_approx(body.albedo_color.a, 0.50)
+		and not caster.visible, "Le fantôme conserve sa carrosserie translucide sans ombre portée")
+	run.active_bonus = ""
 	run.time = 0.85 * Run.LIGHT_CYCLE_SECONDS - Run.LIGHT_NOON_SECONDS
 	road.render_run(run)
-	_check(lamp.is_visible_in_tree() and lamp.light_energy > 0.0 and body.transparency == day_material,
-		"Le passage à la nuit allume le même phare")
+	_check(lamp.is_visible_in_tree() and lamp.light_energy > 0.0 and body.transparency == day_material and caster.visible,
+		"Le passage à la nuit allume le même phare et le bus retrouve son ombre après le bonus")
 	road.free()
 
 func _test_rear_visibility() -> void:

@@ -13,6 +13,7 @@ const AlienRide := preload("res://arcade/alien_ride.gd")
 const GaragePadlock := preload("res://view/garage_padlock.gd")
 const SnowplowBossView := preload("res://view/snowplow_boss_view.gd")
 const GARAGE_SILHOUETTE := preload("res://view/garage_silhouette.gdshader")
+const COACH_SHADOW := preload("res://view/coach_shadow.gdshader")
 const UNLOCK_SECONDS := 1.50
 const UNLOCK_REDUCED_SECONDS := 0.65
 const UNLOCK_COLOR_START := 0.54
@@ -39,6 +40,8 @@ var _exhaust := EngineSmoke.new(true)
 var _hypnosis_fx := HypnosisFX.new()
 var _garage_padlock: GaragePadlock
 var _coach_parts: Array[MeshInstance3D] = []
+var _shadow_casters: Array[MeshInstance3D] = []
+var _shadow_paint := ShaderMaterial.new()
 var _silhouette := ShaderMaterial.new()
 var opacity := 1.0
 var _requested := "alpin"
@@ -59,6 +62,9 @@ func _ready() -> void:
 	# Le remontage du bus remplace les pièces visibles et conserve cet effet.
 	coach.add_child(_hypnosis_fx, false, Node.INTERNAL_MODE_BACK)
 	add_child(_exhaust)
+	_shadow_paint.shader = COACH_SHADOW
+	_shadow_paint.set_shader_parameter(&"shadow_map_size",
+		float(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size")))
 	_silhouette.shader = GARAGE_SILHOUETTE
 	_mount(_requested)
 	if not partner_view:
@@ -110,6 +116,7 @@ func _mount(id: String) -> void:
 		child.queue_free()
 	wheels.clear()
 	_coach_parts.clear()
+	_shadow_casters.clear()
 	trailer_body = null
 	_hinge = null
 	_trailer_sequence = -1
@@ -157,7 +164,9 @@ func _mount(id: String) -> void:
 
 func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
-	part.mesh = PaintedMesh.standard(MODELS.get_item_mesh(MODELS.find_item_by_name(key)))
+	var mesh := MODELS.get_item_mesh(MODELS.find_item_by_name(key))
+	part.mesh = PaintedMesh.standard(mesh)
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in part.mesh.get_surface_count():
 		var source: StandardMaterial3D = part.mesh.surface_get_material(i)
 		if source.has_meta("decorative_light"):
@@ -168,7 +177,7 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 			continue
 		if not paints.has(source):
 			var paint: StandardMaterial3D = source.duplicate()
-			# La même variante opaque à alpha=1 sert aussi au fondu et au clignotement.
+			# Préparer dès le premier dessin le matériau du fondu et du clignotement.
 			paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
 			var lens: int = source.get_meta("lens")
 			if lens > 0:
@@ -179,6 +188,15 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 		part.set_surface_override_material(i, paints[source])
 	parent.add_child(part)
 	_coach_parts.append(part)
+	# Les maillages de la flotte ont des faces orientées dans les deux sens.
+	var shadow := MeshInstance3D.new()
+	shadow.mesh = mesh
+	shadow.material_override = _shadow_paint
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shadow.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	shadow.extra_cull_margin = 3.6
+	part.add_child(shadow)
+	_shadow_casters.append(shadow)
 	return part
 
 func render_run(run, showroom := false, shared_night := 0.0) -> void:
@@ -224,6 +242,9 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 		opacity *= 1.0 - (0.32 if reduced_motion else 0.74) * pow(sin(PI * frequency * run.rocket_grace), 2)
 	var transparency := BaseMaterial3D.TRANSPARENCY_ALPHA if bonus == "ghost" \
 		else BaseMaterial3D.TRANSPARENCY_ALPHA_HASH
+	var casts_shadow := opacity > 0.0 and bonus != "ghost"
+	for shadow in _shadow_casters:
+		shadow.visible = casts_shadow
 	var color_reveal := smoothstep(UNLOCK_COLOR_START, 0.97, _unlock_progress) if unlocking else 1.0
 	for source: StandardMaterial3D in paints:
 		var paint: StandardMaterial3D = paints[source]

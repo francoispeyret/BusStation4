@@ -1,7 +1,9 @@
 extends SceneTree
-## Vérifie les ombres rasantes et les recouvrements sur le moteur Compatibility.
+## Vérifie les ombres rasantes, les recouvrements et la carrosserie sur Compatibility.
 
 const Daylight := preload("res://view/daylight.gd")
+const RoadView := preload("res://view/road_view.gd")
+const Run := preload("res://arcade/run.gd")
 
 var _failures := 0
 
@@ -18,6 +20,7 @@ func _test() -> void:
 	RenderingServer.render_loop_enabled = false
 	await _check_long_shadow()
 	await _check_cloud_overlap()
+	await _check_coach_shadow()
 	RenderingServer.render_loop_enabled = true
 	quit(0 if _failures == 0 else 1)
 
@@ -114,6 +117,89 @@ func _check_cloud_overlap() -> void:
 	_check(absf(values[2].x - values[2].y) < 0.025, "Une couverture complète rejoint la teinte de l’ombre portée.")
 	print("Nuages sur sol éclairé et sous une ombre, luminances %s." % [values])
 	viewport.free()
+
+
+func _check_coach_shadow() -> void:
+	var viewport := _viewport(Vector2i(848, 639))
+	viewport.msaa_3d = Viewport.MSAA_2X
+	var road := RoadView.new()
+	viewport.add_child(road)
+	var run := Run.new(false, false)
+	run.start(27)
+	run.road_z = 37.0
+	run.speed = 55.0
+	run.world_heading = atan(Run.road_slope(run.road_z))
+	run.objects.clear()
+	run.traffic.clear()
+	var stage := road._stage
+	var coach := stage.coach
+	var camera := stage.camera
+	var shots := [
+		["alpin", 0.60, 33.2],
+		["alpin", 0.85, 65.7],
+		["alpin", Run.LIGHT_NOON_PHASE, 33.2],
+		["imperiale", 2.77, 33.2],
+	]
+	for shot: Array in shots:
+		var phase: float = shot[1]
+		road.set_coach(shot[0])
+		run.lighting_time_override = phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES
+		road.render_run(run)
+		camera.fov = shot[2]
+		var distance := maxf(1.0, float(stage.model.length) / 5.2)
+		camera.look_at_from_position(coach.to_global(Vector3(6.6, 4.7, 7.8) * distance),
+			coach.to_global(Vector3(0, 1.9, 0)))
+		stage.daylight.cloud_shadows.hide()
+		var shaded := await _capture(viewport)
+		var casters: Dictionary[MeshInstance3D, int] = {}
+		for node: MeshInstance3D in coach.find_children("*", "MeshInstance3D", true, false):
+			if not node.is_visible_in_tree() or node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+				continue
+			casters[node] = node.cast_shadow
+			if node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+				node.hide()
+			else:
+				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var reference := await _capture(viewport)
+		for node: MeshInstance3D in casters:
+			node.cast_shadow = casters[node] as GeometryInstance3D.ShadowCastingSetting
+			node.show()
+		if phase == Run.LIGHT_NOON_PHASE:
+			# À midi, l’ombre reste pleine sous le pare-chocs arrière.
+			var ground_pixel := Vector2i(282, 586)
+			var contrast := _average_luminance(reference, ground_pixel) - _average_luminance(shaded, ground_pixel)
+			_check(contrast > 0.10, "L’Alpin projette toujours une ombre pleine au sol à midi.")
+			print("L’Alpin à midi, contraste sous la caisse %.3f." % contrast)
+		elif phase == 2.77:
+			var roof_pixel := Vector2i(472, 120)
+			var stripe := absf(_average_luminance(reference, roof_pixel) - _average_luminance(shaded, roof_pixel))
+			var ground_pixel := Vector2i(270, 580)
+			var contrast := _average_luminance(reference, ground_pixel) - _average_luminance(shaded, ground_pixel)
+			_check(stripe < 0.06 and contrast > 0.075, "Le toit de l’Impériale reste régulier au soleil rasant.")
+			print("Impériale au crépuscule, écart sur le toit %.3f et contraste au sol %.3f." % [stripe, contrast])
+		else:
+			_check_coach_panel(camera, coach, shaded, reference, phase == 0.60)
+	viewport.free()
+
+
+func _check_coach_panel(camera: Camera3D, coach: Node3D, shaded: Image, reference: Image, close_view: bool) -> void:
+	# Comparer la bande claire sous les vitres, à distance des joints et du porte-bagages.
+	var error := 0.0
+	for y: float in [1.41, 1.46, 1.51]:
+		for i in 41:
+			var point := coach.to_global(Vector3(1.184, y, -1.65 + 0.08 * i))
+			var pixel := Vector2i(camera.unproject_position(point).round())
+			error += absf(shaded.get_pixelv(pixel).get_luminance() - reference.get_pixelv(pixel).get_luminance())
+	error /= 123.0
+	_check(error < 0.075, "La carrosserie éclairée de L’Alpin doit rester régulière à %.1f°." % camera.fov)
+	print("L’Alpin à %.1f°, écart moyen sur la carrosserie %.3f." % [camera.fov, error])
+	if not close_view:
+		return
+	# À ce cadrage, l’ombre portée traverse l’asphalte à gauche du pare-chocs.
+	var ground_pixel := Vector2i(105, 542)
+	var ground_shadow := _average_luminance(reference, ground_pixel) - _average_luminance(shaded, ground_pixel)
+	_check(ground_shadow > 0.045, "L’Alpin projette toujours une ombre visible sur la route.")
+	print("L’Alpin de près, contraste au sol %.3f." % ground_shadow)
 
 
 func _average_luminance(image: Image, center: Vector2i) -> float:
