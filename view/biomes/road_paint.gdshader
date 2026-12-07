@@ -3,7 +3,7 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 
 #include "res://view/biomes/course_paint.gdshaderinc"
 
-const vec3 SLATE_SRGB = vec3(0.39, 0.53, 0.72);
+const vec3 SHADOW_TINT_SRGB = vec3(58.0, 37.0, 92.0) / 255.0; // #3A255C
 const vec3 LUMINANCE_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
 const float SHADOW_CONTRAST_REDUCTION = 0.25;
 
@@ -39,10 +39,10 @@ void light() {
 		vec3 lit_srgb = to_display_srgb(lit * ALBEDO);
 		vec3 shadow_srgb = to_display_srgb(direct * ALBEDO);
 		float gap = dot(lit_srgb - shadow_srgb, LUMINANCE_WEIGHTS);
-		vec3 slate = SLATE_SRGB * sqrt(ALBEDO);
+		vec3 tint = SHADOW_TINT_SRGB * sqrt(ALBEDO);
 		float strength = SHADOW_CONTRAST_REDUCTION * gap
-				/ max(dot(slate, LUMINANCE_WEIGHTS), 0.0001);
-		direct = from_display_srgb(shadow_srgb + slate * strength) / max(ALBEDO, vec3(0.0001));
+				/ max(dot(tint, LUMINANCE_WEIGHTS), 0.0001);
+		direct = from_display_srgb(shadow_srgb + tint * strength) / max(ALBEDO, vec3(0.0001));
 	}
 	DIFFUSE_LIGHT += direct;
 }
