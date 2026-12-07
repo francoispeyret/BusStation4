@@ -38,5 +38,5 @@ float cloud_shadow_coverage(vec2 cloud_xz, float footprint) {
 	float body = textureLod(cloud_noise, uv, mip).r;
 	float detail_mip = mip + log2(CLOUD_DETAIL_SCALE);
 	float detail = textureLod(cloud_noise, uv * CLOUD_DETAIL_SCALE + CLOUD_DETAIL_OFFSET, detail_mip).r;
-	return cloud_opacity(body, detail, 0.18);
+	return cloud_opacity(body, detail, 0.13);
 }

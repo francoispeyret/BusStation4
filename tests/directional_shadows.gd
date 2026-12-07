@@ -120,7 +120,15 @@ func _check_cloud_overlap() -> void:
 	_check(absf(values[0].y - values[1].y) < 0.025 and absf(values[0].y - values[2].y) < 0.025,
 		"Un nuage ne rajoute pas d’ombre là où un objet bloque déjà la lumière.")
 	_check(absf(values[2].x - values[2].y) < 0.025, "Une couverture complète rejoint la teinte de l’ombre portée.")
-	print("Nuages sur sol éclairé et sous une ombre, luminances %s." % [values])
+	# Un gris au milieu du seuil de couverture doit projeter une ombre plus dense.
+	coverage.fill(Color(0.485, 0.485, 0.485))
+	coverage.generate_mipmaps()
+	(clouds.material_override as ShaderMaterial).set_shader_parameter(&"cloud_noise", ImageTexture.create_from_image(coverage))
+	var dense := await _capture(viewport)
+	var dense_luminance := _average_luminance(dense, light_pixel)
+	_check(dense_luminance < values[1].x - 0.025 and dense_luminance > values[2].x + 0.025,
+		"La couverture intermédiaire assombrit davantage le sol tout en gardant un dégradé.")
+	print("Nuages sur sol éclairé et sous une ombre, luminances %s et couverture intermédiaire %.3f." % [values, dense_luminance])
 	viewport.free()
 
 
@@ -169,8 +177,10 @@ func _check_cloud_feather() -> void:
 			penumbra_start = minf(penumbra_start, offset)
 			penumbra_end = maxf(penumbra_end, offset)
 	_check(lit - shaded > 0.20, "Le nuage diffus doit garder une ombre visible.")
-	_check(penumbra_end - penumbra_start >= 5.0, "Le bord d’un nuage doit se fondre sur au moins cinq mètres.")
-	print("Pénombre d’un nuage au zénith, transition %.1f m et écart %.3f." % [penumbra_end - penumbra_start, lit - shaded])
+	var penumbra_width := penumbra_end - penumbra_start
+	_check(penumbra_width >= 2.0 and penumbra_width <= 5.0,
+		"Le bord d’un nuage garde un fondu court et visible.")
+	print("Pénombre d’un nuage au zénith, transition %.1f m et écart %.3f." % [penumbra_width, lit - shaded])
 	viewport.free()
 
 
