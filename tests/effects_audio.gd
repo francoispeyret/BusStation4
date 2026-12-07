@@ -893,6 +893,22 @@ func _test_shoulder_vibration() -> void:
 	road.free()
 
 
+func _test_pickup_emission() -> void:
+	var props := Props.new()
+	var boost := props.make_prop("boost")
+	var repair := props.make_prop("repair")
+	var boost_paint: ShaderMaterial = boost.get_active_material(0)
+	var repair_paint: ShaderMaterial = repair.get_active_material(0)
+	for night: float in [0.0, 0.5, 1.0, 0.0]:
+		props.set_night(night)
+		_check(boost_paint.get_shader_parameter(&"emission_strength") == 1.0,
+			"L’éclair reste émissif pendant tout le cycle jour-nuit")
+		_check(repair_paint.get_shader_parameter(&"emission_strength") == night,
+			"La trousse conserve son émission nocturne")
+	boost.free()
+	repair.free()
+
+
 func _test_coop_pickup_effects() -> void:
 	var race := CoopRun.new()
 	var road := RoadView.new()
@@ -1496,6 +1512,7 @@ func _test() -> void:
 	_test_spell_bubbles()
 	_test_coop_snowplow()
 	_test_shoulder_vibration()
+	_test_pickup_emission()
 	_test_coop_pickup_effects()
 	_test_rocket_trail()
 	var run := Run.new()

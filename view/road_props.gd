@@ -11,26 +11,29 @@ var _enamel := ShaderMaterial.new()
 var _ground_paint := ShaderMaterial.new()
 var _wet_paint := ShaderMaterial.new()
 var _stripes := ShaderMaterial.new()
-var _pickup := ShaderMaterial.new()
+var _repair := ShaderMaterial.new()
+var _boost: ShaderMaterial
 var _radar_green := StandardMaterial3D.new()
 
 func _init() -> void:
 	_enamel.shader = preload("res://view/reflective_paint.gdshader")
 	_stripes.shader = _enamel.shader
 	_stripes.set_shader_parameter(&"reflective_stripes", true)
-	_pickup.shader = _enamel.shader
-	_pickup.set_shader_parameter(&"pickup", true)
+	_repair.shader = _enamel.shader
+	_repair.set_shader_parameter(&"pickup", true)
 	_ground_paint.shader = _enamel.shader
 	_wet_paint.shader = _enamel.shader
 	_wet_paint.set_shader_parameter(&"wet_surface", true)
-	for paint in [_enamel, _ground_paint, _wet_paint, _stripes, _pickup]:
+	for paint in [_enamel, _ground_paint, _wet_paint, _stripes, _repair]:
 		paint.set_shader_parameter("oil_brush", PaintedMesh.ATLAS)
+	_boost = _repair.duplicate()
+	_boost.set_shader_parameter(&"emission_strength", 1.0)
 	_radar_green.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_radar_green.albedo_color = Color("#36c77b")
 
 func set_night(amount: float) -> void:
-	_enamel.set_shader_parameter("night", amount)
-	_pickup.set_shader_parameter("night", amount)
+	_enamel.set_shader_parameter(&"emission_strength", amount)
+	_repair.set_shader_parameter(&"emission_strength", amount)
 
 func model(key: String, object: Dictionary = {}) -> Mesh:
 	if key == "jackie_hotdog":
@@ -57,8 +60,10 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 		node.mesh = PaintedMesh.standard(node.mesh)
 	if kind in ["cone", "barrier"]:
 		node.material_override = _stripes
-	elif kind in ["boost", "repair"]:
-		node.material_override = _pickup
+	elif kind == "boost":
+		node.material_override = _boost
+	elif kind == "repair":
+		node.material_override = _repair
 	if kind in ["ramp", "oil", "pothole"]:
 		for index in node.mesh.get_surface_count():
 			node.set_surface_override_material(index, _wet_paint if kind == "oil" else _ground_paint)
