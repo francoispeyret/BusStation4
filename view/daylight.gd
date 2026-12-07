@@ -7,6 +7,8 @@ const Terrain := preload("res://view/biomes/terrain.gd")
 const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
 const AMBIENT_ENERGY_SCALE := 0.75
+const DAYLIGHT_AMBIENT_SCALE := 0.80
+const SUNBREAK_SHADOW_BOOST := 0.03
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
 const SUN_BASE_HEIGHT := 18.0
 const SUN_ARC_HEIGHT := 25.0
@@ -243,7 +245,8 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
 	var fill_reduction := clear_light * lerpf(0.22, 0.12, night)
 	var ambient_energy := 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
-	environment.ambient_light_energy = AMBIENT_ENERGY_SCALE * ambient_energy * lerpf(1.0, 0.58, night_depth * (1.0 - flash))
+	var ambient_scale := AMBIENT_ENERGY_SCALE * lerpf(1.0, DAYLIGHT_AMBIENT_SCALE, daylight)
+	environment.ambient_light_energy = ambient_scale * ambient_energy * lerpf(1.0, 0.58, night_depth * (1.0 - flash))
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
 	air = air.lerp(twilight_color, 0.36 * warm_air)
 	var fog_light := (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
@@ -266,7 +269,8 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sun.light_energy = direct_energy * lerpf(1.0, 0.62, night_depth) + 0.29 * flash
 	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
 	var shadow_depth := clear_light * lerpf(0.58, 0.32, night)
-	sun.shadow_opacity = lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, last_sun)
+	var cast_shadow_opacity := lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, last_sun)
+	sun.shadow_opacity = minf(1.0, cast_shadow_opacity + SUNBREAK_SHADOW_BOOST * sunbreak)
 	# La carte plus fine permet un biais plus faible pour préserver les ombres au sol.
 	sun.shadow_normal_bias = lerpf(1.2, 1.8, last_sun)
 	var light_height := lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night)
