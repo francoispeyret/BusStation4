@@ -45,6 +45,7 @@ var _partner_label: Label3D
 var _driver_label: Label3D
 
 func _ready() -> void:
+	_road_paint.shader = preload("res://view/biomes/road_paint.gdshader")
 	add_child(_stage)
 	_stage.daylight.water_paint = _road_paint
 	_stage.daylight.cloud_shafts_enabled = _detail > 0
