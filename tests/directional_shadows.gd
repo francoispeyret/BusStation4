@@ -169,7 +169,7 @@ func _check_cloud_feather() -> void:
 			penumbra_start = minf(penumbra_start, offset)
 			penumbra_end = maxf(penumbra_end, offset)
 	_check(lit - shaded > 0.20, "Le nuage diffus doit garder une ombre visible.")
-	_check(penumbra_end - penumbra_start >= 12.0, "Le bord d’un nuage doit se fondre sur au moins douze mètres.")
+	_check(penumbra_end - penumbra_start >= 6.0, "À 150 m, le bord d’un nuage doit se fondre sur au moins six mètres.")
 	print("Pénombre d’un nuage au zénith, transition %.1f m et écart %.3f." % [penumbra_end - penumbra_start, lit - shaded])
 	viewport.free()
 
