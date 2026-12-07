@@ -20,6 +20,7 @@ func _test() -> void:
 	RenderingServer.render_loop_enabled = false
 	await _check_long_shadow()
 	await _check_cloud_overlap()
+	await _check_cloud_feather()
 	await _check_coach_shadow()
 	RenderingServer.render_loop_enabled = true
 	quit(0 if _failures == 0 else 1)
@@ -120,6 +121,56 @@ func _check_cloud_overlap() -> void:
 		"Un nuage ne rajoute pas d’ombre là où un objet bloque déjà la lumière.")
 	_check(absf(values[2].x - values[2].y) < 0.025, "Une couverture complète rejoint la teinte de l’ombre portée.")
 	print("Nuages sur sol éclairé et sous une ombre, luminances %s." % [values])
+	viewport.free()
+
+
+func _check_cloud_feather() -> void:
+	var viewport := _viewport(Vector2i(896, 560))
+	var camera := Camera3D.new()
+	var edge_x := 246.5 # Le milieu du masque à z = 0.
+	viewport.add_child(camera)
+	camera.position = Vector3(edge_x, 75.0, 0.0)
+	camera.rotation_degrees.x = -90.0
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 80.0
+	camera.far = 190.0
+	var daylight := Daylight.new()
+	viewport.add_child(daylight)
+	daylight.environment.ambient_light_color = Color.WHITE
+	daylight.environment.ambient_light_energy = 0.30
+	daylight.environment.fog_enabled = false
+	daylight.sun.rotation_degrees.x = -90.0
+	daylight.sun.light_energy = 1.2
+	daylight.sun.shadow_opacity = 0.85
+	var ground := _box(viewport, Vector3(150.0, 0.03, 85.0), Vector3(edge_x, -0.015, 0.0),
+		Color(0.65, 0.65, 0.65))
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Une marche franche dans le bruit isole la pénombre du filtre de nuages.
+	var coverage := Image.create_empty(256, 256, false, Image.FORMAT_RGBA8)
+	coverage.fill(Color.BLACK)
+	coverage.fill_rect(Rect2i(128, 0, 128, 256), Color.WHITE)
+	coverage.generate_mipmaps()
+	var clouds := daylight.cloud_shadows
+	(clouds.material_override as ShaderMaterial).set_shader_parameter(&"cloud_noise", ImageTexture.create_from_image(coverage))
+	clouds.set_strength(1.0, Vector3.UP)
+	var image := await _capture(viewport)
+	var lit_pixel := Vector2i(camera.unproject_position(Vector3(edge_x - 55.0, 0.0, 0.0)).round())
+	var shaded_pixel := Vector2i(camera.unproject_position(Vector3(edge_x + 55.0, 0.0, 0.0)).round())
+	var lit := _average_luminance(image, lit_pixel)
+	var shaded := _average_luminance(image, shaded_pixel)
+	var darkest_edge := lerpf(shaded, lit, 0.10)
+	var lightest_edge := lerpf(shaded, lit, 0.90)
+	var penumbra_start := INF
+	var penumbra_end := -INF
+	for offset in range(-50, 51):
+		var pixel := Vector2i(camera.unproject_position(Vector3(edge_x + offset, 0.0, 0.0)).round())
+		var value := _average_luminance(image, pixel)
+		if value > darkest_edge and value < lightest_edge:
+			penumbra_start = minf(penumbra_start, offset)
+			penumbra_end = maxf(penumbra_end, offset)
+	_check(lit - shaded > 0.20, "Le nuage diffus doit garder une ombre visible.")
+	_check(penumbra_end - penumbra_start >= 12.0, "Le bord d’un nuage doit se fondre sur au moins douze mètres.")
+	print("Pénombre d’un nuage au zénith, transition %.1f m et écart %.3f." % [penumbra_end - penumbra_start, lit - shaded])
 	viewport.free()
 
 
