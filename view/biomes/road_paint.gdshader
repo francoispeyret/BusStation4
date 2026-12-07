@@ -3,7 +3,7 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 
 #include "res://view/biomes/course_paint.gdshaderinc"
 
-const vec3 SHADOW_TINT_SRGB = vec3(58.0, 37.0, 92.0) / 255.0; // #3A255C
+const vec3 SHADOW_TINT_SRGB = vec3(55.0, 44.0, 82.0) / 255.0; // #372C52
 const vec3 LUMINANCE_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
 const float SHADOW_CONTRAST_REDUCTION = 0.25;
 
