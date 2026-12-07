@@ -65,10 +65,14 @@ func _check_platform(lap: int, section: Section) -> void:
 	_check(rows.size() > 2 and edge_error < 0.001, "Les bords du quai suivent le virage au tour %d" % lap)
 	_check(is_equal_approx(top, stop.CURB_HEIGHT), "Le quai conserve sa hauteur avant la projection")
 	var road_paint := section.mesh.surface_get_material(0) as ShaderMaterial
+	var projection_include := '#include "res://view/biomes/course_paint.gdshaderinc"'
+	var road_uses_projection := road_paint != null and road_paint.shader != null \
+		and road_paint.shader.code.contains(projection_include)
 	for part in stop.get_children():
 		if part is MeshInstance3D:
 			var paint := part.material_override as ShaderMaterial
-			_check(paint != null and paint.shader == road_paint.shader
+			_check(road_uses_projection and paint != null and paint.shader != null
+				and paint.shader.code.contains(projection_include)
 				and paint.get_shader_parameter("curvature") == road_paint.get_shader_parameter("curvature"),
 				"Le quai, l'abri et les voyageurs se courbent comme la route")
 
