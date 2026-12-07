@@ -5,7 +5,7 @@ global uniform vec4 cloud_light_weather;
 global uniform float course_paint_scroll;
 uniform sampler2D cloud_noise : hint_default_black, filter_linear_mipmap, repeat_enable;
 
-const float CLOUD_LIGHT_HEIGHT = 150.0;
+const float CLOUD_LIGHT_HEIGHT = 126.0;
 const vec2 CLOUD_NOISE_SPAN = vec2(1080.0, 710.0);
 const float CLOUD_DETAIL_SCALE = 2.13;
 const vec2 CLOUD_DETAIL_OFFSET = vec2(0.71, 0.38);
