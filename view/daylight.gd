@@ -6,6 +6,7 @@ const SunsetRays := preload("res://view/sunset_rays.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const STRIKE_INTERVAL := 7.0
 const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
+const AMBIENT_ENERGY_SCALE := 0.75
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
 const SUN_BASE_HEIGHT := 18.0
 const SUN_ARC_HEIGHT := 25.0
@@ -94,7 +95,7 @@ func _ready() -> void:
 	sky_paint.set_shader_parameter(&"panorama_alien", ALIEN_PANORAMA)
 	environment.sky.sky_material = sky_paint
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_energy = 0.68
+	environment.ambient_light_energy = 0.68 * AMBIENT_ENERGY_SCALE
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	environment.fog_enabled = true
 	# Le ciel applique le voile de distance en fonction de l’élévation du regard.
@@ -242,7 +243,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
 	var fill_reduction := clear_light * lerpf(0.22, 0.12, night)
 	var ambient_energy := 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
-	environment.ambient_light_energy = ambient_energy * lerpf(1.0, 0.58, night_depth * (1.0 - flash))
+	environment.ambient_light_energy = AMBIENT_ENERGY_SCALE * ambient_energy * lerpf(1.0, 0.58, night_depth * (1.0 - flash))
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
 	air = air.lerp(twilight_color, 0.36 * warm_air)
 	var fog_light := (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
