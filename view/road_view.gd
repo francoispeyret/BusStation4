@@ -8,6 +8,7 @@ const Biomes = preload("res://view/biomes/terrain.gd")
 const Stage = preload("res://view/coach_stage.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const TrafficView = preload("res://view/traffic_view.gd")
+const TireTrackView := preload("res://view/tire_track_view.gd")
 const Snowplow = preload("res://view/snowplow.gd")
 const BossView = preload("res://view/boss_view.gd")
 const AlienView = preload("res://view/alien_view.gd")
@@ -20,6 +21,7 @@ var _props := Props.new()
 var _stage := Stage.new()
 var _effects := Effects.new()
 var _traffic := TrafficView.new()
+var _tire_tracks := TireTrackView.new()
 var _roadside_lights := preload("res://view/roadside_lights.gd").new()
 var _snowplow := Snowplow.new()
 var _second_snowplow: Snowplow
@@ -51,6 +53,7 @@ func _ready() -> void:
 	_stage.daylight.cloud_shafts_enabled = _detail > 0
 	add_child(_effects)
 	add_child(_traffic)
+	add_child(_tire_tracks)
 	add_child(_roadside_lights)
 	add_child(_snowplow)
 	add_child(_boss_view)
@@ -252,6 +255,7 @@ func render_run(run, showroom := false) -> void:
 		section.animate(run, _stage)
 	_roadside_lights.sample(_chunks, _stage.camera, _stage.night, _detail)
 	_update_props(run)
+	_tire_tracks.render_run(run, _stage.camera)
 	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion)
 	_render_snowplows(run, showroom)
 	_boss_view.render_run(run, _stage.camera, showroom, _stage.night)
@@ -380,11 +384,12 @@ func _update_props(run) -> void:
 				or (run.lanes.size() > 3 and object.z > 245.0):
 			continue
 		var id: int = object.id
+		var breakdown: bool = object.type in Run.RoadHazards.BREAKDOWNS
 		var prop: MeshInstance3D = _visible_props.get(id)
 		if prop == null or prop.get_meta("kind") != object.type:
 			if prop:
 				prop.queue_free()
-			prop = _props.make_prop(object.type, object)
+			prop = _traffic.make_breakdown(object) if breakdown else _props.make_prop(object.type, object)
 			prop.set_meta("kind", object.type)
 			add_child(prop)
 			_visible_props[id] = prop
@@ -395,7 +400,12 @@ func _update_props(run) -> void:
 		prop.rotation = Vector3(float(object.get("pitch", 0.0)),
 			-atan(run.road_slope(z)) - float(object.get("yaw", 0.0)), float(object.get("roll", 0.0)))
 		_props.animate_pickup(prop, object.type, run.time, z)
-		prop.position.y += Biomes.ground_bend(prop.position, _stage.camera) + float(object.get("height", 0.0))
+		# Les nouveaux modèles peints épousent la route dans leur shader.
+		if breakdown or not Run.RoadHazards.DEFINITIONS.has(object.type):
+			prop.position.y += Biomes.ground_bend(prop.position, _stage.camera)
+		prop.position.y += float(object.get("height", 0.0))
+		if breakdown:
+			prop.get_node("BreakdownSmoke").render_puffs(run.time, id, _effects.reduced_motion)
 		seen[id] = true
 	for id: int in _visible_props.keys():
 		if not seen.has(id):

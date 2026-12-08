@@ -1,6 +1,8 @@
 extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
+const CoopRun := preload("res://arcade/coop_run.gd")
+const Hazards := preload("res://arcade/road_hazards.gd")
 const Audio := preload("res://audio/arcade_audio.gd")
 const Scene := preload("res://arcade.tscn")
 const Models := preload("res://view/road_item_models.gd")
@@ -105,6 +107,95 @@ func _test_rare_hazard_generation() -> void:
 					"Les obstacles rares occupent une voie et laissent le départ et les quais libres")
 	for kind: String in counts:
 		_check(counts[kind] > 0 and counts[kind] * 10 < common, "L’apparition de %s reste rare" % kind)
+
+
+func _test_biome_obstacles() -> void:
+	var universal := ["broken_car", "broken_bus", Hazards.DELIVERY_BOX]
+	var by_biome := {
+		"hills": ["tree_trunk", "boulder", "duck", "red_fox", "branch", Hazards.COW_PAT],
+		"forest": ["tree_trunk", "fallen_fir", "boulder", "duck", "red_fox", "branch", Hazards.COW_PAT],
+		"snow": ["tree_trunk", "fallen_fir", "boulder", "white_fox", "branch", Hazards.COW_PAT],
+		"mesa": ["tree_trunk", "boulder", "duck", "sand_fox", "branch", Hazards.COW_PAT],
+		"desert": ["boulder", "sand_fox", "branch", "sand_pile"],
+		"beach": ["tree_trunk", "boulder", "duck", "sand_fox", "tuna", "branch"],
+		"bridge": ["duck", "tuna", "branch"],
+		"city": ["garbage_truck", "trash_bin", "washing_machine"],
+		"village": ["garbage_truck", "trash_bin", "washing_machine", Hazards.COW_PAT],
+		"swamp": ["tree_trunk", "boulder", "duck", "branch"],
+		"jungle": ["tree_trunk", "boulder", "duck", "branch"],
+	}
+	for biome: String in by_biome:
+		var seen := {}
+		for roll in Hazards.DEFINITIONS.size() * 2:
+			seen[Hazards.pick(biome, roll)] = true
+		var expected: Array = universal + by_biome[biome]
+		_check(seen.size() == expected.size() and expected.all(func(kind: String): return seen.has(kind)),
+			"Les obstacles autorisés apparaissent uniquement dans le paysage prévu : " + biome)
+
+	var props := RoadView.Props.new()
+	for kind: String in Hazards.DEFINITIONS:
+		if kind not in Hazards.BREAKDOWNS:
+			_check(props.model(kind) != null, "Le modèle est disponible pour " + kind)
+	for tree: String in ["tree_trunk", "fallen_fir"]:
+		var mesh := props.model(tree)
+		_check(absf(mesh.get_aabb().size.z - 3.0) < 0.01,
+			"L’arbre couché mesure trois mètres : " + tree)
+		var orientations := {}
+		for roll in 12:
+			orientations[Hazards.appearance(tree, "forest", roll).yaw] = true
+		_check(orientations.size() == 3, "Les arbres ont trois orientations")
+	var shapes := {}
+	for variant in Hazards.ROCK_SHAPES:
+		shapes[props.model("boulder", {"shape": variant, "biome": "mesa"}).get_aabb()] = true
+	_check(shapes.size() == 6 and props.model("boulder", {"biome": "snow"}) != props.model("boulder", {"biome": "mesa"}),
+		"Six silhouettes et plusieurs teintes de roche sont disponibles")
+
+
+func _test_new_obstacle_contacts() -> void:
+	for yaw: float in [0.0, PI * 0.5]:
+		_reset()
+		_run.lane_x = 0.57
+		_run._add_object(0.0, 1.0, "tree_trunk", {"yaw": yaw})
+		_run.step(FRAME, 0.0, false)
+		var expected := Run.MAX_HEALTH if yaw == 0.0 else Run.MAX_HEALTH - 0.25
+		_check(_run.health == expected, "La rotation du tronc détermine son empreinte sur la chaussée")
+
+	_reset()
+	_run.world_heading += 0.2
+	_run._add_object(0.0, 1.0, "duck")
+	var duck: Dictionary = _run.objects.front()
+	_run.step(FRAME, 0.0, false)
+	_check(_run.lane_x < -0.95 and _run.health == Run.MAX_HEALTH and _run.objects.has(duck)
+		and not duck.get("collected", false) and _events.has(["bumper_contact", 0]),
+		"Un canard repousse le bus à l’opposé de son mouvement et reste sur la route")
+
+	var coop := CoopRun.new()
+	coop.start(98)
+	var driver := coop.players[0]
+	var partner := coop.players[1]
+	partner.lane_x = -2.0
+	driver.world_heading += 0.2
+	driver.objects.clear()
+	driver._add_object(-1.0, 1.0, "red_fox")
+	coop.step(FRAME, [Vector4.ZERO, Vector4.ZERO])
+	_check(absf(driver.lane_x) < 0.05 and partner.lane_x < -1.98 and driver.health == Run.MAX_HEALTH,
+		"Le rebond change de côté si le deuxième bus occupe la voie préférée")
+
+	_reset()
+	_run._add_object(0.0, 1.0, Hazards.COW_PAT)
+	_run._add_object(0.0, 1.0, Hazards.DELIVERY_BOX)
+	_run.step(FRAME, 0.0, false)
+	_check(_run.health == Run.MAX_HEALTH and _run.tire_tracks.remaining == 50.0
+		and _events.has(["delivery_box_hit", 0]), "Le carton et la bouse sont inoffensifs et seule la bouse salit les pneus")
+	for tick in 240:
+		_run.step(FRAME, 0.12 if tick < 70 else -0.13, false)
+		if _run.tire_tracks.remaining == 0.0:
+			break
+	var marked_metres := 0.0
+	for mark: PackedVector2Array in _run.tire_tracks.marks:
+		marked_metres += 0.5 * (mark[0].distance_to(mark[2]) + mark[1].distance_to(mark[3]))
+	_check(_run.tire_tracks.remaining == 0.0 and absf(marked_metres - 50.0) < 0.15,
+		"Les deux traces suivent les pneus pendant cinquante mètres et s’arrêtent")
 
 
 func _test_ramp_generation() -> void:
@@ -671,6 +762,8 @@ func _test() -> void:
 	_run.event_happened.connect(func(kind: String, points: int): _events.append([kind, points]))
 	_test_course()
 	_test_rare_hazard_generation()
+	_test_biome_obstacles()
+	_test_new_obstacle_contacts()
 	_test_ramp_generation()
 	_test_ramp_view()
 	_test_pickups()

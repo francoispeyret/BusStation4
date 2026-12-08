@@ -10,6 +10,9 @@ static func build() -> Dictionary:
 	return {
 		"cone": impact,
 		"barrier": impact,
+		"road_hazard_hit": impact,
+		"delivery_box_hit": _render([[180, 90, 0.11, 0.0, 0.11, true]]),
+		"bumper_contact": _coop_bus_collision(false),
 		"bus_hit": impact,
 		"coop_bus_contact": _coop_bus_collision(false),
 		"coop_bus_impact": _coop_bus_collision(true),

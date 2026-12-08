@@ -1,6 +1,10 @@
 extends Node3D
 
 const Car := preload("res://view/traffic_car.gd")
+const Traffic := preload("res://arcade/traffic.gd")
+const TrafficModels := preload("res://view/traffic_models.gd")
+const TuningCar := preload("res://view/jackie_car.gd")
+const BreakdownSmoke := preload("res://view/breakdown_smoke.gd")
 const VehicleLights := preload("res://view/vehicle_lights.gd")
 const Road := preload("res://arcade/road.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
@@ -53,7 +57,7 @@ func add_start_vehicle_previews(parent: Node3D) -> void:
 		parent.add_child(vehicle)
 
 func clear() -> void:
-	for node: MeshInstance3D in _vehicles.values():
+	for node: Node3D in _vehicles.values():
 		remove_child(node)
 		node.queue_free()
 	_vehicles.clear()
@@ -70,9 +74,9 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false) ->
 		if run.lanes.size() > 3 and vehicle.z > 245.0:
 			continue
 		var id: int = vehicle.id
-		var node: MeshInstance3D = _vehicles.get(id)
+		var node: Node3D = _vehicles.get(id)
 		if not node:
-			node = _make_bus(vehicle.variant) if vehicle.type == "bus" else _make_car(vehicle.variant, vehicle.color_index)
+			node = _make_vehicle(vehicle)
 			add_child(node)
 			_vehicles[id] = node
 		var z: float = run.road_z + vehicle.z
@@ -91,27 +95,63 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false) ->
 		if vehicle.type == "car":
 			var hazard: bool = vehicle.has("impact") and (reduced_motion or fmod(run.time, 0.84) < 0.42)
 			_update_indicators(node, vehicle.indicator, hazard)
-		var light: SpotLight3D = node.get_node("Headlights")
-		# Un seul faisceau par paire de phares, limité au voisinage de la caméra.
-		light.light_energy = 4.1 * night
-		light.visible = night > 0.01 and camera.global_position.distance_squared_to(node.position) < 65.0 * 65.0
+		# Un seul faisceau par véhicule, limité au voisinage de la caméra.
+		var nearby := camera.global_position.distance_squared_to(node.position) < 65.0 * 65.0
+		if node is TuningCar:
+			node.animate(run.time, Road.metres_at_z(z) * vehicle.direction, false, reduced_motion, night if nearby else 0.0)
+		else:
+			var light: SpotLight3D = node.get_node("Headlights")
+			light.light_energy = 4.1 * night
+			light.visible = night > 0.01 and nearby
 		seen[id] = true
 	for id: int in _vehicles.keys():
 		if not seen.has(id):
 			_vehicles[id].queue_free()
 			_vehicles.erase(id)
 
-func _make_car(variant_index: int, color_index: int) -> MeshInstance3D:
+func _make_vehicle(vehicle: Dictionary) -> Node3D:
+	match vehicle.type:
+		"bus":
+			return _make_bus(vehicle.variant)
+		"car":
+			return _make_car(vehicle.variant, vehicle.color_index)
+		"jackie_car":
+			var tuning := TuningCar.new(vehicle.variant)
+			tuning.scale = Vector3.ONE * Traffic.JACKIE_TRAFFIC_SCALE
+			return tuning
+	var holder := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = TrafficModels.model(vehicle.type, vehicle.color_index)
+	if vehicle.type == "tractor":
+		body.rotation.y = PI
+	holder.add_child(body)
+	holder.add_child(VehicleLights.traffic_beam(TrafficModels.headlight(vehicle.type)))
+	return holder
+
+
+func make_breakdown(object: Dictionary) -> MeshInstance3D:
+	var bus: bool = object.type == "broken_bus"
+	var variant := int(object.get("variant", 0))
+	var body := _make_bus(variant, false) if bus else _make_car(variant, int(object.get("color_index", 0)), false)
+	var bounds := body.mesh.get_aabb()
+	var smoke := BreakdownSmoke.new()
+	smoke.position = Vector3(0, bounds.end.y * (0.64 if bus else 0.61), bounds.position.z + 0.18)
+	body.add_child(smoke)
+	return body
+
+
+func _make_car(variant_index: int, color_index: int, lit := true) -> MeshInstance3D:
 	var variant := posmod(variant_index, _cars.size())
 	var car := MeshInstance3D.new()
 	car.mesh = _cars[variant]
 	car.set_surface_override_material(Car.BODY, _paints[posmod(color_index, _paints.size())])
 	car.set_surface_override_material(Car.TRIM, _trim)
-	car.set_surface_override_material(Car.HEADLIGHTS, _headlights)
-	car.set_surface_override_material(Car.TAILLIGHTS, _taillights)
 	var profile: Array = Car.PROFILES[variant]
 	car.scale.z = 1.95 / float(profile[0])
-	_add_headlights(car, float(profile[1]) - 0.20, float(profile[0]))
+	if lit:
+		car.set_surface_override_material(Car.HEADLIGHTS, _headlights)
+		car.set_surface_override_material(Car.TAILLIGHTS, _taillights)
+		_add_headlights(car, float(profile[1]) - 0.20, float(profile[0]))
 	return car
 
 func _update_indicators(car: MeshInstance3D, side: int, hazard := false) -> void:
@@ -122,14 +162,14 @@ func _update_indicators(car: MeshInstance3D, side: int, hazard := false) -> void
 	if car.get_surface_override_material(Car.RIGHT_INDICATOR) != right:
 		car.set_surface_override_material(Car.RIGHT_INDICATOR, right)
 
-func _make_bus(variant: int) -> MeshInstance3D:
+func _make_bus(variant: int, lit := true) -> MeshInstance3D:
 	var fleet: Array = FLEET.get_meta("fleet")
 	var model: Dictionary = fleet[posmod(variant, fleet.size())]
 	var bus := MeshInstance3D.new()
-	_set_bus_mesh(bus, model.id)
+	_set_bus_mesh(bus, model.id, lit)
 	if model.has("trailer"):
 		var trailer := MeshInstance3D.new()
-		_set_bus_mesh(trailer, model.trailer)
+		_set_bus_mesh(trailer, model.trailer, lit)
 		bus.add_child(trailer)
 	for axle: Dictionary in model.wheels:
 		var wheel := MeshInstance3D.new()
@@ -137,11 +177,14 @@ func _make_bus(variant: int) -> MeshInstance3D:
 		wheel.position = Vector3(axle.x, axle.y, -axle.z)
 		bus.add_child(wheel)
 	bus.scale = Vector3(2.32 / model.width, 3.05 / model.height, 6.40 / model.length)
-	_add_headlights(bus, model.headlamp[1], model.headlamp[2])
+	if lit:
+		_add_headlights(bus, model.headlamp[1], model.headlamp[2])
 	return bus
 
-func _set_bus_mesh(part: MeshInstance3D, key: String) -> void:
+func _set_bus_mesh(part: MeshInstance3D, key: String, lit: bool) -> void:
 	part.mesh = PaintedMesh.standard(FLEET.get_item_mesh(FLEET.find_item_by_name(key)))
+	if not lit:
+		return
 	for i in part.mesh.get_surface_count():
 		var lens: int = part.mesh.surface_get_material(i).get_meta("lens", 0)
 		if lens == 1 or lens == 2:

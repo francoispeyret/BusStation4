@@ -43,6 +43,7 @@ const MESSAGES := {
 	"ticket": "Ticket de ligne", "shield": "Bouclier activé", "shield_used": "Bouclier brisé · Choc absorbé",
 	"radar_clear": "Radar · Vitesse respectée", "speeding": "Radar · Excès de vitesse",
 	"rockfall": "Éboulis · −½ cœur",
+	"road_hazard_hit": "Obstacle percuté",
 	"hypnosis": "Hypnose · Commandes inversées", "stop_sign": "STOP · Arrêt en 2 s",
 	"spring": "Ressort prêt", "spring_jump": "Saut avec ressort !",
 	"shock_absorber": "Amortisseur activé",
@@ -62,7 +63,7 @@ const MESSAGES := {
 }
 const BONUS_NAMES := {"shock_absorber": "Amortisseur", "ghost": "Fantôme"}
 const DAMAGE_EVENTS := ["barrier", "pothole", "rockfall", "car_hit", "bus_hit",
-	"boss_player_hit", "spider_laser_hit", "spider_blast_hit", "snowplow_bank_hit", "surfer_ball_player_hit"]
+	"boss_player_hit", "spider_laser_hit", "spider_blast_hit", "snowplow_bank_hit", "surfer_ball_player_hit", "road_hazard_hit"]
 const HEART_LOSS := ["", "−¼ cœur", "−½ cœur", "−¾ cœur", "−1 cœur"]
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
 	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "surfer-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
@@ -710,6 +711,8 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 		var damage := roundi(state.last_damage_to_hearts * 4.0)
 		if damage > 0:
 			caption += " · " + HEART_LOSS[damage]
+	elif kind == "road_hazard_hit":
+		caption += " · " + HEART_LOSS[roundi(state.last_damage_to_hearts * 4.0)]
 	elif kind == "lap":
 		caption = "Tour %d · %s · %s" % [state.lap, Biomes.NAMES[state.biome], state.period]
 	elif kind == "stop_departed":

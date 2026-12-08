@@ -7,6 +7,8 @@ signal radar_speeding(lane: float, absolute_z: float)
 
 const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
+const RoadHazards := preload("res://arcade/road_hazards.gd")
+const TireTracks := preload("res://arcade/tire_tracks.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
@@ -135,6 +137,7 @@ var steer := 0.0
 var shoulder_contact := 0.0
 var rear_wheels: Array[Dictionary] = [{"side": -1.0}, {"side": 1.0}]
 var impacts: Array[Dictionary] = []
+var tire_tracks := TireTracks.new()
 var hit := 0.0
 var speed := INITIAL_TARGET_SPEED
 var target_speed := INITIAL_TARGET_SPEED
@@ -269,6 +272,7 @@ var _object_id := 0
 var _bonus := 0
 var _shoulder_metres := 0.0
 var _input := 0.0
+var _lane_motion := 0.0
 var _slide_direction := 1.0
 var _jump_progress := 0.0
 var _jump_rate := 0.0
@@ -527,6 +531,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_passed_objects.clear()
 	_coach_contact.reset()
 	impacts.clear()
+	tire_tracks.reset()
 	hit = 0.0
 	_reset_jump()
 	boost = 0.0
@@ -551,6 +556,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_road_hazards_since_shoulder = 0
 	_object_id = 0
 	_input = 0.0
+	_lane_motion = 0.0
 	_slide_direction = 1.0
 	_next_wave = start_z + 55.0
 	_next_ramp = start_z + 77.0 + _random() * 22.0
@@ -825,6 +831,36 @@ func _hit_traffic(kind: String, side: float) -> void:
 		end_run()
 
 
+func _bump_from(obstacle_lane: float, obstacle_id: int) -> void:
+	var direction := -signf(_lane_motion) if absf(_lane_motion) > 0.0001 else signf(lane_x - obstacle_lane)
+	if direction == 0.0:
+		direction = 1.0 if obstacle_id % 2 != 0 else -1.0
+	var road_angle := atan(road_slope(road_z))
+	var limit := road_half_width - (BUS_HALF_WIDTH + 0.16) / cos(road_angle)
+	for side: float in [direction, -direction]:
+		var destination := lane_x + side
+		if absf(destination) * LANE_WIDTH > limit or _teammate_blocks_bump(destination):
+			continue
+		lane_x = destination
+		_lane_motion = 0.0
+		world_heading = road_angle
+		heading = 0.0
+		_update_wheel_contact()
+		break
+	hit = maxf(hit, 0.40)
+	_event("bumper_contact")
+
+
+func _teammate_blocks_bump(destination: float) -> bool:
+	var partner = teammate()
+	if partner == null or partner.health <= 0.0 or partner.finished or partner.active_bonus == "ghost" \
+			or absf(jump_height - partner.jump_height) >= 1.10:
+		return false
+	var extent: Vector2 = 0.5 * (coach_contact_size + partner.coach_contact_size)
+	return absf(destination - partner.lane_x) * LANE_WIDTH < extent.x \
+		and absf(Road.metres_at_z(road_z) - Road.metres_at_z(partner.road_z)) < extent.y
+
+
 func _take_damage(hearts: float) -> void:
 	last_damage_to_bumper = minf(hearts, bumper_health)
 	last_damage_to_hearts = minf(health, hearts - last_damage_to_bumper)
@@ -1072,7 +1108,7 @@ func _follow_stop_path(progress: float, rate: float, dt: float, count_trip := tr
 	var travelled_metres := sqrt(dx * dx + dz * dz)
 	distance += travelled_metres
 	_advance_bonus(travelled_metres)
-	_update_wheel_contact()
+	_update_wheel_contact(true)
 	_update_course(dz)
 
 
@@ -1086,7 +1122,7 @@ func _roll_along_road(path: float, dt: float) -> void:
 	heading *= exp(-2.0 * dt)
 	world_heading = road_angle + heading
 	_limit_to_roadside(bus_x, road_angle)
-	_update_wheel_contact()
+	_update_wheel_contact(true)
 	for object in _objects:
 		object.z -= travel
 
@@ -1169,7 +1205,7 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 			rocket_remaining = 0.0
 			rocket_grace = 2.0
 	_advance_jump(dt)
-	_update_wheel_contact()
+	_update_wheel_contact(true)
 	_apply_shoulder_penalty(path)
 	if partner_drives:
 		# Appliquer le déplacement commun avant les contacts des deux bus.
@@ -1521,7 +1557,8 @@ func _drive(forward_metres: float, lateral_metres: float, dt: float, reference_z
 		road_z = _road_z_at_course(reference_z)
 	elif forward_metres != 0.0:
 		road_z = Road.z_at_distance(Road.metres_at_z(road_z) + forward_metres)
-	var offset := lane_x * LANE_WIDTH
+	var previous_lane := lane_x
+	var offset := previous_lane * LANE_WIDTH
 	var road_angle := atan(road_slope(road_z))
 	if align_with_road:
 		lane_x = (offset + lateral_metres) / LANE_WIDTH
@@ -1529,6 +1566,7 @@ func _drive(forward_metres: float, lateral_metres: float, dt: float, reference_z
 	elif _limit_to_roadside(road_x(road_z) + offset + lateral_metres, road_angle):
 		world_heading += (road_angle - world_heading) * (1.0 - exp(-7.0 * dt))
 	heading = world_heading - road_angle
+	_lane_motion = lane_x - previous_lane
 	return road_z - previous_z
 
 
@@ -1541,7 +1579,7 @@ func _limit_to_roadside(bus_x: float, road_angle: float) -> bool:
 	return absf(offset) > limit
 
 
-func _update_wheel_contact() -> void:
+func _update_wheel_contact(rolling := false) -> void:
 	shoulder_contact = 0.0
 	var s := sin(world_heading)
 	var c := cos(world_heading)
@@ -1553,6 +1591,7 @@ func _update_wheel_contact() -> void:
 		if jump_height == 0.0:
 			shoulder_contact += wheel.contact + _tire_contact(wheel.x + WHEELBASE * s, wheel.z + WHEELBASE * c)
 	shoulder_contact *= 0.25
+	tire_tracks.update(rear_wheels, rolling, jump_height == 0.0)
 
 
 func _tire_contact(x: float, z: float) -> float:
@@ -1570,16 +1609,20 @@ func _pick(items: Array) -> Variant:
 	return items[floori(_random() * items.size())]
 
 
-func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}) -> bool:
+func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}, allow_clearway := false) -> bool:
 	_object_id += 1
 	if type == "shield" and _bosses_enabled and not _shield_pickups_unlocked and not _boss_active():
 		return false
-	if not _boss_active() and Road.is_stop_clearway(road_z + z):
+	if not allow_clearway and not _boss_active() and Road.is_stop_clearway(road_z + z):
 		return false
 	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}
 	if LOOT_WEIGHTS.has(type):
 		object.pickup_type = _pickup_type(type)
 	object.merge(properties)
+	if RoadHazards.DEFINITIONS.has(type):
+		var spawn_biome := biome_for_lap(Road.lap_at_z(road_z + z))
+		var roll := hash(Vector2i(course_seed ^ 0x7ae279cb, _object_id))
+		object.merge(RoadHazards.appearance(type, spawn_biome, roll))
 	var plow = _snowplow_at(road_z + z)
 	if plow != null:
 		plow._record_snowplowed(object, "objects", road_z - plow.road_z)
@@ -1667,6 +1710,7 @@ func _add_random_wave(z: float, allowed_loot: Array[String] = []) -> void:
 	# Le tirage des obstacles rares ne déplace pas la suite aléatoire des vagues.
 	var rare_roll := hash(Vector2i(course_seed ^ 0x4c957f2d, _wave)) % RARE_HAZARD_ROLLS
 	var rare_wave := item_wave >= 0 and item_wave != 7 and _next_wave >= 250.0
+	var hazard_roll := hash(Vector2i(course_seed ^ 0x156074cb, _wave))
 	if item_wave == 4:
 		lane_count = 1 + floori(_random() * lanes.size())
 		var center := float(lane)
@@ -1689,6 +1733,9 @@ func _add_random_wave(z: float, allowed_loot: Array[String] = []) -> void:
 		_add_object(lane, z, RARE_HAZARDS[rare_roll])
 	elif rare_wave and rare_roll == RARE_HAZARDS.size() and (_oil_spills_unlocked or _boss_active()):
 		_add_road_hazard(lane, z, OIL_SPILL)
+	elif _road_items and boss == null and item_wave != 7 and hazard_roll % 2 == 0:
+		var spawn_biome := biome_for_lap(Road.lap_at_z(road_z + z))
+		_add_object(lane, z, RoadHazards.pick(spawn_biome, hazard_roll >> 1))
 	else:
 		_add_road_hazard(lane, z, "rockfall" if item_wave == 7 else hazard)
 	if lane_count == lanes.size():
@@ -1762,7 +1809,6 @@ func _check_objects(travel: float) -> void:
 	var dodges := 0
 	# Un obstacle reste accessible tant que le bus peut revenir à sa hauteur.
 	var depth_z := road_z - course_z()
-	var bus_x := road_x(road_z) + lane_x * LANE_WIDTH
 	for object in shared:
 		if _world_driver == null:
 			object.z -= travel
@@ -1770,11 +1816,13 @@ func _check_objects(travel: float) -> void:
 			boss.try_reveal_disco_ball(driver, object)
 		var local_z: float = object.z + delta
 		var passed: bool = object.passed if solo else _passed_objects.has(object.id)
-		if (not passed and not object.get("collected", false) and local_z <= 4.5
-				and health > 0.0 and not alien_transport_active()
-				and _snowplow_at(road_z + local_z) == null
-				and _check_contact(object, bus_x, local_z, depth_z)):
-			dodges += 1
+		if passed or object.get("collected", false) or health <= 0.0 or alien_transport_active():
+			continue
+		var reach := RoadHazards.CONTACT_RANGE if RoadHazards.DEFINITIONS.has(object.type) else 4.5
+		if local_z <= reach and _snowplow_at(road_z + local_z) == null:
+			var bus_x := road_x(road_z) + lane_x * LANE_WIDTH
+			if _check_contact(object, bus_x, local_z, depth_z):
+				dodges += 1
 	if _world_driver == null:
 		_prune_objects()
 	if dodges > 0:
@@ -1808,7 +1856,7 @@ func _mark_object_passed(object: Dictionary) -> void:
 
 func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) -> bool:
 	var object_z := road_z + z
-	var road_angle := atan(road_slope(object_z))
+	var road_angle := atan(road_slope(object_z)) + float(object.get("yaw", 0.0))
 	var offset := road_x(object_z) + float(object.lane) * LANE_WIDTH - bus_x
 	var dx := offset * cos(road_angle) - z * sin(road_angle)
 	var dz := offset * sin(road_angle) + z * cos(road_angle)
@@ -1837,15 +1885,25 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 		elif z + depth_z < -4.5:
 			_mark_object_passed(object)
 		return false
-	if not FOOTPRINTS.has(type):
-		return false
-	var dimensions: Array = FOOTPRINTS[type]
-	var contact_height: float = CONTACT_HEIGHTS.get(type, 0.0)
-	if jump_height <= contact_height and _touches(dx, dz, world_heading - road_angle, dimensions[0], dimensions[1]):
+	var hazard: Dictionary = RoadHazards.DEFINITIONS.get(type, {})
+	var dimensions: Vector2
+	var contact_height: float
+	if hazard.is_empty():
+		if not FOOTPRINTS.has(type):
+			return false
+		dimensions = Vector2(FOOTPRINTS[type][0], FOOTPRINTS[type][1])
+		contact_height = CONTACT_HEIGHTS.get(type, 0.0)
+	else:
+		dimensions = hazard.footprint
+		contact_height = hazard.height
+	if jump_height <= contact_height and _touches(dx, dz, world_heading - road_angle, dimensions.x, dimensions.y):
 		if object.get("pickup_type", _pickup_type(type)) == "spell" and spell_queue.size() >= SPELL_CAPACITY:
 			return false
 		_mark_object_passed(object)
 		if ghost:
+			return false
+		if not hazard.is_empty():
+			_encounter_road_hazard(object, hazard)
 			return false
 		object.collected = type not in ["pothole", "rockfall"]
 		if IMPACT_DURATIONS.has(type):
@@ -1858,11 +1916,28 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 				"z": object_z, "yaw": road_angle, "side": side, "speed": speed / 3.6,
 				"start": time, "duration": IMPACT_DURATIONS[type]})
 		_encounter(object)
-	elif z + depth_z < -4.5:
+	elif z + depth_z < -(4.5 if hazard.is_empty() else RoadHazards.CONTACT_RANGE):
 		_mark_object_passed(object)
 		return not ghost and not object.get("shoulder", false) \
-			and (type in HAZARDS or type in RARE_HAZARDS or type == "rockfall" or type == OIL_SPILL)
+			and (type in HAZARDS or type in RARE_HAZARDS or type == "rockfall" or type == OIL_SPILL
+				or hazard.has("damage") or hazard.get("bumper", false))
 	return false
+
+
+func _encounter_road_hazard(object: Dictionary, definition: Dictionary) -> void:
+	if definition.get("bumper", false):
+		_bump_from(object.lane, object.id)
+	elif object.type == RoadHazards.COW_PAT:
+		tire_tracks.soil(rear_wheels)
+	elif object.type == RoadHazards.DELIVERY_BOX:
+		object.collected = true
+		_event("delivery_box_hit")
+	elif rocket_remaining <= 0.0 and rocket_grace <= 0.0 and not _consume_shield():
+		_take_damage(definition.damage)
+		hit = 0.65
+		_event("road_hazard_hit")
+		if health == 0.0:
+			end_run()
 
 
 # Test des rectangles orientés sur les deux axes du bus et les deux axes de l'objet.

@@ -4,6 +4,7 @@ const Road := preload("res://arcade/road.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
 const PROPS := preload("res://view/arcade_props.res")
 const ROAD_ITEMS := preload("res://view/road_item_models.gd")
+const HAZARDS := preload("res://view/road_hazard_models.gd")
 const BossModels := preload("res://view/boss_models.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const FLUIDS_AND_EFFECTS := ["oil", "oil_spill", "pothole", "rocketFlame", "boostTrail", "waterRipple", "waterDrop", "oilDrop", "repairHalo", "repairSpark", "boostHalo"]
@@ -43,6 +44,9 @@ func model(key: String, object: Dictionary = {}) -> Mesh:
 	var item := ROAD_ITEMS.model(key, object)
 	if item:
 		return item
+	var hazard := HAZARDS.model(key, object)
+	if hazard:
+		return hazard
 	var id := PROPS.find_item_by_name(key)
 	if id >= 0:
 		return PROPS.get_item_mesh(id)

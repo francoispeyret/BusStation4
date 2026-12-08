@@ -1,6 +1,8 @@
 extends RefCounted
 ## Véhicules mobiles. Les Z sont relatifs au joueur et les vitesses en m/s.
 const Road = preload("res://arcade/road.gd")
+const RoadHazards := preload("res://arcade/road_hazards.gd")
+const Jackie := preload("res://arcade/bosses/jackie.gd")
 const CAR_HALF_WIDTH := 0.9
 const CAR_HALF_LENGTH := 1.95
 const BUS_HALF_WIDTH := 1.16
@@ -9,9 +11,33 @@ const SWERVE_SECONDS := 0.8
 const CENTER_SECONDS := 1.4
 const SIGNAL_LEAD_SECONDS := 1.2
 const BLINK_PERIOD := 0.6
+const DELIVERY_SPACING := 70.0
+const EXTRA_TRAFFIC := ["motorcycle", "chopper", "tractor", "convertible", "delivery_van", "work_van", "jackie_car"]
+const JACKIE_TRAFFIC_SCALE := 0.72
+# Demi-largeur, hauteur franchissable et demi-longueur, en mètres.
+const SIZES := {
+	"car": Vector3(CAR_HALF_WIDTH, 1.50, CAR_HALF_LENGTH),
+	"bus": Vector3(BUS_HALF_WIDTH, 3.05, BUS_HALF_LENGTH),
+	"motorcycle": Vector3(0.52, 1.68, 1.14),
+	"chopper": Vector3(0.48, 1.62, 1.37),
+	"tractor": Vector3(1.30, 2.92, 2.15),
+	"convertible": Vector3(0.96, 1.24, 2.00),
+	"delivery_van": Vector3(1.08, 2.53, 2.46),
+	"work_van": Vector3(1.08, 2.60, 2.46),
+	"jackie_car": Vector3(Road.LANE_WIDTH * JACKIE_TRAFFIC_SCALE * 0.5, 1.96, 2.55),
+}
+const SPEEDS := {
+	"car": Vector2(8.0, 14.0), "bus": Vector2(4.2, 7.0),
+	"motorcycle": Vector2(17.5, 23.0), "chopper": Vector2(12.5, 16.5),
+	"tractor": Vector2(2.4, 4.0), "convertible": Vector2(8.5, 14.8),
+	"delivery_van": Vector2(7.5, 11.8), "work_van": Vector2(7.0, 11.0),
+	"jackie_car": Vector2(10.0, 15.0),
+}
+const BUMPERS := ["motorcycle", "chopper"]
 
 var vehicles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
+var _kind_rng := RandomNumberGenerator.new()
 var _next_spawn := 0.0
 var _serial := 0
 
@@ -19,17 +45,22 @@ var _serial := 0
 func reset(course_seed: int, start_z := 0.0) -> void:
 	vehicles.clear()
 	_rng.seed = course_seed ^ 0x5ba71c
+	_kind_rng.seed = course_seed ^ 0x67d79b32
 	_next_spawn = start_z + _rng.randf_range(22, 58)
 	_serial = 0
 
 
 func add_vehicle(kind: String, direction: int, lane: float, z: float) -> Dictionary:
 	_serial += 1
+	var variants := Jackie.ROW_SIZE if kind == "jackie_car" else 3
+	var speed_range: Vector2 = SPEEDS.get(kind, SPEEDS.car)
 	var vehicle := {"id": _serial, "type": kind, "direction": direction, "lane": lane, "z": z,
-		"variant": _rng.randi_range(0, 2), "color_index": _rng.randi_range(0, 7),
-		"speed": _rng.randf_range(4.2, 7.0) if kind == "bus" else _rng.randf_range(8.0, 14.0),
+		"variant": _rng.randi_range(0, variants - 1), "color_index": _rng.randi_range(0, 7),
+		"speed": _rng.randf_range(speed_range.x, speed_range.y),
 		"home_lane": lane, "swerve_at": -1.0, "swerve_time": -1.0, "indicator": 0,
 		"yaw": 0.0, "roll": 0.0, "pitch": 0.0, "height": 0.0}
+	if kind == "delivery_van":
+		vehicle.delivery_remaining = DELIVERY_SPACING
 	if kind == "car" and _rng.randf() < 0.5:
 		vehicle.swerve_at = _rng.randf_range(45.0, 85.0)
 	vehicles.append(vehicle)
@@ -78,7 +109,14 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 		var lane := direction
 		if run.lanes.size() > 3:
 			lane *= _rng.randi_range(1, 2)
-		add_vehicle("bus" if bus else "car", direction, lane, ahead)
+		var kind := "bus" if bus else _pick_vehicle(leader.lap)
+		add_vehicle(kind, direction, lane, ahead)
+
+
+func _pick_vehicle(lap: int) -> String:
+	var roll := _kind_rng.randi_range(0, 15)
+	var count := EXTRA_TRAFFIC.size() if lap >= 50 else EXTRA_TRAFFIC.size() - 1
+	return EXTRA_TRAFFIC[roll] if roll < count else "car"
 
 
 func clear_landing_zone(delta := 0.0) -> void:
@@ -88,22 +126,24 @@ func clear_landing_zone(delta := 0.0) -> void:
 
 
 func _check_player_contact(run, vehicle: Dictionary, delta := 0.0) -> void:
-	var ghost_key: Variant = "ghost_contact" if run.teammate() == null else run.player_index
+	var contact_key: Variant = "contact" if run.teammate() == null else run.player_index
 	if not _touches_player(run, vehicle, vehicle.z + delta):
-		vehicle.erase(ghost_key)
+		vehicle.erase(contact_key)
 		return
-	if run.active_bonus == "ghost":
-		vehicle[ghost_key] = true
+	# Réarmer le contact à la séparation, y compris si le bonus Fantôme expire.
+	if vehicle.has(contact_key) or run.active_bonus == "ghost":
+		vehicle[contact_key] = true
 		return
-	# L'effet peut se terminer pendant que les deux véhicules se chevauchent.
-	if vehicle.has(ghost_key):
+	if vehicle.type in BUMPERS:
+		vehicle[contact_key] = true
+		run._bump_from(vehicle.lane, vehicle.id)
 		return
 	var offset: float = (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
 	var side := signf(offset) if absf(offset) > 0.2 else signf(vehicle.lane)
 	if side == 0.0:
 		side = 1.0 if int(vehicle.id) % 2 else -1.0
 	run._hit_traffic(vehicle.type, side)
-	if vehicle.type == "car":
+	if vehicle.type != "bus":
 		_throw_car(vehicle, side, run.speed, absf(offset))
 	elif run.phase == "crashing":
 		vehicle.speed = 0.0
@@ -115,7 +155,10 @@ func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
 	var velocity: float = vehicle.direction * vehicle.speed
 	var z: float = run.road_z + vehicle.z
 	var tangent := atan(Road.road_slope(z))
-	vehicle.z += velocity * cos(tangent) * dt
+	if vehicle.type == "delivery_van":
+		_drive_delivery_van(run, vehicle, z, velocity * dt)
+	else:
+		vehicle.z += velocity * cos(tangent) * dt
 	if vehicle.swerve_time >= 0.0:
 		vehicle.swerve_time += dt
 	elif vehicle.swerve_at >= 0.0:
@@ -145,6 +188,21 @@ func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
 		vehicle.swerve_time = -1.0
 
 
+func _drive_delivery_van(run, vehicle: Dictionary, z: float, movement: float) -> void:
+	var start := Road.metres_at_z(z)
+	vehicle.z = Road.z_at_distance(start + movement) - run.road_z
+	var travelled := absf(movement)
+	var direction: int = vehicle.direction
+	var remaining: float = vehicle.delivery_remaining
+	while remaining <= travelled:
+		var drop := start + direction * (remaining - SIZES.delivery_van.z - 0.36)
+		var drop_z: float = Road.z_at_distance(drop) - run.road_z
+		# Le carton inoffensif peut tomber entre deux bornes, même près d’un quai.
+		run._add_object(vehicle.lane, drop_z, RoadHazards.DELIVERY_BOX, {}, true)
+		remaining += DELIVERY_SPACING
+	vehicle.delivery_remaining = remaining - travelled
+
+
 func _center_is_clear(car: Dictionary) -> bool:
 	var horizon := SIGNAL_LEAD_SECONDS + 2.0 * SWERVE_SECONDS + CENTER_SECONDS
 	for other in vehicles:
@@ -161,8 +219,8 @@ func _center_is_clear(car: Dictionary) -> bool:
 func _touches_player(run, vehicle: Dictionary, local_z: float) -> bool:
 	if absf(local_z) > 8.0:
 		return false
-	var bus: bool = vehicle.type == "bus"
-	if run.jump_height > (3.05 if bus else 1.5):
+	var size: Vector3 = SIZES.get(vehicle.type, SIZES.car)
+	if run.jump_height > size.y:
 		return false
 	var z: float = run.road_z + local_z
 	# Un rectangle a les mêmes axes dans les deux sens de circulation.
@@ -170,8 +228,7 @@ func _touches_player(run, vehicle: Dictionary, local_z: float) -> bool:
 	var x: float = Road.road_x(z) - Road.road_x(run.road_z) + (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
 	var dx: float = x * cos(angle) - local_z * sin(angle)
 	var dz: float = x * sin(angle) + local_z * cos(angle)
-	return run._touches(dx, dz, run.world_heading - angle, BUS_HALF_WIDTH if bus else CAR_HALF_WIDTH,
-		BUS_HALF_LENGTH if bus else CAR_HALF_LENGTH)
+	return run._touches(dx, dz, run.world_heading - angle, size.x, size.z)
 
 
 func _throw_car(vehicle: Dictionary, side: float, speed_kmh: float, offset: float) -> void:
@@ -180,7 +237,8 @@ func _throw_car(vehicle: Dictionary, side: float, speed_kmh: float, offset: floa
 	var speed_ratio := clampf(speed_kmh / 300.0, 0.0, 1.0)
 	var force := pow(speed_ratio, 1.8)
 	var duration := 0.45 + 1.35 * speed_ratio
-	var push := maxf(BUS_HALF_WIDTH + CAR_HALF_WIDTH - offset, 0.15 + 58.0 * force)
+	var size: Vector3 = SIZES.get(vehicle.type, SIZES.car)
+	var push := maxf(BUS_HALF_WIDTH + size.x - offset, 0.15 + 58.0 * force)
 	var forward := lerpf(vehicle.direction * vehicle.speed, speed_kmh / 3.6, smoothstep(25.0, 110.0, speed_kmh))
 	vehicle.impact = {"age": 0.0, "duration": duration, "lane": vehicle.lane, "yaw": vehicle.yaw,
 		"side": side, "range": push, "lift": 0.08 + 6.8 * force,

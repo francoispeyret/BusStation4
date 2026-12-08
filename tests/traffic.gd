@@ -4,6 +4,8 @@ const CoopRun := preload("res://arcade/coop_run.gd")
 const Run := preload("res://arcade/run.gd")
 const Traffic := preload("res://arcade/traffic.gd")
 const Car := preload("res://view/traffic_car.gd")
+const TrafficModels := preload("res://view/traffic_models.gd")
+const TuningCar := preload("res://view/jackie_car.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const FRAME := 1.0 / 60.0
 var failed := false
@@ -59,6 +61,65 @@ func _test_generation() -> void:
 			colors[vehicle[3]] = true
 	_check(buses > 0 and directions.size() == 2 and shapes.size() >= 2 and colors.size() >= 3,
 		"Le trafic généré comprend bus, deux sens, plusieurs silhouettes et couleurs")
+
+
+func _test_special_traffic() -> void:
+	var run := Run.new()
+	run.start(82)
+	var variants := {}
+	var kinds := {}
+	for lap in [49, 50]:
+		for roll in 240:
+			var kind := run._traffic._pick_vehicle(lap)
+			kinds[kind] = true
+			if kind == "jackie_car":
+				_check(lap >= 50, "Les voitures du gang attendent le tour 50")
+				variants[run._traffic.add_vehicle(kind, 1, 1.0, 80.0).variant] = true
+	_check(variants.size() == TuningCar.PROFILES.size() and Traffic.EXTRA_TRAFFIC.all(func(kind: String): return kinds.has(kind)),
+		"Toutes les voitures du gang et tous les nouveaux véhicules sont tirés")
+	_check(Traffic.SPEEDS.motorcycle.x > Traffic.SPEEDS.chopper.y
+		and Traffic.SPEEDS.chopper.x + Traffic.SPEEDS.chopper.y > Traffic.SPEEDS.car.x + Traffic.SPEEDS.car.y
+		and Traffic.SPEEDS.tractor.y < Traffic.SPEEDS.car.x,
+		"La sportive devance le chopper et le tracteur reste nettement plus lent")
+	for kind: String in Traffic.EXTRA_TRAFFIC:
+		if kind != "jackie_car":
+			_check(TrafficModels.model(kind) != null, "Le modèle de circulation est disponible pour " + kind)
+
+	for kind: String in Traffic.BUMPERS:
+		run.start(98)
+		run.objects.clear()
+		run.world_heading += 0.22
+		var vehicle := run._traffic.add_vehicle(kind, -1, 0.0, 2.0)
+		var initial_speed: float = vehicle.speed
+		run.step(FRAME, 0.0, false)
+		_check(run.lane_x < -0.95 and run.health == Run.MAX_HEALTH and run.traffic.has(vehicle)
+			and vehicle.lane == 0.0 and vehicle.speed == initial_speed and not vehicle.has("impact"),
+			"La moto repousse le bus sans subir de choc : " + kind)
+
+
+func _test_delivery_drops() -> void:
+	for direction: int in [-1, 1]:
+		var run := Run.new()
+		run.start(13)
+		run.objects.clear()
+		var start := 155.0 if direction < 0 else 35.0
+		var road := Run.Road
+		var van := run._traffic.add_vehicle("delivery_van", direction, 1.0, road.z_at_distance(start))
+		van.speed = 10.0
+		run._traffic.advance(run, 6.99, 0.0, false)
+		_check(run.objects.is_empty(), "Aucun carton avant les 70 premiers mètres")
+		run._traffic.advance(run, 7.02, 0.0, false)
+		_check(run.objects.size() == 2, "Deux cartons tombent pendant les 140 premiers mètres")
+		if run.objects.size() != 2:
+			continue
+		var first: Dictionary = run.objects[0]
+		var second: Dictionary = run.objects[1]
+		var first_distance := absf(road.metres_at_z(first.z) - start) + Traffic.SIZES.delivery_van.z + 0.36
+		var spacing := absf(road.metres_at_z(second.z) - road.metres_at_z(first.z))
+		_check(absf(first_distance - 70.0) < 0.01, "Le premier carton tombe au seuil exact")
+		_check(first.type == Run.RoadHazards.DELIVERY_BOX and second.type == first.type
+			and first.lane == van.lane and second.lane == van.lane and absf(spacing - 70.0) < 0.01,
+			"Les cartons restent dans la voie de la camionnette, à 70 m dans les deux sens")
 
 
 func _test_lane_signals(direction: int) -> void:
@@ -672,6 +733,8 @@ func _test_placement_camera(run: Run, stage: Node3D) -> void:
 
 func _test() -> void:
 	_test_generation()
+	_test_special_traffic()
+	_test_delivery_drops()
 	_test_lane_signals(1)
 	_test_lane_signals(-1)
 	_test_interrupted_signal()
