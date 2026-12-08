@@ -90,7 +90,6 @@ const OIL_SPILL := "oil_spill"
 const RARE_HAZARDS := ["hypnosis", "stop_sign"]
 const RARE_HAZARD_ROLLS := 40
 const ROAD_ITEM_MIN_GAP := 10.0 / RoadDensity.ITEM_RATE_MULTIPLIER
-const SURFER_ITEM_GAP := 21.0
 const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
 const LOOT_WEIGHTS := {
 	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
@@ -1653,23 +1652,24 @@ func _add_object(lane: float, z: float, type: String, properties: Dictionary = {
 func _add_road_hazard(lane: float, z: float, type: String) -> void:
 	if _road_items and _placement_rng.randf() < 0.20:
 		var side := 1.0 if _placement_rng.randi() & 1 else -1.0
-		var shoulder_lane := (road_half_width + drivable_half_width) * 0.5 / LANE_WIDTH
-		_add_object(side * shoulder_lane, z, type, {"shoulder": true})
+		_add_shoulder_hazard(side, z, type)
 	else:
 		_add_object(lane, z, type)
 
 
-func _add_ramp(z: float) -> void:
-	var placement := _placement_rng.randf()
+func _add_shoulder_hazard(side: float, z: float, type: String) -> void:
+	var shoulder_lane := (road_half_width + drivable_half_width) * 0.5 / LANE_WIDTH
+	_add_object(side * shoulder_lane, z, type, {"shoulder": true})
+
+
+func _add_ramp(z: float, placement: float, width_roll: int) -> void:
 	var lane_count := 1
-	if _road_items:
-		var width_roll := _placement_rng.randi_range(0, 99)
-		if width_roll < 5:
-			lane_count = lanes.size()
-		elif width_roll < 15:
-			lane_count = 3
-		elif width_roll < 35:
-			lane_count = 2
+	if width_roll < 5:
+		lane_count = lanes.size()
+	elif width_roll < 15:
+		lane_count = 3
+	elif width_roll < 35:
+		lane_count = 2
 	if lane_count == 1:
 		var last_lane: float = lanes.back()
 		_add_object(placement * (2.0 * last_lane) - last_lane, z, "ramp")
@@ -1681,29 +1681,33 @@ func _add_ramp(z: float) -> void:
 func _fill_road(ahead := 210.0) -> void:
 	if _world_driver != null:
 		return
-	if _boss_active():
-		boss.fill_road(self)
+	if boss != null:
+		if boss.active:
+			boss.fill_road(self)
 		return
 	_fill_road_items(ahead)
 
 
-func _fill_road_items(ahead: float, allowed_loot: Array[String] = []) -> void:
-	var in_encounter := _boss_active()
-	var loot := BASIC_LOOT if not _road_items and allowed_loot.is_empty() else allowed_loot
+func _fill_road_items(ahead: float) -> void:
+	var loot: Array[String] = []
+	if not _road_items:
+		loot = BASIC_LOOT
 	while _next_road_item_z < road_z + ahead:
 		var spawn_z := _next_road_item_z
 		var marker := Road.lap_at_z(spawn_z)
-		var gap := SURFER_ITEM_GAP if in_encounter else RoadDensity.gaps_for_lap(lap_for_road_marker(marker)).x
+		var gap := RoadDensity.gaps_for_lap(lap_for_road_marker(marker)).x
 		var spread := minf(gap * 0.35, gap - ROAD_ITEM_MIN_GAP)
 		var spacing := gap + _placement_rng.randf_range(-spread, spread)
 		_next_road_item_z = Road.z_at_distance(Road.metres_at_z(spawn_z) + spacing)
-		if spawn_z < road_z or (not in_encounter and Road.is_stop_clearway(spawn_z)):
+		if spawn_z < road_z or Road.is_stop_clearway(spawn_z):
 			continue
 		var roll := _placement_rng.randf()
 		var lane: float = lanes[_placement_rng.randi_range(0, lanes.size() - 1)]
 		var z := spawn_z - road_z
 		if roll < 0.14:
-			_add_ramp(z)
+			var placement := _placement_rng.randf()
+			var width_roll := _placement_rng.randi_range(0, 99) if _road_items else 100
+			_add_ramp(z, placement, width_roll)
 		elif roll < 0.49:
 			_add_road_loot(lane, z, loot)
 		else:
@@ -1717,7 +1721,7 @@ func _add_random_road_hazard(lane: float, z: float, marker: int) -> void:
 			if roll < RARE_HAZARDS.size():
 				_add_object(lane, z, RARE_HAZARDS[roll])
 				return
-			if roll == RARE_HAZARDS.size() and (_oil_spills_unlocked or _boss_active()):
+			if roll == RARE_HAZARDS.size() and _oil_spills_unlocked:
 				_add_road_hazard(lane, z, OIL_SPILL)
 				return
 		if roll >= RARE_HAZARD_ROLLS - 4:
@@ -1729,7 +1733,7 @@ func _add_random_road_hazard(lane: float, z: float, marker: int) -> void:
 		if roll >= RARE_HAZARD_ROLLS - 8:
 			_add_road_hazard(lane, z, "rockfall")
 			return
-		if boss == null and _placement_rng.randf() < 0.5:
+		if _placement_rng.randf() < 0.5:
 			var kind := RoadHazards.pick(biome_for_lap(marker), _placement_rng.randi())
 			if kind in RoadHazards.TREES and RoadHazards.tree_yaw(_object_appearance_roll(_object_id + 1)) != 0.0:
 				# L'extrémité d'un arbre de biais peut couvrir la voie adjacente.

@@ -166,6 +166,8 @@ func _test_road_and_victory() -> void:
 		"Le dixième impact termine le combat et retire les projectiles.")
 	_check(_run.phase == "boss_outro" and not _run.finished and _run.objects.is_empty()
 		and _run.biome_for_lap(_run.lap + 1) == "city", "La caméra reste dans la ville pour filmer le crash.")
+	_run._fill_road()
+	_check(_run.objects.is_empty(), "La génération ordinaire reprend après la scène de victoire.")
 	var outro_boss := _run.boss as Taxi
 	var lot := outro_boss.crash_lot
 	var chunk_index := floori(float(lot.section_start) / Section.CHUNK)

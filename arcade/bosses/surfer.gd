@@ -15,11 +15,18 @@ const THROW_SECONDS := 1.25
 const THROW_ROAD_REACH := 105.0
 const RETURN_SECONDS := 0.95
 const ROAD_LOOKAHEAD := 210.0
+const ROAD_WAVE_GAP := Vector2(27.0, 39.0)
+const ROAD_RAMP_GAP := Vector2(115.0, 175.0)
 const BONUS_KINDS: Array[String] = ["shield", "bumper", "repair", "spring", "shock_absorber"]
 
 var last_landing: Dictionary = {}
 
 var _rng := RandomNumberGenerator.new()
+var _road_rng := RandomNumberGenerator.new()
+var _road_wave := 3
+var _next_wave_z := 0.0
+var _next_ramp_z := 0.0
+var _hazards_since_shoulder := 0
 var _throw_in := 0.0
 var _throw_count := 0
 var _next_projectile_id := 0
@@ -43,7 +50,11 @@ func _init() -> void:
 func begin(run) -> void:
 	super.begin(run)
 	_rng.seed = run.course_seed ^ 0x134e5223
-	run._next_road_item_z = run.road_z + 43.0
+	_road_rng.seed = run.course_seed ^ 0x42c873ba
+	_road_wave = 3
+	_next_wave_z = run.road_z + 43.0
+	_next_ramp_z = run.road_z + 78.0
+	_hazards_since_shoulder = 0
 	_follow(run, 3.0 + run.course_z() - run.road_z)
 
 
@@ -132,7 +143,79 @@ func fill_road(run) -> void:
 			_land_ball(run, shot.target_lane, shot.target_absolute_z)
 			break
 	if run.health > 0.0:
-		run._fill_road_items(ROAD_LOOKAHEAD, BONUS_KINDS)
+		_fill_beach_waves(run)
+
+
+func _fill_beach_waves(run) -> void:
+	var horizon: float = run.road_z + ROAD_LOOKAHEAD
+	var gap := ROAD_WAVE_GAP if run._road_items else Vector2(38.0, 50.0)
+	while _next_wave_z < horizon:
+		var previous_wave := _next_wave_z
+		_add_beach_wave(run, previous_wave - run.road_z)
+		_next_wave_z += _road_rng.randf_range(gap.x, gap.y)
+		if _next_ramp_z <= _next_wave_z - 12.0:
+			var ramp_z := maxf(_next_ramp_z, previous_wave + 12.0)
+			var width_roll := hash(Vector2i(run.course_seed ^ 0x341e52a7, _road_wave)) % 100 if run._road_items else 100
+			run._add_ramp(ramp_z - run.road_z, _road_rng.randf(), width_roll)
+			_next_ramp_z = ramp_z + _road_rng.randf_range(ROAD_RAMP_GAP.x, ROAD_RAMP_GAP.y)
+		_road_wave += 1
+
+
+func _add_beach_wave(run, relative_z: float) -> void:
+	var lanes: Array = run.lanes
+	var safe_lane: int = lanes[_road_rng.randi_range(0, lanes.size() - 1)]
+	var other_lanes := lanes.duplicate()
+	other_lanes.erase(safe_lane)
+	var hazard_lane: int = other_lanes[_road_rng.randi_range(0, other_lanes.size() - 1)]
+	var kind: String = run.HAZARDS[_road_rng.randi_range(0, run.HAZARDS.size() - 1)]
+	var slot := _road_wave % 9 if run._road_items else -1
+	var rare_roll := hash(Vector2i(run.course_seed ^ 0x4c957f2d, _road_wave)) % int(run.RARE_HAZARD_ROLLS)
+	var width := 1
+	if slot == 4:
+		width = _road_rng.randi_range(1, lanes.size())
+		safe_lane = _add_beach_radar(run, relative_z, hazard_lane, safe_lane, width)
+	elif slot == 7:
+		_add_beach_hazard(run, hazard_lane, relative_z, "rockfall")
+	elif slot >= 0 and rare_roll < run.RARE_HAZARDS.size():
+		run._add_object(hazard_lane, relative_z, run.RARE_HAZARDS[rare_roll])
+	elif slot >= 0 and rare_roll == run.RARE_HAZARDS.size():
+		_add_beach_hazard(run, hazard_lane, relative_z, run.OIL_SPILL)
+	else:
+		_add_beach_hazard(run, hazard_lane, relative_z, kind)
+	if width == lanes.size():
+		return
+	if width == 1 and _road_rng.randf() < 0.72:
+		other_lanes.erase(hazard_lane)
+		var secondary: String = run.HAZARDS[_road_rng.randi_range(0, run.HAZARDS.size() - 1)]
+		_add_beach_hazard(run, other_lanes.front(), relative_z, secondary)
+	run._add_road_loot(safe_lane, relative_z, BONUS_KINDS)
+
+
+func _add_beach_radar(run, relative_z: float, hazard_lane: int, safe_lane: int, width: int) -> int:
+	var lanes: Array = run.lanes
+	var center: float
+	if lanes.size() == 3 and width == 2:
+		# Deux voies contiguës laissent une voie libre au bord de la chaussée.
+		if safe_lane == 0:
+			safe_lane = -hazard_lane
+		center = -0.5 * safe_lane
+	else:
+		var first := clampi(hazard_lane - floori((width - 1) / 2.0), lanes.front(), lanes.back() + 1 - width)
+		center = first + (width - 1) * 0.5
+		if width < lanes.size() and safe_lane >= first and safe_lane < first + width:
+			safe_lane = first - 1 if first > lanes.front() else first + width
+	var limit: int = run.RADAR_LIMITS[_road_rng.randi_range(0, run.RADAR_LIMITS.size() - 1)]
+	run._add_object(center, relative_z, "radar", {"lane_count": width, "speed_limit": limit})
+	return safe_lane
+
+
+func _add_beach_hazard(run, lane: float, relative_z: float, kind: String) -> void:
+	if run._add_object(lane, relative_z, kind) and run._road_items:
+		_hazards_since_shoulder += 1
+		if _hazards_since_shoulder == 4:
+			_hazards_since_shoulder = 0
+			var side := 1.0 if hash(Vector2i(run.course_seed, _road_wave)) & 1 else -1.0
+			run._add_shoulder_hazard(side, relative_z, kind)
 
 
 func _land_ball(run, aim_lane: float, absolute_z: float) -> void:

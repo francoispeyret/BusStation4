@@ -12,7 +12,8 @@ var _failed := false
 
 func _initialize() -> void:
 	_test_route()
-	_test_road_items()
+	_test_road_items(false)
+	_test_road_items(true)
 	_test_attack_cadence()
 	_test_landing()
 	_test_victory()
@@ -72,8 +73,8 @@ func _test_route() -> void:
 		"Le combat reprend la conduite et le surfeur suit l’allure du bus.")
 
 
-func _start_combat(seed_value := 41) -> Run:
-	var run := Run.new()
+func _start_combat(seed_value := 41, wide_road := false) -> Run:
+	var run := Run.new(true, true, wide_road)
 	run.start_level_test(59, seed_value)
 	_drive(run, Surfer.ENTRANCE_SECONDS + FRAME)
 	run.continue_boss_dialogue()
@@ -81,18 +82,23 @@ func _start_combat(seed_value := 41) -> Run:
 	return run
 
 
-func _test_road_items() -> void:
-	var run := _start_combat()
+func _test_road_items(wide_road: bool) -> void:
+	var run := _start_combat(41, wide_road)
 	var boss := run.boss as Surfer
 	if boss == null:
 		return
 	var found: Dictionary[String, bool] = {}
+	var waves: Dictionary[float, Dictionary] = {}
 	var start := run.road_z
 	for metres in range(0, 12000, 150):
 		_place(run, start + metres, 0.0)
 		boss.fill_road(run)
 		for object in run.objects:
 			found[object.type] = true
+			if object.type != "ramp":
+				var wave_z := snappedf(run.road_z + object.z, 0.001)
+				var wave: Dictionary = waves.get_or_add(wave_z, {})
+				wave[object.id] = object
 			_check(object.z >= -Road.REAR_VISIBILITY_METRES and object.z <= Surfer.ROAD_LOOKAHEAD + 50.0,
 				"L’objet %s reste autour de la section visible (%.1f m)." % [object.type, object.z])
 			object.z -= 150.0
@@ -103,11 +109,43 @@ func _test_road_items() -> void:
 	_check(Surfer.BONUS_KINDS.all(func(kind): return found.has(kind))
 		and found.keys().all(func(kind): return kind in Surfer.BONUS_KINDS or kind in hazards),
 		"La plage distribue les deux protections, le soin, le ressort et l’amortisseur.")
+	_check_beach_waves(waves, run.lanes)
+
+
+func _check_beach_waves(waves: Dictionary[float, Dictionary], lanes: Array) -> void:
+	var positions := waves.keys()
+	positions.sort()
+	for index in positions.size():
+		if index > 0:
+			var gap: float = positions[index] - positions[index - 1]
+			_check(gap >= 26.999 and gap <= 39.001, "Les vagues de plage sont espacées de 27 à 39 m.")
+		var slot := (3 + index) % 9
+		var wave: Array = waves[positions[index]].values()
+		var blocked := {}
+		var full_radar := false
+		var loot_lane = null
+		for object: Dictionary in wave:
+			if object.get("shoulder", false):
+				continue
+			if object.type in Surfer.BONUS_KINDS:
+				loot_lane = roundi(object.lane)
+				continue
+			var width: int = object.get("lane_count", 1)
+			full_radar = full_radar or width == lanes.size()
+			for offset in width:
+				var lane := roundi(object.lane + offset - (width - 1) * 0.5)
+				blocked[lane] = true
+		_check((slot == 4) == wave.any(func(item: Dictionary): return item.type == "radar")
+			and (slot == 7) == wave.any(func(item: Dictionary): return item.type == "rockfall"),
+			"Les radars et les éboulis occupent leur vague dédiée dans la séquence de neuf.")
+		_check((full_radar or blocked.size() < lanes.size()) and not blocked.has(loot_lane),
+			"La chaussée garde une voie libre pour le bonus, avec la règle de vitesse pour les radars pleine largeur.")
 
 
 func _quiet_road(run: Run) -> void:
 	run.objects.clear()
-	run._next_road_item_z = INF
+	var boss := run.boss as Surfer
+	boss._next_wave_z = INF
 	run.target_speed = 0.0
 	run.speed = 0.0
 
