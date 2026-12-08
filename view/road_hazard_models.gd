@@ -54,8 +54,10 @@ static func model(kind: String, object: Dictionary) -> Mesh:
 
 
 static func _trunk(shape: Shape) -> void:
-	var from := Vector3(0, 0.33, -1.487)
-	var to := Vector3(0, 0.33, 1.487)
+	# Garder les anneaux de coupe à l’intérieur des six mètres.
+	var end_z := Hazards.TREE_HALF_LENGTH - 0.013
+	var from := Vector3(0, 0.33, -end_z)
+	var to := Vector3(0, 0.33, end_z)
 	shape.tube(from, to, 0.28, 0.34, BARK, 10)
 	for side: float in [-1, 1]:
 		var radius := 0.265 if side < 0 else 0.322
@@ -68,18 +70,22 @@ static func _trunk(shape: Shape) -> void:
 			shape.tube(center, center + Vector3.BACK * side * 0.001, width, width, BARK.lightened(0.18), 9)
 			shape.tube(center, center + Vector3.BACK * side * 0.003,
 				width * 0.90, width * 0.90, WOOD.lightened(0.03 * ring), 9)
-	shape.tube(Vector3(0.15, 0.45, 0.39), Vector3(0.30, 0.63, 0.54), 0.104, 0.054, BARK, 7)
-	shape.tube(Vector3(-0.17, 0.47, -0.71), Vector3(-0.23, 0.62, -0.66), 0.078, 0.052, BARK, 6)
+	shape.tube(Vector3(0.15, 0.45, 0.78), Vector3(0.30, 0.63, 0.93), 0.104, 0.054, BARK, 7)
+	shape.tube(Vector3(-0.17, 0.47, -1.42), Vector3(-0.23, 0.62, -1.37), 0.078, 0.052, BARK, 6)
 
 
 static func _fir(shape: Shape) -> void:
-	shape.tube(Vector3(0, 0.15, 1.482), Vector3(0, 0.49, -1.36), 0.15, 0.037, BARK, 8)
-	for layer in 4:
-		var z := 0.95 - 0.63 * layer
-		var radius := 0.79 - 0.135 * layer
-		var center := Vector3(0, 0.43 + 0.045 * layer, z)
-		var tip := Vector3(0.044 * sin(layer), 0.83 - 0.035 * layer, maxf(-1.50, z - 0.87))
-		var foliage := Color("#315e4b").lightened(0.054 * layer)
+	var half_length := Hazards.TREE_HALF_LENGTH
+	shape.tube(Vector3(0, 0.15, half_length - 0.01), Vector3(0, 0.49, 0.1 - half_length),
+		0.15, 0.037, BARK, 8)
+	for layer in 6:
+		var taper := float(layer) / 5.0
+		var z := half_length * lerpf(0.64, -0.66, taper)
+		var radius := lerpf(0.79, 0.39, taper)
+		var center := Vector3(0, lerpf(0.43, 0.565, taper), z)
+		var tip_z := maxf(-half_length, z - 0.40 * half_length)
+		var tip := Vector3(0.044 * sin(layer), lerpf(0.83, 0.725, taper), tip_z)
+		var foliage := Color("#315e4b").lightened(0.162 * taper)
 		var rim := PackedVector3Array()
 		for needle in 12:
 			var angle := TAU * needle / 12.0

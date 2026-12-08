@@ -136,10 +136,11 @@ func _test_biome_obstacles() -> void:
 	for kind: String in Hazards.DEFINITIONS:
 		if kind not in Hazards.BREAKDOWNS:
 			_check(props.model(kind) != null, "Le modèle est disponible pour " + kind)
-	for tree: String in ["tree_trunk", "fallen_fir"]:
+	for tree: String in Hazards.TREES:
 		var mesh := props.model(tree)
-		_check(absf(mesh.get_aabb().size.z - 3.0) < 0.01,
-			"L’arbre couché mesure trois mètres : " + tree)
+		var footprint: Vector2 = Hazards.DEFINITIONS[tree].footprint
+		_check(absf(mesh.get_aabb().size.z - 6.0) < 0.01 and is_equal_approx(2.0 * footprint.y, 6.0),
+			"Le maillage et l’empreinte de %s mesurent six mètres" % tree)
 		var orientations := {}
 		for roll in 12:
 			orientations[Hazards.appearance(tree, "forest", roll).yaw] = true
@@ -151,6 +152,35 @@ func _test_biome_obstacles() -> void:
 		"Six silhouettes et plusieurs teintes de roche sont disponibles")
 
 
+func _test_long_tree_waves() -> void:
+	for wide_road in [false, true]:
+		var sampled := Run.new(true, false, wide_road)
+		sampled.start(41)
+		sampled.set_route(["forest", "forest", "forest", "forest", "forest", "forest"])
+		sampled._fill_road(6200.0)
+		var waves := {}
+		for item in sampled.objects:
+			if not Run.LOOT_WEIGHTS.has(item.type):
+				waves.get_or_add(item.z, []).append(item)
+		var rotated := 0
+		for tree in sampled.objects:
+			if tree.type not in Hazards.TREES or tree.yaw == 0.0:
+				continue
+			rotated += 1
+			var footprint: Vector2 = Hazards.DEFINITIONS[tree.type].footprint
+			var half_span: float = footprint.x * absf(cos(tree.yaw)) + footprint.y * absf(sin(tree.yaw))
+			var spacing := Run.LANE_WIDTH * cos(atan(Run.road_slope(sampled.road_z + tree.z)))
+			var accessible := false
+			var blockers: Array = waves[tree.z]
+			for lane: int in sampled.lanes:
+				var clear := absf(tree.lane - lane) * spacing > half_span + Run.BUS_HALF_WIDTH
+				if clear and not blockers.any(func(item: Dictionary): return absf(item.lane - lane) < 0.5):
+					accessible = true
+					break
+			_check(accessible, "Un arbre de six mètres laisse au moins une voie libre")
+		_check(rotated > 0, "Les arbres obliques et transversaux apparaissent sur la chaussée")
+
+
 func _test_new_obstacle_contacts() -> void:
 	for yaw: float in [0.0, PI * 0.5]:
 		_reset()
@@ -159,6 +189,12 @@ func _test_new_obstacle_contacts() -> void:
 		_run.step(FRAME, 0.0, false)
 		var expected := Run.MAX_HEALTH if yaw == 0.0 else Run.MAX_HEALTH - 0.25
 		_check(_run.health == expected, "La rotation du tronc détermine son empreinte sur la chaussée")
+	for tree: String in Hazards.TREES:
+		_reset()
+		_run.lane_x = 1.0
+		_run._add_object(0.0, 1.0, tree, {"yaw": PI * 0.5})
+		_run.step(FRAME, 0.0, false)
+		_check(_run.health == Run.MAX_HEALTH - 0.25, "Le bout de %s atteint la voie adjacente" % tree)
 
 	_reset()
 	_run.world_heading += 0.2
@@ -763,6 +799,7 @@ func _test() -> void:
 	_test_course()
 	_test_rare_hazard_generation()
 	_test_biome_obstacles()
+	_test_long_tree_waves()
 	_test_new_obstacle_contacts()
 	_test_ramp_generation()
 	_test_ramp_view()

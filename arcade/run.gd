@@ -1609,6 +1609,10 @@ func _pick(items: Array) -> Variant:
 	return items[floori(_random() * items.size())]
 
 
+func _object_appearance_roll(id: int) -> int:
+	return hash(Vector2i(course_seed ^ 0x7ae279cb, id))
+
+
 func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}, allow_clearway := false) -> bool:
 	_object_id += 1
 	if type == "shield" and _bosses_enabled and not _shield_pickups_unlocked and not _boss_active():
@@ -1621,8 +1625,7 @@ func _add_object(lane: float, z: float, type: String, properties: Dictionary = {
 	object.merge(properties)
 	if RoadHazards.DEFINITIONS.has(type):
 		var spawn_biome := biome_for_lap(Road.lap_at_z(road_z + z))
-		var roll := hash(Vector2i(course_seed ^ 0x7ae279cb, _object_id))
-		object.merge(RoadHazards.appearance(type, spawn_biome, roll))
+		object.merge(RoadHazards.appearance(type, spawn_biome, _object_appearance_roll(_object_id)))
 	var plow = _snowplow_at(road_z + z)
 	if plow != null:
 		plow._record_snowplowed(object, "objects", road_z - plow.road_z)
@@ -1707,6 +1710,7 @@ func _add_random_wave(z: float, allowed_loot: Array[String] = []) -> void:
 	var hazard: String = _pick(HAZARDS)
 	var item_wave := _wave % 9 if _road_items else -1
 	var lane_count := 1
+	var spanning_tree := false
 	# Le tirage des obstacles rares ne déplace pas la suite aléatoire des vagues.
 	var rare_roll := hash(Vector2i(course_seed ^ 0x4c957f2d, _wave)) % RARE_HAZARD_ROLLS
 	var rare_wave := item_wave >= 0 and item_wave != 7 and _next_wave >= 250.0
@@ -1735,14 +1739,25 @@ func _add_random_wave(z: float, allowed_loot: Array[String] = []) -> void:
 		_add_road_hazard(lane, z, OIL_SPILL)
 	elif _road_items and boss == null and item_wave != 7 and hazard_roll % 2 == 0:
 		var spawn_biome := biome_for_lap(Road.lap_at_z(road_z + z))
-		_add_object(lane, z, RoadHazards.pick(spawn_biome, hazard_roll >> 1))
+		var kind := RoadHazards.pick(spawn_biome, hazard_roll >> 1)
+		spanning_tree = kind in RoadHazards.TREES \
+			and RoadHazards.tree_yaw(_object_appearance_roll(_object_id + 1)) != 0.0
+		if spanning_tree and absi(lane - safe) < 2:
+			# Un arbre oblique ou transversal peut empiéter sur la voie voisine.
+			lane = lanes.front() if lane < safe else lanes.back()
+			if absi(lane - safe) < 2:
+				safe = lanes.back() if lane == lanes.front() else lanes.front()
+		_add_object(lane, z, kind)
 	else:
 		_add_road_hazard(lane, z, "rockfall" if item_wave == 7 else hazard)
 	if lane_count == lanes.size():
 		return
 	if lane_count == 1 and _random() < minf(0.72, 0.18 + _next_wave / 5200.0):
-		others.erase(lane)
-		_add_road_hazard(others[0], z, _pick(HAZARDS))
+		# Ce tirage garde la séquence des vagues et des tremplins.
+		var secondary: String = _pick(HAZARDS)
+		if not spanning_tree:
+			others.erase(lane)
+			_add_road_hazard(others[0], z, secondary)
 	if _road_items or not allowed_loot.is_empty():
 		_add_road_loot(safe, z, allowed_loot)
 	# Le parcours de référence BS3 conserve ses apparitions programmées.

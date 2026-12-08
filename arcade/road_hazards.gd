@@ -1,6 +1,8 @@
 extends RefCounted
 ## Obstacles ordinaires. L'empreinte est donnée en demi-largeur et demi-longueur.
 
+const TREES := ["tree_trunk", "fallen_fir"]
+const TREE_HALF_LENGTH := 3.0
 const TREE_YAWS := [0.0, PI * 0.25, PI * 0.5]
 const ROCK_SHAPES := 6
 const DELIVERY_BOX := "delivery_box"
@@ -11,11 +13,11 @@ const URBAN := ["city", "village"]
 
 const DEFINITIONS := {
 	"tree_trunk": {
-		"footprint": Vector2(0.37, 1.50), "height": 0.68, "damage": 0.25,
+		"footprint": Vector2(0.37, TREE_HALF_LENGTH), "height": 0.68, "damage": 0.25,
 		"biomes": ["forest", "hills", "mesa", "beach", "snow", "swamp", "jungle"],
 	},
 	"fallen_fir": {
-		"footprint": Vector2(0.82, 1.50), "height": 0.92, "damage": 0.25,
+		"footprint": Vector2(0.82, TREE_HALF_LENGTH), "height": 0.92, "damage": 0.25,
 		"biomes": ["forest", "snow"],
 	},
 	"broken_car": {"footprint": Vector2(0.90, 1.95), "height": 1.50, "damage": 0.50},
@@ -74,10 +76,14 @@ static func pick(biome: String, roll: int) -> String:
 	return eligible[posmod(roll, eligible.size())]
 
 
+static func tree_yaw(roll: int) -> float:
+	return TREE_YAWS[roll % TREE_YAWS.size()]
+
+
 static func appearance(kind: String, biome: String, roll: int) -> Dictionary:
 	match kind:
 		"tree_trunk", "fallen_fir":
-			return {"yaw": TREE_YAWS[roll % TREE_YAWS.size()]}
+			return {"yaw": tree_yaw(roll)}
 		"boulder":
 			return {"shape": roll % ROCK_SHAPES, "biome": biome}
 		"broken_car", "broken_bus":
