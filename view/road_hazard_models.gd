@@ -2,6 +2,8 @@ extends RefCounted
 ## Obstacles peints mis en cache par géométrie et par teinte.
 
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
+const Conifers := preload("res://view/biomes/painted_conifers.gd")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Hazards := preload("res://arcade/road_hazards.gd")
 const TrafficModels := preload("res://view/traffic_models.gd")
 const BARK := Color("#694834")
@@ -28,6 +30,12 @@ static func model(kind: String, object: Dictionary) -> Mesh:
 		return null
 	if kind == "garbage_truck":
 		return TrafficModels.model(kind)
+	if kind == "fallen_fir":
+		var variant := posmod(int(object.get("variant", 0)), Hazards.FIR_VARIANTS)
+		var fir_key := "fallen_fir_%d" % variant
+		if not _models.has(fir_key):
+			_models[fir_key] = _fallen_fir(variant)
+		return _models[fir_key]
 	var index := posmod(int(object.get("shape", 0)), ROCK_PROFILES.size())
 	var rock_color: Color = ROCK_COLORS.get(object.get("biome", ""), ROCK_COLORS.forest)
 	var key := "%s_%d_%s" % [kind, index, rock_color.to_html(false)] if kind == "boulder" else kind
@@ -36,7 +44,6 @@ static func model(kind: String, object: Dictionary) -> Mesh:
 	var shape := Shape.new()
 	match kind:
 		"tree_trunk": _trunk(shape)
-		"fallen_fir": _fir(shape)
 		"boulder": _rock(shape, index, rock_color)
 		"trash_bin": _trash_bin(shape)
 		"duck": _duck(shape)
@@ -74,27 +81,21 @@ static func _trunk(shape: Shape) -> void:
 	shape.tube(Vector3(-0.17, 0.47, -1.42), Vector3(-0.23, 0.62, -1.37), 0.078, 0.052, BARK, 6)
 
 
-static func _fir(shape: Shape) -> void:
-	var half_length := Hazards.TREE_HALF_LENGTH
-	shape.tube(Vector3(0, 0.15, half_length - 0.01), Vector3(0, 0.49, 0.1 - half_length),
-		0.15, 0.037, BARK, 8)
-	for layer in 6:
-		var taper := float(layer) / 5.0
-		var z := half_length * lerpf(0.64, -0.66, taper)
-		var radius := lerpf(0.79, 0.39, taper)
-		var center := Vector3(0, lerpf(0.43, 0.565, taper), z)
-		var tip_z := maxf(-half_length, z - 0.40 * half_length)
-		var tip := Vector3(0.044 * sin(layer), lerpf(0.83, 0.725, taper), tip_z)
-		var foliage := Color("#315e4b").lightened(0.162 * taper)
-		var rim := PackedVector3Array()
-		for needle in 12:
-			var angle := TAU * needle / 12.0
-			var edge := radius * (1.0 if needle % 2 == 0 else 0.69)
-			rim.append(center + Vector3(cos(angle) * edge, sin(angle) * edge * 0.48, 0.09 * cos(3.0 * angle)))
-		for i in rim.size():
-			var next := (i + 1) % rim.size()
-			shape.face(rim[i], rim[next], tip, foliage)
-			shape.face(rim[next], rim[i], center, foliage.darkened(0.18))
+static func _fallen_fir(variant: int) -> Mesh:
+	var standing := PaintedMesh.course(Conifers.make("forest", variant))
+	var bounds := standing.get_aabb()
+	var scale_factor := 2.0 * Hazards.TREE_HALF_LENGTH / bounds.size.y
+	var pose := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5).scaled(Vector3.ONE * scale_factor), Vector3.ZERO)
+	var laid_bounds := pose * bounds
+	var center := laid_bounds.get_center()
+	pose.origin = Vector3(-center.x, -laid_bounds.position.y, -center.z)
+	var fallen := ArrayMesh.new()
+	for i in standing.get_surface_count():
+		var surface := SurfaceTool.new()
+		surface.append_from(standing, i, pose)
+		surface.set_material(standing.surface_get_material(i))
+		surface.commit(fallen)
+	return fallen
 
 
 static func _rock(shape: Shape, index: int, color: Color) -> void:

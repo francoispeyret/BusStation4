@@ -3,6 +3,8 @@ extends SceneTree
 const Run := preload("res://arcade/run.gd")
 const CoopRun := preload("res://arcade/coop_run.gd")
 const Hazards := preload("res://arcade/road_hazards.gd")
+const Conifers := preload("res://view/biomes/painted_conifers.gd")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Audio := preload("res://audio/arcade_audio.gd")
 const Scene := preload("res://arcade.tscn")
 const Models := preload("res://view/road_item_models.gd")
@@ -150,6 +152,30 @@ func _test_biome_obstacles() -> void:
 		shapes[props.model("boulder", {"shape": variant, "biome": "mesa"}).get_aabb()] = true
 	_check(shapes.size() == 6 and props.model("boulder", {"biome": "snow"}) != props.model("boulder", {"biome": "mesa"}),
 		"Six silhouettes et plusieurs teintes de roche sont disponibles")
+
+
+func _test_forest_firs() -> void:
+	var props := RoadView.Props.new()
+	var definition: Dictionary = Hazards.DEFINITIONS.fallen_fir
+	var footprint: Vector2 = definition.footprint
+	var selected := {}
+	for sample in Hazards.FIR_VARIANTS:
+		var variant: int = Hazards.appearance("fallen_fir", "forest", sample << 8).variant
+		selected[variant] = true
+		var scenic := PaintedMesh.course(Conifers.make("forest", variant))
+		var model := props.model("fallen_fir", {"variant": variant})
+		var bounds := model.get_aabb()
+		var native := scenic.surface_get_arrays(0)
+		var fallen := model.surface_get_arrays(0)
+		_check(fallen[Mesh.ARRAY_VERTEX].size() == native[Mesh.ARRAY_VERTEX].size()
+			and fallen[Mesh.ARRAY_COLOR] == native[Mesh.ARRAY_COLOR]
+			and fallen[Mesh.ARRAY_TEX_UV2] == native[Mesh.ARRAY_TEX_UV2]
+			and model.surface_get_material(0) == scenic.surface_get_material(0),
+			"Le sapin couché réutilise le maillage peint de la Forêt")
+		_check(absf(bounds.position.y) < 0.001 and absf(bounds.size.z - 6.0) < 0.01
+			and bounds.size.x * 0.5 <= footprint.x and bounds.size.y <= definition.height,
+			"Le sapin repose au sol dans son gabarit de collision")
+	_check(selected.size() == Hazards.FIR_VARIANTS, "La génération utilise les trois sapins de la Forêt")
 
 
 func _test_long_tree_waves() -> void:
@@ -799,6 +825,7 @@ func _test() -> void:
 	_test_course()
 	_test_rare_hazard_generation()
 	_test_biome_obstacles()
+	_test_forest_firs()
 	_test_long_tree_waves()
 	_test_new_obstacle_contacts()
 	_test_ramp_generation()
