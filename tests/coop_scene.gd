@@ -61,6 +61,11 @@ func _verify() -> void:
 		await physics_frame
 	_check(p1.phase == "driving" and p2.phase == "driving" and p2.intro_progress == 1.0,
 		"Les deux joueurs prennent le volant à la fin de la cinématique.")
+	# Les contacts contrôlés ci-dessous utilisent les objets ajoutés par le test.
+	p1.objects.clear()
+	p1.traffic.clear()
+	p1._next_road_item_z = INF
+	p1._traffic._next_spawn = INF
 	_verify_shared_camera(game, p1, p2)
 	await _verify_health_hud(game, p1, p2)
 	_verify_spell_controls(game, p1, p2)

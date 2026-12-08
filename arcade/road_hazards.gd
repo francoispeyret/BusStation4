@@ -9,6 +9,7 @@ const ROCK_SHAPES := 6
 const DELIVERY_BOX := "delivery_box"
 const COW_PAT := "cow_pat"
 const BREAKDOWNS := ["broken_car", "broken_bus"]
+const BREAKDOWN_REDUCTION_PERCENT := 33
 const CONTACT_RANGE := 8.0
 const URBAN := ["city", "village"]
 
@@ -74,7 +75,15 @@ static func pick(biome: String, roll: int) -> String:
 			continue
 		if biome not in definition.get("excluded", []):
 			eligible.append(kind)
-	return eligible[posmod(roll, eligible.size())]
+	var choice := eligible[posmod(roll, eligible.size())]
+	# Le quotient garde un tirage de pourcentage distinct du choix de l'obstacle.
+	var breakdown_roll := floori(float(roll) / eligible.size())
+	if choice in BREAKDOWNS and posmod(breakdown_roll, 100) < BREAKDOWN_REDUCTION_PERCENT:
+		for kind: String in BREAKDOWNS:
+			eligible.erase(kind)
+		var replacement_roll := floori(float(breakdown_roll) / 100)
+		return eligible[posmod(replacement_roll, eligible.size())]
+	return choice
 
 
 static func tree_yaw(roll: int) -> float:

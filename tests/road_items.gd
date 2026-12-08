@@ -130,12 +130,17 @@ func _test_biome_obstacles() -> void:
 		"jungle": ["tree_trunk", "boulder", "duck", "branch"],
 	}
 	for biome: String in by_biome:
-		var seen := {}
-		for roll in Hazards.DEFINITIONS.size() * 2:
-			seen[Hazards.pick(biome, roll)] = true
 		var expected: Array = universal + by_biome[biome]
+		var draw_count := 100 * expected.size() * (expected.size() - Hazards.BREAKDOWNS.size())
+		var seen: Dictionary[String, int] = {}
+		for roll in draw_count:
+			var kind := Hazards.pick(biome, roll)
+			seen[kind] = seen.get(kind, 0) + 1
 		_check(seen.size() == expected.size() and expected.all(func(kind: String): return seen.has(kind)),
 			"Les obstacles autorisés apparaissent uniquement dans le paysage prévu : " + biome)
+		for kind: String in Hazards.BREAKDOWNS:
+			_check(seen.get(kind, 0) * expected.size() * 100 == 67 * draw_count,
+				"%s conserve 67 %% de sa probabilité d’apparition dans le biome %s" % [kind, biome])
 
 	var props := RoadView.Props.new()
 	for kind: String in Hazards.DEFINITIONS:

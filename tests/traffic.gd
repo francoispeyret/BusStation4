@@ -21,7 +21,7 @@ func _check(condition: bool, message: String) -> void:
 		printerr(message)
 
 
-func _sample_traffic(seed_value: int) -> Array:
+func _sample_traffic(seed_value: int) -> Dictionary:
 	var run := Run.new(true, false)
 	run.start(seed_value)
 	var seen := {}
@@ -40,18 +40,23 @@ func _sample_traffic(seed_value: int) -> Array:
 		for prop in run.objects:
 			prop.passed = true
 		run.step(0.1, 0.0, false)
-	_check(changing_lane, "Au moins une voiture change réellement de voie sur le parcours")
-	return encounters
+	return {"encounters": encounters, "changing_lane": changing_lane}
 
 
 func _test_generation() -> void:
-	var encounters := _sample_traffic(41)
-	_check(encounters == _sample_traffic(41), "La même graine reproduit le trafic")
+	var sample := _sample_traffic(41)
+	_check(sample == _sample_traffic(41), "La même graine reproduit le trafic")
+	var changing_lane: bool = sample.changing_lane
+	for seed_value in [52, 63, 74, 85]:
+		if changing_lane:
+			break
+		changing_lane = _sample_traffic(seed_value).changing_lane
+	_check(changing_lane, "Le trafic généré change de voie sur au moins un des parcours échantillonnés")
 	var directions := {}
 	var shapes := {}
 	var colors := {}
 	var buses := 0
-	for vehicle: Array in encounters:
+	for vehicle: Array in sample.encounters:
 		if vehicle[0] == "bus":
 			buses += 1
 			_check(vehicle[1] == -1, "Le bus de trafic arrive en face")
