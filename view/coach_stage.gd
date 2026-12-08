@@ -526,6 +526,9 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 	if run.boss.id == "snowplow":
 		_frame_snowplow_outro(run, facing)
 		return
+	if run.boss is Run.Gwen:
+		_frame_gwen_outro(run, facing)
+		return
 	if run.boss.id == "surfer":
 		var progress := run.boss.exit_progress
 		var amount := smoothstep(0.0, 0.34, progress) * (1.0 - smoothstep(0.82, 1.0, progress))
@@ -564,6 +567,20 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 		camera.position += blend * (Vector3.UP * (0.7 if alien else 1.3) - facing * pullback)
 	var aim := Basis.looking_at(camera.position.direction_to(focus))
 	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * (0.58 if alien else 0.68))
+
+
+func _frame_gwen_outro(run: Run, facing: Vector3) -> void:
+	var progress := run.boss.exit_progress
+	var amount := smoothstep(0.06, 0.55, progress) * (1.0 - smoothstep(0.86, 1.0, progress))
+	var target := run.boss.outro_focus
+	target.z = run.road_z - target.z
+	if not reduced_motion:
+		var toward_road := -facing.cross(Vector3.UP) * signf(run.boss.lane)
+		var viewpoint := target - facing * 13.5 + toward_road * 6.4 + Vector3.UP * 7.6
+		camera.position = camera.position.lerp(viewpoint, amount * 0.76)
+	target.y += Terrain.ground_bend(target, camera)
+	var aim := Basis.looking_at(camera.position.direction_to(target))
+	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), amount * (0.46 if reduced_motion else 0.94))
 
 
 func _frame_snowplow_outro(run: Run, facing: Vector3) -> void:

@@ -9,6 +9,9 @@ const JackieActor := preload("res://view/jackie_view.gd")
 const Jackie := preload("res://arcade/bosses/jackie.gd")
 const SurferActor := preload("res://view/surfer_view.gd")
 const SurferBall := preload("res://view/surfer_ball_mesh.gd")
+const Gwen := preload("res://arcade/bosses/gwen.gd")
+const GwenActor := preload("res://view/gwen_view.gd")
+const GwenModel := preload("res://view/gwen_model.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const CrashSet := preload("res://view/boss_crash.gd")
 const SMOKE_SHADER := preload("res://view/engine_smoke.gdshader")
@@ -72,6 +75,8 @@ func _make_actor(id: String) -> BossActor:
 			return JackieActor.new()
 		"surfer":
 			return SurferActor.new()
+		Gwen.ID:
+			return GwenActor.new()
 	return null
 
 
@@ -114,6 +119,13 @@ func _render_projectiles(run, camera: Camera3D, projectiles: Array[Dictionary]) 
 				prop.rotate_object_local(Vector3.BACK, -0.34 + 0.88 * progress)
 			elif projectile.kind in ["snowball", "surfer_ball"]:
 				prop.rotate_object_local(Vector3.RIGHT, TAU * progress)
+			elif projectile.kind == Gwen.EAGLE:
+				var flap := 0.62 * sin(progress * 7.0 * TAU)
+				prop.get_node("LeftWing").rotation.z = -flap
+				prop.get_node("RightWing").rotation.z = flap
+				prop.rotate_object_local(Vector3.RIGHT, 0.29 * cos(PI * progress))
+			elif projectile.kind == Gwen.SAW:
+				prop.rotate_object_local(Vector3.BACK, 4.0 * TAU * progress)
 			else:
 				prop.rotate_object_local(Vector3.BACK, 0.34 * sin(TAU * progress))
 		if projectile.kind == "surfer_ball" and not projectile.returning:
@@ -142,6 +154,12 @@ func _make_projectile(kind: String) -> Node3D:
 			ball.mesh = SurferBall.projectile()
 			ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			return ball
+		Gwen.EAGLE:
+			return GwenModel.eagle_projectile()
+		Gwen.SAW:
+			var blade := MeshInstance3D.new()
+			blade.mesh = GwenModel.saw_mesh()
+			return blade
 	return null
 
 

@@ -14,6 +14,7 @@ const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const Jackie := preload("res://arcade/bosses/jackie.gd")
+const Gwen := preload("res://arcade/bosses/gwen.gd")
 const CoopContact := preload("res://arcade/coop_contact.gd")
 const TAXI_BOSS_LAP := RoadDensity.CYCLE_LAPS
 const SNOWPLOW_BOSS_LAP := 2 * RoadDensity.CYCLE_LAPS
@@ -21,6 +22,7 @@ const ALIEN_BOSS_LAP := 3 * RoadDensity.CYCLE_LAPS
 const SPIDER_BOSS_LAP := 4 * RoadDensity.CYCLE_LAPS
 const JACKIE_BOSS_LAP := 5 * RoadDensity.CYCLE_LAPS
 const SURFER_BOSS_LAP := 6 * RoadDensity.CYCLE_LAPS
+const GWEN_BOSS_LAP := 7 * RoadDensity.CYCLE_LAPS
 const BOSS_SCHEDULE := {
 	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
 	SNOWPLOW_BOSS_LAP: preload("res://arcade/bosses/snowplow.gd"),
@@ -28,6 +30,7 @@ const BOSS_SCHEDULE := {
 	SPIDER_BOSS_LAP: Spider,
 	JACKIE_BOSS_LAP: Jackie,
 	SURFER_BOSS_LAP: preload("res://arcade/bosses/surfer.gd"),
+	GWEN_BOSS_LAP: Gwen,
 }
 const MAX_LEVEL_TEST_LAPS := 999
 const BOSS_APPROACH_SPEED := 42.0
@@ -666,8 +669,12 @@ func release_controls() -> void:
 
 
 func release_spell() -> bool:
-	if (phase != "driving" or finished or health <= 0.0 or spell_queue.is_empty()
+	if (phase != "driving" or finished or health <= 0.0
 			or not active_spell.is_empty() or alien_transport_active()):
+		return false
+	if _boss_active() and boss.release_counterattack(self):
+		return true
+	if spell_queue.is_empty():
 		return false
 	var kind := spell_queue[0]
 	match kind:
@@ -1439,7 +1446,8 @@ func _advance_boss_intro(dt: float) -> void:
 	_advance_jump(elapsed)
 	var progress := _phase_time / boss.entrance_seconds
 	var previous_speed := speed
-	var cruise := lerpf(_stop_speed, minf(_stop_speed, BOSS_APPROACH_SPEED), smoothstep(0.0, 0.16, progress))
+	var approach_speed := maxf(BOSS_APPROACH_SPEED, boss.entrance_cruise_speed)
+	var cruise := lerpf(_stop_speed, minf(_stop_speed, approach_speed), smoothstep(0.0, 0.16, progress))
 	speed = cruise * (1.0 - smoothstep(0.76, 1.0, progress))
 	rpm = roundi(850 + speed * 28)
 	gear = mini(6, 1 + floori(speed / 21.0))
@@ -1882,7 +1890,7 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 		dimensions = Vector2(FOOTPRINTS[type][0], FOOTPRINTS[type][1])
 		contact_height = CONTACT_HEIGHTS.get(type, 0.0)
 	else:
-		dimensions = hazard.footprint
+		dimensions = object.get("footprint", hazard.footprint)
 		contact_height = hazard.height
 	if jump_height <= contact_height and _touches(dx, dz, world_heading - road_angle, dimensions.x, dimensions.y):
 		if object.get("pickup_type", _pickup_type(type)) == "spell" and spell_queue.size() >= SPELL_CAPACITY:

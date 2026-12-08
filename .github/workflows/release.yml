@@ -58,7 +58,7 @@ jobs:
         shell: bash
         run: |
           "$GODOT_BIN" --headless --import
-          for test in scene_smoke coop_scene coop_run coop_lan coop_boss_objects driver_ui gamepad cabinet_options effects_audio landscapes benchmark bus_stops traffic road_items road_bonuses spell_queue boss_encounter alien_encounter spider_encounter snowplow_encounter jackie_encounter surfer_encounter game_updates; do
+          for test in scene_smoke coop_scene coop_run coop_lan coop_boss_objects driver_ui gamepad cabinet_options effects_audio landscapes benchmark bus_stops traffic road_items road_bonuses spell_queue boss_encounter alien_encounter spider_encounter snowplow_encounter jackie_encounter surfer_encounter gwen_encounter game_updates; do
             "$GODOT_BIN" --headless --script "res://tests/$test.gd"
           done
 

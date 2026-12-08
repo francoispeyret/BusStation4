@@ -12,6 +12,7 @@ var health: int
 var active := true
 var entrance_progress := 1.0
 var entrance_seconds := 0.0
+var entrance_cruise_speed := 0.0
 var exit_progress := 0.0
 var outro_seconds := 0.0
 var outro_focus := Vector3.ZERO
@@ -81,6 +82,10 @@ func fill_road(_run) -> void:
 
 func collect(_kind: String, _run) -> void:
 	pass
+
+
+func release_counterattack(_run) -> bool:
+	return false
 
 
 func _next_attack_target(run):

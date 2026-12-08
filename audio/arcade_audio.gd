@@ -18,6 +18,9 @@ const SPIDER_GROWL = preload("res://audio/boss/spider-growl.wav")
 const SNOWPLOW_TRACK = preload("res://audio/boss/snowplow-battle.ogg")
 const SURFER_TRACK = preload("res://audio/boss/surfer-battle.ogg")
 const SURFER_WAVES = preload("res://audio/boss/surfer-waves.ogg")
+const GWEN_TRACK = preload("res://audio/boss/gwen-battle.wav")
+const Gwen := preload("res://arcade/bosses/gwen.gd")
+const GwenSounds := preload("res://audio/gwen_sounds.gd")
 const JACKIE_TRACK = preload("res://audio/boss/jackie-battle.ogg")
 const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
 const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
@@ -86,6 +89,7 @@ func _ready() -> void:
 	spider_cannon.volume_db = linear_to_db(MASTER_GAIN * 0.45)
 	boss_music.stream = _taxi_boss_loop
 	_samples = Chimes.build()
+	_samples.merge(GwenSounds.build())
 	for spell: String in ["snowflake", "alien", "balloon"]:
 		_samples[spell] = _samples["spell_stored"]
 	_samples["shield_used"] = SHIELD_BREAK
@@ -133,7 +137,7 @@ func play_cue(stream: AudioStream) -> void:
 	cue.play()
 
 func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
-	if kind == "boss_hit" and boss_id in ["alien", SPIDER_ID, JACKIE_ID]:
+	if kind == "boss_hit" and boss_id in ["alien", SPIDER_ID, JACKIE_ID, Gwen.ID]:
 		return
 	if kind == "boss_defeated" and boss_id in [SPIDER_ID, SNOWPLOW_ID]:
 		return
@@ -141,6 +145,8 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 		_voice_syllable = 0
 		if boss_id == SURFER_ID:
 			_start_boss_track(_surfer_boss_loop)
+		elif boss_id == Gwen.ID:
+			_start_boss_track(GWEN_TRACK)
 	match kind:
 		"boss_drift":
 			if boss_id != SNOWPLOW_ID:
@@ -160,6 +166,10 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 		"jackie_boss_started":
 			_start_boss_track(_jackie_boss_loop)
 		"snowplow_ascension":
+			boss_music.stop()
+			play_cue(_samples[kind])
+			return
+		"gwen_crash":
 			boss_music.stop()
 			play_cue(_samples[kind])
 			return
@@ -208,6 +218,14 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 					sample = _samples["surfer_dialogue_voice"]
 				elif boss_id == JACKIE_ID:
 					sample = _samples["jackie_dialogue_voice"]
+				elif boss_id == Gwen.ID:
+					sample = _samples["gwen_dialogue_voice"]
+			"gwen_eagle_pickup":
+				_play_effect(_samples["gwen_eagle_flight"], -5.0, 1.0)
+			"gwen_saw_blocked":
+				pitch = 1.24
+			"gwen_saw_cab":
+				pitch = 0.82
 			"jackie_boss_started", "jackie_boss_drift", "jackie_boss_escape":
 				gain_db = -4.0
 			"jackie_disco_drop":
@@ -388,7 +406,7 @@ func _stop_surfer_waves() -> void:
 	_surfer_waves_gain = 0.0
 
 
-func _start_boss_track(track: AudioStreamOggVorbis) -> void:
+func _start_boss_track(track: AudioStream) -> void:
 	_boss_music_gain = 0.0
 	boss_music.stream = track
 	boss_music.volume_db = -80.0
