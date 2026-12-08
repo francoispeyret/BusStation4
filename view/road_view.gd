@@ -12,6 +12,7 @@ const TireTrackView := preload("res://view/tire_track_view.gd")
 const Snowplow = preload("res://view/snowplow.gd")
 const BossView = preload("res://view/boss_view.gd")
 const AlienView = preload("res://view/alien_view.gd")
+const TollPlaza := preload("res://view/toll_plaza.gd")
 const CHUNKS_AHEAD := [3, 4, 5, 7]
 const INTRO_REAR_CHUNK := -2
 const Taxi := preload("res://arcade/bosses/taxi.gd")
@@ -27,6 +28,7 @@ var _snowplow := Snowplow.new()
 var _second_snowplow: Snowplow
 var _boss_view := BossView.new()
 var _alien_view := AlienView.new()
+var _toll_plaza := TollPlaza.new()
 var _road_paint := PAINT.duplicate() as ShaderMaterial
 var _chunks := {}
 var _opening_chunks: Dictionary[int, Section] = {}
@@ -58,6 +60,8 @@ func _ready() -> void:
 	add_child(_snowplow)
 	add_child(_boss_view)
 	add_child(_alien_view)
+	add_child(_toll_plaza)
+	_toll_plaza.hide()
 
 func prepare_start_materials() -> SubViewport:
 	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
@@ -250,6 +254,7 @@ func render_run(run, showroom := false) -> void:
 	_prepare_next_section(run, next)
 	_stage.render_run(run, showroom)
 	_props.set_night(_stage.night)
+	_toll_plaza.render_run(run, _stage.camera, showroom)
 	for index: int in _chunks:
 		var section: Section = _chunks[index]
 		section.position.z = run.road_z - index * Section.CHUNK

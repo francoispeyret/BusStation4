@@ -4,6 +4,7 @@ extends RefCounted
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Road := preload("res://arcade/road.gd")
+const Toll := preload("res://arcade/toll.gd")
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
 
 const CELL := 8.0
@@ -108,6 +109,10 @@ func _valid_extent(kind: String, biome: String, swept: AABB, support: Support, r
 		var far := relative.y if moving else swept.end.x - road_x
 		var lateral := 0.0 if near < 0.0 and far > 0.0 else minf(absf(near), absf(far))
 		if support != Support.DECK and lateral < ground.run.drivable_half_width + 0.13:
+			return false
+		var gate_z: float = ground.run.toll_z_at(z)
+		if kind != "bridge_pier" and lateral < ground.run.drivable_half_width + 7.0 \
+				and first < gate_z + Toll.FORK_TO and last > gate_z + Toll.FORK_FROM:
 			return false
 		var lap: int = Terrain.lap_at(z)
 		var stop := Road.stop_z(lap)

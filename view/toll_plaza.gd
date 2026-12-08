@@ -1,0 +1,174 @@
+extends Node3D
+## Le péage suit le repère du tronçon. Les bras pivotent autour de leur moteur.
+
+const Road := preload("res://arcade/road.gd")
+const Grid := preload("res://view/biomes/terrain_grid.gd")
+const Terrain := preload("res://view/biomes/terrain.gd")
+const Toll := preload("res://arcade/toll.gd")
+const SEE_AHEAD := 230.0
+const GLYPHS := {
+	"−": [0, 0, 0, 31, 0, 0, 0],
+	"+": [0, 4, 4, 31, 4, 4, 0],
+	"1": [4, 12, 4, 4, 4, 4, 14],
+	"0": [14, 17, 17, 17, 17, 17, 14],
+	"%": [24, 25, 2, 4, 8, 19, 3],
+}
+
+var _width := 0.0
+var _arms: Dictionary[int, Node3D] = {}
+var _signals: Dictionary[int, MeshInstance3D] = {}
+var _materials: Dictionary[String, StandardMaterial3D] = {}
+
+
+func render_run(run, camera: Camera3D, showroom: bool) -> void:
+	var gate_z: float = run.toll_z_at(run.road_z)
+	if gate_z == INF:
+		gate_z = run.toll_z_at(run.road_z + SEE_AHEAD)
+	var ahead: float = gate_z - run.road_z
+	visible = not showroom and ahead > -75.0 and ahead < SEE_AHEAD
+	if not visible:
+		return
+	if _width != run.road_half_width:
+		_build(run.road_half_width)
+	position = Vector3(Grid.center_at(gate_z), 0.0, -ahead)
+	position.y = Terrain.ground_bend(global_position, camera)
+	rotation.y = -atan(Road.road_slope(gate_z))
+	var gate: Toll = run.toll
+	var time: float = run.world_driver().time
+	for side: int in [-1, 1]:
+		var progress := gate.opening(side, time) if gate != null and gate.z == gate_z else 0.0
+		_arms[side].rotation.z = -side * deg_to_rad(83.0) * progress
+		_signals[side].material_override = _material("#a7ff9a", true) if progress > 0.5 else _material("#fb573d", true)
+
+
+func _build(road_half_width: float) -> void:
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+	_width = road_half_width
+	var edge := road_half_width + Toll.WIDENING
+	for side: int in [-1, 1]:
+		var outer := float(side) * edge
+		var inner := float(side) * Toll.INNER_EDGE
+		_build_booth(side, outer)
+		_build_gantry(side, outer, inner)
+		_build_barrier(side, outer, inner)
+
+
+func _build_booth(side: int, edge: float) -> void:
+	var booth := edge + side * 1.53
+	var annex := edge + side * 4.46
+	_box(self, Vector3(edge + side * 2.96, 0.06, 0.5), Vector3(5.58, 0.29, 11.6), "#a5a59e")
+	_box(self, Vector3(annex, 1.44, -1.32), Vector3(3.12, 2.53, 5.13), "#b9b9ae")
+	_box(self, Vector3(annex, 2.79, -1.32), Vector3(3.32, 0.21, 5.39), "#dbded7")
+	_box(self, Vector3(annex, 2.99, -2.04), Vector3(0.94, 0.28, 1.56), "#8f999c")
+	_box(self, Vector3(annex - side * 0.35, 1.12, 1.28), Vector3(0.91, 1.92, 0.07), "#4d5862")
+	_box(self, Vector3(annex - side * 0.70, 1.18, 1.33), Vector3(0.08, 0.11, 0.06), "#b5b79e")
+	_box(self, Vector3(annex - side * 1.58, 1.93, -0.5), Vector3(0.06, 0.72, 1.84), "#234457")
+	_box(self, Vector3(booth, 1.56, -0.5), Vector3(1.93, 2.74, 3.03), "#dddcd2")
+	_box(self, Vector3(booth, 3.03, -0.5), Vector3(2.16, 0.24, 3.27), "#9aa7ad")
+	_box(self, Vector3(booth, 3.17, -0.5), Vector3(2.22, 0.09, 3.33), "#d8dfe1")
+	_box(self, Vector3(booth, 2.17, 1.03), Vector3(1.59, 0.99, 0.055), "#25465c")
+	_box(self, Vector3(booth + side * 0.72, 2.19, 1.067), Vector3(0.05, 0.97, 0.05), "#778d96")
+	_box(self, Vector3(booth - side * 0.97, 2.17, -0.5), Vector3(0.045, 1.00, 2.55), "#305875")
+	_box(self, Vector3(booth - side * 0.99, 2.60, -0.47), Vector3(0.06, 0.09, 2.56), "#7e9da8")
+	_box(self, Vector3(booth - side * 1.01, 1.65, -0.50), Vector3(0.12, 0.08, 2.72), "#6f7a7e")
+	for z: float in [3.44, 5.1]:
+		_box(self, Vector3(edge + side * 0.58, 0.66, z), Vector3(0.16, 0.90, 0.16), "#e8e4d7")
+		_box(self, Vector3(edge + side * 0.58, 0.85, z), Vector3(0.17, 0.13, 0.17), "#e95843")
+
+
+func _build_gantry(side: int, edge: float, inner: float) -> void:
+	var center := (edge + inner) * 0.5
+	var gantry_z := 2.30
+	var span := absf(edge - inner) + 1.13
+	for x: float in [edge + side * 0.65, inner - side * 0.37]:
+		_box(self, Vector3(x, 0.43, gantry_z), Vector3(0.62, 0.83, 0.67), "#aaaba2")
+		_box(self, Vector3(x, 2.93, gantry_z), Vector3(0.30, 5.33, 0.36), "#596771")
+	_box(self, Vector3(center + side * 0.12, 5.55, gantry_z), Vector3(span, 0.22, 0.32), "#89939b")
+	_box(self, Vector3(center + side * 0.12, 5.04, gantry_z), Vector3(span, 0.19, 0.34), "#68737b")
+	_box(self, Vector3(center, 5.52, gantry_z + 0.09), Vector3(5.46, 1.50, 0.40), "#707b81")
+	_box(self, Vector3(center, 5.52, gantry_z + 0.30), Vector3(5.22, 1.24, 0.055), "#171e28")
+	for lamp_x: float in [center - 1.43, center + 1.43]:
+		_box(self, Vector3(lamp_x, 4.72, gantry_z + 0.04), Vector3(0.66, 0.12, 0.31), "#59636a")
+		_box(self, Vector3(lamp_x, 4.65, gantry_z + 0.06), Vector3(0.60, 0.055, 0.25), "#fff0bc", true)
+	var hue := "#59caff" if side < 0 else "#ff6d52"
+	var sign_z := gantry_z + 0.34
+	_dots("−10%" if side < 0 else "+10%", Vector3(center + 0.61, 5.51, sign_z), hue)
+	var icon := Vector3(center - 1.84, 5.49, sign_z)
+	for tilt: float in [-1.0, 1.0]:
+		var line := _box(self, icon + Vector3(tilt * 0.25, 0.05, 0.0), Vector3(0.93, 0.043, 0.022), hue, true)
+		line.rotation.z = -tilt * deg_to_rad(58.0)
+	_box(self, icon + Vector3(0, -0.355, 0), Vector3(0.99, 0.045, 0.022), hue, true)
+	_box(self, icon + Vector3(0, -0.087, 0.014), Vector3(0.45, 0.15, 0.02), "#cbdce5", true)
+	_box(self, icon + Vector3(0, 0.024, 0.013), Vector3(0.27, 0.09, 0.02), "#cbdce5", true)
+	for lamp: float in [-0.145, 0.145]:
+		_box(self, icon + Vector3(lamp, -0.089, 0.029), Vector3(0.062, 0.049, 0.016), "#365971", true)
+
+
+func _build_barrier(side: int, edge: float, inner: float) -> void:
+	var hinge := edge + side * 0.22
+	_box(self, Vector3(hinge, 0.69, 0), Vector3(0.51, 1.36, 0.53), "#e8ad42")
+	_box(self, Vector3(hinge, 0.16, 0), Vector3(0.64, 0.26, 0.69), "#787d77")
+	_box(self, Vector3(hinge, 1.21, 0.24), Vector3(0.55, 0.40, 0.16), "#d69138")
+	_box(self, Vector3(hinge, 1.19, 0.343), Vector3(0.21, 0.22, 0.043), "#35383d")
+	_signals[side] = _box(self, Vector3(hinge, 1.19, 0.37), Vector3(0.113, 0.116, 0.039), "#fb573d", true)
+	var arm := Node3D.new()
+	arm.name = "BarriereGauche" if side < 0 else "BarriereDroite"
+	arm.position = Vector3(hinge, 1.04, 0.05)
+	add_child(arm)
+	_arms[side] = arm
+	var length := absf(hinge - inner) - 0.29
+	var n := maxi(2, roundi(length / 0.63))
+	for i in n:
+		_box(arm, Vector3(-side * (i + 0.5) * length / n, 0, 0),
+			Vector3(length / n + 0.001, 0.112, 0.135), "#ec573f" if i % 2 == 0 else "#fff3de")
+
+
+func _dots(message: String, center: Vector3, color: String) -> void:
+	const PITCH := 0.151
+	const COLUMNS := 6
+	var pixels: Array[Vector3] = []
+	for char_index in message.length():
+		var glyph: Array = GLYPHS[message[char_index]]
+		for row in glyph.size():
+			for column in range(5):
+				if int(glyph[row]) & (1 << (4 - column)):
+					var x := char_index * COLUMNS + column - (message.length() * COLUMNS - 2) * 0.5
+					pixels.append(center + Vector3(x * PITCH, (3 - row) * PITCH, 0.0))
+	var mesh := QuadMesh.new()
+	mesh.size = Vector2.ONE * 0.108
+	mesh.material = _material(color, true)
+	var dots := MultiMesh.new()
+	dots.transform_format = MultiMesh.TRANSFORM_3D
+	dots.mesh = mesh
+	dots.instance_count = pixels.size()
+	for i in pixels.size():
+		dots.set_instance_transform(i, Transform3D(Basis.IDENTITY, pixels[i]))
+	var display := MultiMeshInstance3D.new()
+	display.multimesh = dots
+	display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(display)
+
+
+func _box(parent: Node3D, at: Vector3, size: Vector3, color: String, luminous := false) -> MeshInstance3D:
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = _material(color, luminous)
+	instance.position = at
+	parent.add_child(instance)
+	return instance
+
+
+func _material(color: String, luminous: bool) -> StandardMaterial3D:
+	var key := color + ("+" if luminous else "")
+	if not _materials.has(key):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(color)
+		material.roughness = 0.81
+		if luminous:
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_materials[key] = material
+	return _materials[key]

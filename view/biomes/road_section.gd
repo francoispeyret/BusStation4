@@ -9,6 +9,7 @@ const PaintedMesh = preload("res://view/painted_mesh.gd")
 const Road = preload("res://arcade/road.gd")
 const Population = preload("res://view/biomes/population.gd")
 const BusStop = preload("res://view/bus_stop.gd")
+const Toll := preload("res://arcade/toll.gd")
 const CHUNK := Population.CHUNK
 const BAND_WIDTH := float(TerrainGrid.STEP)
 const EDGE_COLOR := Color("#f7db8c")
@@ -127,7 +128,10 @@ func _append_row(start: int, local: int, run) -> void:
 		_road(_surface, join, road_far, boundary, end, run)
 	else:
 		_road(_surface, road_near, road_far, z, end, run)
-	if local % 12 == 0 and (not _grid.city_crossing or local + 3.7 < City.CROSSWALK_NEAR or local > City.CROSSWALK_FAR + City.CROSSWALK_LENGTH):
+	var gate_z: float = run.toll_z_at(z)
+	var on_fork := end > gate_z + Toll.FORK_FROM and z < gate_z + Toll.FORK_TO
+	if local % 12 == 0 and not on_fork \
+			and (not _grid.city_crossing or local + 3.7 < City.CROSSWALK_NEAR or local > City.CROSSWALK_FAR + City.CROSSWALK_LENGTH):
 		for i in range(1, run.lanes.size()):
 			var x: float = i * Road.LANE_WIDTH - run.road_half_width
 			_strip(_surface, road_near, road_near.lerp(road_far, 3.7 / 4.0), x - 0.08, x + 0.08, 0.015, LANE_COLOR)
@@ -260,6 +264,10 @@ func _shore_distance(point: Vector3, biome: String) -> float:
 func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var z := (from + to) * 0.5
 	var theme := Terrain.biome_at(z, run)
+	var gate_z: float = run.toll_z_at(z)
+	if to > gate_z + Toll.FORK_FROM and from < gate_z + Toll.FORK_TO:
+		_toll_road(s, a, b, from - gate_z, to - gate_z, run.road_half_width, theme)
+		return
 	if theme == "city":
 		_city_road(s, a, b, from, to, run)
 		return
@@ -303,6 +311,85 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 				_strip(s, a, b, minf(u, v), maxf(u, v), top, pigment, true)
 				_long_face(s, a, b, u, top, top - 0.069, pigment, -side)
 				_long_face(s, a, b, v, top, top - 0.069, pigment, side)
+
+func _toll_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, half_width: float, theme: String) -> void:
+	var split := Vector2(Toll.fork(from), Toll.fork(to))
+	var inner := split * Toll.INNER_EDGE
+	var outer := Vector2.ONE * half_width + split * Toll.WIDENING
+	var height := split * 0.23
+	var curb := Vector2(minf(inner.x, 0.23), minf(inner.y, 0.23))
+	var turf := Color("#a3ac70") if theme != "snow" else Color("#cbdde1")
+	var asphalt := Terrain.asphalt_color(theme)
+	if theme == "bridge":
+		var deck := outer + Vector2.ONE * (BRIDGE_EDGE - Road.ROAD_HALF_WIDTH) + 1.48 * split
+		_toll_strip(s, a, b, -deck, deck, Vector2.ONE * -0.035, BRIDGE_DECK)
+		for side: float in [-1.0, 1.0]:
+			_toll_wall(s, a, b, side * deck, Vector2.ONE * BRIDGE_UNDERSIDE, Vector2.ONE * -0.035,
+				side, BRIDGE_DECK.darkened(0.18))
+	_toll_strip(s, a, b, -inner + curb, inner - curb, height, turf)
+	for side: float in [-1.0, 1.0]:
+		_toll_strip(s, a, b, side * outer, side * (outer + split * 0.73),
+			Vector2(-0.02, -0.02), Color("#a19d90"))
+		_toll_strip(s, a, b, side * inner, side * outer, Vector2.ZERO, asphalt)
+		_toll_strip(s, a, b, side * (inner - curb), side * inner, height, Color("#c5c6b6"))
+		_toll_wall(s, a, b, side * inner, Vector2.ZERO, height, side, Color("#8d9183"))
+		if minf(inner.x, inner.y) >= 0.62:
+			_toll_rail(s, a, b, side, inner - Vector2.ONE * 0.40, height)
+		var outer_line := outer - Vector2.ONE * 0.19
+		_toll_strip(s, a, b, side * (outer_line - Vector2.ONE * 0.07), side * (outer_line + Vector2.ONE * 0.07),
+			Vector2.ONE * 0.017, EDGE_COLOR)
+		if minf(inner.x, inner.y) > 0.30:
+			var inner_line := inner + Vector2.ONE * 0.18
+			_toll_strip(s, a, b, side * (inner_line - Vector2.ONE * 0.07), side * (inner_line + Vector2.ONE * 0.07),
+				Vector2.ONE * 0.017, EDGE_COLOR)
+		if from < -4.5 and to > -5.0:
+			var near := clampf(inverse_lerp(from, to, -5.0), 0.0, 1.0)
+			var far := clampf(inverse_lerp(from, to, -4.5), 0.0, 1.0)
+			_strip(s, a.lerp(b, near), a.lerp(b, far), minf(side * (inner.x + 0.34), side * (outer.x - 0.36)),
+				maxf(side * (inner.x + 0.34), side * (outer.x - 0.36)), 0.019, LANE_COLOR)
+		elif posmod(floori(-a.z / TerrainGrid.STEP), 3) == 0:
+			var center := (inner + outer) * 0.5
+			_toll_strip(s, a, b, side * (center - Vector2.ONE * 0.075), side * (center + Vector2.ONE * 0.075),
+				Vector2.ONE * 0.016, LANE_COLOR)
+
+
+func _toll_rail(s: SurfaceTool, a: Vector3, b: Vector3, side: float, rail: Vector2, height: Vector2) -> void:
+	var top := height + Vector2.ONE * 0.57
+	var near_edge := side * (rail + Vector2.ONE * 0.065)
+	var far_edge := side * (rail - Vector2.ONE * 0.065)
+	_toll_strip(s, a, b, near_edge, far_edge, top, Color("#b6c2bf"))
+	_toll_wall(s, a, b, near_edge, top - Vector2.ONE * 0.13, top, side, Color("#8d9b9d"))
+	_toll_wall(s, a, b, far_edge, top - Vector2.ONE * 0.13, top, -side, Color("#838f90"))
+	# Un montant court à chaque bord de la facette de chaussée.
+	var tip := a.lerp(b, 0.041)
+	var post := Vector2(near_edge.x, lerpf(near_edge.x, near_edge.y, 0.041))
+	_toll_wall(s, a, tip, post, Vector2.ONE * height.x, Vector2.ONE * (top.x - 0.10), side, Color("#879390"))
+
+
+func _toll_wall(s: SurfaceTool, a: Vector3, b: Vector3, edge: Vector2, base: Vector2, top: Vector2, side: float, color: Color) -> void:
+	var near_top := a + Vector3(edge.x, top.x, 0.0)
+	var far_top := b + Vector3(edge.y, top.y, 0.0)
+	var near_base := a + Vector3(edge.x, base.x, 0.0)
+	var far_base := b + Vector3(edge.y, base.y, 0.0)
+	s.set_normal(-(near_top - near_base).cross(far_top - near_top).normalized() * side)
+	if side > 0.0:
+		_quad(s, near_top, near_base, far_base, far_top, color, false)
+	else:
+		_quad(s, near_top, far_top, far_base, near_base, color, false)
+	s.set_normal(Vector3.UP)
+
+
+func _toll_strip(s: SurfaceTool, a: Vector3, b: Vector3, edge_a: Vector2, edge_b: Vector2, heights: Vector2, color: Color) -> void:
+	var left := edge_a.min(edge_b)
+	var right := edge_a.max(edge_b)
+	var width := right - left
+	var segments := maxi(1, ceili(maxf(width.x, width.y) / BAND_WIDTH))
+	for i in segments:
+		var low := left + width * (float(i) / segments)
+		var high := left + width * (float(i + 1) / segments)
+		_quad(s, a + Vector3(low.x, heights.x, 0), a + Vector3(high.x, heights.x, 0),
+			b + Vector3(high.y, heights.y, 0), b + Vector3(low.y, heights.y, 0), color, false)
+
 
 func _village_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var local := from - _grid.start

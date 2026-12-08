@@ -680,13 +680,14 @@ func _render_drive_road(state: Run) -> void:
 
 func _on_coop_event(kind: String, points: int, player: int) -> void:
 	var state := _coop.race.players[player]
-	var shared: bool = kind.begins_with("boss_") and kind != "boss_player_hit"
-	if shared:
+	var shared_boss := kind.begins_with("boss_") and kind != "boss_player_hit"
+	if shared_boss:
 		if _coop_event_frame.has(kind):
 			return
 		_coop_event_frame[kind] = true
 	var partner := _coop.race.players[1 - player]
 	var stop_engine_on_crash := partner.health <= 0.0 or partner.finished
+	var shared := shared_boss or kind.begins_with("toll_")
 	_present_event(state, kind, points, "" if shared else "J%d · " % (state.player_index + 1), stop_engine_on_crash)
 
 
@@ -715,6 +716,8 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 		caption += " · " + HEART_LOSS[roundi(state.last_damage_to_hearts * 4.0)]
 	elif kind == "lap":
 		caption = "Tour %d · %s · %s" % [state.lap, Biomes.NAMES[state.biome], state.period]
+	elif kind in ["toll_easy", "toll_hard"]:
+		caption = "Péage · Difficulté à %d %%" % state.difficulty_percent
 	elif kind == "stop_departed":
 		var passengers := state.stop_passengers(state.served_stop_lap)
 		caption = "1 voyageur à bord" if passengers == 1 else "%d voyageurs à bord" % passengers
@@ -745,6 +748,8 @@ func _refresh_hud(state, dt: float) -> void:
 	%Score.text = _format_stat(state.score)
 	%Distance.text = _format_stat(floori(state.distance))
 	%Tour.text = "TOUR %02d" % state.lap
+	%Difficulty.visible = screen != Screen.BENCHMARK
+	%Difficulty.text = "Difficulté %d %%" % state.difficulty_percent
 	%Combo.visible = screen != Screen.BENCHMARK and not coop
 	%Combo.set_multiplier(state.combo_hundredths, state.time, %CabinetOptions.reduced_motion)
 	var alien_transport: bool = state.alien_transport_active()
@@ -783,6 +788,8 @@ func _driver_status(state: Run) -> String:
 	if screen == Screen.DRIVING and state.phase == "driving" and not alien_transport \
 			and state.hypnosis_distance_remaining > 0.0:
 		status = "Hypnose · %d m" % ceili(state.hypnosis_distance_remaining)
+	elif screen == Screen.DRIVING and state.phase == "driving" and state.toll_choice_available():
+		status = "Péage · Gauche −10 % · Droite +10 %"
 	elif screen == Screen.DRIVING and state.can_request_stop():
 		var side := "gauche" if state.stop_side(state.lap) < 0 else "droite"
 		var prompt := "S, ↓ ou B"

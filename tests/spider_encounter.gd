@@ -56,6 +56,7 @@ func _cross_marker(lap: int) -> void:
 func _begin_intro(seed_value: int) -> Spider:
 	_reset(seed_value)
 	_cross_marker(Run.SPIDER_BOSS_LAP)
+	_pass_toll()
 	return _run.boss as Spider
 
 
@@ -299,7 +300,7 @@ func _test_combat(seed_value: int, speed: float) -> void:
 	_check(_run.phase == "driving" and _run.boss == null and _run.boss_for_scenery() == boss
 		and _run._oil_spills_unlocked, "La conduite reprend, la trace reste au sol et l’huile devient disponible.")
 	var oil_waves := _count_oil_waves()
-	_check(oil_waves > 0 and oil_waves <= 24, "Après la victoire, l’huile apparaît rarement sur la route classique.")
+	_check(oil_waves > 0 and oil_waves <= 24, "Après la victoire, l’huile apparaît rarement sur la route classique (%d tirages)." % oil_waves)
 
 
 func _safe_lane(boss: Spider) -> float:
@@ -310,7 +311,9 @@ func _safe_lane(boss: Spider) -> float:
 
 func _count_oil_waves() -> int:
 	var total := 0
-	var wave_z := 250.0 if Road.is_stop_clearway(_run.road_z + 50.0) else 50.0
+	var wave_z := 50.0
+	while Road.is_stop_clearway(_run.road_z + wave_z) or _run.toll_clearway_at(_run.road_z + wave_z):
+		wave_z += 50.0
 	for draw in 420:
 		_run.objects.clear()
 		_run._add_random_road_hazard(0.0, wave_z, Road.lap_at_z(_run.road_z + wave_z))
@@ -356,8 +359,33 @@ func _test_deferred_bosses() -> void:
 		_drive(_run.boss.entrance_seconds + FRAME)
 		_run.continue_boss_dialogue()
 		_finish_current_boss()
-	_cross_marker(Run.SPIDER_BOSS_LAP + held_markers)
-	_check(_run.boss is Spider and _run.lap == Run.SPIDER_BOSS_LAP, "L’Araignée garde le tour prévu.")
+	var marker := Run.SPIDER_BOSS_LAP + held_markers
+	_cross_marker(marker)
+	_check(_run.boss == null and _run.toll.marker == marker and _run.lap == Run.SPIDER_BOSS_LAP,
+		"Le péage du tour 40 précède l’Araignée même quand les combats ont décalé les bornes.")
+	_pass_toll()
+	_check(_run.boss is Spider and _run.lap == Run.SPIDER_BOSS_LAP and _run.toll.paid
+		and _events.find("toll_easy") < _events.find("spider_boss_started"),
+		"L’Araignée démarre au tour prévu après la validation du choix.")
+	if _run.boss != null:
+		var difficulty := _run.difficulty_percent
+		_cross_marker(marker + 2)
+		_check(_run.lap == Run.SPIDER_BOSS_LAP and _run.difficulty_percent == difficulty,
+			"Les bornes physiques franchies en combat figent la difficulté et le tour.")
+		_finish_current_boss()
+		_check(_run.toll_z_at(Road.z_for_lap(marker + 2) + 10.0) == INF
+			and _run.toll_z_at(Road.z_for_lap(marker + 2 + Run.Toll.LAP_INTERVAL) + 10.0) != INF,
+			"Le péage suivant tient compte des kilomètres de combat sans dupliquer celui du tour 40.")
+
+
+func _pass_toll() -> void:
+	var gate := _run.toll
+	_run.road_z = gate.z + Run.Toll.FORK_FROM - 2.0
+	for _frame in 600:
+		if _run.boss != null:
+			return
+		_run.world_heading = atan(Road.road_slope(_run.road_z))
+		_run.step(FRAME, -1.0 if not gate.sides.has(0) else 0.0, false)
 
 
 func _finish_current_boss() -> void:

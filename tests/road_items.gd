@@ -73,27 +73,78 @@ func _test_course() -> void:
 				"Les objets occupent des voies contiguës de la chaussée")
 	positions.sort()
 	for i in range(1, positions.size()):
-		_check(positions[i] - positions[i - 1] >= Run.ROAD_ITEM_MIN_GAP - 0.001,
+		_check(positions[i] - positions[i - 1] >= Run.RoadDensity.ITEM_MIN_GAP - 0.001,
 			"Les objets sont répartis sur la longueur avec un espace entre eux")
 	_check(["ticket", "radar", "rockfall"].all(func(kind): return kinds.has(kind)),
 		"La route conserve les tickets, radars et éboulis")
 
 
-func _test_cycle_density() -> void:
-	var counts := PackedInt32Array()
-	counts.resize(19)
+func _test_difficulty_density() -> void:
+	var counts: Array[int] = []
 	var sampled := Run.new(true, false)
-	for seed_value in range(1, 17):
-		sampled.start(seed_value)
-		sampled._fill_road(Run.Road.z_for_lap(20))
-		for object in sampled.objects:
-			var index := Run.Road.lap_at_z(object.z) - 1
-			counts[index] += 1
-	for index in range(3, 9):
-		_check(counts[index] > counts[index - 1] and counts[index + 10] > counts[index + 9],
-			"Le tour %d augmente la densité à chaque cycle" % (index + 1))
-	_check(counts[8] > 2 * counts[2] and counts[10] < counts[8] * 0.6,
-		"La route s’intensifie jusqu’au dernier tour et retrouve le rythme facile au cycle suivant")
+	for percent: int in [5, 25, 350]:
+		var count := 0
+		for seed_value in range(1, 13):
+			sampled.start(seed_value)
+			sampled._difficulty_percent = percent
+			sampled._fill_road(700.0)
+			count += sampled.objects.size()
+		counts.append(count)
+		sampled._traffic._next_spawn = 0.0
+		sampled._traffic.advance(sampled, 0.0, 0.0, true)
+		var gap := Run.Road.metres_at_z(sampled._traffic._next_spawn)
+		_check(gap > 0.0 and gap <= Run.RoadDensity.gaps(percent).y * 1.28 + 0.001,
+			"La difficulté commune règle aussi les tirages de circulation")
+	_check(counts[2] > 3 * counts[0] and counts[1] > counts[0],
+		"Une difficulté de 350 % densifie la route même avec les mêmes graines")
+
+
+func _test_difficulty_tolls() -> void:
+	for side: int in [-1, 1]:
+		var sampled := Run.new(true, false)
+		sampled.start(41)
+		_check(sampled.difficulty_percent == 5, "Une partie commence à 5 %")
+		var events: Array[String] = []
+		sampled.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+		for level in range(2, 145 if side > 0 else 17):
+			sampled.road_z = Run.Road.z_for_lap(level) - 0.12
+			sampled.world_heading = atan(Run.Road.road_slope(sampled.road_z))
+			sampled.objects.clear()
+			sampled.traffic.clear()
+			sampled._next_road_item_z = INF
+			sampled._traffic._next_spawn = INF
+			sampled.step(1.0 / 60.0, 0.0, false)
+			if level == 4:
+				_check(sampled.difficulty_percent == 10, "Le tour 4 ajoute cinq points")
+			if level % Run.Toll.LAP_INTERVAL != 0:
+				continue
+			var gate := sampled.toll
+			var before_choice := 15 + (level / 8 - 1) * (20 if side > 0 else 0)
+			_check(gate != null and gate.marker == level and sampled.difficulty_percent == before_choice,
+				"Le péage du tour %d s’ouvre après la hausse automatique" % level)
+			if gate == null:
+				return
+			_check(not sampled._add_object(0.0, gate.z - sampled.road_z, "cone"),
+				"Les tirages ordinaires laissent la zone de choix libre")
+			sampled._next_road_item_z = gate.z + Run.Toll.CLEAR_TO + 1.0
+			sampled._fill_road(250.0)
+			_check(sampled.objects.is_empty(), "La génération en sortie attend le paiement")
+			sampled.road_z = gate.z + Run.Toll.FORK_FROM - 2.0
+			sampled.lane_x = 0.0
+			sampled.world_heading = atan(Run.Road.road_slope(sampled.road_z))
+			for _frame in 450:
+				sampled.step(1.0 / 60.0, float(side) if not gate.sides.has(0) else 0.0, false)
+				if sampled.road_z >= gate.z + 2.0:
+					break
+			_check(gate.paid and gate.sides.get(0, 0) == side and gate.opening(side, sampled.time) >= 0.99
+				and gate.opening(-side, sampled.time) == 0.0,
+				"Seule la barrière choisie s’ouvre avant le passage au tour %d" % level)
+			_check(sampled.difficulty_percent == before_choice + side * 10
+				and events.count("toll_barrier") == level / 8 and events.count("toll_easy" if side < 0 else "toll_hard") == level / 8,
+				"Le passage applique une seule fois les dix points choisis")
+			_check(not sampled.objects.is_empty(), "La génération reprend derrière le péage dès le choix validé")
+		_check(sampled.difficulty_percent == (365 if side > 0 else 5),
+			"La difficulté peut rester à 5 % ou dépasser 350 % au fil d’une longue partie")
 
 
 func _test_rare_hazard_generation() -> void:
@@ -829,7 +880,8 @@ func _test() -> void:
 	_test_biome_obstacles()
 	_test_forest_firs()
 	_test_long_tree_placement()
-	_test_cycle_density()
+	_test_difficulty_density()
+	_test_difficulty_tolls()
 	_test_new_obstacle_contacts()
 	_test_ramp_generation()
 	_test_ramp_view()

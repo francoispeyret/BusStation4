@@ -8,6 +8,7 @@ signal radar_speeding(lane: float, absolute_z: float)
 const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
 const RoadDensity := preload("res://arcade/road_density.gd")
+const Toll := preload("res://arcade/toll.gd")
 const RoadHazards := preload("res://arcade/road_hazards.gd")
 const TireTracks := preload("res://arcade/tire_tracks.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
@@ -15,12 +16,13 @@ const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const Jackie := preload("res://arcade/bosses/jackie.gd")
 const CoopContact := preload("res://arcade/coop_contact.gd")
-const TAXI_BOSS_LAP := RoadDensity.CYCLE_LAPS
-const SNOWPLOW_BOSS_LAP := 2 * RoadDensity.CYCLE_LAPS
-const ALIEN_BOSS_LAP := 3 * RoadDensity.CYCLE_LAPS
-const SPIDER_BOSS_LAP := 4 * RoadDensity.CYCLE_LAPS
-const JACKIE_BOSS_LAP := 5 * RoadDensity.CYCLE_LAPS
-const SURFER_BOSS_LAP := 6 * RoadDensity.CYCLE_LAPS
+const BOSS_INTERVAL := 10
+const TAXI_BOSS_LAP := BOSS_INTERVAL
+const SNOWPLOW_BOSS_LAP := 2 * BOSS_INTERVAL
+const ALIEN_BOSS_LAP := 3 * BOSS_INTERVAL
+const SPIDER_BOSS_LAP := 4 * BOSS_INTERVAL
+const JACKIE_BOSS_LAP := 5 * BOSS_INTERVAL
+const SURFER_BOSS_LAP := 6 * BOSS_INTERVAL
 const BOSS_SCHEDULE := {
 	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
 	SNOWPLOW_BOSS_LAP: preload("res://arcade/bosses/snowplow.gd"),
@@ -89,7 +91,6 @@ const HAZARDS := ["cone", "barrier", "oil", "pothole"]
 const OIL_SPILL := "oil_spill"
 const RARE_HAZARDS := ["hypnosis", "stop_sign"]
 const RARE_HAZARD_ROLLS := 40
-const ROAD_ITEM_MIN_GAP := 10.0 / RoadDensity.ITEM_RATE_MULTIPLIER
 const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
 const LOOT_WEIGHTS := {
 	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
@@ -154,6 +155,10 @@ var score := 0
 var combo_hundredths := BASE_COMBO_HUNDREDTHS
 var lap := 1
 var lap_progress := 0.0
+var difficulty_percent: int:
+	get: return world_driver()._difficulty_percent
+var toll: Toll:
+	get: return world_driver()._toll
 var biome: String = BIOMES[0]
 var period: String:
 	get:
@@ -249,6 +254,8 @@ var _boss_lap_biomes: Dictionary[int, String] = {}
 var _held_lap_markers := PackedInt32Array()
 var _pending_bosses: Array[Script] = []
 var _pending_boss_lap := 0
+var _difficulty_percent := RoadDensity.START_PERCENT
+var _toll: Toll
 var _alien_transport: AlienRide
 var _spell_started := 0.0
 var _spell_finished_at := -1.0
@@ -409,6 +416,13 @@ func _take_shared_road(previous) -> void:
 	_lap_biomes = previous._lap_biomes
 	_boss_lap_biomes = previous._boss_lap_biomes
 	_held_lap_markers = previous._held_lap_markers
+	lap = previous.lap
+	_difficulty_percent = previous._difficulty_percent
+	_toll = previous._toll
+	# Les horloges des deux bus peuvent diverger pendant un arrêt ou un retour.
+	if _toll != null:
+		_toll.rebase_time(time - previous.time)
+	previous._toll = null
 	_pending_bosses.assign(previous._pending_bosses)
 	_pending_boss_lap = previous._pending_boss_lap
 	previous._pending_bosses.clear()
@@ -467,6 +481,39 @@ func lap_for_road_marker(marker: int) -> int:
 	return mini(level, driver.lap) if driver.boss != null else level
 
 
+## Le tracé se prévoit à partir des bornes logiques, y compris au-delà du bus.
+func toll_z_at(absolute_z: float) -> float:
+	var driver = world_driver()
+	var marker := Road.lap_at_z(absolute_z)
+	var gate := toll
+	if gate != null and gate.marker == marker:
+		return gate.z
+	if driver.debug_boss_lap > 0 or (driver.boss != null and marker >= driver.lap + driver._held_lap_markers.size()):
+		return INF
+	var held: PackedInt32Array = driver._held_lap_markers
+	var preceding := held.bsearch(marker)
+	if (preceding < held.size() and held[preceding] == marker) or (marker - preceding) % Toll.LAP_INTERVAL != 0:
+		return INF
+	return Toll.gate_z(marker)
+
+
+func toll_choice_available() -> bool:
+	var gate := toll
+	return gate != null and not gate.sides.has(player_index) \
+		and road_z >= gate.z + Toll.APPROACH and road_z < gate.z
+
+
+func toll_clearway_at(absolute_z: float) -> bool:
+	var relative_z := absolute_z - toll_z_at(absolute_z)
+	return relative_z >= Toll.CLEAR_FROM and relative_z <= Toll.CLEAR_TO
+
+
+func difficulty_at(absolute_z: float) -> int:
+	var driver = world_driver()
+	var level := lap_for_road_marker(Road.lap_at_z(absolute_z))
+	return difficulty_percent + maxi(0, RoadDensity.automatic_gain(level) - RoadDensity.automatic_gain(driver.lap))
+
+
 func _road_z_at_course(reference_z: float) -> float:
 	return reference_z if depth_offset == 0.0 else Road.z_at_distance(Road.metres_at_z(reference_z) + depth_offset)
 
@@ -479,10 +526,11 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_star
 func start_level_test(completed_laps: int, seed_value: int) -> void:
 	_reset_start(seed_value, false, 0.0, LIGHT_NOON_SECONDS, clampi(completed_laps, 0, MAX_LEVEL_TEST_LAPS))
 	var encounter := _boss_for_lap(lap)
-	if encounter == null:
+	if encounter != null:
+		_queue_lap_boss(encounter)
+		_start_pending_boss()
+	if boss == null:
 		_fill_road()
-	else:
-		_begin_boss(encounter)
 
 
 func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_start: float,
@@ -513,6 +561,8 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_phase_time = 0.0
 	target_speed = INITIAL_TARGET_SPEED
 	lap = completed_laps + 1
+	_difficulty_percent = RoadDensity.START_PERCENT + RoadDensity.automatic_gain(lap)
+	_toll = Toll.new(lap) if lap % Toll.LAP_INTERVAL == 0 else null
 	var start_z := Road.z_for_lap(lap) if completed_laps > 0 else 0.0
 	road_z = start_z - target_speed * (INTRO_SECONDS - LAUNCH_WAIT) / 7.2 if cinematic else start_z
 	_traffic.reset(course_seed, start_z)
@@ -582,6 +632,7 @@ func start_boss_debug(boss_lap: int, seed_value: int) -> bool:
 	start(seed_value)
 	debug_boss_lap = boss_lap
 	lap = boss_lap
+	_difficulty_percent = RoadDensity.START_PERCENT + RoadDensity.automatic_gain(lap)
 	road_z = Road.z_for_lap(lap)
 	world_heading = atan(road_slope(road_z))
 	_update_wheel_contact()
@@ -675,7 +726,9 @@ func release_spell() -> bool:
 			_activate_road_bonus(kind)
 		"alien":
 			var partner = teammate()
+			var gate := toll_z_at(course_z())
 			if (world_driver()._alien_transport != null or boss != null or _stop_sign_remaining > 0.0
+					or (gate != INF and course_z() <= gate + Toll.FORK_TO)
 					or (partner != null and partner.active_spell == "balloon" and partner.spell_progress < 1.0)):
 				return false
 			_begin_alien_transport()
@@ -1186,6 +1239,8 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 	var shared_boost: bool = partner_drives and partner.boost > dt
 	var previous_speed := speed
 	_update_speed(dt, shared_power, shared_boost, shoulder_limited)
+	var toll_speed_limit := _toll_speed_limit()
+	speed = minf(speed, toll_speed_limit)
 	if motion_driver != null:
 		speed = motion_driver.speed
 		target_speed = motion_driver.target_speed
@@ -1194,7 +1249,7 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 	var path_speed := previous_speed if shared_power else speed
 	if forced_braking:
 		path_speed = (previous_speed + speed) * 0.5
-	var path := path_speed * dt / 3.6 if motion_driver == null else shared_path
+	var path := minf(path_speed, toll_speed_limit) * dt / 3.6 if motion_driver == null else shared_path
 	if motion_driver == null:
 		placement.x = _steering_motion(path, dt, command.x, slip, speed)
 		if partner_drives and not partner.alien_transport_active():
@@ -1214,6 +1269,7 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 	var depth_travel := depth_offset - previous_depth
 	var reference_z: float = INF if motion_driver == null else motion_driver.course_z()
 	var travel := _drive(path + depth_travel, placement.x, dt, reference_z, align_with_road)
+	_guide_through_toll(dt)
 	distance += path
 	_advance_bonus(path)
 	if powered:
@@ -1318,6 +1374,8 @@ func _apply_shoulder_penalty(travelled_metres: float) -> void:
 
 func _update_course(travel: float) -> void:
 	_update_lap()
+	if _world_driver == null and _toll != null:
+		_update_toll_passage()
 	_check_objects(travel)
 	var ahead := 210.0
 	if not snowplow.is_empty():
@@ -1346,15 +1404,42 @@ func _update_lap() -> void:
 	lap_progress = fmod(progress, 1.0) if encounter == null else world_driver().lap_progress
 	var new_lap := lap_for_road_marker(marker)
 	if new_lap > lap:
+		var gained := RoadDensity.automatic_gain(new_lap) - RoadDensity.automatic_gain(lap)
 		lap = new_lap
-		var definition := _boss_for_lap(lap)
-		if definition != null and _world_driver == null:
-			if _pending_bosses.is_empty():
-				_pending_boss_lap = lap
-			_pending_bosses.append(definition)
+		if _world_driver == null:
+			_difficulty_percent += gained
+			if lap % Toll.LAP_INTERVAL == 0:
+				_toll = Toll.new(marker)
+			var definition := _boss_for_lap(lap)
+			if definition != null:
+				_queue_lap_boss(definition)
 		boarding_progress = 0.0
 		biome = biome_for_lap(marker)
 		_reward("lap", 250, 10 if health == MAX_HEALTH else 0)
+		_start_pending_boss()
+
+
+func _queue_lap_boss(definition: Script) -> void:
+	if _pending_bosses.is_empty():
+		_pending_boss_lap = lap
+	_pending_bosses.append(definition)
+
+
+func _update_toll_passage() -> void:
+	if not _toll.paid:
+		var first = null
+		for player in contact_drivers():
+			if player.road_z < _toll.z or not _toll.sides.has(player.player_index):
+				continue
+			if first == null or player.road_z > first.road_z \
+					or (player.road_z == first.road_z and player.player_index < first.player_index):
+				first = player
+		if first != null:
+			_toll.paid = true
+			var side: int = _toll.sides[first.player_index]
+			_difficulty_percent = maxi(RoadDensity.START_PERCENT, _difficulty_percent + side * Toll.CHOICE_STEP)
+			first._event("toll_easy" if side < 0 else "toll_hard")
+	if _toll.paid and course_z() >= _toll.z + Toll.FORK_TO:
 		_start_pending_boss()
 
 
@@ -1368,7 +1453,9 @@ func _start_pending_boss() -> void:
 
 func _can_start_pending_boss() -> bool:
 	return not _pending_bosses.is_empty() and lap >= _pending_boss_lap and boss == null \
-		and phase == "driving" and _alien_transport == null and _stop_sign_remaining <= 0.0
+		and phase == "driving" and _alien_transport == null and _stop_sign_remaining <= 0.0 \
+		and (_toll == null or _toll.marker < lap + _held_lap_markers.size()
+			or (_toll.paid and course_z() >= _toll.z + Toll.FORK_TO))
 
 
 func is_clear_night() -> bool:
@@ -1528,6 +1615,47 @@ func _hit_boss_projectile(damage := 0.25, event_kind := "boss_player_hit") -> vo
 		end_run()
 
 
+func _toll_speed_limit() -> float:
+	var gate := toll
+	if gate == null:
+		return INF
+	var relative_z := road_z - gate.z
+	if relative_z < Toll.APPROACH or relative_z >= Toll.FORK_TO:
+		return INF
+	var slow := smoothstep(Toll.APPROACH, Toll.FORK_FROM, relative_z) \
+		* (1.0 - smoothstep(Toll.FULL_TO, Toll.FORK_TO, relative_z))
+	return lerpf(ROCKET_SPEED, Toll.LIMIT_KMH, slow)
+
+
+func _guide_through_toll(dt: float) -> void:
+	var gate := toll
+	if gate == null:
+		return
+	var relative_z := road_z - gate.z
+	if relative_z < Toll.CHOICE_AT or relative_z >= Toll.FORK_TO:
+		return
+	var side: int = gate.sides.get(player_index, 0)
+	if side == 0:
+		side = 1 if lane_x > 0.16 or (lane_x >= -0.16 and _input > 0.1) else -1
+		gate.sides[player_index] = side
+	if relative_z >= Toll.OPEN_AT and gate.raise_barrier(side, world_driver().time):
+		_event("toll_barrier")
+	var split := Toll.fork(relative_z)
+	var inner_clearance := Toll.INNER_EDGE + BUS_HALF_WIDTH + 0.22
+	var inner := inner_clearance * split
+	var outer := road_half_width + Toll.WIDENING * split - BUS_HALF_WIDTH - 0.18
+	var offset := side * lane_x * LANE_WIDTH
+	var inside := clampf(offset, inner, outer)
+	if inside != offset:
+		_lane_motion += side * inside / LANE_WIDTH - lane_x
+		lane_x = side * inside / LANE_WIDTH
+		var ahead_split := Toll.fork(relative_z + 1.0)
+		var edge_slope := (ahead_split - split) * (inner_clearance if offset < inner else Toll.WIDENING)
+		var tangent := atan(road_slope(road_z) + side * edge_slope)
+		world_heading = lerp_angle(world_heading, tangent, 1.0 - exp(-10.0 * dt))
+		heading = world_heading - atan(road_slope(road_z))
+
+
 func _update_speed(dt: float, powered: bool, shared_boost: bool, shoulder_limited: bool) -> void:
 	if _stop_sign_remaining > 0.0:
 		_stop_sign_remaining = maxf(0.0, _stop_sign_remaining - dt)
@@ -1614,7 +1742,12 @@ func _update_wheel_contact(rolling := false) -> void:
 
 
 func _tire_contact(x: float, z: float) -> float:
-	var beyond := absf(x - road_x(z)) - road_half_width
+	var offset := absf(x - road_x(z))
+	var gate := toll
+	var split := Toll.fork(z - gate.z) if gate != null else 0.0
+	var beyond := offset - (road_half_width + Toll.WIDENING * split)
+	if split > 0.0:
+		beyond = maxf(beyond, Toll.INNER_EDGE * split - offset)
 	return clampf(0.5 + beyond / TIRE_WIDTH, 0.0, 1.0)
 
 
@@ -1632,7 +1765,8 @@ func _add_object(lane: float, z: float, type: String, properties: Dictionary = {
 	_object_id += 1
 	if type == "shield" and _bosses_enabled and not _shield_pickups_unlocked and not _boss_active():
 		return false
-	if not allow_clearway and not _boss_active() and Road.is_stop_clearway(road_z + z):
+	var absolute_z := road_z + z
+	if not _boss_active() and (toll_clearway_at(absolute_z) or (not allow_clearway and Road.is_stop_clearway(absolute_z))):
 		return false
 	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}
 	if LOOT_WEIGHTS.has(type):
@@ -1695,11 +1829,17 @@ func _fill_road_items(ahead: float) -> void:
 	while _next_road_item_z < road_z + ahead:
 		var spawn_z := _next_road_item_z
 		var marker := Road.lap_at_z(spawn_z)
-		var gap := RoadDensity.gaps_for_lap(lap_for_road_marker(marker)).x
-		var spread := minf(gap * 0.35, gap - ROAD_ITEM_MIN_GAP)
+		var gate_z := toll_z_at(spawn_z)
+		if spawn_z >= road_z and gate_z != INF and spawn_z > gate_z + Toll.CLEAR_TO \
+				and (lap_for_road_marker(marker) > lap or (_toll != null and _toll.marker == marker and not _toll.paid)):
+			# Les objets derrière le péage dépendent du choix encore à venir.
+			return
+		var gap := RoadDensity.gaps(difficulty_at(spawn_z)).x
+		var spread := minf(gap * 0.35, gap - RoadDensity.ITEM_MIN_GAP)
 		var spacing := gap + _placement_rng.randf_range(-spread, spread)
 		_next_road_item_z = Road.z_at_distance(Road.metres_at_z(spawn_z) + spacing)
-		if spawn_z < road_z or Road.is_stop_clearway(spawn_z):
+		if spawn_z < road_z or Road.is_stop_clearway(spawn_z) \
+				or (spawn_z >= gate_z + Toll.CLEAR_FROM and spawn_z <= gate_z + Toll.CLEAR_TO):
 			continue
 		var roll := _placement_rng.randf()
 		var lane: float = lanes[_placement_rng.randi_range(0, lanes.size() - 1)]

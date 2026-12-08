@@ -12,6 +12,7 @@ var _failures := 0
 
 func _initialize() -> void:
 	_check_shared_road()
+	_check_shared_toll()
 	_check_lighting_handoff()
 	_check_manual_steering()
 	_check_depth_placement()
@@ -77,6 +78,44 @@ func _check_shared_road() -> void:
 		"Le survivant poursuit une partie après l’arrêt du premier bus.")
 	_check(is_equal_approx(second.road_z + last_object.z, absolute_z),
 		"Le changement de pilote du monde conserve la position absolue des obstacles.")
+
+
+func _check_shared_toll() -> void:
+	var coop := CoopRun.new()
+	coop.start(41)
+	var first := coop.players[0]
+	var second := coop.players[1]
+	var marker := Road.z_for_lap(8)
+	first.objects.clear()
+	first._next_road_item_z = INF
+	first._traffic._next_spawn = INF
+	_place(first, marker - 0.10, -1.0)
+	_place(second, marker - 0.10, 1.0, 8.0)
+	coop.step(1.0 / 60.0, NEUTRAL)
+	var gate := first.toll
+	_check(gate != null and gate == second.toll and second.difficulty_percent == 15,
+		"Le péage et sa difficulté sont communs aux deux bus.")
+	if gate == null:
+		return
+	var approach := gate.z + Run.Toll.FORK_FROM - 4.0
+	_place(first, approach, -1.0)
+	_place(second, approach, 1.0, 8.0)
+	for _frame in 420:
+		var commands: Array[Vector4] = [
+			Vector4(-0.4, 0.0, 0.0, 0.0) if not gate.sides.has(0) else Vector4.ZERO,
+			Vector4(0.4, 0.0, 0.0, 0.0) if not gate.sides.has(1) else Vector4.ZERO,
+		]
+		coop.step(1.0 / 60.0, commands)
+		if first.road_z > gate.z + 2.0:
+			break
+	_check(gate.paid and gate.sides == {0: -1, 1: 1} and first.difficulty_percent == 25
+		and second.difficulty_percent == 25 and gate.opening(-1, first.time) > 0.99 and gate.opening(1, first.time) > 0.99,
+		"Le bus en tête fixe une fois la difficulté alors que les deux barrières peuvent s’ouvrir.")
+	first.health = 0.0
+	first.end_run()
+	coop.step(1.0 / 60.0, NEUTRAL)
+	_check(coop.camera_run() == second and second.toll == gate and second.difficulty_percent == 25,
+		"Le changement de pilote du monde conserve le péage déjà payé.")
 
 
 func _check_lighting_handoff() -> void:

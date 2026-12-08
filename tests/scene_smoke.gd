@@ -319,8 +319,19 @@ func _check_spider_reward(arcade: Node, frame: float) -> void:
 	run.road_z = Run.Road.z_for_lap(Run.SPIDER_BOSS_LAP) - 0.1
 	run.speed = Run.INITIAL_TARGET_SPEED
 	arcade._physics_process(frame)
+	if run.toll == null:
+		_check(false, "Le quarantième tour commence par le péage.")
+		return
+	run.road_z = run.toll.z + Run.Toll.FORK_FROM - 2.0
+	run.objects.clear()
+	run.traffic.clear()
+	for _tick in 600:
+		if run.boss != null:
+			break
+		run.world_heading = atan(Run.Road.road_slope(run.road_z))
+		run.step(frame, -1.0 if not run.toll.sides.has(0) else 0.0, false)
 	if not run.boss is Spider:
-		_check(false, "L’Araignée mécanique arrive au quarantième tour.")
+		_check(false, "L’Araignée mécanique arrive au quarantième tour après le péage.")
 		return
 	for tick in ceili(Spider.ENTRANCE_SECONDS / frame) + 1:
 		run.step(frame, 0.0, false)

@@ -624,7 +624,23 @@ func _test_spider_night(stage: Stage) -> void:
 	run.road_z = Run.Road.z_for_lap(Run.SPIDER_BOSS_LAP) + 0.1
 	run._update_lap()
 	run.event_happened.disconnect(record_period)
-	_check(announced_period == ["Nuit"] and run.phase == "boss_intro", "La borne annonce la nuit dès l’entrée de l’araignée.")
+	_check(announced_period == [regular_period] and run.boss == null and run.toll != null,
+		"Le péage du tour 40 se traverse avec le ciel courant.")
+	if run.toll == null:
+		return
+	var before_toll_time := run.time
+	run.road_z = run.toll.z + Run.Toll.FORK_FROM - 2.0
+	run.objects.clear()
+	run._next_road_item_z = INF
+	run._traffic._next_spawn = INF
+	for _frame in 600:
+		if run.boss != null:
+			break
+		run.world_heading = atan(Run.Road.road_slope(run.road_z))
+		run.step(1.0 / 60.0, -1.0 if not run.toll.sides.has(0) else 0.0, false)
+	_check(run.phase == "boss_intro" and run.period == "Nuit", "La nuit claire commence à l’entrée de l’araignée.")
+	if run.boss == null:
+		return
 	run.lap_progress = 0.25
 	for phase: String in ["boss_intro", "boss_dialogue", "driving", "boss_outro"]:
 		run.phase = phase
@@ -642,6 +658,7 @@ func _test_spider_night(stage: Stage) -> void:
 	run.lap = Run.SPIDER_BOSS_LAP
 	run.lap_progress = 0.25
 	run._finish_boss_outro()
+	run.time = before_toll_time
 	daylight.sample(run)
 	_check(run.period == regular_period and is_equal_approx(daylight.night, regular_night)
 		and is_equal_approx(daylight.storm, regular_storm)
@@ -1585,7 +1602,7 @@ func _test() -> void:
 		"La fusée projette une lueur sur les surfaces visibles")
 	_check(is_equal_approx(fx._motor.position.y, MODEL.height + 0.20), "Moteur fixé sur le toit")
 	_check(sound.rocket.playing, "Boucle de fusée")
-	for kind in ["pothole", "cone", "barrier", "oil", "repair", "boost", "spin", "lap"]:
+	for kind in ["pothole", "cone", "barrier", "oil", "repair", "boost", "spin", "lap", "toll_barrier", "toll_easy", "toll_hard"]:
 		var wav: AudioStreamWAV = sound._samples[kind]
 		_check(wav.get_length() > 0.17 and not wav.data.is_empty(), "Synthèse de " + kind)
 	var stored: AudioStreamWAV = sound._samples["spell_stored"]

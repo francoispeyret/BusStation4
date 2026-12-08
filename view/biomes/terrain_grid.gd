@@ -6,6 +6,7 @@ const City := preload("res://view/biomes/city_layout.gd")
 const Village := preload("res://view/biomes/village_layout.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Road := preload("res://arcade/road.gd")
+const Toll := preload("res://arcade/toll.gd")
 const STEP := 4
 const OUTER_BANDS := [88.0, 120.0, 164.0, 220.0, 300.0, 400.0]
 const GROUND_Y := -0.06
@@ -55,6 +56,8 @@ func row(z: float) -> PackedVector3Array:
 	if lap > 1 and run.biome_for_lap(lap - 1) != biome:
 		border = minf(border, absf(z - previous))
 	var salt := floori(z)
+	var gate_z: float = run.toll_z_at(z)
+	var plaza := Toll.fork(z - gate_z)
 	var result := PackedVector3Array()
 	for i in bands.size():
 		var offset := bands[i]
@@ -64,6 +67,9 @@ func row(z: float) -> PackedVector3Array:
 			shift = minf(minf(_jitter[i], 1.2), border * 0.86) * (2.0 * sample(i, salt, 23) - 1.0)
 		var x := Road.road_x(z + shift) + offset
 		var y := Terrain.height(biome, Terrain.base_offset(offset, run), z + shift) * weight + GROUND_Y
+		if plaza > 0.0:
+			var edge: float = run.drivable_half_width + plaza * 7.0
+			y = lerpf(y, GROUND_Y, smoothstep(0.0, 0.55, plaza) * (1.0 - smoothstep(edge, edge + 5.0, absf(offset))))
 		result.append(Vector3(x, y, start - z - shift))
 	_rows[z] = result
 	return result

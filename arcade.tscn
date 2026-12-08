@@ -207,6 +207,10 @@ theme_type_variation = &"LapNumber"
 unique_name_in_owner = true
 theme_override_font_sizes/font_size = 16
 
+[node name="Difficulty" type="Label" parent="UI/Screen/HUD/TopRight/RoutePanel/Line"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 16
+
 [node name="NoticePanel" type="CenterContainer" parent="UI/Screen/HUD/TopRight"]
 unique_name_in_owner = true
 size_flags_horizontal = 8

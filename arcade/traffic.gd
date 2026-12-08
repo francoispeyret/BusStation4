@@ -79,6 +79,9 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 	for index in range(vehicles.size() - 1, -1, -1):
 		var vehicle := vehicles[index]
 		vehicle.z -= travel
+		if run.boss == null and run.toll_clearway_at(run.road_z + vehicle.z):
+			vehicles.remove_at(index)
+			continue
 		if vehicle.has("impact"):
 			if vehicle.type == "bus":
 				_drive_vehicle(run, vehicle, dt)
@@ -98,10 +101,12 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 			vehicles.remove_at(index)
 	if spawn_traffic and driving and not leader.alien_transport_active() \
 			and leader.phase == "driving" and leader.road_z >= _next_spawn:
-		var gap := RoadDensity.gaps_for_lap(leader.lap).y * _rng.randf_range(0.72, 1.28)
+		var gap := RoadDensity.gaps(run.difficulty_at(leader.road_z)).y * _rng.randf_range(0.72, 1.28)
 		_next_spawn = Road.z_at_distance(Road.metres_at_z(leader.road_z) + gap)
 		var ahead: float = leader.road_z - run.road_z + _rng.randf_range(140.0, 180.0)
-		if Road.is_stop_clearway(leader.road_z) or Road.is_stop_clearway(run.road_z + ahead) or run._snowplow_at(run.road_z + ahead) != null:
+		var spawn_z: float = run.road_z + ahead
+		if Road.is_stop_clearway(leader.road_z) or Road.is_stop_clearway(spawn_z) \
+				or run.toll_clearway_at(leader.road_z) or run.toll_clearway_at(spawn_z) or run._snowplow_at(spawn_z) != null:
 			return
 		var bus := _rng.randf() < 0.22
 		var direction := -1 if bus or _rng.randf() < 0.48 else 1
