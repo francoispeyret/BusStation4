@@ -39,7 +39,7 @@ func _check_shared_road() -> void:
 	_check(first.lane_x == -1.0 and second.lane_x == 1.0, "Les deux bus démarrent côte à côte.")
 	first.objects.clear()
 	first._traffic.vehicles.clear()
-	first._next_wave = 410.0
+	first._next_road_item_z = 410.0
 	first._traffic._next_spawn = 410.0
 	_place(first, 1.0, 0.0)
 	_place(second, 1.0, 2.0)
@@ -116,7 +116,7 @@ func _check_manual_steering() -> void:
 	var second := coop.players[1]
 	first.objects.clear()
 	first._traffic.vehicles.clear()
-	first._next_wave = INF
+	first._next_road_item_z = INF
 	first._traffic._next_spawn = INF
 	_place(first, 45.0, -1.0)
 	_place(second, 45.0, 1.0)
@@ -144,7 +144,7 @@ func _check_depth_placement() -> void:
 	var first := coop.players[0]
 	var second := coop.players[1]
 	first.objects.clear()
-	first._next_wave = 550.0
+	first._next_road_item_z = 550.0
 	first._traffic._next_spawn = 550.0
 	_place(first, 10.0, -1.0, 2.0)
 	_place(second, 10.0, 1.0, 4.0)
@@ -244,7 +244,7 @@ func _prepare_contact_case(coop: CoopRun, first_lane: float, second_lane: float)
 	coop.start(121)
 	var first := coop.players[0]
 	first.objects.clear()
-	first._next_wave = 550.0
+	first._next_road_item_z = 550.0
 	first._traffic._next_spawn = 550.0
 	_place(first, 10.0, first_lane)
 	_place(coop.players[1], 10.0, second_lane)
@@ -341,7 +341,7 @@ func _check_shared_shoulder_speed() -> void:
 		var first := coop.players[0]
 		var second := coop.players[1]
 		first.objects.clear()
-		first._next_wave = INF
+		first._next_road_item_z = INF
 		first._traffic._next_spawn = INF
 		first.target_speed = TARGET
 		first.speed = TARGET
@@ -379,7 +379,7 @@ func _check_shared_rocket_on_shoulder() -> void:
 			var second := coop.players[1]
 			var rocket := coop.players[rocket_owner]
 			first.objects.clear()
-			first._next_wave = INF
+			first._next_road_item_z = INF
 			first._traffic._next_spawn = INF
 			first.target_speed = 80.0
 			first.speed = 56.0
@@ -409,7 +409,7 @@ func _check_stop_respawn() -> void:
 		var survivor := coop.players[1 - destroyed.player_index]
 		destroyed.objects.clear()
 		destroyed.traffic.clear()
-		destroyed._next_wave = Road.stop_z(lap) + 600.0
+		destroyed._next_road_item_z = Road.stop_z(lap) + 600.0
 		destroyed._traffic._next_spawn = Road.stop_z(lap) + 600.0
 		for player in coop.players:
 			_place(player, Road.stop_z(lap) - 105.0, -1.0 if player.player_index == 0 else 1.0)
@@ -502,6 +502,29 @@ func _check_shared_boss() -> void:
 	for _frame in 60:
 		coop.step(1.0 / 60.0, NEUTRAL)
 	_check(boss.health < boss.max_health, "Le deuxième joueur peut toucher le boss avec un objet du solo.")
+	boss._next_attack = INF
+	boss._next_mark = INF
+	var marker := Run.TAXI_BOSS_LAP + 2
+	_place(first, Road.z_for_lap(marker) - 0.1, -1.0)
+	_place(second, first.road_z, 1.0)
+	first.speed = 70.0
+	coop.step(1.0 / 60.0, NEUTRAL)
+	_check(first.road_lap() == marker and second.road_lap() == marker
+		and first.lap == Run.TAXI_BOSS_LAP and second.lap == first.lap,
+		"Les deux compteurs restent synchronisés sur le tour du boss.")
+	first.health = 0.0
+	first.end_run()
+	coop.step(1.0 / 60.0, NEUTRAL)
+	_check(coop.camera_run() == second and second.lap == Run.TAXI_BOSS_LAP and second.boss == boss,
+		"Le pilote qui reprend la course conserve le tour du combat.")
+	boss.active = false
+	for frame in ceili((boss.outro_seconds + 0.05) * 60.0):
+		coop.step(1.0 / 60.0, NEUTRAL)
+	_place(second, Road.z_for_lap(marker + 1) - 0.1, 0.0)
+	second.speed = 70.0
+	coop.step(1.0 / 60.0, NEUTRAL)
+	_check(second.boss == null and second.lap == Run.TAXI_BOSS_LAP + 1,
+		"Le relais en coop préserve le cycle après la victoire.")
 
 
 func _check_boss_attack_targets() -> void:

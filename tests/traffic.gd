@@ -236,7 +236,7 @@ func _interaction_fixture(index: int) -> Dictionary:
 		coop.start(27)
 	driver.objects.clear()
 	driver.traffic.clear()
-	driver._next_wave = INF
+	driver._next_road_item_z = INF
 	driver._traffic._next_spawn = INF
 	var player := driver if coop == null else coop.players[index]
 	var partner := null if coop == null else coop.players[1 - index]

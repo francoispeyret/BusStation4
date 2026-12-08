@@ -488,7 +488,7 @@ func _frame() -> void:
 		dock_offset = 0.22 * aim_lane * Road.LANE_WIDTH
 	if aspect < 1.15 and run.phase in ["pulling_in", "boarding", "pulling_out"]:
 		# En portrait, garder le quai et la porte dans le cadre pendant la manœuvre.
-		var dock := 1.0 - smoothstep(5.0, 38.0, absf(run.road_z - Road.stop_z(run.lap)))
+		var dock := 1.0 - smoothstep(5.0, 38.0, absf(run.road_z - Road.stop_z(run.road_lap())))
 		var at_curb := smoothstep(0.75, float(run.stop_lane), run.lane_x * run.stop_side(run.lap))
 		var narrow := 1.0 - smoothstep(0.65, 1.15, aspect)
 		dock_offset = run.lane_x * Road.LANE_WIDTH * dock * at_curb * narrow

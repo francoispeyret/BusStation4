@@ -43,9 +43,7 @@ func _init() -> void:
 func begin(run) -> void:
 	super.begin(run)
 	_rng.seed = run.course_seed ^ 0x134e5223
-	run._wave = maxi(3, run._wave)
-	run._next_wave = run.road_z + 43.0
-	run._next_ramp = run.road_z + 78.0
+	run._next_road_item_z = run.road_z + 43.0
 	_follow(run, 3.0 + run.course_z() - run.road_z)
 
 
@@ -134,7 +132,7 @@ func fill_road(run) -> void:
 			_land_ball(run, shot.target_lane, shot.target_absolute_z)
 			break
 	if run.health > 0.0:
-		run._fill_road_waves(ROAD_LOOKAHEAD, BONUS_KINDS)
+		run._fill_road_items(ROAD_LOOKAHEAD, BONUS_KINDS)
 
 
 func _land_ball(run, aim_lane: float, absolute_z: float) -> void:

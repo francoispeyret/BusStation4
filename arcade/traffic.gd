@@ -1,6 +1,7 @@
 extends RefCounted
 ## Véhicules mobiles. Les Z sont relatifs au joueur et les vitesses en m/s.
 const Road = preload("res://arcade/road.gd")
+const RoadDensity := preload("res://arcade/road_density.gd")
 const RoadHazards := preload("res://arcade/road_hazards.gd")
 const Jackie := preload("res://arcade/bosses/jackie.gd")
 const CAR_HALF_WIDTH := 0.9
@@ -97,18 +98,22 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 			vehicles.remove_at(index)
 	if spawn_traffic and driving and not leader.alien_transport_active() \
 			and leader.phase == "driving" and leader.road_z >= _next_spawn:
-		_next_spawn = leader.road_z + _rng.randf_range(155.0, 255.0)
+		var gap := RoadDensity.gaps_for_lap(leader.lap).y * _rng.randf_range(0.72, 1.28)
+		_next_spawn = Road.z_at_distance(Road.metres_at_z(leader.road_z) + gap)
 		var ahead: float = leader.road_z - run.road_z + _rng.randf_range(140.0, 180.0)
 		if Road.is_stop_clearway(leader.road_z) or Road.is_stop_clearway(run.road_z + ahead) or run._snowplow_at(run.road_z + ahead) != null:
 			return
-		for vehicle in vehicles:
-			if absf(vehicle.z - ahead) < 35.0:
-				return
 		var bus := _rng.randf() < 0.22
 		var direction := -1 if bus or _rng.randf() < 0.48 else 1
 		var lane := direction
 		if run.lanes.size() > 3:
 			lane *= _rng.randi_range(1, 2)
+		for vehicle in vehicles:
+			if absf(vehicle.lane - lane) < 0.85 and absf(vehicle.z - ahead) < 35.0:
+				return
+		for item in run.objects:
+			if absf(item.z - ahead) < 8.0 and absf(item.lane - lane) < (item.get("lane_count", 1) + 1) * 0.5:
+				return
 		var kind := "bus" if bus else _pick_vehicle(leader.lap)
 		add_vehicle(kind, direction, lane, ahead)
 

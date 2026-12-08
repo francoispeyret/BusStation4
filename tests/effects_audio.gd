@@ -763,7 +763,7 @@ func _test_spell_bubbles() -> void:
 	run.start(23)
 	run.objects.clear()
 	run.traffic.clear()
-	run._next_wave = INF
+	run._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 	stage.render_run(run)
 	var stack := stage._spell_stack
@@ -812,7 +812,7 @@ func _test_coop_snowplow() -> void:
 		var flake := {"id": -1, "type": "snowflake", "z": offset + 0.1, "lane": collector.lane_x, "passed": false}
 		var cone := {"id": -2, "type": "cone", "z": offset + 14.0, "lane": -2.0, "passed": false}
 		driver.objects.assign([flake, cone])
-		driver._next_wave = INF
+		driver._next_road_item_z = INF
 		driver._traffic._next_spawn = INF
 		var car := driver._traffic.add_vehicle("car", 1, 2.0, offset + 17.0)
 		car.speed = 0.0
@@ -941,7 +941,7 @@ func _test_coop_pickup_effects() -> void:
 		var pickup := {"id": -1, "type": kind, "z": partner.road_z - driver.road_z + 0.1,
 			"lane": partner.lane_x, "passed": false}
 		driver.objects.assign([pickup])
-		driver._next_wave = INF
+		driver._next_road_item_z = INF
 		driver._traffic._next_spawn = INF
 		road.render_run(driver)
 		var prop: MeshInstance3D = road._visible_props.get(pickup.id)

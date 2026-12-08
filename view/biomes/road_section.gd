@@ -40,6 +40,9 @@ var _local: int
 var _surface: SurfaceTool
 var _near: PackedVector3Array
 var _grid: TerrainGrid
+var _sign_marker := 0
+var _sign_number := 0
+var _sign_label: MeshInstance3D
 static var _sign_paint: ShaderMaterial
 
 func build(run, index: int, paint: Material) -> void:
@@ -535,15 +538,28 @@ func _sign(lap: int, theme: String, origin: Vector3) -> Node3D:
 	_box(sign, Vector3(0,2.62,0.08), Vector3(4.57,1.44,0.02), "#fff5d7")
 	_box(sign, Vector3(0,4,0.08), Vector3(3.50,0.79,0.02), "#f5cc64")
 	_sign_text(sign, Terrain.NAMES[theme].to_upper(), 2.62, 0.013 if theme == "city" else 0.018)
-	_sign_text(sign, "TOUR %d" % lap, 4.0, 0.013)
+	_sign_marker = lap
+	_sign_number = _course.lap_for_road_marker(lap)
+	_sign_label = _sign_text(sign, "TOUR %d" % _sign_number, 4.0, 0.013)
 	return sign
+
+
+func refresh_sign(run) -> void:
+	if not is_instance_valid(sign):
+		return
+	var number: int = run.lap_for_road_marker(_sign_marker)
+	if number != _sign_number:
+		_sign_label.free()
+		_sign_number = number
+		_sign_label = _sign_text(sign, "TOUR %d" % number, 4.0, 0.013)
+
 
 func _box(parent: Node, pos: Vector3, size_: Vector3, hex: String) -> void:
 	var box := BoxMesh.new()
 	box.size = size_
 	_sign_part(parent, pos, box, Color(hex))
 
-func _sign_text(parent: Node, title: String, y: float, pixels: float) -> void:
+func _sign_text(parent: Node, title: String, y: float, pixels: float) -> MeshInstance3D:
 	var label := TextMesh.new()
 	label.depth = 0.0
 	label.curve_step = 2.0
@@ -553,6 +569,7 @@ func _sign_text(parent: Node, title: String, y: float, pixels: float) -> void:
 	label.pixel_size = minf(pixels, (3.3 if y > 3 else 4.31) / label.font.get_string_size(title, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size).x)
 	var lettering := _sign_part(parent, Vector3(0, y, 0.105), label, Color("#293c42"))
 	lettering.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return lettering
 
 ## Panneau, supports et lettrage emploient le même shader opaque que la route.
 ## Les lettres vectorielles gardent leur contour sans pipeline de texte transparent.

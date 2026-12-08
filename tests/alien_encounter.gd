@@ -34,7 +34,7 @@ func _check(condition: bool, message: String) -> void:
 func _reset(seed_value: int) -> void:
 	_run.start(seed_value)
 	_run.objects.clear()
-	_run._next_wave = INF
+	_run._next_road_item_z = INF
 	_run._traffic._next_spawn = INF
 	_events.clear()
 
@@ -191,8 +191,9 @@ func _test_combat() -> void:
 		_jump_toward_boss(boss, true)
 		_check(boss.health == 10 - strike and not _run.spring_ready,
 			"Un saut renforcé pendant la phase proche retire un point de vie (%d)." % strike)
-	_check(_run.lap > BOSS_LAP and _run.biome == "mesa" and _run.biome_for_lap(BOSS_LAP + 1) == "mesa",
-		"La prochaine borne prolonge le mesa pendant le combat.")
+	_check(_run.lap == BOSS_LAP and _run.road_lap() > BOSS_LAP
+		and _run.biome == "mesa" and _run.biome_for_lap(_run.road_lap() + 1) == "mesa",
+		"Les bornes physiques prolongent le mesa pendant que le tour reste figé.")
 	_check(_run.phase == "boss_outro" and _events.count("alien_boss_hit") == 10 and _events.count("boss_defeated") == 1,
 		"Le dixième choc déclenche la fuite de la soucoupe.")
 	var launch_height := boss.height
@@ -392,13 +393,19 @@ func _test_overlapping_boss_schedule() -> void:
 	_run.road_z = Road.z_for_lap(BOSS_LAP) - 0.10
 	_run.speed = 70.0
 	_drive(FRAME)
-	_check(_run.lap == BOSS_LAP and _run.biome == "snow", "Le chasse-neige conserve la montagne au tour réservé à l’Alien.")
+	var held_markers := BOSS_LAP - Run.SNOWPLOW_BOSS_LAP
+	_check(_run.lap == Run.SNOWPLOW_BOSS_LAP and _run.biome == "snow",
+		"Le chasse-neige garde son tour même après dix bornes physiques.")
 	_run.boss.active = false
 	_run._begin_boss_outro()
 	_drive(_run.boss.outro_seconds + FRAME)
-	_check(_run.boss == null and _run.biome_for_lap(BOSS_LAP + 1) == "mesa", "La première borne libre annonce le mesa.")
 	_run.road_z = Road.z_for_lap(BOSS_LAP + 1) - 0.10
 	_run.speed = 70.0
 	_drive(FRAME)
+	_check(_run.boss == null and _run.lap == Run.SNOWPLOW_BOSS_LAP + 1
+		and _run.biome_for_lap(BOSS_LAP + held_markers) == "mesa",
+		"Après la victoire, le cycle reprend et le mesa reste prévu au tour de l’Alien.")
+	_run.road_z = Road.z_for_lap(BOSS_LAP + held_markers) - 0.10
+	_drive(FRAME)
 	_check(_run.boss != null and _run.boss.id == "alien" and _run.biome == "mesa",
-		"L’Alien attend la première borne libre lorsque le chasse-neige s’éternise.")
+		"L’Alien apparaît à son tour après les neuf niveaux de conduite.")

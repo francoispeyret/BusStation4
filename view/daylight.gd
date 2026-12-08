@@ -168,16 +168,19 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sky_paint.set_shader_parameter("sun_direction", sun_direction)
 	sky_paint.set_shader_parameter("moon_direction", _direction(moon_height, moon_azimuth))
 	_set_reflected_sky_parameter(&"night", night)
-	var current := ATMOSPHERES[run.biome_for_lap(run.lap)]
+	var progress := Run.Road.progress_at(run.course_z())
+	var marker := 1 + floori(progress)
+	var distance_in_section := fmod(progress, 1.0)
+	var current := ATMOSPHERES[run.biome_for_lap(marker)]
 	var previous := current
 	var following := current
 	var transition := 0.0
-	if run.lap > 1 and run.lap_progress < BIOME_BLEND:
-		previous = ATMOSPHERES[run.biome_for_lap(run.lap - 1)]
-		transition = smoothstep(-BIOME_BLEND, BIOME_BLEND, run.lap_progress)
-	elif run.lap_progress > 1.0 - BIOME_BLEND:
-		following = ATMOSPHERES[run.biome_for_lap(run.lap + 1)]
-		transition = smoothstep(-BIOME_BLEND, BIOME_BLEND, run.lap_progress - 1.0)
+	if marker > 1 and distance_in_section < BIOME_BLEND:
+		previous = ATMOSPHERES[run.biome_for_lap(marker - 1)]
+		transition = smoothstep(-BIOME_BLEND, BIOME_BLEND, distance_in_section)
+	elif distance_in_section > 1.0 - BIOME_BLEND:
+		following = ATMOSPHERES[run.biome_for_lap(marker + 1)]
+		transition = smoothstep(-BIOME_BLEND, BIOME_BLEND, distance_in_section - 1.0)
 	var local_horizon: Color = previous[Atmosphere.HORIZON].lerp(following[Atmosphere.HORIZON], transition)
 	var local_zenith: Color = previous[Atmosphere.ZENITH].lerp(following[Atmosphere.ZENITH], transition)
 	var local_cloud_shadow: Color = previous[Atmosphere.CLOUD_SHADOW].lerp(following[Atmosphere.CLOUD_SHADOW], transition)

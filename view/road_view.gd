@@ -228,6 +228,7 @@ func render_run(run, showroom := false) -> void:
 			var section: Section = _chunks[index]
 			# La parcelle sinistrée reste en ville le temps de la dépasser, même à une borne.
 			if taxi_resume and (index * Section.CHUNK == defeated.crash_lot.section_start or section.population.matches_route(run)):
+				section.refresh_sign(run)
 				continue
 			_release_section(index, section)
 			_chunks.erase(index)

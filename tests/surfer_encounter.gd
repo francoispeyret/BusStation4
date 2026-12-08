@@ -107,7 +107,7 @@ func _test_road_items() -> void:
 
 func _quiet_road(run: Run) -> void:
 	run.objects.clear()
-	run._next_wave = INF
+	run._next_road_item_z = INF
 	run.target_speed = 0.0
 	run.speed = 0.0
 

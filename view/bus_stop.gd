@@ -137,7 +137,7 @@ func animate(run, stage) -> void:
 	if run.served_stop_lap == _lap:
 		progress = 1.0
 	# Une fin de partie demandée à quai fige aussi la file des voyageurs.
-	elif run.lap == _lap:
+	elif run.road_lap() == _lap:
 		progress = run.boarding_progress
 	var door := Vector3(_side * (float(stage.model.width) * 0.5 - 0.30), 0.52, -0.28 * float(stage.model.length))
 	for i in passengers.size():

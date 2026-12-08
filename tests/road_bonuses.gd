@@ -26,7 +26,7 @@ func _quiet_run() -> Run:
 	var run := Run.new()
 	run.start(27)
 	run.objects.clear()
-	run._next_wave = INF
+	run._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 	return run
 
@@ -37,7 +37,7 @@ func _quiet_coop() -> CoopRun:
 	var driver := race.camera_run()
 	driver.objects.clear()
 	driver._traffic._next_spawn = INF
-	driver._next_wave = INF
+	driver._next_road_item_z = INF
 	return race
 
 
@@ -637,7 +637,7 @@ func _test_scene() -> void:
 	run.event_happened.disconnect(scene._on_event)
 	run.start(27)
 	run.objects.clear()
-	run._next_wave = INF
+	run._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 	_collect(run, "bumper")
 	_collect(run, "spring")

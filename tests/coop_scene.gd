@@ -368,7 +368,7 @@ func _verify_revival(game: Node, survivor: Run, destroyed: Run) -> void:
 		player.target_speed = Run.INITIAL_TARGET_SPEED
 	survivor.objects.clear()
 	survivor._traffic.vehicles.clear()
-	survivor._next_wave = approach + 400.0
+	survivor._next_road_item_z = approach + 400.0
 	survivor._traffic._next_spawn = approach + 400.0
 	survivor.health = 1.25
 	destroyed.health = 1.0

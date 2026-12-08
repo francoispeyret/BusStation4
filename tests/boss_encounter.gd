@@ -114,11 +114,14 @@ func _test_road_and_victory() -> void:
 	_check(_run.biome_for_lap(BOSS_LAP + 18) == "city", "Le rendu anticipe une ville continue.")
 	_run.road_z = Run.Road.stop_z(BOSS_LAP) - 50.0
 	_check(not _run.can_request_stop(), "La course ne quitte pas le combat pour un arrêt.")
+	var frozen_progress := _run.lap_progress
+	var completed := _events.count("lap")
 	_run.road_z = Run.Road.z_for_lap(BOSS_LAP + 1) - 0.10
 	_run.speed = 48.0
 	_drive_for(FRAME, 0.0)
-	_check(_run.lap == BOSS_LAP + 1 and _run.biome == "city" and _run.biome_for_lap(BOSS_LAP + 1) == "city",
-		"Le tour suivant prolonge la ville.")
+	_check(_run.lap == BOSS_LAP and _run.road_lap() == BOSS_LAP + 1 and _run.biome == "city"
+		and _run.biome_for_lap(BOSS_LAP + 1) == "city" and _events.count("lap") == completed
+		and _run.lap_progress == frozen_progress, "Une borne physique prolonge la ville et fige le tour du taxi.")
 	_check(_run.objects.all(func(object): return object.type in ["boss_bicycle", "pothole", "ramp"]),
 		"Seuls les vélos blancs, nids-de-poule et tremplins restent sur la route.")
 	_run.boss._next_mark = INF
@@ -152,7 +155,7 @@ func _test_road_and_victory() -> void:
 		_run.objects.clear()
 		if strike == 10:
 			# La dernière attaque atterrit assez près de la borne pour la franchir pendant le crash.
-			crossing_lap = _run.lap + 1
+			crossing_lap = _run.road_lap() + 1
 			_run.road_z = Run.Road.z_for_lap(crossing_lap) - 25.0
 			_run.speed = 62.0
 			scene.render_run(_run)
@@ -198,9 +201,9 @@ func _test_road_and_victory() -> void:
 	_check(section != null and scene._chunks.get(chunk_index) == section and loft != null and not loft.visible,
 		"La reprise conserve le tronçon du crash et l'immeuble reste au sol.")
 	_check(_events.count("boss_explosion") == 3 and _events.count("boss_outro_finished") == 1
-		and _run.score > score and _run.road_z - outro_road_z <= 23.0 and _run.health == 3.0,
-		"La fin du combat préserve la partie et comptabilise la borne franchie.")
-	_check(_run.lap == crossing_lap and _run.biome == "city"
+		and _run.score >= score and _run.road_z - outro_road_z <= 23.0 and _run.health == 3.0
+		and _events.count("lap") == completed, "La scène de victoire conserve le tour et ses récompenses.")
+	_check(_run.lap == BOSS_LAP and _run.road_lap() == crossing_lap and _run.biome == "city"
 		and _run.biome_for_lap(crossing_lap + 1) == "forest"
 		and _run.biome_for_lap(crossing_lap + 2) == "city", "La sortie du combat retrouve l'ordre des destinations.")
 	_check(_run.objects.any(func(object): return object.type in ["cone", "boost", "oil", "repair"])
@@ -215,6 +218,13 @@ func _test_road_and_victory() -> void:
 	scene.render_run(_run)
 	_check(not scene._chunks.has(chunk_index), "Le tronçon est hors du décor quand les débris sont libérés.")
 	scene.free()
+	_run.road_z = Run.Road.stop_z(crossing_lap) - 60.0
+	_check(_run.can_request_stop(), "Le quai reste desservi après le décalage entre la borne et le tour.")
+	_run.road_z = Run.Road.z_for_lap(crossing_lap + 1) - 0.10
+	_run.speed = 70.0
+	_drive_for(FRAME, 0.0)
+	_check(_run.lap == BOSS_LAP + 1 and _events.count("lap") == completed + 1 and _run.biome == "forest",
+		"La première borne après le combat reprend au tour suivant et récompense une seule fois.")
 	_check_shield_loot(true)
 	_run.start(41)
 	_check(_run.boss == null and not _run.shield_active, "Une nouvelle partie réinitialise le combat et les protections.")
@@ -223,12 +233,11 @@ func _test_road_and_victory() -> void:
 
 func _check_shield_loot(after_victory: bool) -> void:
 	# Échantillonner le butin loin de la zone de dégagement d’un arrêt.
-	_run.road_z = Run.Road.z_for_lap(_run.lap) + 55.0
-	_run._wave = 5
+	_run.road_z = Run.Road.z_for_lap(_run.road_lap()) + 55.0
 	var shield: Array[Dictionary] = []
 	for draw in 200:
 		_run.objects.clear()
-		_run._add_random_wave(1.0)
+		_run._add_road_loot(0.0, 1.0)
 		shield = _run.objects.filter(func(object): return object.type == "shield")
 		if not shield.is_empty():
 			break

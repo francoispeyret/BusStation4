@@ -45,53 +45,55 @@ func _sample_course(seed_value: int) -> Dictionary:
 func _test_course() -> void:
 	var course := _sample_course(41)
 	_check(course == _sample_course(41), "Une même graine reproduit les objets, leurs voies et les limites des radars")
-	var first: Dictionary[String, float] = {}
-	var lanes := {}
-	var hazards := {}
-	var road_hazards := 0
-	var shoulder_hazards := 0
-	var shoulder_sides := {}
+	_check(course != _sample_course(42), "Changer de graine modifie le placement des objets")
+	var kinds := {}
+	var positions: Array[float] = []
 	for entry: Array in course.values():
 		var kind: String = entry[0]
 		var lane: float = entry[1]
 		var z: float = entry[2]
 		var lane_count: int = entry[3]
-		var is_hazard := kind in Run.HAZARDS or kind == "rockfall"
+		kinds[kind] = true
+		positions.append(Run.Road.metres_at_z(z))
+		_check(not Run.Road.is_stop_clearway(z), "Le placement laisse libre l’approche du quai")
 		var offset := absf(lane) * Run.LANE_WIDTH
 		if offset > Run.Road.ROAD_HALF_WIDTH:
-			shoulder_hazards += 1
-			shoulder_sides[signf(lane)] = true
-			_check(is_hazard and lane_count == 1 and offset < Run.Road.DRIVABLE_HALF_WIDTH,
+			_check((kind in Run.HAZARDS or kind == "rockfall") and lane_count == 1 and offset < Run.Road.DRIVABLE_HALF_WIDTH,
 				"Les obstacles d’accotement occupent la bande extérieure accessible au bus")
-			_check(not Run.Road.is_stop_clearway(z), "Les obstacles d’accotement laissent l’approche du quai libre")
-			_check(shoulder_hazards * 4 == road_hazards, "Chaque quatrième obstacle de chaussée ajoute un obstacle d’accotement")
 			continue
-		if is_hazard:
-			road_hazards += 1
 		if kind == "radar":
 			var limit: int = entry[4]
 			_check(lane_count in [1, 2, 3] and limit >= 40 and limit <= 90 and limit % 5 == 0,
 				"Chaque radar tire sa largeur et sa limite dans les plages prévues")
-		if kind in ["ticket", "shield", "radar", "rockfall"]:
-			first[kind] = minf(z, first.get(kind, INF))
-			_check(not Run.Road.is_stop_clearway(z), "Les nouveaux objets laissent l’approche du quai libre")
 		if kind == "ramp":
 			continue
 		for i in lane_count:
 			var covered_lane := lane + i - (lane_count - 1) * 0.5
-			var placement := Vector2(covered_lane, z)
 			_check(covered_lane == roundf(covered_lane) and int(covered_lane) in Run.LANES,
 				"Les objets occupent des voies contiguës de la chaussée")
-			_check(not lanes.has(placement), "Deux objets occupent la même voie et le même emplacement")
-			lanes[placement] = true
-		if is_hazard or kind in Run.RARE_HAZARDS or (kind == "radar" and lane_count < Run.LANES.size()):
-			hazards[z] = hazards.get(z, 0) + lane_count
-	_check(shoulder_sides.size() == 2 and shoulder_hazards == floori(road_hazards / 4.0),
-		"Les deux accotements accueillent ensemble un quart du nombre d’obstacles de chaussée")
-	for count in hazards.values():
-		_check(count < Run.LANES.size(), "Les vagues avec obstacles ou radar partiel laissent une voie libre")
-	_check(first.get("ticket", INF) < 150.0 and first.get("radar", INF) < 400.0
-		and first.get("rockfall", INF) < 600.0, "Le ticket de départ, le radar et les premiers éboulis gardent leur placement")
+	positions.sort()
+	for i in range(1, positions.size()):
+		_check(positions[i] - positions[i - 1] >= Run.ROAD_ITEM_MIN_GAP - 0.001,
+			"Les objets sont répartis sur la longueur avec un espace entre eux")
+	_check(["ticket", "radar", "rockfall"].all(func(kind): return kinds.has(kind)),
+		"La route conserve les tickets, radars et éboulis")
+
+
+func _test_cycle_density() -> void:
+	var counts := PackedInt32Array()
+	counts.resize(19)
+	var sampled := Run.new(true, false)
+	for seed_value in range(1, 17):
+		sampled.start(seed_value)
+		sampled._fill_road(Run.Road.z_for_lap(20))
+		for object in sampled.objects:
+			var index := Run.Road.lap_at_z(object.z) - 1
+			counts[index] += 1
+	for index in range(3, 9):
+		_check(counts[index] > counts[index - 1] and counts[index + 10] > counts[index + 9],
+			"Le tour %d augmente la densité à chaque cycle" % (index + 1))
+	_check(counts[8] > 2 * counts[2] and counts[10] < counts[8] * 0.6,
+		"La route s’intensifie jusqu’au dernier tour et retrouve le rythme facile au cycle suivant")
 
 
 func _test_rare_hazard_generation() -> void:
@@ -101,14 +103,15 @@ func _test_rare_hazard_generation() -> void:
 		for entry: Array in _sample_course(seed_value).values():
 			var lane: float = entry[1]
 			var on_road := lane == roundf(lane) and int(lane) in Run.LANES
-			if entry[0] in Run.HAZARDS and on_road:
+			if (entry[0] in Run.HAZARDS or Hazards.DEFINITIONS.has(entry[0]) or entry[0] == "rockfall") and on_road:
 				common += 1
 			elif counts.has(entry[0]):
 				counts[entry[0]] += 1
 				_check(on_road and entry[2] >= 250.0 and not Run.Road.is_stop_clearway(entry[2]),
 					"Les obstacles rares occupent une voie et laissent le départ et les quais libres")
 	for kind: String in counts:
-		_check(counts[kind] > 0 and counts[kind] * 10 < common, "L’apparition de %s reste rare" % kind)
+		_check(counts[kind] > 0 and counts[kind] * 10 < common,
+			"L’apparition de %s reste rare (%d pour %d obstacles courants)" % [kind, counts[kind], common])
 
 
 func _test_biome_obstacles() -> void:
@@ -178,16 +181,12 @@ func _test_forest_firs() -> void:
 	_check(selected.size() == Hazards.FIR_VARIANTS, "La génération utilise les trois sapins de la Forêt")
 
 
-func _test_long_tree_waves() -> void:
+func _test_long_tree_placement() -> void:
 	for wide_road in [false, true]:
 		var sampled := Run.new(true, false, wide_road)
 		sampled.start(41)
 		sampled.set_route(["forest", "forest", "forest", "forest", "forest", "forest"])
 		sampled._fill_road(6200.0)
-		var waves := {}
-		for item in sampled.objects:
-			if not Run.LOOT_WEIGHTS.has(item.type):
-				waves.get_or_add(item.z, []).append(item)
 		var rotated := 0
 		for tree in sampled.objects:
 			if tree.type not in Hazards.TREES or tree.yaw == 0.0:
@@ -197,10 +196,9 @@ func _test_long_tree_waves() -> void:
 			var half_span: float = footprint.x * absf(cos(tree.yaw)) + footprint.y * absf(sin(tree.yaw))
 			var spacing := Run.LANE_WIDTH * cos(atan(Run.road_slope(sampled.road_z + tree.z)))
 			var accessible := false
-			var blockers: Array = waves[tree.z]
 			for lane: int in sampled.lanes:
 				var clear := absf(tree.lane - lane) * spacing > half_span + Run.BUS_HALF_WIDTH
-				if clear and not blockers.any(func(item: Dictionary): return absf(item.lane - lane) < 0.5):
+				if clear:
 					accessible = true
 					break
 			_check(accessible, "Un arbre de six mètres laisse au moins une voie libre")
@@ -421,7 +419,7 @@ func _test_radar() -> void:
 func _test_radar_jump() -> void:
 	for spring in [false, true]:
 		_reset()
-		_run._next_wave = INF
+		_run._next_road_item_z = INF
 		_run._traffic._next_spawn = INF
 		_run.distance = 500.0
 		_run.speed = 80.0
@@ -461,7 +459,7 @@ func _test_rockfall() -> void:
 
 func _test_hypnosis() -> void:
 	_reset()
-	_run._next_wave = INF
+	_run._next_road_item_z = INF
 	_run._traffic._next_spawn = INF
 	_spawn("hypnosis")
 	_run.step(FRAME, 0.0, false)
@@ -508,7 +506,7 @@ func _test_hypnosis() -> void:
 
 func _test_stop_sign() -> void:
 	_reset()
-	_run._next_wave = INF
+	_run._next_road_item_z = INF
 	_run._traffic._next_spawn = INF
 	_run.speed = Run.ROCKET_SPEED
 	_run.rocket_remaining = 100.0
@@ -568,7 +566,7 @@ func _test_combo() -> void:
 func _test_lap_combo() -> void:
 	for full_life in [true, false]:
 		_reset()
-		_run._next_wave = INF
+		_run._next_road_item_z = INF
 		_run._traffic._next_spawn = INF
 		_run.health = Run.MAX_HEALTH if full_life else Run.MAX_HEALTH - 0.25
 		_run.combo_hundredths = 125
@@ -584,10 +582,9 @@ func _test_lap_combo() -> void:
 
 func _test_shoulder_hazard() -> void:
 	_reset()
-	_run._road_hazards_since_shoulder = Run.ROAD_HAZARDS_PER_SHOULDER_HAZARD - 1
-	_run._add_road_hazard(1.0, -4.6, "barrier")
+	var shoulder := (_run.road_half_width + _run.drivable_half_width) * 0.5 / Run.LANE_WIDTH
+	_run._add_object(shoulder, -4.6, "barrier", {"shoulder": true})
 	var barrier: Dictionary = _run.objects.back()
-	_run.objects[0].passed = true
 	_run.step(FRAME, 0.0, false)
 	_check(barrier.get("shoulder", false) and barrier.passed and _events.is_empty() and _run.combo_hundredths == 100,
 		"Rester sur la chaussée en passant un obstacle d’accotement préserve le combo")
@@ -608,7 +605,7 @@ func _drive_until_distance(target: float) -> void:
 
 func _test_shoulder_combo() -> void:
 	_reset()
-	_run._next_wave = INF
+	_run._next_road_item_z = INF
 	_run._traffic._next_spawn = INF
 	_run.combo_hundredths = 130
 	_run.lane_x = 1.7
@@ -826,7 +823,8 @@ func _test() -> void:
 	_test_rare_hazard_generation()
 	_test_biome_obstacles()
 	_test_forest_firs()
-	_test_long_tree_waves()
+	_test_long_tree_placement()
+	_test_cycle_density()
 	_test_new_obstacle_contacts()
 	_test_ramp_generation()
 	_test_ramp_view()

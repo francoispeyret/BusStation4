@@ -104,7 +104,7 @@ func _test_shared_pickup() -> void:
 func _clear_road(run: Run) -> void:
 	run.objects.clear()
 	run.traffic.clear()
-	run._next_wave = INF
+	run._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 
 

@@ -7,6 +7,7 @@ signal radar_speeding(lane: float, absolute_z: float)
 
 const Road = preload("res://arcade/road.gd")
 const Traffic = preload("res://arcade/traffic.gd")
+const RoadDensity := preload("res://arcade/road_density.gd")
 const RoadHazards := preload("res://arcade/road_hazards.gd")
 const TireTracks := preload("res://arcade/tire_tracks.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
@@ -14,12 +15,12 @@ const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const Jackie := preload("res://arcade/bosses/jackie.gd")
 const CoopContact := preload("res://arcade/coop_contact.gd")
-const TAXI_BOSS_LAP := 10
-const SNOWPLOW_BOSS_LAP := 20
-const ALIEN_BOSS_LAP := 30
-const SPIDER_BOSS_LAP := 40
-const JACKIE_BOSS_LAP := 50
-const SURFER_BOSS_LAP := 60
+const TAXI_BOSS_LAP := RoadDensity.CYCLE_LAPS
+const SNOWPLOW_BOSS_LAP := 2 * RoadDensity.CYCLE_LAPS
+const ALIEN_BOSS_LAP := 3 * RoadDensity.CYCLE_LAPS
+const SPIDER_BOSS_LAP := 4 * RoadDensity.CYCLE_LAPS
+const JACKIE_BOSS_LAP := 5 * RoadDensity.CYCLE_LAPS
+const SURFER_BOSS_LAP := 6 * RoadDensity.CYCLE_LAPS
 const BOSS_SCHEDULE := {
 	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
 	SNOWPLOW_BOSS_LAP: preload("res://arcade/bosses/snowplow.gd"),
@@ -88,7 +89,9 @@ const HAZARDS := ["cone", "barrier", "oil", "pothole"]
 const OIL_SPILL := "oil_spill"
 const RARE_HAZARDS := ["hypnosis", "stop_sign"]
 const RARE_HAZARD_ROLLS := 40
-const ROAD_HAZARDS_PER_SHOULDER_HAZARD := 4
+const ROAD_ITEM_MIN_GAP := 10.0
+const SURFER_ITEM_GAP := 21.0
+const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
 const LOOT_WEIGHTS := {
 	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
 	"bumper": 7, "shield": 5, "snowflake": 4, "ghost": 3, "balloon": 3, "rocket": 2, "alien": 1,
@@ -237,12 +240,14 @@ var _bosses_enabled := true
 var _shield_pickups_unlocked := false
 var _oil_spills_unlocked := false
 var _random_state := 0
+var _placement_rng := RandomNumberGenerator.new()
 var _loot_rng := RandomNumberGenerator.new()
 var _loot_ready_z: Dictionary[String, float] = {}
 var _scenery_seed := 0
 var _scenery_state := 0
 var _lap_biomes: Array[String] = ["hills"]
 var _boss_lap_biomes: Dictionary[int, String] = {}
+var _held_lap_markers := PackedInt32Array()
 var _pending_bosses: Array[Script] = []
 var _pending_boss_lap := 0
 var _alien_transport: AlienRide
@@ -263,11 +268,7 @@ var _service_target_z := 0.0
 var _service_target_lane := 0.0
 var _service_duration := 0.0
 var _arrival_rate := 0.0
-var _wave := 0
-var _road_hazards_since_shoulder := 0
-var _next_wave := 0.0
-var _next_ramp := 0.0
-var _next_rocket := 0.0
+var _next_road_item_z := 0.0
 var _object_id := 0
 var _bonus := 0
 var _shoulder_metres := 0.0
@@ -402,18 +403,20 @@ func _take_shared_road(previous) -> void:
 	previous._objects = empty_objects
 	previous._traffic = Traffic.new()
 	_random_state = previous._random_state
+	_placement_rng = previous._placement_rng
 	_loot_rng = previous._loot_rng
 	_loot_ready_z = previous._loot_ready_z
 	_scenery_state = previous._scenery_state
 	_lap_biomes = previous._lap_biomes
 	_boss_lap_biomes = previous._boss_lap_biomes
+	_held_lap_markers = previous._held_lap_markers
+	_pending_bosses.assign(previous._pending_bosses)
+	_pending_boss_lap = previous._pending_boss_lap
+	previous._pending_bosses.clear()
+	previous._pending_boss_lap = 0
 	_shield_pickups_unlocked = previous._shield_pickups_unlocked
 	_oil_spills_unlocked = previous._oil_spills_unlocked
-	_wave = previous._wave
-	_road_hazards_since_shoulder = previous._road_hazards_since_shoulder
-	_next_wave = previous._next_wave
-	_next_ramp = previous._next_ramp
-	_next_rocket = previous._next_rocket
+	_next_road_item_z = previous._next_road_item_z
 	_object_id = previous._object_id
 	_boss = previous._boss
 	_defeated_boss = previous._defeated_boss
@@ -453,6 +456,18 @@ func course_z() -> float:
 	return road_z if depth_offset == 0.0 else Road.z_at_distance(Road.metres_at_z(road_z) - depth_offset)
 
 
+## Les sections de décor et les quais suivent les bornes physiques, espacées d'un kilomètre.
+func road_lap() -> int:
+	return Road.lap_at_z(course_z())
+
+
+## Un tour de jeu peut couvrir plusieurs sections physiques pendant un boss.
+func lap_for_road_marker(marker: int) -> int:
+	var driver = world_driver()
+	var level: int = marker - driver._held_lap_markers.bsearch(marker, false)
+	return mini(level, driver.lap) if driver.boss != null else level
+
+
 func _road_z_at_course(reference_z: float) -> float:
 	return reference_z if depth_offset == 0.0 else Road.z_at_distance(Road.metres_at_z(reference_z) + depth_offset)
 
@@ -476,12 +491,14 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	sequence += 1
 	course_seed = seed_value & 0xffffffff
 	_random_state = course_seed
+	_placement_rng.seed = course_seed ^ 0x7f4a7c15
 	_loot_rng.seed = course_seed ^ 0x9e3779b9
 	_loot_ready_z.clear()
 	_scenery_seed = (_random_state ^ 0x6d2b79f5) & 0xffffffff
 	_scenery_state = _scenery_seed
 	_lap_biomes = ["hills"]
 	_boss_lap_biomes.clear()
+	_held_lap_markers = PackedInt32Array()
 	_pending_bosses.clear()
 	_pending_boss_lap = 0
 	_alien_transport = null
@@ -551,16 +568,11 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	flat = false
 	_bonus = 0
 	_shoulder_metres = 0.0
-	# Les trois premières vagues sont réservées au départ du premier tour.
-	_wave = 3 if completed_laps > 0 else 0
-	_road_hazards_since_shoulder = 0
 	_object_id = 0
 	_input = 0.0
 	_lane_motion = 0.0
 	_slide_direction = 1.0
-	_next_wave = start_z + 55.0
-	_next_ramp = start_z + 77.0 + _random() * 22.0
-	_next_rocket = start_z + 450.0 + _random() * 300.0
+	_next_road_item_z = start_z + _placement_rng.randf_range(42.0, 65.0)
 	_update_wheel_contact()
 
 
@@ -583,7 +595,7 @@ func start_boss_debug(boss_lap: int, seed_value: int) -> bool:
 func biome_for_lap(number: int) -> String:
 	if _world_driver != null:
 		return world_driver().biome_for_lap(number)
-	if boss != null and number >= lap:
+	if boss != null and number >= lap + _held_lap_markers.size():
 		return boss.biome
 	# Les requêtes du rendu gardent le même parcours et ne consomment aucun tirage de trafic.
 	while _lap_biomes.size() < number:
@@ -596,9 +608,10 @@ func biome_for_lap(number: int) -> String:
 		_lap_biomes.append(BIOMES[index])
 	if _boss_lap_biomes.has(number):
 		return _boss_lap_biomes[number]
-	if not _pending_bosses.is_empty() and number == _pending_boss_lap:
+	var level := lap_for_road_marker(number)
+	if not _pending_bosses.is_empty() and level == _pending_boss_lap:
 		return _pending_bosses.front().BIOME
-	var encounter := _boss_for_lap(number)
+	var encounter := _boss_for_lap(level)
 	if encounter != null:
 		return encounter.BIOME
 	return _lap_biomes[maxi(1, number) - 1]
@@ -613,11 +626,14 @@ func stop_passengers(number: int) -> int:
 
 
 func can_request_stop() -> bool:
-	if phase != "driving" or lap <= served_stop_lap or _boss_active() or alien_transport_active() \
+	if phase != "driving" or boss != null or alien_transport_active() \
 			or _stop_sign_remaining > 0.0:
 		return false
+	var marker := road_lap()
+	if marker <= served_stop_lap:
+		return false
 	var approach_z := road_z if _teammate == null else course_z()
-	var ahead := Road.stop_z(lap) - approach_z
+	var ahead := Road.stop_z(marker) - approach_z
 	return ahead >= STOP_REQUEST_NEAR and ahead <= STOP_REQUEST_FAR
 
 
@@ -640,7 +656,7 @@ func set_route(ids: Array) -> void:
 			release_controls()
 		_resume_road_after_boss()
 	defeated_boss = null
-	biome = biome_for_lap(lap)
+	biome = biome_for_lap(road_lap())
 	sequence += 1
 
 
@@ -664,7 +680,7 @@ func release_spell() -> bool:
 					or (partner != null and partner.active_spell == "balloon" and partner.spell_progress < 1.0)):
 				return false
 			_begin_alien_transport()
-			var next_pickup := Road.z_for_lap(lap + 1) + _loot_cooldown(kind)
+			var next_pickup := Road.z_for_lap(road_lap() + 1) + _loot_cooldown(kind)
 			var cooldowns: Dictionary[String, float] = world_driver()._loot_ready_z
 			cooldowns[kind] = maxf(cooldowns.get(kind, -INF), next_pickup)
 		"balloon":
@@ -926,7 +942,8 @@ func _begin_pull_in() -> void:
 		partner.slip = 0.0
 	boarding_progress = 0.0
 	_phase_time = 0.0
-	_prepare_stop_path(Road.stop_z(lap), stop_side(lap) * stop_lane)
+	var marker := road_lap()
+	_prepare_stop_path(Road.stop_z(marker), stop_side(marker) * stop_lane)
 	var ahead := _service_path.get_baked_length()
 	var entry_speed := speed / 3.6
 	_service_duration = clampf(ahead / clampf(entry_speed * 0.78, 10.0, 25.0) + 0.65, 1.65, 10.0)
@@ -952,16 +969,17 @@ func _advance_service(dt: float) -> void:
 			if t >= 1.0:
 				phase = "boarding"
 				_phase_time = 0.0
-				_service_duration = 0.45 + 0.9 * stop_passengers(lap)
+				_service_duration = 0.45 + 0.9 * stop_passengers(road_lap())
 				steer = 0.0
 				_reward_stop_arrival()
 		"boarding":
 			boarding_progress = t
 			if t >= 1.0:
 				phase = "pulling_out"
-				served_stop_lap = lap
+				served_stop_lap = road_lap()
 				braking = false
-				_prepare_stop_path(road_z + STOP_REJOIN_METRES, stop_side(lap) * (stop_lane - Road.STOP_LANE + 1.0))
+				var merge_lane := stop_side(served_stop_lap) * (stop_lane - Road.STOP_LANE + 1.0)
+				_prepare_stop_path(road_z + STOP_REJOIN_METRES, merge_lane)
 				_phase_time = 0.0
 				_service_duration = STOP_REJOIN_SECONDS
 				_reward_stop_departure()
@@ -990,7 +1008,7 @@ func _follow_team_stop(driver, dt: float) -> void:
 	phase = driver.phase
 	boarding_progress = driver.boarding_progress
 	braking = driver.braking
-	var side := stop_side(lap)
+	var side := stop_side(driver.road_lap())
 	var lane_at_stop: float = driver.lane_x - side * 0.85
 	lane_x = lerpf(lane_x, lane_at_stop, 1.0 - exp(-3.0 * dt))
 	var metres := maxf(0.0, Road.metres_at_z(driver.course_z()) - Road.metres_at_z(course_z()))
@@ -1001,7 +1019,7 @@ func _follow_team_stop(driver, dt: float) -> void:
 
 
 func _begin_stop_respawn(driver, approach_distance: float, duration: float) -> void:
-	var side: float = driver.stop_side(driver.lap)
+	var side: float = driver.stop_side(driver.road_lap())
 	road_z = driver.road_z - approach_distance
 	lane_x = driver.lane_x - side * 1.8
 	world_heading = atan(road_slope(road_z))
@@ -1055,7 +1073,7 @@ func _advance_stop_respawn(driver, dt: float) -> void:
 	if t < 1.0:
 		return
 	health = MAX_HEALTH
-	served_stop_lap = lap
+	served_stop_lap = driver.road_lap()
 	boarding_progress = driver.boarding_progress
 	phase = "boarding"
 	release_controls()
@@ -1316,24 +1334,27 @@ func _update_course(travel: float) -> void:
 
 func _update_lap() -> void:
 	var progress := Road.progress_at(course_z())
-	lap_progress = fmod(progress, 1.0)
-	var new_lap := 1 + floori(progress)
+	var marker := 1 + floori(progress)
+	var encounter := boss
+	if encounter != null and _world_driver == null:
+		# Prolonge le biome et décale les prochaines bornes du parcours prévu.
+		var first := lap + _held_lap_markers.size() + 1
+		for crossed in range(first, marker + 1):
+			_held_lap_markers.append(crossed)
+			_lap_biomes.insert(crossed - 1, encounter.biome)
+			_boss_lap_biomes[crossed] = encounter.biome
+		return
+	lap_progress = fmod(progress, 1.0) if encounter == null else world_driver().lap_progress
+	var new_lap := lap_for_road_marker(marker)
 	if new_lap > lap:
-		if _world_driver == null and boss != null:
-			# Matérialise les tours supplémentaires pour reprendre le parcours prévu après le combat.
-			for index in range(lap, new_lap):
-				_lap_biomes.insert(index, boss.biome)
-				_boss_lap_biomes[index + 1] = boss.biome
 		lap = new_lap
-		var encounter := _boss_for_lap(lap)
-		if encounter != null and (boss == null or _world_driver == null):
+		var definition := _boss_for_lap(lap)
+		if definition != null and _world_driver == null:
 			if _pending_bosses.is_empty():
 				_pending_boss_lap = lap
-			_pending_bosses.append(encounter)
-		if not _pending_bosses.is_empty() and boss != null and _pending_boss_lap <= lap:
-			_pending_boss_lap = lap + 1
+			_pending_bosses.append(definition)
 		boarding_progress = 0.0
-		biome = biome_for_lap(lap)
+		biome = biome_for_lap(marker)
 		_reward("lap", 250, 10 if health == MAX_HEALTH else 0)
 		_start_pending_boss()
 
@@ -1375,7 +1396,7 @@ func _begin_boss(definition: Script) -> void:
 	boss = definition.new()
 	boss.begin(self)
 	biome = boss.biome
-	_boss_lap_biomes[lap] = boss.biome
+	_boss_lap_biomes[road_lap()] = boss.biome
 	objects.clear()
 	impacts.clear()
 	traffic.clear()
@@ -1483,6 +1504,7 @@ func _finish_boss_outro(encounter: BossEncounter = null) -> void:
 	if not finished:
 		_shield_pickups_unlocked = _shield_pickups_unlocked or encounter.unlocks_shield_pickups
 		_oil_spills_unlocked = _oil_spills_unlocked or encounter.id == "mechanical_spider"
+		lap_progress = fmod(Road.progress_at(course_z()), 1.0)
 		if _world_driver == null:
 			_resume_road_after_boss()
 			_fill_road()
@@ -1494,9 +1516,7 @@ func _finish_boss_outro(encounter: BossEncounter = null) -> void:
 
 func _resume_road_after_boss() -> void:
 	objects.clear()
-	_next_wave = road_z + 45.0
-	_next_ramp = road_z + 85.0
-	_next_rocket = maxf(_next_rocket, road_z + 240.0)
+	_next_road_item_z = road_z + _placement_rng.randf_range(42.0, 65.0)
 
 
 func _hit_boss_projectile(damage := 0.25, event_kind := "boss_player_hit") -> void:
@@ -1599,14 +1619,10 @@ func _tire_contact(x: float, z: float) -> float:
 	return clampf(0.5 + beyond / TIRE_WIDTH, 0.0, 1.0)
 
 
-# Même tirage 32 bits que tests/start-race.cjs, isolé des appels du rendu.
+# Les effets au contact n'utilisent pas les tirages de placement.
 func _random() -> float:
 	_random_state = (_random_state * 1664525 + 1013904223) & 0xffffffff
 	return float(_random_state) / 4294967296.0
-
-
-func _pick(items: Array) -> Variant:
-	return items[floori(_random() * items.size())]
 
 
 func _object_appearance_roll(id: int) -> int:
@@ -1635,22 +1651,19 @@ func _add_object(lane: float, z: float, type: String, properties: Dictionary = {
 
 
 func _add_road_hazard(lane: float, z: float, type: String) -> void:
-	if not _add_object(lane, z, type) or not _road_items:
-		return
-	_road_hazards_since_shoulder += 1
-	if _road_hazards_since_shoulder == ROAD_HAZARDS_PER_SHOULDER_HAZARD:
-		_road_hazards_since_shoulder = 0
-		var side := 1.0 if hash(Vector2i(course_seed, _wave)) & 1 else -1.0
+	if _road_items and _placement_rng.randf() < 0.20:
+		var side := 1.0 if _placement_rng.randi() & 1 else -1.0
 		var shoulder_lane := (road_half_width + drivable_half_width) * 0.5 / LANE_WIDTH
 		_add_object(side * shoulder_lane, z, type, {"shoulder": true})
+	else:
+		_add_object(lane, z, type)
 
 
 func _add_ramp(z: float) -> void:
-	var placement := _random()
+	var placement := _placement_rng.randf()
 	var lane_count := 1
 	if _road_items:
-		# Un tirage séparé conserve la séquence des vagues et l’espacement des tremplins.
-		var width_roll := hash(Vector2i(course_seed ^ 0x341e52a7, _wave)) % 100
+		var width_roll := _placement_rng.randi_range(0, 99)
 		if width_roll < 5:
 			lane_count = lanes.size()
 		elif width_roll < 15:
@@ -1671,103 +1684,59 @@ func _fill_road(ahead := 210.0) -> void:
 	if _boss_active():
 		boss.fill_road(self)
 		return
-	_fill_road_waves(ahead)
+	_fill_road_items(ahead)
 
 
-func _fill_road_waves(ahead: float, allowed_loot: Array[String] = []) -> void:
-	while _next_wave - road_z < ahead:
-		var z := _next_wave - road_z
-		match _wave:
-			0:
-				_add_road_hazard(0, z, "cone")
-				_add_object(-1, z, "boost")
-			1:
-				_add_road_hazard(-1, z, "oil")
-				if _road_items:
-					_add_object(0, z, "ticket")
-			2:
-				_add_road_hazard(1, z, "pothole")
-				if _road_items:
-					_add_road_loot(-1, z)
-			_:
-				_add_random_wave(z, allowed_loot)
-		var previous_wave := _next_wave
-		var late_density := smoothstep(9000.0, 34000.0, _next_wave) if _road_items else 0.0
-		var minimum_gap := lerpf(38.0, 27.0, late_density)
-		_next_wave += maxf(minimum_gap, 59.0 - _next_wave / 360.0) + _random() * 12.0
-		if _next_ramp <= _next_wave - 12.0:
-			var ramp_z := maxf(_next_ramp, previous_wave + 12.0)
-			_add_ramp(ramp_z - road_z)
-			_next_ramp = ramp_z + 115.0 + _random() * 60.0
-		_wave += 1
-
-
-func _add_random_wave(z: float, allowed_loot: Array[String] = []) -> void:
-	var safe: int = _pick(lanes)
-	var others := lanes.duplicate()
-	others.erase(safe)
-	var lane: int = _pick(others)
-	var hazard: String = _pick(HAZARDS)
-	var item_wave := _wave % 9 if _road_items else -1
-	var lane_count := 1
-	var spanning_tree := false
-	# Le tirage des obstacles rares ne déplace pas la suite aléatoire des vagues.
-	var rare_roll := hash(Vector2i(course_seed ^ 0x4c957f2d, _wave)) % RARE_HAZARD_ROLLS
-	var rare_wave := item_wave >= 0 and item_wave != 7 and _next_wave >= 250.0
-	var hazard_roll := hash(Vector2i(course_seed ^ 0x156074cb, _wave))
-	if item_wave == 4:
-		lane_count = 1 + floori(_random() * lanes.size())
-		var center := float(lane)
-		if lanes.size() == LANES.size():
-			match lane_count:
-				2:
-					# Les deux voies couvertes sont contiguës, donc la voie libre est latérale.
-					if safe == 0:
-						safe = -lane
-					center = -0.5 * safe
-				3:
-					center = 0.0
+func _fill_road_items(ahead: float, allowed_loot: Array[String] = []) -> void:
+	var in_encounter := _boss_active()
+	var loot := BASIC_LOOT if not _road_items and allowed_loot.is_empty() else allowed_loot
+	while _next_road_item_z < road_z + ahead:
+		var spawn_z := _next_road_item_z
+		var marker := Road.lap_at_z(spawn_z)
+		var gap := SURFER_ITEM_GAP if in_encounter else RoadDensity.gaps_for_lap(lap_for_road_marker(marker)).x
+		var spread := minf(gap * 0.35, gap - ROAD_ITEM_MIN_GAP)
+		var spacing := gap + _placement_rng.randf_range(-spread, spread)
+		_next_road_item_z = Road.z_at_distance(Road.metres_at_z(spawn_z) + spacing)
+		if spawn_z < road_z or (not in_encounter and Road.is_stop_clearway(spawn_z)):
+			continue
+		var roll := _placement_rng.randf()
+		var lane: float = lanes[_placement_rng.randi_range(0, lanes.size() - 1)]
+		var z := spawn_z - road_z
+		if roll < 0.14:
+			_add_ramp(z)
+		elif roll < 0.49:
+			_add_road_loot(lane, z, loot)
 		else:
-			var first := clampi(lane - (lane_count - 1) / 2, lanes.front(), lanes.back() + 1 - lane_count)
-			center = first + (lane_count - 1) * 0.5
-			if safe >= first and safe < first + lane_count and lane_count < lanes.size():
-				safe = first - 1 if first > lanes.front() else first + lane_count
-		_add_object(center, z, "radar", {"lane_count": lane_count, "speed_limit": _pick(RADAR_LIMITS)})
-	elif rare_wave and rare_roll < RARE_HAZARDS.size():
-		_add_object(lane, z, RARE_HAZARDS[rare_roll])
-	elif rare_wave and rare_roll == RARE_HAZARDS.size() and (_oil_spills_unlocked or _boss_active()):
-		_add_road_hazard(lane, z, OIL_SPILL)
-	elif _road_items and boss == null and item_wave != 7 and hazard_roll % 2 == 0:
-		var spawn_biome := biome_for_lap(Road.lap_at_z(road_z + z))
-		var kind := RoadHazards.pick(spawn_biome, hazard_roll >> 1)
-		spanning_tree = kind in RoadHazards.TREES \
-			and RoadHazards.tree_yaw(_object_appearance_roll(_object_id + 1)) != 0.0
-		if spanning_tree and absi(lane - safe) < 2:
-			# Un arbre oblique ou transversal peut empiéter sur la voie voisine.
-			lane = lanes.front() if lane < safe else lanes.back()
-			if absi(lane - safe) < 2:
-				safe = lanes.back() if lane == lanes.front() else lanes.front()
-		_add_object(lane, z, kind)
-	else:
-		_add_road_hazard(lane, z, "rockfall" if item_wave == 7 else hazard)
-	if lane_count == lanes.size():
-		return
-	if lane_count == 1 and _random() < minf(0.72, 0.18 + _next_wave / 5200.0):
-		# Ce tirage garde la séquence des vagues et des tremplins.
-		var secondary: String = _pick(HAZARDS)
-		if not spanning_tree:
-			others.erase(lane)
-			_add_road_hazard(others[0], z, secondary)
-	if _road_items or not allowed_loot.is_empty():
-		_add_road_loot(safe, z, allowed_loot)
-	# Le parcours de référence BS3 conserve ses apparitions programmées.
-	elif _wave % 12 == 6:
-		_add_object(safe, z, "repair")
-	elif _wave % 3 == 0:
-		_add_object(safe, z, "boost")
-	elif _next_wave >= _next_rocket:
-		_add_object(safe, z, "rocket")
-		_next_rocket = _next_wave + 900.0 + _random() * 500.0
+			_add_random_road_hazard(lane, z, marker)
+
+
+func _add_random_road_hazard(lane: float, z: float, marker: int) -> void:
+	if _road_items:
+		var roll := _placement_rng.randi_range(0, RARE_HAZARD_ROLLS - 1)
+		if road_z + z >= 250.0:
+			if roll < RARE_HAZARDS.size():
+				_add_object(lane, z, RARE_HAZARDS[roll])
+				return
+			if roll == RARE_HAZARDS.size() and (_oil_spills_unlocked or _boss_active()):
+				_add_road_hazard(lane, z, OIL_SPILL)
+				return
+		if roll >= RARE_HAZARD_ROLLS - 4:
+			var width := _placement_rng.randi_range(1, lanes.size())
+			var first := _placement_rng.randi_range(int(lanes.front()), int(lanes.back()) - width + 1)
+			var limit: int = RADAR_LIMITS[_placement_rng.randi_range(0, RADAR_LIMITS.size() - 1)]
+			_add_object(first + (width - 1) * 0.5, z, "radar", {"lane_count": width, "speed_limit": limit})
+			return
+		if roll >= RARE_HAZARD_ROLLS - 8:
+			_add_road_hazard(lane, z, "rockfall")
+			return
+		if boss == null and _placement_rng.randf() < 0.5:
+			var kind := RoadHazards.pick(biome_for_lap(marker), _placement_rng.randi())
+			if kind in RoadHazards.TREES and RoadHazards.tree_yaw(_object_appearance_roll(_object_id + 1)) != 0.0:
+				# L'extrémité d'un arbre de biais peut couvrir la voie adjacente.
+				lane = lanes.front() if lane < 0.0 else lanes.back()
+			_add_object(lane, z, kind)
+			return
+	_add_road_hazard(lane, z, HAZARDS[_placement_rng.randi_range(0, HAZARDS.size() - 1)])
 
 
 func _add_road_loot(lane: float, z: float, allowed_loot: Array[String] = []) -> void:

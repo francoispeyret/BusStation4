@@ -32,7 +32,7 @@ func begin(run, shared: bool) -> void:
 	_start_speed = run.speed
 	_start_lane = run.lane_x
 	_flight_lane = _start_lane if shared else 0.0
-	_target_z = run._road_z_at_course(Road.z_for_lap(run.lap + 1))
+	_target_z = run._road_z_at_course(Road.z_for_lap(run.road_lap() + 1))
 	# La décélération symétrique de l'approche parcourt la moitié de la distance à vitesse initiale.
 	var approach_metres := _start_speed / 3.6 * APPROACH_SECONDS * 0.85 * 0.5
 	_plan_flight(maxf(0.0, _road_metres(_target_z) - _road_metres(run.road_z) - approach_metres))

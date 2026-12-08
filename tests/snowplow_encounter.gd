@@ -264,13 +264,13 @@ func _test_combat(speed: float) -> void:
 		var target_heading := atan2(target_x - bus_x, LOOKAHEAD)
 		var steer := clampf(5.0 * (target_heading - _run.world_heading), -1.0, 1.0)
 		_run.step(FRAME, steer, false)
-		if _run.lap > BOSS_LAP and _run.biome == "snow":
+		if _run.road_lap() > BOSS_LAP and _run.lap == BOSS_LAP and _run.biome == "snow":
 			saw_next_mountain_lap = true
 	_check(_events.count("oil") == 0, "Les flaques peuvent être évitées à %.0f km/h." % speed)
 	_check(_run.health == Run.MAX_HEALTH and _events.count("shield") == 10 and _events.count("shield_used") == 10
 		and _events.count("snowplow_snowball") == 10 and _events.count("boss_hit") == 10 and boss.health == 0,
 		"Le parcours fournit les dix boucliers nécessaires pour gagner sans perdre de vie à %.0f km/h." % speed)
-	_check(saw_next_mountain_lap and _run.biome_for_lap(_run.lap + 1) == "snow",
+	_check(saw_next_mountain_lap and _run.biome_for_lap(_run.road_lap() + 1) == "snow",
 		"La montagne continue après la borne suivante et jusqu'à la fin de l'envol.")
 	_check(_run.phase == "boss_outro" and not boss.jets_active and boss.projectiles.is_empty()
 		and _events.count("boss_defeated") == 1, "Le dixième impact déclenche la victoire et arrête les flots.")
@@ -340,4 +340,5 @@ func _test_outro(boss: Snowplow) -> void:
 	camera.free()
 	_check(_events.count("snowplow_ascension") == 1 and _events.count("boss_outro_finished") == 1
 		and boss.ascent_progress == 1.0 and _run.phase == "driving" and _run.boss == null and not _run.finished
-		and _run.biome_for_lap(_run.lap + 1) == "forest", "La route et le parcours reprennent après l'envol.")
+		and _run.lap == BOSS_LAP and _run.biome_for_lap(_run.road_lap() + 1) == "forest",
+		"La route et le parcours reprennent après l'envol.")

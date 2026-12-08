@@ -243,7 +243,7 @@ func _test_alien_ride(host: Session, guest: Session, neutral: Array[Vector4]) ->
 		driver._objects.clear()
 		driver.traffic.clear()
 		driver._traffic._next_spawn = INF
-		driver._next_wave = marker + 240.0
+		driver._next_road_item_z = marker + 240.0
 		var collector := peer.race.players[1]
 		if not _check(driver._add_object(collector.lane_x, collector.road_z - driver.road_z + 1.0, "alien"),
 				"placement du bonus OVNI sur la route"):

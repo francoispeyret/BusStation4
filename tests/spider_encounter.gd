@@ -35,7 +35,7 @@ func _check(condition: bool, message: String) -> void:
 func _reset(seed_value: int) -> void:
 	_run.start(seed_value)
 	_run.objects.clear()
-	_run._next_wave = INF
+	_run._next_road_item_z = INF
 	_run._traffic._next_spawn = INF
 	_events.clear()
 
@@ -311,11 +311,9 @@ func _safe_lane(boss: Spider) -> float:
 func _count_oil_waves() -> int:
 	var total := 0
 	var wave_z := 250.0 if Road.is_stop_clearway(_run.road_z + 50.0) else 50.0
-	for wave in range(10, 430):
+	for draw in 420:
 		_run.objects.clear()
-		_run._wave = wave
-		_run._next_wave = _run.road_z + wave_z
-		_run._add_random_wave(wave_z)
+		_run._add_random_road_hazard(0.0, wave_z, Road.lap_at_z(_run.road_z + wave_z))
 		if _run.objects.any(func(object: Dictionary): return object.type == Run.OIL_SPILL):
 			total += 1
 	return total
@@ -344,21 +342,22 @@ func _test_deferred_bosses() -> void:
 	_cross_marker(Run.SNOWPLOW_BOSS_LAP)
 	_cross_marker(Run.ALIEN_BOSS_LAP)
 	_cross_marker(Run.SPIDER_BOSS_LAP)
-	_check(_run.boss.id == "nyc_taxi", "Le taxi peut rester actif après les tours des trois autres boss.")
+	_check(_run.lap == Run.TAXI_BOSS_LAP and _run.boss.id == "nyc_taxi",
+		"Le taxi garde son tour après plusieurs kilomètres.")
 	_finish_current_boss()
-	var next_lap := Run.SPIDER_BOSS_LAP + 1
-	for expected_id: String in ["snowplow", "alien"]:
-		_cross_marker(next_lap)
+	var held_markers := Run.SPIDER_BOSS_LAP - Run.TAXI_BOSS_LAP
+	for scheduled_lap in [Run.SNOWPLOW_BOSS_LAP, Run.ALIEN_BOSS_LAP]:
+		var expected_id: String = Run.BOSS_SCHEDULE[scheduled_lap].new().id
+		_cross_marker(scheduled_lap + held_markers)
 		var expected_boss_started := _run.boss != null and _run.boss.id == expected_id
-		_check(expected_boss_started, "Le tour %d lance le boss en attente %s." % [next_lap, expected_id])
+		_check(expected_boss_started, "Le tour %d lance le boss %s." % [scheduled_lap, expected_id])
 		if not expected_boss_started:
 			return
 		_drive(_run.boss.entrance_seconds + FRAME)
 		_run.continue_boss_dialogue()
 		_finish_current_boss()
-		next_lap += 1
-	_cross_marker(next_lap)
-	_check(_run.boss is Spider, "L’Araignée attend la première borne libre après l’Alien.")
+	_cross_marker(Run.SPIDER_BOSS_LAP + held_markers)
+	_check(_run.boss is Spider and _run.lap == Run.SPIDER_BOSS_LAP, "L’Araignée garde le tour prévu.")
 
 
 func _finish_current_boss() -> void:
