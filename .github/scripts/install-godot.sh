@@ -35,8 +35,15 @@ $digest  editor.zip
 f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011  templates.tpz
 SUMS
 
-unzip -q editor.zip -d godot-bin
-unzip -q templates.tpz -x 'templates/android*' 'templates/ios*' 'templates/web*'
+if [[ "$RUNNER_OS" == Windows ]]; then
+  windows_tar="$(cygpath -u "${SystemRoot:-${SYSTEMROOT:-C:/Windows}}")/System32/tar.exe"
+  mkdir -p godot-bin
+  "$windows_tar" -xf editor.zip -C godot-bin
+  "$windows_tar" -xf templates.tpz --exclude 'templates/android*' --exclude 'templates/ios*' --exclude 'templates/web*'
+else
+  unzip -q editor.zip -d godot-bin
+  unzip -q templates.tpz -x 'templates/android*' 'templates/ios*' 'templates/web*'
+fi
 mkdir -p "$templates"
 mv templates "$templates/${GODOT_VERSION}.stable"
 "$binary" --version
