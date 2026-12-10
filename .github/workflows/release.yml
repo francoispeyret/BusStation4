@@ -99,7 +99,7 @@ jobs:
             folder: windows
             file: BusStation4-windows-x86_64.zip
           - preset: macOS
-            runner: macos-15
+            runner: macos-15-intel
             folder: macos
             file: BusStation4-macos-universal.zip
     name: Build ${{ matrix.preset }}
