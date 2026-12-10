@@ -15,6 +15,7 @@ const FULL_TO := 15.0
 const FORK_TO := 59.0
 const CLEAR_TO := 82.0
 const INNER_EDGE := 2.15
+const MEDIAN_HEIGHT := 0.23
 const WIDENING := 3.25
 const LIMIT_KMH := 80.0
 const OPEN_SECONDS := 0.62

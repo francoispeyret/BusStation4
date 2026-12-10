@@ -316,7 +316,7 @@ func _toll_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, 
 	var split := Vector2(Toll.fork(from), Toll.fork(to))
 	var inner := split * Toll.INNER_EDGE
 	var outer := Vector2.ONE * half_width + split * Toll.WIDENING
-	var height := split * 0.23
+	var height := split * Toll.MEDIAN_HEIGHT
 	var curb := Vector2(minf(inner.x, 0.23), minf(inner.y, 0.23))
 	var turf := Color("#a3ac70") if theme != "snow" else Color("#cbdde1")
 	var asphalt := Terrain.asphalt_color(theme)

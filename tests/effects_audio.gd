@@ -722,6 +722,12 @@ func _test_toll_lights() -> void:
 	var dots_before := dots.instance_count
 	_check(plaza.visible and plaza._displayed_difficulty == 15 and dots_before > 0,
 		"Le panneau orange affiche la difficulté de la partie à l’approche du péage.")
+	var board := plaza._difficulty_board
+	var board_z := run.road_z - board.global_position.z
+	var median_top := Run.Toll.MEDIAN_HEIGHT + Terrain.ground_bend(board.global_position, road._stage.camera)
+	_check(is_equal_approx(board.global_position.y, median_top) and absf(board.global_position.x - Run.road_x(board_z)) < 0.10
+		and board_z < run.toll.z and plaza._difficulty_display.global_position.y < median_top + 2.5,
+		"Le panneau repose au milieu du terre-plein, avant les barrières.")
 	var porch := plaza._night_lamps.keys()[0] as OmniLight3D
 	var blue := plaza._lane_glows[0]
 	var day_glow := blue.light_energy
@@ -738,6 +744,10 @@ func _test_toll_lights() -> void:
 	road.render_run(run)
 	_check(plaza._difficulty_paint.albedo_color != bright and plaza._difficulty_glow.light_energy < orange_glow,
 		"Le clignotement du panneau orange module aussi sa lumière sur la route.")
+	var dim := plaza._difficulty_paint.albedo_color.srgb_to_linear().get_luminance()
+	var background := Color("#111419").srgb_to_linear().get_luminance()
+	_check((dim + 0.05) / (background + 0.05) > 5.0,
+		"Les chiffres restent contrastés au creux du clignotement.")
 	road.set_reduced_motion(true)
 	road.render_run(run)
 	_check(plaza._difficulty_paint.albedo_color == bright and is_equal_approx(plaza._difficulty_glow.light_energy, orange_glow),
