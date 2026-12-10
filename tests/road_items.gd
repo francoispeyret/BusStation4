@@ -175,8 +175,8 @@ func _test_biome_obstacles() -> void:
 		"desert": ["boulder", "sand_fox", "branch", "sand_pile"],
 		"beach": ["tree_trunk", "boulder", "duck", "sand_fox", "tuna", "branch"],
 		"bridge": ["duck", "tuna", "branch"],
-		"city": ["garbage_truck", "trash_bin", "washing_machine"],
-		"village": ["garbage_truck", "trash_bin", "washing_machine", Hazards.COW_PAT],
+		"city": ["trash_bin", "washing_machine"],
+		"village": ["trash_bin", "washing_machine", Hazards.COW_PAT],
 		"swamp": ["tree_trunk", "boulder", "duck", "branch"],
 		"jungle": ["tree_trunk", "boulder", "duck", "branch"],
 	}
@@ -195,8 +195,15 @@ func _test_biome_obstacles() -> void:
 
 	var props := RoadView.Props.new()
 	for kind: String in Hazards.DEFINITIONS:
-		if kind not in Hazards.BREAKDOWNS:
-			_check(props.model(kind) != null, "Le modèle est disponible pour " + kind)
+		if kind in Hazards.BREAKDOWNS:
+			continue
+		for sample in 36:
+			var appearance := Hazards.appearance(kind, "forest", sample * 257)
+			var model := props.model(kind, appearance)
+			_check(model != null and _projected_width(model, appearance.yaw) >= Hazards.MINIMUM_WIDTH - 0.001,
+				"Le maillage de %s couvre 80 %% de la voie dans son orientation" % kind)
+	for yaw: float in Hazards.WASHER_YAWS:
+		_check(cos(yaw) < -0.8, "Le hublot de la machine à laver fait face au joueur")
 	for tree: String in Hazards.TREES:
 		var mesh := props.model(tree)
 		var footprint: Vector2 = Hazards.DEFINITIONS[tree].footprint
@@ -211,6 +218,20 @@ func _test_biome_obstacles() -> void:
 		shapes[props.model("boulder", {"shape": variant, "biome": "mesa"}).get_aabb()] = true
 	_check(shapes.size() == 6 and props.model("boulder", {"biome": "snow"}) != props.model("boulder", {"biome": "mesa"}),
 		"Six silhouettes et plusieurs teintes de roche sont disponibles")
+
+
+func _projected_width(mesh: Mesh, yaw: float) -> float:
+	var left := INF
+	var right := -INF
+	var c := cos(yaw)
+	var s := sin(yaw)
+	for surface in mesh.get_surface_count():
+		var vertices: PackedVector3Array = mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for vertex in vertices:
+			var lateral := vertex.x * c - vertex.z * s
+			left = minf(left, lateral)
+			right = maxf(right, lateral)
+	return right - left
 
 
 func _test_forest_firs() -> void:
@@ -232,39 +253,39 @@ func _test_forest_firs() -> void:
 			and model.surface_get_material(0) == scenic.surface_get_material(0),
 			"Le sapin couché réutilise le maillage peint de la Forêt")
 		_check(absf(bounds.position.y) < 0.001 and absf(bounds.size.z - 6.0) < 0.01
-			and bounds.size.x * 0.5 <= footprint.x and bounds.size.y <= definition.height,
+			and bounds.size.x * 0.5 <= footprint.x + 0.001 and bounds.size.y <= definition.height + 0.001,
 			"Le sapin repose au sol dans son gabarit de collision")
 	_check(selected.size() == Hazards.FIR_VARIANTS, "La génération utilise les trois sapins de la Forêt")
 
 
-func _test_long_tree_placement() -> void:
+func _test_large_hazard_placement() -> void:
 	for wide_road in [false, true]:
 		var sampled := Run.new(true, false, wide_road)
 		sampled.start(41)
 		sampled.set_route(["forest", "forest", "forest", "forest", "forest", "forest"])
 		sampled._fill_road(6200.0)
 		var rotated := 0
-		for tree in sampled.objects:
-			if tree.type not in Hazards.TREES or tree.yaw == 0.0:
+		for obstacle in sampled.objects:
+			if not Hazards.DEFINITIONS.has(obstacle.type):
 				continue
-			rotated += 1
-			var footprint: Vector2 = Hazards.DEFINITIONS[tree.type].footprint
-			var half_span: float = footprint.x * absf(cos(tree.yaw)) + footprint.y * absf(sin(tree.yaw))
-			var spacing := Run.LANE_WIDTH * cos(atan(Run.road_slope(sampled.road_z + tree.z)))
+			var yaw: float = obstacle.yaw
+			if obstacle.type in Hazards.TREES and yaw != 0.0:
+				rotated += 1
+			var half_span := Hazards.lateral_half_span(obstacle.type, yaw)
+			var spacing := Run.LANE_WIDTH * cos(atan(Run.road_slope(sampled.road_z + obstacle.z)))
 			var accessible := false
 			for lane: int in sampled.lanes:
-				var clear := absf(tree.lane - lane) * spacing > half_span + Run.BUS_HALF_WIDTH
-				if clear:
+				if absf(obstacle.lane - lane) * spacing > half_span + Run.BUS_HALF_WIDTH:
 					accessible = true
 					break
-			_check(accessible, "Un arbre de six mètres laisse au moins une voie libre")
+			_check(accessible, "Le placement de %s laisse au moins une voie libre" % obstacle.type)
 		_check(rotated > 0, "Les arbres obliques et transversaux apparaissent sur la chaussée")
 
 
 func _test_new_obstacle_contacts() -> void:
 	for yaw: float in [0.0, PI * 0.5]:
 		_reset()
-		_run.lane_x = 0.57
+		_run.lane_x = 1.0
 		_run._add_object(0.0, 1.0, "tree_trunk", {"yaw": yaw})
 		_run.step(FRAME, 0.0, false)
 		var expected := Run.MAX_HEALTH if yaw == 0.0 else Run.MAX_HEALTH - 0.25
@@ -879,7 +900,7 @@ func _test() -> void:
 	_test_rare_hazard_generation()
 	_test_biome_obstacles()
 	_test_forest_firs()
-	_test_long_tree_placement()
+	_test_large_hazard_placement()
 	_test_difficulty_density()
 	_test_difficulty_tolls()
 	_test_new_obstacle_contacts()

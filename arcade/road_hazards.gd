@@ -1,6 +1,9 @@
 extends RefCounted
 ## Obstacles ordinaires. L'empreinte est donnée en demi-largeur et demi-longueur.
 
+const Road := preload("res://arcade/road.gd")
+const MINIMUM_WIDTH := 0.80 * Road.LANE_WIDTH
+const ASSET_HALF_WIDTH := 0.425 * Road.LANE_WIDTH
 const TREES := ["tree_trunk", "fallen_fir"]
 const TREE_HALF_LENGTH := 3.0
 const FIR_VARIANTS := 3
@@ -12,56 +15,54 @@ const BREAKDOWNS := ["broken_car", "broken_bus"]
 const BREAKDOWN_REDUCTION_PERCENT := 33
 const CONTACT_RANGE := 8.0
 const URBAN := ["city", "village"]
+const WASHER_YAWS := [PI, PI * 5.0 / 6.0, PI * 7.0 / 6.0]
 
 const DEFINITIONS := {
 	"tree_trunk": {
-		"footprint": Vector2(0.37, TREE_HALF_LENGTH), "height": 0.68, "damage": 0.25,
+		"footprint": Vector2(ASSET_HALF_WIDTH, TREE_HALF_LENGTH), "height": 2.22, "damage": 0.25,
 		"biomes": ["forest", "hills", "mesa", "beach", "snow", "swamp", "jungle"],
 	},
 	"fallen_fir": {
-		"footprint": Vector2(1.10, TREE_HALF_LENGTH), "height": 2.35, "damage": 0.25,
+		"footprint": Vector2(ASSET_HALF_WIDTH, TREE_HALF_LENGTH), "height": 2.75, "damage": 0.25,
 		"biomes": ["forest", "snow"],
 	},
-	"broken_car": {"footprint": Vector2(0.90, 1.95), "height": 1.50, "damage": 0.50},
-	"broken_bus": {"footprint": Vector2(1.16, 3.20), "height": 3.05, "damage": 1.00},
+	"broken_car": {"footprint": Vector2(ASSET_HALF_WIDTH, 2.24), "height": 1.88, "damage": 0.50},
+	"broken_bus": {"footprint": Vector2(ASSET_HALF_WIDTH, 3.54), "height": 3.38, "damage": 1.00},
 	"boulder": {
-		"footprint": Vector2(1.14, 0.91), "height": 1.10, "damage": 0.50,
+		"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 1.86, "damage": 0.50,
 		"excluded": ["bridge", "city", "village"],
 	},
-	"garbage_truck": {
-		"footprint": Vector2(1.23, 3.08), "height": 2.92, "damage": 1.00, "biomes": URBAN,
-	},
-	"trash_bin": {"footprint": Vector2(0.42, 0.37), "height": 1.08, "damage": 0.25, "biomes": URBAN},
+	"trash_bin": {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 2.26, "damage": 0.25, "biomes": URBAN},
 	"duck": {
-		"footprint": Vector2(0.30, 0.48), "height": 0.58, "bumper": true,
+		"footprint": Vector2(0.86, ASSET_HALF_WIDTH), "height": 1.55, "bumper": true,
 		"excluded": ["snow", "desert", "city", "village"],
 	},
 	"red_fox": {
-		"footprint": Vector2(0.29, 0.66), "height": 0.64, "bumper": true,
+		"footprint": Vector2(0.76, ASSET_HALF_WIDTH), "height": 1.48, "bumper": true,
 		"biomes": ["forest", "hills"],
 	},
 	"sand_fox": {
-		"footprint": Vector2(0.29, 0.66), "height": 0.64, "bumper": true,
+		"footprint": Vector2(0.76, ASSET_HALF_WIDTH), "height": 1.48, "bumper": true,
 		"biomes": ["beach", "desert", "mesa"],
 	},
 	"white_fox": {
-		"footprint": Vector2(0.29, 0.66), "height": 0.64, "bumper": true,
+		"footprint": Vector2(0.76, ASSET_HALF_WIDTH), "height": 1.48, "bumper": true,
 		"biomes": ["snow"],
 	},
 	"tuna": {
-		"footprint": Vector2(0.29, 0.71), "height": 0.42, "bumper": true,
+		"footprint": Vector2(0.84, ASSET_HALF_WIDTH), "height": 0.92, "bumper": true,
 		"biomes": ["bridge", "beach"],
 	},
-	DELIVERY_BOX: {"footprint": Vector2(0.30, 0.26), "height": 0.43},
+	DELIVERY_BOX: {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 1.34},
 	"washing_machine": {
-		"footprint": Vector2(0.38, 0.38), "height": 0.95, "damage": 0.25, "biomes": URBAN,
+		"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 2.68, "damage": 0.25, "biomes": URBAN,
 	},
-	"branch": {"footprint": Vector2(0.92, 0.49), "height": 0.34, "damage": 0.25, "excluded": URBAN},
+	"branch": {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.62, "damage": 0.25, "excluded": URBAN},
 	"sand_pile": {
-		"footprint": Vector2(1.04, 0.73), "height": 0.49, "damage": 0.25, "biomes": ["desert"],
+		"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.86, "damage": 0.25, "biomes": ["desert"],
 	},
 	COW_PAT: {
-		"footprint": Vector2(0.38, 0.29), "height": 0.0,
+		"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.0, "visual_height": 0.28,
 		"biomes": ["forest", "hills", "village", "mesa", "snow"],
 	},
 }
@@ -86,20 +87,37 @@ static func pick(biome: String, roll: int) -> String:
 	return choice
 
 
-static func tree_yaw(roll: int) -> float:
-	return TREE_YAWS[roll % TREE_YAWS.size()]
+static func orientation(kind: String, roll: int) -> float:
+	match kind:
+		"tree_trunk", "fallen_fir":
+			return TREE_YAWS[posmod(roll, TREE_YAWS.size())]
+		"broken_car", "broken_bus":
+			return PI * ((roll >> 10) % 2)
+		"duck", "red_fox", "sand_fox", "white_fox", "tuna":
+			return PI * 0.5 if roll % 2 == 0 else -PI * 0.5
+		"washing_machine":
+			return WASHER_YAWS[posmod(roll, WASHER_YAWS.size())]
+	return PI * 0.5 * (roll & 3)
 
 
 static func appearance(kind: String, biome: String, roll: int) -> Dictionary:
+	var properties := {"yaw": orientation(kind, roll)}
 	match kind:
-		"tree_trunk":
-			return {"yaw": tree_yaw(roll)}
 		"fallen_fir":
-			return {"yaw": tree_yaw(roll), "variant": (roll >> 8) % FIR_VARIANTS}
+			properties.variant = (roll >> 8) % FIR_VARIANTS
 		"boulder":
-			return {"shape": roll % ROCK_SHAPES, "biome": biome}
+			properties.merge({"shape": roll % ROCK_SHAPES, "biome": biome})
 		"broken_car", "broken_bus":
-			return {"variant": roll % 3, "color_index": (roll >> 6) % 8, "yaw": PI * ((roll >> 10) % 2)}
-		"duck", "red_fox", "sand_fox", "white_fox", "tuna":
-			return {"yaw": PI * 0.5 if roll % 2 == 0 else -PI * 0.5}
-	return {}
+			properties.merge({"variant": roll % 3, "color_index": (roll >> 6) % 8})
+	return properties
+
+
+static func visual_size(kind: String) -> Vector3:
+	var definition: Dictionary = DEFINITIONS[kind]
+	var footprint: Vector2 = definition.footprint
+	return Vector3(2.0 * footprint.x, definition.get("visual_height", definition.height), 2.0 * footprint.y)
+
+
+static func lateral_half_span(kind: String, yaw: float) -> float:
+	var footprint: Vector2 = DEFINITIONS[kind].footprint
+	return footprint.x * absf(cos(yaw)) + footprint.y * absf(sin(yaw))

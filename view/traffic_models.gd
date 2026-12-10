@@ -37,15 +37,14 @@ static func model(kind: String, color_index := 0) -> Mesh:
 			return null
 	if result == null:
 		result = shape.mesh()
-	if kind != "garbage_truck":
-		# La vue applique déjà la courbure à la pose et aux phares du véhicule.
-		for index in result.get_surface_count():
-			var source := result.surface_get_material(index)
-			if not _rigid_paints.has(source):
-				var paint := source.duplicate() as ShaderMaterial
-				paint.set_shader_parameter("curvature", 0.0)
-				_rigid_paints[source] = paint
-			result.surface_set_material(index, _rigid_paints[source])
+	# La vue applique déjà la courbure à la pose et aux phares du véhicule.
+	for index in result.get_surface_count():
+		var source := result.surface_get_material(index)
+		if not _rigid_paints.has(source):
+			var paint := source.duplicate() as ShaderMaterial
+			paint.set_shader_parameter("curvature", 0.0)
+			_rigid_paints[source] = paint
+		result.surface_set_material(index, _rigid_paints[source])
 	_models[key] = result
 	return result
 
@@ -56,6 +55,7 @@ static func headlight(kind: String) -> Vector3:
 		"chopper": return Vector3(0, 0.88, -1.00)
 		"tractor": return Vector3(0, 1.28, -2.13)
 		"convertible": return Vector3(0, 0.63, -1.97)
+		"garbage_truck": return Vector3(0, 0.75, -3.04)
 	return Vector3(0, 0.66, -2.45)
 
 

@@ -5,6 +5,8 @@ const Run := preload("res://arcade/run.gd")
 const Traffic := preload("res://arcade/traffic.gd")
 const Car := preload("res://view/traffic_car.gd")
 const TrafficModels := preload("res://view/traffic_models.gd")
+const TrafficView := preload("res://view/traffic_view.gd")
+const Hazards := preload("res://arcade/road_hazards.gd")
 const TuningCar := preload("res://view/jackie_car.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const FRAME := 1.0 / 60.0
@@ -75,7 +77,7 @@ func _test_special_traffic() -> void:
 	var kinds := {}
 	for lap in [49, 50]:
 		for roll in 240:
-			var kind := run._traffic._pick_vehicle(lap)
+			var kind := run._traffic._pick_vehicle(lap, "city")
 			kinds[kind] = true
 			if kind == "jackie_car":
 				_check(lap >= 50, "Les voitures du gang attendent le tour 50")
@@ -102,6 +104,39 @@ func _test_special_traffic() -> void:
 			"La moto repousse le bus sans subir de choc : " + kind)
 
 
+func _test_enlarged_models() -> void:
+	var traffic := TrafficView.new()
+	for kind: String in Traffic.EXTRA_TRAFFIC:
+		var variant_count := TuningCar.PROFILES.size() if kind == "jackie_car" else 1
+		for variant in variant_count:
+			var model := traffic._make_vehicle({"type": kind, "variant": variant, "color_index": 0})
+			var bounds := model.transform * TrafficView._geometry_bounds(model)
+			_check(bounds.size.x >= Hazards.MINIMUM_WIDTH, "%s prend au moins 80 %% de la voie" % kind)
+			model.free()
+	for kind: String in Hazards.BREAKDOWNS:
+		for variant in 3:
+			var model := traffic.make_breakdown({"type": kind, "variant": variant})
+			var bounds := model.transform * TrafficView._geometry_bounds(model)
+			_check(bounds.size.x >= Hazards.MINIMUM_WIDTH, "%s prend au moins 80 %% de la voie" % kind)
+			model.free()
+	traffic.free()
+
+
+func _test_garbage_truck() -> void:
+	var run := Run.new(true, false)
+	run.start(98)
+	for biome: String in ["city", "village", "forest", "beach"]:
+		var seen := false
+		for sample in 240:
+			if run._traffic._pick_vehicle(1, biome) == "garbage_truck":
+				seen = true
+		_check(seen == (biome in Hazards.URBAN), "Le camion d’éboueur circule en ville et au village")
+	run.set_route(["city"])
+	var truck := run._traffic.add_vehicle("garbage_truck", 1, 1.0, 30.0)
+	run._traffic.advance(run, 0.2, 0.0, false, false)
+	_check(truck.z > 30.5 and truck.speed > 0.0, "Le camion d’éboueur avance dans sa voie")
+
+
 func _test_delivery_drops() -> void:
 	for direction: int in [-1, 1]:
 		var run := Run.new()
@@ -119,7 +154,9 @@ func _test_delivery_drops() -> void:
 			continue
 		var first: Dictionary = run.objects[0]
 		var second: Dictionary = run.objects[1]
-		var first_distance := absf(road.metres_at_z(first.z) - start) + Traffic.SIZES.delivery_van.z + 0.36
+		var box: Vector2 = Hazards.DEFINITIONS[Hazards.DELIVERY_BOX].footprint
+		var drop_offset := Traffic.SIZES.delivery_van.z + box.y + 0.15
+		var first_distance := absf(road.metres_at_z(first.z) - start) + drop_offset
 		var spacing := absf(road.metres_at_z(second.z) - road.metres_at_z(first.z))
 		_check(absf(first_distance - 70.0) < 0.01, "Le premier carton tombe au seuil exact")
 		_check(first.type == Run.RoadHazards.DELIVERY_BOX and second.type == first.type
@@ -334,7 +371,7 @@ func _check_puddle_effect(state: Dictionary, index: int, label: String) -> void:
 
 func _test_all_traffic_contacts() -> void:
 	for index in [-1, 0, 1]:
-		for kind in ["car", "bus"]:
+		for kind: String in ["car"] + Traffic.HEAVY_VEHICLES:
 			for defense in ["", "shield", "rocket", "ghost"]:
 				var state := _interaction_fixture(index)
 				var driver: Run = state.driver
@@ -350,10 +387,11 @@ func _test_all_traffic_contacts() -> void:
 				var vehicle := driver._traffic.add_vehicle(kind, -1, player.lane_x, player.road_z - driver.road_z + 0.35)
 				step.call(5)
 				var protected: bool = defense in ["shield", "ghost"] or (defense == "rocket" and kind == "car")
-				var damage := 0.0 if protected else (1.0 if kind == "bus" else 0.5)
+				var damage := 0.0 if protected else (1.0 if kind in Traffic.HEAVY_VEHICLES else 0.5)
+				var event := "truck_hit" if kind == "garbage_truck" else kind + "_hit"
 				var event_count := 0 if defense in ["shield", "ghost"] else 1
 				_check(player.health == Run.MAX_HEALTH - damage and not player.shield_active
-					and events.count(kind + "_hit") == event_count and events.count("shield_used") == int(defense == "shield")
+					and events.count(event) == event_count and events.count("shield_used") == int(defense == "shield")
 					and vehicle.has("impact") == (defense != "ghost"), "%s / dégâts, protection et réaction du trafic" % label)
 				_check(partner == null or partner.health == Run.MAX_HEALTH, "%s / le partenaire garde ses cœurs" % label)
 
@@ -739,6 +777,8 @@ func _test_placement_camera(run: Run, stage: Node3D) -> void:
 func _test() -> void:
 	_test_generation()
 	_test_special_traffic()
+	_test_enlarged_models()
+	_test_garbage_truck()
 	_test_delivery_drops()
 	_test_lane_signals(1)
 	_test_lane_signals(-1)

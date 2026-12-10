@@ -35,6 +35,21 @@ static func standard(source: Mesh, force_surfaces: Array[int] = []) -> Mesh:
 		source.set_meta(&"oil_standard", variants)
 	return mesh
 
+static func fit_to_size(source: Mesh, size: Vector3, orientation := Basis.IDENTITY) -> ArrayMesh:
+	var bounds := Transform3D(orientation, Vector3.ZERO) * source.get_aabb()
+	var factor := size / bounds.size
+	var center := bounds.get_center()
+	var origin := -Vector3(center.x, bounds.position.y, center.z) * factor
+	var pose := Transform3D(Basis.from_scale(factor) * orientation, origin)
+	var fitted := ArrayMesh.new()
+	for i in source.get_surface_count():
+		var surface := SurfaceTool.new()
+		surface.append_from(source, i, pose)
+		surface.set_material(source.surface_get_material(i))
+		surface.commit(fitted)
+	return fitted
+
+
 static func apply_detail(material: StandardMaterial3D, vertex_ink := true) -> void:
 	material.detail_enabled = true
 	material.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2

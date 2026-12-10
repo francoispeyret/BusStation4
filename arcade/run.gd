@@ -870,13 +870,13 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 
 
 func _hit_traffic(kind: String, side: float) -> void:
-	if kind == "bus":
+	if kind in Traffic.HEAVY_VEHICLES:
 		if _consume_shield():
 			return
 		_take_damage(1.0)
 		if health > 0.0:
 			hit = 0.65
-			_event("bus_hit")
+			_event("truck_hit" if kind == "garbage_truck" else "bus_hit")
 			return
 		end_run()
 		phase = "crashing"
@@ -1875,8 +1875,11 @@ func _add_random_road_hazard(lane: float, z: float, marker: int) -> void:
 			return
 		if _placement_rng.randf() < 0.5:
 			var kind := RoadHazards.pick(biome_for_lap(marker), _placement_rng.randi())
-			if kind in RoadHazards.TREES and RoadHazards.tree_yaw(_object_appearance_roll(_object_id + 1)) != 0.0:
-				# L'extrémité d'un arbre de biais peut couvrir la voie adjacente.
+			var yaw := RoadHazards.orientation(kind, _object_appearance_roll(_object_id + 1))
+			var width := RoadHazards.lateral_half_span(kind, yaw)
+			var spacing := LANE_WIDTH * cos(atan(road_slope(road_z + z)))
+			if width + BUS_HALF_WIDTH + 0.16 >= spacing:
+				# Une pose large laisse le passage du côté opposé de la chaussée.
 				lane = lanes.front() if lane < 0.0 else lanes.back()
 			_add_object(lane, z, kind)
 			return

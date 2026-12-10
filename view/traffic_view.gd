@@ -2,6 +2,7 @@ extends Node3D
 
 const Car := preload("res://view/traffic_car.gd")
 const Traffic := preload("res://arcade/traffic.gd")
+const RoadHazards := preload("res://arcade/road_hazards.gd")
 const TrafficModels := preload("res://view/traffic_models.gd")
 const TuningCar := preload("res://view/jackie_car.gd")
 const BreakdownSmoke := preload("res://view/breakdown_smoke.gd")
@@ -110,6 +111,7 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false) ->
 			_vehicles.erase(id)
 
 func _make_vehicle(vehicle: Dictionary) -> Node3D:
+	var size: Vector3 = Traffic.SIZES[vehicle.type] * Vector3(2.0, 1.0, 2.0)
 	match vehicle.type:
 		"bus":
 			return _make_bus(vehicle.variant)
@@ -117,15 +119,19 @@ func _make_vehicle(vehicle: Dictionary) -> Node3D:
 			return _make_car(vehicle.variant, vehicle.color_index)
 		"jackie_car":
 			var tuning := TuningCar.new(vehicle.variant)
-			tuning.scale = Vector3.ONE * Traffic.JACKIE_TRAFFIC_SCALE
+			_fit_vehicle(tuning, size)
 			return tuning
 	var holder := Node3D.new()
 	var body := MeshInstance3D.new()
 	body.mesh = TrafficModels.model(vehicle.type, vehicle.color_index)
 	if vehicle.type == "tractor":
 		body.rotation.y = PI
+	var bounds := body.get_aabb()
+	var center := bounds.get_center()
+	body.position = -(body.basis * Vector3(center.x, bounds.position.y, center.z))
 	holder.add_child(body)
-	holder.add_child(VehicleLights.traffic_beam(TrafficModels.headlight(vehicle.type)))
+	holder.add_child(VehicleLights.traffic_beam(TrafficModels.headlight(vehicle.type) + body.position))
+	_fit_vehicle(holder, size)
 	return holder
 
 
@@ -133,11 +139,30 @@ func make_breakdown(object: Dictionary) -> MeshInstance3D:
 	var bus: bool = object.type == "broken_bus"
 	var variant := int(object.get("variant", 0))
 	var body := _make_bus(variant, false) if bus else _make_car(variant, int(object.get("color_index", 0)), false)
+	_fit_vehicle(body, RoadHazards.visual_size(object.type))
 	var bounds := body.mesh.get_aabb()
 	var smoke := BreakdownSmoke.new()
 	smoke.position = Vector3(0, bounds.end.y * (0.64 if bus else 0.61), bounds.position.z + 0.18)
 	body.add_child(smoke)
 	return body
+
+
+static func _geometry_bounds(node: Node3D) -> AABB:
+	var bounds := AABB()
+	if node is MeshInstance3D:
+		bounds = node.get_aabb()
+	for child in node.get_children():
+		if child is Node3D:
+			var child_bounds := _geometry_bounds(child)
+			if child_bounds.has_volume():
+				child_bounds = child.transform * child_bounds
+				bounds = bounds.merge(child_bounds) if bounds.has_volume() else child_bounds
+	return bounds
+
+
+static func _fit_vehicle(node: Node3D, size: Vector3) -> void:
+	var bounds := node.transform * _geometry_bounds(node)
+	node.scale *= size / bounds.size
 
 
 func _make_car(variant_index: int, color_index: int, lit := true) -> MeshInstance3D:

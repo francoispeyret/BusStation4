@@ -13,26 +13,30 @@ const CENTER_SECONDS := 1.4
 const SIGNAL_LEAD_SECONDS := 1.2
 const BLINK_PERIOD := 0.6
 const DELIVERY_SPACING := 70.0
-const EXTRA_TRAFFIC := ["motorcycle", "chopper", "tractor", "convertible", "delivery_van", "work_van", "jackie_car"]
-const JACKIE_TRAFFIC_SCALE := 0.72
+const EXTRA_TRAFFIC := [
+	"motorcycle", "chopper", "tractor", "convertible", "delivery_van", "work_van", "jackie_car", "garbage_truck",
+]
+const HEAVY_VEHICLES := ["bus", "garbage_truck"]
+const ASSET_HALF_WIDTH := RoadHazards.ASSET_HALF_WIDTH
 # Demi-largeur, hauteur franchissable et demi-longueur, en mètres.
 const SIZES := {
 	"car": Vector3(CAR_HALF_WIDTH, 1.50, CAR_HALF_LENGTH),
 	"bus": Vector3(BUS_HALF_WIDTH, 3.05, BUS_HALF_LENGTH),
-	"motorcycle": Vector3(0.52, 1.68, 1.14),
-	"chopper": Vector3(0.48, 1.62, 1.37),
-	"tractor": Vector3(1.30, 2.92, 2.15),
-	"convertible": Vector3(0.96, 1.24, 2.00),
-	"delivery_van": Vector3(1.08, 2.53, 2.46),
-	"work_van": Vector3(1.08, 2.60, 2.46),
-	"jackie_car": Vector3(Road.LANE_WIDTH * JACKIE_TRAFFIC_SCALE * 0.5, 1.96, 2.55),
+	"motorcycle": Vector3(ASSET_HALF_WIDTH, 2.30, 1.82),
+	"chopper": Vector3(ASSET_HALF_WIDTH, 2.23, 2.11),
+	"tractor": Vector3(ASSET_HALF_WIDTH, 3.35, 2.45),
+	"convertible": Vector3(ASSET_HALF_WIDTH, 1.61, 2.58),
+	"delivery_van": Vector3(ASSET_HALF_WIDTH, 3.13, 2.85),
+	"work_van": Vector3(ASSET_HALF_WIDTH, 3.23, 2.83),
+	"jackie_car": Vector3(ASSET_HALF_WIDTH, 2.18, 2.91),
+	"garbage_truck": Vector3(ASSET_HALF_WIDTH, 3.45, 3.59),
 }
 const SPEEDS := {
 	"car": Vector2(8.0, 14.0), "bus": Vector2(4.2, 7.0),
 	"motorcycle": Vector2(17.5, 23.0), "chopper": Vector2(12.5, 16.5),
 	"tractor": Vector2(2.4, 4.0), "convertible": Vector2(8.5, 14.8),
 	"delivery_van": Vector2(7.5, 11.8), "work_van": Vector2(7.0, 11.0),
-	"jackie_car": Vector2(10.0, 15.0),
+	"jackie_car": Vector2(10.0, 15.0), "garbage_truck": Vector2(4.0, 6.8),
 }
 const BUMPERS := ["motorcycle", "chopper"]
 
@@ -83,7 +87,7 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 			vehicles.remove_at(index)
 			continue
 		if vehicle.has("impact"):
-			if vehicle.type == "bus":
+			if vehicle.type in HEAVY_VEHICLES:
 				_drive_vehicle(run, vehicle, dt)
 			_animate_impact(vehicle, dt)
 		else:
@@ -116,17 +120,31 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 		for vehicle in vehicles:
 			if absf(vehicle.lane - lane) < 0.85 and absf(vehicle.z - ahead) < 35.0:
 				return
+		var biome: String = run.biome_for_lap(Road.lap_at_z(spawn_z))
+		var kind := "bus" if bus else _pick_vehicle(leader.lap, biome)
+		var size: Vector3 = SIZES[kind]
+		var spacing := Road.LANE_WIDTH * cos(atan(Road.road_slope(spawn_z)))
 		for item in run.objects:
-			if absf(item.z - ahead) < 8.0 and absf(item.lane - lane) < (item.get("lane_count", 1) + 1) * 0.5:
+			if absf(item.z - ahead) >= 8.0:
+				continue
+			var offset := absf(item.lane - lane)
+			if RoadHazards.DEFINITIONS.has(item.type):
+				var half_span := RoadHazards.lateral_half_span(item.type, item.get("yaw", 0.0))
+				if offset * spacing < size.x + half_span:
+					return
+			elif offset < (item.get("lane_count", 1) + 1) * 0.5:
 				return
-		var kind := "bus" if bus else _pick_vehicle(leader.lap)
 		add_vehicle(kind, direction, lane, ahead)
 
 
-func _pick_vehicle(lap: int) -> String:
+func _pick_vehicle(lap: int, biome := "") -> String:
 	var roll := _kind_rng.randi_range(0, 15)
-	var count := EXTRA_TRAFFIC.size() if lap >= 50 else EXTRA_TRAFFIC.size() - 1
-	return EXTRA_TRAFFIC[roll] if roll < count else "car"
+	if roll >= EXTRA_TRAFFIC.size():
+		return "car"
+	var kind: String = EXTRA_TRAFFIC[roll]
+	if (kind == "jackie_car" and lap < 50) or (kind == "garbage_truck" and biome not in RoadHazards.URBAN):
+		return "car"
+	return kind
 
 
 func clear_landing_zone(delta := 0.0) -> void:
@@ -153,12 +171,12 @@ func _check_player_contact(run, vehicle: Dictionary, delta := 0.0) -> void:
 	if side == 0.0:
 		side = 1.0 if int(vehicle.id) % 2 else -1.0
 	run._hit_traffic(vehicle.type, side)
-	if vehicle.type != "bus":
+	if vehicle.type not in HEAVY_VEHICLES:
 		_throw_car(vehicle, side, run.speed, absf(offset))
 	elif run.phase == "crashing":
 		vehicle.speed = 0.0
 	else:
-		_deflect_bus(vehicle, side, run.speed, absf(offset))
+		_deflect_heavy_vehicle(vehicle, side, run.speed, absf(offset))
 
 
 func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
@@ -204,8 +222,9 @@ func _drive_delivery_van(run, vehicle: Dictionary, z: float, movement: float) ->
 	var travelled := absf(movement)
 	var direction: int = vehicle.direction
 	var remaining: float = vehicle.delivery_remaining
+	var box: Vector2 = RoadHazards.DEFINITIONS[RoadHazards.DELIVERY_BOX].footprint
 	while remaining <= travelled:
-		var drop := start + direction * (remaining - SIZES.delivery_van.z - 0.36)
+		var drop := start + direction * (remaining - SIZES.delivery_van.z - box.y - 0.15)
 		var drop_z: float = Road.z_at_distance(drop) - run.road_z
 		# Le carton inoffensif peut tomber entre deux bornes, même près d’un quai.
 		run._add_object(vehicle.lane, drop_z, RoadHazards.DELIVERY_BOX, {}, true)
@@ -256,10 +275,11 @@ func _throw_car(vehicle: Dictionary, side: float, speed_kmh: float, offset: floa
 		"forward": forward * duration}
 
 
-func _deflect_bus(vehicle: Dictionary, side: float, speed_kmh: float, offset: float) -> void:
-	# Le car recule le temps de dégager le passage puis repart dans son sens.
+func _deflect_heavy_vehicle(vehicle: Dictionary, side: float, speed_kmh: float, offset: float) -> void:
+	# Le véhicule recule le temps de dégager le passage puis repart dans son sens.
 	const DURATION := 0.55
-	var push := maxf(0.9, BUS_HALF_WIDTH * 2.0 + 1.5 - offset)
+	var size: Vector3 = SIZES[vehicle.type]
+	var push := maxf(0.9, BUS_HALF_WIDTH + size.x + 1.5 - offset)
 	vehicle.impact = {"age": 0.0, "duration": DURATION, "lane": vehicle.lane, "yaw": vehicle.yaw,
 		"side": side, "range": push, "lift": 0.0, "spin": 0.0, "tilt": side * 0.14,
 		"forward": (speed_kmh / 3.6 + vehicle.speed) * DURATION * 0.86}

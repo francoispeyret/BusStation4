@@ -5,7 +5,6 @@ const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const Conifers := preload("res://view/biomes/painted_conifers.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Hazards := preload("res://arcade/road_hazards.gd")
-const TrafficModels := preload("res://view/traffic_models.gd")
 const BARK := Color("#694834")
 const WOOD := Color("#c79b61")
 const IRON := Color("#374249")
@@ -28,13 +27,13 @@ static var _models: Dictionary[String, Mesh] = {}
 static func model(kind: String, object: Dictionary) -> Mesh:
 	if kind not in Hazards.DEFINITIONS or kind in Hazards.BREAKDOWNS:
 		return null
-	if kind == "garbage_truck":
-		return TrafficModels.model(kind)
+	var size := Hazards.visual_size(kind)
 	if kind == "fallen_fir":
 		var variant := posmod(int(object.get("variant", 0)), Hazards.FIR_VARIANTS)
 		var fir_key := "fallen_fir_%d" % variant
 		if not _models.has(fir_key):
-			_models[fir_key] = _fallen_fir(variant)
+			var standing := PaintedMesh.course(Conifers.make("forest", variant))
+			_models[fir_key] = PaintedMesh.fit_to_size(standing, size, Basis(Vector3.RIGHT, -PI * 0.5))
 		return _models[fir_key]
 	var index := posmod(int(object.get("shape", 0)), ROCK_PROFILES.size())
 	var rock_color: Color = ROCK_COLORS.get(object.get("biome", ""), ROCK_COLORS.forest)
@@ -56,7 +55,10 @@ static func model(kind: String, object: Dictionary) -> Mesh:
 		"branch": _branch(shape)
 		"sand_pile": _sand_pile(shape)
 		Hazards.COW_PAT: _cow_pat(shape)
-	_models[key] = shape.mesh()
+	var mesh := shape.mesh()
+	if kind == "boulder":
+		size.y = minf(size.y, 1.72 * mesh.get_aabb().size.y)
+	_models[key] = PaintedMesh.fit_to_size(mesh, size)
 	return _models[key]
 
 
@@ -79,23 +81,6 @@ static func _trunk(shape: Shape) -> void:
 				width * 0.90, width * 0.90, WOOD.lightened(0.03 * ring), 9)
 	shape.tube(Vector3(0.15, 0.45, 0.78), Vector3(0.30, 0.63, 0.93), 0.104, 0.054, BARK, 7)
 	shape.tube(Vector3(-0.17, 0.47, -1.42), Vector3(-0.23, 0.62, -1.37), 0.078, 0.052, BARK, 6)
-
-
-static func _fallen_fir(variant: int) -> Mesh:
-	var standing := PaintedMesh.course(Conifers.make("forest", variant))
-	var bounds := standing.get_aabb()
-	var scale_factor := 2.0 * Hazards.TREE_HALF_LENGTH / bounds.size.y
-	var pose := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5).scaled(Vector3.ONE * scale_factor), Vector3.ZERO)
-	var laid_bounds := pose * bounds
-	var center := laid_bounds.get_center()
-	pose.origin = Vector3(-center.x, -laid_bounds.position.y, -center.z)
-	var fallen := ArrayMesh.new()
-	for i in standing.get_surface_count():
-		var surface := SurfaceTool.new()
-		surface.append_from(standing, i, pose)
-		surface.set_material(standing.surface_get_material(i))
-		surface.commit(fallen)
-	return fallen
 
 
 static func _rock(shape: Shape, index: int, color: Color) -> void:

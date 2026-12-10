@@ -36,8 +36,9 @@ const MESSAGES := {
 	"pothole": "Nid-de-poule · −¼ cœur", "oil": "Flaque d’eau",
 	"oil_spill": "Flaque d’huile",
 	"boost": "Turbo", "repair": "Réparation", "jump": "Saut de tremplin",
-	"spin": "360° !", "rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus",
+	"spin": "360° !", "rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus et camions",
 	"car_hit": "Accrochage · −½ cœur", "bus_hit": "Choc avec un bus · −1 cœur",
+	"truck_hit": "Choc avec un camion · −1 cœur",
 	"bus_crash": "Choc frontal !", "stop_arrived": "À quai · Pleine santé",
 	"coach_revived": "Retour en course · Pleine santé",
 	"ticket": "Ticket de ligne", "shield": "Bouclier activé", "shield_used": "Bouclier brisé · Choc absorbé",
@@ -62,7 +63,7 @@ const MESSAGES := {
 	"boss_defeated": "Boss vaincu !",
 }
 const BONUS_NAMES := {"shock_absorber": "Amortisseur", "ghost": "Fantôme"}
-const DAMAGE_EVENTS := ["barrier", "pothole", "rockfall", "car_hit", "bus_hit",
+const DAMAGE_EVENTS := ["barrier", "pothole", "rockfall", "car_hit", "bus_hit", "truck_hit",
 	"boss_player_hit", "spider_laser_hit", "spider_blast_hit", "snowplow_bank_hit", "surfer_ball_player_hit", "road_hazard_hit"]
 const HEART_LOSS := ["", "−¼ cœur", "−½ cœur", "−¾ cœur", "−1 cœur"]
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
