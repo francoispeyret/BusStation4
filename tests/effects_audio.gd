@@ -1517,17 +1517,17 @@ func _test_snowplow_audio(sound: Audio) -> void:
 	for i in ceili(Snowplow.ASCENT_AT / FRAME) + 1:
 		run.step(FRAME, 0.0, false)
 		sound.update_run(run, false, FRAME)
-	var raven := sound._samples["snowplow_ascension"] as AudioStreamWAV
-	_check(not sound.boss_music.playing and sound.cue.playing and sound.cue.stream == raven
-		and sound.cue.bus == &"SoundEffects" and raven.loop_mode == AudioStreamWAV.LOOP_DISABLED
-		and raven.get_length() <= Snowplow.OUTRO_SECONDS - Snowplow.ASCENT_AT,
-		"L'ascension coupe la musique et joue le cri du corbeau une fois dans les effets sonores.")
+	var ascent := sound._samples["snowplow_ascension"] as AudioStreamWAV
+	_check(not sound.boss_music.playing and sound.cue.playing and sound.cue.stream == ascent
+		and sound.cue.bus == &"SoundEffects" and ascent.loop_mode == AudioStreamWAV.LOOP_DISABLED
+		and ascent.get_length() <= Snowplow.OUTRO_SECONDS - Snowplow.ASCENT_AT,
+		"L'ascension coupe la musique et joue le son d'envol une fois dans les effets sonores.")
 	sound.set_suspended(true)
-	_check(sound.cue.stream_paused, "La pause suspend le cri du corbeau.")
+	_check(sound.cue.stream_paused, "La pause suspend le son d'envol.")
 	sound.start_run()
 	_check(sound.cue.stream == Audio.HORN and not sound.boss_music.playing
 		and sound.boss_music.stream == sound._taxi_boss_loop,
-		"Une nouvelle course remplace le cri par le klaxon et réinitialise la piste.")
+		"Une nouvelle course remplace le son d'envol par le klaxon et réinitialise la piste.")
 	run.event_happened.disconnect(on_event)
 
 

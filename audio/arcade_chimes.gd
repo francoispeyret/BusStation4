@@ -57,7 +57,7 @@ static func build() -> Dictionary:
 			[229, 540, 0.37, 0.04, 0.15, true], [975, 240, 0.14, 0.20, 0.074, true]]),
 		"snowplow_impact": _render([[136, 47, 0.30, 0.0, 0.36, true],
 			[228, 68, 0.21, 0.012, 0.17, true], [802, 297, 0.19, 0.019, 0.09, false]]),
-		"snowplow_ascension": _raven_call(),
+		"snowplow_ascension": _snowplow_ascension(),
 		"surfer_dialogue_voice": _surfer_voice(),
 		"surfer_ball_land": _surfer_ball_pop(),
 		"jackie_boss_started": _jackie_engine(false),
@@ -95,47 +95,46 @@ static func build() -> Dictionary:
 			[936, 250, 0.28, 0.31, 0.12, false], [158, 42, 0.27, 0.51, 0.30, true]]),
 	}
 
-static func _raven_call() -> AudioStreamWAV:
+static func _snowplow_ascension() -> AudioStreamWAV:
+	const DURATION := 3.75
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 31817
+	rng.seed = 32741
 	var dry := PackedFloat32Array()
-	dry.resize(roundi(1.15 * SAMPLE_RATE))
-	var radius := Vector3(0.90, 0.88, 0.82)
-	var formants := 2.0 * radius * Vector3(cos(TAU * 1060.0 / SAMPLE_RATE),
-		cos(TAU * 1840.0 / SAMPLE_RATE), cos(TAU * 2820.0 / SAMPLE_RATE))
-	var damping := radius * radius
-	for call: Vector4 in [Vector4(0.0, 0.34, 385.0, 0.81), Vector4(0.47, 0.33, 330.0, 0.76)]:
+	dry.resize(roundi(DURATION * SAMPLE_RATE))
+	# Un appel grave au décollage, suivi d'un cor plus ample pendant la montée.
+	for call: Vector4 in [Vector4(0.0, 0.72, 82.4, 0.40), Vector4(0.78, 1.94, 110.0, 0.34)]:
 		var start := roundi(call.x * SAMPLE_RATE)
 		var duration := call.y
 		var pitch := call.z
-		var gain := call.w
 		var phase := 0.0
 		var breath := 0.0
-		var previous_excitation := 0.0
-		var resonance := Vector3.ZERO
-		var previous_resonance := Vector3.ZERO
 		for i in roundi(duration * SAMPLE_RATE):
 			var t := float(i) / SAMPLE_RATE
-			var progress := t / duration
-			var noise := rng.randf_range(-1.0, 1.0)
-			breath = lerpf(breath, noise, 0.20)
-			var lift := sin(PI * pow(progress, 0.52))
-			var frequency := pitch * (1.0 - 0.42 * progress + 0.21 * lift)
-			frequency += 24.0 * sin(TAU * 26.0 * t) + 32.0 * breath
-			phase = fposmod(phase + frequency / SAMPLE_RATE, 1.0)
-			# Les impulsions irrégulières et le souffle passent par trois résonances de gorge.
-			var excitation := exp(-phase * 11.0) + 0.38 * breath
-			var voiced := formants * resonance - damping * previous_resonance \
-				+ Vector3.ONE * (excitation - previous_excitation)
-			previous_excitation = excitation
-			previous_resonance = resonance
-			resonance = voiced
-			var rasp := 0.74 + 0.26 * cos(TAU * (22.0 + pitch * 0.015) * t)
-			var envelope := smoothstep(0.0, 0.018, t) * (1.0 - smoothstep(0.11, duration, t))
-			var sound := voiced.dot(Vector3(0.36, 0.22, 0.14)) + 0.20 * sin(TAU * phase)
-			dry[start + i] = gain * envelope * rasp * sound
+			breath = lerpf(breath, rng.randf_range(-1.0, 1.0), 0.18)
+			var bend := 1.0 - 0.075 * exp(-t / 0.07) - 0.045 * smoothstep(duration * 0.69, duration, t)
+			var wobble := 0.85 * sin(TAU * 4.3 * t) + 1.4 * breath
+			phase += TAU * (pitch * bend + wobble) / SAMPLE_RATE
+			var attack := smoothstep(0.0, 0.09, t)
+			var release := 1.0 - smoothstep(duration * 0.60, duration, t)
+			var brass := 0.55 * sin(phase) + 0.30 * sin(2.0 * phase) + 0.23 * sin(3.0 * phase)
+			var edge := 0.14 * sin(4.0 * phase) + 0.09 * sin(5.0 * phase) + 0.12 * breath
+			dry[start + i] += call.w * attack * release * (brass + attack * edge)
+
+	# Les toms accompagnent la montée et laissent les deux appels respirer.
+	for hit: Vector3 in [Vector3(0.16, 86.0, 0.31), Vector3(0.55, 116.0, 0.22),
+			Vector3(0.94, 75.0, 0.36), Vector3(1.38, 101.0, 0.24), Vector3(1.72, 70.0, 0.30)]:
+		var start := roundi(hit.x * SAMPLE_RATE)
+		for i in roundi(0.48 * SAMPLE_RATE):
+			var t := float(i) / SAMPLE_RATE
+			var phase := TAU * (hit.y * t + 0.95 * (1.0 - exp(-t / 0.024)))
+			var body := (sin(phase) + 0.22 * sin(1.58 * phase)) * exp(-t / 0.105)
+			var strike := rng.randf_range(-1.0, 1.0) * 0.25 * exp(-t / 0.021)
+			var envelope := smoothstep(0.0, 0.006, t) * (1.0 - smoothstep(0.34, 0.48, t))
+			dry[start + i] += hit.z * envelope * (body + strike)
+
 	var samples := dry.duplicate()
-	for echo: Vector2 in [Vector2(0.083, 0.14), Vector2(0.171, 0.10), Vector2(0.31, 0.05)]:
+	for echo: Vector2 in [Vector2(0.071, 0.24), Vector2(0.139, 0.19), Vector2(0.257, 0.14),
+			Vector2(0.413, 0.10), Vector2(0.606, 0.07), Vector2(0.893, 0.04)]:
 		var offset := roundi(echo.x * SAMPLE_RATE)
 		for i in range(offset, samples.size()):
 			samples[i] += echo.y * dry[i - offset]

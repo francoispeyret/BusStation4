@@ -310,7 +310,7 @@ func _test_outro(boss: Snowplow) -> void:
 	view.render_run(_run, camera, false)
 	var takeoff := bridge.to_local(truck.global_position)
 	_check(_events.count("snowplow_ascension") == 1 and boss.ascent_progress > 0.0,
-		"Le cri du corbeau est déclenché au début de l'envol.")
+		"Le son d'envol est déclenché au décollage.")
 	_drive(1.55)
 	view.render_run(_run, camera, false)
 	var climb := bridge.to_local(truck.global_position)

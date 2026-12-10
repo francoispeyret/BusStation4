@@ -7,5 +7,5 @@ void fragment() {
 	float edge = smoothstep(0.0, 0.028, min(UV.x, 1.0 - UV.x));
 	float end_fade = smoothstep(0.0, 0.065, UV.y) * (1.0 - smoothstep(0.83, 1.0, UV.y));
 	ALBEDO = COLOR.rgb;
-	ALPHA = 0.94 * opacity * edge * end_fade;
+	ALPHA = 0.658 * opacity * edge * end_fade;
 }
