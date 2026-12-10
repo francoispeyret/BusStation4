@@ -254,7 +254,7 @@ func render_run(run, showroom := false) -> void:
 	_prepare_next_section(run, next)
 	_stage.render_run(run, showroom)
 	_props.set_night(_stage.night)
-	_toll_plaza.render_run(run, _stage.camera, showroom)
+	_toll_plaza.render_run(run, _stage, showroom)
 	for index: int in _chunks:
 		var section: Section = _chunks[index]
 		section.position.z = run.road_z - index * Section.CHUNK

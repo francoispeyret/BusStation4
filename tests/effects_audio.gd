@@ -705,6 +705,57 @@ func _test_coach_lights() -> void:
 		"Le passage à la nuit allume le même phare et le bus retrouve son ombre après le bonus")
 	road.free()
 
+func _test_toll_lights() -> void:
+	var road := RoadView.new()
+	root.add_child(road)
+	var run := Run.new()
+	run.start_level_test(7, 4)
+	run.road_z = run.toll.z + Run.Toll.FORK_FROM - 2.0
+	run.world_heading = atan(Run.Road.road_slope(run.road_z))
+	run._next_road_item_z = INF
+	run._traffic._next_spawn = INF
+	run.objects.clear()
+	run.set_lighting_hour(13.0)
+	road.render_run(run)
+	var plaza := road._toll_plaza
+	var dots := plaza._difficulty_display.multimesh
+	var dots_before := dots.instance_count
+	_check(plaza.visible and plaza._displayed_difficulty == 15 and dots_before > 0,
+		"Le panneau orange affiche la difficulté de la partie à l’approche du péage.")
+	var porch := plaza._night_lamps.keys()[0] as OmniLight3D
+	var blue := plaza._lane_glows[0]
+	var day_glow := blue.light_energy
+	_check(day_glow > 0.0 and not porch.visible, "Les panneaux restent allumés en journée et les luminaires s'éteignent.")
+	run.set_lighting_hour(0.0)
+	road.render_run(run)
+	var bright := plaza._difficulty_paint.albedo_color
+	var orange_glow := plaza._difficulty_glow.light_energy
+	_check(porch.visible and porch.light_energy > 0.0 and blue.light_energy > day_glow
+		and plaza._lane_glows[1].visible and orange_glow > 0.0,
+		"Les cabines et les trois panneaux éclairent le péage la nuit.")
+	run.time = 0.75
+	run.set_lighting_hour(0.0)
+	road.render_run(run)
+	_check(plaza._difficulty_paint.albedo_color != bright and plaza._difficulty_glow.light_energy < orange_glow,
+		"Le clignotement du panneau orange module aussi sa lumière sur la route.")
+	road.set_reduced_motion(true)
+	road.render_run(run)
+	_check(plaza._difficulty_paint.albedo_color == bright and is_equal_approx(plaza._difficulty_glow.light_energy, orange_glow),
+		"Le panneau garde un éclat stable avec les animations réduites.")
+	for _frame in 450:
+		run.step(1.0 / 60.0, 1.0 if not run.toll.sides.has(0) else 0.0, false)
+		if run.toll.paid:
+			break
+	road.render_run(run)
+	_check(run.difficulty_percent == 25 and plaza._displayed_difficulty == 25 and dots.instance_count != dots_before,
+		"Le nombre affiché se met à jour au franchissement de la barrière.")
+	run._difficulty_percent = 1250
+	road.render_run(run)
+	_check(plaza._displayed_difficulty == 1250 and plaza._difficulty_display.scale.x < 1.0,
+		"Les grands pourcentages restent dans le cadre du panneau.")
+	road.free()
+
+
 func _test_roadside_lamps() -> void:
 	var road := RoadView.new()
 	root.add_child(road)
@@ -1537,6 +1588,7 @@ func _test() -> void:
 	_test_cone_speed()
 	_test_coach_lights()
 	_test_roadside_lamps()
+	_test_toll_lights()
 	_test_rear_visibility()
 	_test_spell_bubbles()
 	_test_coop_snowplow()
