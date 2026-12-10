@@ -21,6 +21,7 @@ const SURFER_WAVES = preload("res://audio/boss/surfer-waves.ogg")
 const GWEN_TRACK = preload("res://audio/boss/gwen-battle.wav")
 const Gwen := preload("res://arcade/bosses/gwen.gd")
 const GwenSounds := preload("res://audio/gwen_sounds.gd")
+const AttackSpell := preload("res://arcade/attack_spell.gd")
 const JACKIE_TRACK = preload("res://audio/boss/jackie-battle.ogg")
 const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
 const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
@@ -90,8 +91,7 @@ func _ready() -> void:
 	boss_music.stream = _taxi_boss_loop
 	_samples = Chimes.build()
 	_samples.merge(GwenSounds.build())
-	_samples["gwen_saw_recovered"] = _samples["spell_stored"]
-	for spell: String in ["snowflake", "alien", "balloon"]:
+	for spell: String in ["snowflake", "alien", "balloon", AttackSpell.SAW, AttackSpell.EAGLE]:
 		_samples[spell] = _samples["spell_stored"]
 	_samples["shield_used"] = SHIELD_BREAK
 	_samples["bumper_used"] = SHIELD_BREAK
@@ -221,12 +221,14 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 					sample = _samples["jackie_dialogue_voice"]
 				elif boss_id == Gwen.ID:
 					sample = _samples["gwen_dialogue_voice"]
-			"gwen_eagle_pickup":
-				_play_effect(_samples["gwen_eagle_flight"], -5.0, 1.0)
+			AttackSpell.EAGLE:
+				_play_effect(_samples["gwen_eagle_hit"], -3.0, 1.0)
 			"gwen_saw_blocked":
 				pitch = 1.24
-			"gwen_saw_cab":
+			"spell_saw_impact":
 				pitch = 0.82
+			"spell_saw_ricochet":
+				gain_db = -11.0
 			"jackie_boss_started", "jackie_boss_drift", "jackie_boss_escape":
 				gain_db = -4.0
 			"jackie_disco_drop":

@@ -328,6 +328,17 @@ static func saw_mesh() -> Mesh:
 	return _saw_mesh
 
 
+static func flying_saw() -> MeshInstance3D:
+	var blade := MeshInstance3D.new()
+	blade.mesh = saw_mesh()
+	var paint := blade.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+	paint.emission_enabled = true
+	paint.emission = Color("#d0dce1")
+	paint.emission_energy_multiplier = 0.14
+	blade.material_override = paint
+	return blade
+
+
 static func eagle_mesh() -> Mesh:
 	if _eagle_mesh == null:
 		var shape := Shape.new()
@@ -339,7 +350,7 @@ static func eagle_mesh() -> Mesh:
 	return _eagle_mesh
 
 
-static func eagle_marker() -> MeshInstance3D:
+static func pickup_marker() -> MeshInstance3D:
 	var ring := TorusMesh.new()
 	ring.inner_radius = 1.15
 	ring.outer_radius = 1.30

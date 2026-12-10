@@ -162,12 +162,27 @@ func advance(run, dt: float) -> void:
 		if not active or player.health <= 0.0 or not _touches_flank(player):
 			continue
 		_boost_hits[player.player_index] = true
-		_take_hit(player, 0.0)
-		player._event("spider_boss_hit")
-		if health in [7, 4, 1]:
-			_queued_charges += 1
-			if not sweeping and not is_finite(_charge_at):
-				_begin_charge(run)
+		_damage_body(run, player)
+
+
+func attack_spell_targets(_run, _kind: String) -> Array[Dictionary]:
+	return [_spell_target(0, lane, z, CHARGE_HEIGHT, Vector2(BOSS_WIDTH * 0.5, 3.8))]
+
+
+func receive_attack_spell(run, player, _kind: String, _target_id: int) -> bool:
+	if not active or invulnerability > 0.0 or _last_flank_protected():
+		return false
+	_damage_body(run, player)
+	return true
+
+
+func _damage_body(run, player) -> void:
+	_take_hit(player, 0.0)
+	player._event("spider_boss_hit")
+	if health in [7, 4, 1]:
+		_queued_charges += 1
+		if not sweeping and not is_finite(_charge_at):
+			_begin_charge(run)
 
 
 func _advance_movement(run, players: Array, dt: float) -> void:
@@ -236,9 +251,13 @@ func _touches_flank(run) -> bool:
 			or z < contact_center - CONTACT_DISTANCE or z > contact_center + CONTACT_DISTANCE:
 		return false
 	# Le dernier flanc reste protégé jusqu’à la troisième décharge.
-	if health == 1 and (_queued_charges > 0 or is_finite(_charge_at)):
+	if _last_flank_protected():
 		return false
 	return _lines_up_with_flank(run)
+
+
+func _last_flank_protected() -> bool:
+	return health == 1 and (_queued_charges > 0 or is_finite(_charge_at))
 
 
 func _lines_up_with_flank(run) -> bool:

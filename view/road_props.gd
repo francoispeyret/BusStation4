@@ -6,7 +6,7 @@ const PROPS := preload("res://view/arcade_props.res")
 const ROAD_ITEMS := preload("res://view/road_item_models.gd")
 const HAZARDS := preload("res://view/road_hazard_models.gd")
 const BossModels := preload("res://view/boss_models.gd")
-const Gwen := preload("res://arcade/bosses/gwen.gd")
+const AttackSpell := preload("res://arcade/attack_spell.gd")
 const GwenModel := preload("res://view/gwen_model.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const FLUIDS_AND_EFFECTS := ["oil", "oil_spill", "pothole", "rocketFlame", "boostTrail", "waterRipple", "waterDrop", "oilDrop", "repairHalo", "repairSpark", "boostHalo"]
@@ -41,8 +41,10 @@ func set_night(amount: float) -> void:
 func model(key: String, object: Dictionary = {}) -> Mesh:
 	if key == "jackie_hotdog":
 		return BossModels.hotdog_mesh()
-	if key == Gwen.EAGLE:
+	if key == AttackSpell.EAGLE:
 		return GwenModel.eagle_mesh()
+	if key == AttackSpell.SAW:
+		return GwenModel.saw_mesh()
 	if key == "oilDrop":
 		key = "waterDrop"
 	var item := ROAD_ITEMS.model(key, object)
@@ -68,8 +70,8 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 		node.mesh = PaintedMesh.standard(node.mesh)
 	if kind == "fallen_fir" and object.has("footprint"):
 		node.scale.z = 2.0 * object.footprint.y / node.mesh.get_aabb().size.z
-	if kind == Gwen.EAGLE:
-		node.add_child(GwenModel.eagle_marker())
+	if kind in [AttackSpell.EAGLE, AttackSpell.SAW]:
+		node.add_child(GwenModel.pickup_marker())
 	if kind in ["cone", "barrier"]:
 		node.material_override = _stripes
 	elif kind == "boost":
@@ -102,9 +104,12 @@ func update_radar(prop: MeshInstance3D, speed_ok: bool) -> void:
 func animate_pickup(prop: Node3D, kind: String, time: float, absolute_z: float) -> void:
 	if kind == "jackie_hotdog":
 		prop.position.y = -BossModels.hotdog_mesh().get_aabb().position.y + 0.02
-	if kind == Gwen.EAGLE:
+	if kind == AttackSpell.EAGLE:
 		prop.position.y = 1.05 + 0.19 * sin(time * 4.2 + absolute_z * 0.06)
 		prop.rotation.z = 0.18 * sin(time * 3.5 + absolute_z * 0.04)
+	if kind == AttackSpell.SAW:
+		prop.position.y = 1.45 + 0.17 * sin(time * 4.2 + absolute_z * 0.06)
+		prop.rotation.y -= 0.52 * sin(time * 3.0 + absolute_z * 0.11)
 	if kind in ["boost", "repair", "rocket", "ticket", "shield"] or kind in ROAD_ITEMS.BONUS_PICKUPS:
 		prop.position.y = 0.12 * sin(time * 3.0 + absolute_z * 0.06)
 		prop.rotation.y -= 0.29 * sin(time * 2.5 + absolute_z * 0.17)

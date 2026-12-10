@@ -4,8 +4,8 @@ const Road := preload("res://arcade/road.gd")
 const Hazards := preload("res://arcade/road_hazards.gd")
 const ID := "gwen"
 const BIOME := "forest"
-const EAGLE := "gwen_eagle"
-const SAW := "gwen_saw"
+const EAGLE := AttackSpell.EAGLE
+const SAW := AttackSpell.SAW
 const FOLLOW_DISTANCE := 34.0
 const ENTRANCE_DISTANCE := 105.0
 const SWEEP_REACH := 21.0
@@ -59,7 +59,6 @@ var _target_tree: Dictionary
 var _next_tree_index := 0
 var _tree_next := true
 var _sweep_depth := 0.0
-var _next_projectile_id := 0
 var _rng := RandomNumberGenerator.new()
 var _supply_rng := RandomNumberGenerator.new()
 var _next_supply_z := 0.0
@@ -67,7 +66,7 @@ var _next_ramp_z := 0.0
 var _outro_start := Vector2.ZERO
 var _outro_side := 1.0
 var _outro_elapsed := 0.0
-var _saws: Dictionary[int, int] = {}
+var _saw_pickup: Dictionary = {}
 
 
 func _init() -> void:
@@ -76,13 +75,12 @@ func _init() -> void:
 	speaker = title
 	dialogue = "Hey ! Reste pas là ! Je suis en pleine intervention !"
 	biome = BIOME
-	instruction = "Ramasse les aigles pour viser la cabine"
+	instruction = "Ramasse un aigle, puis utilise Pouvoir"
 	max_health = LOG_SLOTS.size()
 	entrance_progress = 0.0
 	entrance_seconds = 6.4
 	entrance_cruise_speed = 64.0
 	outro_seconds = 5.2
-	pickup_footprints[EAGLE] = Vector2(0.78, 0.70)
 
 
 func begin(run) -> void:
@@ -125,8 +123,6 @@ func advance(run, dt: float) -> void:
 	_update_arm(run)
 	if arm == Arm.SWEEP:
 		_check_saw_contact(run)
-	_advance_shots(run, dt)
-	_update_instruction(run)
 
 
 func _next_arm_phase(run) -> void:
@@ -254,70 +250,20 @@ static func saw_drop_pose(saw: Dictionary) -> Vector4:
 	return Vector4(lerpf(origin.x, saw.to_lane, progress), height, lerpf(origin.z, saw.to_z, progress), progress)
 
 
-func release_counterattack(run) -> bool:
-	var stock: int = _saws.get(run.player_index, 0)
-	if stock == 0:
+func attack_spell_targets(_run, kind: String) -> Array[Dictionary]:
+	var aim := CAB_GUARD if kind == SAW and arm == Arm.READY else CAB_TARGET
+	return [_spell_target(0, lane, z - aim.z, aim.y, Vector2(3.23, 2.20))]
+
+
+func receive_attack_spell(run, player, kind: String, target_id: int) -> bool:
+	if not active or invulnerability > 0.0:
 		return false
-	_saws[run.player_index] = stock - 1
-	_launch(SAW, Vector3(run.lane_x, 1.35 + run.jump_height, run.road_z + 2.4), run.world_driver().road_z)
-	run._event("gwen_saw_launch")
-	return true
-
-
-func _update_instruction(run) -> void:
-	var ready: PackedStringArray = []
-	for player in run.contact_drivers():
-		var count: int = _saws.get(player.player_index, 0)
-		if player.health > 0.0 and count > 0:
-			ready.append("J%d ×%d" % [player.player_index + 1, count] if run.player_count > 1 else "×%d" % count)
-	if ready.is_empty():
-		instruction = "Ramasse les aigles pour viser la cabine"
-	elif arm == Arm.READY:
-		instruction = "Scie %s · Attends que le bras libère la cabine" % " / ".join(ready)
-	else:
-		instruction = "Scie %s · Cabine exposée · Pouvoir" % " / ".join(ready)
-
-
-func _launch(kind: String, from: Vector3, origin_z: float) -> void:
-	_next_projectile_id += 1
-	projectiles.append({"id": _next_projectile_id, "kind": kind, "lane": from.x,
-		"z": from.z - origin_z, "height": from.y, "progress": 0.0, "origin": from})
-
-
-func collect(kind: String, run) -> void:
-	if not active or kind != EAGLE:
-		return
-	_launch(EAGLE, Vector3(run.lane_x, 1.55, run.road_z + 1.6), run.world_driver().road_z)
-	run._reward("gwen_eagle_pickup", 50, run.PICKUP_COMBO_GAIN)
-
-
-func _advance_shots(run, dt: float) -> void:
-	for index in range(projectiles.size() - 1, -1, -1):
-		var shot := projectiles[index]
-		var eagle: bool = shot.kind == EAGLE
-		var duration := 1.10 if eagle else 0.88
-		var progress := minf(1.0, float(shot.progress) + dt / duration)
-		var origin: Vector3 = shot.origin
-		var absolute_z: float = run.road_z + z
-		var blocked := not eagle and arm == Arm.READY
-		var target := CAB_GUARD if blocked else CAB_TARGET
-		shot.progress = progress
-		shot.lane = lerpf(origin.x, lane, smoothstep(0.0, 1.0, progress))
-		shot.z = lerpf(origin.z, absolute_z - target.z, progress) - run.road_z
-		shot.height = lerpf(origin.y, target.y, progress)
-		shot.height += sin(PI * progress) * (5.9 if eagle else -0.75)
-		if progress < 1.0:
-			continue
-		projectiles.remove_at(index)
-		if blocked:
-			blocked_at = run.time
-			run._event("gwen_saw_blocked")
-			continue
-		_drop_log(run, absolute_z)
-		run._event("gwen_eagle_hit" if eagle else "gwen_saw_cab")
-		_take_hit(run, 0.0)
-		if not active:
-			return
+	if kind == SAW and arm == Arm.READY:
+		blocked_at = run.time
+		player._event("gwen_saw_blocked")
+		return false
+	_drop_log(run, run.road_z + z)
+	return super.receive_attack_spell(run, player, kind, target_id)
 
 
 func _extend_forest(run) -> void:
@@ -372,13 +318,19 @@ func _advance_road_debris(run, dt: float) -> void:
 	if active:
 		for player in run.contact_drivers():
 			if player.player_index == loose_saw.player and player.health > 0.0:
-				_saws[player.player_index] = _saws.get(player.player_index, 0) + 1
-				player._event("gwen_saw_recovered")
+				if player.store_spell(SAW):
+					player._event(SAW)
+				else:
+					_saw_pickup = {"lane": loose_saw.to_lane, "z": maxf(loose_saw.to_z, player.road_z + 2.0),
+						"owner": player.player_index}
 				break
 	loose_saw.clear()
 
 
 func fill_road(run) -> void:
+	if not _saw_pickup.is_empty():
+		run._add_object(_saw_pickup.lane, _saw_pickup.z - run.road_z, SAW, {"spell_owner": _saw_pickup.owner})
+		_saw_pickup.clear()
 	for tree in trees:
 		if tree.fall >= TREE_FALL_SECONDS and not tree.landed:
 			tree.landed = true

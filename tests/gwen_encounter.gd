@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_test_supply_mix()
 	_test_saw(false)
 	_test_saw(true)
+	_test_saw_with_full_queue()
 	_test_coop()
 	_test_victory()
 	await _test_audio()
@@ -156,15 +157,19 @@ func _test_saw(wait_for_guard: bool) -> void:
 		_check(raised.y > origin.y + 2.0 and landed.y < 0.2 and landed.z < raised.z,
 			"La scie monte en cloche avant de retomber à plat devant le joueur.")
 	_step(run, Gwen.SAW_FALL_SECONDS)
-	_check(boss.loose_saw.is_empty() and _events.count("gwen_saw_recovered") == 1,
-		"La fin de la chute donne la scie au joueur touché.")
+	_check(boss.loose_saw.is_empty() and _events.count(Gwen.SAW) == 1 and run.spell_queue == [Gwen.SAW],
+		"La fin de la chute ajoute la scie à la file du joueur touché.")
 	if wait_for_guard:
 		_step(run, boss._arm_remaining - 0.12)
 		_check(boss.arm == Gwen.Arm.STUNNED, "Le bras reste replié jusqu'à la fin des quatre secondes.")
 		_step(run, boss._arm_remaining + FRAME)
 		_check(boss.arm == Gwen.Arm.READY, "Le bras regagne sa position de garde après quatre secondes.")
+		boss._arm_remaining = 3.0
 	_check(run.release_spell() and not run.release_spell(), "La commande Pouvoir lance exactement la scie gagnée.")
-	_step(run, 0.91)
+	for index in ceili(Run.AttackSpell.SAW_SECONDS / FRAME) + 1:
+		_step(run, FRAME)
+		if run.attack_spell == null:
+			break
 	if wait_for_guard:
 		_check(boss.health == boss.max_health and _events.count("gwen_saw_blocked") == 1 and boss.drops.is_empty(),
 			"En garde, le bras dévie la scie et protège la cabine.")
@@ -177,6 +182,26 @@ func _test_saw(wait_for_guard: bool) -> void:
 			_check(Gwen.log_pose(landing).y > 0.0, "Le tronc rebondit après son premier contact avec la route.")
 		_step(run, Gwen.LOG_SECONDS)
 		_check(_objects_of(run, "tree_trunk").size() == 1, "Le tronc déposé reste un obstacle après le rebond.")
+
+
+func _test_saw_with_full_queue() -> void:
+	var run := _at_boss()
+	_start_combat(run)
+	var boss := run.boss as Gwen
+	run.spell_queue.assign(["snowflake", "balloon", Gwen.EAGLE])
+	boss.loose_saw = {"age": Gwen.SAW_RELEASE_SECONDS + Gwen.SAW_FALL_SECONDS - FRAME * 0.5,
+		"origin": Vector3(0, 7, run.road_z + 20), "to_lane": run.lane_x,
+		"to_z": run.road_z + 1.0, "player": run.player_index}
+	_step(run, FRAME)
+	var saws := _objects_of(run, Gwen.SAW)
+	_check(saws.size() == 1 and run.spell_queue == ["snowflake", "balloon", Gwen.EAGLE],
+		"Une file pleine laisse la scie à ramasser sur la route et préserve son ordre.")
+	if not saws.is_empty():
+		run.spell_queue.pop_back()
+		saws[0].z = 0.4
+		_step(run, FRAME)
+		_check(run.spell_queue == ["snowflake", "balloon", Gwen.SAW],
+			"Une place libre permet de ramasser la scie tombée.")
 
 
 func _test_coop() -> void:
@@ -208,8 +233,9 @@ func _test_coop() -> void:
 		"Le balayage ignore le bus en saut et touche uniquement le bus au sol.")
 	for index in ceili((Gwen.SAW_RELEASE_SECONDS + Gwen.SAW_FALL_SECONDS) / FRAME) + 1:
 		race.step(FRAME, NEUTRAL)
-	_check(boss._saws.get(first.player_index, 0) == 0 and second.release_spell() and boss.projectiles.size() == 1,
-		"Seul le joueur touché récupère la scie, partagée sous forme de projectile dans le monde.")
+	_check(Gwen.SAW not in first.spell_queue and second.spell_queue == [Gwen.SAW]
+		and second.release_spell() and second.attack_spell != null,
+		"Seul le joueur touché ajoute la scie à sa file et la lance dans le monde partagé.")
 
 
 func _test_victory() -> void:
@@ -222,11 +248,13 @@ func _test_victory() -> void:
 	for index in health:
 		run._add_object(0.0, 0.7, Gwen.EAGLE)
 		_step(run, FRAME)
+		_check(run.spell_queue == [Gwen.EAGLE] and run.attack_spell == null and run.release_spell(),
+			"L’aigle ramassé attend la commande Pouvoir.")
 		_step(run, 1.16)
 		_check(boss.health == health - index - 1, "Chaque aigle atteint la cabine même quand le bras la garde.")
 		if boss.active:
 			_step(run, Gwen.LOG_SECONDS)
-	_check(_events.count("gwen_eagle_pickup") == health and _events.count("gwen_eagle_hit") == health
+	_check(_events.count(Gwen.EAGLE) == health and _events.count("gwen_eagle_hit") == health
 		and run.phase == "boss_outro" and boss.drops.size() == 1,
 		"Le dernier aigle déclenche la victoire et fait tomber le dernier tronc.")
 	_step(run, Gwen.CRASH_AT + 0.15)
@@ -245,9 +273,9 @@ func _test_audio() -> void:
 	var music := audio.boss_music.stream as AudioStreamWAV
 	_check(music != null and music.loop_mode == AudioStreamWAV.LOOP_FORWARD and music.get_length() > 25.0,
 		"La musique de Gwen boucle pendant le combat.")
-	_check(audio._samples["gwen_eagle_pickup"] == audio._samples["gwen_eagle_hit"]
-		and audio._samples["gwen_eagle_flight"] != audio._samples["gwen_eagle_hit"],
-		"L'aigle répète le même cri à la prise et à l'impact, avec un son de vol distinct.")
+	_check(audio._samples[Gwen.EAGLE] == audio._samples["spell_stored"]
+		and audio._samples["spell_gwen_eagle"] != audio._samples["gwen_eagle_hit"],
+		"L’aigle est stocké avec le signal de la file et le son de vol se distingue du cri à l’impact.")
 	audio.effect("gwen_crash", Gwen.ID)
 	_check(not audio.boss_music.playing and audio.cue.stream == audio._samples["gwen_crash"],
 		"La musique laisse place au bruit du crash.")

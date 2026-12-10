@@ -11,6 +11,7 @@ const TrafficView = preload("res://view/traffic_view.gd")
 const TireTrackView := preload("res://view/tire_track_view.gd")
 const Snowplow = preload("res://view/snowplow.gd")
 const BossView = preload("res://view/boss_view.gd")
+const AttackSpellView := preload("res://view/attack_spell_view.gd")
 const AlienView = preload("res://view/alien_view.gd")
 const CHUNKS_AHEAD := [3, 4, 5, 7]
 const INTRO_REAR_CHUNK := -2
@@ -26,6 +27,7 @@ var _roadside_lights := preload("res://view/roadside_lights.gd").new()
 var _snowplow := Snowplow.new()
 var _second_snowplow: Snowplow
 var _boss_view := BossView.new()
+var _attack_spells := AttackSpellView.new()
 var _alien_view := AlienView.new()
 var _road_paint := PAINT.duplicate() as ShaderMaterial
 var _chunks := {}
@@ -57,6 +59,7 @@ func _ready() -> void:
 	add_child(_roadside_lights)
 	add_child(_snowplow)
 	add_child(_boss_view)
+	add_child(_attack_spells)
 	add_child(_alien_view)
 
 func prepare_start_materials() -> SubViewport:
@@ -260,6 +263,7 @@ func render_run(run, showroom := false) -> void:
 	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion)
 	_render_snowplows(run, showroom)
 	_boss_view.render_run(run, _stage.camera, showroom, _stage.night)
+	_attack_spells.render_run(run, _stage.camera, showroom, _effects.reduced_motion)
 	var coach_heights := Vector2(_stage.model.height, _partner_stage.model.height) if _partner_stage != null else Vector2.ZERO
 	_alien_view.render_run(run, _stage.camera, showroom, coach_heights)
 	_effects.render_run(run, _stage.coach, _stage.model, Biomes.shoulder_color_at.bind(run),

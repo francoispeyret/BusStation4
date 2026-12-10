@@ -1,6 +1,8 @@
 extends RefCounted
 ## État partagé avec la course, le HUD et le rendu. Les positions Z sont relatives au bus.
 
+const AttackSpell := preload("res://arcade/attack_spell.gd")
+
 var id: String
 var title: String
 var speaker := ""
@@ -28,6 +30,7 @@ var target_lane := 0.0
 var attack_target_lanes: Array[float] = []
 var projectiles: Array[Dictionary] = []
 var pickup_footprints: Dictionary[String, Vector2] = {}
+var attack_spell_recovery := 0.0
 
 var _vulnerable_at := 0.0
 var _last_target_index := -1
@@ -84,8 +87,20 @@ func collect(_kind: String, _run) -> void:
 	pass
 
 
-func release_counterattack(_run) -> bool:
-	return false
+func attack_spell_targets(_run, _kind: String) -> Array[Dictionary]:
+	return [_spell_target(0, lane, z, 2.4, Vector2(3.2, 4.0))]
+
+
+func receive_attack_spell(_run, player, _kind: String, _target_id: int) -> bool:
+	var before := health
+	_take_hit(player, attack_spell_recovery)
+	return health < before
+
+
+static func _spell_target(target_id: int, target_x: float, target_z: float, height: float,
+		footprint: Vector2, yaw := 0.0) -> Dictionary:
+	return {"id": target_id, "lane": target_x, "z": target_z, "height": height,
+		"footprint": footprint, "yaw": yaw}
 
 
 func _next_attack_target(run):

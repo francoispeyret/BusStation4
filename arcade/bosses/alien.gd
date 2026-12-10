@@ -107,6 +107,21 @@ func begin_combat(run) -> void:
 	_begin_close_pass(run)
 
 
+func attack_spell_targets(_run, kind: String) -> Array[Dictionary]:
+	if kind == AttackSpell.SAW and combat_phase != CombatPhase.CLOSE:
+		return []
+	var hull := _spell_target(0, lane, z, height - HULL_UNDERSIDE, Vector2(DIAMETER * 0.5, HALF_DEPTH))
+	hull.min_saw_height = height - HULL_UNDERSIDE - AttackSpell.SAW_RADIUS
+	return [hull]
+
+
+func receive_attack_spell(run, player, kind: String, target_id: int) -> bool:
+	if not super.receive_attack_spell(run, player, kind, target_id):
+		return false
+	player._event("alien_boss_hit")
+	return true
+
+
 func advance(run, dt: float) -> void:
 	_advance_combat_phase(run, dt)
 	for player in run.contact_drivers():

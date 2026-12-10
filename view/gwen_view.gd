@@ -16,7 +16,7 @@ var _forest: Dictionary[int, Node3D] = {}
 var _firs: Dictionary[int, Mesh] = {}
 var _stump: Mesh
 var _logs: Array[MeshInstance3D] = []
-var _loose_saw := MeshInstance3D.new()
+var _loose_saw := Model.flying_saw()
 var _warnings: Array[MeshInstance3D] = []
 var _smoke := MultiMesh.new()
 var _sparks := MultiMesh.new()
@@ -28,13 +28,7 @@ func _ready() -> void:
 	name = "Gwen"
 	add_child(_machine)
 	_stump = _make_stump()
-	_loose_saw.mesh = Model.saw_mesh()
 	_loose_saw.name = "ScieEnChute"
-	var blade_paint := _loose_saw.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
-	blade_paint.emission_enabled = true
-	blade_paint.emission = Color("#d0dce1")
-	blade_paint.emission_energy_multiplier = 0.14
-	_loose_saw.material_override = blade_paint
 	_loose_saw.hide()
 	add_child(_loose_saw)
 	_make_warnings()

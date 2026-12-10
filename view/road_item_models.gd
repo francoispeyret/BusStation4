@@ -2,6 +2,7 @@ extends RefCounted
 ## Maillages partagés. Chaque objet a une surface mate et des repères lisibles de nuit.
 
 const Run := preload("res://arcade/run.gd")
+const GwenModel := preload("res://view/gwen_model.gd")
 const SurferBall := preload("res://view/surfer_ball_mesh.gd")
 const FONT := preload("res://assets/archivo-black.woff2")
 const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien", "surfer_ball", "balloon"]
@@ -37,6 +38,10 @@ static func _unit_sphere() -> SphereMesh:
 
 
 static func spell_icon(kind: String) -> Mesh:
+	if kind == Run.AttackSpell.SAW:
+		return GwenModel.saw_mesh()
+	if kind == Run.AttackSpell.EAGLE:
+		return GwenModel.eagle_mesh()
 	if kind == "alien":
 		if _saucer_icon == null:
 			_saucer_icon = _make_saucer_icon()

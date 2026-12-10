@@ -6,8 +6,9 @@ const ShoulderSpray = preload("res://view/shoulder_spray.gd")
 const BoostSparks = preload("res://view/boost_sparks.gd")
 const EngineSmoke = preload("res://view/engine_smoke.gd")
 const CoachShield = preload("res://view/coach_shield.gd")
+const AttackSpell := preload("res://arcade/attack_spell.gd")
 const PICKUPS := ["repair", "boost", "ticket", "shield", "spring", "shock_absorber",
-	"snowflake", "ghost", "bumper", "balloon"]
+	"snowflake", "ghost", "bumper", "balloon", AttackSpell.SAW, AttackSpell.EAGLE]
 const CONTACT_SPARK_CAPACITY := 64
 const CONTACT_SPARK_HOT := Color("#fff4b8")
 const CONTACT_SPARK_COOL := Color("#ff7b32")
@@ -142,6 +143,8 @@ func _impact(run, hit: Dictionary, coach_height: float) -> void:
 			_splash(p, true)
 		"coop_bump":
 			_contact_burst(hit, age, coach_height)
+		"spell_sparks":
+			_contact_burst(hit, age, 0.0)
 		_:
 			if moving:
 				_pickup(p, hit.type in ["repair", "shield", "bumper", "shock_absorber"])
