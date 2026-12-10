@@ -90,6 +90,7 @@ func _ready() -> void:
 	boss_music.stream = _taxi_boss_loop
 	_samples = Chimes.build()
 	_samples.merge(GwenSounds.build())
+	_samples["gwen_saw_recovered"] = _samples["spell_stored"]
 	for spell: String in ["snowflake", "alien", "balloon"]:
 		_samples[spell] = _samples["spell_stored"]
 	_samples["shield_used"] = SHIELD_BREAK

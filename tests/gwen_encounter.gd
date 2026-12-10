@@ -3,6 +3,7 @@ extends SceneTree
 const Run := preload("res://arcade/run.gd")
 const Coop := preload("res://arcade/coop_run.gd")
 const Gwen := preload("res://arcade/bosses/gwen.gd")
+const GwenModel := preload("res://view/gwen_model.gd")
 const ArcadeAudio := preload("res://audio/arcade_audio.gd")
 const FRAME := 1.0 / 60.0
 const NEUTRAL: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
@@ -13,14 +14,16 @@ var _events: Array[String] = []
 
 func _initialize() -> void:
 	await process_frame
+	_test_truck_width()
 	_test_arrival_and_trees()
+	_test_supply_mix()
 	_test_saw(false)
 	_test_saw(true)
 	_test_coop()
 	_test_victory()
 	await _test_audio()
 	if not _failed:
-		print("Gwen vérifiée au tour 70 : Forêt, coupe, balayages solo et coop, tirs, grumes et crash.")
+		print("Gwen vérifiée au tour 70 : trois voies, coupe, balayages, chute de la scie, bonus et crash.")
 	quit(1 if _failed else 0)
 
 
@@ -52,6 +55,17 @@ func _start_combat(run: Run) -> void:
 
 func _objects_of(run: Run, kind: String) -> Array[Dictionary]:
 	return run.objects.filter(func(object): return object.type == kind)
+
+
+func _test_truck_width() -> void:
+	var truck := GwenModel.new()
+	root.add_child(truck)
+	var cab: MeshInstance3D = truck._front.get_node("ChassisAvant")
+	var trailer: MeshInstance3D = truck._trailer.get_node("ChassisRemorque")
+	for chassis in [cab, trailer]:
+		_check(is_equal_approx(chassis.mesh.get_aabb().size.x, 3.0 * Run.LANE_WIDTH),
+			"Chaque châssis couvre exactement trois voies.")
+	truck.free()
 
 
 func _test_arrival_and_trees() -> void:
@@ -89,9 +103,28 @@ func _test_arrival_and_trees() -> void:
 	for object in run.objects:
 		if object.type not in kinds:
 			kinds.append(object.type)
-	_check(Gwen.SUPPLIES.all(func(kind): return kind in kinds) and "ramp" in kinds
-		and kinds.all(func(kind): return kind in Gwen.SUPPLIES or kind in [Gwen.EAGLE, "ramp", "fallen_fir"]),
+	_check("ramp" in kinds and kinds.all(func(kind): return kind in Gwen.SUPPLIES or kind in [Gwen.EAGLE, "ramp", "fallen_fir"]),
 		"Les secours, les tremplins et les objets de Gwen sont les seuls objets générés.")
+
+
+func _test_supply_mix() -> void:
+	var run := _at_boss()
+	_start_combat(run)
+	var counts := {}
+	var total := 0
+	for index in 250:
+		run.objects.clear()
+		run.road_z += Gwen.ROAD_LOOKAHEAD
+		run.boss.fill_road(run)
+		for object in run.objects:
+			if object.type in Gwen.SUPPLIES:
+				counts[object.type] = int(counts.get(object.type, 0)) + 1
+				total += 1
+	_check(total > 700, "Le tirage est vérifié sur plusieurs centaines de bonus.")
+	for kind in Gwen.SUPPLIES:
+		var share := float(counts.get(kind, 0)) / maxf(total, 1)
+		_check(absf(share - float(Gwen.SUPPLIES[kind]) / 100.0) < 0.045,
+			"La fréquence de %s correspond au tirage pondéré." % kind)
 
 
 func _test_saw(wait_for_guard: bool) -> void:
@@ -102,11 +135,31 @@ func _test_saw(wait_for_guard: bool) -> void:
 	_step(run, 1.13)
 	_check(boss.arm == Gwen.Arm.AIM and boss.attack_target_lanes.size() == 2,
 		"Le balayage solo annonce deux voies adjacentes.")
-	_step(run, Gwen.AIM_SECONDS + Gwen.SWEEP_SECONDS, 0.0)
+	for index in ceili((Gwen.AIM_SECONDS + Gwen.SWEEP_SECONDS) / FRAME):
+		_step(run, FRAME)
+		if boss.arm == Gwen.Arm.STUNNED:
+			break
 	_check(boss.arm == Gwen.Arm.STUNNED and run.health == 2.5 and _events.count("gwen_saw_hit") == 1,
 		"Au premier contact la scie retire un demi-cœur et interrompt le balayage.")
+	_check(not run.release_spell() and not boss.loose_saw.has("origin"),
+		"Le joueur attend la chute avant de recevoir la scie.")
+	_step(run, Gwen.SAW_RELEASE_SECONDS + FRAME)
+	_check(boss.loose_saw.has("origin"), "La scie se détache à la fin du mouvement vers l'avant du camion.")
+	if boss.loose_saw.has("origin"):
+		var drop := boss.loose_saw.duplicate()
+		var origin: Vector3 = drop.origin
+		_check(origin.z > run.road_z + boss.z + 4.0, "La trajectoire part du nez du camion.")
+		drop.age = Gwen.SAW_RELEASE_SECONDS + Gwen.SAW_FALL_SECONDS * 0.40
+		var raised := Gwen.saw_drop_pose(drop)
+		drop.age = Gwen.SAW_RELEASE_SECONDS + Gwen.SAW_FALL_SECONDS
+		var landed := Gwen.saw_drop_pose(drop)
+		_check(raised.y > origin.y + 2.0 and landed.y < 0.2 and landed.z < raised.z,
+			"La scie monte en cloche avant de retomber à plat devant le joueur.")
+	_step(run, Gwen.SAW_FALL_SECONDS)
+	_check(boss.loose_saw.is_empty() and _events.count("gwen_saw_recovered") == 1,
+		"La fin de la chute donne la scie au joueur touché.")
 	if wait_for_guard:
-		_step(run, 3.0)
+		_step(run, boss._arm_remaining - 0.12)
 		_check(boss.arm == Gwen.Arm.STUNNED, "Le bras reste replié jusqu'à la fin des quatre secondes.")
 		_step(run, boss._arm_remaining + FRAME)
 		_check(boss.arm == Gwen.Arm.READY, "Le bras regagne sa position de garde après quatre secondes.")
@@ -153,6 +206,8 @@ func _test_coop() -> void:
 			break
 	_check(is_equal_approx(first.health, Run.MAX_HEALTH) and is_equal_approx(second.health, Run.MAX_HEALTH - 0.50),
 		"Le balayage ignore le bus en saut et touche uniquement le bus au sol.")
+	for index in ceili((Gwen.SAW_RELEASE_SECONDS + Gwen.SAW_FALL_SECONDS) / FRAME) + 1:
+		race.step(FRAME, NEUTRAL)
 	_check(boss._saws.get(first.player_index, 0) == 0 and second.release_spell() and boss.projectiles.size() == 1,
 		"Seul le joueur touché récupère la scie, partagée sous forme de projectile dans le monde.")
 

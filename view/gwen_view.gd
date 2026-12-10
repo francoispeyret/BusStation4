@@ -29,6 +29,12 @@ func _ready() -> void:
 	add_child(_machine)
 	_stump = _make_stump()
 	_loose_saw.mesh = Model.saw_mesh()
+	_loose_saw.name = "ScieEnChute"
+	var blade_paint := _loose_saw.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+	blade_paint.emission_enabled = true
+	blade_paint.emission = Color("#d0dce1")
+	blade_paint.emission_energy_multiplier = 0.14
+	_loose_saw.material_override = blade_paint
 	_loose_saw.hide()
 	add_child(_loose_saw)
 	_make_warnings()
@@ -152,21 +158,21 @@ func _render_drops(run, drops: Array[Dictionary], camera: Camera3D, reduced_moti
 		var point := Gwen.log_pose(drop)
 		log.transform = road_pose(run.road_z, point.x, point.z - run.road_z, 0.33 + point.y, camera)
 		log.rotate_object_local(Vector3.UP, -point.w)
+		var landing := clampf(drop.age / Gwen.LOG_DROP_SECONDS, 0.0, 1.0)
+		log.scale = Gwen.STOWED_LOG_SCALE.lerp(Vector3.ONE, landing)
 		if not reduced_motion:
-			log.rotate_object_local(Vector3.RIGHT, 0.22 * sin(PI * minf(drop.age / Gwen.LOG_DROP_SECONDS, 1.0)))
+			log.rotate_object_local(Vector3.RIGHT, 0.22 * sin(PI * landing))
 
 
 func _render_loose_saw(run, saw: Dictionary, camera: Camera3D, reduced_motion: bool) -> void:
-	_loose_saw.visible = not saw.is_empty()
-	if saw.is_empty():
+	_loose_saw.visible = saw.has("origin")
+	if not _loose_saw.visible:
 		return
-	var p := clampf(float(saw.age) / 0.42, 0.0, 1.0)
-	var origin: Vector3 = saw.origin
-	var height := maxf(0.13, origin.y - 1.55 * p * p)
-	_loose_saw.transform = road_pose(run.road_z, origin.x, origin.z - run.road_z + 1.40 * p, height, camera)
-	_loose_saw.rotate_object_local(Vector3.RIGHT, 1.4 * p)
+	var point := Gwen.saw_drop_pose(saw)
+	_loose_saw.transform = road_pose(run.road_z, point.x, point.z - run.road_z, point.y, camera)
+	_loose_saw.rotate_object_local(Vector3.RIGHT, -PI * 0.49 * point.w)
 	if not reduced_motion:
-		_loose_saw.rotate_object_local(Vector3.BACK, p * TAU)
+		_loose_saw.rotate_object_local(Vector3.BACK, 1.6 * TAU * point.w)
 
 
 func _make_warnings() -> void:

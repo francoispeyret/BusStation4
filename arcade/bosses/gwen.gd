@@ -8,7 +8,7 @@ const EAGLE := "gwen_eagle"
 const SAW := "gwen_saw"
 const FOLLOW_DISTANCE := 34.0
 const ENTRANCE_DISTANCE := 105.0
-const SWEEP_REACH := 16.0
+const SWEEP_REACH := 21.0
 const REACH_SECONDS := 0.48
 const CUT_SECONDS := 0.72
 const TREE_FALL_SECONDS := 1.05
@@ -21,19 +21,24 @@ const RETRACT_SECONDS := 0.48
 const STUN_SECONDS := 4.0
 const SAW_RADIUS := 0.98
 const SAW_HEIGHT := 1.46
+const SAW_RELEASE := Vector3(0.0, 7.12, -6.15)
+const SAW_RELEASE_SECONDS := 0.34
+const SAW_FALL_SECONDS := 0.92
+const SAW_FALL_ARC := 6.2
 const LOG_DROP_SECONDS := 0.65
 const LOG_SECONDS := 1.13
 const CRASH_AT := 2.24
-const CAB_TARGET := Vector3(0.0, 3.75, -1.32)
-const CAB_GUARD := Vector3(0.0, 4.12, 0.52)
-const TRAILER_PIVOT_Z := 2.9
+const CAB_TARGET := Vector3(0.0, 5.38, -1.85)
+const CAB_GUARD := Vector3(0.0, 5.60, 0.60)
+const TRAILER_PIVOT_Z := 4.05
+const STOWED_LOG_SCALE := Vector3(2.40, 1.68, 1.13)
 const LOG_SLOTS := [
-	Vector3(-1.26, 1.29, 3.26), Vector3(-0.42, 1.29, 3.28), Vector3(0.42, 1.29, 3.28),
-	Vector3(1.26, 1.29, 3.24), Vector3(-0.85, 1.89, 3.29), Vector3(0.0, 1.89, 3.32),
-	Vector3(0.85, 1.89, 3.24), Vector3(-0.43, 2.48, 3.22), Vector3(0.43, 2.48, 3.28),
-	Vector3(0.0, 3.07, 3.10),
+	Vector3(-2.40, 2.03, 3.72), Vector3(-0.80, 2.03, 3.76), Vector3(0.80, 2.03, 3.78),
+	Vector3(2.40, 2.03, 3.70), Vector3(-1.60, 2.94, 3.71), Vector3(0.0, 2.94, 3.75),
+	Vector3(1.60, 2.94, 3.77), Vector3(-0.80, 3.85, 3.70), Vector3(0.80, 3.85, 3.74),
+	Vector3(0.0, 4.76, 3.55),
 ]
-const SUPPLIES := ["repair", "shield", "spring", "bumper", "shock_absorber"]
+const SUPPLIES := {"repair": 10.0, "shield": 10.0, "bumper": 10.0, "spring": 35.0, "shock_absorber": 35.0}
 const ROAD_LOOKAHEAD := 215.0
 
 enum Arm { READY, REACH, CUT, AIM, SWEEP, RETRACT, STUNNED }
@@ -56,9 +61,9 @@ var _tree_next := true
 var _sweep_depth := 0.0
 var _next_projectile_id := 0
 var _rng := RandomNumberGenerator.new()
+var _supply_rng := RandomNumberGenerator.new()
 var _next_supply_z := 0.0
 var _next_ramp_z := 0.0
-var _supply_index := 0
 var _outro_start := Vector2.ZERO
 var _outro_side := 1.0
 var _outro_elapsed := 0.0
@@ -83,6 +88,7 @@ func _init() -> void:
 func begin(run) -> void:
 	super.begin(run)
 	_rng.seed = run.course_seed ^ 0x47a261f5
+	_supply_rng.seed = run.course_seed ^ 0x70098c42
 	z = ENTRANCE_DISTANCE + run.course_z() - run.road_z
 	_next_tree_index = ceili(run.course_z() / TREE_SPACING)
 	_extend_forest(run)
@@ -103,11 +109,16 @@ func begin_combat(run) -> void:
 
 func advance(run, dt: float) -> void:
 	super.advance(run, dt)
-	var desired := SWEEP_REACH + _sweep_depth if arm in [Arm.AIM, Arm.SWEEP] else FOLLOW_DISTANCE
+	var desired := FOLLOW_DISTANCE
+	if arm in [Arm.AIM, Arm.SWEEP]:
+		var leading_depth := _sweep_depth
+		for player in run.contact_drivers():
+			leading_depth = maxf(leading_depth, player.depth_offset)
+		desired = SWEEP_REACH + leading_depth
 	_follow_distance = move_toward(_follow_distance, desired, 19.0 * dt)
 	z = _follow_distance + run.course_z() - run.road_z
 	_extend_forest(run)
-	_advance_lumber(dt)
+	_advance_road_debris(run, dt)
 	_arm_remaining -= dt
 	if _arm_remaining <= 0.00001:
 		_next_arm_phase(run)
@@ -229,10 +240,18 @@ func _check_saw_contact(run) -> void:
 	arm = Arm.STUNNED
 	_arm_remaining = STUN_SECONDS
 	attack_target_lanes.clear()
-	loose_saw = {"origin": saw_target, "age": 0.0}
-	_saws[touched.player_index] = _saws.get(touched.player_index, 0) + 1
+	var travel: float = run.speed * (SAW_RELEASE_SECONDS + SAW_FALL_SECONDS) / 3.6
+	var landing_z := Road.z_at_distance(Road.metres_at_z(touched.road_z) + travel + 4.0)
+	loose_saw = {"age": 0.0, "to_lane": touched.lane_x, "to_z": landing_z, "player": touched.player_index}
 	touched._event("gwen_saw_contact")
 	touched._hit_boss_projectile(0.50, "gwen_saw_hit")
+
+
+static func saw_drop_pose(saw: Dictionary) -> Vector4:
+	var progress := clampf((float(saw.age) - SAW_RELEASE_SECONDS) / SAW_FALL_SECONDS, 0.0, 1.0)
+	var origin: Vector3 = saw.origin
+	var height := lerpf(origin.y, 0.16, progress) + 4.0 * SAW_FALL_ARC * progress * (1.0 - progress)
+	return Vector4(lerpf(origin.x, saw.to_lane, progress), height, lerpf(origin.z, saw.to_z, progress), progress)
 
 
 func release_counterattack(run) -> bool:
@@ -319,7 +338,7 @@ func _drop_log(run, absolute_z: float) -> void:
 	var slot: Vector3 = LOG_SLOTS[health - 1]
 	var from_z := absolute_z - TRAILER_PIVOT_Z - slot.z
 	drops.append({"age": 0.0, "from_z": from_z, "to_z": from_z + run.speed * 0.18 / 3.6,
-		"from_height": slot.y, "from_lane": lane + slot.x / Road.LANE_WIDTH,
+		"from_height": slot.y - 0.33, "from_lane": lane + slot.x / Road.LANE_WIDTH,
 		"to_lane": float(run.lanes[_rng.randi_range(0, run.lanes.size() - 1)]),
 		"yaw": Hazards.tree_yaw(_rng.randi()) * (1.0 if _rng.randi() % 2 == 0 else -1.0)})
 
@@ -333,16 +352,30 @@ static func log_pose(drop: Dictionary) -> Vector4:
 		lerpf(drop.from_z, drop.to_z, landing), float(drop.yaw) * smoothstep(0.0, 1.0, landing))
 
 
-func _advance_lumber(dt: float) -> void:
+func _advance_road_debris(run, dt: float) -> void:
 	for tree in trees:
 		if tree.fall >= 0.0 and not tree.landed:
 			tree.fall += dt
 	for drop in drops:
 		drop.age += dt
-	if not loose_saw.is_empty():
-		loose_saw.age += dt
-		if loose_saw.age >= 0.42:
-			loose_saw.clear()
+	if loose_saw.is_empty():
+		return
+	loose_saw.age += dt
+	if loose_saw.age < SAW_RELEASE_SECONDS:
+		return
+	if not loose_saw.has("origin"):
+		var nose_z := Road.z_at_distance(Road.metres_at_z(run.road_z + z) - SAW_RELEASE.z)
+		loose_saw.origin = Vector3(lane, SAW_RELEASE.y, nose_z)
+		loose_saw.to_z = minf(loose_saw.to_z, nose_z - 4.0)
+	if loose_saw.age < SAW_RELEASE_SECONDS + SAW_FALL_SECONDS:
+		return
+	if active:
+		for player in run.contact_drivers():
+			if player.player_index == loose_saw.player and player.health > 0.0:
+				_saws[player.player_index] = _saws.get(player.player_index, 0) + 1
+				player._event("gwen_saw_recovered")
+				break
+	loose_saw.clear()
 
 
 func fill_road(run) -> void:
@@ -364,8 +397,8 @@ func fill_road(run) -> void:
 			drops.remove_at(index)
 	while _next_supply_z - run.road_z < ROAD_LOOKAHEAD:
 		var supply_lane: float = run.lanes[_rng.randi_range(0, run.lanes.size() - 1)]
-		run._add_object(supply_lane, _next_supply_z - run.road_z, SUPPLIES[_supply_index % SUPPLIES.size()])
-		_supply_index += 1
+		var pick := _supply_rng.rand_weighted(PackedFloat32Array(SUPPLIES.values()))
+		run._add_object(supply_lane, _next_supply_z - run.road_z, SUPPLIES.keys()[pick])
 		_next_supply_z += 61.0 + _rng.randf_range(0.0, 9.0)
 	while _next_ramp_z - run.road_z < ROAD_LOOKAHEAD:
 		var width_roll := _rng.randi_range(0, 99) if run._road_items else 100
@@ -377,6 +410,8 @@ func stop_attacks() -> void:
 	super.stop_attacks()
 	arm = Arm.READY
 	arm_extension = 0.0
+	if not loose_saw.has("origin"):
+		loose_saw.clear()
 
 
 func begin_outro(run) -> void:
@@ -387,7 +422,7 @@ func begin_outro(run) -> void:
 
 func advance_outro(run, elapsed: float) -> void:
 	super.advance_outro(run, elapsed)
-	_advance_lumber(elapsed - _outro_elapsed)
+	_advance_road_debris(run, elapsed - _outro_elapsed)
 	var offroad: float = run.drivable_half_width + 7.6
 	lane = lerpf(_outro_start.x, _outro_side * offroad / Road.LANE_WIDTH, smoothstep(0.18, CRASH_AT, elapsed))
 	var absolute_z := _outro_start.y + 37.0 * (1.0 - pow(1.0 - minf(elapsed / CRASH_AT, 1.0), 1.75))
@@ -396,4 +431,4 @@ func advance_outro(run, elapsed: float) -> void:
 	if elapsed >= CRASH_AT and _outro_elapsed < CRASH_AT:
 		run._event("gwen_crash")
 	_outro_elapsed = elapsed
-	outro_focus = Vector3(Road.road_x(absolute_z) + lane * Road.LANE_WIDTH, 3.4, absolute_z)
+	outro_focus = Vector3(Road.road_x(absolute_z) + lane * Road.LANE_WIDTH, 4.1, absolute_z)

@@ -60,7 +60,7 @@ const MESSAGES := {
 	"surfer_ball_player_hit": "Ballon · −¼ cœur",
 	"surfer_ball_pickup": "Ballon renvoyé",
 	"gwen_eagle_pickup": "Aigle lancé vers la cabine",
-	"gwen_saw_contact": "Scie en réserve · Pouvoir",
+	"gwen_saw_recovered": "Scie en réserve · Pouvoir",
 	"gwen_saw_hit": "Scie circulaire · −½ cœur",
 	"gwen_saw_blocked": "Le bras a dévié la scie",
 	"boss_defeated": "Boss vaincu !",
