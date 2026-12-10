@@ -127,10 +127,25 @@ func _test_light_clock(stage: Stage) -> void:
 	_check(is_equal_approx(run.road_z, start_z) and run.lap == 1 and run.period == "Nuit",
 		"La nuit tombe même lorsque le bus reste arrêté")
 
+	run.time = 155.0
+	daylight.sample(run)
+	var previous_sun: Vector3 = daylight.sky_paint.get_shader_parameter("sun_direction")
+	var previous_step := INF
+	for second in range(156, 195):
+		run.time = float(second)
+		daylight.sample(run)
+		var current_sun: Vector3 = daylight.sky_paint.get_shader_parameter("sun_direction")
+		var angular_step := previous_sun.angle_to(current_sun)
+		_check(current_sun.y < previous_sun.y and angular_step <= previous_step + 0.00005,
+			"Le disque descend sans accélérer à l’approche du coucher à %d s" % second)
+		previous_sun = current_sun
+		previous_step = angular_step
+
 	for crossing_phase: float in [2.78, 3.76]:
 		var crossing := crossing_phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES
+		var rises := crossing_phase > 3.0
 		var angular_steps: Array[float] = []
-		for offset: float in [-12.0, 0.0, 12.0]:
+		for offset: float in [-12.0 if rises else -24.0, 0.0, 12.0]:
 			run.time = crossing + offset - 0.5
 			daylight.sample(run)
 			var before: Vector3 = daylight.sky_paint.get_shader_parameter("sun_direction")
@@ -138,11 +153,11 @@ func _test_light_clock(stage: Stage) -> void:
 			daylight.sample(run)
 			var after: Vector3 = daylight.sky_paint.get_shader_parameter("sun_direction")
 			angular_steps.append(before.angle_to(after))
-			var rises := crossing_phase > 3.0
 			_check((after.y > before.y) == rises, "Le soleil poursuit son mouvement à %.1f s" % run.time)
 			if offset == 0.0:
 				_check(before.y * after.y < 0.0, "Le soleil franchit l’horizon à %.1f s" % crossing)
-		_check(angular_steps[1] < 0.7 * minf(angular_steps[0], angular_steps[2]),
+		var max_speed_ratio := 0.7 if rises else 0.8
+		_check(angular_steps[1] < max_speed_ratio * minf(angular_steps[0], angular_steps[2]),
 			"Le mouvement du soleil ralentit près de l’horizon à %.1f s" % crossing)
 
 	run.time = 0.85 * Run.LIGHT_CYCLE_SECONDS

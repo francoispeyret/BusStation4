@@ -348,8 +348,13 @@ func _bind_period_panoramas(phase: float) -> float:
 static func _ease_sun_orbit(orbit: float) -> float:
 	var from_noon := wrapf(orbit - TAU * Run.LIGHT_NOON_PHASE / Run.LIGHT_PHASES, -PI, PI)
 	var from_horizon := absf(from_noon) - SUN_HORIZON_ANGLE
-	# Divise la vitesse par deux à l’horizon et la raccorde à la trajectoire de part et d’autre.
+	# Divise la vitesse par deux au passage de l’horizon.
 	var easing := 1.0 - smoothstep(0.0, SUN_HORIZON_EASING_ANGLE, absf(from_horizon))
+	if from_noon > 0.0 and from_horizon < 0.0:
+		# Répartit le ralentissement sur l’après-midi avec un raccord progressif
+		# au zénith et à l’horizon.
+		var afternoon := from_noon / SUN_HORIZON_ANGLE
+		easing = afternoon * afternoon * afternoon * (4.0 - 3.0 * afternoon)
 	return orbit - 0.5 * signf(from_noon) * from_horizon * easing
 
 func _bind_panorama(layer: int, profile: int, cycle: int) -> void:
