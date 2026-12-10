@@ -17,6 +17,9 @@ const ATTACK_DISTANCE := 80.0
 const ATTACK_HEIGHT := 10.0
 const BEAM_TELEPORT_AT := 1.05
 const BEAM_SECONDS := 1.65
+const SECOND_WAVE_INTERVAL := 1.0
+const SECOND_WAVE_RETREAT_SECONDS := 0.25
+const SECOND_WAVE_WARNING_SECONDS := 0.45
 const MAX_VEHICLES_PER_WAVE := 3
 const CLOSE_DISTANCE := 138.0
 const CLOSE_LANE_RATE := 2.0
@@ -53,6 +56,7 @@ var escape_start := Vector3.ZERO
 var _attack_rng := RandomNumberGenerator.new()
 var _wave_rng := RandomNumberGenerator.new()
 var _second_wave_pending := false
+var _second_wave_spawn_at := INF
 var _ramp_rng := RandomNumberGenerator.new()
 var _spring_rng := RandomNumberGenerator.new()
 var _next_ramp_z := 0.0
@@ -131,26 +135,17 @@ func _advance_combat_phase(run, dt: float) -> void:
 				_second_wave_pending = _wave_rng.randi_range(1, 3) == 1
 				_begin_retreat(run.time)
 		CombatPhase.RETREATING:
-			var progress := smoothstep(0.0, RETREAT_SECONDS, age)
+			var duration := minf(RETREAT_SECONDS, _second_wave_spawn_at - SECOND_WAVE_WARNING_SECONDS - _phase_started_at)
+			var progress := 1.0 if age >= duration else smoothstep(0.0, duration, age)
 			lane = lerpf(_retreat_from.x, 0.0, progress)
 			z = lerpf(_retreat_from.y, ATTACK_DISTANCE, progress)
 			height = lerpf(_retreat_from.z, ATTACK_HEIGHT, progress)
-			if age >= RETREAT_SECONDS:
+			if age >= duration:
 				_attack_z = run.road_z + z
 				_set_combat_phase(CombatPhase.ATTACKING, run.time)
 				_open_beams(run)
 		CombatPhase.ATTACKING:
-			z = _attack_z - run.road_z
-			if age >= BEAM_SECONDS:
-				var repeat := _second_wave_pending
-				stop_attacks()
-				if repeat:
-					_begin_retreat(run.time)
-				else:
-					_return_from_z = z
-					_set_combat_phase(CombatPhase.RETURNING, run.time)
-			else:
-				_advance_beams(run, age)
+			_advance_attack(run)
 		CombatPhase.RETURNING:
 			var progress := smoothstep(0.0, RETURN_SECONDS, age)
 			lane = move_toward(lane, coach_lane, CLOSE_LANE_RATE * dt * progress)
@@ -218,13 +213,44 @@ func _touches_coach(run) -> bool:
 		+ pow(depth / (HALF_DEPTH + run.BUS_HALF_LENGTH), 2.0) <= 1.0
 
 
-func _advance_beams(run, age: float) -> void:
-	attack_warning = maxf(0.0, BEAM_TELEPORT_AT - age)
-	var strength := smoothstep(0.0, 0.30, age) * (1.0 - smoothstep(BEAM_TELEPORT_AT + 0.08, BEAM_SECONDS, age))
+func _advance_attack(run) -> void:
+	z = _attack_z - run.road_z
+	var now: float = run.time
+	var teleport_at := _beam_teleport_at()
+	if _second_wave_pending and now >= teleport_at and is_inf(_second_wave_spawn_at):
+		# Le délai part du sous-pas où les véhicules apparaissent réellement.
+		_second_wave_spawn_at = now + SECOND_WAVE_INTERVAL
+	var end_at := teleport_at + (BEAM_SECONDS - BEAM_TELEPORT_AT)
+	if _second_wave_pending:
+		end_at = minf(end_at, _second_wave_spawn_at - SECOND_WAVE_WARNING_SECONDS - SECOND_WAVE_RETREAT_SECONDS)
+	_advance_beams(run, teleport_at, end_at)
+	if now < end_at:
+		return
+	var next_wave_at := _second_wave_spawn_at if _second_wave_pending else INF
+	stop_attacks()
+	if is_finite(next_wave_at):
+		_second_wave_spawn_at = next_wave_at
+		_begin_retreat(now)
+	else:
+		_return_from_z = z
+		_set_combat_phase(CombatPhase.RETURNING, now)
+
+
+func _beam_teleport_at() -> float:
+	if not _second_wave_pending and is_finite(_second_wave_spawn_at):
+		return _second_wave_spawn_at
+	return _phase_started_at + BEAM_TELEPORT_AT
+
+
+func _advance_beams(run, teleport_at: float, end_at: float) -> void:
+	var age: float = run.time - _phase_started_at
+	var since_teleport: float = run.time - teleport_at
+	attack_warning = maxf(0.0, -since_teleport)
+	var strength := smoothstep(0.0, 0.30, age) * (1.0 - smoothstep(0.08, end_at - teleport_at, since_teleport))
 	for beam in beams:
 		beam.z = beam.absolute_z - run.road_z
 		beam.strength = strength
-		if age >= BEAM_TELEPORT_AT and not beam.teleported:
+		if since_teleport >= 0.0 and not beam.teleported:
 			beam.teleported = true
 			var vehicle: Dictionary = run._traffic.add_vehicle(beam.vehicle, -1, beam.lane, beam.z)
 			vehicle.swerve_at = -1.0
@@ -243,7 +269,7 @@ func _open_beams(run) -> void:
 		beams.append({"lane": aim, "z": distance, "absolute_z": run.road_z + distance,
 			"strength": 0.0, "teleported": false, "vehicle": kind})
 		attack_target_lanes.append(aim)
-	attack_warning = BEAM_TELEPORT_AT
+	attack_warning = maxf(0.0, _beam_teleport_at() - run.time)
 	run._event("alien_boss_beam")
 
 
@@ -251,6 +277,7 @@ func stop_attacks() -> void:
 	super.stop_attacks()
 	beams.clear()
 	_second_wave_pending = false
+	_second_wave_spawn_at = INF
 
 
 func begin_outro(run) -> void:

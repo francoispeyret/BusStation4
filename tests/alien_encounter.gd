@@ -281,6 +281,7 @@ func _test_wave_sequences() -> void:
 func _attack_wave_counts(seed_value: int) -> Array[int]:
 	const TEST_LANE := 0.25
 	var counts: Array[int] = []
+	var spawn_times: Array[float] = []
 	_begin_intro(seed_value)
 	_start_combat()
 	var boss := _run.boss as Alien
@@ -292,15 +293,25 @@ func _attack_wave_counts(seed_value: int) -> Array[int]:
 		return counts
 	while boss.combat_phase == Alien.CombatPhase.ATTACKING and counts.size() < 3:
 		var count := boss.beams.size()
+		var warning := boss.attack_warning
+		if counts.is_empty():
+			_check(is_equal_approx(warning, Alien.BEAM_TELEPORT_AT), "La première vague garde son avertissement complet.")
 		counts.append(count)
-		_check(count in [2, 3] and boss.attack_warning == Alien.BEAM_TELEPORT_AT and _run.traffic.is_empty(),
+		_check(count in [2, 3] and warning > 0.0 and _run.traffic.is_empty(),
 			"Chaque vague annonce au plus trois véhicules avant leur téléportation.")
-		_drive(Alien.BEAM_TELEPORT_AT - 2.0 * FRAME, TEST_LANE)
+		_drive(warning - 2.0 * FRAME, TEST_LANE)
 		_check(_run.traffic.is_empty(), "Aucun véhicule n’apparaît avant la fin de l’avertissement.")
-		_drive(4.0 * FRAME, TEST_LANE)
+		for _frame in 4:
+			_drive(FRAME, TEST_LANE)
+			if not _run.traffic.is_empty():
+				spawn_times.append(_run.time)
+				break
 		_check(_run.traffic.size() == count and _run.traffic.all(func(vehicle: Dictionary): return vehicle.z > 45.0),
 			"Chaque vague matérialise ses véhicules en amont du bus.")
-		_drive(Alien.BEAM_SECONDS - Alien.BEAM_TELEPORT_AT, TEST_LANE)
+		for _frame in ceili(Alien.BEAM_SECONDS / FRAME):
+			if boss.combat_phase != Alien.CombatPhase.ATTACKING:
+				break
+			_drive(FRAME, TEST_LANE)
 		_check(_run.traffic.size() == count and boss.beams.is_empty() and boss.attack_warning == 0.0,
 			"Les rayons disparaissent sans matérialiser de véhicules supplémentaires.")
 		if boss.combat_phase != Alien.CombatPhase.RETREATING:
@@ -308,6 +319,10 @@ func _attack_wave_counts(seed_value: int) -> Array[int]:
 		_run.traffic.clear()
 		if not _wait_for_phase(boss, Alien.CombatPhase.ATTACKING, TEST_LANE):
 			break
+	if counts.size() == 2 and spawn_times.size() == 2:
+		var interval := spawn_times[1] - spawn_times[0]
+		_check(absf(interval - 1.0) <= FRAME + 0.000001,
+			"Il s’écoule une seconde entre les apparitions des deux vagues (mesuré %.3f s)." % interval)
 	_check(boss.combat_phase == Alien.CombatPhase.RETURNING and _events.count("alien_boss_beam") == counts.size(),
 		"L’OVNI repart vers le bus après sa dernière vague.")
 	return counts
