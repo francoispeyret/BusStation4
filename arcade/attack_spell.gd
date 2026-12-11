@@ -1,0 +1,240 @@
+extends RefCounted
+## Trajectoires exprimées dans le repère de la chaussée, en mètres.
+
+const Road := preload("res://arcade/road.gd")
+const Hazards := preload("res://arcade/road_hazards.gd")
+const SAW := "gwen_saw"
+const EAGLE := "gwen_eagle"
+const SAW_SECONDS := 2.4
+const EAGLE_SECONDS := 3.0
+const SAW_RADIUS := 0.80
+const SAW_HEIGHT := 0.82
+const EAGLE_REACH := 200.0
+const BUILT_IN_OBSTACLES := ["cone", "barrier", "oil", "oil_spill", "pothole",
+	"rockfall", "stop_sign", "hypnosis", "jackie_hotdog"]
+
+enum Group { OBSTACLE, TRAFFIC, BOSS }
+
+class Target:
+	var group: Group
+	var item: Dictionary
+	var point: Vector3
+	var footprint: Vector2
+
+var kind: String
+var position := Vector3.ZERO
+var direction := Vector3.BACK
+var age := 0.0
+var finished := false
+var progress: float:
+	get: return age / _duration
+
+var _origin := 0.0
+var _speed := 0.0
+var _side := 1.0
+var _duration := 0.0
+var _eagle_target := Vector2i(-1, -1)
+
+
+func _init(type: String, player) -> void:
+	kind = type
+	_origin = Road.metres_at_z(player.road_z)
+	position = Vector3(player.lane_x * Road.LANE_WIDTH, 1.40 + player.jump_height, player.BUS_HALF_LENGTH + 0.40)
+	if kind == SAW:
+		_duration = SAW_SECONDS
+		_speed = maxf(48.0, player.speed / 3.6 + 25.0)
+		var edge: float = player.road_half_width - SAW_RADIUS
+		position.x = clampf(position.x, -edge, edge)
+		_side = -1.0 if player.steer < -0.05 else 1.0
+		if absf(position.x) == edge:
+			_side = -signf(position.x)
+		direction = Vector3(_side, 0.0, 1.0).normalized()
+	else:
+		_duration = EAGLE_SECONDS
+		_speed = maxf(82.0, player.speed / 3.6 + 48.0)
+
+
+func absolute_z() -> float:
+	return Road.z_at_distance(_origin + position.z)
+
+
+func advance(world, player, dt: float) -> void:
+	var elapsed := minf(dt, _duration - age)
+	age += elapsed
+	if kind == SAW:
+		_advance_saw(world, player, elapsed)
+	else:
+		_advance_eagle(world, player, elapsed)
+	finished = finished or age >= _duration
+
+
+func _advance_saw(world, player, dt: float) -> void:
+	var edge: float = world.road_half_width - SAW_RADIUS
+	var targets := _targets(world, 12.0 + _speed * dt)
+	position.y = move_toward(position.y, SAW_HEIGHT, 16.0 * dt)
+	while dt > 0.000001 and not finished:
+		var wall := _side * edge
+		var until_wall := maxf(0.0, absf(wall - position.x) / _speed)
+		var step := minf(dt, until_wall)
+		var next := position + Vector3(_side, 0.0, 1.0) * (_speed * step)
+		_saw_segment(world, player, targets, next)
+		dt -= step
+		if not finished and until_wall <= step:
+			position.x = wall
+			_side = -_side
+			direction = Vector3(_side, 0.0, 1.0).normalized()
+			_burst(player, position + Vector3(-_side * SAW_RADIUS, 0.0, 0.0), 0.32)
+			player._event("spell_saw_ricochet")
+
+
+func _saw_segment(world, player, targets: Array[Target], next: Vector3) -> void:
+	var start := Vector2(position.x, position.z)
+	var end := Vector2(next.x, next.z)
+	var impact_at := INF
+	var boss_hit: Target
+	for target in targets:
+		if target.group != Group.BOSS or position.y < float(target.item.get("min_saw_height", 0.0)):
+			continue
+		var fraction := _intersect(start, end, target)
+		if fraction < impact_at:
+			impact_at = fraction
+			boss_hit = target
+	for target in targets:
+		if target.group == Group.BOSS or not _available(target):
+			continue
+		var fraction := _intersect(start, end, target)
+		if fraction < INF and fraction <= impact_at:
+			_strike(world, player, target)
+	if boss_hit != null:
+		position = position.lerp(next, impact_at)
+		_strike(world, player, boss_hit)
+		finished = true
+	else:
+		position = next
+
+
+static func _intersect(start: Vector2, end: Vector2, target: Target) -> float:
+	var pivot := Vector2(target.point.x, target.point.z)
+	var yaw: float = target.item.get("yaw", 0.0)
+	var local := (start - pivot).rotated(yaw)
+	var delta := (end - start).rotated(yaw)
+	var enter := 0.0
+	var leave := 1.0
+	for axis in 2:
+		var limit := target.footprint[axis] + SAW_RADIUS
+		if is_zero_approx(delta[axis]):
+			if absf(local[axis]) > limit:
+				return INF
+		else:
+			var a := (-limit - local[axis]) / delta[axis]
+			var b := (limit - local[axis]) / delta[axis]
+			enter = maxf(enter, minf(a, b))
+			leave = minf(leave, maxf(a, b))
+			if enter > leave:
+				return INF
+	return enter
+
+
+func _advance_eagle(world, player, dt: float) -> void:
+	var target := _seek(_targets(world, EAGLE_REACH))
+	var goal := position + Vector3(0.0, 0.0, 100.0)
+	goal.y = 4.0
+	if target != null:
+		goal = target.point
+		var gap := Vector2(goal.x - position.x, goal.z - position.z).length()
+		goal.y += 3.4 * smoothstep(0.0, 18.0, gap)
+	var next := position.move_toward(goal, _speed * dt)
+	if not next.is_equal_approx(position):
+		direction = (next - position).normalized()
+	position = next
+	if target != null and position.distance_squared_to(target.point) <= 1.0:
+		_strike(world, player, target)
+		finished = true
+
+
+func _seek(targets: Array[Target]) -> Target:
+	var best: Target
+	var distance := INF
+	var priority := -1
+	for target in targets:
+		var key := Vector2i(target.group, target.item.id)
+		var gap := position.distance_squared_to(target.point)
+		if key == _eagle_target:
+			return target
+		if target.point.z < position.z - 1.0 or gap > EAGLE_REACH * EAGLE_REACH:
+			continue
+		var rank := 1 if target.group == Group.BOSS else 0
+		if rank > priority or rank == priority and gap < distance:
+			best = target
+			distance = gap
+			priority = rank
+	_eagle_target = Vector2i(best.group, best.item.id) if best != null else Vector2i(-1, -1)
+	return best
+
+
+func _targets(world, reach: float) -> Array[Target]:
+	var result: Array[Target] = []
+	var start: float = absolute_z() - world.road_z
+	for object: Dictionary in world.objects:
+		if object.get("collected", false) or object.z < start - 9.0 or object.z > start + reach:
+			continue
+		var type: String = object.type
+		var definition: Dictionary = Hazards.DEFINITIONS.get(type, {})
+		if type in BUILT_IN_OBSTACLES:
+			var dims: Array = world.FOOTPRINTS[type]
+			result.append(_target(world, Group.OBSTACLE, object, Vector2(dims[0], dims[1]), 0.45))
+		elif definition.has("damage") or type == Hazards.DELIVERY_BOX:
+			var size: Vector2 = object.get("footprint", definition.footprint)
+			var height: float = object.get("contact_height", definition.height)
+			result.append(_target(world, Group.OBSTACLE, object, size, height * 0.55))
+	for vehicle: Dictionary in world.traffic:
+		if vehicle.type in world.Traffic.HEAVY_VEHICLES or vehicle.has("impact") \
+				or vehicle.z < start - 8.0 or vehicle.z > start + reach:
+			continue
+		var size: Vector3 = world.Traffic.SIZES.get(vehicle.type, world.Traffic.SIZES.car)
+		result.append(_target(world, Group.TRAFFIC, vehicle, Vector2(size.x, size.z), size.y * 0.68))
+	var boss = world.boss
+	if boss != null and boss.active and (kind == SAW or boss.invulnerability <= 0.0):
+		for part: Dictionary in boss.attack_spell_targets(world, kind):
+			if part.z >= start - 12.0 and part.z <= start + reach:
+				result.append(_target(world, Group.BOSS, part, part.footprint, part.height))
+	return result
+
+
+func _target(world, group: Group, item: Dictionary, size: Vector2, height: float) -> Target:
+	var target := Target.new()
+	target.group = group
+	target.item = item
+	target.point = Vector3(item.lane * Road.LANE_WIDTH, height, Road.metres_at_z(world.road_z + item.z) - _origin)
+	target.footprint = size
+	return target
+
+
+static func _available(target: Target) -> bool:
+	if target.group == Group.TRAFFIC:
+		return not target.item.has("impact")
+	return not target.item.get("collected", false)
+
+
+func _strike(world, player, target: Target) -> void:
+	var hit := true
+	match target.group:
+		Group.BOSS:
+			hit = world.boss.receive_attack_spell(world, player, kind, target.item.id)
+		Group.TRAFFIC:
+			var side := signf(target.point.x)
+			if is_zero_approx(side):
+				side = signf(direction.x) if not is_zero_approx(direction.x) else 1.0
+			world._traffic.destroy_car(target.item, side)
+		Group.OBSTACLE:
+			target.item.collected = true
+	_burst(player, target.point, 0.80)
+	if hit:
+		player._event("gwen_eagle_hit" if kind == EAGLE else "spell_saw_impact")
+
+
+func _burst(player, point: Vector3, strength: float) -> void:
+	var z := Road.z_at_distance(_origin + point.z)
+	player.impacts.append({"type": "spell_sparks", "x": Road.road_x(z) + point.x, "z": z,
+		"yaw": atan(Road.road_slope(z)), "height": point.y, "strength": strength,
+		"start": player.time, "duration": 0.30})

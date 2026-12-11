@@ -7,7 +7,8 @@ const Scene := preload("res://arcade.tscn")
 const FRAME := 1.0 / 60.0
 const NEUTRAL: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 const PICKUP_POINTS := {"boost": 105, "ticket": 126, "spring": 53, "shock_absorber": 53, "repair": 74,
-	"bumper": 53, "shield": 53, "snowflake": 53, "ghost": 53, "rocket": 0, "alien": 53, "balloon": 53}
+	"bumper": 53, "shield": 53, "snowflake": 53, "ghost": 53, "rocket": 0, "alien": 53, "balloon": 53,
+	Run.AttackSpell.SAW: 53, Run.AttackSpell.EAGLE: 53}
 
 var _failed := false
 
@@ -414,9 +415,13 @@ func _test_loot_weights() -> void:
 	run.objects.clear()
 	var counts := _sample_loot(run, 200.0, DRAWS)
 	_check(counts.size() == Run.LOOT_WEIGHTS.size(), "Le tirage peut fournir tous les bonus de route")
+	var total_weight := 0
+	for weight: int in Run.LOOT_WEIGHTS.values():
+		total_weight += weight
 	for kind: String in Run.LOOT_WEIGHTS:
 		var percentage := 100.0 * int(counts.get(kind, 0)) / DRAWS
-		_check(absf(percentage - int(Run.LOOT_WEIGHTS[kind])) < 1.1,
+		var expected := 100.0 * int(Run.LOOT_WEIGHTS[kind]) / total_weight
+		_check(absf(percentage - expected) < 1.1,
 			"La fréquence de %s correspond à son poids (%.2f %%)" % [kind, percentage])
 	run.start(27)
 	run.objects.clear()

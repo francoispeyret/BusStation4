@@ -79,6 +79,10 @@ func _hand_height(run) -> float:
 	return Terrain.water_level(BIOME, run.road_z + z, run) + TerrainGrid.GROUND_Y + 2.8
 
 
+func attack_spell_targets(run, _kind: String) -> Array[Dictionary]:
+	return [_spell_target(0, lane, z, _hand_height(run), Vector2(1.05, 2.2))]
+
+
 func advance(run, dt: float) -> void:
 	super.advance(run, dt)
 	# Le repère commun reste stable quand un autre bus prend le relais en coop.

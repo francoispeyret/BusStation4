@@ -9,6 +9,8 @@ const JackieActor := preload("res://view/jackie_view.gd")
 const Jackie := preload("res://arcade/bosses/jackie.gd")
 const SurferActor := preload("res://view/surfer_view.gd")
 const SurferBall := preload("res://view/surfer_ball_mesh.gd")
+const Gwen := preload("res://arcade/bosses/gwen.gd")
+const GwenActor := preload("res://view/gwen_view.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const CrashSet := preload("res://view/boss_crash.gd")
 const SMOKE_SHADER := preload("res://view/engine_smoke.gdshader")
@@ -72,6 +74,8 @@ func _make_actor(id: String) -> BossActor:
 			return JackieActor.new()
 		"surfer":
 			return SurferActor.new()
+		Gwen.ID:
+			return GwenActor.new()
 	return null
 
 

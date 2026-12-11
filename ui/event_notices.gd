@@ -19,6 +19,8 @@ const COLORS := {
 	"alien": Color("#9eefca"), "balloon": Color("#ffc0b4"),
 	"spell_snowflake": Color("#b1eaff"), "spell_alien": Color("#9eefca"),
 	"spell_balloon": Color("#ffc0b4"),
+	"gwen_eagle": Color("#ffda75"), "spell_gwen_eagle": Color("#ffda75"),
+	"gwen_saw": Color("#e0e9ef"), "spell_gwen_saw": Color("#e0e9ef"),
 	"boss_defeated": Color("#ffda75"),
 }
 

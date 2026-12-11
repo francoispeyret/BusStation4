@@ -10,11 +10,13 @@ const Traffic = preload("res://arcade/traffic.gd")
 const RoadDensity := preload("res://arcade/road_density.gd")
 const Toll := preload("res://arcade/toll.gd")
 const RoadHazards := preload("res://arcade/road_hazards.gd")
+const AttackSpell := preload("res://arcade/attack_spell.gd")
 const TireTracks := preload("res://arcade/tire_tracks.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const Jackie := preload("res://arcade/bosses/jackie.gd")
+const Gwen := preload("res://arcade/bosses/gwen.gd")
 const CoopContact := preload("res://arcade/coop_contact.gd")
 const BOSS_INTERVAL := 10
 const TAXI_BOSS_LAP := BOSS_INTERVAL
@@ -23,6 +25,7 @@ const ALIEN_BOSS_LAP := 3 * BOSS_INTERVAL
 const SPIDER_BOSS_LAP := 4 * BOSS_INTERVAL
 const JACKIE_BOSS_LAP := 5 * BOSS_INTERVAL
 const SURFER_BOSS_LAP := 6 * BOSS_INTERVAL
+const GWEN_BOSS_LAP := 7 * BOSS_INTERVAL
 const BOSS_SCHEDULE := {
 	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
 	SNOWPLOW_BOSS_LAP: preload("res://arcade/bosses/snowplow.gd"),
@@ -30,6 +33,7 @@ const BOSS_SCHEDULE := {
 	SPIDER_BOSS_LAP: Spider,
 	JACKIE_BOSS_LAP: Jackie,
 	SURFER_BOSS_LAP: preload("res://arcade/bosses/surfer.gd"),
+	GWEN_BOSS_LAP: Gwen,
 }
 const MAX_LEVEL_TEST_LAPS := 999
 const BOSS_APPROACH_SPEED := 42.0
@@ -76,7 +80,7 @@ const SNOWPLOW_SPEED_KMH := 180.0
 const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
 const SNOWPLOW_FLIGHT_SECONDS := 1.55
 const SPELL_CAPACITY := 3
-const SPELLS := ["snowflake", "alien", "balloon"]
+const SPELLS := ["snowflake", "alien", "balloon", AttackSpell.SAW, AttackSpell.EAGLE]
 const SPELL_FINISH_SECONDS := 0.12
 const BALLOON_SECONDS := 4.0
 const BALLOON_TRANSITION_SECONDS := 0.52
@@ -95,11 +99,13 @@ const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
 const LOOT_WEIGHTS := {
 	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
 	"bumper": 7, "shield": 5, "snowflake": 4, "ghost": 3, "balloon": 3, "rocket": 2, "alien": 1,
+	AttackSpell.SAW: 2, AttackSpell.EAGLE: 2,
 }
 const LOOT_COOLDOWN_METRES := 160.0
 const LOOT_COOLDOWN_OVERRIDES := {
 	"bumper": 220.0, "shield": 220.0, "snowflake": 220.0, "ghost": 240.0,
 	"balloon": 260.0, "rocket": 500.0, "alien": 650.0,
+	AttackSpell.SAW: 300.0, AttackSpell.EAGLE: 300.0,
 }
 # La prise peut avoir lieu quelques mètres avant ou après la position de l’objet.
 const LOOT_CONTACT_MARGIN := 6.0
@@ -118,6 +124,7 @@ const IMPACT_DURATIONS := {
 	"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5,
 	"ticket": 0.50, "shield": 0.85, "spring": 0.62, "shock_absorber": 0.62,
 	"snowflake": 0.60, "ghost": 0.60, "bumper": 0.68, "balloon": 0.60, OIL_SPILL: 0.68,
+	AttackSpell.SAW: 0.60, AttackSpell.EAGLE: 0.60,
 }
 const FOOTPRINTS := {
 	"cone": [0.46, 0.44], "barrier": [1.12, 0.35], "oil": PUDDLE_FOOTPRINT,
@@ -128,6 +135,7 @@ const FOOTPRINTS := {
 	"rockfall": [1.15, 0.78], "alien": [0.64, 0.32], "balloon": [0.65, 0.40],
 	"hypnosis": [1.10, 0.17], "stop_sign": [0.96, 0.26], OIL_SPILL: PUDDLE_FOOTPRINT,
 	Jackie.HOTDOG: [0.92, 0.40],
+	AttackSpell.SAW: [0.82, 0.35], AttackSpell.EAGLE: [0.78, 0.70],
 }
 const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
 
@@ -214,6 +222,7 @@ var active_bonus := ""
 var bonus_remaining := 0.0
 var spell_queue: Array[String] = []
 var active_spell := ""
+var attack_spell: AttackSpell
 var spell_completed := 0
 var spell_progress: float:
 	get:
@@ -225,6 +234,8 @@ var spell_progress: float:
 				return 1.0 if transport == null else transport.spell_progress()
 			"balloon":
 				return clampf((time - _spell_started) / BALLOON_SECONDS, 0.0, 1.0)
+			AttackSpell.SAW, AttackSpell.EAGLE:
+				return 1.0 if attack_spell == null else attack_spell.progress
 		return 0.0
 var hypnosis_distance_remaining: float:
 	get: return maxf(0.0, _hypnosis_end_distance - distance)
@@ -717,8 +728,8 @@ func release_controls() -> void:
 
 
 func release_spell() -> bool:
-	if (phase != "driving" or finished or health <= 0.0 or spell_queue.is_empty()
-			or not active_spell.is_empty() or alien_transport_active()):
+	if (phase != "driving" or finished or health <= 0.0
+			or not active_spell.is_empty() or alien_transport_active() or spell_queue.is_empty()):
 		return false
 	var kind := spell_queue[0]
 	match kind:
@@ -738,6 +749,8 @@ func release_spell() -> bool:
 		"balloon":
 			if jump_height > 0.0:
 				return false
+		AttackSpell.SAW, AttackSpell.EAGLE:
+			attack_spell = AttackSpell.new(kind, self)
 	active_spell = kind
 	_spell_started = time
 	_spell_finished_at = -1.0
@@ -746,6 +759,8 @@ func release_spell() -> bool:
 
 
 func _advance_spell() -> void:
+	if attack_spell != null and (phase != "driving" or alien_transport_active()):
+		attack_spell = null
 	if active_spell.is_empty() or spell_progress < 1.0:
 		return
 	if _spell_finished_at < 0.0:
@@ -762,6 +777,7 @@ func _clear_spells() -> void:
 	if active_spell == "balloon" and _spell_finished_at < 0.0:
 		_reset_jump()
 	spell_queue.clear()
+	attack_spell = null
 	active_spell = ""
 	spell_completed = 0
 	_spell_finished_at = -1.0
@@ -835,6 +851,8 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 				depth = depth_command
 				if inverted and not shared_commands:
 					depth = 1.0 if brake_pressed else -depth_command
+				if _world_driver == null:
+					_advance_attack_spells(interval)
 			_advance(interval, depth)
 		else:
 			interval = minf(interval, _service_duration - _phase_time)
@@ -953,6 +971,16 @@ func _advance_clock(dt: float) -> void:
 	for i in range(impacts.size() - 1, -1, -1):
 		if time >= impacts[i].start + impacts[i].duration:
 			impacts.remove_at(i)
+
+
+func _advance_attack_spells(dt: float) -> void:
+	# Les cibles sont encore dans le repère du sous-pas précédent.
+	for player in contact_drivers():
+		var shot: AttackSpell = player.attack_spell
+		if shot != null and player.phase == "driving":
+			shot.advance(self, player, dt)
+			if shot.finished:
+				player.attack_spell = null
 
 
 func _advance_intro(dt: float) -> void:
@@ -1526,7 +1554,8 @@ func _advance_boss_intro(dt: float) -> void:
 	_advance_jump(elapsed)
 	var progress := _phase_time / boss.entrance_seconds
 	var previous_speed := speed
-	var cruise := lerpf(_stop_speed, minf(_stop_speed, BOSS_APPROACH_SPEED), smoothstep(0.0, 0.16, progress))
+	var approach_speed := maxf(BOSS_APPROACH_SPEED, boss.entrance_cruise_speed)
+	var cruise := lerpf(_stop_speed, minf(_stop_speed, approach_speed), smoothstep(0.0, 0.16, progress))
 	speed = cruise * (1.0 - smoothstep(0.76, 1.0, progress))
 	rpm = roundi(850 + speed * 28)
 	gear = mini(6, 1 + floori(speed / 21.0))
@@ -2025,11 +2054,12 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 		dimensions = Vector2(FOOTPRINTS[type][0], FOOTPRINTS[type][1])
 		contact_height = CONTACT_HEIGHTS.get(type, 0.0)
 	else:
-		dimensions = hazard.footprint
-		contact_height = hazard.height
+		dimensions = object.get("footprint", hazard.footprint)
+		contact_height = object.get("contact_height", hazard.height)
 	if jump_height <= contact_height and _touches(dx, dz, world_heading - road_angle, dimensions.x, dimensions.y):
-		if object.get("pickup_type", _pickup_type(type)) == "spell" and spell_queue.size() >= SPELL_CAPACITY:
-			return false
+		if object.get("pickup_type", _pickup_type(type)) == "spell":
+			if spell_queue.size() >= SPELL_CAPACITY or object.get("spell_owner", player_index) != player_index:
+				return false
 		_mark_object_passed(object)
 		if ghost:
 			return false
@@ -2103,6 +2133,13 @@ func _event(kind: String, points := 0) -> void:
 	event_happened.emit(kind, points)
 
 
+func store_spell(kind: String) -> bool:
+	if spell_queue.size() >= SPELL_CAPACITY:
+		return false
+	spell_queue.append(kind)
+	return true
+
+
 func _encounter(object: Dictionary) -> void:
 	var type: String = object.type
 	var is_spell: bool = object.get("pickup_type", _pickup_type(type)) == "spell"
@@ -2111,8 +2148,8 @@ func _encounter(object: Dictionary) -> void:
 	if _road_items and boss == null and LOOT_WEIGHTS.has(type):
 		world_driver()._loot_ready_z[type] = road_z + _loot_cooldown(type)
 	if is_spell:
-		spell_queue.append(type)
-		_reward(type, 50, PICKUP_COMBO_GAIN)
+		if store_spell(type):
+			_reward(type, 50, PICKUP_COMBO_GAIN)
 		return
 	match type:
 		"hypnosis":

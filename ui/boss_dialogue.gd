@@ -12,6 +12,7 @@ const PORTRAITS := {
 	"snowplow": preload("res://assets/snowplow-boss-portrait.png"),
 	"jackie_tuning": preload("res://assets/jackie-boss-portrait.png"),
 	"surfer": preload("res://assets/surfer-boss-portrait.png"),
+	"gwen": preload("res://assets/gwen-boss-portrait.png"),
 }
 
 @onready var _portrait: TextureRect = $PortraitCard/Portrait

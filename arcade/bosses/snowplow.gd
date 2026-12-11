@@ -50,6 +50,7 @@ func _init() -> void:
 	biome = BIOME
 	instruction = PICKUP_INSTRUCTION
 	max_health = 10
+	attack_spell_recovery = Taxi.RECOVERY_SECONDS
 	entrance_progress = 0.0
 	entrance_seconds = Taxi.ENTRANCE_SECONDS
 	outro_seconds = OUTRO_SECONDS

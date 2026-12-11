@@ -60,14 +60,22 @@ const MESSAGES := {
 	"snowplow_bank_hit": "Tas de neige · −¼ cœur",
 	"surfer_ball_player_hit": "Ballon · −¼ cœur",
 	"surfer_ball_pickup": "Ballon renvoyé",
+	"gwen_eagle": "Aigle en réserve",
+	"gwen_saw": "Scie circulaire en réserve",
+	"spell_gwen_eagle": "Aigle lancé · Tête chercheuse",
+	"spell_gwen_saw": "Scie circulaire lancée",
+	"gwen_saw_hit": "Scie circulaire · −½ cœur",
+	"gwen_saw_blocked": "Le bras a dévié la scie",
 	"boss_defeated": "Boss vaincu !",
 }
 const BONUS_NAMES := {"shock_absorber": "Amortisseur", "ghost": "Fantôme"}
 const DAMAGE_EVENTS := ["barrier", "pothole", "rockfall", "car_hit", "bus_hit", "truck_hit",
-	"boss_player_hit", "spider_laser_hit", "spider_blast_hit", "snowplow_bank_hit", "surfer_ball_player_hit", "road_hazard_hit"]
+	"boss_player_hit", "spider_laser_hit", "spider_blast_hit", "snowplow_bank_hit", "surfer_ball_player_hit",
+	"gwen_saw_hit", "road_hazard_hit"]
 const HEART_LOSS := ["", "−¼ cœur", "−½ cœur", "−¾ cœur", "−1 cœur"]
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
-	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "surfer-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
+	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "surfer-boss-audio", "gwen-boss-audio",
+	"ArchivoBlack-OFL", "Rubik-OFL"]
 
 var run := Run.new()
 var screen := Screen.HOME

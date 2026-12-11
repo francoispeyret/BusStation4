@@ -1,0 +1,291 @@
+extends SceneTree
+
+const Run := preload("res://arcade/run.gd")
+const Coop := preload("res://arcade/coop_run.gd")
+const Gwen := preload("res://arcade/bosses/gwen.gd")
+const GwenModel := preload("res://view/gwen_model.gd")
+const ArcadeAudio := preload("res://audio/arcade_audio.gd")
+const FRAME := 1.0 / 60.0
+const NEUTRAL: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+
+var _failed := false
+var _events: Array[String] = []
+
+
+func _initialize() -> void:
+	await process_frame
+	_test_truck_width()
+	_test_arrival_and_trees()
+	_test_supply_mix()
+	_test_saw(false)
+	_test_saw(true)
+	_test_saw_with_full_queue()
+	_test_coop()
+	_test_victory()
+	await _test_audio()
+	if not _failed:
+		print("Gwen vérifiée au tour 70 : trois voies, coupe, balayages, chute de la scie, bonus et crash.")
+	quit(1 if _failed else 0)
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failed = true
+		printerr(message)
+
+
+func _at_boss() -> Run:
+	_events.clear()
+	var run := Run.new()
+	run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
+	run.start_level_test(69, 39)
+	return run
+
+
+func _step(run: Run, duration: float, lane := 0.0) -> void:
+	for index in ceili(duration / FRAME):
+		run.lane_x = lane
+		run.world_heading = atan(Run.road_slope(run.road_z))
+		run.step(FRAME, 0.0, false)
+
+
+func _start_combat(run: Run) -> void:
+	_step(run, run.boss.entrance_seconds + FRAME)
+	run.continue_boss_dialogue()
+
+
+func _objects_of(run: Run, kind: String) -> Array[Dictionary]:
+	return run.objects.filter(func(object): return object.type == kind)
+
+
+func _test_truck_width() -> void:
+	var truck := GwenModel.new()
+	root.add_child(truck)
+	var cab: MeshInstance3D = truck._front.get_node("ChassisAvant")
+	var trailer: MeshInstance3D = truck._trailer.get_node("ChassisRemorque")
+	for chassis in [cab, trailer]:
+		_check(is_equal_approx(chassis.mesh.get_aabb().size.x, 3.0 * Run.LANE_WIDTH),
+			"Chaque châssis couvre exactement trois voies.")
+	var log := truck._logs[0]
+	_check((log.mesh.get_aabb().size * log.scale).is_equal_approx(Gwen.LOG_SIZE * Gwen.STOWED_LOG_SCALE),
+		"Les troncs de Gwen conservent leur gabarit dans la remorque.")
+	truck.free()
+
+
+func _test_arrival_and_trees() -> void:
+	var run := _at_boss()
+	var boss := run.boss as Gwen
+	_check(run.lap == 70 and run.biome == Gwen.BIOME and boss != null and _events.count("boss_started") == 1,
+		"Le départ normal au tour 70 lance Gwen en Forêt.")
+	if boss == null:
+		return
+	var initial_z := boss.z
+	_step(run, boss.entrance_seconds + FRAME)
+	_check(run.phase == "boss_dialogue" and initial_z > 100.0 and is_equal_approx(boss.z, Gwen.FOLLOW_DISTANCE)
+		and boss.dialogue == "Hey ! Reste pas là ! Je suis en pleine intervention !", "L'approche se termine sur le dialogue prévu.")
+	var paused_at := run.time
+	_step(run, 0.25)
+	_check(run.time == paused_at and _events.count("gwen_cutting") == 0, "Le dialogue suspend les attaques.")
+	run.continue_boss_dialogue()
+	var kinds: Array[String] = []
+	for index in 330:
+		_step(run, FRAME, 1.0)
+		for object in run.objects:
+			if object.type not in kinds:
+				kinds.append(object.type)
+	var firs := _objects_of(run, "fallen_fir")
+	var eagles := _objects_of(run, Gwen.EAGLE)
+	_check(_events.count("gwen_cutting") == 1 and _events.count("gwen_tree_fall") == 1 and firs.size() == 1,
+		"Le bras coupe un sapin du décor et le fait tomber sur la chaussée.")
+	if not firs.is_empty():
+		var fir := firs.front() as Dictionary
+		_check(is_equal_approx(fir.footprint.y * 2.0, 2.0 * Run.LANE_WIDTH) and is_equal_approx(absf(fir.yaw), PI * 0.5),
+			"Le sapin couché couvre exactement deux voies.")
+		_check(eagles.size() == 1 and absf(eagles[0].z - fir.z) <= 12.5,
+			"Un aigle apparaît à proximité de chaque sapin abattu.")
+	_step(run, 4.0, -1.0)
+	for object in run.objects:
+		if object.type not in kinds:
+			kinds.append(object.type)
+	_check("ramp" in kinds and kinds.all(func(kind): return kind in Gwen.SUPPLIES or kind in [Gwen.EAGLE, "ramp", "fallen_fir"]),
+		"Les secours, les tremplins et les objets de Gwen sont les seuls objets générés.")
+
+
+func _test_supply_mix() -> void:
+	var run := _at_boss()
+	_start_combat(run)
+	var counts := {}
+	var total := 0
+	for index in 250:
+		run.objects.clear()
+		run.road_z += Gwen.ROAD_LOOKAHEAD
+		run.boss.fill_road(run)
+		for object in run.objects:
+			if object.type in Gwen.SUPPLIES:
+				counts[object.type] = int(counts.get(object.type, 0)) + 1
+				total += 1
+	_check(total > 700, "Le tirage est vérifié sur plusieurs centaines de bonus.")
+	for kind in Gwen.SUPPLIES:
+		var share := float(counts.get(kind, 0)) / maxf(total, 1)
+		_check(absf(share - float(Gwen.SUPPLIES[kind]) / 100.0) < 0.045,
+			"La fréquence de %s correspond au tirage pondéré." % kind)
+
+
+func _test_saw(wait_for_guard: bool) -> void:
+	var run := _at_boss()
+	_start_combat(run)
+	var boss := run.boss as Gwen
+	boss._tree_next = false
+	_step(run, 1.13)
+	_check(boss.arm == Gwen.Arm.AIM and boss.attack_target_lanes.size() == 2,
+		"Le balayage solo annonce deux voies adjacentes.")
+	for index in ceili((Gwen.AIM_SECONDS + Gwen.SWEEP_SECONDS) / FRAME):
+		_step(run, FRAME)
+		if boss.arm == Gwen.Arm.STUNNED:
+			break
+	_check(boss.arm == Gwen.Arm.STUNNED and run.health == 2.5 and _events.count("gwen_saw_hit") == 1,
+		"Au premier contact la scie retire un demi-cœur et interrompt le balayage.")
+	_check(not run.release_spell() and not boss.loose_saw.has("origin"),
+		"Le joueur attend la chute avant de recevoir la scie.")
+	_step(run, Gwen.SAW_RELEASE_SECONDS + FRAME)
+	_check(boss.loose_saw.has("origin"), "La scie se détache à la fin du mouvement vers l'avant du camion.")
+	if boss.loose_saw.has("origin"):
+		var drop := boss.loose_saw.duplicate()
+		var origin: Vector3 = drop.origin
+		_check(origin.z > run.road_z + boss.z + 4.0, "La trajectoire part du nez du camion.")
+		drop.age = Gwen.SAW_RELEASE_SECONDS + Gwen.SAW_FALL_SECONDS * 0.40
+		var raised := Gwen.saw_drop_pose(drop)
+		drop.age = Gwen.SAW_RELEASE_SECONDS + Gwen.SAW_FALL_SECONDS
+		var landed := Gwen.saw_drop_pose(drop)
+		_check(raised.y > origin.y + 2.0 and landed.y < 0.2 and landed.z < raised.z,
+			"La scie monte en cloche avant de retomber à plat devant le joueur.")
+	_step(run, Gwen.SAW_FALL_SECONDS)
+	_check(boss.loose_saw.is_empty() and _events.count(Gwen.SAW) == 1 and run.spell_queue == [Gwen.SAW],
+		"La fin de la chute ajoute la scie à la file du joueur touché.")
+	if wait_for_guard:
+		_step(run, boss._arm_remaining - 0.12)
+		_check(boss.arm == Gwen.Arm.STUNNED, "Le bras reste replié jusqu'à la fin des quatre secondes.")
+		_step(run, boss._arm_remaining + FRAME)
+		_check(boss.arm == Gwen.Arm.READY, "Le bras regagne sa position de garde après quatre secondes.")
+		boss._arm_remaining = 3.0
+	_check(run.release_spell() and not run.release_spell(), "La commande Pouvoir lance exactement la scie gagnée.")
+	for index in ceili(Run.AttackSpell.SAW_SECONDS / FRAME) + 1:
+		_step(run, FRAME)
+		if run.attack_spell == null:
+			break
+	if wait_for_guard:
+		_check(boss.health == boss.max_health and _events.count("gwen_saw_blocked") == 1 and boss.drops.is_empty(),
+			"En garde, le bras dévie la scie et protège la cabine.")
+	else:
+		_check(boss.health == boss.max_health - 1 and boss.drops.size() == 1, "La scie atteint la cabine exposée et déloge un tronc.")
+		if not boss.drops.is_empty():
+			var drop := boss.drops[0]
+			var landing := drop.duplicate()
+			landing.age = Gwen.LOG_DROP_SECONDS + 0.09
+			_check(Gwen.log_pose(landing).y > 0.0, "Le tronc rebondit après son premier contact avec la route.")
+		_step(run, Gwen.LOG_SECONDS)
+		var logs := _objects_of(run, "tree_trunk")
+		_check(logs.size() == 1 and logs[0].get("footprint") == Vector2(Gwen.LOG_SIZE.x, Gwen.LOG_SIZE.z) * 0.5
+			and is_equal_approx(logs[0].get("contact_height", 0.0), Gwen.LOG_SIZE.y),
+			"Le tronc déposé conserve son gabarit et reste un obstacle après le rebond.")
+
+
+func _test_saw_with_full_queue() -> void:
+	var run := _at_boss()
+	_start_combat(run)
+	var boss := run.boss as Gwen
+	run.spell_queue.assign(["snowflake", "balloon", Gwen.EAGLE])
+	boss.loose_saw = {"age": Gwen.SAW_RELEASE_SECONDS + Gwen.SAW_FALL_SECONDS - FRAME * 0.5,
+		"origin": Vector3(0, 7, run.road_z + 20), "to_lane": run.lane_x,
+		"to_z": run.road_z + 1.0, "player": run.player_index}
+	_step(run, FRAME)
+	var saws := _objects_of(run, Gwen.SAW)
+	_check(saws.size() == 1 and run.spell_queue == ["snowflake", "balloon", Gwen.EAGLE],
+		"Une file pleine laisse la scie à ramasser sur la route et préserve son ordre.")
+	if not saws.is_empty():
+		run.spell_queue.pop_back()
+		saws[0].z = 0.4
+		_step(run, FRAME)
+		_check(run.spell_queue == ["snowflake", "balloon", Gwen.SAW],
+			"Une place libre permet de ramasser la scie tombée.")
+
+
+func _test_coop() -> void:
+	var race := Coop.new()
+	race.start(39)
+	var first := race.players[0]
+	var second := race.players[1]
+	first.start_level_test(69, 39)
+	var boss := first.boss as Gwen
+	for index in ceili(boss.entrance_seconds / FRAME) + 1:
+		race.step(FRAME, NEUTRAL)
+	race.continue_boss_dialogue()
+	boss._tree_next = false
+	for index in 70:
+		race.step(FRAME, NEUTRAL)
+	_check(boss.attack_target_lanes.size() == 3 and boss.attack_warning > 0.0,
+		"Le balayage en coop couvre trois voies.")
+	first.spell_queue.append("balloon")
+	first.release_spell()
+	for index in 135:
+		var lane := boss.target_lane
+		if boss.arm == Gwen.Arm.AIM or boss.arm == Gwen.Arm.SWEEP:
+			second.lane_x = lane
+			first.lane_x = lane
+		race.step(FRAME, NEUTRAL)
+		if boss.arm == Gwen.Arm.STUNNED:
+			break
+	_check(is_equal_approx(first.health, Run.MAX_HEALTH) and is_equal_approx(second.health, Run.MAX_HEALTH - 0.50),
+		"Le balayage ignore le bus en saut et touche uniquement le bus au sol.")
+	for index in ceili((Gwen.SAW_RELEASE_SECONDS + Gwen.SAW_FALL_SECONDS) / FRAME) + 1:
+		race.step(FRAME, NEUTRAL)
+	_check(Gwen.SAW not in first.spell_queue and second.spell_queue == [Gwen.SAW]
+		and second.release_spell() and second.attack_spell != null,
+		"Seul le joueur touché ajoute la scie à sa file et la lance dans le monde partagé.")
+
+
+func _test_victory() -> void:
+	var run := _at_boss()
+	_start_combat(run)
+	var boss := run.boss as Gwen
+	var health := boss.health
+	run.target_speed = 0.0
+	boss._arm_remaining = 45.0
+	for index in health:
+		run._add_object(0.0, 0.7, Gwen.EAGLE)
+		_step(run, FRAME)
+		_check(run.spell_queue == [Gwen.EAGLE] and run.attack_spell == null and run.release_spell(),
+			"L’aigle ramassé attend la commande Pouvoir.")
+		_step(run, 1.16)
+		_check(boss.health == health - index - 1, "Chaque aigle atteint la cabine même quand le bras la garde.")
+		if boss.active:
+			_step(run, Gwen.LOG_SECONDS)
+	_check(_events.count(Gwen.EAGLE) == health and _events.count("gwen_eagle_hit") == health
+		and run.phase == "boss_outro" and boss.drops.size() == 1,
+		"Le dernier aigle déclenche la victoire et fait tomber le dernier tronc.")
+	_step(run, Gwen.CRASH_AT + 0.15)
+	_check(_events.count("gwen_crash") == 1 and boss.crash_progress > 0.0
+		and absf(boss.lane) * Run.LANE_WIDTH > run.drivable_half_width, "Gwen quitte la route et s'écrase en Forêt.")
+	_step(run, boss.outro_seconds)
+	_check(_events.count("gwen_crash") == 1 and run.phase == "driving" and run.boss == null,
+		"La course reprend après l'unique crash.")
+
+
+func _test_audio() -> void:
+	var audio := ArcadeAudio.new()
+	root.add_child(audio)
+	audio.start_run()
+	audio.effect("boss_started", Gwen.ID)
+	var music := audio.boss_music.stream as AudioStreamWAV
+	_check(music != null and music.loop_mode == AudioStreamWAV.LOOP_FORWARD and music.get_length() > 25.0,
+		"La musique de Gwen boucle pendant le combat.")
+	_check(audio._samples[Gwen.EAGLE] == audio._samples["spell_stored"]
+		and audio._samples["spell_gwen_eagle"] != audio._samples["gwen_eagle_hit"],
+		"L’aigle est stocké avec le signal de la file et le son de vol se distingue du cri à l’impact.")
+	audio.effect("gwen_crash", Gwen.ID)
+	_check(not audio.boss_music.playing and audio.cue.stream == audio._samples["gwen_crash"],
+		"La musique laisse place au bruit du crash.")
+	audio.finish_run()
+	audio.cue.stop()
+	audio.queue_free()
+	await process_frame

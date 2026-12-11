@@ -57,6 +57,7 @@ func _init() -> void:
 	biome = BIOME
 	instruction = "Passe sur les vélos blancs"
 	max_health = 10
+	attack_spell_recovery = RECOVERY_SECONDS
 	entrance_progress = 0.0
 	entrance_seconds = ENTRANCE_SECONDS
 	outro_seconds = CRASH_AT + COLLAPSE_SECONDS

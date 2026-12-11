@@ -1,0 +1,168 @@
+extends SceneTree
+
+const Run := preload("res://arcade/run.gd")
+const CoopRun := preload("res://arcade/coop_run.gd")
+const AttackSpell := preload("res://arcade/attack_spell.gd")
+const FRAME := 1.0 / 60.0
+const NEUTRAL: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+
+var _failed := false
+
+
+func _initialize() -> void:
+	_test_queue()
+	_test_saw()
+	_test_eagle()
+	_test_eagle_targets_boss()
+	_test_coop_driver_switch()
+	if not _failed:
+		print("Scie et aigle vérifiés : file, angle de départ, ricochets, obstacles, voitures, boss et coop.")
+	quit(1 if _failed else 0)
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failed = true
+		printerr(message)
+
+
+func _clear_road(run: Run) -> void:
+	run.objects.clear()
+	run.traffic.clear()
+	run._next_road_item_z = INF
+	run._traffic._next_spawn = INF
+
+
+func _quiet_run() -> Run:
+	var run := Run.new(true, false)
+	run.start(37)
+	_clear_road(run)
+	run.target_speed = 0.0
+	run.speed = 0.0
+	return run
+
+
+func _drive(run: Run, duration: float) -> void:
+	for index in ceili(duration / FRAME):
+		run.step(FRAME, 0.0, false)
+
+
+func _relative_z(run: Run, metres: float) -> float:
+	return Run.Road.z_at_distance(Run.Road.metres_at_z(run.road_z) + metres) - run.road_z
+
+
+func _collect(run: Run, kind: String) -> void:
+	run._add_object(run.lane_x, 0.2, kind)
+	_drive(run, FRAME)
+
+
+func _test_queue() -> void:
+	var run := _quiet_run()
+	for kind in ["balloon", AttackSpell.EAGLE, AttackSpell.SAW]:
+		_collect(run, kind)
+	_collect(run, AttackSpell.SAW)
+	_check(run.spell_queue == ["balloon", AttackSpell.EAGLE, AttackSpell.SAW] and run.attack_spell == null
+		and run.objects.size() == 1, "Les deux pouvoirs sont stockés et une file pleine laisse le suivant sur la chaussée.")
+	run.objects.clear()
+	_check(run.release_spell() and run.active_spell == "balloon" and not run.release_spell(),
+		"Le premier sort garde la priorité sur la scie et l’aigle.")
+	_drive(run, Run.BALLOON_SECONDS + Run.SPELL_FINISH_SECONDS + FRAME * 2.0)
+	_check(run.release_spell() and run.attack_spell != null and run.attack_spell.kind == AttackSpell.EAGLE
+		and not run.release_spell(), "La file lance l’aigle et attend la fin de son vol.")
+	_drive(run, AttackSpell.EAGLE_SECONDS + Run.SPELL_FINISH_SECONDS + FRAME * 2.0)
+	_check(run.spell_queue == [AttackSpell.SAW] and run.release_spell() and run.active_spell == AttackSpell.SAW,
+		"Un aigle qui termine son vol libère sa place devant la scie.")
+
+
+func _test_saw() -> void:
+	var run := _quiet_run()
+	var events: Array[String] = []
+	run.event_happened.connect(func(event: String, _points: int): events.append(event))
+	_collect(run, AttackSpell.SAW)
+	run._add_object(1, _relative_z(run, 6.7), "barrier")
+	var barrier := run.objects.back() as Dictionary
+	run._add_object(0, _relative_z(run, 12.3), "repair")
+	var repair := run.objects.back() as Dictionary
+	var car := run._traffic.add_vehicle("car", 1, -1.0, _relative_z(run, 15.9))
+	car.speed = 0.0
+	car.swerve_at = -1.0
+	_check(run.release_spell(), "La scie se lance depuis la file.")
+	var shot := run.attack_spell
+	_check(is_equal_approx(shot.direction.x, shot.direction.z), "Le départ est à 45° par rapport à la chaussée.")
+	_drive(run, 0.15)
+	_check(shot.direction.x < 0.0 and shot.position.x <= run.road_half_width - AttackSpell.SAW_RADIUS + 0.001
+		and events.has("spell_saw_ricochet"), "Au bord extérieur la scie repart à 45° dans l’autre sens.")
+	_drive(run, 0.40)
+	_check(barrier.get("collected", false) and car.get("destroyed", false) and not repair.get("collected", false),
+		"La scie détruit une barrière et une voiture après le rebond en épargnant les bonus.")
+	_drive(run, AttackSpell.SAW_SECONDS)
+	_check(events.count("spell_saw_ricochet") > 1 and not car in run.traffic and run.attack_spell == null
+		and run.spell_queue.is_empty() and run.health == Run.MAX_HEALTH, "Les ricochets cessent en fin de vol et la voiture ne gêne plus la route.")
+
+
+func _test_eagle() -> void:
+	var run := _quiet_run()
+	_collect(run, AttackSpell.EAGLE)
+	var car := run._traffic.add_vehicle("car", -1, 1.0, _relative_z(run, 34.0))
+	car.swerve_at = -1.0
+	run._add_object(-1, _relative_z(run, 46.0), "tree_trunk")
+	var trunk := run.objects.back() as Dictionary
+	_check(run.release_spell(), "L’aigle s’envole sur commande.")
+	_drive(run, 0.10)
+	_check(run.attack_spell.direction.x > 0.0, "L’aigle se dirige d’abord vers la voiture à droite.")
+	car.lane = -1.0
+	car.home_lane = -1.0
+	_drive(run, 0.12)
+	_check(run.attack_spell != null and run.attack_spell.direction.x < 0.0,
+		"L’aigle modifie sa direction quand sa cible change de voie.")
+	_drive(run, 0.57)
+	_check(car.get("destroyed", false) and not trunk.get("collected", false) and run.attack_spell == null,
+		"Un lancer détruit une seule cible.")
+	_collect(run, AttackSpell.EAGLE)
+	_check(run.release_spell(), "Un nouvel aigle peut être lancé après le premier.")
+	_drive(run, 0.90)
+	_check(trunk.get("collected", false), "Sans voiture devant lui, l’aigle détruit l’obstacle sur sa trajectoire.")
+
+
+func _test_eagle_targets_boss() -> void:
+	var run := Run.new()
+	run.start_level_test(Run.TAXI_BOSS_LAP - 1, 38)
+	var boss := run.boss
+	_drive(run, boss.entrance_seconds + FRAME)
+	run.continue_boss_dialogue()
+	run.target_speed = 0.0
+	run._add_object(0, _relative_z(run, 9.0), "barrier")
+	var barrier := run.objects.back() as Dictionary
+	_collect(run, AttackSpell.EAGLE)
+	_check(run.release_spell(), "L’aigle en réserve reste utilisable pendant un combat.")
+	_drive(run, 0.80)
+	_check(boss.health == boss.max_health - 1 and boss.invulnerability > 0.0
+		and not barrier.get("collected", false), "L’aigle vise le taxi en priorité et laisse sa protection se réarmer.")
+
+
+func _test_coop_driver_switch() -> void:
+	var race := CoopRun.new()
+	race.start(42)
+	var first := race.players[0]
+	var second := race.players[1]
+	_clear_road(first)
+	first._add_object(second.lane_x, 0.2, AttackSpell.EAGLE)
+	first._add_object(-1.0, _relative_z(first, 22.0), "barrier")
+	var barrier := first.objects.back() as Dictionary
+	race.step(FRAME, NEUTRAL)
+	race.step(FRAME, NEUTRAL, 1 << 1)
+	var shot := second.attack_spell
+	_check(first.spell_queue.is_empty() and first.attack_spell == null and shot != null,
+		"Le second joueur lance sa propre réserve via les entrées coop.")
+	if shot == null:
+		return
+	var start := shot.absolute_z()
+	first.health = 0.0
+	first.end_run()
+	race.step(FRAME, NEUTRAL)
+	_check(race.camera_run() == second and shot.absolute_z() > start,
+		"Le projectile conserve sa trajectoire au changement de bus de référence.")
+	for index in 50:
+		race.step(FRAME, NEUTRAL)
+	_check(barrier.get("collected", false) and second.attack_spell == null,
+		"L’aigle du second joueur détruit l’obstacle de la route commune.")

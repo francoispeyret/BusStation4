@@ -4,6 +4,7 @@ const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
+const Beacon := preload("res://view/rotating_beacon.gd")
 const THROW_SECONDS := 0.66
 const BLADE_LEAD := 5.65
 const BLADE_ANGLE := 0.26
@@ -12,7 +13,6 @@ const REAR_BUMPER_Z := 4.48
 const WHEEL_HUB_WIDTH := 0.94
 const FLIGHT_CLIMB := 135.0
 const FLIGHT_DRIFT := 18.0
-const BEACON_TURNS_PER_SECOND := 1.4
 
 var _paints: Array[StandardMaterial3D] = []
 var _paint_colors: Array[Color] = []
@@ -52,7 +52,8 @@ func _ready() -> void:
 			_box(Vector3(side * x, 2.50, 4.26), Vector3(0.35, 1.61, 0.035), rubber).rotation.z = side * 0.67
 		for z: float in [-2.80, 1.38, 3.39]:
 			_wheel(Vector3(side * (half_body_width - 0.5 * WHEEL_HUB_WIDTH), 0.92, z), rubber, steel)
-		_beacon(Vector3(side * (half_body_width - 0.86), 5.12, -2.31), dome, lens, rubber)
+		var center := Vector3(side * (half_body_width - 0.86), 5.12, -2.31)
+		_beacons.append(Beacon.mount(self, center, dome, lens, rubber))
 		var point := Vector3(side * (half_body_width - 0.64), 2.04, -3.96)
 		var work := preload("res://view/vehicle_lights.gd").traffic_beam(point)
 		work.rotation_degrees = Vector3(-8.0, -side * 7.0, 0.0)
@@ -130,11 +131,8 @@ func _animate_paint(elapsed: float, opacity: float, reduced_motion: bool) -> voi
 	for work in _work_lights:
 		work.light_energy = 4.5 * lamp_level * opacity
 		work.visible = work.light_energy > 0.01
-	var spin := 0.0 if reduced_motion else TAU * BEACON_TURNS_PER_SECOND * elapsed
 	for i in _beacons.size():
-		var light := _beacons[i]
-		light.rotation.y = spin + i * PI
-		light.light_energy = 7.0 * opacity
+		Beacon.animate(_beacons[i], elapsed, opacity, reduced_motion, i * PI)
 
 
 static func displaced(run: Run, group: String, reduced_motion: bool) -> Array[Dictionary]:
@@ -183,27 +181,6 @@ func _emissive(html: String, energy: float) -> StandardMaterial3D:
 	paint.emission = paint.albedo_color
 	paint.emission_energy_multiplier = energy
 	return paint
-
-
-func _beacon(center: Vector3, dome: Material, lens: Material, base: Material) -> void:
-	var cap := CylinderMesh.new()
-	cap.top_radius = 0.39
-	cap.bottom_radius = 0.46
-	cap.height = 0.50
-	cap.radial_segments = 16
-	_part(cap, center, dome)
-	_box(center - Vector3.UP * 0.29, Vector3(0.98, 0.13, 0.98), base)
-	var light := SpotLight3D.new()
-	light.position = center
-	light.rotation_degrees.x = -34.0
-	light.light_color = Color("#ffcf49")
-	light.spot_range = 22.0
-	light.spot_angle = 34.0
-	light.spot_attenuation = 0.7
-	light.spot_angle_attenuation = 0.65
-	add_child(light)
-	_beacons.append(light)
-	_box(Vector3(0, 0.27, -0.38), Vector3(0.38, 0.23, 0.08), lens, light)
 
 
 func _box(center: Vector3, dimensions: Vector3, paint: Material, parent: Node3D = null) -> MeshInstance3D:

@@ -202,6 +202,21 @@ func link_player(player, car_id: int) -> void:
 	instruction = CONTROL_INSTRUCTION
 
 
+func attack_spell_targets(_run, _kind: String) -> Array[Dictionary]:
+	var targets: Array[Dictionary] = []
+	for car in cars:
+		if car.active:
+			targets.append(_spell_target(car.id, car.lane, car.z, 1.24, Vector2(1.30, 2.55), car.yaw))
+	return targets
+
+
+func receive_attack_spell(run, player, _kind: String, target_id: int) -> bool:
+	if not active or target_id < 0 or target_id >= cars.size() or not cars[target_id].active:
+		return false
+	_lose_car(run, player, cars[target_id])
+	return true
+
+
 func advance_controls(run, dt: float, command: Vector2, partner_command: Vector2) -> void:
 	var partner = run.teammate()
 	var front_z: float = run.course_z() - run.road_z + _row_distance(active_row)
@@ -322,9 +337,12 @@ func _clear_attack(car: Dictionary) -> void:
 
 
 func _lose_car(run, player, car: Dictionary) -> void:
+	if car.controlled:
+		var controller = run if car.controlled_player == run.player_index else run.teammate()
+		if controller != null:
+			controller._hypnosis_end_distance = controller.distance
 	_unlink(car)
 	car.active = false
-	player._hypnosis_end_distance = player.distance
 	for object in run.objects:
 		if (object.type == "hypnosis" or (object.type == DISCO_BALL and object.jackie_payload == "hypnosis")) \
 				and object.get("jackie_car_id") == car.id:

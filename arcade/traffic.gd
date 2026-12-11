@@ -90,6 +90,9 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 			if vehicle.type in HEAVY_VEHICLES:
 				_drive_vehicle(run, vehicle, dt)
 			_animate_impact(vehicle, dt)
+			if vehicle.get("destroyed", false) and vehicle.impact.age >= vehicle.impact.duration:
+				vehicles.remove_at(index)
+				continue
 		else:
 			_drive_vehicle(run, vehicle, dt)
 		var plow = run._snowplow_at(run.road_z + vehicle.z)
@@ -258,6 +261,11 @@ func _touches_player(run, vehicle: Dictionary, local_z: float) -> bool:
 	var dx: float = x * cos(angle) - local_z * sin(angle)
 	var dz: float = x * sin(angle) + local_z * cos(angle)
 	return run._touches(dx, dz, run.world_heading - angle, size.x, size.z)
+
+
+func destroy_car(vehicle: Dictionary, side: float) -> void:
+	_throw_car(vehicle, side, 135.0, 0.0)
+	vehicle.destroyed = true
 
 
 func _throw_car(vehicle: Dictionary, side: float, speed_kmh: float, offset: float) -> void:
