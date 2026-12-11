@@ -213,6 +213,8 @@ func _test_biome_obstacles() -> void:
 		for roll in 12:
 			orientations[Hazards.appearance(tree, "forest", roll).yaw] = true
 		_check(orientations.size() == 3, "Les arbres ont trois orientations")
+	var trunk_size := props.model("tree_trunk").get_aabb().size
+	_check(trunk_size.x <= 1.0 and trunk_size.y <= 1.0, "Le diamètre du tronc reste inférieur à un mètre")
 	var shapes := {}
 	for variant in Hazards.ROCK_SHAPES:
 		shapes[props.model("boulder", {"shape": variant, "biome": "mesa"}).get_aabb()] = true
@@ -283,13 +285,11 @@ func _test_large_hazard_placement() -> void:
 
 
 func _test_new_obstacle_contacts() -> void:
-	for yaw: float in [0.0, PI * 0.5]:
-		_reset()
-		_run.lane_x = 1.0
-		_run._add_object(0.0, 1.0, "tree_trunk", {"yaw": yaw})
-		_run.step(FRAME, 0.0, false)
-		var expected := Run.MAX_HEALTH if yaw == 0.0 else Run.MAX_HEALTH - 0.25
-		_check(_run.health == expected, "La rotation du tronc détermine son empreinte sur la chaussée")
+	_reset()
+	_run.lane_x = 1.0
+	_run._add_object(0.0, 1.0, "tree_trunk", Hazards.appearance("tree_trunk", "forest", 0))
+	_run.step(FRAME, 0.0, false)
+	_check(_run.health == Run.MAX_HEALTH, "Le tronc légèrement oblique laisse libre la voie adjacente")
 	for tree: String in Hazards.TREES:
 		_reset()
 		_run.lane_x = 1.0

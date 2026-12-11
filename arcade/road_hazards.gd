@@ -7,7 +7,9 @@ const ASSET_HALF_WIDTH := 0.425 * Road.LANE_WIDTH
 const TREES := ["tree_trunk", "fallen_fir"]
 const TREE_HALF_LENGTH := 3.0
 const FIR_VARIANTS := 3
-const TREE_YAWS := [0.0, PI * 0.25, PI * 0.5]
+# Le tronc couvre la largeur demandée grâce à sa longueur.
+const TRUNK_YAWS := [PI / 6.0, -PI * 0.25, PI * 0.5]
+const FIR_YAWS := [0.0, PI * 0.25, PI * 0.5]
 const ROCK_SHAPES := 6
 const DELIVERY_BOX := "delivery_box"
 const COW_PAT := "cow_pat"
@@ -19,7 +21,7 @@ const WASHER_YAWS := [PI, PI * 5.0 / 6.0, PI * 7.0 / 6.0]
 
 const DEFINITIONS := {
 	"tree_trunk": {
-		"footprint": Vector2(ASSET_HALF_WIDTH, TREE_HALF_LENGTH), "height": 2.22, "damage": 0.25,
+		"footprint": Vector2(0.45, TREE_HALF_LENGTH), "height": 0.85, "damage": 0.25,
 		"biomes": ["forest", "hills", "mesa", "beach", "snow", "swamp", "jungle"],
 	},
 	"fallen_fir": {
@@ -89,8 +91,10 @@ static func pick(biome: String, roll: int) -> String:
 
 static func orientation(kind: String, roll: int) -> float:
 	match kind:
-		"tree_trunk", "fallen_fir":
-			return TREE_YAWS[posmod(roll, TREE_YAWS.size())]
+		"tree_trunk":
+			return TRUNK_YAWS[posmod(roll, TRUNK_YAWS.size())]
+		"fallen_fir":
+			return FIR_YAWS[posmod(roll, FIR_YAWS.size())]
 		"broken_car", "broken_bus":
 			return PI * ((roll >> 10) % 2)
 		"duck", "red_fox", "sand_fox", "white_fox", "tuna":
