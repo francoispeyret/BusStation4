@@ -194,14 +194,19 @@ func _test_biome_obstacles() -> void:
 				"%s conserve 67 %% de sa probabilité d’apparition dans le biome %s" % [kind, biome])
 
 	var props := RoadView.Props.new()
+	var compact := [Hazards.DELIVERY_BOX, "washing_machine", "trash_bin"]
 	for kind: String in Hazards.DEFINITIONS:
-		if kind in Hazards.BREAKDOWNS:
+		if kind in Hazards.BREAKDOWNS or kind in compact:
 			continue
 		for sample in 36:
 			var appearance := Hazards.appearance(kind, "forest", sample * 257)
 			var model := props.model(kind, appearance)
 			_check(model != null and _projected_width(model, appearance.yaw) >= Hazards.MINIMUM_WIDTH - 0.001,
 				"Le maillage de %s couvre 80 %% de la voie dans son orientation" % kind)
+	for kind: String in compact:
+		var size := props.model(kind).get_aabb().size
+		_check(size.is_equal_approx(Hazards.visual_size(kind)) and size.x <= 1.2 and size.z <= 1.2,
+			"Le gabarit réduit de %s correspond au modèle" % kind)
 	for yaw: float in Hazards.WASHER_YAWS:
 		_check(cos(yaw) < -0.8, "Le hublot de la machine à laver fait face au joueur")
 	for tree: String in Hazards.TREES:
@@ -213,6 +218,8 @@ func _test_biome_obstacles() -> void:
 		for roll in 12:
 			orientations[Hazards.appearance(tree, "forest", roll).yaw] = true
 		_check(orientations.size() == 3, "Les arbres ont trois orientations")
+	var trunk_size := props.model("tree_trunk").get_aabb().size
+	_check(trunk_size.x <= 1.0 and trunk_size.y <= 1.0, "Le diamètre du tronc reste inférieur à un mètre")
 	var shapes := {}
 	for variant in Hazards.ROCK_SHAPES:
 		shapes[props.model("boulder", {"shape": variant, "biome": "mesa"}).get_aabb()] = true
@@ -283,13 +290,11 @@ func _test_large_hazard_placement() -> void:
 
 
 func _test_new_obstacle_contacts() -> void:
-	for yaw: float in [0.0, PI * 0.5]:
-		_reset()
-		_run.lane_x = 1.0
-		_run._add_object(0.0, 1.0, "tree_trunk", {"yaw": yaw})
-		_run.step(FRAME, 0.0, false)
-		var expected := Run.MAX_HEALTH if yaw == 0.0 else Run.MAX_HEALTH - 0.25
-		_check(_run.health == expected, "La rotation du tronc détermine son empreinte sur la chaussée")
+	_reset()
+	_run.lane_x = 1.0
+	_run._add_object(0.0, 1.0, "tree_trunk", Hazards.appearance("tree_trunk", "forest", 0))
+	_run.step(FRAME, 0.0, false)
+	_check(_run.health == Run.MAX_HEALTH, "Le tronc légèrement oblique laisse libre la voie adjacente")
 	for tree: String in Hazards.TREES:
 		_reset()
 		_run.lane_x = 1.0
@@ -333,6 +338,20 @@ func _test_new_obstacle_contacts() -> void:
 		marked_metres += 0.5 * (mark[0].distance_to(mark[2]) + mark[1].distance_to(mark[3]))
 	_check(_run.tire_tracks.remaining == 0.0 and absf(marked_metres - 50.0) < 0.15,
 		"Les deux traces suivent les pneus pendant cinquante mètres et s’arrêtent")
+
+
+func _test_cow_pat_flies() -> void:
+	var pat := RoadView.Props.new().make_prop(Hazards.COW_PAT)
+	var swarm := pat.get_node("CowPatFlies")
+	var fly := swarm.get_child(0) as Node3D
+	swarm.render_swarm(0.0, 17, false)
+	var start := fly.position
+	swarm.render_swarm(0.52, 17, false)
+	_check(fly.position != start and fly.position.y > pat.mesh.get_aabb().end.y,
+		"Les mouches volent au-dessus de la bouse")
+	swarm.render_swarm(8.0, 17, true)
+	_check(fly.position == start, "Le réglage d’animations réduites immobilise l’essaim")
+	pat.free()
 
 
 func _test_ramp_generation() -> void:
@@ -904,6 +923,7 @@ func _test() -> void:
 	_test_difficulty_density()
 	_test_difficulty_tolls()
 	_test_new_obstacle_contacts()
+	_test_cow_pat_flies()
 	_test_ramp_generation()
 	_test_ramp_view()
 	_test_pickups()

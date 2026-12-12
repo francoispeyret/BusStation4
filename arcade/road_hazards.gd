@@ -8,6 +8,8 @@ const TREES := ["tree_trunk", "fallen_fir"]
 const TREE_HALF_LENGTH := 3.0
 const FIR_VARIANTS := 3
 const TREE_YAWS := [0.0, PI * 0.25, PI * 0.5]
+# Un tronc fin couvre la voie grâce à sa longueur lorsqu’il est posé en biais.
+const TRUNK_YAWS := [PI / 6.0, -PI * 0.25, PI * 0.5]
 const ROCK_SHAPES := 6
 const DELIVERY_BOX := "delivery_box"
 const COW_PAT := "cow_pat"
@@ -19,20 +21,20 @@ const WASHER_YAWS := [PI, PI * 5.0 / 6.0, PI * 7.0 / 6.0]
 
 const DEFINITIONS := {
 	"tree_trunk": {
-		"footprint": Vector2(ASSET_HALF_WIDTH, TREE_HALF_LENGTH), "height": 2.22, "damage": 0.25,
+		"footprint": Vector2(0.45, TREE_HALF_LENGTH), "height": 0.85, "damage": 0.25,
 		"biomes": ["forest", "hills", "mesa", "beach", "snow", "swamp", "jungle"],
 	},
 	"fallen_fir": {
 		"footprint": Vector2(ASSET_HALF_WIDTH, TREE_HALF_LENGTH), "height": 2.75, "damage": 0.25,
 		"biomes": ["forest", "snow"],
 	},
-	"broken_car": {"footprint": Vector2(ASSET_HALF_WIDTH, 2.24), "height": 1.88, "damage": 0.50},
+	"broken_car": {"footprint": Vector2(0.90, 1.95), "height": 1.50, "damage": 0.50},
 	"broken_bus": {"footprint": Vector2(ASSET_HALF_WIDTH, 3.54), "height": 3.38, "damage": 1.00},
 	"boulder": {
-		"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 1.86, "damage": 0.50,
+		"footprint": Vector2(1.48, 1.48), "height": 1.67, "damage": 0.50,
 		"excluded": ["bridge", "city", "village"],
 	},
-	"trash_bin": {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 2.26, "damage": 0.25, "biomes": URBAN},
+	"trash_bin": {"footprint": Vector2(0.55, 0.51), "height": 1.35, "damage": 0.25, "biomes": URBAN},
 	"duck": {
 		"footprint": Vector2(0.86, ASSET_HALF_WIDTH), "height": 1.55, "bumper": true,
 		"excluded": ["snow", "desert", "city", "village"],
@@ -53,9 +55,9 @@ const DEFINITIONS := {
 		"footprint": Vector2(0.84, ASSET_HALF_WIDTH), "height": 0.92, "bumper": true,
 		"biomes": ["bridge", "beach"],
 	},
-	DELIVERY_BOX: {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 1.34},
+	DELIVERY_BOX: {"footprint": Vector2(0.55, 0.55), "height": 0.70},
 	"washing_machine": {
-		"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 2.68, "damage": 0.25, "biomes": URBAN,
+		"footprint": Vector2(0.58, 0.55), "height": 1.28, "damage": 0.25, "biomes": URBAN,
 	},
 	"branch": {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.62, "damage": 0.25, "excluded": URBAN},
 	"sand_pile": {
@@ -89,7 +91,9 @@ static func pick(biome: String, roll: int) -> String:
 
 static func orientation(kind: String, roll: int) -> float:
 	match kind:
-		"tree_trunk", "fallen_fir":
+		"tree_trunk":
+			return TRUNK_YAWS[posmod(roll, TRUNK_YAWS.size())]
+		"fallen_fir":
 			return TREE_YAWS[posmod(roll, TREE_YAWS.size())]
 		"broken_car", "broken_bus":
 			return PI * ((roll >> 10) % 2)

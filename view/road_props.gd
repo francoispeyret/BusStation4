@@ -5,6 +5,8 @@ const MODELS := preload("res://view/arcade_meshes.res")
 const PROPS := preload("res://view/arcade_props.res")
 const ROAD_ITEMS := preload("res://view/road_item_models.gd")
 const HAZARDS := preload("res://view/road_hazard_models.gd")
+const RoadHazards := preload("res://arcade/road_hazards.gd")
+const CowPatFlies := preload("res://view/cow_pat_flies.gd")
 const BossModels := preload("res://view/boss_models.gd")
 const AttackSpell := preload("res://arcade/attack_spell.gd")
 const GwenModel := preload("res://view/gwen_model.gd")
@@ -74,6 +76,8 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 		node.scale = Vector3(2.0 * footprint.x, object.get("contact_height", size.y), 2.0 * footprint.y) / size
 	if kind in [AttackSpell.EAGLE, AttackSpell.SAW]:
 		node.add_child(GwenModel.pickup_marker())
+	elif kind == RoadHazards.COW_PAT:
+		node.add_child(CowPatFlies.new())
 	if kind in ["cone", "barrier"]:
 		node.material_override = _stripes
 	elif kind == "boost":

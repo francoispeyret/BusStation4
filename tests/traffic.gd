@@ -104,20 +104,31 @@ func _test_special_traffic() -> void:
 			"La moto repousse le bus sans subir de choc : " + kind)
 
 
-func _test_enlarged_models() -> void:
+func _test_model_sizes() -> void:
 	var traffic := TrafficView.new()
 	for kind: String in Traffic.EXTRA_TRAFFIC:
 		var variant_count := TuningCar.PROFILES.size() if kind == "jackie_car" else 1
 		for variant in variant_count:
 			var model := traffic._make_vehicle({"type": kind, "variant": variant, "color_index": 0})
 			var bounds := model.transform * TrafficView._geometry_bounds(model)
-			_check(bounds.size.x >= Hazards.MINIMUM_WIDTH, "%s prend au moins 80 %% de la voie" % kind)
+			if kind in ["tractor", "jackie_car"]:
+				_check(bounds.size.x >= Hazards.MINIMUM_WIDTH, "%s prend au moins 80 %% de la voie" % kind)
+			else:
+				var original := TrafficModels.model(kind, 0).get_aabb().size
+				_check(bounds.size.is_equal_approx(original) and Traffic.SIZES[kind].x * 2.0 < Hazards.MINIMUM_WIDTH,
+					"Le modèle de %s et sa collision retrouvent leur gabarit de circulation" % kind)
 			model.free()
 	for kind: String in Hazards.BREAKDOWNS:
 		for variant in 3:
 			var model := traffic.make_breakdown({"type": kind, "variant": variant})
 			var bounds := model.transform * TrafficView._geometry_bounds(model)
-			_check(bounds.size.x >= Hazards.MINIMUM_WIDTH, "%s prend au moins 80 %% de la voie" % kind)
+			if kind == "broken_bus":
+				_check(bounds.size.x >= Hazards.MINIMUM_WIDTH, "Le bus en panne prend au moins 80 % de la voie")
+			else:
+				var car := traffic._make_vehicle({"type": "car", "variant": variant, "color_index": 0})
+				var original := car.transform * TrafficView._geometry_bounds(car)
+				_check(bounds.size.is_equal_approx(original.size), "Une voiture en panne conserve le gabarit de la voiture en circulation")
+				car.free()
 			model.free()
 	traffic.free()
 
@@ -777,7 +788,7 @@ func _test_placement_camera(run: Run, stage: Node3D) -> void:
 func _test() -> void:
 	_test_generation()
 	_test_special_traffic()
-	_test_enlarged_models()
+	_test_model_sizes()
 	_test_garbage_truck()
 	_test_delivery_drops()
 	_test_lane_signals(1)

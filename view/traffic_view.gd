@@ -131,7 +131,8 @@ func _make_vehicle(vehicle: Dictionary) -> Node3D:
 	body.position = -(body.basis * Vector3(center.x, bounds.position.y, center.z))
 	holder.add_child(body)
 	holder.add_child(VehicleLights.traffic_beam(TrafficModels.headlight(vehicle.type) + body.position))
-	_fit_vehicle(holder, size)
+	if vehicle.type == "tractor":
+		_fit_vehicle(holder, size)
 	return holder
 
 
@@ -139,7 +140,8 @@ func make_breakdown(object: Dictionary) -> MeshInstance3D:
 	var bus: bool = object.type == "broken_bus"
 	var variant := int(object.get("variant", 0))
 	var body := _make_bus(variant, false) if bus else _make_car(variant, int(object.get("color_index", 0)), false)
-	_fit_vehicle(body, RoadHazards.visual_size(object.type))
+	if bus:
+		_fit_vehicle(body, RoadHazards.visual_size(object.type))
 	var bounds := body.mesh.get_aabb()
 	var smoke := BreakdownSmoke.new()
 	smoke.position = Vector3(0, bounds.end.y * (0.64 if bus else 0.61), bounds.position.z + 0.18)

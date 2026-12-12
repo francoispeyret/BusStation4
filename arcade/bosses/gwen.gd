@@ -284,10 +284,11 @@ func _extend_forest(run) -> void:
 func _drop_log(run, absolute_z: float) -> void:
 	var slot: Vector3 = LOG_SLOTS[health - 1]
 	var from_z := absolute_z - TRAILER_PIVOT_Z - slot.z
+	var yaws := Hazards.TREE_YAWS
 	drops.append({"age": 0.0, "from_z": from_z, "to_z": from_z + run.speed * 0.18 / 3.6,
 		"from_height": slot.y - 0.33, "from_lane": lane + slot.x / Road.LANE_WIDTH,
 		"to_lane": float(run.lanes[_rng.randi_range(0, run.lanes.size() - 1)]),
-		"yaw": Hazards.orientation("tree_trunk", _rng.randi()) * (1.0 if _rng.randi() % 2 == 0 else -1.0)})
+		"yaw": yaws[_rng.randi() % yaws.size()] * (1.0 if _rng.randi() % 2 == 0 else -1.0)})
 
 
 static func log_pose(drop: Dictionary) -> Vector4:

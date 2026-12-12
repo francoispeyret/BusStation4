@@ -57,7 +57,7 @@ static func model(kind: String, object: Dictionary) -> Mesh:
 		Hazards.COW_PAT: _cow_pat(shape)
 	var mesh := shape.mesh()
 	if kind == "boulder":
-		size.y = minf(size.y, 1.72 * mesh.get_aabb().size.y)
+		size.y = minf(size.y, 1.55 * mesh.get_aabb().size.y)
 	_models[key] = PaintedMesh.fit_to_size(mesh, size)
 	return _models[key]
 

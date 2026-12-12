@@ -22,14 +22,14 @@ const ASSET_HALF_WIDTH := RoadHazards.ASSET_HALF_WIDTH
 const SIZES := {
 	"car": Vector3(CAR_HALF_WIDTH, 1.50, CAR_HALF_LENGTH),
 	"bus": Vector3(BUS_HALF_WIDTH, 3.05, BUS_HALF_LENGTH),
-	"motorcycle": Vector3(ASSET_HALF_WIDTH, 2.30, 1.82),
-	"chopper": Vector3(ASSET_HALF_WIDTH, 2.23, 2.11),
+	"motorcycle": Vector3(0.52, 1.68, 1.14),
+	"chopper": Vector3(0.48, 1.62, 1.37),
 	"tractor": Vector3(ASSET_HALF_WIDTH, 3.35, 2.45),
-	"convertible": Vector3(ASSET_HALF_WIDTH, 1.61, 2.58),
-	"delivery_van": Vector3(ASSET_HALF_WIDTH, 3.13, 2.85),
-	"work_van": Vector3(ASSET_HALF_WIDTH, 3.23, 2.83),
+	"convertible": Vector3(0.96, 1.24, 2.00),
+	"delivery_van": Vector3(1.08, 2.53, 2.46),
+	"work_van": Vector3(1.08, 2.60, 2.46),
 	"jackie_car": Vector3(ASSET_HALF_WIDTH, 2.18, 2.91),
-	"garbage_truck": Vector3(ASSET_HALF_WIDTH, 3.45, 3.59),
+	"garbage_truck": Vector3(1.23, 2.92, 3.08),
 }
 const SPEEDS := {
 	"car": Vector2(8.0, 14.0), "bus": Vector2(4.2, 7.0),
