@@ -218,9 +218,9 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 	var z := start + local_z
 	if local_z < 0.0 or local_z > CHUNK or Terrain.biome_at(z, run) != _theme:
 		return false
-	var wildlife := Wildlife.get_model(key) if not motion.is_empty() else null
-	var source := wildlife.body if wildlife else _mesh(key)
-	var bounds := wildlife.bounds if wildlife else source.get_aabb()
+	var living := not motion.is_empty() and Wildlife.SCENES.has(key)
+	var source := null if living else _mesh(key)
+	var bounds := Wildlife.bounds(key) if living else source.get_aabb()
 	var model_scale := Vector3.ONE * size
 	if key == "windmill":
 		# Réserver tout le disque parcouru par les ailes, même lorsqu'elles sont en diagonale.
@@ -232,7 +232,7 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 	var heading := yaw + atan(Road.road_slope(z)) if not motion.is_empty() else yaw
 	var basis := Basis(Vector3.UP, -heading).scaled(model_scale)
 	var excursion: Vector3 = Actor.EXCURSIONS.get(motion, Vector3.ZERO)
-	var flex := float(source.get_meta(&"wind_reach", 0.0)) * 1.04
+	var flex := 0.0 if living else float(source.get_meta(&"wind_reach", 0.0)) * 1.04
 	if key.begins_with("seaCliff") or key == "beach_stones":
 		var center := Vector3(Grid.center_at(z) + offset, 0.0, -local_z)
 		lift = _beach_rock_lift(key, source, Transform3D(basis, center))
@@ -253,8 +253,6 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 		return true
 	var actor := Actor.new()
 	actor.name = "%s_%d" % [key, _animated.size()]
-	actor.mesh = source
-	actor.extra_cull_margin = 48
 	actor.body_scale = size
 	actor.base = site.pose.origin
 	actor.motion = motion
@@ -264,9 +262,7 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 	actor.elevation = site.elevation
 	actor.yaw = heading
 	actor.on_water = support == Placement.Support.WATER
-	if support == Placement.Support.AIR:
-		actor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	actor.rig(wildlife)
+	actor.setup(key, source)
 	actor.animate(run.time, _grid)
 	add_child(actor)
 	_animated.append(actor)
@@ -420,7 +416,7 @@ func _village_streets(side: int, plan: Village) -> void:
 		if not plan.in_path(side, z, 3.25) and (not square or z < Village.SQUARE_FROM):
 			var key := "villagePlanter" if posmod(floori(z) + side, 3) == 0 else "villageWall"
 			_add(key, z, side * (ROAD + 2.85), 1.0, PI * 0.5 if key == "villagePlanter" else 0.0)
-	var walking_z := 51.0 if side > 0 else 17.4
+	var walking_z := 54.0 if side > 0 else 14.8
 	_add("walker%d" % _rng.variant(), walking_z, side * (ROAD + 1.5), 1.0, 0.0, Placement.Support.GROUND, "stroll")
 
 func _village_houses(side: int, span: Vector2, row: int, quarter: int) -> void:
@@ -534,8 +530,8 @@ func _forest() -> void:
 func _mesa() -> void:
 	var side := 1 if index % 2 else -1
 	var lizard_z := 23.8 + _rng.next() * 9.0
-	if not _add("rock_lizard", lizard_z, side * (ROAD + 2.0), 1.22, 0.49 * side, Placement.Support.GROUND, "crawl"):
-		_add("rock_lizard", lizard_z + 9.7, -side * (ROAD + 2.0), 1.22, -0.49 * side, Placement.Support.GROUND, "crawl")
+	if not _add("rock_lizard", lizard_z, side * (ROAD + 2.65), 1.22, 0.49 * side, Placement.Support.GROUND, "crawl"):
+		_add("rock_lizard", lizard_z + 9.7, -side * (ROAD + 2.65), 1.22, -0.49 * side, Placement.Support.GROUND, "crawl")
 	_add("condor", 43.5, -side * 22.0, 1.07, 0, Placement.Support.AIR, "soar", 7.6)
 	for s: int in [-1, 1]:
 		var z := CHUNK * (0.28 + _rng.next() * 0.38)
@@ -588,7 +584,7 @@ func _beach() -> void:
 	if posmod(index, 3) == 2:
 		_add("lifeguard_station", 38.0, 12.63, 1.0, -PI * 0.43, Placement.Support.FOUNDATION)
 	_add("shore_crab", 21.5 + 6.1 * _rng.next(), 15.9, 1.15, 0.18, Placement.Support.GROUND, "scuttle")
-	_add("seaTurtle0", 54.0, 16.7, 1.08, 1.18, Placement.Support.GROUND, "crawl")
+	_add("seaTurtle0", 54.0, 14.35, 1.08, 1.18, Placement.Support.GROUND, "crawl")
 	for i in 3:
 		_add("gull", 13.0 + i * 13.2, 19.4 + i * 2.7, 0.88 + i * 0.07, 0.0, Placement.Support.AIR, "glide", 5.0 + i * 1.2)
 	_add("beach_parasol", 20.0 if index % 2 else 47.8, 12.72, 0.97, 0.22, Placement.Support.FOUNDATION)
@@ -741,7 +737,7 @@ func _city_furniture(side: int, from: float, to: float, crossing: bool, plaza: b
 		for z in [45.4, 66.0]:
 			_city_prop("cityBollard", z, side * (curb + 4.65))
 		_add("pigeon", 48.0, side * (ROAD + 11.0), 1.06, 0.0, Placement.Support.GROUND, "walk")
-	for z in [14.0, 58.0]:
+	for z in [17.6, 52.75]:
 		_add("walker%d" % _rng.variant(), z, side * (ROAD + 1.28), 1.0, 0.0,
 			Placement.Support.GROUND, "walk")
 	var wide := City.widening(run)
@@ -797,7 +793,7 @@ func _snow() -> void:
 	for i in 2:
 		_add("snow_hare", 19.7 + i * 8.5, -side * (ROAD + 3.2 + i * 1.3), 1.23 - 0.14 * i, 0.0, Placement.Support.GROUND, "hop")
 	if index % 2 == 0:
-		_add("skier%d" % _rng.variant(), 44.3, -side * (ROAD + 6.38), 1.0, 0.0, Placement.Support.GROUND, "ski")
+		_add("skier%d" % posmod(index + _rng.variant(), 3), 44.3, -side * (ROAD + 6.38), 1.0, 0.0, Placement.Support.GROUND, "ski")
 	for s: int in [-1, 1]:
 		for i in 4:
 			var z := 13.0 + i * 15.7 + 2.6 * cos(1.69 * (index + i) + s)

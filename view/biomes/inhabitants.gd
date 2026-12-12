@@ -1,8 +1,9 @@
-extends MeshInstance3D
+extends Node3D
 ## Les trajectoires et les articulations suivent le même temps que la course.
 
 const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const Wildlife := preload("res://view/biomes/wildlife_models.gd")
+const Pose := preload("res://view/biomes/wildlife_pose.gd")
 
 const EXCURSIONS := {
 	"graze": Vector3(0.13, 0.12, 0.23),
@@ -18,10 +19,10 @@ const EXCURSIONS := {
 	"sail": Vector3(1.60, 0.18, 4.2),
 	"swim": Vector3(1.6, 0.68, 3.5),
 	"bob": Vector3(0.14, 0.19, 0.20),
-	"ski": Vector3(0.0, 0.07, 3.8),
+	"ski": Vector3(0.74, 0.07, 3.8),
 	"hop": Vector3(0.22, 0.29, 1.50),
 }
-const TURNING := ["stroll", "walk", "prowl", "desert_walk", "soar", "glide", "dart", "ski", "hop"]
+const TURNING := ["stroll", "walk", "prowl", "desert_walk", "soar", "glide", "dart", "ski", "hop", "crawl", "swim"]
 
 var motion: String
 var phase: float
@@ -32,22 +33,34 @@ var yaw: float
 var elevation: float
 var body_scale := 1.0
 var on_water: bool
-var _model: Wildlife.Model
-var _pieces: Array[MeshInstance3D] = []
 
-func rig(model: Wildlife.Model) -> void:
-	_model = model
-	if _model == null:
-		return
-	for part in model.parts:
-		var node := MeshInstance3D.new()
-		node.mesh = part.mesh
-		node.position = part.origin
-		node.extra_cull_margin = 48.0
-		add_child(node)
-		_pieces.append(node)
+var body: MeshInstance3D
+var puppet: Pose
+var _last_time := -INF
+
+func setup(key: String, prop: Mesh) -> void:
+	if prop:
+		body = MeshInstance3D.new()
+		body.mesh = prop
+		add_child(body)
+	else:
+		var model := Wildlife.instantiate(key)
+		add_child(model)
+		var rig: Skeleton3D = model.get_node("Rig/Skeleton3D")
+		body = rig.get_node("Body")
+		puppet = Pose.new(rig, key)
+	body.extra_cull_margin = 48.0
+	if elevation > 0.25:
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _enter_tree() -> void:
+	# La peau vient d'être associée au squelette. Réappliquer la pose préchargée.
+	_last_time = -INF
 
 func animate(t: float, grid: TerrainGrid) -> void:
+	if t == _last_time:
+		return
+	_last_time = t
 	var p := phase
 	var x := 0.0
 	var y := 0.0
@@ -56,41 +69,62 @@ func animate(t: float, grid: TerrainGrid) -> void:
 	var roll := 0.0
 	var heading := yaw
 	var stride := 0.0
+	var distance := 0.0
+	var reach: Vector3 = EXCURSIONS[motion]
 	match motion:
 		"graze":
-			x = 0.13 * sin(0.41 * t + p)
-			z = 0.23 * sin(0.37 * t + p)
+			var forage := sin(0.37 * t + p)
+			x = reach.x * forage * sin(yaw)
+			z = reach.z * forage * cos(yaw)
 			heading += 0.15 * sin(0.48 * t + p)
-			stride = 0.18
-		"stroll", "walk", "prowl", "desert_walk", "ski", "hop":
-			var travel := t * (0.73 if motion == "hop" else 0.38) + p
-			var forward := cos(travel)
-			var reach: Vector3 = EXCURSIONS[motion]
-			z = reach.z * sin(travel)
-			x = reach.x * cos(travel * 1.35)
-			heading += PI * 0.5 * (1.0 - tanh(5.5 * forward))
-			stride = 0.36 + 0.64 * absf(forward)
+			stride = 0.25 * absf(cos(0.37 * t + p))
+			distance = reach.z * forage
+		"stroll", "walk", "prowl", "desert_walk", "ski", "hop", "crawl":
+			var speed := 0.38
 			if motion == "hop":
-				var push := maxf(0.0, sin(t * 4.5 + p)) * stride
-				y = 0.29 * push * push
-				pitch = 0.13 * push
-			elif _model == null:
-				y = 0.035 * absf(sin(t * 4.6 + p)) * stride
-		"crawl":
-			x = 0.55 * sin(t * 0.23 + p)
-			z = 0.84 * sin(t * 0.31 + p)
-			roll = 0.025 * sin(t * 3.0 + p)
-			stride = 0.62
+				speed = 0.73
+			elif motion == "ski":
+				speed = 0.74
+			var travel := t * speed + p
+			var radius := reach.z
+			var lateral := 0.0
+			if motion == "hop":
+				# Un bond dure une demi-période. L'abscisse se fige pendant l'appui.
+				var jump := fposmod(t * 7.3 + p, TAU)
+				var air := minf(PI, jump)
+				travel += (2.0 * air - sin(2.0 * air) - jump) * speed / 7.3
+				y = reach.y * 4.0 * air * (PI - air) / (PI * PI)
+			elif motion == "crawl":
+				lateral = reach.x * sin(yaw)
+				reach.z *= cos(yaw)
+				radius = Vector2(lateral, reach.z).length()
+				heading = atan2(lateral, reach.z)
+			var forward := cos(travel)
+			z = reach.z * sin(travel)
+			x = reach.x * cos(travel)
+			heading += PI * 0.5 * (1.0 - tanh(5.5 * forward))
+			stride = smoothstep(0.0, 0.53, absf(forward))
+			# Distance cumulée, continue aux demi-tours de la trajectoire sinusoïdale.
+			var turns := floorf((travel + PI * 0.5) / PI)
+			distance = radius * (2.0 * turns + sin(travel) * signf(forward))
+			if motion == "hop":
+				y *= stride
+			elif motion == "ski":
+				x = reach.x * sin(travel * 3.0)
+				heading += 0.35 * cos(travel * 3.0) * forward
+			elif motion == "crawl":
+				x = lateral * sin(travel)
+				heading += 0.15 * sin(2.0 * travel)
 		"scuttle":
 			var sweep := t * 0.96 + p
-			x = 0.82 * sin(sweep)
-			z = 0.56 * sin(sweep * 0.63)
+			x = reach.x * sin(sweep)
+			z = reach.z * sin(sweep * 0.63)
 			heading += 0.29 * sin(sweep)
-			stride = absf(cos(sweep))
+			stride = smoothstep(0.0, 0.55, absf(cos(sweep)))
+			distance = x
 		"soar", "glide", "dart":
 			var speed := 0.89 if motion == "dart" else 0.39
 			var track := t * speed + p
-			var reach: Vector3 = EXCURSIONS[motion]
 			x = reach.x * cos(track)
 			z = reach.z * sin(track)
 			y = reach.y * sin(t * 0.81 + p)
@@ -104,8 +138,10 @@ func animate(t: float, grid: TerrainGrid) -> void:
 			roll = 0.055 * sin(t * 0.81 + p)
 			pitch = 0.025 * sin(t * 1.13 + p)
 		"swim":
-			x = 1.6 * sin(t * 0.26 + p)
-			z = 3.5 * sin(t * 0.23 + p)
+			var track := t * 0.28 + p
+			x = reach.x * cos(track)
+			z = reach.z * sin(track)
+			heading = atan2(-reach.x * sin(track), reach.z * cos(track))
 			y = -0.07 + 0.57 * sin(t * 0.78 + p)
 			pitch = 0.17 * sin(t * 0.78 + p + 0.9)
 			roll = 0.08 * cos(t * 0.78 + p)
@@ -121,7 +157,7 @@ func animate(t: float, grid: TerrainGrid) -> void:
 	position = Vector3(world_x, ground_y + elevation + y, base.z - z)
 	var attitude := Vector3(-pitch, -heading, roll)
 	var posed := Basis.from_euler(attitude)
-	if not on_water and elevation < 0.25 and (_model or motion == "ski"):
+	if not on_water and elevation < 0.25 and puppet:
 		var step := 0.27
 		var dx := (grid.height(world_x + step, absolute_z) - ground_y) / step
 		var dz := (grid.height(world_x, absolute_z + step) - ground_y) / step
@@ -129,42 +165,5 @@ func animate(t: float, grid: TerrainGrid) -> void:
 		var right := up.cross(posed.z).normalized()
 		posed = Basis(right, up, right.cross(up))
 	basis = posed.scaled(Vector3.ONE * body_scale)
-	if _model:
-		_articulate(t, stride, y, grid)
-
-func _articulate(t: float, stride: float, rise: float, grid: TerrainGrid) -> void:
-	var step := (4.1 if motion == "desert_walk" else 7.6) * t + phase
-	var vertical := basis.inverse() * Vector3.UP
-	for i in _pieces.size():
-		var part := _model.parts[i]
-		var node := _pieces[i]
-		match part.joint:
-			Wildlife.Joint.LEG:
-				var swing := part.sign_ * sin(step) * stride
-				var knee := maxf(0.0, part.sign_ * cos(step)) * stride
-				node.basis = Basis(Vector3.RIGHT, swing * (0.21 if motion == "scuttle" else 0.36))
-				var clearance := rise + 0.13 * knee * part.origin.y * basis.y.length() - 0.013
-				_plant_leg(node, part.foot, clearance, vertical, grid)
-			Wildlife.Joint.HEAD:
-				var nod := -0.96 * maxf(0.0, sin(t * 0.74 + phase)) if motion == "graze" else 0.10 * sin(step)
-				node.rotation = Vector3(nod, 0.14 * sin(t * 0.68 + phase), 0.0)
-			Wildlife.Joint.TAIL:
-				node.rotation.y = 0.24 * sin(t * 2.65 + phase)
-			Wildlife.Joint.WING:
-				if motion == "walk":
-					node.rotation = Vector3(0.0, -1.32 * part.sign_, 0.18 * part.sign_)
-				else:
-					var burst := 0.26 + 0.69 * smoothstep(0.10, 0.67, sin(t * 0.96 + phase))
-					var beat := 14.0 if motion == "dart" else (6.2 if motion == "soar" else 9.1)
-					node.rotation.z = part.sign_ * (0.12 + 0.64 * burst * sin(t * beat + phase))
-			Wildlife.Joint.CLAW:
-				node.rotation.x = 0.18 + 0.26 * sin(step * 0.51 + part.sign_)
-
-func _plant_leg(leg: MeshInstance3D, sole: Vector3, clearance: float, vertical: Vector3, grid: TerrainGrid) -> void:
-	# Ajuster sous la hanche sans déplacer l'articulation ni faire glisser la patte.
-	var pose := transform * leg.transform
-	var tip := pose * sole
-	var floor_y := grid.height(tip.x, grid.start - tip.z)
-	var length_ := -pose.basis.y.y * sole.y
-	var correction := clampf(floor_y + clearance - tip.y, -0.60 * length_, 0.70 * length_)
-	leg.basis.y += vertical * (correction / sole.y)
+	if puppet:
+		puppet.sample(t, phase, motion, stride, distance / body_scale, y, transform, grid)

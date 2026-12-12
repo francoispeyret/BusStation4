@@ -4,6 +4,7 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 #include "res://view/biomes/course_projection.gdshaderinc"
 
 global uniform float fixture_light;
+uniform float daylight_fill = 0.48;
 
 void vertex() {
 	VERTEX.y -= course_drop(VERTEX, MAIN_CAM_INV_VIEW_MATRIX);
@@ -17,6 +18,6 @@ void fragment() {
 	ALBEDO = COLOR.rgb;
 	ROUGHNESS = 1.0;
 	// Éclaircir les silhouettes sous l'abri, laisser le lampadaire prendre le relais la nuit.
-	EMISSION = COLOR.rgb * mix(0.48, 0.15, fixture_light);
+	EMISSION = COLOR.rgb * mix(daylight_fill, 0.15, fixture_light);
 	FOG = course_fog(VERTEX);
 }

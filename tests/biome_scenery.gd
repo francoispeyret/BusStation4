@@ -27,6 +27,7 @@ const CANTILEVERS := ["citySignal", "cityStreetLamp"]
 
 var _errors := 0
 var _sections := 0
+var _models := {}
 
 func _check(condition: bool, message: String) -> void:
 	if not condition:
@@ -58,6 +59,8 @@ func _initialize() -> void:
 			for index in range(seam - 1, seam + 2):
 				_audit_section(run, index, {}, index == seam)
 		_check_reservations(run)
+	for key: String in Wildlife.SCENES:
+		_check(_models.has(key), "Habitant absent du parcours : " + key)
 	if _errors == 0:
 		print("%d sections : décors des neuf biomes, voies dégagées, appuis, rives, mouvement et raccords." % _sections)
 	else:
@@ -117,19 +120,20 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 			seen[key] = true
 			child.animate(12.5, grid)
 			_check_paws(child, grid, hint)
-			if child.get_child_count() > 0:
+			if child.puppet:
+				if not _models.has(key):
+					_check_reduced_motion(population, child, grid, key)
+					_models[key] = true
 				var first_pose: Transform3D = child.transform
-				var first: Transform3D = child.get_child(0).transform
+				var first := _bones(child.puppet.rig)
 				child.animate(13.71, grid)
 				_check_paws(child, grid, hint)
-				_check(first != child.get_child(0).transform, "%s : articulation immobile de %s" % [hint, key])
+				_check(first != _bones(child.puppet.rig), "%s : articulation immobile de %s" % [hint, key])
 				child.animate(12.5, grid)
-				_check(first_pose == child.transform and first == child.get_child(0).transform,
+				_check(first_pose == child.transform and first == _bones(child.puppet.rig),
 					"%s : la pose de %s dépend de l'image précédente" % [hint, key])
 				seen.articulation = true
-			var extent: AABB = child.transform * child.mesh.get_aabb()
-			for part: MeshInstance3D in child.get_children():
-				extent = extent.merge(child.transform * part.transform * part.mesh.get_aabb())
+			var extent := _posed_bounds(child)
 			_check_scene_extent(grid, key, extent, hint)
 			bounds.append(extent)
 			keys.append(key)
@@ -207,15 +211,61 @@ func _check_rock_base(grid: Grid, mesh: Mesh, pose: Transform3D, hint: String) -
 					_check(false, "%s : le bord d'un rocher flotte" % hint)
 					return
 
+func _check_reduced_motion(population, actor: Actor, grid: Grid, key: String) -> void:
+	var road_z: float = grid.run.road_z
+	grid.run.road_z = grid.start + Section.CHUNK * 0.5
+	population.animate(12.5, true)
+	var still := actor.transform
+	var pose := _bones(actor.puppet.rig)
+	population.animate(13.71, true)
+	_check(still == actor.transform and pose == _bones(actor.puppet.rig), key + " bouge en animations réduites")
+	population.animate(12.5, false)
+	_check(pose != _bones(actor.puppet.rig), key + " ne reprend pas son mouvement")
+	grid.run.road_z = road_z
+
+# Les bornes du maillage au repos ignorent par exemple le bout des ailes et les bois.
+# Composer les poses locales car les sections de ce test sont hors de l'arbre.
+func _posed_bounds(actor: Actor) -> AABB:
+	if not actor.puppet:
+		return actor.transform * actor.body.mesh.get_aabb()
+	var rig := actor.puppet.rig
+	var skin := actor.body.skin
+	var bones := _bones(rig)
+	for i in bones.size():
+		var parent := rig.get_bone_parent(i)
+		bones[i] = (actor.transform if parent < 0 else bones[parent]) * bones[i]
+	var transforms: Array[Transform3D] = []
+	for i in skin.get_bind_count():
+		var bone := rig.find_bone(skin.get_bind_name(i))
+		transforms.append(bones[bone] * skin.get_bind_pose(i))
+	var arrays := actor.body.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var bounds := AABB()
+	for i in vertices.size():
+		var point := Vector3.ZERO
+		for j in range(4 * i, 4 * i + 4):
+			if weights[j] > 0.0:
+				point += (transforms[joints[j]] * vertices[i]) * weights[j]
+		bounds = AABB(point, Vector3.ZERO) if i == 0 else bounds.expand(point)
+	return bounds
+
+func _bones(rig: Skeleton3D) -> Array[Transform3D]:
+	var bones: Array[Transform3D] = []
+	for i in rig.get_bone_count():
+		bones.append(rig.get_bone_pose(i))
+	return bones
+
 func _check_paws(actor: Actor, grid: Grid, hint: String) -> void:
-	if not actor._model or actor.on_water or actor.elevation > 0.25:
+	if not actor.puppet or actor.on_water or actor.elevation > 0.25:
 		return
 	var lowest := INF
-	for i in actor._model.parts.size():
-		var part := actor._model.parts[i]
-		if part.joint != Wildlife.Joint.LEG:
-			continue
-		var sole := actor.transform * actor._pieces[i].transform * part.foot
+	for leg in actor.puppet.feet.legs:
+		# Hors de l'arbre, Godot ne met pas encore à jour le cache des poses globales.
+		var rig := actor.puppet.rig
+		var chain := rig.get_bone_pose(0) * rig.get_bone_pose(leg.hip) * rig.get_bone_pose(leg.knee)
+		var sole := actor.transform * chain * rig.get_bone_pose(leg.ankle) * leg.sole
 		var gap := sole.y - grid.height(sole.x, grid.start - sole.z)
 		lowest = minf(lowest, gap)
 		_check(gap > -0.065, "%s : une patte de %s traverse le terrain" % [hint, actor.name])
