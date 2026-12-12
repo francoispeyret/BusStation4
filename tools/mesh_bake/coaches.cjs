@@ -1,3 +1,4 @@
+const {coachBody, shapes, wheel: miniatureWheel} = require('./miniatures.cjs');
 const vintage = require('./vintage.cjs');
 const excursion = require('./excursion.cjs');
 const mistral = require('./mistral.cjs');
@@ -7,10 +8,9 @@ const fantasy = require('./fantasy.cjs');
 const neon = require('./neon.cjs');
 const dragster = require('./dragster.cjs');
 const service = require('./service.cjs');
-const {scrapKit, steelWheel} = require('./scrap_metal.cjs');
+const {steelExhaust, steelWheel} = require('./scrap_metal.cjs');
 
 function coachKit(body, BusMesh) {
-  const metal = scrapKit(body, BusMesh);
   const exhausts = [];
 
   function panel(side, plane, points, color) {
@@ -26,16 +26,28 @@ function coachKit(body, BusMesh) {
       [right - cut, top], [left + cut, top], [left, top - cut], [left, y + cut]];
   }
 
+  function disc(side, plane, u, y, rx, ry, color, count = 12) {
+    panel(side, plane, Array.from({length: count}, (_, i) => {
+      const a = 2*Math.PI*(i+.5)/count;
+      return [u + rx*Math.cos(a), y + ry*Math.sin(a)];
+    }), color);
+  }
+
   function pane(side, plane, u, bottom, width, height, glass) {
     const out = Math.sign(plane);
-    const cut = Math.min(0.075, width * 0.1, height * 0.1);
-    panel(side, plane, bevel(u, bottom, width, height, cut), '#2b4149');
-    panel(side, plane + out * 0.008,
-      bevel(u, bottom + 0.035, width - 0.07, height - 0.07, cut * 0.7), glass);
-    const top = bottom + height - 0.09;
-    const r = width * 0.5 - 0.065;
-    panel(side, plane + out * 0.014, [[u - r, top], [u + r, top], [u + r - 0.06, top - 0.055],
-      [u - r + 0.06, top - 0.055]], '#a1cbce');
+    const cut = Math.min(.17, width*.21, height*.24);
+    const draw = (depth, points, color) => panel(side, plane + out*depth, points, color);
+    draw(0, bevel(u,bottom,width,height,cut), '#1f2942');
+    draw(.007, bevel(u,bottom+.056,width-.094,height-.10,cut*.76), glass);
+    // Reflet du ciel à deux tons et éclat décalé dans le coin de la baie.
+    const left = u-width/2+.065, right = u+width/2-.065;
+    const top = bottom+height-.064, r = cut*.69;
+    draw(.011, [[left,top-r], [left+r,top], [right-r,top], [right,top-r],
+      [right,top-height*.31], [left,top-height*.46]], '#70bfd4');
+    if (width > .49) {
+      draw(.014, [[left+r*.45,top-r*.77], [left+r,top-.012],
+        [left+width*.46,top-.012], [left+width*.41,top-r*.77]], '#c6f4ee');
+    }
   }
 
   function endLetters(z, x, y, text, pixel, color) {
@@ -52,26 +64,41 @@ function coachKit(body, BusMesh) {
   }
 
   function signboard(sign, z, y, text, pixel) {
-    const width = (text.length * 4 - 1) * pixel + 0.14;
-    panel(false, z, bevel(0, y, width, 5 * pixel + 0.07, 0.03), '#293c45');
-    endLetters(z + sign * 0.008, 0, y + 0.035 + 5 * pixel, text, pixel, '#ffdf91');
+    const width = (text.length * 4 - 1) * pixel + .20;
+    const height = 5*pixel + .10;
+    panel(false, z, bevel(0, y, width, height, .072), '#ffda89');
+    panel(false, z+sign*.007, bevel(0, y+.021, width-.042, height-.042, .055), '#22263e');
+    endLetters(z+sign*.014, 0, y+.05+5*pixel, text, pixel, '#ffed96');
   }
 
   function lamps([x, y, z], front) {
-    const width = front ? 0.27 : 0.18;
-    const height = front ? 0.14 : 0.17;
+    const r = front ? .204 : .157, out = Math.sign(z);
     for (const side of [-1, 1]) {
-      panel(false, z - Math.sign(z) * 0.008,
-        bevel(side * x, y - height / 2 - 0.025, width + 0.05, height + 0.05, 0.04), '#3a4348');
+      // Un cerclage sculpté entoure le verre émissif. Son embase rentre
+      // dans l'arrondi du nez pour rester solidaire de la carrosserie.
+      const ring = (d, radius) => Array.from({length: 12}, (_, i) => {
+        const a = (i+.5)*Math.PI/6;
+        return [side*x+radius*Math.cos(a), y+radius*Math.sin(a), z+out*d];
+      });
+      let last = ring(-.15, r*.82);
+      for (const [d, size, color] of [[.009,1,'#333047'], [.048,.83,'#fff2cb'],
+        [.050,.74,'#fff2cb'], [.058,.64,front ? '#ffa344' : '#992541']]) {
+        const loop = ring(d, r*size);
+        for (let i = 0; i < loop.length; i++) {
+          const j = (i+1) % loop.length;
+          body.quad(last[i],last[j],loop[j],loop[i],color);
+        }
+        last = loop;
+      }
       const start = body.data.length;
-      panel(false, z, bevel(side * x, y - height / 2, width, height, 0.035), front ? '#fff2be' : '#fb7055');
-      // Le convertisseur reconnaît les deux matériaux émissifs dans le canal rouge.
-      for (let i = start + 3; i < body.data.length; i += 6) body.data[i] += front ? 2 : 4;
+      disc(false,z+out*.058,side*x,y,r*.64,r*.64,front ? '#ffe176' : '#ff474b');
+      disc(false,z+out*.064,side*x-r*.20,y+r*.24,r*.23,r*.16,front ? '#fffdea' : '#ffbc87',8);
+      for (let i = start+3; i < body.data.length; i += 6) body.data[i] += front ? 2 : 4;
     }
   }
 
   function exhaust(start, end, radius, metalColor, lipColor) {
-    metal.exhaust(start, end, radius, metalColor, lipColor);
+    steelExhaust(body, start, end, radius, metalColor, lipColor);
     const direction = end.map((value, i) => value - start[i]);
     const length = Math.hypot(...direction);
     exhausts.push({outlet: end, direction: direction.map(value => value / length)});
@@ -83,24 +110,29 @@ function coachKit(body, BusMesh) {
     for (let i = start + 3; i < body.data.length; i += 6) body.data[i] += 8;
   }
 
-  return {pane, signboard, endLetters, sideLetters, lamps, glow, ...metal, exhaust, exhausts,
+  return {...shapes(body), disc, pane, signboard, endLetters, sideLetters, lamps, glow, exhaust, exhausts,
     sidePanel: (plane, points, color) => panel(true, plane, points, color),
     endPanel: (plane, points, color) => panel(false, plane, points, color),
     beam: (a, b, radius, tip, color) => BusMesh.beam(body, a, b, radius, tip, color)};
 }
 
 function addCoaches(BusMesh, models, fleet) {
-  // Les roues articulées de l'Alpin ont déjà un maillage orienté pour chaque côté.
+  const accents = {
+    belvedere: '#11bba7', lilas: '#d95685', bivouac: '#ff9046', solaire: '#13bdae',
+    mistral: '#ff5356', dragon: '#0db191', licorne: '#ff78ae', neon: '#e64bc4',
+    militaire: '#829353', crs: '#4666ce', pompier: '#ff5c3e'
+  };
+  // L’Alpin fournit la hauteur d’axe et le rayon des roues standard.
   const sideWheels = fleet.find(model => model.id === 'alpin').wheels.filter(wheel => !wheel.front);
   for (const {build, buildTrailer, buildWheel, axles, wheelStyle, wheelRadius, wheelTrack, ...spec}
     of [...vintage, ...excursion, mistral, bloc, mue, ...fantasy, neon, dragster, ...service]) {
-    const body = new BusMesh.Mesh();
+    const body = coachBody(BusMesh);
     const kit = coachKit(body, BusMesh);
     build(body, kit);
     kit.lamps(spec.headlamp, true);
     let exhausts = kit.exhausts;
     if (buildTrailer) {
-      const trailer = new BusMesh.Mesh();
+      const trailer = coachBody(BusMesh);
       const rearKit = coachKit(trailer, BusMesh);
       buildTrailer(trailer, rearKit);
       rearKit.lamps(spec.taillamp, false);
@@ -114,9 +146,12 @@ function addCoaches(BusMesh, models, fleet) {
     models[spec.id] = body;
     const wheels = sideWheels.flatMap(source => {
       const side = Math.sign(source.x);
-      let wheel = {...source, x: side * (spec.width / 2 - 0.016)};
+      const key = spec.id + '-wheel-' + (side < 0 ? 'left' : 'right');
+      let wheel = {...source, key, x: side * (spec.width / 2 - 0.016)};
+      if (!wheelStyle && !buildWheel) {
+        models[wheel.key] = miniatureWheel(BusMesh, side, wheel.radius, accents[spec.id]);
+      }
       if (wheelStyle) {
-        const key = spec.id + '-wheel-' + (side < 0 ? 'left' : 'right');
         models[key] = steelWheel(BusMesh, side, wheelRadius, wheelStyle === 'spoked');
         wheel = {key, x: side * wheelTrack, y: wheelRadius, radius: wheelRadius};
       }
@@ -133,4 +168,4 @@ function addCoaches(BusMesh, models, fleet) {
   }
 }
 
-module.exports = {addCoaches};
+module.exports = {addCoaches, coachKit};

@@ -6,64 +6,92 @@ module.exports = {
   headlamp: [.81, 1.04, 3.17],
   taillamp: [.84, .95, -3.17],
   axles: [-1.94, 1.98],
-  build(body, {pane, sidePanel, endPanel, signboard, beam}) {
-    const coral = '#e17461', cream = '#ffebc5', chrome = '#d8ded3';
-    const glass = '#467d88', reflection = '#95c1bd';
-    body.shell([[.97,.34,2.92,.32], [1.13,.57,3.10,.31],
-      [1.16,.92,3.15,.30], [1.16,1.44,3.15,.30]], coral);
-    body.shell([[1.16,1.44,3.15,.30], [1.15,1.57,3.12,.30],
-      [1.15,2.44,2.85,.32], [1.02,2.60,2.70,.35], [.83,2.67,2.52,.36]], cream);
+  build(body, {pane, sidePanel, endPanel, signboard, beam, disc, pillow}) {
+    const coral = '#ff5d52', berry = '#ba3554', cream = '#fff2c9', chrome = '#cdf6f0';
+    const glass = '#317da0', sky = '#6bd3df', navy = '#204566';
+    body.shell([[.91, .34, 2.85, .36], [1.09, .51, 3.06, .34],
+      [1.14, .68, 3.13, .33]], berry);
+    body.shell([[1.14, .68, 3.13, .33], [1.16, .91, 3.15, .31],
+      [1.16, 1.37, 3.15, .31]], coral);
+    body.shell([[1.16, 1.37, 3.15, .31], [1.15, 1.48, 3.12, .30],
+      [1.15, 2.39, 2.85, .32], [1.08, 2.54, 2.74, .36],
+      [.90, 2.64, 2.57, .38]], cream);
 
-    // La verrière en saillie présente deux pans obliques et une bande de toit étroite.
-    body.shell([[.86,2.62,2.36,.16], [.55,2.92,2.10,.20]], cream);
+    // Toit panoramique bombé, vitré jusqu'aux épaules de la caisse.
+    body.shell([[.95, 2.59, 2.43, .22], [.74, 2.81, 2.22, .20],
+      [.51, 2.90, 2.04, .18]], cream);
     for (const side of [-1, 1]) {
-      const roofPoint = (z, t, lift = 0) => [side*(.86 - .31*t + lift), 2.62 + .30*t + lift, z];
+      const shoulder = (z, t, lift = 0) =>
+        [side * (.95 - .21 * t + lift), 2.59 + .22 * t + lift, z];
+      const top = (z, t) => [side * (.75 - .23 * t), 2.82 + .09 * t, z];
       for (let bay = 0; bay < 5; bay++) {
-        const z = -1.97 + bay*.80;
-        body.quad(roofPoint(z,.08,.004), roofPoint(z+.74,.08,.004),
-          roofPoint(z+.74,.92,.004), roofPoint(z,.92,.004), glass);
-        body.quad(roofPoint(z+.06,.68,.009), roofPoint(z+.64,.68,.009),
-          roofPoint(z+.69,.83,.009), roofPoint(z+.11,.83,.009), reflection);
-        const x0 = side*.035, x1 = side*.49;
-        body.quad([x0,2.924,z], [x1,2.924,z], [x1,2.924,z+.74], [x0,2.924,z+.74], glass);
+        const a = -1.96 + bay * .80, b = a + .72;
+        body.quad(shoulder(a, .12, .01), shoulder(b, .12, .01),
+          top(b, 0), top(a, 0), glass);
+        body.quad(shoulder(a + .07, .56, .016), shoulder(b - .15, .56, .016),
+          shoulder(b - .07, .86, .016), shoulder(a + .15, .86, .016), sky);
+        body.quad(top(a, 0), top(b, 0), top(b, 1), top(a, 1), '#50b4cd');
+        body.quad(top(a, 1), top(b, 1), [side * .045, 2.91, b],
+          [side * .045, 2.91, a], glass);
+        body.quad([side * .24, 2.92, a], [side * .32, 2.92, a],
+          [side * .49, 2.92, b], [side * .41, 2.92, b], sky);
       }
-      for (let bay = 0; bay < 6; bay++) {
-        pane(true, side*1.155, -2.19 + bay*.87, 1.60, .80, .78, glass);
-      }
-      // L'aileron s'élargit vers la poupe et se prolonge par un jonc chromé.
-      const fin = [[-3.14,1.12], [-3.11,2.30], [-2.94,2.18], [-2.37,1.54], [-1.34,1.21]];
-      const inner = side*1.07, outer = side*1.18;
+      for (let bay = 0; bay < 6; bay++)
+        pane(true, side * 1.159, -2.135 + bay * .854, 1.49, .789, .86, glass);
+
+      // L'aileron rétro prolonge le double ruban de chrome et porte un œil de chat.
+      const fin = [[-3.13, 1.02], [-3.15, 2.14], [-3.06, 2.33],
+        [-2.88, 2.28], [-2.35, 1.61], [-1.12, 1.13]];
+      const inner = side * 1.035, outer = side * 1.20;
       sidePanel(outer, fin, coral);
       sidePanel(inner, fin, coral);
       for (let edge = 0; edge < fin.length; edge++) {
-        const [z0,y0] = fin[edge], [z1,y1] = fin[(edge+1) % fin.length];
-        body.quad([inner,y0,z0], [outer,y0,z0], [outer,y1,z1], [inner,y1,z1],
-          edge === 0 ? coral : chrome);
+        const [a, u] = fin[edge], [b, v] = fin[(edge + 1) % fin.length];
+        body.quad([inner, u, a], [outer, u, a], [outer, v, b], [inner, v, b],
+          edge === 0 || edge === 5 ? berry : chrome);
       }
-      sidePanel(side*1.186, [[-3.03,2.11], [-2.38,1.46], [-2.42,1.42], [-3.03,1.84]], cream);
-      sidePanel(side*1.186, [[-2.38,1.46], [-1.49,1.24], [-2.42,1.42]], cream);
-      sidePanel(side*1.166, [[-1.50,1.23], [.78,1.19], [.82,1.10], [-1.50,1.19]], chrome);
-      sidePanel(side*1.166, [[.78,1.19], [2.78,1.39], [2.78,1.33], [.82,1.10]], chrome);
-      beam([side*1.12,1.91,2.53], [side*1.32,2.04,2.59], .027, .025, chrome);
-      body.box(side*1.32,1.97,2.59,.09,.17,.12,glass);
+      sidePanel(side * 1.21, [[-3.02, 2.08], [-2.34, 1.46], [-2.34, 1.26],
+        [-3.02, 1.77]], cream);
+      sidePanel(side * 1.21, [[-2.34, 1.46], [-1.39, 1.14], [-2.34, 1.26]], cream);
+      pillow(side * 1.12, 1.70, -3.135, .165, .42, .12, .05, '#ffb333');
+      const ribbon = [[-1.74, 1.16], [-.08, .95], [1.52, 1.13], [2.78, 1.32]];
+      for (let i = 1; i < ribbon.length; i++) {
+        const [a, u] = ribbon[i - 1], [b, v] = ribbon[i];
+        sidePanel(side * 1.168, [[a, u], [b, v], [b, v + .092], [a, u + .092]], chrome);
+        sidePanel(side * 1.168, [[a, u - .07], [b, v - .07], [b, v - .035], [a, u - .035]], berry);
+      }
+      disc(true, side * 1.177, -.10, 1.04, .22, .22, cream);
+      disc(true, side * 1.185, -.10, 1.04, .16, .16, '#15b2b5');
+      beam([side * 1.12, 1.91, 2.48], [side * 1.33, 2.04, 2.59], .033, .031, chrome);
+      pillow(side * 1.33, 1.95, 2.59, .168, .234, .15, .067, coral);
+      disc(false, 2.511, side * 1.33, 2.065, .065, .093, glass, 8);
     }
 
     for (const sign of [-1, 1]) {
-      // Les deux pare-brise suivent l'inclinaison des faces avant et arrière.
-      const endPoint = (x, y, offset = 0) => [x, y, sign*(3.12 - (y-1.57)*.27/.87 + offset)];
       for (const side of [-1, 1]) {
-        body.quad(endPoint(side*.035,1.62,.01), endPoint(side*.83,1.67,.01),
-          endPoint(side*.76,2.36,.01), endPoint(side*.035,2.40,.01), glass);
-        body.quad(endPoint(side*.10,2.17,.015), endPoint(side*.69,2.24,.015),
-          endPoint(side*.66,2.33,.015), endPoint(side*.28,2.29,.015), reflection);
-        endPanel(sign*3.155, [[0,1.21], [side*.73,1.35], [side*.73,1.29], [0,1.12]], chrome);
+        // Pare-brise en deux parties inclinées sous le pavillon crème.
+        const panel = (points, inset, color) => {
+          const v = points.map(([x, y]) =>
+            [side * x, y, sign * (3.12 - (y - 1.48) * .27 / .91 + inset)]);
+          for (let i = 1; i < v.length - 1; i++) body.tri(v[0], v[i], v[i + 1], color);
+        };
+        panel([[.027, 1.51], [.72, 1.51], [.835, 1.65], [.79, 2.24],
+          [.68, 2.36], [.027, 2.36]], .008, navy);
+        panel([[.065, 1.55], [.70, 1.55], [.79, 1.67], [.75, 2.22],
+          [.66, 2.32], [.065, 2.32]], .017, glass);
+        panel([[.065, 1.87], [.76, 2.06], [.75, 2.22], [.66, 2.32],
+          [.065, 2.32]], .024, sky);
+        panel([[.18, 2.05], [.3, 2.08], [.55, 2.26], [.44, 2.26]], .031, '#c6fbf3');
+        endPanel(sign * 3.16, [[0, 1.17], [side * .77, 1.34],
+          [side * .77, 1.27], [0, 1.07]], chrome);
       }
-      body.box(0,.51,sign*3.10,1.95,.13,.19,chrome);
-      body.box(0,.55,sign*3.196,1.14,.035,.013,'#839390');
+      disc(false, sign * 3.167, 0, 1.24, .12, .12, cream);
+      disc(false, sign * 3.174, 0, 1.24, .077, .077, '#15b2b5');
+      pillow(0, .49, sign * 3.065, 2.04, .205, .27, .083, chrome);
+      body.box(0, .56, sign * 3.20, 1.14, .045, .013, '#5294a1');
     }
-    for (let slat = 0; slat < 4; slat++) {
-      body.box(0,.75+slat*.078,-3.149, .81+slat*.10,.029,.018,'#994c45');
-    }
-    signboard(1,3.158,.77,'MISTRAL',.035);
+    for (let i = 0; i < 3; i++)
+      pillow(0, .755 + i * .10, -3.142, .81 + i * .11, .061, .07, .026, berry);
+    signboard(1, 3.165, .756, 'MISTRAL', .034);
   }
 };

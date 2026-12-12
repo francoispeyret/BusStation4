@@ -1,22 +1,17 @@
 // Autocar articulé de récupération. Les deux caisses sont dessinées attelées, l'avant vers +Z.
-const petrol = '#284d4c';
-const patina = '#3b605a';
-const iron = '#394041';
-const rust = '#87492f';
+const petrol = '#126673';
+const patina = '#36c8ae';
+const iron = '#263653';
+const rust = '#ed7953';
+const brass = '#ffc66c', enamel = '#fff0c1';
 const jointZ = -.62;
 const axles = [-2.25, .26, 2.13];
 const front = {rear: -.37, nose: 3.10, axles: axles.slice(1)};
 const trailer = {rear: -3.07, nose: -.87, axles: axles.slice(0, 1)};
 
-function shellAt(body, center, levels, color) {
-  const start = body.data.length;
-  body.shell(levels, color);
-  for (let i = start + 2; i < body.data.length; i += 6) body.data[i] += center;
-}
-
 // La jupe est réellement découpée autour des roues ajourées.
 function skirt(body, side, section) {
-  const contour = [[section.rear + .10, .39]];
+  const contour = [[section.rear + .075, .39]];
   for (const z of section.axles) {
     contour.push([z - .54, .39]);
     for (let i = 0; i <= 8; i++) {
@@ -25,161 +20,77 @@ function skirt(body, side, section) {
     }
     contour.push([z + .54, .39]);
   }
-  contour.push([section.nose - .10, .39]);
+  contour.push([section.nose - .075, .39]);
   for (let i = 1; i < contour.length; i++) {
     const [z0, y0] = contour[i - 1], [z1, y1] = contour[i];
     const point = (z, y, x = 1.14) => [side*x, y, z];
-    if (z1 > z0) {
+    if (z1-z0>.0001) {
       body.quad(point(z0, y0), point(z1, y1), point(z1, 1.15), point(z0, 1.15), petrol);
+      body.quad(point(z0, y0, 1.145), point(z1, y1, 1.145),
+        point(z1, y1 + .046, 1.145), point(z0, y0 + .046, 1.145), brass);
     }
     body.quad(point(z0, y0), point(z1, y1), point(z1, y1, .96), point(z0, y0, .96), iron);
-    body.quad(point(z0, y0, 1.145), point(z1, y1, 1.145),
-      point(z1, y1 + .046, 1.145), point(z0, y0 + .046, 1.145), '#8c7459');
   }
 }
 
-// Un éclat d'apprêt ocre, sa tôle à nu et deux écaillures satellites forment une seule zone d'usure.
-function corrosion(body, at) {
-  const chip = (points, color, lift) => {
-    const vertices = points.map(([u,v]) => at(u,v,lift));
-    for (let i=1; i<vertices.length-1; i++) body.tri(vertices[0],vertices[i],vertices[i+1],color);
-  };
-  chip([[-.55,.14],[-.26,.46],[.03,.34],[.46,.48],[.30,.09],[.02,-.10],[-.24,-.05],[-.41,-.30]],rust,.004);
-  chip([[-.36,.15],[-.21,.30],[.03,.21],[.22,.28],[.06,.075],[-.15,.04]],'#99836b',.007);
-  chip([[.28,-.29],[.44,-.03],[.64,-.13],[.51,-.32]],'#80543c',.005);
-  chip([[-.64,-.39],[-.56,-.22],[-.41,-.27],[-.52,-.42]],'#92735a',.005);
-}
-
-function rivet(body, at, radius) {
-  const ring = (r, lift) => Array.from({length:6}, (_, i) =>
-    at(r*Math.cos(i*Math.PI/3), r*Math.sin(i*Math.PI/3), lift));
-  const base = ring(radius,.003), head = ring(radius*.70,.014);
-  for (let i=0; i<6; i++) {
-    const j=(i+1)%6;
-    body.quad(base[i],base[j],head[j],head[i],i<3 ? '#41392f' : '#765b42');
-  }
-  for (let i=1; i<5; i++) body.tri(head[0],head[i],head[i+1],'#ab9f82');
-}
-
-function archHeight(z) {
-  let floor = .395;
-  for (const axle of axles) {
-    const dz = z-axle;
-    if (Math.abs(dz) < .555) floor = Math.max(floor, .52+Math.sqrt(.555**2-dz**2));
-  }
-  return floor;
-}
-
-// Deux lits de tôles à écailles. La lèvre libre chevauche la fixation de la suivante.
-// Le contour inférieur remonte au passage des roues et se termine à la porte et au soufflet.
-function scales(body, side, from, to, count) {
-  const palette = ['#596a62',patina,'#777265','#63584b','#45625a','#75543f'];
-  const pitch = (to-from)/count, width = pitch*1.43;
-  for (let row=0; row<2; row++) {
-    const top = row ? 1.58 : 1.15, depth = row ? .57 : .74;
-    for (let i=0; i<=count; i++) {
-      const start = from+(i-(row ? .23 : .62))*pitch;
-      if (start>=to) continue;
-      const x = u => (row ? 1.168 : 1.15)+.042*(1-u);
-      const upper = u => top-depth*.66*Math.max(0,1-3.7*u);
-      const lower = u => Math.min(upper(u), Math.max(archHeight(start+u*width),
-        top-depth*(1-.33*Math.max(0,1-4*u)-.55*u*u)));
-      const point = (u,y,offset=0) => [side*(x(u)+offset),y,start+width*u];
-      const u0 = Math.max(0,(from-start)/width), u1 = Math.min(1,(to-start)/width);
-      const stops = [u0,...[.12,.27,.48,.74,.90].filter(u=>u>u0 && u<u1),u1];
-      // Ajouter des points de contour autour des arches pour préserver leur découpe circulaire.
-      for (const axle of axles) {
-        for (let k=0; k<=8; k++) {
-          const u=(axle-.555*Math.cos(k*Math.PI/8)-start)/width;
-          if (u>u0 && u<u1) stops.push(u);
-        }
-      }
-      stops.sort((a,b)=>a-b);
-      const metal=palette[(i+row*2+(from<0 ? 2 : 0))%palette.length];
-      for (let n=1; n<stops.length; n++) {
-        const a=stops[n-1], b=stops[n];
-        if (b-a<.0001) continue;
-        const ya=lower(a), yb=lower(b);
-        if (upper(a)-ya+upper(b)-yb<.002) continue;
-        body.quad(point(a,ya),point(b,yb),point(b,upper(b)),point(a,upper(a)),metal);
-        body.quad(point(a,ya),point(b,yb),point(b,yb,-.022),point(a,ya,-.022),'#513e32');
-        body.quad(point(a,ya,.002),point(b,yb,.002),point(b,Math.min(upper(b),yb+.016),.002),
-          point(a,Math.min(upper(a),ya+.016),.002),'#a28b6b');
-      }
-      // Les fixations restent sur la partie apparente de chaque écaille.
-      const u = Math.max(u0+.06, .49);
-      if (u+.15>=u1 || upper(u)-lower(u)<.16) continue;
-      const y = upper(u)-.073;
-      const at = (dz,dy,lift) => point(u+dz/width,y+dy,lift);
-      body.tri(at(-.025,-.01,.002),at(.025,-.01,.002),at(-.011,-.13,.002),rust);
-      rivet(body,at,.029);
-      const mark = (u+u1)*.5, midY = (upper(mark)+lower(mark))*.5;
-      if (upper(mark)-lower(mark)>.17) {
-        corrosion(body,(du,dv,lift)=>point(mark+du*.24,midY+dv*.19,lift));
-      }
+// Les tuiles en métal embouti partagent une même découpe en écaille.
+// La lèvre inférieure s'incline vers l'extérieur et passe au-dessus des roues.
+function scales(body, {disc}, side, from, to, count) {
+  const pitch = (to-from)/count;
+  const colors = [patina,'#26939c','#77dfbe',rust,'#289d9c'];
+  for (let i=0; i<count; i++) {
+    const z = from + (i+.5)*pitch;
+    const ring = [[-.54,.03],[-.50,.68],[-.32,.93],[-.06,1],[.27,.85],
+      [.48,.52],[.54,0]];
+    const point = (u,v,offset=0) => [side*(1.15+.09*v+offset),1.551-.457*v,z+u*pitch];
+    const color = colors[(i+(from<-.9 ? 2 : 0))%colors.length];
+    const center = point(-.04,.47,.055);
+    for (let j=0; j<ring.length-1; j++) {
+      const a = ring[j], b = ring[j+1];
+      body.tri(point(...a),point(...b),center,color,j<3 ? .85 : 1);
+      body.quad(point(...a),point(...b),point(...b,-.049),point(...a,-.049),brass);
     }
+    body.tri(point(...ring.at(-1)),point(...ring[0]),center,color);
+    disc(true,side*1.214,z,1.455,.046,.046,brass,6);
   }
 }
 
-function windowPane(kit, lateral, plane, center, y, w, h, seats=false) {
-  const panel = lateral ? kit.sidePanel : kit.endPanel;
-  const sign = Math.sign(plane);
-  const draw = (points,offset,color) => panel(plane+sign*offset,
-    points.map(([u,v])=>[center+u*w,y+v*h]),color);
-  const trim = [[-.49,.07],[-.45,0],[.45,0],[.49,.05],[.49,.94],[.45,1],[-.45,1],[-.49,.94]];
-  draw(trim,0,'#262e2e');
-  draw(trim.map(([u,v])=>[u*.92,.045+.91*v]),.005,'#294749');
-  draw([[-.447,.48],[.447,.60],[.447,.90],[.414,.95],[-.414,.95],[-.447,.90]],.009,'#3c6060');
-  draw([[-.40,.88],[.18,.88],[.32,.903],[-.24,.903]],.011,'#63817a');
-  if (seats) {
-    for (const u of [-.26,.08]) {
-      draw([[u,.052],[u+.027,.23],[u+.07,.27],[u+.15,.26],[u+.18,.22],[u+.18,.052]],.012,'#23383a');
-    }
+// Le pavillon est une seconde carapace de tôles. Une crête cuivrée suit la ligne médiane.
+function roofTile(body, {pillow}, z, span, height, index) {
+  for (const side of [-1,1]) {
+    const color = [petrol,'#2baea1','#448e90'][(index+Number(side>0))%3];
+    const a = z-span*.491, b = z+span*.49;
+    const point = (x,y,u) => [side*x,y,u];
+    const back = point(.23,2.671,a+.06);
+    const front = point(.23,2.716,b-.02);
+    body.quad(point(.815,2.623,a+.03),back,front,point(.839,2.626,b-.138),color);
+    body.quad(point(.815,2.623,a+.03),point(.965,2.555,a+.081),
+      point(.94,2.56,b-.186),point(.839,2.626,b-.138),color,.85);
+    body.quad(front,point(.839,2.626,b-.138),point(.839,2.58,b-.138),point(.23,2.58,b-.02),brass);
+    body.quad(back,point(.815,2.623,a+.03),point(.815,2.58,a+.03),point(.23,2.58,a+.06),iron);
   }
+  pillow(0,2.559,z,.522,.172,span*.94,.073,iron);
+  body.rings(0,2.685,z,[[.168,0,.359],[.15,height*.38,.333,0,-.065],
+    [.071,height*.88,.123,0,-.253]],7,rust);
+  body.rings(0,2.685,z,[[.071,height*.88,.123,0,-.253],[.04,height,.077,0,-.296]],7,brass);
 }
 
 function coachwork(body, kit, section) {
-  const {rear, nose} = section;
-  const center = (nose + rear) / 2, half = (nose - rear) / 2;
-  body.box(0, .38, center, 1.77, .80, half*2 - .12, '#393c39');
-  shellAt(body, center, [[1.14,1.14,half,.10], [1.14,1.60,half,.10]], petrol);
-  shellAt(body, center, [[1.14,1.60,half,.10], [1.14,2.42,half,.10]], '#384240');
-  shellAt(body, center, [[1.15,2.42,half,.12], [1.13,2.50,half-.02,.15],
-    [.94,2.63,half-.08,.17]], '#695440');
-  for (const side of [-1, 1]) {
-    skirt(body, side, section);
-    body.box(side*1.145, 1.56, center, .038, .065, 2*half-.20, '#886f53');
+  const {rear,nose} = section;
+  const center = (nose+rear)/2, half = (nose-rear)/2;
+  kit.pillow(0,.35,center,1.94,.846,half*2-.08,.122,iron);
+  body.shell([[1.14,1.15,half,.139],[1.14,1.573,half,.139]],iron,center);
+  body.shell([[1.14,1.573,half,.139],[1.14,2.363,half,.139],
+    [1.052,2.433,half-.02,.177]],petrol,center);
+  body.shell([[1.14,2.361,half,.139],[1.172,2.435,half+.035,.165],
+    [1.036,2.546,half-.118,.196],[.876,2.605,half-.149,.207]],patina,center);
+  for (const side of [-1,1]) {
+    skirt(body,side,section);
+    kit.pillow(side*1.144,1.508,center,.095,.102,2*half-.293,.04,brass);
   }
-  // Grandes plaques de toit avec coutures rouillées, visibles depuis la poursuite.
-  const bays = Math.round(half*2/.90);
-  const span = (half*2-.30) / bays;
-  for (let i = 0; i < bays; i++) {
-    const z = rear+.15+i*span, next = z+span-.027;
-    const shade = ['#4e5550', '#555953', '#40524b'][i % 3];
-    for (const side of [-1, 1]) {
-      const edge = side*.92, crest = side*.13;
-      body.quad([edge,2.638,z], [crest,2.667,z+.045], [crest,2.667,next], [edge,2.638,next-.045], shade);
-      body.quad([edge,2.639,z], [crest,2.668,z+.045], [side*.48,2.655,z+.082],
-        [side*.76,2.647,z+.068], '#85573a');
-      const roof = (dx,dz,lift) => {
-        const x = .47+dx;
-        return [side*x,2.672-(x-.13)*.029/.79+lift,z+span*.45+dz];
-      };
-      if ((i+(side>0 ? 1 : 0)) % 2 === 0) corrosion(body,(u,v,lift)=>roof(.28*u,.35*v,lift));
-      rivet(body,(u,v,lift)=>roof(.29+u,span*.30+v,lift),.027);
-    }
-  }
-}
-
-function ridge(body, kit, z, height) {
-  body.box(0, 2.635, z, .27, .065, .33, '#775440');
-  kit.spike([0,2.69,z], [0,2.69+height,z-height*.83], .13, '#a09781');
-}
-
-function sideWire(kit, side, start, end) {
-  const x = side*1.21;
-  const mid = (start+end)/2;
-  kit.barbedWire([[x,1.65,start], [x,1.49,mid], [x,1.69,end]]);
+  const bays = section===front ? 3 : 2;
+  const span = (half*2-.334)/bays;
+  for (let i=0; i<bays; i++) roofTile(body,kit,rear+.167+(i+.5)*span,span,.365+i*.044,i);
 }
 
 function bellows(body) {
@@ -194,7 +105,7 @@ function bellows(body) {
     rings.push(section(-.97+i*.062, rib ? 1.105 : 1.015, rib ? .43 : .48, rib ? 2.55 : 2.46));
   }
   for (let i=1; i<rings.length; i++) {
-    const color = i%2 ? '#3e4749' : '#68716b';
+    const color = i%2 ? iron : '#637b8e';
     for (let j=0; j<8; j++) {
       const k=(j+1)%8;
       body.quad(rings[i-1][j], rings[i-1][k], rings[i][k], rings[i][j], color);
@@ -203,64 +114,66 @@ function bellows(body) {
 }
 
 function build(body, kit) {
-  coachwork(body, kit, front);
+  const {pillow,pane,beam,signboard} = kit;
+  coachwork(body,kit,front);
   bellows(body);
-  for (const side of [-1, 1]) {
-    const x = side*1.148;
-    windowPane(kit,true,x,.15,1.65,.76,.73,true);
-    windowPane(kit,true,x,2.39,1.65,1.03,.73);
-    if (side < 0) {
-      windowPane(kit,true,x,1.21,1.65,1.16,.73,true);
-      scales(body,side,-.27,2.99,4);
-      sideWire(kit,side,-.24,2.90);
+  for (const side of [-1,1]) {
+    const x = side*1.149;
+    pane(true,x,.154,1.637,.726,.697,'#398b9c');
+    pane(true,x,2.385,1.637,1.006,.697,'#4095ae');
+    if (side<0) {
+      pane(true,x,1.198,1.637,1.149,.697,'#398b9c');
+      scales(body,kit,side,-.206,2.937,6);
     } else {
-      // Les armures et le fil s'interrompent de part et d'autre des deux vantaux.
-      body.box(1.151,.44,1.20,.028,1.96,1.19,'#363f42');
-      for (const z of [.92,1.48]) {
-        body.box(1.169,.48,z,.016,1.87,.52,petrol);
-        windowPane(kit,true,1.182,z,.90,.44,1.42);
+      // La porte laisse les écailles des deux passages de roue indépendantes.
+      pillow(1.151,.44,1.202,.06,1.96,1.192,.028,iron);
+      for (const z of [.922,1.482]) {
+        pillow(1.165,.489,z,.087,1.856,.519,.04,patina);
+        pane(true,1.218,z,.817,.453,1.47,'#398b9c');
       }
-      body.box(1.17,.40,1.20,.13,.06,1.14,'#ac987a');
-      scales(body,side,-.27,.57,1);
-      scales(body,side,1.81,2.99,2);
-      sideWire(kit,side,1.86,2.93);
+      pillow(1.172,.378,1.20,.191,.117,.923,.056,brass);
+      for (const z of [1.093,1.316]) pillow(1.219,1.358,z,.044,.269,.063,.021,brass);
+      scales(body,kit,side,-.206,.56,2);
+      scales(body,kit,side,1.848,2.937,2);
     }
-    kit.beam([side*1.12,2.18,2.73], [side*1.30,2.26,2.81], .025,.026,iron);
-    body.box(side*1.30,2.07,2.81,.085,.21,.13,iron);
+    beam([side*1.12,2.163,2.735],[side*1.31,2.242,2.81],.043,.038,iron);
+    pillow(side*1.31,2.044,2.81,.129,.288,.195,.057,rust);
+    pane(false,3.111,side*.463,1.582,.878,.749,'#55a2b3');
   }
-  body.box(0,.48,3.028,2.05,.68,.14,petrol);
-  body.box(0,.47,3.085,2.17,.14,.14,iron);
-  for (const x of [-.47,.47]) windowPane(kit,false,3.112,x,1.51,.88,.86);
-  for (const y of [.86,.97,1.08]) body.box(0,y,3.106,.87,.045,.026,iron);
-  kit.signboard(1,3.113,1.23,'MUE',.038);
-  for (const [z,h] of [[.14,.30], [1.14,.36], [2.28,.42]]) ridge(body,kit,z,h);
+  pillow(0,.428,3.001,2.138,.781,.193,.094,petrol);
+  pillow(0,.441,3.081,2.195,.214,.253,.088,iron);
+  pillow(0,.49,3.196,1.508,.095,.06,.025,brass);
+  for (let i=0; i<3; i++) pillow(0,.808+i*.126,3.112,.694+i*.135,.069,.062,.025,brass);
+  signboard(1,3.122,1.194,'MUE',.044);
 }
 
 function buildTrailer(body, kit) {
+  const {pillow,pane,exhaust,disc} = kit;
   coachwork(body,kit,trailer);
   for (const side of [-1,1]) {
-    for (const z of [-2.48,-1.48]) windowPane(kit,true,side*1.148,z,1.65,.89,.73,true);
-    scales(body,side,-2.98,-.98,3);
-    sideWire(kit,side,-2.92,-.99);
+    if (side<0) {
+      for (const z of [-2.461,-1.481]) pane(true,side*1.149,z,1.627,.877,.705,'#398b9c');
+    } else {
+      pillow(1.134,1.641,-1.964,.108,.703,1.793,.044,iron);
+    }
+    scales(body,kit,side,-2.889,-1.051,4);
   }
-  for (const [z,h] of [[-2.60,.45],[-1.55,.40]]) ridge(body,kit,z,h);
-  body.box(0,.46,-3.00,2.05,.70,.14,petrol);
-  body.box(0,.45,-3.063,2.17,.16,.14,iron);
-  windowPane(kit,false,-3.082,-.03,1.64,1.75,.70,true);
-  body.box(0,.92,-3.081,1.18,.51,.029,'#313d3f');
-  for (let i=0; i<4; i++) body.box(0,.96+.116*i,-3.10,.99,.038,.046,'#af8c6f');
-  // Une tôle en travers de la trappe et deux montants rivetés entourent la grille arrière.
+  pillow(0,.426,-2.969,2.138,.787,.198,.096,petrol);
+  pillow(0,.418,-3.062,2.195,.226,.257,.094,iron);
+  pillow(0,.474,-3.176,1.547,.095,.061,.026,brass);
+  pane(false,-3.085,-.027,1.604,1.68,.741,'#398b9c');
+  pillow(0,.812,-3.073,1.173,.664,.127,.062,iron);
+  for (let i=0; i<4; i++) pillow(0,.893+i*.133,-3.135,.835+i*.061,.066,.081,.028,brass);
   for (const side of [-1,1]) {
-    const x = side*.78;
-    kit.endPanel(-3.081,[[x-.15,1.06],[x+.15,1.08],[x+.13,1.59],[x-.12,1.57]],'#655849');
-    for (const y of [1.15,1.50]) rivet(body,(u,v,lift)=>[x+u,y+v,-3.083-lift],.034);
-    corrosion(body,(u,v,lift)=>[x+u*.24,1.33+v*.22,-3.084-lift]);
-    kit.endPanel(-3.072,[[x-.12,.79],[x-.055,.81],[x-.11,.59]],rust);
+    const x = side*.804;
+    pillow(x,1.118,-3.075,.252,.397,.072,.031,rust);
+    for (const y of [1.21,1.42]) disc(false,-3.116,x,y,.048,.048,enamel,6);
   }
-  corrosion(body,(u,v,lift)=>[-.26+u*.32,.69+v*.22,-3.072-lift]);
-  // Les deux pavillons noircis du concept restent visibles de derrière et de profil.
+  // Les deux pots restent solidaires de la caisse arrière.
   for (const y of [1.96,2.38]) {
-    kit.exhaust([1.145,y,-1.17], [1.18,y+.11,-3.15], .205, '#68716e', '#706783');
+    exhaust([1.145,y,-1.17],[1.18,y+.11,-3.15],.205,'#637888','#ffae52');
+    // Le toit ne doit pas apparaître dans les pavillons partiellement encastrés.
+    disc(false,-3.115,1.18,y+.108,.181,.181,'#222036',14);
   }
 }
 

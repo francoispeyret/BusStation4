@@ -5,7 +5,9 @@ const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const {execFileSync} = require('node:child_process');
-const {addCoaches} = require('./coaches.cjs');
+const {addCoaches, coachKit} = require('./coaches.cjs');
+const {coachBody, wheel} = require('./miniatures.cjs');
+const classics = require('./classics.cjs');
 const {skyline} = require('./skyline.cjs');
 
 const project = path.resolve(__dirname, '../..');
@@ -26,11 +28,17 @@ const models = {
   sheep
 };
 const fleet = BusModels.models.map(model => {
-  const {body, wheels} = BusModels.parts(model.id);
+  const {wheels} = BusModels.parts(model.id);
+  const {build, accent} = classics[model.id];
+  const body = coachBody(BusMesh);
+  const kit = coachKit(body, BusMesh);
+  build(body, kit);
+  kit.lamps(model.headlamp, true);
+  kit.lamps(model.taillamp, false);
   models[model.id] = body;
-  const axles = wheels.map(({mesh, x, y, z, radius, front}, i) => {
+  const axles = wheels.map(({x, y, z, radius, front}, i) => {
     const key = model.id + '-wheel-' + i;
-    models[key] = mesh;
+    models[key] = wheel(BusMesh, Math.sign(x), radius, accent);
     return {key, x, y, z, radius, front};
   });
   return {...model, wheels: axles};
