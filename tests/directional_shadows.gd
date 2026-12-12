@@ -22,6 +22,7 @@ func _test() -> void:
 	await _check_cloud_overlap()
 	await _check_cloud_feather()
 	await _check_coach_shadow()
+	await _check_cloud_panorama()
 	RenderingServer.render_loop_enabled = true
 	quit(0 if _failures == 0 else 1)
 
@@ -73,6 +74,44 @@ func _check_long_shadow() -> void:
 	_check(weakest > 0.20, "L’ombre doit rester visible sur les deux sols.")
 	_check(largest_step < 0.030, "L’ombre ne doit pas présenter de coupure entre deux profondeurs voisines.")
 	print("Ombre rasante sur chaussée et accotement, contraste min %.3f et saut max %.3f." % [weakest, largest_step])
+	viewport.free()
+
+
+func _check_cloud_panorama() -> void:
+	var viewport := _viewport(Vector2i(384, 256))
+	var camera := Camera3D.new()
+	viewport.add_child(camera)
+	camera.position.y = 4.0
+	var daylight := Daylight.new()
+	viewport.add_child(daylight)
+	var run := Run.new(false, false)
+	run.start(27)
+	daylight.sample(run)
+	_box(viewport, Vector3(40, 0.03, 40), Vector3(0, -0.015, -15), Color.GRAY)
+
+	# À midi, faire varier uniquement le masque commun aux ombres et aux rayons.
+	var coverage := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
+	var paints := [daylight.sky_paint, daylight.cloud_shadows.material_override, daylight.sunset_rays.material_override]
+	var shots: Array[Image] = []
+	for color: Color in [Color.BLACK, Color.WHITE]:
+		coverage.fill(color)
+		coverage.generate_mipmaps()
+		var noise := ImageTexture.create_from_image(coverage)
+		for paint: ShaderMaterial in paints:
+			paint.set_shader_parameter(&"cloud_noise", noise)
+		shots.append(await _capture(viewport))
+	var sky := Rect2i(0, 0, 384, 128)
+	var panorama := shots[0].get_region(sky).get_data()
+	_check(panorama == shots[1].get_region(sky).get_data(),
+		"Le masque des ombres ne doit pas se dessiner sur le panorama.")
+	var ground := Vector2i(192, 192)
+	var contrast := _average_luminance(shots[0], ground) - _average_luminance(shots[1], ground)
+	_check(contrast > 0.20, "Le même masque doit toujours assombrir le sol.")
+	daylight.sky_paint.set_shader_parameter(&"panorama", Daylight.SKY_PANORAMAS[Daylight.SkyProfile.NIGHT][0])
+	var other := await _capture(viewport)
+	_check(panorama != other.get_region(sky).get_data(),
+		"Le panorama choisi reste visible dans le ciel.")
+	print("Ciel et ombres des nuages, contraste au sol %.3f." % contrast)
 	viewport.free()
 
 

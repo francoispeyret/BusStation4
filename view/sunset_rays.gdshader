@@ -12,6 +12,8 @@ varying flat vec2 sun_uv;
 varying flat float frame_fade;
 varying flat float sun_radius;
 
+// En profondeur inversée, le ciel est à zéro, y compris en Compatibility.
+const float SKY_DEPTH_THRESHOLD = 0.0000005;
 const int RAY_SAMPLES = 12;
 const vec2 DISK_TAPS[15] = {
 	vec2(0.0), vec2(0.204, 0.000), vec2(-0.261, 0.239), vec2(0.040, -0.455),
@@ -22,8 +24,7 @@ const vec2 DISK_TAPS[15] = {
 };
 
 float open_sky(vec2 uv) {
-	// La profondeur inversée vaut zéro pour le ciel, y compris en Compatibility.
-	return 1.0 - step(0.0000005, textureLod(scene_depth, uv, 0.0).r);
+	return 1.0 - step(SKY_DEPTH_THRESHOLD, textureLod(scene_depth, uv, 0.0).r);
 }
 
 void vertex() {
@@ -103,6 +104,8 @@ void fragment() {
 		vec3 ray = mat3(INV_VIEW_MATRIX) * normalize(view.xyz);
 		float reach = length(view.xyz) / max(view.w, 0.00001);
 		light = shaft_color.rgb * scattering * cloud_shafts(CAMERA_POSITION_WORLD, ray, reach);
+		// Masquer les trouées sur le ciel après le filtrage du bruit aux contours du décor.
+		light *= step(SKY_DEPTH_THRESHOLD, depth);
 	}
 	if (strength > 0.001) {
 		float glare = sunset_glare(SCREEN_UV, vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0));
