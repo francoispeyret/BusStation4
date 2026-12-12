@@ -6,6 +6,7 @@ signal event_happened(kind: String, points: int)
 signal radar_speeding(lane: float, absolute_z: float)
 
 const Road = preload("res://arcade/road.gd")
+const Passengers := preload("res://arcade/passengers.gd")
 const Traffic = preload("res://arcade/traffic.gd")
 const RoadDensity := preload("res://arcade/road_density.gd")
 const Toll := preload("res://arcade/toll.gd")
@@ -206,8 +207,13 @@ var crash_progress := 0.0
 var crash_side := 1.0
 var crash_entry_height := 0.0
 var braking := false
+var passengers := Passengers.new()
 var served_stop_lap := 0
-var boarding_progress := 0.0
+var boarding_progress: float:
+	get:
+		if passengers.marker != road_lap():
+			return 0.0
+		return passengers.boarded / passengers.entering.size()
 var jump_height := 0.0
 var jump_progress: float:
 	get: return _jump_progress
@@ -607,8 +613,8 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_hypnosis_end_distance = 0.0
 	_stop_sign_remaining = 0.0
 	_stop_sign_entry_speed = 0.0
+	passengers = Passengers.new()
 	served_stop_lap = 0
-	boarding_progress = 0.0
 	distance = 0.0
 	time = 0.0
 	lighting_time_override = -1.0
@@ -703,7 +709,7 @@ func stop_side(number: int) -> int:
 
 
 func stop_passengers(number: int) -> int:
-	return 1 + (hash(Vector2i(course_seed, number)) >> 1) % 3
+	return 1 + (hash(Vector2i(course_seed, number)) >> 1) % Passengers.GROUP_MAX
 
 
 func can_request_stop() -> bool:
@@ -1065,7 +1071,6 @@ func _begin_pull_in() -> void:
 	var partner = teammate()
 	if partner != null:
 		partner.slip = 0.0
-	boarding_progress = 0.0
 	_phase_time = 0.0
 	var marker := road_lap()
 	_prepare_stop_path(Road.stop_z(marker), stop_side(marker) * stop_lane)
@@ -1094,11 +1099,12 @@ func _advance_service(dt: float) -> void:
 			if t >= 1.0:
 				phase = "boarding"
 				_phase_time = 0.0
-				_service_duration = 0.45 + 0.9 * stop_passengers(road_lap())
+				var marker := road_lap()
+				_service_duration = passengers.arrive(course_seed, marker, stop_passengers(marker))
 				steer = 0.0
 				_reward_stop_arrival()
 		"boarding":
-			boarding_progress = t
+			passengers.advance(t)
 			if t >= 1.0:
 				phase = "pulling_out"
 				served_stop_lap = road_lap()
@@ -1137,7 +1143,6 @@ func _follow_team_stop(driver, dt: float) -> void:
 		served_stop_lap = driver.served_stop_lap
 		_reward_stop_departure()
 	phase = driver.phase
-	boarding_progress = driver.boarding_progress
 	braking = driver.braking
 	var side := stop_side(driver.road_lap())
 	var lane_at_stop: float = driver.lane_x - side * 0.85
@@ -1205,7 +1210,6 @@ func _advance_stop_respawn(driver, dt: float) -> void:
 		return
 	health = MAX_HEALTH
 	served_stop_lap = driver.road_lap()
-	boarding_progress = driver.boarding_progress
 	phase = "boarding"
 	release_controls()
 	_event("coach_revived")
@@ -1477,7 +1481,6 @@ func _update_lap() -> void:
 		if marker != lap:
 			lap = marker
 			biome = biome_for_lap(marker)
-			boarding_progress = 0.0
 		return
 	var encounter := boss
 	if encounter != null and _world_driver == null:
@@ -1500,7 +1503,6 @@ func _update_lap() -> void:
 			var definition := _boss_for_lap(lap)
 			if definition != null:
 				_queue_lap_boss(definition)
-		boarding_progress = 0.0
 		biome = biome_for_lap(marker)
 		_reward("lap", 250, 10 if health == MAX_HEALTH else 0)
 		_start_pending_boss()

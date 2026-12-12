@@ -25,6 +25,12 @@ const MODELS := preload("res://view/biomes/models.res")
 const ORIGINAL := preload("res://view/arcade_meshes.res")
 const CHUNK := City.BLOCK_LENGTH
 const ROAD := Road.DRIVABLE_HALF_WIDTH
+# Milieux de trajets entre deux éléments de mobilier (Z local, recul depuis la bordure).
+# Chaque milieu est à trois mètres au moins de la rue transversale.
+const CITY_NEAR_WALKS := [Vector2(3.65, 1.28), Vector2(17.95, 3.2), Vector2(22.65, 1.3)]
+const CITY_FAR_WALKS := [Vector2(43.2, 1.35), Vector2(43.45, 3.2), Vector2(52.6, 1.7), Vector2(68.3, 1.35)]
+const VILLAGE_WALKS := [Vector2(3.15, 1.25), Vector2(13.7, 1.35), Vector2(23.4, 1.25),
+	Vector2(33.0, 1.5), Vector2(39.1, 1.3), Vector2(48.5, 1.5), Vector2(55.2, 1.25), Vector2(61.7, 1.25)]
 const GROUPS_PER_STEP := 8
 const CRASH_LOFT := "cityCrashLoft"
 const CITY_FRONT := ["cityShop0", "cityLoft1", "cityOffice0", "cityCivic1", "cityLoft0",
@@ -41,8 +47,10 @@ class Stream:
 	func next() -> float:
 		state = (1664525 * state + 1013904223) & 0xffffffff
 		return state / 4294967296.0
-	func variant() -> int:
-		return floori(next() * 3)
+	func variant(count := 3) -> int:
+		return floori(next() * count)
+	func fork() -> Stream:
+		return Stream.new(variant(0x7fffffff))
 
 var index: int
 var start: int
@@ -218,7 +226,7 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 	var z := start + local_z
 	if local_z < 0.0 or local_z > CHUNK or Terrain.biome_at(z, run) != _theme:
 		return false
-	var living := not motion.is_empty() and Wildlife.SCENES.has(key)
+	var living := not motion.is_empty() and Wildlife.scene(key) != null
 	var source := null if living else _mesh(key)
 	var bounds := Wildlife.bounds(key) if living else source.get_aabb()
 	var model_scale := Vector3.ONE * size
@@ -351,6 +359,23 @@ func _field_wall(from: float, to: float, offset: float) -> void:
 	mesh.surface_set_material(0, source.surface_get_material(0))
 	_add_mesh(mesh, "dry_wall_" + str(get_child_count()))
 
+func _walkers(side: int, slots: Array, rng: Stream) -> void:
+	var motion := "stroll" if _theme == "village" else "walk"
+	var first := rng.variant(slots.size())
+	var model := rng.variant(Wildlife.WALKERS.size())
+	var remaining := 2
+	for i in slots.size():
+		var slot: Vector2 = slots[(first + i) % slots.size()]
+		var z := slot.x + 0.5 * (rng.next() - 0.5)
+		if _theme == "village" and _grid.village.in_path(side, z, 3.0):
+			continue
+		var offset := side * (ROAD + slot.y + 0.24 * (rng.next() - 0.5))
+		if _add("walker%d" % model, z, offset, 0.95 + 0.09 * rng.next(), 0.0, Placement.Support.GROUND, motion):
+			remaining -= 1
+			if remaining == 0:
+				break
+			model = (model + 1) % Wildlife.WALKERS.size()
+
 func _village() -> void:
 	var plan := _grid.village
 	for side: int in [-1, 1]:
@@ -416,8 +441,7 @@ func _village_streets(side: int, plan: Village) -> void:
 		if not plan.in_path(side, z, 3.25) and (not square or z < Village.SQUARE_FROM):
 			var key := "villagePlanter" if posmod(floori(z) + side, 3) == 0 else "villageWall"
 			_add(key, z, side * (ROAD + 2.85), 1.0, PI * 0.5 if key == "villagePlanter" else 0.0)
-	var walking_z := 54.0 if side > 0 else 14.8
-	_add("walker%d" % _rng.variant(), walking_z, side * (ROAD + 1.5), 1.0, 0.0, Placement.Support.GROUND, "stroll")
+	_walkers(side, VILLAGE_WALKS, _rng.fork())
 
 func _village_houses(side: int, span: Vector2, row: int, quarter: int) -> void:
 	var length_ := span.y - span.x
@@ -669,6 +693,10 @@ func _city() -> void:
 			crash_rows[lot.row] = lot.side
 	for side: int in [-1, 1]:
 		_city_furniture(side, from, to, crossing, side == plaza_side)
+		# Conserver les deux tirages avant les immeubles, puis choisir les trajets
+		# une fois toutes les façades et leurs avancées réservées.
+		var near_walkers := _rng.fork()
+		var far_walkers := _rng.fork()
 		for row in range(limits.size() - 1):
 			if crossing and row == 2:
 				continue
@@ -691,6 +719,8 @@ func _city() -> void:
 				var back_curb := City.AVENUE_HALF_WIDTH + City.SIDEWALK_WIDTH if i + 1 < City.AVENUES.size() else 0.0
 				_city_building(side, near, far, avenue + City.AVENUE_HALF_WIDTH + City.SIDEWALK_WIDTH + 0.60,
 					next - back_curb - 0.65, row, i + 2)
+		_walkers(side, CITY_NEAR_WALKS, near_walkers)
+		_walkers(side, CITY_FAR_WALKS, far_walkers)
 
 func _city_building(side: int, from: float, to: float, front: float, back: float, row: int, belt: int) -> void:
 	if back - front < 5.8:
@@ -737,9 +767,6 @@ func _city_furniture(side: int, from: float, to: float, crossing: bool, plaza: b
 		for z in [45.4, 66.0]:
 			_city_prop("cityBollard", z, side * (curb + 4.65))
 		_add("pigeon", 48.0, side * (ROAD + 11.0), 1.06, 0.0, Placement.Support.GROUND, "walk")
-	for z in [17.6, 52.75]:
-		_add("walker%d" % _rng.variant(), z, side * (ROAD + 1.28), 1.0, 0.0,
-			Placement.Support.GROUND, "walk")
 	var wide := City.widening(run)
 	for i in 2:
 		var avenue: float = side * (City.AVENUES[i] + wide)

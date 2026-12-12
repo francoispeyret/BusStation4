@@ -5,6 +5,7 @@ const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
 const Section := preload("res://view/biomes/road_section.gd")
 const City := preload("res://view/biomes/city_layout.gd")
+const Village := preload("res://view/biomes/village_layout.gd")
 const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Placement := preload("res://view/biomes/scenery_placement.gd")
@@ -54,6 +55,11 @@ func _initialize() -> void:
 				_check(seen.has(model), "%s / %d voies : %s est absent" % [biome, run.lanes.size(), model])
 			if biome == "city":
 				_check(not seen.has("street_tree") and not seen.has("oasis_palm"), "Un arbre exotique subsiste en ville")
+			if biome in ["village", "city"]:
+				var walkers: Vector2i = seen.get("walkers", Vector2i.ZERO)
+				var minimum := 24 if biome == "city" else 10
+				_check(mini(walkers.x, walkers.y) >= minimum,
+					"%s / %d voies : trop peu de piétons sur les deux trottoirs %s" % [biome, run.lanes.size(), walkers])
 			_check(seen.has("wind") and seen.has("articulation"), "%s : animation de végétation ou de faune absente" % biome)
 			run.set_route([biome, Run.BIOMES[(i + 1) % Run.BIOMES.size()]])
 			var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
@@ -62,6 +68,8 @@ func _initialize() -> void:
 		_check_reservations(run)
 	for key: String in Wildlife.SCENES:
 		_check(_models.has(key), "Habitant absent du parcours : " + key)
+	for i in Wildlife.WALKERS.size():
+		_check(_models.has("walker%d" % i), "Modèle de piéton absent du parcours : %d" % i)
 	if _errors == 0:
 		print("%d sections : décors des neuf biomes, voies dégagées, appuis, rives, mouvement et raccords." % _sections)
 	else:
@@ -119,6 +127,10 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 		elif child is Actor:
 			var key := String(child.name).rsplit("_", false, 1)[0]
 			seen[key] = true
+			if key.begins_with("walker"):
+				var side := Vector2i(1, 0) if child.offset < 0 else Vector2i(0, 1)
+				seen.walkers = seen.get("walkers", Vector2i.ZERO) + side
+				_check_sidewalk(child, grid, hint)
 			child.animate(12.5, grid)
 			_check_paws(child, grid, hint)
 			if child.puppet:
@@ -152,6 +164,19 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	if check_surface:
 		_check_ground(section, grid, supports, bottoms, hint)
 	section.free()
+
+func _check_sidewalk(actor: Actor, grid: Grid, hint: String) -> void:
+	var pavement := City.SIDEWALK_TOP if actor.motion == "walk" else Village.WALK_TOP
+	var near := INF
+	var far := -INF
+	for second in 17:
+		actor.animate(second, grid)
+		var point := actor.position
+		near = minf(near, point.z)
+		far = maxf(far, point.z)
+		_check(is_equal_approx(grid.height(point.x, grid.start - point.z), pavement),
+			"%s : %s quitte le trottoir" % [hint, actor.name])
+	_check(far - near > 3.5, "%s : %s ne parcourt pas le trottoir" % [hint, actor.name])
 
 func _check_windmill(population: Section.Population, hint: String) -> void:
 	var road_z: float = population.run.road_z

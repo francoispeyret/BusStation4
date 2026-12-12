@@ -784,7 +784,7 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 	elif kind in ["toll_easy", "toll_hard"]:
 		caption = "Péage · Difficulté à %d %%" % state.difficulty_percent
 	elif kind == "stop_departed":
-		var passengers := state.stop_passengers(state.served_stop_lap)
+		var passengers := state.passengers.aboard.size()
 		caption = "1 voyageur à bord" if passengers == 1 else "%d voyageurs à bord" % passengers
 	elif kind == "jump" and state.can_spin:
 		caption = "Grand saut !"
@@ -856,7 +856,7 @@ func _driver_status(state: Run) -> String:
 	elif screen == Screen.DRIVING and state.phase == "driving" and state.toll_choice_available():
 		status = "Péage · Gauche −10 % · Droite +10 %"
 	elif screen == Screen.DRIVING and state.can_request_stop():
-		var side := "gauche" if state.stop_side(state.lap) < 0 else "droite"
+		var side := "gauche" if state.stop_side(state.road_lap()) < 0 else "droite"
 		var prompt := "S, ↓ ou B"
 		if _coop_active():
 			match _coop.mode:
@@ -869,8 +869,11 @@ func _driver_status(state: Run) -> String:
 	elif state.phase == "pulling_in":
 		status = "Arrêt demandé · Manœuvre automatique"
 	elif state.phase == "boarding":
-		var count: int = state.stop_passengers(state.lap)
-		status = "Embarquement · %d / %d" % [floori(state.boarding_progress * count), count]
+		var riders: Run.Passengers = state.passengers
+		if riders.alighted < riders.leaving.size():
+			status = "Descente · %d / %d" % [floori(riders.alighted), riders.leaving.size()]
+		else:
+			status = "Embarquement · %d / %d" % [floori(riders.boarded), riders.entering.size()]
 	elif state.phase == "pulling_out":
 		status = "Redémarrage automatique"
 	elif alien_transport:

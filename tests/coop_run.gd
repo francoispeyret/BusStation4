@@ -368,6 +368,10 @@ func _check_shared_controls() -> void:
 	_check(first.health == 3.0 and second.health == 3.0 and first.served_stop_lap == 1
 		and second.served_stop_lap == 1 and is_equal_approx(first.course_z(), second.course_z()),
 		"Les deux joueurs embarquent et reprennent la conduite au même rythme.")
+	_check(first.passengers == second.passengers and first.passengers.leaving.is_empty()
+		and first.passengers.aboard == first.passengers.entering
+		and first.passengers.aboard.size() == first.stop_passengers(1),
+		"La demande du joueur 2 embarque une seule fois le groupe du premier quai.")
 
 
 func _check_shared_shoulder_speed() -> void:
@@ -443,6 +447,7 @@ func _check_stop_respawn() -> void:
 	const STEP := 1.0 / 60.0
 	var coop := CoopRun.new()
 	coop.start(118)
+	var aboard: Array[int] = []
 	for lap in [1, 2]:
 		var destroyed := coop.camera_run()
 		var survivor := coop.players[1 - destroyed.player_index]
@@ -466,6 +471,8 @@ func _check_stop_respawn() -> void:
 			coop.step(STEP, NEUTRAL)
 		_check(destroyed.finished and destroyed.health == 0.0 and coop.camera_run() == survivor,
 			"Le bus détruit reste hors course jusqu’au quai et la caméra suit le survivant.")
+		_check(survivor.passengers.aboard == aboard,
+			"Le changement de pilote conserve les voyageurs du dernier départ.")
 		var request := NEUTRAL.duplicate()
 		request[survivor.player_index] = Vector4(0.0, 0.0, 0.0, 1.0)
 		coop.step(STEP, request)
@@ -479,6 +486,14 @@ func _check_stop_respawn() -> void:
 			"À l’arrivée au quai, le bus réapparaît derrière et le survivant attend.")
 		_check(events.count("coach_respawning") == 1 and destroyed.health == 0.0 and not coop.is_finished(),
 			"La manœuvre commence une seule fois sans mettre fin à la coop.")
+		var leaving: int = survivor.passengers.leaving.size()
+		_check(leaving >= mini(1, aboard.size()) and leaving <= mini(3, aboard.size())
+			and survivor.passengers.leaving == aboard.slice(0, leaving),
+			"Les premiers montés descendent au quai du survivant.")
+		_check(survivor.passengers.entering.size() == survivor.stop_passengers(lap),
+			"Le survivant accueille le groupe prévu pour ce quai.")
+		aboard = aboard.slice(leaving)
+		aboard.append_array(survivor.passengers.entering)
 		var entry_z := destroyed.road_z
 		for frame in 60:
 			coop.step(STEP, NEUTRAL)
@@ -497,13 +512,15 @@ func _check_stop_respawn() -> void:
 			"Les deux bus sont réparés et les anciens effets du bus détruit sont effacés.")
 		_check(destroyed.score == previous_score and destroyed.distance == previous_distance,
 			"La manœuvre de réapparition préserve les points et les mètres déjà gagnés.")
-		for frame in 250:
+		for frame in 360:
 			if survivor.phase == "driving":
 				break
 			coop.step(STEP, NEUTRAL)
 		_check(survivor.phase == "driving" and destroyed.phase == "driving"
 			and destroyed.served_stop_lap == lap and survivor.served_stop_lap == lap,
 			"Les deux joueurs repartent et récupèrent leurs commandes ensemble.")
+		_check(survivor.passengers == destroyed.passengers and survivor.passengers.aboard == aboard,
+			"Les deux pilotes retrouvent les mêmes voyageurs après la réapparition.")
 		_check(destroyed.score - previous_score < 100 and destroyed.score > previous_score,
 			"Le bus restauré gagne les mètres de la sortie sans recevoir de prime rétroactive.")
 

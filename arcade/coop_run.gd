@@ -25,6 +25,7 @@ func start(seed: int, cinematic := false) -> void:
 	players[0]._teammate = weakref(players[1])
 	players[1]._teammate = weakref(players[0])
 	players[1]._world_driver = weakref(players[0])
+	players[1].passengers = players[0].passengers
 
 
 func step(dt: float, inputs: Array[Vector4], spell_presses := 0) -> void:
@@ -83,7 +84,7 @@ func _follow_shared_motion(driver: Run, partner: Run, remainder: float,
 	if (driver.phase == "boarding" and driver.health > 0.0
 			and partner.health <= 0.0 and partner.phase != "respawning"):
 		driver._service_duration = maxf(driver._service_duration, RESPAWN_SECONDS + RESPAWN_DOCK_SECONDS)
-		driver.boarding_progress = driver._phase_time / driver._service_duration
+		driver.passengers.advance(driver._phase_time / driver._service_duration)
 		partner._begin_stop_respawn(driver, RESPAWN_DISTANCE, RESPAWN_SECONDS)
 	if partner.phase == "respawning":
 		partner._advance_stop_respawn(driver, remainder)

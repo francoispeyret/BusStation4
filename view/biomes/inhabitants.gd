@@ -37,6 +37,7 @@ var on_water: bool
 var body: MeshInstance3D
 var puppet: Pose
 var _last_time := -INF
+var _pedestrian := false
 
 func setup(key: String, prop: Mesh) -> void:
 	if prop:
@@ -47,7 +48,8 @@ func setup(key: String, prop: Mesh) -> void:
 		var model := Wildlife.instantiate(key)
 		add_child(model)
 		var rig: Skeleton3D = model.get_node("Rig/Skeleton3D")
-		body = rig.get_node("Body")
+		body = Wildlife.body_of(model)
+		_pedestrian = key.begins_with("walker")
 		puppet = Pose.new(rig, key)
 	body.extra_cull_margin = 48.0
 	if elevation > 0.25:
@@ -81,7 +83,9 @@ func animate(t: float, grid: TerrainGrid) -> void:
 			distance = reach.z * forage
 		"stroll", "walk", "prowl", "desert_walk", "ski", "hop", "crawl":
 			var speed := 0.38
-			if motion == "hop":
+			if _pedestrian:
+				speed = (0.50 if motion == "stroll" else 0.57) * body_scale + 0.075 * cos(2.0 * p)
+			elif motion == "hop":
 				speed = 0.73
 			elif motion == "ski":
 				speed = 0.74
@@ -153,11 +157,12 @@ func animate(t: float, grid: TerrainGrid) -> void:
 			pitch = 0.06 * cos(t * 1.52 + p)
 	var absolute_z := along + z
 	var world_x := TerrainGrid.center_at(absolute_z) + offset + x
-	var ground_y := grid.height(world_x, absolute_z, not on_water)
+	# Les piétons restent sur un trottoir plat. Éviter trois sondages du relief par image.
+	var ground_y := base.y - elevation if _pedestrian else grid.height(world_x, absolute_z, not on_water)
 	position = Vector3(world_x, ground_y + elevation + y, base.z - z)
 	var attitude := Vector3(-pitch, -heading, roll)
 	var posed := Basis.from_euler(attitude)
-	if not on_water and elevation < 0.25 and puppet:
+	if not _pedestrian and not on_water and elevation < 0.25 and puppet:
 		var step := 0.27
 		var dx := (grid.height(world_x + step, absolute_z) - ground_y) / step
 		var dz := (grid.height(world_x, absolute_z + step) - ground_y) / step

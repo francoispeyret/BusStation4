@@ -90,6 +90,7 @@ func _check_cycle() -> void:
 	var biome_count := Run.BIOMES.size()
 	var visited: Array[String] = [run.biome]
 	var docked: Array[int] = []
+	var aboard: Array[int] = []
 	var directions := {}
 	var behind := {}
 	var passed_player := false
@@ -114,6 +115,20 @@ func _check_cycle() -> void:
 			station_poses = station_poses and is_zero_approx(run.speed) \
 				and is_equal_approx(run.road_z, Road.stop_z(run.lap)) \
 				and is_equal_approx(run.lane_x, Road.STOP_LANE)
+			var leaving: int = run.passengers.leaving.size()
+			_check(leaving >= mini(1, aboard.size()) and leaving <= mini(3, aboard.size())
+				and run.passengers.leaving == aboard.slice(0, leaving),
+				"Au quai %d, seuls les premiers voyageurs montés peuvent descendre" % run.lap)
+			aboard = aboard.slice(leaving)
+			_check(run.passengers.entering.size() == run.stop_passengers(run.road_lap()),
+				"Le groupe du quai %d correspond aux voyageurs attendus" % run.lap)
+			for rider in run.passengers.entering:
+				_check(rider not in aboard and rider not in run.passengers.leaving,
+					"Chaque voyageur est unique au quai %d" % run.lap)
+				aboard.append(rider)
+		elif run.phase == "pulling_out" and previous_phase == "boarding":
+			_check(run.passengers.aboard == aboard and aboard.size() <= 5,
+				"Le départ du quai %d conserve les voyageurs restants et les nouveaux arrivés" % run.lap)
 		previous_phase = run.phase
 		clear_road = clear_road and run.objects.is_empty() and run.boss == null and run.toll == null
 		var traffic := run.traffic
@@ -155,6 +170,9 @@ func _check_cycle() -> void:
 		"Le cycle passe par la nuit et revient à l’aube au premier biome")
 	run.road_z = Road.z_for_lap(biome_count + 1)
 	_check(is_zero_approx(run.lighting_phase()), "L’aube coïncide avec la borne du premier biome")
+	run.start_scenic(41)
+	_check(run.passengers.aboard.is_empty() and run.passengers.entering.is_empty()
+		and run.passengers.leaving.is_empty(), "Une nouvelle promenade commence à vide")
 
 
 func _test() -> void:

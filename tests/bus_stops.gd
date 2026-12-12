@@ -88,19 +88,52 @@ func _check_passenger(rider: Passenger, side: int) -> void:
 		return
 	var bounds := rider.body.mesh.get_aabb()
 	_check(absf(bounds.position.y) < 0.002 and bounds.end.y < 2.5, "Pieds au sol et tête sous l'abri")
-	rider.pose(run.time, side, Passenger.STEP, false)
+	rider.pose(run.time, side, rider.step_length, false)
 	var stance := rig.get_bone_pose_rotation(knee)
-	rider.pose(run.time, side, Passenger.STEP * 2.0, false)
+	rider.pose(run.time, side, rider.step_length * 2.0, false)
 	var swing := rig.get_bone_pose_rotation(knee)
 	_check(stance.angle_to(swing) > 0.3, "Le genou se plie pendant le retour du pied")
-	rider.pose(run.time, side, Passenger.STEP * 2.0, true)
+	rider.pose(run.time, side, rider.step_length * 2.0, true)
 	_check(stance.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Pas de flexion en animations réduites")
-	rider.pose(run.time, side, Passenger.STEP * 2.0, false)
+	rider.pose(run.time, side, rider.step_length * 2.0, false)
 	_check(swing.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Même pose à distance égale")
 	rider.pose(run.time, side, 0.0, false)
 
 
+func _check_profiles() -> void:
+	var seen := {}
+	for lap in range(1, 65):
+		var group := run.passengers.waiting(run.course_seed, lap, run.stop_passengers(lap))
+		for profile in group:
+			seen[profile] = true
+	_check(seen.size() == Passenger.MODELS.size(), "Tous les profils se présentent au fil des arrêts")
+	var sizes := {}
+	for profile in Passenger.MODELS.size():
+		var rider := Passenger.new(profile)
+		root.add_child(rider)
+		_check_passenger(rider, 1)
+		sizes[rider.body.mesh] = rider.body.mesh.get_aabb().size.y
+		rider.free()
+	_check(sizes.size() == Run.Passengers.Profile.size() and sizes.values().min() < 1.45
+		and sizes.values().max() > 1.80, "Des silhouettes distinctes de plusieurs âges")
+
+
+func _check_doors() -> void:
+	for model: Dictionary in preload("res://view/arcade_meshes.res").get_meta("fleet"):
+		var stop := Section.BusStop.new()
+		stop._side = 1
+		stop._make_door(model)
+		var z := stop._threshold.z
+		_check(is_finite(z) and absf(z) < model.length * 0.5,
+			"La porte est sur la caisse de %s" % model.id)
+		for wheel: Dictionary in model.wheels:
+			_check(absf(z + wheel.z) > wheel.radius + 0.40,
+				"La porte de %s dégage les passages de roue" % model.id)
+		stop.free()
+
+
 func _serve(lap: int, key: Key) -> void:
+	var previous := run.passengers.aboard.duplicate()
 	var z := Road.stop_z(lap)
 	_drive_to(z - (20.05 if lap == 1 else 70.0))
 	if failed:
@@ -114,10 +147,12 @@ func _serve(lap: int, key: Key) -> void:
 	_check_platform(lap, section)
 	var side := run.stop_side(lap)
 	var models := {}
+	var waiting: Array[int] = []
 	for passenger: Passenger in platform.passengers:
 		_check(passenger.body.is_visible_in_tree(), "Voyageur visible à l’approche")
 		models[passenger.body.mesh] = true
-		_check_passenger(passenger, side)
+		waiting.append(passenger.profile)
+		_check(passenger.profile not in previous, "Un voyageur déjà à bord ne peut pas attendre au quai")
 	_check(models.size() == count, "Chaque voyageur de la file a un modèle distinct")
 	var prompt: String = arcade.get_node("%Effect").text
 	_check(prompt.contains("gauche" if side == -1 else "droite"), "Le HUD annonce le côté de l’arrêt")
@@ -149,6 +184,13 @@ func _serve(lap: int, key: Key) -> void:
 	_check(top_speed <= Run.ROCKET_SPEED + 0.001, "Vitesse excessive pendant le rabattement : %.1f km/h" % top_speed)
 	_check(run.phase == "boarding" and is_zero_approx(run.speed) and is_equal_approx(run.road_z, z)
 		and is_equal_approx(run.lane_x, side * Road.STOP_LANE), "Le bus se gare du bon côté malgré la direction opposée")
+	var service := run.passengers
+	var exits := service.leaving.size()
+	_check(service.entering == waiting and service.aboard == previous, "Le quai correspond à la liste prévue")
+	_check(exits >= mini(1, previous.size()) and service.leaving == previous.slice(0, exits)
+		and platform.alighting.size() == exits, "Seuls les voyageurs des arrêts desservis descendent")
+	for i in exits:
+		_check(platform.alighting[i].profile == previous[i], "Le voyageur retrouve sa silhouette en sortant")
 	var sound: Audio = arcade.get_node("Audio")
 	_check(run.health == 3.0 and arcade.get_node("%Notice").text.contains("Pleine santé"),
 		"L’arrivée au quai restaure les trois cœurs et l’annonce au joueur")
@@ -156,11 +198,17 @@ func _serve(lap: int, key: Key) -> void:
 	_check(sound.cue.stream == Audio.AIR_BRAKE, "Frein pneumatique à l’immobilisation")
 	var bonus_before := run.score - floori(run.distance)
 	var combo_before := run.combo_hundredths
+	arcade._physics_process(0.18)
+	arcade._physics_process(0.18)
 	var paused_at := run.boarding_progress
+	var first: Passenger = platform.alighting[0] if exits else platform.passengers[0]
+	var first_position := first.position
+	_check(first.is_visible_in_tree() and platform._door.visible, "La porte est ouverte pour le premier voyageur")
 	_key(KEY_P, true)
 	_key(KEY_P, false)
 	arcade._physics_process(0.2)
-	_check(run.boarding_progress == paused_at, "La pause suspend la montée des voyageurs")
+	_check(run.boarding_progress == paused_at and first_position == first.position,
+		"La pause suspend les voyageurs dans les deux sens")
 	arcade.get_node("%Primary").pressed.emit()
 	var visible_counts := {}
 	for tick in 600:
@@ -169,6 +217,17 @@ func _serve(lap: int, key: Key) -> void:
 			if passenger.body.is_visible_in_tree():
 				visible_count += 1
 		visible_counts[visible_count] = true
+		var expected := previous.slice(floori(service.alighted))
+		expected.append_array(waiting.slice(0, count - visible_count))
+		_check(service.aboard == expected, "Le nombre de voyageurs à bord évolue avec chaque passage")
+		if service.alighted < exits:
+			_check(visible_count == count and arcade.get_node("%Effect").text.begins_with("Descente"),
+				"On laisse descendre les voyageurs avant d’embarquer")
+			for i in exits:
+				_check(platform.alighting[i].is_visible_in_tree() == (service.alighted > i),
+					"Les voyageurs sortent un par un")
+		elif run.phase == "boarding":
+			_check(arcade.get_node("%Effect").text.begins_with("Embarquement"), "Le HUD annonce la montée")
 		if run.phase != "boarding":
 			break
 		_check(is_zero_approx(run.speed) and is_equal_approx(run.road_z, z), "Bus immobile pendant la montée")
@@ -176,6 +235,14 @@ func _serve(lap: int, key: Key) -> void:
 	for i in range(count + 1):
 		_check(visible_counts.has(i), "Embarquement un à un, %d voyageurs encore à quai" % i)
 	_check(run.phase == "pulling_out" and sound.cue.stream == Audio.HORN, "Klaxon au redémarrage")
+	_check(not platform._door.visible, "La porte se referme avant la sortie du quai")
+	for passenger: Passenger in platform.alighting:
+		var point := passenger.position
+		_check(passenger.is_visible_in_tree() and is_equal_approx(point.y, platform.CURB_HEIGHT)
+			and point.x * side > 1.6 and point.x * side < 5.2 and point.z > 1.0
+			and point.z < platform.PLATFORM_HALF_LENGTH, "Les arrivants restent sur le quai au départ du bus")
+	_check(arcade.get_node("%Notice").text.begins_with("%d voyageur" % service.aboard.size()),
+		"Le HUD indique le total réellement à bord")
 	var reward := 3 * combo_before
 	_check(run.combo_hundredths == combo_before and run.score - floori(run.distance) == bonus_before + reward
 		and run.served_stop_lap == lap, "La desserte rapporte 300 points de base et préserve le combo")
@@ -203,6 +270,8 @@ func _test() -> void:
 	run = arcade.run
 	# Le premier quai est à gauche avec trois voyageurs, le troisième à droite avec un.
 	run.start(16)
+	_check_profiles()
+	_check_doors()
 	run.event_happened.connect(func(kind: String, _points: int):
 		if kind.begins_with("stop_"):
 			events.append(kind))
@@ -215,6 +284,7 @@ func _test() -> void:
 	_check(counts.size() == 3 and counts.has(1) and counts.has(2) and counts.has(3), "Groupes de un à trois voyageurs")
 	_serve(1, KEY_S)
 	if not failed:
+		var aboard := run.passengers.aboard.duplicate()
 		var skipped := Road.stop_z(2)
 		run.health = 1.75
 		_drive_to(skipped - 155)
@@ -232,6 +302,7 @@ func _test() -> void:
 		_key(KEY_B, false)
 		_check(run.phase == "driving" and run.served_stop_lap == 1, "Frein maintenu trop tôt ou pressé après l’arrêt")
 		_check(run.health == 1.75, "Passer devant l’arrêt sans s’y garer ne restaure aucun cœur")
+		_check(run.passengers.aboard == aboard, "Un arrêt ignoré conserve tous les voyageurs")
 		_serve(3, KEY_DOWN)
 	if not failed:
 		_serve(4, KEY_B)
