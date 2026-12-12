@@ -15,6 +15,7 @@ func _check(condition: bool, message: String) -> void:
 func _initialize() -> void:
 	var run := Run.new(true, false)
 	_check_road_shapes()
+	_check_natural_shoulders()
 	_check_route(run)
 	_check_first_marker(run)
 	await _check_streaming(run)
@@ -57,6 +58,36 @@ func _check_road_shapes() -> void:
 	_check(straights == 9 and tight_left == 3 and tight_right == 3,
 		"Le tracé contient 15 %% de droites et 10 %% de virages serrés : %d droites, %d à gauche, %d à droite"
 		% [straights, tight_left, tight_right])
+
+
+func _check_natural_shoulders() -> void:
+	const INDEX := 5
+	var paint := StandardMaterial3D.new()
+	for wide: bool in [false, true]:
+		var run := Run.new(false, false, wide)
+		run.start(27)
+		for biome: String in ["hills", "forest", "mesa", "desert", "beach", "snow"]:
+			run.set_route([biome])
+			var section := Section.new()
+			section.build(run, INDEX, paint)
+			var arrays := section.mesh.surface_get_arrays(0)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var kind := 12.0 if biome == "snow" else 11.0
+			var sides := {}
+			for i in vertices.size():
+				var z := INDEX * Section.CHUNK - vertices[i].z
+				var offset := vertices[i].x - Road.road_x(z)
+				var fraction := (absf(offset) - run.road_half_width) / Road.LANE_WIDTH
+				if fraction <= 0.001 or fraction >= 0.999:
+					continue
+				# Chaque sommet de l'accotement doit porter le fondu, sans bande superposée.
+				if uv[i].distance_to(Vector2(fraction, kind)) > 0.001:
+					sides.clear()
+					break
+				sides[signf(offset)] = true
+			_check(sides.size() == 2, "%s / %d voies : fondu du terrain sur les deux accotements" % [biome, run.lanes.size()])
+			section.free()
 
 
 func _check_route(run: Run) -> void:
