@@ -84,7 +84,7 @@ func advance_build(rows := 2) -> bool:
 		return false
 	var lap := Terrain.lap_at(start + CHUNK)
 	var sign_z := Road.z_for_lap(lap)
-	if not sign and lap > 1 and sign_z >= start and sign_z < start + CHUNK:
+	if not _course.scenic and not sign and lap > 1 and sign_z >= start and sign_z < start + CHUNK:
 		var sign_position := Vector3(TerrainGrid.center_at(sign_z) + _course.drivable_half_width + 2.85, 0, start - sign_z)
 		sign = _sign(lap, _course.biome_for_lap(lap), sign_position)
 		sign.position = sign_position

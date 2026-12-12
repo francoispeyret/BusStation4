@@ -65,6 +65,8 @@ const STOP_REQUEST_FAR := 120.0
 const STOP_REQUEST_NEAR := 20.0
 const STOP_REJOIN_METRES := 22.0
 const STOP_REJOIN_SECONDS := 3.2
+const SCENIC_CRUISE_SPEED := 52.0
+const SCENIC_STOP_APPROACH := 75.0
 const SPRING_JUMP_SCALE := 2.0
 const SHOCK_JUMP_SCALE := 0.25
 const BOOST_SPEED := 129.0
@@ -196,6 +198,7 @@ var coach_contact_size := 2.0 * Vector2(BUS_HALF_WIDTH, BUS_HALF_LENGTH)
 var finished := false
 var sequence := 0
 var course_seed := 0
+var scenic := false
 var phase := "driving"
 var intro_progress := 1.0
 var stop_progress := 0.0
@@ -338,6 +341,8 @@ func lighting_time() -> float:
 	var driver = world_driver()
 	if driver != self:
 		return driver.lighting_time()
+	if scenic:
+		return Road.progress_at(course_z()) * LIGHT_CYCLE_SECONDS / BIOMES.size()
 	return lighting_time_override if lighting_time_override >= 0.0 else time + _lighting_time_offset
 
 
@@ -495,6 +500,8 @@ func lap_for_road_marker(marker: int) -> int:
 ## Le tracé se prévoit à partir des bornes logiques, y compris au-delà du bus.
 func toll_z_at(absolute_z: float) -> float:
 	var driver = world_driver()
+	if driver.scenic:
+		return INF
 	var marker := Road.lap_at_z(absolute_z)
 	var gate := toll
 	if gate != null and gate.marker == marker:
@@ -534,6 +541,14 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_star
 	_fill_road()
 
 
+func start_scenic(seed_value: int) -> void:
+	_reset_start(seed_value, false, lanes.back(), 0.0, 0)
+	scenic = true
+	target_speed = SCENIC_CRUISE_SPEED
+	speed = target_speed
+	_update_drive_engine()
+
+
 func start_level_test(completed_laps: int, seed_value: int) -> void:
 	_reset_start(seed_value, false, 0.0, LIGHT_NOON_SECONDS, clampi(completed_laps, 0, MAX_LEVEL_TEST_LAPS))
 	var encounter := _boss_for_lap(lap)
@@ -548,6 +563,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	completed_laps: int) -> void:
 	sequence += 1
 	course_seed = seed_value & 0xffffffff
+	scenic = false
 	_random_state = course_seed
 	_placement_rng.seed = course_seed ^ 0x7f4a7c15
 	_loot_rng.seed = course_seed ^ 0x9e3779b9
@@ -656,6 +672,8 @@ func start_boss_debug(boss_lap: int, seed_value: int) -> bool:
 func biome_for_lap(number: int) -> String:
 	if _world_driver != null:
 		return world_driver().biome_for_lap(number)
+	if scenic:
+		return BIOMES[posmod(maxi(0, number - 1), BIOMES.size())]
 	if boss != null and number >= lap + _held_lap_markers.size():
 		return boss.biome
 	# Les requêtes du rendu gardent le même parcours et ne consomment aucun tirage de trafic.
@@ -679,6 +697,8 @@ func biome_for_lap(number: int) -> String:
 
 
 func stop_side(number: int) -> int:
+	if scenic:
+		return 1
 	return 1 if hash(Vector2i(course_seed, number)) & 1 else -1
 
 
@@ -810,6 +830,9 @@ func end_run() -> void:
 func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0, stop_requested := false) -> void:
 	if finished or phase == "boss_dialogue" or dt <= 0.0 or not is_finite(dt):
 		return
+	if scenic:
+		_step_scenic(minf(dt, 0.2))
+		return
 	var remaining := dt
 	var steering := clampf(steer_input, -1.0, 1.0) if is_finite(steer_input) else 0.0
 	var depth_command := clampf(depth_input, -1.0, 1.0) if is_finite(depth_input) else 0.0
@@ -885,6 +908,28 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 		_phase_time += dt_crash
 		crash_progress = minf(1.0, _phase_time / CRASH_SECONDS)
 		finished = crash_progress >= 1.0
+
+
+func _step_scenic(remaining: float) -> void:
+	while remaining > 0.00001:
+		var interval := minf(remaining, 1.0 / 40.0)
+		var previous_z := road_z
+		if can_request_stop() and Road.stop_z(road_lap()) - road_z <= SCENIC_STOP_APPROACH:
+			_begin_pull_in()
+		if phase == "driving":
+			_advance_clock(interval)
+			_update_speed(interval, false, false, false)
+			_update_drive_engine()
+			var path := speed * interval / 3.6
+			_drive(path, 0.0, interval, INF, true)
+			distance += path
+			_update_wheel_contact(true)
+			_update_lap()
+		else:
+			interval = minf(interval, _service_duration - _phase_time)
+			_advance_service(interval)
+		_traffic.advance_scenic(self, interval, road_z - previous_z)
+		remaining -= interval
 
 
 func _hit_traffic(kind: String, side: float) -> void:
@@ -1072,10 +1117,16 @@ func _advance_service(dt: float) -> void:
 
 func _reward_stop_arrival() -> void:
 	health = MAX_HEALTH
+	if scenic:
+		event_happened.emit("stop_arrived", 0)
+		return
 	_event("stop_arrived")
 
 
 func _reward_stop_departure() -> void:
+	if scenic:
+		event_happened.emit("stop_departed", 0)
+		return
 	_reward("stop_departed", 300)
 
 
@@ -1272,8 +1323,7 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 	if motion_driver != null:
 		speed = motion_driver.speed
 		target_speed = motion_driver.target_speed
-	gear = mini(6, 1 + floori(speed / 21.0))
-	rpm = roundi(1500.0 + speed * 89.0 / (1.0 + (gear - 1) * 0.64))
+	_update_drive_engine()
 	var path_speed := previous_speed if shared_power else speed
 	if forced_braking:
 		path_speed = (previous_speed + speed) * 0.5
@@ -1402,6 +1452,8 @@ func _apply_shoulder_penalty(travelled_metres: float) -> void:
 
 func _update_course(travel: float) -> void:
 	_update_lap()
+	if scenic:
+		return
 	if _world_driver == null and _toll != null:
 		_update_toll_passage()
 	_check_objects(travel)
@@ -1420,6 +1472,13 @@ func _update_course(travel: float) -> void:
 func _update_lap() -> void:
 	var progress := Road.progress_at(course_z())
 	var marker := 1 + floori(progress)
+	if scenic:
+		lap_progress = fmod(progress, 1.0)
+		if marker != lap:
+			lap = marker
+			biome = biome_for_lap(marker)
+			boarding_progress = 0.0
+		return
 	var encounter := boss
 	if encounter != null and _world_driver == null:
 		# Prolonge le biome et décale les prochaines bornes du parcours prévu.
@@ -1701,6 +1760,11 @@ func _update_speed(dt: float, powered: bool, shared_boost: bool, shoulder_limite
 			target = minf(34.0, target)
 		var rate := 62.0 + 1.5 * maxf(0.0, speed - 165.0) if speed > target else 13.0
 		speed = move_toward(speed, target, rate * dt)
+
+
+func _update_drive_engine() -> void:
+	gear = mini(6, 1 + floori(speed / 21.0))
+	rpm = roundi(1500.0 + speed * 89.0 / (1.0 + (gear - 1) * 0.64))
 
 
 func _steering_motion(path: float, dt: float, command: float, remaining_slip: float, speed_kmh: float) -> float:

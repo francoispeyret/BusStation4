@@ -39,12 +39,16 @@ const SPEEDS := {
 	"jackie_car": Vector2(10.0, 15.0), "garbage_truck": Vector2(4.0, 6.8),
 }
 const BUMPERS := ["motorcycle", "chopper"]
+const SCENIC_FAST_VEHICLES := ["car", "convertible", "motorcycle", "chopper"]
+const SCENIC_HEADWAY_SECONDS := 1.4
+const SCENIC_MIN_GAP := 4.0
 
 var vehicles: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _kind_rng := RandomNumberGenerator.new()
 var _next_spawn := 0.0
 var _serial := 0
+var _scenic_spawn_delays: Dictionary[int, float] = {-1: 0.0, 1: 0.0}
 
 
 func reset(course_seed: int, start_z := 0.0) -> void:
@@ -53,6 +57,8 @@ func reset(course_seed: int, start_z := 0.0) -> void:
 	_kind_rng.seed = course_seed ^ 0x67d79b32
 	_next_spawn = start_z + _rng.randf_range(22, 58)
 	_serial = 0
+	_scenic_spawn_delays[-1] = 0.0
+	_scenic_spawn_delays[1] = 0.0
 
 
 func add_vehicle(kind: String, direction: int, lane: float, z: float) -> Dictionary:
@@ -138,6 +144,82 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 			elif offset < (item.get("lane_count", 1) + 1) * 0.5:
 				return
 		add_vehicle(kind, direction, lane, ahead)
+
+
+func advance_scenic(run, dt: float, travel: float) -> void:
+	for vehicle in vehicles:
+		vehicle.z -= travel
+	for vehicle in vehicles:
+		_drive_scenic_vehicle(run.road_z, vehicle, dt)
+	for index in range(vehicles.size() - 1, -1, -1):
+		var z: float = vehicles[index].z
+		if z < -Road.REAR_VISIBILITY_METRES or z > 245.0:
+			vehicles.remove_at(index)
+
+	if _serial == 0:
+		_add_scenic_vehicle(run, -1, 112.0)
+		_add_scenic_vehicle(run, 1, 48.0)
+		_scenic_spawn_delays[-1] = 4.0
+		_scenic_spawn_delays[1] = 8.0
+		return
+
+	for direction: int in _scenic_spawn_delays:
+		_scenic_spawn_delays[direction] -= dt
+		if _scenic_spawn_delays[direction] > 0.0:
+			continue
+		var behind := direction > 0 and _rng.randf() < 0.40
+		var z := -Road.REAR_VISIBILITY_METRES + 1.0 if behind else _rng.randf_range(164.0, 195.0)
+		var clear := true
+		for vehicle in vehicles:
+			if vehicle.direction == direction and absf(vehicle.z - z) < 38.0:
+				clear = false
+				break
+		_scenic_spawn_delays[direction] = 2.0
+		if clear:
+			_add_scenic_vehicle(run, direction, z)
+			_scenic_spawn_delays[direction] = _rng.randf_range(7.0, 12.0) if direction < 0 else _rng.randf_range(10.0, 16.0)
+
+
+func _add_scenic_vehicle(run, direction: int, z: float) -> void:
+	var marker := Road.lap_at_z(run.road_z + z)
+	var biome: String = run.biome_for_lap(marker)
+	var from_behind := direction > 0 and z < 0.0
+	var kind := _pick_vehicle(marker, biome)
+	if from_behind:
+		kind = SCENIC_FAST_VEHICLES[_kind_rng.randi_range(0, SCENIC_FAST_VEHICLES.size() - 1)]
+	elif _rng.randf() < 0.15:
+		kind = "bus"
+	# La voie du milieu permet de dépasser le car pendant son trajet et son arrêt au quai.
+	var lane := -1.0 if direction < 0 else 0.0
+	var vehicle := add_vehicle(kind, direction, lane, z)
+	var speed_limit := 16.0 if direction < 0 else 12.0
+	vehicle.speed = _rng.randf_range(16.0, 19.0) if from_behind else minf(vehicle.speed, speed_limit)
+	vehicle.cruise_speed = vehicle.speed
+
+
+func _drive_scenic_vehicle(road_z: float, vehicle: Dictionary, dt: float) -> void:
+	var gap := INF
+	var leader: Dictionary = {}
+	for other in vehicles:
+		if other.direction != vehicle.direction:
+			continue
+		var distance: float = (other.z - vehicle.z) * vehicle.direction
+		if distance > 0.0 and distance < gap:
+			gap = distance
+			leader = other
+
+	var desired: float = vehicle.cruise_speed
+	var free_space := INF
+	if not leader.is_empty():
+		var length: float = SIZES[vehicle.type].z + SIZES[leader.type].z
+		free_space = maxf(0.0, gap - length - SCENIC_MIN_GAP)
+		var headway: float = vehicle.speed * SCENIC_HEADWAY_SECONDS
+		desired = minf(desired, maxf(0.0, leader.speed + (free_space - headway) * 0.5))
+	var acceleration := 2.8 if desired < vehicle.speed else 1.4
+	vehicle.speed = move_toward(vehicle.speed, desired, acceleration * dt)
+	var projection := cos(atan(Road.road_slope(road_z + vehicle.z)))
+	var movement := minf(free_space, vehicle.speed * projection * dt)
+	vehicle.z += movement * vehicle.direction
 
 
 func _pick_vehicle(lap: int, biome := "") -> String:

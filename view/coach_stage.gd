@@ -448,6 +448,9 @@ func _frame() -> void:
 		if _garage_padlock.visible:
 			_garage_padlock.frame(coach.global_position + Vector3.UP * (float(model.height) * 0.48), camera)
 		return
+	if run.scenic:
+		_frame_scenic(run, forward, center, aspect)
+		return
 	var field := 1.0 / 1.55
 	if run.boss != null and run.boss.id == "surfer":
 		# En format étroit, le cadre contient aussi le surfeur au-delà du rivage.
@@ -519,6 +522,18 @@ func _frame() -> void:
 		camera.quaternion = camera.quaternion.slerp(sight.get_rotation_quaternion(), blend)
 	elif run.phase == "boss_outro" and run.boss.outro_focus != Vector3.ZERO:
 		_frame_boss_outro(run, facing)
+	daylight.align_ground_horizon(camera)
+
+
+func _frame_scenic(run: Run, forward: Vector3, center: float, aspect: float) -> void:
+	var right := forward.cross(Vector3.UP)
+	var portrait_scale := maxf(1.0, 1.04 / aspect)
+	var bus_offset := lerpf(float(run.lanes.back()), run.lane_x, 0.4) * Road.LANE_WIDTH
+	var back := (13.8 + maxf(0.0, float(model.length) - 6.0) * 0.35) * portrait_scale
+	var height := 6.5 + float(model.height) * 0.25
+	camera.fov = 63.0
+	camera.position = Vector3(center + bus_offset, height, 0.0) - forward * back + right * 3.6
+	camera.look_at(camera.position + forward - Vector3.UP * 0.14)
 	daylight.align_ground_horizon(camera)
 
 
