@@ -270,15 +270,18 @@ func _test_large_hazard_placement() -> void:
 	for wide_road in [false, true]:
 		var sampled := Run.new(true, false, wide_road)
 		sampled.start(41)
-		sampled.set_route(["forest", "forest", "forest", "forest", "forest", "forest"])
+		sampled.set_route(["forest", "forest", "beach", "beach", "bridge", "bridge"])
 		sampled._fill_road(6200.0)
 		var rotated := 0
+		var tuna := 0
 		for obstacle in sampled.objects:
 			if not Hazards.DEFINITIONS.has(obstacle.type):
 				continue
 			var yaw: float = obstacle.yaw
 			if obstacle.type in Hazards.TREES and yaw != 0.0:
 				rotated += 1
+			if obstacle.type == "tuna":
+				tuna += 1
 			var half_span := Hazards.lateral_half_span(obstacle.type, yaw)
 			var spacing := Run.LANE_WIDTH * cos(atan(Run.road_slope(sampled.road_z + obstacle.z)))
 			var accessible := false
@@ -288,6 +291,7 @@ func _test_large_hazard_placement() -> void:
 					break
 			_check(accessible, "Le placement de %s laisse au moins une voie libre" % obstacle.type)
 		_check(rotated > 0, "Les arbres obliques et transversaux apparaissent sur la chaussée")
+		_check(tuna > 0, "Les thons apparaissent sur la chaussée à %d voies" % sampled.lanes.size())
 
 
 func _test_new_obstacle_contacts() -> void:
@@ -375,6 +379,10 @@ func _test_road_creatures() -> void:
 		_check(first == SkeletonCheck.poses(prop.rig), "La pose de %s se rejoue à temps égal" % kind)
 		for yaw: float in [PI * 0.5, -PI * 0.5]:
 			item.yaw = yaw
+			if kind == "tuna":
+				_check(is_equal_approx(bounds.size.z, Run.LANE_WIDTH)
+					and is_equal_approx(2.0 * Hazards.lateral_half_span(kind, yaw), Run.LANE_WIDTH),
+					"Le thon de profil et son empreinte occupent exactement une voie au repos")
 			for distance: float in [12.0, 52.0]:
 				item.z = distance
 				road._update_props(_run)
@@ -382,6 +390,9 @@ func _test_road_creatures() -> void:
 				var tangent := atan(_run.road_slope(_run.road_z + distance))
 				var lateral := Basis(Vector3.UP, tangent) * prop.basis
 				var pose := SkeletonCheck.bounds(prop, prop.rig, Transform3D(lateral, Vector3.ZERO))
+				if kind == "tuna":
+					_check(absf(pose.size.x - Run.LANE_WIDTH) <= 0.04 * Run.LANE_WIDTH,
+						"Le battement de la queue du thon préserve la largeur de la silhouette")
 				_check(pose.size.x >= Hazards.MIN_CREATURE_WIDTH and absf(pose.position.y) < 0.01,
 					"%s couvre un quart de voie et garde un appui sur la chaussée" % kind)
 		road.set_reduced_motion(true)

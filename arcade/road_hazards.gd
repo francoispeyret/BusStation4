@@ -6,6 +6,8 @@ const MINIMUM_WIDTH := 0.80 * Road.LANE_WIDTH
 # Les animaux sont de profil. Garder un quart de voie, même quand la tête et la queue pivotent.
 const MIN_CREATURE_WIDTH := 0.25 * Road.LANE_WIDTH
 const SMALL_CREATURE_HALF_LENGTH := 0.5 * MIN_CREATURE_WIDTH * 1.05
+# Longueur du thon de profil, nageoires et hauteur proportionnelles au modèle.
+const TUNA_LENGTH := Road.LANE_WIDTH
 const ASSET_HALF_WIDTH := 0.425 * Road.LANE_WIDTH
 const TREES := ["tree_trunk", "fallen_fir"]
 const TREE_HALF_LENGTH := 3.0
@@ -55,7 +57,8 @@ const DEFINITIONS := {
 		"biomes": ["snow"],
 	},
 	"tuna": {
-		"footprint": Vector2(0.405, 0.75), "height": 0.45, "bumper": true,
+		"footprint": Vector2(0.27 * TUNA_LENGTH, 0.5 * TUNA_LENGTH),
+		"height": 0.30 * TUNA_LENGTH, "bumper": true,
 		"biomes": ["bridge", "beach"],
 	},
 	DELIVERY_BOX: {"footprint": Vector2(0.55, 0.55), "height": 0.70},
