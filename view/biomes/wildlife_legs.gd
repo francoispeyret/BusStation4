@@ -84,6 +84,15 @@ func plant(pose: Transform3D, grid: Grid, motion: String, cycle: float, stride: 
 		target += vertical * (floor_y + clearance - 0.006 - contact.y)
 		_solve(leg, root, target)
 
+# Sur l’asphalte, une seule patte avant se replie. Les autres restent en appui.
+func plant_on_road(side: float, lift: float) -> void:
+	var root := _rig.get_bone_pose(0)
+	for leg in legs:
+		var target := leg.foot
+		if not leg.hind and leg.side == side:
+			target += Vector3(0.0, lift, -0.45 * lift)
+		_solve(leg, root, target)
+
 func _solve(leg: Leg, root: Transform3D, target: Vector3) -> void:
 	var hip := root * _rig.get_bone_rest(leg.hip).origin
 	var axis := target - hip

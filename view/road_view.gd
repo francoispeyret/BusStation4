@@ -1,5 +1,6 @@
 extends Node3D
 
+const RoadCreature := preload("res://view/road_creature.gd")
 const Props = preload("res://view/road_props.gd")
 const Road = preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
@@ -416,6 +417,8 @@ func _update_props(run) -> void:
 		prop.position.y += float(object.get("height", 0.0))
 		if breakdown:
 			prop.get_node("BreakdownSmoke").render_puffs(run.time, id, _effects.reduced_motion)
+		elif prop is RoadCreature:
+			prop.animate(run.time, id, object.z, object.get("yaw", 0.0), _effects.reduced_motion)
 		elif object.type == Run.RoadHazards.COW_PAT:
 			prop.get_node("CowPatFlies").render_swarm(run.time, id, _effects.reduced_motion)
 		seen[id] = true

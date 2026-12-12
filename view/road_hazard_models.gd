@@ -1,6 +1,7 @@
 extends RefCounted
 ## Obstacles peints mis en cache par géométrie et par teinte.
 
+const Creature := preload("res://view/road_creature.gd")
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const Conifers := preload("res://view/biomes/painted_conifers.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
@@ -27,6 +28,8 @@ static var _models: Dictionary[String, Mesh] = {}
 static func model(kind: String, object: Dictionary) -> Mesh:
 	if kind not in Hazards.DEFINITIONS or kind in Hazards.BREAKDOWNS:
 		return null
+	if kind in Creature.SCENES:
+		return Creature.model(kind)
 	var size := Hazards.visual_size(kind)
 	if kind == "fallen_fir":
 		var variant := posmod(int(object.get("variant", 0)), Hazards.FIR_VARIANTS)
@@ -45,11 +48,6 @@ static func model(kind: String, object: Dictionary) -> Mesh:
 		"tree_trunk": _trunk(shape)
 		"boulder": _rock(shape, index, rock_color)
 		"trash_bin": _trash_bin(shape)
-		"duck": _duck(shape)
-		"red_fox": _fox(shape, Color("#bd5932"), Color("#493a39"), 0.14)
-		"sand_fox": _fox(shape, Color("#d8ac71"), Color("#83564b"), 0.19)
-		"white_fox": _fox(shape, Color("#e1e9e9"), Color("#9eabb0"), 0.11)
-		"tuna": _tuna(shape)
 		Hazards.DELIVERY_BOX: _delivery_box(shape)
 		"washing_machine": _washing_machine(shape)
 		"branch": _branch(shape)
@@ -114,58 +112,6 @@ static func _trash_bin(shape: Shape) -> void:
 		shape.tube(Vector3(side * 0.25, 0.15, 0.23), Vector3(side * 0.39, 0.15, 0.23),
 			0.15, 0.15, IRON, 9)
 		shape.box(Vector3(side * 0.24, 0.49, -0.29), Vector3(0.06, 0.55, 0.035), paint.lightened(0.11))
-
-
-static func _duck(shape: Shape) -> void:
-	var white := Color("#f0e2ba")
-	shape.oval(Vector3(0, 0.23, 0.08), Vector3(0.25, 0.19, 0.33), white, 8)
-	shape.oval(Vector3(0, 0.41, -0.20), Vector3(0.13, 0.14, 0.15), white.lightened(0.26), 8)
-	shape.oval(Vector3(0, 0.36, -0.36), Vector3(0.11, 0.051, 0.12), Color("#e6a14b"), 7)
-	shape.oval(Vector3(0, 0.34, 0.34), Vector3(0.14, 0.070, 0.13), white, 7)
-	for side: float in [-1, 1]:
-		shape.oval(Vector3(side * 0.15, 0.26, 0.13), Vector3(0.125, 0.11, 0.25), Color("#dbbd8c"), 7)
-		shape.box(Vector3(side * 0.117, 0.45, -0.24), Vector3(0.031, 0.039, 0.043), IRON)
-		shape.box(Vector3(side * 0.095, 0.041, -0.02), Vector3(0.106, 0.081, 0.17), Color("#e6a14b"))
-
-
-static func _fox(shape: Shape, fur: Color, paws: Color, ears: float) -> void:
-	var cream := Color("#f3e5ca")
-	shape.oval(Vector3(0, 0.29, 0.09), Vector3(0.20, 0.15, 0.32), fur, 8)
-	shape.oval(Vector3(0, 0.39, -0.23), Vector3(0.18, 0.14, 0.18), fur, 8)
-	shape.tube(Vector3(0, 0.35, -0.32), Vector3(0, 0.29, -0.54), 0.12, 0.039, cream, 6)
-	shape.oval(Vector3(0, 0.30, -0.55), Vector3(0.039, 0.039, 0.038), IRON, 7)
-	shape.oval(Vector3(0.09, 0.29, 0.43), Vector3(0.16, 0.10, 0.23), fur, 8)
-	shape.oval(Vector3(0.19, 0.29, 0.57), Vector3(0.09, 0.074, 0.10), cream, 7)
-	for side: float in [-1, 1]:
-		var root := Vector3(side * 0.103, 0.46, -0.22)
-		var tip := root + Vector3(side * 0.046, ears, 0.034)
-		shape.tube(root, tip, 0.072, 0.012, fur, 4)
-		shape.face(root + Vector3(-0.048, 0.012, -0.042), root + Vector3(0.048, 0.012, -0.042),
-			tip - Vector3.BACK * 0.014, cream.darkened(0.17))
-		shape.box(Vector3(side * 0.129, 0.416, -0.338), Vector3(0.045, 0.035, 0.027), IRON)
-		for z: float in [-0.19, 0.29]:
-			shape.tube(Vector3(side * 0.117, 0.24, z), Vector3(side * 0.13, 0.045, z - 0.04),
-				0.065, 0.046, paws, 5)
-			shape.box(Vector3(side * 0.13, 0.039, z - 0.066), Vector3(0.102, 0.077, 0.16), paws)
-
-
-static func _tuna(shape: Shape) -> void:
-	var silver := Color("#a3b8c2")
-	var blue := Color("#385c7a")
-	shape.oval(Vector3(0, 0.19, -0.03), Vector3(0.19, 0.175, 0.51), silver, 10)
-	shape.oval(Vector3(0, 0.27, -0.03), Vector3(0.172, 0.095, 0.43), blue, 10)
-	shape.tube(Vector3(0, 0.19, 0.28), Vector3(0, 0.19, 0.57), 0.097, 0.051, blue, 7)
-	var fin_root := Vector3(0, 0.21, 0.48)
-	var tail := Vector3(0, 0.22, 0.60)
-	for side: float in [-1, 1]:
-		var tip := Vector3(side * 0.28, 0.21, 0.71)
-		shape.face(fin_root, tail, tip, blue)
-		shape.face(tip, tail, fin_root, blue)
-		var pectoral := Vector3(side * 0.155, 0.17, -0.14)
-		var end := Vector3(side * 0.29, 0.10, 0.15)
-		shape.face(pectoral, end, pectoral + Vector3.BACK * 0.24, blue)
-		shape.face(pectoral, pectoral + Vector3.BACK * 0.24, end, blue)
-		shape.oval(Vector3(side * 0.11, 0.241, -0.379), Vector3(0.029, 0.031, 0.033), IRON, 8)
 
 
 static func _delivery_box(shape: Shape) -> void:

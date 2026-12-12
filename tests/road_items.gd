@@ -1,5 +1,6 @@
 extends SceneTree
 
+const SkeletonCheck := preload("res://tests/skeleton_check.gd")
 const Run := preload("res://arcade/run.gd")
 const CoopRun := preload("res://arcade/coop_run.gd")
 const Hazards := preload("res://arcade/road_hazards.gd")
@@ -338,6 +339,54 @@ func _test_new_obstacle_contacts() -> void:
 		marked_metres += 0.5 * (mark[0].distance_to(mark[2]) + mark[1].distance_to(mark[3]))
 	_check(_run.tire_tracks.remaining == 0.0 and absf(marked_metres - 50.0) < 0.15,
 		"Les deux traces suivent les pneus pendant cinquante mètres et s’arrêtent")
+
+
+func _test_road_creatures() -> void:
+	var road := RoadView.new()
+	root.add_child(road)
+	_reset()
+	for kind: String in Hazards.DEFINITIONS:
+		if not Hazards.DEFINITIONS[kind].get("bumper", false):
+			continue
+		_run.objects.clear()
+		_run._add_object(0.0, 12.0, kind, {"yaw": PI * 0.5})
+		var item: Dictionary = _run.objects.front()
+		_run.time = 0.35
+		road.set_reduced_motion(false)
+		road._update_props(_run)
+		var prop := road._visible_props[item.id] as RoadView.RoadCreature
+		_check(prop != null and prop.skin != null and prop.get_node(prop.skeleton) == prop.rig,
+			"Le modèle de %s est articulé" % kind)
+		if not prop or not prop.skin:
+			continue
+		var bounds := prop.mesh.get_aabb()
+		var base := bounds.get_center() - Vector3.UP * 0.5 * bounds.size.y
+		_check(prop.mesh == road._props.model(kind) and base.length() < 0.001
+			and bounds.size.is_equal_approx(Hazards.visual_size(kind)), "Le gabarit au repos de %s correspond au contact" % kind)
+		var first := SkeletonCheck.poses(prop.rig)
+		var place := prop.transform
+		_run.time += 0.4
+		road._update_props(_run)
+		_check(prop.transform == place and first != SkeletonCheck.poses(prop.rig), "%s bouge sur place" % kind)
+		_run.time = 0.35
+		road._update_props(_run)
+		_check(first == SkeletonCheck.poses(prop.rig), "La pose de %s se rejoue à temps égal" % kind)
+		for yaw: float in [PI * 0.5, -PI * 0.5]:
+			item.yaw = yaw
+			for distance: float in [12.0, 52.0]:
+				item.z = distance
+				road._update_props(_run)
+				var pose := SkeletonCheck.bounds(prop, prop.rig, Transform3D(Basis(Vector3.UP, -yaw), Vector3.ZERO))
+				_check(pose.size.x >= Hazards.MINIMUM_WIDTH and absf(pose.position.y) < 0.01,
+					"%s couvre la voie et garde un appui sur la chaussée" % kind)
+		road.set_reduced_motion(true)
+		road._update_props(_run)
+		var still := SkeletonCheck.poses(prop.rig)
+		_run.time += 1.0
+		item.z = 8.0
+		road._update_props(_run)
+		_check(still == SkeletonCheck.poses(prop.rig) and still != first, "%s respecte les animations réduites" % kind)
+	road.free()
 
 
 func _test_cow_pat_flies() -> void:
@@ -923,6 +972,7 @@ func _test() -> void:
 	_test_difficulty_density()
 	_test_difficulty_tolls()
 	_test_new_obstacle_contacts()
+	_test_road_creatures()
 	_test_cow_pat_flies()
 	_test_ramp_generation()
 	_test_ramp_view()

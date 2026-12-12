@@ -6,6 +6,7 @@ const PROPS := preload("res://view/arcade_props.res")
 const ROAD_ITEMS := preload("res://view/road_item_models.gd")
 const HAZARDS := preload("res://view/road_hazard_models.gd")
 const RoadHazards := preload("res://arcade/road_hazards.gd")
+const RoadCreature := preload("res://view/road_creature.gd")
 const CowPatFlies := preload("res://view/cow_pat_flies.gd")
 const BossModels := preload("res://view/boss_models.gd")
 const AttackSpell := preload("res://arcade/attack_spell.gd")
@@ -61,6 +62,8 @@ func model(key: String, object: Dictionary = {}) -> Mesh:
 	return MODELS.get_item_mesh(MODELS.find_item_by_name(key))
 
 func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
+	if kind in RoadCreature.SCENES:
+		return RoadCreature.new(kind)
 	var node := MeshInstance3D.new()
 	node.mesh = model(kind, object)
 	if kind == "ramp":

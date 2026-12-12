@@ -1,5 +1,6 @@
 extends SceneTree
 
+const SkeletonCheck := preload("res://tests/skeleton_check.gd")
 const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
 const Section := preload("res://view/biomes/road_section.gd")
@@ -125,12 +126,12 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 					_check_reduced_motion(population, child, grid, key)
 					_models[key] = true
 				var first_pose: Transform3D = child.transform
-				var first := _bones(child.puppet.rig)
+				var first := SkeletonCheck.poses(child.puppet.rig)
 				child.animate(13.71, grid)
 				_check_paws(child, grid, hint)
-				_check(first != _bones(child.puppet.rig), "%s : articulation immobile de %s" % [hint, key])
+				_check(first != SkeletonCheck.poses(child.puppet.rig), "%s : articulation immobile de %s" % [hint, key])
 				child.animate(12.5, grid)
-				_check(first_pose == child.transform and first == _bones(child.puppet.rig),
+				_check(first_pose == child.transform and first == SkeletonCheck.poses(child.puppet.rig),
 					"%s : la pose de %s dépend de l'image précédente" % [hint, key])
 				seen.articulation = true
 			var extent := _posed_bounds(child)
@@ -216,46 +217,18 @@ func _check_reduced_motion(population, actor: Actor, grid: Grid, key: String) ->
 	grid.run.road_z = grid.start + Section.CHUNK * 0.5
 	population.animate(12.5, true)
 	var still := actor.transform
-	var pose := _bones(actor.puppet.rig)
+	var pose := SkeletonCheck.poses(actor.puppet.rig)
 	population.animate(13.71, true)
-	_check(still == actor.transform and pose == _bones(actor.puppet.rig), key + " bouge en animations réduites")
+	_check(still == actor.transform and pose == SkeletonCheck.poses(actor.puppet.rig), key + " bouge en animations réduites")
 	population.animate(12.5, false)
-	_check(pose != _bones(actor.puppet.rig), key + " ne reprend pas son mouvement")
+	_check(pose != SkeletonCheck.poses(actor.puppet.rig), key + " ne reprend pas son mouvement")
 	grid.run.road_z = road_z
 
 # Les bornes du maillage au repos ignorent par exemple le bout des ailes et les bois.
-# Composer les poses locales car les sections de ce test sont hors de l'arbre.
 func _posed_bounds(actor: Actor) -> AABB:
 	if not actor.puppet:
 		return actor.transform * actor.body.mesh.get_aabb()
-	var rig := actor.puppet.rig
-	var skin := actor.body.skin
-	var bones := _bones(rig)
-	for i in bones.size():
-		var parent := rig.get_bone_parent(i)
-		bones[i] = (actor.transform if parent < 0 else bones[parent]) * bones[i]
-	var transforms: Array[Transform3D] = []
-	for i in skin.get_bind_count():
-		var bone := rig.find_bone(skin.get_bind_name(i))
-		transforms.append(bones[bone] * skin.get_bind_pose(i))
-	var arrays := actor.body.mesh.surface_get_arrays(0)
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
-	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
-	var bounds := AABB()
-	for i in vertices.size():
-		var point := Vector3.ZERO
-		for j in range(4 * i, 4 * i + 4):
-			if weights[j] > 0.0:
-				point += (transforms[joints[j]] * vertices[i]) * weights[j]
-		bounds = AABB(point, Vector3.ZERO) if i == 0 else bounds.expand(point)
-	return bounds
-
-func _bones(rig: Skeleton3D) -> Array[Transform3D]:
-	var bones: Array[Transform3D] = []
-	for i in rig.get_bone_count():
-		bones.append(rig.get_bone_pose(i))
-	return bones
+	return SkeletonCheck.bounds(actor.body, actor.puppet.rig, actor.transform)
 
 func _check_paws(actor: Actor, grid: Grid, hint: String) -> void:
 	if not actor.puppet or actor.on_water or actor.elevation > 0.25:
