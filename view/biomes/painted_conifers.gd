@@ -89,30 +89,38 @@ func _orchard(variant: int) -> void:
 	var top := Vector3(0.16, 0.34, 0.17) if slender else Vector3(0.265, 0.227, 0.24)
 	_cluster(crown, top, 1.53, palette, 0.42)
 
-# Des bouquets asymétriques, dont deux étages se chevauchent sur la fourche.
+# Les anneaux décalés suivent le galbe du bouquet, incliné vers sa branche.
 func _cluster(center: Vector3, size: Vector3, spin: float, palette: Array, lift: float) -> void:
 	var shadow: Color = palette[0]
 	var green: Color = palette[1]
 	var light: Color = palette[2]
+	var lower := PackedVector3Array()
 	var rim := PackedVector3Array()
-	var crest := PackedVector3Array()
+	var shoulder := PackedVector3Array()
+	var upper := PackedVector3Array()
+	var tilt := Vector3(cos(spin), 0, sin(spin)) * 0.15
 	for i in 7:
 		var a := spin + TAU * i / 7.0
-		var w := _rng.randf_range(0.81, 1.17)
-		rim.append(center + size * Vector3(cos(a) * w, _rng.randf_range(-0.40, 0.06), sin(a) * w))
-		crest.append(center + size * Vector3(cos(a + 0.32) * 0.75, _rng.randf_range(0.33, 0.80), sin(a + 0.32) * 0.75))
-	var tip := center + size * Vector3(0.23, 1, -0.16)
-	var bottom := center - Vector3.UP * size.y * 0.84
+		var ray := Vector3(cos(a), 0, sin(a))
+		var radius := _rng.randf_range(0.94, 1.06)
+		var dip := _rng.randf_range(-0.09, 0.09) - ray.dot(tilt)
+		var rise := _rng.randf_range(-0.05, 0.05)
+		lower.append(center + size * (ray.rotated(Vector3.UP, -0.39) * (0.74 * radius)
+			+ Vector3.UP * (-0.59 + dip * 0.65)))
+		rim.append(center + size * (ray * radius + Vector3.UP * (dip - 0.07)))
+		shoulder.append(center + size * (ray.rotated(Vector3.UP, 0.09) * (0.82 * radius)
+			+ Vector3.UP * (0.54 + dip * 0.76) + tilt * 0.5))
+		upper.append(center + size * (ray.rotated(Vector3.UP, 0.48) * (0.47 * radius)
+			+ Vector3.UP * (0.85 + rise) + tilt))
+	var base := center - Vector3.UP * size.y * 0.84
+	var dome := center + size * (tilt + Vector3.UP * 0.97)
+	_join(lower, rim, shadow.lerp(green, 0.64 + lift * 0.75))
+	_join(rim, shoulder, green.lerp(light, lift * 0.73))
+	_join(shoulder, upper, green.lerp(light, lift + 0.14))
 	for i in 7:
 		var j := (i + 1) % 7
-		_face(rim[j], rim[i], bottom, shadow.lerp(green, lift))
-		_face(rim[i], rim[j], crest[j], shadow.lerp(green, 0.51 + lift))
-		_face(rim[i], crest[j], crest[i], green.lerp(light, lift))
-		_face(crest[i], crest[j], tip, green.lerp(light, lift + 0.37))
-		# Deux folioles dressées cassent le contour et reprennent les tons clairs.
-		if i % 3 == 1:
-			var end := crest[i] + (crest[i] - center) * 0.41 + Vector3.UP * size.y * 0.16
-			_face(crest[i].lerp(rim[i], 0.26), end, crest[i].lerp(crest[j], 0.38), light)
+		_face(lower[j], lower[i], base, shadow.lerp(green, 0.18 + lift))
+		_face(upper[i], upper[j], dome, green.lerp(light, lift + 0.33))
 
 func _spruce(variant: int, snow: bool) -> void:
 	var levels := 3 + variant
