@@ -1,6 +1,7 @@
 extends RefCounted
 ## Les lots redimensionnent le plan (centré, de 1 × 1), les étages restent en mètres.
 
+const Town := preload("res://view/biomes/town_scenery.gd")
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const SIDES := [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT]
@@ -20,8 +21,8 @@ static func mesh(key: String) -> Mesh:
 		return _cache[key]
 	var model := new()
 	match key:
-		"cityShop0": model._shop(Color("#b18a72"), Color("#943f3f"), 2)
-		"cityShop1": model._shop(Color("#afae8b"), Color("#396e67"), 3)
+		"cityShop0": model._shop(Color("#e5ad74"), Color("#db574c"), 2)
+		"cityShop1": model._shop(Color("#bccb99"), Color("#318b89"), 3)
 		"cityLoft0": model._loft(Color("#a06655"), Color("#cba58b"), 5, true)
 		"cityLoft1": model._loft(Color("#b79c84"), Color("#e0c3a4"), 6, false)
 		"cityOffice0": model._office(Color("#829795"), Color("#416077"), 7, false)
@@ -56,14 +57,28 @@ func _shop(stone: Color, accent: Color, floors: int) -> void:
 	_cornice(WIDTH, top, stone.lightened(0.16))
 	for side: Vector3 in SIDES:
 		_entrance(side, WIDTH, 3.60, accent, 3)
-	for stripe in 9:
-		var left := (stripe - 4.5) * 0.087
-		var length := 0.087
-		var fabric := accent if stripe % 2 == 0 else Color("#ddd0aa")
-		_body.quad(Vector3(left, 3.25, -0.495), Vector3(left + length, 3.25, -0.495),
-			Vector3(left + length, 3.70, -0.46), Vector3(left, 3.70, -0.46), fabric)
-		_panel(Vector3.FORWARD, 0.496, Vector2(left, 3.06), Vector2(left + length, 3.25), fabric)
+	Town.awning(_body, Vector3(0, 3.78, -0.46), Vector3.FORWARD, 0.81, 0.037, accent)
+	_window_boxes(4.44, 4, accent)
 	_roof_plant(top, stone.darkened(0.53))
+
+
+# Jardin suspendu sur la façade du boulevard. Les feuilles restent en deçà
+# du nez de corniche de la parcelle, même sur les étages les plus étroits.
+func _window_boxes(y: float, count: int, petals: Color) -> void:
+	var spacing := 0.80 / count
+	for bay in count:
+		var x := spacing * (bay + 0.5 - count * 0.5)
+		var center := Vector3(x, y, -0.475)
+		_body.box(center, Vector3(0.78 * spacing, 0.28, 0.039), Color("#b16c52"))
+		for i in 4:
+			var root := center + Vector3((i - 1.5) * spacing * 0.18, 0.11, -0.005)
+			var tip := root + Vector3(0.012, 0.29 + 0.13 * sin(i * 2.4 + bay), -0.003)
+			var side := Vector3.RIGHT * spacing * 0.15
+			_body.face(root - side, tip, root + side, Color("#539359"))
+			_body.face(root - side, root + side, root + Vector3(0.01, -0.56, -0.019), Color("#377760"))
+			var color := petals if i % 2 else Color("#ffcb73")
+			_body.face(tip, tip + side * 0.76 + Vector3.UP * 0.20, tip - side * 0.60 + Vector3.UP * 0.16, color)
+
 
 func _loft(brick: Color, stone: Color, floors: int, stairs: bool) -> void:
 	const WIDTH := 0.91
@@ -75,6 +90,10 @@ func _loft(brick: Color, stone: Color, floors: int, stairs: bool) -> void:
 	_cornice(WIDTH, top, stone)
 	for side: Vector3 in SIDES:
 		_entrance(side, WIDTH, 3.40, brick.darkened(0.30), 3)
+	_window_boxes(4.07 if stairs else 6.71, 5, Color("#fa6873"))
+	var awning := Color("#337d80") if stairs else Color("#d98642")
+	for x: float in [-0.256, 0.256]:
+		Town.awning(_body, Vector3(x, 3.40, -0.46), Vector3.FORWARD, 0.24, 0.035, awning)
 	if stairs:
 		var iron := Color("#4f4546")
 		for floor_index in floors:

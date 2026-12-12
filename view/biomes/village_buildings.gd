@@ -1,6 +1,7 @@
 extends RefCounted
 ## Repères du village en mètres, avec l'entrée principale tournée vers +Z.
 
+const Town := preload("res://view/biomes/town_scenery.gd")
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const LIMESTONE := Color("#c9b698")
 const TRIM := Color("#ded0b3")
@@ -18,10 +19,90 @@ static func make(key: String) -> Mesh:
 		"villageMarket": building._market()
 		"villageLavoir": building._lavoir()
 		"villageBarn": building._barn()
-		_: return null
+		_:
+			if not (key.begins_with("home") or key.begins_with("shop")):
+				return null
+			building._frontage(key)
 	var result := building._body.mesh()
 	result.resource_name = key
 	return result
+
+func _frontage(key: String) -> void:
+	var shop := key.begins_with("shop")
+	var variant := int(key.right(1))
+	var front := Vector3.RIGHT if key.contains("-") else Vector3.LEFT
+	var wall: Color = [Color("#f1c583"), Color("#e6a492"), Color("#b4d7b6")][variant]
+	var paint: Color = [Color("#317f80"), Color("#9c3d56"), Color("#356582")][variant]
+	var tile: Color = [Color("#cf603d"), SLATE, Color("#bc4e43")][variant]
+	var height := 5.57 if variant == 1 else 3.64
+	var width := 7.72 if shop else 6.46
+	var arch := 2.40 if variant == 2 else 1.94
+	var roof := Vector3.UP * height
+	_body.box(roof * 0.5, Vector3(5.62, height, width), wall)
+	_body.box(Vector3.UP * 0.18, Vector3(5.76, 0.36, width + 0.14), LIMESTONE)
+	_body.box(roof - Vector3.UP * 0.11, Vector3(5.78, 0.22, width + 0.16), OAK)
+	if variant == 2:
+		_gable(roof, Vector2(width + 0.64, 6.38), arch, tile, wall, PI / 2.0)
+		_arch(roof + front * 2.83 + Vector3.UP * 0.25, front, 0.88, 0.58, 0.14, SLATE, TRIM)
+	else:
+		_gable(roof, Vector2(6.26, width + 0.76), arch, tile, wall)
+		var dormer := roof + front * 1.83 + Vector3.UP * 1.14
+		_body.box(dormer - Vector3.UP * 0.34, Vector3(1.38, 0.70, 1.54), wall)
+		_gable(dormer, Vector2(1.89, 2.14), 0.76, tile, wall, PI / 2.0)
+		_arch(dormer + front * 0.71 - Vector3.UP * 0.44, front, 0.62, 0.56, 0.10, paint, TRIM)
+	var chimney := roof - front * 0.72 + Vector3.BACK * (width * 0.24)
+	_body.box(chimney + Vector3.UP * 1.61, Vector3(0.68, 2.48, 0.57), TILE)
+	_body.box(chimney + Vector3.UP * 2.85, Vector3(0.85, 0.23, 0.77), TRIM)
+	for edge: int in [-1, 1]:
+		var corner := Vector3.BACK * edge * (width * 0.50 - 0.11)
+		for side: int in [-1, 1]:
+			_body.box(corner + front * 2.74 * side + roof * 0.5, Vector3(0.22, height, 0.23), TRIM)
+		var gable := Vector3.BACK * edge * (width * 0.50 + 0.013)
+		_window(gable + Vector3.UP * 1.68, Vector3.BACK * edge, paint)
+		if variant == 1:
+			_window(gable + Vector3.UP * 4.23, Vector3.BACK * edge, paint)
+	var door := front * 2.835
+	_arch(door, front, 1.26, 1.87, 0.14, paint, TRIM)
+	_body.box(door + Vector3.UP * 0.09 + front * 0.22, Vector3(0.53, 0.18, 1.78), LIMESTONE)
+	_body.lamp_box(door + Vector3(0, 1.57, 0) + front * 0.022, Vector3(0.044, 0.54, 0.74), Color("#ffd593"), Shape.Lens.WINDOW)
+	for edge: int in [-1, 1]:
+		var sill := door + Vector3.BACK * (edge * width * 0.29)
+		if shop:
+			_body.box(sill + Vector3.UP * 1.47, Vector3(0.15, 2.06, 2.36), paint)
+			_body.lamp_box(sill + front * 0.09 + Vector3.UP * 1.47, Vector3(0.071, 1.78, 2.14),
+				Color("#ffda9d"), Shape.Lens.WINDOW)
+		else:
+			_window(sill + Vector3.UP * 1.62, front, paint)
+		if variant == 1:
+			_window(sill + Vector3.UP * 4.22, front, paint)
+	if shop:
+		Town.awning(_body, door + Vector3.UP * 3.18, front, width * 0.95, 1.46, paint)
+
+
+func _window(center: Vector3, outward: Vector3, shutters: Color) -> void:
+	var across := outward.cross(Vector3.UP)
+	var pane := across.abs() * 1.06 + Vector3.UP * 1.30 + outward.abs() * 0.12
+	_body.box(center, pane + across.abs() * 0.21 + Vector3.UP * 0.18, TRIM)
+	_body.lamp_box(center + outward * 0.075, pane, Color("#ffd394"), Shape.Lens.WINDOW)
+	for side: int in [-1, 1]:
+		var pivot := center + across * (side * 0.84) + outward * 0.10
+		_body.box(pivot, across.abs() * 0.39 + Vector3.UP * 1.44 + outward.abs() * 0.12, shutters, -side * 0.18)
+	_body.box(center + outward * 0.147, across.abs() * 1.12 + Vector3.ONE * 0.053, TRIM)
+	_body.box(center + outward * 0.147, Vector3.UP * 1.29 + Vector3.ONE * 0.053, TRIM)
+	var bed := center - Vector3.UP * 0.84 + outward * 0.17
+	_body.box(bed, across.abs() * 1.42 + outward.abs() * 0.40 + Vector3.UP * 0.24, Town.CLAY)
+	for i in 4:
+		var root := bed + across * (i - 1.5) * 0.33 + Vector3.UP * 0.11
+		var tip := root + Vector3.UP * (0.25 + 0.097 * sin(i * 2.35)) + outward * 0.11
+		_body.leaf(root, tip + across * 0.26, 0.22, Color("#47865d"), Vector2(0, 0.06))
+		_body.leaf(root, tip - across * 0.23, 0.20, Color("#7db958"), Vector2(0, 0.06))
+		var fold := root + outward * 0.32 - Vector3.UP * 0.20
+		_body.leaf(root, fold, 0.22, Color("#4b8b58"), Vector2(0, 0.06))
+		var color: Color = Town.BLOOMS[(i + 1) % 4]
+		var petals := Shape.ring(tip, Vector2.ONE * 0.19, 5, i)
+		_body.cap(petals, root, color.darkened(0.18), false, 0.06)
+		_body.cap(petals, tip + Vector3.UP * 0.10, color, true, 0.06)
+
 
 func _church() -> void:
 	_body.box(Vector3(0, 0.18, -1.55), Vector3(8.22, 0.36, 12.88), LIMESTONE.darkened(0.20))
@@ -102,6 +183,16 @@ func _market() -> void:
 	for x: float in [-3.1, 0.0, 3.1]:
 		_body.box(Vector3(x, 3.03, 0), Vector3(0.05, 0.60, 0.05), IRON)
 		_body.lamp_box(Vector3(x, 2.68, 0), Vector3(0.33, 0.18, 0.33), Color("#ffdda1"))
+	for bay in 3:
+		var start := Vector3(-4.60 + 3.067 * bay, 3.24, 3.08)
+		var prev := start
+		for i in range(1, 8):
+			var t := i / 7.0
+			var point := start + Vector3(3.067 * t, -0.39 * sin(PI * t), 0.0)
+			_body.tube(prev, point, 0.019, 0.019, OAK, 3)
+			var tip := (prev + point) * 0.5 + Vector3(0, -0.45, 0.14)
+			_body.face(prev, point, tip, Town.BLOOMS[(i + bay) % 4], Vector3(0, 0, 0.16))
+			prev = point
 	_market_table(Vector3(-2.95, 0.18, 1.41), Color("#b05341"), Color("#d09444"))
 	_market_table(Vector3(0.0, 0.18, -1.25), Color("#626c54"), Color("#b77843"))
 	_market_table(Vector3(2.95, 0.18, 1.41), Color("#6c7377"), Color("#c19a5e"))

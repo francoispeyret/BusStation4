@@ -1,6 +1,7 @@
 extends RefCounted
 ## Mobilier de Grande ville. Chaque modèle partage ses surfaces entre ses instances.
 
+const Town := preload("res://view/biomes/town_scenery.gd")
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const SIGN_FONT := preload("res://assets/archivo-black.woff2")
 const METAL := "#39464c"
@@ -19,7 +20,8 @@ static func mesh(key: String) -> Mesh:
 		"cityHydrant": _hydrant(solid)
 		"cityMailbox": _mailbox(solid)
 		"cityNewspaper": _newspaper(solid)
-		"cityTree": _tree(solid)
+		"cityTree", "cityTreeBloom": Town.tree(solid, false, key == "cityTreeBloom")
+		"cityBench0": _bench(solid)
 		"cityBollard": _bollard(solid)
 		"cityMeter": _meter(solid)
 		"cityFountain": _fountain(solid)
@@ -67,10 +69,36 @@ static func _signal_head(solid: Shape, lights: Shape, p: Vector3) -> void:
 static func _lamp(solid: Shape, lights: Shape) -> void:
 	_box(solid, Vector3(0, 0.08, 0), Vector3(0.31, 0.16, 0.31), STONE)
 	_round(solid, Vector3(0, 2.34, 0), 0.066, 0.126, 4.68, METAL)
-	_beam(solid, Vector3(0, 4.56, 0), Vector3(0.50, 5.04, 0), 0.061, METAL)
-	_beam(solid, Vector3(0.50, 5.04, 0), Vector3(1.16, 5.10, 0), 0.058, METAL)
-	_box(solid, Vector3(1.11, 5.07, 0), Vector3(0.54, 0.14, 0.22), METAL)
-	_box(lights, Vector3(1.11, 4.991, 0), Vector3(0.42, 0.025, 0.15), "#ffe2a1")
+	var prev := Vector3(0, 4.52, 0)
+	for i in range(1, 6):
+		var angle := i * PI * 0.10
+		var point := Vector3(1.11 * (1.0 - cos(angle)), 4.52 + 0.75 * sin(angle), 0)
+		solid.tube(prev, point, 0.074, 0.066, Color(METAL))
+		prev = point
+	solid.tube(prev, Vector3(1.11, 5.05, 0), 0.092, 0.36, Color("#37646a"), 8)
+	lights.tube(Vector3(1.11, 4.94, 0), Vector3(1.11, 5.05, 0), 0.143, 0.30, Color("#ffe4a8"), 8)
+	# Le fanion reste entièrement côté trottoir, derrière la crosse.
+	var pole := Vector3(0, 4.13, 0)
+	solid.tube(pole, pole + Vector3.LEFT * 1.14, 0.042, 0.034, Color("#ca9551"))
+	var cloth := Color("#d35852")
+	var top := Vector3(-0.60, 4.13, 0)
+	var fold := Vector3(-0.60, 3.18, 0.085)
+	var bottom := Vector3(-0.60, 2.46, 0.15)
+	for side: int in [-1, 1]:
+		var edge := Vector3.RIGHT * side * 0.47
+		var mid := fold + edge
+		var end := bottom + edge + Vector3(0, 0.31, -0.16)
+		solid.quad(top, top + edge, mid, fold, cloth)
+		solid.face(fold, mid, end, cloth, Vector3(0, 0, 0.075))
+		solid.face(fold, end, bottom, Color("#f9bd56"), Vector3(0, 0.075, 0.14))
+	for i in 10:
+		var center := top.lerp(fold, 0.5)
+		var a := TAU * i / 10.0
+		var b := TAU * (i + 1) / 10.0
+		for side: int in [-1, 1]:
+			var p := center + Vector3.BACK * side * 0.009
+			solid.face(p, p + Vector3(cos(a), sin(a), -0.0895 * sin(a)) * 0.26,
+				p + Vector3(cos(b), sin(b), -0.0895 * sin(b)) * 0.26, Color("#ffe59a"))
 
 
 static func _street_blade(solid: Shape) -> void:
@@ -118,15 +146,26 @@ static func _newspaper(solid: Shape) -> void:
 	_box(solid, Vector3(0, 0.44, 0.265), Vector3(0.15, 0.055, 0.05), METAL)
 
 
-static func _tree(solid: Shape) -> void:
-	_box(solid, Vector3(0, 0.095, 0), Vector3(1.70, 0.19, 1.70), STONE)
-	_box(solid, Vector3(0, 0.195, 0), Vector3(1.47, 0.035, 1.47), "#685a48")
-	_round(solid, Vector3(0, 1.53, 0), 0.10, 0.22, 2.70, "#695147")
-	_beam(solid, Vector3(0, 2.1, 0), Vector3(0.77, 3.19, 0.21), 0.074, "#695147")
-	_beam(solid, Vector3(0, 2.22, 0), Vector3(-0.74, 3.27, -0.18), 0.064, "#695147")
-	_crown(solid, Vector3(-0.74, 3.82, -0.14), Vector3(1.28, 1.42, 1.03), "#568055")
-	_crown(solid, Vector3(0.76, 3.75, 0.35), Vector3(1.18, 1.22, 1.03), "#789659")
-	_crown(solid, Vector3(0.16, 4.62, -0.24), Vector3(1.31, 1.18, 1.16), "#648d56")
+static func _bench(m: Shape) -> void:
+	var iron := Color("#315359")
+	var wood := Color("#cb7542")
+	for x: float in [-0.74, 0.74]:
+		var seat := Vector3(x, 0.42, 0)
+		m.tube(seat + Vector3(0, -0.42, 0.27), seat, 0.074, 0.042, iron)
+		m.tube(seat + Vector3(0, -0.42, -0.27), seat, 0.074, 0.042, iron)
+		m.tube(seat + Vector3.BACK * 0.31, seat - Vector3.BACK * 0.28, 0.048, 0.048, iron)
+		m.tube(seat - Vector3.BACK * 0.26, seat + Vector3(0, 0.63, -0.41), 0.045, 0.032, iron)
+		var prev := seat + Vector3.BACK * 0.23 + Vector3.UP * 0.057
+		for i in range(1, 6):
+			var a := PI * i / 5.0
+			var point := seat + Vector3(0, 0.057 + 0.25 * sin(a), 0.23 * cos(a))
+			m.tube(prev, point, 0.033, 0.033, iron)
+			prev = point
+	for i in 4:
+		m.box(Vector3(0, 0.47, 0.235 - 0.15 * i), Vector3(2.06, 0.069, 0.133), wood.lightened(0.06 * (i % 3)))
+	for i in 3:
+		var y := 0.62 + 0.155 * i
+		m.box(Vector3(0, y, -0.24 - 0.04 * i), Vector3(2.03, 0.125, 0.063), wood.lightened(0.07 * i))
 
 
 static func _bollard(solid: Shape) -> void:
@@ -214,10 +253,6 @@ static func _letters(surface: Shape, title: String, center: Vector3, basis: Basi
 	for i in range(0, indices.size(), 3):
 		surface.face(center + basis * vertices[indices[i]], center + basis * vertices[indices[i + 1]],
 			center + basis * vertices[indices[i + 2]], ink)
-
-
-static func _crown(surface: Shape, center: Vector3, radii: Vector3, hex: String) -> void:
-	surface.oval(center, radii, Color(hex), 8)
 
 
 static func _box(surface: Shape, center: Vector3, size_: Vector3, hex: String) -> void:

@@ -7,7 +7,13 @@ const Road = preload("res://arcade/road.gd")
 const Terrain = preload("res://view/biomes/terrain.gd")
 const Oil = preload("res://view/biomes/oil_pigment.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
-const SIDES := 7
+const SIDES := 10
+# La couleur du rebord se lit de loin, même sur la face qui reste à l’ombre.
+const RIMS := {
+	"hills": Color("#a5c363"), "village": Color("#c1bd72"), "forest": Color("#69a58a"),
+	"mesa": Color("#ffb164"), "desert": Color("#ffce88"), "beach": Color("#9fc65d"),
+	"bridge": Color("#8cc462"), "snow": Color("#edf8fd"),
+}
 const PAINT_DIRECTION := Vector3(-0.49, 0.61, 0.62)
 
 # Ombre, pied, roche, lumière, crête.
@@ -76,31 +82,50 @@ static func _append_peak(surface: SurfaceTool, grid: Grid, length: int, biome: S
 	var buried := (-6.0 if biome == "bridge" else -4.0) - foot.y
 	var spin := rng.randf_range(0.0, TAU)
 	var slant := Vector3(rng.randf_range(-0.39, 0.39), 0.0, rng.randf_range(-0.32, 0.32)) * dimensions
-	var bottom := PackedVector3Array()
-	var ledge := PackedVector3Array()
-	var crest := PackedVector3Array()
-	for i in SIDES:
-		var angle := spin + i * TAU / SIDES + rng.randf_range(-0.12, 0.12)
-		var span := Vector3(cos(angle), 0.0, sin(angle)) * dimensions * rng.randf_range(0.82, 1.13)
-		bottom.append(span + Vector3.UP * buried)
-		ledge.append(span * lerpf(0.85, 0.57, taper) + slant * 0.45 + Vector3.UP * dimensions.y * rng.randf_range(0.30, 0.56))
-		crest.append(span * lerpf(0.71, 0.24, taper) + slant + Vector3.UP * dimensions.y * rng.randf_range(0.62, 0.86))
+	var marine := biome in ["beach", "bridge"]
+	var shelf := marine or biome == "mesa"
+	var crown: Color = RIMS[biome]
+	var rings: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(),
+		PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
 	var tip := slant * 1.32 + Vector3.UP * dimensions.y
 	var envelope := AABB(foot + tip, Vector3.ZERO)
-	for rim: PackedVector3Array in [bottom, ledge, crest]:
-		for point in rim:
-			envelope = envelope.expand(foot + point)
-	extents.append(envelope)
 	for i in SIDES:
-		var j := (i + 1) % SIDES
-		_face(surface, foot, dimensions.y, pigments, rng, bottom[i], bottom[j], ledge[j])
-		_face(surface, foot, dimensions.y, pigments, rng, bottom[i], ledge[j], ledge[i])
-		_face(surface, foot, dimensions.y, pigments, rng, ledge[i], ledge[j], crest[i])
-		_face(surface, foot, dimensions.y, pigments, rng, ledge[j], crest[j], crest[i])
-		_face(surface, foot, dimensions.y, pigments, rng, crest[i], crest[j], tip)
+		var angle := spin + i * TAU / SIDES + rng.randf_range(-0.13, 0.13)
+		var span := Vector3(cos(angle), 0.0, sin(angle)) * dimensions * rng.randf_range(0.78, 1.13)
+		var step := 0.42 + 0.10 * sin(3.0 * angle) + rng.randf_range(-0.08, 0.08)
+		var ridge := rng.randf_range(0.62, 0.84) if not shelf else rng.randf_range(0.72, 0.83)
+		var ledge := span * lerpf(0.83, 0.57, taper) + slant * 0.45 + Vector3.UP * dimensions.y * step
+		var brow := span * lerpf(0.66, 0.28, taper) + slant + Vector3.UP * dimensions.y * ridge
+		var lip := brow + span * (0.068 if shelf else -0.024) + Vector3.UP * dimensions.y * 0.061
+		rings[0].append(span + Vector3.UP * buried)
+		rings[1].append(ledge)
+		rings[2].append(brow)
+		rings[3].append(lip)
+		rings[4].append(lip.lerp(tip, 0.38) + Vector3.UP * dimensions.y * (0.038 if shelf else 0.0))
+		for ring in rings:
+			ring[i].z = clampf(ring[i].z, -reach, reach)
+			envelope = envelope.expand(foot + ring[i])
+	extents.append(envelope)
+	for layer in range(1, rings.size()):
+		var low := rings[layer - 1]
+		var high := rings[layer]
+		var tint := Color.TRANSPARENT
+		if layer == 3 and biome == "snow":
+			tint = Color("#98bad7")
+		elif layer == 3 and shelf:
+			tint = pigments[3]
+		elif layer == 4:
+			tint = crown
+		for i in SIDES:
+			var j := (i + 1) % SIDES
+			_face(surface, foot, dimensions.y, pigments, rng, low[i], low[j], high[j], tint)
+			_face(surface, foot, dimensions.y, pigments, rng, low[i], high[j], high[i], tint)
+	var top := rings[-1]
+	for i in SIDES:
+		_face(surface, foot, dimensions.y, pigments, rng, top[i], top[(i + 1) % SIDES], tip, crown.lightened(0.14))
 
 static func _face(surface: SurfaceTool, foot: Vector3, height: float, pigments: Array, rng: RandomNumberGenerator,
-		a: Vector3, b: Vector3, c: Vector3) -> void:
+		a: Vector3, b: Vector3, c: Vector3, tint := Color.TRANSPARENT) -> void:
 	var normal := (c - a).cross(b - a).normalized()
 	var light := smoothstep(-0.58, 0.94, normal.dot(PAINT_DIRECTION) + rng.randf_range(-0.24, 0.24))
 	var elevation := (a.y + b.y + c.y) / (3.0 * height)
@@ -110,5 +135,7 @@ static func _face(surface: SurfaceTool, foot: Vector3, height: float, pigments: 
 	accent = accent.lerp(pigments[4], smoothstep(0.58, 0.85, elevation + rng.randf_range(-0.09, 0.08)))
 	var shade: Color = pigments[0]
 	var color := shade.lerp(rock, smoothstep(0.0, 0.51, light)).lerp(accent, 0.86 * smoothstep(0.46, 1.0, light))
+	if tint.a > 0.0:
+		color = color.lerp(tint.darkened(0.28 * (1.0 - light)), 0.80)
 	surface.set_normal(normal)
 	Oil.add_face(surface, foot + a, foot + b, foot + c, color)

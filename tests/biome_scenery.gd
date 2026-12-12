@@ -11,11 +11,15 @@ const Actor := preload("res://view/biomes/inhabitants.gd")
 const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const LANDMARKS := {
-	"hills": ["dry_wall", "hay_bales", "ewe"], "village": ["dry_wall", "village_well", "village_cottage", "village_cat"],
-	"forest": ["fern_bank", "forest_log", "stag"], "mesa": ["mesa_hoodoo", "sandstone_scree", "rock_lizard"],
-	"desert": ["oasis_palm", "desert_ruin", "dromedary"], "beach": ["lifeguard_station", "driftwood", "shore_crab"],
-	"bridge": ["bridge_pier", "bridge_pennant", "cormorant"], "city": ["market_kiosk", "cityTowerNew0", "citySignal", "cityParkedCar0", "cityFountain", "cityTree", "pigeon"],
-	"snow": ["snow_rack", "snow_rocks", "snow_hare"],
+	"hills": ["dry_wall", "hay_bales", "ewe", "windmill", "wild_rose", "tree1", "tree3"],
+	"village": ["dry_wall", "village_well", "village_cottage", "village_cat", "street_tree", "villagePlanter"],
+	"forest": ["fern_bank", "forest_log", "stag", "bilberry", "mushroom_ring", "heather"],
+	"mesa": ["mesa_hoodoo", "mesa_hoodoo_alt", "cactus0", "cactus1", "cactus2", "sandstone_scree", "rock_lizard"],
+	"desert": ["oasis_palm", "desert_ruin", "dromedary", "pyramid0", "desert_jars", "oasis_reeds"],
+	"beach": ["lifeguard_station", "driftwood", "shore_crab", "beach_parasol", "beach_palm", "sea_pink"],
+	"bridge": ["bridge_pier", "bridge_pennant", "cormorant", "bridgePortal0", "fishingBoat0", "sailboat1"],
+	"city": ["market_kiosk", "cityTowerNew0", "citySignal", "cityParkedCar0", "cityFountain", "cityTree", "cityTreeBloom", "pigeon"],
+	"snow": ["snow_rack", "snow_rocks", "snow_hare", "snow_bunny", "snow_grass"],
 }
 const DECK := ["bridge_pier", "bridgePortal0", "bridgePost0", "bridge_pennant"]
 const WATER := ["seaFoam0"]
@@ -72,6 +76,10 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	var bounds: Array[AABB] = []
 	var keys: Array[String] = []
 	var city_buildings := Vector2i.ZERO
+	if population.has_node("windmill"):
+		_check(population._sails != null, "%s : moulin sans ailes" % hint)
+	if population._sails:
+		_check_windmill(population, hint)
 	for child in population.get_children():
 		if child is MultiMeshInstance3D and child.multimesh.mesh is ArrayMesh:
 			var key: String = child.name
@@ -139,6 +147,21 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	if check_surface:
 		_check_ground(section, grid, supports, bottoms, hint)
 	section.free()
+
+func _check_windmill(population: Section.Population, hint: String) -> void:
+	var road_z: float = population.run.road_z
+	population.run.road_z = population.start + 36.0
+	population.animate(2.0, false)
+	var first := population._sails.transform
+	population.animate(5.0, false)
+	_check(first != population._sails.transform, "%s : les ailes du moulin restent figées" % hint)
+	population.animate(2.0, false)
+	_check(first.is_equal_approx(population._sails.transform), "%s : rotation non reproductible" % hint)
+	population.animate(2.0, true)
+	var rest := population._sails.transform
+	population.animate(5.0, true)
+	_check(rest.is_equal_approx(population._sails.transform), "%s : le moulin ignore les animations réduites" % hint)
+	population.run.road_z = road_z
 
 func _check_field_wall(grid: Grid, mesh: Mesh, hint: String) -> void:
 	var extent := mesh.get_aabb()

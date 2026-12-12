@@ -1,6 +1,7 @@
 extends RefCounted
 ## Mobilier de bourg et accessoires agricoles peints, assemblés par modèle.
 
+const Town := preload("res://view/biomes/town_scenery.gd")
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const SIGN_FONT := preload("res://assets/archivo-black.woff2")
 const IRON := Color("#3d4944")
@@ -20,7 +21,7 @@ static func make(key: String) -> Mesh:
 		"villageLamp": return _lamp(shape)
 		"villageWall": _wall(shape)
 		"villageFountain": _fountain(shape)
-		"villagePlanter": _planter(shape)
+		"villagePlanter": Town.planter(shape, 0.99, 0.47, 0.45)
 		"villageSign": _sign(shape)
 		_: return null
 	return shape.mesh()
@@ -121,6 +122,15 @@ static func _lamp(shape: Shape) -> Mesh:
 		var direction := Vector3(cos(i * PI * 0.5), 0, sin(i * PI * 0.5))
 		shape.tube(Vector3.UP * 3.25 + direction * 0.16, Vector3.UP * 3.62 + direction * 0.24,
 			0.019, 0.023, IRON, 4)
+	# Corbeille de fleurs suspendue à la lanterne.
+	var basket := Vector3(0, 2.12, 0)
+	shape.tube(basket, basket + Vector3.UP * 0.23, 0.15, 0.36, Town.CLAY, 8)
+	for i in 6:
+		var angle := i * TAU / 6
+		var ray := Vector3(cos(angle), 0, sin(angle))
+		var root := basket + Vector3.UP * 0.22 + ray * 0.26
+		Town.sprig(shape, root, angle, 0.78, Town.BLOOMS[i % 4])
+		shape.leaf(root, root + ray * 0.22 - Vector3.UP * 0.25, 0.17, LEAVES)
 	var result := shape.mesh()
 	if not _lamp_paint:
 		_lamp_paint = Shape.PAINT.duplicate()
@@ -141,8 +151,17 @@ static func _wall(shape: Shape) -> void:
 			shape.box(Vector3(0.022 * sin(i * 2.6), 0.128 + course * 0.242, z),
 				Vector3(0.59 - course * 0.039 + 0.028 * cos(i), 0.224, length), pigment, 0.015 * sin(i))
 	for i in 5:
-		shape.box(Vector3(0, 0.797, -1.6 + i * 0.8), Vector3(0.70, 0.12, 0.79),
-			STONE.lightened(0.12 + 0.035 * (i % 3)))
+		var root := Vector3(0, 0.72, -1.6 + i * 0.8)
+		shape.stone(root, Vector3(0.76, 0.24, 0.91), STONE.lightened(0.14), 0.35 * i)
+		if i == 1 or i == 4:
+			continue
+		for side: int in [-1, 1]:
+			var start := root + Vector3(side * 0.21, 0.12, 0)
+			var end := start + Vector3(side * 0.21, -0.56, 0.18)
+			for j in 5:
+				var p := start.lerp(end, 0.20 * j)
+				shape.leaf(p, end + Vector3(0, 0, 0.17 * cos(j * PI)), 0.15, LEAVES.lightened(j * 0.05))
+			Town.sprig(shape, start, 1.19 * i, 0.90, Town.BLOOMS[(i + 1) % 4])
 
 
 static func _fountain(shape: Shape) -> void:
@@ -170,20 +189,6 @@ static func _fountain(shape: Shape) -> void:
 			var point := lip + direction * (0.78 * t) + Vector3.DOWN * (1.01 * t * t)
 			shape.tube(previous, point, 0.033, 0.024, Color("#a7cfc2"), 4)
 			previous = point
-
-
-static func _planter(shape: Shape) -> void:
-	shape.box(Vector3.UP * 0.16, Vector3(1.66, 0.32, 0.77), STONE)
-	shape.box(Vector3.UP * 0.32, Vector3(1.82, 0.10, 0.88), STONE.lightened(0.13))
-	shape.box(Vector3.UP * 0.375, Vector3(1.64, 0.028, 0.72), Color("#786350"))
-	for i in 6:
-		var base := Vector3(-0.62 + 0.245 * i, 0.38, 0.14 * sin(i * 2.3))
-		shape.oval(base + Vector3.UP * 0.10, Vector3(0.24, 0.18, 0.25), LEAVES.lightened(0.07 * (i % 3)), 5)
-		for flower in 2:
-			var bloom := base + Vector3(0.18 * flower - 0.09, 0.30 + 0.07 * cos(i * 3.6), 0.15 * cos(i + flower))
-			var color := Color("#d46260") if i % 3 else Color("#edac8e")
-			shape.tube(base, bloom, 0.014, 0.010, LEAVES, 3, Vector2(0, 0.11))
-			shape.oval(bloom, Vector3(0.13, 0.078, 0.11), color, 5)
 
 
 static func _sign(shape: Shape) -> void:

@@ -32,7 +32,7 @@ const CITY_FRONT := ["cityShop0", "cityLoft1", "cityOffice0", "cityCivic1", "cit
 const CITY_BACK := ["cityLoft0", "cityOffice0", "cityTowerNew0", "cityOffice1",
 	"cityTowerNew1", "cityCivic0", "cityLoft1", "cityTowerNew1"]
 const DETAIL_MODELS := ["meadow_bloom", "meadow_wheat", "heather", "fern_bank", "mushroom_ring", "mesa_scrub",
-	"oasis_reeds", "dune_grass", "snow_grass", "seaFoam0", "villageWheat"]
+	"oasis_reeds", "dune_grass", "sea_pink", "snow_grass", "seaFoam0", "villageWheat"]
 
 class Stream:
 	var state: int
@@ -64,6 +64,7 @@ var _relief: SurfaceTool
 var _crash_lofts: Dictionary[int, MultiMeshInstance3D] = {}
 var _groups: Dictionary[String, Array] = {}
 var _animated: Array[Actor] = []
+var _sails: MeshInstance3D
 var _rng: Stream
 var _phases: Stream
 static var _mesh_cache: Dictionary[String, Mesh] = {}
@@ -166,7 +167,7 @@ static func _mesh(key: String) -> Mesh:
 		original = CityBuildings.mesh(key)
 		if not original:
 			original = CityDecor.mesh(key)
-	elif key.begins_with("village"):
+	elif key.begins_with("village") or key.begins_with("home") or key.begins_with("shop"):
 		original = VillageBuildings.make(key)
 		if not original:
 			original = VillageDecor.make(key)
@@ -177,7 +178,7 @@ static func _mesh(key: String) -> Mesh:
 		return original
 	var source: Mesh
 	match key:
-		"tree0": source = Conifers.make("hills", 0)
+		"tree0", "tree1", "tree2", "tree3": source = Conifers.make("hills", int(key.right(1)))
 		"fir0", "fir1", "fir2": source = Conifers.make("forest", int(key.right(1)))
 		"snowSpruce0", "snowSpruce1", "snowSpruce2": source = Conifers.make("snow", int(key.right(1)))
 		_:
@@ -207,6 +208,8 @@ func animate(time: float, reduced_motion: bool) -> void:
 				loft.hide()
 	if absf(run.road_z - (start + CHUNK * 0.5)) > 191.0:
 		return
+	if _sails:
+		_sails.rotation.z = 0.63 if reduced_motion else 0.63 - time * 0.51
 	for actor in _animated:
 		actor.animate(0.0 if reduced_motion else time, _grid)
 
@@ -219,6 +222,10 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 	var source := wildlife.body if wildlife else _mesh(key)
 	var bounds := wildlife.bounds if wildlife else source.get_aabb()
 	var model_scale := Vector3.ONE * size
+	if key == "windmill":
+		# Réserver tout le disque parcouru par les ailes, même lorsqu'elles sont en diagonale.
+		var radius := Vector3(Models.SAIL_RADIUS, Models.SAIL_RADIUS, 0.28)
+		bounds = bounds.merge(AABB(Models.HUB - radius, 2.0 * radius))
 	if key in ["bridgePortal0", "bridge_pier"]:
 		model_scale.x *= 1.0 + _road_expansion / (6.34 + Road.LANE_WIDTH)
 	var offset := x + signf(x) * _road_expansion
@@ -235,6 +242,14 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 		return false
 	if motion.is_empty():
 		_group_pose(key, site.pose)
+		if key == "windmill":
+			var pivot := Node3D.new()
+			pivot.transform = site.pose.translated_local(Models.HUB)
+			add_child(pivot)
+			_sails = MeshInstance3D.new()
+			_sails.mesh = _mesh("mill_sails")
+			_sails.extra_cull_margin = 48.0
+			pivot.add_child(_sails)
 		return true
 	var actor := Actor.new()
 	actor.name = "%s_%d" % [key, _animated.size()]
@@ -277,17 +292,30 @@ func _hills() -> void:
 	var wall_start := 6.7 + 1.3 * sin(index * 2.4)
 	_field_wall(wall_start, wall_start + Models.WALL_LENGTH, -side * (ROAD + 2.3))
 	if posmod(index, 3) == 1:
-		_add("farm_barn", 48.0, -side * 14.43, 0.93, -side * PI * 0.39, Placement.Support.FOUNDATION)
+		_add("farm_barn", 48.0, -side * 13.42, 0.93, -side * 0.54, Placement.Support.FOUNDATION)
+	elif posmod(index, 3) == 2:
+		_add("windmill", 37.0, side * 16.8, 1.17, side * 0.46)
 	for i in 29:
 		var s := -1 if i % 2 else 1
 		var z := 3.8 + _rng.next() * 64.4
 		var gap := 5.2 + _rng.next() * 7.5 if i < 10 else 13 + _rng.next() * 35.0
-		var key := "tree%d" % _rng.variant()
+		var kind := _rng.variant()
+		if kind == 1 and posmod(index + i, 3) != 0:
+			kind = 0 if i % 2 else 3
+		var key := "tree%d" % kind
 		_add(key, z, s * (ROAD + gap), 3.5 + _rng.next() * 5.5, TAU * _rng.next(), Placement.Support.GROUND, "", 0.0, 0.25)
+	for s: int in [-1, 1]:
+		for i in 6:
+			var z := 5.9 + i * 11.6 + 2.0 * sin(index + 1.8 * i)
+			var offset := ROAD + 3.9 + 1.8 * cos(2.4 * i + index + s)
+			_add("wild_rose", z, s * offset, 0.82 + 0.26 * cos(z), 1.4 * i)
 	for i in 8:
 		var x := (ROAD + 2.0 + _rng.next() * 12.0) * (side if i % 3 else -side)
 		var z := 5.0 + i * 8.6
-		_patch("meadow_bloom" if i % 3 == 0 else "meadow_wheat", Vector2(z, x), Vector2(4.7, 2.4), 7, 1.12)
+		_patch("meadow_wheat" if i % 3 == 1 else "meadow_bloom", Vector2(z, x), Vector2(5.3, 3.2), 8, 1.23)
+	for s: int in [-1, 1]:
+		for i in 3:
+			_patch("meadow_bloom", Vector2(9.0 + i * 24.5, s * (ROAD + 2.74)), Vector2(6.6, 1.24), 6, 1.12)
 	for z in [4, 28, 52]:
 		for s in [-1, 1]:
 			_add("road_reflector", z, s * (ROAD + 0.99), 1.0, atan(Road.road_slope(start + z)))
@@ -380,14 +408,20 @@ func _village_streets(side: int, plan: Village) -> void:
 	for z: float in [6.8, 19.0, 43.1, 65.8]:
 		if not plan.in_path(side, z, 2.0):
 			_add("villageLamp", z, side * (ROAD + 0.88))
+	# Laisser une traversée libre sur le trottoir avant de planter les arbres.
+	if posmod(index + side, 3) == 0:
+		for z: float in [23.0, 55.0, 10.2]:
+			if _add("village_cat", z, side * (ROAD + 2.15), 1.14, 0.0, Placement.Support.GROUND, "prowl"):
+				break
+	for z: float in [14.2, 55.8]:
+		if not plan.in_path(side, z, 2.1):
+			_add("street_tree", z, side * (ROAD + 2.15), 1.14)
 	for z: float in [11.1, 25.5, 49.1, 60.2]:
 		if not plan.in_path(side, z, 3.25) and (not square or z < Village.SQUARE_FROM):
 			var key := "villagePlanter" if posmod(floori(z) + side, 3) == 0 else "villageWall"
 			_add(key, z, side * (ROAD + 2.85), 1.0, PI * 0.5 if key == "villagePlanter" else 0.0)
 	var walking_z := 51.0 if side > 0 else 17.4
 	_add("walker%d" % _rng.variant(), walking_z, side * (ROAD + 1.5), 1.0, 0.0, Placement.Support.GROUND, "stroll")
-	if posmod(index + side, 3) == 0:
-		_add("village_cat", 55.0, side * (ROAD + 3.8), 1.14, 0.0, Placement.Support.GROUND, "prowl")
 
 func _village_houses(side: int, span: Vector2, row: int, quarter: int) -> void:
 	var length_ := span.y - span.x
@@ -486,10 +520,16 @@ func _forest() -> void:
 					if row % 2 == 1: continue
 					size *= 0.49 + row * 0.089
 				_add("fir%d" % _rng.variant(), z, x, size, TAU * _rng.next(), Placement.Support.GROUND, "", 0.0, 0.24)
+		for i in 4:
+			var z := 8.5 + 17.8 * i + 2.4 * sin(1.7 * index + 2.3 * i + s)
+			var tree := "tree2" if (index + i) % 3 else "tree3"
+			_add(tree, z, s * (ROAD + 4.12), 3.5 + i * 0.7, 1.4 * i)
+			_add("bilberry", z - 4.4, s * (ROAD + 3.23 + cos(index + i)), 1.15 + 0.31 * sin(z), 1.3 * i)
+			_patch("heather", Vector2(z, s * (ROAD + 2.1)), Vector2(5.0, 0.96), 5, 1.26)
 		for i in 5:
 			var center := Vector2(8.7 + i * 13.7, s * (ROAD + 2.7 + _rng.next() * 7.1))
 			_patch("fern_bank", center, Vector2(4.9, 2.75), 6, 1.40)
-			_patch("mushroom_ring" if i % 2 == 0 else "heather", center + Vector2(3.1, s * 0.75), Vector2(2.3, 1.8), 3, 1.1)
+			_patch("mushroom_ring" if i % 2 == 0 else "heather", center + Vector2(3.1, s * 0.75), Vector2(3.2, 2.5), 4, 1.33)
 
 func _mesa() -> void:
 	var side := 1 if index % 2 else -1
@@ -503,8 +543,10 @@ func _mesa() -> void:
 		for i in 3:
 			var local := 12.4 + i * 21.6 + _rng.next() * 3.4
 			var offset := s * (ROAD + 4.1 + _rng.next() * 13.5)
-			_add("mesa_hoodoo", local, offset + 6.0 * s, 0.69 + 0.44 * _rng.next(), _rng.next() * TAU)
+			var hoodoo := "mesa_hoodoo" if posmod(index + i + int(s > 0), 2) else "mesa_hoodoo_alt"
+			_add(hoodoo, local, offset + 6.0 * s, 0.69 + 0.44 * _rng.next(), _rng.next() * TAU)
 			_add("cactus%d" % _rng.variant(), local - 4.3, offset, 0.76 + _rng.next() * 0.46, 1.3 * _rng.next())
+			_add("cactus%d" % posmod(i + index + s, 3), local + 1.5, s * (ROAD + 3.45 + 0.68 * sin(local)), 0.83, 0.24 * s)
 			_patch("mesa_scrub", Vector2(local, offset - 2.0 * s), Vector2(5.1, 3.3), 5, 1.26)
 			_patch("sandstone_scree", Vector2(local + 5.7, offset + 3.3 * s), Vector2(4.3, 3.3), 3, 1.25)
 
@@ -516,19 +558,25 @@ func _desert() -> void:
 		for s: int in [-1, 1]:
 			for x: float in [15.9, 20.7, 29.7, 34.8, 39.9, 46.3]:
 				var ring := Terrain.oasis(s * x, start + z)
-				if ring > 1.43 and ring < 2.10:
-					if _add("oasis_palm", z, s * x, 0.87 + _rng.next() * 0.29, _rng.next() * TAU, Placement.Support.GROUND, "", 0.0, 0.31):
+				if ring > 1.56 and ring < 2.85:
+					if _add("oasis_palm", z, s * x, 0.82 + _rng.next() * 0.29, _rng.next() * TAU, Placement.Support.GROUND, "", 0.0, 0.31):
 						oasis_planted = true
 					_patch("oasis_reeds", Vector2(z + 1.6, s * x), Vector2(3.7, 2.1), 4, 1.16)
 	if posmod(index, 4) == 1:
-		_add("pyramid0", 39.5, -side * 38.0, 0.65, 0.0, Placement.Support.FOUNDATION)
+		_add("pyramid0", 39.5, -side * 38.0, 1.05)
 	if posmod(index, 3) != 0:
-		_add("desert_ruin", 29.0, side * (15.8 + _rng.next() * 3.7), 1.01, 0.42 * side, Placement.Support.FOUNDATION)
+		if not _add("desert_ruin", 29.0, side * (15.8 + _rng.next() * 3.7), 1.01, 0.42 * side, Placement.Support.FOUNDATION):
+			_add("desert_ruin", 29.0, -side * 12.95, 1.01, -0.32 * side, Placement.Support.FOUNDATION)
 	if posmod(index, 3) == 0:
 		_add("dromedary", 38.5, side * 13.9, 1.04, 0.04, Placement.Support.GROUND, "desert_walk")
 		_add("dromedary", 49.0, side * 16.0, 0.77, -0.36, Placement.Support.GROUND, "desert_walk")
 	else:
 		_add("fennec", 42.5, -side * (ROAD + 3.28), 1.28, 0.02, Placement.Support.GROUND, "prowl")
+	_add("desert_jars", 18.1, side * 12.05, 1.04, side * 0.59)
+	for s: int in [-1, 1]:
+		for i in 3:
+			var center := Vector2(8.5 + 22.8 * i + 2.7 * s, s * (ROAD + 3.3))
+			_patch("dune_grass", center, Vector2(5.7, 1.62), 4, 1.17)
 	for i in (5 if oasis_planted else 4):
 		var z := 5.9 + i * 13 + _rng.next() * 4.7
 		var offset := (ROAD + 2.4 + _rng.next() * 9.1) * (side if i % 2 == 0 else -side)
@@ -543,14 +591,16 @@ func _beach() -> void:
 	_add("seaTurtle0", 54.0, 16.7, 1.08, 1.18, Placement.Support.GROUND, "crawl")
 	for i in 3:
 		_add("gull", 13.0 + i * 13.2, 19.4 + i * 2.7, 0.88 + i * 0.07, 0.0, Placement.Support.AIR, "glide", 5.0 + i * 1.2)
+	_add("beach_parasol", 20.0 if index % 2 else 47.8, 12.72, 0.97, 0.22, Placement.Support.FOUNDATION)
 	for i in 5:
 		var z := 7.9 + i * 13.8
 		_add("seaCliff%d" % posmod(i + index, 3), z, -(ROAD + 12.0 + _rng.next() * 14), 0.76 + _rng.next() * 0.63, _rng.next() * TAU)
 		_add("seaFoam0", z + 1.2, Terrain.tide(start + z) + 1.75 + _rng.next(), 0.82 + _rng.next() * 0.31, 0.09, Placement.Support.WATER)
 		if i % 2 == 0:
-			_add("oasis_palm", z, 12.2 + _rng.next() * 3.1, 0.94 + _rng.next() * 0.2, _rng.next() * TAU, Placement.Support.GROUND, "", 0.0, 0.30)
+			if not _add("beach_palm", z, 13.0 + _rng.next() * 0.60, 0.94 + _rng.next() * 0.2, _rng.next() * TAU, Placement.Support.GROUND, "", 0.0, 0.30):
+				_add("beach_palm", z, 12.83, 0.86, 0.0, Placement.Support.GROUND, "", 0.0, 0.30)
 			_add("driftwood", z + 4.3, 15.9 + _rng.next(), 0.83, -0.62)
-		_patch("dune_grass", Vector2(z + 3.7, 12.3 + 2.9 * _rng.next()), Vector2(4.8, 1.7), 6, 1.02)
+		_patch("sea_pink", Vector2(z + 3.7, 12.3 + 2.9 * _rng.next()), Vector2(4.8, 1.7), 6, 1.02)
 		_patch("beach_stones", Vector2(z + 2.0, -(ROAD + 4.6 + _rng.next() * 5.0)), Vector2(4.5, 3.3), 5, 0.87)
 
 func _beach_rock_lift(key: String, mesh: Mesh, pose: Transform3D) -> float:
@@ -673,7 +723,10 @@ func _city_furniture(side: int, from: float, to: float, crossing: bool, plaza: b
 	for z in [7.6, 48.5, 64.0]:
 		_city_prop("cityStreetLamp", z, side * (curb + 0.66), PI if side > 0 else 0.0)
 	for z in [12.4, 58.2]:
-		_city_prop("cityTree", z, side * (curb + 2.45), side * PI * 0.5)
+		var bloom := posmod(index + side + floori(z), 3) == 1
+		_city_prop("cityTreeBloom" if bloom else "cityTree", z, side * (curb + 2.45), side * PI * 0.5)
+	if not crossing:
+		_city_prop("cityTreeBloom", 32.0, side * (curb + 2.45))
 	_city_prop("cityHydrant", 18.5, side * (curb + 0.56))
 	_city_prop("cityMailbox" if posmod(index + side, 2) else "cityNewspaper",
 		15.7 if side < 0 else 65.8, side * (curb + 1.29), -side * PI * 0.5)
@@ -683,7 +736,7 @@ func _city_furniture(side: int, from: float, to: float, crossing: bool, plaza: b
 	if plaza:
 		_city_prop("cityFountain", 55.8, side * (curb + 9.0))
 		_city_prop("market_kiosk", 65.4, side * (curb + 10.7), side * PI * 0.5)
-		_city_prop("cityTree", 44.8, side * (curb + 6.7))
+		_city_prop("cityTreeBloom", 44.8, side * (curb + 6.7))
 		_city_prop("cityTree", 67.7, side * (curb + 6.7))
 		for z in [45.4, 66.0]:
 			_city_prop("cityBollard", z, side * (curb + 4.65))
@@ -739,11 +792,18 @@ func _snow() -> void:
 		if not _add(cabin, 43.8, side * (ROAD + 6.48), 0.98, side * 0.19, Placement.Support.FOUNDATION):
 			_add(cabin, 50.7, -side * (ROAD + 5.45), 0.94, -side * 0.12, Placement.Support.FOUNDATION)
 		_add("snow_rack", 51.3, side * (ROAD + 3.05), 1.12, -side * 0.60, Placement.Support.FOUNDATION)
+	if index % 2 == 0:
+		_add("snow_bunny", 31.7, side * (ROAD + 2.86), 1.12, side * 0.57)
 	for i in 2:
 		_add("snow_hare", 19.7 + i * 8.5, -side * (ROAD + 3.2 + i * 1.3), 1.23 - 0.14 * i, 0.0, Placement.Support.GROUND, "hop")
 	if index % 2 == 0:
 		_add("skier%d" % _rng.variant(), 44.3, -side * (ROAD + 6.38), 1.0, 0.0, Placement.Support.GROUND, "ski")
 	for s: int in [-1, 1]:
+		for i in 4:
+			var z := 13.0 + i * 15.7 + 2.6 * cos(1.69 * (index + i) + s)
+			var offset := s * (ROAD + 4.76 + 0.85 * cos(i + index))
+			_add("snowSpruce%d" % posmod(i + index, 3), z, offset, 0.67 + 0.18 * sin(z),
+				2.4 * i, Placement.Support.GROUND, "", 0.0, 0.24)
 		for i in 7:
 			var z := (i + 0.24 + _rng.next() * 0.55) * CHUNK / 7
 			var offset := s * (ROAD + 5.5 + _rng.next() * (21.5 if i % 2 else 12.5))
