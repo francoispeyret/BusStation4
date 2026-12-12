@@ -197,7 +197,7 @@ func _test_biome_obstacles() -> void:
 	var props := RoadView.Props.new()
 	var compact := [Hazards.DELIVERY_BOX, "washing_machine", "trash_bin"]
 	for kind: String in Hazards.DEFINITIONS:
-		if kind in Hazards.BREAKDOWNS or kind in compact:
+		if kind in Hazards.BREAKDOWNS or kind in compact or kind in RoadView.RoadCreature.SCENES:
 			continue
 		for sample in 36:
 			var appearance := Hazards.appearance(kind, "forest", sample * 257)
@@ -359,10 +359,12 @@ func _test_road_creatures() -> void:
 			"Le modèle de %s est articulé" % kind)
 		if not prop or not prop.skin:
 			continue
-		var bounds := prop.mesh.get_aabb()
+		var bounds := Transform3D(Basis.from_scale(prop.scale), Vector3.ZERO) * prop.mesh.get_aabb()
 		var base := bounds.get_center() - Vector3.UP * 0.5 * bounds.size.y
 		_check(prop.mesh == road._props.model(kind) and base.length() < 0.001
 			and bounds.size.is_equal_approx(Hazards.visual_size(kind)), "Le gabarit au repos de %s correspond au contact" % kind)
+		_check(bounds.size.z >= 0.25 * Run.LANE_WIDTH,
+			"%s occupe au moins un quart de voie" % kind)
 		var first := SkeletonCheck.poses(prop.rig)
 		var place := prop.transform
 		_run.time += 0.4
@@ -376,9 +378,12 @@ func _test_road_creatures() -> void:
 			for distance: float in [12.0, 52.0]:
 				item.z = distance
 				road._update_props(_run)
-				var pose := SkeletonCheck.bounds(prop, prop.rig, Transform3D(Basis(Vector3.UP, -yaw), Vector3.ZERO))
-				_check(pose.size.x >= Hazards.MINIMUM_WIDTH and absf(pose.position.y) < 0.01,
-					"%s couvre la voie et garde un appui sur la chaussée" % kind)
+				# Annuler seulement la tangente de la route, en conservant l’échelle et le sens de l’animal.
+				var tangent := atan(_run.road_slope(_run.road_z + distance))
+				var lateral := Basis(Vector3.UP, tangent) * prop.basis
+				var pose := SkeletonCheck.bounds(prop, prop.rig, Transform3D(lateral, Vector3.ZERO))
+				_check(pose.size.x >= Hazards.MIN_CREATURE_WIDTH and absf(pose.position.y) < 0.01,
+					"%s couvre un quart de voie et garde un appui sur la chaussée" % kind)
 		road.set_reduced_motion(true)
 		road._update_props(_run)
 		var still := SkeletonCheck.poses(prop.rig)
@@ -387,6 +392,27 @@ func _test_road_creatures() -> void:
 		road._update_props(_run)
 		_check(still == SkeletonCheck.poses(prop.rig) and still != first, "%s respecte les animations réduites" % kind)
 	road.free()
+
+
+func _test_creature_contacts() -> void:
+	for kind: String in RoadView.RoadCreature.SCENES:
+		var size := Hazards.visual_size(kind)
+		for yaw: float in [PI * 0.5, -PI * 0.5]:
+			_reset()
+			var angle := atan(_run.road_slope(_run.road_z))
+			_run.world_heading = angle
+			_run._add_object(0.0, 0.0, kind, {"yaw": yaw})
+			var item: Dictionary = _run.objects.front()
+			var x := _run.road_x(_run.road_z)
+			var edge := Run.BUS_HALF_WIDTH + 0.5 * size.z
+			_run._check_contact(item, x + (edge + 0.01) / cos(angle), 0.0, 0.0)
+			_check(not item.passed, "Le bus peut frôler %s sans rebondir" % kind)
+			_run.jump_height = size.y + 0.01
+			_run._check_contact(item, x, 0.0, 0.0)
+			_check(not item.passed, "Le bus peut sauter au-dessus de %s" % kind)
+			_run.jump_height = 0.0
+			_run._check_contact(item, x + (edge - 0.01) / cos(angle), 0.0, 0.0)
+			_check(item.passed and _events.has(["bumper_contact", 0]), "Le bord de %s déclenche le rebond" % kind)
 
 
 func _test_cow_pat_flies() -> void:
@@ -973,6 +999,7 @@ func _test() -> void:
 	_test_difficulty_tolls()
 	_test_new_obstacle_contacts()
 	_test_road_creatures()
+	_test_creature_contacts()
 	_test_cow_pat_flies()
 	_test_ramp_generation()
 	_test_ramp_view()

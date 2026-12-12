@@ -3,6 +3,9 @@ extends RefCounted
 
 const Road := preload("res://arcade/road.gd")
 const MINIMUM_WIDTH := 0.80 * Road.LANE_WIDTH
+# Les animaux sont de profil. Garder un quart de voie, même quand la tête et la queue pivotent.
+const MIN_CREATURE_WIDTH := 0.25 * Road.LANE_WIDTH
+const SMALL_CREATURE_HALF_LENGTH := 0.5 * MIN_CREATURE_WIDTH * 1.05
 const ASSET_HALF_WIDTH := 0.425 * Road.LANE_WIDTH
 const TREES := ["tree_trunk", "fallen_fir"]
 const TREE_HALF_LENGTH := 3.0
@@ -36,23 +39,23 @@ const DEFINITIONS := {
 	},
 	"trash_bin": {"footprint": Vector2(0.55, 0.51), "height": 1.35, "damage": 0.25, "biomes": URBAN},
 	"duck": {
-		"footprint": Vector2(0.86, ASSET_HALF_WIDTH), "height": 1.55, "bumper": true,
+		"footprint": Vector2(0.265, SMALL_CREATURE_HALF_LENGTH), "height": 0.48, "bumper": true,
 		"excluded": ["snow", "desert", "city", "village"],
 	},
 	"red_fox": {
-		"footprint": Vector2(0.76, ASSET_HALF_WIDTH), "height": 1.48, "bumper": true,
+		"footprint": Vector2(0.295, 0.60), "height": 0.57, "bumper": true,
 		"biomes": ["forest", "hills"],
 	},
 	"sand_fox": {
-		"footprint": Vector2(0.76, ASSET_HALF_WIDTH), "height": 1.48, "bumper": true,
+		"footprint": Vector2(0.235, SMALL_CREATURE_HALF_LENGTH), "height": 0.46, "bumper": true,
 		"biomes": ["beach", "desert", "mesa"],
 	},
 	"white_fox": {
-		"footprint": Vector2(0.76, ASSET_HALF_WIDTH), "height": 1.48, "bumper": true,
+		"footprint": Vector2(0.265, 0.545), "height": 0.52, "bumper": true,
 		"biomes": ["snow"],
 	},
 	"tuna": {
-		"footprint": Vector2(0.84, ASSET_HALF_WIDTH), "height": 0.92, "bumper": true,
+		"footprint": Vector2(0.405, 0.75), "height": 0.45, "bumper": true,
 		"biomes": ["bridge", "beach"],
 	},
 	DELIVERY_BOX: {"footprint": Vector2(0.55, 0.55), "height": 0.70},

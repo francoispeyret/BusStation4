@@ -1,6 +1,7 @@
 extends MeshInstance3D
 ## Les animaux restent sur leur empreinte. Seul le squelette réagit au bus.
 
+const Hazards := preload("res://arcade/road_hazards.gd")
 const Legs := preload("res://view/biomes/wildlife_legs.gd")
 const SCENES := {
 	"duck": preload("res://assets/road_creatures/duck.glb"),
@@ -34,6 +35,8 @@ func _init(kind: String) -> void:
 	rig = source.get_node("Rig/Skeleton3D")
 	var body: MeshInstance3D = rig.get_node("Body")
 	mesh = body.mesh
+	# Mettre à l’échelle le maillage et son squelette ensemble, appuis et foulées compris.
+	scale = Hazards.visual_size(kind) / mesh.get_aabb().size
 	skin = body.skin
 	body.free()
 	rig.get_parent().remove_child(rig)
