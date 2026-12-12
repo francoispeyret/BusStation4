@@ -2,8 +2,8 @@
 #include "res://view/retroreflection.gdshaderinc"
 #include "res://view/biomes/wind_waker_water.gdshaderinc"
 
-// La projection et les passes d'ombres doivent utiliser la même caméra de jeu.
-uniform float curvature = 0.00095;
+#include "res://view/biomes/course_projection.gdshaderinc"
+
 uniform bool luminous = false;
 // Les signaux de circulation et panneaux de service restent lisibles en plein jour.
 uniform bool always_lit = false;
@@ -11,9 +11,6 @@ uniform bool window_glass = false;
 global uniform float fixture_light;
 global uniform float course_paint_scroll;
 global uniform float scenery_wind_time;
-global uniform vec4 landscape_haze;
-// Début du voile et longueur d’atténuation, en mètres depuis la caméra.
-global uniform vec2 landscape_haze_distances;
 varying vec3 world_position;
 varying vec3 pigment_position;
 varying flat float signal_power;
@@ -68,10 +65,7 @@ void vertex() {
 	}
 	// La route défile autour du bus ; le pigment reste fixé à sa position sur le parcours.
 	pigment_position = VERTEX - vec3(0.0, 0.0, course_paint_scroll);
-	vec2 forward = normalize(-MAIN_CAM_INV_VIEW_MATRIX[2].xz);
-	float depth = dot(VERTEX.xz - MAIN_CAM_INV_VIEW_MATRIX[3].xz, forward);
-	float beyond = max(0.0, depth - 24.0);
-	VERTEX.y -= curvature * beyond * beyond;
+	VERTEX.y -= course_drop(VERTEX, MAIN_CAM_INV_VIEW_MATRIX);
 	world_position = VERTEX;
 }
 
@@ -118,7 +112,5 @@ void fragment() {
 		light *= 1.0 - 0.70 * mullion;
 	}
 	EMISSION = light * lamp * signal_power;
-	float beyond = max(0.0, length(VERTEX) - landscape_haze_distances.x);
-	float haze = landscape_haze.a * (1.0 - exp(-beyond / landscape_haze_distances.y));
-	FOG = vec4(landscape_haze.rgb, haze);
+	FOG = course_fog(VERTEX);
 }

@@ -4,6 +4,7 @@ const Run = preload("res://arcade/run.gd")
 const Road = Run.Road
 const Audio = preload("res://audio/arcade_audio.gd")
 const Section = preload("res://view/biomes/road_section.gd")
+const Passenger := preload("res://view/passenger.gd")
 const FRAME := 1.0 / 60.0
 
 var arcade: Node
@@ -65,16 +66,38 @@ func _check_platform(lap: int, section: Section) -> void:
 	_check(rows.size() > 2 and edge_error < 0.001, "Les bords du quai suivent le virage au tour %d" % lap)
 	_check(is_equal_approx(top, stop.CURB_HEIGHT), "Le quai conserve sa hauteur avant la projection")
 	var road_paint := section.mesh.surface_get_material(0) as ShaderMaterial
-	var projection_include := '#include "res://view/biomes/course_paint.gdshaderinc"'
+	var course_include := '#include "res://view/biomes/course_paint.gdshaderinc"'
+	var projection_include := '#include "res://view/biomes/course_projection.gdshaderinc"'
 	var road_uses_projection := road_paint != null and road_paint.shader != null \
-		and road_paint.shader.code.contains(projection_include)
-	for part in stop.get_children():
-		if part is MeshInstance3D:
-			var paint := part.material_override as ShaderMaterial
-			_check(road_uses_projection and paint != null and paint.shader != null
-				and paint.shader.code.contains(projection_include)
-				and paint.get_shader_parameter("curvature") == road_paint.get_shader_parameter("curvature"),
-				"Le quai, l'abri et les voyageurs se courbent comme la route")
+		and road_paint.shader.code.contains(course_include) \
+		and preload("res://view/biomes/course_paint.gdshaderinc").code.contains(projection_include)
+	for part: MeshInstance3D in stop.find_children("*", "MeshInstance3D", true, false):
+		var paint := part.material_override as ShaderMaterial
+		_check(road_uses_projection and paint != null and paint.shader != null
+			and (paint.shader.code.contains(course_include) or paint.shader.code.contains(projection_include))
+			and paint.get_shader_parameter("curvature") == road_paint.get_shader_parameter("curvature"),
+			"Le quai, l'abri et les voyageurs se courbent comme la route")
+
+
+func _check_passenger(rider: Passenger, side: int) -> void:
+	var rig := rider.skeleton
+	var knee := rig.find_bone("KneeR")
+	_check(rider.body.skin != null and rider.body.get_node(rider.body.skeleton) == rig
+		and knee >= 0, "Le corps est relié au squelette de marche")
+	if knee < 0:
+		return
+	var bounds := rider.body.mesh.get_aabb()
+	_check(absf(bounds.position.y) < 0.002 and bounds.end.y < 2.5, "Pieds au sol et tête sous l'abri")
+	rider.pose(run.time, side, Passenger.STEP, false)
+	var stance := rig.get_bone_pose_rotation(knee)
+	rider.pose(run.time, side, Passenger.STEP * 2.0, false)
+	var swing := rig.get_bone_pose_rotation(knee)
+	_check(stance.angle_to(swing) > 0.3, "Le genou se plie pendant le retour du pied")
+	rider.pose(run.time, side, Passenger.STEP * 2.0, true)
+	_check(stance.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Pas de flexion en animations réduites")
+	rider.pose(run.time, side, Passenger.STEP * 2.0, false)
+	_check(swing.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Même pose à distance égale")
+	rider.pose(run.time, side, 0.0, false)
 
 
 func _serve(lap: int, key: Key) -> void:
@@ -89,9 +112,13 @@ func _serve(lap: int, key: Key) -> void:
 	if failed:
 		return
 	_check_platform(lap, section)
-	for passenger: MeshInstance3D in platform.passengers:
-		_check(passenger.is_visible_in_tree(), "Voyageur visible à l’approche")
 	var side := run.stop_side(lap)
+	var models := {}
+	for passenger: Passenger in platform.passengers:
+		_check(passenger.body.is_visible_in_tree(), "Voyageur visible à l’approche")
+		models[passenger.body.mesh] = true
+		_check_passenger(passenger, side)
+	_check(models.size() == count, "Chaque voyageur de la file a un modèle distinct")
 	var prompt: String = arcade.get_node("%Effect").text
 	_check(prompt.contains("gauche" if side == -1 else "droite"), "Le HUD annonce le côté de l’arrêt")
 	_check(prompt.contains("S, ↓ ou B"), "Le HUD indique les commandes de desserte")
@@ -138,8 +165,8 @@ func _serve(lap: int, key: Key) -> void:
 	var visible_counts := {}
 	for tick in 600:
 		var visible_count := 0
-		for passenger: MeshInstance3D in platform.passengers:
-			if passenger.is_visible_in_tree():
+		for passenger: Passenger in platform.passengers:
+			if passenger.body.is_visible_in_tree():
 				visible_count += 1
 		visible_counts[visible_count] = true
 		if run.phase != "boarding":

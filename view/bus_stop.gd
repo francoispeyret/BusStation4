@@ -4,20 +4,20 @@ const Road = preload("res://arcade/road.gd")
 const Terrain = preload("res://view/biomes/terrain.gd")
 const PaintedMesh = preload("res://view/painted_mesh.gd")
 const FURNITURE := preload("res://view/arcade_meshes.res")
-const PEOPLE := preload("res://view/biomes/models.res")
+const Passenger := preload("res://view/passenger.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const CURB_HEIGHT := 0.16
 const PLATFORM_HALF_LENGTH := 4.70
 const LAMP_HEIGHT := 2.52
 
-var passengers: Array[MeshInstance3D] = []
+var passengers: Array[Passenger] = []
 var _lap: int
 var _side: int
 var _waiting: Array[Vector3] = []
 var _lamp := OmniLight3D.new()
 static var _cube := BoxMesh.new()
 static var _boxes: Dictionary[String, Mesh] = {}
-static var _models: Dictionary[String, Mesh] = {}
+static var _stop_mesh: Mesh
 static var _lit_paint: ShaderMaterial
 static var _bus_letters: ArrayMesh
 
@@ -47,9 +47,10 @@ func build(run, lap: int, section_start: int) -> void:
 			_box(Vector3(0.83, -0.21 - foot, 0.92), 4.64, (foot - 0.21) * 0.5, along, "#819396")
 	_make_shelter()
 	for i in run.stop_passengers(lap):
-		var key := "walker%d" % posmod(lap + i, 3)
 		var waiting := Vector3(_side * (2.7 + 0.14 * (i % 2)), CURB_HEIGHT, -1.55 + 1.12 * i)
-		var rider := _part(_painted_model(PEOPLE, key), waiting)
+		var rider := Passenger.new(lap + i)
+		add_child(rider)
+		rider.position = waiting
 		rider.rotation.y = _side * PI * 0.5
 		passengers.append(rider)
 		_waiting.append(waiting)
@@ -91,7 +92,7 @@ func _make_shelter() -> void:
 	_lamp.distance_fade_length = 20.0
 	add_child(_lamp)
 
-	_part(_painted_model(FURNITURE, "stop"), Vector3(_side * 3.86, CURB_HEIGHT, 0.89))
+	_part(_stop_model(), Vector3(_side * 3.86, CURB_HEIGHT, 0.89))
 	_box(Vector3(1.54, 0.64, 0.16), 3.86, 3.15, 0.89, "#23576a")
 	_part(_bus_letters, Vector3(_side * 3.86, 3.15, 0.98), _lit_paint)
 
@@ -112,10 +113,10 @@ func _part(mesh_: Mesh, point: Vector3, paint: Material = PAINT) -> MeshInstance
 	add_child(part)
 	return part
 
-static func _painted_model(library: MeshLibrary, key: String) -> Mesh:
-	if not _models.has(key):
-		_models[key] = PaintedMesh.course(library.get_item_mesh(library.find_item_by_name(key)), true)
-	return _models[key]
+static func _stop_model() -> Mesh:
+	if not _stop_mesh:
+		_stop_mesh = PaintedMesh.course(FURNITURE.get_item_mesh(FURNITURE.find_item_by_name("stop")), true)
+	return _stop_mesh
 
 static func _colored_mesh(arrays: Array, hex: String) -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = null
@@ -149,6 +150,7 @@ func animate(run, stage) -> void:
 		var stride := smoothstep(0, 1, walk)
 		var start := _waiting[i]
 		rider.position = start.lerp(door, stride)
-		rider.position.y = lerpf(CURB_HEIGHT, door.y, smoothstep(0.62, 1.0, stride)) + 0.05 * absf(sin(3 * PI * stride))
+		rider.position.y = lerpf(CURB_HEIGHT, door.y, smoothstep(0.62, 1.0, stride))
 		var facing := atan2(start.x - door.x, start.z - door.z)
 		rider.rotation.y = lerp_angle(_side * PI * 0.5, facing, smoothstep(0.0, 0.20, walk))
+		rider.pose(run.time, _side, stride * Vector2(start.x - door.x, start.z - door.z).length(), stage.reduced_motion)
