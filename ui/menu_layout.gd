@@ -6,6 +6,7 @@ const PORTRAIT_MAX_SCALE := 1.5
 const PORTRAIT_MIN_LAYOUT_HEIGHT := 720.0
 const BOARD_WIDTH := 406.0
 const FOOTER_HEIGHT := 52.0
+const STACKED_FOOTER_HEIGHT := 88.0
 const STICK_ICON := preload("res://ui/icons/controls/pad-stick.svg")
 const XBOX_KEYS := [
 	[STICK_ICON, "Stick gauche"],
@@ -34,12 +35,14 @@ const PLAYSTATION_KEYS := [
 ]
 
 var portrait := false
+var _footer_height := FOOTER_HEIGHT
 var _desktop_keys: Array[Array] = []
 
 func _ready() -> void:
 	for icon: TextureRect in _key_icons:
 		_desktop_keys.append([icon.texture, icon.accessibility_name])
 	menu.resized.connect(_arrange)
+	%CinematicButton.visibility_changed.connect(_arrange)
 	visibility_changed.connect(_refresh_oversampling, CONNECT_DEFERRED)
 	rail.minimum_size_changed.connect(_fit_board)
 	fleet.minimum_size_changed.connect(_place_fleet)
@@ -68,8 +71,15 @@ func _arrange() -> void:
 	actions.add_theme_constant_override("separation", 6 if portrait else 9)
 	rail.add_theme_constant_override("v_separation", 12 if portrait else 16)
 	$Sound.position = Vector2(size.x - margin - $Sound.size.x, 8 if portrait else 22)
+	var stacked_footer: bool = portrait and %CinematicButton.visible
+	_footer_height = STACKED_FOOTER_HEIGHT if stacked_footer else FOOTER_HEIGHT
+	var keys_center := 22.0 if stacked_footer else _footer_height * 0.5
+	$Footer.offset_top = -_footer_height
+	$Footer/Keys.offset_top = keys_center - 12.0
+	$Footer/Keys.offset_bottom = keys_center + 12.0
 	$Footer/Keys.offset_left = margin
 	$Footer/Keys.add_theme_constant_override("separation", 8 if portrait else 20)
+	$Footer/Utilities.offset_top = 42.0 if stacked_footer else 0.0
 	$Footer/Utilities.offset_right = -margin + 12
 	_fit_board()
 	_place_fleet()
@@ -87,16 +97,16 @@ func _fit_board() -> void:
 		$Board/Edge.position = Vector2(0, board.size.y - 3)
 		$Board/Edge.size = Vector2(board.size.x, 3)
 	else:
-		board.size = Vector2(BOARD_WIDTH, size.y - FOOTER_HEIGHT)
+		board.size = Vector2(BOARD_WIDTH, size.y - _footer_height)
 		$Board/Edge.position = Vector2(BOARD_WIDTH - 3, 0)
 		$Board/Edge.size = Vector2(3, board.size.y)
 	panel.position = Vector2(0, board.size.y) if portrait else Vector2(board.size.x, 0)
-	panel.size = Vector2(size.x, size.y - FOOTER_HEIGHT) - panel.position
+	panel.size = Vector2(size.x, size.y - _footer_height) - panel.position
 
 func _place_fleet() -> void:
 	fleet.reset_size()
 	var left := (size.x - fleet.size.x) * 0.5 if portrait else size.x - fleet.size.x - 32
-	fleet.position = Vector2(left, size.y - FOOTER_HEIGHT - 25 - fleet.size.y).round()
+	fleet.position = Vector2(left, size.y - _footer_height - 25 - fleet.size.y).round()
 
 
 func set_navigation_locked(locked: bool) -> void:

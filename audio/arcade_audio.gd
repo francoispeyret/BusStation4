@@ -122,6 +122,19 @@ func start_run(initial_speed := 48.0) -> void:
 	_tones.play()
 	play_cue(HORN)
 
+func start_cinematic(initial_speed: float) -> void:
+	set_suspended(false)
+	cue.stop()
+	_start_motor(initial_speed, true)
+	_tones.play()
+
+func cinematic_stop() -> void:
+	_play_effect(AIR_BRAKE, -12.0, 1.0)
+
+func stop_cinematic() -> void:
+	motor.stop()
+	_tones.stop()
+
 func _start_motor(initial_speed: float, fade_in := false) -> void:
 	_previous_speed = initial_speed
 	_motor_gain = 0.0 if fade_in else 0.25 * 0.65
@@ -318,6 +331,8 @@ func update_run(run, braking: bool, dt: float) -> void:
 	var pitch := 0.84 + (float(run.rpm) - 2500) * 0.00018 + (speed - 35) * 0.0025
 	pitch += load_factor * 0.10 + turbo * 0.18 - clampf(-accel / 40, 0, 1) * 0.04
 	var target_gain := 0.25 * (0.65 + load_factor * 0.15 + turbo * 0.13 - (0.15 if braking else 0.0))
+	if run.scenic:
+		target_gain *= 0.42
 	var blend := 1.0 - exp(-elapsed / 0.10)
 	motor.pitch_scale = lerpf(motor.pitch_scale, clampf(pitch, 0.76, 1.70), blend)
 	_motor_gain = lerpf(_motor_gain, target_gain, blend)

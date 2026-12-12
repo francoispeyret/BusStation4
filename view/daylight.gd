@@ -130,12 +130,12 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	if _course_seed != run.course_seed or _cycle != cycle:
 		_choose_storm(run.course_seed, cycle)
 	storm = 0.0
-	if _stormy and not clear_night:
+	if _stormy and not clear_night and not run.scenic:
 		storm = smoothstep(_storm_start, _storm_start + 0.30, phase) * (1.0 - smoothstep(_storm_end - 0.38, _storm_end, phase))
 	var alien_shadow := _alien_shadow(run)
 	snowstorm = 0.0 if showroom else _snowstorm_intensity(run)
 	storm *= (1.0 - alien_shadow) * (1.0 - snowstorm)
-	var weather_time := run.time if run.lighting_time_override >= 0.0 else run.lighting_time()
+	var weather_time := run.time if run.scenic or run.lighting_time_override >= 0.0 else run.lighting_time()
 	var flash := _sample_lightning(weather_time, reduced_motion)
 	var cloud_time := 0.0 if reduced_motion else weather_time
 	sky_paint.set_shader_parameter("storm", storm)

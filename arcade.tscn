@@ -628,8 +628,6 @@ mouse_filter = 2
 color = Color(0.2549, 0.3255, 0.3412, 1)
 
 [node name="Keys" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Footer"]
-anchor_top = 0.5
-anchor_bottom = 0.5
 offset_left = 32.0
 grow_vertical = 2
 theme_override_constants/separation = 20
@@ -735,6 +733,15 @@ size_flags_vertical = 4
 custom_minimum_size = Vector2(0, 40)
 theme_type_variation = &"MenuLink"
 text = "Quitter"
+
+[node name="CinematicButton" type="Button" parent="UI/Screen/Menu/Layout/Footer/Utilities"]
+unique_name_in_owner = true
+size_flags_vertical = 4
+custom_minimum_size = Vector2(0, 40)
+theme_type_variation = &"MenuLink"
+theme_override_colors/font_color = Color(1, 0.8549, 0.5725, 1)
+text = "Mode cinématique"
+tooltip_text = "Observer le trajet du bus sélectionné"
 
 [node name="MenuPanel" type="PanelContainer" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
@@ -921,6 +928,23 @@ visible = false
 theme_type_variation = &"MenuNav"
 icon = ExtResource("download")
 text = "Enregistrer le rapport"
+
+[node name="CinematicExit" type="Button" parent="UI/Screen"]
+unique_name_in_owner = true
+visible = false
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -192.0
+offset_top = -66.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 0
+grow_vertical = 0
+theme = ExtResource("menu")
+theme_type_variation = &"MenuSound"
+text = "Retour à l’accueil"
 
 [node name="DebugPanel" parent="UI/Screen" instance=ExtResource("debug_panel")]
 unique_name_in_owner = true
