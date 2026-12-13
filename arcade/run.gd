@@ -200,6 +200,8 @@ var player_count := 1
 var coach_contact_size := 2.0 * Vector2(BUS_HALF_WIDTH, BUS_HALF_LENGTH)
 var finished := false
 var sequence := 0
+# Les transitions de boss changent la séquence mais conservent le même parcours.
+var route_sequence := 0
 var course_seed := 0
 var scenic := false
 var phase := "driving"
@@ -467,8 +469,13 @@ func _take_shared_road(previous) -> void:
 	previous._defeated_boss = null
 	_world_driver = null
 	previous._world_driver = weakref(self)
+	_invalidate_route()
+	previous._invalidate_route()
+
+
+func _invalidate_route() -> void:
 	sequence += 1
-	previous.sequence += 1
+	route_sequence = sequence
 
 
 static func road_x(z: float) -> float:
@@ -571,7 +578,7 @@ func start_level_test(completed_laps: int, seed_value: int) -> void:
 
 func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_start: float,
 	completed_laps: int) -> void:
-	sequence += 1
+	_invalidate_route()
 	course_seed = seed_value & 0xffffffff
 	scenic = false
 	_random_state = course_seed
@@ -748,7 +755,7 @@ func set_route(ids: Array) -> void:
 		_resume_road_after_boss()
 	defeated_boss = null
 	biome = biome_for_lap(road_lap())
-	sequence += 1
+	_invalidate_route()
 
 
 func release_controls() -> void:

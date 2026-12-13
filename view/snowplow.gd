@@ -69,6 +69,14 @@ func _ready() -> void:
 	hide()
 
 
+func add_start_previews(parent: Node3D, variants: Array[Material]) -> void:
+	# La caisse et les feux passent du fondu à l'opaque au cours du balayage.
+	var copy := duplicate(0) as Node3D
+	parent.add_child(copy)
+	copy.show()
+	PaintedMesh.preview_transparency(parent, _paints, BaseMaterial3D.TRANSPARENCY_DISABLED, variants, true)
+
+
 func render_run(run: Run, sweep: Dictionary, camera: Camera3D, showroom: bool, reduced_motion: bool) -> void:
 	if showroom or sweep.is_empty():
 		hide()

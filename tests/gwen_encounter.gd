@@ -288,4 +288,5 @@ func _test_audio() -> void:
 	audio.finish_run()
 	audio.cue.stop()
 	audio.queue_free()
-	await process_frame
+	# Le mixeur rend ses références aux échantillons après la fin de la lecture.
+	await create_timer(0.35).timeout

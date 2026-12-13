@@ -42,6 +42,8 @@ func _initialize() -> void:
 		printerr("Ce test lit les transformations MultiMesh sur le moteur de rendu. Lancer Godot avec une fenêtre.")
 		quit(2)
 		return
+	Section.Population.prepare_models()
+	var prepared := Section.Population._mesh_cache.size()
 	for wide: bool in [false, true]:
 		var run := Run.new(true, false, wide)
 		for i in Run.BIOMES.size():
@@ -66,6 +68,8 @@ func _initialize() -> void:
 			for index in range(seam - 1, seam + 2):
 				_audit_section(run, index, {}, index == seam)
 		_check_reservations(run)
+	_check(Section.Population._mesh_cache.size() == prepared,
+		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:
 		_check(_models.has(key), "Habitant absent du parcours : " + key)
 	for i in Wildlife.WALKERS.size():
@@ -76,9 +80,32 @@ func _initialize() -> void:
 		printerr("%d écarts dans %d sections" % [_errors, _sections])
 	quit(0 if _errors == 0 else 1)
 
+func _check_sliced(run: Run, index: int, reference: Section) -> void:
+	var staged := Section.new()
+	staged.begin_build(run, index, PAINT)
+	# Une échéance déjà dépassée impose chaque suspension possible, même sur un Mac rapide.
+	for i in 2000:
+		if staged.advance_build(1, 1):
+			break
+	_check(staged._course == null, "La construction progresse même avec un budget épuisé")
+	_check(staged.mesh.surface_get_arrays(0) == reference.mesh.surface_get_arrays(0), "Même relief après découpage")
+	var a := staged.population
+	var b := reference.population
+	_check(a.light_mounts == b.light_mounts and a._animated.size() == b._animated.size()
+		and a.get_child_count() == b.get_child_count(), "Même éclairage, mêmes habitants et mêmes lots de décor")
+	for group in b.get_children():
+		if group is MultiMeshInstance3D:
+			var copy := a.get_node_or_null(NodePath(group.name)) as MultiMeshInstance3D
+			_check(copy != null and copy.multimesh.mesh == group.multimesh.mesh
+				and copy.multimesh.buffer == group.multimesh.buffer, "Placements identiques pour " + group.name)
+	staged.free()
+
+
 func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool) -> void:
 	var section := Section.new()
 	section.build(run, index, PAINT)
+	if index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
+		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population
 	var grid := population._grid

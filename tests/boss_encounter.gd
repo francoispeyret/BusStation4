@@ -16,6 +16,7 @@ func _initialize() -> void:
 	await process_frame
 	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
 	_test_scheduled_arrival()
+	_test_scenery_on_arrival()
 	_test_road_and_victory()
 	_test_hotdogs()
 	_test_barrage()
@@ -57,6 +58,38 @@ func _place_marker() -> void:
 func _start_combat() -> void:
 	_drive_for(Taxi.ENTRANCE_SECONDS + FRAME, 0.0)
 	_run.continue_boss_dialogue()
+
+
+func _test_scenery_on_arrival() -> void:
+	var road := RoadView.new()
+	root.add_child(road)
+	road.set_detail(0)
+	_run.start(41)
+	_run.road_z = Run.Road.z_for_lap(BOSS_LAP) - 0.10
+	road.render_run(_run)
+	var index := floori(_run.road_z / Section.CHUNK)
+	var town: Section = road._chunks[index]
+	var ahead := road._next_section
+	_drive_for(FRAME, 0.0)
+	road.render_run(_run)
+	_check(_run.boss != null and town == road._chunks[index] and ahead == road._next_section,
+		"L’entrée du taxi conserve la ville et le tronçon en préparation.")
+	_run.set_route(["hills"])
+	road.render_run(_run)
+	_check(town != road._chunks[index] and ahead != road._next_section,
+		"Un nouveau parcours invalide aussi le décor en attente.")
+
+	_run.start(41)
+	_run.road_z = Run.Road.z_for_lap(Run.ALIEN_BOSS_LAP) - 0.10
+	_drive_for(FRAME, 0.0)
+	road.render_run(_run)
+	index = floori(_run.road_z / Section.CHUNK)
+	var mesa: Section = road._chunks[index]
+	_run._finish_boss_outro()
+	road.render_run(_run)
+	_check(_run.boss == null and road._chunks[index] == mesa,
+		"La fin de la rencontre avec la soucoupe conserve le relief déjà visible.")
+	road.free()
 
 
 func _test_scheduled_arrival() -> void:

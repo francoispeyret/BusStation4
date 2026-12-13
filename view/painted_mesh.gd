@@ -50,6 +50,22 @@ static func fit_to_size(source: Mesh, size: Vector3, orientation := Basis.IDENTI
 	return fitted
 
 
+static func preview_transparency(parent: Node3D, paints: Array, solid_mode: BaseMaterial3D.Transparency,
+		variants: Array[Material], shadows: bool) -> void:
+	var box := BoxMesh.new()
+	for source: StandardMaterial3D in paints:
+		for mode in [BaseMaterial3D.TRANSPARENCY_ALPHA, solid_mode]:
+			var paint := source.duplicate() as StandardMaterial3D
+			paint.transparency = mode
+			var part := MeshInstance3D.new()
+			part.mesh = box
+			part.material_override = paint
+			if not shadows:
+				part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(part)
+			variants.append(paint)
+
+
 static func apply_detail(material: StandardMaterial3D, vertex_ink := true) -> void:
 	material.detail_enabled = true
 	material.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2
@@ -78,7 +94,7 @@ static func _painted_copy(source: Mesh, surfaces: Array[int], use_standard: bool
 		result.custom_aabb = source.custom_aabb
 	for i in source.get_surface_count():
 		var material := source.surface_get_material(i)
-		var arrays := source.surface_get_arrays(i)
+		var arrays: Array
 		var primitive: Mesh.PrimitiveType = source.surface_get_primitive_type(i) if source is ArrayMesh else Mesh.PRIMITIVE_TRIANGLES
 		if i in surfaces:
 			var standard_paint := material as StandardMaterial3D
@@ -88,6 +104,8 @@ static func _painted_copy(source: Mesh, surfaces: Array[int], use_standard: bool
 				standard_paint = standard_paint.duplicate()
 				apply_detail(standard_paint)
 				material = standard_paint
+		else:
+			arrays = source.surface_get_arrays(i)
 		result.add_surface_from_arrays(primitive, arrays)
 		result.surface_set_material(i, material)
 		if source is ArrayMesh:

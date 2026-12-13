@@ -50,13 +50,15 @@ func _init() -> void:
 
 func add_start_vehicle_previews(parent: Node3D) -> void:
 	var car := _make_car(0, 0)
-	var bus := _make_bus(0)
 	_update_indicators(car, -1)
 	car.position = Vector3(-6, 0, 4)
-	bus.position = Vector3(6, 0, 4)
-	for vehicle in [car, bus]:
-		vehicle.get_node("Headlights").hide()
-		parent.add_child(vehicle)
+	car.get_node("Headlights").hide()
+	parent.add_child(car)
+	for variant in 3:
+		var bus := _make_bus(variant)
+		bus.position = Vector3(3.0 * variant, 0, 4)
+		bus.get_node("Headlights").hide()
+		parent.add_child(bus)
 
 func clear() -> void:
 	for node: Node3D in _vehicles.values():

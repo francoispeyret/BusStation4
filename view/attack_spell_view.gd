@@ -4,37 +4,45 @@ const AttackSpell := preload("res://arcade/attack_spell.gd")
 const BossActor := preload("res://view/boss_actor.gd")
 const Models := preload("res://view/gwen_model.gd")
 
-var _models: Dictionary[int, Node3D] = {}
+# Deux projectiles identiques peuvent coexister en coop. Seules les poses sont individuelles.
+var _saws: Array[Node3D] = []
+var _eagles: Array[Node3D] = []
+
+
+func _ready() -> void:
+	_prepare_pair(_saws, Models.flying_saw(), "ScieCirculaire")
+	_prepare_pair(_eagles, Models.eagle_projectile(), "Aigle")
+
+
+func _prepare_pair(pool: Array[Node3D], first: Node3D, label: String) -> void:
+	first.name = label
+	first.hide()
+	pool.append(first)
+	pool.append(first.duplicate())
+	for model in pool:
+		add_child(model)
+
+
+func add_previews(parent: Node3D) -> void:
+	for source in [_saws[0], _eagles[0]]:
+		var copy: Node3D = source.duplicate()
+		parent.add_child(copy)
+		copy.show()
 
 
 func render_run(run, camera: Camera3D, showroom: bool, reduced_motion: bool) -> void:
-	var seen := {}
-	if not showroom:
-		for player in run.contact_drivers():
-			var shot: AttackSpell = player.attack_spell
-			if shot == null:
-				continue
-			var model := _model_for(player.player_index, shot.kind)
+	var drivers: Array = [] if showroom else run.contact_drivers()
+	for index in _saws.size():
+		var shot: AttackSpell
+		for player in drivers:
+			if player.player_index == index:
+				shot = player.attack_spell
+				break
+		_saws[index].visible = shot != null and shot.kind == AttackSpell.SAW
+		_eagles[index].visible = shot != null and shot.kind == AttackSpell.EAGLE
+		if shot != null:
+			var model := _saws[index] if shot.kind == AttackSpell.SAW else _eagles[index]
 			_render_shot(run, shot, model, camera, reduced_motion)
-			seen[player.player_index] = true
-	for index in _models.keys():
-		if not seen.has(index):
-			_models[index].queue_free()
-			_models.erase(index)
-
-
-func _model_for(index: int, kind: String) -> Node3D:
-	var model: Node3D = _models.get(index)
-	if model != null and model.get_meta("kind") == kind:
-		return model
-	if model != null:
-		model.queue_free()
-	model = Models.flying_saw() if kind == AttackSpell.SAW else Models.eagle_projectile()
-	model.name = "ScieCirculaire" if kind == AttackSpell.SAW else "Aigle"
-	model.set_meta("kind", kind)
-	add_child(model)
-	_models[index] = model
-	return model
 
 
 func _render_shot(run, shot: AttackSpell, model: Node3D, camera: Camera3D, reduced_motion: bool) -> void:
@@ -44,11 +52,10 @@ func _render_shot(run, shot: AttackSpell, model: Node3D, camera: Camera3D, reduc
 	var up := Vector3.FORWARD if absf(onward.y) > 0.96 else Vector3.UP
 	pose.basis *= Basis.looking_at(onward, up)
 	model.transform = pose
-	if reduced_motion:
-		return
 	if shot.kind == AttackSpell.SAW:
-		model.rotate_object_local(Vector3.BACK, 39.0 * shot.age)
+		if not reduced_motion:
+			model.rotate_object_local(Vector3.BACK, 39.0 * shot.age)
 	else:
-		var flap := 0.62 * sin(shot.age * 7.0 * TAU)
+		var flap := 0.0 if reduced_motion else 0.62 * sin(shot.age * 7.0 * TAU)
 		model.get_node("LeftWing").rotation.z = -flap
 		model.get_node("RightWing").rotation.z = flap

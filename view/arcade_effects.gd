@@ -9,6 +9,11 @@ const CoachShield = preload("res://view/coach_shield.gd")
 const AttackSpell := preload("res://arcade/attack_spell.gd")
 const PICKUPS := ["repair", "boost", "ticket", "shield", "spring", "shock_absorber",
 	"snowflake", "ghost", "bumper", "balloon", AttackSpell.SAW, AttackSpell.EAGLE]
+# Un impact complet est prêt par bus. Les contacts simultanés peuvent agrandir les réserves.
+const IMPACT_COUNTS := {
+	"cone": 1, "barrier": 1, "oil": 1, "oil_spill": 1, "waterRipple": 1,
+	"waterDrop": 6, "oilDrop": 6, "boostHalo": 1, "repairHalo": 2, "repairSpark": 8,
+}
 const CONTACT_SPARK_CAPACITY := 64
 const CONTACT_SPARK_HOT := Color("#fff4b8")
 const CONTACT_SPARK_COOL := Color("#ff7b32")
@@ -46,7 +51,12 @@ func _ready() -> void:
 	_glow.mesh = BoxMesh.new()
 	_glow.scale = Vector3.ONE * 16.0
 	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_parts["boostHalo"] = [_new_impact("boostHalo")]
+	for kind: String in IMPACT_COUNTS:
+		_parts[kind] = []
+		for i in IMPACT_COUNTS[kind]:
+			_parts[kind].append(_new_impact(kind))
+	_make_contact_sparks()
+	_contact_sparks.hide()
 	add_child(_spray)
 
 func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable, showroom := false, night := 0.0, trailer: Node3D = null) -> void:
@@ -67,31 +77,37 @@ func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable,
 	for hit in run.impacts:
 		if hit.type != "shield_used":
 			_impact(run, hit, model.height)
-	if _contact_sparks:
-		_contact_sparks.multimesh.visible_instance_count = _contact_spark_count
-		_contact_sparks.visible = _contact_spark_count > 0
+	_contact_sparks.multimesh.visible_instance_count = _contact_spark_count
+	_contact_sparks.visible = _contact_spark_count > 0
 	for kind: String in _parts:
 		var pool: Array = _parts[kind]
 		for i in range(_drawn.get(kind, 0), pool.size()):
 			pool[i].hide()
 
 func add_start_effect_previews(parent: Node3D) -> void:
-	# Les copies partagent les matériaux utilisés au premier choc et au premier turbo.
-	_parts["cone"] = [_new_impact("cone")]
-	var sparks := MultiMeshInstance3D.new()
-	sparks.multimesh = _sparks.multimesh
-	sparks.material_override = _sparks.material_override
-	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	sparks.custom_aabb = AABB(Vector3(-2, -1, -1), Vector3(4, 2, 2))
-	parent.add_child(sparks)
-	var halo := (_parts["boostHalo"][0] as MeshInstance3D).duplicate() as MeshInstance3D
-	parent.add_child(halo)
-	halo.scale = Vector3(1.47, 1.0, 2.88)
-	halo.show()
-	var cone := (_parts["cone"][0] as MeshInstance3D).duplicate() as MeshInstance3D
-	parent.add_child(cone)
-	cone.position.x = -3.0
-	cone.show()
+	for pool: Array in _parts.values():
+		var copy := (pool[0] as MeshInstance3D).duplicate() as MeshInstance3D
+		parent.add_child(copy)
+		copy.show()
+	for source: MeshInstance3D in [_motor, _plume, _glow]:
+		var copy := source.duplicate() as MeshInstance3D
+		parent.add_child(copy)
+		copy.show()
+	parent.add_child(CoachShield.make_panel())
+	# Une instance visible force le dessin sans toucher aux particules de la course.
+	for source: MultiMeshInstance3D in [_sparks, _contact_sparks, _spray, _smoke]:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.use_colors = source.multimesh.use_colors
+		batch.use_custom_data = source.multimesh.use_custom_data
+		batch.mesh = source.multimesh.mesh
+		batch.instance_count = 1
+		batch.set_instance_transform(0, Transform3D.IDENTITY)
+		var copy := MultiMeshInstance3D.new()
+		copy.multimesh = batch
+		copy.material_override = source.material_override
+		copy.cast_shadow = source.cast_shadow
+		parent.add_child(copy)
 
 func _propulsion(run, model: Dictionary, night: float) -> void:
 	var t: float = run.time
@@ -150,8 +166,6 @@ func _impact(run, hit: Dictionary, coach_height: float) -> void:
 				_pickup(p, hit.type in ["repair", "shield", "bumper", "shock_absorber"])
 
 func _contact_burst(hit: Dictionary, age: float, coach_height: float) -> void:
-	if _contact_sparks == null:
-		_make_contact_sparks()
 	var strength := clampf(hit.strength, 0.0, 1.0)
 	var count := roundi(lerpf(5.0, 13.0, strength))
 	var spread := lerpf(3.0, 7.2, strength)

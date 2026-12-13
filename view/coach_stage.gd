@@ -83,15 +83,39 @@ func _ready() -> void:
 		daylight = Daylight.new()
 		camera = Camera3D.new()
 		rain = Precipitation.new()
+		snowfall = Precipitation.new(true)
 		_garage_padlock = GaragePadlock.new()
 		add_child(daylight)
 		add_child(camera)
 		add_child(rain)
+		add_child(snowfall)
 		add_child(_garage_padlock)
 		camera.current = true
 		camera.near = 0.25
 		camera.far = 1200
 		get_viewport().size_changed.connect(_frame)
+
+func add_start_previews(parent: Node3D, preview_camera: Camera3D, variants: Array[Material]) -> void:
+	var sample := Run.new(false, false)
+	sample.start(27)
+	sample.store_spell("balloon")
+	sample.release_spell()
+	sample.time += 0.45
+	var globes := SpellStack.new()
+	parent.add_child(globes)
+	globes.mount(0.0, model.width, model.height, model.taillamp[1])
+	globes.render_run(sample, false)
+	var balloons := BalloonFX.new()
+	parent.add_child(balloons)
+	balloons.render_run(sample, false)
+	var hypnosis := HypnosisFX.new()
+	parent.add_child(hypnosis)
+	hypnosis.set_active(true, sample.time, false)
+	var weather := Precipitation.new()
+	parent.add_child(weather)
+	weather.sample(preview_camera, 0.0, 0.5, false)
+	# Le fantôme change le mode de transparence de toute la carrosserie.
+	PaintedMesh.preview_transparency(parent, paints.values(), BaseMaterial3D.TRANSPARENCY_ALPHA_HASH, variants, false)
 
 func set_coach(id: String, locked := false) -> void:
 	for spec: Dictionary in MODELS.get_meta("fleet"):
@@ -323,11 +347,7 @@ func render_run(run, showroom := false, shared_night := 0.0, shared_camera: Came
 			model, reduced_motion, _displayed_alpha * ghost_opacity)
 	if not partner_view:
 		rain.sample(camera, run.time, daylight.storm, reduced_motion)
-		if snowfall == null and daylight.snowstorm > 0.0:
-			snowfall = Precipitation.new(true)
-			add_child(snowfall)
-		if snowfall != null:
-			snowfall.sample(camera, run.time, daylight.snowstorm, reduced_motion)
+		snowfall.sample(camera, run.time, daylight.snowstorm, reduced_motion)
 
 func driver_label_position() -> Vector3:
 	var height := float(model.height) + 0.76

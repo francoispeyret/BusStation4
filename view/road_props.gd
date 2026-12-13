@@ -104,6 +104,40 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 				node.set_surface_override_material(index, luminous)
 	return node
 
+static func prepare_variants() -> void:
+	const Run := preload("res://arcade/run.gd")
+	# Générer l’icône système et les géométries dont la clé dépend du tirage.
+	ROAD_ITEMS.model("ghost")
+	for lanes in range(1, Run.COOP_LANES.size() + 1):
+		for limit: int in Run.RADAR_LIMITS:
+			PaintedMesh.standard(ROAD_ITEMS.model("radar", {"lane_count": lanes, "speed_limit": limit}))
+	for variant in RoadHazards.FIR_VARIANTS:
+		PaintedMesh.standard(HAZARDS.model("fallen_fir", {"variant": variant}))
+	for biome: String in Run.BIOMES:
+		if biome in RoadHazards.DEFINITIONS.boulder.excluded:
+			continue
+		for shape in RoadHazards.ROCK_SHAPES:
+			PaintedMesh.standard(HAZARDS.model("boulder", {"shape": shape, "biome": biome}))
+
+func add_start_previews(parent: Node3D) -> void:
+	const Run := preload("res://arcade/run.gd")
+	# Passer par la même fabrique que la route pour inclure la copie peinte et la
+	# texture du fantôme extraite de la police système, ainsi que les icônes de réserve.
+	var kinds := Run.HAZARDS + ["ramp", Run.OIL_SPILL, "repair", "rocket", "boost",
+		AttackSpell.SAW, AttackSpell.EAGLE] + ROAD_ITEMS.KINDS
+	for kind: String in RoadHazards.DEFINITIONS:
+		if kind not in RoadHazards.BREAKDOWNS:
+			kinds.append(kind)
+	for i in kinds.size():
+		var prop := make_prop(kinds[i])
+		prop.position = Vector3(1.7 * (i % 10 - 4.5), 0.0, -6.0 + 2.8 * floorf(i / 10.0))
+		parent.add_child(prop)
+	for kind: String in Run.SPELLS:
+		var icon := MeshInstance3D.new()
+		icon.mesh = ROAD_ITEMS.spell_icon(kind)
+		icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(icon)
+
 func update_radar(prop: MeshInstance3D, speed_ok: bool) -> void:
 	var surface := ROAD_ITEMS.RADAR_STATUS_SURFACE
 	var paint: Material = _radar_green if speed_ok else null

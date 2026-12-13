@@ -158,6 +158,11 @@ func _ready() -> void:
 	var start_preview: SubViewport = $Road.prepare_start_materials()
 	if start_preview:
 		%Combo.add_trail_preview(start_preview)
+		%Speed.add_fire_preview(start_preview)
+		var flash := ColorRect.new()
+		flash.material = %RadarFlash.material
+		flash.size = start_preview.size
+		start_preview.add_child(flash)
 
 func _preferences_changed() -> void:
 	%FpsCounter.visible = %CabinetOptions.show_fps

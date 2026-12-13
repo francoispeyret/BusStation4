@@ -43,6 +43,13 @@ var _lane_glows: Array[SpotLight3D] = []
 var _night_lamps: Dictionary[OmniLight3D, float] = {}
 
 
+func add_start_preview(parent: Node3D) -> void:
+	_build(Road.ROAD_HALF_WIDTH)
+	var copy := duplicate(0) as Node3D
+	parent.add_child(copy)
+	copy.show()
+
+
 func render_run(run, stage, showroom: bool) -> void:
 	var gate_z: float = run.toll_z_at(run.road_z)
 	if gate_z == INF:

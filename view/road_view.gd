@@ -33,6 +33,8 @@ var _boss_view := BossView.new()
 var _attack_spells := AttackSpellView.new()
 var _alien_view := AlienView.new()
 var _toll_plaza := TollPlaza.new()
+# GL libère la variante d'un matériau standard quand son dernier utilisateur disparaît.
+var _paint_variants: Array[Material] = []
 var _road_paint := PAINT.duplicate() as ShaderMaterial
 var _chunks := {}
 var _opening_chunks: Dictionary[int, Section] = {}
@@ -46,6 +48,7 @@ var _next_section: Section
 var _next_index := 0
 var _next_ready := false
 var _preparation_frame := -1
+var _preparation_z := 0.0
 var _partner: Run
 var _partner_stage: Stage
 var _partner_effects: Effects
@@ -69,26 +72,28 @@ func _ready() -> void:
 	_toll_plaza.hide()
 
 func prepare_start_materials() -> SubViewport:
+	if not _paint_variants.is_empty():
+		return null
+	Section.Population.prepare_models()
+	Props.prepare_variants()
 	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
 		return null
-	# Compatibility compile au premier dessin. Rendre les accessoires du départ
-	# et les premiers effets hors écran pendant que le garage s'affiche.
+	# Compatibility compile au premier dessin, y compris les variantes transparentes.
+	# La vue privée est indépendante de la course et de sa caméra.
 	var preview := SubViewport.new()
-	preview.size = Vector2i(64, 64)
+	preview.size = Vector2i(128, 80)
 	preview.msaa_3d = get_viewport().msaa_3d
 	preview.world_3d = World3D.new()
-	preview.render_target_update_mode = SubViewport.UPDATE_ONCE
+	preview.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(preview)
 
 	var models := Node3D.new()
 	preview.add_child(models)
 	var camera := Camera3D.new()
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 24.0
-	camera.environment = _stage.daylight.environment.duplicate()
-	camera.environment.background_mode = Environment.BG_COLOR
+	camera.environment = _stage.daylight.environment
+	camera.fov = 70.0
 	models.add_child(camera)
-	camera.position = Vector3(0, 10, 10)
+	camera.position = Vector3(0, 12, 16)
 	camera.look_at(Vector3.ZERO)
 	models.add_child(_stage.daylight.sun.duplicate())
 
@@ -99,15 +104,36 @@ func prepare_start_materials() -> SubViewport:
 	ground.material_override = _road_paint
 	models.add_child(ground)
 
-	var kinds := ["cone", "boost", "ramp", "oil", "ticket", "pothole"]
-	for i in kinds.size():
-		var prop := _props.make_prop(kinds[i])
-		models.add_child(prop)
-		prop.position = Vector3(3.0 * (i - 2.5), 0.0, -4.0)
+	_props.add_start_previews(models)
 	_effects.add_start_effect_previews(models)
 	_traffic.add_start_vehicle_previews(models)
-	RenderingServer.frame_post_draw.connect(preview.queue_free, CONNECT_ONE_SHOT)
+	_attack_spells.add_previews(models)
+	_stage.add_start_previews(models, camera, _paint_variants)
+	_snowplow.add_start_previews(models, _paint_variants)
+	Section.Population.add_start_previews(models)
+	var saucer := AlienView.Saucer.new()
+	models.add_child(saucer)
+	saucer.position.y = 5.0
+	var beam := AlienView.Beam.new()
+	models.add_child(beam)
+	beam.show_beam(Vector3.UP * 4.0, Transform3D.IDENTITY, 1.0, 0.0, true, true, false)
+	var tracks := MeshInstance3D.new()
+	tracks.mesh = plane
+	tracks.material_override = _tire_tracks.material_override
+	tracks.cast_shadow = _tire_tracks.cast_shadow
+	models.add_child(tracks)
+	_toll_plaza.add_start_preview(models)
+	_finish_preview(preview)
 	return preview
+
+func _finish_preview(preview: SubViewport) -> void:
+	# La lumière des phares et des balises sollicite d’autres variantes qu’en plein jour.
+	await RenderingServer.frame_post_draw
+	for light in preview.find_children("*", "Light3D", true, false):
+		if not light is DirectionalLight3D:
+			light.hide()
+	await RenderingServer.frame_post_draw
+	preview.queue_free()
 
 func set_coach(id: String, locked := false) -> void:
 	_stage.set_coach(id, locked)
@@ -225,16 +251,21 @@ func render_run(run, showroom := false) -> void:
 	var same_run: bool = _course_id == run.get_instance_id()
 	if not same_run or _sequence != run.sequence:
 		var defeated := run.defeated_boss as Taxi
-		var taxi_resume: bool = same_run and run.sequence == _sequence + 1 and run.boss == null \
-			and defeated != null and defeated.get_instance_id() == _rendered_boss
+		var keep_scenery: bool = same_run and _sequence >= run.route_sequence
+		var taxi_resume: bool = keep_scenery and run.boss == null and defeated != null \
+			and defeated.get_instance_id() == _rendered_boss
 		_course_id = run.get_instance_id()
 		_sequence = run.sequence
 		_traffic.clear()
-		_discard_next_section()
+		if keep_scenery and _next_section and _next_section.matches_route(run):
+			_next_section.refresh_sign(run)
+		else:
+			_discard_next_section()
 		for index: int in _chunks.keys():
 			var section: Section = _chunks[index]
 			# La parcelle sinistrée reste en ville le temps de la dépasser, même à une borne.
-			if taxi_resume and (index * Section.CHUNK == defeated.crash_lot.section_start or section.population.matches_route(run)):
+			var crash_site: bool = taxi_resume and index * Section.CHUNK == defeated.crash_lot.section_start
+			if crash_site or (keep_scenery and section.matches_route(run)):
 				section.refresh_sign(run)
 				continue
 			_release_section(index, section)
@@ -341,11 +372,25 @@ func _prepare_next_section(run, index: int) -> void:
 			_next_section = _new_section(index)
 			_next_section.begin_build(run, index, _road_paint)
 	var frame := Engine.get_process_frames()
-	if not _next_ready and _preparation_frame != frame:
-		_preparation_frame = frame
-		_next_ready = _next_section.advance_build()
-		if _next_ready:
+	if _preparation_frame == frame:
+		return
+	_preparation_frame = frame
+	# Une image peut regrouper plusieurs pas de physique. Adapter le travail aux
+	# mètres réellement parcourus et plafonner même après un saut de position.
+	var travel: float = maxf(0.0, run.road_z - _preparation_z)
+	_preparation_z = run.road_z
+	if _next_ready:
+		return
+	# Sur les 72 m disponibles, réserver plus de temps en fin de tronçon si
+	# le décor est encore en chantier. Chaque étape commencée va à son terme.
+	var fraction := fposmod(run.road_z, Section.CHUNK) / Section.CHUNK
+	var budget := clampi(ceili(60000.0 * (1.0 + fraction) * travel / Section.CHUNK), 900, 5000)
+	var deadline := Time.get_ticks_usec() + budget
+	while Time.get_ticks_usec() < deadline:
+		if _next_section.advance_build(1, deadline):
+			_next_ready = true
 			_remember_opening_section(run, index, _next_section)
+			break
 
 func _discard_next_section() -> void:
 	if _next_section:
