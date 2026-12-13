@@ -32,6 +32,10 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 	var environment := daylight.environment
 	_check(environment.ambient_light_source == Environment.AMBIENT_SOURCE_COLOR,
 		"La lumière ambiante utilise la palette du cycle.")
+	var ultra := RenderingServer.get_current_rendering_method() == "forward_plus"
+	_check(environment.ssao_enabled == ultra and environment.ssil_enabled == ultra
+		and environment.glow_enabled == ultra and environment.ssr_enabled == ultra,
+		"Les quatre effets Ultra suivent le moteur actif.")
 	var ambient_colors: Array[Color] = []
 	var fog_colors: Array[Color] = []
 	run.lap_progress = 0.5
@@ -444,11 +448,16 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	if wet_time < 0.0 or dry_time < 0.0:
 		return
 
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://view/biomes/road_paint.gdshader")
+	daylight.water_paint = paint
 	run.time = wet_time
 	var forest_route := ["forest", "forest", "forest"]
 	run.set_route(forest_route)
 	stage.render_run(run)
 	var wet_density := daylight.environment.fog_density
+	_check(is_equal_approx(paint.get_shader_parameter("road_wetness"), daylight.storm),
+		"La chaussée se mouille avec la pluie.")
 	_check(stage.rain.visible, "Les gouttes sont visibles pendant l’orage")
 	var rain_panorama: Texture2D = daylight.sky_paint.get_shader_parameter("panorama_rain")
 	var storm_weights: Vector4 = daylight.sky_paint.get_shader_parameter("panorama_weights")
@@ -482,6 +491,8 @@ func _test_weather(stage: Stage, run: Run) -> void:
 
 	run.time = dry_time
 	stage.render_run(run)
+	_check(is_zero_approx(paint.get_shader_parameter("road_wetness")), "La chaussée retrouve son aspect sec.")
+	daylight.water_paint = null
 	_check(not stage.rain.visible and daylight.sky_paint.get_shader_parameter("flash") == 0.0
 		and daylight.sky_paint.get_shader_parameter("bolt") == 0.0, "Le temps clair enlève la pluie et l’éclair")
 	run.time += 1.0

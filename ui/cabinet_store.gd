@@ -10,6 +10,7 @@ const ALIEN_LEGACY_REWARD_COACH := "belvedere"
 const ALIEN_REWARD_COACH := "lilas"
 const SPIDER_REWARD_COACH := "bivouac"
 const DETAILS := ["low", "medium", "high", "extreme"]
+const RENDERERS := ["gl_compatibility", "forward_plus"]
 const FPS := [30, 60, 90, 120, 240, 0]
 const SCALES := [1, 2]
 const DEFAULTS := {
@@ -19,6 +20,8 @@ const DEFAULTS := {
 }
 
 var values := DEFAULTS.duplicate()
+var renderer: String = RENDERERS[0]
+var _renderer_path: String
 var feedback := ""
 var _base_dir: String
 var _session_scores := {}
@@ -27,6 +30,14 @@ var _coach_progress: Dictionary[String, Dictionary] = {}
 
 func _init(directory: String) -> void:
 	_base_dir = ProjectSettings.globalize_path(directory)
+	# Godot choisit le moteur avant le chargement de la scène et de cabinet.json.
+	var override_path: String = ProjectSettings.get_setting("application/config/project_settings_override")
+	_renderer_path = _base_dir.path_join(override_path.get_file())
+	var config := ConfigFile.new()
+	if FileAccess.file_exists(_renderer_path) and config.load(_renderer_path) == OK:
+		var method = config.get_value("rendering", "renderer/rendering_method", "")
+		if method in RENDERERS:
+			renderer = method
 	var stored = _read("cabinet.json")
 	if stored is Dictionary:
 		for key in DEFAULTS:
@@ -37,6 +48,17 @@ func _init(directory: String) -> void:
 		unlock_coach(ALIEN_REWARD_COACH)
 	if not is_coach_unlocked(values.coach):
 		values.coach = DEFAULTS.coach
+
+
+func set_renderer(method: String) -> bool:
+	if method not in RENDERERS:
+		return false
+	var config := ConfigFile.new()
+	config.set_value("rendering", "renderer/rendering_method", method)
+	if not _write_text(_renderer_path, config.encode_to_text()):
+		return false
+	renderer = method
+	return true
 
 
 func set_value(key: String, value: Variant) -> bool:
@@ -209,13 +231,17 @@ static func _unique_suffix() -> String:
 
 
 func _write(filename: String, contents: Dictionary) -> bool:
-	var temp_path := _base_dir.path_join(filename + "." + _unique_suffix() + ".tmp")
+	return _write_text(_base_dir.path_join(filename), JSON.stringify(contents))
+
+
+func _write_text(path: String, contents: String) -> bool:
+	var temp_path := path + "." + _unique_suffix() + ".tmp"
 	var file := FileAccess.open(temp_path, FileAccess.WRITE)
 	if file == null:
 		return false
-	var written := file.store_string(JSON.stringify(contents))
+	var written := file.store_string(contents)
 	file.close()
-	if written and DirAccess.rename_absolute(temp_path, _base_dir.path_join(filename)) == OK:
+	if written and DirAccess.rename_absolute(temp_path, path) == OK:
 		return true
 	DirAccess.remove_absolute(temp_path)
 	return false

@@ -60,6 +60,25 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 accessibility_name = "Résolution 3D"
 
+[node name="RendererLabel" type="Label" parent="SettingsPanel/SettingsTabs/Affichage/Inset/Options/SettingsGrid"]
+text = "Mode de rendu"
+
+[node name="Renderer" type="OptionButton" parent="SettingsPanel/SettingsTabs/Affichage/Inset/Options/SettingsGrid"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 42)
+accessibility_name = "Mode de rendu"
+
+[node name="RendererHint" type="Label" parent="SettingsPanel/SettingsTabs/Affichage/Inset/Options"]
+unique_name_in_owner = true
+theme_type_variation = &"KeyHint"
+autowrap_mode = 2
+
+[node name="RestartGame" type="Button" parent="SettingsPanel/SettingsTabs/Affichage/Inset/Options"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 42)
+text = "Redémarrer le jeu"
+
 [node name="ShowFps" type="CheckButton" parent="SettingsPanel/SettingsTabs/Affichage/Inset/Options"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)

@@ -6,6 +6,8 @@ const Store := preload("res://ui/cabinet_store.gd")
 
 var _store: Store
 var _road: Node
+var _startup_renderer: String
+var _can_restart := false
 var feedback: String:
 	get: return _store.feedback
 var reduced_motion: bool:
@@ -19,6 +21,12 @@ var show_fps: bool:
 func setup(road: Node, directory := "user://") -> void:
 	_road = road
 	_store = Store.new(directory)
+	_startup_renderer = _store.renderer
+	%Renderer.add_item("Standard")
+	%Renderer.add_item("Ultra")
+	%Renderer.item_selected.connect(_select_renderer)
+	%RestartGame.pressed.connect(_restart_game)
+	_sync_renderer()
 	for item in ["Bas", "Moyen", "Haut", "Extrême"]:
 		%Detail.add_item(item)
 	for fps in Store.FPS:
@@ -44,6 +52,47 @@ func setup(road: Node, directory := "user://") -> void:
 	_apply_sound()
 	_apply_window()
 	_sync_controls()
+
+
+func prepare_settings(at_home: bool) -> void:
+	# La relance ne doit interrompre ni une course en pause ni un benchmark.
+	_can_restart = at_home and OS.has_feature("template") and OS.has_feature("pc") and DisplayServer.get_name() != "headless"
+	_sync_renderer()
+
+
+func _select_renderer(index: int) -> void:
+	var saved := _store.set_renderer(Store.RENDERERS[index])
+	_sync_renderer()
+	if not saved:
+		%RendererHint.text = "Impossible d’enregistrer le mode de rendu. Le choix précédent est conservé."
+
+
+func _sync_renderer() -> void:
+	var active := RenderingServer.get_current_rendering_method()
+	var changed := _store.renderer != _startup_renderer
+	%Renderer.select(Store.RENDERERS.find(_store.renderer))
+	%RestartGame.visible = _can_restart and changed and _store.renderer != active
+	if _store.renderer == active:
+		%RendererHint.text = "Ultra (Forward+) ajoute des reflets, des halos et un éclairage indirect. Carte graphique performante conseillée."
+	elif changed:
+		%RendererHint.text = "Le mode %s s’appliquera au prochain démarrage." % %Renderer.text
+	elif active == "gl_compatibility":
+		%RendererHint.text = "Standard actif. Ultra est indisponible ou désactivé au lancement."
+	elif active == "forward_plus":
+		%RendererHint.text = "Ultra actif. Le lancement en Forward+ a priorité sur ce réglage."
+	else:
+		%RendererHint.text = "Le moteur de rendu a été imposé au lancement."
+
+
+func _restart_game() -> void:
+	if not %RestartGame.is_visible_in_tree():
+		return
+	var args := OS.get_cmdline_args()
+	if not OS.get_cmdline_user_args().is_empty():
+		args.append("--")
+		args.append_array(OS.get_cmdline_user_args())
+	OS.set_restart_on_exit(true, args)
+	get_tree().quit()
 
 
 func _change(key: String, value: Variant) -> void:
@@ -125,7 +174,8 @@ func toggle_sound() -> void:
 
 func graphics_settings() -> Dictionary:
 	var v := _store.values
-	return {"detail": v.detail, "resolutionScale": v.resolutionScale, "targetFps": v.targetFps}
+	return {"detail": v.detail, "resolutionScale": v.resolutionScale, "targetFps": v.targetFps,
+		"renderingMethod": RenderingServer.get_current_rendering_method()}
 
 
 func get_coach() -> String:

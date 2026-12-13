@@ -42,6 +42,26 @@ func _exercise() -> void:
 	settings.show()
 	_check(tabs.get_tab_count() == 3 and tabs.get_tab_title(0) == "Affichage" and tabs.get_tab_title(1) == "Audio"
 		and tabs.get_tab_title(2) == "Accessibilité", "Les réglages sont classés par catégorie")
+	var renderer: OptionButton = options.get_node("%Renderer")
+	_check(renderer.selected == 0 and renderer.text == "Standard", "Le rendu Standard reste le choix par défaut")
+	options.prepare_settings(false)
+	renderer.item_selected.emit(1)
+	var selected := Store.new(directory)
+	_check(renderer.text == "Ultra" and selected.renderer == "forward_plus",
+		"Ultra est mémorisé pour le prochain démarrage")
+	_check(not options.get_node("%RestartGame").visible, "Une partie en pause ne propose jamais de redémarrage")
+	_check(options.graphics_settings().renderingMethod == RenderingServer.get_current_rendering_method(),
+		"Le benchmark mesure le moteur actif même si le prochain démarrage utilise un autre mode")
+	_check(not selected.set_renderer("invalide") and Store.new(directory).renderer == "forward_plus",
+		"Un moteur inconnu ne remplace pas le choix enregistré")
+	var config := ConfigFile.new()
+	var override_path: String = ProjectSettings.get_setting("application/config/project_settings_override")
+	_check(override_path.begins_with("user://") and config.load(directory.path_join(override_path.get_file())) == OK
+		and config.get_value("rendering", "renderer/rendering_method", "") == "forward_plus",
+		"Le choix du moteur est lisible par Godot au démarrage")
+	renderer.item_selected.emit(0)
+	_check(renderer.text == "Standard" and Store.new(directory).renderer == "gl_compatibility",
+		"Le retour au mode Standard est mémorisé")
 	var fps_toggle: CheckButton = options.get_node("%ShowFps")
 	_check(not fps_toggle.button_pressed and not options.show_fps, "Compteur de FPS masqué par défaut")
 	var fullscreen: CheckButton = options.get_node("%Fullscreen")
@@ -161,6 +181,8 @@ func _exercise() -> void:
 		"La nouvelle récompense n’est présentée qu’une fois après migration")
 	var unavailable_directory := directory.path_join("dossier-absent")
 	var unavailable := Store.new(unavailable_directory)
+	_check(not unavailable.set_renderer("forward_plus") and unavailable.renderer == "gl_compatibility",
+		"Un échec d’enregistrement du rendu conserve le choix précédent")
 	_check(unavailable.add_score("AAA", 20, 18) and unavailable.top_scores().size() == 1, "Classement de session si écriture impossible")
 	_check(unavailable.unlock_coach(Store.TAXI_REWARD_COACH) and unavailable.is_coach_unlocked(Store.TAXI_REWARD_COACH),
 		"Sans stockage, le bus gagné reste disponible en session")

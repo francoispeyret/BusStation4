@@ -73,6 +73,7 @@ var cloud_shafts_enabled := true
 var storm := 0.0
 var snowstorm := 0.0
 
+var _ultra := RenderingServer.get_current_rendering_method() == "forward_plus"
 var _clear_haze: Vector2
 var _rng := RandomNumberGenerator.new()
 var _course_seed := -1
@@ -99,6 +100,8 @@ func _ready() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_energy = 0.68 * AMBIENT_ENERGY_SCALE
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	if _ultra:
+		_enable_ultra()
 	environment.fog_enabled = true
 	# Le ciel applique le voile de distance en fonction de l’élévation du regard.
 	environment.fog_sky_affect = 0.0
@@ -117,6 +120,25 @@ func _ready() -> void:
 	add_child(sun)
 	add_child(cloud_shadows)
 	add_child(sunset_rays)
+
+func _enable_ultra() -> void:
+	# Garder la vivacité des pigments peints dans le tampon HDR de Forward+.
+	environment.adjustment_enabled = true
+	environment.adjustment_saturation = 1.10
+	environment.adjustment_brightness = 1.06
+	# Ombres courtes aux points de contact et lumière renvoyée par les façades.
+	environment.ssao_enabled = true
+	environment.ssao_radius = 1.25
+	environment.ssao_intensity = 2.2
+	environment.ssao_light_affect = 0.18
+	environment.ssil_enabled = true
+	environment.ssil_radius = 4.0
+	environment.ssil_intensity = 1.5
+	# Réserver la diffusion aux sources lumineuses et aux reflets les plus vifs.
+	environment.glow_enabled = true
+	environment.glow_hdr_threshold = 0.80
+	environment.glow_intensity = 0.40
+	environment.ssr_enabled = true
 
 func align_ground_horizon(camera: Camera3D) -> void:
 	_set_reflected_sky_parameter(&"ground_horizon", Terrain.ground_horizon(camera))
@@ -220,6 +242,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 		shafts = 0.0
 	sunset_rays.sample(sun_direction, setting_sun, reduced_motion, shafts, local_sun.lerp(twilight_color, warm_air))
 	if water_paint:
+		water_paint.set_shader_parameter(&"road_wetness", storm)
 		water_paint.set_shader_parameter(&"solar_glint", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, warm_air))
 	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow)
 	var sunbreak := daylight * smoothstep(0.06, 0.22, sun_direction.y) * clear_sky
@@ -270,6 +293,10 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	direct_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight + 1.65 * last_sun
 	direct_energy += 0.25 * golden * (1.0 - twilight)
 	sun.light_energy = direct_energy * lerpf(1.0, 0.62, night_depth) + 0.29 * flash
+	# Compenser la perte de lumière sur les aplats et dans les zones d’occlusion.
+	if _ultra:
+		environment.ambient_light_energy *= 1.45
+		sun.light_energy *= 1.16
 	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
 	var shadow_depth := clear_light * lerpf(0.58, 0.32, night)
 	var cast_shadow_opacity := lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, last_sun)

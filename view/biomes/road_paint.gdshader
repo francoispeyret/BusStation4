@@ -1,6 +1,10 @@
 shader_type spatial;
 render_mode world_vertex_coords, cull_disabled, specular_disabled;
 
+uniform float road_wetness : hint_range(0.0, 1.0) = 0.0;
+#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+#define ROAD_REFLECTIONS
+#endif
 #include "res://view/biomes/course_paint.gdshaderinc"
 
 const vec3 SHADOW_TINT_SRGB = vec3(65.0, 54.0, 77.0) / 255.0; // #41364D
@@ -45,4 +49,12 @@ void light() {
 		direct = from_display_srgb(shadow_srgb + tint * strength) / max(ALBEDO, vec3(0.0001));
 	}
 	DIFFUSE_LIGHT += direct;
+	#ifdef ROAD_REFLECTIONS
+	// Les lampadaires et phares sont des sources ponctuelles, absentes de la texture des SSR.
+	if (!LIGHT_IS_DIRECTIONAL && ROUGHNESS < 1.0 && light_cosine > 0.0) {
+		float gloss = 1.0 - ROUGHNESS;
+		float highlight = pow(max(dot(NORMAL, half_vector), 0.0), mix(8.0, 60.0, gloss));
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * (0.32 * gloss * gloss * highlight);
+	}
+	#endif
 }

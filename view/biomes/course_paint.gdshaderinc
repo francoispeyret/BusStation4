@@ -93,6 +93,20 @@ void fragment() {
 		paint = mix(paint / 12.92, pow((paint + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), paint));
 	}
 	ROUGHNESS = 1.0;
+	#ifdef ROAD_REFLECTIONS
+	// Compléter le panorama peint avec le reflet des objets visibles sur l'eau.
+	if (COLOR.a < 0.4) {
+		ROUGHNESS = 0.29;
+		SPECULAR = 0.70;
+	} else if (road_wetness > 0.0 && COLOR.a > 0.95 && abs(pigment_position.y) < 0.01) {
+		// Le bitume est au niveau zéro avant courbure. Préserver les marquages surélevés.
+		float puddle = smoothstep(0.20, 0.78, pigment_noise(pigment_position.xz * vec2(0.68, 0.36)));
+		float wet = road_wetness * (1.0 - smoothstep(32.0, 70.0, length(VERTEX)));
+		ROUGHNESS = mix(1.0, mix(0.44, 0.13, puddle), wet);
+		SPECULAR = mix(0.5, 0.92, wet);
+		paint *= 1.0 - 0.16 * wet;
+	}
+	#endif
 	float lamp = luminous ? (always_lit ? 1.0 : fixture_light) : 0.0;
 	if (abs(UV.y - 9.0) < 0.25) {
 		lamp = 0.43 * reflected_headlights(world_position);
@@ -111,6 +125,12 @@ void fragment() {
 		light *= mix(vec3(1.0, 0.96, 0.86), vec3(0.72, 0.68, 0.67), smoothstep(0.52, 1.0, uv.y));
 		light *= 1.0 - 0.70 * mullion;
 	}
+	#if CURRENT_RENDERER == RENDERER_FORWARD_PLUS
+	// En HDR, seules les sources lumineuses doivent dépasser le seuil de diffusion.
+	if (luminous) {
+		light *= window_glass ? 1.55 : 2.0;
+	}
+	#endif
 	EMISSION = light * lamp * signal_power;
 	FOG = course_fog(VERTEX);
 }

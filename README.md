@@ -8,8 +8,10 @@ Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coo
 
 ## Technique
 
-**Godot Standard 4.7.2** · **GDScript** · **GL Compatibility**
+**Godot Standard 4.7.2** · **GDScript** · **GL Compatibility** par défaut ou **Forward+** en mode Ultra
 
 Ouvrez [project.godot](project.godot) dans Godot et appuyez sur **F5**.
+
+Dans **Réglages → Affichage → Mode de rendu**, choisissez **Ultra** pour activer les ombres de contact, l’éclairage indirect, les halos et les reflets. Redémarrez le jeu pour appliquer le choix. Le mode **Standard** reste disponible sur les machines moins puissantes. Si Ultra empêche le démarrage, lancez le jeu avec `--rendering-method gl_compatibility` puis sélectionnez **Standard**.
 
 [Guide de développement](AGENTS.md) · [Simulation](arcade/run.gd) · [Exports](export_presets.cfg) · [GitHub Actions](.github/workflows/release.yml) · [Crédits](credits/)

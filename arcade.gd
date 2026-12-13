@@ -713,6 +713,7 @@ func _sync_panel_navigation() -> void:
 		%PanelBack.grab_focus()
 
 func _open_settings() -> void:
+	%CabinetOptions.prepare_settings(screen == Screen.HOME)
 	var tabs: TabContainer = %CabinetOptions.get_node("%SettingsTabs")
 	_set_panel(%CabinetOptions.get_node("SettingsPanel"), %Settings.text, %Settings, tabs.get_tab_bar())
 
