@@ -6,6 +6,7 @@ const Daylight := preload("res://view/daylight.gd")
 const VehicleLights := preload("res://view/vehicle_lights.gd")
 const EngineSmoke := preload("res://view/engine_smoke.gd")
 const HypnosisFX := preload("res://view/hypnosis_fx.gd")
+const BalloonFX := preload("res://view/balloon_fx.gd")
 const Precipitation := preload("res://view/precipitation.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
@@ -43,6 +44,7 @@ var paints: Dictionary = {}
 var _decorative_paint: ShaderMaterial
 var _exhaust := EngineSmoke.new(true)
 var _hypnosis_fx := HypnosisFX.new()
+var _balloon_fx := BalloonFX.new()
 var _spell_stack := SpellStack.new()
 var _garage_padlock: GaragePadlock
 var _coach_parts: Array[MeshInstance3D] = []
@@ -65,8 +67,10 @@ var companion: Run
 func _ready() -> void:
 	add_child(coach)
 	_hypnosis_fx.name = "HypnosisFX"
-	# Le remontage du bus remplace les pièces visibles et conserve cet effet.
+	# Le remontage du bus remplace les pièces visibles et conserve les effets.
 	coach.add_child(_hypnosis_fx, false, Node.INTERNAL_MODE_BACK)
+	_balloon_fx.name = "BalloonFX"
+	coach.add_child(_balloon_fx, false, Node.INTERNAL_MODE_BACK)
 	_spell_stack.name = "SpellStack"
 	coach.add_child(_spell_stack, false, Node.INTERNAL_MODE_BACK)
 	add_child(_exhaust)
@@ -143,6 +147,7 @@ func _mount(id: String) -> void:
 	_part(coach_id, coach).set_layer_mask_value(body_layer, true)
 	_hypnosis_fx.set_light_mask(1 << (body_layer - 1))
 	_hypnosis_fx.position = Vector3(0, model.height + 0.78, -float(model.headlamp[2]) + 0.72)
+	_balloon_fx.position.y = minf(model.height, 3.50)
 	if model.has("trailer"):
 		_hinge = Node3D.new()
 		_hinge.position.z = -float(model.jointZ)
@@ -293,9 +298,11 @@ func render_run(run, showroom := false, shared_night := 0.0, shared_camera: Came
 	var on_road := _pose(run, bonus, not showroom and run.spring_ready)
 	if showroom or not coach.visible or run.finished or run.health <= 0.0:
 		_spell_stack.hide()
+		_balloon_fx.hide()
 	else:
 		_spell_stack.transform = _hinge.transform * trailer_body.transform if _hinge else Transform3D.IDENTITY
 		_spell_stack.render_run(run, reduced_motion)
+		_balloon_fx.render_run(run, reduced_motion)
 	_framed_run = run
 	if not partner_view:
 		var lock_exit := 0.77 if reduced_motion else 0.96
@@ -321,6 +328,16 @@ func render_run(run, showroom := false, shared_night := 0.0, shared_camera: Came
 			add_child(snowfall)
 		if snowfall != null:
 			snowfall.sample(camera, run.time, daylight.snowstorm, reduced_motion)
+
+func driver_label_position() -> Vector3:
+	var height := float(model.height) + 0.76
+	if _balloon_fx.visible:
+		var elapsed := _framed_run.balloon_elapsed
+		var lift := smoothstep(0.0, BalloonFX.INFLATION_SECONDS, elapsed) \
+			* (1.0 - smoothstep(Run.BALLOON_BURST_AT, Run.BALLOON_BURST_AT + BalloonFX.BURST_SECONDS, elapsed))
+		height = lerpf(height, _balloon_fx.position.y + 3.96, lift)
+	return coach.global_position + Vector3.UP * height
+
 
 func _pose(run: Run, bonus: String, spring_ready: bool) -> bool:
 	var d: float = run.road_z
@@ -350,7 +367,19 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> bool:
 	var damped := bonus == "shock_absorber" and not spring_ready and run.jump_scale != Run.SPRING_JUMP_SCALE
 	var height_scale := 0.66 if damped else 1.0
 	var on_road := run.jump_height == 0.0 and run.phase != "crashing"
-	if run.jump_height > 0:
+	var flight := run.balloon_elapsed
+	if flight >= 0.0:
+		up += run.jump_height
+		if not reduced_motion:
+			var lift := smoothstep(0.0, Run.BALLOON_TRANSITION_SECONDS, flight)
+			var fall := smoothstep(Run.BALLOON_BURST_AT, Run.BALLOON_TOUCHDOWN, flight)
+			var sway := lift * (1.0 - fall)
+			pitch -= 0.11 * sin(PI * lift) + 0.035 * sway * sin(flight * 3.5)
+			roll += 0.055 * sway * sin(flight * 4.1)
+			pitch += 0.14 * sin(PI * fall)
+			var impact := smoothstep(0.0, 0.10, absf(flight - Run.BALLOON_TOUCHDOWN))
+			height_scale *= 0.78 + 0.22 * impact
+	elif run.jump_height > 0:
 		up += run.jump_height
 		var jump_pitch := atan(0.9 / 5.2) * (1.0 - run.jump_progress) + 0.21 * sin(TAU * run.jump_progress)
 		pitch -= jump_pitch * minf(run.jump_scale, 1.0)
@@ -373,7 +402,7 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> bool:
 			pitch -= atan((front - rear) / 3.1)
 			on_road = on_road and front == 0.0
 			break
-	if spring_ready and not reduced_motion and run.phase == "driving" and run.jump_height == 0.0:
+	if spring_ready and not reduced_motion and run.phase == "driving" and run.jump_height == 0.0 and flight < 0.0:
 		var cycle := fposmod(run.time * 1.8, 1.0)
 		var hop := sin(PI * cycle)
 		up += 0.24 * hop * hop * bounce
@@ -457,6 +486,13 @@ func _pose_crash(run: Run) -> void:
 	squash += sin(PI * clampf((t - Run.CRASH_TOUCHDOWN) / 0.055, 0, 1)) * 0.19
 	coach.scale_object_local(Vector3(1.0 + squash * 0.38, 1.0 - squash, 1.0 + squash * 0.38))
 
+## Le cadrage accompagne la chute des deux pilotes sans suivre le rebond.
+static func _balloon_framing(run: Run) -> float:
+	var elapsed := run.balloon_elapsed
+	return smoothstep(0.0, Run.BALLOON_TRANSITION_SECONDS, elapsed) \
+		* (1.0 - smoothstep(Run.BALLOON_BURST_AT, Run.BALLOON_SECONDS, elapsed))
+
+
 func _frame() -> void:
 	var run := _framed_run
 	if not run:
@@ -505,16 +541,20 @@ func _frame() -> void:
 	var scale_factor := maxf(1.0, placement_aspect / aspect)
 	if wide_road:
 		scale_factor *= 1.10
-	var air := maxf(0, run.jump_height - 0.45)
+	var balloon := _balloon_framing(run)
+	var air := maxf(0, run.jump_height - 0.45) if run.balloon_elapsed < 0.0 else 0.0
 	var rocket: float = run.rocket_remaining
 	if wide_road:
+		balloon = maxf(balloon, _balloon_framing(companion))
 		rocket = maxf(rocket, companion.rocket_remaining)
+	air = maxf(air, balloon * (Run.BALLOON_HEIGHT - 0.45))
 	var pull := clampf(minf((400 - rocket) / 18, rocket / 28), 0, 1)
 	var exhaust := (4.65 + 0.42 * maxf(0, model.length - 5) + clampf(4.8 * (aspect - 1.7), 0, 3.2)) * smoothstep(0, 1, pull)
 	var boss_framing := 0.0
 	if run.boss != null and run.boss.id == "alien":
 		boss_framing = smoothstep(0.30, 0.94, run.boss.entrance_progress) \
 			* (1.0 - smoothstep(0.82, 1.0, run.boss.exit_progress))
+		boss_framing *= 1.0 - balloon
 	var ride: Dictionary = run.alien_ride
 	var ride_framing := 0.0 if ride.is_empty() else 1.0 - smoothstep(13.0, 26.0, float(ride.height))
 	# Pendant le combat, la caméra voit les points d'arrivée sous le disque.

@@ -165,7 +165,7 @@ func _set_driver_label(label: Label3D, player: int) -> void:
 
 func _render_partner(run: Run) -> void:
 	_driver_label.visible = _stage.coach.visible and not run.finished
-	_driver_label.position = _stage.coach.global_position + Vector3.UP * (_stage.model.height + 0.76)
+	_driver_label.position = _stage.driver_label_position()
 	var ahead: float = _partner.road_z - run.road_z
 	var respawning := _partner.phase == "respawning"
 	var available := not _partner.finished and (ahead > -26.0 or respawning) and ahead < 155.0
@@ -182,7 +182,7 @@ func _render_partner(run: Run) -> void:
 		Biomes.shoulder_color_at.bind(_partner), _partner.alien_transport_active(),
 		_stage.night, _partner_stage.trailer_body)
 	_partner_label.visible = _partner_stage.coach.visible and ahead > -6.0 and ahead < 75.0
-	_partner_label.position = _partner_stage.coach.global_position + Vector3.UP * (_partner_stage.model.height + 0.76)
+	_partner_label.position = _partner_stage.driver_label_position()
 	if separation < 1.0:
 		_partner_label.position.x += 0.70
 		_driver_label.position.x -= 0.70
