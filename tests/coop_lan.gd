@@ -194,6 +194,8 @@ func _test_session() -> bool:
 		return false
 	if not await _test_alien_ride(host, guest, neutral):
 		return false
+	if not await _test_dodge(host, guest, neutral):
+		return false
 	if not await _test_spider_discharge(host, guest, neutral):
 		return false
 	host.request_action("end")
@@ -306,6 +308,43 @@ func _test_alien_ride(host: Session, guest: Session, neutral: Array[Vector4]) ->
 				and is_equal_approx(a.course_z(), marker) and a.road_z == b.road_z
 				and a.lane_x == b.lane_x and a.speed == b.speed and a.score == b.score,
 				"les deux postes redéposent J%d au même emplacement et reprennent la conduite" % (index + 1)):
+			return false
+	return true
+
+
+func _test_dodge(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
+	for peer: Session in [host, guest]:
+		var driver := peer.race.camera_run()
+		driver._objects.clear()
+		driver._next_road_item_z = INF
+		for player in peer.race.players:
+			# Les 7 m de décalage permettent aux deux bus de rejoindre la même voie.
+			player.road_z = player._road_z_at_course(Run.Road.SECTION_METRES * 14.42)
+			player.lane_x = -1.0 if player.player_index == 0 else 1.0
+			player.world_heading = atan(Run.road_slope(player.road_z))
+			player._update_wheel_contact()
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour les esquives"):
+		return false
+	guest.tick(STEP, neutral, 0, Vector2i(0, -1))
+	if not _check(await _until(func(): return host._remote_dodge == -1), "esquive invitée sans changement des axes"):
+		return false
+	host.tick(STEP, neutral.duplicate(), 0, Vector2i(1, 0))
+	for frame in 24:
+		host.tick(STEP, neutral.duplicate())
+	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "rejeu des esquives avant la pause"):
+		return false
+	for index in 2:
+		var a := host.race.players[index]
+		var b := guest.race.players[index]
+		if not _check(not a.dodging and not b.dodging and is_zero_approx(a.lane_x)
+				and a.lane_x == b.lane_x and a.world_heading == b.world_heading,
+				"une seule esquive de J%d sur les deux postes" % (index + 1)):
 			return false
 	return true
 

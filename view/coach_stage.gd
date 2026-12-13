@@ -43,6 +43,7 @@ var _rear_light: SpotLight3D
 var paints: Dictionary = {}
 var _decorative_paint: ShaderMaterial
 var _exhaust := EngineSmoke.new(true)
+var _skid := EngineSmoke.new()
 var _hypnosis_fx := HypnosisFX.new()
 var _balloon_fx := BalloonFX.new()
 var _spell_stack := SpellStack.new()
@@ -74,6 +75,7 @@ func _ready() -> void:
 	_spell_stack.name = "SpellStack"
 	coach.add_child(_spell_stack, false, Node.INTERNAL_MODE_BACK)
 	add_child(_exhaust)
+	add_child(_skid)
 	_shadow_paint.shader = COACH_SHADOW
 	_shadow_paint.set_shader_parameter(&"shadow_map_size",
 		float(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size")))
@@ -315,6 +317,8 @@ func render_run(run, showroom := false, shared_night := 0.0, shared_camera: Came
 		Terrain.bend_rigid(coach, road_camera)
 	if on_road:
 		_ground_wheels(run, road_camera)
+	if run.dodging or _skid.visible:
+		_skid.render_skid(run, wheels, model, reduced_motion or showroom)
 	if masked or (not showroom and run.alien_transport_active()):
 		_exhaust.hide()
 	elif model.has("exhausts") or _exhaust.visible:
@@ -347,7 +351,9 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> bool:
 	var up := sin(d * 1.05) * bounce * 0.018
 	if not run.flat:
 		up += cos(d * 0.73) * bounce * 0.008
-	var roll: float = run.steer * 0.072
+	var roll := run.steer * 0.072
+	if run.dodging:
+		roll = 0.0 if reduced_motion else run.steer * 0.11
 	if run.flat:
 		roll += 0.044 + sin(d * 1.6) * 0.013
 	if run.hit > 0.0:

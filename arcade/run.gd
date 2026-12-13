@@ -48,6 +48,8 @@ const WHEELBASE := 3.09
 const REAR_AXLE_Z := -1.55
 const TIRE_WIDTH := 0.29
 const MAX_HEADING := 0.54
+const DODGE_SECONDS := 0.30
+const DODGE_YAW := 0.24
 const BASE_COACH_LENGTH := 5.23 # Longueur de L’Alpin dans le catalogue.
 const MAX_DEPTH_OFFSET := 2.5 * BASE_COACH_LENGTH
 const SOLO_DEPTH_OFFSET := 0.08
@@ -150,6 +152,8 @@ var depth_offset := 0.0
 var world_heading := 0.0
 var heading := 0.0
 var steer := 0.0
+var dodging: bool:
+	get: return _dodge_lanes != 0.0
 var shoulder_contact := 0.0
 var rear_wheels: Array[Dictionary] = [{"side": -1.0}, {"side": 1.0}]
 var impacts: Array[Dictionary] = []
@@ -304,6 +308,9 @@ var _bonus := 0
 var _shoulder_metres := 0.0
 var _input := 0.0
 var _lane_motion := 0.0
+var _dodge_lanes := 0.0
+var _dodge_progress := 0.0
+var _dodge_entry_heading := 0.0
 var _slide_direction := 1.0
 var _jump_progress := 0.0
 var _jump_rate := 0.0
@@ -657,6 +664,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_object_id = 0
 	_input = 0.0
 	_lane_motion = 0.0
+	_dodge_lanes = 0.0
 	_slide_direction = 1.0
 	_next_road_item_z = start_z + _placement_rng.randf_range(42.0, 65.0)
 	_update_wheel_contact()
@@ -753,8 +761,33 @@ func set_route(ids: Array) -> void:
 
 func release_controls() -> void:
 	_input = 0.0
+	if phase != "driving" or alien_transport_active():
+		_end_dodge()
 	braking = _stop_sign_remaining > 0.0 \
 		or phase in ["stopping", "pulling_in", "boarding", "boss_intro", "boss_dialogue", "boss_outro"]
+
+
+func request_dodge(direction: int) -> void:
+	if (direction == 0 or dodging or phase != "driving" or scenic or finished or health <= 0.0
+			or speed <= 0.0 or slip > 0.0 or jump_height > 0.0 or active_spell == "balloon"
+			or alien_transport_active() or _stop_sign_remaining > 0.0):
+		return
+	var side := signi(-direction if hypnosis_distance_remaining > 0.0 else direction)
+	var room := float(lanes.back()) - side * lane_x
+	if room <= 0.0 or is_zero_approx(room):
+		return
+	_dodge_lanes = side * minf(1.0, room)
+	_dodge_progress = 0.0
+	_dodge_entry_heading = heading
+
+
+func _end_dodge() -> void:
+	if not dodging:
+		return
+	_dodge_lanes = 0.0
+	steer = 0.0
+	heading = 0.0
+	world_heading = atan(road_slope(road_z))
 
 
 func release_spell() -> bool:
@@ -779,6 +812,7 @@ func release_spell() -> bool:
 		"balloon":
 			if jump_height > 0.0:
 				return false
+			_end_dodge()
 		AttackSpell.SAW, AttackSpell.EAGLE:
 			attack_spell = AttackSpell.new(kind, self)
 	active_spell = kind
@@ -973,6 +1007,7 @@ func _hit_traffic(kind: String, side: float) -> void:
 
 
 func _bump_from(obstacle_lane: float, obstacle_id: int) -> void:
+	_end_dodge()
 	var direction := -signf(_lane_motion) if absf(_lane_motion) > 0.0001 else signf(lane_x - obstacle_lane)
 	if direction == 0.0:
 		direction = 1.0 if obstacle_id % 2 != 0 else -1.0
@@ -1074,6 +1109,7 @@ func _begin_pull_in() -> void:
 	slip = 0.0
 	var partner = teammate()
 	if partner != null:
+		partner._end_dodge()
 		partner.slip = 0.0
 	_phase_time = 0.0
 	var marker := road_lap()
@@ -1774,6 +1810,14 @@ func _update_drive_engine() -> void:
 
 
 func _steering_motion(path: float, dt: float, command: float, remaining_slip: float, speed_kmh: float) -> float:
+	if dodging and path <= 0.0:
+		_end_dodge()
+	if dodging:
+		# Chaque sous-pas propose son déplacement aux contacts, sans rattraper un écart imposé.
+		var before := smoothstep(0.0, 1.0, _dodge_progress)
+		_dodge_progress = minf(1.0, _dodge_progress + dt / DODGE_SECONDS)
+		steer = _dodge_lanes * sin(TAU * _dodge_progress)
+		return _dodge_lanes * LANE_WIDTH * (smoothstep(0.0, 1.0, _dodge_progress) - before)
 	var previous_steer := steer
 	var response := 9.0 if command != 0.0 else 15.0
 	steer += (command - steer) * (1.0 - exp(-response * dt))
@@ -1806,6 +1850,13 @@ func _drive(forward_metres: float, lateral_metres: float, dt: float, reference_z
 	var previous_lane := lane_x
 	var offset := previous_lane * LANE_WIDTH
 	var road_angle := atan(road_slope(road_z))
+	if dodging:
+		if align_with_road or is_equal_approx(_dodge_progress, 1.0):
+			_end_dodge()
+		else:
+			var entry := _dodge_entry_heading * (1.0 - smoothstep(0.0, 0.5, _dodge_progress))
+			var drift := _dodge_lanes * DODGE_YAW * sin(PI * _dodge_progress)
+			world_heading = road_angle + clampf(entry + drift, -MAX_HEADING, MAX_HEADING)
 	if align_with_road:
 		lane_x = (offset + lateral_metres) / LANE_WIDTH
 		world_heading = road_angle
@@ -2233,11 +2284,13 @@ func _encounter(object: Dictionary) -> void:
 			_hit_boss_projectile()
 			return
 		"stop_sign":
+			_end_dodge()
 			_stop_sign_entry_speed = speed
 			_stop_sign_remaining = STOP_SIGN_SECONDS
 			braking = true
 			_cancel_shared_propulsion()
 		"oil", OIL_SPILL:
+			_end_dodge()
 			slip = 1.6
 			_slide_direction = -1.0 if _random() < 0.5 else 1.0
 			if teammate() == null:
@@ -2393,6 +2446,7 @@ func _consume_shield() -> bool:
 
 
 func _take_off() -> void:
+	_end_dodge()
 	var has_spring := spring_ready
 	spring_ready = false
 	if has_spring:
@@ -2409,6 +2463,8 @@ func _take_off() -> void:
 
 
 func _set_input(value: float) -> void:
+	if dodging:
+		value = signf(_dodge_lanes)
 	var previous_direction := signf(_input) if absf(_input) >= 0.12 else 0.0
 	_input = value
 	var direction := signf(value) if absf(value) >= 0.12 else 0.0

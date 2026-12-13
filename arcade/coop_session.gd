@@ -31,6 +31,7 @@ var lan := Lan.new()
 
 var _remote_input := Vector4.ZERO
 var _remote_spell_requested := false
+var _remote_dodge := 0
 var _last_sent_input := Vector4.ZERO
 var _incoming: Array[Dictionary] = []
 var _pads_available := false
@@ -117,13 +118,15 @@ func request_action(action: String, player := -1) -> void:
 		_apply_and_relay_action(action, player)
 
 
-func tick(delta: float, input: Array[Vector4], spell_presses := 0) -> void:
+func tick(delta: float, input: Array[Vector4], spell_presses := 0, dodges := Vector2i.ZERO) -> void:
 	if race == null:
 		return
 	if mode == JOIN:
 		var spell_requested := (spell_presses & 2) != 0
-		if not paused and not finished and (input[1] != _last_sent_input or input[1].w > 0.0 or spell_requested):
-			lan.send({"type": "input", "input": _encode_input(input[1]), "spell": spell_requested})
+		if not paused and not finished and (input[1] != _last_sent_input or input[1].w > 0.0
+				or spell_requested or dodges.y != 0):
+			lan.send({"type": "input", "input": _encode_input(input[1]), "spell": spell_requested,
+				"dodge": dodges.y})
 			_last_sent_input = input[1]
 		_advance_client()
 		return
@@ -134,11 +137,13 @@ func tick(delta: float, input: Array[Vector4], spell_presses := 0) -> void:
 		_remote_input.w = 0.0
 		spell_presses = (spell_presses & 1) | (2 if _remote_spell_requested else 0)
 		_remote_spell_requested = false
+		dodges.y = _remote_dodge
+		_remote_dodge = 0
 		if not lan.send({"type": "frame", "p1": _encode_input(input[0]), "p2": _encode_input(input[1]),
-				"spells": spell_presses}):
+				"spells": spell_presses, "dodge1": dodges.x, "dodge2": dodges.y}):
 			return
 		delta = _network_step()
-	_advance_race(delta, input, spell_presses)
+	_advance_race(delta, input, spell_presses, dodges)
 
 
 func _clear_race() -> void:
@@ -148,6 +153,7 @@ func _clear_race() -> void:
 	_incoming.clear()
 	_remote_input = Vector4.ZERO
 	_remote_spell_requested = false
+	_remote_dodge = 0
 	_last_sent_input = Vector4.ZERO
 
 
@@ -217,8 +223,8 @@ func _start_race(seed: int, play_intro: bool) -> void:
 	race_started.emit()
 
 
-func _advance_race(delta: float, input: Array[Vector4], spell_presses: int) -> void:
-	race.step(delta, input, spell_presses)
+func _advance_race(delta: float, input: Array[Vector4], spell_presses: int, dodges: Vector2i) -> void:
+	race.step(delta, input, spell_presses, dodges)
 	race_advanced.emit(delta)
 	if race.is_finished():
 		finished = true
@@ -250,6 +256,7 @@ func _apply_race_action(action: String) -> void:
 			race.release_controls()
 			_remote_input = Vector4.ZERO
 			_remote_spell_requested = false
+			_remote_dodge = 0
 			_last_sent_input = Vector4.ZERO
 			paused = true
 			race_paused.emit(true)
@@ -283,7 +290,7 @@ func _advance_client() -> void:
 			_receive_lobby(message)
 		elif race != null and not paused and not finished:
 			var input: Array[Vector4] = [message.p1, message.p2]
-			_advance_race(_network_step(), input, message.spells)
+			_advance_race(_network_step(), input, message.spells, message.dodges)
 			frames += 1
 
 
@@ -321,11 +328,15 @@ func _on_message(message: Dictionary) -> void:
 			"input":
 				var input := _decode_input(message.get("input"))
 				var spell_requested: Variant = message.get("spell")
-				if input.is_finite() and spell_requested is bool and race != null and not paused and not finished:
+				var dodge: Variant = message.get("dodge")
+				if input.is_finite() and spell_requested is bool and _valid_dodge(dodge) \
+						and race != null and not paused and not finished:
 					var stop := clampf(maxf(input.w, _remote_input.w), 0.0, 1.0)
 					_remote_input = Vector4(clampf(input.x, -1.0, 1.0), clampf(input.y, 0.0, 1.0),
 						clampf(input.z, -1.0, 1.0), stop)
 					_remote_spell_requested = _remote_spell_requested or spell_requested
+					if dodge != 0:
+						_remote_dodge = int(dodge)
 			"action":
 				var action: Variant = message.get("action")
 				if action is String:
@@ -379,9 +390,11 @@ func _receive_race_message(message: Dictionary) -> void:
 		var p2 := _decode_input(message.get("p2"))
 		var spells: Variant = message.get("spells")
 		if not p1.is_finite() or not p2.is_finite() or not (spells is int or spells is float) \
-				or spells < 0 or spells > 3 or spells != floorf(spells):
+				or spells < 0 or spells > 3 or spells != floorf(spells) \
+				or not _valid_dodge(message.get("dodge1")) or not _valid_dodge(message.get("dodge2")):
 			return
-		message = {"type": "frame", "p1": p1, "p2": p2, "spells": int(spells)}
+		message = {"type": "frame", "p1": p1, "p2": p2, "spells": int(spells),
+			"dodges": Vector2i(int(message.dodge1), int(message.dodge2))}
 	elif message.get("action") not in ["pause", "resume", "end", "dialogue", "reselect"]:
 		return
 	if _incoming.size() >= MAX_QUEUED_MESSAGES:
@@ -398,6 +411,10 @@ static func _network_step() -> float:
 
 static func _valid_seed(value: Variant) -> bool:
 	return (value is int or value is float) and value >= 0 and value <= 0xffffffff and value == floorf(value)
+
+
+static func _valid_dodge(value: Variant) -> bool:
+	return (value is int or value is float) and (value == -1 or value == 0 or value == 1)
 
 
 static func _encode_input(input: Vector4) -> Array:

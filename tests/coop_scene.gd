@@ -66,6 +66,16 @@ func _verify() -> void:
 	p1.traffic.clear()
 	p1._next_road_item_z = INF
 	p1._traffic._next_spawn = INF
+	_key(KEY_L, true)
+	_key(KEY_L, false)
+	for frame in roundi(Run.DODGE_SECONDS * Engine.physics_ticks_per_second):
+		game._physics_process(1.0 / Engine.physics_ticks_per_second)
+	_check(is_equal_approx(p2.lane_x, 2.0) and p1.lane_x < -0.9, "L envoie seulement J2 sur la cinquième voie.")
+	_key(KEY_J, true)
+	_key(KEY_J, false)
+	for frame in roundi(Run.DODGE_SECONDS * Engine.physics_ticks_per_second):
+		game._physics_process(1.0 / Engine.physics_ticks_per_second)
+	_check(is_equal_approx(p2.lane_x, 1.0) and p1.lane_x < -0.9, "J ramène seulement J2 vers le centre.")
 	_verify_shared_camera(game, p1, p2)
 	await _verify_health_hud(game, p1, p2)
 	_verify_spell_controls(game, p1, p2)
@@ -433,6 +443,7 @@ func _verify_boss_dialogue(game: Node, session: Session) -> void:
 	_check(message.visible_characters < message.text.length(),
 		"Une manette non attribuée ne peut pas faire avancer le dialogue coop.")
 	_press_pad_button(0, JOY_BUTTON_LEFT_SHOULDER)
+	_check(game._coop_drivers[0].consume_dodge_request() == 0, "L1 dans le dialogue ne prépare aucune esquive.")
 	_check(message.visible_characters == message.text.length() and driver.phase == "boss_dialogue",
 		"Un bouton quelconque d’une manette attribuée affiche tout le texte du dialogue coop.")
 	_press_pad_button(0, JOY_BUTTON_START)

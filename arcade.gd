@@ -481,14 +481,16 @@ func _physics_process(delta: float) -> void:
 	if _coop_active():
 		var input: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 		var spell_presses := 0
+		var dodges := Vector2i.ZERO
 		if screen == Screen.DRIVING:
 			for player: int in _coop.local_players():
 				var state := _coop.race.players[player]
 				var driver := _coop_drivers[player]
 				input[player] = driver.sample(state.phase == "driving")
+				dodges[player] = driver.consume_dodge_request()
 				if driver.consume_spell_request():
 					spell_presses |= 1 << player
-		_coop.tick(delta, input, spell_presses)
+		_coop.tick(delta, input, spell_presses, dodges)
 		return
 	if screen == Screen.HOME and _active_panel == null:
 		if _garage_reveal and $Road.advance_coach_unlock(delta):
@@ -507,6 +509,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if %DriverControls.consume_spell_request():
 		run.release_spell()
+	run.request_dodge(%DriverControls.consume_dodge_request())
 	run.step(delta, %DriverControls.steering(), %DriverControls.braking(),
 		%DriverControls.depth_input(), %DriverControls.consume_stop_request())
 	%DriverControls.set_driving(run.phase == "driving" and not run.alien_transport_active())

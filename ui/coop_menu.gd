@@ -8,6 +8,7 @@ signal coach_selected(player: int, id: String)
 signal coach_confirmed(player: int)
 signal ready_changed(player: int, ready: bool)
 
+const CoopInput := preload("res://ui/coop_driver_input.gd")
 const Preview := preload("res://view/coop_coach_preview.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
 const MENU_THEME := preload("res://ui/menu_theme.tres")
@@ -508,11 +509,14 @@ func _remote_status(entry: Dictionary) -> String:
 func _controls_hint(player: int) -> String:
 	match _mode:
 		"local_keyboard":
-			return "ZQSD / WASD · B" if player == 0 else "Flèches · Entrée"
+			if player == 1:
+				return "Flèches · Entrée\nJ / L pour esquiver"
+			return "ZQSD / WASD · B\n%s / %s pour esquiver" % [CoopInput.dodge_key(KEY_Q), CoopInput.dodge_key(KEY_E)]
 		"local_gamepads":
-			return "Croix ou joystick · A / ✕"
+			return "Croix ou joystick · A / ✕\nL1 / R1 ou LB / RB pour esquiver"
 		_:
-			return "Flèches · Entrée  /  Manette · A / ✕"
+			return "Flèches · Entrée  /  Manette · A / ✕\n%s / %s ou L1 / R1 pour esquiver" % [
+				CoopInput.dodge_key(KEY_Q), CoopInput.dodge_key(KEY_E)]
 
 
 func _coach_spec(id: String) -> Dictionary:

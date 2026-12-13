@@ -171,6 +171,23 @@ func _test_coach_grounding() -> void:
 			for wheel in stage.wheels:
 				var gap := _wheel_clearance(wheel, stage.camera)
 				_check(absf(gap) < 0.001, "%s à %.2f m, écart sous une roue %.4f m" % [id, distance, gap])
+		run.request_dodge(1)
+		for frame in roundi(Run.DODGE_SECONDS / FRAME):
+			run.step(FRAME, 0.0, false)
+			stage.render_run(run)
+			if frame == 4:
+				_check(stage._skid.visible and stage.coach.rotation.z > 0.08, "Dérapage visible de " + id)
+				for wheel in stage.wheels:
+					_check(absf(_wheel_clearance(wheel, stage.camera)) < 0.001, "Pneus en appui en dérapage sur " + id)
+				stage.reduced_motion = true
+				stage.render_run(run)
+				_check(not stage._skid.visible and is_zero_approx(stage.coach.rotation.z),
+					"Les animations réduites coupent le roulis et la fumée de dérapage.")
+				stage.reduced_motion = false
+	for tick in 30:
+		run.step(FRAME, 0.0, false)
+	stage.render_run(run)
+	_check(not stage._skid.visible, "La fumée se dissipe après l’esquive.")
 	run.jump_height = 2.0
 	stage.render_run(run)
 	for wheel in stage.wheels:
@@ -531,6 +548,55 @@ func _test_manual_steering() -> void:
 		"Relâcher la direction recentre les roues et conserve le cap acquis par le braquage")
 
 
+func _test_dodge() -> void:
+	var run := Run.new(false, false)
+	for direction in [-1, 1]:
+		for steps in [2, 18, 36]:
+			run.start(27)
+			run.request_dodge(direction)
+			for tick in steps:
+				run.step(Run.DODGE_SECONDS / steps, 0.0, false)
+				if tick + 1 == steps / 2:
+					_check(is_equal_approx(run.lane_x, direction * 0.5) and direction * run.heading > 0.15,
+						"Le bus se présente en travers à mi-esquive.")
+					run.release_controls()
+					run.request_dodge(-direction)
+			_check(not run.dodging and is_equal_approx(run.lane_x, float(direction))
+				and is_zero_approx(run.heading) and is_zero_approx(run.steer),
+				"Le bus se redresse sur la voie voisine, même après une pause ou un double appui.")
+			_check(is_equal_approx(run.distance, Run.INITIAL_TARGET_SPEED / 3.6 * Run.DODGE_SECONDS)
+				and run.score == floori(run.distance), "L’esquive seule ne donne ni mètres ni points supplémentaires.")
+			run.request_dodge(direction)
+			_check(not run.dodging, "La voie extérieure ne mène pas sur l’accotement.")
+	run.start(27, false, 0.6)
+	run.request_dodge(1)
+	run.step(0.15, 0.0, false)
+	run.step(0.15, 0.0, false)
+	_check(is_equal_approx(run.lane_x, 1.0), "Une esquive partielle s’arrête au centre de la voie extérieure.")
+	run.start(27)
+	run._add_object(0.5, 3.0, "barrier")
+	run.request_dodge(1)
+	run.step(0.2, 0.0, false)
+	_check(run.health == Run.MAX_HEALTH - 0.25, "Le bus touche une barrière pendant le dérapage.")
+	run.start(27)
+	_check(not run.dodging, "Un nouveau départ efface l’esquive.")
+	run._encounter({"type": "hypnosis"})
+	run.request_dodge(1)
+	run.step(0.15, 0.0, false)
+	_check(run.lane_x < -0.49, "L’hypnose inverse aussi l’esquive.")
+	run._encounter({"type": "oil"})
+	run.request_dodge(-1)
+	_check(not run.dodging, "L’huile interrompt le dérapage et empêche d’en relancer un pendant la glissade.")
+	run.start(27)
+	run._take_off()
+	run.request_dodge(1)
+	_check(not run.dodging, "Impossible d’esquiver en vol.")
+	run.start(27)
+	run.speed = 0.0
+	run.request_dodge(1)
+	_check(not run.dodging, "Impossible d’esquiver à l’arrêt.")
+
+
 func _test_cruise_speed() -> void:
 	var run := Run.new()
 	run.start(27)
@@ -857,6 +923,7 @@ func _test() -> void:
 	_test_all_traffic_contacts()
 	_test_placement()
 	_test_manual_steering()
+	_test_dodge()
 	_test_cruise_speed()
 	_test_shoulder_speed()
 	_test_powered_speed()

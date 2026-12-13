@@ -40,10 +40,12 @@ func _drag(id: int, pos: Vector2) -> void:
 	e.position = pos
 	root.push_input(e, true)
 
-func _key(code: Key, down: bool) -> void:
+func _key(code: Key, down: bool, physical := KEY_NONE, echo := false) -> void:
 	var event := InputEventKey.new()
 	event.keycode = code
+	event.physical_keycode = physical
 	event.pressed = down
+	event.echo = echo
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
@@ -75,6 +77,42 @@ func _test_spell_input() -> void:
 	driver.observe(event, false)
 	_check(not driver.consume_spell_request(), "Aucun pouvoir n’est mis en attente pendant la pause.")
 
+func _test_dodge_input(controls: Control) -> void:
+	var left := CoopControls.new()
+	left.keyboard_player = 0
+	var right := CoopControls.new()
+	right.keyboard_player = 1
+	for layout in [[KEY_A, KEY_Q], [KEY_Q, KEY_A]]:
+		var event := InputEventKey.new()
+		event.keycode = layout[0]
+		event.physical_keycode = KEY_Q
+		event.pressed = true
+		left.observe(event, true)
+		right.observe(event, true)
+		_check(left.consume_dodge_request() == -1 and right.consume_dodge_request() == 0
+			and left.sample(true).x == 0.0, "Sur un clavier partagé, seul J1 esquive avec A ou Q.")
+		left.reset()
+		right.reset()
+		_key(layout[0], true, KEY_Q)
+		_check(controls.steering() == 0.0 and controls.consume_dodge_request() == -1,
+			"A sur AZERTY et Q sur QWERTY esquivent sans braquer.")
+		_key(layout[0], true, KEY_Q, true)
+		_check(controls.consume_dodge_request() == 0, "Une touche maintenue ne répète pas l’esquive.")
+		_key(layout[0], false, KEY_Q)
+		_key(layout[1], true, KEY_A)
+		_check(controls.steering() == -1.0 and controls.consume_dodge_request() == 0,
+			"Le braquage gauche reste indépendant de l’esquive.")
+		_key(layout[1], false, KEY_A)
+	_key(KEY_E, true, KEY_E)
+	_key(KEY_E, false, KEY_E)
+	_check(controls.consume_dodge_request() == 1 and controls.consume_dodge_request() == 0,
+		"Une frappe brève de E donne exactement une esquive à droite.")
+	_key(KEY_E, true, KEY_E)
+	controls.set_driving(false)
+	_key(KEY_E, false, KEY_E)
+	controls.set_driving(true)
+	_check(controls.consume_dodge_request() == 0, "La pause vide l’esquive en attente.")
+
 func _test() -> void:
 	_test_lives()
 	_test_spell_input()
@@ -84,6 +122,7 @@ func _test() -> void:
 	root.add_child(notices)
 	await process_frame
 	controls.set_driving(true)
+	_test_dodge_input(controls)
 	for key: Key in [KEY_Z, KEY_UP, KEY_S, KEY_DOWN]:
 		_key(key, true)
 		var direction := 1.0 if key == KEY_Z or key == KEY_UP else -1.0

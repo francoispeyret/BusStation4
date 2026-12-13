@@ -1,5 +1,6 @@
 extends Control
 
+const CoopInput := preload("res://ui/coop_driver_input.gd")
 const MOUSE := -1
 const NONE := -2
 const BRAKE := "brake"
@@ -13,6 +14,7 @@ var _drag_origin := Vector2.ZERO
 var _drag_range := 120.0
 var _stop_requested := false
 var _spell_requested := false
+var _dodge_requested := 0
 
 func _ready() -> void:
 	_touchscreen = DisplayServer.is_touchscreen_available()
@@ -29,6 +31,7 @@ func release_all() -> void:
 	_held.clear()
 	_stop_requested = false
 	_spell_requested = false
+	_dodge_requested = 0
 	_update_buttons()
 
 func steering() -> float:
@@ -52,6 +55,11 @@ func consume_stop_request() -> bool:
 	var requested := _stop_requested
 	_stop_requested = false
 	return requested
+
+func consume_dodge_request() -> int:
+	var direction := _dodge_requested
+	_dodge_requested = 0
+	return direction
 
 func request_spell() -> void:
 	_spell_requested = _driving
@@ -79,7 +87,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _input(event: InputEvent) -> void:
 	if not _driving or event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
-	if event.is_action_pressed(SPEED_DOWN):
+	var direction := CoopInput.dodge_direction(event)
+	if direction != 0:
+		_dodge_requested = direction
+	elif event.is_action_pressed(SPEED_DOWN):
 		# Un axe maintenu ne redemande pas l'arrêt.
 		if not event is InputEventJoypadMotion or Input.is_action_just_pressed_by_event(SPEED_DOWN, event):
 			_stop_requested = true

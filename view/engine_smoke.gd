@@ -1,5 +1,5 @@
 extends MultiMeshInstance3D
-## Les bouffées quittent le moteur ou les pots avec l'élan du bus, puis montent.
+## Bouffées du moteur, des pots et des pneus, échantillonnées sur l’horloge de course.
 
 var _exhaust: bool
 var _rate: int
@@ -83,18 +83,52 @@ func render_run(run, chassis: Transform3D, model: Dictionary, reduced_motion: bo
 				_emit(birth, previous.lerp(origins[i], fraction), velocity, i)
 	_previous_origins = origins
 	_last_time = time
+	if _exhaust:
+		(material_override as ShaderMaterial).set_shader_parameter("opacity", opacity)
+	_draw_puffs(time, run.road_z)
+
+func render_skid(run, wheels: Array[Node3D], model: Dictionary, reduced_motion: bool) -> void:
+	var time: float = run.time
+	if _run_id != run.get_instance_id() or _sequence != run.sequence or time < _last_time or reduced_motion:
+		_puffs.clear()
+		_run_id = run.get_instance_id()
+		_sequence = run.sequence
+		_last_time = -1.0
+	if run.dodging and not reduced_motion:
+		if multimesh.instance_count == 0:
+			_rate = 24
+			_lifetime = 0.42
+			var paint := material_override as ShaderMaterial
+			paint.set_shader_parameter("tint", Color("#ccd7db"))
+			paint.set_shader_parameter("opacity", 0.56)
+		var capacity := wheels.size() * (ceili(_lifetime * _rate) + 1)
+		if multimesh.instance_count < capacity:
+			multimesh.instance_count = capacity
+		if floori(time * _rate) > floori(_last_time * _rate):
+			# Les essieux arrière de la flotte peuvent aussi appartenir à la remorque.
+			for i in wheels.size():
+				var axle: Dictionary = model.wheels[i]
+				if axle.front:
+					continue
+				var point := to_local(wheels[i].global_position)
+				point.y -= float(axle.radius) * 0.75
+				point.z -= run.road_z
+				_emit(time, point, Vector3.ZERO, i)
+			_last_time = time
+	_draw_puffs(time, run.road_z)
+	visible = not _puffs.is_empty()
+
+func _draw_puffs(time: float, road_z: float) -> void:
 	while not _puffs.is_empty() and time - _puffs.front().birth >= _lifetime:
 		_puffs.pop_front()
 
-	if _exhaust:
-		(material_override as ShaderMaterial).set_shader_parameter("opacity", opacity)
 	multimesh.visible_instance_count = _puffs.size()
 	for i in _puffs.size():
 		var puff := _puffs[i]
 		var age: float = time - puff.birth
 		# La traînée de l'air amortit l'élan du bus ; la fumée monte aussi à l'arrêt.
 		var center: Vector3 = puff.origin + puff.velocity * (1.0 - exp(-3.0 * age)) / 3.0
-		center.z += run.road_z
+		center.z += road_z
 		center.y += age * (2.3 + 0.8 * puff.seed)
 		center.x += age * (0.4 + 0.32 * sin(age * 3.0 + TAU * puff.seed))
 		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, center))

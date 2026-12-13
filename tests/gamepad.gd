@@ -70,6 +70,9 @@ func _check_menus(arcade: Node) -> void:
 	_tap(JOY_BUTTON_DPAD_DOWN)
 	_check(root.gui_get_focus_owner() == coop, "La croix descend de Départ à Mode coop")
 	_check(arcade.gamepad_ui.confirm_glyph() == "A", "La première action allume l’indicateur A")
+	var dodge := arcade.get_node("UI/Screen/Menu/Layout/Footer/Keys/Dodge")
+	_check(dodge.get_node("Key1").text == "LB" and dodge.get_node("Key2").text == "RB",
+		"Les touches d’esquive suivent le mode manette.")
 	_tap(JOY_BUTTON_A)
 	_check(arcade._coop_menu.visible, "A ouvre les modes coop")
 	_tap(JOY_BUTTON_B)
@@ -149,6 +152,12 @@ func _check_driving(arcade: Node) -> void:
 		"Start ouvre la pause et sélectionne Reprendre")
 	_tap(JOY_BUTTON_START)
 	_check(arcade.screen == arcade.Screen.DRIVING, "Start reprend la course")
+	for direction in [-1, 1]:
+		_tap(JOY_BUTTON_LEFT_SHOULDER if direction < 0 else JOY_BUTTON_RIGHT_SHOULDER)
+		for tick in roundi(Run.DODGE_SECONDS / FRAME):
+			arcade._physics_process(FRAME)
+		_check(is_equal_approx(run.lane_x, -1.0 if direction < 0 else 0.0) and not run.dodging,
+			"L1 puis R1 déplacent le bus d’une voie et le ramènent au centre.")
 
 	var initial_speed := run.target_speed
 	_axis(JOY_AXIS_LEFT_X, -0.6)
@@ -225,6 +234,11 @@ func _check_coop_driving(arcade: Node) -> void:
 		return
 	var p1: Run = session.race.players[0]
 	var p2: Run = session.race.players[1]
+	_tap(JOY_BUTTON_RIGHT_SHOULDER)
+	arcade._physics_process(FRAME)
+	_check(p1.dodging and not p2.dodging, "R1 ne fait déraper que le bus de la manette attribuée.")
+	for frame in roundi(Run.DODGE_SECONDS / FRAME):
+		arcade._physics_process(FRAME)
 	var before := Vector2(p1.lane_x, p2.lane_x)
 	_axis(JOY_AXIS_LEFT_X, -0.65)
 	_axis(JOY_AXIS_LEFT_X, 0.65, DEVICE + 1)

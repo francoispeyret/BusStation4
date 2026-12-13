@@ -1,6 +1,7 @@
 extends Control
 ## Le rail latéral se déploie en deux colonnes au-dessus du garage en fenêtre haute.
 
+const CoopInput := preload("res://ui/coop_driver_input.gd")
 const PORTRAIT_ASPECT := 1.15
 const PORTRAIT_MAX_SCALE := 1.5
 const PORTRAIT_MIN_LAYOUT_HEIGHT := 720.0
@@ -41,6 +42,7 @@ var _desktop_keys: Array[Array] = []
 func _ready() -> void:
 	for icon: TextureRect in _key_icons:
 		_desktop_keys.append([icon.texture, icon.accessibility_name])
+	show_gamepad_keys(false, false)
 	menu.resized.connect(_arrange)
 	%CinematicButton.visibility_changed.connect(_arrange)
 	visibility_changed.connect(_refresh_oversampling, CONNECT_DEFERRED)
@@ -116,6 +118,8 @@ func set_navigation_locked(locked: bool) -> void:
 
 
 func show_gamepad_keys(active: bool, playstation: bool) -> void:
+	$Footer/Keys/Dodge/Key1.text = ("L1" if playstation else "LB") if active else CoopInput.dodge_key(KEY_Q)
+	$Footer/Keys/Dodge/Key2.text = ("R1" if playstation else "RB") if active else CoopInput.dodge_key(KEY_E)
 	var keys: Array = _desktop_keys
 	if active:
 		keys = PLAYSTATION_KEYS if playstation else XBOX_KEYS

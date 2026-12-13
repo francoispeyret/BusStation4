@@ -37,6 +37,18 @@
 [ext_resource type="Texture2D" path="res://ui/icons/controls/key-b.svg" id="key-b"]
 [ext_resource type="Texture2D" path="res://ui/icons/controls/key-p.svg" id="key-p"]
 
+[sub_resource type="StyleBoxFlat" id="KeyCap"]
+draw_center = false
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.467, 0.529, 0.545, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
 [sub_resource type="AtlasTexture" id="HomeLettering"]
 atlas = ExtResource("10")
 region = Rect2(8, 102, 2160, 540)
@@ -688,6 +700,27 @@ accessibility_name = "B"
 [node name="Action" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Brake"]
 theme_type_variation = &"KeyHint"
 text = "Freiner"
+
+[node name="Dodge" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Footer/Keys"]
+theme_override_constants/separation = 4
+
+[node name="Key1" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Dodge"]
+custom_minimum_size = Vector2(24, 24)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("KeyCap")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Key2" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Dodge"]
+custom_minimum_size = Vector2(24, 24)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("KeyCap")
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Action" type="Label" parent="UI/Screen/Menu/Layout/Footer/Keys/Dodge"]
+theme_type_variation = &"KeyHint"
+text = "Esquiver"
 
 [node name="Pause" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Footer/Keys"]
 theme_override_constants/separation = 4

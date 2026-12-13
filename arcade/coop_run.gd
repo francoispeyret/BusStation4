@@ -28,7 +28,7 @@ func start(seed: int, cinematic := false) -> void:
 	players[1].passengers = players[0].passengers
 
 
-func step(dt: float, inputs: Array[Vector4], spell_presses := 0) -> void:
+func step(dt: float, inputs: Array[Vector4], spell_presses := 0, dodges := Vector2i.ZERO) -> void:
 	var driver := camera_run()
 	var partner := players[1 - _driver_index]
 	if partner.health > 0.0 and not partner.finished and (
@@ -49,6 +49,7 @@ func step(dt: float, inputs: Array[Vector4], spell_presses := 0) -> void:
 	for player in players:
 		if (spell_presses & (1 << player.player_index)) != 0:
 			player.release_spell()
+		player.request_dodge(dodges[player.player_index])
 	var raw_driver := inputs[_driver_index]
 	var raw_partner := inputs[1 - _driver_index]
 	var command := _shared_command(driver, raw_driver)

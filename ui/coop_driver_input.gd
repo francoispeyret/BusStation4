@@ -4,7 +4,7 @@ const ACTIONS := [&"drive_left", &"drive_right", &"speed_down", &"speed_up", &"b
 const SPELL_ACTION := &"release_spell"
 const RIGHT_SPELL_ACTION := &"release_spell_right"
 const SHARED_KEYBOARD := [
-	[[KEY_Q, KEY_A], [KEY_D], [KEY_S], [KEY_Z, KEY_W], [KEY_B]],
+	[[KEY_A], [KEY_D], [KEY_S], [KEY_Z, KEY_W], [KEY_B]],
 	[[KEY_LEFT], [KEY_RIGHT], [KEY_DOWN], [KEY_UP], [KEY_ENTER, KEY_KP_ENTER]],
 ]
 
@@ -15,6 +15,7 @@ var _keys: Array[Key] = []
 var _previous_slowdown := false
 var _stop_requested := false
 var _spell_requested := false
+var _dodge_requested := 0
 var _bindings: Dictionary = {}
 
 
@@ -24,6 +25,11 @@ func _init() -> void:
 
 
 func observe(event: InputEvent, enabled: bool) -> void:
+	if enabled and ((event is InputEventKey and _uses_keyboard())
+			or (event is InputEventJoypadButton and gamepad >= 0 and event.device == gamepad)):
+		var direction := dodge_direction(event, keyboard_player if event is InputEventKey else -1)
+		if direction != 0:
+			_dodge_requested = direction
 	if enabled and is_spell_event(event):
 		if event is InputEventJoypadButton and gamepad >= 0 and event.device == gamepad:
 			_spell_requested = true
@@ -33,7 +39,8 @@ func observe(event: InputEvent, enabled: bool) -> void:
 				_spell_requested = true
 	if not event is InputEventKey or not _uses_keyboard():
 		return
-	var code: Key = event.keycode
+	# Les mêmes positions physiques servent au braquage sur ZQSD et WASD.
+	var code: Key = event.physical_keycode if event.physical_keycode in [KEY_A, KEY_Q] else event.keycode
 	if not event.pressed:
 		_keys.erase(code)
 	elif not event.is_echo() and not _keys.has(code):
@@ -47,6 +54,7 @@ func sample(enabled: bool) -> Vector4:
 		_previous_slowdown = false
 		_stop_requested = false
 		_spell_requested = false
+		_dodge_requested = 0
 		return Vector4.ZERO
 	var slowdown := _strength(2)
 	var stop := _stop_requested or (slowdown > 0.0 and not _previous_slowdown)
@@ -54,6 +62,12 @@ func sample(enabled: bool) -> Vector4:
 	_stop_requested = false
 	return Vector4(_strength(1) - _strength(0), float(_strength(4) > 0.0),
 		_strength(3) - slowdown, float(stop))
+
+
+func consume_dodge_request() -> int:
+	var direction := _dodge_requested
+	_dodge_requested = 0
+	return direction
 
 
 func consume_spell_request() -> bool:
@@ -67,6 +81,27 @@ func reset() -> void:
 	_previous_slowdown = false
 	_stop_requested = false
 	_spell_requested = false
+	_dodge_requested = 0
+
+
+static func dodge_direction(event: InputEvent, keyboard := -1) -> int:
+	if keyboard != 1:
+		if event.is_action_pressed("dodge_left"):
+			return -1
+		if event.is_action_pressed("dodge_right"):
+			return 1
+	if keyboard != 0:
+		if event.is_action_pressed("dodge_left_p2"):
+			return -1
+		if event.is_action_pressed("dodge_right_p2"):
+			return 1
+	return 0
+
+
+static func dodge_key(physical: Key) -> String:
+	if DisplayServer.get_name() == "headless":
+		return OS.get_keycode_string(physical)
+	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(physical))
 
 
 static func is_spell_event(event: InputEvent) -> bool:
@@ -83,7 +118,7 @@ func _keyboard_keys(index: int) -> Array:
 	var keys := []
 	for binding: InputEvent in _bindings[ACTIONS[index]]:
 		if binding is InputEventKey:
-			keys.append(binding.keycode)
+			keys.append(binding.physical_keycode if binding.physical_keycode else binding.keycode)
 	return keys
 
 

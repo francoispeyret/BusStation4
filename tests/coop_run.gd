@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_check_shared_toll()
 	_check_lighting_handoff()
 	_check_manual_steering()
+	_check_dodges()
 	_check_depth_placement()
 	_check_coach_contacts()
 	_check_sustained_side_push()
@@ -175,6 +176,21 @@ func _check_manual_steering() -> void:
 		coop.step(STEP, commands)
 	_check(is_equal_approx(first.world_heading, cap) and second.world_heading > cap + 0.025,
 		"Le joueur 2 change son cap sans tourner le bus du joueur 1.")
+
+
+func _check_dodges() -> void:
+	var coop := CoopRun.new()
+	coop.start(47)
+	var first := coop.players[0]
+	var second := coop.players[1]
+	coop.step(0.15, NEUTRAL, 0, Vector2i(1, -1))
+	_check(first.dodging and second.dodging and first.heading > 0.0 and second.heading < 0.0,
+		"Les deux pilotes peuvent lancer des esquives opposées au même instant.")
+	coop.step(0.15, NEUTRAL)
+	_check(not first.dodging and not second.dodging and first.lane_x < second.lane_x
+		and (second.lane_x - first.lane_x) * Run.LANE_WIDTH >= first.coach_contact_size.x - 0.001
+		and first.health == Run.MAX_HEALTH and second.health == Run.MAX_HEALTH,
+		"Le contact interrompt les deux esquives sans traversée ni dégâts.")
 
 
 func _check_depth_placement() -> void:
