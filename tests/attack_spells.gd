@@ -13,7 +13,11 @@ func _initialize() -> void:
 	_test_queue()
 	_test_saw()
 	_test_eagle()
+	_test_eagle_ignores_harmless_targets()
+	_test_eagle_oncoming_traffic()
+	_test_eagle_retargets()
 	_test_eagle_targets_boss()
+	_test_coop_eagle_aim()
 	_test_coop_driver_switch()
 	if not _failed:
 		print("Scie et aigle vérifiés : file, angle de départ, ricochets, obstacles, voitures, boss et coop.")
@@ -83,6 +87,10 @@ func _test_saw() -> void:
 	var barrier := run.objects.back() as Dictionary
 	run._add_object(0, _relative_z(run, 12.3), "repair")
 	var repair := run.objects.back() as Dictionary
+	run._add_object(1, _relative_z(run, 8.5), "oil")
+	var puddle := run.objects.back() as Dictionary
+	var bus := run._traffic.add_vehicle("bus", -1, 1.0, _relative_z(run, 10.0))
+	bus.speed = 0.0
 	var car := run._traffic.add_vehicle("car", 1, -1.0, _relative_z(run, 15.9))
 	car.speed = 0.0
 	car.swerve_at = -1.0
@@ -95,6 +103,8 @@ func _test_saw() -> void:
 	_drive(run, 0.40)
 	_check(barrier.get("collected", false) and car.get("destroyed", false) and not repair.get("collected", false),
 		"La scie détruit une barrière et une voiture après le rebond en épargnant les bonus.")
+	_check(puddle.get("collected", false) and not bus.get("destroyed", false),
+		"La scie conserve ses propres cibles et traverse le bus après avoir détruit la flaque.")
 	_drive(run, AttackSpell.SAW_SECONDS)
 	_check(events.count("spell_saw_ricochet") > 1 and not car in run.traffic and run.attack_spell == null
 		and run.spell_queue.is_empty() and run.health == Run.MAX_HEALTH, "Les ricochets cessent en fin de vol et la voiture ne gêne plus la route.")
@@ -124,6 +134,53 @@ func _test_eagle() -> void:
 	_check(trunk.get("collected", false), "Sans voiture devant lui, l’aigle détruit l’obstacle sur sa trajectoire.")
 
 
+func _test_eagle_ignores_harmless_targets() -> void:
+	var run := _quiet_run()
+	_collect(run, AttackSpell.EAGLE)
+	for kind in ["oil", Run.OIL_SPILL, "cone", "stop_sign", "hypnosis", "delivery_box", "duck", "cow_pat"]:
+		run._add_object(0.0, _relative_z(run, 8.0 + run.objects.size() * 2.0), kind)
+	for kind in Run.Traffic.BUMPERS:
+		var bike := run._traffic.add_vehicle(kind, 1, 0.0, _relative_z(run, 26.0))
+		bike.speed = 0.0
+	run._add_object(-1.0, _relative_z(run, 3.5), "barrier")
+	_check(run.release_spell(), "L’aigle décolle même sans cible utile.")
+	_drive(run, 0.6)
+	_check(run.attack_spell != null and run.attack_spell.position.z > 30.0,
+		"L’aigle dépasse les objets sans dégâts, les motos et la barrière déjà à côté du bus.")
+
+
+func _test_eagle_oncoming_traffic() -> void:
+	for kind in Run.Traffic.HEAVY_VEHICLES:
+		var run := _quiet_run()
+		_collect(run, AttackSpell.EAGLE)
+		run.speed = Run.INITIAL_TARGET_SPEED
+		run.target_speed = run.speed
+		run._add_object(-1.0, _relative_z(run, 8.0), "oil")
+		run._add_object(-1.0, _relative_z(run, 14.0), "barrier")
+		var vehicle := run._traffic.add_vehicle(kind, -1, 0.0, _relative_z(run, 32.0))
+		_check(run.release_spell(), "L’aigle décolle face au poids lourd.")
+		_drive(run, 1.6)
+		_check(vehicle.get("destroyed", false) and vehicle not in run.traffic and run.health == Run.MAX_HEALTH
+			and run.objects.size() == 2, "L’aigle intercepte %s avant le choc et laisse la flaque et la barrière à gauche." % kind)
+
+
+func _test_eagle_retargets() -> void:
+	var run := _quiet_run()
+	_collect(run, AttackSpell.EAGLE)
+	var car := run._traffic.add_vehicle("car", 1, 0.0, _relative_z(run, 6.0))
+	car.speed = 0.0
+	car.swerve_at = -1.0
+	run._add_object(1.0, _relative_z(run, 32.0), "barrier")
+	var barrier := run.objects.back() as Dictionary
+	_check(run.release_spell(), "L’aigle décolle vers la voiture.")
+	_drive(run, FRAME)
+	_check(is_zero_approx(run.attack_spell.direction.x), "L’aigle vise d’abord la voiture droit devant.")
+	car.lane = -1.0
+	_drive(run, 0.5)
+	_check(not car.get("destroyed", false) and barrier.get("collected", false),
+		"L’aigle abandonne la voiture sortie du cône de visée pour la barrière encore accessible.")
+
+
 func _test_eagle_targets_boss() -> void:
 	var run := Run.new()
 	run.start_level_test(Run.TAXI_BOSS_LAP - 1, 38)
@@ -138,6 +195,25 @@ func _test_eagle_targets_boss() -> void:
 	_drive(run, 0.80)
 	_check(boss.health == boss.max_health - 1 and boss.invulnerability > 0.0
 		and not barrier.get("collected", false), "L’aigle vise le taxi en priorité et laisse sa protection se réarmer.")
+
+
+func _test_coop_eagle_aim() -> void:
+	var race := CoopRun.new()
+	race.start(42)
+	var first := race.players[0]
+	var second := race.players[1]
+	_clear_road(first)
+	second.store_spell(AttackSpell.EAGLE)
+	first._add_object(first.lane_x, _relative_z(first, 22.0), "barrier")
+	var barrier := first.objects.back() as Dictionary
+	first._add_object(second.lane_x, _relative_z(first, 9.0), "pothole")
+	second._mark_object_passed(first.objects.back())
+	var bus := first._traffic.add_vehicle("bus", -1, second.lane_x, _relative_z(first, 36.0))
+	race.step(FRAME, NEUTRAL, 1 << 1)
+	for index in 30:
+		race.step(FRAME, NEUTRAL)
+	_check(bus.get("destroyed", false) and not barrier.get("collected", false),
+		"L’aigle protège le joueur qui le lance, même si l’autre bus est le repère de la route.")
 
 
 func _test_coop_driver_switch() -> void:

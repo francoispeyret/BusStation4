@@ -93,7 +93,7 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 			vehicles.remove_at(index)
 			continue
 		if vehicle.has("impact"):
-			if vehicle.type in HEAVY_VEHICLES:
+			if vehicle.type in HEAVY_VEHICLES and not vehicle.get("destroyed", false):
 				_drive_vehicle(run, vehicle, dt)
 			_animate_impact(vehicle, dt)
 			if vehicle.get("destroyed", false) and vehicle.impact.age >= vehicle.impact.duration:

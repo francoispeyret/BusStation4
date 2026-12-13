@@ -2031,11 +2031,14 @@ static func _pickup_type(kind: String) -> String:
 	return "spell" if kind in SPELLS else "effect"
 
 
+func has_passed_object(object: Dictionary) -> bool:
+	return object.passed if _teammate == null else _passed_objects.has(object.id)
+
+
 func _check_objects(travel: float) -> void:
 	var driver = world_driver()
 	var shared: Array[Dictionary] = driver._objects
 	var delta := boss_relative_z(0.0)
-	var solo := _teammate == null
 	var dodges := 0
 	# Un obstacle reste accessible tant que le bus peut revenir à sa hauteur.
 	var depth_z := road_z - course_z()
@@ -2045,8 +2048,7 @@ func _check_objects(travel: float) -> void:
 		if object.type == Jackie.DISCO_BALL and boss is Jackie and not object.get("collected", false):
 			boss.try_reveal_disco_ball(driver, object)
 		var local_z: float = object.z + delta
-		var passed: bool = object.passed if solo else _passed_objects.has(object.id)
-		if passed or object.get("collected", false) or health <= 0.0 or alien_transport_active():
+		if has_passed_object(object) or object.get("collected", false) or health <= 0.0 or alien_transport_active():
 			continue
 		var reach := RoadHazards.CONTACT_RANGE if RoadHazards.DEFINITIONS.has(object.type) else 4.5
 		if local_z <= reach and _snowplow_at(road_z + local_z) == null:

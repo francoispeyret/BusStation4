@@ -10,10 +10,12 @@ const EAGLE_SECONDS := 3.0
 const SAW_RADIUS := 0.80
 const SAW_HEIGHT := 0.82
 const EAGLE_REACH := 200.0
-const BUILT_IN_OBSTACLES := ["cone", "barrier", "oil", "oil_spill", "pothole",
-	"rockfall", "stop_sign", "hypnosis", "jackie_hotdog"]
+const EAGLE_CONE_SLOPE := tan(deg_to_rad(20.0))
+const DAMAGING_OBSTACLES := ["barrier", "pothole", "rockfall", "jackie_hotdog"]
+const SAW_ONLY_OBSTACLES := ["cone", "oil", "oil_spill", "stop_sign", "hypnosis"]
 
 enum Group { OBSTACLE, TRAFFIC, BOSS }
+enum Priority { IGNORE, SIDE, DIRECT, BOSS }
 
 class Target:
 	var group: Group
@@ -33,7 +35,6 @@ var _origin := 0.0
 var _speed := 0.0
 var _side := 1.0
 var _duration := 0.0
-var _eagle_target := Vector2i(-1, -1)
 
 
 func _init(type: String, player) -> void:
@@ -136,7 +137,7 @@ static func _intersect(start: Vector2, end: Vector2, target: Target) -> float:
 
 
 func _advance_eagle(world, player, dt: float) -> void:
-	var target := _seek(_targets(world, EAGLE_REACH))
+	var target := _seek(player, _targets(world, EAGLE_REACH))
 	var goal := position + Vector3(0.0, 0.0, 100.0)
 	goal.y = 4.0
 	if target != null:
@@ -152,24 +153,39 @@ func _advance_eagle(world, player, dt: float) -> void:
 		finished = true
 
 
-func _seek(targets: Array[Target]) -> Target:
+func _seek(player, targets: Array[Target]) -> Target:
+	var front_z: float = Road.metres_at_z(player.road_z) - _origin + player.BUS_HALF_LENGTH
 	var best: Target
 	var distance := INF
-	var priority := -1
+	var priority := Priority.IGNORE
 	for target in targets:
-		var key := Vector2i(target.group, target.item.id)
 		var gap := position.distance_squared_to(target.point)
-		if key == _eagle_target:
-			return target
 		if target.point.z < position.z - 1.0 or gap > EAGLE_REACH * EAGLE_REACH:
 			continue
-		var rank := 1 if target.group == Group.BOSS else 0
+		var rank := _eagle_priority(player, front_z, target)
+		if rank == Priority.IGNORE:
+			continue
 		if rank > priority or rank == priority and gap < distance:
 			best = target
 			distance = gap
 			priority = rank
-	_eagle_target = Vector2i(best.group, best.item.id) if best != null else Vector2i(-1, -1)
 	return best
+
+
+static func _eagle_priority(player, front_z: float, target: Target) -> Priority:
+	if target.group == Group.BOSS:
+		return Priority.BOSS
+	var ahead := target.point.z - front_z
+	if ahead <= 0.0 or (target.group == Group.OBSTACLE and player.has_passed_object(target.item)):
+		return Priority.IGNORE
+	# Le cône part de l’avant du bus lanceur et suit la chaussée, même en coop.
+	var yaw: float = target.item.get("yaw", 0.0)
+	var half_span := target.footprint.x * absf(cos(yaw)) + target.footprint.y * absf(sin(yaw))
+	var offset := absf(target.point.x - player.lane_x * Road.LANE_WIDTH)
+	var clearance: float = offset - player.BUS_HALF_WIDTH - half_span
+	if clearance <= 0.0:
+		return Priority.DIRECT
+	return Priority.SIDE if clearance <= ahead * EAGLE_CONE_SLOPE else Priority.IGNORE
 
 
 func _targets(world, reach: float) -> Array[Target]:
@@ -180,15 +196,16 @@ func _targets(world, reach: float) -> Array[Target]:
 			continue
 		var type: String = object.type
 		var definition: Dictionary = Hazards.DEFINITIONS.get(type, {})
-		if type in BUILT_IN_OBSTACLES:
+		if type in DAMAGING_OBSTACLES or (kind == SAW and type in SAW_ONLY_OBSTACLES):
 			var dims: Array = world.FOOTPRINTS[type]
 			result.append(_target(world, Group.OBSTACLE, object, Vector2(dims[0], dims[1]), 0.45))
-		elif definition.has("damage") or type == Hazards.DELIVERY_BOX:
+		elif definition.get("damage", 0.0) > 0.0 or (kind == SAW and type == Hazards.DELIVERY_BOX):
 			var size: Vector2 = object.get("footprint", definition.footprint)
 			var height: float = object.get("contact_height", definition.height)
 			result.append(_target(world, Group.OBSTACLE, object, size, height * 0.55))
+	var ignored: Array = world.Traffic.HEAVY_VEHICLES if kind == SAW else world.Traffic.BUMPERS
 	for vehicle: Dictionary in world.traffic:
-		if vehicle.type in world.Traffic.HEAVY_VEHICLES or vehicle.has("impact") \
+		if vehicle.type in ignored or vehicle.has("impact") \
 				or vehicle.z < start - 8.0 or vehicle.z > start + reach:
 			continue
 		var size: Vector3 = world.Traffic.SIZES.get(vehicle.type, world.Traffic.SIZES.car)
