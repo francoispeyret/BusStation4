@@ -4,6 +4,9 @@ const CoopRun := preload("res://arcade/coop_run.gd")
 const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 const Surfer := preload("res://arcade/bosses/surfer.gd")
+const CoachStage := preload("res://view/coach_stage.gd")
+const SurferModel := preload("res://view/surfer_model.gd")
+const SurferView := preload("res://view/surfer_view.gd")
 const FRAME := 1.0 / 60.0
 const IDLE: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 
@@ -11,11 +14,19 @@ var _failed := false
 
 
 func _initialize() -> void:
+	_run_tests.call_deferred()
+
+
+func _run_tests() -> void:
 	_test_route()
+	_test_surf()
+	_test_framing()
+	_test_standing()
 	_test_road_items(false)
 	_test_road_items(true)
 	_test_attack_cadence()
 	_test_landing()
+	_test_aim()
 	_test_victory()
 	for index in 2:
 		_test_coop(index)
@@ -60,7 +71,7 @@ func _test_route() -> void:
 	_check(boss.health == 10 and boss.max_health == 10 and boss.speaker == "Brice d’Osgord"
 		and boss.dialogue.begins_with("Je m'appelle Brice, je viens d'Osgord !")
 		and boss.dialogue.ends_with("Je te lance un défi de ballon prisonnier !")
-		and boss.z > entrance_z and is_equal_approx(boss.z, Surfer.FOLLOW_DISTANCE),
+		and boss.z > entrance_z and is_equal_approx(boss.z, Surfer.FAR_DISTANCE),
 		"Brice remonte la plage, prend position et prononce son défi avec dix points de vie.")
 	var paused_at := run.time
 	var paused_z := run.road_z
@@ -69,8 +80,8 @@ func _test_route() -> void:
 		and boss.projectiles.is_empty(), "Le dialogue suspend la progression et les lancers.")
 	run.continue_boss_dialogue()
 	_drive(run, 0.5)
-	_check(run.phase == "driving" and run.road_z > paused_z and is_equal_approx(boss.z, Surfer.FOLLOW_DISTANCE),
-		"Le combat reprend la conduite et le surfeur suit l’allure du bus.")
+	_check(run.phase == "driving" and run.road_z > paused_z and boss.z < Surfer.FAR_DISTANCE,
+		"Après le dialogue, le bus redémarre et Brice se rapproche.")
 
 
 func _start_combat(seed_value := 41, wide_road := false) -> Run:
@@ -80,6 +91,72 @@ func _start_combat(seed_value := 41, wide_road := false) -> Run:
 	run.continue_boss_dialogue()
 	_check(run.boss is Surfer and run.phase == "driving", "Level Test lance le combat au tour 60.")
 	return run
+
+
+func _test_surf() -> void:
+	var run := _start_combat()
+	var boss := run.boss as Surfer
+	_quiet_road(run)
+	run.speed = 70.0
+	run.target_speed = run.speed
+	boss._throw_in = INF
+	for goal: float in [Surfer.NEAR_DISTANCE, Surfer.FAR_DISTANCE]:
+		var previous := boss.z
+		var direction := signf(goal - previous)
+		for _frame in roundi(Surfer.CROSSING_SECONDS / FRAME):
+			_drive(run, FRAME)
+			_check((boss.z - previous) * direction > 0.0, "Brice navigue sans à-coup jusqu’au demi-tour.")
+			previous = boss.z
+		var shore := Surfer.Terrain.tide(run.road_z + boss.z)
+		_check(is_equal_approx(boss.z, goal)
+			and is_equal_approx(boss.lane * Road.LANE_WIDTH - shore, Surfer.OFFSHORE_METRES),
+			"Brice rejoint les deux extrémités de son parcours en suivant le rivage.")
+
+
+func _test_framing() -> void:
+	var viewport := SubViewport.new()
+	root.add_child(viewport)
+	var stage := CoachStage.new()
+	var surfer := SurferView.new()
+	viewport.add_child(stage)
+	viewport.add_child(surfer)
+	for wide in [false, true]:
+		var run := _start_combat(41, wide)
+		_quiet_road(run)
+		run.boss._throw_in = INF
+		_drive(run, Surfer.CROSSING_SECONDS)
+		if wide:
+			# Les deux bus en butée avant ne doivent pas faire sortir la planche du cadre.
+			stage.companion = Run.new(true, true, true)
+			_place(stage.companion, run.course_z(), 2.0, Run.MAX_DEPTH_OFFSET)
+			_place(run, run.course_z(), -2.0, Run.MAX_DEPTH_OFFSET)
+			_drive(run, FRAME)
+		for size in [Vector2i(1280, 720), Vector2i(720, 1280)]:
+			viewport.size = size
+			stage.render_run(run)
+			surfer.render_boss(run, run.boss, stage.camera, false)
+			var tail := surfer._model.to_global(Vector3.BACK * 2.87)
+			_check(stage.camera.is_position_in_frustum(tail)
+				and stage.camera.is_position_in_frustum(stage.coach.global_position),
+				"Le bus et l’arrière de la planche restent visibles au premier plan en %s." % size)
+	viewport.free()
+
+
+func _test_standing() -> void:
+	var model := SurferModel.new()
+	root.add_child(model)
+	var standing := model._animation_length - SurferModel.STANDING_CLIP_SECONDS
+	for offset: float in [-0.1, 0.0, 1.0, 2.0, 3.0, 4.0, 4.1]:
+		model.pose(standing + offset, 0.0, 0.0, false)
+		var upright := model._animation.current_animation_position >= standing - 0.001
+		_check(upright == (offset >= 0.0 and offset <= 4.0), "Brice reste debout pendant quatre secondes.")
+	model.pose(standing, 0.0, 0.0, false)
+	var start := model.hand_world_position()
+	model.pose(standing + 2.0, 0.0, 0.0, false)
+	_check(start.distance_to(model.hand_world_position()) > 0.05, "Le surfeur continue de bouger debout.")
+	model.pose(standing + 2.0, 0.0, 0.0, true)
+	_check(is_zero_approx(model._animation.current_animation_position), "Le mode réduit conserve la pose de repos.")
+	model.free()
 
 
 func _test_road_items(wide_road: bool) -> void:
@@ -217,6 +294,39 @@ func _test_landing() -> void:
 		"Un bus suffisamment haut laisse le ballon toucher la route.")
 
 
+func _test_aim() -> void:
+	var run := _start_combat()
+	var boss := run.boss as Surfer
+	_quiet_road(run)
+	boss._throw_in = INF
+	run.speed = 70.0
+	run.target_speed = run.speed
+	var start := run.road_z
+	for lane: float in [-1.5, 0.0, 1.5]:
+		_place(run, start, lane)
+		boss.collect(Surfer.BALL, run)
+	var left := boss.projectiles[0]
+	var center := boss.projectiles[1]
+	var right := boss.projectiles[2]
+	var target: float = right.target_absolute_z
+	var target_lane: float = right.target_lane
+	var travel := Road.z_at_distance(Road.metres_at_z(start) + run.speed * Surfer.RETURN_SECONDS / 3.6)
+	_check(left.target_absolute_z > center.target_absolute_z and center.target_absolute_z > target
+		and left.target_absolute_z - travel <= Surfer.FAR_DISTANCE and target - travel >= Surfer.NEAR_DISTANCE,
+		"Plus le bus est à gauche au ramassage, plus il renvoie loin sur le parcours de Brice.")
+	_place(run, start, -1.0)
+	_drive(run, Surfer.RETURN_SECONDS * 0.5)
+	_check(right.target_absolute_z == target and right.target_lane == target_lane
+		and right.height > right.from_height and right.lane > right.from_lane,
+		"Le ballon suit sa cloche sans corriger la visée après le départ.")
+	_drive(run, Surfer.RETURN_SECONDS * 0.5 + FRAME)
+	_check(boss.projectiles.is_empty() and boss.health == boss.max_health - 1
+		and absf(left.target_absolute_z - run.road_z - boss.z) < Surfer.BOARD_HALF_LENGTH
+		and absf(target - run.road_z - boss.z) > Surfer.BOARD_HALF_LENGTH
+		and boss.last_landing.get("water", false) and run.objects.is_empty(),
+		"Seul le renvoi lointain touche Brice. Les deux autres tombent à l’eau sans créer de bonus.")
+
+
 func _test_victory() -> void:
 	var run := _start_combat()
 	var boss := run.boss as Surfer
@@ -225,6 +335,9 @@ func _test_victory() -> void:
 	_quiet_road(run)
 	boss._throw_in = INF
 	for hit in boss.max_health:
+		# Viser le milieu à chaque passage, avec une seconde d'avance environ.
+		var interval := Surfer.CROSSING_SECONDS * (0.5 if hit == 0 else 1.0)
+		_drive(run, interval - Surfer.RETURN_SECONDS - 2.0 * FRAME)
 		run._add_object(run.lane_x, 0.45, Surfer.BALL)
 		_drive(run, FRAME)
 		_check(run.objects.is_empty() and boss.projectiles.size() == 1
@@ -232,7 +345,7 @@ func _test_victory() -> void:
 			"Le bonus est ramassé une fois et le ballon revient en cloche avant les dégâts.")
 		_drive(run, Surfer.RETURN_SECONDS + FRAME)
 		_check(boss.health == boss.max_health - hit - 1 and boss.projectiles.is_empty(),
-			"Chaque retour inflige un seul point de dégâts à l’arrivée.")
+			"Chaque renvoi bien placé inflige un seul point de dégâts à l’arrivée.")
 	_check(run.phase == "boss_outro" and not boss.active and not run.finished,
 		"Le dixième retour déclenche la scène de victoire.")
 	_drive(run, boss.outro_seconds + FRAME)
@@ -259,8 +372,8 @@ func _test_coop(index: int) -> void:
 	var player := coop.players[index]
 	var other := coop.players[1 - index]
 	var course_z := driver.course_z()
-	_place(player, course_z, 0.0, 7.5)
-	_place(other, course_z, -1.7)
+	_place(player, course_z, -2.5, 7.5)
+	_place(other, course_z, 1.7)
 	var events: Array[String] = []
 	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
 	boss._land_ball(driver, player.lane_x, player.road_z)
@@ -271,3 +384,10 @@ func _test_coop(index: int) -> void:
 		coop.step(FRAME, IDLE)
 	_check(events.count("surfer_ball_pickup") == 1 and boss.health == boss.max_health - 1
 		and driver.objects.is_empty(), "Le pilote %d renvoie une fois le ballon partagé." % (index + 1))
+	_place(player, course_z, 2.5, 7.5)
+	_place(other, course_z, -2.5)
+	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.45, Surfer.BALL)
+	for _frame in ceili((Surfer.RETURN_SECONDS + 2.0 * FRAME) / FRAME):
+		coop.step(FRAME, IDLE)
+	_check(events.count("surfer_ball_pickup") == 2 and boss.health == boss.max_health - 1
+		and boss.last_landing.get("water", false), "Le pilote %d vise avec son propre bus et peut rater." % (index + 1))
