@@ -119,10 +119,10 @@ func _verify() -> void:
 	_check(p2.depth_offset < advanced_depth and p1.depth_offset == 0.0,
 		"La flèche bas recule uniquement le second bus.")
 	var partner_depth := p2.depth_offset
-	_key(KEY_Z, true)
+	_key(KEY_Z, true, KEY_W)
 	for frame in 30:
 		await physics_frame
-	_key(KEY_Z, false)
+	_key(KEY_Z, false, KEY_W)
 	_check(p1.depth_offset > 2.0 and is_equal_approx(p2.depth_offset, partner_depth) and p1.road_z > p2.road_z,
 		"La commande de profondeur de J1 avance uniquement son bus.")
 	_check(p1.target_speed == Run.INITIAL_TARGET_SPEED and p1.target_speed == p2.target_speed,
@@ -492,9 +492,10 @@ func _press_pad_button(device: int, button: JoyButton) -> void:
 		Input.flush_buffered_events()
 
 
-func _key(code: Key, pressed: bool) -> void:
+func _key(code: Key, pressed: bool, physical := KEY_NONE) -> void:
 	var event := InputEventKey.new()
 	event.keycode = code
+	event.physical_keycode = physical
 	event.pressed = pressed
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()

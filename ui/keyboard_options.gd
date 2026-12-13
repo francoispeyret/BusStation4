@@ -14,7 +14,7 @@ const MINT := Color("#76e1af")
 var _changes := {}
 var _buttons: Dictionary[String, Button] = {}
 var _selected := ""
-var _original: Dictionary[String, Key] = {}
+var _defaults: Dictionary[String, InputEventKey] = {}
 var _owners := {}
 
 
@@ -25,14 +25,11 @@ func setup(changes: Dictionary) -> void:
 	_add_label("J2 · Alternative", MINT, true)
 	for i in Keyboard.TITLES.size():
 		_add_label(Keyboard.TITLES[i], Color("#fff2d9"))
-		var left := HBoxContainer.new()
-		_grid.add_child(left)
-		for j in Keyboard.defaults(Keyboard.LEFT[i]).size():
-			_add_key(left, Keyboard.LEFT[i], j, "J1 · " + Keyboard.TITLES[i])
+		_add_key(Keyboard.LEFT[i], 0, "J1 · " + Keyboard.TITLES[i])
 		for j in 2:
-			_add_key(_grid, Keyboard.RIGHT[i], j, "J2 · " + Keyboard.TITLES[i])
+			_add_key(Keyboard.RIGHT[i], j, "J2 · " + Keyboard.TITLES[i])
 	_reset.pressed.connect(func(): _save({}))
-	visibility_changed.connect(_cancel)
+	visibility_changed.connect(_refresh)
 	_apply(changes)
 
 
@@ -47,7 +44,7 @@ func _add_label(title: String, color: Color, header := false) -> void:
 	_grid.add_child(label)
 
 
-func _add_key(parent: Container, action: StringName, index: int, title: String) -> void:
+func _add_key(action: StringName, index: int, title: String) -> void:
 	var id := Keyboard.slot(action, index)
 	var button := Button.new()
 	button.name = "%s_%d" % [action, index]
@@ -57,24 +54,35 @@ func _add_key(parent: Container, action: StringName, index: int, title: String) 
 	button.tooltip_text = title + (" · Alternative" if index == 1 else "")
 	button.pressed.connect(_listen.bind(id))
 	button.focus_exited.connect(_cancel)
-	parent.add_child(button)
+	_grid.add_child(button)
 	_buttons[id] = button
-	_original[id] = Keyboard.code(Keyboard.defaults(action)[index])
+	_defaults[id] = Keyboard.defaults(action)[index]
 
 
 func _apply(changes: Dictionary) -> void:
 	_changes = changes
 	Keyboard.apply(changes)
+	_refresh()
+
+
+func _key(id: String) -> Key:
+	if _changes.has(id):
+		return int(_changes[id]) as Key
+	return Keyboard.code(_defaults[id])
+
+
+func _refresh() -> void:
+	# Relire la disposition active à l’ouverture du panneau et à la réinitialisation.
+	_cancel()
 	_owners.clear()
 	for id in _buttons:
-		var key := int(changes.get(id, _original[id])) as Key
+		var key := _key(id)
 		_owners[key] = id
 		var button := _buttons[id]
 		button.text = Keyboard.label(key)
 		button.accessibility_name = button.tooltip_text + " · " + button.text
-		button.add_theme_color_override("font_color", MINT if changes.has(id) else Color("#fff2d9"))
-	_reset.disabled = changes.is_empty()
-	_cancel()
+		button.add_theme_color_override("font_color", MINT if _changes.has(id) else Color("#fff2d9"))
+	_reset.disabled = _changes.is_empty()
 
 
 func _listen(id: String) -> void:
@@ -88,7 +96,7 @@ func _listen(id: String) -> void:
 
 func _cancel() -> void:
 	if not _selected.is_empty():
-		_buttons[_selected].text = Keyboard.label(int(_changes.get(_selected, _original[_selected])) as Key)
+		_buttons[_selected].text = Keyboard.label(_key(_selected))
 		_selected = ""
 	_help.text = HELP
 	_help.remove_theme_color_override("font_color")
@@ -124,7 +132,7 @@ func _input(event: InputEvent) -> void:
 		_help.text = "%s est déjà utilisé pour %s." % [Keyboard.label(key), _buttons[_owners[key]].tooltip_text]
 		return
 	var changes := _changes.duplicate()
-	if key == _original[_selected]:
+	if key == Keyboard.code(_defaults[_selected]):
 		changes.erase(_selected)
 	else:
 		changes[_selected] = key

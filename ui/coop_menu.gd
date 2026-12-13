@@ -508,11 +508,9 @@ func _controls_hint(player: int) -> String:
 	match _mode:
 		"local_keyboard":
 			if player == 0:
-				var up := Keyboard.names("speed_up")
-				var left := Keyboard.names("drive_left")[0]
-				var forward := up[1] if left == "A" and up[1] == "W" else up[0]
-				return "%s %s %s %s · %s\nDrift · %s / %s" % [forward, left, Keyboard.names("speed_down")[0],
-					Keyboard.names("drive_right")[0], Keyboard.names("brake")[0],
+				return "%s %s %s %s · %s\nDrift · %s / %s" % [
+					Keyboard.names("speed_up")[0], Keyboard.names("drive_left")[0],
+					Keyboard.names("speed_down")[0], Keyboard.names("drive_right")[0], Keyboard.names("brake")[0],
 					Keyboard.names("dodge_left")[0], Keyboard.names("dodge_right")[0]]
 			return "%s ou %s · %s\nDrift · %s ou %s" % [
 				_right_keys(0, 4), _right_keys(0, 4, 1), Keyboard.names("brake_p2")[0],

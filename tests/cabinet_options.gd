@@ -36,6 +36,12 @@ func _check_keyboard(tabs: TabContainer, directory: String) -> void:
 	var alternate := panel.find_child("dodge_left_p2_1", true, false) as Button
 	var primary := panel.find_child("drive_left_p2_0", true, false) as Button
 	var reset := panel.get_node("Content/Tools/Reset") as Button
+	var accelerate := panel.find_child("speed_up_0", true, false) as Button
+	var expected := "W" if DisplayServer.get_name() == "headless" else OS.get_keycode_string(
+		DisplayServer.keyboard_get_keycode_from_physical(KEY_W))
+	_check(panel.find_child("speed_up_1", true, false) == null and accelerate.text == expected
+		and Keyboard.names("speed_up") == PackedStringArray([expected]),
+		"Une seule touche d’accélération de J1 suit la disposition du clavier au premier lancement")
 	_check(alternate.is_visible_in_tree() and alternate.text == "Pavé 7" and primary.text == "←"
 		and reset.disabled, "L’onglet affiche les deux commandes de J2")
 	alternate.pressed.emit()
@@ -75,7 +81,14 @@ func _check_keyboard(tabs: TabContainer, directory: String) -> void:
 	_tap(KEY_T)
 	_check(primary.text == "F", "Changer d’onglet arrête la saisie")
 	tabs.current_tab = 3
+	accelerate.pressed.emit()
+	_tap(KEY_T)
+	Keyboard.apply(Store.new(directory).values.keyboard)
+	_check(accelerate.text == "T" and Keyboard.names("speed_up") == PackedStringArray(["T"]),
+		"Le choix du joueur remplace la touche locale et reste seul après relecture")
 	reset.pressed.emit()
+	_check(accelerate.text == expected and Keyboard.names("speed_up") == PackedStringArray([expected]),
+		"Réinitialiser retrouve uniquement la touche locale d’accélération de J1")
 	_check(primary.text == "←" and alternate.text == "Pavé 7" and Store.new(directory).values.keyboard.is_empty()
 		and CoopInput.dodge_direction(event, 1) == -1, "La réinitialisation restaure le clavier d’origine")
 	for invalid in [{"drive_left:0": KEY_P}, {"bad": KEY_F}, {"drive_left:0": KEY_RIGHT},
@@ -198,6 +211,12 @@ func _exercise() -> void:
 	bad.close()
 	_check(again.top_scores().size() == 10, "Score illisible ignoré")
 	var legacy := FileAccess.open(directory.path_join("cabinet.json"), FileAccess.WRITE)
+	legacy.store_string(JSON.stringify({"keyboard": {"speed_up:1": KEY_T, "brake:0": KEY_F}}))
+	legacy.close()
+	var keys: Dictionary = Store.new(directory).values.keyboard
+	_check(keys.size() == 2 and keys.get("speed_up:0") == KEY_T and keys.get("brake:0") == KEY_F,
+		"L’ancien second raccourci personnalisé est repris sans effacer les autres choix")
+	legacy = FileAccess.open(directory.path_join("cabinet.json"), FileAccess.WRITE)
 	legacy.store_string('{"targetFps": 90, "coach": "pompier", "volume": 35, "sound": false}')
 	legacy.close()
 	var legacy_unlock := FileAccess.open(directory.path_join("unlock-coach-imperiale.json"), FileAccess.WRITE)

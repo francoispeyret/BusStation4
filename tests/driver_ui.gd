@@ -145,9 +145,16 @@ func _test() -> void:
 	_key(KEY_LEFT, false)
 	_check(controls.steering() == -1, "Le pavé reste actif après relâchement de la flèche en solo.")
 	_key(KEY_KP_4, false)
-	for key: Key in [KEY_Z, KEY_UP, KEY_KP_8, KEY_S, KEY_DOWN, KEY_KP_5]:
+	for layout in [[KEY_Z, KEY_W], [KEY_W, KEY_Z]]:
+		_key(layout[0], true, KEY_W)
+		_check(controls.depth_input() == 1.0, "La touche au-dessus de S accélère sur AZERTY et QWERTY.")
+		_key(layout[0], false, KEY_W)
+		_key(layout[1], true, KEY_Z)
+		_check(controls.depth_input() == 0.0, "La seconde lettre ne déclenche pas l’accélération de J1.")
+		_key(layout[1], false, KEY_Z)
+	for key: Key in [KEY_UP, KEY_KP_8, KEY_S, KEY_DOWN, KEY_KP_5]:
 		_key(key, true)
-		var direction := 1.0 if key in [KEY_Z, KEY_UP, KEY_KP_8] else -1.0
+		var direction := 1.0 if key in [KEY_UP, KEY_KP_8] else -1.0
 		_check(controls.depth_input() == direction and not controls.braking(),
 			"%s commande le placement en profondeur" % OS.get_keycode_string(key))
 		_check(controls.consume_stop_request() == (direction < 0.0),

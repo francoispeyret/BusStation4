@@ -31,6 +31,12 @@ func _init(directory: String) -> void:
 	_base_dir = ProjectSettings.globalize_path(directory)
 	var stored = _read("cabinet.json")
 	if stored is Dictionary:
+		# L’ancien clavier de J1 proposait deux réglages distincts pour Z et W.
+		var keyboard = stored.get("keyboard")
+		if keyboard is Dictionary and keyboard.has("speed_up:1"):
+			if not keyboard.has("speed_up:0") or Keyboard.code(Keyboard.defaults("speed_up")[0]) == KEY_W:
+				keyboard["speed_up:0"] = keyboard["speed_up:1"]
+			keyboard.erase("speed_up:1")
 		for key in DEFAULTS:
 			if stored.has(key) and _valid(key, stored[key]):
 				values[key] = int(stored[key]) if DEFAULTS[key] is int else stored[key]

@@ -15,11 +15,13 @@ En coop sur un même clavier, J1 joue à gauche et J2 à droite. En solo ou en L
 | Tourner à gauche | Q | A | ← | 4 |
 | Tourner à droite | D | D | → | 6 |
 | Ralentir | S | S | ↓ | 5 |
-| Accélérer | Z ou W | W ou Z | ↑ | 8 |
+| Accélérer | Z | W | ↑ | 8 |
 | Drift à gauche | A | Q | J | 7 |
 | Drift à droite | E | E | L | 9 |
 | Freiner | B | B | Entrée | Entrée |
 | Lancer un sort | Espace | Espace | 0 | 0 |
+
+Au premier lancement et après réinitialisation, J1 accélère avec la touche située au-dessus de S. Le jeu détecte la disposition active du clavier pour afficher **Z** sur AZERTY ou **W** sur QWERTY.
 
 Un appui sur une touche de **drift** fait changer le bus d’une voie pour esquiver un obstacle.
 
