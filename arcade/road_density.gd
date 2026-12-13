@@ -11,7 +11,8 @@ const TRAFFIC_MIN_GAP := 18.0
 
 
 static func automatic_gain(lap: int) -> int:
-	return floori(lap / float(LAP_INTERVAL)) * LAP_STEP
+	var completed_laps := maxi(0, lap - 1)
+	return floori(completed_laps / float(LAP_INTERVAL)) * LAP_STEP
 
 
 static func gaps(difficulty_percent: int) -> Vector2:

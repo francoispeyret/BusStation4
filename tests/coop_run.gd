@@ -93,7 +93,7 @@ func _check_shared_toll() -> void:
 	_place(second, marker - 0.10, 1.0, 8.0)
 	coop.step(1.0 / 60.0, NEUTRAL)
 	var gate := first.toll
-	_check(gate != null and gate == second.toll and second.difficulty_percent == 15,
+	_check(gate != null and gate == second.toll and second.difficulty_percent == 10,
 		"Le péage et sa difficulté sont communs aux deux bus.")
 	if gate == null:
 		return
@@ -108,13 +108,13 @@ func _check_shared_toll() -> void:
 		coop.step(1.0 / 60.0, commands)
 		if first.road_z > gate.z + 2.0:
 			break
-	_check(gate.paid and gate.sides == {0: -1, 1: 1} and first.difficulty_percent == 25
-		and second.difficulty_percent == 25 and gate.opening(-1, first.time) > 0.99 and gate.opening(1, first.time) > 0.99,
+	_check(gate.paid and gate.sides == {0: -1, 1: 1} and first.difficulty_percent == 20
+		and second.difficulty_percent == 20 and gate.opening(-1, first.time) > 0.99 and gate.opening(1, first.time) > 0.99,
 		"Le bus en tête fixe une fois la difficulté alors que les deux barrières peuvent s’ouvrir.")
 	first.health = 0.0
 	first.end_run()
 	coop.step(1.0 / 60.0, NEUTRAL)
-	_check(coop.camera_run() == second and second.toll == gate and second.difficulty_percent == 25,
+	_check(coop.camera_run() == second and second.toll == gate and second.difficulty_percent == 20,
 		"Le changement de pilote du monde conserve le péage déjà payé.")
 
 
