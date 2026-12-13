@@ -141,6 +141,15 @@ func _check_first_marker(run: Run) -> void:
 		_check(staged.mesh.surface_get_arrays(0) == section.mesh.surface_get_arrays(0), "Maillage identique après découpage par image")
 		_check(staged.population._animated.size() == section.population._animated.size(), "Même population sur la section préparée")
 	staged.free()
+	var cancelled := Section.new()
+	cancelled.begin_build(run, sign_chunk, paint)
+	for i in 40:
+		if cancelled.advance_build(1, 1) or (cancelled.population and cancelled.population._placing):
+			break
+	_check(cancelled.population != null and cancelled.population._placing, "Le placement des accessoires peut être suspendu")
+	var old_population: WeakRef = weakref(cancelled.population)
+	cancelled.free()
+	_check(old_population.get_ref() == null, "Un changement de parcours libère le placement en attente")
 	for tick in 16000:
 		run.traffic.clear()
 		for prop in run.objects: prop.passed = true

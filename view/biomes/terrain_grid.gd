@@ -143,6 +143,10 @@ func _height_in_row(point: Vector2, band: int, from: float, to: float) -> float:
 		var b := near[i + 1]
 		var c := far[i + 1]
 		var d := far[i]
+		# La bande estimée peut déborder sur ses voisines. Écarter les
+		# quadrilatères hors de portée avant les deux tests barycentriques.
+		if point.x < minf(a.x, d.x) - 0.002 or point.x > maxf(b.x, c.x) + 0.002:
+			continue
 		var h := INF
 		if reverse_diagonal(i, floori(from)):
 			h = _on_face(point, a, d, b)

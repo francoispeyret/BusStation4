@@ -944,6 +944,36 @@ func _test_balloon_flight() -> void:
 	road.free()
 
 
+func _test_projectile_reuse() -> void:
+	var race := CoopRun.new()
+	race.start(27)
+	var road := RoadView.new()
+	root.add_child(road)
+	var spells := road._attack_spells
+	var first := spells._eagles[0]
+	var second := spells._eagles[1]
+	var camera := road._stage.camera
+	for player in race.players:
+		player.store_spell(Run.AttackSpell.EAGLE)
+		_check(player.release_spell(), "Lancement simultané des deux aigles")
+		player.attack_spell.age = 0.03
+	var driver := race.camera_run()
+	spells.render_run(driver, camera, false, false)
+	_check(first != second and first.visible and second.visible and first.get_node("LeftWing").rotation.z != 0.0,
+		"Les deux aigles ont chacun leur pose")
+	spells.render_run(driver, camera, false, true)
+	_check(first.get_node("LeftWing").rotation.z == 0.0, "Les animations réduites remettent les ailes à plat")
+	for player in race.players:
+		player._clear_spells()
+	spells.render_run(driver, camera, false, false)
+	_check(not first.visible and not second.visible, "Les projectiles sont rangés à la fin du vol")
+	driver.store_spell(Run.AttackSpell.EAGLE)
+	driver.release_spell()
+	spells.render_run(driver, camera, false, false)
+	_check(first.visible and not second.visible and first == spells._eagles[0], "Le lancement suivant réutilise le premier aigle")
+	road.free()
+
+
 func _test_coop_snowplow() -> void:
 	var race := CoopRun.new()
 	var road := RoadView.new()
@@ -1674,6 +1704,7 @@ func _test() -> void:
 	_test_rear_visibility()
 	_test_spell_bubbles()
 	_test_balloon_flight()
+	_test_projectile_reuse()
 	_test_coop_snowplow()
 	_test_shoulder_vibration()
 	_test_pickup_emission()
@@ -1703,6 +1734,9 @@ func _test() -> void:
 	var sound := Audio.new()
 	for node in [coach, fx, sound]:
 		root.add_child(node)
+	for kind: String in Effects.IMPACT_COUNTS:
+		_check(fx._parts[kind].size() == Effects.IMPACT_COUNTS[kind] and not fx._parts[kind][0].visible,
+			"Réserve prête et masquée avant le premier contact de type " + kind)
 	_check(sound.boss_music.bus == &"BossMusic", "Les pistes de boss utilisent le bus musique")
 	for player in [sound.motor, sound.rocket, sound.cue, sound._tones, sound.alien_flight, sound.spider_cannon]:
 		_check(player.bus == &"SoundEffects", "Les bruitages et les boucles d’ambiance utilisent le bus des effets")

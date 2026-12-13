@@ -36,6 +36,7 @@ var population: Population
 var sign: Node3D
 var bus_stop: BusStop
 var _course
+var _route: Array
 var _index: int
 var _local: int
 var _surface: SurfaceTool
@@ -51,9 +52,22 @@ func build(run, index: int, paint: Material) -> void:
 	while not advance_build(CHUNK / 4):
 		pass
 
+# Une rencontre peut prolonger un biome ou masquer un péage. Le raccord de
+# relief déborde de 32 m de part et d’autre de la borne, plus une rangée.
+func _route_at(run) -> Array:
+	var start := _index * CHUNK
+	var margin := 32 + TerrainGrid.STEP
+	return [Terrain.biome_at(start - margin, run), Terrain.biome_at(start, run),
+		Terrain.biome_at(start + CHUNK - 0.000001, run), Terrain.biome_at(start + CHUNK + margin, run),
+		run.toll_z_at(start), run.toll_z_at(start + CHUNK)]
+
+func matches_route(run) -> bool:
+	return _route == _route_at(run)
+
 func begin_build(run, index: int, paint: Material) -> void:
 	_course = run
 	_index = index
+	_route = _route_at(run)
 	_local = 0
 	_grid = TerrainGrid.new(run, index * CHUNK)
 	_near = _grid.row(index * CHUNK)
@@ -65,7 +79,7 @@ func begin_build(run, index: int, paint: Material) -> void:
 
 ## Permet de répartir le relief, l'envoi du maillage, le panneau et les habitants
 ## sur des images distinctes. Une section achevée peut alors entrer dans la scène.
-func advance_build(rows := 2) -> bool:
+func advance_build(rows := 2, deadline_usec := 0) -> bool:
 	if not _course:
 		return true
 	var start := _index * CHUNK
@@ -102,7 +116,7 @@ func advance_build(rows := 2) -> bool:
 		add_child(population)
 		population.begin_build(_course, _index, _grid)
 		return false
-	if not population.advance_build():
+	if not population.advance_build(deadline_usec):
 		return false
 	_course = null
 	_near = PackedVector3Array()

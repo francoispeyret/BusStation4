@@ -1,6 +1,10 @@
 extends Node3D
 ## Les décors d'une section sont groupés par modèle et préparés hors écran.
 
+# Reprise locale, jamais sur process_frame. Une téléportation peut terminer le
+# travail immédiatement et une section abandonnée ne reçoit plus de signal.
+signal _continue_placement
+
 const CrashSet := preload("res://view/boss_crash.gd")
 const Lots := preload("res://view/biomes/city_lots.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
@@ -64,6 +68,8 @@ var _road_expansion := 0.0
 var _theme: String
 var _themes: Array[String] = []
 var _theme_index := 0
+var _placing := false
+var _deadline_usec := 0
 var _group_index := 0
 var _group_keys: Array[String] = []
 var _grid: Grid
@@ -98,26 +104,38 @@ func begin_build(course, chunk_index: int, grid: Grid) -> void:
 	for extent in extents:
 		_layout.reserve_landform(extent)
 
-func advance_build() -> bool:
+func _budget_spent() -> bool:
+	return _deadline_usec > 0 and Time.get_ticks_usec() >= _deadline_usec
+
+func _place_theme() -> void:
+	_placing = true
+	_theme = _themes[_theme_index]
+	_rng = Stream.new(index + 911)
+	_phases = Stream.new(index + 337)
+	match _theme:
+		"hills": await _hills()
+		"village": await _village()
+		"forest": await _forest()
+		"mesa": await _mesa()
+		"desert": await _desert()
+		"beach": await _beach()
+		"bridge": await _bridge()
+		"city": await _city()
+		"snow": await _snow()
+	if _theme in ["forest", "mesa", "desert"]:
+		for side: int in [-1, 1]:
+			for z: float in [12.0, 48.0]:
+				_add("road_reflector", z, side * (ROAD + 1.10), 1.0, atan(Road.road_slope(start + z)))
+	_theme_index += 1
+	_placing = false
+
+func advance_build(deadline_usec := 0) -> bool:
 	if _theme_index < _themes.size():
-		_theme = _themes[_theme_index]
-		_rng = Stream.new(index + 911)
-		_phases = Stream.new(index + 337)
-		match _theme:
-			"hills": _hills()
-			"village": _village()
-			"forest": _forest()
-			"mesa": _mesa()
-			"desert": _desert()
-			"beach": _beach()
-			"bridge": _bridge()
-			"city": _city()
-			"snow": _snow()
-		if _theme in ["forest", "mesa", "desert"]:
-			for side: int in [-1, 1]:
-				for z: float in [12.0, 48.0]:
-					_add("road_reflector", z, side * (ROAD + 1.10), 1.0, atan(Road.road_slope(start + z)))
-		_theme_index += 1
+		_deadline_usec = deadline_usec
+		if _placing:
+			_continue_placement.emit()
+		else:
+			_place_theme()
 		return false
 	if _layout:
 		_add_mesh(_relief.commit(), "ReliefPeint")
@@ -165,6 +183,46 @@ func _add_group(key: String) -> void:
 	group.extra_cull_margin = 48.0
 	add_child(group)
 
+## Les bibliothèques importées sont déjà en mémoire. Construire une fois les variantes
+## procédurales du parcours, sans créer de tronçons ni consulter la graine du joueur.
+static func prepare_models(tree: SceneTree = null) -> void:
+	var keys := CITY_FRONT + CITY_BACK + DETAIL_MODELS + [
+		"hay_bales", "dry_wall", "windmill", "mill_sails", "farm_barn", "wild_rose", "road_reflector",
+		"villageTractorBlue", "street_tree", "villageSign", "villageBarn", "village_cottage",
+		"village_well", "villageTractor", "village_garden", "villageLamp", "villagePlanter", "villageWall",
+		"villageLavoir", "villageChurch", "villageFountain", "villageMarket", "mairie-1_1", "ecole1_1",
+		"forest_log", "bilberry", "mesa_hoodoo", "mesa_hoodoo_alt", "sandstone_scree",
+		"oasis_palm", "desert_ruin", "desert_jars", "pyramid0", "beach_parasol", "beach_stones",
+		"beach_palm", "driftwood", "lifeguard_station", "bridge_pier", "bridgePortal0", "bridgePost0",
+		"bridge_pennant", "channel_buoy", "sailboat1", "sailboat2", "fishingBoat0",
+		"cityStreetLamp", "cityTreeBloom", "cityTree", "cityHydrant", "cityNewspaper", "citySignal",
+		"cityStreetBlade", "cityMailbox", "cityParkedCar1", "cityMeter", "cityParkedCar0", "cityBench0",
+		"metroEntrance0", "cityFountain", "market_kiosk", "cityBollard", CRASH_LOFT + "1", CRASH_LOFT + "4",
+		"snow_rack", "snow_bunny", "snowPole0", "snow_rocks", "tree3",
+	]
+	for prefix in ["tree", "home1_", "home-1_", "shop1_", "shop-1_", "fir", "sandstoneButte",
+			"cactus", "seaCliff", "snowSpruce", "snowChalet"]:
+		for variant in 3:
+			keys.append(prefix + str(variant))
+	var deadline := Time.get_ticks_usec() + 6000
+	for key in keys:
+		_mesh(key)
+		if tree and Time.get_ticks_usec() >= deadline:
+			await tree.process_frame
+			deadline = Time.get_ticks_usec() + 6000
+
+static func add_start_previews(parent: Node3D) -> void:
+	# Les surfaces lumineuses et l'écume sont dessinées par lots, comme en course.
+	for key in ["citySignal", "cityStreetLamp", "cityTowerNew0", "seaFoam0", "bridgePortal0"]:
+		var batch := MultiMesh.new()
+		batch.transform_format = MultiMesh.TRANSFORM_3D
+		batch.mesh = _mesh(key)
+		batch.instance_count = 1
+		batch.set_instance_transform(0, Transform3D.IDENTITY)
+		var instance := MultiMeshInstance3D.new()
+		instance.multimesh = batch
+		parent.add_child(instance)
+
 static func _mesh(key: String) -> Mesh:
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
@@ -202,10 +260,6 @@ static func _mesh(key: String) -> Mesh:
 		painted.set_meta(&"wind_reach", source.get_meta(&"wind_reach"))
 	_mesh_cache[key] = painted
 	return painted
-
-func matches_route(course) -> bool:
-	return _themes.front() == Terrain.biome_at(start, course) \
-		and _themes.back() == Terrain.biome_at(start + CHUNK - 0.000001, course)
 
 func animate(time: float, reduced_motion: bool) -> void:
 	if not _crash_lofts.is_empty():
@@ -279,6 +333,8 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 func _patch(key: String, center: Vector2, span: Vector2, count: int, size := 1.0, root := 0.0) -> void:
 	var spin := _rng.next() * TAU
 	for i in count:
+		if _budget_spent():
+			await _continue_placement
 		var angle := spin + i * 2.399963
 		var radius := 0.32 + 0.68 * _rng.next()
 		var pos := center + Vector2(cos(angle), sin(angle)) * span * radius
@@ -300,6 +356,8 @@ func _hills() -> void:
 	elif posmod(index, 3) == 2:
 		_add("windmill", 37.0, side * 16.8, 1.17, side * 0.46)
 	for i in 29:
+		if _budget_spent():
+			await _continue_placement
 		var s := -1 if i % 2 else 1
 		var z := 3.8 + _rng.next() * 64.4
 		var gap := 5.2 + _rng.next() * 7.5 if i < 10 else 13 + _rng.next() * 35.0
@@ -316,10 +374,10 @@ func _hills() -> void:
 	for i in 8:
 		var x := (ROAD + 2.0 + _rng.next() * 12.0) * (side if i % 3 else -side)
 		var z := 5.0 + i * 8.6
-		_patch("meadow_wheat" if i % 3 == 1 else "meadow_bloom", Vector2(z, x), Vector2(5.3, 3.2), 8, 1.23)
+		await _patch("meadow_wheat" if i % 3 == 1 else "meadow_bloom", Vector2(z, x), Vector2(5.3, 3.2), 8, 1.23)
 	for s: int in [-1, 1]:
 		for i in 3:
-			_patch("meadow_bloom", Vector2(9.0 + i * 24.5, s * (ROAD + 2.74)), Vector2(6.6, 1.24), 6, 1.12)
+			await _patch("meadow_bloom", Vector2(9.0 + i * 24.5, s * (ROAD + 2.74)), Vector2(6.6, 1.24), 6, 1.12)
 	for z in [4, 28, 52]:
 		for s in [-1, 1]:
 			_add("road_reflector", z, s * (ROAD + 0.99), 1.0, atan(Road.road_slope(start + z)))
@@ -379,6 +437,8 @@ func _walkers(side: int, slots: Array, rng: Stream) -> void:
 func _village() -> void:
 	var plan := _grid.village
 	for side: int in [-1, 1]:
+		if _budget_spent():
+			await _continue_placement
 		if plan.has_path(side):
 			var z := start + Village.CROSS
 			var edge: float = Grid.center_at(z) + side * run.road_half_width
@@ -387,7 +447,7 @@ func _village() -> void:
 				Vector3(absf(tip - edge) + 2.8, 8.0, 2.0 * Village.CROSS_HALF)))
 			_add("villageSign", Village.CROSS - Village.CROSS_HALF - 1.0, side * (ROAD + 1.25), 0.84, -side * 0.20)
 		if plan.built_up(side):
-			_village_streets(side, plan)
+			await _village_streets(side, plan)
 		else:
 			_village_farm(side, plan)
 		var hedge := plan.field_band(side).y + 3.2
@@ -396,7 +456,7 @@ func _village() -> void:
 				var z := span.x + 3.4 + i * 8.0 + _rng.next() * 2.1
 				_add("tree%d" % (1 + _rng.variant() % 2), z, side * (ROAD + hedge + 3.0 * _rng.next()),
 					5.2 + 3.0 * _rng.next(), _rng.next() * TAU)
-		_village_wheat(side, plan)
+		await _village_wheat(side, plan)
 
 func _village_streets(side: int, plan: Village) -> void:
 	var square := plan.square(side)
@@ -421,11 +481,11 @@ func _village_streets(side: int, plan: Village) -> void:
 		if square:
 			main.y = minf(main.y, Village.SQUARE_FROM - 0.2)
 		if town_hall or school:
-			_village_houses(side, Vector2(main.x, minf(main.y, 35.0)), 0, plan.quarter)
+			await _village_houses(side, Vector2(main.x, minf(main.y, 35.0)), 0, plan.quarter)
 			main.x = maxf(main.x, 52.0)
-		_village_houses(side, main, 0, plan.quarter)
-		_village_houses(side, span, 1, plan.quarter)
-		_village_houses(side, span, 2, plan.quarter)
+		await _village_houses(side, main, 0, plan.quarter)
+		await _village_houses(side, span, 1, plan.quarter)
+		await _village_houses(side, span, 2, plan.quarter)
 	for z: float in [6.8, 19.0, 43.1, 65.8]:
 		if not plan.in_path(side, z, 2.0):
 			_add("villageLamp", z, side * (ROAD + 0.88))
@@ -450,6 +510,8 @@ func _village_houses(side: int, span: Vector2, row: int, quarter: int) -> void:
 	var count := maxi(1, floori(length_ / (9.5 if row == 0 else 10.8)))
 	var interval := length_ / count
 	for i in count:
+		if _budget_spent():
+			await _continue_placement
 		var z := span.x + (i + 0.5) * interval
 		var variation := posmod(index * 9 + i * 5 + side * 4 + row, 12)
 		var road_gap := 7.0 + float(row) * 11.6 + 0.9 * _rng.next()
@@ -507,6 +569,8 @@ func _village_wheat(side: int, plan: Village) -> void:
 		var outside := side * Grid.center_at(start + 0.5 * (span.x + span.y)) + offset_base + range_.y
 		var rows := floori((outside - inside) / 1.72)
 		for row in rows:
+			if _budget_spent():
+				await _continue_placement
 			var x := side * (inside + (row + 0.5) * 1.72)
 			for i in count:
 				var z := start + span.x + (i + 0.5) * step
@@ -532,6 +596,8 @@ func _forest() -> void:
 	var clearing_side := -1 if posmod(index, 4) < 2 else 1
 	for s: int in [-1, 1]:
 		for row in 4:
+			if _budget_spent():
+				await _continue_placement
 			for i in 8:
 				var z := (i + 0.20 + 0.60 * _rng.next()) * CHUNK / 8
 				var x := s * (ROAD + 6.0 + row * 8.3 + _rng.next() * 4.4)
@@ -545,11 +611,11 @@ func _forest() -> void:
 			var tree := "tree2" if (index + i) % 3 else "tree3"
 			_add(tree, z, s * (ROAD + 4.12), 3.5 + i * 0.7, 1.4 * i)
 			_add("bilberry", z - 4.4, s * (ROAD + 3.23 + cos(index + i)), 1.15 + 0.31 * sin(z), 1.3 * i)
-			_patch("heather", Vector2(z, s * (ROAD + 2.1)), Vector2(5.0, 0.96), 5, 1.26)
+			await _patch("heather", Vector2(z, s * (ROAD + 2.1)), Vector2(5.0, 0.96), 5, 1.26)
 		for i in 5:
 			var center := Vector2(8.7 + i * 13.7, s * (ROAD + 2.7 + _rng.next() * 7.1))
-			_patch("fern_bank", center, Vector2(4.9, 2.75), 6, 1.40)
-			_patch("mushroom_ring" if i % 2 == 0 else "heather", center + Vector2(3.1, s * 0.75), Vector2(3.2, 2.5), 4, 1.33)
+			await _patch("fern_bank", center, Vector2(4.9, 2.75), 6, 1.40)
+			await _patch("mushroom_ring" if i % 2 == 0 else "heather", center + Vector2(3.1, s * 0.75), Vector2(3.2, 2.5), 4, 1.33)
 
 func _mesa() -> void:
 	var side := 1 if index % 2 else -1
@@ -567,8 +633,8 @@ func _mesa() -> void:
 			_add(hoodoo, local, offset + 6.0 * s, 0.69 + 0.44 * _rng.next(), _rng.next() * TAU)
 			_add("cactus%d" % _rng.variant(), local - 4.3, offset, 0.76 + _rng.next() * 0.46, 1.3 * _rng.next())
 			_add("cactus%d" % posmod(i + index + s, 3), local + 1.5, s * (ROAD + 3.45 + 0.68 * sin(local)), 0.83, 0.24 * s)
-			_patch("mesa_scrub", Vector2(local, offset - 2.0 * s), Vector2(5.1, 3.3), 5, 1.26)
-			_patch("sandstone_scree", Vector2(local + 5.7, offset + 3.3 * s), Vector2(4.3, 3.3), 3, 1.25)
+			await _patch("mesa_scrub", Vector2(local, offset - 2.0 * s), Vector2(5.1, 3.3), 5, 1.26)
+			await _patch("sandstone_scree", Vector2(local + 5.7, offset + 3.3 * s), Vector2(4.3, 3.3), 3, 1.25)
 
 func _desert() -> void:
 	var side := -1 if index % 2 else 1
@@ -581,7 +647,7 @@ func _desert() -> void:
 				if ring > 1.56 and ring < 2.85:
 					if _add("oasis_palm", z, s * x, 0.82 + _rng.next() * 0.29, _rng.next() * TAU, Placement.Support.GROUND, "", 0.0, 0.31):
 						oasis_planted = true
-					_patch("oasis_reeds", Vector2(z + 1.6, s * x), Vector2(3.7, 2.1), 4, 1.16)
+					await _patch("oasis_reeds", Vector2(z + 1.6, s * x), Vector2(3.7, 2.1), 4, 1.16)
 	if posmod(index, 4) == 1:
 		_add("pyramid0", 39.5, -side * 38.0, 1.05)
 	if posmod(index, 3) != 0:
@@ -596,11 +662,11 @@ func _desert() -> void:
 	for s: int in [-1, 1]:
 		for i in 3:
 			var center := Vector2(8.5 + 22.8 * i + 2.7 * s, s * (ROAD + 3.3))
-			_patch("dune_grass", center, Vector2(5.7, 1.62), 4, 1.17)
+			await _patch("dune_grass", center, Vector2(5.7, 1.62), 4, 1.17)
 	for i in (5 if oasis_planted else 4):
 		var z := 5.9 + i * 13 + _rng.next() * 4.7
 		var offset := (ROAD + 2.4 + _rng.next() * 9.1) * (side if i % 2 == 0 else -side)
-		_patch("dune_grass", Vector2(z, offset), Vector2(4.2, 2.6), 4, 1.07)
+		await _patch("dune_grass", Vector2(z, offset), Vector2(4.2, 2.6), 4, 1.07)
 		if i % 2 == 0:
 			_add("sandstone_scree", z + 2.3, offset + side * 8.1, 1.13, 1.71 * i)
 
@@ -613,6 +679,8 @@ func _beach() -> void:
 		_add("gull", 13.0 + i * 13.2, 19.4 + i * 2.7, 0.88 + i * 0.07, 0.0, Placement.Support.AIR, "glide", 5.0 + i * 1.2)
 	_add("beach_parasol", 20.0 if index % 2 else 47.8, 12.72, 0.97, 0.22, Placement.Support.FOUNDATION)
 	for i in 5:
+		if _budget_spent():
+			await _continue_placement
 		var z := 7.9 + i * 13.8
 		_add("seaCliff%d" % posmod(i + index, 3), z, -(ROAD + 12.0 + _rng.next() * 14), 0.76 + _rng.next() * 0.63, _rng.next() * TAU)
 		_add("seaFoam0", z + 1.2, Terrain.tide(start + z) + 1.75 + _rng.next(), 0.82 + _rng.next() * 0.31, 0.09, Placement.Support.WATER)
@@ -620,8 +688,8 @@ func _beach() -> void:
 			if not _add("beach_palm", z, 13.0 + _rng.next() * 0.60, 0.94 + _rng.next() * 0.2, _rng.next() * TAU, Placement.Support.GROUND, "", 0.0, 0.30):
 				_add("beach_palm", z, 12.83, 0.86, 0.0, Placement.Support.GROUND, "", 0.0, 0.30)
 			_add("driftwood", z + 4.3, 15.9 + _rng.next(), 0.83, -0.62)
-		_patch("sea_pink", Vector2(z + 3.7, 12.3 + 2.9 * _rng.next()), Vector2(4.8, 1.7), 6, 1.02)
-		_patch("beach_stones", Vector2(z + 2.0, -(ROAD + 4.6 + _rng.next() * 5.0)), Vector2(4.5, 3.3), 5, 0.87)
+		await _patch("sea_pink", Vector2(z + 3.7, 12.3 + 2.9 * _rng.next()), Vector2(4.8, 1.7), 6, 1.02)
+		await _patch("beach_stones", Vector2(z + 2.0, -(ROAD + 4.6 + _rng.next() * 5.0)), Vector2(4.5, 3.3), 5, 0.87)
 
 func _beach_rock_lift(key: String, mesh: Mesh, pose: Transform3D) -> float:
 	if not _rock_contacts.has(key):
@@ -651,6 +719,8 @@ func _bridge() -> void:
 	if posmod(index, 2) == 0:
 		_add("bridgePortal0", 36.0, 0.0, 1.0, atan(Road.road_slope(start + 36.0)), Placement.Support.DECK)
 	for s: int in [-1, 1]:
+		if _budget_spent():
+			await _continue_placement
 		for i in 8:
 			_add("bridgePost0", (i + 0.5) * CHUNK / 8, s * (6.34 + Road.LANE_WIDTH), 1.0, 0, Placement.Support.DECK)
 		_add("bridge_pennant", 26.0 if s > 0 else 47.0, s * (6.37 + Road.LANE_WIDTH), 1.08, 0.0 if s > 0 else PI,
@@ -692,12 +762,16 @@ func _city() -> void:
 			_group_pose(key, site.pose)
 			crash_rows[lot.row] = lot.side
 	for side: int in [-1, 1]:
+		if _budget_spent():
+			await _continue_placement
 		_city_furniture(side, from, to, crossing, side == plaza_side)
 		# Conserver les deux tirages avant les immeubles, puis choisir les trajets
 		# une fois toutes les façades et leurs avancées réservées.
 		var near_walkers := _rng.fork()
 		var far_walkers := _rng.fork()
 		for row in range(limits.size() - 1):
+			if _budget_spent():
+				await _continue_placement
 			if crossing and row == 2:
 				continue
 			var near := maxf(from, limits[row] + Lots.LOT_MARGIN)
@@ -719,6 +793,8 @@ func _city() -> void:
 				var back_curb := City.AVENUE_HALF_WIDTH + City.SIDEWALK_WIDTH if i + 1 < City.AVENUES.size() else 0.0
 				_city_building(side, near, far, avenue + City.AVENUE_HALF_WIDTH + City.SIDEWALK_WIDTH + 0.60,
 					next - back_curb - 0.65, row, i + 2)
+		if _budget_spent():
+			await _continue_placement
 		_walkers(side, CITY_NEAR_WALKS, near_walkers)
 		_walkers(side, CITY_FAR_WALKS, far_walkers)
 
@@ -828,6 +904,8 @@ func _snow() -> void:
 			_add("snowSpruce%d" % posmod(i + index, 3), z, offset, 0.67 + 0.18 * sin(z),
 				2.4 * i, Placement.Support.GROUND, "", 0.0, 0.24)
 		for i in 7:
+			if _budget_spent():
+				await _continue_placement
 			var z := (i + 0.24 + _rng.next() * 0.55) * CHUNK / 7
 			var offset := s * (ROAD + 5.5 + _rng.next() * (21.5 if i % 2 else 12.5))
 			var size := 0.78 + _rng.next() * 0.72
@@ -836,5 +914,5 @@ func _snow() -> void:
 			_add("snowPole0", i * CHUNK * 0.5 + 7.0, s * (ROAD + 1.49))
 		for i in 4:
 			var center := Vector2(8.2 + i * 16.8, s * (ROAD + 2.45 + _rng.next() * 6.0))
-			_patch("snow_grass", center, Vector2(4.3, 2.0), 5, 0.98)
-			_patch("snow_rocks", center + Vector2(2.6, s * 2.5), Vector2(2.9, 2.4), 2, 1.18)
+			await _patch("snow_grass", center, Vector2(4.3, 2.0), 5, 0.98)
+			await _patch("snow_rocks", center + Vector2(2.6, s * 2.5), Vector2(2.9, 2.4), 2, 1.18)

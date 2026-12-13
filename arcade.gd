@@ -82,6 +82,7 @@ var run := Run.new()
 var cinematic_run: Run
 var screen := Screen.HOME
 var storage_dir := "user://"
+var startup_store: Store
 var fleet: Array = Models.get_meta("fleet")
 var saved := false
 var benchmark := Bench.new()
@@ -116,7 +117,7 @@ func _ready() -> void:
 	run.event_happened.connect(_on_event)
 	run.radar_speeding.connect(_on_radar_speeding)
 	%DebugPanel.hour_changed.connect(_set_debug_hour)
-	%CabinetOptions.setup($Road, storage_dir)
+	%CabinetOptions.setup($Road, storage_dir, startup_store)
 	%UpdatePanel.initialize(storage_dir)
 	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
@@ -153,12 +154,43 @@ func _ready() -> void:
 	gamepad_ui.initials_editing_changed.connect(_on_initials_editing_changed)
 	gamepad_ui.watch_options(%CabinetOptions)
 	%Quit.pressed.connect(get_tree().quit)
+	# L’entrée directe dans cette scène (éditeur, tests) garde son initialisation immédiate.
+	if not startup_store:
+		_open_garage()
+		$Road.prepare_assets()
+		_prepare_previews()
+
+
+func prepare_startup(progress: Callable) -> void:
+	await $Road.prepare_assets(get_tree())
+	progress.call(0.40)
+	await $Audio.finish_synthesis()
+	progress.call(0.45)
+	await get_tree().process_frame
+	_open_garage()
+	progress.call(0.50)
+	await get_tree().process_frame
+	await _prepare_previews(progress)
+	startup_store = null
+
+
+func _open_garage() -> void:
 	_home()
 	if OS.has_feature("level_test") or "--level-test" in OS.get_cmdline_user_args():
 		_open_level_test()
+
+
+func _prepare_previews(progress := Callable()) -> void:
 	var start_preview: SubViewport = $Road.prepare_start_materials()
 	if start_preview:
 		%Combo.add_trail_preview(start_preview)
+		%Speed.add_fire_preview(start_preview)
+		var flash := ColorRect.new()
+		flash.material = %RadarFlash.material
+		flash.size = start_preview.size
+		start_preview.add_child(flash)
+		await $Road.draw_previews(start_preview, progress)
+
 
 func _preferences_changed() -> void:
 	$UI/Screen/Menu/Layout.show_gamepad_keys(not gamepad_ui.confirm_glyph().is_empty(), gamepad_ui.playstation_active())

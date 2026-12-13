@@ -66,6 +66,34 @@ var _sample_time := -1.0
 var _shutdown_pitch := 0.0
 var _shutdown_gain := 0.0
 var _finish_cue_played := false
+var _synthesis := Thread.new()
+
+
+# Le synthétiseur ne consulte ni les lecteurs, ni l’arbre de scène. Les ressources
+# qu’il produit ne rejoignent les lecteurs qu'après la fin du calcul.
+static func _synthesize() -> Dictionary:
+	var samples := Chimes.build()
+	samples.merge(GwenSounds.build())
+	return {"samples": samples, "flight": Chimes.alien_flight(),
+		"sweep": Chimes.spider_sweep(), "charge": Chimes.spider_charge(Spider.CHARGE_SECONDS)}
+
+
+func begin_synthesis() -> void:
+	_synthesis.start(_synthesize)
+
+
+func finish_synthesis() -> void:
+	if not _synthesis.is_started():
+		return
+	while _synthesis.is_alive():
+		await get_tree().process_frame
+	_install_sounds(_synthesis.wait_to_finish())
+
+
+func _exit_tree() -> void:
+	if _synthesis.is_started():
+		_synthesis.wait_to_finish()
+
 
 func _ready() -> void:
 	for player in [motor, rocket, cue, _tones, boss_music, alien_flight, spider_cannon, surfer_waves]:
@@ -74,7 +102,6 @@ func _ready() -> void:
 		player.volume_db = linear_to_db(MASTER_GAIN)
 	motor.stream = MOTOR
 	rocket.stream = ROCKET
-	alien_flight.stream = Chimes.alien_flight()
 	var voices := AudioStreamPolyphonic.new()
 	voices.polyphony = 12
 	_tones.stream = voices
@@ -85,12 +112,17 @@ func _ready() -> void:
 	_surfer_boss_loop = _looping_track(SURFER_TRACK)
 	surfer_waves.stream = _looping_track(SURFER_WAVES)
 	_jackie_boss_loop = _looping_track(JACKIE_TRACK)
-	_spider_sweep = Chimes.spider_sweep()
-	_spider_charge = Chimes.spider_charge(Spider.CHARGE_SECONDS)
 	spider_cannon.volume_db = linear_to_db(MASTER_GAIN * 0.45)
 	boss_music.stream = _taxi_boss_loop
-	_samples = Chimes.build()
-	_samples.merge(GwenSounds.build())
+	if not _synthesis.is_started():
+		_install_sounds(_synthesize())
+
+
+func _install_sounds(sounds: Dictionary) -> void:
+	alien_flight.stream = sounds.flight
+	_spider_sweep = sounds.sweep
+	_spider_charge = sounds.charge
+	_samples = sounds.samples
 	for spell: String in ["snowflake", "alien", "balloon", AttackSpell.SAW, AttackSpell.EAGLE]:
 		_samples[spell] = _samples["spell_stored"]
 	_samples["shield_used"] = SHIELD_BREAK

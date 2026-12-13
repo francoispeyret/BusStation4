@@ -31,6 +31,13 @@ func _ready() -> void:
 	_fire_image.visible = _rocket_active
 	add_child(_fire_image)
 
+func add_fire_preview(viewport: SubViewport) -> void:
+	_flames.render_at(0.0)
+	var sprite := _fire_image.duplicate() as Sprite2D
+	sprite.position = Vector2(viewport.size) * 0.5
+	viewport.add_child(sprite)
+	sprite.show()
+
 func set_speed(kmh: float, rocket_active := false, dt := 0.0, reduced_motion := false,
 		target_kmh := -1.0, max_kmh := MAX_KMH) -> void:
 	var range_max := maxi(MAX_KMH, max_kmh)

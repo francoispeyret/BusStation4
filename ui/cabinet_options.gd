@@ -16,9 +16,9 @@ var show_fps: bool:
 	get: return _store.values.show_fps
 
 
-func setup(road: Node, directory := "user://") -> void:
+func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	_road = road
-	_store = Store.new(directory)
+	_store = store if store != null else Store.new(directory)
 	%Clavier.setup(_store.values.keyboard)
 	%Clavier.changed.connect(func(changes: Dictionary): _change("keyboard", changes))
 	for item in ["Bas", "Moyen", "Haut", "Extrême"]:
@@ -44,7 +44,8 @@ func setup(road: Node, directory := "user://") -> void:
 		%Ranking.set_column_expand_ratio(i, 1 if i < 2 else 2)
 	_apply_graphics()
 	_apply_sound()
-	_apply_window()
+	if not store:
+		_apply_window()
 	_sync_controls()
 
 
@@ -91,13 +92,16 @@ func _apply_graphics() -> void:
 
 
 func _apply_window() -> void:
+	apply_window_mode(get_tree().root, _store.values.fullscreen)
+
+
+static func apply_window_mode(window: Window, fullscreen: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	# Choisir le mode après lecture des préférences évite deux transitions simultanées sur macOS.
-	var window := get_tree().root
 	var is_full := window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
-	if is_full != _store.values.fullscreen:
-		window.mode = Window.MODE_FULLSCREEN if _store.values.fullscreen else Window.MODE_WINDOWED
+	if is_full != fullscreen:
+		window.mode = Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
 
 
 func _apply_sound() -> void:
