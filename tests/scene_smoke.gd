@@ -112,6 +112,8 @@ func _check_resize(menu: Control) -> void:
 		_check_home_controls(menu, window_size)
 		settings.pressed.emit()
 		await process_frame
+		_check(not footer.get_node("Keys").get_global_rect().intersects(footer.get_node("Utilities").get_global_rect()),
+			"Les commandes et les liens sous les réglages restent séparés à %s" % window_size)
 		var board_end := board.get_global_rect().end
 		var origin := Vector2(0, board_end.y) if layout.portrait else Vector2(board_end.x, 0)
 		var end := Vector2(menu.get_global_rect().end.x, footer.get_global_rect().position.y)

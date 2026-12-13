@@ -113,6 +113,22 @@ func _test_dodge_input(controls: Control) -> void:
 	controls.set_driving(true)
 	_check(controls.consume_dodge_request() == 0, "La pause vide l’esquive en attente.")
 
+func _test_right_keyboard(controls: Control) -> void:
+	for key: Key in [KEY_LEFT, KEY_KP_4, KEY_RIGHT, KEY_KP_6]:
+		_key(key, true)
+		var direction := -1.0 if key in [KEY_LEFT, KEY_KP_4] else 1.0
+		_check(controls.steering() == direction and controls.depth_input() == 0.0,
+			"%s commande le braquage seul." % OS.get_keycode_string(key))
+		_key(key, false)
+		_check(controls.steering() == 0.0, "Relâcher la touche arrête le braquage.")
+	for key: Key in [KEY_J, KEY_KP_7, KEY_L, KEY_KP_9]:
+		_key(key, true)
+		var direction := -1 if key in [KEY_J, KEY_KP_7] else 1
+		_check(controls.steering() == 0.0 and controls.depth_input() == 0.0
+			and controls.consume_dodge_request() == direction and controls.consume_dodge_request() == 0,
+			"%s déclenche une seule esquive sans braquer." % OS.get_keycode_string(key))
+		_key(key, false)
+
 func _test() -> void:
 	_test_lives()
 	_test_spell_input()
@@ -123,11 +139,19 @@ func _test() -> void:
 	await process_frame
 	controls.set_driving(true)
 	_test_dodge_input(controls)
-	for key: Key in [KEY_Z, KEY_UP, KEY_S, KEY_DOWN]:
+	_test_right_keyboard(controls)
+	_key(KEY_LEFT, true)
+	_key(KEY_KP_4, true)
+	_key(KEY_LEFT, false)
+	_check(controls.steering() == -1, "Le pavé reste actif après relâchement de la flèche en solo.")
+	_key(KEY_KP_4, false)
+	for key: Key in [KEY_Z, KEY_UP, KEY_KP_8, KEY_S, KEY_DOWN, KEY_KP_5]:
 		_key(key, true)
-		var direction := 1.0 if key == KEY_Z or key == KEY_UP else -1.0
+		var direction := 1.0 if key in [KEY_Z, KEY_UP, KEY_KP_8] else -1.0
 		_check(controls.depth_input() == direction and not controls.braking(),
 			"%s commande le placement en profondeur" % OS.get_keycode_string(key))
+		_check(controls.consume_stop_request() == (direction < 0.0),
+			"Seul le ralentissement demande un arrêt.")
 		_key(key, false)
 		_check(controls.depth_input() == 0, "Relâcher la commande de profondeur")
 	_key(KEY_UP, true)

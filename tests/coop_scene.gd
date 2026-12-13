@@ -66,6 +66,7 @@ func _verify() -> void:
 	p1.traffic.clear()
 	p1._next_road_item_z = INF
 	p1._traffic._next_spawn = INF
+	_verify_keypad(game)
 	_key(KEY_L, true)
 	_key(KEY_L, false)
 	for frame in roundi(Run.DODGE_SECONDS * Engine.physics_ticks_per_second):
@@ -158,6 +159,35 @@ func _verify() -> void:
 	if _failures == 0:
 		print("Scène coop vérifiée : catalogue, cadrage partagé, PV, conduite, bonus, retour au quai et résultats.")
 	quit(0 if _failures == 0 else 1)
+
+
+func _verify_keypad(game: Node) -> void:
+	var first = game._coop_drivers[0]
+	var second = game._coop_drivers[1]
+	var expected := {
+		KEY_KP_4: Vector4(-1, 0, 0, 0),
+		KEY_KP_6: Vector4(1, 0, 0, 0),
+		KEY_KP_5: Vector4(0, 0, -1, 1),
+		KEY_KP_8: Vector4(0, 0, 1, 0),
+	}
+	for key: Key in expected:
+		_key(key, true)
+		_check(first.sample(true) == Vector4.ZERO and second.sample(true) == expected[key],
+			"%s déplace seulement J2." % OS.get_keycode_string(key))
+		_key(key, false)
+		_check(second.sample(true) == Vector4.ZERO, "Relâcher le pavé numérique arrête la commande de J2.")
+	for key: Key in [KEY_KP_7, KEY_KP_9]:
+		_key(key, true)
+		_key(key, false)
+		var direction := -1 if key == KEY_KP_7 else 1
+		_check(first.consume_dodge_request() == 0 and second.consume_dodge_request() == direction,
+			"%s fait esquiver seulement J2." % OS.get_keycode_string(key))
+	_key(KEY_LEFT, true)
+	_key(KEY_KP_4, true)
+	_key(KEY_LEFT, false)
+	_check(second.sample(true).x == -1.0, "Pavé 4 maintient le braquage de J2 après relâchement de la flèche.")
+	_key(KEY_KP_4, false)
+	_check(second.sample(true).x == 0.0, "Relâcher la dernière touche libère le braquage de J2.")
 
 
 func _verify_spell_controls(game: Node, first: Run, second: Run) -> void:

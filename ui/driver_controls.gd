@@ -43,13 +43,16 @@ func depth_input() -> float:
 func _axis(index: int, negative_action: StringName, positive_action: StringName) -> float:
 	if not _driving:
 		return 0.0
-	var negative := -Input.get_action_strength(negative_action)
-	var positive := Input.get_action_strength(positive_action)
+	var negative := -_strength(negative_action)
+	var positive := _strength(positive_action)
 	for value in _held.values():
 		if value is Vector2:
 			negative = minf(negative, value[index])
 			positive = maxf(positive, value[index])
 	return negative + positive
+
+func _strength(action: StringName) -> float:
+	return maxf(Input.get_action_strength(action), Input.get_action_strength(action + "_p2"))
 
 func consume_stop_request() -> bool:
 	var requested := _stop_requested
@@ -70,7 +73,8 @@ func consume_spell_request() -> bool:
 	return requested
 
 func braking() -> bool:
-	return _driving and (Input.is_action_pressed(BRAKE) or Input.is_action_just_pressed(BRAKE) or _held.values().has(BRAKE))
+	return _driving and (_strength(BRAKE) > 0.0 or Input.is_action_just_pressed(BRAKE)
+		or Input.is_action_just_pressed("brake_p2") or _held.values().has(BRAKE))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not _driving or event.device == InputEvent.DEVICE_ID_EMULATION:
@@ -90,7 +94,7 @@ func _input(event: InputEvent) -> void:
 	var direction := CoopInput.dodge_direction(event)
 	if direction != 0:
 		_dodge_requested = direction
-	elif event.is_action_pressed(SPEED_DOWN):
+	elif event.is_action_pressed(SPEED_DOWN) or event.is_action_pressed("speed_down_p2"):
 		# Un axe maintenu ne redemande pas l'arrêt.
 		if not event is InputEventJoypadMotion or Input.is_action_just_pressed_by_event(SPEED_DOWN, event):
 			_stop_requested = true

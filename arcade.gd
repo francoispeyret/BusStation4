@@ -10,6 +10,7 @@ const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
 const CoopMenu := preload("res://ui/coop_menu.gd")
 const CoopInput := preload("res://ui/coop_driver_input.gd")
+const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const SOUND_ON := preload("res://ui/icons/sound-on.svg")
 const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
 enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU, CINEMATIC }
@@ -160,6 +161,7 @@ func _ready() -> void:
 		%Combo.add_trail_preview(start_preview)
 
 func _preferences_changed() -> void:
+	$UI/Screen/Menu/Layout.show_gamepad_keys(not gamepad_ui.confirm_glyph().is_empty(), gamepad_ui.playstation_active())
 	%FpsCounter.visible = %CabinetOptions.show_fps
 	%Notice.reduced_motion = %CabinetOptions.reduced_motion
 	%Sound.text = "Son activé" if %CabinetOptions.sound_enabled else "Son coupé"
@@ -411,6 +413,8 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var pause_requested := event.is_action_pressed("toggle_pause")
+	if screen == Screen.DRIVING and event is InputEventKey and event.keycode == KEY_SPACE:
+		pause_requested = false
 	var gamepad_back := event is InputEventJoypadButton and event.is_action_pressed("ui_cancel")
 	if not (pause_requested or gamepad_back):
 		return
@@ -860,12 +864,16 @@ func _driver_status(state: Run) -> String:
 		status = "Péage · Gauche −10 % · Droite +10 %"
 	elif screen == Screen.DRIVING and state.can_request_stop():
 		var side := "gauche" if state.stop_side(state.road_lap()) < 0 else "droite"
-		var prompt := "S, ↓ ou B"
+		var slow := Keyboard.names("speed_down")[0]
+		var down := Keyboard.names("speed_down_p2")[0]
+		var brake := Keyboard.names("brake")[0]
+		var prompt := "%s, %s ou %s" % [slow, down, brake]
 		if _coop_active():
 			match _coop.mode:
-				CoopSession.KEYBOARD: prompt = "S ou B" if state.player_index == 0 else "↓ ou Entrée"
+				CoopSession.KEYBOARD:
+					prompt = "%s ou %s" % [slow, brake] if state.player_index == 0 else "%s ou %s" % [down, Keyboard.names("brake_p2")[0]]
 				CoopSession.GAMEPADS: prompt = "LT / L2 ou X / □"
-				_: prompt = "S, ↓, B ou LT / L2"
+				_: prompt = "%s, %s, %s ou LT / L2" % [slow, down, brake]
 		elif not gamepad_ui.confirm_glyph().is_empty():
 			prompt = "L2 ou □" if gamepad_ui.playstation_active() else "LT ou X"
 		status = "Arrêt à %s · %s" % [side, prompt]
@@ -1310,7 +1318,7 @@ func _handle_coop_input(event: InputEvent) -> bool:
 		return true
 	if not event.is_action_pressed("toggle_pause", false, true):
 		return false
-	if event is InputEventKey and event.keycode == KEY_SPACE and screen == Screen.PAUSED:
+	if event is InputEventKey and event.keycode == KEY_SPACE:
 		return false
 	if event is InputEventJoypadButton and not _coop_drivers.any(func(driver): return driver.gamepad == event.device):
 		return true

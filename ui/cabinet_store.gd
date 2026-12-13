@@ -1,6 +1,7 @@
 extends RefCounted
 ## Réglages natifs, progression du garage et top 10 local.
 
+const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
 	"belvedere", "lilas", "bivouac", "solaire", "mistral", "bloc", "mue",
 	"dragon", "licorne", "neon", "dragster", "militaire", "crs", "pompier"]
@@ -16,6 +17,7 @@ const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1,
 	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
 	"reduced_motion": false, "fullscreen": true, "show_fps": false,
+	"keyboard": {},
 }
 
 var values := DEFAULTS.duplicate()
@@ -110,6 +112,7 @@ static func _whole(value: Variant) -> bool:
 
 static func _valid(key: String, value: Variant) -> bool:
 	match key:
+		"keyboard": return value is Dictionary and Keyboard.valid(value)
 		"coach": return value in COACHES
 		"detail": return value in DETAILS
 		"targetFps": return _whole(value) and int(value) in FPS

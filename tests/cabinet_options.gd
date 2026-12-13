@@ -2,6 +2,8 @@ extends SceneTree
 
 const Options := preload("res://ui/cabinet_options.tscn")
 const Store := preload("res://ui/cabinet_store.gd")
+const Keyboard := preload("res://ui/keyboard_bindings.gd")
+const CoopInput := preload("res://ui/coop_driver_input.gd")
 var failed := false
 
 class RoadStub extends Node:
@@ -18,6 +20,68 @@ func _check(ok: bool, message: String) -> void:
 	if not ok:
 		failed = true
 		printerr(message)
+
+
+func _tap(key: Key) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = pressed
+		root.push_input(event, true)
+
+
+func _check_keyboard(tabs: TabContainer, directory: String) -> void:
+	tabs.current_tab = 3
+	var panel := tabs.get_tab_control(3)
+	var alternate := panel.find_child("dodge_left_p2_1", true, false) as Button
+	var primary := panel.find_child("drive_left_p2_0", true, false) as Button
+	var reset := panel.get_node("Content/Tools/Reset") as Button
+	_check(alternate.is_visible_in_tree() and alternate.text == "Pavé 7" and primary.text == "←"
+		and reset.disabled, "L’onglet affiche les deux commandes de J2")
+	alternate.pressed.emit()
+	for key in [KEY_P, KEY_D, KEY_KP_9]:
+		_tap(key)
+		_check(alternate.text == "…" and Store.new(directory).values.keyboard.is_empty(),
+			"Une touche réservée ou en conflit ne remplace aucune commande")
+	_tap(KEY_ESCAPE)
+	_check(alternate.text == "Pavé 7" and reset.disabled, "Échap annule l’affectation")
+	alternate.pressed.emit()
+	_tap(KEY_K)
+	primary.pressed.emit()
+	_tap(KEY_F)
+	var saved := Store.new(directory).values.keyboard as Dictionary
+	_check(alternate.text == "K" and primary.text == "F" and saved.size() == 2 and not reset.disabled,
+		"Deux réaffectations consécutives sont enregistrées")
+	var event := InputEventKey.new()
+	event.pressed = true
+	event.keycode = KEY_F
+	_check(CoopInput.movement(event, 0) == -1 and CoopInput.movement(event, 1) == 0
+		and CoopInput.movement(event, -1) == 0, "La nouvelle touche dirige J2 et le pilote LAN")
+	Keyboard.apply({})
+	_check(not event.is_action("drive_left_p2"), "Rétablissement temporaire des valeurs du projet")
+	Keyboard.apply(saved)
+	event.keycode = KEY_K
+	_check(CoopInput.dodge_direction(event, 1) == -1 and CoopInput.dodge_direction(event, 0) == 0
+		and Keyboard.names("drive_left_p2") == PackedStringArray(["F", "Pavé 4"]),
+		"Les touches modifiées sont relues sans changer l’autre emplacement")
+	event.keycode = KEY_KP_7
+	_check(CoopInput.dodge_direction(event) == 0, "L’ancienne affectation est retirée")
+	var pad := InputEventJoypadButton.new()
+	pad.pressed = true
+	pad.button_index = JOY_BUTTON_LEFT_SHOULDER
+	_check(CoopInput.dodge_direction(pad) == -1, "La manette reste active")
+	primary.pressed.emit()
+	tabs.current_tab = 0
+	_tap(KEY_T)
+	_check(primary.text == "F", "Changer d’onglet arrête la saisie")
+	tabs.current_tab = 3
+	reset.pressed.emit()
+	_check(primary.text == "←" and alternate.text == "Pavé 7" and Store.new(directory).values.keyboard.is_empty()
+		and CoopInput.dodge_direction(event, 1) == -1, "La réinitialisation restaure le clavier d’origine")
+	for invalid in [{"drive_left:0": KEY_P}, {"bad": KEY_F}, {"drive_left:0": KEY_RIGHT},
+			{"brake:0": -42}, {"drive_right:0": "K"}, {"brake:0": 65.5}]:
+		_check(not Store.new(directory).set_value("keyboard", invalid), "Rejet d’une configuration invalide")
+	tabs.current_tab = 0
 
 
 func _exercise() -> void:
@@ -40,8 +104,10 @@ func _exercise() -> void:
 	var settings: Control = options.get_node("SettingsPanel")
 	var tabs: TabContainer = options.get_node("%SettingsTabs")
 	settings.show()
-	_check(tabs.get_tab_count() == 3 and tabs.get_tab_title(0) == "Affichage" and tabs.get_tab_title(1) == "Audio"
-		and tabs.get_tab_title(2) == "Accessibilité", "Les réglages sont classés par catégorie")
+	_check(tabs.get_tab_count() == 4 and tabs.get_tab_title(0) == "Affichage" and tabs.get_tab_title(1) == "Audio"
+		and tabs.get_tab_title(2) == "Accessibilité" and tabs.get_tab_title(3) == "Clavier",
+		"Les réglages sont classés par catégorie")
+	_check_keyboard(tabs, directory)
 	var fps_toggle: CheckButton = options.get_node("%ShowFps")
 	_check(not fps_toggle.button_pressed and not options.show_fps, "Compteur de FPS masqué par défaut")
 	var fullscreen: CheckButton = options.get_node("%Fullscreen")

@@ -9,6 +9,7 @@ signal coach_confirmed(player: int)
 signal ready_changed(player: int, ready: bool)
 
 const CoopInput := preload("res://ui/coop_driver_input.gd")
+const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const Preview := preload("res://view/coop_coach_preview.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
 const MENU_THEME := preload("res://ui/menu_theme.tres")
@@ -25,10 +26,7 @@ const PANEL := Color("#1a3039")
 const EDGE := Color("#38535e")
 const CELL_COLOR := Color("#243b45")
 const MUTED := Color("#b7cacc")
-const ARROW_KEYS := {KEY_LEFT: Vector2i.LEFT, KEY_RIGHT: Vector2i.RIGHT,
-	KEY_UP: Vector2i.UP, KEY_DOWN: Vector2i.DOWN}
-const LETTER_KEYS := {KEY_Q: Vector2i.LEFT, KEY_A: Vector2i.LEFT, KEY_D: Vector2i.RIGHT,
-	KEY_Z: Vector2i.UP, KEY_W: Vector2i.UP, KEY_S: Vector2i.DOWN}
+const DIRECTIONS := [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.UP]
 const PAD_DIRECTIONS := {JOY_BUTTON_DPAD_LEFT: Vector2i.LEFT, JOY_BUTTON_DPAD_RIGHT: Vector2i.RIGHT,
 	JOY_BUTTON_DPAD_UP: Vector2i.UP, JOY_BUTTON_DPAD_DOWN: Vector2i.DOWN}
 
@@ -509,14 +507,32 @@ func _remote_status(entry: Dictionary) -> String:
 func _controls_hint(player: int) -> String:
 	match _mode:
 		"local_keyboard":
-			if player == 1:
-				return "Flèches · Entrée\nJ / L pour esquiver"
-			return "ZQSD / WASD · B\n%s / %s pour esquiver" % [CoopInput.dodge_key(KEY_Q), CoopInput.dodge_key(KEY_E)]
+			if player == 0:
+				var up := Keyboard.names("speed_up")
+				var left := Keyboard.names("drive_left")[0]
+				var forward := up[1] if left == "A" and up[1] == "W" else up[0]
+				return "%s %s %s %s · %s\nDrift · %s / %s" % [forward, left, Keyboard.names("speed_down")[0],
+					Keyboard.names("drive_right")[0], Keyboard.names("brake")[0],
+					Keyboard.names("dodge_left")[0], Keyboard.names("dodge_right")[0]]
+			return "%s ou %s · %s\nDrift · %s ou %s" % [
+				_right_keys(0, 4), _right_keys(0, 4, 1), Keyboard.names("brake_p2")[0],
+				_right_keys(5, 7), _right_keys(5, 7, 1)]
 		"local_gamepads":
 			return "Croix ou joystick · A / ✕\nL1 / R1 ou LB / RB pour esquiver"
 		_:
-			return "Flèches · Entrée  /  Manette · A / ✕\n%s / %s ou L1 / R1 pour esquiver" % [
-				CoopInput.dodge_key(KEY_Q), CoopInput.dodge_key(KEY_E)]
+			return "%s · %s  /  Manette · A / ✕\nDrift · %s / %s ou L1 / R1" % [
+				_right_keys(0, 4),
+				Keyboard.names("brake_p2")[0], Keyboard.names("dodge_left")[0], Keyboard.names("dodge_right")[0]]
+
+
+func _right_keys(start: int, end: int, slot := 0) -> String:
+	var keys := PackedStringArray()
+	var keypad := true
+	for index in range(start, end):
+		var key := Keyboard.names(Keyboard.RIGHT[index])[slot]
+		keys.append(key)
+		keypad = keypad and key.begins_with("Pavé ")
+	return "Pavé " + " ".join(keys).replace("Pavé ", "") if keypad else " ".join(keys)
 
 
 func _coach_spec(id: String) -> Dictionary:
@@ -645,16 +661,15 @@ func _join_pad_shortcut(event: InputEventJoypadButton) -> bool:
 func _catalogue_key(event: InputEventKey) -> void:
 	if _mode == "local_gamepads" or not event.pressed:
 		return
-	var key := event.keycode
-	var player: int = _mouse_player
-	var letter_key := key in LETTER_KEYS or key in [KEY_B, KEY_SPACE]
-	if _mode == "local_keyboard":
-		player = 0 if letter_key else 1
-	var direction: Vector2i = LETTER_KEYS[key] if key in LETTER_KEYS else ARROW_KEYS.get(key, Vector2i.ZERO)
-	if direction != Vector2i.ZERO:
+	var index := CoopInput.movement(event, 0)
+	var left := index >= 0 or event.is_action("release_spell")
+	if not left:
+		index = CoopInput.movement(event, 1)
+	var player := (0 if left else 1) if _mode == "local_keyboard" else _mouse_player
+	if index >= 0 and index < DIRECTIONS.size():
 		get_viewport().set_input_as_handled()
-		_move_cursor(player, direction)
-	elif key in [KEY_B, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+		_move_cursor(player, DIRECTIONS[index])
+	elif index == 4 or CoopInput.is_spell_event(event):
 		get_viewport().set_input_as_handled()
 		if not event.echo:
 			_activate_player(player)

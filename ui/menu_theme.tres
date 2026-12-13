@@ -129,6 +129,19 @@ corner_radius_top_right = 4
 corner_radius_bottom_left = 4
 corner_radius_bottom_right = 4
 
+[sub_resource type="StyleBoxFlat" id="KeyBinding"]
+bg_color = Color(0.1373, 0.2235, 0.2588, 1)
+content_margin_left = 4.0
+content_margin_top = 4.0
+content_margin_right = 4.0
+content_margin_bottom = 5.0
+border_width_bottom = 2
+border_color = Color(0.0784, 0.1333, 0.1569, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
 [sub_resource type="StyleBoxFlat" id="SoundNormal"]
 bg_color = Color(0.0627, 0.1216, 0.1451, 1)
 content_margin_left = 13.0
@@ -409,6 +422,11 @@ MenuNav/styles/pressed = SubResource("NavPressed")
 MenuNav/styles/hover_pressed = SubResource("NavPressed")
 MenuNav/font_sizes/font_size = 18
 MenuNav/constants/h_separation = 14
+KeyBinding/base_type = &"Button"
+KeyBinding/styles/normal = SubResource("KeyBinding")
+KeyBinding/styles/hover = SubResource("LinkPressed")
+KeyBinding/styles/pressed = SubResource("LinkHover")
+KeyBinding/font_sizes/font_size = 15
 MenuLink/base_type = &"Button"
 MenuLink/styles/normal = SubResource("LinkNormal")
 MenuLink/styles/hover = SubResource("LinkHover")

@@ -1,17 +1,13 @@
 extends RefCounted
 
-const ACTIONS := [&"drive_left", &"drive_right", &"speed_down", &"speed_up", &"brake"]
+const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const SPELL_ACTION := &"release_spell"
 const RIGHT_SPELL_ACTION := &"release_spell_right"
-const SHARED_KEYBOARD := [
-	[[KEY_A], [KEY_D], [KEY_S], [KEY_Z, KEY_W], [KEY_B]],
-	[[KEY_LEFT], [KEY_RIGHT], [KEY_DOWN], [KEY_UP], [KEY_ENTER, KEY_KP_ENTER]],
-]
 
 var keyboard_player := -1
 var gamepad := -1
 
-var _keys: Array[Key] = []
+var _keys: Dictionary[Key, int] = {}
 var _previous_slowdown := false
 var _stop_requested := false
 var _spell_requested := false
@@ -20,8 +16,8 @@ var _bindings: Dictionary = {}
 
 
 func _init() -> void:
-	for action in ACTIONS:
-		_bindings[action] = InputMap.action_get_events(action)
+	for action in Keyboard.LEFT.slice(0, Keyboard.MOVEMENT_COUNT):
+		_bindings[action] = InputMap.action_get_events(action).filter(func(e): return not e is InputEventKey)
 
 
 func observe(event: InputEvent, enabled: bool) -> void:
@@ -39,13 +35,15 @@ func observe(event: InputEvent, enabled: bool) -> void:
 				_spell_requested = true
 	if not event is InputEventKey or not _uses_keyboard():
 		return
-	# Les mêmes positions physiques servent au braquage sur ZQSD et WASD.
-	var code: Key = event.physical_keycode if event.physical_keycode in [KEY_A, KEY_Q] else event.keycode
+	# Deux touches d’une même action peuvent être maintenues indépendamment.
+	var code: Key = event.physical_keycode if event.physical_keycode else event.keycode
 	if not event.pressed:
 		_keys.erase(code)
 	elif not event.is_echo() and not _keys.has(code):
-		_keys.append(code)
-		if enabled and code in _keyboard_keys(2):
+		var index := movement(event, keyboard_player)
+		if index >= 0:
+			_keys[code] = index
+		if enabled and index == 2:
 			_stop_requested = true
 
 
@@ -98,10 +96,13 @@ static func dodge_direction(event: InputEvent, keyboard := -1) -> int:
 	return 0
 
 
-static func dodge_key(physical: Key) -> String:
-	if DisplayServer.get_name() == "headless":
-		return OS.get_keycode_string(physical)
-	return OS.get_keycode_string(DisplayServer.keyboard_get_keycode_from_physical(physical))
+static func movement(event: InputEventKey, player: int) -> int:
+	for index in Keyboard.MOVEMENT_COUNT:
+		if player != 1 and event.is_action(Keyboard.LEFT[index]):
+			return index
+		if player != 0 and event.is_action(Keyboard.RIGHT[index]):
+			return index
+	return -1
 
 
 static func is_spell_event(event: InputEvent) -> bool:
@@ -112,24 +113,12 @@ func _uses_keyboard() -> bool:
 	return keyboard_player >= -1
 
 
-func _keyboard_keys(index: int) -> Array:
-	if keyboard_player >= 0:
-		return SHARED_KEYBOARD[keyboard_player][index]
-	var keys := []
-	for binding: InputEvent in _bindings[ACTIONS[index]]:
-		if binding is InputEventKey:
-			keys.append(binding.physical_keycode if binding.physical_keycode else binding.keycode)
-	return keys
-
-
 func _strength(index: int) -> float:
-	if _uses_keyboard():
-		for code: Key in _keyboard_keys(index):
-			if code in _keys:
-				return 1.0
+	if _uses_keyboard() and _keys.find_key(index) != null:
+		return 1.0
 	if gamepad < 0:
 		return 0.0
-	var action: StringName = ACTIONS[index]
+	var action: StringName = Keyboard.LEFT[index]
 	var strength := 0.0
 	for binding: InputEvent in _bindings[action]:
 		if binding is InputEventJoypadButton and Input.is_joy_button_pressed(gamepad, binding.button_index):

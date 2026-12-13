@@ -19,6 +19,8 @@ var show_fps: bool:
 func setup(road: Node, directory := "user://") -> void:
 	_road = road
 	_store = Store.new(directory)
+	%Clavier.setup(_store.values.keyboard)
+	%Clavier.changed.connect(func(changes: Dictionary): _change("keyboard", changes))
 	for item in ["Bas", "Moyen", "Haut", "Extrême"]:
 		%Detail.add_item(item)
 	for fps in Store.FPS:
