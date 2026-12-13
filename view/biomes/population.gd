@@ -185,8 +185,8 @@ func _add_group(key: String) -> void:
 
 ## Les bibliothèques importées sont déjà en mémoire. Construire une fois les variantes
 ## procédurales du parcours, sans créer de tronçons ni consulter la graine du joueur.
-static func prepare_models() -> void:
-	for key in CITY_FRONT + CITY_BACK + DETAIL_MODELS + [
+static func prepare_models(tree: SceneTree = null) -> void:
+	var keys := CITY_FRONT + CITY_BACK + DETAIL_MODELS + [
 		"hay_bales", "dry_wall", "windmill", "mill_sails", "farm_barn", "wild_rose", "road_reflector",
 		"villageTractorBlue", "street_tree", "villageSign", "villageBarn", "village_cottage",
 		"village_well", "villageTractor", "village_garden", "villageLamp", "villagePlanter", "villageWall",
@@ -199,12 +199,17 @@ static func prepare_models() -> void:
 		"cityStreetBlade", "cityMailbox", "cityParkedCar1", "cityMeter", "cityParkedCar0", "cityBench0",
 		"metroEntrance0", "cityFountain", "market_kiosk", "cityBollard", CRASH_LOFT + "1", CRASH_LOFT + "4",
 		"snow_rack", "snow_bunny", "snowPole0", "snow_rocks", "tree3",
-	]:
-		_mesh(key)
+	]
 	for prefix in ["tree", "home1_", "home-1_", "shop1_", "shop-1_", "fir", "sandstoneButte",
 			"cactus", "seaCliff", "snowSpruce", "snowChalet"]:
 		for variant in 3:
-			_mesh(prefix + str(variant))
+			keys.append(prefix + str(variant))
+	var deadline := Time.get_ticks_usec() + 6000
+	for key in keys:
+		_mesh(key)
+		if tree and Time.get_ticks_usec() >= deadline:
+			await tree.process_frame
+			deadline = Time.get_ticks_usec() + 6000
 
 static func add_start_previews(parent: Node3D) -> void:
 	# Les surfaces lumineuses et l'écume sont dessinées par lots, comme en course.

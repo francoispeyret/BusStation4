@@ -71,11 +71,14 @@ func _ready() -> void:
 	add_child(_toll_plaza)
 	_toll_plaza.hide()
 
+func prepare_assets(tree: SceneTree = null) -> void:
+	await Section.Population.prepare_models(tree)
+	await Props.prepare_variants(tree)
+
+
 func prepare_start_materials() -> SubViewport:
 	if not _paint_variants.is_empty():
 		return null
-	Section.Population.prepare_models()
-	Props.prepare_variants()
 	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
 		return null
 	# Compatibility compile au premier dessin, y compris les variantes transparentes.
@@ -123,16 +126,46 @@ func prepare_start_materials() -> SubViewport:
 	tracks.cast_shadow = _tire_tracks.cast_shadow
 	models.add_child(tracks)
 	_toll_plaza.add_start_preview(models)
-	_finish_preview(preview)
 	return preview
 
-func _finish_preview(preview: SubViewport) -> void:
-	# La lumière des phares et des balises sollicite d’autres variantes qu’en plein jour.
-	await RenderingServer.frame_post_draw
-	for light in preview.find_children("*", "Light3D", true, false):
-		if not light is DirectionalLight3D:
-			light.hide()
-	await RenderingServer.frame_post_draw
+
+func draw_previews(preview: SubViewport, progress: Callable) -> void:
+	# Échelonner les premières apparitions, en conservant toutes les sources de
+	# lumière. La dernière image de chaque passe présente le décor au complet.
+	var geometry: Array[Node] = []
+	if progress.is_valid():
+		for part in preview.find_children("*", "GeometryInstance3D", true, false):
+			if part.is_visible_in_tree():
+				geometry.append(part)
+	for lighting in 2:
+		if lighting == 1:
+			for light in preview.find_children("*", "Light3D", true, false):
+				if not light is DirectionalLight3D:
+					light.hide()
+		if geometry.is_empty():
+			await RenderingServer.frame_post_draw
+			continue
+		for part in geometry:
+			part.hide()
+		await RenderingServer.frame_post_draw
+		# Une nouvelle variante peut coûter beaucoup plus qu’un modèle déjà
+		# dessiné. Revenir à un seul objet après une compilation lente.
+		var count := 1
+		var shown := 0
+		while shown < geometry.size():
+			var before := Time.get_ticks_msec()
+			var end := mini(shown + count, geometry.size())
+			for i in range(shown, end):
+				geometry[i].show()
+				# Les maillages à plusieurs surfaces sollicitent plusieurs matériaux.
+				if geometry[i] is MeshInstance3D and geometry[i].mesh and geometry[i].mesh.get_surface_count() > 1:
+					end = i + 1
+					break
+			await RenderingServer.frame_post_draw
+			shown = end
+			count = 1 if Time.get_ticks_msec() - before > 45 else mini(16, count + 1)
+			var fraction := float(shown) / geometry.size()
+			progress.call(lerpf(0.50, 0.82, sqrt(fraction)) if lighting == 0 else lerpf(0.82, 0.97, fraction))
 	preview.queue_free()
 
 func set_coach(id: String, locked := false) -> void:

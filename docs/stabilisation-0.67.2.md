@@ -63,6 +63,12 @@ Les lectures correspondent à la différence du compteur cumulé entre l’image
 - Quand un boss arrive ou disparaît, le jeu conserve les tronçons compatibles avec les biomes, les raccords du relief et les péages. Un nouveau parcours invalide les anciens tronçons.
 - Les contrôles graphiques couvrent 270 tronçons sur trois et cinq voies et comparent les maillages et les placements immédiats et fractionnés sur les paysages et leurs raccords. Un passage complémentaire sans affichage à 400 km/h n’a relevé aucun retard sur deux parcours de 2 399 images chacun.
 
+## Démarrage animé
+
+Les mesures du tableau ont été prises sur la révision `39332fc`. Le profil de parcours ouvre directement `arcade.tscn`. Pour chronométrer l’entrée complète dans le garage avec l’affiche, lancer `godot --script res://tests/startup.gd` avec une fenêtre.
+
+L’affiche suit le chargement de la scène, la préparation des modèles et du son, puis les deux passes de rendu des matériaux. Le dernier arrêt s’allume dès que le garage a été dessiné. Les illustrations et la vue de préparation sont libérées avant le départ. Une compilation de matériau par le pilote peut encore retarder une image pendant le chargement.
+
 ## Reproduire les mesures
 
 Après import de la racine du projet, lancer sur macOS avec Python 3 et Godot installé dans Applications ou indiqué par la variable `GODOT_BIN`.

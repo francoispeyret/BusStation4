@@ -1,0 +1,79 @@
+extends SceneTree
+## Suit la vraie entrée du jeu avec un répertoire de préférences temporaire.
+## Le chargement de la scène arcade doit rester entièrement sous l’affiche.
+
+const Store := preload("res://ui/cabinet_store.gd")
+var failed := false
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		failed = true
+		push_error(message)
+
+
+func _initialize() -> void:
+	await process_frame
+	var temp := DirAccess.create_temp("bs4-startup")
+	var store := Store.new(temp.get_current_dir())
+	store.set_value("fullscreen", false)
+	store.set_value("coach", "lagon")
+	var reduced := "--reduced" in OS.get_cmdline_user_args()
+	store.set_value("reduced_motion", reduced)
+	var start := Time.get_ticks_msec()
+	var first := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
+	var startup := first.instantiate()
+	first = null
+	startup.storage_dir = temp.get_current_dir()
+	root.add_child(startup)
+	current_scene = startup
+	var last := start
+	var previous := 0.0
+	var max_frame := 0
+	var frames := 0
+	var motion := 0.0
+	var events := []
+	while current_scene == startup and Time.get_ticks_msec() - start < 60000:
+		var screen = startup.get_node("Loading")
+		_check(screen.progress >= previous and screen.progress <= 1.0, "Les arrêts progressent dans l’ordre")
+		_check(screen.visible, "L’affiche couvre le chargement")
+		motion = screen.elapsed
+		var now := Time.get_ticks_msec()
+		var dt := now - last
+		max_frame = maxi(max_frame, dt)
+		if dt > 90 or int(previous * 4) != int(screen.progress * 4):
+			events.append([now - start, snappedf(screen.progress, 0.001), dt])
+		previous = screen.progress
+		last = now
+		frames += 1
+		await process_frame
+	print("Démarrage en ms ", Time.get_ticks_msec() - start, ", images ", frames, ", pic en ms ", max_frame)
+	print("Temps, progression, durée de l’image ", events.slice(0, 40))
+	if current_scene == startup or not current_scene:
+		printerr("Le garage n’a pas été atteint")
+		quit(1)
+		return
+	await process_frame
+	var game = current_scene
+	_check(game.name == "Arcade" and game.can_process() and not root.disable_3d, "Le garage est actif")
+	_check(game.storage_dir == temp.get_current_dir() and game._preview_coach == "lagon", "Le bus choisi est conservé")
+	_check(game.get_node("Audio")._samples.has("boost"), "Les bruitages sont prêts")
+	_check(not is_instance_valid(startup), "Les ressources de l’affiche peuvent être libérées")
+	if DisplayServer.get_name() != "headless":
+		for image in ["alpin", "mountains", "pines"]:
+			_check(not ResourceLoader.has_cached("res://assets/loading/%s.png" % image),
+				"Le garage libère la texture de chargement " + image)
+		_check(previous == 1.0, "Le dernier arrêt est affiché avant le garage")
+		_check((motion == 0.0) == reduced, "Le défilement suit les animations réduites")
+		_check(game.get_node("Road").find_children("*", "SubViewport", true, false).is_empty(), "La prévisualisation est libérée")
+	if "--level-test" in OS.get_cmdline_user_args():
+		_check(game._active_panel == game.get_node("%LevelTestPanel"), "Le sélecteur de tours reste ouvert")
+	else:
+		_check(game._active_panel == null and game.screen == game.Screen.HOME, "Le menu attend la commande du joueur")
+		game._on_primary()
+		await physics_frame
+		_check(game.screen == game.Screen.DRIVING, "Le bouton de départ reste fonctionnel")
+	current_scene = null
+	game.queue_free()
+	await create_timer(0.35).timeout
+	quit(1 if failed else 0)

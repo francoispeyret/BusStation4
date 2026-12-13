@@ -18,12 +18,13 @@ export GODOT_BIN="${GODOT_BIN:-godot}"
 "$GODOT_BIN" --path .
 ```
 
-Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot` avant ces commandes. Dans l’éditeur, **F5** lance `arcade.tscn`. L’import initial prépare notamment les textures, les polices et les échantillons audio nécessaires aux scripts de test.
+Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot` avant ces commandes. Dans l’éditeur, **F5** lance `startup.tscn`, puis le garage. **F6** sur `arcade.tscn` ouvre directement le garage. L’import initial prépare notamment les textures, les polices et les échantillons audio nécessaires aux scripts de test.
 
 ## Où intervenir
 
 | Travail | Point d’entrée et responsabilité |
 | --- | --- |
+| Démarrage | `ui/startup.gd` charge la scène du jeu puis attend la préparation du garage sous l’affiche animée de `ui/loading_screen.gd`. |
 | Parcours utilisateur | `arcade.tscn` assemble `Road`, `Audio` et l’interface. `arcade.gd` connecte leurs signaux dans `_ready()` et orchestre l’accueil, la conduite, la pause, les résultats et le benchmark. |
 | Conduite, collisions, score | `arcade/run.gd` possède l’état de course et les règles. `arcade/road.gd` calcule le tracé, sa pente et la correspondance entre la position et les kilomètres de ligne centrale. |
 | Route et décors | `view/road_view.gd` gère les tronçons visibles. Dans `view/biomes/`, `terrain.gd` détermine le relief et le sol, `road_section.gd` construit la chaussée et les panneaux, `population.gd` place le décor et `inhabitants.gd` anime ses habitants. |
@@ -76,6 +77,8 @@ Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le 
 
 | Script | Ce qu’il vérifie |
 | --- | --- |
+| `startup.gd` | Arrivée au garage et départ. Avec une fenêtre, contrôle aussi la progression et la libération des illustrations. Ajouter `-- --reduced --level-test` pour tester les animations réduites et le sélecteur de tours. |
+| `loading_screen.gd` | Avec une fenêtre, contrôle l’affiche, le défilement et plusieurs formats. Ajouter `-- /chemin/vers/dossier` pour y enregistrer les captures, dont `boot.png` à recopier dans `assets/boot-splash.png` après une modification visuelle. |
 | `scene_smoke.gd` | Parcours de la scène principale depuis l’accueil jusqu’aux résultats, crédits, sélection du bus, pause, reprise après benchmark et signature. |
 | `driver_ui.gd` | Clavier, glissement, multitouch, priorité du HUD et file de notifications. |
 | `cabinet_options.gd` | Réglages graphiques et sonores, relecture, classement, fichier illisible et stockage indisponible. |

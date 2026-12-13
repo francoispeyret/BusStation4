@@ -104,13 +104,17 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 				node.set_surface_override_material(index, luminous)
 	return node
 
-static func prepare_variants() -> void:
+static func prepare_variants(tree: SceneTree = null) -> void:
 	const Run := preload("res://arcade/run.gd")
 	# Générer l’icône système et les géométries dont la clé dépend du tirage.
 	ROAD_ITEMS.model("ghost")
+	if tree:
+		await tree.process_frame
 	for lanes in range(1, Run.COOP_LANES.size() + 1):
 		for limit: int in Run.RADAR_LIMITS:
 			PaintedMesh.standard(ROAD_ITEMS.model("radar", {"lane_count": lanes, "speed_limit": limit}))
+		if tree:
+			await tree.process_frame
 	for variant in RoadHazards.FIR_VARIANTS:
 		PaintedMesh.standard(HAZARDS.model("fallen_fir", {"variant": variant}))
 	for biome: String in Run.BIOMES:

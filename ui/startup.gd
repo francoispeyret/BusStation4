@@ -1,0 +1,111 @@
+extends CanvasLayer
+## L’affiche ne dépend d’aucune scène 3D. Le garage devient la scène courante
+## seulement après la préparation des sons, du décor et des deux passes de rendu.
+
+const GAME := "res://arcade.tscn"
+const Store := preload("res://ui/cabinet_store.gd")
+const Options := preload("res://ui/cabinet_options.gd")
+# Ouvrir les principaux groupes de dépendances dans l’ordre, avant que la scène
+# ne les réclame tous sur la même image. Les chemins restent ceux du jeu exporté.
+const MODULES := [
+	"res://arcade/run.gd", "res://view/biomes/inhabitants.gd", "res://view/biomes/population.gd",
+	"res://view/road_props.gd", "res://view/coach_stage.gd", "res://view/arcade_effects.gd",
+	"res://view/boss_view.gd", "res://view/road_view.gd", "res://audio/arcade_audio.gd", "res://arcade.gd"
+]
+
+var storage_dir := "user://"
+var _pending: Array[String] = []
+
+
+func _ready() -> void:
+	if DisplayServer.get_name() == "headless":
+		_open_headless.call_deferred()
+		return
+	var store := Store.new(storage_dir)
+	$Loading.reduced_motion = store.values.reduced_motion
+	get_window().min_size = Vector2i(660, 384)
+	Options.apply_window_mode(get_window(), store.values.fullscreen)
+	await RenderingServer.frame_post_draw
+	var packed := await _load_game()
+	_progress(0.25)
+	await get_tree().process_frame
+	if not packed:
+		_failed()
+		return
+	var game := packed.instantiate()
+	game.storage_dir = storage_dir
+	game.startup_store = store
+	game.process_mode = Node.PROCESS_MODE_DISABLED
+	game.get_node("Audio").begin_synthesis()
+	var window := get_window()
+	window.disable_3d = true
+	window.add_child(game)
+	_progress(0.30)
+	await game.prepare_startup(_progress)
+	window.disable_3d = false
+	# Laisser le pilote dessiner le vrai garage derrière l’affiche avant le fondu.
+	await RenderingServer.frame_post_draw
+	_progress(1.0)
+	await RenderingServer.frame_post_draw
+	if not store.values.reduced_motion:
+		await create_tween().tween_property($Loading, "modulate:a", 0.0, 0.20).finished
+	get_tree().current_scene = game
+	game.process_mode = Node.PROCESS_MODE_INHERIT
+	queue_free()
+
+
+func _load_game() -> PackedScene:
+	# Les panoramas et les deux grands modèles se décodent en parallèle.
+	# Les références restent vivantes jusqu’à leur reprise par la scène.
+	var resources: Array[Resource] = []
+	var files := ["res://assets/surfer-rig.glb", "res://assets/alien-tourist.glb"]
+	for file in ResourceLoader.list_directory("res://assets/skies"):
+		if file.ends_with(".png"):
+			files.append("res://assets/skies/" + file)
+	for path: String in files:
+		if ResourceLoader.load_threaded_request(path) == OK:
+			_pending.append(path)
+	while not _pending.is_empty():
+		for i in range(_pending.size() - 1, -1, -1):
+			var path := _pending[i]
+			if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+				continue
+			resources.append(ResourceLoader.load_threaded_get(path))
+			_pending.remove_at(i)
+		_progress(0.10 * (1.0 - float(_pending.size()) / files.size()))
+		await get_tree().process_frame
+	for i in MODULES.size():
+		resources.append(load(MODULES[i]))
+		_progress(0.10 + 0.14 * (i + 1) / MODULES.size())
+		await get_tree().process_frame
+	return load(GAME) as PackedScene
+
+
+func _exit_tree() -> void:
+	# Une fermeture pendant le décodage doit aussi consommer les demandes en cours.
+	for path in _pending:
+		ResourceLoader.load_threaded_get(path)
+
+
+func _open_headless() -> void:
+	var game := (load(GAME) as PackedScene).instantiate()
+	game.storage_dir = storage_dir
+	get_window().add_child(game)
+	get_tree().current_scene = game
+	queue_free()
+
+
+func _input(_event: InputEvent) -> void:
+	# Ni un clic ni la confirmation d’une manette ne doivent démarrer une partie en coulisses.
+	get_viewport().set_input_as_handled()
+
+
+func _progress(value: float) -> void:
+	$Loading.progress = maxf($Loading.progress, value)
+
+
+func _failed() -> void:
+	push_error("Échec du chargement de la scène arcade")
+	$Loading.caption = "CHARGEMENT IMPOSSIBLE"
+	$Loading.reduced_motion = true
+	$Loading.queue_redraw()
