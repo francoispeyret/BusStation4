@@ -87,7 +87,9 @@ const SPELLS := ["snowflake", "alien", "balloon", AttackSpell.SAW, AttackSpell.E
 const SPELL_FINISH_SECONDS := 0.12
 const BALLOON_SECONDS := 4.0
 const BALLOON_TRANSITION_SECONDS := 0.52
-const BALLOON_HEIGHT := 4.0
+const BALLOON_HEIGHT := RADAR_HEIGHT + 1.10
+const BALLOON_BURST_AT := BALLOON_SECONDS - 0.60
+const BALLOON_TOUCHDOWN := BALLOON_SECONDS - 0.20
 const BASE_COMBO_HUNDREDTHS := 100
 const PICKUP_COMBO_GAIN := 5
 const SHOULDER_COMBO_METRES := 10.0
@@ -231,6 +233,8 @@ var active_bonus := ""
 var bonus_remaining := 0.0
 var spell_queue: Array[String] = []
 var active_spell := ""
+var balloon_elapsed: float:
+	get: return time - _spell_started if active_spell == "balloon" and _spell_finished_at < 0.0 else -1.0
 var attack_spell: AttackSpell
 var spell_completed := 0
 var spell_progress: float:
@@ -766,7 +770,7 @@ func release_spell() -> bool:
 			var gate := toll_z_at(course_z())
 			if (world_driver()._alien_transport != null or boss != null or _stop_sign_remaining > 0.0
 					or (gate != INF and course_z() <= gate + Toll.FORK_TO)
-					or (partner != null and partner.active_spell == "balloon" and partner.spell_progress < 1.0)):
+					or (partner != null and partner.balloon_elapsed >= 0.0)):
 				return false
 			_begin_alien_transport()
 			var next_pickup := Road.z_for_lap(road_lap() + 1) + _loot_cooldown(kind)
@@ -800,7 +804,7 @@ func _advance_spell() -> void:
 
 
 func _clear_spells() -> void:
-	if active_spell == "balloon" and _spell_finished_at < 0.0:
+	if balloon_elapsed >= 0.0:
 		_reset_jump()
 	spell_queue.clear()
 	attack_spell = null
@@ -2092,7 +2096,8 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 		if dz <= 0.0:
 			_mark_object_passed(object)
 			var half_width := ramp_half_width(int(object.get("lane_count", 1)))
-			if not ghost and jump_height == 0.0 and dz >= -2.6 and absf(dx) <= half_width:
+			# Au premier contact du rebond, le ballon dirige encore la trajectoire.
+			if not ghost and jump_height == 0.0 and balloon_elapsed < 0.0 and dz >= -2.6 and absf(dx) <= half_width:
 				_take_off()
 		return false
 	if type == "radar":
@@ -2413,10 +2418,16 @@ func _set_input(value: float) -> void:
 
 
 func _advance_jump(dt: float) -> void:
-	if active_spell == "balloon" and _spell_finished_at < 0.0:
-		var elapsed := time - _spell_started
-		jump_height = BALLOON_HEIGHT * smoothstep(0.0, BALLOON_TRANSITION_SECONDS, elapsed) \
-			* (1.0 - smoothstep(BALLOON_SECONDS - BALLOON_TRANSITION_SECONDS, BALLOON_SECONDS, elapsed))
+	var elapsed := balloon_elapsed
+	if elapsed >= 0.0:
+		if elapsed < BALLOON_BURST_AT:
+			jump_height = BALLOON_HEIGHT * smoothstep(0.0, BALLOON_TRANSITION_SECONDS, elapsed)
+		elif elapsed < BALLOON_TOUCHDOWN:
+			var fall := inverse_lerp(BALLOON_BURST_AT, BALLOON_TOUCHDOWN, elapsed)
+			jump_height = BALLOON_HEIGHT * (1.0 - fall * fall)
+		else:
+			var rebound := inverse_lerp(BALLOON_TOUCHDOWN, BALLOON_SECONDS, elapsed)
+			jump_height = 0.65 * 4.0 * rebound * (1.0 - rebound)
 		return
 	if jump_height == 0.0:
 		return

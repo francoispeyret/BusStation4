@@ -887,6 +887,63 @@ func _test_spell_bubbles() -> void:
 	stage.free()
 
 
+func _test_balloon_flight() -> void:
+	var race := CoopRun.new()
+	race.start(27)
+	var driver := race.players[0]
+	var partner := race.players[1]
+	driver.objects.clear()
+	driver.traffic.clear()
+	driver._next_road_item_z = INF
+	driver._traffic._next_spawn = INF
+	var road := RoadView.new()
+	root.add_child(road)
+	road.set_detail(0)
+	road.set_partner(partner, "licorne")
+	var stage := road._partner_stage
+	var fx := stage._balloon_fx
+	var neutral: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+	partner.spell_queue.append("balloon")
+	road.render_run(driver)
+	_check(not fx.visible, "Le ballon en réserve attend son activation.")
+	race.step(0.1, neutral, 2)
+	road.render_run(driver)
+	var growing := fx._balloons.visible_instance_count
+	for tick in 9:
+		race.step(0.1, neutral)
+	road.render_run(driver)
+	_check(fx.is_visible_in_tree() and not road._stage._balloon_fx.visible and growing > 0
+		and growing < fx._balloons.visible_instance_count
+		and fx._strings.visible_instance_count == fx._balloons.visible_instance_count,
+		"Les ballons apparaissent un à un et restent attachés au toit de J2 seul.")
+	_check(road._stage.camera.is_position_in_frustum(road._partner_label.global_position)
+		and road._partner_label.global_position.y > fx.global_position.y + 3.3,
+		"Le repère de J2 reste visible au-dessus des ballons.")
+	for tick in roundi((Run.BALLOON_BURST_AT - partner.balloon_elapsed) / 0.1):
+		race.step(0.1, neutral)
+	race.step(0.05, neutral)
+	road.render_run(driver)
+	_check(fx._balloons.visible_instance_count == 0 and fx._strings.visible_instance_count == 0
+		and fx._fragments.visible_instance_count > 0 and partner.jump_height < Run.BALLOON_HEIGHT,
+		"Les ballons éclatent au début de la chute.")
+	road.set_reduced_motion(true)
+	road.render_run(driver)
+	_check(fx._fragments.visible_instance_count == 0, "Les animations réduites masquent les confettis.")
+	road.set_reduced_motion(false)
+	race.step(0.2, neutral)
+	race.step(Run.BALLOON_TOUCHDOWN - partner.balloon_elapsed, neutral)
+	road.render_run(driver)
+	_check(not fx.visible and stage.coach.scale.y < 0.9 and is_zero_approx(partner.jump_height),
+		"La suspension se comprime au premier contact avec la route.")
+	race.step(0.1, neutral)
+	_check(partner.jump_height > 0.5, "Le bus rebondit une fois après la chute.")
+	race.step(0.11, neutral)
+	road.render_run(driver)
+	_check(partner.jump_height == 0.0 and stage.coach.scale == Vector3.ONE and not fx.visible,
+		"À la fin du pouvoir le bus a retrouvé son assiette et ses dimensions.")
+	road.free()
+
+
 func _test_coop_snowplow() -> void:
 	var race := CoopRun.new()
 	var road := RoadView.new()
@@ -1616,6 +1673,7 @@ func _test() -> void:
 	_test_toll_lights()
 	_test_rear_visibility()
 	_test_spell_bubbles()
+	_test_balloon_flight()
 	_test_coop_snowplow()
 	_test_shoulder_vibration()
 	_test_pickup_emission()

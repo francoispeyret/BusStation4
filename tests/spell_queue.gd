@@ -10,6 +10,9 @@ var _failed := false
 
 func _initialize() -> void:
 	_test_capacity_and_order()
+	_test_balloon_radars()
+	_test_balloon_rebound()
+	_test_coop_balloon()
 	_test_shared_pickup()
 	if not _failed:
 		print("File de pouvoirs vérifiée : ramassage, capacité, ordre, durée et propriété en coop.")
@@ -76,6 +79,67 @@ func _test_capacity_and_order() -> void:
 	run.start(23)
 	_check(run.spell_queue.is_empty() and run.active_spell.is_empty() and run.spell_completed == 0,
 		"Une nouvelle course réinitialise entièrement les pouvoirs.")
+
+
+func _test_balloon_radars() -> void:
+	var run := Run.new()
+	run.start(23)
+	_clear_road(run)
+	run.distance = 500.0
+	run.combo_hundredths = 280
+	var flashes := []
+	run.radar_speeding.connect(func(_lane: float, z: float): flashes.append(z))
+	run.spell_queue.append("balloon")
+	run.release_spell()
+	_drive(run, 0.75)
+	for limit in [40, 90]:
+		run._add_object(0.0, 0.2, "radar", {"lane_count": 3, "speed_limit": limit})
+		var radar: Dictionary = run.objects.back()
+		run.step(FRAME, 0.0, false)
+		_check(radar.passed and run.jump_height > Run.RADAR_HEIGHT and flashes.is_empty()
+			and run.score == floori(run.distance) and run.combo_hundredths == 280,
+			"Le ballon passe au-dessus du radar à %d km/h sans flash, amende ni récompense." % limit)
+		_drive(run, 1.0)
+	_drive(run, Run.BALLOON_SECONDS - run.time)
+	run._add_object(run.lane_x, 0.2, "radar", {"speed_limit": 40})
+	run.step(FRAME, 0.0, false)
+	_check(run.jump_height == 0.0 and flashes.size() == 1 and run.score == floori(run.distance) - 100,
+		"Le radar contrôle à nouveau le bus dès l’atterrissage.")
+
+
+func _test_balloon_rebound() -> void:
+	var run := Run.new()
+	run.start(23)
+	_clear_road(run)
+	run.spring_ready = true
+	run.spell_queue.append("balloon")
+	run.release_spell()
+	run.time = Run.BALLOON_TOUCHDOWN - FRAME
+	run._add_object(run.lane_x, 0.1, "ramp")
+	run.step(FRAME, 0.0, false)
+	_check(run.objects.front().passed and run.spring_ready and run.combo_hundredths == 100,
+		"Le premier contact du rebond ne consomme pas le ressort sur un tremplin.")
+
+
+func _test_coop_balloon() -> void:
+	var race := CoopRun.new()
+	race.start(23)
+	var driver := race.players[0]
+	var partner := race.players[1]
+	_clear_road(driver)
+	driver.distance = 500.0
+	partner.distance = 500.0
+	partner.spell_queue.append("balloon")
+	driver._add_object(0.0, 20.0, "radar", {"lane_count": 5, "speed_limit": 40})
+	var radar: Dictionary = driver.objects.back()
+	race.step(FRAME, NEUTRAL, 2)
+	for tick in 90:
+		race.step(FRAME, NEUTRAL)
+		if radar.passed:
+			break
+	_check(radar.passed and driver.jump_height == 0.0 and partner.jump_height > Run.RADAR_HEIGHT
+		and driver.score == floori(driver.distance) - 100 and partner.score == floori(partner.distance),
+		"Sur cinq voies, seul le pilote qui a activé le ballon échappe au radar.")
 
 
 func _test_shared_pickup() -> void:
