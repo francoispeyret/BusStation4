@@ -735,8 +735,8 @@ func _test_toll_lights() -> void:
 	var plaza := road._toll_plaza
 	var dots := plaza._difficulty_display.multimesh
 	var dots_before := dots.instance_count
-	_check(plaza.visible and plaza._displayed_difficulty == 15 and dots_before > 0,
-		"Le panneau orange affiche la difficulté de la partie à l’approche du péage.")
+	_check(plaza.visible and plaza._displayed_difficulty == 10 and dots_before > 0,
+		"Le panneau orange affiche 10 % à l’approche du premier péage.")
 	var board := plaza._difficulty_board
 	var board_z := run.road_z - board.global_position.z
 	var median_top := Run.Toll.MEDIAN_HEIGHT + Terrain.ground_bend(board.global_position, road._stage.camera)
@@ -772,7 +772,7 @@ func _test_toll_lights() -> void:
 		if run.toll.paid:
 			break
 	road.render_run(run)
-	_check(run.difficulty_percent == 25 and plaza._displayed_difficulty == 25 and dots.instance_count != dots_before,
+	_check(run.difficulty_percent == 20 and plaza._displayed_difficulty == 20 and dots.instance_count != dots_before,
 		"Le nombre affiché se met à jour au franchissement de la barrière.")
 	run._difficulty_percent = 1250
 	road.render_run(run)

@@ -105,24 +105,28 @@ func _test_difficulty_tolls() -> void:
 		var sampled := Run.new(true, false)
 		sampled.start(41)
 		_check(sampled.difficulty_percent == 5, "Une partie commence à 5 %")
+		var expected := 5
 		var events: Array[String] = []
 		sampled.event_happened.connect(func(kind: String, _points: int): events.append(kind))
 		for level in range(2, 145 if side > 0 else 17):
-			sampled.road_z = Run.Road.z_for_lap(level) - 0.12
+			if level % 4 == 1:
+				expected += 5
+			var marker_z := Run.Road.z_for_lap(level)
+			sampled.road_z = marker_z - 0.12
+			_check(sampled.difficulty_at(marker_z) == expected,
+				"Les tirages anticipent la difficulté du tour %d" % level)
 			sampled.world_heading = atan(Run.Road.road_slope(sampled.road_z))
 			sampled.objects.clear()
 			sampled.traffic.clear()
 			sampled._next_road_item_z = INF
 			sampled._traffic._next_spawn = INF
 			sampled.step(1.0 / 60.0, 0.0, false)
-			if level == 4:
-				_check(sampled.difficulty_percent == 10, "Le tour 4 ajoute cinq points")
+			_check(sampled.lap == level and sampled.difficulty_percent == expected,
+				"Après %d tours terminés, le tour %d commence à %d %%" % [level - 1, level, expected])
 			if level % Run.Toll.LAP_INTERVAL != 0:
 				continue
 			var gate := sampled.toll
-			var before_choice := 15 + (level / 8 - 1) * (20 if side > 0 else 0)
-			_check(gate != null and gate.marker == level and sampled.difficulty_percent == before_choice,
-				"Le péage du tour %d s’ouvre après la hausse automatique" % level)
+			_check(gate != null and gate.marker == level, "Le péage s’ouvre au tour %d" % level)
 			if gate == null:
 				return
 			_check(not sampled._add_object(0.0, gate.z - sampled.road_z, "cone"),
@@ -140,11 +144,12 @@ func _test_difficulty_tolls() -> void:
 			_check(gate.paid and gate.sides.get(0, 0) == side and gate.opening(side, sampled.time) >= 0.99
 				and gate.opening(-side, sampled.time) == 0.0,
 				"Seule la barrière choisie s’ouvre avant le passage au tour %d" % level)
-			_check(sampled.difficulty_percent == before_choice + side * 10
+			expected = maxi(5, expected + side * 10)
+			_check(sampled.difficulty_percent == expected
 				and events.count("toll_barrier") == level / 8 and events.count("toll_easy" if side < 0 else "toll_hard") == level / 8,
-				"Le passage applique une seule fois les dix points choisis")
+				"Le passage applique une seule fois le choix en respectant le minimum de 5 %")
 			_check(not sampled.objects.is_empty(), "La génération reprend derrière le péage dès le choix validé")
-		_check(sampled.difficulty_percent == (365 if side > 0 else 5),
+		_check(sampled.difficulty_percent == (360 if side > 0 else 5),
 			"La difficulté peut rester à 5 % ou dépasser 350 % au fil d’une longue partie")
 
 
