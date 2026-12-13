@@ -119,6 +119,11 @@ func _test_balloon_rebound() -> void:
 	run.step(FRAME, 0.0, false)
 	_check(run.objects.front().passed and run.spring_ready and run.combo_hundredths == 100,
 		"Le premier contact du rebond ne consomme pas le ressort sur un tremplin.")
+	run.request_dodge(1)
+	_check(not run.dodging, "Le drift attend la fin du rebond du ballon.")
+	_drive(run, Run.BALLOON_SECONDS - run.time + FRAME)
+	run.request_dodge(1)
+	_check(run.dodging, "Le drift est disponible dès l’atterrissage, pendant la disparition du pouvoir.")
 
 
 func _test_coop_balloon() -> void:

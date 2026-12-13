@@ -769,7 +769,7 @@ func release_controls() -> void:
 
 func request_dodge(direction: int) -> void:
 	if (direction == 0 or dodging or phase != "driving" or scenic or finished or health <= 0.0
-			or speed <= 0.0 or slip > 0.0 or jump_height > 0.0 or active_spell == "balloon"
+			or speed <= 0.0 or slip > 0.0 or jump_height > 0.0 or balloon_elapsed >= 0.0
 			or alien_transport_active() or _stop_sign_remaining > 0.0):
 		return
 	var side := signi(-direction if hypnosis_distance_remaining > 0.0 else direction)
