@@ -116,7 +116,11 @@ Pour ajouter un média attribué, placer sa notice dans `credits/` et l’ajoute
 
 ## Préparer et publier une release GitHub
 
-Dans **Actions → Builds et releases → Run workflow**, cocher `verify_only` pour tester une branche sans certificat. Le workflow installe Godot Standard 4.7.2 et ses modèles officiels, exécute les tests autonomes sur Ubuntu et démarre les trois exports sur leur système respectif. Seule l’archive Linux accompagnée d’une attestation de provenance est téléchargeable dans ce mode. Lors d’une mise à jour de Godot, remplacer ensemble la version de `.github/workflows/release.yml` et les quatre empreintes SHA-256 de `.github/scripts/install-godot.sh`. [Archives officielles de Godot](https://github.com/godotengine/godot-builds/releases)
+Dans **Actions → Builds et releases → Run workflow**, cocher `verify_only` pour tester une branche sans certificat. Seule l’archive Linux accompagnée d’une attestation de provenance est téléchargeable dans ce mode.
+
+Le job `prepare` vérifie la version et les plateformes pour les tags. Les builds Linux, Windows et macOS démarrent ensuite en parallèle. Chacun installe Godot Standard 4.7.2 et extrait les modèles nécessaires à sa plateforme. Les tests autonomes tournent sur Ubuntu pendant les autres builds. L’assemblage d’une release attend la réussite des trois plateformes.
+
+Lors d’une mise à jour de Godot, remplacer ensemble la version de `.github/workflows/release.yml` et les quatre empreintes SHA-256 de `.github/scripts/install-godot.sh`. Vérifier aussi les noms des fichiers à extraire dans l’archive des modèles. [Archives officielles de Godot](https://github.com/godotengine/godot-builds/releases)
 
 ### Configurer les identités de signature
 
