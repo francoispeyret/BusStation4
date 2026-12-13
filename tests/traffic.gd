@@ -6,6 +6,7 @@ const Traffic := preload("res://arcade/traffic.gd")
 const Car := preload("res://view/traffic_car.gd")
 const TrafficModels := preload("res://view/traffic_models.gd")
 const TrafficView := preload("res://view/traffic_view.gd")
+const Stage := preload("res://view/coach_stage.gd")
 const Hazards := preload("res://arcade/road_hazards.gd")
 const TuningCar := preload("res://view/jackie_car.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
@@ -111,6 +112,7 @@ func _test_model_sizes() -> void:
 		for variant in variant_count:
 			var model := traffic._make_vehicle({"type": kind, "variant": variant, "color_index": 0})
 			var bounds := model.transform * TrafficView._geometry_bounds(model)
+			_check(absf(bounds.position.y) < 0.001, "Les roues de %s touchent le sol" % kind)
 			if kind in ["tractor", "jackie_car"]:
 				_check(bounds.size.x >= Hazards.MINIMUM_WIDTH, "%s prend au moins 80 %% de la voie" % kind)
 			else:
@@ -122,6 +124,7 @@ func _test_model_sizes() -> void:
 		for variant in 3:
 			var model := traffic.make_breakdown({"type": kind, "variant": variant})
 			var bounds := model.transform * TrafficView._geometry_bounds(model)
+			_check(absf(bounds.position.y) < 0.001, "%s en panne repose sur ses roues" % kind)
 			if kind == "broken_bus":
 				_check(bounds.size.x >= Hazards.MINIMUM_WIDTH, "Le bus en panne prend au moins 80 % de la voie")
 			else:
@@ -131,6 +134,59 @@ func _test_model_sizes() -> void:
 				car.free()
 			model.free()
 	traffic.free()
+
+
+func _wheel_clearance(wheel: MeshInstance3D, camera: Camera3D) -> float:
+	# Mesurer les sommets rendus, même quand aucune facette du pneu n’est horizontale.
+	var lowest := INF
+	var pose := wheel.global_transform
+	for surface in wheel.mesh.get_surface_count():
+		for vertex: Vector3 in wheel.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			var point := pose * vertex
+			lowest = minf(lowest, point.y - Terrain.ground_bend(point, camera))
+	return lowest
+
+
+func _test_coach_grounding() -> void:
+	var stage := Stage.new()
+	root.add_child(stage)
+	var traffic := TrafficView.new()
+	var run := Run.new()
+	var fleet: Array = Stage.MODELS.get_meta("fleet")
+	for i in fleet.size():
+		var id: String = fleet[i].id
+		var bus := traffic._make_bus(i)
+		var bounds := bus.transform * TrafficView._geometry_bounds(bus)
+		_check(absf(bounds.position.y) < 0.001, "Appui du bus %s dans la circulation" % id)
+		bus.free()
+		stage.set_coach(id)
+		run.start(27)
+		run.objects.clear()
+		for distance: float in [0.0, 1.53, 8.19]:
+			run.road_z = distance
+			run.steer = 0.0 if distance == 0.0 else 0.96
+			run.world_heading = atan(Run.Road.road_slope(distance)) + 0.15 * run.steer
+			run.active_bonus = "shock_absorber" if distance > 8.0 else ""
+			stage.render_run(run, distance == 0.0)
+			for wheel in stage.wheels:
+				var gap := _wheel_clearance(wheel, stage.camera)
+				_check(absf(gap) < 0.001, "%s à %.2f m, écart sous une roue %.4f m" % [id, distance, gap])
+	run.jump_height = 2.0
+	stage.render_run(run)
+	for wheel in stage.wheels:
+		_check(_wheel_clearance(wheel, stage.camera) > 1.0, "Les roues décollent avec le bus pendant le saut")
+	run.start(27)
+	run.lane_x = 1.65
+	run._update_wheel_contact()
+	stage.render_run(run)
+	var grid := Stage.TerrainGrid.new(run, 0)
+	for wheel in stage.wheels:
+		var center := wheel.global_position
+		var level := grid.height(center.x, run.road_z - center.z)
+		_check(absf(_wheel_clearance(wheel, stage.camera) - level) < 0.001,
+			"Les roues suivent leur côté de la bordure malgré les vibrations")
+	traffic.free()
+	stage.free()
 
 
 func _test_garbage_truck() -> void:
@@ -789,6 +845,7 @@ func _test() -> void:
 	_test_generation()
 	_test_special_traffic()
 	_test_model_sizes()
+	_test_coach_grounding()
 	_test_garbage_truck()
 	_test_delivery_drops()
 	_test_lane_signals(1)

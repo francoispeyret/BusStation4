@@ -762,6 +762,31 @@ func _test_lap_combo() -> void:
 			"La borne rapporte 250 points de base et 0,1 au combo seulement avec tous les cœurs")
 
 
+func _test_grounded_props() -> void:
+	_reset()
+	var road := RoadView.new()
+	root.add_child(road)
+	var camera := road._stage.camera
+	camera.look_at_from_position(Vector3(0, 5, 0), Vector3(0.3, 5, -1))
+	for kind: String in ["cone", "barrier", "hypnosis", "stop_sign", "rockfall", "jackie_hotdog", "broken_bus", "broken_car"]:
+		_run._add_object(0.0, 8.0, kind)
+	_run._add_shoulder_hazard(1.0, 8.0, "barrier")
+	for distance: float in [8.0, 90.0]:
+		for object in _run.objects:
+			object.z = distance
+		road._update_props(_run)
+		for object in _run.objects:
+			var prop: MeshInstance3D = road._visible_props[object.id]
+			var bounds := RoadView.TrafficView._geometry_bounds(prop)
+			var foot := prop.to_global(Vector3.UP * bounds.position.y)
+			var level := RoadView.TerrainGrid.GROUND_Y if object.get("shoulder", false) else 0.0
+			var normal := Vector3.UP - RoadView.Biomes.ground_bend_gradient(foot, camera)
+			_check(absf(foot.y - level - RoadView.Biomes.ground_bend(foot, camera)) < 0.001
+				and prop.global_basis.y.angle_to(normal) < 0.001,
+				"%s suit la chaussée à %.0f m" % [object.type, distance])
+	road.free()
+
+
 func _test_shoulder_hazard() -> void:
 	_reset()
 	var shoulder := (_run.road_half_width + _run.drivable_half_width) * 0.5 / Run.LANE_WIDTH
@@ -1022,6 +1047,7 @@ func _test() -> void:
 	_test_stop_sign()
 	_test_combo()
 	_test_lap_combo()
+	_test_grounded_props()
 	_test_shoulder_hazard()
 	_test_shoulder_combo()
 	await _test_scene()

@@ -36,10 +36,11 @@ const fleet = BusModels.models.map(model => {
   kit.lamps(model.headlamp, true);
   kit.lamps(model.taillamp, false);
   models[model.id] = body;
-  const axles = wheels.map(({x, y, z, radius, front}, i) => {
+  const axles = wheels.map(({x, z, radius, front}, i) => {
     const key = model.id + '-wheel-' + i;
     models[key] = wheel(BusMesh, Math.sign(x), radius, accent);
-    return {key, x, y, z, radius, front};
+    // Dans le repère des miniatures, la chaussée passe à y = 0.
+    return {key, x, y: radius, z, radius, front};
   });
   return {...model, wheels: axles};
 });

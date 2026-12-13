@@ -187,13 +187,29 @@ func _paving_height(x: float, z: float, biome: String) -> float:
 			if village.square(side) and local >= Village.SQUARE_FROM and local <= Village.SQUARE_TO \
 					and lateral <= run.drivable_half_width + Village.SQUARE_DEPTH:
 				return Village.WALK_TOP
-	if lateral <= run.road_half_width:
+	return _road_strip_height(lateral, biome, run)
+
+static func _road_strip_height(lateral: float, biome: String, course) -> float:
+	if lateral <= course.road_half_width or biome == "city":
 		return 0.0
 	if biome in Terrain.SOFT_SHOULDERS:
 		return -INF
-	if lateral <= run.road_half_width + float(Terrain.SHOULDER.get(biome, 0.68)):
+	if lateral <= course.road_half_width + float(Terrain.SHOULDER.get(biome, 0.68)):
 		return VERGE_Y
-	return SHOULDER_Y if lateral <= run.drivable_half_width else -INF
+	return SHOULDER_Y if lateral <= course.drivable_half_width else -INF
+
+## Niveau de roulement avant la courbure de caméra, accotement compris.
+static func road_height(offset: float, z: float, course) -> float:
+	var lateral := absf(offset)
+	if lateral <= course.road_half_width:
+		return 0.0
+	if lateral > course.drivable_half_width:
+		return Terrain.height_at(offset, z, course)
+	var split := Toll.fork(z - course.toll_z_at(z))
+	if split > 0.0:
+		return 0.0 if lateral <= course.road_half_width + split * Toll.WIDENING else -0.02
+	var strip := _road_strip_height(lateral, Terrain.biome_at(z, course), course)
+	return strip if strip != -INF else GROUND_Y + Terrain.height_at(offset, z, course)
 
 static func _on_face(point: Vector2, a: Vector3, b: Vector3, c: Vector3) -> float:
 	var ab := Vector2(b.x - a.x, b.z - a.z)
