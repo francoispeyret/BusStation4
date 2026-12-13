@@ -489,6 +489,9 @@ static func _hypnosis(body: SurfaceTool, signs: SurfaceTool) -> void:
 	const CENTER := Vector3(0, 1.32, 0)
 	const FACE_RADIUS := 0.99
 	const FACE_RINGS := 8
+	# Soutenir le cadran sans déplacer son sommet, qui fixe la hauteur de franchissement.
+	_box(body, Vector3(0, 0.065, -0.04), Vector3(0.94, 0.13, 0.56), "#2b2d3b")
+	_box(body, Vector3(0, 0.205, -0.04), Vector3(0.50, 0.19, 0.28), "#697086")
 	# Profil du carter depuis le dos, suivi par le rebord autour du cadran.
 	var housing := PackedVector2Array([
 		Vector2(0, -0.39), Vector2(0.62, -0.39), Vector2(0.87, -0.32),

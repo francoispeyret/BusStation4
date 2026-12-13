@@ -207,6 +207,16 @@ static func ground_bend(point: Vector3, camera: Camera3D) -> float:
 static func ground_bend_gradient(point: Vector3, camera: Camera3D) -> Vector3:
 	return -2.0 * GROUND_CURVATURE * _bend_offset(point, camera)
 
+## Les modèles rigides suivent le plan tangent au sol à leur point d’appui.
+static func bend_rigid(node: Node3D, camera: Camera3D) -> void:
+	var point := node.global_position
+	var gradient := ground_bend_gradient(point, camera)
+	if gradient.is_zero_approx():
+		return
+	var normal := (Vector3.UP - gradient).normalized()
+	node.global_basis = Basis(Quaternion(Vector3.UP, normal)) * node.global_basis
+	node.global_position.y += ground_bend(point, camera)
+
 static func ground_horizon(camera: Camera3D) -> Vector2:
 	# La chaussée est à y = 0 avant la courbure. Son horizon est vu à la tangente.
 	var eye_height := maxf(camera.global_position.y, 0.0)

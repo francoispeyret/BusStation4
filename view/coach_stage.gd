@@ -8,6 +8,7 @@ const EngineSmoke := preload("res://view/engine_smoke.gd")
 const HypnosisFX := preload("res://view/hypnosis_fx.gd")
 const Precipitation := preload("res://view/precipitation.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
+const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 const AlienRide := preload("res://arcade/alien_ride.gd")
@@ -30,6 +31,7 @@ var coach_id := ""
 var model: Dictionary
 var night := 0.0
 var wheels: Array[Node3D] = []
+var _treads: Array[PackedVector3Array] = []
 var trailer_body: MeshInstance3D
 var _hinge: Node3D
 var _trailer_heading := 0.0
@@ -121,6 +123,7 @@ func _mount(id: String) -> void:
 		coach.remove_child(child)
 		child.queue_free()
 	wheels.clear()
+	_treads.clear()
 	_coach_parts.clear()
 	_shadow_casters.clear()
 	trailer_body = null
@@ -157,6 +160,7 @@ func _mount(id: String) -> void:
 		var wheel := _part(axle.key, parent)
 		wheel.position = Vector3(axle.x, axle.y, -axle.z)
 		wheels.append(wheel)
+		_treads.append(_tread_points(wheel.mesh, axle.radius))
 	for side: int in [-1, 1]:
 		var point := Vector3(side * model.headlamp[0], model.headlamp[1], -model.headlamp[2] - 0.09)
 		# Feu gauche plus court, feu droit ouvert vers le bas-côté.
@@ -173,6 +177,15 @@ func _mount(id: String) -> void:
 	_rear_light.hide()
 	(trailer_body if trailer_body else coach).add_child(_rear_light)
 	_rear_light.position = Vector3(0, model.taillamp[1], -model.taillamp[2] + 0.27)
+
+## Seuls les deux bords de la bande de roulement peuvent toucher le sol.
+static func _tread_points(mesh: Mesh, radius: float) -> PackedVector3Array:
+	var tread := PackedVector3Array()
+	for surface in mesh.get_surface_count():
+		for v: Vector3 in mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			if is_equal_approx(v.y * v.y + v.z * v.z, radius * radius) and not tread.has(v):
+				tread.append(v)
+	return tread
 
 func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
@@ -211,7 +224,7 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	_shadow_casters.append(shadow)
 	return part
 
-func render_run(run, showroom := false, shared_night := 0.0) -> void:
+func render_run(run, showroom := false, shared_night := 0.0, shared_camera: Camera3D = null) -> void:
 	_showroom = showroom
 	if not showroom and not _unlocking_coach.is_empty():
 		cancel_coach_unlock()
@@ -277,7 +290,7 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 		lamp.light_energy = 0.0 if masked else 5.6 * night * opacity * color_reveal
 	_rear_light.light_energy = (1.9 if braking else 0.48) * night * opacity * color_reveal
 	_rear_light.visible = not masked and _rear_light.light_energy > 0.01
-	_pose(run, bonus, not showroom and run.spring_ready)
+	var on_road := _pose(run, bonus, not showroom and run.spring_ready)
 	if showroom or not coach.visible or run.finished or run.health <= 0.0:
 		_spell_stack.hide()
 	else:
@@ -290,8 +303,11 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 		if _garage_padlock.visible:
 			_garage_padlock.set_unlock_pose(_unlock_progress if unlocking else 0.0, reduced_motion)
 		_frame()
-		if not showroom:
-			coach.position.y += Terrain.ground_bend(coach.global_position, camera)
+	var road_camera := shared_camera if partner_view else camera
+	if road_camera and not showroom:
+		Terrain.bend_rigid(coach, road_camera)
+	if on_road:
+		_ground_wheels(run, road_camera)
 	if masked or (not showroom and run.alien_transport_active()):
 		_exhaust.hide()
 	elif model.has("exhausts") or _exhaust.visible:
@@ -306,14 +322,14 @@ func render_run(run, showroom := false, shared_night := 0.0) -> void:
 		if snowfall != null:
 			snowfall.sample(camera, run.time, daylight.snowstorm, reduced_motion)
 
-func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
+func _pose(run: Run, bonus: String, spring_ready: bool) -> bool:
 	var d: float = run.road_z
 	var angle := atan(Road.road_slope(d))
 	var x: float = Road.road_x(d) + run.lane_x * Road.LANE_WIDTH
 	var bounce := minf(1, run.speed / 70.0)
-	var up: float = 0.035 + sin(d * 1.05) * bounce * 0.018
+	var up := sin(d * 1.05) * bounce * 0.018
 	if not run.flat:
-		up += cos(d * 0.73) * 0.008
+		up += cos(d * 0.73) * bounce * 0.008
 	var roll: float = run.steer * 0.072
 	if run.flat:
 		roll += 0.044 + sin(d * 1.6) * 0.013
@@ -333,6 +349,7 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
 	var pitch := 0.032 * sin(run.stop_progress * PI * 1.28) * (1 - float(run.stop_progress))
 	var damped := bonus == "shock_absorber" and not spring_ready and run.jump_scale != Run.SPRING_JUMP_SCALE
 	var height_scale := 0.66 if damped else 1.0
+	var on_road := run.jump_height == 0.0 and run.phase != "crashing"
 	if run.jump_height > 0:
 		up += run.jump_height
 		var jump_pitch := atan(0.9 / 5.2) * (1.0 - run.jump_progress) + 0.21 * sin(TAU * run.jump_progress)
@@ -354,12 +371,14 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
 			var rear := maxf(0, along - 1.55 + 2.6) * slope
 			up += (front + rear) * 0.5
 			pitch -= atan((front - rear) / 3.1)
+			on_road = on_road and front == 0.0
 			break
 	if spring_ready and not reduced_motion and run.phase == "driving" and run.jump_height == 0.0:
 		var cycle := fposmod(run.time * 1.8, 1.0)
 		var hop := sin(PI * cycle)
 		up += 0.24 * hop * hop * bounce
 		height_scale += 0.07 * sin(TAU * cycle) * bounce
+		on_road = on_road and hop * bounce == 0.0
 	coach.position = Vector3(x, up, 0)
 	coach.scale = Vector3.ONE
 	coach.rotation = Vector3(-pitch, -(angle + run.heading + run.spin_angle), roll)
@@ -372,7 +391,27 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> void:
 	for i in wheels.size():
 		var axle: Dictionary = model.wheels[i]
 		var steer: float = run.steer * 0.28 / (1 + absf(run.speed) / 72) if axle.front else 0.0
+		wheels[i].position.y = axle.y
 		wheels[i].rotation = Vector3(-fmod(d / float(axle.radius), TAU), -steer, 0)
+	return on_road
+
+func _ground_wheels(run: Run, road_camera: Camera3D) -> void:
+	# La suspension laisse la caisse osciller sans soulever les pneus, remorque comprise.
+	for i in wheels.size():
+		var wheel := wheels[i]
+		var center := wheel.global_position
+		var z := run.road_z + global_position.z - center.z
+		var ground := TerrainGrid.road_height(center.x - Road.road_x(z), z, run)
+		var normal := Vector3.UP
+		if road_camera:
+			ground += Terrain.ground_bend(center, road_camera)
+			normal -= Terrain.ground_bend_gradient(center, road_camera)
+		# La distance à la facette basse varie avec la rotation et le roulis.
+		var local_up := wheel.global_basis.transposed() * normal
+		var reach := 0.0
+		for point in _treads[i]:
+			reach = maxf(reach, -point.dot(local_up))
+		wheel.position.y += (ground + reach - center.y) / coach.global_basis.y.dot(normal)
 
 func _pose_trailer(run: Run) -> void:
 	var travel := run.road_z - _last_trailer_z

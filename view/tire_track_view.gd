@@ -2,6 +2,7 @@ extends MeshInstance3D
 
 const Road := preload("res://arcade/road.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
+const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const HALF_WIDTH := 0.125
 
 var _strips := ImmediateMesh.new()
@@ -45,7 +46,7 @@ func render_run(run, camera: Camera3D) -> void:
 static func _ground_point(run, camera: Camera3D, point: Vector2) -> Vector3:
 	var z: float = point.y
 	var offset := point.x - Road.road_x(z)
-	var ground := Biomes.height_at(offset, z, run) if absf(offset) > run.drivable_half_width else 0.0
+	var ground := TerrainGrid.road_height(offset, z, run)
 	var vertex := Vector3(point.x, ground + 0.024, run.road_z - z)
 	vertex.y += Biomes.ground_bend(vertex, camera)
 	return vertex

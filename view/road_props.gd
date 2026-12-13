@@ -111,8 +111,6 @@ func update_radar(prop: MeshInstance3D, speed_ok: bool) -> void:
 		prop.set_surface_override_material(surface, paint)
 
 func animate_pickup(prop: Node3D, kind: String, time: float, absolute_z: float) -> void:
-	if kind == "jackie_hotdog":
-		prop.position.y = -BossModels.hotdog_mesh().get_aabb().position.y + 0.02
 	if kind == AttackSpell.EAGLE:
 		prop.position.y = 1.05 + 0.19 * sin(time * 4.2 + absolute_z * 0.06)
 		prop.rotation.z = 0.18 * sin(time * 3.5 + absolute_z * 0.04)

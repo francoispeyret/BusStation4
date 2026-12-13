@@ -6,6 +6,7 @@ const Road = preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 const Section = preload("res://view/biomes/road_section.gd")
 const Biomes = preload("res://view/biomes/terrain.gd")
+const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const Stage = preload("res://view/coach_stage.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const TrafficView = preload("res://view/traffic_view.gd")
@@ -173,11 +174,9 @@ func _render_partner(run: Run) -> void:
 	if not available:
 		_partner_label.hide()
 		return
-	var x: float = Road.road_x(_partner.road_z) + _partner.lane_x * Road.LANE_WIDTH
-	var bend := Biomes.ground_bend(Vector3(x, 0.0, -ahead), _stage.camera)
-	_partner_stage.position = Vector3(0.0, bend, -ahead)
+	_partner_stage.position.z = -ahead
 	var separation := maxf(absf(ahead) / 5.2, absf(_partner.lane_x - run.lane_x) * Road.LANE_WIDTH / 2.45)
-	_partner_stage.render_run(_partner, false, _stage.night)
+	_partner_stage.render_run(_partner, false, _stage.night, _stage.camera)
 	_partner_effects.position.z = -ahead
 	_partner_effects.render_run(_partner, _partner_stage.coach, _partner_stage.model,
 		Biomes.shoulder_color_at.bind(_partner), _partner.alien_transport_active(),
@@ -407,13 +406,19 @@ func _update_props(run) -> void:
 		if object.type == "radar":
 			_props.update_radar(prop, run.radar_speed_ok(object))
 		var z: float = run.road_z + object.z
-		prop.position = Vector3(run.road_x(z) + object.lane * run.LANE_WIDTH, 0, -object.z)
+		var offset: float = object.lane * run.LANE_WIDTH
+		prop.position = Vector3(run.road_x(z) + offset, 0, -object.z)
 		prop.rotation = Vector3(float(object.get("pitch", 0.0)),
 			-atan(run.road_slope(z)) - float(object.get("yaw", 0.0)), float(object.get("roll", 0.0)))
 		_props.animate_pickup(prop, object.type, run.time, z)
+		if object.get("shoulder", false):
+			prop.position.y += TerrainGrid.road_height(offset, z, run)
 		# Les nouveaux modèles peints épousent la route dans leur shader.
 		if breakdown or not Run.RoadHazards.DEFINITIONS.has(object.type):
-			prop.position.y += Biomes.ground_bend(prop.position, _stage.camera)
+			Biomes.bend_rigid(prop, _stage.camera)
+		if object.type in ["cone", "barrier", "jackie_hotdog"]:
+			# Le pivot de ces modèles ne coïncide pas avec leur base.
+			prop.translate_object_local(Vector3.DOWN * prop.get_aabb().position.y)
 		prop.position.y += float(object.get("height", 0.0))
 		if breakdown:
 			prop.get_node("BreakdownSmoke").render_puffs(run.time, id, _effects.reduced_motion)
