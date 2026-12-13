@@ -3,6 +3,8 @@ extends Node3D
 
 const RIDER_SCENE := preload("res://assets/surfer-rig.glb")
 const RIDE_ANIMATION := &"surfeur"
+const STANDING_SECONDS := 4.0
+const STANDING_CLIP_SECONDS := 0.20
 const BOARD_BONE := &"Planche"
 const RIDER_SCALE := 1.68
 # Le point bas du clip descend de 4 cm sous l’origine à cette échelle.
@@ -62,7 +64,7 @@ func _ready() -> void:
 
 func pose(time: float, throw: float, farewell: float, reduced_motion: bool) -> void:
 	# La phase suit le temps de course, y compris en pause, en replay et en coop.
-	var elapsed := 0.0 if reduced_motion else pingpong(time, _animation_length)
+	var elapsed := 0.0 if reduced_motion else _ride_time(time)
 	_animation.seek(elapsed, true, true)
 
 	var raise_flag := smoothstep(0.01, 0.22, farewell)
@@ -75,6 +77,16 @@ func pose(time: float, throw: float, farewell: float, reduced_motion: bool) -> v
 	if _flag.visible:
 		_flag.position = _mount.to_local(hand_world_position())
 		_flag.rotation.z = -0.24 + wave * 2.2
+
+
+func _ride_time(time: float) -> float:
+	# Les six dernières images du clip montrent Brice debout. On conserve
+	# leur balancement pendant quatre secondes, aller et retour compris.
+	var standing := _animation_length - STANDING_CLIP_SECONDS
+	var phase := pingpong(time, standing + STANDING_SECONDS * 0.5)
+	if phase <= standing:
+		return phase
+	return standing + STANDING_CLIP_SECONDS * sin(PI * (phase - standing) / STANDING_SECONDS)
 
 
 func hand_world_position() -> Vector3:

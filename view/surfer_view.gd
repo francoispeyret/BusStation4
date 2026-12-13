@@ -109,7 +109,10 @@ func _render_landing(run, impact: Dictionary, camera: Camera3D, reduced_motion: 
 	if not _landing.visible:
 		return
 	var t := age / 0.34
-	var at := road_pose(run.road_z, impact.lane, impact.absolute_z - run.road_z, 0.045, camera)
+	var in_water: bool = impact.get("water", false)
+	var z: float = impact.absolute_z - run.road_z
+	var at := _surface(run, impact.lane, z, camera) if in_water \
+		else road_pose(run.road_z, impact.lane, z, 0.045, camera)
 	for i in LANDING_SPRAY:
 		var angle := TAU * float(i) / LANDING_SPRAY
 		var spread := lerpf(0.58, 2.10 + 0.49 * sin(i * 12.2), t) if not reduced_motion else 1.12
@@ -118,6 +121,8 @@ func _render_landing(run, impact: Dictionary, camera: Camera3D, reduced_motion: 
 		var fleck := Vector3(0.34, 0.13, 0.20) * (1.0 - 0.54 * t)
 		_landing.multimesh.set_instance_transform(i, at * Transform3D(Basis.from_scale(fleck), offset))
 		var color := Color("#ffb958") if i % 3 == 0 else Color("#fff0c4")
+		if in_water:
+			color = FADE
 		_landing.multimesh.set_instance_color(i, Color(color, 1.0 - smoothstep(0.27, 1.0, t)))
 
 

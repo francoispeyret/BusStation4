@@ -424,8 +424,9 @@ func _frame() -> void:
 		return
 	var aspect := get_viewport().get_visible_rect().size.aspect()
 	var wide_road := companion != null
+	var surfing := run.boss != null and run.boss.id == "surfer"
 	var framing_z := run.course_z() if wide_road and not _showroom else run.road_z
-	if wide_road and not _showroom and run.health > 0.0 and companion.health > 0.0 \
+	if wide_road and not _showroom and not surfing and run.health > 0.0 and companion.health > 0.0 \
 			and not run.finished and not companion.finished \
 			and not run.alien_transport_active() and not companion.alien_transport_active():
 		var taxi_finale := run.phase == "boss_outro" and run.boss.id == "nyc_taxi" \
@@ -451,20 +452,18 @@ func _frame() -> void:
 	if run.scenic:
 		_frame_scenic(run, forward, center, aspect)
 		return
+	var placement_aspect := 1.24 if wide_road else 1.02
 	var field := 1.0 / 1.55
-	if run.boss != null and run.boss.id == "surfer":
-		# En format étroit, le cadre contient aussi le surfeur au-delà du rivage.
-		var reveal := smoothstep(0.12, 0.80, run.boss.entrance_progress)
-		var narrow := 1.0 - smoothstep(0.55, 0.84, aspect)
-		field *= 1.0 + 0.24 * narrow * reveal
-		if wide_road:
-			# Lorsque les deux bus avancent, le recul de la caméra diminue d'autant.
-			var portrait := 1.0 - smoothstep(0.94, 1.20, aspect)
-			var shared_depth := minf(run.depth_offset, companion.depth_offset)
-			field *= 1.0 + 0.18 * portrait * reveal * smoothstep(0.0, Run.MAX_DEPTH_OFFSET, shared_depth)
+	var shore_framing := 0.0
+	if surfing:
+		# Cadrer tout le trajet au large sans suivre chaque aller-retour de Brice.
+		shore_framing = smoothstep(0.0, 0.55, run.boss.entrance_progress) \
+			* (1.0 - smoothstep(0.82, 1.0, run.boss.exit_progress))
+		var shore_aspect := 2.12 if wide_road else 1.86
+		field *= lerpf(1.0, maxf(1.0, shore_aspect / maxf(aspect, placement_aspect)), shore_framing)
 	camera.fov = rad_to_deg(2 * atan(field))
 	# Garder toute la zone de placement dans le cadre, même en portrait.
-	var scale_factor := maxf(1.0, (1.24 if wide_road else 1.02) / aspect)
+	var scale_factor := maxf(1.0, placement_aspect / aspect)
 	if wide_road:
 		scale_factor *= 1.10
 	var air := maxf(0, run.jump_height - 0.45)
@@ -489,6 +488,7 @@ func _frame() -> void:
 	if wide_road and not companion.finished:
 		aim_lane = 0.5 * (aim_lane + companion.lane_x)
 		dock_offset = 0.22 * aim_lane * Road.LANE_WIDTH
+	dock_offset = lerpf(dock_offset, 1.85 if wide_road else 2.65, shore_framing)
 	if aspect < 1.15 and run.phase in ["pulling_in", "boarding", "pulling_out"]:
 		# En portrait, garder le quai et la porte dans le cadre pendant la manœuvre.
 		var dock := 1.0 - smoothstep(5.0, 38.0, absf(run.road_z - Road.stop_z(run.road_lap())))

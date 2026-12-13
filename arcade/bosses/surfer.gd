@@ -8,8 +8,11 @@ const BALL := "surfer_ball"
 const BALL_RADIUS := 0.76
 const ENTRANCE_SECONDS := 3.8
 const OUTRO_SECONDS := 4.8
-const FOLLOW_DISTANCE := 44.0
+const NEAR_DISTANCE := 9.0
+const FAR_DISTANCE := 44.0
+const CROSSING_SECONDS := 7.0
 const OFFSHORE_METRES := 2.4
+const BOARD_HALF_LENGTH := 3.8
 const THROW_INTERVAL := 4.0
 const THROW_SECONDS := 1.25
 const THROW_ROAD_REACH := 105.0
@@ -29,6 +32,7 @@ var _next_ramp_z := 0.0
 var _hazards_since_shoulder := 0
 var _throw_in := 0.0
 var _throw_count := 0
+var _surf_time := 0.0
 var _next_projectile_id := 0
 var _outro_start_z := 0.0
 
@@ -39,7 +43,7 @@ func _init() -> void:
 	speaker = title
 	dialogue = "Je m'appelle Brice, je viens d'Osgord ! Cherche pas t'as tort !\n\nNe le prend pas mal, mais je trouve que depuis tout à l'heure, tu fais complètement ton crâneur , ca me saoule ! Je te lance un défi de ballon prisonnier !"
 	biome = BIOME
-	instruction = "Esquive les lancers et ramasse les ballons"
+	instruction = "Ramasse le ballon · Gauche = loin, droite = près"
 	max_health = 10
 	entrance_progress = 0.0
 	entrance_seconds = ENTRANCE_SECONDS
@@ -60,19 +64,24 @@ func begin(run) -> void:
 
 func advance_entrance(run, previous: float, elapsed: float) -> void:
 	super.advance_entrance(run, previous, elapsed)
-	var lead := lerpf(3.0, FOLLOW_DISTANCE, smoothstep(0.0, 0.88, entrance_progress))
+	var lead := lerpf(3.0, FAR_DISTANCE, smoothstep(0.0, 0.88, entrance_progress))
 	_follow(run, lead + run.course_z() - run.road_z)
 	fill_road(run)
 
 
 func begin_combat(_run) -> void:
+	_surf_time = 0.0
 	_throw_in = 1.8
 
 
 func _follow(run, relative_z: float, extra_offshore := 0.0) -> void:
 	z = relative_z
-	var coast: float = Terrain.tide(run.road_z + z) + run.road_half_width - Road.ROAD_HALF_WIDTH
-	lane = (coast + OFFSHORE_METRES + extra_offshore) / Road.LANE_WIDTH
+	lane = _surf_lane(run, run.road_z + z) + extra_offshore / Road.LANE_WIDTH
+
+
+static func _surf_lane(run, absolute_z: float) -> float:
+	var coast: float = Terrain.tide(absolute_z) + run.road_half_width - Road.ROAD_HALF_WIDTH
+	return (coast + OFFSHORE_METRES) / Road.LANE_WIDTH
 
 
 func _hand_height(run) -> float:
@@ -85,8 +94,11 @@ func attack_spell_targets(run, _kind: String) -> Array[Dictionary]:
 
 func advance(run, dt: float) -> void:
 	super.advance(run, dt)
-	# Le repère commun reste stable quand un autre bus prend le relais en coop.
-	_follow(run, FOLLOW_DISTANCE + run.course_z() - run.road_z)
+	# Demi-tours progressifs dans le repère commun aux deux bus.
+	_surf_time += dt
+	var crossing := 0.5 - 0.5 * cos(PI * _surf_time / CROSSING_SECONDS)
+	var lead := lerpf(FAR_DISTANCE, NEAR_DISTANCE, crossing)
+	_follow(run, run.course_z() + lead - run.road_z)
 	_throw_in -= dt
 	if _throw_in <= 0.0:
 		_throw_in += THROW_INTERVAL
@@ -96,18 +108,21 @@ func advance(run, dt: float) -> void:
 		var returning: bool = shot.returning
 		var duration := RETURN_SECONDS if returning else THROW_SECONDS
 		var progress := minf(1.0, float(shot.progress) + dt / duration)
-		var target_height := _hand_height(run) if returning else BALL_RADIUS
 		var arc := 4.2 if returning else 5.2
 		shot.progress = progress
-		shot.target_z = z if returning else shot.target_absolute_z - run.road_z
-		shot.lane = lerpf(shot.from_lane, lane if returning else shot.target_lane, progress)
+		shot.target_z = shot.target_absolute_z - run.road_z
+		shot.lane = lerpf(shot.from_lane, shot.target_lane, progress)
 		shot.z = lerpf(shot.from_absolute_z - run.road_z, shot.target_z, progress)
-		shot.height = lerpf(shot.from_height, target_height, progress) + arc * sin(PI * progress)
+		shot.height = lerpf(shot.from_height, shot.target_height, progress) + arc * sin(PI * progress)
 		if returning and progress == 1.0:
 			projectiles.remove_at(index)
-			_take_hit(run, 0.0)
-			if not active:
-				return
+			if absf(shot.z - z) <= BOARD_HALF_LENGTH + BALL_RADIUS:
+				_take_hit(run, 0.0)
+				if not active:
+					return
+			else:
+				last_landing = {"lane": shot.target_lane, "absolute_z": shot.target_absolute_z,
+					"time": run.time, "water": true}
 
 
 func _throw(run) -> void:
@@ -122,20 +137,21 @@ func _throw(run) -> void:
 		aim_distance = 0.0
 		origin = target.road_z
 	var landing_z := Road.z_at_distance(Road.metres_at_z(origin) + run.speed * THROW_SECONDS / 3.6 + aim_distance)
-	var shot := _add_ball(lane - 0.3 / Road.LANE_WIDTH, run.road_z + z - 1.5,
-		_hand_height(run), run.road_z, false)
-	shot.target_lane = aim_lane
-	shot.target_absolute_z = landing_z
-	shot.target_z = landing_z - run.road_z
+	_add_ball(run, lane - 0.3 / Road.LANE_WIDTH, run.road_z + z - 1.5, _hand_height(run),
+		aim_lane, landing_z, false)
 
 
-func _add_ball(start_lane: float, absolute_z: float, height: float, road_z: float, returning: bool) -> Dictionary:
+func _add_ball(run, start_lane: float, absolute_z: float, height: float,
+		aim_lane: float, landing_z: float, returning: bool) -> void:
 	_next_projectile_id += 1
-	var shot := {"id": _next_projectile_id, "kind": BALL, "lane": start_lane, "z": absolute_z - road_z,
+	var road_z: float = run.world_driver().road_z
+	var target_height := BALL_RADIUS
+	if returning:
+		target_height += Terrain.water_level(BIOME, landing_z, run) + TerrainGrid.GROUND_Y
+	projectiles.append({"id": _next_projectile_id, "kind": BALL, "lane": start_lane, "z": absolute_z - road_z,
 		"height": height, "progress": 0.0, "from_lane": start_lane, "from_absolute_z": absolute_z,
-		"from_height": height, "returning": returning}
-	projectiles.append(shot)
-	return shot
+		"from_height": height, "target_lane": aim_lane, "target_absolute_z": landing_z,
+		"target_z": landing_z - road_z, "target_height": target_height, "returning": returning})
 
 
 func fill_road(run) -> void:
@@ -285,7 +301,14 @@ func _object_footprint(run, object: Dictionary) -> Vector2:
 func collect(kind: String, run) -> void:
 	if not active or kind != BALL:
 		return
-	_add_ball(run.lane_x, run.road_z + 2.5, 1.7 + run.jump_height, run.world_driver().road_z, true)
+	# Les centres des deux accotements visent les deux extrémités du parcours.
+	# On anticipe l'avancée de la route, puis le point de chute reste fixe.
+	var edge: float = run.drivable_half_width - 0.5 * Road.LANE_WIDTH
+	var aim := clampf(inverse_lerp(-edge, edge, run.lane_x * Road.LANE_WIDTH), 0.0, 1.0)
+	var course_at_impact := Road.z_at_distance(Road.metres_at_z(run.course_z()) + run.speed * RETURN_SECONDS / 3.6)
+	var landing_z := course_at_impact + lerpf(FAR_DISTANCE, NEAR_DISTANCE, aim)
+	_add_ball(run, run.lane_x, run.road_z + 2.5, 1.7 + run.jump_height,
+		_surf_lane(run, landing_z), landing_z, true)
 	run._event("surfer_ball_pickup")
 
 
