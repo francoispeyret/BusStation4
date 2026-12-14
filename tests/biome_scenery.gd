@@ -8,6 +8,7 @@ const City := preload("res://view/biomes/city_layout.gd")
 const Village := preload("res://view/biomes/village_layout.gd")
 const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
+const HermitShore := preload("res://view/giants/hermit_shore.gd")
 const Placement := preload("res://view/biomes/scenery_placement.gd")
 const Actor := preload("res://view/biomes/inhabitants.gd")
 const Wildlife := preload("res://view/biomes/wildlife_models.gd")
@@ -84,6 +85,10 @@ func _initialize() -> void:
 		_check_oasis(run)
 		run.start_level_test(44, 27)
 		_check_oasis(run)
+		run.start_giant_debug("hermit_crab", 27)
+		_check_hermit_shore(run)
+		run.start_level_test(54, 27)
+		_check_hermit_shore(run)
 	_check(Section.Population._mesh_cache.size() == prepared,
 		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:
@@ -104,6 +109,15 @@ func _check_oasis(run: Run) -> void:
 		_audit_section(run, index, seen, true)
 	for model: String in ["Fennec", "oasis_palm", "oasis_reeds", "road_reflector"]:
 		_check(seen.has(model), "Décor absent de l’oasis du Fennec : " + model)
+
+
+func _check_hermit_shore(run: Run) -> void:
+	var chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
+	var seen := {}
+	for index in range(chunk - 1, chunk + 2):
+		_audit_section(run, index, seen, true)
+	_check(seen.get("Bernard-l’ermite") == chunk and seen.get("shore") == 3,
+		"Le rivage encadre le tronçon du Bernard-l’ermite sur %d voies" % run.lanes.size())
 
 
 func _check_lake(run: Run) -> void:
@@ -181,6 +195,15 @@ func _check_sliced(run: Run, index: int, reference: Section) -> void:
 			var copy := a.get_node_or_null(NodePath(group.name)) as MultiMeshInstance3D
 			_check(copy != null and copy.multimesh.mesh == group.multimesh.mesh
 				and copy.multimesh.buffer == group.multimesh.buffer, "Placements identiques pour " + group.name)
+	if b._grid.giant_site is HermitShore:
+		var cliff := b.get_node_or_null("ReliefPeint") as MeshInstance3D
+		var staged_cliff := a.get_node_or_null("ReliefPeint") as MeshInstance3D
+		_check(cliff != null and staged_cliff != null and cliff.mesh.get_faces() == staged_cliff.mesh.get_faces(),
+			"Les falaises et les îlots de la Plage restent identiques après découpage")
+		var crab := b.get_node_or_null("Bernard-l’ermite") as Node3D
+		var staged_crab := a.get_node_or_null("Bernard-l’ermite") as Node3D
+		_check((not crab and not staged_crab) or (crab and staged_crab and crab.transform == staged_crab.transform),
+			"Le chargement progressif conserve la position et l’orientation du Bernard-l’ermite")
 	staged.free()
 
 
@@ -196,7 +219,14 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	var oasis := section.population.has_node("Fennec")
 	if oasis:
 		seen["Fennec"] = true
-	if oasis or clearing or lake or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
+	var shore := section.population._grid.giant_site is HermitShore
+	if shore:
+		seen.shore = seen.get("shore", 0) + 1
+		_check(Terrain.biome_at(index * Section.CHUNK + 32, run) == "beach", "Le rivage reste dans la Plage")
+		if section.population.has_node("Bernard-l’ermite"):
+			_check(not seen.has("Bernard-l’ermite"), "Le Bernard-l’ermite n’apparaît que sur un tronçon")
+			seen["Bernard-l’ermite"] = index
+	if shore or oasis or clearing or lake or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population
@@ -223,6 +253,11 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 				var pose: Transform3D = child.multimesh.get_instance_transform(i)
 				var extent: AABB = pose * local
 				_check_scene_extent(grid, key, extent, hint)
+				if shore and key in ["lifeguard_station", "beach_palm", "seaFoam0"]:
+					var z := grid.start - pose.origin.z
+					var wet := grid.is_wet("beach", pose.origin.x, z)
+					_check(pose.origin.x > Grid.center_at(z) and wet == (key in WATER),
+						"%s : placement de %s sur le mauvais côté du rivage" % [hint, key])
 				if key in CANTILEVERS:
 					_check_clearance(grid, mesh, pose, hint)
 				if key.begins_with("city") and extent.size.y >= 8.0:
@@ -423,6 +458,8 @@ func _check_ground(section: Section, grid: Grid, roots: PackedVector3Array, bott
 	var fox := section.population.get_node_or_null("Fennec") as Node3D
 	var spring := false
 	var lake := false
+	var crab := section.population.get_node_or_null("Bernard-l’ermite") as Node3D
+	var sea := false
 	var all_water := false
 	for i in range(0, triangles.size(), 3):
 		if colors[triangles[i]].a >= 0.4:
@@ -434,6 +471,10 @@ func _check_ground(section: Section, grid: Grid, roots: PackedVector3Array, bott
 			var local := fox.transform.affine_inverse() * a
 			if Vector2(local.x, local.z).distance_to(grid.giant_site.INNER) < 5.0:
 				spring = spring or absf(a.y - grid.water_height("desert", grid.start - a.z)) < 0.003
+		if crab and not sea:
+			var sea_y := Grid._on_face(Vector2(crab.position.x, crab.position.z), a, b, c)
+			sea = absf(sea_y - grid.water_height("beach", grid.start - crab.position.z)) < 0.003 \
+				and uv[triangles[i]].x > uv[triangles[i]].y
 		if turtle and a.distance_to(turtle.position) < 7.0:
 			# Le masque de rive ne doit pas recouvrir le cœur du bassin d’écume.
 			var shore := uv[triangles[i]]
@@ -472,6 +513,8 @@ func _check_ground(section: Section, grid: Grid, roots: PackedVector3Array, bott
 		_check(spring, "%s : le Fennec entoure la source de l’oasis" % hint)
 	if turtle:
 		_check(lake, "%s : la Tortue baigne dans une eau dégagée au centre du bassin" % hint)
+	if crab:
+		_check(sea, "%s : le Bernard-l’ermite se tient dans l’eau au-delà de l’écume du rivage" % hint)
 
 func _check_reservations(run: Run) -> void:
 	run.set_route(["hills", "village"])

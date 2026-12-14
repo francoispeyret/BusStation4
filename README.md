@@ -8,9 +8,20 @@ Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coo
 
 ## Les géants de la ligne
 
-Au tour 5, vous croisez le Bélier des Collines. Au tour 15, le Chat du Village tend la patte vers l’horloge depuis les toits. Au tour 25, le Cerf de la Forêt se penche vers la route, une forêt miniature sur ses bois. Au tour 35, la Tortue de la Mésa soulève une patte au-dessus du lac, ses pitons de grès et ses cactus sur le dos. Au tour 45, le Fennec du Désert dort enroulé autour d’une oasis, le museau posé sur sa queue. Le cycle reprend avec le Bélier au tour 55, à raison d’une rencontre tous les dix tours. À mi-parcours, la caméra recule pour vous laisser contempler le géant pendant que vous conduisez.
+À partir du tour 5, vous croisez un géant tous les dix tours. À mi-parcours, la caméra recule pour vous laisser le contempler pendant que vous conduisez.
 
-Dans **Crédits → 🗿**, choisissez **Le Bélier · Collines**, **Le Chat · Village**, **Le Cerf · Forêt**, **La Tortue · Mésa** ou **Le Fennec · Désert**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
+| Tour | Géant et paysage | Rencontre |
+| ---: | --- | --- |
+| 5 | Le Bélier · Collines | Le Bélier veille sur son pâturage. |
+| 15 | Le Chat · Village | Depuis les toits, le Chat tend la patte vers l’horloge. |
+| 25 | Le Cerf · Forêt | Le Cerf se penche vers la route, une forêt miniature sur ses bois. |
+| 35 | La Tortue · Mésa | La Tortue soulève une patte au-dessus du lac, ses pitons de grès et ses cactus sur le dos. |
+| 45 | Le Fennec · Désert | Enroulé autour d’une oasis, le Fennec dort le museau posé sur sa queue. |
+| 55 | Le Bernard-l’ermite · Plage | À droite, le Bernard-l’ermite lève une pince au-dessus de l’écume. Dès le crépuscule, le phare sur sa coquille balaie le rivage. |
+
+Le cycle reprend avec le Bélier au tour 65. Pour voir directement une rencontre, choisissez son nom dans **Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
+
+Le faisceau du phare fait un tour en six secondes. Avec **Réduire les animations**, il reste fixe, comme le Bernard-l’ermite.
 
 Pour ajouter une rencontre, déclarez son identifiant, son nom, son biome, son côté (−1 à gauche, +1 à droite) et l’heure de départ du test dans [le catalogue](arcade/giants.gd). Associez cet identifiant à son [décor](view/giants/scenery.gd) en suivant [l’exemple du pâturage](view/giants/ram_meadow.gd). Chaque décor définit la longueur de son approche et de sa sortie, le relief, les éléments de bord de route et son modèle animé. Le jeu parcourt le catalogue dans l’ordre et en déduit la liste des crédits.
 
