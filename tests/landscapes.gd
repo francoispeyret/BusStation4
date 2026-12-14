@@ -4,6 +4,7 @@ const Road = preload("res://arcade/road.gd")
 const Section = preload("res://view/biomes/road_section.gd")
 const CoopRun := preload("res://arcade/coop_run.gd")
 const RoadView = preload("res://view/road_view.gd")
+const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf"}
 
 var errors := 0
 
@@ -23,6 +24,7 @@ func _initialize() -> void:
 	await _check_streaming(run)
 	_check_ram_model()
 	_check_cat_model()
+	_check_stag_model()
 	_check_giant_scenery()
 	_check_giant_camera()
 	if errors == 0:
@@ -185,8 +187,8 @@ func _check_streaming(run: Run) -> void:
 	_check(road._chunks.get(index) == ahead and ahead.visible, "La route affiche le tronçon déjà préparé")
 	# Préparer les rencontres en roulant à portée minimale, sans passer par les crédits.
 	road.set_detail(0)
-	for marker: int in [5, 15]:
-		var expected := "Bélier" if marker == 5 else "Chat"
+	for marker: int in GIANT_NODES:
+		var expected: String = GIANT_NODES[marker]
 		var chunk := floori(Run.Giants.center_z(marker) / Section.CHUNK)
 		run.road_z = (chunk - RoadView.CHUNKS_AHEAD[0] - 1) * Section.CHUNK
 		road.render_run(run)
@@ -247,14 +249,17 @@ func _check_giant_route() -> void:
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
 	_check(run.giant_for_lap(5).id == "ram" and run.giant_for_lap(15).id == "cat"
-		and run.giant_for_lap(25).id == "ram" and run.giant_for_lap(35).id == "cat",
-		"Le Bélier et le Chat alternent à partir du tour 5")
+		and run.giant_for_lap(25).id == "stag" and run.giant_for_lap(35).id == "ram"
+		and run.giant_for_lap(45).id == "cat" and run.giant_for_lap(55).id == "stag",
+		"Le Bélier, le Chat puis le Cerf se succèdent tous les dix tours à partir du tour 5")
 	run.set_route(["forest", "city", "snow", "beach", "bridge"])
 	_check(run.giant_for_lap(5).is_empty() and run.biome_for_lap(5) == "bridge", "Le benchmark conserve son pont")
 	run.start_level_test(4, 17)
 	_check(run.biome == "hills" and run.giant_for_lap(5).id == "ram", "Le bélier veille sur les Collines du tour 5")
 	run.start_level_test(14, 17)
 	_check(run.biome == "village" and run.giant_for_lap(15).id == "cat", "Le chat veille sur le Village du tour 15")
+	run.start_level_test(24, 17)
+	_check(run.biome == "forest" and run.giant_for_lap(25).id == "stag", "Le cerf veille sur la Forêt du tour 25")
 	_check(not run.start_giant_debug("inconnu", 42) and run.course_seed == 17, "Un identifiant invalide ne relance pas le tour")
 	var coop := CoopRun.new()
 	coop.start(11)
@@ -264,6 +269,9 @@ func _check_giant_route() -> void:
 		_check(player.giant_for_lap(15).is_empty() and player.giant_for_lap(17) == Run.Giants.for_level(15)
 			and player.biome_for_lap(17) == "village",
 			"Les deux pilotes retrouvent le Chat du Village après la prolongation du boss")
+		_check(player.giant_for_lap(25).is_empty() and player.giant_for_lap(27) == Run.Giants.for_level(25)
+			and player.biome_for_lap(27) == "forest",
+			"Les deux pilotes retrouvent le Cerf de la Forêt après la prolongation du boss")
 
 
 func _check_facets(mesh: Mesh, title: String) -> void:
@@ -358,12 +366,8 @@ func _check_cat_model() -> void:
 	cat.free()
 
 
-func _check_ram_model() -> void:
-	var ram := preload("res://view/giants/ram.gd").new()
-	var rig := ram._rig
-	var body := rig.get_node("Body") as MeshInstance3D
-	var mesh := body.mesh
-	_check_facets(mesh, "Le bélier")
+func _check_hooved_model(mesh: Mesh, title: String) -> void:
+	_check_facets(mesh, title)
 	# Sous le ventre, compter les composantes du maillage en réunissant
 	# les sommets de même position séparés par les coutures de la texture.
 	var faces := mesh.get_faces()
@@ -391,7 +395,14 @@ func _check_ram_model() -> void:
 				edges.erase(point)
 		_check(absf(bottom) < 0.01, "Chaque sabot touche le sol")
 		feet += 1
-	_check(feet == 4, "Le bélier possède exactement quatre pattes")
+	_check(feet == 4, title + " possède exactement quatre pattes")
+
+
+func _check_ram_model() -> void:
+	var ram := preload("res://view/giants/ram.gd").new()
+	var rig := ram._rig
+	var body := rig.get_node("Body") as MeshInstance3D
+	_check_hooved_model(body.mesh, "Le bélier")
 	var head := rig.find_bone("Head")
 	var fleece := rig.find_bone("Fleece")
 	var rest := rig.get_bone_pose(fleece)
@@ -405,15 +416,78 @@ func _check_ram_model() -> void:
 	ram.free()
 
 
+func _check_stag_model() -> void:
+	const SkeletonCheck := preload("res://tests/skeleton_check.gd")
+	var stag := preload("res://view/giants/stag.gd").new()
+	var rig := stag._rig
+	var body := rig.get_node("Body") as MeshInstance3D
+	_check_hooved_model(body.mesh, "Le cerf")
+	var arrays := body.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var ears := [false, false]
+	var tips := [false, false]
+	var tail_tip := false
+	var nose := Vector3(19, 8, 3)
+	var muzzle := false
+	var rigid := true
+	var planted := true
+	for i in vertices.size():
+		var point := vertices[i]
+		if point.y > 27.0:
+			tips[int(point.z > 0.0)] = true
+		elif point.y > 13.0 and point.y < 17.0 and point.x > 7.0 and absf(point.z) > 4.5:
+			ears[int(point.z > 0.0)] = true
+		elif point.x < -17.8 and point.y > 14.0:
+			tail_tip = true
+		elif point.distance_squared_to(nose) < 1.0:
+			muzzle = true
+		# Aucun poids du cou ne doit déplacer les sabots, même à la levée.
+		if point.y > 21.0 or point.y < 4.0:
+			for j in range(4 * i, 4 * i + 4):
+				if weights[j] > 0.0:
+					if point.y > 21.0:
+						rigid = rigid and body.skin.get_bind_name(joints[j]) == &"Head"
+					else:
+						planted = planted and body.skin.get_bind_name(joints[j]) == &"Root"
+	_check(planted, "Les quatre sabots du Cerf restent fixes pendant toute l’animation")
+	_check(ears[0] and ears[1] and tail_tip and muzzle, "Deux oreilles, une queue courte et le museau abaissé")
+	_check(tips[0] and tips[1] and rigid, "Les deux bois sont solidaires de la tête")
+	var trees := stag.get_node("Sapins") as MultiMeshInstance3D
+	var lights := stag.get_node("Lucioles") as MultiMeshInstance3D
+	var head := rig.find_bone("Head")
+	var chest := rig.find_bone("Chest")
+	var tail := rig.find_bone("Tail")
+	stag.sample(0.0, false)
+	var rest := SkeletonCheck.poses(rig)
+	stag.sample(4.0, false)
+	var raised := SkeletonCheck.poses(rig)
+	var pivot := raised[head] * rig.get_bone_rest(head).affine_inverse()
+	_check((pivot * nose).y > nose.y + 1.5 and trees.multimesh.instance_count > 1 and trees.transform.is_equal_approx(pivot),
+		"Les sapins suivent les bois quand le cerf relève le museau")
+	_check(raised[chest].basis.y.length() > rest[chest].basis.y.length() and raised[tail] != rest[tail] and lights.visible,
+		"Le cerf inspire et remue la queue parmi les lucioles")
+	for t: float in [1.0, 8.0, 9.0, 10.0]:
+		stag.sample(t, false)
+		_check(SkeletonCheck.poses(rig) == rest and trees.transform.is_equal_approx(Transform3D.IDENTITY),
+			"Le cerf retrouve sa pose initiale et marque un temps de repos")
+	stag.sample(14.0, false)
+	_check(SkeletonCheck.poses(rig) == raised, "Le mouvement du cerf se répète après dix secondes")
+	stag.sample(4.0, true)
+	_check(SkeletonCheck.poses(rig) == rest and trees.transform.is_equal_approx(Transform3D.IDENTITY) and not lights.visible,
+		"Les animations réduites immobilisent le cerf et masquent les lucioles")
+	stag.free()
+
+
 func _check_giant_scenery() -> void:
 	var paint := StandardMaterial3D.new()
 	for wide: bool in [false, true]:
 		var run := Run.new(true, true, wide)
 		run.start(27)
-		for marker: int in [5, 15, 25, 35, 45]:
+		for marker: int in [5, 15, 25, 35, 45, 55]:
 			var giant := run.giant_for_lap(marker)
-			if giant.id not in ["ram", "cat"]:
-				continue
+			var expected: String = GIANT_NODES[marker % 30]
 			var center := Run.Giants.center_z(marker)
 			var chunk := floori(center / Section.CHUNK)
 			var actors := 0
@@ -431,15 +505,14 @@ func _check_giant_scenery() -> void:
 					if section.advance_build():
 						break
 				_check(section._course == null and not plot._placing, "Le placement du décor reprend et s’achève")
-				if giant.id == "cat":
-					actors += plot.find_children("Chat", "Node3D", true, false).size()
-					if index == chunk:
+				actors += plot.find_children(expected, "Node3D", true, false).size()
+				if index == chunk:
+					if giant.id == "cat":
 						_check_cat_square(plot, center)
-					section.free()
-					continue
+					elif giant.id == "stag":
+						_check_stag_clearing(plot, center)
 				var ram := plot.get_node_or_null("Bélier") as Node3D
 				if ram:
-					actors += 1
 					_check(absf(plot.start - ram.position.z - center) < 0.001
 						and ram.position.x < Road.road_x(center) - run.drivable_half_width, "Bélier au milieu et hors chaussée")
 					var neck := ram.get_node("Cou") as Node3D
@@ -453,10 +526,29 @@ func _check_giant_scenery() -> void:
 				if plot._sails:
 					mills += 1
 				section.free()
-			if giant.id == "cat":
-				_check(actors == 1, "Un seul Chat entre les tronçons du tour %d" % marker)
-			else:
-				_check(actors == 1 and mills == 1, "Un seul bélier et son moulin entre les tronçons du tour %d" % marker)
+			_check(actors == 1, "Un seul %s entre les tronçons du tour %d" % [expected, marker])
+			if giant.id == "ram":
+				_check(mills == 1, "Un seul moulin auprès du Bélier au tour %d" % marker)
+
+
+func _check_stag_clearing(plot: Section.Population, center: float) -> void:
+	var stag := plot.get_node_or_null("Cerf") as Node3D
+	_check(stag != null and plot._grid.giant_site != null and plot._grid.giant_site.stag == stag
+		and absf(plot.start - stag.position.z - center) < 0.001, "Le Cerf occupe la clairière à mi-parcours")
+	if not stag:
+		return
+	var body := stag.find_child("Body", true, false) as MeshInstance3D
+	var clearance := Road.road_x(center) - stag.position.x
+	# Les sabots peuvent se trouver de part et d’autre de la limite du tronçon.
+	for vertex: Vector3 in body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var point := stag.transform * vertex
+		var z := plot.start - point.z
+		if point.y < 4.2:
+			clearance = minf(clearance, Road.road_x(z) - point.x)
+		if vertex.y < 0.01:
+			var gap := point.y - plot._grid.height(point.x, z)
+			_check(gap > -0.3 and gap < 0.06, "Les sabots du Cerf reposent sur le relief de la clairière")
+	_check(clearance > plot.run.drivable_half_width, "Le Cerf laisse la chaussée et l’accotement dégagés")
 
 
 func _check_cat_square(plot: Section.Population, center: float) -> void:
@@ -502,9 +594,8 @@ func _check_cat_square(plot: Section.Population, center: float) -> void:
 
 
 func _check_giant_camera() -> void:
-	for id: String in ["ram", "cat"]:
-		_check_giant_approach(id)
-	for marker: int in [5, 15]:
+	for marker: int in GIANT_NODES:
+		_check_giant_approach(Run.Giants.for_level(marker).id)
 		_check_giant_coop(marker)
 
 
@@ -567,6 +658,8 @@ func _check_giant_coop(marker: int) -> void:
 	var driver := coop.camera_run()
 	var car := driver._traffic.add_vehicle("car", -1, -1.0, 25.0)
 	road.render_run(driver)
+	_check(is_equal_approx(road._stage._giant_shot, Run.Giants.for_level(marker).side),
+		"Les deux pilotes profitent du panorama au tour %d" % marker)
 	var vehicle: Node3D = road._traffic._vehicles.get(car.id)
 	_check(vehicle != null and road._stage.camera.is_position_in_frustum(vehicle.global_position + Vector3.UP),
 		"La circulation reste visible pendant le panorama du tour %d" % marker)

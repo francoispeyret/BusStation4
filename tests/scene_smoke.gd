@@ -631,9 +631,9 @@ func _check_debug_giants(arcade: Node) -> void:
 	_check(panel.is_visible_in_tree() and list.get_child_count() == Run.Giants.ALL.size()
 		and list.get_child_count() > 0 and list.get_child(0).has_focus(),
 		"Le catalogue s’ouvre au clavier sur le premier géant.")
-	_check(list.get_child_count() >= 2 and list.get_child(0).text == "Le Bélier · Collines"
-		and list.get_child(1).text == "Le Chat · Village",
-		"Les crédits proposent le Chat du Village juste après le Bélier.")
+	_check(list.get_child_count() >= 3 and list.get_child(0).text == "Le Bélier · Collines"
+		and list.get_child(1).text == "Le Chat · Village" and list.get_child(2).text == "Le Cerf · Forêt",
+		"Les crédits proposent le Bélier, le Chat puis le Cerf.")
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
 	_check(button.has_focus() and not panel.visible, "Échap revient au bouton des géants.")

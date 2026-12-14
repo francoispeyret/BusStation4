@@ -8,9 +8,9 @@ Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coo
 
 ## Les géants de la ligne
 
-Au tour 5, vous croisez le Bélier des Collines. Au tour 15, le Chat du Village tend la patte vers l’horloge depuis les toits. Les deux géants alternent ensuite tous les dix tours. À mi-parcours, la caméra recule pour vous laisser les contempler pendant que vous conduisez.
+Au tour 5, vous croisez le Bélier des Collines. Au tour 15, le Chat du Village tend la patte vers l’horloge depuis les toits. Au tour 25, le Cerf de la Forêt se penche vers la route, une forêt miniature sur ses bois. Le cycle reprend avec le Bélier au tour 35, à raison d’une rencontre tous les dix tours. À mi-parcours, la caméra recule pour vous laisser contempler le géant pendant que vous conduisez.
 
-Dans **Crédits → 🗿**, choisissez **Le Bélier · Collines** ou **Le Chat · Village**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
+Dans **Crédits → 🗿**, choisissez **Le Bélier · Collines**, **Le Chat · Village** ou **Le Cerf · Forêt**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
 
 Pour ajouter une rencontre, déclarez son identifiant, son nom, son biome et son côté (−1 à gauche, +1 à droite) dans [le catalogue](arcade/giants.gd). Associez cet identifiant à son [décor](view/giants/scenery.gd) en suivant [l’exemple du pâturage](view/giants/ram_meadow.gd). Chaque décor définit la longueur de son approche et de sa sortie, le relief, les éléments de bord de route et son modèle animé. Le jeu parcourt le catalogue dans l’ordre et en déduit la liste des crédits.
 
