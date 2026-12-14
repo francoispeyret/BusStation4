@@ -9,6 +9,27 @@ const APPROACH := 108.0
 const EXIT := 76.0
 const DISTANCE := 43.0
 
+# Trois groupes sur le coteau. Modèle, distance à gauche de l’axe au
+# centre de la rencontre, recul vers la caméra, orientation et échelle.
+const HILLSIDE := [
+	["home-1_2", 98.0, 27.0, 0.02, 0.99],
+	["village_cottage", 101.0, 16.0, 1.08, 1.32],
+	["home-1_0", 109.0, 22.0, -0.44, 1.02],
+	["tree2", 94.0, 20.0, -0.8, 7.3],
+	["tree1", 109.0, 9.0, 1.2, 5.9],
+
+	["home-1_1", 123.0, 11.0, -0.24, 1.04],
+	["home-1_0", 126.0, 1.0, 0.06, 0.98],
+	["home-1_2", 134.0, 17.0, -0.2, 1.06],
+	["tree2", 143.0, 16.0, 0.2, 6.6],
+
+	["home-1_0", 153.0, -1.0, -0.25, 1.06],
+	["village_cottage", 151.0, -15.0, 1.27, 1.32],
+	["home-1_1", 163.0, -12.0, 0.14, 0.95],
+	["village_cottage", 175.0, 6.0, 1.03, 1.5],
+	["tree2", 156.0, 7.0, 2.1, 8.2],
+]
+
 var center: float
 var place: Model
 
@@ -36,6 +57,11 @@ func _init(center_z: float) -> void:
 
 
 func height(y: float, offset: float, z: float) -> float:
+	# La crête se raccorde au terrain courant avant la fin des tronçons dédiés.
+	if offset < -98.0:
+		var rise := smoothstep(98.0, 161.0, -offset) * (1.0 - smoothstep(172.0, 235.0, -offset))
+		var ridge := 10.3 + 2.25 * sin((z - center) * 0.1)
+		y += rise * ridge * (1.0 - smoothstep(26.0, 67.0, absf(z - center)))
 	var weight := smoothstep(13.0, 22.0, -offset) * (1.0 - smoothstep(98.0, 120.0, -offset))
 	return lerpf(y, -0.06, weight * (1.0 - smoothstep(46.0, 65.0, absf(z - center))))
 
@@ -72,19 +98,43 @@ func populate(plot) -> void:
 		_house(plot, "home-1_2", -32.1, 15.8)
 		_house(plot, "shop-1_1", -27.6, 25.9, 0.68)
 		_house(plot, "home-1_0", -19.8, 32.2, -0.89)
+		_house(plot, "home-1_0", -41.2, 1.3, -0.25)
+		_house(plot, "home-1_1", -42.1, 10.1, 0.06)
+		_house(plot, "home-1_2", -34.6, -11.7, -1.37)
 		_house(plot, "shop-1_2", 20.6, -9.5, -PI / 2.0)
 		_house(plot, "home-1_1", 29.1, -6.5, -PI / 2.0)
 		_house(plot, "home-1_0", 25.3, -17.9, -PI / 2.0)
+		await _hillside(plot)
 	# Suivre les virages par bandes pour garder les deux trottoirs, les piétons
 	# et les façades d’en face. La réserve s’applique aussi aux tronçons voisins.
 	for i in range(0, plot.CHUNK, plot.Grid.STEP):
 		var mid: float = i + plot.Grid.STEP * 0.5
-		if mid < local - 46.0 or mid > local + 40.0:
+		if mid < local - 49.0 or mid > local + 40.0:
 			continue
 		var edge: float = Road.road_x(plot.start + mid) - plot.run.drivable_half_width - 3.6
 		plot._layout.reserve_landform(AABB(Vector3(edge - 72.0, -1.0, -i - plot.Grid.STEP),
 			Vector3(72.0, 25.0, plot.Grid.STEP)))
 	await plot._village()
+
+
+func _hillside(plot) -> void:
+	# Comme la place, les hameaux peuvent chevaucher deux tronçons.
+	# Les soubassements épousent les triangles du relief jusque dans les virages.
+	for item: Array in HILLSIDE:
+		if plot._budget_spent():
+			await plot._continue_placement
+		var key: String = item[0]
+		var point := place.position + Vector3(DISTANCE - item[1], 0.0, item[2])
+		var pose := Transform3D(Basis(Vector3.UP, item[3]).scaled(Vector3.ONE * item[4]), point)
+		if key.begins_with("tree"):
+			pose.origin.y = plot._grid.height(point.x, plot.start - point.z, false) - 0.25
+		else:
+			var bounds: AABB = plot._mesh(key).get_aabb()
+			var footprint: Rect2 = plot.Placement._xz(pose * bounds)
+			var contact: Vector2 = plot._layout._ground_range(footprint)
+			pose.origin.y = contact.y + 0.018 - bounds.position.y * pose.basis.y.length()
+			plot._layout._append_footing(pose, bounds, "village")
+		plot._group_pose(key, pose)
 
 
 # Même repère pour les maisons et le beffroi, même si la place traverse une couture.

@@ -92,14 +92,22 @@ func _check_square_houses(wide: bool, marker: int) -> void:
 	var place := plot.get_node("PlaceHorloge") as Node3D
 	var left := 0
 	var right := 0
+	var hillside := 0
+	var highest := -INF
 	for group: Node in plot.get_children():
-		if not (group.name.begins_with("home-") or group.name.begins_with("shop-")):
+		if not (group.name.begins_with("home-") or group.name.begins_with("shop-") or group.name == "village_cottage"):
 			continue
 		var units := (group as MultiMeshInstance3D).multimesh
 		for i in units.instance_count:
 			var pose := units.get_instance_transform(i)
 			var local := place.transform.affine_inverse() * pose.origin
-			if absf(local.z) > 34.0 or absf(local.x) > 35.0:
+			if pose.origin.x < place.position.x - 50.0:
+				hillside += 1
+				highest = maxf(highest, pose.origin.y)
+				var floor_y := plot._grid.height(pose.origin.x, plot.start - pose.origin.z)
+				_check((pose * units.mesh.get_aabb()).position.y >= floor_y - 0.04, "Maison enfouie sur le coteau")
+				continue
+			if absf(local.z) > 34.0 or absf(local.x) > 45.0:
 				continue
 			if local.x < -18.0:
 				left += 1
@@ -109,7 +117,8 @@ func _check_square_houses(wide: bool, marker: int) -> void:
 			for depth in range(floori(box.position.z), ceili(box.end.z) + 1):
 				_check(box.end.x < Road.road_x(plot.start - depth) - plot.run.drivable_half_width,
 					"Les maisons laissent la route dégagée")
-	_check(left >= 3 and right >= 2, "Les maisons encadrent la place de part et d’autre du Chat")
+	_check(hillside >= 10 and highest > 6.0, "Les maisons du coteau s’étagent à gauche de la place")
+	_check(left >= 8 and right >= 3, "Les maisons encadrent la place de part et d’autre du Chat")
 	section.free()
 
 

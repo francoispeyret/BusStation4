@@ -8,6 +8,8 @@ static var _fur: ShaderMaterial
 static var _whiskers: Mesh
 
 var _rig: Skeleton3D
+var _head: int
+var _muzzle := MeshInstance3D.new()
 var _chest: int
 var _tail: int
 var _foreleg: int
@@ -18,6 +20,7 @@ func _init() -> void:
 	var model := Body.instantiate()
 	add_child(model)
 	_rig = model.get_node("Rig/Skeleton3D")
+	_head = _rig.find_bone("Head")
 	_chest = _rig.find_bone("Chest")
 	_tail = _rig.find_bone("Tail")
 	_foreleg = _rig.find_bone("Foreleg")
@@ -31,12 +34,11 @@ func _init() -> void:
 		_whiskers = _make_whiskers()
 	body.material_override = _fur
 	body.extra_cull_margin = 48.0
-	var whiskers := MeshInstance3D.new()
-	whiskers.name = "Moustaches"
-	whiskers.mesh = _whiskers
-	whiskers.extra_cull_margin = 48.0
-	whiskers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(whiskers)
+	_muzzle.name = "Moustaches"
+	_muzzle.mesh = _whiskers
+	_muzzle.extra_cull_margin = 48.0
+	_muzzle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_muzzle)
 
 
 func sample(seconds: float, reduced_motion: bool) -> void:
@@ -45,9 +47,18 @@ func sample(seconds: float, reduced_motion: bool) -> void:
 	var amount := 0.0 if reduced_motion else 1.0
 	_rig.set_bone_pose_scale(_chest, Vector3(1.0, 1.0 + 0.035 * amount * breath, 1.0 + 0.018 * amount * breath))
 	_rig.set_bone_pose_rotation(_tail, Quaternion(Vector3.BACK, 0.115 * amount * sway))
+	# Il lève le menton, marque un bref arrêt, puis repose la tête sur
+	# les tuiles pendant 3,9 s. Les moustaches suivent le même pivot.
+	var t := fposmod(seconds, 7.2)
+	var nod := amount * smoothstep(1.7, 3.05, t) * (1.0 - smoothstep(3.3, 5.0, t))
+	var rest := _rig.get_bone_rest(_head)
+	var tilt := Quaternion(Vector3(-0.94, 0.0, -0.34).normalized(), 0.32 * nod)
+	var head := Transform3D(Basis(tilt), rest.origin + Vector3.UP * 0.56 * nod)
+	_rig.set_bone_pose(_head, head)
+	_muzzle.transform = head * rest.affine_inverse()
 	# Le coude ramène l’avant-bras vers le museau. Le poignet suit avec
-	# un léger retard et les coussinets reviennent doucement sur le cadran.
-	var phase := TAU * seconds / 4.5
+	# un léger retard. La patte reste ensuite tendue pendant la pause.
+	var phase := TAU * minf(t / 4.5, 1.0)
 	var lift := amount * smoothstep(0.04, 1.0, 0.5 - 0.5 * cos(phase))
 	var curl := amount * smoothstep(0.04, 1.0, 0.5 - 0.5 * cos(phase - 0.32))
 	var hinge := Vector3(0.6, 0.0, 0.8)

@@ -6,15 +6,15 @@ const RIDGE := 10.2
 const EAVES := 7.78
 const TOWER := Vector3(-22.68, 0, -0.58)
 const DIAL := TOWER + Vector3(0, 9.35, 3.23)
-const OAK_BASE := Vector3(22.65, 0, 5.2)
+const OAK_BASE := Vector3(24.1, 0, 4.65)
 const BRASS := Color("#ce9143")
 
 
 func build() -> Mesh:
 	# La chaussée se courbe au loin. Les petites dalles suivent sa projection.
-	for i in 14:
+	for i in 15:
 		for j in 8:
-			if i >= 12 and j >= 7:
+			if (i >= 12 and j >= 7) or (i == 14 and j >= 6):
 				continue
 			var center := Vector3(-30 + i * 4, -0.14, -14 + j * 4)
 			var color := LIMESTONE.lightened(0.06 * sin(2.1 * i + 4.2 * j))
@@ -111,21 +111,24 @@ func _dial(origin: Vector3) -> void:
 # La fourche et les bouquets bas s’écartent vers la place. Le dessus de la
 # couronne épouse le coude de la queue, qui retombe librement devant l’arbre.
 func _old_oak() -> void:
-	var fork := OAK_BASE + Vector3(-0.08, 3.48, -0.14)
-	_body.tube(OAK_BASE - Vector3.UP * 0.42, OAK_BASE + Vector3.UP * 0.2, 2.24, 2.12, LIMESTONE, 12)
-	_body.tube(OAK_BASE + Vector3.UP * 0.2, OAK_BASE + Vector3.UP * 0.26, 1.9, 1.9, Color("#6a883d"), 12)
-	_body.tube(OAK_BASE, fork, 1.04, 0.64, OAK, 9)
-	_body.tube(fork, OAK_BASE + Vector3(-0.2, 6.7, 0.1), 0.58, 0.32, OAK, 8)
-	for i in 7:
-		var ray := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 7.0 + 0.29)
-		_body.tube(OAK_BASE + Vector3.UP, OAK_BASE + 1.81 * ray + Vector3.UP * 0.25, 0.5, 0.07, OAK)
-		var joint := fork + ray * 2.15 + Vector3.UP * (0.33 + 0.27 * (i % 3))
-		var crown := OAK_BASE + ray * 3.35 + Vector3.UP * (5.11 + 0.32 * (i % 3) + maxf(ray.x, 0.0))
-		_body.tube(fork - Vector3.UP * 0.43, joint, 0.39, 0.26, OAK, 6)
-		_body.tube(joint, crown, 0.26, 0.12, OAK, 6)
+	var fork := OAK_BASE + Vector3(-0.18, 4.24, -0.14)
+	_body.tube(OAK_BASE - Vector3.UP * 0.42, OAK_BASE + Vector3.UP * 0.2, 2.92, 2.80, LIMESTONE, 12)
+	_body.tube(OAK_BASE + Vector3.UP * 0.2, OAK_BASE + Vector3.UP * 0.26, 2.55, 2.55, Color("#6a883d"), 12)
+	_body.tube(OAK_BASE, fork, 1.41, 0.87, OAK, 9)
+	_body.tube(fork, OAK_BASE + Vector3(1.5, 9.3, -0.4), 0.84, 0.39, OAK, 8)
+	for i in 9:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 9.0 + 0.29)
+		_body.tube(OAK_BASE + Vector3.UP * 1.5, OAK_BASE + 2.43 * ray + Vector3.UP * 0.25, 0.63, 0.09, OAK)
+		var joint := fork + ray * 2.78 + Vector3.UP * (0.32 + 0.32 * (i % 3))
+		# La cime reste basse sous la queue et s’élève du côté de la rue.
+		var height := 5.05 + 0.33 * (i % 3) + 2.8 * smoothstep(-0.65, 0.67, ray.x)
+		var crown := OAK_BASE + ray * Vector3(4.65, 0.0, 3.76) + Vector3.UP * height
+		_body.tube(fork - Vector3.UP * 0.6, joint, 0.52, 0.36, OAK, 6)
+		_body.tube(joint, crown, 0.36, 0.17, OAK, 6)
 		var green: Color = [Color("#39712f"), Color("#548a2e"), Color("#438442")][i % 3]
-		_body.oval(crown, Vector3(2.39, 2.02, 2.12), green, 7, i)
-		_body.oval(crown + ray * 0.95 - Vector3.UP * 0.32, Vector3(1.72, 1.51, 1.28), green, 5, i)
-		_body.oval(crown - ray * 0.5 + Vector3.UP * 1.1, Vector3(2.01, 1.6, 1.92), green.lightened(0.07), 6, i)
-	_body.oval(OAK_BASE + Vector3(-2.14, 6.55, -0.58), Vector3(3.48, 2.24, 3.32), Color("#649932"), 9)
-	_body.oval(OAK_BASE + Vector3(1.53, 7.2, 0.12), Vector3(3.03, 2.56, 3.1), Color("#689e39"), 8)
+		_body.oval(crown, Vector3(3.14, 2.51, 2.58), green, 7, i)
+		_body.oval(crown + ray * 1.24 - Vector3.UP * 0.48, Vector3(2.28, 1.86, 1.73), green, 5, i)
+		_body.oval(crown - ray * 0.71 + Vector3.UP * 1.36, Vector3(2.69, 1.88, 2.34), green.lightened(0.07), 6, i)
+	_body.oval(Vector3(20.51, 6.55, 4.62), Vector3(3.48, 2.24, 3.32), Color("#649932"), 9)
+	_body.oval(OAK_BASE + Vector3(0.54, 8.44, 0.17), Vector3(4.33, 3.38, 4.03), Color("#508d34"), 8)
+	_body.oval(OAK_BASE + Vector3(2.3, 10.1, -0.82), Vector3(3.81, 3.12, 3.62), Color("#689e39"), 8)
