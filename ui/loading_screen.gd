@@ -120,14 +120,6 @@ func _draw_road() -> void:
 
 func _draw_bus() -> void:
 	var bounce := 2.2 * sin(elapsed * 10.0) + 0.85 * sin(elapsed * 16.0)
-	for i in 3:
-		var y := 574.0 + i * 14 + bounce
-		var tail := 574.0 - 8.0 * sin(elapsed * 10.0 + i)
-		var length := 136.0 + 48.0 * sin(elapsed * 8.0 + i * 1.4)
-		var streak := PackedVector2Array([Vector2(tail, y - 3.5), Vector2(tail - length, y), Vector2(tail, y + 3.5)])
-		var color := CORAL if i == 2 else GOLD
-		draw_colored_polygon(streak, color)
-		draw_polyline(streak, color, 1.0, true)
 	var light := 577 + bounce
 	draw_polygon(PackedVector2Array([Vector2(1039, light - 9), Vector2(1210, light - 46),
 		Vector2(1210, light + 45), Vector2(1039, light + 9)]),

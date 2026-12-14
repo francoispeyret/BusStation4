@@ -30,6 +30,14 @@ func _initialize() -> void:
 		ok = ok and later.get_region(region).get_data() != snapshot.get_region(region).get_data()
 	var logo := Rect2i(440, 145, 790, 191)
 	ok = ok and later.get_region(logo).get_data() == first.get_region(logo).get_data()
+	# Derrière le bus, seul le paysage doit défiler. Les trois anciens traits
+	# orange et rouge traversaient cette colonne à chaque oscillation du bus.
+	for frame: Image in [first, later]:
+		for y in range(566, 611):
+			if frame.get_pixel(532, y).r > 0.75:
+				printerr("Trait de vitesse derrière le bus à la hauteur ", y)
+				ok = false
+				break
 	screen.reduced_motion = true
 	screen._process(0.1)
 	ok = ok and is_equal_approx(screen.elapsed, 1.8)
