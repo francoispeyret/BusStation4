@@ -11,6 +11,12 @@ void vertex() {
 }
 
 void fragment() {
+	// Retrouver la facette après les déformations du squelette et de la route.
+	vec3 face = cross(dFdx(VERTEX), dFdy(VERTEX));
+	// Le pelage est visible des deux côtés. Orienter la face vers la caméra.
+	if (dot(face, face) > 0.0) {
+		NORMAL = normalize(dot(face, VIEW) < 0.0 ? -face : face);
+	}
 	vec3 coat = texture(albedo_texture, UV).rgb;
 	ROUGHNESS = 1.0;
 	ALBEDO = coat * 0.80;
