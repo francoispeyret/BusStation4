@@ -7,7 +7,8 @@ const RoadView = preload("res://view/road_view.gd")
 const SkeletonCheck := preload("res://tests/skeleton_check.gd")
 const Fennec := preload("res://view/giants/fennec.gd")
 const Turtle := preload("res://view/giants/turtle.gd")
-const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf", 35: "Tortue", 45: "Fennec"}
+const HermitCrab := preload("res://view/giants/hermit_crab.gd")
+const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf", 35: "Tortue", 45: "Fennec", 55: "Bernard-l’ermite"}
 
 var errors := 0
 
@@ -251,7 +252,7 @@ func _check_giant_route() -> void:
 			_check(run.biome_for_lap(marker) == giant.biome, "Paysage du géant au tour %d" % marker)
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
-	var order := ["ram", "cat", "stag", "turtle", "fennec"]
+	var order := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab"]
 	for i: int in 2 * order.size():
 		var marker := 5 + i * 10
 		_check(run.giant_for_lap(marker).id == order[i % order.size()], "Ordre des géants au tour %d" % marker)
@@ -267,6 +268,8 @@ func _check_giant_route() -> void:
 	_check(run.biome == "mesa" and run.giant_for_lap(35).id == "turtle", "La Tortue veille sur la Mésa du tour 35")
 	run.start_level_test(44, 17)
 	_check(run.biome == "desert" and run.giant_for_lap(45).id == "fennec", "Le Fennec veille sur le Désert du tour 45")
+	run.start_level_test(54, 17)
+	_check(run.biome == "beach" and run.giant_for_lap(55).id == "hermit_crab", "Le Bernard-l’ermite veille sur la Plage du tour 55")
 	_check(not run.start_giant_debug("inconnu", 42) and run.course_seed == 17, "Un identifiant invalide ne relance pas le tour")
 	var coop := CoopRun.new()
 	coop.start(11)
@@ -285,6 +288,9 @@ func _check_giant_route() -> void:
 		_check(player.giant_for_lap(45).is_empty() and player.giant_for_lap(47) == Run.Giants.for_level(45)
 			and player.biome_for_lap(47) == "desert",
 			"Les deux pilotes retrouvent le Fennec du Désert après la prolongation du boss")
+		_check(player.giant_for_lap(55).is_empty() and player.giant_for_lap(57) == Run.Giants.for_level(55)
+			and player.biome_for_lap(57) == "beach",
+			"Les deux pilotes retrouvent le Bernard-l’ermite après la prolongation du boss")
 
 
 func _check_facets(mesh: Mesh, title: String) -> void:
@@ -529,6 +535,8 @@ func _check_giant_scenery() -> void:
 						_check_turtle_lake(plot, center)
 					elif giant.id == "fennec":
 						_check_fennec_oasis(plot, center)
+					elif giant.id == "hermit_crab":
+						_check_hermit_shore(plot, center)
 				var ram := plot.get_node_or_null("Bélier") as Node3D
 				if ram:
 					_check(absf(plot.start - ram.position.z - center) < 0.001
@@ -724,6 +732,73 @@ func _check_fennec_oasis(plot: Section.Population, center: float) -> void:
 	_check(SkeletonCheck.poses(rig) == pose, "Le cycle du Fennec se répète à l’identique")
 	plot.animate(3.0, true)
 	_check(SkeletonCheck.poses(rig) == rest, "Les animations réduites immobilisent le Fennec")
+
+
+func _check_hermit_shore(plot: Section.Population, center: float) -> void:
+	var crab := plot.get_node_or_null("Bernard-l’ermite") as HermitCrab
+	_check(crab != null and absf(plot.start - crab.position.z - center) < 0.001,
+		"Le Bernard-l’ermite se trouve à mi-parcours sur la Plage")
+	if not crab:
+		return
+	var rig := crab._rig
+	var body := rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "Le Bernard-l’ermite")
+	plot.run.road_z = center
+	plot.animate(0.0, false)
+	var lantern := crab._beacon.transform
+	for turn in 4:
+		plot.animate((turn + 1) * HermitCrab.BEACON_PERIOD / 4.0, false)
+		var expected := lantern.basis.rotated(Vector3.UP, (turn + 1) * PI / 2.0)
+		_check(crab._beacon.position == lantern.origin and crab._beacon.basis.is_equal_approx(expected),
+			"Le faisceau balaie les quatre directions sans déplacer la lanterne")
+	plot.animate(0.0, false)
+	var rest := SkeletonCheck.poses(rig)
+	var points := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	plot.animate(5.0, false)
+	var lifted := SkeletonCheck.poses(rig)
+	var moved := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	var rigid := true
+	var margin := INF
+	var tip := 0
+	var feet := [-1, -1, -1, -1, -1, -1]
+	for i in points.size():
+		var p := points[i]
+		if p.x > points[tip].x:
+			tip = i
+		if p.x < 6.0 or p.y > 19.0:
+			rigid = rigid and moved[i].distance_to(p) < 0.001
+		if p.y < 0.15 and p.x < 9.0:
+			# Les trois appuis de chaque côté, hors de la grande pince.
+			var leg := int(p.x > -6.0) + int(p.x > 2.0) + 3 * int(p.z > 0.0)
+			if feet[leg] < 0 or p.y < points[feet[leg]].y:
+				feet[leg] = i
+		for point: Vector3 in [p, moved[i]]:
+			var world := crab.transform * point
+			margin = minf(margin, world.x - Road.road_x(plot.start - world.z) - plot.run.drivable_half_width)
+	_check(margin > 0.0, "Les deux pinces restent à droite de la chaussée")
+	_check(rigid and moved[tip].y > points[tip].y + 2.0, "La pince se lève sans déformer la coquille ni le phare")
+	_check(crab._water.visible and crab._water._drops.visible_instance_count > 0
+		and crab._water._rings.visible_instance_count > 0, "L’eau qui s’égoutte de la pince forme des cercles")
+	_check(not feet.has(-1), "Six appuis distincts sous la coquille")
+	for i: int in feet:
+		if i < 0:
+			continue
+		var sole := crab.transform * points[i]
+		var z := plot.start - sole.z
+		var seabed := plot._grid._facet_height(sole.x, z)
+		_check(absf(sole.y - seabed) < 0.06 and plot._grid.water_height("beach", z) > seabed + 1.0
+			and moved[i].distance_to(points[i]) < 0.001, "Chaque patte reste posée sur le sable sous l’eau")
+	for bone: String in ["EyeNear", "EyeFar", "FeelerNear", "FeelerFar"]:
+		var joint := rig.find_bone(bone)
+		_check(joint >= 0 and lifted[joint] != rest[joint], "Les pédoncules et antennes s’animent")
+	plot.animate(HermitCrab.CYCLE - 0.5, false)
+	_check(SkeletonCheck.poses(rig) == rest, "Le Bernard-l’ermite revient au repos avant la fin du cycle")
+	plot.animate(HermitCrab.CYCLE + 5.0, false)
+	_check(SkeletonCheck.poses(rig) == lifted, "Le mouvement du Bernard-l’ermite est reproductible")
+	plot.animate(5.0, true)
+	_check(SkeletonCheck.poses(rig) == rest and not crab._water.visible
+		and crab._beacon.transform.is_equal_approx(lantern),
+		"Le mode réduit immobilise le Bernard-l’ermite et le faisceau et masque les gouttes")
 
 
 func _check_giant_camera() -> void:
