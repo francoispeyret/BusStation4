@@ -8,7 +8,9 @@ const SkeletonCheck := preload("res://tests/skeleton_check.gd")
 const Fennec := preload("res://view/giants/fennec.gd")
 const Turtle := preload("res://view/giants/turtle.gd")
 const HermitCrab := preload("res://view/giants/hermit_crab.gd")
-const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf", 35: "Tortue", 45: "Fennec", 55: "Bernard-l’ermite"}
+const Whale := preload("res://view/giants/whale.gd")
+const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf", 35: "Tortue", 45: "Fennec",
+	55: "Bernard-l’ermite", 65: "Baleine"}
 
 var errors := 0
 
@@ -29,6 +31,7 @@ func _initialize() -> void:
 	_check_ram_model()
 	_check_cat_model()
 	_check_stag_model()
+	_check_whale_jump()
 	_check_giant_scenery()
 	_check_giant_camera()
 	if errors == 0:
@@ -252,10 +255,11 @@ func _check_giant_route() -> void:
 			_check(run.biome_for_lap(marker) == giant.biome, "Paysage du géant au tour %d" % marker)
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
-	var order := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab"]
-	for i: int in 2 * order.size():
-		var marker := 5 + i * 10
-		_check(run.giant_for_lap(marker).id == order[i % order.size()], "Ordre des géants au tour %d" % marker)
+	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale"]
+	for i in 2 * ORDER.size():
+		var marker := 5 + 10 * i
+		_check(run.giant_for_lap(marker).get("id") == ORDER[i % ORDER.size()],
+			"Ordre des géants au tour %d" % marker)
 	run.set_route(["forest", "city", "snow", "beach", "bridge"])
 	_check(run.giant_for_lap(5).is_empty() and run.biome_for_lap(5) == "bridge", "Le benchmark conserve son pont")
 	run.start_level_test(4, 17)
@@ -270,6 +274,8 @@ func _check_giant_route() -> void:
 	_check(run.biome == "desert" and run.giant_for_lap(45).id == "fennec", "Le Fennec veille sur le Désert du tour 45")
 	run.start_level_test(54, 17)
 	_check(run.biome == "beach" and run.giant_for_lap(55).id == "hermit_crab", "Le Bernard-l’ermite veille sur la Plage du tour 55")
+	run.start_level_test(64, 17)
+	_check(run.biome == "bridge" and run.giant_for_lap(65).id == "whale", "La Baleine franchit le Pont au tour 65")
 	_check(not run.start_giant_debug("inconnu", 42) and run.course_seed == 17, "Un identifiant invalide ne relance pas le tour")
 	var coop := CoopRun.new()
 	coop.start(11)
@@ -291,6 +297,9 @@ func _check_giant_route() -> void:
 		_check(player.giant_for_lap(55).is_empty() and player.giant_for_lap(57) == Run.Giants.for_level(55)
 			and player.biome_for_lap(57) == "beach",
 			"Les deux pilotes retrouvent le Bernard-l’ermite après la prolongation du boss")
+		_check(player.giant_for_lap(65).is_empty() and player.giant_for_lap(67) == Run.Giants.for_level(65)
+			and player.biome_for_lap(67) == "bridge",
+			"Les deux pilotes retrouvent la Baleine du Pont après la prolongation du boss")
 
 
 func _check_facets(mesh: Mesh, title: String) -> void:
@@ -537,6 +546,11 @@ func _check_giant_scenery() -> void:
 						_check_fennec_oasis(plot, center)
 					elif giant.id == "hermit_crab":
 						_check_hermit_shore(plot, center)
+					elif giant.id == "whale":
+						var whale := plot.get_node_or_null("Baleine") as Node3D
+						_check(whale != null and absf(plot.start - whale.position.z - center) < 0.001
+							and absf(whale.position.x - Road.road_x(center)) < 0.001,
+							"Le saut de la Baleine est centré sur le Pont à mi-parcours")
 				var ram := plot.get_node_or_null("Bélier") as Node3D
 				if ram:
 					_check(absf(plot.start - ram.position.z - center) < 0.001
@@ -801,6 +815,49 @@ func _check_hermit_shore(plot: Section.Population, center: float) -> void:
 		"Le mode réduit immobilise le Bernard-l’ermite et le faisceau et masque les gouttes")
 
 
+func _check_whale_jump() -> void:
+	var whale := Whale.new()
+	var center := Run.Giants.center_z(65)
+	whale.configure(center)
+	var skin := whale._rig.get_node("Body") as MeshInstance3D
+	_check_facets(skin.mesh, "La Baleine")
+	_check(skin.material_override.shader == preload("res://view/giants/cat.gdshader"),
+		"Les normales de la Baleine suivent les déformations du squelette")
+	# Éprouver le maillage déformé, y compris les pectorales et les deux
+	# lobes de la queue, sur toute la largeur du tablier à cinq voies.
+	var clearance := INF
+	for i in range(-1, 42):
+		var phase := i / 40.0
+		whale.sample(Whale.EMERGENCE - Whale.SPAN * phase, false)
+		var pose := whale._body.transform
+		var points := SkeletonCheck.vertices_at_pose(skin, whale._rig, pose)
+		var highest := -INF
+		for p in points:
+			highest = maxf(highest, p.y)
+			if p.y < clearance and absf(p.x + Road.road_x(center) - Road.road_x(center - p.z)) < 14.5:
+				clearance = p.y
+		if i == -1 or i == 41:
+			_check(highest < Whale.WATER_Y, "La Baleine commence et termine sa course sous l’eau")
+		elif i == 5 or i == 35:
+			var side := -1.0 if i == 5 else 1.0
+			_check(side * pose.origin.x > 30.0 and side * pose.basis.x.y < -0.5
+				and highest > Whale.WATER_Y, "Émergence à gauche puis plongée tête la première à droite")
+			_check(side * whale._water.position.x > 30.0 and whale._water._drops.visible_instance_count > 0
+				and whale._water._rings.visible_instance_count > 0, "Les gerbes et les remous suivent le bon côté du Pont")
+		elif i == 20:
+			_check(absf(pose.origin.x + Road.road_x(center) - Road.road_x(center - pose.origin.z)) < 0.01
+				and pose.basis.x.x > 0.9, "La Baleine franchit l’axe du Pont vers la droite au sommet du saut")
+	_check(is_finite(clearance) and clearance > 16.0, "La Baleine survole le tablier, les véhicules et leurs équipements")
+	whale.sample(115.0, true)
+	var rest := whale._body.transform
+	var bones := SkeletonCheck.poses(whale._rig)
+	whale.sample(10.0, true)
+	_check(whale._body.visible and not whale._water.visible and whale._body.transform == rest
+		and SkeletonCheck.poses(whale._rig) == bones and rest.origin.y > Whale.WATER_Y,
+		"Les animations réduites gardent la Baleine émergée et immobile, sans gerbes")
+	whale.free()
+
+
 func _check_giant_camera() -> void:
 	for marker: int in GIANT_NODES:
 		_check_giant_approach(marker, false)
@@ -812,6 +869,7 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 	var id: String = Run.Giants.for_level(marker).id
 	var stage := RoadView.Stage.new()
 	root.add_child(stage)
+	var whale := Whale.new() if id == "whale" else null
 	var coop: CoopRun = CoopRun.new() if wide else null
 	var run := coop.camera_run() if wide else Run.new()
 	for speed: float in [70.0, Run.BOOST_SPEED, Run.ROCKET_SPEED]:
@@ -822,6 +880,8 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 			run.road_z = Road.z_at_distance(Run.Giants.center_metres(marker) - 225.0)
 		else:
 			run.start_giant_debug(id, 41)
+		if whale:
+			whale.configure(Run.Giants.center_z(run.road_lap()))
 		run.speed = speed
 		var start := Road.metres_at_z(run.course_z())
 		var previous := 0.0
@@ -837,6 +897,10 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 			run.rocket_remaining = maxf(0.0, 400.0 - travel) if speed == Run.ROCKET_SPEED else 0.0
 			stage.render_run(run)
 			var amount := absf(stage._giant_shot)
+			# À grande vitesse le recul est encore incomplet lorsque le
+			# rostre arrive au point haut, un peu avant le centre du corps.
+			if whale and absf(travel - 150.0) <= speed / 3.6 * dt * 0.5:
+				_check_whale_frame(stage, run, whale)
 			_check(absf(amount - previous) <= stage.GIANT_SHOT_RATE * dt + 1e-7, "Vitesse de transition plafonnée")
 			maximum = maxf(maximum, amount)
 			previous = amount
@@ -862,7 +926,25 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 	run.time += 5.0
 	stage.render_run(run)
 	_check(is_zero_approx(stage._giant_shot), "Les animations réduites conservent la caméra de conduite")
+	if whale:
+		whale.free()
 	stage.free()
+
+
+func _check_whale_frame(stage, run: Run, whale: Whale) -> void:
+	var center := Run.Giants.center_z(run.road_lap())
+	whale.sample(Road.metres_at_z(center) - Road.metres_at_z(run.course_z()), false)
+	var offset := Vector3(Road.road_x(center), 0.0, run.road_z - center)
+	var skin := whale._rig.get_node("Body") as MeshInstance3D
+	var points := SkeletonCheck.vertices_at_pose(skin, whale._rig, whale._body.transform)
+	var framed := true
+	for p in points:
+		var point := offset + p
+		point.y += Section.Terrain.ground_bend(point, stage.camera)
+		if not stage.camera.is_position_in_frustum(point):
+			framed = false
+			break
+	_check(framed, "La Baleine reste entière dans le cadre à %d km/h" % run.speed)
 
 
 func _check_giant_coop(marker: int) -> void:

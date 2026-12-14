@@ -9,6 +9,7 @@ const HypnosisFX := preload("res://view/hypnosis_fx.gd")
 const BalloonFX := preload("res://view/balloon_fx.gd")
 const Precipitation := preload("res://view/precipitation.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
+const Whale := preload("res://view/giants/whale.gd")
 const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
@@ -64,6 +65,7 @@ var _framed_run: Run
 var _shot_sequence := -1
 var _shot_time := 0.0
 var _giant_shot := 0.0
+var _whale_phase := -1.0
 var _unlocking_coach := ""
 var _unlock_progress := 0.0
 var reduced_motion := false
@@ -528,11 +530,19 @@ static func _balloon_framing(run: Run) -> float:
 
 func _update_giant_shot(run: Run) -> void:
 	var target := 0.0
+	# Un changement d’option pendant la pause ne doit pas relancer
+	# le panoramique latéral à la reprise.
+	if reduced_motion and _whale_phase >= 0.0:
+		_giant_shot = 0.0
+	_whale_phase = -1.0
 	var marker := run.road_lap()
 	var giant := run.giant_for_lap(marker)
 	if not _showroom and not reduced_motion and not giant.is_empty():
 		var ahead := Run.Giants.center_metres(marker) - Road.metres_at_z(run.course_z())
 		var approach := 1.0 - smoothstep(44.0, 204.0, ahead)
+		if giant.id == "whale":
+			_whale_phase = clampf(Whale.phase(ahead), 0.0, 1.0)
+			approach = 1.0 - smoothstep(85.0, 225.0, ahead)
 		var departure := smoothstep(-110.0, 0.0, ahead)
 		target = giant.side * approach * departure
 	# Le jeu peut redessiner plusieurs fois le même instant. La vitesse du
@@ -647,12 +657,25 @@ func _frame() -> void:
 		var amount := absf(_giant_shot)
 		var side := signf(_giant_shot)
 		var panorama := pivot + Vector3(-side * 7.0, height + 5.2, back + 25.0)
-		camera.position = camera.position.lerp(panorama, amount)
 		var pan := lerpf(0.39, 0.51, smoothstep(0.6, 1.5, aspect))
+		var elevation := 0.13
+		if _whale_phase >= 0.0:
+			# Balayer de gauche à droite sans changer le signe du recul.
+			var follow := smoothstep(0.17, 0.9, _whale_phase)
+			var crest := pow(sin(PI * _whale_phase), 2.0)
+			pan = lerpf(0.40, -0.58, follow)
+			panorama = pivot + Vector3(6.0 - 14.0 * follow, height + 2.0, back + 25.0)
+			elevation = 0.22 - 0.26 * crest
+			# Si la fusée devance le recul, élargir le champ au sommet
+			# plutôt que d’accélérer le déplacement de la caméra.
+			field *= 1.0 + 1.5 * (1.0 - amount) * crest
+			field *= maxf(1.0, 1.45 / maxf(aspect, 1.08))
+		camera.position = camera.position.lerp(panorama, amount)
 		camera.fov = lerpf(camera.fov, rad_to_deg(2 * atan(field * maxf(1.0, 1.08 / aspect))), amount)
 		var bearing := lerpf(angle, side * pan, amount)
 		facing = Vector3(sin(bearing), 0.0, -cos(bearing))
-		pitch = lerpf(pitch, 0.13, amount)
+		var lift := 1.0 - pow(1.0 - amount, 3.0) if _whale_phase >= 0.0 else amount
+		pitch = lerpf(pitch, elevation, lift)
 	camera.look_at(camera.position + facing - Vector3.UP * tan(pitch))
 	if run.phase == "crashing" and not reduced_motion:
 		var blend := smoothstep(0, 0.28, run.crash_progress)

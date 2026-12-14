@@ -89,6 +89,10 @@ func _initialize() -> void:
 		_check_hermit_shore(run)
 		run.start_level_test(54, 27)
 		_check_hermit_shore(run)
+		run.start_giant_debug("whale", 27)
+		_check_whale_bridge(run)
+		run.start_level_test(64, 27)
+		_check_whale_bridge(run)
 	_check(Section.Population._mesh_cache.size() == prepared,
 		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:
@@ -118,6 +122,17 @@ func _check_hermit_shore(run: Run) -> void:
 		_audit_section(run, index, seen, true)
 	_check(seen.get("Bernard-l’ermite") == chunk and seen.get("shore") == 3,
 		"Le rivage encadre le tronçon du Bernard-l’ermite sur %d voies" % run.lanes.size())
+
+
+func _check_whale_bridge(run: Run) -> void:
+	var chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
+	var seen := {}
+	for index in range(chunk - 1, chunk + 3):
+		_audit_section(run, index, seen, true)
+	_check(seen.has("Baleine") and seen.has("bridge_pier") and seen.has("bridgePost0"),
+		"Le Pont de la Baleine conserve ses piles et ses poteaux")
+	_check(seen.has("bridgePortal0") and not seen.has("humpback0"),
+		"Une arche reste visible au-delà du saut et aucune autre baleine ne traverse la zone")
 
 
 func _check_lake(run: Run) -> void:
@@ -226,7 +241,11 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 		if section.population.has_node("Bernard-l’ermite"):
 			_check(not seen.has("Bernard-l’ermite"), "Le Bernard-l’ermite n’apparaît que sur un tronçon")
 			seen["Bernard-l’ermite"] = index
-	if shore or oasis or clearing or lake or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
+	var bridge := section.population.has_node("Baleine")
+	if bridge:
+		seen["Baleine"] = true
+		_check(not section.population.has_node("bridgePortal0"), "La travée centrale de la Baleine est dégagée")
+	if shore or oasis or clearing or lake or bridge or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population

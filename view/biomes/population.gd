@@ -719,22 +719,26 @@ func _beach_rock_lift(key: String, mesh: Mesh, pose: Transform3D) -> float:
 		lift = minf(lift, _grid.height(point.x, start - point.z) - center_y - point.y - 0.05)
 	return lift
 
-func _bridge() -> void:
+func _bridge(clear_span := false) -> void:
 	var side := -1 if posmod(index, 2) else 1
 	for i in [19.5, 55.0]:
 		_add("bridge_pier", i, 0.0, 1.0, atan(Road.road_slope(start + i)), Placement.Support.DECK)
-	if posmod(index, 2) == 0:
+	if not clear_span and posmod(index, 2) == 0:
 		_add("bridgePortal0", 36.0, 0.0, 1.0, atan(Road.road_slope(start + 36.0)), Placement.Support.DECK)
 	for s: int in [-1, 1]:
 		if _budget_spent():
 			await _continue_placement
 		for i in 8:
 			_add("bridgePost0", (i + 0.5) * CHUNK / 8, s * (6.34 + Road.LANE_WIDTH), 1.0, 0, Placement.Support.DECK)
+		if clear_span:
+			continue
 		_add("bridge_pennant", 26.0 if s > 0 else 47.0, s * (6.37 + Road.LANE_WIDTH), 1.08, 0.0 if s > 0 else PI,
 			Placement.Support.DECK, "", -0.01)
 		_add("channel_buoy", 17.7 if s > 0 else 54.7, s * (18.9 + _rng.next() * 6.7), 1.10, 0.0, Placement.Support.WATER, "bob")
 		_add("cormorant", 33.5 if s > 0 else 20.2, s * (19.8 + _rng.next() * 5.3), 1.12,
 			0.0, Placement.Support.AIR, "glide", 7.0 + _rng.next() * 2.9)
+	if clear_span:
+		return
 	var boat := "fishingBoat" if posmod(index, 3) == 0 else "sailboat"
 	_add("%s%d" % [boat, posmod(index, 3)], 34.0 + _rng.next() * 5.5, side * (29.0 + _rng.next() * 4.0),
 		1.02 + _rng.next() * 0.15, side * (0.37 + _rng.next() * 0.5), Placement.Support.WATER, "sail")
