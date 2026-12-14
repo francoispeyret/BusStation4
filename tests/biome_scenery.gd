@@ -80,6 +80,10 @@ func _initialize() -> void:
 		_check_lake(run)
 		run.start_level_test(34, 27)
 		_check_lake(run)
+		run.start_giant_debug("fennec", 27)
+		_check_oasis(run)
+		run.start_level_test(44, 27)
+		_check_oasis(run)
 	_check(Section.Population._mesh_cache.size() == prepared,
 		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:
@@ -91,6 +95,15 @@ func _initialize() -> void:
 	else:
 		printerr("%d écarts dans %d sections" % [_errors, _sections])
 	quit(0 if _errors == 0 else 1)
+
+
+func _check_oasis(run: Run) -> void:
+	var chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
+	var seen := {}
+	for index in range(chunk - 1, chunk + 2):
+		_audit_section(run, index, seen, true)
+	for model: String in ["Fennec", "oasis_palm", "oasis_reeds", "road_reflector"]:
+		_check(seen.has(model), "Décor absent de l’oasis du Fennec : " + model)
 
 
 func _check_lake(run: Run) -> void:
@@ -180,7 +193,10 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	var clearing := section.population.has_node("Cerf")
 	if clearing:
 		seen["Cerf"] = true
-	if clearing or lake or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
+	var oasis := section.population.has_node("Fennec")
+	if oasis:
+		seen["Fennec"] = true
+	if oasis or clearing or lake or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population
@@ -404,6 +420,8 @@ func _check_ground(section: Section, grid: Grid, roots: PackedVector3Array, bott
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 	var turtle := section.population.get_node_or_null("Tortue") as Node3D
+	var fox := section.population.get_node_or_null("Fennec") as Node3D
+	var spring := false
 	var lake := false
 	var all_water := false
 	for i in range(0, triangles.size(), 3):
@@ -412,6 +430,10 @@ func _check_ground(section: Section, grid: Grid, roots: PackedVector3Array, bott
 		var a := vertices[triangles[i]]
 		var b := vertices[triangles[i + 1]]
 		var c := vertices[triangles[i + 2]]
+		if fox:
+			var local := fox.transform.affine_inverse() * a
+			if Vector2(local.x, local.z).distance_to(grid.giant_site.INNER) < 5.0:
+				spring = spring or absf(a.y - grid.water_height("desert", grid.start - a.z)) < 0.003
 		if turtle and a.distance_to(turtle.position) < 7.0:
 			# Le masque de rive ne doit pas recouvrir le cœur du bassin d’écume.
 			var shore := uv[triangles[i]]
@@ -446,6 +468,8 @@ func _check_ground(section: Section, grid: Grid, roots: PackedVector3Array, bott
 			"%s : un objet est détaché du sol" % hint)
 	if Terrain.biome_at(grid.start + 36.0, grid.run) == "bridge" and not section.sign:
 		_check(all_water, "%s : section du pont sans surface d'eau" % hint)
+	if fox:
+		_check(spring, "%s : le Fennec entoure la source de l’oasis" % hint)
 	if turtle:
 		_check(lake, "%s : la Tortue baigne dans une eau dégagée au centre du bassin" % hint)
 
