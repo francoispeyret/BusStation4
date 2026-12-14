@@ -243,6 +243,17 @@ func _check_ram_model() -> void:
 	var rig := ram._rig
 	var body := rig.get_node("Body") as MeshInstance3D
 	var mesh := body.mesh
+	# Les trois sommets de chaque triangle partagent la normale de la face au repos.
+	var arrays := mesh.surface_get_arrays(0)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var flat := not indices.is_empty()
+	for i in range(0, indices.size(), 3):
+		var normal := normals[indices[i]]
+		if not normal.is_equal_approx(normals[indices[i + 1]]) or not normal.is_equal_approx(normals[indices[i + 2]]):
+			flat = false
+			break
+	_check(flat, "Le bélier conserve ses facettes low poly")
 	# Sous le ventre, compter les composantes du maillage en réunissant
 	# les sommets de même position séparés par les coutures de la texture.
 	var faces := mesh.get_faces()
