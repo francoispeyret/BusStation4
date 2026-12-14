@@ -631,10 +631,11 @@ func _check_debug_giants(arcade: Node) -> void:
 	_check(panel.is_visible_in_tree() and list.get_child_count() == Run.Giants.ALL.size()
 		and list.get_child_count() > 0 and list.get_child(0).has_focus(),
 		"Le catalogue s’ouvre au clavier sur le premier géant.")
-	_check(list.get_child_count() >= 6 and list.get_child(0).text == "Le Bélier · Collines"
+	_check(list.get_child_count() >= 7 and list.get_child(0).text == "Le Bélier · Collines"
 		and list.get_child(1).text == "Le Chat · Village" and list.get_child(2).text == "Le Cerf · Forêt"
 		and list.get_child(3).text == "La Tortue · Mésa" and list.get_child(4).text == "Le Fennec · Désert"
-		and list.get_child(5).text == "Le Bernard-l’ermite · Plage",
+		and list.get_child(5).text == "Le Bernard-l’ermite · Plage"
+		and list.get_child(6).text == "La Baleine · Pont",
 		"Les crédits proposent les géants dans l’ordre des rencontres.")
 	var initial_size := root.size
 	for window_size in [Vector2i(660, 384), Vector2i(660, 720)]:
@@ -666,6 +667,9 @@ func _check_debug_giants(arcade: Node) -> void:
 			"La sélection lance le paysage du géant.")
 		var ahead := Run.Giants.center_metres(run.road_lap()) - Run.Road.metres_at_z(run.course_z())
 		_check(is_equal_approx(ahead, 225.0), "Le test démarre 225 m avant le géant.")
+		if giant.id == "whale":
+			_check(run.period == "Fin de journée", "Le test de la Baleine démarre au crépuscule.")
+			_check_whale_pause(arcade, run)
 		run.boss = Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP].new()
 		arcade._on_event("boss_defeated", 0)
 		run.boss = null
@@ -686,6 +690,30 @@ func _check_debug_giants(arcade: Node) -> void:
 	arcade.get_node("Audio").finish_run()
 	arcade.get_node("%Home").pressed.emit()
 	_check(run.debug_giant_id.is_empty() and not panel.visible, "L’accueil quitte le test des géants.")
+
+func _check_whale_pause(arcade: Node, run: Run) -> void:
+	var road := arcade.get_node("Road")
+	run.road_z = Run.Road.z_at_distance(Run.Giants.center_metres(run.road_lap()) - 120.0)
+	run.time += 5.0
+	arcade._render_drive_road(run)
+	var whale := road.find_child("Baleine", true, false) as Node3D
+	_check(whale != null, "Le saut est chargé depuis les crédits.")
+	if not whale:
+		return
+	var body := whale.get_node("Corps") as Node3D
+	var pose := body.transform
+	var shot: Transform3D = road._stage.camera.transform
+	var instant := run.time
+	_key(KEY_P, true)
+	_key(KEY_P, false)
+	arcade._physics_process(1.0 / 60.0)
+	_check(arcade.screen == arcade.Screen.PAUSED and run.time == instant
+		and body.transform == pose and road._stage.camera.transform == shot, "La pause fige le saut et la caméra.")
+	_key(KEY_P, true)
+	_key(KEY_P, false)
+	arcade._physics_process(1.0 / 60.0)
+	_check(arcade.screen == arcade.Screen.DRIVING and run.time > instant and body.transform != pose,
+		"La Baleine poursuit son ascension à la reprise de la conduite.")
 
 func _check_level_test_layout(arcade: Node) -> void:
 	var panel: Control = arcade.get_node("%LevelTestPanel")
