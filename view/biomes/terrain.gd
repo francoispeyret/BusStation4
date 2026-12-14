@@ -21,6 +21,7 @@ const VERGE := {"hills":Color("#a7aa72"), "village":Color("#cbb89c"), "forest":C
 const SHOULDER := {"village":6.0, "bridge":4.33, "city":6.90, "snow":1.16}
 const SOFT_SHOULDERS := ["hills", "forest", "mesa", "desert", "beach", "snow"]
 const ASPHALT := {"bridge":Color("#566775"), "city":Color("#4f4e62"), "snow":Color("#576475")}
+const GROUND_Y := -0.06
 const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
 const GROUND_BEND_START := 24.0
 const LAND_PIGMENT := 0.6
@@ -121,19 +122,28 @@ static func water_level(biome: String, z: float, run) -> float:
 
 ## Champ signé du rivage, positif du côté de l'eau. L'échelle en mètres
 ## permet d'écarter les facettes qui n'approchent pas le contour du bassin.
-static func shore_distance(biome: String, x: float, z: float) -> float:
+static func shore_distance(biome: String, x: float, z: float, shoreline = null) -> float:
 	match biome:
-		"mesa": return (1.03 - lake(x, z)) * 9.0
+		"mesa":
+			var distance := (1.03 - lake(x, z)) * 9.0
+			return maxf(distance, shoreline.shore_distance(x, z)) if shoreline else distance
 		"desert": return (1.05 - oasis(x, z)) * 8.0
 		"beach": return x - tide(z) + 0.9
 	return 0.0
 
-static func surface(biome: String, x: float, z: float, normal := Vector3.UP, fleck := 0.5, water := false) -> Color:
+static func surface(biome: String, x: float, z: float, normal := Vector3.UP, fleck := 0.5, water := false,
+		shoreline = null) -> Color:
 	var glaze := 0.27 * sin(x * 0.13 + z * 0.045)
 	glaze += 0.18 * cos(x * 0.045 - z * 0.073) + 0.25 * (fleck - 0.5)
 	glaze += normal.dot(Vector3(-0.78, 0.0, 0.35))
 	match biome:
 		"mesa":
+			if shoreline:
+				var distance: float = shoreline.shore_distance(x, z)
+				if water and distance > 0.0:
+					return _water(Color("#137b88"), Color("#70cab5"), 1.0 - smoothstep(0.0, 22.0, distance), fleck)
+				if not water and distance > -2.5:
+					return Color("#dfa77b", LAND_PIGMENT)
 			var basin_distance := lake(x, z)
 			if water:
 				return _water(Color("#377789"), Color("#87bbaf"), basin_distance / 1.03, fleck)

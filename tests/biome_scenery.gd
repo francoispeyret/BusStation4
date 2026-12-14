@@ -68,7 +68,7 @@ func _initialize() -> void:
 			for index in range(seam - 1, seam + 2):
 				_audit_section(run, index, {}, index == seam)
 		_check_reservations(run)
-		for marker: int in [15, 45]:
+		for marker: int in [15, 15 + Run.Giants.INTERVAL * Run.Giants.ALL.size()]:
 			_check_square_houses(wide, marker)
 		# L’accès des crédits emprunte le virage du tour 5. En course, le
 		# centre du tour 25 se trouve presque à la fin de son tronçon.
@@ -76,6 +76,10 @@ func _initialize() -> void:
 		_check_clearing(run)
 		run.start_level_test(24, 27)
 		_check_clearing(run)
+		run.start_giant_debug("turtle", 27)
+		_check_lake(run)
+		run.start_level_test(34, 27)
+		_check_lake(run)
 	_check(Section.Population._mesh_cache.size() == prepared,
 		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:
@@ -87,6 +91,14 @@ func _initialize() -> void:
 	else:
 		printerr("%d écarts dans %d sections" % [_errors, _sections])
 	quit(0 if _errors == 0 else 1)
+
+
+func _check_lake(run: Run) -> void:
+	var chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
+	var seen := {}
+	for index in range(chunk - 1, chunk + 2):
+		_audit_section(run, index, seen, true)
+	_check(seen.has("Tortue"), "La Tortue se trouve sur le lac de la Mésa")
 
 
 func _check_clearing(run: Run) -> void:
@@ -162,10 +174,13 @@ func _check_sliced(run: Run, index: int, reference: Section) -> void:
 func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool) -> void:
 	var section := Section.new()
 	section.build(run, index, PAINT)
+	var lake := section.population.has_node("Tortue")
+	if lake:
+		seen["Tortue"] = true
 	var clearing := section.population.has_node("Cerf")
 	if clearing:
 		seen["Cerf"] = true
-	if clearing or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
+	if clearing or lake or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population
@@ -387,6 +402,9 @@ func _check_ground(section: Section, grid: Grid, roots: PackedVector3Array, bott
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var triangles: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var turtle := section.population.get_node_or_null("Tortue") as Node3D
+	var lake := false
 	var all_water := false
 	for i in range(0, triangles.size(), 3):
 		if colors[triangles[i]].a >= 0.4:
@@ -394,6 +412,11 @@ func _check_ground(section: Section, grid: Grid, roots: PackedVector3Array, bott
 		var a := vertices[triangles[i]]
 		var b := vertices[triangles[i + 1]]
 		var c := vertices[triangles[i + 2]]
+		if turtle and a.distance_to(turtle.position) < 7.0:
+			# Le masque de rive ne doit pas recouvrir le cœur du bassin d’écume.
+			var shore := uv[triangles[i]]
+			lake = lake or (shore.x > shore.y and shore.y > 0.0
+				and absf(a.y - grid.water_height("mesa", grid.start - a.z)) < 0.003)
 		var z := grid.start - (a.z + b.z + c.z) / 3.0
 		var biome := Terrain.biome_at(z, grid.run)
 		if not Terrain.WATER_LEVELS.has(biome):
@@ -423,6 +446,8 @@ func _check_ground(section: Section, grid: Grid, roots: PackedVector3Array, bott
 			"%s : un objet est détaché du sol" % hint)
 	if Terrain.biome_at(grid.start + 36.0, grid.run) == "bridge" and not section.sign:
 		_check(all_water, "%s : section du pont sans surface d'eau" % hint)
+	if turtle:
+		_check(lake, "%s : la Tortue baigne dans une eau dégagée au centre du bassin" % hint)
 
 func _check_reservations(run: Run) -> void:
 	run.set_route(["hills", "village"])

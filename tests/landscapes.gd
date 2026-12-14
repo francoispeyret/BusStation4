@@ -4,7 +4,9 @@ const Road = preload("res://arcade/road.gd")
 const Section = preload("res://view/biomes/road_section.gd")
 const CoopRun := preload("res://arcade/coop_run.gd")
 const RoadView = preload("res://view/road_view.gd")
-const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf"}
+const SkeletonCheck := preload("res://tests/skeleton_check.gd")
+const Turtle := preload("res://view/giants/turtle.gd")
+const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf", 35: "Tortue"}
 
 var errors := 0
 
@@ -249,9 +251,10 @@ func _check_giant_route() -> void:
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
 	_check(run.giant_for_lap(5).id == "ram" and run.giant_for_lap(15).id == "cat"
-		and run.giant_for_lap(25).id == "stag" and run.giant_for_lap(35).id == "ram"
-		and run.giant_for_lap(45).id == "cat" and run.giant_for_lap(55).id == "stag",
-		"Le Bélier, le Chat puis le Cerf se succèdent tous les dix tours à partir du tour 5")
+		and run.giant_for_lap(25).id == "stag" and run.giant_for_lap(35).id == "turtle"
+		and run.giant_for_lap(45).id == "ram" and run.giant_for_lap(55).id == "cat"
+		and run.giant_for_lap(65).id == "stag" and run.giant_for_lap(75).id == "turtle",
+		"Le Bélier, le Chat, le Cerf puis la Tortue se succèdent tous les dix tours à partir du tour 5")
 	run.set_route(["forest", "city", "snow", "beach", "bridge"])
 	_check(run.giant_for_lap(5).is_empty() and run.biome_for_lap(5) == "bridge", "Le benchmark conserve son pont")
 	run.start_level_test(4, 17)
@@ -260,6 +263,8 @@ func _check_giant_route() -> void:
 	_check(run.biome == "village" and run.giant_for_lap(15).id == "cat", "Le chat veille sur le Village du tour 15")
 	run.start_level_test(24, 17)
 	_check(run.biome == "forest" and run.giant_for_lap(25).id == "stag", "Le cerf veille sur la Forêt du tour 25")
+	run.start_level_test(34, 17)
+	_check(run.biome == "mesa" and run.giant_for_lap(35).id == "turtle", "La Tortue veille sur la Mésa du tour 35")
 	_check(not run.start_giant_debug("inconnu", 42) and run.course_seed == 17, "Un identifiant invalide ne relance pas le tour")
 	var coop := CoopRun.new()
 	coop.start(11)
@@ -272,6 +277,9 @@ func _check_giant_route() -> void:
 		_check(player.giant_for_lap(25).is_empty() and player.giant_for_lap(27) == Run.Giants.for_level(25)
 			and player.biome_for_lap(27) == "forest",
 			"Les deux pilotes retrouvent le Cerf de la Forêt après la prolongation du boss")
+		_check(player.giant_for_lap(35).is_empty() and player.giant_for_lap(37) == Run.Giants.for_level(35)
+			and player.biome_for_lap(37) == "mesa",
+			"Les deux pilotes retrouvent la Tortue de la Mésa après la prolongation du boss")
 
 
 func _check_facets(mesh: Mesh, title: String) -> void:
@@ -417,7 +425,6 @@ func _check_ram_model() -> void:
 
 
 func _check_stag_model() -> void:
-	const SkeletonCheck := preload("res://tests/skeleton_check.gd")
 	var stag := preload("res://view/giants/stag.gd").new()
 	var rig := stag._rig
 	var body := rig.get_node("Body") as MeshInstance3D
@@ -485,9 +492,11 @@ func _check_giant_scenery() -> void:
 	for wide: bool in [false, true]:
 		var run := Run.new(true, true, wide)
 		run.start(27)
-		for marker: int in [5, 15, 25, 35, 45, 55]:
+		# Deux cycles complets pour vérifier les mêmes décors sur des courbes différentes.
+		var cycle := Run.Giants.INTERVAL * GIANT_NODES.size()
+		for marker in range(Run.Giants.FIRST_LAP, 2 * cycle, Run.Giants.INTERVAL):
 			var giant := run.giant_for_lap(marker)
-			var expected: String = GIANT_NODES[marker % 30]
+			var expected: String = GIANT_NODES[marker % cycle]
 			var center := Run.Giants.center_z(marker)
 			var chunk := floori(center / Section.CHUNK)
 			var actors := 0
@@ -511,6 +520,8 @@ func _check_giant_scenery() -> void:
 						_check_cat_square(plot, center)
 					elif giant.id == "stag":
 						_check_stag_clearing(plot, center)
+					elif giant.id == "turtle":
+						_check_turtle_lake(plot, center)
 				var ram := plot.get_node_or_null("Bélier") as Node3D
 				if ram:
 					_check(absf(plot.start - ram.position.z - center) < 0.001
@@ -593,6 +604,70 @@ func _check_cat_square(plot: Section.Population, center: float) -> void:
 	_check(walkers > 0, "La place du Chat conserve ses piétons")
 
 
+func _check_turtle_lake(plot: Section.Population, center: float) -> void:
+	var turtle := plot.get_node_or_null("Tortue") as Turtle
+	_check(turtle != null and absf(plot.start - turtle.position.z - center) < 0.001,
+		"La Tortue apparaît à mi-parcours sur le tronçon central")
+	if not turtle:
+		return
+	var rig := turtle._rig
+	var body := rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "La Tortue")
+	plot.run.road_z = center
+	plot.animate(0.0, false)
+	var rest := SkeletonCheck.poses(rig)
+	var points := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	plot.animate(4.0, false)
+	var raised := SkeletonCheck.poses(rig)
+	_check(turtle._water.visible and turtle._water._drops.visible_instance_count > 0
+		and turtle._water._rings.visible_instance_count > 0, "Les gouttes forment des cercles sur le lac")
+	var moved := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	var feet := [-1, -1, -1, -1]
+	var beak := 0
+	var rigid := true
+	var margin := INF
+	for i in points.size():
+		var point := points[i]
+		if point.x > points[beak].x:
+			beak = i
+		if point.x < 5.0 and point.y > 12.0 and point.distance_to(moved[i]) > 0.001:
+			rigid = false
+		# Le point le plus bas de chaque quadrant donne le dessous d’une patte.
+		var foot := int(point.x > 0.0) + 2 * int(point.z > 0.0)
+		var lowest: int = feet[foot]
+		if lowest < 0 or point.y < points[lowest].y:
+			feet[foot] = i
+		for vertex: Vector3 in [point, moved[i]]:
+			var world := turtle.transform * vertex
+			margin = minf(margin, Road.road_x(plot.start - world.z) - plot.run.drivable_half_width - world.x)
+	_check(margin > 0.0, "La Tortue reste à gauche de l’accotement pendant le mouvement")
+	_check(rigid and moved[beak].y > points[beak].y + 0.1, "La Tortue lève le bec sans déformer sa carapace")
+	_check(not feet.has(-1), "Quatre pattes distinctes sous la carapace")
+	for foot in feet.size():
+		var i: int = feet[foot]
+		if i < 0:
+			continue
+		var sole := turtle.transform * points[i]
+		var z := plot.start - sole.z
+		var floor_y := plot._grid._facet_height(sole.x, z)
+		var water := plot._grid.water_height("mesa", z)
+		_check(water > floor_y + 1.0, "Le bassin s’étend sous les quatre pattes")
+		if foot == 3:
+			_check(sole.y > water and moved[i].distance_to(points[i]) > 0.1,
+				"La patte avant proche du bus se déplace au-dessus du lac")
+		else:
+			_check(absf(sole.y - floor_y) < 0.06 and moved[i].distance_to(points[i]) < 0.001,
+				"Les trois appuis restent fixes sur le fond du lac")
+	for time: float in [11.0, 12.0]:
+		plot.animate(time, false)
+		_check(SkeletonCheck.poses(rig) == rest, "La Tortue revient au repos avant le cycle suivant")
+	plot.animate(16.0, false)
+	_check(SkeletonCheck.poses(rig) == raised, "Le mouvement de la Tortue est reproductible")
+	plot.animate(4.0, true)
+	_check(SkeletonCheck.poses(rig) == rest and not turtle._water.visible,
+		"Les animations réduites immobilisent la Tortue et masquent ses remous")
+
+
 func _check_giant_camera() -> void:
 	for marker: int in GIANT_NODES:
 		_check_giant_approach(Run.Giants.for_level(marker).id)
@@ -663,6 +738,11 @@ func _check_giant_coop(marker: int) -> void:
 	var vehicle: Node3D = road._traffic._vehicles.get(car.id)
 	_check(vehicle != null and road._stage.camera.is_position_in_frustum(vehicle.global_position + Vector3.UP),
 		"La circulation reste visible pendant le panorama du tour %d" % marker)
+	var chunk := floori(Run.Giants.center_z(marker) / Section.CHUNK)
+	var section: Section = road._chunks[chunk]
+	var giant := section.population.find_child(GIANT_NODES[marker], true, false) as Node3D
+	_check(giant != null and road._stage.camera.is_position_in_frustum(giant.global_position + Vector3.UP * 10.0),
+		"Le géant du tour %d est visible depuis les deux bus" % marker)
 	for view in [road._stage, road._partner_stage]:
 		_check(road._stage.camera.is_position_in_frustum(view.coach.global_position + Vector3.UP),
 			"Le panorama cadre les deux pilotes en butée")
