@@ -68,8 +68,14 @@ func _initialize() -> void:
 			for index in range(seam - 1, seam + 2):
 				_audit_section(run, index, {}, index == seam)
 		_check_reservations(run)
-		for marker: int in [15, 35]:
+		for marker: int in [15, 45]:
 			_check_square_houses(wide, marker)
+		# L’accès des crédits emprunte le virage du tour 5. En course, le
+		# centre du tour 25 se trouve presque à la fin de son tronçon.
+		run.start_giant_debug("stag", 27)
+		_check_clearing(run)
+		run.start_level_test(24, 27)
+		_check_clearing(run)
 	_check(Section.Population._mesh_cache.size() == prepared,
 		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:
@@ -81,6 +87,16 @@ func _initialize() -> void:
 	else:
 		printerr("%d écarts dans %d sections" % [_errors, _sections])
 	quit(0 if _errors == 0 else 1)
+
+
+func _check_clearing(run: Run) -> void:
+	var chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
+	var seen := {}
+	for index in range(chunk - 1, chunk + 2):
+		_audit_section(run, index, seen, index == chunk)
+	var firs := seen.has("fir0") or seen.has("fir1") or seen.has("fir2")
+	_check(firs and seen.has("Cerf") and seen.has("fern_bank") and seen.has("road_reflector"),
+		"La clairière du Cerf conserve les fougères, les sapins et les balises de la route")
 
 
 func _check_square_houses(wide: bool, marker: int) -> void:
@@ -146,7 +162,10 @@ func _check_sliced(run: Run, index: int, reference: Section) -> void:
 func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool) -> void:
 	var section := Section.new()
 	section.build(run, index, PAINT)
-	if index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
+	var clearing := section.population.has_node("Cerf")
+	if clearing:
+		seen["Cerf"] = true
+	if clearing or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population
