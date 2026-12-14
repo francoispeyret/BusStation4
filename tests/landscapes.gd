@@ -2,6 +2,7 @@ extends SceneTree
 const Run = preload("res://arcade/run.gd")
 const Road = preload("res://arcade/road.gd")
 const Section = preload("res://view/biomes/road_section.gd")
+const CoopRun := preload("res://arcade/coop_run.gd")
 const RoadView = preload("res://view/road_view.gd")
 
 var errors := 0
@@ -17,10 +18,14 @@ func _initialize() -> void:
 	_check_road_shapes()
 	_check_natural_shoulders()
 	_check_route(run)
+	_check_giant_route()
 	_check_first_marker(run)
 	await _check_streaming(run)
+	_check_ram_model()
+	_check_giant_scenery()
+	_check_giant_camera()
 	if errors == 0:
-		print("Paysages vérifiés : tracé, génération, bornes, préparation progressive et réutilisation des tronçons.")
+		print("Paysages vérifiés : tracé, génération, bornes, tronçons, géants et caméra.")
 	quit(0 if errors == 0 else 1)
 
 
@@ -177,8 +182,19 @@ func _check_streaming(run: Run) -> void:
 	run.road_z = Section.CHUNK
 	road.render_run(run)
 	_check(road._chunks.get(index) == ahead and ahead.visible, "La route affiche le tronçon déjà préparé")
-	run.set_route(["hills", "bridge"])
+	# Avec la portée minimale, préparer le pâturage en roulant, sans le
+	# préchargement dont bénéficie le raccourci accessible dans les crédits.
 	road.set_detail(0)
+	var pasture := floori(Run.Giants.center_z(5) / Section.CHUNK)
+	run.road_z = (pasture - RoadView.CHUNKS_AHEAD[0] - 1) * Section.CHUNK
+	road.render_run(run)
+	for frame in 25:
+		await process_frame
+		run.road_z += Run.ROCKET_SPEED / 3.6 / 30.0
+		road.render_run(run)
+	_check(road._next_index == pasture and road._next_ready and road._next_section.population.has_node("Bélier"),
+		"Le bélier est prêt avant le passage en fusée à 30 images/s")
+	run.set_route(["hills", "bridge"])
 	run.road_z = Road.z_for_lap(2)
 	road.render_run(run)
 	var boundary := floori(run.road_z / Section.CHUNK)
@@ -211,4 +227,186 @@ func _check_opening_sections() -> void:
 	race.start(23)
 	road.render_run(race)
 	_check(road._chunks[0] == hills and hills.visible, "Rejouer réutilise les Collines à nouveau")
+	road.free()
+
+
+func _check_giant_route() -> void:
+	var run := Run.new()
+	run.start(11)
+	for entry: Dictionary in Run.Giants.ALL:
+		_check(entry.biome in Run.BIOMES and RoadView.GiantScenery.BY_ID.has(entry.id),
+			"Chaque géant possède un paysage et un décor")
+	for marker in range(1, 106):
+		var giant := run.giant_for_lap(marker)
+		_check((not giant.is_empty()) == (marker % 10 == 5), "Cadence des géants au tour %d" % marker)
+		if not giant.is_empty():
+			_check(run.biome_for_lap(marker) == giant.biome, "Paysage du géant au tour %d" % marker)
+			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
+				"Le géant se trouve à 500 m de la borne")
+	run.set_route(["forest", "city", "snow", "beach", "bridge"])
+	_check(run.giant_for_lap(5).is_empty() and run.biome_for_lap(5) == "bridge", "Le benchmark conserve son pont")
+	run.start_level_test(4, 17)
+	_check(run.biome == "hills" and run.giant_for_lap(5).id == "ram", "Le bélier veille sur les Collines du tour 5")
+	_check(not run.start_giant_debug("inconnu", 42) and run.course_seed == 17, "Un identifiant invalide ne relance pas le tour")
+	var coop := CoopRun.new()
+	coop.start(11)
+	# Le taxi a retenu le tour 10 pendant deux kilomètres supplémentaires.
+	coop.players[0]._held_lap_markers = PackedInt32Array([11, 12])
+	for player in coop.players:
+		_check(player.giant_for_lap(15).is_empty() and player.giant_for_lap(17) == Run.Giants.for_level(15)
+			and player.biome_for_lap(17) == Run.Giants.for_level(15).biome,
+			"Les deux pilotes retrouvent le tour 15 après la prolongation du boss")
+
+
+func _check_ram_model() -> void:
+	var ram := preload("res://view/giants/ram.gd").new()
+	var rig := ram._rig
+	var body := rig.get_node("Body") as MeshInstance3D
+	var mesh := body.mesh
+	# Les trois sommets de chaque triangle partagent la normale de la face au repos.
+	var arrays := mesh.surface_get_arrays(0)
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var flat := not indices.is_empty()
+	for i in range(0, indices.size(), 3):
+		var normal := normals[indices[i]]
+		if not normal.is_equal_approx(normals[indices[i + 1]]) or not normal.is_equal_approx(normals[indices[i + 2]]):
+			flat = false
+			break
+	_check(flat, "Le bélier conserve ses facettes low poly")
+	# Sous le ventre, compter les composantes du maillage en réunissant
+	# les sommets de même position séparés par les coutures de la texture.
+	var faces := mesh.get_faces()
+	var edges := {}
+	for i in range(0, faces.size(), 3):
+		for j in 3:
+			var a := faces[i + j]
+			var b := faces[i + (j + 1) % 3]
+			if a.y < 4.0 and b.y < 4.0:
+				if not edges.has(a):
+					edges[a] = []
+				if not edges.has(b):
+					edges[b] = []
+				edges[a].append(b)
+				edges[b].append(a)
+	var feet := 0
+	while not edges.is_empty():
+		var pending: Array[Vector3] = [edges.keys()[0]]
+		var bottom := INF
+		while not pending.is_empty():
+			var point: Vector3 = pending.pop_back()
+			if edges.has(point):
+				bottom = minf(bottom, point.y)
+				pending.append_array(edges[point])
+				edges.erase(point)
+		_check(absf(bottom) < 0.01, "Chaque sabot touche le sol")
+		feet += 1
+	_check(feet == 4, "Le bélier possède exactement quatre pattes")
+	var head := rig.find_bone("Head")
+	var fleece := rig.find_bone("Fleece")
+	var rest := rig.get_bone_pose(fleece)
+	var wind := ram.get_node("Cou/Souffle") as MeshInstance3D
+	ram.sample(4.0, false)
+	_check(rig.get_bone_pose(head).is_equal_approx(ram.get_node("Cou").transform) and wind.visible,
+		"Le souffle suit la tête du bélier")
+	_check(not rig.get_bone_pose(fleece).is_equal_approx(rest), "La toison accompagne la respiration")
+	ram.sample(4.0, true)
+	_check(not wind.visible, "Les animations réduites masquent le souffle")
+	ram.free()
+
+
+func _check_giant_scenery() -> void:
+	var paint := StandardMaterial3D.new()
+	for wide: bool in [false, true]:
+		var run := Run.new(true, true, wide)
+		run.start(27)
+		for marker: int in [5, 15, 35]:
+			if run.giant_for_lap(marker).id != "ram":
+				continue
+			var center := Run.Giants.center_z(marker)
+			var chunk := floori(center / Section.CHUNK)
+			var actors := 0
+			var mills := 0
+			for index in range(chunk - 1, chunk + 2):
+				var section := Section.new()
+				section.begin_build(run, index, paint)
+				# Épuiser le budget, puis finir sans échéance comme lors d’un saut de position.
+				for step in 40:
+					if section.advance_build(1, 1) or (section.population and section.population._placing):
+						break
+				var plot := section.population
+				_check(plot != null and plot._placing, "Le placement de la prairie peut être suspendu")
+				for step in 25:
+					if section.advance_build():
+						break
+				_check(section._course == null and not plot._placing, "Le placement de la prairie reprend et s’achève")
+				var ram := plot.get_node_or_null("Bélier") as Node3D
+				if ram:
+					actors += 1
+					_check(absf(plot.start - ram.position.z - center) < 0.001
+						and ram.position.x < Road.road_x(center) - run.drivable_half_width, "Bélier au milieu et hors chaussée")
+					var neck := ram.get_node("Cou") as Node3D
+					run.road_z = center
+					plot.animate(0.0, false)
+					var idle := neck.transform
+					plot.animate(4.0, false)
+					_check(neck.transform != idle, "Le bélier lève la tête")
+					plot.animate(0.0, false)
+					_check(neck.transform == idle, "Le temps de course suffit pour rejouer la pose")
+				if plot._sails:
+					mills += 1
+				section.free()
+			_check(actors == 1 and mills == 1, "Un seul bélier et son moulin entre les tronçons du tour %d" % marker)
+
+
+func _check_giant_camera() -> void:
+	var stage := RoadView.Stage.new()
+	root.add_child(stage)
+	var run := Run.new()
+	for speed: float in [70.0, Run.BOOST_SPEED, Run.ROCKET_SPEED]:
+		run.start_giant_debug("ram", 41)
+		run.speed = speed
+		var previous := 0.0
+		var maximum := 0.0
+		var dt := 1.0 / 30.0
+		for i in ceili(540.0 / (speed / 3.6 * dt)):
+			var travel := i * dt * speed / 3.6
+			run.road_z = Road.z_at_distance(4275.0 + travel)
+			run.time = i * dt
+			run.rocket_remaining = maxf(0.0, 400.0 - travel) if speed == Run.ROCKET_SPEED else 0.0
+			stage.render_run(run)
+			var amount := absf(stage._giant_shot)
+			_check(absf(amount - previous) <= stage.GIANT_SHOT_RATE * dt + 1e-7, "Vitesse de transition plafonnée")
+			maximum = maxf(maximum, amount)
+			previous = amount
+			if i % 30 == 0:
+				var pose := stage.camera.transform
+				stage.render_run(run)
+				_check(stage.camera.transform == pose, "En pause, le même instant conserve le cadrage")
+			if absf(travel - 225.0) < 1.5:
+				_check(stage.camera.position.z > 26.0, "La caméra recule même en fusée")
+		_check(is_zero_approx(previous) and maximum > 0.5, "Panorama puis retour complet à la conduite")
+		_check(maximum < 0.95 if speed == Run.ROCKET_SPEED else is_equal_approx(maximum, 1.0),
+			"La fusée ne force pas la fin de la transition")
+	stage.reduced_motion = true
+	run.road_z = Run.Giants.center_z(5)
+	run.time += 5.0
+	stage.render_run(run)
+	_check(is_zero_approx(stage._giant_shot), "Les animations réduites conservent la caméra de conduite")
+	stage.free()
+
+	var coop := CoopRun.new()
+	coop.start(14)
+	var road := RoadView.new()
+	root.add_child(road)
+	road.set_partner(coop.players[1], "lagon")
+	for player in coop.players:
+		player.lane_x = -2.0 if player.player_index == 0 else 2.0
+		player.depth_offset = Run.MAX_DEPTH_OFFSET * player.player_index
+		player.road_z = player._road_z_at_course(Run.Giants.center_z(5))
+		player.world_heading = atan(Road.road_slope(player.road_z))
+	road.render_run(coop.camera_run())
+	for view in [road._stage, road._partner_stage]:
+		_check(road._stage.camera.is_position_in_frustum(view.coach.global_position + Vector3.UP),
+			"Le panorama cadre les deux pilotes en butée")
 	road.free()

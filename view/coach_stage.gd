@@ -22,6 +22,8 @@ const UNLOCK_SECONDS := 1.50
 const UNLOCK_REDUCED_SECONDS := 0.65
 const UNLOCK_COLOR_START := 0.54
 const HYPNOSIS_LIGHT_LAYER := 3
+# Fraction maximale du mouvement de caméra par seconde de conduite.
+const GIANT_SHOT_RATE := 0.32
 
 var camera: Camera3D
 var coach := Node3D.new()
@@ -59,6 +61,9 @@ var _displayed_locked := false
 var _displayed_alpha := 1.0
 var _showroom := false
 var _framed_run: Run
+var _shot_sequence := -1
+var _shot_time := 0.0
+var _giant_shot := 0.0
 var _unlocking_coach := ""
 var _unlock_progress := 0.0
 var reduced_motion := false
@@ -329,6 +334,8 @@ func render_run(run, showroom := false, shared_night := 0.0, shared_camera: Came
 		_spell_stack.transform = _hinge.transform * trailer_body.transform if _hinge else Transform3D.IDENTITY
 		_spell_stack.render_run(run, reduced_motion)
 		_balloon_fx.render_run(run, reduced_motion)
+	if not partner_view:
+		_update_giant_shot(run)
 	_framed_run = run
 	if not partner_view:
 		var lock_exit := 0.77 if reduced_motion else 0.96
@@ -519,6 +526,25 @@ static func _balloon_framing(run: Run) -> float:
 		* (1.0 - smoothstep(Run.BALLOON_BURST_AT, Run.BALLOON_SECONDS, elapsed))
 
 
+func _update_giant_shot(run: Run) -> void:
+	var target := 0.0
+	var marker := run.road_lap()
+	var giant := run.giant_for_lap(marker)
+	if not _showroom and not reduced_motion and not giant.is_empty():
+		var ahead := Run.Giants.center_metres(marker) - Road.metres_at_z(run.course_z())
+		var approach := 1.0 - smoothstep(44.0, 204.0, ahead)
+		var departure := smoothstep(-110.0, 0.0, ahead)
+		target = giant.side * approach * departure
+	# Le jeu peut redessiner plusieurs fois le même instant. La vitesse du
+	# turbo ou de la fusée ne raccourcit jamais la durée de la transition.
+	if run != _framed_run or run.sequence != _shot_sequence or run.time < _shot_time:
+		_giant_shot = target
+	else:
+		_giant_shot = move_toward(_giant_shot, target, GIANT_SHOT_RATE * (run.time - _shot_time))
+	_shot_sequence = run.sequence
+	_shot_time = run.time
+
+
 func _frame() -> void:
 	var run := _framed_run
 	if not run:
@@ -615,6 +641,18 @@ func _frame() -> void:
 	var aim := lerpf(1.52, height - tan(chase_pitch) * back, sweep * sweep)
 	var facing := Vector3(sin(angle), 0, -cos(angle))
 	camera.position = pivot - facing * radius + Vector3.UP * (aim + tan(pitch) * radius)
+	if _giant_shot != 0.0:
+		# Stabiliser le panorama dans les virages. Le bus reste dans le tiers
+		# opposé au géant et le cadrage conserve le débattement des deux bus.
+		var amount := absf(_giant_shot)
+		var side := signf(_giant_shot)
+		var panorama := pivot + Vector3(-side * 7.0, height + 5.2, back + 25.0)
+		camera.position = camera.position.lerp(panorama, amount)
+		var pan := lerpf(0.39, 0.51, smoothstep(0.6, 1.5, aspect))
+		camera.fov = lerpf(camera.fov, rad_to_deg(2 * atan(field * maxf(1.0, 1.08 / aspect))), amount)
+		var bearing := lerpf(angle, side * pan, amount)
+		facing = Vector3(sin(bearing), 0.0, -cos(bearing))
+		pitch = lerpf(pitch, 0.13, amount)
 	camera.look_at(camera.position + facing - Vector3.UP * tan(pitch))
 	if run.phase == "crashing" and not reduced_motion:
 		var blend := smoothstep(0, 0.28, run.crash_progress)

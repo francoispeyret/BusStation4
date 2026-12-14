@@ -99,6 +99,8 @@ func begin_build(course, chunk_index: int, grid: Grid) -> void:
 	_relief.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_relief.set_material(Landforms.PAINT)
 	var extents: Array[AABB] = []
+	if grid.giant_site:
+		return
 	for biome in _themes:
 		Landforms.append_bank(_relief, grid, CHUNK, biome, extents)
 	for extent in extents:
@@ -112,20 +114,23 @@ func _place_theme() -> void:
 	_theme = _themes[_theme_index]
 	_rng = Stream.new(index + 911)
 	_phases = Stream.new(index + 337)
-	match _theme:
-		"hills": await _hills()
-		"village": await _village()
-		"forest": await _forest()
-		"mesa": await _mesa()
-		"desert": await _desert()
-		"beach": await _beach()
-		"bridge": await _bridge()
-		"city": await _city()
-		"snow": await _snow()
-	if _theme in ["forest", "mesa", "desert"]:
-		for side: int in [-1, 1]:
-			for z: float in [12.0, 48.0]:
-				_add("road_reflector", z, side * (ROAD + 1.10), 1.0, atan(Road.road_slope(start + z)))
+	if _grid.giant_site:
+		await _grid.giant_site.populate(self)
+	else:
+		match _theme:
+			"hills": await _hills()
+			"village": await _village()
+			"forest": await _forest()
+			"mesa": await _mesa()
+			"desert": await _desert()
+			"beach": await _beach()
+			"bridge": await _bridge()
+			"city": await _city()
+			"snow": await _snow()
+		if _theme in ["forest", "mesa", "desert"]:
+			for side: int in [-1, 1]:
+				for z: float in [12.0, 48.0]:
+					_add("road_reflector", z, side * (ROAD + 1.10), 1.0, atan(Road.road_slope(start + z)))
 	_theme_index += 1
 	_placing = false
 
@@ -268,6 +273,8 @@ func animate(time: float, reduced_motion: bool) -> void:
 			var loft: MultiMeshInstance3D = _crash_lofts.get(boss.crash_lot.row)
 			if loft:
 				loft.hide()
+	if _grid.giant_site:
+		_grid.giant_site.sample(time, reduced_motion)
 	if absf(run.road_z - (start + CHUNK * 0.5)) > 191.0:
 		return
 	if _sails:

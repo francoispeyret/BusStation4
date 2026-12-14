@@ -144,6 +144,8 @@ func _ready() -> void:
 	%Credits.pressed.connect(_show_credits)
 	%BossDebug.pressed.connect(_open_boss_debug.bind(%BossDebug))
 	%BossDebugSelect.pressed.connect(_open_boss_debug.bind(%BossDebugSelect))
+	%GiantDebug.pressed.connect(_open_giant_debug.bind(%GiantDebug))
+	%GiantDebugSelect.pressed.connect(_open_giant_debug.bind(%GiantDebugSelect))
 	%LevelTest.pressed.connect(_open_level_test.bind(%LevelTest))
 	%CompletedLaps.max_value = Run.MAX_LEVEL_TEST_LAPS
 	%CompletedLaps.value_changed.connect(_refresh_level_test_preview)
@@ -316,6 +318,9 @@ func _on_primary() -> void:
 		$Audio.set_suspended(false)
 	elif screen == Screen.RESULTS and run.debug_boss_lap > 0:
 		_start_boss_debug(run.debug_boss_lap)
+		return
+	elif screen == Screen.RESULTS and not run.debug_giant_id.is_empty():
+		_start_giant_debug(run.debug_giant_id)
 		return
 	elif screen == Screen.RESULTS and _level_test_laps >= 0:
 		_start_level_test(_level_test_laps)
@@ -614,9 +619,10 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Updates.visible = screen == Screen.HOME
 	%Coop.visible = screen == Screen.HOME
 	var debug_boss := not _coop_active() and run.debug_boss_lap > 0
-	%Signing.visible = screen == Screen.RESULTS and not saved and not debug_boss and _level_test_laps < 0 \
+	%Signing.visible = screen == Screen.RESULTS and not saved and not _is_test_run(run) \
 		and (not _coop_active() or not _coop_score_queue.is_empty())
 	%BossDebugSelect.visible = screen == Screen.RESULTS and debug_boss
+	%GiantDebugSelect.visible = screen == Screen.RESULTS and not _coop_active() and not run.debug_giant_id.is_empty()
 	%Home.visible = screen == Screen.RESULTS
 	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase not in ["stopping", "crashing", "boss_outro"])
 	if screen == Screen.BENCH_PAUSED:
@@ -680,8 +686,11 @@ func _on_initials_editing_changed(editing: bool) -> void:
 	elif screen == Screen.RESULTS:
 		%Summary.text = _score_summary
 
+func _is_test_run(state: Run) -> bool:
+	return _level_test_laps >= 0 or state.debug_boss_lap > 0 or not state.debug_giant_id.is_empty()
+
 func _save_score() -> void:
-	if saved or screen != Screen.RESULTS or _level_test_laps >= 0 or (not _coop_active() and run.debug_boss_lap > 0):
+	if saved or screen != Screen.RESULTS or _is_test_run(run):
 		return
 	var score_run := run
 	if _coop_active():
@@ -729,7 +738,7 @@ func _set_panel(panel: Control, title := "", opener: Button = null, entry: Contr
 		(entry if entry != null else %PanelBack).grab_focus()
 
 func _close_panel() -> void:
-	if _panel_opener in [%BossDebug, %LevelTest]:
+	if _panel_opener in [%BossDebug, %GiantDebug, %LevelTest]:
 		var entry := _panel_opener
 		_show_credits()
 		entry.grab_focus()
@@ -804,7 +813,7 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "bus_crash":
 		%Notice.reset_notices()
-	elif kind == "boss_defeated" and state.debug_boss_lap == 0 and _level_test_laps < 0:
+	elif kind == "boss_defeated" and not _is_test_run(state):
 		for coach: String in COACH_REWARDS:
 			var reward: Dictionary = COACH_REWARDS[coach]
 			if reward.boss == boss_id and %CabinetOptions.unlock_coach(coach):
@@ -1001,6 +1010,7 @@ func _save_report() -> void:
 
 func _show_credits() -> void:
 	%BossDebug.visible = screen == Screen.HOME
+	%GiantDebug.visible = screen == Screen.HOME
 	%LevelTest.visible = screen == Screen.HOME
 	if %CreditsText.text.is_empty():
 		var sections := PackedStringArray()
@@ -1052,6 +1062,32 @@ func _start_level_test(completed_laps: int) -> void:
 	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
 	_enter_drive()
 
+func _add_debug_entry(list: VBoxContainer, title: String, launch: Callable) -> void:
+	var button := Button.new()
+	button.text = title
+	button.custom_minimum_size.y = 48.0
+	button.theme_type_variation = &"MenuNav"
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.pressed.connect(launch)
+	list.add_child(button)
+
+func _open_giant_debug(opener: Button) -> void:
+	var list: VBoxContainer = %GiantDebugList
+	if list.get_child_count() == 0:
+		for giant: Dictionary in Run.Giants.ALL:
+			var title := "%s · %s" % [giant.title, Biomes.NAMES[giant.biome]]
+			_add_debug_entry(list, title, _start_giant_debug.bind(giant.id))
+	var first := list.get_child(0) as Button if list.get_child_count() > 0 else null
+	_set_panel(%GiantDebugPanel, "Géants de la ligne", opener, first)
+
+func _start_giant_debug(giant_id: String) -> void:
+	if screen not in [Screen.HOME, Screen.RESULTS] or not run.start_giant_debug(giant_id, randi()):
+		return
+	_level_test_laps = -1
+	_prepare_test_run()
+	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
+	_enter_drive()
+
 func _open_boss_debug(opener: Button) -> void:
 	var list: VBoxContainer = %BossDebugList
 	if list.get_child_count() == 0:
@@ -1059,13 +1095,7 @@ func _open_boss_debug(opener: Button) -> void:
 		laps.sort()
 		for boss_lap: int in laps:
 			var encounter: Run.BossEncounter = Run.BOSS_SCHEDULE[boss_lap].new()
-			var button := Button.new()
-			button.text = encounter.title
-			button.custom_minimum_size.y = 48.0
-			button.theme_type_variation = &"MenuNav"
-			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			button.pressed.connect(_start_boss_debug.bind(boss_lap))
-			list.add_child(button)
+			_add_debug_entry(list, encounter.title, _start_boss_debug.bind(boss_lap))
 	var first := list.get_child(0) as Button if list.get_child_count() > 0 else null
 	_set_panel(%BossDebugPanel, "Combats de boss", opener, first)
 
