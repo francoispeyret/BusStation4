@@ -4,7 +4,10 @@ extends RefCounted
 
 const Giants := preload("res://arcade/giants.gd")
 const Road := preload("res://arcade/road.gd")
-const BY_ID := {"ram": preload("res://view/giants/ram_meadow.gd")}
+const BY_ID := {
+	"ram": preload("res://view/giants/ram_meadow.gd"),
+	"cat": preload("res://view/giants/cat_rooftops.gd"),
+}
 
 
 static func for_section(run, start: int, length: int) -> RefCounted:
