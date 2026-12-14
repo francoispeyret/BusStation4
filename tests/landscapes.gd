@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_check_giant_route()
 	_check_first_marker(run)
 	await _check_streaming(run)
+	_check_ram_model()
 	_check_giant_scenery()
 	_check_giant_camera()
 	if errors == 0:
@@ -235,6 +236,52 @@ func _check_giant_route() -> void:
 		_check(player.giant_for_lap(15).is_empty() and player.giant_for_lap(17) == Run.Giants.for_level(15)
 			and player.biome_for_lap(17) == Run.Giants.for_level(15).biome,
 			"Les deux pilotes retrouvent le tour 15 après la prolongation du boss")
+
+
+func _check_ram_model() -> void:
+	var ram := preload("res://view/giants/ram.gd").new()
+	var rig := ram._rig
+	var body := rig.get_node("Body") as MeshInstance3D
+	var mesh := body.mesh
+	# Sous le ventre, compter les composantes du maillage en réunissant
+	# les sommets de même position séparés par les coutures de la texture.
+	var faces := mesh.get_faces()
+	var edges := {}
+	for i in range(0, faces.size(), 3):
+		for j in 3:
+			var a := faces[i + j]
+			var b := faces[i + (j + 1) % 3]
+			if a.y < 4.0 and b.y < 4.0:
+				if not edges.has(a):
+					edges[a] = []
+				if not edges.has(b):
+					edges[b] = []
+				edges[a].append(b)
+				edges[b].append(a)
+	var feet := 0
+	while not edges.is_empty():
+		var pending: Array[Vector3] = [edges.keys()[0]]
+		var bottom := INF
+		while not pending.is_empty():
+			var point: Vector3 = pending.pop_back()
+			if edges.has(point):
+				bottom = minf(bottom, point.y)
+				pending.append_array(edges[point])
+				edges.erase(point)
+		_check(absf(bottom) < 0.01, "Chaque sabot touche le sol")
+		feet += 1
+	_check(feet == 4, "Le bélier possède exactement quatre pattes")
+	var head := rig.find_bone("Head")
+	var fleece := rig.find_bone("Fleece")
+	var rest := rig.get_bone_pose(fleece)
+	var wind := ram.get_node("Cou/Souffle") as MeshInstance3D
+	ram.sample(4.0, false)
+	_check(rig.get_bone_pose(head).is_equal_approx(ram.get_node("Cou").transform) and wind.visible,
+		"Le souffle suit la tête du bélier")
+	_check(not rig.get_bone_pose(fleece).is_equal_approx(rest), "La toison accompagne la respiration")
+	ram.sample(4.0, true)
+	_check(not wind.visible, "Les animations réduites masquent le souffle")
+	ram.free()
 
 
 func _check_giant_scenery() -> void:

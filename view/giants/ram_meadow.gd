@@ -22,7 +22,7 @@ func height(y: float, offset: float, z: float) -> float:
 	# La croupe herbeuse reste horizontale sous les quatre sabots, puis
 	# rejoint les collines et la bande d’herbe au bord de la chaussée.
 	var depth := absf(z - center)
-	var weight := smoothstep(12.0, 30.0, -offset) * (1.0 - smoothstep(56.0, 83.0, -offset))
+	var weight := smoothstep(12.0, 30.0, -offset) * (1.0 - smoothstep(62.0, 83.0, -offset))
 	return lerpf(y, RIDGE, weight * (1.0 - smoothstep(22.0, 64.0, depth)))
 
 
@@ -33,7 +33,7 @@ func populate(plot) -> void:
 		ram = Model.new()
 		ram.name = "Bélier"
 		ram.position = Vector3(Road.road_x(center) - DISTANCE - plot._road_expansion, RIDGE - 0.14, -local)
-		ram.rotation.y = 0.65
+		ram.rotation.y = 0.40
 		plot.add_child(ram)
 	# Garder le disque des ailes dans la parcelle, y compris dans les virages.
 	var mill := local + MILL_AHEAD
