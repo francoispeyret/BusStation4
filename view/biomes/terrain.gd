@@ -127,7 +127,10 @@ static func shore_distance(biome: String, x: float, z: float, shoreline = null) 
 		"mesa":
 			var distance := (1.03 - lake(x, z)) * 9.0
 			return maxf(distance, shoreline.shore_distance(x, z)) if shoreline else distance
-		"desert": return (1.05 - oasis(x, z)) * 8.0
+		"desert":
+			if shoreline:
+				return shoreline.shore_distance(x, z)
+			return (1.05 - oasis(x, z)) * 8.0
 		"beach": return x - tide(z) + 0.9
 	return 0.0
 
@@ -151,7 +154,7 @@ static func surface(biome: String, x: float, z: float, normal := Vector3.UP, fle
 				return Color("#d7a981", LAND_PIGMENT)
 			glaze += 0.24 * sin(x * 0.22 + z * 0.053)
 		"desert":
-			var basin_distance := oasis(x, z)
+			var basin_distance := 1.05 - shore_distance(biome, x, z, shoreline) / 8.0 if shoreline else oasis(x, z)
 			if water:
 				return _water(Color("#387d87"), Color("#99c9a9"), basin_distance / 1.05, fleck)
 			if basin_distance < 1.31:

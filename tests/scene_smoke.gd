@@ -631,10 +631,10 @@ func _check_debug_giants(arcade: Node) -> void:
 	_check(panel.is_visible_in_tree() and list.get_child_count() == Run.Giants.ALL.size()
 		and list.get_child_count() > 0 and list.get_child(0).has_focus(),
 		"Le catalogue s’ouvre au clavier sur le premier géant.")
-	_check(list.get_child_count() >= 4 and list.get_child(0).text == "Le Bélier · Collines"
+	_check(list.get_child_count() >= 5 and list.get_child(0).text == "Le Bélier · Collines"
 		and list.get_child(1).text == "Le Chat · Village" and list.get_child(2).text == "Le Cerf · Forêt"
-		and list.get_child(3).text == "La Tortue · Mésa",
-		"Les crédits proposent le Bélier, le Chat, le Cerf puis la Tortue.")
+		and list.get_child(3).text == "La Tortue · Mésa" and list.get_child(4).text == "Le Fennec · Désert",
+		"Les crédits proposent le Bélier, le Chat, le Cerf, la Tortue puis le Fennec.")
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
 	_check(button.has_focus() and not panel.visible, "Échap revient au bouton des géants.")
@@ -648,6 +648,8 @@ func _check_debug_giants(arcade: Node) -> void:
 		_check(arcade.screen == arcade.Screen.DRIVING and run.debug_giant_id == giant.id
 			and run.biome == giant.biome and run.boss == null and run.giant_for_lap(run.road_lap()) == giant,
 			"La sélection lance le paysage du géant.")
+		var ahead := Run.Giants.center_metres(run.road_lap()) - Run.Road.metres_at_z(run.course_z())
+		_check(is_equal_approx(ahead, 225.0), "Le test démarre 225 m avant le géant.")
 		run.boss = Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP].new()
 		arcade._on_event("boss_defeated", 0)
 		run.boss = null

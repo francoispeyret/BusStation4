@@ -5,8 +5,9 @@ const Section = preload("res://view/biomes/road_section.gd")
 const CoopRun := preload("res://arcade/coop_run.gd")
 const RoadView = preload("res://view/road_view.gd")
 const SkeletonCheck := preload("res://tests/skeleton_check.gd")
+const Fennec := preload("res://view/giants/fennec.gd")
 const Turtle := preload("res://view/giants/turtle.gd")
-const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf", 35: "Tortue"}
+const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf", 35: "Tortue", 45: "Fennec"}
 
 var errors := 0
 
@@ -250,11 +251,10 @@ func _check_giant_route() -> void:
 			_check(run.biome_for_lap(marker) == giant.biome, "Paysage du géant au tour %d" % marker)
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
-	_check(run.giant_for_lap(5).id == "ram" and run.giant_for_lap(15).id == "cat"
-		and run.giant_for_lap(25).id == "stag" and run.giant_for_lap(35).id == "turtle"
-		and run.giant_for_lap(45).id == "ram" and run.giant_for_lap(55).id == "cat"
-		and run.giant_for_lap(65).id == "stag" and run.giant_for_lap(75).id == "turtle",
-		"Le Bélier, le Chat, le Cerf puis la Tortue se succèdent tous les dix tours à partir du tour 5")
+	var order := ["ram", "cat", "stag", "turtle", "fennec"]
+	for i: int in 2 * order.size():
+		var marker := 5 + i * 10
+		_check(run.giant_for_lap(marker).id == order[i % order.size()], "Ordre des géants au tour %d" % marker)
 	run.set_route(["forest", "city", "snow", "beach", "bridge"])
 	_check(run.giant_for_lap(5).is_empty() and run.biome_for_lap(5) == "bridge", "Le benchmark conserve son pont")
 	run.start_level_test(4, 17)
@@ -265,6 +265,8 @@ func _check_giant_route() -> void:
 	_check(run.biome == "forest" and run.giant_for_lap(25).id == "stag", "Le cerf veille sur la Forêt du tour 25")
 	run.start_level_test(34, 17)
 	_check(run.biome == "mesa" and run.giant_for_lap(35).id == "turtle", "La Tortue veille sur la Mésa du tour 35")
+	run.start_level_test(44, 17)
+	_check(run.biome == "desert" and run.giant_for_lap(45).id == "fennec", "Le Fennec veille sur le Désert du tour 45")
 	_check(not run.start_giant_debug("inconnu", 42) and run.course_seed == 17, "Un identifiant invalide ne relance pas le tour")
 	var coop := CoopRun.new()
 	coop.start(11)
@@ -280,6 +282,9 @@ func _check_giant_route() -> void:
 		_check(player.giant_for_lap(35).is_empty() and player.giant_for_lap(37) == Run.Giants.for_level(35)
 			and player.biome_for_lap(37) == "mesa",
 			"Les deux pilotes retrouvent la Tortue de la Mésa après la prolongation du boss")
+		_check(player.giant_for_lap(45).is_empty() and player.giant_for_lap(47) == Run.Giants.for_level(45)
+			and player.biome_for_lap(47) == "desert",
+			"Les deux pilotes retrouvent le Fennec du Désert après la prolongation du boss")
 
 
 func _check_facets(mesh: Mesh, title: String) -> void:
@@ -522,6 +527,8 @@ func _check_giant_scenery() -> void:
 						_check_stag_clearing(plot, center)
 					elif giant.id == "turtle":
 						_check_turtle_lake(plot, center)
+					elif giant.id == "fennec":
+						_check_fennec_oasis(plot, center)
 				var ram := plot.get_node_or_null("Bélier") as Node3D
 				if ram:
 					_check(absf(plot.start - ram.position.z - center) < 0.001
@@ -668,18 +675,78 @@ func _check_turtle_lake(plot: Section.Population, center: float) -> void:
 		"Les animations réduites immobilisent la Tortue et masquent ses remous")
 
 
+func _check_fennec_oasis(plot: Section.Population, center: float) -> void:
+	var fox := plot.get_node_or_null("Fennec") as Fennec
+	_check(fox != null and absf(plot.start - fox.position.z - center) < 0.001,
+		"Le Fennec arrive au centre du tour")
+	if not fox:
+		return
+	var rig := fox._rig
+	var body := rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "Le Fennec")
+	var material := body.material_override as ShaderMaterial
+	_check(material and material.shader == preload("res://view/giants/cat.gdshader"),
+		"Les facettes du Fennec suivent le squelette comme celles du Chat")
+	plot.run.road_z = center
+	plot.animate(0.0, false)
+	var rest := SkeletonCheck.poses(rig)
+	var points := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	plot.animate(3.0, false)
+	var pose := SkeletonCheck.poses(rig)
+	for bone: String in ["Head", "EarLeft", "EarRight"]:
+		var joint := rig.find_bone(bone)
+		_check(joint >= 0 and pose[joint] != rest[joint], "Articulation du Fennec en mouvement : " + bone)
+	var moved := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	# Repères locaux du dessous des quatre pattes, loin du ventre et de la queue.
+	var toes := [Vector2(-12.0, 3.3), Vector2(-10.1, 0.4), Vector2(5.7, -3.6), Vector2(8.1, -2.7)]
+	var contacts := [0, 0, 0, 0]
+	var margin := INF
+	var drift := 0.0
+	for i in points.size():
+		var vertex := points[i]
+		var point := fox.transform * vertex
+		var z := plot.start - point.z
+		margin = minf(margin, Road.road_x(z) - plot.run.drivable_half_width - point.x)
+		if vertex.y > 0.03:
+			continue
+		drift = maxf(drift, vertex.distance_to(moved[i]))
+		for foot in toes.size():
+			if Vector2(vertex.x, vertex.z).distance_squared_to(toes[foot]) < 0.64:
+				var gap := point.y - plot._grid._facet_height(point.x, z)
+				if gap > -0.16 and gap < 0.05:
+					contacts[foot] += 1
+	_check(margin > 0.0 and drift < 0.001, "Le Fennec reste hors de la route, pattes et queue immobiles")
+	_check(not contacts.has(0), "Les quatre pattes du Fennec reposent sur le sable : %s" % [contacts])
+	for t: float in [5.8, 8.0, 10.0]:
+		plot.animate(t, false)
+		_check(SkeletonCheck.poses(rig) == rest, "Le Fennec se rendort plusieurs secondes")
+	plot.animate(Fennec.CYCLE + 3.0, false)
+	_check(SkeletonCheck.poses(rig) == pose, "Le cycle du Fennec se répète à l’identique")
+	plot.animate(3.0, true)
+	_check(SkeletonCheck.poses(rig) == rest, "Les animations réduites immobilisent le Fennec")
+
+
 func _check_giant_camera() -> void:
 	for marker: int in GIANT_NODES:
-		_check_giant_approach(Run.Giants.for_level(marker).id)
+		_check_giant_approach(marker, false)
+		_check_giant_approach(marker, true)
 		_check_giant_coop(marker)
 
 
-func _check_giant_approach(id: String) -> void:
+func _check_giant_approach(marker: int, wide: bool) -> void:
+	var id: String = Run.Giants.for_level(marker).id
 	var stage := RoadView.Stage.new()
 	root.add_child(stage)
-	var run := Run.new()
+	var coop: CoopRun = CoopRun.new() if wide else null
+	var run := coop.camera_run() if wide else Run.new()
 	for speed: float in [70.0, Run.BOOST_SPEED, Run.ROCKET_SPEED]:
-		run.start_giant_debug(id, 41)
+		# Le raccourci des crédits et le tour réel empruntent des courbes différentes.
+		if wide:
+			coop.start(41)
+			stage.companion = coop.players[1]
+			run.road_z = Road.z_at_distance(Run.Giants.center_metres(marker) - 225.0)
+		else:
+			run.start_giant_debug(id, 41)
 		run.speed = speed
 		var start := Road.metres_at_z(run.course_z())
 		var previous := 0.0
@@ -688,6 +755,8 @@ func _check_giant_approach(id: String) -> void:
 		for i in ceili(540.0 / (speed / 3.6 * dt)):
 			var travel := i * dt * speed / 3.6
 			run.road_z = Road.z_at_distance(start + travel)
+			if wide:
+				stage.companion.road_z = run.road_z
 			run.boost = 1.0 if speed == Run.BOOST_SPEED else 0.0
 			run.time = i * dt
 			run.rocket_remaining = maxf(0.0, 400.0 - travel) if speed == Run.ROCKET_SPEED else 0.0
@@ -709,6 +778,8 @@ func _check_giant_approach(id: String) -> void:
 		_check(maximum < 0.95 if speed == Run.ROCKET_SPEED else is_equal_approx(maximum, 1.0),
 			"La fusée ne force pas la fin de la transition")
 	run.road_z = Run.Giants.center_z(run.road_lap())
+	if wide:
+		stage.companion.road_z = run.road_z
 	run.time += 5.0
 	stage.render_run(run)
 	_check(is_equal_approx(absf(stage._giant_shot), 1.0), "Panorama complet à la hauteur du géant")
