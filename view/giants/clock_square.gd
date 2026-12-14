@@ -6,19 +6,23 @@ const RIDGE := 10.2
 const EAVES := 7.78
 const TOWER := Vector3(-22.68, 0, -0.58)
 const DIAL := TOWER + Vector3(0, 9.35, 3.23)
+const OAK_BASE := Vector3(22.65, 0, 5.2)
 const BRASS := Color("#ce9143")
 
 
 func build() -> Mesh:
 	# La chaussée se courbe au loin. Les petites dalles suivent sa projection.
-	for i in 11:
-		for j in 7:
-			var center := Vector3(-26 + i * 4, -0.14, -10 + j * 4)
+	for i in 14:
+		for j in 8:
+			if i >= 12 and j >= 7:
+				continue
+			var center := Vector3(-30 + i * 4, -0.14, -14 + j * 4)
 			var color := LIMESTONE.lightened(0.06 * sin(2.1 * i + 4.2 * j))
 			_body.box(center, Vector3(4, 0.4, 4), color)
 	for i in 4:
 		_house(i)
 	_tower()
+	_old_oak()
 	# Porche entre la tour et la première maison.
 	_body.box(Vector3(-17.8, 5.35, -0.7), Vector3(4.0, 0.7, 5.4), LIMESTONE)
 	_gable(Vector3(-17.8, 5.7, -0.7), Vector2(6.1, 4.2), 1.15, TILE, LIMESTONE, PI / 2.0)
@@ -102,3 +106,26 @@ func _dial(origin: Vector3) -> void:
 	_body.tube(face, face + Vector3(-0.88, -0.91, 0), 0.15, 0.07, IRON, 6)
 	_body.tube(face, face + Vector3(1.58, 1.14, 0), 0.10, 0.055, IRON, 6)
 	_body.oval(face, Vector3.ONE * 0.21, BRASS)
+
+
+# La fourche et les bouquets bas s’écartent vers la place. Le dessus de la
+# couronne épouse le coude de la queue, qui retombe librement devant l’arbre.
+func _old_oak() -> void:
+	var fork := OAK_BASE + Vector3(-0.08, 3.48, -0.14)
+	_body.tube(OAK_BASE - Vector3.UP * 0.42, OAK_BASE + Vector3.UP * 0.2, 2.24, 2.12, LIMESTONE, 12)
+	_body.tube(OAK_BASE + Vector3.UP * 0.2, OAK_BASE + Vector3.UP * 0.26, 1.9, 1.9, Color("#6a883d"), 12)
+	_body.tube(OAK_BASE, fork, 1.04, 0.64, OAK, 9)
+	_body.tube(fork, OAK_BASE + Vector3(-0.2, 6.7, 0.1), 0.58, 0.32, OAK, 8)
+	for i in 7:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 7.0 + 0.29)
+		_body.tube(OAK_BASE + Vector3.UP, OAK_BASE + 1.81 * ray + Vector3.UP * 0.25, 0.5, 0.07, OAK)
+		var joint := fork + ray * 2.15 + Vector3.UP * (0.33 + 0.27 * (i % 3))
+		var crown := OAK_BASE + ray * 3.35 + Vector3.UP * (5.11 + 0.32 * (i % 3) + maxf(ray.x, 0.0))
+		_body.tube(fork - Vector3.UP * 0.43, joint, 0.39, 0.26, OAK, 6)
+		_body.tube(joint, crown, 0.26, 0.12, OAK, 6)
+		var green: Color = [Color("#39712f"), Color("#548a2e"), Color("#438442")][i % 3]
+		_body.oval(crown, Vector3(2.39, 2.02, 2.12), green, 7, i)
+		_body.oval(crown + ray * 0.95 - Vector3.UP * 0.32, Vector3(1.72, 1.51, 1.28), green, 5, i)
+		_body.oval(crown - ray * 0.5 + Vector3.UP * 1.1, Vector3(2.01, 1.6, 1.92), green.lightened(0.07), 6, i)
+	_body.oval(OAK_BASE + Vector3(-2.14, 6.55, -0.58), Vector3(3.48, 2.24, 3.32), Color("#649932"), 9)
+	_body.oval(OAK_BASE + Vector3(1.53, 7.2, 0.12), Vector3(3.03, 2.56, 3.1), Color("#689e39"), 8)

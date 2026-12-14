@@ -317,14 +317,24 @@ func _check_cat_model() -> void:
 		_check(gap > -0.3 and gap < 0.06, "Les trois autres pattes reposent sur les tuiles")
 	var chest := rig.find_bone("Chest")
 	var tip := rig.find_bone("Tail")
+	var foreleg := rig.find_bone("Foreleg")
+	var paw := rig.find_bone("Paw")
 	cat.sample(0.0, false)
+	var reach := rig.get_bone_pose(foreleg) * rig.get_bone_pose(paw)
 	var rest := rig.get_bone_pose(chest)
 	var still := rig.get_bone_pose(tip)
 	cat.sample(2.0, false)
 	_check(rig.get_bone_pose(chest) != rest and rig.get_bone_pose(tip) != still,
 		"Le chat respire et remue la queue")
+	var bent := rig.get_bone_pose(foreleg) * rig.get_bone_pose(paw)
+	_check(rig.get_bone_parent(paw) == foreleg and bent.origin.x > reach.origin.x + 1.5
+		and bent.origin.y > reach.origin.y + 1.0 and rig.get_bone_pose_rotation(paw).get_angle() > 0.65,
+		"Le chat soulève l’avant-bras et replie le poignet vers le museau")
+	cat.sample(4.5, false)
+	_check((rig.get_bone_pose(foreleg) * rig.get_bone_pose(paw)).is_equal_approx(reach), "La patte revient au bord du cadran")
 	cat.sample(2.0, true)
-	_check(rig.get_bone_pose(chest) == rest and rig.get_bone_pose(tip) == still,
+	_check(rig.get_bone_pose(chest) == rest and rig.get_bone_pose(tip) == still
+		and (rig.get_bone_pose(foreleg) * rig.get_bone_pose(paw)).is_equal_approx(reach),
 		"Les animations réduites immobilisent le chat")
 	cat.free()
 
@@ -439,8 +449,21 @@ func _check_cat_square(plot: Section.Population, center: float) -> void:
 	var cat := place.get_node("Chat") as Node3D
 	var body := cat.find_child("Body", true, false) as MeshInstance3D
 	var tower := place.get_node("Beffroi") as MeshInstance3D
-	var bounds := tower.mesh.get_aabb().merge(cat.transform * body.mesh.get_aabb().grow(1.2))
-	var footprint := place.transform * bounds
+	# La place est oblique. Transformer les sommets avant de calculer les
+	# limites évite d’inclure un coin vide entre le chêne et le parvis.
+	var support := Vector2(20.5, 4.6)
+	var crown := -INF
+	var tail := INF
+	var footprint := (place.transform * cat.transform) * body.mesh.get_aabb().grow(1.2)
+	for surface in tower.mesh.get_surface_count():
+		for point: Vector3 in tower.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			footprint = footprint.expand(place.transform * point)
+			if Vector2(point.x, point.z).distance_to(support) < 0.6:
+				crown = maxf(crown, point.y)
+	for point: Vector3 in body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		if Vector2(point.x, point.z).distance_to(support) < 0.6:
+			tail = minf(tail, point.y + cat.position.y)
+	_check(crown > 8.0 and absf(crown - tail) < 0.3, "La couronne du chêne soutient la queue")
 	for depth in range(floori(footprint.position.z), ceili(footprint.end.z) + 1):
 		_check(footprint.end.x < Road.road_x(plot.start - depth) - plot.run.drivable_half_width,
 			"La place et le chat restent à gauche de la chaussée")

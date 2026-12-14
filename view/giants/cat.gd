@@ -1,5 +1,5 @@
 extends Node3D
-## Le point d’appui du chat est le faîtage. La patte tendue reste contre le cadran.
+## Le point d’appui du chat est le faîtage. La patte se replie puis revient au cadran.
 
 const Body := preload("res://assets/giants/cat.glb")
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
@@ -10,6 +10,8 @@ static var _whiskers: Mesh
 var _rig: Skeleton3D
 var _chest: int
 var _tail: int
+var _foreleg: int
+var _paw: int
 
 
 func _init() -> void:
@@ -18,6 +20,8 @@ func _init() -> void:
 	_rig = model.get_node("Rig/Skeleton3D")
 	_chest = _rig.find_bone("Chest")
 	_tail = _rig.find_bone("Tail")
+	_foreleg = _rig.find_bone("Foreleg")
+	_paw = _rig.find_bone("Paw")
 	var body: MeshInstance3D = _rig.get_node("Body")
 	if not _fur:
 		var coat := body.get_active_material(0) as StandardMaterial3D
@@ -41,6 +45,15 @@ func sample(seconds: float, reduced_motion: bool) -> void:
 	var amount := 0.0 if reduced_motion else 1.0
 	_rig.set_bone_pose_scale(_chest, Vector3(1.0, 1.0 + 0.035 * amount * breath, 1.0 + 0.018 * amount * breath))
 	_rig.set_bone_pose_rotation(_tail, Quaternion(Vector3.BACK, 0.115 * amount * sway))
+	# Le coude ramène l’avant-bras vers le museau. Le poignet suit avec
+	# un léger retard et les coussinets reviennent doucement sur le cadran.
+	var phase := TAU * seconds / 4.5
+	var lift := amount * smoothstep(0.04, 1.0, 0.5 - 0.5 * cos(phase))
+	var curl := amount * smoothstep(0.04, 1.0, 0.5 - 0.5 * cos(phase - 0.32))
+	var hinge := Vector3(0.6, 0.0, 0.8)
+	var turn := Quaternion(Vector3.UP, 0.42 * lift) * Quaternion(hinge, -0.26 * lift)
+	_rig.set_bone_pose_rotation(_foreleg, turn)
+	_rig.set_bone_pose_rotation(_paw, Quaternion(hinge, curl))
 
 
 static func _make_whiskers() -> Mesh:

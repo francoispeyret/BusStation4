@@ -68,6 +68,8 @@ func _initialize() -> void:
 			for index in range(seam - 1, seam + 2):
 				_audit_section(run, index, {}, index == seam)
 		_check_reservations(run)
+		for marker: int in [15, 35]:
+			_check_square_houses(wide, marker)
 	_check(Section.Population._mesh_cache.size() == prepared,
 		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:
@@ -79,6 +81,37 @@ func _initialize() -> void:
 	else:
 		printerr("%d écarts dans %d sections" % [_errors, _sections])
 	quit(0 if _errors == 0 else 1)
+
+
+func _check_square_houses(wide: bool, marker: int) -> void:
+	var run := Run.new(true, true, wide)
+	run.start(27)
+	var section := Section.new()
+	section.build(run, floori(Run.Giants.center_z(marker) / Section.CHUNK), PAINT)
+	var plot := section.population
+	var place := plot.get_node("PlaceHorloge") as Node3D
+	var left := 0
+	var right := 0
+	for group: Node in plot.get_children():
+		if not (group.name.begins_with("home-") or group.name.begins_with("shop-")):
+			continue
+		var units := (group as MultiMeshInstance3D).multimesh
+		for i in units.instance_count:
+			var pose := units.get_instance_transform(i)
+			var local := place.transform.affine_inverse() * pose.origin
+			if absf(local.z) > 34.0 or absf(local.x) > 35.0:
+				continue
+			if local.x < -18.0:
+				left += 1
+			elif local.x > 16.0:
+				right += 1
+			var box := pose * units.mesh.get_aabb()
+			for depth in range(floori(box.position.z), ceili(box.end.z) + 1):
+				_check(box.end.x < Road.road_x(plot.start - depth) - plot.run.drivable_half_width,
+					"Les maisons laissent la route dégagée")
+	_check(left >= 3 and right >= 2, "Les maisons encadrent la place de part et d’autre du Chat")
+	section.free()
+
 
 func _check_sliced(run: Run, index: int, reference: Section) -> void:
 	var staged := Section.new()

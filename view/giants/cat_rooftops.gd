@@ -36,8 +36,8 @@ func _init(center_z: float) -> void:
 
 
 func height(y: float, offset: float, z: float) -> float:
-	var weight := smoothstep(13.0, 22.0, -offset) * (1.0 - smoothstep(80.0, 94.0, -offset))
-	return lerpf(y, -0.06, weight * (1.0 - smoothstep(36.0, 65.0, absf(z - center))))
+	var weight := smoothstep(13.0, 22.0, -offset) * (1.0 - smoothstep(98.0, 120.0, -offset))
+	return lerpf(y, -0.06, weight * (1.0 - smoothstep(46.0, 65.0, absf(z - center))))
 
 
 func populate(plot) -> void:
@@ -62,16 +62,35 @@ func populate(plot) -> void:
 			_furniture(plot, "cityBench0", Vector2(x, 13.5), 1.05)
 		for x: float in [-22.0, -12.0, 0.0, 8.0]:
 			_furniture(plot, "villageLamp", Vector2(x, 15.3), 1.14)
+		if plot._budget_spent():
+			await plot._continue_placement
+		# La rue longe la place à gauche du clocher. De l’autre côté,
+		# les façades en retrait laissent la queue et le chêne dégagés.
+		_house(plot, "home-1_0", -24.8, -10.9, -PI / 2.0)
+		_house(plot, "home-1_1", -32.1, -1.9)
+		_house(plot, "shop-1_0", -32.8, 6.9)
+		_house(plot, "home-1_2", -32.1, 15.8)
+		_house(plot, "shop-1_1", -27.6, 25.9, 0.68)
+		_house(plot, "home-1_0", -19.8, 32.2, -0.89)
+		_house(plot, "shop-1_2", 20.6, -9.5, -PI / 2.0)
+		_house(plot, "home-1_1", 29.1, -6.5, -PI / 2.0)
+		_house(plot, "home-1_0", 25.3, -17.9, -PI / 2.0)
 	# Suivre les virages par bandes pour garder les deux trottoirs, les piétons
 	# et les façades d’en face. La réserve s’applique aussi aux tronçons voisins.
 	for i in range(0, plot.CHUNK, plot.Grid.STEP):
 		var mid: float = i + plot.Grid.STEP * 0.5
-		if mid < local - 39.0 or mid > local + 26.0:
+		if mid < local - 46.0 or mid > local + 40.0:
 			continue
 		var edge: float = Road.road_x(plot.start + mid) - plot.run.drivable_half_width - 3.6
 		plot._layout.reserve_landform(AABB(Vector3(edge - 72.0, -1.0, -i - plot.Grid.STEP),
 			Vector3(72.0, 25.0, plot.Grid.STEP)))
 	await plot._village()
+
+
+# Même repère pour les maisons et le beffroi, même si la place traverse une couture.
+func _house(plot, key: String, x: float, z: float, yaw := 0.0) -> void:
+	var pose := Transform3D(Basis(Vector3.UP, yaw), Vector3(x, -0.08, z))
+	plot._group_pose(key, place.transform * pose)
 
 
 # Le mobilier suit la place, y compris au-delà de la couture des deux tronçons.
