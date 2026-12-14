@@ -7,6 +7,7 @@ const Run := preload("res://arcade/run.gd")
 const Section = preload("res://view/biomes/road_section.gd")
 const Biomes = preload("res://view/biomes/terrain.gd")
 const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
+const GiantScenery := preload("res://view/giants/scenery.gd")
 const Stage = preload("res://view/coach_stage.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const TrafficView = preload("res://view/traffic_view.gd")
@@ -106,6 +107,7 @@ func prepare_start_materials() -> SubViewport:
 		prop.position = Vector3(3.0 * (i - 2.5), 0.0, -4.0)
 	_effects.add_start_effect_previews(models)
 	_traffic.add_start_vehicle_previews(models)
+	GiantScenery.add_previews(models)
 	RenderingServer.frame_post_draw.connect(preview.queue_free, CONNECT_ONE_SHOT)
 	return preview
 

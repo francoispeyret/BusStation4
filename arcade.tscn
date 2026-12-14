@@ -484,6 +484,12 @@ visible = false
 custom_minimum_size = Vector2(0, 42)
 text = "Choisir un boss"
 
+[node name="GiantDebugSelect" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 42)
+text = "Choisir un géant"
+
 [node name="Home" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true
 visible = false
@@ -825,6 +831,16 @@ theme_override_font_sizes/font_size = 22
 accessibility_name = "Combats de boss"
 text = "🛰️"
 
+[node name="GiantDebug" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/LicensesHeader"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(40, 40)
+theme_type_variation = &"MenuLink"
+theme_override_font_sizes/font_size = 22
+accessibility_name = "Géants de la ligne"
+tooltip_text = "Géants de la ligne"
+text = "🗿"
+
 [node name="LevelTest" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/LicensesHeader"]
 unique_name_in_owner = true
 visible = false
@@ -853,6 +869,22 @@ size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
 
 [node name="BossDebugList" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BossDebugPanel/Inset"]
+unique_name_in_owner = true
+theme_override_constants/separation = 8
+
+[node name="GiantDebugPanel" type="ScrollContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
+unique_name_in_owner = true
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Inset" type="MarginContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/GiantDebugPanel"]
+size_flags_horizontal = 3
+theme_type_variation = &"MenuScrollInset"
+
+[node name="GiantDebugList" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/GiantDebugPanel/Inset"]
 unique_name_in_owner = true
 theme_override_constants/separation = 8
 

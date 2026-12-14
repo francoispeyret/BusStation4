@@ -6,6 +6,7 @@ signal event_happened(kind: String, points: int)
 signal radar_speeding(lane: float, absolute_z: float)
 
 const Road = preload("res://arcade/road.gd")
+const Giants := preload("res://arcade/giants.gd")
 const Passengers := preload("res://arcade/passengers.gd")
 const Traffic = preload("res://arcade/traffic.gd")
 const RoadDensity := preload("res://arcade/road_density.gd")
@@ -186,6 +187,7 @@ var defeated_boss: BossEncounter:
 	get: return world_driver()._defeated_boss
 	set(value): _defeated_boss = value
 var debug_boss_lap := 0
+var debug_giant_id := ""
 var objects: Array[Dictionary]:
 	get: return _local_road_items(world_driver()._objects)
 var _traffic := Traffic.new()
@@ -273,6 +275,7 @@ var _loot_rng := RandomNumberGenerator.new()
 var _loot_ready_z: Dictionary[String, float] = {}
 var _scenery_seed := 0
 var _scenery_state := 0
+var _fixed_laps := 0
 var _lap_biomes: Array[String] = ["hills"]
 var _boss_lap_biomes: Dictionary[int, String] = {}
 var _held_lap_markers := PackedInt32Array()
@@ -439,6 +442,7 @@ func _take_shared_road(previous) -> void:
 	_loot_rng = previous._loot_rng
 	_loot_ready_z = previous._loot_ready_z
 	_scenery_state = previous._scenery_state
+	_fixed_laps = previous._fixed_laps
 	_lap_biomes = previous._lap_biomes
 	_boss_lap_biomes = previous._boss_lap_biomes
 	_held_lap_markers = previous._held_lap_markers
@@ -570,7 +574,7 @@ func start_level_test(completed_laps: int, seed_value: int) -> void:
 
 
 func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_start: float,
-	completed_laps: int) -> void:
+	completed_laps: int, start_offset := 0.0) -> void:
 	sequence += 1
 	course_seed = seed_value & 0xffffffff
 	scenic = false
@@ -580,6 +584,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_loot_ready_z.clear()
 	_scenery_seed = (_random_state ^ 0x6d2b79f5) & 0xffffffff
 	_scenery_state = _scenery_seed
+	_fixed_laps = 0
 	_lap_biomes = ["hills"]
 	_boss_lap_biomes.clear()
 	_held_lap_markers = PackedInt32Array()
@@ -589,6 +594,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	boss = null
 	defeated_boss = null
 	debug_boss_lap = 0
+	debug_giant_id = ""
 	phase = "starting" if cinematic else "driving"
 	intro_progress = 0.0 if cinematic else 1.0
 	stop_progress = 0.0
@@ -600,7 +606,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	lap = completed_laps + 1
 	_difficulty_percent = RoadDensity.START_PERCENT + RoadDensity.automatic_gain(lap)
 	_toll = Toll.new(lap) if lap % Toll.LAP_INTERVAL == 0 else null
-	var start_z := Road.z_for_lap(lap) if completed_laps > 0 else 0.0
+	var start_z := Road.z_at_distance(completed_laps * Road.LAP_METRES + start_offset)
 	road_z = start_z - target_speed * (INTRO_SECONDS - LAUNCH_WAIT) / 7.2 if cinematic else start_z
 	_traffic.reset(course_seed, start_z)
 	lane_x = start_lane
@@ -627,7 +633,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	health = MAX_HEALTH
 	score = 0
 	combo_hundredths = BASE_COMBO_HUNDREDTHS
-	lap_progress = 0.0
+	lap_progress = start_offset / Road.LAP_METRES
 	biome = biome_for_lap(lap) if completed_laps > 0 else BIOMES[0]
 	finished = false
 	_objects.clear()
@@ -679,6 +685,34 @@ func start_boss_debug(boss_lap: int, seed_value: int) -> bool:
 	return true
 
 
+func start_giant_debug(id: String, seed_value: int) -> bool:
+	var giant := Giants.find(id)
+	if giant.is_empty():
+		return false
+	# Même approche que dans la course, avec le trafic et les objets initialisés à cette position.
+	_reset_start(seed_value, false, 0.0, LIGHT_NOON_SECONDS, Giants.FIRST_LAP - 1, 275.0)
+	debug_giant_id = id
+	biome = giant.biome
+	set_lighting_hour(giant.get("preview_hour", 12.0))
+	_fill_road()
+	return true
+
+
+func giant_for_lap(marker: int) -> Dictionary:
+	if _world_driver != null:
+		return world_driver().giant_for_lap(marker)
+	return _giant_for_level(lap_for_road_marker(marker))
+
+
+func _giant_for_level(level: int) -> Dictionary:
+	# La promenade et les étapes imposées du benchmark ont leur propre itinéraire.
+	if scenic or level <= _fixed_laps or debug_boss_lap > 0 or boss != null:
+		return {}
+	if level == Giants.FIRST_LAP and not debug_giant_id.is_empty():
+		return Giants.find(debug_giant_id)
+	return Giants.for_level(level)
+
+
 func biome_for_lap(number: int) -> String:
 	if _world_driver != null:
 		return world_driver().biome_for_lap(number)
@@ -703,7 +737,9 @@ func biome_for_lap(number: int) -> String:
 	var encounter := _boss_for_lap(level)
 	if encounter != null:
 		return encounter.BIOME
-	return _lap_biomes[maxi(1, number) - 1]
+	# Conserver le tirage ordinaire pour ne pas décaler les paysages suivants.
+	var giant := _giant_for_level(level)
+	return giant.biome if not giant.is_empty() else _lap_biomes[maxi(1, number) - 1]
 
 
 func stop_side(number: int) -> int:
@@ -735,6 +771,7 @@ func set_route(ids: Array) -> void:
 			push_error("Paysage inconnu : %s" % id)
 			return
 	_scenery_state = _scenery_seed
+	_fixed_laps = ids.size()
 	_lap_biomes.assign(ids if not ids.is_empty() else ["hills"])
 	_boss_lap_biomes.clear()
 	_pending_bosses.clear()

@@ -613,6 +613,56 @@ func _check_debug_bosses(arcade: Node) -> void:
 	_check(arcade.screen == arcade.Screen.HOME and not panel.visible and run.debug_boss_lap == 0,
 		"Le retour à l’accueil quitte le mode debug.")
 
+func _check_debug_giants(arcade: Node) -> void:
+	var run: Run = arcade.run
+	var button: Button = arcade.get_node("%GiantDebug")
+	var panel: Control = arcade.get_node("%GiantDebugPanel")
+	var list: VBoxContainer = arcade.get_node("%GiantDebugList")
+	var select: Button = arcade.get_node("%GiantDebugSelect")
+	arcade.get_node("%Credits").pressed.emit()
+	_check(button.is_visible_in_tree() and button.text == "🗿" and not button.accessibility_name.is_empty(),
+		"Le bouton des géants est accessible dans les crédits.")
+	button.grab_focus()
+	_key(KEY_ENTER, true)
+	_key(KEY_ENTER, false)
+	await process_frame
+	_check(panel.is_visible_in_tree() and list.get_child_count() == Run.Giants.ALL.size()
+		and list.get_child_count() > 0 and list.get_child(0).has_focus(),
+		"Le catalogue s’ouvre au clavier sur le premier géant.")
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	_check(button.has_focus() and not panel.visible, "Échap revient au bouton des géants.")
+	button.pressed.emit()
+	for i in Run.Giants.ALL.size():
+		var giant: Dictionary = Run.Giants.ALL[i]
+		var entry: Button = list.get_child(i)
+		_check(entry.text.contains(giant.title) and entry.text.contains(arcade.Biomes.NAMES[giant.biome]),
+			"Chaque entrée nomme le géant et son paysage.")
+		entry.pressed.emit()
+		_check(arcade.screen == arcade.Screen.DRIVING and run.debug_giant_id == giant.id
+			and run.biome == giant.biome and run.boss == null and run.giant_for_lap(run.road_lap()) == giant,
+			"La sélection lance le paysage du géant.")
+		run.boss = Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP].new()
+		arcade._on_event("boss_defeated", 0)
+		run.boss = null
+		arcade._results()
+		_check(not arcade.get_node("%Signing").visible and select.is_visible_in_tree(),
+			"Le choix d’un géant remplace la signature en fin de test.")
+		arcade.get_node("%Initials").text = "DBG"
+		arcade.get_node("%SaveScore").pressed.emit()
+		var reloaded := Store.new(arcade.storage_dir)
+		_check(reloaded.top_scores().is_empty() and not reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH),
+			"Le test des géants préserve le classement et les récompenses.")
+		arcade.get_node("%Primary").pressed.emit()
+		_check(arcade.screen == arcade.Screen.DRIVING and run.debug_giant_id == giant.id,
+			"Rejouer retrouve le même géant.")
+		arcade._results()
+		select.pressed.emit()
+		_check(panel.is_visible_in_tree(), "Le catalogue se rouvre depuis les résultats.")
+	arcade.get_node("Audio").finish_run()
+	arcade.get_node("%Home").pressed.emit()
+	_check(run.debug_giant_id.is_empty() and not panel.visible, "L’accueil quitte le test des géants.")
+
 func _check_level_test_layout(arcade: Node) -> void:
 	var panel: Control = arcade.get_node("%LevelTestPanel")
 	var pages := panel.get_parent_control()
@@ -621,6 +671,7 @@ func _check_level_test_layout(arcade: Node) -> void:
 	var back: Button = arcade.get_node("%PanelBack")
 	var entry: Button = arcade.get_node("%LevelTest")
 	var boss: Button = arcade.get_node("%BossDebug")
+	var giant: Button = arcade.get_node("%GiantDebug")
 	var credits_text: Control = arcade.get_node("%CreditsText")
 	var initial_size := root.size
 	for window_size in [Vector2i(3840, 2160), Vector2i(3440, 1440), Vector2i(3000, 2610), Vector2i(660, 384)]:
@@ -635,8 +686,9 @@ func _check_level_test_layout(arcade: Node) -> void:
 		await process_frame
 		var content := pages.get_global_rect().grow(0.01)
 		_check(entry.is_visible_in_tree() and content.encloses(entry.get_global_rect())
-			and content.encloses(boss.get_global_rect()) and content.encloses(credits_text.get_global_rect()),
-			"Le texte et les deux entrées de test tiennent dans les crédits à %s." % window_size)
+			and content.encloses(boss.get_global_rect()) and content.encloses(giant.get_global_rect())
+			and content.encloses(credits_text.get_global_rect()),
+			"Le texte et les trois entrées de test tiennent dans les crédits à %s." % window_size)
 		entry.pressed.emit()
 	root.size = initial_size
 	await process_frame
@@ -917,6 +969,7 @@ func _check_scene() -> void:
 	await process_frame
 	_check(not credits_panel.visible and root.gui_get_focus_owner() == credits_button, "Retour du focus à Crédits")
 	await _check_debug_bosses(arcade)
+	await _check_debug_giants(arcade)
 	await _check_level_test(arcade)
 	arcade.get_node("%Sound").pressed.emit()
 	_check(AudioServer.is_bus_mute(0), "Son coupé")
@@ -1052,7 +1105,7 @@ func _check_scene() -> void:
 	_check(root.gui_get_focus_owner() == arcade.get_node("%Primary"), "Focus sur le départ au retour à l’accueil")
 	await _check_boss_dialogue(arcade)
 	if not failed:
-		print("Scène arcade vérifiée : accueil, crédits, modes boss et Level Test, son, conduite, pause, reprise et résultats.")
+		print("Scène arcade vérifiée avec accueil, crédits, tests des boss et géants, Level Test, son, conduite, pause, reprise et résultats.")
 	arcade.queue_free()
 	await create_timer(0.35).timeout
 	for filename in DirAccess.get_files_at(temp):

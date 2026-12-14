@@ -1,0 +1,27 @@
+extends RefCounted
+## Chaque décor prend la main sur les tronçons qui touchent sa zone.
+## Le catalogue de la simulation ne charge aucun maillage.
+
+const Giants := preload("res://arcade/giants.gd")
+const Road := preload("res://arcade/road.gd")
+const BY_ID := {"ram": preload("res://view/giants/ram_meadow.gd")}
+
+
+static func for_section(run, start: int, length: int) -> RefCounted:
+	var marker := Road.lap_at_z(start + length * 0.5)
+	var giant: Dictionary = run.giant_for_lap(marker)
+	if giant.is_empty():
+		return null
+	var center := Giants.center_z(marker)
+	var scenery: Script = BY_ID[giant.id]
+	if start + length <= center - scenery.APPROACH or start >= center + scenery.EXIT:
+		return null
+	return scenery.new(center)
+
+
+static func add_previews(parent: Node3D) -> void:
+	for scenery: Script in BY_ID.values():
+		var model: Node3D = scenery.Model.new()
+		model.scale = Vector3.ONE * 0.12
+		model.position = Vector3(0, 0, 6)
+		parent.add_child(model)

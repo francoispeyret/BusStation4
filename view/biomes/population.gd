@@ -93,6 +93,8 @@ func begin_build(course, chunk_index: int, grid: Grid) -> void:
 	_relief.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_relief.set_material(Landforms.PAINT)
 	var extents: Array[AABB] = []
+	if grid.giant_site:
+		return
 	for biome in _themes:
 		Landforms.append_bank(_relief, grid, CHUNK, biome, extents)
 	for extent in extents:
@@ -103,6 +105,10 @@ func advance_build() -> bool:
 		_theme = _themes[_theme_index]
 		_rng = Stream.new(index + 911)
 		_phases = Stream.new(index + 337)
+		if _grid.giant_site:
+			_grid.giant_site.populate(self)
+			_theme_index += 1
+			return false
 		match _theme:
 			"hills": _hills()
 			"village": _village()
@@ -214,6 +220,8 @@ func animate(time: float, reduced_motion: bool) -> void:
 			var loft: MultiMeshInstance3D = _crash_lofts.get(boss.crash_lot.row)
 			if loft:
 				loft.hide()
+	if _grid.giant_site:
+		_grid.giant_site.sample(time, reduced_motion)
 	if absf(run.road_z - (start + CHUNK * 0.5)) > 191.0:
 		return
 	if _sails:

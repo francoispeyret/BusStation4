@@ -7,6 +7,7 @@ const Village := preload("res://view/biomes/village_layout.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Road := preload("res://arcade/road.gd")
 const Toll := preload("res://arcade/toll.gd")
+const GiantScenery := preload("res://view/giants/scenery.gd")
 const STEP := 4
 const OUTER_BANDS := [88.0, 120.0, 164.0, 220.0, 300.0, 400.0]
 const GROUND_Y := -0.06
@@ -21,6 +22,7 @@ var run
 var city_crossing: bool
 var city_plaza: int
 var village: Village
+var giant_site
 var _rows: Dictionary[float, PackedVector3Array] = {}
 var _cuts: Dictionary[int, float] = {}
 
@@ -30,6 +32,7 @@ func _init(course, section_start: int) -> void:
 	city_crossing = City.has_crossing(start, run)
 	city_plaza = City.plaza_side(start, run)
 	village = Village.new(start, run)
+	giant_site = GiantScenery.for_section(run, start, City.BLOCK_LENGTH)
 	if not bands.is_empty():
 		return
 	for i in range(OUTER_BANDS.size() - 1, -1, -1):
@@ -66,7 +69,10 @@ func row(z: float) -> PackedVector3Array:
 			offset += _jitter[i] * (2.0 * sample(i, salt, 19) - 1.0)
 			shift = minf(minf(_jitter[i], 1.2), border * 0.86) * (2.0 * sample(i, salt, 23) - 1.0)
 		var x := Road.road_x(z + shift) + offset
-		var y := Terrain.height(biome, Terrain.base_offset(offset, run), z + shift) * weight + GROUND_Y
+		var lateral := Terrain.base_offset(offset, run)
+		var y := Terrain.height(biome, lateral, z + shift) * weight + GROUND_Y
+		if giant_site:
+			y = giant_site.height(y, lateral, z + shift)
 		if plaza > 0.0:
 			var edge: float = run.drivable_half_width + plaza * 7.0
 			y = lerpf(y, GROUND_Y, smoothstep(0.0, 0.55, plaza) * (1.0 - smoothstep(edge, edge + 5.0, absf(offset))))
