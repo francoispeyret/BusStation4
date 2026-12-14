@@ -198,7 +198,7 @@ func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, biome: String
 			return
 		if wet:
 			shore = Vector3(_shore_distance(a, biome), _shore_distance(b, biome), _shore_distance(c, biome))
-	var color := Terrain.surface(biome, center.x, center.y, normal, fleck, wet)
+	var color := Terrain.surface(biome, center.x, center.y, normal, fleck, wet, _grid.shoreline)
 	if biome == "village":
 		var side := 1 if center.x > 0 else -1
 		var plan := _grid.village
@@ -216,8 +216,8 @@ func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
 	var ab := a.lerp(b, depths.x / (depths.x - depths.y))
 	var ac := a.lerp(c, depths.x / (depths.x - depths.z))
 	var wet := depths.x > 0.0
-	var inner := Terrain.surface(biome, center.x, center.y, normal, fleck, wet)
-	var outer := Terrain.surface(biome, center.x, center.y, normal, fleck, not wet)
+	var inner := Terrain.surface(biome, center.x, center.y, normal, fleck, wet, _grid.shoreline)
+	var outer := Terrain.surface(biome, center.x, center.y, normal, fleck, not wet, _grid.shoreline)
 	# Les intersections découpées portent la distance zéro, sur le contour visible.
 	var inner_shore := Vector3.ZERO
 	var outer_shore := Vector3.ZERO
@@ -273,7 +273,7 @@ func _water_depth(point: Vector3, start: int, biome: String) -> float:
 
 func _shore_distance(point: Vector3, biome: String) -> float:
 	var coords := _terrain_coordinates(point, _index * CHUNK, _course)
-	return maxf(0.0, Terrain.shore_distance(biome, coords.x, coords.y))
+	return maxf(0.0, Terrain.shore_distance(biome, coords.x, coords.y, _grid.shoreline))
 
 func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var z := (from + to) * 0.5

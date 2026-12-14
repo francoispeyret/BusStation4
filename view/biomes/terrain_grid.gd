@@ -10,7 +10,7 @@ const Toll := preload("res://arcade/toll.gd")
 const GiantScenery := preload("res://view/giants/scenery.gd")
 const STEP := 4
 const OUTER_BANDS := [88.0, 120.0, 164.0, 220.0, 300.0, 400.0]
-const GROUND_Y := -0.06
+const GROUND_Y := Terrain.GROUND_Y
 const VERGE_Y := -0.015
 const SHOULDER_Y := -0.030
 
@@ -23,6 +23,7 @@ var city_crossing: bool
 var city_plaza: int
 var village: Village
 var giant_site
+var shoreline
 var _rows: Dictionary[float, PackedVector3Array] = {}
 var _cuts: Dictionary[int, float] = {}
 
@@ -33,6 +34,8 @@ func _init(course, section_start: int) -> void:
 	city_plaza = City.plaza_side(start, run)
 	village = Village.new(start, run)
 	giant_site = GiantScenery.for_section(run, start, City.BLOCK_LENGTH)
+	if giant_site and giant_site.has_method(&"shore_distance"):
+		shoreline = giant_site
 	if not bands.is_empty():
 		return
 	for i in range(OUTER_BANDS.size() - 1, -1, -1):

@@ -135,7 +135,8 @@ func _valid_extent(kind: String, biome: String, swept: AABB, support: Support, r
 			return false
 		if wet and support != Support.AIR and support != Support.DECK:
 			for sample_offset in [near, far, 0.5 * (near + far)]:
-				var distance := Terrain.shore_distance(biome, Terrain.base_offset(sample_offset, ground.run), z)
+				var distance := Terrain.shore_distance(biome, Terrain.base_offset(sample_offset, ground.run), z,
+					ground.shoreline)
 				if (distance < 0.57 if support == Support.WATER else distance > -0.57):
 					return false
 				if absf(distance) < 3.2 and ground.is_wet(biome, sample_offset + road_x, z) != (support == Support.WATER):
