@@ -339,7 +339,9 @@ func _check_cat_model() -> void:
 	var up := rig.get_bone_pose(head)
 	var muzzle := up * down.affine_inverse()
 	var nose := Vector3(-7.12, 0.17, 7.18)
-	_check((muzzle * nose).y > nose.y + 2.0 and whiskers.transform.is_equal_approx(muzzle),
+	_check(absf(rig.get_bone_pose_rotation(head).get_angle() - 0.16) < 0.001,
+		"La tête du chat s’incline de 0,16 radian au maximum")
+	_check((muzzle * nose).y > nose.y + 1.7 and whiskers.transform.is_equal_approx(muzzle),
 		"Le chat relève la tête et les moustaches suivent le museau")
 	for t: float in [5.0, 5.9, 6.8, 7.2]:
 		cat.sample(t, false)

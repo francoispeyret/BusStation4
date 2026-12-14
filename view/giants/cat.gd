@@ -52,7 +52,7 @@ func sample(seconds: float, reduced_motion: bool) -> void:
 	var t := fposmod(seconds, 7.2)
 	var nod := amount * smoothstep(1.7, 3.05, t) * (1.0 - smoothstep(3.3, 5.0, t))
 	var rest := _rig.get_bone_rest(_head)
-	var tilt := Quaternion(Vector3(-0.94, 0.0, -0.34).normalized(), 0.32 * nod)
+	var tilt := Quaternion(Vector3(-0.94, 0.0, -0.34).normalized(), 0.16 * nod)
 	var head := Transform3D(Basis(tilt), rest.origin + Vector3.UP * 0.56 * nod)
 	_rig.set_bone_pose(_head, head)
 	_muzzle.transform = head * rest.affine_inverse()
