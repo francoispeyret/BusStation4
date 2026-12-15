@@ -12,6 +12,7 @@ const BY_ID := {
 	"fennec": preload("res://view/giants/fennec_oasis.gd"),
 	"hermit_crab": preload("res://view/giants/hermit_shore.gd"),
 	"whale": preload("res://view/giants/whale_bridge.gd"),
+	"moth": preload("res://view/giants/moth_tower.gd"),
 }
 
 

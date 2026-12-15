@@ -19,12 +19,15 @@ Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coo
 | 45 | Le Fennec · Désert | Enroulé autour d’une oasis, le Fennec dort le museau posé sur sa queue. |
 | 55 | Le Bernard-l’ermite · Plage | À droite, le Bernard-l’ermite lève une pince au-dessus de l’écume. Dès le crépuscule, le phare sur sa coquille balaie le rivage. |
 | 65 | La Baleine · Pont | La Baleine surgit de l’océan sur votre gauche, franchit le pont au-dessus du bus puis replonge à droite. |
+| 75 | Le Papillon de nuit · Grande ville | Sur la droite, le Papillon s’accroche aux vitres d’un gratte-ciel. Ses ailes aux croissants dorés couvrent plusieurs étages. |
 
-Le cycle reprend avec le Bélier au tour 75. Pour voir directement une rencontre, choisissez son nom dans **Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
+Le cycle reprend avec le Bélier au tour 85. Pour voir directement une rencontre, choisissez son nom dans **Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
 
 Le faisceau du phare fait un tour en six secondes. Avec **Réduire les animations**, il reste fixe, comme le Bernard-l’ermite.
 
 Dans **Crédits → 🗿 → La Baleine · Pont**, le bus arrive au crépuscule. Le saut suit votre progression sur 180 m et dure environ neuf secondes à 70 km/h. En turbo ou en fusée, la caméra élargit son champ si elle manque de recul. Avec les animations réduites, la Baleine reste à la surface sur la gauche et la caméra garde son cadrage de conduite.
+
+Dans **Crédits → 🗿 → Le Papillon de nuit · Grande ville**, longez le boulevard à la tombée du jour. Le Papillon frémit des antennes, entrouvre les ailes puis les replie sans lâcher la façade. Avec **Réduire les animations**, il reste immobile et la caméra conserve la vue de conduite.
 
 Pour ajouter une rencontre, déclarez son identifiant, son nom, son biome, son côté (−1 à gauche, +1 à droite) et l’heure de départ du test dans [le catalogue](arcade/giants.gd). Associez cet identifiant à son [décor](view/giants/scenery.gd) en suivant [l’exemple du pâturage](view/giants/ram_meadow.gd). Chaque décor définit la longueur de son approche et de sa sortie, le relief, les éléments de bord de route et son modèle animé. Le jeu parcourt le catalogue dans l’ordre et en déduit la liste des crédits.
 
