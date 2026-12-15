@@ -190,8 +190,8 @@ func _windows(width: float, base: float, floors: int, bays: int, pitch: float, f
 			for bay in bays:
 				var center := Vector2((bay + 0.5 - bays * 0.5) * spacing, base + (floor_index + 0.5) * pitch)
 				var half := Vector2(spacing, pitch) * fill * 0.5
-				var pattern := (side * 7 + floor_index * 11 + bay * 13 + floors) % 17
-				var glow := pattern in [1, 2, 7, 10, 11, 15]
+				var pattern := (side * 7 + floor_index * 11 + floori(bay * 0.5) * 13 + floors) % 17
+				var glow := pattern in [1, 7, 11]
 				var lit := OFFICE_LIGHT if bays == 6 and pattern % 3 != 1 else LIGHT
 				var color := lit.darkened(0.08 + 0.04 * (pattern % 5)) if glow else glass.lightened(0.036 * (pattern % 4))
 				_panel(SIDES[side], width * 0.5 + 0.004, center - half, center + half, color, glow)
@@ -203,7 +203,7 @@ func _entrance(side: Vector3, width: float, top: float, frame: Color, bays: int)
 	_panel(side, reach, Vector2(-half, 0.31), Vector2(half, top), frame)
 	for bay in bays:
 		var x := -half + bay * span
-		var glow := bay == 1 and side in [Vector3.FORWARD, Vector3.RIGHT]
+		var glow := side == Vector3.FORWARD or (bay == 1 and side == Vector3.RIGHT)
 		_panel(side, reach + 0.004, Vector2(x + 0.012, 0.96 if bay != 1 else 0.33),
 			Vector2(x + span - 0.012, top - 0.53), LIGHT.darkened(0.15) if glow else GLASS, glow)
 

@@ -299,6 +299,8 @@ func _add(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 		model_scale.x *= 1.0 + _road_expansion / (6.34 + Road.LANE_WIDTH)
 	var offset := x + signf(x) * _road_expansion
 	var heading := yaw + atan(Road.road_slope(z)) if not motion.is_empty() else yaw
+	if key.begins_with("fir") and _theme == "forest":
+		model_scale.y *= 1.32
 	var basis := Basis(Vector3.UP, -heading).scaled(model_scale)
 	var excursion: Vector3 = Actor.EXCURSIONS.get(motion, Vector3.ZERO)
 	var flex := 0.0 if living else float(source.get_meta(&"wind_reach", 0.0)) * 1.04
@@ -612,6 +614,10 @@ func _forest() -> void:
 				var z := (i + 0.20 + 0.60 * _rng.next()) * CHUNK / 8
 				var x := s * (ROAD + 6.0 + row * 8.3 + _rng.next() * 4.4)
 				var size := 10.1 + _rng.next() * 8.1
+				# Deux bouquets plus hauts au bord des clairières, à tirages constants.
+				if row == 0 and posmod(i + index, 4) < 2:
+					size *= 1.18
+					x -= s * 1.0
 				if s == clearing_side and absf(z - 0.52 * CHUNK) < 9.0 + row * 2.5:
 					if row % 2 == 1: continue
 					size *= 0.49 + row * 0.089
@@ -837,6 +843,10 @@ func _shop_light(side: int, z: float, width: float, front: float, awning: bool) 
 	var center := start + z
 	if run.toll_clearway_at(center) or absf(center - Road.stop_z(Terrain.lap_at(center))) < 10.0:
 		return
+	# La source est placée devant la baie, y compris si le recul du bâtiment
+	# empêche de poser le petit plan de lumière sur le trottoir.
+	var kind := RoadsideLights.Kind.SHOP_RIGHT if side > 0 else RoadsideLights.Kind.SHOP_LEFT
+	light_mounts.append(Vector4(side * (front - 2.6), 1.73, -z, kind))
 	# Une vitrine couvre au plus une maille. Même dans un virage, conserver
 	# uniquement le sol commun aux deux extrémités et au sommet intermédiaire.
 	var span := minf(0.18 * width, Grid.STEP * 0.5)

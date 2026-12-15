@@ -6,7 +6,7 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 
 const vec3 SHADOW_TINT_SRGB = vec3(65.0, 54.0, 77.0) / 255.0; // #41364D
 const vec3 LUMINANCE_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
-const float SHADOW_CONTRAST_REDUCTION = 0.25;
+const float SHADOW_CONTRAST_REDUCTION = 0.14;
 
 float diffuse_fresnel(float cosine) {
 	float edge = 1.0 - cosine;
@@ -40,7 +40,10 @@ void light() {
 		vec3 lit_srgb = to_display_srgb(lit * ALBEDO);
 		vec3 shadow_srgb = to_display_srgb(direct * ALBEDO);
 		float gap = dot(lit_srgb - shadow_srgb, LUMINANCE_WEIGHTS);
-		vec3 tint = SHADOW_TINT_SRGB * sqrt(ALBEDO);
+		vec3 tint = mix(SHADOW_TINT_SRGB, vec3(0.22, 0.36, 0.62), land_light.z);
+		tint = mix(tint, vec3(0.64, 0.18, 0.45), land_light.y);
+		tint = mix(tint, vec3(0.50, 0.38, 0.82), sea_light.w);
+		tint *= sqrt(ALBEDO);
 		float strength = SHADOW_CONTRAST_REDUCTION * gap
 				/ max(dot(tint, LUMINANCE_WEIGHTS), 0.0001);
 		direct = from_display_srgb(shadow_srgb + tint * strength) / max(ALBEDO, vec3(0.0001));

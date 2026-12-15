@@ -341,6 +341,10 @@ func render_run(run, showroom := false) -> void:
 		showroom or run.alien_transport_active(), _stage.night, _stage.trailer_body)
 	if _partner != null:
 		_render_partner(run)
+	_stage.publish_reflections(_road_paint)
+	_road_paint.set_shader_parameter(&"reflection_count", _roadside_lights.reflection_count)
+	if _roadside_lights.reflection_count > 0:
+		_road_paint.set_shader_parameter(&"reflected_lamps", _roadside_lights.reflections)
 	_publish_headlights(_stage, &"headlight_origin", &"headlight_axis")
 	_publish_headlights(_partner_stage, &"partner_headlight_origin", &"partner_headlight_axis")
 

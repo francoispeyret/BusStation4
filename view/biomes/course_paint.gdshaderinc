@@ -4,11 +4,16 @@
 
 #include "res://view/biomes/course_projection.gdshaderinc"
 
+#include "res://view/light_gap.gdshaderinc"
+
+#include "res://view/sea_caustics.gdshaderinc"
+
 uniform bool luminous = false;
 // Les signaux de circulation et panneaux de service restent lisibles en plein jour.
 uniform bool always_lit = false;
 uniform bool window_glass = false;
 global uniform float fixture_light;
+global uniform float field_light;
 global uniform vec3 scenery_haze;
 global uniform float course_paint_scroll;
 global uniform float scenery_wind_time;
@@ -69,8 +74,10 @@ vec3 painted_shoulder(vec3 ground, vec2 uv, vec3 point, out float asphalt_cover)
 	return mix(dust, painted_surface(base, point, 1.0), asphalt_cover);
 }
 
+#include "res://view/biomes/road_lights.gdshaderinc"
+
 // Reflet du panorama en place, interrompu par des stries fixées au sol.
-vec4 wet_asphalt(vec2 point, vec3 eye, float wetness) {
+vec4 wet_asphalt(vec2 point, vec3 eye, float wetness, out vec3 streaks) {
 	vec2 washes = point * vec2(0.76, 0.21);
 	float pool = 0.5 + (pigment_noise(washes) - 0.5) * pigment_coverage(washes);
 	vec2 strokes = point * vec2(1.3, 5.7) + vec2(0.0, point.x * 0.55);
@@ -82,7 +89,8 @@ vec4 wet_asphalt(vec2 point, vec3 eye, float wetness) {
 	float grazing = 1.0 - clamp(eye.y, 0.0, 1.0);
 	float strength = (0.045 + 0.175 * ribbon) * (0.72 + 0.76 * grazing);
 	vec3 tint = sky * vec3(0.86, 0.96, 1.0) + vec3(0.125, 0.155, 0.195);
-	return vec4(tint * 1.24, strength * wetness);
+	streaks = wet_lights(world_position, eye, ripple) * (0.19 + 0.81 * ribbon) * wetness;
+	return vec4(tint * 1.11, strength * wetness);
 }
 #endif
 
@@ -130,6 +138,50 @@ void fragment() {
 		}
 		paint = clamp(paint, 0.0, 1.0);
 	}
+	// Teintes du pigment avant le calcul des ombres. Épargner les marquages et les signaux.
+	float forest = land_light.x;
+	float mesa = land_light.y;
+	float desert = land_light.z;
+	float copper = sky_light_mix.z;
+	float night_air = sky_light_mix.x;
+	float city = sky_light_mix.w;
+	float alpine = sky_light_mix.y;
+	float whale = sea_light.z;
+	float sun_pool = 0.0;
+	if (!luminous && COLOR.a > 0.4 && abs(UV.y - 9.0) > 0.25) {
+		if (forest + copper > 0.001) {
+			sun_pool = clearing(world_position);
+		}
+		vec3 shade = vec3(1.0);
+		shade *= mix(vec3(1.0), vec3(0.56, 0.78, 0.84), forest * (1.0 - sun_pool));
+		shade *= mix(vec3(1.0), vec3(0.35, 0.48, 0.78), night_air);
+		shade *= mix(vec3(1.0), vec3(0.45, 0.63, 0.82), city);
+		shade *= mix(vec3(1.0), vec3(0.67, 0.82, 0.97), whale);
+		shade *= mix(vec3(1.0), vec3(1.02, 0.78, 0.86), alpine);
+		shade *= mix(vec3(1.0), vec3(0.98, 0.84, 0.94), mesa);
+		shade *= mix(vec3(1.0), vec3(0.82, 0.76, 0.90), land_light.w * (1.0 - smoothstep(2.0, 7.0, pigment_position.y)));
+#ifdef ROAD_SURFACE
+		if (asphalt_cover < 0.5) {
+			paint = mix(paint, vec3(1.0, 0.88, 0.61) * (0.25 + 0.83 * paint.r), 0.58 * desert);
+		}
+		paint *= mix(vec3(1.0 - 0.092 * sea_light.x), vec3(0.96, 0.98, 1.0), asphalt_cover);
+#endif
+		shade *= mix(vec3(1.0), vec3(0.58, 0.60, 0.79), copper * (1.0 - sun_pool));
+		if (field_light > 0.001) {
+			// De larges pans obliques sur les champs, les dunes et les toits.
+			vec3 p = pigment_position;
+			float fold = 0.057 * (p.z - 0.68 * p.x + 1.4 * p.y) + 0.64 * sin(0.083 * p.x + 0.027 * p.z);
+			float cloud = smoothstep(-0.49, 0.24, sin(fold) + 0.34 * sin(2.6 * fold));
+			float sun = smoothstep(0.18, 0.95, (mat3(INV_VIEW_MATRIX) * NORMAL).y);
+			vec3 wash = mix(vec3(0.61, 0.73, 0.90), vec3(1.07, 1.01, 0.94), cloud * (0.55 + 0.45 * sun));
+#ifdef ROAD_SURFACE
+			wash = mix(wash, vec3(1.0), asphalt_cover * 0.91);
+#endif
+			shade *= mix(vec3(1.0), wash, field_light);
+		}
+		paint *= shade;
+	}
+
 	if (!OUTPUT_IS_SRGB) {
 		paint = mix(paint / 12.92, pow((paint + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), paint));
 	}
@@ -146,6 +198,9 @@ void fragment() {
 	vec3 light = paint;
 	if (pane_uv) {
 		vec2 uv = UV - vec2(0.0, 16.0);
+		float storefront = 1.0 - smoothstep(3.35, 4.0, pigment_position.y);
+		lamp *= mix(0.55, 1.0, storefront);
+		light = mix(light, vec3(1.0, 0.60, 0.19), storefront * 0.81);
 		float footprint = max(fwidth(uv.x), 0.001);
 		float mullion = (1.0 - smoothstep(0.012, 0.018 + footprint, abs(uv.x - 0.49)))
 			* (1.0 - smoothstep(0.05, 0.24, footprint));
@@ -153,20 +208,62 @@ void fragment() {
 		light *= 1.0 - 0.70 * mullion;
 	}
 	EMISSION = light * lamp * signal_power;
+	if (!luminous && COLOR.a > 0.4) {
+		float surface_light = max(0.0, (mat3(INV_VIEW_MATRIX) * NORMAL).y);
+		vec3 pale = vec3(1.0, 0.72, 0.27) * forest + vec3(1.0, 0.29, 0.06) * copper;
 #ifdef ROAD_SURFACE
+		EMISSION += vec3(0.048, 0.063, 0.095) * asphalt_cover * (0.39 + forest * 0.65 + whale * 0.57);
+#endif
+		EMISSION += pale * sun_pool * (0.105 + 0.41 * paint) * (0.3 + 0.7 * surface_light);
+		EMISSION += vec3(0.053, 0.065, 0.121) * night_air;
+		EMISSION += vec3(0.012, 0.036, 0.064) * city;
+		EMISSION += vec3(0.062, 0.009, 0.037) * copper * paint.r;
+		EMISSION += vec3(0.10, 0.088, 0.16) * alpine * paint;
+	}
+
+#ifdef ROAD_SURFACE
+	EMISSION += shop_light(world_position, length(VERTEX));
 	// Le poids du panorama pluvieux suit l’orage et s’efface sous la neige.
 	float wetness = panorama_weights.z * asphalt_cover;
 	if (wetness > 0.001) {
 		vec3 eye = normalize(CAMERA_POSITION_WORLD - world_position);
-		vec4 sheen = wet_asphalt(pigment_position.xz, eye, wetness);
-		ALBEDO *= (1.0 - 0.12 * wetness) * (1.0 - 0.60 * sheen.a);
-		EMISSION += sheen.a * sheen.rgb;
+		vec3 streaks;
+		vec4 sheen = wet_asphalt(pigment_position.xz, eye, wetness, streaks);
+		ALBEDO *= (1.0 - 0.19 * wetness) * (1.0 - 0.60 * sheen.a);
+		EMISSION += sheen.a * sheen.rgb + streaks;
+	}
+	if (headlight_origin.w > 0.0 && asphalt_cover > 0.0) {
+		EMISSION += vec3(0.37, 0.20, 0.053) * twin_beams(world_position) * asphalt_cover;
 	}
 #endif
+	if (COLOR.a < 0.4 && !luminous && sea_light.x + sea_light.y > 0.0) {
+		vec2 p = pigment_position.xz;
+		float wake = sea_caustics(p * vec2(1.37, 4.12), scenery_wind_time);
+		float eddy = sin(0.22 * p.y + 0.094 * p.x + 1.5 * sin(0.126 * p.x + scenery_wind_time * 0.26));
+		float shoal = smoothstep(0.42, 0.98, eddy);
+		shoal *= smoothstep(0.15, 0.74, pigment_noise(p * vec2(0.16, 0.22)));
+		float glint = wake * shoal * (1.0 - smoothstep(50.0, 170.0, length(VERTEX)));
+		vec3 nacre = vec3(1.0, 0.86, 0.66) * sea_light.x;
+		vec3 blue = vec3(0.04, 0.83, 0.76) * sea_light.y;
+		EMISSION += glint * (nacre * 0.39 + blue * (0.27 + whale * 0.42));
+		EMISSION += whale * (0.016 + 0.081 * shoal) * blue;
+		ALBEDO *= mix(vec3(1.0), vec3(0.19, 0.50, 0.66), whale);
+	}
+
 	// Laisser les panneaux, les signaux et la chaussée au voile du jeu.
 	bool scenery = curvature > 0.0 && !always_lit && abs(UV.y - 7.0) > 0.25;
 #ifdef ROAD_SURFACE
 	scenery = scenery && (UV.y < 8.5 || UV.y > 10.5);
 #endif
 	FOG = depth_fog(VERTEX, scenery ? scenery_haze : vec3(landscape_haze_distances, landscape_haze.a));
+#ifdef ROAD_SURFACE
+	if (!scenery) {
+		FOG.a += (1.0 - FOG.a) * smoothstep(35.0, 195.0, length(VERTEX))
+			* (0.25 + 0.24 * forest + 0.18 * whale);
+	}
+#endif
+	if (scenery) {
+		float mist = smoothstep(10.0, 125.0, length(VERTEX)) * (1.0 - smoothstep(0.0, 8.0, pigment_position.y));
+		FOG.a += (1.0 - FOG.a) * mist * (0.32 * night_air + 0.13 * whale + 0.15 * forest);
+	}
 }

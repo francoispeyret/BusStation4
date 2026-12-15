@@ -39,6 +39,7 @@ func _init() -> void:
 		_shell = ShaderMaterial.new()
 		_shell.shader = preload("res://view/giants/cat.gdshader")
 		_shell.set_shader_parameter(&"albedo_texture", paint.albedo_texture)
+		_shell.set_shader_parameter(&"edge_color", Color("#ffdf82", 0.52))
 		_light = QuadMesh.new()
 		_light.material = ShaderMaterial.new()
 		_light.material.shader = preload("res://view/giants/hermit_beacon.gdshader")

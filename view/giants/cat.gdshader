@@ -3,6 +3,14 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 
 #include "res://view/biomes/course_projection.gdshaderinc"
 
+#include "res://view/sea_caustics.gdshaderinc"
+
+global uniform float scenery_wind_time;
+uniform bool whale = false;
+uniform bool rabbit = false;
+uniform vec4 edge_color : source_color = vec4(0.0);
+varying vec3 local_position;
+
 global uniform float fixture_light;
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic;
 
@@ -12,6 +20,7 @@ varying float office_glow;
 
 void vertex() {
 	vec3 local = VERTEX - MODEL_MATRIX[3].xyz;
+	local_position = transpose(mat3(MODEL_MATRIX)) * local;
 	float depth = dot(local, MODEL_MATRIX[2].xyz);
 	office_glow = 1.0 - smoothstep(1.0, 10.0, length(vec2(depth, local.y - office_height)));
 	VERTEX.y -= course_drop(VERTEX, MAIN_CAM_INV_VIEW_MATRIX);
@@ -37,5 +46,25 @@ void fragment() {
 		EMISSION += coat * fixture_light * vec3(0.26, 0.22, 0.18);
 		EMISSION += amber * (coat + rim * 0.24) * office_glow * (0.17 + fixture_light * 0.57);
 	}
+	// Chaque espèce active uniquement sa propre source secondaire.
+	if (whale) {
+		float under = 1.0 - smoothstep(-0.74, 0.34, sky);
+		float pattern = sea_caustics(local_position.xz * 1.32 + local_position.y * vec2(0.25, 0.39), scenery_wind_time);
+		vec3 lagoon = vec3(0.15, 0.97, 0.71);
+		ALBEDO *= vec3(0.35, 0.72, 0.82);
+		EMISSION = coat * vec3(0.105, 0.33, 0.41);
+		EMISSION += lagoon * under * (0.10 + 0.32 * coat.g + 0.29 * pattern);
+		EMISSION += rim * mix(vec3(0.06, 0.15, 0.28), lagoon * 0.40, under);
+	} else if (rabbit) {
+		float ear = smoothstep(27.0, 31.0, local_position.y);
+		float facing = clamp((mat3(INV_VIEW_MATRIX) * NORMAL).x, 0.0, 1.0);
+		vec3 rose = vec3(1.0, 0.45, 0.19);
+		EMISSION += coat * vec3(0.23, 0.13, 0.18);
+		EMISSION += rose * (ear * (0.39 + 0.74 * rim) + rim * (0.14 + 0.52 * facing));
+	} else if (edge_color.a > 0.0) {
+		EMISSION *= 0.82;
+		EMISSION += edge_color.rgb * edge_color.a * (0.11 * coat + rim * (0.62 + 0.38 * sky));
+	}
+
 	FOG = course_fog(VERTEX);
 }

@@ -19,8 +19,8 @@ void vertex() {
 
 void fragment() {
 	float side = abs(patch_uv.x) / mix(0.72, 1.0, patch_uv.y);
-	float falloff = smoothstep(0.0, 0.09, patch_uv.y) * (1.0 - smoothstep(0.06, 1.0, patch_uv.y));
-	float gain = smoothstep(0.55, 1.0, fixture_light) * (1.0 - smoothstep(38.0, 85.0, length(VERTEX)));
+	float falloff = smoothstep(0.0, 0.09, patch_uv.y) * (1.0 - smoothstep(0.41, 1.0, patch_uv.y));
+	float gain = smoothstep(0.55, 0.86, fixture_light) * (1.0 - smoothstep(38.0, 85.0, length(VERTEX)));
 	ALBEDO = tint.rgb * vec3(1.0, 0.79, 0.56);
-	ALPHA = 0.16 * gain * falloff * (1.0 - smoothstep(0.70, 1.0, side));
+	ALPHA = 0.59 * gain * falloff * (1.0 - smoothstep(0.89, 1.0, side));
 }

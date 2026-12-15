@@ -171,15 +171,15 @@ void sky() {
 	float dusk = (1.0 - night) * (1.0 - alien_shadow) * (1.0 - smoothstep(0.08, 0.47, sun_direction.y));
 	float afterglow = (1.0 - smoothstep(0.0, 0.47, abs(height))) * (1.0 - smoothstep(0.12, 1.5, solar_radius));
 	paint = mix(paint, vec3(1.0, 0.65, 0.39), dusk * afterglow * 0.29);
-	paint *= procedural;
+	paint = painted_horizon(paint, elevations.x) * procedural;
 	if (!AT_CUBEMAP_PASS && procedural < 1.0) {
 		paint += sample_sky_panorama(EYEDIR, elevations, weights, 0.0);
 	}
-	if (!AT_CUBEMAP_PASS && twilight > 0.0) {
+	if (!AT_CUBEMAP_PASS && twilight > 0.0 && sea_light.z < 1.0) {
 		// La brume prend la couleur du soleil entre les nuages peints et le paysage.
 		float horizon_glow = exp(-8.0 * abs(height - max(0.0, sun_direction.y)));
 		float sunward = smoothstep(0.40, 0.99, dot(EYEDIR, sun_direction));
-		float scatter_glow = twilight * horizon_glow * sunward;
+		float scatter_glow = (1.0 - sea_light.z) * twilight * horizon_glow * sunward;
 		paint = mix(paint, twilight_color.rgb, 0.36 * scatter_glow);
 		paint += twilight_color.rgb * (0.10 * scatter_glow);
 	}
@@ -214,9 +214,9 @@ void sky() {
 		curtains += 0.35 * aurora_curtain(heading, altitude - 0.027, 1.72, 0.67);
 		float extent = (1.0 - smoothstep(0.54, 1.17, abs(heading - 0.04)))
 			* smoothstep(-0.10, 0.005, height) * (1.0 - smoothstep(0.58, 0.78, height));
-		paint += aurora * extent * curtains;
+		paint += aurora * extent * curtains * 0.74;
 	}
-	float sky_light = transmission * (1.0 - 0.92 * weather_art);
+	float sky_light = (1.0 - sea_light.z) * transmission * (1.0 - 0.92 * weather_art);
 	float sun_disk_light = max(sunlight, setting_sun) * sky_light;
 	sunlight *= sky_light;
 	float moonlight = night * sky_light;
@@ -254,6 +254,22 @@ void sky() {
 		vec3 high_cloud = mix(vec3(0.42, 0.52, 0.63), vec3(0.25, 0.34, 0.47), night);
 		float altitude = smoothstep(-0.02, 0.62, height);
 		paint = mix(paint, mix(low_cloud, high_cloud, altitude), snowstorm * (0.97 - 0.16 * altitude) * (1.0 - weights.w));
+	}
+
+		// La trouée suit l'azimut solaire sur le front d'orage, sous le disque.
+	float copper = sky_light_mix.z;
+	if (copper > 0.0) {
+		float x = EYEDIR.x - 0.54 * sun_direction.x;
+		float y = elevations.x;
+		float clouds = dot(paint, vec3(0.25, 0.58, 0.17));
+		float slit = y - 0.055 - 0.084 * sun_direction.y - 0.23 * x + 0.12 * (clouds - 0.4);
+		float gap = exp(-42.0 * x * x - 850.0 * slit * slit);
+		float spill = exp(-19.0 * x * x - 42.0 * slit * slit);
+		vec3 squall = mix(vec3(0.075, 0.067, 0.16), vec3(0.22, 0.36, 0.57), clouds);
+		squall += vec3(0.88, 0.49, 0.27) * exp(-25.0 * max(y, 0.0));
+		squall += vec3(1.0, 0.44, 0.16) * (0.50 * spill + 0.61 * gap);
+		squall += vec3(0.33, 0.39, 0.34) * gap * gap;
+		paint = mix(paint, squall, copper);
 	}
 
 	if (storm > 0.0 && (flash > 0.0 || bolt > 0.0)) {

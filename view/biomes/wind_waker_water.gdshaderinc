@@ -80,10 +80,10 @@ vec3 wind_waker_water(vec3 base, vec2 point, vec2 shore, float time, vec3 view_d
 	if (water_reflection_strength > 0.0) {
 		water = water_reflection(water, view_direction, distortion * mix(0.65, 1.0, offshore), shade, srgb);
 	}
-	water = mix(water, foam_color, 0.67 * foam * offshore);
+	water = mix(water, foam_color, (0.67 - 0.53 * sea_light.y - 0.46 * sea_light.x) * foam * offshore);
 
 	if (shore_distance < 1.0) {
-		water = mix(water, foam_color, shore_foam(point, shore_distance, pixel_width, time));
+		water = mix(water, foam_color, 0.75 * shore_foam(point, shore_distance, pixel_width, time));
 	}
 	return water;
 }

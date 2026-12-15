@@ -46,6 +46,7 @@ func _init() -> void:
 		_coat = ShaderMaterial.new()
 		_coat.shader = preload("res://view/giants/cat.gdshader")
 		_coat.set_shader_parameter(&"albedo_texture", fur.albedo_texture)
+		_coat.set_shader_parameter(&"edge_color", Color("#ffcc6d", 0.52))
 		_grove = _make_grove()
 		_swarm = _make_swarm()
 	body.material_override = _coat

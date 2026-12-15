@@ -12,6 +12,28 @@ uniform vec4 panorama_weights = vec4(0.0);
 uniform vec2 ground_horizon = vec2(0.0);
 uniform float alien_shadow = 0.0;
 
+// Pondérations des deux paysages à la borne. Les quatre accents restent indépendants.
+global uniform vec4 land_light; // forêt de jour, mesa, désert, village
+global uniform vec4 sea_light; // plage, pont, passage de la baleine, neige
+global uniform vec4 sky_light_mix; // avant-jour, aube alpine, percée cuivrée, pluie en ville
+
+// Le même lavis est échantillonné dans le ciel, les flaques et la mer.
+vec3 painted_horizon(vec3 paint, float elevation) {
+	float y = max(0.0, elevation);
+	float low = exp(-12.0 * y);
+	float value = dot(paint, vec3(0.25, 0.60, 0.15));
+	vec3 hue = mix(vec3(0.087, 0.16, 0.43), vec3(1.0, 0.33, 0.43), low);
+	paint = mix(paint, hue * (0.78 + 0.53 * value), sky_light_mix.x);
+	vec3 peach = mix(vec3(0.42, 0.41, 0.72), vec3(1.0, 0.62, 0.48), exp(-3.9 * y));
+	paint = mix(paint, peach * (0.77 + 0.41 * value), sky_light_mix.y * 0.87);
+	paint = mix(paint, paint * vec3(0.30, 0.45, 0.63), sky_light_mix.w);
+	float dust = land_light.z * (1.0 - night) * low;
+	paint = mix(paint, vec3(1.0, 0.84, 0.60), 0.63 * dust);
+	vec3 marine = vec3(0.015, 0.07, 0.14) + vec3(0.18, 0.79, 0.72) * (0.30 * low + value * value * 1.17);
+	paint = mix(paint, marine, sea_light.z);
+	return paint;
+}
+
 const float HALF_TURN = 3.14159265;
 
 float around(float angle) {
@@ -81,5 +103,5 @@ vec3 sample_sky_panorama(vec3 direction, vec2 elevations, vec4 weights, float bl
 		vec3 alien_grade = mix(clouds, value * vec3(0.69, 0.60, 0.99), 0.68);
 		paint += alien_shadow * alien_grade;
 	}
-	return paint * sky_exposure;
+	return painted_horizon(paint, elevations.x) * sky_exposure;
 }

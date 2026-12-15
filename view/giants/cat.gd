@@ -31,6 +31,7 @@ func _init() -> void:
 		_fur = ShaderMaterial.new()
 		_fur.shader = preload("res://view/giants/cat.gdshader")
 		_fur.set_shader_parameter(&"albedo_texture", coat.albedo_texture)
+		_fur.set_shader_parameter(&"edge_color", Color("#ffa95e", 0.52))
 		_whiskers = _make_whiskers()
 	body.material_override = _fur
 	body.extra_cull_margin = 48.0
