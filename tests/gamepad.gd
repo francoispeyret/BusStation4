@@ -68,11 +68,10 @@ func _check_menus(arcade: Node) -> void:
 		"La dérive du stick conserve le mode bureau et son focus")
 	_axis(JOY_AXIS_LEFT_Y, 0.0)
 	_tap(JOY_BUTTON_DPAD_DOWN)
-	_check(root.gui_get_focus_owner() == coop, "La croix descend de Départ à Mode coop")
+	_check(root.gui_get_focus_owner() == coop, "La croix descend de Jouer en solo à Jouer à deux")
 	_check(arcade.gamepad_ui.confirm_glyph() == "A", "La première action allume l’indicateur A")
-	var dodge := arcade.get_node("UI/Screen/Menu/Layout/Footer/Keys/Dodge")
-	_check(dodge.get_node("Key1").text == "LB" and dodge.get_node("Key2").text == "RB",
-		"Les touches d’esquive suivent le mode manette.")
+	_check(not arcade.get_node("%Menu/Layout/Footer").is_visible_in_tree(),
+		"Le passage à la manette conserve l’accueil sans bandeau de touches")
 	_tap(JOY_BUTTON_A)
 	_check(arcade._coop_menu.visible, "A ouvre les modes coop")
 	_tap(JOY_BUTTON_B)
@@ -80,7 +79,7 @@ func _check_menus(arcade: Node) -> void:
 		"B revient à l’accueil depuis les modes coop")
 	_tap(JOY_BUTTON_DPAD_DOWN)
 	_tap(JOY_BUTTON_DPAD_DOWN)
-	_check(root.gui_get_focus_owner() == scores, "La croix descend de Mode coop à Classement")
+	_check(root.gui_get_focus_owner() == scores, "La croix descend de Jouer à deux à Classement")
 	_axis(JOY_AXIS_LEFT_Y, 0.8)
 	_check(root.gui_get_focus_owner() == settings_button, "Le stick descend de Classement à Réglages")
 	_axis(JOY_AXIS_LEFT_Y, 0.84)
@@ -118,10 +117,19 @@ func _check_menus(arcade: Node) -> void:
 	await process_frame
 	_check(not settings.visible and root.gui_get_focus_owner() == settings_button, "B rend le focus au bouton Réglages")
 
+	var more: Button = arcade.get_node("%More")
 	_key(KEY_TAB)
-	_check(root.gui_get_focus_owner() == arcade.get_node("%Updates") and arcade.gamepad_ui.confirm_glyph() == "",
+	_check(root.gui_get_focus_owner() == more and arcade.gamepad_ui.confirm_glyph() == "",
 		"La tabulation reprend la navigation du bureau")
 	_check(not settings_button.has_node("GamepadPrompt"), "Le focus du bureau reprend son style d’origine")
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	_check(arcade.get_node("%MoreBack").is_visible_in_tree() and arcade.get_node("%Credits").is_visible_in_tree()
+		and not primary.is_visible_in_tree(), "A ouvre les commandes de Plus")
+	_tap(JOY_BUTTON_B)
+	await process_frame
+	_check(root.gui_get_focus_owner() == more and not arcade.get_node("%Credits").is_visible_in_tree(),
+		"B ferme les commandes secondaires et revient à Plus")
 	scores.grab_focus()
 	_key(KEY_ENTER)
 	var scores_panel: Control = arcade.get_node("%CabinetOptions/ScoresPanel")
@@ -130,6 +138,14 @@ func _check_menus(arcade: Node) -> void:
 	await process_frame
 	_check(not scores_panel.visible and root.gui_get_focus_owner() == scores, "Le retour manette fonctionne après une validation au clavier")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(root.gui_get_focus_owner() == arcade.get_node("%Garage"), "La croix rejoint le garage entre les deux flèches")
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	_check(arcade.get_node("%HomeFleet").is_visible_in_tree(), "A affiche les vignettes du garage")
+	_tap(JOY_BUTTON_B)
+	await process_frame
+	_check(root.gui_get_focus_owner() == arcade.get_node("%Garage"), "B rend le focus au garage")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_check(root.gui_get_focus_owner() == arcade.get_node("%Next"), "La croix rejoint le sélecteur du garage")
 	var mouse := InputEventMouseMotion.new()
@@ -198,6 +214,9 @@ func _check_driving(arcade: Node) -> void:
 func _check_signing(arcade: Node) -> void:
 	arcade._results()
 	await process_frame
+	var dodge := arcade.get_node("%Menu/Layout/Footer/Keys/Dodge")
+	_check(dodge.is_visible_in_tree() and dodge.get_node("Key1").text == "LB" and dodge.get_node("Key2").text == "RB",
+		"Les touches d’esquive des résultats suivent le mode manette.")
 	var initials: LineEdit = arcade.get_node("%Initials")
 	var sign_button: Button = arcade.get_node("%SaveScore")
 	_tap(JOY_BUTTON_DPAD_LEFT)

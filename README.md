@@ -6,6 +6,14 @@ Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coo
 
 [![Voir la bande-annonce de Bus Station 4](docs/media/affiche.jpg)](docs/media/bande-annonce.mp4)
 
+## Départ express
+
+Choisissez **Jouer en solo** ou **Jouer à deux** dès l’accueil. Les flèches du **Garage** font défiler les bus. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
+
+Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits. En course, appuyez sur **P** ou **Échap**, puis sélectionnez **Commandes** pour consulter ou modifier les touches.
+
+![L’Écolier dans le garage, à côté du nouveau menu de départ](docs/media/accueil-depart-express.png)
+
 ## Les géants de la ligne
 
 À partir du tour 5, vous croisez un géant tous les dix tours. À mi-parcours, la caméra recule pour vous laisser le contempler pendant que vous conduisez.
@@ -22,15 +30,15 @@ Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coo
 | 75 | Le Papillon de nuit · Grande ville | Sur la droite, le Papillon s’accroche aux vitres d’un gratte-ciel. Ses ailes aux croissants dorés couvrent plusieurs étages. |
 | 85 | Le Lapin · Neige | Assis sur le talus à droite, le Lapin tend les oreilles sous les aurores boréales. |
 
-Le cycle reprend avec le Bélier au tour 95. Pour voir directement une rencontre, choisissez son nom dans **Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
+Le cycle reprend avec le Bélier au tour 95. Pour voir directement une rencontre, choisissez son nom dans **Plus → Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
 
 Le faisceau du phare fait un tour en six secondes. Avec **Réduire les animations**, il reste fixe, comme le Bernard-l’ermite.
 
-Dans **Crédits → 🗿 → La Baleine · Pont**, le bus arrive au crépuscule. Le saut suit votre progression sur 180 m et dure environ neuf secondes à 70 km/h. En turbo ou en fusée, la caméra élargit son champ si elle manque de recul. Avec les animations réduites, la Baleine reste à la surface sur la gauche et la caméra garde son cadrage de conduite.
+Dans **Plus → Crédits → 🗿 → La Baleine · Pont**, le bus arrive au crépuscule. Le saut suit votre progression sur 180 m et dure environ neuf secondes à 70 km/h. En turbo ou en fusée, la caméra élargit son champ si elle manque de recul. Avec les animations réduites, la Baleine reste à la surface sur la gauche et la caméra garde son cadrage de conduite.
 
-Dans **Crédits → 🗿 → Le Papillon de nuit · Grande ville**, longez le boulevard à la tombée du jour. Le Papillon frémit des antennes, entrouvre les ailes puis les replie sans lâcher la façade. Avec **Réduire les animations**, il reste immobile et la caméra conserve la vue de conduite.
+Dans **Plus → Crédits → 🗿 → Le Papillon de nuit · Grande ville**, longez le boulevard à la tombée du jour. Le Papillon frémit des antennes, entrouvre les ailes puis les replie sans lâcher la façade. Avec **Réduire les animations**, il reste immobile et la caméra conserve la vue de conduite.
 
-Dans **Crédits → 🗿 → Le Lapin · Neige**, le bus arrive de nuit au pied du chalet. En course, la nuit tombe progressivement à l’approche du Lapin. Les aurores éclairent ses oreilles pendant que vous conduisez. À la sortie, le paysage retrouve la lumière et la météo de l’heure en cours. Avec **Réduire les animations**, le Lapin et les aurores restent immobiles et la caméra garde son cadrage de conduite.
+Dans **Plus → Crédits → 🗿 → Le Lapin · Neige**, le bus arrive de nuit au pied du chalet. En course, la nuit tombe progressivement à l’approche du Lapin. Les aurores éclairent ses oreilles pendant que vous conduisez. À la sortie, le paysage retrouve la lumière et la météo de l’heure en cours. Avec **Réduire les animations**, le Lapin et les aurores restent immobiles et la caméra garde son cadrage de conduite.
 
 Pour ajouter une rencontre, déclarez son identifiant, son nom, son biome, son côté (−1 à gauche, +1 à droite) et l’heure de départ du test dans [le catalogue](arcade/giants.gd). Associez cet identifiant à son [décor](view/giants/scenery.gd) en suivant [l’exemple du pâturage](view/giants/ram_meadow.gd). Chaque décor définit la longueur de son approche et de sa sortie, le relief, les éléments de bord de route et son modèle animé. Le jeu parcourt le catalogue dans l’ordre et en déduit la liste des crédits.
 
@@ -59,7 +67,7 @@ Pour modifier une commande, ouvrez **Réglages → Clavier**, sélectionnez la t
 
 Dans **Réglages → Affichage**, l’**anticrénelage (MSAA)** lisse les contours des modèles. En mode **Auto**, il suit les détails graphiques. Il est désactivé au niveau Bas, réglé sur 4× en Moyen et Haut, et sur 8× en Extrême. Vous pouvez aussi fixer ce réglage indépendamment des détails.
 
-Pour gagner en fluidité, gardez la **résolution 3D à 1×** et essayez le MSAA 2×. Si votre carte graphique le permet, comparez le rendu en résolution 2× dans le menu **Performances**.
+Pour gagner en fluidité, gardez la **résolution 3D à 1×** et essayez le MSAA 2×. Si votre carte graphique le permet, comparez le rendu en résolution 2× dans le menu **Plus → Performances**.
 
 ## Technique
 

@@ -21,11 +21,19 @@
 [ext_resource type="Texture2D" path="res://assets/busstation4-title.png" id="10"]
 
 [ext_resource type="Script" path="res://ui/menu_layout.gd" id="layout"]
+[ext_resource type="Script" path="res://ui/home_fleet.gd" id="home_fleet"]
 [ext_resource type="Theme" path="res://ui/menu_theme.tres" id="menu"]
 [ext_resource type="Texture2D" path="res://ui/icons/route.svg" id="route"]
 [ext_resource type="Texture2D" path="res://ui/icons/podium.svg" id="podium"]
 [ext_resource type="Texture2D" path="res://ui/icons/settings.svg" id="settings"]
 [ext_resource type="Texture2D" path="res://ui/icons/download.svg" id="download"]
+[ext_resource type="Texture2D" path="res://ui/icons/arrow-left.svg" id="arrow-left"]
+[ext_resource type="Texture2D" path="res://ui/icons/express-duo.svg" id="express-duo"]
+[ext_resource type="Texture2D" path="res://ui/icons/express-flag.svg" id="express-flag"]
+[ext_resource type="Texture2D" path="res://ui/icons/express-more.svg" id="express-more"]
+[ext_resource type="Texture2D" path="res://ui/icons/express-camera.svg" id="express-camera"]
+[ext_resource type="Texture2D" path="res://ui/icons/express-keyboard.svg" id="express-keyboard"]
+[ext_resource type="Texture2D" path="res://ui/icons/express-download.svg" id="express-download"]
 [ext_resource type="Texture2D" path="res://ui/icons/depart.svg" id="depart"]
 [ext_resource type="Texture2D" path="res://ui/icons/previous.svg" id="previous"]
 [ext_resource type="Texture2D" path="res://ui/icons/next.svg" id="next"]
@@ -356,9 +364,23 @@ oversampling_with_scale = 2
 mouse_filter = 2
 script = ExtResource("layout")
 
+[node name="Dimmer" type="ColorRect" parent="UI/Screen/Menu/Layout"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.02, 0.075, 0.095, 0.38)
+mouse_filter = 2
+
 [node name="Board" type="ColorRect" parent="UI/Screen/Menu/Layout"]
 mouse_filter = 2
 color = Color(0.0784, 0.1490, 0.1765, 1)
+
+[node name="PauseCard" type="Panel" parent="UI/Screen/Menu/Layout/Board"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme_type_variation = &"PauseCard"
 
 [node name="Edge" type="ColorRect" parent="UI/Screen/Menu/Layout/Board"]
 mouse_filter = 2
@@ -381,12 +403,6 @@ mouse_filter = 2
 size_flags_horizontal = 3
 theme_type_variation = &"MenuCaption"
 text = "CONDUITE ARCADE"
-
-[node name="HomeVersion" type="Label" parent="UI/Screen/Menu/Layout/Board/Header"]
-unique_name_in_owner = true
-theme_type_variation = &"KeyHint"
-horizontal_alignment = 2
-mouse_filter = 2
 
 [node name="HeaderLine" type="ColorRect" parent="UI/Screen/Menu/Layout/Board"]
 offset_left = 32.0
@@ -470,25 +486,31 @@ mouse_filter = 2
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 54)
 theme_type_variation = &"MenuPrimary"
-text = "Prendre le volant"
+text = "Jouer en solo"
 alignment = 0
 icon = ExtResource("depart")
 icon_alignment = 2
+
+[node name="Arrow" type="TextureRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/Primary"]
+visible = false
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -40.0
+offset_top = -9.0
+offset_right = -16.0
+offset_bottom = 9.0
+mouse_filter = 2
+texture = ExtResource("depart")
 
 [node name="Coop" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-theme_type_variation = &"MenuCoop"
-text = "mode coop"
+custom_minimum_size = Vector2(0, 54)
+theme_type_variation = &"ExpressCoop"
+text = "Jouer à deux"
 alignment = 0
-icon = ExtResource("depart")
-icon_alignment = 2
-
-[node name="EndRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(0, 42)
-text = "Terminer la course"
+icon = ExtResource("express-duo")
 
 [node name="BossDebugSelect" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true
@@ -508,8 +530,23 @@ visible = false
 custom_minimum_size = Vector2(0, 42)
 text = "Retour à l’accueil"
 
+[node name="Rule" type="ColorRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands"]
+custom_minimum_size = Vector2(0, 1)
+color = Color(0.65, 0.78, 0.77, 0.24)
+mouse_filter = 2
+
 [node name="Navigation" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands"]
 theme_override_constants/separation = 2
+
+[node name="CommandsButton" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
+unique_name_in_owner = true
+visible = false
+toggle_mode = true
+custom_minimum_size = Vector2(0, 46)
+theme_type_variation = &"ExpressLink"
+text = "Commandes"
+alignment = 0
+icon = ExtResource("express-keyboard")
 
 [node name="Scores" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
 unique_name_in_owner = true
@@ -553,56 +590,85 @@ offset_bottom = 8.0
 mouse_filter = 2
 texture = ExtResource("nav-next")
 
-[node name="Updates" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
+[node name="EndRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-theme_type_variation = &"MenuNav"
-toggle_mode = true
-text = "Mises à jour"
-icon = ExtResource("download")
+visible = false
+custom_minimum_size = Vector2(0, 46)
+theme_type_variation = &"ExpressLink"
+text = "Terminer la course"
 alignment = 0
+icon = ExtResource("express-flag")
 
-[node name="Chevron" type="TextureRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation/Updates"]
-anchor_left = 1.0
-anchor_top = 0.5
-anchor_right = 1.0
-anchor_bottom = 0.5
-offset_left = -32.0
-offset_top = -8.0
-offset_right = -16.0
-offset_bottom = 8.0
+[node name="More" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+theme_type_variation = &"ExpressLink"
+text = "Plus"
+alignment = 0
+icon = ExtResource("express-more")
+
+[node name="Extra" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands"]
+visible = false
+theme_override_constants/separation = 3
+
+[node name="MoreBack" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Extra"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+theme_type_variation = &"ExpressLink"
+text = "Retour"
+alignment = 0
+icon = ExtResource("arrow-left")
+
+[node name="CinematicButton" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Extra"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+theme_type_variation = &"ExpressLink"
+text = "Mode cinématique"
+alignment = 0
+icon = ExtResource("express-camera")
+
+[node name="HelpKeys" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Extra"]
+unique_name_in_owner = true
+toggle_mode = true
+custom_minimum_size = Vector2(0, 46)
+theme_type_variation = &"ExpressLink"
+text = "Comment jouer"
+alignment = 0
+icon = ExtResource("express-keyboard")
+
+[node name="Updates" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Extra"]
+unique_name_in_owner = true
+toggle_mode = true
+custom_minimum_size = Vector2(0, 46)
+theme_type_variation = &"ExpressLink"
+text = "Mises à jour"
+alignment = 0
+icon = ExtResource("express-download")
+
+[node name="Bottom" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Board"]
+alignment = 2
+theme_override_constants/separation = 6
+
+[node name="HomeVersion" type="Label" parent="UI/Screen/Menu/Layout/Board/Bottom"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_type_variation = &"KeyHint"
+theme_override_font_sizes/font_size = 13
+horizontal_alignment = 2
 mouse_filter = 2
-texture = ExtResource("nav-next")
 
 [node name="Fleet" type="PanelContainer" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(361, 80)
-theme_type_variation = &"FleetPanel"
+custom_minimum_size = Vector2(280, 68)
+theme_type_variation = &"ExpressFleet"
 mouse_filter = 2
 
 [node name="Row" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Fleet"]
-theme_override_constants/separation = 10
-
-[node name="Vehicle" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Row"]
-size_flags_horizontal = 3
-size_flags_vertical = 4
-theme_override_constants/separation = 1
-
-[node name="Label" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Vehicle"]
-theme_type_variation = &"CoachCaption"
-text = "CHOIX DU BUS"
-
-[node name="Coach" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Vehicle"]
-unique_name_in_owner = true
-theme_type_variation = &"CoachName"
-
-[node name="CoachIndex" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row"]
-unique_name_in_owner = true
-theme_type_variation = &"CoachCount"
+theme_override_constants/separation = 12
 
 [node name="Previous" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(44, 44)
+custom_minimum_size = Vector2(44, 54)
 size_flags_vertical = 4
 theme_type_variation = &"CoachStep"
 icon = ExtResource("previous")
@@ -610,9 +676,41 @@ icon_alignment = 1
 accessibility_name = "Bus précédent"
 tooltip_text = "Bus précédent"
 
+[node name="Ticket" type="MarginContainer" parent="UI/Screen/Menu/Layout/Fleet/Row"]
+size_flags_horizontal = 3
+
+[node name="Garage" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket"]
+unique_name_in_owner = true
+flat = true
+theme_type_variation = &"CoachStep"
+accessibility_name = "Ouvrir le garage"
+tooltip_text = "Voir tous les bus"
+
+[node name="Vehicle" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket"]
+mouse_filter = 2
+size_flags_vertical = 4
+theme_override_constants/separation = 1
+
+[node name="Caption" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket/Vehicle"]
+mouse_filter = 2
+
+[node name="Label" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket/Vehicle/Caption"]
+size_flags_horizontal = 3
+theme_type_variation = &"CoachCaption"
+text = "GARAGE"
+
+[node name="CoachIndex" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket/Vehicle/Caption"]
+unique_name_in_owner = true
+theme_type_variation = &"CoachCount"
+
+[node name="Coach" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket/Vehicle"]
+unique_name_in_owner = true
+theme_type_variation = &"CoachName"
+theme_override_font_sizes/font_size = 20
+
 [node name="Next" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(44, 44)
+custom_minimum_size = Vector2(44, 54)
 size_flags_vertical = 4
 theme_type_variation = &"CoachStep"
 icon = ExtResource("next")
@@ -766,15 +864,6 @@ custom_minimum_size = Vector2(0, 40)
 theme_type_variation = &"MenuLink"
 text = "Crédits"
 
-[node name="CinematicButton" type="Button" parent="UI/Screen/Menu/Layout/Footer/Utilities"]
-unique_name_in_owner = true
-size_flags_vertical = 4
-custom_minimum_size = Vector2(0, 40)
-theme_type_variation = &"MenuLink"
-theme_override_colors/font_color = Color(1, 0.8549, 0.5725, 1)
-text = "Mode cinématique"
-tooltip_text = "Observer le trajet du bus sélectionné"
-
 [node name="Quit" type="Button" parent="UI/Screen/Menu/Layout/Footer/Utilities"]
 unique_name_in_owner = true
 size_flags_vertical = 4
@@ -832,6 +921,50 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+
+[node name="HomeFleet" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
+unique_name_in_owner = true
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("home_fleet")
+
+[node name="Guide" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
+unique_name_in_owner = true
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/separation = 12
+
+[node name="Goal" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]
+theme_type_variation = &"MenuSection"
+text = "VA LE PLUS LOIN POSSIBLE"
+
+[node name="Obstacles" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]
+text = "Évite les obstacles pour garder tes trois cœurs."
+autowrap_mode = 2
+
+[node name="Points" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]
+theme_type_variation = &"MenuSection"
+text = "MULTIPLIE TES POINTS"
+
+[node name="Bonuses" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]
+text = "Vise les tremplins et enchaîne les bonus."
+autowrap_mode = 2
+
+[node name="Health" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]
+theme_type_variation = &"MenuSection"
+text = "RÉCUPÈRE TES CŒURS"
+
+[node name="Stops" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]
+text = "Freine à un arrêt pour prendre des passagers et retrouver tes trois cœurs."
+autowrap_mode = 2
+
+[node name="SeeKeys" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+theme_type_variation = &"ExpressPrimary"
+text = "Voir les commandes"
 
 [node name="CreditsPanel" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
 unique_name_in_owner = true

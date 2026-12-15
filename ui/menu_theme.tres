@@ -36,6 +36,137 @@ corner_radius_top_right = 5
 corner_radius_bottom_left = 5
 corner_radius_bottom_right = 5
 
+[sub_resource type="StyleBoxFlat" id="ExpressCard"]
+bg_color = Color(0.067, 0.149, 0.176, 1)
+content_margin_left = 0.0
+content_margin_top = 0.0
+content_margin_right = 0.0
+content_margin_bottom = 0.0
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+shadow_color = Color(0.01, 0.06, 0.09, 0.24)
+shadow_size = 12
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="StyleBoxFlat" id="ExpressTicket"]
+bg_color = Color(1, 0.953, 0.859, 1)
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+corner_radius_top_left = 11
+corner_radius_top_right = 11
+corner_radius_bottom_right = 11
+corner_radius_bottom_left = 11
+shadow_color = Color(0.01, 0.06, 0.09, 0.24)
+shadow_size = 12
+shadow_offset = Vector2(0, 4)
+
+[sub_resource type="StyleBoxFlat" id="ExpressGold"]
+bg_color = Color(1, 0.7921569, 0.4235294, 1)
+content_margin_left = 15.0
+content_margin_top = 9.0
+content_margin_right = 15.0
+content_margin_bottom = 9.0
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_right = 9
+corner_radius_bottom_left = 9
+
+[sub_resource type="StyleBoxFlat" id="ExpressGoldHover"]
+bg_color = Color(1, 0.855, 0.57, 1)
+content_margin_left = 15.0
+content_margin_top = 9.0
+content_margin_right = 15.0
+content_margin_bottom = 9.0
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_right = 9
+corner_radius_bottom_left = 9
+
+[sub_resource type="StyleBoxFlat" id="ExpressGoldPressed"]
+bg_color = Color(0.9294, 0.7098, 0.349, 1)
+content_margin_left = 15.0
+content_margin_top = 9.0
+content_margin_right = 15.0
+content_margin_bottom = 9.0
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_right = 9
+corner_radius_bottom_left = 9
+
+[sub_resource type="StyleBoxFlat" id="ExpressGhost"]
+bg_color = Color(0, 0, 0, 0)
+content_margin_left = 15.0
+content_margin_top = 7.0
+content_margin_right = 15.0
+content_margin_bottom = 7.0
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="ExpressSelected"]
+bg_color = Color(0.16, 0.26, 0.29, 1)
+content_margin_left = 15.0
+content_margin_top = 7.0
+content_margin_right = 15.0
+content_margin_bottom = 7.0
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="ExpressCoopNormal"]
+bg_color = Color(0.11, 0.19, 0.22, 1)
+content_margin_left = 15.0
+content_margin_top = 9.0
+content_margin_right = 15.0
+content_margin_bottom = 9.0
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.63, 0.87, 0.82, 0.48)
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_right = 9
+corner_radius_bottom_left = 9
+
+[sub_resource type="StyleBoxFlat" id="ExpressCoopHover"]
+bg_color = Color(0.15, 0.27, 0.28, 1)
+content_margin_left = 15.0
+content_margin_top = 9.0
+content_margin_right = 15.0
+content_margin_bottom = 9.0
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.63, 0.87, 0.82, 0.48)
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_right = 9
+corner_radius_bottom_left = 9
+
+[sub_resource type="StyleBoxFlat" id="ExpressCoopPressed"]
+bg_color = Color(0.19, 0.33, 0.32, 1)
+content_margin_left = 15.0
+content_margin_top = 9.0
+content_margin_right = 15.0
+content_margin_bottom = 9.0
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.63, 0.87, 0.82, 0.48)
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_right = 9
+corner_radius_bottom_left = 9
+
 [sub_resource type="StyleBoxFlat" id="CoopNormal"]
 bg_color = Color(0.49, 0.85, 0.64, 1)
 content_margin_left = 20.0
@@ -176,20 +307,15 @@ corner_radius_bottom_left = 5
 corner_radius_bottom_right = 5
 
 [sub_resource type="StyleBoxFlat" id="CoachNormal"]
-bg_color = Color(0, 0, 0, 0)
+bg_color = Color(0.09, 0.21, 0.27, 0.06)
 content_margin_left = 8.0
 content_margin_top = 6.0
 content_margin_right = 8.0
 content_margin_bottom = 6.0
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.5412, 0.502, 0.4118, 1)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_left = 4
-corner_radius_bottom_right = 4
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
 
 [sub_resource type="StyleBoxFlat" id="CoachHover"]
 bg_color = Color(1, 0.8549, 0.5725, 1)
@@ -410,6 +536,36 @@ MenuPrimary/colors/font_focus_color = Color(0.0784, 0.149, 0.1765, 1)
 MenuPrimary/colors/font_hover_color = Color(0.0784, 0.149, 0.1765, 1)
 MenuPrimary/colors/font_pressed_color = Color(0.0784, 0.149, 0.1765, 1)
 MenuPrimary/colors/font_hover_pressed_color = Color(0.0784, 0.149, 0.1765, 1)
+PauseCard/base_type = &"Panel"
+PauseCard/styles/panel = SubResource("ExpressCard")
+ExpressFleet/base_type = &"PanelContainer"
+ExpressFleet/styles/panel = SubResource("ExpressTicket")
+ExpressPrimary/base_type = &"MenuPrimary"
+ExpressPrimary/styles/normal = SubResource("ExpressGold")
+ExpressPrimary/styles/hover = SubResource("ExpressGoldHover")
+ExpressPrimary/styles/pressed = SubResource("ExpressGoldPressed")
+ExpressPrimary/styles/hover_pressed = SubResource("ExpressGoldPressed")
+ExpressPrimary/styles/disabled = SubResource("ExpressSelected")
+ExpressPrimary/constants/h_separation = 12
+ExpressPrimary/font_sizes/font_size = 18
+ExpressPrimary/colors/font_disabled_color = Color(0.75, 0.8, 0.78, 1)
+ExpressCoop/base_type = &"ExpressPrimary"
+ExpressCoop/colors/font_color = Color(0.522, 0.878, 0.714, 1)
+ExpressCoop/colors/font_focus_color = Color(0.522, 0.878, 0.714, 1)
+ExpressCoop/colors/font_hover_color = Color(0.73, 1, 0.86, 1)
+ExpressCoop/colors/font_pressed_color = Color(0.73, 1, 0.86, 1)
+ExpressCoop/colors/font_hover_pressed_color = Color(0.73, 1, 0.86, 1)
+ExpressCoop/styles/normal = SubResource("ExpressCoopNormal")
+ExpressCoop/styles/hover = SubResource("ExpressCoopHover")
+ExpressCoop/styles/pressed = SubResource("ExpressCoopPressed")
+ExpressCoop/styles/hover_pressed = SubResource("ExpressCoopPressed")
+ExpressLink/base_type = &"Button"
+ExpressLink/styles/normal = SubResource("ExpressGhost")
+ExpressLink/styles/hover = SubResource("ExpressSelected")
+ExpressLink/styles/pressed = SubResource("ExpressSelected")
+ExpressLink/styles/hover_pressed = SubResource("ExpressSelected")
+ExpressLink/font_sizes/font_size = 17
+ExpressLink/constants/h_separation = 15
 MenuCoop/base_type = &"MenuPrimary"
 MenuCoop/styles/normal = SubResource("CoopNormal")
 MenuCoop/styles/hover = SubResource("CoopHover")
@@ -471,7 +627,7 @@ CoachName/font_sizes/font_size = 23
 CoachName/colors/font_color = Color(0.0784, 0.149, 0.1765, 1)
 CoachName/fonts/font = ExtResource("Archivo")
 CoachCount/base_type = &"Label"
-CoachCount/font_sizes/font_size = 14
+CoachCount/font_sizes/font_size = 13
 CoachCount/colors/font_color = Color(0.3255, 0.349, 0.3333, 1)
 KeyHint/base_type = &"Label"
 KeyHint/font_sizes/font_size = 15

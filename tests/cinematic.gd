@@ -30,19 +30,16 @@ func _press_key(code: Key) -> void:
 
 
 func _check_launcher(menu: Control, launcher: Button) -> void:
-	var bounds := menu.get_global_rect()
+	var board: Control = menu.get_node("Layout/Board")
 	var rect := launcher.get_global_rect()
-	_check(launcher.is_visible_in_tree() and not launcher.disabled and bounds.encloses(rect)
-		and rect.get_center().x > bounds.get_center().x and rect.get_center().y > bounds.end.y - bounds.size.y * 0.25,
-		"Le mode cinématique est accessible en bas à droite de l’accueil")
-	var quit_button: Button = menu.get_node("%Quit")
-	_check(launcher.get_index() + 1 == quit_button.get_index()
-		and rect.end.x <= quit_button.get_global_rect().position.x,
-		"Le mode cinématique apparaît juste à gauche de Quitter")
-	for name_: String in ["Next", "Previous", "Benchmark", "Credits", "Quit"]:
-		_check(not rect.intersects(menu.get_node("%" + name_).get_global_rect()),
+	_check(launcher.is_visible_in_tree() and not launcher.disabled and rect.has_area()
+		and menu.get_global_rect().encloses(rect) and board.get_global_rect().encloses(rect),
+		"Le mode cinématique est accessible dans le menu Plus de l’accueil")
+	for name_: String in ["Next", "Previous", "Benchmark", "Credits", "Updates", "HelpKeys", "MoreBack", "Quit"]:
+		var button: Button = menu.get_node("%" + name_)
+		_check(button.is_visible_in_tree() and not rect.intersects(button.get_global_rect()),
 			"Le bouton cinématique laisse le bouton %s accessible" % name_)
-	menu.get_node("%Primary").grab_focus()
+	menu.get_node("%MoreBack").grab_focus()
 	var visited: Array[Control] = []
 	var focus := root.gui_get_focus_owner()
 	while focus != null and focus not in visited:
@@ -186,6 +183,10 @@ func _test() -> void:
 	var menu: Control = arcade.get_node("%Menu")
 	var launcher: Button = arcade.get_node("%CinematicButton")
 	var exit: Button = arcade.get_node("%CinematicExit")
+	var more: Button = arcade.get_node("%More")
+	_check(not launcher.is_visible_in_tree() and more.is_visible_in_tree(), "Le mode cinématique attend l’ouverture de Plus")
+	more.grab_focus()
+	_press_key(KEY_ENTER)
 	for size_: Vector2i in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(660, 720)]:
 		root.size = size_
 		await process_frame
@@ -205,10 +206,15 @@ func _test() -> void:
 		_check_view(road_view, run)
 	_press_key(KEY_ESCAPE)
 	_check(arcade.screen == arcade.Screen.HOME and launcher.is_visible_in_tree() and not exit.visible
-		and arcade._preview_coach == selected, "Échap ramène à l’accueil avec le même bus")
+		and root.gui_get_focus_owner() == launcher and arcade._preview_coach == selected,
+		"Échap revient au mode cinématique dans Plus avec le même bus")
 	launcher.pressed.emit()
 	exit.pressed.emit()
-	_check(arcade.screen == arcade.Screen.HOME and not exit.visible, "Le bouton de retour ferme le mode cinématique")
+	_check(arcade.screen == arcade.Screen.HOME and not exit.visible and root.gui_get_focus_owner() == launcher,
+		"Le bouton de retour ferme le mode cinématique et rétablit le focus dans Plus")
+	_press_key(KEY_ESCAPE)
+	_check(root.gui_get_focus_owner() == more and arcade.get_node("%Primary").is_visible_in_tree(),
+		"Échap ferme Plus et restitue le départ")
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.screen == arcade.Screen.DRIVING and not arcade.run.scenic and arcade.get_node("%HUD").visible,
 		"Le départ normal reste disponible après la promenade")
