@@ -196,8 +196,13 @@ static func shoulder_color_at(offset: float, z: float, run) -> Color:
 	if biome == "city":
 		return asphalt_color(biome)
 	if biome in SOFT_SHOULDERS:
-		var color := surface(biome, base_offset(offset, run), z)
-		return asphalt_color(biome).lerp(Color(color, 1.0), smoothstep(0.0, 1.0, shoulder_fraction(offset, run)))
+		# Les projections reprennent la couleur moyenne de la lisière sans son grain par pixel.
+		var fraction := shoulder_fraction(offset, run)
+		var ground := Color(surface(biome, base_offset(offset, run), z), 1.0)
+		var tint := Color(0.65, 0.73, 0.78) if biome == "snow" else Color(0.66, 0.53, 0.39)
+		var soil := tint.lerp(ground, 0.45).darkened(0.10)
+		var verge_color := soil.lerp(ground, smoothstep(0.10, 0.25, fraction))
+		return asphalt_color(biome).lerp(verge_color, smoothstep(0.025, 0.07, fraction))
 	var verge: float = run.road_half_width + float(SHOULDER.get(biome, 0.68))
 	if absf(offset) <= verge:
 		return VERGE[biome]

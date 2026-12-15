@@ -38,15 +38,15 @@ function coachKit(body, BusMesh) {
     const cut = Math.min(.17, width*.21, height*.24);
     const draw = (depth, points, color) => panel(side, plane + out*depth, points, color);
     draw(0, bevel(u,bottom,width,height,cut), '#1f2942');
-    draw(.007, bevel(u,bottom+.056,width-.094,height-.10,cut*.76), glass);
+    body.glazing(0, () => draw(.007, bevel(u,bottom+.056,width-.094,height-.10,cut*.76), glass));
     // Reflet du ciel à deux tons et éclat décalé dans le coin de la baie.
     const left = u-width/2+.065, right = u+width/2-.065;
     const top = bottom+height-.064, r = cut*.69;
-    draw(.011, [[left,top-r], [left+r,top], [right-r,top], [right,top-r],
-      [right,top-height*.31], [left,top-height*.46]], '#70bfd4');
+    body.glazing(1, () => draw(.011, [[left,top-r], [left+r,top], [right-r,top], [right,top-r],
+      [right,top-height*.31], [left,top-height*.46]], '#70bfd4'));
     if (width > .49) {
-      draw(.014, [[left+r*.45,top-r*.77], [left+r,top-.012],
-        [left+width*.46,top-.012], [left+width*.41,top-r*.77]], '#c6f4ee');
+      body.glazing(2, () => draw(.014, [[left+r*.45,top-r*.77], [left+r,top-.012],
+        [left+width*.46,top-.012], [left+width*.41,top-r*.77]], '#c6f4ee'));
     }
   }
 

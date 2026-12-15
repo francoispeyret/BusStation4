@@ -91,6 +91,8 @@ func _check_natural_shoulders() -> void:
 			var arrays := section.mesh.surface_get_arrays(0)
 			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			_check(uv.has(Vector2(0, Section.Finish.ASPHALT)) and uv.has(Vector2(0, Section.Finish.MARKING)),
+				"Le bitume mouillé et les lignes de voie ont des surfaces distinctes en " + biome)
 			var kind := 12.0 if biome == "snow" else 11.0
 			var sides := {}
 			for i in vertices.size():

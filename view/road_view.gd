@@ -237,7 +237,7 @@ func _render_partner(run: Run) -> void:
 		return
 	_partner_stage.position.z = -ahead
 	var separation := maxf(absf(ahead) / 5.2, absf(_partner.lane_x - run.lane_x) * Road.LANE_WIDTH / 2.45)
-	_partner_stage.render_run(_partner, false, _stage.night, _stage.camera)
+	_partner_stage.render_run(_partner, false, _stage.daylight, _stage.camera)
 	_partner_effects.position.z = -ahead
 	_partner_effects.render_run(_partner, _partner_stage.coach, _partner_stage.model,
 		Biomes.shoulder_color_at.bind(_partner), _partner.alien_transport_active(),
@@ -331,7 +331,7 @@ func render_run(run, showroom := false) -> void:
 	_roadside_lights.sample(_chunks, _stage.camera, _stage.night, _detail)
 	_update_props(run)
 	_tire_tracks.render_run(run, _stage.camera)
-	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion)
+	_traffic.render_run(run, _stage.camera, _stage.night, _effects.reduced_motion, _stage.daylight)
 	_render_snowplows(run, showroom)
 	_boss_view.render_run(run, _stage.camera, showroom, _stage.night)
 	_attack_spells.render_run(run, _stage.camera, showroom, _effects.reduced_motion)

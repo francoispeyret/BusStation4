@@ -26,15 +26,15 @@ module.exports = {
       const top = (z, t) => [side * (.75 - .23 * t), 2.82 + .09 * t, z];
       for (let bay = 0; bay < 5; bay++) {
         const a = -1.96 + bay * .80, b = a + .72;
-        body.quad(shoulder(a, .12, .01), shoulder(b, .12, .01),
-          top(b, 0), top(a, 0), glass);
-        body.quad(shoulder(a + .07, .56, .016), shoulder(b - .15, .56, .016),
-          shoulder(b - .07, .86, .016), shoulder(a + .15, .86, .016), sky);
-        body.quad(top(a, 0), top(b, 0), top(b, 1), top(a, 1), '#50b4cd');
-        body.quad(top(a, 1), top(b, 1), [side * .045, 2.91, b],
-          [side * .045, 2.91, a], glass);
-        body.quad([side * .24, 2.92, a], [side * .32, 2.92, a],
-          [side * .49, 2.92, b], [side * .41, 2.92, b], sky);
+        body.glazing(0, () => body.quad(shoulder(a, .12, .01), shoulder(b, .12, .01),
+          top(b, 0), top(a, 0), glass));
+        body.glazing(1, () => body.quad(shoulder(a + .07, .56, .016), shoulder(b - .15, .56, .016),
+          shoulder(b - .07, .86, .016), shoulder(a + .15, .86, .016), sky));
+        body.glazing(1, () => body.quad(top(a, 0), top(b, 0), top(b, 1), top(a, 1), '#50b4cd'));
+        body.glazing(0, () => body.quad(top(a, 1), top(b, 1), [side * .045, 2.91, b],
+          [side * .045, 2.91, a], glass));
+        body.glazing(1, () => body.quad([side * .24, 2.92, a], [side * .32, 2.92, a],
+          [side * .49, 2.92, b], [side * .41, 2.92, b], sky));
       }
       for (let bay = 0; bay < 6; bay++)
         pane(true, side * 1.159, -2.135 + bay * .854, 1.49, .789, .86, glass);
@@ -77,11 +77,11 @@ module.exports = {
         };
         panel([[.027, 1.51], [.72, 1.51], [.835, 1.65], [.79, 2.24],
           [.68, 2.36], [.027, 2.36]], .008, navy);
-        panel([[.065, 1.55], [.70, 1.55], [.79, 1.67], [.75, 2.22],
-          [.66, 2.32], [.065, 2.32]], .017, glass);
-        panel([[.065, 1.87], [.76, 2.06], [.75, 2.22], [.66, 2.32],
-          [.065, 2.32]], .024, sky);
-        panel([[.18, 2.05], [.3, 2.08], [.55, 2.26], [.44, 2.26]], .031, '#c6fbf3');
+        body.glazing(0, () => panel([[.065, 1.55], [.70, 1.55], [.79, 1.67], [.75, 2.22],
+          [.66, 2.32], [.065, 2.32]], .017, glass));
+        body.glazing(1, () => panel([[.065, 1.87], [.76, 2.06], [.75, 2.22], [.66, 2.32],
+          [.065, 2.32]], .024, sky));
+        body.glazing(2, () => panel([[.18, 2.05], [.3, 2.08], [.55, 2.26], [.44, 2.26]], .031, '#c6fbf3'));
         endPanel(sign * 3.16, [[0, 1.17], [side * .77, 1.34],
           [side * .77, 1.27], [0, 1.07]], chrome);
       }

@@ -99,10 +99,10 @@ function belvedere(body, {pane, beam, endPanel, sidePanel, signboard, pillow, di
   }
   pane(false, 3.086, 0, 2.81, 2.11, .70, '#5cb7cb');
   // Le revers du saute-vent est visible depuis la caméra de poursuite.
-  endPanel(3.078, [[-.87, 2.86], [.87, 2.86], [1, 2.99], [1, 3.33],
-    [.87, 3.46], [-.87, 3.46], [-1, 3.33], [-1, 2.99]], glass);
-  endPanel(3.072, [[-.98, 3.13], [.98, 3.32], [.86, 3.45], [-.86, 3.45],
-    [-.98, 3.33]], '#70bfd4');
+  body.glazing(0, () => endPanel(3.078, [[-.87, 2.86], [.87, 2.86], [1, 2.99], [1, 3.33],
+    [.87, 3.46], [-.87, 3.46], [-1, 3.33], [-1, 2.99]], glass));
+  body.glazing(1, () => endPanel(3.072, [[-.98, 3.13], [.98, 3.32], [.86, 3.45], [-.86, 3.45],
+    [-.98, 3.33]], '#70bfd4'));
   body.box(0, 2.83, 3.09, .058, .66, .054, ivory);
 }
 

@@ -18,6 +18,7 @@ static func make(key: String) -> Mesh:
 		"villageTractor": _tractor(shape, Color("#ad4738"))
 		"villageTractorBlue": _tractor(shape, Color("#3d7294"))
 		"villageWheat": _wheat(shape)
+		"villageWheatFar": _wheat(shape, true)
 		"villageLamp": return _lamp(shape)
 		"villageWall": _wall(shape)
 		"villageFountain": _fountain(shape)
@@ -87,23 +88,29 @@ static func _cab(shape: Shape, paint: Color) -> void:
 	shape.tube(Vector3(-0.49, 2.85, -1.30), Vector3(-0.49, 3.02, -1.30), 0.085, 0.062, Color("#e5ad51"), 7)
 
 
-static func _wheat(shape: Shape) -> void:
+static func _wheat(shape: Shape, grouped := false) -> void:
 	var stalk := Color("#ad8d48")
-	for i in 64:
+	# Au loin, un bouquet reprend la place de trois épis, dans la même emprise.
+	for n in (22 if grouped else 64):
+		var i := n * 3 if grouped else n
 		var lane := i % 5
 		var x := (lane - 2.0) * 0.223 + 0.085 * sin(i * 2.41)
 		var z := (i - 31.5) * 0.155 + 0.13 * cos(i * 3.72)
 		var root := Vector3(x, 0.0, z)
+		if grouped:
+			root *= Vector3(0.60, 1.0, 0.965)
 		var middle := root + Vector3(0.05, 0.39, 0.035)
 		var lean := 0.10 + 0.05 * sin(i * 0.48)
 		var tip := root + Vector3(lean, 0.69 + 0.10 * cos(i * 1.73), 0.09)
 		var cross := Vector3(cos(i * 2.4), 0, sin(i * 2.4))
+		if grouped:
+			cross *= 2.5
 		shape.face(root - cross * 0.033, root + cross * 0.033, tip, stalk, Vector3(0, 0, 0.09))
 		shape.face(middle, middle + cross * 0.145 + Vector3.UP * 0.028, tip, stalk.lightened(0.15),
 			Vector3(0.04, 0.06, 0.09))
 		var head := tip + Vector3(0.035, 0.095, 0.02)
 		var awn := tip + Vector3(0.06, 0.23, 0.031)
-		var gold := STRAW.lightened(0.10 * (i % 3))
+		var gold := STRAW.lightened(0.10 * (n % 3))
 		for axis: Vector3 in [cross, cross.cross(Vector3.UP)]:
 			shape.face(tip, head - axis * 0.090, awn, gold, Vector3(0.09, 0.12, 0.14))
 			shape.face(tip, awn, head + axis * 0.090, gold.darkened(0.08), Vector3(0.09, 0.14, 0.12))

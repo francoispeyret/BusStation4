@@ -1,5 +1,6 @@
 extends Node3D
 
+const Daylight := preload("res://view/daylight.gd")
 const Car := preload("res://view/traffic_car.gd")
 const Traffic := preload("res://arcade/traffic.gd")
 const RoadHazards := preload("res://arcade/road_hazards.gd")
@@ -17,6 +18,7 @@ const PaintedMesh := preload("res://view/painted_mesh.gd")
 static var _cars: Array[Mesh] = []
 
 var _vehicles := {}
+var _bus_windows: Dictionary[int, StandardMaterial3D] = {}
 var _paints: Array[StandardMaterial3D] = []
 var _trim := StandardMaterial3D.new()
 var _headlights := StandardMaterial3D.new()
@@ -66,7 +68,7 @@ func clear() -> void:
 		node.queue_free()
 	_vehicles.clear()
 
-func render_run(run, camera: Camera3D, night: float, reduced_motion := false) -> void:
+func render_run(run, camera: Camera3D, night: float, reduced_motion := false, daylight: Daylight = null) -> void:
 	_headlights.emission_energy_multiplier = 1.65 * night
 	_taillights.emission_energy_multiplier = 0.88 * night
 	var seen := {}
@@ -108,6 +110,10 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false) ->
 			light.light_energy = 4.1 * night
 			light.visible = night > 0.01 and nearby
 		seen[id] = true
+	# Trois matériaux partagés par tous les bus, y compris les remorques.
+	if daylight:
+		for layer: int in _bus_windows:
+			daylight.tint_window(_bus_windows[layer], layer)
 	for id: int in _vehicles.keys():
 		if not seen.has(id):
 			_vehicles[id].queue_free()
@@ -216,7 +222,16 @@ func _set_bus_mesh(part: MeshInstance3D, key: String, lit: bool) -> void:
 	if not lit:
 		return
 	for i in part.mesh.get_surface_count():
-		var lens: int = part.mesh.surface_get_material(i).get_meta("lens", 0)
+		var source := part.mesh.surface_get_material(i)
+		var lens: int = source.get_meta("lens", 0)
+		if source.has_meta("glass_layer"):
+			var layer: int = source.get_meta("glass_layer")
+			if not _bus_windows.has(layer):
+				var glass := source.duplicate() as StandardMaterial3D
+				glass.emission_enabled = true
+				glass.emission_energy_multiplier = 0.0
+				_bus_windows[layer] = glass
+			part.set_surface_override_material(i, _bus_windows[layer])
 		if lens == 1 or lens == 2:
 			part.set_surface_override_material(i, _headlights if lens == 1 else _taillights)
 

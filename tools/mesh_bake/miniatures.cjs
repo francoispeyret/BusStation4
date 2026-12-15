@@ -13,7 +13,17 @@ function close(mesh, ring, color) {
 
 function coachBody(BusMesh) {
   const mesh = new BusMesh.Mesh();
+  // Comme pour les phares, le rouge transporte le matériau jusqu’à bake.gd.
+  function tag(start, material) {
+    for (let i = start + 3; i < mesh.data.length; i += 6) mesh.data[i] += 2 * material;
+  }
+  mesh.glazing = (layer, draw) => {
+    const start = mesh.data.length;
+    draw();
+    tag(start, 5 + layer);
+  };
   mesh.shell = (levels, color, center = 0) => {
+    const start = mesh.data.length;
     let last;
     for (const [w, y, l, r] of levels) {
       const row = [];
@@ -27,6 +37,7 @@ function coachBody(BusMesh) {
       last = row;
     }
     close(mesh, last, color);
+    tag(start, 8);
   };
   return mesh;
 }

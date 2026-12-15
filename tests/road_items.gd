@@ -486,6 +486,14 @@ func _test_ramp_view() -> void:
 		_check(prop != null and is_equal_approx(prop.mesh.get_aabb().size.x * prop.scale.x, width * Run.LANE_WIDTH)
 			and is_equal_approx(prop.position.x, Run.road_x(run.road_z + ramp.z) + center * Run.LANE_WIDTH),
 			"Le maillage du tremplin de %d voies couvre les voies prévues" % width)
+		var marked := false
+		for i in prop.mesh.get_surface_count():
+			var marking: bool = prop.mesh.surface_get_material(i).get_meta("lens", 0) == 3
+			var paint := prop.get_active_material(i) as ShaderMaterial
+			_check(paint != null and (paint.get_shader_parameter("ramp_marking") == true) == marking,
+				"Le balisage est réservé aux chevrons et aux bords du tremplin")
+			marked = marked or marking
+		_check(marked, "Le tremplin possède une surface de balisage")
 		_check(road._stage.coach.rotation.x > 0.1,
 			"Le bus s’incline sur le bord du tremplin de %d voies avant de décoller" % width)
 	road.free()

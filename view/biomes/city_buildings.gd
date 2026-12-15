@@ -19,6 +19,15 @@ var _lit := SurfaceTool.new()
 static func mesh(key: String) -> Mesh:
 	if _cache.has(key):
 		return _cache[key]
+	if key == "cityShopLight":
+		var paint := ShaderMaterial.new()
+		paint.shader = preload("res://view/biomes/shop_light.gdshader")
+		paint.set_shader_parameter(&"tint", LIGHT.darkened(0.15))
+		var spill := PlaneMesh.new()
+		spill.size = Vector2(2.0, 2.0)
+		spill.material = paint
+		_cache[key] = spill
+		return spill
 	var model := new()
 	match key:
 		"cityShop0": model._shop(Color("#e5ad74"), Color("#db574c"), 2)

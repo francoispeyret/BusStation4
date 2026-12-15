@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode world_vertex_coords, cull_disabled, specular_disabled;
 
+#define ROAD_SURFACE
 #include "res://view/biomes/course_paint.gdshaderinc"
 
 const vec3 SHADOW_TINT_SRGB = vec3(65.0, 54.0, 77.0) / 255.0; // #41364D

@@ -97,6 +97,39 @@ func _check_keyboard(tabs: TabContainer, directory: String) -> void:
 	tabs.current_tab = 0
 
 
+func _check_msaa(options) -> void:
+	var detail: OptionButton = options.get_node("%Detail")
+	var scale: OptionButton = options.get_node("%Scale")
+	var msaa: OptionButton = options.get_node("%MSAA")
+	var display: Control = options.get_node("%SettingsTabs").get_tab_control(0)
+	_check(display.get_global_rect().encloses(msaa.get_global_rect())
+		and scale.find_next_valid_focus() == msaa and msaa.find_next_valid_focus() == options.get_node("%ShowFps"),
+		"L’anticrénelage est visible et accessible par tabulation après la résolution")
+	scale.grab_focus()
+	for pressed in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = JOY_BUTTON_DPAD_DOWN
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+	_check(root.gui_get_focus_owner() == msaa, "La croix descend de la résolution à l’anticrénelage")
+	_check(msaa.item_count == 5 and msaa.selected == 0 and root.msaa_3d == Viewport.MSAA_4X,
+		"Le profil Moyen utilise le MSAA 4× par défaut")
+	var automatic := [Viewport.MSAA_DISABLED, Viewport.MSAA_4X, Viewport.MSAA_4X, Viewport.MSAA_8X]
+	for i in automatic.size():
+		detail.item_selected.emit(i)
+		_check(root.msaa_3d == automatic[i] and msaa.selected == 0, "MSAA automatique pour " + Store.DETAILS[i])
+	var manual := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X]
+	for i in manual.size():
+		msaa.item_selected.emit(i + 1)
+		detail.item_selected.emit(0 if i % 2 else 1)
+		_check(root.msaa_3d == manual[i] and msaa.selected == i + 1, "Le MSAA explicite survit au changement de détail")
+	msaa.item_selected.emit(0)
+	_check(root.msaa_3d == Viewport.MSAA_DISABLED and options.graphics_settings().msaaSamples == 0,
+		"Revenir en Auto rétablit le profil Bas et actualise les mesures")
+	msaa.item_selected.emit(2)
+
+
 func _exercise() -> void:
 	var temp := DirAccess.create_temp("bs4-cabinet-")
 	if not temp:
@@ -107,6 +140,7 @@ func _exercise() -> void:
 	var road := RoadStub.new()
 	root.add_child(road)
 	var options = Options.instantiate()
+	options.size = Vector2(630, 450)
 	root.add_child(options)
 	options.setup(road, directory)
 	_check(road.detail == 1 and options.sound_enabled, "Moyen et son actif par défaut")
@@ -117,6 +151,8 @@ func _exercise() -> void:
 	var settings: Control = options.get_node("SettingsPanel")
 	var tabs: TabContainer = options.get_node("%SettingsTabs")
 	settings.show()
+	await process_frame
+	_check_msaa(options)
 	_check(tabs.get_tab_count() == 4 and tabs.get_tab_title(0) == "Affichage" and tabs.get_tab_title(1) == "Audio"
 		and tabs.get_tab_title(2) == "Accessibilité" and tabs.get_tab_title(3) == "Clavier",
 		"Les réglages sont classés par catégorie")
@@ -177,6 +213,8 @@ func _exercise() -> void:
 	options.set_coach(Store.TAXI_REWARD_COACH)
 	_check(options.get_coach() == Store.TAXI_REWARD_COACH, "Le bus gagné devient jouable")
 	_check(road.detail == 2 and Engine.max_fps == 30 and root.scaling_3d_scale == 2, "Application du rendu")
+	_check(root.msaa_3d == Viewport.MSAA_2X and options.graphics_settings().msaaSamples == 2,
+		"Changer le détail, la fréquence et la résolution préserve le MSAA choisi")
 	_check(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(0)), 0.45), "Volume sur le bus audio")
 	volume.value = 0
 	_check(not options.sound_enabled and AudioServer.is_bus_mute(0), "Le zéro coupe le son")
@@ -198,6 +236,9 @@ func _exercise() -> void:
 	_check(table.get_root().get_child_count() == 10 and first.get_text(1) == "BUS", "Top 10 départagé par distance")
 	_check(first.get_next().get_text(1) == "ETO", "Initiales normalisées")
 	var again := Store.new(directory)
+	_check(again.values.msaa == 2, "MSAA explicite conservé après relance")
+	for invalid in [-2, 1, 2.5, 16, "4", false]:
+		_check(not again.set_value("msaa", invalid) and again.values.msaa == 2, "Rejet d’un niveau de MSAA invalide")
 	_check(again.values.show_fps, "Affichage des FPS conservé après relance")
 	_check(not again.values.fullscreen, "Mode fenêtré conservé après relance")
 	_check(again.values.coach == "imperiale" and again.values.reduced_motion, "Préférences après relance")
@@ -223,6 +264,7 @@ func _exercise() -> void:
 	legacy_unlock.store_string('{"coach":"imperiale"}')
 	legacy_unlock.close()
 	var migrated := Store.new(directory)
+	_check(migrated.values.msaa == Store.MSAA_AUTO, "Les anciennes préférences utilisent le MSAA automatique")
 	_check(not migrated.values.show_fps and migrated.values.targetFps == 90, "Anciennes préférences sans compteur de FPS")
 	_check(migrated.values.volume == 35 and not migrated.values.sound and migrated.values.boss_music_volume == 100
 		and migrated.values.effects_volume == 100, "Les anciens réglages audio gardent leur volume et leur coupure")
