@@ -631,11 +631,12 @@ func _check_debug_giants(arcade: Node) -> void:
 	_check(panel.is_visible_in_tree() and list.get_child_count() == Run.Giants.ALL.size()
 		and list.get_child_count() > 0 and list.get_child(0).has_focus(),
 		"Le catalogue s’ouvre au clavier sur le premier géant.")
-	_check(list.get_child_count() >= 7 and list.get_child(0).text == "Le Bélier · Collines"
+	_check(list.get_child_count() >= 8 and list.get_child(0).text == "Le Bélier · Collines"
 		and list.get_child(1).text == "Le Chat · Village" and list.get_child(2).text == "Le Cerf · Forêt"
 		and list.get_child(3).text == "La Tortue · Mésa" and list.get_child(4).text == "Le Fennec · Désert"
 		and list.get_child(5).text == "Le Bernard-l’ermite · Plage"
-		and list.get_child(6).text == "La Baleine · Pont",
+		and list.get_child(6).text == "La Baleine · Pont"
+		and list.get_child(7).text == "Le Papillon de nuit · Grande ville",
 		"Les crédits proposent les géants dans l’ordre des rencontres.")
 	var initial_size := root.size
 	for window_size in [Vector2i(660, 384), Vector2i(660, 720)]:

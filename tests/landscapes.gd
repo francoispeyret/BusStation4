@@ -9,8 +9,9 @@ const Fennec := preload("res://view/giants/fennec.gd")
 const Turtle := preload("res://view/giants/turtle.gd")
 const HermitCrab := preload("res://view/giants/hermit_crab.gd")
 const Whale := preload("res://view/giants/whale.gd")
+const Tower := preload("res://view/giants/moth_tower.gd")
 const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf", 35: "Tortue", 45: "Fennec",
-	55: "Bernard-l’ermite", 65: "Baleine"}
+	55: "Bernard-l’ermite", 65: "Baleine", 75: "Papillon"}
 
 var errors := 0
 
@@ -32,6 +33,7 @@ func _initialize() -> void:
 	_check_cat_model()
 	_check_stag_model()
 	_check_whale_jump()
+	_check_moth()
 	_check_giant_scenery()
 	_check_giant_camera()
 	if errors == 0:
@@ -255,7 +257,7 @@ func _check_giant_route() -> void:
 			_check(run.biome_for_lap(marker) == giant.biome, "Paysage du géant au tour %d" % marker)
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
-	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale"]
+	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth"]
 	for i in 2 * ORDER.size():
 		var marker := 5 + 10 * i
 		_check(run.giant_for_lap(marker).get("id") == ORDER[i % ORDER.size()],
@@ -276,6 +278,8 @@ func _check_giant_route() -> void:
 	_check(run.biome == "beach" and run.giant_for_lap(55).id == "hermit_crab", "Le Bernard-l’ermite veille sur la Plage du tour 55")
 	run.start_level_test(64, 17)
 	_check(run.biome == "bridge" and run.giant_for_lap(65).id == "whale", "La Baleine franchit le Pont au tour 65")
+	run.start_level_test(74, 17)
+	_check(run.biome == "city" and run.giant_for_lap(75).id == "moth", "Le Papillon se pose en Grande ville au tour 75")
 	_check(not run.start_giant_debug("inconnu", 42) and run.course_seed == 17, "Un identifiant invalide ne relance pas le tour")
 	var coop := CoopRun.new()
 	coop.start(11)
@@ -300,6 +304,9 @@ func _check_giant_route() -> void:
 		_check(player.giant_for_lap(65).is_empty() and player.giant_for_lap(67) == Run.Giants.for_level(65)
 			and player.biome_for_lap(67) == "bridge",
 			"Les deux pilotes retrouvent la Baleine du Pont après la prolongation du boss")
+		_check(player.giant_for_lap(75).is_empty() and player.giant_for_lap(77) == Run.Giants.for_level(75)
+			and player.biome_for_lap(77) == "city",
+			"Les deux pilotes retrouvent le Papillon après la prolongation du boss")
 
 
 func _check_facets(mesh: Mesh, title: String) -> void:
@@ -551,6 +558,11 @@ func _check_giant_scenery() -> void:
 						_check(whale != null and absf(plot.start - whale.position.z - center) < 0.001
 							and absf(whale.position.x - Road.road_x(center)) < 0.001,
 							"Le saut de la Baleine est centré sur le Pont à mi-parcours")
+					elif giant.id == "moth":
+						var tower := plot.get_node("TourPapillon") as Node3D
+						_check(absf(plot.start - tower.position.z - center) < 0.001
+							and tower.position.x > Road.road_x(center) + run.drivable_half_width
+							and tower.basis.z.z < 0.0, "La façade regarde l’arrivée des bus, à droite à mi-parcours")
 				var ram := plot.get_node_or_null("Bélier") as Node3D
 				if ram:
 					_check(absf(plot.start - ram.position.z - center) < 0.001
@@ -858,6 +870,47 @@ func _check_whale_jump() -> void:
 	whale.free()
 
 
+func _check_moth() -> void:
+	var tower := Tower.Model.new()
+	var moth := tower.moth
+	var facade := tower.get_node("Façade") as MeshInstance3D
+	var windows := facade.mesh.get_faces()
+	for foot: Vector3 in moth.FEET:
+		var point := moth.position + foot
+		var touches := false
+		for i in range(0, windows.size(), 3):
+			if Geometry3D.segment_intersects_triangle(point + Vector3.FORWARD * 0.002, point + Vector3.BACK * 0.002,
+					windows[i], windows[i + 1], windows[i + 2]) != null:
+				touches = true
+				break
+		_check(touches, "Un appui manque sur la façade à " + str(point))
+	var rig := moth._rig
+	var body := rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "Le Papillon")
+	_check(body.material_override.shader == preload("res://view/giants/cat.gdshader"),
+		"Les normales du Papillon suivent le mouvement des ailes")
+	moth.sample(0.0, false)
+	var rest := SkeletonCheck.poses(rig)
+	for t: float in [0.55, 2.5, 4.0, 5.0, 8.5]:
+		moth.sample(t, false)
+		var pose := SkeletonCheck.poses(rig)
+		_check((pose == rest) == (t >= 4.6), "Frémissement, ouverture des ailes puis pause du Papillon")
+		var points := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+		var contacts := {}
+		var beyond := false
+		for point in points:
+			if point.z > 0.002:
+				beyond = true
+			if point.z > -0.003:
+				for foot: Vector3 in moth.FEET:
+					if point.distance_to(foot) < 0.01:
+						contacts[foot] = true
+		_check(not beyond and contacts.size() == 6, "Les six pattes touchent le verre sans traverser la façade")
+		moth.sample(t, true)
+		_check(SkeletonCheck.poses(rig) == rest, "Les animations réduites figent le Papillon au repos")
+	tower.free()
+
+
 func _check_giant_camera() -> void:
 	for marker: int in GIANT_NODES:
 		_check_giant_approach(marker, false)
@@ -897,6 +950,10 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 			run.rocket_remaining = maxf(0.0, 400.0 - travel) if speed == Run.ROCKET_SPEED else 0.0
 			stage.render_run(run)
 			var amount := absf(stage._giant_shot)
+			if id == "moth" and amount > 0.0:
+				var camera := stage.camera.position
+				var axis := Road.road_x(run.road_z - camera.z)
+				_check(absf(camera.x - axis) < run.drivable_half_width + 3.0, "La caméra reste dans le boulevard")
 			# À grande vitesse le recul est encore incomplet lorsque le
 			# rostre arrive au point haut, un peu avant le centre du corps.
 			if whale and absf(travel - 150.0) <= speed / 3.6 * dt * 0.5:

@@ -93,6 +93,10 @@ func _initialize() -> void:
 		_check_whale_bridge(run)
 		run.start_level_test(64, 27)
 		_check_whale_bridge(run)
+		run.start_giant_debug("moth", 27)
+		_check_moth_avenue(run)
+		run.start_level_test(74, 27)
+		_check_moth_avenue(run)
 	_check(Section.Population._mesh_cache.size() == prepared,
 		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:
@@ -133,6 +137,16 @@ func _check_whale_bridge(run: Run) -> void:
 		"Le Pont de la Baleine conserve ses piles et ses poteaux")
 	_check(seen.has("bridgePortal0") and not seen.has("humpback0"),
 		"Une arche reste visible au-delà du saut et aucune autre baleine ne traverse la zone")
+
+
+func _check_moth_avenue(run: Run) -> void:
+	var chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
+	var seen := {}
+	for index in range(chunk - 2, chunk + 2):
+		_audit_section(run, index, seen, true)
+	var walkers: Vector2i = seen.get("walkers", Vector2i.ZERO)
+	_check(seen.get("Papillon") == chunk and seen.has("cityStreetLamp") and mini(walkers.x, walkers.y) > 0,
+		"Les lampadaires et les passants restent sur les trottoirs de la tour")
 
 
 func _check_lake(run: Run) -> void:
@@ -245,7 +259,11 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	if bridge:
 		seen["Baleine"] = true
 		_check(not section.population.has_node("bridgePortal0"), "La travée centrale de la Baleine est dégagée")
-	if shore or oasis or clearing or lake or bridge or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
+	var moth := section.population.has_node("TourPapillon/Papillon")
+	if moth:
+		_check(not seen.has("Papillon"), "Une seule tour porte le Papillon")
+		seen["Papillon"] = index
+	if moth or shore or oasis or clearing or lake or bridge or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population

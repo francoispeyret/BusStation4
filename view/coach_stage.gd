@@ -66,6 +66,7 @@ var _shot_sequence := -1
 var _shot_time := 0.0
 var _giant_shot := 0.0
 var _whale_phase := -1.0
+var _moth_shot := false
 var _unlocking_coach := ""
 var _unlock_progress := 0.0
 var reduced_motion := false
@@ -532,9 +533,10 @@ func _update_giant_shot(run: Run) -> void:
 	var target := 0.0
 	# Un changement d’option pendant la pause ne doit pas relancer
 	# le panoramique latéral à la reprise.
-	if reduced_motion and _whale_phase >= 0.0:
+	if reduced_motion and (_whale_phase >= 0.0 or _moth_shot):
 		_giant_shot = 0.0
 	_whale_phase = -1.0
+	_moth_shot = false
 	var marker := run.road_lap()
 	var giant := run.giant_for_lap(marker)
 	if not _showroom and not reduced_motion and not giant.is_empty():
@@ -543,6 +545,9 @@ func _update_giant_shot(run: Run) -> void:
 		if giant.id == "whale":
 			_whale_phase = clampf(Whale.phase(ahead), 0.0, 1.0)
 			approach = 1.0 - smoothstep(85.0, 225.0, ahead)
+		if giant.id == "moth":
+			_moth_shot = true
+			approach = 1.0 - smoothstep(45.0, 219.0, ahead)
 		var departure := smoothstep(-110.0, 0.0, ahead)
 		target = giant.side * approach * departure
 	# Le jeu peut redessiner plusieurs fois le même instant. La vitesse du
@@ -670,6 +675,15 @@ func _frame() -> void:
 			# plutôt que d’accélérer le déplacement de la caméra.
 			field *= 1.0 + 1.5 * (1.0 - amount) * crest
 			field *= maxf(1.0, 1.45 / maxf(aspect, 1.08))
+		if _moth_shot:
+			# En ville, suivre aussi le virage derrière les bus pour ne pas
+			# reculer dans les immeubles du trottoir opposé.
+			panorama.x = Road.road_x(run.road_z - panorama.z) - 5.5
+			panorama.y = height + 2.3
+			pan = atan2(pivot.x - panorama.x, panorama.z - pivot.z) + 0.29
+			elevation = 0.02
+			# Quand la fusée devance le recul, dégager les antennes du HUD.
+			field *= 1.0 + 0.92 * (1.0 - amount)
 		camera.position = camera.position.lerp(panorama, amount)
 		camera.fov = lerpf(camera.fov, rad_to_deg(2 * atan(field * maxf(1.0, 1.08 / aspect))), amount)
 		var bearing := lerpf(angle, side * pan, amount)

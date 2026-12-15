@@ -1,6 +1,7 @@
 extends RefCounted
 ## Plan commun à la chaussée, aux trottoirs et aux parcelles de la ville.
 
+const Giants := preload("res://arcade/giants.gd")
 const Road := preload("res://arcade/road.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 
@@ -27,8 +28,14 @@ static func has_crossing(start: int, run) -> bool:
 	var a := start + CROSSWALK_NEAR
 	var b := start + CROSSWALK_FAR + CROSSWALK_LENGTH
 	var lap := Terrain.lap_at(a)
-	return Terrain.biome_at(a, run) == "city" and Terrain.biome_at(b, run) == "city" \
-		and (b < Road.stop_z(lap) - 9.0 or a > Road.stop_z(lap) + 9.0)
+	if Terrain.biome_at(a, run) != "city" or Terrain.biome_at(b, run) != "city":
+		return false
+	# Le parvis remplace le carrefour uniquement si la tour en coupe la rue.
+	if run.giant_for_lap(lap).get("id") == "moth":
+		var center := Giants.center_z(lap)
+		if center + 14.0 > start + CROSS_FROM and center - 12.0 < start + CROSS_TO:
+			return false
+	return b < Road.stop_z(lap) - 9.0 or a > Road.stop_z(lap) + 9.0
 
 static func plaza_side(start: int, run) -> int:
 	var block := floori(float(start) / BLOCK_LENGTH)
