@@ -416,10 +416,9 @@ func _prepare_next_section(run, index: int) -> void:
 	_preparation_z = run.road_z
 	if _next_ready:
 		return
-	# Sur les 72 m disponibles, réserver plus de temps en fin de tronçon si
-	# le décor est encore en chantier. Chaque étape commencée va à son terme.
+	# Chaque étape commencée va à son terme.
 	var fraction := fposmod(run.road_z, Section.CHUNK) / Section.CHUNK
-	var budget := clampi(ceili(60000.0 * (1.0 + fraction) * travel / Section.CHUNK), 900, 5000)
+	var budget := _next_section.preparation_budget_usec(travel, fraction)
 	var deadline := Time.get_ticks_usec() + budget
 	while Time.get_ticks_usec() < deadline:
 		if _next_section.advance_build(1, deadline):

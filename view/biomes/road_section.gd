@@ -43,6 +43,7 @@ var _index: int
 var _local: int
 var _surface: SurfaceTool
 var _near: PackedVector3Array
+var _water_heights: Dictionary[float, float] = {}
 var _grid: TerrainGrid
 var _sign_marker := 0
 var _sign_number := 0
@@ -79,6 +80,14 @@ func begin_build(run, index: int, paint: Material) -> void:
 	_surface.set_uv(Vector2.ZERO)
 	_surface.set_uv2(Vector2.ZERO)
 
+func preparation_budget_usec(travel: float, fraction: float) -> int:
+	# La section centrale instancie le géant et ses appuis. Répartir ce surcoût
+	# sur les 72 m d’approche pour éviter de finir le décor à son entrée à l’écran.
+	if _grid and _grid.giant_site and floori(_grid.giant_site.center / CHUNK) == _index:
+		# En fusée à 30 Hz, environ 7,2 ms par image. Même une téléportation reste plafonnée.
+		return clampi(ceili(2600.0 * travel), 900, 8000)
+	return clampi(ceili(60000.0 * (1.0 + fraction) * travel / CHUNK), 900, 5000)
+
 ## Permet de répartir le relief, l'envoi du maillage, le panneau et les habitants
 ## sur des images distinctes. Une section achevée peut alors entrer dans la scène.
 func advance_build(rows := 2, deadline_usec := 0) -> bool:
@@ -92,6 +101,7 @@ func advance_build(rows := 2, deadline_usec := 0) -> bool:
 		_local = stop
 		return false
 	if _surface:
+		_water_heights.clear()
 		_surface.index()
 		mesh = _surface.commit()
 		_surface = null
@@ -161,6 +171,9 @@ func animate(run, stage) -> void:
 		bus_stop.animate(run, stage)
 
 func _terrain_span(start: int, from: float, to: float, run) -> void:
+	# Une bande ne traverse pas de limite de biome. Ses triangles réutilisent
+	# les mêmes sommets, donc les mêmes niveaux d’eau à une abscisse donnée.
+	_water_heights.clear()
 	var far := _grid.row(to)
 	var biome := Terrain.biome_at(0.5 * (from + to), run)
 	var seed := floori(from)
@@ -246,7 +259,7 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 		for i in 3:
 			var point: Vector3 = points[i]
 			_surface.set_uv(Vector2(shore[i], wave_width))
-			point.y = _grid.water_height(biome, start - point.z)
+			point.y = _water_height(biome, start - point.z)
 			_surface.add_vertex(point)
 		return
 	_surface.set_normal(normal)
@@ -271,8 +284,13 @@ static func _terrain_coordinates(point: Vector3, start: int, run) -> Vector2:
 	var z := start - point.z
 	return Vector2(Terrain.base_offset(point.x - Road.road_x(z), run), z)
 
+func _water_height(biome: String, z: float) -> float:
+	if not _water_heights.has(z):
+		_water_heights[z] = _grid.water_height(biome, z)
+	return _water_heights[z]
+
 func _water_depth(point: Vector3, start: int, biome: String) -> float:
-	return _grid.water_height(biome, start - point.z) - point.y
+	return _water_height(biome, start - point.z) - point.y
 
 func _shore_distance(point: Vector3, biome: String) -> float:
 	var coords := _terrain_coordinates(point, _index * CHUNK, _course)
