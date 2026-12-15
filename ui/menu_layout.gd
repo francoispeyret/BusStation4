@@ -6,6 +6,8 @@ const PORTRAIT_ASPECT := 1.15
 const PORTRAIT_MAX_SCALE := 1.5
 const PORTRAIT_MIN_LAYOUT_HEIGHT := 756.0
 const BOARD_WIDTH := 406.0
+const HOME_RATIO := 0.31
+const INSET := 24.0
 const FOOTER_HEIGHT := 52.0
 const STACKED_FOOTER_HEIGHT := 88.0
 const STICK_ICON := preload("res://ui/icons/controls/pad-stick.svg")
@@ -28,6 +30,9 @@ const PLAYSTATION_KEYS := [
 @onready var board: ColorRect = $Board
 @onready var center: CenterContainer = $Board/Center
 @onready var rail: GridContainer = $Board/Center/Rail
+@onready var commands: VBoxContainer = $Board/Center/Rail/Commands
+@onready var extra: VBoxContainer = $Board/Center/Rail/Commands/Extra
+@onready var bottom: HBoxContainer = $Board/Bottom
 @onready var fleet: PanelContainer = $Fleet
 @onready var panel: PanelContainer = $MenuPanel
 @onready var _key_icons: Array[TextureRect] = [
@@ -41,6 +46,8 @@ const PLAYSTATION_KEYS := [
 }
 
 var portrait := false
+var _home := false
+var _results := true
 var _footer_height := FOOTER_HEIGHT
 var _desktop_keys: Array[Array] = []
 var _custom_keys: Dictionary[StringName, Label] = {}
@@ -56,11 +63,72 @@ func _ready() -> void:
 	menu.resized.connect(_arrange)
 	$Footer/Keys.minimum_size_changed.connect(_arrange)
 	$Footer/Utilities.minimum_size_changed.connect(_arrange)
-	%CinematicButton.visibility_changed.connect(_arrange)
 	visibility_changed.connect(_refresh_oversampling, CONNECT_DEFERRED)
 	rail.minimum_size_changed.connect(_fit_board)
 	fleet.minimum_size_changed.connect(_place_fleet)
 	_arrange()
+
+func show_screen(home: bool, results: bool) -> void:
+	_home = home
+	_results = results
+	var paused := not home and not results
+	for control: Control in [$Board/Header, $Board/HeaderLine, $Board/Edge, $Footer]:
+		control.visible = results
+	$Dimmer.visible = paused
+	$Board/PauseCard.visible = paused
+	board.color = Color.TRANSPARENT if paused else (Color("14262d") if results else Color("11262d"))
+	bottom.visible = home
+	%More.visible = not results
+	%HelpKeys.visible = home
+	%CommandsButton.visible = paused
+	commands.get_node("Navigation").move_child(%Settings, 1 if paused else 2)
+	%Title.add_theme_font_size_override("font_size", 29 if paused else 38)
+	%Summary.add_theme_font_size_override("font_size", 18 if results else 15)
+	%Primary.theme_type_variation = &"MenuPrimary" if results else &"ExpressPrimary"
+	%Primary.icon = preload("res://ui/icons/depart.svg") if results else preload("res://ui/icons/express-play.svg")
+	%Primary.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT if results else HORIZONTAL_ALIGNMENT_LEFT
+	%Primary.get_node("Arrow").visible = home
+	for link: Button in [%Scores, %Settings]:
+		link.theme_type_variation = &"MenuNav" if results else &"ExpressLink"
+		link.get_node("Chevron").visible = results
+	%Scores.icon = preload("res://ui/icons/podium.svg") if results else preload("res://ui/icons/express-trophy.svg")
+	%Settings.icon = preload("res://ui/icons/settings.svg") if results else preload("res://ui/icons/express-settings.svg")
+	_place_utility(%Benchmark, preload("res://ui/icons/express-gauge.svg"))
+	_place_utility(%Credits, preload("res://ui/icons/express-info.svg"))
+	_place_utility(%Quit, preload("res://ui/icons/express-power.svg"))
+	set_more(false)
+	_update_sound()
+	_arrange()
+
+func _place_utility(button: Button, icon: Texture2D) -> void:
+	# Les résultats conservent leurs liens en pied de page.
+	var at_bottom := _home and button == %Quit
+	var target: Container = $Footer/Utilities if _results else (bottom if at_bottom else extra)
+	if button.get_parent() != target:
+		button.reparent(target, false)
+	if at_bottom:
+		bottom.move_child(button, 0)
+	var link := _results or at_bottom
+	button.theme_type_variation = &"MenuLink" if link else &"ExpressLink"
+	button.custom_minimum_size.y = 40 if link else 46
+	button.icon = null if _results else icon
+	button.alignment = HORIZONTAL_ALIGNMENT_CENTER if _results else HORIZONTAL_ALIGNMENT_LEFT
+
+func set_more(opened: bool) -> void:
+	commands.get_node("Actions").visible = not opened
+	commands.get_node("Rule").visible = not opened and not _results
+	commands.get_node("Navigation").visible = not opened
+	extra.visible = opened
+
+func set_sound(enabled: bool) -> void:
+	%Sound.accessibility_name = "Son activé" if enabled else "Son coupé"
+	_update_sound()
+
+func _update_sound() -> void:
+	%Sound.text = %Sound.accessibility_name if _results else ""
+	%Sound.tooltip_text = "" if _results else %Sound.accessibility_name
+	%Sound.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if _results else HORIZONTAL_ALIGNMENT_CENTER
+	%Sound.size = Vector2(136, 43) if _results else Vector2(48, 48)
 
 func _arrange() -> void:
 	portrait = menu.size.aspect() < PORTRAIT_ASPECT
@@ -71,6 +139,24 @@ func _arrange() -> void:
 		scale = layout_scale
 		_refresh_oversampling()
 	size = menu.size / scale
+	board.position = Vector2.ZERO
+	rail.columns = 2 if portrait else 1
+	commands.get_node("Actions/Space").visible = _results and not portrait
+	commands.get_node("Actions").add_theme_constant_override("separation", 6 if portrait else 9)
+	if not _results:
+		_footer_height = 0.0
+		var width := size.x * HOME_RATIO if _home else clampf(size.x * HOME_RATIO, 348, 412)
+		board.size.x = size.x if portrait else roundf(width)
+		rail.custom_minimum_size.x = board.size.x - 2 * INSET
+		rail.add_theme_constant_override("v_separation", 42 if _home else 18)
+		%HomeTitle.custom_minimum_size.y = minf(110, rail.custom_minimum_size.x * (0.12 if portrait else 0.27))
+		center.anchor_bottom = 0.0
+		center.offset_top = 27.0 if _home else INSET
+		_fit_board()
+		_place_fleet()
+		return
+	center.anchor_bottom = 1.0
+	center.offset_bottom = 0
 	var margin := 24.0 if portrait else 36.0
 	var board_width := size.x if portrait else BOARD_WIDTH
 	var header_end := 62.0 if portrait else 88.0
@@ -78,11 +164,7 @@ func _arrange() -> void:
 	$Board/HeaderLine.position = Vector2(margin, header_end - 1)
 	$Board/HeaderLine.size = Vector2(board_width - 2.0 * margin, 1)
 	center.offset_top = header_end
-	rail.columns = 2 if portrait else 1
 	rail.custom_minimum_size.x = board_width - 2.0 * margin
-	var actions := $Board/Center/Rail/Commands/Actions
-	actions.get_node("Space").visible = not portrait
-	actions.add_theme_constant_override("separation", 6 if portrait else 9)
 	rail.add_theme_constant_override("v_separation", 12 if portrait else 16)
 	$Sound.position = Vector2(size.x - margin - $Sound.size.x, 8 if portrait else 22)
 	var footer_width: float = $Footer/Keys.get_combined_minimum_size().x + $Footer/Utilities.get_combined_minimum_size().x
@@ -107,7 +189,18 @@ func _refresh_oversampling() -> void:
 	oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
 
 func _fit_board() -> void:
-	if portrait:
+	if not _results:
+		center.offset_bottom = center.offset_top + rail.get_combined_minimum_size().y
+		board.size.y = size.y if _home and not portrait else center.offset_bottom + INSET
+		if not _home and not portrait:
+			board.position = Vector2(INSET, roundf((size.y - board.size.y) * 0.5))
+		bottom.position = Vector2(INSET, board.size.y - 58)
+		var width := rail.custom_minimum_size.x
+		if portrait:
+			width = (width - rail.get_theme_constant("h_separation")) * 0.5
+		bottom.size = Vector2(width, 40)
+		%Sound.position = Vector2(size.x - INSET - %Sound.size.x, (board.size.y if portrait else 0.0) + INSET)
+	elif portrait:
 		board.size = Vector2(size.x, center.offset_top + rail.get_combined_minimum_size().y + 26)
 		$Board/Edge.position = Vector2(0, board.size.y - 3)
 		$Board/Edge.size = Vector2(board.size.x, 3)
@@ -115,7 +208,7 @@ func _fit_board() -> void:
 		board.size = Vector2(BOARD_WIDTH, size.y - _footer_height)
 		$Board/Edge.position = Vector2(BOARD_WIDTH - 3, 0)
 		$Board/Edge.size = Vector2(3, board.size.y)
-	panel.position = Vector2(0, board.size.y) if portrait else Vector2(board.size.x, 0)
+	panel.position = Vector2(0, board.size.y) if portrait else Vector2(board.size.x + 2 * board.position.x, 0)
 	panel.size = Vector2(size.x, size.y - _footer_height) - panel.position
 
 func _place_fleet() -> void:

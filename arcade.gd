@@ -15,8 +15,7 @@ const SOUND_ON := preload("res://ui/icons/sound-on.svg")
 const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
 enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU, CINEMATIC }
 
-const HOME_SUMMARY := "Évite les obstacles, vise les tremplins et garde tes trois cœurs."
-const HOME_ACTION := "Prendre le volant"
+const HOME_ACTION := "Jouer en solo"
 const LEVEL_TEST_TITLE := "Level Test"
 const COACH_REWARDS := {
 	Store.TAXI_REWARD_COACH: {
@@ -109,6 +108,8 @@ var _coop_score_queue: Array[int] = []
 var _coop_camera_run: Run
 var _coop_event_frame := {}
 
+@onready var menu_layout := $UI/Screen/Menu/Layout
+
 func _ready() -> void:
 	get_window().min_size = Vector2i(660, 384)
 	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
@@ -131,9 +132,16 @@ func _ready() -> void:
 	%Home.pressed.connect(_home)
 	%Previous.pressed.connect(_select_coach.bind(-1))
 	%Next.pressed.connect(_select_coach.bind(1))
+	%Garage.pressed.connect(_open_fleet)
+	%HomeFleet.chosen.connect(_choose_coach)
 	%Sound.pressed.connect(%CabinetOptions.toggle_sound)
 	%Scores.pressed.connect(_open_scores)
 	%Settings.pressed.connect(_open_settings)
+	%More.pressed.connect(_set_more.bind(true))
+	%MoreBack.pressed.connect(_set_more.bind(false))
+	%CommandsButton.pressed.connect(_open_commands.bind(%CommandsButton))
+	%HelpKeys.pressed.connect(_open_guide)
+	%SeeKeys.pressed.connect(_open_commands.bind(%SeeKeys))
 	%Updates.pressed.connect(_open_updates)
 	%PanelBack.pressed.connect(_close_panel)
 	%Benchmark.pressed.connect(_open_benchmark)
@@ -195,11 +203,11 @@ func _prepare_previews(progress := Callable()) -> void:
 
 
 func _preferences_changed() -> void:
-	$UI/Screen/Menu/Layout.show_gamepad_keys(not gamepad_ui.confirm_glyph().is_empty(), gamepad_ui.playstation_active())
+	menu_layout.show_gamepad_keys(not gamepad_ui.confirm_glyph().is_empty(), gamepad_ui.playstation_active())
 	%FpsCounter.visible = %CabinetOptions.show_fps
 	%Notice.reduced_motion = %CabinetOptions.reduced_motion
-	%Sound.text = "Son activé" if %CabinetOptions.sound_enabled else "Son coupé"
 	%Sound.icon = SOUND_ON if %CabinetOptions.sound_enabled else SOUND_OFF
+	menu_layout.set_sound(%CabinetOptions.sound_enabled)
 	$Road.set_reduced_motion(%CabinetOptions.reduced_motion)
 	if %CabinetOptions.reduced_motion:
 		%RadarFlash.clear()
@@ -214,48 +222,67 @@ func _preferences_changed() -> void:
 func _refresh_garage() -> void:
 	var locked: bool = _garage_reveal or not %CabinetOptions.is_coach_unlocked(_preview_coach)
 	$Road.set_coach(_preview_coach, locked)
-	for index in fleet.size():
-		var spec: Dictionary = fleet[index]
-		if spec.id == _preview_coach:
-			%Coach.text = spec.name
-			%CoachIndex.text = "%d / %d" % [index + 1, fleet.size()]
-			break
+	var index := _coach_index(_preview_coach)
+	%Coach.text = fleet[index].name
+	%Garage.accessibility_name = "Garage, %s. Voir tous les bus" % %Coach.text
+	%CoachIndex.text = "%02d / %d" % [index + 1, fleet.size()]
 	_update_garage_action()
 	$Road.render_run(run, true)
 
+func _coach_index(id: String) -> int:
+	return fleet.find_custom(func(spec: Dictionary): return spec.id == id)
+
+func _open_fleet() -> void:
+	var current := _coach_index(%CabinetOptions.get_coach())
+	var entry: Button = %HomeFleet.prepare(fleet, current, _coach_index(_preview_coach),
+		%CabinetOptions.is_coach_unlocked, _lock_reason)
+	_set_panel(%HomeFleet, "Garage", %Garage, entry)
+
+func _choose_coach(index: int) -> void:
+	if not %CabinetOptions.is_coach_unlocked(fleet[index].id):
+		return
+	_close_panel()
+	_preview(index)
+
 func _select_coach(offset: int) -> void:
+	_preview(posmod(_coach_index(_preview_coach) + offset, fleet.size()))
+
+func _preview(index: int) -> void:
 	if screen != Screen.HOME or _garage_reveal:
 		return
-	for i in fleet.size():
-		if fleet[i].id == _preview_coach:
-			_preview_coach = fleet[posmod(i + offset, fleet.size())].id
-			if %CabinetOptions.is_coach_unlocked(_preview_coach) and _preview_coach != %CabinetOptions.get_coach():
-				%CabinetOptions.set_coach(_preview_coach)
-			else:
-				_refresh_garage()
-			return
+	_preview_coach = fleet[index].id
+	if %CabinetOptions.is_coach_unlocked(_preview_coach) and _preview_coach != %CabinetOptions.get_coach():
+		%CabinetOptions.set_coach(_preview_coach)
+	else:
+		_refresh_garage()
+
+func _lock_reason(id: String) -> String:
+	var reward: Dictionary = COACH_REWARDS.get(id, {})
+	return "Choisis un bus débloqué pour prendre le volant." if reward.is_empty() \
+		else "Vaincs %s pour débloquer ce bus." % reward.opponent
 
 func _update_garage_action() -> void:
 	var primary: Button = %Primary
 	var locked: bool = not %CabinetOptions.is_coach_unlocked(_preview_coach)
-	var reason := HOME_SUMMARY
+	var reason := ""
 	if _garage_reveal:
 		reason = "%s est à toi !" % %Coach.text
 	elif locked:
-		var reward: Dictionary = COACH_REWARDS.get(_preview_coach, {})
-		reason = "Choisis un bus débloqué pour prendre le volant." if reward.is_empty() \
-			else "Vaincs %s pour débloquer ce bus." % reward.opponent
+		reason = _lock_reason(_preview_coach)
 	var had_focus := primary.has_focus()
 	primary.disabled = locked or _garage_reveal
+	primary.get_node("Arrow").visible = not primary.disabled
 	primary.text = "Bus verrouillé" if locked else HOME_ACTION
 	primary.tooltip_text = reason if locked else ""
 	%Previous.disabled = _garage_reveal
+	%Garage.disabled = _garage_reveal
 	%Next.disabled = _garage_reveal
 	%CinematicButton.disabled = locked or _garage_reveal
 	%CinematicButton.tooltip_text = reason if locked else "Observer le trajet du bus sélectionné"
 	if %CinematicButton.disabled and %CinematicButton.has_focus():
 		_focus_menu_entry()
 	%Summary.text = reason
+	%Summary.visible = not reason.is_empty()
 	if locked and had_focus:
 		%Next.grab_focus()
 	_update_gamepad_focus_links()
@@ -283,7 +310,7 @@ func _home() -> void:
 	_preferences_changed()
 	if not next_reveal.is_empty():
 		$Road.start_coach_unlock(_preview_coach)
-	_show_menu(%HomeTitle.accessibility_name, HOME_SUMMARY, HOME_ACTION)
+	_show_menu(%HomeTitle.accessibility_name, "", HOME_ACTION)
 
 func _finish_garage_reveal() -> void:
 	var options := %CabinetOptions
@@ -300,7 +327,7 @@ func _finish_garage_reveal() -> void:
 	else:
 		options.set_coach(_preview_coach)
 	if get_viewport().gui_get_focus_owner() == null:
-		%Primary.grab_focus()
+		_focus_menu_entry()
 
 func _on_primary() -> void:
 	if _coop_active():
@@ -340,7 +367,10 @@ func _on_primary() -> void:
 	_enter_drive()
 
 func _start_cinematic() -> void:
-	if screen != Screen.HOME or _active_panel != null or %CinematicButton.disabled:
+	if screen != Screen.HOME or %CinematicButton.disabled:
+		return
+	_set_panel(null)
+	if _active_panel != null:
 		return
 	cinematic_run = Run.new()
 	cinematic_run.start_scenic(randi())
@@ -369,6 +399,7 @@ func _leave_cinematic() -> void:
 	%CinematicExit.hide()
 	cinematic_run = null
 	_home()
+	_set_more(true)
 	if not %CinematicButton.disabled:
 		%CinematicButton.grab_focus()
 
@@ -404,7 +435,11 @@ func _pause() -> void:
 		screen = Screen.PAUSED
 		run.release_controls()
 		$Audio.set_suspended(true)
-		_show_menu("En pause", "%d m parcourus · Tour %d" % [floori(run.distance), run.lap], "Reprendre")
+		_show_solo_pause()
+
+func _show_solo_pause() -> void:
+	var summary := "%s · %d m · Tour %d" % [fleet[_coach_index(_race_coach)].name, floori(run.distance), run.lap]
+	_show_menu("En pause", summary, "Reprendre")
 
 func _on_focus_lost() -> void:
 	if screen in [Screen.DRIVING, Screen.BENCHMARK]:
@@ -427,6 +462,10 @@ func _input(event: InputEvent) -> void:
 			_close_panel()
 		elif _active_panel == %LevelTestPanel and _handle_level_test_gamepad(event):
 			get_viewport().set_input_as_handled()
+		return
+	if %MoreBack.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_set_more(false)
 		return
 	if event.is_action_pressed("toggle_debug_panel", false, true):
 		var state := _debug_lighting_run()
@@ -615,6 +654,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Title.visible = screen != Screen.HOME
 	%Title.text = title
 	%Summary.text = summary
+	%Summary.visible = not summary.is_empty()
 	%Primary.text = action
 	%Updates.visible = screen == Screen.HOME
 	%Coop.visible = screen == Screen.HOME
@@ -630,6 +670,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	else:
 		%EndRun.text = "Arrêter le combat" if debug_boss else "Terminer la course"
 	%Benchmark.visible = screen != Screen.BENCH_PAUSED and not _coop_active()
+	menu_layout.show_screen(screen == Screen.HOME, screen == Screen.RESULTS)
 	%Menu.show()
 	if screen == Screen.HOME:
 		_update_garage_action()
@@ -643,7 +684,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 
 func _on_input_mode_changed() -> void:
 	var active := not gamepad_ui.confirm_glyph().is_empty()
-	$UI/Screen/Menu/Layout.show_gamepad_keys(active, gamepad_ui.playstation_active())
+	menu_layout.show_gamepad_keys(active, gamepad_ui.playstation_active())
 	_update_gamepad_focus_links()
 	var focus := get_viewport().gui_get_focus_owner()
 	if active and screen == Screen.CINEMATIC:
@@ -653,25 +694,30 @@ func _on_input_mode_changed() -> void:
 
 
 func _focus_menu_entry() -> void:
-	var first: Button = %Primary if not %Primary.disabled else %Next
-	if first.disabled:
-		first = %Scores
-	first.grab_focus()
+	for button: Button in [%MoreBack, %Primary, %Next, %CommandsButton, %Scores]:
+		if button.is_visible_in_tree() and not button.disabled:
+			button.grab_focus()
+			return
 
 
 func _update_gamepad_focus_links() -> void:
 	var active := not gamepad_ui.confirm_glyph().is_empty()
 	var garage: Control = %Previous if active and %Fleet.visible and not %Previous.disabled else null
 	var right: Control = %PanelBack if active and _active_panel != null else garage
-	var commands: Control = %Updates if %Primary.disabled else %Primary
-	for control: Control in [%Primary, %Coop, %Scores, %Settings, %Updates]:
+	var commands: Control = %Primary
+	if menu_layout.extra.visible:
+		commands = %MoreBack
+	elif %Primary.disabled:
+		commands = %Coop if screen == Screen.HOME else %CommandsButton
+	for control: Control in [%Primary, %Coop, %Scores, %Settings, %More, %CommandsButton, %EndRun,
+			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %Quit]:
+		if screen == Screen.RESULTS and control in [%Credits, %Benchmark, %Quit]:
+			control.focus_neighbor_right = NodePath()
+			continue
 		control.focus_neighbor_right = control.get_path_to(right) if right else NodePath()
 	%Previous.focus_neighbor_left = %Previous.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_left = %Sound.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_bottom = %Sound.get_path_to(garage) if garage else NodePath()
-	var cinematic_link: bool = garage != null and %CinematicButton.visible and not %CinematicButton.disabled
-	%Next.focus_neighbor_bottom = %Next.get_path_to(%CinematicButton) if cinematic_link else NodePath()
-	%CinematicButton.focus_neighbor_top = %CinematicButton.get_path_to(%Next) if cinematic_link else NodePath()
 	var signing: bool = active and %Signing.visible
 	%Primary.focus_neighbor_left = %Primary.get_path_to(%SaveScore) if signing else NodePath()
 	%SaveScore.focus_neighbor_left = %SaveScore.get_path_to(%Initials) if signing else NodePath()
@@ -725,9 +771,9 @@ func _set_panel(panel: Control, title := "", opener: Button = null, entry: Contr
 		%UpdatePanel.cancel()
 	%MenuPanel.visible = panel != null
 	%Fleet.visible = panel == null and screen == Screen.HOME
-	%CinematicButton.visible = panel == null and screen == Screen.HOME
+	%CinematicButton.visible = screen == Screen.HOME
 	%Sound.visible = panel == null
-	for link: Button in [%Scores, %Settings, %Updates]:
+	for link: Button in [%Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:
 		link.set_pressed_no_signal(link == opener)
 	if panel != null:
 		%PanelTitle.text = title
@@ -738,6 +784,9 @@ func _set_panel(panel: Control, title := "", opener: Button = null, entry: Contr
 		(entry if entry != null else %PanelBack).grab_focus()
 
 func _close_panel() -> void:
+	if _panel_opener == %SeeKeys:
+		_open_guide()
+		return
 	if _panel_opener in [%BossDebug, %GiantDebug, %LevelTest]:
 		var entry := _panel_opener
 		_show_credits()
@@ -756,9 +805,28 @@ func _sync_panel_navigation() -> void:
 	var locked: bool = updating and not %UpdatePanel.can_leave()
 	%PanelBack.disabled = locked
 	%PanelBack.text = %UpdatePanel.back_label() if updating else "Retour"
-	$UI/Screen/Menu/Layout.set_navigation_locked(locked)
+	menu_layout.set_navigation_locked(locked)
 	if updating and not locked and get_viewport().gui_get_focus_owner() == null:
 		%PanelBack.grab_focus()
+
+func _set_more(opened: bool) -> void:
+	_set_panel(null)
+	if _active_panel != null:
+		return
+	menu_layout.set_more(opened)
+	_update_gamepad_focus_links()
+	if opened:
+		_focus_menu_entry()
+	else:
+		%More.grab_focus()
+
+func _open_guide() -> void:
+	_set_panel(%Guide, %HelpKeys.text, %HelpKeys, %SeeKeys)
+
+func _open_commands(opener: Button) -> void:
+	var tabs: TabContainer = %CabinetOptions.get_node("%SettingsTabs")
+	tabs.current_tab = %CabinetOptions.get_node("%Clavier").get_index()
+	_set_panel(%CabinetOptions.get_node("SettingsPanel"), %Settings.text, opener, tabs.get_tab_bar())
 
 func _open_settings() -> void:
 	var tabs: TabContainer = %CabinetOptions.get_node("%SettingsTabs")
@@ -997,7 +1065,7 @@ func _leave_benchmark() -> void:
 		_results()
 	else:
 		$Road.render_run(run)
-		_show_menu("En pause", "%d m parcourus · Tour %d" % [floori(run.distance), run.lap], "Reprendre")
+		_show_solo_pause()
 
 func _save_report() -> void:
 	var path := storage_dir.path_join("benchmark-%s.json" % last_report.startedAtUTC.replace(":", "-"))
@@ -1262,9 +1330,9 @@ func _update_coop_pads() -> void:
 				_coop_drivers[player].gamepad = _coop_pads[player]
 			if not available:
 				_coop.request_action("pause")
-				if screen == Screen.PAUSED:
-					%Summary.text = "Reconnecte les deux manettes pour reprendre."
 			%Primary.disabled = not available
+			if screen == Screen.PAUSED:
+				_sync_coop_pause(available)
 		else:
 			_set_coop_status("" if available else "Connecte deux manettes pour lancer la course.")
 	elif _coop_active() and _coop.mode in [CoopSession.HOST, CoopSession.JOIN]:
@@ -1316,6 +1384,13 @@ func _render_coop_race(delta: float) -> void:
 	_coop_event_frame.clear()
 
 
+func _sync_coop_pause(available: bool) -> void:
+	%Primary.disabled = not available
+	%Summary.text = _coop_summary() if available else "Reconnecte les deux manettes pour reprendre."
+	if _active_panel == null and not menu_layout.extra.visible:
+		_focus_menu_entry()
+	_update_gamepad_focus_links()
+
 func _show_coop_pause(paused: bool) -> void:
 	for driver in _coop_drivers:
 		driver.reset()
@@ -1324,7 +1399,7 @@ func _show_coop_pause(paused: bool) -> void:
 		screen = Screen.PAUSED
 		_show_menu("Coop en pause", _coop_summary(), "Reprendre")
 		if _coop.mode == CoopSession.GAMEPADS and -1 in _coop_pads:
-			%Primary.disabled = true
+			_sync_coop_pause(false)
 	else:
 		screen = Screen.DRIVING
 		_show_drive()
