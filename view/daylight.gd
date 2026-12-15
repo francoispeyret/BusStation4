@@ -30,19 +30,20 @@ const SKY_SAMPLERS := [&"panorama", &"panorama_next", &"panorama_rain", &"panora
 const ALIEN_PANORAMA := preload("res://assets/skies/orage-ardoise.png")
 
 # L'alpha de la teinte indique l'opacité maximale du voile lointain.
-enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER, SUN_GAIN, SUN_COLOR, HAZE_RANGE, SCATTER }
+enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER, SUN_GAIN, SUN_COLOR, HAZE_RANGE, SCATTER, DEPTH }
 const ATMOSPHERES: Dictionary[String, Array] = {
-	"hills": [Color("#89d7d1"), Color("#168ca4"), Color("#17587d"), Color("#9ad9d3"), Color(0.83, 0.92, 1.00, 0.09), 0.62, 0.60, Color("#fff0c9"), 1.14, 0.65],
-	"village": [Color("#f4ac9f"), Color("#9f547f"), Color("#684277"), Color("#ffcec0"), Color(0.96, 0.79, 0.86, 0.07), 0.48, 0.60, Color("#ffe1b3"), 1.03, 0.54],
-	"forest": [Color("#78c7b3"), Color("#126879"), Color("#1b5068"), Color("#8cccb4"), Color(0.63, 0.85, 0.84, 0.14), 0.75, 0.65, Color("#ffebb0"), 0.80, 1.00],
-	"mesa": [Color("#ffaf83"), Color("#574672"), Color("#583768"), Color("#f8a78d"), Color(0.93, 0.69, 0.82, 0.11), 0.66, 0.60, Color("#ffc28b"), 1.16, 0.80],
-	"desert": [Color("#ffc89a"), Color("#93637e"), Color("#8a566c"), Color("#ffd5a1"), Color(1.00, 0.82, 0.76, 0.09), 0.26, 0.48, Color("#ffdfa1"), 1.32, 0.56],
-	"beach": [Color("#b2e3cc"), Color("#158da6"), Color("#247492"), Color("#e0edd1"), Color(0.66, 0.90, 0.93, 0.10), 0.36, 0.54, Color("#fff2d6"), 0.93, 0.72],
-	"bridge": [Color("#91c6d6"), Color("#286a95"), Color("#2d527d"), Color("#b3dce0"), Color(0.66, 0.80, 1.00, 0.10), 0.57, 0.55, Color("#f3eddb"), 0.85, 0.85],
-	"city": [Color("#d2a4c1"), Color("#524b87"), Color("#413963"), Color("#cfa8c9"), Color(0.83, 0.73, 1.00, 0.08), 0.48, 0.54, Color("#ffe5c7"), 0.92, 0.47],
-	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73, 0.34, Color("#fff8e6"), 1.19, 0.64],
+	"hills": [Color("#89d7d1"), Color("#168ca4"), Color("#17587d"), Color("#9ad9d3"), Color(0.83, 0.92, 1.00, 0.09), 0.62, 0.60, Color("#fff0c9"), 1.14, 0.65, 0.48],
+	"village": [Color("#f4ac9f"), Color("#9f547f"), Color("#684277"), Color("#ffcec0"), Color(0.96, 0.79, 0.86, 0.07), 0.48, 0.60, Color("#ffe1b3"), 1.03, 0.54, 1.00],
+	"forest": [Color("#78c7b3"), Color("#126879"), Color("#1b5068"), Color("#8cccb4"), Color(0.63, 0.85, 0.84, 0.14), 0.75, 0.65, Color("#ffebb0"), 0.80, 1.00, 1.00],
+	"mesa": [Color("#ffaf83"), Color("#574672"), Color("#583768"), Color("#f8a78d"), Color(0.93, 0.69, 0.82, 0.11), 0.66, 0.60, Color("#ffc28b"), 1.16, 0.80, 0.46],
+	"desert": [Color("#ffc89a"), Color("#93637e"), Color("#8a566c"), Color("#ffd5a1"), Color(1.00, 0.82, 0.76, 0.09), 0.26, 0.48, Color("#ffdfa1"), 1.32, 0.56, 0.32],
+	"beach": [Color("#b2e3cc"), Color("#158da6"), Color("#247492"), Color("#e0edd1"), Color(0.66, 0.90, 0.93, 0.10), 0.36, 0.54, Color("#fff2d6"), 0.93, 0.72, 0.40],
+	"bridge": [Color("#91c6d6"), Color("#286a95"), Color("#2d527d"), Color("#b3dce0"), Color(0.66, 0.80, 1.00, 0.10), 0.57, 0.55, Color("#f3eddb"), 0.85, 0.85, 0.38],
+	"city": [Color("#d2a4c1"), Color("#524b87"), Color("#413963"), Color("#cfa8c9"), Color(0.83, 0.73, 1.00, 0.08), 0.48, 0.54, Color("#ffe5c7"), 0.92, 0.47, 0.76],
+	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73, 0.34, Color("#fff8e6"), 1.19, 0.64, 0.44],
 }
 
+const GLASS_ENERGY := [0.08, 0.18, 0.43]
 const FULL_NIGHT_START_PHASE := 3.20
 const FULL_NIGHT_END_PHASE := 3.66
 const MOON_SHADOW_FADE_PHASE := 0.12
@@ -74,6 +75,9 @@ var storm := 0.0
 var snowstorm := 0.0
 var aurora := 0.0
 
+var scenery_haze := Vector3.ZERO
+# Verre teinté, reflet principal, éclat du haut des baies.
+var glass_colors: Array[Color] = [Color.BLACK, Color.BLACK, Color.BLACK]
 var _clear_haze: Vector2
 var _rng := RandomNumberGenerator.new()
 var _course_seed := -1
@@ -118,6 +122,13 @@ func _ready() -> void:
 	add_child(sun)
 	add_child(cloud_shadows)
 	add_child(sunset_rays)
+
+func tint_window(paint: StandardMaterial3D, layer: int, opacity := 1.0, reveal := 1.0) -> void:
+	# La teinte s’applique par-dessus le bleu, le vert ou le violet propre à chaque bus.
+	var tint := Color.WHITE.lerp(glass_colors[1], 0.12 if layer == 0 else 0.30)
+	paint.albedo_color = Color(tint * reveal, opacity)
+	paint.emission = glass_colors[layer]
+	paint.emission_energy_multiplier = GLASS_ENERGY[layer] * (1.0 - 0.86 * lamp_level) * opacity * reveal
 
 func align_ground_horizon(camera: Camera3D) -> void:
 	_set_reflected_sky_parameter(&"ground_horizon", Terrain.ground_horizon(camera))
@@ -256,6 +267,11 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var atmosphere: Color = previous[Atmosphere.TINT].lerp(following[Atmosphere.TINT], transition)
 	var tint := Color(atmosphere, 1.0)
 	var snow_cloud := Color("#a5bacd").lerp(Color("#7286a4"), night)
+	var glass_sky := zenith.lerp(overcast, storm).lerp(snow_cloud, snowstorm)
+	var glass_edge := horizon.lerp(overcast, 0.72 * storm).lerp(snow_cloud, snowstorm)
+	glass_colors[0] = glass_sky
+	glass_colors[1] = glass_edge.lerp(glass_sky, 0.40)
+	glass_colors[2] = glass_edge.lightened(0.17)
 	var fill := ambient.lerp(overcast, 0.73 * storm).lerp(Color("#d8e5ff"), 0.30 * flash)
 	fill = fill.lerp(Color("#93abd7"), 0.26 * sunbreak)
 	fill = fill.lerp(Color("#6576a2"), 0.32 * moonbreak)
@@ -277,6 +293,11 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	environment.fog_depth_end = haze.x + 3.35 * haze.y
 	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, environment.fog_density))
 	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
+	# Séparer les plans du décor surtout au village et en forêt. Le blizzard garde sa visibilité propre.
+	var depth := lerpf(previous[Atmosphere.DEPTH], following[Atmosphere.DEPTH], transition)
+	var normal_haze := Vector3(haze.x, haze.y, environment.fog_density)
+	scenery_haze = normal_haze.lerp(Vector3(58.0, 105.0, 0.29), depth * daylight * (1.0 - snowstorm))
+	RenderingServer.global_shader_parameter_set(&"scenery_haze", scenery_haze)
 	direct = direct.lerp(local_sun, 0.83 * sunbreak)
 	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)
 	direct = direct.lerp(twilight_color, maxf(0.82 * twilight, 0.74 * golden))

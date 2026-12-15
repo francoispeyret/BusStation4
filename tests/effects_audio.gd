@@ -44,6 +44,9 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		ambient_colors.append(environment.ambient_light_color)
 		_check(environment.fog_light_color not in fog_colors, "Teinte du voile propre au biome " + biome)
 		_check(environment.fog_density > 0.0 and environment.fog_density <= 0.140001, "Voile lointain léger en " + biome)
+		if biome in ["village", "forest"]:
+			_check(daylight.scenery_haze.x < environment.fog_depth_begin
+				and daylight.scenery_haze.z > environment.fog_density, "Les arrière-plans se détachent en " + biome)
 		fog_colors.append(environment.fog_light_color)
 	_check(daylight.cloud_shadows.visible, "Les ombres des nuages se projettent par beau temps")
 	_check(daylight.sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -615,6 +618,8 @@ func _test_snowstorm(stage: Stage) -> void:
 	_check(environment.fog_depth_begin < 40.0 and environment.fog_density > 0.5
 		and daylight.sky_paint.get_shader_parameter("flash") == 0.0 and not daylight.cloud_shadows.visible,
 		"Le voile de neige se rapproche sous un ciel sans éclairs ni trouées.")
+	_check(is_equal_approx(daylight.scenery_haze.x, environment.fog_depth_begin)
+		and is_equal_approx(daylight.scenery_haze.z, environment.fog_density), "Le blizzard remplace le voile du décor")
 	var field := stage.snowfall.multimesh
 	var full_density := field.visible_instance_count
 	var clock: float = stage.snowfall._paint.get_shader_parameter("weather_clock")
@@ -745,9 +750,15 @@ func _test_coach_lights() -> void:
 	var caster: MeshInstance3D = road._stage._shadow_casters[0]
 	var lamp := road._stage.lamps[0]
 	var rear: StandardMaterial3D
+	var glass: StandardMaterial3D
 	for source: StandardMaterial3D in road._stage.paints:
+		if source.get_meta("glass_layer", -1) == 1:
+			glass = road._stage.paints[source]
 		if source.get_meta("lens", 0) == 2:
 			rear = road._stage.paints[source]
+	var day_sky := glass.emission if glass else Color.BLACK
+	var day_energy := glass.emission_energy_multiplier if glass else 0.0
+	_check(day_energy > 0.0 and day_sky == road._stage.daylight.glass_colors[1], "La vitre reprend la teinte du ciel")
 	_check(rear != null, "La flotte sépare les feux arrière des phares")
 	if rear != null:
 		run.braking = true
@@ -765,10 +776,12 @@ func _test_coach_lights() -> void:
 	run.active_bonus = "ghost"
 	road.render_run(run)
 	_check(body.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and is_equal_approx(body.albedo_color.a, 0.50)
-		and not caster.visible, "Le fantôme conserve sa carrosserie translucide sans ombre portée")
+		and not caster.visible and not road._stage._contact.visible, "Le fantôme conserve sa carrosserie translucide sans ombre portée")
 	run.active_bonus = ""
 	run.time = 0.85 * Run.LIGHT_CYCLE_SECONDS - Run.LIGHT_NOON_SECONDS
 	road.render_run(run)
+	_check(glass and glass.emission_energy_multiplier < day_energy and glass.emission != day_sky,
+		"La nuit modifie et atténue le reflet du vitrage")
 	_check(lamp.is_visible_in_tree() and lamp.light_energy > 0.0 and body.transparency == day_material and caster.visible,
 		"Le passage à la nuit allume le même phare et le bus retrouve son ombre après le bonus")
 	road.free()

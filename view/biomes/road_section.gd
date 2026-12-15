@@ -12,6 +12,8 @@ const BusStop = preload("res://view/bus_stop.gd")
 const Toll := preload("res://arcade/toll.gd")
 const CHUNK := Population.CHUNK
 const BAND_WIDTH := float(TerrainGrid.STEP)
+# UV.y distingue le marquage et le bitume quelle que soit leur couleur.
+enum Finish { PLAIN, OIL, MARKING = 9, ASPHALT = 10 }
 const EDGE_COLOR := Color("#f7db8c")
 const LANE_COLOR := Color("#ffe7b8")
 const CITY_ASPHALT := Color("#504f5a")
@@ -148,7 +150,8 @@ func _append_row(start: int, local: int, run) -> void:
 			and (not _grid.city_crossing or local + 3.7 < City.CROSSWALK_NEAR or local > City.CROSSWALK_FAR + City.CROSSWALK_LENGTH):
 		for i in range(1, run.lanes.size()):
 			var x: float = i * Road.LANE_WIDTH - run.road_half_width
-			_strip(_surface, road_near, road_near.lerp(road_far, 3.7 / 4.0), x - 0.08, x + 0.08, 0.015, LANE_COLOR)
+			_strip(_surface, road_near, road_near.lerp(road_far, 3.7 / 4.0),
+				x - 0.08, x + 0.08, 0.015, LANE_COLOR, Finish.MARKING)
 
 func animate(run, stage) -> void:
 	population.animate(run.time, stage.reduced_motion)
@@ -293,24 +296,24 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 	var verge := edge + float(Terrain.SHOULDER.get(theme, 0.68))
 	var soft := theme in Terrain.SOFT_SHOULDERS
 	if not soft:
-		_strip(s, a, b, -verge, verge, TerrainGrid.VERGE_Y, Terrain.VERGE[theme], true)
-	_strip(s, a, b, -edge, edge, 0, Terrain.asphalt_color(theme))
+		_strip(s, a, b, -verge, verge, TerrainGrid.VERGE_Y, Terrain.VERGE[theme], Finish.OIL)
+	_strip(s, a, b, -edge, edge, 0, Terrain.asphalt_color(theme), Finish.ASPHALT)
 	if theme == "bridge":
 		var outer := BRIDGE_EDGE + edge - Road.ROAD_HALF_WIDTH
 		s.set_normal(Vector3.DOWN)
-		_strip(s, a, b, -outer, outer, BRIDGE_UNDERSIDE, BRIDGE_DECK.darkened(0.31), true)
+		_strip(s, a, b, -outer, outer, BRIDGE_UNDERSIDE, BRIDGE_DECK.darkened(0.31), Finish.OIL)
 		s.set_normal(Vector3.UP)
 	for side: float in [-1.0, 1.0]:
 		var x := side * (edge - 0.18)
-		_strip(s, a, b, x - 0.055, x + 0.055, 0.013, EDGE_COLOR)
+		_strip(s, a, b, x - 0.055, x + 0.055, 0.013, EDGE_COLOR, Finish.MARKING)
 		if not soft and verge < drivable_edge:
 			var outer := side * drivable_edge
 			_strip(s, a, b, minf(side * verge, outer), maxf(side * verge, outer), TerrainGrid.SHOULDER_Y,
-				Terrain.shoulder_color_at(outer, z, run), true)
+				Terrain.shoulder_color_at(outer, z, run), Finish.OIL)
 		if theme == "bridge":
 			var widening := edge - Road.ROAD_HALF_WIDTH
 			var deck_edge := side * (BRIDGE_EDGE + widening)
-			_strip(s, a, b, minf(side * verge, deck_edge), maxf(side * verge, deck_edge), -0.017, BRIDGE_DECK, true)
+			_strip(s, a, b, minf(side * verge, deck_edge), maxf(side * verge, deck_edge), -0.017, BRIDGE_DECK, Finish.OIL)
 			_long_face(s, a, b, deck_edge, -0.017, BRIDGE_UNDERSIDE, BRIDGE_DECK.darkened(0.18), side)
 			# Le quai élargit le tablier sur la rive desservie.
 			var lap := Terrain.lap_at(z)
@@ -322,7 +325,7 @@ func _road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) 
 				var v: float = side * (rail[1] + Road.LANE_WIDTH + widening)
 				var top: float = rail[2]
 				var pigment := Color(rail[3])
-				_strip(s, a, b, minf(u, v), maxf(u, v), top, pigment, true)
+				_strip(s, a, b, minf(u, v), maxf(u, v), top, pigment, Finish.OIL)
 				_long_face(s, a, b, u, top, top - 0.069, pigment, -side)
 				_long_face(s, a, b, v, top, top - 0.069, pigment, side)
 
@@ -344,27 +347,27 @@ func _toll_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, 
 	for side: float in [-1.0, 1.0]:
 		_toll_strip(s, a, b, side * outer, side * (outer + split * 0.73),
 			Vector2(-0.02, -0.02), Color("#a19d90"))
-		_toll_strip(s, a, b, side * inner, side * outer, Vector2.ZERO, asphalt)
+		_toll_strip(s, a, b, side * inner, side * outer, Vector2.ZERO, asphalt, Finish.ASPHALT)
 		_toll_strip(s, a, b, side * (inner - curb), side * inner, height, Color("#c5c6b6"))
 		_toll_wall(s, a, b, side * inner, Vector2.ZERO, height, side, Color("#8d9183"))
 		if minf(inner.x, inner.y) >= 0.62:
 			_toll_rail(s, a, b, side, inner - Vector2.ONE * 0.40, height)
 		var outer_line := outer - Vector2.ONE * 0.19
 		_toll_strip(s, a, b, side * (outer_line - Vector2.ONE * 0.07), side * (outer_line + Vector2.ONE * 0.07),
-			Vector2.ONE * 0.017, EDGE_COLOR)
+			Vector2.ONE * 0.017, EDGE_COLOR, Finish.MARKING)
 		if minf(inner.x, inner.y) > 0.30:
 			var inner_line := inner + Vector2.ONE * 0.18
 			_toll_strip(s, a, b, side * (inner_line - Vector2.ONE * 0.07), side * (inner_line + Vector2.ONE * 0.07),
-				Vector2.ONE * 0.017, EDGE_COLOR)
+				Vector2.ONE * 0.017, EDGE_COLOR, Finish.MARKING)
 		if from < -4.5 and to > -5.0:
 			var near := clampf(inverse_lerp(from, to, -5.0), 0.0, 1.0)
 			var far := clampf(inverse_lerp(from, to, -4.5), 0.0, 1.0)
 			_strip(s, a.lerp(b, near), a.lerp(b, far), minf(side * (inner.x + 0.34), side * (outer.x - 0.36)),
-				maxf(side * (inner.x + 0.34), side * (outer.x - 0.36)), 0.019, LANE_COLOR)
+				maxf(side * (inner.x + 0.34), side * (outer.x - 0.36)), 0.019, LANE_COLOR, Finish.MARKING)
 		elif posmod(floori(-a.z / TerrainGrid.STEP), 3) == 0:
 			var center := (inner + outer) * 0.5
 			_toll_strip(s, a, b, side * (center - Vector2.ONE * 0.075), side * (center + Vector2.ONE * 0.075),
-				Vector2.ONE * 0.016, LANE_COLOR)
+				Vector2.ONE * 0.016, LANE_COLOR, Finish.MARKING)
 
 
 func _toll_rail(s: SurfaceTool, a: Vector3, b: Vector3, side: float, rail: Vector2, height: Vector2) -> void:
@@ -387,13 +390,14 @@ func _toll_wall(s: SurfaceTool, a: Vector3, b: Vector3, edge: Vector2, base: Vec
 	var far_base := b + Vector3(edge.y, base.y, 0.0)
 	s.set_normal(-(near_top - near_base).cross(far_top - near_top).normalized() * side)
 	if side > 0.0:
-		_quad(s, near_top, near_base, far_base, far_top, color, false)
+		_quad(s, near_top, near_base, far_base, far_top, color)
 	else:
-		_quad(s, near_top, far_top, far_base, near_base, color, false)
+		_quad(s, near_top, far_top, far_base, near_base, color)
 	s.set_normal(Vector3.UP)
 
 
-func _toll_strip(s: SurfaceTool, a: Vector3, b: Vector3, edge_a: Vector2, edge_b: Vector2, heights: Vector2, color: Color) -> void:
+func _toll_strip(s: SurfaceTool, a: Vector3, b: Vector3, edge_a: Vector2, edge_b: Vector2, heights: Vector2,
+		color: Color, finish := Finish.PLAIN) -> void:
 	var left := edge_a.min(edge_b)
 	var right := edge_a.max(edge_b)
 	var width := right - left
@@ -402,7 +406,7 @@ func _toll_strip(s: SurfaceTool, a: Vector3, b: Vector3, edge_a: Vector2, edge_b
 		var low := left + width * (float(i) / segments)
 		var high := left + width * (float(i + 1) / segments)
 		_quad(s, a + Vector3(low.x, heights.x, 0), a + Vector3(high.x, heights.x, 0),
-			b + Vector3(high.y, heights.y, 0), b + Vector3(low.y, heights.y, 0), color, false)
+			b + Vector3(high.y, heights.y, 0), b + Vector3(low.y, heights.y, 0), color, finish)
 
 
 func _village_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, run) -> void:
@@ -421,7 +425,7 @@ func _village_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: floa
 	var edge: float = run.road_half_width
 	var curb: float = run.drivable_half_width
 	var middle := 0.5 * (local + end)
-	_strip(s, a, b, -edge, edge, 0.0, Terrain.asphalt_color("village"))
+	_strip(s, a, b, -edge, edge, 0.0, Terrain.asphalt_color("village"), Finish.ASPHALT)
 	for side: int in [-1, 1]:
 		if layout.in_path(side, middle):
 			var track := absf(middle - Village.CROSS)
@@ -430,14 +434,14 @@ func _village_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: floa
 			continue
 		var shoulder := VILLAGE_STONE if layout.built_up(side) else Terrain.VERGE["village"].lerp(Color("#9e9a72"), 0.54)
 		_strip(s, a, b, minf(side * edge, side * curb), maxf(side * edge, side * curb),
-			TerrainGrid.VERGE_Y, shoulder, true)
+			TerrainGrid.VERGE_Y, shoulder, Finish.OIL)
 		var line := side * (edge - 0.18)
-		_strip(s, a, b, line - 0.045, line + 0.045, 0.013, EDGE_COLOR)
+		_strip(s, a, b, line - 0.045, line + 0.045, 0.013, EDGE_COLOR, Finish.MARKING)
 		if not layout.built_up(side):
 			continue
 		var back := curb + Village.WALK_WIDTH
 		_strip(s, a, b, minf(side * curb, side * back), maxf(side * curb, side * back),
-			Village.WALK_TOP, VILLAGE_STONE, true)
+			Village.WALK_TOP, VILLAGE_STONE, Finish.OIL)
 		_long_face(s, a, b, curb * side, Village.WALK_TOP, TerrainGrid.VERGE_Y, VILLAGE_STONE.darkened(0.20), side)
 		if layout.square(side):
 			var begin := maxf(local, Village.SQUARE_FROM)
@@ -447,7 +451,7 @@ func _village_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: floa
 				var sb := a.lerp(b, (finish - local) / (end - local))
 				var plaza_edge := side * (curb + Village.SQUARE_DEPTH)
 				_strip(s, sa, sb, minf(side * back, plaza_edge), maxf(side * back, plaza_edge),
-					Village.WALK_TOP, VILLAGE_SQUARE, true)
+					Village.WALK_TOP, VILLAGE_SQUARE, Finish.OIL)
 
 func _village_path(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float,
 		side: int, edge: float, end: float, color: Color) -> void:
@@ -463,9 +467,9 @@ func _village_path(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: floa
 		d.y = maxf(-0.005, _grid.height(d.x, to, false) + clearance)
 		var pigment := color.lerp(VILLAGE_DIRT, smoothstep(0.74, 1.0, float(i) / width) * 0.62)
 		if side > 0:
-			_quad(s, near, c, d, far, pigment, true)
+			_quad(s, near, c, d, far, pigment, Finish.OIL)
 		else:
-			_quad(s, c, near, far, d, pigment, true)
+			_quad(s, c, near, far, d, pigment, Finish.OIL)
 		near = c
 		far = d
 
@@ -486,25 +490,25 @@ func _city_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, 
 	var world_a := Vector3(0, 0, a.z)
 	var world_b := Vector3(0, 0, b.z)
 	if _grid.city_crossing and local >= City.CROSS_FROM and local < City.CROSS_TO:
-		_strip(s, world_a, world_b, -City.EDGE - wide, City.EDGE + wide, 0.0, CITY_SIDE_STREET)
-		_strip(s, a, b, -curb, curb, 0.003, CITY_ASPHALT)
+		_strip(s, world_a, world_b, -City.EDGE - wide, City.EDGE + wide, 0.0, CITY_SIDE_STREET, Finish.ASPHALT)
+		_strip(s, a, b, -curb, curb, 0.003, CITY_ASPHALT, Finish.ASPHALT)
 		_city_cross_street_paint(s, a, b, world_a, world_b, local, length, curb, wide)
 		return
-	_strip(s, a, b, -curb, curb, 0.0, CITY_ASPHALT)
+	_strip(s, a, b, -curb, curb, 0.0, CITY_ASPHALT, Finish.ASPHALT)
 	for side: int in [-1, 1]:
 		_city_walk(s, a, b, side * curb, side * (curb + City.BOULEVARD_SIDEWALK))
 		var edge := side * (road_edge + 0.08)
 		if not _grid.city_crossing or local < City.CROSSWALK_NEAR - 2.0 or local >= City.CROSSWALK_FAR + City.CROSSWALK_LENGTH:
-			_strip(s, a, b, edge - 0.05, edge + 0.05, 0.013, CITY_PAINT)
+			_strip(s, a, b, edge - 0.05, edge + 0.05, 0.013, CITY_PAINT, Finish.MARKING)
 		for avenue: float in City.AVENUES:
 			var center := side * (avenue + wide)
 			var left := center - City.AVENUE_HALF_WIDTH
 			var right := center + City.AVENUE_HALF_WIDTH
-			_strip(s, world_a, world_b, left, right, 0.0, CITY_SIDE_STREET)
+			_strip(s, world_a, world_b, left, right, 0.0, CITY_SIDE_STREET, Finish.ASPHALT)
 			_city_walk(s, world_a, world_b, left, left - City.SIDEWALK_WIDTH)
 			_city_walk(s, world_a, world_b, right, right + City.SIDEWALK_WIDTH)
 			if fposmod(local + 0.001, 12.0) < 4.0:
-				_strip(s, world_a, world_b, center - 0.07, center + 0.07, 0.014, LANE_COLOR)
+				_strip(s, world_a, world_b, center - 0.07, center + 0.07, 0.014, LANE_COLOR, Finish.MARKING)
 		if _grid.city_plaza == side:
 			var begin := maxf(local, City.PLAZA_FROM)
 			var end := minf(local + length, City.PLAZA_TO)
@@ -524,7 +528,7 @@ func _city_road(s: SurfaceTool, a: Vector3, b: Vector3, from: float, to: float, 
 			var bars := floori((2.0 * curb - 0.8) / 1.08)
 			for i in bars:
 				var x := (i - 0.5 * (bars - 1)) * 1.08
-				_strip(s, ca, cb, x - 0.30, x + 0.30, 0.026, CITY_PAINT)
+				_strip(s, ca, cb, x - 0.30, x + 0.30, 0.026, CITY_PAINT, Finish.MARKING)
 
 func _city_walk(s: SurfaceTool, a: Vector3, b: Vector3, curb: float, back: float) -> void:
 	var left := minf(curb, back)
@@ -551,12 +555,13 @@ func _city_cross_street_paint(s: SurfaceTool, a: Vector3, b: Vector3, wa: Vector
 		for side: int in [-1, 1]:
 			var x := side * (curb + 0.52)
 			var y := side * (curb + 3.03)
-			_strip(s, a.lerp(b, u), a.lerp(b, v), minf(x, y), maxf(x, y), 0.025, CITY_PAINT)
+			_strip(s, a.lerp(b, u), a.lerp(b, v), minf(x, y), maxf(x, y), 0.025, CITY_PAINT, Finish.MARKING)
 			for avenue: float in City.AVENUES:
 				for corner: int in [-1, 1]:
 					var lip := side * (avenue + wide) + corner * (City.AVENUE_HALF_WIDTH + 0.45)
 					var outer := lip + corner * 1.92
-					_strip(s, wa.lerp(wb, u), wa.lerp(wb, v), minf(lip, outer), maxf(lip, outer), 0.025, CITY_PAINT)
+					_strip(s, wa.lerp(wb, u), wa.lerp(wb, v),
+						minf(lip, outer), maxf(lip, outer), 0.025, CITY_PAINT, Finish.MARKING)
 	for stripe in [31.78, 32.05]:
 		var begin := maxf(local, stripe)
 		var end := minf(local + length, stripe + 0.09)
@@ -575,9 +580,9 @@ func _city_cross_street_paint(s: SurfaceTool, a: Vector3, b: Vector3, wa: Vector
 				var from_b := base_a.lerp(base_b, v) + Vector3(side * inner, 0.0, 0.0)
 				var to_a := wa.lerp(wb, u) + Vector3(outer, 0.0, 0.0)
 				if side > 0:
-					_strip(s, from_a, from_b, 0.0, to_a.x - from_a.x, 0.018, LANE_COLOR)
+					_strip(s, from_a, from_b, 0.0, to_a.x - from_a.x, 0.018, LANE_COLOR, Finish.MARKING)
 				else:
-					_strip(s, from_a, from_b, to_a.x - from_a.x, 0.0, 0.018, LANE_COLOR)
+					_strip(s, from_a, from_b, to_a.x - from_a.x, 0.0, 0.018, LANE_COLOR, Finish.MARKING)
 				inner = avenue + City.AVENUE_HALF_WIDTH + 3.1
 
 func _long_face(s: SurfaceTool, a: Vector3, b: Vector3, x: float, top: float, bottom: float, color: Color, side: float) -> void:
@@ -588,28 +593,30 @@ func _long_face(s: SurfaceTool, a: Vector3, b: Vector3, x: float, top: float, bo
 	var normal := (near_top - near_foot).cross(far_top - near_top).normalized()
 	s.set_normal(-normal * side)
 	if side > 0.0:
-		_quad(s, near_top, near_foot, far_foot, far_top, color, true)
+		_quad(s, near_top, near_foot, far_foot, far_top, color, Finish.OIL)
 	else:
-		_quad(s, near_top, far_top, far_foot, near_foot, color, true)
+		_quad(s, near_top, far_top, far_foot, near_foot, color, Finish.OIL)
 	s.set_normal(Vector3.UP)
 
-func _strip(s: SurfaceTool, a: Vector3, b: Vector3, l: float, r: float, y: float, color: Color, oil := false) -> void:
+func _strip(s: SurfaceTool, a: Vector3, b: Vector3, l: float, r: float, y: float,
+		color: Color, finish := Finish.PLAIN) -> void:
 	# Les grandes bandes s'enfoncent sous le terrain quand le shader courbe leurs sommets.
 	# Reprendre les subdivisions du terrain proche pour suivre sa courbure.
 	var left := l
 	while left < r:
 		var right := minf(r, (floorf(left / BAND_WIDTH) + 1.0) * BAND_WIDTH)
 		_quad(s, a + Vector3(left, y, 0), a + Vector3(right, y, 0),
-			b + Vector3(right, y, 0), b + Vector3(left, y, 0), color, oil)
+			b + Vector3(right, y, 0), b + Vector3(left, y, 0), color, finish)
 		left = right
 
-func _quad(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color, oil: bool) -> void:
-	var marked := color == LANE_COLOR or color == EDGE_COLOR or color == CITY_PAINT
-	s.set_uv(Vector2(0, 9) if marked else Vector2.ZERO)
-	if oil:
+func _quad(s: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3,
+		color: Color, finish := Finish.PLAIN) -> void:
+	if finish == Finish.OIL:
+		s.set_uv(Vector2.ZERO)
 		Oil.add_face(s, a, c, b, color)
 		Oil.add_face(s, a, d, c, color)
 		return
+	s.set_uv(Vector2(0, finish))
 	s.set_uv2(Vector2.ZERO)
 	s.set_color(color)
 	s.add_vertex(a)

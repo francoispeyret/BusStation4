@@ -18,6 +18,7 @@ var _ground_paint := ShaderMaterial.new()
 var _wet_paint := ShaderMaterial.new()
 var _stripes := ShaderMaterial.new()
 var _repair := ShaderMaterial.new()
+var _ramp: ShaderMaterial
 var _boost: ShaderMaterial
 var _radar_green := StandardMaterial3D.new()
 
@@ -32,6 +33,8 @@ func _init() -> void:
 	_wet_paint.set_shader_parameter(&"wet_surface", true)
 	for paint in [_enamel, _ground_paint, _wet_paint, _stripes, _repair]:
 		paint.set_shader_parameter("oil_brush", PaintedMesh.ATLAS)
+	_ramp = _enamel.duplicate()
+	_ramp.set_shader_parameter(&"ramp_marking", true)
 	_boost = _repair.duplicate()
 	_boost.set_shader_parameter(&"emission_strength", 1.0)
 	_radar_green.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -39,6 +42,7 @@ func _init() -> void:
 
 func set_night(amount: float) -> void:
 	_enamel.set_shader_parameter(&"emission_strength", amount)
+	_ramp.set_shader_parameter(&"emission_strength", amount)
 	_repair.set_shader_parameter(&"emission_strength", amount)
 
 func model(key: String, object: Dictionary = {}) -> Mesh:
@@ -97,7 +101,7 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 			var paint: StandardMaterial3D = node.mesh.surface_get_material(index)
 			# Les flammes et la traînée restent lisibles sous la lumière lunaire.
 			if paint.get_meta("lens", 0) == 3:
-				node.set_surface_override_material(index, _enamel)
+				node.set_surface_override_material(index, _ramp if kind == "ramp" else _enamel)
 			elif paint.get_meta("lens", 0) == 4 or kind == "boostTrail":
 				var luminous: StandardMaterial3D = paint.duplicate()
 				luminous.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

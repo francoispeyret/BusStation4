@@ -3,6 +3,8 @@ extends Control
 signal preferences_changed
 
 const Store := preload("res://ui/cabinet_store.gd")
+const AUTO_MSAA_SAMPLES := {"low": 0, "medium": 4, "high": 4, "extreme": 8}
+const MSAA_MODES := {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X, 8: Viewport.MSAA_8X}
 
 var _store: Store
 var _road: Node
@@ -27,10 +29,13 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 		%FPS.add_item("%d FPS" % fps if fps else "Illimitée")
 	for scale in Store.SCALES:
 		%Scale.add_item("%d×" % scale)
+	for item in ["Auto", "Inactif", "2×", "4×", "8×"]:
+		%MSAA.add_item(item)
 	%Detail.item_selected.connect(func(i: int): _change("detail", Store.DETAILS[i]))
 	%FPS.item_selected.connect(func(i: int): _change("targetFps", Store.FPS[i]))
 	%ShowFps.toggled.connect(func(enabled: bool): _change("show_fps", enabled))
 	%Scale.item_selected.connect(func(i: int): _change("resolutionScale", Store.SCALES[i]))
+	%MSAA.item_selected.connect(func(i: int): _change("msaa", Store.MSAA[i]))
 	%SoundEnabled.toggled.connect(func(enabled: bool): _change("sound", enabled))
 	%Fullscreen.toggled.connect(func(full: bool): _change("fullscreen", full))
 	%ReducedMotion.toggled.connect(func(enabled: bool): _change("reduced_motion", enabled))
@@ -55,6 +60,7 @@ func _change(key: String, value: Variant) -> void:
 	%SaveState.visible = not _store.set_value(key, value)
 	match key:
 		"detail", "resolutionScale", "targetFps": _apply_graphics()
+		"msaa": _apply_msaa()
 		"fullscreen": _apply_window()
 		"sound", "volume", "boss_music_volume", "effects_volume": _apply_sound()
 	_sync_controls()
@@ -67,6 +73,7 @@ func _sync_controls() -> void:
 	%FPS.select(Store.FPS.find(v.targetFps))
 	%ShowFps.set_pressed_no_signal(v.show_fps)
 	%Scale.select(Store.SCALES.find(v.resolutionScale))
+	%MSAA.select(Store.MSAA.find(v.msaa))
 	%ReducedMotion.set_pressed_no_signal(v.reduced_motion)
 	%Fullscreen.set_pressed_no_signal(v.fullscreen)
 	%SoundEnabled.set_pressed_no_signal(v.sound)
@@ -86,9 +93,18 @@ func _apply_graphics() -> void:
 	var viewport := get_viewport()
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale = _store.values.resolutionScale
-	viewport.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X, Viewport.MSAA_8X][detail]
+	_apply_msaa()
 	if _road:
 		_road.set_detail(detail)
+
+
+func _msaa_samples() -> int:
+	var v := _store.values
+	return AUTO_MSAA_SAMPLES[v.detail] if v.msaa == Store.MSAA_AUTO else v.msaa
+
+
+func _apply_msaa() -> void:
+	get_viewport().msaa_3d = MSAA_MODES[_msaa_samples()]
 
 
 func _apply_window() -> void:
@@ -131,7 +147,8 @@ func toggle_sound() -> void:
 
 func graphics_settings() -> Dictionary:
 	var v := _store.values
-	return {"detail": v.detail, "resolutionScale": v.resolutionScale, "targetFps": v.targetFps}
+	return {"detail": v.detail, "resolutionScale": v.resolutionScale, "targetFps": v.targetFps,
+		"msaa": v.msaa, "msaaSamples": _msaa_samples()}
 
 
 func get_coach() -> String:

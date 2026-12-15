@@ -19,7 +19,8 @@ func _initialize() -> void:
 			var tag := floori((float(data[start + 3]) + 0.1) / 2.0)
 			if not materials.has(tag):
 				var paint := StandardMaterial3D.new()
-				paint.resource_name = ["Carrosserie", "Phares", "Feux arrière", "Acier", "Éclairage décoratif"][tag]
+				paint.resource_name = ["Carrosserie", "Phares", "Feux arrière", "Acier", "Éclairage décoratif",
+					"Verre", "Reflet du ciel", "Éclat", "Tôle peinte"][tag]
 				paint.vertex_color_use_as_albedo = true
 				paint.vertex_color_is_srgb = true
 				paint.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -28,6 +29,10 @@ func _initialize() -> void:
 				paint.set_meta("lens", tag if tag == 1 or tag == 2 else 0)
 				if tag == 4:
 					paint.set_meta("decorative_light", true)
+				elif tag >= 5 and tag <= 7:
+					paint.set_meta("glass_layer", tag - 5)
+				elif tag == 8:
+					paint.set_meta("enamel", true)
 				materials[tag] = paint
 			if not surfaces.has(tag):
 				var surface := SurfaceTool.new()

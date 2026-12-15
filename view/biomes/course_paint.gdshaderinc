@@ -9,6 +9,7 @@ uniform bool luminous = false;
 uniform bool always_lit = false;
 uniform bool window_glass = false;
 global uniform float fixture_light;
+global uniform vec3 scenery_haze;
 global uniform float course_paint_scroll;
 global uniform float scenery_wind_time;
 varying vec3 world_position;
@@ -48,6 +49,43 @@ vec3 painted_surface(vec3 base, vec3 point, float surface) {
 	return base * (1.0 + spread * (brush + 0.46 * tooth)) + brush * spread * vec3(0.055, 0.016, -0.024);
 }
 
+#ifdef ROAD_SURFACE
+// L’abscisse vaut une largeur de voie. La terre rejoint le sol vers 90 cm.
+// Le dernier filet de bitume reçoit les mêmes reflets que la chaussée.
+vec3 painted_shoulder(vec3 ground, vec2 uv, vec3 point, out float asphalt_cover) {
+	vec2 coarse = point.xz * vec2(0.82, 0.53);
+	vec2 grain = point.xz * vec2(3.2, 4.0);
+	float broad = (pigment_noise(coarse) - 0.5) * pigment_coverage(coarse);
+	float fleck = (pigment_noise(grain) - 0.5) * pigment_coverage(grain);
+	float aa = min(0.13, 0.65 * fwidth(uv.x));
+	float edge = uv.x + 0.19 * broad + 0.13 * fleck;
+	bool snow = uv.y > 11.5;
+	vec3 tint = snow ? vec3(0.65, 0.73, 0.78) : vec3(0.66, 0.53, 0.39);
+	vec3 soil = mix(tint, ground, 0.45) * (0.90 + 0.18 * fleck + 0.14 * broad);
+	vec3 dust = mix(soil, ground, smoothstep(0.10 - aa, 0.25 + aa, edge));
+	dust *= 0.92 + 0.08 * smoothstep(0.025, 0.09, uv.x);
+	asphalt_cover = 1.0 - smoothstep(0.025 - aa, 0.07 + aa, uv.x + 0.024 * fleck + 0.02 * broad);
+	vec3 base = (snow ? vec3(87.0, 100.0, 117.0) : vec3(83.0, 83.0, 102.0)) / 255.0;
+	return mix(dust, painted_surface(base, point, 1.0), asphalt_cover);
+}
+
+// Reflet du panorama en place, interrompu par des stries fixées au sol.
+vec4 wet_asphalt(vec2 point, vec3 eye, float wetness) {
+	vec2 washes = point * vec2(0.76, 0.21);
+	float pool = 0.5 + (pigment_noise(washes) - 0.5) * pigment_coverage(washes);
+	vec2 strokes = point * vec2(1.3, 5.7) + vec2(0.0, point.x * 0.55);
+	float ripple = (pigment_noise(strokes) - 0.5) * pigment_coverage(strokes);
+	float ribbon = smoothstep(0.37, 0.68, pool + 0.52 * ripple);
+	vec3 ray = normalize(vec3(-eye.x + 0.065 * ripple, max(0.02, eye.y + 0.14 * ripple), -eye.z));
+	vec3 sky = sky_gradient(ray.y) * procedural_sky_weight(panorama_weights);
+	sky += sample_sky_panorama(ray, sky_elevations(ray), panorama_weights, 2.4);
+	float grazing = 1.0 - clamp(eye.y, 0.0, 1.0);
+	float strength = (0.045 + 0.175 * ribbon) * (0.72 + 0.76 * grazing);
+	vec3 tint = sky * vec3(0.86, 0.96, 1.0) + vec3(0.125, 0.155, 0.195);
+	return vec4(tint * 1.24, strength * wetness);
+}
+#endif
+
 void vertex() {
 	signal_power = 1.0;
 	if (abs(UV.y - 7.0) < 0.25) {
@@ -70,6 +108,9 @@ void vertex() {
 }
 
 void fragment() {
+#ifdef ROAD_SURFACE
+	float asphalt_cover = abs(UV.y - 10.0) < 0.25 ? 1.0 : 0.0;
+#endif
 	vec3 paint = COLOR.rgb;
 	if (!luminous) {
 		// Alpha code le type de pigment sur le maillage opaque.
@@ -78,12 +119,12 @@ void fragment() {
 			paint = wind_waker_water(paint, pigment_position.xz, UV, scenery_wind_time, view_direction, OUTPUT_IS_SRGB);
 		} else if (abs(COLOR.a - 0.72) < 0.04) {
 			paint = painted_oil(paint, UV2);
-			if (UV.y > 10.5 && UV.y < 12.5) {
-				// Prolonger la teinte de la chaussée sous l'accotement peint.
-				vec3 asphalt = (UV.y > 11.5 ? vec3(87.0, 100.0, 117.0) : vec3(83.0, 83.0, 102.0)) / 255.0;
-				vec3 road = painted_surface(asphalt, pigment_position, 1.0);
-				paint = mix(road, paint, smoothstep(0.0, 1.0, UV.x));
+#ifdef ROAD_SURFACE
+			// Au-delà, même le bord le plus irrégulier a rejoint le pigment du sol.
+			if (UV.y > 10.5 && UV.y < 12.5 && UV.x < 0.55) {
+				paint = painted_shoulder(paint, UV, pigment_position, asphalt_cover);
 			}
+#endif
 		} else {
 			paint = painted_surface(paint, pigment_position, COLOR.a);
 		}
@@ -112,5 +153,20 @@ void fragment() {
 		light *= 1.0 - 0.70 * mullion;
 	}
 	EMISSION = light * lamp * signal_power;
-	FOG = course_fog(VERTEX);
+#ifdef ROAD_SURFACE
+	// Le poids du panorama pluvieux suit l’orage et s’efface sous la neige.
+	float wetness = panorama_weights.z * asphalt_cover;
+	if (wetness > 0.001) {
+		vec3 eye = normalize(CAMERA_POSITION_WORLD - world_position);
+		vec4 sheen = wet_asphalt(pigment_position.xz, eye, wetness);
+		ALBEDO *= (1.0 - 0.12 * wetness) * (1.0 - 0.60 * sheen.a);
+		EMISSION += sheen.a * sheen.rgb;
+	}
+#endif
+	// Laisser les panneaux, les signaux et la chaussée au voile du jeu.
+	bool scenery = curvature > 0.0 && !always_lit && abs(UV.y - 7.0) > 0.25;
+#ifdef ROAD_SURFACE
+	scenery = scenery && (UV.y < 8.5 || UV.y > 10.5);
+#endif
+	FOG = depth_fog(VERTEX, scenery ? scenery_haze : vec3(landscape_haze_distances, landscape_haze.a));
 }

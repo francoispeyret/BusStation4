@@ -55,6 +55,12 @@ Un appui sur une touche de **drift** fait changer le bus d’une voie pour esqui
 
 Pour modifier une commande, ouvrez **Réglages → Clavier**, sélectionnez la touche à remplacer et appuyez sur la nouvelle touche. **Échap** annule la saisie. Le jeu refuse les touches déjà attribuées et réserve **P** et **Échap** à la pause en course. Vos choix sont enregistrés sur cet appareil. Pour retrouver les touches par défaut, réinitialisez le clavier dans le même onglet.
 
+## Réglages graphiques
+
+Dans **Réglages → Affichage**, l’**anticrénelage (MSAA)** lisse les contours des modèles. En mode **Auto**, il suit les détails graphiques. Il est désactivé au niveau Bas, réglé sur 4× en Moyen et Haut, et sur 8× en Extrême. Vous pouvez aussi fixer ce réglage indépendamment des détails.
+
+Pour gagner en fluidité, gardez la **résolution 3D à 1×** et essayez le MSAA 2×. Si votre carte graphique le permet, comparez le rendu en résolution 2× dans le menu **Performances**.
+
 ## Technique
 
 **Godot Standard 4.7.2** · **GDScript** · **GL Compatibility**

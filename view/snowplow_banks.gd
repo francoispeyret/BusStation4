@@ -6,10 +6,12 @@ const CHUNK := 12.0
 const PINCH := 1.3
 const FRONT_STEP := 0.4
 const MELT_DEPTH := 1.65
-const PROFILE := [0.0, 0.16, 0.40, 0.62, 0.85, 1.0]
-const HEIGHTS := [0.0, 0.58, 0.99, 0.91, 0.43, 0.0]
-const SNOW_COLORS := [Color("#8fadc1"), Color("#b9cedc"), Color("#f4fbfd"),
-	Color("#e2eef3"), Color("#b8cbd7"), Color("#91aec2")]
+# Un sommet au quart de chaque pente basse limite le bleu froid au pied du banc.
+# Les interpolations gardent la même silhouette, y compris sur le versant inversé.
+const PROFILE := [0.0, 0.04, 0.16, 0.40, 0.62, 0.85, 0.9625, 1.0]
+const HEIGHTS := [0.0, 0.145, 0.58, 0.99, 0.91, 0.43, 0.1075, 0.0]
+const SNOW_COLORS := [Color("#52769b"), Color("#9ab5c8"), Color("#b9cedc"), Color("#f4fbfd"),
+	Color("#e2eef3"), Color("#b8cbd7"), Color("#9bb5c7"), Color("#55799c")]
 
 var _chunks: Dictionary[int, MeshInstance3D] = {}
 var _spans: Dictionary[int, Array] = {}

@@ -52,6 +52,9 @@ func _verify() -> void:
 	var road := game.get_node("Road")
 	_check(root.get_camera_3d() == road._stage.camera and road._partner_stage.camera == null,
 		"Les deux bus doivent partager la caméra du jeu.")
+	_check(road._stage.daylight == road._partner_stage.daylight and road._stage._contact.visible
+		and road._partner_stage._contact.visible and road._partner_stage._contact != road._stage._contact,
+		"Les bus partagent le ciel et ont chacun leur ombre de contact.")
 	var p1: Run = session.race.players[0]
 	var p2: Run = session.race.players[1]
 	_check(p1.phase == "starting" and p2.phase == "starting", "Les deux bus jouent la cinématique de départ.")

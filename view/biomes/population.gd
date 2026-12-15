@@ -42,7 +42,7 @@ const CITY_FRONT := ["cityShop0", "cityLoft1", "cityOffice0", "cityCivic1", "cit
 const CITY_BACK := ["cityLoft0", "cityOffice0", "cityTowerNew0", "cityOffice1",
 	"cityTowerNew1", "cityCivic0", "cityLoft1", "cityTowerNew1"]
 const DETAIL_MODELS := ["meadow_bloom", "meadow_wheat", "heather", "fern_bank", "mushroom_ring", "mesa_scrub",
-	"oasis_reeds", "dune_grass", "sea_pink", "snow_grass", "seaFoam0", "villageWheat"]
+	"oasis_reeds", "dune_grass", "sea_pink", "snow_grass", "seaFoam0", "villageWheat", "villageWheatFar", "cityShopLight"]
 
 class Stream:
 	var state: int
@@ -218,7 +218,7 @@ static func prepare_models(tree: SceneTree = null) -> void:
 
 static func add_start_previews(parent: Node3D) -> void:
 	# Les surfaces lumineuses et l'écume sont dessinées par lots, comme en course.
-	for key in ["citySignal", "cityStreetLamp", "cityTowerNew0", "seaFoam0", "bridgePortal0"]:
+	for key in ["citySignal", "cityStreetLamp", "cityTowerNew0", "cityShopLight", "seaFoam0", "bridgePortal0"]:
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.mesh = _mesh(key)
@@ -578,7 +578,10 @@ func _village_wheat(side: int, plan: Village) -> void:
 		for row in rows:
 			if _budget_spent():
 				await _continue_placement
-			var x := side * (inside + (row + 0.5) * 1.72)
+			# Classer les sillons à la construction pour éviter une bascule visible en roulant.
+			var across := (row + 0.5) * 1.72
+			var key := "villageWheatFar" if range_.x + across >= 24.0 else "villageWheat"
+			var x := side * (inside + across)
 			for i in count:
 				var z := start + span.x + (i + 0.5) * step
 				var front_z := z - step * 0.47
@@ -591,7 +594,7 @@ func _village_wheat(side: int, plan: Village) -> void:
 				var origin := Vector3(x, _grid.height(x, z, false) - 0.028, start - z) - basis * (bounds.get_center() * Vector3(1, 0, 1))
 				var pose := Transform3D(basis, origin)
 				if _layout.is_clear((pose * bounds).grow(0.10)):
-					_group_pose("villageWheat", pose)
+					_group_pose(key, pose)
 
 func _forest() -> void:
 	var side := 1 if index % 2 else -1
@@ -827,6 +830,30 @@ func _city_building(side: int, from: float, to: float, front: float, back: float
 		Placement.Support.DECK, -0.07, Vector3.ZERO, false, 0.0, 0.0)
 	if site:
 		_group_pose(key, site.pose)
+		if face_boulevard and (key.begins_with("cityShop") or key.begins_with("cityLoft")):
+			_shop_light(side, z, to - from, front, key.begins_with("cityShop"))
+
+func _shop_light(side: int, z: float, width: float, front: float, awning: bool) -> void:
+	var center := start + z
+	if run.toll_clearway_at(center) or absf(center - Road.stop_z(Terrain.lap_at(center))) < 10.0:
+		return
+	# Une vitrine couvre au plus une maille. Même dans un virage, conserver
+	# uniquement le sol commun aux deux extrémités et au sommet intermédiaire.
+	var span := minf(0.18 * width, Grid.STEP * 0.5)
+	var cut := floorf((center + span) / Grid.STEP) * Grid.STEP
+	var curb := -INF
+	var back := INF
+	for at: float in [center - span, maxf(center - span, cut), center + span]:
+		var edge: float = side * Grid.center_at(at) + run.drivable_half_width
+		curb = maxf(curb, edge + 0.48)
+		back = minf(back, edge + City.BOULEVARD_SIDEWALK - 0.06)
+	var reach := minf(back - curb, 2.45 if awning else 3.10)
+	if reach < 1.0 or front - back > 1.9:
+		return # Rue trop oblique ou vitrine en retrait derrière le parvis.
+	var dimensions := Vector3(span, 1.0, reach * 0.5)
+	var basis := Basis(Vector3.UP, side * PI * 0.5) * Basis.from_scale(dimensions)
+	var origin := Vector3(side * (back - reach * 0.5), City.SIDEWALK_TOP + 0.028, -z)
+	_group_pose("cityShopLight", Transform3D(basis, origin))
 
 func _city_furniture(side: int, from: float, to: float, crossing: bool, plaza: bool) -> void:
 	var curb: float = run.drivable_half_width

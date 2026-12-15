@@ -80,7 +80,7 @@ static func _flat_material(material: Material) -> bool:
 	return paint != null and paint.albedo_texture == null and not paint.detail_enabled \
 		and paint.albedo_color.a >= 1.0 and paint.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
 		and paint.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and not paint.emission_enabled \
-		and paint.get_meta("lens", 0) == 0 and not paint.has_meta("decorative_light")
+		and paint.get_meta("lens", 0) == 0 and not paint.has_meta("decorative_light") and not paint.has_meta("glass_layer")
 
 static func _triangles(source: Mesh, index: int) -> bool:
 	return not source is ArrayMesh or source.surface_get_primitive_type(index) == Mesh.PRIMITIVE_TRIANGLES
@@ -119,6 +119,8 @@ static func _painted_arrays(source: Mesh, index: int, use_standard: bool, vertex
 	surface.deindex()
 	var arrays := surface.commit_to_arrays()
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var paint := source.surface_get_material(index)
+	var enamel := use_standard and paint != null and paint.has_meta("enamel")
 	var original := PackedColorArray()
 	if vertex_ink and arrays[Mesh.ARRAY_COLOR] != null:
 		original = arrays[Mesh.ARRAY_COLOR]
@@ -137,6 +139,11 @@ static func _painted_arrays(source: Mesh, index: int, use_standard: bool, vertex
 		for j in 3:
 			var ink := original[i + j] if not original.is_empty() else fallback
 			var color := (pigment[j] + ink - base).clamp()
+			if enamel:
+				# Un dégradé continu relie les pans sans gommer les normales des facettes.
+				var point := vertices[i + j]
+				var shade := clampf(0.95 + 0.03 * (point.y - 1.5) - 0.01 * point.x, 0.89, 1.0)
+				color = (ink * shade).lerp(color, 0.24)
 			color.a = ink.a if use_standard else Oil.SURFACE
 			colors[i + j] = color
 			uvs[i + j] = _atlas_uv(brush_uvs[j]) if use_standard else brush_uvs[j]

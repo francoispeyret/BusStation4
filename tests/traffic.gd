@@ -171,6 +171,17 @@ func _test_coach_grounding() -> void:
 			for wheel in stage.wheels:
 				var gap := _wheel_clearance(wheel, stage.camera)
 				_check(absf(gap) < 0.001, "%s à %.2f m, écart sous une roue %.4f m" % [id, distance, gap])
+		var layers := {}
+		var enamel := false
+		for source: StandardMaterial3D in stage.paints:
+			if source.has_meta("glass_layer"):
+				layers[source.get_meta("glass_layer")] = true
+				_check(not source.detail_enabled, "Pas de pigment sur le verre de " + id)
+			enamel = enamel or source.has_meta("enamel")
+		_check(enamel and layers.size() == 3, "Tôle et trois tons de verre pour " + id)
+		var contacts := stage.wheels.size() + (2 if stage.trailer_body else 1)
+		_check(stage._contact.visible and stage._contact.multimesh.instance_count == contacts,
+			"Une ombre de contact par roue et par caisse de " + id)
 		run.request_dodge(1)
 		for frame in roundi(Run.DODGE_SECONDS / FRAME):
 			run.step(FRAME, 0.0, false)
@@ -188,8 +199,14 @@ func _test_coach_grounding() -> void:
 		run.step(FRAME, 0.0, false)
 	stage.render_run(run)
 	_check(not stage._skid.visible, "La fumée se dissipe après l’esquive.")
+	run.jump_height = 0.14
+	stage.render_run(run)
+	var contact := stage._contact.material_override as ShaderMaterial
+	_check(stage._contact.visible and float(contact.get_shader_parameter("strength")) < 0.95,
+		"L’empreinte s’atténue dès le décollage")
 	run.jump_height = 2.0
 	stage.render_run(run)
+	_check(not stage._contact.visible, "Aucune empreinte au sol en plein saut")
 	for wheel in stage.wheels:
 		_check(_wheel_clearance(wheel, stage.camera) > 1.0, "Les roues décollent avec le bus pendant le saut")
 	run.start(27)

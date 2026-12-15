@@ -54,6 +54,7 @@ var _garage_padlock: GaragePadlock
 var _coach_parts: Array[MeshInstance3D] = []
 var _shadow_casters: Array[MeshInstance3D] = []
 var _shadow_paint := ShaderMaterial.new()
+var _contact := preload("res://view/coach_contact.gd").new()
 var _silhouette := ShaderMaterial.new()
 var opacity := 1.0
 var _requested := "alpin"
@@ -85,6 +86,7 @@ func _ready() -> void:
 	coach.add_child(_spell_stack, false, Node.INTERNAL_MODE_BACK)
 	add_child(_exhaust)
 	add_child(_skid)
+	add_child(_contact)
 	_shadow_paint.shader = COACH_SHADOW
 	_shadow_paint.set_shader_parameter(&"shadow_map_size",
 		float(ProjectSettings.get_setting("rendering/lights_and_shadows/directional_shadow/size")))
@@ -176,6 +178,7 @@ func _mount(id: String) -> void:
 			model = spec
 			break
 	coach_id = model.id
+	_contact.mount(model)
 	_displayed_locked = _requested_locked
 	# Chaque lumière vise la caisse de son bus, y compris quand les deux bus se croisent.
 	var body_layer := HYPNOSIS_LIGHT_LAYER + int(partner_view)
@@ -249,6 +252,9 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 				paint.emission_enabled = true
 				paint.emission = Color("#fff0b7") if lens == 1 else Color("#ed4935")
 				paint.emission_energy_multiplier = 0.0
+			elif source.has_meta("glass_layer"):
+				paint.emission_enabled = true
+				paint.emission_energy_multiplier = 0.0
 			paints[source] = paint
 		part.set_surface_override_material(i, paints[source])
 	parent.add_child(part)
@@ -264,7 +270,7 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	_shadow_casters.append(shadow)
 	return part
 
-func render_run(run, showroom := false, shared_night := 0.0, shared_camera: Camera3D = null) -> void:
+func render_run(run, showroom := false, shared_light: Daylight = null, shared_camera: Camera3D = null) -> void:
 	_showroom = showroom
 	if not showroom and not _unlocking_coach.is_empty():
 		cancel_coach_unlock()
@@ -289,7 +295,8 @@ func render_run(run, showroom := false, shared_night := 0.0, shared_camera: Came
 			var paint: Material = _decorative_paint if source.has_meta("decorative_light") else paints[source]
 			part.set_surface_override_material(surface, _silhouette if masked else paint)
 	if partner_view:
-		night = shared_night
+		daylight = shared_light
+		night = daylight.lamp_level if daylight else 0.0
 	else:
 		daylight.sample(run, reduced_motion, showroom)
 		night = daylight.lamp_level
@@ -318,10 +325,14 @@ func render_run(run, showroom := false, shared_night := 0.0, shared_camera: Came
 		if paint.transparency != transparency:
 			paint.transparency = transparency
 		var color := source.albedo_color
-		paint.albedo_color = Color(color.r * color_reveal, color.g * color_reveal, color.b * color_reveal, opacity)
-		if paint.emission_enabled:
+		var layer := int(source.get_meta("glass_layer", -1))
+		if layer >= 0 and daylight:
+			daylight.tint_window(paint, layer, opacity, color_reveal)
+			continue
+		if paint.emission_enabled and layer < 0:
 			var front := int(source.get_meta("lens", 0)) == 1
 			paint.emission_energy_multiplier = (1.45 * night if front else tail_energy) * opacity * color_reveal
+		paint.albedo_color = Color(color.r * color_reveal, color.g * color_reveal, color.b * color_reveal, opacity)
 	if _decorative_paint:
 		var hue := fposmod(run.time * 0.12, 1.0) if model.get("animatedNeon", false) and not reduced_motion else 0.0
 		_decorative_paint.set_shader_parameter("hue_shift", hue)
@@ -347,11 +358,16 @@ func render_run(run, showroom := false, shared_night := 0.0, shared_camera: Came
 		if _garage_padlock.visible:
 			_garage_padlock.set_unlock_pose(_unlock_progress if unlocking else 0.0, reduced_motion)
 		_frame()
+	# Mesurer la levée avant que la courbure du paysage abaisse la caisse.
+	var lift := 0.0 if on_road else maxf(run.jump_height, coach.position.y)
 	var road_camera := shared_camera if partner_view else camera
 	if road_camera and not showroom:
 		Terrain.bend_rigid(coach, road_camera)
 	if on_road:
 		_ground_wheels(run, road_camera)
+	_contact.visible = casts_shadow and run.phase != "crashing" and lift < 0.28
+	if _contact.visible:
+		_contact.sample(run, coach, trailer_body, wheels, opacity * (1.0 - smoothstep(0.0, 0.28, lift)))
 	if run.dodging or _skid.visible:
 		_skid.render_skid(run, wheels, model, reduced_motion or showroom)
 	if masked or (not showroom and run.alien_transport_active()):

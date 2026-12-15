@@ -7,6 +7,7 @@ uniform float emission_strength : hint_range(0.0, 1.0) = 0.0;
 
 uniform bool reflective_stripes = false;
 uniform bool pickup = false;
+uniform bool ramp_marking = false;
 uniform bool wet_surface = false;
 varying vec3 world_position;
 
@@ -25,6 +26,11 @@ void fragment() {
 		// Seules les bandes claires des cônes et barrières renvoient le faisceau.
 		float pale = smoothstep(0.47, 0.80, min(paint.r, min(paint.g, paint.b)));
 		glow = pale * reflected_headlights(world_position);
+	} else if (ramp_marking) {
+		// Seule la surface peinte est balisée. L’or des chevrons domine les rives turquoise.
+		float chevron = smoothstep(0.60, 0.83, paint.r);
+		float shine = 0.53 + 0.12 * reflected_headlights(world_position);
+		glow = max(glow, shine * mix(0.42, 1.0, chevron));
 	} else if (pickup) {
 		// Préserver le boîtier et faire ressortir la croix, l'éclair et leurs bordures.
 		glow = 0.75 * emission_strength * smoothstep(0.55, 0.9, max(paint.r, max(paint.g, paint.b)));

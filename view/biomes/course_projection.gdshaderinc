@@ -11,8 +11,12 @@ float course_drop(vec3 point, mat4 camera) {
 	return curvature * beyond * beyond;
 }
 
-vec4 course_fog(vec3 point) {
-	float beyond = max(0.0, length(point) - landscape_haze_distances.x);
-	float haze = landscape_haze.a * (1.0 - exp(-beyond / landscape_haze_distances.y));
+vec4 depth_fog(vec3 point, vec3 profile) {
+	float beyond = max(0.0, length(point) - profile.x);
+	float haze = profile.z * (1.0 - exp(-beyond / profile.y));
 	return vec4(landscape_haze.rgb, haze);
+}
+
+vec4 course_fog(vec3 point) {
+	return depth_fog(point, vec3(landscape_haze_distances, landscape_haze.a));
 }

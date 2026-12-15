@@ -254,6 +254,9 @@ func _check_coach_shadow() -> void:
 		camera.look_at_from_position(coach.to_global(Vector3(6.6, 4.7, 7.8) * distance),
 			coach.to_global(Vector3(0, 1.9, 0)))
 		stage.daylight.cloud_shadows.hide()
+		# L’empreinte au sol absorbe aussi la lumière de la référence. Mesurer les deux effets séparément.
+		var complete := await _capture(viewport)
+		stage._contact.hide()
 		var shaded := await _capture(viewport)
 		var casters: Dictionary[MeshInstance3D, int] = {}
 		for node: MeshInstance3D in coach.find_children("*", "MeshInstance3D", true, false):
@@ -272,6 +275,8 @@ func _check_coach_shadow() -> void:
 			# À midi, l’ombre reste pleine sous le pare-chocs arrière.
 			var ground_pixel := Vector2i(282, 586)
 			var contrast := _average_luminance(reference, ground_pixel) - _average_luminance(shaded, ground_pixel)
+			var contact := _average_luminance(shaded, ground_pixel) - _average_luminance(complete, ground_pixel)
+			_check(contact > 0.015 and contact < 0.18, "L’empreinte renforce l’ombre sous la caisse sans la boucher.")
 			_check(contrast > 0.10, "L’Alpin projette toujours une ombre pleine au sol à midi.")
 			print("L’Alpin à midi, contraste sous la caisse %.3f." % contrast)
 		elif phase == 2.77:
@@ -284,6 +289,8 @@ func _check_coach_shadow() -> void:
 						darkened += 1
 			var ground_pixel := Vector2i(270, 580)
 			var contrast := _average_luminance(reference, ground_pixel) - _average_luminance(shaded, ground_pixel)
+			_check(_average_luminance(complete, ground_pixel) < _average_luminance(shaded, ground_pixel),
+				"Le contact renforce aussi l’ombre au crépuscule")
 			_check(darkened <= 22 and contrast > 0.075, "Le toit de l’Impériale reste régulier au soleil rasant.")
 			print("Impériale au crépuscule, %d pixels assombris sur le toit et contraste au sol %.3f." % [darkened, contrast])
 		else:
