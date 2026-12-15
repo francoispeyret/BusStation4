@@ -66,6 +66,8 @@ func _check_buttons(menu: Control, window_size: Vector2i, names: Array) -> void:
 	var buttons: Array[Button] = []
 	for node_name in names:
 		var button: Button = menu.get_node("%" + node_name)
+		if button.icon != null:
+			_check(button.icon is DPITexture, "L’icône de %s s’adapte à la résolution de l’écran" % node_name)
 		var rect := button.get_global_rect()
 		_check(button.is_visible_in_tree() and not button.disabled and rect.has_area() and menu.get_global_rect().encloses(rect),
 			"%s utilisable dans la fenêtre de %s" % [node_name, window_size])
