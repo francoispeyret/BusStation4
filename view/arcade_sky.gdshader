@@ -14,6 +14,8 @@ uniform float flash = 0.0;
 uniform float bolt = 0.0;
 uniform float bolt_azimuth = 0.0;
 uniform float cloud_time = 0.0;
+uniform float aurora = 0.0;
+uniform float aurora_time = 0.0;
 uniform bool show_clouds = true;
 uniform float twilight = 0.0;
 uniform vec4 twilight_color : source_color = vec4(1.0, 0.67, 0.45, 1.0);
@@ -116,6 +118,30 @@ float stars(vec2 uv) {
 	return smoothstep(0.78, 1.0, brightness) * (1.0 - smoothstep(0.025, 0.080, radius));
 }
 
+// Une nappe plissée, avec une lisière menthe étroite sous les rais turquoise.
+// Les plis se déplacent plus lentement que les filaments à l'intérieur du voile.
+vec3 aurora_curtain(float azimuth, float elevation, float phase, float spread) {
+	float drift = aurora_time * 0.062;
+	float x = azimuth + phase;
+	float fold = 6.3 * x + 0.52 * sin(8.7 * x + drift) - 0.34 * sin(drift + phase);
+	float edge = 0.052 * sin(fold) + 0.020 * cos(2.4 * fold + 0.74 * drift)
+		+ 0.009 * sin(17.0 * x - drift);
+	float height_scale = 1.0 + 0.21 * sin(5.2 * x - drift);
+	float h = (elevation / spread - edge) * height_scale;
+	float grain = x + 0.075 * h + 0.010 * sin(12.0 * x - drift);
+	float band = textureLod(cloud_noise, vec2(0.61 * grain, phase + 0.031 * drift), 0.0).r;
+	float rays = textureLod(cloud_noise, vec2(5.1 * grain - 0.046 * drift, 0.37 + 0.088 * h), 0.0).r;
+	float threads = textureLod(cloud_noise, vec2(14.0 * grain + 0.061 * drift, phase + 0.17 * h), 0.0).r;
+	float folds = smoothstep(0.18, 0.78, band + 0.13 * cos(fold - 0.3));
+	float streaks = smoothstep(0.18, 0.81, mix(rays, threads, 0.36));
+	float veil = smoothstep(-0.006, 0.012, h) * exp(-max(0.0, h) * (15.0 - 7.0 * streaks));
+	float glow = exp(-abs(h) * 36.0);
+	vec3 tint = mix(vec3(0.25, 1.0, 0.39), vec3(0.018, 0.51, 0.36), smoothstep(0.0, 0.079, h));
+	tint = mix(tint, vec3(0.10, 0.18, 0.36), smoothstep(0.07, 0.23, h));
+	return (0.31 + 0.69 * folds) * (tint * veil * (0.68 + 0.39 * streaks)
+		+ vec3(0.036, 0.27, 0.13) * glow);
+}
+
 // Les sommets restent fixes pendant toute la décharge.
 float bolt_offset(float height, float strike) {
 	float step_y = height * 90.0;
@@ -179,6 +205,17 @@ void sky() {
 			* transmission * (1.0 - weather_art);
 		paint += vec3(0.53, 0.65, 0.82) * stars(SKY_COORDS) * starlight;
 	}
+	if (!AT_CUBEMAP_PASS && aurora > 0.0 && height > -0.10 && height < 0.78) {
+		float heading = atan(EYEDIR.x, -EYEDIR.z);
+		float altitude = asin(height);
+		// Depuis le poste de conduite on aperçoit déjà le voile lointain.
+		// Le recul découvre les replis hauts au-dessus du Lapin.
+		vec3 curtains = aurora_curtain(heading, altitude - 0.232, -0.51, 1.0);
+		curtains += 0.35 * aurora_curtain(heading, altitude - 0.027, 1.72, 0.67);
+		float extent = (1.0 - smoothstep(0.54, 1.17, abs(heading - 0.04)))
+			* smoothstep(-0.10, 0.005, height) * (1.0 - smoothstep(0.58, 0.78, height));
+		paint += aurora * extent * curtains;
+	}
 	float sky_light = transmission * (1.0 - 0.92 * weather_art);
 	float sun_disk_light = max(sunlight, setting_sun) * sky_light;
 	sunlight *= sky_light;
@@ -186,11 +223,15 @@ void sky() {
 	paint = mix(paint, vec3(1.0, 0.76, 0.48), sunlight * 0.46 * (1.0 - smoothstep(0.026, 0.23, solar_radius)));
 	float sun_disk = 1.0 - smoothstep(0.024, 0.028, solar_radius);
 	paint = mix(paint, vec3(1.0, 0.95, 0.77), sun_disk_light * sun_disk);
+	paint += vec3(0.14, 0.18, 0.37) * aurora * exp(-16.0 * moon_radius);
+	float lunar_scale = 1.0 + 0.44 * aurora;
+	moon_radius /= lunar_scale;
 	paint = mix(paint, vec3(0.57, 0.69, 0.91), moonlight * 0.22 * (1.0 - smoothstep(0.026, 0.16, moon_radius)));
-	vec2 lunar_offset = EYEDIR.xy - moon_direction.xy;
+	vec2 lunar_offset = (EYEDIR.xy - moon_direction.xy) / lunar_scale;
 	float crater = 1.0 - smoothstep(0.004, 0.008, distance(lunar_offset, vec2(-0.008, 0.007)));
 	crater += 1.0 - smoothstep(0.003, 0.006, distance(lunar_offset, vec2(0.005, -0.011)));
-	paint = mix(paint, vec3(0.89, 0.92, 1.0) - vec3(0.11, 0.10, 0.07) * crater, moonlight * (1.0 - smoothstep(0.024, 0.027, moon_radius)));
+	vec3 moon_color = mix(vec3(0.89, 0.92, 1.0), vec3(1.0, 0.93, 0.87), aurora);
+	paint = mix(paint, moon_color - vec3(0.11, 0.10, 0.07) * crater, moonlight * (1.0 - smoothstep(0.024, 0.027, moon_radius)));
 
 	if (storm > 0.0) {
 		float altitude = smoothstep(-0.07, 0.31, height);
@@ -201,7 +242,7 @@ void sky() {
 	float cloud_body = 0.0;
 	if (show_clouds && !AT_CUBEMAP_PASS && procedural > 0.0 && height > CLOUD_HORIZON) {
 		vec4 clouds = cloud_layer(EYEDIR, dusk, brush);
-		clouds *= (1.0 - 0.66 * opening * lightward) * procedural;
+		clouds *= (1.0 - 0.66 * opening * lightward) * procedural * (1.0 - 0.87 * aurora);
 		cloud_body = clouds.a;
 		paint = paint * (1.0 - cloud_body) + clouds.rgb;
 	}

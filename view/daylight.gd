@@ -72,6 +72,7 @@ var lamp_level := 0.0
 var cloud_shafts_enabled := true
 var storm := 0.0
 var snowstorm := 0.0
+var aurora := 0.0
 
 var _clear_haze: Vector2
 var _rng := RandomNumberGenerator.new()
@@ -125,6 +126,17 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var phase := run.lighting_phase()
 	var clear_night := run.is_clear_night()
 	var cycle := run.lighting_cycle()
+	var progress := Run.Road.progress_at(run.course_z())
+	var marker := 1 + floori(progress)
+	var distance_in_section := fmod(progress, 1.0)
+	# Fondre la lumière sur la distance parcourue. L'horloge et la météo du
+	# trajet continuent derrière la nuit polaire, même à la jonction de deux cycles.
+	aurora = 0.0
+	if not showroom and run.giant_for_lap(marker).get("id") == "rabbit":
+		var ahead := Run.Giants.center_metres(marker) - progress * Run.Road.LAP_METRES
+		aurora = (1.0 - smoothstep(225.0, 425.0, ahead)) * smoothstep(-290.0, -80.0, ahead)
+	sky_paint.set_shader_parameter(&"aurora", aurora)
+	sky_paint.set_shader_parameter(&"aurora_time", run.time if aurora > 0.0 and not reduced_motion else 0.0)
 	if _course_seed != run.course_seed:
 		_panorama_keys.fill(Vector2i(-1, -1))
 	if _course_seed != run.course_seed or _cycle != cycle:
@@ -134,7 +146,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 		storm = smoothstep(_storm_start, _storm_start + 0.30, phase) * (1.0 - smoothstep(_storm_end - 0.38, _storm_end, phase))
 	var alien_shadow := _alien_shadow(run)
 	snowstorm = 0.0 if showroom else _snowstorm_intensity(run)
-	storm *= (1.0 - alien_shadow) * (1.0 - snowstorm)
+	storm *= (1.0 - alien_shadow) * (1.0 - snowstorm) * (1.0 - aurora)
 	var weather_time := run.time if run.scenic or run.lighting_time_override >= 0.0 else run.lighting_time()
 	var flash := _sample_lightning(weather_time, reduced_motion)
 	var cloud_time := 0.0 if reduced_motion else weather_time
@@ -150,7 +162,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var a: Array = PALETTES[i]
 	var b: Array = PALETTES[j]
 	var t := smoothstep(KEY_TIMES[i], Run.LIGHT_PHASES if j == 0 else KEY_TIMES[j], phase)
-	var natural_night := lerpf(a[4], b[4], t)
+	var natural_night := lerpf(lerpf(a[4], b[4], t), 1.0, aurora)
 	night = lerpf(natural_night, 1.0, 0.78 * alien_shadow)
 	var orbit := TAU * phase / Run.LIGHT_PHASES
 	var sun_orbit := _ease_sun_orbit(orbit)
@@ -164,13 +176,12 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var lunar_orbit := orbit - TAU * 3.40 / Run.LIGHT_PHASES
 	var moon_height := 19.0 if clear_night else 14.0 + 15.0 * cos(lunar_orbit)
 	var moon_azimuth := -15.0 if clear_night else -14.0 + 25.0 * sin(lunar_orbit)
+	moon_height = lerpf(moon_height, 15.5, aurora)
+	moon_azimuth = lerpf(moon_azimuth, 61.0, aurora)
 	var sun_direction := _direction(sun_height, sun_azimuth)
 	sky_paint.set_shader_parameter("sun_direction", sun_direction)
 	sky_paint.set_shader_parameter("moon_direction", _direction(moon_height, moon_azimuth))
 	_set_reflected_sky_parameter(&"night", night)
-	var progress := Run.Road.progress_at(run.course_z())
-	var marker := 1 + floori(progress)
-	var distance_in_section := fmod(progress, 1.0)
 	var current := ATMOSPHERES[run.biome_for_lap(marker)]
 	var previous := current
 	var following := current
@@ -194,16 +205,17 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var clear_sky := (1.0 - smoothstep(0.16, 0.72, storm)) * (1.0 - snowstorm)
 	var clear_light := clear_sky * (1.0 - alien_shadow)
 	var low_sun := smoothstep(-0.055, 0.045, sun_direction.y) * (1.0 - smoothstep(0.13, 0.44, sun_direction.y))
-	var twilight := 0.0 if clear_night else low_sun * clear_light * lerpf(1.0, 0.72, night)
+	var twilight := 0.0 if clear_night else low_sun * clear_light * lerpf(1.0, 0.72, night) * (1.0 - aurora)
 	# L'heure dorée commence avant que le disque touche l'horizon, aussi bien le matin que le soir.
 	var golden := clear_light * daylight * smoothstep(0.0, 0.09, sun_direction.y) * (1.0 - smoothstep(0.27, 0.61, sun_direction.y))
-	var sunset := 0.0 if showroom or clear_night else clear_light * smoothstep(2.61, 2.72, phase)
+	var sunset := 0.0 if showroom or clear_night else clear_light * smoothstep(2.61, 2.72, phase) * (1.0 - aurora)
 	var last_sun := sunset * (1.0 - smoothstep(2.81, 2.92, phase))
 	# Garder le disque lumineux pendant qu’il passe derrière la géométrie, même si la nuit commence.
 	var setting_sun := sunset * (1.0 - smoothstep(3.13, 3.24, phase))
 	var night_depth := smoothstep(0.60, 1.0, natural_night) * (1.0 - alien_shadow) * (1.0 - setting_sun)
 	# Adoucir la baisse de lumière dans l'arène de l'Araignée et par mauvais temps.
 	night_depth *= 0.60 if clear_night else lerpf(1.0, 0.65, maxf(storm, snowstorm))
+	night_depth *= 1.0 - 0.38 * aurora
 	var sky_exposure := lerpf(1.0, 0.60, night_depth)
 	_set_reflected_sky_parameter(&"sky_exposure", sky_exposure)
 	var dawn := 1.0 - smoothstep(1.0, 2.40, phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, phase)
@@ -221,14 +233,16 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sunset_rays.sample(sun_direction, setting_sun, reduced_motion, shafts, local_sun.lerp(twilight_color, warm_air))
 	if water_paint:
 		water_paint.set_shader_parameter(&"solar_glint", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, warm_air))
-	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow)
+	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow - aurora)
 	var sunbreak := daylight * smoothstep(0.06, 0.22, sun_direction.y) * clear_sky
 	var moonbreak := 0.0 if clear_night else natural_night * (1.0 - alien_shadow) * clear_sky
-	var cloud_light := sunbreak + 0.88 * moonbreak
+	var cloud_light := (sunbreak + 0.88 * moonbreak) * (1.0 - aurora)
 	var evening := smoothstep(2.40, 2.82, phase) * (1.0 - smoothstep(3.66, Run.LIGHT_PHASES, phase))
 	var horizon_weight := lerpf(0.83, 0.47, evening)
 	var horizon: Color = a[0].lerp(b[0], t).lerp(local_horizon, horizon_weight * daylight).lerp(Color("#293653"), alien_shadow)
 	var zenith: Color = a[1].lerp(b[1], t).lerp(local_zenith, 0.79 * daylight).lerp(Color("#0b142e"), alien_shadow)
+	horizon = horizon.lerp(Color("#344cb1"), aurora)
+	zenith = zenith.lerp(Color("#081253"), aurora)
 	_set_reflected_sky_parameter(&"horizon", horizon)
 	_set_reflected_sky_parameter(&"zenith", zenith)
 	sky_paint.set_shader_parameter("cloud_shadow", local_cloud_shadow)
@@ -236,6 +250,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sky_paint.set_shader_parameter("cloud_cover", cloud_cover)
 	_set_reflected_sky_parameter(&"alien_shadow", alien_shadow)
 	var ambient: Color = a[2].lerp(b[2], t).lerp(Color("#99a2bc"), alien_shadow)
+	ambient = ambient.lerp(Color("#839dff"), aurora)
 	var direct: Color = a[3].lerp(b[3], t).lerp(Color("#a0aff0"), alien_shadow)
 	var overcast := Color("#8396a8").lerp(Color("#485873"), night)
 	var atmosphere: Color = previous[Atmosphere.TINT].lerp(following[Atmosphere.TINT], transition)
@@ -265,6 +280,8 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	direct = direct.lerp(local_sun, 0.83 * sunbreak)
 	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)
 	direct = direct.lerp(twilight_color, maxf(0.82 * twilight, 0.74 * golden))
+	# La lune réchauffe les reliefs qui émergent des ombres bleues.
+	direct = direct.lerp(Color("#e1dfff"), aurora)
 	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash).lerp(snow_cloud, 0.70 * snowstorm)
 	var direct_energy := lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm)
 	direct_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight + 1.65 * last_sun
