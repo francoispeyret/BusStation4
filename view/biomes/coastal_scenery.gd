@@ -13,6 +13,8 @@ const FLAGS := [CORAL, SUN, Color("#6bccbd"), IVORY]
 static func make(key: String) -> ArrayMesh:
 	match key:
 		"oasis_palm", "beach_palm": return _palm(key == "beach_palm")
+		"beach_twins", "oasis_cluster": return _palms(key == "beach_twins")
+		"sea_stacks", "beacon_rock": return _skerries(key == "beacon_rock")
 		"lifeguard_station": return _lifeguard()
 		"driftwood": return _driftwood()
 		"seaCliff0", "seaCliff1", "seaCliff2": return _cliff(int(key.right(1)))
@@ -269,7 +271,8 @@ static func _post() -> ArrayMesh:
 	_profile(m, Vector3.ZERO, [Vector2(0.24, 0), Vector2(0.20, 0.24), Vector2(0.14, 0.37),
 		Vector2(0.12, 0.86), Vector2(0.17, 1.05), Vector2(0.17, 1.31),
 		Vector2(0.085, 1.41)], [NAVY, LAGOON, NAVY, LAGOON, NAVY, SUN], Vector2.ONE, 6)
-	m.lamp_box(Vector3.UP * 1.15, Vector3(0.25, 0.12, 0.34), SUN, Shape.Lens.REFLECTOR)
+	m.lamp_box(Vector3.UP * 1.53, Vector3(0.18, 0.84, 0.22), Color("#93fff9"))
+	m.box(Vector3.UP * 1.98, Vector3(0.22, 0.08, 0.26), NAVY)
 	return m.mesh()
 
 static func _pennant() -> ArrayMesh:
@@ -441,4 +444,61 @@ static func _cobbles() -> ArrayMesh:
 		var root := Vector3(-0.25, 0.23, -0.16)
 		var end := root + ray * (0.41 + 0.14 * (i % 2)) + Vector3.UP * (0.56 + 0.17 * cos(i * 2.12))
 		m.leaf(root, end, 0.15, Color("#498271").lightened(0.09 * (i % 3)), Vector2(0, 0.11))
+	return m.mesh()
+
+
+# Deux ou trois couronnes à des hauteurs différentes partagent le même point d'eau.
+static func _palms(coast: bool) -> ArrayMesh:
+	var m := Shape.new()
+	for i in (2 if coast else 3):
+		var angle := i * 2.4 + (0.27 if coast else 1.8)
+		var lean := Vector3(cos(angle), 0.0, sin(angle))
+		var h := (8.8 if coast else 9.7) - 2.08 * i
+		var foot := lean * 0.63
+		var previous := foot - Vector3.UP * 1.8
+		for j in 6:
+			var t := (j + 1) / 6.0
+			var point := foot + Vector3.UP * h * t + lean * (t * (2.9 - t))
+			m.tube(previous, point, 0.37 - 0.14 * t, 0.31 - 0.14 * t, WOOD.darkened(0.11 * (j % 2)), 5)
+			previous = point
+		var shade := Color("#135054") if coast else Color("#385541")
+		for j in 10:
+			var ray := Vector3.RIGHT.rotated(Vector3.UP, angle + j * 2.4)
+			var tier := j % 3
+			var color := shade.lerp(Color("#ccd354"), 0.31 * tier)
+			_frond(m, previous, ray, 3.04 - 0.40 * tier - 0.16 * i, 1.69 - 1.1 * tier, 0.66, color)
+	return m.mesh()
+
+
+# L'écume et la roche sont centrées sur le niveau local de l'eau.
+static func _skerries(beacon: bool) -> ArrayMesh:
+	var m := Shape.new()
+	var slate := Color("#3d495b")
+	for i in 9:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP, 2.40 * i)
+		var base := ray * sqrt(float(i)) * Vector3(3.28, 0, 2.37)
+		var h := (5.8 if beacon else 20.4) * (1.0 - 0.088 * i)
+		var width := (6.6 if beacon else 3.9) * (1.0 - 0.065 * i)
+		var rim := Shape.ring(base + Vector3.DOWN * 3.5, Vector2.ONE * width * 1.52, 6, i)
+		var brow := Shape.ring(base + Vector3.UP * h * 0.68, Vector2.ONE * width * 0.79, 6, i + 0.18)
+		var top := base + Vector3.UP * h - ray * 0.63
+		var crown := Shape.ring(top, Vector2.ONE * width * (0.62 if beacon else 0.36), 6, i + 0.13)
+		m.bands(rim, brow, slate)
+		m.bands(brow, crown, slate.lightened(0.12 + 0.04 * (i % 3)))
+		m.cap(crown, top + Vector3.UP * 0.29, Color("#738773") if beacon else Color("#b3896d"), true)
+		var foam := base + Vector3.UP * 0.092
+		var outer := Shape.ring(foam, Vector2(1.62, 1.74) * width, 7, 0.2 * i)
+		m.cap(outer, foam + Vector3.UP * 0.42, Color("#98dace"), true)
+	if beacon:
+		var red := Color("#cf4239")
+		_profile(m, Vector3.ZERO, [Vector2(3.31, 4.65), Vector2(2.75, 6.62), Vector2(2.34, 11.0),
+			Vector2(2.13, 14.4), Vector2(1.96, 17.8), Vector2(2.61, 18.2), Vector2(2.61, 18.66)],
+			[NAVY, IVORY, red, IVORY, red, NAVY], Vector2.ONE, 10)
+		m.lamp_box(Vector3.UP * 19.65, Vector3(2.41, 2.08, 2.41), Color("#ffd086"))
+		for i in 8:
+			var root := Vector3.RIGHT.rotated(Vector3.UP, i * TAU / 8.0) * 1.74 + Vector3.UP * 18.65
+			m.tube(root, root + Vector3.UP * 2.11, 0.11, 0.10, NAVY, 4)
+		m.tube(Vector3.UP * 20.72, Vector3.UP * 22.58, 2.39, 0.29, red, 10)
+		for y: float in [8.44, 12.22, 16.02]:
+			m.box(Vector3(0, y, 0), Vector3(0.58, 0.91, 5.2 - (y - 8.44) * 0.13), NAVY)
 	return m.mesh()

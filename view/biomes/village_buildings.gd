@@ -15,6 +15,8 @@ var _body := Shape.new()
 static func make(key: String) -> Mesh:
 	var building := new()
 	match key:
+		"villageArcadeEast": building._loggia(1)
+		"villageArcadeWest": building._loggia(-1)
 		"villageChurch": building._church()
 		"villageMarket": building._market()
 		"villageLavoir": building._lavoir()
@@ -345,3 +347,37 @@ func _panel(origin: Vector3, outward: Vector3, lower: Vector2, upper: Vector2, c
 	var across := outward.cross(Vector3.UP)
 	_body.quad(origin + across * lower.x + Vector3.UP * lower.y, origin + across * upper.x + Vector3.UP * lower.y,
 		origin + across * upper.x + Vector3.UP * upper.y, origin + across * lower.x + Vector3.UP * upper.y, color)
+
+
+# Une loggia ouverte, orientée vers la rue. L'étage est en retrait du nez des arcades.
+func _loggia(side: int) -> void:
+	var front := -side * Vector3.RIGHT
+	var wall := Color("#eda065") if side > 0 else Color("#ffcc8f")
+	var roof := Vector3.UP * 7.23
+	_body.box(roof * 0.5 - front * 0.49, Vector3(4.83, roof.y, 7.64), wall)
+	_body.box(roof * 0.67, Vector3(5.86, 2.95, 7.67), wall)
+	_gable(roof, Vector2(6.51, 8.33), 2.10, TILE, wall)
+	for j in 4:
+		var pillar := front * 2.81 + Vector3.BACK * (j - 1.5) * 2.43
+		_body.box(pillar + Vector3.UP * 1.6, Vector3(0.48, 3.2, 0.44), LIMESTONE)
+		_body.box(pillar + Vector3.UP * 2.10, Vector3(0.65, 0.23, 0.62), TRIM)
+		if j == 3:
+			break
+		var bay := pillar + Vector3.BACK * 1.215
+		for i in 8:
+			var a := i * PI / 8.0
+			var b := (i + 1) * PI / 8.0
+			var low := bay + front * 0.22 + Vector3.UP * 2.1
+			var u := low + Vector3(0, sin(a), cos(a))
+			var v := low + Vector3(0, sin(b), cos(b))
+			_body.quad(u, v, v - front * 0.42, u - front * 0.42, OAK)
+			_body.quad(u, v, Vector3(v.x, 3.46, v.z), Vector3(u.x, 3.46, u.z), TRIM if i % 2 else LIMESTONE)
+		_body.lamp_box(bay - front * 0.85 + Vector3.UP * 1.49, Vector3(0.11, 2.20, 1.52), Color("#ffb160"), Shape.Lens.WINDOW)
+		_body.box(bay - front * 0.74 + Vector3.UP * 1.48, Vector3(0.11, 2.33, 0.09), OAK)
+		_window(bay + front * 0.14 + Vector3.UP * 5.03, front, Color("#266c67"))
+	for s: float in [-1, 1]:
+		var back := Vector3.BACK * s
+		for j: float in [-1.17, 1.17]:
+			_window(back * 3.85 + Vector3(j, 5.02, 0), back, Color("#45685a"))
+	_body.box(Vector3(-0.88, 8.53, 1.87), Vector3(0.64, 2.96, 0.65), LIMESTONE)
+	_body.box(Vector3(-0.88, 10.07, 1.87), Vector3(0.82, 0.19, 0.82), TILE)

@@ -7,9 +7,9 @@ const NAMES := {"hills":"Collines", "village":"Village", "forest":"Forêt", "mes
 	"desert":"Désert", "beach":"Plage", "bridge":"Pont", "city":"Grande ville", "snow":"Neige"}
 ## Pigment de base, ombre colorée et glacis clair de chaque paysage.
 const PIGMENTS := {
-	"hills": [Color("#8d9f63"), Color("#3d7067"), Color("#c9bb72")],
+	"hills": [Color("#829856"), Color("#32725f"), Color("#e1b45e")],
 	"village": [Color("#a6a776"), Color("#67816d"), Color("#d9ba84")],
-	"forest": [Color("#548065"), Color("#285761"), Color("#a4b473")],
+	"forest": [Color("#477550"), Color("#184545"), Color("#b6bf5a")],
 	"mesa": [Color("#bd7464"), Color("#834963"), Color("#efa979")],
 	"desert": [Color("#d6a36f"), Color("#a66770"), Color("#f3cd87")],
 	"beach": [Color("#dbb78c"), Color("#aa747a"), Color("#efd3a7")],
@@ -35,16 +35,13 @@ static func lap_at(z: float) -> int:
 static func biome_at(z: float, run) -> String:
 	return run.biome_for_lap(lap_at(z))
 
-static func _shape(biome: String) -> String:
-	return "meadow" if biome in ["hills", "forest"] else biome
-
 static func terrain_scale(z: float, lap: int, biome: String, run) -> float:
 	var dist := 32.0
 	var before := z - Road.z_for_lap(lap)
 	var after := Road.z_for_lap(lap + 1) - z
-	if lap > 1 and before < 32.0 and _shape(run.biome_for_lap(lap - 1)) != _shape(biome):
+	if lap > 1 and before < 32.0 and run.biome_for_lap(lap - 1) != biome:
 		dist = before
-	if after < 32.0 and _shape(run.biome_for_lap(lap + 1)) != _shape(biome):
+	if after < 32.0 and run.biome_for_lap(lap + 1) != biome:
 		dist = after
 	return smoothstep(0, 32, dist)
 
@@ -83,8 +80,12 @@ static func height(biome: String, x: float, z: float) -> float:
 			var ridge := 4.8 + 2.4 * sin(z * 0.030 + side * 1.5) + 1.4 * cos(z * 0.018 + x * 0.040) + 0.9 * sin(z * 0.048 - x * 0.024)
 			var crest := 1.0 - absf(sin(z * 0.032 - x * 0.057 + side * 2.4))
 			h = smoothstep(8.5, 42, absf(x)) * ridge + smoothstep(23, 72, absf(x)) * crest * crest * 9.0
+			if biome == "forest":
+				var slope := 0.55 + 0.45 * sin(z * 0.062 + side * 2.0)
+				h += smoothstep(13.0, 38.0, absf(x)) * (2.1 + 6.4 * slope)
 		"village":
-			h = smoothstep(30, 66, absf(x)) * (2.6 + 2.2 * sin(z * 0.026 + x * 0.048))
+			# Le parvis et les fondations du clocher restent sur le replat.
+			h = smoothstep(40, 69, absf(x)) * (5.6 + 3.0 * sin(z * 0.026 + x * 0.048))
 		"mesa":
 			var terrace := smoothstep(10, 28, absf(x)) * (4.4 + 2.7 * sin(x * 0.083 + z * 0.025))
 			var rise := terrace + smoothstep(27, 45, absf(x)) * (4.5 + 2.2 * cos(x * 0.032 - z * 0.033))
@@ -92,6 +93,8 @@ static func height(biome: String, x: float, z: float) -> float:
 		"desert":
 			var slope := clampf((absf(x) - 7.4) / 22, 0, 1)
 			var dune := slope * slope * (1 + wind(x, z)) * (4.4 + 2.1 * sin(z * 0.018 - x * 0.042))
+			var crest := 1.0 - absf(sin(z * 0.043 + x * 0.091 + 0.85 * cos(x * 0.033)))
+			dune += smoothstep(18.0, 54.0, absf(x)) * (2.5 + 6.8 * crest * crest)
 			h = _shore_height(oasis(x, z) - 1.05, WATER_LEVELS[biome], dune, 0.59, 2.1)
 		"beach":
 			if x < 0:
@@ -140,6 +143,12 @@ static func surface(biome: String, x: float, z: float, normal := Vector3.UP, fle
 	glaze += 0.18 * cos(x * 0.045 - z * 0.073) + 0.25 * (fleck - 0.5)
 	glaze += normal.dot(Vector3(-0.78, 0.0, 0.35))
 	match biome:
+		"hills":
+			var crop := 0.91 * sin(z * 0.078 - x * 0.087) + 0.39 * cos(x * 0.18)
+			var strips := smoothstep(-0.02, 0.06, crop) * smoothstep(9.8, 21.0, absf(x))
+			glaze += 0.51 * strips - 0.20
+		"forest":
+			glaze += 0.49 * cos(0.13 * z - 0.31 * x) - 0.25
 		"mesa":
 			if shoreline:
 				var distance: float = shoreline.shore_distance(x, z)
@@ -159,7 +168,7 @@ static func surface(biome: String, x: float, z: float, normal := Vector3.UP, fle
 				return _water(Color("#387d87"), Color("#99c9a9"), basin_distance / 1.05, fleck)
 			if basin_distance < 1.31:
 				return Color(Color("#789773").lerp(Color("#b8b982"), maxf(0.0, basin_distance - 1.05) / 0.26), LAND_PIGMENT)
-			glaze += 0.24 * wind(x, z)
+			glaze += 0.24 * wind(x, z) - 0.28 * smoothstep(0.10, 0.42, 1.0 - normal.y)
 		"beach":
 			var depth := x - tide(z)
 			if water:

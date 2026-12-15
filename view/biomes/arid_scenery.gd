@@ -11,6 +11,8 @@ const TURQUOISE := Color("#32868a")
 static func make(key: String) -> ArrayMesh:
 	match key:
 		"cactus0", "cactus1", "cactus2": return _cactus(int(key.right(1)))
+		"wind_arch": return _wind_arch()
+		"mesa_mushroom": return _mushroom()
 		"mesa_scrub": return _rosette(true)
 		"dune_grass": return _rosette(false)
 		"oasis_reeds": return _papyrus()
@@ -347,4 +349,37 @@ static func _temple() -> ArrayMesh:
 	var lintel := Vector3(0.0, 13.28, 2.29)
 	m.quad(sill + Vector3.RIGHT, sill - Vector3.RIGHT, lintel - Vector3.RIGHT * 0.78,
 		lintel + Vector3.RIGHT * 0.78, Color("#6a394c"))
+	return m.mesh()
+
+
+# Le col étroit et le plateau en porte-à-faux dessinent la même silhouette de loin.
+static func _mushroom() -> ArrayMesh:
+	var m := Shape.new()
+	const LEDGES := [Vector2(0, 1.28), Vector2(0.19, 0.71), Vector2(0.36, 0.56),
+		Vector2(0.39, 0.67), Vector2(0.43, 0.54), Vector2(0.71, 0.33),
+		Vector2(0.82, 1.16), Vector2(0.94, 1.29), Vector2(1.0, 1.02)]
+	_crag(m, Vector3.ZERO, Vector3(3.63, 13.45, 3.23), -0.22, 1.68, LEDGES)
+	_crag(m, Vector3(2.83, 0, 1.14), Vector3(1.45, 6.1, 1.64), 0.29, 0.29, CHIMNEY)
+	_crag(m, Vector3(-2.41, 0, 2.04), Vector3(2.38, 3.3, 1.47), -0.37, 1.33, PLATEAU)
+	return m.mesh()
+
+
+# Arche naturelle percée par le vent. Les deux appuis se prolongent dans la dune.
+static func _wind_arch() -> ArrayMesh:
+	var m := Shape.new()
+	var rim := PackedVector3Array()
+	for i in 15:
+		var a := PI * clampf((i - 1) / 12.0, 0.0, 1.0)
+		var buried := i == 0 or i == 14
+		var center := Vector3(cos(a) * 12.4, -10.0 if buried else 1.55 + 12.6 * sin(a), 1.25 * sin(3.1 * a))
+		var width := 5.3 - 3.1 * sin(a) + 0.42 * cos(4.62 * i)
+		var outward := Vector3(cos(a), sin(a), 0)
+		var ring := PackedVector3Array()
+		for j in 8:
+			var b := j * PI * 0.25
+			var ray := outward * cos(b) + Vector3.BACK * (1.34 * sin(b))
+			ring.append(center + ray * width * (1.0 + 0.15 * sin(j * 3.7 + i)))
+		if i > 0:
+			m.bands(rim, ring, Color("#c48059").lightened(0.18 * sin(a) + 0.046 * (i % 3)))
+		rim = ring
 	return m.mesh()

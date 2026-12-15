@@ -110,7 +110,9 @@ float gap_ray(vec3 eye, vec3 ray, float reach, vec4 gap) {
 	float path = min(reach, t + half_length) - max(0.0, t - half_length);
 	float height = eye.y + t * ray.y;
 	float window = smoothstep(0.0, 3.2, height) * (1.0 - smoothstep(12.0, 27.0, height));
-	float blade = 0.86 + 0.14 * sin(dot(closest, vec2(1.4, 0.54)));
+	// Les ouvertures secondaires dans le houppier partagent la direction du rayon.
+	float band = dot(closest, vec2(1.67, 0.73));
+	float blade = 0.75 + 0.17 * sin(band) + 0.08 * sin(2.42 * band);
 	return window * (1.0 - smoothstep(42.0, 86.0, t)) * gap.w * blade * min(path * 0.085, 1.0) * (1.0 - smoothstep(0.26, 1.0, r));
 }
 
@@ -129,7 +131,7 @@ void fragment() {
 			float shaft = gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_a)
 				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_b)
 				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_c);
-			light += shaft * scattering * mix(vec3(0.37, 0.25, 0.102), vec3(0.30, 0.084, 0.017), sky_light_mix.z);
+			light += min(shaft, 0.86) * scattering * mix(vec3(0.47, 0.32, 0.117), vec3(0.30, 0.084, 0.017), sky_light_mix.z);
 		}
 	}
 	if (strength > 0.001) {

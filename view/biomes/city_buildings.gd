@@ -30,6 +30,8 @@ static func mesh(key: String) -> Mesh:
 		return spill
 	var model := new()
 	match key:
+		"cityHotel": model._hotel()
+		"cityCafe": model._cafe()
 		"cityShop0": model._shop(Color("#e5ad74"), Color("#db574c"), 2)
 		"cityShop1": model._shop(Color("#bccb99"), Color("#318b89"), 3)
 		"cityLoft0": model._loft(Color("#a06655"), Color("#cba58b"), 5, true)
@@ -89,7 +91,7 @@ func _window_boxes(y: float, count: int, petals: Color) -> void:
 			_body.face(tip, tip + side * 0.76 + Vector3.UP * 0.20, tip - side * 0.60 + Vector3.UP * 0.16, color)
 
 
-func _loft(brick: Color, stone: Color, floors: int, stairs: bool) -> void:
+func _loft(brick: Color, stone: Color, floors: int, stairs: bool, cafe := false) -> void:
 	const WIDTH := 0.91
 	var top := 3.55 + floors * 2.64
 	_block(WIDTH, 0.0, top, brick)
@@ -101,8 +103,9 @@ func _loft(brick: Color, stone: Color, floors: int, stairs: bool) -> void:
 		_entrance(side, WIDTH, 3.40, brick.darkened(0.30), 3)
 	_window_boxes(4.07 if stairs else 6.71, 5, Color("#fa6873"))
 	var awning := Color("#337d80") if stairs else Color("#d98642")
-	for x: float in [-0.256, 0.256]:
-		Town.awning(_body, Vector3(x, 3.40, -0.46), Vector3.FORWARD, 0.24, 0.035, awning)
+	if not cafe:
+		for x: float in [-0.256, 0.256]:
+			Town.awning(_body, Vector3(x, 3.40, -0.46), Vector3.FORWARD, 0.24, 0.035, awning)
 	if stairs:
 		var iron := Color("#4f4546")
 		for floor_index in floors:
@@ -242,3 +245,54 @@ func _panel(side: Vector3, reach: float, lower: Vector2, upper: Vector2, color: 
 			_lit.add_vertex(points[i])
 	else:
 		_body.quad(a, b, c, d, color)
+
+
+# Les retraits suivent l'étage, même quand une parcelle étire la façade.
+func _hotel() -> void:
+	var stone := Color("#476074")
+	var band := Color("#bd986b")
+	var height := 4.65
+	_block(0.91, 0.0, height, stone.darkened(0.23))
+	for side: Vector3 in SIDES:
+		_entrance(side, 0.91, 4.61, band, 3)
+	Town.awning(_body, Vector3(0, 3.86, -0.46), Vector3.FORWARD, 0.66, 0.038, Color("#b14636"))
+	for step in 3:
+		var width := 0.92 - step * 0.23
+		var floors := 7 - 2 * step
+		var top := height + floors * 2.92
+		_block(width, height, top, stone.lightened(step * 0.055))
+		_windows(width, height, floors, 5 - step, 2.92, Vector2(0.56, 0.72), GLASS)
+		for side: Vector3 in SIDES:
+			for s: float in [-1, 1]:
+				var x := width * 0.446 * s
+				_panel(side, width * 0.5 + 0.006, Vector2(x - 0.018, height), Vector2(x + 0.018, top), band)
+		_cornice(width, top, band)
+		height = top
+	_block(0.22, height, height + 3.0, stone)
+	_block(0.12, height + 3.0, height + 5.2, band)
+	_block(0.035, height + 5.2, height + 10.1, stone)
+
+
+# La marquise, la porte et les suspensions de la brasserie partagent la baie éclairée.
+func _cafe() -> void:
+	var stone := Color("#8a6558")
+	_loft(stone, Color("#b6a48a"), 4, false, true)
+	var frame := Color("#2a4b50")
+	_body.box(Vector3(0, 3.28, -0.478), Vector3(0.902, 0.46, 0.022), frame)
+	Town.awning(_body, Vector3(0, 3.11, -0.46), Vector3.FORWARD, 0.87, 0.039, Color("#cb503b"))
+	for j in 6:
+		var x := 0.128 * (j - 2.5)
+		_body.box(Vector3(x, 1.53, -0.473), Vector3(0.011, 2.56, 0.012), frame)
+		if j == 2 or j == 3:
+			continue
+		var spot := Vector3(x, 1.12, -0.482)
+		_body.box(spot, Vector3(0.084, 0.12, 0.012), frame)
+		_body.box(spot - Vector3.UP * 0.43, Vector3(0.009, 0.86, 0.008), frame)
+		_body.box(spot + Vector3.UP * 1.18, Vector3(0.006, 0.82, 0.008), frame)
+		_body.lamp_box(spot + Vector3.UP * 0.77, Vector3(0.049, 0.29, 0.02), Color("#ffcf76"))
+	for j in 4:
+		var corner := Vector3(-0.49, 3.59 + j * 2.64, -0.19)
+		_body.box(corner, Vector3(0.02, 0.17, 0.46), frame)
+		_body.box(corner + Vector3.UP * 0.84, Vector3(0.02, 0.08, 0.46), frame)
+		for i in 6:
+			_body.box(corner + Vector3(0, 0.45, i * 0.085 - 0.212), Vector3(0.008, 0.86, 0.009), frame)

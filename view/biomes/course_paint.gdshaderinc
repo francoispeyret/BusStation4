@@ -153,16 +153,16 @@ void fragment() {
 			sun_pool = clearing(world_position);
 		}
 		vec3 shade = vec3(1.0);
-		shade *= mix(vec3(1.0), vec3(0.56, 0.78, 0.84), forest * (1.0 - sun_pool));
+		shade *= mix(vec3(1.0), vec3(0.58, 0.76, 0.89), forest * (1.0 - sun_pool));
 		shade *= mix(vec3(1.0), vec3(0.35, 0.48, 0.78), night_air);
 		shade *= mix(vec3(1.0), vec3(0.45, 0.63, 0.82), city);
 		shade *= mix(vec3(1.0), vec3(0.67, 0.82, 0.97), whale);
 		shade *= mix(vec3(1.0), vec3(1.02, 0.78, 0.86), alpine);
-		shade *= mix(vec3(1.0), vec3(0.98, 0.84, 0.94), mesa);
+		shade *= mix(vec3(1.0), vec3(0.93, 0.90, 0.94), mesa);
 		shade *= mix(vec3(1.0), vec3(0.82, 0.76, 0.90), land_light.w * (1.0 - smoothstep(2.0, 7.0, pigment_position.y)));
 #ifdef ROAD_SURFACE
 		if (asphalt_cover < 0.5) {
-			paint = mix(paint, vec3(1.0, 0.88, 0.61) * (0.25 + 0.83 * paint.r), 0.58 * desert);
+			paint = mix(paint, vec3(1.0, 0.86, 0.66) * (0.19 + 0.76 * paint.r), 0.64 * desert);
 		}
 		paint *= mix(vec3(1.0 - 0.092 * sea_light.x), vec3(0.96, 0.98, 1.0), asphalt_cover);
 #endif
@@ -210,11 +210,15 @@ void fragment() {
 	EMISSION = light * lamp * signal_power;
 	if (!luminous && COLOR.a > 0.4) {
 		float surface_light = max(0.0, (mat3(INV_VIEW_MATRIX) * NORMAL).y);
-		vec3 pale = vec3(1.0, 0.72, 0.27) * forest + vec3(1.0, 0.29, 0.06) * copper;
+		vec3 pale = vec3(1.0, 0.72, 0.27) * forest + vec3(0.79, 0.365, 0.105) * copper;
 #ifdef ROAD_SURFACE
 		EMISSION += vec3(0.048, 0.063, 0.095) * asphalt_cover * (0.39 + forest * 0.65 + whale * 0.57);
 #endif
-		EMISSION += pale * sun_pool * (0.105 + 0.41 * paint) * (0.3 + 0.7 * surface_light);
+		EMISSION += pale * sun_pool * (0.105 + 0.41 * paint + 0.102 * forest) * (0.3 + 0.7 * surface_light);
+#ifndef ROAD_SURFACE
+		// Réverbération du sous-bois. Garder les facettes de l'écorce dans la pénombre.
+		EMISSION += forest * (vec3(0.023, 0.041, 0.045) + vec3(0.31, 0.21, 0.14) * paint);
+#endif
 		EMISSION += vec3(0.053, 0.065, 0.121) * night_air;
 		EMISSION += vec3(0.012, 0.036, 0.064) * city;
 		EMISSION += vec3(0.062, 0.009, 0.037) * copper * paint.r;

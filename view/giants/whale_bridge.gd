@@ -38,6 +38,9 @@ func populate(plot) -> void:
 	if portal >= 0.0 and portal < plot.CHUNK:
 		portal = clampf(portal, 7.0, plot.CHUNK - 7.0)
 		plot._add("bridgePortal0", portal, 0.0, 1.0, atan(Road.road_slope(plot.start + portal)), plot.Placement.Support.DECK)
+	# Un seul phare au large, au-delà de la zone d’immersion.
+	if local <= -12.0 and local > -12.0 - plot.CHUNK:
+		plot._add("beacon_rock", 34.0, 55.0, 1.14, 0.23, plot.Placement.Support.WATER)
 	await plot._bridge(true)
 
 
