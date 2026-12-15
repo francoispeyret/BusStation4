@@ -631,12 +631,13 @@ func _check_debug_giants(arcade: Node) -> void:
 	_check(panel.is_visible_in_tree() and list.get_child_count() == Run.Giants.ALL.size()
 		and list.get_child_count() > 0 and list.get_child(0).has_focus(),
 		"Le catalogue s’ouvre au clavier sur le premier géant.")
-	_check(list.get_child_count() >= 8 and list.get_child(0).text == "Le Bélier · Collines"
+	_check(list.get_child_count() >= 9 and list.get_child(0).text == "Le Bélier · Collines"
 		and list.get_child(1).text == "Le Chat · Village" and list.get_child(2).text == "Le Cerf · Forêt"
 		and list.get_child(3).text == "La Tortue · Mésa" and list.get_child(4).text == "Le Fennec · Désert"
 		and list.get_child(5).text == "Le Bernard-l’ermite · Plage"
 		and list.get_child(6).text == "La Baleine · Pont"
-		and list.get_child(7).text == "Le Papillon de nuit · Grande ville",
+		and list.get_child(7).text == "Le Papillon de nuit · Grande ville"
+		and list.get_child(8).text == "Le Lapin · Neige",
 		"Les crédits proposent les géants dans l’ordre des rencontres.")
 	var initial_size := root.size
 	for window_size in [Vector2i(660, 384), Vector2i(660, 720)]:
@@ -671,6 +672,9 @@ func _check_debug_giants(arcade: Node) -> void:
 		if giant.id == "whale":
 			_check(run.period == "Fin de journée", "Le test de la Baleine démarre au crépuscule.")
 			_check_whale_pause(arcade, run)
+		elif giant.id == "rabbit":
+			_check(run.period == "Nuit", "Le test du Lapin démarre à minuit.")
+			_check_rabbit_pause(arcade, run)
 		run.boss = Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP].new()
 		arcade._on_event("boss_defeated", 0)
 		run.boss = null
@@ -691,6 +695,32 @@ func _check_debug_giants(arcade: Node) -> void:
 	arcade.get_node("Audio").finish_run()
 	arcade.get_node("%Home").pressed.emit()
 	_check(run.debug_giant_id.is_empty() and not panel.visible, "L’accueil quitte le test des géants.")
+
+func _check_rabbit_pause(arcade: Node, run: Run) -> void:
+	var road := arcade.get_node("Road")
+	var sky: ShaderMaterial = road._stage.daylight.sky_paint
+	_check(sky.get_shader_parameter(&"aurora") == 1.0, "Les aurores apparaissent dès la sélection du Lapin.")
+	run.road_z = Run.Road.z_at_distance(Run.Giants.center_metres(run.road_lap()) - 90.0)
+	run.time = 2.4
+	arcade._render_drive_road(run)
+	var rabbit := road.find_child("Lapin", true, false) as Node3D
+	_check(rabbit != null, "Le Lapin est chargé depuis les crédits.")
+	if not rabbit:
+		return
+	var ear: Transform3D = rabbit._rig.get_bone_pose(rabbit._left)
+	var shot: Transform3D = road._stage.camera.transform
+	_key(KEY_P, true)
+	_key(KEY_P, false)
+	arcade._physics_process(1.0 / 60.0)
+	_check(arcade.screen == arcade.Screen.PAUSED and sky.get_shader_parameter(&"aurora_time") == run.time
+		and run.time == 2.4 and rabbit._rig.get_bone_pose(rabbit._left) == ear and road._stage.camera.transform == shot,
+		"Le ciel, le Lapin et la caméra restent figés pendant la pause.")
+	_key(KEY_P, true)
+	_key(KEY_P, false)
+	arcade._physics_process(1.0 / 60.0)
+	_check(arcade.screen == arcade.Screen.DRIVING and sky.get_shader_parameter(&"aurora_time") > 2.4
+		and rabbit._rig.get_bone_pose(rabbit._left) != ear, "Les oreilles et le ciel reprennent leur mouvement.")
+
 
 func _check_whale_pause(arcade: Node, run: Run) -> void:
 	var road := arcade.get_node("Road")

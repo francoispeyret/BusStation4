@@ -503,6 +503,59 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	stage.render_run(run)
 	_check(stage.rain.visible and is_equal_approx(daylight.sky_paint.get_shader_parameter("flash"), strike.x)
 		and is_equal_approx(daylight.sky_paint.get_shader_parameter("bolt"), strike.y), "Revenir à la course restaure la pluie et le même éclair")
+	_test_rabbit_night(stage, strike_time)
+
+
+func _test_rabbit_night(stage: Stage, strike_time: float) -> void:
+	var run := Run.new(false, false)
+	run.start(27, false, 0.0, 0.0)
+	var daylight := stage.daylight
+	var sky := daylight.sky_paint
+	var index := Run.Giants.ALL.find(Run.Giants.find("rabbit"))
+	var marker := Run.Giants.FIRST_LAP + index * Run.Giants.INTERVAL
+	var center := Run.Giants.center_metres(marker)
+	for instant: float in [Run.LIGHT_NOON_SECONDS, 193.0, 238.0, 279.99, 280.0, strike_time]:
+		run.time = instant
+		run.road_z = Run.Road.z_at_distance(center - 430.0)
+		daylight.sample(run)
+		var before := daylight.night
+		var energy := daylight.sun.light_energy
+		var storm := daylight.storm
+		var weights: Vector4 = sky.get_shader_parameter(&"panorama_weights")
+		var flash: float = sky.get_shader_parameter(&"flash")
+		_check(daylight.aurora == 0.0 and (instant != strike_time or flash > 0.0),
+			"La météo du trajet reste active avant le Lapin.")
+		for point: Vector2 in [Vector2(325, 0.5), Vector2(225, 1), Vector2(0, 1), Vector2(-185, 0.5), Vector2(-350, 0)]:
+			run.road_z = Run.Road.z_at_distance(center - point.x)
+			daylight.sample(run)
+			_check(is_equal_approx(daylight.aurora, point.y) and is_equal_approx(sky.get_shader_parameter(&"aurora"), point.y)
+				and is_equal_approx(daylight.night, lerpf(before, 1.0, point.y)) and run.lighting_time() == instant,
+				"Le fondu de nuit suit la route à %d m du Lapin sans décaler le cycle à %.2f s." % [point.x, instant])
+			if point.y == 1.0:
+				var moon: Vector3 = sky.get_shader_parameter(&"moon_direction")
+				_check(daylight.lamp_level == 1.0 and moon.dot(daylight.sun.basis.z) > 0.99
+					and not daylight.sunset_rays.visible and not daylight.cloud_shadows.visible
+					and daylight.storm == 0.0 and sky.get_shader_parameter(&"flash") == 0.0
+					and sky.get_shader_parameter(&"panorama_weights") == Vector4.ZERO,
+					"La lune et les phares éclairent le Lapin même en arrivant de jour ou en plein orage.")
+		_check(is_equal_approx(daylight.sun.light_energy, energy) and is_equal_approx(daylight.storm, storm)
+			and sky.get_shader_parameter(&"panorama_weights") == weights and sky.get_shader_parameter(&"flash") == flash,
+			"Après le Lapin, l'éclairage et la météo retrouvent exactement l'heure du trajet.")
+	run.road_z = Run.Giants.center_z(marker)
+	for instant: float in [5.0, 11.0]:
+		run.time = instant
+		daylight.sample(run)
+		_check(sky.get_shader_parameter(&"aurora_time") == instant, "L'aurore suit le temps de conduite.")
+		daylight.sample(run, true)
+		_check(daylight.aurora == 1.0 and sky.get_shader_parameter(&"aurora_time") == 0.0
+			and sky.get_shader_parameter(&"cloud_time") == 0.0, "Les animations réduites figent l'aurore et les nuages.")
+	daylight.sample(run, false, true)
+	_check(daylight.aurora == 0.0, "Le garage conserve son ciel habituel.")
+	run.start(27)
+	run.set_route(["snow"])
+	run.road_z = Run.Giants.center_z(1)
+	daylight.sample(run)
+	_check(daylight.aurora == 0.0 and daylight.night == 0.0, "La neige seule ne déclenche pas la nuit polaire.")
 
 
 func _test_snow_banks() -> void:

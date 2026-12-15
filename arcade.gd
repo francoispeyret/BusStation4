@@ -872,7 +872,8 @@ func _refresh_hud(state, dt: float) -> void:
 		state.target_speed if screen == Screen.DRIVING and not alien_transport else -1.0, dial_limit)
 	%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion, state.bumper_health)
 	%Life.get_parent().visible = screen != Screen.BENCHMARK
-	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], state.period]
+	var period: String = "Nuit" if $Road._stage.daylight.aurora > 0.5 else state.period
+	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], period]
 	%NoticePanel.visible = screen == Screen.DRIVING and %Notice.visible
 	%BossPanel.show_encounter(state.boss if screen == Screen.DRIVING and state.phase == "driving" else null)
 	if screen == Screen.DRIVING:

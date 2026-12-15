@@ -67,6 +67,7 @@ var _shot_time := 0.0
 var _giant_shot := 0.0
 var _whale_phase := -1.0
 var _moth_shot := false
+var _rabbit_shot := false
 var _unlocking_coach := ""
 var _unlock_progress := 0.0
 var reduced_motion := false
@@ -533,17 +534,20 @@ func _update_giant_shot(run: Run) -> void:
 	var target := 0.0
 	# Un changement d’option pendant la pause ne doit pas relancer
 	# le panoramique latéral à la reprise.
-	if reduced_motion and (_whale_phase >= 0.0 or _moth_shot):
+	if reduced_motion and (_whale_phase >= 0.0 or _moth_shot or _rabbit_shot):
 		_giant_shot = 0.0
 	_whale_phase = -1.0
 	_moth_shot = false
+	_rabbit_shot = false
 	var marker := run.road_lap()
 	var giant := run.giant_for_lap(marker)
 	if not _showroom and not reduced_motion and not giant.is_empty():
 		var ahead := Run.Giants.center_metres(marker) - Road.metres_at_z(run.course_z())
 		var approach := 1.0 - smoothstep(44.0, 204.0, ahead)
+		_rabbit_shot = giant.id == "rabbit"
 		if giant.id == "whale":
 			_whale_phase = clampf(Whale.phase(ahead), 0.0, 1.0)
+		if _whale_phase >= 0.0 or _rabbit_shot:
 			approach = 1.0 - smoothstep(85.0, 225.0, ahead)
 		if giant.id == "moth":
 			_moth_shot = true
@@ -664,6 +668,13 @@ func _frame() -> void:
 		var panorama := pivot + Vector3(-side * 7.0, height + 5.2, back + 25.0)
 		var pan := lerpf(0.39, 0.51, smoothstep(0.6, 1.5, aspect))
 		var elevation := 0.13
+		if _rabbit_shot:
+			# Conserver la chaussée sous les oreilles et dégager le haut du ciel.
+			pan = lerpf(0.55, 0.51 if wide_road else 0.45, smoothstep(1.35, 1.77, aspect))
+			panorama.z += 4.5
+			elevation = 0.065
+			# La fusée peut arriver à hauteur du talus avant la fin du recul.
+			field *= (1.0 + 0.75 * (1.0 - amount)) * maxf(1.0, 1.58 / maxf(aspect, 1.08))
 		if _whale_phase >= 0.0:
 			# Balayer de gauche à droite sans changer le signe du recul.
 			var follow := smoothstep(0.17, 0.9, _whale_phase)
@@ -688,7 +699,7 @@ func _frame() -> void:
 		camera.fov = lerpf(camera.fov, rad_to_deg(2 * atan(field * maxf(1.0, 1.08 / aspect))), amount)
 		var bearing := lerpf(angle, side * pan, amount)
 		facing = Vector3(sin(bearing), 0.0, -cos(bearing))
-		var lift := 1.0 - pow(1.0 - amount, 3.0) if _whale_phase >= 0.0 else amount
+		var lift := 1.0 - pow(1.0 - amount, 3.0) if (_whale_phase >= 0.0 or _rabbit_shot) else amount
 		pitch = lerpf(pitch, elevation, lift)
 	camera.look_at(camera.position + facing - Vector3.UP * tan(pitch))
 	if run.phase == "crashing" and not reduced_motion:

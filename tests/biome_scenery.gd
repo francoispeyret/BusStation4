@@ -9,6 +9,7 @@ const Village := preload("res://view/biomes/village_layout.gd")
 const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const HermitShore := preload("res://view/giants/hermit_shore.gd")
+const RabbitHill := preload("res://view/giants/rabbit_hill.gd")
 const Placement := preload("res://view/biomes/scenery_placement.gd")
 const Actor := preload("res://view/biomes/inhabitants.gd")
 const Wildlife := preload("res://view/biomes/wildlife_models.gd")
@@ -97,6 +98,10 @@ func _initialize() -> void:
 		_check_moth_avenue(run)
 		run.start_level_test(74, 27)
 		_check_moth_avenue(run)
+		run.start_giant_debug("rabbit", 27)
+		_check_rabbit_hill(run)
+		run.start_level_test(84, 27)
+		_check_rabbit_hill(run)
 	_check(Section.Population._mesh_cache.size() == prepared,
 		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:
@@ -147,6 +152,27 @@ func _check_moth_avenue(run: Run) -> void:
 	var walkers: Vector2i = seen.get("walkers", Vector2i.ZERO)
 	_check(seen.get("Papillon") == chunk and seen.has("cityStreetLamp") and mini(walkers.x, walkers.y) > 0,
 		"Les lampadaires et les passants restent sur les trottoirs de la tour")
+
+
+func _check_rabbit_hill(run: Run) -> void:
+	var center := Run.Giants.center_z(run.road_lap())
+	var chunk := floori(center / Section.CHUNK)
+	var seen := {}
+	for index in range(chunk - 1, chunk + 2):
+		_audit_section(run, index, seen, true)
+	_check(seen.get("Lapin") == chunk and seen.get("chalets") == 1 and seen.has("snow_rack"),
+		"Un seul Lapin et un refuge avec ses skis sur %d voies" % run.lanes.size())
+	_check(seen.has("snowPole0") and seen.has("snow_rocks") and seen.has("snow_hare")
+		and (seen.has("snowSpruce0") or seen.has("snowSpruce1") or seen.has("snowSpruce2")),
+		"Le talus conserve les balises, les rochers, les lièvres et les sapins")
+	# Échantillonner les facettes sous le corps, y compris si l’assise
+	# chevauche deux parcelles et si les cinq voies ont décalé le talus.
+	var x := Road.road_x(center) + RabbitHill.DISTANCE + run.road_half_width - Road.ROAD_HALF_WIDTH
+	for z: float in [center - 13.0, center, center + 13.0]:
+		var grid := Grid.new(run, floori(z / Section.CHUNK) * Section.CHUNK)
+		for offset: float in [-12.0, 0.0, 12.0]:
+			_check(absf(grid.height(x + offset, z) - RabbitHill.RIDGE) < 0.05,
+				"Le Lapin repose sur un talus horizontal jusque sous les pattes")
 
 
 func _check_lake(run: Run) -> void:
@@ -224,15 +250,16 @@ func _check_sliced(run: Run, index: int, reference: Section) -> void:
 			var copy := a.get_node_or_null(NodePath(group.name)) as MultiMeshInstance3D
 			_check(copy != null and copy.multimesh.mesh == group.multimesh.mesh
 				and copy.multimesh.buffer == group.multimesh.buffer, "Placements identiques pour " + group.name)
-	if b._grid.giant_site is HermitShore:
+	if b._grid.giant_site is HermitShore or b._grid.giant_site is RabbitHill:
 		var cliff := b.get_node_or_null("ReliefPeint") as MeshInstance3D
 		var staged_cliff := a.get_node_or_null("ReliefPeint") as MeshInstance3D
 		_check(cliff != null and staged_cliff != null and cliff.mesh.get_faces() == staged_cliff.mesh.get_faces(),
-			"Les falaises et les îlots de la Plage restent identiques après découpage")
-		var crab := b.get_node_or_null("Bernard-l’ermite") as Node3D
-		var staged_crab := a.get_node_or_null("Bernard-l’ermite") as Node3D
-		_check((not crab and not staged_crab) or (crab and staged_crab and crab.transform == staged_crab.transform),
-			"Le chargement progressif conserve la position et l’orientation du Bernard-l’ermite")
+			"Le relief peint reste identique après découpage")
+		var label := "Lapin" if b._grid.giant_site is RabbitHill else "Bernard-l’ermite"
+		var giant := b.get_node_or_null(label) as Node3D
+		var staged_giant := a.get_node_or_null(label) as Node3D
+		_check((not giant and not staged_giant) or (giant and staged_giant and giant.transform == staged_giant.transform),
+			"Le chargement progressif conserve la position et l’orientation du " + label)
 	staged.free()
 
 
@@ -263,7 +290,11 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	if moth:
 		_check(not seen.has("Papillon"), "Une seule tour porte le Papillon")
 		seen["Papillon"] = index
-	if moth or shore or oasis or clearing or lake or bridge or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
+	var hill := section.population._grid.giant_site is RabbitHill
+	if hill and section.population.has_node("Lapin"):
+		_check(not seen.has("Lapin"), "Le Lapin n’apparaît que sur un tronçon")
+		seen["Lapin"] = index
+	if moth or shore or oasis or clearing or lake or bridge or hill or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population
@@ -290,6 +321,11 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 				var pose: Transform3D = child.multimesh.get_instance_transform(i)
 				var extent: AABB = pose * local
 				_check_scene_extent(grid, key, extent, hint)
+				if hill and key.begins_with("snowChalet"):
+					seen.chalets = seen.get("chalets", 0) + 1
+					_check(pose.origin.x > Grid.center_at(grid.start - pose.origin.z)
+						and grid.start - pose.origin.z < grid.giant_site.center and not population.light_mounts.is_empty(),
+						"%s : le chalet éclairé se trouve à droite et devant le Lapin" % hint)
 				if shore and key in ["lifeguard_station", "beach_palm", "seaFoam0"]:
 					var z := grid.start - pose.origin.z
 					var wet := grid.is_wet("beach", pose.origin.x, z)

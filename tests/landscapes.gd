@@ -10,8 +10,9 @@ const Turtle := preload("res://view/giants/turtle.gd")
 const HermitCrab := preload("res://view/giants/hermit_crab.gd")
 const Whale := preload("res://view/giants/whale.gd")
 const Tower := preload("res://view/giants/moth_tower.gd")
+const RabbitHill := preload("res://view/giants/rabbit_hill.gd")
 const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf", 35: "Tortue", 45: "Fennec",
-	55: "Bernard-l’ermite", 65: "Baleine", 75: "Papillon"}
+	55: "Bernard-l’ermite", 65: "Baleine", 75: "Papillon", 85: "Lapin"}
 
 var errors := 0
 
@@ -257,7 +258,7 @@ func _check_giant_route() -> void:
 			_check(run.biome_for_lap(marker) == giant.biome, "Paysage du géant au tour %d" % marker)
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
-	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth"]
+	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth", "rabbit"]
 	for i in 2 * ORDER.size():
 		var marker := 5 + 10 * i
 		_check(run.giant_for_lap(marker).get("id") == ORDER[i % ORDER.size()],
@@ -280,6 +281,8 @@ func _check_giant_route() -> void:
 	_check(run.biome == "bridge" and run.giant_for_lap(65).id == "whale", "La Baleine franchit le Pont au tour 65")
 	run.start_level_test(74, 17)
 	_check(run.biome == "city" and run.giant_for_lap(75).id == "moth", "Le Papillon se pose en Grande ville au tour 75")
+	run.start_level_test(84, 17)
+	_check(run.biome == "snow" and run.giant_for_lap(85).id == "rabbit", "Le Lapin veille sur la Neige au tour 85")
 	_check(not run.start_giant_debug("inconnu", 42) and run.course_seed == 17, "Un identifiant invalide ne relance pas le tour")
 	var coop := CoopRun.new()
 	coop.start(11)
@@ -307,6 +310,8 @@ func _check_giant_route() -> void:
 		_check(player.giant_for_lap(75).is_empty() and player.giant_for_lap(77) == Run.Giants.for_level(75)
 			and player.biome_for_lap(77) == "city",
 			"Les deux pilotes retrouvent le Papillon après la prolongation du boss")
+		_check(player.giant_for_lap(85).is_empty() and player.giant_for_lap(87) == Run.Giants.for_level(85)
+			and player.biome_for_lap(87) == "snow", "Le Lapin reste au bon endroit après la prolongation du boss")
 
 
 func _check_facets(mesh: Mesh, title: String) -> void:
@@ -563,6 +568,8 @@ func _check_giant_scenery() -> void:
 						_check(absf(plot.start - tower.position.z - center) < 0.001
 							and tower.position.x > Road.road_x(center) + run.drivable_half_width
 							and tower.basis.z.z < 0.0, "La façade regarde l’arrivée des bus, à droite à mi-parcours")
+					elif giant.id == "rabbit":
+						_check_rabbit(plot, center)
 				var ram := plot.get_node_or_null("Bélier") as Node3D
 				if ram:
 					_check(absf(plot.start - ram.position.z - center) < 0.001
@@ -581,6 +588,52 @@ func _check_giant_scenery() -> void:
 			_check(actors == 1, "Un seul %s entre les tronçons du tour %d" % [expected, marker])
 			if giant.id == "ram":
 				_check(mills == 1, "Un seul moulin auprès du Bélier au tour %d" % marker)
+
+
+func _check_rabbit(plot: Section.Population, center: float) -> void:
+	var hill := plot._grid.giant_site as RabbitHill
+	var rabbit := hill.rabbit
+	_check(rabbit != null and absf(plot.start - rabbit.position.z - center) < 0.001,
+		"Le Lapin est au milieu de la section Neige")
+	if not rabbit:
+		return
+	var rig := rabbit._rig
+	var skin := rig.get_node("Body") as MeshInstance3D
+	_check_facets(skin.mesh, "Le Lapin")
+	_check(skin.material_override.shader == preload("res://view/giants/cat.gdshader"),
+		"Le pelage du Lapin conserve ses facettes après déformation")
+	plot.animate(0.0, false)
+	var rest := SkeletonCheck.poses(rig)
+	var points := SkeletonCheck.vertices_at_pose(skin, rig, Transform3D.IDENTITY)
+	plot.animate(2.7, false)
+	var raised := SkeletonCheck.poses(rig)
+	for bone in ["EarLeft", "EarRight", "Chest", "Head", "Muzzle"]:
+		var joint := rig.find_bone(bone)
+		_check(joint >= 0 and raised[joint] != rest[joint], "Articulation du Lapin en mouvement " + bone)
+	var moved := SkeletonCheck.vertices_at_pose(skin, rig, Transform3D.IDENTITY)
+	var feet := [false, false, false, false]
+	var drift := 0.0
+	var margin := INF
+	for i in points.size():
+		var vertex := points[i]
+		var point := rabbit.transform * vertex
+		var z := plot.start - point.z
+		margin = minf(margin, point.x - Road.road_x(z) - plot.run.drivable_half_width)
+		if vertex.y < 0.10:
+			drift = maxf(drift, vertex.distance_to(moved[i]))
+			var gap := point.y - plot._grid.height(point.x, z)
+			if gap > -0.16 and gap < 0.02:
+				feet[int(vertex.x > 4.0) * 2 + int(vertex.z > 0.0)] = true
+	_check(not feet.has(false) and drift < 0.001 and margin > 0.0,
+		"Quatre appuis dans la neige à droite de la route, même pendant le mouvement")
+	for instant: float in [5.5, 7.0, 9.0]:
+		plot.animate(instant, false)
+		_check(SkeletonCheck.poses(rig) == rest, "Le Lapin se repose plusieurs secondes")
+	plot.animate(2.7, true)
+	var energy := rabbit._glow.light_energy
+	plot.animate(6.5, true)
+	_check(energy > 0.0 and energy == rabbit._glow.light_energy and SkeletonCheck.poses(rig) == rest,
+		"Les animations réduites figent la lumière des oreilles et la pose du Lapin")
 
 
 func _check_stag_clearing(plot: Section.Population, center: float) -> void:
@@ -923,6 +976,7 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 	var stage := RoadView.Stage.new()
 	root.add_child(stage)
 	var whale := Whale.new() if id == "whale" else null
+	var rabbit := RabbitHill.Model.new() if id == "rabbit" else null
 	var coop: CoopRun = CoopRun.new() if wide else null
 	var run := coop.camera_run() if wide else Run.new()
 	for speed: float in [70.0, Run.BOOST_SPEED, Run.ROCKET_SPEED]:
@@ -958,6 +1012,8 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 			# rostre arrive au point haut, un peu avant le centre du corps.
 			if whale and absf(travel - 150.0) <= speed / 3.6 * dt * 0.5:
 				_check_whale_frame(stage, run, whale)
+			if rabbit and minf(absf(travel - 165.0), absf(travel - 225.0)) <= speed / 3.6 * dt * 0.5:
+				_check_rabbit_frame(stage, run, rabbit)
 			_check(absf(amount - previous) <= stage.GIANT_SHOT_RATE * dt + 1e-7, "Vitesse de transition plafonnée")
 			maximum = maxf(maximum, amount)
 			previous = amount
@@ -985,7 +1041,27 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 	_check(is_zero_approx(stage._giant_shot), "Les animations réduites conservent la caméra de conduite")
 	if whale:
 		whale.free()
+	if rabbit:
+		rabbit.free()
 	stage.free()
+
+
+func _check_rabbit_frame(stage, run: Run, rabbit: RabbitHill.Model) -> void:
+	var center := Run.Giants.center_z(run.road_lap())
+	var x := Road.road_x(center) + RabbitHill.DISTANCE + run.road_half_width - Road.ROAD_HALF_WIDTH
+	var origin := Vector3(x, RabbitHill.BASE, run.road_z - center)
+	rabbit.sample(run.time, false)
+	var skin := rabbit._rig.get_node("Body") as MeshInstance3D
+	var pose := Transform3D(Basis(Vector3.UP, RabbitHill.YAW), origin)
+	var points := SkeletonCheck.vertices_at_pose(skin, rabbit._rig, pose)
+	var framed := true
+	for point in points:
+		point.y += Section.Terrain.ground_bend(point, stage.camera)
+		if not stage.camera.is_position_in_frustum(point):
+			framed = false
+			break
+	_check(framed and stage.camera.is_position_in_frustum(stage.coach.global_position + Vector3.UP),
+		"Les oreilles, les pieds et le bus sont cadrés à %d km/h" % run.speed)
 
 
 func _check_whale_frame(stage, run: Run, whale: Whale) -> void:
