@@ -3,8 +3,10 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 
 #include "res://view/biomes/course_projection.gdshaderinc"
 #include "res://view/oil_brush.gdshaderinc"
+#include "res://view/paint_light.gdshaderinc"
 
 global uniform float fixture_light;
+global uniform vec4 sky_light_mix;
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic;
 uniform bool golden_wind = false;
 
@@ -18,10 +20,7 @@ void vertex() {
 void fragment() {
 	ROUGHNESS = 1.0;
 	if (golden_wind) {
-		vec3 gold = painted_oil(COLOR.rgb, UV2);
-		if (!OUTPUT_IS_SRGB) {
-			gold = mix(gold / 12.92, pow((gold + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), gold));
-		}
+		vec3 gold = pigment_rgb(painted_oil(COLOR.rgb, UV2));
 		ALBEDO = gold * 0.1;
 		EMISSION = gold;
 	} else {
@@ -33,6 +32,7 @@ void fragment() {
 		// La lumière rasante du ciel dessine les boucles et la corne de nuit.
 		float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
 		EMISSION = wool * (fill * (1.18 + 0.42 * sky) + rim * fixture_light * vec3(0.20, 0.23, 0.36));
+		shade_inhabitant(sky_light_mix.x, ALBEDO, EMISSION);
 	}
 	FOG = scenery_fog(VERTEX, elevation);
 }

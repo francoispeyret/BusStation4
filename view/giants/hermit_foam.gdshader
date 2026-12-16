@@ -2,8 +2,10 @@ shader_type spatial;
 render_mode world_vertex_coords, unshaded, cull_disabled, shadows_disabled, depth_draw_never;
 
 #include "res://view/biomes/course_projection.gdshaderinc"
+#include "res://view/paint_light.gdshaderinc"
 
 global uniform float fixture_light;
+global uniform vec4 sky_light_mix;
 global uniform float scenery_wind_time;
 varying float phase;
 
@@ -26,6 +28,7 @@ void fragment() {
 	float crest = 1.0 - smoothstep(0.05, 0.23, abs(r - 2.35 - 0.35 * sin(phase)));
 	float fade = 1.0 - smoothstep(0.24, 0.95, fwidth(r));
 	ALBEDO = mix(vec3(0.87, 0.98, 1.0), vec3(0.35, 0.50, 0.62), fixture_light);
+	ALBEDO *= predawn_fill(sky_light_mix.x);
 	ALPHA = fade * (0.9 * rim + 0.72 * crest * smoothstep(-0.64, 0.5, swell));
 	FOG = scenery_fog(VERTEX, elevation);
 }
