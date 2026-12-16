@@ -14,6 +14,12 @@ Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les 
 
 ![L’Écolier dans le garage, à côté du nouveau menu de départ](docs/media/accueil-depart-express.png)
 
+## Sauvegarder et reprendre une course
+
+En solo, appuyez sur **P** ou **Échap**, puis choisissez **Sauvegarder la course**. Chaque sauvegarde crée une nouvelle entrée sur cet appareil. La course et les commandes restent suspendues pendant l’écriture.
+
+À l’accueil, cliquez sur la **disquette** à droite de **Jouer en solo**. Les courses apparaissent de la plus récente à la plus ancienne, avec une capture, la date, le bus, le tour, la difficulté, le temps de jeu, le score, la distance et la graine. Choisissez une course, puis **Reprendre** quand vous êtes prêt à conduire.
+
 ## Les géants de la ligne
 
 À partir du tour 5, vous croisez un géant tous les dix tours. À mi-parcours, la caméra recule pour vous laisser le contempler pendant que vous conduisez.

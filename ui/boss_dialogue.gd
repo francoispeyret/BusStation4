@@ -57,6 +57,23 @@ func show_encounter(boss, reduced_motion: bool) -> void:
 		_continue_button.grab_focus()
 
 
+func snapshot() -> Dictionary:
+	return {"letters": _message.visible_characters, "progress": _reveal_progress, "tick": _letters_since_voice_tick}
+
+
+func restore(boss, data: Variant, reduced_motion: bool) -> void:
+	if reduced_motion or not data is Dictionary or not data.get("letters") is int \
+			or not data.get("progress") is float or not data.get("tick") is int:
+		return
+	show_encounter(boss, false)
+	_message.visible_characters = clampi(data.letters, 0, _message.text.length())
+	_reveal_progress = data.progress
+	_letters_since_voice_tick = data.tick
+	if _finished_typing():
+		_reveal_all()
+	hide()
+
+
 func _position_tail() -> void:
 	_tail.position = Vector2(_speech.size.x, _speech.size.y * 0.5)
 

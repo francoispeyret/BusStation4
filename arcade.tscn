@@ -22,6 +22,7 @@
 
 [ext_resource type="Script" path="res://ui/menu_layout.gd" id="layout"]
 [ext_resource type="Script" path="res://ui/home_fleet.gd" id="home_fleet"]
+[ext_resource type="Script" path="res://ui/run_saves.gd" id="run_saves"]
 [ext_resource type="Theme" path="res://ui/menu_theme.tres" id="menu"]
 [ext_resource type="Texture2D" path="res://ui/icons/route.svg" id="route"]
 [ext_resource type="Texture2D" path="res://ui/icons/podium.svg" id="podium"]
@@ -29,6 +30,7 @@
 [ext_resource type="Texture2D" path="res://ui/icons/download.svg" id="download"]
 [ext_resource type="Texture2D" path="res://ui/icons/arrow-left.svg" id="arrow-left"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-duo.svg" id="express-duo"]
+[ext_resource type="Texture2D" path="res://ui/icons/express-save.svg" id="express-save"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-flag.svg" id="express-flag"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-more.svg" id="express-more"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-camera.svg" id="express-camera"]
@@ -482,16 +484,20 @@ theme_override_constants/separation = 5
 custom_minimum_size = Vector2(0, 10)
 mouse_filter = 2
 
-[node name="Primary" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+[node name="Start" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+theme_override_constants/separation = 9
+
+[node name="Primary" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/Start"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 54)
+size_flags_horizontal = 3
 theme_type_variation = &"MenuPrimary"
 text = "Jouer en solo"
 alignment = 0
 icon = ExtResource("depart")
 icon_alignment = 2
 
-[node name="Arrow" type="TextureRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/Primary"]
+[node name="Arrow" type="TextureRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/Start/Primary"]
 visible = false
 anchor_left = 1.0
 anchor_top = 0.5
@@ -503,6 +509,25 @@ offset_right = -16.0
 offset_bottom = 9.0
 mouse_filter = 2
 texture = ExtResource("depart")
+
+[node name="LoadRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/Start"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(54, 54)
+theme_type_variation = &"ExpressCoop"
+toggle_mode = true
+icon = ExtResource("express-save")
+icon_alignment = 1
+accessibility_name = "Charger une course"
+tooltip_text = "Charger une course"
+
+[node name="SaveRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 46)
+theme_type_variation = &"ExpressLink"
+text = "Sauvegarder la course"
+alignment = 0
+icon = ExtResource("express-save")
 
 [node name="Coop" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true
@@ -928,6 +953,30 @@ visible = false
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("home_fleet")
+
+[node name="RunSaves" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
+unique_name_in_owner = true
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("run_saves")
+
+[node name="Notice" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/RunSaves"]
+visible = false
+autowrap_mode = 2
+theme_override_colors/font_color = Color(1, 0.8078, 0.451, 1)
+
+[node name="Scroll" type="ScrollContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/RunSaves"]
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Inset" type="MarginContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/RunSaves/Scroll"]
+size_flags_horizontal = 3
+theme_type_variation = &"MenuScrollInset"
+
+[node name="Rows" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/RunSaves/Scroll/Inset"]
+theme_override_constants/separation = 12
 
 [node name="Guide" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
 unique_name_in_owner = true

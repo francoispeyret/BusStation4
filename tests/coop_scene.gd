@@ -143,6 +143,7 @@ func _verify() -> void:
 	_verify_boss_dialogue(game, session)
 	game._pause()
 	_check(session.paused, "La pause doit suspendre toute la course.")
+	_check(not game.get_node("%SaveRun").visible, "La sauvegarde solo reste masquée en coop.")
 	game._request_finish()
 	for frame in 300:
 		await physics_frame

@@ -292,6 +292,24 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	_shadow_casters.append(shadow)
 	return part
 
+# Ces deux mouvements dépendent des images précédentes, contrairement à la
+# pose des roues et à la position du bus qui se déduisent directement de Run.
+func motion_snapshot() -> Dictionary:
+	return {"pan": _giant_shot, "trailer": _trailer_heading}
+
+func restore_motion(run: Run, data: Variant) -> void:
+	if not data is Dictionary or not data.get("pan") is float or not data.get("trailer") is float:
+		return
+	if _requested != coach_id:
+		_mount(_requested)
+	_framed_run = run
+	_shot_sequence = run.sequence
+	_shot_time = run.time
+	_giant_shot = 0.0 if reduced_motion else data.pan
+	_trailer_sequence = run.sequence
+	_last_trailer_z = run.road_z
+	_trailer_heading = data.trailer
+
 func render_run(run, showroom := false, shared_light: Daylight = null, shared_camera: Camera3D = null) -> void:
 	_showroom = showroom
 	if not showroom and not _unlocking_coach.is_empty():

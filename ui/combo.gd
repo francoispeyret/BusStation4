@@ -41,6 +41,21 @@ func add_trail_preview(viewport: SubViewport) -> void:
 	trail.show()
 
 
+func snapshot() -> Dictionary:
+	return {"gain": _gain_text, "start": _gain_started_at}
+
+
+func restore(hundredths: int, run_time: float, reduced_motion: bool, data: Variant) -> void:
+	# Le passage du garage à un combo élevé n'est pas un gain de points.
+	set_multiplier(hundredths, run_time, reduced_motion)
+	_gain_text = ""
+	if data is Dictionary and data.get("gain") is String and data.get("start") is float:
+		_gain_text = data.gain
+		_gain_started_at = data.start
+	_place_fire()
+	queue_redraw()
+
+
 func set_multiplier(hundredths: int, run_time: float, reduced_motion: bool) -> void:
 	var redraw := hundredths != _hundredths or not _gain_text.is_empty() or reduced_motion != _reduced_motion
 	_reduced_motion = reduced_motion

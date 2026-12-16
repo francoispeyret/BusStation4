@@ -103,7 +103,7 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	_check(primary.text == "Jouer en solo" and menu.get_node("%Coop").text == "Jouer à deux" and more.text == "Plus",
 		"L’accueil distingue les deux départs et les actions secondaires")
 	_check(root.gui_get_focus_owner() == primary, "Le départ reçoit le focus initial à %s" % window_size)
-	var main := ["Primary", "Coop", "Scores", "Settings", "More"]
+	var main := ["Primary", "LoadRun", "Coop", "Scores", "Settings", "More"]
 	var extra := ["MoreBack", "HelpKeys", "Updates", "Benchmark", "Credits", "CinematicButton"]
 	var common := ["Previous", "Garage", "Next", "Sound", "Quit"]
 	_check_buttons(menu, window_size, main + common)
@@ -1102,7 +1102,7 @@ func _check_pause_controls(arcade: Node) -> void:
 	for window_size in [Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720), original]:
 		root.size = window_size
 		await process_frame
-		_check_buttons(menu, window_size, ["Primary", "Scores", "Settings", "CommandsButton", "More", "EndRun", "Sound"])
+		_check_buttons(menu, window_size, ["Primary", "SaveRun", "Scores", "Settings", "CommandsButton", "More", "EndRun", "Sound"])
 	commands.grab_focus()
 	_key(KEY_ENTER, true)
 	_key(KEY_ENTER, false)
@@ -1248,6 +1248,7 @@ func _check_scene() -> void:
 		"Le cadran s’éteint dès la fin de la propulsion")
 	_key(KEY_P, true)
 	_key(KEY_P, false)
+	_check(not arcade.get_node("%SaveRun").visible, "Le benchmark ne peut pas être sauvegardé")
 	arcade.get_node("%EndRun").pressed.emit()
 	_check(arcade.get_node("%Menu").visible and arcade.run.distance == position, "Retour à la partie suspendue")
 	_more_button(arcade, "Benchmark").pressed.emit()
