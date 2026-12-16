@@ -1,7 +1,7 @@
 extends Node3D
 
 const Road := preload("res://arcade/road.gd")
-const Paint := preload("res://view/biomes/course_paint.tres")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const CHUNK := 12.0
 const PINCH := 1.3
 const FRONT_STEP := 0.4
@@ -85,7 +85,7 @@ func _build_strip(course, chunk_z: float, left: Array[Vector4], right: Array[Vec
 		return null
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.set_material(Paint)
+	surface.set_material(PaintedMesh.road_paint())
 	_add_spans(surface, course, chunk_z, left, -1)
 	_add_spans(surface, course, chunk_z, right, 1)
 	surface.generate_normals()

@@ -1,5 +1,5 @@
 extends SceneTree
-## Vérifie les ombres rasantes, les recouvrements et la carrosserie sur Compatibility.
+## Vérifie les ombres rasantes, les recouvrements et la carrosserie sur Forward+ et Compatibility.
 
 const Daylight := preload("res://view/daylight.gd")
 const RoadView := preload("res://view/road_view.gd")
@@ -13,8 +13,8 @@ func _initialize() -> void:
 
 
 func _test() -> void:
-	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
-		printerr("Lancer ce test avec une fenêtre et le moteur Compatibility.")
+	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() not in ["gl_compatibility", "forward_plus"]:
+		printerr("Lancer ce test avec une fenêtre en Forward+ ou en Compatibility.")
 		quit(2)
 		return
 	RenderingServer.render_loop_enabled = false

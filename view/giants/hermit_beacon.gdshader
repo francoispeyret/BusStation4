@@ -11,9 +11,10 @@ varying float span;
 
 void vertex() {
 	vec3 source = MODEL_MATRIX[3].xyz;
+	float elevation = source.y;
 	source.y -= course_drop(source, MAIN_CAM_INV_VIEW_MATRIX);
 	vec3 origin = (VIEW_MATRIX * vec4(source, 1.0)).xyz;
-	energy = smoothstep(0.01, 0.60, fixture_light) * (1.0 - course_fog(origin).a);
+	energy = smoothstep(0.01, 0.60, fixture_light) * (1.0 - scenery_fog(origin, elevation).a);
 
 	// Projeter l’axe tournant sur le plan de la lanterne face au spectateur.
 	// Le faisceau raccourcit de face, mais le halo reste rond et centré.

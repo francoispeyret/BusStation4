@@ -1,8 +1,5 @@
 shader_type spatial;
 
-global uniform vec4 landscape_haze;
-global uniform vec2 landscape_haze_distances;
-
 varying vec3 metal_position;
 
 float hash(vec3 p) {
@@ -37,7 +34,4 @@ void fragment() {
 	ALBEDO = paint;
 	METALLIC = mix(0.28, 0.03, corrosion);
 	ROUGHNESS = mix(0.42, 0.86, corrosion);
-	float beyond = max(0.0, length(VERTEX) - landscape_haze_distances.x);
-	float haze = landscape_haze.a * (1.0 - exp(-beyond / landscape_haze_distances.y));
-	FOG = vec4(landscape_haze.rgb, haze);
 }

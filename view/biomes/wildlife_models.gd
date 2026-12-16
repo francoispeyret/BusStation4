@@ -52,6 +52,7 @@ static func instantiate(kind: String) -> Node3D:
 		_paint.shader = preload("res://view/passenger.gdshader")
 		# À ciel ouvert, conserver le contraste des volumes en plein soleil.
 		_paint.set_shader_parameter(&"daylight_fill", 0.245)
+		_paint.set_shader_parameter(&"scenery", true)
 	var model: Node3D = scene(kind).instantiate()
 	body_of(model).material_override = _paint
 	return model

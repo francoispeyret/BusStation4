@@ -105,6 +105,43 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		_check(fog_color.is_equal_approx(environment.fog_light_color) and is_equal_approx(density, environment.fog_density),
 			"Le voile se raccorde à la borne du tour %d" % run.lap)
 
+func _test_landscape_light(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	run.start(27)
+	run.set_route(Run.BIOMES + ["hills"])
+	var light := stage.daylight
+	# Traverser chaque borne à midi, puis sous la pluie, sans faire varier l'heure.
+	for clock: float in [Run.LIGHT_NOON_SECONDS, 947.1]:
+		run.lighting_time_override = clock
+		for marker in range(2, Run.BIOMES.size() + 2):
+			var z := Run.Road.z_for_lap(marker)
+			run.road_z = z - 0.01
+			light.sample(run)
+			var fog := light.environment.fog_light_color
+			var fill := light.environment.ambient_light_color
+			var energy := light.sun.light_energy
+			run.road_z = z + 0.01
+			light.sample(run)
+			_check(absf(light.sun.light_energy - energy) < 0.002
+				and absf(light.environment.fog_light_color.get_luminance() - fog.get_luminance()) < 0.002
+				and absf(light.environment.ambient_light_color.get_luminance() - fill.get_luminance()) < 0.002,
+				"Raccord de lumière au tour %d à %.1f s" % [marker, clock])
+	run.start_giant_debug("whale", 41)
+	run.lighting_time_override = Run.LIGHT_NOON_SECONDS
+	var center := Run.Giants.center_metres(Run.Giants.FIRST_LAP)
+	run.road_z = Run.Road.z_at_distance(center - 420.0)
+	light.sample(run)
+	var outside := light.sun.light_energy
+	run.road_z = Run.Road.z_at_distance(center)
+	light.sample(run, true)
+	_check(light.sun.light_energy < outside and light.lamp_level > 0.8 and not light.sunset_rays.visible,
+		"La lumière marine conserve les feux et respecte les animations réduites.")
+	run.road_z = Run.Road.z_at_distance(center + 250.0)
+	light.sample(run)
+	_check(is_equal_approx(light.sun.light_energy, outside) and run.lighting_time() == Run.LIGHT_NOON_SECONDS,
+		"Le passage de la Baleine ne décale pas le soleil.")
+
+
 func _test_light_clock(stage: Stage) -> void:
 	var run := Run.new(false, false)
 	var daylight := stage.daylight
@@ -1781,6 +1818,7 @@ func _test() -> void:
 	var stage := Stage.new()
 	root.add_child(stage)
 	_test_daylight(stage, run)
+	_test_landscape_light(stage)
 	_test_light_clock(stage)
 	_test_cloud_shadow_fades(stage)
 	_test_twilight_light(stage)

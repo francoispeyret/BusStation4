@@ -4,10 +4,10 @@ extends Node3D
 const Terrain := preload("res://view/biomes/terrain.gd")
 const MAX_LIGHTS := 5
 const REACH := 58.0
-enum Kind { STREET, LANTERN, PORCH, BRIDGE, FOUNTAIN, METRO }
-const COLORS := [Color("#ffe3b6"), Color("#ffca85"), Color("#ffd7a3"), Color("#e6eddc"), Color("#a3e6dc"), Color("#c7eed3")]
-const RANGES := [14.0, 10.0, 8.5, 23.0, 9.0, 9.0]
-const ENERGY := [4.1, 2.8, 2.4, 7.8, 2.2, 2.7]
+enum Kind { STREET, LANTERN, PORCH, BRIDGE, FOUNTAIN, METRO, SHOP_LEFT, SHOP_RIGHT }
+const COLORS := [Color("#98c9ef"), Color("#ffca85"), Color("#ffd7a3"), Color("#e6eddc"), Color("#a3e6dc"), Color("#c7eed3"), Color("#ff993f"), Color("#ff993f")]
+const RANGES := [13.0, 10.0, 10.0, 23.0, 9.0, 9.0, 11.5, 11.5]
+const ENERGY := [2.3, 3.2, 3.8, 7.8, 2.2, 2.7, 6.8, 6.8]
 # XYZ en coordonnées locales du modèle et type de photométrie.
 const MOUNTS := {
 	"cityStreetLamp": Vector4(1.11, 4.93, 0.0, Kind.STREET),
@@ -25,11 +25,14 @@ const MOUNTS := {
 	"cityFountain": Vector4(0.0, 0.90, 0.0, Kind.FOUNTAIN),
 }
 
+var reflections := PackedVector4Array()
+var reflection_count := 0
 var _lights: Array[OmniLight3D] = []
 var _nearest := PackedVector4Array()
 var _distances := PackedFloat32Array()
 
 func _ready() -> void:
+	reflections.resize(MAX_LIGHTS)
 	_nearest.resize(MAX_LIGHTS + 1)
 	_distances.resize(MAX_LIGHTS + 1)
 	for i in MAX_LIGHTS:
@@ -41,6 +44,7 @@ func _ready() -> void:
 		_lights.append(lamp)
 
 func sample(sections: Dictionary, camera: Camera3D, level: float, detail: int) -> void:
+	reflection_count = 0
 	if level <= 0.001:
 		hide()
 		return
@@ -56,6 +60,11 @@ func sample(sections: Dictionary, camera: Camera3D, level: float, detail: int) -
 		for mount: Vector4 in section.population.light_mounts:
 			var point := Vector3(mount.x, mount.y, mount.z) + origin
 			var distance := point.distance_squared_to(focus)
+			# Favoriser les commerces côté embarquement, puis ceux d'en face.
+			if int(mount.w) == Kind.SHOP_RIGHT:
+				distance *= 0.115
+			elif int(mount.w) == Kind.SHOP_LEFT:
+				distance *= 0.37
 			if distance >= _distances[limit]:
 				continue
 			var at := limit
@@ -69,7 +78,7 @@ func sample(sections: Dictionary, camera: Camera3D, level: float, detail: int) -
 	var cutoff := sqrt(_distances[limit])
 	for i in _lights.size():
 		var lamp := _lights[i]
-		var gain := level * (1.0 - smoothstep(maxf(0.0, cutoff - 13.0), cutoff, sqrt(_distances[i])))
+		var gain := level * (1.0 - smoothstep(maxf(0.0, cutoff - 6.0), cutoff, sqrt(_distances[i])))
 		lamp.visible = i < limit and gain > 0.001
 		if lamp.visible:
 			var mount := _nearest[i]
@@ -80,3 +89,11 @@ func sample(sections: Dictionary, camera: Camera3D, level: float, detail: int) -
 			lamp.light_color = COLORS[kind]
 			lamp.omni_range = RANGES[kind]
 			lamp.light_energy = ENERGY[kind] * gain
+			# Le signe de la hauteur indique le côté de la boutique.
+			if kind == Kind.STREET:
+				reflections[reflection_count] = Vector4(point.x, point.y, point.z, -gain)
+				reflection_count += 1
+			elif kind >= Kind.SHOP_LEFT:
+				var side := 1.0 if kind == Kind.SHOP_RIGHT else -1.0
+				reflections[reflection_count] = Vector4(point.x, side * point.y, point.z, gain)
+				reflection_count += 1

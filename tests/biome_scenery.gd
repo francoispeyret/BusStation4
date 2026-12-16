@@ -15,15 +15,24 @@ const Actor := preload("res://view/biomes/inhabitants.gd")
 const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const LANDMARKS := {
-	"hills": ["dry_wall", "hay_bales", "ewe", "windmill", "wild_rose", "tree1", "tree3"],
-	"village": ["dry_wall", "village_well", "village_cottage", "village_cat", "street_tree", "villagePlanter"],
-	"forest": ["fern_bank", "forest_log", "stag", "bilberry", "mushroom_ring", "heather"],
-	"mesa": ["mesa_hoodoo", "mesa_hoodoo_alt", "cactus0", "cactus1", "cactus2", "sandstone_scree", "rock_lizard"],
-	"desert": ["oasis_palm", "desert_ruin", "dromedary", "pyramid0", "desert_jars", "oasis_reeds"],
-	"beach": ["lifeguard_station", "driftwood", "shore_crab", "beach_parasol", "beach_palm", "sea_pink"],
-	"bridge": ["bridge_pier", "bridge_pennant", "cormorant", "bridgePortal0", "fishingBoat0", "sailboat1"],
-	"city": ["market_kiosk", "cityTowerNew0", "citySignal", "cityParkedCar0", "cityFountain", "cityTree", "cityTreeBloom", "pigeon"],
-	"snow": ["snow_rack", "snow_rocks", "snow_hare", "snow_bunny", "snow_grass"],
+	"hills": ["dry_wall", "hay_bales", "ewe", "windmill", "wild_rose", "tree1", "tree3",
+		"oak", "cypresses", "paddock"],
+	"village": ["dry_wall", "village_well", "village_cottage", "village_cat", "street_tree", "villagePlanter",
+		"villageArcadeEast", "villageArcadeWest", "villageChurch", "cypresses"],
+	"forest": ["fern_bank", "forest_log", "stag", "bilberry", "mushroom_ring", "heather",
+		"cedar0", "cedar1", "cedar2", "pine_copse", "fir_copse", "moss_bank", "foxglove", "sedge", "buttercups"],
+	"mesa": ["mesa_hoodoo", "mesa_hoodoo_alt", "cactus0", "cactus1", "cactus2", "sandstone_scree", "rock_lizard",
+		"mesa_mushroom"],
+	"desert": ["oasis_palm", "desert_ruin", "dromedary", "pyramid0", "desert_jars", "oasis_reeds",
+		"wind_arch", "oasis_cluster"],
+	"beach": ["lifeguard_station", "driftwood", "shore_crab", "beach_parasol", "beach_palm", "sea_pink",
+		"beach_twins", "sea_stacks"],
+	"bridge": ["bridge_pier", "bridge_pennant", "cormorant", "bridgePortal0", "fishingBoat0", "sailboat1",
+		"beacon_rock"],
+	"city": ["market_kiosk", "cityTowerNew0", "citySignal", "cityParkedCar0", "cityFountain", "cityTree", "cityTreeBloom", "pigeon",
+		"cityCafe", "cityHotel"],
+	"snow": ["snow_rack", "snow_rocks", "snow_hare", "snow_bunny", "snow_grass",
+		"frost_copse", "frost_fir"],
 }
 const DECK := ["bridge_pier", "bridgePortal0", "bridgePost0", "bridge_pennant"]
 const WATER := ["seaFoam0"]
@@ -57,6 +66,9 @@ func _initialize() -> void:
 				_audit_section(run, index, seen, index % 4 == 2)
 			for model: String in LANDMARKS[biome]:
 				_check(seen.has(model), "%s / %d voies : %s est absent" % [biome, run.lanes.size(), model])
+			if biome == "forest":
+				_check(seen.get("cedars", 0) >= 55 and seen.get("copse_trees", 0) >= 500,
+					"Forêt trop dégarnie sur %d voies" % run.lanes.size())
 			if biome == "city":
 				_check(not seen.has("street_tree") and not seen.has("oasis_palm"), "Un arbre exotique subsiste en ville")
 			if biome in ["village", "city"]:
@@ -314,6 +326,10 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 			var key: String = child.name
 			var mesh: ArrayMesh = child.multimesh.mesh
 			seen[key] = true
+			if key.begins_with("cedar"):
+				seen.cedars = seen.get("cedars", 0) + child.multimesh.instance_count
+			if key in ["pine_copse", "fir_copse"]:
+				seen.copse_trees = seen.get("copse_trees", 0) + 4 * child.multimesh.instance_count
 			if mesh.has_meta(&"wind_reach"):
 				seen.wind = true
 			var local := mesh.get_aabb()
@@ -331,6 +347,12 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 					var wet := grid.is_wet("beach", pose.origin.x, z)
 					_check(pose.origin.x > Grid.center_at(z) and wet == (key in WATER),
 						"%s : placement de %s sur le mauvais côté du rivage" % [hint, key])
+				if key in ["sea_stacks", "beacon_rock"]:
+					var z := grid.start - pose.origin.z
+					var biome := Terrain.biome_at(z, run)
+					var level := grid.water_height(biome, z)
+					_check(grid.is_wet(biome, pose.origin.x, z) and extent.position.y < level and extent.end.y > level,
+						"%s : le socle de %s doit émerger de l’eau" % [hint, key])
 				if key in CANTILEVERS:
 					_check_clearance(grid, mesh, pose, hint)
 				if key.begins_with("city") and extent.size.y >= 8.0:

@@ -1,7 +1,11 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_draw_never, blend_add;
 
+#include "res://view/paint_light.gdshaderinc"
 #include "res://view/cloud_light.gdshaderinc"
+#include "res://view/light_gap.gdshaderinc"
+global uniform vec4 land_light;
+global uniform vec4 sky_light_mix;
 uniform float scattering = 0.0;
 uniform vec4 shaft_color : source_color = vec4(1.0, 0.89, 0.70, 1.0);
 uniform sampler2D scene_depth : hint_depth_texture, repeat_disable, filter_nearest;
@@ -70,7 +74,7 @@ float sunset_glare(vec2 screen_uv, vec2 aspect) {
 	shafts *= mix(0.32, 1.0, open_sky(screen_uv));
 	float glare = 0.34 * exp(-270.0 * radius * radius) + 0.13 * exp(-38.0 * radius * radius);
 	glare *= 1.0 - smoothstep(0.27, 0.68, radius);
-	return frame_fade * source * (shafts + glare);
+	return frame_fade * source * (0.45 * shafts + 0.62 * glare);
 }
 
 // Intégrer la lumière reçue entre la caméra et le premier objet opaque, sous les nuages.
@@ -95,6 +99,24 @@ float cloud_shafts(vec3 eye, vec3 ray, float reach) {
 	return light * stride * (0.0018 + 0.0025 * forward * forward);
 }
 
+// Intégration analytique de la corde dans le faisceau jusqu'au premier fragment opaque.
+float gap_ray(vec3 eye, vec3 ray, float reach, vec4 gap) {
+	vec2 p = gap_plane(eye - vec3(gap.x, 0.0, gap.y));
+	vec2 v = gap_plane(ray);
+	float inverse = 1.0 / max(dot(v, v), 0.0001);
+	float t = clamp(-dot(p, v) * inverse, 0.0, reach);
+	vec2 closest = p + t * v;
+	float r = length(closest) / max(gap.z, 0.01);
+	float half_length = sqrt(max(0.0, gap.z * gap.z - dot(closest, closest)) * inverse);
+	float path = min(reach, t + half_length) - max(0.0, t - half_length);
+	float height = eye.y + t * ray.y;
+	float window = smoothstep(0.0, 3.2, height) * (1.0 - smoothstep(12.0, 27.0, height));
+	// Les ouvertures secondaires dans le houppier partagent la direction du rayon.
+	float band = dot(closest, vec2(1.67, 0.73));
+	float blade = 0.75 + 0.17 * sin(band) + 0.08 * sin(2.42 * band);
+	return window * (1.0 - smoothstep(42.0, 86.0, t)) * gap.w * blade * min(path * 0.085, 1.0) * (1.0 - smoothstep(0.26, 1.0, r));
+}
+
 void fragment() {
 	vec3 light = vec3(0.0);
 	if (scattering > 0.001) {
@@ -105,7 +127,13 @@ void fragment() {
 		float reach = length(view.xyz) / max(view.w, 0.00001);
 		light = shaft_color.rgb * scattering * cloud_shafts(CAMERA_POSITION_WORLD, ray, reach);
 		// Masquer les trouées sur le ciel après le filtrage du bruit aux contours du décor.
-		light *= step(SKY_DEPTH_THRESHOLD, depth);
+		light *= step(SKY_DEPTH_THRESHOLD, depth) * 0.61;
+		if (land_light.x + sky_light_mix.z > 0.001) {
+			float shaft = gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_a)
+				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_b)
+				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_c);
+			light += min(shaft, 0.86) * scattering * mix(vec3(0.47, 0.32, 0.117), vec3(0.30, 0.084, 0.017), sky_light_mix.z);
+		}
 	}
 	if (strength > 0.001) {
 		float glare = sunset_glare(SCREEN_UV, vec2(VIEWPORT_SIZE.x / VIEWPORT_SIZE.y, 1.0));
@@ -116,6 +144,9 @@ void fragment() {
 		}
 		light += vec3(1.0, 0.76, 0.46) * strength * glare;
 	}
-	ALBEDO = light;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	light *= 1.23;
+#endif
+	ALBEDO = reflected_energy(light);
 	ALPHA = 1.0;
 }

@@ -1,0 +1,124 @@
+extends SceneTree
+## À distance égale, le bitume et les objets de jeu suivent la brume native du trafic.
+const Run := preload("res://arcade/run.gd")
+const Daylight := preload("res://view/daylight.gd")
+const RoadProps := preload("res://view/road_props.gd")
+const TrafficView := preload("res://view/traffic_view.gd")
+const TrafficModels := preload("res://view/traffic_models.gd")
+const Section := preload("res://view/biomes/road_section.gd")
+const Terrain := preload("res://view/biomes/terrain.gd")
+const SIZE := Vector2i(640, 96)
+var _failed := false
+
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _test() -> void:
+	if DisplayServer.get_name() == "headless":
+		printerr("Lancer ce contrôle de chaussée avec un GPU.")
+		quit(2)
+		return
+	var view := SubViewport.new()
+	view.size = SIZE
+	view.own_world_3d = true
+	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(view)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.size = 16.0
+	view.add_child(camera)
+	var run := Run.new(false, false)
+	run.start_level_test(14, 27)
+	run.road_z = Run.Road.z_at_distance(14400.0)
+	var light := Daylight.new()
+	view.add_child(light)
+	light.sample(run)
+	var env := light.environment
+	env.background_mode = Environment.BG_COLOR
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = 1.0
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	light.sun.hide()
+	light.sunset_rays.hide()
+
+	var asphalt := ShaderMaterial.new()
+	asphalt.shader = preload("res://view/biomes/road_paint.gdshader")
+	var props := RoadProps.new()
+	var traffic := TrafficView.new()
+	var car := traffic._make_car(0, 0)
+	var materials := {
+		"voiture": car.get_active_material(TrafficView.Car.BODY),
+		"bitume": asphalt, "ligne": asphalt,
+		"fourgon": TrafficModels.model("work_van").surface_get_material(0),
+	}
+	for kind in ["cone", "ramp", "oil", "boost", "radar", "tree_trunk", "fallen_fir", "boulder", "red_fox"]:
+		var prop := props.make_prop(kind)
+		materials[kind] = prop.get_active_material(0)
+		prop.free()
+	car.free()
+	traffic.free()
+	var panels := Node3D.new()
+	view.add_child(panels)
+	# Même pigment neutre pour isoler la contribution de la brume, sans écrêtage.
+	for key: String in materials:
+		var panel := MeshInstance3D.new()
+		panel.name = key
+		var finish := Section.Finish.PLAIN
+		if key == "bitume":
+			finish = Section.Finish.ASPHALT
+		elif key == "ligne":
+			finish = Section.Finish.MARKING
+		var arrays := QuadMesh.new().get_mesh_arrays()
+		var colors := PackedColorArray()
+		for i in arrays[Mesh.ARRAY_VERTEX].size():
+			arrays[Mesh.ARRAY_TEX_UV][i] = Vector2(0, finish)
+			colors.append(Color(0.06, 0.06, 0.06))
+		arrays[Mesh.ARRAY_COLOR] = colors
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		panel.mesh = mesh
+		panel.material_override = materials[key]
+		assert(panel.material_override != null)
+		panel.extra_cull_margin = 64.0
+		panel.position.x = panels.get_child_count() - 0.5 * (materials.size() - 1)
+		panels.add_child(panel)
+	RenderingServer.render_loop_enabled = false
+	for distance: float in [40.0, 70.0, 120.0, 190.0]:
+		# La courbure est appliquée dans les shaders peints et sur le CPU pour les modèles rigides.
+		for panel: MeshInstance3D in panels.get_children():
+			var bent := panel.name in [&"bitume", &"ligne", &"tree_trunk", &"fallen_fir", &"boulder", &"red_fox"]
+			panel.position.y = Terrain.GROUND_CURVATURE * pow(distance - 24.0, 2.0) if bent else 0.0
+			panel.position.z = -distance
+		var dark := await _capture(view, env, 0.0)
+		var bright := await _capture(view, env, 1.0)
+		var response := {}
+		for panel: MeshInstance3D in panels.get_children():
+			var x := roundi(camera.unproject_position(panel.position).x)
+			var delta := bright.get_pixel(x, SIZE.y / 2).srgb_to_linear() - dark.get_pixel(x, SIZE.y / 2).srgb_to_linear()
+			response[panel.name] = snappedf(delta.get_luminance(), 0.001)
+		print("Chaussée à %.0f m  %s" % [distance, response])
+		if distance > 80.0 and response.voiture < 0.025:
+			push_error("La voiture témoin doit prendre la brume.")
+			_failed = true
+		for key: StringName in response:
+			if absf(response[key] - response.voiture) > 0.012 or (distance < 80.0 and response[key] > 0.005):
+				push_error("Brume incohérente sur %s à %.0f m" % [key, distance])
+				_failed = true
+	RenderingServer.render_loop_enabled = true
+	view.queue_free()
+	await process_frame
+	await process_frame
+	quit(1 if _failed else 0)
+
+
+func _capture(view: SubViewport, env: Environment, value: float) -> Image:
+	env.fog_light_color = Color(value, value, value)
+	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(value, value, value, env.fog_density))
+	for frame in 3:
+		await process_frame
+		RenderingServer.force_draw(false, 1.0 / 60.0)
+	return view.get_texture().get_image()

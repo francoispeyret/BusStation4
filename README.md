@@ -71,7 +71,7 @@ Pour gagner en fluidité, gardez la **résolution 3D à 1×** et essayez le MSAA
 
 ## Technique
 
-**Godot Standard 4.7.2** · **GDScript** · **GL Compatibility**
+**Godot Standard 4.7.2** · **GDScript** · **Forward+** sur ordinateur. Le rendu de secours reste disponible avec `--rendering-method gl_compatibility`.
 
 Ouvrez [project.godot](project.godot) dans Godot et appuyez sur **F5**.
 

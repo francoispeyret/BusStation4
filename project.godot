@@ -12,9 +12,9 @@ config_version=5
 
 config/name="Bus Station 4"
 config/description="Arcade de conduite"
-config/version="0.80.0"
+config/version="0.81.0"
 run/main_scene="res://startup.tscn"
-config/features=PackedStringArray("4.7", "GL Compatibility")
+config/features=PackedStringArray("4.7", "Forward Plus")
 boot_splash/bg_color=Color(0.0470588, 0.141176, 0.176471, 1)
 boot_splash/image="res://assets/boot-splash.png"
 config/icon="res://assets/bus-mark.svg"
@@ -167,12 +167,45 @@ toggle_debug_panel={
 
 lights_and_shadows/directional_shadow/size=8192
 lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
-renderer/rendering_method="gl_compatibility"
+renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
 
 [shader_globals]
+
+field_light={
+"type": "float",
+"value": 0.0
+}
+land_light={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sea_light={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sky_light_mix={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+light_gap_a={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+light_gap_b={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+light_gap_c={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+gap_axis={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
 
 scenery_wind_time={
 "type": "float",
@@ -211,9 +244,13 @@ fixture_light={
 "type": "float",
 "value": 0.0
 }
+road_haze={
+"type": "vec4",
+"value": Vector4(80, 218, 0.34, 0)
+}
 scenery_haze={
-"type": "vec3",
-"value": Vector3(80, 120, 0)
+"type": "vec4",
+"value": Vector4(80, 120, 0, 0)
 }
 landscape_haze={
 "type": "vec4",

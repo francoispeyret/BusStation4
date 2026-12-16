@@ -31,5 +31,5 @@ void fragment() {
 	float edge = lounge ? min(uv.x, 1.0 - uv.x) : abs(uv.x - 0.5);
 	float mullion = smoothstep(0.008, 0.02 + fwidth(uv.x), edge);
 	EMISSION = glass * 0.28 * (1.0 - lit) + light * lit * mix(0.38, 1.0, mullion);
-	FOG = course_fog(VERTEX);
+	FOG = scenery_fog(VERTEX, height);
 }

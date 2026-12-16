@@ -33,6 +33,7 @@ func _init() -> void:
 		_fur = ShaderMaterial.new()
 		_fur.shader = preload("res://view/giants/cat.gdshader")
 		_fur.set_shader_parameter(&"albedo_texture", coat.albedo_texture)
+		_fur.set_shader_parameter(&"rabbit", true)
 	body.material_override = _fur
 	body.extra_cull_margin = 48.0
 	# Le reflet vert vient de la scène, le pelage reste blanc sous la lune.

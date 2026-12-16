@@ -5,8 +5,13 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 
 global uniform float fixture_light;
 uniform float daylight_fill = 0.48;
+// Les voyageurs des arrêts et les obstacles restent dans le plan de la route.
+uniform bool scenery = false;
+
+varying float elevation;
 
 void vertex() {
+	elevation = VERTEX.y;
 	VERTEX.y -= course_drop(VERTEX, MAIN_CAM_INV_VIEW_MATRIX);
 	// Les couleurs de sommets des personnages glTF sont en espace linéaire.
 	if (OUTPUT_IS_SRGB) {
@@ -19,5 +24,5 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	// Éclaircir les silhouettes sous l'abri, laisser le lampadaire prendre le relais la nuit.
 	EMISSION = COLOR.rgb * mix(daylight_fill, 0.15, fixture_light);
-	FOG = course_fog(VERTEX);
+	FOG = scenery ? scenery_fog(VERTEX, elevation) : course_fog(VERTEX);
 }

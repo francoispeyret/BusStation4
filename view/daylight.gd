@@ -9,6 +9,7 @@ const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
 const AMBIENT_ENERGY_SCALE := 0.75
 const DAYLIGHT_AMBIENT_SCALE := 0.55
 const SUNBREAK_SHADOW_BOOST := 0.08
+const SCENERY_OPACITY := 0.50
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
 const SUN_BASE_HEIGHT := 18.0
 const SUN_ARC_HEIGHT := 25.0
@@ -75,9 +76,10 @@ var storm := 0.0
 var snowstorm := 0.0
 var aurora := 0.0
 
-var scenery_haze := Vector3.ZERO
+var scenery_haze := Vector4.ZERO
 # Verre teinté, reflet principal, éclat du haut des baies.
 var glass_colors: Array[Color] = [Color.BLACK, Color.BLACK, Color.BLACK]
+var _linear_light := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 var _clear_haze: Vector2
 var _rng := RandomNumberGenerator.new()
 var _course_seed := -1
@@ -94,6 +96,14 @@ var _panorama_yaws := Vector4.ZERO
 
 func _ready() -> void:
 	environment = Environment.new()
+	if _linear_light:
+		# Laisser une réserve au-dessus du blanc pour la neige et les trouées.
+		environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+		environment.tonemap_white = 2.45
+		environment.tonemap_exposure = 1.12
+		# Le filtre tournant doit intégrer les quatre phases du tramage des nuages.
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_ULTRA)
+		sun.shadow_blur = 0.55
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = Sky.new()
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_32
@@ -115,7 +125,7 @@ func _ready() -> void:
 	# Une carte continue garde les longues ombres liées au sol sur toute la chaussée.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	# Inclure la couche nuageuse située au-dessus du volume cadré.
-	sun.directional_shadow_pancake_size = 100.0
+	sun.directional_shadow_pancake_size = 420.0 if _linear_light else 100.0
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.32
 	sun.light_specular = 0.0
@@ -128,7 +138,9 @@ func tint_window(paint: StandardMaterial3D, layer: int, opacity := 1.0, reveal :
 	var tint := Color.WHITE.lerp(glass_colors[1], 0.12 if layer == 0 else 0.30)
 	paint.albedo_color = Color(tint * reveal, opacity)
 	paint.emission = glass_colors[layer]
-	paint.emission_energy_multiplier = GLASS_ENERGY[layer] * (1.0 - 0.86 * lamp_level) * opacity * reveal
+	if layer == 0:
+		paint.emission = glass_colors[0].lerp(Color("#ed8949"), 0.93 * lamp_level)
+	paint.emission_energy_multiplier = GLASS_ENERGY[layer] * (1.0 + (0.95 if layer == 0 else -0.54) * lamp_level) * opacity * reveal
 
 func align_ground_horizon(camera: Camera3D) -> void:
 	_set_reflected_sky_parameter(&"ground_horizon", Terrain.ground_horizon(camera))
@@ -193,15 +205,19 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sky_paint.set_shader_parameter("sun_direction", sun_direction)
 	sky_paint.set_shader_parameter("moon_direction", _direction(moon_height, moon_azimuth))
 	_set_reflected_sky_parameter(&"night", night)
-	var current := ATMOSPHERES[run.biome_for_lap(marker)]
+	var from_biome := run.biome_for_lap(marker)
+	var to_biome := from_biome
+	var current := ATMOSPHERES[from_biome]
 	var previous := current
 	var following := current
 	var transition := 0.0
 	if marker > 1 and distance_in_section < BIOME_BLEND:
-		previous = ATMOSPHERES[run.biome_for_lap(marker - 1)]
+		from_biome = run.biome_for_lap(marker - 1)
+		previous = ATMOSPHERES[from_biome]
 		transition = smoothstep(-BIOME_BLEND, BIOME_BLEND, distance_in_section)
 	elif distance_in_section > 1.0 - BIOME_BLEND:
-		following = ATMOSPHERES[run.biome_for_lap(marker + 1)]
+		to_biome = run.biome_for_lap(marker + 1)
+		following = ATMOSPHERES[to_biome]
 		transition = smoothstep(-BIOME_BLEND, BIOME_BLEND, distance_in_section - 1.0)
 	var local_horizon: Color = previous[Atmosphere.HORIZON].lerp(following[Atmosphere.HORIZON], transition)
 	var local_zenith: Color = previous[Atmosphere.ZENITH].lerp(following[Atmosphere.ZENITH], transition)
@@ -227,6 +243,31 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	# Adoucir la baisse de lumière dans l'arène de l'Araignée et par mauvais temps.
 	night_depth *= 0.60 if clear_night else lerpf(1.0, 0.65, maxf(storm, snowstorm))
 	night_depth *= 1.0 - 0.38 * aurora
+	# Les familles de lumière suivent le même fondu que le ciel des deux tronçons.
+	var land := _land_weights(from_biome).lerp(_land_weights(to_biome), transition)
+	var coast := _coast_weights(from_biome).lerp(_coast_weights(to_biome), transition)
+	var forest := land.x
+	var mesa := land.y
+	var desert := land.z
+	var village := land.w
+	var snow := coast.z * (1.0 - snowstorm)
+	var rain_city := coast.w * storm
+	var copper := mesa * storm * daylight
+	var crossing := 0.0
+	if not showroom and run.giant_for_lap(marker).get("id") == "whale":
+		var ahead := Run.Giants.center_metres(marker) - progress * Run.Road.LAP_METRES
+		crossing = (1.0 - smoothstep(150.0, 400.0, ahead)) * smoothstep(-210.0, -30.0, ahead)
+	var predawn := smoothstep(3.54, 3.78, phase) * (1.0 - smoothstep(3.81, 4.0, phase))
+	predawn *= clear_light * (1.0 - aurora) * (1.0 - crossing)
+	var first_light := 1.0 - smoothstep(0.06, 0.57, phase) + smoothstep(3.82, 4.0, phase)
+	var winter := snow * maxf(aurora, clear_light * first_light)
+	var clear_day := daylight * clear_sky
+	var fields := lerpf(float(from_biome == "hills"), float(to_biome == "hills"), transition)
+	RenderingServer.global_shader_parameter_set(&"field_light", clear_day * (fields + 0.68 * village + 0.57 * desert + 0.42 * coast.x))
+	RenderingServer.global_shader_parameter_set(&"land_light", Vector4(forest * clear_day, mesa, desert, village))
+	RenderingServer.global_shader_parameter_set(&"sea_light", Vector4(coast.x, coast.y, crossing, snow))
+	RenderingServer.global_shader_parameter_set(&"sky_light_mix", Vector4(predawn, winter, copper, rain_city))
+	_place_gaps(run.road_z, sun_direction, forest * clear_day, copper)
 	var sky_exposure := lerpf(1.0, 0.60, night_depth)
 	_set_reflected_sky_parameter(&"sky_exposure", sky_exposure)
 	var dawn := 1.0 - smoothstep(1.0, 2.40, phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, phase)
@@ -234,14 +275,18 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var warm_air := maxf(twilight, 0.72 * golden)
 	lamp_level = maxf(smoothstep(0.03, 0.86, night), maxf(0.52 * storm, 0.54 * snowstorm))
 	lamp_level = maxf(lamp_level, 0.41 * twilight)
+	lamp_level = maxf(lamp_level, maxf(0.94 * predawn, 0.88 * crossing))
+	lamp_level = maxf(lamp_level, maxf(0.91 * rain_city, 0.79 * village * warm_air))
 	RenderingServer.global_shader_parameter_set(&"fixture_light", lamp_level)
 	sky_paint.set_shader_parameter(&"twilight", warm_air)
 	sky_paint.set_shader_parameter(&"twilight_color", twilight_color)
 	sky_paint.set_shader_parameter(&"setting_sun", setting_sun)
 	var shafts := scatter * daylight * clear_sky * smoothstep(0.06, 0.27, sun_direction.y)
+	shafts = (shafts + 0.7 * copper) * (1.0 - crossing)
 	if showroom or clear_night or not cloud_shafts_enabled:
 		shafts = 0.0
-	sunset_rays.sample(sun_direction, setting_sun, reduced_motion, shafts, local_sun.lerp(twilight_color, warm_air))
+	sunset_rays.sample(sun_direction, setting_sun * (1.0 - crossing), reduced_motion, shafts,
+		local_sun.lerp(twilight_color, warm_air))
 	if water_paint:
 		water_paint.set_shader_parameter(&"solar_glint", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, warm_air))
 	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow - aurora)
@@ -254,6 +299,9 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var zenith: Color = a[1].lerp(b[1], t).lerp(local_zenith, 0.79 * daylight).lerp(Color("#0b142e"), alien_shadow)
 	horizon = horizon.lerp(Color("#344cb1"), aurora)
 	zenith = zenith.lerp(Color("#081253"), aurora)
+	horizon = horizon.lerp(Color("#ed8297"), predawn).lerp(Color("#58c3c0"), crossing)
+	horizon = horizon.lerp(Color("#ffbc96"), winter)
+	zenith = zenith.lerp(Color("#243367"), predawn).lerp(Color("#082c46"), crossing)
 	_set_reflected_sky_parameter(&"horizon", horizon)
 	_set_reflected_sky_parameter(&"zenith", zenith)
 	sky_paint.set_shader_parameter("cloud_shadow", local_cloud_shadow)
@@ -276,27 +324,48 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	fill = fill.lerp(Color("#93abd7"), 0.26 * sunbreak)
 	fill = fill.lerp(Color("#6576a2"), 0.32 * moonbreak)
 	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
+	fill = fill.lerp(Color("#8093c4"), 0.61 * daylight * clear_sky)
+	fill = fill.lerp(Color("#468a98"), 0.60 * forest).lerp(Color("#975e94"), 0.69 * mesa)
+	fill = fill.lerp(Color("#9ca6c8"), desert).lerp(Color("#8c86d1"), 0.81 * snow)
+	fill = fill.lerp(Color("#557aa4"), rain_city).lerp(Color("#4b94a6"), crossing)
+	fill = fill.lerp(Color("#526aa3"), predawn)
 	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
 	var fill_reduction := clear_light * lerpf(0.22, 0.12, night)
 	var ambient_energy := 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
 	var ambient_scale := AMBIENT_ENERGY_SCALE * lerpf(1.0, DAYLIGHT_AMBIENT_SCALE, daylight)
 	environment.ambient_light_energy = ambient_scale * ambient_energy * lerpf(1.0, 0.58, night_depth * (1.0 - flash))
+	environment.ambient_light_energy *= 1.0 - 0.45 * rain_city - 0.34 * copper
+	environment.ambient_light_energy += 0.038 * daylight * clear_sky + 0.14 * winter
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
 	air = air.lerp(twilight_color, 0.36 * warm_air)
 	var fog_light := (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
+	fog_light = fog_light.lerp(Color("#a2dada"), forest * daylight)
+	fog_light = fog_light.lerp(Color("#ffdeaa"), desert * daylight)
+	fog_light = fog_light.lerp(Color("#37617b"), rain_city).lerp(Color("#fb9060"), copper)
+	fog_light = fog_light.lerp(Color("#7169a4"), predawn).lerp(Color("#5ccbc4"), crossing)
+	fog_light = fog_light.lerp(Color("#ffbfaf"), winter)
 	# Le voile du paysage et le brouillard natif partagent la même couleur linéaire.
 	var fog := fog_light.srgb_to_linear().lerp(Color.BLACK, (1.0 - sky_exposure) * (1.0 - flash))
 	environment.fog_light_color = fog.linear_to_srgb()
-	environment.fog_density = lerpf(atmosphere.a, 0.68, snowstorm)
 	var haze := Vector2(_clear_haze.x, _clear_haze.y * lerpf(1.0, haze_range, daylight)).lerp(SNOWSTORM_HAZE, snowstorm)
-	environment.fog_depth_begin = haze.x
-	environment.fog_depth_end = haze.x + 3.35 * haze.y
-	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, environment.fog_density))
-	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
-	# Séparer les plans du décor surtout au village et en forêt. Le blizzard garde sa visibilité propre.
+	var density := lerpf(atmosphere.a, 0.68, snowstorm)
 	var depth := lerpf(previous[Atmosphere.DEPTH], following[Atmosphere.DEPTH], transition)
-	var normal_haze := Vector3(haze.x, haze.y, environment.fog_density)
-	scenery_haze = normal_haze.lerp(Vector3(58.0, 105.0, 0.29), depth * daylight * (1.0 - snowstorm))
+	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, density))
+	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
+
+	# Même courbe de profondeur sur la route et les matériaux standard du trafic.
+	environment.fog_depth_begin = haze.x
+	environment.fog_depth_end = haze.x + lerpf(1.15, 3.35, snowstorm) * haze.y
+	environment.fog_density = lerpf(lerpf(atmosphere.a, 0.14, depth), 0.68, snowstorm)
+	RenderingServer.global_shader_parameter_set(&"road_haze", Vector4(environment.fog_depth_begin,
+		environment.fog_depth_end, environment.fog_depth_curve, environment.fog_density))
+
+	# À mi-opacité, garder un premier plan de brume dans les paysages les plus profonds.
+	# La tempête de neige remplace progressivement le voile du décor.
+	var profile := Vector3(haze.x, haze.y, density).lerp(Vector3(30.0, 68.0, 0.61), depth * (1.0 - snowstorm))
+	var mist := 0.32 * predawn + 0.13 * crossing + 0.15 * forest * clear_day
+	var opacity := lerpf(SCENERY_OPACITY, 1.0, snowstorm)
+	scenery_haze = Vector4(profile.x, profile.y, profile.z * opacity, mist * opacity)
 	RenderingServer.global_shader_parameter_set(&"scenery_haze", scenery_haze)
 	direct = direct.lerp(local_sun, 0.83 * sunbreak)
 	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)
@@ -304,10 +373,22 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	# La lune réchauffe les reliefs qui émergent des ombres bleues.
 	direct = direct.lerp(Color("#e1dfff"), aurora)
 	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash).lerp(snow_cloud, 0.70 * snowstorm)
+	sun.light_color = sun.light_color.lerp(Color("#ffb67e"), copper).lerp(Color("#7bcfdb"), crossing)
+	sun.light_color = sun.light_color.lerp(Color("#ffb299"), predawn).lerp(Color("#ffc699"), winter)
 	var direct_energy := lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm)
 	direct_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight + 1.65 * last_sun
 	direct_energy += 0.25 * golden * (1.0 - twilight)
 	sun.light_energy = direct_energy * lerpf(1.0, 0.62, night_depth) + 0.29 * flash
+	sun.light_energy *= 1.0 - 0.88 * predawn - 0.68 * crossing - 0.46 * rain_city
+	sun.light_energy += 0.12 * copper + 1.04 * aurora
+	if _linear_light and not showroom:
+		# La lumière diffuse reste froide. Les faces au soleil portent la couleur
+		# des champs et du sable, même lorsque les nuages couvrent la route.
+		sun.light_energy *= 1.0 + clear_day * (0.12 * fields + 0.21 * desert + 0.23 * village + 0.25 * coast.x + 0.20 * forest)
+		sun.light_energy *= 1.0 + 0.56 * twilight + 0.20 * winter + 0.90 * copper
+		environment.ambient_light_energy *= 1.0 - 0.12 * winter - 0.12 * rain_city - 0.11 * crossing
+		# La réverbération dans les ombres garde les accessoires et le dos du bus lisibles.
+		environment.ambient_light_energy += 0.035 * (forest + coast.x + fields + mesa) * clear_day
 	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
 	var shadow_depth := clear_light * lerpf(0.58, 0.32, night)
 	var cast_shadow_opacity := lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, last_sun)
@@ -329,6 +410,33 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(cloud_direction.x, cloud_direction.y, cloud_direction.z, cloud_light))
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
 	cloud_shadows.set_strength(cloud_light * _cloud_shadow_fade(phase), direction)
+
+static func _land_weights(biome: String) -> Vector4:
+	return Vector4(float(biome == "forest"), float(biome == "mesa"), float(biome == "desert"), float(biome == "village"))
+
+static func _coast_weights(biome: String) -> Vector4:
+	return Vector4(float(biome == "beach"), float(biome == "bridge"), float(biome == "snow"), float(biome == "city"))
+
+# Une percée par clairière. Les trois ellipses se relaient hors champ sans suivre la caméra.
+const GAP_NAMES := [&"light_gap_a", &"light_gap_b", &"light_gap_c"]
+static func _place_gaps(z: float, sunward: Vector3, forest: float, copper: float) -> void:
+	if forest + copper <= 0.0:
+		return
+	var slope := Vector2(sunward.x, sunward.z) / maxf(sunward.y, 0.46)
+	# Sous la canopée, la fenêtre entre les couronnes décale le sommet du cône.
+	slope.x += 0.66 * forest * sunward.y
+	RenderingServer.global_shader_parameter_set(&"gap_axis", slope)
+	const SPACING := 72.0
+	var first := floori(z / SPACING - 0.9)
+	for i in 3:
+		var block := first + i
+		var center := (block + 0.52) * SPACING
+		var offset := sin(2.42 * block) * (3.5 + 9.0 * copper)
+		var ahead := center - z
+		var weight := smoothstep(-27.0, -11.0, ahead) * (1.0 - smoothstep(91.0, 116.0, ahead))
+		var radius := 5.65 + 1.2 * cos(4.3 * block) + 6.0 * copper
+		var gap := Vector4(Run.Road.road_x(center) + offset, -ahead, radius, weight)
+		RenderingServer.global_shader_parameter_set(GAP_NAMES[i], gap)
 
 static func _cloud_shadow_fade(phase: float) -> float:
 	var seconds := phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES

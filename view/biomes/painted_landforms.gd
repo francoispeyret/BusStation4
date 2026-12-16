@@ -30,14 +30,14 @@ const PIGMENTS := {
 
 # Distance à la route, hauteur moyenne, rayon latéral et rayon longitudinal.
 const BANKS := {
-	"hills": Vector4(73.0, 42.0, 24.0, 26.0),
+	"hills": Vector4(73.0, 26.0, 33.0, 28.0),
 	"village": Vector4(113.0, 19.0, 25.0, 25.0),
 	"forest": Vector4(76.0, 49.0, 24.0, 25.0),
 	"mesa": Vector4(97.0, 49.0, 25.0, 23.0),
-	"desert": Vector4(84.0, 29.0, 27.0, 23.0),
+	"desert": Vector4(84.0, 18.0, 31.0, 26.0),
 	"beach": Vector4(65.0, 34.0, 22.0, 21.0),
-	"bridge": Vector4(100.0, 28.0, 22.0, 20.0),
-	"snow": Vector4(73.0, 56.0, 24.0, 24.0),
+	"bridge": Vector4(100.0, 20.0, 22.0, 20.0),
+	"snow": Vector4(81.0, 64.0, 28.0, 24.0),
 }
 const RIDGE_TAPER := {"village": 0.52, "mesa": 0.12, "desert": 0.52, "beach": 0.26, "bridge": 0.47}
 
@@ -62,11 +62,23 @@ static func append_bank(surface: SurfaceTool, grid: Grid, length: int, biome: St
 		Vector3(bank.z, bank.y * peak_scale, bank.w))
 	_append_peak(surface, grid, length, biome, rng, pigments, taper, extents,
 		Vector2(side * (offset + 2.0), length * 0.22 + sway), Vector3(bank.z * 0.61, bank.y * 0.49, bank.w * 0.67))
-	var across := biome != "bridge" or posmod(section, 2) == 0
-	if across:
-		var width := 0.64 if biome == "beach" else 0.85
+	if biome == "beach" or biome == "bridge":
+		# Quelques écueils asymétriques laissent la mer ouverte entre les caps.
+		if posmod(section, 3) == 0:
+			return
+		var height := rng.randf_range(8.0, 25.0)
+		_append_peak(surface, grid, length, biome, rng, pigments, 0.84, extents,
+			Vector2(-side * (offset + 7.0), length * 0.63 - sway), Vector3(12.0, height, 10.0))
+		_append_peak(surface, grid, length, biome, rng, pigments, 0.65, extents,
+			Vector2(-side * (offset + 13.0), length * 0.44 - sway), Vector3(7.5, height * 0.52, 7.0))
+	else:
 		_append_peak(surface, grid, length, biome, rng, pigments, taper, extents,
-			Vector2(-side * (offset + 7.0), length * 0.72 - sway), Vector3(bank.z * width, bank.y * 0.66, bank.w * 0.72))
+			Vector2(-side * (offset + 7.0), length * 0.72 - sway), Vector3(bank.z * 0.85, bank.y * 0.66, bank.w * 0.72))
+	if biome == "snow":
+		# Une arête décalée, à contre-pente du sommet principal.
+		var crest := 0.68 + 0.22 * sin(section * 1.71)
+		_append_peak(surface, grid, length, biome, rng, pigments, 1.0, extents,
+			Vector2(side * (offset - 12.0), length * 0.79 - sway), Vector3(16.0, bank.y * crest, 13.0))
 
 static func _append_peak(surface: SurfaceTool, grid: Grid, length: int, biome: String, rng: RandomNumberGenerator,
 		pigments: Array, taper: float, extents: Array[AABB], site: Vector2, dimensions: Vector3) -> void:
@@ -83,7 +95,9 @@ static func _append_peak(surface: SurfaceTool, grid: Grid, length: int, biome: S
 	var spin := rng.randf_range(0.0, TAU)
 	var slant := Vector3(rng.randf_range(-0.39, 0.39), 0.0, rng.randf_range(-0.32, 0.32)) * dimensions
 	var marine := biome in ["beach", "bridge"]
-	var shelf := marine or biome == "mesa"
+	var shelf := (marine and taper < 0.5) or biome == "mesa"
+	var glacier := biome == "snow"
+	var rolling := biome == "desert" or biome == "hills"
 	var crown: Color = RIMS[biome]
 	var rings: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(),
 		PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
@@ -96,6 +110,12 @@ static func _append_peak(surface: SurfaceTool, grid: Grid, length: int, biome: S
 		var ridge := rng.randf_range(0.62, 0.84) if not shelf else rng.randf_range(0.72, 0.83)
 		var ledge := span * lerpf(0.83, 0.57, taper) + slant * 0.45 + Vector3.UP * dimensions.y * step
 		var brow := span * lerpf(0.66, 0.28, taper) + slant + Vector3.UP * dimensions.y * ridge
+		if glacier:
+			# Les pans de neige suivent des couloirs inclinés, sous la ligne de crête.
+			ridge = 0.58 + 0.18 * cos(angle * 2.0) + 0.075 * sin(angle * 5.0)
+			brow = span * (0.82 - 0.78 * ridge) + slant * ridge + Vector3.UP * dimensions.y * ridge
+		elif rolling:
+			brow = span * 0.45 + slant * 0.67 + Vector3.UP * dimensions.y * (0.76 + 0.06 * cos(angle))
 		var lip := brow + span * (0.068 if shelf else -0.024) + Vector3.UP * dimensions.y * 0.061
 		rings[0].append(span + Vector3.UP * buried)
 		rings[1].append(ledge)
@@ -110,8 +130,10 @@ static func _append_peak(surface: SurfaceTool, grid: Grid, length: int, biome: S
 		var low := rings[layer - 1]
 		var high := rings[layer]
 		var tint := Color.TRANSPARENT
-		if layer == 3 and biome == "snow":
-			tint = Color("#98bad7")
+		if glacier and layer >= 3:
+			tint = Color("#b4cbe3") if layer == 3 else crown
+		elif rolling:
+			tint = pigments[1] if biome == "hills" else pigments[3]
 		elif layer == 3 and shelf:
 			tint = pigments[3]
 		elif layer == 4:
@@ -120,6 +142,8 @@ static func _append_peak(surface: SurfaceTool, grid: Grid, length: int, biome: S
 			var j := (i + 1) % SIDES
 			_face(surface, foot, dimensions.y, pigments, rng, low[i], low[j], high[j], tint)
 			_face(surface, foot, dimensions.y, pigments, rng, low[i], high[j], high[i], tint)
+	if rolling:
+		crown = pigments[1] if biome == "hills" else pigments[3]
 	var top := rings[-1]
 	for i in SIDES:
 		_face(surface, foot, dimensions.y, pigments, rng, top[i], top[(i + 1) % SIDES], tip, crown.lightened(0.14))

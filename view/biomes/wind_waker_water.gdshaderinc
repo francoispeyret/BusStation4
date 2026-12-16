@@ -13,7 +13,7 @@ uniform vec4 solar_glint = vec4(0.0);
 group_uniforms;
 
 // Le panorama actif est déjà en mémoire. La réflexion ne redessine pas la scène.
-vec3 water_reflection(vec3 water, vec3 view_direction, vec2 ripples, float wave_shade, bool srgb) {
+vec3 water_reflection(vec3 water, vec3 view_direction, vec2 ripples, float wave_shade, out vec3 radiance) {
 	vec3 normal = normalize(vec3(0.27 * ripples.x, 1.0, 0.27 * ripples.y));
 	vec3 ray = reflect(-view_direction, normal);
 	ray.y = max(ray.y, 0.0);
@@ -22,13 +22,19 @@ vec3 water_reflection(vec3 water, vec3 view_direction, vec2 ripples, float wave_
 	if (procedural < 1.0) {
 		reflected += sample_sky_panorama(ray, sky_elevations(ray), panorama_weights, 1.2);
 	}
-	if (!srgb) {
+	radiance = vec3(0.0);
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	{
+		radiance = reflected;
 		reflected = mix(12.92 * reflected, 1.055 * pow(reflected, vec3(1.0 / 2.4)) - 0.055,
 			step(vec3(0.0031308), reflected));
 	}
+#endif
 	float grazing = 1.0 - clamp(view_direction.y, 0.0, 1.0);
 	float fresnel = 0.24 + 0.74 * grazing * grazing;
 	float reflection = water_reflection_strength * fresnel;
+	// La part miroir du ciel ne dépend pas de l’éclairement diffus de l’eau.
+	radiance *= reflection * (0.30 * sea_light.x + 0.21 * sea_light.y);
 	water = mix(water, reflected * vec3(0.88, 0.96, 1.0), reflection);
 	if (solar_glint.w > 0.0) {
 		// Les rides interrompent le reflet, étroit en azimut et étiré vers le premier plan.
@@ -39,6 +45,9 @@ vec3 water_reflection(vec3 water, vec3 view_direction, vec2 ripples, float wave_
 		float lengthwise = 1.0 - smoothstep(0.04, 0.38, abs(ray.y - solar_glint.y));
 		float glint = solar_glint.w * reflection * toward * width * lengthwise * mix(0.84, 0.32, wave_shade);
 		water = mix(water, vec3(1.0, 0.76, 0.44), glint);
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		radiance += vec3(1.0, 0.66, 0.31) * glint * sea_light.x * smoothstep(0.35, 0.84, width);
+#endif
 	}
 	return water;
 }
@@ -60,7 +69,7 @@ float shore_foam(vec2 point, float distance, float pixel_width, float time) {
 	return max(0.91 * rim, 0.83 * crest);
 }
 
-vec3 wind_waker_water(vec3 base, vec2 point, vec2 shore, float time, vec3 view_direction, bool srgb) {
+vec3 wind_waker_water(vec3 base, vec2 point, vec2 shore, float time, vec3 view_direction, out vec3 radiance) {
 	float shore_distance = shore.y > 0.0 ? shore.x / shore.y : 1.0;
 	float pixel_width = fwidth(shore_distance);
 	// Les cellules et l'écume du large se fondent dans les hauts-fonds.
@@ -77,13 +86,15 @@ vec3 wind_waker_water(vec3 base, vec2 point, vec2 shore, float time, vec3 view_d
 	vec3 foam_color = vec3(0.875, 0.988, 1.0);
 	vec3 water = mix(shallows, base, offshore);
 	water = mix(water, water * vec3(0.73, 0.85, 0.92), shade * offshore);
+	radiance = vec3(0.0);
 	if (water_reflection_strength > 0.0) {
-		water = water_reflection(water, view_direction, distortion * mix(0.65, 1.0, offshore), shade, srgb);
+		water = water_reflection(water, view_direction, distortion * mix(0.65, 1.0, offshore), shade, radiance);
+		radiance *= (0.4 + 0.6 * offshore) * (1.0 - 0.39 * foam);
 	}
-	water = mix(water, foam_color, 0.67 * foam * offshore);
+	water = mix(water, foam_color, (0.67 - 0.53 * sea_light.y - 0.46 * sea_light.x) * foam * offshore);
 
 	if (shore_distance < 1.0) {
-		water = mix(water, foam_color, shore_foam(point, shore_distance, pixel_width, time));
+		water = mix(water, foam_color, 0.75 * shore_foam(point, shore_distance, pixel_width, time));
 	}
 	return water;
 }

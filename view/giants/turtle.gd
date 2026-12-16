@@ -29,6 +29,7 @@ func _init() -> void:
 		_sandstone = ShaderMaterial.new()
 		_sandstone.shader = preload("res://view/giants/cat.gdshader")
 		_sandstone.set_shader_parameter(&"albedo_texture", shell.albedo_texture)
+		_sandstone.set_shader_parameter(&"edge_color", Color("#ff8e47", 0.52))
 	body.material_override = _sandstone
 	body.extra_cull_margin = 48.0
 	add_child(_water)

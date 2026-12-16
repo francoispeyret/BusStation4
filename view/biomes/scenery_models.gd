@@ -25,6 +25,9 @@ static func make(key: String) -> ArrayMesh:
 		"mushroom_ring": return Flora.mushrooms()
 		"forest_log": return _log()
 		"road_reflector": return _road_reflector()
+		"oak": return _oak()
+		"cypresses": return _cypresses()
+		"paddock": return _paddock()
 		"hay_bales": return _hay()
 		"dry_wall": return _wall()
 		"windmill": return _mill()
@@ -299,3 +302,51 @@ static func _roof(m: Shape, ridge: Vector3, width: float, depth: float, rise: fl
 		m.tube(low_front, high_front, 0.065, 0.06, WOOD, 4)
 		m.tube(low_back, high_back, 0.065, 0.06, WOOD, 4)
 	m.tube(high_front, high_back, 0.09, 0.09, tile.darkened(0.22), 5)
+
+
+# Les trois silhouettes se détachent à des distances différentes dans les prés.
+static func _oak() -> ArrayMesh:
+	var m := Shape.new()
+	var fork := Vector3(0.57, 2.98, 0)
+	m.tube(Vector3.DOWN * 0.94, fork, 0.97, 0.61, BARK, 8)
+	for i in 7:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP, 2.4 * i)
+		var knee := fork + ray * (2.68 - 0.25 * i) + Vector3.UP * (0.32 + 0.54 * i)
+		var top := knee + ray * (1.21 - 0.19 * i) + Vector3.UP * (1.63 + 0.28 * i)
+		var leaves := Color("#376d51").lerp(Color("#b2be48"), 0.105 * i)
+		m.tube(fork, knee, 0.52, 0.35, BARK, 5)
+		m.tube(knee, top, 0.39, 0.21, BARK.lightened(0.11), 5)
+		m.oval(top, Vector3(2.6, 1.65, 2.63), leaves, 7, i)
+		m.oval(top + ray * 1.51 + Vector3.UP * 0.61, Vector3(1.69, 1.3, 1.73), leaves.lightened(0.17), 6, i)
+	return m.mesh()
+
+
+static func _cypresses() -> ArrayMesh:
+	var m := Shape.new()
+	for i in 4:
+		var base := Vector3(0.46 * sin(i * 2.62), 0, (i - 1.5) * 2.95)
+		var h := 10.36 + 2.5 * cos(i * 1.85)
+		m.tube(base - Vector3.UP * 3.2, base + Vector3.UP * 3.1, 0.48, 0.24, BARK, 5)
+		var root := Shape.ring(base + Vector3.UP * 1.24, Vector2.ONE * 0.74, 6)
+		var widest := Shape.ring(base + Vector3.UP * 3.4, Vector2.ONE * 1.34, 6, 0.34)
+		var high := Shape.ring(base + Vector3.UP * (h * 0.72), Vector2.ONE * 0.82, 6, 0.62)
+		m.bands(root, widest, Color("#243942"))
+		m.bands(widest, high, Color("#31584a"))
+		m.cap(high, base + Vector3(0.36, h, 0), Color("#658346"), true)
+	return m.mesh()
+
+
+static func _paddock() -> ArrayMesh:
+	var m := Shape.new()
+	for i in 5:
+		var z := (i - 2) * 2.56
+		m.box(Vector3(0, 0.31, z), Vector3(0.25, 2.14, 0.24), WOOD)
+		m.box(Vector3(0, 1.36, z), Vector3(0.26, 0.11, 0.25), Color("#edb66a"))
+		if i == 4:
+			continue
+		for h: float in [0.51, 1.04]:
+			m.box(Vector3(0.11, h, z + 1.28), Vector3(0.16, 0.20, 2.57), BARK.lightened(0.16))
+		var root := Vector3(-0.49, 0, z + 1.05)
+		m.oval(root, Vector3(0.69, 0.84 + 0.27 * cos(4.0 * i), 1.61), LEAVES, 5, i)
+		m.oval(root + Vector3(0.22, 0.08, 0.77), Vector3(0.61, 0.65, 0.94), LEAVES.lightened(0.18), 5, i)
+	return m.mesh()

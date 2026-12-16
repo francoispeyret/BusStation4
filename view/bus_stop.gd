@@ -6,7 +6,6 @@ const PaintedMesh = preload("res://view/painted_mesh.gd")
 const FURNITURE := preload("res://view/arcade_meshes.res")
 const Passengers := preload("res://arcade/passengers.gd")
 const Passenger := preload("res://view/passenger.gd")
-const PAINT := preload("res://view/biomes/course_paint.tres")
 const CURB_HEIGHT := 0.16
 const PLATFORM_HALF_LENGTH := 4.70
 const LAMP_HEIGHT := 2.52
@@ -25,6 +24,7 @@ var _lamp: OmniLight3D
 static var _cube := BoxMesh.new()
 static var _boxes: Dictionary[String, Mesh] = {}
 static var _stop_mesh: Mesh
+static var _paint := PaintedMesh.road_paint()
 static var _lit_paint: ShaderMaterial
 static var _bus_letters: ArrayMesh
 
@@ -35,7 +35,7 @@ func build(run, lap: int, section_start: int) -> void:
 	position = Vector3(Road.road_x(z) + _side * run.stop_lane * Road.LANE_WIDTH, 0, section_start - z)
 	rotation.y = -atan(Road.road_slope(z))
 	if not _bus_letters:
-		_lit_paint = PAINT.duplicate()
+		_lit_paint = _paint.duplicate()
 		_lit_paint.set_shader_parameter("luminous", true)
 		_lit_paint.set_shader_parameter("always_lit", true)
 		var label := TextMesh.new()
@@ -109,10 +109,10 @@ func _box(size_: Vector3, x: float, y: float, z: float, hex: String, lit := fals
 	if not _boxes.has(key):
 		var mesh := _colored_mesh(_cube.get_mesh_arrays(), hex)
 		_boxes[key] = mesh if lit else PaintedMesh.course(mesh, true)
-	var part := _part(_boxes[key], Vector3(_side * x, y, z), _lit_paint if lit else PAINT, parent)
+	var part := _part(_boxes[key], Vector3(_side * x, y, z), _lit_paint if lit else _paint, parent)
 	part.scale = size_
 
-func _part(mesh_: Mesh, point: Vector3, paint: Material = PAINT, parent: Node3D = self) -> MeshInstance3D:
+func _part(mesh_: Mesh, point: Vector3, paint: Material = _paint, parent: Node3D = self) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh = mesh_
 	part.position = point

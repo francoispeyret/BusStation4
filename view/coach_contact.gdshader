@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 
 #include "res://view/biomes/course_projection.gdshaderinc"
+#include "res://view/paint_light.gdshaderinc"
 
 uniform float strength = 1.0;
 varying flat vec3 footprint;
@@ -29,6 +30,10 @@ void fragment() {
 		shade = 0.32 * (1.0 - smoothstep(-0.57, 0.58, edge))
 			+ 0.10 * (1.0 - smoothstep(-0.85, 0.94, edge));
 	}
-	ALBEDO = vec3(0.012, 0.011, 0.029);
+	ALBEDO = pigment_rgb(vec3(0.012, 0.011, 0.029));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// En linéaire l’empreinte absorbe une fraction de la lumière incidente.
+	shade *= 2.0 - shade;
+#endif
 	ALPHA = strength * shade * (1.0 - course_fog(VERTEX).a);
 }

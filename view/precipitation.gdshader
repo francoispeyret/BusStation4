@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 
+#include "res://view/retroreflection.gdshaderinc"
 uniform float weather_clock = 0.0;
 uniform float opacity = 0.0;
 uniform bool snowflakes = false;
@@ -40,7 +41,9 @@ void fragment() {
 	} else {
 		float edge = 1.0 - smoothstep(0.20, 0.51, abs(UV.x - 0.5));
 		float trail = smoothstep(0.0, 0.65, UV.y) * (1.0 - smoothstep(0.84, 1.0, UV.y));
-		ALBEDO = rain_color.rgb;
-		ALPHA = opacity * drop_alpha * edge * trail;
+		vec3 position = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		float beam = reflected_headlights(position);
+		ALBEDO = mix(rain_color.rgb, vec3(1.0, 0.81, 0.54), beam);
+		ALPHA = opacity * drop_alpha * edge * trail * (0.78 + 1.35 * beam);
 	}
 }

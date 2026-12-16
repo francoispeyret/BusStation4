@@ -42,6 +42,10 @@ var _trailer_heading := 0.0
 var _last_trailer_z := 0.0
 var _trailer_sequence := -1
 var lamps: Array[SpotLight3D] = []
+var _cones: Array[MeshInstance3D] = []
+var _beam := ShaderMaterial.new()
+var _glass := ShaderMaterial.new()
+var _bounce := ShaderMaterial.new()
 var _rear_light: SpotLight3D
 var paints: Dictionary = {}
 var _decorative_paint: ShaderMaterial
@@ -76,6 +80,9 @@ var partner_view := false
 var companion: Run
 
 func _ready() -> void:
+	_beam.shader = preload("res://view/headlight_air.gdshader")
+	_bounce.shader = preload("res://view/coach_bounce.gdshader")
+	_glass.shader = preload("res://view/cabin_glass.gdshader")
 	add_child(coach)
 	_hypnosis_fx.name = "HypnosisFX"
 	# Le remontage du bus remplace les pièces visibles et conserve les effets.
@@ -171,6 +178,7 @@ func _mount(id: String) -> void:
 	_hinge = null
 	_trailer_sequence = -1
 	lamps.clear()
+	_cones.clear()
 	paints.clear()
 	_decorative_paint = null
 	for spec: Dictionary in MODELS.get_meta("fleet"):
@@ -211,6 +219,16 @@ func _mount(id: String) -> void:
 		lamp.rotation_degrees.y = 1.0 if side < 0 else -5.0
 		coach.add_child(lamp)
 		lamps.append(lamp)
+		lamp.light_color = Color("#ffc47b")
+		var air := MeshInstance3D.new()
+		var volume := BoxMesh.new()
+		volume.size = Vector3(2.4, 2.4, 6.2)
+		air.mesh = volume
+		air.material_override = _beam
+		air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		air.extra_cull_margin = 3.0
+		lamp.add_child(air)
+		_cones.append(air)
 	_rear_light = SpotLight3D.new()
 	_rear_light.light_color = Color("#ff3924")
 	_rear_light.light_specular = 0.1
@@ -250,11 +268,15 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 			var lens: int = source.get_meta("lens")
 			if lens > 0:
 				paint.emission_enabled = true
-				paint.emission = Color("#fff0b7") if lens == 1 else Color("#ed4935")
+				paint.emission = Color("#ffd78a") if lens == 1 else Color("#ed4935")
 				paint.emission_energy_multiplier = 0.0
 			elif source.has_meta("glass_layer"):
+				if source.get_meta("glass_layer") == 0:
+					paint.next_pass = _glass
 				paint.emission_enabled = true
 				paint.emission_energy_multiplier = 0.0
+			elif key == coach_id and source.detail_enabled:
+				paint.next_pass = _bounce
 			paints[source] = paint
 		part.set_surface_override_material(i, paints[source])
 	parent.add_child(part)
@@ -319,7 +341,7 @@ func render_run(run, showroom := false, shared_light: Daylight = null, shared_ca
 		shadow.visible = casts_shadow
 	var color_reveal := smoothstep(UNLOCK_COLOR_START, 0.97, _unlock_progress) if unlocking else 1.0
 	var braking: bool = not showroom and run.braking
-	var tail_energy := 2.0 if braking else 0.65 * night
+	var tail_energy := 2.0 if braking else 1.23 * night
 	for source: StandardMaterial3D in paints:
 		var paint: StandardMaterial3D = paints[source]
 		if paint.transparency != transparency:
@@ -337,6 +359,14 @@ func render_run(run, showroom := false, shared_light: Daylight = null, shared_ca
 		var hue := fposmod(run.time * 0.12, 1.0) if model.get("animatedNeon", false) and not reduced_motion else 0.0
 		_decorative_paint.set_shader_parameter("hue_shift", hue)
 		_decorative_paint.set_shader_parameter("opacity", opacity * color_reveal)
+	var sheen := 0.0 if masked or bonus == "ghost" else opacity * color_reveal
+	_glass.set_shader_parameter(&"opacity", sheen)
+	_bounce.set_shader_parameter(&"opacity", sheen)
+	if daylight:
+		_glass.set_shader_parameter(&"reflection", daylight.glass_colors[1])
+	_beam.set_shader_parameter(&"intensity", 0.0 if masked else night * opacity * color_reveal)
+	for cone in _cones:
+		cone.visible = not masked and night > 0.001
 	for lamp in lamps:
 		lamp.light_energy = 0.0 if masked else 5.6 * night * opacity * color_reveal
 	_rear_light.light_energy = (1.9 if braking else 0.48) * night * opacity * color_reveal
@@ -379,6 +409,15 @@ func render_run(run, showroom := false, shared_light: Daylight = null, shared_ca
 	if not partner_view:
 		rain.sample(camera, run.time, daylight.storm, reduced_motion)
 		snowfall.sample(camera, run.time, daylight.snowstorm, reduced_motion)
+
+func publish_reflections(road_paint: ShaderMaterial) -> void:
+	var rear := _rear_light
+	var point := rear.global_position
+	var right := rear.global_basis.x * float(model.taillamp[0])
+	road_paint.set_shader_parameter(&"tail_position", Vector4(point.x, point.y, point.z,
+		minf(1.0, rear.light_energy * 2.0) if rear.is_visible_in_tree() else 0.0))
+	road_paint.set_shader_parameter(&"tail_right", right)
+	road_paint.set_shader_parameter(&"headlamp_offset", model.headlamp[0])
 
 func driver_label_position() -> Vector3:
 	var height := float(model.height) + 0.76

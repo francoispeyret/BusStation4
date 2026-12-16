@@ -28,6 +28,7 @@ func _init() -> void:
 		# La normale de chaque facette est recalculée après les mouvements des oreilles.
 		_fur.shader = preload("res://view/giants/cat.gdshader")
 		_fur.set_shader_parameter(&"albedo_texture", coat.albedo_texture)
+		_fur.set_shader_parameter(&"edge_color", Color("#ffcd78", 0.52))
 	body.material_override = _fur
 	body.extra_cull_margin = 48.0
 

@@ -80,9 +80,9 @@ func prepare_assets(tree: SceneTree = null) -> void:
 func prepare_start_materials() -> SubViewport:
 	if not _paint_variants.is_empty():
 		return null
-	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
+	if DisplayServer.get_name() == "headless":
 		return null
-	# Compatibility compile au premier dessin, y compris les variantes transparentes.
+	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	# La vue privée est indépendante de la course et de sa caméra.
 	var preview := SubViewport.new()
 	preview.size = Vector2i(128, 80)
@@ -108,12 +108,17 @@ func prepare_start_materials() -> SubViewport:
 	ground.material_override = _road_paint
 	models.add_child(ground)
 
-	_props.add_start_previews(models)
-	_effects.add_start_effect_previews(models)
-	_traffic.add_start_vehicle_previews(models)
-	_attack_spells.add_previews(models)
+	if compatibility:
+		_props.add_start_previews(models)
+		_effects.add_start_effect_previews(models)
+		_traffic.add_start_vehicle_previews(models)
+		_attack_spells.add_previews(models)
+	# Sous Metal, passer à la transparence du fantôme ou du chasse-neige
+	# compile encore une variante au premier dessin. Préparer les deux au garage.
 	_stage.add_start_previews(models, camera, _paint_variants)
 	_snowplow.add_start_previews(models, _paint_variants)
+	if not compatibility:
+		return preview
 	Section.Population.add_start_previews(models)
 	GiantScenery.add_previews(models)
 	var saucer := AlienView.Saucer.new()
@@ -341,6 +346,10 @@ func render_run(run, showroom := false) -> void:
 		showroom or run.alien_transport_active(), _stage.night, _stage.trailer_body)
 	if _partner != null:
 		_render_partner(run)
+	_stage.publish_reflections(_road_paint)
+	_road_paint.set_shader_parameter(&"reflection_count", _roadside_lights.reflection_count)
+	if _roadside_lights.reflection_count > 0:
+		_road_paint.set_shader_parameter(&"reflected_lamps", _roadside_lights.reflections)
 	_publish_headlights(_stage, &"headlight_origin", &"headlight_axis")
 	_publish_headlights(_partner_stage, &"partner_headlight_origin", &"partner_headlight_axis")
 
