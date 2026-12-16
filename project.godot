@@ -14,7 +14,7 @@ config/name="Bus Station 4"
 config/description="Arcade de conduite"
 config/version="0.81.4"
 run/main_scene="res://startup.tscn"
-config/features=PackedStringArray("4.7", "Forward Plus")
+config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/bg_color=Color(0.0470588, 0.141176, 0.176471, 1)
 boot_splash/image="res://assets/boot-splash.png"
 config/icon="res://assets/bus-mark.svg"
@@ -23,6 +23,7 @@ config/icon="res://assets/bus-mark.svg"
 
 window/size/viewport_width=1100
 window/size/viewport_height=640
+window/size/enable_toggle_fullscreen_shortcut=false
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 

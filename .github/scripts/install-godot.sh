@@ -9,21 +9,21 @@ case "$RUNNER_OS" in
   Linux)
     files+=(templates/linux_release.x86_64)
     editor=linux.x86_64
-    digest=cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4
+    digest=df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893
     binary="$PWD/godot-bin/${prefix}_linux.x86_64"
     templates="$HOME/.local/share/godot/export_templates"
     ;;
   Windows)
     files+=(templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe)
     editor=win64.exe
-    digest=731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953
+    digest=a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001
     binary="$PWD/godot-bin/${prefix}_win64_console.exe"
     templates="$(cygpath -u "$APPDATA")/Godot/export_templates"
     ;;
   macOS)
     files+=(templates/macos.zip)
-    editor=macos.universal
-    digest=c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e
+    editor=macos.x86_64
+    digest=257f25b6b488a922db01ada7bb417284d77b8655cde27bb7f52a2835db39fdde
     binary="$PWD/godot-bin/Godot.app/Contents/MacOS/Godot"
     templates="$HOME/Library/Application Support/Godot/export_templates"
     ;;
@@ -36,7 +36,7 @@ checksum=(sha256sum)
 if [[ "$RUNNER_OS" == macOS ]]; then checksum=(shasum -a 256); fi
 "${checksum[@]}" -c <<SUMS
 $digest  editor.zip
-f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011  templates.tpz
+b8469c093e25fab3b78c8e3e12474cd962550116ba363eac7bb83adc9c730c78  templates.tpz
 SUMS
 
 if [[ "$RUNNER_OS" == Windows ]]; then

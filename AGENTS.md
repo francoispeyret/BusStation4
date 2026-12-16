@@ -10,7 +10,7 @@ Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res
 
 ## Lancer le projet
 
-Utiliser **Godot Standard 4.7** avec **Forward+** sur ordinateur. Pour vérifier le repli en GL Compatibility, ajouter `--rendering-method gl_compatibility`. Les sources ont été vérifiées avec 4.7.2. La version 4.6.1 correspond aux exécutables historiques de `build/`.
+Utiliser **Godot Standard 4.8** avec **Forward+** sur ordinateur. Pour vérifier le repli en GL Compatibility, ajouter `--rendering-method gl_compatibility`. La version 4.6.1 correspond aux exécutables historiques de `build/`.
 
 ```sh
 export GODOT_BIN="${GODOT_BIN:-godot}"
@@ -123,7 +123,7 @@ Pour ajouter un média attribué, placer sa notice dans `credits/` et l’ajoute
 
 Dans **Actions → Builds et releases → Run workflow**, cocher `verify_only` pour tester une branche sans certificat. Seule l’archive Linux accompagnée d’une attestation de provenance est téléchargeable dans ce mode.
 
-Le job `prepare` vérifie la version et les plateformes pour les tags. Les builds Linux, Windows et macOS démarrent ensuite en parallèle. Chacun installe Godot Standard 4.7.2 et extrait les modèles nécessaires à sa plateforme. Les tests autonomes tournent sur Ubuntu pendant les autres builds. L’assemblage d’une release attend la réussite des trois plateformes.
+Le job `prepare` vérifie la version et les plateformes pour les tags. Les builds Linux, Windows et macOS démarrent ensuite en parallèle. Chacun installe Godot Standard 4.8 et extrait les modèles nécessaires à sa plateforme. Les tests autonomes tournent sur Ubuntu pendant les autres builds. L’assemblage d’une release attend la réussite des trois plateformes.
 
 Lors d’une mise à jour de Godot, remplacer ensemble la version de `.github/workflows/release.yml` et les quatre empreintes SHA-256 de `.github/scripts/install-godot.sh`. Vérifier aussi les noms des fichiers à extraire dans l’archive des modèles. [Archives officielles de Godot](https://github.com/godotengine/godot-builds/releases)
 
