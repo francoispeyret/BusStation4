@@ -14,7 +14,6 @@ uniform bool always_lit = false;
 uniform bool window_glass = false;
 global uniform float fixture_light;
 global uniform float field_light;
-global uniform vec3 scenery_haze;
 global uniform float course_paint_scroll;
 global uniform float scenery_wind_time;
 varying vec3 world_position;
@@ -281,15 +280,11 @@ void fragment() {
 #ifdef ROAD_SURFACE
 	scenery = scenery && (UV.y < 8.5 || UV.y > 10.5);
 #endif
-	FOG = depth_fog(VERTEX, scenery ? scenery_haze : vec3(landscape_haze_distances, landscape_haze.a));
+	FOG = scenery ? scenery_fog(VERTEX, pigment_position.y) : course_fog(VERTEX);
 #ifdef ROAD_SURFACE
 	if (!scenery) {
 		FOG.a += (1.0 - FOG.a) * smoothstep(35.0, 195.0, length(VERTEX))
 			* (0.25 + 0.24 * forest + 0.18 * whale);
 	}
 #endif
-	if (scenery) {
-		float mist = smoothstep(10.0, 125.0, length(VERTEX)) * (1.0 - smoothstep(0.0, 8.0, pigment_position.y));
-		FOG.a += (1.0 - FOG.a) * mist * (0.32 * night_air + 0.13 * whale + 0.15 * forest);
-	}
 }

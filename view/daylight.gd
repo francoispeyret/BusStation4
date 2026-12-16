@@ -75,7 +75,7 @@ var storm := 0.0
 var snowstorm := 0.0
 var aurora := 0.0
 
-var scenery_haze := Vector3.ZERO
+var scenery_haze := Vector4.ZERO
 # Verre teinté, reflet principal, éclat du haut des baies.
 var glass_colors: Array[Color] = [Color.BLACK, Color.BLACK, Color.BLACK]
 var _linear_light := RenderingServer.get_current_rendering_method() != "gl_compatibility"
@@ -355,7 +355,10 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	# Séparer les plans du décor surtout au village et en forêt. Le blizzard garde sa visibilité propre.
 	var depth := lerpf(previous[Atmosphere.DEPTH], following[Atmosphere.DEPTH], transition)
 	var normal_haze := Vector3(haze.x, haze.y, environment.fog_density)
-	scenery_haze = normal_haze.lerp(Vector3(30.0, 94.0, 0.61), depth * (1.0 - snowstorm))
+	var profile := normal_haze.lerp(Vector3(30.0, 94.0, 0.61), depth * (1.0 - snowstorm))
+	# Les maillages animés et leurs appuis traversent la même nappe de brume.
+	var mist := 0.32 * predawn + 0.13 * crossing + 0.15 * forest * clear_day
+	scenery_haze = Vector4(profile.x, profile.y, profile.z, mist)
 	RenderingServer.global_shader_parameter_set(&"scenery_haze", scenery_haze)
 	direct = direct.lerp(local_sun, 0.83 * sunbreak)
 	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)

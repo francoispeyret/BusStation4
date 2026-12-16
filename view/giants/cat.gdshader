@@ -19,7 +19,10 @@ uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropi
 uniform float office_height = 0.0;
 varying float office_glow;
 
+varying float elevation;
+
 void vertex() {
+	elevation = VERTEX.y;
 	vec3 local = VERTEX - MODEL_MATRIX[3].xyz;
 	local_position = transpose(mat3(MODEL_MATRIX)) * local;
 	float depth = dot(local, MODEL_MATRIX[2].xyz);
@@ -77,5 +80,5 @@ void fragment() {
 		EMISSION += edge_color.rgb * edge_color.a * (0.11 * coat + rim * (0.62 + 0.38 * sky));
 	}
 
-	FOG = course_fog(VERTEX);
+	FOG = scenery_fog(VERTEX, elevation);
 }

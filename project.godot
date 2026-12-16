@@ -245,8 +245,8 @@ fixture_light={
 "value": 0.0
 }
 scenery_haze={
-"type": "vec3",
-"value": Vector3(80, 120, 0)
+"type": "vec4",
+"value": Vector4(80, 120, 0, 0)
 }
 landscape_haze={
 "type": "vec4",
