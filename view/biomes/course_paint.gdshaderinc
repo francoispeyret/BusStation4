@@ -8,9 +8,6 @@
 
 #include "res://view/sea_caustics.gdshaderinc"
 
-#ifndef ROAD_SURFACE
-uniform bool road_item = false;
-#endif
 uniform bool luminous = false;
 // Les signaux de circulation et panneaux de service restent lisibles en plein jour.
 uniform bool always_lit = false;
@@ -278,17 +275,5 @@ void fragment() {
 		ALBEDO *= mix(vec3(1.0), vec3(0.19, 0.50, 0.66), whale);
 	}
 
-#ifdef ROAD_SURFACE
-	// Le dernier filet du bitume et les marquages suivent la route jusqu’au bas-côté.
-	if (UV.y >= 8.5 && UV.y <= 10.5) {
-		FOG = course_fog(VERTEX);
-	} else {
-		FOG = scenery_fog(VERTEX, pigment_position.y);
-		if (asphalt_cover > 0.0) {
-			FOG.a = mix(FOG.a, course_fog(VERTEX).a, asphalt_cover);
-		}
-	}
-#else
-	FOG = road_item ? course_fog(VERTEX) : scenery_fog(VERTEX, pigment_position.y);
-#endif
+	FOG = course_fog(VERTEX);
 }

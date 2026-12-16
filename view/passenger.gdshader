@@ -7,13 +7,10 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 global uniform float fixture_light;
 global uniform vec4 sky_light_mix;
 uniform float daylight_fill = 0.48;
-// Les voyageurs des arrêts et les obstacles restent dans le plan de la route.
+// Garder la lumière des voyageurs et des obstacles indépendante de celle du décor.
 uniform bool scenery = false;
 
-varying float elevation;
-
 void vertex() {
-	elevation = VERTEX.y;
 	VERTEX.y -= course_drop(VERTEX, MAIN_CAM_INV_VIEW_MATRIX);
 	// Les couleurs de sommets des personnages glTF sont en espace linéaire.
 	if (OUTPUT_IS_SRGB) {
@@ -28,8 +25,6 @@ void fragment() {
 	EMISSION = COLOR.rgb * mix(daylight_fill, 0.15, fixture_light);
 	if (scenery) {
 		shade_inhabitant(sky_light_mix.x, ALBEDO, EMISSION);
-		FOG = scenery_fog(VERTEX, elevation);
-	} else {
-		FOG = course_fog(VERTEX);
 	}
+	FOG = course_fog(VERTEX);
 }

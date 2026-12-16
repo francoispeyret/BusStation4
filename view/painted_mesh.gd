@@ -2,17 +2,8 @@ extends RefCounted
 
 const Oil := preload("res://view/biomes/oil_pigment.gd")
 const ATLAS := preload("res://view/biomes/oil_strokes.png")
+const COURSE_PAINT := preload("res://view/biomes/course_paint.tres")
 const COURSE_SHADER := preload("res://view/biomes/course_paint.gdshader")
-
-# Le quai, les congères et les obstacles peints épousent la courbure du sol.
-# Leur visibilité suit les véhicules, même si le décor emploie le même pigment.
-static var _road_paint: ShaderMaterial
-
-static func road_paint() -> ShaderMaterial:
-	if not _road_paint:
-		_road_paint = preload("res://view/biomes/course_paint.tres").duplicate()
-		_road_paint.set_shader_parameter(&"road_item", true)
-	return _road_paint
 
 static func course(source: Mesh, force := false) -> Mesh:
 	var key := &"oil_course_forced" if force else &"oil_course"

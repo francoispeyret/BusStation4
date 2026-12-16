@@ -43,7 +43,6 @@ static func model(kind: String, color_index := 0) -> Mesh:
 		if not _rigid_paints.has(source):
 			var paint := source.duplicate() as ShaderMaterial
 			paint.set_shader_parameter("curvature", 0.0)
-			paint.set_shader_parameter(&"road_item", true)
 			_rigid_paints[source] = paint
 		result.surface_set_material(index, _rigid_paints[source])
 	_models[key] = result

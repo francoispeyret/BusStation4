@@ -45,8 +45,13 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		_check(environment.fog_light_color not in fog_colors, "Teinte du voile propre au biome " + biome)
 		_check(environment.fog_density > 0.0 and environment.fog_density <= 0.140001, "Voile lointain léger en " + biome)
 		if biome in ["village", "forest"]:
-			_check(daylight.scenery_haze.x < environment.fog_depth_begin
-				and daylight.scenery_haze.z > environment.fog_density, "Les arrière-plans se détachent en " + biome)
+			_check(environment.fog_depth_begin == 34.0 and environment.fog_depth_end == 132.0
+				and is_equal_approx(environment.fog_depth_curve, 0.5), "Brume progressive en " + biome)
+		elif biome == "city":
+			_check(environment.fog_depth_begin > 34.0 and environment.fog_depth_begin < 80.0,
+				"En ville la brume commence entre le village et les paysages ouverts.")
+		else:
+			_check(environment.fog_depth_begin == 80.0, "Premier plan dégagé en " + biome)
 		fog_colors.append(environment.fog_light_color)
 	_check(daylight.cloud_shadows.visible, "Les ombres des nuages se projettent par beau temps")
 	_check(daylight.sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -655,8 +660,8 @@ func _test_snowstorm(stage: Stage) -> void:
 	_check(environment.fog_depth_begin < 40.0 and environment.fog_density > 0.5
 		and daylight.sky_paint.get_shader_parameter("flash") == 0.0 and not daylight.cloud_shadows.visible,
 		"Le voile de neige se rapproche sous un ciel sans éclairs ni trouées.")
-	_check(is_equal_approx(daylight.scenery_haze.x, environment.fog_depth_begin)
-		and is_equal_approx(daylight.scenery_haze.z, environment.fog_density), "Le blizzard remplace le voile du décor")
+	_check(environment.fog_depth_begin == 26.0 and is_equal_approx(environment.fog_density, 0.68)
+		and is_equal_approx(environment.fog_depth_curve, 0.34), "Le blizzard remplace la brume du parcours")
 	var field := stage.snowfall.multimesh
 	var full_density := field.visible_instance_count
 	var clock: float = stage.snowfall._paint.get_shader_parameter("weather_clock")

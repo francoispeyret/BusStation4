@@ -24,7 +24,7 @@ var _lamp: OmniLight3D
 static var _cube := BoxMesh.new()
 static var _boxes: Dictionary[String, Mesh] = {}
 static var _stop_mesh: Mesh
-static var _paint := PaintedMesh.road_paint()
+static var _paint := PaintedMesh.COURSE_PAINT
 static var _lit_paint: ShaderMaterial
 static var _bus_letters: ArrayMesh
 

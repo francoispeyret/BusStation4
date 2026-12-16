@@ -11,10 +11,9 @@ void vertex() {
 	float t = scenery_wind_time * (0.65 + 0.4 * fract(id * 0.61));
 	vec3 center = MODEL_MATRIX[3].xyz;
 	center += vec3(cos(t + id), 0.72 * sin(t * 1.4 + id), sin(t + id));
-	float elevation = center.y;
 	center.y -= course_drop(center, MAIN_CAM_INV_VIEW_MATRIX);
 	vec3 point = (VIEW_MATRIX * vec4(center, 1.0)).xyz;
-	glow = smoothstep(0.0, 0.85, sin(t * 2.0 + id * 1.4)) * (1.0 - scenery_fog(point, elevation).a);
+	glow = smoothstep(0.0, 0.85, sin(t * 2.0 + id * 1.4)) * (1.0 - course_fog(point).a);
 	VERTEX = point + vec3(VERTEX.xy * (0.85 + 0.6 * fract(id * 0.53)), 0.0);
 }
 

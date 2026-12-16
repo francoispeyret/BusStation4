@@ -9,10 +9,7 @@ global uniform vec4 sky_light_mix;
 global uniform float scenery_wind_time;
 varying float phase;
 
-varying float elevation;
-
 void vertex() {
-	elevation = VERTEX.y;
 	VERTEX.y -= course_drop(VERTEX, MAIN_CAM_INV_VIEW_MATRIX);
 	phase = scenery_wind_time * 1.7 + float(INSTANCE_ID) * 1.24;
 	vec2 p = (UV - 0.5) * 6.8;
@@ -30,5 +27,5 @@ void fragment() {
 	ALBEDO = mix(vec3(0.87, 0.98, 1.0), vec3(0.35, 0.50, 0.62), fixture_light);
 	ALBEDO *= predawn_fill(sky_light_mix.x);
 	ALPHA = fade * (0.9 * rim + 0.72 * crest * smoothstep(-0.64, 0.5, swell));
-	FOG = scenery_fog(VERTEX, elevation);
+	FOG = course_fog(VERTEX);
 }

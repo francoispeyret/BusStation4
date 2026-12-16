@@ -246,17 +246,9 @@ fixture_light={
 "type": "float",
 "value": 0.0
 }
-forest_fog_blend={
-"type": "float",
-"value": 0.0
-}
-road_haze={
+course_haze={
 "type": "vec4",
 "value": Vector4(80, 218, 0.34, 0)
-}
-scenery_haze={
-"type": "vec4",
-"value": Vector4(80, 120, 0, 0)
 }
 landscape_haze={
 "type": "vec4",

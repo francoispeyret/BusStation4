@@ -9,7 +9,6 @@ const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
 const AMBIENT_ENERGY_SCALE := 0.75
 const DAYLIGHT_AMBIENT_SCALE := 0.55
 const SUNBREAK_SHADOW_BOOST := 0.08
-const SCENERY_OPACITY := 0.50
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
 const SUN_BASE_HEIGHT := 18.0
 const SUN_ARC_HEIGHT := 25.0
@@ -76,7 +75,6 @@ var storm := 0.0
 var snowstorm := 0.0
 var aurora := 0.0
 
-var scenery_haze := Vector4.ZERO
 # Verre teinté, reflet principal, éclat du haut des baies.
 var glass_colors: Array[Color] = [Color.BLACK, Color.BLACK, Color.BLACK]
 var _linear_light := RenderingServer.get_current_rendering_method() != "gl_compatibility"
@@ -117,7 +115,6 @@ func _ready() -> void:
 	environment.fog_enabled = true
 	# Le ciel applique le voile de distance en fonction de l’élévation du regard.
 	environment.fog_sky_affect = 0.0
-	# Les matériaux standard approchent l’exponentielle du paysage avec la courbe native.
 	_clear_haze = ProjectSettings.get_setting("shader_globals/landscape_haze_distances").value
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
 	sun.directional_shadow_max_distance = 115
@@ -352,27 +349,20 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, density))
 	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
 
-	# Même courbe de profondeur sur la route et les matériaux standard du trafic.
-	# Dans le sous-bois, le brouillard commence plus près et couvre aussi la route.
-	# La part de forêt dépend du trajet, même la nuit et sous la pluie.
-	var forest_fog := forest * (1.0 - snowstorm)
-	RenderingServer.global_shader_parameter_set(&"forest_fog_blend", forest_fog)
-	environment.fog_depth_begin = lerpf(haze.x, 34.0, forest_fog)
-	environment.fog_depth_end = lerpf(haze.x + lerpf(1.15, 3.35, snowstorm) * haze.y, 132.0, forest_fog)
-	environment.fog_depth_curve = lerpf(0.34, 0.5, forest_fog)
+	# Paysages ouverts, rues et sous-bois partagent la courbe du trafic.
+	# La brume de l’aube et celle de la baleine avancent aussi sur la chaussée.
+	var proximity := smoothstep(0.5, 1.0, depth)
+	proximity = maxf(proximity, maxf(predawn, 0.60 * crossing)) * (1.0 - snowstorm)
+	# À l’avant-jour, le voile monte jusqu’aux cimes dès 20 m en terrain découvert.
+	# La forêt conserve sa visibilité habituelle, même avant le lever du soleil.
+	var clear_distance := lerpf(34.0, 20.0, predawn * (1.0 - forest))
+	environment.fog_depth_begin = lerpf(haze.x, clear_distance, proximity)
+	environment.fog_depth_end = lerpf(haze.x + lerpf(1.15, 3.35, snowstorm) * haze.y, 132.0, proximity)
+	environment.fog_depth_curve = lerpf(0.34, 0.5, proximity)
 	environment.fog_density = lerpf(lerpf(atmosphere.a, 0.14, depth), 0.68, snowstorm)
-	RenderingServer.global_shader_parameter_set(&"road_haze", Vector4(environment.fog_depth_begin,
+	RenderingServer.global_shader_parameter_set(&"course_haze", Vector4(environment.fog_depth_begin,
 		environment.fog_depth_end, environment.fog_depth_curve, environment.fog_density))
 
-	# À mi-opacité, garder un premier plan de brume dans les paysages les plus profonds.
-	# La tempête de neige remplace progressivement le voile du décor.
-	var profile := Vector3(haze.x, haze.y, density).lerp(Vector3(30.0, 68.0, 0.61), depth * (1.0 - snowstorm))
-	# Avant l’aube, le voile atteint aussi les cimes et les géants au-dessus de la nappe basse.
-	profile.x = lerpf(profile.x, 20.0, predawn)
-	var mist := 0.32 * predawn + 0.13 * crossing + 0.15 * forest * clear_day
-	var opacity := lerpf(SCENERY_OPACITY, 1.0, snowstorm)
-	scenery_haze = Vector4(profile.x, profile.y, profile.z * opacity, mist * opacity)
-	RenderingServer.global_shader_parameter_set(&"scenery_haze", scenery_haze)
 	direct = direct.lerp(local_sun, 0.83 * sunbreak)
 	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)
 	direct = direct.lerp(twilight_color, maxf(0.82 * twilight, 0.74 * golden))

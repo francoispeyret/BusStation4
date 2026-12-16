@@ -1,5 +1,5 @@
 extends SceneTree
-## Même masse d’air devant les toits et les géants, visibilité de jeu sur la chaussée.
+## Même brume sur la route et les décors, éclairage adapté aux personnages avant l’aube.
 
 const Run := preload("res://arcade/run.gd")
 const Daylight := preload("res://view/daylight.gd")
@@ -43,7 +43,7 @@ func _test() -> void:
 	view.add_child(panels)
 	RenderingServer.render_loop_enabled = false
 
-	# Comparer tous les pigments sous le même ciel des Collines, au-dessus de la nappe basse.
+	# Comparer tous les pigments sous le même ciel des Collines, au premier plan.
 	panels.position = Vector3(0.0, 18.0, -12.0)
 	camera.position.y = panels.position.y
 	run.set_lighting_hour(12.0)
@@ -71,17 +71,17 @@ func _test() -> void:
 	light.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	light.sun.hide()
 	light.sunset_rays.hide()
-	await _check_fog(view, panels, camera, light, [12.0, 45.0])
+	await _check_fog(view, panels, camera, light, [12.0, 45.0, 120.0])
 	run.start_level_test(14, 27)
 	run.road_z = Run.Road.z_at_distance(14400.0)
 	light.sample(run)
-	await _check_fog(view, panels, camera, light, [70.0, 150.0])
+	await _check_fog(view, panels, camera, light, [30.0, 70.0, 120.0, 150.0])
 	# Dans le sous-bois, le Cerf, les sapins et la chaussée partagent le même voile.
 	run.start_giant_debug("stag", 41)
 	run.road_z = Run.Giants.center_z(run.road_lap())
 	run.set_lighting_hour(3.0)
 	light.sample(run)
-	await _check_fog(view, panels, camera, light, [70.0], true)
+	await _check_fog(view, panels, camera, light, [30.0, 70.0, 120.0])
 	RenderingServer.render_loop_enabled = true
 	view.queue_free()
 	await process_frame
@@ -90,11 +90,13 @@ func _test() -> void:
 
 
 func _check_fog(view: SubViewport, panels: Node3D, camera: Camera3D, light: Daylight,
-		distances: Array, forest := false) -> void:
+		distances: Array) -> void:
+	var start := light.environment.fog_depth_begin
+	var end := light.environment.fog_depth_end
 	light.environment.fog_depth_end = 750.0
 	light.environment.fog_depth_begin = 500.0
 	for distance: float in distances:
-		# Suivre la courbure du tracé sans rejoindre la nappe basse.
+		# Suivre la courbure à hauteur de toit.
 		panels.position.z = -distance
 		camera.position.y = panels.position.y - Terrain.GROUND_CURVATURE * pow(maxf(0.0, distance - 24.0), 2.0)
 		RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(0, 0, 0, 0.07))
@@ -105,16 +107,19 @@ func _check_fog(view: SubViewport, panels: Node3D, camera: Camera3D, light: Dayl
 		for key in dark:
 			var response: float = (bright[key].srgb_to_linear() - dark[key].srgb_to_linear()).get_luminance()
 			delta[key] = snappedf(response, 0.001)
-		if distance < 30.0:
+		var depth := smoothstep(start, end, distance)
+		var expected := light.environment.fog_density * pow(depth, light.environment.fog_depth_curve)
+		if distance < start:
 			_check(delta.toit < 0.01, "Le premier plan doit rester net.")
+		elif distance == 45.0:
+			_check(delta.toit > 0.02, "La brume de l’avant-jour doit atteindre les géants à 45 m.")
+		elif distance == 70.0:
+			_check(delta.toit > 0.05 and delta.toit < 0.10, "La route et les toits se voilent ensemble à mi-distance.")
 		else:
-			var minimum := 0.02 if forest or distance < 70.0 else 0.10
-			_check(delta.toit > minimum, "Brume du décor insuffisante à %.0f m." % distance)
+			_check(delta.toit > 0.10, "Brume du décor insuffisante à %.0f m." % distance)
 		for key in delta:
-			if key in ROAD and not forest:
-				_check((delta[key] < 0.01) == (distance < 80.0), "Visibilité incorrecte sur %s à %.0f m." % [key, distance])
-			else:
-				_check(absf(delta[key] - delta.toit) < 0.012, "Brume incohérente sur %s à %.0f m." % [key, distance])
+			_check(absf(delta[key] - delta.toit) < 0.012 and absf(delta[key] - expected) < 0.012,
+				"Brume incohérente sur %s à %.0f m." % [key, distance])
 		print("Brume à %.0f m, décor %.3f, bélier %.3f, cerf %.3f, brebis %.3f, obstacle %.3f." % [
 			distance, delta.toit, delta.ram, delta.stag, delta.ewe, delta.obstacle])
 

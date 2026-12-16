@@ -10,10 +10,7 @@ global uniform vec4 sky_light_mix;
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic;
 uniform bool golden_wind = false;
 
-varying float elevation;
-
 void vertex() {
-	elevation = VERTEX.y;
 	VERTEX.y -= course_drop(VERTEX, MAIN_CAM_INV_VIEW_MATRIX);
 }
 
@@ -34,5 +31,5 @@ void fragment() {
 		EMISSION = wool * (fill * (1.18 + 0.42 * sky) + rim * fixture_light * vec3(0.20, 0.23, 0.36));
 		shade_inhabitant(sky_light_mix.x, ALBEDO, EMISSION);
 	}
-	FOG = scenery_fog(VERTEX, elevation);
+	FOG = course_fog(VERTEX);
 }

@@ -85,7 +85,7 @@ func _build_strip(course, chunk_z: float, left: Array[Vector4], right: Array[Vec
 		return null
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	surface.set_material(PaintedMesh.road_paint())
+	surface.set_material(PaintedMesh.COURSE_PAINT)
 	_add_spans(surface, course, chunk_z, left, -1)
 	_add_spans(surface, course, chunk_z, right, 1)
 	surface.generate_normals()

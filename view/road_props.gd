@@ -86,7 +86,7 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 	elif kind == RoadHazards.COW_PAT:
 		node.add_child(CowPatFlies.new())
 	if kind in RoadHazards.DEFINITIONS:
-		node.material_override = PaintedMesh.road_paint()
+		node.material_override = PaintedMesh.COURSE_PAINT
 	elif kind in ["cone", "barrier"]:
 		node.material_override = _stripes
 	elif kind == "boost":
