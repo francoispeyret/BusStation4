@@ -6,6 +6,7 @@ const RoadProps := preload("res://view/road_props.gd")
 const TrafficView := preload("res://view/traffic_view.gd")
 const TrafficModels := preload("res://view/traffic_models.gd")
 const Section := preload("res://view/biomes/road_section.gd")
+const Conifers := preload("res://view/biomes/painted_conifers.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const SIZE := Vector2i(640, 96)
 var _failed := false
@@ -50,7 +51,7 @@ func _test() -> void:
 	var props := RoadProps.new()
 	var traffic := TrafficView.new()
 	var car := traffic._make_car(0, 0)
-	var materials := {
+	var materials: Dictionary[String, Material] = {
 		"voiture": car.get_active_material(TrafficView.Car.BODY),
 		"bitume": asphalt, "ligne": asphalt,
 		"fourgon": TrafficModels.model("work_van").surface_get_material(0),
@@ -63,6 +64,8 @@ func _test() -> void:
 	traffic.free()
 	var panels := Node3D.new()
 	view.add_child(panels)
+	materials["sol"] = asphalt
+	materials["sapin"] = Conifers.make("forest", 0).surface_get_material(0)
 	# Même pigment neutre pour isoler la contribution de la brume, sans écrêtage.
 	for key: String in materials:
 		var panel := MeshInstance3D.new()
@@ -87,32 +90,50 @@ func _test() -> void:
 		panel.position.x = panels.get_child_count() - 0.5 * (materials.size() - 1)
 		panels.add_child(panel)
 	RenderingServer.render_loop_enabled = false
-	for distance: float in [40.0, 70.0, 120.0, 190.0]:
+	await _probe(view, camera, env, panels, false)
+	run.set_route(["forest", "forest"])
+	run.road_z = Run.Road.z_at_distance(450.0)
+	for clock: float in [45.0, 239.0, 947.1]:
+		run.lighting_time_override = clock
+		light.sample(run)
+		light.sun.hide()
+		light.sunset_rays.hide()
+		await _probe(view, camera, env, panels, true)
+	RenderingServer.render_loop_enabled = true
+	view.queue_free()
+	await process_frame
+	await process_frame
+	quit(1 if _failed else 0)
+
+
+func _probe(view: SubViewport, camera: Camera3D, env: Environment, panels: Node3D, forest: bool) -> void:
+	for distance: float in [25.0, 40.0, 70.0, 120.0, 190.0]:
 		# La courbure est appliquée dans les shaders peints et sur le CPU pour les modèles rigides.
 		for panel: MeshInstance3D in panels.get_children():
-			var bent := panel.name in [&"bitume", &"ligne", &"tree_trunk", &"fallen_fir", &"boulder", &"red_fox"]
+			var bent := panel.name in [&"bitume", &"ligne", &"tree_trunk", &"fallen_fir", &"boulder", &"red_fox", &"sol", &"sapin"]
 			panel.position.y = Terrain.GROUND_CURVATURE * pow(distance - 24.0, 2.0) if bent else 0.0
 			panel.position.z = -distance
 		var dark := await _capture(view, env, 0.0)
 		var bright := await _capture(view, env, 1.0)
 		var response := {}
 		for panel: MeshInstance3D in panels.get_children():
+			if not forest and panel.name in [&"sol", &"sapin"]:
+				continue
 			var x := roundi(camera.unproject_position(panel.position).x)
 			var delta := bright.get_pixel(x, SIZE.y / 2).srgb_to_linear() - dark.get_pixel(x, SIZE.y / 2).srgb_to_linear()
 			response[panel.name] = snappedf(delta.get_luminance(), 0.001)
 		print("Chaussée à %.0f m  %s" % [distance, response])
+		if forest and distance == 70.0 and not (response.voiture > 0.05 and response.voiture < 0.10):
+			push_error("La brume de forêt doit déjà être visible à 70 m, sans masquer le trafic.")
+			_failed = true
+		var clear_range := 34.0 if forest else 80.0
 		if distance > 80.0 and response.voiture < 0.025:
 			push_error("La voiture témoin doit prendre la brume.")
 			_failed = true
 		for key: StringName in response:
-			if absf(response[key] - response.voiture) > 0.012 or (distance < 80.0 and response[key] > 0.005):
+			if absf(response[key] - response.voiture) > 0.012 or (distance < clear_range and response[key] > 0.005):
 				push_error("Brume incohérente sur %s à %.0f m" % [key, distance])
 				_failed = true
-	RenderingServer.render_loop_enabled = true
-	view.queue_free()
-	await process_frame
-	await process_frame
-	quit(1 if _failed else 0)
 
 
 func _capture(view: SubViewport, env: Environment, value: float) -> Image:

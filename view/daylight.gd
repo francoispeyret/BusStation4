@@ -120,7 +120,6 @@ func _ready() -> void:
 	# Les matériaux standard approchent l’exponentielle du paysage avec la courbe native.
 	_clear_haze = ProjectSettings.get_setting("shader_globals/landscape_haze_distances").value
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	environment.fog_depth_curve = 0.34
 	sun.directional_shadow_max_distance = 115
 	# Une carte continue garde les longues ombres liées au sol sur toute la chaussée.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -354,8 +353,13 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
 
 	# Même courbe de profondeur sur la route et les matériaux standard du trafic.
-	environment.fog_depth_begin = haze.x
-	environment.fog_depth_end = haze.x + lerpf(1.15, 3.35, snowstorm) * haze.y
+	# Dans le sous-bois, le brouillard commence plus près et couvre aussi la route.
+	# La part de forêt dépend du trajet, même la nuit et sous la pluie.
+	var forest_fog := forest * (1.0 - snowstorm)
+	RenderingServer.global_shader_parameter_set(&"forest_fog_blend", forest_fog)
+	environment.fog_depth_begin = lerpf(haze.x, 34.0, forest_fog)
+	environment.fog_depth_end = lerpf(haze.x + lerpf(1.15, 3.35, snowstorm) * haze.y, 132.0, forest_fog)
+	environment.fog_depth_curve = lerpf(0.34, 0.5, forest_fog)
 	environment.fog_density = lerpf(lerpf(atmosphere.a, 0.14, depth), 0.68, snowstorm)
 	RenderingServer.global_shader_parameter_set(&"road_haze", Vector4(environment.fog_depth_begin,
 		environment.fog_depth_end, environment.fog_depth_curve, environment.fog_density))
