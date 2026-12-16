@@ -66,16 +66,22 @@ const MESSAGES := {
 	"spell_gwen_saw": "Scie circulaire lancée",
 	"gwen_saw_hit": "Scie circulaire · −½ cœur",
 	"gwen_saw_blocked": "Le bras a dévié la scie",
+	"michu_jet_hit": "Jet d’eau · −¼ cœur",
+	"michu_blast_hit": "Explosion · −½ cœur",
+	"michu_stop_hit": "Panneau STOP · −¼ cœur",
+	"michu_baton_hit": "Matraque · −¼ cœur",
+	"michu_at_limit": "Ralentis pour passer sous la limite",
 	"boss_defeated": "Boss vaincu !",
 }
 const BONUS_NAMES := {"shock_absorber": "Amortisseur", "ghost": "Fantôme"}
 const DAMAGE_EVENTS := ["barrier", "pothole", "rockfall", "car_hit", "bus_hit", "truck_hit",
 	"boss_player_hit", "spider_laser_hit", "spider_blast_hit", "snowplow_bank_hit", "surfer_ball_player_hit",
-	"gwen_saw_hit", "road_hazard_hit"]
+	"gwen_saw_hit", "road_hazard_hit",
+	"michu_jet_hit", "michu_blast_hit", "michu_stop_hit", "michu_baton_hit"]
 const HEART_LOSS := ["", "−¼ cœur", "−½ cœur", "−¾ cœur", "−1 cœur"]
 const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
 	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "surfer-boss-audio", "gwen-boss-audio",
-	"ArchivoBlack-OFL", "Rubik-OFL"]
+	"michu-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
 
 var run := Run.new()
 var cinematic_run: Run
@@ -868,7 +874,7 @@ func _on_coop_event(kind: String, points: int, player: int) -> void:
 		_coop_event_frame[kind] = true
 	var partner := _coop.race.players[1 - player]
 	var stop_engine_on_crash := partner.health <= 0.0 or partner.finished
-	var shared := shared_boss or kind.begins_with("toll_")
+	var shared := shared_boss or kind.begins_with("toll_") or kind == "michu_announced"
 	_present_event(state, kind, points, "" if shared else "J%d · " % (state.player_index + 1), stop_engine_on_crash)
 
 
@@ -895,6 +901,8 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 			caption += " · " + HEART_LOSS[damage]
 	elif kind == "road_hazard_hit":
 		caption += " · " + HEART_LOSS[roundi(state.last_damage_to_hearts * 4.0)]
+	elif kind == "michu_announced":
+		caption = "%d infractions · Contrôle au tour %d" % [Run.MICHU_INFRACTIONS, state.michu_lap]
 	elif kind == "lap":
 		caption = "Tour %d · %s · %s" % [state.lap, Biomes.NAMES[state.biome], state.period]
 	elif kind in ["toll_easy", "toll_hard"]:
@@ -1160,16 +1168,15 @@ func _start_giant_debug(giant_id: String) -> void:
 func _open_boss_debug(opener: Button) -> void:
 	var list: VBoxContainer = %BossDebugList
 	if list.get_child_count() == 0:
-		var laps := Run.BOSS_SCHEDULE.keys()
-		laps.sort()
-		for boss_lap: int in laps:
-			var encounter: Run.BossEncounter = Run.BOSS_SCHEDULE[boss_lap].new()
+		var catalog := Run.debug_bosses()
+		for boss_lap: int in catalog:
+			var encounter: Run.BossEncounter = catalog[boss_lap].new()
 			_add_debug_entry(list, encounter.title, _start_boss_debug.bind(boss_lap))
 	var first := list.get_child(0) as Button if list.get_child_count() > 0 else null
 	_set_panel(%BossDebugPanel, "Combats de boss", opener, first)
 
 func _start_boss_debug(boss_lap: int) -> void:
-	if screen not in [Screen.HOME, Screen.RESULTS] or not Run.BOSS_SCHEDULE.has(boss_lap):
+	if screen not in [Screen.HOME, Screen.RESULTS] or not Run.debug_bosses().has(boss_lap):
 		return
 	_level_test_laps = -1
 	_prepare_test_run()

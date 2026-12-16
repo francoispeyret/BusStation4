@@ -19,6 +19,10 @@ const SNOWPLOW_TRACK = preload("res://audio/boss/snowplow-battle.ogg")
 const SURFER_TRACK = preload("res://audio/boss/surfer-battle.ogg")
 const SURFER_WAVES = preload("res://audio/boss/surfer-waves.ogg")
 const GWEN_TRACK = preload("res://audio/boss/gwen-battle.wav")
+const MICHU_TRACK = preload("res://audio/boss/michu-battle.wav")
+const MICHU_ORDERS = preload("res://audio/boss/michu-orders.wav")
+const Michu := preload("res://arcade/bosses/michu.gd")
+const MichuSounds := preload("res://audio/michu_sounds.gd")
 const Gwen := preload("res://arcade/bosses/gwen.gd")
 const GwenSounds := preload("res://audio/gwen_sounds.gd")
 const AttackSpell := preload("res://arcade/attack_spell.gd")
@@ -74,6 +78,7 @@ var _synthesis := Thread.new()
 static func _synthesize() -> Dictionary:
 	var samples := Chimes.build()
 	samples.merge(GwenSounds.build())
+	samples.merge(MichuSounds.build())
 	return {"samples": samples, "flight": Chimes.alien_flight(),
 		"sweep": Chimes.spider_sweep(), "charge": Chimes.spider_charge(Spider.CHARGE_SECONDS)}
 
@@ -140,6 +145,10 @@ func _install_sounds(sounds: Dictionary) -> void:
 	_samples["spider_laser_hit"] = _samples["boss_player_hit"]
 	_samples["spider_blast_hit"] = _samples["boss_player_hit"]
 	_samples["snowplow_bank_hit"] = _samples["snowplow_impact"]
+	_samples["michu_explosion"] = _samples["jackie_car_explosion"]
+	_samples["michu_boss_explosion"] = _samples["jackie_car_explosion"]
+	for hit in ["michu_jet_hit", "michu_blast_hit", "michu_stop_hit", "michu_baton_hit"]:
+		_samples[hit] = _samples["boss_player_hit"]
 
 func start_run(initial_speed := 48.0) -> void:
 	set_suspended(false)
@@ -187,6 +196,8 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 		return
 	if kind == "boss_defeated" and boss_id in [SPIDER_ID, SNOWPLOW_ID]:
 		return
+	if kind == "boss_dialogue_voice" and boss_id == Michu.ID:
+		return
 	if kind == "boss_started":
 		_voice_syllable = 0
 		if boss_id == SURFER_ID:
@@ -195,8 +206,12 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 			_start_boss_track(GWEN_TRACK)
 	match kind:
 		"boss_drift":
-			if boss_id != SNOWPLOW_ID:
+			if boss_id not in [SNOWPLOW_ID, Michu.ID]:
 				_start_boss_track(_taxi_boss_loop)
+		"michu_boss_started":
+			_start_boss_track(MICHU_TRACK)
+		"michu_boss_explosion":
+			boss_music.stop()
 		"alien_boss_started":
 			_voice_syllable = 0
 			_start_boss_track(_alien_boss_loop)
@@ -243,11 +258,18 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 				pitch = 1.19
 			"boss_hit":
 				gain_db = -3.0
-				if boss_id == SNOWPLOW_ID:
+				if boss_id == Michu.ID:
+					sample = _samples["michu_boss_hit"]
+				elif boss_id == SNOWPLOW_ID:
 					sample = _samples["snowplow_impact"]
 				elif boss_id == SURFER_ID:
 					sample = _samples["surfer_ball_land"]
 					pitch = 0.87
+			"michu_explosion":
+				pitch = 0.85
+			"michu_boss_explosion":
+				pitch = 0.46
+				gain_db = 3.0
 			"boss_barrage":
 				gain_db = 1.0
 				pitch = 0.82
@@ -318,6 +340,12 @@ func update_run(run, braking: bool, dt: float) -> void:
 	var ride_phase: String = run.alien_ride.get("phase", "")
 	_mix_alien_flight(ride_phase == "carry", run.speed, dt)
 	_mix_surfer_waves(run, dt)
+	# Les ordres se jouent une fois, même si le texte apparaît instantanément.
+	if run.phase == "boss_dialogue" and run.boss != null and run.boss.id == Michu.ID:
+		if cue.stream != MICHU_ORDERS:
+			play_cue(MICHU_ORDERS)
+	elif cue.stream == MICHU_ORDERS:
+		cue.stream = null
 	if boss_music.playing:
 		_mix_boss_track(run, dt)
 	if _mix_spider(run):

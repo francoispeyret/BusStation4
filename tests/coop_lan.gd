@@ -69,7 +69,7 @@ func _test() -> void:
 	host.close()
 	guest.close()
 	if await _test_session():
-		print("Coop LAN : connexion, conduite, flocon, transport OVNI, décharge de l’Araignée, pause, rejeu et reconnexion vérifiés.")
+		print("Coop LAN : connexion, conduite, flocon, transport OVNI, décharge de l’Araignée, radar de Michu, pause, rejeu et reconnexion vérifiés.")
 		quit()
 
 
@@ -197,6 +197,8 @@ func _test_session() -> bool:
 	if not await _test_dodge(host, guest, neutral):
 		return false
 	if not await _test_spider_discharge(host, guest, neutral):
+		return false
+	if not await _test_michu_radar(host, guest, neutral):
 		return false
 	host.request_action("end")
 	for frame in 310:
@@ -401,6 +403,35 @@ func _test_spider_discharge(host: Session, guest: Session, neutral: Array[Vector
 	return _check(await _until(func():
 		guest.tick(STEP, neutral)
 		return guest.paused), "pause après la décharge de l’Araignée")
+
+
+func _test_michu_radar(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
+	for peer: Session in [host, guest]:
+		var driver := peer.race.camera_run()
+		var second := peer.race.players[1]
+		driver._begin_boss(Run.Michu)
+		driver._finish_boss_intro()
+		driver.continue_boss_dialogue()
+		driver.speed = 40.0
+		driver._add_object(second.lane_x, second.road_z - driver.road_z + 0.1, "radar",
+			{"lane_count": 1, "speed_limit": 60})
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour le radar de Michu"):
+		return false
+	for frame in 24:
+		host.tick(STEP, neutral.duplicate())
+	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "rejeu du passage de J2 sous le radar"):
+		return false
+	var a := host.race.camera_run()
+	var b := guest.race.camera_run()
+	return _check(a.boss.health == a.boss.max_health - 1 and a.boss.health == b.boss.health
+		and a.boss.invulnerability > 5.5 and a.boss.invulnerability == b.boss.invulnerability
+		and a.objects == b.objects, "Michu perd un point et active le même bouclier sur les deux postes")
 
 
 func _until(condition: Callable) -> bool:

@@ -4,6 +4,7 @@ const Models := preload("res://view/boss_models.gd")
 const CoachShield := preload("res://view/coach_shield.gd")
 const BossActor := preload("res://view/boss_actor.gd")
 const SpiderActor := preload("res://view/spider_view.gd")
+const MichuActor := preload("res://view/michu_view.gd")
 const SnowplowActor := preload("res://view/snowplow_boss_view.gd")
 const JackieActor := preload("res://view/jackie_view.gd")
 const Jackie := preload("res://arcade/bosses/jackie.gd")
@@ -68,6 +69,8 @@ func _make_actor(id: String) -> BossActor:
 			return TaxiActor.new()
 		"mechanical_spider":
 			return SpiderActor.new()
+		MichuActor.Michu.ID:
+			return MichuActor.new()
 		"snowplow":
 			return SnowplowActor.new()
 		"jackie_tuning":
@@ -139,6 +142,8 @@ func _make_projectile(kind: String) -> Node3D:
 			return Models.hotdog()
 		"bicycle":
 			return Models.bicycle()
+		"michu_stop":
+			return MichuActor.stop_sign()
 		"snowball":
 			return SnowplowActor.make_snowball()
 		"surfer_ball":

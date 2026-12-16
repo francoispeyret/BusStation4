@@ -381,16 +381,6 @@ func _fire_charge(run) -> void:
 			player._hit_boss_projectile(0.5, "spider_blast_hit")
 
 
-func _touches_zone(run, aim_lane: float, relative_z: float, half_width: float, half_depth: float) -> bool:
-	var absolute_z: float = run.road_z + relative_z
-	var angle := atan(Road.road_slope(absolute_z))
-	var dx: float = Road.road_x(absolute_z) - Road.road_x(run.road_z) + (aim_lane - run.lane_x) * Road.LANE_WIDTH
-	var c := cos(angle)
-	var s := sin(angle)
-	return run._touches(dx * c - relative_z * s, dx * s + relative_z * c,
-		run.world_heading - angle, half_width, half_depth)
-
-
 func stop_attacks() -> void:
 	super.stop_attacks()
 	_next_stomp_at = INF

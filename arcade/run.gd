@@ -19,6 +19,7 @@ const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const Jackie := preload("res://arcade/bosses/jackie.gd")
 const Gwen := preload("res://arcade/bosses/gwen.gd")
+const Michu := preload("res://arcade/bosses/michu.gd")
 const CoopContact := preload("res://arcade/coop_contact.gd")
 const BOSS_INTERVAL := 10
 const TAXI_BOSS_LAP := BOSS_INTERVAL
@@ -37,6 +38,8 @@ const BOSS_SCHEDULE := {
 	SURFER_BOSS_LAP: preload("res://arcade/bosses/surfer.gd"),
 	GWEN_BOSS_LAP: Gwen,
 }
+const MICHU_INFRACTIONS := 20
+const MICHU_DEBUG_LAP := 2
 const MAX_LEVEL_TEST_LAPS := 999
 const BOSS_APPROACH_SPEED := 42.0
 const BOSS_OUTRO_SPEED := 78.0
@@ -190,6 +193,8 @@ var boss: BossEncounter:
 var defeated_boss: BossEncounter:
 	get: return world_driver()._defeated_boss
 	set(value): _defeated_boss = value
+var michu_lap: int:
+	get: return world_driver()._michu_lap
 var debug_boss_lap := 0
 var debug_giant_id := ""
 var objects: Array[Dictionary]:
@@ -287,6 +292,8 @@ var _boss_lap_biomes: Dictionary[int, String] = {}
 var _held_lap_markers := PackedInt32Array()
 var _pending_bosses: Array[Script] = []
 var _pending_boss_lap := 0
+var _infractions := 0
+var _michu_lap := 0
 var _difficulty_percent := RoadDensity.START_PERCENT
 var _toll: Toll
 var _alien_transport: AlienRide
@@ -464,6 +471,8 @@ func _take_shared_road(previous) -> void:
 	previous._toll = null
 	_pending_bosses.assign(previous._pending_bosses)
 	_pending_boss_lap = previous._pending_boss_lap
+	_infractions = previous._infractions
+	_michu_lap = previous._michu_lap
 	previous._pending_bosses.clear()
 	previous._pending_boss_lap = 0
 	_shield_pickups_unlocked = previous._shield_pickups_unlocked
@@ -505,8 +514,13 @@ static func ramp_half_width(lane_count: int) -> float:
 	return lane_count * LANE_WIDTH * 0.5 if lane_count > 1 else 1.8
 
 
+func _radar_margin(radar: Dictionary) -> int:
+	return int(radar.get("speed_limit", DEFAULT_RADAR_LIMIT)) - roundi(speed)
+
+
 func radar_speed_ok(radar: Dictionary) -> bool:
-	return roundi(speed) <= int(radar.get("speed_limit", DEFAULT_RADAR_LIMIT))
+	var margin := _radar_margin(radar)
+	return margin > 0 if boss is Michu else margin >= 0
 
 
 func course_z() -> float:
@@ -604,6 +618,8 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_held_lap_markers = PackedInt32Array()
 	_pending_bosses.clear()
 	_pending_boss_lap = 0
+	_infractions = 0
+	_michu_lap = 0
 	_alien_transport = null
 	boss = null
 	defeated_boss = null
@@ -683,8 +699,15 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_update_wheel_contact()
 
 
+static func debug_bosses() -> Dictionary:
+	# La borne d’essai de Michu ne réserve aucun tour en course.
+	var catalog := BOSS_SCHEDULE.duplicate()
+	catalog[MICHU_DEBUG_LAP] = Michu
+	return catalog
+
+
 func start_boss_debug(boss_lap: int, seed_value: int) -> bool:
-	var encounter: Script = BOSS_SCHEDULE.get(boss_lap)
+	var encounter: Script = debug_bosses().get(boss_lap)
 	if encounter == null:
 		return false
 	start(seed_value)
@@ -716,7 +739,10 @@ func start_giant_debug(id: String, seed_value: int) -> bool:
 func giant_for_lap(marker: int) -> Dictionary:
 	if _world_driver != null:
 		return world_driver().giant_for_lap(marker)
-	return _giant_for_level(lap_for_road_marker(marker))
+	var level := lap_for_road_marker(marker)
+	if _boss_lap_biomes.has(marker) or level == _michu_lap:
+		return {}
+	return _giant_for_level(level)
 
 
 func _giant_for_level(level: int) -> Dictionary:
@@ -791,6 +817,8 @@ func set_route(ids: Array) -> void:
 	_boss_lap_biomes.clear()
 	_pending_bosses.clear()
 	_pending_boss_lap = 0
+	_infractions = 0
+	_michu_lap = 0
 	if boss != null:
 		boss = null
 		if phase in ["boss_intro", "boss_dialogue", "boss_outro"]:
@@ -1647,8 +1675,31 @@ func _boss_active() -> bool:
 	return boss != null and boss.active
 
 
+func _record_infraction() -> void:
+	var driver = world_driver()
+	if not driver._bosses_enabled or driver.debug_boss_lap > 0 or boss != null:
+		return
+	driver._infractions += 1
+	# En coop le second bus peut déjà avoir franchi la borne pendant ce sous-pas.
+	driver._schedule_michu(maxi(lap, driver.lap))
+
+
+func _schedule_michu(after_lap: int) -> void:
+	if _michu_lap > 0 or _infractions < MICHU_INFRACTIONS:
+		return
+	_infractions -= MICHU_INFRACTIONS
+	_michu_lap = after_lap + 1
+	while BOSS_SCHEDULE.has(_michu_lap):
+		_michu_lap += 1
+	# Revalider les tronçons déjà préparés pour la prochaine destination.
+	sequence += 1
+	_event("michu_announced")
+
+
 func _boss_for_lap(number: int) -> Script:
-	return BOSS_SCHEDULE.get(number) if _bosses_enabled and debug_boss_lap == 0 else null
+	if not _bosses_enabled or debug_boss_lap > 0:
+		return null
+	return Michu if number == _michu_lap and number > 0 else BOSS_SCHEDULE.get(number)
 
 
 func _begin_boss(definition: Script) -> void:
@@ -1673,6 +1724,9 @@ func _begin_boss(definition: Script) -> void:
 			_event("snowplow_intro")
 		"jackie_tuning":
 			_event("jackie_boss_started")
+		Michu.ID:
+			_michu_lap = 0
+			_event("michu_boss_started")
 	if boss.entrance_seconds <= 0.0:
 		_finish_boss_intro()
 
@@ -1766,6 +1820,8 @@ func _finish_boss_outro(encounter: BossEncounter = null) -> void:
 		_oil_spills_unlocked = _oil_spills_unlocked or encounter.id == "mechanical_spider"
 		lap_progress = fmod(Road.progress_at(course_z()), 1.0)
 		if _world_driver == null:
+			# Les infractions commises entre l’annonce et le combat restent acquises.
+			_schedule_michu(lap)
 			_resume_road_after_boss()
 			_fill_road()
 	sequence += 1
@@ -2328,6 +2384,7 @@ func _encounter(object: Dictionary) -> void:
 			_hit_boss_projectile()
 			return
 		"stop_sign":
+			_record_infraction()
 			_end_dodge()
 			_stop_sign_entry_speed = speed
 			_stop_sign_remaining = STOP_SIGN_SECONDS
@@ -2379,7 +2436,12 @@ func _encounter(object: Dictionary) -> void:
 		"radar":
 			if radar_speed_ok(object):
 				_reward("radar_clear", 80, 25)
+				if boss is Michu:
+					boss.pass_limiter(self)
+			elif _radar_margin(object) == 0:
+				_event("michu_at_limit")
 			else:
+				_record_infraction()
 				_reduce_combo(150)
 				_event("speeding", -100)
 				radar_speeding.emit(object.lane, world_driver().road_z + object.z)

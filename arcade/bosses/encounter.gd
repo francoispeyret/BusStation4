@@ -103,6 +103,16 @@ static func _spell_target(target_id: int, target_x: float, target_z: float, heig
 		"footprint": footprint, "yaw": yaw}
 
 
+func _touches_zone(run, aim_lane: float, relative_z: float, half_width: float, half_depth: float) -> bool:
+	var absolute_z: float = run.road_z + relative_z
+	var angle := atan(run.road_slope(absolute_z))
+	var dx: float = run.road_x(absolute_z) - run.road_x(run.road_z) + (aim_lane - run.lane_x) * run.LANE_WIDTH
+	var c := cos(angle)
+	var s := sin(angle)
+	return run._touches(dx * c - relative_z * s, dx * s + relative_z * c,
+		run.world_heading - angle, half_width, half_depth)
+
+
 func _next_attack_target(run):
 	var target = run
 	var partner = run.teammate()

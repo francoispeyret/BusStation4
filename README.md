@@ -14,6 +14,14 @@ Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les 
 
 ![L’Écolier dans le garage, à côté du nouveau menu de départ](docs/media/accueil-depart-express.png)
 
+## Sergeant Michu
+
+Au bout de **20 infractions** (excès de vitesse ou panneaux STOP percutés), Sergeant Michu vous attend en Grande ville au prochain tour sans boss programmé. En coop, les infractions des deux bus s’additionnent.
+
+Visez les portiques verts et roulez **strictement sous la limite affichée** pour lui enlever un point de vie. Après chaque coup, son bouclier le protège pendant six secondes. Profitez-en pour esquiver les jets d’eau et les panneaux STOP. Après deux coups, surveillez la zone d’explosion. Après trois, écartez-vous du bras articulé.
+
+Pour essayer le combat directement, ouvrez **Plus → Crédits → 🛰️ → Sergeant Michu**.
+
 ## Les géants de la ligne
 
 À partir du tour 5, vous croisez un géant tous les dix tours. À mi-parcours, la caméra recule pour vous laisser le contempler pendant que vous conduisez.

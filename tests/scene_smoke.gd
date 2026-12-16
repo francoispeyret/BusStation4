@@ -503,7 +503,7 @@ func _check_boss_dialogue(arcade: Node) -> void:
 
 func _enter_debug_combat(arcade: Node, boss_lap: int, frame: float) -> bool:
 	var run: Run = arcade.run
-	var definition: Script = Run.BOSS_SCHEDULE[boss_lap]
+	var definition: Script = Run.debug_bosses()[boss_lap]
 	var started: bool = arcade.screen == arcade.Screen.DRIVING and run.phase == "boss_intro" \
 		and run.boss != null and run.boss.get_script() == definition
 	_check(started, "Le boss choisi commence directement par son entrée.")
@@ -520,6 +520,7 @@ func _enter_debug_combat(arcade: Node, boss_lap: int, frame: float) -> bool:
 	var portrait_path: String = {
 		Run.SNOWPLOW_BOSS_LAP: "res://assets/snowplow-boss-portrait.png",
 		Run.JACKIE_BOSS_LAP: "res://assets/jackie-boss-portrait.png",
+		Run.MICHU_DEBUG_LAP: "res://assets/michu-boss-portrait.png",
 	}.get(boss_lap, "")
 	if not portrait_path.is_empty():
 		var portrait: TextureRect = dialogue.get_node("PortraitCard/Portrait")
@@ -574,13 +575,15 @@ func _check_debug_bosses(arcade: Node) -> void:
 	satellite.pressed.emit()
 	await process_frame
 	_check(root.get_visible_rect().encloses(panel.get_global_rect()), "La liste de boss tient dans la fenêtre.")
-	var laps: Array = Run.BOSS_SCHEDULE.keys()
-	laps.sort()
+	var catalog := Run.debug_bosses()
+	var laps := catalog.keys()
+	_check(catalog.size() == Run.BOSS_SCHEDULE.size() + 1 and catalog.get(Run.MICHU_DEBUG_LAP) == Run.Michu,
+		"Michu complète le catalogue sans occuper un tour du calendrier.")
 	_check(list.get_child_count() == laps.size(), "Le catalogue contient tous les boss programmés.")
 	if list.get_child_count() != laps.size():
 		return
 	for index in laps.size():
-		var definition: Script = Run.BOSS_SCHEDULE[laps[index]]
+		var definition: Script = catalog[laps[index]]
 		var entry: Button = list.get_child(index)
 		_check(entry.is_visible_in_tree() and not entry.disabled and entry.text == definition.new().title,
 			"Le boss du tour %d peut être sélectionné." % laps[index])
@@ -643,6 +646,24 @@ func _check_debug_bosses(arcade: Node) -> void:
 	run.health = 0.25
 	run._hit_boss_projectile()
 	_check_debug_result(arcade, "Défaite", frame, Run.OUTRO_SECONDS)
+	arcade.get_node("%BossDebugSelect").pressed.emit()
+	list.get_child(laps.find(Run.MICHU_DEBUG_LAP)).pressed.emit()
+	if not _enter_debug_combat(arcade, Run.MICHU_DEBUG_LAP, frame):
+		return
+	run.boss.pass_limiter(run)
+	for tick in 90:
+		run.step(frame, 0.0, false)
+	arcade._physics_process(frame)
+	var hud := arcade.get_node("%BossPanel")
+	_check(hud.get_node("Display/Header/Count").text.contains("Bouclier 5 s")
+		and hud.get_node("Display/Instruction").text == "Évite le jet d’eau",
+		"Le compte à rebours du bouclier laisse la consigne d’esquive visible.")
+	run.boss.health = 1
+	run.time += 6.0
+	run._add_object(run.lane_x, 0.1, "radar", {"lane_count": 1, "speed_limit": 50})
+	run.speed = 40.0
+	run.step(frame, 0.0, false)
+	_check_debug_result(arcade, "Victoire", frame, run.boss.outro_seconds + frame)
 	arcade.get_node("%Home").pressed.emit()
 	_check(arcade.screen == arcade.Screen.HOME and not panel.visible and run.debug_boss_lap == 0,
 		"Le retour à l’accueil quitte le mode debug.")
