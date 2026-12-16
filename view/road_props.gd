@@ -85,7 +85,9 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 		node.add_child(GwenModel.pickup_marker())
 	elif kind == RoadHazards.COW_PAT:
 		node.add_child(CowPatFlies.new())
-	if kind in ["cone", "barrier"]:
+	if kind in RoadHazards.DEFINITIONS:
+		node.material_override = PaintedMesh.road_paint()
+	elif kind in ["cone", "barrier"]:
 		node.material_override = _stripes
 	elif kind == "boost":
 		node.material_override = _boost

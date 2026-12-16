@@ -648,7 +648,7 @@ func _sign(lap: int, theme: String, origin: Vector3) -> Node3D:
 	var sign := Node3D.new()
 	sign.name = "Tour%d" % lap
 	if not _sign_paint:
-		_sign_paint = preload("res://view/biomes/course_paint.tres").duplicate()
+		_sign_paint = PaintedMesh.road_paint().duplicate()
 		# La position du panneau complet suit déjà la courbure dans animate().
 		_sign_paint.set_shader_parameter("curvature", 0.0)
 	var absolute_z := _index * CHUNK - origin.z

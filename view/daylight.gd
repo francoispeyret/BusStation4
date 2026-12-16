@@ -9,6 +9,7 @@ const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
 const AMBIENT_ENERGY_SCALE := 0.75
 const DAYLIGHT_AMBIENT_SCALE := 0.55
 const SUNBREAK_SHADOW_BOOST := 0.08
+const SCENERY_OPACITY := 0.50
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
 const SUN_BASE_HEIGHT := 18.0
 const SUN_ARC_HEIGHT := 25.0
@@ -346,19 +347,25 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	# Le voile du paysage et le brouillard natif partagent la même couleur linéaire.
 	var fog := fog_light.srgb_to_linear().lerp(Color.BLACK, (1.0 - sky_exposure) * (1.0 - flash))
 	environment.fog_light_color = fog.linear_to_srgb()
-	environment.fog_density = lerpf(atmosphere.a, 0.68, snowstorm)
 	var haze := Vector2(_clear_haze.x, _clear_haze.y * lerpf(1.0, haze_range, daylight)).lerp(SNOWSTORM_HAZE, snowstorm)
-	environment.fog_depth_begin = haze.x
-	environment.fog_depth_end = haze.x + 3.35 * haze.y
-	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, environment.fog_density))
-	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
-	# Séparer les plans du décor surtout au village et en forêt. Le blizzard garde sa visibilité propre.
+	var density := lerpf(atmosphere.a, 0.68, snowstorm)
 	var depth := lerpf(previous[Atmosphere.DEPTH], following[Atmosphere.DEPTH], transition)
-	var normal_haze := Vector3(haze.x, haze.y, environment.fog_density)
-	var profile := normal_haze.lerp(Vector3(30.0, 94.0, 0.61), depth * (1.0 - snowstorm))
-	# Les maillages animés et leurs appuis traversent la même nappe de brume.
+	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, density))
+	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
+
+	# Même courbe de profondeur sur la route et les matériaux standard du trafic.
+	environment.fog_depth_begin = haze.x
+	environment.fog_depth_end = haze.x + lerpf(1.15, 3.35, snowstorm) * haze.y
+	environment.fog_density = lerpf(lerpf(atmosphere.a, 0.14, depth), 0.68, snowstorm)
+	RenderingServer.global_shader_parameter_set(&"road_haze", Vector4(environment.fog_depth_begin,
+		environment.fog_depth_end, environment.fog_depth_curve, environment.fog_density))
+
+	# À mi-opacité, garder un premier plan de brume dans les paysages les plus profonds.
+	# La tempête de neige remplace progressivement le voile du décor.
+	var profile := Vector3(haze.x, haze.y, density).lerp(Vector3(30.0, 68.0, 0.61), depth * (1.0 - snowstorm))
 	var mist := 0.32 * predawn + 0.13 * crossing + 0.15 * forest * clear_day
-	scenery_haze = Vector4(profile.x, profile.y, profile.z, mist)
+	var opacity := lerpf(SCENERY_OPACITY, 1.0, snowstorm)
+	scenery_haze = Vector4(profile.x, profile.y, profile.z * opacity, mist * opacity)
 	RenderingServer.global_shader_parameter_set(&"scenery_haze", scenery_haze)
 	direct = direct.lerp(local_sun, 0.83 * sunbreak)
 	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)
