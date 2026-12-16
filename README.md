@@ -71,7 +71,7 @@ Pour gagner en fluidité, gardez la **résolution 3D à 1×** et essayez le MSAA
 
 ## Technique
 
-**Godot Standard 4.7.2** · **GDScript** · **Forward+** sur ordinateur. Le rendu de secours reste disponible avec `--rendering-method gl_compatibility`.
+**Godot Standard 4.7.2** · **GDScript** · **Forward+** sur Windows, Linux et Mac Apple Silicon. Sur Mac Intel, le jeu démarre en **GL Compatibility**. Les options `--rendering-method gl_compatibility` et `--rendering-method forward_plus` permettent de choisir le moteur au lancement.
 
 Ouvrez [project.godot](project.godot) dans Godot et appuyez sur **F5**.
 
