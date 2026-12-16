@@ -214,16 +214,16 @@ void sky() {
 		curtains += 0.35 * aurora_curtain(heading, altitude - 0.027, 1.72, 0.67);
 		float extent = (1.0 - smoothstep(0.54, 1.17, abs(heading - 0.04)))
 			* smoothstep(-0.10, 0.005, height) * (1.0 - smoothstep(0.58, 0.78, height));
-		paint += aurora * extent * curtains * 0.74;
+		paint += reflected_energy(aurora * extent * curtains * 0.74);
 	}
 	float sky_light = (1.0 - sea_light.z) * transmission * (1.0 - 0.92 * weather_art);
 	float sun_disk_light = max(sunlight, setting_sun) * sky_light;
 	sunlight *= sky_light;
 	float moonlight = night * sky_light;
-	paint = mix(paint, vec3(1.0, 0.76, 0.48), sunlight * 0.46 * (1.0 - smoothstep(0.026, 0.23, solar_radius)));
+	paint = mix(paint, pigment_rgb(vec3(1.0, 0.76, 0.48)), sunlight * 0.46 * (1.0 - smoothstep(0.026, 0.23, solar_radius)));
 	float sun_disk = 1.0 - smoothstep(0.024, 0.028, solar_radius);
 	paint = mix(paint, vec3(1.0, 0.95, 0.77), sun_disk_light * sun_disk);
-	paint += vec3(0.14, 0.18, 0.37) * aurora * exp(-16.0 * moon_radius);
+	paint += reflected_energy(vec3(0.14, 0.18, 0.37) * aurora * exp(-16.0 * moon_radius));
 	float lunar_scale = 1.0 + 0.44 * aurora;
 	moon_radius /= lunar_scale;
 	paint = mix(paint, vec3(0.57, 0.69, 0.91), moonlight * 0.22 * (1.0 - smoothstep(0.026, 0.16, moon_radius)));
@@ -256,7 +256,7 @@ void sky() {
 		paint = mix(paint, mix(low_cloud, high_cloud, altitude), snowstorm * (0.97 - 0.16 * altitude) * (1.0 - weights.w));
 	}
 
-		// La trouée suit l'azimut solaire sur le front d'orage, sous le disque.
+	// La trouée suit l'azimut solaire sur le front d'orage, sous le disque.
 	float copper = sky_light_mix.z;
 	if (copper > 0.0) {
 		float x = EYEDIR.x - 0.54 * sun_direction.x;
@@ -269,7 +269,7 @@ void sky() {
 		squall += vec3(0.88, 0.49, 0.27) * exp(-25.0 * max(y, 0.0));
 		squall += vec3(1.0, 0.44, 0.16) * (0.50 * spill + 0.61 * gap);
 		squall += vec3(0.33, 0.39, 0.34) * gap * gap;
-		paint = mix(paint, squall, copper);
+		paint = mix(paint, pigment_rgb(squall), copper);
 	}
 
 	if (storm > 0.0 && (flash > 0.0 || bolt > 0.0)) {
@@ -289,6 +289,10 @@ void sky() {
 			paint = mix(paint, vec3(0.9, 0.94, 1.0), storm * bolt * ends * min(1.0, line + halo + branch * 0.65));
 		}
 	}
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// Garder la texture des hautes lumières autour des astres.
+	paint *= 1.0 - 0.36 * smoothstep(0.04, 0.72, max(paint.r, max(paint.g, paint.b))) * (1.0 - sun_disk);
+#endif
 	COLOR = paint;
 	if (!AT_CUBEMAP_PASS) {
 		// Un rayon rasant traverse une plus grande épaisseur de brume.

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_draw_never, blend_add;
 
+#include "res://view/paint_light.gdshaderinc"
 #include "res://view/cloud_light.gdshaderinc"
 #include "res://view/light_gap.gdshaderinc"
 global uniform vec4 land_light;
@@ -143,6 +144,9 @@ void fragment() {
 		}
 		light += vec3(1.0, 0.76, 0.46) * strength * glare;
 	}
-	ALBEDO = light;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	light *= 1.23;
+#endif
+	ALBEDO = reflected_energy(light);
 	ALPHA = 1.0;
 }

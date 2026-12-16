@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_never, fog_disabled, blend_add;
 
+#include "res://view/paint_light.gdshaderinc"
+
 uniform float intensity = 0.0;
 varying vec3 local_point;
 varying flat vec3 eye;
@@ -21,6 +23,10 @@ void fragment() {
 	float veil = (1.0 - smoothstep(0.0, 1.0, radial)) * (1.0 - smoothstep(0.0, 6.0, along));
 	float core = length(cross(eye, ray));
 	float halo = exp(-4.7 * core);
-	ALBEDO = vec3(1.0, 0.58, 0.19);
+	ALBEDO = pigment_rgb(vec3(1.0, 0.58, 0.19));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	veil *= 0.58;
+	halo *= 0.75;
+#endif
 	ALPHA = intensity * (0.26 * veil + 0.86 * halo);
 }

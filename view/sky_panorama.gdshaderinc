@@ -1,3 +1,5 @@
+#include "res://view/paint_light.gdshaderinc"
+
 uniform vec4 horizon : source_color = vec4(0.62, 0.82, 0.76, 1.0);
 uniform vec4 zenith : source_color = vec4(0.09, 0.55, 0.65, 1.0);
 uniform float night = 0.0;
@@ -22,15 +24,19 @@ vec3 painted_horizon(vec3 paint, float elevation) {
 	float y = max(0.0, elevation);
 	float low = exp(-12.0 * y);
 	float value = dot(paint, vec3(0.25, 0.60, 0.15));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// Retrouver la valeur du pigment du panorama pour modeler les nuages.
+	value = sqrt(max(0.0, value));
+#endif
 	vec3 hue = mix(vec3(0.087, 0.16, 0.43), vec3(1.0, 0.33, 0.43), low);
-	paint = mix(paint, hue * (0.78 + 0.53 * value), sky_light_mix.x);
+	paint = mix(paint, pigment_rgb(hue * (0.78 + 0.53 * value)), sky_light_mix.x);
 	vec3 peach = mix(vec3(0.42, 0.41, 0.72), vec3(1.0, 0.62, 0.48), exp(-3.9 * y));
-	paint = mix(paint, peach * (0.77 + 0.41 * value), sky_light_mix.y * 0.87);
-	paint = mix(paint, paint * vec3(0.30, 0.45, 0.63), sky_light_mix.w);
+	paint = mix(paint, pigment_rgb(peach * (0.77 + 0.41 * value)), sky_light_mix.y * 0.87);
+	paint = mix(paint, paint * pigment_rgb(vec3(0.30, 0.45, 0.63)), sky_light_mix.w);
 	float dust = land_light.z * (1.0 - night) * low;
-	paint = mix(paint, vec3(1.0, 0.84, 0.60), 0.63 * dust);
+	paint = mix(paint, pigment_rgb(vec3(1.0, 0.84, 0.60)), 0.63 * dust);
 	vec3 marine = vec3(0.015, 0.07, 0.14) + vec3(0.18, 0.79, 0.72) * (0.30 * low + value * value * 1.17);
-	paint = mix(paint, marine, sea_light.z);
+	paint = mix(paint, pigment_rgb(marine), sea_light.z);
 	return paint;
 }
 

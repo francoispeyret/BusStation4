@@ -80,9 +80,9 @@ func prepare_assets(tree: SceneTree = null) -> void:
 func prepare_start_materials() -> SubViewport:
 	if not _paint_variants.is_empty():
 		return null
-	if DisplayServer.get_name() == "headless" or RenderingServer.get_current_rendering_method() != "gl_compatibility":
+	if DisplayServer.get_name() == "headless":
 		return null
-	# Compatibility compile au premier dessin, y compris les variantes transparentes.
+	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	# La vue privée est indépendante de la course et de sa caméra.
 	var preview := SubViewport.new()
 	preview.size = Vector2i(128, 80)
@@ -108,12 +108,17 @@ func prepare_start_materials() -> SubViewport:
 	ground.material_override = _road_paint
 	models.add_child(ground)
 
-	_props.add_start_previews(models)
-	_effects.add_start_effect_previews(models)
-	_traffic.add_start_vehicle_previews(models)
-	_attack_spells.add_previews(models)
+	if compatibility:
+		_props.add_start_previews(models)
+		_effects.add_start_effect_previews(models)
+		_traffic.add_start_vehicle_previews(models)
+		_attack_spells.add_previews(models)
+	# Sous Metal, passer à la transparence du fantôme ou du chasse-neige
+	# compile encore une variante au premier dessin. Préparer les deux au garage.
 	_stage.add_start_previews(models, camera, _paint_variants)
 	_snowplow.add_start_previews(models, _paint_variants)
+	if not compatibility:
+		return preview
 	Section.Population.add_start_previews(models)
 	GiantScenery.add_previews(models)
 	var saucer := AlienView.Saucer.new()

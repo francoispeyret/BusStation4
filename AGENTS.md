@@ -10,7 +10,7 @@ Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res
 
 ## Lancer le projet
 
-Utiliser **Godot Standard 4.7** avec le moteur de rendu **GL Compatibility** déclaré dans `project.godot`. Les sources ont été vérifiées avec 4.7.2. La version 4.6.1 correspond aux exécutables historiques de `build/`.
+Utiliser **Godot Standard 4.7** avec **Forward+** sur ordinateur. Pour vérifier le repli en GL Compatibility, ajouter `--rendering-method gl_compatibility`. Les sources ont été vérifiées avec 4.7.2. La version 4.6.1 correspond aux exécutables historiques de `build/`.
 
 ```sh
 export GODOT_BIN="${GODOT_BIN:-godot}"
@@ -91,8 +91,8 @@ Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le 
 | `traffic.gd` | Circulation dans les deux sens, changements de voie, phares, projection des voitures, perte de cœur, protection fusée et vol plané de fin de course. |
 | `boss_encounter.gd` | Entrée, prolongation du biome, objets de route, impacts, invulnérabilité, tirs, esquive et crash de victoire. |
 
-**Test graphique.** Lancer `"$GODOT_BIN" --script res://tests/biome_scenery.gd` avec une fenêtre, un GPU et le moteur Compatibility pour vérifier les emprises des décors, les appuis, les rives et les habitants sur les trois et cinq voies. Pour examiner une saccade, mesurer aussi le premier panneau et la première propulsion avec le même moteur.
-Le test `"$GODOT_BIN" --script res://tests/directional_shadows.gd` vérifie la continuité des ombres rasantes, leur recouvrement par les nuages et l’absence de stries sur la carrosserie avec le même moteur.
+**Test graphique.** Lancer `"$GODOT_BIN" --script res://tests/biome_scenery.gd` avec une fenêtre, un GPU et le moteur Forward+ pour vérifier les emprises des décors, les appuis, les rives et les habitants sur les trois et cinq voies. Pour examiner une saccade, mesurer aussi le premier panneau et la première propulsion avec le même moteur. Exécuter également ce contrôle en GL Compatibility.
+Le test `"$GODOT_BIN" --script res://tests/directional_shadows.gd` vérifie la continuité des ombres rasantes, leur recouvrement par les nuages et l’absence de stries sur la carrosserie avec le même moteur. Exécuter également ce contrôle en GL Compatibility.
 
 ## Régénérer les maillages et exporter
 

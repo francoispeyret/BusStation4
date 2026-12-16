@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
 
+#include "res://view/paint_light.gdshaderinc"
+
 uniform float hue_shift = 0.0;
 uniform float opacity = 1.0;
 
@@ -22,7 +24,7 @@ void fragment() {
 		vec3 rainbow = clamp(abs(fract(hue / 6.0 + hue_shift + offsets) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
 		color = low + chroma * rainbow;
 	}
-	ALBEDO = color;
+	ALBEDO = pigment_rgb(color);
 	ALPHA = opacity;
 	ALPHA_HASH_SCALE = 1.0;
 }

@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_add;
 
+#include "res://view/paint_light.gdshaderinc"
+
 global uniform float fixture_light;
 uniform float opacity = 0.0;
 uniform vec4 reflection : source_color;
@@ -23,6 +25,8 @@ void fragment() {
 	float cell = fract(u * 0.78 + 0.5) - 0.5;
 	float bulb = length(vec2(cell, pane_point.y - 2.06));
 	float glow = 0.69 * exp(-6.0 * bulb) + 0.32 * (1.0 - smoothstep(0.0, 0.085, bulb));
-	ALBEDO = reflection.rgb * band * 0.37 + fixture_light * vec3(1.0, 0.48, 0.12) * glow * side;
+	vec3 cabin = fixture_light * vec3(1.0, 0.48, 0.12) * glow * side;
+	// Le ciel provient déjà d’une couleur source, seule l’ampoule est additive.
+	ALBEDO = reflection.rgb * band * 0.37 + reflected_energy(cabin);
 	ALPHA = opacity;
 }

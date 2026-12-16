@@ -3,6 +3,7 @@ render_mode world_vertex_coords, cull_disabled, specular_disabled;
 
 #include "res://view/biomes/course_projection.gdshaderinc"
 
+#include "res://view/paint_light.gdshaderinc"
 #include "res://view/sea_caustics.gdshaderinc"
 
 global uniform float scenery_wind_time;
@@ -53,14 +54,24 @@ void fragment() {
 		vec3 lagoon = vec3(0.15, 0.97, 0.71);
 		ALBEDO *= vec3(0.35, 0.72, 0.82);
 		EMISSION = coat * vec3(0.105, 0.33, 0.41);
-		EMISSION += lagoon * under * (0.10 + 0.32 * coat.g + 0.29 * pattern);
-		EMISSION += rim * mix(vec3(0.06, 0.15, 0.28), lagoon * 0.40, under);
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		// Laisser apparaître le réseau de lumière sur les facettes claires.
+		EMISSION *= vec3(0.56, 0.72, 0.78);
+		ALBEDO *= vec3(0.64, 0.81, 0.93);
+		pattern *= 1.48;
+#endif
+		EMISSION += reflected_energy(lagoon * under * (0.10 + 0.32 * coat.g + 0.29 * pattern));
+		EMISSION += rim * reflected_energy(mix(vec3(0.06, 0.15, 0.28), lagoon * 0.40, under));
 	} else if (rabbit) {
 		float ear = smoothstep(27.0, 31.0, local_position.y);
 		float facing = clamp((mat3(INV_VIEW_MATRIX) * NORMAL).x, 0.0, 1.0);
 		vec3 rose = vec3(1.0, 0.45, 0.19);
 		EMISSION += coat * vec3(0.23, 0.13, 0.18);
-		EMISSION += rose * (ear * (0.39 + 0.74 * rim) + rim * (0.14 + 0.52 * facing));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		EMISSION *= vec3(0.61, 0.55, 0.78);
+		ALBEDO *= 0.73;
+#endif
+		EMISSION += reflected_energy(rose * (ear * (0.39 + 0.74 * rim) + rim * (0.14 + 0.52 * facing)));
 	} else if (edge_color.a > 0.0) {
 		EMISSION *= 0.82;
 		EMISSION += edge_color.rgb * edge_color.a * (0.11 * coat + rim * (0.62 + 0.38 * sky));

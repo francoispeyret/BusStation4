@@ -78,6 +78,7 @@ var aurora := 0.0
 var scenery_haze := Vector3.ZERO
 # Verre teinté, reflet principal, éclat du haut des baies.
 var glass_colors: Array[Color] = [Color.BLACK, Color.BLACK, Color.BLACK]
+var _linear_light := RenderingServer.get_current_rendering_method() != "gl_compatibility"
 var _clear_haze: Vector2
 var _rng := RandomNumberGenerator.new()
 var _course_seed := -1
@@ -94,6 +95,14 @@ var _panorama_yaws := Vector4.ZERO
 
 func _ready() -> void:
 	environment = Environment.new()
+	if _linear_light:
+		# Laisser une réserve au-dessus du blanc pour la neige et les trouées.
+		environment.tonemap_mode = Environment.TONE_MAPPER_ACES
+		environment.tonemap_white = 2.45
+		environment.tonemap_exposure = 1.12
+		# Le filtre tournant doit intégrer les quatre phases du tramage des nuages.
+		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_ULTRA)
+		sun.shadow_blur = 0.55
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = Sky.new()
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_32
@@ -115,7 +124,7 @@ func _ready() -> void:
 	# Une carte continue garde les longues ombres liées au sol sur toute la chaussée.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	# Inclure la couche nuageuse située au-dessus du volume cadré.
-	sun.directional_shadow_pancake_size = 100.0
+	sun.directional_shadow_pancake_size = 420.0 if _linear_light else 100.0
 	sun.shadow_enabled = true
 	sun.shadow_opacity = 0.32
 	sun.light_specular = 0.0
@@ -362,6 +371,14 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sun.light_energy = direct_energy * lerpf(1.0, 0.62, night_depth) + 0.29 * flash
 	sun.light_energy *= 1.0 - 0.88 * predawn - 0.68 * crossing - 0.46 * rain_city
 	sun.light_energy += 0.12 * copper + 1.04 * aurora
+	if _linear_light and not showroom:
+		# La lumière diffuse reste froide. Les faces au soleil portent la couleur
+		# des champs et du sable, même lorsque les nuages couvrent la route.
+		sun.light_energy *= 1.0 + clear_day * (0.12 * fields + 0.21 * desert + 0.23 * village + 0.25 * coast.x + 0.20 * forest)
+		sun.light_energy *= 1.0 + 0.56 * twilight + 0.20 * winter + 0.90 * copper
+		environment.ambient_light_energy *= 1.0 - 0.12 * winter - 0.12 * rain_city - 0.11 * crossing
+		# La réverbération dans les ombres garde les accessoires et le dos du bus lisibles.
+		environment.ambient_light_energy += 0.035 * (forest + coast.x + fields + mesa) * clear_day
 	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
 	var shadow_depth := clear_light * lerpf(0.58, 0.32, night)
 	var cast_shadow_opacity := lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, last_sun)

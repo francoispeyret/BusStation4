@@ -88,8 +88,8 @@ vec4 wet_asphalt(vec2 point, vec3 eye, float wetness, out vec3 streaks) {
 	sky += sample_sky_panorama(ray, sky_elevations(ray), panorama_weights, 2.4);
 	float grazing = 1.0 - clamp(eye.y, 0.0, 1.0);
 	float strength = (0.045 + 0.175 * ribbon) * (0.72 + 0.76 * grazing);
-	vec3 tint = sky * vec3(0.86, 0.96, 1.0) + vec3(0.125, 0.155, 0.195);
-	streaks = wet_lights(world_position, eye, ripple) * (0.19 + 0.81 * ribbon) * wetness;
+	vec3 tint = sky * vec3(0.86, 0.96, 1.0) + pigment_rgb(vec3(0.125, 0.155, 0.195));
+	streaks = reflected_energy(wet_lights(world_position, eye, ripple) * (0.19 + 0.81 * ribbon)) * wetness;
 	return vec4(tint * 1.11, strength * wetness);
 }
 #endif
@@ -120,11 +120,12 @@ void fragment() {
 	float asphalt_cover = abs(UV.y - 10.0) < 0.25 ? 1.0 : 0.0;
 #endif
 	vec3 paint = COLOR.rgb;
+	vec3 sea_radiance = vec3(0.0);
 	if (!luminous) {
 		// Alpha code le type de pigment sur le maillage opaque.
 		if (COLOR.a < 0.4) {
 			vec3 view_direction = normalize(CAMERA_POSITION_WORLD - world_position);
-			paint = wind_waker_water(paint, pigment_position.xz, UV, scenery_wind_time, view_direction, OUTPUT_IS_SRGB);
+			paint = wind_waker_water(paint, pigment_position.xz, UV, scenery_wind_time, view_direction, sea_radiance);
 		} else if (abs(COLOR.a - 0.72) < 0.04) {
 			paint = painted_oil(paint, UV2);
 #ifdef ROAD_SURFACE
@@ -182,9 +183,7 @@ void fragment() {
 		paint *= shade;
 	}
 
-	if (!OUTPUT_IS_SRGB) {
-		paint = mix(paint / 12.92, pow((paint + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), paint));
-	}
+	paint = pigment_rgb(paint);
 	ROUGHNESS = 1.0;
 	float lamp = luminous ? (always_lit ? 1.0 : fixture_light) : 0.0;
 	if (abs(UV.y - 9.0) < 0.25) {
@@ -192,7 +191,7 @@ void fragment() {
 	} else if (luminous && abs(UV.y - 8.0) < 0.25) {
 		lamp = reflected_headlights(world_position);
 	}
-	vec3 pane = OUTPUT_IS_SRGB ? vec3(0.32, 0.46, 0.50) : vec3(0.084, 0.18, 0.214);
+	vec3 pane = pigment_rgb(vec3(0.32, 0.46, 0.50));
 	bool pane_uv = UV.y >= 15.99 && UV.y <= 17.01;
 	ALBEDO = (window_glass || pane_uv ? mix(pane, paint, 0.17) : paint) * (1.0 - lamp);
 	vec3 light = paint;
@@ -200,7 +199,7 @@ void fragment() {
 		vec2 uv = UV - vec2(0.0, 16.0);
 		float storefront = 1.0 - smoothstep(3.35, 4.0, pigment_position.y);
 		lamp *= mix(0.55, 1.0, storefront);
-		light = mix(light, vec3(1.0, 0.60, 0.19), storefront * 0.81);
+		light = mix(light, pigment_rgb(vec3(1.0, 0.60, 0.19)), storefront * 0.81);
 		float footprint = max(fwidth(uv.x), 0.001);
 		float mullion = (1.0 - smoothstep(0.012, 0.018 + footprint, abs(uv.x - 0.49)))
 			* (1.0 - smoothstep(0.05, 0.24, footprint));
@@ -212,21 +211,35 @@ void fragment() {
 		float surface_light = max(0.0, (mat3(INV_VIEW_MATRIX) * NORMAL).y);
 		vec3 pale = vec3(1.0, 0.72, 0.27) * forest + vec3(0.79, 0.365, 0.105) * copper;
 #ifdef ROAD_SURFACE
-		EMISSION += vec3(0.048, 0.063, 0.095) * asphalt_cover * (0.39 + forest * 0.65 + whale * 0.57);
+		EMISSION += reflected_energy(vec3(0.048, 0.063, 0.095)) * asphalt_cover * (0.39 + forest * 0.65 + whale * 0.57);
 #endif
-		EMISSION += pale * sun_pool * (0.105 + 0.41 * paint + 0.102 * forest) * (0.3 + 0.7 * surface_light);
+		vec3 pool = pale * (0.105 + 0.41 * paint + 0.102 * forest);
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		pool *= 1.35 + 0.41 * copper;
+#endif
+		EMISSION += reflected_energy(pool) * sun_pool * (0.3 + 0.7 * surface_light);
 #ifndef ROAD_SURFACE
 		// Réverbération du sous-bois. Garder les facettes de l'écorce dans la pénombre.
-		EMISSION += forest * (vec3(0.023, 0.041, 0.045) + vec3(0.31, 0.21, 0.14) * paint);
+		EMISSION += forest * reflected_energy(vec3(0.023, 0.041, 0.045) + vec3(0.31, 0.21, 0.14) * paint);
 #endif
-		EMISSION += vec3(0.053, 0.065, 0.121) * night_air;
-		EMISSION += vec3(0.012, 0.036, 0.064) * city;
-		EMISSION += vec3(0.062, 0.009, 0.037) * copper * paint.r;
-		EMISSION += vec3(0.10, 0.088, 0.16) * alpine * paint;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		// Réflexion du ciel sur les faces tournées vers le haut, sans griser les troncs.
+		vec3 skylight = vec3(0.002, 0.008, 0.013) * (city + whale + forest);
+		skylight += vec3(0.009, 0.005, 0.019) * (night_air + land_light.w + copper);
+		EMISSION += skylight * (0.32 + 0.68 * surface_light);
+		// Détacher la silhouette des bâtiments du ciel et les piétons des vitrines.
+		float shade_fill = max(city, fixture_light);
+		EMISSION += vec3(0.003, 0.006, 0.012) * shade_fill * (1.0 - 0.61 * surface_light);
+		EMISSION += vec3(0.002, 0.004, 0.009) * (forest + field_light + mesa) * (1.0 - paint.r);
+#endif
+		EMISSION += pigment_rgb(vec3(0.053, 0.065, 0.121)) * night_air;
+		EMISSION += pigment_rgb(vec3(0.012, 0.036, 0.064)) * city;
+		EMISSION += reflected_energy(vec3(0.062, 0.009, 0.037)) * copper * paint.r;
+		EMISSION += reflected_energy(vec3(0.10, 0.088, 0.16)) * alpine * paint;
 	}
 
 #ifdef ROAD_SURFACE
-	EMISSION += shop_light(world_position, length(VERTEX));
+	EMISSION += reflected_energy(shop_light(world_position, length(VERTEX)));
 	// Le poids du panorama pluvieux suit l’orage et s’efface sous la neige.
 	float wetness = panorama_weights.z * asphalt_cover;
 	if (wetness > 0.001) {
@@ -234,10 +247,16 @@ void fragment() {
 		vec3 streaks;
 		vec4 sheen = wet_asphalt(pigment_position.xz, eye, wetness, streaks);
 		ALBEDO *= (1.0 - 0.19 * wetness) * (1.0 - 0.60 * sheen.a);
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		// Le ciel n’occupe qu’une mince couche entre les stries de la chaussée.
+		sheen.a *= mix(0.64, 1.12, city);
+		sheen.rgb *= mix(vec3(1.0), vec3(0.57, 0.87, 1.47), city);
+		streaks *= 1.0 + 0.36 * city;
+#endif
 		EMISSION += sheen.a * sheen.rgb + streaks;
 	}
 	if (headlight_origin.w > 0.0 && asphalt_cover > 0.0) {
-		EMISSION += vec3(0.37, 0.20, 0.053) * twin_beams(world_position) * asphalt_cover;
+		EMISSION += reflected_energy(vec3(0.37, 0.20, 0.053)) * twin_beams(world_position) * asphalt_cover;
 	}
 #endif
 	if (COLOR.a < 0.4 && !luminous && sea_light.x + sea_light.y > 0.0) {
@@ -249,8 +268,11 @@ void fragment() {
 		float glint = wake * shoal * (1.0 - smoothstep(50.0, 170.0, length(VERTEX)));
 		vec3 nacre = vec3(1.0, 0.86, 0.66) * sea_light.x;
 		vec3 blue = vec3(0.04, 0.83, 0.76) * sea_light.y;
-		EMISSION += glint * (nacre * 0.39 + blue * (0.27 + whale * 0.42));
-		EMISSION += whale * (0.016 + 0.081 * shoal) * blue;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		EMISSION += sea_radiance + vec3(0.002, 0.005, 0.016) * sea_light.y * fixture_light;
+#endif
+		EMISSION += glint * reflected_energy(nacre * 0.39 + blue * (0.27 + whale * 0.42));
+		EMISSION += whale * reflected_energy((0.016 + 0.081 * shoal) * blue);
 		ALBEDO *= mix(vec3(1.0), vec3(0.19, 0.50, 0.66), whale);
 	}
 
