@@ -150,7 +150,7 @@ func _install_sounds(sounds: Dictionary) -> void:
 	for hit in ["michu_jet_hit", "michu_blast_hit", "michu_stop_hit", "michu_baton_hit"]:
 		_samples[hit] = _samples["boss_player_hit"]
 
-func start_run(initial_speed := 48.0) -> void:
+func start_run(initial_speed := 48.0, departure := true) -> void:
 	set_suspended(false)
 	alien_flight.stop()
 	_stop_surfer_waves()
@@ -161,7 +161,35 @@ func start_run(initial_speed := 48.0) -> void:
 	_start_motor(initial_speed)
 	rocket.stop()
 	_tones.play()
-	play_cue(HORN)
+	if departure:
+		play_cue(HORN)
+	else:
+		cue.stop()
+
+func boss_music_position() -> float:
+	return boss_music.get_playback_position() if boss_music.has_stream_playback() else -1.0
+
+func orders_position() -> float:
+	return cue.get_playback_position() if cue.stream == MICHU_ORDERS and cue.has_stream_playback() else -1.0
+
+func restore_run(run, position: Variant, orders: Variant = null) -> void:
+	start_run(run.speed, false)
+	if run.boss != null and position is float and is_finite(position) and position >= 0.0:
+		var tracks := {
+			"nyc_taxi": _taxi_boss_loop, "alien": _alien_boss_loop, SPIDER_ID: _spider_boss_loop,
+			SNOWPLOW_ID: _snowplow_boss_loop, JACKIE_ID: _jackie_boss_loop,
+			SURFER_ID: _surfer_boss_loop, Gwen.ID: GWEN_TRACK, Michu.ID: MICHU_TRACK,
+		}
+		_start_boss_track(tracks[run.boss.id])
+		boss_music.seek(position)
+	if run.phase == "boss_dialogue" and run.boss is Michu and orders is float:
+		# Le mégaphone ne doit pas répéter les ordres déjà terminés.
+		cue.stream = MICHU_ORDERS
+		if orders >= 0.0 and orders < MICHU_ORDERS.get_length():
+			cue.play(orders)
+	_spider_spoke = run.phase == "boss_dialogue"
+	update_run(run, run.braking, 0.0)
+	set_suspended(true)
 
 func start_cinematic(initial_speed: float) -> void:
 	set_suspended(false)

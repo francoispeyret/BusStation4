@@ -48,6 +48,18 @@ func reset_notices() -> void:
 	text = ""
 	hide()
 
+func snapshot() -> Dictionary:
+	return {"queue": _queue, "elapsed": _elapsed}
+
+func restore(data: Variant) -> void:
+	reset_notices()
+	if not data is Dictionary or not data.get("queue") is Array or not data.get("elapsed") is float:
+		return
+	for entry in data.queue:
+		if entry is Dictionary and entry.get("message") is String and entry.get("kind") is String:
+			push_notice(entry.message, entry.kind)
+	advance(data.elapsed)
+
 func advance(dt: float) -> void:
 	if _queue.is_empty() or dt < 0.0:
 		return

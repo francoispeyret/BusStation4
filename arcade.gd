@@ -1,6 +1,7 @@
 extends Node
 
 const Run = preload("res://arcade/run.gd")
+const RunStore := preload("res://ui/run_store.gd")
 const Bench = preload("res://arcade/benchmark.gd")
 const Biomes = preload("res://view/biomes/terrain.gd")
 const Models = preload("res://view/arcade_meshes.res")
@@ -13,7 +14,7 @@ const CoopInput := preload("res://ui/coop_driver_input.gd")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const SOUND_ON := preload("res://ui/icons/sound-on.svg")
 const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
-enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU, CINEMATIC }
+enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU, CINEMATIC, SAVING }
 
 const HOME_ACTION := "Jouer en solo"
 const LEVEL_TEST_TITLE := "Level Test"
@@ -116,19 +117,26 @@ var _coop_event_frame := {}
 
 @onready var menu_layout := $UI/Screen/Menu/Layout
 
+func _connect_run() -> void:
+	run.event_happened.connect(_on_event)
+	run.radar_speeding.connect(_on_radar_speeding)
+
+
 func _ready() -> void:
 	get_window().min_size = Vector2i(660, 384)
 	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
 	get_window().focus_exited.connect(_on_focus_lost)
 	Input.joy_connection_changed.connect(_coop_pads_changed)
-	run.event_happened.connect(_on_event)
-	run.radar_speeding.connect(_on_radar_speeding)
+	_connect_run()
 	%DebugPanel.hour_changed.connect(_set_debug_hour)
 	%CabinetOptions.setup($Road, storage_dir, startup_store)
 	%UpdatePanel.initialize(storage_dir)
 	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
 	%Primary.pressed.connect(_on_primary)
+	%LoadRun.pressed.connect(_open_run_saves)
+	%RunSaves.load_requested.connect(_load_run)
+	%SaveRun.pressed.connect(_save_run)
 	%Coop.pressed.connect(_open_coop)
 	%CinematicButton.pressed.connect(_start_cinematic)
 	%CinematicExit.pressed.connect(_leave_cinematic)
@@ -280,6 +288,7 @@ func _update_garage_action() -> void:
 	primary.get_node("Arrow").visible = not primary.disabled
 	primary.text = "Bus verrouillé" if locked else HOME_ACTION
 	primary.tooltip_text = reason if locked else ""
+	%LoadRun.disabled = _garage_reveal
 	%Previous.disabled = _garage_reveal
 	%Garage.disabled = _garage_reveal
 	%Next.disabled = _garage_reveal
@@ -447,11 +456,99 @@ func _show_solo_pause() -> void:
 	var summary := "%s · %d m · Tour %d" % [fleet[_coach_index(_race_coach)].name, floori(run.distance), run.lap]
 	_show_menu("En pause", summary, "Reprendre")
 
+func _open_run_saves() -> void:
+	if screen != Screen.HOME or _garage_reveal:
+		return
+	var entries := RunStore.new(storage_dir).list_runs()
+	for entry in entries:
+		entry.coach = fleet[_coach_index(entry.coach)].name
+	var first: Button = %RunSaves.prepare(entries)
+	_set_panel(%RunSaves, "Sauvegardes", %LoadRun, first)
+
+
+func _save_run() -> void:
+	if screen != Screen.PAUSED or _coop_active() or run.finished:
+		return
+	_set_panel(null)
+	# La pause a déjà libéré les commandes et suspendu le son. Ce mode bloque
+	# aussi les raccourcis et les autres actions du menu jusqu'au renommage.
+	screen = Screen.SAVING
+	%Menu.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+	%Menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	%DebugPanel.hide()
+	%Summary.text = "Sauvegarde en cours…"
+	var presentation := {
+		"notices": %Notice.snapshot(), "music": $Audio.boss_music_position(),
+		"orders": $Audio.orders_position(),
+		"combo": %Combo.snapshot(), "motion": $Road._stage.motion_snapshot(),
+		"dialogue": %BossDialogue.snapshot() if run.phase == "boss_dialogue" else {},
+	}
+	var headless := DisplayServer.get_name() == "headless"
+	var preview: Image
+	if headless:
+		await get_tree().process_frame
+	else:
+		preview = await _capture_run()
+		await RenderingServer.frame_post_draw
+	var written := (headless or preview != null) and RunStore.new(storage_dir).save(
+		run, _race_coach, _level_test_laps, preview, presentation)
+	screen = Screen.PAUSED
+	%Menu.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+	%Menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+	%Summary.text = "Course sauvegardée." if written else "Sauvegarde impossible. Vérifie l’espace disponible."
+	%SaveRun.grab_focus()
+
+
+func _capture_run() -> Image:
+	# La route reste figée. Retirer la carte de pause pour cette seule image.
+	%Menu.hide()
+	await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	%Menu.show()
+	if image == null or image.is_empty():
+		return null
+	var ratio := Vector2(RunStore.MAX_PREVIEW) / Vector2(image.get_size())
+	var size := Vector2(image.get_size()) * minf(ratio.x, ratio.y)
+	image.resize(maxi(1, roundi(size.x)), maxi(1, roundi(size.y)), Image.INTERPOLATE_LANCZOS)
+	return image
+
+
+func _load_run(id: String) -> void:
+	if screen != Screen.HOME or _active_panel != %RunSaves:
+		return
+	var restored := RunStore.new(storage_dir).restore(id)
+	if restored.is_empty():
+		%RunSaves.show_error("Impossible de charger cette course. La sauvegarde est absente, endommagée ou incompatible.")
+		return
+	# Ne remplacer la course qu'après validation complète. Une nouvelle instance
+	# invalide aussi les tronçons et le trafic de la vue du garage.
+	run = restored.run
+	_connect_run()
+	_race_coach = restored.coach
+	_level_test_laps = restored.level_test_laps
+	_reset_run_ui()
+	var presentation: Dictionary = restored.presentation
+	%Notice.restore(presentation.get("notices"))
+	%Combo.restore(run.combo_hundredths, run.time, %CabinetOptions.reduced_motion, presentation.get("combo"))
+	if run.phase == "boss_dialogue":
+		%BossDialogue.restore(run.boss, presentation.get("dialogue"), %CabinetOptions.reduced_motion)
+	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
+	$Road.set_coach(_race_coach)
+	$Road._stage.restore_motion(run, presentation.get("motion"))
+	$Road.render_run(run)
+	$Audio.restore_run(run, presentation.get("music"), presentation.get("orders"))
+	screen = Screen.PAUSED
+	_show_solo_pause()
+
+
 func _on_focus_lost() -> void:
 	if screen in [Screen.DRIVING, Screen.BENCHMARK]:
 		_pause()
 
 func _input(event: InputEvent) -> void:
+	if screen == Screen.SAVING:
+		get_viewport().set_input_as_handled()
+		return
 	if screen == Screen.CINEMATIC:
 		if event.is_action_pressed("ui_cancel"):
 			get_viewport().set_input_as_handled()
@@ -664,6 +761,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Primary.text = action
 	%Updates.visible = screen == Screen.HOME
 	%Coop.visible = screen == Screen.HOME
+	%SaveRun.visible = screen == Screen.PAUSED and not _coop_active() and not run.finished
 	var debug_boss := not _coop_active() and run.debug_boss_lap > 0
 	%Signing.visible = screen == Screen.RESULTS and not saved and not _is_test_run(run) \
 		and (not _coop_active() or not _coop_score_queue.is_empty())
@@ -695,7 +793,8 @@ func _on_input_mode_changed() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if active and screen == Screen.CINEMATIC:
 		%CinematicExit.grab_focus()
-	elif active and %Menu.visible and _active_panel == null and (focus == null or (focus is BaseButton and focus.disabled)):
+	elif active and screen != Screen.SAVING and %Menu.visible and _active_panel == null \
+			and (focus == null or (focus is BaseButton and focus.disabled)):
 		_focus_menu_entry()
 
 
@@ -715,12 +814,14 @@ func _update_gamepad_focus_links() -> void:
 		commands = %MoreBack
 	elif %Primary.disabled:
 		commands = %Coop if screen == Screen.HOME else %CommandsButton
-	for control: Control in [%Primary, %Coop, %Scores, %Settings, %More, %CommandsButton, %EndRun,
+	for control: Control in [%Primary, %LoadRun, %SaveRun, %Coop, %Scores, %Settings, %More, %CommandsButton, %EndRun,
 			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %Quit]:
 		if screen == Screen.RESULTS and control in [%Credits, %Benchmark, %Quit]:
 			control.focus_neighbor_right = NodePath()
 			continue
 		control.focus_neighbor_right = control.get_path_to(right) if right else NodePath()
+	if screen == Screen.HOME and not %LoadRun.disabled:
+		%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)
 	%Previous.focus_neighbor_left = %Previous.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_left = %Sound.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_bottom = %Sound.get_path_to(garage) if garage else NodePath()
@@ -779,7 +880,7 @@ func _set_panel(panel: Control, title := "", opener: Button = null, entry: Contr
 	%Fleet.visible = panel == null and screen == Screen.HOME
 	%CinematicButton.visible = screen == Screen.HOME
 	%Sound.visible = panel == null
-	for link: Button in [%Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:
+	for link: Button in [%LoadRun, %Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:
 		link.set_pressed_no_signal(link == opener)
 	if panel != null:
 		%PanelTitle.text = title

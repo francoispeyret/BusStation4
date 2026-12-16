@@ -88,6 +88,7 @@ func show_screen(home: bool, results: bool) -> void:
 	%Primary.icon = preload("res://ui/icons/depart.svg") if results else preload("res://ui/icons/express-play.svg")
 	%Primary.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT if results else HORIZONTAL_ALIGNMENT_LEFT
 	%Primary.get_node("Arrow").visible = home
+	%LoadRun.visible = home
 	for link: Button in [%Scores, %Settings]:
 		link.theme_type_variation = &"MenuNav" if results else &"ExpressLink"
 		link.get_node("Chevron").visible = results
