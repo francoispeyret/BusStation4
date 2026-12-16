@@ -11,10 +11,11 @@ const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
 const CoopMenu := preload("res://ui/coop_menu.gd")
 const CoopInput := preload("res://ui/coop_driver_input.gd")
+const Workshop := preload("res://ui/workshop.tscn")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const SOUND_ON := preload("res://ui/icons/sound-on.svg")
 const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
-enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU, CINEMATIC, SAVING }
+enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU, CINEMATIC, SAVING, WORKSHOP }
 
 const HOME_ACTION := "Jouer en solo"
 const LEVEL_TEST_TITLE := "Level Test"
@@ -101,6 +102,7 @@ var _preview_coach := ""
 var _race_coach := ""
 var _level_test_laps := -1
 var _garage_reveal := false
+var _workshop: Control
 var _active_panel: Control
 var _panel_opener: Button
 var _score_summary := ""
@@ -147,6 +149,9 @@ func _ready() -> void:
 	%Previous.pressed.connect(_select_coach.bind(-1))
 	%Next.pressed.connect(_select_coach.bind(1))
 	%Garage.pressed.connect(_open_fleet)
+	%WorkshopButton.pressed.connect(_open_workshop)
+	%CabinetOptions.talent_points_changed.connect(_update_talent_badge)
+	_update_talent_badge()
 	%HomeFleet.chosen.connect(_choose_coach)
 	%Sound.pressed.connect(%CabinetOptions.toggle_sound)
 	%Scores.pressed.connect(_open_scores)
@@ -238,7 +243,7 @@ func _refresh_garage() -> void:
 	$Road.set_coach(_preview_coach, locked)
 	var index := _coach_index(_preview_coach)
 	%Coach.text = fleet[index].name
-	%Garage.accessibility_name = "Garage, %s. Voir tous les bus" % %Coach.text
+	%Garage.accessibility_name = "Bus, %s. Voir tous les bus" % %Coach.text
 	%CoachIndex.text = "%02d / %d" % [index + 1, fleet.size()]
 	_update_garage_action()
 	$Road.render_run(run, true)
@@ -246,11 +251,47 @@ func _refresh_garage() -> void:
 func _coach_index(id: String) -> int:
 	return fleet.find_custom(func(spec: Dictionary): return spec.id == id)
 
+func _update_talent_badge() -> void:
+	var talent_points: int = %CabinetOptions.talent_points
+	var badge: Label = %TalentBadge
+	badge.visible = talent_points > 0
+	badge.text = str(talent_points)
+	# Laisser l’angle libre pour la touche de validation à la manette.
+	badge.offset_right = 10.0 if gamepad_ui.confirm_glyph().is_empty() else -22.0
+	badge.offset_left = badge.offset_right - badge.get_combined_minimum_size().x
+	var description := "Garage"
+	if talent_points > 0:
+		description += ", 1 point de talent disponible" if talent_points == 1 \
+			else ", %d points de talent disponibles" % talent_points
+	%WorkshopButton.accessibility_name = description
+
+func _open_workshop() -> void:
+	if screen != Screen.HOME or _garage_reveal or _active_panel != null:
+		return
+	screen = Screen.WORKSHOP
+	%Menu.hide()
+	%DebugPanel.hide()
+	$Road.hide()
+	_workshop = Workshop.instantiate()
+	_workshop.closed.connect(_close_workshop)
+	$UI/Screen.add_child(_workshop)
+
+func _close_workshop() -> void:
+	if screen != Screen.WORKSHOP:
+		return
+	_workshop.hide()
+	_workshop.queue_free()
+	_workshop = null
+	screen = Screen.HOME
+	$Road.show()
+	%Menu.show()
+	%WorkshopButton.grab_focus()
+
 func _open_fleet() -> void:
 	var current := _coach_index(%CabinetOptions.get_coach())
 	var entry: Button = %HomeFleet.prepare(fleet, current, _coach_index(_preview_coach),
 		%CabinetOptions.is_coach_unlocked, _lock_reason)
-	_set_panel(%HomeFleet, "Garage", %Garage, entry)
+	_set_panel(%HomeFleet, "Choix du bus", %Garage, entry)
 
 func _choose_coach(index: int) -> void:
 	if not %CabinetOptions.is_coach_unlocked(fleet[index].id):
@@ -291,6 +332,7 @@ func _update_garage_action() -> void:
 	%LoadRun.disabled = _garage_reveal
 	%Previous.disabled = _garage_reveal
 	%Garage.disabled = _garage_reveal
+	%WorkshopButton.disabled = _garage_reveal
 	%Next.disabled = _garage_reveal
 	%CinematicButton.disabled = locked or _garage_reveal
 	%CinematicButton.tooltip_text = reason if locked else "Observer le trajet du bus sélectionné"
@@ -554,7 +596,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_leave_cinematic()
 		return
-	if screen == Screen.COOP_MENU:
+	if screen in [Screen.COOP_MENU, Screen.WORKSHOP]:
 		return
 	if %Signing.is_visible_in_tree() and gamepad_ui.handle_initials(event, %Initials, %SaveScore):
 		get_viewport().set_input_as_handled()
@@ -788,6 +830,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 
 func _on_input_mode_changed() -> void:
 	var active := not gamepad_ui.confirm_glyph().is_empty()
+	_update_talent_badge()
 	menu_layout.show_gamepad_keys(active, gamepad_ui.playstation_active())
 	_update_gamepad_focus_links()
 	var focus := get_viewport().gui_get_focus_owner()
@@ -815,7 +858,7 @@ func _update_gamepad_focus_links() -> void:
 	elif %Primary.disabled:
 		commands = %Coop if screen == Screen.HOME else %CommandsButton
 	for control: Control in [%Primary, %LoadRun, %SaveRun, %Coop, %Scores, %Settings, %More, %CommandsButton, %EndRun,
-			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %Quit]:
+			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %WorkshopButton, %Quit]:
 		if screen == Screen.RESULTS and control in [%Credits, %Benchmark, %Quit]:
 			control.focus_neighbor_right = NodePath()
 			continue
@@ -878,6 +921,7 @@ func _set_panel(panel: Control, title := "", opener: Button = null, entry: Contr
 		%UpdatePanel.cancel()
 	%MenuPanel.visible = panel != null
 	%Fleet.visible = panel == null and screen == Screen.HOME
+	%WorkshopButton.visible = %Fleet.visible
 	%CinematicButton.visible = screen == Screen.HOME
 	%Sound.visible = panel == null
 	for link: Button in [%LoadRun, %Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:

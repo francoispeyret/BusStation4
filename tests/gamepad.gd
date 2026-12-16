@@ -130,6 +130,21 @@ func _check_menus(arcade: Node) -> void:
 	await process_frame
 	_check(root.gui_get_focus_owner() == more and not arcade.get_node("%Credits").is_visible_in_tree(),
 		"B ferme les commandes secondaires et revient à Plus")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	var workshop: Button = arcade.get_node("%WorkshopButton")
+	_check(workshop.has_focus(), "La croix rejoint le garage sous Plus")
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	_check(arcade.screen == arcade.Screen.WORKSHOP, "A ouvre l’atelier")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(arcade._workshop != null and arcade._workshop._focus == 1, "La croix passe des pneus au moteur")
+	_tap(JOY_BUTTON_DPAD_UP)
+	await process_frame
+	_check(arcade._workshop != null and arcade._workshop.get_node("Back").has_focus(), "La flèche du haut rejoint Retour")
+	_tap(JOY_BUTTON_B)
+	await process_frame
+	_check(arcade.screen == arcade.Screen.HOME and workshop.has_focus(), "B revient au bouton Garage")
 	scores.grab_focus()
 	_key(KEY_ENTER)
 	var scores_panel: Control = arcade.get_node("%CabinetOptions/ScoresPanel")
@@ -139,13 +154,13 @@ func _check_menus(arcade: Node) -> void:
 	_check(not scores_panel.visible and root.gui_get_focus_owner() == scores, "Le retour manette fonctionne après une validation au clavier")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_tap(JOY_BUTTON_DPAD_RIGHT)
-	_check(root.gui_get_focus_owner() == arcade.get_node("%Garage"), "La croix rejoint le garage entre les deux flèches")
+	_check(root.gui_get_focus_owner() == arcade.get_node("%Garage"), "La croix rejoint la fiche du bus entre les deux flèches")
 	_tap(JOY_BUTTON_A)
 	await process_frame
-	_check(arcade.get_node("%HomeFleet").is_visible_in_tree(), "A affiche les vignettes du garage")
+	_check(arcade.get_node("%HomeFleet").is_visible_in_tree(), "A affiche les vignettes du catalogue")
 	_tap(JOY_BUTTON_B)
 	await process_frame
-	_check(root.gui_get_focus_owner() == arcade.get_node("%Garage"), "B rend le focus au garage")
+	_check(root.gui_get_focus_owner() == arcade.get_node("%Garage"), "B rend le focus à la fiche du bus")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_check(root.gui_get_focus_owner() == arcade.get_node("%Next"), "La croix rejoint le sélecteur du garage")
 	var mouse := InputEventMouseMotion.new()

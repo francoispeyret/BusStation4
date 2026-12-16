@@ -53,6 +53,15 @@ func _key(code: Key, pressed: bool, echo := false) -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
+func _click(control: Control) -> void:
+	var center := control.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.position = center
+		root.push_input(event, true)
+
 func _more_button(arcade: Node, node_name: String) -> Button:
 	if not arcade.get_node("%MoreBack").is_visible_in_tree():
 		var more: Button = arcade.get_node("%More")
@@ -88,10 +97,13 @@ func _check_buttons(menu: Control, window_size: Vector2i, names: Array) -> void:
 		_check(button in visited, "Tabulation jusqu’à %s à %s" % [button.name, window_size])
 
 func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
+	var workshop: Button = menu.get_node("%WorkshopButton")
 	for node_name in ["HomeTitle", "Coach", "CoachIndex", "HomeVersion"]:
 		var control: Control = menu.get_node("%" + node_name)
 		_check(control.is_visible_in_tree() and menu.get_global_rect().encloses(control.get_global_rect()),
 			"%s lisible dans la fenêtre de %s" % [node_name, window_size])
+		_check(not workshop.get_global_rect().intersects(control.get_global_rect()),
+			"Garage laisse %s lisible à %s" % [node_name, window_size])
 	var version: Label = menu.get_node("%HomeVersion")
 	_check(version.text == "v%s" % ProjectSettings.get_setting("application/config/version"), "Version installée sur l’accueil")
 	_check(not version.get_global_rect().intersects(menu.get_node("%Sound").get_global_rect()) and
@@ -105,7 +117,7 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	_check(root.gui_get_focus_owner() == primary, "Le départ reçoit le focus initial à %s" % window_size)
 	var main := ["Primary", "LoadRun", "Coop", "Scores", "Settings", "More"]
 	var extra := ["MoreBack", "HelpKeys", "Updates", "Benchmark", "Credits", "CinematicButton"]
-	var common := ["Previous", "Garage", "Next", "Sound", "Quit"]
+	var common := ["Previous", "Garage", "Next", "Sound", "WorkshopButton", "Quit"]
 	_check_buttons(menu, window_size, main + common)
 	for node_name in extra:
 		_check(not menu.get_node("%" + node_name).is_visible_in_tree(), "%s attend l’ouverture de Plus" % node_name)
@@ -155,6 +167,7 @@ func _check_resize(menu: Control) -> void:
 			and tabs.get_current_tab_control().get_global_rect().has_area(),
 			"Les onglets et leurs réglages disposent de toute la zone de contenu à %s" % window_size)
 		_check(settings.button_pressed and settings.is_visible_in_tree() and not menu.get_node("%Fleet").is_visible_in_tree()
+			and not menu.get_node("%WorkshopButton").is_visible_in_tree()
 			and panel.get_global_rect().encloses(back.get_global_rect()), "La navigation et le retour restent accessibles à %s" % window_size)
 		back.pressed.emit()
 		_check(not panel.visible and menu.get_node("%Fleet").is_visible_in_tree() and root.gui_get_focus_owner() == settings,
@@ -1062,25 +1075,78 @@ func _check_fleet(arcade: Node) -> void:
 	_check(coach.text == fleet[0].name and counter.text == "01 / %d" % fleet.size(), "Retour au premier bus")
 	reduced_motion.button_pressed = false
 
+func _check_workshop(arcade: Node) -> void:
+	var button: Button = arcade.get_node("%WorkshopButton")
+	var badge: Label = arcade.get_node("%TalentBadge")
+	var road: Node3D = arcade.get_node("Road")
+	var menu: Control = arcade.get_node("%Menu")
+	_check(button.text == "Garage" and not badge.visible and arcade._workshop == null,
+		"Le garage attend son ouverture et le badge reste masqué à zéro")
+	var options := arcade.get_node("%CabinetOptions")
+	options.talent_points = 12
+	_check(Store.new(arcade.storage_dir).values.talent_points == 12, "Le solde de talents persiste entre deux lancements")
+	await process_frame
+	_check(badge.is_visible_in_tree() and badge.text == "12" and menu.get_global_rect().encloses(badge.get_global_rect())
+		and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Le badge affiche le solde sans intercepter les clics")
+
+	# Un aperçu verrouillé diffère du bus jouable enregistré. Le retour doit conserver les deux.
+	var selected: String = arcade.get_node("%CabinetOptions").get_coach()
+	arcade.get_node("%Previous").pressed.emit()
+	var preview: String = arcade._preview_coach
+	var distance: float = arcade.run.road_z
+	var original := root.size
+	for keyboard in [true, false]:
+		if keyboard:
+			button.grab_focus()
+			_key(KEY_ENTER, true)
+			_key(KEY_ENTER, false)
+		else:
+			root.size = Vector2i(1100, 640)
+			await process_frame
+			_click(button)
+		await process_frame
+		var workshop: Control = arcade._workshop
+		_check(arcade.screen == arcade.Screen.WORKSHOP and workshop != null
+			and not menu.visible and not road.visible, "Le garage remplace l’accueil et la route")
+		if workshop == null:
+			break
+		var picture: TextureRect = workshop.get_node("Picture")
+		var output := root.get_stretch_transform() * picture.get_global_rect()
+		_check(picture.is_visible_in_tree() and output.is_equal_approx(Rect2(Vector2.ZERO, root.size))
+			and workshop.get_node("Scene/Garage").stations.size() == 3, "Les trois postes occupent tout l’écran à %s" % root.size)
+		arcade._physics_process(1.0 / 60.0)
+		if keyboard:
+			_key(KEY_ESCAPE, true)
+			_key(KEY_ESCAPE, false)
+		else:
+			_click(workshop.get_node("Back"))
+		await process_frame
+		_check(not is_instance_valid(workshop) and arcade._workshop == null and arcade.screen == arcade.Screen.HOME
+			and menu.visible and road.visible and button.has_focus(), "Échap et Retour libèrent le garage et rendent le focus")
+		_check(arcade.run.road_z == distance and preview != selected and arcade._preview_coach == preview
+			and arcade.get_node("%CabinetOptions").get_coach() == selected, "La route, l’aperçu et le bus sélectionné sont conservés")
+	options.talent_points = 1
+	_check(badge.text == "1" and button.accessibility_name.contains("1 point de talent disponible"),
+		"Le compteur se met à jour quand il ne reste qu’un point")
+	options.talent_points = 0
+	_check(not badge.visible, "Le badge disparaît au dernier point dépensé")
+	root.size = original
+	arcade.get_node("%Next").pressed.emit()
+
 func _check_home_panels(arcade: Node) -> void:
 	var garage: Button = arcade.get_node("%Garage")
 	var catalogue: Control = arcade.get_node("%HomeFleet")
 	var back: Button = arcade.get_node("%PanelBack")
 	await process_frame
-	for pressed in [true, false]:
-		var event := InputEventMouseButton.new()
-		event.button_index = MOUSE_BUTTON_LEFT
-		event.pressed = pressed
-		event.position = arcade.get_node("%Coach").get_global_rect().get_center()
-		root.push_input(event, true)
+	_click(arcade.get_node("%Coach"))
 	await process_frame
-	_check(catalogue.is_visible_in_tree(), "Le nom du bus ouvre le garage à la souris")
+	_check(catalogue.is_visible_in_tree(), "Le nom du bus ouvre le catalogue à la souris")
 	if not catalogue.is_visible_in_tree():
 		return
 	var grid: GridContainer = catalogue.find_child("Grid", true, false)
 	var choose: Button = catalogue.find_child("Choose", true, false)
 	var next: Button = catalogue.find_child("NextPage", true, false)
-	_check(catalogue.is_visible_in_tree() and grid.get_child_count() == 8, "Le garage présente huit vignettes")
+	_check(catalogue.is_visible_in_tree() and grid.get_child_count() == 8, "Le catalogue présente huit vignettes")
 	grid.get_child(4).pressed.emit()
 	_check(choose.text == "Bus actuel" and not arcade.get_node("%Primary").disabled, "La prévisualisation d’un bus verrouillé ne change pas le départ")
 	choose.pressed.emit()
@@ -1115,8 +1181,8 @@ func _check_pause_controls(arcade: Node) -> void:
 	var commands: Button = arcade.get_node("%CommandsButton")
 	var tabs: TabContainer = arcade.get_node("%CabinetOptions/%SettingsTabs")
 	await process_frame
-	_check(not menu.get_node("Layout/Footer").is_visible_in_tree() and not arcade.get_node("%Fleet").is_visible_in_tree(),
-		"La pause ne présente ni bandeau de touches ni sélecteur de bus")
+	_check(not menu.get_node("Layout/Footer").is_visible_in_tree() and not arcade.get_node("%Fleet").is_visible_in_tree()
+		and not arcade.get_node("%WorkshopButton").is_visible_in_tree(), "La pause masque le bandeau, le sélecteur et le garage")
 	_check(arcade.get_node("%Primary").text == "Reprendre" and root.gui_get_focus_owner() == arcade.get_node("%Primary"),
 		"La pause propose de reprendre la partie")
 	var original := root.size
@@ -1167,6 +1233,7 @@ func _check_scene() -> void:
 	var title: Label = arcade.get_node("%Title")
 	_check(home_title.is_visible_in_tree() and home_title.texture != null and home_title.accessibility_name == "BusStation4" and not title.visible, "Lettrage de l'accueil")
 	_check_fleet(arcade)
+	await _check_workshop(arcade)
 	await _check_home_panels(arcade)
 	arcade.get_node("%Next").pressed.emit()
 	_check(arcade.get_node("%Coach").text == "Combi Lagon", "Choix du bus")

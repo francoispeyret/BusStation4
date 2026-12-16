@@ -19,7 +19,7 @@ const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1, "msaa": MSAA_AUTO,
 	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
 	"reduced_motion": false, "fullscreen": true, "show_fps": false,
-	"keyboard": {},
+	"keyboard": {}, "talent_points": 0,
 }
 
 var values := DEFAULTS.duplicate()
@@ -125,6 +125,7 @@ static func _valid(key: String, value: Variant) -> bool:
 		"detail": return value in DETAILS
 		"targetFps": return _whole(value) and int(value) in FPS
 		"resolutionScale": return _whole(value) and int(value) in SCALES
+		"talent_points": return _whole(value) and int(value) >= 0
 		"msaa": return _whole(value) and int(value) in MSAA
 		"volume": return _whole(value) and value >= 1 and value <= 100
 		"boss_music_volume", "effects_volume": return _whole(value) and value >= 0 and value <= 100

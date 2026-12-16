@@ -8,11 +8,13 @@ Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coo
 
 ## Départ express
 
-Choisissez **Jouer en solo** ou **Jouer à deux** dès l’accueil. Les flèches du **Garage** font défiler les bus. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
+Choisissez **Jouer en solo** ou **Jouer à deux** dès l’accueil. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
+
+Le bouton orange **Garage**, en bas à gauche, ouvre l’atelier de nuit. Survolez les pneus, le moteur ou les sièges pour éclairer le contour du poste correspondant. Au clavier ou à la manette, utilisez les flèches gauche et droite. **Retour** ou **Échap** ramène à l’accueil en conservant le bus affiché.
 
 Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits. En course, appuyez sur **P** ou **Échap**, puis sélectionnez **Commandes** pour consulter ou modifier les touches.
 
-![L’Écolier dans le garage, à côté du nouveau menu de départ](docs/media/accueil-depart-express.png)
+![L’Écolier sur la route à côté du menu de départ](docs/media/accueil-depart-express.png)
 
 ## Sauvegarder et reprendre une course
 
