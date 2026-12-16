@@ -157,7 +157,7 @@ void fragment() {
 		}
 		vec3 shade = vec3(1.0);
 		shade *= mix(vec3(1.0), vec3(0.58, 0.76, 0.89), forest * (1.0 - sun_pool));
-		shade *= mix(vec3(1.0), vec3(0.35, 0.48, 0.78), night_air);
+		shade *= predawn_shade(night_air);
 		shade *= mix(vec3(1.0), vec3(0.45, 0.63, 0.82), city);
 		shade *= mix(vec3(1.0), vec3(0.67, 0.82, 0.97), whale);
 		shade *= mix(vec3(1.0), vec3(1.02, 0.78, 0.86), alpine);
@@ -234,7 +234,7 @@ void fragment() {
 		EMISSION += vec3(0.003, 0.006, 0.012) * shade_fill * (1.0 - 0.61 * surface_light);
 		EMISSION += vec3(0.002, 0.004, 0.009) * (forest + field_light + mesa) * (1.0 - paint.r);
 #endif
-		EMISSION += pigment_rgb(vec3(0.053, 0.065, 0.121)) * night_air;
+		EMISSION += predawn_bounce(night_air);
 		EMISSION += pigment_rgb(vec3(0.012, 0.036, 0.064)) * city;
 		EMISSION += reflected_energy(vec3(0.062, 0.009, 0.037)) * copper * paint.r;
 		EMISSION += reflected_energy(vec3(0.10, 0.088, 0.16)) * alpine * paint;

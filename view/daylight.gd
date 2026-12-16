@@ -367,6 +367,8 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	# À mi-opacité, garder un premier plan de brume dans les paysages les plus profonds.
 	# La tempête de neige remplace progressivement le voile du décor.
 	var profile := Vector3(haze.x, haze.y, density).lerp(Vector3(30.0, 68.0, 0.61), depth * (1.0 - snowstorm))
+	# Avant l’aube, le voile atteint aussi les cimes et les géants au-dessus de la nappe basse.
+	profile.x = lerpf(profile.x, 20.0, predawn)
 	var mist := 0.32 * predawn + 0.13 * crossing + 0.15 * forest * clear_day
 	var opacity := lerpf(SCENERY_OPACITY, 1.0, snowstorm)
 	scenery_haze = Vector4(profile.x, profile.y, profile.z * opacity, mist * opacity)

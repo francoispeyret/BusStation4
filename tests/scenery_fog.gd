@@ -3,11 +3,15 @@ extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
 const Daylight := preload("res://view/daylight.gd")
+const Scenery := preload("res://view/giants/scenery.gd")
 const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Prop := preload("res://view/road_creature.gd")
+const Passenger := preload("res://view/passenger.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const SIZE := Vector2i(480, 120)
+const WIDTH := 16.0
+const ROAD := [&"obstacle", &"voyageur"]
 var _failed := false
 
 
@@ -29,64 +33,55 @@ func _test() -> void:
 	view.add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	camera.size = 16.0
+	camera.size = WIDTH
 	var run := Run.new(false, false)
-	run.start_level_test(14, 27)
-	run.road_z = Run.Road.z_at_distance(14400.0)
+	run.start_giant_debug("ram", 41)
+	run.road_z = Run.Giants.center_z(run.road_lap())
 	var light := Daylight.new()
 	view.add_child(light)
+	var panels := _panels()
+	view.add_child(panels)
+	RenderingServer.render_loop_enabled = false
+
+	# Comparer tous les pigments sous le même ciel des Collines, au-dessus de la nappe basse.
+	panels.position = Vector3(0.0, 18.0, -12.0)
+	camera.position.y = panels.position.y
+	run.set_lighting_hour(12.0)
 	light.sample(run)
+	var noon := await _capture(view, panels, camera)
+	run.set_lighting_hour(3.0)
+	light.sample(run)
+	var night := await _capture(view, panels, camera)
+	for key in night:
+		if key == &"toit" or key in ROAD:
+			continue
+		var value: float = night[key].get_luminance()
+		_check(value > 0.09 and value < 0.67 * noon[key].get_luminance() and night[key].b > night[key].r,
+			"À 3 h, %s doit suivre la pénombre bleue du décor." % key)
+	for key in ROAD:
+		_check(night[key].get_luminance() > night.ewe.get_luminance() + 0.05,
+			"Le matériau de route %s doit rester lisible à 3 h." % key)
+	print("%d modèles. Bélier blanc à midi %s et à 3 h %s." % [night.size() - ROAD.size() - 1, noon.ram, night.ram])
+
 	# Isoler la brume des matériaux, sans lumière directe ni brouillard natif.
 	light.environment.background_mode = Environment.BG_COLOR
 	light.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	light.environment.tonemap_exposure = 1.0
-	light.environment.fog_depth_end = 750.0
-	light.environment.fog_depth_begin = 500.0
 	light.environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
 	light.environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	light.sun.hide()
 	light.sunset_rays.hide()
-	var cat := preload("res://view/giants/cat.gd").new()
-	var ram := preload("res://view/giants/ram.gd").new()
-	var walker := Wildlife.instantiate("walker0")
-	var obstacle := Prop.new("red_fox")
-	var materials: Array[Material] = [
-		PAINT, cat.find_child("Body", true, false).material_override,
-		ram.find_child("Body", true, false).material_override,
-		Wildlife.body_of(walker).material_override, obstacle.material_override,
-	]
-	var panels := Node3D.new()
-	view.add_child(panels)
-	# Présenter les vrais matériaux à profondeur égale sur des surfaces planes.
-	for i in materials.size():
-		var panel := MeshInstance3D.new()
-		panel.mesh = QuadMesh.new()
-		panel.extra_cull_margin = 24.0
-		panel.material_override = materials[i]
-		panel.position.x = (i - 2) * 3.0
-		panels.add_child(panel)
-	for model in [cat, ram, walker, obstacle]:
-		model.free()
-	RenderingServer.render_loop_enabled = false
-	for distance: float in [12.0, 70.0, 150.0]:
-		# Suivre la courbure du tracé sans rejoindre la nappe basse.
-		panels.position = Vector3(0.0, 18.0, -distance)
-		camera.position.y = panels.position.y - Terrain.GROUND_CURVATURE * pow(maxf(0.0, distance - 24.0), 2.0)
-		var dark := await _capture(view, 0.0)
-		var bright := await _capture(view, 1.0)
-		var delta: Array[float] = []
-		for child: MeshInstance3D in panels.get_children():
-			var x := roundi(camera.unproject_position(child.global_position).x)
-			delta.append(bright.get_pixel(x, SIZE.y >> 1).get_luminance() - dark.get_pixel(x, SIZE.y >> 1).get_luminance())
-		print("Brume à %.0f m (toit, chat, bélier, passant, obstacle) %s" % [distance, delta])
-		if distance < 30.0:
-			_check(delta.max() < 0.01, "Le premier plan doit rester net.")
-		else:
-			_check(delta[0] > 0.12, "Le décor du Village doit recevoir la brume.")
-			for i in [1, 2, 3]:
-				_check(delta[i] > 0.10, "Un modèle du décor reste hors de la brume.")
-			if distance < 80.0:
-				_check(delta[4] < 0.01, "Les obstacles gardent la visibilité de la route.")
+	await _check_fog(view, panels, camera, light, [12.0, 45.0])
+	run.start_level_test(14, 27)
+	run.road_z = Run.Road.z_at_distance(14400.0)
+	light.sample(run)
+	await _check_fog(view, panels, camera, light, [70.0, 150.0])
+	# Dans le sous-bois, le Cerf, les sapins et la chaussée partagent le même voile.
+	run.start_giant_debug("stag", 41)
+	run.road_z = Run.Giants.center_z(run.road_lap())
+	run.set_lighting_hour(3.0)
+	light.sample(run)
+	await _check_fog(view, panels, camera, light, [70.0], true)
 	RenderingServer.render_loop_enabled = true
 	view.queue_free()
 	await process_frame
@@ -94,13 +89,86 @@ func _test() -> void:
 	quit(1 if _failed else 0)
 
 
-func _capture(view: SubViewport, value: float) -> Image:
-	# Mesurer la réponse de chaque matériau à un changement de couleur de la brume.
-	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(value, value, value, 0.07))
+func _check_fog(view: SubViewport, panels: Node3D, camera: Camera3D, light: Daylight,
+		distances: Array, forest := false) -> void:
+	light.environment.fog_depth_end = 750.0
+	light.environment.fog_depth_begin = 500.0
+	for distance: float in distances:
+		# Suivre la courbure du tracé sans rejoindre la nappe basse.
+		panels.position.z = -distance
+		camera.position.y = panels.position.y - Terrain.GROUND_CURVATURE * pow(maxf(0.0, distance - 24.0), 2.0)
+		RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(0, 0, 0, 0.07))
+		var dark := await _capture(view, panels, camera)
+		RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(1, 1, 1, 0.07))
+		var bright := await _capture(view, panels, camera)
+		var delta := {}
+		for key in dark:
+			var response: float = (bright[key].srgb_to_linear() - dark[key].srgb_to_linear()).get_luminance()
+			delta[key] = snappedf(response, 0.001)
+		if distance < 30.0:
+			_check(delta.toit < 0.01, "Le premier plan doit rester net.")
+		else:
+			var minimum := 0.02 if forest or distance < 70.0 else 0.10
+			_check(delta.toit > minimum, "Brume du décor insuffisante à %.0f m." % distance)
+		for key in delta:
+			if key in ROAD and not forest:
+				_check((delta[key] < 0.01) == (distance < 80.0), "Visibilité incorrecte sur %s à %.0f m." % [key, distance])
+			else:
+				_check(absf(delta[key] - delta.toit) < 0.012, "Brume incohérente sur %s à %.0f m." % [key, distance])
+		print("Brume à %.0f m, décor %.3f, bélier %.3f, cerf %.3f, brebis %.3f, obstacle %.3f." % [
+			distance, delta.toit, delta.ram, delta.stag, delta.ewe, delta.obstacle])
+
+
+func _panels() -> Node3D:
+	# Comparer les vrais matériaux à profondeur égale sur des surfaces blanches.
+	var materials := {"toit": PAINT}
+	for giant: Dictionary in Run.Giants.ALL:
+		var model: Node3D = Scenery.BY_ID[giant.id].Model.new()
+		var body := model.find_child("Body", true, false) as MeshInstance3D
+		var paint := body.material_override.duplicate() as ShaderMaterial
+		paint.set_shader_parameter(&"albedo_texture", null)
+		materials[giant.id] = paint
+		model.free()
+	var kinds := Wildlife.SCENES.keys()
+	for i in Wildlife.WALKERS.size():
+		kinds.append("walker%d" % i)
+	for kind: String in kinds:
+		var inhabitant := Wildlife.instantiate(kind)
+		# Le Cerf et le Fennec existent aussi en taille ordinaire.
+		var key := "small_" + kind if materials.has(kind) else kind
+		materials[key] = Wildlife.body_of(inhabitant).material_override
+		inhabitant.free()
+	var obstacle := Prop.new("red_fox")
+	var passenger := Passenger.new(0)
+	materials.obstacle = obstacle.material_override
+	materials.voyageur = passenger.body.material_override
+	obstacle.free()
+	passenger.free()
+	var panels := Node3D.new()
+	var width := WIDTH / (materials.size() + 1)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(width, 1.0)
+	for key in materials:
+		var panel := MeshInstance3D.new()
+		panel.name = key
+		panel.mesh = quad
+		panel.extra_cull_margin = 24.0
+		panel.material_override = materials[key]
+		panel.position.x = width * (panels.get_child_count() - 0.5 * (materials.size() - 1))
+		panels.add_child(panel)
+	return panels
+
+
+func _capture(view: SubViewport, panels: Node3D, camera: Camera3D) -> Dictionary:
 	for frame in 3:
 		await process_frame
 		RenderingServer.force_draw(false, 1.0 / 60.0)
-	return view.get_texture().get_image()
+	var image := view.get_texture().get_image()
+	var colors := {}
+	for panel: MeshInstance3D in panels.get_children():
+		var x := roundi(camera.unproject_position(panel.global_position).x)
+		colors[panel.name] = image.get_pixel(x, SIZE.y >> 1)
+	return colors
 
 
 func _check(ok: bool, message: String) -> void:

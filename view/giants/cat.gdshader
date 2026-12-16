@@ -13,6 +13,7 @@ uniform vec4 edge_color : source_color = vec4(0.0);
 varying vec3 local_position;
 
 global uniform float fixture_light;
+global uniform vec4 sky_light_mix;
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic;
 
 // En Grande ville, la rangée de bureaux éclairés se reflète sur le Papillon.
@@ -46,9 +47,7 @@ void fragment() {
 	vec3 fill = mix(vec3(0.60, 0.56, 0.57), vec3(0.39, 0.40, 0.53), fixture_light);
 	EMISSION = coat * fill * (1.15 + sky * 0.32) + rim * fixture_light * vec3(0.075, 0.08, 0.14);
 	if (office_height > 0.0) {
-		vec3 amber = vec3(1.0, 0.54, 0.24);
 		EMISSION += coat * fixture_light * vec3(0.26, 0.22, 0.18);
-		EMISSION += amber * (coat + rim * 0.24) * office_glow * (0.17 + fixture_light * 0.57);
 	}
 	// Chaque espèce active uniquement sa propre source secondaire.
 	if (whale) {
@@ -80,5 +79,11 @@ void fragment() {
 		EMISSION += edge_color.rgb * edge_color.a * (0.11 * coat + rim * (0.62 + 0.38 * sky));
 	}
 
+	shade_inhabitant(sky_light_mix.x, ALBEDO, EMISSION);
+	// La rangée de bureaux reste une source de lumière locale sur les ailes.
+	if (office_height > 0.0) {
+		vec3 amber = vec3(1.0, 0.54, 0.24);
+		EMISSION += amber * (coat + rim * 0.24) * office_glow * (0.17 + fixture_light * 0.57);
+	}
 	FOG = scenery_fog(VERTEX, elevation);
 }

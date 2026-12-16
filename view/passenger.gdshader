@@ -2,8 +2,10 @@ shader_type spatial;
 render_mode world_vertex_coords, cull_disabled, specular_disabled;
 
 #include "res://view/biomes/course_projection.gdshaderinc"
+#include "res://view/paint_light.gdshaderinc"
 
 global uniform float fixture_light;
+global uniform vec4 sky_light_mix;
 uniform float daylight_fill = 0.48;
 // Les voyageurs des arrêts et les obstacles restent dans le plan de la route.
 uniform bool scenery = false;
@@ -24,5 +26,10 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	// Éclaircir les silhouettes sous l'abri, laisser le lampadaire prendre le relais la nuit.
 	EMISSION = COLOR.rgb * mix(daylight_fill, 0.15, fixture_light);
-	FOG = scenery ? scenery_fog(VERTEX, elevation) : course_fog(VERTEX);
+	if (scenery) {
+		shade_inhabitant(sky_light_mix.x, ALBEDO, EMISSION);
+		FOG = scenery_fog(VERTEX, elevation);
+	} else {
+		FOG = course_fog(VERTEX);
+	}
 }
