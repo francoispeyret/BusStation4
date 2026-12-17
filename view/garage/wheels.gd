@@ -2,12 +2,16 @@
 extends "res://view/garage/geometry.gd"
 ## Poste pneus. L'axe local des roues et des jantes est +Z.
 
+const Geometry := preload("res://view/garage/geometry.gd")
 const RUBBER := Color("29252f")
 const STEEL := Color("b6a6a4")
 const DARK := Color("222034")
 const GREEN := Color("67a58a")
 const FRAME := Color("427969")
 const HOSE := Color("ffbf16")
+
+var needle := Geometry.new()
+var gauge: Transform3D
 
 
 func build() -> void:
@@ -115,8 +119,8 @@ func _gauge() -> void:
 	for i in 9:
 		var tick := face * Basis(Vector3.BACK, PI * (0.84 - 0.21 * i))
 		box(center + face.z * 0.018 + tick.y * 0.203, Vector3(0.014, 0.053, 0.01), DARK, tick)
-	var needle := center + face.z * 0.032
-	cylinder(needle, needle + (face.x + face.y) * 0.17, 0.018, Color("ea2b2a"), 6, 0.004)
+	gauge = frame * Transform3D(face, center + face.z * 0.032)
+	needle.cylinder(Vector3.ZERO, Vector3(0.17, 0.17, 0), 0.018, Color("ea2b2a"), 6, 0.004)
 	cylinder(center, center + face.z * 0.044, 0.035, Color("a42221"), 8)
 
 

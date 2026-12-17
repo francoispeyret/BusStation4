@@ -1095,7 +1095,10 @@ func _check_workshop(arcade: Node) -> void:
 	var preview: String = arcade._preview_coach
 	var distance: float = arcade.run.road_z
 	var original := root.size
+	var motion: CheckButton = options.get_node("%ReducedMotion")
+	var was_reduced := motion.button_pressed
 	for keyboard in [true, false]:
+		motion.button_pressed = keyboard
 		if keyboard:
 			button.grab_focus()
 			_key(KEY_ENTER, true)
@@ -1110,6 +1113,23 @@ func _check_workshop(arcade: Node) -> void:
 			and not menu.visible and not road.visible, "Le garage remplace l’accueil et la route")
 		if workshop == null:
 			break
+		var garage := workshop.get_node("Scene/Garage")
+		_check(garage.is_processing() != motion.button_pressed, "Le garage respecte l’option Animations réduites")
+		if garage.is_processing():
+			garage.animate(0.0)
+			var rest: Dictionary[Node3D, Transform3D] = {}
+			for path in ["Pneus/Aiguille", "Moteur/Charge", "Cabine/Pan0", "Cabine/Pan1", "Lampe0"]:
+				var part := garage.get_node(path) as Node3D
+				rest[part] = part.transform
+			garage._process(2.15)
+			for part in rest:
+				_check(not rest[part].is_equal_approx(part.transform), "La pièce %s est animée" % part.name)
+			for part in workshop._copies:
+				_check(part.transform.is_equal_approx(workshop._copies[part].transform),
+					"Le masque de survol suit la pièce %s" % part.name)
+			motion.button_pressed = true
+			for part in rest:
+				_check(rest[part].is_equal_approx(part.transform), "La pièce %s revient au repos" % part.name)
 		var picture: TextureRect = workshop.get_node("Picture")
 		var output := root.get_stretch_transform() * picture.get_global_rect()
 		_check(picture.is_visible_in_tree() and output.is_equal_approx(Rect2(Vector2.ZERO, root.size))
@@ -1125,6 +1145,7 @@ func _check_workshop(arcade: Node) -> void:
 			and menu.visible and road.visible and button.has_focus(), "Échap et Retour libèrent le garage et rendent le focus")
 		_check(arcade.run.road_z == distance and preview != selected and arcade._preview_coach == preview
 			and arcade.get_node("%CabinetOptions").get_coach() == selected, "La route, l’aperçu et le bus sélectionné sont conservés")
+	motion.button_pressed = was_reduced
 	options.talent_points = 1
 	_check(badge.text == "1" and button.accessibility_name.contains("1 point de talent disponible"),
 		"Le compteur se met à jour quand il ne reste qu’un point")

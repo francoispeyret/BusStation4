@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode specular_disabled, ambient_light_disabled;
 
+uniform vec2 load_offset;
 varying vec3 world_pos;
 
 void vertex() {
@@ -18,7 +19,7 @@ void fragment() {
 	float grain = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
 	float near_bay = smoothstep(-6.0, 0.5, world_pos.z);
 	vec3 ambient = mix(vec3(0.021, 0.023, 0.093), vec3(0.024, 0.016, 0.055), near_bay);
-	float occlusion = max(contact(vec2(-0.2, -1.65), vec2(1.34, 0.94)),
+	float occlusion = max(contact(vec2(-0.2, -1.65) + load_offset, vec2(1.34, 0.94)),
 		max(contact(vec2(-3.99, 0.92), vec2(1.40, 0.92)), contact(vec2(2.65, 2.26), vec2(0.93, 0.30))));
 	ambient *= 1.0 - 0.63 * occlusion;
 	EMISSION = OUTPUT_IS_SRGB ? pow(ambient, vec3(0.4545)) : ambient;

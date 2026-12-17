@@ -10,6 +10,7 @@ const GOLD := Color("ffac1d")
 const LAMP := Color("ffdf8c")
 const FLOOR := Color("736484")
 const AISLES := [-4.16, 0.0, 4.16]
+const CEILING := 6.58
 const LEFT := -1.0
 const RIGHT := 0.55
 const LIP := 0.65
@@ -23,8 +24,6 @@ func build() -> void:
 	_skyline()
 	_mezzanine()
 	_furniture()
-	for x: float in AISLES:
-		_pendant(x)
 
 
 func pit_mask() -> ArrayMesh:
@@ -163,8 +162,9 @@ func _furniture() -> void:
 			box(Vector3(5.51, 2.35 - j * 0.57, -8.04), Vector3(0.45, 0.28, 0.37), Color("92503a"))
 
 
-func _pendant(x: float) -> void:
-	var p := Vector3(x, 3.58, -1.0)
+func build_pendant() -> void:
+	# Origine sur la fixation au plafond pour toute la suspension.
+	var p := Vector3.DOWN * 3.0
 	cylinder(p + Vector3.UP * 0.41, p + Vector3.UP * 3.0, 0.036, IRON)
 	cylinder(p + Vector3.UP * 0.32, p + Vector3.UP * 0.54, 0.17, IRON, 10, 0.125)
 	cylinder(p, p + Vector3.UP * 0.2, 0.52, GOLD, 12, 0.42)

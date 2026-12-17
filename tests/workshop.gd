@@ -27,6 +27,8 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var workshop: Control = preload("res://ui/workshop.tscn").instantiate()
+	# Comparer les contours à pose constante, même si plusieurs images s’écoulent.
+	workshop.reduced_motion = true
 	root.add_child(workshop)
 	for format: Vector2i in [Vector2i(1280, 720), Vector2i(660, 720)]:
 		root.size = format
@@ -47,6 +49,20 @@ func _run() -> void:
 		if cleared.get_data() != idle.get_data():
 			printerr("Contour résiduel sur le mur, format ", format)
 			failed = true
+		var garage := workshop.get_node("Scene/Garage")
+		garage.animate(2.15)
+		var moved := await _hover(workshop, Vector2(455, 315), "mouvement")
+		if moved.get_data() == idle.get_data():
+			printerr("La nouvelle pose du garage n’est pas affichée.")
+			failed = true
+		var active := await _hover(workshop, TARGETS.moteur, "balancement")
+		_check_outline(moved, active, 1, "moteur suspendu")
+		garage.set_reduced_motion(true)
+		var still := await _hover(workshop, Vector2(455, 315), "immobile")
+		# Une nouvelle passe d’éclairage peut arrondir quelques pixels différemment.
+		if still.compute_image_metrics(idle, false).peak_snr < 65.0:
+			printerr("L’option d’animations réduites doit rétablir la pose de repos.")
+			failed = true
 	workshop.queue_free()
 	await process_frame
 	quit(1 if failed else 0)
@@ -56,6 +72,8 @@ func _hover(workshop: Control, point: Vector2, label: String) -> Image:
 	var ratio := workshop.size / REFERENCE
 	var event := InputEventMouseMotion.new()
 	event.position = workshop.size * 0.5 + (point - REFERENCE * 0.5) * minf(ratio.x, ratio.y)
+	# Laisser passer les événements de la fenêtre avant le survol simulé.
+	await process_frame
 	root.push_input(event, true)
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()

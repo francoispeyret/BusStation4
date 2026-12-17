@@ -235,6 +235,8 @@ func _preferences_changed() -> void:
 		return
 	if screen == Screen.HOME:
 		_refresh_garage()
+	elif screen == Screen.WORKSHOP:
+		_workshop.reduced_motion = %CabinetOptions.reduced_motion
 	elif screen != Screen.CINEMATIC and not _coop_active() and not _race_coach.is_empty():
 		$Road.set_coach(_race_coach)
 
@@ -273,6 +275,7 @@ func _open_workshop() -> void:
 	%DebugPanel.hide()
 	$Road.hide()
 	_workshop = Workshop.instantiate()
+	_workshop.reduced_motion = %CabinetOptions.reduced_motion
 	_workshop.closed.connect(_close_workshop)
 	$UI/Screen.add_child(_workshop)
 

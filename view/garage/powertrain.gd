@@ -10,20 +10,26 @@ const ALLOY := Color("d3c7c7")
 const RED := Color("d91f25")
 const CAST := Color("a51b26")
 const EYE := Vector3(-0.28, 2.92, -1.92)
+const PIVOT := EYE + Vector3.DOWN * 0.045
+const CENTER := Vector3(-0.14, 1.235, -1.84)
 
 
 func build() -> void:
 	_hoist()
-	var engine := Transform3D(Basis(Vector3.UP, 0.68), Vector3(-0.14, 1.235, -1.84))
+	_spares()
+
+
+func build_load() -> void:
+	# La charge entière, maillons compris, est exprimée par rapport au crochet.
+	var engine := Transform3D(Basis(Vector3.UP, 0.68), CENTER - PIVOT)
 	for lug: Vector3 in [Vector3(-0.66, 0.72, -0.37), Vector3(0.52, 0.72, 0.08)]:
 		var anchor: Vector3 = engine * lug
 		torus(anchor, Vector3.BACK, 0.05, 0.024, IRON, 12)
-		_chain(anchor + Vector3.UP * 0.045, EYE + Vector3.DOWN * 0.045)
+		_chain(anchor + Vector3.UP * 0.045, Vector3.ZERO)
 	frame = engine
 	_engine()
 	_fan()
 	frame = Transform3D.IDENTITY
-	_spares()
 
 
 func _hoist() -> void:

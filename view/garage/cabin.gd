@@ -2,6 +2,7 @@
 extends "res://view/garage/geometry.gd"
 ## Poste cabine. Une banquette arrière et deux assises individuelles sur piétements.
 
+const Geometry := preload("res://view/garage/geometry.gd")
 const RED := Color("ad1d2b")
 const SEAT := Color("d4232c")
 const STEEL := Color("b4b1bf")
@@ -9,6 +10,9 @@ const FOOT := Color("302a38")
 const WHEEL := Color("252030")
 const ORANGE := Color("ff5914")
 const YELLOW := Color("fffc06")
+
+var flaps := [Geometry.new(), Geometry.new()]
+var seams: Array[Transform3D] = []
 
 
 func build() -> void:
@@ -89,7 +93,16 @@ func _vest() -> void:
 		Vector4(-0.329, 0.232, 0.012, 0.26),
 		Vector4(-0.363, 0.31, 0.020, 0.26),
 	]
+	# Le haut reste sur le dossier. Chaque pan pivote autour de sa couture,
+	# légèrement oblique du fait du pli central.
 	for side: float in [-1, 1]:
+		var shoulder: Vector4 = cuts[4]
+		var inside := Vector3(side * shoulder.z, shoulder.x, shoulder.y + 0.021)
+		var seam := Vector3(side * (shoulder.w - shoulder.z), 0, -0.021).normalized() * side
+		var pivot := Transform3D(Basis(seam, Vector3.UP, seam.cross(Vector3.UP)), inside)
+		var flap: Geometry = flaps[seams.size()]
+		seams.append(frame * pivot)
+		flap.frame = pivot.inverse()
 		for i in range(1, cuts.size()):
 			var a: Vector4 = cuts[i - 1]
 			var b: Vector4 = cuts[i]
@@ -98,10 +111,11 @@ func _vest() -> void:
 			var right := Vector3(side * a.w, a.x, a.y)
 			var lower_left := Vector3(side * b.z, b.x, b.y + 0.021)
 			var lower_right := Vector3(side * b.w, b.x, b.y)
+			var part: Geometry = self if i <= 4 else flap
 			if side > 0.0:
-				quad(left, lower_left, lower_right, right, fabric)
+				part.quad(left, lower_left, lower_right, right, fabric)
 			else:
-				quad(right, lower_right, lower_left, left, fabric)
+				part.quad(right, lower_right, lower_left, left, fabric)
 
 
 func _steering_wheel(center: Vector3, yaw: float) -> void:

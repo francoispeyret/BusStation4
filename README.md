@@ -12,6 +12,8 @@ Choisissez **Jouer en solo** ou **Jouer à deux** dès l’accueil. Les flèches
 
 Le bouton orange **Garage**, en bas à gauche, ouvre l’atelier de nuit. Survolez les pneus, le moteur ou les sièges pour éclairer le contour du poste correspondant. Au clavier ou à la manette, utilisez les flèches gauche et droite. **Retour** ou **Échap** ramène à l’accueil en conservant le bus affiché.
 
+Le moteur oscille au bout de ses chaînes, les lampes se balancent et l’aiguille du compresseur indique la montée en pression. L’option **Réduire les animations** immobilise l’atelier et conserve les contours au survol.
+
 Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits. En course, appuyez sur **P** ou **Échap**, puis sélectionnez **Commandes** pour consulter ou modifier les touches.
 
 ![L’Écolier sur la route à côté du menu de départ](docs/media/accueil-depart-express.png)
