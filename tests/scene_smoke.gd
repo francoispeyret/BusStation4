@@ -1136,6 +1136,23 @@ func _check_workshop(arcade: Node) -> void:
 			and workshop.get_node("Scene/Garage").stations.size() == 3, "Les trois postes occupent tout l’écran à %s" % root.size)
 		arcade._physics_process(1.0 / 60.0)
 		if keyboard:
+			for key in [KEY_RIGHT, KEY_RIGHT, KEY_ENTER, KEY_ENTER]:
+				_key(key, true)
+				_key(key, false)
+			var tree := workshop.get_node("Talents")
+			_check(tree.visible and tree._branch == ["speed", "rocket"]
+				and not workshop._travel, "Entrée ouvre le poste moteur puis ses talents sans travelling")
+			for key in [KEY_DOWN, KEY_ENTER]:
+				_key(key, true)
+				_key(key, false)
+			_check(options.talent_ranks.get("speed") == 1 and badge.text == "11"
+				and Store.new(arcade.storage_dir).values.talent_points == 11,
+				"Un achat au clavier actualise le badge et la sauvegarde")
+			for step in 2:
+				_key(KEY_ESCAPE, true)
+				_key(KEY_ESCAPE, false)
+				_check(not tree.visible and workshop.get_node("Actions").visible == (step == 0),
+					"Échap referme d’abord les talents, puis le gros plan")
 			_key(KEY_ESCAPE, true)
 			_key(KEY_ESCAPE, false)
 		else:
@@ -1411,6 +1428,14 @@ func _check_scene() -> void:
 	back.pressed.emit()
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.run.distance == 0 and arcade.run.health == 3, "Nouvelle course")
+	_check(arcade.run.career and arcade.run.talent_ranks.get("speed") == 1,
+		"La prochaine course solo reprend les talents du garage")
+	var options: Node = arcade.get_node("%CabinetOptions")
+	var before: int = options.talent_points
+	arcade.run.road_z = Run.Road.z_for_lap(2) + 1.0
+	arcade.run._update_lap()
+	_check(arcade.run.lap == 2 and options.talent_points == before and Store.new(temp).values.talent_points == before,
+		"Changer de tour laisse le solde du garage intact")
 	_key(KEY_P, true)
 	_key(KEY_P, false)
 	arcade.get_node("%EndRun").pressed.emit()

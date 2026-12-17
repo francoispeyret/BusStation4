@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="96" viewBox="0 0 960 96" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+  <!-- Esquive, tout-terrain, hydrophobe. -->
+  <path d="M22 80V62c0-23 51-6 51-30V14M56 31l17-17 16 17M8 16v12m0 14v12m80 4v14"/>
+  <g transform="translate(96)">
+    <path d="M6 76l26-46 12 20 14-30 32 56ZM20 55l13-4 9 10 10-10 10 6 10-12"/>
+  </g>
+  <g transform="translate(192)">
+    <path d="M48 9S24 37 24 52a24 24 0 1 0 48 0C72 37 48 9 48 9ZM36 53q0 10 11 11M10 80l76-63"/>
+  </g>
+  <!-- Vitesse, fusée. -->
+  <g transform="translate(288)">
+    <path d="M16 74a39 39 0 1 1 64 0H16ZM48 20v8M22 35l6 5m46-5-6 5M48 59l16-17"/>
+    <circle cx="48" cy="59" r="6"/>
+  </g>
+  <g transform="translate(384)">
+    <path d="M26 50C41 24 57 11 86 10c-1 29-14 46-40 60Zm0 0H9l15-18 17-2m4 39v17l18-15 2-17M13 68l-5 5m20-5L11 85m18-1 5-5"/>
+    <circle cx="61" cy="35" r="8"/>
+  </g>
+  <!-- File, permutation, touches. -->
+  <g transform="translate(480)">
+    <path d="M48 10 8 31l40 21 40-21ZM8 49l40 21 40-21M8 66l40 20 40-20"/>
+  </g>
+  <g transform="translate(576)">
+    <path d="M9 29h76L66 10m19 19L66 48M87 67H11l18 18M11 67l18-18"/>
+  </g>
+  <g transform="translate(672)">
+    <rect x="7" y="12" width="35" height="30" rx="6"/><rect x="54" y="12" width="35" height="30" rx="6"/>
+    <rect x="7" y="54" width="35" height="30" rx="6"/><path d="M55 54l30 9-11 8 11 11-5 5-11-11-7 11Z" fill="#fff" stroke-width="3"/>
+  </g>
+  <!-- Clé d’atelier, étoile des talents. -->
+  <g transform="translate(768)">
+    <path d="M82 34A25 25 0 0 1 51 59L26 84a10 10 0 0 1-14-14l25-25A25 25 0 0 1 62 12L48 26l4 14 14 4 16-16Z"/>
+  </g>
+  <path transform="translate(864)" d="M48 5 61 32 91 37 69 58 74 88 48 74 21 88 27 58 5 37 35 32Z" fill="#fff" stroke-width="2"/>
+</svg>

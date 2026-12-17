@@ -63,9 +63,54 @@ func _run() -> void:
 		if still.compute_image_metrics(idle, false).peak_snr < 65.0:
 			printerr("L’option d’animations réduites doit rétablir la pose de repos.")
 			failed = true
+		await _check_stations(workshop)
 	workshop.queue_free()
 	await process_frame
 	quit(1 if failed else 0)
+
+
+func _click(point: Vector2) -> void:
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = point
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _check_stations(workshop: Control) -> void:
+	var camera := workshop.get_node("Scene/Garage/Camera3D") as Camera3D
+	var home := camera.transform
+	var ratio := workshop.size / REFERENCE
+	var tree: Control = workshop.get_node("Talents")
+	var action: Button = workshop.get_node("Actions/Upgrade")
+	_click(workshop.size * Vector2(0.5, 0.06))
+	if action.is_visible_in_tree():
+		printerr("Le décor ne doit pas ouvrir une branche.")
+		failed = true
+	for target: String in TARGETS:
+		var point: Vector2 = workshop.size * 0.5 + (TARGETS[target] - REFERENCE * 0.5) * minf(ratio.x, ratio.y)
+		_click(point)
+		await _hover(workshop, Vector2(455, 315), "zoom-" + target)
+		var expected: int = 1 if target == "fosse" else TARGETS.keys().find(target)
+		if workshop._station != expected or not action.is_visible_in_tree() or camera.position.z >= home.origin.z:
+			printerr("Le clic ne cadre pas le poste ", target)
+			failed = true
+			return
+		_click(action.get_global_rect().get_center())
+		await _hover(workshop, Vector2(455, 315), "arbre-" + target)
+		if not tree.visible or not workshop.get_global_rect().encloses(tree.get_global_rect()) \
+				or tree._branch != tree.Talents.BRANCHES[expected]:
+			printerr("Arbre absent, mal placé ou incorrect pour ", target)
+			failed = true
+			return
+		_click(tree.get_node("Close").get_global_rect().get_center())
+		_click(workshop.get_node("Back").get_global_rect().get_center())
+		await RenderingServer.frame_post_draw
+		if not camera.transform.is_equal_approx(home) or action.is_visible_in_tree() or tree.visible:
+			printerr("Le garage doit retrouver sa vue d’ensemble.")
+			failed = true
+			return
 
 
 func _hover(workshop: Control, point: Vector2, label: String) -> Image:

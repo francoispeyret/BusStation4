@@ -1,6 +1,7 @@
 extends RefCounted
 ## Réglages natifs, progression du garage et top 10 local.
 
+const Talents := preload("res://arcade/talents.gd")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
 	"belvedere", "lilas", "bivouac", "solaire", "mistral", "bloc", "mue",
@@ -19,7 +20,7 @@ const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1, "msaa": MSAA_AUTO,
 	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
 	"reduced_motion": false, "fullscreen": true, "show_fps": false,
-	"keyboard": {}, "talent_points": 0,
+	"keyboard": {}, "talent_points": 0, "talent_ranks": {},
 }
 
 var values := DEFAULTS.duplicate()
@@ -42,6 +43,7 @@ func _init(directory: String) -> void:
 		for key in DEFAULTS:
 			if stored.has(key) and _valid(key, stored[key]):
 				values[key] = int(stored[key]) if DEFAULTS[key] is int else stored[key]
+		_read_talents(stored)
 	# Le Belvédère atteste d’une victoire contre l’Alien dans une ancienne sauvegarde.
 	if is_coach_unlocked(ALIEN_LEGACY_REWARD_COACH) and not is_coach_unlocked(ALIEN_REWARD_COACH):
 		unlock_coach(ALIEN_REWARD_COACH)
@@ -58,6 +60,41 @@ func set_value(key: String, value: Variant) -> bool:
 	var saved: Dictionary = latest if latest is Dictionary else values.duplicate()
 	saved[key] = value
 	return _write("cabinet.json", saved)
+
+
+func _read_talents(profile: Dictionary) -> void:
+	var balance = profile.get("talent_points")
+	values.talent_points = int(balance) if _valid("talent_points", balance) else 0
+	# JSON relit aussi les entiers comme des flottants. Isoler les entrées invalides.
+	var ranks := {}
+	var raw = profile.get("talent_ranks")
+	if raw is Dictionary:
+		for id in Talents.LIMITS:
+			var rank = raw.get(id)
+			if _whole(rank) and rank >= 0 and rank <= Talents.LIMITS[id]:
+				ranks[id] = int(rank)
+	values.talent_ranks = ranks
+
+
+func buy_talent(id: String) -> bool:
+	if not Talents.LIMITS.has(id):
+		return false
+	# Relire le solde pour ne pas dépenser deux fois les points d’une session précédente.
+	var profile = _read("cabinet.json")
+	if not profile is Dictionary:
+		return false
+	_read_talents(profile)
+	var rank: int = values.talent_ranks.get(id, 0)
+	if values.talent_points <= 0 or rank >= Talents.LIMITS[id]:
+		return false
+	# Le nouveau rang et le débit sont validés par un seul renommage atomique.
+	profile.talent_points = values.talent_points - 1
+	profile.talent_ranks = values.talent_ranks.duplicate()
+	profile.talent_ranks[id] = rank + 1
+	if not _write("cabinet.json", profile):
+		return false
+	_read_talents(profile)
+	return true
 
 
 func is_coach_unlocked(id: String) -> bool:

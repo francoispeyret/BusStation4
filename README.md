@@ -10,13 +10,21 @@ Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coo
 
 Choisissez **Jouer en solo** ou **Jouer à deux** dès l’accueil. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
 
-Le bouton orange **Garage**, en bas à gauche, ouvre l’atelier de nuit. Survolez les pneus, le moteur ou les sièges pour éclairer le contour du poste correspondant. Au clavier ou à la manette, utilisez les flèches gauche et droite. **Retour** ou **Échap** ramène à l’accueil en conservant le bus affiché.
-
-Le moteur oscille au bout de ses chaînes, les lampes se balancent et l’aiguille du compresseur indique la montée en pression. L’option **Réduire les animations** immobilise l’atelier et conserve les contours au survol.
-
 Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits. En course, appuyez sur **P** ou **Échap**, puis sélectionnez **Commandes** pour consulter ou modifier les touches.
 
 ![L’Écolier sur la route à côté du menu de départ](docs/media/accueil-depart-express.png)
+
+## Garage et talents
+
+Le bouton orange **Garage** se trouve en bas à gauche de l’accueil. Cliquez sur les pneus, le moteur ou les sièges, puis sur **Améliorer**. Au clavier ou à la manette, utilisez les flèches et validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme l’arbre, quitte le gros plan puis ramène à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
+
+Le badge rouge indique le solde disponible. Les courses ne rapportent pas encore de points de talent. Choisissez un talent pour comparer son effet actuel et le rang suivant. Chaque rang coûte un point, pour un total de 25. Vos achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
+
+| Poste | Talents |
+| --- | --- |
+| Pneus | **Esquive** ajoute 0,3 voie par rang, **Tout-terrain** compense jusqu’à 30 km/h de ralentissement sur le bas-côté et **Hydrophobe** réduit la durée des glissades sur l’eau jusqu’à 30 %. |
+| Moteur et fosse | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. |
+| Sièges | **Capacité** étend la file de trois à six pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les boutons à l’écran ou les touches **1 à 6**. |
 
 ## Sauvegarder et reprendre une course
 
@@ -77,7 +85,7 @@ En coop sur un même clavier, J1 joue à gauche et J2 à droite. En solo ou en L
 
 Au premier lancement et après réinitialisation, J1 accélère avec la touche située au-dessus de S. Le jeu détecte la disposition active du clavier pour afficher **Z** sur AZERTY ou **W** sur QWERTY.
 
-Un appui sur une touche de **drift** fait changer le bus d’une voie pour esquiver un obstacle.
+En solo, un **drift** déplace le bus de 0,6 à 1,5 voie selon le rang d’Esquive. Deux appuis espacés de moins d’une seconde réduisent la portée de 0,3 voie par enchaînement, avec un minimum de 0,6 voie. En coop, chaque drift couvre une voie.
 
 Pour modifier une commande, ouvrez **Réglages → Clavier**, sélectionnez la touche à remplacer et appuyez sur la nouvelle touche. **Échap** annule la saisie. Le jeu refuse les touches déjà attribuées et réserve **P** et **Échap** à la pause en course. Vos choix sont enregistrés sur cet appareil. Pour retrouver les touches par défaut, réinitialisez le clavier dans le même onglet.
 

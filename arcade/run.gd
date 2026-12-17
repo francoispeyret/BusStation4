@@ -6,6 +6,7 @@ signal event_happened(kind: String, points: int)
 signal radar_speeding(lane: float, absolute_z: float)
 
 const Road = preload("res://arcade/road.gd")
+const Talents := preload("res://arcade/talents.gd")
 const Giants := preload("res://arcade/giants.gd")
 const Passengers := preload("res://arcade/passengers.gd")
 const Traffic = preload("res://arcade/traffic.gd")
@@ -54,6 +55,8 @@ const TIRE_WIDTH := 0.29
 const MAX_HEADING := 0.54
 const DODGE_SECONDS := 0.30
 const DODGE_YAW := 0.24
+const DODGE_RECOVERY := 1.0
+const SLIP_SECONDS := 1.6
 const BASE_COACH_LENGTH := 5.23 # Longueur de L’Alpin dans le catalogue.
 const MAX_DEPTH_OFFSET := 2.5 * BASE_COACH_LENGTH
 const SOLO_DEPTH_OFFSET := 0.08
@@ -89,6 +92,7 @@ const SNOWPLOW_SPEED_KMH := 180.0
 const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
 const SNOWPLOW_FLIGHT_SECONDS := 1.55
 const SPELL_CAPACITY := 3
+const MAX_SPELL_CAPACITY := SPELL_CAPACITY + Talents.LIMITS.capacity
 const SPELLS := ["snowflake", "alien", "balloon", AttackSpell.SAW, AttackSpell.EAGLE]
 const SPELL_FINISH_SECONDS := 0.12
 const BALLOON_SECONDS := 4.0
@@ -214,6 +218,8 @@ var sequence := 0
 # Les transitions de boss changent la séquence mais conservent le même parcours.
 var route_sequence := 0
 var course_seed := 0
+var career := false
+var talent_ranks := {}
 var scenic := false
 var phase := "driving"
 var intro_progress := 1.0
@@ -284,6 +290,7 @@ var _random_state := 0
 var _placement_rng := RandomNumberGenerator.new()
 var _loot_rng := RandomNumberGenerator.new()
 var _loot_ready_z: Dictionary[String, float] = {}
+var _rocket_roll_lap := 0
 var _scenery_seed := 0
 var _scenery_state := 0
 var _fixed_laps := 0
@@ -323,6 +330,9 @@ var _lane_motion := 0.0
 var _dodge_lanes := 0.0
 var _dodge_progress := 0.0
 var _dodge_entry_heading := 0.0
+var _dodge_ready_at := 0.0
+var _dodge_penalty := 0
+var _slip_scale := 1.0
 var _slide_direction := 1.0
 var _jump_progress := 0.0
 var _jump_rate := 0.0
@@ -578,8 +588,13 @@ func _road_z_at_course(reference_z: float) -> float:
 	return reference_z if depth_offset == 0.0 else Road.z_at_distance(Road.metres_at_z(reference_z) + depth_offset)
 
 
-func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_start := LIGHT_NOON_SECONDS) -> void:
+func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_start := LIGHT_NOON_SECONDS,
+		ranks: Variant = null) -> void:
 	_reset_start(seed_value, cinematic, start_lane, lighting_start, 0)
+	# Seul le départ d’une carrière solo fournit les rangs, même à zéro.
+	if player_count == 1 and ranks is Dictionary and Talents.valid_ranks(ranks):
+		career = true
+		talent_ranks.assign(ranks)
 	_fill_road()
 
 
@@ -605,6 +620,12 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	completed_laps: int, start_offset := 0.0) -> void:
 	_invalidate_route()
 	course_seed = seed_value & 0xffffffff
+	career = false
+	talent_ranks = {}
+	_rocket_roll_lap = 0
+	_dodge_ready_at = 0.0
+	_dodge_penalty = 0
+	_slip_scale = 1.0
 	scenic = false
 	_random_state = course_seed
 	_placement_rng.seed = course_seed ^ 0x7f4a7c15
@@ -848,7 +869,16 @@ func request_dodge(direction: int) -> void:
 	var room := float(lanes.back()) - side * lane_x
 	if room <= 0.0 or is_zero_approx(room):
 		return
-	_dodge_lanes = side * minf(1.0, room)
+	var width := 1.0
+	if career:
+		# Chaque esquive consécutive enlève un cran jusqu’au plancher.
+		if time >= _dodge_ready_at:
+			_dodge_penalty = 0
+		var rank := int(talent_ranks.get("dodge", 0))
+		width = 0.6 + 0.3 * maxi(0, rank - _dodge_penalty)
+		_dodge_penalty = mini(rank, _dodge_penalty + 1)
+		_dodge_ready_at = time + DODGE_RECOVERY
+	_dodge_lanes = side * minf(width, room)
 	_dodge_progress = 0.0
 	_dodge_entry_heading = heading
 
@@ -862,11 +892,27 @@ func _end_dodge() -> void:
 	world_heading = atan(road_slope(road_z))
 
 
-func release_spell() -> bool:
-	if (phase != "driving" or finished or health <= 0.0
-			or not active_spell.is_empty() or alien_transport_active() or spell_queue.is_empty()):
+func spell_capacity() -> int:
+	return SPELL_CAPACITY + int(talent_ranks.get("capacity", 0))
+
+
+func _can_choose_spell() -> bool:
+	return phase == "driving" and not finished and health > 0.0 and active_spell.is_empty() \
+		and not alien_transport_active()
+
+
+func swap_spell() -> bool:
+	if not _can_choose_spell() or spell_queue.size() < 2 or not talent_ranks.get("swap", 0):
 		return false
-	var kind := spell_queue[0]
+	spell_queue.append(spell_queue.pop_front())
+	return true
+
+
+func release_spell(index := 0) -> bool:
+	if not _can_choose_spell() or index < 0 or index >= spell_queue.size() \
+			or (index > 0 and not talent_ranks.get("direct", 0)):
+		return false
+	var kind := spell_queue[index]
 	match kind:
 		"snowflake":
 			_activate_road_bonus(kind)
@@ -887,6 +933,11 @@ func release_spell() -> bool:
 			_end_dodge()
 		AttackSpell.SAW, AttackSpell.EAGLE:
 			attack_spell = AttackSpell.new(kind, self)
+	# Le sort actif occupe toujours la première bulle jusqu’à son expiration.
+	# Ne toucher à l’ordre des autres qu’une fois le lancement accepté.
+	if index > 0:
+		spell_queue.remove_at(index)
+		spell_queue.push_front(kind)
 	active_spell = kind
 	_spell_started = time
 	_spell_finished_at = -1.0
@@ -1427,7 +1478,8 @@ func _advance(dt: float, depth_command: float, motion_driver = null, shared_path
 			var other := _depth_adjustment(_partner_depth, partner_placement.y, partner_depth_delta)
 			adjustment = clampf(adjustment + other, minf(0.0, minf(adjustment, other)),
 				maxf(0.0, maxf(adjustment, other)))
-		target_speed = clampf(target_speed + adjustment * TARGET_SPEED_RATE * dt, 0.0, MAX_TARGET_SPEED)
+		var maximum := MAX_TARGET_SPEED + 5.0 * int(talent_ranks.get("speed", 0))
+		target_speed = clampf(target_speed + adjustment * TARGET_SPEED_RATE * dt, 0.0, maximum)
 	var shoulder_limited: bool = shoulder_contact > 0.0 or (partner_drives
 		and not partner.alien_transport_active() and partner.shoulder_contact > 0.0)
 	var shared_power: bool = powered or (partner_drives and partner.rocket_remaining > 0.0 and not forced_braking)
@@ -1895,9 +1947,12 @@ func _update_speed(dt: float, powered: bool, shared_boost: bool, shoulder_limite
 	elif powered:
 		speed = move_toward(speed, ROCKET_SPEED, 55.0 * dt)
 	elif boost > 0.0 or shared_boost:
-		speed = move_toward(speed, maxf(speed, BOOST_SPEED), 36.0 * dt)
+		speed = move_toward(speed, maxf(speed, maxf(BOOST_SPEED, target_speed)), 36.0 * dt)
 	else:
-		var target := target_speed * SHOULDER_SPEED_FACTOR if shoulder_limited else target_speed
+		var target := target_speed
+		if shoulder_limited:
+			var relief := 10.0 * int(talent_ranks.get("offroad", 0))
+			target = minf(target_speed, target_speed * SHOULDER_SPEED_FACTOR + relief)
 		if braking:
 			target = minf(34.0, target)
 		var rate := 62.0 + 1.5 * maxf(0.0, speed - 165.0) if speed > target else 13.0
@@ -1928,7 +1983,8 @@ func _steering_motion(path: float, dt: float, command: float, remaining_slip: fl
 	var slip_yaw := 0.0
 	if remaining_slip > 0.0:
 		grip = 0.55
-		slip_yaw = _slide_direction * 2.1 * sin(remaining_slip * 8.3) * sin(PI * remaining_slip / 1.6)
+		var slide := remaining_slip / _slip_scale
+		slip_yaw = _slide_direction * 2.1 * sin(slide * 8.3) * sin(PI * slide / SLIP_SECONDS)
 	var previous_heading := world_heading
 	var road_angle := atan(road_slope(road_z))
 	var yaw := path / WHEELBASE * tan(wheel_angle) * grip + slip_yaw * dt
@@ -2167,6 +2223,14 @@ func _roll_road_loot(z: float, allowed_loot: Array[String] = []) -> String:
 	if total_weight == 0:
 		return ""
 	var roll := _loot_rng.randi_range(1, total_weight)
+	# Une chance supplémentaire sur vingt au premier emplacement admissible
+	# du tour. Son tirage indépendant conserve les suites aléatoires de la route.
+	if talent_ranks.get("rocket", 0) and "rocket" in eligible:
+		var level := lap_for_road_marker(Road.lap_at_z(spawn_z))
+		if level > _rocket_roll_lap:
+			_rocket_roll_lap = level
+			if hash(Vector2i(course_seed, level)) % 20 == 0:
+				return "rocket"
 	for kind in eligible:
 		roll -= int(LOOT_WEIGHTS[kind])
 		if roll <= 0:
@@ -2282,7 +2346,7 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 		contact_height = object.get("contact_height", hazard.height)
 	if jump_height <= contact_height and _touches(dx, dz, world_heading - road_angle, dimensions.x, dimensions.y):
 		if object.get("pickup_type", _pickup_type(type)) == "spell":
-			if spell_queue.size() >= SPELL_CAPACITY or object.get("spell_owner", player_index) != player_index:
+			if spell_queue.size() >= spell_capacity() or object.get("spell_owner", player_index) != player_index:
 				return false
 		_mark_object_passed(object)
 		if ghost:
@@ -2358,7 +2422,7 @@ func _event(kind: String, points := 0) -> void:
 
 
 func store_spell(kind: String) -> bool:
-	if spell_queue.size() >= SPELL_CAPACITY:
+	if spell_queue.size() >= spell_capacity():
 		return false
 	spell_queue.append(kind)
 	return true
@@ -2367,7 +2431,7 @@ func store_spell(kind: String) -> bool:
 func _encounter(object: Dictionary) -> void:
 	var type: String = object.type
 	var is_spell: bool = object.get("pickup_type", _pickup_type(type)) == "spell"
-	if is_spell and spell_queue.size() >= SPELL_CAPACITY:
+	if is_spell and spell_queue.size() >= spell_capacity():
 		return
 	if _road_items and boss == null and LOOT_WEIGHTS.has(type):
 		world_driver()._loot_ready_z[type] = road_z + _loot_cooldown(type)
@@ -2392,7 +2456,9 @@ func _encounter(object: Dictionary) -> void:
 			_cancel_shared_propulsion()
 		"oil", OIL_SPILL:
 			_end_dodge()
-			slip = 1.6
+			# "oil" est la flaque d’eau historique. L’huile ne dépend pas d’Hydrophobe.
+			_slip_scale = 1.0 - 0.1 * int(talent_ranks.get("hydro", 0)) if type == "oil" else 1.0
+			slip = SLIP_SECONDS * _slip_scale
 			_slide_direction = -1.0 if _random() < 0.5 else 1.0
 			if teammate() == null:
 				speed *= 0.8

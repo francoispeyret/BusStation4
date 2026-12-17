@@ -11,6 +11,7 @@ const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
 const CoopMenu := preload("res://ui/coop_menu.gd")
 const CoopInput := preload("res://ui/coop_driver_input.gd")
+const SpellShortcuts := preload("res://ui/spell_shortcuts.gd")
 const Workshop := preload("res://ui/workshop.tscn")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const SOUND_ON := preload("res://ui/icons/sound-on.svg")
@@ -103,6 +104,7 @@ var _race_coach := ""
 var _level_test_laps := -1
 var _garage_reveal := false
 var _workshop: Control
+var _spell_shortcuts := SpellShortcuts.new()
 var _active_panel: Control
 var _panel_opener: Button
 var _score_summary := ""
@@ -125,6 +127,7 @@ func _connect_run() -> void:
 
 
 func _ready() -> void:
+	%HUD.add_child(_spell_shortcuts)
 	get_window().min_size = Vector2i(660, 384)
 	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
 	get_window().focus_exited.connect(_on_focus_lost)
@@ -275,6 +278,7 @@ func _open_workshop() -> void:
 	%DebugPanel.hide()
 	$Road.hide()
 	_workshop = Workshop.instantiate()
+	_workshop.profile = %CabinetOptions
 	_workshop.reduced_motion = %CabinetOptions.reduced_motion
 	_workshop.closed.connect(_close_workshop)
 	$UI/Screen.add_child(_workshop)
@@ -418,7 +422,8 @@ func _on_primary() -> void:
 				return
 			_race_coach = _preview_coach
 		$Road.set_coach(_race_coach)
-		run.start(randi(), not %CabinetOptions.reduced_motion)
+		run.start(randi(), not %CabinetOptions.reduced_motion, 0.0, Run.LIGHT_NOON_SECONDS,
+			%CabinetOptions.talent_ranks)
 		_reset_run_ui()
 		%Life.update_lives(run.health, 0.0, false, run.bumper_health)
 		$Audio.start_run(run.speed)
@@ -630,6 +635,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	elif _handle_boss_dialogue_input(event, run):
+		get_viewport().set_input_as_handled()
+		return
+	elif screen == Screen.DRIVING and _spell_shortcuts.handle_input(event, run):
 		get_viewport().set_input_as_handled()
 		return
 	elif screen == Screen.DRIVING and CoopInput.is_spell_event(event):
@@ -1079,6 +1087,7 @@ func _refresh_hud(state, dt: float) -> void:
 			%FpsCounter.text = "%d FPS" % roundi(Engine.get_frames_per_second())
 			_fps_refresh_in = 1.0
 	var coop := _coop_active()
+	_spell_shortcuts.refresh(state if screen == Screen.DRIVING and not coop else null)
 	%Score.get_parent().visible = not coop
 	%Status.visible = not coop
 	%CoopHUD.visible = coop

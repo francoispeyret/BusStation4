@@ -61,6 +61,13 @@ func _foundation() -> void:
 
 
 func _hall() -> void:
+	# Les travellings vers les pneus et la cabine révèlent les murs latéraux.
+	for side: int in [-1, 1]:
+		box(Vector3(side * 14.85, 3.3, 0), Vector3(0.35, 6.6, 21), Color("3a3655"))
+		box(Vector3(side * 14.65, 1.52, 0), Vector3(0.06, 0.43, 21), Color("9a4a2a"))
+		box(Vector3(side * 14.65, 0.645, 0), Vector3(0.06, 1.31, 21), Color("272a54"))
+		for z in [-8.0, -3.0, 2.0, 7.0]:
+			box(Vector3(side * 14.5, 3.3, z), Vector3(0.36, 6.6, 0.34), STEEL)
 	box(Vector3(0, 2.1, -9.35), Vector3(31, 4.2, 0.45), Color("3a3655"))
 	box(Vector3(0, 1.52, -9.1), Vector3(31, 0.43, 0.04), Color("9a4a2a"))
 	box(Vector3(0, 0.645, -9.1), Vector3(31, 1.31, 0.04), Color("272a54"))
