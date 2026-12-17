@@ -1430,6 +1430,7 @@ func _check_scene() -> void:
 	_check(arcade.run.distance == 0 and arcade.run.health == 3, "Nouvelle course")
 	_check(arcade.run.career and arcade.run.talent_ranks.get("speed") == 1,
 		"La prochaine course solo reprend les talents du garage")
+	_check(arcade.run.spell_capacity() == 1, "La carrière démarre avec une seule place pour les pouvoirs")
 	var options: Node = arcade.get_node("%CabinetOptions")
 	var before: int = options.talent_points
 	arcade.run.road_z = Run.Road.z_for_lap(2) + 1.0

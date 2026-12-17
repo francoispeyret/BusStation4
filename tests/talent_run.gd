@@ -12,6 +12,7 @@ func _initialize() -> void:
 	_test_engine()
 	_test_spells()
 	_test_saves()
+	_test_old_queue()
 	if not failed:
 		print("Huit talents vérifiés en course solo, y compris à la reprise.")
 	quit(1 if failed else 0)
@@ -82,23 +83,29 @@ func _test_engine() -> void:
 
 
 func _test_spells() -> void:
-	var run := _solo({})
+	for rank in 3:
+		var trial := _solo({} if rank == 0 else {"capacity": rank})
+		_check(trial.spell_capacity() == 1 + rank, "Capacité au rang %d" % rank)
+		for i in 1 + rank:
+			_check(trial.store_spell("balloon"), "Place disponible au rang %d" % rank)
+		_check(not trial.store_spell("alien"), "File pleine au rang %d" % rank)
+	var run := _solo({"capacity": 1})
 	run.store_spell("balloon")
 	run.store_spell("snowflake")
-	_check(not run.swap_spell() and not run.release_spell(1), "Sans talent, le premier pouvoir reste prioritaire.")
-	run = _solo({"capacity": 3, "swap": 1, "direct": 1})
-	for kind in ["alien", "snowflake", "balloon", "alien", "balloon", "snowflake", "alien"]:
+	_check(not run.swap_spell() and not run.release_spell(1), "La capacité seule respecte l’ordre de la file.")
+	run = _solo({"capacity": 2, "swap": 1, "direct": 1})
+	for kind in ["snowflake", "alien", "balloon", "alien"]:
 		run._add_object(run.lane_x, 0.2, kind)
 		run.step(FRAME, 0.0, false)
-	_check(run.spell_queue.size() == 6 and not run.store_spell("alien"), "Capacité de six pouvoirs.")
-	_check(run.swap_spell() and run.spell_queue.back() == "alien", "Rotation du premier pouvoir en fin de file.")
+	_check(run.spell_queue == ["snowflake", "alien", "balloon"], "Le quatrième pouvoir reste sur la route.")
+	_check(run.swap_spell() and run.spell_queue.back() == "snowflake", "Rotation du premier pouvoir en fin de file.")
 	var order := run.spell_queue.duplicate()
 	run.jump_height = 1.0
 	_check(not run.release_spell(1) and run.spell_queue == order, "Un lancement refusé ne permute rien.")
 	run.jump_height = 0.0
-	_check(run.release_spell(4) and not run.swap_spell() and run.active_spell == "snowflake",
+	_check(run.release_spell(2) and not run.swap_spell() and run.active_spell == "snowflake",
 		"Le pouvoir choisi devient actif et empêche la permutation.")
-	order.remove_at(4)
+	order.remove_at(2)
 	for i in 240:
 		run.step(FRAME, 0.0, false)
 	_check(run.spell_queue == order, "L’ordre relatif des autres pouvoirs est conservé.")
@@ -106,20 +113,47 @@ func _test_spells() -> void:
 
 func _test_saves() -> void:
 	var run := _solo(Run.Talents.LIMITS)
-	for i in 6:
+	for i in 3:
 		run.store_spell("balloon")
 	run.request_dodge(1)
 	run._encounter({"type": "oil"})
 	var bytes := Snapshot.encode(run)
 	var copy := Snapshot.decode(bytes)
-	_check(copy != null and Snapshot.encode(copy) == bytes, "Restituer les talents et six pouvoirs en dérapage.")
+	_check(copy != null and Snapshot.encode(copy) == bytes, "Restituer les talents et trois pouvoirs en dérapage.")
 	var data: Dictionary = bytes_to_var(bytes)
-	data.talent_ranks.capacity = 2
+	data.talent_ranks.capacity = 1
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser une capacité incohérente.")
 	run.start(10)
 	_check(not run.career and run.spell_capacity() == 3, "Les autres modes conservent leurs règles.")
 	data = bytes_to_var(Snapshot.encode(run))
-	for key in ["career", "talent_ranks", "_dodge_ready_at", "_dodge_penalty", "_slip_scale", "_rocket_roll_lap"]:
+	for key in ["_legacy_spells", "career", "talent_ranks", "_dodge_ready_at", "_dodge_penalty", "_slip_scale", "_rocket_roll_lap"]:
 		data.erase(key)
 	var legacy := Snapshot.decode(var_to_bytes(data))
 	_check(legacy != null and not legacy.career, "Les sauvegardes antérieures au garage restent jouables.")
+
+
+func _test_old_queue() -> void:
+	var run := _solo({})
+	run.store_spell("snowflake")
+	run.release_spell()
+	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	data.erase("_legacy_spells")
+	data.spell_queue.append_array(["balloon", "alien"])
+	var copy := Snapshot.decode(var_to_bytes(data))
+	_check(copy != null and copy.spell_queue == ["snowflake"] and copy.active_spell == "snowflake"
+		and not copy.store_spell("alien"), "L’ancienne file conserve le pouvoir actif dans l’unique place.")
+	if copy == null:
+		return
+	copy = Snapshot.decode(Snapshot.encode(copy))
+	_check(copy != null, "Recharger le surplus d’une ancienne file.")
+	if copy == null:
+		return
+	for i in 240:
+		copy.step(FRAME, 0.0, false)
+	_check(copy.spell_queue == ["balloon"], "Le pouvoir suivant est conservé même après une nouvelle sauvegarde.")
+	data.spell_queue.append_array(["alien", "balloon", "snowflake"])
+	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un dépassement de l’ancienne capacité.")
+	data.talent_ranks = {"capacity": 3}
+	copy = Snapshot.decode(var_to_bytes(data))
+	_check(copy != null and copy.talent_ranks.capacity == 2 and copy.spell_capacity() == 3
+		and copy.spell_queue == ["snowflake", "balloon", "alien"], "Une ancienne file pleine passe à trois places.")

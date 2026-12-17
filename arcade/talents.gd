@@ -1,6 +1,7 @@
 extends RefCounted
 ## Chaque rang du garage coûte un point. Une clé absente représente le rang zéro.
 
+const BASE_SPELL_CAPACITY := 1
 const BRANCHES := [
 	["dodge", "offroad", "hydro"],
 	["speed", "rocket"],
@@ -9,7 +10,7 @@ const BRANCHES := [
 const LIMITS := {
 	"dodge": 3, "offroad": 3, "hydro": 3,
 	"speed": 10, "rocket": 1,
-	"capacity": 3, "swap": 1, "direct": 1,
+	"capacity": 2, "swap": 1, "direct": 1,
 }
 
 

@@ -39,12 +39,33 @@ static func decode(bytes: PackedByteArray) -> Run:
 	if not data.has("career") and not data.has("talent_ranks"):
 		for key in ["career", "talent_ranks", "_rocket_roll_lap", "_dodge_ready_at", "_dodge_penalty", "_slip_scale"]:
 			data[key] = run.get(key)
+	var old_queue: bool = not data.has("_legacy_spells")
+	if old_queue:
+		data._legacy_spells = run._legacy_spells
 	if not _restore(run, data):
 		return null
+	if old_queue and run.career:
+		# L’ancienne file allait de trois à six pouvoirs. Garder le sort actif
+		# en tête et remettre le surplus en jeu à mesure que des places se libèrent.
+		var rank = run.talent_ranks.get("capacity", 0)
+		if not rank is int or rank < 0 or rank > 3 or run.spell_queue.size() > 3 + rank:
+			return null
+		if rank == 3:
+			run.talent_ranks.capacity = Run.Talents.LIMITS.capacity
+		var slots := run.spell_capacity()
+		if run.spell_queue.size() > slots:
+			run._legacy_spells = run.spell_queue.slice(slots)
+			run.spell_queue.resize(slots)
 	if not Run.Talents.valid_ranks(run.talent_ranks) or (not run.career and not run.talent_ranks.is_empty()) \
 			or not is_finite(run._dodge_ready_at) or run._dodge_penalty < 0 or run._dodge_penalty > 3 \
 			or run._rocket_roll_lap < 0 or not is_finite(run._slip_scale) or run._slip_scale < 0.7 or run._slip_scale > 1.0:
 		return null
+	if not run._legacy_spells.is_empty():
+		if not run.career or run.spell_queue.size() != run.spell_capacity() or run._legacy_spells.size() > 3:
+			return null
+		for spell in run._legacy_spells:
+			if spell not in Run.SPELLS:
+				return null
 	if run.player_count != 1 or run.scenic or run.finished or run.lap < 1 or run.biome not in Run.BIOMES \
 			or not is_finite(run.road_z) or not is_finite(run.distance) or not is_finite(run.time) \
 			or not is_finite(run.speed) or not is_finite(run.lane_x) or not is_finite(run.world_heading) \

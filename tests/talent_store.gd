@@ -27,7 +27,7 @@ func _exercise() -> void:
 	var directory := temp.get_current_dir()
 	var path := directory.path_join("cabinet.json")
 	_check(Talents.valid_ranks({}) and Talents.valid_ranks(Talents.LIMITS), "Rangs initiaux et maximaux valides")
-	for invalid in [{"swap": 2}, {"speed": -1}, {"direct": false}, {"hydro": 2.5}, {"other": 1}]:
+	for invalid in [{"capacity": 3}, {"swap": 2}, {"speed": -1}, {"direct": false}, {"hydro": 2.5}, {"other": 1}]:
 		_check(not Talents.valid_ranks(invalid), "Rangs invalides acceptés %s" % invalid)
 
 	# Le profil précédent ne contenait que le solde de points.
@@ -59,13 +59,21 @@ func _exercise() -> void:
 			for i in range(options.talent_ranks.get(id, 0), Talents.LIMITS[id]):
 				_check(options.buy_talent(id), "Achat de %s au rang %d" % [id, i + 1])
 			_check(not options.buy_talent(id), "Le rang maximal bloque tout nouvel achat de %s" % id)
-	_check(options.talent_points == 7 and Store.new(directory).values.talent_ranks == Talents.LIMITS,
-		"Les 23 rangs restants sont acquis, le solde non utilisé est conservé")
+	_check(options.talent_points == 8 and Store.new(directory).values.talent_ranks == Talents.LIMITS,
+		"Les 22 rangs restants sont acquis, le solde non utilisé est conservé")
 	options.queue_free()
 	await process_frame
 
 	file = FileAccess.open(path, FileAccess.WRITE)
-	file.store_string('{"talent_points":-1,"talent_ranks":{"dodge":2,"hydro":4,"speed":0.5,"swap":true,"other":1}}')
+	file.store_string('{"talent_points":5,"talent_ranks":{"capacity":3,"swap":1}}')
+	file.close()
+	var previous := Store.new(directory)
+	_check(previous.values.talent_ranks == {"capacity": 2, "swap": 1}
+		and not previous.buy_talent("capacity") and previous.values.talent_points == 5,
+		"L’ancien rang trois reste au maximum sans changer le solde")
+
+	file = FileAccess.open(path, FileAccess.WRITE)
+	file.store_string('{"talent_points":-1,"talent_ranks":{"dodge":2,"hydro":4,"capacity":4,"speed":0.5,"swap":true,"other":1}}')
 	file.close()
 	var malformed := Store.new(directory)
 	_check(malformed.values.talent_points == 0 and malformed.values.talent_ranks == {"dodge": 2},

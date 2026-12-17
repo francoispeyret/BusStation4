@@ -91,8 +91,7 @@ const SNOWPLOW_METRES := 150.0
 const SNOWPLOW_SPEED_KMH := 180.0
 const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
 const SNOWPLOW_FLIGHT_SECONDS := 1.55
-const SPELL_CAPACITY := 3
-const MAX_SPELL_CAPACITY := SPELL_CAPACITY + Talents.LIMITS.capacity
+const MAX_SPELL_CAPACITY := Talents.BASE_SPELL_CAPACITY + Talents.LIMITS.capacity
 const SPELLS := ["snowflake", "alien", "balloon", AttackSpell.SAW, AttackSpell.EAGLE]
 const SPELL_FINISH_SECONDS := 0.12
 const BALLOON_SECONDS := 4.0
@@ -251,6 +250,8 @@ var spring_ready := false
 var active_bonus := ""
 var bonus_remaining := 0.0
 var spell_queue: Array[String] = []
+# Seules les sauvegardes de l’ancienne file à six places peuvent avoir un surplus.
+var _legacy_spells: Array[String] = []
 var active_spell := ""
 var balloon_elapsed: float:
 	get: return time - _spell_started if active_spell == "balloon" and _spell_finished_at < 0.0 else -1.0
@@ -893,7 +894,9 @@ func _end_dodge() -> void:
 
 
 func spell_capacity() -> int:
-	return SPELL_CAPACITY + int(talent_ranks.get("capacity", 0))
+	if not career:
+		return MAX_SPELL_CAPACITY
+	return Talents.BASE_SPELL_CAPACITY + int(talent_ranks.get("capacity", 0))
 
 
 func _can_choose_spell() -> bool:
@@ -956,6 +959,8 @@ func _advance_spell() -> void:
 			_reset_jump()
 	elif time - _spell_finished_at >= SPELL_FINISH_SECONDS:
 		spell_queue.pop_front()
+		if not _legacy_spells.is_empty():
+			spell_queue.append(_legacy_spells.pop_front())
 		active_spell = ""
 		spell_completed += 1
 
@@ -964,6 +969,7 @@ func _clear_spells() -> void:
 	if balloon_elapsed >= 0.0:
 		_reset_jump()
 	spell_queue.clear()
+	_legacy_spells.clear()
 	attack_spell = null
 	active_spell = ""
 	spell_completed = 0

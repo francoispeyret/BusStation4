@@ -37,13 +37,19 @@ func _test() -> void:
 	run.store_spell("balloon")
 	bar.refresh(run)
 	_check(not bar.visible and not bar.handle_input(_key(KEY_1), run), "Pas d’accès direct sans talent")
-	run.start(23, false, 0.0, 0.0, {"swap": 1, "direct": 1, "capacity": 3})
-	for spell in ["snowflake", "alien", "balloon", "gwen_saw", "gwen_eagle", "balloon"]:
+	run.start(23, false, 0.0, 0.0, {"direct": 1})
+	run.store_spell("balloon")
+	bar.refresh(run)
+	_check(bar._slots[0].visible and not bar._slots[1].visible and not run.store_spell("alien"),
+		"L’accès direct seul conserve la place de départ")
+	run.start(23, false, 0.0, 0.0, {"swap": 1, "direct": 1, "capacity": 2})
+	for spell in ["snowflake", "alien", "balloon"]:
 		run.store_spell(spell)
 	stack.render_run(run, true)
 	bar.refresh(run)
 	await process_frame
-	_check(bar._slots.back().is_visible_in_tree() and bar._swap.visible, "Six commandes et la permutation")
+	_check(bar._slots.size() == 3 and bar._slots.back().is_visible_in_tree() and bar._swap.visible,
+		"Trois commandes et la permutation")
 	for i in Run.MAX_SPELL_CAPACITY:
 		var globe := stack._globes[i]
 		_check(globe.visible and globe.position.y - globe.scale.y >= 1.0
@@ -71,9 +77,10 @@ func _test() -> void:
 	InputMap.action_add_event("brake", conflict)
 	_check(not bar.handle_input(conflict, run), "Le raccourci de freinage personnalisé reste prioritaire")
 	InputMap.action_erase_event("brake", conflict)
-	_check(bar.handle_input(_key(KEY_6), run) and run.active_spell == "alien", "La touche 6 déclenche le dernier pouvoir")
+	_check(not bar.handle_input(_key(KEY_4), run), "Pas de quatrième emplacement")
+	_check(bar.handle_input(_key(KEY_3), run) and run.active_spell == "alien", "La touche 3 déclenche le dernier pouvoir")
 
-	run.start(23, false, 0.0, 0.0, {"direct": 1})
+	run.start(23, false, 0.0, 0.0, {"direct": 1, "capacity": 1})
 	run.store_spell("balloon")
 	run.store_spell("snowflake")
 	bar.refresh(run)
@@ -85,7 +92,7 @@ func _test() -> void:
 	mouse.pressed = false
 	root.push_input(mouse, true)
 	_check(run.active_spell == "snowflake" and run.spell_queue.back() == "balloon", "Le clic vise le bon pouvoir")
-	run.start(23, false, 0.0, 0.0, {"swap": 1})
+	run.start(23, false, 0.0, 0.0, {"swap": 1, "capacity": 1})
 	run.store_spell("balloon")
 	run.store_spell("snowflake")
 	bar.refresh(run)
@@ -100,5 +107,5 @@ func _test() -> void:
 	bar.free()
 	stack.free()
 	if not failed:
-		print("File des pouvoirs vérifiée avec six sphères, permutation, touches directes, manette et tactile.")
+		print("File des pouvoirs vérifiée avec trois sphères, permutation, touches directes, manette et tactile.")
 	quit(1 if failed else 0)

@@ -71,7 +71,12 @@ func _read_talents(profile: Dictionary) -> void:
 	if raw is Dictionary:
 		for id in Talents.LIMITS:
 			var rank = raw.get(id)
-			if _whole(rank) and rank >= 0 and rank <= Talents.LIMITS[id]:
+			if not _whole(rank):
+				continue
+			# L’ancien troisième rang de capacité reste au maximum, sans toucher au solde.
+			if id == "capacity" and rank == 3:
+				rank = Talents.LIMITS.capacity
+			if rank >= 0 and rank <= Talents.LIMITS[id]:
 				ranks[id] = int(rank)
 	values.talent_ranks = ranks
 

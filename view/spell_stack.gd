@@ -55,17 +55,13 @@ func mount(rear_z: float, width: float, height: float, lamp_height: float) -> vo
 	var height_per_radius := 1.0 + SECONDARY_RADIUS_RATIO + SLOT_SPACING * (1.0 + 3.0 * SECONDARY_RADIUS_RATIO)
 	var large := minf(0.21 * width, (ceiling - base) / height_per_radius)
 	var small := large * SECONDARY_RADIUS_RATIO
-	_radii = PackedFloat32Array([large, small, small, small, small, small])
+	_radii = PackedFloat32Array([large, small, small])
 	var bottom := base + small
 	var middle := bottom + 2.0 * SLOT_SPACING * small
 	var top := middle + SLOT_SPACING * (large + small)
 	var depth := rear_z + small * 0.86
-	# La file étendue occupe deux colonnes. Même emboîtement pour les six sphères.
-	_centres = PackedVector3Array()
-	for y: float in [top, middle, bottom]:
-		_centres.append(Vector3(0.0, y, depth))
-	for y: float in [top, middle, bottom]:
-		_centres.append(Vector3((large + small) * SLOT_SPACING, y, depth))
+	# Même profondeur pour les trois sphères et léger emboîtement dans le dos du car.
+	_centres = PackedVector3Array([Vector3(0.0, top, depth), Vector3(0.0, middle, depth), Vector3(0.0, bottom, depth)])
 
 
 func render_run(run: Run, reduced_motion: bool) -> void:
@@ -113,8 +109,6 @@ func render_run(run: Run, reduced_motion: bool) -> void:
 		if index < _shifted_icons and index + 1 < Run.MAX_SPELL_CAPACITY:
 			centre = _centres[index + 1].lerp(centre, travel)
 			radius = lerpf(_radii[index + 1], radius, travel)
-		if run.spell_capacity() > Run.SPELL_CAPACITY:
-			centre.x -= _radii[1] * SLOT_SPACING
 		globe.position = centre
 		globe.scale = Vector3.ONE * radius
 		var fill := 1.0 if reduced_motion else clampf((run.time - _fill_started_at[index]) / FILL_SECONDS, 0.0, 1.0)

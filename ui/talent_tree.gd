@@ -18,9 +18,9 @@ const HINTS := {
 	"hydro": "Chaque rang réduit de 10 % la durée du dérapage dans une flaque d’eau.",
 	"speed": "Augmente de 5 km/h par rang la vitesse maximale du régulateur.",
 	"rocket": "Ajoute 5 % de chance de trouver une fusée sur chaque tour où elle peut apparaître.",
-	"capacity": "Ajoute une place par rang pour garder davantage de pouvoirs en réserve.",
+	"capacity": "Tu commences avec une place. Chaque rang en ajoute une, jusqu’à trois pouvoirs.",
 	"swap": "Avec Tab ou Y / triangle, décale le premier pouvoir en fin de file.",
-	"direct": "Utilise les touches 1 à 6 ou le bouton de chaque pouvoir pour le déclencher directement.",
+	"direct": "Utilise les touches 1 à 3 ou le bouton de chaque pouvoir pour le déclencher directement.",
 }
 const GOLD := Color("ffbf52")
 const PALE := Color("fffaef")
@@ -238,7 +238,9 @@ func _benefit(id: String, rank: int) -> String:
 		"hydro": return "−%d %%" % (10 * rank) if rank else "0 %"
 		"speed": return "%d km/h" % (90 + rank * 5)
 		"rocket": return "+5 %" if rank else "0 %"
-		"capacity": return "%d places" % (3 + rank)
+		"capacity":
+			var slots := Talents.BASE_SPELL_CAPACITY + rank
+			return "1 place" if slots == 1 else "%d places" % slots
 		_: return "Débloqué" if rank else "Verrouillé"
 
 
