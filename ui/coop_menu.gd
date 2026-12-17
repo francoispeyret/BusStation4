@@ -222,6 +222,7 @@ func _build_modes() -> void:
 		_mode_art.append(illustration)
 		var choose := Button.new()
 		choose.name = mode
+		choose.theme_type_variation = &"MenuTile"
 		choose.text = info[0]
 		choose.tooltip_text = info[1]
 		choose.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -244,7 +245,9 @@ func _style_mode_button(button: Button, color: Color) -> void:
 	button.add_theme_color_override("font_focus_color", color)
 	button.add_theme_stylebox_override("normal", _box(Color("#25414c"), EDGE, 8))
 	button.add_theme_stylebox_override("hover", _box(Color("#304f59"), color, 8))
-	button.add_theme_stylebox_override("pressed", _box(color, Color.TRANSPARENT, 8))
+	var pressed := _box(color, Color.TRANSPARENT, 8)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("hover_pressed", pressed)
 
 
 func _build_join() -> void:

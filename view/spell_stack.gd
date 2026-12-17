@@ -28,7 +28,7 @@ func _ready() -> void:
 	sphere.height = 2.0
 	sphere.radial_segments = 24
 	sphere.rings = 16
-	for index in Run.SPELL_CAPACITY:
+	for index in Run.MAX_SPELL_CAPACITY:
 		var globe := MeshInstance3D.new()
 		globe.name = "Globe%d" % (index + 1)
 		globe.mesh = sphere
@@ -93,7 +93,7 @@ func render_run(run: Run, reduced_motion: bool) -> void:
 	else:
 		_shifted_icons = 0
 
-	for index in Run.SPELL_CAPACITY:
+	for index in Run.MAX_SPELL_CAPACITY:
 		var globe := _globes[index]
 		var icon := _icons[index]
 		var occupied := index < count
@@ -106,7 +106,7 @@ func render_run(run: Run, reduced_motion: bool) -> void:
 			icon.mesh = mesh
 		var centre := _centres[index]
 		var radius := _radii[index]
-		if index < _shifted_icons and index + 1 < Run.SPELL_CAPACITY:
+		if index < _shifted_icons and index + 1 < Run.MAX_SPELL_CAPACITY:
 			centre = _centres[index + 1].lerp(centre, travel)
 			radius = lerpf(_radii[index + 1], radius, travel)
 		globe.position = centre

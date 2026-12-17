@@ -1,0 +1,210 @@
+extends SceneTree
+## Parcours réel accueil → solo → pause → bilan → recharge, sur un profil jetable.
+
+const Arcade := preload("res://arcade.tscn")
+const Run := preload("res://arcade/run.gd")
+const Career := preload("res://arcade/career.gd")
+const Store := preload("res://ui/cabinet_store.gd")
+const RunStore := preload("res://ui/run_store.gd")
+const FRAME := 1.0 / 60.0
+var failed := false
+var temp := DirAccess.create_temp("bs4-career-")
+var game
+var card: Control
+var notice: Control
+
+
+func _initialize() -> void:
+	_exercise.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failed = true
+		printerr(message)
+
+
+func _capture(label: String) -> void:
+	for i in 4:
+		await process_frame
+	if card.is_visible_in_tree():
+		var rect := card.get_global_rect()
+		_check(not rect.intersects(game.menu_layout.board.get_global_rect())
+			and game.get_node("%Menu").get_global_rect().encloses(rect), "Carte hors zone · " + label)
+	if DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().size() > 0:
+		# Une fenêtre masquée peut suspendre le rendu automatique sur macOS.
+		RenderingServer.force_draw(false)
+		var path := OS.get_cmdline_user_args()[0].path_join(label + ".png")
+		_check(root.get_texture().get_image().save_png(path) == OK, "Capture · " + label)
+
+
+func _press(button: String) -> void:
+	game.get_node("%" + button).pressed.emit()
+
+
+func _finish() -> void:
+	game._pause()
+	_press("EndRun")
+	for i in 300:
+		game._physics_process(0.1)
+		if game.screen == game.Screen.RESULTS:
+			break
+	_check(game.screen == game.Screen.RESULTS, "Fin de course")
+
+
+func _exercise() -> void:
+	var directory := temp.get_current_dir()
+	var store := Store.new(directory)
+	store.set_value("sound", false)
+	store.set_value("fullscreen", false)
+	root.size = Vector2i(1280, 720)
+	game = Arcade.instantiate()
+	game.storage_dir = directory
+	root.add_child(game)
+	game.set_physics_process(false)
+	card = game.get_node("%Menu/CareerCard")
+	notice = game.get_node("%HUD/QuestNotice")
+	var profile := game.get_node("%CabinetOptions") as Control
+	var badge := game.get_node("%TalentBadge") as Label
+	var saves := RunStore.new(directory)
+	await process_frame
+	_check(not badge.visible and not card.visible and not notice.visible, "Accueil sans gains")
+	_press("Primary")
+	game.run.phase = "driving"
+	game.run.objects.clear()
+	game.run.quests.collect("passengers", 7)
+	for i in 9:
+		game.run._encounter({"type": "ticket"})
+	game.run.speed = Run.INITIAL_TARGET_SPEED
+	game.run.distance = 935.0
+	game.run._bonus = 8965
+	game._physics_process(FRAME)
+	game._pause()
+	_check(card.visible and "0 / 28" in card.accessibility_name and "9 / 10" in card.accessibility_description
+		and "7 / 10" in card.accessibility_description, "Premiers paliers en pause")
+	await _capture("01-objectifs")
+	root.size = Vector2i(660, 720)
+	await _capture("pause-portrait")
+	root.size = Vector2i(1280, 720)
+	_press("Settings")
+	await process_frame
+	await process_frame
+	_check(not card.visible, "La carte laisse place aux réglages")
+	game._set_panel(null)
+	_check(saves.save(game.run, "alpin", -1, null), "Enregistrement à neuf tickets")
+	var slot: String = saves.list_runs()[0].id
+	_press("Primary")
+	game.run._add_object(game.run.lane_x, 0.1, "ticket")
+	for i in 34:
+		game._physics_process(FRAME)
+	_check(profile.talent_points == 2 and badge.text == "2" and badge.visible
+		and Store.new(directory).completed_quests.size() == 2, "Deux validations immédiates, profil et badge")
+	_check(notice.is_visible_in_tree() and "10 tickets" in notice.accessibility_name
+		and "+1 point" in notice.accessibility_name, "Premier ticket de notification")
+	await _capture("02-notification")
+	game._pause()
+	var elapsed: float = notice._elapsed
+	game._physics_process(1.0)
+	_check(notice._elapsed == elapsed and not notice.is_visible_in_tree(), "Notification figée en pause")
+	_check("10 / 50" in card.accessibility_description and "/ 25 000" in card.accessibility_description,
+		"Les jauges poursuivent la série en cours")
+	await _capture("03-reussites")
+	_press("Primary")
+	for i in 17:
+		game._physics_process(0.18)
+	_check("10 000 points" in notice.accessibility_name, "Deuxième notification après la première")
+	for i in 18:
+		game._physics_process(0.18)
+	_check(not notice.visible, "File de notifications épuisée")
+	# Deux nouveaux seuils d’un coup, toujours dans la première course.
+	game.run.distance = floorf(game.run.distance)
+	game.run._bonus = 50000 - floori(game.run.distance)
+	game._physics_process(FRAME)
+	_check(profile.talent_points == 4 and profile.completed_quests.has_all(
+		["score_10000", "score_25000", "score_50000", "tickets_10"]), "Chaque palier gagne un point")
+	_check("25 000 points" in notice.accessibility_name, "Les paliers sont annoncés dans l’ordre")
+	notice.advance(3.5, false, 22.0)
+	_check("50 000 points" in notice.accessibility_name, "Annonce du dernier palier")
+	game._pause()
+	_check("50 000 / 100 000" in card.accessibility_description and "4 points gagnés" in card.accessibility_description,
+		"Le prochain palier est proposé dès la même course")
+	await _capture("03-paliers")
+	_press("Primary")
+	_finish()
+	_check("Bilan" in card.accessibility_name and "4 points gagnés" in card.accessibility_description
+		and "3 paliers" in card.accessibility_description, "Récapitulatif des objectifs")
+	await _capture("04-bilan")
+	_press("Home")
+	_check(profile.buy_talent("capacity") and badge.text == "3", "Dépense au Garage")
+	_press("LoadRun")
+	game._load_run(slot)
+	_check(game.screen == game.Screen.PAUSED and game.run.quests.counts.tickets == 9
+		and game.run.quests.targets.tickets == 50 and game.run.talent_ranks.is_empty(),
+		"Compteurs et rangs de la sauvegarde, prochaine cible du profil")
+	_press("Primary")
+	game.run._encounter({"type": "ticket"})
+	game._physics_process(FRAME)
+	_check(profile.talent_points == 3 and not notice.visible and game.run.quests.reached.is_empty(),
+		"Pas de double gain après rechargement")
+	_finish()
+	_press("Primary")
+	_check(game.run.quests.counts.tickets == 0 and game.run.quests.targets.tickets == 50
+		and game.run.quests.targets.score == 100000 and game.run.talent_ranks.capacity == 1, "Nouvelle course avec paliers et achat")
+	game._pause()
+	await _capture("05-course-suivante")
+	_press("Primary")
+	# Se placer dans la zone du premier géant sans trafic, puis agir au clavier.
+	game.run.phase = "driving"
+	game.run.speed = Run.INITIAL_TARGET_SPEED
+	game.run.objects.clear()
+	game.run._next_road_item_z = INF
+	game.run._traffic._next_spawn = INF
+	game.run.distance = Run.Giants.center_metres(Run.Giants.FIRST_LAP) - 42.0
+	game.run.road_z = Run.Road.z_at_distance(game.run.distance)
+	game.run.world_heading = atan(Run.road_slope(game.run.road_z))
+	game._physics_process(FRAME)
+	_check("Maintiens" in game.get_node("%Effect").text, "Indication de freinage devant le géant")
+	Input.action_press("speed_down_p2")
+	for i in 36:
+		game._physics_process(0.1)
+	Input.action_release("speed_down_p2")
+	_check(profile.completed_quests.has("giant") and "Repartir" in game.get_node("%Effect").text
+		and "Un arrêt de géant" in notice.accessibility_name, "Arrêt et redémarrage devant le géant")
+	await _capture("06-geant")
+	_finish()
+	_press("Home")
+
+	# Placer la limite entre deux validations de la même image.
+	for id in Career.ids():
+		if profile.completed_quests.size() == 23:
+			break
+		if id not in ["tickets_50", "tickets_100", "tickets_200"]:
+			profile.complete_quest(id)
+	_press("Primary")
+	game.run.quests.collect("tickets", 100)
+	game._physics_process(FRAME)
+	_check(profile.completed_quests.size() == 25 and profile.talent_points == 23
+		and game.run.quests.reached.tickets_50 == Career.Award.POINT
+		and game.run.quests.reached.tickets_100 == Career.Award.BONUS, "Seul le 24e objectif paie")
+	notice.advance(3.5, true, 22.0)
+	_check("Défi bonus" in notice.accessibility_name and notice.modulate.a == 1.0, "Défi bonus et animations réduites")
+	_finish()
+	_press("Home")
+	for id in Career.ids():
+		profile.complete_quest(id)
+	_press("Primary")
+	game._pause()
+	_check("28 / 28" in card.accessibility_name and "Carrière complète" in card.accessibility_description
+		and profile.talent_points == 23, "100 % sans 25e point")
+	await _capture("07-carriere-complete")
+	_press("Primary")
+	_finish()
+	_press("Home")
+	game._start_level_test(0)
+	game._pause()
+	_check(not card.visible and not notice.visible and not game.run.career, "Level Test indépendant")
+	game.queue_free()
+	await create_timer(0.35).timeout
+	if not failed:
+		print("Carrière solo vérifiée, notifications, sauvegarde, achat, plafond et objectifs bonus.")
+	quit(1 if failed else 0)

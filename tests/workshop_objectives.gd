@@ -1,0 +1,161 @@
+extends SceneTree
+## Parcours des objectifs du Garage avec un profil temporaire. Ajouter -- <dossier> pour les captures.
+
+const Career := preload("res://arcade/career.gd")
+const Store := preload("res://ui/cabinet_store.gd")
+const SAMPLE := [
+	"tickets_10", "tickets_50", "passengers_10", "passengers_25", "passengers_50",
+	"score_10000", "score_25000", "score_50000", "score_100000",
+	"giant", "boss_nyc_taxi", "boss_snowplow",
+]
+const WIDE := Vector2i(1440, 810)
+const TALL := Vector2i(660, 720)
+
+var failed := false
+var workshop: Control
+var panel: Control
+
+
+func _initialize() -> void:
+	_exercise.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failed = true
+		printerr("ÉCHEC — " + message)
+
+
+func _click(point: Vector2) -> void:
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.position = point
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _key(code: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _tap(button: JoyButton) -> void:
+	for down in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = down
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+
+
+func _capture(label: String) -> void:
+	for i in 4:
+		await process_frame
+	if DisplayServer.get_name() != "headless" and not OS.get_cmdline_user_args().is_empty():
+		var folder := OS.get_cmdline_user_args()[0]
+		DirAccess.make_dir_recursive_absolute(folder)
+		await RenderingServer.frame_post_draw
+		var path := folder.path_join("%s-%d.png" % [label, root.size.x])
+		_check(root.get_texture().get_image().save_png(path) == OK, "Capture " + path)
+
+
+func _check_panel(done: Dictionary, expected: int) -> void:
+	var percent := "%d %%" % roundi(100.0 * expected / 28)
+	_check(panel.is_visible_in_tree() and panel.progress_summary.text == percent, "Progression attendue " + percent)
+	var rect := panel.get_global_rect()
+	_check(workshop.get_global_rect().encloses(rect), "Fenêtre entière visible")
+	_check(panel.entries.size() == 28 and panel.entries.has_all(Career.ids()), "Les 28 objectifs de la carrière")
+	var occupied: Array[Rect2] = []
+	for id in Career.ids():
+		var item := panel.entries.get(id) as Control
+		var state := "accompli" if done.has(id) else "à faire"
+		_check(item != null and item.is_visible_in_tree() and rect.encloses(item.get_global_rect())
+			and state in item.accessibility_name, "%s · %s · %s" % [id, state, root.size])
+		if item != null:
+			var bounds := item.get_global_rect()
+			for previous in occupied:
+				_check(not previous.intersects(bounds), "Chevauchement des objectifs · " + id)
+			occupied.append(bounds)
+
+
+func _exercise() -> void:
+	var temp := DirAccess.create_temp("bs4-garage-objectifs-")
+	var store := Store.new(temp.get_current_dir())
+	store.set_value("sound", false)
+	store.set_value("fullscreen", false)
+	store.set_value("reduced_motion", true)
+	root.size = WIDE
+	var game := preload("res://arcade.tscn").instantiate()
+	game.storage_dir = temp.get_current_dir()
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	var profile := game.get_node("%CabinetOptions") as Control
+	game.get_node("%WorkshopButton").pressed.emit()
+	workshop = game._workshop
+	var button := workshop.get_node("Objectives") as Button
+	panel = workshop.get_node("ObjectivesPanel")
+	var talents := workshop.get_node("Talents") as Control
+	_check(button.text == "Objectifs" and button.visible and not panel.visible, "Vue d’ensemble du Garage")
+	await _capture("01-garage")
+
+	for count in [0, 12, 24, 28]:
+		if count == 12:
+			for id in SAMPLE:
+				profile.complete_quest(id)
+			_check(profile.buy_talent("capacity"), "Achat avant consultation")
+		elif count > 12:
+			for id in Career.ids():
+				if profile.completed_quests.size() == count:
+					break
+				if not profile.completed_quests.has(id):
+					profile.complete_quest(id)
+		var done: Dictionary = profile.completed_quests
+		_check(done.size() == count, "Profil de test à %d objectifs" % count)
+		_click(button.get_global_rect().get_center())
+		for format in [WIDE, TALL]:
+			root.size = format
+			await _capture("02-objectifs-%02d" % count)
+			_check_panel(done, count)
+			_check(panel._earned.text.begins_with("%d / 24 " % mini(count, Career.MAX_POINTS)),
+				"Points de carrière gagnés indépendants du solde disponible")
+		_click(panel.get_global_rect().get_center())
+		_check(panel.visible and not talents.visible, "Le clic dans la liste reste dans les objectifs")
+		_click(panel.get_node("Close").get_global_rect().get_center())
+		_check(not panel.visible and button.visible and not talents.visible, "La croix revient à la vue d’ensemble")
+		root.size = WIDE
+		await process_frame
+		await process_frame
+	_check(profile.talent_points == 23 and Store.new(temp.get_current_dir()).completed_quests.size() == 28,
+		"La consultation conserve les 28 réussites et le solde après achat")
+
+	_key(KEY_UP)
+	_key(KEY_RIGHT)
+	_key(KEY_ENTER)
+	_check(panel.visible and not talents.visible, "Entrée ouvre les objectifs")
+	_key(KEY_ESCAPE)
+	_check(not panel.visible and button.has_focus(), "Échap rend le focus au bouton")
+	_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(button.has_focus(), "La manette passe de Retour à Objectifs")
+	_tap(JOY_BUTTON_A)
+	_check(panel.visible, "La manette ouvre les objectifs")
+	_tap(JOY_BUTTON_B)
+	_check(not panel.visible and button.has_focus(), "La fermeture rend le focus à Objectifs")
+	_click(button.get_global_rect().get_center())
+	_click(workshop.size * Vector2(0.06, 0.65))
+	_check(not panel.visible and not talents.visible and workshop._station == -1, "Le clic extérieur ne sélectionne pas les pneus")
+	_click(workshop.size * Vector2(0.5, 0.46))
+	_check(talents.visible and not button.visible, "Les postes restent accessibles après fermeture")
+	_tap(JOY_BUTTON_B)
+	_tap(JOY_BUTTON_B)
+	_check(game.screen == game.Screen.HOME, "Retour à l’accueil")
+	game.queue_free()
+	await create_timer(0.35).timeout
+	if not failed:
+		print("Garage vérifié, 28 objectifs, progression, achat, formats et manette.")
+	quit(1 if failed else 0)

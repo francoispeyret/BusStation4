@@ -1,6 +1,8 @@
 extends RefCounted
 ## Réglages natifs, progression du garage et top 10 local.
 
+const Career := preload("res://arcade/career.gd")
+const Talents := preload("res://arcade/talents.gd")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
 	"belvedere", "lilas", "bivouac", "solaire", "mistral", "bloc", "mue",
@@ -19,10 +21,11 @@ const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1, "msaa": MSAA_AUTO,
 	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
 	"reduced_motion": false, "fullscreen": true, "show_fps": false,
-	"keyboard": {},
+	"keyboard": {}, "talent_points": 0, "talent_ranks": {},
 }
 
 var values := DEFAULTS.duplicate()
+var completed_quests := {}
 var feedback := ""
 var _base_dir: String
 var _session_scores := {}
@@ -42,6 +45,7 @@ func _init(directory: String) -> void:
 		for key in DEFAULTS:
 			if stored.has(key) and _valid(key, stored[key]):
 				values[key] = int(stored[key]) if DEFAULTS[key] is int else stored[key]
+		_read_career(stored)
 	# Le Belvédère atteste d’une victoire contre l’Alien dans une ancienne sauvegarde.
 	if is_coach_unlocked(ALIEN_LEGACY_REWARD_COACH) and not is_coach_unlocked(ALIEN_REWARD_COACH):
 		unlock_coach(ALIEN_REWARD_COACH)
@@ -56,8 +60,82 @@ func set_value(key: String, value: Variant) -> bool:
 	# Un autre exemplaire du jeu peut avoir modifié une autre préférence.
 	var latest = _read("cabinet.json")
 	var saved: Dictionary = latest if latest is Dictionary else values.duplicate()
+	if not latest is Dictionary and not completed_quests.is_empty():
+		saved.completed_quests = completed_quests.duplicate()
 	saved[key] = value
 	return _write("cabinet.json", saved)
+
+
+func _read_career(profile: Dictionary) -> void:
+	completed_quests = {}
+	var quests = profile.get("completed_quests")
+	if quests is Dictionary:
+		for id in quests:
+			if id is String and quests[id] is bool and quests[id] and Career.valid_id(id):
+				completed_quests[id] = true
+	var balance = profile.get("talent_points")
+	values.talent_points = int(balance) if _valid("talent_points", balance) else 0
+	# JSON relit aussi les entiers comme des flottants. Isoler les entrées invalides.
+	var ranks := {}
+	var raw = profile.get("talent_ranks")
+	if raw is Dictionary:
+		for id in Talents.LIMITS:
+			var rank = raw.get(id)
+			if not _whole(rank):
+				continue
+			# L’ancien troisième rang de capacité reste au maximum, sans toucher au solde.
+			if id == "capacity" and rank == 3:
+				rank = Talents.LIMITS.capacity
+			if rank >= 0 and rank <= Talents.LIMITS[id]:
+				ranks[id] = int(rank)
+	values.talent_ranks = ranks
+
+
+func complete_quest(id: String) -> int:
+	if not Career.valid_id(id):
+		return Career.Award.FAILED
+	# Une autre session peut avoir validé cet objectif ou dépensé des points.
+	var profile = _read("cabinet.json")
+	if not profile is Dictionary:
+		if FileAccess.file_exists(_base_dir.path_join("cabinet.json")):
+			return Career.Award.FAILED
+		profile = values.duplicate()
+		profile.completed_quests = completed_quests.duplicate()
+	_read_career(profile)
+	if completed_quests.has(id):
+		return Career.Award.DUPLICATE
+	# Les dépenses au garage ne rouvrent jamais les 24 premières récompenses.
+	var point := completed_quests.size() < Career.MAX_POINTS
+	if not profile.get("completed_quests") is Dictionary:
+		profile.completed_quests = {}
+	profile.completed_quests[id] = true
+	profile.talent_points = values.talent_points + int(point)
+	# Le point et la validation deviennent effectifs ensemble, après le renommage.
+	if not _write("cabinet.json", profile):
+		return Career.Award.FAILED
+	_read_career(profile)
+	return Career.Award.POINT if point else Career.Award.BONUS
+
+
+func buy_talent(id: String) -> bool:
+	if not Talents.LIMITS.has(id):
+		return false
+	# Relire le solde pour ne pas dépenser deux fois les points d’une session précédente.
+	var profile = _read("cabinet.json")
+	if not profile is Dictionary:
+		return false
+	_read_career(profile)
+	var rank: int = values.talent_ranks.get(id, 0)
+	if values.talent_points <= 0 or rank >= Talents.LIMITS[id]:
+		return false
+	# Le nouveau rang et le débit sont validés par un seul renommage atomique.
+	profile.talent_points = values.talent_points - 1
+	profile.talent_ranks = values.talent_ranks.duplicate()
+	profile.talent_ranks[id] = rank + 1
+	if not _write("cabinet.json", profile):
+		return false
+	_read_career(profile)
+	return true
 
 
 func is_coach_unlocked(id: String) -> bool:
@@ -125,6 +203,7 @@ static func _valid(key: String, value: Variant) -> bool:
 		"detail": return value in DETAILS
 		"targetFps": return _whole(value) and int(value) in FPS
 		"resolutionScale": return _whole(value) and int(value) in SCALES
+		"talent_points": return _whole(value) and int(value) >= 0
 		"msaa": return _whole(value) and int(value) in MSAA
 		"volume": return _whole(value) and value >= 1 and value <= 100
 		"boss_music_volume", "effects_volume": return _whole(value) and value >= 0 and value <= 100
@@ -226,6 +305,8 @@ func _write(filename: String, contents: Dictionary) -> bool:
 	if file == null:
 		return false
 	var written := file.store_string(JSON.stringify(contents))
+	file.flush()
+	written = written and file.get_error() == OK
 	file.close()
 	if written and DirAccess.rename_absolute(temp_path, _base_dir.path_join(filename)) == OK:
 		return true

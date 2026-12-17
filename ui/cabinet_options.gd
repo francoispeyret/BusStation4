@@ -1,6 +1,7 @@
 extends Control
 
 signal preferences_changed
+signal talent_points_changed
 
 const Store := preload("res://ui/cabinet_store.gd")
 const AUTO_MSAA_SAMPLES := {"low": 0, "medium": 4, "high": 4, "extreme": 8}
@@ -8,6 +9,17 @@ const MSAA_MODES := {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport
 
 var _store: Store
 var _road: Node
+var talent_points: int:
+	get: return _store.values.talent_points
+	set(value):
+		if value < 0 or value == _store.values.talent_points:
+			return
+		%SaveState.visible = not _store.set_value("talent_points", value)
+		talent_points_changed.emit()
+var talent_ranks: Dictionary:
+	get: return _store.values.talent_ranks.duplicate()
+var completed_quests: Dictionary:
+	get: return _store.completed_quests.duplicate()
 var feedback: String:
 	get: return _store.feedback
 var reduced_motion: bool:
@@ -149,6 +161,22 @@ func graphics_settings() -> Dictionary:
 	var v := _store.values
 	return {"detail": v.detail, "resolutionScale": v.resolutionScale, "targetFps": v.targetFps,
 		"msaa": v.msaa, "msaaSamples": _msaa_samples()}
+
+
+func complete_quest(id: String) -> int:
+	var before := talent_points
+	var award := _store.complete_quest(id)
+	if before != talent_points:
+		talent_points_changed.emit()
+	return award
+
+
+func buy_talent(id: String) -> bool:
+	var before := talent_points
+	var bought := _store.buy_talent(id)
+	if bought or before != talent_points:
+		talent_points_changed.emit()
+	return bought
 
 
 func get_coach() -> String:

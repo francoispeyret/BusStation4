@@ -31,6 +31,7 @@
 [ext_resource type="Texture2D" path="res://ui/icons/arrow-left.svg" id="arrow-left"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-duo.svg" id="express-duo"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-save.svg" id="express-save"]
+[ext_resource type="Texture2D" path="res://ui/icons/express-garage.svg" id="express-garage"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-flag.svg" id="express-flag"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-more.svg" id="express-more"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-camera.svg" id="express-camera"]
@@ -62,6 +63,44 @@ corner_radius_bottom_left = 4
 [sub_resource type="AtlasTexture" id="HomeLettering"]
 atlas = ExtResource("10")
 region = Rect2(8, 102, 2160, 540)
+
+[sub_resource type="StyleBoxFlat" id="GarageNormal"]
+bg_color = Color(0.905, 0.345, 0.09, 1)
+content_margin_left = 15.0
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_left = 9
+corner_radius_bottom_right = 9
+
+[sub_resource type="StyleBoxFlat" id="GarageHover"]
+bg_color = Color(0.98, 0.43, 0.135, 1)
+content_margin_left = 15.0
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_left = 9
+corner_radius_bottom_right = 9
+
+[sub_resource type="StyleBoxFlat" id="GaragePressed"]
+bg_color = Color(0.69, 0.21, 0.11, 1)
+content_margin_left = 15.0
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_left = 9
+corner_radius_bottom_right = 9
+
+[sub_resource type="StyleBoxFlat" id="TalentBadge"]
+bg_color = Color(0.97, 0.1, 0.19, 1)
+content_margin_left = 6.0
+content_margin_right = 6.0
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(1, 1, 1, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_left = 14
+corner_radius_bottom_right = 14
 
 [sub_resource type="StyleBoxFlat" id="EventNotice"]
 resource_local_to_scene = true
@@ -537,6 +576,43 @@ text = "Jouer à deux"
 alignment = 0
 icon = ExtResource("express-duo")
 
+[node name="WorkshopButton" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 54)
+theme_type_variation = &"ExpressPrimary"
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_focus_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
+theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
+theme_override_colors/font_hover_pressed_color = Color(1, 1, 1, 1)
+theme_override_styles/normal = SubResource("GarageNormal")
+theme_override_styles/hover = SubResource("GarageHover")
+theme_override_styles/pressed = SubResource("GaragePressed")
+theme_override_styles/hover_pressed = SubResource("GaragePressed")
+text = "Garage"
+icon = ExtResource("express-garage")
+alignment = 0
+
+[node name="TalentBadge" type="Label" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/WorkshopButton"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(28, 28)
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -18.0
+offset_top = -3.0
+offset_right = 10.0
+offset_bottom = 25.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_type_variation = &"CoachCaption"
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_styles/normal = SubResource("TalentBadge")
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="BossDebugSelect" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true
 visible = false
@@ -708,7 +784,7 @@ size_flags_horizontal = 3
 unique_name_in_owner = true
 flat = true
 theme_type_variation = &"CoachStep"
-accessibility_name = "Ouvrir le garage"
+accessibility_name = "Choisir un bus"
 tooltip_text = "Voir tous les bus"
 
 [node name="Vehicle" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket"]
@@ -722,7 +798,7 @@ mouse_filter = 2
 [node name="Label" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket/Vehicle/Caption"]
 size_flags_horizontal = 3
 theme_type_variation = &"CoachCaption"
-text = "GARAGE"
+text = "BUS"
 
 [node name="CoachIndex" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket/Vehicle/Caption"]
 unique_name_in_owner = true

@@ -8,11 +8,43 @@ Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coo
 
 ## Départ express
 
-Choisissez **Jouer en solo** ou **Jouer à deux** dès l’accueil. Les flèches du **Garage** font défiler les bus. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
+Choisissez **Jouer en solo** ou **Jouer à deux** dès l’accueil. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
 
 Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits. En course, appuyez sur **P** ou **Échap**, puis sélectionnez **Commandes** pour consulter ou modifier les touches.
 
-![L’Écolier dans le garage, à côté du nouveau menu de départ](docs/media/accueil-depart-express.png)
+![L’Écolier sur la route à côté du menu de départ](docs/media/accueil-depart-express.png)
+
+## Garage et talents
+
+Le bouton orange **Garage** se trouve sur l’accueil, juste sous **Jouer à deux**. Cliquez sur les pneus, le moteur ou les sièges pour ouvrir directement leur arbre de talents pendant que la caméra se rapproche. Les espaces entre les pièces d’un même poste restent cliquables. La fosse est en dehors de la zone du moteur. Cliquez sur un abat-jour pour faire balancer la lampe. Au clavier ou à la manette, utilisez les flèches et validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme l’arbre et ramène à la vue d’ensemble du garage. Appuyez à nouveau pour revenir à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
+
+Le badge rouge indique le solde disponible. Choisissez un talent pour comparer son effet actuel et le rang suivant. Chaque rang coûte un point, pour un total de 24. Vos achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
+
+### Objectifs de carrière en solo
+
+Le bouton **Objectifs**, en haut à droite du Garage, affiche vos réussites et les objectifs à faire. Le pourcentage porte sur les 28 objectifs de la carrière. Dépenser des points de talent ne le fait pas baisser. Au clavier ou à la manette, appuyez sur **↑** puis **→** pour rejoindre le bouton.
+
+Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les quatre derniers comptent pour les 100 %. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
+
+| Objectif | Paliers à atteindre en une course |
+| --- | --- |
+| Tickets ramassés sur la route | 10, 50, 100, 200 |
+| Nouveaux passagers embarqués aux arrêts | 10, 25, 50, 100, 200 |
+| Meilleur score atteint | 10 000, 25 000, 50 000, 100 000, 200 000, 500 000, 1 million, 2 millions, 5 millions, 10 millions |
+| Arrêt devant un géant | Une fois, à 0 km/h pendant une seconde. Maintenez **↓** pour ralentir puis **↑** pour repartir. |
+| Boss | Une première victoire sur chacun des huit adversaires, y compris Michu |
+
+Chaque palier franchi compte, même si vous en passez plusieurs dans une seule course. Par exemple, atteindre 50 000 points dès la première course valide les paliers de 10 000, 25 000 et 50 000 points. La carte **Objectifs** en pause affiche alors votre progression vers 100 000 points. La même règle s’applique aux tickets et aux passagers.
+
+Les compteurs repartent de zéro au début de chaque nouvelle course. Les objectifs acquis restent enregistrés et ne rapportent jamais deux fois. À la reprise d’une ancienne sauvegarde, le jeu valide les paliers franchis d’après les compteurs enregistrés. Pour les sauvegardes de carrière antérieures aux quêtes, seul le score a été conservé.
+
+Une notification en bas à droite annonce chaque réussite et le bilan de fin de course récapitule vos gains. La coop, les essais de niveaux, de géants et de boss ainsi que les tests de performances ne rapportent aucun point de talent.
+
+| Poste | Talents |
+| --- | --- |
+| Pneus | **Esquive** ajoute 0,3 voie par rang, **Tout-terrain** compense jusqu’à 30 km/h de ralentissement sur le bas-côté et **Hydrophobe** réduit la durée des glissades sur l’eau jusqu’à 30 %. |
+| Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. |
+| Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les boutons à l’écran ou les touches **1 à 3**. |
 
 ## Sauvegarder et reprendre une course
 
@@ -73,7 +105,7 @@ En coop sur un même clavier, J1 joue à gauche et J2 à droite. En solo ou en L
 
 Au premier lancement et après réinitialisation, J1 accélère avec la touche située au-dessus de S. Le jeu détecte la disposition active du clavier pour afficher **Z** sur AZERTY ou **W** sur QWERTY.
 
-Un appui sur une touche de **drift** fait changer le bus d’une voie pour esquiver un obstacle.
+En solo, un **drift** déplace le bus de 0,6 à 1,5 voie selon le rang d’Esquive. Deux appuis espacés de moins d’une seconde réduisent la portée de 0,3 voie par enchaînement, avec un minimum de 0,6 voie. En coop, chaque drift couvre une voie.
 
 Pour modifier une commande, ouvrez **Réglages → Clavier**, sélectionnez la touche à remplacer et appuyez sur la nouvelle touche. **Échap** annule la saisie. Le jeu refuse les touches déjà attribuées et réserve **P** et **Échap** à la pause en course. Vos choix sont enregistrés sur cet appareil. Pour retrouver les touches par défaut, réinitialisez le clavier dans le même onglet.
 

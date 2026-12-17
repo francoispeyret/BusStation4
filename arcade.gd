@@ -11,10 +11,13 @@ const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
 const CoopMenu := preload("res://ui/coop_menu.gd")
 const CoopInput := preload("res://ui/coop_driver_input.gd")
+const CareerUI := preload("res://ui/career_ui.gd")
+const SpellShortcuts := preload("res://ui/spell_shortcuts.gd")
+const Workshop := preload("res://ui/workshop.tscn")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const SOUND_ON := preload("res://ui/icons/sound-on.svg")
 const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
-enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU, CINEMATIC, SAVING }
+enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU, CINEMATIC, SAVING, WORKSHOP }
 
 const HOME_ACTION := "Jouer en solo"
 const LEVEL_TEST_TITLE := "Level Test"
@@ -101,6 +104,9 @@ var _preview_coach := ""
 var _race_coach := ""
 var _level_test_laps := -1
 var _garage_reveal := false
+var _workshop: Control
+var _career_ui := CareerUI.new()
+var _spell_shortcuts := SpellShortcuts.new()
 var _active_panel: Control
 var _panel_opener: Button
 var _score_summary := ""
@@ -123,6 +129,7 @@ func _connect_run() -> void:
 
 
 func _ready() -> void:
+	%HUD.add_child(_spell_shortcuts)
 	get_window().min_size = Vector2i(660, 384)
 	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
 	get_window().focus_exited.connect(_on_focus_lost)
@@ -130,6 +137,7 @@ func _ready() -> void:
 	_connect_run()
 	%DebugPanel.hour_changed.connect(_set_debug_hour)
 	%CabinetOptions.setup($Road, storage_dir, startup_store)
+	_career_ui.setup(%CabinetOptions, %Menu, %HUD)
 	%UpdatePanel.initialize(storage_dir)
 	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
@@ -147,6 +155,9 @@ func _ready() -> void:
 	%Previous.pressed.connect(_select_coach.bind(-1))
 	%Next.pressed.connect(_select_coach.bind(1))
 	%Garage.pressed.connect(_open_fleet)
+	%WorkshopButton.pressed.connect(_open_workshop)
+	%CabinetOptions.talent_points_changed.connect(_update_talent_badge)
+	_update_talent_badge()
 	%HomeFleet.chosen.connect(_choose_coach)
 	%Sound.pressed.connect(%CabinetOptions.toggle_sound)
 	%Scores.pressed.connect(_open_scores)
@@ -230,6 +241,8 @@ func _preferences_changed() -> void:
 		return
 	if screen == Screen.HOME:
 		_refresh_garage()
+	elif screen == Screen.WORKSHOP:
+		_workshop.reduced_motion = %CabinetOptions.reduced_motion
 	elif screen != Screen.CINEMATIC and not _coop_active() and not _race_coach.is_empty():
 		$Road.set_coach(_race_coach)
 
@@ -238,7 +251,7 @@ func _refresh_garage() -> void:
 	$Road.set_coach(_preview_coach, locked)
 	var index := _coach_index(_preview_coach)
 	%Coach.text = fleet[index].name
-	%Garage.accessibility_name = "Garage, %s. Voir tous les bus" % %Coach.text
+	%Garage.accessibility_name = "Bus, %s. Voir tous les bus" % %Coach.text
 	%CoachIndex.text = "%02d / %d" % [index + 1, fleet.size()]
 	_update_garage_action()
 	$Road.render_run(run, true)
@@ -246,11 +259,52 @@ func _refresh_garage() -> void:
 func _coach_index(id: String) -> int:
 	return fleet.find_custom(func(spec: Dictionary): return spec.id == id)
 
+func _update_talent_badge() -> void:
+	var talent_points: int = %CabinetOptions.talent_points
+	var badge: Label = %TalentBadge
+	badge.visible = talent_points > 0
+	badge.text = str(talent_points)
+	# Laisser l’angle libre pour la touche de validation à la manette.
+	badge.offset_right = 10.0 if gamepad_ui.confirm_glyph().is_empty() else -22.0
+	badge.offset_left = badge.offset_right - badge.get_combined_minimum_size().x
+	var description := "Garage"
+	if talent_points > 0:
+		description += ", 1 point de talent disponible" if talent_points == 1 \
+			else ", %d points de talent disponibles" % talent_points
+	%WorkshopButton.accessibility_name = description
+
+func _open_workshop() -> void:
+	if screen != Screen.HOME or _garage_reveal:
+		return
+	_set_panel(null)
+	if _active_panel != null:
+		return
+	screen = Screen.WORKSHOP
+	%Menu.hide()
+	%DebugPanel.hide()
+	$Road.hide()
+	_workshop = Workshop.instantiate()
+	_workshop.profile = %CabinetOptions
+	_workshop.reduced_motion = %CabinetOptions.reduced_motion
+	_workshop.closed.connect(_close_workshop)
+	$UI/Screen.add_child(_workshop)
+
+func _close_workshop() -> void:
+	if screen != Screen.WORKSHOP:
+		return
+	_workshop.hide()
+	_workshop.queue_free()
+	_workshop = null
+	screen = Screen.HOME
+	$Road.show()
+	%Menu.show()
+	%WorkshopButton.grab_focus()
+
 func _open_fleet() -> void:
 	var current := _coach_index(%CabinetOptions.get_coach())
 	var entry: Button = %HomeFleet.prepare(fleet, current, _coach_index(_preview_coach),
 		%CabinetOptions.is_coach_unlocked, _lock_reason)
-	_set_panel(%HomeFleet, "Garage", %Garage, entry)
+	_set_panel(%HomeFleet, "Choix du bus", %Garage, entry)
 
 func _choose_coach(index: int) -> void:
 	if not %CabinetOptions.is_coach_unlocked(fleet[index].id):
@@ -291,6 +345,7 @@ func _update_garage_action() -> void:
 	%LoadRun.disabled = _garage_reveal
 	%Previous.disabled = _garage_reveal
 	%Garage.disabled = _garage_reveal
+	%WorkshopButton.disabled = _garage_reveal
 	%Next.disabled = _garage_reveal
 	%CinematicButton.disabled = locked or _garage_reveal
 	%CinematicButton.tooltip_text = reason if locked else "Observer le trajet du bus sélectionné"
@@ -373,7 +428,8 @@ func _on_primary() -> void:
 				return
 			_race_coach = _preview_coach
 		$Road.set_coach(_race_coach)
-		run.start(randi(), not %CabinetOptions.reduced_motion)
+		run.start(randi(), not %CabinetOptions.reduced_motion, 0.0, Run.LIGHT_NOON_SECONDS,
+			%CabinetOptions.talent_ranks, %CabinetOptions.completed_quests)
 		_reset_run_ui()
 		%Life.update_lives(run.health, 0.0, false, run.bumper_health)
 		$Audio.start_run(run.speed)
@@ -419,6 +475,7 @@ func _leave_cinematic() -> void:
 		%CinematicButton.grab_focus()
 
 func _reset_run_ui() -> void:
+	_career_ui.reset()
 	saved = false
 	%Initials.clear()
 	%Notice.reset_notices()
@@ -526,6 +583,8 @@ func _load_run(id: String) -> void:
 	_connect_run()
 	_race_coach = restored.coach
 	_level_test_laps = restored.level_test_laps
+	if _career_active():
+		run.quests.begin(%CabinetOptions.completed_quests, run.score)
 	_reset_run_ui()
 	var presentation: Dictionary = restored.presentation
 	%Notice.restore(presentation.get("notices"))
@@ -554,7 +613,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_leave_cinematic()
 		return
-	if screen == Screen.COOP_MENU:
+	if screen in [Screen.COOP_MENU, Screen.WORKSHOP]:
 		return
 	if %Signing.is_visible_in_tree() and gamepad_ui.handle_initials(event, %Initials, %SaveScore):
 		get_viewport().set_input_as_handled()
@@ -585,6 +644,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	elif _handle_boss_dialogue_input(event, run):
+		get_viewport().set_input_as_handled()
+		return
+	elif screen == Screen.DRIVING and _spell_shortcuts.handle_input(event, run):
 		get_viewport().set_input_as_handled()
 		return
 	elif screen == Screen.DRIVING and CoopInput.is_spell_event(event):
@@ -699,12 +761,19 @@ func _physics_process(delta: float) -> void:
 	_render_drive_road(run)
 	$Audio.update_run(run, run.braking, delta)
 	%Notice.advance(delta)
+	if _career_active():
+		var bottom := 56.0 if %FpsCounter.visible else 22.0
+		if %DriverControls/Buttons.visible:
+			bottom = 155.0
+		_career_ui.advance(run, delta, bottom)
 	_refresh_hud(run, delta)
 	if run.finished:
 		$Audio.finish_run()
 		_results()
 
 func _process(delta: float) -> void:
+	if screen in [Screen.PAUSED, Screen.RESULTS] and _career_active():
+		_update_career_card()
 	if %DebugPanel.visible:
 		var state := _debug_lighting_run()
 		if state == null:
@@ -761,6 +830,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Primary.text = action
 	%Updates.visible = screen == Screen.HOME
 	%Coop.visible = screen == Screen.HOME
+	%WorkshopButton.visible = screen == Screen.HOME
 	%SaveRun.visible = screen == Screen.PAUSED and not _coop_active() and not run.finished
 	var debug_boss := not _coop_active() and run.debug_boss_lap > 0
 	%Signing.visible = screen == Screen.RESULTS and not saved and not _is_test_run(run) \
@@ -775,6 +845,10 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 		%EndRun.text = "Arrêter le combat" if debug_boss else "Terminer la course"
 	%Benchmark.visible = screen != Screen.BENCH_PAUSED and not _coop_active()
 	menu_layout.show_screen(screen == Screen.HOME, screen == Screen.RESULTS)
+	_career_ui.card.hide()
+	if screen in [Screen.PAUSED, Screen.RESULTS] and _career_active():
+		_career_ui.prepare_card(run, screen == Screen.RESULTS)
+		_update_career_card()
 	%Menu.show()
 	if screen == Screen.HOME:
 		_update_garage_action()
@@ -788,6 +862,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 
 func _on_input_mode_changed() -> void:
 	var active := not gamepad_ui.confirm_glyph().is_empty()
+	_update_talent_badge()
 	menu_layout.show_gamepad_keys(active, gamepad_ui.playstation_active())
 	_update_gamepad_focus_links()
 	var focus := get_viewport().gui_get_focus_owner()
@@ -814,7 +889,7 @@ func _update_gamepad_focus_links() -> void:
 		commands = %MoreBack
 	elif %Primary.disabled:
 		commands = %Coop if screen == Screen.HOME else %CommandsButton
-	for control: Control in [%Primary, %LoadRun, %SaveRun, %Coop, %Scores, %Settings, %More, %CommandsButton, %EndRun,
+	for control: Control in [%Primary, %LoadRun, %SaveRun, %Coop, %WorkshopButton, %Scores, %Settings, %More, %CommandsButton, %EndRun,
 			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %Quit]:
 		if screen == Screen.RESULTS and control in [%Credits, %Benchmark, %Quit]:
 			control.focus_neighbor_right = NodePath()
@@ -838,6 +913,16 @@ func _on_initials_editing_changed(editing: bool) -> void:
 		%Summary.text = "↑↓ Lettre · ←→ Position · %s Valider" % gamepad_ui.confirm_glyph()
 	elif screen == Screen.RESULTS:
 		%Summary.text = _score_summary
+
+func _career_active() -> bool:
+	return run.career and not _coop_active() and not _is_test_run(run)
+
+
+func _update_career_card() -> void:
+	_career_ui.card.visible = _active_panel == null and not menu_layout.extra.visible
+	if _career_ui.card.visible:
+		_career_ui.card.arrange(menu_layout, screen == Screen.RESULTS)
+
 
 func _is_test_run(state: Run) -> bool:
 	return _level_test_laps >= 0 or state.debug_boss_lap > 0 or not state.debug_giant_id.is_empty()
@@ -1019,12 +1104,6 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 		caption += " · %s%d pts" % ["+" if points > 0 else "−", absi(points)]
 	%Notice.push_notice(player_prefix + caption, kind)
 
-func _format_stat(number: int) -> String:
-	var digits := str(number)
-	for i in range(digits.length() - 3, 0, -3):
-		digits = digits.insert(i, " ")
-	return digits
-
 func _refresh_hud(state, dt: float) -> void:
 	if %FpsCounter.visible:
 		_fps_refresh_in -= dt
@@ -1032,11 +1111,12 @@ func _refresh_hud(state, dt: float) -> void:
 			%FpsCounter.text = "%d FPS" % roundi(Engine.get_frames_per_second())
 			_fps_refresh_in = 1.0
 	var coop := _coop_active()
+	_spell_shortcuts.refresh(state if screen == Screen.DRIVING and not coop else null)
 	%Score.get_parent().visible = not coop
 	%Status.visible = not coop
 	%CoopHUD.visible = coop
-	%Score.text = _format_stat(state.score)
-	%Distance.text = _format_stat(floori(state.distance))
+	%Score.text = CareerUI.format_stat(state.score)
+	%Distance.text = CareerUI.format_stat(floori(state.distance))
 	%Tour.text = "TOUR %02d" % state.lap
 	%Difficulty.visible = screen != Screen.BENCHMARK
 	%Difficulty.text = "Difficulté %d %%" % state.difficulty_percent
@@ -1060,9 +1140,13 @@ func _refresh_hud(state, dt: float) -> void:
 		%BossDialogue.hide()
 	if coop:
 		for player: Run in _coop.race.players:
-			%CoopHUD.show_driver(player.player_index, player, _format_stat(player.score),
+			%CoopHUD.show_driver(player.player_index, player, CareerUI.format_stat(player.score),
 				_driver_status(player), dt, %CabinetOptions.reduced_motion)
 	var status := _driver_status(state)
+	if screen == Screen.DRIVING and _career_active() and state.phase == "driving" and not alien_transport:
+		var hint := _career_ui.giant_hint(state, not gamepad_ui.confirm_glyph().is_empty(), gamepad_ui.playstation_active())
+		if not hint.is_empty():
+			status = hint
 	%Effect.text = status
 	%Effect.visible = not status.is_empty() and not (%NoticePanel.visible and %Notice.text == status)
 
@@ -1147,6 +1231,7 @@ func _open_benchmark() -> void:
 	_set_panel(%BenchmarkPanel, "Performances", %Benchmark, %BenchStart)
 
 func _start_benchmark() -> void:
+	_career_ui.notice.hide()
 	benchmark_origin = screen
 	if _garage_reveal:
 		$Road.cancel_coach_unlock()

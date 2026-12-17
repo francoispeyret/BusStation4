@@ -1,0 +1,159 @@
+extends SceneTree
+## Vérifie les effets du garage en conduite et la compatibilité des sauvegardes.
+
+const Run := preload("res://arcade/run.gd")
+const Snapshot := preload("res://arcade/run_snapshot.gd")
+const FRAME := 1.0 / 60.0
+var failed := false
+
+
+func _initialize() -> void:
+	_test_wheels()
+	_test_engine()
+	_test_spells()
+	_test_saves()
+	_test_old_queue()
+	if not failed:
+		print("Huit talents vérifiés en course solo, y compris à la reprise.")
+	quit(1 if failed else 0)
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		failed = true
+		printerr(message)
+
+
+func _solo(ranks: Dictionary) -> Run:
+	var run := Run.new()
+	run.start(23, false, -1.0, Run.LIGHT_NOON_SECONDS, ranks)
+	run.objects.clear()
+	run.traffic.clear()
+	run._next_road_item_z = INF
+	run._traffic._next_spawn = INF
+	return run
+
+
+func _test_wheels() -> void:
+	for rank in 4:
+		var run := _solo({"dodge": rank, "offroad": rank, "hydro": rank})
+		run.request_dodge(1)
+		for i in roundi(Run.DODGE_SECONDS / FRAME):
+			run.step(FRAME, 0.0, false)
+		_check(is_equal_approx(run.lane_x, -1.0 + 0.6 + 0.3 * rank), "Largeur d’esquive au rang %d" % rank)
+		run.target_speed = 90.0
+		run._update_speed(4.0, false, false, true)
+		_check(is_equal_approx(run.speed, minf(90.0, 63.0 + rank * 10.0)), "Tout-terrain au rang %d" % rank)
+		run._encounter({"type": "oil"})
+		_check(is_equal_approx(run.slip, 1.6 * (1.0 - 0.1 * rank)), "Hydrophobe au rang %d" % rank)
+		run._encounter({"type": Run.OIL_SPILL})
+		_check(run.slip == 1.6, "L’huile n’est pas une flaque d’eau.")
+	var chain := _solo({"dodge": 3})
+	for width: float in [1.5, 1.2, 0.9, 0.6, 0.6]:
+		chain.request_dodge(1 if chain.lane_x < 0 else -1)
+		_check(is_equal_approx(absf(chain._dodge_lanes), width), "Esquive enchaînée sur %.1f voie" % width)
+		for i in roundi(Run.DODGE_SECONDS / FRAME):
+			chain.step(FRAME, 0.0, false)
+	for i in 60:
+		chain.step(FRAME, 0.0, false)
+	chain.lane_x = -1.0
+	chain.request_dodge(1)
+	_check(is_equal_approx(chain._dodge_lanes, 1.5), "L’esquive retrouve toute sa largeur.")
+
+
+func _test_engine() -> void:
+	for rank in [0, 1, 10]:
+		var run := _solo({"speed": rank})
+		for i in 130:
+			run.step(FRAME, 0.0, false, 1.0)
+		_check(run.target_speed == 90.0 + rank * 5.0, "Plafond du régulateur au rang %d" % rank)
+	var standard := _solo({})
+	var boosted := _solo({"rocket": 1})
+	var extra := 0
+	for level in range(2, 1002):
+		var z := Run.Road.z_for_lap(level) + 10.0
+		var normal := standard._roll_road_loot(z)
+		var enhanced := boosted._roll_road_loot(z)
+		if normal != enhanced:
+			extra += 1
+			_check(enhanced == "rocket", "Le talent augmente uniquement la chance de fusée.")
+		_check(standard._roll_road_loot(z + 10.0) == boosted._roll_road_loot(z + 10.0),
+			"Une seule chance supplémentaire par tour, sans décaler les tirages suivants.")
+	_check(extra > 25 and extra < 75, "Environ 5 % de chances de fusée supplémentaires.")
+
+
+func _test_spells() -> void:
+	for rank in 3:
+		var trial := _solo({} if rank == 0 else {"capacity": rank})
+		_check(trial.spell_capacity() == 1 + rank, "Capacité au rang %d" % rank)
+		for i in 1 + rank:
+			_check(trial.store_spell("balloon"), "Place disponible au rang %d" % rank)
+		_check(not trial.store_spell("alien"), "File pleine au rang %d" % rank)
+	var run := _solo({"capacity": 1})
+	run.store_spell("balloon")
+	run.store_spell("snowflake")
+	_check(not run.swap_spell() and not run.release_spell(1), "La capacité seule respecte l’ordre de la file.")
+	run = _solo({"capacity": 2, "swap": 1, "direct": 1})
+	for kind in ["snowflake", "alien", "balloon", "alien"]:
+		run._add_object(run.lane_x, 0.2, kind)
+		run.step(FRAME, 0.0, false)
+	_check(run.spell_queue == ["snowflake", "alien", "balloon"], "Le quatrième pouvoir reste sur la route.")
+	_check(run.swap_spell() and run.spell_queue.back() == "snowflake", "Rotation du premier pouvoir en fin de file.")
+	var order := run.spell_queue.duplicate()
+	run.jump_height = 1.0
+	_check(not run.release_spell(1) and run.spell_queue == order, "Un lancement refusé ne permute rien.")
+	run.jump_height = 0.0
+	_check(run.release_spell(2) and not run.swap_spell() and run.active_spell == "snowflake",
+		"Le pouvoir choisi devient actif et empêche la permutation.")
+	order.remove_at(2)
+	for i in 240:
+		run.step(FRAME, 0.0, false)
+	_check(run.spell_queue == order, "L’ordre relatif des autres pouvoirs est conservé.")
+
+
+func _test_saves() -> void:
+	var run := _solo(Run.Talents.LIMITS)
+	for i in 3:
+		run.store_spell("balloon")
+	run.request_dodge(1)
+	run._encounter({"type": "oil"})
+	var bytes := Snapshot.encode(run)
+	var copy := Snapshot.decode(bytes)
+	_check(copy != null and Snapshot.encode(copy) == bytes, "Restituer les talents et trois pouvoirs en dérapage.")
+	var data: Dictionary = bytes_to_var(bytes)
+	data.talent_ranks.capacity = 1
+	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser une capacité incohérente.")
+	run.start(10)
+	_check(not run.career and run.spell_capacity() == 3, "Les autres modes conservent leurs règles.")
+	data = bytes_to_var(Snapshot.encode(run))
+	for key in ["_legacy_spells", "career", "talent_ranks", "_dodge_ready_at", "_dodge_penalty", "_slip_scale", "_rocket_roll_lap"]:
+		data.erase(key)
+	var legacy := Snapshot.decode(var_to_bytes(data))
+	_check(legacy != null and not legacy.career, "Les sauvegardes antérieures au garage restent jouables.")
+
+
+func _test_old_queue() -> void:
+	var run := _solo({})
+	run.store_spell("snowflake")
+	run.release_spell()
+	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	data.erase("_legacy_spells")
+	data.spell_queue.append_array(["balloon", "alien"])
+	var copy := Snapshot.decode(var_to_bytes(data))
+	_check(copy != null and copy.spell_queue == ["snowflake"] and copy.active_spell == "snowflake"
+		and not copy.store_spell("alien"), "L’ancienne file conserve le pouvoir actif dans l’unique place.")
+	if copy == null:
+		return
+	copy = Snapshot.decode(Snapshot.encode(copy))
+	_check(copy != null, "Recharger le surplus d’une ancienne file.")
+	if copy == null:
+		return
+	for i in 240:
+		copy.step(FRAME, 0.0, false)
+	_check(copy.spell_queue == ["balloon"], "Le pouvoir suivant est conservé même après une nouvelle sauvegarde.")
+	data.spell_queue.append_array(["alien", "balloon", "snowflake"])
+	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un dépassement de l’ancienne capacité.")
+	data.talent_ranks = {"capacity": 3}
+	copy = Snapshot.decode(var_to_bytes(data))
+	_check(copy != null and copy.talent_ranks.capacity == 2 and copy.spell_capacity() == 3
+		and copy.spell_queue == ["snowflake", "balloon", "alien"], "Une ancienne file pleine passe à trois places.")
