@@ -22,6 +22,8 @@ Le badge rouge indique le solde disponible. Choisissez un talent pour comparer s
 
 ### Objectifs de carrière en solo
 
+Le bouton **Objectifs**, en haut à droite du Garage, affiche vos réussites et les objectifs à faire. Le pourcentage porte sur les 28 objectifs de la carrière. Dépenser des points de talent ne le fait pas baisser. Au clavier ou à la manette, appuyez sur **↑** puis **→** pour rejoindre le bouton.
+
 Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les quatre derniers comptent pour les 100 %. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
 
 | Objectif | Paliers à atteindre en une course |

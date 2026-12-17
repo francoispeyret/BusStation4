@@ -14,22 +14,33 @@ var card := Card.new()
 var notice := Notice.new()
 var _profile: Options
 var _bosses := {}
-var _format: Callable
 var _settled := 0
 var _retry_in := 0.0
 var _giant_done := false
 
 
-func setup(profile: Options, menu: Control, hud: Control, format_stat: Callable) -> void:
+func setup(profile: Options, menu: Control, hud: Control) -> void:
 	_profile = profile
-	_format = format_stat
 	menu.add_child(card)
 	hud.add_child(notice)
+	_bosses = boss_catalogue()
+
+
+static func format_stat(number: int) -> String:
+	var digits := str(number)
+	for i in range(digits.length() - 3, 0, -3):
+		digits = digits.insert(i, " ")
+	return digits
+
+
+static func boss_catalogue() -> Dictionary:
+	var bosses := {}
 	for lap: int in Run.BOSS_SCHEDULE:
 		var boss: Run.BossEncounter = Run.BOSS_SCHEDULE[lap].new()
-		_bosses["boss_" + boss.id] = [boss.title, "Tour %d" % lap]
+		bosses["boss_" + boss.id] = [boss.title, "Tour %d" % lap]
 	var michu := Run.Michu.new()
-	_bosses["boss_" + michu.id] = [michu.title, "%d infractions" % Run.MICHU_INFRACTIONS]
+	bosses["boss_" + michu.id] = [michu.title, "%d infractions" % Run.MICHU_INFRACTIONS]
+	return bosses
 
 
 func reset() -> void:
@@ -72,7 +83,7 @@ func _title(id: String) -> String:
 		return "Un arrêt de géant"
 	if _bosses.has(id):
 		return _bosses[id][0]
-	return _format.call(id.get_slice("_", 1).to_int()) + SUFFIXES[id.get_slice("_", 0)]
+	return format_stat(id.get_slice("_", 1).to_int()) + SUFFIXES[id.get_slice("_", 0)]
 
 
 func giant_hint(run: Run, gamepad: bool, playstation: bool) -> String:
@@ -100,7 +111,7 @@ func _next(family: String, completed: Dictionary, recap: bool) -> String:
 	var mark := Career.next_target(family, completed)
 	if mark == 0:
 		return "Série complète"
-	return ("Prochain palier · " if recap else "Prochaine course · ") + _format.call(mark)
+	return ("Prochain palier · " if recap else "Prochaine course · ") + format_stat(mark)
 
 
 func _objectives(run: Run, completed: Dictionary) -> Array:
@@ -111,7 +122,7 @@ func _objectives(run: Run, completed: Dictionary) -> Array:
 			continue
 		var done := completed.has(Career.key(family, mark))
 		var count := mini(run.quests.counts[family], mark)
-		var detail := "%s / %s" % [_format.call(count), _format.call(mark)]
+		var detail := "%s / %s" % [format_stat(count), format_stat(mark)]
 		if done:
 			detail = _next(family, completed, false)
 		rows.append([family, TITLES[family], detail, float(count) / mark, done])

@@ -1,10 +1,7 @@
-extends Panel
+extends "res://ui/garage_panel.gd"
 ## Une branche par poste. Les trois branches utilisent le même solde de carrière.
 
-signal dismissed
-
 const Talents := preload("res://arcade/talents.gd")
-const DISPLAY := preload("res://assets/archivo-black.woff2")
 const ICONS := preload("res://ui/icons/talents.svg")
 const TITLES := ["Esquive", "Vitesse de pointe", "File de pouvoirs"]
 const NAMES := {
@@ -22,11 +19,6 @@ const HINTS := {
 	"swap": "Avec Tab ou Y / triangle, décale le premier pouvoir en fin de file.",
 	"direct": "Utilise les touches 1 à 3 ou le bouton de chaque pouvoir pour le déclencher directement.",
 }
-const GOLD := Color("ffbf52")
-const PALE := Color("fffaef")
-const COOL := Color("b8c5dd")
-const MINT := Color("68ecc4")
-const ORANGE := Color("ff722c")
 const WIDTH := 456
 const HEIGHT := 534
 
@@ -34,7 +26,6 @@ var _profile: Node
 var _branch: Array
 var _index := 0
 var _nodes: Array[Button] = []
-var _close: Button
 var _title: Label
 var _balance: Label
 var _detail: Label
@@ -48,25 +39,6 @@ static func icon(index: int) -> AtlasTexture:
 	texture.atlas = ICONS
 	texture.region = Rect2(index * 96, 0, 96, 96)
 	return texture
-
-
-static func plate(color: Color, radius: int, border := Color.TRANSPARENT) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(radius)
-	if border.a > 0.0:
-		box.set_border_width_all(2)
-		box.border_color = border
-	return box
-
-
-# Le contour est dessiné à l’extérieur du bouton. Ajouter ce décalage
-# au rayon du fond pour que les deux arcs partagent le même centre.
-func _fit_focus(button: Button) -> void:
-	var fill := button.get_theme_stylebox("normal") as StyleBoxFlat
-	var ring: StyleBoxFlat = button.get_theme_stylebox("focus").duplicate()
-	ring.set_corner_radius_all(fill.corner_radius_top_left + roundi(ring.expand_margin_left))
-	button.add_theme_stylebox_override("focus", ring)
 
 
 static func style_action(button: Button) -> void:
@@ -83,45 +55,13 @@ static func style_action(button: Button) -> void:
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
-func _label(parent: Control, rect: Rect2, font_size: int, tint: Color, heavy := false) -> Label:
-	var label := Label.new()
-	label.position = rect.position
-	label.size = rect.size
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", tint)
-	if heavy:
-		label.add_theme_font_override("font", DISPLAY)
-	parent.add_child(label)
-	return label
-
-
 func _ready() -> void:
-	size = Vector2(WIDTH, HEIGHT)
-	var panel := plate(Color("10192bfa"), 22, Color("43516a"))
-	panel.shadow_color = Color("050c1b96")
-	panel.shadow_size = 24
-	add_theme_stylebox_override("panel", panel)
+	_setup_frame(Vector2(WIDTH, HEIGHT), "Fermer l’arbre de talents")
 	var heading := _label(self, Rect2(24, 16, 300, 22), 14, GOLD, true)
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	heading.text = "ARBRE DE TALENTS"
 	_title = _label(self, Rect2(23, 36, 365, 40), 29, PALE, true)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_close = Button.new()
-	_close.name = "Close"
-	_close.text = "×"
-	_close.accessibility_name = "Fermer l’arbre de talents"
-	_close.position = Vector2(WIDTH - 62, 18)
-	_close.size = Vector2(42, 42)
-	_close.add_theme_font_size_override("font_size", 26)
-	_close.add_theme_stylebox_override("normal", plate(Color("29374e"), 21))
-	_close.add_theme_stylebox_override("hover", plate(Color("405573"), 21))
-	_close.add_theme_stylebox_override("pressed", plate(Color("1d2b41"), 21))
-	_close.pressed.connect(dismissed.emit)
-	add_child(_close)
-	_fit_focus(_close)
 
 	_balance = _label(self, Rect2(0, 90, WIDTH, 28), 18, GOLD, true)
 	for i in 3:

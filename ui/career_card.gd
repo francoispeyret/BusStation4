@@ -94,29 +94,32 @@ func _text(text: String, at: Vector2, px: int, color: Color, width: float, bold 
 	draw_string(font, at.round(), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
 
 
-func _icon(kind: String, done: bool, at: Vector2) -> void:
-	draw_set_transform(at)
+static func draw_icon(canvas: CanvasItem, kind: String, done: bool, at: Vector2) -> void:
+	canvas.draw_set_transform(at)
 	if done:
-		draw_circle(Vector2.ZERO, 14, MINT, true, -1, true)
-		draw_polyline(PackedVector2Array([Vector2(-7, 0), Vector2(-2, 5), Vector2(7, -6)]), INK, 2.7, true)
+		canvas.draw_circle(Vector2.ZERO, 14, MINT, true, -1, true)
+		canvas.draw_polyline(PackedVector2Array([Vector2(-7, 0), Vector2(-2, 5), Vector2(7, -6)]), INK, 2.7, true)
 	elif kind == "tickets":
-		draw_set_transform(at, -0.16)
-		_box(Rect2(-13, -8, 26, 16), GOLD, 2)
+		canvas.draw_set_transform(at, -0.16)
+		var ticket := StyleBoxFlat.new()
+		ticket.bg_color = GOLD
+		ticket.set_corner_radius_all(2)
+		canvas.draw_style_box(ticket, Rect2(-13, -8, 26, 16))
 		for edge in [-13, 13]:
-			draw_circle(Vector2(edge, 0), 2.6, INK, true, -1, true)
-		draw_dashed_line(Vector2(5, -8), Vector2(5, 8), INK, 1.3, 2.0)
+			canvas.draw_circle(Vector2(edge, 0), 2.6, INK, true, -1, true)
+		canvas.draw_dashed_line(Vector2(5, -8), Vector2(5, 8), INK, 1.3, 2.0)
 	elif kind == "giant":
 		var path := PackedVector2Array([
 			Vector2(-12, 10), Vector2(-11, 3), Vector2(-6, 1), Vector2(-9, -7), Vector2(-4, -12),
 			Vector2(6, -12), Vector2(10, -6), Vector2(10, -1), Vector2(7, -1), Vector2(5, 3),
 			Vector2(12, 5), Vector2(13, 10), Vector2(-12, 10),
 		])
-		draw_polyline(path, GOLD, 2, true)
-		draw_line(Vector2(-4, -5), Vector2(-1, -5), GOLD, 2)
-		draw_line(Vector2(3, -5), Vector2(6, -5), GOLD, 2)
+		canvas.draw_polyline(path, GOLD, 2, true)
+		canvas.draw_line(Vector2(-4, -5), Vector2(-1, -5), GOLD, 2)
+		canvas.draw_line(Vector2(3, -5), Vector2(6, -5), GOLD, 2)
 	elif kind in ICONS:
-		draw_texture_rect(ICONS[kind], Rect2(-13, -13, 26, 26), false)
-	draw_set_transform(Vector2.ZERO)
+		canvas.draw_texture_rect(ICONS[kind], Rect2(-13, -13, 26, 26), false)
+	canvas.draw_set_transform(Vector2.ZERO)
 
 
 func _row(y: float, data: Array) -> void:
@@ -124,7 +127,7 @@ func _row(y: float, data: Array) -> void:
 	var detail: String = data[2]
 	var progress: float = data[3]
 	var done: bool = data[4]
-	_icon(data[0], done, Vector2(37, y + 32))
+	draw_icon(self, data[0], done, Vector2(37, y + 32))
 	if progress < 0.0 or done:
 		_text(title, Vector2(66, y + 27), 17, IVORY, BAR_WIDTH, true)
 		_text(detail, Vector2(66, y + 49), 15, MINT if done else MIST, BAR_WIDTH)

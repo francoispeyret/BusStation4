@@ -137,7 +137,7 @@ func _ready() -> void:
 	_connect_run()
 	%DebugPanel.hour_changed.connect(_set_debug_hour)
 	%CabinetOptions.setup($Road, storage_dir, startup_store)
-	_career_ui.setup(%CabinetOptions, %Menu, %HUD, _format_stat)
+	_career_ui.setup(%CabinetOptions, %Menu, %HUD)
 	%UpdatePanel.initialize(storage_dir)
 	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
@@ -1106,12 +1106,6 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 		caption += " · %s%d pts" % ["+" if points > 0 else "−", absi(points)]
 	%Notice.push_notice(player_prefix + caption, kind)
 
-func _format_stat(number: int) -> String:
-	var digits := str(number)
-	for i in range(digits.length() - 3, 0, -3):
-		digits = digits.insert(i, " ")
-	return digits
-
 func _refresh_hud(state, dt: float) -> void:
 	if %FpsCounter.visible:
 		_fps_refresh_in -= dt
@@ -1123,8 +1117,8 @@ func _refresh_hud(state, dt: float) -> void:
 	%Score.get_parent().visible = not coop
 	%Status.visible = not coop
 	%CoopHUD.visible = coop
-	%Score.text = _format_stat(state.score)
-	%Distance.text = _format_stat(floori(state.distance))
+	%Score.text = CareerUI.format_stat(state.score)
+	%Distance.text = CareerUI.format_stat(floori(state.distance))
 	%Tour.text = "TOUR %02d" % state.lap
 	%Difficulty.visible = screen != Screen.BENCHMARK
 	%Difficulty.text = "Difficulté %d %%" % state.difficulty_percent
@@ -1148,7 +1142,7 @@ func _refresh_hud(state, dt: float) -> void:
 		%BossDialogue.hide()
 	if coop:
 		for player: Run in _coop.race.players:
-			%CoopHUD.show_driver(player.player_index, player, _format_stat(player.score),
+			%CoopHUD.show_driver(player.player_index, player, CareerUI.format_stat(player.score),
 				_driver_status(player), dt, %CabinetOptions.reduced_motion)
 	var status := _driver_status(state)
 	if screen == Screen.DRIVING and _career_active() and state.phase == "driving" and not alien_transport:

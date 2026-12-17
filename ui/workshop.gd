@@ -5,6 +5,7 @@ extends Control
 signal closed
 
 const Depot := preload("res://view/garage/depot.gd")
+const ObjectivesPanel := preload("res://ui/workshop_objectives.gd")
 const TreePanel := preload("res://ui/talent_tree.gd")
 # Le cadrage s’effectue dans la scène 3D. Le poste reste visible à côté du panneau.
 const EYES := [Vector3(-1.6, 1.92, 6.35), Vector3(0, 2.04, 6.06), Vector3(1.33, 1.87, 6.45)]
@@ -19,6 +20,7 @@ const HIT_MARGIN := 18.0 # En pixels du cadrage de référence.
 @onready var _garage: Node3D = $Scene/Garage
 @onready var _camera: Camera3D = $Scene/Garage/Camera3D
 @onready var _outline: ShaderMaterial = $Picture.material
+@onready var _objectives: ObjectivesPanel = $ObjectivesPanel
 @onready var _tree: TreePanel = $Talents
 @onready var _home := _camera.transform
 
@@ -62,9 +64,13 @@ func _ready() -> void:
 	$Picture.texture = _scene.get_texture()
 	_outline.set_shader_parameter("zones", _mask.get_texture())
 	_tree.dismissed.connect(_back)
+	_objectives.dismissed.connect(_back)
 	$Back.pressed.connect(_back)
-	$Back.mouse_entered.connect(_clear)
-	$Back.focus_entered.connect(_clear)
+	$Objectives.pressed.connect(_open_objectives)
+	for button: Button in [$Back, $Objectives]:
+		button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		button.mouse_entered.connect(_clear)
+		button.focus_entered.connect(_clear)
 	get_viewport().mouse_exited.connect(_clear)
 	get_viewport().size_changed.connect(_resize)
 	resized.connect(_resize)
@@ -77,7 +83,7 @@ func _refresh_pose() -> void:
 	_scene.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_mask.render_target_update_mode = SubViewport.UPDATE_ONCE
 	# Une lampe peut passer sous le pointeur immobile.
-	if _pointer.x >= 0.0 and not _tree.visible:
+	if _pointer.x >= 0.0 and not $Dim.visible:
 		_aim(_pointer, false)
 
 
@@ -92,6 +98,7 @@ func _resize() -> void:
 	_scene.size = resolution
 	_mask.size = resolution
 	_frame(false)
+	_objectives.arrange(size)
 	_outline.set_shader_parameter("radius", Vector2.ONE * 2.45 / size)
 	_clear()
 
@@ -144,25 +151,37 @@ func _set_camera(pose: Transform3D, fov: float) -> void:
 	_refresh_pose()
 
 
-func _open_tree(index: int) -> void:
+func _set_modal(opened: bool) -> void:
 	_clear()
+	$Back.visible = not opened
+	$Objectives.visible = not opened
+	$Dim.visible = opened
+
+
+func _open_objectives() -> void:
+	_set_modal(true)
+	_objectives.open(profile.completed_quests if profile else {})
+
+
+func _open_tree(index: int) -> void:
+	_set_modal(true)
 	_station = index
-	$Back.hide()
-	$Dim.show()
 	_tree.open(index, profile)
 	_frame(true)
 
 
 func _back() -> void:
-	if not _tree.visible:
+	if _objectives.visible:
+		_objectives.hide()
+		_set_modal(false)
+		$Objectives.grab_focus()
+	elif _tree.visible:
+		_tree.hide()
+		_set_modal(false)
+		_station = -1
+		_frame(true)
+	else:
 		closed.emit()
-		return
-	_tree.hide()
-	$Dim.hide()
-	$Back.show()
-	_station = -1
-	_clear()
-	_frame(true)
 
 
 # Coordonnées centrées sur l’axe optique de la caméra en vue d’ensemble.
@@ -229,12 +248,12 @@ func _gui_input(event: InputEvent) -> void:
 		or (event is InputEventScreenTouch and event.index == 0 and event.pressed and not event.canceled)
 	if click:
 		accept_event()
-		if _tree.visible:
+		if $Dim.visible:
 			_back()
 			return
 	elif not (event is InputEventMouseMotion or event is InputEventScreenDrag):
 		return
-	if _tree.visible or (_travel and _travel.is_running()):
+	if $Dim.visible or (_travel and _travel.is_running()):
 		return
 	_focus = -1
 	_pointer = event.position
@@ -247,8 +266,12 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_back()
-	elif _tree.visible:
+	elif $Dim.visible:
 		return
+	elif ($Back.has_focus() or $Objectives.has_focus()) and (event.is_action_pressed("ui_left") \
+			or event.is_action_pressed("ui_right")):
+		($Objectives if $Back.has_focus() else $Back).grab_focus()
+		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and _focus >= 0:
 		get_viewport().set_input_as_handled()
 		_open_tree(_focus)
@@ -257,6 +280,7 @@ func _input(event: InputEvent) -> void:
 		var direction := -1 if event.is_action_pressed("ui_left") else 1
 		_focus = (0 if direction > 0 else 2) if _focus < 0 else posmod(_focus + direction, 3)
 		$Back.release_focus()
+		$Objectives.release_focus()
 		_pointer = Vector2(-1, -1)
 		mouse_default_cursor_shape = CURSOR_ARROW
 		_highlight(_focus)
