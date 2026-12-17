@@ -1,9 +1,10 @@
 extends Control
-## Le décor et le masque d’identification partagent les mêmes maillages et la même caméra.
-## Chaque pose du garage actualise en même temps ses silhouettes interactives.
+## Les zones de sélection sont pleines et stables. Le masque 3D ne sert qu’à
+## tracer les contours blancs, qui suivent les mouvements des pièces.
 
 signal closed
 
+const Depot := preload("res://view/garage/depot.gd")
 const TreePanel := preload("res://ui/talent_tree.gd")
 # Le cadrage s’effectue dans la scène 3D. Le poste reste visible à côté du panneau.
 const EYES := [Vector3(-1.6, 1.92, 6.35), Vector3(0, 2.04, 6.06), Vector3(1.33, 1.87, 6.45)]
@@ -11,9 +12,11 @@ const TARGETS := [Vector3(-3.59, 0.87, 0.66), Vector3(-0.08, 1.36, -1.60), Vecto
 const CHANNELS := [Color.RED, Color.GREEN, Color.BLUE]
 const REFERENCE := Vector2(1672, 941)
 const FOCAL_LENGTH := 1500.0
+const HIT_MARGIN := 18.0 # En pixels du cadrage de référence.
 
 @onready var _scene: SubViewport = $Scene
 @onready var _mask: SubViewport = $Mask
+@onready var _garage: Node3D = $Scene/Garage
 @onready var _camera: Camera3D = $Scene/Garage/Camera3D
 @onready var _outline: ShaderMaterial = $Picture.material
 @onready var _tree: TreePanel = $Talents
@@ -27,13 +30,15 @@ var reduced_motion := false:
 	set(value):
 		reduced_motion = value
 		if is_node_ready():
-			$Scene/Garage.set_reduced_motion(value)
+			_garage.set_reduced_motion(value)
 			if value and _travel and _travel.is_running():
 				_travel.custom_step(1.0)
 
 var _copies: Dictionary[MeshInstance3D, MeshInstance3D] = {}
 var _mask_camera: Camera3D
 var _focus := -1
+var _areas: Array[PackedVector2Array] = []
+var _pointer := Vector2(-1, -1)
 
 
 func _ready() -> void:
@@ -44,19 +49,16 @@ func _ready() -> void:
 		ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		ink.cull_mode = BaseMaterial3D.CULL_DISABLED
 		ink.albedo_color = CHANNELS[i]
-		for part: MeshInstance3D in $Scene/Garage.stations[i].get_children():
+		var station: Node3D = _garage.stations[i]
+		_areas.append(_hit_area(station))
+		for part: MeshInstance3D in station.get_children():
 			var copy := MeshInstance3D.new()
 			copy.mesh = part.mesh
 			copy.material_override = ink
 			_mask.add_child(copy)
 			_copies[part] = copy
-		if i == 1:
-			var pit := MeshInstance3D.new()
-			pit.mesh = $Scene/Garage.pit
-			pit.material_override = ink
-			_mask.add_child(pit)
-	$Scene/Garage.set_reduced_motion(reduced_motion)
-	$Scene/Garage.pose_changed.connect(_refresh_pose)
+	_garage.set_reduced_motion(reduced_motion)
+	_garage.pose_changed.connect(_refresh_pose)
 	$Picture.texture = _scene.get_texture()
 	_outline.set_shader_parameter("zones", _mask.get_texture())
 	_tree.dismissed.connect(_back)
@@ -74,6 +76,9 @@ func _refresh_pose() -> void:
 		_copies[part].transform = part.transform
 	_scene.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_mask.render_target_update_mode = SubViewport.UPDATE_ONCE
+	# Une lampe peut passer sous le pointeur immobile.
+	if _pointer.x >= 0.0 and not _tree.visible:
+		_aim(_pointer, false)
 
 
 func _resize() -> void:
@@ -160,45 +165,80 @@ func _back() -> void:
 	_frame(true)
 
 
-# Lire le tampon d’identification uniquement à l’appui. Le clic et le survol
-# suivent les mêmes silhouettes, y compris les chaînes et la fosse.
-func _pick(uv: Vector2) -> int:
-	if DisplayServer.get_name() == "headless":
+# Coordonnées centrées sur l’axe optique de la caméra en vue d’ensemble.
+func _project(p: Vector3) -> Vector2:
+	return Vector2(p.x, -p.y) * (-FOCAL_LENGTH / p.z)
+
+
+func _hit_area(station: Node3D) -> PackedVector2Array:
+	# Une seule projection à l’ouverture. L’enveloppe inclut les espaces entre
+	# les rayons, les chaînes et les accessoires, même quand les pièces oscillent.
+	var points := PackedVector2Array()
+	for part: MeshInstance3D in station.get_children():
+		var view := _home.affine_inverse() * part.global_transform
+		var vertices: PackedVector3Array = part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for vertex in vertices:
+			points.append(_project(view * vertex))
+	var hull := Geometry2D.convex_hull(points)
+	return Geometry2D.offset_polygon(hull, HIT_MARGIN, Geometry2D.JOIN_SQUARE)[0]
+
+
+func _pick_station(ray: Vector3) -> int:
+	if Depot.hits_pit(_home.origin, ray):
 		return -1
-	var mask := _mask.get_texture().get_image()
-	if mask == null or mask.is_empty():
-		return -1
-	var pixel := Vector2i(uv * Vector2(mask.get_size())).clamp(Vector2i.ZERO, mask.get_size() - Vector2i.ONE)
-	var color := mask.get_pixelv(pixel)
-	for i in CHANNELS.size():
-		if color[i] >= 0.5:
+	var point := _project(_home.basis.inverse() * ray)
+	for i in _areas.size():
+		if Geometry2D.is_point_in_polygon(point, _areas[i]):
 			return i
 	return -1
 
 
+func _highlight(station: int) -> void:
+	var color: Color = CHANNELS[station] if station >= 0 else Color.BLACK
+	_outline.set_shader_parameter("channel", Vector3(color.r, color.g, color.b))
+
+
 func _clear() -> void:
 	_focus = -1
-	_outline.set_shader_parameter("channel", Vector3.ZERO)
-	_outline.set_shader_parameter("pointer", Vector2(-1, -1))
+	_pointer = Vector2(-1, -1)
+	mouse_default_cursor_shape = CURSOR_ARROW
+	_highlight(-1)
+
+
+func _aim(point: Vector2, click: bool) -> void:
+	var pixel := point / size * Vector2(_scene.size)
+	var ray := _camera.project_ray_normal(pixel)
+	var lamp: int = _garage.lamp_at(_home.origin, ray)
+	var station := _pick_station(ray) if lamp < 0 else -1
+	var interactive := station >= 0 or (lamp >= 0 and not reduced_motion)
+	mouse_default_cursor_shape = CURSOR_POINTING_HAND if interactive else CURSOR_ARROW
+	_highlight(station)
+	if not click:
+		return
+	if lamp >= 0 and not reduced_motion:
+		var center := _camera.unproject_position(_garage.lamp_center(lamp))
+		_garage.kick_lamp(lamp, 1.0 if pixel.x <= center.x else -1.0)
+	elif station >= 0:
+		_open_tree(station)
 
 
 func _gui_input(event: InputEvent) -> void:
 	if event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	var click: bool = (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed) \
-		or (event is InputEventScreenTouch and event.index == 0 and event.pressed)
+		or (event is InputEventScreenTouch and event.index == 0 and event.pressed and not event.canceled)
 	if click:
 		accept_event()
 		if _tree.visible:
 			_back()
-		elif not _travel or not _travel.is_running():
-			var index := _pick(event.position / size)
-			if index >= 0:
-				_open_tree(index)
-	elif not _tree.visible and (event is InputEventMouseMotion or event is InputEventScreenDrag):
-		_focus = -1
-		_outline.set_shader_parameter("channel", Vector3.ZERO)
-		_outline.set_shader_parameter("pointer", event.position / size)
+			return
+	elif not (event is InputEventMouseMotion or event is InputEventScreenDrag):
+		return
+	if _tree.visible or (_travel and _travel.is_running()):
+		return
+	_focus = -1
+	_pointer = event.position
+	_aim(_pointer, click)
 
 
 func _input(event: InputEvent) -> void:
@@ -217,8 +257,9 @@ func _input(event: InputEvent) -> void:
 		var direction := -1 if event.is_action_pressed("ui_left") else 1
 		_focus = (0 if direction > 0 else 2) if _focus < 0 else posmod(_focus + direction, 3)
 		$Back.release_focus()
-		var channel: Color = CHANNELS[_focus]
-		_outline.set_shader_parameter("channel", Vector3(channel.r, channel.g, channel.b))
+		_pointer = Vector2(-1, -1)
+		mouse_default_cursor_shape = CURSOR_ARROW
+		_highlight(_focus)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_up"):
 		_clear()

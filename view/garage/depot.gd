@@ -11,9 +11,13 @@ const LAMP := Color("ffdf8c")
 const FLOOR := Color("736484")
 const AISLES := [-4.16, 0.0, 4.16]
 const CEILING := 6.58
+const SOCKET_HEIGHT := 0.54
+const SHADE_CENTER := 0.18
 const LEFT := -1.0
 const RIGHT := 0.55
 const LIP := 0.65
+const RIM_WIDTH := 0.144
+const RIM_DEPTH := 0.105
 var luminous := Geometry.new()
 var pavement := Geometry.new()
 
@@ -26,12 +30,10 @@ func build() -> void:
 	_furniture()
 
 
-func pit_mask() -> ArrayMesh:
-	# La fosse appartient au moteur. Le masque couvre aussi le vide entre les deux bords.
-	var surface := Geometry.new()
-	surface.quad(Vector3(LEFT - 0.144, 0, LIP - 0.105), Vector3(LEFT - 0.144, 0, LIP + 10),
-		Vector3(RIGHT + 0.144, 0, LIP + 10), Vector3(RIGHT + 0.144, 0, LIP - 0.105), GOLD)
-	return surface.finish()
+# Inclure le marquage de la fosse dans la zone non interactive.
+static func hits_pit(origin: Vector3, direction: Vector3) -> bool:
+	var hit = Plane(Vector3.UP, 0.008).intersects_ray(origin, direction)
+	return hit != null and hit.z >= LIP - RIM_DEPTH and hit.x >= LEFT - RIM_WIDTH and hit.x <= RIGHT + RIM_WIDTH
 
 
 func _foundation() -> void:
@@ -44,13 +46,13 @@ func _foundation() -> void:
 	for i in 2:
 		var x := LEFT if i == 0 else RIGHT
 		var side := -1 if i == 0 else 1
-		box(Vector3(x + side * 0.072, 0.003, LIP + 5), Vector3(0.144, 0.008, 10), GOLD)
+		box(Vector3(x + side * RIM_WIDTH * 0.5, 0.003, LIP + 5), Vector3(RIM_WIDTH, 0.008, 10), GOLD)
 		box(Vector3(x + side * 0.105, -1.06, LIP + 5), Vector3(0.2, 2.12, 10), Color("4a3a57"))
 		box(Vector3(x, -0.175, LIP + 5), Vector3(0.05, 0.06, 10), IRON)
 		box(Vector3(x - side * 0.05, -0.36, 1.32), Vector3(0.07, 0.235, 0.68), IRON)
 		luminous.box(Vector3(x - side * 0.09, -0.36, 1.32), Vector3(0.055, 0.155, 0.59), LAMP)
 	var middle := (LEFT + RIGHT) * 0.5
-	box(Vector3(middle, 0.003, LIP - 0.052), Vector3(RIGHT - LEFT + 0.29, 0.008, 0.105), GOLD)
+	box(Vector3(middle, 0.003, LIP - RIM_DEPTH * 0.5), Vector3(RIGHT - LEFT + 2.0 * RIM_WIDTH, 0.008, RIM_DEPTH), GOLD)
 	box(Vector3(middle, -1.1, LIP - 0.075), Vector3(1.55, 2.2, 0.16), IRON)
 	box(Vector3(middle, -1.95, LIP + 5), Vector3(1.55, 0.1, 10), IRON)
 	for i in 8:
@@ -170,10 +172,9 @@ func _furniture() -> void:
 
 
 func build_pendant() -> void:
-	# Origine sur la fixation au plafond pour toute la suspension.
-	var p := Vector3.DOWN * 3.0
-	cylinder(p + Vector3.UP * 0.41, p + Vector3.UP * 3.0, 0.036, IRON)
-	cylinder(p + Vector3.UP * 0.32, p + Vector3.UP * 0.54, 0.17, IRON, 10, 0.125)
+	# Le câble se déforme séparément, l’origine est au centre de l’abat-jour.
+	var p := Vector3.DOWN * SHADE_CENTER
+	cylinder(p + Vector3.UP * 0.32, p + Vector3.UP * SOCKET_HEIGHT, 0.17, IRON, 10, 0.125)
 	cylinder(p, p + Vector3.UP * 0.2, 0.52, GOLD, 12, 0.42)
 	cylinder(p + Vector3.UP * 0.2, p + Vector3.UP * 0.38, 0.42, GOLD, 12, 0.19)
 	luminous.cylinder(p, p - Vector3.UP * 0.015, 0.505, LAMP)

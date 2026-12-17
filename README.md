@@ -16,14 +16,14 @@ Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les 
 
 ## Garage et talents
 
-Le bouton orange **Garage** se trouve en bas à gauche de l’accueil. Cliquez sur les pneus, le moteur ou les sièges pour ouvrir directement leur arbre de talents pendant que la caméra se rapproche. Au clavier ou à la manette, utilisez les flèches et validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme l’arbre et ramène à la vue d’ensemble du garage. Appuyez à nouveau pour revenir à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
+Le bouton orange **Garage** se trouve en bas à gauche de l’accueil. Cliquez sur les pneus, le moteur ou les sièges pour ouvrir directement leur arbre de talents pendant que la caméra se rapproche. Les espaces entre les pièces d’un même poste restent cliquables. La fosse est en dehors de la zone du moteur. Cliquez sur un abat-jour pour faire balancer la lampe. Au clavier ou à la manette, utilisez les flèches et validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme l’arbre et ramène à la vue d’ensemble du garage. Appuyez à nouveau pour revenir à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
 
 Le badge rouge indique le solde disponible. Les courses ne rapportent pas encore de points de talent. Choisissez un talent pour comparer son effet actuel et le rang suivant. Chaque rang coûte un point, pour un total de 24. Vos achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
 
 | Poste | Talents |
 | --- | --- |
 | Pneus | **Esquive** ajoute 0,3 voie par rang, **Tout-terrain** compense jusqu’à 30 km/h de ralentissement sur le bas-côté et **Hydrophobe** réduit la durée des glissades sur l’eau jusqu’à 30 %. |
-| Moteur et fosse | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. |
+| Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. |
 | Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les boutons à l’écran ou les touches **1 à 3**. |
 
 ## Sauvegarder et reprendre une course
