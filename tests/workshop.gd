@@ -83,31 +83,31 @@ func _check_stations(workshop: Control) -> void:
 	var home := camera.transform
 	var ratio := workshop.size / REFERENCE
 	var tree: Control = workshop.get_node("Talents")
-	var action: Button = workshop.get_node("Actions/Upgrade")
+	var back: Button = workshop.get_node("Back")
 	_click(workshop.size * Vector2(0.5, 0.06))
-	if action.is_visible_in_tree():
+	if tree.visible:
 		printerr("Le décor ne doit pas ouvrir une branche.")
 		failed = true
 	for target: String in TARGETS:
 		var point: Vector2 = workshop.size * 0.5 + (TARGETS[target] - REFERENCE * 0.5) * minf(ratio.x, ratio.y)
 		_click(point)
-		await _hover(workshop, Vector2(455, 315), "zoom-" + target)
 		var expected: int = 1 if target == "fosse" else TARGETS.keys().find(target)
-		if workshop._station != expected or not action.is_visible_in_tree() or camera.position.z >= home.origin.z:
-			printerr("Le clic ne cadre pas le poste ", target)
+		if workshop._station != expected or not tree.visible or back.visible or camera.position.z >= home.origin.z:
+			printerr("Un clic doit cadrer le poste et ouvrir directement son arbre ", target)
 			failed = true
 			return
-		_click(action.get_global_rect().get_center())
 		await _hover(workshop, Vector2(455, 315), "arbre-" + target)
 		if not tree.visible or not workshop.get_global_rect().encloses(tree.get_global_rect()) \
 				or tree._branch != tree.Talents.BRANCHES[expected]:
 			printerr("Arbre absent, mal placé ou incorrect pour ", target)
 			failed = true
 			return
-		_click(tree.get_node("Close").get_global_rect().get_center())
-		_click(workshop.get_node("Back").get_global_rect().get_center())
+		if target == "fosse":
+			_click(workshop.size * Vector2(0.1, 0.1))
+		else:
+			_click(tree.get_node("Close").get_global_rect().get_center())
 		await RenderingServer.frame_post_draw
-		if not camera.transform.is_equal_approx(home) or action.is_visible_in_tree() or tree.visible:
+		if not camera.transform.is_equal_approx(home) or not back.visible or tree.visible:
 			printerr("Le garage doit retrouver sa vue d’ensemble.")
 			failed = true
 			return

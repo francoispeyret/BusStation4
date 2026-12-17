@@ -16,7 +16,7 @@ Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les 
 
 ## Garage et talents
 
-Le bouton orange **Garage** se trouve en bas à gauche de l’accueil. Cliquez sur les pneus, le moteur ou les sièges, puis sur **Améliorer**. Au clavier ou à la manette, utilisez les flèches et validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme l’arbre, quitte le gros plan puis ramène à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
+Le bouton orange **Garage** se trouve en bas à gauche de l’accueil. Cliquez sur les pneus, le moteur ou les sièges pour ouvrir directement leur arbre de talents pendant que la caméra se rapproche. Au clavier ou à la manette, utilisez les flèches et validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme l’arbre et ramène à la vue d’ensemble du garage. Appuyez à nouveau pour revenir à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
 
 Le badge rouge indique le solde disponible. Les courses ne rapportent pas encore de points de talent. Choisissez un talent pour comparer son effet actuel et le rang suivant. Chaque rang coûte un point, pour un total de 25. Vos achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
 

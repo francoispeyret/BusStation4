@@ -4,8 +4,6 @@ extends Control
 
 signal closed
 
-enum View { ROOM, STATION, TREE }
-
 const TreePanel := preload("res://ui/talent_tree.gd")
 # Le cadrage s’effectue dans la scène 3D. Le poste reste visible à côté du panneau.
 const EYES := [Vector3(-1.6, 1.92, 6.35), Vector3(0, 2.04, 6.06), Vector3(1.33, 1.87, 6.45)]
@@ -19,11 +17,9 @@ const FOCAL_LENGTH := 1500.0
 @onready var _camera: Camera3D = $Scene/Garage/Camera3D
 @onready var _outline: ShaderMaterial = $Picture.material
 @onready var _tree: TreePanel = $Talents
-@onready var _upgrade: Button = $Actions/Upgrade
 @onready var _home := _camera.transform
 
 var profile: Node
-var _view := View.ROOM
 var _station := -1
 var _travel: Tween
 var _room_fov: float
@@ -63,11 +59,6 @@ func _ready() -> void:
 	$Scene/Garage.pose_changed.connect(_refresh_pose)
 	$Picture.texture = _scene.get_texture()
 	_outline.set_shader_parameter("zones", _mask.get_texture())
-	TreePanel.style_action(_upgrade)
-	_upgrade.icon = TreePanel.icon(8)
-	for state in ["normal", "hover", "pressed"]:
-		_upgrade.get_theme_stylebox(state).content_margin_left = 44
-	_upgrade.pressed.connect(_open_tree)
 	_tree.dismissed.connect(_back)
 	$Back.pressed.connect(_back)
 	$Back.mouse_entered.connect(_clear)
@@ -106,48 +97,38 @@ func _frame(animate: bool) -> void:
 		_travel = null
 	var goal := _home
 	var fov := _room_fov
-	if _view != View.ROOM:
-		var ratio := size.aspect()
-		fov = rad_to_deg(2 * atan(maxf(0.31, 0.46 / ratio)))
+	if _tree.visible:
 		goal = Transform3D(Basis.IDENTITY, EYES[_station]).looking_at(TARGETS[_station])
-		if _view == View.TREE:
-			# En portrait, garder le poste dans la moitié haute de l’écran.
-			var portrait := ratio < 1.22
+		var ratio := size.aspect()
+		var margin := 26.0
+		var span := _tree.size + Vector2.ONE * (margin * 2)
+		var half_height := maxf(0.31, 0.46 / ratio)
+		# Laisser au poste la partie de l’écran libre au-dessus ou à côté de l’arbre.
+		if ratio < 1.22:
+			half_height = maxf(half_height, 0.29 * size.y / (size.y - span.y))
+			_tree.position = Vector2((size.x - _tree.size.x) / 2, size.y - _tree.size.y - margin)
+			goal.basis *= Basis(Vector3.RIGHT, -atan(half_height * span.y / size.y))
+		else:
 			var left := _station == 0
-			var margin := 26.0
-			var span := _tree.size + Vector2.ONE * (margin * 2)
-			# À mi-chemin entre portrait et paysage, élargir le champ pour
-			# laisser au moteur la hauteur de la chèvre et la largeur du châssis.
-			var half_height := tan(deg_to_rad(fov * 0.5))
-			if portrait:
-				half_height = maxf(half_height, 0.29 * size.y / (size.y - span.y))
-				_tree.position = Vector2((size.x - _tree.size.x) / 2, size.y - _tree.size.y - margin)
-				goal.basis *= Basis(Vector3.RIGHT, -atan(half_height * span.y / size.y))
-			else:
-				_tree.position = Vector2(margin if left else size.x - margin - _tree.size.x,
-					(size.y - _tree.size.y) * 0.5)
-				half_height = maxf(half_height, 0.30 * size.y / (size.x - span.x))
-				var offset := atan(half_height * span.x / size.y)
-				goal.basis = Basis(Vector3.UP, offset if left else -offset) * goal.basis
-			fov = rad_to_deg(2.0 * atan(half_height))
-	var overlay: Control = _tree if _view == View.TREE else $Actions
+			_tree.position = Vector2(margin if left else size.x - margin - _tree.size.x,
+				(size.y - _tree.size.y) * 0.5)
+			half_height = maxf(half_height, 0.30 * size.y / (size.x - span.x))
+			var offset := atan(half_height * span.x / size.y)
+			goal.basis = Basis(Vector3.UP, offset if left else -offset) * goal.basis
+		fov = rad_to_deg(2.0 * atan(half_height))
 	if not animate or reduced_motion:
 		_set_camera(goal, fov)
-		overlay.modulate.a = 1
+		_tree.modulate.a = 1
 		$Dim.modulate.a = 1
 		return
 	var initial := _camera.transform
 	var start_fov := _camera.fov
-	var duration := 0.6 if _view == View.ROOM or initial.is_equal_approx(_home) else 0.36
 	_travel = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_travel.tween_method(func(t: float):
-		_set_camera(initial.interpolate_with(goal, t), lerpf(start_fov, fov, t)), 0.0, 1.0, duration)
-	if _view != View.ROOM:
-		overlay.modulate.a = 0.0
-		_travel.tween_property(overlay, "modulate:a", 1.0, 0.24).set_delay(duration - 0.24)
-		if _view == View.TREE:
-			$Dim.modulate.a = 0.0
-			_travel.tween_property($Dim, "modulate:a", 1.0, 0.24)
+		_set_camera(initial.interpolate_with(goal, t), lerpf(start_fov, fov, t)), 0.0, 1.0, 0.6)
+	if _tree.visible:
+		_travel.tween_property(_tree, "modulate:a", 1.0, 0.24).from(0.0).set_ease(Tween.EASE_OUT)
+		_travel.tween_property($Dim, "modulate:a", 1.0, 0.24).from(0.0)
 
 
 func _set_camera(pose: Transform3D, fov: float) -> void:
@@ -158,41 +139,25 @@ func _set_camera(pose: Transform3D, fov: float) -> void:
 	_refresh_pose()
 
 
-func _inspect(index: int) -> void:
+func _open_tree(index: int) -> void:
 	_clear()
 	_station = index
-	_view = View.STATION
-	$Actions/Title.text = TreePanel.TITLES[index]
-	$Back.accessibility_name = "Retour à la vue d’ensemble du garage"
-	$Back.show()
-	$Actions.show()
-	_upgrade.grab_focus()
-	_frame(true)
-
-
-func _open_tree() -> void:
-	_view = View.TREE
-	$Actions.hide()
 	$Back.hide()
 	$Dim.show()
-	_tree.open(_station, profile)
+	_tree.open(index, profile)
 	_frame(true)
 
 
 func _back() -> void:
-	match _view:
-		View.TREE:
-			_tree.hide()
-			$Dim.hide()
-			_inspect(_station)
-		View.STATION:
-			_view = View.ROOM
-			$Actions.hide()
-			$Back.accessibility_name = "Retour à l’accueil"
-			_clear()
-			_frame(true)
-		View.ROOM:
-			closed.emit()
+	if not _tree.visible:
+		closed.emit()
+		return
+	_tree.hide()
+	$Dim.hide()
+	$Back.show()
+	_station = -1
+	_clear()
+	_frame(true)
 
 
 # Lire le tampon d’identification uniquement à l’appui. Le clic et le survol
@@ -224,13 +189,13 @@ func _gui_input(event: InputEvent) -> void:
 		or (event is InputEventScreenTouch and event.index == 0 and event.pressed)
 	if click:
 		accept_event()
-		if _view == View.TREE:
+		if _tree.visible:
 			_back()
-		elif _view == View.ROOM and (not _travel or not _travel.is_running()):
+		elif not _travel or not _travel.is_running():
 			var index := _pick(event.position / size)
 			if index >= 0:
-				_inspect(index)
-	elif _view == View.ROOM and (event is InputEventMouseMotion or event is InputEventScreenDrag):
+				_open_tree(index)
+	elif not _tree.visible and (event is InputEventMouseMotion or event is InputEventScreenDrag):
 		_focus = -1
 		_outline.set_shader_parameter("channel", Vector3.ZERO)
 		_outline.set_shader_parameter("pointer", event.position / size)
@@ -242,11 +207,11 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		_back()
-	elif _view != View.ROOM:
+	elif _tree.visible:
 		return
 	elif event.is_action_pressed("ui_accept") and _focus >= 0:
 		get_viewport().set_input_as_handled()
-		_inspect(_focus)
+		_open_tree(_focus)
 	elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") \
 			or event.is_action_pressed("ui_down"):
 		var direction := -1 if event.is_action_pressed("ui_left") else 1

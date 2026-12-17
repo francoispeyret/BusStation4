@@ -1136,23 +1136,23 @@ func _check_workshop(arcade: Node) -> void:
 			and workshop.get_node("Scene/Garage").stations.size() == 3, "Les trois postes occupent tout l’écran à %s" % root.size)
 		arcade._physics_process(1.0 / 60.0)
 		if keyboard:
-			for key in [KEY_RIGHT, KEY_RIGHT, KEY_ENTER, KEY_ENTER]:
+			for key in [KEY_RIGHT, KEY_RIGHT, KEY_ENTER]:
 				_key(key, true)
 				_key(key, false)
 			var tree := workshop.get_node("Talents")
 			_check(tree.visible and tree._branch == ["speed", "rocket"]
-				and not workshop._travel, "Entrée ouvre le poste moteur puis ses talents sans travelling")
+				and not workshop._travel and options.talent_points == 12,
+				"Une validation ouvre directement les talents du moteur sans dépenser de point")
 			for key in [KEY_DOWN, KEY_ENTER]:
 				_key(key, true)
 				_key(key, false)
 			_check(options.talent_ranks.get("speed") == 1 and badge.text == "11"
 				and Store.new(arcade.storage_dir).values.talent_points == 11,
 				"Un achat au clavier actualise le badge et la sauvegarde")
-			for step in 2:
-				_key(KEY_ESCAPE, true)
-				_key(KEY_ESCAPE, false)
-				_check(not tree.visible and workshop.get_node("Actions").visible == (step == 0),
-					"Échap referme d’abord les talents, puis le gros plan")
+			_key(KEY_ESCAPE, true)
+			_key(KEY_ESCAPE, false)
+			_check(not tree.visible and workshop.get_node("Back").visible and arcade._workshop == workshop,
+				"Échap revient directement à la vue d’ensemble du garage")
 			_key(KEY_ESCAPE, true)
 			_key(KEY_ESCAPE, false)
 		else:
