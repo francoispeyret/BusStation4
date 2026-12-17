@@ -1156,7 +1156,14 @@ func _check_workshop(arcade: Node) -> void:
 			_key(KEY_ESCAPE, true)
 			_key(KEY_ESCAPE, false)
 		else:
-			_click(workshop.get_node("Back"))
+			var back: Button = workshop.get_node("Back")
+			var font := back.get_theme_font("font")
+			var width := font.get_string_size(back.text, HORIZONTAL_ALIGNMENT_LEFT, -1, back.get_theme_font_size("font_size")).x
+			width += back.icon.get_width() + back.get_theme_constant("h_separation")
+			for state in ["normal", "hover", "pressed"]:
+				_check(width + back.get_theme_stylebox(state).get_minimum_size().x <= back.size.x,
+					"Le bouton Retour affiche tout son libellé dans l’état %s" % state)
+			_click(back)
 		await process_frame
 		_check(not is_instance_valid(workshop) and arcade._workshop == null and arcade.screen == arcade.Screen.HOME
 			and menu.visible and road.visible and button.has_focus(), "Échap et Retour libèrent le garage et rendent le focus")

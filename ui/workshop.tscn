@@ -12,8 +12,10 @@ resource_local_to_scene = true
 shader = ExtResource("3")
 
 [sub_resource type="StyleBoxFlat" id="Back"]
-content_margin_left = 14
-content_margin_right = 16
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
 bg_color = Color(0.047, 0.1, 0.17, 0.88)
 corner_radius_top_left = 8
 corner_radius_top_right = 8
@@ -50,7 +52,7 @@ mouse_filter = 2
 [node name="Back" type="Button" parent="."]
 offset_left = 18.0
 offset_top = 18.0
-offset_right = 130.0
+offset_right = 144.0
 offset_bottom = 62.0
 theme_override_styles/normal = SubResource("Back")
 theme_override_constants/h_separation = 7
