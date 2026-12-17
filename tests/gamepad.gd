@@ -70,6 +70,7 @@ func _check_focus_shapes(container: Node) -> void:
 func _check_menus(arcade: Node) -> void:
 	var primary: Button = arcade.get_node("%Primary")
 	var coop: Button = arcade.get_node("%Coop")
+	var workshop: Button = arcade.get_node("%WorkshopButton")
 	var scores: Button = arcade.get_node("%Scores")
 	var settings_button: Button = arcade.get_node("%Settings")
 	var settings: Control = arcade.get_node("%CabinetOptions/SettingsPanel")
@@ -99,7 +100,9 @@ func _check_menus(arcade: Node) -> void:
 		"B revient à l’accueil depuis les modes coop")
 	_tap(JOY_BUTTON_DPAD_DOWN)
 	_tap(JOY_BUTTON_DPAD_DOWN)
-	_check(root.gui_get_focus_owner() == scores, "La croix descend de Jouer à deux à Classement")
+	_check(workshop.has_focus(), "La croix descend de Jouer à deux à Garage")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(root.gui_get_focus_owner() == scores, "La croix descend de Garage à Classement")
 	_axis(JOY_AXIS_LEFT_Y, 0.8)
 	_check(root.gui_get_focus_owner() == settings_button, "Le stick descend de Classement à Réglages")
 	_axis(JOY_AXIS_LEFT_Y, 0.84)
@@ -150,9 +153,9 @@ func _check_menus(arcade: Node) -> void:
 	await process_frame
 	_check(root.gui_get_focus_owner() == more and not arcade.get_node("%Credits").is_visible_in_tree(),
 		"B ferme les commandes secondaires et revient à Plus")
-	_tap(JOY_BUTTON_DPAD_DOWN)
-	var workshop: Button = arcade.get_node("%WorkshopButton")
-	_check(workshop.has_focus(), "La croix rejoint le garage sous Plus")
+	for step in 3:
+		_tap(JOY_BUTTON_DPAD_UP)
+	_check(workshop.has_focus(), "La croix remonte de Plus à Garage en passant par Réglages et Classement")
 	_tap(JOY_BUTTON_A)
 	await process_frame
 	_check(arcade.screen == arcade.Screen.WORKSHOP, "A ouvre l’atelier")

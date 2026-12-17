@@ -271,7 +271,10 @@ func _update_talent_badge() -> void:
 	%WorkshopButton.accessibility_name = description
 
 func _open_workshop() -> void:
-	if screen != Screen.HOME or _garage_reveal or _active_panel != null:
+	if screen != Screen.HOME or _garage_reveal:
+		return
+	_set_panel(null)
+	if _active_panel != null:
 		return
 	screen = Screen.WORKSHOP
 	%Menu.hide()
@@ -814,6 +817,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Primary.text = action
 	%Updates.visible = screen == Screen.HOME
 	%Coop.visible = screen == Screen.HOME
+	%WorkshopButton.visible = screen == Screen.HOME
 	%SaveRun.visible = screen == Screen.PAUSED and not _coop_active() and not run.finished
 	var debug_boss := not _coop_active() and run.debug_boss_lap > 0
 	%Signing.visible = screen == Screen.RESULTS and not saved and not _is_test_run(run) \
@@ -868,8 +872,8 @@ func _update_gamepad_focus_links() -> void:
 		commands = %MoreBack
 	elif %Primary.disabled:
 		commands = %Coop if screen == Screen.HOME else %CommandsButton
-	for control: Control in [%Primary, %LoadRun, %SaveRun, %Coop, %Scores, %Settings, %More, %CommandsButton, %EndRun,
-			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %WorkshopButton, %Quit]:
+	for control: Control in [%Primary, %LoadRun, %SaveRun, %Coop, %WorkshopButton, %Scores, %Settings, %More, %CommandsButton, %EndRun,
+			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %Quit]:
 		if screen == Screen.RESULTS and control in [%Credits, %Benchmark, %Quit]:
 			control.focus_neighbor_right = NodePath()
 			continue
@@ -932,7 +936,6 @@ func _set_panel(panel: Control, title := "", opener: Button = null, entry: Contr
 		%UpdatePanel.cancel()
 	%MenuPanel.visible = panel != null
 	%Fleet.visible = panel == null and screen == Screen.HOME
-	%WorkshopButton.visible = %Fleet.visible
 	%CinematicButton.visible = screen == Screen.HOME
 	%Sound.visible = panel == null
 	for link: Button in [%LoadRun, %Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:

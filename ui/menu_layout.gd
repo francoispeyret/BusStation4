@@ -200,8 +200,6 @@ func _fit_board() -> void:
 		if portrait:
 			width = (width - rail.get_theme_constant("h_separation")) * 0.5
 		bottom.size = Vector2(width, 40)
-		%WorkshopButton.position = Vector2(INSET, bottom.position.y - 60)
-		%WorkshopButton.size = Vector2(width, 48)
 		%Sound.position = Vector2(size.x - INSET - %Sound.size.x, (board.size.y if portrait else 0.0) + INSET)
 	elif portrait:
 		board.size = Vector2(size.x, center.offset_top + rail.get_combined_minimum_size().y + 26)

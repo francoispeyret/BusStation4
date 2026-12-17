@@ -115,9 +115,13 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	_check(primary.text == "Jouer en solo" and menu.get_node("%Coop").text == "Jouer à deux" and more.text == "Plus",
 		"L’accueil distingue les deux départs et les actions secondaires")
 	_check(root.gui_get_focus_owner() == primary, "Le départ reçoit le focus initial à %s" % window_size)
-	var main := ["Primary", "LoadRun", "Coop", "Scores", "Settings", "More"]
+	var coop := menu.get_node("%Coop") as Button
+	var gap := coop.position.y - primary.get_parent_control().get_rect().end.y
+	_check(workshop.position.is_equal_approx(coop.position + Vector2(0, coop.size.y + gap))
+		and workshop.size.is_equal_approx(coop.size), "Garage est aligné sous Jouer à deux à %s" % window_size)
+	var main := ["Primary", "LoadRun", "Coop", "WorkshopButton", "Scores", "Settings", "More"]
 	var extra := ["MoreBack", "HelpKeys", "Updates", "Benchmark", "Credits", "CinematicButton"]
-	var common := ["Previous", "Garage", "Next", "Sound", "WorkshopButton", "Quit"]
+	var common := ["Previous", "Garage", "Next", "Sound", "Quit"]
 	_check_buttons(menu, window_size, main + common)
 	for node_name in extra:
 		_check(not menu.get_node("%" + node_name).is_visible_in_tree(), "%s attend l’ouverture de Plus" % node_name)
@@ -154,6 +158,7 @@ func _check_resize(menu: Control) -> void:
 		var expected_width := menu.size.x if layout.portrait else menu.size.x * 0.31
 		_check(absf(board.get_global_rect().size.x - expected_width) <= 1.0, "Largeur du menu à %s" % window_size)
 		await _check_home_controls(menu, window_size)
+		var settings_position := settings.global_position
 		settings.pressed.emit()
 		await process_frame
 		_check(not footer.is_visible_in_tree() and board.get_global_rect().position.is_zero_approx(),
@@ -167,7 +172,7 @@ func _check_resize(menu: Control) -> void:
 			and tabs.get_current_tab_control().get_global_rect().has_area(),
 			"Les onglets et leurs réglages disposent de toute la zone de contenu à %s" % window_size)
 		_check(settings.button_pressed and settings.is_visible_in_tree() and not menu.get_node("%Fleet").is_visible_in_tree()
-			and not menu.get_node("%WorkshopButton").is_visible_in_tree()
+			and menu.get_node("%WorkshopButton").is_visible_in_tree() and settings.global_position.is_equal_approx(settings_position)
 			and panel.get_global_rect().encloses(back.get_global_rect()), "La navigation et le retour restent accessibles à %s" % window_size)
 		back.pressed.emit()
 		_check(not panel.visible and menu.get_node("%Fleet").is_visible_in_tree() and root.gui_get_focus_owner() == settings,
@@ -1087,7 +1092,8 @@ func _check_workshop(arcade: Node) -> void:
 	_check(Store.new(arcade.storage_dir).values.talent_points == 12, "Le solde de talents persiste entre deux lancements")
 	await process_frame
 	_check(badge.is_visible_in_tree() and badge.text == "12" and menu.get_global_rect().encloses(badge.get_global_rect())
-		and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Le badge affiche le solde sans intercepter les clics")
+		and not badge.get_global_rect().intersects(arcade.get_node("%Coop").get_global_rect())
+		and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Le badge reste sous la coop sans intercepter les clics")
 
 	# Un aperçu verrouillé diffère du bus jouable enregistré. Le retour doit conserver les deux.
 	var selected: String = arcade.get_node("%CabinetOptions").get_coach()
