@@ -583,10 +583,8 @@ func _load_run(id: String) -> void:
 	_connect_run()
 	_race_coach = restored.coach
 	_level_test_laps = restored.level_test_laps
-	if _career_active() and run.quests.targets.is_empty():
-		# Les anciennes courses précèdent tous les paliers. Garder les mêmes cibles
-		# à chaque relecture du même fichier, même si le profil a progressé.
-		run.quests.begin({}, run.score)
+	if _career_active():
+		run.quests.begin(%CabinetOptions.completed_quests, run.score)
 	_reset_run_ui()
 	var presentation: Dictionary = restored.presentation
 	%Notice.restore(presentation.get("notices"))

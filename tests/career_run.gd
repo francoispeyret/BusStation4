@@ -42,22 +42,43 @@ func _advance(run: Run, frames: int) -> void:
 
 
 func _test_milestones() -> void:
+	var quests := Career.new()
+	quests.begin({}, 0)
 	var completed := {}
 	for family in Career.TARGETS:
-		for mark in Career.TARGETS[family]:
-			var quests := Career.new()
-			quests.begin(completed, 0)
+		for mark: int in Career.TARGETS[family]:
 			var id := Career.key(family, mark)
-			quests.collect(family, mark - 1)
-			_check(quests.reached.is_empty(), "Palier prématuré pour " + id)
+			quests.collect(family, mark - 1 - quests.counts[family])
+			_check(not quests.reached.has(id) and quests.targets[family] == mark, "Palier prématuré pour " + id)
 			quests.collect(family, 1)
 			_check(quests.reached.get(id) == Career.Award.PENDING, "Palier absent pour " + id)
 			quests.reached[id] = Career.Award.POINT
 			completed[id] = true
-			quests.collect(family, 10000000)
-			_check(quests.reached.size() == 1 and quests.reached[id] == Career.Award.POINT,
-				"Le palier reste unique et validé pour " + id)
-		_check(Career.next_target(family, completed) == 0, "Série terminée pour " + family)
+			_check(quests.targets[family] == Career.next_target(family, completed), "Cible suivante pour " + id)
+		quests.collect(family, 1)
+		_check(quests.targets[family] == 0 and quests.reached.size() == completed.size(), "Série terminée pour " + family)
+	_check(quests.valid() and quests.reached.values().count(Career.Award.POINT) == 19, "Les 19 paliers dans une course")
+
+	# Franchir plusieurs paliers en un pas, puis sauvegarder après une pénalité.
+	var run := _solo()
+	run._event("lap", 50000)
+	run._event("radar", -100)
+	var ids := ["score_10000", "score_25000", "score_50000"]
+	_check(run.quests.reached.keys() == ids and run.quests.targets.score == 100000,
+		"Trois paliers dans l’ordre dès la première course")
+	var copy := Snapshot.decode(Snapshot.encode(run))
+	_check(copy != null and copy.quests.reached == run.quests.reached, "Reprise de plusieurs paliers")
+	if copy == null:
+		return
+	copy.quests.begin({}, copy.score)
+	copy.quests.record_score(50000)
+	_check(copy.quests.reached.keys() == ids, "Aucun doublon après une pénalité")
+	copy.quests.record_score(200000)
+	_check(copy.quests.reached.size() == 5 and copy.quests.targets.score == 500000, "La course reprise continue la série")
+
+	var next := Career.new()
+	next.begin({"score_10000": true, "score_25000": true}, 100000)
+	_check(next.reached.keys() == ["score_50000", "score_100000"], "Ignorer les paliers déjà validés sur le profil")
 
 
 func _test_tickets() -> void:
@@ -172,6 +193,18 @@ func _test_legacy() -> void:
 	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
 	data.quests.counts.tickets = -1
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Un compteur négatif invalide la sauvegarde")
+	# Ancien format, un seul palier attribué malgré un pic de score supérieur.
+	data.quests.counts.tickets = 0
+	data.quests.counts.score = 55000
+	data.quests.targets.score = 10000
+	data.quests.reached.score_10000 = Career.Award.POINT
+	var legacy := Snapshot.decode(var_to_bytes(data))
+	_check(legacy != null, "Reprise du format à cible fixe")
+	if legacy != null:
+		legacy.quests.begin({"score_10000": true}, legacy.score)
+		_check(legacy.quests.reached.score_10000 == Career.Award.POINT
+			and legacy.quests.reached.values().count(Career.Award.PENDING) == 2
+			and legacy.quests.targets.score == 100000, "Rattrapage des paliers selon le pic enregistré")
 	data.erase("quests")
 	var copy := Snapshot.decode(var_to_bytes(data))
 	_check(copy != null and copy.career and copy.quests.targets.is_empty(), "Reprise d’une carrière sans historique")

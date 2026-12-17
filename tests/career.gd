@@ -32,7 +32,8 @@ func _capture(label: String) -> void:
 		_check(not rect.intersects(game.menu_layout.board.get_global_rect())
 			and game.get_node("%Menu").get_global_rect().encloses(rect), "Carte hors zone · " + label)
 	if DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().size() > 0:
-		await RenderingServer.frame_post_draw
+		# Une fenêtre masquée peut suspendre le rendu automatique sur macOS.
+		RenderingServer.force_draw(false)
 		var path := OS.get_cmdline_user_args()[0].path_join(label + ".png")
 		_check(root.get_texture().get_image().save_png(path) == OK, "Capture · " + label)
 
@@ -105,7 +106,8 @@ func _exercise() -> void:
 	var elapsed: float = notice._elapsed
 	game._physics_process(1.0)
 	_check(notice._elapsed == elapsed and not notice.is_visible_in_tree(), "Notification figée en pause")
-	_check("Prochaine course · 50" in card.accessibility_description, "Prochaine cible visible")
+	_check("10 / 50" in card.accessibility_description and "/ 25 000" in card.accessibility_description,
+		"Les jauges poursuivent la série en cours")
 	await _capture("03-reussites")
 	_press("Primary")
 	for i in 17:
@@ -114,25 +116,40 @@ func _exercise() -> void:
 	for i in 18:
 		game._physics_process(0.18)
 	_check(not notice.visible, "File de notifications épuisée")
+	# Deux nouveaux seuils d’un coup, toujours dans la première course.
+	game.run.distance = floorf(game.run.distance)
+	game.run._bonus = 50000 - floori(game.run.distance)
+	game._physics_process(FRAME)
+	_check(profile.talent_points == 4 and profile.completed_quests.has_all(
+		["score_10000", "score_25000", "score_50000", "tickets_10"]), "Chaque palier gagne un point")
+	_check("25 000 points" in notice.accessibility_name, "Les paliers sont annoncés dans l’ordre")
+	notice.advance(3.5, false, 22.0)
+	_check("50 000 points" in notice.accessibility_name, "Annonce du dernier palier")
+	game._pause()
+	_check("50 000 / 100 000" in card.accessibility_description and "4 points gagnés" in card.accessibility_description,
+		"Le prochain palier est proposé dès la même course")
+	await _capture("03-paliers")
+	_press("Primary")
 	_finish()
-	_check("Bilan" in card.accessibility_name and "2 points gagnés" in card.accessibility_description,
-		"Récapitulatif des objectifs")
+	_check("Bilan" in card.accessibility_name and "4 points gagnés" in card.accessibility_description
+		and "3 paliers" in card.accessibility_description, "Récapitulatif des objectifs")
 	await _capture("04-bilan")
 	_press("Home")
-	_check(profile.buy_talent("capacity") and badge.text == "1", "Dépense au Garage")
+	_check(profile.buy_talent("capacity") and badge.text == "3", "Dépense au Garage")
 	_press("LoadRun")
 	game._load_run(slot)
 	_check(game.screen == game.Screen.PAUSED and game.run.quests.counts.tickets == 9
-		and game.run.quests.targets.tickets == 10 and game.run.talent_ranks.is_empty(), "Compteurs et rangs de la sauvegarde")
+		and game.run.quests.targets.tickets == 50 and game.run.talent_ranks.is_empty(),
+		"Compteurs et rangs de la sauvegarde, prochaine cible du profil")
 	_press("Primary")
 	game.run._encounter({"type": "ticket"})
 	game._physics_process(FRAME)
-	_check(profile.talent_points == 1 and not notice.visible and game.run.quests.reached.tickets_10 == Career.Award.DUPLICATE,
+	_check(profile.talent_points == 3 and not notice.visible and game.run.quests.reached.is_empty(),
 		"Pas de double gain après rechargement")
 	_finish()
 	_press("Primary")
 	_check(game.run.quests.counts.tickets == 0 and game.run.quests.targets.tickets == 50
-		and game.run.quests.targets.score == 25000 and game.run.talent_ranks.capacity == 1, "Nouvelle course avec paliers et achat")
+		and game.run.quests.targets.score == 100000 and game.run.talent_ranks.capacity == 1, "Nouvelle course avec paliers et achat")
 	game._pause()
 	await _capture("05-course-suivante")
 	_press("Primary")
@@ -161,15 +178,14 @@ func _exercise() -> void:
 	for id in Career.ids():
 		if profile.completed_quests.size() == 23:
 			break
-		if id not in ["tickets_50", "passengers_10"]:
+		if id not in ["tickets_50", "tickets_100", "tickets_200"]:
 			profile.complete_quest(id)
 	_press("Primary")
-	game.run.quests.collect("tickets", 50)
-	game.run.quests.collect("passengers", 10)
+	game.run.quests.collect("tickets", 100)
 	game._physics_process(FRAME)
 	_check(profile.completed_quests.size() == 25 and profile.talent_points == 23
 		and game.run.quests.reached.tickets_50 == Career.Award.POINT
-		and game.run.quests.reached.passengers_10 == Career.Award.BONUS, "Seul le 24e objectif paie")
+		and game.run.quests.reached.tickets_100 == Career.Award.BONUS, "Seul le 24e objectif paie")
 	notice.advance(3.5, true, 22.0)
 	_check("Défi bonus" in notice.accessibility_name and notice.modulate.a == 1.0, "Défi bonus et animations réduites")
 	_finish()

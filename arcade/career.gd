@@ -54,9 +54,11 @@ static func next_target(family: String, completed: Dictionary) -> int:
 
 
 func begin(completed: Dictionary, score: int) -> void:
-	# La cible reste fixe, même si le profil avance dans une autre course.
+	# Au départ comme à la reprise, rattraper les paliers déjà franchis par
+	# les compteurs de cette course, y compris dans les anciennes sauvegardes.
 	for family in TARGETS:
 		targets[family] = next_target(family, completed)
+		_count(family, counts[family])
 	record_score(score)
 
 
@@ -70,10 +72,19 @@ func collect(family: String, amount: int) -> void:
 
 
 func _count(family: String, value: int) -> void:
-	var target: int = targets.get(family, 0)
-	if target > 0 and counts[family] < target and value >= target:
-		reach(key(family, target))
 	counts[family] = value
+	var target: int = targets.get(family, 0)
+	if target == 0 or value < target:
+		return
+	# Un seul gain peut franchir plusieurs seuils. Les attribuer dans l’ordre.
+	for mark: int in TARGETS[family]:
+		if mark < target:
+			continue
+		if mark > value:
+			targets[family] = mark
+			return
+		reach(key(family, mark))
+	targets[family] = 0
 
 
 func reach(id: String) -> void:
@@ -105,7 +116,9 @@ func valid() -> bool:
 			return false
 		var family := id.get_slice("_", 0)
 		if TARGETS.has(family):
-			var target: int = targets.get(family, 0)
-			if id != key(family, target) or counts[family] < target:
+			var mark := id.get_slice("_", 1).to_int()
+			var target: int = targets.get(family, -1)
+			# Les anciennes sauvegardes pointaient encore sur le palier atteint.
+			if counts[family] < mark or (target != 0 and mark > target):
 				return false
 	return true

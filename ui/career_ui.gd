@@ -107,25 +107,17 @@ func _earned(quests: Career, id: String) -> bool:
 	return quests.reached.get(id) in [Career.Award.POINT, Career.Award.BONUS]
 
 
-func _next(family: String, completed: Dictionary, recap: bool) -> String:
-	var mark := Career.next_target(family, completed)
-	if mark == 0:
-		return "Série complète"
-	return ("Prochain palier · " if recap else "Prochaine course · ") + format_stat(mark)
-
-
 func _objectives(run: Run, completed: Dictionary) -> Array:
 	var rows := []
 	for family in Career.TARGETS:
-		var mark: int = run.quests.targets[family]
+		var mark := Career.next_target(family, completed)
 		if mark == 0:
+			if _earned(run.quests, Career.key(family, Career.TARGETS[family].back())):
+				rows.append([family, TITLES[family], "Série complète", -1.0, true])
 			continue
-		var done := completed.has(Career.key(family, mark))
 		var count := mini(run.quests.counts[family], mark)
 		var detail := "%s / %s" % [format_stat(count), format_stat(mark)]
-		if done:
-			detail = _next(family, completed, false)
-		rows.append([family, TITLES[family], detail, float(count) / mark, done])
+		rows.append([family, TITLES[family], detail, float(count) / mark, false])
 	if not completed.has("giant") or _earned(run.quests, "giant"):
 		var done := completed.has("giant")
 		rows.append(["giant", "S’arrêter devant un géant", "Arrêt validé" if done else "1 seconde à 0 km/h", -1.0, done])
@@ -143,13 +135,28 @@ func _objectives(run: Run, completed: Dictionary) -> Array:
 
 func _summary(quests: Career, completed: Dictionary) -> Array:
 	var rows := []
+	# Garder une ligne par série pour laisser de la place aux victoires et au géant.
+	for family in Career.TARGETS:
+		var earned: Array[String] = []
+		for mark in Career.TARGETS[family]:
+			var id := Career.key(family, mark)
+			if _earned(quests, id):
+				earned.append(id)
+		if earned.is_empty():
+			continue
+		var following := Career.next_target(family, completed)
+		var detail := "Série complète"
+		if following > 0:
+			detail = ("Prochain à " if earned.size() > 1 else "Prochain palier · ") + format_stat(following)
+		if earned.size() > 1:
+			detail = "%d paliers · " % earned.size() + detail
+		if quests.reached[earned.front()] == Career.Award.BONUS:
+			detail = ("Défi bonus · " if earned.size() == 1 else "Défis bonus · ") + detail
+		rows.append([family, _title(earned.back()), detail, -1.0, true])
 	for id in quests.reached:
-		if not _earned(quests, id):
+		if not _earned(quests, id) or Career.TARGETS.has(id.get_slice("_", 0)):
 			continue
 		var detail := "Premier arrêt devant un géant" if id == "giant" else "Première victoire"
-		var family := id.get_slice("_", 0)
-		if Career.TARGETS.has(family):
-			detail = _next(family, completed, true)
 		if quests.reached[id] == Career.Award.BONUS:
 			detail = "Défi bonus · " + detail
 		rows.append(["", _title(id), detail, -1.0, true])

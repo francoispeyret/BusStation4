@@ -49,7 +49,7 @@ func _ready() -> void:
 	_entry("giant", "giant", "S’arrêter %d s devant un géant" % Career.STOP_SECONDS)
 
 	_earned = _text("", Rect2(62, 0, 348, 30), 16, GOLD, true)
-	_rule = _text("Un palier par série et par course.", Rect2(0, 0, 272, 30), 16, COOL)
+	_rule = _text("Chaque palier franchi compte.", Rect2(0, 0, 272, 30), 16, COOL)
 	_rule.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 

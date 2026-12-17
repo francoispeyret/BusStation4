@@ -34,7 +34,9 @@ Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser 
 | Arrêt devant un géant | Une fois, à 0 km/h pendant une seconde. Maintenez **↓** pour ralentir puis **↑** pour repartir. |
 | Boss | Une première victoire sur chacun des huit adversaires, y compris Michu |
 
-En pause, la carte **Objectifs** indique le prochain palier de chaque série. Un seul palier par série est proposé par course. Par exemple, après 10 tickets, il faudra en ramasser 50 au cours d’une nouvelle partie. Les compteurs repartent de zéro au départ. En reprenant une sauvegarde, vous retrouvez ses compteurs et ses objectifs de départ. Un objectif déjà validé sur le profil ne rapporte jamais deux fois. Les sauvegardes de carrière antérieures à cette mise à jour reprennent avec les premiers paliers et le score enregistré. Les anciens ramassages et embarquements n’étaient pas comptabilisés.
+Chaque palier franchi compte, même si vous en passez plusieurs dans une seule course. Par exemple, atteindre 50 000 points dès la première course valide les paliers de 10 000, 25 000 et 50 000 points. La carte **Objectifs** en pause affiche alors votre progression vers 100 000 points. La même règle s’applique aux tickets et aux passagers.
+
+Les compteurs repartent de zéro au début de chaque nouvelle course. Les objectifs acquis restent enregistrés et ne rapportent jamais deux fois. À la reprise d’une ancienne sauvegarde, le jeu valide les paliers franchis d’après les compteurs enregistrés. Pour les sauvegardes de carrière antérieures aux quêtes, seul le score a été conservé.
 
 Une notification en bas à droite annonce chaque réussite et le bilan de fin de course récapitule vos gains. La coop, les essais de niveaux, de géants et de boss ainsi que les tests de performances ne rapportent aucun point de talent.
 
