@@ -18,6 +18,8 @@ var talent_points: int:
 		talent_points_changed.emit()
 var talent_ranks: Dictionary:
 	get: return _store.values.talent_ranks.duplicate()
+var completed_quests: Dictionary:
+	get: return _store.completed_quests.duplicate()
 var feedback: String:
 	get: return _store.feedback
 var reduced_motion: bool:
@@ -159,6 +161,14 @@ func graphics_settings() -> Dictionary:
 	var v := _store.values
 	return {"detail": v.detail, "resolutionScale": v.resolutionScale, "targetFps": v.targetFps,
 		"msaa": v.msaa, "msaaSamples": _msaa_samples()}
+
+
+func complete_quest(id: String) -> int:
+	var before := talent_points
+	var award := _store.complete_quest(id)
+	if before != talent_points:
+		talent_points_changed.emit()
+	return award
 
 
 func buy_talent(id: String) -> bool:

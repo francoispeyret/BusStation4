@@ -18,7 +18,23 @@ Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les 
 
 Le bouton orange **Garage** se trouve sur l’accueil, juste sous **Jouer à deux**. Cliquez sur les pneus, le moteur ou les sièges pour ouvrir directement leur arbre de talents pendant que la caméra se rapproche. Les espaces entre les pièces d’un même poste restent cliquables. La fosse est en dehors de la zone du moteur. Cliquez sur un abat-jour pour faire balancer la lampe. Au clavier ou à la manette, utilisez les flèches et validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme l’arbre et ramène à la vue d’ensemble du garage. Appuyez à nouveau pour revenir à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
 
-Le badge rouge indique le solde disponible. Les courses ne rapportent pas encore de points de talent. Choisissez un talent pour comparer son effet actuel et le rang suivant. Chaque rang coûte un point, pour un total de 24. Vos achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
+Le badge rouge indique le solde disponible. Choisissez un talent pour comparer son effet actuel et le rang suivant. Chaque rang coûte un point, pour un total de 24. Vos achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
+
+### Objectifs de carrière en solo
+
+Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les quatre derniers comptent pour les 100 %. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
+
+| Objectif | Paliers à atteindre en une course |
+| --- | --- |
+| Tickets ramassés sur la route | 10, 50, 100, 200 |
+| Nouveaux passagers embarqués aux arrêts | 10, 25, 50, 100, 200 |
+| Meilleur score atteint | 10 000, 25 000, 50 000, 100 000, 200 000, 500 000, 1 million, 2 millions, 5 millions, 10 millions |
+| Arrêt devant un géant | Une fois, à 0 km/h pendant une seconde. Maintenez **↓** pour ralentir puis **↑** pour repartir. |
+| Boss | Une première victoire sur chacun des huit adversaires, y compris Michu |
+
+En pause, la carte **Objectifs** indique le prochain palier de chaque série. Un seul palier par série est proposé par course. Par exemple, après 10 tickets, il faudra en ramasser 50 au cours d’une nouvelle partie. Les compteurs repartent de zéro au départ. En reprenant une sauvegarde, vous retrouvez ses compteurs et ses objectifs de départ. Un objectif déjà validé sur le profil ne rapporte jamais deux fois. Les sauvegardes de carrière antérieures à cette mise à jour reprennent avec les premiers paliers et le score enregistré. Les anciens ramassages et embarquements n’étaient pas comptabilisés.
+
+Une notification en bas à droite annonce chaque réussite et le bilan de fin de course récapitule vos gains. La coop, les essais de niveaux, de géants et de boss ainsi que les tests de performances ne rapportent aucun point de talent.
 
 | Poste | Talents |
 | --- | --- |

@@ -1,6 +1,7 @@
 extends RefCounted
 ## Réglages natifs, progression du garage et top 10 local.
 
+const Career := preload("res://arcade/career.gd")
 const Talents := preload("res://arcade/talents.gd")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
@@ -24,6 +25,7 @@ const DEFAULTS := {
 }
 
 var values := DEFAULTS.duplicate()
+var completed_quests := {}
 var feedback := ""
 var _base_dir: String
 var _session_scores := {}
@@ -43,7 +45,7 @@ func _init(directory: String) -> void:
 		for key in DEFAULTS:
 			if stored.has(key) and _valid(key, stored[key]):
 				values[key] = int(stored[key]) if DEFAULTS[key] is int else stored[key]
-		_read_talents(stored)
+		_read_career(stored)
 	# Le Belvédère atteste d’une victoire contre l’Alien dans une ancienne sauvegarde.
 	if is_coach_unlocked(ALIEN_LEGACY_REWARD_COACH) and not is_coach_unlocked(ALIEN_REWARD_COACH):
 		unlock_coach(ALIEN_REWARD_COACH)
@@ -58,11 +60,19 @@ func set_value(key: String, value: Variant) -> bool:
 	# Un autre exemplaire du jeu peut avoir modifié une autre préférence.
 	var latest = _read("cabinet.json")
 	var saved: Dictionary = latest if latest is Dictionary else values.duplicate()
+	if not latest is Dictionary and not completed_quests.is_empty():
+		saved.completed_quests = completed_quests.duplicate()
 	saved[key] = value
 	return _write("cabinet.json", saved)
 
 
-func _read_talents(profile: Dictionary) -> void:
+func _read_career(profile: Dictionary) -> void:
+	completed_quests = {}
+	var quests = profile.get("completed_quests")
+	if quests is Dictionary:
+		for id in quests:
+			if id is String and quests[id] is bool and quests[id] and Career.valid_id(id):
+				completed_quests[id] = true
 	var balance = profile.get("talent_points")
 	values.talent_points = int(balance) if _valid("talent_points", balance) else 0
 	# JSON relit aussi les entiers comme des flottants. Isoler les entrées invalides.
@@ -81,6 +91,32 @@ func _read_talents(profile: Dictionary) -> void:
 	values.talent_ranks = ranks
 
 
+func complete_quest(id: String) -> int:
+	if not Career.valid_id(id):
+		return Career.Award.FAILED
+	# Une autre session peut avoir validé cet objectif ou dépensé des points.
+	var profile = _read("cabinet.json")
+	if not profile is Dictionary:
+		if FileAccess.file_exists(_base_dir.path_join("cabinet.json")):
+			return Career.Award.FAILED
+		profile = values.duplicate()
+		profile.completed_quests = completed_quests.duplicate()
+	_read_career(profile)
+	if completed_quests.has(id):
+		return Career.Award.DUPLICATE
+	# Les dépenses au garage ne rouvrent jamais les 24 premières récompenses.
+	var point := completed_quests.size() < Career.MAX_POINTS
+	if not profile.get("completed_quests") is Dictionary:
+		profile.completed_quests = {}
+	profile.completed_quests[id] = true
+	profile.talent_points = values.talent_points + int(point)
+	# Le point et la validation deviennent effectifs ensemble, après le renommage.
+	if not _write("cabinet.json", profile):
+		return Career.Award.FAILED
+	_read_career(profile)
+	return Career.Award.POINT if point else Career.Award.BONUS
+
+
 func buy_talent(id: String) -> bool:
 	if not Talents.LIMITS.has(id):
 		return false
@@ -88,7 +124,7 @@ func buy_talent(id: String) -> bool:
 	var profile = _read("cabinet.json")
 	if not profile is Dictionary:
 		return false
-	_read_talents(profile)
+	_read_career(profile)
 	var rank: int = values.talent_ranks.get(id, 0)
 	if values.talent_points <= 0 or rank >= Talents.LIMITS[id]:
 		return false
@@ -98,7 +134,7 @@ func buy_talent(id: String) -> bool:
 	profile.talent_ranks[id] = rank + 1
 	if not _write("cabinet.json", profile):
 		return false
-	_read_talents(profile)
+	_read_career(profile)
 	return true
 
 
@@ -269,6 +305,8 @@ func _write(filename: String, contents: Dictionary) -> bool:
 	if file == null:
 		return false
 	var written := file.store_string(JSON.stringify(contents))
+	file.flush()
+	written = written and file.get_error() == OK
 	file.close()
 	if written and DirAccess.rename_absolute(temp_path, _base_dir.path_join(filename)) == OK:
 		return true

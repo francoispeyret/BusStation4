@@ -3,6 +3,7 @@ extends SceneTree
 
 const Options := preload("res://ui/cabinet_options.tscn")
 const Store := preload("res://ui/cabinet_store.gd")
+const Career := preload("res://arcade/career.gd")
 const Talents := preload("res://arcade/talents.gd")
 
 var failed := false
@@ -17,6 +18,57 @@ func _check(ok: bool, message: String) -> void:
 	if not ok:
 		failed = true
 		printerr(message)
+
+
+func _check_quests(directory: String) -> void:
+	var path := directory.path_join("cabinet.json")
+	var options = Options.instantiate()
+	root.add_child(options)
+	options.setup(null, directory, Store.new(directory))
+	changes = 0
+	options.talent_points_changed.connect(func(): changes += 1)
+	var other := Store.new(directory)
+	_check(options.complete_quest("tickets_10") == Career.Award.POINT
+		and options.talent_points == 1 and changes == 1, "La première réussite crée le profil et crédite un point")
+	var copy: Dictionary = options.completed_quests
+	copy.clear()
+	_check(options.completed_quests == {"tickets_10": true}
+		and other.complete_quest("tickets_10") == Career.Award.DUPLICATE and other.values.talent_points == 1,
+		"Une copie du carnet ou une seconde session ne permet pas de reprendre le même point")
+	_check(other.buy_talent("capacity") and other.set_value("volume", 42)
+		and other.complete_quest("giant") == Career.Award.POINT, "Dépense, réglage et validation depuis une autre session")
+	_check(options.complete_quest("giant") == Career.Award.DUPLICATE and changes == 1
+		and options.talent_ranks == {"capacity": 1}, "La relecture actualise les achats sans recréditer le géant")
+	var ids := Career.ids().duplicate()
+	_check(ids.size() == 28 and Career.MAX_POINTS == 24, "28 objectifs pour 24 points de talent")
+	ids.erase("tickets_10")
+	ids.erase("giant")
+	for i in ids.size():
+		var expected := Career.Award.POINT if i + 2 < Career.MAX_POINTS else Career.Award.BONUS
+		_check(options.complete_quest(ids[i]) == expected, "Récompense du palier %s" % ids[i])
+	var saved := Store.new(directory)
+	_check(saved.completed_quests.size() == 28 and saved.values.talent_points == 23
+		and saved.values.talent_ranks == {"capacity": 1} and saved.values.volume == 42 and changes == 23,
+		"Les quatre défis bonus ne changent pas le solde de 24 points moins un achat")
+	_check(options.complete_quest("tickets_500") == Career.Award.FAILED
+		and options.completed_quests.size() == 28 and changes == 23, "Aucun point pour le seuil retiré")
+	options.queue_free()
+
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string('{"talent_points":6,"talent_ranks":{"dodge":2},"future":9,'
+		+ '"completed_quests":{"unknown":true,"giant":1,"tickets_10":false}}')
+	file.close()
+	var previous := Store.new(directory)
+	_check(previous.completed_quests.is_empty() and previous.complete_quest("tickets_10") == Career.Award.POINT
+		and previous.values.talent_points == 7 and previous.values.talent_ranks == {"dodge": 2}
+		and JSON.parse_string(FileAccess.get_file_as_string(path)).future == 9,
+		"Les validations invalides sont isolées, le solde existant et les autres données sont conservés")
+	file = FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("{")
+	file.close()
+	_check(previous.complete_quest("giant") == Career.Award.FAILED and FileAccess.get_file_as_string(path) == "{"
+		and previous.values.talent_points == 7 and not previous.completed_quests.has("giant"),
+		"Une lecture impossible ne remplace pas le profil et ne valide aucune quête")
 
 
 func _exercise() -> void:
@@ -83,6 +135,12 @@ func _exercise() -> void:
 	_check(not unavailable.buy_talent("swap")
 		and unavailable.values.talent_points == 1
 		and unavailable.values.talent_ranks.is_empty(), "Une écriture impossible ne valide aucune transaction")
+	_check(unavailable.complete_quest("giant") == Career.Award.FAILED
+		and unavailable.values.talent_points == 1 and unavailable.completed_quests.is_empty(),
+		"Une écriture impossible ne crédite aucun point et ne consomme pas la quête")
+	var quests := DirAccess.create_temp("bs4-quests-")
+	_check_quests(quests.get_current_dir())
+	await process_frame
 	if not failed:
-		print("Garage vérifié, huit talents, achats et reprise des profils.")
+		print("Garage vérifié, 28 objectifs, 24 points, achats et reprise des profils.")
 	quit(1 if failed else 0)

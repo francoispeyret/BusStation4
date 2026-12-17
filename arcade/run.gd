@@ -6,6 +6,7 @@ signal event_happened(kind: String, points: int)
 signal radar_speeding(lane: float, absolute_z: float)
 
 const Road = preload("res://arcade/road.gd")
+const Career := preload("res://arcade/career.gd")
 const Talents := preload("res://arcade/talents.gd")
 const Giants := preload("res://arcade/giants.gd")
 const Passengers := preload("res://arcade/passengers.gd")
@@ -218,6 +219,7 @@ var sequence := 0
 var route_sequence := 0
 var course_seed := 0
 var career := false
+var quests := Career.new()
 var talent_ranks := {}
 var scenic := false
 var phase := "driving"
@@ -590,12 +592,13 @@ func _road_z_at_course(reference_z: float) -> float:
 
 
 func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_start := LIGHT_NOON_SECONDS,
-		ranks: Variant = null) -> void:
+		ranks: Variant = null, completed_quests := {}) -> void:
 	_reset_start(seed_value, cinematic, start_lane, lighting_start, 0)
 	# Seul le départ d’une carrière solo fournit les rangs, même à zéro.
 	if player_count == 1 and ranks is Dictionary and Talents.valid_ranks(ranks):
 		career = true
 		talent_ranks.assign(ranks)
+		quests.begin(completed_quests, score)
 	_fill_road()
 
 
@@ -622,6 +625,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_invalidate_route()
 	course_seed = seed_value & 0xffffffff
 	career = false
+	quests = Career.new()
 	talent_ranks = {}
 	_rocket_roll_lap = 0
 	_dodge_ready_at = 0.0
@@ -756,6 +760,15 @@ func start_giant_debug(id: String, seed_value: int) -> bool:
 	set_lighting_hour(giant.get("preview_hour", 12.0))
 	_fill_road()
 	return true
+
+
+func giant_distance() -> float:
+	if lap < Giants.FIRST_LAP or (lap - Giants.FIRST_LAP) % Giants.INTERVAL != 0:
+		return INF
+	var marker := road_lap()
+	if giant_for_lap(marker).is_empty():
+		return INF
+	return Giants.center_metres(marker) - Road.metres_at_z(course_z())
 
 
 func giant_for_lap(marker: int) -> Dictionary:
@@ -1050,6 +1063,13 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 				if _world_driver == null:
 					_advance_attack_spells(interval)
 			_advance(interval, depth)
+			if career and not quests.reached.has("giant"):
+				# Ni un STOP imposé, ni une transition du jeu ne comptent comme arrêt volontaire.
+				if phase == "driving" and not in_alien_transport and not alien_transport_active() \
+						and _stop_sign_remaining == 0.0 and health > 0.0 and speed == 0.0 and target_speed == 0.0:
+					quests.watch_stop(interval, giant_distance())
+				else:
+					quests.stopped = 0.0
 		else:
 			interval = minf(interval, _service_duration - _phase_time)
 			_advance_service(interval)
@@ -1320,7 +1340,7 @@ func _follow_team_stop(driver, dt: float) -> void:
 	depth_offset = driver.depth_offset
 	distance += metres
 	_advance_bonus(metres)
-	score = floori(distance) + _bonus
+	_update_score()
 
 
 func _begin_stop_respawn(driver, approach_distance: float, duration: float) -> void:
@@ -1640,7 +1660,7 @@ func _update_course(travel: float) -> void:
 		if not partner.snowplow.is_empty():
 			ahead = maxf(ahead, partner.snowplow.end_z - road_z)
 	_fill_road(ahead)
-	score = floori(distance) + _bonus
+	_update_score()
 
 
 func _update_lap() -> void:
@@ -1822,7 +1842,7 @@ func _advance_boss_intro(dt: float) -> void:
 	_update_wheel_contact()
 	distance += path
 	_update_lap()
-	score = floori(distance) + _bonus
+	_update_score()
 	if _world_driver == null:
 		boss.advance_entrance(self, previous, _phase_time)
 	if _phase_time >= boss.entrance_seconds:
@@ -1859,7 +1879,7 @@ func _enter_boss_outro() -> void:
 	end_run()
 	phase = "boss_outro"
 	_stop_speed = minf(_stop_speed, BOSS_OUTRO_SPEED)
-	score = floori(distance) + _bonus
+	_update_score()
 
 
 func _finish_boss_outro(encounter: BossEncounter = null) -> void:
@@ -2420,10 +2440,28 @@ func _reduce_combo(penalty: int) -> void:
 	combo_hundredths = maxi(BASE_COMBO_HUNDREDTHS, combo_hundredths - penalty)
 
 
+func _update_score() -> void:
+	score = floori(distance) + _bonus
+	if career:
+		quests.record_score(score)
+
+
 func _event(kind: String, points := 0) -> void:
+	if career:
+		match kind:
+			"ticket":
+				quests.collect("tickets", 1)
+			"stop_departed":
+				quests.collect("passengers", passengers.entering.size())
+			"boss_defeated":
+				if boss != null:
+					quests.reach("boss_" + boss.id)
+		if points < 0:
+			# Les mètres parcourus juste avant une infraction peuvent franchir un palier.
+			quests.record_score(floori(distance) + _bonus)
 	points = maxi(points, -floori(distance) - _bonus)
 	_bonus += points
-	score = floori(distance) + _bonus
+	_update_score()
 	event_happened.emit(kind, points)
 
 

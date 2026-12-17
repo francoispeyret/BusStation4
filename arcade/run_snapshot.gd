@@ -39,10 +39,13 @@ static func decode(bytes: PackedByteArray) -> Run:
 	if not data.has("career") and not data.has("talent_ranks"):
 		for key in ["career", "talent_ranks", "_rocket_roll_lap", "_dodge_ready_at", "_dodge_penalty", "_slip_scale"]:
 			data[key] = run.get(key)
+	# Sans historique des quêtes, le profil fixera les cibles au chargement.
+	if not data.has("quests"):
+		data.quests = _capture(run.quests)
 	var old_queue: bool = not data.has("_legacy_spells")
 	if old_queue:
 		data._legacy_spells = run._legacy_spells
-	if not _restore(run, data):
+	if not _restore(run, data) or not run.quests.valid():
 		return null
 	if old_queue and run.career:
 		# L’ancienne file allait de trois à six pouvoirs. Garder le sort actif
