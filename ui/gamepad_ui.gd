@@ -27,7 +27,6 @@ func _ready() -> void:
 	_outline.bg_color = Color.TRANSPARENT
 	_outline.border_color = FOCUS_COLOR
 	_outline.set_border_width_all(2)
-	_outline.set_corner_radius_all(6)
 	get_window().window_input.connect(_observe_input)
 	Input.joy_connection_changed.connect(_on_connection_changed)
 
@@ -137,6 +136,11 @@ func _refresh_prompt() -> void:
 
 
 func _draw_prompt() -> void:
+	# Le liseré manette est à l’intérieur du bouton, au même rayon que le fond.
+	var button := _prompt.get_parent() as Button
+	var fill := button.get_theme_stylebox("normal") as StyleBoxFlat if button else null
+	for corner in [CORNER_TOP_LEFT, CORNER_TOP_RIGHT, CORNER_BOTTOM_LEFT, CORNER_BOTTOM_RIGHT]:
+		_outline.set_corner_radius(corner, fill.get_corner_radius(corner) if fill else 6)
 	_prompt.draw_style_box(_outline, Rect2(Vector2.ZERO, _prompt.size))
 	if not (_prompt.get_parent() is BaseButton or _prompt.get_parent() is LineEdit):
 		return

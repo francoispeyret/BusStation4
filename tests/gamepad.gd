@@ -49,6 +49,24 @@ func _key(code: Key) -> void:
 		_send(event)
 
 
+func _check_focus_shapes(container: Node) -> void:
+	for button: Button in container.find_children("*", "Button", true, false):
+		if button.focus_mode == Control.FOCUS_NONE:
+			continue
+		var focus := button.get_theme_stylebox("focus") as StyleBoxFlat
+		if not focus:
+			continue # Les cartes de talent indiquent la sélection dans le fond.
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			if not button.has_theme_stylebox(state):
+				continue
+			var fill := button.get_theme_stylebox(state) as StyleBoxFlat
+			if not fill or not fill.draw_center or fill.bg_color.a == 0.0:
+				continue
+			for corner in [CORNER_TOP_LEFT, CORNER_TOP_RIGHT, CORNER_BOTTOM_LEFT, CORNER_BOTTOM_RIGHT]:
+				_check(focus.get_corner_radius(corner) == fill.get_corner_radius(corner) + roundi(focus.expand_margin_left),
+					"Le focus doit épouser le bouton %s (%s, coin %d)" % [button.name, state, corner])
+
+
 func _check_menus(arcade: Node) -> void:
 	var primary: Button = arcade.get_node("%Primary")
 	var coop: Button = arcade.get_node("%Coop")
@@ -60,6 +78,7 @@ func _check_menus(arcade: Node) -> void:
 	var frame_rate: OptionButton = arcade.get_node("%CabinetOptions/%FPS")
 	var popup := frame_rate.get_popup()
 	var original_rect := primary.get_global_rect()
+	_check_focus_shapes(arcade)
 	_check(root.gui_get_focus_owner() == primary, "Départ sélectionné à l’accueil")
 	_check(arcade.gamepad_ui.confirm_glyph() == "", "Aucun pictogramme manette au démarrage")
 
@@ -74,6 +93,7 @@ func _check_menus(arcade: Node) -> void:
 		"Le passage à la manette conserve l’accueil sans bandeau de touches")
 	_tap(JOY_BUTTON_A)
 	_check(arcade._coop_menu.visible, "A ouvre les modes coop")
+	_check_focus_shapes(arcade._coop_menu)
 	_tap(JOY_BUTTON_B)
 	_check(not arcade._coop_menu.visible and root.gui_get_focus_owner() == primary,
 		"B revient à l’accueil depuis les modes coop")
@@ -142,6 +162,7 @@ func _check_menus(arcade: Node) -> void:
 	_tap(JOY_BUTTON_A)
 	var talents := arcade._workshop.get_node("Talents") as Control
 	_check(talents.visible and talents.get_node("Talent0").has_focus(), "A ouvre directement les talents")
+	_check_focus_shapes(arcade._workshop)
 	_tap(JOY_BUTTON_B)
 	_check(not talents.visible and arcade.screen == arcade.Screen.WORKSHOP, "B revient au garage")
 	_tap(JOY_BUTTON_DPAD_UP)
@@ -163,6 +184,7 @@ func _check_menus(arcade: Node) -> void:
 	_tap(JOY_BUTTON_A)
 	await process_frame
 	_check(arcade.get_node("%HomeFleet").is_visible_in_tree(), "A affiche les vignettes du catalogue")
+	_check_focus_shapes(arcade.get_node("%HomeFleet"))
 	_tap(JOY_BUTTON_B)
 	await process_frame
 	_check(root.gui_get_focus_owner() == arcade.get_node("%Garage"), "B rend le focus à la fiche du bus")
@@ -186,6 +208,7 @@ func _check_driving(arcade: Node) -> void:
 	_tap(JOY_BUTTON_START)
 	_check(arcade.screen == arcade.Screen.PAUSED and root.gui_get_focus_owner() == arcade.get_node("%Primary"),
 		"Start ouvre la pause et sélectionne Reprendre")
+	_check_focus_shapes(arcade.get_node("%Menu"))
 	_tap(JOY_BUTTON_START)
 	_check(arcade.screen == arcade.Screen.DRIVING, "Start reprend la course")
 	for direction in [-1, 1]:
@@ -234,6 +257,7 @@ func _check_driving(arcade: Node) -> void:
 func _check_signing(arcade: Node) -> void:
 	arcade._results()
 	await process_frame
+	_check_focus_shapes(arcade.get_node("%Menu"))
 	var dodge := arcade.get_node("%Menu/Layout/Footer/Keys/Dodge")
 	_check(dodge.is_visible_in_tree() and dodge.get_node("Key1").text == "LB" and dodge.get_node("Key2").text == "RB",
 		"Les touches d’esquive des résultats suivent le mode manette.")

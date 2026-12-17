@@ -60,6 +60,15 @@ static func plate(color: Color, radius: int, border := Color.TRANSPARENT) -> Sty
 	return box
 
 
+# Le contour est dessiné à l’extérieur du bouton. Ajouter ce décalage
+# au rayon du fond pour que les deux arcs partagent le même centre.
+func _fit_focus(button: Button) -> void:
+	var fill := button.get_theme_stylebox("normal") as StyleBoxFlat
+	var ring: StyleBoxFlat = button.get_theme_stylebox("focus").duplicate()
+	ring.set_corner_radius_all(fill.corner_radius_top_left + roundi(ring.expand_margin_left))
+	button.add_theme_stylebox_override("focus", ring)
+
+
 static func style_action(button: Button) -> void:
 	button.add_theme_font_override("font", DISPLAY)
 	button.add_theme_font_size_override("font_size", 19)
@@ -109,8 +118,10 @@ func _ready() -> void:
 	_close.add_theme_font_size_override("font_size", 26)
 	_close.add_theme_stylebox_override("normal", plate(Color("29374e"), 21))
 	_close.add_theme_stylebox_override("hover", plate(Color("405573"), 21))
+	_close.add_theme_stylebox_override("pressed", plate(Color("1d2b41"), 21))
 	_close.pressed.connect(dismissed.emit)
 	add_child(_close)
+	_fit_focus(_close)
 
 	_balance = _label(self, Rect2(0, 90, WIDTH, 28), 18, GOLD, true)
 	for i in 3:
@@ -142,6 +153,7 @@ func _ready() -> void:
 	style_action(_buy)
 	_buy.pressed.connect(_purchase)
 	add_child(_buy)
+	_fit_focus(_buy)
 	_notice = _label(self, Rect2(14, 481, WIDTH - 28, 38), 15, COOL)
 
 

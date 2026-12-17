@@ -74,6 +74,7 @@ func prepare(fleet: Array, current: int, selected: int, unlocked: Callable, reas
 func _add_tile(slot: int) -> void:
 	var tile := Button.new()
 	tile.name = "Bus%d" % slot
+	tile.theme_type_variation = &"MenuTile"
 	tile.custom_minimum_size.y = 90
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
