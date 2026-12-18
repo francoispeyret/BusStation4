@@ -3,6 +3,8 @@ extends RefCounted
 ## deux rives sont résolus à la position du sol, y compris devant le bus.
 
 const Road = preload("res://arcade/road.gd")
+const BLOCK_LENGTH := 72
+const CLEARING_Z := 0.52 * BLOCK_LENGTH
 const NAMES := {"hills":"Collines", "village":"Village", "forest":"Forêt", "mesa":"Mésa",
 	"desert":"Désert", "beach":"Plage", "bridge":"Pont", "city":"Grande ville", "snow":"Neige"}
 ## Pigment de base, ombre colorée et glacis clair de chaque paysage.
@@ -28,6 +30,9 @@ const LAND_PIGMENT := 0.6
 const WATER_PIGMENT := 0.25
 const SHORE_BIOMES := ["mesa", "desert", "beach"]
 const WATER_LEVELS := {"mesa": -0.68, "desert": -0.58, "beach": -1.70, "bridge": -4.4}
+
+static func clearing_side(block: int) -> int:
+	return -1 if posmod(block, 4) < 2 else 1
 
 static func lap_at(z: float) -> int:
 	return 1 + floori(Road.progress_at(z))

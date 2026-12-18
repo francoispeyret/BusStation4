@@ -16,10 +16,10 @@ const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const LANDMARKS := {
 	"hills": ["dry_wall", "hay_bales", "ewe", "windmill", "wild_rose", "tree1", "tree3",
-		"oak", "cypresses", "paddock"],
+		"oak", "cypresses", "paddock", "grass_hills"],
 	"village": ["dry_wall", "village_well", "village_cottage", "village_cat", "street_tree", "villagePlanter",
-		"villageArcadeEast", "villageArcadeWest", "villageChurch", "cypresses"],
-	"forest": ["fern_bank", "forest_log", "stag", "bilberry", "mushroom_ring", "heather",
+		"villageArcadeEast", "villageArcadeWest", "villageChurch", "cypresses", "grass_village"],
+	"forest": ["fern_bank", "forest_log", "stag", "bilberry", "mushroom_ring", "heather", "grass_forest",
 		"cedar0", "cedar1", "cedar2", "pine_copse", "fir_copse", "moss_bank", "foxglove", "sedge", "buttercups"],
 	"mesa": ["mesa_hoodoo", "mesa_hoodoo_alt", "cactus0", "cactus1", "cactus2", "sandstone_scree", "rock_lizard",
 		"mesa_mushroom"],
@@ -337,6 +337,14 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 				var pose: Transform3D = child.multimesh.get_instance_transform(i)
 				var extent: AABB = pose * local
 				_check_scene_extent(grid, key, extent, hint)
+				if key.begins_with("grass_"):
+					var z := grid.start - pose.origin.z
+					_check(key == "grass_" + Terrain.biome_at(z, run) and extent.size.y < 0.34,
+						"%s : les brins restent courts et prennent la palette de leur sol" % hint)
+					if key == "grass_village":
+						var side := 1 if pose.origin.x > Grid.center_at(z) else -1
+						_check(not grid.village.built_up(side) and not grid.village.in_path(side, -pose.origin.z, 0.5),
+							"%s : les brins du village évitent trottoirs et chemins" % hint)
 				if hill and key.begins_with("snowChalet"):
 					seen.chalets = seen.get("chalets", 0) + 1
 					_check(pose.origin.x > Grid.center_at(grid.start - pose.origin.z)

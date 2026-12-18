@@ -263,7 +263,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"land_light", Vector4(forest * clear_day, mesa, desert, village))
 	RenderingServer.global_shader_parameter_set(&"sea_light", Vector4(coast.x, coast.y, crossing, snow))
 	RenderingServer.global_shader_parameter_set(&"sky_light_mix", Vector4(predawn, winter, copper, rain_city))
-	_place_gaps(run.road_z, sun_direction, forest * clear_day, copper)
+	_place_gaps(run, sun_direction, forest * clear_day, copper)
 	var sky_exposure := lerpf(1.0, 0.60, night_depth)
 	_set_reflected_sky_parameter(&"sky_exposure", sky_exposure)
 	var dawn := 1.0 - smoothstep(1.0, 2.40, phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, phase)
@@ -413,26 +413,40 @@ static func _land_weights(biome: String) -> Vector4:
 static func _coast_weights(biome: String) -> Vector4:
 	return Vector4(float(biome == "beach"), float(biome == "bridge"), float(biome == "snow"), float(biome == "city"))
 
-# Une percée par clairière. Les trois ellipses se relaient hors champ sans suivre la caméra.
+# Une percée par clairière. Les trois volumes se relaient hors champ.
 const GAP_NAMES := [&"light_gap_a", &"light_gap_b", &"light_gap_c"]
-static func _place_gaps(z: float, sunward: Vector3, forest: float, copper: float) -> void:
+static func _place_gaps(run: Run, sunward: Vector3, forest: float, copper: float) -> void:
 	if forest + copper <= 0.0:
 		return
 	var slope := Vector2(sunward.x, sunward.z) / maxf(sunward.y, 0.46)
-	# Sous la canopée, la fenêtre entre les couronnes décale le sommet du cône.
-	slope.x += 0.66 * forest * sunward.y
 	RenderingServer.global_shader_parameter_set(&"gap_axis", slope)
-	const SPACING := 72.0
-	var first := floori(z / SPACING - 0.9)
-	for i in 3:
-		var block := first + i
-		var center := (block + 0.52) * SPACING
-		var offset := sin(2.42 * block) * (3.5 + 9.0 * copper)
-		var ahead := center - z
-		var weight := smoothstep(-27.0, -11.0, ahead) * (1.0 - smoothstep(91.0, 116.0, ahead))
-		var radius := 5.65 + 1.2 * cos(4.3 * block) + 6.0 * copper
-		var gap := Vector4(Run.Road.road_x(center) + offset, -ahead, radius, weight)
+	var first := floori(run.road_z / Terrain.BLOCK_LENGTH - 0.9)
+	var canopy := forest * smoothstep(0.10, 0.42, sunward.y)
+	for i in GAP_NAMES.size():
+		var gap := _gap(run, first + i, canopy, copper)
 		RenderingServer.global_shader_parameter_set(GAP_NAMES[i], gap)
+
+static func _gap(run: Run, block: int, forest: float, copper: float) -> Vector4:
+	var center := block * Terrain.BLOCK_LENGTH + Terrain.CLEARING_Z
+	var ahead := center - run.road_z
+	var weight := smoothstep(-27.0, -11.0, ahead) * (1.0 - smoothstep(91.0, 116.0, ahead))
+	if weight <= 0.0:
+		return Vector4.ZERO
+	var offset: float
+	var radius: float
+	# Le signe distingue les deux profils même à la jonction Forêt–Mésa.
+	match Terrain.biome_at(center, run):
+		"forest":
+			offset = Terrain.clearing_side(block) * (run.road_half_width - 0.6)
+			radius = 6.8 + 0.55 * cos(4.3 * block)
+			weight *= forest
+		"mesa":
+			offset = sin(2.42 * block) * (3.5 + 9.0 * copper)
+			radius = 5.65 + 1.2 * cos(4.3 * block) + 6.0 * copper
+			weight *= -copper
+		_:
+			return Vector4.ZERO
+	return Vector4(Run.Road.road_x(center) + offset, -ahead, radius, weight)
 
 static func _cloud_shadow_fade(phase: float) -> float:
 	var seconds := phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES

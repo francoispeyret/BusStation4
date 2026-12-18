@@ -147,6 +147,34 @@ func _test_landscape_light(stage: Stage) -> void:
 		"Le passage de la Baleine ne décale pas le soleil.")
 
 
+func _test_clearings() -> void:
+	for wide: bool in [false, true]:
+		var run := Run.new(false, false, wide)
+		run.start(27)
+		run.set_route(["forest", "mesa", "beach"])
+		for block in 4:
+			var z := block * Terrain.BLOCK_LENGTH + Terrain.CLEARING_Z
+			run.road_z = z - 38.0
+			var gap := Stage.Daylight._gap(run, block, 1.0, 0.0)
+			var lateral := gap.x - Run.Road.road_x(z)
+			_check(signf(lateral) == Terrain.clearing_side(block) and absf(lateral) < run.road_half_width
+				and is_equal_approx(gap.y, -38.0) and gap.w == 1.0,
+				"La lumière tombe du côté dégagé par les arbres sur %d voies" % run.lanes.size())
+			run.road_z += 15.0
+			var moved := Stage.Daylight._gap(run, block, 1.0, 0.0)
+			_check(moved.is_equal_approx(gap + Vector4(0, 15, 0, 0)), "La trouée reste ancrée quand le bus avance")
+		var last := floori((Run.Road.z_for_lap(2) - Terrain.CLEARING_Z) / Terrain.BLOCK_LENGTH)
+		run.road_z = last * Terrain.BLOCK_LENGTH + Terrain.CLEARING_Z
+		var dry := Stage.Daylight._gap(run, last, 0.5, 0.0)
+		var drizzle := Stage.Daylight._gap(run, last, 0.5, 0.0001)
+		var mesa := Stage.Daylight._gap(run, last + 1, 0.5, 0.2)
+		_check(dry == drizzle and dry.w > 0.0 and mesa.w < 0.0,
+			"La première goutte en Mésa ne déplace pas la dernière trouée de la Forêt")
+		run.road_z = Run.Road.z_for_lap(3)
+		var beach := ceili((run.road_z - Terrain.CLEARING_Z) / Terrain.BLOCK_LENGTH)
+		_check(Stage.Daylight._gap(run, beach, 0.5, 0.5).w == 0.0, "Aucune trouée sur la plage voisine")
+
+
 func _test_light_clock(stage: Stage) -> void:
 	var run := Run.new(false, false)
 	var daylight := stage.daylight
@@ -495,6 +523,9 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	stage.render_run(run)
 	var wet_density := daylight.environment.fog_density
 	_check(stage.rain.visible, "Les gouttes sont visibles pendant l’orage")
+	_check(stage.rain._paint.get_shader_parameter("gust_strength") == daylight.storm
+		and stage.rain._paint.get_shader_parameter("weather_clock") == run.time,
+		"Les rafales suivent la pluie et le temps de course")
 	var rain_panorama: Texture2D = daylight.sky_paint.get_shader_parameter("panorama_rain")
 	var storm_weights: Vector4 = daylight.sky_paint.get_shader_parameter("panorama_weights")
 	_check(rain_panorama in daylight.SKY_PANORAMAS[4] and storm_weights.z > 0.9 and is_zero_approx(storm_weights.w),
@@ -522,6 +553,7 @@ func _test_weather(stage: Stage, run: Run) -> void:
 	_check(stage.rain.visible and daylight.sky_paint.get_shader_parameter("flash") == 0.0
 		and daylight.sky_paint.get_shader_parameter("bolt") == 0.0, "Les animations réduites gardent la pluie et éteignent l’éclair")
 	_check(daylight.sky_paint.get_shader_parameter("cloud_time") == 0.0, "Les animations réduites immobilisent les nuages")
+	_check(stage.rain._paint.get_shader_parameter("gust_strength") == 0.0, "Les animations réduites coupent les rafales de pluie")
 	stage.reduced_motion = false
 	stage.render_run(run)
 
@@ -671,8 +703,9 @@ func _test_snowstorm(stage: Stage) -> void:
 	stage.reduced_motion = true
 	stage.render_run(run)
 	_check(stage.snowfall.visible and field.visible_instance_count < full_density
+		and stage.snowfall._paint.get_shader_parameter("gust_strength") == 0.0
 		and stage.snowfall._paint.get_shader_parameter("weather_clock") < clock,
-		"Les animations réduites ralentissent et espacent les flocons.")
+		"Les animations réduites coupent les rafales, ralentissent et espacent les flocons.")
 	stage.reduced_motion = false
 	stage.render_run(run, true)
 	_check(not stage.snowfall.visible and environment.fog_depth_begin == 80.0,
@@ -683,6 +716,8 @@ func _test_snowstorm(stage: Stage) -> void:
 	stage.render_run(run)
 	_check(daylight.snowstorm > 0.0 and daylight.snowstorm < 1.0 and stage.snowfall.visible,
 		"La neige se dissipe pendant l’envol.")
+	_check(stage.snowfall._paint.get_shader_parameter("gust_strength") == daylight.snowstorm,
+		"Le vent retombe progressivement avec la neige.")
 	run.step(boss.outro_seconds, 0.0, false)
 	stage.render_run(run)
 	_check(daylight.snowstorm == 0.0 and not stage.snowfall.visible and environment.fog_depth_begin == 80.0,
@@ -1824,6 +1859,7 @@ func _test() -> void:
 	root.add_child(stage)
 	_test_daylight(stage, run)
 	_test_landscape_light(stage)
+	_test_clearings()
 	_test_light_clock(stage)
 	_test_cloud_shadow_fades(stage)
 	_test_twilight_light(stage)

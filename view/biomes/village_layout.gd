@@ -4,7 +4,7 @@ extends RefCounted
 
 const Road := preload("res://arcade/road.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
-const BLOCK_LENGTH := 72
+const BLOCK_LENGTH := Terrain.BLOCK_LENGTH
 const CROSS := 32.0
 const CROSS_HALF := 3.65
 const TRACK_INNER := 0.96

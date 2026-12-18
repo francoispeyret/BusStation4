@@ -21,7 +21,7 @@ func _ready() -> void:
 	multimesh.mesh = QuadMesh.new()
 	multimesh.instance_count = SNOW_COUNT if _snowflakes else RAIN_COUNT
 	# Le shader déplace les sommets au-delà des positions initiales des instances.
-	custom_aabb = AABB(Vector3(-63, -24, -51), Vector3(126, 43, 50))
+	custom_aabb = AABB(Vector3(-65, -24, -51), Vector3(130, 43, 50))
 	var random := RandomNumberGenerator.new()
 	random.seed = 31271
 	for i in multimesh.instance_count:
@@ -41,4 +41,5 @@ func sample(camera: Camera3D, time: float, intensity: float, reduced_motion: boo
 	var pace := 0.60 if reduced_motion else 1.0
 	var opacity := 0.36 if reduced_motion else 0.64
 	_paint.set_shader_parameter("weather_clock", time * pace)
+	_paint.set_shader_parameter("gust_strength", 0.0 if reduced_motion else strength)
 	_paint.set_shader_parameter("opacity", strength * opacity)

@@ -5,7 +5,7 @@ const Giants := preload("res://arcade/giants.gd")
 const Road := preload("res://arcade/road.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 
-const BLOCK_LENGTH := 72
+const BLOCK_LENGTH := Terrain.BLOCK_LENGTH
 const CROSS_FROM := 26.0
 const CROSS_TO := 38.0
 const CROSSWALK_NEAR := 22.8

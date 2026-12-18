@@ -4,6 +4,7 @@ render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_dr
 #include "res://view/paint_light.gdshaderinc"
 #include "res://view/cloud_light.gdshaderinc"
 #include "res://view/light_gap.gdshaderinc"
+#include "res://view/biomes/course_projection.gdshaderinc"
 global uniform vec4 land_light;
 global uniform vec4 sky_light_mix;
 uniform float scattering = 0.0;
@@ -15,6 +16,7 @@ uniform float strength : hint_range(0.0, 1.0) = 0.0;
 varying flat vec2 sun_uv;
 varying flat float frame_fade;
 varying flat float sun_radius;
+varying flat vec3 gap_drop;
 
 // En profondeur inversée, le ciel est à zéro, y compris en Compatibility.
 const float SKY_DEPTH_THRESHOLD = 0.0000005;
@@ -39,6 +41,11 @@ void vertex() {
 	vec2 edge = min(sun_uv, 1.0 - sun_uv);
 	frame_fade = step(0.001, sun_clip.w) * smoothstep(0.0, 0.10, min(edge.x, edge.y));
 	sun_radius = 0.014 * abs(PROJECTION_MATRIX[1][1]) / max(sun_clip.w, 0.001);
+	// Abaisser chaque volume avec sa clairière. Un seul calcul pour tout l'écran.
+	gap_drop = vec3(
+		course_drop(vec3(light_gap_a.x, 0.0, light_gap_a.y), MAIN_CAM_INV_VIEW_MATRIX),
+		course_drop(vec3(light_gap_b.x, 0.0, light_gap_b.y), MAIN_CAM_INV_VIEW_MATRIX),
+		course_drop(vec3(light_gap_c.x, 0.0, light_gap_c.y), MAIN_CAM_INV_VIEW_MATRIX));
 }
 
 float sunset_glare(vec2 screen_uv, vec2 aspect) {
@@ -100,21 +107,36 @@ float cloud_shafts(vec3 eye, vec3 ray, float reach) {
 }
 
 // Intégration analytique de la corde dans le faisceau jusqu'au premier fragment opaque.
-float gap_ray(vec3 eye, vec3 ray, float reach, vec4 gap) {
-	vec2 p = gap_plane(eye - vec3(gap.x, 0.0, gap.y));
+vec2 gap_ray(vec3 eye, vec3 ray, float reach, vec4 gap, float drop) {
+	if (gap.w == 0.0) {
+		return vec2(0.0);
+	}
+	vec2 p = gap_plane(eye - vec3(gap.x, -drop, gap.y));
 	vec2 v = gap_plane(ray);
 	float inverse = 1.0 / max(dot(v, v), 0.0001);
-	float t = clamp(-dot(p, v) * inverse, 0.0, reach);
-	vec2 closest = p + t * v;
-	float r = length(closest) / max(gap.z, 0.01);
+	float axis = -dot(p, v) * inverse;
+	vec2 closest = p + axis * v;
 	float half_length = sqrt(max(0.0, gap.z * gap.z - dot(closest, closest)) * inverse);
-	float path = min(reach, t + half_length) - max(0.0, t - half_length);
-	float height = eye.y + t * ray.y;
+	float entry = max(0.0, axis - half_length);
+	float exit_t = min(min(reach, 86.0), axis + half_length);
+	float path = exit_t - entry;
+	if (path <= 0.0) {
+		return vec2(0.0);
+	}
+	// Échantillonner le segment visible, même lorsque son axe passe sous la route.
+	float t = 0.5 * (entry + exit_t);
+	float r = length(p + t * v) / gap.z;
+	float height = eye.y + drop + t * ray.y;
 	float window = smoothstep(0.0, 3.2, height) * (1.0 - smoothstep(12.0, 27.0, height));
-	// Les ouvertures secondaires dans le houppier partagent la direction du rayon.
+	if (gap.w > 0.0) {
+		float fade = smoothstep(0.0, 8.0, t) * (1.0 - smoothstep(38.0, 80.0, t));
+		return vec2(window * fade * gap.w * canopy_light(closest, r) * min(path * 0.074, 0.94), 0.0);
+	}
+	// Les stries cuivrées de la mésa restent plus larges.
 	float band = dot(closest, vec2(1.67, 0.73));
 	float blade = 0.75 + 0.17 * sin(band) + 0.08 * sin(2.42 * band);
-	return window * (1.0 - smoothstep(42.0, 86.0, t)) * gap.w * blade * min(path * 0.085, 1.0) * (1.0 - smoothstep(0.26, 1.0, r));
+	float copper = window * (1.0 - smoothstep(42.0, 86.0, t)) * -gap.w * blade;
+	return vec2(0.0, copper * min(path * 0.085, 1.0) * (1.0 - smoothstep(0.26, 1.0, r)));
 }
 
 void fragment() {
@@ -129,10 +151,11 @@ void fragment() {
 		// Masquer les trouées sur le ciel après le filtrage du bruit aux contours du décor.
 		light *= step(SKY_DEPTH_THRESHOLD, depth) * 0.61;
 		if (land_light.x + sky_light_mix.z > 0.001) {
-			float shaft = gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_a)
-				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_b)
-				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_c);
-			light += min(shaft, 0.86) * scattering * mix(vec3(0.47, 0.32, 0.117), vec3(0.30, 0.084, 0.017), sky_light_mix.z);
+			vec2 shaft = gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_a, gap_drop.x)
+				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_b, gap_drop.y)
+				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_c, gap_drop.z);
+			shaft = min(shaft, vec2(0.86)) * scattering;
+			light += shaft.x * vec3(0.31, 0.26, 0.158) + shaft.y * vec3(0.30, 0.084, 0.017);
 		}
 	}
 	if (strength > 0.001) {

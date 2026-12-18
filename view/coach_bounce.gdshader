@@ -15,7 +15,8 @@ void fragment() {
 	float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	float pool = 0.0;
 	if (land_light.x + sky_light_mix.z > 0.001) {
-		pool = clearing(point) * (land_light.x + sky_light_mix.z);
+		vec2 openings = clearing(point);
+		pool = openings.x + openings.y;
 	}
 	float warm = 0.50 * sky_light_mix.x + 0.18 * sky_light_mix.w + 0.26 * sea_light.z;
 	warm += 0.21 * pool + 0.08 * land_light.x;

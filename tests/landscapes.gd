@@ -93,20 +93,35 @@ func _check_natural_shoulders() -> void:
 			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 			_check(uv.has(Vector2(0, Section.Finish.ASPHALT)) and uv.has(Vector2(0, Section.Finish.MARKING)),
 				"Le bitume mouillé et les lignes de voie ont des surfaces distinctes en " + biome)
-			var kind := 12.0 if biome == "snow" else 11.0
+			var sand := biome in ["desert", "beach"]
+			var kind := Section.Finish.SNOW if biome == "snow" else Section.Finish.EARTH
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 			var sides := {}
+			var dry_sides := {}
+			var damp := false
 			for i in vertices.size():
 				var z := INDEX * Section.CHUNK - vertices[i].z
 				var offset := vertices[i].x - Road.road_x(z)
+				var sandy := uv[i].y >= Section.Finish.SAND and uv[i].y <= Section.Finish.SAND + 1
+				if sandy:
+					_check(sand and colors[i].a > 0.4, "Les grains de sable restent sur la terre ferme de la plage et du désert")
+					if uv[i].y == Section.Finish.SAND + 1 and uv[i].x > 0.6:
+						dry_sides[signf(offset)] = true
+					elif uv[i].y == Section.Finish.SAND:
+						damp = true
 				var fraction := (absf(offset) - run.road_half_width) / Road.LANE_WIDTH
 				if fraction <= 0.001 or fraction >= 0.999:
 					continue
 				# Chaque sommet de l'accotement doit porter le fondu, sans bande superposée.
-				if uv[i].distance_to(Vector2(fraction, kind)) > 0.001:
+				var correct_ground := sandy if sand else uv[i].y == kind
+				if not correct_ground or absf(uv[i].x - fraction) > 0.001:
 					sides.clear()
 					break
 				sides[signf(offset)] = true
 			_check(sides.size() == 2, "%s / %d voies : fondu du terrain sur les deux accotements" % [biome, run.lanes.size()])
+			if sand:
+				_check(dry_sides.size() == 2, "Le sable sec prend le vent des deux côtés en " + biome)
+				_check(biome != "beach" or damp, "Le sable reste immobile sur le rivage")
 			section.free()
 
 

@@ -54,6 +54,24 @@ vec3 painted_surface(vec3 base, vec3 point, float surface) {
 }
 
 #ifdef ROAD_SURFACE
+// Grains entraînés par bouffées sur les facettes sèches. Le masque plus lent
+// laisse chaque filet se disperser au lieu de faire défiler tout le sol.
+float blowing_sand(vec2 point, float time) {
+	vec2 p = vec2(dot(point, vec2(0.94, -0.34)), dot(point, vec2(0.34, 0.94)));
+	p.x -= 1.35 * time + 0.32 * sin(1.34 * time);
+	p.y += 0.08 * sin(p.x * 0.72 + time * 0.9 + p.y * 0.47);
+	float gust = smoothstep(0.47, 0.82, pigment_noise(p * vec2(0.34, 1.35) + vec2(0.45 * time, 0.0)));
+	vec2 grains = p * vec2(3.2, 4.6);
+	vec2 cell = floor(grains);
+	float seed = pigment_hash(cell);
+	vec2 center = 0.22 + 0.56 * vec2(seed, pigment_hash(cell + 17.0));
+	float radius = length(fract(grains) - center);
+	float pixel = length(fwidth(grains));
+	float speck = 1.0 - smoothstep(0.025, min(0.22, 0.14 + 0.25 * pixel), radius);
+	speck *= 1.0 - smoothstep(0.12, 0.76, pixel);
+	return gust * (0.022 + speck * (fract(13.71 * seed) < 0.37 ? -0.18 : 0.25));
+}
+
 // L’abscisse vaut une largeur de voie. La terre rejoint le sol vers 90 cm.
 // Le dernier filet de bitume reçoit les mêmes reflets que la chaussée.
 vec3 painted_shoulder(vec3 ground, vec2 uv, vec3 point, out float asphalt_cover) {
@@ -63,7 +81,7 @@ vec3 painted_shoulder(vec3 ground, vec2 uv, vec3 point, out float asphalt_cover)
 	float fleck = (pigment_noise(grain) - 0.5) * pigment_coverage(grain);
 	float aa = min(0.13, 0.65 * fwidth(uv.x));
 	float edge = uv.x + 0.19 * broad + 0.13 * fleck;
-	bool snow = uv.y > 11.5;
+	bool snow = abs(uv.y - 12.0) < 0.25;
 	vec3 tint = snow ? vec3(0.65, 0.73, 0.78) : vec3(0.66, 0.53, 0.39);
 	vec3 soil = mix(tint, ground, 0.45) * (0.90 + 0.18 * fleck + 0.14 * broad);
 	vec3 dust = mix(soil, ground, smoothstep(0.10 - aa, 0.25 + aa, edge));
@@ -102,12 +120,14 @@ void vertex() {
 		float channel = phase < 15.0 ? 2.0 : (phase < 18.0 ? 1.0 : 0.0);
 		signal_power = abs(UV.x - channel) < 0.25 ? 1.0 : 0.035;
 	}
-	if (abs(UV.y - 6.0) < 0.25 && UV.x > 0.0) {
+#ifndef ROAD_SURFACE
+	if ((abs(UV.y - 6.0) < 0.25 || abs(UV.y - 5.0) < 0.25) && UV.x > 0.0) {
 		vec2 root = MODEL_MATRIX[3].xz - vec2(0.0, course_paint_scroll);
 		float bend = sin(1.75 * scenery_wind_time + dot(root, vec2(0.18, 0.11)));
 		float gust = sin(0.47 * scenery_wind_time + dot(root, vec2(0.052, -0.07)));
 		VERTEX.xz += UV.x * (vec2(0.68, 0.39) * bend + vec2(0.34, -0.48) * gust);
 	}
+#endif
 	// La route défile autour du bus ; le pigment reste fixé à sa position sur le parcours.
 	pigment_position = VERTEX - vec3(0.0, 0.0, course_paint_scroll);
 	VERTEX.y -= course_drop(VERTEX, MAIN_CAM_INV_VIEW_MATRIX);
@@ -117,6 +137,11 @@ void vertex() {
 void fragment() {
 #ifdef ROAD_SURFACE
 	float asphalt_cover = abs(UV.y - 10.0) < 0.25 ? 1.0 : 0.0;
+#else
+	// Les deux faces d'un brin reçoivent la même lumière que son talus.
+	if (abs(UV.y - 5.0) < 0.25 && !FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
 #endif
 	vec3 paint = COLOR.rgb;
 	vec3 sea_radiance = vec3(0.0);
@@ -129,8 +154,14 @@ void fragment() {
 			paint = painted_oil(paint, UV2);
 #ifdef ROAD_SURFACE
 			// Au-delà, même le bord le plus irrégulier a rejoint le pigment du sol.
-			if (UV.y > 10.5 && UV.y < 12.5 && UV.x < 0.55) {
+			if (UV.y > 10.5 && UV.y < 14.5 && UV.x < 0.55) {
 				paint = painted_shoulder(paint, UV, pigment_position, asphalt_cover);
+			}
+			if (UV.y > 12.5 && UV.y < 14.5 && length(VERTEX) < 36.0) {
+				float dry = clamp(UV.y - 13.0, 0.0, 1.0) * smoothstep(0.21, 0.60, UV.x);
+				dry *= 1.0 - smoothstep(0.0, 0.58, panorama_weights.z + panorama_weights.w);
+				float fade = smoothstep(0.0, 0.65, scenery_wind_time) * (1.0 - smoothstep(17.0, 36.0, length(VERTEX)));
+				paint *= 1.0 + dry * fade * blowing_sand(pigment_position.xz, scenery_wind_time);
 			}
 #endif
 		} else {
@@ -147,13 +178,19 @@ void fragment() {
 	float city = sky_light_mix.w;
 	float alpine = sky_light_mix.y;
 	float whale = sea_light.z;
-	float sun_pool = 0.0;
+	vec2 sun_pool = vec2(0.0);
 	if (!luminous && COLOR.a > 0.4 && abs(UV.y - 9.0) > 0.25) {
 		if (forest + copper > 0.001) {
-			sun_pool = clearing(world_position);
+			// La courbure de l'horizon déplace le sol à l'écran, pas l'empreinte du soleil.
+			sun_pool = clearing(vec3(world_position.x, pigment_position.y, world_position.z));
+			if (sun_pool.x > 0.0) {
+				// Les petites ombres restent attachées au sol quand la caméra avance.
+				vec2 foliage = pigment_position.xz * 1.65;
+				sun_pool.x *= 0.46 + 0.54 * smoothstep(0.24, 0.78, pigment_noise(foliage));
+			}
 		}
 		vec3 shade = vec3(1.0);
-		shade *= mix(vec3(1.0), vec3(0.58, 0.76, 0.89), forest * (1.0 - sun_pool));
+		shade *= mix(vec3(1.0), vec3(0.58, 0.76, 0.89), forest - sun_pool.x);
 		shade *= predawn_shade(night_air);
 		shade *= mix(vec3(1.0), vec3(0.45, 0.63, 0.82), city);
 		shade *= mix(vec3(1.0), vec3(0.67, 0.82, 0.97), whale);
@@ -166,7 +203,7 @@ void fragment() {
 		}
 		paint *= mix(vec3(1.0 - 0.092 * sea_light.x), vec3(0.96, 0.98, 1.0), asphalt_cover);
 #endif
-		shade *= mix(vec3(1.0), vec3(0.58, 0.60, 0.79), copper * (1.0 - sun_pool));
+		shade *= mix(vec3(1.0), vec3(0.58, 0.60, 0.79), copper - sun_pool.y);
 		if (field_light > 0.001) {
 			// De larges pans obliques sur les champs, les dunes et les toits.
 			vec3 p = pigment_position;
@@ -208,15 +245,15 @@ void fragment() {
 	EMISSION = light * lamp * signal_power;
 	if (!luminous && COLOR.a > 0.4) {
 		float surface_light = max(0.0, (mat3(INV_VIEW_MATRIX) * NORMAL).y);
-		vec3 pale = vec3(1.0, 0.72, 0.27) * forest + vec3(0.79, 0.365, 0.105) * copper;
+		vec3 pale = vec3(0.65, 0.54, 0.32) * sun_pool.x + vec3(0.79, 0.365, 0.105) * sun_pool.y;
 #ifdef ROAD_SURFACE
 		EMISSION += reflected_energy(vec3(0.048, 0.063, 0.095)) * asphalt_cover * (0.39 + forest * 0.65 + whale * 0.57);
 #endif
-		vec3 pool = pale * (0.105 + 0.41 * paint + 0.102 * forest);
+		vec3 pool = pale * (0.105 + 0.41 * paint);
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 		pool *= 1.35 + 0.41 * copper;
 #endif
-		EMISSION += reflected_energy(pool) * sun_pool * (0.3 + 0.7 * surface_light);
+		EMISSION += reflected_energy(pool) * (0.3 + 0.7 * surface_light);
 #ifndef ROAD_SURFACE
 		// Réverbération du sous-bois. Garder les facettes de l'écorce dans la pénombre.
 		EMISSION += forest * reflected_energy(vec3(0.023, 0.041, 0.045) + vec3(0.31, 0.21, 0.14) * paint);

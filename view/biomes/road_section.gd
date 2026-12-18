@@ -13,7 +13,7 @@ const Toll := preload("res://arcade/toll.gd")
 const CHUNK := Population.CHUNK
 const BAND_WIDTH := float(TerrainGrid.STEP)
 # UV.y distingue le marquage et le bitume quelle que soit leur couleur.
-enum Finish { PLAIN, OIL, MARKING = 9, ASPHALT = 10 }
+enum Finish { PLAIN, OIL, MARKING = 9, ASPHALT = 10, EARTH = 11, SNOW = 12, SAND = 13 }
 const EDGE_COLOR := Color("#f7db8c")
 const LANE_COLOR := Color("#ffe7b8")
 const CITY_ASPHALT := Color("#504f5a")
@@ -263,18 +263,24 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 			_surface.add_vertex(point)
 		return
 	_surface.set_normal(normal)
-	if biome not in Terrain.SOFT_SHOULDERS or absf(center_offset) >= _course.drivable_half_width + BAND_WIDTH:
+	var sand := biome in ["beach", "desert"] and absf(center_offset) < 44.0
+	if not sand and (biome not in Terrain.SOFT_SHOULDERS or absf(center_offset) >= _course.drivable_half_width + BAND_WIDTH):
 		Oil.add_face(_surface, a, b, c, color)
 		return
 	# UV2 cadre le pinceau. UV mesure le dégradé transversal de la bordure.
-	var kind := 12.0 if biome == "snow" else 11.0
+	var kind := float(Finish.SNOW if biome == "snow" else Finish.EARTH)
 	var colors := Oil.face_colors(a, b, c, color)
 	var brush := Oil.face_uvs(a, b, c)
 	var points := [a, b, c]
 	for i in 3:
 		var point: Vector3 = points[i]
 		var z := _index * CHUNK - point.z
-		var fraction := Terrain.shoulder_fraction(point.x - Road.road_x(z), _course)
+		var offset := point.x - Road.road_x(z)
+		var fraction := Terrain.shoulder_fraction(offset, _course)
+		if sand:
+			# La fraction de UV.y écarte les grains du sable humide et des rives de l'oasis.
+			var shore_m := Terrain.shore_distance(biome, Terrain.base_offset(offset, _course), z, _grid.shoreline)
+			kind = Finish.SAND + smoothstep(2.1, 5.2, -shore_m)
 		_surface.set_uv(Vector2(fraction, kind))
 		_surface.set_uv2(brush[i])
 		_surface.set_color(colors[i])

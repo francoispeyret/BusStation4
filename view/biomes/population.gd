@@ -43,6 +43,7 @@ const CITY_FRONT := ["cityShop0", "cityLoft1", "cityOffice0", "cityCivic1", "cit
 const CITY_BACK := ["cityLoft0", "cityOffice0", "cityTowerNew0", "cityOffice1",
 	"cityTowerNew1", "cityCivic0", "cityLoft1", "cityTowerNew1"]
 const DETAIL_MODELS := ["meadow_bloom", "meadow_wheat", "heather", "fern_bank", "mushroom_ring", "mesa_scrub",
+	"grass_hills", "grass_forest", "grass_village",
 	"oasis_reeds", "dune_grass", "sea_pink", "snow_grass", "seaFoam0", "villageWheat", "villageWheatFar", "cityShopLight"]
 
 class Stream:
@@ -132,6 +133,8 @@ func _place_theme() -> void:
 			for side: int in [-1, 1]:
 				for z: float in [12.0, 48.0]:
 					_add("road_reflector", z, side * (ROAD + 1.10), 1.0, atan(Road.road_slope(start + z)))
+		if _theme in ["forest", "hills", "village"]:
+			await _grass()
 	_theme_index += 1
 	_placing = false
 
@@ -354,6 +357,25 @@ func _patch(key: String, center: Vector2, span: Vector2, count: int, size := 1.0
 		var pos := center + Vector2(cos(angle), sin(angle)) * span * radius
 		_add(key, pos.x, pos.y, size * (0.66 + 0.68 * _rng.next()), _rng.next() * TAU,
 			Placement.Support.GROUND, "", 0.0, root)
+
+func _grass() -> void:
+	var rng := Stream.new(index + 2069)
+	var key := "grass_" + _theme
+	for side: int in [-1, 1]:
+		if _theme == "village" and _grid.village.built_up(side):
+			continue
+		# Des îlots espacés le long des talus, hors des cours et des chemins.
+		for i in 12:
+			if _budget_spent():
+				await _continue_placement
+			var z := 1.4 + i * 6.0 + rng.next() * 3.2
+			var edge := 1.1 + rng.next() * (1.7 if _theme == "village" else 3.5)
+			for j in 2 + rng.variant():
+				var local := z + rng.next() * 2.6 - 1.3
+				if _theme == "village" and _grid.village.in_path(side, local, 0.6):
+					continue
+				var offset := side * (ROAD + edge + rng.next() - 0.5)
+				_add(key, local, offset, 0.76 + 0.42 * rng.next(), TAU * rng.next())
 
 func _hills() -> void:
 	var side := -1.0 if index % 2 else 1.0
@@ -629,8 +651,8 @@ func _forest() -> void:
 		_add("stag", 48, side * (ROAD + 7.1), 0.72, side * 1.1, Placement.Support.GROUND, "graze")
 	_add("forest_log", 32.5, -side * (ROAD + 3.9), 1.30, side * 0.81, Placement.Support.GROUND, "", 0.0, 0.78)
 	# Le centre de la trouée est aussi celui de la lumière projetée au sol.
-	var clearing_side := -1 if posmod(index, 4) < 2 else 1
-	var center := 0.52 * CHUNK
+	var clearing_side := Terrain.clearing_side(index)
+	var center := Terrain.CLEARING_Z
 	for s: int in [-1, 1]:
 		var open := s == clearing_side
 		# Deux rideaux irréguliers. Le second se retire pour révéler le versant.
