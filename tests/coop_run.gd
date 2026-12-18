@@ -12,6 +12,8 @@ var _failures := 0
 
 func _initialize() -> void:
 	_check_shared_road()
+	_check_removed_objects()
+	_check_released_driver()
 	_check_shared_toll()
 	_check_lighting_handoff()
 	_check_manual_steering()
@@ -79,6 +81,36 @@ func _check_shared_road() -> void:
 		"Le survivant poursuit une partie après l’arrêt du premier bus.")
 	_check(is_equal_approx(second.road_z + last_object.z, absolute_z),
 		"Le changement de pilote du monde conserve la position absolue des obstacles.")
+
+
+func _check_removed_objects() -> void:
+	var coop := CoopRun.new()
+	coop.start(47)
+	var first := coop.players[0]
+	var second := coop.players[1]
+	first.objects.clear()
+	first._add_object(-1, 2.0, "cone")
+	first._add_object(1, -10.0, "cone")
+	for item in first.objects:
+		first._mark_object_passed(item)
+		second._mark_object_passed(item)
+	second._clear_alien_landing_zone()
+	_check(first.objects.size() == 1 and first.has_passed_object(first.objects[0])
+		and first._passed_objects.size() == 1 and second._passed_objects == first._passed_objects,
+		"L’atterrissage oublie uniquement les objets retirés pour les deux joueurs.")
+	first._begin_boss(Taxi)
+	_check(first._passed_objects.is_empty() and second._passed_objects.is_empty(),
+		"Le combat libère l’historique des obstacles disparus pour les deux joueurs.")
+
+
+func _check_released_driver() -> void:
+	var coop := CoopRun.new()
+	coop.start(47)
+	var partner := coop.players[1]
+	coop = null
+	_check(partner.world_driver() == partner and partner.biome_for_lap(1) == "hills"
+		and partner.giant_for_lap(5).get("id") == "ram",
+		"Le partenaire peut encore interroger le parcours après la libération du pilote.")
 
 
 func _check_shared_toll() -> void:

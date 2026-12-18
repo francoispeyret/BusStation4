@@ -56,7 +56,10 @@ func place(kind: String, biome: String, bounds: AABB, local: float, offset: floa
 		swept.size += 2.0 * reach
 	if not _valid_extent(kind, biome, swept, support, relative, moving):
 		return null
-	var terrain_y := ground.height(x, z, support != Support.WATER)
+	# Les fondations sondent leur emprise et le tablier fixe sa propre hauteur.
+	var terrain_y := 0.0
+	if support != Support.DECK and support != Support.FOUNDATION:
+		terrain_y = ground.height(x, z, support != Support.WATER)
 	var elevation := lift
 	var planted_y := terrain_y + elevation
 	var footing_bottom := terrain_y
@@ -77,8 +80,6 @@ func place(kind: String, biome: String, bounds: AABB, local: float, offset: floa
 				return null
 			planted_y = contact.y + 0.018 - bounds.position.y * basis.y.length()
 			footing_bottom = contact.x - 0.12
-		Support.DECK:
-			planted_y = lift
 	var occupied := swept
 	occupied.position.y += planted_y
 	if support == Support.FOUNDATION:

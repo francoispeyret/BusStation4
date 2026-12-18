@@ -330,6 +330,9 @@ func _advance_road_debris(run, dt: float) -> void:
 
 
 func fill_road(run) -> void:
+	# Les deux positions de ravitaillement sont fixées à la fin du dialogue.
+	if run.phase != "driving":
+		return
 	if not _saw_pickup.is_empty():
 		run._add_object(_saw_pickup.lane, _saw_pickup.z - run.road_z, SAW, {"spell_owner": _saw_pickup.owner})
 		_saw_pickup.clear()

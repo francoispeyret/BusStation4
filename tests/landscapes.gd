@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_check_giant_route()
 	_check_first_marker(run)
 	await _check_streaming(run)
+	_check_shared_sections()
 	_check_ram_model()
 	_check_cat_model()
 	_check_stag_model()
@@ -148,11 +149,15 @@ func _check_first_marker(run: Run) -> void:
 	var paint := StandardMaterial3D.new()
 	section.build(run, sign_chunk, paint)
 	_check(section.get_node_or_null("Tour2") != null, "Panneau du deuxième tour")
+	var frame := section.sign.get_child(0) as MeshInstance3D
+	_check(section.sign.get_child_count() == 3 and frame.mesh.get_surface_count() == 1
+		and frame.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() == 6 * 36,
+		"Les six pièces du panneau partagent une surface et les deux inscriptions restent séparées.")
 	var staged := Section.new()
 	staged.begin_build(run, sign_chunk, paint)
 	_check(not staged.advance_build(2) and staged.mesh == null, "La première tranche de relief reste hors scène")
 	var complete := false
-	for frame in 32:
+	for step in 32:
 		if staged.advance_build(2):
 			complete = true
 			break
@@ -221,6 +226,34 @@ func _check_streaming(run: Run) -> void:
 	road.free()
 	_check_opening_sections()
 
+func _check_shared_sections() -> void:
+	var race := CoopRun.new()
+	race.start(27)
+	var first := race.players[0]
+	var second := race.players[1]
+	first.road_z = 880.0
+	second.road_z = first.road_z
+	var road := RoadView.new()
+	root.add_child(road)
+	road.render_run(first)
+	var visible := road._chunks.duplicate()
+	var ahead := road._next_section
+	first.health = 0.0
+	first.end_run()
+	race.step(1.0 / 60.0, [Vector4.ZERO, Vector4.ZERO])
+	road.render_run(race.camera_run())
+	_check(race.camera_run() == second and road._chunks == visible and road._next_section == ahead,
+		"Le relais au premier quai garde les tronçons visibles et celui en préparation.")
+	for section: Section in road._chunks.values():
+		_check(section.population.run == second and section.population._grid.run == second,
+			"Les habitants et le terrain suivent le pilote survivant.")
+	_check(ahead._course == second and ahead._grid.run == second, "La construction reprend avec le survivant.")
+	second.set_route(["hills", "city"])
+	road.render_run(second)
+	_check(road._chunks[12] != visible[12], "Une nouvelle route coop invalide même un tronçon de même biome.")
+	road.free()
+
+
 func _check_opening_sections() -> void:
 	var road := RoadView.new()
 	root.add_child(road)
@@ -283,6 +316,14 @@ func _check_giant_route() -> void:
 	_check(run.biome == "bridge" and run.giant_for_lap(65).id == "whale", "La Baleine franchit le Pont au tour 65")
 	run.start_level_test(74, 17)
 	_check(run.biome == "city" and run.giant_for_lap(75).id == "moth", "Le Papillon se pose en Grande ville au tour 75")
+	run.start_level_test(73, 17)
+	var tower := Section.new()
+	tower.begin_build(run, floori(Run.Giants.center_z(75) / Section.CHUNK), StandardMaterial3D.new())
+	run._infractions = Run.MICHU_INFRACTIONS
+	run._schedule_michu(74)
+	_check(run.biome_for_lap(75) == "city" and run.giant_for_lap(75).is_empty() and not tower.matches_route(run),
+		"L’annonce de Michu remplace la tour du Papillon même quand le paysage reste la ville.")
+	tower.free()
 	run.start_level_test(84, 17)
 	_check(run.biome == "snow" and run.giant_for_lap(85).id == "rabbit", "Le Lapin veille sur la Neige au tour 85")
 	_check(not run.start_giant_debug("inconnu", 42) and run.course_seed == 17, "Un identifiant invalide ne relance pas le tour")

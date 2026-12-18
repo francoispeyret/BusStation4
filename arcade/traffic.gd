@@ -83,6 +83,8 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 	var leader = run
 	var rear_limit: float = run.course_z() - run.road_z - Road.REAR_VISIBILITY_METRES
 	for player in drivers:
+		if player == run:
+			continue
 		if player.road_z > leader.road_z:
 			leader = player
 		rear_limit = minf(rear_limit, player.course_z() - run.road_z - Road.REAR_VISIBILITY_METRES)

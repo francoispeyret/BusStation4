@@ -25,6 +25,7 @@ const FORMATION_SECONDS := 3.2
 const FORMATION_DEPTH_SPEED := 12.0
 const FORMATION_LANE_SPEED := 0.85
 const DROP_BEHIND := 4.4
+const DROP_SPACING := 1.0
 const REVEAL_AHEAD := 20.0
 const SPIN_SECONDS := 0.95
 const EXPLODE_PROGRESS := 0.58
@@ -146,7 +147,10 @@ func fill_road(run) -> void:
 	if run.phase != "driving":
 		return
 	for drop in _pending_drops:
-		run._add_object(drop.lane, drop.absolute_z - run.road_z, DISCO_BALL, {
+		var relative_z: float = drop.absolute_z - run.road_z
+		if _occupied(run, drop.lane, relative_z):
+			continue
+		run._add_object(drop.lane, relative_z, DISCO_BALL, {
 			"jackie_car_id": drop.car_id, "jackie_payload": drop.kind, "jackie_dropped_at": run.time,
 		})
 	_pending_drops.clear()
@@ -160,6 +164,15 @@ func fill_road(run) -> void:
 			run._add_object(-lane, relative_z + 94.0, "shield")
 		_supply_index += 1
 		_supply_z += SUPPLY_SPACING
+
+
+func _occupied(run, drop_lane: float, relative_z: float) -> bool:
+	# À l’arrêt, plusieurs formations peuvent viser exactement le même emplacement.
+	for item in run.objects:
+		if item.has("jackie_car_id") and not item.get("collected", false) \
+				and is_equal_approx(item.lane, drop_lane) and absf(item.z - relative_z) < DROP_SPACING:
+			return true
+	return false
 
 
 func try_reveal_disco_ball(run, ball: Dictionary) -> void:

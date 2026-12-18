@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
 	_test_entrance()
 	_test_sweep()
+	_test_stationary_scorches()
 	_test_charge_damage()
 	_test_stomps()
 	_test_flank()
@@ -151,6 +152,17 @@ func _test_sweep() -> void:
 	_drive(4.0 * FRAME, boss.beam_lane)
 	_check(_events.count("spider_laser_hit") == hits + 1 and _run.health == health - 0.25,
 		"Au sol, le même rayon retire exactement un quart de cœur.")
+
+
+func _test_stationary_scorches() -> void:
+	var boss := _begin_combat(41)
+	for i in Spider.SCORCH_CAPACITY * 3:
+		boss.beam_lane = 1.0 if i % 2 else -1.0
+		boss._burn_road(_run)
+	boss._add_explosion(0.0, _run.road_z, _run.time, "outro")
+	_check(boss.scorches.size() == Spider.SCORCH_CAPACITY and boss.scorches.back().kind == "outro"
+		and boss.scorches.front().id == boss.scorches.back().id - Spider.SCORCH_CAPACITY + 1,
+		"Les balayages à l’arrêt ne gardent que les traces les plus récentes, cratère final compris.")
 
 
 func _test_charge_damage() -> void:

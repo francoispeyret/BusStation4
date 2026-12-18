@@ -27,13 +27,16 @@ var _previous_fill: Array[float] = [1.0, 1.0, 1.0]
 func update_lives(value: float, dt: float, animate: bool, bumper := 0.0) -> void:
 	value = clampf(snappedf(value, 0.25), 0.0, 3.0)
 	bumper = clampf(snappedf(bumper, 0.25), 0.0, 1.0)
+	var changed := value != _health or bumper != _bumper or tooltip_text.is_empty()
+	if not changed and _ages.min() >= DURATION:
+		return
 	for i in 3:
 		var before := clampf(_health - i, 0.0, 1.0)
 		if before != clampf(value - i, 0.0, 1.0):
 			_previous_fill[i] = before
 			_ages[i] = 0.0
 		_ages[i] = minf(DURATION, _ages[i] + dt) if animate else DURATION
-	if value != _health or bumper != _bumper or tooltip_text.is_empty():
+	if changed:
 		var whole := floori(value)
 		var quarters := roundi((value - whole) * 4)
 		var amount := "%d %s" % [whole, "cœur" if whole <= 1 else "cœurs"]

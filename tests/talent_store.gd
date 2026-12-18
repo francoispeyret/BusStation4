@@ -69,6 +69,9 @@ func _check_quests(directory: String) -> void:
 	_check(previous.complete_quest("giant") == Career.Award.FAILED and FileAccess.get_file_as_string(path) == "{"
 		and previous.values.talent_points == 7 and not previous.completed_quests.has("giant"),
 		"Une lecture impossible ne remplace pas le profil et ne valide aucune quête")
+	_check(not previous.set_value("sound", false) and not previous.values.sound
+		and FileAccess.get_file_as_string(path) == "{" and previous.values.talent_points == 7,
+		"Un réglage reste en session sans écraser le profil illisible")
 
 
 func _exercise() -> void:
