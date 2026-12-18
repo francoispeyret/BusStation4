@@ -295,6 +295,14 @@ func _exercise() -> void:
 	unavailable.acknowledge_coach_reveal(Store.TAXI_REWARD_COACH)
 	_check(not unavailable.is_coach_reveal_pending(Store.TAXI_REWARD_COACH), "Sans stockage, la présentation est marquée vue en session")
 	DirAccess.make_dir_recursive_absolute(unavailable_directory)
+	var online := Store.new(unavailable_directory)
+	for score in range(1, 11):
+		online.add_score("BBB", score, score)
+	unavailable.add_score("CCC", 0, 0)
+	var persistent := Store.new(unavailable_directory).top_scores()
+	_check(unavailable.top_scores()[0].score == 20 and persistent.size() == 10
+		and persistent.front().score == 10 and persistent.back().score == 1,
+		"Le meilleur score provisoire ne supprime pas le dixième score permanent")
 	_check(not unavailable.unlock_coach(Store.TAXI_REWARD_COACH)
 		and Store.new(unavailable_directory).is_coach_unlocked(Store.TAXI_REWARD_COACH)
 		and not Store.new(unavailable_directory).is_coach_reveal_pending(Store.TAXI_REWARD_COACH),

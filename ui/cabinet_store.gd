@@ -59,6 +59,9 @@ func set_value(key: String, value: Variant) -> bool:
 	values[key] = value
 	# Un autre exemplaire du jeu peut avoir modifié une autre préférence.
 	var latest = _read("cabinet.json")
+	# Conserver le réglage en session sans écraser une carrière devenue illisible.
+	if not latest is Dictionary and FileAccess.file_exists(_base_dir.path_join("cabinet.json")):
+		return false
 	var saved: Dictionary = latest if latest is Dictionary else values.duplicate()
 	if not latest is Dictionary and not completed_quests.is_empty():
 		saved.completed_quests = completed_quests.duplicate()
@@ -244,10 +247,17 @@ func add_score(text: String, score: int, distance: float) -> bool:
 	if not saved:
 		_session_scores[id] = row
 	var sorted := _all_scores()
-	for i in range(10, sorted.size()):
+	# Un score provisoire disparaîtra à la fermeture. Il ne doit pas évincer
+	# le dixième score qui sera encore disponible au prochain lancement.
+	var on_disk := 0
+	for i in sorted.size():
 		var old_id: String = sorted[i].id
-		_session_scores.erase(old_id)
-		if saved and FileAccess.file_exists(_base_dir.path_join(old_id)):
+		if _session_scores.has(old_id):
+			if i >= 10:
+				_session_scores.erase(old_id)
+			continue
+		on_disk += 1
+		if saved and on_disk > 10:
 			DirAccess.remove_absolute(_base_dir.path_join(old_id))
 	feedback = "Score enregistré." if saved else "Score conservé pour cette session. Le stockage local est indisponible."
 	return true

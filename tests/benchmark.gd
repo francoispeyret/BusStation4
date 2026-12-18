@@ -33,6 +33,20 @@ func _initialize() -> void:
 	var result := bench.report()
 	_check(result.summary.frames == 2 and is_equal_approx(result.summary.averageFps, 62.5), "Mesure des images hors pause")
 	_check(result.durationMs == 32 and is_equal_approx(result.summary.p95FrameMs, 16.0), "Durée et 95ᵉ percentile")
+	_check(result.environment.gameVersion == ProjectSettings.get_setting("application/config/version")
+		and result.environment.renderingMethod == RenderingServer.get_current_rendering_method(),
+		"Le rapport identifie la version du jeu et le moteur de rendu")
+	_check(result.stages[1].p99FrameMs == null and result.stages[1].framesOver33ms == 0,
+		"Une étape sans échantillon ne signale aucune image lente")
+	var intervals := PackedFloat64Array()
+	intervals.resize(100)
+	intervals.fill(16.0)
+	intervals[0] = 1000.0 / 30.0
+	intervals[1] = 80.0
+	intervals[2] = 35.0
+	var summary := Bench._summary(intervals)
+	_check(summary.p95FrameMs == 16.0 and summary.p99FrameMs == 35.0 and summary.slowestFrameMs == 80.0
+		and summary.framesOver33ms == 2, "Les saccades au-delà du budget de 30 images/s sont isolées")
 	if not failed:
 		print("Benchmark vérifié : six étapes, fusée de nuit, chronométrage et mesures hors pause.")
 	quit(int(failed))

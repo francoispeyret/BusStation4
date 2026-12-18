@@ -217,6 +217,8 @@ var finished := false
 var sequence := 0
 # Les transitions de boss changent la séquence mais conservent le même parcours.
 var route_sequence := 0
+# Identité du parcours coop, indépendante du bus qui porte la simulation.
+var shared_route: RefCounted
 var course_seed := 0
 var career := false
 var quests := Career.new()
@@ -502,13 +504,15 @@ func _take_shared_road(previous) -> void:
 	previous._defeated_boss = null
 	_world_driver = null
 	previous._world_driver = weakref(self)
-	_invalidate_route()
+	_invalidate_route(previous.shared_route)
 	previous._invalidate_route()
 
 
-func _invalidate_route() -> void:
+func _invalidate_route(inherited_route: RefCounted = null) -> void:
 	sequence += 1
 	route_sequence = sequence
+	if player_count > 1:
+		shared_route = inherited_route if inherited_route != null else RefCounted.new()
 
 
 static func road_x(z: float) -> float:
@@ -772,8 +776,9 @@ func giant_distance() -> float:
 
 
 func giant_for_lap(marker: int) -> Dictionary:
-	if _world_driver != null:
-		return world_driver().giant_for_lap(marker)
+	var driver = world_driver()
+	if driver != self:
+		return driver.giant_for_lap(marker)
 	var level := lap_for_road_marker(marker)
 	if _boss_lap_biomes.has(marker) or level == _michu_lap:
 		return {}
@@ -790,8 +795,9 @@ func _giant_for_level(level: int) -> Dictionary:
 
 
 func biome_for_lap(number: int) -> String:
-	if _world_driver != null:
-		return world_driver().biome_for_lap(number)
+	var driver = world_driver()
+	if driver != self:
+		return driver.biome_for_lap(number)
 	if scenic:
 		return BIOMES[posmod(maxi(0, number - 1), BIOMES.size())]
 	if boss != null and number >= lap + _held_lap_markers.size():
@@ -1785,7 +1791,7 @@ func _begin_boss(definition: Script) -> void:
 	boss.begin(self)
 	biome = boss.biome
 	_boss_lap_biomes[road_lap()] = boss.biome
-	objects.clear()
+	_clear_road_objects()
 	impacts.clear()
 	traffic.clear()
 	snowplow.clear()
@@ -1869,7 +1875,7 @@ func continue_boss_dialogue() -> void:
 func _begin_boss_outro() -> void:
 	_enter_boss_outro()
 	boss.begin_outro(self)
-	_objects.clear()
+	_clear_road_objects()
 	traffic.clear()
 	if boss.id != "nyc_taxi":
 		sequence += 1
@@ -1909,7 +1915,7 @@ func _finish_boss_outro(encounter: BossEncounter = null) -> void:
 
 
 func _resume_road_after_boss() -> void:
-	objects.clear()
+	_clear_road_objects()
 	_next_road_item_z = road_z + _placement_rng.randf_range(42.0, 65.0)
 
 
@@ -2276,6 +2282,15 @@ func has_passed_object(object: Dictionary) -> bool:
 	return object.passed if _teammate == null else _passed_objects.has(object.id)
 
 
+func _clear_road_objects() -> void:
+	# Les transitions de boss contournent la purge habituelle derrière les bus.
+	objects.clear()
+	_passed_objects.clear()
+	var partner = teammate()
+	if partner != null:
+		partner._passed_objects.clear()
+
+
 func _check_objects(travel: float) -> void:
 	var driver = world_driver()
 	var shared: Array[Dictionary] = driver._objects
@@ -2289,7 +2304,9 @@ func _check_objects(travel: float) -> void:
 		if object.type == Jackie.DISCO_BALL and boss is Jackie and not object.get("collected", false):
 			boss.try_reveal_disco_ball(driver, object)
 		var local_z: float = object.z + delta
-		if has_passed_object(object) or object.get("collected", false) or health <= 0.0 or alien_transport_active():
+		# La boule de Jackie se révèle au loin, avant les tests de collision.
+		if local_z > RoadHazards.CONTACT_RANGE or has_passed_object(object) \
+				or object.get("collected", false) or health <= 0.0 or alien_transport_active():
 			continue
 		var reach := RoadHazards.CONTACT_RANGE if RoadHazards.DEFINITIONS.has(object.type) else 4.5
 		if local_z <= reach and _snowplow_at(road_z + local_z) == null:
@@ -2304,20 +2321,24 @@ func _check_objects(travel: float) -> void:
 
 func _prune_objects() -> void:
 	var partner = teammate()
+	var plowing: bool = not snowplow.is_empty() or (partner != null and not partner.snowplow.is_empty())
 	var rear_z := course_z() - Road.REAR_VISIBILITY_METRES
 	var kept := 0
-	for object in _objects:
+	for index in _objects.size():
+		var object := _objects[index]
 		if road_z + object.z > rear_z and not object.get("collected", false):
-			var plow = _snowplow_at(road_z + object.z)
+			var plow = _snowplow_at(road_z + object.z) if plowing else null
 			if plow == null:
-				_objects[kept] = object
+				if kept != index:
+					_objects[kept] = object
 				kept += 1
 				continue
 			plow._record_snowplowed(object, "objects", road_z - plow.road_z)
 		_passed_objects.erase(object.id)
 		if partner != null:
 			partner._passed_objects.erase(object.id)
-	_objects.resize(kept)
+	if kept < _objects.size():
+		_objects.resize(kept)
 
 
 func _mark_object_passed(object: Dictionary) -> void:
@@ -2640,10 +2661,15 @@ func _record_snowplowed(item: Dictionary, group: String, z_delta := 0.0) -> void
 
 func _clear_alien_landing_zone() -> void:
 	var driver = world_driver()
+	var partner = teammate()
 	var delta := boss_relative_z(0.0)
 	driver._traffic.clear_landing_zone(delta)
 	for index in range(driver._objects.size() - 1, -1, -1):
-		if absf(driver._objects[index].z + delta) < 8.0:
+		var item: Dictionary = driver._objects[index]
+		if absf(item.z + delta) < 8.0:
+			_passed_objects.erase(item.id)
+			if partner != null:
+				partner._passed_objects.erase(item.id)
 			driver._objects.remove_at(index)
 
 

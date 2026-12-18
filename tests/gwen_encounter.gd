@@ -15,6 +15,7 @@ var _events: Array[String] = []
 func _initialize() -> void:
 	await process_frame
 	_test_truck_width()
+	_test_lap_transition()
 	_test_arrival_and_trees()
 	_test_supply_mix()
 	_test_saw(false)
@@ -70,6 +71,20 @@ func _test_truck_width() -> void:
 	_check((log.mesh.get_aabb().size * log.scale).is_equal_approx(Gwen.LOG_SIZE * Gwen.STOWED_LOG_SCALE),
 		"Les troncs de Gwen conservent leur gabarit dans la remorque.")
 	truck.free()
+
+
+func _test_lap_transition() -> void:
+	var run := Run.new()
+	run.start_level_test(68, 41)
+	run.road_z = Run.Road.z_for_lap(70) - 0.05
+	_step(run, FRAME)
+	_check(run.boss is Gwen and run.phase == "boss_intro" and run.objects.is_empty(),
+		"Franchir la borne 70 ne génère pas de ravitaillement depuis le départ.")
+	if not run.boss is Gwen:
+		return
+	_start_combat(run)
+	_check(not run.objects.is_empty() and run.objects.all(func(item): return item.z > 0 and item.z <= Gwen.ROAD_LOOKAHEAD),
+		"Les objets de Gwen apparaissent devant le bus après le dialogue.")
 
 
 func _test_arrival_and_trees() -> void:

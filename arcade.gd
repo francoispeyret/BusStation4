@@ -1121,13 +1121,15 @@ func _refresh_hud(state, dt: float) -> void:
 	%Difficulty.visible = screen != Screen.BENCHMARK
 	%Difficulty.text = "Difficulté %d %%" % state.difficulty_percent
 	%Combo.visible = screen != Screen.BENCHMARK and not coop
-	%Combo.set_multiplier(state.combo_hundredths, state.time, %CabinetOptions.reduced_motion)
+	# Un benchmark lancé en pause ne doit pas réinitialiser les animations de la course.
+	if %Combo.visible:
+		%Combo.set_multiplier(state.combo_hundredths, state.time, %CabinetOptions.reduced_motion)
+		%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion, state.bumper_health)
 	var alien_transport: bool = state.alien_transport_active()
 	var in_saucer: bool = state.alien_ride.get("phase", "") == "carry"
 	var dial_limit: int = roundi(Run.AlienRide.MAX_SPEED_KMH) if in_saucer else %Speed.MAX_KMH
 	%Speed.set_speed(state.speed, state.shared_rocket_active(), dt, %CabinetOptions.reduced_motion,
 		state.target_speed if screen == Screen.DRIVING and not alien_transport else -1.0, dial_limit)
-	%Life.update_lives(state.health, dt, not %CabinetOptions.reduced_motion, state.bumper_health)
 	%Life.get_parent().visible = screen != Screen.BENCHMARK
 	var period: String = "Nuit" if $Road._stage.daylight.aurora > 0.5 else state.period
 	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], period]

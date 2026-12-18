@@ -39,6 +39,7 @@ var reduced_motion := false:
 var _copies: Dictionary[MeshInstance3D, MeshInstance3D] = {}
 var _mask_camera: Camera3D
 var _focus := -1
+var _highlighted := -1
 var _areas: Array[PackedVector2Array] = []
 var _pointer := Vector2(-1, -1)
 
@@ -81,10 +82,11 @@ func _refresh_pose() -> void:
 	for part in _copies:
 		_copies[part].transform = part.transform
 	_scene.render_target_update_mode = SubViewport.UPDATE_ONCE
-	_mask.render_target_update_mode = SubViewport.UPDATE_ONCE
 	# Une lampe peut passer sous le pointeur immobile.
 	if _pointer.x >= 0.0 and not $Dim.visible:
 		_aim(_pointer, false)
+	if _highlighted >= 0:
+		_mask.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _resize() -> void:
@@ -213,6 +215,11 @@ func _pick_station(ray: Vector3) -> int:
 
 
 func _highlight(station: int) -> void:
+	if _highlighted == station:
+		return
+	_highlighted = station
+	# Une sélection peut commencer même quand les animations sont coupées.
+	_mask.render_target_update_mode = SubViewport.UPDATE_ONCE if station >= 0 else SubViewport.UPDATE_DISABLED
 	var color: Color = CHANNELS[station] if station >= 0 else Color.BLACK
 	_outline.set_shader_parameter("channel", Vector3(color.r, color.g, color.b))
 

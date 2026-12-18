@@ -5,9 +5,10 @@ extends RefCounted
 const Run := preload("res://arcade/run.gd")
 const Lots := preload("res://view/biomes/city_lots.gd")
 const SnowCourse := preload("res://arcade/bosses/snow_course.gd")
-# Ces accesseurs relisent des champs déjà enregistrés. En particulier, lire
-# "objects" ou "period" n'est pas nécessaire pour figer l'état de la route.
-const COMPUTED := [
+# Les accesseurs et l’identité du parcours coop sont exclus de la sauvegarde solo.
+# Lire "objects" ou "period" n'est pas nécessaire pour figer l'état de la route.
+const SKIPPED := [
+	"shared_route",
 	"dodging", "difficulty_percent", "toll", "period", "boss", "defeated_boss", "michu_lap", "objects",
 	"traffic", "boarding_progress", "jump_progress", "jump_scale", "can_spin", "balloon_elapsed",
 	"spell_progress", "hypnosis_distance_remaining", "alien_ride",
@@ -93,7 +94,7 @@ static func _fields(source: RefCounted) -> Array[Dictionary]:
 	for field in source.get_property_list():
 		if (field.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue
-		if source is Run and field.name in COMPUTED:
+		if source is Run and field.name in SKIPPED:
 			continue
 		if source is Run.AttackSpell and field.name == "progress":
 			continue

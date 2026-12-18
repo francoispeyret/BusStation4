@@ -22,6 +22,8 @@ func start(settings: Dictionary, viewport_size: Vector2) -> void:
 		_intervals.append(PackedFloat64Array())
 	started_at = Time.get_datetime_string_from_system(true)
 	_environment = {"os": OS.get_name(), "godot": Engine.get_version_info().string,
+		"gameVersion": ProjectSettings.get_setting("application/config/version", ""),
+		"renderingMethod": RenderingServer.get_current_rendering_method(),
 		"renderer": RenderingServer.get_video_adapter_name(), "width": int(viewport_size.x),
 		"height": int(viewport_size.y), "settings": settings.duplicate(true), "coach": "alpin"}
 	_last_usec = -1
@@ -112,11 +114,15 @@ func report() -> Dictionary:
 static func _summary(intervals: PackedFloat64Array) -> Dictionary:
 	var frames := intervals.size()
 	if frames == 0:
-		return {"frames": 0, "measuredMs": 0.0, "averageFps": null, "p95FrameMs": null, "slowestFrameMs": null}
+		return {"frames": 0, "measuredMs": 0.0, "averageFps": null, "p95FrameMs": null,
+			"p99FrameMs": null, "framesOver33ms": 0, "slowestFrameMs": null}
 	var total := 0.0
 	for value in intervals:
 		total += value
 	var sorted := intervals.duplicate()
 	sorted.sort()
 	return {"frames": frames, "measuredMs": snappedf(total, 0.01), "averageFps": snappedf(1000 * frames / total, 0.01),
-		"p95FrameMs": snappedf(sorted[ceili(frames * 0.95) - 1], 0.01), "slowestFrameMs": snappedf(sorted[-1], 0.01)}
+		"p95FrameMs": snappedf(sorted[ceili(frames * 0.95) - 1], 0.01),
+		"p99FrameMs": snappedf(sorted[ceili(frames * 0.99) - 1], 0.01),
+		"framesOver33ms": frames - sorted.bsearch(1000.0 / 30.0, false),
+		"slowestFrameMs": snappedf(sorted[-1], 0.01)}

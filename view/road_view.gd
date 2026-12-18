@@ -41,6 +41,7 @@ var _chunks := {}
 var _opening_chunks: Dictionary[int, Section] = {}
 var _visible_props := {}
 var _course_id := 0
+var _shared_route: RefCounted
 var _sequence := -1
 var _rendered_boss := 0
 var _first_chunk := -10000
@@ -117,22 +118,24 @@ func prepare_start_materials() -> SubViewport:
 	# compile encore une variante au premier dessin. Préparer les deux au garage.
 	_stage.add_start_previews(models, camera, _paint_variants)
 	_snowplow.add_start_previews(models, _paint_variants)
-	if not compatibility:
-		return preview
-	Section.Population.add_start_previews(models)
-	GiantScenery.add_previews(models)
+	_toll_plaza.add_start_preview(models)
 	var saucer := AlienView.Saucer.new()
 	models.add_child(saucer)
 	saucer.position.y = 5.0
 	var beam := AlienView.Beam.new()
 	models.add_child(beam)
 	beam.show_beam(Vector3.UP * 4.0, Transform3D.IDENTITY, 1.0, 0.0, true, true, false)
+	if not compatibility:
+		# L’icône du fantôme utilise un matériau distinct de la carrosserie translucide.
+		models.add_child(_props.make_prop("ghost"))
+		return preview
+	Section.Population.add_start_previews(models)
+	GiantScenery.add_previews(models)
 	var tracks := MeshInstance3D.new()
 	tracks.mesh = plane
 	tracks.material_override = _tire_tracks.material_override
 	tracks.cast_shadow = _tire_tracks.cast_shadow
 	models.add_child(tracks)
-	_toll_plaza.add_start_preview(models)
 	return preview
 
 
@@ -291,14 +294,16 @@ func render_run(run, showroom := false) -> void:
 	var same_run: bool = _course_id == run.get_instance_id()
 	if not same_run or _sequence != run.sequence:
 		var defeated := run.defeated_boss as Taxi
-		var keep_scenery: bool = same_run and _sequence >= run.route_sequence
+		var keep_scenery: bool = (same_run and _sequence >= run.route_sequence) \
+			or (_shared_route != null and _shared_route == run.shared_route)
 		var taxi_resume: bool = keep_scenery and run.boss == null and defeated != null \
 			and defeated.get_instance_id() == _rendered_boss
 		_course_id = run.get_instance_id()
+		_shared_route = run.shared_route
 		_sequence = run.sequence
 		_traffic.clear()
 		if keep_scenery and _next_section and _next_section.matches_route(run):
-			_next_section.refresh_sign(run)
+			_next_section.resume_build(run)
 		else:
 			_discard_next_section()
 		for index: int in _chunks.keys():
@@ -306,7 +311,7 @@ func render_run(run, showroom := false) -> void:
 			# La parcelle sinistrée reste en ville le temps de la dépasser, même à une borne.
 			var crash_site: bool = taxi_resume and index * Section.CHUNK == defeated.crash_lot.section_start
 			if crash_site or (keep_scenery and section.matches_route(run)):
-				section.refresh_sign(run)
+				section.resume_build(run)
 				continue
 			_release_section(index, section)
 			_chunks.erase(index)

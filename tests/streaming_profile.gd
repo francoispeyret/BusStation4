@@ -41,7 +41,9 @@ func _initialize() -> void:
 		await process_frame
 	print("Garage ms ", (Time.get_ticks_usec() - begin) / 1000.0, " km/h ", speed, " viewport ", root.size)
 	_memory("garage")
-	for cycle in (1 if effects_only else 2):
+	# Comparer la mémoire en fin de parcours à position et contenu identiques.
+	var passes := 7 if "--endurance" in OS.get_cmdline_user_args() else 2
+	for cycle in (1 if effects_only else passes):
 		run.start(27)
 		run.set_route(Run.BIOMES + ["hills"])
 		run.speed = speed

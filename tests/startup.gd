@@ -52,7 +52,8 @@ func _initialize() -> void:
 	print("Démarrage en ms ", Time.get_ticks_msec() - start, ", images ", frames, ", pic en ms ", max_frame)
 	print("Temps, progression, durée de l’image ", events.slice(0, 40))
 	if current_scene == startup or not current_scene:
-		printerr("Le garage n’a pas été atteint")
+		printerr("Le garage n’a pas été atteint. Progression ", previous, ", images dessinées ",
+			Engine.get_frames_drawn(), ", fenêtre affichable ", DisplayServer.window_can_draw())
 		quit(1)
 		return
 	await process_frame

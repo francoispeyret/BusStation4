@@ -49,6 +49,7 @@ var _sign_marker := 0
 var _sign_number := 0
 var _sign_label: MeshInstance3D
 static var _sign_paint: ShaderMaterial
+static var _sign_cube := BoxMesh.new().get_mesh_arrays()
 
 func build(run, index: int, paint: Material) -> void:
 	begin_build(run, index, paint)
@@ -62,10 +63,20 @@ func _route_at(run) -> Array:
 	var margin := 32 + TerrainGrid.STEP
 	return [Terrain.biome_at(start - margin, run), Terrain.biome_at(start, run),
 		Terrain.biome_at(start + CHUNK - 0.000001, run), Terrain.biome_at(start + CHUNK + margin, run),
-		run.toll_z_at(start), run.toll_z_at(start + CHUNK)]
+		run.toll_z_at(start), run.toll_z_at(start + CHUNK),
+		run.giant_for_lap(Road.lap_at_z(start + CHUNK * 0.5)).get("id", "")]
 
 func matches_route(run) -> bool:
 	return _route == _route_at(run)
+
+func resume_build(run) -> void:
+	# Un relais en coop peut survenir pendant le relief, le peuplement ou après livraison.
+	if _course != null:
+		_course = run
+		_grid.run = run
+	if population:
+		population.run = run
+	refresh_sign(run)
 
 func begin_build(run, index: int, paint: Material) -> void:
 	_course = run
@@ -651,18 +662,26 @@ func _sign(lap: int, theme: String, origin: Vector3) -> Node3D:
 		_sign_paint = PaintedMesh.COURSE_PAINT.duplicate()
 		# La position du panneau complet suit déjà la courbure dans animate().
 		_sign_paint.set_shader_parameter("curvature", 0.0)
+	# Peindre tout le support en mémoire avant l’envoi au GPU. Relire le
+	# maillage de chaque pièce juste après son envoi bloquait la préparation.
+	var frame := SurfaceTool.new()
+	frame.begin(Mesh.PRIMITIVE_TRIANGLES)
+	frame.set_material(_sign_paint)
 	var absolute_z := _index * CHUNK - origin.z
 	if theme == "bridge":
-		_box(sign, Vector3(-0.23, -0.21, 0), Vector3(4.25, 0.42, 3.0), "#a6a5a1")
+		_sign_box(frame, Vector3(-0.23, -0.21, 0), Vector3(4.25, 0.42, 3.0), "#a6a5a1")
 		var base := _grid.height(origin.x + 1.31, absolute_z, false) - 0.30
-		_box(sign, Vector3(1.31, (base - 0.39) * 0.5, 0), Vector3(0.68, maxf(0.02, -0.39 - base), 1.05), "#929b9d")
+		_sign_box(frame, Vector3(1.31, (base - 0.39) * 0.5, 0), Vector3(0.68, maxf(0.02, -0.39 - base), 1.05), "#929b9d")
 	for x: float in [-1.52, 1.52]:
 		var foot := -0.06 if theme == "bridge" else _grid.height(origin.x + x, absolute_z + 0.07) - 0.075
-		_box(sign, Vector3(x, (3.91 + foot) * 0.5, -0.07), Vector3(0.13, 3.91 - foot, 0.15), "#8a9b99")
-	_box(sign, Vector3(0,2.62,0), Vector3(4.8,1.68,0.15), "#b54c43")
-	_box(sign, Vector3(0,4,0), Vector3(3.64,0.91,0.14), "#465455")
-	_box(sign, Vector3(0,2.62,0.08), Vector3(4.57,1.44,0.02), "#fff5d7")
-	_box(sign, Vector3(0,4,0.08), Vector3(3.50,0.79,0.02), "#f5cc64")
+		_sign_box(frame, Vector3(x, (3.91 + foot) * 0.5, -0.07), Vector3(0.13, 3.91 - foot, 0.15), "#8a9b99")
+	_sign_box(frame, Vector3(0,2.62,0), Vector3(4.8,1.68,0.15), "#b54c43")
+	_sign_box(frame, Vector3(0,4,0), Vector3(3.64,0.91,0.14), "#465455")
+	_sign_box(frame, Vector3(0,2.62,0.08), Vector3(4.57,1.44,0.02), "#fff5d7")
+	_sign_box(frame, Vector3(0,4,0.08), Vector3(3.50,0.79,0.02), "#f5cc64")
+	var support := MeshInstance3D.new()
+	support.mesh = frame.commit()
+	sign.add_child(support)
 	_sign_text(sign, Terrain.NAMES[theme].to_upper(), 2.62, 0.013 if theme == "city" else 0.018)
 	_sign_marker = lap
 	_sign_number = _course.lap_for_road_marker(lap)
@@ -680,11 +699,25 @@ func refresh_sign(run) -> void:
 		_sign_label = _sign_text(sign, "TOUR %d" % number, 4.0, 0.013)
 
 
-func _box(parent: Node, pos: Vector3, size_: Vector3, hex: String) -> void:
-	var box := BoxMesh.new()
-	box.size = size_
-	_sign_part(parent, pos, box, Color(hex))
+static func _sign_box(frame: SurfaceTool, pos: Vector3, size_: Vector3, hex: String) -> void:
+	var points: PackedVector3Array = _sign_cube[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = _sign_cube[Mesh.ARRAY_NORMAL]
+	var indices: PackedInt32Array = _sign_cube[Mesh.ARRAY_INDEX]
+	var color := Color(hex)
+	for i in range(0, indices.size(), 3):
+		var a := points[indices[i]] * size_
+		var b := points[indices[i + 1]] * size_
+		var c := points[indices[i + 2]] * size_
+		# La touche de peinture dépend des coordonnées locales de la pièce.
+		var colors := Oil.face_colors(a, b, c, color, 0.7)
+		var brush := Oil.face_uvs(a, b, c)
+		frame.set_normal(normals[indices[i]])
+		for j in 3:
+			frame.set_color(colors[j])
+			frame.set_uv2(brush[j])
+			frame.add_vertex(pos + points[indices[i + j]] * size_)
 
+## Les lettres vectorielles gardent leur contour sans pipeline de texte transparent.
 func _sign_text(parent: Node, title: String, y: float, pixels: float) -> MeshInstance3D:
 	var label := TextMesh.new()
 	label.depth = 0.0
@@ -693,25 +726,19 @@ func _sign_text(parent: Node, title: String, y: float, pixels: float) -> MeshIns
 	label.font = preload("res://assets/archivo-black.woff2")
 	label.font_size = 44
 	label.pixel_size = minf(pixels, (3.3 if y > 3 else 4.31) / label.font.get_string_size(title, HORIZONTAL_ALIGNMENT_CENTER, -1, label.font_size).x)
-	var lettering := _sign_part(parent, Vector3(0, y, 0.105), label, Color("#293c42"))
-	lettering.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return lettering
-
-## Panneau, supports et lettrage emploient le même shader opaque que la route.
-## Les lettres vectorielles gardent leur contour sans pipeline de texte transparent.
-func _sign_part(parent: Node, pos: Vector3, primitive: PrimitiveMesh, color: Color) -> MeshInstance3D:
-	var arrays := primitive.get_mesh_arrays()
+	var arrays := label.get_mesh_arrays()
 	arrays[Mesh.ARRAY_TEX_UV] = null
 	arrays[Mesh.ARRAY_TANGENT] = null
 	var colors := PackedColorArray()
 	colors.resize(arrays[Mesh.ARRAY_VERTEX].size())
-	colors.fill(color)
+	colors.fill(Color("#293c42"))
 	arrays[Mesh.ARRAY_COLOR] = colors
 	var part := ArrayMesh.new()
 	part.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	part.surface_set_material(0, _sign_paint)
 	var node := MeshInstance3D.new()
-	node.mesh = PaintedMesh.course(part) if primitive is BoxMesh else part
-	node.position = pos
+	node.mesh = part
+	node.position = Vector3(0, y, 0.105)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(node)
 	return node

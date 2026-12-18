@@ -115,6 +115,8 @@ Dans **Réglages → Affichage**, l’**anticrénelage (MSAA)** lisse les contou
 
 Pour gagner en fluidité, gardez la **résolution 3D à 1×** et essayez le MSAA 2×. Si votre carte graphique le permet, comparez le rendu en résolution 2× dans le menu **Plus → Performances**.
 
+Le rapport du benchmark indique la version du jeu et le moteur de rendu. Le 99ᵉ percentile et le nombre d’images qui dépassent le budget de 30 images/s permettent de repérer des saccades que la moyenne masque. Voir le [bilan de stabilisation de la version 0.86.0](docs/stabilisation-0.86.0.md).
+
 ## Technique
 
 **Godot Standard 4.8** · **GDScript** · **Forward+** sur Windows, Linux et Mac Apple Silicon. Sur Mac Intel, le jeu démarre en **GL Compatibility**. Les options `--rendering-method gl_compatibility` et `--rendering-method forward_plus` permettent de choisir le moteur au lancement.

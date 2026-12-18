@@ -1120,6 +1120,15 @@ func _check_workshop(arcade: Node) -> void:
 		if workshop == null:
 			break
 		var garage := workshop.get_node("Scene/Garage")
+		workshop._clear()
+		workshop._refresh_pose()
+		var mask := workshop.get_node("Mask") as SubViewport
+		_check(mask.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+			"Une pose sans survol laisse le masque du garage inactif.")
+		workshop._highlight(1)
+		_check(mask.render_target_update_mode == SubViewport.UPDATE_ONCE,
+			"Une sélection réactive le contour même quand le garage est immobile.")
+		workshop._clear()
 		_check(garage.is_processing() != motion.button_pressed, "Le garage respecte l’option Animations réduites")
 		if garage.is_processing():
 			garage.animate(0.0)
@@ -1367,6 +1376,11 @@ func _check_scene() -> void:
 	_check(not fps_counter.is_visible_in_tree() and not arcade.get_node("%HomeVersion").is_visible_in_tree(),
 		"La pause masque les relevés de conduite et la version de l’accueil")
 	await _check_pause_controls(arcade)
+	arcade.run.combo_hundredths = 300
+	arcade.run.health = 1.0
+	arcade._refresh_hud(arcade.run, 1.0)
+	var saved_gain: Dictionary = arcade.get_node("%Combo").snapshot()
+	var saved_ages: Array = arcade.get_node("%Life")._ages.duplicate()
 	_more_button(arcade, "Benchmark").pressed.emit()
 	_check(arcade.get_node("%BenchmarkPanel").is_visible_in_tree(), "Le test de performances s’ouvre dans le panneau")
 	arcade.get_node("%BenchStart").pressed.emit()
@@ -1390,6 +1404,8 @@ func _check_scene() -> void:
 	_check(not arcade.get_node("%SaveRun").visible, "Le benchmark ne peut pas être sauvegardé")
 	arcade.get_node("%EndRun").pressed.emit()
 	_check(arcade.get_node("%Menu").visible and arcade.run.distance == position, "Retour à la partie suspendue")
+	_check(arcade.get_node("%Combo").snapshot() == saved_gain and arcade.get_node("%Life")._health == 1.0,
+		"Interrompre le benchmark préserve le gain de combo et les cœurs en pause.")
 	_more_button(arcade, "Benchmark").pressed.emit()
 	arcade.get_node("%BenchStart").pressed.emit()
 	var now := Time.get_ticks_usec()
@@ -1414,6 +1430,9 @@ func _check_scene() -> void:
 	_key(KEY_ESCAPE, false)
 	arcade._physics_process(1.0 / 60.0)
 	_check(arcade.run.distance > position, "Reprise")
+	_check(arcade.get_node("%Combo").snapshot() == saved_gain and arcade.get_node("%Life")._ages == saved_ages,
+		"La reprise après le rapport ne rejoue ni le gain de combo ni la perte de vie.")
+	arcade.run.health = Run.MAX_HEALTH
 	_check(not fps_counter.is_visible_in_tree(), "Le réglage FPS modifié en pause s’applique à la reprise")
 	for hit in 12:
 		arcade.run.objects.clear()

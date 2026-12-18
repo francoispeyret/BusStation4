@@ -35,6 +35,7 @@ const SUPPLY_GAP := Vector2(157.0, 175.0)
 const BOOST_LANE := 1.70
 const SCORCH_SPACING := 0.90
 const SCORCH_TRAIL := 48.0
+const SCORCH_CAPACITY := 160
 const EXPLOSION_SECONDS := 2.0
 const FLANK_INSTRUCTION := "Vise un flanc avec un turbo"
 
@@ -346,7 +347,7 @@ func _burn_road(run) -> void:
 	mark.previous_lane = _previous_scorch.get("lane", beam_lane)
 	mark.previous_absolute_z = _previous_scorch.get("absolute_z", absolute_z)
 	_previous_scorch = mark
-	scorches.append(mark)
+	_add_scorch(mark)
 
 
 func _begin_charge(run) -> void:
@@ -419,7 +420,17 @@ func advance_outro(run, elapsed: float) -> void:
 func _add_explosion(aim_lane: float, absolute_z: float, time: float, kind: String) -> void:
 	var blast := _road_mark(aim_lane, absolute_z, time, kind)
 	explosions.append(blast)
-	scorches.append(blast)
+	_add_scorch(blast)
+
+
+func _add_scorch(mark: Dictionary) -> void:
+	# À l’arrêt, la distance seule ne purge plus les anciennes traces.
+	if scorches.size() == SCORCH_CAPACITY:
+		scorches.pop_front()
+	elif scorches.size() > SCORCH_CAPACITY:
+		# Une sauvegarde antérieure peut déjà dépasser la limite.
+		scorches = scorches.slice(1 - SCORCH_CAPACITY)
+	scorches.append(mark)
 
 
 func _road_mark(aim_lane: float, absolute_z: float, time: float, kind: String) -> Dictionary:

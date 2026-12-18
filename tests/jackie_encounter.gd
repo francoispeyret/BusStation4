@@ -12,6 +12,7 @@ var _failed := false
 
 func _initialize() -> void:
 	_test_solo()
+	_test_stationary_drops()
 	_test_coop()
 	_test_first_coop_drop()
 	if not _failed:
@@ -137,6 +138,23 @@ func _test_solo_reveal(run: Run, ball: Dictionary, events: Array[String]) -> voi
 		and gap >= 19.5 and gap <= 20.0 and events.count("jackie_attack_hypnosis") == 1
 		and run.hypnosis_distance_remaining == 0.0,
 		"La boule révèle son objet environ vingt mètres avant le premier contact possible.")
+
+
+func _test_stationary_drops() -> void:
+	var run := Run.new()
+	run.start_level_test(Run.JACKIE_BOSS_LAP - 1, 41)
+	_drive(run, Jackie.ENTRANCE_SECONDS + STEP)
+	run.continue_boss_dialogue()
+	run.target_speed = 0.0
+	_drive(run, 120.0)
+	var balls := run.objects.filter(func(item): return item.has("jackie_car_id"))
+	_check(run.speed == 0.0 and balls.size() == Jackie.ROW_SIZE
+		and balls.any(func(item): return item.jackie_payload == "hypnosis"),
+		"Après deux minutes à l’arrêt, une boule par emplacement et l’hypnose reste accessible.")
+	run.target_speed = Run.INITIAL_TARGET_SPEED
+	_drive(run, 10.0)
+	_check(run.objects.any(func(item): return item.has("jackie_car_id") and item.jackie_dropped_at > 120.0),
+		"Les salves reprennent dès que les voitures avancent.")
 
 
 func _test_drop_rate(run: Run, boss: Jackie) -> void:
