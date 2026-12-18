@@ -26,6 +26,7 @@ func _initialize() -> void:
 	var run := Run.new(true, false)
 	_check_road_shapes()
 	_check_natural_shoulders()
+	_check_wind_surfaces()
 	_check_route(run)
 	_check_giant_route()
 	_check_first_marker(run)
@@ -95,6 +96,8 @@ func _check_natural_shoulders() -> void:
 				"Le bitume mouillé et les lignes de voie ont des surfaces distinctes en " + biome)
 			var sand := biome in ["desert", "beach"]
 			var kind := Section.Finish.SNOW if biome == "snow" else Section.Finish.EARTH
+			if biome in ["hills", "forest"]:
+				kind = Section.Finish.GRASS
 			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 			var sides := {}
 			var dry_sides := {}
@@ -123,6 +126,59 @@ func _check_natural_shoulders() -> void:
 				_check(dry_sides.size() == 2, "Le sable sec prend le vent des deux côtés en " + biome)
 				_check(biome != "beach" or damp, "Le sable reste immobile sur le rivage")
 			section.free()
+
+
+func _check_wind_surfaces() -> void:
+	var paint := StandardMaterial3D.new()
+	for wide: bool in [false, true]:
+		var run := Run.new(false, false, wide)
+		run.start(27)
+		run.set_route(["village"])
+		# Au premier carrefour, un seul côté est rural. Le centre du bourg est entièrement bâti.
+		for index: int in [1, 5]:
+			var section := Section.new()
+			section.build(run, index, paint)
+			var plan := section.population._grid.village
+			var arrays := section.mesh.surface_get_arrays(0)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var blades := false
+			var path := false
+			for i in uv.size():
+				if uv[i].x <= 1.0:
+					continue
+				if uv[i].y == Section.Finish.VILLAGE_GRASS:
+					path = true
+				if uv[i].y != Section.Finish.VILLAGE_GRASS + 1:
+					continue
+				blades = true
+				var side := 1 if vertices[i].x > Road.road_x(index * Section.CHUNK - vertices[i].z) else -1
+				_check(not plan.built_up(side) and not plan.in_path(side, -vertices[i].z),
+					"Les herbes du village épargnent le bourg et les chemins")
+			_check(path == (index == 1), "Le masque des chemins s'applique au carrefour rural")
+			_check(blades == (index == 1), "Les bas-côtés ruraux du village portent les herbes")
+			section.free()
+
+		run.set_route(["forest", "desert"])
+		var marker := Road.z_for_lap(2)
+		var chunk := floori(marker / Section.CHUNK)
+		var mixed := Section.new()
+		mixed.build(run, chunk, paint)
+		var data := mixed.mesh.surface_get_arrays(0)
+		var finishes: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+		var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+		var grass := false
+		var sand := false
+		for i in finishes.size():
+			var z := chunk * Section.CHUNK - points[i].z
+			if finishes[i].y == Section.Finish.GRASS:
+				grass = true
+				_check(z <= marker + 0.001, "Les herbes s'arrêtent à la sortie de forêt")
+			elif finishes[i].y >= Section.Finish.SAND and finishes[i].y <= Section.Finish.SAND + 1:
+				sand = true
+				_check(z >= marker - 0.001, "Le sable commence à l'entrée du désert")
+		_check(grass and sand, "Le même tronçon porte les deux effets du vent de part et d'autre de la borne")
+		mixed.free()
 
 
 func _check_route(run: Run) -> void:

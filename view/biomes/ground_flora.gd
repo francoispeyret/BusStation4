@@ -2,8 +2,6 @@ extends RefCounted
 ## Petits massifs. Un même poids de vent relie la tige aux pétales et aux épis.
 
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
-const Terrain := preload("res://view/biomes/terrain.gd")
-const GRASS_UV := 5.0
 const GREEN := Color("#6ca746")
 const STRAW := Color("#ffca4f")
 const PETALS := [Color("#ff5345"), Color("#fff3c1"), Color("#ffa12d")]
@@ -23,35 +21,6 @@ static func bouquet(m: Shape, center: Vector3, radius: float, color: Color, sway
 		m.face(lobe - across, tip, lobe + across, color.lightened(0.19), weights)
 		m.face(center + ray * radius * 0.48 - across * 0.72, center + ray * radius * 0.48 + across * 0.72,
 			middle, STRAW, weights)
-
-static func grass(biome: String) -> ArrayMesh:
-	var blades := SurfaceTool.new()
-	blades.begin(Mesh.PRIMITIVE_TRIANGLES)
-	blades.set_material(Shape.PAINT)
-	var palette: Array = Terrain.PIGMENTS[biome]
-	var base: Color = palette[0]
-	var sway := 0.0
-	# Deux petites touffes inégales. Seules les pointes prennent le vent.
-	for i in 9:
-		var ray := Vector3.RIGHT.rotated(Vector3.UP, i * 2.4)
-		var root := Vector3(-0.15, 0, 0) if i < 6 else Vector3(0.20, 0, 0.08)
-		root += ray * (0.024 + 0.013 * (i % 3))
-		var height := (0.225 if i < 6 else 0.16) + 0.046 * sin(i * 1.65)
-		var tip := root + Vector3.UP * height + ray * (0.057 + 0.024 * (i % 3))
-		var across := ray.cross(Vector3.UP) * (0.019 + 0.004 * (i % 2))
-		# La touffe prend la lumière du talus, même sur les brins presque verticaux.
-		blades.set_normal((Vector3.UP + ray * 0.28).normalized())
-		blades.set_color(base.lerp(palette[1], 0.48))
-		blades.set_uv(Vector2(0, GRASS_UV))
-		blades.add_vertex(root + across)
-		blades.add_vertex(root - across)
-		blades.set_color(base.lerp(palette[2], 0.34 + 0.18 * cos(i)))
-		blades.set_uv(Vector2(height * 0.12, GRASS_UV))
-		blades.add_vertex(tip)
-		sway = maxf(sway, height * 0.12)
-	var mesh := blades.commit()
-	mesh.set_meta(&"wind_reach", sway)
-	return mesh
 
 static func patch(kind: String) -> ArrayMesh:
 	var m := Shape.new()

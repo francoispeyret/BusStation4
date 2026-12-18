@@ -12,8 +12,9 @@ const BusStop = preload("res://view/bus_stop.gd")
 const Toll := preload("res://arcade/toll.gd")
 const CHUNK := Population.CHUNK
 const BAND_WIDTH := float(TerrainGrid.STEP)
-# UV.y distingue le marquage et le bitume quelle que soit leur couleur.
-enum Finish { PLAIN, OIL, MARKING = 9, ASPHALT = 10, EARTH = 11, SNOW = 12, SAND = 13 }
+# UV.y réserve 13–14 au sable sec ou humide, 16–17 aux vitrines et 18–19
+# aux abords des chemins. Le marquage reste indépendant du bitume.
+enum Finish { PLAIN, OIL, MARKING = 9, ASPHALT = 10, EARTH = 11, SNOW = 12, SAND = 13, GRASS = 15, VILLAGE_GRASS = 18 }
 const EDGE_COLOR := Color("#f7db8c")
 const LANE_COLOR := Color("#ffe7b8")
 const CITY_ASPHALT := Color("#504f5a")
@@ -215,6 +216,7 @@ func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, biome: String
 		if wet:
 			shore = Vector3(_shore_distance(a, biome), _shore_distance(b, biome), _shore_distance(c, biome))
 	var color := Terrain.surface(biome, center.x, center.y, normal, fleck, wet, _grid.shoreline)
+	var grass := biome in ["hills", "forest"]
 	if biome == "village":
 		var side := 1 if center.x > 0 else -1
 		var plan := _grid.village
@@ -225,7 +227,9 @@ func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, biome: String
 			color = VILLAGE_FIELD.lerp(color, 0.24 + 0.19 * fleck)
 		elif plan.farmyard(side) and offset > 3.8 and offset < field.x and local > 35.4 and local < 68.5:
 			color = VILLAGE_COURTYARD.lerp(color, 0.16 + 0.23 * fleck)
-	_ground_triangle(a, b, c, normal, color, biome, center.x, shore)
+		else:
+			grass = not plan.built_up(side)
+	_ground_triangle(a, b, c, normal, color, biome, center.x, shore, grass)
 
 func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
 		center: Vector2, biome: String, normal: Vector3, fleck: float) -> void:
@@ -247,7 +251,7 @@ func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
 	_ground_triangle(ab, c, ac, normal, outer, biome, center.x, Vector3(0.0, outer_shore.z, 0.0))
 
 func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color,
-		biome: String, center_offset: float, shore: Vector3) -> void:
+		biome: String, center_offset: float, shore: Vector3, grass := false) -> void:
 	_surface.set_uv(Vector2.ZERO)
 	if color.a < 0.4:
 		_surface.set_normal(Vector3.UP)
@@ -264,11 +268,18 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 		return
 	_surface.set_normal(normal)
 	var sand := biome in ["beach", "desert"] and absf(center_offset) < 44.0
-	if not sand and (biome not in Terrain.SOFT_SHOULDERS or absf(center_offset) >= _course.drivable_half_width + BAND_WIDTH):
+	# center_offset est déjà ramené à la largeur solo. Au-delà du fondu,
+	# les facettes ordinaires n'ont besoin que des coordonnées du pinceau.
+	grass = grass and absf(center_offset) < 26.0
+	var shoulder := biome in Terrain.SOFT_SHOULDERS and absf(center_offset) < Road.DRIVABLE_HALF_WIDTH + BAND_WIDTH
+	if not (sand or grass or shoulder):
 		Oil.add_face(_surface, a, b, c, color)
 		return
 	# UV2 cadre le pinceau. UV mesure le dégradé transversal de la bordure.
 	var kind := float(Finish.SNOW if biome == "snow" else Finish.EARTH)
+	if grass:
+		kind = Finish.GRASS
+	var village_grass := grass and biome == "village"
 	var colors := Oil.face_colors(a, b, c, color)
 	var brush := Oil.face_uvs(a, b, c)
 	var points := [a, b, c]
@@ -281,6 +292,10 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 			# La fraction de UV.y écarte les grains du sable humide et des rives de l'oasis.
 			var shore_m := Terrain.shore_distance(biome, Terrain.base_offset(offset, _course), z, _grid.shoreline)
 			kind = Finish.SAND + smoothstep(2.1, 5.2, -shore_m)
+		elif village_grass:
+			# Les triangles irréguliers peuvent chevaucher un chemin de terre.
+			var clear := not _grid.village.in_path(1 if offset > 0 else -1, -point.z, 1.6)
+			kind = Finish.VILLAGE_GRASS + float(clear)
 		_surface.set_uv(Vector2(fraction, kind))
 		_surface.set_uv2(brush[i])
 		_surface.set_color(colors[i])

@@ -54,23 +54,7 @@ vec3 painted_surface(vec3 base, vec3 point, float surface) {
 }
 
 #ifdef ROAD_SURFACE
-// Grains entraînés par bouffées sur les facettes sèches. Le masque plus lent
-// laisse chaque filet se disperser au lieu de faire défiler tout le sol.
-float blowing_sand(vec2 point, float time) {
-	vec2 p = vec2(dot(point, vec2(0.94, -0.34)), dot(point, vec2(0.34, 0.94)));
-	p.x -= 1.35 * time + 0.32 * sin(1.34 * time);
-	p.y += 0.08 * sin(p.x * 0.72 + time * 0.9 + p.y * 0.47);
-	float gust = smoothstep(0.47, 0.82, pigment_noise(p * vec2(0.34, 1.35) + vec2(0.45 * time, 0.0)));
-	vec2 grains = p * vec2(3.2, 4.6);
-	vec2 cell = floor(grains);
-	float seed = pigment_hash(cell);
-	vec2 center = 0.22 + 0.56 * vec2(seed, pigment_hash(cell + 17.0));
-	float radius = length(fract(grains) - center);
-	float pixel = length(fwidth(grains));
-	float speck = 1.0 - smoothstep(0.025, min(0.22, 0.14 + 0.25 * pixel), radius);
-	speck *= 1.0 - smoothstep(0.12, 0.76, pixel);
-	return gust * (0.022 + speck * (fract(13.71 * seed) < 0.37 ? -0.18 : 0.25));
-}
+#include "res://view/biomes/ground_wind.gdshaderinc"
 
 // L’abscisse vaut une largeur de voie. La terre rejoint le sol vers 90 cm.
 // Le dernier filet de bitume reçoit les mêmes reflets que la chaussée.
@@ -121,7 +105,7 @@ void vertex() {
 		signal_power = abs(UV.x - channel) < 0.25 ? 1.0 : 0.035;
 	}
 #ifndef ROAD_SURFACE
-	if ((abs(UV.y - 6.0) < 0.25 || abs(UV.y - 5.0) < 0.25) && UV.x > 0.0) {
+	if (abs(UV.y - 6.0) < 0.25 && UV.x > 0.0) {
 		vec2 root = MODEL_MATRIX[3].xz - vec2(0.0, course_paint_scroll);
 		float bend = sin(1.75 * scenery_wind_time + dot(root, vec2(0.18, 0.11)));
 		float gust = sin(0.47 * scenery_wind_time + dot(root, vec2(0.052, -0.07)));
@@ -137,11 +121,6 @@ void vertex() {
 void fragment() {
 #ifdef ROAD_SURFACE
 	float asphalt_cover = abs(UV.y - 10.0) < 0.25 ? 1.0 : 0.0;
-#else
-	// Les deux faces d'un brin reçoivent la même lumière que son talus.
-	if (abs(UV.y - 5.0) < 0.25 && !FRONT_FACING) {
-		NORMAL = -NORMAL;
-	}
 #endif
 	vec3 paint = COLOR.rgb;
 	vec3 sea_radiance = vec3(0.0);
@@ -154,14 +133,13 @@ void fragment() {
 			paint = painted_oil(paint, UV2);
 #ifdef ROAD_SURFACE
 			// Au-delà, même le bord le plus irrégulier a rejoint le pigment du sol.
-			if (UV.y > 10.5 && UV.y < 14.5 && UV.x < 0.55) {
+			if (UV.y > 10.5 && UV.y < 15.5 && UV.x < 0.55) {
 				paint = painted_shoulder(paint, UV, pigment_position, asphalt_cover);
 			}
-			if (UV.y > 12.5 && UV.y < 14.5 && length(VERTEX) < 36.0) {
-				float dry = clamp(UV.y - 13.0, 0.0, 1.0) * smoothstep(0.21, 0.60, UV.x);
-				dry *= 1.0 - smoothstep(0.0, 0.58, panorama_weights.z + panorama_weights.w);
-				float fade = smoothstep(0.0, 0.65, scenery_wind_time) * (1.0 - smoothstep(17.0, 36.0, length(VERTEX)));
-				paint *= 1.0 + dry * fade * blowing_sand(pigment_position.xz, scenery_wind_time);
+			if (UV.y > 12.5 && UV.x > 0.22 && length(VERTEX) < 36.0) {
+				vec3 eye = normalize(CAMERA_POSITION_WORLD - world_position);
+				vec3 up = mat3(INV_VIEW_MATRIX) * NORMAL;
+				paint = ground_wind(paint, pigment_position, UV, eye, up, length(VERTEX));
 			}
 #endif
 		} else {

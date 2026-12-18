@@ -19,7 +19,6 @@ const WALL_LENGTH := 20.0
 
 static func make(key: String) -> ArrayMesh:
 	match key:
-		"grass_hills", "grass_forest", "grass_village": return Flora.grass(key.trim_prefix("grass_"))
 		"meadow_bloom", "meadow_wheat", "heather", "sea_pink": return Flora.patch(key)
 		"wild_rose", "bilberry": return Flora.bramble(key == "bilberry")
 		"fern_bank": return Flora.fern()
