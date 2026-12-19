@@ -22,6 +22,11 @@ enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU
 
 const HOME_ACTION := "Jouer en solo"
 const LEVEL_TEST_TITLE := "Level Test"
+const SPIN_NAMES := {
+	Vector3.FORWARD: "Tonneau à droite", Vector3.BACK: "Tonneau à gauche",
+	Vector3.LEFT: "Salto avant", Vector3.RIGHT: "Salto arrière",
+	Vector3.DOWN: "360° à droite", Vector3.UP: "360° à gauche",
+}
 const COACH_REWARDS := {
 	Store.TAXI_REWARD_COACH: {
 		"boss": "nyc_taxi", "opponent": "le taxi", "unlock_label": "L’Impériale débloquée",
@@ -41,7 +46,7 @@ const MESSAGES := {
 	"pothole": "Nid-de-poule · −¼ cœur", "oil": "Flaque d’eau",
 	"oil_spill": "Flaque d’huile",
 	"boost": "Turbo", "repair": "Réparation", "jump": "Saut de tremplin",
-	"spin": "360° !", "rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus et camions",
+	"rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus et camions",
 	"car_hit": "Accrochage · −½ cœur", "bus_hit": "Choc avec un bus · −1 cœur",
 	"truck_hit": "Choc avec un camion · −1 cœur",
 	"bus_crash": "Choc frontal !", "stop_arrived": "À quai · Pleine santé",
@@ -504,8 +509,7 @@ func _show_drive() -> void:
 	_set_panel(null)
 	%Menu.hide()
 	%HUD.show()
-	%DriverControls.set_driving(not _coop_active() and screen == Screen.DRIVING
-		and run.phase == "driving" and not run.alien_transport_active())
+	%DriverControls.set_driving(not _coop_active() and screen == Screen.DRIVING and run.accepts_controls())
 
 func _pause() -> void:
 	if _coop_active():
@@ -727,7 +731,7 @@ func _continue_boss_dialogue() -> void:
 	if screen != Screen.DRIVING or run.phase != "boss_dialogue":
 		return
 	run.continue_boss_dialogue()
-	%DriverControls.set_driving(run.phase == "driving" and not run.alien_transport_active())
+	%DriverControls.set_driving(run.accepts_controls())
 	_refresh_hud(run, 0.0)
 
 func _physics_process(delta: float) -> void:
@@ -744,7 +748,7 @@ func _physics_process(delta: float) -> void:
 			for player: int in _coop.local_players():
 				var state := _coop.race.players[player]
 				var driver := _coop_drivers[player]
-				input[player] = driver.sample(state.phase == "driving")
+				input[player] = driver.sample(state.accepts_controls())
 				dodges[player] = driver.consume_dodge_request()
 				if driver.consume_spell_request():
 					spell_presses |= 1 << player
@@ -770,7 +774,7 @@ func _physics_process(delta: float) -> void:
 	run.request_dodge(%DriverControls.consume_dodge_request())
 	run.step(delta, %DriverControls.steering(), %DriverControls.braking(),
 		%DriverControls.depth_input(), %DriverControls.consume_stop_request())
-	%DriverControls.set_driving(run.phase == "driving" and not run.alien_transport_active())
+	%DriverControls.set_driving(run.accepts_controls())
 	_render_drive_road(run)
 	$Audio.update_run(run, run.braking, delta)
 	%Notice.advance(delta)
@@ -1167,7 +1171,8 @@ func _refresh_hud(state, dt: float) -> void:
 			%CoopHUD.show_driver(player.player_index, player, CareerUI.format_stat(player.score),
 				_driver_status(player), dt, %CabinetOptions.reduced_motion)
 	var status := _driver_status(state)
-	if screen == Screen.DRIVING and _career_active() and state.phase == "driving" and not alien_transport:
+	if screen == Screen.DRIVING and _career_active() and state.phase == "driving" and not alien_transport \
+			and state.spin_axis == Vector3.ZERO and not state.can_spin:
 		var hint := _career_ui.giant_hint(state, not gamepad_ui.confirm_glyph().is_empty(), gamepad_ui.playstation_active())
 		if not hint.is_empty():
 			status = hint
@@ -1176,12 +1181,18 @@ func _refresh_hud(state, dt: float) -> void:
 
 
 func _driver_status(state: Run) -> String:
+	if state.spin_axis != Vector3.ZERO:
+		# Afficher le gain avec la figure, sans encombrer la file de notifications.
+		var gain := " · +%d pts" % state.spin_points if state.spin_points else ""
+		return SPIN_NAMES[state.spin_axis] + gain
 	if _coop_active():
 		if state.phase == "respawning":
 			return "Retour en cours…"
 		if state.health <= 0.0:
 			var partner := _coop.race.players[1 - state.player_index]
 			return "Retour au prochain quai desservi" if partner.health > 0.0 else ""
+	if state.can_spin:
+		return "← → Tonneau · ↑ ↓ Salto · Drift 360°"
 	var alien_transport := state.alien_transport_active()
 	var status := ""
 	if screen == Screen.DRIVING and state.phase == "driving" and not alien_transport \
@@ -1220,10 +1231,6 @@ func _driver_status(state: Run) -> String:
 		status = "%s · %d m" % [BONUS_NAMES[state.active_bonus], ceili(state.bonus_remaining)]
 		if state.rocket_remaining > 0.0:
 			status = "Fusée · %d m · %s" % [ceili(state.rocket_remaining), status]
-		if state.can_spin:
-			status += " · Braque pour un 360°"
-	elif state.can_spin:
-		status = "Braque pour un 360°"
 	elif state.rocket_remaining > 0:
 		status = "Fusée · %d m" % ceili(state.rocket_remaining)
 	elif state.rocket_grace > 0:
@@ -1666,7 +1673,7 @@ func _handle_coop_input(event: InputEvent) -> bool:
 		return false
 	for player: int in _coop.local_players():
 		var state := _coop.race.players[player]
-		_coop_drivers[player].observe(event, screen == Screen.DRIVING and state.phase == "driving")
+		_coop_drivers[player].observe(event, screen == Screen.DRIVING and state.accepts_controls())
 	if _handle_boss_dialogue_input(event, _coop_camera_run):
 		return true
 	if screen == Screen.DRIVING and CoopInput.is_spell_event(event):

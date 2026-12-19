@@ -59,8 +59,6 @@ func step(dt: float, inputs: Array[Vector4], spell_presses := 0, dodges := Vecto
 	driver._partner_motion_time = 0.0
 	driver.step(dt, command.x, command.y > 0.0 or other.y > 0.0, command.z,
 		command.w > 0.0 or other.w > 0.0)
-	driver._advance_held = raw_driver.z > 0.0
-	partner._advance_held = raw_partner.z > 0.0
 	_follow_shared_motion(driver, partner, maxf(0.0, driver.time - previous_time - driver._partner_motion_time),
 		previous_phase, previous_distance, dt)
 	if previous_boss != driver.boss or driver.phase in BOSS_PHASES or partner.phase in BOSS_PHASES:
@@ -72,11 +70,13 @@ func camera_run() -> Run:
 
 
 func _shared_command(player: Run, command: Vector4) -> Vector4:
+	var stop := player._read_driver_input(command.x, command.z, command.y > 0.0, command.w > 0.0)
 	if player.finished or player.health <= 0.0:
 		return Vector4.ZERO
+	command.w = float(stop)
 	if player.hypnosis_distance_remaining > 0.0:
 		return Vector4(command.x, 1.0 if command.z > 0.0 else 0.0,
-			1.0 if command.y > 0.0 else -command.z, float(command.z > 0.0 and not player._advance_held))
+			1.0 if command.y > 0.0 else -command.z, command.w)
 	return command
 
 

@@ -45,10 +45,23 @@ static func decode(bytes: PackedByteArray) -> Run:
 		data.quests = _capture(run.quests)
 	if not data.has("_dodge_forced"):
 		data._dodge_forced = false
+	# Les anciens 360° tournaient uniquement autour de l'axe vertical.
+	if not data.has("spin_axis") and data.get("_spin_direction") is float and data.get("spin_angle") is float:
+		data.spin_axis = Vector3.DOWN * data._spin_direction
+		data.spin_angle = absf(data.spin_angle)
+		data.spin_points = 0
+		data._held_axes = Vector2.ZERO
+		data._queued_spin = Vector3.ZERO
 	var old_queue: bool = not data.has("_legacy_spells")
 	if old_queue:
 		data._legacy_spells = run._legacy_spells
 	if not _restore(run, data) or not run.quests.valid():
+		return null
+	for axis: Vector3 in [run.spin_axis, run._queued_spin]:
+		if axis.abs() not in [Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+			return null
+	if not is_finite(run.spin_angle) or not is_finite(run._spin_duration) or not is_finite(run._spin_elapsed) \
+			or (run._jump_long and (not is_finite(run._jump_rate) or run._jump_rate <= 0.0)):
 		return null
 	if old_queue and run.career:
 		# L’ancienne file allait de trois à six pouvoirs. Garder le sort actif

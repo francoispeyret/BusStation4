@@ -9,6 +9,7 @@ var _failed := false
 
 func _initialize() -> void:
 	_test_invalid()
+	_test_tricks()
 	_test_driving()
 	_test_stop()
 	_test_bosses()
@@ -80,6 +81,26 @@ func _test_invalid() -> void:
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser une simulation incomplète")
 	run.start_scenic(23)
 	_check(Snapshot.encode(run).is_empty(), "La cinématique reste hors des sauvegardes")
+
+
+func _test_tricks() -> void:
+	var run := Run.new()
+	run.start(23)
+	run.speed = 90.0
+	run._take_off()
+	run.step(0.18, 0.0, false, 1.0)
+	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	for key in ["spin_axis", "spin_points", "_held_axes", "_queued_spin"]:
+		data.erase(key)
+	data._spin_direction = -1.0
+	data.spin_angle = -run.spin_angle
+	var legacy := Snapshot.decode(var_to_bytes(data))
+	_check(legacy != null and legacy.spin_axis == Vector3.UP and legacy.spin_angle == run.spin_angle,
+		"Un ancien 360° vers la gauche reprend sur son axe d’origine")
+	run.step(0.18, 1.0, false)
+	run.step(FRAME, -1.0, false)
+	_check(run.spin_axis == Vector3.LEFT and run._queued_spin == Vector3.BACK, "Un tonneau doit suivre le salto")
+	_resume(run, 90, "un enchaînement aérien")
 
 
 func _test_driving() -> void:
