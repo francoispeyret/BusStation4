@@ -99,8 +99,7 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false, da
 		var tilt := Vector3(vehicle.get("pitch", 0.0), 0.0, vehicle.get("roll", 0.0))
 		node.quaternion = road_frame.get_rotation_quaternion() * Quaternion.from_euler(tilt)
 		if vehicle.type == "car":
-			var hazard: bool = vehicle.has("impact") and (reduced_motion or fmod(run.time, 0.84) < 0.42)
-			_update_indicators(node, vehicle.indicator, hazard)
+			update_car_indicators(node, vehicle, run.time, reduced_motion)
 		# Un seul faisceau par véhicule, limité au voisinage de la caméra.
 		var nearby := camera.global_position.distance_squared_to(node.position) < 65.0 * 65.0
 		if node is TuningCar:
@@ -189,6 +188,10 @@ func _make_car(variant_index: int, color_index: int, lit := true) -> MeshInstanc
 		car.set_surface_override_material(Car.TAILLIGHTS, _taillights)
 		_add_headlights(car, float(profile[1]) - 0.20, float(profile[0]))
 	return car
+
+func update_car_indicators(car: MeshInstance3D, vehicle: Dictionary, time: float, reduced_motion: bool) -> void:
+	var hazard := vehicle.has("impact") and (reduced_motion or fmod(time, 0.84) < 0.42)
+	_update_indicators(car, vehicle.get("indicator", 0), hazard)
 
 func _update_indicators(car: MeshInstance3D, side: int, hazard := false) -> void:
 	var left := _indicator_on if side < 0 or hazard else _indicator_off

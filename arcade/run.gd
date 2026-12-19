@@ -333,6 +333,7 @@ var _shoulder_metres := 0.0
 var _input := 0.0
 var _lane_motion := 0.0
 var _dodge_lanes := 0.0
+var _dodge_forced := false
 var _dodge_progress := 0.0
 var _dodge_entry_heading := 0.0
 var _dodge_ready_at := 0.0
@@ -724,6 +725,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_input = 0.0
 	_lane_motion = 0.0
 	_dodge_lanes = 0.0
+	_dodge_forced = false
 	_slide_direction = 1.0
 	_next_road_item_z = start_z + _placement_rng.randf_range(42.0, 65.0)
 	_update_wheel_contact()
@@ -898,7 +900,12 @@ func request_dodge(direction: int) -> void:
 		width = 0.6 + 0.3 * maxi(0, rank - _dodge_penalty)
 		_dodge_penalty = mini(rank, _dodge_penalty + 1)
 		_dodge_ready_at = time + DODGE_RECOVERY
-	_dodge_lanes = side * minf(width, room)
+	_begin_dodge(side * minf(width, room))
+
+
+func _begin_dodge(lanes_to_cross: float, forced := false) -> void:
+	_dodge_lanes = lanes_to_cross
+	_dodge_forced = forced
 	_dodge_progress = 0.0
 	_dodge_entry_heading = heading
 
@@ -907,6 +914,7 @@ func _end_dodge() -> void:
 	if not dodging:
 		return
 	_dodge_lanes = 0.0
+	_dodge_forced = false
 	steer = 0.0
 	heading = 0.0
 	world_heading = atan(road_slope(road_z))
@@ -1131,15 +1139,17 @@ func _step_scenic(remaining: float) -> void:
 		remaining -= interval
 
 
-func _hit_traffic(kind: String, side: float) -> void:
-	if kind in Traffic.HEAVY_VEHICLES:
-		if _consume_shield():
-			return
-		_take_damage(1.0)
-		if health > 0.0:
-			hit = 0.65
-			_event("truck_hit" if kind == "garbage_truck" else "bus_hit")
-			return
+func _hit_traffic(kind: String, side: float, breakdown: Dictionary = {}) -> void:
+	var heavy := kind in Traffic.HEAVY_VEHICLES
+	# Seuls les poids lourds en circulation traversent la protection de la fusée.
+	if (rocket_remaining > 0.0 or rocket_grace > 0.0) and (not breakdown.is_empty() or not heavy):
+		if breakdown.is_empty():
+			_event("car_hit")
+		return
+	if _consume_shield():
+		return
+	_take_damage(breakdown.get("damage", 1.0 if heavy else 0.5))
+	if heavy and health == 0.0:
 		end_run()
 		phase = "crashing"
 		crash_side = side
@@ -1150,19 +1160,19 @@ func _hit_traffic(kind: String, side: float) -> void:
 		rpm = 0
 		_event("bus_crash")
 		return
-	if rocket_remaining <= 0.0 and rocket_grace <= 0.0:
-		if _consume_shield():
-			return
-		_take_damage(0.5)
-		hit = 0.65
+	hit = 0.65
+	if not breakdown.is_empty():
+		_event("road_hazard_hit")
+	elif heavy:
+		_event("truck_hit" if kind == "garbage_truck" else "bus_hit")
+	else:
 		boost = 0.0
-	_event("car_hit")
+		_event("car_hit")
 	if health == 0:
 		end_run()
 
 
 func _bump_from(obstacle_lane: float, obstacle_id: int) -> void:
-	_end_dodge()
 	var direction := -signf(_lane_motion) if absf(_lane_motion) > 0.0001 else signf(lane_x - obstacle_lane)
 	if direction == 0.0:
 		direction = 1.0 if obstacle_id % 2 != 0 else -1.0
@@ -1172,12 +1182,11 @@ func _bump_from(obstacle_lane: float, obstacle_id: int) -> void:
 		var destination := lane_x + side
 		if absf(destination) * LANE_WIDTH > limit or _teammate_blocks_bump(destination):
 			continue
-		lane_x = destination
-		_lane_motion = 0.0
-		world_heading = road_angle
-		heading = 0.0
-		_update_wheel_contact()
-		break
+		# Le rebond impose une voie sans consommer la récupération du pilote.
+		_begin_dodge(side, true)
+		_event("bumper_contact")
+		return
+	_end_dodge()
 	hit = maxf(hit, 0.40)
 	_event("bumper_contact")
 
@@ -1216,6 +1225,10 @@ func _advance_clock(dt: float) -> void:
 	for i in range(impacts.size() - 1, -1, -1):
 		if time >= impacts[i].start + impacts[i].duration:
 			impacts.remove_at(i)
+	# Seul le conducteur de la route commune possède les objets, y compris au freinage final.
+	for object in _objects:
+		if object.has("impact"):
+			Traffic.animate_impact(object, dt)
 
 
 func _advance_attack_spells(dt: float) -> void:
@@ -1997,7 +2010,7 @@ func _update_drive_engine() -> void:
 
 
 func _steering_motion(path: float, dt: float, command: float, remaining_slip: float, speed_kmh: float) -> float:
-	if dodging and path <= 0.0:
+	if dodging and not _dodge_forced and path <= 0.0:
 		_end_dodge()
 	if dodging:
 		# Chaque sous-pas propose son déplacement aux contacts, sans rattraper un écart imposé.
@@ -2305,7 +2318,7 @@ func _check_objects(travel: float) -> void:
 			boss.try_reveal_disco_ball(driver, object)
 		var local_z: float = object.z + delta
 		# La boule de Jackie se révèle au loin, avant les tests de collision.
-		if local_z > RoadHazards.CONTACT_RANGE or has_passed_object(object) \
+		if local_z > RoadHazards.CONTACT_RANGE or has_passed_object(object) or object.has("impact") \
 				or object.get("collected", false) or health <= 0.0 or alien_transport_active():
 			continue
 		var reach := RoadHazards.CONTACT_RANGE if RoadHazards.DEFINITIONS.has(object.type) else 4.5
@@ -2423,6 +2436,8 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 func _encounter_road_hazard(object: Dictionary, definition: Dictionary) -> void:
 	if definition.get("bumper", false):
 		_bump_from(object.lane, object.id)
+	elif object.type in RoadHazards.BREAKDOWNS:
+		Traffic.collide(self, object, definition)
 	elif object.type == RoadHazards.COW_PAT:
 		tire_tracks.soil(rear_wheels)
 	elif object.type == RoadHazards.DELIVERY_BOX:
@@ -2705,7 +2720,7 @@ func _take_off() -> void:
 
 
 func _set_input(value: float) -> void:
-	if dodging:
+	if dodging and not _dodge_forced:
 		value = signf(_dodge_lanes)
 	var previous_direction := signf(_input) if absf(_input) >= 0.12 else 0.0
 	_input = value
