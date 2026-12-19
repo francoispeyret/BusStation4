@@ -504,7 +504,7 @@ func _update_props(run) -> void:
 		prop.rotation = Vector3(float(object.get("pitch", 0.0)),
 			-atan(run.road_slope(z)) - float(object.get("yaw", 0.0)), float(object.get("roll", 0.0)))
 		_props.animate_pickup(prop, object.type, run.time, z)
-		if object.get("shoulder", false):
+		if breakdown or object.get("shoulder", false):
 			prop.position.y += TerrainGrid.road_height(offset, z, run)
 		# Les nouveaux modèles peints épousent la route dans leur shader.
 		if breakdown or not Run.RoadHazards.DEFINITIONS.has(object.type):
@@ -515,6 +515,8 @@ func _update_props(run) -> void:
 		prop.position.y += float(object.get("height", 0.0))
 		if breakdown:
 			prop.get_node("BreakdownSmoke").render_puffs(run.time, id, _effects.reduced_motion)
+			if object.type == "broken_car":
+				_traffic.update_car_indicators(prop, object, run.time, _effects.reduced_motion)
 		elif prop is RoadCreature:
 			prop.animate(run.time, id, object.z, object.get("yaw", 0.0), _effects.reduced_motion)
 		elif object.type == Run.RoadHazards.COW_PAT:

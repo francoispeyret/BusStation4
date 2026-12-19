@@ -100,9 +100,29 @@ func _test_special_traffic() -> void:
 		var vehicle := run._traffic.add_vehicle(kind, -1, 0.0, 2.0)
 		var initial_speed: float = vehicle.speed
 		run.step(FRAME, 0.0, false)
-		_check(run.lane_x < -0.95 and run.health == Run.MAX_HEALTH and run.traffic.has(vehicle)
+		_check(run.dodging and absf(run.lane_x) < 0.05, "La moto amorce une esquive progressive")
+		for frame in roundi(Run.DODGE_SECONDS / FRAME):
+			run.step(FRAME, 0.0, false)
+		_check(not run.dodging and run.lane_x < -0.95 and run.health == Run.MAX_HEALTH and run.traffic.has(vehicle)
 			and vehicle.lane == 0.0 and vehicle.speed == initial_speed and not vehicle.has("impact"),
 			"La moto repousse le bus sans subir de choc : " + kind)
+
+	run.start(98)
+	run.speed = 0.0
+	run.target_speed = 0.0
+	run._traffic.add_vehicle("motorcycle", -1, 0.0, 2.0)
+	run.step(FRAME, 0.0, false)
+	run.step(Run.DODGE_SECONDS * 0.5, 0.0, false)
+	_check(is_equal_approx(absf(run.lane_x), 0.5) and run.speed == 0.0,
+		"Une moto peut repousser un bus immobile sans le faire avancer")
+
+	run.start(98)
+	run.speed = 90.0
+	run._take_off()
+	run._traffic.add_vehicle("motorcycle", -1, 0.0, 2.0)
+	run.step(0.10, 0.0, false)
+	_check(run.dodging and run.can_spin and run.combo_hundredths == 110,
+		"Un rebond au décollage ne déclenche pas une figure sans commande")
 
 
 func _test_model_sizes() -> void:
@@ -199,6 +219,25 @@ func _test_coach_grounding() -> void:
 		run.step(FRAME, 0.0, false)
 	stage.render_run(run)
 	_check(not stage._skid.visible, "La fumée se dissipe après l’esquive.")
+	run.start(27)
+	run.request_dodge(1)
+	run.step(Run.DODGE_SECONDS * 0.25, 0.0, false)
+	stage.render_run(run)
+	var manual_roll := stage.coach.rotation.z
+	run.start(27)
+	run.objects.clear()
+	run._add_object(-0.2, 1.0, "duck")
+	run.step(FRAME, 0.0, false)
+	run.step(Run.DODGE_SECONDS * 0.25, 0.0, false)
+	stage.render_run(run)
+	_check(stage._skid.visible and is_equal_approx(absf(stage.coach.rotation.z), manual_roll),
+		"L’esquive imposée reproduit le roulis et la fumée du dérapage volontaire")
+	stage.reduced_motion = true
+	stage.render_run(run)
+	_check(not stage._skid.visible and is_zero_approx(stage.coach.rotation.z),
+		"Les animations réduites s’appliquent aussi aux esquives imposées")
+	stage.reduced_motion = false
+	run.start(27)
 	run.jump_height = 0.14
 	stage.render_run(run)
 	var contact := stage._contact.material_override as ShaderMaterial
@@ -495,6 +534,61 @@ func _test_all_traffic_contacts() -> void:
 					and events.count(event) == event_count and events.count("shield_used") == int(defense == "shield")
 					and vehicle.has("impact") == (defense != "ghost"), "%s / dégâts, protection et réaction du trafic" % label)
 				_check(partner == null or partner.health == Run.MAX_HEALTH, "%s / le partenaire garde ses cœurs" % label)
+
+
+func _test_breakdowns() -> void:
+	for kind: String in Hazards.BREAKDOWNS:
+		var damage: float = Hazards.DEFINITIONS[kind].damage
+		for index in [-1, 0, 1]:
+			var state := _interaction_fixture(index)
+			var driver: Run = state.driver
+			var player: Run = state.player
+			var lane := player.lane_x + 0.2
+			var z := player.road_z - driver.road_z + 1.0
+			driver._add_object(lane, z, kind, {"yaw": PI})
+			var stopped := driver.objects[0]
+			var moving := _interaction_fixture(index)
+			var other: Dictionary = moving.driver._traffic.add_vehicle(Hazards.BREAKDOWNS[kind], -1, lane, z)
+			var label := "%s / %s" % [state.label, kind]
+			for frames in [1, 4, 9, 15]:
+				state.step.call(frames)
+				moving.step.call(frames)
+				_check(stopped.has("impact") and other.has("impact")
+					and is_equal_approx(stopped.lane, other.lane) and is_equal_approx(stopped.yaw - PI, other.yaw)
+					and is_equal_approx(stopped.get("height", 0.0), other.height)
+					and is_equal_approx(stopped.get("pitch", 0.0), other.pitch)
+					and is_equal_approx(stopped.get("roll", 0.0), other.roll),
+					"%s / mêmes déport, rotation et envol que dans le trafic" % label)
+			_check(player.health == Run.MAX_HEALTH - damage and state.events.count("road_hazard_hit") == 1
+				and (state.partner == null or state.partner.health == Run.MAX_HEALTH),
+				"%s / un seul choc sur le bus touché" % label)
+
+		for defense in ["shield", "rocket", "grace", "ghost", "boost"]:
+			var state := _interaction_fixture(-1)
+			var player: Run = state.player
+			match defense:
+				"shield": player.shield_active = true
+				"rocket": player.rocket_remaining = 100.0
+				"grace": player.rocket_grace = 1.0
+				"ghost": player._activate_road_bonus("ghost")
+				"boost": player.boost = 1.0
+			player._add_object(0.0, 1.0, kind)
+			state.step.call(6)
+			_check(player.objects[0].has("impact") == (defense != "ghost") and not player.shield_active
+				and player.health == Run.MAX_HEALTH - (damage if defense == "boost" else 0.0)
+				and (defense != "boost" or player.boost > 0.0), "%s / effet de %s au contact" % [kind, defense])
+
+		var fatal := _interaction_fixture(-1)
+		var bus: Run = fatal.player
+		bus.health = damage
+		bus._add_object(0.0, 1.0, kind)
+		fatal.step.call(6)
+		if kind == "broken_bus":
+			_check(bus.phase == "crashing" and bus.crash_progress > 0.0 and fatal.events == ["bus_crash"],
+				"Un dernier choc contre un bus en panne déclenche le vol plané")
+		else:
+			_check(bus.phase == "stopping" and bus.objects[0].get("height", 0.0) > 0.0,
+				"La voiture reste animée pendant le freinage final")
 
 
 func _test_placement() -> void:
@@ -827,6 +921,17 @@ func _test_scene() -> void:
 		"Les feux avant et arrière s’allument la nuit")
 	_check(front_beam.visible and front_beam.light_energy > 0, "Les phares du bus éclairent la chaussée la nuit")
 	_test_road_alignment(run, road._traffic, road._stage.camera)
+	var breakdown: Run = _interaction_fixture(-1).player
+	breakdown._add_object(0.0, 1.0, "broken_car")
+	var stopped := breakdown.objects[0]
+	road.render_run(breakdown)
+	var wreck: MeshInstance3D = road._visible_props[stopped.id]
+	breakdown.step(0.15, 0.0, false)
+	road.render_run(breakdown)
+	_check(road._visible_props[stopped.id] == wreck and wreck.position.y > 0.1
+		and wreck.get_surface_override_material(Car.LEFT_INDICATOR) == lit
+		and wreck.get_surface_override_material(Car.RIGHT_INDICATOR) == lit,
+		"La voiture en panne se soulève et allume ses feux de détresse au choc")
 	run.start(27)
 	run._traffic.add_vehicle("bus", -1, run.lane_x, 11.0)
 	run.speed = Run.ROCKET_SPEED
@@ -938,6 +1043,7 @@ func _test() -> void:
 	_test_road_hazards()
 	_test_all_road_hazards()
 	_test_all_traffic_contacts()
+	_test_breakdowns()
 	_test_placement()
 	_test_manual_steering()
 	_test_dodge()

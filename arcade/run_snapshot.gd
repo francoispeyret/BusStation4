@@ -43,6 +43,8 @@ static func decode(bytes: PackedByteArray) -> Run:
 	# Sans historique des quêtes, le profil fixera les cibles au chargement.
 	if not data.has("quests"):
 		data.quests = _capture(run.quests)
+	if not data.has("_dodge_forced"):
+		data._dodge_forced = false
 	var old_queue: bool = not data.has("_legacy_spells")
 	if old_queue:
 		data._legacy_spells = run._legacy_spells

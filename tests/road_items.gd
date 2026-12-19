@@ -317,9 +317,17 @@ func _test_new_obstacle_contacts() -> void:
 	_run._add_object(0.0, 1.0, "duck")
 	var duck: Dictionary = _run.objects.front()
 	_run.step(FRAME, 0.0, false)
-	_check(_run.lane_x < -0.95 and _run.health == Run.MAX_HEALTH and _run.objects.has(duck)
+	var origin := _run.lane_x
+	_check(_run.dodging and absf(origin) < 0.05 and _run.health == Run.MAX_HEALTH and _run.objects.has(duck)
 		and not duck.get("collected", false) and _events.has(["bumper_contact", 0]),
-		"Un canard repousse le bus à l’opposé de son mouvement et reste sur la route")
+		"Le canard déclenche une esquive sans déplacement instantané et reste sur la route")
+	_run.step(Run.DODGE_SECONDS * 0.5, 0.0, false)
+	_check(is_equal_approx(_run.lane_x, origin - 0.5) and _run.heading < -0.15,
+		"À mi-esquive, le bus se met en travers à l’opposé de son mouvement")
+	_run.step(Run.DODGE_SECONDS * 0.5, 0.0, false)
+	_check(not _run.dodging and is_equal_approx(_run.lane_x, origin - 1.0)
+		and is_zero_approx(_run.heading) and is_zero_approx(_run.steer) and _events.count(["bumper_contact", 0]) == 1,
+		"Le bus se redresse une voie plus loin après un seul rebond")
 
 	var coop := CoopRun.new()
 	coop.start(98)
@@ -330,7 +338,11 @@ func _test_new_obstacle_contacts() -> void:
 	driver.objects.clear()
 	driver._add_object(-1.0, 1.0, "red_fox")
 	coop.step(FRAME, [Vector4.ZERO, Vector4.ZERO])
-	_check(absf(driver.lane_x) < 0.05 and partner.lane_x < -1.98 and driver.health == Run.MAX_HEALTH,
+	_check(driver.dodging and not partner.dodging and driver.lane_x < -0.95,
+		"Le renard déclenche le dérapage du seul bus touché")
+	for frame in roundi(Run.DODGE_SECONDS / FRAME):
+		coop.step(FRAME, [Vector4.ZERO, Vector4.ZERO])
+	_check(not driver.dodging and absf(driver.lane_x) < 0.05 and partner.lane_x < -1.98 and driver.health == Run.MAX_HEALTH,
 		"Le rebond change de côté si le deuxième bus occupe la voie préférée")
 
 	_reset()

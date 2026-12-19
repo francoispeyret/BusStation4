@@ -192,7 +192,7 @@ func _targets(world, reach: float) -> Array[Target]:
 	var result: Array[Target] = []
 	var start: float = absolute_z() - world.road_z
 	for object: Dictionary in world.objects:
-		if object.get("collected", false) or object.z < start - 9.0 or object.z > start + reach:
+		if object.get("collected", false) or object.has("impact") or object.z < start - 9.0 or object.z > start + reach:
 			continue
 		var type: String = object.type
 		var definition: Dictionary = Hazards.DEFINITIONS.get(type, {})

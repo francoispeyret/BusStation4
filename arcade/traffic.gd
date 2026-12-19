@@ -97,7 +97,7 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 		if vehicle.has("impact"):
 			if vehicle.type in HEAVY_VEHICLES and not vehicle.get("destroyed", false):
 				_drive_vehicle(run, vehicle, dt)
-			_animate_impact(vehicle, dt)
+			animate_impact(vehicle, dt)
 			if vehicle.get("destroyed", false) and vehicle.impact.age >= vehicle.impact.duration:
 				vehicles.remove_at(index)
 				continue
@@ -253,17 +253,22 @@ func _check_player_contact(run, vehicle: Dictionary, delta := 0.0) -> void:
 		vehicle[contact_key] = true
 		run._bump_from(vehicle.lane, vehicle.id)
 		return
+	collide(run, vehicle)
+
+
+static func collide(run, vehicle: Dictionary, breakdown: Dictionary = {}) -> void:
 	var offset: float = (vehicle.lane - run.lane_x) * Road.LANE_WIDTH
 	var side := signf(offset) if absf(offset) > 0.2 else signf(vehicle.lane)
 	if side == 0.0:
 		side = 1.0 if int(vehicle.id) % 2 else -1.0
-	run._hit_traffic(vehicle.type, side)
-	if vehicle.type not in HEAVY_VEHICLES:
+	var kind: String = RoadHazards.BREAKDOWNS.get(vehicle.type, vehicle.type)
+	run._hit_traffic(kind, side, breakdown)
+	if kind not in HEAVY_VEHICLES:
 		_throw_car(vehicle, side, run.speed, absf(offset))
 	elif run.phase == "crashing":
 		vehicle.speed = 0.0
 	else:
-		_deflect_heavy_vehicle(vehicle, side, run.speed, absf(offset))
+		_deflect_heavy_vehicle(vehicle, kind, side, run.speed, absf(offset))
 
 
 func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
@@ -352,7 +357,7 @@ func destroy_car(vehicle: Dictionary, side: float) -> void:
 	vehicle.destroyed = true
 
 
-func _throw_car(vehicle: Dictionary, side: float, speed_kmh: float, offset: float) -> void:
+static func _throw_car(vehicle: Dictionary, side: float, speed_kmh: float, offset: float) -> void:
 	vehicle.indicator = 0
 	# Un frottement lent écarte à peine les carrosseries. Une fusée projette à plus de 50 m.
 	var speed_ratio := clampf(speed_kmh / 300.0, 0.0, 1.0)
@@ -360,24 +365,25 @@ func _throw_car(vehicle: Dictionary, side: float, speed_kmh: float, offset: floa
 	var duration := 0.45 + 1.35 * speed_ratio
 	var size: Vector3 = SIZES.get(vehicle.type, SIZES.car)
 	var push := maxf(BUS_HALF_WIDTH + size.x - offset, 0.15 + 58.0 * force)
-	var forward := lerpf(vehicle.direction * vehicle.speed, speed_kmh / 3.6, smoothstep(25.0, 110.0, speed_kmh))
-	vehicle.impact = {"age": 0.0, "duration": duration, "lane": vehicle.lane, "yaw": vehicle.yaw,
+	var velocity: float = vehicle.get("direction", 1) * vehicle.get("speed", 0.0)
+	var forward := lerpf(velocity, speed_kmh / 3.6, smoothstep(25.0, 110.0, speed_kmh))
+	vehicle.impact = {"age": 0.0, "duration": duration, "lane": vehicle.lane, "yaw": vehicle.get("yaw", 0.0),
 		"side": side, "range": push, "lift": 0.08 + 6.8 * force,
 		"spin": side * (0.06 + TAU * 1.4 * force), "tilt": side * (0.08 + 2.0 * force),
 		"forward": forward * duration}
 
 
-func _deflect_heavy_vehicle(vehicle: Dictionary, side: float, speed_kmh: float, offset: float) -> void:
+static func _deflect_heavy_vehicle(vehicle: Dictionary, kind: String, side: float, speed_kmh: float, offset: float) -> void:
 	# Le véhicule recule le temps de dégager le passage puis repart dans son sens.
 	const DURATION := 0.55
-	var size: Vector3 = SIZES[vehicle.type]
+	var size: Vector3 = SIZES[kind]
 	var push := maxf(0.9, BUS_HALF_WIDTH + size.x + 1.5 - offset)
-	vehicle.impact = {"age": 0.0, "duration": DURATION, "lane": vehicle.lane, "yaw": vehicle.yaw,
+	vehicle.impact = {"age": 0.0, "duration": DURATION, "lane": vehicle.lane, "yaw": vehicle.get("yaw", 0.0),
 		"side": side, "range": push, "lift": 0.0, "spin": 0.0, "tilt": side * 0.14,
-		"forward": (speed_kmh / 3.6 + vehicle.speed) * DURATION * 0.86}
+		"forward": (speed_kmh / 3.6 + vehicle.get("speed", 0.0)) * DURATION * 0.86}
 
 
-func _animate_impact(vehicle: Dictionary, dt: float) -> void:
+static func animate_impact(vehicle: Dictionary, dt: float) -> void:
 	var impact: Dictionary = vehicle.impact
 	var before: float = impact.age / impact.duration
 	if before >= 1.0:
