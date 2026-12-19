@@ -497,6 +497,7 @@ func _reset_run_ui() -> void:
 	saved = false
 	%Initials.clear()
 	%Notice.reset_notices()
+	%ScoreGains.clear()
 
 func _enter_drive() -> void:
 	screen = Screen.DRIVING
@@ -509,6 +510,7 @@ func _show_drive() -> void:
 	_set_panel(null)
 	%Menu.hide()
 	%HUD.show()
+	%ScoreGains.visible = screen == Screen.DRIVING
 	%DriverControls.set_driving(not _coop_active() and screen == Screen.DRIVING and run.accepts_controls())
 
 func _pause() -> void:
@@ -1070,6 +1072,7 @@ func _on_radar_speeding(lane: float, absolute_z: float) -> void:
 
 func _render_drive_road(state: Run) -> void:
 	$Road.render_run(state)
+	%ScoreGains.render_run(state, $Road, %CabinetOptions.reduced_motion)
 	if _pending_radar == Vector2.INF:
 		return
 	if not %CabinetOptions.reduced_motion:
@@ -1091,6 +1094,8 @@ func _on_coop_event(kind: String, points: int, player: int) -> void:
 
 
 func _present_event(state: Run, kind: String, points: int, player_prefix := "", stop_engine_on_crash := true) -> void:
+	if points > 0:
+		%ScoreGains.add_gain(state, points)
 	if kind == "dodge":
 		return
 	var boss_id := state.boss.id if state.boss != null else ""

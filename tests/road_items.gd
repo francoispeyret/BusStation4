@@ -938,6 +938,8 @@ func _test_scene() -> void:
 	run.objects[2].lane = -1.0
 	arcade._physics_process(FRAME)
 	_check(arcade.get_node("%Notice").text == "Radar · Excès de vitesse · −100 pts", "Le HUD affiche le score retiré")
+	_check(arcade.get_node("%ScoreGains").get_child_count() == 0,
+		"Ni les mètres ni la pénalité du radar ne font apparaître de gain")
 	var camera: Camera3D = road._stage.camera
 	var projected := camera.unproject_position(radar.to_global(Vector3(0, Models.RADAR_PANEL_Y, 0.32)))
 	var origin: Vector2 = flash.material.get_shader_parameter("origin")
@@ -956,6 +958,7 @@ func _test_scene() -> void:
 		"Le ramassage actualise le multiplicateur et affiche le gain")
 	_test_shield_effect(arcade, road, run)
 	_test_bumper_feedback(arcade, run)
+	_test_score_gains(arcade, run)
 	var options := arcade.get_node("%CabinetOptions")
 	options._change("reduced_motion", true)
 	arcade.get_node("%Notice").reset_notices()
@@ -965,11 +968,78 @@ func _test_scene() -> void:
 	arcade._physics_process(FRAME)
 	_check(not flash.visible and arcade.get_node("%Notice").text == "Radar · Excès de vitesse · −100 pts",
 		"Les animations réduites conservent l’avis d’excès sans afficher l’éclair")
+	run._encounter({"type": "ticket"})
+	arcade._render_drive_road(run)
+	var gain: Label = arcade.get_node("%ScoreGains").get_child(0)
+	var position := gain.position
+	run.time += 0.6
+	arcade._render_drive_road(run)
+	_check(gain.is_visible_in_tree() and gain.position.is_equal_approx(position) and gain.scale == Vector2.ONE,
+		"Les animations réduites conservent le montant sans grossissement ni dérive")
 	arcade.queue_free()
 	await create_timer(0.35).timeout
 	for filename in DirAccess.get_files_at(temp):
 		DirAccess.remove_absolute(temp.path_join(filename))
 	DirAccess.remove_absolute(temp)
+
+
+func _test_score_gains(arcade: Node, run: Run) -> void:
+	var gains := arcade.get_node("%ScoreGains")
+	arcade._reset_run_ui()
+	_check(gains.get_child_count() == 0, "Les gains de la course précédente sont effacés au départ")
+	run.start(41)
+	run.objects.clear()
+	run._add_object(0.0, 0.1, "ticket")
+	run._add_object(1.0, -4.6, "barrier")
+	run._add_object(-1.0, -4.6, "oil")
+	arcade._physics_process(FRAME)
+	_check(gains.get_child_count() == 2, "Un ramassage et deux esquives groupées ont chacun leur montant")
+	if gains.get_child_count() != 2:
+		return
+	var ticket: Label = gains.get_child(0)
+	var dodge: Label = gains.get_child(1)
+	_check(ticket.text == "+126pts" and dodge.text == "+22pts" and not ticket.get_rect().intersects(dodge.get_rect()),
+		"Les deux gains intègrent le combo et apparaissent de part et d’autre du bus")
+	_check(ticket.get_theme_color("font_color") == Color.WHITE and dodge.get_theme_color("font_color") == Color.WHITE,
+		"Les petits et les gros gains s’affichent en blanc")
+	gains.add_gain(run, 50)
+	var medium: Label = gains.get_child(2)
+	_check(dodge.get_theme_font_size("font_size") < medium.get_theme_font_size("font_size")
+		and medium.get_theme_font_size("font_size") < ticket.get_theme_font_size("font_size")
+		and ticket.get_theme_font_size("font_size") == 40,
+		"La taille progresse de 22 à 50 points et conserve son maximum pour le ticket de 126 points")
+	var road := arcade.get_node("Road")
+	var side: int = ticket.side
+	var start := run.time
+	var initial: Vector2 = ticket.position + ticket.pivot_offset - road.score_anchor(run, side)
+	run.lane_x = 1.0
+	run.time = start + 0.75
+	arcade._render_drive_road(run)
+	var drift: Vector2 = ticket.position + ticket.pivot_offset - road.score_anchor(run, side)
+	_check(initial.x * side > 0.0 and (drift.x - initial.x) * side > 0.0 and absf(drift.y) < 20.0,
+		"Le gain suit le changement de voie et s’éloigne du flanc choisi")
+	run.time = start + 1.3
+	arcade._render_drive_road(run)
+	_check(ticket.modulate.a > 0.0 and ticket.modulate.a < 1.0, "Le gain s’estompe en fin de parcours")
+	run.time = start + 1.5
+	arcade._render_drive_road(run)
+	_check(gains.get_child_count() == 0, "Les gains disparaissent après 1,5 s de course")
+
+	run.start(41)
+	run.objects.clear()
+	run.speed = 90.0
+	run._take_off()
+	run.step(0.15, 1.0, false)
+	arcade._render_drive_road(run)
+	_check(gains.get_child_count() == 2 and gains.get_child(0).text == "+110pts" and gains.get_child(1).text == "+58pts",
+		"Le saut et le tonneau affichent chacun leur gain une seule fois")
+	var coach: Node3D = road._stage.coach
+	var pivot := coach.to_global(Vector3.UP * float(road._stage.model.height) * 0.5)
+	var camera: Camera3D = road._stage.camera
+	var middle: Vector2 = (road.score_anchor(run, -1) + road.score_anchor(run, 1)) * 0.5
+	_check(absf(middle.x - camera.unproject_position(pivot).x) < 1.0,
+		"Pendant le tonneau, les gains restent centrés sur l’axe de rotation du bus")
+	arcade._reset_run_ui()
 
 
 func _test_bumper_feedback(arcade: Node, run: Run) -> void:

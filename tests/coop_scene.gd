@@ -239,6 +239,11 @@ func _verify_shared_camera(game: Node, first: Run, second: Run) -> void:
 	var course_z := first.course_z()
 	var limit := Run.MAX_DEPTH_OFFSET
 	var rear_framing := Vector2.ZERO
+	first._reward("dodge", 10)
+	second._reward("dodge", 10, 0, 2)
+	var gains := game.get_node("%ScoreGains")
+	_check(gains.get_child_count() == 2 and gains.get_child(0).text == "+10pts" and gains.get_child(1).text == "+20pts",
+		"Les deux pilotes voient leurs gains d’esquive simultanés.")
 	for offsets: Vector2 in [Vector2.ZERO, Vector2(limit, limit), Vector2(limit, 0), Vector2(0, limit)]:
 		first.depth_offset = offsets.x
 		second.depth_offset = offsets.y
@@ -251,6 +256,13 @@ func _verify_shared_camera(game: Node, first: Run, second: Run) -> void:
 			and camera.is_position_in_frustum(second_centre), "Les deux bus restent visibles aux butées %s." % offsets)
 		var framing := Vector2(camera.unproject_position(first_centre).y,
 			camera.unproject_position(second_centre).y) / screen_height
+		if gains.get_child_count() == 2:
+			var left: Rect2 = gains.get_child(0).get_rect()
+			var right: Rect2 = gains.get_child(1).get_rect()
+			_check(left.end.x < camera.unproject_position(first_centre).x and right.position.x > camera.unproject_position(second_centre).x
+				and absf(left.get_center().y / screen_height - framing.x) < 0.1
+				and absf(right.get_center().y / screen_height - framing.y) < 0.1,
+				"Chaque gain reste à l’extérieur du bon bus quelle que soit sa profondeur (%s)." % offsets)
 		if offsets == Vector2.ZERO:
 			rear_framing = framing
 		elif offsets.x == offsets.y:
