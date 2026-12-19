@@ -1394,6 +1394,93 @@ func _test_rocket_trail() -> void:
 	_check(not sparks.visible, "Une autre course hérite d’une route dégagée des étincelles du premier bus")
 	road.free()
 
+func _test_rainbow_trail() -> void:
+	var run := Run.new(false, false)
+	var stage := Stage.new()
+	stage.partner_view = true
+	root.add_child(stage)
+	for id: String in ["neon", "licorne"]:
+		run.start(27)
+		stage.set_coach(id)
+		var trail := stage._rainbow
+		for speed: float in [15.0, 70.0, 300.0]:
+			for tick in 32:
+				run.speed = speed
+				run.road_z += speed / 3.6 / 60.0
+				run.time += 1.0 / 60.0
+				run.lane_x = 0.6 * sin(3.0 * run.time)
+				stage.render_run(run)
+			_check(trail.visible, "Traînée de " + id)
+			var arrays := trail.mesh.surface_get_arrays(0)
+			var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var previous := stage.coach.transform * Vector3(0, 0.59, -stage.model.taillamp[2])
+			var length := 0.0
+			for i in range(0, points.size(), 2):
+				var centre := (points[i] + points[i + 1]) * 0.5
+				length += previous.distance_to(centre)
+				_check(absf(uv[i].y - length / 5.0) < 0.001, "Le fondu suit le trajet du pare-chocs.")
+				previous = centre
+			_check(absf(length - 5.0) < 0.001 and uv[-1].y == 1.0,
+				"Le ruban de %s s’éteint à cinq mètres à %d km/h." % [id, speed])
+			stage.render_run(run)
+			_check(trail.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] == points, "Traînée stable en pause.")
+		run.start(32)
+		stage.render_run(run)
+		_check(trail.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size() == 4,
+			"Un nouveau départ efface le tracé précédent.")
+		run.speed = 0.0
+		stage.render_run(run)
+		_check(not trail.visible, "Pas de traînée à l’arrêt.")
+		run.speed = 70.0
+		stage.reduced_motion = true
+		stage.render_run(run)
+		_check(not trail.visible, "Les animations réduites coupent la traînée.")
+		stage.reduced_motion = false
+		stage.set_coach(id, true)
+		stage.render_run(run, true)
+		_check(not trail.visible, "La silhouette verrouillée reste noire.")
+	stage.set_coach("alpin")
+	stage.render_run(run)
+	_check(not stage._rainbow.visible, "L’Alpin n’hérite pas du ruban.")
+	stage.free()
+
+
+func _test_dragon() -> void:
+	var stage := Stage.new()
+	stage.partner_view = true
+	stage.set_coach("dragon")
+	root.add_child(stage)
+	var run := Run.new(false, false)
+	run.start(27)
+	var joints := stage._joints
+	var active := Vector3i.ZERO
+	var alone := {}
+	var mirrored := true
+	var moving_time := 0.0
+	const SAMPLES := 5040
+	for tick in SAMPLES:
+		run.time = 0.1 * tick
+		stage.render_run(run)
+		mirrored = mirrored and is_equal_approx(joints.leftWing.rotation.z, -joints.rightWing.rotation.z)
+		var moving := Vector3i(int(not joints.leftWing.rotation.is_zero_approx()),
+			int(not joints.head.rotation.is_zero_approx()), int(not joints.tail.rotation.is_zero_approx()))
+		active += moving
+		if moving.length_squared() == 1:
+			alone[moving] = true
+			moving_time = run.time
+	_check(mirrored and alone.size() == 3, "Les ailes battent en miroir et chaque geste peut se produire seul.")
+	for i in 3:
+		_check(absf(float(active[i]) / SAMPLES - 0.10) < 0.005, "Chaque geste dure environ 10 % du temps.")
+	run.time = moving_time
+	stage.render_run(run)
+	stage.reduced_motion = true
+	stage.render_run(run)
+	for joint: Node3D in joints.values():
+		_check(joint.rotation.is_zero_approx(), "Les articulations du Dragon reviennent au repos.")
+	stage.free()
+
+
 func _test_cone_speed() -> void:
 	var run := Run.new()
 	var clear_road := Run.new()
@@ -1818,6 +1905,8 @@ func _test() -> void:
 	_test_pickup_emission()
 	_test_coop_pickup_effects()
 	_test_rocket_trail()
+	_test_rainbow_trail()
+	_test_dragon()
 	var run := Run.new()
 	run.start(27)
 	var stage := Stage.new()

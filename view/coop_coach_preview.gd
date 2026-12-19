@@ -51,6 +51,8 @@ func show_coach(spec: Dictionary, locked: bool) -> void:
 		child.queue_free()
 	if not id.is_empty():
 		_add_part(id)
+		for joint: Dictionary in spec.get("joints", {}).values():
+			_add_part(joint.key)
 		if spec.has("trailer"):
 			_add_part(spec.trailer)
 		for wheel: Dictionary in spec.wheels:
