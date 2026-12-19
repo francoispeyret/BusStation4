@@ -1,4 +1,4 @@
-// Les volumes du dragon et de la licorne sont intégrés à leur carrosserie.
+// Les volumes du dragon et de la licorne suivent les facettes de leur carrosserie.
 function tube(body, path, color, sides = 8) {
   const rings = path.map(([x, y, z, radius], i) => {
     const before = path[Math.max(0, i - 1)], after = path[Math.min(path.length - 1, i + 1)];
@@ -37,7 +37,7 @@ const dragon = {
   id: 'dragon', name: 'Dragon', width: 2.30, length: 5.55, height: 3.76,
   headlamp: [.84, 1.02, 2.722], taillamp: [.84, .94, -2.735],
   axles: [-1.68, 1.73],
-  build(body, {pane, sidePanel, endPanel, signboard, beam, orb, pillow}) {
+  build(body, {pane, sidePanel, endPanel, signboard, pillow}, joint) {
     const jade = '#21c295', pine = '#14646d', mint = '#79f3ba';
     const gold = '#ffbd3e', cream = '#fff3bb', coral = '#ff5845';
     body.shell([[.91,.36,2.44,.23], [1.08,.46,2.62,.24], [1.15,.66,2.70,.23]], pine);
@@ -64,20 +64,22 @@ const dragon = {
 
       // Les membranes se replient entre les doigts de l'aile.
       const root = [s*1.07,1.89,-.14], elbow = [s*1.49,2.64,-.26], wrist = [s*1.53,3.39,-.66];
-      const edge = [[2.19,3.67,-1.80], [1.89,3.17,-1.98], [2.08,2.94,-2.57],
-        [1.70,2.69,-2.25], [1.76,2.37,-2.63], [1.29,2.23,-1.73], [1.26,1.97,-1.79]];
-      const shades = ['#ffb040', '#ff8845', '#ff644d', '#fa4b50', '#e43558', '#d63155', '#ac3056'];
-      let previous = elbow;
-      for (const [i,[x,y,z]] of edge.entries()) {
-        const next = [s*x,y,z];
-        body.tri(wrist, previous, next, shades[i]);
-        if (i%2 === 0) beam(wrist, next, .049, .022, i ? '#952b54' : gold);
-        previous = next;
-      }
-      body.tri(wrist, previous, root, '#852c5a');
-      body.tri(wrist, root, elbow, '#a93052');
-      tube(body, [[...root,.21], [...elbow,.14], [...wrist,.10]], jade);
-      beam(wrist, [s*1.49,3.63,-.52], .085, .014, cream);
+      joint(s < 0 ? 'leftWing' : 'rightWing', root, (wing, {beam}) => {
+        const edge = [[2.19,3.67,-1.80], [1.89,3.17,-1.98], [2.08,2.94,-2.57],
+          [1.70,2.69,-2.25], [1.76,2.37,-2.63], [1.29,2.23,-1.73], [1.26,1.97,-1.79]];
+        const shades = ['#ffb040', '#ff8845', '#ff644d', '#fa4b50', '#e43558', '#d63155', '#ac3056'];
+        let previous = elbow;
+        for (const [i,[x,y,z]] of edge.entries()) {
+          const next = [s*x,y,z];
+          wing.tri(wrist, previous, next, shades[i]);
+          if (i%2 === 0) beam(wrist, next, .049, .022, i ? '#952b54' : gold);
+          previous = next;
+        }
+        wing.tri(wrist, previous, root, '#852c5a');
+        wing.tri(wrist, root, elbow, '#a93052');
+        tube(wing, [[...root,.21], [...elbow,.14], [...wrist,.10]], jade);
+        beam(wrist, [s*1.49,3.63,-.52], .085, .014, cream);
+      });
     }
     pane(false, -2.710, 0, 1.57, 1.78, .77, '#3784a1');
     signboard(1, 2.721, 2.30, 'DRAGON', .040);
@@ -93,11 +95,13 @@ const dragon = {
     const tail = [[-.31,1.98,-2.52,.30], [-.33,1.93,-2.82,.29],
       [-.17,1.78,-3.15,.25], [.25,1.72,-3.43,.21], [.64,1.79,-3.50,.17],
       [.91,1.96,-3.45,.14], [.98,2.23,-3.21,.084]];
-    tube(body, tail, jade);
-    for (const [x,y,z,r] of tail.slice(2,-1)) {
-      beam([x,y+r*.60,z], [x-.035,y+r+.20,z-.10], r*.52, .015, gold);
-    }
-    tube(body, [[.94,2.12,-3.30,.09],[1,2.32,-3.18,.19],[.89,2.64,-3.08,.015]], coral, 6);
+    joint('tail', tail[0].slice(0, 3), (part, {beam}) => {
+      tube(part, tail, jade);
+      for (const [x,y,z,r] of tail.slice(2,-1)) {
+        beam([x,y+r*.60,z], [x-.035,y+r+.20,z-.10], r*.52, .015, gold);
+      }
+      tube(part, [[.94,2.12,-3.30,.09],[1,2.32,-3.18,.19],[.89,2.64,-3.08,.015]], coral, 6);
+    });
     for (let i = 0; i < 6; i++) {
       const z = 1.35-i*.54;
       tube(body, [[0,2.63,z,.22],[0,2.85,z-.035,.155],[0,3.13-i*.045,z-.20,.022]], gold, 6);
@@ -107,16 +111,18 @@ const dragon = {
     tube(body, [[1.02,1.96,1.03,.30],[1.33,2.02,1.13,.31],[1.45,2.33,1.38,.29],
       [1.45,2.68,1.55,.29],[1.45,2.92,1.86,.35]], jade);
     const x = 1.45;
-    orb(x,2.97,1.95,.49,.48,.53,jade,12);
-    orb(x,2.76,2.34,.34,.165,.33,cream);
-    orb(x,2.90,2.38,.37,.19,.34,mint);
-    eyes(orb,x,3.07,2.30);
-    for (const s of [-1,1]) {
-      orb(x+s*.128,3.026,2.589,.044,.036,.055,pine,6);
-      tube(body, [[x+s*.245,3.22,1.85,.136],[x+s*.31,3.45,1.74,.113],
-        [x+s*.35,3.61,1.57,.068],[x+s*.34,3.69,1.40,.016]], cream, 7);
-      beam([x+s*.25,2.802,2.54], [x+s*.256,2.672,2.57], .051, .012, cream);
-    }
+    joint('head', [x,2.92,1.86], (head, {orb, beam}) => {
+      orb(x,2.97,1.95,.49,.48,.53,jade,12);
+      orb(x,2.76,2.34,.34,.165,.33,cream);
+      orb(x,2.90,2.38,.37,.19,.34,mint);
+      eyes(orb,x,3.07,2.30);
+      for (const s of [-1,1]) {
+        orb(x+s*.128,3.026,2.589,.044,.036,.055,pine,6);
+        tube(head, [[x+s*.245,3.22,1.85,.136],[x+s*.31,3.45,1.74,.113],
+          [x+s*.35,3.61,1.57,.068],[x+s*.34,3.69,1.40,.016]], cream, 7);
+        beam([x+s*.25,2.802,2.54], [x+s*.256,2.672,2.57], .051, .012, cream);
+      }
+    });
   }
 };
 

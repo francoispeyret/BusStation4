@@ -128,7 +128,15 @@ function addCoaches(BusMesh, models, fleet) {
     of [...vintage, ...excursion, mistral, bloc, mue, ...fantasy, neon, dragster, ...service]) {
     const body = coachBody(BusMesh);
     const kit = coachKit(body, BusMesh);
-    build(body, kit);
+    // Les pièces restent dans le repère de la caisse pour les vues statiques.
+    function joint(name, pivot, draw) {
+      const key = spec.id + '-' + name;
+      const part = coachBody(BusMesh);
+      draw(part, coachKit(part, BusMesh));
+      models[key] = part;
+      (spec.joints ??= {})[name] = {key, pivot};
+    }
+    build(body, kit, joint);
     kit.lamps(spec.headlamp, true);
     let exhausts = kit.exhausts;
     if (buildTrailer) {

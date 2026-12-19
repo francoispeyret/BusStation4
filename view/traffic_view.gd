@@ -206,6 +206,10 @@ func _make_bus(variant: int, lit := true) -> MeshInstance3D:
 	var model: Dictionary = fleet[posmod(variant, fleet.size())]
 	var bus := MeshInstance3D.new()
 	_set_bus_mesh(bus, model.id, lit)
+	for joint: Dictionary in model.get("joints", {}).values():
+		var part := MeshInstance3D.new()
+		_set_bus_mesh(part, joint.key, lit)
+		bus.add_child(part)
 	if model.has("trailer"):
 		var trailer := MeshInstance3D.new()
 		_set_bus_mesh(trailer, model.trailer, lit)

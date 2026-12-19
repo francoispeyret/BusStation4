@@ -5,6 +5,8 @@ const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Daylight := preload("res://view/daylight.gd")
 const VehicleLights := preload("res://view/vehicle_lights.gd")
 const EngineSmoke := preload("res://view/engine_smoke.gd")
+const DragonMotion := preload("res://view/dragon_motion.gd")
+const RainbowTrail := preload("res://view/rainbow_trail.gd")
 const HypnosisFX := preload("res://view/hypnosis_fx.gd")
 const BalloonFX := preload("res://view/balloon_fx.gd")
 const Precipitation := preload("res://view/precipitation.gd")
@@ -38,6 +40,7 @@ var wheels: Array[Node3D] = []
 var _treads: Array[PackedVector3Array] = []
 var trailer_body: MeshInstance3D
 var _hinge: Node3D
+var _joints: Dictionary[String, Node3D] = {}
 var _trailer_heading := 0.0
 var _last_trailer_z := 0.0
 var _trailer_sequence := -1
@@ -51,6 +54,7 @@ var paints: Dictionary = {}
 var _decorative_paint: ShaderMaterial
 var _exhaust := EngineSmoke.new(true)
 var _skid := EngineSmoke.new()
+var _rainbow := RainbowTrail.new()
 var _hypnosis_fx := HypnosisFX.new()
 var _balloon_fx := BalloonFX.new()
 var _spell_stack := SpellStack.new()
@@ -93,6 +97,7 @@ func _ready() -> void:
 	coach.add_child(_spell_stack, false, Node.INTERNAL_MODE_BACK)
 	add_child(_exhaust)
 	add_child(_skid)
+	add_child(_rainbow)
 	add_child(_contact)
 	_shadow_paint.shader = COACH_SHADOW
 	_shadow_paint.set_shader_parameter(&"shadow_map_size",
@@ -176,6 +181,8 @@ func _mount(id: String) -> void:
 	_shadow_casters.clear()
 	trailer_body = null
 	_hinge = null
+	_joints.clear()
+	_rainbow.reset()
 	_trailer_sequence = -1
 	lamps.clear()
 	_cones.clear()
@@ -190,7 +197,7 @@ func _mount(id: String) -> void:
 	_displayed_locked = _requested_locked
 	# Chaque lumière vise la caisse de son bus, y compris quand les deux bus se croisent.
 	var body_layer := HYPNOSIS_LIGHT_LAYER + int(partner_view)
-	_part(coach_id, coach).set_layer_mask_value(body_layer, true)
+	_part(coach_id, coach, body_layer)
 	_hypnosis_fx.set_light_mask(1 << (body_layer - 1))
 	_hypnosis_fx.position = Vector3(0, model.height + 0.78, -float(model.headlamp[2]) + 0.72)
 	_balloon_fx.position.y = minf(model.height, 3.50)
@@ -203,6 +210,15 @@ func _mount(id: String) -> void:
 		trailer_body.position = -_hinge.position
 	var rear_mesh := trailer_body.mesh if trailer_body else _coach_parts[0].mesh
 	var rear_bounds := rear_mesh.get_aabb()
+	for key: String in model.get("joints", {}):
+		var joint: Dictionary = model.joints[key]
+		var pivot := Node3D.new()
+		pivot.position = Vector3(joint.pivot[0], joint.pivot[1], -joint.pivot[2])
+		coach.add_child(pivot)
+		_joints[key] = pivot
+		var part := _part(joint.key, pivot, body_layer)
+		part.position = -pivot.position
+		rear_bounds = rear_bounds.merge(part.mesh.get_aabb())
 	_spell_stack.mount(rear_bounds.end.z, model.width, minf(model.height, rear_bounds.end.y), model.taillamp[1])
 	for axle: Dictionary in model.wheels:
 		var parent := coach
@@ -248,8 +264,10 @@ static func _tread_points(mesh: Mesh, radius: float) -> PackedVector3Array:
 				tread.append(v)
 	return tread
 
-func _part(key: String, parent: Node3D) -> MeshInstance3D:
+func _part(key: String, parent: Node3D, body_layer := 0) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
+	if body_layer > 0:
+		part.set_layer_mask_value(body_layer, true)
 	var mesh := MODELS.get_item_mesh(MODELS.find_item_by_name(key))
 	part.mesh = PaintedMesh.standard(mesh)
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -275,7 +293,7 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 					paint.next_pass = _glass
 				paint.emission_enabled = true
 				paint.emission_energy_multiplier = 0.0
-			elif key == coach_id and source.detail_enabled:
+			elif body_layer > 0 and source.detail_enabled:
 				paint.next_pass = _bounce
 			paints[source] = paint
 		part.set_surface_override_material(i, paints[source])
@@ -390,6 +408,8 @@ func render_run(run, showroom := false, shared_light: Daylight = null, shared_ca
 	_rear_light.light_energy = (1.9 if braking else 0.48) * night * opacity * color_reveal
 	_rear_light.visible = not masked and _rear_light.light_energy > 0.01
 	var on_road := _pose(run, bonus, not showroom and run.spring_ready)
+	if coach_id == "dragon":
+		DragonMotion.pose(_joints, run, reduced_motion or masked)
 	if showroom or not coach.visible or run.finished or run.health <= 0.0:
 		_spell_stack.hide()
 		_balloon_fx.hide()
@@ -418,6 +438,11 @@ func render_run(run, showroom := false, shared_light: Daylight = null, shared_ca
 		_contact.sample(run, coach, trailer_body, wheels, opacity * (1.0 - smoothstep(0.0, 0.28, lift)))
 	if run.dodging or _skid.visible:
 		_skid.render_skid(run, wheels, model, reduced_motion or showroom)
+	if coach_id in ["neon", "licorne"] and not reduced_motion and not masked and run.speed > 0.0 \
+			and not run.finished and run.health > 0.0 and not run.alien_transport_active():
+		_rainbow.render_run(run, coach.transform, -model.taillamp[2], opacity * color_reveal)
+	elif _rainbow.visible:
+		_rainbow.reset()
 	if masked or (not showroom and run.alien_transport_active()):
 		_exhaust.hide()
 	elif model.has("exhausts") or _exhaust.visible:
