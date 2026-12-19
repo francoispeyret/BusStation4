@@ -248,6 +248,30 @@ func _test_coach_grounding() -> void:
 	_check(not stage._contact.visible, "Aucune empreinte au sol en plein saut")
 	for wheel in stage.wheels:
 		_check(_wheel_clearance(wheel, stage.camera) > 1.0, "Les roues décollent avec le bus pendant le saut")
+	for input: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN, Vector2.UP]:
+		run.start(27)
+		run.objects.clear()
+		run.speed = 90.0
+		run._take_off()
+		run.step(0.15, input.x, false, input.y)
+		stage.render_run(run)
+		var pose := stage.coach.basis
+		_check(pose.y.x * input.x + pose.z.y * input.y > 0.85,
+			"Le premier quart de tour suit la direction choisie %s" % input)
+		run.step(Run.SPIN_SECONDS * 0.5 - 0.15, 0.0, false)
+		stage.render_run(run)
+		_check(stage.coach.basis.y.y < -0.85 and stage.driver_label_position().y > stage.coach.position.y,
+			"À mi-figure le bus est retourné et son étiquette reste au-dessus")
+		stage.reduced_motion = true
+		stage.render_run(run)
+		_check(stage.coach.basis.y.y > 0.85 and run.combo_hundredths == 115,
+			"En animations réduites, seule une légère inclinaison indique la figure")
+		stage.reduced_motion = false
+		for frame in 48:
+			run.step(FRAME, 0.0, false)
+		stage.render_run(run)
+		_check(stage.coach.basis.y.y > 0.99 and run.jump_height == 0.0,
+			"La caisse revient sur ses roues à la réception")
 	run.start(27)
 	run.lane_x = 1.65
 	run._update_wheel_contact()
@@ -962,6 +986,11 @@ func _test_scene() -> void:
 	arcade.get_node("%Primary").pressed.emit()
 	var high := 0.0
 	var final_score := run.score
+	Input.action_press("speed_down_p2")
+	arcade._physics_process(FRAME)
+	Input.action_release("speed_down_p2")
+	_check(run.spin_axis == Vector3.RIGHT and arcade.get_node("%Effect").text == "Salto arrière",
+		"Après la pause, la commande arrière déclenche et annonce le salto du vol plané")
 	for tick in 300:
 		arcade._physics_process(FRAME)
 		var altitude: float = road._stage.coach.position.y

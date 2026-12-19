@@ -438,6 +438,9 @@ func publish_reflections(road_paint: ShaderMaterial) -> void:
 	road_paint.set_shader_parameter(&"headlamp_offset", model.headlamp[0])
 
 func driver_label_position() -> Vector3:
+	if _framed_run.spin_axis != Vector3.ZERO or _framed_run.phase == "crashing":
+		var center := coach.global_transform * (Vector3.UP * float(model.height) * 0.5)
+		return center + Vector3.UP * (_vertical_extent() + 0.76)
 	var height := float(model.height) + 0.76
 	if _balloon_fx.visible:
 		var elapsed := _framed_run.balloon_elapsed
@@ -493,7 +496,6 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> bool:
 		up += run.jump_height
 		var jump_pitch := atan(0.9 / 5.2) * (1.0 - run.jump_progress) + 0.21 * sin(TAU * run.jump_progress)
 		pitch -= jump_pitch * minf(run.jump_scale, 1.0)
-		roll += 0.08 * sin(run.spin_angle)
 	elif bonus != "ghost":
 		for obj: Dictionary in run.objects:
 			if obj.type != "ramp" or obj.passed or absf(obj.z) > 5.15:
@@ -520,10 +522,18 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> bool:
 		on_road = on_road and hop * bounce == 0.0
 	coach.position = Vector3(x, up, 0)
 	coach.scale = Vector3.ONE
-	coach.rotation = Vector3(-pitch, -(angle + run.heading + run.spin_angle), roll)
+	coach.rotation = Vector3(-pitch, -(angle + run.heading), roll)
 	if run.phase == "crashing":
 		_pose_crash(run)
 	else:
+		if run.spin_axis != Vector3.ZERO:
+			var center := Vector3.UP * float(model.height) * 0.5
+			var pivot := coach.transform * center
+			coach.basis *= _spin_rotation(run)
+			# Le nez et le porte-à-faux doivent passer au-dessus de la chaussée,
+			# même quand le bus est à la verticale en fin de saut.
+			pivot.y = maxf(pivot.y, _vertical_extent())
+			coach.position = pivot - coach.basis * center
 		coach.scale.y = height_scale
 	if _hinge:
 		_pose_trailer(run)
@@ -533,6 +543,14 @@ func _pose(run: Run, bonus: String, spring_ready: bool) -> bool:
 		wheels[i].position.y = axle.y
 		wheels[i].rotation = Vector3(-fmod(d / float(axle.radius), TAU), -steer, 0)
 	return on_road
+
+func _spin_rotation(run: Run) -> Basis:
+	var angle := 0.10 * sin(run.spin_angle * 0.5) if reduced_motion else run.spin_angle
+	return Basis(run.spin_axis, angle)
+
+func _vertical_extent() -> float:
+	var size := Vector3(model.width, model.height, model.length)
+	return 0.5 * coach.basis.transposed().y.abs().dot(size)
 
 func _ground_wheels(run: Run, road_camera: Camera3D) -> void:
 	# La suspension laisse la caisse osciller sans soulever les pneus, remorque comprise.
@@ -579,6 +597,8 @@ func _pose_crash(run: Run) -> void:
 	if reduced_motion:
 		coach.position += road_frame * Vector3(side * slide * 0.65, entry + 0.50 * flight, slide)
 		coach.rotate_object_local(Vector3.BACK, side * 0.08 * flight)
+		if run.spin_axis != Vector3.ZERO:
+			coach.basis *= _spin_rotation(run)
 		return
 
 	# Le car décrit un tonneau autour du milieu de la caisse, puis ricoche sur ses roues.
@@ -590,7 +610,11 @@ func _pose_crash(run: Run) -> void:
 	var yaw := side * (0.55 * slide + 0.16 * hop)
 	var nose := 0.46 * sin(TAU * launch) + 0.16 * sin(TAU * hop)
 	var bank := side * (TAU * smoothstep(0, 1, launch) - 0.22 * hop_arc + 0.08 * skip_arc)
+	if run.spin_axis != Vector3.ZERO:
+		coach.basis *= _spin_rotation(run)
 	coach.basis *= Basis.from_euler(Vector3(nose, yaw, bank))
+	if run.spin_axis != Vector3.ZERO:
+		pivot.y = maxf(pivot.y, _vertical_extent())
 	coach.position = pivot - coach.basis * belly
 	var squash := sin(PI * clampf(t / 0.045, 0, 1)) * 0.14
 	squash += sin(PI * clampf((t - Run.CRASH_TOUCHDOWN) / 0.055, 0, 1)) * 0.19
@@ -691,6 +715,8 @@ func _frame() -> void:
 	if wide_road:
 		balloon = maxf(balloon, _balloon_framing(companion))
 		rocket = maxf(rocket, companion.rocket_remaining)
+		if companion.balloon_elapsed < 0.0 and not companion.alien_transport_active():
+			air = maxf(air, companion.jump_height - 0.45)
 	air = maxf(air, balloon * (Run.BALLOON_HEIGHT - 0.45))
 	var pull := clampf(minf((400 - rocket) / 18, rocket / 28), 0, 1)
 	var exhaust := (4.65 + 0.42 * maxf(0, model.length - 5) + clampf(4.8 * (aspect - 1.7), 0, 3.2)) * smoothstep(0, 1, pull)

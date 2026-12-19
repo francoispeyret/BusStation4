@@ -555,8 +555,82 @@ func _test_trick_combo() -> void:
 		"Le tremplin ajoute 0,1 au combo au décollage")
 	run.step(FRAME, 1.0, false)
 	run.step(FRAME, -1.0, false)
-	_check(run.combo_hundredths == 115 and events == [["jump", 110], ["spin", 58]],
-		"La figure ajoute 0,05 au combo une seule fois pendant le saut")
+	_check(run.spin_axis == Vector3.FORWARD and run.combo_hundredths == 115
+		and events == [["jump", 110], ["spin", 58]],
+		"Un changement immédiat de direction n’interrompt pas la figure et ne double pas le gain")
+	for frame in 20:
+		run.step(FRAME, 0.0, false)
+	run.step(FRAME, 0.0, false, 1.0)
+	_check(run.spin_axis == Vector3.FORWARD and events.size() == 2, "Le salto attend la fin du tonneau")
+	for frame in 6:
+		run.step(FRAME, 0.0, false, 1.0)
+	_check(run.spin_axis == Vector3.LEFT and run.combo_hundredths == 120 and events.back() == ["spin", 60],
+		"Le salto enchaîné rapporte ses propres points et ajoute 0,05 au combo")
+	for frame in 28:
+		run.step(FRAME, -1.0 if frame % 2 else 1.0, false)
+	_check(run.jump_height == 0.0 and run.spin_axis == Vector3.ZERO and run.spin_angle == 0.0
+		and events.size() == 3, "Marteler les touches ne prolonge ni le saut ni le combo")
+	# Il reste 0,804 s au premier appui. Les deux tours tiennent en 0,80 s.
+	run = _quiet_run()
+	run.speed = 73.0
+	run._take_off()
+	run.step(0.05, 0.0, false)
+	for frame in 30:
+		run.step(FRAME, 1.0, false, 1.0 if frame == 22 else 0.0)
+	_check(run.spin_axis == Vector3.LEFT and run.combo_hundredths == 120,
+		"Un appui anticipé est honoré même quand la fin du tour tombe entre deux images")
+
+
+func _test_trick_inputs() -> void:
+	var run := _quiet_run()
+	run.speed = 90.0
+	run.spring_ready = true
+	_place(run, "ramp", 0.0)
+	for frame in 4:
+		run.step(FRAME, 0.0, false, 1.0)
+	_check(run.can_spin and run.combo_hundredths == 110, "Accélérer avant le tremplin ne déclenche pas de salto")
+	for frame in 32:
+		run.step(FRAME, -1.0, false, 1.0)
+	_check(run.can_spin and run.combo_hundredths == 115, "Un seul tonneau sur un appui maintenu en diagonale")
+	run.step(FRAME, 0.0, false, 1.0)
+	_check(run.can_spin, "Relâcher un axe ne relance pas l’autre")
+	run.request_dodge(-1)
+	_check(run.spin_axis == Vector3.UP and not run.dodging, "Le drift en l’air conserve le 360° horizontal")
+	run.store_spell("alien")
+	_check(run.release_spell() and run.spin_axis == Vector3.ZERO and not run.can_spin,
+		"La soucoupe annule la figure en cours")
+	for damped in [true, false]:
+		run = _quiet_run()
+		if damped:
+			run.speed = 90.0
+			run.active_bonus = "shock_absorber"
+		run._take_off()
+		run.step(FRAME, 0.0, false, -1.0)
+		_check(not run.can_spin and run.combo_hundredths == 110,
+			"Les petits sauts et les sauts amortis restent sans figure")
+
+
+func _test_coop_tricks() -> void:
+	var race := _quiet_coop()
+	var first := race.players[0]
+	var second := race.players[1]
+	for player in race.players:
+		player.road_z = Run.Road.stop_z(1) - 65.0
+		player.speed = 90.0
+		player._take_off()
+	race.step(FRAME, [Vector4(1, 0, 0, 0), Vector4(0, 0, -1, 1)])
+	_check(first.phase == "driving" and first.spin_axis == Vector3.FORWARD and second.spin_axis == Vector3.RIGHT
+		and first.combo_hundredths == 115 and second.combo_hundredths == 115,
+		"À proximité du quai, J1 fait un tonneau et J2 un salto arrière sans demander l’arrêt")
+	first.health = 1.0
+	first._hit_traffic("bus", 1.0)
+	var score := first.score
+	race.step(FRAME, [Vector4(0, 1, 1, 0), Vector4.ZERO])
+	_check(first.phase == "crashing" and first.spin_axis == Vector3.LEFT and first.score == score
+		and race.camera_run() == second and not second.braking and second.spin_axis == Vector3.RIGHT,
+		"Le pilote accidenté peut encore faire un salto sans agir sur son équipier ni sur son score")
+	race.step(FRAME, [Vector4.ZERO, Vector4(0, 1, 0, 0)])
+	_check(second.phase == "pulling_in", "Le frein permet toujours de demander l’arrêt pendant un saut")
 
 
 func _test_ghost() -> void:
@@ -714,6 +788,8 @@ func _test() -> void:
 	_test_alien_cooldown()
 	_test_flight()
 	_test_trick_combo()
+	_test_trick_inputs()
+	_test_coop_tricks()
 	_test_ghost()
 	_test_snowplow()
 	_test_bumper()

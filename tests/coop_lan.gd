@@ -194,6 +194,8 @@ func _test_session() -> bool:
 		return false
 	if not await _test_alien_ride(host, guest, neutral):
 		return false
+	if not await _test_tricks(host, guest, neutral):
+		return false
 	if not await _test_dodge(host, guest, neutral):
 		return false
 	if not await _test_spider_discharge(host, guest, neutral):
@@ -311,6 +313,42 @@ func _test_alien_ride(host: Session, guest: Session, neutral: Array[Vector4]) ->
 				and a.lane_x == b.lane_x and a.speed == b.speed and a.score == b.score,
 				"les deux postes redéposent J%d au même emplacement et reprennent la conduite" % (index + 1)):
 			return false
+	return true
+
+
+func _test_tricks(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
+	for peer: Session in [host, guest]:
+		for player in peer.race.players:
+			player.speed = 90.0
+			player._take_off()
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour les figures"):
+		return false
+	guest.tick(STEP, [Vector4.ZERO, Vector4(0, 0, 1, 0)])
+	if not _check(await _until(func(): return host._remote_input.z == 1.0), "impulsion avant de l’invité"):
+		return false
+	host.tick(STEP, [Vector4(-1, 0, 0, 0), Vector4.ZERO])
+	guest.tick(STEP, neutral)
+	if not _check(await _until(func(): return host._remote_input.z == 0.0), "relâchement de l’invité"):
+		return false
+	for frame in 12:
+		host.tick(STEP, neutral.duplicate())
+	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "pause en pleine figure"):
+		return false
+	for index in 2:
+		var a := host.race.players[index]
+		var b := guest.race.players[index]
+		if not _check(a.spin_axis == [Vector3.BACK, Vector3.LEFT][index] and a.spin_axis == b.spin_axis
+				and a.spin_angle > 0.0 and a.spin_angle == b.spin_angle and a.score == b.score,
+				"tonneau de J1 et salto de J2 identiques sur les deux postes"):
+			return false
+		a._reset_jump()
+		b._reset_jump()
 	return true
 
 

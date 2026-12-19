@@ -80,6 +80,10 @@ const SCENIC_CRUISE_SPEED := 52.0
 const SCENIC_STOP_APPROACH := 75.0
 const SPRING_JUMP_SCALE := 2.0
 const SHOCK_JUMP_SCALE := 0.25
+const SPIN_SECONDS := 0.46
+const MIN_SPIN_SECONDS := 0.34
+const SPIN_BUFFER_SECONDS := 0.14
+const SPIN_THRESHOLD := 0.25
 const BOOST_SPEED := 129.0
 const ROCKET_SPEED := 300.0
 const RADAR_HEIGHT := 5.395
@@ -244,8 +248,10 @@ var jump_progress: float:
 var jump_scale: float:
 	get: return _jump_scale
 var can_spin: bool:
-	get: return phase == "driving" and _jump_long and _spin_direction == 0.0
+	get: return spin_axis == Vector3.ZERO and _airtime_left() >= MIN_SPIN_SECONDS
+var spin_axis := Vector3.ZERO
 var spin_angle := 0.0
+var spin_points := 0
 var boost := 0.0
 var rocket_remaining := 0.0
 var rocket_grace := 0.0
@@ -345,7 +351,8 @@ var _jump_rate := 0.0
 var _jump_peak := 0.0
 var _jump_scale := 1.0
 var _jump_long := false
-var _spin_direction := 0.0
+var _held_axes := Vector2.ZERO
+var _queued_spin := Vector3.ZERO
 var _spin_elapsed := 0.0
 var _spin_duration := 0.0
 var _boss: BossEncounter
@@ -723,6 +730,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_shoulder_metres = 0.0
 	_object_id = 0
 	_input = 0.0
+	_held_axes = Vector2.ZERO
 	_lane_motion = 0.0
 	_dodge_lanes = 0.0
 	_dodge_forced = false
@@ -874,6 +882,11 @@ func set_route(ids: Array) -> void:
 	_invalidate_route()
 
 
+func accepts_controls() -> bool:
+	return (phase == "driving" and not alien_transport_active()) \
+		or (phase == "crashing" and crash_progress < CRASH_TOUCHDOWN)
+
+
 func release_controls() -> void:
 	_input = 0.0
 	if phase != "driving" or alien_transport_active():
@@ -883,11 +896,16 @@ func release_controls() -> void:
 
 
 func request_dodge(direction: int) -> void:
-	if (direction == 0 or dodging or phase != "driving" or scenic or finished or health <= 0.0
+	if direction == 0:
+		return
+	var side := signi(-direction if hypnosis_distance_remaining > 0.0 and phase == "driving" else direction)
+	if _jump_long or phase == "crashing":
+		_request_spin(Vector3.DOWN * side)
+		return
+	if (dodging or phase != "driving" or scenic or finished or health <= 0.0
 			or speed <= 0.0 or slip > 0.0 or jump_height > 0.0 or balloon_elapsed >= 0.0
 			or alien_transport_active() or _stop_sign_remaining > 0.0):
 		return
-	var side := signi(-direction if hypnosis_distance_remaining > 0.0 else direction)
 	var room := float(lanes.back()) - side * lane_x
 	if room <= 0.0 or is_zero_approx(room):
 		return
@@ -1027,6 +1045,18 @@ func end_run() -> void:
 		boss.stop_attacks()
 
 
+# Lire les appuis par pilote avant la mise en commun du frein et de l'arrêt.
+func _read_driver_input(steering: float, depth: float, brake: bool, stop: bool) -> bool:
+	_read_spin_input(steering, depth)
+	var trick := can_spin or spin_axis != Vector3.ZERO
+	var request := (stop and not trick) or (brake and not _brake_held)
+	if hypnosis_distance_remaining > 0.0:
+		request = depth > 0.0 and not _advance_held and not trick
+	_brake_held = brake
+	_advance_held = depth > 0.0
+	return request
+
+
 func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0, stop_requested := false) -> void:
 	if finished or phase == "boss_dialogue" or dt <= 0.0 or not is_finite(dt):
 		return
@@ -1038,13 +1068,10 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 	var depth_command := clampf(depth_input, -1.0, 1.0) if is_finite(depth_input) else 0.0
 	var advancing := depth_command > 0.0
 	var shared_commands := teammate() != null
-	var requesting_stop := stop_requested or (brake_pressed and not _brake_held)
-	if not shared_commands and hypnosis_distance_remaining > 0.0:
-		requesting_stop = advancing and not _advance_held
+	var requesting_stop := stop_requested if shared_commands else \
+		_read_driver_input(steering, depth_command, brake_pressed, stop_requested)
 	if requesting_stop and can_request_stop():
 		_begin_pull_in()
-	_brake_held = brake_pressed
-	_advance_held = advancing
 	if phase == "starting":
 		_set_input(steering)
 		braking = brake_pressed
@@ -1114,6 +1141,7 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 			_traffic.advance(self, dt_crash, 0.0, false)
 		_phase_time += dt_crash
 		crash_progress = minf(1.0, _phase_time / CRASH_SECONDS)
+		_advance_spin(dt_crash)
 		finished = crash_progress >= 1.0
 
 
@@ -2465,11 +2493,12 @@ static func _touches(dx: float, dz: float, angle: float, width: float, length: f
 	)
 
 
-func _reward(kind: String, base_points: int, combo_gain := 0, count := 1) -> void:
+func _reward(kind: String, base_points: int, combo_gain := 0, count := 1) -> int:
 	combo_hundredths += combo_gain
 	@warning_ignore("integer_division")
 	var points := (base_points * combo_hundredths + 50) / 100
 	_event(kind, points * count)
+	return points * count
 
 
 func _reduce_combo(penalty: int) -> void:
@@ -2622,8 +2651,7 @@ func _begin_alien_transport() -> void:
 	for player in [driver, partner] if shared else [driver]:
 		player.slip = 0.0
 		player.steer = 0.0
-		if shared:
-			player._reset_jump()
+		player._reset_jump()
 		player.release_controls()
 
 
@@ -2694,7 +2722,7 @@ func _consume_shield() -> bool:
 	shield_active = false
 	impacts.append({
 		"type": "shield_used", "x": road_x(road_z) + lane_x * LANE_WIDTH, "z": road_z,
-		"yaw": world_heading + spin_angle, "height": jump_height,
+		"yaw": world_heading - spin_axis.y * spin_angle, "height": jump_height,
 		"velocity": Vector2(sin(world_heading), cos(world_heading)) * (speed / 3.6),
 		"start": time, "duration": SHIELD_BREAK_SECONDS,
 	})
@@ -2719,17 +2747,78 @@ func _take_off() -> void:
 	_reward("spring_jump" if has_spring else "jump", 200 if has_spring else 100, 10)
 
 
-func _set_input(value: float) -> void:
-	if dodging and not _dodge_forced:
-		value = signf(_dodge_lanes)
-	var previous_direction := signf(_input) if absf(_input) >= 0.12 else 0.0
-	_input = value
-	var direction := signf(value) if absf(value) >= 0.12 else 0.0
-	if _jump_long and _spin_direction == 0.0 and direction != 0.0 and direction != previous_direction:
-		_spin_direction = direction
-		_spin_duration = clampf((1.0 - _jump_progress) / _jump_rate, 0.28 * _jump_scale, 0.50 * _jump_scale)
-		_jump_rate = minf(_jump_rate, (1.0 - _jump_progress) / _spin_duration)
-		_reward("spin", 50, 5)
+func _set_input(steering: float) -> void:
+	_input = signf(_dodge_lanes) if dodging and not _dodge_forced else steering
+
+
+func _read_spin_input(steering: float, depth: float) -> void:
+	# Suivre les deux axes dès le sol. Une direction maintenue au décollage
+	# laisse l'autre libre et ne relance jamais une figure toute seule.
+	var axes := Vector2(signf(steering) if absf(steering) >= SPIN_THRESHOLD else 0.0,
+		signf(depth) if absf(depth) >= SPIN_THRESHOLD else 0.0)
+	var lateral := axes.x != 0.0 and axes.x != _held_axes.x
+	var longitudinal := axes.y != 0.0 and axes.y != _held_axes.y
+	_held_axes = axes
+	if not _jump_long and phase != "crashing":
+		return
+	if phase == "driving" and hypnosis_distance_remaining > 0.0:
+		axes = -axes
+	if lateral and (not longitudinal or absf(steering) >= absf(depth)):
+		_request_spin(Vector3.FORWARD * axes.x)
+	elif longitudinal:
+		_request_spin(Vector3.LEFT * axes.y)
+
+
+func _airtime_left() -> float:
+	if phase == "crashing":
+		return CRASH_SECONDS * (CRASH_TOUCHDOWN - crash_progress)
+	if phase == "driving" and _jump_long:
+		return (1.0 - _jump_progress) / _jump_rate
+	return 0.0
+
+
+func _request_spin(axis: Vector3) -> void:
+	# Accepter un appui un peu avant la fin du tour, sans prolonger le vol.
+	var remaining := _spin_duration - _spin_elapsed
+	var airtime := _airtime_left()
+	if remaining > SPIN_BUFFER_SECONDS or airtime < remaining + MIN_SPIN_SECONDS:
+		return
+	if spin_axis != Vector3.ZERO:
+		_queued_spin = axis
+	else:
+		_start_spin(axis, airtime)
+
+
+func _start_spin(axis: Vector3, airtime: float) -> void:
+	spin_axis = axis
+	_spin_duration = minf(SPIN_SECONDS, airtime)
+	if phase == "driving":
+		spin_points = _reward("spin", 50, 5)
+
+
+func _advance_spin(dt: float) -> void:
+	if spin_axis == Vector3.ZERO:
+		return
+	_spin_elapsed += dt
+	if _spin_elapsed >= _spin_duration:
+		var next := _queued_spin
+		var excess := _spin_elapsed - _spin_duration
+		_reset_spin()
+		if next == Vector3.ZERO or _airtime_left() <= 0.0:
+			return
+		# La fraction du pas après le premier tour appartient déjà au second.
+		_start_spin(next, _airtime_left() + excess)
+		_spin_elapsed = excess
+	spin_angle = TAU * smoothstep(0.0, _spin_duration, _spin_elapsed)
+
+
+func _reset_spin() -> void:
+	spin_axis = Vector3.ZERO
+	spin_angle = 0.0
+	spin_points = 0
+	_queued_spin = Vector3.ZERO
+	_spin_duration = 0.0
+	_spin_elapsed = 0.0
 
 
 func _advance_jump(dt: float) -> void:
@@ -2748,22 +2837,16 @@ func _advance_jump(dt: float) -> void:
 		return
 	_jump_progress = minf(1.0, _jump_progress + dt * _jump_rate)
 	jump_height = (0.45 * _jump_scale + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
-	if _spin_direction != 0.0:
-		_spin_elapsed += dt
-		var t := minf(1.0, _spin_elapsed / _spin_duration)
-		spin_angle = _spin_direction * TAU * t * t * (3.0 - 2.0 * t)
+	_advance_spin(dt)
 	if _jump_progress == 1.0:
 		_reset_jump()
 
 
 func _reset_jump() -> void:
 	jump_height = 0.0
-	spin_angle = 0.0
+	_reset_spin()
 	_jump_progress = 0.0
 	_jump_rate = 0.0
 	_jump_peak = 0.0
 	_jump_scale = 1.0
 	_jump_long = false
-	_spin_direction = 0.0
-	_spin_duration = 0.0
-	_spin_elapsed = 0.0

@@ -115,6 +115,21 @@ Au premier lancement et après réinitialisation, J1 accélère avec la touche s
 
 En solo, un **drift** déplace le bus de 0,6 à 1,5 voie selon le rang d’Esquive. Deux appuis espacés de moins d’une seconde réduisent la portée de 0,3 voie par enchaînement, avec un minimum de 0,6 voie. En coop, chaque drift couvre une voie.
 
+### Figures en vol
+
+Prenez un tremplin à **72 km/h ou plus**, sans amortisseur ou avec un ressort chargé. Une fois en l’air, donnez une nouvelle impulsion sur l’une de vos commandes habituelles. Si vous mainteniez déjà une touche au décollage, relâchez-la puis appuyez de nouveau.
+
+| Commande en vol | Figure |
+| --- | --- |
+| Gauche ou droite | Tonneau du côté choisi |
+| Avant (accélérer) | Salto avant |
+| Arrière (ralentir) | Salto arrière |
+| Drift à gauche ou à droite | 360° horizontal du côté choisi |
+
+Vous pouvez préparer la figure suivante juste avant la fin de la précédente. Chaque figure rapporte **50 points de base** et ajoute **0,05 au combo**. Le ressort double le temps de vol et permet de prolonger l’enchaînement. Après un choc fatal contre un poids lourd, les mêmes commandes restent disponibles jusqu’au premier rebond, sans modifier le score.
+
+### Personnaliser les touches
+
 Pour modifier une commande, ouvrez **Réglages → Clavier**, sélectionnez la touche à remplacer et appuyez sur la nouvelle touche. **Échap** annule la saisie. Le jeu refuse les touches déjà attribuées et réserve **P** et **Échap** à la pause en course. Vos choix sont enregistrés sur cet appareil. Pour retrouver les touches par défaut, réinitialisez le clavier dans le même onglet.
 
 ## Réglages graphiques
