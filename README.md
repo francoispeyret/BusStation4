@@ -12,6 +12,14 @@ Choisissez **Jouer en solo** ou **Jouer à deux** dès l’accueil. Les flèches
 
 Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits. En course, appuyez sur **P** ou **Échap**, puis sélectionnez **Commandes** pour consulter ou modifier les touches.
 
+## Classement mondial solo
+
+Dans **Classement**, l’onglet **Local** affiche les dix meilleurs scores de cet appareil, même hors connexion. Sur une version connectée au service, **Mondial solo** donne accès aux 100 meilleurs records, sans compte. À égalité de points, la plus longue distance l’emporte, puis le premier record établi.
+
+Pour participer, activez **Publier mes prochains scores solo** avant de démarrer une nouvelle course solo. Signez le résultat avec trois lettres. Le jeu enregistre le score localement et tente de publier votre record. Les initiales, les points, la distance et le bus sont publics. Chaque installation conserve une place au maximum. Les talents du garage restent actifs. Les reprises de sauvegarde, la coop et les modes de test restent hors du classement mondial.
+
+Le partage est désactivé par défaut. Sa désactivation arrête les envois futurs et laisse le record déjà publié en place. [Installation du service Cloudflare et fonctionnement du classement](leaderboard/README.md).
+
 ![L’Écolier sur la route à côté du menu de départ](docs/media/accueil-depart-express.png)
 
 ## Garage et talents

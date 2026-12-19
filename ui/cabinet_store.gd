@@ -20,7 +20,7 @@ const MSAA := [MSAA_AUTO, 0, 2, 4, 8]
 const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1, "msaa": MSAA_AUTO,
 	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
-	"reduced_motion": false, "fullscreen": true, "show_fps": false,
+	"reduced_motion": false, "fullscreen": true, "show_fps": false, "share_scores": false,
 	"keyboard": {}, "talent_points": 0, "talent_ranks": {},
 }
 
@@ -210,8 +210,23 @@ static func _valid(key: String, value: Variant) -> bool:
 		"msaa": return _whole(value) and int(value) in MSAA
 		"volume": return _whole(value) and value >= 1 and value <= 100
 		"boss_music_volume", "effects_volume": return _whole(value) and value >= 0 and value <= 100
-		"sound", "reduced_motion", "fullscreen", "show_fps": return value is bool
+		"sound", "reduced_motion", "fullscreen", "show_fps", "share_scores": return value is bool
 	return false
+
+
+func world_player_id() -> String:
+	# Ne créer le fichier qu’au premier départ partagé. Une panne de stockage
+	# ne doit pas créer un nouveau pilote à chaque course.
+	var filename := "world-player.json"
+	if FileAccess.file_exists(_base_dir.path_join(filename)):
+		var data = _read(filename)
+		if data is Dictionary and data.get("player") is String:
+			var player: String = data.player
+			if player.length() == 64 and player.is_valid_hex_number(false):
+				return player.to_lower()
+		return ""
+	var player := Crypto.new().generate_random_bytes(32).hex_encode()
+	return player if player.length() == 64 and _write(filename, {"player": player}) else ""
 
 
 static func initials(text: String) -> String:

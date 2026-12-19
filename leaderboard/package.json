@@ -1,0 +1,16 @@
+{
+  "name": "bs4-classement",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "assets": "node assets.mjs",
+    "predev": "npm run assets",
+    "dev": "wrangler dev --local",
+    "presetup": "npm run assets",
+    "setup": "node setup.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
+  }
+}

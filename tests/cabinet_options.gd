@@ -130,6 +130,81 @@ func _check_msaa(options) -> void:
 	msaa.item_selected.emit(2)
 
 
+func _check_world_scores(options, directory: String) -> void:
+	var panel: Control = options.get_node("ScoresPanel")
+	var tabs: TabContainer = options.get_node("%ScoreTabs")
+	var local: Tree = options.get_node("%Ranking")
+	var world: Tree = options.get_node("%WorldRanking")
+	var refresh: Button = options.get_node("%RefreshWorld")
+	var message: Label = options.get_node("%WorldMessage")
+	var share: CheckButton = options.get_node("%ShareScores")
+	var status: Label = options.get_node("%SharingStatus")
+	var requests := []
+	var choices := []
+	options.world_requested.connect(func(): requests.append(true))
+	options.sharing_changed.connect(func(enabled: bool): choices.append(enabled))
+	options.setup_world(false, false)
+	panel.show()
+	tabs.current_tab = 1
+	await process_frame
+	_check(share.disabled and not share.button_pressed and refresh.disabled and requests.is_empty()
+		and message.is_visible_in_tree() and message.text == "Classement mondial indisponible sur cette version.",
+		"Sans service configuré, le classement mondial reste consultable sans requête")
+	options.refresh_scores("Score enregistré.")
+	options.setup_world(true, options.share_scores)
+	options.show_sharing_status("Publication en cours…")
+	await process_frame
+	_check(tabs.current_tab == 0 and local.is_visible_in_tree() and is_equal_approx(local.size.x, panel.size.x)
+		and share.is_visible_in_tree() and not share.disabled and not share.button_pressed
+		and status.is_visible_in_tree() and options.get_node("%LocalIntro").text == "Score enregistré."
+		and requests.is_empty() and choices.is_empty(), "Le partage reste facultatif et indépendant du score local")
+	share.button_pressed = true
+	_check(options.share_scores and Store.new(directory).values.share_scores and choices == [true],
+		"Le partage des prochaines courses est mémorisé")
+	options.setup_world(true, Store.new(directory).values.share_scores)
+	_check(share.button_pressed and choices == [true], "La relecture du choix ne déclenche aucun nouveau partage")
+	tabs.get_tab_bar().grab_focus()
+	_tap(KEY_RIGHT)
+	await process_frame
+	_check(tabs.current_tab == 1 and requests.size() == 1 and refresh.disabled and message.is_visible_in_tree()
+		and message.text.begins_with("Chargement") and not world.visible, "La flèche droite ouvre le classement mondial")
+	tabs.current_tab = 0
+	tabs.current_tab = 1
+	_check(requests.size() == 1, "Une seule lecture à la fois, même en changeant d’onglet")
+	options.show_world_scores([])
+	_check(not refresh.disabled and not world.visible and message.visible and message.text.begins_with("Aucun"),
+		"Le classement vide permet d’actualiser")
+	refresh.pressed.emit()
+	options.show_world_scores([], "Connexion impossible.")
+	_check(requests.size() == 2 and message.text == "Connexion impossible." and not refresh.disabled
+		and status.text == "Publication en cours…", "L’erreur de lecture laisse le statut d’envoi intact")
+	refresh.pressed.emit()
+	var rows := []
+	for i in 101:
+		rows.append({"name": "ABC", "score": 500 - i, "distance": 307, "coach": "lagon"})
+	options.size = Vector2(560, 320)
+	options.show_world_scores(rows)
+	await process_frame
+	await process_frame
+	var first := world.get_root().get_first_child()
+	_check(world.is_visible_in_tree() and not message.visible and world.get_root().get_child_count() == 100
+		and first.get_text(1) == "ABC" and first.get_text(2) == "500 pts" and first.get_text(3) == "307 m"
+		and first.get_text(4) == "Combi Lagon" and world.get_root().get_child(99).get_text(0) == "100",
+		"Le top 100 respecte l’ordre reçu et affiche le nom du bus")
+	_check(options.get_global_rect().encloses(world.get_global_rect()) and world.size.y > 60
+		and options.get_global_rect().encloses(status.get_global_rect()) and share.is_visible_in_tree(),
+		"La liste et le partage restent visibles dans un petit panneau")
+	refresh.pressed.emit()
+	options.refresh_scores()
+	options.show_world_scores(rows)
+	options.show_sharing_status("")
+	share.button_pressed = false
+	_check(local.is_visible_in_tree() and local.get_root().get_child_count() == 10 and not world.is_visible_in_tree()
+		and not status.visible and not Store.new(directory).values.share_scores and choices == [true, false],
+		"Une réponse tardive respecte l’onglet local et la désactivation du partage")
+	panel.hide()
+
+
 func _exercise() -> void:
 	var temp := DirAccess.create_temp("bs4-cabinet-")
 	if not temp:
@@ -235,6 +310,7 @@ func _exercise() -> void:
 	var first := table.get_root().get_first_child()
 	_check(table.get_root().get_child_count() == 10 and first.get_text(1) == "BUS", "Top 10 départagé par distance")
 	_check(first.get_next().get_text(1) == "ETO", "Initiales normalisées")
+	await _check_world_scores(options, directory)
 	var again := Store.new(directory)
 	_check(again.values.msaa == 2, "MSAA explicite conservé après relance")
 	for invalid in [-2, 1, 2.5, 16, "4", false]:
@@ -311,5 +387,5 @@ func _exercise() -> void:
 	road.queue_free()
 	await process_frame
 	if not failed:
-		print("Réglages, volume, flotte et classement local vérifiés.")
+		print("Réglages, volume, flotte et classements local et mondial vérifiés.")
 	quit(1 if failed else 0)

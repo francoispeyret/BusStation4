@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0c242d">
+  <title>Classement mondial solo · Bus Station 4</title>
+  <meta name="description" content="Découvre les 100 meilleurs scores solo de Bus Station 4, les bus et les distances parcourues.">
+  <link rel="icon" href="/assets/bus-mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/scores.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="logo">
+      <img src="/assets/boot-splash.png" width="1672" height="941" alt="Bus Station 4">
+    </div>
+    <a class="download" href="https://github.com/francoispeyret/BusStation4/releases/latest">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+      Télécharger le jeu
+    </a>
+  </header>
+  <main>
+    <div class="landscape" aria-hidden="true"></div>
+    <div class="heading">
+      <div>
+        <p class="category">Top 100 <span>·</span> Solo</p>
+        <h1>Classement mondial</h1>
+      </div>
+      <button id="refresh" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+        Actualiser
+      </button>
+    </div>
+    <div class="board">
+      <table aria-label="Les 100 meilleurs scores solo">
+        <thead>
+          <tr>
+            <th scope="col" class="rank">Rang</th>
+            <th scope="col">Nom</th>
+            <th scope="col" class="coach">Bus</th>
+            <th scope="col" class="distance">Distance</th>
+            <th scope="col" class="score">Score</th>
+          </tr>
+        </thead>
+        <tbody id="scores"></tbody>
+      </table>
+      <div role="status">
+        <p id="message"></p>
+        <p id="empty" hidden>Dans le jeu, ouvre <strong>Classement</strong>, active « Publier mes prochains scores solo » et signe ta prochaine course avec tes trois lettres.</p>
+      </div>
+      <noscript>Active JavaScript pour afficher les scores.</noscript>
+    </div>
+    <footer>
+      <p>À score égal, la plus longue distance l’emporte.</p>
+      <p id="updated"></p>
+    </footer>
+  </main>
+</body>
+</html>

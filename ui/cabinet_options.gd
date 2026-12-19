@@ -2,13 +2,20 @@ extends Control
 
 signal preferences_changed
 signal talent_points_changed
+signal world_requested
+signal sharing_changed(enabled: bool)
 
 const Store := preload("res://ui/cabinet_store.gd")
+const Models := preload("res://view/arcade_meshes.res")
+const WORLD_LIMIT := 100
+const WORLD_UNAVAILABLE := "Classement mondial indisponible sur cette version."
 const AUTO_MSAA_SAMPLES := {"low": 0, "medium": 4, "high": 4, "extreme": 8}
 const MSAA_MODES := {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport.MSAA_4X, 8: Viewport.MSAA_8X}
 
 var _store: Store
 var _road: Node
+var _world_configured := false
+var _coach_names := {}
 var talent_points: int:
 	get: return _store.values.talent_points
 	set(value):
@@ -28,6 +35,8 @@ var sound_enabled: bool:
 	get: return _store.values.sound
 var show_fps: bool:
 	get: return _store.values.show_fps
+var share_scores: bool:
+	get: return _store.values.share_scores
 
 
 func setup(road: Node, directory := "user://", store: Store = null) -> void:
@@ -54,11 +63,13 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	%Volume.value_changed.connect(_on_volume_changed)
 	%BossMusicVolume.value_changed.connect(func(value: float): _change("boss_music_volume", roundi(value)))
 	%EffectsVolume.value_changed.connect(func(value: float): _change("effects_volume", roundi(value)))
-	var headers := ["Rang", "Nom", "Score", "Distance"]
-	for i in headers.size():
-		%Ranking.set_column_title(i, headers[i])
-		%Ranking.set_column_title_alignment(i, HORIZONTAL_ALIGNMENT_LEFT)
-		%Ranking.set_column_expand_ratio(i, 1 if i < 2 else 2)
+	for model: Dictionary in Models.get_meta("fleet"):
+		_coach_names[model.id] = model.name
+	_setup_ranking(%Ranking)
+	_setup_ranking(%WorldRanking)
+	%ScoreTabs.tab_changed.connect(_on_score_tab_changed)
+	%RefreshWorld.pressed.connect(_request_world)
+	%ShareScores.toggled.connect(_on_sharing_toggled)
 	_apply_graphics()
 	_apply_sound()
 	if not store:
@@ -204,23 +215,91 @@ func acknowledge_coach_reveal(id: String) -> void:
 	_store.acknowledge_coach_reveal(id)
 
 
-func refresh_scores(notice := "") -> void:
-	$ScoresPanel/Intro.text = notice if not notice.is_empty() else "Les 10 meilleurs scores de cet appareil."
-	var scores := _store.top_scores()
-	%Ranking.clear()
-	%Ranking.visible = not scores.is_empty()
-	%EmptyScores.visible = scores.is_empty()
-	var root: TreeItem = %Ranking.create_item()
+func _setup_ranking(table: Tree) -> void:
+	var headers := ["Rang", "Nom", "Score", "Distance", "Bus"]
+	var ratios := [1, 1, 2, 2, 3]
+	for i in table.columns:
+		table.set_column_title(i, headers[i])
+		table.set_column_title_alignment(i, HORIZONTAL_ALIGNMENT_LEFT)
+		table.set_column_expand_ratio(i, ratios[i])
+
+
+func _fill_ranking(table: Tree, scores: Array) -> void:
+	table.clear()
+	table.visible = not scores.is_empty()
+	var root := table.create_item()
 	for i in scores.size():
 		var row: Dictionary = scores[i]
-		var item: TreeItem = %Ranking.create_item(root)
+		var item := table.create_item(root)
 		item.set_text(0, "%02d" % (i + 1))
 		item.set_text(1, row.name)
 		item.set_text(2, "%d pts" % row.score)
 		item.set_text(3, "%d m" % row.distance)
+		if table == %WorldRanking:
+			item.set_text(4, _coach_names.get(row.get("coach", ""), "—"))
 		if i == 0:
-			for column in %Ranking.columns:
-				item.set_custom_color(column, %Ranking.get_theme_color("font_color", "MenuSection"))
+			for column in table.columns:
+				item.set_custom_color(column, table.get_theme_color("font_color", "MenuSection"))
+
+
+func refresh_scores(notice := "") -> void:
+	%ScoreTabs.current_tab = 0
+	%LocalIntro.text = notice if not notice.is_empty() else "Les 10 meilleurs scores de cet appareil."
+	var scores := _store.top_scores()
+	%EmptyScores.visible = scores.is_empty()
+	_fill_ranking(%Ranking, scores)
+
+
+func setup_world(configured: bool, enabled: bool) -> void:
+	_world_configured = configured
+	%ShareScores.disabled = not configured
+	%ShareScores.set_pressed_no_signal(configured and enabled)
+	%RefreshWorld.disabled = not configured
+	if not configured:
+		show_world_scores([])
+
+
+func world_player_id() -> String:
+	return _store.world_player_id()
+
+
+func _on_score_tab_changed(tab: int) -> void:
+	if tab == 1:
+		_request_world()
+
+
+func _request_world() -> void:
+	if %RefreshWorld.disabled:
+		return
+	%RefreshWorld.disabled = true
+	%WorldRanking.hide()
+	%WorldMessage.text = "Chargement du classement mondial…"
+	%WorldMessage.show()
+	world_requested.emit()
+
+
+func show_world_scores(rows: Array, error := "") -> void:
+	%RefreshWorld.disabled = not _world_configured
+	if not _world_configured:
+		error = WORLD_UNAVAILABLE
+	var scores := rows.slice(0, WORLD_LIMIT) if error.is_empty() else []
+	_fill_ranking(%WorldRanking, scores)
+	%WorldMessage.text = error if not error.is_empty() else "Aucun score solo publié pour le moment."
+	%WorldMessage.visible = scores.is_empty()
+
+
+func _on_sharing_toggled(enabled: bool) -> void:
+	if not _world_configured:
+		return
+	var saved := _store.set_value("share_scores", enabled)
+	sharing_changed.emit(enabled)
+	if not saved:
+		show_sharing_status("Le choix de partage ne sera conservé que pour cette session.")
+
+
+func show_sharing_status(message: String) -> void:
+	%SharingStatus.text = message
+	%SharingStatus.visible = not message.is_empty()
 
 
 func save_score(initials: String, score: int, distance: float) -> bool:

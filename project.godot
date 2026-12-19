@@ -164,6 +164,10 @@ toggle_debug_panel={
 ]
 }
 
+[leaderboard]
+
+url=""
+
 [rendering]
 
 lights_and_shadows/directional_shadow/size=8192

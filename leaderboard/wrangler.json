@@ -1,0 +1,23 @@
+{
+  "name": "bs4-classement",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "./public" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "bs4-classement",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "RATE_LIMITER",
+      "namespace_id": "408601",
+      "simple": { "limit": 24, "period": 60 }
+    }
+  ],
+  "triggers": { "crons": ["17 * * * *"] }
+}

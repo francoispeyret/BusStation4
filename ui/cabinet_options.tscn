@@ -220,35 +220,94 @@ text = "Réglages conservés pour cette session."
 visible = false
 anchor_right = 1.0
 anchor_bottom = 1.0
-theme_override_constants/separation = 14
+theme_override_constants/separation = 6
 
-[node name="Intro" type="Label" parent="ScoresPanel"]
+[node name="ScoreTabs" type="TabContainer" parent="ScoresPanel"]
+unique_name_in_owner = true
+size_flags_vertical = 3
+accessibility_name = "Classements"
+
+[node name="Local" type="VBoxContainer" parent="ScoresPanel/ScoreTabs"]
+theme_override_constants/separation = 10
+
+[node name="LocalIntro" type="Label" parent="ScoresPanel/ScoreTabs/Local"]
+unique_name_in_owner = true
 theme_type_variation = &"KeyHint"
 autowrap_mode = 2
 text = "Les 10 meilleurs scores de cet appareil."
 
-[node name="EmptyScores" type="PanelContainer" parent="ScoresPanel"]
+[node name="EmptyScores" type="PanelContainer" parent="ScoresPanel/ScoreTabs/Local"]
 unique_name_in_owner = true
 theme_type_variation = &"FleetPanel"
 
-[node name="Message" type="VBoxContainer" parent="ScoresPanel/EmptyScores"]
+[node name="Message" type="VBoxContainer" parent="ScoresPanel/ScoreTabs/Local/EmptyScores"]
 theme_override_constants/separation = 4
 
-[node name="Title" type="Label" parent="ScoresPanel/EmptyScores/Message"]
+[node name="Title" type="Label" parent="ScoresPanel/ScoreTabs/Local/EmptyScores/Message"]
 theme_type_variation = &"CoachName"
 autowrap_mode = 2
 text = "La première place est libre."
 
-[node name="Instructions" type="Label" parent="ScoresPanel/EmptyScores/Message"]
+[node name="Instructions" type="Label" parent="ScoresPanel/ScoreTabs/Local/EmptyScores/Message"]
 theme_type_variation = &"TicketBody"
 autowrap_mode = 2
 text = "Termine une course pour y inscrire tes trois lettres."
 
-[node name="Ranking" type="Tree" parent="ScoresPanel"]
+[node name="Ranking" type="Tree" parent="ScoresPanel/ScoreTabs/Local"]
 unique_name_in_owner = true
 size_flags_vertical = 3
+accessibility_name = "Classement local"
 columns = 4
 column_titles_visible = true
 hide_root = true
 hide_folding = true
 select_mode = 1
+
+[node name="Mondial solo" type="VBoxContainer" parent="ScoresPanel/ScoreTabs"]
+visible = false
+theme_override_constants/separation = 10
+
+[node name="Tools" type="HBoxContainer" parent="ScoresPanel/ScoreTabs/Mondial solo"]
+
+[node name="Intro" type="Label" parent="ScoresPanel/ScoreTabs/Mondial solo/Tools"]
+size_flags_horizontal = 3
+theme_type_variation = &"KeyHint"
+autowrap_mode = 2
+text = "Les 100 meilleurs scores en solo."
+
+[node name="RefreshWorld" type="Button" parent="ScoresPanel/ScoreTabs/Mondial solo/Tools"]
+unique_name_in_owner = true
+theme_type_variation = &"MenuBack"
+text = "Actualiser"
+disabled = true
+
+[node name="WorldMessage" type="Label" parent="ScoresPanel/ScoreTabs/Mondial solo"]
+unique_name_in_owner = true
+size_flags_vertical = 3
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="WorldRanking" type="Tree" parent="ScoresPanel/ScoreTabs/Mondial solo"]
+unique_name_in_owner = true
+visible = false
+size_flags_vertical = 3
+accessibility_name = "Classement mondial solo"
+columns = 5
+column_titles_visible = true
+hide_root = true
+hide_folding = true
+select_mode = 1
+
+[node name="ShareScores" type="CheckButton" parent="ScoresPanel"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+text = "Publier mes prochains scores solo"
+tooltip_text = "Tes initiales, ton score, ta distance et ton bus seront publics."
+disabled = true
+
+[node name="SharingStatus" type="Label" parent="ScoresPanel"]
+unique_name_in_owner = true
+visible = false
+theme_type_variation = &"KeyHint"
+autowrap_mode = 2
