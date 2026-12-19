@@ -166,7 +166,7 @@ toggle_debug_panel={
 
 [leaderboard]
 
-url=""
+url="https://bs4-classement.gamestation4.workers.dev"
 
 [rendering]
 
