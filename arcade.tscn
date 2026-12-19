@@ -17,6 +17,7 @@
 
 [ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
 [ext_resource type="Script" path="res://ui/combo.gd" id="combo"]
+[ext_resource type="Script" path="res://ui/score_gains.gd" id="score_gains"]
 [ext_resource type="Script" path="res://ui/radar_flash.gd" id="radar_flash"]
 [ext_resource type="Texture2D" path="res://assets/busstation4-title.png" id="10"]
 
@@ -146,6 +147,13 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 visible = false
+
+[node name="ScoreGains" type="Control" parent="UI/Screen/HUD"]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("score_gains")
 
 [node name="Stats" type="VBoxContainer" parent="UI/Screen/HUD"]
 offset_left = 24.0

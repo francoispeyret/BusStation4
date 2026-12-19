@@ -281,6 +281,16 @@ func set_detail(level: int) -> void:
 		_stage.daylight.cloud_shafts_enabled = _detail > 0
 	_first_chunk = -10000
 
+func score_anchor(driver: Run, side: int) -> Vector2:
+	var stage := _partner_stage if driver == _partner else _stage
+	var camera := _stage.camera
+	var center := stage.coach.global_position + Vector3.UP * float(stage.model.height) * 0.85
+	if not stage.coach.is_visible_in_tree() or camera.is_position_behind(center):
+		return Vector2.INF
+	# Garder le texte du même côté à l'écran, même pendant un 360°.
+	var edge := camera.global_basis.x * (side * float(stage.model.width) * 0.5)
+	return camera.unproject_position(center + edge)
+
 func radar_flash_origin(run: Run, lane: float, absolute_z: float) -> Vector2:
 	var camera := _stage.camera
 	var emitter := Vector3(Run.road_x(absolute_z) + lane * Run.LANE_WIDTH, 0.0, run.road_z - absolute_z)
