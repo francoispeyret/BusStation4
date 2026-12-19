@@ -6,6 +6,7 @@ const RoadView := preload("res://view/road_view.gd")
 const DURATION := 1.5
 const DRIFT := 80.0
 const GAP := 12.0
+const FULL_SIZE_POINTS := 100.0
 const COLORS := [
 	Color("#ffef26"), Color("#32ffec"), Color("#ff55b9"), Color("#a3ff36"),
 	Color("#ff9442"), Color("#73caff"), Color("#ec86ff"),
@@ -53,12 +54,13 @@ func add_gain(driver: Run, points: int) -> void:
 	gain.text = "+%dpts" % points
 	gain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gain.theme_type_variation = &"StatValue"
-	gain.add_theme_font_size_override("font_size", 40)
+	var text_scale := lerpf(0.55, 1.0, minf(points / FULL_SIZE_POINTS, 1.0))
+	gain.add_theme_font_size_override("font_size", roundi(40 * text_scale))
 	gain.add_theme_color_override("font_color", COLORS[_color_index])
 	gain.add_theme_color_override("font_outline_color", Color("#15112d"))
-	gain.add_theme_constant_override("outline_size", 8)
-	gain.add_theme_constant_override("shadow_offset_y", 4)
-	gain.add_theme_constant_override("shadow_outline_size", 7)
+	gain.add_theme_constant_override("outline_size", roundi(8 * text_scale))
+	gain.add_theme_constant_override("shadow_offset_y", roundi(4 * text_scale))
+	gain.add_theme_constant_override("shadow_outline_size", roundi(7 * text_scale))
 	add_child(gain)
 	gain.reset_size()
 	gain.pivot_offset = Vector2(gain.size.x if gain.side < 0 else 0.0, gain.size.y * 0.5)

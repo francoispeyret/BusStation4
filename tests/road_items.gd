@@ -1002,6 +1002,12 @@ func _test_score_gains(arcade: Node, run: Run) -> void:
 		"Les deux gains intègrent le combo et apparaissent de part et d’autre du bus")
 	_check(ticket.get_theme_color("font_color") != dodge.get_theme_color("font_color"),
 		"Deux gains successifs ont des couleurs distinctes")
+	gains.add_gain(run, 50)
+	var medium: Label = gains.get_child(2)
+	_check(dodge.get_theme_font_size("font_size") < medium.get_theme_font_size("font_size")
+		and medium.get_theme_font_size("font_size") < ticket.get_theme_font_size("font_size")
+		and ticket.get_theme_font_size("font_size") == 40,
+		"La taille progresse de 22 à 50 points et conserve son maximum pour le ticket de 126 points")
 	var road := arcade.get_node("Road")
 	var side: int = ticket.side
 	var start := run.time
