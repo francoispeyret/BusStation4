@@ -14,6 +14,14 @@ Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les 
 
 ![L’Écolier sur la route à côté du menu de départ](docs/media/accueil-depart-express.png)
 
+## Classement mondial solo
+
+Consultez le [top 100 mondial](https://bs4-classement.gamestation4.workers.dev/) sur le web ou dans **Classement → Mondial solo**, sans créer de compte. À égalité de points, la plus longue distance l’emporte, puis le premier record établi. L’onglet **Local** affiche les dix meilleurs scores de cet appareil, même hors connexion.
+
+Pour participer, activez **Publier mes prochains scores solo** avant de démarrer une nouvelle course solo. Signez le résultat avec trois lettres. Le jeu enregistre le score localement et tente de publier votre record. Les initiales, les points, la distance et le bus sont publics. Chaque installation conserve une place au maximum. Les talents du garage restent actifs. Les reprises de sauvegarde, la coop et les modes de test restent hors du classement mondial.
+
+Le partage est désactivé par défaut. Sa désactivation arrête les envois futurs et laisse le record déjà publié en place. [Installation du service Cloudflare et fonctionnement du classement](leaderboard/README.md).
+
 ## Garage et talents
 
 Le bouton orange **Garage** se trouve sur l’accueil, juste sous **Jouer à deux**. Cliquez sur les pneus, le moteur ou les sièges pour ouvrir directement leur arbre de talents pendant que la caméra se rapproche. Les espaces entre les pièces d’un même poste restent cliquables. La fosse est en dehors de la zone du moteur. Cliquez sur un abat-jour pour faire balancer la lampe. Au clavier ou à la manette, utilisez les flèches et validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme l’arbre et ramène à la vue d’ensemble du garage. Appuyez à nouveau pour revenir à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.

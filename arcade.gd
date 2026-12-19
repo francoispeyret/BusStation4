@@ -7,6 +7,7 @@ const Biomes = preload("res://view/biomes/terrain.gd")
 const Models = preload("res://view/arcade_meshes.res")
 const Audio = preload("res://audio/arcade_audio.gd")
 const Store := preload("res://ui/cabinet_store.gd")
+const WorldScores := preload("res://online/world_scores.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
 const CoopMenu := preload("res://ui/coop_menu.gd")
@@ -92,6 +93,7 @@ var cinematic_run: Run
 var screen := Screen.HOME
 var storage_dir := "user://"
 var startup_store: Store
+var _world := WorldScores.new()
 var fleet: Array = Models.get_meta("fleet")
 var saved := false
 var benchmark := Bench.new()
@@ -137,6 +139,13 @@ func _ready() -> void:
 	_connect_run()
 	%DebugPanel.hour_changed.connect(_set_debug_hour)
 	%CabinetOptions.setup($Road, storage_dir, startup_store)
+	add_child(_world)
+	%CabinetOptions.setup_world(not _world.endpoint.is_empty(), %CabinetOptions.share_scores)
+	%CabinetOptions.world_requested.connect(_world.fetch)
+	%CabinetOptions.sharing_changed.connect(_world.set_sharing)
+	_world.scores_received.connect(%CabinetOptions.show_world_scores)
+	_world.sharing_status.connect(%CabinetOptions.show_sharing_status)
+	_world.record_updated.connect(_refresh_visible_world)
 	_career_ui.setup(%CabinetOptions, %Menu, %HUD)
 	%UpdatePanel.initialize(storage_dir)
 	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
@@ -364,6 +373,7 @@ func _next_coach_reveal() -> String:
 	return ""
 
 func _home() -> void:
+	_world.reset_run()
 	if _coop != null and screen != Screen.HOME:
 		_close_coop()
 	var next_reveal := "" if _garage_reveal else _next_coach_reveal()
@@ -431,6 +441,8 @@ func _on_primary() -> void:
 		run.start(randi(), not %CabinetOptions.reduced_motion, 0.0, Run.LIGHT_NOON_SECONDS,
 			%CabinetOptions.talent_ranks, %CabinetOptions.completed_quests)
 		_reset_run_ui()
+		if %CabinetOptions.share_scores and not _world.endpoint.is_empty():
+			_world.begin_run(%CabinetOptions.world_player_id(), _race_coach)
 		%Life.update_lives(run.health, 0.0, false, run.bumper_health)
 		$Audio.start_run(run.speed)
 	else:
@@ -475,6 +487,7 @@ func _leave_cinematic() -> void:
 		%CinematicButton.grab_focus()
 
 func _reset_run_ui() -> void:
+	_world.reset_run()
 	_career_ui.reset()
 	saved = false
 	%Initials.clear()
@@ -947,6 +960,8 @@ func _save_score() -> void:
 	if saved:
 		%Signing.hide()
 		_open_scores(%CabinetOptions.feedback, %Primary)
+		if _career_active() and run.finished and %CabinetOptions.share_scores and not _world.endpoint.is_empty():
+			_world.submit(%Initials.text, run.score, run.distance, run.time)
 	else:
 		%Initials.grab_focus()
 		%Summary.text = "%d points · %s" % [score_run.score, %CabinetOptions.feedback]
@@ -1026,7 +1041,14 @@ func _open_settings() -> void:
 
 func _open_scores(notice := "", opener: Button = null) -> void:
 	%CabinetOptions.refresh_scores(notice)
-	_set_panel(%CabinetOptions.get_node("ScoresPanel"), "Classement local", opener if opener != null else %Scores)
+	var tabs: TabContainer = %CabinetOptions.get_node("%ScoreTabs")
+	_set_panel(%CabinetOptions.get_node("ScoresPanel"), "Classement", opener if opener != null else %Scores,
+		tabs.get_tab_bar())
+
+func _refresh_visible_world() -> void:
+	var tabs: TabContainer = %CabinetOptions.get_node("%ScoreTabs")
+	if tabs.is_visible_in_tree() and tabs.current_tab == 1:
+		_world.fetch()
 
 func _open_updates() -> void:
 	_set_panel(%UpdatePanel, %Updates.text, %Updates, %UpdatePanel.entry_control())
