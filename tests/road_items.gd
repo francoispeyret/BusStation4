@@ -1000,8 +1000,8 @@ func _test_score_gains(arcade: Node, run: Run) -> void:
 	var dodge: Label = gains.get_child(1)
 	_check(ticket.text == "+126pts" and dodge.text == "+22pts" and not ticket.get_rect().intersects(dodge.get_rect()),
 		"Les deux gains intègrent le combo et apparaissent de part et d’autre du bus")
-	_check(ticket.get_theme_color("font_color") != dodge.get_theme_color("font_color"),
-		"Deux gains successifs ont des couleurs distinctes")
+	_check(ticket.get_theme_color("font_color") == Color.WHITE and dodge.get_theme_color("font_color") == Color.WHITE,
+		"Les petits et les gros gains s’affichent en blanc")
 	gains.add_gain(run, 50)
 	var medium: Label = gains.get_child(2)
 	_check(dodge.get_theme_font_size("font_size") < medium.get_theme_font_size("font_size")

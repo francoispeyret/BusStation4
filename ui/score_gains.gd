@@ -7,10 +7,6 @@ const DURATION := 1.5
 const DRIFT := 80.0
 const GAP := 12.0
 const FULL_SIZE_POINTS := 100.0
-const COLORS := [
-	Color("#ffef26"), Color("#32ffec"), Color("#ff55b9"), Color("#a3ff36"),
-	Color("#ff9442"), Color("#73caff"), Color("#ec86ff"),
-]
 
 class Gain extends Label:
 	var player: int
@@ -19,7 +15,6 @@ class Gain extends Label:
 	var row := 0
 
 var _rng := RandomNumberGenerator.new()
-var _color_index := _rng.randi_range(0, COLORS.size() - 1)
 
 
 func clear() -> void:
@@ -49,14 +44,12 @@ func add_gain(driver: Run, points: int) -> void:
 			occupied.append(other.row)
 	while gain.row in occupied:
 		gain.row += 1
-	# Tirer une autre couleur pour distinguer deux gains successifs.
-	_color_index = (_color_index + _rng.randi_range(1, COLORS.size() - 1)) % COLORS.size()
 	gain.text = "+%dpts" % points
 	gain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gain.theme_type_variation = &"StatValue"
 	var text_scale := lerpf(0.55, 1.0, minf(points / FULL_SIZE_POINTS, 1.0))
 	gain.add_theme_font_size_override("font_size", roundi(40 * text_scale))
-	gain.add_theme_color_override("font_color", COLORS[_color_index])
+	gain.add_theme_color_override("font_color", Color.WHITE)
 	gain.add_theme_color_override("font_outline_color", Color("#15112d"))
 	gain.add_theme_constant_override("outline_size", roundi(8 * text_scale))
 	gain.add_theme_constant_override("shadow_offset_y", roundi(4 * text_scale))
