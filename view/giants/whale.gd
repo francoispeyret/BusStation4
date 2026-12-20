@@ -28,6 +28,7 @@ func _init() -> void:
 		_skin.shader = preload("res://view/giants/cat.gdshader")
 		_skin.set_shader_parameter(&"albedo_texture", surface.albedo_texture)
 		_skin.set_shader_parameter(&"whale", true)
+		_skin.set_shader_parameter(&"water_height", WATER_Y)
 	mesh.material_override = _skin
 	mesh.extra_cull_margin = 42.0
 	add_child(_water)

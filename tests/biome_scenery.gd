@@ -9,6 +9,7 @@ const Village := preload("res://view/biomes/village_layout.gd")
 const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const HermitShore := preload("res://view/giants/hermit_shore.gd")
+const WhaleBridge := preload("res://view/giants/whale_bridge.gd")
 const RabbitHill := preload("res://view/giants/rabbit_hill.gd")
 const Placement := preload("res://view/biomes/scenery_placement.gd")
 const Actor := preload("res://view/biomes/inhabitants.gd")
@@ -154,6 +155,7 @@ func _check_whale_bridge(run: Run) -> void:
 		"Le Pont de la Baleine conserve ses piles et ses poteaux")
 	_check(seen.has("bridgePortal0") and not seen.has("humpback0"),
 		"Une arche reste visible au-delà du saut et aucune autre baleine ne traverse la zone")
+	_check(seen.has("beacon_rock"), "Le phare reste visible au large du Pont de la Baleine")
 
 
 func _check_moth_avenue(run: Run) -> void:
@@ -337,6 +339,9 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 				var pose: Transform3D = child.multimesh.get_instance_transform(i)
 				var extent: AABB = pose * local
 				_check_scene_extent(grid, key, extent, hint)
+				if grid.giant_site is WhaleBridge and key == "beacon_rock":
+					_check(grid.start - extent.end.z > grid.giant_site.center + 100.0,
+						"%s : le rocher du phare laisse la zone de plongée de la Baleine dégagée" % hint)
 				if hill and key.begins_with("snowChalet"):
 					seen.chalets = seen.get("chalets", 0) + 1
 					_check(pose.origin.x > Grid.center_at(grid.start - pose.origin.z)

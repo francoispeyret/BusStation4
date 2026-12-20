@@ -4,6 +4,7 @@ extends SceneTree
 const Daylight := preload("res://view/daylight.gd")
 const RoadView := preload("res://view/road_view.gd")
 const Run := preload("res://arcade/run.gd")
+const Whale := preload("res://view/giants/whale.gd")
 
 var _failures := 0
 
@@ -23,6 +24,7 @@ func _test() -> void:
 	await _check_cloud_feather()
 	await _check_coach_shadow()
 	await _check_cloud_panorama()
+	await _check_whale_reflections()
 	RenderingServer.render_loop_enabled = true
 	quit(0 if _failures == 0 else 1)
 
@@ -316,6 +318,48 @@ func _check_coach_panel(camera: Camera3D, coach: Node3D, shaded: Image, referenc
 	var ground_shadow := _average_luminance(reference, ground_pixel) - _average_luminance(shaded, ground_pixel)
 	_check(ground_shadow > 0.045, "L’Alpin projette toujours une ombre visible sur la route.")
 	print("L’Alpin de près, contraste au sol %.3f." % ground_shadow)
+
+
+func _check_whale_reflections() -> void:
+	# Isoler les reflets sur une facette uniforme vue de dessous, à vagues fixes.
+	var viewport := _viewport(Vector2i(256, 256))
+	var camera := Camera3D.new()
+	viewport.add_child(camera)
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 12.0
+	camera.position.z = 2.0
+	camera.look_at(Vector3.UP * 10.0)
+	var whale := Whale.new()
+	var body := whale._rig.get_node("Body") as MeshInstance3D
+	var paint := body.material_override.duplicate() as ShaderMaterial
+	whale.free()
+	paint.set_shader_parameter(&"albedo_texture", null)
+	var panel := _box(viewport, Vector3(30, 0.1, 30), Vector3.UP * 10.0, Color.WHITE)
+	panel.material_override = paint
+	var scroll := Run.Giants.center_z(65)
+	RenderingServer.global_shader_parameter_set(&"course_paint_scroll", scroll)
+	var base := await _capture(viewport)
+	panel.position += Vector3(2.75, 0.0, -1.75)
+	panel.rotation.y = 0.67
+	var turned := await _capture(viewport)
+	# Décaler ensemble le tronçon et la caméra, puis compenser comme dans RoadView.
+	panel.position.z += 11.5
+	camera.position.z += 11.5
+	var moved := await _capture(viewport)
+	RenderingServer.global_shader_parameter_set(&"course_paint_scroll", scroll + 11.5)
+	var same_water := await _capture(viewport)
+	_check(_reflection_difference(base, turned) < 0.005, "Les reflets restent fixes quand la Baleine se déplace et pivote.")
+	_check(_reflection_difference(base, moved) > 0.01, "Un autre point de l’océan doit produire d’autres reflets.")
+	_check(_reflection_difference(base, same_water) < 0.005, "Le défilement du Pont ne déplace pas les reflets.")
+	viewport.free()
+
+
+func _reflection_difference(a: Image, b: Image) -> float:
+	var total := 0.0
+	for y in a.get_height():
+		for x in a.get_width():
+			total += absf(a.get_pixel(x, y).g - b.get_pixel(x, y).g)
+	return total / (a.get_width() * a.get_height())
 
 
 func _luminance_spread(image: Image, center: Vector2i) -> float:
