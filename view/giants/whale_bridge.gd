@@ -7,6 +7,7 @@ const Model := preload("res://view/giants/whale.gd")
 const APPROACH := 216.0
 const EXIT := 168.0
 const PORTAL_AHEAD := 106.0
+const BEACON_AHEAD := 144.0
 
 var center: float
 var whale: Model
@@ -38,9 +39,12 @@ func populate(plot) -> void:
 	if portal >= 0.0 and portal < plot.CHUNK:
 		portal = clampf(portal, 7.0, plot.CHUNK - 7.0)
 		plot._add("bridgePortal0", portal, 0.0, 1.0, atan(Road.road_slope(plot.start + portal)), plot.Placement.Support.DECK)
-	# Un seul phare au large, au-delà de la zone d’immersion.
-	if local <= -12.0 and local > -12.0 - plot.CHUNK:
-		plot._add("beacon_rock", 34.0, 55.0, 1.14, 0.23, plot.Placement.Support.WATER)
+	# Reculer le phare derrière l’arche pour dégager la plongée. Les 20 m
+	# de marge gardent tout le rocher dans son tronçon, même en virage.
+	var beacon := local + BEACON_AHEAD
+	if beacon >= 0.0 and beacon < plot.CHUNK:
+		beacon = clampf(beacon, 20.0, plot.CHUNK - 20.0)
+		plot._add("beacon_rock", beacon, 40.0, 1.14, 0.23, plot.Placement.Support.WATER)
 	await plot._bridge(true)
 
 

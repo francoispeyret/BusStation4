@@ -1,5 +1,8 @@
 // Deux trains d'ondes déforment le même réseau sur la mer et sous la Baleine.
-float sea_caustics(vec2 p, float seconds) {
+const float SEA_CAUSTIC_SCALE = 4.0;
+
+float sea_caustics(vec2 point, float seconds) {
+	vec2 p = point / SEA_CAUSTIC_SCALE;
 	vec2 q = p + 0.53 * sin(p.yx * 1.14 + seconds * vec2(0.52, -0.36));
 	vec3 waves = sin(vec3(q.x, 0.53 * q.x + q.y, 0.73 * q.y - q.x)
 		+ seconds * vec3(0.19, -0.27, 0.17));
