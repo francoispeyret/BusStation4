@@ -16,9 +16,11 @@ Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les 
 
 ## Motifs de route
 
-Le [guide illustré des 50 motifs](docs/motifs-de-route.pdf) montre les trajectoires en solo et en coop. Les obstacles et les bonus dessinent des diagonales, des portes et des slaloms sur trois à six rangées. Un mur laisse au moins un passage sur les trois voies du solo et deux sur les cinq voies de la coop. Surveillez aussi les véhicules en mouvement.
+Le [guide illustré des 80 motifs](docs/motifs-de-route.pdf) montre les trajectoires et les effets des chocs. Chaque motif compte cinq à dix rangées. Les diagonales, les murs et les slaloms laissent au moins un passage sur les trois voies du solo et deux sur les cinq voies de la coop. Repérez aussi les objets sur les accotements et les véhicules en panne. Dans 24 motifs, un véhicule peut arriver en face ou se laisser dépasser. Le point de rencontre dépend de votre allure et de la circulation.
 
-Les cinq derniers motifs sont exclus du tirage suivant, y compris en miroir. Les motifs difficiles entrent en jeu à 15 % de difficulté et les motifs experts à 30 %. En LAN, les deux pilotes doivent utiliser la même version du générateur.
+La première séquence se joue sans circulation ni perte de cœur. Cônes, cartons, flaques et animaux permettent de s’entraîner à changer de voie. Dès le deuxième motif, vous pouvez rencontrer des séquences difficiles. Les motifs experts arrivent à 20 % de difficulté, les extrêmes à 35 %. Au-delà de 60 %, des cônes peuvent prolonger les obstacles et des barrières bordent alors les passages extérieurs. Dès 200 %, deux rangées de cônes encadrent les obstacles et des éboulis remplacent ces barrières.
+
+Les huit derniers motifs sont exclus du tirage suivant, y compris en miroir. En LAN, les deux pilotes doivent utiliser la même version du générateur.
 
 ## Classement mondial solo
 

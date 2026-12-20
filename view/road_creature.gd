@@ -1,5 +1,5 @@
 extends MeshInstance3D
-## Les animaux restent sur leur empreinte. Seul le squelette réagit au bus.
+## Les animaux s’animent sur place et bondissent à la verticale au contact.
 
 const Hazards := preload("res://arcade/road_hazards.gd")
 const Legs := preload("res://view/biomes/wildlife_legs.gd")
@@ -74,6 +74,30 @@ func animate(time: float, id: int, distance: float, yaw: float, reduced_motion: 
 
 func _rotate(bone: StringName, pitch: float, yaw := 0.0, roll := 0.0) -> void:
 	rig.set_bone_pose_rotation(rig.find_bone(bone), Quaternion.from_euler(Vector3(pitch, yaw, roll)))
+
+
+func startle(progress: float) -> void:
+	# La pose de veille est recalculée par animate() avant chaque sursaut.
+	var leap := 4.0 * progress * (1.0 - progress)
+	position.y += 4.25 * leap
+	var beat := sin(5.0 * PI * progress)
+	if _kind == "duck":
+		_react(&"Jaw", -0.42 * leap)
+		for s: float in [-1, 1]:
+			_react(&"WingL" if s < 0 else &"WingR", -(0.64 + 0.41 * beat) * leap, 0.25 * s * leap)
+	elif _kind == "tuna":
+		_react(&"Tail", -0.24 * leap, 0.46 * beat * leap)
+		_react(&"Tip", 0.0, 0.57 * sin(5.0 * PI * progress - 0.8) * leap)
+	else:
+		_react(&"Tail", 0.67 * leap, 0.28 * beat * leap)
+		_react(&"EarL", -0.44 * leap)
+		_react(&"EarR", -0.44 * leap)
+
+
+func _react(bone: StringName, pitch: float, yaw := 0.0) -> void:
+	var index := rig.find_bone(bone)
+	var delta := Quaternion.from_euler(Vector3(pitch, yaw, 0.0))
+	rig.set_bone_pose_rotation(index, rig.get_bone_pose_rotation(index) * delta)
 
 
 func _fox(t: float, alert: float, side: float) -> void:

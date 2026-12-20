@@ -35,7 +35,7 @@ func _state(run: Run) -> Array:
 	return [run.course_seed, run.time, run.distance, run.road_z, run.lane_x, run.world_heading,
 		run.speed, run.target_speed, run.health, run.score, run._bonus, run.combo_hundredths,
 		run.phase, run._phase_time, run.lap, run.difficulty_percent, run.lighting_time(),
-		run.objects, run.traffic, run.impacts, run.tire_tracks.marks, run.spell_queue, run.spell_progress,
+		run.objects, run.traffic, run._traffic.pattern_queue, run.impacts, run.tire_tracks.marks, run.spell_queue, run.spell_progress,
 		run.passengers.aboard, run.passengers.entering, run.passengers.boarded, run.alien_ride,
 		run._loot_ready_z, run._dodge_progress, run._next_road_item_z, run._recent_patterns, run._random_state,
 		run._scenery_state, run._placement_rng.state, run._loot_rng.state, run._traffic._rng.state,
@@ -73,15 +73,21 @@ func _test_invalid() -> void:
 	data.erase("_michu_lap")
 	data.erase("_dodge_forced")
 	data.erase("_recent_patterns")
+	data._traffic.erase("pattern_queue")
 	var legacy := Snapshot.decode(var_to_bytes(data))
 	_check(legacy != null and legacy._infractions == 0 and legacy.michu_lap == 0, "Reprise avant Michu")
-	_check(legacy != null and legacy._recent_patterns.is_empty() and legacy.objects == run.objects,
+	_check(legacy != null and legacy._recent_patterns.is_empty() and legacy._traffic.pattern_queue.is_empty()
+		and legacy.objects == run.objects,
 		"Une sauvegarde antérieure au catalogue reprend avec ses objets et un historique vierge")
 	data._pending_bosses = PackedInt32Array([999])
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un boss inconnu")
 	data._pending_bosses = PackedInt32Array()
 	data._traffic.erase("_rng")
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser une simulation incomplète")
+	run._traffic.plan_pattern_vehicle(1.0, 330.0, 1)
+	data = bytes_to_var(Snapshot.encode(run))
+	data._traffic.pattern_queue[-1].erase("direction")
+	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un véhicule planifié sans sens de circulation")
 	run.start_scenic(23)
 	_check(Snapshot.encode(run).is_empty(), "La cinématique reste hors des sauvegardes")
 
@@ -108,6 +114,11 @@ func _test_tricks() -> void:
 
 func _test_driving() -> void:
 	var run := Run.new()
+	run.start(23)
+	run.objects.clear()
+	run._traffic.pattern_queue.clear()
+	run._traffic.plan_pattern_vehicle(-1.0, 108.0, -1)
+	_resume(run, 120, "la programmation d’un véhicule à contresens")
 	run.start_level_test(34, 0xfedcba98)
 	run._traffic.add_vehicle("delivery_van", 1, -1.0, 62.0)
 	run._add_object(0.0, 1.0, "ticket")

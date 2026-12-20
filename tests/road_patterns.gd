@@ -9,7 +9,7 @@ var failures := 0
 
 
 func _initialize() -> void:
-	_check(Patterns.CATALOG.size() == 50, "Le catalogue comporte 50 motifs.")
+	_check(Patterns.CATALOG.size() == 80, "Le catalogue comporte 80 motifs.")
 	for wide in [false, true]:
 		var seen := {}
 		for index in Patterns.CATALOG.size():
@@ -18,14 +18,16 @@ func _initialize() -> void:
 			seen[normal] = true
 			for mirror in [false, true]:
 				var rows := Patterns.rows(index, wide, mirror)
-				_check_layout(rows, wide, Patterns.CATALOG[index].name)
+				_check_layout(rows, wide, Patterns.CATALOG[index])
 				_check_drive(rows, wide, 5, 216.0, index)
 				_check_drive(rows, wide, 350, 4424.0, index)
+		_check_opening(wide)
+		_check_shoulders(wide)
 		_check_borders(wide)
 	_check_selection()
 	_check_relay()
 	if failures == 0:
-		print("50 motifs vérifiés en solo, en coop et en miroir, sur 400 parcours.")
+		print("%d motifs vérifiés en solo, en coop et en miroir, sur %d parcours." % [Patterns.CATALOG.size(), Patterns.CATALOG.size() * 8])
 	quit(1 if failures else 0)
 
 
@@ -36,7 +38,10 @@ func _check(ok: bool, message: String) -> void:
 			printerr(message)
 
 
-func _check_layout(rows: PackedStringArray, wide: bool, label: String) -> void:
+func _check_layout(rows: PackedStringArray, wide: bool, pattern: Dictionary) -> void:
+	var label: String = pattern.name
+	_check(rows.size() >= 5 and rows.size() <= 10, label + " / longueur")
+	_check(pattern.rank != 5 or rows.size() == 10, label + " / dix rangées pour le rang extrême")
 	var home := PackedInt32Array([1, 3]) if wide else PackedInt32Array([1])
 	var previous := home
 	var offsets := Patterns.offsets(rows, Run.RoadDensity.ITEM_MIN_GAP)
@@ -45,11 +50,18 @@ func _check_layout(rows: PackedStringArray, wide: bool, label: String) -> void:
 		var openings := Patterns.path(row)
 		_check(row.length() == (5 if wide else 3) and openings.size() == home.size(), label + " / voies")
 		var objects := 0
-		for cell in row:
-			_check(cell in ".-+^=X#o~*s", label + " / case inconnue")
+		var shoulders := 0
+		for j in row.length():
+			var cell := row[j]
+			_check(cell in ".-+^=XFAVv" or cell in Patterns.FIXED or cell in Patterns.SHOULDER, label + " / case inconnue")
+			if cell in Patterns.SHOULDER:
+				shoulders += 1
+				_check(j == 0 or j == row.length() - 1, label + " / accotement intérieur")
+			if pattern.rank == 1:
+				_check(cell in ".-+^ocA~dsw", label + " / dégât au premier rang")
 			if cell not in ".-":
 				objects += 1
-		_check(objects > 0 and (objects == 1 or ("^" not in row and "=" not in row)), label + " / portique")
+		_check(objects > 0 and (objects - shoulders == 1 or ("^" not in row and "=" not in row)), label + " / portique")
 		for bus in home.size():
 			_check(absi(previous[bus] - openings[bus]) <= 1, label + " / décalage trop grand")
 			if i == rows.size() - 1:
@@ -100,6 +112,45 @@ func _check_drive(rows: PackedStringArray, wide: bool, percent: int, start_z: fl
 					return
 
 
+func _check_opening(wide: bool) -> void:
+	var run := Run.new(true, false, wide)
+	for seed_value in range(1, 49):
+		run.start(seed_value)
+		_check(Patterns.CATALOG[run._recent_patterns[0]].rank == 1, "La première séquence doit être permissive.")
+		var count := 0
+		for item in run.objects:
+			if item.z > run._traffic._next_spawn or item.has("pickup_type") or item.type == "ramp":
+				continue
+			count += 1
+			var definition: Dictionary = Run.RoadHazards.DEFINITIONS.get(item.type, {})
+			_check(item.type in ["cone", "oil", "delivery_box"] or definition.get("bumper", false),
+				"Le premier motif ne doit jamais coûter de cœur.")
+		_check(count >= 5, "Le premier motif doit contenir au moins cinq obstacles sans dégâts.")
+		for plan in run._traffic.pattern_queue:
+			_check(plan.z > run._traffic._next_spawn, "Rencontre mobile avant la fin du premier motif.")
+
+
+func _check_shoulders(wide: bool) -> void:
+	var run := Run.new(true, false, wide)
+	run.start(11)
+	var layout := PackedStringArray(["-###-", "b-#-w"] if wide else ["-##", "b-w"])
+	var offsets := Patterns.offsets(layout, Run.RoadDensity.ITEM_MIN_GAP)
+	for cones in 3:
+		run.objects.clear()
+		run._place_pattern(layout, offsets, 300.0, 1, cones)
+		var edges: Array[String] = []
+		for item in run.objects:
+			if item.get("shoulder", false):
+				var offset: float = absf(item.lane) * Run.LANE_WIDTH
+				_check(offset > run.road_half_width and offset < run.drivable_half_width, "Objet hors de l’accotement")
+				edges.append(item.type)
+		var extra := 0 if cones == 0 else (2 if wide else 1)
+		_check(edges.size() == 2 + extra and edges.slice(extra) == ["barrier", "oil"],
+			"Les renforts conservent les objets de bordure prévus.")
+		for i in extra:
+			_check(edges[i] == ("barrier" if cones == 1 else "rockfall"), "Renfort du mauvais palier.")
+
+
 func _check_borders(wide: bool) -> void:
 	var run := Run.new(true, false, wide)
 	run.start(9)
@@ -123,17 +174,22 @@ func _check_selection() -> void:
 	rng.seed = 49
 	var recent := PackedInt32Array()
 	var seen := {}
-	for percent in [5, 15, 30, 60, 100, 350]:
+	for percent in [5, 10, 20, 35, 60, 100, 200, 350]:
+		var ranks := {}
 		for i in 300:
 			var index := Patterns.pick(rng, percent, recent)
 			var rank: int = Patterns.CATALOG[index].rank
-			_check(index not in recent, "Cinq autres motifs doivent précéder une répétition.")
-			_check((rank < 3 or percent >= 15) and (rank < 4 or percent >= 30), "Motif trop difficile pour le palier.")
+			_check(index not in recent, "Huit autres motifs doivent précéder une répétition.")
+			ranks[rank] = true
 			recent.append(index)
 			if recent.size() > Patterns.HISTORY:
 				recent.remove_at(0)
 			seen[index] = true
-	_check(seen.size() == Patterns.CATALOG.size(), "Les 50 motifs doivent pouvoir sortir.")
+		var first := 4 if percent >= 200 else (3 if percent >= 100 else (2 if percent >= 60 else 1))
+		var last := 5 if percent >= 35 else (4 if percent >= 20 else 3)
+		for rank in range(1, 6):
+			_check(ranks.has(rank) == (rank >= first and rank <= last), "Rang %d à %d %%" % [rank, percent])
+	_check(seen.size() == Patterns.CATALOG.size(), "Tous les motifs doivent pouvoir sortir.")
 
 
 func _check_relay() -> void:
@@ -147,5 +203,6 @@ func _check_relay() -> void:
 	second._take_shared_road(first)
 	second._fill_road(790.0)
 	reference._fill_road(790.0)
-	_check(reference.objects == second.objects and reference._recent_patterns == second._recent_patterns,
+	_check(reference.objects == second.objects and reference._recent_patterns == second._recent_patterns
+		and reference._traffic.pattern_queue == second._traffic.pattern_queue,
 		"La relève en coop conserve les tirages et la mémoire des motifs.")

@@ -3,6 +3,7 @@ extends SceneTree
 const CoopRun := preload("res://arcade/coop_run.gd")
 const Run := preload("res://arcade/run.gd")
 const Traffic := preload("res://arcade/traffic.gd")
+const Snapshot := preload("res://arcade/run_snapshot.gd")
 const Car := preload("res://view/traffic_car.gd")
 const TrafficModels := preload("res://view/traffic_models.gd")
 const TrafficView := preload("res://view/traffic_view.gd")
@@ -383,6 +384,159 @@ func _test_narrow_passage() -> void:
 	run._traffic.advance(run, FRAME, 0.0, false)
 	_check(car.indicator == 0 and car.swerve_time < 0.0,
 		"Une voiture renonce au déport vers la seule ouverture d’un mur")
+
+
+func _test_pattern_traffic() -> void:
+	var run := Run.new()
+	run.start(0xfedcba98)
+	run.objects.clear()
+	run._traffic.reset(run.course_seed)
+	run._traffic._next_spawn = INF
+	var target := Run.Road.z_at_distance(440.0)
+	run._traffic.plan_pattern_vehicle(1.0, target, -1)
+	run._traffic.advance(run, FRAME, 0.0, true)
+	_check(run.traffic.is_empty() and run._traffic.pattern_queue.size() == 1,
+		"Un véhicule planifié à 440 m attend hors de la zone de suppression")
+	var resumed := Snapshot.decode(Snapshot.encode(run))
+	_check(resumed != null and resumed._traffic.pattern_queue == run._traffic.pattern_queue,
+		"Le rendez-vous est sauvegardé avant l’apparition du véhicule")
+	if resumed == null:
+		return
+	var rng := run._traffic._rng.state
+	var kinds := run._traffic._kind_rng.state
+	for copy in [run, resumed]:
+		copy.road_z = Run.Road.z_at_distance(350.0)
+		copy._traffic.advance(copy, FRAME, 0.0, true)
+	_check(run.traffic.size() == 1 and run.traffic == resumed.traffic
+		and run._traffic._rng.state == rng and run._traffic._kind_rng.state == kinds,
+		"Le même véhicule apparaît sans consommer les tirages de la circulation ordinaire")
+	if run.traffic.size() == 1:
+		var car := run.traffic[0]
+		_check(car.direction == -1 and car.lane == 1.0 and car.swerve_at < 0.0 and car.speed > 0.0,
+			"Une voiture en sens inverse à droite conserve sa voie réservée")
+		car.z = 2.0
+		run.lane_x = 1.0
+		run.world_heading = atan(Run.road_slope(run.road_z))
+		run._traffic.advance(run, FRAME, 0.0, true)
+		_check(car.has("impact") and run.health == Run.MAX_HEALTH - 0.5,
+			"Le choc avec un véhicule du motif emploie les règles de la circulation")
+	run._traffic.plan_pattern_vehicle(-1.0, target, 1)
+	run._traffic.reset(123)
+	_check(run._traffic.pattern_queue.is_empty(), "Un redémarrage annule les anciens rendez-vous")
+
+
+func _test_pattern_exclusions() -> void:
+	var run := Run.new()
+	run.start(27)
+	run.objects.clear()
+	run._traffic.reset(27)
+	run._traffic._next_spawn = INF
+	run._traffic.plan_pattern_vehicle(-1.0, 85.0, 1)
+	run._add_pattern_row("#-#", 60.0, 1)
+	run._traffic.advance(run, FRAME, 0.0, true)
+	_check(run.traffic.is_empty() and run._traffic.pattern_queue.size() == 1,
+		"Un mur empêche le départ du véhicule dans son couloir")
+	run.objects.clear()
+	run._traffic.advance(run, FRAME, 0.0, true)
+	_check(run.traffic.size() == 1 and run._traffic.pattern_queue.is_empty(),
+		"Le trafic du motif repart si le passage se libère à temps")
+	for edge: float in [Run.Road.stop_z(1) - Run.Road.STOP_CLEAR_BEFORE,
+			Run.Toll.gate_z(8) + Run.Toll.CLEAR_FROM]:
+		run.traffic.clear()
+		run.road_z = edge - 85.0
+		run._traffic.plan_pattern_vehicle(1.0, edge - 8.0, -1)
+		run._traffic.advance(run, FRAME, 0.0, true)
+		_check(run.traffic.is_empty(), "La projection du départ épargne le quai et le péage")
+		run.road_z = edge - 30.0
+		run._traffic.advance(run, FRAME, 55.0, true)
+		_check(run.traffic.is_empty() and run._traffic.pattern_queue.is_empty(),
+			"Une occasion dépassée ne provoque pas d’apparition tardive")
+
+
+func _test_pattern_braking() -> void:
+	for direction: int in [-1, 1]:
+		var run := Run.new()
+		run.start(27)
+		run.objects.clear()
+		run._traffic.reset(27)
+		run._traffic._next_spawn = INF
+		var wall := 85.0 + direction * 30.0
+		run._add_pattern_row("#-#", wall, 1)
+		run._traffic.plan_pattern_vehicle(1.0, 85.0, direction)
+		run._traffic.advance(run, FRAME, 0.0, true)
+		run.speed = 0.0
+		for i in 200:
+			run._traffic.advance(run, 0.1, 0.0, true)
+		_check(run.traffic.size() == 1 and run.traffic[0].speed < 0.001
+			and is_equal_approx(run.traffic[0].z, wall - direction * 8.0),
+			"Si le bus s’arrête, le véhicule du motif freine en amont du mur dans son sens")
+
+
+func _test_pattern_coop() -> void:
+	for direction in [-1, 1]:
+		var coop := CoopRun.new()
+		coop.start(63)
+		var first := coop.players[0]
+		var second := coop.players[1]
+		first.objects.clear()
+		first._traffic.reset(63)
+		first._traffic._next_spawn = INF
+		var target := Run.Road.z_at_distance(4480.0)
+		first._traffic.plan_pattern_vehicle(2.0 * direction, target, direction)
+		first.road_z = Run.Road.z_at_distance(4380.0)
+		second.depth_offset = Run.MAX_DEPTH_OFFSET
+		second.road_z = second._road_z_at_course(first.road_z)
+		first._traffic.advance(first, FRAME, 0.0, true)
+		_check(first.traffic.size() == 1 and second.traffic.size() == 1,
+			"Le bus en tête active une seule voiture partagée sur cinq voies")
+		if first.traffic.is_empty():
+			continue
+		var car := first.traffic[0]
+		var origin: float = car.z + first.road_z
+		second._take_shared_road(first)
+		_check(is_equal_approx(car.z + second.road_z, origin) and second._traffic.pattern_queue.is_empty(),
+			"La relève conserve la position du véhicule actif sans nouvelle apparition")
+		for player in coop.players:
+			var start := Run.Road.metres_at_z(origin)
+			var bus := Run.Road.metres_at_z(player.road_z)
+			var duration: float = (start - bus) / (player.speed / 3.6 - car.speed * direction)
+			_check(absf(bus + player.speed / 3.6 * duration - 4480.0) < 4.0,
+				"Le rendez-vous de chaque pilote se fait à moins de 4 m de la rangée")
+
+
+func _test_pattern_catalog() -> void:
+	const Patterns := Run.RoadPatterns
+	for wide in [false, true]:
+		var run := Run.new(true, false, wide)
+		for index in Patterns.CATALOG.size():
+			for mirror in [false, true]:
+				var rows := Patterns.rows(index, wide, mirror)
+				if not ("v" in rows[0] or "V" in rows[-1]):
+					continue
+				for percent in [5, 350]:
+					run.start(index + 1)
+					run.objects.clear()
+					run._traffic.reset(run.course_seed)
+					run._traffic._next_spawn = INF
+					var offsets := Patterns.offsets(rows, Run.RoadDensity.gaps(percent).x)
+					var cones := Patterns.cone_rows(run._placement_rng, percent)
+					run._place_pattern(rows, offsets, 220.0, 1, cones)
+					for i: int in [0, rows.size() - 1]:
+						var direction := 1 if i == 0 else -1
+						var column := rows[i].find("v" if direction > 0 else "V")
+						if column < 0:
+							continue
+						var target := 220.0 + offsets[i]
+						var previous := run.road_z
+						run.road_z = Run.Road.z_at_distance(target - 90.0)
+						for item in run.objects:
+							item.z -= run.road_z - previous
+						run._traffic.advance(run, FRAME, run.road_z - previous, true)
+						var car: Dictionary = {} if run.traffic.is_empty() else run.traffic.back()
+						_check(car.get("direction", 0) == direction and car.lane == run.lanes[column]
+							and is_equal_approx(car.pattern_z, Run.Road.z_at_distance(target)),
+							"Véhicule absent ou déplacé dans %s (%d voies, miroir %s, %d %%)" % [
+								Patterns.CATALOG[index].name, run.lanes.size(), mirror, percent])
 
 
 func _test_interrupted_signal() -> void:
@@ -1086,6 +1240,11 @@ func _test() -> void:
 	_test_lane_signals(1)
 	_test_lane_signals(-1)
 	_test_narrow_passage()
+	_test_pattern_traffic()
+	_test_pattern_exclusions()
+	_test_pattern_braking()
+	_test_pattern_coop()
+	_test_pattern_catalog()
 	_test_interrupted_signal()
 	_test_passing()
 	_test_road_hazards()

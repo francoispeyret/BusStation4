@@ -496,8 +496,8 @@ func _update_props(run) -> void:
 	if not displaced.is_empty():
 		objects = objects + displaced
 	for object: Dictionary in objects:
-		if object.get("collected", false) or BossView.renders_road_object(object.type) \
-				or (run.lanes.size() > 3 and object.z > 245.0):
+		# La simulation réserve des motifs entiers bien au-delà des premiers tronçons visibles.
+		if object.z > 245.0 or object.get("collected", false) or BossView.renders_road_object(object.type):
 			continue
 		var id: int = object.id
 		var breakdown: bool = object.type in Run.RoadHazards.BREAKDOWNS
@@ -539,3 +539,39 @@ func _update_props(run) -> void:
 		if not seen.has(id):
 			_visible_props[id].queue_free()
 			_visible_props.erase(id)
+	if not _effects.reduced_motion:
+		_react_to_contacts(run)
+
+
+func _react_to_contacts(run: Run) -> void:
+	# Les deux pilotes ont leur propre horloge. Un second choc relance le geste.
+	var partner = run.teammate()
+	if run.impacts.is_empty() and (partner == null or partner.impacts.is_empty()):
+		return
+	var progress := {}
+	for driver in [run, partner]:
+		if driver == null:
+			continue
+		for hit in driver.impacts:
+			if not hit.has("object_id") or not _visible_props.has(hit.object_id):
+				continue
+			var p: float = (driver.time - hit.start) / hit.duration
+			if p >= 0.0 and p < progress.get(hit.object_id, 1.0):
+				progress[hit.object_id] = p
+	for id in progress:
+		var prop: MeshInstance3D = _visible_props[id]
+		var p: float = progress[id]
+		var recoil := sin(4.0 * PI * p) * (1.0 - p) * (1.0 - p)
+		if prop is RoadCreature:
+			prop.startle(p)
+		else:
+			match prop.get_meta("kind"):
+				"trash_bin", "washing_machine":
+					var tilt := 0.32 * recoil
+					prop.rotation.x -= tilt
+					prop.position.y += absf(sin(tilt)) * prop.mesh.get_aabb().size.z * 0.5
+				"tree_trunk", "fallen_fir", "branch":
+					prop.rotation.z += 0.19 * recoil
+					prop.position.y += 0.29 * absf(recoil)
+				"rockfall", "boulder":
+					prop.position.z -= 0.10 * recoil

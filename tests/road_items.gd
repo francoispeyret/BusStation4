@@ -64,7 +64,7 @@ func _test_course() -> void:
 		_check(not Run.Road.is_stop_clearway(z), "Le placement laisse libre l’approche du quai")
 		var offset := absf(lane) * Run.LANE_WIDTH
 		if offset > Run.Road.ROAD_HALF_WIDTH:
-			_check((kind in Run.HAZARDS or kind == "rockfall") and lane_count == 1 and offset < Run.Road.DRIVABLE_HALF_WIDTH,
+			_check(kind in Run.RoadPatterns.SHOULDER.values() and lane_count == 1 and offset < Run.Road.DRIVABLE_HALF_WIDTH,
 				"Les obstacles d’accotement occupent la bande extérieure accessible au bus")
 			continue
 		if kind == "radar":
@@ -84,28 +84,44 @@ func _test_course() -> void:
 	for i in range(1, positions.size()):
 		_check(positions[i] - positions[i - 1] >= Run.RoadDensity.ITEM_MIN_GAP - 0.001,
 			"Les rangées successives gardent leur espacement longitudinal")
-	_check(["ticket", "radar", "rockfall"].all(func(kind): return kinds.has(kind)),
-		"La route conserve les tickets, radars et éboulis")
+	# Un seul parcours peut désormais enchaîner des motifs sans aucun radar.
+	for seed_value in range(42, 49):
+		for entry: Array in _sample_course(seed_value).values():
+			kinds[entry[0]] = true
+	_check(["ticket", "radar", "rockfall", "broken_car", "broken_bus", "delivery_box"].all(func(kind): return kinds.has(kind)),
+		"La route conserve les tickets, radars, éboulis, véhicules en panne et cartons")
 
 
 func _test_difficulty_density() -> void:
 	var counts: Array[int] = []
+	var dangers: Array[int] = []
 	var sampled := Run.new(true, false)
-	for percent: int in [5, 25, 350]:
+	for percent: int in [5, 25, 60, 350]:
 		var count := 0
-		for seed_value in range(1, 13):
-			sampled.start(seed_value)
+		var damage := 0
+		for seed_value in range(1, 49):
+			# Fixer le niveau avant le premier tirage et mesurer la même longueur de route.
+			sampled._reset_start(seed_value, false, 0.0, Run.LIGHT_NOON_SECONDS, 0)
 			sampled._difficulty_percent = percent
 			sampled._fill_road(700.0)
-			count += sampled.objects.size()
+			for item in sampled.objects:
+				if item.z > 700.0 or item.has("pickup_type") or item.type in ["ramp", "radar"]:
+					continue
+				count += 1
+				if item.type in ["barrier", "pothole", "rockfall"] or Hazards.DEFINITIONS.get(item.type, {}).has("damage"):
+					damage += 1
 		counts.append(count)
+		dangers.append(damage)
 		sampled._traffic._next_spawn = 0.0
 		sampled._traffic.advance(sampled, 0.0, 0.0, true)
 		var gap := Run.Road.metres_at_z(sampled._traffic._next_spawn)
 		_check(gap > 0.0 and gap <= Run.RoadDensity.gaps(percent).y * 1.28 + 0.001,
 			"La difficulté commune règle aussi les tirages de circulation")
-	_check(counts[2] > 3 * counts[0] and counts[1] > counts[0],
-		"Une difficulté de 350 % densifie la route même avec les mêmes graines")
+	for i in range(1, counts.size()):
+		_check(counts[i] > counts[i - 1] and dangers[i] > dangers[i - 1],
+			"Chaque palier mesuré densifie les obstacles et les risques de dégâts")
+	_check(counts[-1] > 3 * counts[0] and dangers[-1] > 4 * dangers[0],
+		"Les routes extrêmes multiplient les obstacles et les risques de dégâts")
 
 
 func _test_difficulty_tolls() -> void:
@@ -197,6 +213,15 @@ func _test_biome_obstacles() -> void:
 	}
 	for biome: String in by_biome:
 		var expected: Array = universal + by_biome[biome]
+		for animal in [false, true]:
+			var pool: Array = by_biome[biome].filter(func(kind): return Hazards.DEFINITIONS[kind].get("bumper", false) == animal)
+			if pool.is_empty():
+				pool.append(Hazards.DELIVERY_BOX)
+			var themed := {}
+			for roll in pool.size():
+				themed[Hazards.themed(biome, roll, animal)] = true
+			_check(pool.all(func(kind): return themed.has(kind)),
+				"Les cases de décor et d’animaux utilisent toutes les variantes de " + biome)
 		var draw_count := 100 * expected.size() * (expected.size() - Hazards.BREAKDOWNS.size())
 		var seen: Dictionary[String, int] = {}
 		for roll in draw_count:

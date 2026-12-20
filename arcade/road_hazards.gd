@@ -76,7 +76,7 @@ const DEFINITIONS := {
 }
 
 
-static func pick(biome: String, roll: int) -> String:
+static func _eligible(biome: String) -> Array[String]:
 	var eligible: Array[String] = []
 	for kind: String in DEFINITIONS:
 		var definition: Dictionary = DEFINITIONS[kind]
@@ -84,6 +84,19 @@ static func pick(biome: String, roll: int) -> String:
 			continue
 		if biome not in definition.get("excluded", []):
 			eligible.append(kind)
+	return eligible
+
+
+static func themed(biome: String, roll: int, animal: bool) -> String:
+	var choices: Array[String] = []
+	for kind in _eligible(biome):
+		if kind not in BREAKDOWNS and kind != DELIVERY_BOX and DEFINITIONS[kind].get("bumper", false) == animal:
+			choices.append(kind)
+	return choices[posmod(roll, choices.size())] if not choices.is_empty() else DELIVERY_BOX
+
+
+static func pick(biome: String, roll: int) -> String:
+	var eligible := _eligible(biome)
 	var choice := eligible[posmod(roll, eligible.size())]
 	# Le quotient garde un tirage de pourcentage distinct du choix de l'obstacle.
 	var breakdown_roll := floori(float(roll) / eligible.size())

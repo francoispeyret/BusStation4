@@ -42,8 +42,14 @@ const BUMPERS := ["motorcycle", "chopper"]
 const SCENIC_FAST_VEHICLES := ["car", "convertible", "motorcycle", "chopper"]
 const SCENIC_HEADWAY_SECONDS := 1.4
 const SCENIC_MIN_GAP := 4.0
+const PATTERN_VEHICLES := ["car", "convertible", "work_van"]
+const PATTERN_APPROACH := 96.0
+const PATTERN_TRAVEL := 32.0
+const PATTERN_CLEARANCE := 10.0
 
 var vehicles: Array[Dictionary] = []
+# Seul le rendez-vous est absolu. La relève coop recale déjà les véhicules actifs.
+var pattern_queue: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _kind_rng := RandomNumberGenerator.new()
 var _next_spawn := 0.0
@@ -53,6 +59,7 @@ var _scenic_spawn_delays: Dictionary[int, float] = {-1: 0.0, 1: 0.0}
 
 func reset(course_seed: int, start_z := 0.0) -> void:
 	vehicles.clear()
+	pattern_queue.clear()
 	_rng.seed = course_seed ^ 0x5ba71c
 	_kind_rng.seed = course_seed ^ 0x67d79b32
 	_next_spawn = start_z + _rng.randf_range(22, 58)
@@ -62,20 +69,108 @@ func reset(course_seed: int, start_z := 0.0) -> void:
 
 
 func add_vehicle(kind: String, direction: int, lane: float, z: float) -> Dictionary:
-	_serial += 1
 	var variants := Jackie.ROW_SIZE if kind == "jackie_car" else 3
 	var speed_range: Vector2 = SPEEDS.get(kind, SPEEDS.car)
-	var vehicle := {"id": _serial, "type": kind, "direction": direction, "lane": lane, "z": z,
-		"variant": _rng.randi_range(0, variants - 1), "color_index": _rng.randi_range(0, 7),
-		"speed": _rng.randf_range(speed_range.x, speed_range.y),
-		"home_lane": lane, "swerve_at": -1.0, "swerve_time": -1.0, "indicator": 0,
-		"yaw": 0.0, "roll": 0.0, "pitch": 0.0, "height": 0.0}
+	var vehicle := _spawn_vehicle(kind, direction, lane, z, _rng.randi_range(0, variants - 1),
+		_rng.randi_range(0, 7), _rng.randf_range(speed_range.x, speed_range.y))
 	if kind == "delivery_van":
 		vehicle.delivery_remaining = DELIVERY_SPACING
 	if kind == "car" and _rng.randf() < 0.5:
 		vehicle.swerve_at = _rng.randf_range(45.0, 85.0)
+	return vehicle
+
+
+func _spawn_vehicle(kind: String, direction: int, lane: float, z: float,
+		variant: int, color: int, speed: float) -> Dictionary:
+	_serial += 1
+	var vehicle := {"id": _serial, "type": kind, "direction": direction, "lane": lane, "z": z,
+		"variant": variant, "color_index": color, "speed": speed,
+		"home_lane": lane, "swerve_at": -1.0, "swerve_time": -1.0, "indicator": 0,
+		"yaw": 0.0, "roll": 0.0, "pitch": 0.0, "height": 0.0}
 	vehicles.append(vehicle)
 	return vehicle
+
+
+func plan_pattern_vehicle(lane: float, absolute_z: float, direction: int) -> void:
+	pattern_queue.append({"lane": lane, "z": absolute_z, "direction": direction})
+
+
+func _activate_pattern_traffic(run, leader, drivers: Array) -> void:
+	var speed: float = leader.speed / 3.6
+	var approach := maxf(PATTERN_APPROACH, speed * 2.0)
+	while not pattern_queue.is_empty():
+		var plan := pattern_queue[0]
+		if plan.z - leader.road_z > approach:
+			return
+		var front := Road.metres_at_z(leader.road_z)
+		var target := Road.metres_at_z(plan.z)
+		if target - front < maxf(34.0, speed * 1.4):
+			pattern_queue.pop_front() # Ne jamais surgir au dernier moment.
+			continue
+		if speed <= 0.0:
+			return
+		var rear := front
+		for player in drivers:
+			rear = minf(rear, Road.metres_at_z(player.road_z))
+		# Viser le milieu des deux bus, même quand le second précède le pilote du monde.
+		var duration := (target - (front + rear) * 0.5) / speed
+		var roll := hash(Vector3i(run.course_seed, roundi(target * 100.0), int(plan.lane)))
+		var kind: String = PATTERN_VEHICLES[roll % PATTERN_VEHICLES.size()]
+		var limits: Vector2 = SPEEDS[kind]
+		var cruise := lerpf(limits.x, limits.y, float((roll >> 8) & 255) / 255.0)
+		# Rester dans la pause de 44 m et limiter le décalage entre les deux rencontres.
+		var pace := minf(cruise, minf(speed * 0.36, PATTERN_TRAVEL / duration))
+		var start_z := Road.z_at_distance(target - plan.direction * pace * duration)
+		if not _pattern_clear(run, plan, start_z, pace, duration, drivers):
+			return # Réessayer au prochain sous-pas si le conflit est temporaire.
+		var vehicle := _spawn_vehicle(kind, plan.direction, plan.lane, start_z - run.road_z,
+			(roll >> 16) % 3, (roll >> 20) & 7, pace)
+		vehicle.pattern_z = plan.z
+		_plan_pattern_stop(run, vehicle)
+		pattern_queue.pop_front()
+
+
+func _pattern_clear(run, plan: Dictionary, start_z: float, pace: float, duration: float, drivers: Array) -> bool:
+	for z: float in [start_z, plan.z]:
+		if Road.is_stop_clearway(z) or run.toll_clearway_at(z) or run._snowplow_at(z) != null:
+			return false
+	var low := minf(start_z, plan.z) - PATTERN_CLEARANCE
+	var high := maxf(start_z, plan.z) + PATTERN_CLEARANCE
+	for item in run.objects:
+		var z: float = run.road_z + item.z
+		if z < low or z > high:
+			continue
+		if item.get("narrow", false) and absf(z - plan.z) > 0.01:
+			return false
+		if absf(item.lane - plan.lane) < (item.get("lane_count", 1) + 1) * 0.5:
+			return false
+	for other in vehicles:
+		if other.has("impact"):
+			continue
+		if absf(other.lane - plan.lane) < 0.85:
+			var gap: float = run.road_z + other.z - start_z
+			var after: float = gap + (other.direction * other.speed - plan.direction * pace) * duration
+			if gap * after <= 0.0 or minf(absf(gap), absf(after)) < PATTERN_CLEARANCE:
+				return false
+		for player in drivers:
+			var meeting := _meeting_z(other, player.road_z - run.road_z, player.speed)
+			if absf(run.road_z + meeting - plan.z) < PATTERN_CLEARANCE:
+				return false
+	return true
+
+
+# La rangée est déjà entièrement posée. Repérer le prochain obstacle une seule
+# fois pour que la voiture puisse freiner si le joueur tarde à la dépasser.
+static func _plan_pattern_stop(run, vehicle: Dictionary) -> void:
+	var nearest := INF
+	for item in run.objects:
+		var ahead: float = (run.road_z + item.z - vehicle.pattern_z) * vehicle.direction
+		if ahead <= 0.01 or ahead >= nearest or item.has("impact") or item.has("pickup_type"):
+			continue
+		if item.get("narrow", false) or (item.type not in ["ramp", "radar"] and item.lane == vehicle.lane):
+			nearest = ahead
+	if nearest < INF:
+		vehicle.stop_z = vehicle.pattern_z + vehicle.direction * (nearest - 8.0)
 
 
 func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true) -> void:
@@ -103,6 +198,9 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 				continue
 		else:
 			_drive_vehicle(run, vehicle, dt)
+		if vehicle.has("pattern_z") and Road.is_stop_clearway(run.road_z + vehicle.z):
+			vehicles.remove_at(index)
+			continue
 		var plow = run._snowplow_at(run.road_z + vehicle.z)
 		if plow != null:
 			plow._record_snowplowed(vehicle, "traffic", run.road_z - plow.road_z)
@@ -114,8 +212,11 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 				_check_player_contact(player, vehicle, run.road_z - player.road_z)
 		if vehicle.z <= rear_limit or vehicle.z > leader.road_z - run.road_z + 245.0:
 			vehicles.remove_at(index)
-	if spawn_traffic and driving and not leader.alien_transport_active() \
-			and leader.phase == "driving" and leader.road_z >= _next_spawn:
+	if not spawn_traffic or not driving or leader.alien_transport_active() or leader.phase != "driving":
+		return
+	if not pattern_queue.is_empty():
+		_activate_pattern_traffic(run, leader, drivers)
+	if leader.road_z >= _next_spawn:
 		var gap := RoadDensity.gaps(run.difficulty_at(leader.road_z)).y * _rng.randf_range(0.72, 1.28)
 		_next_spawn = Road.z_at_distance(Road.metres_at_z(leader.road_z) + gap)
 		var ahead: float = leader.road_z - run.road_z + _rng.randf_range(140.0, 180.0)
@@ -149,21 +250,37 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 				return
 		var candidate := add_vehicle(kind, direction, lane, ahead)
 		for player in drivers:
-			if _meets_at_gate(run.objects, candidate, player.road_z - run.road_z, player.speed):
+			var offset: float = player.road_z - run.road_z
+			if _meets_at_gate(run.objects, candidate, offset, player.speed) \
+					or _near_pattern_vehicle(run.road_z + _meeting_z(candidate, offset, player.speed)):
 				vehicles.pop_back()
 				break
 
 
 # À allure constante, éviter aussi de programmer le croisement dans la porte.
 # Un freinage ou un turbo ultérieur peut naturellement déplacer ce point.
-static func _meets_at_gate(items: Array[Dictionary], vehicle: Dictionary, offset: float, speed_kmh: float) -> bool:
+static func _meeting_z(vehicle: Dictionary, offset: float, speed_kmh: float) -> float:
 	var speed := speed_kmh / 3.6
 	var closing: float = speed - vehicle.direction * vehicle.speed
 	if closing <= 0.0:
-		return false
-	var meeting_z: float = offset + (vehicle.z - offset) * speed / closing
+		return INF
+	return offset + (vehicle.z - offset) * speed / closing
+
+
+static func _meets_at_gate(items: Array[Dictionary], vehicle: Dictionary, offset: float, speed_kmh: float) -> bool:
+	var meeting_z := _meeting_z(vehicle, offset, speed_kmh)
 	for item in items:
-		if item.get("narrow", false) and absf(item.z - meeting_z) < 10.0:
+		if item.get("narrow", false) and absf(item.z - meeting_z) < PATTERN_CLEARANCE:
+			return true
+	return false
+
+
+func _near_pattern_vehicle(absolute_z: float) -> bool:
+	for plan in pattern_queue:
+		if absf(plan.z - absolute_z) < PATTERN_CLEARANCE:
+			return true
+	for other in vehicles:
+		if other.has("pattern_z") and absf(other.pattern_z - absolute_z) < PATTERN_CLEARANCE:
 			return true
 	return false
 
@@ -292,9 +409,14 @@ static func collide(run, vehicle: Dictionary, breakdown: Dictionary = {}) -> voi
 
 
 func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
-	var velocity: float = vehicle.direction * vehicle.speed
 	var z: float = run.road_z + vehicle.z
 	var tangent := atan(Road.road_slope(z))
+	if vehicle.has("stop_z"):
+		var remaining := maxf(0.0, (vehicle.stop_z - z) * vehicle.direction)
+		vehicle.speed = minf(vehicle.speed, sqrt(2.0 * 8.0 * remaining))
+		vehicle.z += vehicle.direction * minf(remaining, vehicle.speed * cos(tangent) * dt)
+		return # Les véhicules du motif restent sur leur voie.
+	var velocity: float = vehicle.direction * vehicle.speed
 	if vehicle.type == "delivery_van":
 		_drive_delivery_van(run, vehicle, z, velocity * dt)
 	else:
