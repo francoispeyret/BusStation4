@@ -118,12 +118,12 @@ value = 60
 
 [node name="BossMusicVolumeLabel" type="Label" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
 unique_name_in_owner = true
-text = "Musique des boss · 100 %"
+text = "Musique · 100 %"
 
 [node name="BossMusicVolume" type="HSlider" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 42)
-accessibility_name = "Musique des boss"
+accessibility_name = "Musique"
 max_value = 100
 step = 1
 value = 100

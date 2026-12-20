@@ -1,0 +1,6 @@
+Bande-annonce de Bus Station 4 · 0.92.0
+
+Musique de la bande-annonce (trailer.ogg)
+Extrait de 0 min 00 à 1 min 19 de l’enregistrement J4FLT5LcdQk.
+https://www.youtube.com/watch?v=J4FLT5LcdQk
+Adaptation pour le jeu avec ajustement du niveau et fondu de fin en stéréo à 48 kHz.
