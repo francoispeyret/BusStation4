@@ -331,6 +331,7 @@ func _test_delivery_drops() -> void:
 func _test_lane_signals(direction: int) -> void:
 	var run := Run.new()
 	run.start(27)
+	run.objects.clear()
 	var car := run._traffic.add_vehicle("car", direction, float(direction), 79.0)
 	car.swerve_at = 80.0
 	_check(car.indicator == 0, "Une voiture en ligne droite démarre clignotants éteints")
@@ -368,9 +369,26 @@ func _test_lane_signals(direction: int) -> void:
 			"Le clignotement accompagne le déplacement et s’éteint dans la voie %.0f" % target)
 
 
+func _test_narrow_passage() -> void:
+	var run := Run.new()
+	run.start(27)
+	run.objects.clear()
+	run._add_pattern_row("#-#", 95.0, 1)
+	var vehicle := {"z": 152.0, "direction": -1, "speed": 12.0}
+	_check(Traffic._meets_at_gate(run.objects, vehicle, 0.0, 72.0)
+		and not Traffic._meets_at_gate(run.objects, vehicle, 0.0, 36.0),
+		"Le croisement à allure constante tient compte de la vitesse du bus à la porte")
+	var car := run._traffic.add_vehicle("car", 1, 1.0, 79.0)
+	car.swerve_at = 80.0
+	run._traffic.advance(run, FRAME, 0.0, false)
+	_check(car.indicator == 0 and car.swerve_time < 0.0,
+		"Une voiture renonce au déport vers la seule ouverture d’un mur")
+
+
 func _test_interrupted_signal() -> void:
 	var run := Run.new()
 	run.start(27)
+	run.objects.clear()
 	var car := run._traffic.add_vehicle("car", 1, 1.0, 79.0)
 	car.swerve_at = 80.0
 	run.step(FRAME, 0.0, false)
@@ -1067,6 +1085,7 @@ func _test() -> void:
 	_test_delivery_drops()
 	_test_lane_signals(1)
 	_test_lane_signals(-1)
+	_test_narrow_passage()
 	_test_interrupted_signal()
 	_test_passing()
 	_test_road_hazards()

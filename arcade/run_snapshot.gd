@@ -43,6 +43,10 @@ static func decode(bytes: PackedByteArray) -> Run:
 	# Sans historique des quêtes, le profil fixera les cibles au chargement.
 	if not data.has("quests"):
 		data.quests = _capture(run.quests)
+	if not data.has("_recent_patterns"):
+		data._recent_patterns = PackedInt32Array()
+	if not data._recent_patterns is PackedInt32Array or data._recent_patterns.size() > Run.RoadPatterns.HISTORY:
+		return null
 	if not data.has("_dodge_forced"):
 		data._dodge_forced = false
 	# Les anciens 360° tournaient uniquement autour de l'axe vertical.

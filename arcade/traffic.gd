@@ -138,6 +138,8 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 		for item in run.objects:
 			if absf(item.z - ahead) >= 8.0:
 				continue
+			if item.get("narrow", false):
+				return # Ne pas faire apparaître un véhicule dans la seule ouverture.
 			var offset := absf(item.lane - lane)
 			if RoadHazards.DEFINITIONS.has(item.type):
 				var half_span := RoadHazards.lateral_half_span(item.type, item.get("yaw", 0.0))
@@ -145,7 +147,25 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 					return
 			elif offset < (item.get("lane_count", 1) + 1) * 0.5:
 				return
-		add_vehicle(kind, direction, lane, ahead)
+		var candidate := add_vehicle(kind, direction, lane, ahead)
+		for player in drivers:
+			if _meets_at_gate(run.objects, candidate, player.road_z - run.road_z, player.speed):
+				vehicles.pop_back()
+				break
+
+
+# À allure constante, éviter aussi de programmer le croisement dans la porte.
+# Un freinage ou un turbo ultérieur peut naturellement déplacer ce point.
+static func _meets_at_gate(items: Array[Dictionary], vehicle: Dictionary, offset: float, speed_kmh: float) -> bool:
+	var speed := speed_kmh / 3.6
+	var closing: float = speed - vehicle.direction * vehicle.speed
+	if closing <= 0.0:
+		return false
+	var meeting_z: float = offset + (vehicle.z - offset) * speed / closing
+	for item in items:
+		if item.get("narrow", false) and absf(item.z - meeting_z) < 10.0:
+			return true
+	return false
 
 
 func advance_scenic(run, dt: float, travel: float) -> void:
@@ -288,7 +308,7 @@ func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
 		if gap_at_move > vehicle.swerve_at:
 			return
 		vehicle.swerve_at = -1.0
-		if gap_at_move > maxf(16.0, closing_speed * 0.95) and _center_is_clear(vehicle):
+		if gap_at_move > maxf(16.0, closing_speed * 0.95) and _center_is_clear(vehicle, run.objects):
 			vehicle.swerve_time = 0.0
 	if vehicle.swerve_time < 0.0:
 		return
@@ -324,8 +344,12 @@ func _drive_delivery_van(run, vehicle: Dictionary, z: float, movement: float) ->
 	vehicle.delivery_remaining = remaining - travelled
 
 
-func _center_is_clear(car: Dictionary) -> bool:
+func _center_is_clear(car: Dictionary, items: Array[Dictionary]) -> bool:
 	var horizon := SIGNAL_LEAD_SECONDS + 2.0 * SWERVE_SECONDS + CENTER_SECONDS
+	var end_z: float = car.z + car.speed * car.direction * horizon
+	for item in items:
+		if item.get("narrow", false) and item.z >= minf(car.z, end_z) - 8.0 and item.z <= maxf(car.z, end_z) + 8.0:
+			return false
 	for other in vehicles:
 		if other.id == car.id or other.has("impact"):
 			continue

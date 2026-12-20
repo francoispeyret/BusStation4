@@ -14,6 +14,12 @@ Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les 
 
 ![L’Écolier sur la route à côté du menu de départ](docs/media/accueil-depart-express.png)
 
+## Motifs de route
+
+Le [guide illustré des 50 motifs](docs/motifs-de-route.pdf) montre les trajectoires en solo et en coop. Les obstacles et les bonus dessinent des diagonales, des portes et des slaloms sur trois à six rangées. Un mur laisse au moins un passage sur les trois voies du solo et deux sur les cinq voies de la coop. Surveillez aussi les véhicules en mouvement.
+
+Les cinq derniers motifs sont exclus du tirage suivant, y compris en miroir. Les motifs difficiles entrent en jeu à 15 % de difficulté et les motifs experts à 30 %. En LAN, les deux pilotes doivent utiliser la même version du générateur.
+
 ## Classement mondial solo
 
 Consultez le [top 100 mondial](https://bs4-classement.gamestation4.workers.dev/) sur le web ou dans **Classement → Mondial solo**, sans créer de compte. À égalité de points, la plus longue distance l’emporte, puis le premier record établi. L’onglet **Local** affiche les dix meilleurs scores de cet appareil, même hors connexion.

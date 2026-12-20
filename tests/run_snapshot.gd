@@ -37,7 +37,7 @@ func _state(run: Run) -> Array:
 		run.phase, run._phase_time, run.lap, run.difficulty_percent, run.lighting_time(),
 		run.objects, run.traffic, run.impacts, run.tire_tracks.marks, run.spell_queue, run.spell_progress,
 		run.passengers.aboard, run.passengers.entering, run.passengers.boarded, run.alien_ride,
-		run._loot_ready_z, run._dodge_progress, run._next_road_item_z, run._random_state,
+		run._loot_ready_z, run._dodge_progress, run._next_road_item_z, run._recent_patterns, run._random_state,
 		run._scenery_state, run._placement_rng.state, run._loot_rng.state, run._traffic._rng.state,
 		run._traffic._kind_rng.state, run._pending_bosses, run._infractions, run.michu_lap,
 		run.boss.id if run.boss else ""]
@@ -72,8 +72,11 @@ func _test_invalid() -> void:
 	data.erase("_infractions")
 	data.erase("_michu_lap")
 	data.erase("_dodge_forced")
+	data.erase("_recent_patterns")
 	var legacy := Snapshot.decode(var_to_bytes(data))
 	_check(legacy != null and legacy._infractions == 0 and legacy.michu_lap == 0, "Reprise avant Michu")
+	_check(legacy != null and legacy._recent_patterns.is_empty() and legacy.objects == run.objects,
+		"Une sauvegarde antérieure au catalogue reprend avec ses objets et un historique vierge")
 	data._pending_bosses = PackedInt32Array([999])
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un boss inconnu")
 	data._pending_bosses = PackedInt32Array()

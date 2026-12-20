@@ -48,14 +48,19 @@ func _test_course() -> void:
 	_check(course == _sample_course(41), "Une même graine reproduit les objets, leurs voies et les limites des radars")
 	_check(course != _sample_course(42), "Changer de graine modifie le placement des objets")
 	var kinds := {}
-	var positions: Array[float] = []
+	var rows := {}
 	for entry: Array in course.values():
 		var kind: String = entry[0]
 		var lane: float = entry[1]
 		var z: float = entry[2]
 		var lane_count: int = entry[3]
 		kinds[kind] = true
-		positions.append(Run.Road.metres_at_z(z))
+		if not rows.has(z):
+			rows[z] = []
+		for other: Vector2 in rows[z]:
+			_check(absf(lane - other.x) >= (lane_count + other.y) * 0.5,
+				"Deux éléments d’une même rangée occupent des voies distinctes")
+		rows[z].append(Vector2(lane, lane_count))
 		_check(not Run.Road.is_stop_clearway(z), "Le placement laisse libre l’approche du quai")
 		var offset := absf(lane) * Run.LANE_WIDTH
 		if offset > Run.Road.ROAD_HALF_WIDTH:
@@ -72,10 +77,13 @@ func _test_course() -> void:
 			var covered_lane := lane + i - (lane_count - 1) * 0.5
 			_check(covered_lane == roundf(covered_lane) and int(covered_lane) in Run.LANES,
 				"Les objets occupent des voies contiguës de la chaussée")
+	var positions: Array[float] = []
+	for z: float in rows:
+		positions.append(Run.Road.metres_at_z(z))
 	positions.sort()
 	for i in range(1, positions.size()):
 		_check(positions[i] - positions[i - 1] >= Run.RoadDensity.ITEM_MIN_GAP - 0.001,
-			"Les objets sont répartis sur la longueur avec un espace entre eux")
+			"Les rangées successives gardent leur espacement longitudinal")
 	_check(["ticket", "radar", "rockfall"].all(func(kind): return kinds.has(kind)),
 		"La route conserve les tickets, radars et éboulis")
 
@@ -156,7 +164,8 @@ func _test_difficulty_tolls() -> void:
 func _test_rare_hazard_generation() -> void:
 	var counts := {"hypnosis": 0, "stop_sign": 0}
 	var common := 0
-	for seed_value in [17, 41, 58, 99, 160, 219, 405, 904]:
+	# Seules les cases variables peuvent produire ces obstacles.
+	for seed_value in range(1, 33):
 		for entry: Array in _sample_course(seed_value).values():
 			var lane: float = entry[1]
 			var on_road := lane == roundf(lane) and int(lane) in Run.LANES
@@ -274,27 +283,28 @@ func _test_forest_firs() -> void:
 func _test_large_hazard_placement() -> void:
 	for wide_road in [false, true]:
 		var sampled := Run.new(true, false, wide_road)
-		sampled.start(41)
-		sampled.set_route(["forest", "forest", "beach", "beach", "bridge", "bridge"])
-		sampled._fill_road(6200.0)
 		var rotated := 0
 		var tuna := 0
-		for obstacle in sampled.objects:
-			if not Hazards.DEFINITIONS.has(obstacle.type):
-				continue
-			var yaw: float = obstacle.yaw
-			if obstacle.type in Hazards.TREES and yaw != 0.0:
-				rotated += 1
-			if obstacle.type == "tuna":
-				tuna += 1
-			var half_span := Hazards.lateral_half_span(obstacle.type, yaw)
-			var spacing := Run.LANE_WIDTH * cos(atan(Run.road_slope(sampled.road_z + obstacle.z)))
-			var accessible := false
-			for lane: int in sampled.lanes:
-				if absf(obstacle.lane - lane) * spacing > half_span + Run.BUS_HALF_WIDTH:
-					accessible = true
-					break
-			_check(accessible, "Le placement de %s laisse au moins une voie libre" % obstacle.type)
+		for seed_value in range(41, 49):
+			sampled.start(seed_value)
+			sampled.set_route(["forest", "forest", "beach", "beach", "bridge", "bridge"])
+			sampled._fill_road(6200.0)
+			for obstacle in sampled.objects:
+				if not Hazards.DEFINITIONS.has(obstacle.type):
+					continue
+				var yaw: float = obstacle.yaw
+				if obstacle.type in Hazards.TREES and yaw != 0.0:
+					rotated += 1
+				if obstacle.type == "tuna":
+					tuna += 1
+				var half_span := Hazards.lateral_half_span(obstacle.type, yaw)
+				var spacing := Run.LANE_WIDTH * cos(atan(Run.road_slope(sampled.road_z + obstacle.z)))
+				var accessible := false
+				for lane: int in sampled.lanes:
+					if absf(obstacle.lane - lane) * spacing > half_span + Run.BUS_HALF_WIDTH:
+						accessible = true
+						break
+				_check(accessible, "Le placement de %s laisse au moins une voie libre" % obstacle.type)
 		_check(rotated > 0, "Les arbres obliques et transversaux apparaissent sur la chaussée")
 		_check(tuna > 0, "Les thons apparaissent sur la chaussée à %d voies" % sampled.lanes.size())
 
@@ -462,7 +472,7 @@ func _test_ramp_generation() -> void:
 		var sampled := Run.new(true, false, wide_road)
 		var counts := {1: 0, 2: 0, 3: 0, 5: 0}
 		var total := 0
-		for seed_value in range(1, 25):
+		for seed_value in range(1, 97):
 			sampled.start(seed_value)
 			sampled._fill_road(10000.0)
 			for object in sampled.objects:
