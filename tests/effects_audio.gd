@@ -290,6 +290,38 @@ func _test_twilight_light(stage: Stage) -> void:
 		and noon_color.srgb_to_linear().get_luminance() * noon_energy > night_color.srgb_to_linear().get_luminance() * night_energy,
 		"La lumière ambiante est plus claire à midi et change de teinte et d’intensité avec la nuit")
 
+func _test_forest_rays(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	run.start(27, false, 0.0, 0.0)
+	run.set_route(["forest", "forest"])
+	var daylight := stage.daylight
+	var rays := daylight.sunset_rays
+	var paint := rays.material_override as ShaderMaterial
+	# À 30 et 140 secondes, le disque est à environ 24° de part et d'autre de midi.
+	for time: float in [0.0, 13.0, 30.0, 46.0, 52.0, Run.LIGHT_NOON_SECONDS, 140.0, 193.0, 238.0]:
+		run.time = time
+		daylight.sample(run)
+		var sun: Vector3 = daylight.sky_paint.get_shader_parameter(&"sun_direction")
+		var power: float = paint.get_shader_parameter(&"scattering")
+		if time in [13.0, 30.0, 46.0]:
+			var projection := Stage.Daylight._gap_projection(sun, power, 0.0)
+			var axis := Vector3(projection.x, 1.0, projection.y).normalized()
+			_check(rays.visible and axis.is_equal_approx(sun) and axis.is_equal_approx(daylight.sun.basis.z),
+				"Le faisceau de la clairière suit le disque et les ombres à %.0f s" % time)
+			_check(is_equal_approx(power, 1.0) if time == 30.0 else power > 0.0 and power < 1.0,
+				"L’entrée et la sortie des rayons du matin sont progressives à %.0f s" % time)
+		else:
+			_check(not rays.visible and is_zero_approx(power), "Les rayons sont éteints en forêt à %.0f s" % time)
+	run.time = 30.0
+	daylight.sample(run, true)
+	_check(not rays.visible, "Les animations réduites coupent aussi les rayons des clairières")
+	daylight.sample(run, false, true)
+	_check(not rays.visible, "Les rayons des clairières restent hors du garage")
+	daylight.cloud_shafts_enabled = false
+	daylight.sample(run)
+	_check(not rays.visible, "Le niveau de détail minimal coupe les rayons du matin")
+	daylight.cloud_shafts_enabled = true
+
 func _test_sunset_glare(stage: Stage) -> void:
 	var run := Run.new(false, false)
 	run.start(1591927987, false, 0.0, 0.0)
@@ -1916,6 +1948,7 @@ func _test() -> void:
 	_test_light_clock(stage)
 	_test_cloud_shadow_fades(stage)
 	_test_twilight_light(stage)
+	_test_forest_rays(stage)
 	_test_sunset_glare(stage)
 	_test_sky_horizon(stage)
 	_test_sky_panoramas(stage)

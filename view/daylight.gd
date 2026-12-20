@@ -263,7 +263,9 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"land_light", Vector4(forest * clear_day, mesa, desert, village))
 	RenderingServer.global_shader_parameter_set(&"sea_light", Vector4(coast.x, coast.y, crossing, snow))
 	RenderingServer.global_shader_parameter_set(&"sky_light_mix", Vector4(predawn, winter, copper, rain_city))
-	_place_gaps(run.road_z, sun_direction, forest * clear_day, copper)
+	var shafts_enabled := cloud_shafts_enabled and not (showroom or clear_night or reduced_motion)
+	var morning_rays := _forest_rays(phase, sun_height) if shafts_enabled else 0.0
+	_place_gaps(run, sun_direction, forest * clear_day * morning_rays, copper)
 	var sky_exposure := lerpf(1.0, 0.60, night_depth)
 	_set_reflected_sky_parameter(&"sky_exposure", sky_exposure)
 	var dawn := 1.0 - smoothstep(1.0, 2.40, phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, phase)
@@ -277,11 +279,12 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sky_paint.set_shader_parameter(&"twilight", warm_air)
 	sky_paint.set_shader_parameter(&"twilight_color", twilight_color)
 	sky_paint.set_shader_parameter(&"setting_sun", setting_sun)
-	var shafts := scatter * daylight * clear_sky * smoothstep(0.06, 0.27, sun_direction.y)
+	var shafts := scatter * clear_day * smoothstep(0.06, 0.27, sun_direction.y)
+	shafts *= lerpf(1.0, morning_rays, forest)
 	shafts = (shafts + 0.7 * copper) * (1.0 - crossing)
-	if showroom or clear_night or not cloud_shafts_enabled:
+	if not shafts_enabled:
 		shafts = 0.0
-	sunset_rays.sample(sun_direction, setting_sun * (1.0 - crossing), reduced_motion, shafts,
+	sunset_rays.sample(sun_direction, setting_sun * (1.0 - crossing) * (1.0 - forest), reduced_motion, shafts,
 		local_sun.lerp(twilight_color, warm_air))
 	if water_paint:
 		water_paint.set_shader_parameter(&"solar_glint", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, warm_air))
@@ -413,23 +416,42 @@ static func _land_weights(biome: String) -> Vector4:
 static func _coast_weights(biome: String) -> Vector4:
 	return Vector4(float(biome == "beach"), float(biome == "bridge"), float(biome == "snow"), float(biome == "city"))
 
+static func _forest_rays(phase: float, elevation: float) -> float:
+	# Le soleil repasse à la même hauteur en fin de journée.
+	if phase >= Run.LIGHT_NOON_PHASE:
+		return 0.0
+	return smoothstep(10.0, 16.0, elevation) * (1.0 - smoothstep(32.0, 40.0, elevation))
+
+static func _gap_projection(sunward: Vector3, forest: float, copper: float) -> Vector4:
+	var strength := forest + copper
+	if strength <= 0.0:
+		return Vector4.ZERO
+	# En forêt, la pente suit le disque dès 10°. La mésa garde son inclinaison limitée.
+	var canopy := forest / strength
+	var rise := lerpf(maxf(sunward.y, 0.46), sunward.y, canopy)
+	return Vector4(sunward.x / rise, sunward.z / rise, canopy, strength)
+
 # Une percée par clairière. Les trois ellipses se relaient hors champ sans suivre la caméra.
 const GAP_NAMES := [&"light_gap_a", &"light_gap_b", &"light_gap_c"]
-static func _place_gaps(z: float, sunward: Vector3, forest: float, copper: float) -> void:
-	if forest + copper <= 0.0:
+static func _place_gaps(run: Run, sunward: Vector3, forest: float, copper: float) -> void:
+	var projection := _gap_projection(sunward, forest, copper)
+	RenderingServer.global_shader_parameter_set(&"gap_projection", projection)
+	if projection.w <= 0.0:
 		return
-	var slope := Vector2(sunward.x, sunward.z) / maxf(sunward.y, 0.46)
-	# Sous la canopée, la fenêtre entre les couronnes décale le sommet du cône.
-	slope.x += 0.66 * forest * sunward.y
-	RenderingServer.global_shader_parameter_set(&"gap_axis", slope)
 	const SPACING := 72.0
-	var first := floori(z / SPACING - 0.9)
-	for i in 3:
+	var first := floori(run.road_z / SPACING - 0.9)
+	for i in GAP_NAMES.size():
 		var block := first + i
 		var center := (block + 0.52) * SPACING
 		var offset := sin(2.42 * block) * (3.5 + 9.0 * copper)
-		var ahead := center - z
+		var ahead := center - run.road_z
 		var weight := smoothstep(-27.0, -11.0, ahead) * (1.0 - smoothstep(91.0, 116.0, ahead))
+		# La lumière se fond aux bornes, mais chaque trouée reste dans son paysage.
+		if weight > 0.0:
+			match Terrain.biome_at(center, run):
+				"forest": weight *= projection.z
+				"mesa": weight *= 1.0 - projection.z
+				_: weight = 0.0
 		var radius := 5.65 + 1.2 * cos(4.3 * block) + 6.0 * copper
 		var gap := Vector4(Run.Road.road_x(center) + offset, -ahead, radius, weight)
 		RenderingServer.global_shader_parameter_set(GAP_NAMES[i], gap)
