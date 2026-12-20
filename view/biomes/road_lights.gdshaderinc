@@ -1,4 +1,4 @@
-uniform vec4 reflected_lamps[5];
+uniform vec4 reflected_lamps[48]; // RoadsideLights.MAX_REFLECTIONS
 uniform int reflection_count = 0;
 uniform vec4 tail_position;
 uniform vec3 tail_right;
@@ -40,21 +40,27 @@ float twin_beams(vec3 point) {
 }
 
 
-// Tracer aussi le trapèze sur la partie de bitume qui prolonge le trottoir.
-vec3 shop_light(vec3 point, float distance_to_eye) {
+// Les halos restent attachés à leur source, indépendamment des lumières 3D proches.
+vec3 boulevard_light(vec3 point) {
 	vec3 color = vec3(0.0);
-	if (reflection_count > 0 && distance_to_eye < 70.0) {
-		for (int i = 0; i < reflection_count; i++) {
-			vec4 source = reflected_lamps[i];
-			if (source.w > 0.0) {
-				float reach = (source.x - point.x) * sign(source.y) + 2.6;
-				float span = 2.6 + 0.24 * reach;
-				float u = abs(point.z - source.z - 0.22 * reach) / max(span, 0.1);
-				float pool = smoothstep(0.0, 1.1, reach) * (1.0 - smoothstep(3.0, 12.0, reach));
-				float bars = 0.56 + 0.44 * smoothstep(0.012, 0.037, abs(u - 0.34));
-				pool *= bars * (1.0 - smoothstep(0.88, 1.0, u));
-				color += vec3(0.53, 0.25, 0.051) * pool * source.w;
-			}
+	for (int i = 0; i < reflection_count; i++) {
+		vec4 source = reflected_lamps[i];
+		vec2 delta = point.xz - source.xz;
+		if (abs(delta.y) > 8.2) {
+			continue;
+		}
+		if (source.w < 0.0) {
+			float pool = max(0.0, 1.0 - dot(delta, delta) / 64.0);
+			color += vec3(0.135, 0.19, 0.235) * pool * pool * -source.w;
+		} else {
+			// Prolonger le trapèze de la vitrine sur la chaussée.
+			float reach = 2.6 - delta.x * sign(source.y);
+			float span = 2.6 + 0.24 * reach;
+			float u = abs(delta.y - 0.22 * reach) / max(span, 0.1);
+			float pool = smoothstep(0.0, 1.1, reach) * (1.0 - smoothstep(3.0, 12.0, reach));
+			float bars = 0.56 + 0.44 * smoothstep(0.012, 0.037, abs(u - 0.34));
+			pool *= bars * (1.0 - smoothstep(0.88, 1.0, u));
+			color += vec3(0.45, 0.205, 0.044) * pool * source.w;
 		}
 	}
 	return color;
