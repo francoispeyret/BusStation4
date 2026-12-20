@@ -101,7 +101,7 @@ func _sync_controls() -> void:
 	%Fullscreen.set_pressed_no_signal(v.fullscreen)
 	%SoundEnabled.set_pressed_no_signal(v.sound)
 	_sync_volume(%Volume, %VolumeLabel, "Volume général", v.volume if v.sound else 0)
-	_sync_volume(%BossMusicVolume, %BossMusicVolumeLabel, "Musique des boss", v.boss_music_volume)
+	_sync_volume(%BossMusicVolume, %BossMusicVolumeLabel, "Musique", v.boss_music_volume)
 	_sync_volume(%EffectsVolume, %EffectsVolumeLabel, "Effets sonores", v.effects_volume)
 
 

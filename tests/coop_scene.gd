@@ -144,7 +144,12 @@ func _verify() -> void:
 	game._pause()
 	_check(session.paused, "La pause doit suspendre toute la course.")
 	_check(not game.get_node("%SaveRun").visible, "La sauvegarde solo reste masquée en coop.")
+	game._show_credits()
+	game.get_node("%TrailerButton").pressed.emit()
+	_check(session.paused and game._trailer != null, "Les crédits gardent la coop en pause pendant le film.")
 	game._request_finish()
+	_check(game._trailer == null and road.visible and not game.get_node("%Menu").visible,
+		"La reprise de la simulation coop ferme le film et retrouve la route partagée.")
 	for frame in 300:
 		await physics_frame
 		if session.finished:

@@ -14,6 +14,7 @@ const CoopMenu := preload("res://ui/coop_menu.gd")
 const CoopInput := preload("res://ui/coop_driver_input.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
 const SpellShortcuts := preload("res://ui/spell_shortcuts.gd")
+const Trailer := preload("res://view/trailer.gd")
 const Workshop := preload("res://ui/workshop.tscn")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const SOUND_ON := preload("res://ui/icons/sound-on.svg")
@@ -89,7 +90,7 @@ const DAMAGE_EVENTS := ["barrier", "pothole", "rockfall", "car_hit", "bus_hit", 
 	"gwen_saw_hit", "road_hazard_hit",
 	"michu_jet_hit", "michu_blast_hit", "michu_stop_hit", "michu_baton_hit"]
 const HEART_LOSS := ["", "−¼ cœur", "−½ cœur", "−¾ cœur", "−1 cœur"]
-const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
+const CREDIT_FILES := ["cinematic-audio", "trailer-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
 	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "surfer-boss-audio", "gwen-boss-audio",
 	"michu-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
 
@@ -112,6 +113,7 @@ var _race_coach := ""
 var _level_test_laps := -1
 var _garage_reveal := false
 var _workshop: Control
+var _trailer: Trailer
 var _career_ui := CareerUI.new()
 var _spell_shortcuts := SpellShortcuts.new()
 var _active_panel: Control
@@ -189,6 +191,7 @@ func _ready() -> void:
 	%SaveScore.pressed.connect(_save_score)
 	%Initials.text_submitted.connect(func(_text): _save_score())
 	%Credits.pressed.connect(_show_credits)
+	%TrailerButton.pressed.connect(_start_trailer)
 	%BossDebug.pressed.connect(_open_boss_debug.bind(%BossDebug))
 	%BossDebugSelect.pressed.connect(_open_boss_debug.bind(%BossDebugSelect))
 	%GiantDebug.pressed.connect(_open_giant_debug.bind(%GiantDebug))
@@ -624,6 +627,12 @@ func _on_focus_lost() -> void:
 		_pause()
 
 func _input(event: InputEvent) -> void:
+	if _trailer:
+		if event.is_action_pressed("ui_cancel") or (event is InputEventScreenTouch and event.pressed) \
+				or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+			_leave_trailer()
+		get_viewport().set_input_as_handled()
+		return
 	if screen == Screen.SAVING:
 		get_viewport().set_input_as_handled()
 		return
@@ -973,6 +982,9 @@ func _save_score() -> void:
 		%Summary.text = "%d points · %s" % [score_run.score, %CabinetOptions.feedback]
 
 func _set_panel(panel: Control, title := "", opener: Button = null, entry: Control = null) -> void:
+	# En LAN, le partenaire peut reprendre la course pendant la projection.
+	if _trailer and panel != %CreditsPanel:
+		_leave_trailer()
 	var leaving_update := _active_panel == %UpdatePanel and panel != %UpdatePanel
 	if leaving_update and not %UpdatePanel.can_leave():
 		return
@@ -1306,6 +1318,32 @@ func _save_report() -> void:
 	file.store_string(JSON.stringify(last_report, "  "))
 	file.close()
 	%BenchInfo.text = "Rapport enregistré dans " + ProjectSettings.globalize_path(path)
+
+func _start_trailer() -> void:
+	if _trailer or _active_panel != %CreditsPanel:
+		return
+	%Menu.hide()
+	$Road.hide()
+	_trailer = Trailer.new()
+	$UI/Screen.add_child(_trailer)
+	_trailer.finished.connect(_leave_trailer)
+	_trailer.start($Road._detail, %CabinetOptions.reduced_motion)
+
+
+func _leave_trailer() -> void:
+	if not _trailer:
+		return
+	_trailer.player.stop()
+	_trailer.hide()
+	_trailer.queue_free()
+	_trailer = null
+	$Road.show()
+	# Les paramètres de lumière et de chaussée sont globaux aux deux mondes.
+	var state := benchmark.run if screen == Screen.BENCH_PAUSED else run
+	$Road.render_run(_coop_camera_run if _coop_camera_run else state, screen == Screen.HOME)
+	%Menu.show()
+	%TrailerButton.grab_focus()
+
 
 func _show_credits() -> void:
 	%BossDebug.visible = screen == Screen.HOME
@@ -1659,6 +1697,7 @@ func _coop_summary() -> String:
 
 
 func _clear_coop_presentation() -> void:
+	_leave_trailer()
 	if _coop_camera_run != null:
 		$Audio.finish_run()
 		$Road.clear_partner()

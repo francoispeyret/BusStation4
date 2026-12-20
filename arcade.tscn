@@ -24,6 +24,7 @@
 [ext_resource type="Script" path="res://ui/menu_layout.gd" id="layout"]
 [ext_resource type="Script" path="res://ui/home_fleet.gd" id="home_fleet"]
 [ext_resource type="Script" path="res://ui/run_saves.gd" id="run_saves"]
+[ext_resource type="Script" path="res://ui/trailer_button.gd" id="trailer_button"]
 [ext_resource type="Theme" path="res://ui/menu_theme.tres" id="menu"]
 [ext_resource type="Texture2D" path="res://ui/icons/route.svg" id="route"]
 [ext_resource type="Texture2D" path="res://ui/icons/podium.svg" id="podium"]
@@ -1106,13 +1107,28 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 theme_override_constants/separation = 12
 
-[node name="Ticket" type="PanelContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel"]
+[node name="Feature" type="HBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel"]
+theme_override_constants/separation = 12
+
+[node name="Ticket" type="PanelContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/Feature"]
+size_flags_horizontal = 3
 theme_type_variation = &"FleetPanel"
 
-[node name="CreditsAuthor" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/Ticket"]
+[node name="CreditsAuthor" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/Feature/Ticket"]
 unique_name_in_owner = true
 theme_type_variation = &"TicketName"
 text = "François Peyret"
+
+[node name="TrailerButton" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/Feature"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+focus_neighbor_top = NodePath("%PanelBack")
+theme_type_variation = &"ExpressPrimary"
+theme_override_font_sizes/font_size = 16
+tooltip_text = "Projection en temps réel · Échap ou clic pour revenir aux crédits"
+accessibility_name = "Lire la bande-annonce de Bus Station 4, 1 minute et 19 secondes"
+text = "🎥  Bande-annonce · 1 min 19"
+script = ExtResource("trailer_button")
 
 [node name="LicensesHeader" type="HBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel"]
 
