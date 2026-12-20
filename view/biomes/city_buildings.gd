@@ -3,6 +3,7 @@ extends RefCounted
 
 const Town := preload("res://view/biomes/town_scenery.gd")
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
+const RoadsideLights := preload("res://view/roadside_lights.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const SIDES := [Vector3.FORWARD, Vector3.RIGHT, Vector3.BACK, Vector3.LEFT]
 const GLASS := Color("#40545f")
@@ -12,6 +13,7 @@ const ROOF := Color("#645d62")
 
 static var _cache: Dictionary[String, Mesh] = {}
 static var _lit_paint: ShaderMaterial
+static var _shop_paint: ShaderMaterial
 
 var _body := Shape.new()
 var _lit := SurfaceTool.new()
@@ -23,6 +25,7 @@ static func mesh(key: String) -> Mesh:
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("res://view/biomes/shop_light.gdshader")
 		paint.set_shader_parameter(&"tint", LIGHT.darkened(0.15))
+		paint.set_shader_parameter(&"boulevard_fade", RoadsideLights.BOULEVARD_FADE)
 		var spill := PlaneMesh.new()
 		spill.size = Vector2(2.0, 2.0)
 		spill.material = paint
@@ -44,6 +47,11 @@ static func mesh(key: String) -> Mesh:
 		"cityCivic1": model._civic(Color("#a58680"), Color("#ddb398"), true)
 		_: return null
 	var result := model._body.mesh()
+	if key.begins_with("cityShop") or key.begins_with("cityLoft") or key in ["cityCafe", "cityHotel"]:
+		if _shop_paint == null:
+			_shop_paint = PAINT.duplicate()
+			_shop_paint.set_shader_parameter(&"boulevard_fade", RoadsideLights.BOULEVARD_FADE)
+		result.surface_set_material(0, _shop_paint)
 	model._lit.index()
 	model._lit.commit(result)
 	result.resource_name = key

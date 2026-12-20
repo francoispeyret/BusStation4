@@ -930,23 +930,39 @@ func _test_roadside_lamps() -> void:
 	run.road_z = 356.0
 	run.phase = "driving"
 	run.set_lighting_hour(0.0)
+	var lamps := road._roadside_lights
 	for detail in [0, 3]:
 		road.set_detail(detail)
 		road.render_run(run)
 		var count := 0
-		for lamp: OmniLight3D in road._roadside_lights.get_children():
+		for lamp: OmniLight3D in lamps.get_children():
 			if lamp.is_visible_in_tree() and lamp.light_energy > 0.0:
 				count += 1
 		_check(count > 0 and count <= mini(5, 2 + detail), "Budget des lampadaires actifs au niveau %d" % detail)
+		var street := false
+		var left := false
+		var right := false
+		for i in lamps.reflection_count:
+			var source := lamps.reflections[i]
+			var depth := road._stage.camera.global_position.z - source.z
+			if depth > 75.0:
+				_check(depth < 130.0 and absf(source.w) > 0.0 and absf(source.w) < 1.0,
+					"Les halos lointains se fondent progressivement dans la nuit.")
+				street = street or source.w < 0.0
+				left = left or (source.w > 0.0 and source.y < 0.0)
+				right = right or (source.w > 0.0 and source.y > 0.0)
+		_check(street and left and right and lamps.reflection_count > lamps.MAX_LIGHTS,
+			"Les lampadaires et les deux côtés du boulevard restent éclairés au-delà de 75 m au niveau %d." % detail)
 	run.set_lighting_hour(12)
 	road.render_run(run)
-	_check(not road._roadside_lights.visible, "Les lampadaires s’éteignent à midi")
+	_check(not lamps.visible and lamps.reflection_count == 0, "Les lampadaires et leurs reflets s’éteignent à midi")
 	run.start(27)
 	run.set_route(["desert"])
 	run.road_z = 356.0
 	run.set_lighting_hour(0)
 	road.render_run(run)
-	for lamp: OmniLight3D in road._roadside_lights.get_children():
+	_check(lamps.reflection_count == 0, "Les halos de la ville disparaissent dans le désert.")
+	for lamp: OmniLight3D in lamps.get_children():
 		_check(not lamp.is_visible_in_tree(), "Recharger le désert libère les sources de la ville")
 	road.free()
 

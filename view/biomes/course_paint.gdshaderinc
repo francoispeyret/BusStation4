@@ -91,9 +91,22 @@ vec4 wet_asphalt(vec2 point, vec3 eye, float wetness, out vec3 streaks) {
 	streaks = reflected_energy(wet_lights(world_position, eye, ripple) * (0.19 + 0.81 * ribbon)) * wetness;
 	return vec4(tint * 1.11, strength * wetness);
 }
+#else
+uniform vec2 boulevard_fade = vec2(0.0);
+varying flat vec3 shop_front;
 #endif
 
 void vertex() {
+#ifndef ROAD_SURFACE
+	// La matrice de chaque bâtiment du MultiMesh est disponible au sommet.
+	// Les boutiques du boulevard sont tournées d'un quart de tour.
+	shop_front = vec3(0.0);
+	if (boulevard_fade.y > 0.0 && fixture_light > 0.0 && abs(MODEL_MATRIX[2].x) > 1.0) {
+		vec2 front = MODEL_MATRIX[3].xz - 0.46 * MODEL_MATRIX[2].xz;
+		float depth = abs(CAMERA_POSITION_WORLD.z - front.y);
+		shop_front = vec3(front, fixture_light * (1.0 - smoothstep(boulevard_fade.x, boulevard_fade.y, depth)));
+	}
+#endif
 	signal_power = 1.0;
 	if (abs(UV.y - 7.0) < 0.25) {
 		// Les deux côtés du même carrefour suivent le temps de course et le même îlot.
@@ -222,6 +235,12 @@ void fragment() {
 #endif
 		EMISSION += reflected_energy(pool) * sun_pool * (0.3 + 0.7 * surface_light);
 #ifndef ROAD_SURFACE
+		// Réverbération de la vitrine sur sa façade, avant la courbure du sol.
+		if (shop_front.z > 0.0) {
+			vec3 delta = vec3(world_position.xz - shop_front.xy, pigment_position.y - 2.0);
+			float bounce = 1.0 - smoothstep(1.0, 9.0, length(delta));
+			EMISSION += paint * vec3(0.90, 0.34, 0.095) * bounce * shop_front.z;
+		}
 		// Réverbération du sous-bois. Garder les facettes de l'écorce dans la pénombre.
 		EMISSION += forest * reflected_energy(vec3(0.023, 0.041, 0.045) + vec3(0.31, 0.21, 0.14) * paint);
 #endif
@@ -242,7 +261,7 @@ void fragment() {
 	}
 
 #ifdef ROAD_SURFACE
-	EMISSION += reflected_energy(shop_light(world_position, length(VERTEX)));
+	EMISSION += reflected_energy(boulevard_light(world_position));
 	// Le poids du panorama pluvieux suit l’orage et s’efface sous la neige.
 	float wetness = panorama_weights.z * asphalt_cover;
 	if (wetness > 0.001) {

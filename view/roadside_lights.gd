@@ -1,13 +1,19 @@
 extends Node3D
-## Les verrines restent visibles au loin. Les sources proches éclairent réellement la route et les objets.
+## Le boulevard garde ses halos au loin. Seuls les objets proches ont besoin de sources 3D.
 
+const City := preload("res://view/biomes/city_layout.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const MAX_LIGHTS := 5
 const REACH := 58.0
+const BOULEVARD_FADE := Vector2(75.0, 130.0)
+const REAR_MARGIN := 14.0
+# Deux longueurs d'îlot autour de la caméra recoupent au plus trois tronçons.
+# Chacun porte au plus 6 lampadaires et 10 vitrines sur le boulevard.
+const MAX_REFLECTIONS := 3 * (6 + 10)
 enum Kind { STREET, LANTERN, PORCH, BRIDGE, FOUNTAIN, METRO, SHOP_LEFT, SHOP_RIGHT }
 const COLORS := [Color("#98c9ef"), Color("#ffca85"), Color("#ffd7a3"), Color("#e6eddc"), Color("#a3e6dc"), Color("#c7eed3"), Color("#ff993f"), Color("#ff993f")]
 const RANGES := [13.0, 10.0, 10.0, 23.0, 9.0, 9.0, 11.5, 11.5]
-const ENERGY := [2.3, 3.2, 3.8, 7.8, 2.2, 2.7, 6.8, 6.8]
+const ENERGY := [2.3, 3.2, 3.8, 7.8, 2.2, 2.7, 3.8, 3.8]
 # XYZ en coordonnées locales du modèle et type de photométrie.
 const MOUNTS := {
 	"cityStreetLamp": Vector4(1.11, 4.93, 0.0, Kind.STREET),
@@ -32,7 +38,7 @@ var _nearest := PackedVector4Array()
 var _distances := PackedFloat32Array()
 
 func _ready() -> void:
-	reflections.resize(MAX_LIGHTS)
+	reflections.resize(MAX_REFLECTIONS)
 	_nearest.resize(MAX_LIGHTS + 1)
 	_distances.resize(MAX_LIGHTS + 1)
 	for i in MAX_LIGHTS:
@@ -43,6 +49,21 @@ func _ready() -> void:
 		add_child(lamp)
 		_lights.append(lamp)
 
+func _project(point: Vector3, kind: int, eye: Vector3, level: float) -> void:
+	# Les lampadaires des avenues parallèles n'éclairent pas le boulevard.
+	if absf(point.x) >= City.AVENUES.front() or reflection_count >= MAX_REFLECTIONS:
+		return
+	var depth := eye.z - point.z
+	if depth <= -REAR_MARGIN or depth >= BOULEVARD_FADE.y:
+		return
+	var gain := level * smoothstep(-REAR_MARGIN, -6.0, depth)
+	gain *= 1.0 - smoothstep(BOULEVARD_FADE.x, BOULEVARD_FADE.y, depth)
+	# Hauteur au-dessus de la chaussée avant courbure. Son signe indique le côté
+	# de la boutique, celui du gain distingue les lampadaires des vitrines.
+	var height := -point.y if kind == Kind.SHOP_LEFT else point.y
+	reflections[reflection_count] = Vector4(point.x, height, point.z, -gain if kind == Kind.STREET else gain)
+	reflection_count += 1
+
 func sample(sections: Dictionary, camera: Camera3D, level: float, detail: int) -> void:
 	reflection_count = 0
 	if level <= 0.001:
@@ -50,20 +71,27 @@ func sample(sections: Dictionary, camera: Camera3D, level: float, detail: int) -
 		return
 	show()
 	var limit := mini(MAX_LIGHTS, 2 + detail)
-	var focus := camera.global_position - 12.0 * camera.global_basis.z
+	var eye := camera.global_position
+	var focus := eye - 12.0 * camera.global_basis.z
 	_distances.fill(REACH * REACH)
 	for index: int in sections:
 		var section = sections[index]
 		var origin: Vector3 = section.global_position
-		if absf(origin.z - focus.z - section.CHUNK * 0.5) > REACH + section.CHUNK * 0.5:
+		var nearby: bool = absf(origin.z - focus.z - section.CHUNK * 0.5) <= REACH + section.CHUNK * 0.5
+		if not nearby and origin.z < eye.z - BOULEVARD_FADE.y:
 			continue
 		for mount: Vector4 in section.population.light_mounts:
 			var point := Vector3(mount.x, mount.y, mount.z) + origin
+			var kind := int(mount.w)
+			if kind == Kind.STREET or kind >= Kind.SHOP_LEFT:
+				_project(point, kind, eye, level)
+			if not nearby:
+				continue
 			var distance := point.distance_squared_to(focus)
 			# Favoriser les commerces côté embarquement, puis ceux d'en face.
-			if int(mount.w) == Kind.SHOP_RIGHT:
+			if kind == Kind.SHOP_RIGHT:
 				distance *= 0.115
-			elif int(mount.w) == Kind.SHOP_LEFT:
+			elif kind == Kind.SHOP_LEFT:
 				distance *= 0.37
 			if distance >= _distances[limit]:
 				continue
@@ -89,11 +117,3 @@ func sample(sections: Dictionary, camera: Camera3D, level: float, detail: int) -
 			lamp.light_color = COLORS[kind]
 			lamp.omni_range = RANGES[kind]
 			lamp.light_energy = ENERGY[kind] * gain
-			# Le signe de la hauteur indique le côté de la boutique.
-			if kind == Kind.STREET:
-				reflections[reflection_count] = Vector4(point.x, point.y, point.z, -gain)
-				reflection_count += 1
-			elif kind >= Kind.SHOP_LEFT:
-				var side := 1.0 if kind == Kind.SHOP_RIGHT else -1.0
-				reflections[reflection_count] = Vector4(point.x, side * point.y, point.z, gain)
-				reflection_count += 1
