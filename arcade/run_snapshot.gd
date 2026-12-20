@@ -43,6 +43,12 @@ static func decode(bytes: PackedByteArray) -> Run:
 	# Sans historique des quêtes, le profil fixera les cibles au chargement.
 	if not data.has("quests"):
 		data.quests = _capture(run.quests)
+	if data.get("_traffic") is Dictionary and not data._traffic.has("pattern_queue"):
+		data._traffic.pattern_queue = run._traffic.pattern_queue
+	if not data.has("_recent_patterns"):
+		data._recent_patterns = PackedInt32Array()
+	if not data._recent_patterns is PackedInt32Array or data._recent_patterns.size() > Run.RoadPatterns.HISTORY:
+		return null
 	if not data.has("_dodge_forced"):
 		data._dodge_forced = false
 	# Les anciens 360° tournaient uniquement autour de l'axe vertical.
@@ -57,6 +63,10 @@ static func decode(bytes: PackedByteArray) -> Run:
 		data._legacy_spells = run._legacy_spells
 	if not _restore(run, data) or not run.quests.valid():
 		return null
+	for plan in run._traffic.pattern_queue:
+		if not plan.get("z") is float or not is_finite(plan.z) or not plan.get("lane") is float \
+				or absf(plan.lane) != 1.0 or not plan.get("direction") is int or plan.direction not in [-1, 1]:
+			return null
 	for axis: Vector3 in [run.spin_axis, run._queued_spin]:
 		if axis.abs() not in [Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
 			return null

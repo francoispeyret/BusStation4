@@ -11,6 +11,7 @@ const Talents := preload("res://arcade/talents.gd")
 const Giants := preload("res://arcade/giants.gd")
 const Passengers := preload("res://arcade/passengers.gd")
 const Traffic = preload("res://arcade/traffic.gd")
+const RoadPatterns := preload("res://arcade/road_patterns.gd")
 const RoadDensity := preload("res://arcade/road_density.gd")
 const Toll := preload("res://arcade/toll.gd")
 const RoadHazards := preload("res://arcade/road_hazards.gd")
@@ -140,10 +141,9 @@ const CLEAR_NIGHT_PHASE := 3.42
 const LIGHT_DAY_HOURS := 24.0
 const PUDDLE_FOOTPRINT := [1.12, 0.97]
 const IMPACT_DURATIONS := {
-	"cone": 0.95, "barrier": 0.76, "oil": 0.68, "repair": 0.85, "boost": 0.5,
-	"ticket": 0.50, "shield": 0.85, "spring": 0.62, "shock_absorber": 0.62,
-	"snowflake": 0.60, "ghost": 0.60, "bumper": 0.68, "balloon": 0.60, OIL_SPILL: 0.68,
-	AttackSpell.SAW: 0.60, AttackSpell.EAGLE: 0.60,
+	"cone": 0.95, "barrier": 0.76, "oil": 0.68, OIL_SPILL: 0.68,
+	"hypnosis": 0.75, "stop_sign": 0.80, "repair": 0.85, "boost": 0.50,
+	"ticket": 0.50, "shield": 0.85, "spring": 0.62, "shock_absorber": 0.62, "bumper": 0.68,
 }
 const FOOTPRINTS := {
 	"cone": [0.46, 0.44], "barrier": [1.12, 0.35], "oil": PUDDLE_FOOTPRINT,
@@ -332,6 +332,7 @@ var _service_target_z := 0.0
 var _service_target_lane := 0.0
 var _service_duration := 0.0
 var _arrival_rate := 0.0
+var _recent_patterns := PackedInt32Array()
 var _next_road_item_z := 0.0
 var _object_id := 0
 var _bonus := 0
@@ -500,6 +501,7 @@ func _take_shared_road(previous) -> void:
 	previous._pending_boss_lap = 0
 	_shield_pickups_unlocked = previous._shield_pickups_unlocked
 	_oil_spills_unlocked = previous._oil_spills_unlocked
+	_recent_patterns = previous._recent_patterns
 	_next_road_item_z = previous._next_road_item_z
 	_object_id = previous._object_id
 	_boss = previous._boss
@@ -735,6 +737,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_dodge_lanes = 0.0
 	_dodge_forced = false
 	_slide_direction = 1.0
+	_recent_patterns.clear()
 	_next_road_item_z = start_z + _placement_rng.randf_range(42.0, 65.0)
 	_update_wheel_contact()
 
@@ -2162,27 +2165,21 @@ func _add_object(lane: float, z: float, type: String, properties: Dictionary = {
 	return true
 
 
-func _add_road_hazard(lane: float, z: float, type: String) -> void:
-	if _road_items and _placement_rng.randf() < 0.20:
-		var side := 1.0 if _placement_rng.randi() & 1 else -1.0
-		_add_shoulder_hazard(side, z, type)
-	else:
-		_add_object(lane, z, type)
-
-
 func _add_shoulder_hazard(side: float, z: float, type: String) -> void:
 	var shoulder_lane := (road_half_width + drivable_half_width) * 0.5 / LANE_WIDTH
 	_add_object(side * shoulder_lane, z, type, {"shoulder": true})
 
 
-func _add_ramp(z: float, placement: float, width_roll: int) -> void:
-	var lane_count := 1
+func _ramp_width(width_roll: int) -> int:
 	if width_roll < 5:
-		lane_count = lanes.size()
-	elif width_roll < 15:
-		lane_count = 3
-	elif width_roll < 35:
-		lane_count = 2
+		return lanes.size()
+	if width_roll < 15:
+		return 3
+	return 2 if width_roll < 35 else 1
+
+
+func _add_ramp(z: float, placement: float, width_roll: int) -> void:
+	var lane_count := _ramp_width(width_roll)
 	if lane_count == 1:
 		var last_lane: float = lanes.back()
 		_add_object(placement * (2.0 * last_lane) - last_lane, z, "ramp")
@@ -2202,67 +2199,144 @@ func _fill_road(ahead := 210.0) -> void:
 
 
 func _fill_road_items(ahead: float) -> void:
-	var loot: Array[String] = []
-	if not _road_items:
-		loot = BASIC_LOOT
 	while _next_road_item_z < road_z + ahead:
 		var spawn_z := _next_road_item_z
+		if spawn_z < road_z:
+			# Reprise après un saut de position, sans remplir la route derrière le bus.
+			_next_road_item_z = road_z + RoadPatterns.MIN_BREAK_METRES
+			continue
 		var marker := Road.lap_at_z(spawn_z)
 		var gate_z := toll_z_at(spawn_z)
-		if spawn_z >= road_z and gate_z != INF and spawn_z > gate_z + Toll.CLEAR_TO \
+		if gate_z != INF and spawn_z > gate_z + Toll.CLEAR_TO \
 				and (lap_for_road_marker(marker) > lap or (_toll != null and _toll.marker == marker and not _toll.paid)):
-			# Les objets derrière le péage dépendent du choix encore à venir.
-			return
-		var gap := RoadDensity.gaps(difficulty_at(spawn_z)).x
-		var spread := minf(gap * 0.35, gap - RoadDensity.ITEM_MIN_GAP)
-		var spacing := gap + _placement_rng.randf_range(-spread, spread)
-		_next_road_item_z = Road.z_at_distance(Road.metres_at_z(spawn_z) + spacing)
-		if spawn_z < road_z or Road.is_stop_clearway(spawn_z) \
-				or (spawn_z >= gate_z + Toll.CLEAR_FROM and spawn_z <= gate_z + Toll.CLEAR_TO):
+			return # Le choix au péage fixe la difficulté de la prochaine séquence.
+		var percent := difficulty_at(spawn_z)
+		var gap := RoadDensity.gaps(percent).x
+		var opening := marker == 1 and spawn_z < 80.0 and _recent_patterns.is_empty()
+		var cones := 0 if opening else RoadPatterns.cone_rows(_placement_rng, percent)
+		var start := Road.metres_at_z(spawn_z) + (RoadPatterns.CONE_OFFSET if cones >= 1 else 0.0)
+		var before_gate := gate_z != INF and spawn_z <= gate_z + Toll.CLEAR_TO
+		var limit := gate_z + Toll.CLEAR_FROM if before_gate else Road.stop_z(marker) - Road.STOP_CLEAR_BEFORE
+		var limit_metres := Road.metres_at_z(limit)
+		var index: int
+		var layout: PackedStringArray
+		var offsets: PackedFloat64Array
+		var end: float
+		# Essayer des séquences plus courtes avant de laisser place au quai ou au péage.
+		for attempt in 6:
+			index = RoadPatterns.pick(_placement_rng, percent, _recent_patterns, opening)
+			layout = RoadPatterns.rows(index, lanes.size() == 5, _placement_rng.randi() % 2 == 1)
+			offsets = RoadPatterns.offsets(layout, gap)
+			end = start + offsets[-1] + (RoadPatterns.CONE_OFFSET if cones == 2 else 0.0)
+			if end < limit_metres:
+				break
+		if end >= limit_metres:
+			_next_road_item_z = gate_z + Toll.CLEAR_TO + 8.0 if before_gate else Road.z_for_lap(marker + 1) + 38.0
 			continue
-		var roll := _placement_rng.randf()
-		var lane: float = lanes[_placement_rng.randi_range(0, lanes.size() - 1)]
-		var z := spawn_z - road_z
-		if roll < 0.14:
-			var placement := _placement_rng.randf()
-			var width_roll := _placement_rng.randi_range(0, 99) if _road_items else 100
-			_add_ramp(z, placement, width_roll)
-		elif roll < 0.49:
-			_add_road_loot(lane, z, loot)
-		else:
-			_add_random_road_hazard(lane, z, marker)
+		if opening:
+			# D’abord les cônes et les cartons. Pas de circulation pendant cette mise en jambes.
+			_traffic._next_spawn = Road.z_at_distance(end)
+		_recent_patterns.append(index)
+		if _recent_patterns.size() > RoadPatterns.HISTORY:
+			_recent_patterns.remove_at(0)
+		_place_pattern(layout, offsets, start, marker, cones)
+		var pause := maxf(RoadPatterns.MIN_BREAK_METRES, gap * 2.15) + _placement_rng.randf_range(0.0, 3.0)
+		_next_road_item_z = Road.z_at_distance(end + pause)
 
 
-func _add_random_road_hazard(lane: float, z: float, marker: int) -> void:
+func _place_pattern(layout: PackedStringArray, offsets: PackedFloat64Array, start: float, marker: int, cones: int) -> void:
+	for i in layout.size():
+		var metres := start + offsets[i]
+		if cones >= 1:
+			_add_pattern_cones(layout[i], metres - RoadPatterns.CONE_OFFSET)
+		_add_pattern_row(layout[i], Road.z_at_distance(metres) - road_z, marker)
+		if cones >= 1 and _road_items:
+			# Les passages extérieurs restent praticables, mais sortir de la route coûte plus cher.
+			var edge := "barrier" if cones == 1 else "rockfall"
+			var z := Road.z_at_distance(metres) - road_z
+			if layout[i][0] in RoadPatterns.PATH:
+				_add_shoulder_hazard(-1.0, z, edge)
+			if layout[i][-1] in RoadPatterns.PATH:
+				_add_shoulder_hazard(1.0, z, edge)
+		if cones == 2:
+			_add_pattern_cones(layout[i], metres + RoadPatterns.CONE_OFFSET)
+
+
+func _add_pattern_cones(row: String, metres: float) -> void:
+	var z := Road.z_at_distance(metres) - road_z
+	for i in row.length():
+		if row[i] in "XFA" or row[i] in RoadPatterns.FIXED:
+			_add_object(lanes[i], z, "cone")
+
+
+func _add_pattern_row(row: String, z: float, marker: int) -> void:
+	var narrow := "." not in row and row[0] not in RoadPatterns.SHOULDER and row[-1] not in RoadPatterns.SHOULDER
+	for i in row.length():
+		var lane: float = lanes[i]
+		var cell := row[i]
+		if cell in RoadPatterns.SHOULDER:
+			if _road_items:
+				_add_shoulder_hazard(signf(lane), z, RoadPatterns.SHOULDER[cell])
+		elif cell in RoadPatterns.FIXED:
+			var kind: String = RoadPatterns.FIXED[cell]
+			if not _road_items and kind not in HAZARDS:
+				kind = "cone" if cell == "c" else "pothole"
+			_add_object(lane, z, kind, {"narrow": narrow})
+		elif cell in "Vv":
+			if _road_items:
+				_traffic.plan_pattern_vehicle(lane, road_z + z, -1 if cell == "V" else 1)
+		elif cell in "XFA":
+			# Les grands arbres de profil demandent une case de réserve côté intérieur.
+			var wide := (i == 0 and row[1] == ".") or (i == row.length() - 1 and row[-2] == ".")
+			_add_random_road_hazard(lane, z, marker, wide, narrow, cell)
+		elif cell == "+":
+			if _road_items:
+				_add_road_loot(lane, z)
+			else:
+				_add_road_loot(lane, z, BASIC_LOOT)
+		elif cell in "^=":
+			_add_pattern_gate(i, z, cell == "^" or not _road_items)
+
+
+# La voie indiquée reste incluse lorsque le tremplin ou le radar s’élargit.
+func _add_pattern_gate(index: int, z: float, ramp: bool) -> void:
+	var width := 1
 	if _road_items:
+		width = _ramp_width(_placement_rng.randi_range(0, 99)) if ramp else _placement_rng.randi_range(1, lanes.size())
+	var first := _placement_rng.randi_range(maxi(0, index - width + 1), mini(index, lanes.size() - width))
+	var properties := {"lane_count": width}
+	if not ramp:
+		properties.speed_limit = RADAR_LIMITS[_placement_rng.randi_range(0, RADAR_LIMITS.size() - 1)]
+	_add_object(lanes[first] + (width - 1) * 0.5, z, "ramp" if ramp else "radar", properties)
+
+
+func _add_random_road_hazard(lane: float, z: float, marker: int, wide := false, narrow := false, cell := "X") -> void:
+	var kind := _pattern_hazard(z, marker, cell)
+	if not wide and kind in RoadHazards.TREES:
+		var yaw := RoadHazards.orientation(kind, _object_appearance_roll(_object_id + 1))
+		var spacing := LANE_WIDTH * cos(atan(road_slope(road_z + z)))
+		if RoadHazards.lateral_half_span(kind, yaw) + BUS_HALF_WIDTH + 0.16 >= spacing:
+			# Conserver la voie adjacente et ne pas décaler les tirages suivants.
+			kind = "branch"
+	_add_object(lane, z, kind, {"narrow": narrow or (wide and kind in RoadHazards.TREES)})
+
+
+func _pattern_hazard(z: float, marker: int, cell: String) -> String:
+	if _road_items:
+		if cell != "X":
+			return RoadHazards.themed(biome_for_lap(marker), _placement_rng.randi(), cell == "A")
 		var roll := _placement_rng.randi_range(0, RARE_HAZARD_ROLLS - 1)
 		if road_z + z >= 250.0:
-			if roll < RARE_HAZARDS.size():
-				_add_object(lane, z, RARE_HAZARDS[roll])
-				return
-			if roll == RARE_HAZARDS.size() and _oil_spills_unlocked:
-				_add_road_hazard(lane, z, OIL_SPILL)
-				return
-		if roll >= RARE_HAZARD_ROLLS - 4:
-			var width := _placement_rng.randi_range(1, lanes.size())
-			var first := _placement_rng.randi_range(int(lanes.front()), int(lanes.back()) - width + 1)
-			var limit: int = RADAR_LIMITS[_placement_rng.randi_range(0, RADAR_LIMITS.size() - 1)]
-			_add_object(first + (width - 1) * 0.5, z, "radar", {"lane_count": width, "speed_limit": limit})
-			return
-		if roll >= RARE_HAZARD_ROLLS - 8:
-			_add_road_hazard(lane, z, "rockfall")
-			return
-		if _placement_rng.randf() < 0.5:
-			var kind := RoadHazards.pick(biome_for_lap(marker), _placement_rng.randi())
-			var yaw := RoadHazards.orientation(kind, _object_appearance_roll(_object_id + 1))
-			var width := RoadHazards.lateral_half_span(kind, yaw)
-			var spacing := LANE_WIDTH * cos(atan(road_slope(road_z + z)))
-			if width + BUS_HALF_WIDTH + 0.16 >= spacing:
-				# Une pose large laisse le passage du côté opposé de la chaussée.
-				lane = lanes.front() if lane < 0.0 else lanes.back()
-			_add_object(lane, z, kind)
-			return
-	_add_road_hazard(lane, z, HAZARDS[_placement_rng.randi_range(0, HAZARDS.size() - 1)])
+			# Seules les cases X, plus rares que les obstacles fixes, portent ces effets.
+			if roll < 2 * RARE_HAZARDS.size():
+				return RARE_HAZARDS[roll % RARE_HAZARDS.size()]
+			if roll == 2 * RARE_HAZARDS.size() and _oil_spills_unlocked:
+				return OIL_SPILL
+		if roll >= RARE_HAZARD_ROLLS - 5:
+			return "rockfall"
+		if roll >= 8:
+			return RoadHazards.pick(biome_for_lap(marker), _placement_rng.randi())
+	return HAZARDS[_placement_rng.randi_range(0, HAZARDS.size() - 1)]
 
 
 func _add_road_loot(lane: float, z: float, allowed_loot: Array[String] = []) -> void:
@@ -2325,6 +2399,7 @@ func has_passed_object(object: Dictionary) -> bool:
 
 func _clear_road_objects() -> void:
 	# Les transitions de boss contournent la purge habituelle derrière les bus.
+	_traffic.pattern_queue.clear()
 	objects.clear()
 	_passed_objects.clear()
 	var partner = teammate()
@@ -2439,19 +2514,11 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 		_mark_object_passed(object)
 		if ghost:
 			return false
+		_record_road_impact(object, object_z)
 		if not hazard.is_empty():
 			_encounter_road_hazard(object, hazard)
 			return false
 		object.collected = type not in ["pothole", "rockfall"]
-		if IMPACT_DURATIONS.has(type):
-			var side := signf(float(object.lane))
-			if side == 0.0:
-				side = signf(dx)
-			if side == 0.0:
-				side = 1.0 if int(object.id) % 2 != 0 else -1.0
-			impacts.append({"type": type, "x": road_x(object_z) + object.lane * LANE_WIDTH,
-				"z": object_z, "yaw": road_angle, "side": side, "speed": speed / 3.6,
-				"start": time, "duration": IMPACT_DURATIONS[type]})
 		_encounter(object)
 	elif z + depth_z < -(4.5 if hazard.is_empty() else RoadHazards.CONTACT_RANGE):
 		_mark_object_passed(object)
@@ -2459,6 +2526,19 @@ func _check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) 
 			and (type in HAZARDS or type in RARE_HAZARDS or type == "rockfall" or type == OIL_SPILL
 				or hazard.has("damage") or hazard.get("bumper", false))
 	return false
+
+
+func _record_road_impact(object: Dictionary, object_z: float) -> void:
+	# Le mouvement visuel ne modifie pas l’empreinte accessible au second bus.
+	var side := signf(float(object.lane))
+	if side == 0.0:
+		side = signf(object.lane - lane_x)
+	if side == 0.0:
+		side = 1.0 if int(object.id) % 2 != 0 else -1.0
+	impacts.append({"type": object.type, "object_id": object.id,
+		"x": road_x(object_z) + object.lane * LANE_WIDTH, "z": object_z,
+		"yaw": atan(road_slope(object_z)), "side": side, "speed": speed / 3.6,
+		"start": time, "duration": IMPACT_DURATIONS.get(object.type, 0.60)})
 
 
 func _encounter_road_hazard(object: Dictionary, definition: Dictionary) -> void:

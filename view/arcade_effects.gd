@@ -6,12 +6,12 @@ const ShoulderSpray = preload("res://view/shoulder_spray.gd")
 const BoostSparks = preload("res://view/boost_sparks.gd")
 const EngineSmoke = preload("res://view/engine_smoke.gd")
 const CoachShield = preload("res://view/coach_shield.gd")
-const AttackSpell := preload("res://arcade/attack_spell.gd")
-const PICKUPS := ["repair", "boost", "ticket", "shield", "spring", "shock_absorber",
-	"snowflake", "ghost", "bumper", "balloon", AttackSpell.SAW, AttackSpell.EAGLE]
+const Run := preload("res://arcade/run.gd")
+const RoadDebris := preload("res://view/road_debris.gd")
 # Un impact complet est prêt par bus. Les contacts simultanés peuvent agrandir les réserves.
 const IMPACT_COUNTS := {
 	"cone": 1, "barrier": 1, "oil": 1, "oil_spill": 1, "waterRipple": 1,
+	"hypnosis": 1, "stop_sign": 1,
 	"waterDrop": 6, "oilDrop": 6, "boostHalo": 1, "repairHalo": 2, "repairSpark": 8,
 }
 const CONTACT_SPARK_CAPACITY := 64
@@ -26,6 +26,7 @@ var _smoke := EngineSmoke.new()
 var _shield := CoachShield.new()
 var _contact_sparks: MultiMeshInstance3D
 var _contact_spark_count := 0
+var _debris := RoadDebris.new()
 var reduced_motion := false
 var _glow := MeshInstance3D.new()
 var _glow_paint := ShaderMaterial.new()
@@ -57,6 +58,7 @@ func _ready() -> void:
 			_parts[kind].append(_new_impact(kind))
 	_make_contact_sparks()
 	_contact_sparks.hide()
+	add_child(_debris)
 	add_child(_spray)
 
 func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable, showroom := false, night := 0.0, trailer: Node3D = null) -> void:
@@ -74,11 +76,14 @@ func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable,
 	_spray.render_run(run, shoulder_color)
 	_drawn.clear()
 	_contact_spark_count = 0
+	_debris.count = 0
 	for hit in run.impacts:
 		if hit.type != "shield_used":
 			_impact(run, hit, model.height)
 	_contact_sparks.multimesh.visible_instance_count = _contact_spark_count
 	_contact_sparks.visible = _contact_spark_count > 0
+	_debris.multimesh.visible_instance_count = _debris.count
+	_debris.visible = _debris.count > 0
 	for kind: String in _parts:
 		var pool: Array = _parts[kind]
 		for i in range(_drawn.get(kind, 0), pool.size()):
@@ -95,7 +100,7 @@ func add_start_effect_previews(parent: Node3D) -> void:
 		copy.show()
 	parent.add_child(CoachShield.make_panel())
 	# Une instance visible force le dessin sans toucher aux particules de la course.
-	for source: MultiMeshInstance3D in [_sparks, _contact_sparks, _spray, _smoke]:
+	for source: MultiMeshInstance3D in [_sparks, _contact_sparks, _spray, _smoke, _debris]:
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
 		batch.use_colors = source.multimesh.use_colors
@@ -133,14 +138,20 @@ func _impact(run, hit: Dictionary, coach_height: float) -> void:
 	var p: float = age / hit.duration
 	if p < 0.0 or p >= 1.0:
 		return
-	var moving: bool = hit.type in PICKUPS
+	var moving: bool = hit.type in Run.LOOT_WEIGHTS
 	var z: float = run.road_z if moving else hit.z
 	var x: float = run.road_x(z) + run.lane_x * run.LANE_WIDTH if moving else hit.x
 	var yaw: float = run.world_heading if moving else hit.yaw
 	_frame = Transform3D(Basis(Vector3.UP, -yaw), Vector3(x, 0, _origin_z - z))
+	if hit.type in RoadDebris.MATERIALS:
+		_debris.scatter(_frame, hit, age, reduced_motion)
+		return
 	match hit.type:
 		"cone":
-			var verge := maxf(2.2, 1.5 * run.LANE_WIDTH - hit.side * (hit.x - run.road_x(hit.z)) + 1.9)
+			var verge := maxf(2.2, run.road_half_width - hit.side * (hit.x - run.road_x(hit.z)) + 1.9)
+			if reduced_motion:
+				_part("cone", hit.side * p, 0.30 * sin(PI * p), p, 0, -hit.side * p, 0, Vector3.ONE, 1.0 - p)
+				return
 			_part("cone", hit.side * verge * p * (1.5 - 0.5 * p), 8 * p - 6.4 * p * p,
 				hit.speed * age * (1.04 - 0.20 * p), hit.side * p * 2.4, -hit.side * p * 5.9,
 				p * 3.4, Vector3.ONE, 1.0 - smoothstep(0.52, 1.0, p))
@@ -157,6 +168,21 @@ func _impact(run, hit: Dictionary, coach_height: float) -> void:
 			_splash(p, false)
 		"oil_spill":
 			_splash(p, true)
+		"stop_sign":
+			var fall := smoothstep(0.0, 0.47, p)
+			var skid := 1.0 - pow(1.0 - p, 3.0)
+			_part("stop_sign", hit.side * skid * (0.6 if reduced_motion else 2.3), 0.52 * fall,
+				minf(4.0, hit.speed * 0.20) * skid, hit.side * 0.5 * skid, 0, PI * 0.5 * fall,
+				Vector3.ONE, 1.0 - smoothstep(0.58, 1.0, p))
+		"hypnosis":
+			# Faire tourner la spirale autour du cadran, au-dessus du socle.
+			var turn: float = 0.0 if reduced_motion else hit.side * TAU * p
+			var radius := 1.32 * (1.0 - p)
+			var drift: float = 0.0 if reduced_motion else hit.side * 2.55 * smoothstep(0.0, 0.52, p)
+			_part("hypnosis", drift + radius * sin(turn), 1.32 - radius * cos(turn), 0.0, 0, turn, 0,
+				Vector3.ONE * (1.0 - p), 1.0 - smoothstep(0.55, 1.0, p))
+		"trash_bin", "washing_machine", "broken_car", "broken_bus":
+			_contact_burst(hit, age, 0.75, 0.85)
 		"coop_bump":
 			_contact_burst(hit, age, coach_height)
 		"spell_sparks":
@@ -165,8 +191,8 @@ func _impact(run, hit: Dictionary, coach_height: float) -> void:
 			if moving:
 				_pickup(p, hit.type in ["repair", "shield", "bumper", "shock_absorber"])
 
-func _contact_burst(hit: Dictionary, age: float, coach_height: float) -> void:
-	var strength := clampf(hit.strength, 0.0, 1.0)
+func _contact_burst(hit: Dictionary, age: float, coach_height: float, half_width := 0.0) -> void:
+	var strength := clampf(hit.get("strength", hit.get("speed", 0.0) / 30.0), 0.0, 1.0)
 	var count := roundi(lerpf(5.0, 13.0, strength))
 	var spread := lerpf(3.0, 7.2, strength)
 	if reduced_motion:
@@ -188,6 +214,7 @@ func _contact_burst(hit: Dictionary, age: float, coach_height: float) -> void:
 		var lift := lerpf(5.2, 8.8, strength) * (0.73 + 0.48 * fposmod(i * 0.381966, 1.0))
 		var launch := Vector3(cos(angle) * spread, lift, sin(angle) * spread * 0.86)
 		var position := origin + launch * clock - Vector3.UP * 8.5 * clock * clock
+		position.x += signf(launch.x) * half_width
 		var motion := launch - Vector3.UP * 17.0 * clock
 		var tail := motion.length() * lerpf(0.046, 0.080, strength) * (1.0 - 0.53 * progress)
 		var width := lerpf(0.048, 0.076, strength) * (1.0 - 0.70 * progress)
