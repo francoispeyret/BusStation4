@@ -29,6 +29,19 @@ const models = {
 };
 const fleet = BusModels.models.map(model => {
   const {wheels} = BusModels.parts(model.id);
+  const axles = wheels.map(({x, z, radius, front}, i) => ({
+    key: model.id + '-wheel-' + i, x, y: radius, z, radius, front
+  }));
+  // Le GLB de L’Alpin inclut ses roues et ses optiques. Garder les mêmes clés dans la flotte.
+  if (model.id === 'alpin') {
+    models.alpin = {data: 'Body'};
+    for (const axle of axles) {
+      const corner = (axle.front ? 'F' : 'R') + (axle.x < 0 ? 'L' : 'R');
+      models[axle.key] = {data: 'Wheel_' + corner};
+    }
+    return {...model, wheels: axles, height: 3.461,
+      headlamp: [.775, 1.128, 2.728], taillamp: [.844, .956, -2.693]};
+  }
   const {build, accent} = classics[model.id];
   const body = coachBody(BusMesh);
   const kit = coachKit(body, BusMesh);
@@ -36,12 +49,9 @@ const fleet = BusModels.models.map(model => {
   kit.lamps(model.headlamp, true);
   kit.lamps(model.taillamp, false);
   models[model.id] = body;
-  const axles = wheels.map(({x, z, radius, front}, i) => {
-    const key = model.id + '-wheel-' + i;
+  for (const {key, x, radius} of axles) {
     models[key] = wheel(BusMesh, Math.sign(x), radius, accent);
-    // Dans le repère des miniatures, la chaussée passe à y = 0.
-    return {key, x, y: radius, z, radius, front};
-  });
+  }
   return {...model, wheels: axles};
 });
 for (const [index, name] of ['pine', 'beech', 'ash'].entries()) {

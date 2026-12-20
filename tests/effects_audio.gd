@@ -812,12 +812,38 @@ func _test_spider_night(stage: Stage) -> void:
 		and daylight.sky_paint.get_shader_parameter("show_clouds") == true, "Le ciel du parcours reprend après le combat.")
 
 
-func _test_coach_lights() -> void:
+func _test_alpin_wheels() -> void:
+	var stage := Stage.new()
+	stage.partner_view = true
+	stage.set_coach("alpin")
+	root.add_child(stage)
+	var run := Run.new(false, false)
+	run.start(27)
+	run.speed = 72.0
+	_check(stage.wheels.size() == 4, "L’Alpin possède quatre roues indépendantes.")
+	for tread: PackedVector3Array in stage._treads:
+		_check(tread.size() == 32, "Les deux bords du pneu à seize facettes sont au rayon de roulement.")
+	for sample: Vector2 in [Vector2(0, 0), Vector2(PI / 2, 1), Vector2(PI, -1), Vector2(TAU, 0)]:
+		run.road_z = 0.46 * sample.x
+		run.steer = sample.y
+		stage.render_run(run)
+		# La suspension ne déplace les pivots que verticalement.
+		var pivots := [Vector2(-1.16, -1.54), Vector2(1.16, -1.54), Vector2(-1.16, 1.55), Vector2(1.16, 1.55)]
+		for wheel in stage.wheels:
+			pivots.erase(Vector2(wheel.position.x, wheel.position.z))
+			var yaw := -0.14 * run.steer if wheel.position.z < 0.0 else 0.0
+			var expected := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -sample.x)
+			_check(wheel.basis.is_equal_approx(expected), "Les roues de l’Alpin roulent et seul l’avant braque.")
+		_check(pivots.is_empty(), "Les quatre roues de l’Alpin conservent leurs pivots en virage.")
+	stage.free()
+
+
+func _test_coach_lights(coach_id: String) -> void:
 	var run := Run.new()
 	run.start(27)
 	var road := RoadView.new()
 	root.add_child(road)
-	road.set_coach("lagon")
+	road.set_coach(coach_id)
 	road.render_run(run)
 	var body: StandardMaterial3D = road._stage.coach.get_child(0).get_active_material(0)
 	var day_material := body.transparency
@@ -1941,7 +1967,9 @@ func _test_survivor_engine() -> void:
 
 func _test() -> void:
 	_test_cone_speed()
-	_test_coach_lights()
+	_test_alpin_wheels()
+	_test_coach_lights("alpin")
+	_test_coach_lights("lagon")
 	_test_roadside_lamps()
 	_test_toll_lights()
 	_test_rear_visibility()

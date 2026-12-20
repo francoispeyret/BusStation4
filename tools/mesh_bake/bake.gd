@@ -10,7 +10,15 @@ func _initialize() -> void:
 	var models: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args[0]))
 	var library := MeshLibrary.new()
 	if args.size() == 3:
-		library.set_meta("fleet", JSON.parse_string(FileAccess.get_file_as_string(args[2])))
+		var fleet: Array = JSON.parse_string(FileAccess.get_file_as_string(args[2]))
+		for model: Dictionary in fleet:
+			if model.id == "alpin":
+				var read_error := preload("alpin.gd").read_parts(models, model)
+				if read_error != OK:
+					printerr(error_string(read_error))
+					quit(read_error)
+					return
+		library.set_meta("fleet", fleet)
 	var materials := {}
 	for key: String in models:
 		var data: Array = models[key]
