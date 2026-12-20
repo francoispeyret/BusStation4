@@ -812,14 +812,16 @@ func _test_spider_night(stage: Stage) -> void:
 		and daylight.sky_paint.get_shader_parameter("show_clouds") == true, "Le ciel du parcours reprend après le combat.")
 
 
-func _test_coach_lights() -> void:
+func _test_coach_lights(coach_id: String) -> void:
 	var run := Run.new()
 	run.start(27)
 	var road := RoadView.new()
 	root.add_child(road)
-	road.set_coach("lagon")
+	road.set_coach(coach_id)
 	road.render_run(run)
 	var body: StandardMaterial3D = road._stage.coach.get_child(0).get_active_material(0)
+	if coach_id == "alpin":
+		_check(body.albedo_texture != null and body.detail_enabled, "L’Alpin conserve sa livrée sous les touches de peinture")
 	var day_material := body.transparency
 	var caster: MeshInstance3D = road._stage._shadow_casters[0]
 	var lamp := road._stage.lamps[0]
@@ -1941,7 +1943,8 @@ func _test_survivor_engine() -> void:
 
 func _test() -> void:
 	_test_cone_speed()
-	_test_coach_lights()
+	_test_coach_lights("alpin")
+	_test_coach_lights("lagon")
 	_test_roadside_lamps()
 	_test_toll_lights()
 	_test_rear_visibility()

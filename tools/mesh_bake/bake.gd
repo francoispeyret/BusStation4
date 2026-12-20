@@ -54,6 +54,12 @@ func _initialize() -> void:
 		library.create_item(id)
 		library.set_item_name(id, key)
 		library.set_item_mesh(id, mesh)
+	if library.has_meta("fleet"):
+		var alpin_error := preload("alpin.gd").install(library)
+		if alpin_error != OK:
+			printerr(error_string(alpin_error))
+			quit(alpin_error)
+			return
 	var destination := args[1] if args.size() >= 2 else "res://view/arcade_meshes.res"
 	var error := ResourceSaver.save(library, destination, ResourceSaver.FLAG_COMPRESS)
 	if error != OK:

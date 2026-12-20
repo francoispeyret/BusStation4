@@ -78,7 +78,7 @@ static func apply_detail(material: StandardMaterial3D, vertex_ink := true) -> vo
 
 static func _flat_material(material: Material) -> bool:
 	var paint := material as StandardMaterial3D
-	return paint != null and paint.albedo_texture == null and not paint.detail_enabled \
+	return paint != null and (paint.albedo_texture == null or paint.has_meta("enamel")) and not paint.detail_enabled \
 		and paint.albedo_color.a >= 1.0 and paint.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED \
 		and paint.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED and not paint.emission_enabled \
 		and paint.get_meta("lens", 0) == 0 and not paint.has_meta("decorative_light") and not paint.has_meta("glass_layer")
