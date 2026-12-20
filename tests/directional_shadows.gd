@@ -22,6 +22,7 @@ func _test() -> void:
 	await _check_long_shadow()
 	await _check_cloud_overlap()
 	await _check_cloud_feather()
+	await _check_forest_projection()
 	await _check_coach_shadow()
 	await _check_cloud_panorama()
 	await _check_whale_reflections()
@@ -222,6 +223,52 @@ func _check_cloud_feather() -> void:
 	_check(penumbra_width >= 2.0 and penumbra_width <= 5.0,
 		"Le bord d’un nuage garde un fondu court et visible.")
 	print("Pénombre d’un nuage au zénith, transition %.1f m et écart %.3f." % [penumbra_width, lit - shaded])
+	viewport.free()
+
+
+func _check_forest_projection() -> void:
+	# Isoler le dégradé au sol de la lumière diffusée dans l’air.
+	var viewport := _viewport(Vector2i(320, 560))
+	var camera := Camera3D.new()
+	viewport.add_child(camera)
+	camera.position.y = 18.0
+	camera.rotation_degrees.x = -90.0
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 28.0
+	var ground := _box(viewport, Vector3(20, 0.1, 30), Vector3(0, -0.05, 0), Color.WHITE)
+	ground.material_override = preload("res://view/biomes/course_paint.tres")
+	var daylight := Daylight.new()
+	viewport.add_child(daylight)
+	var run := Run.new(false, false)
+	run.start(27, false, 0.0, 0.0)
+	run.set_route(["forest"])
+	# Comparer la même trouée au soleil montant et descendant, sans éclairage direct.
+	run.time = 30.0
+	daylight.sample(run)
+	daylight.sun.hide()
+	daylight.sunset_rays.hide()
+	daylight.environment.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	const OPENING := Vector4(0, 0, 5, 1)
+	RenderingServer.global_shader_parameter_set(&"light_gap_a", OPENING)
+	var lit := await _capture(viewport)
+	run.time = 140.0
+	daylight.sample(run)
+	RenderingServer.global_shader_parameter_set(&"light_gap_a", OPENING)
+	var shade := await _capture(viewport)
+	RenderingServer.global_shader_parameter_set(&"light_gap_a", Vector4.ZERO)
+	var reference := await _capture(viewport)
+	var center := viewport.size / 2
+	_check(absf(_average_luminance(shade, center) - _average_luminance(reference, center)) < 0.001,
+		"Le soleil descendant ne laisse pas de lumière résiduelle au sol.")
+	var gains: Array[float] = []
+	for distance: float in [0, 4, 7, 9, 12]:
+		var pixel := Vector2i(camera.unproject_position(Vector3(0, 0, distance)).round())
+		gains.append(_average_luminance(lit, pixel) - _average_luminance(shade, pixel))
+	_check(gains[0] > 0.05 and gains[2] > 0.20 * gains[0] and absf(gains[4]) < 0.01,
+		"La lumière d’une trouée de 5 m de rayon dépasse 7 m au sol et s’éteint avant 12 m.")
+	for i in range(1, gains.size()):
+		_check(gains[i - 1] > gains[i] + 0.01, "La lumière de la clairière décroît progressivement vers le bord.")
+	print("Clairière, gains de luminance %s à 0, 4, 7, 9 et 12 m." % [gains])
 	viewport.free()
 
 

@@ -148,10 +148,14 @@ void fragment() {
 	float alpine = sky_light_mix.y;
 	float whale = sea_light.z;
 	float sun_pool = 0.0;
-	if (!luminous && COLOR.a > 0.4 && abs(UV.y - 9.0) > 0.25) {
-		if (forest + copper > 0.001) {
-			sun_pool = clearing(world_position);
-		}
+	bool marking = abs(UV.y - 9.0) < 0.25;
+	if (!luminous && COLOR.a > 0.4 && (!marking || gap_projection.z > 0.0)) {
+		// Fixer l'empreinte de la clairière avant la courbure visuelle de la route.
+		vec3 point = world_position;
+		point.y = mix(point.y, pigment_position.y, gap_projection.z);
+		sun_pool = clearing(point);
+	}
+	if (!luminous && COLOR.a > 0.4 && !marking) {
 		vec3 shade = vec3(1.0);
 		shade *= mix(vec3(1.0), vec3(0.58, 0.76, 0.89), forest * (1.0 - sun_pool));
 		shade *= predawn_shade(night_air);
@@ -185,7 +189,7 @@ void fragment() {
 	paint = pigment_rgb(paint);
 	ROUGHNESS = 1.0;
 	float lamp = luminous ? (always_lit ? 1.0 : fixture_light) : 0.0;
-	if (abs(UV.y - 9.0) < 0.25) {
+	if (marking) {
 		lamp = 0.43 * reflected_headlights(world_position);
 	} else if (luminous && abs(UV.y - 8.0) < 0.25) {
 		lamp = reflected_headlights(world_position);
@@ -208,7 +212,7 @@ void fragment() {
 	EMISSION = light * lamp * signal_power;
 	if (!luminous && COLOR.a > 0.4) {
 		float surface_light = max(0.0, (mat3(INV_VIEW_MATRIX) * NORMAL).y);
-		vec3 pale = vec3(1.0, 0.72, 0.27) * forest + vec3(0.79, 0.365, 0.105) * copper;
+		vec3 pale = mix(vec3(0.79, 0.365, 0.105), vec3(1.0, 0.72, 0.27), gap_projection.z);
 #ifdef ROAD_SURFACE
 		EMISSION += reflected_energy(vec3(0.048, 0.063, 0.095)) * asphalt_cover * (0.39 + forest * 0.65 + whale * 0.57);
 #endif

@@ -4,7 +4,7 @@ render_mode unshaded, fog_disabled, cull_disabled, depth_test_disabled, depth_dr
 #include "res://view/paint_light.gdshaderinc"
 #include "res://view/cloud_light.gdshaderinc"
 #include "res://view/light_gap.gdshaderinc"
-global uniform vec4 land_light;
+#include "res://view/biomes/course_projection.gdshaderinc"
 global uniform vec4 sky_light_mix;
 uniform float scattering = 0.0;
 uniform vec4 shaft_color : source_color = vec4(1.0, 0.89, 0.70, 1.0);
@@ -15,6 +15,7 @@ uniform float strength : hint_range(0.0, 1.0) = 0.0;
 varying flat vec2 sun_uv;
 varying flat float frame_fade;
 varying flat float sun_radius;
+varying flat vec3 gap_drop;
 
 // En profondeur inversée, le ciel est à zéro, y compris en Compatibility.
 const float SKY_DEPTH_THRESHOLD = 0.0000005;
@@ -39,6 +40,11 @@ void vertex() {
 	vec2 edge = min(sun_uv, 1.0 - sun_uv);
 	frame_fade = step(0.001, sun_clip.w) * smoothstep(0.0, 0.10, min(edge.x, edge.y));
 	sun_radius = 0.014 * abs(PROJECTION_MATRIX[1][1]) / max(sun_clip.w, 0.001);
+	// La route s'incurve au loin. Ancrer le faisceau à la hauteur de sa clairière.
+	gap_drop = gap_projection.z * vec3(
+		course_drop(vec3(light_gap_a.x, 0.0, light_gap_a.y), MAIN_CAM_INV_VIEW_MATRIX),
+		course_drop(vec3(light_gap_b.x, 0.0, light_gap_b.y), MAIN_CAM_INV_VIEW_MATRIX),
+		course_drop(vec3(light_gap_c.x, 0.0, light_gap_c.y), MAIN_CAM_INV_VIEW_MATRIX));
 }
 
 float sunset_glare(vec2 screen_uv, vec2 aspect) {
@@ -99,18 +105,24 @@ float cloud_shafts(vec3 eye, vec3 ray, float reach) {
 	return light * stride * (0.0018 + 0.0025 * forward * forward);
 }
 
-// Intégration analytique de la corde dans le faisceau jusqu'au premier fragment opaque.
-float gap_ray(vec3 eye, vec3 ray, float reach, vec4 gap) {
-	vec2 p = gap_plane(eye - vec3(gap.x, 0.0, gap.y));
+// Estimer la corde du faisceau au rayon local, jusqu'au premier fragment opaque.
+float gap_ray(vec3 eye, vec3 ray, float reach, vec4 gap, float drop) {
+	if (gap.w <= 0.0) {
+		return 0.0;
+	}
+	vec2 p = gap_plane(eye - vec3(gap.x, -drop, gap.y));
 	vec2 v = gap_plane(ray);
 	float inverse = 1.0 / max(dot(v, v), 0.0001);
 	float t = clamp(-dot(p, v) * inverse, 0.0, reach);
 	vec2 closest = p + t * v;
-	float r = length(closest) / max(gap.z, 0.01);
-	float half_length = sqrt(max(0.0, gap.z * gap.z - dot(closest, closest)) * inverse);
+	float height = eye.y + drop + t * ray.y;
+	float radius = gap.z + gap_spread(height);
+	float r = length(closest) / radius;
+	float half_length = sqrt(max(0.0, radius * radius - dot(closest, closest)) * inverse);
 	float path = min(reach, t + half_length) - max(0.0, t - half_length);
-	float height = eye.y + t * ray.y;
 	float window = smoothstep(0.0, 3.2, height) * (1.0 - smoothstep(12.0, 27.0, height));
+	// Ne pas voiler le bus quand la caméra traverse la trouée.
+	window *= mix(1.0, smoothstep(0.0, 9.0, t), gap_projection.z);
 	// Les ouvertures secondaires dans le houppier partagent la direction du rayon.
 	float band = dot(closest, vec2(1.67, 0.73));
 	float blade = 0.75 + 0.17 * sin(band) + 0.08 * sin(2.42 * band);
@@ -128,11 +140,13 @@ void fragment() {
 		light = shaft_color.rgb * scattering * cloud_shafts(CAMERA_POSITION_WORLD, ray, reach);
 		// Masquer les trouées sur le ciel après le filtrage du bruit aux contours du décor.
 		light *= step(SKY_DEPTH_THRESHOLD, depth) * 0.61;
-		if (land_light.x + sky_light_mix.z > 0.001) {
-			float shaft = gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_a)
-				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_b)
-				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_c);
-			light += min(shaft, 0.86) * scattering * mix(vec3(0.47, 0.32, 0.117), vec3(0.30, 0.084, 0.017), sky_light_mix.z);
+		if (gap_projection.w > 0.001) {
+			float shaft = gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_a, gap_drop.x)
+				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_b, gap_drop.y)
+				+ gap_ray(CAMERA_POSITION_WORLD, ray, reach, light_gap_c, gap_drop.z);
+			float power = min(scattering, gap_projection.w);
+			vec3 tint = mix(vec3(0.47, 0.32, 0.117), vec3(0.30, 0.084, 0.017), sky_light_mix.z);
+			light += min(shaft, 0.86) * power * mix(tint, vec3(0.39, 0.315, 0.18), gap_projection.z);
 		}
 	}
 	if (strength > 0.001) {
