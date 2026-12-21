@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_test_driving()
 	_test_stop()
 	_test_bosses()
+	_test_surfer_ball()
 	_test_michu()
 	if not _failed:
 		print("Reprise des courses vérifiée en conduite, au quai, au péage et pendant les huit combats.")
@@ -190,6 +191,32 @@ func _test_bosses() -> void:
 			_drive(run, 30)
 			_check(run.phase == "boss_outro", "Le taxi doit être en train de quitter la route.")
 			_resume(run, 300, "l’effondrement de la façade")
+
+
+func _test_surfer_ball() -> void:
+	var run := Run.new()
+	run.start_level_test(Run.SURFER_BOSS_LAP - 1, 41)
+	_drive(run, ceili(Run.Surfer.ENTRANCE_SECONDS / FRAME) + 1)
+	run.continue_boss_dialogue()
+	run.objects.clear()
+	run._add_object(run.lane_x, 0.45, Run.Surfer.BALL)
+	# Sauvegarde antérieure au renvoi manuel, avec un ballon déjà sur la route.
+	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	data._boss.pickup_footprints[Run.Surfer.BALL] = Vector2.ONE * Run.Surfer.BALL_RADIUS
+	data._boss.instruction = "Ramasse le ballon"
+	data._objects[0].erase("pickup_type")
+	data.spell_queue.append("alien")
+	var restored := Snapshot.decode(var_to_bytes(data))
+	_check(restored != null, "Reprise du duel avant l’ajout du sort de Brice")
+	if restored == null:
+		return
+	_drive(restored, 1)
+	_check(restored.boss.instruction == Run.Surfer.INSTRUCTION and restored.spell_queue == [Run.Surfer.BALL]
+		and restored.boss.projectiles.is_empty(), "Le ballon d’une ancienne partie attend lui aussi le lancer.")
+	_resume(restored, 15, "la mise en réserve du ballon de plage")
+	_check(restored.release_spell(), "Le ballon repris peut être lancé.")
+	_drive(restored, 12)
+	_resume(restored, 80, "le renvoi du ballon de plage")
 
 
 func _test_michu() -> void:

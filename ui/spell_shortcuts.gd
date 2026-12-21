@@ -6,6 +6,7 @@ const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const Notices := preload("res://ui/event_notices.gd")
 const TITLES := {
 	"snowflake": "Flocon", "alien": "OVNI", "balloon": "Ballon",
+	Run.Surfer.BALL: "Ballon de plage",
 	Run.AttackSpell.SAW: "Scie", Run.AttackSpell.EAGLE: "Aigle",
 }
 
@@ -18,6 +19,7 @@ func _ready() -> void:
 	name = "SpellShortcuts"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	offset_left = -176
 	offset_right = -24
 	offset_top = -184

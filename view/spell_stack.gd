@@ -6,6 +6,7 @@ const Models := preload("res://view/road_item_models.gd")
 const RING := preload("res://view/spell_ring.gdshader")
 const RING_COLORS := {
 	"snowflake": Color("#19ceff"), "alien": Color("#4bfb74"), "balloon": Color("#ff5035"),
+	Run.Surfer.BALL: Color("#74e8ce"),
 	Run.AttackSpell.SAW: Color("#c1dfff"), Run.AttackSpell.EAGLE: Color("#ffc244"),
 }
 const BASE_HEIGHT := 0.17

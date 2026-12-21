@@ -108,6 +108,12 @@ static func decode(bytes: PackedByteArray) -> Run:
 		return null
 	if not run.active_bonus.is_empty() and not Run.BONUS_METRES.has(run.active_bonus):
 		return null
+	if run.boss is Run.Surfer and run.boss.pickup_footprints.has(Run.Surfer.BALL):
+		# Avant la mise en réserve, cette empreinte déclenchait le renvoi au contact.
+		run.boss.pickup_footprints.erase(Run.Surfer.BALL)
+		run.boss.instruction = Run.Surfer.INSTRUCTION
+		if run.phase == "driving":
+			run._prepare_surfer_spells()
 	return run
 
 

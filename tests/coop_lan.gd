@@ -69,7 +69,7 @@ func _test() -> void:
 	host.close()
 	guest.close()
 	if await _test_session():
-		print("Coop LAN : connexion, conduite, flocon, transport OVNI, décharge de l’Araignée, radar de Michu, pause, rejeu et reconnexion vérifiés.")
+		print("Coop LAN : connexion, conduite, flocon, transport OVNI, décharge de l’Araignée, radar de Michu, ballon de Brice, pause, rejeu et reconnexion vérifiés.")
 		quit()
 
 
@@ -201,6 +201,8 @@ func _test_session() -> bool:
 	if not await _test_spider_discharge(host, guest, neutral):
 		return false
 	if not await _test_michu_radar(host, guest, neutral):
+		return false
+	if not await _test_surfer_ball(host, guest, neutral):
 		return false
 	host.request_action("end")
 	for frame in 310:
@@ -470,6 +472,44 @@ func _test_michu_radar(host: Session, guest: Session, neutral: Array[Vector4]) -
 	return _check(a.boss.health == a.boss.max_health - 1 and a.boss.health == b.boss.health
 		and a.boss.invulnerability > 5.5 and a.boss.invulnerability == b.boss.invulnerability
 		and a.objects == b.objects, "Michu perd un point et active le même bouclier sur les deux postes")
+
+
+func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
+	for peer: Session in [host, guest]:
+		var driver := peer.race.camera_run()
+		var second := peer.race.players[1]
+		driver._begin_boss(Run.Surfer)
+		driver._finish_boss_intro()
+		driver.continue_boss_dialogue()
+		driver.speed = 0.0
+		driver.target_speed = 0.0
+		second.lane_x = -2.5
+		driver._add_object(second.lane_x, second.road_z - driver.road_z + 0.1, Run.Surfer.BALL)
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour le duel de Brice"):
+		return false
+	host.tick(STEP, neutral.duplicate())
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.race.players[1].spell_queue == [Run.Surfer.BALL]), "ballon en réserve chez l’invité"):
+		return false
+	guest.tick(STEP, neutral, 2)
+	if not _check(await _until(func(): return host._remote_spell_requested), "lancer demandé par l’invité"):
+		return false
+	for frame in 70:
+		host.tick(STEP, neutral.duplicate())
+	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "rejeu du lancer de J2"):
+		return false
+	var a := host.race.players[1]
+	var b := guest.race.players[1]
+	return _check(a.boss.health == a.boss.max_health - 1 and a.boss.health == b.boss.health
+		and a.boss.last_hit_at == b.boss.last_hit_at and a.spell_queue.is_empty() and b.spell_queue.is_empty(),
+		"Le ballon de J2 touche Brice au même instant sur les deux postes.")
 
 
 func _until(condition: Callable) -> bool:

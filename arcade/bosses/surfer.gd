@@ -5,6 +5,7 @@ const Terrain := preload("res://view/biomes/terrain.gd")
 const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const BIOME := "beach"
 const BALL := "surfer_ball"
+const INSTRUCTION := "Ramasse un ballon, puis lance le sort\nGauche = loin · Droite = près"
 const BALL_RADIUS := 0.76
 const ENTRANCE_SECONDS := 3.8
 const OUTRO_SECONDS := 4.8
@@ -43,12 +44,11 @@ func _init() -> void:
 	speaker = title
 	dialogue = "Je m'appelle Brice, je viens d'Osgord ! Cherche pas t'as tort !\n\nNe le prend pas mal, mais je trouve que depuis tout à l'heure, tu fais complètement ton crâneur , ca me saoule ! Je te lance un défi de ballon prisonnier !"
 	biome = BIOME
-	instruction = "Ramasse le ballon · Gauche = loin, droite = près"
+	instruction = INSTRUCTION
 	max_health = 10
 	entrance_progress = 0.0
 	entrance_seconds = ENTRANCE_SECONDS
 	outro_seconds = OUTRO_SECONDS
-	pickup_footprints[BALL] = Vector2(BALL_RADIUS, BALL_RADIUS)
 
 
 func begin(run) -> void:
@@ -292,15 +292,11 @@ func _object_footprint(run, object: Dictionary) -> Vector2:
 			return Vector2(run.ramp_half_width(int(object.get("lane_count", 1))), 2.0)
 		"radar":
 			return Vector2(run.radar_half_width(int(object.get("lane_count", 1))), 0.55)
-		BALL:
-			return pickup_footprints[BALL]
 	var dimensions: Array = run.FOOTPRINTS.get(object.type, [0.5, 0.5])
 	return Vector2(dimensions[0], dimensions[1])
 
 
-func collect(kind: String, run) -> void:
-	if not active or kind != BALL:
-		return
+func return_ball(run) -> void:
 	# Les centres des deux accotements visent les deux extrémités du parcours.
 	# On anticipe l'avancée de la route, puis le point de chute reste fixe.
 	var edge: float = run.drivable_half_width - 0.5 * Road.LANE_WIDTH
@@ -309,7 +305,6 @@ func collect(kind: String, run) -> void:
 	var landing_z := course_at_impact + lerpf(FAR_DISTANCE, NEAR_DISTANCE, aim)
 	_add_ball(run, run.lane_x, run.road_z + 2.5, 1.7 + run.jump_height,
 		_surf_lane(run, landing_z), landing_z, true)
-	run._event("surfer_ball_pickup")
 
 
 func begin_outro(run) -> void:

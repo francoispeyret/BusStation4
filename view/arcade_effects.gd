@@ -138,7 +138,7 @@ func _impact(run, hit: Dictionary, coach_height: float) -> void:
 	var p: float = age / hit.duration
 	if p < 0.0 or p >= 1.0:
 		return
-	var moving: bool = hit.type in Run.LOOT_WEIGHTS
+	var moving := Run.is_pickup(hit.type)
 	var z: float = run.road_z if moving else hit.z
 	var x: float = run.road_x(z) + run.lane_x * run.LANE_WIDTH if moving else hit.x
 	var yaw: float = run.world_heading if moving else hit.yaw

@@ -61,6 +61,8 @@ static func build() -> Dictionary:
 		"snowplow_ascension": _snowplow_ascension(),
 		"surfer_dialogue_voice": _surfer_voice(),
 		"surfer_ball_land": _surfer_ball_pop(),
+		"spell_surfer_ball": _render([[180, 680, 0.16, 0.0, 0.21, true],
+			[620, 1040, 0.18, 0.06, 0.11, false]]),
 		"jackie_boss_started": _jackie_engine(false),
 		"jackie_boss_drift": _jackie_skid(false),
 		"jackie_boss_growl": _jackie_growl(),

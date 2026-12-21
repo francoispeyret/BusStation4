@@ -25,7 +25,7 @@ const Michu := preload("res://arcade/bosses/michu.gd")
 const MichuSounds := preload("res://audio/michu_sounds.gd")
 const Gwen := preload("res://arcade/bosses/gwen.gd")
 const GwenSounds := preload("res://audio/gwen_sounds.gd")
-const AttackSpell := preload("res://arcade/attack_spell.gd")
+const Run := preload("res://arcade/run.gd")
 const JACKIE_TRACK = preload("res://audio/boss/jackie-battle.ogg")
 const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
 const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
@@ -128,7 +128,7 @@ func _install_sounds(sounds: Dictionary) -> void:
 	_spider_sweep = sounds.sweep
 	_spider_charge = sounds.charge
 	_samples = sounds.samples
-	for spell: String in ["snowflake", "alien", "balloon", AttackSpell.SAW, AttackSpell.EAGLE]:
+	for spell: String in Run.SPELLS:
 		_samples[spell] = _samples["spell_stored"]
 	_samples["shield_used"] = SHIELD_BREAK
 	_samples["bumper_used"] = SHIELD_BREAK
@@ -316,7 +316,7 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 					sample = _samples["jackie_dialogue_voice"]
 				elif boss_id == Gwen.ID:
 					sample = _samples["gwen_dialogue_voice"]
-			AttackSpell.EAGLE:
+			Run.AttackSpell.EAGLE:
 				_play_effect(_samples["gwen_eagle_hit"], -3.0, 1.0)
 			"gwen_saw_blocked":
 				pitch = 1.24

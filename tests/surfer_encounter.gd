@@ -26,6 +26,7 @@ func _run_tests() -> void:
 	_test_road_items(true)
 	_test_attack_cadence()
 	_test_landing()
+	_test_reserve()
 	_test_aim()
 	_test_victory()
 	for index in 2:
@@ -273,8 +274,9 @@ func _test_landing() -> void:
 	var z := run.road_z + 20.0
 	boss._land_ball(run, -1.0, z)
 	_check(run.objects.size() == 1 and run.objects[0].type == Surfer.BALL
+		and run.objects[0].get("pickup_type") == "spell" and not Run.LOOT_WEIGHTS.has(Surfer.BALL)
 		and is_equal_approx(run.objects[0].z, 20.0) and run.objects[0].lane == -1.0,
-		"Une chute libre dépose un bonus ballon au point d’impact.")
+		"Une chute libre dépose un sort au point d’impact, hors des tirages de la route.")
 	run.objects.clear()
 	run._add_object(0.0, 20.0, "ramp", {"lane_count": 3})
 	boss._land_ball(run, 1.0, z)
@@ -294,37 +296,73 @@ func _test_landing() -> void:
 		"Un bus suffisamment haut laisse le ballon toucher la route.")
 
 
-func _test_aim() -> void:
-	var run := _start_combat()
+func _test_reserve() -> void:
+	var run := Run.new()
+	run.start(41, false, 0.0, Run.LIGHT_NOON_SECONDS, {})
+	run.store_spell("alien")
+	run._begin_boss(Surfer)
+	_drive(run, Surfer.ENTRANCE_SECONDS + FRAME)
+	run.continue_boss_dialogue()
+	_check(run.spell_capacity() == 1 and run.spell_queue.is_empty(),
+		"L’OVNI inutilisable ne bloque pas la seule place d’une carrière sans talent.")
 	var boss := run.boss as Surfer
 	_quiet_road(run)
 	boss._throw_in = INF
-	run.speed = 70.0
-	run.target_speed = run.speed
-	var start := run.road_z
-	for lane: float in [-1.5, 0.0, 1.5]:
-		_place(run, start, lane)
-		boss.collect(Surfer.BALL, run)
-	var left := boss.projectiles[0]
-	var center := boss.projectiles[1]
-	var right := boss.projectiles[2]
-	var target: float = right.target_absolute_z
-	var target_lane: float = right.target_lane
-	var travel := Road.z_at_distance(Road.metres_at_z(start) + run.speed * Surfer.RETURN_SECONDS / 3.6)
-	_check(left.target_absolute_z > center.target_absolute_z and center.target_absolute_z > target
-		and left.target_absolute_z - travel <= Surfer.FAR_DISTANCE and target - travel >= Surfer.NEAR_DISTANCE,
-		"Plus le bus est à gauche au ramassage, plus il renvoie loin sur le parcours de Brice.")
-	_place(run, start, -1.0)
+	run._add_object(run.lane_x, 0.45, Surfer.BALL)
+	_drive(run, FRAME)
+	var combo := run.combo_hundredths
+	run._add_object(run.lane_x, 0.45, Surfer.BALL)
+	_drive(run, 1.2)
+	_check(run.objects.size() == 1 and run.spell_queue == [Surfer.BALL] and run.active_spell.is_empty()
+		and boss.projectiles.is_empty() and run.combo_hundredths == combo,
+		"Le premier ballon attend le lancer. Une file pleine laisse le second sur la route sans bonus.")
+	_check(run.release_spell() and not run.release_spell() and boss.projectiles.size() == 1,
+		"Un seul ballon part malgré deux appuis.")
 	_drive(run, Surfer.RETURN_SECONDS * 0.5)
-	_check(right.target_absolute_z == target and right.target_lane == target_lane
-		and right.height > right.from_height and right.lane > right.from_lane,
-		"Le ballon suit sa cloche sans corriger la visée après le départ.")
-	_drive(run, Surfer.RETURN_SECONDS * 0.5 + FRAME)
-	_check(boss.projectiles.is_empty() and boss.health == boss.max_health - 1
-		and absf(left.target_absolute_z - run.road_z - boss.z) < Surfer.BOARD_HALF_LENGTH
-		and absf(target - run.road_z - boss.z) > Surfer.BOARD_HALF_LENGTH
-		and boss.last_landing.get("water", false) and run.objects.is_empty(),
-		"Seul le renvoi lointain touche Brice. Les deux autres tombent à l’eau sans créer de bonus.")
+	_check(absf(run.spell_progress - 0.5) < 0.03 and run.objects.size() == 1,
+		"L’anneau suit le vol et le ballon actif occupe sa place.")
+	_drive(run, Surfer.RETURN_SECONDS * 0.5 + Run.SPELL_FINISH_SECONDS + 2.0 * FRAME)
+	_check(run.spell_completed == 1 and run.active_spell.is_empty() and run.objects.is_empty()
+		and run.spell_queue == [Surfer.BALL], "Le second ballon entre en réserve dès qu’une place se libère.")
+	run.start(41)
+	run.store_spell(Surfer.BALL)
+	_check(not run.release_spell() and run.spell_queue == [Surfer.BALL] and run.active_spell.is_empty(),
+		"Hors du duel, le ballon ne peut pas être lancé ni consommé.")
+
+
+func _test_aim() -> void:
+	var targets: Array[float] = []
+	for lane: float in [-1.5, 0.0, 1.5]:
+		var run := _start_combat()
+		var boss := run.boss as Surfer
+		_quiet_road(run)
+		boss._throw_in = INF
+		run._add_object(run.lane_x, 0.45, Surfer.BALL)
+		_drive(run, 0.25)
+		_place(run, run.road_z, lane)
+		run.speed = 70.0
+		run.target_speed = run.speed
+		_check(run.release_spell() and boss.projectiles.size() == 1, "Le sort renvoie le ballon en réserve.")
+		if boss.projectiles.is_empty():
+			return
+		var shot := boss.projectiles[0]
+		var target: float = shot.target_absolute_z
+		var target_lane: float = shot.target_lane
+		var travel := Road.z_at_distance(Road.metres_at_z(run.course_z()) + run.speed * Surfer.RETURN_SECONDS / 3.6)
+		targets.append(target - travel)
+		_place(run, run.road_z, -lane)
+		_drive(run, Surfer.RETURN_SECONDS * 0.5)
+		_check(shot.from_lane == lane and shot.target_absolute_z == target and shot.target_lane == target_lane
+			and shot.height > shot.from_height and shot.lane > shot.from_lane,
+			"Le ballon suit sa cloche sans corriger la visée après le départ.")
+		_drive(run, Surfer.RETURN_SECONDS * 0.5 + FRAME)
+		_check(boss.projectiles.is_empty() and boss.health == boss.max_health - int(lane < 0.0)
+			and boss.last_landing.get("water", false) == (lane >= 0.0) and run.objects.is_empty(),
+			"Seul le renvoi lointain touche Brice. Les deux autres tombent à l’eau sans créer de bonus.")
+	var middle := (Surfer.FAR_DISTANCE + Surfer.NEAR_DISTANCE) * 0.5
+	_check(Surfer.FAR_DISTANCE >= targets[0] and targets[0] > targets[1] and targets[1] > targets[2]
+		and targets[2] >= Surfer.NEAR_DISTANCE and is_equal_approx(targets[1], middle),
+		"À ramassage identique, la position du bus au lancer détermine la portée.")
 
 
 func _test_victory() -> void:
@@ -340,13 +378,14 @@ func _test_victory() -> void:
 		_drive(run, interval - Surfer.RETURN_SECONDS - 2.0 * FRAME)
 		run._add_object(run.lane_x, 0.45, Surfer.BALL)
 		_drive(run, FRAME)
-		_check(run.objects.is_empty() and boss.projectiles.size() == 1
+		_check(run.objects.is_empty() and boss.projectiles.is_empty(), "Le ballon attend dans la file après le ramassage.")
+		_check(run.release_spell() and boss.projectiles.size() == 1
 			and boss.projectiles[0].returning and boss.health == boss.max_health - hit,
 			"Le bonus est ramassé une fois et le ballon revient en cloche avant les dégâts.")
 		_drive(run, Surfer.RETURN_SECONDS + FRAME)
 		_check(boss.health == boss.max_health - hit - 1 and boss.projectiles.is_empty(),
 			"Chaque renvoi bien placé inflige un seul point de dégâts à l’arrivée.")
-	_check(run.phase == "boss_outro" and not boss.active and not run.finished,
+	_check(run.phase == "boss_outro" and not boss.active and not run.finished and run.spell_queue.is_empty(),
 		"Le dixième retour déclenche la scène de victoire.")
 	_drive(run, boss.outro_seconds + FRAME)
 	_check(run.boss == null and run.phase == "driving" and not run.finished,
@@ -380,14 +419,22 @@ func _test_coop(index: int) -> void:
 	_check(player.health == Run.MAX_HEALTH - 0.25 and other.health == Run.MAX_HEALTH,
 		"Le ballon atteint le pilote %d à sa profondeur réelle." % (index + 1))
 	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.45, Surfer.BALL)
-	for _frame in ceili((Surfer.RETURN_SECONDS + 2.0 * FRAME) / FRAME):
+	coop.step(FRAME, IDLE)
+	coop.step(FRAME, IDLE, 1 << (1 - index))
+	_check(events.count(Surfer.BALL) == 1 and player.spell_queue == [Surfer.BALL]
+		and other.spell_queue.is_empty() and boss.projectiles.is_empty() and driver.objects.is_empty(),
+		"Seul le pilote %d qui a ramassé le ballon peut le lancer." % (index + 1))
+	coop.step(FRAME, IDLE, 1 << index)
+	for _frame in ceili((Surfer.RETURN_SECONDS + Run.SPELL_FINISH_SECONDS + FRAME) / FRAME):
 		coop.step(FRAME, IDLE)
-	_check(events.count("surfer_ball_pickup") == 1 and boss.health == boss.max_health - 1
-		and driver.objects.is_empty(), "Le pilote %d renvoie une fois le ballon partagé." % (index + 1))
+	_check(events.count("spell_surfer_ball") == 1 and boss.health == boss.max_health - 1
+		and player.spell_queue.is_empty(), "Le pilote %d renvoie une fois le ballon partagé." % (index + 1))
 	_place(player, course_z, 2.5, 7.5)
 	_place(other, course_z, -2.5)
 	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.45, Surfer.BALL)
-	for _frame in ceili((Surfer.RETURN_SECONDS + 2.0 * FRAME) / FRAME):
+	coop.step(FRAME, IDLE)
+	coop.step(FRAME, IDLE, 1 << index)
+	for _frame in ceili(Surfer.RETURN_SECONDS / FRAME):
 		coop.step(FRAME, IDLE)
-	_check(events.count("surfer_ball_pickup") == 2 and boss.health == boss.max_health - 1
+	_check(events.count("spell_surfer_ball") == 2 and boss.health == boss.max_health - 1
 		and boss.last_landing.get("water", false), "Le pilote %d vise avec son propre bus et peut rater." % (index + 1))

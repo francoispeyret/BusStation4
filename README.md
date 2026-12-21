@@ -72,6 +72,14 @@ En solo, appuyez sur **P** ou **Échap**, puis choisissez **Sauvegarder la cours
 
 À l’accueil, cliquez sur la **disquette** à droite de **Jouer en solo**. Les courses apparaissent de la plus récente à la plus ancienne, avec une capture, la date, le bus, le tour, la difficulté, le temps de jeu, le score, la distance et la graine. Choisissez une course, puis **Reprendre** quand vous êtes prêt à conduire.
 
+## Brice d’Osgord
+
+Au **tour 60**, ramassez un ballon de plage et gardez-le sur le toit jusqu’au bon moment. Utilisez **Lancer le sort** (**Espace** ou **0** au clavier, **A / croix** à la manette) pour le renvoyer. En coop, chaque pilote lance ses propres ballons.
+
+La position du bus au **moment du lancer** détermine la portée. À gauche, vous visez loin. Au centre, vous visez le milieu du parcours de Brice. À droite, vous visez près. Anticipez son passage d’environ une seconde, car la trajectoire reste fixe après le lancer.
+
+Une file pleine laisse le ballon sur la route. Les OVNI, inutilisables contre les boss, libèrent leurs places au début du duel.
+
 ## Sergeant Michu
 
 Au bout de **20 infractions** (excès de vitesse ou panneaux STOP percutés), Sergeant Michu vous attend en Grande ville au prochain tour sans boss programmé. En coop, les infractions des deux bus s’additionnent.

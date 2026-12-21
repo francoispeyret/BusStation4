@@ -99,6 +99,21 @@ func _test() -> void:
 	_check(bar.handle_input(gamepad, run) and run.spell_queue.front() == "snowflake",
 		"Y ou triangle fait tourner la file")
 	_check(not bar.handle_input(_key(KEY_2), run), "La permutation seule ne permet pas l’accès direct")
+	run.start(23, false, 0.0, 0.0, {"direct": 1, "capacity": 1})
+	run._begin_boss(Run.Surfer)
+	run._finish_boss_intro()
+	run.continue_boss_dialogue()
+	run.store_spell("balloon")
+	run.store_spell(Run.Surfer.BALL)
+	bar.refresh(run)
+	stack.render_run(run, true, model)
+	await process_frame
+	_check(bar._slots[1].text == "Ballon de plage" and bar.get_global_rect().end.x <= bar.get_parent_area_size().x - 24.0
+		and stack._icons[1].mesh == Stack.Models.SurferBall.projectile()
+		and stack._icons[1].mesh != stack._icons[0].mesh, "Le ballon de plage se distingue du ballon de vol.")
+	_check(bar.handle_input(_key(KEY_2), run) and run.active_spell == Run.Surfer.BALL
+		and run.spell_queue.back() == "balloon" and run.boss.projectiles.size() == 1,
+		"L’accès direct renvoie le ballon de plage et conserve le ballon de vol.")
 	bar.refresh(null)
 	_check(not bar.visible, "La barre disparaît en quittant la conduite solo")
 	bar.free()

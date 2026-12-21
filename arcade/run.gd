@@ -21,6 +21,7 @@ const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const Jackie := preload("res://arcade/bosses/jackie.gd")
+const Surfer := preload("res://arcade/bosses/surfer.gd")
 const Gwen := preload("res://arcade/bosses/gwen.gd")
 const Michu := preload("res://arcade/bosses/michu.gd")
 const CoopContact := preload("res://arcade/coop_contact.gd")
@@ -38,7 +39,7 @@ const BOSS_SCHEDULE := {
 	ALIEN_BOSS_LAP: preload("res://arcade/bosses/alien.gd"),
 	SPIDER_BOSS_LAP: Spider,
 	JACKIE_BOSS_LAP: Jackie,
-	SURFER_BOSS_LAP: preload("res://arcade/bosses/surfer.gd"),
+	SURFER_BOSS_LAP: Surfer,
 	GWEN_BOSS_LAP: Gwen,
 }
 const MICHU_INFRACTIONS := 20
@@ -98,7 +99,7 @@ const SNOWPLOW_SPEED_KMH := 180.0
 const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
 const SNOWPLOW_FLIGHT_SECONDS := 1.55
 const MAX_SPELL_CAPACITY := Talents.BASE_SPELL_CAPACITY + Talents.LIMITS.capacity
-const SPELLS := ["snowflake", "alien", "balloon", AttackSpell.SAW, AttackSpell.EAGLE]
+const SPELLS := ["snowflake", "alien", "balloon", Surfer.BALL, AttackSpell.SAW, AttackSpell.EAGLE]
 const SPELL_FINISH_SECONDS := 0.12
 const BALLOON_SECONDS := 4.0
 const BALLOON_TRANSITION_SECONDS := 0.52
@@ -154,6 +155,7 @@ const FOOTPRINTS := {
 	"rockfall": [1.15, 0.78], "alien": [0.64, 0.32], "balloon": [0.65, 0.40],
 	"hypnosis": [1.10, 0.17], "stop_sign": [0.96, 0.26], OIL_SPILL: PUDDLE_FOOTPRINT,
 	Jackie.HOTDOG: [0.92, 0.40],
+	Surfer.BALL: [Surfer.BALL_RADIUS, Surfer.BALL_RADIUS],
 	AttackSpell.SAW: [0.82, 0.35], AttackSpell.EAGLE: [0.78, 0.70],
 }
 const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
@@ -277,6 +279,8 @@ var spell_progress: float:
 				return 1.0 if transport == null else transport.spell_progress()
 			"balloon":
 				return clampf((time - _spell_started) / BALLOON_SECONDS, 0.0, 1.0)
+			Surfer.BALL:
+				return clampf((time - _spell_started) / Surfer.RETURN_SECONDS, 0.0, 1.0)
 			AttackSpell.SAW, AttackSpell.EAGLE:
 				return 1.0 if attack_spell == null else attack_spell.progress
 		return 0.0
@@ -982,6 +986,10 @@ func release_spell(index := 0) -> bool:
 			if jump_height > 0.0:
 				return false
 			_end_dodge()
+		Surfer.BALL:
+			if not boss is Surfer or not boss.active:
+				return false
+			boss.return_ball(self)
 		AttackSpell.SAW, AttackSpell.EAGLE:
 			attack_spell = AttackSpell.new(kind, self)
 	# Le sort actif reste en tête de file jusqu’à son expiration.
@@ -1911,9 +1919,21 @@ func continue_boss_dialogue() -> void:
 	phase = "driving"
 	_phase_time = 0.0
 	release_controls()
+	if boss is Surfer:
+		_prepare_surfer_spells()
 	if _world_driver == null:
 		boss.begin_combat(self)
 		_fill_road()
+
+
+func _prepare_surfer_spells() -> void:
+	# L’OVNI est interdit pendant le combat et la victoire vide la file.
+	# En tête, il empêcherait tout renvoi sans talent de permutation.
+	for queue in [spell_queue, _legacy_spells]:
+		while "alien" in queue:
+			queue.erase("alien")
+	while spell_queue.size() < spell_capacity() and not _legacy_spells.is_empty():
+		spell_queue.append(_legacy_spells.pop_front())
 
 
 func _begin_boss_outro() -> void:
@@ -2151,7 +2171,7 @@ func _add_object(lane: float, z: float, type: String, properties: Dictionary = {
 	if not _boss_active() and (toll_clearway_at(absolute_z) or (not allow_clearway and Road.is_stop_clearway(absolute_z))):
 		return false
 	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}
-	if LOOT_WEIGHTS.has(type):
+	if is_pickup(type):
 		object.pickup_type = _pickup_type(type)
 	object.merge(properties)
 	if RoadHazards.DEFINITIONS.has(type):
@@ -2387,6 +2407,10 @@ func _roll_road_loot(z: float, allowed_loot: Array[String] = []) -> String:
 
 static func _loot_cooldown(kind: String) -> float:
 	return LOOT_COOLDOWN_OVERRIDES.get(kind, LOOT_COOLDOWN_METRES)
+
+
+static func is_pickup(kind: String) -> bool:
+	return LOOT_WEIGHTS.has(kind) or kind in SPELLS
 
 
 static func _pickup_type(kind: String) -> String:

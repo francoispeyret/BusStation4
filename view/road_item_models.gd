@@ -38,6 +38,8 @@ static func _unit_sphere() -> SphereMesh:
 
 
 static func spell_icon(kind: String) -> Mesh:
+	if kind == Run.Surfer.BALL:
+		return SurferBall.projectile()
 	if kind == Run.AttackSpell.SAW:
 		return GwenModel.saw_mesh()
 	if kind == Run.AttackSpell.EAGLE:
