@@ -5,6 +5,7 @@ extends SceneTree
 const Store := preload("res://ui/run_store.gd")
 const Snapshot := preload("res://arcade/run_snapshot.gd")
 const Run := preload("res://arcade/run.gd")
+const Session := preload("res://arcade/coop_session.gd")
 const FRAME := 1.0 / 60.0
 
 var failed := false
@@ -48,15 +49,21 @@ func _tap(button: JoyButton) -> void:
 		Input.flush_buffered_events()
 
 
+func _snapshot() -> PackedByteArray:
+	return Snapshot.encode_coop(game._coop.race) if game._coop_active() else Snapshot.encode(game.run)
+
+
 func _save() -> void:
 	var save: Button = game.get_node("%SaveRun")
-	var frozen := Snapshot.encode(game.run)
+	var frozen := _snapshot()
+	_check(save.is_visible_in_tree() and not frozen.is_empty(), "La pause propose une course à sauvegarder")
 	save.pressed.emit()
 	_check(game.screen == game.Screen.SAVING and not game.get_node("%DriverControls")._driving,
 		"Mode de sauvegarde sans commandes de conduite")
 	save.pressed.emit()
 	_tap(JOY_BUTTON_START)
 	_tap(JOY_BUTTON_B)
+	game._on_primary()
 	game._request_finish()
 	game._physics_process(FRAME)
 	_check(game.screen == game.Screen.SAVING, "La pause, la fin de course et le retour sont bloqués")
@@ -64,7 +71,7 @@ func _save() -> void:
 		await process_frame
 		if game.screen != game.Screen.SAVING:
 			break
-	_check(game.screen == game.Screen.PAUSED and Snapshot.encode(game.run) == frozen
+	_check(game.screen == game.Screen.PAUSED and _snapshot() == frozen
 		and root.gui_get_focus_owner() == save, "Retour à la pause sans altération de la simulation")
 
 
@@ -127,13 +134,7 @@ func _test() -> void:
 	game.get_node("%LoadRun").pressed.emit()
 	await _capture("sauvegardes")
 	var rows: VBoxContainer = game.get_node("%RunSaves").rows
-	var initial := root.size
-	for size in [Vector2i(660, 384), Vector2i(660, 720), initial]:
-		root.size = size
-		await process_frame
-		for row: Button in rows.get_children():
-			for label: Label in row.find_children("*", "Label", true, false):
-				_check(row.get_global_rect().encloses(label.get_global_rect()), "Fiche lisible à %s" % size)
+	await _check_rows(rows)
 	_check(rows.get_child_count() == 2, "Les deux courses sont disponibles après relance")
 	if rows.get_child_count() == 2:
 		var first: Button = rows.get_child(0)
@@ -170,7 +171,127 @@ func _test() -> void:
 		_check(game.get_node("%BossDialogue").is_visible_in_tree()
 			and game.get_node("%BossDialogue").snapshot() == speech, "Le dialogue reprend au même caractère")
 	game.queue_free()
+	await process_frame
+	await _test_coop(Session.KEYBOARD)
+	await _test_coop(Session.GAMEPADS)
 	await create_timer(0.35).timeout
 	if not failed:
-		print("Menu de sauvegarde, verrouillage, relance et reprise vérifiés.")
+		print("Sauvegarde, verrouillage, relance et reprise vérifiés en solo, au clavier partagé et à deux manettes.")
 	quit(1 if failed else 0)
+
+
+func _check_rows(rows: VBoxContainer) -> void:
+	var initial := root.size
+	for size in [Vector2i(660, 384), Vector2i(660, 720), initial]:
+		root.size = size
+		await process_frame
+		for row: Button in rows.get_children():
+			for label: Label in row.find_children("*", "Label", true, false):
+				_check(row.get_global_rect().encloses(label.get_global_rect()), "Fiche lisible à %s" % size)
+
+
+func _test_coop(mode: String) -> void:
+	await _garage()
+	game._open_coop()
+	game._select_coop_mode(mode)
+	var session: Session = game._coop
+	session.cinematic = false
+	if mode == Session.GAMEPADS:
+		game._coop_pads.assign([8, 9])
+		game._update_coop_pads()
+	for i in 2:
+		session.confirm_coach(i)
+		session.set_ready(i, true)
+	var first := session.race.players[0]
+	var second := session.race.players[1]
+	first.store_spell("balloon")
+	second.health = 1.75
+	second._reward("ticket", 123)
+	game._physics_process(FRAME)
+	var speech := {}
+	if mode == Session.KEYBOARD:
+		first._begin_boss(Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP])
+		first._finish_boss_intro()
+		game._physics_process(FRAME)
+		game.get_node("%BossDialogue").advance(0.45)
+		speech = game.get_node("%BossDialogue").snapshot()
+	else:
+		first.health = 0.75
+		first._hit_traffic("bus", 1.0)
+		game._physics_process(FRAME)
+		_check(session.race.camera_run() == second, "J2 mène la course après le choc de J1")
+	game._on_focus_lost()
+	var frozen := _snapshot()
+	var notice: String = game.get_node("%Notice").text
+	await _capture("pause-" + mode)
+	await _save()
+	_check(session.paused and "sauvegardée" in game.get_node("%Summary").text, "Écriture en pause " + mode)
+	for lan in [Session.HOST, Session.JOIN]:
+		session.mode = lan
+		game._show_coop_pause(true)
+		game._save_run()
+		_check(not game.get_node("%SaveRun").visible and game.screen == game.Screen.PAUSED,
+			"Pas de sauvegarde pour le mode " + lan)
+	game.queue_free()
+	await process_frame
+
+	await _garage()
+	game.get_node("%LoadRun").pressed.emit()
+	var rows: VBoxContainer = game.get_node("%RunSaves").rows
+	await _check_rows(rows)
+	await _capture("liste-" + mode)
+	var row: Button = rows.get_child(0)
+	var label := "Coop · Clavier" if mode == Session.KEYBOARD else "Coop · Manettes"
+	_check(label in row.accessibility_name and "J1 · L’Alpin" in row.accessibility_name
+		and "J2 · Combi Lagon" in row.accessibility_name, "Les deux bus figurent sur la fiche " + label)
+	row.pressed.emit()
+	if not game._coop_active():
+		_check(false, "Impossible de charger la coop " + mode)
+		game.queue_free()
+		await process_frame
+		return
+	session = game._coop
+	game._physics_process(FRAME)
+	var road: Node = game.get_node("Road")
+	var driver := session.race.camera_run()
+	_check(game.screen == game.Screen.PAUSED and session.paused and session.mode == mode and _snapshot() == frozen
+		and game.get_node("Audio").motor.stream_paused and game.get_node("%Notice").text == notice,
+		"La coop chargée reste figée avec le son et les notifications " + mode)
+	_check(game._coop_camera_run == driver and road._stage.coach_id == session.players[driver.player_index].coach
+		and road._partner_stage.coach_id == session.players[1 - driver.player_index].coach,
+		"Caméra et modèles des deux bus après relance " + mode)
+	if mode == Session.GAMEPADS:
+		game._coop_pads.assign([2, -1])
+		game._update_coop_pads()
+		game._on_primary()
+		_check(session.paused and game.get_node("%Primary").disabled and game.get_node("%Home").visible,
+			"Retour au garage possible en attendant la seconde manette")
+		game._coop_pads.assign([2, 4])
+		game._update_coop_pads()
+		_check(game._coop_drivers[0].gamepad == 2 and game._coop_drivers[1].gamepad == 4 and not game.get_node("%Home").visible,
+			"Les périphériques actuels remplacent ceux de la sauvegarde")
+	else:
+		_check(game._coop_drivers[0].keyboard_player == 0 and game._coop_drivers[1].keyboard_player == 1,
+			"Les commandes du clavier restent séparées")
+	game._on_primary()
+	_check(not session.paused and game.get_node("%CoopHUD").is_visible_in_tree()
+		and not game.get_node("Audio").motor.stream_paused, "Reprise du HUD et du son " + mode)
+	if mode == Session.KEYBOARD:
+		_check(game.get_node("%BossDialogue").snapshot() == speech, "Le dialogue coop reprend au même caractère")
+		game._continue_boss_dialogue()
+	var before := driver.time
+	game._physics_process(FRAME)
+	_check(driver.time > before and session.race.players.all(func(p): return p.radar_speeding.is_connected(game._on_radar_speeding)),
+		"La course et les événements des deux joueurs reprennent " + mode)
+	game._pause()
+	game._request_finish()
+	for i in 300:
+		game._physics_process(FRAME)
+		if session.finished:
+			break
+	_check(session.finished and game._coop_score_queue == [0, 1] and not game.get_node("%SaveRun").visible,
+		"Les deux résultats peuvent être signés après reprise " + mode)
+	game._on_primary()
+	_check(session.race == null and game._coop_menu.visible, "Retour au choix des bus après reprise " + mode)
+	game.queue_free()
+	await process_frame

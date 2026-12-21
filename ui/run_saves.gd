@@ -3,6 +3,8 @@ extends VBoxContainer
 
 signal load_requested(id: String)
 
+const CoopSession := preload("res://arcade/coop_session.gd")
+
 @onready var rows: VBoxContainer = $Scroll/Inset/Rows
 
 
@@ -21,7 +23,7 @@ func prepare(entries: Array) -> Button:
 	$Scroll.scroll_vertical = 0
 	$Notice.visible = entries.is_empty()
 	if entries.is_empty():
-		$Notice.text = "Aucune course sauvegardée. En solo, ouvre le menu de pause pour sauvegarder ta course."
+		$Notice.text = "Aucune course sauvegardée. En solo ou en coop locale, ouvre le menu de pause pour sauvegarder la course."
 		return null
 	for entry: Dictionary in entries:
 		_add_row(entry)
@@ -37,11 +39,21 @@ func _add_row(entry: Dictionary) -> void:
 	var seconds := floori(entry.time)
 	var duration := "%02d:%02d:%02d" % [floori(seconds / 3600.0), floori(seconds / 60.0) % 60, seconds % 60]
 	var progress := "Tour %d   ·   Difficulté %d %%" % [entry.lap, entry.difficulty]
-	var stats := "%s   ·   %d points   ·   %d m" % [duration, entry.score, floori(entry.distance)]
+	var title: String
+	var lines := PackedStringArray()
+	if entry.has("players"):
+		title = "Coop · Clavier" if entry.mode == CoopSession.KEYBOARD else "Coop · Manettes"
+		progress += "   ·   " + duration
+		for i in 2:
+			var player: Dictionary = entry.players[i]
+			lines.append("J%d · %s · %d pts · %d m" % [i + 1, player.coach, player.score, floori(player.distance)])
+	else:
+		title = entry.coach
+		lines.append("%s   ·   %d points   ·   %d m" % [duration, entry.score, floori(entry.distance)])
 	var course_seed := "Graine %d" % entry.seed
 	var row := Button.new()
 	row.theme_type_variation = &"ExpressCoop"
-	row.accessibility_name = "Charger %s, %s. %s. %s. %s." % [entry.coach, entry.date, progress, stats, course_seed]
+	row.accessibility_name = "Charger %s, %s. %s. %s. %s." % [title, entry.date, progress, ". ".join(lines), course_seed]
 	row.pressed.connect(load_requested.emit.bind(entry.id))
 	rows.add_child(row)
 
@@ -69,12 +81,13 @@ func _add_row(entry: Dictionary) -> void:
 	content.add_child(details)
 	var heading := HBoxContainer.new()
 	details.add_child(heading)
-	var coach := _label(heading, entry.coach, 18)
+	var coach := _label(heading, title, 18)
 	coach.theme_type_variation = &"MenuTitle"
 	coach.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_label(heading, entry.date, 15).theme_type_variation = &"KeyHint"
 	_label(details, progress, 16).add_theme_color_override("font_color", Color("ffca6c"))
-	_label(details, stats, 17)
+	for line in lines:
+		_label(details, line, 16 if entry.has("players") else 17)
 	var footer := HBoxContainer.new()
 	details.add_child(footer)
 	var seed_label := _label(footer, course_seed, 15)

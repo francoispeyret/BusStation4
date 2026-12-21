@@ -143,7 +143,7 @@ func _verify() -> void:
 	_verify_boss_dialogue(game, session)
 	game._pause()
 	_check(session.paused, "La pause doit suspendre toute la course.")
-	_check(not game.get_node("%SaveRun").visible, "La sauvegarde solo reste masquée en coop.")
+	_check(game.get_node("%SaveRun").is_visible_in_tree(), "La pause propose la sauvegarde en coop locale.")
 	game._show_credits()
 	game.get_node("%TrailerButton").pressed.emit()
 	_check(session.paused and game._trailer != null, "Les crédits gardent la coop en pause pendant le film.")

@@ -1,8 +1,10 @@
 extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
+const CoopRun := preload("res://arcade/coop_run.gd")
 const Snapshot := preload("res://arcade/run_snapshot.gd")
 const FRAME := 1.0 / 60.0
+const NEUTRAL: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 
 var _failed := false
 
@@ -15,8 +17,9 @@ func _initialize() -> void:
 	_test_bosses()
 	_test_surfer_ball()
 	_test_michu()
+	_test_coop()
 	if not _failed:
-		print("Reprise des courses vérifiée en conduite, au quai, au péage et pendant les huit combats.")
+		print("Reprise solo et coop vérifiée en conduite, au quai, au péage et pendant les combats.")
 	quit(1 if _failed else 0)
 
 
@@ -91,6 +94,90 @@ func _test_invalid() -> void:
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un véhicule planifié sans sens de circulation")
 	run.start_scenic(23)
 	_check(Snapshot.encode(run).is_empty(), "La cinématique reste hors des sauvegardes")
+
+
+func _resume_coop(race: CoopRun, frames: int, label: String) -> void:
+	var bytes := Snapshot.encode_coop(race)
+	var copy := Snapshot.decode_coop(bytes)
+	_check(copy != null, "Reprise coop impossible pendant " + label)
+	if copy == null:
+		return
+	var driver := copy.camera_run()
+	var partner := copy.players[1 - driver.player_index]
+	_check(driver.teammate() == partner and partner.teammate() == driver and partner.world_driver() == driver
+		and driver.passengers == partner.passengers and driver.boss == partner.boss and driver.shared_route != null
+		and Snapshot.encode_coop(copy) == bytes, "État partagé altéré pendant " + label)
+	for i in frames:
+		race.step(FRAME, NEUTRAL)
+		copy.step(FRAME, NEUTRAL)
+	for i in 2:
+		_check(_state(race.players[i]) == _state(copy.players[i]), "Divergence de J%d après %s" % [i + 1, label])
+	_check(Snapshot.encode_coop(race) == Snapshot.encode_coop(copy), "Simulation coop altérée après " + label)
+
+
+func _test_coop() -> void:
+	var race := CoopRun.new()
+	race.start(118)
+	var first := race.players[0]
+	var second := race.players[1]
+	first.store_spell("balloon")
+	second.store_spell(Run.AttackSpell.SAW)
+	race.step(FRAME, [Vector4.ZERO, Vector4(0, 0, 1, 0)], 2, Vector2i(-1, 0))
+	first._traffic.plan_pattern_vehicle(2.0, 170.0, -1)
+	_resume_coop(race, 240, "l’esquive de J1 et le sort de J2")
+	var data: Dictionary = bytes_to_var(Snapshot.encode_coop(race))
+	data.driver = 2
+	_check(Snapshot.decode_coop(var_to_bytes(data)) == null, "Refuser un pilote de caméra inexistant")
+	data.driver = 0
+	data.players[1].course_seed += 1
+	_check(Snapshot.decode_coop(var_to_bytes(data)) == null, "Refuser deux parcours différents")
+	data.players[1].course_seed -= 1
+	data.players[1].player_index = 0
+	_check(Snapshot.decode_coop(var_to_bytes(data)) == null, "Refuser deux fois le même pilote")
+	data.players[1].player_index = 1
+	data.players[0].phase = "boarding"
+	_check(Snapshot.decode_coop(var_to_bytes(data)) == null, "Refuser un arrêt sans durée de desserte")
+
+	race.start(118)
+	for player in race.players:
+		player.road_z = Run.Road.stop_z(1) - 62.0
+		player.world_heading = atan(Run.road_slope(player.road_z))
+	race.step(FRAME, [Vector4.ZERO, Vector4(0, 0, 0, 1)])
+	_check(first.phase == "pulling_in" and second.phase == first.phase, "Les deux bus rejoignent le quai")
+	_resume_coop(race, 380, "la manœuvre des deux bus au quai")
+
+	race.start(118)
+	first.objects.clear()
+	first.traffic.clear()
+	first._next_road_item_z = INF
+	first._traffic._next_spawn = INF
+	for player in race.players:
+		player.road_z = Run.Road.stop_z(1) - 105.0
+		player.world_heading = atan(Run.road_slope(player.road_z))
+	first.health = 0.75
+	first._hit_traffic("bus", 1.0)
+	_resume_coop(race, 190, "le relais vers J2")
+	_check(first.finished and race.camera_run() == second, "J2 doit pouvoir continuer seul")
+	_resume_coop(race, 1, "l’attente du bus détruit")
+	race.step(FRAME, [Vector4.ZERO, Vector4(0, 0, 0, 1)])
+	for frame in 600:
+		if first.phase == "respawning":
+			break
+		race.step(FRAME, NEUTRAL)
+	_check(first.phase == "respawning", "J1 revient au quai de J2")
+	_resume_coop(race, 480, "le retour de J1 au quai")
+	_check(first.health == Run.MAX_HEALTH and second.phase == "driving", "Les deux bus ont quitté le quai")
+	second._begin_boss(Run.Surfer)
+	second._finish_boss_intro()
+	race.step(FRAME, NEUTRAL)
+	_resume_coop(race, 1, "le dialogue à deux")
+	second.store_spell("alien")
+	race.continue_boss_dialogue()
+	_check(second.boss.reserved_aliens.y == 1, "Brice conserve le pouvoir de J2")
+	_resume_coop(race, 150, "le combat partagé avec Brice")
+	first.finished = true
+	second.finished = true
+	_check(Snapshot.encode_coop(race).is_empty(), "La fin des deux courses interdit la sauvegarde")
 
 
 func _test_tricks() -> void:

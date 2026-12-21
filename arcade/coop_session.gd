@@ -79,6 +79,20 @@ func close() -> void:
 	_clear_race()
 
 
+func can_save() -> bool:
+	return mode in [KEYBOARD, GAMEPADS] and paused and not finished and race != null and not race.is_finished()
+
+
+func restore_local(selected_mode: String, catalogue: Array[String], coaches: Array[String], saved_race: CoopRun) -> void:
+	close()
+	mode = selected_mode
+	unlocked = catalogue.duplicate()
+	for coach in coaches:
+		players.append({"coach": coach, "confirmed": true, "ready": true})
+	race = saved_race
+	paused = true
+
+
 func local_players() -> Array:
 	if mode == HOST:
 		return [0]

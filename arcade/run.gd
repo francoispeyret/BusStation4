@@ -463,6 +463,16 @@ func _local_road_items(items: Array[Dictionary]) -> Array[Dictionary]:
 	return local
 
 
+func _share_road_generators(previous) -> void:
+	_placement_rng = previous._placement_rng
+	_loot_rng = previous._loot_rng
+	_loot_ready_z = previous._loot_ready_z
+	_lap_biomes = previous._lap_biomes
+	_boss_lap_biomes = previous._boss_lap_biomes
+	_held_lap_markers = previous._held_lap_markers
+	_recent_patterns = previous._recent_patterns
+
+
 func _take_shared_road(previous) -> void:
 	_coach_contact.reset()
 	_lighting_time_offset = previous.lighting_time() - time
@@ -481,15 +491,12 @@ func _take_shared_road(previous) -> void:
 	var empty_objects: Array[Dictionary] = []
 	previous._objects = empty_objects
 	previous._traffic = Traffic.new()
+	# Garder aussi la réserve du partenaire déterministe pour les sauvegardes.
+	previous._traffic.reset(course_seed)
 	_random_state = previous._random_state
-	_placement_rng = previous._placement_rng
-	_loot_rng = previous._loot_rng
-	_loot_ready_z = previous._loot_ready_z
+	_share_road_generators(previous)
 	_scenery_state = previous._scenery_state
 	_fixed_laps = previous._fixed_laps
-	_lap_biomes = previous._lap_biomes
-	_boss_lap_biomes = previous._boss_lap_biomes
-	_held_lap_markers = previous._held_lap_markers
 	lap = previous.lap
 	_difficulty_percent = previous._difficulty_percent
 	_toll = previous._toll
@@ -505,7 +512,6 @@ func _take_shared_road(previous) -> void:
 	previous._pending_boss_lap = 0
 	_shield_pickups_unlocked = previous._shield_pickups_unlocked
 	_oil_spills_unlocked = previous._oil_spills_unlocked
-	_recent_patterns = previous._recent_patterns
 	_next_road_item_z = previous._next_road_item_z
 	_object_id = previous._object_id
 	_boss = previous._boss
@@ -1032,8 +1038,12 @@ func _clear_spells() -> void:
 	_spell_finished_at = -1.0
 
 
+func can_end_run() -> bool:
+	return phase not in ["stopping", "crashing", "boss_outro"] and not finished
+
+
 func end_run() -> void:
-	if phase in ["stopping", "crashing", "boss_outro"] or finished:
+	if not can_end_run():
 		return
 	phase = "stopping"
 	_phase_time = 0.0

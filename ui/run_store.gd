@@ -2,9 +2,11 @@ extends RefCounted
 ## Chaque fichier réunit la fiche, sa vignette et l’état autonome de la course.
 
 const Run := preload("res://arcade/run.gd")
+const CoopSession := preload("res://arcade/coop_session.gd")
 const Snapshot := preload("res://arcade/run_snapshot.gd")
 const CabinetStore := preload("res://ui/cabinet_store.gd")
-const VERSION := 1
+const SOLO_VERSION := 1
+const COOP_VERSION := 2
 const HASH_BYTES := 32
 const MAX_BYTES := 16 * 1024 * 1024
 const MAX_PREVIEW := Vector2i(384, 216)
@@ -18,12 +20,31 @@ func _init(directory: String) -> void:
 
 func save(run: Run, coach: String, level_test_laps: int, preview: Image, presentation: Dictionary = {}) -> bool:
 	var row := _stats(run)
-	row.version = VERSION
+	row.version = SOLO_VERSION
+	row.coach = coach
+	row.level_test_laps = level_test_laps
+	row.snapshot = Snapshot.encode(run)
+	return _write(row, preview, presentation)
+
+
+func save_coop(session: CoopSession, preview: Image, presentation: Dictionary = {}) -> bool:
+	if not session.can_save():
+		return false
+	var row := _stats(session.race.camera_run())
+	row.version = COOP_VERSION
+	row.mode = session.mode
+	row.players = []
+	for player in session.race.players:
+		row.players.append({"coach": session.players[player.player_index].coach,
+			"score": player.score, "distance": player.distance})
+	row.snapshot = Snapshot.encode_coop(session.race)
+	return _write(row, preview, presentation)
+
+
+func _write(row: Dictionary, preview: Image, presentation: Dictionary) -> bool:
 	row.timestamp = int(Time.get_unix_time_from_system() * 1e6)
 	var now := Time.get_datetime_dict_from_system()
 	row.date = "%02d/%02d/%04d · %02d:%02d:%02d" % [now.day, now.month, now.year, now.hour, now.minute, now.second]
-	row.coach = coach
-	row.level_test_laps = level_test_laps
 	row.presentation = presentation
 	row.preview_size = Vector2i.ZERO
 	row.preview = PackedByteArray()
@@ -35,7 +56,6 @@ func save(run: Run, coach: String, level_test_laps: int, preview: Image, present
 		image.convert(Image.FORMAT_RGB8)
 		row.preview_size = image.get_size()
 		row.preview = image.get_data()
-	row.snapshot = Snapshot.encode(run)
 	if not _valid(row):
 		return false
 	var bytes := var_to_bytes(row)
@@ -85,13 +105,20 @@ func restore(id: String) -> Dictionary:
 	var row := _read(id, DirAccess.open(_base_dir))
 	if row.is_empty():
 		return {}
-	var run := Snapshot.decode(row.snapshot)
-	if run == null:
-		return {}
-	var stats := _stats(run)
-	for key in stats:
-		if row[key] != stats[key]:
+	if row.version == COOP_VERSION:
+		var race := Snapshot.decode_coop(row.snapshot)
+		if race == null or not _matches(row, race.camera_run()):
 			return {}
+		var coaches: Array[String] = []
+		for player in race.players:
+			var info: Dictionary = row.players[player.player_index]
+			if info.score != player.score or info.distance != player.distance:
+				return {}
+			coaches.append(info.coach)
+		return {"race": race, "mode": row.mode, "coaches": coaches, "presentation": row.presentation}
+	var run := Snapshot.decode(row.snapshot)
+	if run == null or not _matches(row, run):
+		return {}
 	return {"run": run, "coach": row.coach, "level_test_laps": row.level_test_laps, "presentation": row.presentation}
 
 
@@ -122,23 +149,51 @@ static func _digest(bytes: PackedByteArray) -> PackedByteArray:
 
 
 static func _stats(run: Run) -> Dictionary:
-	return {"time": run.time, "difficulty": run.difficulty_percent, "lap": run.lap,
-		"score": run.score, "distance": run.distance, "seed": run.course_seed}
+	var stats := {"time": run.time, "difficulty": run.difficulty_percent, "lap": run.lap, "seed": run.course_seed}
+	if run.player_count == 1:
+		stats.score = run.score
+		stats.distance = run.distance
+	return stats
+
+
+static func _matches(row: Dictionary, run: Run) -> bool:
+	var stats := _stats(run)
+	for key in stats:
+		if row[key] != stats[key]:
+			return false
+	return true
 
 
 static func _valid_size(size: Vector2i) -> bool:
 	return size.x > 0 and size.x <= MAX_PREVIEW.x and size.y > 0 and size.y <= MAX_PREVIEW.y
 
 
+static func _valid_player(info: Variant) -> bool:
+	return info is Dictionary and info.get("coach") is String and info.coach in CabinetStore.COACHES \
+		and info.get("score") is int and info.score >= 0 \
+		and info.get("distance") is float and is_finite(info.distance) and info.distance >= 0.0
+
+
 static func _valid(row: Dictionary) -> bool:
-	return row.get("version") is int and row.version == VERSION \
-		and row.get("timestamp") is int and row.timestamp > 0 and row.get("date") is String and row.date.length() == 21 \
-		and row.get("coach") is String and row.coach in CabinetStore.COACHES \
-		and row.get("level_test_laps") is int and row.level_test_laps >= -1 and row.level_test_laps <= Run.MAX_LEVEL_TEST_LAPS \
+	if not row.get("version") is int:
+		return false
+	match row.version:
+		SOLO_VERSION:
+			if row.has("players") or not _valid_player(row) or not row.get("level_test_laps") is int \
+					or row.level_test_laps < -1 or row.level_test_laps > Run.MAX_LEVEL_TEST_LAPS:
+				return false
+		COOP_VERSION:
+			if not row.get("mode") is String or row.mode not in [CoopSession.KEYBOARD, CoopSession.GAMEPADS] \
+					or not row.get("players") is Array or row.players.size() != 2 \
+					or not _valid_player(row.players[0]) or not _valid_player(row.players[1]) \
+					or row.players[0].coach == row.players[1].coach:
+				return false
+		_:
+			return false
+	return row.get("timestamp") is int and row.timestamp > 0 and row.get("date") is String and row.date.length() == 21 \
 		and row.get("time") is float and is_finite(row.time) and row.time >= 0.0 \
 		and row.get("difficulty") is int and row.difficulty >= Run.RoadDensity.START_PERCENT \
-		and row.get("lap") is int and row.lap > 0 and row.get("score") is int and row.score >= 0 \
-		and row.get("distance") is float and is_finite(row.distance) and row.distance >= 0.0 \
+		and row.get("lap") is int and row.lap > 0 \
 		and row.get("seed") is int and row.seed >= 0 and row.seed <= 0xffffffff \
 		and row.get("preview_size") is Vector2i and (row.preview_size == Vector2i.ZERO or _valid_size(row.preview_size)) \
 		and row.get("preview") is PackedByteArray and row.preview.size() == row.preview_size.x * row.preview_size.y * 3 \

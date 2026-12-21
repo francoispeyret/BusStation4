@@ -1,11 +1,12 @@
 extends RefCounted
-## État de simulation solo. Les données binaires conservent les entiers 64 bits,
+## État de simulation solo ou coop locale. Les données binaires conservent les entiers 64 bits,
 ## les flottants, les vecteurs et les conteneurs typés, sans sérialiser d'Object.
 
 const Run := preload("res://arcade/run.gd")
+const CoopRun := preload("res://arcade/coop_run.gd")
 const Lots := preload("res://view/biomes/city_lots.gd")
 const SnowCourse := preload("res://arcade/bosses/snow_course.gd")
-# Les accesseurs et l’identité du parcours coop sont exclus de la sauvegarde solo.
+# Les accesseurs et l’identité du parcours sont recréés à la reprise.
 # Lire "objects" ou "period" n'est pas nécessaire pour figer l'état de la route.
 const SKIPPED := [
 	"shared_route",
@@ -23,6 +24,55 @@ static func encode(run: Run) -> PackedByteArray:
 	if run.player_count != 1 or run.scenic or run.finished:
 		return PackedByteArray()
 	return var_to_bytes(_capture(run))
+
+
+static func encode_coop(race: CoopRun) -> PackedByteArray:
+	if race.is_finished():
+		return PackedByteArray()
+	var first := race.players[0]
+	var second := race.players[1]
+	return var_to_bytes({
+		"driver": race.camera_run().player_index,
+		"shared_generators": first._placement_rng == second._placement_rng,
+		"players": [_capture(first), _capture(second)],
+	})
+
+
+static func decode_coop(bytes: PackedByteArray) -> CoopRun:
+	if bytes.size() < 8:
+		return null
+	var data = bytes_to_var(bytes)
+	if not data is Dictionary or data.is_typed() or not data.get("driver") is int or data.driver not in [0, 1] \
+			or not data.get("shared_generators") is bool or not data.get("players") is Array or data.players.size() != 2:
+		return null
+	# Le partenaire consulte le boss et les passagers du pilote dès la lecture.
+	var race := CoopRun.new()
+	race.link_players(data.driver)
+	var driver := race.camera_run()
+	var partner := race.players[1 - data.driver]
+	for index: int in [data.driver, 1 - data.driver]:
+		var player := race.players[index]
+		var state = data.players[index]
+		if not state is Dictionary or state.is_typed() or not _restore(player, state):
+			return null
+		if player.player_index != index or player.player_count != 2 or player.lanes != Run.COOP_LANES \
+				or player.career or player.course_seed != driver.course_seed or not _validate_player(player):
+			return null
+		if not is_finite(player.depth_offset) or player.depth_offset < 0.0 or player.depth_offset > Run.MAX_DEPTH_OFFSET \
+				or not player.coach_contact_size.is_finite() or player.coach_contact_size.x <= 0.0 \
+				or player.coach_contact_size.y <= 0.0 \
+				or (player.finished and player.phase not in ["stopping", "crashing"]):
+			return null
+		player.shared_route = RefCounted.new()
+	if race.is_finished() or partner._boss != null or partner._toll != null:
+		return null
+	if partner.phase == "respawning" and driver.phase != "boarding":
+		return null
+	# Après un relais les deux bus référencent les mêmes générateurs. Ne pas
+	# rejouer le relais, qui décalerait une deuxième fois le trafic et le boss.
+	if data.shared_generators:
+		partner._share_road_generators(driver)
+	return race
 
 
 static func decode(bytes: PackedByteArray) -> Run:
@@ -47,8 +97,6 @@ static func decode(bytes: PackedByteArray) -> Run:
 		data._traffic.pattern_queue = run._traffic.pattern_queue
 	if not data.has("_recent_patterns"):
 		data._recent_patterns = PackedInt32Array()
-	if not data._recent_patterns is PackedInt32Array or data._recent_patterns.size() > Run.RoadPatterns.HISTORY:
-		return null
 	if not data.has("_dodge_forced"):
 		data._dodge_forced = false
 	# Les anciens 360° tournaient uniquement autour de l'axe vertical.
@@ -63,17 +111,7 @@ static func decode(bytes: PackedByteArray) -> Run:
 		data._legacy_spells = run._legacy_spells
 	if data.get("_boss") is Dictionary and data._boss.get("boss_lap") == Run.SURFER_BOSS_LAP:
 		data._boss.get_or_add("reserved_aliens", Vector2i.ZERO)
-	if not _restore(run, data) or not run.quests.valid():
-		return null
-	for plan in run._traffic.pattern_queue:
-		if not plan.get("z") is float or not is_finite(plan.z) or not plan.get("lane") is float \
-				or absf(plan.lane) != 1.0 or not plan.get("direction") is int or plan.direction not in [-1, 1]:
-			return null
-	for axis: Vector3 in [run.spin_axis, run._queued_spin]:
-		if axis.abs() not in [Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
-			return null
-	if not is_finite(run.spin_angle) or not is_finite(run._spin_duration) or not is_finite(run._spin_elapsed) \
-			or (run._jump_long and (not is_finite(run._jump_rate) or run._jump_rate <= 0.0)):
+	if not _restore(run, data) or run.player_count != 1 or run.player_index != 0 or run.finished or run.lanes != Run.LANES:
 		return null
 	if old_queue and run.career:
 		# L’ancienne file allait de trois à six pouvoirs. Garder le sort actif
@@ -87,40 +125,67 @@ static func decode(bytes: PackedByteArray) -> Run:
 		if run.spell_queue.size() > slots:
 			run._legacy_spells = run.spell_queue.slice(slots)
 			run.spell_queue.resize(slots)
+	return run if _validate_player(run) else null
+
+
+static func _validate_player(run: Run) -> bool:
+	if not run.quests.valid() or run._recent_patterns.size() > Run.RoadPatterns.HISTORY:
+		return false
+	for plan in run._traffic.pattern_queue:
+		if not plan.get("z") is float or not is_finite(plan.z) or not plan.get("lane") is float \
+				or absf(plan.lane) != run.lanes.back() or not plan.get("direction") is int or plan.direction not in [-1, 1]:
+			return false
+	for axis: Vector3 in [run.spin_axis, run._queued_spin]:
+		if axis.abs() not in [Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+			return false
+	if not is_finite(run.spin_angle) or not is_finite(run._spin_duration) or not is_finite(run._spin_elapsed) \
+			or (run._jump_long and (not is_finite(run._jump_rate) or run._jump_rate <= 0.0)):
+		return false
 	if not Run.Talents.valid_ranks(run.talent_ranks) or (not run.career and not run.talent_ranks.is_empty()) \
 			or not is_finite(run._dodge_ready_at) or run._dodge_penalty < 0 or run._dodge_penalty > 3 \
 			or run._rocket_roll_lap < 0 or not is_finite(run._slip_scale) or run._slip_scale < 0.7 or run._slip_scale > 1.0:
-		return null
+		return false
 	if not run._legacy_spells.is_empty():
 		if not run.career or run.spell_queue.size() != run.spell_capacity() or run._legacy_spells.size() > 3:
-			return null
+			return false
 		for spell in run._legacy_spells:
 			if spell not in Run.SPELLS:
-				return null
-	if run.player_count != 1 or run.player_index != 0 or run.scenic or run.finished or run.lap < 1 or run.biome not in Run.BIOMES \
-			or not is_finite(run.road_z) or not is_finite(run.distance) or not is_finite(run.time) \
+				return false
+	if run.scenic or run.lap < 1 or run.biome not in Run.BIOMES or run.score < 0 \
+			or not is_finite(run.health) or run.health < 0.0 or run.health > Run.MAX_HEALTH \
+			or not is_finite(run.distance) or run.distance < 0.0 or not is_finite(run.time) or run.time < 0.0 \
+			or not is_finite(run.road_z) or not is_finite(run._phase_time) or run._phase_time < 0.0 \
 			or not is_finite(run.speed) or not is_finite(run.lane_x) or not is_finite(run.world_heading) \
-			or run.lanes != Run.LANES or run.rear_wheels.size() != 2 or run.spell_queue.size() > run.spell_capacity() \
-			or run.phase not in ["starting", "driving", "pulling_in", "boarding", "pulling_out",
-				"boss_intro", "boss_dialogue", "boss_outro", "crashing", "stopping"]:
-		return null
-	if run.phase.begins_with("boss_") and run.boss == null:
-		return null
-	if run.phase in ["pulling_in", "pulling_out"] and run._service_path.point_count < 2:
-		return null
+			or run.rear_wheels.size() != 2 or run.spell_queue.size() > run.spell_capacity():
+		return false
+	if run.phase in CoopRun.STOP_PHASES:
+		# Le second bus suit la manœuvre du pilote sans courbe ni horloge propres.
+		if run.world_driver() == run and (not is_finite(run._service_duration) or run._service_duration <= 0.0 \
+				or run._phase_time > run._service_duration or run._service_path.point_count < 2):
+			return false
+	elif run.phase == "respawning":
+		if run.world_driver() == run or run._service_path.point_count < 2 \
+				or not is_finite(run._service_duration) or run._service_duration <= 0.0:
+			return false
+	elif run.phase in CoopRun.BOSS_PHASES:
+		if run.boss == null:
+			return false
+	elif run.phase not in ["starting", "driving", "crashing", "stopping"]:
+		return false
 	if not run.active_bonus.is_empty() and not Run.BONUS_METRES.has(run.active_bonus):
-		return null
+		return false
 	if run.boss is Run.Surfer:
-		if run.boss.pickup_footprints.has(Run.Surfer.BALL):
+		if run.player_count == 1 and run.boss.pickup_footprints.has(Run.Surfer.BALL):
 			# Avant la mise en réserve, cette empreinte déclenchait le renvoi au contact.
 			run.boss.pickup_footprints.erase(Run.Surfer.BALL)
 			run.boss.instruction = Run.Surfer.INSTRUCTION
 			if run.phase == "driving":
 				run._prepare_surfer_spells()
 		var reserved: Vector2i = run.boss.reserved_aliens
-		if reserved.y != 0 or reserved.x < 0 or reserved.x > run.spell_capacity() + (3 if run.career else 0):
-			return null
-	return run
+		var count := reserved[run.player_index]
+		if (run.player_count == 1 and reserved.y != 0) or count < 0 or count > run.spell_capacity() + (3 if run.career else 0):
+			return false
+	return true
 
 
 # Parcourir les champs déclarés du jeu dans les deux sens, y compris les
@@ -131,8 +196,15 @@ static func _fields(source: RefCounted) -> Array[Dictionary]:
 	for field in source.get_property_list():
 		if (field.usage & PROPERTY_USAGE_SCRIPT_VARIABLE) == 0:
 			continue
-		if source is Run and field.name in SKIPPED:
-			continue
+		if source is Run:
+			if field.name in SKIPPED:
+				continue
+			# Les liens faibles sont reconstruits par CoopRun. Les passagers
+			# communs ne sont écrits et relus que chez le pilote de la route.
+			if source._teammate != null and field.name in ["_teammate", "_world_driver"]:
+				continue
+			if source._world_driver != null and field.name == "passengers":
+				continue
 		if source is Run.AttackSpell and field.name == "progress":
 			continue
 		fields.append(field)

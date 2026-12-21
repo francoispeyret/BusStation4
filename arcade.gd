@@ -419,6 +419,8 @@ func _finish_garage_reveal() -> void:
 		_focus_menu_entry()
 
 func _on_primary() -> void:
+	if screen == Screen.SAVING:
+		return
 	if _coop_active():
 		if %Primary.disabled:
 			return
@@ -541,13 +543,18 @@ func _open_run_saves() -> void:
 		return
 	var entries := RunStore.new(storage_dir).list_runs()
 	for entry in entries:
-		entry.coach = fleet[_coach_index(entry.coach)].name
+		for player in entry.get("players", [entry]):
+			player.coach = fleet[_coach_index(player.coach)].name
 	var first: Button = %RunSaves.prepare(entries)
 	_set_panel(%RunSaves, "Sauvegardes", %LoadRun, first)
 
 
+func _can_save_run() -> bool:
+	return screen == Screen.PAUSED and (_coop.can_save() if _coop_active() else not run.finished)
+
+
 func _save_run() -> void:
-	if screen != Screen.PAUSED or _coop_active() or run.finished:
+	if not _can_save_run():
 		return
 	_set_panel(null)
 	# La pause a déjà libéré les commandes et suspendu le son. Ce mode bloque
@@ -557,12 +564,16 @@ func _save_run() -> void:
 	%Menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
 	%DebugPanel.hide()
 	%Summary.text = "Sauvegarde en cours…"
+	var state := _coop.race.camera_run() if _coop_active() else run
 	var presentation := {
 		"notices": %Notice.snapshot(), "music": $Audio.boss_music_position(),
-		"orders": $Audio.orders_position(),
-		"combo": %Combo.snapshot(), "motion": $Road._stage.motion_snapshot(),
-		"dialogue": %BossDialogue.snapshot() if run.phase == "boss_dialogue" else {},
+		"orders": $Audio.orders_position(), "motion": $Road._stage.motion_snapshot(),
+		"dialogue": %BossDialogue.snapshot() if state.phase == "boss_dialogue" else {},
 	}
+	if _coop_active():
+		presentation.partner_motion = $Road._partner_stage.motion_snapshot()
+	else:
+		presentation.combo = %Combo.snapshot()
 	var headless := DisplayServer.get_name() == "headless"
 	var preview: Image
 	if headless:
@@ -570,12 +581,17 @@ func _save_run() -> void:
 	else:
 		preview = await _capture_run()
 		await RenderingServer.frame_post_draw
-	var written := (headless or preview != null) and RunStore.new(storage_dir).save(
-		run, _race_coach, _level_test_laps, preview, presentation)
+	var written := false
+	if headless or preview != null:
+		var store := RunStore.new(storage_dir)
+		written = store.save_coop(_coop, preview, presentation) if _coop_active() else \
+			store.save(run, _race_coach, _level_test_laps, preview, presentation)
 	screen = Screen.PAUSED
 	%Menu.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
 	%Menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
 	%Summary.text = "Course sauvegardée." if written else "Sauvegarde impossible. Vérifie l’espace disponible."
+	if _coop_active() and %Primary.disabled:
+		%Summary.text += "\nReconnecte les deux manettes pour reprendre."
 	%SaveRun.grab_focus()
 
 
@@ -602,6 +618,9 @@ func _load_run(id: String) -> void:
 		return
 	# Ne remplacer la course qu'après validation complète. Une nouvelle instance
 	# invalide aussi les tronçons et le trafic de la vue du garage.
+	if restored.has("race"):
+		_restore_coop(restored)
+		return
 	run = restored.run
 	_connect_run()
 	_race_coach = restored.coach
@@ -610,17 +629,24 @@ func _load_run(id: String) -> void:
 		run.quests.begin(%CabinetOptions.completed_quests, run.score)
 	_reset_run_ui()
 	var presentation: Dictionary = restored.presentation
-	%Notice.restore(presentation.get("notices"))
 	%Combo.restore(run.combo_hundredths, run.time, %CabinetOptions.reduced_motion, presentation.get("combo"))
-	if run.phase == "boss_dialogue":
-		%BossDialogue.restore(run.boss, presentation.get("dialogue"), %CabinetOptions.reduced_motion)
 	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
 	$Road.set_coach(_race_coach)
-	$Road._stage.restore_motion(run, presentation.get("motion"))
-	$Road.render_run(run)
-	$Audio.restore_run(run, presentation.get("music"), presentation.get("orders"))
+	_restore_presentation(run, presentation)
 	screen = Screen.PAUSED
 	_show_solo_pause()
+
+
+func _restore_presentation(state: Run, presentation: Dictionary) -> void:
+	%Notice.restore(presentation.get("notices"))
+	if state.phase == "boss_dialogue":
+		%BossDialogue.restore(state.boss, presentation.get("dialogue"), %CabinetOptions.reduced_motion)
+	$Road._stage.restore_motion(state, presentation.get("motion"))
+	if _coop_active():
+		$Road._partner_stage.restore_motion(state.teammate(), presentation.get("partner_motion"))
+	$Road.render_run(state)
+	$Audio.restore_run(_coop_sound_run(state) if _coop_active() else state,
+		presentation.get("music"), presentation.get("orders"))
 
 
 func _on_focus_lost() -> void:
@@ -821,7 +847,9 @@ func _process(delta: float) -> void:
 		_open_benchmark()
 
 func _request_finish() -> void:
-	if _coop_active():
+	if not %EndRun.visible:
+		return
+	if screen == Screen.PAUSED and _coop_active():
 		_coop.request_action("end")
 	elif screen == Screen.BENCH_PAUSED:
 		_leave_benchmark()
@@ -860,14 +888,16 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Updates.visible = screen == Screen.HOME
 	%Coop.visible = screen == Screen.HOME
 	%WorkshopButton.visible = screen == Screen.HOME
-	%SaveRun.visible = screen == Screen.PAUSED and not _coop_active() and not run.finished
+	%SaveRun.visible = _can_save_run()
 	var debug_boss := not _coop_active() and run.debug_boss_lap > 0
 	%Signing.visible = screen == Screen.RESULTS and not saved and not _is_test_run(run) \
 		and (not _coop_active() or not _coop_score_queue.is_empty())
 	%BossDebugSelect.visible = screen == Screen.RESULTS and debug_boss
 	%GiantDebugSelect.visible = screen == Screen.RESULTS and not _coop_active() and not run.debug_giant_id.is_empty()
 	%Home.visible = screen == Screen.RESULTS
-	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase not in ["stopping", "crashing", "boss_outro"])
+	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.can_end_run())
+	if screen == Screen.PAUSED and _coop_active():
+		%EndRun.visible = _coop.race.players.any(func(player: Run): return player.can_end_run())
 	if screen == Screen.BENCH_PAUSED:
 		%EndRun.text = "Arrêter le test"
 	else:
@@ -1470,6 +1500,14 @@ func _open_coop() -> void:
 	if _garage_reveal:
 		$Road.cancel_coach_unlock()
 		_garage_reveal = false
+	_ensure_coop()
+	screen = Screen.COOP_MENU
+	%Menu.hide()
+	$Road.hide()
+	_coop_menu.show_modes()
+
+
+func _ensure_coop() -> void:
 	if _coop == null:
 		_coop = CoopSession.new()
 		add_child(_coop)
@@ -1488,10 +1526,6 @@ func _open_coop() -> void:
 		_coop_menu.coach_selected.connect(_coop.select_coach)
 		_coop_menu.coach_confirmed.connect(_coop.confirm_coach)
 		_coop_menu.ready_changed.connect(_coop.set_ready)
-	screen = Screen.COOP_MENU
-	%Menu.hide()
-	$Road.hide()
-	_coop_menu.show_modes()
 
 
 func _back_from_coop() -> void:
@@ -1609,6 +1643,28 @@ func _update_coop_pads() -> void:
 
 func _begin_coop_race() -> void:
 	screen = Screen.DRIVING
+	_prepare_coop_race()
+	$Audio.start_run(_coop.race.camera_run().speed)
+	_show_drive()
+	_render_coop_race(0.0)
+
+
+func _restore_coop(restored: Dictionary) -> void:
+	_ensure_coop()
+	_assign_coop_pads()
+	_coop.cinematic = not %CabinetOptions.reduced_motion
+	_coop.restore_local(restored.mode, _unlocked_coaches(), restored.coaches, restored.race)
+	_coop.set_pads_available(-1 not in _coop_pads)
+	_prepare_coop_race()
+	_sync_coop_camera()
+	_restore_presentation(_coop_camera_run, restored.presentation)
+	for player in _coop.race.players:
+		%CoopHUD.show_driver(player.player_index, player, CareerUI.format_stat(player.score),
+			_driver_status(player), 0.0, true)
+	_show_coop_pause(true)
+
+
+func _prepare_coop_race() -> void:
 	_reset_run_ui()
 	%Menu.hide()
 	_coop_menu.hide()
@@ -1628,24 +1684,30 @@ func _begin_coop_race() -> void:
 		state.event_happened.connect(_on_coop_event.bind(state.player_index))
 		state.radar_speeding.connect(_on_radar_speeding)
 	$Road.show()
-	$Audio.start_run(_coop.race.camera_run().speed)
-	_show_drive()
-	_render_coop_race(0.0)
 
 
-func _render_coop_race(delta: float) -> void:
+func _sync_coop_camera() -> void:
 	var state: Run = _coop.race.camera_run()
 	if state != _coop_camera_run:
 		_coop_camera_run = state
 		var partner := 1 - state.player_index
 		$Road.set_coach(_coop.players[state.player_index].coach)
 		$Road.set_partner(_coop.race.players[partner], _coop.players[partner].coach)
-	_render_drive_road(state)
-	var sound_state := state
+
+
+func _coop_sound_run(state: Run) -> Run:
 	if state.health <= 0.0 or state.finished:
 		var partner := _coop.race.players[1 - state.player_index]
 		if partner.health > 0.0 and not partner.finished:
-			sound_state = partner
+			return partner
+	return state
+
+
+func _render_coop_race(delta: float) -> void:
+	_sync_coop_camera()
+	var state := _coop_camera_run
+	_render_drive_road(state)
+	var sound_state := _coop_sound_run(state)
 	$Audio.update_run(sound_state, sound_state.braking, delta)
 	%Notice.advance(delta)
 	_refresh_hud(state, delta)
@@ -1654,6 +1716,7 @@ func _render_coop_race(delta: float) -> void:
 
 func _sync_coop_pause(available: bool) -> void:
 	%Primary.disabled = not available
+	%Home.visible = not available
 	%Summary.text = _coop_summary() if available else "Reconnecte les deux manettes pour reprendre."
 	if _active_panel == null and not menu_layout.extra.visible:
 		_focus_menu_entry()

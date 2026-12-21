@@ -68,9 +68,9 @@ Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant 
 
 ## Sauvegarder et reprendre une course
 
-En solo, appuyez sur **P** ou **Échap**, puis choisissez **Sauvegarder la course**. Chaque sauvegarde crée une nouvelle entrée sur cet appareil. La course et les commandes restent suspendues pendant l’écriture.
+En solo ou en **coop locale**, appuyez sur **P** ou **Échap**, puis choisissez **Sauvegarder la course**. Chaque sauvegarde crée une nouvelle entrée sur cet appareil. La course et les commandes restent suspendues pendant l’écriture. Cette option est indisponible en LAN.
 
-À l’accueil, cliquez sur la **disquette** à droite de **Jouer en solo**. Les courses apparaissent de la plus récente à la plus ancienne, avec une capture, la date, le bus, le tour, la difficulté, le temps de jeu, le score, la distance et la graine. Choisissez une course, puis **Reprendre** quand vous êtes prêt à conduire.
+À l’accueil, cliquez sur la **disquette** à droite de **Jouer en solo**. Les courses apparaissent de la plus récente à la plus ancienne, avec une capture, la date, le tour, la difficulté, le temps de jeu, la graine et les résultats de chaque bus. Les fiches **Coop · Clavier** et **Coop · Manettes** indiquent le mode de jeu à retrouver. Choisissez une course, puis **Reprendre**. Pour une partie à deux manettes, connectez les deux avant de reprendre.
 
 ## Brice d’Osgord
 

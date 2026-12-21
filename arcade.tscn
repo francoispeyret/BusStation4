@@ -565,8 +565,8 @@ theme_type_variation = &"ExpressCoop"
 toggle_mode = true
 icon = ExtResource("express-save")
 icon_alignment = 1
-accessibility_name = "Charger une course"
-tooltip_text = "Charger une course"
+accessibility_name = "Charger une course solo ou coop locale"
+tooltip_text = "Charger une course solo ou coop locale"
 
 [node name="SaveRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true
