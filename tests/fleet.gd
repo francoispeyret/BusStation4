@@ -1,0 +1,120 @@
+extends SceneTree
+## Contrôle la bibliothèque embarquée dans la scène de conduite, sans ouvrir de sauvegarde.
+const Run := preload("res://arcade/run.gd")
+const Stage := preload("res://view/coach_stage.gd")
+const Store := preload("res://ui/cabinet_store.gd")
+
+var _failed := false
+
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		push_error(label)
+		_failed = true
+
+
+func _test() -> void:
+	var stage := Stage.new()
+	root.add_child(stage)
+	var run := Run.new(false, false)
+	var count := 0
+	var fleet: Array = Stage.MODELS.get_meta("fleet")
+	_check(fleet.size() == 19 and fleet.size() == Store.COACHES.size(), "Les 19 bus du garage sont présents.")
+	for id: String in Store.COACHES:
+		run.start(27)
+		run.time = 0.4
+		run.speed = 72.0
+		stage.set_coach(id)
+		stage.reduced_motion = false
+		_check(stage.coach_id == id and stage._coach_parts[0].mesh.resource_name == id, id + " — caisse")
+		_check(stage.wheels.size() == stage.model.wheels.size(), id + " — nombre de roues")
+		count += stage.wheels.size()
+		for direction: float in [-1.0, 1.0]:
+			run.steer = direction
+			run.road_z += 0.42
+			stage.render_run(run)
+			_check_wheels(stage, run)
+		_check_lights(stage, run)
+		_check_motion(stage, run)
+	_check(count == 82, "82 roues attendues, %d montées." % count)
+	stage.free()
+	if not _failed:
+		print("Flotte validée — %d bus, %d roues, feux et animations." % [fleet.size(), count])
+	quit(1 if _failed else 0)
+
+
+func _check_wheels(stage: Stage, run: Run) -> void:
+	for i in stage.wheels.size():
+		var wheel := stage.wheels[i] as MeshInstance3D
+		var axle: Dictionary = stage.model.wheels[i]
+		var label := "%s — roue %d" % [stage.coach_id, i]
+		_check(wheel.mesh.resource_name == axle.key and stage._treads[i].size() >= 32, label + " et bande de roulement")
+		_check(Vector2(wheel.position.x, wheel.position.z).is_equal_approx(Vector2(axle.x, -axle.z)), label + " et pivot")
+		# À 72 km/h, le braquage maximal vaut la moitié des 0,28 rad à l’arrêt.
+		var yaw := -0.14 * run.steer if axle.front else 0.0
+		var expected := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, -run.road_z / float(axle.radius))
+		_check(wheel.basis.is_equal_approx(expected), label + " et rotation")
+
+
+func _check_lights(stage: Stage, run: Run) -> void:
+	var id := stage.coach_id
+	var lenses := {}
+	for source: StandardMaterial3D in stage.paints:
+		var lens: int = source.get_meta("lens")
+		if lens > 0:
+			lenses[lens] = stage.paints[source]
+	_check(lenses.has(1) and lenses.has(2) and stage.lamps.size() == 2, id + " — montage des feux")
+	if not lenses.has(1) or not lenses.has(2):
+		return
+	_check(is_zero_approx(lenses[1].emission_energy_multiplier), id + " — phares éteints à midi")
+	run.set_lighting_hour(0.0)
+	stage.render_run(run)
+	var rear: float = lenses[2].emission_energy_multiplier
+	_check(lenses[1].emission_energy_multiplier > 0.0 and rear > 0.0 and stage._rear_light.visible, id + " — éclairage de nuit")
+	for lamp in stage.lamps:
+		_check(lamp.light_energy > 0.0 and lamp.position.z < 0.0, id + " — faisceau avant")
+	run.braking = true
+	stage.render_run(run)
+	_check(lenses[2].emission_energy_multiplier > rear, id + " — freinage")
+
+
+func _check_motion(stage: Stage, run: Run) -> void:
+	var id := stage.coach_id
+	var joints := stage._joints
+	if id in ["nocturne", "belvedere"]:
+		Stage.CoachMotion.pose(id, joints, run, false, 1.0)
+		_check(joints.has("wiper_left") and joints.has("wiper_right") and not joints.wiper_left.rotation.is_zero_approx()
+			and not joints.wiper_right.rotation.is_zero_approx(), id + " — balayage sous la pluie")
+		Stage.CoachMotion.pose(id, joints, run, false, 0.0)
+		_check(joints.wiper_left.rotation.is_zero_approx() and joints.wiper_right.rotation.is_zero_approx(), id + " — fin de pluie")
+	match id:
+		"lilas", "licorne", "neon":
+			var names: Array = {"lilas": ["bell"], "licorne": ["mane", "tail"], "neon": ["disco"]}[id]
+			for key: String in names:
+				_check(joints.has(key) and not joints[key].rotation.is_zero_approx(), id + " — mouvement de " + key)
+			stage.reduced_motion = true
+			stage.render_run(run)
+			for key: String in names:
+				_check(joints.has(key) and joints[key].rotation.is_zero_approx(), id + " — repos de " + key)
+		"ecolier", "bloc", "belvedere":
+			# La première desserte de cette graine est à droite.
+			run.start(28)
+			run.phase = "boarding"
+			run.speed = 0.0
+			run.passengers.door_open = 1.0
+			stage.render_run(run)
+			var left := "sign_left" if id == "ecolier" else "door_back"
+			var right := "sign_right" if id == "ecolier" else "door_front"
+			_check(joints.has(left) and joints.has(right) and joints[left].rotation.y < 0.0
+				and joints[right].rotation.y > 0.0, id + " — ouverture au quai droit")
+			run.passengers.door_open = 0.0
+			stage.render_run(run)
+			_check(joints.has(left) and joints.has(right) and joints[left].rotation.is_zero_approx()
+				and joints[right].rotation.is_zero_approx(), id + " — fermeture")
+		"crs", "pompier":
+			var paint := stage._decorative_paint
+			_check(paint != null and not is_zero_approx(paint.get_shader_parameter("beacon")), id + " — gyrophare")

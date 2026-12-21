@@ -167,6 +167,9 @@ func _make_door(model: Dictionary) -> void:
 		else:
 			behind = maxf(behind, wheel.z)
 	_threshold = Vector3(_side * (model.width * 0.5 - 0.30), 0.40, -0.5 * (front + behind))
+	var joints: Dictionary = model.get("joints", {})
+	if _side > 0 and joints.has("door_front"):
+		_threshold.z = -0.5 * (joints.door_front.pivot[2] + joints.door_back.pivot[2])
 	_door.position = Vector3(_side * (model.width * 0.5 + 0.045), 0.0, _threshold.z)
 	add_child(_door)
 	_box(Vector3(0.08, 2.16, 1.04), 0.0, 1.37, 0.0, "#162337", false, _door)

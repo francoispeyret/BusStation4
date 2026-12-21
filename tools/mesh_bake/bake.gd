@@ -9,15 +9,15 @@ func _initialize() -> void:
 		return
 	var models: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(args[0]))
 	var library := MeshLibrary.new()
+	var parts := {}
 	if args.size() == 3:
 		var fleet: Array = JSON.parse_string(FileAccess.get_file_as_string(args[2]))
 		for model: Dictionary in fleet:
-			if model.id == "alpin":
-				var read_error := preload("alpin.gd").read_parts(models, model)
-				if read_error != OK:
-					printerr(error_string(read_error))
-					quit(read_error)
-					return
+			var read_error := preload("coaches.gd").read_parts(parts, model)
+			if read_error != OK:
+				printerr("Erreur de conversion — ", model.id, " ", error_string(read_error))
+				quit(read_error)
+				return
 		library.set_meta("fleet", fleet)
 	var materials := {}
 	for key: String in models:
@@ -25,6 +25,21 @@ func _initialize() -> void:
 		var surfaces := {}
 		for start in range(0, data.size(), 18):
 			var tag := floori((float(data[start + 3]) + 0.1) / 2.0)
+			if not surfaces.has(tag):
+				var surface := SurfaceTool.new()
+				surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+				surfaces[tag] = surface
+			var surface: SurfaceTool = surfaces[tag]
+			for i in range(start, start + 18, 6):
+				surface.set_smooth_group(-1)
+				surface.set_color(Color(data[i + 3] - 2.0 * tag, data[i + 4], data[i + 5]))
+				surface.add_vertex(Vector3(data[i], data[i + 1], -data[i + 2]))
+		parts[key] = surfaces
+	for key: String in parts:
+		var surfaces: Dictionary = parts[key]
+		var mesh := ArrayMesh.new()
+		for tag: int in surfaces:
+			var surface: SurfaceTool = surfaces[tag]
 			if not materials.has(tag):
 				var paint := StandardMaterial3D.new()
 				paint.resource_name = ["Carrosserie", "Phares", "Feux arrière", "Acier", "Éclairage décoratif",
@@ -42,18 +57,7 @@ func _initialize() -> void:
 				elif tag == 8:
 					paint.set_meta("enamel", true)
 				materials[tag] = paint
-			if not surfaces.has(tag):
-				var surface := SurfaceTool.new()
-				surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-				surface.set_material(materials[tag])
-				surfaces[tag] = surface
-			var surface: SurfaceTool = surfaces[tag]
-			for i in range(start, start + 18, 6):
-				surface.set_smooth_group(-1)
-				surface.set_color(Color(data[i + 3] - 2.0 * tag, data[i + 4], data[i + 5]))
-				surface.add_vertex(Vector3(data[i], data[i + 1], -data[i + 2]))
-		var mesh := ArrayMesh.new()
-		for surface: SurfaceTool in surfaces.values():
+			surface.set_material(materials[tag])
 			surface.generate_normals()
 			surface.index()
 			surface.commit(mesh)

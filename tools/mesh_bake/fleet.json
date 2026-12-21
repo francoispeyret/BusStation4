@@ -1,0 +1,298 @@
+[
+  {
+    "id": "alpin",
+    "name": "L’Alpin",
+    "width": 2.37,
+    "height": 3.461,
+    "length": 5.23,
+    "headlamp": [0.775, 1.128, 2.728],
+    "taillamp": [0.844, 0.956, -2.693],
+    "wheels": [
+      {"front": false, "key": "alpin-wheel-0", "radius": 0.46, "x": -1.16, "y": 0.46, "z": -1.55},
+      {"front": true, "key": "alpin-wheel-1", "radius": 0.46, "x": -1.16, "y": 0.46, "z": 1.54},
+      {"front": false, "key": "alpin-wheel-2", "radius": 0.46, "x": 1.16, "y": 0.46, "z": -1.55},
+      {"front": true, "key": "alpin-wheel-3", "radius": 0.46, "x": 1.16, "y": 0.46, "z": 1.54}
+    ]
+  },
+  {
+    "id": "lagon",
+    "name": "Combi Lagon",
+    "width": 2.16,
+    "height": 2.78,
+    "length": 3.92,
+    "headlamp": [0.76, 1.03, 1.993],
+    "taillamp": [0.86, 0.88, -1.993],
+    "wheels": [
+      {"front": false, "key": "lagon-wheel-0", "radius": 0.46, "x": -1.064, "y": 0.46, "z": -1.13},
+      {"front": true, "key": "lagon-wheel-1", "radius": 0.46, "x": -1.064, "y": 0.46, "z": 1.12},
+      {"front": false, "key": "lagon-wheel-2", "radius": 0.46, "x": 1.064, "y": 0.46, "z": -1.13},
+      {"front": true, "key": "lagon-wheel-3", "radius": 0.46, "x": 1.064, "y": 0.46, "z": 1.12}
+    ]
+  },
+  {
+    "id": "ecolier",
+    "name": "L’Écolier",
+    "width": 2.3,
+    "height": 3.05,
+    "length": 6.08,
+    "headlamp": [0.82, 1.06, 3.073],
+    "taillamp": [0.93, 0.87, -3.073],
+    "wheels": [
+      {"front": false, "key": "ecolier-wheel-0", "radius": 0.46, "x": -1.134, "y": 0.46, "z": -1.82},
+      {"front": true, "key": "ecolier-wheel-1", "radius": 0.46, "x": -1.134, "y": 0.46, "z": 2.15},
+      {"front": false, "key": "ecolier-wheel-2", "radius": 0.46, "x": 1.134, "y": 0.46, "z": -1.82},
+      {"front": true, "key": "ecolier-wheel-3", "radius": 0.46, "x": 1.134, "y": 0.46, "z": 2.15}
+    ]
+  },
+  {
+    "id": "nocturne",
+    "name": "Nuit Express",
+    "width": 2.4,
+    "height": 2.98,
+    "length": 6.96,
+    "headlamp": [0.87, 0.93, 3.513],
+    "taillamp": [0.97, 0.97, -3.513],
+    "wheels": [
+      {"front": false, "key": "nocturne-wheel-0", "radius": 0.46, "x": -1.184, "y": 0.46, "z": -2.2},
+      {"front": false, "key": "nocturne-wheel-1", "radius": 0.46, "x": -1.184, "y": 0.46, "z": -1.22},
+      {"front": true, "key": "nocturne-wheel-2", "radius": 0.46, "x": -1.184, "y": 0.46, "z": 2.34},
+      {"front": false, "key": "nocturne-wheel-3", "radius": 0.46, "x": 1.184, "y": 0.46, "z": -2.2},
+      {"front": false, "key": "nocturne-wheel-4", "radius": 0.46, "x": 1.184, "y": 0.46, "z": -1.22},
+      {"front": true, "key": "nocturne-wheel-5", "radius": 0.46, "x": 1.184, "y": 0.46, "z": 2.34}
+    ]
+  },
+  {
+    "id": "imperiale",
+    "name": "L’Impériale",
+    "width": 2.34,
+    "height": 3.99,
+    "length": 5.68,
+    "headlamp": [0.82, 1.06, 2.873],
+    "taillamp": [0.93, 0.87, -2.873],
+    "wheels": [
+      {"front": false, "key": "imperiale-wheel-0", "radius": 0.46, "x": -1.154, "y": 0.46, "z": -1.74},
+      {"front": true, "key": "imperiale-wheel-1", "radius": 0.46, "x": -1.154, "y": 0.46, "z": 1.87},
+      {"front": false, "key": "imperiale-wheel-2", "radius": 0.46, "x": 1.154, "y": 0.46, "z": -1.74},
+      {"front": true, "key": "imperiale-wheel-3", "radius": 0.46, "x": 1.154, "y": 0.46, "z": 1.87}
+    ]
+  },
+  {
+    "id": "belvedere",
+    "name": "Le Belvédère",
+    "width": 2.38,
+    "height": 3.51,
+    "length": 6.22,
+    "headlamp": [0.89, 0.86, 3.132],
+    "taillamp": [0.9, 0.89, -3.132],
+    "wheels": [
+      {"front": false, "key": "belvedere-wheel-left", "radius": 0.46, "x": -1.174, "y": 0.46, "z": -1.93},
+      {"front": true, "key": "belvedere-wheel-left", "radius": 0.46, "x": -1.174, "y": 0.46, "z": 1.98},
+      {"front": false, "key": "belvedere-wheel-right", "radius": 0.46, "x": 1.174, "y": 0.46, "z": -1.93},
+      {"front": true, "key": "belvedere-wheel-right", "radius": 0.46, "x": 1.174, "y": 0.46, "z": 1.98}
+    ]
+  },
+  {
+    "id": "lilas",
+    "name": "Tramway des Lilas",
+    "width": 2.24,
+    "height": 3.958,
+    "length": 5.66,
+    "headlamp": [0.82, 0.87, 2.857],
+    "taillamp": [0.84, 0.86, -2.857],
+    "wheels": [
+      {"front": false, "key": "lilas-wheel-left", "radius": 0.46, "x": -1.104, "y": 0.46, "z": -1.71},
+      {"front": true, "key": "lilas-wheel-left", "radius": 0.46, "x": -1.104, "y": 0.46, "z": 1.71},
+      {"front": false, "key": "lilas-wheel-right", "radius": 0.46, "x": 1.104, "y": 0.46, "z": -1.71},
+      {"front": true, "key": "lilas-wheel-right", "radius": 0.46, "x": 1.104, "y": 0.46, "z": 1.71}
+    ]
+  },
+  {
+    "id": "bivouac",
+    "name": "Le Bivouac",
+    "width": 2.36,
+    "height": 3.394,
+    "length": 5.56,
+    "headlamp": [0.89, 1.08, 2.8],
+    "taillamp": [0.93, 0.98, -2.8],
+    "wheels": [
+      {"front": false, "key": "bivouac-wheel-left", "radius": 0.46, "x": -1.164, "y": 0.46, "z": -1.92},
+      {"front": false, "key": "bivouac-wheel-left", "radius": 0.46, "x": -1.164, "y": 0.46, "z": -0.86},
+      {"front": true, "key": "bivouac-wheel-left", "radius": 0.46, "x": -1.164, "y": 0.46, "z": 1.81},
+      {"front": false, "key": "bivouac-wheel-right", "radius": 0.46, "x": 1.164, "y": 0.46, "z": -1.92},
+      {"front": false, "key": "bivouac-wheel-right", "radius": 0.46, "x": 1.164, "y": 0.46, "z": -0.86},
+      {"front": true, "key": "bivouac-wheel-right", "radius": 0.46, "x": 1.164, "y": 0.46, "z": 1.81}
+    ]
+  },
+  {
+    "id": "solaire",
+    "name": "Navette Solaire",
+    "width": 2.2,
+    "height": 2.586,
+    "length": 4.32,
+    "headlamp": [0.68, 0.98, 2.19],
+    "taillamp": [0.68, 0.98, -2.19],
+    "wheels": [
+      {"front": false, "key": "solaire-wheel-left", "radius": 0.46, "x": -1.084, "y": 0.46, "z": -1.33},
+      {"front": true, "key": "solaire-wheel-left", "radius": 0.46, "x": -1.084, "y": 0.46, "z": 1.3},
+      {"front": false, "key": "solaire-wheel-right", "radius": 0.46, "x": 1.084, "y": 0.46, "z": -1.33},
+      {"front": true, "key": "solaire-wheel-right", "radius": 0.46, "x": 1.084, "y": 0.46, "z": 1.3}
+    ]
+  },
+  {
+    "id": "mistral",
+    "name": "Le Mistral",
+    "width": 2.32,
+    "height": 2.92,
+    "length": 6.3,
+    "headlamp": [0.81, 1.04, 3.17],
+    "taillamp": [0.84, 0.95, -3.17],
+    "wheels": [
+      {"front": false, "key": "mistral-wheel-left", "radius": 0.46, "x": -1.144, "y": 0.46, "z": -1.94},
+      {"front": true, "key": "mistral-wheel-left", "radius": 0.46, "x": -1.144, "y": 0.46, "z": 1.98},
+      {"front": false, "key": "mistral-wheel-right", "radius": 0.46, "x": 1.144, "y": 0.46, "z": -1.94},
+      {"front": true, "key": "mistral-wheel-right", "radius": 0.46, "x": 1.144, "y": 0.46, "z": 1.98}
+    ]
+  },
+  {
+    "id": "bloc",
+    "name": "Le Bloc",
+    "width": 2.3,
+    "height": 3.17,
+    "length": 5.33,
+    "headlamp": [0.88, 1.18, 2.335],
+    "taillamp": [0.84, 0.91, -2.5],
+    "exhausts": [{"direction": [0.0, 0.979897795760352, -0.199500150035042], "outlet": [-0.84, 2.88, -2.65]}, {"direction": [0.0, 0.979897795760352, -0.199500150035042], "outlet": [0.84, 2.88, -2.65]}],
+    "wheels": [
+      {"front": false, "key": "bloc-wheel-left", "radius": 0.49, "x": -1.14, "y": 0.49, "z": -1.5},
+      {"front": true, "key": "bloc-wheel-left", "radius": 0.49, "x": -1.14, "y": 0.49, "z": 1.53},
+      {"front": false, "key": "bloc-wheel-right", "radius": 0.49, "x": 1.14, "y": 0.49, "z": -1.5},
+      {"front": true, "key": "bloc-wheel-right", "radius": 0.49, "x": 1.14, "y": 0.49, "z": 1.53}
+    ]
+  },
+  {
+    "id": "mue",
+    "name": "La Mue",
+    "width": 2.3,
+    "height": 3.14,
+    "length": 6.32,
+    "headlamp": [0.83, 1.08, 3.122],
+    "taillamp": [0.84, 0.94, -3.098],
+    "exhausts": [{"direction": [0.0176468033635686, 0.055461381999787, -0.998304875996167], "outlet": [1.18, 2.07, -3.15]}, {"direction": [0.0176468033635686, 0.055461381999787, -0.998304875996167], "outlet": [1.18, 2.49, -3.15]}],
+    "jointZ": -0.62,
+    "trailer": "mue-trailer",
+    "wheels": [
+      {"front": false, "key": "mue-wheel-left", "radius": 0.48, "x": -1.13, "y": 0.48, "z": -2.25},
+      {"front": false, "key": "mue-wheel-left", "radius": 0.48, "x": -1.13, "y": 0.48, "z": 0.26},
+      {"front": true, "key": "mue-wheel-left", "radius": 0.48, "x": -1.13, "y": 0.48, "z": 2.13},
+      {"front": false, "key": "mue-wheel-right", "radius": 0.48, "x": 1.13, "y": 0.48, "z": -2.25},
+      {"front": false, "key": "mue-wheel-right", "radius": 0.48, "x": 1.13, "y": 0.48, "z": 0.26},
+      {"front": true, "key": "mue-wheel-right", "radius": 0.48, "x": 1.13, "y": 0.48, "z": 2.13}
+    ]
+  },
+  {
+    "id": "dragon",
+    "name": "Dragon",
+    "width": 2.3,
+    "height": 3.76,
+    "length": 5.55,
+    "headlamp": [0.84, 1.02, 2.722],
+    "taillamp": [0.84, 0.94, -2.735],
+    "wheels": [
+      {"front": false, "key": "dragon-wheel-left", "radius": 0.46, "x": -1.134, "y": 0.46, "z": -1.68},
+      {"front": true, "key": "dragon-wheel-left", "radius": 0.46, "x": -1.134, "y": 0.46, "z": 1.73},
+      {"front": false, "key": "dragon-wheel-right", "radius": 0.46, "x": 1.134, "y": 0.46, "z": -1.68},
+      {"front": true, "key": "dragon-wheel-right", "radius": 0.46, "x": 1.134, "y": 0.46, "z": 1.73}
+    ]
+  },
+  {
+    "id": "licorne",
+    "name": "Licorne",
+    "width": 2.28,
+    "height": 4.06,
+    "length": 5.76,
+    "headlamp": [0.82, 1.07, 2.618],
+    "taillamp": [0.85, 0.94, -2.622],
+    "wheels": [
+      {"front": false, "key": "licorne-wheel-left", "radius": 0.46, "x": -1.124, "y": 0.46, "z": -1.62},
+      {"front": true, "key": "licorne-wheel-left", "radius": 0.46, "x": -1.124, "y": 0.46, "z": 1.72},
+      {"front": false, "key": "licorne-wheel-right", "radius": 0.46, "x": 1.124, "y": 0.46, "z": -1.62},
+      {"front": true, "key": "licorne-wheel-right", "radius": 0.46, "x": 1.124, "y": 0.46, "z": 1.72}
+    ]
+  },
+  {
+    "id": "neon",
+    "name": "Néon Disco",
+    "width": 2.3,
+    "height": 3.42,
+    "length": 5.43,
+    "headlamp": [0.85, 1.05, 2.704],
+    "taillamp": [0.87, 0.93, -2.706],
+    "animatedNeon": true,
+    "wheels": [
+      {"front": false, "key": "neon-wheel-left", "radius": 0.46, "x": -1.134, "y": 0.46, "z": -1.65},
+      {"front": true, "key": "neon-wheel-left", "radius": 0.46, "x": -1.134, "y": 0.46, "z": 1.71},
+      {"front": false, "key": "neon-wheel-right", "radius": 0.46, "x": 1.134, "y": 0.46, "z": -1.65},
+      {"front": true, "key": "neon-wheel-right", "radius": 0.46, "x": 1.134, "y": 0.46, "z": 1.71}
+    ]
+  },
+  {
+    "id": "dragster",
+    "name": "Dragster",
+    "width": 2.34,
+    "height": 3.1,
+    "length": 6.29,
+    "headlamp": [0.77, 0.79, 3.118],
+    "taillamp": [0.78, 0.88, -2.78],
+    "wheels": [
+      {"front": false, "key": "dragster-rear-wheel-left", "radius": 0.68, "x": -1.014, "y": 0.68, "z": -1.83},
+      {"front": true, "key": "dragster-front-wheel-left", "radius": 0.36, "x": -1.0, "y": 0.36, "z": 2.32},
+      {"front": false, "key": "dragster-rear-wheel-right", "radius": 0.68, "x": 1.014, "y": 0.68, "z": -1.83},
+      {"front": true, "key": "dragster-front-wheel-right", "radius": 0.36, "x": 1.0, "y": 0.36, "z": 2.32}
+    ]
+  },
+  {
+    "id": "militaire",
+    "name": "Bus militaire",
+    "width": 2.34,
+    "height": 3.1,
+    "length": 5.91,
+    "headlamp": [0.87, 1.03, 2.835],
+    "taillamp": [0.89, 0.91, -2.844],
+    "wheels": [
+      {"front": false, "key": "militaire-wheel-left", "radius": 0.46, "x": -1.154, "y": 0.46, "z": -1.78},
+      {"front": true, "key": "militaire-wheel-left", "radius": 0.46, "x": -1.154, "y": 0.46, "z": 1.83},
+      {"front": false, "key": "militaire-wheel-right", "radius": 0.46, "x": 1.154, "y": 0.46, "z": -1.78},
+      {"front": true, "key": "militaire-wheel-right", "radius": 0.46, "x": 1.154, "y": 0.46, "z": 1.83}
+    ]
+  },
+  {
+    "id": "crs",
+    "name": "Bus CRS",
+    "width": 2.26,
+    "height": 2.96,
+    "length": 5.71,
+    "headlamp": [0.86, 1.01, 2.721],
+    "taillamp": [0.87, 0.94, -2.724],
+    "wheels": [
+      {"front": false, "key": "crs-wheel-left", "radius": 0.46, "x": -1.114, "y": 0.46, "z": -1.73},
+      {"front": true, "key": "crs-wheel-left", "radius": 0.46, "x": -1.114, "y": 0.46, "z": 1.77},
+      {"front": false, "key": "crs-wheel-right", "radius": 0.46, "x": 1.114, "y": 0.46, "z": -1.73},
+      {"front": true, "key": "crs-wheel-right", "radius": 0.46, "x": 1.114, "y": 0.46, "z": 1.77}
+    ]
+  },
+  {
+    "id": "pompier",
+    "name": "Bus pompier",
+    "width": 2.32,
+    "height": 2.99,
+    "length": 5.86,
+    "headlamp": [0.87, 1.07, 2.838],
+    "taillamp": [0.89, 0.9, -2.856],
+    "wheels": [
+      {"front": false, "key": "pompier-wheel-left", "radius": 0.46, "x": -1.144, "y": 0.46, "z": -1.77},
+      {"front": true, "key": "pompier-wheel-left", "radius": 0.46, "x": -1.144, "y": 0.46, "z": 1.81},
+      {"front": false, "key": "pompier-wheel-right", "radius": 0.46, "x": 1.144, "y": 0.46, "z": -1.77},
+      {"front": true, "key": "pompier-wheel-right", "radius": 0.46, "x": 1.144, "y": 0.46, "z": 1.81}
+    ]
+  }
+]
