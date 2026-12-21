@@ -1,5 +1,5 @@
 extends Node3D
-## Les ballons se gonflent depuis le toit. Les derniers à apparaître éclatent en premier.
+## Les ballons éclatent un à un pendant le vol. Le rouge central annonce la chute.
 
 const Run := preload("res://arcade/run.gd")
 const LATEX := preload("res://view/balloon.gdshader")
@@ -78,11 +78,12 @@ func render_run(run: Run, reduced_motion: bool) -> void:
 	visible = elapsed >= 0.0 and elapsed < Run.BALLOON_BURST_AT + BURST_SECONDS
 	if not visible:
 		return
+	var pop_interval := (Run.BALLOON_BURST_AT - Run.BALLOON_TRANSITION_SECONDS) / CENTERS.size()
 	var count := 0
 	var pieces := 0
 	for i in CENTERS.size():
 		var age := elapsed - i * 0.022
-		var pop_at := Run.BALLOON_BURST_AT - i * 0.019
+		var pop_at := Run.BALLOON_BURST_AT - i * pop_interval
 		var burst := elapsed - pop_at
 		if age <= 0.0 or burst >= BURST_SECONDS:
 			continue
