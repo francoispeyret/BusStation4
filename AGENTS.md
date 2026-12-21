@@ -60,7 +60,7 @@ Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Go
 - Le cycle lumineux suit l’horloge de course sur 4 min 40 s, avec 3 min 30 s de jour et 1 min 10 s de nuit. Le soleil ralentit près de l’horizon et les panoramas se fondent progressivement à l’aube et au crépuscule. Les ombres de nuages au sol s’effacent à mi-soirée et reviennent progressivement à partir de la mi-matinée, avec une projection lunaire au cœur de la nuit. Chaque cycle a une chance sur six de contenir un orage. Son horaire dépend de la graine de course et du numéro du cycle. La pluie et les éclairs suivent `run.time` pour respecter la pause.
 - À l’aube et au crépuscule, la lumière rasante, le halo du ciel et les reflets sur l’eau suivent la direction du soleil. Par temps clair, la lumière directe est renforcée et la lumière ambiante réduite pour marquer les ombres.
 - En fin de coucher, le disque solaire reste lumineux jusqu’à son passage sous l’horizon et la lumière au ras du sol projette des ombres longues. Le shader `sunset_rays.gdshader` utilise la profondeur pour effacer le halo et les rayons à mesure que le disque est occulté. Les animations réduites coupent le halo d’éblouissement et les rayons.
-- La métadonnée `fleet` de `view/arcade_meshes.res` alimente le garage et le montage des roues et des phares. Les cinq bus historiques conservent les dimensions et les essieux de BS3. Leurs carrosseries sont dans `tools/mesh_bake/classics.cjs`. Les autres variantes sont assemblées par `tools/mesh_bake/coaches.cjs`, qui partage ses vitrages et ses phares avec les cinq premiers modèles. Les formes de caisse et les roues standard sont dans `tools/mesh_bake/miniatures.cjs`. Pour ajouter un bus, déclarer son identifiant dans `CabinetStore.COACHES` et régénérer la bibliothèque. Les dimensions de collision communes se trouvent dans `run.gd`.
+- La métadonnée `fleet` de `view/arcade_meshes.res` alimente le garage et le montage des roues et des phares. Dans `tools/mesh_bake/`, `fleet.json` décrit les gabarits, essieux et points lumineux. Le convertisseur `coaches.gd` lit les modèles Blender dans `flotte/<id>.glb` (800 000 octets maximum par fichier), vérifie les pivots de roues et regroupe les pièces fixes par matériau. Les pièces mobiles gardent leurs pivots pour `view/coach_motion.gd` et les éclairages décoratifs utilisent `view/coach_lights.gdshader`. Pour ajouter un bus, déclarer son identifiant dans `CabinetStore.COACHES`, fournir le GLB et son entrée dans le catalogue puis régénérer la bibliothèque. Les dimensions de collision communes se trouvent dans `run.gd`.
 - Les fichiers `.res` livrés sont des ressources de jeu. Les fichiers `.uid` et `.import` accompagnent leurs sources. Godot régénère le cache `.godot/`. Les marqueurs `.gdignore` dans `build/` et dans les dossiers des convertisseurs écartent ces contenus de l’import.
 
 ## Entrées, stockage et benchmark
@@ -89,6 +89,7 @@ Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le 
 | `landscapes.gd` | Génération déterministe, bornes de tour, préparation du décor à 300 km/h et 30 images/s et réutilisation des tronçons du garage. |
 | `benchmark.gd` | Étapes, fusée de nuit et statistiques d’images hors pause. |
 | `bus_stops.gd` | Demande d’arrêt au clavier, manœuvre automatique, embarquement, sons et bonus. |
+| `fleet.gd` | Montage des 19 bus et de leurs 82 roues, braquage, roulage, feux et pièces mobiles. |
 | `traffic.gd` | Circulation dans les deux sens, changements de voie, phares, projection des voitures, perte de cœur, protection fusée et vol plané de fin de course. |
 | `boss_encounter.gd` | Entrée, prolongation du biome, objets de route, impacts, invulnérabilité, tirs, esquive et crash de victoire. |
 
@@ -97,7 +98,7 @@ Le test `"$GODOT_BIN" --script res://tests/directional_shadows.gd` vérifie la c
 
 ## Régénérer les maillages et exporter
 
-Régénérer la bibliothèque concernée lorsque ses fabriques changent. Pour cette opération, placer le dossier `dist/` de Bus Station 3 à côté du projet Godot. Le convertisseur d’accessoires utilise aussi le dossier `tests/` de Bus Station 3 au même niveau. Pour la flotte, la variable `BS3_DIST` permet d’indiquer directement le chemin du dossier `dist/`. Les convertisseurs Node appellent Godot via `GODOT_BIN` et écrivent les ressources aux emplacements ci-dessous.
+Régénérer la bibliothèque concernée lorsque ses fabriques changent. Pour cette opération, placer le dossier `dist/` de Bus Station 3 à côté du projet Godot. Le convertisseur d’accessoires utilise aussi le dossier `tests/` de Bus Station 3 au même niveau. Pour les premiers décors de la bibliothèque de la flotte, la variable `BS3_DIST` permet d’indiquer directement le chemin du dossier `dist/`. Les convertisseurs Node appellent Godot via `GODOT_BIN` et écrivent les ressources aux emplacements ci-dessous.
 
 | Commande | Ressource produite |
 | --- | --- |

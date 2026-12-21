@@ -968,8 +968,7 @@ func _check_articulation(stage: CoachStage, body: MeshInstance3D) -> void:
 	stage.render_run(run)
 	var relative := stage.coach.global_transform.affine_inverse() * trailer.global_transform
 	var extent := body.get_aabb().merge(relative * trailer.get_aabb())
-	var mistral := CoachStage.MODELS.get_item_mesh(CoachStage.MODELS.find_item_by_name("mistral"))
-	_check(absf(extent.size.z - mistral.get_aabb().size.z) < 0.20, "La Mue attelée garde le gabarit du Mistral")
+	_check(absf(extent.size.z - stage.model.length) < 0.01, "La Mue attelée respecte sa longueur de référence")
 	var trailer_wheels := 0
 	for i in stage.wheels.size():
 		var rear: bool = stage.model.wheels[i].z < stage.model.jointZ
