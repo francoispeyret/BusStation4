@@ -1196,23 +1196,35 @@ func _test_balloon_flight() -> void:
 	race.step(0.1, neutral, 2)
 	road.render_run(driver)
 	var growing := fx._balloons.visible_instance_count
-	for tick in 9:
+	for tick in 6:
 		race.step(0.1, neutral)
 	road.render_run(driver)
-	_check(fx.is_visible_in_tree() and not road._stage._balloon_fx.visible and growing > 0
-		and growing < fx._balloons.visible_instance_count
-		and fx._strings.visible_instance_count == fx._balloons.visible_instance_count,
+	_check(fx.is_visible_in_tree() and not road._stage._balloon_fx.visible and growing > 0 and growing < 7
+		and fx._balloons.visible_instance_count == 7 and fx._strings.visible_instance_count == 7,
 		"Les ballons apparaissent un à un et restent attachés au toit de J2 seul.")
 	_check(road._stage.camera.is_position_in_frustum(road._partner_label.global_position)
 		and road._partner_label.global_position.y > fx.global_position.y + 3.3,
 		"Le repère de J2 reste visible au-dessus des ballons.")
+	for remaining in range(6, 0, -1):
+		for tick in 4:
+			race.step(0.1, neutral)
+		road.render_run(driver)
+		_check(fx._balloons.visible_instance_count == remaining and fx._strings.visible_instance_count == remaining
+			and fx._fragments.visible_instance_count == fx.FRAGMENTS and partner.jump_height == Run.BALLOON_HEIGHT,
+			"Le bus garde son altitude à %.1f s de vol (%d/7 ballons)." % [partner.balloon_elapsed, remaining])
+	road.set_reduced_motion(true)
+	road.render_run(driver)
+	_check(fx._balloons.visible_instance_count == 1 and fx._strings.visible_instance_count == 1
+		and fx._fragments.visible_instance_count == 0,
+		"En animations réduites, le dernier ballon reste visible sans confettis.")
+	road.set_reduced_motion(false)
 	for tick in roundi((Run.BALLOON_BURST_AT - partner.balloon_elapsed) / 0.1):
 		race.step(0.1, neutral)
 	race.step(0.05, neutral)
 	road.render_run(driver)
 	_check(fx._balloons.visible_instance_count == 0 and fx._strings.visible_instance_count == 0
-		and fx._fragments.visible_instance_count > 0 and partner.jump_height < Run.BALLOON_HEIGHT,
-		"Les ballons éclatent au début de la chute.")
+		and fx._fragments.visible_instance_count == fx.FRAGMENTS and partner.jump_height < Run.BALLOON_HEIGHT,
+		"Le dernier ballon éclate au début de la chute.")
 	road.set_reduced_motion(true)
 	road.render_run(driver)
 	_check(fx._fragments.visible_instance_count == 0, "Les animations réduites masquent les confettis.")
