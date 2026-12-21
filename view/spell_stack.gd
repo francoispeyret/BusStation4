@@ -1,18 +1,19 @@
 extends Node3D
-## Les sphères et leurs icônes sont dans le repère de la carrosserie.
+## Chaque pouvoir emporte son socle en avançant sur le toit du bus.
 
 const Run := preload("res://arcade/run.gd")
 const Models := preload("res://view/road_item_models.gd")
-const GLASS := preload("res://view/spell_glass.gdshader")
-const SECONDARY_RADIUS_RATIO := 0.78
-const SLOT_SPACING := 1.03
+const RING := preload("res://view/spell_ring.gdshader")
+const RING_COLORS := {
+	"snowflake": Color("#19ceff"), "alien": Color("#4bfb74"), "balloon": Color("#ff5035"),
+	Run.AttackSpell.SAW: Color("#c1dfff"), Run.AttackSpell.EAGLE: Color("#ffc244"),
+}
+const BASE_HEIGHT := 0.17
 const FILL_SECONDS := 0.32
 const SHIFT_SECONDS := 0.42
 
-var _globes: Array[MeshInstance3D] = []
+var _bases: Array[MeshInstance3D] = []
 var _icons: Array[MeshInstance3D] = []
-var _centres := PackedVector3Array()
-var _radii := PackedFloat32Array()
 var _fill_started_at := PackedFloat64Array()
 var _run_id := 0
 var _sequence := -1
@@ -23,21 +24,23 @@ var _shifted_icons := 0
 
 
 func _ready() -> void:
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.0
-	sphere.height = 2.0
-	sphere.radial_segments = 24
-	sphere.rings = 16
+	# Le liseré et le socle forment une seule pièce, indépendante de la caisse.
+	var base := CylinderMesh.new()
+	base.top_radius = 0.96
+	base.bottom_radius = 1.0
+	base.height = BASE_HEIGHT
+	base.radial_segments = 24
+	base.rings = 0
 	for index in Run.MAX_SPELL_CAPACITY:
-		var globe := MeshInstance3D.new()
-		globe.name = "Globe%d" % (index + 1)
-		globe.mesh = sphere
-		var glass := ShaderMaterial.new()
-		glass.shader = GLASS
-		globe.material_override = glass
-		globe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(globe)
-		_globes.append(globe)
+		var marker := MeshInstance3D.new()
+		marker.name = "Base%d" % (index + 1)
+		marker.mesh = base
+		var paint := ShaderMaterial.new()
+		paint.shader = RING
+		marker.material_override = paint
+		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(marker)
+		_bases.append(marker)
 
 		var icon := MeshInstance3D.new()
 		icon.name = "Power%d" % (index + 1)
@@ -48,23 +51,16 @@ func _ready() -> void:
 	hide()
 
 
-func mount(rear_z: float, width: float, height: float, lamp_height: float) -> void:
-	var base := maxf(lamp_height, height * 0.31)
-	var ceiling := height * 0.94
-	# La pile entière doit tenir entre la base et la toiture, rebond compris.
-	var height_per_radius := 1.0 + SECONDARY_RADIUS_RATIO + SLOT_SPACING * (1.0 + 3.0 * SECONDARY_RADIUS_RATIO)
-	var large := minf(0.21 * width, (ceiling - base) / height_per_radius)
-	var small := large * SECONDARY_RADIUS_RATIO
-	_radii = PackedFloat32Array([large, small, small])
-	var bottom := base + small
-	var middle := bottom + 2.0 * SLOT_SPACING * small
-	var top := middle + SLOT_SPACING * (large + small)
-	var depth := rear_z + small * 0.86
-	# Même profondeur pour les trois sphères et léger emboîtement dans le dos du car.
-	_centres = PackedVector3Array([Vector3(0.0, top, depth), Vector3(0.0, middle, depth), Vector3(0.0, bottom, depth)])
+func _centre(slot: Dictionary, model: Dictionary, trailer_pose: Transform3D) -> Vector3:
+	# La flotte oriente l’avant vers +Z, Godot vers −Z. Sur La Mue, seul
+	# un emplacement derrière le soufflet suit la rotation de la remorque.
+	var point := Vector3(slot.x, slot.y, -slot.z)
+	return trailer_pose * point if slot.z < model.get("jointZ", -INF) else point
 
 
-func render_run(run: Run, reduced_motion: bool) -> void:
+func render_run(run: Run, reduced_motion: bool, model: Dictionary,
+		trailer_pose := Transform3D.IDENTITY) -> void:
+	var slots: Array = model.spellSlots
 	var count := run.spell_queue.size()
 	visible = count > 0
 	if _run_id != run.get_instance_id() or _sequence != run.sequence:
@@ -86,40 +82,55 @@ func render_run(run: Run, reduced_motion: bool) -> void:
 	_previous_count = count
 
 	var shift := run.time - _shift_at
-	var travel := 1.0
-	if not reduced_motion and _shifted_icons > 0 and shift < SHIFT_SECONDS:
-		travel = minf(1.15, Tween.interpolate_value(0.0, 1.0, shift, SHIFT_SECONDS,
-			Tween.TRANS_ELASTIC, Tween.EASE_OUT))
-	else:
+	# Un nouveau ramassage doit pouvoir occuper la dernière place immédiatement.
+	if reduced_motion or shift >= SHIFT_SECONDS or count > _shifted_icons:
 		_shifted_icons = 0
 
 	for index in Run.MAX_SPELL_CAPACITY:
-		var globe := _globes[index]
+		var base := _bases[index]
 		var icon := _icons[index]
 		var occupied := index < count
-		globe.visible = occupied
+		base.visible = occupied
 		icon.visible = occupied
 		if not occupied:
 			continue
-		var mesh := Models.spell_icon(run.spell_queue[index])
+		var kind := run.spell_queue[index]
+		var mesh := Models.spell_icon(kind)
 		if icon.mesh != mesh:
 			icon.mesh = mesh
-		var centre := _centres[index]
-		var radius := _radii[index]
-		if index < _shifted_icons and index + 1 < Run.MAX_SPELL_CAPACITY:
-			centre = _centres[index + 1].lerp(centre, travel)
-			radius = lerpf(_radii[index + 1], radius, travel)
-		globe.position = centre
-		globe.scale = Vector3.ONE * radius
+		var centre := _centre(slots[index], model, trailer_pose)
+		var radius: float = slots[index].radius
+		if index < _shifted_icons:
+			var previous: Dictionary = slots[index + 1]
+			var travel := _shift_progress(index, shift)
+			centre = _centre(previous, model, trailer_pose).lerp(centre, travel)
+			# Les toits en relief demandent un arc pour franchir les accessoires.
+			centre.y += float(previous.get("lift", 0.0)) * sqrt(4.0 * travel * (1.0 - travel))
+			radius = lerpf(previous.radius, radius, travel)
+		base.position = centre - Vector3.UP * (BASE_HEIGHT * 0.5)
+		base.scale = Vector3(radius, 1.0, radius)
 		var fill := 1.0 if reduced_motion else clampf((run.time - _fill_started_at[index]) / FILL_SECONDS, 0.0, 1.0)
-		var glass: ShaderMaterial = globe.material_override
-		glass.set_shader_parameter("fill", fill)
+		var paint := base.material_override as ShaderMaterial
+		paint.set_shader_parameter("tint", RING_COLORS.get(kind, Color.WHITE))
+		paint.set_shader_parameter("fill", fill)
 		var is_active := index == 0 and not run.active_spell.is_empty()
-		glass.set_shader_parameter("elapsed", run.spell_progress if is_active else 0.0)
+		paint.set_shader_parameter("elapsed", run.spell_progress if is_active else 0.0)
 		if mesh == null:
 			continue
 		var bounds := mesh.get_aabb()
 		var diameter := maxf(bounds.size.x, maxf(bounds.size.y, bounds.size.z))
-		var icon_scale := 1.43 * radius / diameter * lerpf(0.45, 1.0, smoothstep(0.0, 1.0, fill))
-		icon.scale = Vector3.ONE * icon_scale
-		icon.position = centre - bounds.get_center() * icon_scale
+		var icon_scale := 1.76 * radius / diameter * lerpf(0.45, 1.0, smoothstep(0.0, 1.0, fill))
+		# Présenter la face du flocon et de la scie à la caméra de poursuite.
+		var tilt := -0.62
+		match kind:
+			"alien": tilt = -0.29
+			Run.AttackSpell.EAGLE: tilt = 0.23
+		centre.y += 0.92 * radius
+		var icon_basis := Basis(Vector3.RIGHT, tilt).scaled(Vector3.ONE * icon_scale)
+		icon.transform = Transform3D(icon_basis, centre - icon_basis * bounds.get_center())
+
+
+func _shift_progress(index: int, shift: float) -> float:
+	# En zigzag, le premier socle libère l’axe du toit avant que le suivant ne le traverse.
+	var delay := 0.3 * SHIFT_SECONDS if _shifted_icons > 1 else 0.0
+	return smoothstep(0.0, SHIFT_SECONDS - delay, shift - index * delay)

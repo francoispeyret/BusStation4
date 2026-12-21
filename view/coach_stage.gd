@@ -126,10 +126,9 @@ func add_start_previews(parent: Node3D, preview_camera: Camera3D, variants: Arra
 	sample.store_spell("balloon")
 	sample.release_spell()
 	sample.time += 0.45
-	var globes := SpellStack.new()
-	parent.add_child(globes)
-	globes.mount(0.0, model.width, model.height, model.taillamp[1])
-	globes.render_run(sample, false)
+	var spells := SpellStack.new()
+	parent.add_child(spells)
+	spells.render_run(sample, true, model)
 	var balloons := BalloonFX.new()
 	parent.add_child(balloons)
 	balloons.render_run(sample, false)
@@ -208,8 +207,6 @@ func _mount(id: String) -> void:
 		trailer_body = _part(model.trailer, _hinge)
 		# Les deux caisses sont dessinées dans le même repère en ligne droite.
 		trailer_body.position = -_hinge.position
-	var rear_mesh := trailer_body.mesh if trailer_body else _coach_parts[0].mesh
-	var rear_bounds := rear_mesh.get_aabb()
 	for key: String in model.get("joints", {}):
 		var joint: Dictionary = model.joints[key]
 		var pivot := Node3D.new()
@@ -218,8 +215,6 @@ func _mount(id: String) -> void:
 		_joints[key] = pivot
 		var part := _part(joint.key, pivot, body_layer)
 		part.position = -pivot.position
-		rear_bounds = rear_bounds.merge(part.mesh.get_aabb())
-	_spell_stack.mount(rear_bounds.end.z, model.width, minf(model.height, rear_bounds.end.y), model.taillamp[1])
 	for axle: Dictionary in model.wheels:
 		var parent := coach
 		if trailer_body and axle.z < model.jointZ:
@@ -416,8 +411,8 @@ func render_run(run, showroom := false, shared_light: Daylight = null, shared_ca
 		_spell_stack.hide()
 		_balloon_fx.hide()
 	else:
-		_spell_stack.transform = _hinge.transform * trailer_body.transform if _hinge else Transform3D.IDENTITY
-		_spell_stack.render_run(run, reduced_motion)
+		var trailer_pose := _hinge.transform * trailer_body.transform if _hinge else Transform3D.IDENTITY
+		_spell_stack.render_run(run, reduced_motion, model, trailer_pose)
 		_balloon_fx.render_run(run, reduced_motion)
 	if not partner_view:
 		_update_giant_shot(run)
@@ -469,6 +464,10 @@ func driver_label_position() -> Vector3:
 		var center := coach.global_transform * (Vector3.UP * float(model.height) * 0.5)
 		return center + Vector3.UP * (_vertical_extent() + 0.76)
 	var height := float(model.height) + 0.76
+	if _spell_stack.visible:
+		# En plongée, le sort le plus en avant se projette au-dessus du toit.
+		var front: Dictionary = model.spellSlots[0]
+		height = front.y + 2.0 * front.radius + front.z + 0.76
 	if _balloon_fx.visible:
 		var elapsed := _framed_run.balloon_elapsed
 		var lift := smoothstep(0.0, BalloonFX.INFLATION_SECONDS, elapsed) \

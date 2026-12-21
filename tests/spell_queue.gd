@@ -48,7 +48,7 @@ func _test_capacity_and_order() -> void:
 	_check(absf(run.spell_progress - 0.5) <= 0.03, "La jauge du flocon suit la durée du chasse-neige.")
 	_drive(run, 0.5 * Run.SNOWPLOW_SECONDS + 2.0 * FRAME)
 	_check(is_equal_approx(run.spell_progress, 1.0) and run.spell_queue.size() == 3,
-		"La bulle est entièrement grisée avant le retrait de l’icône.")
+		"L’anneau du socle est entièrement éteint avant le retrait de l’icône.")
 	_drive(run, Run.SPELL_FINISH_SECONDS)
 	_check(run.active_spell.is_empty() and run.spell_queue == ["balloon", "alien"] and run.spell_completed == 1,
 		"L’expiration retire seulement le flocon et laisse la suite en attente.")
@@ -71,7 +71,7 @@ func _test_capacity_and_order() -> void:
 	run._add_object(run.lane_x, -0.05, "ramp")
 	_drive(run, 2.0 * FRAME)
 	_check(run.active_spell == "balloon" and run.jump_height > 0.0,
-		"Un tremplin reste utilisable pendant le fondu de la bulle après l’atterrissage.")
+		"Un tremplin reste utilisable pendant la fin du pouvoir après l’atterrissage.")
 	_drive(run, Run.SPELL_FINISH_SECONDS)
 	_check(run.spell_queue == ["alien"] and run.spell_completed == 2,
 		"La fin du ballon libère la première place pour l’OVNI.")
