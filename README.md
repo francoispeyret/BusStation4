@@ -64,6 +64,8 @@ Une notification en bas à droite annonce chaque réussite et le bilan de fin de
 | Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. |
 | Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les boutons à l’écran ou les touches **1 à 3**. |
 
+Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant gauche au milieu droit puis à l’arrière gauche. Seuls les emplacements occupés affichent un socle. L’anneau du premier socle s’éteint à mesure que le pouvoir s’épuise. Le socle disparaît ensuite et les pouvoirs suivants avancent.
+
 ## Sauvegarder et reprendre une course
 
 En solo, appuyez sur **P** ou **Échap**, puis choisissez **Sauvegarder la course**. Chaque sauvegarde crée une nouvelle entrée sur cet appareil. La course et les commandes restent suspendues pendant l’écriture.

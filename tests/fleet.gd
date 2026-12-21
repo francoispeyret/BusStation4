@@ -33,6 +33,7 @@ func _test() -> void:
 		_check(stage.coach_id == id and stage._coach_parts[0].mesh.resource_name == id, id + " — caisse")
 		_check(stage.wheels.size() == stage.model.wheels.size(), id + " — nombre de roues")
 		count += stage.wheels.size()
+		_check_spell_slots(stage.model)
 		for direction: float in [-1.0, 1.0]:
 			run.steer = direction
 			run.road_z += 0.42
@@ -43,8 +44,23 @@ func _test() -> void:
 	_check(count == 82, "82 roues attendues, %d montées." % count)
 	stage.free()
 	if not _failed:
-		print("Flotte validée — %d bus, %d roues, feux et animations." % [fleet.size(), count])
+		print("Flotte validée — %d bus, %d roues, socles de toit, feux et animations." % [fleet.size(), count])
 	quit(1 if _failed else 0)
+
+
+func _check_spell_slots(model: Dictionary) -> void:
+	var slots: Array = model.get("spellSlots", [])
+	_check(slots.size() == Run.MAX_SPELL_CAPACITY, model.id + " — trois socles de toit")
+	for i in slots.size():
+		var slot: Dictionary = slots[i]
+		_check((slot.x > 0.0 if i == 1 else slot.x < 0.0) and absf(slot.x) < model.width * 0.5
+			and absf(slot.z) < model.length * 0.5 and slot.y > model.taillamp[1] and slot.radius > 0.0,
+			model.id + " — zigzag sur le toit")
+		for j in i:
+			var front: Dictionary = slots[j]
+			var gap := Vector2(slot.x - front.x, slot.z - front.z)
+			_check(front.z > slot.z and gap.length() >= front.radius + slot.radius,
+				model.id + " — socles espacés de l’avant à l’arrière")
 
 
 func _check_wheels(stage: Stage, run: Run) -> void:

@@ -984,7 +984,7 @@ func release_spell(index := 0) -> bool:
 			_end_dodge()
 		AttackSpell.SAW, AttackSpell.EAGLE:
 			attack_spell = AttackSpell.new(kind, self)
-	# Le sort actif occupe toujours la première bulle jusqu’à son expiration.
+	# Le sort actif reste en tête de file jusqu’à son expiration.
 	# Ne toucher à l’ordre des autres qu’une fois le lancement accepté.
 	if index > 0:
 		spell_queue.remove_at(index)

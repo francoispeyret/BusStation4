@@ -1030,9 +1030,10 @@ func _test_rear_visibility() -> void:
 			"Les objets et véhicules sont retirés au-delà de la marge arrière")
 	viewport.free()
 
-func _test_spell_bubbles() -> void:
+func _test_spell_pickup() -> void:
 	var stage := Stage.new()
 	stage.partner_view = true
+	stage.set_coach("lagon")
 	root.add_child(stage)
 	var run := Run.new()
 	run.start(23)
@@ -1042,31 +1043,135 @@ func _test_spell_bubbles() -> void:
 	run._traffic._next_spawn = INF
 	stage.render_run(run)
 	var stack := stage._spell_stack
-	var top: MeshInstance3D = stack.get_node("Globe1")
-	var middle: MeshInstance3D = stack.get_node("Globe2")
-	var bottom: MeshInstance3D = stack.get_node("Globe3")
-	var glass := top.material_override as ShaderMaterial
-	_check(not stack.visible, "La pile est invisible quand le bus ne porte aucun pouvoir.")
+	var ring := stack._bases[0].material_override as ShaderMaterial
+	_check(not stack.visible, "Les socles disparaissent quand le bus ne porte aucun pouvoir.")
 	run._add_object(run.lane_x, 0.2, "snowflake")
 	run.step(1.0 / 60.0, 0.0, false)
 	stage.render_run(run)
-	_check(top.is_visible_in_tree() and not middle.visible and not bottom.visible
-		and is_zero_approx(glass.get_shader_parameter("fill")),
-		"Le premier ramassage révèle et commence à remplir la première bulle seule.")
+	_check_roof_slots(stage, run)
+	_check(run.spell_queue == ["snowflake"] and is_zero_approx(ring.get_shader_parameter("fill")),
+		"Le premier ramassage révèle le premier socle et commence à éclairer son anneau.")
 	run.time += 0.16
 	stage.render_run(run)
-	var filling: float = glass.get_shader_parameter("fill")
-	_check(filling > 0.0 and filling < 1.0, "Le verre se remplit progressivement.")
+	var filling: float = ring.get_shader_parameter("fill")
+	_check(filling > 0.0 and filling < 1.0, "L’anneau s’éclaire progressivement.")
 	stage.render_run(run)
-	_check(is_equal_approx(filling, glass.get_shader_parameter("fill")), "Le remplissage suit le temps de course.")
+	_check(is_equal_approx(filling, ring.get_shader_parameter("fill")), "Le remplissage suit le temps de course.")
 	stage.reduced_motion = true
 	run.spell_queue.append_array(["alien", "balloon"])
 	stage.render_run(run)
-	var rear_roof := minf(stage.model.height, stage._coach_parts[0].mesh.get_aabb().end.y)
-	_check(middle.visible and bottom.visible and is_equal_approx(glass.get_shader_parameter("fill"), 1.0)
-		and top.position.y + top.scale.y <= rear_roof and bottom.position.y - bottom.scale.y >= stage.model.taillamp[1],
-		"La pile pleine tient sur l’arrière de l’Alpin et apparaît immédiatement en animations réduites.")
+	_check_roof_slots(stage, run)
+	_check(is_equal_approx(ring.get_shader_parameter("fill"), 1.0),
+		"Le socle s’allume immédiatement en animations réduites.")
 	stage.free()
+
+
+func _test_roof_spells() -> void:
+	var stage := Stage.new()
+	stage.partner_view = true
+	stage.reduced_motion = true
+	root.add_child(stage)
+	var run := Run.new(false, false)
+	run.start(23, false, 0.0, Run.LIGHT_NOON_SECONDS, {"capacity": 2, "direct": 1})
+	stage.render_run(run)
+	var stack := stage._spell_stack
+	var slots: Array = stage.model.get("spellSlots", [])
+	_check(slots.size() == 3 and not stack.visible, "L’Alpin démarre sans socle visible.")
+	if slots.size() != 3:
+		stage.free()
+		return
+	_check(stage._coach_parts[0].mesh.get_aabb().end.y < slots[0].y,
+		"Le maillage de l’Alpin ne porte aucun socle permanent.")
+	for kind: String in ["alien", "snowflake", "balloon"]:
+		_check(run.store_spell(kind), "Mise en réserve du sort %s." % kind)
+		stage.render_run(run)
+		_check_roof_slots(stage, run)
+	_check(run.release_spell(1), "Lancement direct du flocon.")
+	run.time += Run.SNOWPLOW_SECONDS * 0.5
+	stage.render_run(run)
+	var ring := stack._bases[0].material_override as ShaderMaterial
+	_check(stack._icons[0].mesh == Props.ROAD_ITEMS.spell_icon("snowflake")
+		and is_equal_approx(ring.get_shader_parameter("elapsed"), 0.5),
+		"Le flocon passe à l’avant et l’anneau indique la moitié de sa durée.")
+	# Rejouer les trois fins de sort, puis attendre la fin de chaque décalage.
+	stage.reduced_motion = false
+	run.active_spell = ""
+	while not run.spell_queue.is_empty():
+		run.spell_queue.pop_front()
+		run.spell_completed += 1
+		stage.render_run(run)
+		run.time += Stage.SpellStack.SHIFT_SECONDS * 0.5
+		stage.render_run(run)
+		_check_roof_slots(stage, run, true)
+		if run.spell_queue.size() == 2:
+			_check(stack._bases[1].position.z - stack._bases[0].position.z > slots[0].z - slots[1].z,
+				"Le premier socle prend de l’avance pour laisser les deux sorts lisibles.")
+		run.time += Stage.SpellStack.SHIFT_SECONDS
+		stage.render_run(run)
+		_check_roof_slots(stage, run)
+	# Ramasser un pouvoir à l’instant où un autre expire ne doit pas superposer les socles.
+	run.store_spell("alien")
+	run.store_spell("balloon")
+	stage.render_run(run)
+	run.spell_queue.pop_front()
+	run.spell_completed += 1
+	run.store_spell("snowflake")
+	stage.render_run(run)
+	_check_roof_slots(stage, run)
+	for model: Dictionary in Stage.MODELS.get_meta("fleet"):
+		stage.set_coach(model.id)
+		run.start(23)
+		stage.render_run(run)
+		_check_roof_slots(stage, run)
+		for kind: String in ["alien", "snowflake", "balloon"]:
+			_check(run.store_spell(kind), "%s — ramassage de %s." % [model.id, kind])
+			stage.render_run(run)
+			_check_roof_slots(stage, run)
+		if stage.trailer_body:
+			# Le virage déplace le dernier socle, les deux autres restent sur la motrice.
+			run.world_heading += 0.26
+			stage.render_run(run)
+			_check(not is_zero_approx(stage._hinge.rotation.y), "La remorque de La Mue pivote.")
+			_check_roof_slots(stage, run)
+		run.spell_queue.pop_front()
+		run.spell_completed += 1
+		stage.render_run(run)
+		run.time += Stage.SpellStack.SHIFT_SECONDS * 0.5
+		stage.render_run(run)
+		_check_roof_slots(stage, run, true)
+	stage.free()
+
+
+func _check_roof_slots(stage: Stage, run: Run, shifting := false) -> void:
+	var stack := stage._spell_stack
+	for i in Run.MAX_SPELL_CAPACITY:
+		var occupied := i < run.spell_queue.size()
+		var base := stack._bases[i]
+		var icon := stack._icons[i]
+		_check(icon.is_visible_in_tree() == occupied
+			and base.is_visible_in_tree() == occupied, "Chaque pouvoir a son socle et chaque place vide disparaît.")
+		if not occupied:
+			continue
+		var centre := icon.transform * icon.mesh.get_aabb().get_center()
+		var bounds := base.transform * base.mesh.get_aabb()
+		_check(icon.mesh == Props.ROAD_ITEMS.spell_icon(run.spell_queue[i]) and centre.y > bounds.end.y
+			and Vector2(centre.x, centre.z).is_equal_approx(Vector2(base.position.x, base.position.z)),
+			"Le pouvoir %d reste centré sur son socle pendant le décalage." % (i + 1))
+		var slot: Dictionary = stage.model.spellSlots[i]
+		if shifting:
+			var previous: Dictionary = stage.model.spellSlots[i + 1]
+			_check(-slot.z < base.position.z and base.position.z < -previous.z,
+				"Le socle avance avec son sort entre deux positions de la galerie.")
+			if previous.has("lift"):
+				_check(bounds.end.y > maxf(slot.y, previous.y),
+					"%s — le socle franchit les accessoires du toit." % stage.coach_id)
+		else:
+			var size := Vector3(2 * slot.radius, Stage.SpellStack.BASE_HEIGHT, 2 * slot.radius)
+			var body := stage.trailer_body if i == 2 and stage.trailer_body else stage.coach
+			var expected := body.to_global(Vector3(slot.x, slot.y, -slot.z))
+			_check(bounds.size.is_equal_approx(size)
+				and stack.to_global(Vector3(base.position.x, bounds.end.y, base.position.z)).distance_to(expected) < 0.0001,
+				"%s — position et dimensions du socle %d sur le toit." % [stage.coach_id, i + 1])
 
 
 func _test_balloon_flight() -> void:
@@ -1973,7 +2078,8 @@ func _test() -> void:
 	_test_roadside_lamps()
 	_test_toll_lights()
 	_test_rear_visibility()
-	_test_spell_bubbles()
+	_test_spell_pickup()
+	_test_roof_spells()
 	_test_balloon_flight()
 	_test_projectile_reuse()
 	_test_coop_snowplow()

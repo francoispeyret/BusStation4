@@ -202,6 +202,16 @@ func _verify_keypad(game: Node) -> void:
 func _verify_spell_controls(game: Node, first: Run, second: Run) -> void:
 	first.spell_queue.append("balloon")
 	second.spell_queue.append("balloon")
+	game._render_coop_race(0.0)
+	var road := game.get_node("Road")
+	var camera: Camera3D = road._stage.camera
+	for stage: Node3D in [road._stage, road._partner_stage]:
+		var icon: MeshInstance3D = stage._spell_stack._icons[0]
+		var centre := icon.global_transform * icon.mesh.get_aabb().get_center()
+		var label: Label3D = road._partner_label if stage.partner_view else road._driver_label
+		_check(icon.is_visible_in_tree() and camera.unproject_position(label.global_position).y
+			< camera.unproject_position(centre + Vector3.UP).y,
+			"Le repère %s laisse le premier sort visible sur le toit." % label.text)
 	_key(KEY_SPACE, true)
 	_key(KEY_SPACE, false)
 	game._physics_process(1.0 / Engine.physics_ticks_per_second)

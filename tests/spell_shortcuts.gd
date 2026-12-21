@@ -31,7 +31,7 @@ func _test() -> void:
 	var stack := Stack.new()
 	root.add_child(bar)
 	root.add_child(stack)
-	stack.mount(1.0, 2.3, 3.2, 1.0)
+	var model: Dictionary = preload("res://view/arcade_meshes.res").get_meta("fleet")[0]
 
 	run.start(23)
 	run.store_spell("balloon")
@@ -45,24 +45,21 @@ func _test() -> void:
 	run.start(23, false, 0.0, 0.0, {"swap": 1, "direct": 1, "capacity": 2})
 	for spell in ["snowflake", "alien", "balloon"]:
 		run.store_spell(spell)
-	stack.render_run(run, true)
+	stack.render_run(run, true, model)
 	bar.refresh(run)
 	await process_frame
 	_check(bar._slots.size() == 3 and bar._slots.back().is_visible_in_tree() and bar._swap.visible,
 		"Trois commandes et la permutation")
 	for i in Run.MAX_SPELL_CAPACITY:
-		var globe := stack._globes[i]
-		_check(globe.visible and globe.position.y - globe.scale.y >= 1.0
-				and globe.position.y + globe.scale.y <= 3.2, "Les pouvoirs tiennent à l’arrière du bus")
-		for j in i:
-			var other := stack._globes[j]
-			_check(globe.position.distance_to(other.position) >= globe.scale.y + other.scale.y,
-				"Deux sphères ne se superposent pas")
+		_check(stack._bases[i].is_visible_in_tree() and stack._icons[i].mesh == Stack.Models.spell_icon(run.spell_queue[i]),
+			"Chaque emplacement suit la file de pouvoirs.")
 
 	var touch := InputEventScreenTouch.new()
 	touch.position = bar._swap.get_global_rect().get_center()
 	touch.pressed = true
 	_check(bar.handle_input(touch, run) and run.spell_queue.front() == "alien", "La permutation tactile décale la file")
+	stack.render_run(run, true, model)
+	_check(stack._icons[0].mesh == Stack.Models.spell_icon("alien"), "La permutation place l’OVNI sur le socle avant.")
 	var mouse := InputEventMouseButton.new()
 	mouse.position = touch.position
 	mouse.button_index = MOUSE_BUTTON_LEFT
@@ -107,5 +104,5 @@ func _test() -> void:
 	bar.free()
 	stack.free()
 	if not failed:
-		print("File des pouvoirs vérifiée avec trois sphères, permutation, touches directes, manette et tactile.")
+		print("File des pouvoirs vérifiée avec trois socles, permutation, touches directes, manette et tactile.")
 	quit(1 if failed else 0)
