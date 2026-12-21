@@ -64,7 +64,7 @@ Une notification en bas à droite annonce chaque réussite et le bilan de fin de
 | Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. |
 | Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les boutons à l’écran ou les touches **1 à 3**. |
 
-Sur **L’Alpin**, les trois socles du toit indiquent l’ordre des pouvoirs. Le premier se trouve à l’avant, le deuxième à l’arrière gauche et le troisième à l’arrière droite. L’anneau lumineux du premier socle s’éteint progressivement pendant l’utilisation du pouvoir.
+Sur **L’Alpin**, chaque pouvoir ramassé apparaît sur son propre socle. La file suit un zigzag sur le toit, de l’avant gauche au milieu droit puis à l’arrière gauche. L’anneau du premier socle s’éteint à mesure que le pouvoir s’épuise. Le socle disparaît ensuite et les pouvoirs suivants avancent.
 
 ## Sauvegarder et reprendre une course
 

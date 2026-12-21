@@ -5,7 +5,7 @@ const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Daylight := preload("res://view/daylight.gd")
 const VehicleLights := preload("res://view/vehicle_lights.gd")
 const EngineSmoke := preload("res://view/engine_smoke.gd")
-const DragonMotion := preload("res://view/dragon_motion.gd")
+const CoachMotion := preload("res://view/coach_motion.gd")
 const RainbowTrail := preload("res://view/rainbow_trail.gd")
 const HypnosisFX := preload("res://view/hypnosis_fx.gd")
 const BalloonFX := preload("res://view/balloon_fx.gd")
@@ -395,6 +395,7 @@ func render_run(run, showroom := false, shared_light: Daylight = null, shared_ca
 		paint.albedo_color = Color(color.r * color_reveal, color.g * color_reveal, color.b * color_reveal, opacity)
 	if _decorative_paint:
 		var hue := fposmod(run.time * 0.12, 1.0) if model.get("animatedNeon", false) and not reduced_motion else 0.0
+		CoachMotion.lights(_decorative_paint, coach_id, run, reduced_motion or masked)
 		_decorative_paint.set_shader_parameter("hue_shift", hue)
 		_decorative_paint.set_shader_parameter("opacity", opacity * color_reveal)
 	var sheen := 0.0 if masked or bonus == "ghost" else opacity * color_reveal
@@ -410,8 +411,9 @@ func render_run(run, showroom := false, shared_light: Daylight = null, shared_ca
 	_rear_light.light_energy = (1.9 if braking else 0.48) * night * opacity * color_reveal
 	_rear_light.visible = not masked and _rear_light.light_energy > 0.01
 	var on_road := _pose(run, bonus, not showroom and run.spring_ready)
-	if coach_id == "dragon":
-		DragonMotion.pose(_joints, run, reduced_motion or masked)
+	if not _joints.is_empty():
+		var weather := maxf(daylight.storm, daylight.snowstorm) if daylight else 0.0
+		CoachMotion.pose(coach_id, _joints, run, reduced_motion or masked, weather)
 	if showroom or not coach.visible or run.finished or run.health <= 0.0:
 		_spell_stack.hide()
 		_balloon_fx.hide()
@@ -469,7 +471,7 @@ func driver_label_position() -> Vector3:
 		var center := coach.global_transform * (Vector3.UP * float(model.height) * 0.5)
 		return center + Vector3.UP * (_vertical_extent() + 0.76)
 	var height := float(model.height) + 0.76
-	if model.has("spellSlots"):
+	if _spell_stack.visible and model.has("spellSlots"):
 		# En plongée, le sort le plus en avant se projette au-dessus du toit.
 		var front: Dictionary = model.spellSlots[0]
 		height = front.y + 2.0 * front.radius + front.z + 0.76

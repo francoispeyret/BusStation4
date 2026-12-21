@@ -27,66 +27,6 @@ function bumper({pillow}, z, width, color) {
   for (const s of signs) pillow(s*width*.34,.464,z,.112,.166,.233,.038,ink);
 }
 
-function peaks({sidePanel, disc}, x) {
-  const s = Math.sign(x);
-  disc(true,x,-.53,1.22,.19,.19,honey);
-  for (const [pos, width, height, color, shade, depth] of [
-    [-.42,.70,.53,'#10c4b8','#77e7c7',.006], [.25,.84,.71,'#164777','#217bb0',.016]
-  ]) {
-    const draw = (points, lift, paint) => sidePanel(x+s*(depth+lift),
-      points.map(([u,v]) => [pos+width*u,.68+height*v]), paint);
-    draw([[-1,0],[0,1],[1,0]],0,color);
-    draw([[0,1],[0,0],[1,0]],.004,shade);
-    for (const d of signs) draw([[0,1],[d*.44,.56],[0,.69]],.008,cream);
-  }
-}
-
-// Le premier sort occupe la pointe avant. La vue place les icônes à partir
-// de ces mêmes plateaux, dans l’ordre de la file.
-const alpinSlots = [
-  {x: 0, y: 3.18, z: .79, radius: .54},
-  {x: -.512, y: 3.18, z: -.85, radius: .455},
-  {x: .512, y: 3.18, z: -.85, radius: .455}
-];
-
-function alpin(body, kit) {
-  const red = '#eb4240', berry = '#a12946', gold = '#ffb439';
-  const {pillow, pane, signboard, disc} = kit;
-  body.shell([[.95,.32,2.38,.29],[1.13,.46,2.57,.34],[1.18,.65,2.61,.34]],berry);
-  body.shell([[1.18,.65,2.61,.34],[1.18,1.45,2.61,.34]],red);
-  body.shell([[1.18,1.45,2.61,.34],[1.198,1.50,2.63,.37],[1.17,1.57,2.60,.36]],gold);
-  body.shell([[1.17,1.57,2.60,.36],[1.17,2.48,2.60,.36],[1.12,2.66,2.55,.34]],cream);
-  body.shell([[1.12,2.63,2.55,.34],[1.15,2.70,2.57,.36],[1.06,2.84,2.45,.42],
-    [.88,2.91,2.26,.46]],'#ffe0a6');
-  for (const s of signs) {
-    windows(kit, s*1.178,-2.16,2.16,4,1.62,.87);
-    peaks(kit, s*1.19);
-    pane(false,s*2.613,0,1.61,1.736,.89,glass);
-    pillow(0,1.63,s*2.634,.058,.86,.036,.012,ink);
-    pillow(0,2.47,s*2.54,.87,.318,.222,.085,red);
-    signboard(s,s*2.663,2.485,'03',.039);
-    bumper(kit,s*2.60,2.14,cream);
-    disc(false,2.623,s*.83,1.34,.097,.051,honey);
-    pillow(s*.75,2.905,0,.074,.15,2.51,.031,ink);
-    pillow(s*.75,3.015,0,.096,.057,2.56,.022,cream);
-  }
-  grille(kit,2.626,1.03,.405,berry);
-  for (const s of signs) {
-    kit.endPanel(2.64,[[0,1.21],[s*.34,1.27],[s*.30,1.20],[0,1.15]],cream);
-    kit.endPanel(-2.627,[[s*.34,1.13],[s*.562,1.35],[s*.71,1.13]],cream);
-  }
-  signboard(-1,-2.632,.774,'ALPES',.037);
-  mirrors(kit,1.15,1.98,1.92,red);
-  // Galerie à claire-voie et socles biseautés à filet doré.
-  for (let i = -2; i <= 2; i++) body.box(0,2.96,i*.55,1.54,.062,.083,ink);
-  for (const {x,y,z,radius: r} of alpinSlots) {
-    body.rings(x,y,z,[[.9*r,-.17,.9*r],[r,-.14,r],[r,-.096,r]],20,ink);
-    body.rings(x,y,z,[[r,-.096,r],[r,-.066,r],[.94*r,-.052,.94*r]],20,gold);
-    body.rings(x,y,z,[[.91*r,-.052,.91*r],[.91*r,-.028,.91*r],[.86*r,-.012,.86*r]],20,ink);
-    body.rings(x,y,z,[[.86*r,-.012,.86*r],[.84*r,0,.84*r]],20,'#15455f');
-  }
-}
-
 function lagon(body, kit) {
   const mint = '#0aceb5', teal = '#037e91', melon = '#ff6750';
   const {pillow, pane, endPanel, sidePanel, disc} = kit;
@@ -276,7 +216,6 @@ function imperiale(body, kit) {
 }
 
 module.exports = {
-  alpin: {build: alpin, accent: '#fc5841', spellSlots: alpinSlots},
   lagon: {build: lagon, accent: '#0bc3aa'},
   ecolier: {build: ecolier, accent: honey},
   nocturne: {build: nocturne, accent: '#bb72ed'},

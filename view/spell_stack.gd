@@ -10,12 +10,13 @@ const RING_COLORS := {
 	Run.AttackSpell.SAW: Color("#c1dfff"), Run.AttackSpell.EAGLE: Color("#ffc244"),
 }
 const SECONDARY_RADIUS_RATIO := 0.78
+const BASE_HEIGHT := 0.17
 const SLOT_SPACING := 1.03
 const FILL_SECONDS := 0.32
 const SHIFT_SECONDS := 0.42
 
 var _globes: Array[MeshInstance3D] = []
-var _rings: Array[MeshInstance3D] = []
+var _bases: Array[MeshInstance3D] = []
 var _icons: Array[MeshInstance3D] = []
 var _on_roof := false
 var _centres := PackedVector3Array()
@@ -30,7 +31,13 @@ var _shifted_icons := 0
 
 
 func _ready() -> void:
-	var plane := PlaneMesh.new()
+	# Le liseré et le socle forment une seule pièce, indépendante de la caisse.
+	var base := CylinderMesh.new()
+	base.top_radius = 0.96
+	base.bottom_radius = 1.0
+	base.height = BASE_HEIGHT
+	base.radial_segments = 24
+	base.rings = 0
 	var sphere := SphereMesh.new()
 	sphere.radius = 1.0
 	sphere.height = 2.0
@@ -38,7 +45,7 @@ func _ready() -> void:
 	sphere.rings = 16
 	for index in Run.MAX_SPELL_CAPACITY:
 		_globes.append(_marker("Globe%d" % (index + 1), sphere, GLASS))
-		_rings.append(_marker("Ring%d" % (index + 1), plane, RING))
+		_bases.append(_marker("Base%d" % (index + 1), base, RING))
 
 		var icon := MeshInstance3D.new()
 		icon.name = "Power%d" % (index + 1)
@@ -65,21 +72,17 @@ func preview_materials(sample: Run, model: Dictionary) -> void:
 	# Préparer le verre et le liseré avant le premier ramassage, quel que soit le bus choisi.
 	mount(0.0, model.width, model.height, model.taillamp[1])
 	render_run(sample, false)
-	_rings[0].position.y = 0.5
-	_rings[0].show()
+	_bases[0].position.y = 0.5
+	_bases[0].show()
 
 
 func mount_roof(slots: Array) -> void:
 	_on_roof = true
 	_centres.clear()
 	_radii.clear()
-	for index in Run.MAX_SPELL_CAPACITY:
-		var slot: Dictionary = slots[index]
-		var ring := _rings[index]
+	for slot: Dictionary in slots:
 		# La fabrique de la flotte oriente l'avant vers +Z, Godot vers −Z.
-		ring.position = Vector3(slot.x, slot.y + 0.008, -slot.z)
-		ring.scale = Vector3.ONE * slot.radius
-		_centres.append(ring.position + Vector3.UP * slot.radius)
+		_centres.append(Vector3(slot.x, slot.y, -slot.z))
 		_radii.append(slot.radius)
 
 
@@ -122,20 +125,17 @@ func render_run(run: Run, reduced_motion: bool) -> void:
 	_previous_count = count
 
 	var shift := run.time - _shift_at
-	var travel := 1.0
-	if not reduced_motion and _shifted_icons > 0 and shift < SHIFT_SECONDS:
-		travel = minf(1.15, Tween.interpolate_value(0.0, 1.0, shift, SHIFT_SECONDS,
-			Tween.TRANS_ELASTIC, Tween.EASE_OUT))
-	else:
+	# Un nouveau ramassage doit pouvoir occuper la dernière place immédiatement.
+	if reduced_motion or shift >= SHIFT_SECONDS or (_on_roof and count > _shifted_icons):
 		_shifted_icons = 0
 
 	for index in Run.MAX_SPELL_CAPACITY:
 		var globe := _globes[index]
-		var ring := _rings[index]
+		var base := _bases[index]
 		var icon := _icons[index]
 		var occupied := index < count
 		globe.visible = occupied and not _on_roof
-		ring.visible = occupied and _on_roof
+		base.visible = occupied and _on_roof
 		icon.visible = occupied
 		if not occupied:
 			continue
@@ -146,12 +146,16 @@ func render_run(run: Run, reduced_motion: bool) -> void:
 		var centre := _centres[index]
 		var radius := _radii[index]
 		if index < _shifted_icons and index + 1 < Run.MAX_SPELL_CAPACITY:
+			var travel := _shift_progress(index, shift)
 			centre = _centres[index + 1].lerp(centre, travel)
 			radius = lerpf(_radii[index + 1], radius, travel)
 		var fill := 1.0 if reduced_motion else clampf((run.time - _fill_started_at[index]) / FILL_SECONDS, 0.0, 1.0)
-		# Le liseré reste sur son socle pendant le déplacement des icônes.
-		var paint: ShaderMaterial = ring.material_override if _on_roof else globe.material_override
+		var paint: ShaderMaterial = base.material_override if _on_roof else globe.material_override
 		if _on_roof:
+			# Chaque sort emporte son support lorsque la file avance.
+			base.position = centre - Vector3.UP * (BASE_HEIGHT * 0.5)
+			base.scale = Vector3(radius, 1.0, radius)
+			centre.y += 0.92 * radius
 			paint.set_shader_parameter("tint", RING_COLORS.get(kind, Color.WHITE))
 		else:
 			globe.position = centre
@@ -173,3 +177,12 @@ func render_run(run: Run, reduced_motion: bool) -> void:
 				_: tilt = -0.62
 		var icon_basis := Basis(Vector3.RIGHT, tilt).scaled(Vector3.ONE * icon_scale)
 		icon.transform = Transform3D(icon_basis, centre - icon_basis * bounds.get_center())
+
+
+func _shift_progress(index: int, shift: float) -> float:
+	if not _on_roof:
+		return minf(1.15, Tween.interpolate_value(0.0, 1.0, shift, SHIFT_SECONDS,
+			Tween.TRANS_ELASTIC, Tween.EASE_OUT))
+	# En zigzag, le premier socle libère l’axe du toit avant que le suivant ne le traverse.
+	var delay := 0.3 * SHIFT_SECONDS if _shifted_icons > 1 else 0.0
+	return smoothstep(0.0, SHIFT_SECONDS - delay, shift - index * delay)
