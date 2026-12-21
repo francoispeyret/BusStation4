@@ -29,7 +29,7 @@ const models = {
 };
 const fleet = BusModels.models.map(model => {
   const {wheels} = BusModels.parts(model.id);
-  const {build, accent} = classics[model.id];
+  const {build, accent, ...spec} = classics[model.id];
   const body = coachBody(BusMesh);
   const kit = coachKit(body, BusMesh);
   build(body, kit);
@@ -42,7 +42,7 @@ const fleet = BusModels.models.map(model => {
     // Dans le repère des miniatures, la chaussée passe à y = 0.
     return {key, x, y: radius, z, radius, front};
   });
-  return {...model, wheels: axles};
+  return {...model, ...spec, wheels: axles};
 });
 for (const [index, name] of ['pine', 'beech', 'ash'].entries()) {
   const mesh = new BusMesh.Mesh();

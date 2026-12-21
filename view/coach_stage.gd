@@ -126,10 +126,9 @@ func add_start_previews(parent: Node3D, preview_camera: Camera3D, variants: Arra
 	sample.store_spell("balloon")
 	sample.release_spell()
 	sample.time += 0.45
-	var globes := SpellStack.new()
-	parent.add_child(globes)
-	globes.mount(0.0, model.width, model.height, model.taillamp[1])
-	globes.render_run(sample, false)
+	var spells := SpellStack.new()
+	parent.add_child(spells)
+	spells.preview_materials(sample, model)
 	var balloons := BalloonFX.new()
 	parent.add_child(balloons)
 	balloons.render_run(sample, false)
@@ -219,7 +218,10 @@ func _mount(id: String) -> void:
 		var part := _part(joint.key, pivot, body_layer)
 		part.position = -pivot.position
 		rear_bounds = rear_bounds.merge(part.mesh.get_aabb())
-	_spell_stack.mount(rear_bounds.end.z, model.width, minf(model.height, rear_bounds.end.y), model.taillamp[1])
+	if model.has("spellSlots"):
+		_spell_stack.mount_roof(model.spellSlots)
+	else:
+		_spell_stack.mount(rear_bounds.end.z, model.width, minf(model.height, rear_bounds.end.y), model.taillamp[1])
 	for axle: Dictionary in model.wheels:
 		var parent := coach
 		if trailer_body and axle.z < model.jointZ:
@@ -467,6 +469,10 @@ func driver_label_position() -> Vector3:
 		var center := coach.global_transform * (Vector3.UP * float(model.height) * 0.5)
 		return center + Vector3.UP * (_vertical_extent() + 0.76)
 	var height := float(model.height) + 0.76
+	if model.has("spellSlots"):
+		# En plongée, le sort le plus en avant se projette au-dessus du toit.
+		var front: Dictionary = model.spellSlots[0]
+		height = front.y + 2.0 * front.radius + front.z + 0.76
 	if _balloon_fx.visible:
 		var elapsed := _framed_run.balloon_elapsed
 		var lift := smoothstep(0.0, BalloonFX.INFLATION_SECONDS, elapsed) \

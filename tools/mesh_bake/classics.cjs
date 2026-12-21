@@ -41,6 +41,14 @@ function peaks({sidePanel, disc}, x) {
   }
 }
 
+// Le premier sort occupe la pointe avant. La vue place les icônes à partir
+// de ces mêmes plateaux, dans l’ordre de la file.
+const alpinSlots = [
+  {x: 0, y: 3.18, z: .79, radius: .54},
+  {x: -.512, y: 3.18, z: -.85, radius: .455},
+  {x: .512, y: 3.18, z: -.85, radius: .455}
+];
+
 function alpin(body, kit) {
   const red = '#eb4240', berry = '#a12946', gold = '#ffb439';
   const {pillow, pane, signboard, disc} = kit;
@@ -69,13 +77,13 @@ function alpin(body, kit) {
   }
   signboard(-1,-2.632,.774,'ALPES',.037);
   mirrors(kit,1.15,1.98,1.92,red);
-  // Galerie à claire-voie et deux valises croisées, sangles et poignées.
+  // Galerie à claire-voie et socles biseautés à filet doré.
   for (let i = -2; i <= 2; i++) body.box(0,2.96,i*.55,1.54,.062,.083,ink);
-  for (const [x,z,w,l,h,paint,band] of [[-.31,-.34,.73,1.38,.32,gold,'#a24a42'],
-    [.367,.31,.565,1.29,.257,'#1ad1b0','#175772']]) {
-    pillow(x,3.02,z,w,h,l,.118,paint);
-    for (const d of signs) pillow(x,3.024,z+d*l*.26,w+.026,h+.012,.071,.025,band);
-    pillow(x,3.02+h-.01,z,.239,.04,.067,.017,ink);
+  for (const {x,y,z,radius: r} of alpinSlots) {
+    body.rings(x,y,z,[[.9*r,-.17,.9*r],[r,-.14,r],[r,-.096,r]],20,ink);
+    body.rings(x,y,z,[[r,-.096,r],[r,-.066,r],[.94*r,-.052,.94*r]],20,gold);
+    body.rings(x,y,z,[[.91*r,-.052,.91*r],[.91*r,-.028,.91*r],[.86*r,-.012,.86*r]],20,ink);
+    body.rings(x,y,z,[[.86*r,-.012,.86*r],[.84*r,0,.84*r]],20,'#15455f');
   }
 }
 
@@ -268,7 +276,7 @@ function imperiale(body, kit) {
 }
 
 module.exports = {
-  alpin: {build: alpin, accent: '#fc5841'},
+  alpin: {build: alpin, accent: '#fc5841', spellSlots: alpinSlots},
   lagon: {build: lagon, accent: '#0bc3aa'},
   ecolier: {build: ecolier, accent: honey},
   nocturne: {build: nocturne, accent: '#bb72ed'},

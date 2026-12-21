@@ -1007,6 +1007,7 @@ func _test_rear_visibility() -> void:
 func _test_spell_bubbles() -> void:
 	var stage := Stage.new()
 	stage.partner_view = true
+	stage.set_coach("lagon")
 	root.add_child(stage)
 	var run := Run.new()
 	run.start(23)
@@ -1037,9 +1038,59 @@ func _test_spell_bubbles() -> void:
 	run.spell_queue.append_array(["alien", "balloon"])
 	stage.render_run(run)
 	var rear_roof := minf(stage.model.height, stage._coach_parts[0].mesh.get_aabb().end.y)
+	var base := bottom.position.y - bottom.scale.y
 	_check(middle.visible and bottom.visible and is_equal_approx(glass.get_shader_parameter("fill"), 1.0)
-		and top.position.y + top.scale.y <= rear_roof and bottom.position.y - bottom.scale.y >= stage.model.taillamp[1],
-		"La pile pleine tient sur l’arrière de l’Alpin et apparaît immédiatement en animations réduites.")
+		and top.position.y + top.scale.y <= rear_roof
+		and (base >= stage.model.taillamp[1] or is_equal_approx(base, stage.model.taillamp[1])),
+		"La pile pleine tient sur l’arrière du Lagon et apparaît immédiatement en animations réduites.")
+	stage.free()
+
+
+func _test_roof_spells() -> void:
+	var stage := Stage.new()
+	stage.partner_view = true
+	stage.reduced_motion = true
+	root.add_child(stage)
+	var run := Run.new(false, false)
+	run.start(23, false, 0.0, Run.LIGHT_NOON_SECONDS, {"capacity": 2, "direct": 1})
+	stage.render_run(run)
+	var stack := stage._spell_stack
+	var slots: Array = stage.model.get("spellSlots", [])
+	_check(slots.size() == 3 and not stack.visible, "L’Alpin démarre avec trois socles vides.")
+	if slots.size() != 3:
+		stage.free()
+		return
+	_check(is_zero_approx(slots[0].x) and slots[0].z > 0.0 and slots[1].x < 0.0 and slots[2].x > 0.0
+		and slots[1].z < 0.0 and is_equal_approx(slots[1].z, slots[2].z),
+		"Un socle centré à l’avant et deux à l’arrière forment un triangle sur la galerie.")
+	_check(is_equal_approx(stage._coach_parts[0].mesh.get_aabb().end.y, slots[0].y),
+		"Les socles remplacent les valises au sommet de l’Alpin.")
+	for kind: String in ["alien", "snowflake", "balloon"]:
+		_check(run.store_spell(kind), "Mise en réserve du sort %s." % kind)
+		stage.render_run(run)
+		for i in slots.size():
+			var occupied := i < run.spell_queue.size()
+			_check(not stack._globes[i].is_visible_in_tree() and stack._icons[i].is_visible_in_tree() == occupied
+				and stack._rings[i].is_visible_in_tree() == occupied,
+				"Seuls les socles occupés portent une icône et un anneau, sans bulle arrière.")
+			if not occupied:
+				continue
+			var icon := stack._icons[i]
+			var centre := icon.transform * icon.mesh.get_aabb().get_center()
+			_check(icon.mesh == Props.ROAD_ITEMS.spell_icon(run.spell_queue[i]) and centre.y > slots[i].y
+				and Vector2(centre.x, centre.z).is_equal_approx(Vector2(slots[i].x, -slots[i].z)),
+				"Le pouvoir %d est centré au-dessus de son socle." % (i + 1))
+	_check(run.release_spell(1), "Lancement direct du flocon.")
+	run.time += Run.SNOWPLOW_SECONDS * 0.5
+	stage.render_run(run)
+	var ring := stack._rings[0].material_override as ShaderMaterial
+	_check(stack._icons[0].mesh == Props.ROAD_ITEMS.spell_icon("snowflake")
+		and is_equal_approx(ring.get_shader_parameter("elapsed"), 0.5),
+		"Le flocon passe à l’avant et l’anneau indique la moitié de sa durée.")
+	stage.set_coach("lagon")
+	stage.render_run(run)
+	_check(stack._globes[0].is_visible_in_tree() and not stack._rings[0].is_visible_in_tree(),
+		"Le changement de bus rétablit les bulles du Lagon sans anneau de toit.")
 	stage.free()
 
 
@@ -1946,6 +1997,7 @@ func _test() -> void:
 	_test_toll_lights()
 	_test_rear_visibility()
 	_test_spell_bubbles()
+	_test_roof_spells()
 	_test_balloon_flight()
 	_test_projectile_reuse()
 	_test_coop_snowplow()
