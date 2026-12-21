@@ -29,6 +29,7 @@ func _run_tests() -> void:
 	_test_reserve()
 	_test_aim()
 	_test_victory()
+	_test_coop_reserve()
 	for index in 2:
 		_test_coop(index)
 	if not _failed:
@@ -390,6 +391,32 @@ func _test_victory() -> void:
 	_drive(run, boss.outro_seconds + FRAME)
 	_check(run.boss == null and run.phase == "driving" and not run.finished,
 		"La course continue après la scène de victoire.")
+
+
+func _test_coop_reserve() -> void:
+	var coop := CoopRun.new()
+	coop.start(41)
+	var first := coop.players[0]
+	var second := coop.players[1]
+	first.spell_queue.assign(["alien", "balloon", "snowflake"])
+	second.spell_queue.assign(["alien", "alien"])
+	first._begin_boss(Surfer)
+	for tick in ceili(Surfer.ENTRANCE_SECONDS / FRAME) + 1:
+		coop.step(FRAME, IDLE)
+	coop.continue_boss_dialogue()
+	_quiet_road(first)
+	_check(first.spell_queue == ["balloon", "snowflake"] and second.spell_queue.is_empty(),
+		"Chaque OVNI libère sa place sans changer l’ordre des pouvoirs utilisables.")
+	_place(first, first.course_z(), 1.0)
+	_place(second, first.course_z(), -2.5)
+	first.boss.health = 1
+	first._add_object(second.lane_x, 0.45, Surfer.BALL)
+	coop.step(FRAME, IDLE)
+	coop.step(FRAME, IDLE, 2)
+	for tick in ceili((Surfer.RETURN_SECONDS + Surfer.OUTRO_SECONDS) / FRAME) + 2:
+		coop.step(FRAME, IDLE)
+	_check(first.boss == null and first.spell_queue == ["alien"] and second.spell_queue == ["alien", "alien"],
+		"La victoire de J2 rend à chaque pilote ses propres OVNI.")
 
 
 func _test_coop(index: int) -> void:

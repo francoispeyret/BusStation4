@@ -78,7 +78,7 @@ Au **tour 60**, ramassez un ballon de plage et gardez-le sur le toit jusqu’au 
 
 La position du bus au **moment du lancer** détermine la portée. À gauche, vous visez loin. Au centre, vous visez le milieu du parcours de Brice. À droite, vous visez près. Anticipez son passage d’environ une seconde, car la trajectoire reste fixe après le lancer.
 
-Une file pleine laisse le ballon sur la route. Les OVNI, inutilisables contre les boss, libèrent leurs places au début du duel.
+Une file pleine laisse le ballon sur la route. Les OVNI, inutilisables contre les boss, libèrent leurs places au début du duel. Chaque pilote récupère les siens après la victoire.
 
 ## Sergeant Michu
 

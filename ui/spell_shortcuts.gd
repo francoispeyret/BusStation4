@@ -69,6 +69,7 @@ func _style(color: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = color
 	style.content_margin_left = 56
+	style.content_margin_right = 10
 	style.set_corner_radius_all(8)
 	return style
 

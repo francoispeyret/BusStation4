@@ -498,15 +498,26 @@ func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -
 	guest.tick(STEP, neutral, 2)
 	if not _check(await _until(func(): return host._remote_spell_requested), "lancer demandé par l’invité"):
 		return false
-	for frame in 70:
+	const MID_FLIGHT := 24
+	for frame in MID_FLIGHT:
+		host.tick(STEP, neutral.duplicate())
+	var a := host.race.players[1]
+	var b := guest.race.players[1]
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return b.time == a.time), "rattrapage du tir de J2"):
+		return false
+	if not _check(a.active_spell == Run.Surfer.BALL and a.spell_progress == b.spell_progress
+			and a.boss.projectiles.size() == 1 and a.boss.projectiles == b.boss.projectiles,
+			"les deux postes partagent la trajectoire du renvoi et sa jauge"):
+		return false
+	for frame in ceili((Run.Surfer.RETURN_SECONDS + Run.SPELL_FINISH_SECONDS) / STEP) + 2 - MID_FLIGHT:
 		host.tick(STEP, neutral.duplicate())
 	host.request_action("pause")
 	if not _check(await _until(func():
 		guest.tick(STEP, neutral)
 		return guest.paused), "rejeu du lancer de J2"):
 		return false
-	var a := host.race.players[1]
-	var b := guest.race.players[1]
 	return _check(a.boss.health == a.boss.max_health - 1 and a.boss.health == b.boss.health
 		and a.boss.last_hit_at == b.boss.last_hit_at and a.spell_queue.is_empty() and b.spell_queue.is_empty(),
 		"Le ballon de J2 touche Brice au même instant sur les deux postes.")

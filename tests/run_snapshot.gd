@@ -203,9 +203,13 @@ func _test_surfer_ball() -> void:
 	# Sauvegarde antérieure au renvoi manuel, avec un ballon déjà sur la route.
 	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
 	data._boss.pickup_footprints[Run.Surfer.BALL] = Vector2.ONE * Run.Surfer.BALL_RADIUS
+	data._boss.erase("reserved_aliens")
 	data._boss.instruction = "Ramasse le ballon"
 	data._objects[0].erase("pickup_type")
 	data.spell_queue.append("alien")
+	data.player_index = 2
+	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un indice de pilote invalide avant la reprise.")
+	data.player_index = 0
 	var restored := Snapshot.decode(var_to_bytes(data))
 	_check(restored != null, "Reprise du duel avant l’ajout du sort de Brice")
 	if restored == null:
@@ -214,9 +218,19 @@ func _test_surfer_ball() -> void:
 	_check(restored.boss.instruction == Run.Surfer.INSTRUCTION and restored.spell_queue == [Run.Surfer.BALL]
 		and restored.boss.projectiles.is_empty(), "Le ballon d’une ancienne partie attend lui aussi le lancer.")
 	_resume(restored, 15, "la mise en réserve du ballon de plage")
+	restored.boss.health = 1
+	restored.lane_x = -1.5
+	restored.target_speed = 0.0
+	restored.speed = 0.0
 	_check(restored.release_spell(), "Le ballon repris peut être lancé.")
 	_drive(restored, 12)
+	var copy := Snapshot.decode(Snapshot.encode(restored))
 	_resume(restored, 80, "le renvoi du ballon de plage")
+	if copy == null:
+		_check(false, "Chargement impossible pendant le renvoi")
+		return
+	_drive(copy, ceili((Run.Surfer.RETURN_SECONDS + Run.Surfer.OUTRO_SECONDS) / FRAME))
+	_check(copy.boss == null and copy.spell_queue == ["alien"], "Une reprise en plein tir préserve l’OVNI après la victoire.")
 
 
 func _test_michu() -> void:

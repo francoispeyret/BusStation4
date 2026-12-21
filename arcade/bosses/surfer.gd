@@ -24,6 +24,8 @@ const ROAD_RAMP_GAP := Vector2(115.0, 175.0)
 const BONUS_KINDS: Array[String] = ["shield", "bumper", "repair", "spring", "shock_absorber"]
 
 var last_landing: Dictionary = {}
+# Nombre d’OVNI mis de côté pour J1 et J2 pendant ce duel.
+var reserved_aliens := Vector2i.ZERO
 
 var _rng := RandomNumberGenerator.new()
 var _road_rng := RandomNumberGenerator.new()

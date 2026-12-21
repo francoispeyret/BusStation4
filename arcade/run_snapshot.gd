@@ -61,6 +61,8 @@ static func decode(bytes: PackedByteArray) -> Run:
 	var old_queue: bool = not data.has("_legacy_spells")
 	if old_queue:
 		data._legacy_spells = run._legacy_spells
+	if data.get("_boss") is Dictionary and data._boss.get("boss_lap") == Run.SURFER_BOSS_LAP:
+		data._boss.get_or_add("reserved_aliens", Vector2i.ZERO)
 	if not _restore(run, data) or not run.quests.valid():
 		return null
 	for plan in run._traffic.pattern_queue:
@@ -95,7 +97,7 @@ static func decode(bytes: PackedByteArray) -> Run:
 		for spell in run._legacy_spells:
 			if spell not in Run.SPELLS:
 				return null
-	if run.player_count != 1 or run.scenic or run.finished or run.lap < 1 or run.biome not in Run.BIOMES \
+	if run.player_count != 1 or run.player_index != 0 or run.scenic or run.finished or run.lap < 1 or run.biome not in Run.BIOMES \
 			or not is_finite(run.road_z) or not is_finite(run.distance) or not is_finite(run.time) \
 			or not is_finite(run.speed) or not is_finite(run.lane_x) or not is_finite(run.world_heading) \
 			or run.lanes != Run.LANES or run.rear_wheels.size() != 2 or run.spell_queue.size() > run.spell_capacity() \
@@ -108,12 +110,16 @@ static func decode(bytes: PackedByteArray) -> Run:
 		return null
 	if not run.active_bonus.is_empty() and not Run.BONUS_METRES.has(run.active_bonus):
 		return null
-	if run.boss is Run.Surfer and run.boss.pickup_footprints.has(Run.Surfer.BALL):
-		# Avant la mise en réserve, cette empreinte déclenchait le renvoi au contact.
-		run.boss.pickup_footprints.erase(Run.Surfer.BALL)
-		run.boss.instruction = Run.Surfer.INSTRUCTION
-		if run.phase == "driving":
-			run._prepare_surfer_spells()
+	if run.boss is Run.Surfer:
+		if run.boss.pickup_footprints.has(Run.Surfer.BALL):
+			# Avant la mise en réserve, cette empreinte déclenchait le renvoi au contact.
+			run.boss.pickup_footprints.erase(Run.Surfer.BALL)
+			run.boss.instruction = Run.Surfer.INSTRUCTION
+			if run.phase == "driving":
+				run._prepare_surfer_spells()
+		var reserved: Vector2i = run.boss.reserved_aliens
+		if reserved.y != 0 or reserved.x < 0 or reserved.x > run.spell_capacity() + (3 if run.career else 0):
+			return null
 	return run
 
 

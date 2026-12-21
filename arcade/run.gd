@@ -1927,11 +1927,11 @@ func continue_boss_dialogue() -> void:
 
 
 func _prepare_surfer_spells() -> void:
-	# L’OVNI est interdit pendant le combat et la victoire vide la file.
-	# En tête, il empêcherait tout renvoi sans talent de permutation.
+	# En tête, un OVNI empêcherait tout renvoi sans talent de permutation.
 	for queue in [spell_queue, _legacy_spells]:
 		while "alien" in queue:
 			queue.erase("alien")
+			boss.reserved_aliens[player_index] += 1
 	while spell_queue.size() < spell_capacity() and not _legacy_spells.is_empty():
 		spell_queue.append(_legacy_spells.pop_front())
 
@@ -1964,6 +1964,11 @@ func _finish_boss_outro(encounter: BossEncounter = null) -> void:
 	rpm = 850
 	release_controls()
 	if not finished:
+		if encounter is Surfer:
+			# La scène de victoire a vidé la file, y compris les ballons restants.
+			for i in encounter.reserved_aliens[player_index]:
+				if not store_spell("alien"):
+					_legacy_spells.append("alien")
 		_shield_pickups_unlocked = _shield_pickups_unlocked or encounter.unlocks_shield_pickups
 		_oil_spills_unlocked = _oil_spills_unlocked or encounter.id == "mechanical_spider"
 		lap_progress = fmod(Road.progress_at(course_z()), 1.0)
