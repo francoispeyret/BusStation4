@@ -19,26 +19,6 @@ static func projectile() -> ArrayMesh:
 static func pickup() -> ArrayMesh:
 	if _pickup == null:
 		_pickup = _build(Vector3.UP * 0.94)
-		var ring := SurfaceTool.new()
-		ring.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var paint := StandardMaterial3D.new()
-		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		paint.albedo_color = Color("#74e8ce")
-		ring.set_material(paint)
-		for i in RIBS:
-			# Trois arcs distinguent le bonus du ballon lancé.
-			if i % 10 >= 7:
-				continue
-			var a := TAU * float(i) / RIBS
-			var b := TAU * float(i + 1) / RIBS
-			var outer_a := Vector3(cos(a), 0.0, sin(a))
-			var outer_b := Vector3(cos(b), 0.0, sin(b))
-			var center := Vector3.UP * 0.11
-			for vertex: Vector3 in [outer_a, outer_b, outer_a * 0.86,
-					outer_b, outer_b * 0.86, outer_a * 0.86]:
-				ring.set_normal(Vector3.UP)
-				ring.add_vertex(center + vertex)
-		ring.commit(_pickup)
 	return _pickup
 
 

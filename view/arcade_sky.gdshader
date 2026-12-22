@@ -10,6 +10,9 @@ uniform vec3 sun_direction = vec3(0.1, 0.22, -0.97);
 uniform vec3 moon_direction = vec3(-0.1, 0.25, -0.96);
 uniform float storm = 0.0;
 uniform float snowstorm = 0.0;
+uniform float sandstorm = 0.0;
+uniform float sand_time = 0.0;
+uniform float sand_sun_height = 0.075;
 uniform float flash = 0.0;
 uniform float bolt = 0.0;
 uniform float bolt_azimuth = 0.0;
@@ -148,6 +151,25 @@ float bolt_offset(float height, float strike) {
 	float segment = floor(step_y);
 	float kink = mix(hash_cell(vec2(segment, strike)), hash_cell(vec2(segment + 1.0, strike)), fract(step_y));
 	return 0.16 * height + 0.028 * (kink - 0.5);
+}
+
+// Un soleil de cuivre troue le front de poussière. Les deux couches de sable
+// traversent le disque à des vitesses différentes, en coordonnées du ciel.
+vec3 dust_sky(vec3 ray) {
+	vec2 p = vec2(atan(ray.x, -ray.z), ray.y);
+	vec2 wind = p * vec2(0.26, 0.57) - vec2(sand_time * 0.056, 0.0);
+	float mass = texture(cloud_noise, wind).r;
+	float veil = texture(cloud_noise, wind * vec2(1.7, 3.8) + vec2(-0.06 * sand_time, 0.18 * mass)).r;
+	float layer = smoothstep(0.26, 0.73, 0.64 * mass + 0.36 * veil);
+	float height = smoothstep(-0.02, 0.20, p.y + 0.14 * (layer - 0.54));
+	vec3 shade = mix(vec3(0.81, 0.29, 0.075), vec3(0.14, 0.035, 0.16), height);
+	shade += vec3(0.21, 0.11, 0.074) * (1.0 - layer);
+	float r = length(p - vec2(0.21, sand_sun_height));
+	float glow = exp(-8.5 * r) + 0.64 * exp(-46.0 * abs(r - 0.061));
+	float disc = 1.0 - smoothstep(0.058, 0.062, r);
+	float streak = texture(cloud_noise, wind * vec2(0.84, 6.4)).r;
+	float light = (1.0 - 0.91 * smoothstep(0.43, 0.82, streak * 0.65 + 0.35 * mass));
+	return pigment_rgb(shade) + light * (glow * vec3(1.5, 0.41, 0.045) + disc * vec3(2.6, 1.62, 0.43));
 }
 
 void sky() {
@@ -301,6 +323,10 @@ void sky() {
 		// La brume s'accumule au-delà des reliefs visibles.
 		float density = 1.0 - pow(1.0 - landscape_haze.a, 3.0);
 		float haze = density * (1.0 - exp(-beyond / landscape_haze_distances.y));
+		if (sandstorm > 0.0) {
+			COLOR = mix(paint, dust_sky(EYEDIR), sandstorm);
+			haze *= 1.0 - sandstorm * smoothstep(-0.06, 0.08, height);
+		}
 		FOG = vec4(landscape_haze.rgb, haze);
 	}
 }

@@ -16,6 +16,7 @@ const RoadDensity := preload("res://arcade/road_density.gd")
 const Toll := preload("res://arcade/toll.gd")
 const RoadHazards := preload("res://arcade/road_hazards.gd")
 const AttackSpell := preload("res://arcade/attack_spell.gd")
+const EpicSpell := preload("res://arcade/epic_spell.gd")
 const TireTracks := preload("res://arcade/tire_tracks.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
@@ -80,7 +81,11 @@ const STOP_REJOIN_METRES := 22.0
 const STOP_REJOIN_SECONDS := 3.2
 const SCENIC_CRUISE_SPEED := 52.0
 const SCENIC_STOP_APPROACH := 75.0
-const SPRING_JUMP_SCALE := 2.0
+const SPRING_JUMP_SCALE := 2.25
+const SPRING_JUMP_SECONDS := 2.45
+const SPRING_JUMP_HEIGHT := 7.5
+const DOUBLE_JUMP_HEIGHT := 9.0
+const MAX_JUMP_METRES := 120.0
 const SHOCK_JUMP_SCALE := 0.25
 const SPIN_SECONDS := 0.46
 const MIN_SPIN_SECONDS := 0.34
@@ -92,6 +97,7 @@ const RADAR_HEIGHT := 5.395
 const DEFAULT_RADAR_LIMIT := 65
 const RADAR_LIMITS := [40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90]
 const HYPNOSIS_METRES := 150.0
+const WARP_METRES := 100.0
 const STOP_SIGN_SECONDS := 2.0
 const SHIELD_BREAK_SECONDS := 0.62
 const SNOWPLOW_METRES := 150.0
@@ -99,7 +105,19 @@ const SNOWPLOW_SPEED_KMH := 180.0
 const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
 const SNOWPLOW_FLIGHT_SECONDS := 1.55
 const MAX_SPELL_CAPACITY := Talents.BASE_SPELL_CAPACITY + Talents.LIMITS.capacity
-const SPELLS := ["snowflake", "alien", "balloon", Surfer.BALL, AttackSpell.SAW, AttackSpell.EAGLE]
+const ULTRA_SPELLS := [AttackSpell.ULTRA_EAGLE] + EpicSpell.ULTRAS
+const EPIC_SPELLS := ULTRA_SPELLS + [EpicSpell.GIGA]
+const SPELLS := ["snowflake", "alien", "balloon", "jump", "double_jump", "magnet", "super_magnet", "rocket"] \
+	+ AttackSpell.KINDS + EpicSpell.KINDS
+# Pouvoirs marqués « Oui » dans la colonne AIRSTYLE. Le tirage des figures
+# est indépendant des poids et des délais d’apparition sur la route.
+const AIRSTYLE_REWARDS := {
+	"C": ["spring", "shield", "bumper", AttackSpell.EAGLE, AttackSpell.BIKE, Surfer.BALL, "jump", "balloon"],
+	"U": ["warp", "super_spring", "double_jump", AttackSpell.SAW, "magnet", AttackSpell.SUPER_BIKE, AttackSpell.SUPER_EAGLE],
+	"R": ["super_shield", "snowflake", "alien", "super_magnet", AttackSpell.SUPER_SAW, "rocket", AttackSpell.MEGA_EAGLE],
+	"EPIC": EPIC_SPELLS,
+}
+const MAGNET_RADIUS := 2.5 * LANE_WIDTH
 const SPELL_FINISH_SECONDS := 0.12
 const BALLOON_SECONDS := 4.0
 const BALLOON_TRANSITION_SECONDS := 0.52
@@ -117,16 +135,25 @@ const OIL_SPILL := "oil_spill"
 const RARE_HAZARDS := ["hypnosis", "stop_sign"]
 const RARE_HAZARD_ROLLS := 40
 const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
+# Les ULTRA et le GIGA sont exclusivement attribués à l’atterrissage.
 const LOOT_WEIGHTS := {
 	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
-	"bumper": 7, "shield": 5, "snowflake": 4, "ghost": 3, "balloon": 3, "rocket": 2, "alien": 1,
-	AttackSpell.SAW: 2, AttackSpell.EAGLE: 2, Surfer.BALL: 2,
+	"bumper": 7, "shield": 5, "snowflake": 1, "ghost": 3, "balloon": 5, "rocket": 2, "alien": 1,
+	AttackSpell.SAW: 3, AttackSpell.EAGLE: 5, Surfer.BALL: 5,
+	"warp": 3, "super_spring": 3, "super_shield": 1,
+	"jump": 5, "double_jump": 3, "magnet": 3, "super_magnet": 1,
+	AttackSpell.BIKE: 5, AttackSpell.SUPER_BIKE: 3, AttackSpell.SUPER_EAGLE: 3,
+	AttackSpell.MEGA_EAGLE: 1, AttackSpell.SUPER_SAW: 1,
 }
 const LOOT_COOLDOWN_METRES := 160.0
 const LOOT_COOLDOWN_OVERRIDES := {
 	"bumper": 220.0, "shield": 220.0, "snowflake": 220.0, "ghost": 240.0,
 	"balloon": 260.0, "rocket": 500.0, "alien": 650.0,
 	AttackSpell.SAW: 300.0, AttackSpell.EAGLE: 300.0, Surfer.BALL: 300.0,
+	"warp": 300.0, "super_spring": 420.0, "super_shield": 550.0,
+	"double_jump": 300.0, "magnet": 300.0, "super_magnet": 500.0,
+	AttackSpell.BIKE: 220.0, AttackSpell.SUPER_BIKE: 300.0, AttackSpell.SUPER_EAGLE: 350.0,
+	AttackSpell.MEGA_EAGLE: 520.0, AttackSpell.SUPER_SAW: 500.0,
 }
 # La prise peut avoir lieu quelques mètres avant ou après la position de l’objet.
 const LOOT_CONTACT_MARGIN := 6.0
@@ -157,6 +184,10 @@ const FOOTPRINTS := {
 	Jackie.HOTDOG: [0.92, 0.40],
 	Surfer.BALL: [Surfer.BALL_RADIUS, Surfer.BALL_RADIUS],
 	AttackSpell.SAW: [0.82, 0.35], AttackSpell.EAGLE: [0.78, 0.70],
+	"warp": [0.74, 0.32], "super_spring": [0.65, 0.32], "super_shield": [0.78, 0.24],
+	"jump": [0.68, 0.32], "double_jump": [0.68, 0.32], "magnet": [0.73, 0.35], "super_magnet": [0.73, 0.35],
+	AttackSpell.BIKE: [0.82, 0.35], AttackSpell.SUPER_BIKE: [0.82, 0.35], AttackSpell.SUPER_SAW: [0.82, 0.35],
+	AttackSpell.SUPER_EAGLE: [0.78, 0.70], AttackSpell.MEGA_EAGLE: [0.78, 0.70],
 }
 const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
 
@@ -254,11 +285,19 @@ var can_spin: bool:
 var spin_axis := Vector3.ZERO
 var spin_angle := 0.0
 var spin_points := 0
+var airstyle_count := 0
+var airstyle_figures := 0
+var airstyle_reward := ""
+var airstyle_rarity := ""
+var airstyle_pending: Array[String] = []
+var _airstyle_draws := 0
 var boost := 0.0
 var rocket_remaining := 0.0
 var rocket_grace := 0.0
 var shield_active := false
 var spring_ready := false
+var super_shield_charges := 0
+var super_spring_charges := 0
 var active_bonus := ""
 var bonus_remaining := 0.0
 var spell_queue: Array[String] = []
@@ -268,6 +307,7 @@ var active_spell := ""
 var balloon_elapsed: float:
 	get: return time - _spell_started if active_spell == "balloon" and _spell_finished_at < 0.0 else -1.0
 var attack_spell: AttackSpell
+var epic: Dictionary = {}
 var spell_completed := 0
 var spell_progress: float:
 	get:
@@ -279,7 +319,11 @@ var spell_progress: float:
 				return 1.0 if transport == null else transport.spell_progress()
 			"balloon":
 				return clampf((time - _spell_started) / BALLOON_SECONDS, 0.0, 1.0)
-			Surfer.BALL, AttackSpell.SAW, AttackSpell.EAGLE:
+			"jump", "double_jump":
+				return 1.0 if jump_height <= 0.0 else jump_progress
+			_ when active_spell in EpicSpell.KINDS:
+				return 1.0 if epic.is_empty() else epic.age / epic.duration
+			_ when active_spell in AttackSpell.KINDS:
 				if active_spell == Surfer.BALL and boss is Surfer:
 					return clampf((time - _spell_started) / Surfer.RETURN_SECONDS, 0.0, 1.0)
 				return 1.0 if attack_spell == null else attack_spell.progress
@@ -353,6 +397,7 @@ var _dodge_penalty := 0
 var _slip_scale := 1.0
 var _slide_direction := 1.0
 var _jump_progress := 0.0
+var _jump_start_height := 0.0
 var _jump_rate := 0.0
 var _jump_peak := 0.0
 var _jump_scale := 1.0
@@ -373,6 +418,8 @@ var _partner_steering := 0.0
 var _partner_depth := 0.0
 var _partner_motion_time := 0.0
 var _coach_contact := CoopContact.new()
+var _defer_warps := false
+var _pending_warps := 0
 
 
 func _init(with_road_items := true, with_bosses := true, wide_road := false) -> void:
@@ -473,6 +520,13 @@ func _share_road_generators(previous) -> void:
 	_recent_patterns = previous._recent_patterns
 
 
+func _shift_road_items(delta: float) -> void:
+	# Les objets et le trafic sont relatifs au pilote, les apparitions à venir sont absolues.
+	for items in [_objects, _traffic.vehicles]:
+		for item in items:
+			item.z += delta
+
+
 func _take_shared_road(previous) -> void:
 	_coach_contact.reset()
 	_lighting_time_offset = previous.lighting_time() - time
@@ -485,9 +539,7 @@ func _take_shared_road(previous) -> void:
 		previous._alien_transport = null
 	_objects = previous._objects
 	_traffic = previous._traffic
-	for items in [_objects, _traffic.vehicles]:
-		for item in items:
-			item.z += delta
+	_shift_road_items(delta)
 	var empty_objects: Array[Dictionary] = []
 	previous._objects = empty_objects
 	previous._traffic = Traffic.new()
@@ -724,11 +776,17 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	tire_tracks.reset()
 	hit = 0.0
 	_reset_jump()
+	airstyle_figures = 0
+	airstyle_reward = ""
+	airstyle_rarity = ""
+	_airstyle_draws = 0
 	boost = 0.0
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
 	shield_active = false
 	spring_ready = false
+	super_shield_charges = 0
+	super_spring_charges = 0
 	_shield_pickups_unlocked = _bosses_enabled and completed_laps >= TAXI_BOSS_LAP
 	_surfer_ball_unlocked = _bosses_enabled and completed_laps >= SURFER_BOSS_LAP
 	_oil_spills_unlocked = _bosses_enabled and completed_laps >= SPIDER_BOSS_LAP
@@ -971,12 +1029,72 @@ func swap_spell() -> bool:
 	return true
 
 
+func request_power(brake_pressed: bool) -> bool:
+	# Utiliser les deux entrées du même pilote, avant le partage du frein en coop.
+	if not brake_pressed or can_double_jump() or can_rabbit_jump():
+		return release_spell()
+	if not accepts_controls() or phase != "driving" or health <= 0.0 or finished:
+		return false
+	var effect := ""
+	if hypnosis_distance_remaining > 0.0:
+		_hypnosis_end_distance = distance
+		effect = "hypnosis"
+	elif active_bonus == "shock_absorber":
+		_clear_active_bonus()
+		effect = "shock_absorber"
+	elif spring_ready and super_spring_charges == 0:
+		spring_ready = false
+		effect = "spring"
+	elif shield_active and super_shield_charges == 0:
+		shield_active = false
+		effect = "shield"
+	else:
+		return release_spell()
+	_event("cancel_" + effect)
+	return true
+
+
+func can_double_jump() -> bool:
+	return active_spell == "double_jump" and phase == "driving" and not finished and health > 0.0 \
+		and jump_height > 0.0 and not alien_transport_active()
+
+
+func can_rabbit_jump() -> bool:
+	return active_spell == "ultra_rabbit" and not epic.is_empty() and phase == "driving" \
+		and health > 0.0 and not finished and not alien_transport_active()
+
+
 func release_spell(index := 0) -> bool:
+	if index == 0 and can_rabbit_jump():
+		_take_off("double_jump_again" if jump_height > 0.0 else "spell_jump")
+		return true
+	if index == 0 and can_double_jump():
+		# La deuxième impulsion repart de l’altitude courante, même en pleine figure.
+		spell_queue[0] = "jump"
+		active_spell = "jump"
+		_take_off("double_jump_again")
+		return true
 	if not _can_choose_spell() or index < 0 or index >= spell_queue.size() \
 			or (index > 0 and not talent_ranks.get("direct", 0)):
 		return false
 	var kind := spell_queue[index]
 	match kind:
+		"jump", "double_jump":
+			if jump_height > 0.0:
+				return false
+		"magnet", "super_magnet":
+			# Libérer la place du lanceur avant la distribution, même avec un seul socle.
+			_consume_spell(index)
+			_event("spell_" + kind)
+			_attract_items(kind)
+			return true
+		"rocket":
+			if world_driver()._stop_sign_remaining > 0.0:
+				return false
+			_consume_spell(index)
+			_ignite_rocket()
+			_event("spell_rocket")
+			return true
 		"snowflake":
 			_activate_road_bonus(kind)
 		"alien":
@@ -994,7 +1112,9 @@ func release_spell(index := 0) -> bool:
 			if jump_height > 0.0:
 				return false
 			_end_dodge()
-		Surfer.BALL, AttackSpell.SAW, AttackSpell.EAGLE:
+		_ when kind in EpicSpell.KINDS:
+			epic = EpicSpell.begin(self, kind)
+		_ when kind in AttackSpell.KINDS:
 			if kind == Surfer.BALL and boss is Surfer:
 				if not boss.active:
 					return false
@@ -1003,6 +1123,8 @@ func release_spell(index := 0) -> bool:
 				attack_spell = AttackSpell.new(kind, self)
 			else:
 				return false
+		_:
+			return false
 	# Le sort actif reste en tête de file jusqu’à son expiration.
 	# Ne toucher à l’ordre des autres qu’une fois le lancement accepté.
 	if index > 0:
@@ -1011,25 +1133,49 @@ func release_spell(index := 0) -> bool:
 	active_spell = kind
 	_spell_started = time
 	_spell_finished_at = -1.0
-	_event("spell_" + kind)
+	if kind in ["jump", "double_jump"]:
+		_take_off("spell_" + kind)
+	else:
+		_event("spell_" + kind)
+		if kind == "ultra_rabbit":
+			_take_off("double_jump_again" if jump_height > 0.0 else "spell_jump")
 	return true
+
+
+func _consume_spell(index: int) -> void:
+	spell_queue.remove_at(index)
+	_refill_spells()
+	spell_completed += 1
+
+
+func _refill_spells() -> void:
+	while spell_queue.size() < spell_capacity():
+		if not _legacy_spells.is_empty():
+			spell_queue.append(_legacy_spells.pop_front())
+		elif not airstyle_pending.is_empty():
+			spell_queue.append(airstyle_pending.pop_front())
+		else:
+			break
 
 
 func _advance_spell() -> void:
 	if attack_spell != null and (phase != "driving" or alien_transport_active()):
 		attack_spell = null
-	if active_spell.is_empty() or spell_progress < 1.0:
+	if active_spell.is_empty() or (_spell_finished_at < 0.0 and spell_progress < 1.0):
+		return
+	if active_spell == "double_jump":
+		# Sans relance aérienne, la seconde charge reste utilisable au sol.
+		spell_queue[0] = "jump"
+		active_spell = ""
 		return
 	if _spell_finished_at < 0.0:
 		_spell_finished_at = time
+		epic.clear()
 		if active_spell == "balloon":
 			_reset_jump()
 	elif time - _spell_finished_at >= SPELL_FINISH_SECONDS:
-		spell_queue.pop_front()
-		if not _legacy_spells.is_empty():
-			spell_queue.append(_legacy_spells.pop_front())
+		_consume_spell(0)
 		active_spell = ""
-		spell_completed += 1
 
 
 func _clear_spells() -> void:
@@ -1037,6 +1183,8 @@ func _clear_spells() -> void:
 		_reset_jump()
 	spell_queue.clear()
 	_legacy_spells.clear()
+	airstyle_pending.clear()
+	epic.clear()
 	attack_spell = null
 	active_spell = ""
 	spell_completed = 0
@@ -1063,6 +1211,7 @@ func end_run() -> void:
 	rocket_grace = 0.0
 	_clear_active_bonus()
 	_clear_spells()
+	_land_before(BRAKE_SECONDS)
 	if _alien_transport != null:
 		_alien_transport = null
 		_reset_jump()
@@ -1114,6 +1263,7 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 		var previous_z := road_z
 		var driving := phase == "driving"
 		var in_alien_transport := alien_transport_active()
+		_defer_warps = true
 		if driving:
 			if _stop_sign_remaining > 0.0:
 				interval = minf(interval, _stop_sign_remaining)
@@ -1143,6 +1293,7 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 		if _world_driver == null and (boss == null or (boss.active and not traffic.is_empty())):
 			var traffic_allowed := not in_alien_transport and not alien_transport_active()
 			_traffic.advance(self, interval, road_z - previous_z, driving and traffic_allowed, boss == null and traffic_allowed)
+		_finish_warps()
 		remaining -= interval
 	if phase == "stopping":
 		var previous_z := road_z
@@ -1288,6 +1439,8 @@ func _advance_clock(dt: float) -> void:
 func _advance_attack_spells(dt: float) -> void:
 	# Les cibles sont encore dans le repère du sous-pas précédent.
 	for player in contact_drivers():
+		if not player.epic.is_empty() and player.phase == "driving":
+			EpicSpell.advance(self, player, dt)
 		var shot: AttackSpell = player.attack_spell
 		if shot != null and player.phase == "driving":
 			shot.advance(self, player, dt)
@@ -1339,6 +1492,12 @@ func _begin_pull_in() -> void:
 	var ahead := _service_path.get_baked_length()
 	var entry_speed := speed / 3.6
 	_service_duration = clampf(ahead / clampf(entry_speed * 0.78, 10.0, 25.0) + 0.65, 1.65, 10.0)
+	# Les portes s’ouvrent une fois les deux bus au sol. Le ballon garde ses quatre secondes.
+	for player in contact_drivers():
+		if player.balloon_elapsed >= 0.0:
+			_service_duration = maxf(_service_duration, BALLOON_SECONDS - player.balloon_elapsed + 0.1)
+	for player in contact_drivers():
+		player._land_before(_service_duration)
 	_arrival_rate = entry_speed * _service_duration / ahead
 
 
@@ -1443,6 +1602,8 @@ func _begin_stop_respawn(driver, approach_distance: float, duration: float) -> v
 	rocket_grace = 0.0
 	shield_active = false
 	spring_ready = false
+	super_shield_charges = 0
+	super_spring_charges = 0
 	bumper_health = 0.0
 	_hypnosis_end_distance = 0.0
 	_stop_sign_remaining = 0.0
@@ -1699,10 +1860,13 @@ func _advance_alien_transport(dt: float) -> void:
 		partner.road_z = partner._road_z_at_course(course_z())
 		if _alien_transport.pose.phase != "approach":
 			partner.jump_height = jump_height
+		var travel := Road.metres_at_z(road_z) - Road.metres_at_z(previous_z)
+		EpicSpell.rebase(epic, travel)
+		EpicSpell.rebase(partner.epic, travel)
 	if not alien_transport_active():
-		_clear_alien_landing_zone()
+		_clear_landing_zone()
 		if partner != null and partner._can_join_alien_transport():
-			partner._clear_alien_landing_zone()
+			partner._clear_landing_zone()
 	_update_wheel_contact()
 	_update_course(road_z - previous_z)
 
@@ -1884,6 +2048,7 @@ func _begin_boss(definition: Script) -> void:
 
 func _enter_boss_intro() -> void:
 	phase = "boss_intro"
+	_land_before(boss.entrance_seconds)
 	_phase_time = 0.0
 	_boss_entry_lane = lane_x
 	speed = minf(speed, 100.0)
@@ -1943,12 +2108,11 @@ func continue_boss_dialogue() -> void:
 
 func _prepare_surfer_spells() -> void:
 	# En tête, un OVNI empêcherait tout renvoi sans talent de permutation.
-	for queue in [spell_queue, _legacy_spells]:
+	for queue in [spell_queue, _legacy_spells, airstyle_pending]:
 		while "alien" in queue:
 			queue.erase("alien")
 			boss.reserved_aliens[player_index] += 1
-	while spell_queue.size() < spell_capacity() and not _legacy_spells.is_empty():
-		spell_queue.append(_legacy_spells.pop_front())
+	_refill_spells()
 
 
 func _begin_boss_outro() -> void:
@@ -2190,12 +2354,14 @@ func _road_loot_unlocked(kind: String) -> bool:
 	if not _bosses_enabled:
 		return true
 	match kind:
-		"shield": return _shield_pickups_unlocked or _boss_active()
+		"shield", "super_shield": return _shield_pickups_unlocked or _boss_active()
 		Surfer.BALL: return _surfer_ball_unlocked
 	return true
 
 
 func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}, allow_clearway := false) -> bool:
+	if type in EPIC_SPELLS:
+		return false
 	_object_id += 1
 	# Les ballons tombés pendant le duel ne font pas partie du tirage de la route.
 	if not _road_loot_unlocked(type) and not (type == Surfer.BALL and boss is Surfer):
@@ -2500,7 +2666,7 @@ static func _loot_cooldown(kind: String) -> float:
 
 
 static func is_pickup(kind: String) -> bool:
-	return LOOT_WEIGHTS.has(kind) or kind in SPELLS
+	return LOOT_WEIGHTS.has(kind)
 
 
 static func _pickup_type(kind: String) -> String:
@@ -2523,6 +2689,8 @@ func _clear_road_objects() -> void:
 
 func _check_objects(travel: float) -> void:
 	var driver = world_driver()
+	var deferred: bool = driver._defer_warps
+	driver._defer_warps = true
 	var shared: Array[Dictionary] = driver._objects
 	var delta := boss_relative_z(0.0)
 	var dodges := 0
@@ -2547,12 +2715,14 @@ func _check_objects(travel: float) -> void:
 		_prune_objects()
 	if dodges > 0:
 		_reward("dodge", 10, 0, dodges)
+	if not deferred:
+		driver._finish_warps()
 
 
-func _prune_objects() -> void:
+func _prune_objects(keep_rear := true) -> void:
 	var partner = teammate()
 	var plowing: bool = not snowplow.is_empty() or (partner != null and not partner.snowplow.is_empty())
-	var rear_z := course_z() - Road.REAR_VISIBILITY_METRES
+	var rear_z := course_z() - (Road.REAR_VISIBILITY_METRES if keep_rear else 0.0)
 	var kept := 0
 	for index in _objects.size():
 		var object := _objects[index]
@@ -2740,7 +2910,7 @@ func _encounter(object: Dictionary) -> void:
 		world_driver()._loot_ready_z[type] = road_z + _loot_cooldown(type)
 	if is_spell:
 		if store_spell(type):
-			_reward(type, 50, PICKUP_COMBO_GAIN)
+			_reward("jump_stored" if type == "jump" else type, 0 if type == "rocket" else 50, PICKUP_COMBO_GAIN)
 		return
 	match type:
 		"hypnosis":
@@ -2789,17 +2959,8 @@ func _encounter(object: Dictionary) -> void:
 		"ticket":
 			_reward(type, 120, PICKUP_COMBO_GAIN)
 			return
-		"shield":
-			_clear_active_bonus()
-			shield_active = true
-			_reward(type, 50, PICKUP_COMBO_GAIN)
-			return
-		"spring", "shock_absorber", "ghost":
-			_activate_road_bonus(type)
-			_reward(type, 50, PICKUP_COMBO_GAIN)
-			return
-		"bumper":
-			bumper_health = 1.0
+		"shield", "super_shield", "spring", "super_spring", "shock_absorber", "ghost", "warp", "bumper":
+			_apply_effect(type)
 			_reward(type, 50, PICKUP_COMBO_GAIN)
 			return
 		"radar":
@@ -2816,14 +2977,135 @@ func _encounter(object: Dictionary) -> void:
 				radar_speeding.emit(object.lane, world_driver().road_z + object.z)
 			return
 		"rocket":
-			_clear_active_bonus()
-			rocket_remaining = 400.0
-			rocket_grace = 0.0
-			_reward(type, 0, PICKUP_COMBO_GAIN)
+			# Fusée déjà sur la route dans une sauvegarde antérieure.
+			_ignite_rocket()
+			_reward("spell_rocket", 0, PICKUP_COMBO_GAIN)
 			return
 	_event(type)
 	if health == 0:
 		end_run()
+
+
+func _apply_effect(kind: String) -> void:
+	match kind:
+		"shield", "super_shield":
+			_clear_active_bonus()
+			if kind == "super_shield":
+				super_shield_charges = 3
+			shield_active = true
+		"warp":
+			var driver = world_driver()
+			if driver._defer_warps:
+				driver._pending_warps += 1
+			else:
+				driver._warp()
+		"bumper":
+			bumper_health = 1.0
+		_:
+			_activate_road_bonus(kind)
+
+
+func _spell_impact(kind: String, duration: float) -> Dictionary:
+	var effect := {"type": kind, "start": time, "duration": duration,
+		"x": road_x(road_z) + lane_x * LANE_WIDTH, "z": road_z, "height": jump_height, "yaw": world_heading}
+	impacts.append(effect)
+	return effect
+
+
+func _finish_warps() -> void:
+	# Les deux bus et le trafic doivent avoir fini le même sous-pas avant de
+	# déplacer le repère commun. Un aimant activé avant ce pas agit immédiatement.
+	_defer_warps = false
+	while _pending_warps > 0:
+		_pending_warps -= 1
+		_warp()
+
+
+func _warp() -> void:
+	var reference := Road.z_at_distance(Road.metres_at_z(course_z()) + WARP_METRES)
+	var previous_z := road_z
+	var players := contact_drivers()
+	for player in players:
+		player._spell_impact("spell_warp", 0.70)
+		player._end_dodge()
+		player.road_z = player._road_z_at_course(reference)
+		EpicSpell.rebase(player.epic, WARP_METRES)
+		if player.attack_spell != null and player.attack_spell.kind == AttackSpell.ULTRA_EAGLE:
+			player.attack_spell.warp_flock(WARP_METRES)
+		player.steer = 0.0
+		player.heading = 0.0
+		player.world_heading = atan(road_slope(player.road_z))
+		player._lane_motion = 0.0
+	# Le saut de position ne rapporte ni mètres conduits ni esquives.
+	_shift_road_items(previous_z - road_z)
+	_prune_objects(false)
+	for player in players:
+		player._clear_landing_zone()
+		player._update_lap()
+		player._guide_through_toll(0.0)
+		player._update_wheel_contact()
+	if _toll != null:
+		_update_toll_passage()
+
+
+func _attract_items(kind: String) -> void:
+	var driver = world_driver()
+	var effect := _spell_impact("spell_" + kind, 0.72)
+	effect.items = []
+	var pickups: Array[Dictionary] = []
+	# Figer le cercle et les positions avant de distribuer les bonus. Un warp
+	# aspiré peut déplacer le lanceur pendant cette même activation.
+	for item: Dictionary in driver._objects:
+		if item.get("collected", false) or item.has("impact"):
+			continue
+		var pickup := is_pickup(item.type)
+		if not pickup and (kind == "magnet" or (boss != null and boss.pickup_footprints.has(item.type))):
+			continue
+		if not _magnet_capture(effect, item, driver.road_z + item.z):
+			continue
+		item.collected = true
+		if pickup:
+			pickups.append({"object": item, "motion": effect.items.back()})
+	if kind == "super_magnet":
+		var vehicles: Array[Dictionary] = driver._traffic.vehicles
+		for i in range(vehicles.size() - 1, -1, -1):
+			var car := vehicles[i]
+			if not car.has("impact") and _magnet_capture(effect, car, driver.road_z + car.z):
+				vehicles.remove_at(i)
+	driver._prune_objects()
+	# Alterner les joueurs en commençant par le lanceur, sans écraser un sort,
+	# ni détourner une scie réservée. Les effets automatiques restent immédiats.
+	var players := contact_drivers()
+	var next := 0
+	for capture in pickups:
+		var item: Dictionary = capture.object
+		for offset in players.size():
+			var index := (next + offset) % players.size()
+			var recipient = players[index]
+			if item.get("spell_owner", recipient.player_index) != recipient.player_index:
+				continue
+			if item.type in SPELLS and recipient.spell_queue.size() >= recipient.spell_capacity():
+				continue
+			capture.motion.recipient = recipient.player_index
+			recipient._encounter(item)
+			next = (index + 1) % players.size()
+			break
+
+
+func _magnet_capture(effect: Dictionary, item: Dictionary, z: float) -> bool:
+	if absf(z - effect.z) > MAGNET_RADIUS:
+		return false
+	var x: float = road_x(z) + item.lane * LANE_WIDTH
+	if Vector2(x - effect.x, z - effect.z).length_squared() > MAGNET_RADIUS * MAGNET_RADIUS:
+		return false
+	effect.items.append({"type": item.type, "x": x, "z": z, "height": item.get("height", 0.0)})
+	return true
+
+
+func _ignite_rocket() -> void:
+	_clear_active_bonus()
+	rocket_remaining = 400.0
+	rocket_grace = 0.0
 
 
 func _cancel_shared_propulsion() -> void:
@@ -2850,12 +3132,14 @@ func _begin_alien_transport() -> void:
 
 
 func _activate_road_bonus(kind: String) -> void:
-	if kind == "spring":
+	if kind in ["spring", "super_spring"]:
+		if kind == "super_spring":
+			super_spring_charges = 3
 		spring_ready = true
 		return
 	_clear_active_bonus()
 	boost = 0.0
-	shield_active = false
+	shield_active = super_shield_charges > 0
 	slip = 0.0
 	if kind == "snowflake":
 		snowplow = {"z": road_z, "end_z": road_z + SNOWPLOW_METRES, "start": time,
@@ -2896,7 +3180,7 @@ func _record_snowplowed(item: Dictionary, group: String, z_delta := 0.0) -> void
 	snowplow[group].append(record)
 
 
-func _clear_alien_landing_zone() -> void:
+func _clear_landing_zone() -> void:
 	var driver = world_driver()
 	var partner = teammate()
 	var delta := boss_relative_z(0.0)
@@ -2911,33 +3195,69 @@ func _clear_alien_landing_zone() -> void:
 
 
 func _consume_shield() -> bool:
+	var partner = teammate()
+	if epic.get("kind") == "ultra_turtle" or (partner != null and partner.epic.get("kind") == "ultra_turtle"):
+		return true
 	if not shield_active:
 		return false
-	shield_active = false
+	var golden := super_shield_charges > 0
+	if golden:
+		super_shield_charges -= 1
+	shield_active = super_shield_charges > 0
 	impacts.append({
-		"type": "shield_used", "x": road_x(road_z) + lane_x * LANE_WIDTH, "z": road_z,
+		"type": "shield_used", "golden": golden, "x": road_x(road_z) + lane_x * LANE_WIDTH, "z": road_z,
 		"yaw": world_heading - spin_axis.y * spin_angle, "height": jump_height,
 		"velocity": Vector2(sin(world_heading), cos(world_heading)) * (speed / 3.6),
 		"start": time, "duration": SHIELD_BREAK_SECONDS,
 	})
-	_event("shield_used")
+	_event("shield_block" if shield_active else "shield_used")
 	return true
 
 
-func _take_off() -> void:
+func _take_off(event := "jump") -> void:
 	_end_dodge()
-	var has_spring := spring_ready
-	spring_ready = false
+	var rabbit := can_rabbit_jump()
+	var has_spring := rabbit or spring_ready
+	var second := event == "double_jump_again"
+	if not second:
+		airstyle_count = 0
+	if has_spring or event != "jump":
+		var impulse := _spell_impact("spell_jump", 0.62)
+		impulse.second = second
+		impulse.spring = has_spring
+	if not rabbit:
+		if super_spring_charges > 0:
+			super_spring_charges -= 1
+		spring_ready = super_spring_charges > 0
+	_jump_scale = 1.0
 	if has_spring:
 		_jump_scale = SPRING_JUMP_SCALE
 	elif active_bonus == "shock_absorber":
 		_jump_scale = SHOCK_JUMP_SCALE
 	var momentum := clampf((speed - 30.0) / 115.0, 0.0, 1.0)
-	_jump_rate = 1.0 / ((0.60 + 0.68 * momentum) * _jump_scale)
+	_jump_progress = 0.0
+	var duration := SPRING_JUMP_SECONDS if has_spring else (0.60 + 0.68 * momentum) * _jump_scale
 	_jump_peak = (1.75 + 2.9 * momentum) * _jump_scale
-	jump_height = 0.45 * _jump_scale
+	_jump_start_height = 0.45 * _jump_scale
+	if second or has_spring:
+		# Plafonner le vrai sommet de la parabole, départ du bus compris.
+		var peak := _jump_peak + _jump_start_height * 0.5 + _jump_start_height ** 2 / (16.0 * _jump_peak)
+		_jump_start_height = jump_height if second else 0.45
+		var rise := minf(peak, SPRING_JUMP_HEIGHT) - _jump_start_height
+		if second:
+			rise = clampf(DOUBLE_JUMP_HEIGHT - _jump_start_height, 0.0, peak)
+		_jump_peak = ((sqrt(rise) + sqrt(rise + _jump_start_height)) * 0.5) ** 2
+		if second and not has_spring:
+			duration *= sqrt(_jump_peak / peak)
+	_jump_rate = maxf(1.0 / duration, speed / (3.6 * MAX_JUMP_METRES))
+	jump_height = _jump_start_height
 	_update_wheel_contact()
-	_reward("spring_jump" if has_spring else "jump", 200 if has_spring else 100, 10)
+	# Le lapin permet de prolonger le même saut à volonté. Seul le départ
+	# depuis le sol marque des points, les figures restent comptées en vol.
+	if rabbit and second:
+		_event("rabbit_bounce")
+	else:
+		_reward("spring_jump" if has_spring and event == "jump" else event, 200 if has_spring else 100, 10)
 
 
 func _set_input(steering: float) -> void:
@@ -2992,9 +3312,12 @@ func _advance_spin(dt: float) -> void:
 	if spin_axis == Vector3.ZERO:
 		return
 	_spin_elapsed += dt
-	if _spin_elapsed >= _spin_duration:
+	if _spin_elapsed + 1e-8 >= _spin_duration:
+		# Une impulsion ou une figure mise en attente ne compte pas encore.
+		if _jump_rate > 0.0 and phase in ["driving", "pulling_in", "boss_intro"]:
+			airstyle_count += 1
 		var next := _queued_spin
-		var excess := _spin_elapsed - _spin_duration
+		var excess := maxf(0.0, _spin_elapsed - _spin_duration)
 		_reset_spin()
 		if next == Vector3.ZERO or _airtime_left() <= 0.0:
 			return
@@ -3013,6 +3336,20 @@ func _reset_spin() -> void:
 	_spin_elapsed = 0.0
 
 
+func _land_before(seconds: float) -> void:
+	if jump_height <= 0.0 or _jump_rate <= 0.0:
+		return
+	var rate := (1.0 - _jump_progress) / maxf(0.1, seconds - 0.1)
+	if rate <= _jump_rate:
+		return
+	# Raccourcir la parabole sans déplacer le bus ni accélérer sa montée.
+	# Le terme entre parenthèses dans _advance_jump reste identique à cet instant.
+	var peak := _jump_peak * _jump_rate / rate
+	_jump_start_height += 4.0 * (_jump_peak - peak) * _jump_progress
+	_jump_peak = peak
+	_jump_rate = rate
+
+
 func _advance_jump(dt: float) -> void:
 	var elapsed := balloon_elapsed
 	if elapsed >= 0.0:
@@ -3027,15 +3364,72 @@ func _advance_jump(dt: float) -> void:
 		return
 	if jump_height == 0.0:
 		return
+	# La fusée d’un des pilotes peut accélérer les deux bus après le décollage.
+	_jump_rate = maxf(_jump_rate, speed / (3.6 * MAX_JUMP_METRES))
 	_jump_progress = minf(1.0, _jump_progress + dt * _jump_rate)
-	jump_height = (0.45 * _jump_scale + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
+	jump_height = (_jump_start_height + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
 	_advance_spin(dt)
 	if _jump_progress == 1.0:
+		var figures := airstyle_count
 		_reset_jump()
+		if active_spell in ["jump", "double_jump"]:
+			_advance_spell()
+		if figures >= 3 and health > 0.0 and phase in ["driving", "pulling_in", "boss_intro"]:
+			_grant_airstyle(figures)
+
+
+static func _airstyle_rarity(figures: int, roll: int) -> String:
+	if figures >= 6:
+		return "EPIC"
+	if figures == 3:
+		return "C" if roll <= 75 else "U"
+	# À quatre ou cinq figures, conserver le tirage sur 95 parts sans EPIC.
+	if roll <= 20:
+		return "C"
+	return "U" if roll <= 80 else "R"
+
+
+func _grant_airstyle(figures: int) -> void:
+	# Même récompense à la reprise et en LAN, sans modifier la route ni le tirage de l’autre pilote.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(course_seed, player_index, _airstyle_draws))
+	_airstyle_draws += 1
+	airstyle_figures = figures
+	airstyle_rarity = _airstyle_rarity(figures, rng.randi_range(1, 100 if figures == 3 else 95))
+	var choices: Array[String] = []
+	var driver = world_driver()
+	for kind: String in AIRSTYLE_REWARDS[airstyle_rarity]:
+		if airstyle_rarity == "EPIC" and (kind == EpicSpell.GIGA) != (figures >= 8):
+			continue
+		if not driver._road_loot_unlocked(kind):
+			continue
+		# Le duel de Brice met de côté jusqu’à une file d’OVNI par pilote.
+		if kind == "alien" and (boss != null or spell_queue.count(kind) + airstyle_pending.count(kind) >= spell_capacity()):
+			continue
+		if kind == "warp" and (phase != "driving" or driver.phase != "driving"):
+			continue
+		choices.append(kind)
+	airstyle_reward = choices[rng.randi_range(0, choices.size() - 1)]
+	if airstyle_reward in SPELLS:
+		# Le saut qui vient de se terminer occupe encore son socle pendant le fondu.
+		if active_spell == "jump" and _spell_finished_at >= 0.0 and spell_queue.size() >= spell_capacity():
+			_consume_spell(0)
+			active_spell = ""
+		if not store_spell(airstyle_reward):
+			airstyle_pending.append(airstyle_reward)
+	else:
+		_apply_effect(airstyle_reward)
+	var burst := _spell_impact("airstyle", 1.15)
+	burst.figures = figures
+	burst.rarity = airstyle_rarity
+	burst.reward = airstyle_reward
+	_event("airstyle")
 
 
 func _reset_jump() -> void:
 	jump_height = 0.0
+	airstyle_count = 0
+	_jump_start_height = 0.0
 	_reset_spin()
 	_jump_progress = 0.0
 	_jump_rate = 0.0

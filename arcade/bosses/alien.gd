@@ -132,7 +132,7 @@ func advance(run, dt: float) -> void:
 		if player.jump_height == 0.0:
 			_hit_this_jump.erase(player.player_index)
 		if active and combat_phase == CombatPhase.CLOSE and not _hit_this_jump.has(player.player_index) \
-				and player.jump_scale == player.SPRING_JUMP_SCALE and _touches_coach(player):
+				and player.jump_scale > 1.0 and _touches_coach(player):
 			_hit_this_jump[player.player_index] = true
 			_take_hit(player, 0.0)
 			player._event("alien_boss_hit")
@@ -216,7 +216,8 @@ func fill_road(run) -> void:
 
 
 func _touches_coach(run) -> bool:
-	if run.jump_height <= 0.0 or run.jump_height + COACH_ROOF < height - HULL_UNDERSIDE:
+	if run.jump_height <= 0.0 or run.jump_height + COACH_ROOF < height - HULL_UNDERSIDE \
+			or run.jump_height > height + HULL_UNDERSIDE:
 		return false
 	var relative_z: float = run.boss_relative_z(z)
 	var saucer_z: float = run.road_z + relative_z

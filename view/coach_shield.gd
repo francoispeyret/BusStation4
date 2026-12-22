@@ -12,6 +12,8 @@ const OUTLINE: Array[Vector3] = [
 const RIM := Color(0.65, 1.0, 0.96, 0.97)
 const RIM_SIDE := Color(0.14, 0.63, 0.70, 0.68)
 const RIM_BEVEL := Color(0.30, 0.87, 0.88, 0.72)
+# La teinte multiplie le cyan du verre et préserve le contraste entre ses facettes.
+const GOLD := Color(4.6, 0.81, 0.085)
 
 var _panel: MeshInstance3D
 var _burst := Node3D.new()
@@ -63,6 +65,7 @@ func render_run(run, coach: Node3D, model: Dictionary, reduced_motion: bool) -> 
 	_burst.hide()
 	if _panel.visible:
 		_panel.global_transform = coach.global_transform * _mount(model)
+		_panel.material_override.albedo_color = GOLD if run.super_shield_charges > 0 else Color.WHITE
 	for i in range(run.impacts.size() - 1, -1, -1):
 		var impact: Dictionary = run.impacts[i]
 		if impact.type == "shield_used":
@@ -92,7 +95,8 @@ func _shatter(run, model: Dictionary, impact: Dictionary, reduced_motion: bool) 
 		shard.rotation = Vector3.ZERO if reduced_motion else progress * Vector3(2.1 - (i % 3) * 1.3,
 			2.8 * signf(centre.x), (0.6 + 0.32 * (i % 4)) * -signf(centre.x))
 		shard.scale = Vector3.ONE * shrink
-	_shard_paint.albedo_color.a = 1.0 - smoothstep(0.23, 1.0, progress)
+	var tint := GOLD if impact.get("golden", false) else Color.WHITE
+	_shard_paint.albedo_color = Color(tint, 1.0 - smoothstep(0.23, 1.0, progress))
 	_burst.show()
 
 

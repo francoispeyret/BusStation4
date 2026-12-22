@@ -2,11 +2,13 @@ extends Control
 
 const Lives := preload("res://ui/lives.gd")
 const CoopMenu := preload("res://ui/coop_menu.gd")
+const AirstyleMeter := preload("res://ui/airstyle_meter.gd")
 const HEART_ROW_SIZE := Vector2(3.0 * Lives.SIZE, Lives.SIZE)
 const COLUMN_WIDTH := 169.0
 
 var _scores: Array[Label] = []
 var _effects: Array[Label] = []
+var _airstyle: Array[AirstyleMeter] = []
 var _lives: Array[Lives] = []
 
 
@@ -18,6 +20,9 @@ func _ready() -> void:
 		column.size_flags_vertical = Control.SIZE_SHRINK_END
 		column.add_theme_constant_override("separation", 4)
 		$Players.add_child(column)
+		var meter := AirstyleMeter.new()
+		column.add_child(meter)
+		_airstyle.append(meter)
 		var effect := _add_label(column, 14)
 		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		effect.hide()
@@ -45,6 +50,7 @@ func show_driver(player: int, state, score: String, status: String, delta: float
 	var combo: String = ("%.2f" % (state.combo_hundredths / 100.0)).replace(".", ",")
 	_scores[player].text = "J%d · %s pts · ×%s" % [player + 1, score, combo]
 	_lives[player].update_lives(state.health, delta, not reduced_motion, state.bumper_health)
+	_airstyle[player].refresh(state, reduced_motion)
 	_effects[player].text = "Course terminée" if state.finished and status.is_empty() else status
 	_effects[player].visible = not _effects[player].text.is_empty()
 

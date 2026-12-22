@@ -3,6 +3,7 @@ extends SceneTree
 const Run := preload("res://arcade/run.gd")
 const CoopRun := preload("res://arcade/coop_run.gd")
 const AttackSpell := preload("res://arcade/attack_spell.gd")
+const Snapshot := preload("res://arcade/run_snapshot.gd")
 const FRAME := 1.0 / 60.0
 const NEUTRAL: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 
@@ -12,6 +13,12 @@ var _failed := false
 func _initialize() -> void:
 	_test_queue()
 	_test_saw()
+	_test_bike()
+	_test_super_bike()
+	_test_coop_bikes()
+	_test_super_saw()
+	_test_chain_eagles()
+	_test_ultra_eagle()
 	_test_beach_ball()
 	_test_eagle()
 	_test_eagle_ignores_harmless_targets()
@@ -21,7 +28,7 @@ func _initialize() -> void:
 	_test_coop_eagle_aim()
 	_test_coop_driver_switch()
 	if not _failed:
-		print("Scie, ballon et aigle vérifiés en solo et en coop.")
+		print("Scies, vélos, ballon et aigles vérifiés en solo et en coop.")
 	quit(1 if _failed else 0)
 
 
@@ -109,6 +116,193 @@ func _test_saw() -> void:
 	_drive(run, AttackSpell.SAW_SECONDS)
 	_check(events.count("spell_saw_ricochet") > 1 and not car in run.traffic and run.attack_spell == null
 		and run.spell_queue.is_empty() and run.health == Run.MAX_HEALTH, "Les ricochets cessent en fin de vol et la voiture ne gêne plus la route.")
+
+
+func _test_bike() -> void:
+	var run := _quiet_run()
+	_collect(run, AttackSpell.BIKE)
+	_check(run.release_spell() and run.attack_spell != null, "Le vélo se lance sur commande.")
+	var shot := run.attack_spell
+	if shot == null:
+		return
+	var landing := shot.position.z + 100.0
+	var goal := run.road_z + _relative_z(run, landing)
+	run._add_object(0, _relative_z(run, shot.position.z + 20.0), "barrier")
+	var below := run.objects.back() as Dictionary
+	run._add_object(-0.9, _relative_z(run, landing), "barrier")
+	var edge := run.objects.back() as Dictionary
+	run._add_object(-1.5, _relative_z(run, landing), "barrier")
+	var outside := run.objects.back() as Dictionary
+	var car := run._traffic.add_vehicle("car", 1, 0.9, _relative_z(run, landing))
+	car.speed = 0.0
+	car.swerve_at = -1.0
+	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
+	_check(shot.position.y > 4.0 and is_equal_approx(shot.landing_z(), goal)
+		and not below.get("collected", false) and not edge.get("collected", false),
+		"Le vélo survole l’ancienne cible à 20 m et annonce sa réception à 100 m.")
+	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
+	_check(shot.finished and is_zero_approx(shot.position.y) and is_equal_approx(shot.absolute_z(), goal)
+		and not below.get("collected", false)
+		and edge.get("collected", false) and car.get("destroyed", false) and not outside.get("collected", false),
+		"L’impact du vélo couvre un disque de deux voies.")
+
+
+func _test_super_bike() -> void:
+	var run := _quiet_run()
+	_collect(run, AttackSpell.SUPER_BIKE)
+	_check(run.release_spell() and run.attack_spell != null, "Le SUPER vélo démarre.")
+	var shot := run.attack_spell
+	if shot == null:
+		return
+	var start := shot.position.z
+	var obstacles: Array[Dictionary] = []
+	for kind in ["oil", "repair", "duck", "tree_trunk"]:
+		run._add_object(0.0, _relative_z(run, start + 5.0), kind)
+		obstacles.append(run.objects.back())
+	run._add_object(0.0, _relative_z(run, start + 101.0), "barrier")
+	var beyond := run.objects.back() as Dictionary
+	run._add_object(-1.0, _relative_z(run, start + 70.0), "barrier")
+	var adjacent := run.objects.back() as Dictionary
+	var bus := run._traffic.add_vehicle("bus", 1, 0.0, _relative_z(run, start + 96.0))
+	bus.speed = 0.0
+	var moto := run._traffic.add_vehicle("motorcycle", 1, 0.0, _relative_z(run, start + 9.0))
+	moto.speed = 0.0
+	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
+	_check(obstacles[0].get("collected", false) and not bus.get("destroyed", false),
+		"Le SUPER vélo nettoie la voie au fur et à mesure de sa progression.")
+	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
+	_check(shot.finished and is_zero_approx(shot.position.y) and is_equal_approx(shot.position.z - start, 100.0)
+		and not beyond.get("collected", false) and not adjacent.get("collected", false),
+		"Le SUPER vélo roule 100 m sur une voie.")
+	_check(obstacles[3].get("collected", false) and bus.get("destroyed", false)
+		and not obstacles[1].get("collected", false) and not obstacles[2].get("collected", false)
+		and not moto.get("destroyed", false), "Il épargne les bonus, les animaux et les deux-roues.")
+
+
+func _test_coop_bikes() -> void:
+	var race := CoopRun.new()
+	race.start(42)
+	var driver := race.players[0]
+	var second := race.players[1]
+	_clear_road(driver)
+	second.depth_offset = 12.0
+	second.road_z = second._road_z_at_course(driver.course_z())
+	driver._ignite_rocket()
+	driver.speed = Run.ROCKET_SPEED
+	second.speed = driver.speed
+	driver.store_spell(AttackSpell.BIKE)
+	second.store_spell(AttackSpell.SUPER_BIKE)
+	for player in race.players:
+		var goal := player.road_z + _relative_z(player, Run.BUS_HALF_LENGTH + 0.40 + 100.0)
+		driver._add_object(player.lane_x, goal - driver.road_z, "barrier")
+	var half := ceili(AttackSpell.BIKE_SECONDS * 0.5 / FRAME)
+	for i in half:
+		race.step(FRAME, NEUTRAL, 3 if i == 0 else 0)
+	for player in race.players:
+		_check(player.attack_spell != null and player.attack_spell.absolute_z() > player.road_z + Run.BUS_HALF_LENGTH,
+			"À 300 km/h, chaque vélo garde de l’avance sur son lanceur.")
+	var copy := Snapshot.decode_coop(Snapshot.encode_coop(race))
+	_check(copy != null, "Reprise des deux vélos sous fusée.")
+	if copy == null:
+		return
+	for i in half + 1:
+		race.step(FRAME, NEUTRAL)
+		copy.step(FRAME, NEUTRAL)
+	_check(driver.objects.is_empty() and Snapshot.encode_coop(race) == Snapshot.encode_coop(copy),
+		"Après reprise, les deux vélos atteignent les cibles à 100 m de leurs départs décalés.")
+
+
+func _test_super_saw() -> void:
+	var race := CoopRun.new()
+	race.start(42)
+	var driver := race.players[0]
+	var second := race.players[1]
+	_clear_road(driver)
+	second.store_spell(AttackSpell.SUPER_SAW)
+	for side in [-1, 1]:
+		driver._add_object(second.lane_x + side, _relative_z(driver, 8.0), "barrier")
+	race.step(FRAME, NEUTRAL, 2)
+	var shot := second.attack_spell
+	_check(shot != null and shot.twin != null, "J2 lance les deux scies ensemble.")
+	if shot == null or shot.twin == null:
+		return
+	_check(is_equal_approx(shot.direction.x, shot.direction.z)
+		and is_equal_approx(shot.twin.direction.x, -shot.direction.x), "Les deux lames partent à ±45°.")
+	var copy := Snapshot.decode_coop(Snapshot.encode_coop(race))
+	_check(copy != null, "La sauvegarde contient les deux lames.")
+	for i in 12:
+		race.step(FRAME, NEUTRAL)
+		if copy:
+			copy.step(FRAME, NEUTRAL)
+	_check(driver.objects.is_empty() and shot.direction.x < 0.0 and shot.twin.direction.x < 0.0,
+		"Les lames dégagent les deux côtés puis celle de droite rebondit seule.")
+	if copy:
+		_check(Snapshot.encode_coop(race) == Snapshot.encode_coop(copy), "Les deux ricochets survivent à la reprise.")
+
+
+func _test_chain_eagles() -> void:
+	for kind in [AttackSpell.SUPER_EAGLE, AttackSpell.MEGA_EAGLE]:
+		var run := _quiet_run()
+		_collect(run, kind)
+		for i in 6:
+			run._add_object(float(i % 3 - 1), _relative_z(run, 20.0 + 10.0 * i), "barrier")
+		_check(run.release_spell(), "Lancement de " + kind)
+		_drive(run, 1.5)
+		var limit := 3 if kind == AttackSpell.SUPER_EAGLE else 5
+		_check(run.objects.size() == 6 - limit and run.attack_spell == null and run.spell_queue.is_empty(),
+			"Le sort %s disparaît après %d cibles distinctes." % [kind, limit])
+
+	var duel := Run.new()
+	duel.start_level_test(Run.TAXI_BOSS_LAP - 1, 38)
+	var boss := duel.boss
+	_drive(duel, boss.entrance_seconds + FRAME)
+	duel.continue_boss_dialogue()
+	boss.attack_spell_recovery = 0.0
+	duel.store_spell(AttackSpell.MEGA_EAGLE)
+	_check(duel.release_spell(), "Le MÉGA aigle peut viser un boss.")
+	_drive(duel, 1.2)
+	_check(boss.health == boss.max_health - 1, "Un boss sans délai de récupération compte pour une seule cible.")
+
+
+func _test_ultra_eagle() -> void:
+	var run := _quiet_run()
+	var hits: Array[int] = []
+	run.event_happened.connect(func(kind: String, points: int):
+		if kind == "gwen_eagle_hit":
+			hits.append(points))
+	for row in 6:
+		for lane in [-1, 0, 1]:
+			run._add_object(lane, _relative_z(run, 20.0 + 16.0 * row), "barrier")
+	_check(run.store_spell(AttackSpell.ULTRA_EAGLE) and run.release_spell(), "Stockage et lancement de l’ULTRA aigle")
+	var lead := run.attack_spell
+	if lead == null:
+		return
+	_drive(run, 0.25)
+	_check(hits.size() == 3 and lead._remaining_hits == 4 and lead.left_wing._remaining_hits == 4
+		and lead.right_wing._remaining_hits == 4, "Chaque aigle saisit une cible différente de la première rangée.")
+	_drive(run, 1.25)
+	_check(hits.size() == 15 and run.objects.size() == 3 and run.attack_spell == null and run.spell_queue.is_empty()
+		and lead._remaining_hits == 0 and lead.left_wing._remaining_hits == 0 and lead.right_wing._remaining_hits == 0,
+		"Les trois aigles s’arrêtent chacun après cinq impacts et consomment un seul emplacement.")
+	var race := CoopRun.new()
+	race.start(42)
+	var driver := race.camera_run()
+	_clear_road(driver)
+	for player in race.players:
+		player.store_spell(AttackSpell.ULTRA_EAGLE)
+	for lane in [-2, 0, 2]:
+		driver._traffic.add_vehicle("car", -1, lane, 65.0)
+	race.step(FRAME, NEUTRAL, 3)
+	var copy := Snapshot.decode_coop(Snapshot.encode_coop(race))
+	_check(copy != null, "Reprise de deux trios lancés simultanément")
+	if copy == null:
+		return
+	for frame in 64:
+		race.step(FRAME, NEUTRAL)
+		copy.step(FRAME, NEUTRAL)
+	_check(Snapshot.encode_coop(race) == Snapshot.encode_coop(copy)
+		and driver.traffic.all(func(car): return car.get("destroyed", false)),
+		"Le rejeu conserve les six trajectoires et les impacts sur les voitures en mouvement.")
 
 
 func _test_beach_ball() -> void:

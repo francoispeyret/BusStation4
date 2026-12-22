@@ -114,6 +114,7 @@ func _test() -> void:
 	_check(bar.handle_input(_key(KEY_2), run) and run.active_spell == Run.Surfer.BALL
 		and run.spell_queue.back() == "balloon" and run.boss.projectiles.size() == 1,
 		"L’accès direct renvoie le ballon de plage et conserve le ballon de vol.")
+	_test_power_icons(run, stack, bar, model)
 	bar.refresh(null)
 	_check(not bar.visible, "La barre disparaît en quittant la conduite solo")
 	bar.free()
@@ -121,3 +122,40 @@ func _test() -> void:
 	if not failed:
 		print("File des pouvoirs vérifiée avec trois socles, permutation, touches directes, manette et tactile.")
 	quit(1 if failed else 0)
+
+
+func _test_power_icons(run: Run, stack: Stack, bar: Shortcuts, model: Dictionary) -> void:
+	var icons: Array[Mesh] = []
+	for kind: String in Run.SPELLS:
+		run.start(23, false, 0.0, 0.0, {"direct": 1})
+		run.store_spell(kind)
+		bar.refresh(run)
+		stack.render_run(run, true, model)
+		var icon := stack._icons[0].mesh
+		_check(icon != null and icon not in icons and icon.get_aabb().has_volume()
+			and icon == Stack.Models.spell_icon(kind) and kind in Stack.Models.PICKUP_COLORS,
+			"Le pouvoir %s a une icône distincte et un anneau coloré." % kind)
+		_check(kind in Shortcuts.TITLES and bar._slots[0].text == Shortcuts.TITLES[kind],
+			"Le raccourci de %s affiche son libellé français." % kind)
+		icons.append(icon)
+
+	run.start(23, false, 0.0, 0.0, {"direct": 1, "capacity": 1})
+	run.store_spell("bike")
+	run.store_spell("double_jump")
+	bar.refresh(run)
+	_check(bar.handle_input(_key(KEY_2), run) and run.can_double_jump()
+		and not bar._slots[0].disabled and bar._slots[1].disabled,
+		"Après la première impulsion, seul le saut en tête de file reste accessible.")
+	_check(bar.handle_input(_key(KEY_1), run) and not run.can_double_jump() and bar._slots[0].disabled,
+		"Le raccourci direct permet de ressauter une fois en vol.")
+
+	run.start(23, false, 0.0, 0.0, {"direct": 1, "capacity": 2})
+	for kind in ["bike", "rocket", "magnet"]:
+		run.store_spell(kind)
+	stack.render_run(run, false, model)
+	var first := stack._bases[0].position
+	var last := stack._bases[2].position
+	_check(run.release_spell(1), "Lancement direct de la fusée entre le vélo et l’aimant.")
+	stack.render_run(run, false, model)
+	_check(stack._bases[0].position.is_equal_approx(first) and stack._bases[1].position.is_equal_approx(last),
+		"Seul l’aimant avance après le lancement de la fusée en milieu de file.")

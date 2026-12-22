@@ -23,6 +23,29 @@ static func build() -> Dictionary:
 		"pothole": _render([[132, 46, 0.18, 0.0, 0.22, true]]),
 		"oil": _render([[340, 100, 0.36, 0.0, 0.07, true]]),
 		"spin": _render([[659, 988, 0.15, 0.0, 0.095, false], [988, 1319, 0.19, 0.095, 0.085, false]]),
+		"airstyle_C": _chord([523, 784, 1047, 1319]),
+		"airstyle_U": _chord([523, 784, 1047, 1319, 1568]),
+		"airstyle_R": _chord([523, 784, 1047, 1319, 1568, 1976, 2093]),
+		"airstyle_EPIC": _chord([392, 523, 784, 988, 1175, 1568, 1976, 2093, 2637, 3136]),
+		"spell_ultra_eagle": _render([[1700, 175, 0.48, 0.0, 0.12, true], [180, 39, 0.74, 0.06, 0.27, true],
+			[1260, 2600, 0.23, 0.14, 0.09, false], [2390, 940, 0.52, 0.26, 0.08, false]]),
+		"spell_ultra_ram": _render([[330, 83, 0.32, 0, 0.2, true], [390, 98, 0.32, 0.12, 0.18, true],
+			[444, 110, 0.36, 0.24, 0.18, true], [960, 120, 0.52, 0.32, 0.15, true]]),
+		"spell_ultra_moth": _render([[196, 988, 0.64, 0, 0.12, false], [659, 130, 0.81, 0.12, 0.14, false],
+			[523, 1047, 0.66, 0.22, 0.10, false]]),
+		"spell_ultra_butterfly": _chord([659, 988, 1319, 1661, 1976, 2637, 1976, 2637]),
+		"spell_ultra_turtle": _chord([196, 294, 392, 494, 587, 784, 988, 1175]),
+		"spell_ultra_cat": _render([[610, 1010, 0.16, 0, 0.13, false], [1030, 540, 0.41, 0.13, 0.13, false],
+			[1850, 1080, 0.30, 0.2, 0.048, true]]),
+		"epic_paw": _render([[760, 160, 0.10, 0, 0.14, true], [200, 980, 0.13, 0.01, 0.10, false]]),
+		"spell_ultra_rabbit": _chord([523, 784, 1047, 784, 1047, 1568, 2093]),
+		"spell_ultra_fennec": _render([[96, 780, 0.49, 0, 0.15, true], [1010, 64, 0.65, 0.26, 0.17, true],
+			[190, 41, 0.73, 0.28, 0.21, false]]),
+		"spell_ultra_whale": _render([[118, 360, 0.62, 0, 0.2, false], [378, 164, 0.62, 0.46, 0.2, false],
+			[800, 280, 0.74, 0.36, 0.09, true]]),
+		"spell_giga_eagle": _chord([147, 220, 294, 440, 587, 880, 1175, 1760, 2349]),
+		"epic_thunder": _render([[1600, 42, 0.18, 0, 0.17, true], [102, 27, 0.52, 0.02, 0.26, true],
+			[440, 65, 0.19, 0.12, 0.07, true]]),
 		"boost": _chord([392, 494, 659]),
 		"repair": _chord([523, 659, 784]),
 		"lap": _chord([523, 659, 784, 1047]),
@@ -33,6 +56,22 @@ static func build() -> Dictionary:
 		"toll_hard": _chord([523, 784, 1047]),
 		"ticket": _chord([784, 1175]),
 		"shield": _chord([330, 523, 698]),
+		"super_shield": _chord([392, 587, 784, 988, 1175]),
+		"shield_block": _render([[1568, 784, 0.21, 0.0, 0.20, false], [1175, 1175, 0.27, 0.05, 0.13, false]]),
+		"super_spring": _chord([659, 988, 1319, 1661]),
+		"warp": _render([[1370, 88, 0.16, 0.0, 0.20, false], [97, 1420, 0.27, 0.10, 0.22, true],
+			[1568, 2093, 0.19, 0.28, 0.13, false]]),
+		"spell_jump": _render([[196, 988, 0.32, 0.0, 0.26, false], [92, 48, 0.16, 0.0, 0.17, true]]),
+		"spell_double_jump": _render([[247, 1175, 0.30, 0.0, 0.25, false], [494, 1568, 0.25, 0.07, 0.13, false]]),
+		"double_jump_again": _render([[392, 1568, 0.23, 0.0, 0.23, true], [784, 2093, 0.31, 0.08, 0.16, false]]),
+		"spell_magnet": _magnet(false), "spell_super_magnet": _magnet(true),
+		"spell_rocket": _render([[147, 55, 0.38, 0.0, 0.24, true], [196, 784, 0.40, 0.05, 0.17, true]]),
+		"spell_bike": _render([[1661, 1661, 0.24, 0.0, 0.20, false], [2093, 2093, 0.30, 0.10, 0.18, false]]),
+		"spell_super_bike": _render([[165, 659, 0.33, 0.0, 0.18, true], [1661, 1661, 0.20, 0.0, 0.22, false],
+			[2093, 2093, 0.25, 0.07, 0.17, false], [2637, 2637, 0.25, 0.14, 0.11, false]]),
+		"bike_land": _render([[190, 43, 0.25, 0.0, 0.29, true], [712, 190, 0.12, 0.015, 0.09, true]]),
+		"bike_hit": _render([[715, 108, 0.14, 0.0, 0.18, true], [2470, 850, 0.11, 0.04, 0.12, false]]),
+		"eagle_ignition": _render([[147, 37, 0.51, 0.0, 0.26, true], [220, 880, 0.30, 0.03, 0.14, true]]),
 		"shock_absorber": _chord([494, 392, 330]),
 		"spell_stored": _render([[615, 805, 0.095, 0.0, 0.23, true],
 			[945, 1175, 0.195, 0.048, 0.27, false], [1890, 2350, 0.10, 0.048, 0.06, false]]),
@@ -97,6 +136,18 @@ static func build() -> Dictionary:
 			[504, 187, 0.18, 0.09, 0.19, true], [379, 121, 0.28, 0.22, 0.24, true],
 			[936, 250, 0.28, 0.31, 0.12, false], [158, 42, 0.27, 0.51, 0.30, true]]),
 	}
+
+static func _magnet(charged: bool) -> AudioStreamWAV:
+	var tones := [[98, 588, 0.44, 0.0, 0.16, true], [784, 98, 0.53, 0.0, 0.12, false]]
+	var delay := 0.0
+	for note: int in [392, 587, 784, 988, 1175, 1568]:
+		tones.append([note, note * 1.06, 0.16, delay, 0.15, false])
+		delay += 0.072
+	if charged:
+		tones.append([220, 44, 0.35, delay, 0.26, true])
+		tones.append([1568, 2350, 0.21, delay, 0.17, false])
+	return _render(tones)
+
 
 static func _snowplow_ascension() -> AudioStreamWAV:
 	const DURATION := 3.75

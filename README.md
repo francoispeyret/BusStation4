@@ -149,9 +149,44 @@ Au premier lancement et après réinitialisation, J1 accélère avec la touche s
 
 En solo, un **drift** déplace le bus de 0,6 à 1,5 voie selon le rang d’Esquive. Deux appuis espacés de moins d’une seconde réduisent la portée de 0,3 voie par enchaînement, avec un minimum de 0,6 voie. En coop, chaque drift couvre une voie.
 
+### Sorts et effets
+
+Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A / croix** à la manette pour lancer le premier. La **fusée** attend elle aussi votre signal. Elle propulse les deux bus sur 400 m et protège encore deux secondes après la poussée, sauf contre les bus et les camions.
+
+| Pouvoir | Utilisation |
+| --- | --- |
+| Saut et double saut | Décollez sans tremplin. Avec le double saut, rappuyez en vol pour repartir de l’altitude actuelle ou conservez le deuxième saut pour plus tard. |
+| Ressort et SUPER ressort | À 70 km/h, le saut dure 2,45 s et monte à 6,7 m. Même sous fusée, il reste limité à 7,5 m de haut et 120 m par impulsion. Une relance en vol peut atteindre 9 m. Le SUPER ressort agit sur trois sauts. |
+| Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Le warp avance de 100 m sur la même voie. En coop, les deux bus se téléportent ensemble et conservent leur écart. Les mètres sautés ne rapportent ni points de distance ni esquives. |
+| Protections | Le bouclier absorbe un choc, le SUPER bouclier doré en absorbe trois. Le pare-choc ajoute un cœur bonus en forme de bouclier dans la barre de vie. |
+| Vélo et SUPER vélo | Le vélo retombe 100 m plus loin sur une largeur de deux voies. Le SUPER vélo balaie une voie sur 100 m en épargnant les bonus et les pare-chocs. |
+| Scie et SUPER scie | La scie rebondit sur les bords de la chaussée. La SUPER scie lance deux lames à 45° de chaque côté. |
+| Aigles | L’aigle poursuit une cible. Le SUPER aigle bleu peut toucher trois cibles à la suite et le MÉGA aigle de feu jusqu’à cinq. |
+| Aimant et SUPER aimant | Dans un cercle de cinq voies de diamètre, les bonus se répartissent entre les pilotes en commençant par le lanceur. Les sorts en trop disparaissent. Le SUPER aimant retire aussi les obstacles et les véhicules. |
+| Flocon et OVNI | Le flocon lance un chasse-neige. L’OVNI dépose les pilotes en fin de tour, hors combat. |
+
+Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à la fois. La priorité va à l’hypnose qui inverse les commandes, puis à l’amortisseur qui réduit les sauts et protège des nids-de-poule, au ressort simple et enfin au bouclier simple. En plein double saut, la seconde impulsion reste prioritaire.
+
+### Sorts épiques
+
+Les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Réussissez six ou sept figures en un saut pour obtenir l’un des neuf ULTRA de puissance 5, ou huit figures et plus pour le GIGA aigle de puissance 10. Ils attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
+
+| Sort | Effet |
+| --- | --- |
+| ULTRA aigle | Trois aigles aux traînées rouges et noires se répartissent les cibles. Chacun peut en détruire cinq. |
+| ULTRA moutmout | Pendant 4 s, le troupeau entre en diagonale, balaie deux voies en serpentant puis quitte la route. |
+| ULTRA sphynx | Les ondes du papillon de nuit expulsent les véhicules en circulation pendant 10 s. |
+| ULTRA papillon | Les paillettes du papillon de jour font fondre les obstacles dans la chaussée pendant 10 s. |
+| ULTRA tortue | Une carapace protège les deux bus pendant 6 s. Chaque pilote récupère un quart de cœur toutes les demi-secondes. |
+| ULTRA chat | Pendant 6 s, le chat lance des balles depuis le bord de l’écran sur les obstacles et les véhicules. |
+| ULTRA lapin | Décollez puis rappuyez sur **Lancer un sort** pour ressauter à volonté pendant 10 s, même en vol. Le ressort est inclus. Les relances aériennes prolongent votre série sans multiplier les points de décollage. |
+| ULTRA fennec | Un brouillard de sable enveloppe la route pendant 5 s. Le cyclone large de deux voies et demie emporte les obstacles et les véhicules à moins de 10 m du bus. |
+| ULTRA baleine | La baleine glisse sur 150 m entre deux déferlantes. Elle laisse les bonus et les tremplins en place et remplace chaque obstacle par une flaque d’eau. |
+| GIGA aigle | Un griffon géant porte un nain qui abat son marteau et foudroie les ennemis pendant 5 s. |
+
 ### Figures en vol
 
-Après un tremplin, vous pouvez lancer une figure à **n’importe quelle vitesse** tant qu’il reste au moins **0,34 s de vol**. Avec un amortisseur, le saut est trop court, sauf si un ressort est chargé. Une fois en l’air, donnez une nouvelle impulsion sur l’une de vos commandes habituelles. Si vous mainteniez déjà une touche au décollage, relâchez-la puis appuyez de nouveau.
+Après un tremplin ou un sort de saut, vous pouvez lancer une figure à **n’importe quelle vitesse** tant qu’il reste au moins **0,34 s de vol**. Avec un amortisseur, le saut est trop court, sauf si un ressort est chargé. Une fois en l’air, donnez une nouvelle impulsion sur l’une de vos commandes habituelles. Si vous mainteniez déjà une touche au décollage, relâchez-la puis appuyez de nouveau.
 
 | Commande en vol | Figure |
 | --- | --- |
@@ -160,7 +195,22 @@ Après un tremplin, vous pouvez lancer une figure à **n’importe quelle vitess
 | Arrière (ralentir) | Salto arrière |
 | Drift à gauche ou à droite | 360° horizontal du côté choisi |
 
-Vous pouvez préparer la figure suivante juste avant la fin de la précédente. Chaque figure rapporte **50 points de base** et ajoute **0,05 au combo**. Le ressort double le temps de vol et permet de prolonger l’enchaînement. Après un choc fatal contre un poids lourd, les mêmes commandes restent disponibles jusqu’au premier rebond, sans modifier le score.
+Vous pouvez préparer la figure suivante juste avant la fin de la précédente. Chaque figure rapporte **50 points de base** et ajoute **0,05 au combo**. Après un choc fatal contre un poids lourd, les mêmes commandes restent disponibles jusqu’au premier rebond, sans modifier le score.
+
+### Récompenses AIRSTYLE
+
+Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’atterrissage. Chaque figure terminée remplit une des huit barrettes du compteur AIRSTYLE. À 70 km/h, un ressort vous laisse le temps de réussir quatre figures. Pour atteindre huit figures, combinez le SUPER ressort et le double saut, puis relancez après la quatrième figure. Le lapin permet aussi de prolonger la série.
+
+| Figures terminées | Commun | Peu commun | Rare | Épique |
+| --- | ---: | ---: | ---: | ---: |
+| 3 | 75 % | 25 % | 0 % | 0 % |
+| 4 ou 5 | 21,05 % | 63,16 % | 15,79 % | 0 % |
+| 6 ou 7 | 0 % | 0 % | 0 % | Un ULTRA au hasard |
+| 8 et plus | 0 % | 0 % | 0 % | GIGA aigle |
+
+Seul le meilleur palier compte. Les ailes qui apparaissent à l’atterrissage annoncent la rareté du gain, du vert menthe au bleu puis au violet et à l’or.
+
+Les effets automatiques s’appliquent à la réception. Les sorts rejoignent le toit dans l’ordre où vous les gagnez, dès qu’un emplacement se libère. En coop, chaque pilote a son propre compteur et reçoit son propre pouvoir.
 
 ### Personnaliser les touches
 

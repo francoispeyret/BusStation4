@@ -54,7 +54,7 @@ func step(dt: float, inputs: Array[Vector4], spell_presses := 0, dodges := Vecto
 	var previous_boss := driver.boss
 	for player in players:
 		if (spell_presses & (1 << player.player_index)) != 0:
-			player.release_spell()
+			player.request_power(inputs[player.player_index].y > 0.0)
 		player.request_dodge(dodges[player.player_index])
 	var raw_driver := inputs[_driver_index]
 	var raw_partner := inputs[1 - _driver_index]

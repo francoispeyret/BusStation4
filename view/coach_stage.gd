@@ -756,8 +756,24 @@ func _frame() -> void:
 	# Pendant le combat, la caméra voit les points d'arrivée sous le disque.
 	var back := (13.3 + 2.6 * ride_framing) * scale_factor + air * 0.24 + exhaust
 	var height := lerpf(12.9, 8.5, boss_framing) * scale_factor + air * 0.27
+	# Au-dessus du vol en ballon, accompagner le ressort. À très grande hauteur,
+	# passer en plongée pour garder le bus au sol visible sans trop reculer.
+	var high_jump := maxf(0.0, air - Run.BALLOON_HEIGHT) if ride.is_empty() else 0.0
 	var ridge := atan((1.0 - 2.0 / 6.0) / 1.55)
 	var chase_pitch := ridge + atan2(height - 2, 115) - 0.120 * boss_framing - 0.12 * ride_framing
+	if high_jump > 0.0:
+		var dive := smoothstep(0.0, 68.0, high_jump)
+		height += high_jump * 0.73 + 21.0 * dive
+		back += high_jump * (0.50 if wide_road else 0.14)
+		back = lerpf(back, 17.0 * scale_factor, dive)
+		if wide_road:
+			# Viser entre le dessus du car en vol à la butée avant et le
+			# pare-choc au sol à la butée arrière, quel que soit le lanceur.
+			var top := atan2(height - air - 5.0, back + Run.MAX_DEPTH_OFFSET + 4.0)
+			var bottom := atan2(height, back - 4.0)
+			chase_pitch = lerpf(chase_pitch, (top + bottom) * 0.5, smoothstep(0.0, 18.0, high_jump))
+		else:
+			chase_pitch = lerpf(chase_pitch, deg_to_rad(59.0), dive)
 	var aim_lane := run.lane_x
 	var dock_offset := 0.0
 	if wide_road and not companion.finished:
@@ -785,10 +801,15 @@ func _frame() -> void:
 	var aim := lerpf(1.52, height - tan(chase_pitch) * back, sweep * sweep)
 	var facing := Vector3(sin(angle), 0, -cos(angle))
 	camera.position = pivot - facing * radius + Vector3.UP * (aim + tan(pitch) * radius)
+	if daylight.sandstorm > 0.0 and not reduced_motion and not run.boss:
+		# Entrer dans l’œil du cyclone en gardant le bus au même niveau dans le cadre.
+		var drop := daylight.sandstorm * (1.0 - smoothstep(0.0, 6.0, air)) * (1.0 - absf(_giant_shot))
+		camera.position.y -= 2.45 * drop
+		pitch -= 0.105 * drop
 	if _giant_shot != 0.0:
 		# Stabiliser le panorama dans les virages. Le bus reste dans le tiers
 		# opposé au géant et le cadrage conserve le débattement des deux bus.
-		var amount := absf(_giant_shot)
+		var amount := absf(_giant_shot) * (1.0 - smoothstep(0.0, 7.0, high_jump))
 		var side := signf(_giant_shot)
 		var panorama := pivot + Vector3(-side * 7.0, height + 5.2, back + 25.0)
 		var pan := lerpf(0.39, 0.51, smoothstep(0.6, 1.5, aspect))

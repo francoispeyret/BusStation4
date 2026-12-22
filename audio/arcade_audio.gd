@@ -130,6 +130,11 @@ func _install_sounds(sounds: Dictionary) -> void:
 	_samples = sounds.samples
 	for spell: String in Run.SPELLS:
 		_samples[spell] = _samples["spell_stored"]
+	_samples["jump_stored"] = _samples["spell_stored"]
+	_samples["spell_super_eagle"] = _samples["spell_gwen_eagle"]
+	_samples["spell_mega_eagle"] = _samples["spell_gwen_eagle"]
+	_samples["spell_super_saw"] = _samples["spell_gwen_saw"]
+	_samples["rabbit_bounce"] = _samples["double_jump_again"]
 	_samples["shield_used"] = SHIELD_BREAK
 	_samples["bumper_used"] = SHIELD_BREAK
 	_samples["boss_laugh"] = BOSS_LAUGH
@@ -270,8 +275,10 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 		cue.stop()
 	if kind == "jump":
 		play_cue(RAMP)
-	elif kind in ["spring", "spring_jump"]:
+	elif kind in ["spring", "spring_jump", "super_spring"]:
 		play_cue(SPRING)
+		if kind == "super_spring":
+			_play_effect(_samples["super_spring"], -2.0, 1.0)
 	elif kind in ["stop_arrived", "stop_sign"]:
 		play_cue(AIR_BRAKE)
 	elif kind == "stop_departed":
@@ -316,8 +323,14 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 					sample = _samples["jackie_dialogue_voice"]
 				elif boss_id == Gwen.ID:
 					sample = _samples["gwen_dialogue_voice"]
-			Run.AttackSpell.EAGLE:
+			Run.AttackSpell.EAGLE, Run.AttackSpell.SUPER_EAGLE, Run.AttackSpell.MEGA_EAGLE:
 				_play_effect(_samples["gwen_eagle_hit"], -3.0, 1.0)
+			"spell_super_eagle", "spell_mega_eagle":
+				pitch = 1.16 if kind == "spell_super_eagle" else 0.79
+				_play_effect(_samples["eagle_ignition"], -2.0, pitch)
+			"spell_super_saw":
+				_play_effect(sample, -4.0, 0.72)
+				pitch = 1.22
 			"gwen_saw_blocked":
 				pitch = 1.24
 			"spell_saw_impact":
@@ -341,6 +354,11 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 				gain_db = -6.0
 				pitch = 0.83
 		_play_effect(sample, gain_db, pitch)
+
+func play_spin(completed: int) -> void:
+	# Monter jusqu’à la quatrième figure sans rendre les longues séries stridentes.
+	_play_effect(_samples["spin"], 0.0, [1.0, 1.125, 1.25, 1.5][mini(completed, 3)])
+
 
 func _play_effect(sample: AudioStream, gain_db: float, pitch: float) -> void:
 	if _tones.playing:

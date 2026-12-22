@@ -9,8 +9,7 @@ const RoadHazards := preload("res://arcade/road_hazards.gd")
 const RoadCreature := preload("res://view/road_creature.gd")
 const CowPatFlies := preload("res://view/cow_pat_flies.gd")
 const BossModels := preload("res://view/boss_models.gd")
-const AttackSpell := preload("res://arcade/attack_spell.gd")
-const GwenModel := preload("res://view/gwen_model.gd")
+const PICKUP_RING := preload("res://view/pickup_ring.gdshader")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const FLUIDS_AND_EFFECTS := ["oil", "oil_spill", "pothole", "rocketFlame", "boostTrail", "waterRipple", "waterDrop", "oilDrop", "repairHalo", "repairSpark", "boostHalo"]
 var _enamel := ShaderMaterial.new()
@@ -21,6 +20,7 @@ var _repair := ShaderMaterial.new()
 var _ramp: ShaderMaterial
 var _boost: ShaderMaterial
 var _radar_green := StandardMaterial3D.new()
+var _pickup_rings: Dictionary[String, PlaneMesh] = {}
 
 func _init() -> void:
 	_enamel.shader = preload("res://view/reflective_paint.gdshader")
@@ -48,10 +48,6 @@ func set_night(amount: float) -> void:
 func model(key: String, object: Dictionary = {}) -> Mesh:
 	if key == "jackie_hotdog":
 		return BossModels.hotdog_mesh()
-	if key == AttackSpell.EAGLE:
-		return GwenModel.eagle_mesh()
-	if key == AttackSpell.SAW:
-		return GwenModel.saw_mesh()
 	if key == "oilDrop":
 		key = "waterDrop"
 	var item := ROAD_ITEMS.model(key, object)
@@ -81,8 +77,12 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 		var size := node.mesh.get_aabb().size
 		var footprint: Vector2 = object.footprint
 		node.scale = Vector3(2.0 * footprint.x, object.get("contact_height", size.y), 2.0 * footprint.y) / size
-	if kind in [AttackSpell.EAGLE, AttackSpell.SAW]:
-		node.add_child(GwenModel.pickup_marker())
+	if kind in ROAD_ITEMS.PICKUP_COLORS:
+		var marker := MeshInstance3D.new()
+		marker.name = "PickupRing"
+		marker.mesh = _pickup_ring(kind)
+		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.add_child(marker)
 	elif kind == RoadHazards.COW_PAT:
 		node.add_child(CowPatFlies.new())
 	if kind in RoadHazards.DEFINITIONS:
@@ -133,8 +133,7 @@ func add_start_previews(parent: Node3D) -> void:
 	const Run := preload("res://arcade/run.gd")
 	# Passer par la même fabrique que la route pour inclure la copie peinte et la
 	# texture du fantôme extraite de la police système, ainsi que les icônes de réserve.
-	var kinds := Run.HAZARDS + ["ramp", Run.OIL_SPILL, "repair", "rocket", "boost",
-		AttackSpell.SAW, AttackSpell.EAGLE] + ROAD_ITEMS.KINDS
+	var kinds := Run.HAZARDS + ["ramp", Run.OIL_SPILL, "repair", "rocket", "boost"] + ROAD_ITEMS.KINDS
 	for kind: String in RoadHazards.DEFINITIONS:
 		if kind not in RoadHazards.BREAKDOWNS:
 			kinds.append(kind)
@@ -154,13 +153,37 @@ func update_radar(prop: MeshInstance3D, speed_ok: bool) -> void:
 	if prop.get_surface_override_material(surface) != paint:
 		prop.set_surface_override_material(surface, paint)
 
-func animate_pickup(prop: Node3D, kind: String, time: float, absolute_z: float) -> void:
-	if kind == AttackSpell.EAGLE:
-		prop.position.y = 1.05 + 0.19 * sin(time * 4.2 + absolute_z * 0.06)
-		prop.rotation.z = 0.18 * sin(time * 3.5 + absolute_z * 0.04)
-	if kind == AttackSpell.SAW:
-		prop.position.y = 1.45 + 0.17 * sin(time * 4.2 + absolute_z * 0.06)
-		prop.rotation.y -= 0.52 * sin(time * 3.0 + absolute_z * 0.11)
-	if kind in ["boost", "repair", "rocket", "ticket", "shield"] or kind in ROAD_ITEMS.BONUS_PICKUPS:
-		prop.position.y = 0.12 * sin(time * 3.0 + absolute_z * 0.06)
-		prop.rotation.y -= 0.29 * sin(time * 2.5 + absolute_z * 0.17)
+func _pickup_ring(kind: String) -> PlaneMesh:
+	if not _pickup_rings.has(kind):
+		var paint := ShaderMaterial.new()
+		paint.shader = PICKUP_RING
+		paint.set_shader_parameter("tint", ROAD_ITEMS.PICKUP_COLORS[kind])
+		paint.set_shader_parameter("charged", kind.begins_with("super_") or kind in ["mega_eagle", "double_jump"])
+		var disc := PlaneMesh.new()
+		disc.size = Vector2(3.1, 3.1)
+		disc.material = paint
+		_pickup_rings[kind] = disc
+	return _pickup_rings[kind]
+
+
+func animate_pickup(prop: Node3D, kind: String, time: float, absolute_z: float, reduced_motion := false) -> void:
+	if kind in ROAD_ITEMS.EAGLES:
+		prop.position.y = 1.05
+		if not reduced_motion:
+			prop.position.y += 0.19 * sin(time * 4.2 + absolute_z * 0.06)
+			prop.rotation.z = 0.18 * sin(time * 3.5 + absolute_z * 0.04)
+	elif kind in ROAD_ITEMS.SAWS:
+		prop.position.y = 1.45
+		if not reduced_motion:
+			prop.position.y += 0.17 * sin(time * 4.2 + absolute_z * 0.06)
+			prop.rotation.y -= 0.52 * sin(time * 3.0 + absolute_z * 0.11)
+	elif kind in ["boost", "repair", "rocket", "ticket", "shield"] or kind in ROAD_ITEMS.BONUS_PICKUPS:
+		if not reduced_motion:
+			prop.position.y = 0.12 * sin(time * 3.0 + absolute_z * 0.06)
+			prop.rotation.y -= 0.29 * sin(time * 2.5 + absolute_z * 0.17)
+	if kind in ROAD_ITEMS.PICKUP_COLORS:
+		var ring := prop.get_node("PickupRing") as MeshInstance3D
+		# La couronne reste à plat sur la chaussée quand l’objet flotte ou s’incline.
+		var roll := Basis(Vector3.BACK, -prop.rotation.z)
+		var angle := 0.0 if reduced_motion else time * 1.7 + absolute_z
+		ring.transform = Transform3D(roll * Basis(Vector3.UP, angle), roll * Vector3.UP * (0.075 - prop.position.y))

@@ -73,6 +73,8 @@ var lamp_level := 0.0
 var cloud_shafts_enabled := true
 var storm := 0.0
 var snowstorm := 0.0
+var sandstorm := 0.0
+var _sand_bank: MeshInstance3D
 var aurora := 0.0
 
 # Verre teinté, reflet principal, éclat du haut des baies.
@@ -165,6 +167,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 		storm = smoothstep(_storm_start, _storm_start + 0.30, phase) * (1.0 - smoothstep(_storm_end - 0.38, _storm_end, phase))
 	var alien_shadow := _alien_shadow(run)
 	snowstorm = 0.0 if showroom else _snowstorm_intensity(run)
+	_sample_sandstorm(run, showroom, reduced_motion)
 	storm *= (1.0 - alien_shadow) * (1.0 - snowstorm) * (1.0 - aurora)
 	var weather_time := run.time if run.scenic or run.lighting_time_override >= 0.0 else run.lighting_time()
 	var flash := _sample_lightning(weather_time, reduced_motion)
@@ -225,7 +228,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var haze_range := lerpf(previous[Atmosphere.HAZE_RANGE], following[Atmosphere.HAZE_RANGE], transition)
 	var scatter := lerpf(previous[Atmosphere.SCATTER], following[Atmosphere.SCATTER], transition)
 	var daylight := (1.0 - night) * (1.0 - alien_shadow)
-	var clear_sky := (1.0 - smoothstep(0.16, 0.72, storm)) * (1.0 - snowstorm)
+	var clear_sky := (1.0 - smoothstep(0.16, 0.72, storm)) * (1.0 - snowstorm) * (1.0 - sandstorm)
 	var clear_light := clear_sky * (1.0 - alien_shadow)
 	var low_sun := smoothstep(-0.055, 0.045, sun_direction.y) * (1.0 - smoothstep(0.13, 0.44, sun_direction.y))
 	var twilight := 0.0 if clear_night else low_sun * clear_light * lerpf(1.0, 0.72, night) * (1.0 - aurora)
@@ -275,6 +278,7 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	lamp_level = maxf(lamp_level, 0.41 * twilight)
 	lamp_level = maxf(lamp_level, maxf(0.94 * predawn, 0.88 * crossing))
 	lamp_level = maxf(lamp_level, maxf(0.91 * rain_city, 0.79 * village * warm_air))
+	lamp_level = maxf(lamp_level, 0.88 * sandstorm)
 	RenderingServer.global_shader_parameter_set(&"fixture_light", lamp_level)
 	sky_paint.set_shader_parameter(&"twilight", warm_air)
 	sky_paint.set_shader_parameter(&"twilight_color", twilight_color)
@@ -316,6 +320,8 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var snow_cloud := Color("#a5bacd").lerp(Color("#7286a4"), night)
 	var glass_sky := zenith.lerp(overcast, storm).lerp(snow_cloud, snowstorm)
 	var glass_edge := horizon.lerp(overcast, 0.72 * storm).lerp(snow_cloud, snowstorm)
+	glass_sky = glass_sky.lerp(Color("#823838"), sandstorm)
+	glass_edge = glass_edge.lerp(Color("#ffad50"), sandstorm)
 	glass_colors[0] = glass_sky
 	glass_colors[1] = glass_edge.lerp(glass_sky, 0.40)
 	glass_colors[2] = glass_edge.lightened(0.17)
@@ -335,6 +341,8 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	environment.ambient_light_energy = ambient_scale * ambient_energy * lerpf(1.0, 0.58, night_depth * (1.0 - flash))
 	environment.ambient_light_energy *= 1.0 - 0.45 * rain_city - 0.34 * copper
 	environment.ambient_light_energy += 0.038 * daylight * clear_sky + 0.14 * winter
+	environment.ambient_light_color = environment.ambient_light_color.lerp(Color("#85546c"), sandstorm)
+	environment.ambient_light_energy = lerpf(environment.ambient_light_energy, 0.40, sandstorm)
 	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
 	air = air.lerp(twilight_color, 0.36 * warm_air)
 	var fog_light := (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
@@ -345,9 +353,12 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	fog_light = fog_light.lerp(Color("#ffbfaf"), winter)
 	# Le voile du paysage et le brouillard natif partagent la même couleur linéaire.
 	var fog := fog_light.srgb_to_linear().lerp(Color.BLACK, (1.0 - sky_exposure) * (1.0 - flash))
+	fog = fog.lerp(Color("#b14c2b").srgb_to_linear(), sandstorm)
 	environment.fog_light_color = fog.linear_to_srgb()
 	var haze := Vector2(_clear_haze.x, _clear_haze.y * lerpf(1.0, haze_range, daylight)).lerp(SNOWSTORM_HAZE, snowstorm)
 	var density := lerpf(atmosphere.a, 0.68, snowstorm)
+	haze = haze.lerp(Vector2(19.0, 40.0), sandstorm)
+	density = lerpf(density, 0.94, sandstorm)
 	var depth := lerpf(previous[Atmosphere.DEPTH], following[Atmosphere.DEPTH], transition)
 	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, density))
 	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
@@ -363,6 +374,13 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	environment.fog_depth_end = lerpf(haze.x + lerpf(1.15, 3.35, snowstorm) * haze.y, 132.0, proximity)
 	environment.fog_depth_curve = lerpf(0.34, 0.5, proximity)
 	environment.fog_density = lerpf(lerpf(atmosphere.a, 0.14, depth), 0.68, snowstorm)
+	# Maintenir une percée jusqu’aux deux bus même lorsque J2 roule à l’avant.
+	if sandstorm > 0.0:
+		var margin := 9.0 if run.player_count == 2 else 0.0
+		environment.fog_depth_begin = lerpf(environment.fog_depth_begin, 19.0 + margin, sandstorm)
+		environment.fog_depth_end = lerpf(environment.fog_depth_end, 66.0 + margin, sandstorm)
+		environment.fog_depth_curve = lerpf(environment.fog_depth_curve, 0.94, sandstorm)
+		environment.fog_density = lerpf(environment.fog_density, 0.97, sandstorm)
 	RenderingServer.global_shader_parameter_set(&"course_haze", Vector4(environment.fog_depth_begin,
 		environment.fog_depth_end, environment.fog_depth_curve, environment.fog_density))
 
@@ -388,6 +406,8 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 		environment.ambient_light_energy *= 1.0 - 0.12 * winter - 0.12 * rain_city - 0.11 * crossing
 		# La réverbération dans les ombres garde les accessoires et le dos du bus lisibles.
 		environment.ambient_light_energy += 0.035 * (forest + coast.x + fields + mesa) * clear_day
+	sun.light_color = sun.light_color.lerp(Color("#ffa551"), sandstorm)
+	sun.light_energy = lerpf(sun.light_energy, 0.88, sandstorm)
 	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
 	var shadow_depth := clear_light * lerpf(0.58, 0.32, night)
 	var cast_shadow_opacity := lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, last_sun)
@@ -409,6 +429,43 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(cloud_direction.x, cloud_direction.y, cloud_direction.z, cloud_light))
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
 	cloud_shadows.set_strength(cloud_light * _cloud_shadow_fade(phase), direction)
+
+func _sample_sandstorm(run: Run, showroom: bool, reduced: bool) -> void:
+	# Un seul front pour la route commune, même si les deux pilotes invoquent le fennec.
+	var strength := 0.0
+	if not showroom and not run.alien_transport_active():
+		for player in run.contact_drivers():
+			var effect: Dictionary = player.epic
+			if effect.get("kind") == "ultra_fennec":
+				var onset := smoothstep(0.0, 0.52, effect.age)
+				strength = maxf(strength, onset * smoothstep(0.0, 0.78, effect.duration - effect.age))
+	if strength == 0.0 and sandstorm == 0.0:
+		return
+	sandstorm = strength
+	var clock := 0.0 if reduced else run.time
+	sky_paint.set_shader_parameter(&"sandstorm", strength)
+	sky_paint.set_shader_parameter(&"sand_time", clock)
+	sky_paint.set_shader_parameter(&"sand_sun_height", 0.026 if reduced else 0.075)
+	# Les peintures de route et des paysages redéfinissent FOG. Intégrer le
+	# volume jusqu’à la profondeur du décor sur les deux moteurs de rendu.
+	if not _sand_bank:
+		_sand_bank = MeshInstance3D.new()
+		var bank := BoxMesh.new()
+		bank.size = Vector3(182, 146, 198)
+		_sand_bank.mesh = bank
+		_sand_bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var air := ShaderMaterial.new()
+		air.shader = preload("res://view/epic_dust.gdshader")
+		air.set_shader_parameter(&"dust", preload("res://view/cloud_noise.tres"))
+		air.render_priority = -20
+		_sand_bank.material_override = air
+		add_child(_sand_bank)
+	_sand_bank.visible = strength > 0.0
+	_sand_bank.position = Vector3(Run.Road.road_x(run.road_z), 0.0, 0.0)
+	_sand_bank.material_override.set_shader_parameter(&"strength", strength)
+	_sand_bank.material_override.set_shader_parameter(&"flow", Vector2(clock, 0.0 if reduced else run.road_z))
+	_sand_bank.material_override.set_shader_parameter(&"road", Vector2(Run.Road.road_slope(run.road_z), run.road_half_width))
+
 
 static func _land_weights(biome: String) -> Vector4:
 	return Vector4(float(biome == "forest"), float(biome == "mesa"), float(biome == "desert"), float(biome == "village"))

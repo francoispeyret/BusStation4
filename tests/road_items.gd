@@ -789,8 +789,10 @@ func _test_combo() -> void:
 
 	_spawn("rocket", 0.1, _run.lane_x)
 	_run.step(FRAME, 0.0, false)
-	_check(_run.rocket_remaining > 0.0 and _run.combo_hundredths == 110 and _events.back() == ["rocket", 0],
+	_check(_run.rocket_remaining == 0.0 and _run.combo_hundredths == 110 and _events.back() == ["rocket", 0],
 		"La fusée fait monter le combo au ramassage")
+	_check(_run.release_spell() and _run.rocket_remaining == 400.0 and _events.back() == ["spell_rocket", 0],
+		"La commande déclenche les 400 mètres sans nouveau gain")
 	_run.rocket_remaining = 0.0
 	_run._shoulder_metres = 8.0
 	var earned_points := _run.score - floori(_run.distance)
