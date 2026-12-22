@@ -96,7 +96,7 @@ func _test() -> void:
 	for player in race.players:
 		player.spring_ready = true
 		player._take_off()
-	for tick in 210:
+	for tick in 125:
 		var spins := Vector2i.ZERO
 		if tick % 30 == 0 and tick < 120:
 			spins = Vector2i(-1 if tick < 90 else 0, 1)

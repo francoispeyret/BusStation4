@@ -72,7 +72,7 @@ func shoot(index: int, run, shot: Attack, pose: Transform3D, camera: Camera3D, r
 	var center := pose.origin
 	if bike:
 		center = pose * Vector3(0, Items.BIKE_RADIUS, 0)
-		var axle := pose.basis.rotated(pose.basis.z, PI * 0.5)
+		var axle := pose.basis.rotated(pose.basis.z.normalized(), PI * 0.5)
 		for side: float in [-1, 1]:
 			var wheel := center + pose.basis.z * (0.5 * Items.BIKE_WHEELBASE * side)
 			_stamp(Form.RING, wheel, Items.BIKE_RADIUS * 1.12, color, 0.94, axle)

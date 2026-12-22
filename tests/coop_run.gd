@@ -94,7 +94,7 @@ func _check_removed_objects() -> void:
 	for item in first.objects:
 		first._mark_object_passed(item)
 		second._mark_object_passed(item)
-	second._clear_alien_landing_zone()
+	second._clear_landing_zone()
 	_check(first.objects.size() == 1 and first.has_passed_object(first.objects[0])
 		and first._passed_objects.size() == 1 and second._passed_objects == first._passed_objects,
 		"L’atterrissage oublie uniquement les objets retirés pour les deux joueurs.")

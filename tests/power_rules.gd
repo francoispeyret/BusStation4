@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_charges()
 	_cancel_effects()
 	_warp()
+	_shared_warp()
 	_magnets()
 	_coop()
 	if not _failed:
@@ -84,7 +85,7 @@ func _landing() -> void:
 		player._encounter({"type": "spring"})
 		player.store_spell("double_jump")
 		player.release_spell()
-		player._advance_jump(0.5 + 2.0 * player.player_index)
+		player._advance_jump(0.5 + 0.6 * player.player_index)
 	var height := race.players[1].jump_height
 	race.step(FRAME, [Vector4(0, 1, 0, 0), Vector4.ZERO])
 	_check(race.camera_run().phase == "pulling_in" and absf(race.players[1].jump_height - height) < 0.5,
@@ -124,7 +125,7 @@ func _charges() -> void:
 		_check(run.health == Run.MAX_HEALTH and run.bumper_health == 1.0 and run.super_shield_charges == left
 			and run.shield_active == (left > 0), "Priorité et décompte du SUPER shield")
 		run._take_off()
-		_check(run.jump_scale == 10.0 and run.super_spring_charges == left and run.spring_ready == (left > 0),
+		_check(run.jump_scale == Run.SPRING_JUMP_SCALE and run.super_spring_charges == left and run.spring_ready == (left > 0),
 			"Le SUPER ressort renforce exactement trois sauts")
 		run._reset_jump()
 		if left == 2:
@@ -169,22 +170,81 @@ func _cancel_effects() -> void:
 
 func _warp() -> void:
 	var run := _solo()
-	run._add_object(-1, 2.0, "barrier")
+	var origin := Run.Road.metres_at_z(run.course_z())
+	run.rocket_remaining = 50.0
 	run._add_object(0, 0.1, "warp")
+	run._add_object(0, 45.0, "ticket")
+	run._add_object(0, 65.0, "barrier")
+	run._add_object(0, 100.0, "pothole")
+	run._add_object(0, 140.0, "jump")
+	run._traffic.add_vehicle("car", -1, 0, 100.0)
+	var far := run._traffic.add_vehicle("car", -1, 0, 150.0)
+	far.speed = 0.0
+	var start := run.road_z
 	var copy := Snapshot.decode(Snapshot.encode(run))
-	_drive(run, 1)
-	_drive(copy, 1)
-	_check(run.lane_x == 1.0 and run.distance < 1.0 and run.health == Run.MAX_HEALTH
-		and Snapshot.encode(run) == Snapshot.encode(copy), "Warp reproductible vers la voie dégagée")
-	var lanes := {}
-	for seed_value in [7, 825, 1900, 8900]:
-		run.start(seed_value)
-		run._encounter({"type": "warp"})
-		lanes[run.lane_x] = true
-	_check(lanes.has(-1.0) and lanes.has(1.0), "La graine peut choisir les deux côtés de l’écran")
+	_drive(run, 2)
+	_drive(copy, 2)
+	var forward := Run.Road.metres_at_z(run.course_z()) - origin - run.distance
+	_check(is_equal_approx(forward, 100.0) and absf(run.lane_x) < 0.01 and run.health == Run.MAX_HEALTH
+		and Snapshot.encode(run) == Snapshot.encode(copy), "Warp reproductible de 100 m sur la même voie")
+	_check(run.score == floori(run.distance) + 53 and is_equal_approx(run.rocket_remaining, 50.0 - run.distance),
+		"Ni point de distance, ramassage, esquive ou consommation de fusée sur le trajet sauté")
+	_check(run.objects.size() == 1 and is_equal_approx(run.road_z + run.objects[0].z, start + 140.0)
+		and run.traffic == [far] and is_equal_approx(run.road_z + far.z, start + 150.0),
+		"Le warp dégage l’arrivée et conserve les positions absolues des objets et du trafic en aval")
+	run = _solo()
+	run.road_z = Run.Road.z_at_distance(950.0)
+	run._encounter({"type": "warp"})
+	_check(run.lap == 2 and is_equal_approx(run.lap_progress, 0.05) and run.distance == 0.0,
+		"Le warp franchit la borne de tour")
+	run.start_level_test(7, 42)
+	run.lane_x = 1.0
+	run.road_z = run.toll.z - 85.0
+	var difficulty := run.difficulty_percent
+	run._encounter({"type": "warp"})
+	_check(run.toll.paid and run.difficulty_percent == difficulty + Run.Toll.CHOICE_STEP,
+		"Le warp au-dessus du péage tient compte de la voie choisie")
+	run = Run.new()
+	run.start_level_test(Run.TAXI_BOSS_LAP - 2, 42)
+	run.road_z = Run.Road.z_for_lap(Run.TAXI_BOSS_LAP) - 25.0
+	run._encounter({"type": "warp"})
+	_check(run.lap == Run.TAXI_BOSS_LAP and run.boss != null and run.phase == "boss_intro",
+		"La téléportation au tour du taxi déclenche le combat")
+
+
+func _shared_warp() -> void:
+	for index in 2:
+		var race := Coop.new()
+		race.start(42)
+		var driver := race.camera_run()
+		_quiet(driver)
+		var front := race.players[1]
+		front.depth_offset = 12.0
+		front.road_z = front._road_z_at_course(driver.course_z())
+		front.world_heading = atan(Run.road_slope(front.road_z))
+		var collector := race.players[index]
+		driver._add_object(collector.lane_x, collector.road_z - driver.road_z, "warp")
+		driver._traffic.add_vehicle("bus", -1, -1, 94.0)
+		driver._traffic.add_vehicle("bus", -1, 1, 120.0)
+		var origin := Run.Road.metres_at_z(driver.course_z())
+		race.step(FRAME, IDLE)
+		for player in race.players:
+			var advanced := Run.Road.metres_at_z(player.course_z()) - origin - player.distance
+			_check(is_equal_approx(advanced, 100.0) and player.depth_offset == 12.0 * player.player_index
+				and absf(player.lane_x - (2 * player.player_index - 1)) < 0.01 and driver.traffic.is_empty(),
+				"Le warp de J%d conserve les voies et l’écart, et sécurise les deux arrivées" % (index + 1))
+			_check(player.impacts.any(func(hit): return hit.type == "spell_warp")
+				and player.score == (53 if player == collector else 0), "Deux portails et un seul bonus de ramassage")
 
 
 func _magnets() -> void:
+	var magnet := _solo()
+	magnet.store_spell("magnet")
+	magnet._add_object(0.0, 3.0, "warp")
+	magnet._add_object(1.0, 3.0, "jump")
+	var start := Run.Road.metres_at_z(magnet.road_z)
+	_check(magnet.release_spell() and is_equal_approx(Run.Road.metres_at_z(magnet.road_z) - start, 100.0)
+		and magnet.spell_queue == ["jump"], "L’aimant distribue toute la collecte même après un warp")
 	for charged in [false, true]:
 		var run := _solo()
 		run.store_spell("super_magnet" if charged else "magnet")

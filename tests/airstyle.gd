@@ -66,9 +66,19 @@ func _thresholds() -> void:
 		var run := _run(34, count == 2)
 		var events: Array[String] = []
 		run.event_happened.connect(func(kind: String, _points: int): events.append(kind))
-		run.spring_ready = true
-		run._take_off()
-		_tricks(run, count)
+		var relaunch: bool = count > 4
+		if relaunch:
+			run.store_spell("double_jump")
+			run.super_spring_charges = 3
+			run.spring_ready = true
+			run.release_spell()
+			_tricks(run, 4)
+			_check(run.release_spell(), "Seconde impulsion après quatre figures")
+			_tricks(run, count - 4)
+		else:
+			run.spring_ready = true
+			run._take_off()
+			_tricks(run, count)
 		_check(run.airstyle_count == count and not events.has("airstyle") and run._airstyle_draws == 0,
 			"Pas de gain en vol à %d figures" % count)
 		_land(run)
@@ -78,7 +88,7 @@ func _thresholds() -> void:
 		_check(run.airstyle_count == 0 and events.count("airstyle") == expected and run._airstyle_draws == expected,
 			"Une seule récompense du meilleur palier à %d figures" % count)
 		_check(run.airstyle_figures == count * expected and events.count("spin") == count
-			and run.combo_hundredths == 110 + count * 5, "Aucun point de collecte ajouté au combo")
+			and run.combo_hundredths == 110 + 10 * int(relaunch) + count * 5, "Aucun point de collecte ajouté au combo")
 		if expected:
 			_check(run.airstyle_reward in Run.AIRSTYLE_REWARDS[run.airstyle_rarity]
 				and (count >= 4 or run.airstyle_rarity != "R"), "Pouvoir éligible au palier atteint")
@@ -219,6 +229,7 @@ func _coop() -> void:
 	var race := Coop.new()
 	race.start(230)
 	_quiet(race.camera_run())
+	var start := Run.Road.metres_at_z(race.camera_run().course_z())
 	for player in race.players:
 		player.spring_ready = true
 		player._take_off()
@@ -234,3 +245,7 @@ func _coop() -> void:
 		copy.step(FRAME, NEUTRAL)
 	_check(race.players[0].airstyle_figures == 4 and race.players[1].airstyle_figures == 3
 		and Snapshot.encode_coop(race) == Snapshot.encode_coop(copy), "Les deux pilotes gardent leur propre série à la reprise")
+	for player in race.players:
+		_check(race.players[0].airstyle_reward == "warp"
+			and is_equal_approx(Run.Road.metres_at_z(player.course_z()) - start - player.distance, 100.0),
+			"Le warp gagné en vol par J1 déplace les deux bus une fois à la réception")

@@ -14,8 +14,8 @@ const SUPER_SAW := "super_saw"
 const KINDS := [SAW, EAGLE, BALL, BIKE, SUPER_BIKE, SUPER_EAGLE, MEGA_EAGLE, SUPER_SAW]
 const EAGLES := [EAGLE, SUPER_EAGLE, MEGA_EAGLE]
 const SAWS := [SAW, SUPER_SAW]
-const BIKE_SECONDS := 0.72
-const BIKE_METRES := 20.0
+const BIKE_METRES := 100.0
+const BIKE_SECONDS := 1.0
 const BIKE_RADIUS := Road.LANE_WIDTH
 const BALL_BOUNCES := 3
 const BALL_SECONDS := 2.1
@@ -64,13 +64,12 @@ func _init(type: String, player) -> void:
 	if kind == BALL:
 		_duration = BALL_SECONDS
 		_speed = maxf(40.0, player.speed / 3.6 + 25.0)
-	elif kind == BIKE:
+	elif kind in [BIKE, SUPER_BIKE]:
+		# 100 m/s gardent le tir devant le bus, même sous fusée à 300 km/h.
 		_duration = BIKE_SECONDS
-		_speed = maxf(BIKE_METRES / _duration, player.speed / 3.6 + 8.0)
-	elif kind == SUPER_BIKE:
-		position.y = 0.0
-		_speed = maxf(34.0, player.speed / 3.6 + 18.0)
-		_duration = BIKE_METRES / _speed
+		_speed = BIKE_METRES / _duration
+		if kind == SUPER_BIKE:
+			position.y = 0.0
 	elif kind in SAWS:
 		_duration = SAW_SECONDS
 		_speed = maxf(48.0, player.speed / 3.6 + 25.0)

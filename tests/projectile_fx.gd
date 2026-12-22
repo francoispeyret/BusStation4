@@ -33,14 +33,19 @@ func _test() -> void:
 		run.store_spell(kind)
 		_check(run.release_spell(), "Lancement de " + kind)
 		road.render_run(run)
-		for frame in (26 if kind in ["bike", "super_bike"] else 18):
+		var bike: bool = kind in [Run.AttackSpell.BIKE, Run.AttackSpell.SUPER_BIKE]
+		if bike:
+			_check(view._bikes[0].scale.is_equal_approx(Vector3.ONE), "Taille naturelle du vélo au lancement.")
+		for frame in (26 if bike else 18):
 			run.step(FRAME, 0.0, false)
 			view.render_run(run, road._stage.camera, false, false)
 		road.render_run(run)
 		var count := view._fx.multimesh.visible_instance_count
 		_check(view._fx.visible and count >= 12, "Traînée de " + kind)
 		_check(view._twins[0].visible == (kind == "super_saw"), "La seconde lame est propre à la double scie.")
-		_check(view._bikes[0].visible == (kind in ["bike", "super_bike"]), "Le vélo est rangé à la fin du tir.")
+		_check(view._bikes[0].visible == bike, "Visibilité du vélo pendant le tir de " + kind)
+		if bike:
+			_check(view._bikes[0].scale.x > 1.0, "Les roues restent lisibles à distance.")
 		if DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().size() > 0:
 			await RenderingServer.frame_post_draw
 			var path := OS.get_cmdline_user_args()[0].path_join(kind + ".png")
@@ -51,6 +56,13 @@ func _test() -> void:
 		_check(view._fx.multimesh.visible_instance_count < count, "Les animations réduites suppriment la traînée.")
 		view.render_run(run, road._stage.camera, true, false)
 		_check(not view._fx.visible and not view._twins[0].visible, "Aucun tir dans le garage.")
+		if bike:
+			for frame in ceili(Run.AttackSpell.BIKE_SECONDS / FRAME):
+				if run.attack_spell == null:
+					break
+				run.step(FRAME, 0.0, false)
+			view.render_run(run, road._stage.camera, false, false)
+			_check(not view._bikes[0].visible, "Le vélo est rangé à la fin du tir.")
 	road.free()
 	if not _failed:
 		print("Projectiles, traînées, pause, garage et animations réduites vérifiés.")

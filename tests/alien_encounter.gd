@@ -178,9 +178,12 @@ func _test_combat() -> void:
 	_check(_events.count("spring_jump") == 1 and boss.health == 9
 		and not _run.spring_ready, "Le premier saut renforcé consomme sa charge et retire un point de vie.")
 	_check(boss._touches_coach(_run), "Le toit touche le dessous de la soucoupe pendant l’ascension")
-	_drive(0.65, boss.lane, true)
-	_check(_run.jump_height > boss.height + Alien.HULL_UNDERSIDE and not boss._touches_coach(_run),
-		"Le bus qui survole la soucoupe est hors de sa zone de collision")
+	_run.spring_ready = true
+	_run._take_off("double_jump_again")
+	_drive(1.0, boss.lane, true)
+	_check(_run.jump_height > boss.height + Alien.HULL_UNDERSIDE and not boss._touches_coach(_run)
+		and boss.health == 9,
+		"Au sommet d’un double saut renforcé, le bus survole la zone de collision")
 	if not _wait_for_phase(boss, Alien.CombatPhase.ATTACKING, 0.0, true) \
 			or not _wait_for_phase(boss, Alien.CombatPhase.CLOSE, 0.0, true):
 		return

@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_saw()
 	_test_bike()
 	_test_super_bike()
+	_test_coop_bikes()
 	_test_super_saw()
 	_test_chain_eagles()
 	_test_beach_ball()
@@ -123,8 +124,9 @@ func _test_bike() -> void:
 	var shot := run.attack_spell
 	if shot == null:
 		return
-	var landing := shot.position.z + AttackSpell.BIKE_METRES
-	run._add_object(0, _relative_z(run, landing - 10.0), "barrier")
+	var landing := shot.position.z + 100.0
+	var goal := run.road_z + _relative_z(run, landing)
+	run._add_object(0, _relative_z(run, shot.position.z + 20.0), "barrier")
 	var below := run.objects.back() as Dictionary
 	run._add_object(-0.9, _relative_z(run, landing), "barrier")
 	var edge := run.objects.back() as Dictionary
@@ -134,10 +136,12 @@ func _test_bike() -> void:
 	car.speed = 0.0
 	car.swerve_at = -1.0
 	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
-	_check(shot.position.y > 4.0 and not below.get("collected", false) and not edge.get("collected", false),
-		"Le vélo passe au-dessus des obstacles sans dégât avant de retomber.")
+	_check(shot.position.y > 4.0 and is_equal_approx(shot.landing_z(), goal)
+		and not below.get("collected", false) and not edge.get("collected", false),
+		"Le vélo survole l’ancienne cible à 20 m et annonce sa réception à 100 m.")
 	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
-	_check(shot.finished and is_zero_approx(shot.position.y) and not below.get("collected", false)
+	_check(shot.finished and is_zero_approx(shot.position.y) and is_equal_approx(shot.absolute_z(), goal)
+		and not below.get("collected", false)
 		and edge.get("collected", false) and car.get("destroyed", false) and not outside.get("collected", false),
 		"L’impact du vélo couvre un disque de deux voies.")
 
@@ -154,21 +158,57 @@ func _test_super_bike() -> void:
 	for kind in ["oil", "repair", "duck", "tree_trunk"]:
 		run._add_object(0.0, _relative_z(run, start + 5.0), kind)
 		obstacles.append(run.objects.back())
-	run._add_object(0.0, _relative_z(run, start + 21.0), "barrier")
+	run._add_object(0.0, _relative_z(run, start + 101.0), "barrier")
 	var beyond := run.objects.back() as Dictionary
-	run._add_object(-1.0, _relative_z(run, start + 10.0), "barrier")
+	run._add_object(-1.0, _relative_z(run, start + 70.0), "barrier")
 	var adjacent := run.objects.back() as Dictionary
-	var bus := run._traffic.add_vehicle("bus", 1, 0.0, _relative_z(run, start + 16.0))
+	var bus := run._traffic.add_vehicle("bus", 1, 0.0, _relative_z(run, start + 96.0))
 	bus.speed = 0.0
 	var moto := run._traffic.add_vehicle("motorcycle", 1, 0.0, _relative_z(run, start + 9.0))
 	moto.speed = 0.0
-	_drive(run, 0.8)
-	_check(shot.finished and is_zero_approx(shot.position.y) and is_equal_approx(shot.position.z - start, 20.0)
+	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
+	_check(obstacles[0].get("collected", false) and not bus.get("destroyed", false),
+		"Le SUPER vélo nettoie la voie au fur et à mesure de sa progression.")
+	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
+	_check(shot.finished and is_zero_approx(shot.position.y) and is_equal_approx(shot.position.z - start, 100.0)
 		and not beyond.get("collected", false) and not adjacent.get("collected", false),
-		"Le SUPER vélo roule vingt mètres sur une voie.")
-	_check(obstacles[0].get("collected", false) and obstacles[3].get("collected", false) and bus.get("destroyed", false)
+		"Le SUPER vélo roule 100 m sur une voie.")
+	_check(obstacles[3].get("collected", false) and bus.get("destroyed", false)
 		and not obstacles[1].get("collected", false) and not obstacles[2].get("collected", false)
 		and not moto.get("destroyed", false), "Il épargne les bonus, les animaux et les deux-roues.")
+
+
+func _test_coop_bikes() -> void:
+	var race := CoopRun.new()
+	race.start(42)
+	var driver := race.players[0]
+	var second := race.players[1]
+	_clear_road(driver)
+	second.depth_offset = 12.0
+	second.road_z = second._road_z_at_course(driver.course_z())
+	driver._ignite_rocket()
+	driver.speed = Run.ROCKET_SPEED
+	second.speed = driver.speed
+	driver.store_spell(AttackSpell.BIKE)
+	second.store_spell(AttackSpell.SUPER_BIKE)
+	for player in race.players:
+		var goal := player.road_z + _relative_z(player, Run.BUS_HALF_LENGTH + 0.40 + 100.0)
+		driver._add_object(player.lane_x, goal - driver.road_z, "barrier")
+	var half := ceili(AttackSpell.BIKE_SECONDS * 0.5 / FRAME)
+	for i in half:
+		race.step(FRAME, NEUTRAL, 3 if i == 0 else 0)
+	for player in race.players:
+		_check(player.attack_spell != null and player.attack_spell.absolute_z() > player.road_z + Run.BUS_HALF_LENGTH,
+			"À 300 km/h, chaque vélo garde de l’avance sur son lanceur.")
+	var copy := Snapshot.decode_coop(Snapshot.encode_coop(race))
+	_check(copy != null, "Reprise des deux vélos sous fusée.")
+	if copy == null:
+		return
+	for i in half + 1:
+		race.step(FRAME, NEUTRAL)
+		copy.step(FRAME, NEUTRAL)
+	_check(driver.objects.is_empty() and Snapshot.encode_coop(race) == Snapshot.encode_coop(copy),
+		"Après reprise, les deux vélos atteignent les cibles à 100 m de leurs départs décalés.")
 
 
 func _test_super_saw() -> void:

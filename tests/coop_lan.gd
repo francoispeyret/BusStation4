@@ -70,7 +70,7 @@ func _test() -> void:
 	host.close()
 	guest.close()
 	if await _test_session():
-		print("Coop LAN vérifiée avec le flocon, le transport OVNI, l’aimant, la double scie, le double saut, AIRSTYLE, les boss, la pause, le rejeu et la reconnexion.")
+		print("Coop LAN vérifiée avec le flocon, le transport OVNI, l’aimant, la double scie, le double saut, le warp, AIRSTYLE, les boss, la pause, le rejeu et la reconnexion.")
 		quit()
 
 
@@ -326,7 +326,7 @@ func _test_alien_ride(host: Session, guest: Session, neutral: Array[Vector4]) ->
 func _test_tricks(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
 	for peer: Session in [host, guest]:
 		for player in peer.race.players:
-			player.speed = 90.0
+			player.speed = Run.INITIAL_TARGET_SPEED
 			player._take_off()
 	host.request_action("resume")
 	if not _check(await _until(func():
@@ -630,6 +630,7 @@ func _test_airstyle(host: Session, guest: Session, neutral: Array[Vector4]) -> b
 		driver.traffic.clear()
 		driver._next_road_item_z = INF
 		driver._traffic._next_spawn = INF
+		driver._add_object(peer.race.players[1].lane_x, 0.1, "warp")
 		for player in peer.race.players:
 			var pilot := player.player_index
 			player._encounter({"type": "spring"})
@@ -642,6 +643,17 @@ func _test_airstyle(host: Session, guest: Session, neutral: Array[Vector4]) -> b
 		guest.tick(STEP, neutral)
 		return not guest.paused), "reprise pour AIRSTYLE"):
 		return false
+	var origin := Run.Road.metres_at_z(host.race.camera_run().course_z())
+	host.tick(STEP, neutral.duplicate())
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return host.race.camera_run().time == guest.race.camera_run().time), "rejeu du warp de J2"):
+		return false
+	for player in host.race.players:
+		if not _check(is_equal_approx(Run.Road.metres_at_z(player.course_z()) - origin - player.distance, 100.0)
+				and player.road_z == guest.race.players[player.player_index].road_z,
+				"les deux postes avancent chaque joueur de 100 m"):
+			return false
 	guest.tick(STEP, neutral, 2)
 	if not _check(await _until(func(): return host._remote_spell_requested), "saut de J2"):
 		return false

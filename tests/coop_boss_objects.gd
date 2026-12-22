@@ -271,9 +271,10 @@ func _test_alien_jump(player_index: int) -> void:
 	coop.step(STEP, IDLE)
 	_check(player.spring_ready and not partner.spring_ready, "Le Joueur %d ramasse le ressort." % (player_index + 1))
 	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "ramp")
-	_drive(coop, 0.75)
+	# Les bus repartent à l’arrêt. Laisser le temps de rejoindre le tremplin puis de retomber.
+	_drive(coop, Run.SPRING_JUMP_SECONDS + 0.5)
 	_check(events.count("spring_jump") == 1 and events.count("alien_boss_hit") == 1
-		and boss.health == boss.max_health - 1,
+		and boss.health == boss.max_health - 1 and player.jump_height == 0.0,
 		"Le saut renforcé du Joueur %d atteint la soucoupe dans son repère de profondeur." % (player_index + 1))
 
 

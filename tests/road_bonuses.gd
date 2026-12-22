@@ -256,6 +256,10 @@ func _test_coop_crossings() -> void:
 	_check(first.jump_height > 0.0 and second.jump_height > first.jump_height and not second.spring_ready
 		and first.score - floori(first.distance) == 110 and second.score - floori(second.distance) == 220,
 		"Les deux bus utilisent le même tremplin et seul le ressort chargé est consommé")
+	race.step(FRAME, [Vector4(1, 0, 0, 0), Vector4.ZERO], 0, Vector2i(0, -1))
+	_check(first.spin_axis == Vector3.FORWARD and second.spin_axis == Vector3.UP
+		and first.combo_hundredths == 115 and second.combo_hundredths == 115,
+		"À 70 km/h sur le même tremplin, J1 fait un tonneau et J2 un 360° avec ressort")
 
 	for width in [2, 5]:
 		race = _quiet_coop()
@@ -485,11 +489,11 @@ func _test_alien_cooldown() -> void:
 		and run.depth_offset == Run.SOLO_DEPTH_OFFSET, "En solo, la soucoupe atteint la borne avec un placement avancé")
 
 
-func _measure_jump(run: Run) -> Dictionary:
+func _measure_jump(run: Run, speed := Run.INITIAL_TARGET_SPEED) -> Dictionary:
 	var events := []
 	var record := func(kind: String, points: int): events.append([kind, points])
 	run.event_happened.connect(record)
-	run.speed = 78.0
+	run.speed = speed
 	run.target_speed = run.speed
 	# Partir du centre à vitesse constante, même après l’essai sur l’accotement.
 	run.lane_x = 0.0
@@ -501,14 +505,16 @@ func _measure_jump(run: Run) -> Dictionary:
 	run.step(STEP, 0.0, false)
 	var spring_ready_at_takeoff := run.spring_ready
 	var takeoff := run.distance
+	var started := run.time
 	var peak := run.jump_height
-	for frame in 3000:
+	for frame in 720:
 		if run.jump_height == 0.0:
 			break
 		run.step(STEP, 0.0, false)
 		peak = maxf(peak, run.jump_height)
 	run.event_happened.disconnect(record)
-	return {"peak": peak, "distance": run.distance - takeoff, "event": events.front() if events else [],
+	return {"peak": peak, "distance": run.distance - takeoff, "duration": run.time - started,
+		"event": events.front() if events else [],
 		"spring_ready_at_takeoff": spring_ready_at_takeoff}
 
 
@@ -546,9 +552,12 @@ func _test_flight() -> void:
 	_collect(run, "pothole")
 	_check(run.health == 3.0 and run.bumper_health == 1.0 and not run.flat, "L’amortisseur ignore les nids-de-poule")
 	var spring := _measure_jump(run)
-	_check(absf(spring.peak - 10.0 * normal.peak) < 0.01 and absf(spring.distance - 10.0 * normal.distance) < 1.0
-		and normal.event == ["jump", 110] and spring.event == ["spring_jump", 220] and not spring.spring_ready_at_takeoff,
-		"Le ressort se consomme au décollage, décuple la hauteur et la portée, et double les points du saut")
+	_check(absf(normal.peak - 2.99) < 0.02 and absf(normal.distance - 16.3) < 0.2,
+		"À 70 km/h, un tremplin ordinaire reste proche de 3 m de haut et 16 m de portée")
+	_check(absf(spring.peak - 6.72) < 0.02 and absf(spring.distance - 47.6) < 0.2
+		and absf(spring.duration - 2.45) < 0.01, "À 70 km/h, le ressort laisse 2,45 s pour les figures sur environ 48 m")
+	_check(normal.event == ["jump", 110] and spring.event == ["spring_jump", 220] and not spring.spring_ready_at_takeoff,
+		"Le ressort se consomme au décollage et double les points du saut")
 	var damped := _measure_jump(run)
 	_check(absf(damped.peak - 0.25 * normal.peak) < 0.02 and damped.distance < 0.3 * normal.distance
 		and damped.event == ["jump", 110], "Le ressort ne se cumule pas et l’amortisseur réduit le saut suivant")
@@ -557,6 +566,49 @@ func _test_flight() -> void:
 	_collect(run, "spring")
 	run.start(27)
 	_check(not run.spring_ready, "Une nouvelle course réinitialise le ressort")
+
+
+func _test_rocket_jumps() -> void:
+	var run := _quiet_run()
+	_collect(run, "rocket")
+	_collect(run, "spring")
+	_check(run.release_spell(), "La fusée démarre avant le tremplin")
+	var spring := _measure_jump(run, Run.ROCKET_SPEED)
+	_check(absf(spring.peak - 7.5) < 0.01 and absf(spring.distance - 120.0) < 0.4
+		and absf(spring.duration - 1.44) < 0.01 and run.speed == Run.ROCKET_SPEED,
+		"À 300 km/h, le ressort culmine à 7,5 m et porte à 120 m sans freiner la fusée")
+	_collect(run, "super_spring")
+	run.store_spell("double_jump")
+	_check(run.release_spell(), "Première impulsion renforcée sous fusée")
+	for frame in 43:
+		run.step(FRAME, 0.0, false)
+	var peak := run.jump_height
+	var start := run.distance
+	_check(peak > 7.49 and run.release_spell() and run.jump_height == peak,
+		"La seconde impulsion repart du sommet de la première sans déplacement instantané")
+	for frame in 100:
+		run.step(FRAME, 0.0, false)
+		peak = maxf(peak, run.jump_height)
+		if run.jump_height == 0.0:
+			break
+	_check(absf(peak - 9.0) < 0.01 and run.jump_height == 0.0 and run.distance - start < 121.5,
+		"Le double saut avec SUPER ressort et fusée plafonne à 9 m et retombe en 120 m après la relance")
+	var race := _quiet_coop()
+	var jumper := race.players[1]
+	for player in race.players:
+		player.speed = Run.BOOST_SPEED
+	jumper.spring_ready = true
+	_place(race.camera_run(), "ramp", 0.1, jumper.lane_x)
+	race.step(FRAME, NEUTRAL)
+	start = jumper.distance
+	race.players[0].store_spell("rocket")
+	_check(jumper.jump_height > 0.0 and race.players[0].release_spell(), "J1 déclenche la fusée pendant le saut de J2")
+	for frame in 150:
+		race.step(FRAME, NEUTRAL)
+		if jumper.jump_height == 0.0:
+			break
+	_check(jumper.jump_height == 0.0 and jumper.distance - start < 121.5 and jumper.speed > 220.0,
+		"La limite de portée tient aussi compte de l’accélération du coéquipier en vol")
 
 
 func _test_trick_combo() -> void:
@@ -615,15 +667,33 @@ func _test_trick_inputs() -> void:
 	run.store_spell("alien")
 	_check(run.release_spell() and run.spin_axis == Vector3.ZERO and not run.can_spin,
 		"La soucoupe annule la figure en cours")
-	for damped in [true, false]:
-		run = _quiet_run()
-		if damped:
-			run.speed = 90.0
-			run.active_bonus = "shock_absorber"
-		run._take_off()
-		run.step(FRAME, 0.0, false, -1.0)
-		_check(not run.can_spin and run.combo_hundredths == 110,
-			"Les petits sauts et les sauts amortis restent sans figure")
+
+
+func _test_trick_airtime() -> void:
+	var run := _quiet_run()
+	run.speed = 30.0
+	run.spring_ready = true
+	run.active_bonus = "shock_absorber"
+	run._take_off()
+	run.request_dodge(1)
+	_check(run.spin_axis == Vector3.DOWN and run.combo_hundredths == 115,
+		"À faible vitesse, le ressort permet un 360° même avec un amortisseur")
+
+	run = _quiet_run()
+	run.speed = 300.0
+	run.active_bonus = "shock_absorber"
+	run._take_off()
+	run.step(FRAME, 0.0, false, -1.0)
+	_check(not run.can_spin and run.spin_axis == Vector3.ZERO and run.combo_hundredths == 110,
+		"Même à 300 km/h, un saut amorti reste trop court pour une figure")
+
+	run = _quiet_run()
+	_collect(run, "ramp")
+	for frame in 32:
+		run.step(FRAME, 0.0, false)
+	run.step(FRAME, 1.0, false)
+	_check(run.jump_height > 0.0 and not run.can_spin and run.spin_axis == Vector3.ZERO
+		and run.combo_hundredths == 110, "Un appui trop tardif ne déclenche ni figure ni bonus")
 
 
 func _test_coop_tricks() -> void:
@@ -787,6 +857,15 @@ func _test_scene() -> void:
 	var status: String = scene.get_node("%Effect").text
 	_check(status.begins_with("Fusée · ") and "Amortisseur · " in status,
 		"Le HUD affiche les distances restantes de la fusée et de l’amortisseur")
+	run.start(27)
+	_collect(run, "ramp")
+	scene._refresh_hud(run, 0.0)
+	_check(run.can_spin and "Salto" in scene.get_node("%Effect").text,
+		"Le HUD propose les figures dès le décollage à la vitesse de départ")
+	run.step(FRAME, 0.0, false, -1.0)
+	scene._refresh_hud(run, 0.0)
+	_check(run.spin_axis == Vector3.RIGHT and scene.get_node("%Effect").text == "Salto arrière · +58 pts",
+		"Le salto à 70 km/h rapporte les points annoncés en vol")
 	root.remove_child(scene)
 	scene.free()
 
@@ -804,8 +883,10 @@ func _test() -> void:
 	_test_loot_cooldown()
 	_test_alien_cooldown()
 	_test_flight()
+	_test_rocket_jumps()
 	_test_trick_combo()
 	_test_trick_inputs()
+	_test_trick_airtime()
 	_test_coop_tricks()
 	_test_ghost()
 	_test_snowplow()

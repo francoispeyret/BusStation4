@@ -83,7 +83,8 @@ func render_run(run, camera: Camera3D, showroom: bool, reduced_motion: bool) -> 
 
 func _render_shot(index: int, run, shot: AttackSpell, model: Node3D, camera: Camera3D, reduced_motion: bool) -> void:
 	var lane: float = shot.position.x / run.LANE_WIDTH
-	var pose := BossActor.road_pose(run.road_z, lane, shot.absolute_z() - run.road_z, shot.position.y, camera)
+	var z: float = shot.absolute_z() - run.road_z
+	var pose := BossActor.road_pose(run.road_z, lane, z, shot.position.y, camera)
 	var onward := Vector3(shot.direction.x, shot.direction.y, -shot.direction.z)
 	var up := Vector3.FORWARD if absf(onward.y) > 0.96 else Vector3.UP
 	pose.basis *= Basis.looking_at(onward, up)
@@ -94,6 +95,8 @@ func _render_shot(index: int, run, shot: AttackSpell, model: Node3D, camera: Cam
 		model.get_node("RightWing").rotation.z = flap
 	elif shot.kind in [AttackSpell.BIKE, AttackSpell.SUPER_BIKE]:
 		model.mesh = Items.bike_mesh(shot.kind == AttackSpell.SUPER_BIKE)
+		# Compenser la perspective pour garder les roues lisibles au loin.
+		model.scale_object_local(Vector3.ONE * (1.0 + smoothstep(8.0, 50.0, z)))
 		if shot.kind == AttackSpell.BIKE:
 			var pivot := Vector3.UP * 0.76
 			model.translate_object_local(pivot)

@@ -80,7 +80,11 @@ const STOP_REJOIN_METRES := 22.0
 const STOP_REJOIN_SECONDS := 3.2
 const SCENIC_CRUISE_SPEED := 52.0
 const SCENIC_STOP_APPROACH := 75.0
-const SPRING_JUMP_SCALE := 10.0
+const SPRING_JUMP_SCALE := 2.25
+const SPRING_JUMP_SECONDS := 2.45
+const SPRING_JUMP_HEIGHT := 7.5
+const DOUBLE_JUMP_HEIGHT := 9.0
+const MAX_JUMP_METRES := 120.0
 const SHOCK_JUMP_SCALE := 0.25
 const SPIN_SECONDS := 0.46
 const MIN_SPIN_SECONDS := 0.34
@@ -92,6 +96,7 @@ const RADAR_HEIGHT := 5.395
 const DEFAULT_RADAR_LIMIT := 65
 const RADAR_LIMITS := [40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90]
 const HYPNOSIS_METRES := 150.0
+const WARP_METRES := 100.0
 const STOP_SIGN_SECONDS := 2.0
 const SHIELD_BREAK_SECONDS := 0.62
 const SNOWPLOW_METRES := 150.0
@@ -387,7 +392,6 @@ var _jump_start_height := 0.0
 var _jump_rate := 0.0
 var _jump_peak := 0.0
 var _jump_scale := 1.0
-var _jump_long := false
 var _held_axes := Vector2.ZERO
 var _queued_spin := Vector3.ZERO
 var _spin_elapsed := 0.0
@@ -405,6 +409,8 @@ var _partner_steering := 0.0
 var _partner_depth := 0.0
 var _partner_motion_time := 0.0
 var _coach_contact := CoopContact.new()
+var _defer_warps := false
+var _pending_warps := 0
 
 
 func _init(with_road_items := true, with_bosses := true, wide_road := false) -> void:
@@ -505,6 +511,13 @@ func _share_road_generators(previous) -> void:
 	_recent_patterns = previous._recent_patterns
 
 
+func _shift_road_items(delta: float) -> void:
+	# Les objets et le trafic sont relatifs au pilote, les apparitions à venir sont absolues.
+	for items in [_objects, _traffic.vehicles]:
+		for item in items:
+			item.z += delta
+
+
 func _take_shared_road(previous) -> void:
 	_coach_contact.reset()
 	_lighting_time_offset = previous.lighting_time() - time
@@ -517,9 +530,7 @@ func _take_shared_road(previous) -> void:
 		previous._alien_transport = null
 	_objects = previous._objects
 	_traffic = previous._traffic
-	for items in [_objects, _traffic.vehicles]:
-		for item in items:
-			item.z += delta
+	_shift_road_items(delta)
 	var empty_objects: Array[Dictionary] = []
 	previous._objects = empty_objects
 	previous._traffic = Traffic.new()
@@ -952,11 +963,11 @@ func request_dodge(direction: int) -> void:
 	if direction == 0:
 		return
 	var side := signi(-direction if hypnosis_distance_remaining > 0.0 and phase == "driving" else direction)
-	if _jump_long or phase == "crashing":
+	if jump_height > 0.0 or phase == "crashing":
 		_request_spin(Vector3.DOWN * side)
 		return
 	if (dodging or phase != "driving" or scenic or finished or health <= 0.0
-			or speed <= 0.0 or slip > 0.0 or jump_height > 0.0 or balloon_elapsed >= 0.0
+			or speed <= 0.0 or slip > 0.0 or balloon_elapsed >= 0.0
 			or alien_transport_active() or _stop_sign_remaining > 0.0):
 		return
 	var room := float(lanes.back()) - side * lane_x
@@ -1229,6 +1240,7 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 		var previous_z := road_z
 		var driving := phase == "driving"
 		var in_alien_transport := alien_transport_active()
+		_defer_warps = true
 		if driving:
 			if _stop_sign_remaining > 0.0:
 				interval = minf(interval, _stop_sign_remaining)
@@ -1258,6 +1270,7 @@ func step(dt: float, steer_input: float, brake_pressed: bool, depth_input := 0.0
 		if _world_driver == null and (boss == null or (boss.active and not traffic.is_empty())):
 			var traffic_allowed := not in_alien_transport and not alien_transport_active()
 			_traffic.advance(self, interval, road_z - previous_z, driving and traffic_allowed, boss == null and traffic_allowed)
+		_finish_warps()
 		remaining -= interval
 	if phase == "stopping":
 		var previous_z := road_z
@@ -1823,9 +1836,9 @@ func _advance_alien_transport(dt: float) -> void:
 		if _alien_transport.pose.phase != "approach":
 			partner.jump_height = jump_height
 	if not alien_transport_active():
-		_clear_alien_landing_zone()
+		_clear_landing_zone()
 		if partner != null and partner._can_join_alien_transport():
-			partner._clear_alien_landing_zone()
+			partner._clear_landing_zone()
 	_update_wheel_contact()
 	_update_course(road_z - previous_z)
 
@@ -2646,6 +2659,8 @@ func _clear_road_objects() -> void:
 
 func _check_objects(travel: float) -> void:
 	var driver = world_driver()
+	var deferred: bool = driver._defer_warps
+	driver._defer_warps = true
 	var shared: Array[Dictionary] = driver._objects
 	var delta := boss_relative_z(0.0)
 	var dodges := 0
@@ -2670,12 +2685,14 @@ func _check_objects(travel: float) -> void:
 		_prune_objects()
 	if dodges > 0:
 		_reward("dodge", 10, 0, dodges)
+	if not deferred:
+		driver._finish_warps()
 
 
-func _prune_objects() -> void:
+func _prune_objects(keep_rear := true) -> void:
 	var partner = teammate()
 	var plowing: bool = not snowplow.is_empty() or (partner != null and not partner.snowplow.is_empty())
-	var rear_z := course_z() - Road.REAR_VISIBILITY_METRES
+	var rear_z := course_z() - (Road.REAR_VISIBILITY_METRES if keep_rear else 0.0)
 	var kept := 0
 	for index in _objects.size():
 		var object := _objects[index]
@@ -2947,7 +2964,11 @@ func _apply_effect(kind: String) -> void:
 				super_shield_charges = 3
 			shield_active = true
 		"warp":
-			_warp()
+			var driver = world_driver()
+			if driver._defer_warps:
+				driver._pending_warps += 1
+			else:
+				driver._warp()
 		"bumper":
 			bumper_health = 1.0
 		_:
@@ -2961,38 +2982,37 @@ func _spell_impact(kind: String, duration: float) -> Dictionary:
 	return effect
 
 
+func _finish_warps() -> void:
+	# Les deux bus et le trafic doivent avoir fini le même sous-pas avant de
+	# déplacer le repère commun. Un aimant activé avant ce pas agit immédiatement.
+	_defer_warps = false
+	while _pending_warps > 0:
+		_pending_warps -= 1
+		_warp()
+
+
 func _warp() -> void:
-	# Rester dans la zone de placement visible, sans modifier la distance de course.
-	var destinations: Array[float] = []
-	var clear: Array[float] = []
-	for lane: float in lanes:
-		if absf(lane - lane_x) < 0.5 or _teammate_blocks_bump(lane):
-			continue
-		destinations.append(lane)
-		if _warp_lane_clear(lane):
-			clear.append(lane)
-	if destinations.is_empty():
-		return
-	_spell_impact("spell_warp", 0.70)
-	var candidates := destinations if clear.is_empty() else clear
-	_end_dodge()
-	lane_x = candidates[floori(_random() * candidates.size())]
-	steer = 0.0
-	heading = 0.0
-	world_heading = atan(road_slope(road_z))
-	_lane_motion = 0.0
-	_update_wheel_contact()
-
-
-func _warp_lane_clear(lane: float) -> bool:
-	var driver = world_driver()
-	for list in [driver._objects, driver._traffic.vehicles]:
-		for item: Dictionary in list:
-			if item.get("collected", false) or item.has("impact") or is_pickup(item.type):
-				continue
-			if absf(boss_relative_z(item.z)) < 7.0 and absf(item.lane - lane) < 0.85:
-				return false
-	return true
+	var reference := Road.z_at_distance(Road.metres_at_z(course_z()) + WARP_METRES)
+	var previous_z := road_z
+	var players := contact_drivers()
+	for player in players:
+		player._spell_impact("spell_warp", 0.70)
+		player._end_dodge()
+		player.road_z = player._road_z_at_course(reference)
+		player.steer = 0.0
+		player.heading = 0.0
+		player.world_heading = atan(road_slope(player.road_z))
+		player._lane_motion = 0.0
+	# Le saut de position ne rapporte ni mètres conduits ni esquives.
+	_shift_road_items(previous_z - road_z)
+	_prune_objects(false)
+	for player in players:
+		player._clear_landing_zone()
+		player._update_lap()
+		player._guide_through_toll(0.0)
+		player._update_wheel_contact()
+	if _toll != null:
+		_update_toll_passage()
 
 
 func _attract_items(kind: String) -> void:
@@ -3127,7 +3147,7 @@ func _record_snowplowed(item: Dictionary, group: String, z_delta := 0.0) -> void
 	snowplow[group].append(record)
 
 
-func _clear_alien_landing_zone() -> void:
+func _clear_landing_zone() -> void:
 	var driver = world_driver()
 	var partner = teammate()
 	var delta := boss_relative_z(0.0)
@@ -3176,22 +3196,22 @@ func _take_off(event := "jump") -> void:
 		_jump_scale = SPRING_JUMP_SCALE
 	elif active_bonus == "shock_absorber":
 		_jump_scale = SHOCK_JUMP_SCALE
-	_jump_long = _jump_scale != SHOCK_JUMP_SCALE and (has_spring or event != "jump" or speed >= 72.0)
 	var momentum := clampf((speed - 30.0) / 115.0, 0.0, 1.0)
 	_jump_progress = 0.0
-	var duration := (0.60 + 0.68 * momentum) * _jump_scale
+	var duration := SPRING_JUMP_SECONDS if has_spring else (0.60 + 0.68 * momentum) * _jump_scale
 	_jump_peak = (1.75 + 2.9 * momentum) * _jump_scale
 	_jump_start_height = 0.45 * _jump_scale
 	if second or has_spring:
-		# Même sommet qu’un tremplin renforcé, sans téléporter le bus en hauteur.
-		# En l’air, prolonger la descente pour rejoindre la route sans rupture.
+		# Plafonner le vrai sommet de la parabole, départ du bus compris.
 		var peak := _jump_peak + _jump_start_height * 0.5 + _jump_start_height ** 2 / (16.0 * _jump_peak)
 		_jump_start_height = jump_height if second else 0.45
-		var rise := peak if second else peak - _jump_start_height
-		_jump_peak = ((sqrt(rise) + sqrt(rise + _jump_start_height)) * 0.5) ** 2
+		var rise := minf(peak, SPRING_JUMP_HEIGHT) - _jump_start_height
 		if second:
-			duration *= sqrt(_jump_peak / rise)
-	_jump_rate = 1.0 / duration
+			rise = clampf(DOUBLE_JUMP_HEIGHT - _jump_start_height, 0.0, peak)
+		_jump_peak = ((sqrt(rise) + sqrt(rise + _jump_start_height)) * 0.5) ** 2
+		if second and not has_spring:
+			duration *= sqrt(_jump_peak / peak)
+	_jump_rate = maxf(1.0 / duration, speed / (3.6 * MAX_JUMP_METRES))
 	jump_height = _jump_start_height
 	_update_wheel_contact()
 	_reward("spring_jump" if has_spring and event == "jump" else event, 200 if has_spring else 100, 10)
@@ -3209,8 +3229,6 @@ func _read_spin_input(steering: float, depth: float) -> void:
 	var lateral := axes.x != 0.0 and axes.x != _held_axes.x
 	var longitudinal := axes.y != 0.0 and axes.y != _held_axes.y
 	_held_axes = axes
-	if not _jump_long and phase != "crashing":
-		return
 	if phase == "driving" and hypnosis_distance_remaining > 0.0:
 		axes = -axes
 	if lateral and (not longitudinal or absf(steering) >= absf(depth)):
@@ -3222,7 +3240,8 @@ func _read_spin_input(steering: float, depth: float) -> void:
 func _airtime_left() -> float:
 	if phase == "crashing":
 		return CRASH_SECONDS * (CRASH_TOUCHDOWN - crash_progress)
-	if phase == "driving" and _jump_long:
+	# Le ballon et l’OVNI modifient aussi jump_height, mais seul un tremplin initialise _jump_rate.
+	if phase == "driving" and _jump_rate > 0.0:
 		return (1.0 - _jump_progress) / _jump_rate
 	return 0.0
 
@@ -3252,7 +3271,7 @@ func _advance_spin(dt: float) -> void:
 	_spin_elapsed += dt
 	if _spin_elapsed + 1e-8 >= _spin_duration:
 		# Une impulsion ou une figure mise en attente ne compte pas encore.
-		if _jump_long and phase in ["driving", "pulling_in", "boss_intro"]:
+		if _jump_rate > 0.0 and phase in ["driving", "pulling_in", "boss_intro"]:
 			airstyle_count += 1
 		var next := _queued_spin
 		var excess := maxf(0.0, _spin_elapsed - _spin_duration)
@@ -3302,6 +3321,8 @@ func _advance_jump(dt: float) -> void:
 		return
 	if jump_height == 0.0:
 		return
+	# La fusée d’un des pilotes peut accélérer les deux bus après le décollage.
+	_jump_rate = maxf(_jump_rate, speed / (3.6 * MAX_JUMP_METRES))
 	_jump_progress = minf(1.0, _jump_progress + dt * _jump_rate)
 	jump_height = (_jump_start_height + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
 	_advance_spin(dt)
@@ -3338,7 +3359,7 @@ func _grant_airstyle(figures: int) -> void:
 		# Le duel de Brice met de côté jusqu’à une file d’OVNI par pilote.
 		if kind == "alien" and (boss != null or spell_queue.count(kind) + airstyle_pending.count(kind) >= spell_capacity()):
 			continue
-		if kind == "warp" and phase != "driving":
+		if kind == "warp" and (phase != "driving" or driver.phase != "driving"):
 			continue
 		choices.append(kind)
 	airstyle_reward = choices[rng.randi_range(0, choices.size() - 1)]
@@ -3367,4 +3388,3 @@ func _reset_jump() -> void:
 	_jump_rate = 0.0
 	_jump_peak = 0.0
 	_jump_scale = 1.0
-	_jump_long = false

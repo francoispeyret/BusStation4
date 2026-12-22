@@ -156,10 +156,10 @@ Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A 
 | Pouvoir | Utilisation |
 | --- | --- |
 | Saut et double saut | Décollez sans tremplin. Avec le double saut, rappuyez en vol pour repartir de l’altitude actuelle ou conservez le deuxième saut pour plus tard. |
-| Ressort et SUPER ressort | Au prochain saut, la hauteur et la portée sont multipliées par dix à vitesse constante. Le SUPER ressort agit sur trois sauts. |
-| Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Le warp téléporte le bus dès le ramassage vers une autre voie au hasard, de préférence dégagée. |
+| Ressort et SUPER ressort | À 70 km/h, le saut dure 2,45 s et monte à 6,7 m. Même sous fusée, il reste limité à 7,5 m de haut et 120 m par impulsion. Une relance en vol peut atteindre 9 m. Le SUPER ressort agit sur trois sauts. |
+| Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Le warp avance de 100 m sur la même voie. En coop, les deux bus se téléportent ensemble et conservent leur écart. Les mètres sautés ne rapportent ni points de distance ni esquives. |
 | Protections | Le bouclier absorbe un choc, le SUPER bouclier doré en absorbe trois. Le pare-choc ajoute un cœur bonus en forme de bouclier dans la barre de vie. |
-| Vélo et SUPER vélo | Le vélo retombe en cloche sur une largeur de deux voies. Le SUPER vélo balaie une voie sur 20 m en épargnant les bonus et les pare-chocs. |
+| Vélo et SUPER vélo | Le vélo retombe 100 m plus loin sur une largeur de deux voies. Le SUPER vélo balaie une voie sur 100 m en épargnant les bonus et les pare-chocs. |
 | Scie et SUPER scie | La scie rebondit sur les bords de la chaussée. La SUPER scie lance deux lames à 45° de chaque côté. |
 | Aigles | L’aigle poursuit une cible. Le SUPER aigle bleu peut toucher trois cibles à la suite et le MÉGA aigle de feu jusqu’à cinq. |
 | Aimant et SUPER aimant | Dans un cercle de cinq voies de diamètre, les bonus se répartissent entre les pilotes en commençant par le lanceur. Les sorts en trop disparaissent. Le SUPER aimant retire aussi les obstacles et les véhicules. |
@@ -169,7 +169,7 @@ Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à l
 
 ### Figures en vol
 
-Sans amortisseur, prenez un tremplin à **72 km/h ou plus** ou utilisez un sort de saut. Un ressort chargé permet les figures à toute vitesse, même avec un amortisseur. Une fois en l’air, donnez une nouvelle impulsion sur l’une de vos commandes habituelles. Si vous mainteniez déjà une touche au décollage, relâchez-la puis appuyez de nouveau.
+Après un tremplin ou un sort de saut, vous pouvez lancer une figure à **n’importe quelle vitesse** tant qu’il reste au moins **0,34 s de vol**. Avec un amortisseur, le saut est trop court, sauf si un ressort est chargé. Une fois en l’air, donnez une nouvelle impulsion sur l’une de vos commandes habituelles. Si vous mainteniez déjà une touche au décollage, relâchez-la puis appuyez de nouveau.
 
 | Commande en vol | Figure |
 | --- | --- |
@@ -182,7 +182,7 @@ Vous pouvez préparer la figure suivante juste avant la fin de la précédente. 
 
 ### Récompenses AIRSTYLE
 
-Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’atterrissage. Chaque figure terminée remplit une barrette du compteur AIRSTYLE. Un double saut relancé en vol prolonge la série. Un ressort vous laisse le temps de remplir les quatre barrettes.
+Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’atterrissage. Chaque figure terminée remplit une barrette du compteur AIRSTYLE. Un double saut relancé en vol prolonge la série. À 70 km/h, un ressort vous laisse le temps de remplir les quatre barrettes.
 
 | Figures terminées | Commun | Peu commun | Rare |
 | --- | ---: | ---: | ---: |

@@ -77,9 +77,10 @@ func _test() -> void:
 		if kind == "super_spring":
 			_run.store_spell("jump")
 			_check(_run.release_spell(), "Saut renforcé par le ressort")
-			_drive(196)
+			var half_jump := ceili(Run.SPRING_JUMP_SECONDS * 0.5 / FRAME)
+			_drive(half_jump)
 			await _sample("spring_flight")
-			_drive(360)
+			_drive(half_jump)
 		if kind == "super_shield":
 			var shield := _road._effects._shield
 			_check(shield._panel.visible and shield._panel.material_override.albedo_color == shield.GOLD,
@@ -172,8 +173,12 @@ func _test_coop() -> void:
 		jumper.store_spell("double_jump")
 		for i in 2:
 			_check(jumper.release_spell(), "Saut coop renforcé")
-			jumper._advance_jump(0.5 / jumper._jump_rate)
-		_check(jumper.jump_height > 90.0, "Le double saut a dépassé 90 m.")
+			for tick in 60:
+				var height := jumper.jump_height
+				jumper._advance_jump(FRAME)
+				if jumper.jump_height <= height:
+					break
+		_check(absf(jumper.jump_height - 9.0) < 0.02, "Le double saut renforcé culmine à 9 m.")
 		for lead: Run in race.players:
 			for player: Run in race.players:
 				player.depth_offset = Run.MAX_DEPTH_OFFSET if player == lead else 0.0
