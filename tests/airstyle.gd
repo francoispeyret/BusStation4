@@ -153,11 +153,14 @@ func _interruption() -> void:
 
 
 func _draws() -> void:
-	for figures in [3, 4, 5]:
-		var counts := {"C": 0, "U": 0, "R": 0}
-		for roll in range(1, 101 if figures == 3 else 96):
+	for figures in [3, 4, 5, 6, 7, 8]:
+		var counts := {"C": 0, "U": 0, "R": 0, "EPIC": 0}
+		for roll in range(1, 101):
 			counts[Run._airstyle_rarity(figures, roll)] += 1
-		_check(counts.values() == ([75, 25, 0] if figures == 3 else [20, 60, 15]), "Poids des raretés")
+		var expected := [75, 25, 0, 0] if figures == 3 else [20, 60, 15, 5]
+		if figures >= 6:
+			expected = [0, 0, 0, 100]
+		_check(counts.values() == expected, "Poids des raretés à %d figures" % figures)
 	var run := _run()
 	var seen := {}
 	var placement := run._placement_rng.state
@@ -165,14 +168,15 @@ func _draws() -> void:
 	for i in 800:
 		run._clear_spells()
 		run.impacts.clear()
-		run._grant_airstyle(4)
+		run._grant_airstyle(4 + i % 2)
 		seen[run.airstyle_reward] = true
 		if run.airstyle_reward in Run.SPELLS:
 			_check(run.spell_queue == [run.airstyle_reward], "Le sort rejoint le toit")
 		else:
 			_check(run.spell_queue.is_empty(), "Un effet automatique n’occupe aucun socle")
-	_check(seen.size() == 22 and not seen.has("hypnosis") and not seen.has("shock_absorber"),
-		"À quatre figures, le tirage reste limité aux 22 pouvoirs non épiques")
+	_check(seen.size() == 31 and seen.has_all(Run.ULTRA_SPELLS) and not seen.has(Run.EpicSpell.GIGA)
+		and not seen.has("hypnosis") and not seen.has("shock_absorber"),
+		"À quatre ou cinq figures, les 22 pouvoirs non épiques et les neuf ULTRA sont accessibles")
 	seen.clear()
 	for i in 200:
 		run._clear_spells()
@@ -217,6 +221,17 @@ func _full_queue() -> void:
 
 
 func _resume() -> void:
+	for figures in [4, 5]:
+		var lucky := _run(15) # Le premier tirage vaut 100.
+		lucky._grant_airstyle(figures)
+		var restored := Snapshot.decode(Snapshot.encode(lucky))
+		_check(restored != null and restored.airstyle_rarity == "EPIC" and restored.airstyle_reward in Run.ULTRA_SPELLS
+			and restored.spell_queue == [lucky.airstyle_reward], "Reprise d’un ULTRA gagné à %d figures" % figures)
+		lucky.airstyle_figures = 3
+		_check(Snapshot.decode(Snapshot.encode(lucky)) == null, "Refus d’un ULTRA à trois figures")
+		lucky.airstyle_figures = figures
+		lucky.airstyle_reward = Run.EpicSpell.GIGA
+		_check(Snapshot.decode(Snapshot.encode(lucky)) == null, "Refus du GIGA aigle à %d figures" % figures)
 	var run := _run(0xff12abcd)
 	run.spring_ready = true
 	run._take_off()

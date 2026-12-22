@@ -3383,10 +3383,11 @@ static func _airstyle_rarity(figures: int, roll: int) -> String:
 		return "EPIC"
 	if figures == 3:
 		return "C" if roll <= 75 else "U"
-	# À quatre ou cinq figures, conserver le tirage sur 95 parts sans EPIC.
 	if roll <= 20:
 		return "C"
-	return "U" if roll <= 80 else "R"
+	if roll <= 80:
+		return "U"
+	return "R" if roll <= 95 else "EPIC"
 
 
 func _grant_airstyle(figures: int) -> void:
@@ -3395,7 +3396,7 @@ func _grant_airstyle(figures: int) -> void:
 	rng.seed = hash(Vector3i(course_seed, player_index, _airstyle_draws))
 	_airstyle_draws += 1
 	airstyle_figures = figures
-	airstyle_rarity = _airstyle_rarity(figures, rng.randi_range(1, 100 if figures == 3 else 95))
+	airstyle_rarity = _airstyle_rarity(figures, rng.randi_range(1, 100))
 	var choices: Array[String] = []
 	var driver = world_driver()
 	for kind: String in AIRSTYLE_REWARDS[airstyle_rarity]:

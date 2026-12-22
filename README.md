@@ -171,7 +171,7 @@ Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à l
 
 ### Sorts épiques
 
-Les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Réussissez six ou sept figures en un saut pour obtenir l’un des neuf ULTRA de puissance 5, ou huit figures et plus pour le GIGA aigle de puissance 10. Ils attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
+Les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Avec quatre ou cinq figures en un saut, vous avez 5 % de chances de gagner l’un des neuf ULTRA de puissance 5. À six ou sept figures, l’ULTRA est garanti. Dès huit figures, vous gagnez le GIGA aigle de puissance 10. Ces sorts attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
 
 | Sort | Effet |
 | --- | --- |
@@ -206,7 +206,7 @@ Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’a
 | Figures terminées | Commun | Peu commun | Rare | Épique |
 | --- | ---: | ---: | ---: | ---: |
 | 3 | 75 % | 25 % | 0 % | 0 % |
-| 4 ou 5 | 21,05 % | 63,16 % | 15,79 % | 0 % |
+| 4 ou 5 | 20 % | 60 % | 15 % | 5 % (un ULTRA au hasard) |
 | 6 ou 7 | 0 % | 0 % | 0 % | Un ULTRA au hasard |
 | 8 et plus | 0 % | 0 % | 0 % | GIGA aigle |
 

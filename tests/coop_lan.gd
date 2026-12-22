@@ -626,7 +626,7 @@ func _test_airstyle(host: Session, guest: Session, neutral: Array[Vector4]) -> b
 	for index in 2:
 		var peer := host if index == 0 else guest
 		var events := rewards[index]
-		peer.race.start(peer.race.camera_run().course_seed)
+		peer.race.start(78) # J2 obtient un ULTRA à quatre figures.
 		var driver := peer.race.camera_run()
 		driver._clear_road_objects()
 		driver.traffic.clear()
@@ -700,10 +700,11 @@ func _test_airstyle(host: Session, guest: Session, neutral: Array[Vector4]) -> b
 		return false
 	for index in 2:
 		var player := host.race.players[index]
-		var rarities := ["C", "U"] if index == 0 else ["C", "U", "R"]
+		var rarities := ["C", "U"] if index == 0 else ["EPIC"]
 		if not _check(rewards[0].count(index) == 1 and rewards[1].count(index) == 1
 				and player.jump_height == 0.0 and player.airstyle_count == 0 and player.airstyle_figures == 3 + index
-				and not player.airstyle_reward.is_empty() and player.airstyle_rarity in rarities,
+				and not player.airstyle_reward.is_empty() and player.airstyle_rarity in rarities
+				and (index == 0 or player.airstyle_reward in Run.ULTRA_SPELLS),
 				"une seule récompense AIRSTYLE à l’atterrissage de J%d" % (index + 1)):
 			return false
 	return _check(Snapshot.encode_coop(host.race) == Snapshot.encode_coop(guest.race),
