@@ -29,6 +29,7 @@ func _run_tests() -> void:
 	_test_reserve()
 	_test_aim()
 	_test_victory()
+	_test_road_reward()
 	_test_coop_reserve()
 	for index in 2:
 		_test_coop(index)
@@ -275,7 +276,7 @@ func _test_landing() -> void:
 	var z := run.road_z + 20.0
 	boss._land_ball(run, -1.0, z)
 	_check(run.objects.size() == 1 and run.objects[0].type == Surfer.BALL
-		and run.objects[0].get("pickup_type") == "spell" and not Run.LOOT_WEIGHTS.has(Surfer.BALL)
+		and run.objects[0].get("pickup_type") == "spell" and run._roll_road_loot(30.0, [Surfer.BALL]).is_empty()
 		and is_equal_approx(run.objects[0].z, 20.0) and run.objects[0].lane == -1.0,
 		"Une chute libre dépose un sort au point d’impact, hors des tirages de la route.")
 	run.objects.clear()
@@ -328,7 +329,7 @@ func _test_reserve() -> void:
 	run.start(41)
 	run.store_spell(Surfer.BALL)
 	_check(not run.release_spell() and run.spell_queue == [Surfer.BALL] and run.active_spell.is_empty(),
-		"Hors du duel, le ballon ne peut pas être lancé ni consommé.")
+		"Avant de vaincre Brice, le ballon ne peut pas être lancé sur la route.")
 
 
 func _test_aim() -> void:
@@ -389,8 +390,43 @@ func _test_victory() -> void:
 	_check(run.phase == "boss_outro" and not boss.active and not run.finished and run.spell_queue.is_empty(),
 		"Le dixième retour déclenche la scène de victoire.")
 	_drive(run, boss.outro_seconds + FRAME)
-	_check(run.boss == null and run.phase == "driving" and not run.finished,
-		"La course continue après la scène de victoire.")
+	_check(run.boss == null and run.phase == "driving" and not run.finished and run._surfer_ball_unlocked,
+		"La course continue avec le ballon débloqué après la scène de victoire.")
+
+
+func _test_road_reward() -> void:
+	# La première portion de route générée après la victoire contient un ballon sur cette graine.
+	var run := _start_combat(19)
+	run.boss.health = 1
+	run.boss._take_hit(run, 0.0)
+	_drive(run, Surfer.OUTRO_SECONDS + 0.1)
+	var ball := {}
+	for item in run.objects:
+		if item.type == Surfer.BALL:
+			ball = item
+			break
+	_check(run.boss == null and ball.get("pickup_type") == "spell",
+		"Un ballon apparaît dans les tirages normaux dès la reprise de la route.")
+	if ball.is_empty():
+		return
+	for tick in roundi(12.0 / FRAME):
+		run.world_heading = atan(Road.road_slope(run.road_z))
+		run.step(FRAME, 0.0, false)
+		if run.spell_queue.has(Surfer.BALL):
+			break
+	_check(run.spell_queue == [Surfer.BALL] and run.active_spell.is_empty() and not ball in run.objects,
+		"Le ballon de route attend sur le toit après le ramassage.")
+	_check(run._roll_road_loot(50.0, [Surfer.BALL]).is_empty()
+		and run._roll_road_loot(400.0, [Surfer.BALL]) == Surfer.BALL,
+		"Le ballon respecte la distance entre deux ramassages.")
+	_check(run.release_spell() and run.attack_spell != null, "Le ballon de route se lance à la demande.")
+	run.start(19)
+	_check(not run._add_object(0.0, 100.0, Surfer.BALL) and run._roll_road_loot(400.0, [Surfer.BALL]).is_empty()
+		and run._roll_road_loot(500.0, ["balloon"]) == "balloon",
+		"Un nouveau départ reverrouille le ballon de plage et conserve le ballon rouge.")
+	run.start_level_test(Run.SURFER_BOSS_LAP, 19)
+	_check(run._roll_road_loot(600.0, [Surfer.BALL]) == Surfer.BALL,
+		"Une course commencée après le tour de Brice donne accès au ballon.")
 
 
 func _test_coop_reserve() -> void:
@@ -417,6 +453,12 @@ func _test_coop_reserve() -> void:
 		coop.step(FRAME, IDLE)
 	_check(first.boss == null and first.spell_queue == ["alien"] and second.spell_queue == ["alien", "alien"],
 		"La victoire de J2 rend à chaque pilote ses propres OVNI.")
+	_check(first._surfer_ball_unlocked and second._surfer_ball_unlocked,
+		"La victoire de J2 débloque le ballon pour les deux pilotes.")
+	second._encounter({"type": "stop_sign"})
+	coop.step(FRAME, IDLE)
+	_check(coop.camera_run() == second and second._roll_road_loot(600.0, [Surfer.BALL]) == Surfer.BALL,
+		"Le ballon reste disponible après le changement de pilote de la route.")
 
 
 func _test_coop(index: int) -> void:

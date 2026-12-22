@@ -1147,6 +1147,10 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 	var caption: String = MESSAGES.get(kind, "")
 	if kind == "bus_crash":
 		%Notice.reset_notices()
+	elif kind == "spell_surfer_ball" and not state.boss is Run.Surfer:
+		caption = "Ballon lancé · 3 rebonds"
+	elif kind == "boss_surfer_ball_unlocked":
+		caption = "Ballon de plage débloqué sur la route"
 	elif kind == "boss_defeated" and not _is_test_run(state):
 		for coach: String in COACH_REWARDS:
 			var reward: Dictionary = COACH_REWARDS[coach]

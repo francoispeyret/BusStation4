@@ -12,6 +12,7 @@ var _failed := false
 func _initialize() -> void:
 	_test_queue()
 	_test_saw()
+	_test_beach_ball()
 	_test_eagle()
 	_test_eagle_ignores_harmless_targets()
 	_test_eagle_oncoming_traffic()
@@ -20,7 +21,7 @@ func _initialize() -> void:
 	_test_coop_eagle_aim()
 	_test_coop_driver_switch()
 	if not _failed:
-		print("Scie et aigle vérifiés : file, angle de départ, ricochets, obstacles, voitures, boss et coop.")
+		print("Scie, ballon et aigle vérifiés en solo et en coop.")
 	quit(1 if _failed else 0)
 
 
@@ -108,6 +109,41 @@ func _test_saw() -> void:
 	_drive(run, AttackSpell.SAW_SECONDS)
 	_check(events.count("spell_saw_ricochet") > 1 and not car in run.traffic and run.attack_spell == null
 		and run.spell_queue.is_empty() and run.health == Run.MAX_HEALTH, "Les ricochets cessent en fin de vol et la voiture ne gêne plus la route.")
+
+
+func _test_beach_ball() -> void:
+	var run := _quiet_run()
+	var events: Array[String] = []
+	run.event_happened.connect(func(event: String, _points: int): events.append(event))
+	_collect(run, Run.Surfer.BALL)
+	_collect(run, "balloon")
+	run._add_object(0.0, _relative_z(run, 12.0), "barrier")
+	var barrier := run.objects.back() as Dictionary
+	run._add_object(1.0, _relative_z(run, 12.0), "barrier")
+	var adjacent := run.objects.back() as Dictionary
+	run._add_object(0.0, _relative_z(run, 25.0), "repair")
+	var repair := run.objects.back() as Dictionary
+	var car := run._traffic.add_vehicle("car", -1, 0.0, _relative_z(run, 48.0))
+	car.swerve_at = -1.0
+	var bus := run._traffic.add_vehicle("bus", 1, 0.0, _relative_z(run, 64.0))
+	_check(run.release_spell() and not run.release_spell() and run.attack_spell != null,
+		"Le ballon de plage part devant le bus sans activer le ballon rouge.")
+	var shot := run.attack_spell
+	if shot == null:
+		return
+	run.lane_x = 1.0
+	for bounce in 3:
+		_drive(run, 0.35)
+		_check(shot.position.y > AttackSpell.BALL_RADIUS + 1.0 and is_zero_approx(shot.position.x),
+			"Le ballon rebondit dans la voie du départ même si le bus se déplace.")
+		_drive(run, 0.35)
+		_check(is_equal_approx(shot.position.y, AttackSpell.BALL_RADIUS), "Le ballon retombe sur la chaussée.")
+	_drive(run, Run.SPELL_FINISH_SECONDS + FRAME * 2.0)
+	_check(barrier.get("collected", false) and car.get("destroyed", false)
+		and not adjacent.get("collected", false) and not repair.get("collected", false)
+		and not bus.get("destroyed", false), "Le tir épargne la voie voisine, les bonus et les poids lourds.")
+	_check(events.count("surfer_ball_land") == 3 and run.attack_spell == null and run.spell_queue == ["balloon"]
+		and run.release_spell() and run.balloon_elapsed >= 0.0, "Après trois rebonds, le ballon rouge prend le relais.")
 
 
 func _test_eagle() -> void:

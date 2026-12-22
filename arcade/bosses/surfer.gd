@@ -4,9 +4,9 @@ const Road := preload("res://arcade/road.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const BIOME := "beach"
-const BALL := "surfer_ball"
+const BALL := AttackSpell.BALL
 const INSTRUCTION := "Ramasse un ballon, puis lance le sort\nGauche = loin · Droite = près"
-const BALL_RADIUS := 0.76
+const BALL_RADIUS := AttackSpell.BALL_RADIUS
 const ENTRANCE_SECONDS := 3.8
 const OUTRO_SECONDS := 4.8
 const NEAR_DISTANCE := 9.0

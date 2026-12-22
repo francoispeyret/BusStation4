@@ -1270,6 +1270,26 @@ func _test_projectile_reuse() -> void:
 	driver.release_spell()
 	spells.render_run(driver, camera, false, false)
 	_check(first.visible and not second.visible and first == spells._eagles[0], "Le lancement suivant réutilise le premier aigle")
+
+	for player in race.players:
+		player._clear_spells()
+		player.attack_spell = Run.AttackSpell.new(Run.Surfer.BALL, player)
+		player.attack_spell.advance(driver, player, 0.1)
+	spells.render_run(driver, camera, false, false)
+	var ball := spells._balls[0] as MeshInstance3D
+	var other := spells._balls[1] as MeshInstance3D
+	_check(ball.visible and other.visible and not first.visible and not second.visible
+		and ball.mesh == spells.SurferBall.projectile() and other.mesh == ball.mesh
+		and ball.position.x < other.position.x, "Chaque pilote lance son ballon de plage dans sa voie.")
+	var spinning := ball.transform
+	spells.render_run(driver, camera, false, true)
+	_check(ball.position.is_equal_approx(spinning.origin) and not ball.basis.is_equal_approx(spinning.basis),
+		"Les animations réduites conservent le rebond sans faire tourner le ballon.")
+	driver._clear_spells()
+	spells.render_run(driver, camera, false, false)
+	_check(not ball.visible and other.visible, "Le ballon de J2 reste visible après la fin du tir de J1.")
+	spells.render_run(driver, camera, true, false)
+	_check(not other.visible, "Les ballons en vol sont masqués au garage.")
 	road.free()
 
 

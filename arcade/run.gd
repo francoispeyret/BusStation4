@@ -120,13 +120,13 @@ const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
 const LOOT_WEIGHTS := {
 	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
 	"bumper": 7, "shield": 5, "snowflake": 4, "ghost": 3, "balloon": 3, "rocket": 2, "alien": 1,
-	AttackSpell.SAW: 2, AttackSpell.EAGLE: 2,
+	AttackSpell.SAW: 2, AttackSpell.EAGLE: 2, Surfer.BALL: 2,
 }
 const LOOT_COOLDOWN_METRES := 160.0
 const LOOT_COOLDOWN_OVERRIDES := {
 	"bumper": 220.0, "shield": 220.0, "snowflake": 220.0, "ghost": 240.0,
 	"balloon": 260.0, "rocket": 500.0, "alien": 650.0,
-	AttackSpell.SAW: 300.0, AttackSpell.EAGLE: 300.0,
+	AttackSpell.SAW: 300.0, AttackSpell.EAGLE: 300.0, Surfer.BALL: 300.0,
 }
 # La prise peut avoir lieu quelques mètres avant ou après la position de l’objet.
 const LOOT_CONTACT_MARGIN := 6.0
@@ -279,9 +279,9 @@ var spell_progress: float:
 				return 1.0 if transport == null else transport.spell_progress()
 			"balloon":
 				return clampf((time - _spell_started) / BALLOON_SECONDS, 0.0, 1.0)
-			Surfer.BALL:
-				return clampf((time - _spell_started) / Surfer.RETURN_SECONDS, 0.0, 1.0)
-			AttackSpell.SAW, AttackSpell.EAGLE:
+			Surfer.BALL, AttackSpell.SAW, AttackSpell.EAGLE:
+				if active_spell == Surfer.BALL and boss is Surfer:
+					return clampf((time - _spell_started) / Surfer.RETURN_SECONDS, 0.0, 1.0)
 				return 1.0 if attack_spell == null else attack_spell.progress
 		return 0.0
 var hypnosis_distance_remaining: float:
@@ -300,6 +300,7 @@ var flat := false
 var _road_items := true
 var _bosses_enabled := true
 var _shield_pickups_unlocked := false
+var _surfer_ball_unlocked := false
 var _oil_spills_unlocked := false
 var _random_state := 0
 var _placement_rng := RandomNumberGenerator.new()
@@ -511,6 +512,7 @@ func _take_shared_road(previous) -> void:
 	previous._pending_bosses.clear()
 	previous._pending_boss_lap = 0
 	_shield_pickups_unlocked = previous._shield_pickups_unlocked
+	_surfer_ball_unlocked = previous._surfer_ball_unlocked
 	_oil_spills_unlocked = previous._oil_spills_unlocked
 	_next_road_item_z = previous._next_road_item_z
 	_object_id = previous._object_id
@@ -729,6 +731,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	shield_active = false
 	spring_ready = false
 	_shield_pickups_unlocked = _bosses_enabled and completed_laps >= TAXI_BOSS_LAP
+	_surfer_ball_unlocked = _bosses_enabled and completed_laps >= SURFER_BOSS_LAP
 	_oil_spills_unlocked = _bosses_enabled and completed_laps >= SPIDER_BOSS_LAP
 	_clear_active_bonus()
 	_clear_spells()
@@ -992,12 +995,15 @@ func release_spell(index := 0) -> bool:
 			if jump_height > 0.0:
 				return false
 			_end_dodge()
-		Surfer.BALL:
-			if not boss is Surfer or not boss.active:
+		Surfer.BALL, AttackSpell.SAW, AttackSpell.EAGLE:
+			if kind == Surfer.BALL and boss is Surfer:
+				if not boss.active:
+					return false
+				boss.return_ball(self)
+			elif world_driver()._road_loot_unlocked(kind):
+				attack_spell = AttackSpell.new(kind, self)
+			else:
 				return false
-			boss.return_ball(self)
-		AttackSpell.SAW, AttackSpell.EAGLE:
-			attack_spell = AttackSpell.new(kind, self)
 	# Le sort actif reste en tête de file jusqu’à son expiration.
 	# Ne toucher à l’ordre des autres qu’une fois le lancement accepté.
 	if index > 0:
@@ -1975,6 +1981,7 @@ func _finish_boss_outro(encounter: BossEncounter = null) -> void:
 	release_controls()
 	if not finished:
 		if encounter is Surfer:
+			_surfer_ball_unlocked = true
 			# La scène de victoire a vidé la file, y compris les ballons restants.
 			for i in encounter.reserved_aliens[player_index]:
 				if not store_spell("alien"):
@@ -1989,6 +1996,8 @@ func _finish_boss_outro(encounter: BossEncounter = null) -> void:
 			_fill_road()
 	sequence += 1
 	_event("boss_outro_finished")
+	if encounter is Surfer and not finished and _world_driver == null:
+		_event("boss_surfer_ball_unlocked")
 	if encounter.id == "alien":
 		_event("alien_boss_finished")
 
@@ -2178,9 +2187,19 @@ func _object_appearance_roll(id: int) -> int:
 	return hash(Vector2i(course_seed ^ 0x7ae279cb, id))
 
 
+func _road_loot_unlocked(kind: String) -> bool:
+	if not _bosses_enabled:
+		return true
+	match kind:
+		"shield": return _shield_pickups_unlocked or _boss_active()
+		Surfer.BALL: return _surfer_ball_unlocked
+	return true
+
+
 func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}, allow_clearway := false) -> bool:
 	_object_id += 1
-	if type == "shield" and _bosses_enabled and not _shield_pickups_unlocked and not _boss_active():
+	# Les ballons tombés pendant le duel ne font pas partie du tirage de la route.
+	if not _road_loot_unlocked(type) and not (type == Surfer.BALL and boss is Surfer):
 		return false
 	var absolute_z := road_z + z
 	if not _boss_active() and (toll_clearway_at(absolute_z) or (not allow_clearway and Road.is_stop_clearway(absolute_z))):
@@ -2398,7 +2417,7 @@ func _roll_road_loot(z: float, allowed_loot: Array[String] = []) -> String:
 			continue
 		if nearby.has(kind) or spawn_z - LOOT_CONTACT_MARGIN < _loot_ready_z.get(kind, -INF):
 			continue
-		if kind == "shield" and _bosses_enabled and not _shield_pickups_unlocked and not _boss_active():
+		if not _road_loot_unlocked(kind):
 			continue
 		eligible.append(kind)
 		total_weight += int(LOOT_WEIGHTS[kind])

@@ -5,6 +5,10 @@ const Road := preload("res://arcade/road.gd")
 const Hazards := preload("res://arcade/road_hazards.gd")
 const SAW := "gwen_saw"
 const EAGLE := "gwen_eagle"
+const BALL := "surfer_ball"
+const BALL_BOUNCES := 3
+const BALL_SECONDS := 2.1
+const BALL_RADIUS := 0.76
 const SAW_SECONDS := 2.4
 const EAGLE_SECONDS := 3.0
 const SAW_RADIUS := 0.80
@@ -12,7 +16,7 @@ const SAW_HEIGHT := 0.82
 const EAGLE_REACH := 200.0
 const EAGLE_CONE_SLOPE := tan(deg_to_rad(20.0))
 const DAMAGING_OBSTACLES := ["barrier", "pothole", "rockfall", "jackie_hotdog"]
-const SAW_ONLY_OBSTACLES := ["cone", "oil", "oil_spill", "stop_sign", "hypnosis"]
+const LIGHT_OBSTACLES := ["cone", "oil", "oil_spill", "stop_sign", "hypnosis"]
 
 enum Group { OBSTACLE, TRAFFIC, BOSS }
 enum Priority { IGNORE, SIDE, DIRECT, BOSS }
@@ -35,13 +39,18 @@ var _origin := 0.0
 var _speed := 0.0
 var _side := 1.0
 var _duration := 0.0
+var _launch_height := 1.40
 
 
 func _init(type: String, player) -> void:
 	kind = type
 	_origin = Road.metres_at_z(player.road_z)
-	position = Vector3(player.lane_x * Road.LANE_WIDTH, 1.40 + player.jump_height, player.BUS_HALF_LENGTH + 0.40)
-	if kind == SAW:
+	_launch_height += player.jump_height
+	position = Vector3(player.lane_x * Road.LANE_WIDTH, _launch_height, player.BUS_HALF_LENGTH + 0.40)
+	if kind == BALL:
+		_duration = BALL_SECONDS
+		_speed = maxf(40.0, player.speed / 3.6 + 25.0)
+	elif kind == SAW:
 		_duration = SAW_SECONDS
 		_speed = maxf(48.0, player.speed / 3.6 + 25.0)
 		var edge: float = player.road_half_width - SAW_RADIUS
@@ -61,12 +70,36 @@ func absolute_z() -> float:
 
 func advance(world, player, dt: float) -> void:
 	var elapsed := minf(dt, _duration - age)
+	var previous := age
 	age += elapsed
-	if kind == SAW:
+	if kind == BALL:
+		_advance_ball(world, player, previous)
+	elif kind == SAW:
 		_advance_saw(world, player, elapsed)
 	else:
 		_advance_eagle(world, player, elapsed)
 	finished = finished or age >= _duration
+
+
+func _advance_ball(world, player, previous: float) -> void:
+	# La voie reste celle du lancer. Les trois arcs diminuent à chaque rebond.
+	var phase := progress * BALL_BOUNCES
+	var index := mini(floori(phase), BALL_BOUNCES - 1)
+	var t := phase - index
+	var start_height := _launch_height if index == 0 else BALL_RADIUS
+	position.y = lerpf(start_height, BALL_RADIUS, t) + 4.0 * (2.5 - 0.6 * index) * t * (1.0 - t)
+	var travel := _speed * (age - previous)
+	# Balayer toute la distance parcourue dans le sous-pas, sur une voie de large.
+	for target in _targets(world, travel + 9.0):
+		if absf(target.point.x - position.x) >= Road.LANE_WIDTH * 0.5:
+			continue
+		var gap := target.point.z - position.z
+		var reach := target.footprint.y + BALL_RADIUS
+		if gap >= -reach and gap <= travel + reach:
+			_strike(world, player, target)
+	position.z += travel
+	if floori(phase) > floori(previous / _duration * BALL_BOUNCES):
+		player._event("surfer_ball_land")
 
 
 func _advance_saw(world, player, dt: float) -> void:
@@ -196,22 +229,24 @@ func _targets(world, reach: float) -> Array[Target]:
 			continue
 		var type: String = object.type
 		var definition: Dictionary = Hazards.DEFINITIONS.get(type, {})
-		if type in DAMAGING_OBSTACLES or (kind == SAW and type in SAW_ONLY_OBSTACLES):
+		if type in DAMAGING_OBSTACLES or (kind != EAGLE and type in LIGHT_OBSTACLES):
 			var dims: Array = world.FOOTPRINTS[type]
 			result.append(_target(world, Group.OBSTACLE, object, Vector2(dims[0], dims[1]), 0.45))
-		elif definition.get("damage", 0.0) > 0.0 or (kind == SAW and type == Hazards.DELIVERY_BOX):
+		elif definition.get("damage", 0.0) > 0.0 or (kind != EAGLE and type == Hazards.DELIVERY_BOX):
 			var size: Vector2 = object.get("footprint", definition.footprint)
 			var height: float = object.get("contact_height", definition.height)
 			result.append(_target(world, Group.OBSTACLE, object, size, height * 0.55))
-	var ignored: Array = world.Traffic.HEAVY_VEHICLES if kind == SAW else world.Traffic.BUMPERS
+	var ignored: Array = world.Traffic.BUMPERS if kind == EAGLE else world.Traffic.HEAVY_VEHICLES
 	for vehicle: Dictionary in world.traffic:
+		if kind == BALL and vehicle.type in world.Traffic.BUMPERS:
+			continue
 		if vehicle.type in ignored or vehicle.has("impact") \
 				or vehicle.z < start - 8.0 or vehicle.z > start + reach:
 			continue
 		var size: Vector3 = world.Traffic.SIZES.get(vehicle.type, world.Traffic.SIZES.car)
 		result.append(_target(world, Group.TRAFFIC, vehicle, Vector2(size.x, size.z), size.y * 0.68))
 	var boss = world.boss
-	if boss != null and boss.active and (kind == SAW or boss.invulnerability <= 0.0):
+	if kind != BALL and boss != null and boss.active and (kind == SAW or boss.invulnerability <= 0.0):
 		for part: Dictionary in boss.attack_spell_targets(world, kind):
 			if part.z >= start - 12.0 and part.z <= start + reach:
 				result.append(_target(world, Group.BOSS, part, part.footprint, part.height))
@@ -246,7 +281,7 @@ func _strike(world, player, target: Target) -> void:
 		Group.OBSTACLE:
 			target.item.collected = true
 	_burst(player, target.point, 0.80)
-	if hit:
+	if hit and kind != BALL:
 		player._event("gwen_eagle_hit" if kind == EAGLE else "spell_saw_impact")
 
 

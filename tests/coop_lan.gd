@@ -518,9 +518,43 @@ func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -
 		guest.tick(STEP, neutral)
 		return guest.paused), "rejeu du lancer de J2"):
 		return false
-	return _check(a.boss.health == a.boss.max_health - 1 and a.boss.health == b.boss.health
+	if not _check(a.boss.health == a.boss.max_health - 1 and a.boss.health == b.boss.health
 		and a.boss.last_hit_at == b.boss.last_hit_at and a.spell_queue.is_empty() and b.spell_queue.is_empty(),
-		"Le ballon de J2 touche Brice au même instant sur les deux postes.")
+		"Le ballon de J2 touche Brice au même instant sur les deux postes."):
+		return false
+	for peer: Session in [host, guest]:
+		var driver := peer.race.camera_run()
+		driver.boss.health = 1
+		driver.boss._take_hit(driver, 0.0)
+		peer.race.step(STEP, neutral)
+		for frame in ceili(Run.Surfer.OUTRO_SECONDS / STEP) + 1:
+			peer.race.step(STEP, neutral)
+		driver.objects.clear()
+		var second := peer.race.players[1]
+		driver._add_road_loot(second.lane_x, second.road_z - driver.road_z + 0.1, [Run.Surfer.BALL])
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "retour sur la route après Brice"):
+		return false
+	host.tick(STEP, neutral.duplicate())
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return b.spell_queue == [Run.Surfer.BALL]), "ramassage du ballon après la victoire"):
+		return false
+	guest.tick(STEP, neutral, 2)
+	if not _check(await _until(func(): return host._remote_spell_requested), "tir sur la route demandé par J2"):
+		return false
+	for frame in 55:
+		host.tick(STEP, neutral.duplicate())
+	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "rejeu du premier rebond"):
+		return false
+	return _check(a.boss == null and b.boss == null and a.attack_spell != null and b.attack_spell != null
+		and a.attack_spell.position == b.attack_spell.position and a.spell_progress == b.spell_progress,
+		"Les deux postes partagent la position du ballon après son premier rebond sur la route.")
 
 
 func _until(condition: Callable) -> bool:

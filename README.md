@@ -80,6 +80,8 @@ La position du bus au **moment du lancer** détermine la portée. À gauche, vou
 
 Une file pleine laisse le ballon sur la route. Les OVNI, inutilisables contre les boss, libèrent leurs places au début du duel. Chaque pilote récupère les siens après la victoire.
 
+**Après la victoire**, le ballon de plage peut apparaître parmi les bonus de la route jusqu’à la fin de la course. Ramassez-le et lancez-le comme les autres sorts. Il rebondit trois fois en ligne droite et détruit les obstacles et les voitures sur une voie. Le ballon rouge garde son effet de vol.
+
 ## Sergeant Michu
 
 Au bout de **20 infractions** (excès de vitesse ou panneaux STOP percutés), Sergeant Michu vous attend en Grande ville au prochain tour sans boss programmé. En coop, les infractions des deux bus s’additionnent.

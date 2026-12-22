@@ -242,6 +242,11 @@ static func _capture(source: RefCounted) -> Dictionary:
 
 
 static func _restore(target: RefCounted, data: Dictionary) -> bool:
+	var legacy_ball := target is Run and not data.has("_surfer_ball_unlocked")
+	if legacy_ball:
+		data._surfer_ball_unlocked = false
+	if target is Run.AttackSpell:
+		data.get_or_add("_launch_height", target._launch_height)
 	for field in _fields(target):
 		var key: String = field.name
 		if not data.has(key):
@@ -289,6 +294,12 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 			if (value is Array or value is Dictionary) and not value.is_same_typed(current):
 				return false
 			target.set(key, value)
+	if legacy_ball:
+		# La course reprend au tour 60 après la victoire. Le duel peut aussi être encore en attente.
+		var driver: Run = target.world_driver()
+		target._surfer_ball_unlocked = driver._bosses_enabled and driver.debug_boss_lap == 0 \
+			and driver.lap >= Run.SURFER_BOSS_LAP and not driver.boss is Run.Surfer \
+			and Run.Surfer not in driver._pending_bosses
 	if target is Run.BossEncounter:
 		_link_boss_items(target)
 	return true
@@ -307,7 +318,7 @@ static func _component(target: RefCounted, key: String, data: Dictionary) -> Ref
 		"_toll": return Run.Toll.new(1)
 		"_alien_transport": return Run.AlienRide.new()
 		"attack_spell":
-			if data.get("kind") in [Run.AttackSpell.SAW, Run.AttackSpell.EAGLE]:
+			if data.get("kind") in [Run.AttackSpell.SAW, Run.AttackSpell.EAGLE, Run.AttackSpell.BALL]:
 				return Run.AttackSpell.new(data.kind, target)
 		"course": return SnowCourse.new(0.0, 0.0, 0.0)
 		"crash_lot": return Lots.CrashLot.new()
