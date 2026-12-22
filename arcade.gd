@@ -177,6 +177,7 @@ func _connect_run() -> void:
 
 func _ready() -> void:
 	%HUD.add_child(_spell_shortcuts)
+	%PickupPopup.appeared.connect($Audio.play_pickup)
 	%Status.add_child(_airstyle)
 	%Status.move_child(_airstyle, 0)
 	get_window().min_size = Vector2i(660, 384)
@@ -607,6 +608,7 @@ func _reset_run_ui() -> void:
 	saved = false
 	%Initials.clear()
 	%Notice.reset_notices()
+	%PickupPopup.clear()
 	%ScoreGains.clear()
 
 func _enter_drive() -> void:
@@ -1271,16 +1273,21 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 			message += " · En attente"
 		var cue := "airstyle_" + state.airstyle_rarity
 		%Notice.push_notice(player_prefix + message, cue)
-		$Audio.effect(cue)
+		if not %PickupPopup.enqueue(reward, cue):
+			$Audio.effect(cue)
 		return
 	var boss_id := state.boss.id if state.boss != null else ""
-	if kind != "speeding":
+	# « jump » désigne un tremplin, « jump_stored » le sort ramassé.
+	var pickup := "jump" if kind == "jump_stored" else kind
+	var illustrated: bool = kind != "jump" and %PickupPopup.enqueue(pickup)
+	if not illustrated and kind != "speeding":
 		$Audio.effect(kind, boss_id, stop_engine_on_crash)
 	var caption: String = MESSAGES.get(kind, "")
 	if kind in Run.EPIC_SPELLS:
 		caption = SpellShortcuts.TITLES[kind] + " en réserve"
 	elif kind == "bus_crash":
 		%Notice.reset_notices()
+		%PickupPopup.clear()
 	elif kind == "spell_surfer_ball" and not state.boss is Run.Surfer:
 		caption = "Ballon lancé · 3 rebonds"
 	elif kind == "boss_surfer_ball_unlocked":
@@ -1368,6 +1375,11 @@ func _refresh_hud(state, dt: float) -> void:
 			status = hint
 	%Effect.text = status
 	%Effect.visible = not status.is_empty() and not (%NoticePanel.visible and %Notice.text == status)
+	if screen == Screen.DRIVING:
+		var strip: Control = %CoopHUD/Players if coop else %Status
+		%PickupPopup.advance(dt, %CabinetOptions.reduced_motion, strip.get_combined_minimum_size().y - strip.offset_bottom)
+	else:
+		%PickupPopup.hide()
 
 
 func _driver_status(state: Run) -> String:

@@ -2192,13 +2192,16 @@ func _test() -> void:
 	for kind in ["pothole", "cone", "barrier", "oil", "repair", "boost", "spin", "lap", "toll_barrier", "toll_easy", "toll_hard"]:
 		var wav: AudioStreamWAV = sound._samples[kind]
 		_check(wav.get_length() > 0.17 and not wav.data.is_empty(), "Synthèse de " + kind)
+	for kind in ["spell_stored", "pickup_popup"]:
+		var sample: AudioStreamWAV = sound._samples[kind]
+		var pcm := sample.data
+		var peak := 0
+		for byte in range(0, pcm.size(), 2):
+			peak = maxi(peak, absi(pcm.decode_s16(byte)))
+		_check(sample.loop_mode == AudioStreamWAV.LOOP_DISABLED and sample.get_length() < 0.30 and peak >= 7000,
+			"Le signal de ramassage %s est bref et ressort du bruit du moteur." % kind)
+	sound.play_pickup("jump")
 	var stored: AudioStreamWAV = sound._samples["spell_stored"]
-	var pcm := stored.data
-	var peak := 0
-	for byte in range(0, pcm.size(), 2):
-		peak = maxi(peak, absi(pcm.decode_s16(byte)))
-	_check(stored.get_length() < 0.30 and peak >= 7000,
-		"Le signal de ramassage des pouvoirs est bref et ressort du bruit du moteur.")
 	for kind: String in Run.SPELLS:
 		_check(sound._samples[kind] == stored, "Le ramassage de %s déclenche le signal de mise en réserve." % kind)
 	var radar: AudioStreamWAV = sound._samples["speeding"]
@@ -2206,9 +2209,10 @@ func _test() -> void:
 		and radar.get_length() < 0.25 and radar.data.count(0) < radar.data.size(),
 		"L’excès de vitesse déclenche un bruit d’obturateur 8 bits bref.")
 	_check(is_equal_approx(sound._samples.lap.get_length(), 0.445), "Quatre notes décalées de 75 ms au changement de tour")
-	_check(sound.cue.stream == Audio.RAMP, "Échantillon de tremplin")
+	_check(sound.cue.stream == Audio.RAMP, "L’apparition de l’icône laisse jouer le son du tremplin.")
 	sound.set_suspended(true)
-	_check(sound.motor.stream_paused and sound.rocket.stream_paused, "Suspension des boucles")
+	_check(sound.motor.stream_paused and sound.rocket.stream_paused and sound._tones.stream_paused,
+		"Suspension des boucles et des bruitages de ramassage")
 	sound.set_suspended(false)
 
 	run.start(41)
