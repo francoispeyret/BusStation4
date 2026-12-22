@@ -6,7 +6,11 @@ const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const Notices := preload("res://ui/event_notices.gd")
 const TITLES := {
 	"snowflake": "Flocon", "alien": "OVNI", "balloon": "Ballon",
-	Run.Surfer.BALL: "Ballon de plage",
+	Run.Surfer.BALL: "Ballon de plage", "rocket": "Fusée",
+	"jump": "Saut", "double_jump": "Double saut",
+	"magnet": "Aimant", "super_magnet": "Super aimant",
+	"bike": "Vélo", "super_bike": "Super vélo", "super_saw": "Super scie",
+	"super_eagle": "Super aigle", "mega_eagle": "Méga aigle",
 	Run.AttackSpell.SAW: "Scie", Run.AttackSpell.EAGLE: "Aigle",
 }
 
@@ -90,15 +94,16 @@ func refresh(run: Run) -> void:
 		button.visible = direct and i < run.spell_queue.size()
 		if not button.visible:
 			continue
-		button.disabled = busy
+		var second_jump := i == 0 and run.can_double_jump()
+		button.disabled = busy and not second_jump
 		button.modulate.a = 0.62 if busy and i != 0 else 1.0
 		var kind := run.spell_queue[i]
-		var title: String = TITLES.get(kind, kind)
+		var title: String = "Ressauter" if second_jump else TITLES.get(kind, kind)
 		if button.text != title:
 			button.text = title
-			button.accessibility_name = "Lancer %s, pouvoir %d" % [title, i + 1]
+			button.accessibility_name = title if second_jump else "Lancer %s, pouvoir %d" % [title, i + 1]
 			var badge: StyleBoxFlat = button.get_node("Key").get_theme_stylebox("normal")
-			badge.bg_color = Notices.COLORS.get(kind, Color.WHITE)
+			badge.bg_color = Notices.COLORS.get("jump_stored" if kind == "jump" else kind, Color.WHITE)
 
 
 func _activate(index: int) -> void:

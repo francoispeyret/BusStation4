@@ -48,7 +48,8 @@ const MESSAGES := {
 	"pothole": "Nid-de-poule · −¼ cœur", "oil": "Flaque d’eau",
 	"oil_spill": "Flaque d’huile",
 	"boost": "Turbo", "repair": "Réparation", "jump": "Saut de tremplin",
-	"rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus et camions",
+	"rocket": "Fusée en réserve",
+	"spell_rocket": "Fusée · Protection 400 m + 2 s, sauf contre les bus et camions",
 	"car_hit": "Accrochage · −½ cœur", "bus_hit": "Choc avec un bus · −1 cœur",
 	"truck_hit": "Choc avec un camion · −1 cœur",
 	"bus_crash": "Choc frontal !", "stop_arrived": "À quai · Pleine santé",
@@ -59,12 +60,23 @@ const MESSAGES := {
 	"road_hazard_hit": "Obstacle percuté",
 	"hypnosis": "Hypnose · Commandes inversées", "stop_sign": "STOP · Arrêt en 2 s",
 	"spring": "Ressort prêt", "spring_jump": "Saut avec ressort !",
+	"super_spring": "SUPER ressort · 3 sauts renforcés",
+	"super_shield": "SUPER shield · 3 chocs protégés",
+	"shield_block": "Bouclier doré · Choc absorbé",
+	"cancel_hypnosis": "Hypnose dissipée", "cancel_shock_absorber": "Amortisseur désactivé",
+	"cancel_spring": "Ressort désactivé", "cancel_shield": "Bouclier désactivé",
+	"warp": "Warp · Téléportation !",
+	"jump_stored": "Saut en réserve", "double_jump": "Double saut en réserve",
+	"spell_jump": "Saut libre !", "spell_double_jump": "Double saut · Rappuie en vol !",
+	"double_jump_again": "Deuxième impulsion !",
+	"magnet": "Aimant en réserve", "super_magnet": "SUPER aimant en réserve",
+	"spell_magnet": "Aimant · Bonus aspirés", "spell_super_magnet": "SUPER aimant · Voie dégagée",
 	"shock_absorber": "Amortisseur activé",
 	"snowflake": "Flocon en réserve",
 	"alien": "OVNI en réserve", "balloon": "Ballon en réserve",
 	"spell_snowflake": "Chasse-neige · %d m dégagés" % roundi(Run.SNOWPLOW_METRES),
 	"spell_alien": "👽 Soucoupe en approche", "spell_balloon": "Ballon · Le bus s’envole",
-	"ghost": "Fantôme activé", "bumper": "Pare-choc équipé · +1 cœur de protection",
+	"ghost": "Fantôme activé", "bumper": "Bouclier bonus · Pare-choc +1 cœur",
 	"bumper_used": "Pare-choc détruit",
 	"boss_player_hit": "Hot-dog · −¼ cœur",
 	"spider_laser_hit": "Laser · −¼ cœur",
@@ -77,6 +89,11 @@ const MESSAGES := {
 	"gwen_saw": "Scie circulaire en réserve",
 	"spell_gwen_eagle": "Aigle lancé · Tête chercheuse",
 	"spell_gwen_saw": "Scie circulaire lancée",
+	"bike": "Vélo en réserve", "super_bike": "SUPER vélo en réserve",
+	"spell_bike": "Vélo lancé · Impact sur 2 voies", "spell_super_bike": "SUPER vélo · Percée de 20 m",
+	"super_saw": "SUPER scie en réserve", "spell_super_saw": "Deux scies en ricochet !",
+	"super_eagle": "SUPER aigle en réserve", "spell_super_eagle": "SUPER aigle · Jusqu’à 3 cibles",
+	"mega_eagle": "MÉGA aigle en réserve", "spell_mega_eagle": "MÉGA aigle · Jusqu’à 5 cibles",
 	"gwen_saw_hit": "Scie circulaire · −½ cœur",
 	"gwen_saw_blocked": "Le bras a dévié la scie",
 	"michu_jet_hit": "Jet d’eau · −¼ cœur",
@@ -883,7 +900,7 @@ func _physics_process(delta: float) -> void:
 	if screen != Screen.DRIVING:
 		return
 	if %DriverControls.consume_spell_request():
-		run.release_spell()
+		run.request_power(%DriverControls.braking())
 	run.request_dodge(%DriverControls.consume_dodge_request())
 	run.step(delta, %DriverControls.steering(), %DriverControls.braking(),
 		%DriverControls.depth_input(), %DriverControls.consume_stop_request())
@@ -1326,13 +1343,15 @@ func _driver_status(state: Run) -> String:
 		if state.health <= 0.0:
 			var partner := _coop.race.players[1 - state.player_index]
 			return "Retour au prochain quai desservi" if partner.health > 0.0 else ""
+	if state.can_double_jump():
+		return "Double saut · Rappuie sur le pouvoir"
 	if state.can_spin:
 		return "← → Tonneau · ↑ ↓ Salto · Drift 360°"
 	var alien_transport := state.alien_transport_active()
 	var status := ""
 	if screen == Screen.DRIVING and state.phase == "driving" and not alien_transport \
 			and state.hypnosis_distance_remaining > 0.0:
-		status = "Hypnose · %d m" % ceili(state.hypnosis_distance_remaining)
+		status = "Hypnose · %d m · Frein + pouvoir pour annuler" % ceili(state.hypnosis_distance_remaining)
 	elif screen == Screen.DRIVING and state.phase == "driving" and state.toll_choice_available():
 		status = "Péage · Gauche −10 % · Droite +10 %"
 	elif screen == Screen.DRIVING and state.can_request_stop():
@@ -1380,8 +1399,11 @@ func _driver_status(state: Run) -> String:
 		status = "Accotement"
 	elif state.shield_active and state.phase == "driving":
 		status = "Bouclier actif"
+		if state.super_shield_charges > 0:
+			status = "Bouclier doré ×%d" % state.super_shield_charges
 	if screen == Screen.DRIVING and state.phase == "driving" and state.spring_ready and not alien_transport:
-		status = MESSAGES.spring if status.is_empty() else "%s · %s" % [status, MESSAGES.spring]
+		var spring: String = "SUPER ressort ×%d" % state.super_spring_charges if state.super_spring_charges else MESSAGES.spring
+		status = spring if status.is_empty() else "%s · %s" % [status, spring]
 	return status
 
 func _benchmark_label() -> String:

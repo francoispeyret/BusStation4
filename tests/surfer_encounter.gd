@@ -396,7 +396,7 @@ func _test_victory() -> void:
 
 func _test_road_reward() -> void:
 	# La première portion de route générée après la victoire contient un ballon sur cette graine.
-	var run := _start_combat(19)
+	var run := _start_combat(39)
 	run.boss.health = 1
 	run.boss._take_hit(run, 0.0)
 	_drive(run, Surfer.OUTRO_SECONDS + 0.1)
@@ -409,7 +409,7 @@ func _test_road_reward() -> void:
 		"Un ballon apparaît dans les tirages normaux dès la reprise de la route.")
 	if ball.is_empty():
 		return
-	# Sur cette graine, contourner le thon 25 m avant le ballon puis revenir au centre.
+	# Sur cette graine, contourner le canard 25 m avant le ballon puis revenir au centre.
 	var detour := false
 	for tick in roundi(12.0 / FRAME):
 		run.world_heading = atan(Road.road_slope(run.road_z))

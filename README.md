@@ -149,9 +149,27 @@ Au premier lancement et après réinitialisation, J1 accélère avec la touche s
 
 En solo, un **drift** déplace le bus de 0,6 à 1,5 voie selon le rang d’Esquive. Deux appuis espacés de moins d’une seconde réduisent la portée de 0,3 voie par enchaînement, avec un minimum de 0,6 voie. En coop, chaque drift couvre une voie.
 
+### Sorts et effets
+
+Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A / croix** à la manette pour lancer le premier. La **fusée** attend elle aussi votre signal. Elle propulse les deux bus sur 400 m et protège encore deux secondes après la poussée, sauf contre les bus et les camions.
+
+| Pouvoir | Utilisation |
+| --- | --- |
+| Saut et double saut | Décollez sans tremplin. Avec le double saut, rappuyez en vol pour repartir de l’altitude actuelle ou conservez le deuxième saut pour plus tard. |
+| Ressort et SUPER ressort | Au prochain saut, la hauteur et la portée sont multipliées par dix à vitesse constante. Le SUPER ressort agit sur trois sauts. |
+| Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Le warp téléporte le bus dès le ramassage vers une autre voie au hasard, de préférence dégagée. |
+| Protections | Le bouclier absorbe un choc, le SUPER bouclier doré en absorbe trois. Le pare-choc ajoute un cœur bonus en forme de bouclier dans la barre de vie. |
+| Vélo et SUPER vélo | Le vélo retombe en cloche sur une largeur de deux voies. Le SUPER vélo balaie une voie sur 20 m en épargnant les bonus et les pare-chocs. |
+| Scie et SUPER scie | La scie rebondit sur les bords de la chaussée. La SUPER scie lance deux lames à 45° de chaque côté. |
+| Aigles | L’aigle poursuit une cible. Le SUPER aigle bleu peut toucher trois cibles à la suite et le MÉGA aigle de feu jusqu’à cinq. |
+| Aimant et SUPER aimant | Dans un cercle de cinq voies de diamètre, les bonus se répartissent entre les pilotes en commençant par le lanceur. Les sorts en trop disparaissent. Le SUPER aimant retire aussi les obstacles et les véhicules. |
+| Flocon et OVNI | Le flocon lance un chasse-neige. L’OVNI dépose les pilotes en fin de tour, hors combat. |
+
+Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à la fois. La priorité va à l’hypnose qui inverse les commandes, puis à l’amortisseur qui réduit les sauts et protège des nids-de-poule, au ressort simple et enfin au bouclier simple. En plein double saut, la seconde impulsion reste prioritaire.
+
 ### Figures en vol
 
-Prenez un tremplin à **72 km/h ou plus**, sans amortisseur ou avec un ressort chargé. Une fois en l’air, donnez une nouvelle impulsion sur l’une de vos commandes habituelles. Si vous mainteniez déjà une touche au décollage, relâchez-la puis appuyez de nouveau.
+Sans amortisseur, prenez un tremplin à **72 km/h ou plus** ou utilisez un sort de saut. Un ressort chargé permet les figures à toute vitesse, même avec un amortisseur. Une fois en l’air, donnez une nouvelle impulsion sur l’une de vos commandes habituelles. Si vous mainteniez déjà une touche au décollage, relâchez-la puis appuyez de nouveau.
 
 | Commande en vol | Figure |
 | --- | --- |
@@ -160,7 +178,7 @@ Prenez un tremplin à **72 km/h ou plus**, sans amortisseur ou avec un ressort c
 | Arrière (ralentir) | Salto arrière |
 | Drift à gauche ou à droite | 360° horizontal du côté choisi |
 
-Vous pouvez préparer la figure suivante juste avant la fin de la précédente. Chaque figure rapporte **50 points de base** et ajoute **0,05 au combo**. Le ressort double le temps de vol et permet de prolonger l’enchaînement. Après un choc fatal contre un poids lourd, les mêmes commandes restent disponibles jusqu’au premier rebond, sans modifier le score.
+Vous pouvez préparer la figure suivante juste avant la fin de la précédente. Chaque figure rapporte **50 points de base** et ajoute **0,05 au combo**. Après un choc fatal contre un poids lourd, les mêmes commandes restent disponibles jusqu’au premier rebond, sans modifier le score.
 
 ### Personnaliser les touches
 

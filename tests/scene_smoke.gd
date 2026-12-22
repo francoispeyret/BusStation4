@@ -194,7 +194,7 @@ func _check_hud_layout(arcade: Node) -> void:
 	var fire := combo._fire_image
 	var combo_before: int = arcade.run.combo_hundredths
 	var time_before: float = arcade.run.time
-	notice.push_notice(arcade.MESSAGES["rocket"], "rocket")
+	notice.push_notice(arcade.MESSAGES["spell_rocket"], "spell_rocket")
 	arcade._on_event("boost", 100)
 	arcade.run.rocket_remaining = 400.0
 	var colors: Array[Color] = []

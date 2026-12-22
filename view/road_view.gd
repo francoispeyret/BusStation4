@@ -235,6 +235,7 @@ func _set_driver_label(label: Label3D, player: int) -> void:
 func _render_partner(run: Run) -> void:
 	_driver_label.visible = _stage.coach.visible and not run.finished
 	_driver_label.position = _stage.driver_label_position()
+	_driver_label.scale = Vector3.ONE
 	var ahead: float = _partner.road_z - run.road_z
 	var respawning := _partner.phase == "respawning"
 	var available := not _partner.finished and (ahead > -26.0 or respawning) and ahead < 155.0
@@ -250,8 +251,19 @@ func _render_partner(run: Run) -> void:
 	_partner_effects.render_run(_partner, _partner_stage.coach, _partner_stage.model,
 		Biomes.shoulder_color_at.bind(_partner), _partner.alien_transport_active(),
 		_stage.night, _partner_stage.trailer_body)
-	_partner_label.visible = _partner_stage.coach.visible and ahead > -6.0 and ahead < 75.0
+	var spring := run.jump_scale == Run.SPRING_JUMP_SCALE or _partner.jump_scale == Run.SPRING_JUMP_SCALE
+	_partner_label.visible = _partner_stage.coach.visible and (ahead > -6.0 or spring) and ahead < 75.0
 	_partner_label.position = _partner_stage.driver_label_position()
+	_partner_label.scale = Vector3.ONE
+	# Les repères du pilote au sol resteraient minuscules sous un saut renforcé.
+	if spring:
+		var camera := _stage.camera
+		var flight := smoothstep(Run.BALLOON_HEIGHT, 26.0, maxf(run.jump_height, _partner.jump_height))
+		for label: Label3D in [_driver_label, _partner_label]:
+			var distance := camera.global_position.distance_to(label.global_position)
+			var extra := flight * maxf(0.0, distance / 23.0 - 1.0)
+			label.scale = Vector3.ONE * (1.0 + extra)
+			label.position += camera.global_basis.y * (0.92 * extra)
 	if separation < 1.0:
 		_partner_label.position.x += 0.70
 		_driver_label.position.x -= 0.70
@@ -516,7 +528,7 @@ func _update_props(run) -> void:
 		prop.position = Vector3(run.road_x(z) + offset, 0, -object.z)
 		prop.rotation = Vector3(float(object.get("pitch", 0.0)),
 			-atan(run.road_slope(z)) - float(object.get("yaw", 0.0)), float(object.get("roll", 0.0)))
-		_props.animate_pickup(prop, object.type, run.time, z)
+		_props.animate_pickup(prop, object.type, run.time, z, _effects.reduced_motion)
 		if breakdown or object.get("shoulder", false):
 			prop.position.y += TerrainGrid.road_height(offset, z, run)
 		# Les nouveaux modèles peints épousent la route dans leur shader.

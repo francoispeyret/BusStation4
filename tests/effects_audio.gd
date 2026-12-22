@@ -1478,6 +1478,8 @@ func _test_coop_pickup_effects() -> void:
 			_check(not ship._tractor.visible and not ship._partner_tractor.visible,
 				"Les deux rayons disparaissent en revenant au garage")
 			continue
+		if kind == "rocket":
+			_check(partner.release_spell(), "J2 lance la fusée")
 		road.render_run(driver)
 		var effects := road._partner_effects
 		var stage := road._partner_stage
@@ -1563,10 +1565,11 @@ func _test_rocket_trail() -> void:
 	run.objects.append({"id": -1, "type": "rocket", "z": 0.0, "lane": run.lane_x, "passed": false})
 	var frame := 1.0 / 60.0
 	run.step(frame, 0.0, false)
+	_check(run.release_spell(), "Lancement de la fusée")
 	road.render_run(run)
 	var sparks := road._effects._sparks
 	_check(run.rocket_remaining > 0.0 and run.boost == 0.0 and sparks.visible,
-		"La fusée seule émet des étincelles dès la collecte")
+		"La fusée seule émet des étincelles dès le lancement")
 	if not sparks.visible:
 		road.free()
 		return
@@ -2170,6 +2173,8 @@ func _test() -> void:
 		run.objects.append({"id": -1, "type": kind, "z": 0.0, "lane": run.lane_x, "passed": false})
 		run.step(1.0 / 60, 0, false)
 		sound.effect("jump" if kind == "ramp" else kind)
+		if kind == "rocket":
+			_check(run.release_spell(), "La commande déclenche la propulsion")
 		fx.render_run(run, coach, MODEL, color)
 		sound.update_run(run, false, 1.0 / 60)
 	for i in 12:

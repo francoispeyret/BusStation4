@@ -80,7 +80,7 @@ const STOP_REJOIN_METRES := 22.0
 const STOP_REJOIN_SECONDS := 3.2
 const SCENIC_CRUISE_SPEED := 52.0
 const SCENIC_STOP_APPROACH := 75.0
-const SPRING_JUMP_SCALE := 2.0
+const SPRING_JUMP_SCALE := 10.0
 const SHOCK_JUMP_SCALE := 0.25
 const SPIN_SECONDS := 0.46
 const MIN_SPIN_SECONDS := 0.34
@@ -99,7 +99,8 @@ const SNOWPLOW_SPEED_KMH := 180.0
 const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
 const SNOWPLOW_FLIGHT_SECONDS := 1.55
 const MAX_SPELL_CAPACITY := Talents.BASE_SPELL_CAPACITY + Talents.LIMITS.capacity
-const SPELLS := ["snowflake", "alien", "balloon", Surfer.BALL, AttackSpell.SAW, AttackSpell.EAGLE]
+const SPELLS := ["snowflake", "alien", "balloon", "jump", "double_jump", "magnet", "super_magnet", "rocket"] + AttackSpell.KINDS
+const MAGNET_RADIUS := 2.5 * LANE_WIDTH
 const SPELL_FINISH_SECONDS := 0.12
 const BALLOON_SECONDS := 4.0
 const BALLOON_TRANSITION_SECONDS := 0.52
@@ -119,14 +120,22 @@ const RARE_HAZARD_ROLLS := 40
 const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
 const LOOT_WEIGHTS := {
 	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
-	"bumper": 7, "shield": 5, "snowflake": 4, "ghost": 3, "balloon": 3, "rocket": 2, "alien": 1,
-	AttackSpell.SAW: 2, AttackSpell.EAGLE: 2, Surfer.BALL: 2,
+	"bumper": 7, "shield": 5, "snowflake": 1, "ghost": 3, "balloon": 5, "rocket": 2, "alien": 1,
+	AttackSpell.SAW: 3, AttackSpell.EAGLE: 5, Surfer.BALL: 5,
+	"warp": 3, "super_spring": 3, "super_shield": 1,
+	"jump": 5, "double_jump": 3, "magnet": 3, "super_magnet": 1,
+	AttackSpell.BIKE: 5, AttackSpell.SUPER_BIKE: 3, AttackSpell.SUPER_EAGLE: 3,
+	AttackSpell.MEGA_EAGLE: 1, AttackSpell.SUPER_SAW: 1,
 }
 const LOOT_COOLDOWN_METRES := 160.0
 const LOOT_COOLDOWN_OVERRIDES := {
 	"bumper": 220.0, "shield": 220.0, "snowflake": 220.0, "ghost": 240.0,
 	"balloon": 260.0, "rocket": 500.0, "alien": 650.0,
 	AttackSpell.SAW: 300.0, AttackSpell.EAGLE: 300.0, Surfer.BALL: 300.0,
+	"warp": 300.0, "super_spring": 420.0, "super_shield": 550.0,
+	"double_jump": 300.0, "magnet": 300.0, "super_magnet": 500.0,
+	AttackSpell.BIKE: 220.0, AttackSpell.SUPER_BIKE: 300.0, AttackSpell.SUPER_EAGLE: 350.0,
+	AttackSpell.MEGA_EAGLE: 520.0, AttackSpell.SUPER_SAW: 500.0,
 }
 # La prise peut avoir lieu quelques mètres avant ou après la position de l’objet.
 const LOOT_CONTACT_MARGIN := 6.0
@@ -157,6 +166,10 @@ const FOOTPRINTS := {
 	Jackie.HOTDOG: [0.92, 0.40],
 	Surfer.BALL: [Surfer.BALL_RADIUS, Surfer.BALL_RADIUS],
 	AttackSpell.SAW: [0.82, 0.35], AttackSpell.EAGLE: [0.78, 0.70],
+	"warp": [0.74, 0.32], "super_spring": [0.65, 0.32], "super_shield": [0.78, 0.24],
+	"jump": [0.68, 0.32], "double_jump": [0.68, 0.32], "magnet": [0.73, 0.35], "super_magnet": [0.73, 0.35],
+	AttackSpell.BIKE: [0.82, 0.35], AttackSpell.SUPER_BIKE: [0.82, 0.35], AttackSpell.SUPER_SAW: [0.82, 0.35],
+	AttackSpell.SUPER_EAGLE: [0.78, 0.70], AttackSpell.MEGA_EAGLE: [0.78, 0.70],
 }
 const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
 
@@ -259,6 +272,8 @@ var rocket_remaining := 0.0
 var rocket_grace := 0.0
 var shield_active := false
 var spring_ready := false
+var super_shield_charges := 0
+var super_spring_charges := 0
 var active_bonus := ""
 var bonus_remaining := 0.0
 var spell_queue: Array[String] = []
@@ -279,7 +294,9 @@ var spell_progress: float:
 				return 1.0 if transport == null else transport.spell_progress()
 			"balloon":
 				return clampf((time - _spell_started) / BALLOON_SECONDS, 0.0, 1.0)
-			Surfer.BALL, AttackSpell.SAW, AttackSpell.EAGLE:
+			"jump", "double_jump":
+				return 1.0 if jump_height <= 0.0 else jump_progress
+			_ when active_spell in AttackSpell.KINDS:
 				if active_spell == Surfer.BALL and boss is Surfer:
 					return clampf((time - _spell_started) / Surfer.RETURN_SECONDS, 0.0, 1.0)
 				return 1.0 if attack_spell == null else attack_spell.progress
@@ -353,6 +370,7 @@ var _dodge_penalty := 0
 var _slip_scale := 1.0
 var _slide_direction := 1.0
 var _jump_progress := 0.0
+var _jump_start_height := 0.0
 var _jump_rate := 0.0
 var _jump_peak := 0.0
 var _jump_scale := 1.0
@@ -730,6 +748,8 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	rocket_grace = 0.0
 	shield_active = false
 	spring_ready = false
+	super_shield_charges = 0
+	super_spring_charges = 0
 	_shield_pickups_unlocked = _bosses_enabled and completed_laps >= TAXI_BOSS_LAP
 	_surfer_ball_unlocked = _bosses_enabled and completed_laps >= SURFER_BOSS_LAP
 	_oil_spills_unlocked = _bosses_enabled and completed_laps >= SPIDER_BOSS_LAP
@@ -972,12 +992,64 @@ func swap_spell() -> bool:
 	return true
 
 
+func request_power(brake_pressed: bool) -> bool:
+	# Utiliser les deux entrées du même pilote, avant le partage du frein en coop.
+	if not brake_pressed or can_double_jump():
+		return release_spell()
+	if not accepts_controls() or phase != "driving" or health <= 0.0 or finished:
+		return false
+	var effect := ""
+	if hypnosis_distance_remaining > 0.0:
+		_hypnosis_end_distance = distance
+		effect = "hypnosis"
+	elif active_bonus == "shock_absorber":
+		_clear_active_bonus()
+		effect = "shock_absorber"
+	elif spring_ready and super_spring_charges == 0:
+		spring_ready = false
+		effect = "spring"
+	elif shield_active and super_shield_charges == 0:
+		shield_active = false
+		effect = "shield"
+	else:
+		return release_spell()
+	_event("cancel_" + effect)
+	return true
+
+
+func can_double_jump() -> bool:
+	return active_spell == "double_jump" and phase == "driving" and not finished and health > 0.0 \
+		and jump_height > 0.0 and not alien_transport_active()
+
+
 func release_spell(index := 0) -> bool:
+	if index == 0 and can_double_jump():
+		# La deuxième impulsion repart de l’altitude courante, même en pleine figure.
+		spell_queue[0] = "jump"
+		active_spell = "jump"
+		_take_off("double_jump_again")
+		return true
 	if not _can_choose_spell() or index < 0 or index >= spell_queue.size() \
 			or (index > 0 and not talent_ranks.get("direct", 0)):
 		return false
 	var kind := spell_queue[index]
 	match kind:
+		"jump", "double_jump":
+			if jump_height > 0.0:
+				return false
+		"magnet", "super_magnet":
+			# Libérer la place du lanceur avant la distribution, même avec un seul socle.
+			_consume_spell(index)
+			_event("spell_" + kind)
+			_attract_items(kind)
+			return true
+		"rocket":
+			if world_driver()._stop_sign_remaining > 0.0:
+				return false
+			_consume_spell(index)
+			_ignite_rocket()
+			_event("spell_rocket")
+			return true
 		"snowflake":
 			_activate_road_bonus(kind)
 		"alien":
@@ -995,7 +1067,7 @@ func release_spell(index := 0) -> bool:
 			if jump_height > 0.0:
 				return false
 			_end_dodge()
-		Surfer.BALL, AttackSpell.SAW, AttackSpell.EAGLE:
+		_ when kind in AttackSpell.KINDS:
 			if kind == Surfer.BALL and boss is Surfer:
 				if not boss.active:
 					return false
@@ -1004,6 +1076,8 @@ func release_spell(index := 0) -> bool:
 				attack_spell = AttackSpell.new(kind, self)
 			else:
 				return false
+		_:
+			return false
 	# Le sort actif reste en tête de file jusqu’à son expiration.
 	# Ne toucher à l’ordre des autres qu’une fois le lancement accepté.
 	if index > 0:
@@ -1012,25 +1086,37 @@ func release_spell(index := 0) -> bool:
 	active_spell = kind
 	_spell_started = time
 	_spell_finished_at = -1.0
-	_event("spell_" + kind)
+	if kind in ["jump", "double_jump"]:
+		_take_off("spell_" + kind)
+	else:
+		_event("spell_" + kind)
 	return true
+
+
+func _consume_spell(index: int) -> void:
+	spell_queue.remove_at(index)
+	if not _legacy_spells.is_empty():
+		spell_queue.append(_legacy_spells.pop_front())
+	spell_completed += 1
 
 
 func _advance_spell() -> void:
 	if attack_spell != null and (phase != "driving" or alien_transport_active()):
 		attack_spell = null
-	if active_spell.is_empty() or spell_progress < 1.0:
+	if active_spell.is_empty() or (_spell_finished_at < 0.0 and spell_progress < 1.0):
+		return
+	if active_spell == "double_jump":
+		# Sans relance aérienne, la seconde charge reste utilisable au sol.
+		spell_queue[0] = "jump"
+		active_spell = ""
 		return
 	if _spell_finished_at < 0.0:
 		_spell_finished_at = time
 		if active_spell == "balloon":
 			_reset_jump()
 	elif time - _spell_finished_at >= SPELL_FINISH_SECONDS:
-		spell_queue.pop_front()
-		if not _legacy_spells.is_empty():
-			spell_queue.append(_legacy_spells.pop_front())
+		_consume_spell(0)
 		active_spell = ""
-		spell_completed += 1
 
 
 func _clear_spells() -> void:
@@ -1064,6 +1150,7 @@ func end_run() -> void:
 	rocket_grace = 0.0
 	_clear_active_bonus()
 	_clear_spells()
+	_land_before(BRAKE_SECONDS)
 	if _alien_transport != null:
 		_alien_transport = null
 		_reset_jump()
@@ -1340,6 +1427,12 @@ func _begin_pull_in() -> void:
 	var ahead := _service_path.get_baked_length()
 	var entry_speed := speed / 3.6
 	_service_duration = clampf(ahead / clampf(entry_speed * 0.78, 10.0, 25.0) + 0.65, 1.65, 10.0)
+	# Les portes s’ouvrent une fois les deux bus au sol. Le ballon garde ses quatre secondes.
+	for player in contact_drivers():
+		if player.balloon_elapsed >= 0.0:
+			_service_duration = maxf(_service_duration, BALLOON_SECONDS - player.balloon_elapsed + 0.1)
+	for player in contact_drivers():
+		player._land_before(_service_duration)
 	_arrival_rate = entry_speed * _service_duration / ahead
 
 
@@ -1444,6 +1537,8 @@ func _begin_stop_respawn(driver, approach_distance: float, duration: float) -> v
 	rocket_grace = 0.0
 	shield_active = false
 	spring_ready = false
+	super_shield_charges = 0
+	super_spring_charges = 0
 	bumper_health = 0.0
 	_hypnosis_end_distance = 0.0
 	_stop_sign_remaining = 0.0
@@ -1885,6 +1980,7 @@ func _begin_boss(definition: Script) -> void:
 
 func _enter_boss_intro() -> void:
 	phase = "boss_intro"
+	_land_before(boss.entrance_seconds)
 	_phase_time = 0.0
 	_boss_entry_lane = lane_x
 	speed = minf(speed, 100.0)
@@ -2191,7 +2287,7 @@ func _road_loot_unlocked(kind: String) -> bool:
 	if not _bosses_enabled:
 		return true
 	match kind:
-		"shield": return _shield_pickups_unlocked or _boss_active()
+		"shield", "super_shield": return _shield_pickups_unlocked or _boss_active()
 		Surfer.BALL: return _surfer_ball_unlocked
 	return true
 
@@ -2741,7 +2837,7 @@ func _encounter(object: Dictionary) -> void:
 		world_driver()._loot_ready_z[type] = road_z + _loot_cooldown(type)
 	if is_spell:
 		if store_spell(type):
-			_reward(type, 50, PICKUP_COMBO_GAIN)
+			_reward("jump_stored" if type == "jump" else type, 0 if type == "rocket" else 50, PICKUP_COMBO_GAIN)
 		return
 	match type:
 		"hypnosis":
@@ -2790,13 +2886,19 @@ func _encounter(object: Dictionary) -> void:
 		"ticket":
 			_reward(type, 120, PICKUP_COMBO_GAIN)
 			return
-		"shield":
+		"shield", "super_shield":
 			_clear_active_bonus()
+			if type == "super_shield":
+				super_shield_charges = 3
 			shield_active = true
 			_reward(type, 50, PICKUP_COMBO_GAIN)
 			return
-		"spring", "shock_absorber", "ghost":
+		"spring", "super_spring", "shock_absorber", "ghost":
 			_activate_road_bonus(type)
+			_reward(type, 50, PICKUP_COMBO_GAIN)
+			return
+		"warp":
+			_warp()
 			_reward(type, 50, PICKUP_COMBO_GAIN)
 			return
 		"bumper":
@@ -2817,14 +2919,114 @@ func _encounter(object: Dictionary) -> void:
 				radar_speeding.emit(object.lane, world_driver().road_z + object.z)
 			return
 		"rocket":
-			_clear_active_bonus()
-			rocket_remaining = 400.0
-			rocket_grace = 0.0
-			_reward(type, 0, PICKUP_COMBO_GAIN)
+			# Fusée déjà sur la route dans une sauvegarde antérieure.
+			_ignite_rocket()
+			_reward("spell_rocket", 0, PICKUP_COMBO_GAIN)
 			return
 	_event(type)
 	if health == 0:
 		end_run()
+
+
+func _spell_impact(kind: String, duration: float) -> Dictionary:
+	var effect := {"type": kind, "start": time, "duration": duration,
+		"x": road_x(road_z) + lane_x * LANE_WIDTH, "z": road_z, "height": jump_height, "yaw": world_heading}
+	impacts.append(effect)
+	return effect
+
+
+func _warp() -> void:
+	# Rester dans la zone de placement visible, sans modifier la distance de course.
+	var destinations: Array[float] = []
+	var clear: Array[float] = []
+	for lane: float in lanes:
+		if absf(lane - lane_x) < 0.5 or _teammate_blocks_bump(lane):
+			continue
+		destinations.append(lane)
+		if _warp_lane_clear(lane):
+			clear.append(lane)
+	if destinations.is_empty():
+		return
+	_spell_impact("spell_warp", 0.70)
+	var candidates := destinations if clear.is_empty() else clear
+	_end_dodge()
+	lane_x = candidates[floori(_random() * candidates.size())]
+	steer = 0.0
+	heading = 0.0
+	world_heading = atan(road_slope(road_z))
+	_lane_motion = 0.0
+	_update_wheel_contact()
+
+
+func _warp_lane_clear(lane: float) -> bool:
+	var driver = world_driver()
+	for list in [driver._objects, driver._traffic.vehicles]:
+		for item: Dictionary in list:
+			if item.get("collected", false) or item.has("impact") or is_pickup(item.type):
+				continue
+			if absf(boss_relative_z(item.z)) < 7.0 and absf(item.lane - lane) < 0.85:
+				return false
+	return true
+
+
+func _attract_items(kind: String) -> void:
+	var driver = world_driver()
+	var effect := _spell_impact("spell_" + kind, 0.72)
+	effect.items = []
+	var pickups: Array[Dictionary] = []
+	# Figer le cercle et les positions avant de distribuer les bonus. Un warp
+	# aspiré peut déplacer le lanceur pendant cette même activation.
+	for item: Dictionary in driver._objects:
+		if item.get("collected", false) or item.has("impact"):
+			continue
+		var pickup := is_pickup(item.type)
+		if not pickup and (kind == "magnet" or (boss != null and boss.pickup_footprints.has(item.type))):
+			continue
+		if not _magnet_capture(effect, item, driver.road_z + item.z):
+			continue
+		item.collected = true
+		if pickup:
+			pickups.append({"object": item, "motion": effect.items.back()})
+	if kind == "super_magnet":
+		var vehicles: Array[Dictionary] = driver._traffic.vehicles
+		for i in range(vehicles.size() - 1, -1, -1):
+			var car := vehicles[i]
+			if not car.has("impact") and _magnet_capture(effect, car, driver.road_z + car.z):
+				vehicles.remove_at(i)
+	driver._prune_objects()
+	# Alterner les joueurs en commençant par le lanceur, sans écraser un sort,
+	# ni détourner une scie réservée. Les effets automatiques restent immédiats.
+	var players := contact_drivers()
+	var next := 0
+	for capture in pickups:
+		var item: Dictionary = capture.object
+		for offset in players.size():
+			var index := (next + offset) % players.size()
+			var recipient = players[index]
+			if item.get("spell_owner", recipient.player_index) != recipient.player_index:
+				continue
+			if item.type in SPELLS and recipient.spell_queue.size() >= recipient.spell_capacity():
+				continue
+			capture.motion.recipient = recipient.player_index
+			recipient._encounter(item)
+			next = (index + 1) % players.size()
+			break
+
+
+func _magnet_capture(effect: Dictionary, item: Dictionary, z: float) -> bool:
+	if absf(z - effect.z) > MAGNET_RADIUS:
+		return false
+	var x: float = road_x(z) + item.lane * LANE_WIDTH
+	if Vector2(x - effect.x, z - effect.z).length_squared() > MAGNET_RADIUS * MAGNET_RADIUS:
+		return false
+	effect.items.append({"type": item.type, "x": x, "z": z, "height": item.get("height", 0.0)})
+	return true
+
+
+func _ignite_rocket() -> void:
+	_clear_active_bonus()
+	rocket_remaining = 400.0
+	rocket_grace = 0.0
 
 
 func _cancel_shared_propulsion() -> void:
@@ -2851,12 +3053,14 @@ func _begin_alien_transport() -> void:
 
 
 func _activate_road_bonus(kind: String) -> void:
-	if kind == "spring":
+	if kind in ["spring", "super_spring"]:
+		if kind == "super_spring":
+			super_spring_charges = 3
 		spring_ready = true
 		return
 	_clear_active_bonus()
 	boost = 0.0
-	shield_active = false
+	shield_active = super_shield_charges > 0
 	slip = 0.0
 	if kind == "snowflake":
 		snowplow = {"z": road_z, "end_z": road_z + SNOWPLOW_METRES, "start": time,
@@ -2914,32 +3118,55 @@ func _clear_alien_landing_zone() -> void:
 func _consume_shield() -> bool:
 	if not shield_active:
 		return false
-	shield_active = false
+	var golden := super_shield_charges > 0
+	if golden:
+		super_shield_charges -= 1
+	shield_active = super_shield_charges > 0
 	impacts.append({
-		"type": "shield_used", "x": road_x(road_z) + lane_x * LANE_WIDTH, "z": road_z,
+		"type": "shield_used", "golden": golden, "x": road_x(road_z) + lane_x * LANE_WIDTH, "z": road_z,
 		"yaw": world_heading - spin_axis.y * spin_angle, "height": jump_height,
 		"velocity": Vector2(sin(world_heading), cos(world_heading)) * (speed / 3.6),
 		"start": time, "duration": SHIELD_BREAK_SECONDS,
 	})
-	_event("shield_used")
+	_event("shield_block" if shield_active else "shield_used")
 	return true
 
 
-func _take_off() -> void:
+func _take_off(event := "jump") -> void:
 	_end_dodge()
 	var has_spring := spring_ready
-	spring_ready = false
+	var second := event == "double_jump_again"
+	if has_spring or event != "jump":
+		var impulse := _spell_impact("spell_jump", 0.62)
+		impulse.second = second
+		impulse.spring = has_spring
+	if super_spring_charges > 0:
+		super_spring_charges -= 1
+	spring_ready = super_spring_charges > 0
+	_jump_scale = 1.0
 	if has_spring:
 		_jump_scale = SPRING_JUMP_SCALE
 	elif active_bonus == "shock_absorber":
 		_jump_scale = SHOCK_JUMP_SCALE
-	_jump_long = _jump_scale != SHOCK_JUMP_SCALE and speed >= 72.0
+	_jump_long = _jump_scale != SHOCK_JUMP_SCALE and (has_spring or event != "jump" or speed >= 72.0)
 	var momentum := clampf((speed - 30.0) / 115.0, 0.0, 1.0)
-	_jump_rate = 1.0 / ((0.60 + 0.68 * momentum) * _jump_scale)
+	_jump_progress = 0.0
+	var duration := (0.60 + 0.68 * momentum) * _jump_scale
 	_jump_peak = (1.75 + 2.9 * momentum) * _jump_scale
-	jump_height = 0.45 * _jump_scale
+	_jump_start_height = 0.45 * _jump_scale
+	if second or has_spring:
+		# Même sommet qu’un tremplin renforcé, sans téléporter le bus en hauteur.
+		# En l’air, prolonger la descente pour rejoindre la route sans rupture.
+		var peak := _jump_peak + _jump_start_height * 0.5 + _jump_start_height ** 2 / (16.0 * _jump_peak)
+		_jump_start_height = jump_height if second else 0.45
+		var rise := peak if second else peak - _jump_start_height
+		_jump_peak = ((sqrt(rise) + sqrt(rise + _jump_start_height)) * 0.5) ** 2
+		if second:
+			duration *= sqrt(_jump_peak / rise)
+	_jump_rate = 1.0 / duration
+	jump_height = _jump_start_height
 	_update_wheel_contact()
-	_reward("spring_jump" if has_spring else "jump", 200 if has_spring else 100, 10)
+	_reward("spring_jump" if has_spring and event == "jump" else event, 200 if has_spring else 100, 10)
 
 
 func _set_input(steering: float) -> void:
@@ -3016,6 +3243,20 @@ func _reset_spin() -> void:
 	_spin_elapsed = 0.0
 
 
+func _land_before(seconds: float) -> void:
+	if jump_height <= 0.0 or _jump_rate <= 0.0:
+		return
+	var rate := (1.0 - _jump_progress) / maxf(0.1, seconds - 0.1)
+	if rate <= _jump_rate:
+		return
+	# Raccourcir la parabole sans déplacer le bus ni accélérer sa montée.
+	# Le terme entre parenthèses dans _advance_jump reste identique à cet instant.
+	var peak := _jump_peak * _jump_rate / rate
+	_jump_start_height += 4.0 * (_jump_peak - peak) * _jump_progress
+	_jump_peak = peak
+	_jump_rate = rate
+
+
 func _advance_jump(dt: float) -> void:
 	var elapsed := balloon_elapsed
 	if elapsed >= 0.0:
@@ -3031,14 +3272,17 @@ func _advance_jump(dt: float) -> void:
 	if jump_height == 0.0:
 		return
 	_jump_progress = minf(1.0, _jump_progress + dt * _jump_rate)
-	jump_height = (0.45 * _jump_scale + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
+	jump_height = (_jump_start_height + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
 	_advance_spin(dt)
 	if _jump_progress == 1.0:
 		_reset_jump()
+		if active_spell in ["jump", "double_jump"]:
+			_advance_spell()
 
 
 func _reset_jump() -> void:
 	jump_height = 0.0
+	_jump_start_height = 0.0
 	_reset_spin()
 	_jump_progress = 0.0
 	_jump_rate = 0.0

@@ -177,6 +177,10 @@ func _test_combat() -> void:
 	_jump_toward_boss(boss, true)
 	_check(_events.count("spring_jump") == 1 and boss.health == 9
 		and not _run.spring_ready, "Le premier saut renforcé consomme sa charge et retire un point de vie.")
+	_check(boss._touches_coach(_run), "Le toit touche le dessous de la soucoupe pendant l’ascension")
+	_drive(0.65, boss.lane, true)
+	_check(_run.jump_height > boss.height + Alien.HULL_UNDERSIDE and not boss._touches_coach(_run),
+		"Le bus qui survole la soucoupe est hors de sa zone de collision")
 	if not _wait_for_phase(boss, Alien.CombatPhase.ATTACKING, 0.0, true) \
 			or not _wait_for_phase(boss, Alien.CombatPhase.CLOSE, 0.0, true):
 		return
@@ -242,6 +246,10 @@ func _test_volley(health: int, seed_value: int) -> int:
 	_begin_intro(seed_value)
 	_start_combat()
 	var boss := _run.boss as Alien
+	# Isoler les collisions au sol. Un ressort peut maintenant survoler toute la salve.
+	_run.objects.clear()
+	boss._next_ramp_z = INF
+	boss._next_spring_z = INF
 	if not _wait_for_phase(boss, Alien.CombatPhase.RETREATING, 0.25):
 		return 0
 	boss.health = health

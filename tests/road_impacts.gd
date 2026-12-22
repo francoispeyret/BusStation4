@@ -46,7 +46,8 @@ func _test_contact(kind: String) -> void:
 	var state := run._placement_rng.state
 	run._check_objects(0.0)
 	run._check_objects(0.0)
-	_check(run.impacts.size() == 1 and run.impacts[0].type == kind, "Un seul choc sur " + kind)
+	var expected := [kind, "spell_warp"] if kind == "warp" else [kind]
+	_check(run.impacts.map(func(hit): return hit.type) == expected, "Un seul contact et ses effets sur " + kind)
 	_check(run._placement_rng.state == state, "Aucun tirage de placement au choc sur " + kind)
 	var persistent := (kind in ["pothole", "rockfall"] or kind in Hazards.DEFINITIONS) and kind != Hazards.DELIVERY_BOX
 	_check(run.objects.has(item) == persistent, "Persistance de " + kind)

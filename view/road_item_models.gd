@@ -5,7 +5,27 @@ const Run := preload("res://arcade/run.gd")
 const GwenModel := preload("res://view/gwen_model.gd")
 const SurferBall := preload("res://view/surfer_ball_mesh.gd")
 const FONT := preload("res://assets/archivo-black.woff2")
-const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien", "surfer_ball", "balloon"]
+const PROPS := preload("res://view/arcade_props.res")
+const BIKE_RADIUS := 0.46
+const BIKE_WHEELBASE := 1.48
+const EAGLES := Run.AttackSpell.EAGLES
+const SAWS := Run.AttackSpell.SAWS
+const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien", "surfer_ball", "balloon",
+	"super_shield", "super_spring", "warp", "jump", "double_jump", "magnet", "super_magnet",
+	"bike", "super_bike"] + EAGLES + SAWS
+# Le même repère lumineux suit le pouvoir de la chaussée jusqu’au toit.
+const PICKUP_COLORS := {
+	"snowflake": Color("#19ceff"), "alien": Color("#4bfb74"), "balloon": Color("#ff5035"),
+	Run.Surfer.BALL: Color("#74e8ce"), "rocket": Color("#ff7623"),
+	Run.AttackSpell.SAW: Color("#c1dfff"), Run.AttackSpell.EAGLE: Color("#ffc244"),
+	"super_saw": Color("#ff9e21"), "super_eagle": Color("#229bff"), "mega_eagle": Color("#ff5018"),
+	"bike": Color("#c2ff39"), "super_bike": Color("#ff41c6"),
+	"jump": Color("#14ebff"), "double_jump": Color("#a970ff"),
+	"magnet": Color("#39cdff"), "super_magnet": Color("#ff4db6"),
+	"bumper": Color("#3dffcc"), "shield": Color("#57d1d1"), "super_shield": Color("#ffca20"),
+	"spring": Color("#ffb454"), "shock_absorber": Color("#90d9ff"),
+	"warp": Color("#b06aff"), "super_spring": Color("#87ff36"),
+}
 const KINDS := ["ticket", "shield", "radar", "rockfall", "hypnosis", "stop_sign"] + BONUS_PICKUPS
 const RADAR_PANEL_HEIGHT := 1.45
 const RADAR_PANEL_Y := Run.RADAR_HEIGHT - RADAR_PANEL_HEIGHT * 0.5
@@ -40,10 +60,8 @@ static func _unit_sphere() -> SphereMesh:
 static func spell_icon(kind: String) -> Mesh:
 	if kind == Run.Surfer.BALL:
 		return SurferBall.projectile()
-	if kind == Run.AttackSpell.SAW:
-		return GwenModel.saw_mesh()
-	if kind == Run.AttackSpell.EAGLE:
-		return GwenModel.eagle_mesh()
+	if kind == "rocket":
+		return PROPS.get_item_mesh(PROPS.find_item_by_name(kind))
 	if kind == "alien":
 		if _saucer_icon == null:
 			_saucer_icon = _make_saucer_icon()
@@ -52,6 +70,8 @@ static func spell_icon(kind: String) -> Mesh:
 
 
 static func model(kind: String, object: Dictionary = {}) -> Mesh:
+	if kind == Run.AttackSpell.SAW:
+		return GwenModel.saw_mesh()
 	if kind == "surfer_ball":
 		return SurferBall.pickup()
 	if kind == "oil_spill":
@@ -69,6 +89,19 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		key = "radar_%d_%d" % [lane_count, speed_limit]
 	if _models.has(key):
 		return _models[key]
+	if kind in ["bike", "super_bike"]:
+		var roll := Basis(Vector3.BACK, 0.20) * Basis(Vector3.UP, -1.42)
+		var pose := Transform3D(roll.scaled(Vector3.ONE * 0.81), Vector3(0.06, 0.56, 0))
+		_models[key] = _posed(bike_mesh(kind == "super_bike"), pose)
+		return _models[key]
+	if kind in EAGLES:
+		var bird := GwenModel.eagle_mesh() if kind == Run.AttackSpell.EAGLE else _gwen_variant(kind)
+		# Montrer le bec et les ailes au pilote qui arrive derrière.
+		_models[key] = _posed(bird, Transform3D(Basis(Vector3.UP, PI - 0.32), Vector3.ZERO))
+		return _models[key]
+	if kind == Run.AttackSpell.SUPER_SAW:
+		_models[key] = _gwen_variant(kind)
+		return _models[key]
 	if kind == "ghost":
 		var emoji := _ghost_emoji()
 		if emoji != null:
@@ -84,9 +117,11 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 	var status: SurfaceTool
 	match kind:
 		"ticket": _ticket(body, signs)
-		"shield": _shield(body, signs)
-		"bumper": _bumper(body, signs)
-		"spring": _spring(body, signs)
+		"shield", "super_shield", "bumper": _shield(body, signs, kind)
+		"warp": _warp(body, signs)
+		"jump", "double_jump": _jump(body, signs, kind == "double_jump")
+		"magnet", "super_magnet": _magnet(body, signs, kind == "super_magnet")
+		"spring", "super_spring": _spring(body, signs, kind == "super_spring")
 		"shock_absorber": _shock_absorber(body, signs)
 		"snowflake": _snowflake(body, signs)
 		"ghost": _ghost(body, signs)
@@ -104,6 +139,158 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		status.commit(mesh)
 	_models[key] = mesh
 	return mesh
+
+
+static func _posed(source: Mesh, pose: Transform3D) -> ArrayMesh:
+	var result := ArrayMesh.new()
+	for i in source.get_surface_count():
+		var part := SurfaceTool.new()
+		part.append_from(source, i, pose)
+		part.set_material(source.surface_get_material(i))
+		part.commit(result)
+	return result
+
+
+static func _gwen_variant(kind: String) -> ArrayMesh:
+	var color: Color = PICKUP_COLORS[kind]
+	var shape := SurfaceTool.new()
+	var saw := kind == "super_saw"
+	if saw:
+		# Deux vraies lames, décalées en profondeur pour détacher les dents.
+		for side: float in [-1, 1]:
+			var pose := Transform3D(Basis.from_scale(Vector3.ONE * 0.72), Vector3(0.43, -0.21, 0.13) * side)
+			shape.append_from(GwenModel.saw_mesh(), 0, pose)
+	else:
+		shape.create_from(GwenModel.eagle_mesh(), 0)
+	var arrays := shape.commit_to_arrays()
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	# Les rémiges vont du bleu nuit au cyan ou du rouge braise au jaune.
+	var tip := Color("#ffec69") if kind == "mega_eagle" else Color("#81fbff")
+	for i in vertices.size():
+		if not saw and vertices[i].z < -0.41:
+			continue
+		var bright := smoothstep(0.65, 1.75, absf(vertices[i].x))
+		var tint := color if saw else color.lerp(tip, bright)
+		var pigment := tint.darkened(0.5 * (1.0 - bright))
+		colors[i] = colors[i].lerp(pigment, 0.35 if saw else 0.70)
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var paint := _spell_paint(color)
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	result.surface_set_material(0, paint)
+	return result
+
+
+# Le projectile et sa miniature de profil partagent cadre, jantes et empattement.
+static func bike_mesh(super_bike: bool) -> ArrayMesh:
+	const Shape := preload("res://view/biomes/faceted_mesh.gd")
+	const RUBBER := Color("#212032")
+	const CHROME := Color("#cbeaff")
+	var key := "rolling_super_bike" if super_bike else "rolling_bike"
+	if _models.has(key):
+		return _models[key]
+	var ink: Color = PICKUP_COLORS["super_bike" if super_bike else "bike"]
+	var rim := Color("#ffcc40") if super_bike else Color("#a8fff0")
+	var frame := Shape.new()
+	var light := Shape.new()
+	var rear := Vector3(0, BIKE_RADIUS, BIKE_WHEELBASE * 0.5)
+	var front := Vector3(0, BIKE_RADIUS, -BIKE_WHEELBASE * 0.5)
+	var saddle := Vector3(0, 1.21, 0.31)
+	var head := Vector3(0, 1.17, -0.53)
+	var crank := Vector3(0, 0.42, 0.08)
+	for hub: Vector3 in [rear, front]:
+		frame.tube(hub + Vector3.LEFT * 0.13, hub + Vector3.RIGHT * 0.13, 0.11, 0.11, CHROME, 8)
+		for index in 24:
+			var a := Vector3.UP.rotated(Vector3.RIGHT, TAU * index / 24.0)
+			var b := Vector3.UP.rotated(Vector3.RIGHT, TAU * (index + 1) / 24.0)
+			var outer := BIKE_RADIUS - 0.072
+			frame.tube(hub + a * outer, hub + b * outer, 0.072, 0.072, RUBBER, 6)
+			light.tube(hub + a * 0.315, hub + b * 0.315, 0.035, 0.035, rim, 5)
+			if index % 4 == 0:
+				frame.tube(hub, hub + a * 0.32, 0.022, 0.013, CHROME, 4)
+	light.tube(rear, crank, 0.052, 0.052, ink, 6)
+	light.tube(rear, saddle, 0.052, 0.052, ink, 6)
+	light.tube(crank, head, 0.075, 0.075, ink, 6)
+	light.tube(crank, saddle, 0.066, 0.066, ink, 6)
+	light.tube(saddle, head, 0.068, 0.068, ink, 6)
+	frame.tube(front, head, 0.054, 0.066, CHROME, 6)
+	frame.tube(head, head + Vector3.UP * 0.26, 0.06, 0.045, RUBBER, 6)
+	frame.tube(saddle, saddle + Vector3.UP * 0.16, 0.056, 0.056, CHROME, 6)
+	frame.oval(saddle + Vector3.UP * 0.18, Vector3(0.19, 0.084, 0.27), RUBBER, 8)
+	frame.tube(crank + Vector3.LEFT * 0.14, crank + Vector3.RIGHT * 0.14, 0.15, 0.15, RUBBER, 10)
+	for side: float in [-1, 1]:
+		var grip := head + Vector3(side * 0.42, 0.30, -0.06)
+		frame.tube(head + Vector3.UP * 0.25, grip, 0.04, 0.04, CHROME, 6)
+		light.tube(grip, grip + Vector3.BACK * 0.20, 0.06, 0.06, ink, 6)
+		var pedal := crank + Vector3(0.19, 0.16, -0.10) * side
+		frame.tube(crank, pedal, 0.044, 0.035, CHROME, 6)
+		light.box(pedal, Vector3(0.15, 0.06, 0.13), rim)
+		if super_bike:
+			light.leaf(saddle, saddle + Vector3(0.35 * side, 0.37, 0.77), 0.24, rim)
+	var mesh := frame.mesh()
+	mesh.surface_set_material(0, _body_paint)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, light.mesh().surface_get_arrays(0))
+	mesh.surface_set_material(1, _sign_paint)
+	_models[key] = mesh
+	return mesh
+
+
+static func _magnet(body: SurfaceTool, signs: SurfaceTool, charged: bool) -> void:
+	var left := Color("#ff36bb") if charged else Color("#ff3d45")
+	var right := Color("#ff970f") if charged else Color("#17c9ff")
+	# Fer à cheval bicolore, avec les deux pôles dirigés vers le haut.
+	for side: float in [-1, 1]:
+		var color := left if side < 0 else right
+		var outline := PackedVector2Array([Vector2(side * 0.72, 1.57)])
+		for index in range(9):
+			var angle := index * PI / 16.0
+			outline.append(Vector2(0, 1.11) + 0.72 * Vector2(side * cos(angle), -sin(angle)))
+		for index in range(8, -1, -1):
+			var angle := index * PI / 16.0
+			outline.append(Vector2(0, 1.11) + 0.30 * Vector2(side * cos(angle), -sin(angle)))
+		outline.append(Vector2(side * 0.30, 1.57))
+		if Geometry2D.is_polygon_clockwise(outline):
+			outline.reverse()
+		_plate(body, outline, 0.14, 0.36, color.darkened(0.3))
+		_plate(signs, outline, 0.17, 0.04, color)
+		_box(body, Vector3(side * 0.51, 1.57, 0), Vector3(0.47, 0.10, 0.44), "#222041")
+		_box(signs, Vector3(side * 0.51, 1.76, 0), Vector3(0.43, 0.28, 0.40), "#d8f6ff")
+	if charged:
+		_plate(signs, PackedVector2Array([Vector2(-0.15, 0.74), Vector2(0.30, 1.42), Vector2(0.08, 1.42),
+			Vector2(0.23, 1.95), Vector2(-0.31, 1.17), Vector2(-0.07, 1.17)]), 0.31, 0.15, Color("#fff394"))
+
+
+static func _jump(body: SurfaceTool, signs: SurfaceTool, twice: bool) -> void:
+	var edge := Color("#6730c3") if twice else Color("#0965bb")
+	var glow := Color("#d6a5ff") if twice else Color("#73ffff")
+	for step in (2 if twice else 1):
+		var y := 0.51 + 0.64 * step if twice else 0.83
+		var shape := PackedVector2Array([Vector2(-0.76, y), Vector2(0, y + 0.36), Vector2(0.76, y),
+			Vector2(0.76, y + 0.46), Vector2(0, y + 0.88), Vector2(-0.76, y + 0.46)])
+		_plate(body, shape, 0.14, 0.38, edge)
+		for i in shape.size():
+			shape[i] = Vector2(0, y + 0.4).lerp(shape[i], 0.78)
+		_plate(signs, shape, 0.21, 0.08, glow)
+	if not twice:
+		for i in 3:
+			_box(signs, Vector3((i - 1) * 0.28, 0.65, 0.07), Vector3(0.1, 0.65 if i == 1 else 0.34, 0.18), "#bfffff")
+
+
+static func _warp(body: SurfaceTool, signs: SurfaceTool) -> void:
+	const CENTER := Vector2(0, 1.20)
+	_plate(body, _regular_polygon(CENTER, 0.82, 16), 0.08, 0.30, Color("#362365"))
+	# Un tunnel de trois bras converge vers un diamant blanc.
+	for arm in 3:
+		var tint: Color = [Color("#8d76ff"), Color("#ff5cc3"), Color("#5eeaff")][arm]
+		var ribbon := PackedVector2Array()
+		for i in range(17):
+			var t := i / 16.0
+			var direction := Vector2.from_angle(arm * TAU / 3.0 + t * 3.85)
+			ribbon.append(CENTER + direction * lerpf(0.15, 0.91, t))
+			ribbon.insert(0, CENTER + direction * lerpf(0.09, 0.71, t))
+		_plate(signs, ribbon, 0.18, 0.18, tint)
+	_plate(signs, _regular_polygon(CENTER, 0.19, 4), 0.30, 0.17, Color("#fff7ff"))
 
 
 static func _oil_spill() -> ArrayMesh:
@@ -187,7 +374,7 @@ static func _ticket(body: SurfaceTool, signs: SurfaceTool) -> void:
 		_box(signs, Vector3(0.51, y, 0.115), Vector3(0.06, 0.09, 0.020), "#764627")
 
 
-static func _shield(body: SurfaceTool, signs: SurfaceTool) -> void:
+static func _shield(body: SurfaceTool, signs: SurfaceTool, kind: String) -> void:
 	const CENTER := Vector2(0, 1.14)
 	var outline := PackedVector2Array([
 		Vector2(0, 0.39), Vector2(0.30, 0.55), Vector2(0.55, 0.76), Vector2(0.71, 1.06),
@@ -203,22 +390,35 @@ static func _shield(body: SurfaceTool, signs: SurfaceTool) -> void:
 	var trim := _shield_ring(outline, CENTER, 0.85, 0.085)
 	var face := _shield_ring(outline, CENTER, 0.72, 0.17)
 	var crown := _shield_ring(outline, CENTER, 0.39, 0.29)
-	_shield_band(body, rear_inset, rear_lip, Color("#196a70"))
-	_shield_band(body, rear_lip, outer, Color("#174d5a"))
-	_shield_band(body, outer, bevel, Color("#2c8388"))
-	_shield_band(signs, bevel, trim, Color("#6ae4cd"))
-	_shield_band(body, trim, face, Color("#205c68"))
-	_shield_band(body, face, crown, Color("#29847f"))
+	var gold := kind == "super_shield"
+	_shield_band(body, rear_inset, rear_lip, Color("#b95809") if gold else Color("#196a70"))
+	_shield_band(body, rear_lip, outer, Color("#692f0c") if gold else Color("#174d5a"))
+	_shield_band(body, outer, bevel, Color("#ffa519") if gold else Color("#2c8388"))
+	_shield_band(signs, bevel, trim, Color("#ffef86") if gold else Color("#6ae4cd"))
+	_shield_band(body, trim, face, Color("#a94d00") if gold else Color("#205c68"))
+	_shield_band(body, face, crown, Color("#ffc832") if gold else Color("#29847f"))
 	var front_center := Vector3(CENTER.x, CENTER.y, 0.34)
 	var back_center := Vector3(CENTER.x, CENTER.y, -0.10)
 	for i in outline.size():
 		var next := (i + 1) % outline.size()
-		_triangle(body, crown[i], crown[next], front_center, Color("#318e84"))
+		_triangle(body, crown[i], crown[next], front_center, Color("#ff9b0e") if gold else Color("#318e84"))
 		_triangle(body, rear_inset[next], rear_inset[i], back_center, Color("#19525e"))
 
-	var boss := Vector2(0, 1.18)
-	_plate(body, _regular_polygon(boss, 0.33, 6, PI / 6.0), 0.44, 0.26, Color("#164d5d"))
-	_plate(signs, _regular_polygon(boss, 0.23, 6, PI / 6.0), 0.47, 0.035, Color("#c7fff0"))
+	if kind == "bumper":
+		var heart := PackedVector2Array([Vector2(0, 0.75), Vector2(0.44, 1.19), Vector2(0.44, 1.38),
+			Vector2(0.32, 1.50), Vector2(0.14, 1.50), Vector2(0, 1.36), Vector2(-0.14, 1.50),
+			Vector2(-0.32, 1.50), Vector2(-0.44, 1.38), Vector2(-0.44, 1.19)])
+		_plate(signs, heart, 0.39, 0.20, Color("#ff3259"))
+		_box(signs, Vector3(-0.24, 1.36, 0.40), Vector3(0.15, 0.075, 0.04), "#fff0df")
+	else:
+		var boss := Vector2(0, 1.18)
+		if gold:
+			_plate(body, _regular_polygon(boss, 0.45, 6, PI / 6.0), 0.44, 0.31, Color("#a44910"))
+			for x: float in [-0.25, 0, 0.25]:
+				_plate(signs, _regular_polygon(Vector2(x, 1.18), 0.113, 4), 0.47, 0.05, Color("#fffbc1"))
+		else:
+			_plate(body, _regular_polygon(boss, 0.33, 6, PI / 6.0), 0.44, 0.26, Color("#164d5d"))
+			_plate(signs, _regular_polygon(boss, 0.23, 6, PI / 6.0), 0.47, 0.035, Color("#c7fff0"))
 	for x: float in [-0.29, 0.29]:
 		_box(body, Vector3(x, 1.19, -0.25), Vector3(0.17, 0.21, 0.24), "#216873")
 	_box(body, Vector3(0, 1.19, -0.36), Vector3(0.65, 0.12, 0.12), "#183e4b")
@@ -238,28 +438,16 @@ static func _shield_band(surface: SurfaceTool, outer: PackedVector3Array, inner:
 		_quad(surface, outer[i], outer[next], inner[next], inner[i], color)
 
 
-static func _bumper(body: SurfaceTool, signs: SurfaceTool) -> void:
-	var outline := PackedVector2Array([
-		Vector2(0, 0.39), Vector2(0.55, 0.73), Vector2(0.76, 1.16),
-		Vector2(0.76, 1.55), Vector2(0, 1.76), Vector2(-0.76, 1.55),
-		Vector2(-0.76, 1.16), Vector2(-0.55, 0.73),
-	])
-	_plate(body, outline, 0.145, 0.29, Color("#a4abb1"))
-	var inset := PackedVector2Array([
-		Vector2(0, 0.63), Vector2(0.42, 0.88), Vector2(0.58, 1.20),
-		Vector2(0.58, 1.42), Vector2(0, 1.59), Vector2(-0.58, 1.42),
-		Vector2(-0.58, 1.20), Vector2(-0.42, 0.88),
-	])
-	_plate(signs, inset, 0.166, 0.025, Color("#868e97"))
-	_box(signs, Vector3(0, 1.18, 0.171), Vector3(0.75, 0.26, 0.016), "#515a62")
-	_box(signs, Vector3(0, 1.18, 0.183), Vector3(0.55, 0.12, 0.015), "#f1f2f3")
-
-
-static func _spring(body: SurfaceTool, signs: SurfaceTool) -> void:
-	_coil(signs, 0.57, 1.65, 0.44, 0.095, 3.0, Color("#f6ae3d"))
+static func _spring(body: SurfaceTool, signs: SurfaceTool, charged: bool) -> void:
+	_coil(signs, 0.57, 1.65, 0.44, 0.095, 3.0, Color("#9efa37") if charged else Color("#f6ae3d"))
+	if charged:
+		for y: float in [0.74, 1.09, 1.44]:
+			_add_primitive(body, _cylinder_mesh, Vector3(0, y, 0), Vector3(0.52, 0.23, 0.52), Color("#1e745b"))
+			_add_primitive(signs, _cylinder_mesh, Vector3(0, y, 0), Vector3(0.53, 0.12, 0.53), Color("#ddff97"))
 	for y: float in [0.54, 1.68]:
 		_add_primitive(body, _cylinder_mesh, Vector3(0, y, 0), Vector3(1.18, 0.17, 1.18), Color("#634036"))
-		_add_primitive(signs, _cylinder_mesh, Vector3(0, y + 0.073, 0), Vector3(1.08, 0.08, 1.08), Color("#ffdf7d"))
+		_add_primitive(signs, _cylinder_mesh, Vector3(0, y + 0.073, 0), Vector3(1.08, 0.08, 1.08),
+			Color("#c8ff6a") if charged else Color("#ffdf7d"))
 
 
 static func _shock_absorber(body: SurfaceTool, signs: SurfaceTool) -> void:

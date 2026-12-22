@@ -1,0 +1,236 @@
+extends MultiMeshInstance3D
+## Les anneaux, les traînées et les étoiles d'un pilote partagent un seul dessin.
+## Chaque pose se déduit des impacts et du temps de course, y compris après une pause.
+
+const Run := preload("res://arcade/run.gd")
+const Props := preload("res://view/road_props.gd")
+const CAPACITY := 256
+const GOLD := Color("#ffb122")
+const ICE := Color("#27dcff")
+const PINK := Color("#ff318b")
+const VIOLET := Color("#8757ff")
+const LIME := Color("#9cff27")
+const MINT := Color("#34ffcc")
+
+var _count := 0
+var _items: Array[MeshInstance3D] = []
+var _used := 0
+var _reduced := false
+
+
+func _init() -> void:
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://view/spell_pulses.gdshader")
+	material_override = paint
+	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	multimesh = MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = true
+	multimesh.use_custom_data = true
+	multimesh.mesh = QuadMesh.new()
+	multimesh.instance_count = CAPACITY
+	multimesh.visible_instance_count = 0
+	hide()
+
+
+func render_run(run: Run, coach: Transform3D, model: Dictionary, props: Props, reduced: bool) -> void:
+	var spring_flight := not reduced and run.jump_scale == Run.SPRING_JUMP_SCALE and run.jump_height > 0.0
+	if not visible and run.impacts.is_empty() and run.super_shield_charges == 0 and not spring_flight:
+		return
+	_count = 0
+	_used = 0
+	_reduced = reduced
+	if run.super_shield_charges > 0 and not run.finished and not run.alien_transport_active():
+		_golden_shield(coach, model, run.super_shield_charges, run.time)
+	if spring_flight:
+		_spring_trails(coach, model, run)
+	for hit in run.impacts:
+		var p: float = (run.time - hit.start) / hit.duration
+		if p < 0.0 or p >= 1.0:
+			continue
+		match hit.type:
+			"spell_jump":
+				_jump(coach, model, _origin(run, hit), p, hit.second, hit.spring)
+			"spell_warp":
+				_warp(coach, model, _origin(run, hit), p)
+			"spell_magnet", "spell_super_magnet":
+				_magnet(run, coach, model, props, hit, p)
+			"shield_used":
+				if hit.get("golden", false):
+					_burst(coach * Vector3(0, model.height * 0.63, -model.headlamp[2]), p, GOLD, 4.8)
+			"super_shield", "super_spring", "bumper":
+				var tint: Color = Props.ROAD_ITEMS.PICKUP_COLORS.get(hit.type, MINT)
+				_burst(coach.origin + Vector3.UP * 0.35, p, tint, 3.2)
+	for i in range(_used, _items.size()):
+		_items[i].hide()
+	multimesh.visible_instance_count = _count
+	visible = _count > 0 or _used > 0
+
+
+static func _origin(run: Run, record: Dictionary) -> Vector3:
+	return Vector3(record.x, record.get("height", 0.0), run.road_z - record.z)
+
+
+func _draw_piece(pose: Transform3D, tint: Color, strength: float, pattern: Color) -> void:
+	if _count == CAPACITY or strength <= 0.001:
+		return
+	multimesh.set_instance_transform(_count, pose)
+	multimesh.set_instance_color(_count, Color(tint, strength))
+	multimesh.set_instance_custom_data(_count, pattern)
+	_count += 1
+
+
+func _star(point: Vector3, size: float, tint: Color, strength: float, stretch := 1.0, turn := 0.0) -> void:
+	var axes := Basis.from_scale(Vector3(size, size * stretch, 1.0))
+	_draw_piece(Transform3D(axes, point), tint, strength, Color(0, 0, fposmod(turn, 1.0), 0))
+
+
+func _ring(point: Vector3, radius: float, tint: Color, strength: float, count := 0, phase := 0.0,
+		width := 0.25, vortex := false, tilt := -PI * 0.5) -> void:
+	var axes := Basis(Vector3.RIGHT, tilt).scaled(Vector3.ONE * radius * (2.0 / 0.82))
+	_draw_piece(Transform3D(axes, point), tint, strength,
+		Color(1.0 if vortex else 0.5, count / 32.0, fposmod(phase, 1.0), width))
+
+
+func _burst(center: Vector3, p: float, tint: Color, radius: float) -> void:
+	if _reduced or p >= 1.0 or _count == CAPACITY:
+		return
+	for i in 32:
+		var a := i * 2.399963
+		var variation := fposmod(i * 0.414214, 1.0)
+		var t := p / (0.65 + 0.35 * variation)
+		if t >= 1.0:
+			continue
+		var reach := radius * (0.54 + 0.64 * variation) * t * (2.0 - t)
+		var lift := t * (5.0 + 1.8 * (i % 3) - 5.2 * t)
+		var point := center + Vector3(cos(a) * reach, lift, sin(a) * reach)
+		var size := (0.65 + 0.54 * variation) * (1.0 - t * 0.85)
+		_star(point, size, tint if i % 4 else Color("#fff9ba"), 1.0 - t * t, 1.38, t * 0.25)
+
+
+func _golden_shield(coach: Transform3D, model: Dictionary, charges: int, time: float) -> void:
+	# Autant de pierreries que de chocs restants, visibles au-dessus du pare-brise.
+	var crown := coach * Vector3(0, model.height * 1.10 + 0.32, -model.headlamp[2] - 0.9)
+	for i in charges:
+		var offset := i - (charges - 1) * 0.5
+		var size := 0.65 if _reduced else 0.77 + 0.16 * sin(time * 5.0 + i)
+		_star(crown + coach.basis.x * (offset * 0.55), size, GOLD, 1.0, 1.48)
+	if not _reduced:
+		var foot := coach * Vector3(0, 0.20, -model.headlamp[2] + 0.3)
+		_ring(foot, model.width * 0.85, GOLD, 0.62, 6, time * 0.75, 0.37)
+
+
+func _jump(coach: Transform3D, model: Dictionary, launch: Vector3, p: float, second: bool, spring: bool) -> void:
+	var tint := LIME if spring else VIOLET if second else ICE
+	var strength := 1.0 - smoothstep(0.15, 1.0, p)
+	var radius := 1.6 if _reduced else 1.5 + (4.8 if spring else 3.2) * p * (2.0 - p)
+	_ring(launch + Vector3.UP * 0.12, radius, tint, strength, 0, 0.0, 0.30)
+	if _reduced:
+		return
+	_ring(launch + Vector3.UP * 0.18, radius * 0.83, tint, strength, 18, p, 0.54)
+	_burst(launch, p, tint, radius)
+	# Des impulsions partent des flancs et suivent le car pendant la montée.
+	for i in 18:
+		var side := 1.0 if i % 2 else -1.0
+		var t := fposmod(p * 1.65 + i * 0.618034, 1.0)
+		var point := coach * Vector3(side * (0.55 * model.width + t), 0.6 - 1.6 * t, (t - 0.28) * model.length)
+		_star(point, 0.35 * (1.0 - t), tint, strength, 8.0, side * 0.066)
+
+
+func _spring_trails(coach: Transform3D, model: Dictionary, run: Run) -> void:
+	# Les deux hélices prennent la relève de l'impulsion pendant le saut long.
+	var strength := smoothstep(0.0, 4.0, run.jump_height)
+	var backward := Vector3.BACK.rotated(Vector3.UP, -run.world_heading)
+	for i in 48:
+		var t := fposmod(run.time * 1.62 + floorf(i * 0.5) / 24.0, 1.0)
+		var side := 1.0 if i % 2 else -1.0
+		var a := t * TAU * 1.46 - run.time * 5.0
+		var point := coach * Vector3(side * (0.44 * model.width + cos(a) * 0.39),
+			0.82 + sin(a) * 0.39, -model.taillamp[2])
+		point += backward * (6.2 * t) + Vector3.UP * ((run.jump_progress - 0.5) * 7.5 * t - t * t)
+		_star(point, 0.7 - 0.4 * t, LIME if i % 5 else GOLD, strength * (1.0 - t))
+
+
+func _warp(coach: Transform3D, model: Dictionary, origin: Vector3, p: float) -> void:
+	var strength := 1.0 - smoothstep(0.32, 1.0, p)
+	var center: Vector3 = coach.origin + Vector3.UP * (model.height * 0.58)
+	if _reduced:
+		_ring(center, 2.3, VIOLET, strength, 0, 0.0, 0.40, false, -0.75)
+		return
+	var radius := 2.7 * (1.0 - smoothstep(0.08, 0.77, p))
+	var entry := origin + Vector3.UP * 1.65
+	if radius > 0.01:
+		_ring(entry, radius, PINK, strength, 4, -p * 3.0, 0.55, true, -0.64)
+		_ring(entry, radius * 1.18, VIOLET, strength, 16, p * 3.0, 0.38, false, -0.64)
+	# Le second portail parcourt la carrosserie, de l'avant vers l'arrière.
+	var exit: Vector3 = center + coach.basis.z * (model.length * (p - 0.5))
+	var outer := 2.20 + 1.5 * p
+	_ring(exit, outer, VIOLET, strength, 0, 0.0, 0.53, false, -0.64)
+	_ring(exit, outer * 1.10, PINK, strength, 7, p * 4.0, 0.27, false, -0.64)
+	_ring(exit, outer * 1.23, ICE, strength, 24, -p * 4.0, 0.14, false, -0.64)
+	for i in 44:
+		var a := i * 2.399963 + p * 2.3
+		var t := fposmod(i * 0.414214 + p * 1.25, 1.0)
+		var point := exit + Vector3(cos(a), sin(a) * 0.8, -sin(a) * 0.6) * outer * (1.0 + t * 0.5)
+		_star(point, 0.90 * (1.0 - t), ICE if i % 2 else PINK, strength, 1.55, p)
+
+
+func _magnet(run: Run, coach: Transform3D, model: Dictionary, props: Props, hit: Dictionary, p: float) -> void:
+	var powerful: bool = hit.type == "spell_super_magnet"
+	var primary := PINK if powerful else ICE
+	var accent := GOLD if powerful else Color("#ff454b")
+	var strength := 1.0 - smoothstep(0.45, 1.0, p)
+	var center := coach.origin + Vector3.UP * 0.18
+	var radius := Run.MAGNET_RADIUS
+	if _reduced:
+		_ring(center, radius, primary, strength * 0.65)
+		return
+	var pull := smoothstep(0.0, 1.0, p)
+	_ring(center, radius, primary, 0.65 * strength, 24, p * 3.5, 0.13)
+	_ring(center, lerpf(radius, 1.0, pull), primary, 0.91 * strength, 4, p * 3.8, 0.18, true)
+	var destination: Vector3 = center + Vector3.UP * (model.height + 0.38)
+	for i in (84 if powerful else 48):
+		var t := fposmod(p + i * 0.618034, 1.0)
+		var a := TAU * (i * 0.25 + t * 0.78 - p * 0.95)
+		var point := center.lerp(destination, t * t) + Vector3(cos(a), 0, sin(a)) * (radius * (1.0 - t))
+		_star(point, 0.52 * (1.0 - t * 0.42), primary if i % 3 else accent, strength, 2.0, -a / TAU)
+	# Cibler l'autre bus dans le repère du lanceur, même quand J2 est devant.
+	var partner: Run = run.teammate()
+	var partner_target := destination
+	if partner:
+		partner_target = Vector3(Run.road_x(partner.road_z) + partner.lane_x * Run.LANE_WIDTH,
+			partner.jump_height + model.height, run.road_z - partner.road_z)
+	for i in hit.items.size():
+		var item: Dictionary = hit.items[i]
+		var src := _origin(run, item) + Vector3.UP * 0.88
+		var t := smoothstep(0, 0.71 + 0.045 * (i % 6), p)
+		if t >= 1.0:
+			continue
+		var arc := 4.0 * t * (1.0 - t)
+		var target := partner_target if item.get("recipient", run.player_index) != run.player_index else destination
+		var point := src.lerp(target, t)
+		point += Vector3(0.0, 1.64 + 0.38 * (i % 3), 0.0) * arc
+		point += (target - src).cross(Vector3.UP).limit_length(radius) * (0.23 * arc)
+		var pickup := Run.is_pickup(item.type)
+		_star(point, 2.35 * (1.0 - t), primary if pickup else accent, strength)
+		if pickup or item.type in ["barrier", "cone", "stop_sign", "rockfall", "hypnosis"]:
+			_absorb(props, item.type, point, t)
+		else:
+			# Les véhicules et les gros obstacles se désagrègent au contact du champ.
+			_burst(src, minf(1.0, p * 2.3), accent, 1.8)
+
+
+func _absorb(props: Props, kind: String, point: Vector3, t: float) -> void:
+	if _used >= 12:
+		return
+	if _used == _items.size():
+		var item := MeshInstance3D.new()
+		item.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(item)
+		_items.append(item)
+	var part := _items[_used]
+	_used += 1
+	part.mesh = props.model(kind)
+	var axes := Basis.from_euler(Vector3(-0.5, t * TAU, t * PI)) * (1.0 - t * t)
+	part.transform = Transform3D(axes, point - axes * part.mesh.get_aabb().get_center())
+	part.show()

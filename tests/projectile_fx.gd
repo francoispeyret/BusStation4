@@ -1,0 +1,57 @@
+extends SceneTree
+## Une destination de capture peut être passée après -- avec une fenêtre.
+
+const Run := preload("res://arcade/run.gd")
+const RoadView := preload("res://view/road_view.gd")
+const FRAME := 1.0 / 60.0
+
+var _failed := false
+
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failed = true
+		push_error(message)
+
+
+func _test() -> void:
+	var road := RoadView.new()
+	root.add_child(road)
+	road.set_detail(0)
+	var view := road._attack_spells
+	var run := Run.new(true, false)
+	for kind in Run.AttackSpell.KINDS:
+		run.start(23)
+		run.objects.clear()
+		run.traffic.clear()
+		run._next_road_item_z = INF
+		run._traffic._next_spawn = INF
+		run.store_spell(kind)
+		_check(run.release_spell(), "Lancement de " + kind)
+		road.render_run(run)
+		for frame in (26 if kind in ["bike", "super_bike"] else 18):
+			run.step(FRAME, 0.0, false)
+			view.render_run(run, road._stage.camera, false, false)
+		road.render_run(run)
+		var count := view._fx.multimesh.visible_instance_count
+		_check(view._fx.visible and count >= 12, "Traînée de " + kind)
+		_check(view._twins[0].visible == (kind == "super_saw"), "La seconde lame est propre à la double scie.")
+		_check(view._bikes[0].visible == (kind in ["bike", "super_bike"]), "Le vélo est rangé à la fin du tir.")
+		if DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().size() > 0:
+			await RenderingServer.frame_post_draw
+			var path := OS.get_cmdline_user_args()[0].path_join(kind + ".png")
+			_check(root.get_texture().get_image().save_png(path) == OK, "Capture de " + kind)
+		view.render_run(run, road._stage.camera, false, false)
+		_check(view._fx.multimesh.visible_instance_count == count, "La pause ne prolonge pas la traînée.")
+		view.render_run(run, road._stage.camera, false, true)
+		_check(view._fx.multimesh.visible_instance_count < count, "Les animations réduites suppriment la traînée.")
+		view.render_run(run, road._stage.camera, true, false)
+		_check(not view._fx.visible and not view._twins[0].visible, "Aucun tir dans le garage.")
+	road.free()
+	if not _failed:
+		print("Projectiles, traînées, pause, garage et animations réduites vérifiés.")
+	quit(1 if _failed else 0)

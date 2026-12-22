@@ -400,6 +400,9 @@ func _verify_shared_rocket(game: Node, driver: Run, partner: Run) -> void:
 		game.get_node("%Notice").reset_notices()
 		driver._add_object(pilot.lane_x, pilot.road_z - driver.road_z + 1.0, "rocket")
 		game._physics_process(STEP)
+		_check(not meter._rocket_active and not audio.rocket.playing and pilot.release_spell(),
+			"J%d garde la fusée en réserve jusqu’à l’appui." % (pilot.player_index + 1))
+		game._physics_process(STEP)
 		_check(pilot.rocket_remaining > 0.0 and pilot.teammate().rocket_remaining == 0.0,
 			"J%d ramasse la fusée sur sa voie." % (pilot.player_index + 1))
 		_check(meter._rocket_active and audio.rocket.playing and audio.motor.playing,

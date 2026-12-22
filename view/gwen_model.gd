@@ -350,21 +350,6 @@ static func eagle_mesh() -> Mesh:
 	return _eagle_mesh
 
 
-static func pickup_marker() -> MeshInstance3D:
-	var ring := TorusMesh.new()
-	ring.inner_radius = 1.15
-	ring.outer_radius = 1.30
-	ring.rings = 24
-	ring.ring_segments = 5
-	var marker := MeshInstance3D.new()
-	marker.mesh = ring
-	marker.position.y = -0.51
-	marker.scale.y = 0.45
-	marker.material_override = _emissive(Color("#f6c367"), 0.85)
-	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return marker
-
-
 static func eagle_projectile() -> Node3D:
 	var node := Node3D.new()
 	var body := Shape.new()

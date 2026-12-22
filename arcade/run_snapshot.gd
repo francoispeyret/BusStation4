@@ -129,6 +129,15 @@ static func decode(bytes: PackedByteArray) -> Run:
 
 
 static func _validate_player(run: Run) -> bool:
+	if run.super_shield_charges < 0 or run.super_shield_charges > 3 or (run.super_shield_charges > 0 and not run.shield_active) \
+			or run.super_spring_charges < 0 or run.super_spring_charges > 3 or (run.super_spring_charges > 0 and not run.spring_ready) \
+			or not is_finite(run._jump_start_height) or run._jump_start_height < 0.0:
+		return false
+	for kind in run.spell_queue:
+		if kind not in Run.SPELLS:
+			return false
+	if not run.active_spell.is_empty() and (run.spell_queue.is_empty() or run.active_spell != run.spell_queue[0]):
+		return false
 	if not run.quests.valid() or run._recent_patterns.size() > Run.RoadPatterns.HISTORY:
 		return false
 	for plan in run._traffic.pattern_queue:
@@ -245,8 +254,16 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 	var legacy_ball := target is Run and not data.has("_surfer_ball_unlocked")
 	if legacy_ball:
 		data._surfer_ball_unlocked = false
+	if target is Run:
+		for key in ["super_shield_charges", "super_spring_charges"]:
+			data.get_or_add(key, target.get(key))
+		if not data.has("_jump_start_height") and data.get("_jump_scale") is float:
+			data._jump_start_height = 0.45 * data._jump_scale if data.get("jump_height", 0.0) != 0.0 else 0.0
 	if target is Run.AttackSpell:
 		data.get_or_add("_launch_height", target._launch_height)
+		data.get_or_add("twin", null)
+		data.get_or_add("_remaining_hits", 1)
+		data.get_or_add("_boss_hit", false)
 	for field in _fields(target):
 		var key: String = field.name
 		if not data.has(key):
@@ -318,7 +335,7 @@ static func _component(target: RefCounted, key: String, data: Dictionary) -> Ref
 		"_toll": return Run.Toll.new(1)
 		"_alien_transport": return Run.AlienRide.new()
 		"attack_spell":
-			if data.get("kind") in [Run.AttackSpell.SAW, Run.AttackSpell.EAGLE, Run.AttackSpell.BALL]:
+			if data.get("kind") in Run.AttackSpell.KINDS:
 				return Run.AttackSpell.new(data.kind, target)
 		"course": return SnowCourse.new(0.0, 0.0, 0.0)
 		"crash_lot": return Lots.CrashLot.new()

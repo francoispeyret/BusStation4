@@ -4,11 +4,6 @@ extends Node3D
 const Run := preload("res://arcade/run.gd")
 const Models := preload("res://view/road_item_models.gd")
 const RING := preload("res://view/spell_ring.gdshader")
-const RING_COLORS := {
-	"snowflake": Color("#19ceff"), "alien": Color("#4bfb74"), "balloon": Color("#ff5035"),
-	Run.Surfer.BALL: Color("#74e8ce"),
-	Run.AttackSpell.SAW: Color("#c1dfff"), Run.AttackSpell.EAGLE: Color("#ffc244"),
-}
 const BASE_HEIGHT := 0.17
 const FILL_SECONDS := 0.32
 const SHIFT_SECONDS := 0.42
@@ -21,6 +16,7 @@ var _sequence := -1
 var _completed := 0
 var _previous_count := 0
 var _shift_at := 0.0
+var _shift_from := 0
 var _shifted_icons := 0
 
 
@@ -75,7 +71,12 @@ func render_run(run: Run, reduced_motion: bool, model: Dictionary,
 		if removed > 0:
 			_shift_at = run.time
 			_shifted_icons = retained if removed == 1 else 0
-			for index in retained:
+			# Un aimant ou une fusée lancé directement peut libérer le deuxième
+			# ou le troisième socle sans déplacer les pouvoirs placés devant.
+			_shift_from = 0
+			while _shift_from < retained and _icons[_shift_from].mesh == Models.spell_icon(run.spell_queue[_shift_from]):
+				_shift_from += 1
+			for index in range(_shift_from, retained):
 				_fill_started_at[index] = _fill_started_at[index + removed]
 		for index in range(retained, count):
 			_fill_started_at[index] = run.time
@@ -101,7 +102,7 @@ func render_run(run: Run, reduced_motion: bool, model: Dictionary,
 			icon.mesh = mesh
 		var centre := _centre(slots[index], model, trailer_pose)
 		var radius: float = slots[index].radius
-		if index < _shifted_icons:
+		if index >= _shift_from and index < _shifted_icons:
 			var previous: Dictionary = slots[index + 1]
 			var travel := _shift_progress(index, shift)
 			centre = _centre(previous, model, trailer_pose).lerp(centre, travel)
@@ -112,7 +113,7 @@ func render_run(run: Run, reduced_motion: bool, model: Dictionary,
 		base.scale = Vector3(radius, 1.0, radius)
 		var fill := 1.0 if reduced_motion else clampf((run.time - _fill_started_at[index]) / FILL_SECONDS, 0.0, 1.0)
 		var paint := base.material_override as ShaderMaterial
-		paint.set_shader_parameter("tint", RING_COLORS.get(kind, Color.WHITE))
+		paint.set_shader_parameter("tint", Models.PICKUP_COLORS.get(kind, Color.WHITE))
 		paint.set_shader_parameter("fill", fill)
 		var is_active := index == 0 and not run.active_spell.is_empty()
 		paint.set_shader_parameter("elapsed", run.spell_progress if is_active else 0.0)
@@ -123,9 +124,10 @@ func render_run(run: Run, reduced_motion: bool, model: Dictionary,
 		var icon_scale := 1.76 * radius / diameter * lerpf(0.45, 1.0, smoothstep(0.0, 1.0, fill))
 		# Présenter la face du flocon et de la scie à la caméra de poursuite.
 		var tilt := -0.62
-		match kind:
-			"alien": tilt = -0.29
-			Run.AttackSpell.EAGLE: tilt = 0.23
+		if kind == "alien":
+			tilt = -0.29
+		elif kind in Models.EAGLES:
+			tilt = 0.23
 		centre.y += 0.92 * radius
 		var icon_basis := Basis(Vector3.RIGHT, tilt).scaled(Vector3.ONE * icon_scale)
 		icon.transform = Transform3D(icon_basis, centre - icon_basis * bounds.get_center())
@@ -133,5 +135,5 @@ func render_run(run: Run, reduced_motion: bool, model: Dictionary,
 
 func _shift_progress(index: int, shift: float) -> float:
 	# En zigzag, le premier socle libère l’axe du toit avant que le suivant ne le traverse.
-	var delay := 0.3 * SHIFT_SECONDS if _shifted_icons > 1 else 0.0
-	return smoothstep(0.0, SHIFT_SECONDS - delay, shift - index * delay)
+	var delay := 0.3 * SHIFT_SECONDS if _shifted_icons - _shift_from > 1 else 0.0
+	return smoothstep(0.0, SHIFT_SECONDS - delay, shift - (index - _shift_from) * delay)

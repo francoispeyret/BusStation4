@@ -8,7 +8,10 @@ const FRAME := 1.0 / 60.0
 const NEUTRAL: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 const PICKUP_POINTS := {"boost": 105, "ticket": 126, "spring": 53, "shock_absorber": 53, "repair": 74,
 	"bumper": 53, "shield": 53, "snowflake": 53, "ghost": 53, "rocket": 0, "alien": 53, "balloon": 53,
-	Run.AttackSpell.SAW: 53, Run.AttackSpell.EAGLE: 53, Run.Surfer.BALL: 53}
+	Run.AttackSpell.SAW: 53, Run.AttackSpell.EAGLE: 53, Run.Surfer.BALL: 53,
+	"warp": 53, "super_spring": 53, "super_shield": 53, "jump": 53, "double_jump": 53,
+	"magnet": 53, "super_magnet": 53, "bike": 53, "super_bike": 53, "super_saw": 53,
+	"super_eagle": 53, "mega_eagle": 53}
 
 var _failed := false
 
@@ -67,6 +70,7 @@ func _test_rocket_pickups() -> void:
 	for kind: String in Run.LOOT_WEIGHTS:
 		var run := _quiet_run()
 		_collect(run, "rocket")
+		_check(run.rocket_remaining == 0.0 and run.release_spell(), "La fusée attend la commande du pilote")
 		var fuel := run.rocket_remaining
 		var distance := run.distance
 		_collect(run, kind)
@@ -78,7 +82,8 @@ func _test_rocket_pickups() -> void:
 				_check(run.release_spell() and run.rocket_remaining == 0.0 and run.alien_transport_active(),
 					"La soucoupe prend le relais de la fusée à l’activation")
 			"rocket":
-				_check(run.rocket_remaining == fuel, "Une seconde fusée recharge la propulsion")
+				_check(run.rocket_remaining < fuel and run.release_spell() and run.rocket_remaining == fuel,
+					"Le pilote peut relancer une seconde fusée pendant la propulsion")
 			_:
 				_check(run.rocket_remaining > 0.0 and is_equal_approx(run.rocket_remaining, fuel - (run.distance - distance)),
 					"La fusée continue de se consommer normalement après le ramassage de %s" % kind)
@@ -102,7 +107,7 @@ func _test_coop_rocket_pickups() -> void:
 				var collector := race.players[pickup_owner]
 				_place(driver, "rocket", 0.1, powered.lane_x)
 				race.step(FRAME, NEUTRAL)
-				_check(powered.rocket_remaining > 0.0, "J%d démarre la fusée commune" % (rocket_owner + 1))
+				_check(powered.release_spell() and powered.rocket_remaining > 0.0, "J%d démarre la fusée commune" % (rocket_owner + 1))
 				_place(driver, kind, 0.1, collector.lane_x)
 				race.step(FRAME, NEUTRAL)
 				if kind == "alien":
@@ -140,12 +145,14 @@ func _test_coop_pickups() -> void:
 				barrier = _place(driver, "barrier", float(item.z) + 22.0, other.lane_x)
 				car = driver._traffic.add_vehicle("car", -1, other.lane_x, float(item.z) + 27.0)
 			race.step(FRAME, NEUTRAL)
-			_check(events == [[kind, PICKUP_POINTS[kind]]] and other_events.is_empty()
+			_check(events == [["jump_stored" if kind == "jump" else kind, PICKUP_POINTS[kind]]] and other_events.is_empty()
 				and player.combo_hundredths == 105 and other.combo_hundredths == 100
 				and not item in player.world_driver().objects and player.world_driver()._loot_ready_z.has(kind),
 				"%s est ramassé une seule fois et crédité seulement à J%d" % [kind, player_index + 1])
 			match kind:
 				"boost", "rocket":
+					if kind == "rocket":
+						_check(player.release_spell(), "Le pilote choisit le départ de la fusée")
 					var speed_before := player.speed
 					race.step(FRAME, NEUTRAL)
 					var powered := player.rocket_remaining > 0.0 if kind == "rocket" else player.boost > 0.0
@@ -373,6 +380,8 @@ func _test_coop_propulsion_stops() -> void:
 			var other := race.players[1 - player_index]
 			_place(driver, kind, 0.1, powered.lane_x)
 			race.step(FRAME, NEUTRAL)
+			if kind == "rocket":
+				_check(powered.release_spell(), "Fusée déclenchée avant le STOP")
 			_check(powered.boost > 0.0 or powered.rocket_remaining > 0.0, "Le bonus de propulsion s’active avant le STOP")
 			_place(driver, "stop_sign", 0.1, other.lane_x)
 			race.step(FRAME, NEUTRAL)
@@ -392,6 +401,8 @@ func _test_coop_propulsion_stops() -> void:
 				player.world_heading = atan(Run.road_slope(approach))
 			_place(driver, kind, 0.1, powered.lane_x)
 			station.step(FRAME, NEUTRAL)
+			if kind == "rocket":
+				_check(powered.release_spell(), "Fusée déclenchée avant le quai")
 			_check(powered.boost > 0.0 or powered.rocket_remaining > 0.0, "Le bonus de propulsion s’active avant le quai")
 			var commands: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 			commands[1 - player_index].w = 1.0
@@ -479,6 +490,11 @@ func _measure_jump(run: Run) -> Dictionary:
 	var record := func(kind: String, points: int): events.append([kind, points])
 	run.event_happened.connect(record)
 	run.speed = 78.0
+	run.target_speed = run.speed
+	# Partir du centre à vitesse constante, même après l’essai sur l’accotement.
+	run.lane_x = 0.0
+	run.world_heading = atan(Run.road_slope(run.road_z))
+	run._update_wheel_contact()
 	run.combo_hundredths = Run.BASE_COMBO_HUNDREDTHS
 	_place(run, "ramp", 0.0, run.lane_x)
 	const STEP := 1.0 / 240.0
@@ -486,7 +502,7 @@ func _measure_jump(run: Run) -> Dictionary:
 	var spring_ready_at_takeoff := run.spring_ready
 	var takeoff := run.distance
 	var peak := run.jump_height
-	for frame in 900:
+	for frame in 3000:
 		if run.jump_height == 0.0:
 			break
 		run.step(STEP, 0.0, false)
@@ -530,9 +546,9 @@ func _test_flight() -> void:
 	_collect(run, "pothole")
 	_check(run.health == 3.0 and run.bumper_health == 1.0 and not run.flat, "L’amortisseur ignore les nids-de-poule")
 	var spring := _measure_jump(run)
-	_check(absf(spring.peak - 2.0 * normal.peak) < 0.01 and absf(spring.distance - 2.0 * normal.distance) < 0.2
+	_check(absf(spring.peak - 10.0 * normal.peak) < 0.01 and absf(spring.distance - 10.0 * normal.distance) < 1.0
 		and normal.event == ["jump", 110] and spring.event == ["spring_jump", 220] and not spring.spring_ready_at_takeoff,
-		"Le ressort se consomme au décollage et double la hauteur, la distance et les points du saut")
+		"Le ressort se consomme au décollage, décuple la hauteur et la portée, et double les points du saut")
 	var damped := _measure_jump(run)
 	_check(absf(damped.peak - 0.25 * normal.peak) < 0.02 and damped.distance < 0.3 * normal.distance
 		and damped.event == ["jump", 110], "Le ressort ne se cumule pas et l’amortisseur réduit le saut suivant")
@@ -765,6 +781,7 @@ func _test_scene() -> void:
 	_check(not snowplow.visible and run.snowplow.is_empty(), "Le chasse-neige est retiré après son envol")
 	run.start(27)
 	_collect(run, "rocket")
+	_check(run.release_spell(), "Fusée déclenchée pour le HUD")
 	_collect(run, "shock_absorber")
 	scene._refresh_hud(run, 0.0)
 	var status: String = scene.get_node("%Effect").text

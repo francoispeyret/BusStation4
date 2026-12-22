@@ -22,6 +22,17 @@ const COLORS := {
 	"surfer_ball": Color("#74e8ce"), "spell_surfer_ball": Color("#74e8ce"),
 	"gwen_eagle": Color("#ffda75"), "spell_gwen_eagle": Color("#ffda75"),
 	"gwen_saw": Color("#e0e9ef"), "spell_gwen_saw": Color("#e0e9ef"),
+	"warp": Color("#f0a3ff"), "super_shield": Color("#ffcf46"), "shield_block": Color("#ffcf46"),
+	"super_spring": Color("#b7ff55"), "spell_rocket": Color("#ffb96b"),
+	"jump_stored": Color("#7deaff"), "spell_jump": Color("#7deaff"),
+	"double_jump": Color("#d0a6ff"), "spell_double_jump": Color("#d0a6ff"), "double_jump_again": Color("#ffaff1"),
+	"magnet": Color("#73e8ff"), "spell_magnet": Color("#73e8ff"),
+	"super_magnet": Color("#ff8dd9"), "spell_super_magnet": Color("#ff8dd9"),
+	"bike": Color("#b7ff55"), "spell_bike": Color("#b7ff55"),
+	"super_bike": Color("#ff86c5"), "spell_super_bike": Color("#ff86c5"),
+	"super_saw": Color("#ffb449"), "spell_super_saw": Color("#ffb449"),
+	"super_eagle": Color("#69dfff"), "spell_super_eagle": Color("#69dfff"),
+	"mega_eagle": Color("#ff8659"), "spell_mega_eagle": Color("#ff8659"),
 	"boss_defeated": Color("#ffda75"),
 }
 

@@ -69,7 +69,7 @@ func _test() -> void:
 	host.close()
 	guest.close()
 	if await _test_session():
-		print("Coop LAN : connexion, conduite, flocon, transport OVNI, décharge de l’Araignée, radar de Michu, ballon de Brice, pause, rejeu et reconnexion vérifiés.")
+		print("Coop LAN vérifiée avec le flocon, le transport OVNI, l’aimant, la double scie, le double saut, les boss, la pause, le rejeu et la reconnexion.")
 		quit()
 
 
@@ -197,6 +197,8 @@ func _test_session() -> bool:
 	if not await _test_tricks(host, guest, neutral):
 		return false
 	if not await _test_dodge(host, guest, neutral):
+		return false
+	if not await _test_magnet_jump(host, guest, neutral):
 		return false
 	if not await _test_spider_discharge(host, guest, neutral):
 		return false
@@ -388,6 +390,63 @@ func _test_dodge(host: Session, guest: Session, neutral: Array[Vector4]) -> bool
 				and a.lane_x == b.lane_x and a.world_heading == b.world_heading,
 				"une seule esquive de J%d sur les deux postes" % (index + 1)):
 			return false
+	return true
+
+
+func _test_magnet_jump(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
+	for peer: Session in [host, guest]:
+		var driver := peer.race.camera_run()
+		var second := peer.race.players[1]
+		driver._objects.clear()
+		driver.traffic.clear()
+		driver._traffic._next_spawn = INF
+		for player in peer.race.players:
+			player._clear_spells()
+		second.store_spell("super_magnet")
+		var z := second.road_z - driver.road_z + 3.0
+		driver._add_object(-1, z, "double_jump")
+		driver._add_object(1, z, "super_saw")
+		driver._add_object(0, z, "barrier")
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour l’aimant de J2"):
+		return false
+	for cast in 3:
+		guest.tick(STEP, neutral, 2)
+		if not _check(await _until(func(): return host._remote_spell_requested), "activation de J2"):
+			return false
+		host.tick(STEP, neutral.duplicate(), 1 if cast == 1 else 0)
+		for frame in 7:
+			host.tick(STEP, neutral.duplicate())
+		if not _check(await _until(func():
+			guest.tick(STEP, neutral)
+			return guest.race.players[1].time == host.race.players[1].time), "rejeu des pouvoirs"):
+			return false
+		if cast == 0:
+			for peer: Session in [host, guest]:
+				if not _check(peer.race.camera_run().objects.is_empty() and peer.race.players[0].spell_queue == ["super_saw"]
+						and peer.race.players[1].spell_queue == ["double_jump"], "partage de l’aimant et suppression de l’obstacle"):
+					return false
+	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "pause après la relance de J2"):
+		return false
+	var a := host.race.players[0].attack_spell
+	var b := guest.race.players[0].attack_spell
+	var jumper := host.race.players[1]
+	var replay := guest.race.players[1]
+	if not _check(a != null and b != null and a.twin != null and b.twin != null
+			and a.position == b.position and a.twin.position == b.twin.position
+			and jumper.active_spell == "jump" and jumper.active_spell == replay.active_spell
+			and jumper.jump_height > 0.0 and jumper.jump_height == replay.jump_height,
+			"les deux postes suivent les deux scies de J1 et la deuxième impulsion de J2"):
+		return false
+	for peer: Session in [host, guest]:
+		for player in peer.race.players:
+			player._reset_jump()
+			player._clear_spells()
 	return true
 
 
