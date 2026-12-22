@@ -11,6 +11,7 @@ const ProjectileFX := preload("res://view/projectile_fx.gd")
 var _saws: Array[Node3D] = []
 var _twins: Array[Node3D] = []
 var _eagles: Array[Node3D] = []
+var _ultras: Array[Node3D] = []
 var _balls: Array[Node3D] = []
 var _bikes: Array[Node3D] = []
 var _fx := ProjectileFX.new()
@@ -20,6 +21,21 @@ func _ready() -> void:
 	_prepare_pair(_saws, Models.flying_saw(), "ScieCirculaire")
 	_prepare_pair(_twins, Models.flying_saw(), "SecondeScie")
 	_prepare_pair(_eagles, Models.eagle_projectile(), "Aigle")
+	var dark := Models.eagle_projectile()
+	var feather := StandardMaterial3D.new()
+	feather.cull_mode = BaseMaterial3D.CULL_DISABLED
+	feather.albedo_color = Color("#170b21")
+	var streak := StandardMaterial3D.new()
+	streak.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	streak.albedo_color = Color("#ff1539")
+	for part: MeshInstance3D in dark.get_children():
+		part.material_override = streak if part.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else feather
+	dark.hide()
+	for i in 6:
+		var bird := dark if i == 0 else dark.duplicate()
+		bird.name = "UltraAigle%d" % i
+		_ultras.append(bird)
+		add_child(bird)
 	var ball := MeshInstance3D.new()
 	ball.mesh = SurferBall.projectile()
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -40,7 +56,7 @@ func _prepare_pair(pool: Array[Node3D], first: Node3D, label: String) -> void:
 
 
 func add_previews(parent: Node3D) -> void:
-	for source in [_saws[0], _eagles[0], _balls[0], _bikes[0]]:
+	for source in [_saws[0], _eagles[0], _ultras[0], _balls[0], _bikes[0]]:
 		var copy: Node3D = source.duplicate()
 		parent.add_child(copy)
 		copy.show()
@@ -73,6 +89,13 @@ func render_run(run, camera: Camera3D, showroom: bool, reduced_motion: bool) -> 
 			_render_shot(index, run, shot, model, camera, reduced_motion)
 		if _twins[index].visible:
 			_render_shot(index + 2, run, shot.twin, _twins[index], camera, reduced_motion)
+		var flock := [shot, shot.left_wing, shot.right_wing] if shot != null and shot.kind == AttackSpell.ULTRA_EAGLE else []
+		for slot in 3:
+			var track := index + 2 * slot
+			var bird := _ultras[track]
+			bird.visible = not flock.is_empty() and flock[slot]._remaining_hits > 0
+			if bird.visible:
+				_render_shot(track, run, flock[slot], bird, camera, reduced_motion)
 	if not reduced_motion:
 		for player in drivers:
 			for hit in player.impacts:
@@ -90,7 +113,8 @@ func _render_shot(index: int, run, shot: AttackSpell, model: Node3D, camera: Cam
 	pose.basis *= Basis.looking_at(onward, up)
 	model.transform = pose
 	if shot.kind in AttackSpell.EAGLES:
-		var flap := 0.0 if reduced_motion else 0.62 * sin(shot.age * 7.0 * TAU)
+		var phase := index * 0.55 if shot.kind == AttackSpell.ULTRA_EAGLE else 0.0
+		var flap := 0.0 if reduced_motion else 0.62 * sin(shot.age * 7.0 * TAU + phase)
 		model.get_node("LeftWing").rotation.z = -flap
 		model.get_node("RightWing").rotation.z = flap
 	elif shot.kind in [AttackSpell.BIKE, AttackSpell.SUPER_BIKE]:

@@ -18,6 +18,7 @@ func _initialize() -> void:
 	_test_coop_bikes()
 	_test_super_saw()
 	_test_chain_eagles()
+	_test_ultra_eagle()
 	_test_beach_ball()
 	_test_eagle()
 	_test_eagle_ignores_harmless_targets()
@@ -261,6 +262,48 @@ func _test_chain_eagles() -> void:
 	_check(duel.release_spell(), "Le MÉGA aigle peut viser un boss.")
 	_drive(duel, 1.2)
 	_check(boss.health == boss.max_health - 1, "Un boss sans délai de récupération compte pour une seule cible.")
+
+
+func _test_ultra_eagle() -> void:
+	var run := _quiet_run()
+	var hits: Array[int] = []
+	run.event_happened.connect(func(kind: String, points: int):
+		if kind == "gwen_eagle_hit":
+			hits.append(points))
+	for row in 6:
+		for lane in [-1, 0, 1]:
+			run._add_object(lane, _relative_z(run, 20.0 + 16.0 * row), "barrier")
+	_collect(run, AttackSpell.ULTRA_EAGLE)
+	_check(run.spell_queue == [AttackSpell.ULTRA_EAGLE] and run.release_spell(), "Ramassage et lancement de l’ULTRA aigle")
+	var lead := run.attack_spell
+	if lead == null:
+		return
+	_drive(run, 0.25)
+	_check(hits.size() == 3 and lead._remaining_hits == 4 and lead.left_wing._remaining_hits == 4
+		and lead.right_wing._remaining_hits == 4, "Chaque aigle saisit une cible différente de la première rangée.")
+	_drive(run, 1.25)
+	_check(hits.size() == 15 and run.objects.size() == 3 and run.attack_spell == null and run.spell_queue.is_empty()
+		and lead._remaining_hits == 0 and lead.left_wing._remaining_hits == 0 and lead.right_wing._remaining_hits == 0,
+		"Les trois aigles s’arrêtent chacun après cinq impacts et consomment un seul emplacement.")
+	var race := CoopRun.new()
+	race.start(42)
+	var driver := race.camera_run()
+	_clear_road(driver)
+	for player in race.players:
+		player.store_spell(AttackSpell.ULTRA_EAGLE)
+	for lane in [-2, 0, 2]:
+		driver._traffic.add_vehicle("car", -1, lane, 65.0)
+	race.step(FRAME, NEUTRAL, 3)
+	var copy := Snapshot.decode_coop(Snapshot.encode_coop(race))
+	_check(copy != null, "Reprise de deux trios lancés simultanément")
+	if copy == null:
+		return
+	for frame in 64:
+		race.step(FRAME, NEUTRAL)
+		copy.step(FRAME, NEUTRAL)
+	_check(Snapshot.encode_coop(race) == Snapshot.encode_coop(copy)
+		and driver.traffic.all(func(car): return car.get("destroyed", false)),
+		"Le rejeu conserve les six trajectoires et les impacts sur les voitures en mouvement.")
 
 
 func _test_beach_ball() -> void:

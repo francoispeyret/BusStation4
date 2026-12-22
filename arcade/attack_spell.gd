@@ -10,9 +10,10 @@ const BIKE := "bike"
 const SUPER_BIKE := "super_bike"
 const SUPER_EAGLE := "super_eagle"
 const MEGA_EAGLE := "mega_eagle"
+const ULTRA_EAGLE := "ultra_eagle"
 const SUPER_SAW := "super_saw"
-const KINDS := [SAW, EAGLE, BALL, BIKE, SUPER_BIKE, SUPER_EAGLE, MEGA_EAGLE, SUPER_SAW]
-const EAGLES := [EAGLE, SUPER_EAGLE, MEGA_EAGLE]
+const EAGLES := [EAGLE, SUPER_EAGLE, MEGA_EAGLE, ULTRA_EAGLE]
+const KINDS := [SAW, BALL, BIKE, SUPER_BIKE, SUPER_SAW] + EAGLES
 const SAWS := [SAW, SUPER_SAW]
 const BIKE_METRES := 100.0
 const BIKE_SECONDS := 1.0
@@ -44,6 +45,8 @@ var direction := Vector3.BACK
 var age := 0.0
 var finished := false
 var twin: RefCounted
+var left_wing: RefCounted
+var right_wing: RefCounted
 var progress: float:
 	get: return age / _duration
 
@@ -54,9 +57,10 @@ var _duration := 0.0
 var _launch_height := 1.40
 var _remaining_hits := 1
 var _boss_hit := false
+var _lock := Vector2i(-1, -1)
 
 
-func _init(type: String, player) -> void:
+func _init(type: String, player, flank := 0) -> void:
 	kind = type
 	_origin = Road.metres_at_z(player.road_z)
 	_launch_height += player.jump_height
@@ -92,8 +96,14 @@ func _init(type: String, player) -> void:
 		_speed = maxf(82.0, player.speed / 3.6 + 48.0)
 		if kind == SUPER_EAGLE:
 			_remaining_hits = 3
-		elif kind == MEGA_EAGLE:
+		elif kind in [MEGA_EAGLE, ULTRA_EAGLE]:
 			_remaining_hits = 5
+		if kind == ULTRA_EAGLE:
+			if flank == 0:
+				left_wing = new(kind, player, -1)
+				right_wing = new(kind, player, 1)
+			else:
+				position += Vector3(flank * 2.85, 0.75, -1.60)
 
 
 func absolute_z() -> float:
@@ -120,8 +130,10 @@ func advance(world, player, dt: float) -> void:
 		if twin != null and not twin.finished:
 			twin.advance(world, player, elapsed)
 		finished = _boss_hit and (twin == null or twin.finished)
+	elif left_wing != null:
+		_advance_flock(world, player, elapsed)
 	else:
-		_advance_eagle(world, player, elapsed)
+		_advance_eagle(world, player, elapsed, _targets(world, EAGLE_REACH))
 	finished = finished or age >= _duration
 
 
@@ -232,8 +244,47 @@ static func _intersect(start: Vector2, end: Vector2, target: Target) -> float:
 	return enter
 
 
-func _advance_eagle(world, player, dt: float) -> void:
-	var target := _seek(player, _targets(world, EAGLE_REACH))
+func warp_flock(metres: float) -> void:
+	for bird in [self, left_wing, right_wing]:
+		bird._origin += metres
+		bird._lock = Vector2i(-1, -1)
+
+
+func _advance_flock(world, player, dt: float) -> void:
+	# Les trois oiseaux visent des cibles distinctes au même sous-pas. La fenêtre
+	# de recherche reste complète même si un aigle a dû faire un détour.
+	var first := minf(position.z, minf(left_wing.position.z, right_wing.position.z))
+	var last := maxf(position.z, maxf(left_wing.position.z, right_wing.position.z))
+	var targets := _targets(world, EAGLE_REACH + last - first, first)
+	# Une cible reste réservée d’un pas au suivant. Un oiseau qui termine son
+	# piqué ne détourne donc pas ses voisins de la voiture qu’ils poursuivent.
+	var birds := [self, left_wing, right_wing]
+	var locked: Array[Target] = [null, null, null]
+	for i in birds.size():
+		var bird = birds[i]
+		if bird._remaining_hits == 0 or bird._lock.x < 0:
+			continue
+		for candidate in targets:
+			if bird._lock == Vector2i(candidate.group, candidate.item.id) and candidate.point.z >= bird.position.z - 1.0:
+				locked[i] = candidate
+				break
+		if locked[i] != null:
+			targets.erase(locked[i])
+	for i in birds.size():
+		var bird = birds[i]
+		if bird._remaining_hits > 0:
+			bird.age = age
+			bird._advance_eagle(world, player, dt, targets, locked[i])
+	_boss_hit = _boss_hit or left_wing._boss_hit or right_wing._boss_hit
+	finished = _remaining_hits == 0 and left_wing.finished and right_wing.finished
+
+
+func _advance_eagle(world, player, dt: float, targets: Array[Target], target: Target = null) -> void:
+	if target == null:
+		target = _seek(player, targets)
+		if kind == ULTRA_EAGLE and target != null:
+			_lock = Vector2i(target.group, target.item.id)
+			targets.erase(target)
 	var goal := position + Vector3(0.0, 0.0, 100.0)
 	goal.y = 4.0
 	if target != null:
@@ -246,6 +297,7 @@ func _advance_eagle(world, player, dt: float) -> void:
 	position = next
 	if target != null and position.distance_squared_to(target.point) <= 1.0:
 		_strike(world, player, target)
+		_lock = Vector2i(-1, -1)
 		_remaining_hits -= 1
 		finished = _remaining_hits == 0
 
@@ -288,9 +340,9 @@ static func _eagle_priority(player, front_z: float, target: Target) -> Priority:
 	return Priority.SIDE if clearance <= ahead * EAGLE_CONE_SLOPE else Priority.IGNORE
 
 
-func _targets(world, reach: float) -> Array[Target]:
+func _targets(world, reach: float, start_metres := INF) -> Array[Target]:
 	var result: Array[Target] = []
-	var start: float = absolute_z() - world.road_z
+	var start: float = (absolute_z() if start_metres == INF else Road.z_at_distance(_origin + start_metres)) - world.road_z
 	var eagle := kind in EAGLES
 	var saw := kind in SAWS
 	for object: Dictionary in world.objects:

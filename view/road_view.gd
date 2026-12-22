@@ -15,6 +15,8 @@ const TireTrackView := preload("res://view/tire_track_view.gd")
 const Snowplow = preload("res://view/snowplow.gd")
 const BossView = preload("res://view/boss_view.gd")
 const AttackSpellView := preload("res://view/attack_spell_view.gd")
+const EpicFauna := preload("res://view/epic_fauna.gd")
+const EpicGuardians := preload("res://view/epic_guardians.gd")
 const AlienView = preload("res://view/alien_view.gd")
 const TollPlaza := preload("res://view/toll_plaza.gd")
 const CHUNKS_AHEAD := [3, 4, 5, 7]
@@ -32,6 +34,8 @@ var _snowplow := Snowplow.new()
 var _second_snowplow: Snowplow
 var _boss_view := BossView.new()
 var _attack_spells := AttackSpellView.new()
+var _epic_fauna := EpicFauna.new()
+var _epic_guardians := EpicGuardians.new()
 var _alien_view := AlienView.new()
 var _toll_plaza := TollPlaza.new()
 # GL libère la variante d'un matériau standard quand son dernier utilisateur disparaît.
@@ -69,6 +73,8 @@ func _ready() -> void:
 	add_child(_snowplow)
 	add_child(_boss_view)
 	add_child(_attack_spells)
+	add_child(_epic_fauna)
+	add_child(_epic_guardians)
 	add_child(_alien_view)
 	add_child(_toll_plaza)
 	_toll_plaza.hide()
@@ -376,6 +382,9 @@ func render_run(run, showroom := false) -> void:
 		showroom or run.alien_transport_active(), _stage.night, _stage.trailer_body)
 	if _partner != null:
 		_render_partner(run)
+	var hide_epics: bool = showroom or run.alien_transport_active()
+	_epic_fauna.render_run(run, _stage.camera, hide_epics, _effects.reduced_motion)
+	_epic_guardians.render_run(run, _stage.camera, hide_epics, _effects.reduced_motion, _stage, _partner_stage)
 	_stage.publish_reflections(_road_paint)
 	_road_paint.set_shader_parameter(&"reflection_count", _roadside_lights.reflection_count)
 	if _roadside_lights.reflection_count > 0:
@@ -505,6 +514,7 @@ func _update_props(run) -> void:
 	var seen := {}
 	var objects: Array = run.objects
 	var displaced := Snowplow.displaced(run, "objects", _effects.reduced_motion)
+	displaced.append_array(EpicFauna.displaced(run, "objects", _effects.reduced_motion))
 	if not displaced.is_empty():
 		objects = objects + displaced
 	for object: Dictionary in objects:
@@ -518,6 +528,8 @@ func _update_props(run) -> void:
 			if prop:
 				prop.queue_free()
 			prop = _traffic.make_breakdown(object) if breakdown else _props.make_prop(object.type, object)
+			if object.get("whale_pool", false):
+				prop.material_override = _epic_fauna.pool_paint
 			prop.set_meta("kind", object.type)
 			add_child(prop)
 			_visible_props[id] = prop

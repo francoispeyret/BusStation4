@@ -11,7 +11,7 @@ const PINK := Color("#ff318b")
 const VIOLET := Color("#8757ff")
 const LIME := Color("#9cff27")
 const MINT := Color("#34ffcc")
-const AIRSTYLE_COLORS := [Color("#22f294"), Color("#109aff"), Color("#9337ff")]
+const AIRSTYLE_COLORS := [Color("#22f294"), Color("#109aff"), Color("#9337ff"), GOLD]
 
 var _count := 0
 var _items: Array[MeshInstance3D] = []
@@ -113,9 +113,9 @@ func _burst(center: Vector3, p: float, tint: Color, radius: float) -> void:
 
 func _airstyle(coach: Transform3D, model: Dictionary, landing: Vector3, hit: Dictionary, p: float) -> void:
 	# L’onde reste au sol. Les ailes du pilote se déploient au-dessus des roues.
-	var rank := 2 if hit.rarity == "R" else 1 if hit.rarity == "U" else 0
+	var rank := 3 if hit.rarity == "EPIC" else 2 if hit.rarity == "R" else 1 if hit.rarity == "U" else 0
 	var tint: Color = AIRSTYLE_COLORS[rank]
-	var feathers := clampi(hit.figures, 3, 4)
+	var feathers := clampi(hit.figures, 3, 6 if rank == 3 else 4)
 	var span := 2.6 + (feathers - 3) * 0.85 + rank * 0.36
 	var strength := 1.0 - smoothstep(0.52, 1.0, p)
 	if not _reduced:

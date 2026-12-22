@@ -70,7 +70,7 @@ func _test() -> void:
 	host.close()
 	guest.close()
 	if await _test_session():
-		print("Coop LAN vérifiée avec le flocon, le transport OVNI, l’aimant, la double scie, le double saut, le warp, AIRSTYLE, les boss, la pause, le rejeu et la reconnexion.")
+		print("Coop LAN vérifiée avec les sorts épiques, le warp, AIRSTYLE, les boss, la pause, le rejeu et la reconnexion.")
 		quit()
 
 
@@ -208,6 +208,8 @@ func _test_session() -> bool:
 	if not await _test_surfer_ball(host, guest, neutral):
 		return false
 	if not await _test_airstyle(host, guest, neutral):
+		return false
+	if not await _test_epic(host, guest, neutral):
 		return false
 	host.request_action("end")
 	for frame in 310:
@@ -706,6 +708,41 @@ func _test_airstyle(host: Session, guest: Session, neutral: Array[Vector4]) -> b
 			return false
 	return _check(Snapshot.encode_coop(host.race) == Snapshot.encode_coop(guest.race),
 		"les deux postes rejouent les mêmes tirages, files de pouvoirs et effets automatiques")
+
+
+func _test_epic(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
+	for peer: Session in [host, guest]:
+		peer.race.start(42)
+		var driver := peer.race.camera_run()
+		driver._clear_road_objects()
+		driver.traffic.clear()
+		driver._next_road_item_z = INF
+		driver._traffic._next_spawn = INF
+		driver._add_object(0.0, 25.0, "barrier")
+		driver._traffic.add_vehicle("car", -1, 0.0, 45.0)
+		driver.store_spell("ultra_cat")
+		peer.race.players[1].store_spell("ultra_moth")
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour les sorts épiques"):
+		return false
+	guest.tick(STEP, neutral, 2)
+	if not _check(await _until(func(): return host._remote_spell_requested), "invocation du sphynx par J2"):
+		return false
+	host.tick(STEP, neutral.duplicate(), 1)
+	for frame in 26:
+		host.tick(STEP, neutral.duplicate())
+	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "pause des deux invocations"):
+		return false
+	var world := host.race.camera_run()
+	return _check(world.objects.is_empty() and world.traffic.is_empty() and not world.epic.shots.is_empty()
+		and host.race.players[1].active_spell == "ultra_moth"
+		and Snapshot.encode_coop(host.race) == Snapshot.encode_coop(guest.race),
+		"Le chat et le sphynx effacent les mêmes cibles sur les deux postes")
 
 
 func _until(condition: Callable) -> bool:

@@ -134,6 +134,7 @@ func _install_sounds(sounds: Dictionary) -> void:
 	_samples["spell_super_eagle"] = _samples["spell_gwen_eagle"]
 	_samples["spell_mega_eagle"] = _samples["spell_gwen_eagle"]
 	_samples["spell_super_saw"] = _samples["spell_gwen_saw"]
+	_samples["rabbit_bounce"] = _samples["double_jump_again"]
 	_samples["shield_used"] = SHIELD_BREAK
 	_samples["bumper_used"] = SHIELD_BREAK
 	_samples["boss_laugh"] = BOSS_LAUGH

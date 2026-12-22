@@ -130,6 +130,8 @@ static func decode(bytes: PackedByteArray) -> Run:
 
 
 static func _validate_player(run: Run) -> bool:
+	if not Run.EpicSpell.valid(run):
+		return false
 	if run.airstyle_count < 0 or run._airstyle_draws < 0 or run.airstyle_pending.size() > run._airstyle_draws:
 		return false
 	if run._airstyle_draws == 0:
@@ -271,7 +273,7 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 	if legacy_ball:
 		data._surfer_ball_unlocked = false
 	if target is Run:
-		for key in ["super_shield_charges", "super_spring_charges", "airstyle_count", "airstyle_figures",
+		for key in ["epic", "super_shield_charges", "super_spring_charges", "airstyle_count", "airstyle_figures",
 				"airstyle_rarity", "airstyle_reward", "airstyle_pending", "_airstyle_draws"]:
 			data.get_or_add(key, target.get(key))
 		if not data.has("_jump_start_height") and data.get("_jump_scale") is float:
@@ -279,6 +281,9 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 	if target is Run.AttackSpell:
 		data.get_or_add("_launch_height", target._launch_height)
 		data.get_or_add("twin", null)
+		data.get_or_add("left_wing", null)
+		data.get_or_add("right_wing", null)
+		data.get_or_add("_lock", Vector2i(-1, -1))
 		data.get_or_add("_remaining_hits", 1)
 		data.get_or_add("_boss_hit", false)
 	for field in _fields(target):

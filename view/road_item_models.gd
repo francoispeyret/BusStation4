@@ -6,13 +6,16 @@ const GwenModel := preload("res://view/gwen_model.gd")
 const SurferBall := preload("res://view/surfer_ball_mesh.gd")
 const FONT := preload("res://assets/archivo-black.woff2")
 const PROPS := preload("res://view/arcade_props.res")
+const EpicIcons := preload("res://view/epic_icons.gd")
 const BIKE_RADIUS := 0.46
 const BIKE_WHEELBASE := 1.48
-const EAGLES := Run.AttackSpell.EAGLES
+# Les trois premiers aigles sont présentés ailes déployées, les épiques de face.
+const EAGLES := [Run.AttackSpell.EAGLE, Run.AttackSpell.SUPER_EAGLE, Run.AttackSpell.MEGA_EAGLE]
+const EPICS := Run.EPIC_SPELLS
 const SAWS := Run.AttackSpell.SAWS
 const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien", "surfer_ball", "balloon",
 	"super_shield", "super_spring", "warp", "jump", "double_jump", "magnet", "super_magnet",
-	"bike", "super_bike"] + EAGLES + SAWS
+	"bike", "super_bike"] + EAGLES + SAWS + EPICS
 # Le même repère lumineux suit le pouvoir de la chaussée jusqu’au toit.
 const PICKUP_COLORS := {
 	"snowflake": Color("#19ceff"), "alien": Color("#4bfb74"), "balloon": Color("#ff5035"),
@@ -25,6 +28,11 @@ const PICKUP_COLORS := {
 	"bumper": Color("#3dffcc"), "shield": Color("#57d1d1"), "super_shield": Color("#ffca20"),
 	"spring": Color("#ffb454"), "shock_absorber": Color("#90d9ff"),
 	"warp": Color("#b06aff"), "super_spring": Color("#87ff36"),
+	"ultra_eagle": Color("#ff1539"), "ultra_ram": Color("#ffa346"),
+	"ultra_moth": Color("#9760ff"), "ultra_butterfly": Color("#ff64bd"),
+	"ultra_turtle": Color("#70ec69"), "ultra_cat": Color("#ffab40"),
+	"ultra_rabbit": Color("#ff91b8"), "ultra_fennec": Color("#ffd148"),
+	"ultra_whale": Color("#44edff"), "giga_eagle": Color("#ffc21b"),
 }
 const KINDS := ["ticket", "shield", "radar", "rockfall", "hypnosis", "stop_sign"] + BONUS_PICKUPS
 const RADAR_PANEL_HEIGHT := 1.45
@@ -88,6 +96,9 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		speed_limit = int(object.get("speed_limit", Run.DEFAULT_RADAR_LIMIT))
 		key = "radar_%d_%d" % [lane_count, speed_limit]
 	if _models.has(key):
+		return _models[key]
+	if kind in EPICS:
+		_models[key] = EpicIcons.make(kind, PICKUP_COLORS[kind], _sign_paint)
 		return _models[key]
 	if kind in ["bike", "super_bike"]:
 		var roll := Basis(Vector3.BACK, 0.20) * Basis(Vector3.UP, -1.42)

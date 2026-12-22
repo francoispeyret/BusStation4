@@ -62,7 +62,7 @@ func _land(run: Run) -> void:
 
 
 func _thresholds() -> void:
-	for count in [0, 1, 2, 3, 4, 5, 6, 8]:
+	for count in [0, 1, 2, 3, 4, 5, 6, 7, 8]:
 		var run := _run(34, count == 2)
 		var events: Array[String] = []
 		run.event_happened.connect(func(kind: String, _points: int): events.append(kind))
@@ -90,6 +90,9 @@ func _thresholds() -> void:
 		_check(run.airstyle_figures == count * expected and events.count("spin") == count
 			and run.combo_hundredths == 110 + 10 * int(relaunch) + count * 5, "Aucun point de collecte ajouté au combo")
 		if expected:
+			if count >= 6:
+				_check(run.airstyle_rarity == "EPIC" and (run.airstyle_reward == Run.EpicSpell.GIGA) == (count >= 8),
+					"ULTRA à six ou sept figures, GIGA dès huit")
 			_check(run.airstyle_reward in Run.AIRSTYLE_REWARDS[run.airstyle_rarity]
 				and (count >= 4 or run.airstyle_rarity != "R"), "Pouvoir éligible au palier atteint")
 			var bursts := run.impacts.filter(func(hit): return hit.type == "airstyle")
@@ -150,7 +153,7 @@ func _interruption() -> void:
 
 
 func _draws() -> void:
-	for figures in [3, 4, 8]:
+	for figures in [3, 4, 5]:
 		var counts := {"C": 0, "U": 0, "R": 0}
 		for roll in range(1, 101 if figures == 3 else 96):
 			counts[Run._airstyle_rarity(figures, roll)] += 1
@@ -169,7 +172,18 @@ func _draws() -> void:
 		else:
 			_check(run.spell_queue.is_empty(), "Un effet automatique n’occupe aucun socle")
 	_check(seen.size() == 22 and not seen.has("hypnosis") and not seen.has("shock_absorber"),
-		"Seuls les 22 pouvoirs AIRSTYLE actuels peuvent être gagnés")
+		"À quatre figures, le tirage reste limité aux 22 pouvoirs non épiques")
+	seen.clear()
+	for i in 200:
+		run._clear_spells()
+		run._grant_airstyle(6 + i % 2)
+		seen[run.airstyle_reward] = true
+		_check(run.airstyle_reward in Run.ULTRA_SPELLS, "Une récompense ULTRA garantie")
+	_check(seen.size() == 9, "Tous les ULTRA peuvent être gagnés")
+	for figures in [8, 9, 15]:
+		run._clear_spells()
+		run._grant_airstyle(figures)
+		_check(run.spell_queue == ["giga_eagle"], "GIGA aigle garanti à partir de huit figures")
 	_check(run._placement_rng.state == placement and run._loot_rng.state == loot and run._loot_ready_z.is_empty(),
 		"Aucun décalage des tirages ou des délais des bonus de route")
 	var locked := Run.new()

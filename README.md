@@ -167,6 +167,23 @@ Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A 
 
 Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à la fois. La priorité va à l’hypnose qui inverse les commandes, puis à l’amortisseur qui réduit les sauts et protège des nids-de-poule, au ressort simple et enfin au bouclier simple. En plein double saut, la seconde impulsion reste prioritaire.
 
+### Sorts épiques
+
+Les neuf ULTRA de puissance 5 et le GIGA de puissance 10 apparaissent très rarement sur la route. Vous pouvez aussi les gagner en [AIRSTYLE](#récompenses-airstyle). Ils attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
+
+| Sort | Effet |
+| --- | --- |
+| ULTRA aigle | Trois aigles aux traînées rouges et noires se répartissent les cibles. Chacun peut en détruire cinq. |
+| ULTRA moutmout | Pendant 4 s, le troupeau entre en diagonale, balaie deux voies en serpentant puis quitte la route. |
+| ULTRA sphynx | Les ondes du papillon de nuit expulsent les véhicules en circulation pendant 10 s. |
+| ULTRA papillon | Les paillettes du papillon de jour font fondre les obstacles dans la chaussée pendant 10 s. |
+| ULTRA tortue | Une carapace protège les deux bus pendant 6 s. Chaque pilote récupère un quart de cœur toutes les demi-secondes. |
+| ULTRA chat | Pendant 6 s, le chat lance des balles depuis le bord de l’écran sur les obstacles et les véhicules. |
+| ULTRA lapin | Décollez puis rappuyez sur **Lancer un sort** pour ressauter à volonté pendant 10 s, même en vol. Le ressort est inclus. Les relances aériennes prolongent votre série sans multiplier les points de décollage. |
+| ULTRA fennec | Pendant 5 s, le cyclone de sable large de deux voies et demie emporte les obstacles et les véhicules à moins de 10 m du bus. |
+| ULTRA baleine | La vague balaie 150 m, laisse les bonus et les tremplins en place et remplace chaque obstacle par une flaque d’eau. |
+| GIGA aigle | Un griffon géant porte un nain qui abat son marteau et foudroie les ennemis pendant 5 s. |
+
 ### Figures en vol
 
 Après un tremplin ou un sort de saut, vous pouvez lancer une figure à **n’importe quelle vitesse** tant qu’il reste au moins **0,34 s de vol**. Avec un amortisseur, le saut est trop court, sauf si un ressort est chargé. Une fois en l’air, donnez une nouvelle impulsion sur l’une de vos commandes habituelles. Si vous mainteniez déjà une touche au décollage, relâchez-la puis appuyez de nouveau.
@@ -182,14 +199,16 @@ Vous pouvez préparer la figure suivante juste avant la fin de la précédente. 
 
 ### Récompenses AIRSTYLE
 
-Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’atterrissage. Chaque figure terminée remplit une barrette du compteur AIRSTYLE. Un double saut relancé en vol prolonge la série. À 70 km/h, un ressort vous laisse le temps de remplir les quatre barrettes.
+Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’atterrissage. Chaque figure terminée remplit une des huit barrettes du compteur AIRSTYLE. À 70 km/h, un ressort vous laisse le temps de réussir quatre figures. Pour atteindre huit figures, combinez le SUPER ressort et le double saut, puis relancez après la quatrième figure. Le lapin permet aussi de prolonger la série.
 
-| Figures terminées | Commun | Peu commun | Rare |
-| --- | ---: | ---: | ---: |
-| 3 | 75 % | 25 % | 0 % |
-| 4 ou plus | 21,05 % | 63,16 % | 15,79 % |
+| Figures terminées | Commun | Peu commun | Rare | Épique |
+| --- | ---: | ---: | ---: | ---: |
+| 3 | 75 % | 25 % | 0 % | 0 % |
+| 4 ou 5 | 21,05 % | 63,16 % | 15,79 % | 0 % |
+| 6 ou 7 | 0 % | 0 % | 0 % | Un ULTRA au hasard |
+| 8 et plus | 0 % | 0 % | 0 % | GIGA aigle |
 
-Seul le meilleur palier compte. Le second répartit les tirages entre les trois raretés disponibles selon les poids 20, 60 et 15. La couleur des ailes annonce la rareté du gain, du vert menthe au bleu puis au violet.
+Seul le meilleur palier compte. Les ailes qui apparaissent à l’atterrissage annoncent la rareté du gain, du vert menthe au bleu puis au violet et à l’or.
 
 Les effets automatiques s’appliquent à la réception. Les sorts rejoignent le toit dans l’ordre où vous les gagnez, dès qu’un emplacement se libère. En coop, chaque pilote a son propre compteur et reçoit son propre pouvoir.
 

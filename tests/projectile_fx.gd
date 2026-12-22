@@ -3,6 +3,7 @@ extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
 const RoadView := preload("res://view/road_view.gd")
+const Models := preload("res://view/road_item_models.gd")
 const FRAME := 1.0 / 60.0
 
 var _failed := false
@@ -24,6 +25,15 @@ func _test() -> void:
 	road.set_detail(0)
 	var view := road._attack_spells
 	var run := Run.new(true, false)
+	var icons: Array[Mesh] = []
+	for kind in Run.EPIC_SPELLS:
+		var icon := Models.spell_icon(kind)
+		var prop := road._props.make_prop(kind)
+		_check(icon != null and icon not in icons and icon == Models.model(kind)
+			and prop.mesh.get_aabb().size.y > 0.8 and prop.has_node("PickupRing"),
+			"La figurine de %s identifie sa réserve et son ramassage lumineux." % kind)
+		icons.append(icon)
+		prop.free()
 	for kind in Run.AttackSpell.KINDS:
 		run.start(23)
 		run.objects.clear()
@@ -43,6 +53,11 @@ func _test() -> void:
 		var count := view._fx.multimesh.visible_instance_count
 		_check(view._fx.visible and count >= 12, "Traînée de " + kind)
 		_check(view._twins[0].visible == (kind == "super_saw"), "La seconde lame est propre à la double scie.")
+		var flock := view._ultras.filter(func(bird): return bird.visible)
+		_check(flock.size() == (3 if kind == "ultra_eagle" else 0), "L’ULTRA aigle déploie trois oiseaux.")
+		if flock.size() == 3:
+			_check(flock[1].position.x < flock[0].position.x and flock[2].position.x > flock[0].position.x
+				and count > 110, "Les deux ailiers et leurs traînées distinctes encadrent l’aigle de tête.")
 		_check(view._bikes[0].visible == bike, "Visibilité du vélo pendant le tir de " + kind)
 		if bike:
 			_check(view._bikes[0].scale.x > 1.0, "Les roues restent lisibles à distance.")
@@ -55,7 +70,8 @@ func _test() -> void:
 		view.render_run(run, road._stage.camera, false, true)
 		_check(view._fx.multimesh.visible_instance_count < count, "Les animations réduites suppriment la traînée.")
 		view.render_run(run, road._stage.camera, true, false)
-		_check(not view._fx.visible and not view._twins[0].visible, "Aucun tir dans le garage.")
+		_check(not view._fx.visible and not view._twins[0].visible
+			and view._ultras.all(func(bird): return not bird.visible), "Aucun tir dans le garage.")
 		if bike:
 			for frame in ceili(Run.AttackSpell.BIKE_SECONDS / FRAME):
 				if run.attack_spell == null:

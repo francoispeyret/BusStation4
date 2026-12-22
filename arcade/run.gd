@@ -16,6 +16,7 @@ const RoadDensity := preload("res://arcade/road_density.gd")
 const Toll := preload("res://arcade/toll.gd")
 const RoadHazards := preload("res://arcade/road_hazards.gd")
 const AttackSpell := preload("res://arcade/attack_spell.gd")
+const EpicSpell := preload("res://arcade/epic_spell.gd")
 const TireTracks := preload("res://arcade/tire_tracks.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
 const AlienRide = preload("res://arcade/alien_ride.gd")
@@ -104,13 +105,17 @@ const SNOWPLOW_SPEED_KMH := 180.0
 const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
 const SNOWPLOW_FLIGHT_SECONDS := 1.55
 const MAX_SPELL_CAPACITY := Talents.BASE_SPELL_CAPACITY + Talents.LIMITS.capacity
-const SPELLS := ["snowflake", "alien", "balloon", "jump", "double_jump", "magnet", "super_magnet", "rocket"] + AttackSpell.KINDS
+const ULTRA_SPELLS := [AttackSpell.ULTRA_EAGLE] + EpicSpell.ULTRAS
+const EPIC_SPELLS := ULTRA_SPELLS + [EpicSpell.GIGA]
+const SPELLS := ["snowflake", "alien", "balloon", "jump", "double_jump", "magnet", "super_magnet", "rocket"] \
+	+ AttackSpell.KINDS + EpicSpell.KINDS
 # Pouvoirs marqués « Oui » dans la colonne AIRSTYLE. Le tirage des figures
 # est indépendant des poids et des délais d’apparition sur la route.
 const AIRSTYLE_REWARDS := {
 	"C": ["spring", "shield", "bumper", AttackSpell.EAGLE, AttackSpell.BIKE, Surfer.BALL, "jump", "balloon"],
 	"U": ["warp", "super_spring", "double_jump", AttackSpell.SAW, "magnet", AttackSpell.SUPER_BIKE, AttackSpell.SUPER_EAGLE],
 	"R": ["super_shield", "snowflake", "alien", "super_magnet", AttackSpell.SUPER_SAW, "rocket", AttackSpell.MEGA_EAGLE],
+	"EPIC": EPIC_SPELLS,
 }
 const MAGNET_RADIUS := 2.5 * LANE_WIDTH
 const SPELL_FINISH_SECONDS := 0.12
@@ -130,14 +135,18 @@ const OIL_SPILL := "oil_spill"
 const RARE_HAZARDS := ["hypnosis", "stop_sign"]
 const RARE_HAZARD_ROLLS := 40
 const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
+# Les mêmes proportions pour les anciens bonus, en huitièmes de poids.
+# Un ULTRA vaut un quart d’un rare, le GIGA un huitième.
 const LOOT_WEIGHTS := {
-	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
-	"bumper": 7, "shield": 5, "snowflake": 1, "ghost": 3, "balloon": 5, "rocket": 2, "alien": 1,
-	AttackSpell.SAW: 3, AttackSpell.EAGLE: 5, Surfer.BALL: 5,
-	"warp": 3, "super_spring": 3, "super_shield": 1,
-	"jump": 5, "double_jump": 3, "magnet": 3, "super_magnet": 1,
-	AttackSpell.BIKE: 5, AttackSpell.SUPER_BIKE: 3, AttackSpell.SUPER_EAGLE: 3,
-	AttackSpell.MEGA_EAGLE: 1, AttackSpell.SUPER_SAW: 1,
+	"boost": 192, "ticket": 160, "spring": 104, "shock_absorber": 96, "repair": 72,
+	"bumper": 56, "shield": 40, "snowflake": 8, "ghost": 24, "balloon": 40, "rocket": 16, "alien": 8,
+	AttackSpell.SAW: 24, AttackSpell.EAGLE: 40, Surfer.BALL: 40,
+	"warp": 24, "super_spring": 24, "super_shield": 8,
+	"jump": 40, "double_jump": 24, "magnet": 24, "super_magnet": 8,
+	AttackSpell.BIKE: 40, AttackSpell.SUPER_BIKE: 24, AttackSpell.SUPER_EAGLE: 24,
+	AttackSpell.MEGA_EAGLE: 8, AttackSpell.SUPER_SAW: 8,
+	AttackSpell.ULTRA_EAGLE: 2, "ultra_ram": 2, "ultra_moth": 2, "ultra_butterfly": 2,
+	"ultra_turtle": 2, "ultra_cat": 2, "ultra_rabbit": 2, "ultra_fennec": 2, "ultra_whale": 2, EpicSpell.GIGA: 1,
 }
 const LOOT_COOLDOWN_METRES := 160.0
 const LOOT_COOLDOWN_OVERRIDES := {
@@ -182,6 +191,10 @@ const FOOTPRINTS := {
 	"jump": [0.68, 0.32], "double_jump": [0.68, 0.32], "magnet": [0.73, 0.35], "super_magnet": [0.73, 0.35],
 	AttackSpell.BIKE: [0.82, 0.35], AttackSpell.SUPER_BIKE: [0.82, 0.35], AttackSpell.SUPER_SAW: [0.82, 0.35],
 	AttackSpell.SUPER_EAGLE: [0.78, 0.70], AttackSpell.MEGA_EAGLE: [0.78, 0.70],
+	AttackSpell.ULTRA_EAGLE: [0.78, 0.70], EpicSpell.GIGA: [0.82, 0.70],
+	"ultra_ram": [0.78, 0.40], "ultra_moth": [0.78, 0.40], "ultra_butterfly": [0.78, 0.40],
+	"ultra_turtle": [0.78, 0.40], "ultra_cat": [0.78, 0.40], "ultra_rabbit": [0.78, 0.40],
+	"ultra_fennec": [0.78, 0.40], "ultra_whale": [0.78, 0.40],
 }
 const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
 
@@ -301,6 +314,7 @@ var active_spell := ""
 var balloon_elapsed: float:
 	get: return time - _spell_started if active_spell == "balloon" and _spell_finished_at < 0.0 else -1.0
 var attack_spell: AttackSpell
+var epic: Dictionary = {}
 var spell_completed := 0
 var spell_progress: float:
 	get:
@@ -314,6 +328,8 @@ var spell_progress: float:
 				return clampf((time - _spell_started) / BALLOON_SECONDS, 0.0, 1.0)
 			"jump", "double_jump":
 				return 1.0 if jump_height <= 0.0 else jump_progress
+			_ when active_spell in EpicSpell.KINDS:
+				return 1.0 if epic.is_empty() else epic.age / epic.duration
 			_ when active_spell in AttackSpell.KINDS:
 				if active_spell == Surfer.BALL and boss is Surfer:
 					return clampf((time - _spell_started) / Surfer.RETURN_SECONDS, 0.0, 1.0)
@@ -1022,7 +1038,7 @@ func swap_spell() -> bool:
 
 func request_power(brake_pressed: bool) -> bool:
 	# Utiliser les deux entrées du même pilote, avant le partage du frein en coop.
-	if not brake_pressed or can_double_jump():
+	if not brake_pressed or can_double_jump() or can_rabbit_jump():
 		return release_spell()
 	if not accepts_controls() or phase != "driving" or health <= 0.0 or finished:
 		return false
@@ -1050,7 +1066,15 @@ func can_double_jump() -> bool:
 		and jump_height > 0.0 and not alien_transport_active()
 
 
+func can_rabbit_jump() -> bool:
+	return active_spell == "ultra_rabbit" and not epic.is_empty() and phase == "driving" \
+		and health > 0.0 and not finished and not alien_transport_active()
+
+
 func release_spell(index := 0) -> bool:
+	if index == 0 and can_rabbit_jump():
+		_take_off("double_jump_again" if jump_height > 0.0 else "spell_jump")
+		return true
 	if index == 0 and can_double_jump():
 		# La deuxième impulsion repart de l’altitude courante, même en pleine figure.
 		spell_queue[0] = "jump"
@@ -1095,6 +1119,8 @@ func release_spell(index := 0) -> bool:
 			if jump_height > 0.0:
 				return false
 			_end_dodge()
+		_ when kind in EpicSpell.KINDS:
+			epic = EpicSpell.begin(self, kind)
 		_ when kind in AttackSpell.KINDS:
 			if kind == Surfer.BALL and boss is Surfer:
 				if not boss.active:
@@ -1118,6 +1144,8 @@ func release_spell(index := 0) -> bool:
 		_take_off("spell_" + kind)
 	else:
 		_event("spell_" + kind)
+		if kind == "ultra_rabbit":
+			_take_off("double_jump_again" if jump_height > 0.0 else "spell_jump")
 	return true
 
 
@@ -1149,6 +1177,7 @@ func _advance_spell() -> void:
 		return
 	if _spell_finished_at < 0.0:
 		_spell_finished_at = time
+		epic.clear()
 		if active_spell == "balloon":
 			_reset_jump()
 	elif time - _spell_finished_at >= SPELL_FINISH_SECONDS:
@@ -1162,6 +1191,7 @@ func _clear_spells() -> void:
 	spell_queue.clear()
 	_legacy_spells.clear()
 	airstyle_pending.clear()
+	epic.clear()
 	attack_spell = null
 	active_spell = ""
 	spell_completed = 0
@@ -1416,6 +1446,8 @@ func _advance_clock(dt: float) -> void:
 func _advance_attack_spells(dt: float) -> void:
 	# Les cibles sont encore dans le repère du sous-pas précédent.
 	for player in contact_drivers():
+		if not player.epic.is_empty() and player.phase == "driving":
+			EpicSpell.advance(self, player, dt)
 		var shot: AttackSpell = player.attack_spell
 		if shot != null and player.phase == "driving":
 			shot.advance(self, player, dt)
@@ -1835,6 +1867,9 @@ func _advance_alien_transport(dt: float) -> void:
 		partner.road_z = partner._road_z_at_course(course_z())
 		if _alien_transport.pose.phase != "approach":
 			partner.jump_height = jump_height
+		var travel := Road.metres_at_z(road_z) - Road.metres_at_z(previous_z)
+		EpicSpell.rebase(epic, travel)
+		EpicSpell.rebase(partner.epic, travel)
 	if not alien_transport_active():
 		_clear_landing_zone()
 		if partner != null and partner._can_join_alien_transport():
@@ -2632,6 +2667,8 @@ func _roll_road_loot(z: float, allowed_loot: Array[String] = []) -> String:
 
 
 static func _loot_cooldown(kind: String) -> float:
+	if kind in EPIC_SPELLS:
+		return 2000.0 if kind == EpicSpell.GIGA else 1000.0
 	return LOOT_COOLDOWN_OVERRIDES.get(kind, LOOT_COOLDOWN_METRES)
 
 
@@ -2999,6 +3036,9 @@ func _warp() -> void:
 		player._spell_impact("spell_warp", 0.70)
 		player._end_dodge()
 		player.road_z = player._road_z_at_course(reference)
+		EpicSpell.rebase(player.epic, WARP_METRES)
+		if player.attack_spell != null and player.attack_spell.kind == AttackSpell.ULTRA_EAGLE:
+			player.attack_spell.warp_flock(WARP_METRES)
 		player.steer = 0.0
 		player.heading = 0.0
 		player.world_heading = atan(road_slope(player.road_z))
@@ -3162,6 +3202,9 @@ func _clear_landing_zone() -> void:
 
 
 func _consume_shield() -> bool:
+	var partner = teammate()
+	if epic.get("kind") == "ultra_turtle" or (partner != null and partner.epic.get("kind") == "ultra_turtle"):
+		return true
 	if not shield_active:
 		return false
 	var golden := super_shield_charges > 0
@@ -3180,7 +3223,8 @@ func _consume_shield() -> bool:
 
 func _take_off(event := "jump") -> void:
 	_end_dodge()
-	var has_spring := spring_ready
+	var rabbit := can_rabbit_jump()
+	var has_spring := rabbit or spring_ready
 	var second := event == "double_jump_again"
 	if not second:
 		airstyle_count = 0
@@ -3188,9 +3232,10 @@ func _take_off(event := "jump") -> void:
 		var impulse := _spell_impact("spell_jump", 0.62)
 		impulse.second = second
 		impulse.spring = has_spring
-	if super_spring_charges > 0:
-		super_spring_charges -= 1
-	spring_ready = super_spring_charges > 0
+	if not rabbit:
+		if super_spring_charges > 0:
+			super_spring_charges -= 1
+		spring_ready = super_spring_charges > 0
 	_jump_scale = 1.0
 	if has_spring:
 		_jump_scale = SPRING_JUMP_SCALE
@@ -3214,7 +3259,12 @@ func _take_off(event := "jump") -> void:
 	_jump_rate = maxf(1.0 / duration, speed / (3.6 * MAX_JUMP_METRES))
 	jump_height = _jump_start_height
 	_update_wheel_contact()
-	_reward("spring_jump" if has_spring and event == "jump" else event, 200 if has_spring else 100, 10)
+	# Le lapin permet de prolonger le même saut à volonté. Seul le départ
+	# depuis le sol marque des points, les figures restent comptées en vol.
+	if rabbit and second:
+		_event("rabbit_bounce")
+	else:
+		_reward("spring_jump" if has_spring and event == "jump" else event, 200 if has_spring else 100, 10)
 
 
 func _set_input(steering: float) -> void:
@@ -3336,9 +3386,11 @@ func _advance_jump(dt: float) -> void:
 
 
 static func _airstyle_rarity(figures: int, roll: int) -> String:
+	if figures >= 6:
+		return "EPIC"
 	if figures == 3:
 		return "C" if roll <= 75 else "U"
-	# Les 5 parts EPIC restent hors du tirage. Répartir les 95 parts jouables.
+	# À quatre ou cinq figures, conserver le tirage sur 95 parts sans EPIC.
 	if roll <= 20:
 		return "C"
 	return "U" if roll <= 80 else "R"
@@ -3354,6 +3406,8 @@ func _grant_airstyle(figures: int) -> void:
 	var choices: Array[String] = []
 	var driver = world_driver()
 	for kind: String in AIRSTYLE_REWARDS[airstyle_rarity]:
+		if airstyle_rarity == "EPIC" and (kind == EpicSpell.GIGA) != (figures >= 8):
+			continue
 		if not driver._road_loot_unlocked(kind):
 			continue
 		# Le duel de Brice met de côté jusqu’à une file d’OVNI par pilote.

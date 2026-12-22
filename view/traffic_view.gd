@@ -12,6 +12,7 @@ const Road := preload("res://arcade/road.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
 const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const Snowplow := preload("res://view/snowplow.gd")
+const EpicFauna := preload("res://view/epic_fauna.gd")
 const FLEET := preload("res://view/arcade_meshes.res")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 
@@ -74,6 +75,7 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false, da
 	var seen := {}
 	var traffic: Array = run.traffic
 	var displaced := Snowplow.displaced(run, "traffic", reduced_motion)
+	displaced.append_array(EpicFauna.displaced(run, "traffic", reduced_motion))
 	if not displaced.is_empty():
 		traffic = traffic + displaced
 	for vehicle: Dictionary in traffic:

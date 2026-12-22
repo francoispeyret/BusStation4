@@ -95,6 +95,16 @@ const MESSAGES := {
 	"super_saw": "SUPER scie en réserve", "spell_super_saw": "Deux scies en ricochet !",
 	"super_eagle": "SUPER aigle en réserve", "spell_super_eagle": "SUPER aigle · Jusqu’à 3 cibles",
 	"mega_eagle": "MÉGA aigle en réserve", "spell_mega_eagle": "MÉGA aigle · Jusqu’à 5 cibles",
+	"spell_ultra_eagle": "ULTRA aigle · 3 chasseurs, 15 cibles",
+	"spell_ultra_ram": "ULTRA moutmout · Charge en zigzag !",
+	"spell_ultra_moth": "ULTRA sphynx · Trafic hypnotisé",
+	"spell_ultra_butterfly": "ULTRA papillon · Les obstacles fondent !",
+	"spell_ultra_turtle": "ULTRA tortue · Invincibilité et soins",
+	"spell_ultra_cat": "ULTRA chat · Rafale de balles !",
+	"spell_ultra_rabbit": "ULTRA lapin · Sauts illimités !",
+	"spell_ultra_fennec": "ULTRA fennec · Tempête de sable",
+	"spell_ultra_whale": "ULTRA baleine · Vague de 150 m",
+	"spell_giga_eagle": "GIGA aigle · Pluie de foudre !",
 	"gwen_saw_hit": "Scie circulaire · −½ cœur",
 	"gwen_saw_blocked": "Le bras a dévié la scie",
 	"michu_jet_hit": "Jet d’eau · −¼ cœur",
@@ -109,7 +119,7 @@ const AIRSTYLE_EFFECTS := {
 	"spring": "Ressort", "super_spring": "SUPER ressort", "warp": "Warp",
 	"shield": "Bouclier", "super_shield": "SUPER bouclier", "bumper": "Pare-choc",
 }
-const AIRSTYLE_RARITIES := {"C": "Commun", "U": "Peu commun", "R": "Rare"}
+const AIRSTYLE_RARITIES := {"C": "Commun", "U": "Peu commun", "R": "Rare", "EPIC": "Épique"}
 const DAMAGE_EVENTS := ["barrier", "pothole", "rockfall", "car_hit", "bus_hit", "truck_hit",
 	"boss_player_hit", "spider_laser_hit", "spider_blast_hit", "snowplow_bank_hit", "surfer_ball_player_hit",
 	"gwen_saw_hit", "road_hazard_hit",
@@ -1267,7 +1277,9 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 	if kind != "speeding":
 		$Audio.effect(kind, boss_id, stop_engine_on_crash)
 	var caption: String = MESSAGES.get(kind, "")
-	if kind == "bus_crash":
+	if kind in Run.EPIC_SPELLS:
+		caption = SpellShortcuts.TITLES[kind] + " en réserve"
+	elif kind == "bus_crash":
 		%Notice.reset_notices()
 	elif kind == "spell_surfer_ball" and not state.boss is Run.Surfer:
 		caption = "Ballon lancé · 3 rebonds"
@@ -1371,6 +1383,8 @@ func _driver_status(state: Run) -> String:
 			return "Retour au prochain quai desservi" if partner.health > 0.0 else ""
 	if state.can_double_jump():
 		return "Double saut · Rappuie sur le pouvoir"
+	if state.can_rabbit_jump():
+		return "Lapin · Pouvoir pour ressauter · %d s" % ceili(state.epic.duration - state.epic.age)
 	if state.can_spin:
 		return "← → Tonneau · ↑ ↓ Salto · Drift 360°"
 	var alien_transport := state.alien_transport_active()
@@ -1407,6 +1421,8 @@ func _driver_status(state: Run) -> String:
 		status = "Redémarrage automatique"
 	elif alien_transport:
 		status = "👽 Transport jusqu’au prochain tour"
+	elif not state.epic.is_empty():
+		status = "%s · %d s" % [SpellShortcuts.TITLES[state.epic.kind], ceili(state.epic.duration - state.epic.age)]
 	elif not state.active_bonus.is_empty():
 		status = "%s · %d m" % [BONUS_NAMES[state.active_bonus], ceili(state.bonus_remaining)]
 		if state.rocket_remaining > 0.0:

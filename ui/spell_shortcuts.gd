@@ -11,6 +11,10 @@ const TITLES := {
 	"magnet": "Aimant", "super_magnet": "Super aimant",
 	"bike": "Vélo", "super_bike": "Super vélo", "super_saw": "Super scie",
 	"super_eagle": "Super aigle", "mega_eagle": "Méga aigle",
+	"ultra_eagle": "ULTRA aigle", "ultra_ram": "ULTRA moutmout", "ultra_moth": "ULTRA sphynx",
+	"ultra_butterfly": "ULTRA papillon", "ultra_turtle": "ULTRA tortue", "ultra_cat": "ULTRA chat",
+	"ultra_rabbit": "ULTRA lapin", "ultra_fennec": "ULTRA fennec", "ultra_whale": "ULTRA baleine",
+	"giga_eagle": "GIGA aigle",
 	Run.AttackSpell.SAW: "Scie", Run.AttackSpell.EAGLE: "Aigle",
 }
 
@@ -94,7 +98,7 @@ func refresh(run: Run) -> void:
 		button.visible = direct and i < run.spell_queue.size()
 		if not button.visible:
 			continue
-		var second_jump := i == 0 and run.can_double_jump()
+		var second_jump := i == 0 and (run.can_double_jump() or run.can_rabbit_jump())
 		button.disabled = busy and not second_jump
 		button.modulate.a = 0.62 if busy and i != 0 else 1.0
 		var kind := run.spell_queue[i]

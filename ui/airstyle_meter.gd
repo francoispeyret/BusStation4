@@ -1,11 +1,11 @@
 extends Control
-## Les trois premières barrettes débloquent un pouvoir. La quatrième améliore le tirage.
+## Les écarts marquent les seuils de trois, quatre, six et huit figures.
 
 const Run := preload("res://arcade/run.gd")
 const WIDTH := 158.0
 const HEIGHT := 31.0
 const INK := Color("#10202af2")
-const PALETTE := [Color("#daecff"), Color("#66ffd6"), Color("#ffda75")]
+const PALETTE := [Color("#daecff"), Color("#66ffd6"), Color("#ffda75"), Color("#ff86d9"), Color("#ffb425")]
 
 var _label := Label.new()
 var _count := -1
@@ -38,7 +38,8 @@ func refresh(state: Run, reduced_motion: bool) -> void:
 	if state.airstyle_count != _count:
 		_count = state.airstyle_count
 		_pulse_at = state.time
-		_accent = PALETTE[2 if _count >= 4 else 1 if _count == 3 else 0]
+		var rank := int(_count >= 3) + int(_count >= 4) + int(_count >= 6) + int(_count >= 8)
+		_accent = PALETTE[rank]
 		_label.text = "AIRSTYLE ×%d" % _count
 		_label.add_theme_color_override("font_color", _accent)
 		queue_redraw()
@@ -49,8 +50,8 @@ func refresh(state: Run, reduced_motion: bool) -> void:
 func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(12, 0), Vector2(WIDTH, 0),
 		Vector2(WIDTH - 12, HEIGHT), Vector2(0, HEIGHT)]), INK)
-	for i in 4:
-		var x := 10.0 + i * 33.0 + (5.0 if i == 3 else 0.0)
+	for i in 8:
+		var x := 9.0 + i * 15.5 + 4.0 * (int(i >= 3) + int(i >= 4) + int(i >= 6))
 		var tint := _accent if _count > i else Color("#52616e")
-		draw_colored_polygon(PackedVector2Array([Vector2(x + 2, 23), Vector2(x + 32, 23),
-			Vector2(x + 30, 28), Vector2(x, 28)]), tint)
+		draw_colored_polygon(PackedVector2Array([Vector2(x + 2, 23), Vector2(x + 15, 23),
+			Vector2(x + 13, 28), Vector2(x, 28)]), tint)
