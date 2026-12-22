@@ -5,14 +5,13 @@ signal selected(slot: int)
 const Profiles := preload("res://ui/player_profiles.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const Ticket := preload("res://ui/profile_ticket.gd")
-const PORTRAITS := preload("res://ui/boss_dialogue.gd").PORTRAITS
-# L’ordre des avatars est enregistré dans les fiches des joueurs.
-const AVATARS := ["nyc_taxi", "gwen", "alien", "surfer", "snowplow", "jackie_tuning", "mechanical_spider", "michu"]
-const NAMES := ["Taxi", "Gwen", "Alien", "Brice", "Chasse-neige", "Jacky", "Araignée mécanique", "Michu"]
+const Portrait := preload("res://ui/driver_portrait.gd")
 const LEGACY := "Le profil 01 conserve ta progression et tes sauvegardes actuelles."
+const SIGN_OUT := preload("res://ui/icons/sign-out.svg")
 
 var _profiles: Profiles
 var _editing := -1
+var _existing := false
 var _avatars := ButtonGroup.new()
 
 
@@ -20,65 +19,62 @@ func _ready() -> void:
 	for slot in Profiles.COUNT:
 		var ticket := Ticket.new(slot)
 		ticket.pressed.connect(_choose.bind(slot))
+		ticket.edit.pressed.connect(_edit.bind(slot))
 		%Slots.add_child(ticket)
 	for index in Profiles.AVATAR_COUNT:
-		var button := Button.new()
-		button.name = "Avatar%d" % (index + 1)
-		button.custom_minimum_size = Vector2(88, 88)
-		button.icon = PORTRAITS[AVATARS[index]]
-		button.expand_icon = true
-		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		button.accessibility_name = NAMES[index]
-		button.tooltip_text = NAMES[index]
-		button.toggle_mode = true
-		button.button_group = _avatars
-		button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-		button.theme_type_variation = &"MenuTile"
-		for state in ["normal", "hover", "pressed", "hover_pressed"]:
-			var style := StyleBoxFlat.new()
-			style.set_corner_radius_all(8)
-			style.set_content_margin_all(6)
-			style.bg_color = Color("467076") if state == "hover" else Color("203e47")
-			if "pressed" in state:
-				style.bg_color = Color("ffce73")
-			button.add_theme_stylebox_override(state, style)
-		%Avatars.add_child(button)
+		_add_avatar(index)
 	%PlayerName.max_length = Profiles.MAX_NAME
-	_avatars.pressed.connect(func(avatar: Button):
-		%PlayerName.focus_neighbor_bottom = %PlayerName.get_path_to(avatar))
-	%PlayerName.text_submitted.connect(func(_value): _create())
+	_avatars.pressed.connect(_preview)
+	%PlayerName.text_submitted.connect(func(_value): _save())
 	%Cancel.pressed.connect(_cancel)
-	%Create.pressed.connect(_create)
+	%Create.pressed.connect(_save)
 	%Quit.pressed.connect(get_tree().quit)
-	resized.connect(_arrange)
-	_arrange()
 
 
-func _arrange() -> void:
-	$Center/Content/Logo.custom_minimum_size.y = 80 if size.y < 720 else 112
-	queue_redraw()
+func _add_avatar(index: int) -> void:
+	var button := Button.new()
+	button.name = "Avatar%d" % (index + 1)
+	button.custom_minimum_size = Vector2(90, 90)
+	button.icon = Portrait.texture(index)
+	button.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	button.expand_icon = true
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.accessibility_name = Portrait.NAMES[index]
+	button.tooltip_text = Portrait.NAMES[index]
+	button.toggle_mode = true
+	button.button_group = _avatars
+	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	button.theme_type_variation = &"MenuTile"
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		var style := StyleBoxFlat.new()
+		style.set_corner_radius_all(8)
+		style.set_content_margin_all(5)
+		style.bg_color = Color("467076") if state == "hover" else Color("203e47")
+		if "pressed" in state:
+			style.bg_color = Color("ffce73")
+		button.add_theme_stylebox_override(state, style)
+	button.draw.connect(_mark_selected.bind(button))
+	%Avatars.add_child(button)
 
 
-func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color("0c242d"))
-	# Les lignes du réseau prolongent celles de l’affiche de chargement.
-	for corner: Vector2 in [Vector2.ZERO, size]:
-		var sign_axis := 1.0 if corner == Vector2.ZERO else -1.0
-		for i in 2:
-			var start := corner + Vector2(0, 130 + i * 14) * sign_axis
-			var points := PackedVector2Array([start, start + Vector2(105 + i * 6, 0) * sign_axis,
-				start + Vector2(260 + i * 6, -155) * sign_axis])
-			draw_polyline(points, Color("1c4149"), 3, true)
-			draw_circle(points[1], 6, Color("31636a"), true, -1, true)
+func _mark_selected(button: Button) -> void:
+	if not button.button_pressed:
+		return
+	var center := button.size - Vector2(9, 9)
+	button.draw_circle(center, 11, Color("ffce73"), true, -1, true)
+	button.draw_polyline(PackedVector2Array([center + Vector2(-5, 0), center + Vector2(-1, 4),
+		center + Vector2(5, -4)]), Ticket.INK, 2.5, true)
 
 
-func open(profiles: Profiles, create_slot := -1) -> void:
+func _preview(avatar: Button) -> void:
+	%Preview.portrait = avatar.icon
+	%PlayerName.focus_neighbor_bottom = %PlayerName.get_path_to(avatar)
+
+
+func open(profiles: Profiles) -> void:
 	_profiles = profiles
 	show()
-	if create_slot >= 0:
-		_choose(create_slot)
-	else:
-		_show_slots()
+	_show_slots()
 
 
 func _show_slots(focus_slot := 0) -> void:
@@ -86,6 +82,7 @@ func _show_slots(focus_slot := 0) -> void:
 	var legacy := _profiles.has_legacy_progress()
 	%Heading.text = "Qui prend le volant ?"
 	%Feedback.text = LEGACY if legacy else ""
+	$Center/Content/Logo.show()
 	%Slots.show()
 	%Form.hide()
 	%Cancel.hide()
@@ -95,39 +92,81 @@ func _show_slots(focus_slot := 0) -> void:
 	for i in Profiles.COUNT:
 		var profile := _profiles.get_profile(i)
 		var ticket: Ticket = %Slots.get_child(i)
-		ticket.display(profile, PORTRAITS[AVATARS[profile.get("avatar", i)]], legacy and i == 0)
+		var avatar: Button = %Avatars.get_child(profile.get("avatar", i))
+		ticket.display(profile, avatar.icon, legacy and i == 0)
 		if not ticket.disabled and (i == focus_slot or focus == %Quit):
 			focus = ticket
+	# La croix directionnelle passe d’un billet à l’autre. Haut rejoint le crayon.
+	for ticket: Ticket in %Slots.get_children():
+		ticket.focus_neighbor_left = _neighbor(ticket, -1)
+		ticket.focus_neighbor_right = _neighbor(ticket, 1)
 	focus.grab_focus()
 
 
+func _neighbor(ticket: Ticket, step: int) -> NodePath:
+	var index := ticket.slot + step
+	while index >= 0 and index < Profiles.COUNT:
+		var other: Ticket = %Slots.get_child(index)
+		if not other.disabled:
+			return ticket.get_path_to(other)
+		index += step
+	return NodePath(".")
+
+
 func _choose(slot: int) -> void:
-	if not _profiles.get_profile(slot).is_empty():
+	if _profiles.get_profile(slot).is_empty():
+		_show_form(slot, {})
+	else:
 		selected.emit(slot)
-		return
+
+
+func _edit(slot: int) -> void:
+	var profile := _profiles.get_profile(slot)
+	if profile.has("name"):
+		_show_form(slot, profile)
+	else:
+		show_error()
+
+
+func _show_form(slot: int, profile: Dictionary) -> void:
 	_editing = slot
-	%Heading.text = "Créer le profil %02d" % (slot + 1)
+	_existing = not profile.is_empty()
+	%Heading.text = ("Modifier le profil %02d" if _existing else "Créer le profil %02d") % (slot + 1)
+	%Create.text = "Enregistrer" if _existing else "Créer le profil"
 	show_edit_hint("")
+	$Center/Content/Logo.hide()
 	%Slots.hide()
 	%Quit.hide()
 	%Form.show()
 	%Cancel.show()
 	%Create.show()
-	%Avatars.get_child(slot).button_pressed = true
-	%PlayerName.text = "Joueur %d" % (slot + 1)
+	var avatar: Button = %Avatars.get_child(profile.get("avatar", slot))
+	avatar.button_pressed = true
+	%Preview.accent = Ticket.COLORS[slot]
+	_preview(avatar)
+	%PlayerName.select_all_on_focus = not _existing
+	%PlayerName.text = profile.get("name", "Joueur %d" % (slot + 1))
 	%PlayerName.grab_focus()
-	%PlayerName.select_all()
+	if _existing:
+		%PlayerName.caret_column = %PlayerName.text.length()
+	else:
+		%PlayerName.select_all()
 
 
-func _create() -> void:
+func _save() -> void:
 	if _editing < 0:
 		return
 	var avatar := _avatars.get_pressed_button().get_index()
-	if not _profiles.create(_editing, %PlayerName.text, avatar):
+	var player_name: String = %PlayerName.text
+	var saved := _profiles.update(_editing, player_name, avatar) if _existing else \
+		_profiles.create(_editing, player_name, avatar)
+	if not saved:
 		%Feedback.text = _profiles.feedback
 		%PlayerName.grab_focus()
-		return
-	selected.emit(_editing)
+	elif _existing:
+		_show_slots(_editing)
+	else:
+		selected.emit(_editing)
 
 
 func _cancel() -> void:
@@ -156,25 +195,10 @@ func show_error() -> void:
 
 func configure_menu(menu: MenuButton, active: int) -> void:
 	var profile := _profiles.get_profile(active)
-	menu.icon = PORTRAITS[AVATARS[profile.avatar]]
+	menu.icon = %Avatars.get_child(profile.avatar).icon
 	menu.text = profile.name
-	menu.accessibility_name = "%s · Changer de profil" % profile.name
+	menu.accessibility_name = "%s · Se déconnecter" % profile.name
 	menu.tooltip_text = menu.accessibility_name
 	var popup := menu.get_popup()
 	popup.clear()
-	popup.add_separator("Changer de profil")
-	for i in Profiles.COUNT:
-		if i == active:
-			continue
-		var other := _profiles.get_profile(i)
-		if other.has("name"):
-			popup.add_icon_item(PORTRAITS[AVATARS[other.avatar]], "%02d · %s" % [i + 1, other.name], i)
-			popup.set_item_icon_max_width(popup.item_count - 1, 32)
-		elif other.is_empty():
-			var legacy := i == 0 and _profiles.has_legacy_progress()
-			popup.add_item("Reprendre le profil 01" if legacy else "Créer le profil %02d" % (i + 1), i)
-		else:
-			popup.add_item("Profil %02d illisible" % (i + 1), i)
-			popup.set_item_disabled(popup.item_count - 1, true)
-	popup.add_separator()
-	popup.add_item("Se déconnecter", Profiles.COUNT)
+	popup.add_icon_item(SIGN_OUT, "Se déconnecter")

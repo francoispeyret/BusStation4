@@ -4,7 +4,7 @@ extends RefCounted
 const Store := preload("res://ui/cabinet_store.gd")
 const COUNT := 3
 const MAX_NAME := 16
-const AVATAR_COUNT := 8
+const AVATAR_COUNT := 12
 const FILENAME := "player.json"
 
 var feedback := ""
@@ -44,11 +44,22 @@ func get_profile(slot: int) -> Dictionary:
 
 
 func create(slot: int, player_name: String, avatar: int) -> bool:
-	feedback = ""
-	player_name = player_name.strip_edges()
 	if not get_profile(slot).is_empty():
 		feedback = "Cet emplacement n’est pas disponible."
 		return false
+	return _save_identity(slot, player_name, avatar)
+
+
+func update(slot: int, player_name: String, avatar: int) -> bool:
+	if not get_profile(slot).has("name"):
+		feedback = "Ce profil n’est pas disponible."
+		return false
+	return _save_identity(slot, player_name, avatar)
+
+
+func _save_identity(slot: int, player_name: String, avatar: int) -> bool:
+	feedback = ""
+	player_name = player_name.strip_edges()
 	if not _valid_name(player_name):
 		feedback = "Choisis un nom de 1 à %d caractères." % MAX_NAME
 		return false

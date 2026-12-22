@@ -174,7 +174,7 @@ func handle_text(event: InputEvent, field: LineEdit, next: Button, initials := f
 					if INITIALS_ALPHABET.contains(letter):
 						cleaned += letter
 			elif not field.has_selection():
-				cleaned = field.text.to_upper()
+				cleaned = field.text
 			field.text = cleaned.rpad(3, "A") if initials else ("A" if cleaned.is_empty() else cleaned)
 			_select_letter()
 			text_editing_changed.emit(true)
@@ -212,7 +212,7 @@ func _select_letter() -> void:
 
 
 func _cycle_letter(step: int) -> void:
-	var index := _alphabet.find(_field.text[_letter_slot])
+	var index := _alphabet.find(_field.text[_letter_slot].to_upper())
 	var letter := _alphabet[posmod(index + step, _alphabet.length())]
 	_field.text = _field.text.substr(0, _letter_slot) + letter + _field.text.substr(_letter_slot + 1)
 

@@ -81,7 +81,8 @@ Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le 
 | Script | Ce qu’il vérifie |
 | --- | --- |
 | `player_profiles.gd` | Conservation de la progression antérieure et isolation des trois profils sur disque. |
-| `profile_switch.gd` | Sélection, création à la manette, déconnexion, changement de garage, classement et reprise de course. |
+| `profile_switch.gd` | Sélection, création et modification à la manette, déconnexion, changement de garage, classement et reprise de course. |
+| `profile_layout.gd` | Avec une fenêtre, contrôle les clics sur les douze avatars, les profils et la déconnexion en 660 × 384, 2 560 × 1 440 et 3 840 × 2 160. Ajouter `-- /chemin/vers/dossier` pour enregistrer les captures. |
 | `startup.gd` | Sélection du profil, arrivée au garage et départ. Avec une fenêtre, contrôle aussi la progression et la libération des illustrations. Ajouter `-- --reduced --level-test` pour tester les animations réduites et le sélecteur de tours. |
 | `loading_screen.gd` | Avec une fenêtre, contrôle l’affiche, le défilement et plusieurs formats. Ajouter `-- /chemin/vers/dossier` pour y enregistrer les captures, dont `boot.png` à recopier dans `assets/boot-splash.png` après une modification visuelle. |
 | `scene_smoke.gd` | Parcours de la scène principale depuis l’accueil jusqu’aux résultats, crédits, sélection du bus, pause, reprise après benchmark et signature. |

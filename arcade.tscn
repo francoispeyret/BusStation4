@@ -843,6 +843,7 @@ text = "Son activé"
 [node name="ProfileMenu" type="MenuButton" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
 visible = false
+texture_filter = 4
 focus_mode = 2
 mouse_default_cursor_shape = 2
 theme_type_variation = &"MenuSound"

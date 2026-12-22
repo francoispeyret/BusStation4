@@ -8,11 +8,13 @@ Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coo
 
 ## Départ express
 
-Après le chargement, choisissez l’un des **trois profils**. Sur un emplacement libre, entrez un nom, choisissez l’un des huit avatars et validez **Créer le profil**. À la manette, appuyez sur **A / croix** dans le champ du nom, changez de lettre avec **↑ ↓**, déplacez-vous avec **← →** et validez avec **A / croix**.
+Après le chargement, choisissez l’un des **trois profils**. Sur un emplacement libre, entrez un nom, choisissez l’un des **douze avatars** et validez **Créer le profil**. Conductrices, conducteurs, enfants et créatures fantastiques portent tous la casquette de la compagnie.
+
+Le **crayon** sur un profil permet de modifier le nom et l’avatar sans perdre sa progression. À la manette, appuyez sur **↑** depuis le profil pour rejoindre le crayon. Pour saisir un nom, appuyez sur **A / croix** dans le champ, changez de lettre avec **↑ ↓**, déplacez-vous avec **← →** et validez avec **A / croix**.
 
 Si vous jouiez déjà, choisissez **Reprendre** sur le **profil 01** et donnez-lui un nom et un avatar. Votre progression et vos courses sauvegardées restent disponibles sur cet emplacement. Les deux autres permettent de démarrer une carrière indépendante.
 
-Sur l’accueil, ouvrez le menu de votre avatar en haut à droite pour changer de joueur ou choisissez **Se déconnecter** pour revenir aux trois profils. Chaque profil conserve son bus, ses déblocages, ses objectifs, ses talents, ses scores et ses sauvegardes. Le son, l’affichage et les commandes restent communs à tous les joueurs.
+Pour changer de joueur depuis l’accueil, ouvrez le menu de votre avatar en haut à droite et choisissez **Se déconnecter**. Vous revenez alors aux trois profils. Chaque profil conserve son bus, ses déblocages, ses objectifs, ses talents, ses scores et ses sauvegardes. Le son, l’affichage et les commandes restent communs à tous les joueurs.
 
 Choisissez **Jouer en solo** ou **Jouer à deux** pour partir. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
 

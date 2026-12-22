@@ -34,7 +34,8 @@ func _check_profiles(root_dir: String) -> void:
 		_check(profiles.get_profile(slot).is_empty() and profiles.open_store(slot) == null, "Emplacement libre")
 	_check(not profiles.create(-1, "A", 0) and not profiles.create(3, "B", 0)
 		and not profiles.create(0, " ", 0) and not profiles.create(0, "a".repeat(17), 0)
-		and not profiles.create(0, "A", -1) and not profiles.create(0, "A", 8)
+		and not profiles.create(0, "A", -1) and not profiles.create(0, "A", Profiles.AVATAR_COUNT)
+		and not profiles.update(0, "A", 1)
 		and not profiles.feedback.is_empty(), "Rejet des emplacements, noms et avatars invalides")
 	_check(profiles.create(1, "  Éloïse  ", 7) and not profiles.create(1, "Autre", 5)
 		and profiles.get_profile(1) == {"name": "Éloïse", "avatar": 7}, "Fiche persistante sans remplacement")
@@ -43,6 +44,9 @@ func _check_profiles(root_dir: String) -> void:
 		and second.unlock_coach(Store.TAXI_REWARD_COACH) and second.set_value("coach", Store.TAXI_REWARD_COACH)
 		and second.add_score("ELS", 500, 300) and second.set_value("share_scores", true), "Progression du profil 2")
 	var identity := second.world_player_id()
+	_check(not profiles.update(1, " ", 0) and not profiles.update(1, "A", Profiles.AVATAR_COUNT)
+		and profiles.get_profile(1) == {"name": "Éloïse", "avatar": 7}, "Une modification invalide préserve le profil")
+	_check(profiles.update(1, "  Élo  ", 11), "Changement du nom et du portrait")
 	# Le premier réglage de la machine est enregistré alors que le profil 1 n’existe pas.
 	_check(second.set_value("volume", 42) and second.set_value("keyboard", {"dodge_left:0": KEY_T})
 		and not profiles.has_legacy_progress(), "Les réglages seuls ne créent aucune progression à la racine")
@@ -62,7 +66,8 @@ func _check_profiles(root_dir: String) -> void:
 	second = restart.open_store(1)
 	_check(first.values.volume == 55 and first.values.talent_points == 1 and first.values.coach == "lagon"
 		and first.top_scores().size() == 1 and first.top_scores()[0].name == "PAU", "Profil 1 après relance")
-	_check(second.values.volume == 55 and second.values.talent_ranks == {"capacity": 1}
+	_check(restart.get_profile(1) == {"name": "Élo", "avatar": 11}
+		and second.values.volume == 55 and second.values.talent_ranks == {"capacity": 1}
 		and second.values.talent_points == 0 and second.values.share_scores and second.world_player_id() == identity
 		and second.is_coach_reveal_pending(Store.TAXI_REWARD_COACH) and second.values.coach == Store.TAXI_REWARD_COACH
 		and second.top_scores().size() == 1 and second.top_scores()[0].name == "ELS", "Profil 2 après relance")
@@ -71,7 +76,8 @@ func _check_profiles(root_dir: String) -> void:
 	file.store_string("{")
 	file.close()
 	_check(restart.get_profile(2).get("invalid", false) and restart.open_store(2) == null
-		and not restart.create(2, "Autre", 0) and FileAccess.get_file_as_string(path) == "{",
+		and not restart.create(2, "Autre", 0) and not restart.update(2, "Autre", 1)
+		and FileAccess.get_file_as_string(path) == "{",
 		"Une fiche corrompue est signalée sans effacer l’original")
 
 

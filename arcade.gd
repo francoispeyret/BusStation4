@@ -154,7 +154,7 @@ func _ready() -> void:
 		if not store:
 			store = Store.new("", storage_dir)
 		%ProfilePicker.selected.connect(_select_profile)
-		%ProfileMenu.get_popup().id_pressed.connect(_profile_action)
+		%ProfileMenu.get_popup().id_pressed.connect(_sign_out)
 	%CabinetOptions.setup($Road, storage_dir, store)
 	add_child(_world)
 	%CabinetOptions.setup_world(not _world.endpoint.is_empty(), %CabinetOptions.share_scores)
@@ -257,7 +257,7 @@ func _switch_profile(slot: int, store: Store) -> void:
 	_reset_run_ui()
 
 
-func open_profiles(create_slot := -1) -> void:
+func open_profiles() -> void:
 	screen = Screen.PROFILES
 	%Menu.hide()
 	%HUD.hide()
@@ -265,18 +265,12 @@ func open_profiles(create_slot := -1) -> void:
 	$Road.hide()
 	if active_slot >= 0:
 		_switch_profile(-1, Store.new("", storage_dir))
-	%ProfilePicker.open(profiles, create_slot)
+	%ProfilePicker.open(profiles)
 
 
-func _profile_action(slot: int) -> void:
-	if screen != Screen.HOME or _active_panel != null:
-		return
-	if slot == Profiles.COUNT:
+func _sign_out(_id: int) -> void:
+	if screen == Screen.HOME and _active_panel == null:
 		open_profiles()
-	elif profiles.get_profile(slot).is_empty():
-		open_profiles(slot)
-	else:
-		_select_profile(slot)
 
 
 func _select_profile(slot: int) -> void:

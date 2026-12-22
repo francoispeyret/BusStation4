@@ -38,13 +38,13 @@ func _tap(button: JoyButton) -> void:
 		Input.flush_buffered_events()
 
 
-func _choose_menu(menu: MenuButton, id: int) -> void:
+func _sign_out(menu: MenuButton) -> void:
 	menu.grab_focus()
 	_tap(JOY_BUTTON_A)
 	await process_frame
 	var popup := menu.get_popup()
-	_check(popup.visible and popup.get_item_index(id) >= 0, "L’avatar ouvre les choix de profil à la manette")
-	popup.set_focused_item(popup.get_item_index(id))
+	_check(popup.visible and popup.item_count == 1 and popup.get_item_text(0) == "Se déconnecter",
+		"L’avatar propose uniquement de se déconnecter")
 	_tap(JOY_BUTTON_A)
 	await process_frame
 
@@ -84,8 +84,8 @@ func _exercise() -> void:
 	_check(game.screen == game.Screen.PROFILES and game.active_slot == -1 and picker.is_visible_in_tree()
 		and not game.get_node("%Menu").visible and not game.get_node("%DebugPanel").visible,
 		"Les raccourcis du jeu sont inactifs avant la connexion")
-	_check(slots.get_child_count() == 3 and picker.get_node("%Avatars").get_child_count() == 8,
-		"Trois emplacements et huit avatars")
+	_check(slots.get_child_count() == 3 and picker.get_node("%Avatars").get_child_count() == 12,
+		"Trois emplacements et douze avatars")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_tap(JOY_BUTTON_A)
@@ -99,7 +99,8 @@ func _exercise() -> void:
 
 	# Commencer hors du répertoire historique permet de détecter une écriture à la racine.
 	_create(1, "Lia", 5)
-	_check(menu.is_visible_in_tree() and menu.get_popup().get_item_index(3) >= 0, "Déconnexion depuis l’accueil")
+	_check(menu.is_visible_in_tree() and menu.text == "Lia" and menu.icon == picker.get_node("%Avatars").get_child(5).icon,
+		"Le nom et le portrait de Lia sont affichés à l’accueil")
 	await process_frame
 	_check(not menu.get_global_rect().intersects(game.get_node("%Sound").get_global_rect()),
 		"Le profil laisse la commande du son accessible")
@@ -115,9 +116,30 @@ func _exercise() -> void:
 	var saves := RunStore.new(game.profiles.directory(1)).list_runs()
 	_check(saves.size() == 1 and not menu.is_visible_in_tree(), "Sauvegarde dans le profil, avatar masqué en pause")
 	game._home()
-	await _choose_menu(menu, Profiles.COUNT)
+	await _sign_out(menu)
 	_check(game.active_slot == -1 and picker.is_visible_in_tree() and not menu.is_visible_in_tree(),
 		"La déconnexion revient au choix des profils")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	var field: LineEdit = picker.get_node("%PlayerName")
+	var avatar: Button = picker.get_node("%Avatars").get_child(11)
+	_check(field.is_visible_in_tree() and field.text == "Lia" and picker.get_node("%Avatars").get_child(5).button_pressed,
+		"Le crayon ouvre la fiche de Lia à la manette")
+	_tap(JOY_BUTTON_A)
+	_check(field.text == "Lia", "L’édition à la manette préserve le nom existant")
+	_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_A)
+	for step in [JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_A]:
+		_tap(step)
+	_check(avatar.button_pressed and picker.get_node("%Preview").portrait == avatar.icon,
+		"Le dernier avatar est accessible à la manette")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_tap(JOY_BUTTON_A)
+	_check(game.active_slot == -1 and slots.get_child(1).has_focus()
+		and game.profiles.get_profile(1) == {"name": "Mia", "avatar": 11},
+		"Modifier une fiche conserve la sélection sans connecter le joueur")
 	_create(0, "Noé", 2)
 	_check(game._preview_coach == "alpin" and not profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)
 		and profile.completed_quests.is_empty() and profile.talent_ranks.is_empty()
@@ -137,23 +159,26 @@ func _exercise() -> void:
 	profile.unlock_coach(Store.SPIDER_REWARD_COACH)
 	game._home()
 	_check(game._garage_reveal, "Le nouveau bus de Noé est présenté")
-	await _choose_menu(menu, 1)
+	await _sign_out(menu)
+	slots.get_child(1).pressed.emit()
+	_check(menu.text == "Mia" and menu.icon == avatar.icon, "Le nom et l’avatar modifiés sont affichés à l’accueil")
 	_check(game.active_slot == 1 and game._preview_coach == "lagon" and profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)
 		and not game._garage_reveal and not profile.is_coach_unlocked(Store.SPIDER_REWARD_COACH)
 		and profile.completed_quests.size() == 2 and profile.talent_ranks == {"capacity": 1}
-		and badge.visible and badge.text == "1", "Le menu restaure le bus, les objectifs et les talents de Lia")
+		and badge.visible and badge.text == "1", "Le bus, les objectifs et les talents suivent le profil modifié")
 	game.get_node("%Scores").pressed.emit()
 	var ranking: Tree = profile.get_node("%Ranking")
 	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child_count() == 1
-		and ranking.get_root().get_child(0).get_text(1) == "LIA", "Classement personnel de Lia")
+		and ranking.get_root().get_child(0).get_text(1) == "LIA", "Les initiales du classement restent inchangées")
 	game._close_panel()
 	game.get_node("%LoadRun").pressed.emit()
 	var rows: VBoxContainer = game.get_node("%RunSaves").rows
 	if rows.get_child_count() == 1:
 		rows.get_child(0).pressed.emit()
-	_check(game.screen == game.Screen.PAUSED and game._race_coach == "lagon", "Reprise de la course de Lia")
+	_check(game.screen == game.Screen.PAUSED and game._race_coach == "lagon", "Reprise après modification du profil")
 	game._home()
-	await _choose_menu(menu, 0)
+	await _sign_out(menu)
+	slots.get_child(0).pressed.emit()
 	_check(game.active_slot == 0 and game._garage_reveal and game._preview_coach == Store.SPIDER_REWARD_COACH,
 		"La présentation du nouveau bus reprend au retour de Noé")
 	game.queue_free()
