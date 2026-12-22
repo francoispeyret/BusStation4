@@ -34,6 +34,7 @@
 [ext_resource type="Texture2D" path="res://ui/icons/arrow-left.svg" id="arrow-left"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-duo.svg" id="express-duo"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-save.svg" id="express-save"]
+[ext_resource type="Texture2D" path="res://ui/icons/express-save-coop.svg" id="express-save-coop"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-garage.svg" id="express-garage"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-flag.svg" id="express-flag"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-more.svg" id="express-more"]
@@ -596,7 +597,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(54, 54)
 theme_type_variation = &"ExpressCoop"
 toggle_mode = true
-icon = ExtResource("express-save")
+icon = ExtResource("express-save-coop")
 icon_alignment = 1
 accessibility_name = "Charger une course en coop locale"
 tooltip_text = "Charger une course en coop locale"
