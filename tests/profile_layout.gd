@@ -52,6 +52,16 @@ func _check_layout(controls: Array) -> void:
 		checked.append(control)
 
 
+func _check_picker(picker: Control) -> void:
+	var screen := root.get_visible_rect()
+	var backdrop: TextureRect = picker.get_node("Backdrop")
+	var content: Control = picker.get_node("Center/Content")
+	_check(backdrop.is_visible_in_tree() and backdrop.texture != null and backdrop.get_global_rect().is_equal_approx(screen),
+		"Le décor des profils couvre toute la fenêtre")
+	_check(content.get_global_rect().get_center().distance_to(screen.get_center()) <= 1.0,
+		"Le contenu du sélecteur est centré dans la fenêtre")
+
+
 func _click(rect: Rect2) -> void:
 	# Injecter les coordonnées en pixels, pour tester aussi l’échelle de la fenêtre.
 	var pixel := (root.get_stretch_transform() * rect.get_center()).round()
@@ -73,7 +83,7 @@ func _run() -> void:
 	# Avec une barre de titre, macOS borne la hauteur à celle du bureau.
 	root.borderless = true
 	root.position = Vector2i.ZERO
-	for size in [Vector2i(660, 384), Vector2i(2560, 1440), Vector2i(3840, 2160)]:
+	for size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(2560, 1440), Vector2i(3840, 2160)]:
 		resolution = size
 		root.size = resolution
 		await process_frame
@@ -96,7 +106,7 @@ func _run() -> void:
 		game.queue_free()
 		await create_timer(0.35).timeout
 	if not failed:
-		print("Parcours des profils vérifié dans les trois résolutions.")
+		print("Parcours des profils vérifié dans les quatre résolutions.")
 	quit(1 if failed else 0)
 
 
@@ -108,6 +118,7 @@ func _exercise(game: Node) -> void:
 	var create: Button = picker.get_node("%Create")
 	var menu: MenuButton = game.get_node("%ProfileMenu")
 	await _capture("selection")
+	_check_picker(picker)
 	_check(slots.size() == Profiles.COUNT and portraits.size() == Profiles.AVATAR_COUNT, "Nombre de profils et d’avatars")
 	_check_layout(slots + [picker.get_node("%Quit")])
 	_click(slots[1].get_global_rect())
@@ -130,6 +141,7 @@ func _exercise(game: Node) -> void:
 		_check(portrait.button_pressed and picker.get_node("%Preview").portrait == portrait.icon,
 			"%s sélectionnable à la souris avec aperçu" % portrait.name)
 	await _capture("creation")
+	_check_picker(picker)
 	_click(create.get_global_rect())
 	await _capture("accueil")
 	_check(game.active_slot == 1 and game.profiles.get_profile(1) == {"name": PLAYER_NAME, "avatar": 0},
@@ -147,9 +159,11 @@ func _exercise(game: Node) -> void:
 	_check(game.active_slot == -1 and picker.is_visible_in_tree(), "Le clic déconnecte le joueur")
 	if game.active_slot != -1:
 		return
+	_check_picker(picker)
 	_check_layout(slots + [picker.get_node("%Quit")])
 	_click(slots[1].get_node("Edit").get_global_rect())
 	await _capture("edition")
+	_check_picker(picker)
 	_check(name_field.is_visible_in_tree() and name_field.text == PLAYER_NAME and portraits[0].button_pressed,
 		"Le crayon ouvre la fiche du profil")
 	_click(portraits[11].get_global_rect())

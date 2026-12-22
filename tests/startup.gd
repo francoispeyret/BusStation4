@@ -70,6 +70,13 @@ func _initialize() -> void:
 	var picker: Control = game.get_node("%ProfilePicker")
 	_check(game.screen == game.Screen.PROFILES and picker.is_visible_in_tree() and game.active_slot == -1
 		and not game.get_node("%Menu").visible, "Le choix du profil précède le garage")
+	# Une instance sans ancrage dans le jeu exporté reste visible, mais mesure 0 × 0.
+	var screen := root.get_visible_rect()
+	_check(picker.get_global_rect().is_equal_approx(screen)
+		and picker.get_node("Backdrop").get_global_rect().is_equal_approx(screen),
+		"Le sélecteur de profils et son décor couvrent la fenêtre dès le démarrage")
+	_check(picker.get_node("Center/Content").get_global_rect().get_center().distance_to(screen.get_center()) <= 1.0,
+		"Les billets des profils sont centrés dès le démarrage")
 	_check(root.gui_get_focus_owner() == picker.get_node("%Slots").get_child(0)
 		and "progression" in picker.get_node("%Feedback").text, "La progression existante est signalée")
 	_enter()
