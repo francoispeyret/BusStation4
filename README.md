@@ -74,7 +74,9 @@ En solo ou en **coop locale**, appuyez sur **P** ou **Échap**, puis choisissez 
 
 ## Brice d’Osgord
 
-Au **tour 60**, ramassez un ballon de plage et gardez-le sur le toit jusqu’au bon moment. Utilisez **Lancer le sort** (**Espace** ou **0** au clavier, **A / croix** à la manette) pour le renvoyer. En coop, chaque pilote lance ses propres ballons.
+Au **tour 60**, Brice lance un ballon toutes les quatre secondes. Le premier vise une voie dégagée devant les bus, le deuxième vise un pilote et le troisième peut tomber partout sur la route. Ce cycle se répète pendant le duel. Seuls les ballons qui touchent directement la chaussée peuvent être ramassés.
+
+Gardez le ballon de plage sur le toit jusqu’au bon moment. Utilisez **Lancer le sort** (**Espace** ou **0** au clavier, **A / croix** à la manette) pour le renvoyer. En coop, chaque pilote lance ses propres ballons.
 
 La position du bus au **moment du lancer** détermine la portée. À gauche, vous visez loin. Au centre, vous visez le milieu du parcours de Brice. À droite, vous visez près. Anticipez son passage d’environ une seconde, car la trajectoire reste fixe après le lancer.
 

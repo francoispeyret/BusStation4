@@ -17,6 +17,9 @@ const BOARD_HALF_LENGTH := 3.8
 const THROW_INTERVAL := 4.0
 const THROW_SECONDS := 1.25
 const THROW_ROAD_REACH := 105.0
+const PICKUP_LEAD := Vector2(36.0, 48.0)
+const PICKUP_CLEARANCE := 9.0
+const RAMP_CLEARANCE := 33.0
 const RETURN_SECONDS := 0.95
 const ROAD_LOOKAHEAD := 210.0
 const ROAD_WAVE_GAP := Vector2(27.0, 39.0)
@@ -131,16 +134,37 @@ func _throw(run) -> void:
 	_throw_count += 1
 	var edge: float = run.road_half_width / Road.LANE_WIDTH
 	var aim_lane := _rng.randf_range(-edge, edge)
-	var aim_distance := lerpf(-3.0, THROW_ROAD_REACH, _rng.randf())
-	var origin: float = run.road_z
+	var distance_roll := _rng.randf()
+	var travel: float = run.speed * THROW_SECONDS / 3.6
+	var landing_z: float
+	# Chaque série commence sur une voie dégagée, puis Brice vise un bus et enfin toute la route.
 	if _throw_count % 3 == 1:
+		aim_lane = clampf(roundf(aim_lane), run.lanes.front(), run.lanes.back())
+		landing_z = _clear_landing_z(run, aim_lane, travel, distance_roll)
+	elif _throw_count % 3 == 2:
 		var target = _next_attack_target(run)
 		aim_lane = clampf(target.lane_x, -edge, edge)
-		aim_distance = 0.0
-		origin = target.road_z
-	var landing_z := Road.z_at_distance(Road.metres_at_z(origin) + run.speed * THROW_SECONDS / 3.6 + aim_distance)
+		landing_z = Road.z_at_distance(Road.metres_at_z(target.road_z) + travel)
+	else:
+		var aim_distance := lerpf(-3.0, THROW_ROAD_REACH, distance_roll)
+		landing_z = Road.z_at_distance(Road.metres_at_z(run.road_z) + travel + aim_distance)
 	_add_ball(run, lane - 0.3 / Road.LANE_WIDTH, run.road_z + z - 1.5, _hand_height(run),
 		aim_lane, landing_z, false)
+
+
+func _clear_landing_z(run, aim_lane: float, travel: float, roll: float) -> float:
+	var front_z: float = run.road_z
+	for player in run.contact_drivers():
+		front_z = maxf(front_z, player.road_z)
+	var arrival := Road.metres_at_z(front_z) + travel
+	var lead := lerpf(PICKUP_LEAD.x, PICKUP_LEAD.y, roll)
+	# Garder une approche libre si possible, puis privilégier une chute sans collision.
+	for margin in [PICKUP_CLEARANCE, 0.0]:
+		for offset in range(0, int(THROW_ROAD_REACH - lead), 4):
+			var candidate := Road.z_at_distance(arrival + lead + offset)
+			if _landing_object(run, aim_lane, candidate - run.road_z, margin).is_empty():
+				return candidate
+	return Road.z_at_distance(arrival + lead)
 
 
 func _add_ball(run, start_lane: float, absolute_z: float, height: float,
@@ -270,19 +294,24 @@ func _land_ball(run, aim_lane: float, absolute_z: float) -> void:
 		object.collected = true
 
 
-func _landing_object(run, aim_lane: float, relative_z: float) -> Dictionary:
+func _landing_object(run, aim_lane: float, relative_z: float, margin := 0.0) -> Dictionary:
 	var nearest := {}
 	var nearest_distance := INF
 	for object: Dictionary in run.objects:
 		if object.get("collected", false):
 			continue
 		var depth: float = absf(relative_z - object.z)
-		if depth > 3.0:
+		# Au choix de la cible, laisser au bus le temps de retomber après un tremplin.
+		var clearance := margin
+		if margin > 0.0 and object.type == "ramp" and object.z < relative_z:
+			clearance = RAMP_CLEARANCE
+		if depth > 3.0 + clearance:
 			continue
 		var dimensions := _object_footprint(run, object)
 		var lateral: float = absf(aim_lane - object.lane) * Road.LANE_WIDTH
 		var distance := Vector2(lateral, depth).length_squared()
-		if lateral <= dimensions.x + BALL_RADIUS and depth <= dimensions.y + BALL_RADIUS and distance < nearest_distance:
+		if lateral <= dimensions.x + BALL_RADIUS and depth <= dimensions.y + BALL_RADIUS + clearance \
+				and distance < nearest_distance:
 			nearest = object
 			nearest_distance = distance
 	return nearest

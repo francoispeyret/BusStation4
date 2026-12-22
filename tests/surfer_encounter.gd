@@ -8,6 +8,7 @@ const CoachStage := preload("res://view/coach_stage.gd")
 const SurferModel := preload("res://view/surfer_model.gd")
 const SurferView := preload("res://view/surfer_view.gd")
 const FRAME := 1.0 / 60.0
+const FIRST_LANDING_CHECK := 3.2
 const IDLE: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
 
 var _failed := false
@@ -25,6 +26,8 @@ func _run_tests() -> void:
 	_test_road_items(false)
 	_test_road_items(true)
 	_test_attack_cadence()
+	_test_ball_supply()
+	_test_coop_supply()
 	_test_landing()
 	_test_reserve()
 	_test_aim()
@@ -236,9 +239,12 @@ func _record_throws(seed_value: int) -> Array[Dictionary]:
 	if boss == null:
 		return landings
 	_quiet_road(run)
+	var origin_z := run.road_z
 	run.event_happened.connect(func(kind: String, _points: int):
 		if kind == "surfer_ball_land":
-			landings.append(boss.last_landing.duplicate())
+			var impact := boss.last_landing.duplicate()
+			impact.z = impact.absolute_z - origin_z
+			landings.append(impact)
 	)
 	_drive(run, 16.0)
 	return landings
@@ -250,20 +256,70 @@ func _test_attack_cadence() -> void:
 		and landings != _record_throws(71), "Les quatre chutes sont reproductibles à graine identique.")
 	if landings.size() < 2:
 		return
-	var first_z: float = landings.front().absolute_z
 	var edge := Road.ROAD_HALF_WIDTH / Road.LANE_WIDTH
 	for landing in landings:
-		_check(absf(landing.lane) <= edge and landing.absolute_z >= first_z - 4.0
-			and landing.absolute_z <= first_z + Surfer.ROAD_LOOKAHEAD,
+		_check(absf(landing.lane) <= edge and landing.z >= -4.0 and landing.z <= Surfer.ROAD_LOOKAHEAD,
 			"Les lancers restent sur la chaussée visible.")
+	_check(is_zero_approx(landings[1].z) and is_zero_approx(landings[1].lane),
+		"Brice vise le bus à l’arrêt au deuxième tir.")
 	for index in range(1, landings.size()):
 		_check(absf(landings[index].time - landings[index - 1].time - Surfer.THROW_INTERVAL) <= FRAME,
 			"Brice espace ses lancers de quatre secondes.")
 	var far := false
-	for seed_value in [41, 52, 63, 74, 85]:
+	for seed_value in [3, 41, 52, 63, 74, 85]:
 		for landing in _record_throws(seed_value):
-			far = far or landing.absolute_z > first_z + 80.0
+			far = far or landing.z > 80.0
 	_check(far, "Les lancers peuvent atteindre la route à plus de 80 m du bus.")
+
+
+func _check_supply(run: Run, front_z: float) -> void:
+	var landing: Dictionary = run.boss.last_landing
+	for item in run.objects:
+		if item.type == Surfer.BALL and is_equal_approx(item.z, landing.absolute_z - run.road_z):
+			_check(item.pickup_type == "spell" and item.lane == roundf(item.lane) and int(item.lane) in run.lanes
+				and run.road_z + item.z > front_z + 25.0,
+				"Le ballon doit rester sur une voie avec le temps de le rejoindre.")
+			return
+	_check(false, "Aucun ballon au sol après le lancer de Brice (graine %d, %.1f s)." % [run.course_seed, run.time])
+
+
+func _test_ball_supply() -> void:
+	# Avec ces deux parcours, les quatre premiers tirs pouvaient tous être perdus.
+	for seed_value in [17, 40]:
+		var run := _start_combat(seed_value)
+		_drive(run, FIRST_LANDING_CHECK)
+		_check_supply(run, run.road_z)
+		_drive(run, 3.0 * Surfer.THROW_INTERVAL)
+		_check_supply(run, run.road_z)
+	# Sur ces parcours, un tremplin peut faire survoler le premier ballon.
+	for seed_value in [7, 36]:
+		var run := _start_combat(seed_value)
+		var aimed := false
+		for tick in roundi(10.0 / FRAME):
+			if not aimed and not run.boss.projectiles.is_empty():
+				run.request_dodge(roundi(run.boss.projectiles.front().target_lane - run.lane_x))
+				aimed = true
+			run.world_heading = atan(Road.road_slope(run.road_z))
+			run.step(FRAME, 0.0, false)
+			if run.spell_queue.has(Surfer.BALL):
+				break
+		_check(run.spell_queue == [Surfer.BALL], "Le premier ballon doit pouvoir être ramassé malgré le tremplin.")
+
+
+func _test_coop_supply() -> void:
+	var coop := CoopRun.new()
+	coop.start(17)
+	var driver := coop.camera_run()
+	var partner := coop.players[1]
+	driver._begin_boss(Surfer)
+	for tick in ceili(Surfer.ENTRANCE_SECONDS / FRAME) + 1:
+		coop.step(FRAME, IDLE)
+	coop.continue_boss_dialogue()
+	_place(driver, driver.course_z(), -1.0)
+	_place(partner, driver.course_z(), 1.0, Run.MAX_DEPTH_OFFSET)
+	for tick in ceili(FIRST_LANDING_CHECK / FRAME):
+		coop.step(FRAME, IDLE)
+	_check_supply(driver, partner.road_z)
 
 
 func _test_landing() -> void:
