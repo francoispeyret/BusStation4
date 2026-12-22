@@ -193,6 +193,15 @@ func _test_coop() -> void:
 func _test_tricks() -> void:
 	var run := Run.new()
 	run.start(23)
+	run._take_off()
+	var slow_jump: Dictionary = bytes_to_var(Snapshot.encode(run))
+	slow_jump._jump_long = false
+	var resumed := Snapshot.decode(var_to_bytes(slow_jump))
+	_check(resumed != null and resumed.can_spin, "Une ancienne sauvegarde en vol à 70 km/h permet une figure")
+	slow_jump._jump_rate = 0.0
+	_check(Snapshot.decode(var_to_bytes(slow_jump)) == null, "Refuser un saut qui ne peut plus avancer")
+
+	run.start(23)
 	run.speed = 90.0
 	run._take_off()
 	run.step(0.18, 0.0, false, 1.0)

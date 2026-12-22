@@ -249,6 +249,10 @@ func _test_coop_crossings() -> void:
 	_check(first.jump_height > 0.0 and second.jump_height > first.jump_height and not second.spring_ready
 		and first.score - floori(first.distance) == 110 and second.score - floori(second.distance) == 220,
 		"Les deux bus utilisent le même tremplin et seul le ressort chargé est consommé")
+	race.step(FRAME, [Vector4(1, 0, 0, 0), Vector4.ZERO], 0, Vector2i(0, -1))
+	_check(first.spin_axis == Vector3.FORWARD and second.spin_axis == Vector3.UP
+		and first.combo_hundredths == 115 and second.combo_hundredths == 115,
+		"À 70 km/h sur le même tremplin, J1 fait un tonneau et J2 un 360° avec ressort")
 
 	for width in [2, 5]:
 		race = _quiet_coop()
@@ -599,15 +603,33 @@ func _test_trick_inputs() -> void:
 	run.store_spell("alien")
 	_check(run.release_spell() and run.spin_axis == Vector3.ZERO and not run.can_spin,
 		"La soucoupe annule la figure en cours")
-	for damped in [true, false]:
-		run = _quiet_run()
-		if damped:
-			run.speed = 90.0
-			run.active_bonus = "shock_absorber"
-		run._take_off()
-		run.step(FRAME, 0.0, false, -1.0)
-		_check(not run.can_spin and run.combo_hundredths == 110,
-			"Les petits sauts et les sauts amortis restent sans figure")
+
+
+func _test_trick_airtime() -> void:
+	var run := _quiet_run()
+	run.speed = 30.0
+	run.spring_ready = true
+	run.active_bonus = "shock_absorber"
+	run._take_off()
+	run.request_dodge(1)
+	_check(run.spin_axis == Vector3.DOWN and run.combo_hundredths == 115,
+		"À faible vitesse, le ressort permet un 360° même avec un amortisseur")
+
+	run = _quiet_run()
+	run.speed = 300.0
+	run.active_bonus = "shock_absorber"
+	run._take_off()
+	run.step(FRAME, 0.0, false, -1.0)
+	_check(not run.can_spin and run.spin_axis == Vector3.ZERO and run.combo_hundredths == 110,
+		"Même à 300 km/h, un saut amorti reste trop court pour une figure")
+
+	run = _quiet_run()
+	_collect(run, "ramp")
+	for frame in 32:
+		run.step(FRAME, 0.0, false)
+	run.step(FRAME, 1.0, false)
+	_check(run.jump_height > 0.0 and not run.can_spin and run.spin_axis == Vector3.ZERO
+		and run.combo_hundredths == 110, "Un appui trop tardif ne déclenche ni figure ni bonus")
 
 
 func _test_coop_tricks() -> void:
@@ -770,6 +792,15 @@ func _test_scene() -> void:
 	var status: String = scene.get_node("%Effect").text
 	_check(status.begins_with("Fusée · ") and "Amortisseur · " in status,
 		"Le HUD affiche les distances restantes de la fusée et de l’amortisseur")
+	run.start(27)
+	_collect(run, "ramp")
+	scene._refresh_hud(run, 0.0)
+	_check(run.can_spin and "Salto" in scene.get_node("%Effect").text,
+		"Le HUD propose les figures dès le décollage à la vitesse de départ")
+	run.step(FRAME, 0.0, false, -1.0)
+	scene._refresh_hud(run, 0.0)
+	_check(run.spin_axis == Vector3.RIGHT and scene.get_node("%Effect").text == "Salto arrière · +58 pts",
+		"Le salto à 70 km/h rapporte les points annoncés en vol")
 	root.remove_child(scene)
 	scene.free()
 
@@ -789,6 +820,7 @@ func _test() -> void:
 	_test_flight()
 	_test_trick_combo()
 	_test_trick_inputs()
+	_test_trick_airtime()
 	_test_coop_tricks()
 	_test_ghost()
 	_test_snowplow()

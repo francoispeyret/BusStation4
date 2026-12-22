@@ -151,7 +151,7 @@ En solo, un **drift** déplace le bus de 0,6 à 1,5 voie selon le rang d’Esqui
 
 ### Figures en vol
 
-Prenez un tremplin à **72 km/h ou plus**, sans amortisseur ou avec un ressort chargé. Une fois en l’air, donnez une nouvelle impulsion sur l’une de vos commandes habituelles. Si vous mainteniez déjà une touche au décollage, relâchez-la puis appuyez de nouveau.
+Après un tremplin, vous pouvez lancer une figure à **n’importe quelle vitesse** tant qu’il reste au moins **0,34 s de vol**. Avec un amortisseur, le saut est trop court, sauf si un ressort est chargé. Une fois en l’air, donnez une nouvelle impulsion sur l’une de vos commandes habituelles. Si vous mainteniez déjà une touche au décollage, relâchez-la puis appuyez de nouveau.
 
 | Commande en vol | Figure |
 | --- | --- |
