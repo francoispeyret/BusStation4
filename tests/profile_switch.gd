@@ -1,0 +1,163 @@
+extends SceneTree
+## Deux joueurs se partagent la même scène, sans redémarrage du jeu.
+
+const Profiles := preload("res://ui/player_profiles.gd")
+const Store := preload("res://ui/cabinet_store.gd")
+const RunStore := preload("res://ui/run_store.gd")
+
+var failed := false
+var game
+var picker: Control
+
+
+func _initialize() -> void:
+	_exercise.call_deferred()
+
+
+func _check(ok: bool, message: String) -> void:
+	if not ok:
+		failed = true
+		printerr("ÉCHEC — " + message)
+
+
+func _key(code: Key, shift := false) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.shift_pressed = shift
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _tap(button: JoyButton) -> void:
+	for down in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = down
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+
+
+func _choose_menu(menu: MenuButton, id: int) -> void:
+	menu.grab_focus()
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	var popup := menu.get_popup()
+	_check(popup.visible and popup.get_item_index(id) >= 0, "L’avatar ouvre les choix de profil à la manette")
+	popup.set_focused_item(popup.get_item_index(id))
+	_tap(JOY_BUTTON_A)
+	await process_frame
+
+
+func _create(slot: int, player_name: String, avatar: int) -> void:
+	picker.get_node("%Slots").get_child(slot).pressed.emit()
+	var field: LineEdit = picker.get_node("%PlayerName")
+	_check(field.is_visible_in_tree(), "Le choix d’un emplacement libre ouvre la création")
+	field.text = player_name
+	var portrait: Button = picker.get_node("%Avatars").get_child(avatar)
+	portrait.button_pressed = true
+	picker.get_node("%Create").pressed.emit()
+	_check(game.screen == game.Screen.HOME and game.active_slot == slot
+		and game.profiles.get_profile(slot) == {"name": player_name, "avatar": avatar},
+		"Connexion de " + player_name + " avec son avatar")
+
+
+func _exercise() -> void:
+	var temp := DirAccess.create_temp("bs4-profile-switch-")
+	var store := Store.new(temp.get_current_dir())
+	store.set_value("sound", false)
+	store.set_value("fullscreen", false)
+	store.set_value("reduced_motion", true)
+	game = preload("res://arcade.tscn").instantiate()
+	game.storage_dir = temp.get_current_dir()
+	game.profiles = Profiles.new(game.storage_dir)
+	root.add_child(game)
+	game.set_physics_process(false)
+	await process_frame
+	picker = game.get_node("%ProfilePicker")
+	var slots := picker.get_node("%Slots")
+	var menu: MenuButton = game.get_node("%ProfileMenu")
+	var profile = game.get_node("%CabinetOptions")
+	var badge: Label = game.get_node("%TalentBadge")
+	_key(KEY_P)
+	_key(KEY_O, true)
+	_check(game.screen == game.Screen.PROFILES and game.active_slot == -1 and picker.is_visible_in_tree()
+		and not game.get_node("%Menu").visible and not game.get_node("%DebugPanel").visible,
+		"Les raccourcis du jeu sont inactifs avant la connexion")
+	_check(slots.get_child_count() == 3 and picker.get_node("%Avatars").get_child_count() == 8,
+		"Trois emplacements et huit avatars")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	for step in [JOY_BUTTON_A, JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_RIGHT, JOY_BUTTON_DPAD_UP, JOY_BUTTON_A]:
+		_tap(step)
+	_check(picker.get_node("%PlayerName").text == "BA" and picker.get_node("%Avatars").get_child(2).has_focus(),
+		"La manette compose le nom et rejoint le portrait proposé")
+	_key(KEY_ESCAPE)
+	_check(slots.is_visible_in_tree() and game.profiles.get_profile(2).is_empty(), "Échap annule la création")
+
+	# Commencer hors du répertoire historique permet de détecter une écriture à la racine.
+	_create(1, "Lia", 5)
+	_check(menu.is_visible_in_tree() and menu.get_popup().get_item_index(3) >= 0, "Déconnexion depuis l’accueil")
+	await process_frame
+	_check(not menu.get_global_rect().intersects(game.get_node("%Sound").get_global_rect()),
+		"Le profil laisse la commande du son accessible")
+	game.get_node("%Next").pressed.emit()
+	profile.unlock_coach(Store.TAXI_REWARD_COACH)
+	profile.acknowledge_coach_reveal(Store.TAXI_REWARD_COACH)
+	profile.complete_quest("tickets_10")
+	profile.complete_quest("giant")
+	_check(profile.buy_talent("capacity") and profile.save_score("LIA", 4242, 42.0), "Achat et record de Lia")
+	game.get_node("%Primary").pressed.emit()
+	game._pause()
+	await game._save_run()
+	var saves := RunStore.new(game.profiles.directory(1)).list_runs()
+	_check(saves.size() == 1 and not menu.is_visible_in_tree(), "Sauvegarde dans le profil, avatar masqué en pause")
+	game._home()
+	await _choose_menu(menu, Profiles.COUNT)
+	_check(game.active_slot == -1 and picker.is_visible_in_tree() and not menu.is_visible_in_tree(),
+		"La déconnexion revient au choix des profils")
+	_create(0, "Noé", 2)
+	_check(game._preview_coach == "alpin" and not profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)
+		and profile.completed_quests.is_empty() and profile.talent_ranks.is_empty()
+		and profile.talent_points == 0 and not badge.visible, "Noé commence avec un garage vierge")
+	game.get_node("%Scores").pressed.emit()
+	_check(profile.get_node("%EmptyScores").is_visible_in_tree(), "Noé ne voit pas le record de Lia")
+	game._close_panel()
+	profile.save_score("NOE", 9876, 98.0)
+	game.get_node("%LoadRun").pressed.emit()
+	_check(game.get_node("%RunSaves/Notice").is_visible_in_tree(), "Aucune sauvegarde de Lia chez Noé")
+	if saves.size() == 1:
+		game._load_run(saves[0].id)
+		_check(game.screen == game.Screen.HOME, "Même avec son identifiant, la course de Lia reste inaccessible")
+	game._close_panel()
+
+	# Interrompre la révélation d’un bus ne la valide pas pour l’autre pilote.
+	profile.unlock_coach(Store.SPIDER_REWARD_COACH)
+	game._home()
+	_check(game._garage_reveal, "Le nouveau bus de Noé est présenté")
+	await _choose_menu(menu, 1)
+	_check(game.active_slot == 1 and game._preview_coach == "lagon" and profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)
+		and not game._garage_reveal and not profile.is_coach_unlocked(Store.SPIDER_REWARD_COACH)
+		and profile.completed_quests.size() == 2 and profile.talent_ranks == {"capacity": 1}
+		and badge.visible and badge.text == "1", "Le menu restaure le bus, les objectifs et les talents de Lia")
+	game.get_node("%Scores").pressed.emit()
+	var ranking: Tree = profile.get_node("%Ranking")
+	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child_count() == 1
+		and ranking.get_root().get_child(0).get_text(1) == "LIA", "Classement personnel de Lia")
+	game._close_panel()
+	game.get_node("%LoadRun").pressed.emit()
+	var rows: VBoxContainer = game.get_node("%RunSaves").rows
+	if rows.get_child_count() == 1:
+		rows.get_child(0).pressed.emit()
+	_check(game.screen == game.Screen.PAUSED and game._race_coach == "lagon", "Reprise de la course de Lia")
+	game._home()
+	await _choose_menu(menu, 0)
+	_check(game.active_slot == 0 and game._garage_reveal and game._preview_coach == Store.SPIDER_REWARD_COACH,
+		"La présentation du nouveau bus reprend au retour de Noé")
+	game.queue_free()
+	await create_timer(0.35).timeout
+	if not failed:
+		print("Profils vérifiés, création, déconnexion, changement, garage, scores et reprise.")
+	quit(1 if failed else 0)

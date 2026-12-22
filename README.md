@@ -8,7 +8,13 @@ Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coo
 
 ## Départ express
 
-Choisissez **Jouer en solo** ou **Jouer à deux** dès l’accueil. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
+Après le chargement, choisissez l’un des **trois profils**. Sur un emplacement libre, entrez un nom, choisissez l’un des huit avatars et validez **Créer le profil**. À la manette, appuyez sur **A / croix** dans le champ du nom, changez de lettre avec **↑ ↓**, déplacez-vous avec **← →** et validez avec **A / croix**.
+
+Si vous jouiez déjà, choisissez **Reprendre** sur le **profil 01** et donnez-lui un nom et un avatar. Votre progression et vos courses sauvegardées restent disponibles sur cet emplacement. Les deux autres permettent de démarrer une carrière indépendante.
+
+Sur l’accueil, ouvrez le menu de votre avatar en haut à droite pour changer de joueur ou choisissez **Se déconnecter** pour revenir aux trois profils. Chaque profil conserve son bus, ses déblocages, ses objectifs, ses talents, ses scores et ses sauvegardes. Le son, l’affichage et les commandes restent communs à tous les joueurs.
+
+Choisissez **Jouer en solo** ou **Jouer à deux** pour partir. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
 
 Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits. En course, appuyez sur **P** ou **Échap**, puis sélectionnez **Commandes** pour consulter ou modifier les touches.
 
@@ -26,9 +32,9 @@ Les huit derniers motifs sont exclus du tirage suivant, y compris en miroir. En 
 
 ## Classement mondial solo
 
-Consultez le [top 100 mondial](https://bs4-classement.gamestation4.workers.dev/) sur le web ou dans **Classement → Mondial solo**, sans créer de compte. À égalité de points, la plus longue distance l’emporte, puis le premier record établi. L’onglet **Local** affiche les dix meilleurs scores de cet appareil, même hors connexion.
+Consultez le [top 100 mondial](https://bs4-classement.gamestation4.workers.dev/) sur le web ou dans **Classement → Mondial solo**, sans créer de compte. À égalité de points, la plus longue distance l’emporte, puis le premier record établi. L’onglet **Local** affiche les dix meilleurs scores du profil actif, même hors connexion.
 
-Pour participer, activez **Publier mes prochains scores solo** avant de démarrer une nouvelle course solo. Signez le résultat avec trois lettres. Le jeu enregistre le score localement et tente de publier votre record. Les initiales, les points, la distance et le bus sont publics. Chaque installation conserve une place au maximum. Les talents du garage restent actifs. Les reprises de sauvegarde, la coop et les modes de test restent hors du classement mondial.
+Pour participer, activez **Publier mes prochains scores solo** avant de démarrer une nouvelle course solo. Signez le résultat avec trois lettres. Le jeu enregistre le score localement et tente de publier votre record. Les initiales, les points, la distance et le bus sont publics. Chaque profil conserve une place au maximum. Le nom du profil et son avatar restent sur votre appareil. Les talents du garage restent actifs. Les reprises de sauvegarde, la coop et les modes de test restent hors du classement mondial.
 
 Le partage est désactivé par défaut. Sa désactivation arrête les envois futurs et laisse le record déjà publié en place. [Installation du service Cloudflare et fonctionnement du classement](leaderboard/README.md).
 
@@ -68,7 +74,7 @@ Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant 
 
 ## Sauvegarder et reprendre une course
 
-En solo ou en **coop locale**, appuyez sur **P** ou **Échap**, puis choisissez **Sauvegarder la course**. Chaque sauvegarde crée une nouvelle entrée sur cet appareil. La course et les commandes restent suspendues pendant l’écriture. Cette option est indisponible en LAN.
+En solo ou en **coop locale**, appuyez sur **P** ou **Échap**, puis choisissez **Sauvegarder la course**. Chaque sauvegarde crée une nouvelle entrée dans le profil actif, y compris à deux. La course et les commandes restent suspendues pendant l’écriture. Cette option est indisponible en LAN.
 
 À l’accueil, cliquez sur la **disquette** à droite de **Jouer en solo**. Les courses apparaissent de la plus récente à la plus ancienne, avec une capture, la date, le tour, la difficulté, le temps de jeu, la graine et les résultats de chaque bus. Les fiches **Coop · Clavier** et **Coop · Manettes** indiquent le mode de jeu à retrouver. Choisissez une course, puis **Reprendre**. Pour une partie à deux manettes, connectez les deux avant de reprendre.
 

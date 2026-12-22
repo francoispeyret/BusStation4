@@ -18,7 +18,7 @@ export GODOT_BIN="${GODOT_BIN:-godot}"
 "$GODOT_BIN" --path .
 ```
 
-Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot` avant ces commandes. Dans l’éditeur, **F5** lance `startup.tscn`, puis le garage. **F6** sur `arcade.tscn` ouvre directement le garage. L’import initial prépare notamment les textures, les polices et les échantillons audio nécessaires aux scripts de test.
+Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot` avant ces commandes. Dans l’éditeur, **F5** lance `startup.tscn`, puis le choix du profil avant le garage. **F6** sur `arcade.tscn` ouvre directement le garage. L’import initial prépare notamment les textures, les polices et les échantillons audio nécessaires aux scripts de test.
 
 ## Où intervenir
 
@@ -68,8 +68,9 @@ Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Go
 - Les [commandes au clavier](README.md#commandes-au-clavier) sont personnalisables dans **Réglages → Clavier**. En coop sur clavier partagé, les touches du pavé numérique sont des alternatives du clavier droit (J2). En solo et en LAN, les deux ensembles de touches pilotent le bus local.
 - Les actions `drive_left`, `drive_right`, `brake` et `toggle_pause` couvrent le clavier et la manette. Les actions `speed_up` et `speed_down` commandent la profondeur au clavier et à la manette. Le glissement à la souris ou au tactile commande les deux axes. Pour la souris et le tactile, commencer la capture dans `_unhandled_input` afin de laisser les boutons du HUD recevoir les clics. Traiter ensuite mouvement, annulation et relâchement dans `_input`, même hors du bouton. Conserver le frein et la direction simultanés à deux doigts.
 - Une perte de focus suspend la conduite ou le benchmark. La pause libère les commandes de course et suspend les lecteurs audio. Les dialogues gardent leur navigation clavier. Lors d’une modification de scène, vérifier les références `%Nom` et `unique_name_in_owner` utilisées par les scripts et les tests. Conserver les libellés français et les variantes d’animations réduites.
-- Les préférences se trouvent dans `user://cabinet.json`. Avant d’ajouter un réglage, examiner `DEFAULTS`, `_valid()`, la lecture des anciens JSON et l’application dans `cabinet_options.gd`. Garder les clés existantes, dont `targetFps` et `resolutionScale`. Le magasin relit le fichier avant de modifier une clé et écrit via un fichier temporaire renommé. Le volume zéro coupe le son tout en conservant le dernier volume audible.
-- Les quatre premiers bus de `CabinetStore.COACHES` sont disponibles d’office. La victoire contre le taxi débloque `TAXI_REWARD_COACH` dans le garage. Les récompenses sont enregistrées dans `user://unlock-coach-<id>.json`. Parcourir un bus verrouillé change l’aperçu et laisse le dernier bus jouable enregistré.
+- `ui/player_profiles.gd` associe les trois emplacements à `user://` (progression historique), `user://profile-2/` et `user://profile-3/`. Chacun contient sa fiche `player.json`, sa carrière dans `cabinet.json`, ses bus débloqués, ses scores, son identifiant mondial et ses courses sauvegardées. Les tests de la scène directe utilisent le dossier passé à `arcade.storage_dir`.
+- Les préférences communes se trouvent dans `user://cabinet.json`. Avant d’ajouter un réglage, examiner `DEFAULTS`, `_valid()`, la lecture des anciens JSON et l’application dans `cabinet_options.gd`. Garder les clés existantes, dont `targetFps` et `resolutionScale`. Le magasin relit le fichier avant de modifier une clé et écrit via un fichier temporaire renommé. Le volume zéro coupe le son tout en conservant le dernier volume audible.
+- Les quatre premiers bus de `CabinetStore.COACHES` sont disponibles d’office. La victoire contre le taxi débloque `TAXI_REWARD_COACH` dans le garage. Les récompenses sont enregistrées dans `unlock-coach-<id>.json` dans le dossier du profil. Parcourir un bus verrouillé change l’aperçu et laisse le dernier bus jouable enregistré.
 - Chaque résultat signé produit un `score-*.json`. Les initiales sont ramenées à trois lettres A–Z. Le top 10 trie par score décroissant, puis distance décroissante et identifiant croissant. Les données illisibles sont ignorées. Un échec d’écriture conserve le score en session. En test, affecter un répertoire temporaire à `arcade.storage_dir` **avant** `add_child(arcade)`.
 - Le benchmark utilise son propre `Run` et son propre lecteur audio. Il avance dans `_process` avec `Time.get_ticks_usec()` et exclut les intervalles de pause. Vérifier que le retour restaure l’écran, le bus choisi et la partie suspendue. Ses six étapes durent 20 s chacune, avec la Forêt à 20 s et la ville de nuit à 60 s. Le rapport `user://benchmark-*.json` conserve les réglages, le matériel, les FPS moyens et le 95ᵉ percentile des temps d’image par étape.
 
@@ -79,7 +80,9 @@ Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le 
 
 | Script | Ce qu’il vérifie |
 | --- | --- |
-| `startup.gd` | Arrivée au garage et départ. Avec une fenêtre, contrôle aussi la progression et la libération des illustrations. Ajouter `-- --reduced --level-test` pour tester les animations réduites et le sélecteur de tours. |
+| `player_profiles.gd` | Conservation de la progression antérieure et isolation des trois profils sur disque. |
+| `profile_switch.gd` | Sélection, création à la manette, déconnexion, changement de garage, classement et reprise de course. |
+| `startup.gd` | Sélection du profil, arrivée au garage et départ. Avec une fenêtre, contrôle aussi la progression et la libération des illustrations. Ajouter `-- --reduced --level-test` pour tester les animations réduites et le sélecteur de tours. |
 | `loading_screen.gd` | Avec une fenêtre, contrôle l’affiche, le défilement et plusieurs formats. Ajouter `-- /chemin/vers/dossier` pour y enregistrer les captures, dont `boot.png` à recopier dans `assets/boot-splash.png` après une modification visuelle. |
 | `scene_smoke.gd` | Parcours de la scène principale depuis l’accueil jusqu’aux résultats, crédits, sélection du bus, pause, reprise après benchmark et signature. |
 | `trailer.gd` | Bande-annonce des crédits, parcours des 47 plans 3D, piste audio, logo, retour aux crédits et préservation de la pause solo. |

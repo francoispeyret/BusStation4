@@ -13,6 +13,14 @@ func _check(condition: bool, message: String) -> void:
 		push_error(message)
 
 
+func _enter() -> void:
+	for pressed in [true, false]:
+		var enter := InputEventKey.new()
+		enter.keycode = KEY_ENTER
+		enter.pressed = pressed
+		root.push_input(enter, true)
+
+
 func _initialize() -> void:
 	await process_frame
 	var temp := DirAccess.create_temp("bs4-startup")
@@ -58,7 +66,21 @@ func _initialize() -> void:
 		return
 	await process_frame
 	var game = current_scene
-	_check(game.name == "Arcade" and game.can_process() and not root.disable_3d, "Le garage est actif")
+	_check(game.name == "Arcade" and game.can_process() and not root.disable_3d, "Le jeu est prêt")
+	var picker: Control = game.get_node("%ProfilePicker")
+	_check(game.screen == game.Screen.PROFILES and picker.is_visible_in_tree() and game.active_slot == -1
+		and not game.get_node("%Menu").visible, "Le choix du profil précède le garage")
+	_check(root.gui_get_focus_owner() == picker.get_node("%Slots").get_child(0)
+		and "progression" in picker.get_node("%Feedback").text, "La progression existante est signalée")
+	_enter()
+	await process_frame
+	var field: LineEdit = picker.get_node("%PlayerName")
+	_check(field.has_focus(), "La création permet de saisir son nom")
+	field.text = "Camille"
+	_enter()
+	await process_frame
+	_check(game.active_slot == 0 and not picker.visible and game.get_node("%ProfileMenu").text == "Camille",
+		"Valider le nom ouvre le garage sans démarrer une course")
 	_check(game.storage_dir == temp.get_current_dir() and game._preview_coach == "lagon", "Le bus choisi est conservé")
 	_check("T" in Keyboard.names(&"dodge_left"), "La touche de drift est appliquée dès l’arrivée au garage")
 	var dodge := game.get_node("%CabinetOptions/%Clavier").find_child("dodge_left_0", true, false) as Button
@@ -80,11 +102,7 @@ func _initialize() -> void:
 			and game.get_node("%Primary").text == "Jouer en solo" and game.get_node("%More").is_visible_in_tree(),
 			"Le garage présente le départ en solo et Plus sans bandeau de touches")
 		_check(root.gui_get_focus_owner() == game.get_node("%Primary"), "Le départ a le focus au garage")
-		for pressed in [true, false]:
-			var enter := InputEventKey.new()
-			enter.keycode = KEY_ENTER
-			enter.pressed = pressed
-			root.push_input(enter, true)
+		_enter()
 		await physics_frame
 		_check(game.screen == game.Screen.DRIVING, "Le bouton de départ reste fonctionnel")
 	current_scene = null

@@ -53,6 +53,11 @@ var _desktop_keys: Array[Array] = []
 var _custom_keys: Dictionary[StringName, Label] = {}
 
 func _ready() -> void:
+	# Réserver la place du chevron même quand un nom long est tronqué.
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		var style: StyleBox = %Sound.get_theme_stylebox(state).duplicate()
+		style.content_margin_right = 35
+		%ProfileMenu.add_theme_stylebox_override(state, style)
 	for icon: TextureRect in _key_icons:
 		_desktop_keys.append([icon.texture, icon.accessibility_name])
 	for action in _keyboard_icons:
@@ -200,7 +205,16 @@ func _fit_board() -> void:
 		if portrait:
 			width = (width - rail.get_theme_constant("h_separation")) * 0.5
 		bottom.size = Vector2(width, 40)
-		%Sound.position = Vector2(size.x - INSET - %Sound.size.x, (board.size.y if portrait else 0.0) + INSET)
+		var corner := Vector2(size.x - INSET, (board.size.y if portrait else 0.0) + INSET)
+		if _home and %ProfileMenu.icon != null:
+			var profile: MenuButton = %ProfileMenu
+			var font := profile.get_theme_font("font")
+			var font_size := profile.get_theme_font_size("font_size")
+			var width_used := font.get_string_size(profile.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+			profile.size = Vector2(minf(248, ceilf(width_used) + 92), 48)
+			profile.position = corner - Vector2(profile.size.x, 0)
+			corner.x = profile.position.x - 12
+		%Sound.position = corner - Vector2(%Sound.size.x, 0)
 	elif portrait:
 		board.size = Vector2(size.x, center.offset_top + rail.get_combined_minimum_size().y + 26)
 		$Board/Edge.position = Vector2(0, board.size.y - 3)

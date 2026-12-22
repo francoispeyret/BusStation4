@@ -7,6 +7,7 @@ const Biomes = preload("res://view/biomes/terrain.gd")
 const Models = preload("res://view/arcade_meshes.res")
 const Audio = preload("res://audio/arcade_audio.gd")
 const Store := preload("res://ui/cabinet_store.gd")
+const Profiles := preload("res://ui/player_profiles.gd")
 const WorldScores := preload("res://online/world_scores.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
@@ -19,7 +20,7 @@ const Workshop := preload("res://ui/workshop.tscn")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const SOUND_ON := preload("res://ui/icons/sound-on.svg")
 const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
-enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU, CINEMATIC, SAVING, WORKSHOP }
+enum Screen { HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED, COOP_MENU, CINEMATIC, SAVING, WORKSHOP, PROFILES }
 
 const HOME_ACTION := "Jouer en solo"
 const LEVEL_TEST_TITLE := "Level Test"
@@ -100,6 +101,8 @@ var cinematic_run: Run
 var screen := Screen.HOME
 var storage_dir := "user://"
 var startup_store: Store
+var profiles: Profiles
+var active_slot := -1
 var _world := WorldScores.new()
 var fleet: Array = Models.get_meta("fleet")
 var saved := false
@@ -146,7 +149,13 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(_coop_pads_changed)
 	_connect_run()
 	%DebugPanel.hour_changed.connect(_set_debug_hour)
-	%CabinetOptions.setup($Road, storage_dir, startup_store)
+	var store := startup_store
+	if profiles:
+		if not store:
+			store = Store.new("", storage_dir)
+		%ProfilePicker.selected.connect(_select_profile)
+		%ProfileMenu.get_popup().id_pressed.connect(_profile_action)
+	%CabinetOptions.setup($Road, storage_dir, store)
 	add_child(_world)
 	%CabinetOptions.setup_world(not _world.endpoint.is_empty(), %CabinetOptions.share_scores)
 	%CabinetOptions.world_requested.connect(_world.fetch)
@@ -204,12 +213,15 @@ func _ready() -> void:
 	%LevelTestStart.pressed.connect(_launch_level_test)
 	add_child(gamepad_ui)
 	gamepad_ui.mode_changed.connect(_on_input_mode_changed)
-	gamepad_ui.initials_editing_changed.connect(_on_initials_editing_changed)
+	gamepad_ui.text_editing_changed.connect(_on_text_editing_changed)
 	gamepad_ui.watch_options(%CabinetOptions)
 	%Quit.pressed.connect(get_tree().quit)
 	# L’entrée directe dans cette scène (éditeur, tests) garde son initialisation immédiate.
 	if not startup_store:
-		_open_garage()
+		if profiles:
+			open_profiles()
+		else:
+			_open_garage()
 		$Road.prepare_assets()
 		_prepare_previews()
 
@@ -220,11 +232,68 @@ func prepare_startup(progress: Callable) -> void:
 	await $Audio.finish_synthesis()
 	progress.call(0.45)
 	await get_tree().process_frame
-	_open_garage()
+	# Chauffer le rendu sans afficher les récompenses d’un joueur avant son choix.
+	_reset_garage_road()
+	$Road.set_coach(Store.DEFAULTS.coach)
+	$Road.render_run(run, true)
 	progress.call(0.50)
 	await get_tree().process_frame
 	await _prepare_previews(progress)
 	startup_store = null
+
+
+func _cancel_garage_reveal() -> void:
+	if _garage_reveal:
+		$Road.cancel_coach_unlock()
+		_garage_reveal = false
+
+
+func _switch_profile(slot: int, store: Store) -> void:
+	_cancel_garage_reveal()
+	active_slot = slot
+	_preview_coach = ""
+	_race_coach = ""
+	%CabinetOptions.switch_profile(store)
+	_reset_run_ui()
+
+
+func open_profiles(create_slot := -1) -> void:
+	screen = Screen.PROFILES
+	%Menu.hide()
+	%HUD.hide()
+	%DebugPanel.hide()
+	$Road.hide()
+	if active_slot >= 0:
+		_switch_profile(-1, Store.new("", storage_dir))
+	%ProfilePicker.open(profiles, create_slot)
+
+
+func _profile_action(slot: int) -> void:
+	if screen != Screen.HOME or _active_panel != null:
+		return
+	if slot == Profiles.COUNT:
+		open_profiles()
+	elif profiles.get_profile(slot).is_empty():
+		open_profiles(slot)
+	else:
+		_select_profile(slot)
+
+
+func _select_profile(slot: int) -> void:
+	var store := profiles.open_store(slot)
+	if not store:
+		open_profiles()
+		%ProfilePicker.show_error()
+		return
+	_switch_profile(slot, store)
+	%ProfilePicker.configure_menu(%ProfileMenu, slot)
+	%ProfilePicker.hide()
+	$Road.show()
+	_open_garage()
+
+
+func _run_store() -> RunStore:
+	return RunStore.new(profiles.directory(active_slot) if profiles else storage_dir)
 
 
 func _open_garage() -> void:
@@ -393,13 +462,16 @@ func _home() -> void:
 		_preview_coach = %CabinetOptions.get_coach()
 	screen = Screen.HOME
 	_level_test_laps = -1
-	run.start(27, false, 0.0, 0.0)
-	run.objects.clear()
-	run.speed = 54
+	_reset_garage_road()
 	_preferences_changed()
 	if not next_reveal.is_empty():
 		$Road.start_coach_unlock(_preview_coach)
 	_show_menu(%HomeTitle.accessibility_name, "", HOME_ACTION)
+
+func _reset_garage_road() -> void:
+	run.start(27, false, 0.0, 0.0)
+	run.objects.clear()
+	run.speed = 54
 
 func _finish_garage_reveal() -> void:
 	var options := %CabinetOptions
@@ -541,7 +613,7 @@ func _show_solo_pause() -> void:
 func _open_run_saves() -> void:
 	if screen != Screen.HOME or _garage_reveal:
 		return
-	var entries := RunStore.new(storage_dir).list_runs()
+	var entries := _run_store().list_runs()
 	for entry in entries:
 		for player in entry.get("players", [entry]):
 			player.coach = fleet[_coach_index(player.coach)].name
@@ -583,7 +655,7 @@ func _save_run() -> void:
 		await RenderingServer.frame_post_draw
 	var written := false
 	if headless or preview != null:
-		var store := RunStore.new(storage_dir)
+		var store := _run_store()
 		written = store.save_coop(_coop, preview, presentation) if _coop_active() else \
 			store.save(run, _race_coach, _level_test_laps, preview, presentation)
 	screen = Screen.PAUSED
@@ -612,7 +684,7 @@ func _capture_run() -> Image:
 func _load_run(id: String) -> void:
 	if screen != Screen.HOME or _active_panel != %RunSaves:
 		return
-	var restored := RunStore.new(storage_dir).restore(id)
+	var restored := _run_store().restore(id)
 	if restored.is_empty():
 		%RunSaves.show_error("Impossible de charger cette course. La sauvegarde est absente, endommagée ou incompatible.")
 		return
@@ -668,9 +740,13 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_leave_cinematic()
 		return
+	if screen == Screen.PROFILES:
+		if %ProfilePicker.handle_input(event, gamepad_ui):
+			get_viewport().set_input_as_handled()
+		return
 	if screen in [Screen.COOP_MENU, Screen.WORKSHOP]:
 		return
-	if %Signing.is_visible_in_tree() and gamepad_ui.handle_initials(event, %Initials, %SaveScore):
+	if %Signing.is_visible_in_tree() and gamepad_ui.handle_text(event, %Initials, %SaveScore, true):
 		get_viewport().set_input_as_handled()
 		return
 	if _active_panel != null:
@@ -959,6 +1035,10 @@ func _update_gamepad_focus_links() -> void:
 	%Previous.focus_neighbor_left = %Previous.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_left = %Sound.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_bottom = %Sound.get_path_to(garage) if garage else NodePath()
+	%Sound.focus_neighbor_right = %Sound.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
+	%ProfileMenu.focus_neighbor_left = %ProfileMenu.get_path_to(%Sound)
+	%ProfileMenu.focus_neighbor_bottom = %ProfileMenu.get_path_to(%Next) if garage else NodePath()
+	%Next.focus_neighbor_top = %Next.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
 	var signing: bool = active and %Signing.visible
 	%Primary.focus_neighbor_left = %Primary.get_path_to(%SaveScore) if signing else NodePath()
 	%SaveScore.focus_neighbor_left = %SaveScore.get_path_to(%Initials) if signing else NodePath()
@@ -966,10 +1046,13 @@ func _update_gamepad_focus_links() -> void:
 	%Initials.focus_neighbor_right = %Initials.get_path_to(%SaveScore) if signing else NodePath()
 
 
-func _on_initials_editing_changed(editing: bool) -> void:
-	if editing:
+func _on_text_editing_changed(editing: bool) -> void:
+	var hint := "↑↓ Lettre · ←→ Position · %s Valider" % gamepad_ui.confirm_glyph()
+	if screen == Screen.PROFILES:
+		%ProfilePicker.show_edit_hint(hint if editing else "")
+	elif editing:
 		_score_summary = %Summary.text
-		%Summary.text = "↑↓ Lettre · ←→ Position · %s Valider" % gamepad_ui.confirm_glyph()
+		%Summary.text = hint
 	elif screen == Screen.RESULTS:
 		%Summary.text = _score_summary
 
@@ -1029,6 +1112,7 @@ func _set_panel(panel: Control, title := "", opener: Button = null, entry: Contr
 	%Fleet.visible = panel == null and screen == Screen.HOME
 	%CinematicButton.visible = screen == Screen.HOME
 	%Sound.visible = panel == null
+	%ProfileMenu.visible = active_slot >= 0 and screen == Screen.HOME and panel == null
 	for link: Button in [%LoadRun, %Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:
 		link.set_pressed_no_signal(link == opener)
 	if panel != null:
@@ -1316,9 +1400,7 @@ func _open_benchmark() -> void:
 func _start_benchmark() -> void:
 	_career_ui.notice.hide()
 	benchmark_origin = screen
-	if _garage_reveal:
-		$Road.cancel_coach_unlock()
-		_garage_reveal = false
+	_cancel_garage_reveal()
 	benchmark.start(%CabinetOptions.graphics_settings(), get_viewport().get_visible_rect().size)
 	bench_audio = Audio.new()
 	add_child(bench_audio)
@@ -1482,9 +1564,7 @@ func _start_boss_debug(boss_lap: int) -> void:
 func _prepare_test_run() -> void:
 	if screen == Screen.HOME:
 		_race_coach = %CabinetOptions.get_coach()
-		if _garage_reveal:
-			$Road.cancel_coach_unlock()
-			_garage_reveal = false
+		_cancel_garage_reveal()
 	$Road.set_coach(_race_coach)
 	_reset_run_ui()
 	# Le départ de l’Alien déclenche sa musique pendant l’initialisation de la course.
@@ -1501,9 +1581,7 @@ func _open_coop() -> void:
 	_set_panel(null)
 	if _active_panel != null:
 		return
-	if _garage_reveal:
-		$Road.cancel_coach_unlock()
-		_garage_reveal = false
+	_cancel_garage_reveal()
 	_ensure_coop()
 	screen = Screen.COOP_MENU
 	%Menu.hide()

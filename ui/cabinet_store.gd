@@ -23,29 +23,43 @@ const DEFAULTS := {
 	"reduced_motion": false, "fullscreen": true, "show_fps": false, "share_scores": false,
 	"keyboard": {}, "talent_points": 0, "talent_ranks": {},
 }
+const PLAYER_KEYS := ["coach", "share_scores", "talent_points", "talent_ranks"]
 
 var values := DEFAULTS.duplicate()
 var completed_quests := {}
 var feedback := ""
 var _base_dir: String
+var _player_path: String
+var _settings_path: String
 var _session_scores := {}
 var _coach_progress: Dictionary[String, Dictionary] = {}
 
 
-func _init(directory: String) -> void:
-	_base_dir = ProjectSettings.globalize_path(directory)
-	var stored = _read("cabinet.json")
-	if stored is Dictionary:
-		# L’ancien clavier de J1 proposait deux réglages distincts pour Z et W.
-		var keyboard = stored.get("keyboard")
-		if keyboard is Dictionary and keyboard.has("speed_up:1"):
-			if not keyboard.has("speed_up:0") or Keyboard.code(Keyboard.defaults("speed_up")[0]) == KEY_W:
-				keyboard["speed_up:0"] = keyboard["speed_up:1"]
-			keyboard.erase("speed_up:1")
-		for key in DEFAULTS:
-			if stored.has(key) and _valid(key, stored[key]):
-				values[key] = int(stored[key]) if DEFAULTS[key] is int else stored[key]
-		_read_career(stored)
+func _init(directory: String, settings_directory := "") -> void:
+	# Avant la sélection, seul le dossier des réglages est renseigné.
+	if not directory.is_empty():
+		_base_dir = ProjectSettings.globalize_path(directory)
+		_player_path = _base_dir.path_join("cabinet.json")
+	# Le premier profil conserve le fichier historique, commun aux réglages de la machine.
+	_settings_path = _player_path
+	if not settings_directory.is_empty():
+		_settings_path = ProjectSettings.globalize_path(settings_directory).path_join("cabinet.json")
+	var player = read_json(_player_path)
+	var settings = player if _settings_path == _player_path else read_json(_settings_path)
+	# L’ancien clavier de J1 proposait deux réglages distincts pour Z et W.
+	var keyboard = settings.get("keyboard") if settings is Dictionary else null
+	if keyboard is Dictionary and keyboard.has("speed_up:1"):
+		if not keyboard.has("speed_up:0") or Keyboard.code(Keyboard.defaults("speed_up")[0]) == KEY_W:
+			keyboard["speed_up:0"] = keyboard["speed_up:1"]
+		keyboard.erase("speed_up:1")
+	for key in DEFAULTS:
+		var stored = player if key in PLAYER_KEYS else settings
+		if stored is Dictionary and stored.has(key) and _valid(key, stored[key]):
+			values[key] = int(stored[key]) if DEFAULTS[key] is int else stored[key]
+	if _base_dir.is_empty():
+		return
+	if player is Dictionary:
+		_read_career(player)
 	# Le Belvédère atteste d’une victoire contre l’Alien dans une ancienne sauvegarde.
 	if is_coach_unlocked(ALIEN_LEGACY_REWARD_COACH) and not is_coach_unlocked(ALIEN_REWARD_COACH):
 		unlock_coach(ALIEN_REWARD_COACH)
@@ -53,20 +67,39 @@ func _init(directory: String) -> void:
 		values.coach = DEFAULTS.coach
 
 
+func _path_for(key: String) -> String:
+	return _player_path if key in PLAYER_KEYS else _settings_path
+
+
 func set_value(key: String, value: Variant) -> bool:
+	var path := _path_for(key)
+	if path.is_empty():
+		return false
 	if not _valid(key, value) or (key == "coach" and not is_coach_unlocked(value)):
 		return false
 	values[key] = value
-	# Un autre exemplaire du jeu peut avoir modifié une autre préférence.
-	var latest = _read("cabinet.json")
-	# Conserver le réglage en session sans écraser une carrière devenue illisible.
-	if not latest is Dictionary and FileAccess.file_exists(_base_dir.path_join("cabinet.json")):
+	var saved = _editable_cabinet(path)
+	if saved == null:
 		return false
-	var saved: Dictionary = latest if latest is Dictionary else values.duplicate()
-	if not latest is Dictionary and not completed_quests.is_empty():
-		saved.completed_quests = completed_quests.duplicate()
 	saved[key] = value
-	return _write("cabinet.json", saved)
+	return write_json(path, saved)
+
+
+func _editable_cabinet(path: String) -> Variant:
+	# Un autre exemplaire du jeu peut avoir modifié une autre préférence.
+	var latest = read_json(path)
+	if latest is Dictionary:
+		return latest
+	# Conserver le réglage en session sans écraser une carrière devenue illisible.
+	if FileAccess.file_exists(path):
+		return null
+	var saved := {}
+	for key in values:
+		if _path_for(key) == path:
+			saved[key] = values[key]
+	if path == _player_path and not completed_quests.is_empty():
+		saved.completed_quests = completed_quests.duplicate()
+	return saved
 
 
 func _read_career(profile: Dictionary) -> void:
@@ -95,15 +128,12 @@ func _read_career(profile: Dictionary) -> void:
 
 
 func complete_quest(id: String) -> int:
-	if not Career.valid_id(id):
+	if _base_dir.is_empty() or not Career.valid_id(id):
 		return Career.Award.FAILED
 	# Une autre session peut avoir validé cet objectif ou dépensé des points.
-	var profile = _read("cabinet.json")
-	if not profile is Dictionary:
-		if FileAccess.file_exists(_base_dir.path_join("cabinet.json")):
-			return Career.Award.FAILED
-		profile = values.duplicate()
-		profile.completed_quests = completed_quests.duplicate()
+	var profile = _editable_cabinet(_player_path)
+	if profile == null:
+		return Career.Award.FAILED
 	_read_career(profile)
 	if completed_quests.has(id):
 		return Career.Award.DUPLICATE
@@ -114,7 +144,7 @@ func complete_quest(id: String) -> int:
 	profile.completed_quests[id] = true
 	profile.talent_points = values.talent_points + int(point)
 	# Le point et la validation deviennent effectifs ensemble, après le renommage.
-	if not _write("cabinet.json", profile):
+	if not write_json(_player_path, profile):
 		return Career.Award.FAILED
 	_read_career(profile)
 	return Career.Award.POINT if point else Career.Award.BONUS
@@ -124,7 +154,7 @@ func buy_talent(id: String) -> bool:
 	if not Talents.LIMITS.has(id):
 		return false
 	# Relire le solde pour ne pas dépenser deux fois les points d’une session précédente.
-	var profile = _read("cabinet.json")
+	var profile = read_json(_player_path)
 	if not profile is Dictionary:
 		return false
 	_read_career(profile)
@@ -135,7 +165,7 @@ func buy_talent(id: String) -> bool:
 	profile.talent_points = values.talent_points - 1
 	profile.talent_ranks = values.talent_ranks.duplicate()
 	profile.talent_ranks[id] = rank + 1
-	if not _write("cabinet.json", profile):
+	if not write_json(_player_path, profile):
 		return false
 	_read_career(profile)
 	return true
@@ -149,7 +179,7 @@ func is_coach_unlocked(id: String) -> bool:
 
 
 func unlock_coach(id: String) -> bool:
-	if COACHES.find(id) < STARTER_COACH_COUNT:
+	if _base_dir.is_empty() or COACHES.find(id) < STARTER_COACH_COUNT:
 		return false
 	var progress := _progress_for_coach(id)
 	var newly_unlocked := progress.is_empty()
@@ -176,10 +206,12 @@ func acknowledge_coach_reveal(id: String) -> void:
 
 
 func _progress_for_coach(id: String) -> Dictionary:
+	if _base_dir.is_empty():
+		return {}
 	var progress: Dictionary = _coach_progress.get(id, {})
 	if not progress.is_empty() and not progress.saved:
 		return progress
-	var stored = _read(_coach_unlock_file(id))
+	var stored = read_json(_base_dir.path_join(_coach_unlock_file(id)))
 	if stored is Dictionary and stored.get("coach") == id:
 		var pending = stored.get("reveal_pending")
 		progress = {"reveal_pending": pending is bool and pending, "saved": true}
@@ -188,7 +220,8 @@ func _progress_for_coach(id: String) -> Dictionary:
 
 
 func _save_coach_progress(id: String, progress: Dictionary) -> void:
-	progress.saved = _write(_coach_unlock_file(id), {"coach": id, "reveal_pending": progress.reveal_pending})
+	progress.saved = write_json(_base_dir.path_join(_coach_unlock_file(id)),
+		{"coach": id, "reveal_pending": progress.reveal_pending})
 
 
 static func _coach_unlock_file(id: String) -> String:
@@ -215,18 +248,20 @@ static func _valid(key: String, value: Variant) -> bool:
 
 
 func world_player_id() -> String:
+	if _base_dir.is_empty():
+		return ""
 	# Ne créer le fichier qu’au premier départ partagé. Une panne de stockage
 	# ne doit pas créer un nouveau pilote à chaque course.
-	var filename := "world-player.json"
-	if FileAccess.file_exists(_base_dir.path_join(filename)):
-		var data = _read(filename)
+	var path := _base_dir.path_join("world-player.json")
+	if FileAccess.file_exists(path):
+		var data = read_json(path)
 		if data is Dictionary and data.get("player") is String:
 			var player: String = data.player
 			if player.length() == 64 and player.is_valid_hex_number(false):
 				return player.to_lower()
 		return ""
 	var player := Crypto.new().generate_random_bytes(32).hex_encode()
-	return player if player.length() == 64 and _write(filename, {"player": player}) else ""
+	return player if player.length() == 64 and write_json(path, {"player": player}) else ""
 
 
 static func initials(text: String) -> String:
@@ -249,6 +284,8 @@ static func _valid_initials(text: String) -> bool:
 
 
 func add_score(text: String, score: int, distance: float) -> bool:
+	if _base_dir.is_empty():
+		return false
 	var name := initials(text)
 	if not _valid_initials(name):
 		feedback = "Entre trois lettres de A à Z."
@@ -258,7 +295,7 @@ func add_score(text: String, score: int, distance: float) -> bool:
 		return false
 	var id := "score-%d-%s.json" % [int(Time.get_unix_time_from_system() * 1e6), _unique_suffix()]
 	var row := {"name": name, "score": score, "distance": floori(distance)}
-	var saved := _write(id, row)
+	var saved := write_json(_base_dir.path_join(id), row)
 	if not saved:
 		_session_scores[id] = row
 	var sorted := _all_scores()
@@ -283,13 +320,15 @@ func top_scores() -> Array:
 
 
 func _all_scores() -> Array:
+	if _base_dir.is_empty():
+		return []
 	var rows := _session_scores.duplicate()
 	var dir := DirAccess.open(_base_dir)
 	if dir:
 		for filename in dir.get_files():
 			if not filename.begins_with("score-") or not filename.ends_with(".json"):
 				continue
-			var row = _read(filename)
+			var row = read_json(_base_dir.path_join(filename))
 			if row is Dictionary and row.get("name") is String and _valid_initials(row.name) \
 					and _whole(row.get("score")) and row.score >= 0 \
 					and _whole(row.get("distance")) and row.distance >= 0:
@@ -309,9 +348,8 @@ func _all_scores() -> Array:
 	return sorted
 
 
-func _read(filename: String) -> Variant:
-	var path := _base_dir.path_join(filename)
-	if not FileAccess.file_exists(path):
+static func read_json(path: String) -> Variant:
+	if path.is_empty() or not FileAccess.file_exists(path):
 		return null
 	var file := FileAccess.open(path, FileAccess.READ)
 	if not file:
@@ -324,8 +362,8 @@ static func _unique_suffix() -> String:
 	return Crypto.new().generate_random_bytes(12).hex_encode()
 
 
-func _write(filename: String, contents: Dictionary) -> bool:
-	var temp_path := _base_dir.path_join(filename + "." + _unique_suffix() + ".tmp")
+static func write_json(path: String, contents: Dictionary) -> bool:
+	var temp_path := path + "." + _unique_suffix() + ".tmp"
 	var file := FileAccess.open(temp_path, FileAccess.WRITE)
 	if file == null:
 		return false
@@ -333,7 +371,7 @@ func _write(filename: String, contents: Dictionary) -> bool:
 	file.flush()
 	written = written and file.get_error() == OK
 	file.close()
-	if written and DirAccess.rename_absolute(temp_path, _base_dir.path_join(filename)) == OK:
+	if written and DirAccess.rename_absolute(temp_path, path) == OK:
 		return true
 	DirAccess.remove_absolute(temp_path)
 	return false
