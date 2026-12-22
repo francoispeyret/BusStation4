@@ -14,6 +14,7 @@
 [ext_resource type="PackedScene" path="res://ui/boss_dialogue.tscn" id="boss_dialogue"]
 [ext_resource type="PackedScene" path="res://ui/update_panel.tscn" id="update_panel"]
 [ext_resource type="PackedScene" path="res://ui/debug_panel.tscn" id="debug_panel"]
+[ext_resource type="PackedScene" path="res://ui/profile_picker.tscn" id="profiles"]
 
 [ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
 [ext_resource type="Script" path="res://ui/combo.gd" id="combo"]
@@ -839,6 +840,35 @@ offset_bottom = 65.0
 theme_type_variation = &"MenuSound"
 text = "Son activé"
 
+[node name="ProfileMenu" type="MenuButton" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+visible = false
+texture_filter = 4
+focus_mode = 2
+mouse_default_cursor_shape = 2
+theme_type_variation = &"MenuSound"
+theme_override_constants/icon_max_width = 32
+theme_override_constants/h_separation = 10
+alignment = 0
+flat = false
+expand_icon = true
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Chevron" type="TextureRect" parent="UI/Screen/Menu/Layout/ProfileMenu"]
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -27.0
+offset_top = -8.0
+offset_right = -11.0
+offset_bottom = 8.0
+pivot_offset = Vector2(8, 8)
+rotation = 1.5707963
+mouse_filter = 2
+texture = ExtResource("nav-next")
+
 [node name="Footer" type="ColorRect" parent="UI/Screen/Menu/Layout"]
 anchor_top = 1.0
 anchor_right = 1.0
@@ -1275,6 +1305,16 @@ visible = false
 theme_type_variation = &"MenuNav"
 icon = ExtResource("download")
 text = "Enregistrer le rapport"
+
+[node name="ProfilePicker" parent="UI/Screen" instance=ExtResource("profiles")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 
 [node name="CinematicExit" type="Button" parent="UI/Screen"]
 unique_name_in_owner = true

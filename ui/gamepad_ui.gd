@@ -1,10 +1,11 @@
 extends Node
 
 signal mode_changed
-signal initials_editing_changed(editing: bool)
+signal text_editing_changed(editing: bool)
 
 const Store := preload("res://ui/cabinet_store.gd")
 const INITIALS_ALPHABET := "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+const NAME_ALPHABET := INITIALS_ALPHABET + "0123456789-ÉÈÀÇ "
 const FOCUS_COLOR := Color("#ffe19b")
 
 var _device := -1
@@ -13,9 +14,10 @@ var _axis_values := {}
 var _option_popups: Array[PopupMenu] = []
 var _prompt := Control.new()
 var _outline := StyleBoxFlat.new()
-var _initials: LineEdit
-var _original_initials := ""
+var _field: LineEdit
+var _original_text := ""
 var _letter_slot := 0
+var _alphabet := INITIALS_ALPHABET
 
 
 func _ready() -> void:
@@ -106,7 +108,7 @@ func _set_device(device: int) -> void:
 	_device = device
 	_playstation = device >= 0 and is_playstation(Input.get_joy_name(device), Input.get_joy_guid(device), Input.get_joy_info(device))
 	if device < 0:
-		_finish_initials()
+		_finish_text()
 	set_process(device >= 0)
 	_prompt.queue_redraw()
 	mode_changed.emit()
@@ -114,8 +116,8 @@ func _set_device(device: int) -> void:
 
 
 func _process(_dt: float) -> void:
-	if is_instance_valid(_initials) and not _initials.has_focus():
-		_finish_initials()
+	if is_instance_valid(_field) and not _field.has_focus():
+		_finish_text()
 	_refresh_prompt()
 
 
@@ -157,30 +159,34 @@ func _draw_prompt() -> void:
 		_prompt.draw_string(font, center + Vector2(-width * 0.5, 4.5), "A", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 
 
-func handle_initials(event: InputEvent, field: LineEdit, save_button: Button) -> bool:
+func handle_text(event: InputEvent, field: LineEdit, next: Button, initials := false) -> bool:
 	if not (event is InputEventJoypadButton or event is InputEventJoypadMotion) or not field.has_focus():
 		return false
 	if event.is_action_pressed("ui_accept"):
-		if _initials == null:
-			_initials = field
-			_original_initials = field.text
+		if _field == null:
+			_field = field
+			_original_text = field.text
 			_letter_slot = 0
+			_alphabet = INITIALS_ALPHABET if initials else NAME_ALPHABET
 			var cleaned := ""
-			for letter: String in Store.initials(field.text):
-				if INITIALS_ALPHABET.contains(letter):
-					cleaned += letter
-			field.text = cleaned.rpad(3, "A")
+			if initials:
+				for letter: String in Store.initials(field.text):
+					if INITIALS_ALPHABET.contains(letter):
+						cleaned += letter
+			elif not field.has_selection():
+				cleaned = field.text
+			field.text = cleaned.rpad(3, "A") if initials else ("A" if cleaned.is_empty() else cleaned)
 			_select_letter()
-			initials_editing_changed.emit(true)
+			text_editing_changed.emit(true)
 		else:
-			_finish_initials()
-			save_button.grab_focus()
+			_finish_text()
+			next.grab_focus()
 		return true
-	if _initials == null:
+	if _field == null:
 		return false
 	if event.is_action_pressed("ui_cancel"):
-		field.text = _original_initials
-		_finish_initials()
+		field.text = _original_text
+		_finish_text()
 		return true
 	for direction: StringName in [&"ui_left", &"ui_right", &"ui_up", &"ui_down"]:
 		if not event.is_action_pressed(direction):
@@ -189,7 +195,10 @@ func handle_initials(event: InputEvent, field: LineEdit, save_button: Button) ->
 			return true
 		match direction:
 			&"ui_left": _letter_slot = maxi(0, _letter_slot - 1)
-			&"ui_right": _letter_slot = mini(2, _letter_slot + 1)
+			&"ui_right":
+				_letter_slot = mini(field.max_length - 1, _letter_slot + 1)
+				if _letter_slot == field.text.length():
+					field.text += " "
 			&"ui_up": _cycle_letter(1)
 			&"ui_down": _cycle_letter(-1)
 		_select_letter()
@@ -198,20 +207,21 @@ func handle_initials(event: InputEvent, field: LineEdit, save_button: Button) ->
 
 
 func _select_letter() -> void:
-	_initials.caret_column = _letter_slot + 1
-	_initials.select(_letter_slot, _letter_slot + 1)
+	_field.caret_column = _letter_slot + 1
+	_field.select(_letter_slot, _letter_slot + 1)
 
 
 func _cycle_letter(step: int) -> void:
-	var index := INITIALS_ALPHABET.find(_initials.text[_letter_slot])
-	var letter := INITIALS_ALPHABET[posmod(index + step, INITIALS_ALPHABET.length())]
-	_initials.text = _initials.text.substr(0, _letter_slot) + letter + _initials.text.substr(_letter_slot + 1)
+	var index := _alphabet.find(_field.text[_letter_slot].to_upper())
+	var letter := _alphabet[posmod(index + step, _alphabet.length())]
+	_field.text = _field.text.substr(0, _letter_slot) + letter + _field.text.substr(_letter_slot + 1)
 
 
-func _finish_initials() -> void:
-	if _initials == null:
+func _finish_text() -> void:
+	if _field == null:
 		return
-	_initials.deselect()
-	_initials.caret_column = _initials.text.length()
-	_initials = null
-	initials_editing_changed.emit(false)
+	_field.deselect()
+	_field.text = _field.text.strip_edges()
+	_field.caret_column = _field.text.length()
+	_field = null
+	text_editing_changed.emit(false)

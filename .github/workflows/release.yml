@@ -69,7 +69,7 @@ jobs:
         shell: bash
         run: |
           "$GODOT_BIN" --headless --import
-          for test in scene_smoke career_run career workshop_objectives talent_run talent_store spell_shortcuts run_snapshot run_store run_saves cinematic trailer coop_scene coop_run coop_lan coop_boss_objects driver_ui gamepad cabinet_options world_scores effects_audio landscapes benchmark bus_stops traffic road_items road_patterns road_impacts road_bonuses spell_queue attack_spells boss_encounter alien_encounter spider_encounter snowplow_encounter jackie_encounter surfer_encounter gwen_encounter michu_encounter michu_attacks michu_view michu_audio game_updates; do
+          for test in startup player_profiles profile_switch scene_smoke career_run career workshop_objectives talent_run talent_store spell_shortcuts run_snapshot run_store run_saves cinematic trailer coop_scene coop_run coop_lan coop_boss_objects driver_ui gamepad cabinet_options world_scores effects_audio landscapes benchmark bus_stops traffic road_items road_patterns road_impacts road_bonuses spell_queue attack_spells boss_encounter alien_encounter spider_encounter snowplow_encounter jackie_encounter surfer_encounter gwen_encounter michu_encounter michu_attacks michu_view michu_audio game_updates; do
             "$GODOT_BIN" --headless --script "res://tests/$test.gd"
           done
 
@@ -83,8 +83,10 @@ jobs:
           test -x build/linux/BusStation4.x86_64
           build/linux/BusStation4.x86_64 --headless --quit
           mkdir -p "$RUNNER_TEMP/bs4-export-smoke"
-          "$GODOT_BIN" --headless --path "$RUNNER_TEMP/bs4-export-smoke" \
-            --main-pack "$PWD/build/linux/BusStation4.x86_64" --script "$PWD/tests/scene_smoke.gd"
+          for test in startup scene_smoke; do
+            "$GODOT_BIN" --headless --path "$RUNNER_TEMP/bs4-export-smoke" \
+              --main-pack "$PWD/build/linux/BusStation4.x86_64" --script "$PWD/tests/$test.gd"
+          done
           tar -czf build/release/BusStation4-linux-x86_64.tar.gz -C build/linux .
 
       - name: Signer l’attestation de provenance de l’archive Linux

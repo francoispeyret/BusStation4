@@ -77,6 +77,14 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	_sync_controls()
 
 
+func switch_profile(store: Store) -> void:
+	_store = store
+	%SaveState.hide()
+	%Ranking.clear()
+	setup_world(_world_configured, share_scores)
+	talent_points_changed.emit()
+
+
 func _change(key: String, value: Variant) -> void:
 	if _store.values[key] == value:
 		return
@@ -244,7 +252,7 @@ func _fill_ranking(table: Tree, scores: Array) -> void:
 
 func refresh_scores(notice := "") -> void:
 	%ScoreTabs.current_tab = 0
-	%LocalIntro.text = notice if not notice.is_empty() else "Les 10 meilleurs scores de cet appareil."
+	%LocalIntro.text = notice if not notice.is_empty() else "Les 10 meilleurs scores de ce profil."
 	var scores := _store.top_scores()
 	%EmptyScores.visible = scores.is_empty()
 	_fill_ranking(%Ranking, scores)

@@ -234,7 +234,7 @@ theme_override_constants/separation = 10
 unique_name_in_owner = true
 theme_type_variation = &"KeyHint"
 autowrap_mode = 2
-text = "Les 10 meilleurs scores de cet appareil."
+text = "Les 10 meilleurs scores de ce profil."
 
 [node name="EmptyScores" type="PanelContainer" parent="ScoresPanel/ScoreTabs/Local"]
 unique_name_in_owner = true
