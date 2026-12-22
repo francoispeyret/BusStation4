@@ -138,8 +138,9 @@ static func _validate_player(run: Run) -> bool:
 	for axis: Vector3 in [run.spin_axis, run._queued_spin]:
 		if axis.abs() not in [Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
 			return false
-	if not is_finite(run.spin_angle) or not is_finite(run._spin_duration) or not is_finite(run._spin_elapsed) \
-			or (run._jump_long and (not is_finite(run._jump_rate) or run._jump_rate <= 0.0)):
+	if not is_finite(run.spin_angle) or not is_finite(run._spin_duration) or not is_finite(run._spin_elapsed):
+		return false
+	if not is_finite(run._jump_rate) or run._jump_rate < 0.0 or (run._jump_rate > 0.0) != (run._jump_peak > 0.0):
 		return false
 	if not Run.Talents.valid_ranks(run.talent_ranks) or (not run.career and not run.talent_ranks.is_empty()) \
 			or not is_finite(run._dodge_ready_at) or run._dodge_penalty < 0 or run._dodge_penalty > 3 \

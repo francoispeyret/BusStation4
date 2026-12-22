@@ -321,7 +321,7 @@ func _test_alien_ride(host: Session, guest: Session, neutral: Array[Vector4]) ->
 func _test_tricks(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
 	for peer: Session in [host, guest]:
 		for player in peer.race.players:
-			player.speed = 90.0
+			player.speed = Run.INITIAL_TARGET_SPEED
 			player._take_off()
 	host.request_action("resume")
 	if not _check(await _until(func():

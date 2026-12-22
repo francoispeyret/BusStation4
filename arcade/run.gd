@@ -356,7 +356,6 @@ var _jump_progress := 0.0
 var _jump_rate := 0.0
 var _jump_peak := 0.0
 var _jump_scale := 1.0
-var _jump_long := false
 var _held_axes := Vector2.ZERO
 var _queued_spin := Vector3.ZERO
 var _spin_elapsed := 0.0
@@ -915,11 +914,11 @@ func request_dodge(direction: int) -> void:
 	if direction == 0:
 		return
 	var side := signi(-direction if hypnosis_distance_remaining > 0.0 and phase == "driving" else direction)
-	if _jump_long or phase == "crashing":
+	if jump_height > 0.0 or phase == "crashing":
 		_request_spin(Vector3.DOWN * side)
 		return
 	if (dodging or phase != "driving" or scenic or finished or health <= 0.0
-			or speed <= 0.0 or slip > 0.0 or jump_height > 0.0 or balloon_elapsed >= 0.0
+			or speed <= 0.0 or slip > 0.0 or balloon_elapsed >= 0.0
 			or alien_transport_active() or _stop_sign_remaining > 0.0):
 		return
 	var room := float(lanes.back()) - side * lane_x
@@ -2933,7 +2932,6 @@ func _take_off() -> void:
 		_jump_scale = SPRING_JUMP_SCALE
 	elif active_bonus == "shock_absorber":
 		_jump_scale = SHOCK_JUMP_SCALE
-	_jump_long = _jump_scale != SHOCK_JUMP_SCALE and speed >= 72.0
 	var momentum := clampf((speed - 30.0) / 115.0, 0.0, 1.0)
 	_jump_rate = 1.0 / ((0.60 + 0.68 * momentum) * _jump_scale)
 	_jump_peak = (1.75 + 2.9 * momentum) * _jump_scale
@@ -2954,8 +2952,6 @@ func _read_spin_input(steering: float, depth: float) -> void:
 	var lateral := axes.x != 0.0 and axes.x != _held_axes.x
 	var longitudinal := axes.y != 0.0 and axes.y != _held_axes.y
 	_held_axes = axes
-	if not _jump_long and phase != "crashing":
-		return
 	if phase == "driving" and hypnosis_distance_remaining > 0.0:
 		axes = -axes
 	if lateral and (not longitudinal or absf(steering) >= absf(depth)):
@@ -2967,7 +2963,8 @@ func _read_spin_input(steering: float, depth: float) -> void:
 func _airtime_left() -> float:
 	if phase == "crashing":
 		return CRASH_SECONDS * (CRASH_TOUCHDOWN - crash_progress)
-	if phase == "driving" and _jump_long:
+	# Le ballon et l’OVNI modifient aussi jump_height, mais seul un tremplin initialise _jump_rate.
+	if phase == "driving" and _jump_rate > 0.0:
 		return (1.0 - _jump_progress) / _jump_rate
 	return 0.0
 
@@ -3044,4 +3041,3 @@ func _reset_jump() -> void:
 	_jump_rate = 0.0
 	_jump_peak = 0.0
 	_jump_scale = 1.0
-	_jump_long = false

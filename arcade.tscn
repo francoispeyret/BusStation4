@@ -1129,7 +1129,7 @@ theme_type_variation = &"MenuSection"
 text = "MULTIPLIE TES POINTS"
 
 [node name="Bonuses" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]
-text = "Prends un tremplin à 72 km/h ou plus. En vol, appuie à gauche ou à droite pour un tonneau, en avant ou en arrière pour un salto. Drift pour un 360°."
+text = "Dès que tu décolles du tremplin, appuie à gauche ou à droite pour un tonneau, en avant ou en arrière pour un salto. Drift pour un 360°."
 autowrap_mode = 2
 
 [node name="Health" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]
