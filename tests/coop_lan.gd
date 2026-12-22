@@ -3,6 +3,7 @@ extends SceneTree
 const Lan := preload("res://arcade/coop_lan.gd")
 const Session := preload("res://arcade/coop_session.gd")
 const Run := preload("res://arcade/run.gd")
+const Snapshot := preload("res://arcade/run_snapshot.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const SpiderView := preload("res://view/spider_view.gd")
 const STEP := 1.0 / 60.0
@@ -69,7 +70,7 @@ func _test() -> void:
 	host.close()
 	guest.close()
 	if await _test_session():
-		print("Coop LAN vérifiée avec le flocon, le transport OVNI, l’aimant, la double scie, le double saut, les boss, la pause, le rejeu et la reconnexion.")
+		print("Coop LAN vérifiée avec le flocon, le transport OVNI, l’aimant, la double scie, le double saut, AIRSTYLE, les boss, la pause, le rejeu et la reconnexion.")
 		quit()
 
 
@@ -205,6 +206,8 @@ func _test_session() -> bool:
 	if not await _test_michu_radar(host, guest, neutral):
 		return false
 	if not await _test_surfer_ball(host, guest, neutral):
+		return false
+	if not await _test_airstyle(host, guest, neutral):
 		return false
 	host.request_action("end")
 	for frame in 310:
@@ -614,6 +617,83 @@ func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -
 	return _check(a.boss == null and b.boss == null and a.attack_spell != null and b.attack_spell != null
 		and a.attack_spell.position == b.attack_spell.position and a.spell_progress == b.spell_progress,
 		"Les deux postes partagent la position du ballon après son premier rebond sur la route.")
+
+
+func _test_airstyle(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
+	var rewards: Array[Array] = [[], []]
+	for index in 2:
+		var peer := host if index == 0 else guest
+		var events := rewards[index]
+		peer.race.start(peer.race.camera_run().course_seed)
+		var driver := peer.race.camera_run()
+		driver._clear_road_objects()
+		driver.traffic.clear()
+		driver._next_road_item_z = INF
+		driver._traffic._next_spawn = INF
+		for player in peer.race.players:
+			var pilot := player.player_index
+			player._encounter({"type": "spring"})
+			player.store_spell("jump")
+			player.event_happened.connect(func(kind: String, _points: int):
+				if kind == "airstyle":
+					events.append(pilot))
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour AIRSTYLE"):
+		return false
+	guest.tick(STEP, neutral, 2)
+	if not _check(await _until(func(): return host._remote_spell_requested), "saut de J2"):
+		return false
+	host.tick(STEP, neutral.duplicate(), 1)
+	# Trois 360° pour J1 et quatre pour J2 dans le même vol.
+	for turn in 4:
+		guest.tick(STEP, neutral, 0, Vector2i(0, 1))
+		if not _check(await _until(func(): return host._remote_dodge == 1), "figure de J2"):
+			return false
+		host.tick(STEP, neutral.duplicate(), 0, Vector2i(-1 if turn < 3 else 0, 0))
+		for frame in 29:
+			host.tick(STEP, neutral.duplicate())
+	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "pause avant la réception"):
+		return false
+	for peer: Session in [host, guest]:
+		for player in peer.race.players:
+			if not _check(player.jump_height > 0.0 and player.airstyle_count == 3 + player.player_index
+					and player.airstyle_reward.is_empty(), "les figures terminées restent en attente en vol"):
+				return false
+	if not _check(rewards == [[], []], "aucune récompense à la pause"):
+		return false
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise du même saut"):
+		return false
+	# Rattraper chaque lot avant de remplir la file réseau de l’invité.
+	for batch in 5:
+		for frame in 90:
+			host.tick(STEP, neutral.duplicate())
+		if not _check(await _until(func():
+			guest.tick(STEP, neutral)
+			return host.race.camera_run().time == guest.race.camera_run().time), "rejeu de la descente"):
+			return false
+	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "pause après la réception"):
+		return false
+	for index in 2:
+		var player := host.race.players[index]
+		var rarities := ["C", "U"] if index == 0 else ["C", "U", "R"]
+		if not _check(rewards[0].count(index) == 1 and rewards[1].count(index) == 1
+				and player.jump_height == 0.0 and player.airstyle_count == 0 and player.airstyle_figures == 3 + index
+				and not player.airstyle_reward.is_empty() and player.airstyle_rarity in rarities,
+				"une seule récompense AIRSTYLE à l’atterrissage de J%d" % (index + 1)):
+			return false
+	return _check(Snapshot.encode_coop(host.race) == Snapshot.encode_coop(guest.race),
+		"les deux postes rejouent les mêmes tirages, files de pouvoirs et effets automatiques")
 
 
 func _until(condition: Callable) -> bool:

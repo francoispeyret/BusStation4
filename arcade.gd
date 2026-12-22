@@ -15,6 +15,7 @@ const CoopMenu := preload("res://ui/coop_menu.gd")
 const CoopInput := preload("res://ui/coop_driver_input.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
 const SpellShortcuts := preload("res://ui/spell_shortcuts.gd")
+const AirstyleMeter := preload("res://ui/airstyle_meter.gd")
 const Trailer := preload("res://view/trailer.gd")
 const Workshop := preload("res://ui/workshop.tscn")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
@@ -104,6 +105,11 @@ const MESSAGES := {
 	"boss_defeated": "Boss vaincu !",
 }
 const BONUS_NAMES := {"shock_absorber": "Amortisseur", "ghost": "Fantôme"}
+const AIRSTYLE_EFFECTS := {
+	"spring": "Ressort", "super_spring": "SUPER ressort", "warp": "Warp",
+	"shield": "Bouclier", "super_shield": "SUPER bouclier", "bumper": "Pare-choc",
+}
+const AIRSTYLE_RARITIES := {"C": "Commun", "U": "Peu commun", "R": "Rare"}
 const DAMAGE_EVENTS := ["barrier", "pothole", "rockfall", "car_hit", "bus_hit", "truck_hit",
 	"boss_player_hit", "spider_laser_hit", "spider_blast_hit", "snowplow_bank_hit", "surfer_ball_player_hit",
 	"gwen_saw_hit", "road_hazard_hit",
@@ -137,6 +143,7 @@ var _workshop: Control
 var _trailer: Trailer
 var _career_ui := CareerUI.new()
 var _spell_shortcuts := SpellShortcuts.new()
+var _airstyle := AirstyleMeter.new()
 var _active_panel: Control
 var _panel_opener: Button
 var _score_summary := ""
@@ -160,6 +167,8 @@ func _connect_run() -> void:
 
 func _ready() -> void:
 	%HUD.add_child(_spell_shortcuts)
+	%Status.add_child(_airstyle)
+	%Status.move_child(_airstyle, 0)
 	get_window().min_size = Vector2i(660, 384)
 	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
 	get_window().focus_exited.connect(_on_focus_lost)
@@ -1241,6 +1250,19 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 		%ScoreGains.add_gain(state, points)
 	if kind == "dodge":
 		return
+	if kind == "spin":
+		$Audio.play_spin(state.airstyle_count)
+		return
+	if kind == "airstyle":
+		var reward := state.airstyle_reward
+		var title: String = SpellShortcuts.TITLES.get(reward, AIRSTYLE_EFFECTS.get(reward, reward))
+		var message := "AIRSTYLE ×%d · %s · %s" % [state.airstyle_figures, title, AIRSTYLE_RARITIES[state.airstyle_rarity]]
+		if state.airstyle_pending.has(reward):
+			message += " · En attente"
+		var cue := "airstyle_" + state.airstyle_rarity
+		%Notice.push_notice(player_prefix + message, cue)
+		$Audio.effect(cue)
+		return
 	var boss_id := state.boss.id if state.boss != null else ""
 	if kind != "speeding":
 		$Audio.effect(kind, boss_id, stop_engine_on_crash)
@@ -1292,6 +1314,10 @@ func _refresh_hud(state, dt: float) -> void:
 	_spell_shortcuts.refresh(state if screen == Screen.DRIVING and not coop else null)
 	%Score.get_parent().visible = not coop
 	%Status.visible = not coop
+	if not coop and screen != Screen.BENCHMARK:
+		_airstyle.refresh(state, %CabinetOptions.reduced_motion)
+	else:
+		_airstyle.hide()
 	%CoopHUD.visible = coop
 	%Score.text = CareerUI.format_stat(state.score)
 	%Distance.text = CareerUI.format_stat(floori(state.distance))

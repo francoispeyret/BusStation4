@@ -31,6 +31,12 @@ void fragment() {
 		float cross_distance = abs(p.x * p.y) * 7.0 + r;
 		core = 1.0 - smoothstep(0.50, 0.87, cross_distance);
 		glow = pow(max(1.0 - r, 0.0), 2.0);
+	} else if (pattern.x < 0.4) {
+		// Plume facettée, de l’attache à la pointe de l’aile.
+		float edge = abs(p.y) + abs(p.x + 0.32) * 0.53;
+		float aa = max(fwidth(edge), 0.005);
+		core = (1.0 - smoothstep(0.66 - aa, 0.66 + aa, edge)) * (p.y < 0.0 ? 0.92 : 0.62);
+		glow = 0.72 * (1.0 - smoothstep(0.2, 1.0, edge));
 	} else {
 		float angle = atan(p.y, p.x + 0.00001) / TAU;
 		float count = round(pattern.y * 32.0);

@@ -354,6 +354,11 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 				pitch = 0.83
 		_play_effect(sample, gain_db, pitch)
 
+func play_spin(completed: int) -> void:
+	# Monter jusqu’à la quatrième figure sans rendre les longues séries stridentes.
+	_play_effect(_samples["spin"], 0.0, [1.0, 1.125, 1.25, 1.5][mini(completed, 3)])
+
+
 func _play_effect(sample: AudioStream, gain_db: float, pitch: float) -> void:
 	if _tones.playing:
 		var playback := _tones.get_stream_playback() as AudioStreamPlaybackPolyphonic

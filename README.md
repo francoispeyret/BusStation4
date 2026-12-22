@@ -180,6 +180,19 @@ Sans amortisseur, prenez un tremplin à **72 km/h ou plus** ou utilisez un sort 
 
 Vous pouvez préparer la figure suivante juste avant la fin de la précédente. Chaque figure rapporte **50 points de base** et ajoute **0,05 au combo**. Après un choc fatal contre un poids lourd, les mêmes commandes restent disponibles jusqu’au premier rebond, sans modifier le score.
 
+### Récompenses AIRSTYLE
+
+Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’atterrissage. Chaque figure terminée remplit une barrette du compteur AIRSTYLE. Un double saut relancé en vol prolonge la série. Un ressort vous laisse le temps de remplir les quatre barrettes.
+
+| Figures terminées | Commun | Peu commun | Rare |
+| --- | ---: | ---: | ---: |
+| 3 | 75 % | 25 % | 0 % |
+| 4 ou plus | 21,05 % | 63,16 % | 15,79 % |
+
+Seul le meilleur palier compte. Le second répartit les tirages entre les trois raretés disponibles selon les poids 20, 60 et 15. La couleur des ailes annonce la rareté du gain, du vert menthe au bleu puis au violet.
+
+Les effets automatiques s’appliquent à la réception. Les sorts rejoignent le toit dans l’ordre où vous les gagnez, dès qu’un emplacement se libère. En coop, chaque pilote a son propre compteur et reçoit son propre pouvoir.
+
 ### Personnaliser les touches
 
 Pour modifier une commande, ouvrez **Réglages → Clavier**, sélectionnez la touche à remplacer et appuyez sur la nouvelle touche. **Échap** annule la saisie. Le jeu refuse les touches déjà attribuées et réserve **P** et **Échap** à la pause en course. Vos choix sont enregistrés sur cet appareil. Pour retrouver les touches par défaut, réinitialisez le clavier dans le même onglet.

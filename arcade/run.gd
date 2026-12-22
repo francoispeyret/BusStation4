@@ -100,6 +100,13 @@ const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
 const SNOWPLOW_FLIGHT_SECONDS := 1.55
 const MAX_SPELL_CAPACITY := Talents.BASE_SPELL_CAPACITY + Talents.LIMITS.capacity
 const SPELLS := ["snowflake", "alien", "balloon", "jump", "double_jump", "magnet", "super_magnet", "rocket"] + AttackSpell.KINDS
+# Pouvoirs marqués « Oui » dans la colonne AIRSTYLE. Le tirage des figures
+# est indépendant des poids et des délais d’apparition sur la route.
+const AIRSTYLE_REWARDS := {
+	"C": ["spring", "shield", "bumper", AttackSpell.EAGLE, AttackSpell.BIKE, Surfer.BALL, "jump", "balloon"],
+	"U": ["warp", "super_spring", "double_jump", AttackSpell.SAW, "magnet", AttackSpell.SUPER_BIKE, AttackSpell.SUPER_EAGLE],
+	"R": ["super_shield", "snowflake", "alien", "super_magnet", AttackSpell.SUPER_SAW, "rocket", AttackSpell.MEGA_EAGLE],
+}
 const MAGNET_RADIUS := 2.5 * LANE_WIDTH
 const SPELL_FINISH_SECONDS := 0.12
 const BALLOON_SECONDS := 4.0
@@ -267,6 +274,12 @@ var can_spin: bool:
 var spin_axis := Vector3.ZERO
 var spin_angle := 0.0
 var spin_points := 0
+var airstyle_count := 0
+var airstyle_figures := 0
+var airstyle_reward := ""
+var airstyle_rarity := ""
+var airstyle_pending: Array[String] = []
+var _airstyle_draws := 0
 var boost := 0.0
 var rocket_remaining := 0.0
 var rocket_grace := 0.0
@@ -743,6 +756,10 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	tire_tracks.reset()
 	hit = 0.0
 	_reset_jump()
+	airstyle_figures = 0
+	airstyle_reward = ""
+	airstyle_rarity = ""
+	_airstyle_draws = 0
 	boost = 0.0
 	rocket_remaining = 0.0
 	rocket_grace = 0.0
@@ -1095,9 +1112,18 @@ func release_spell(index := 0) -> bool:
 
 func _consume_spell(index: int) -> void:
 	spell_queue.remove_at(index)
-	if not _legacy_spells.is_empty():
-		spell_queue.append(_legacy_spells.pop_front())
+	_refill_spells()
 	spell_completed += 1
+
+
+func _refill_spells() -> void:
+	while spell_queue.size() < spell_capacity():
+		if not _legacy_spells.is_empty():
+			spell_queue.append(_legacy_spells.pop_front())
+		elif not airstyle_pending.is_empty():
+			spell_queue.append(airstyle_pending.pop_front())
+		else:
+			break
 
 
 func _advance_spell() -> void:
@@ -1124,6 +1150,7 @@ func _clear_spells() -> void:
 		_reset_jump()
 	spell_queue.clear()
 	_legacy_spells.clear()
+	airstyle_pending.clear()
 	attack_spell = null
 	active_spell = ""
 	spell_completed = 0
@@ -2040,12 +2067,11 @@ func continue_boss_dialogue() -> void:
 
 func _prepare_surfer_spells() -> void:
 	# En tête, un OVNI empêcherait tout renvoi sans talent de permutation.
-	for queue in [spell_queue, _legacy_spells]:
+	for queue in [spell_queue, _legacy_spells, airstyle_pending]:
 		while "alien" in queue:
 			queue.erase("alien")
 			boss.reserved_aliens[player_index] += 1
-	while spell_queue.size() < spell_capacity() and not _legacy_spells.is_empty():
-		spell_queue.append(_legacy_spells.pop_front())
+	_refill_spells()
 
 
 func _begin_boss_outro() -> void:
@@ -2886,23 +2912,8 @@ func _encounter(object: Dictionary) -> void:
 		"ticket":
 			_reward(type, 120, PICKUP_COMBO_GAIN)
 			return
-		"shield", "super_shield":
-			_clear_active_bonus()
-			if type == "super_shield":
-				super_shield_charges = 3
-			shield_active = true
-			_reward(type, 50, PICKUP_COMBO_GAIN)
-			return
-		"spring", "super_spring", "shock_absorber", "ghost":
-			_activate_road_bonus(type)
-			_reward(type, 50, PICKUP_COMBO_GAIN)
-			return
-		"warp":
-			_warp()
-			_reward(type, 50, PICKUP_COMBO_GAIN)
-			return
-		"bumper":
-			bumper_health = 1.0
+		"shield", "super_shield", "spring", "super_spring", "shock_absorber", "ghost", "warp", "bumper":
+			_apply_effect(type)
 			_reward(type, 50, PICKUP_COMBO_GAIN)
 			return
 		"radar":
@@ -2926,6 +2937,21 @@ func _encounter(object: Dictionary) -> void:
 	_event(type)
 	if health == 0:
 		end_run()
+
+
+func _apply_effect(kind: String) -> void:
+	match kind:
+		"shield", "super_shield":
+			_clear_active_bonus()
+			if kind == "super_shield":
+				super_shield_charges = 3
+			shield_active = true
+		"warp":
+			_warp()
+		"bumper":
+			bumper_health = 1.0
+		_:
+			_activate_road_bonus(kind)
 
 
 func _spell_impact(kind: String, duration: float) -> Dictionary:
@@ -3136,6 +3162,8 @@ func _take_off(event := "jump") -> void:
 	_end_dodge()
 	var has_spring := spring_ready
 	var second := event == "double_jump_again"
+	if not second:
+		airstyle_count = 0
 	if has_spring or event != "jump":
 		var impulse := _spell_impact("spell_jump", 0.62)
 		impulse.second = second
@@ -3222,9 +3250,12 @@ func _advance_spin(dt: float) -> void:
 	if spin_axis == Vector3.ZERO:
 		return
 	_spin_elapsed += dt
-	if _spin_elapsed >= _spin_duration:
+	if _spin_elapsed + 1e-8 >= _spin_duration:
+		# Une impulsion ou une figure mise en attente ne compte pas encore.
+		if _jump_long and phase in ["driving", "pulling_in", "boss_intro"]:
+			airstyle_count += 1
 		var next := _queued_spin
-		var excess := _spin_elapsed - _spin_duration
+		var excess := maxf(0.0, _spin_elapsed - _spin_duration)
 		_reset_spin()
 		if next == Vector3.ZERO or _airtime_left() <= 0.0:
 			return
@@ -3275,13 +3306,61 @@ func _advance_jump(dt: float) -> void:
 	jump_height = (_jump_start_height + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
 	_advance_spin(dt)
 	if _jump_progress == 1.0:
+		var figures := airstyle_count
 		_reset_jump()
 		if active_spell in ["jump", "double_jump"]:
 			_advance_spell()
+		if figures >= 3 and health > 0.0 and phase in ["driving", "pulling_in", "boss_intro"]:
+			_grant_airstyle(figures)
+
+
+static func _airstyle_rarity(figures: int, roll: int) -> String:
+	if figures == 3:
+		return "C" if roll <= 75 else "U"
+	# Les 5 parts EPIC restent hors du tirage. Répartir les 95 parts jouables.
+	if roll <= 20:
+		return "C"
+	return "U" if roll <= 80 else "R"
+
+
+func _grant_airstyle(figures: int) -> void:
+	# Même récompense à la reprise et en LAN, sans modifier la route ni le tirage de l’autre pilote.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(course_seed, player_index, _airstyle_draws))
+	_airstyle_draws += 1
+	airstyle_figures = figures
+	airstyle_rarity = _airstyle_rarity(figures, rng.randi_range(1, 100 if figures == 3 else 95))
+	var choices: Array[String] = []
+	var driver = world_driver()
+	for kind: String in AIRSTYLE_REWARDS[airstyle_rarity]:
+		if not driver._road_loot_unlocked(kind):
+			continue
+		# Le duel de Brice met de côté jusqu’à une file d’OVNI par pilote.
+		if kind == "alien" and (boss != null or spell_queue.count(kind) + airstyle_pending.count(kind) >= spell_capacity()):
+			continue
+		if kind == "warp" and phase != "driving":
+			continue
+		choices.append(kind)
+	airstyle_reward = choices[rng.randi_range(0, choices.size() - 1)]
+	if airstyle_reward in SPELLS:
+		# Le saut qui vient de se terminer occupe encore son socle pendant le fondu.
+		if active_spell == "jump" and _spell_finished_at >= 0.0 and spell_queue.size() >= spell_capacity():
+			_consume_spell(0)
+			active_spell = ""
+		if not store_spell(airstyle_reward):
+			airstyle_pending.append(airstyle_reward)
+	else:
+		_apply_effect(airstyle_reward)
+	var burst := _spell_impact("airstyle", 1.15)
+	burst.figures = figures
+	burst.rarity = airstyle_rarity
+	burst.reward = airstyle_reward
+	_event("airstyle")
 
 
 func _reset_jump() -> void:
 	jump_height = 0.0
+	airstyle_count = 0
 	_jump_start_height = 0.0
 	_reset_spin()
 	_jump_progress = 0.0

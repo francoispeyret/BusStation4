@@ -1,0 +1,125 @@
+extends SceneTree
+## Avec une fenêtre, ajouter -- /chemin/de/captures pour voir le compteur et la réception.
+
+const Arcade := preload("res://arcade.tscn")
+const Run := preload("res://arcade/run.gd")
+const Coop := preload("res://arcade/coop_run.gd")
+const Session := preload("res://arcade/coop_session.gd")
+const Store := preload("res://ui/cabinet_store.gd")
+const FRAME := 1.0 / 60.0
+var _failed := false
+
+
+func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _check(condition: bool, message: String) -> void:
+	if not condition:
+		_failed = true
+		push_error(message)
+
+
+func _capture(file: String) -> void:
+	if DisplayServer.get_name() == "headless" or OS.get_cmdline_user_args().is_empty():
+		return
+	await RenderingServer.frame_post_draw
+	var path := OS.get_cmdline_user_args()[0].path_join(file + ".png")
+	_check(root.get_texture().get_image().save_png(path) == OK, "Capture de " + file)
+
+
+func _test() -> void:
+	var temp := DirAccess.create_temp("bs4-airstyle")
+	Store.new(temp.get_current_dir()).set_value("fullscreen", false)
+	var game := Arcade.instantiate()
+	game.storage_dir = temp.get_current_dir()
+	root.add_child(game)
+	root.focus_exited.disconnect(game._on_focus_lost)
+	game.set_physics_process(false)
+	var run: Run = game.run
+	var meter: Control = game._airstyle
+	var notice := game.get_node("%Notice")
+	var audio_node := game.get_node("Audio")
+	run.start(23)
+	run.objects.clear()
+	run.traffic.clear()
+	run._next_road_item_z = INF
+	run._traffic._next_spawn = INF
+	audio_node.start_run(run.speed, false)
+	game._enter_drive()
+	_check(not meter.visible, "Le compteur reste caché sur la route")
+	run.spring_ready = true
+	run._take_off()
+	notice.reset_notices()
+	for i in 4:
+		run.request_dodge(1)
+		for frame in 29:
+			run.world_heading = atan(Run.road_slope(run.road_z))
+			run.step(FRAME, 0.0, false)
+		game._refresh_hud(run, FRAME)
+		_check(meter.visible and meter._label.text == "AIRSTYLE ×%d" % (i + 1), "Chaque figure terminée est comptée")
+	var pulse: Vector2 = meter._label.scale
+	meter.refresh(run, false)
+	_check(pulse.x > 1.0 and pulse == meter._label.scale, "L’impulsion est figée en pause")
+	meter.refresh(run, true)
+	_check(meter._label.scale == Vector2.ONE and not notice.visible, "Aucune pulsation ni annonce avant la réception")
+	game._render_drive_road(run)
+	await _capture("airstyle-vol")
+	for frame in 600:
+		run.world_heading = atan(Run.road_slope(run.road_z))
+		run.step(FRAME, 0.0, false)
+		if run.jump_height == 0.0:
+			break
+	game._render_drive_road(run)
+	for frame in 14:
+		run.world_heading = atan(Run.road_slope(run.road_z))
+		run.step(FRAME, 0.0, false)
+	notice.advance(14 * FRAME)
+	game._render_drive_road(run)
+	game._refresh_hud(run, FRAME)
+	_check(not meter.visible and notice._queue.size() == 1 and notice.text.begins_with("AIRSTYLE ×4"),
+		"La réception remplace le compteur par une seule récompense")
+	await _capture("airstyle-reception")
+	for rarity in Run.AIRSTYLE_REWARDS:
+		var cue: String = "airstyle_" + rarity
+		_check(cue in notice.COLORS and cue in audio_node._samples and audio_node._samples[cue].get_length() > 0.4,
+			"Teinte et son de la rareté " + rarity)
+		for kind in Run.AIRSTYLE_REWARDS[rarity]:
+			_check(kind in game.SpellShortcuts.TITLES or kind in game.AIRSTYLE_EFFECTS, "Nom français du pouvoir " + kind)
+	var race := Coop.new()
+	race.start(42)
+	game._ensure_coop()
+	var session: Session = game._coop
+	session.restore_local(Session.KEYBOARD, game._unlocked_coaches(), ["alpin", "lagon"], race)
+	game._begin_coop_race()
+	var hud := game.get_node("%CoopHUD")
+	for player in race.players:
+		player.spring_ready = true
+		player._take_off()
+	for tick in 210:
+		var spins := Vector2i.ZERO
+		if tick % 30 == 0 and tick < 120:
+			spins = Vector2i(-1 if tick < 90 else 0, 1)
+		race.step(FRAME, [Vector4.ZERO, Vector4.ZERO], 0, spins)
+		notice.advance(FRAME)
+	game._render_coop_race(FRAME)
+	await process_frame
+	_check(not meter.is_visible_in_tree() and hud._airstyle[0]._label.text == "AIRSTYLE ×3"
+			and hud._airstyle[1]._label.text == "AIRSTYLE ×4"
+			and not hud._airstyle[0].get_global_rect().intersects(hud._airstyle[1].get_global_rect()),
+		"Chaque pilote conserve son compteur")
+	await _capture("airstyle-coop")
+	var second := race.players[1]
+	second.airstyle_reward = "super_magnet"
+	second.airstyle_rarity = "R"
+	second.airstyle_pending.append(second.airstyle_reward)
+	second.airstyle_figures = 5
+	notice.reset_notices()
+	second._event("airstyle")
+	_check(notice.text == "J2 · AIRSTYLE ×5 · Super aimant · Rare · En attente", "Annonce du pilote et de la file pleine")
+	audio_node.finish_run()
+	game.queue_free()
+	await create_timer(0.35).timeout
+	if not _failed:
+		print("Compteurs AIRSTYLE, animations réduites, son et notifications de récompense vérifiés.")
+	quit(1 if _failed else 0)

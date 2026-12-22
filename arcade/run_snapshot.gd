@@ -129,6 +129,20 @@ static func decode(bytes: PackedByteArray) -> Run:
 
 
 static func _validate_player(run: Run) -> bool:
+	if run.airstyle_count < 0 or run._airstyle_draws < 0 or run.airstyle_pending.size() > run._airstyle_draws:
+		return false
+	if run._airstyle_draws == 0:
+		if run.airstyle_figures != 0 or not run.airstyle_rarity.is_empty() or not run.airstyle_reward.is_empty():
+			return false
+	elif run.airstyle_figures < 3 or (run.airstyle_figures == 3 and run.airstyle_rarity == "R") \
+			or run.airstyle_reward not in Run.AIRSTYLE_REWARDS.get(run.airstyle_rarity, []):
+		return false
+	if not run.airstyle_pending.is_empty():
+		if run.spell_queue.size() != run.spell_capacity():
+			return false
+		for kind in run.airstyle_pending:
+			if kind not in Run.SPELLS:
+				return false
 	if run.super_shield_charges < 0 or run.super_shield_charges > 3 or (run.super_shield_charges > 0 and not run.shield_active) \
 			or run.super_spring_charges < 0 or run.super_spring_charges > 3 or (run.super_spring_charges > 0 and not run.spring_ready) \
 			or not is_finite(run._jump_start_height) or run._jump_start_height < 0.0:
@@ -255,7 +269,8 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 	if legacy_ball:
 		data._surfer_ball_unlocked = false
 	if target is Run:
-		for key in ["super_shield_charges", "super_spring_charges"]:
+		for key in ["super_shield_charges", "super_spring_charges", "airstyle_count", "airstyle_figures",
+				"airstyle_rarity", "airstyle_reward", "airstyle_pending", "_airstyle_draws"]:
 			data.get_or_add(key, target.get(key))
 		if not data.has("_jump_start_height") and data.get("_jump_scale") is float:
 			data._jump_start_height = 0.45 * data._jump_scale if data.get("jump_height", 0.0) != 0.0 else 0.0

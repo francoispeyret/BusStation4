@@ -11,6 +11,7 @@ const PINK := Color("#ff318b")
 const VIOLET := Color("#8757ff")
 const LIME := Color("#9cff27")
 const MINT := Color("#34ffcc")
+const AIRSTYLE_COLORS := [Color("#22f294"), Color("#109aff"), Color("#9337ff")]
 
 var _count := 0
 var _items: Array[MeshInstance3D] = []
@@ -49,6 +50,8 @@ func render_run(run: Run, coach: Transform3D, model: Dictionary, props: Props, r
 		if p < 0.0 or p >= 1.0:
 			continue
 		match hit.type:
+			"airstyle":
+				_airstyle(coach, model, _origin(run, hit), hit, p)
 			"spell_jump":
 				_jump(coach, model, _origin(run, hit), p, hit.second, hit.spring)
 			"spell_warp":
@@ -106,6 +109,45 @@ func _burst(center: Vector3, p: float, tint: Color, radius: float) -> void:
 		var point := center + Vector3(cos(a) * reach, lift, sin(a) * reach)
 		var size := (0.65 + 0.54 * variation) * (1.0 - t * 0.85)
 		_star(point, size, tint if i % 4 else Color("#fff9ba"), 1.0 - t * t, 1.38, t * 0.25)
+
+
+func _airstyle(coach: Transform3D, model: Dictionary, landing: Vector3, hit: Dictionary, p: float) -> void:
+	# L’onde reste au sol. Les ailes du pilote se déploient au-dessus des roues.
+	var rank := 2 if hit.rarity == "R" else 1 if hit.rarity == "U" else 0
+	var tint: Color = AIRSTYLE_COLORS[rank]
+	var feathers := clampi(hit.figures, 3, 4)
+	var span := 2.6 + (feathers - 3) * 0.85 + rank * 0.36
+	var strength := 1.0 - smoothstep(0.52, 1.0, p)
+	if not _reduced:
+		var shock := minf(1.0, p * 2.25)
+		_ring(landing + Vector3.UP * 0.11, 1.6 + span * shock * (2.0 - shock), tint,
+			1.0 - shock * shock, 8, shock, 0.42)
+	for side: float in [-1, 1]:
+		for i in feathers:
+			var t := float(i) / (feathers - 1)
+			var open := 0.55 if _reduced else smoothstep(0.05 * t, 0.19 + 0.05 * t, p)
+			if open < 0.001:
+				continue
+			var base := Vector3(side * model.width * 0.45, model.height * 0.59 - t * 0.73, 0.25 + t * 1.06)
+			var reach := Vector3(side * span * (1.0 - 0.42 * t), 2.6 - 2.0 * t, -1.75 + 2.15 * t)
+			var tip := base + reach * open
+			var across := tip - base
+			var normal := Vector3(0, 0.65, 0.76)
+			var axes := Basis(across, normal.cross(across).normalized() * 0.88, normal)
+			var paint := tint.lerp(Color.WHITE, 0.14 * t)
+			_draw_piece(coach * Transform3D(axes, base.lerp(tip, 0.5)), paint, strength, Color(0.32, 0, 0, 0))
+			if not _reduced:
+				_star(coach * tip, 0.76 - 0.32 * t, GOLD if rank >= 2 else tint, strength, 1.25, side * p * 0.4)
+	if _reduced:
+		return
+	# Les éclats partent des flancs et retombent dans le sillage.
+	for i in (feathers * 8 + rank * 10):
+		var t := clampf((p - 0.14 * fposmod(i * 0.317, 1.0)) * 1.28, 0.0, 1.0)
+		var side := 1.0 if i % 2 else -1.0
+		var x: float = model.width * 0.45 + span * (0.48 + fposmod(i * 0.618, 1.0)) * t * (2.0 - t)
+		var lift := t * (1.0 - t) * (4.0 + 10.0 * fposmod(i * 0.414, 1.0))
+		var point := coach * Vector3(side * x, 0.62 + lift, -0.5 + t * (2.0 + i % 7))
+		_star(point, 0.37 + 0.08 * (i % 4), tint if i % 5 else Color.WHITE, 1.0 - t * t, 1.36, t)
 
 
 func _golden_shield(coach: Transform3D, model: Dictionary, charges: int, time: float) -> void:

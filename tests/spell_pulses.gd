@@ -95,11 +95,39 @@ func _test() -> void:
 	_run.start(23)
 	_road.render_run(_run)
 	_check(not _road._effects._pulses.visible, "La nouvelle course démarre sans particules.")
+	await _test_airstyle()
 	_test_coop()
 	_road.free()
 	if not _failed:
 		print("Effets de pouvoirs, aspiration, pause et animations réduites vérifiés.")
 	quit(1 if _failed else 0)
+
+
+func _test_airstyle() -> void:
+	var pulses := _road._effects._pulses
+	var previous := 0
+	for tier in [[3, "C", "bike"], [4, "C", "bike"], [4, "U", "super_bike"], [4, "R", "super_saw"]]:
+		_run.start(23)
+		_run.objects.clear()
+		_run.traffic.clear()
+		_run._next_road_item_z = INF
+		_run._traffic._next_spawn = INF
+		_run.store_spell(tier[2])
+		var hit := _run._spell_impact("airstyle", 1.15)
+		hit.figures = tier[0]
+		hit.rarity = tier[1]
+		hit.reward = tier[2]
+		_drive(19)
+		_road.render_run(_run)
+		var count := pulses.multimesh.visible_instance_count
+		_check(count > previous and count < 96, "La célébration suit le nombre de figures puis la rareté")
+		previous = count
+		await _sample("airstyle_%d_%s" % [hit.figures, hit.rarity])
+		_check(pulses.multimesh.visible_instance_count == 2 * hit.figures,
+			"En animations réduites, seules les ailes fixes accompagnent la récompense")
+		_drive(54)
+		_road.render_run(_run)
+		_check(not pulses.visible, "Les ailes disparaissent après l’atterrissage")
 
 
 func _test_coop() -> void:
@@ -130,6 +158,12 @@ func _test_coop() -> void:
 			var coach := _road._partner_stage.coach if i == 0 else _road._stage.coach
 			var target := coach.global_position + Vector3.UP * 3.0
 			_check(center.distance_to(target) < 3.0, "Le bonus rejoint le bus qui le reçoit.")
+	second._grant_airstyle(4)
+	for tick in 25:
+		race.step(FRAME, [Vector4.ZERO, Vector4.ZERO])
+	_road.render_run(first)
+	_check(pulses.visible and pulses._used == 0 and not _road._effects._pulses.visible,
+		"À la fin du vortex, seul le pilote qui a réussi ses figures reçoit les ailes")
 	# Les deux appuis renforcés à pleine vitesse donnent l'écart maximal.
 	for jumper: Run in race.players:
 		race.start(23)
