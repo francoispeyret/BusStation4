@@ -92,6 +92,10 @@ func _check_menus(arcade: Node) -> void:
 	_check(arcade.gamepad_ui.confirm_glyph() == "A", "La première action allume l’indicateur A")
 	_check(not arcade.get_node("%Menu/Layout/Footer").is_visible_in_tree(),
 		"Le passage à la manette conserve l’accueil sans bandeau de touches")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(arcade.get_node("%LoadCoopRun").has_focus(), "La croix rejoint la disquette coop à droite")
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	_check(coop.has_focus(), "La croix revient à Jouer à deux")
 	_tap(JOY_BUTTON_A)
 	_check(arcade._coop_menu.visible, "A ouvre les modes coop")
 	_check_focus_shapes(arcade._coop_menu)

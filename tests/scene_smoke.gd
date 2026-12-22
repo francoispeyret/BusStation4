@@ -116,10 +116,14 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 		"L’accueil distingue les deux départs et les actions secondaires")
 	_check(root.gui_get_focus_owner() == primary, "Le départ reçoit le focus initial à %s" % window_size)
 	var coop := menu.get_node("%Coop") as Button
-	var gap := coop.position.y - primary.get_parent_control().get_rect().end.y
-	_check(workshop.position.is_equal_approx(coop.position + Vector2(0, coop.size.y + gap))
-		and workshop.size.is_equal_approx(coop.size), "Garage est aligné sous Jouer à deux à %s" % window_size)
-	var main := ["Primary", "LoadRun", "Coop", "WorkshopButton", "Scores", "Settings", "More"]
+	var coop_row := coop.get_parent_control()
+	var gap := coop_row.position.y - primary.get_parent_control().get_rect().end.y
+	_check(coop.size.is_equal_approx(primary.size)
+		and menu.get_node("%LoadCoopRun").get_rect().is_equal_approx(menu.get_node("%LoadRun").get_rect()),
+		"Les deux départs et leurs disquettes sont alignés à %s" % window_size)
+	_check(workshop.position.is_equal_approx(coop_row.position + Vector2(0, coop_row.size.y + gap))
+		and workshop.size.is_equal_approx(coop_row.size), "Garage est aligné sous Jouer à deux à %s" % window_size)
+	var main := ["Primary", "LoadRun", "Coop", "LoadCoopRun", "WorkshopButton", "Scores", "Settings", "More"]
 	var extra := ["MoreBack", "HelpKeys", "Updates", "Benchmark", "Credits", "CinematicButton"]
 	var common := ["Previous", "Garage", "Next", "Sound", "Quit"]
 	_check_buttons(menu, window_size, main + common)
@@ -1091,7 +1095,7 @@ func _check_workshop(arcade: Node) -> void:
 	_check(Store.new(arcade.storage_dir).values.talent_points == 12, "Le solde de talents persiste entre deux lancements")
 	await process_frame
 	_check(badge.is_visible_in_tree() and badge.text == "12" and menu.get_global_rect().encloses(badge.get_global_rect())
-		and not badge.get_global_rect().intersects(arcade.get_node("%Coop").get_global_rect())
+		and not badge.get_global_rect().intersects(arcade.get_node("%CoopStart").get_global_rect())
 		and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Le badge reste sous la coop sans intercepter les clics")
 
 	# Un aperçu verrouillé diffère du bus jouable enregistré. Le retour doit conserver les deux.

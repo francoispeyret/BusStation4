@@ -566,8 +566,8 @@ theme_type_variation = &"ExpressCoop"
 toggle_mode = true
 icon = ExtResource("express-save")
 icon_alignment = 1
-accessibility_name = "Charger une course solo ou coop locale"
-tooltip_text = "Charger une course solo ou coop locale"
+accessibility_name = "Charger une course solo"
+tooltip_text = "Charger une course solo"
 
 [node name="SaveRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true
@@ -578,13 +578,28 @@ text = "Sauvegarder la course"
 alignment = 0
 icon = ExtResource("express-save")
 
-[node name="Coop" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+[node name="CoopStart" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+unique_name_in_owner = true
+theme_override_constants/separation = 9
+
+[node name="Coop" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/CoopStart"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 54)
+size_flags_horizontal = 3
 theme_type_variation = &"ExpressCoop"
 text = "Jouer à deux"
 alignment = 0
 icon = ExtResource("express-duo")
+
+[node name="LoadCoopRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/CoopStart"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(54, 54)
+theme_type_variation = &"ExpressCoop"
+toggle_mode = true
+icon = ExtResource("express-save")
+icon_alignment = 1
+accessibility_name = "Charger une course en coop locale"
+tooltip_text = "Charger une course en coop locale"
 
 [node name="WorkshopButton" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
 unique_name_in_owner = true

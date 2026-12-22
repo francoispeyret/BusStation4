@@ -169,6 +169,7 @@ func _ready() -> void:
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
 	%Primary.pressed.connect(_on_primary)
 	%LoadRun.pressed.connect(_open_run_saves)
+	%LoadCoopRun.pressed.connect(_open_run_saves.bind(RunStore.Mode.COOP))
 	%RunSaves.load_requested.connect(_load_run)
 	%SaveRun.pressed.connect(_save_run)
 	%Coop.pressed.connect(_open_coop)
@@ -424,6 +425,7 @@ func _update_garage_action() -> void:
 	primary.text = "Bus verrouillé" if locked else HOME_ACTION
 	primary.tooltip_text = reason if locked else ""
 	%LoadRun.disabled = _garage_reveal
+	%LoadCoopRun.disabled = _garage_reveal
 	%Previous.disabled = _garage_reveal
 	%Garage.disabled = _garage_reveal
 	%WorkshopButton.disabled = _garage_reveal
@@ -604,15 +606,17 @@ func _show_solo_pause() -> void:
 	var summary := "%s · %d m · Tour %d" % [fleet[_coach_index(_race_coach)].name, floori(run.distance), run.lap]
 	_show_menu("En pause", summary, "Reprendre")
 
-func _open_run_saves() -> void:
+func _open_run_saves(mode := RunStore.Mode.SOLO) -> void:
 	if screen != Screen.HOME or _garage_reveal:
 		return
-	var entries := _run_store().list_runs()
+	var coop := mode == RunStore.Mode.COOP
+	var entries := _run_store().list_runs(mode)
 	for entry in entries:
 		for player in entry.get("players", [entry]):
 			player.coach = fleet[_coach_index(player.coach)].name
-	var first: Button = %RunSaves.prepare(entries)
-	_set_panel(%RunSaves, "Sauvegardes", %LoadRun, first)
+	var first: Button = %RunSaves.prepare(entries, coop)
+	_set_panel(%RunSaves, "Sauvegardes coop" if coop else "Sauvegardes solo",
+		%LoadCoopRun if coop else %LoadRun, first)
 
 
 func _can_save_run() -> bool:
@@ -678,7 +682,8 @@ func _capture_run() -> Image:
 func _load_run(id: String) -> void:
 	if screen != Screen.HOME or _active_panel != %RunSaves:
 		return
-	var restored := _run_store().restore(id)
+	var mode := RunStore.Mode.COOP if _panel_opener == %LoadCoopRun else RunStore.Mode.SOLO
+	var restored := _run_store().restore(id, mode)
 	if restored.is_empty():
 		%RunSaves.show_error("Impossible de charger cette course. La sauvegarde est absente, endommagée ou incompatible.")
 		return
@@ -956,7 +961,6 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%Summary.visible = not summary.is_empty()
 	%Primary.text = action
 	%Updates.visible = screen == Screen.HOME
-	%Coop.visible = screen == Screen.HOME
 	%WorkshopButton.visible = screen == Screen.HOME
 	%SaveRun.visible = _can_save_run()
 	var debug_boss := not _coop_active() and run.debug_boss_lap > 0
@@ -1018,7 +1022,7 @@ func _update_gamepad_focus_links() -> void:
 		commands = %MoreBack
 	elif %Primary.disabled:
 		commands = %Coop if screen == Screen.HOME else %CommandsButton
-	for control: Control in [%Primary, %LoadRun, %SaveRun, %Coop, %WorkshopButton, %Scores, %Settings, %More, %CommandsButton, %EndRun,
+	for control: Control in [%Primary, %LoadRun, %Coop, %LoadCoopRun, %SaveRun, %WorkshopButton, %Scores, %Settings, %More, %CommandsButton, %EndRun,
 			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %Quit]:
 		if screen == Screen.RESULTS and control in [%Credits, %Benchmark, %Quit]:
 			control.focus_neighbor_right = NodePath()
@@ -1026,6 +1030,7 @@ func _update_gamepad_focus_links() -> void:
 		control.focus_neighbor_right = control.get_path_to(right) if right else NodePath()
 	if screen == Screen.HOME and not %LoadRun.disabled:
 		%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)
+		%Coop.focus_neighbor_right = %Coop.get_path_to(%LoadCoopRun)
 	%Previous.focus_neighbor_left = %Previous.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_left = %Sound.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_bottom = %Sound.get_path_to(garage) if garage else NodePath()
@@ -1107,7 +1112,7 @@ func _set_panel(panel: Control, title := "", opener: Button = null, entry: Contr
 	%CinematicButton.visible = screen == Screen.HOME
 	%Sound.visible = panel == null
 	%ProfileMenu.visible = active_slot >= 0 and screen == Screen.HOME and panel == null
-	for link: Button in [%LoadRun, %Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:
+	for link: Button in [%LoadRun, %LoadCoopRun, %Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:
 		link.set_pressed_no_signal(link == opener)
 	if panel != null:
 		%PanelTitle.text = title

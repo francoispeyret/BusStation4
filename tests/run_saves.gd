@@ -57,6 +57,8 @@ func _save() -> void:
 	var save: Button = game.get_node("%SaveRun")
 	var frozen := _snapshot()
 	_check(save.is_visible_in_tree() and not frozen.is_empty(), "La pause propose une course à sauvegarder")
+	_check(not game.get_node("%LoadRun").is_visible_in_tree() and not game.get_node("%LoadCoopRun").is_visible_in_tree(),
+		"Les disquettes de chargement restent réservées à l’accueil")
 	save.pressed.emit()
 	_check(game.screen == game.Screen.SAVING and not game.get_node("%DriverControls")._driving,
 		"Mode de sauvegarde sans commandes de conduite")
@@ -85,9 +87,19 @@ func _test() -> void:
 	_check(root.gui_get_focus_owner() == game.get_node("%LoadRun"), "Disquette à droite du départ solo")
 	_tap(JOY_BUTTON_A)
 	await process_frame
-	_check(game.get_node("%RunSaves/Notice").is_visible_in_tree(), "Liste vide expliquée")
+	var empty: Label = game.get_node("%RunSaves/Notice")
+	_check(empty.is_visible_in_tree() and "solo" in empty.text and game.get_node("%PanelTitle").text == "Sauvegardes solo",
+		"La liste vide indique comment sauvegarder en solo")
 	_tap(JOY_BUTTON_B)
-	_check(root.gui_get_focus_owner() == game.get_node("%LoadRun"), "Retour à la disquette")
+	_check(game.get_node("%LoadRun").has_focus(), "Retour à la disquette solo")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(game.get_node("%LoadCoopRun").has_focus(), "La croix descend directement sur la disquette coop")
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	_check(empty.is_visible_in_tree() and "coop locale" in empty.text and game.get_node("%PanelTitle").text == "Sauvegardes coop",
+		"La liste vide indique comment sauvegarder en coop")
+	_tap(JOY_BUTTON_B)
+	_check(game.get_node("%LoadCoopRun").has_focus(), "Retour à la disquette coop")
 	game.get_node("%Primary").pressed.emit()
 	var run: Run = game.run
 	run.start(0xfedcba98)
@@ -131,6 +143,9 @@ func _test() -> void:
 	await process_frame
 
 	await _garage()
+	game.get_node("%LoadCoopRun").pressed.emit()
+	_check(game.get_node("%RunSaves/Notice").is_visible_in_tree() and game.get_node("%RunSaves").rows.get_child_count() == 0,
+		"La liste coop reste vide malgré deux sauvegardes solo")
 	game.get_node("%LoadRun").pressed.emit()
 	await _capture("sauvegardes")
 	var rows: VBoxContainer = game.get_node("%RunSaves").rows
@@ -236,11 +251,34 @@ func _test_coop(mode: String) -> void:
 	await process_frame
 
 	await _garage()
-	game.get_node("%LoadRun").pressed.emit()
+	var solo: Button = game.get_node("%LoadRun")
+	var coop: Button = game.get_node("%LoadCoopRun")
 	var rows: VBoxContainer = game.get_node("%RunSaves").rows
+	solo.pressed.emit()
+	_check(solo.button_pressed and not coop.button_pressed and rows.get_child_count() == 2
+		and rows.get_children().all(func(b): return "Coop" not in b.accessibility_name),
+		"La disquette solo ne montre que les deux courses solo")
+	var entries := Store.new(temp.get_current_dir()).list_runs()
+	game._load_run(entries.front().id)
+	_check(game.screen == game.Screen.HOME and game.get_node("%RunSaves/Notice").is_visible_in_tree(),
+		"La liste solo refuse l’identifiant d’une sauvegarde coop")
+	coop.pressed.emit()
+	var expected := 1 if mode == Session.KEYBOARD else 2
+	_check(coop.button_pressed and not solo.button_pressed and rows.get_child_count() == expected
+		and rows.get_children().all(func(b): return "Coop" in b.accessibility_name)
+		and not game.get_node("%RunSaves/Notice").is_visible_in_tree(),
+		"La disquette coop ne montre que les parties à deux du profil")
+	if rows.get_child_count() == 0:
+		game.queue_free()
+		await process_frame
+		return
 	await _check_rows(rows)
 	await _capture("liste-" + mode)
 	var row: Button = rows.get_child(0)
+	_check(row.has_focus(), "La partie coop la plus récente est sélectionnée")
+	game._load_run(entries.back().id)
+	_check(game.screen == game.Screen.HOME and game.get_node("%RunSaves/Notice").is_visible_in_tree(),
+		"La liste coop refuse l’identifiant d’une sauvegarde solo")
 	var label := "Coop · Clavier" if mode == Session.KEYBOARD else "Coop · Manettes"
 	_check(label in row.accessibility_name and "J1 · L’Alpin" in row.accessibility_name
 		and "J2 · Combi Lagon" in row.accessibility_name, "Les deux bus figurent sur la fiche " + label)

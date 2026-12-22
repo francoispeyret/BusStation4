@@ -159,6 +159,8 @@ func _exercise() -> void:
 	profile.unlock_coach(Store.SPIDER_REWARD_COACH)
 	game._home()
 	_check(game._garage_reveal, "Le nouveau bus de Noé est présenté")
+	_check(game.get_node("%LoadRun").disabled and game.get_node("%LoadCoopRun").disabled,
+		"Les deux chargements attendent la fin de la présentation")
 	await _sign_out(menu)
 	slots.get_child(1).pressed.emit()
 	_check(menu.text == "Mia" and menu.icon == avatar.icon, "Le nom et l’avatar modifiés sont affichés à l’accueil")

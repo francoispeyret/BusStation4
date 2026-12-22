@@ -18,12 +18,13 @@ func _clear_rows() -> void:
 		row.queue_free()
 
 
-func prepare(entries: Array) -> Button:
+func prepare(entries: Array, coop: bool) -> Button:
 	_clear_rows()
 	$Scroll.scroll_vertical = 0
 	$Notice.visible = entries.is_empty()
 	if entries.is_empty():
-		$Notice.text = "Aucune course sauvegardée. En solo ou en coop locale, ouvre le menu de pause pour sauvegarder la course."
+		var mode := "en coop locale" if coop else "solo"
+		$Notice.text = "Aucune sauvegarde %s. En course, ouvre le menu de pause et choisis « Sauvegarder la course »." % mode
 		return null
 	for entry: Dictionary in entries:
 		_add_row(entry)
