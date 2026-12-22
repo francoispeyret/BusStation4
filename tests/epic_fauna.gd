@@ -71,10 +71,23 @@ func _solo(kind: String) -> void:
 		return
 	var model := cast.get_child(0) as Node3D
 	var pose := model.transform
+	if kind in ["ultra_moth", "ultra_butterfly"]:
+		var tangent := Vector3(Run.Road.road_slope(run.road_z - pose.origin.z), 0.0, -1.0).normalized()
+		_check(pose.basis.y.normalized().dot(tangent) > 0.8 and pose.basis.z.y < 0.0,
+			"Antennes dans le sens de la route et ventre en bas pour " + kind)
 	var count := fauna._fx.multimesh.visible_instance_count
 	_check(model.is_visible_in_tree() and pose.is_finite() and count > 0, "Compagnon et particules de " + kind)
 	_check(cast.get_child_count() == (7 if kind == "ultra_ram" else 1), "Taille du groupe de " + kind)
-	_check(fauna._storm.visible == (kind == "ultra_fennec"), "Tempête réservée au fennec")
+	var light := _road._stage.daylight
+	_check((light.sandstorm > 0.0) == (kind == "ultra_fennec"), "Tempête réservée au fennec")
+	if kind == "ultra_fennec":
+		var fog := light.environment
+		_check(fog.fog_enabled and fog.fog_density > 0.9 and fog.fog_depth_end < 80.0
+			and fog.fog_depth_begin >= 18.0, "Le brouillard enveloppe la scène en gardant le car visible")
+		_check(model.cyclone.is_visible_in_tree() and model.cyclone.mesh is CylinderMesh,
+			"Le vortex suit le fennec sur la chaussée")
+		_check(light._sand_bank.visible and is_equal_approx(light._sand_bank.position.x, Run.Road.road_x(run.road_z)),
+			"Banc de sable volumétrique ancré dans la scène")
 	var traffic := kind == "ultra_moth"
 	var pieces := Fauna.displaced(run, "traffic" if traffic else "objects", false)
 	_check(pieces.size() == 1, "Projection d’une seule cible pour " + kind)
@@ -84,6 +97,7 @@ func _solo(kind: String) -> void:
 		_check(models.has(piece.id) and not piece.collected, "Le modèle projeté reste visible pour " + kind)
 		_check(piece.height < 0 if kind == "ultra_butterfly" else piece.height > 0, "Direction de la projection de " + kind)
 	if kind == "ultra_whale":
+		_check_slide(model, run)
 		var pools := 0
 		for item in run.objects:
 			var prop: MeshInstance3D = _road._visible_props[item.id]
@@ -98,11 +112,22 @@ func _solo(kind: String) -> void:
 	_road.set_reduced_motion(true)
 	_road.render_run(run)
 	_check(cast.visible and fauna._fx.multimesh.visible_instance_count < count, "Animations réduites de " + kind)
+	if kind == "ultra_fennec":
+		var still := _road._stage.camera.transform
+		_check(light._sand_bank.material_override.get_shader_parameter("flow") == Vector2.ZERO
+			and model.cyclone.material_override.get_shader_parameter("age") == 0.0, "Sable stabilisé en mode réduit")
+		_road.render_run(run, true)
+		_check(light.sandstorm == 0.0 and not light._sand_bank.visible and not model.cyclone.is_visible_in_tree()
+			and light.environment.fog_density < 0.2, "Le garage retrouve son éclairage habituel")
+		_road.render_run(run)
+		_check(light.sandstorm == 1.0 and _road._stage.camera.transform == still,
+			"Le cadrage réduit reste stable après le retour du garage")
 	_road.set_reduced_motion(false)
 	for tick in 60:
 		run.step(0.2, 0, false)
 	_road.render_run(run)
-	_check(not cast.visible and not fauna._storm.visible and not fauna._fx.visible, "Disparition complète de " + kind)
+	_check(not cast.visible and light.sandstorm == 0.0 and not fauna._fx.visible
+		and (not light._sand_bank or not light._sand_bank.visible), "Disparition complète de " + kind)
 
 
 func _coop() -> void:
@@ -121,7 +146,7 @@ func _coop() -> void:
 	_road.render_run(driver)
 	var fauna := _road._epic_fauna
 	var second := fauna._casts[1]
-	_check(second != null and second.visible and fauna._casts[0].visible and fauna._storm.visible,
+	_check(second != null and second.visible and fauna._casts[0].visible and _road._stage.daylight.sandstorm == 1.0,
 		"Les effets identiques des deux joueurs coexistent")
 	if second != null:
 		var first := fauna._casts[0].get_child(0) as Node3D
@@ -130,4 +155,35 @@ func _coop() -> void:
 		_road.render_run(driver)
 		_check(fauna._casts[1] == second, "Les deux modèles sont conservés entre les images")
 	await _capture("fennecs_coop")
+	driver._clear_spells()
+	_road.render_run(driver)
+	_check(_road._stage.daylight.sandstorm == 1.0 and _road._stage.daylight.environment.fog_depth_begin > 25.0
+		and not fauna._casts[0].visible and second.visible, "J2 entretient la tempête sans masquer le bus de tête")
 	_road.clear_partner()
+
+
+func _check_slide(whale: Fauna.Companion, run: Run) -> void:
+	var wave := whale.tsunami
+	_check(wave.is_visible_in_tree() and wave._spray.visible, "Deux rouleaux et leurs embruns")
+	var z := run.road_z - wave.global_position.z
+	var tangent := Fauna.BossActor.road_pose(run.road_z, 0.0, z - run.road_z, 0.0, _road._stage.camera)
+	var belly := whale.global_transform * Vector3(0, -5.94, 0)
+	_check(belly.distance_to(tangent.origin) < 0.002 and whale.global_basis.x.normalized().dot(-tangent.basis.z) > 0.9,
+		"Ventre au ras de la chaussée et tête dans le sens de la glissade")
+	_check(is_equal_approx(wave._water.get_shader_parameter("age"), run.epic.age),
+		"Les rouleaux partagent l'horloge de la glissade")
+	var test_state := run.epic.duplicate()
+	var before := whale.transform
+	for tick in [54, 80, 107, 148]:
+		test_state.age = tick * FRAME
+		test_state.z = Run.Road.z_at_distance(test_state.origin + 50.0 * test_state.age)
+		wave.slide(whale, test_state, run.road_z, _road._stage.camera, true, 1.0, _road._epic_fauna._fx)
+		var contact := whale.global_transform * Vector3(0, -5.94, 0)
+		var height := Fauna.BossActor.Biomes.ground_bend(contact, _road._stage.camera)
+		_check(absf(contact.y - height) < 0.002 and not wave._spray.visible,
+			"Glissade au sol au-dessus de l’horizon courbe sans embruns en animations réduites")
+	test_state.z = Run.Road.z_at_distance(test_state.origin + Run.SNOWPLOW_METRES)
+	wave.slide(whale, test_state, run.road_z, _road._stage.camera, false, 1.0, _road._epic_fauna._fx)
+	_check(not whale.visible, "La baleine a disparu à 150 m même sous fusée")
+	_road.render_run(run)
+	_check(whale.visible and whale.transform == before, "Pose restaurée après un changement de temps")

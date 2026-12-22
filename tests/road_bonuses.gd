@@ -11,9 +11,7 @@ const PICKUP_POINTS := {"boost": 105, "ticket": 126, "spring": 53, "shock_absorb
 	Run.AttackSpell.SAW: 53, Run.AttackSpell.EAGLE: 53, Run.Surfer.BALL: 53,
 	"warp": 53, "super_spring": 53, "super_shield": 53, "jump": 53, "double_jump": 53,
 	"magnet": 53, "super_magnet": 53, "bike": 53, "super_bike": 53, "super_saw": 53,
-	"super_eagle": 53, "mega_eagle": 53,
-	"ultra_eagle": 53, "ultra_ram": 53, "ultra_moth": 53, "ultra_butterfly": 53, "ultra_turtle": 53,
-	"ultra_cat": 53, "ultra_rabbit": 53, "ultra_fennec": 53, "ultra_whale": 53, "giga_eagle": 53}
+	"super_eagle": 53, "mega_eagle": 53}
 
 var _failed := false
 
@@ -431,6 +429,9 @@ func _test_loot_weights() -> void:
 	run.start(27)
 	run.objects.clear()
 	var counts := _sample_loot(run, 200.0, DRAWS)
+	for kind: String in Run.EPIC_SPELLS:
+		_check(not counts.has(kind) and run._roll_road_loot(200.0, [kind]).is_empty()
+			and not run._add_object(0.0, 25.0, kind), "%s reste réservé à AIRSTYLE" % kind)
 	_check(counts.size() == Run.LOOT_WEIGHTS.size(), "Le tirage peut fournir tous les bonus de route")
 	var total_weight := 0
 	for weight: int in Run.LOOT_WEIGHTS.values():

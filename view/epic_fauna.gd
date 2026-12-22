@@ -4,6 +4,7 @@ extends Node3D
 const BossActor := preload("res://view/boss_actor.gd")
 const Road := preload("res://arcade/road.gd")
 const Fx := preload("res://view/projectile_fx.gd")
+const Tsunami := preload("res://view/epic_tsunami.gd")
 const MODELS := {
 	"ultra_ram": preload("res://assets/giants/ram.glb"),
 	"ultra_whale": preload("res://assets/giants/whale.glb"),
@@ -19,7 +20,6 @@ const COLORS := {
 
 const GOLD := Color("#ffe573")
 const ROSE := Color("#ff57bd")
-const CYAN := Color("#32ecff")
 const SAND := Color("#ff9d28")
 const RAM_FORMATION := [Vector2(0, -2.0), Vector2(-1.9, -0.75), Vector2(1.9, -0.75),
 	Vector2(-0.88, 1.65), Vector2(0.88, 1.65), Vector2(-2.66, 2.85), Vector2(2.66, 2.85)]
@@ -27,13 +27,13 @@ const RAM_FORMATION := [Vector2(0, -2.0), Vector2(-1.9, -0.75), Vector2(1.9, -0.
 var pool_paint := ShaderMaterial.new()
 var _fx := Fx.new()
 var _casts: Array[Node3D] = [null, null]
-var _storm := MeshInstance3D.new()
-var _dust := ShaderMaterial.new()
 
 
 class Companion extends Node3D:
 	var rig: Skeleton3D
 	var skin := ShaderMaterial.new()
+	var cyclone: MeshInstance3D
+	var tsunami: Tsunami
 
 	func _init(kind: String) -> void:
 		var avatar: Node3D = MODELS[kind].instantiate()
@@ -47,6 +47,28 @@ class Companion extends Node3D:
 		skin.set_shader_parameter("daylight_wings", kind == "ultra_butterfly")
 		mesh.material_override = skin
 		mesh.extra_cull_margin = 12.0
+		if kind == "ultra_whale":
+			tsunami = Tsunami.new()
+			add_child(tsunami)
+		if kind == "ultra_fennec":
+			# Un entonnoir en volume par bus. Le brouillard du décor reste commun.
+			cyclone = MeshInstance3D.new()
+			cyclone.top_level = true
+			var wall := CylinderMesh.new()
+			wall.radial_segments = 72
+			wall.rings = 28
+			wall.cap_bottom = false
+			wall.cap_top = false
+			cyclone.mesh = wall
+			cyclone.custom_aabb = AABB(Vector3(-10, -1, -10), Vector3(20, 15, 20))
+			cyclone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var sand := ShaderMaterial.new()
+			sand.shader = preload("res://view/epic_sandstorm.gdshader")
+			sand.set_shader_parameter(&"dust", preload("res://view/cloud_noise.tres"))
+			sand.set_shader_parameter(&"radius", 1.25 * Road.LANE_WIDTH)
+			sand.render_priority = -1
+			cyclone.material_override = sand
+			add_child(cyclone)
 
 	func turn(bone: StringName, axis: Vector3, angle: float) -> void:
 		rig.set_bone_pose_rotation(rig.find_bone(bone), Quaternion(axis, angle))
@@ -56,17 +78,6 @@ func _ready() -> void:
 	pool_paint.shader = preload("res://view/epic_pool.gdshader")
 	add_child(_fx)
 	_fx.multimesh.instance_count = 1024
-	_dust.shader = preload("res://view/epic_sandstorm.gdshader")
-	_dust.set_shader_parameter("dust", preload("res://view/cloud_noise.tres"))
-	_dust.render_priority = 80
-	var sheet := QuadMesh.new()
-	sheet.size = Vector2(2, 2)
-	_storm.mesh = sheet
-	_storm.material_override = _dust
-	_storm.extra_cull_margin = 2.0
-	_storm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_storm.hide()
-	add_child(_storm)
 
 
 func _cast(index: int, kind: String) -> Node3D:
@@ -89,9 +100,6 @@ func _cast(index: int, kind: String) -> Node3D:
 
 func render_run(run, camera: Camera3D, showroom: bool, reduced: bool) -> void:
 	var visible_casts := 0
-	var storm := 0.0
-	var weight := 0.0
-	var focus := Vector2.ZERO
 	_fx.begin_frame()
 	if not showroom:
 		for player in run.contact_drivers():
@@ -109,9 +117,7 @@ func render_run(run, camera: Camera3D, showroom: bool, reduced: bool) -> void:
 					"ultra_whale":
 						_whale(pose, state, run.road_z, camera, reduced, power)
 					"ultra_fennec":
-						focus += _cyclone(pose, player, run.road_z, camera, reduced, power) * power
-						weight += power
-						storm = maxf(storm, power)
+						_cyclone(pose, player, run.road_z, camera, reduced, power)
 					_:
 						_wings(pose, player, run, camera, reduced, power)
 			if not reduced:
@@ -119,13 +125,6 @@ func render_run(run, camera: Camera3D, showroom: bool, reduced: bool) -> void:
 	for index in _casts.size():
 		if _casts[index] != null and not (visible_casts & (1 << index)):
 			_casts[index].hide()
-	_storm.visible = storm > 0.0
-	if _storm.visible:
-		# Deux cyclones décalés partagent un seul voile, sans doubler l'opacité.
-		_storm.global_position = camera.global_position - camera.global_basis.z
-		_dust.set_shader_parameter("strength", storm * (0.40 if reduced else 0.84))
-		_dust.set_shader_parameter("center", focus / weight)
-		_dust.set_shader_parameter("age", 0.0 if reduced else run.time)
 	_fx.end_frame()
 
 
@@ -155,29 +154,7 @@ func _herd(cast: Node3D, state: Dictionary, road_z: float, camera: Camera3D, red
 
 
 func _whale(whale: Companion, state: Dictionary, road_z: float, camera: Camera3D, reduced: bool, power: float) -> void:
-	var base := BossActor.road_pose(road_z, 0.0, state.z - road_z, 0.09, camera)
-	var beat := 0.0 if reduced else sin(state.age * TAU)
-	# Le dos émerge au milieu d'une lame d'eau. La queue achève le plongeon.
-	var size := 0.24 * power
-	var turn := Basis(Vector3.UP, 0.65 + beat * 0.34) * Basis(Vector3.BACK, 0.08 + beat * 0.34)
-	whale.transform = base * Transform3D(turn.scaled(Vector3.ONE * size), Vector3.UP * power * (2.0 + 1.28 * beat))
-	whale.turn("Chest", Vector3.BACK, beat * 0.09)
-	whale.turn("Spine", Vector3.BACK, -beat * 0.23)
-	whale.turn("Peduncle", Vector3.BACK, -beat * 0.30)
-	whale.turn("Flukes", Vector3.BACK, 0.0 if reduced else cos(state.age * TAU) * 0.49)
-	for side: float in [-1, 1]:
-		whale.turn("NearFin" if side > 0 else "FarFin", Vector3.RIGHT, side * beat * 0.25)
-		var edge := base * Vector3(side * 2.7, 0.25, 0)
-		_fx._stamp(Fx.Form.RING, edge, 5.3, CYAN, power * 0.76, base.basis)
-		if reduced:
-			continue
-		for i in 52:
-			var p := fposmod(2.5 * state.age + i * 0.618, 1.0)
-			var height := p * (1.0 - p) * (8.0 + 7.7 * sin(i * 3.5))
-			var point := base * Vector3(side * (1.0 + 7.0 * p), 0.2 + height, 12.0 * p - 4.0 + sin(i) * 2.5)
-			var tint := Color.WHITE if i % 4 == 0 else CYAN
-			_fx._stamp(Fx.Form.HALO, point, 1.3 - p, tint, power * (1.0 - p) * 0.50)
-			_fx._ribbon(point, point + base.basis * Vector3(side * 0.6, (0.5 - p) * 2.5, 1.17), 0.22, tint, power * (1.0 - p))
+	whale.tsunami.slide(whale, state, road_z, camera, reduced, power, _fx)
 
 
 func _wings(insect: Companion, player, run, camera: Camera3D, reduced: bool, power: float) -> void:
@@ -187,26 +164,37 @@ func _wings(insect: Companion, player, run, camera: Camera3D, reduced: bool, pow
 	var t: float = 0.0 if reduced else state.age
 	var lane: float = player.lane_x - 1.13 + 0.30 * sin(t * 2.2)
 	var z: float = player.road_z - run.road_z + 4.5 + 1.55 * cos(t * 2.1)
-	var altitude := 5.8 + 0.33 * sin(t * 5.2)
+	var flap := sin(t * 12.0)
+	var lift := cos(t * 12.0)
+	var altitude := 5.8 + 0.29 * sin(t * 5.2) - 0.11 * flap
 	var base := BossActor.road_pose(run.road_z, lane, z, altitude, camera)
 	var size := 0.23 * power
-	var axes := Basis(Vector3.UP, 0.24 * sin(t * 2.1)) * Basis(Vector3.RIGHT, 1.1)
+	# Le modèle est posé à la verticale, tête vers +Y et dos vers -Z.
+	# Le coucher sur le ventre puis orienter les antennes dans le sens du bus.
+	var bank := -0.16 * sin(t * 2.2)
+	var heading := PI if reduced else PI - 0.16 * cos(t * 2.2)
+	var axes := Basis(Vector3.UP, heading) * Basis(Vector3.BACK, bank) * Basis(Vector3.RIGHT, 1.08)
 	axes = axes.scaled(Vector3.ONE * size)
 	insect.transform = base * Transform3D(axes, axes * Vector3(0, -16.0, 6.35))
-	var flap := sin(t * 12.0)
+	# Les ailes changent d’incidence entre montée et descente.
+	var pitch := Quaternion(Vector3.RIGHT, 0.52 + 0.13 * lift)
 	for side: float in [-1, 1]:
 		var bone := "WingNear" if side < 0 else "WingFar"
-		var beat := Quaternion(Vector3.UP, side * (0.17 + 0.57 * flap))
-		var fan := Quaternion(Vector3.BACK, side * 1.13)
+		var beat := Quaternion(Vector3.UP, side * (0.06 + 0.79 * flap))
+		var fan := Quaternion(Vector3.BACK, side * (1.14 - 0.07 * lift))
 		var index := insect.rig.find_bone(bone)
-		# La pose au repos replie les ailes vers l'abdomen. Rapprocher
-		# les deux attaches une fois les ailes complètement déployées.
-		insect.rig.set_bone_pose_position(index, insect.rig.get_bone_rest(index).origin - Vector3.RIGHT * side * 2.55)
-		insect.rig.set_bone_pose_rotation(index, beat * fan)
+		# Au repos, une aile se replie sur l’autre. Compenser le décalage
+		# entre les deux surfaces pour que les attaches restent sur le thorax.
+		var hinge := insect.rig.get_bone_rest(index).origin - Vector3.RIGHT * side * 2.55
+		hinge += beat * pitch * Vector3.FORWARD * side * 1.48
+		var rotation := beat * pitch * fan
+		insect.rig.set_bone_pose_position(index, hinge)
+		insect.rig.set_bone_pose_rotation(index, rotation)
 		insect.turn("PlumeNear" if side < 0 else "PlumeFar", Vector3.RIGHT, side * flap * 0.31)
-		var eye := base * Vector3(side * size * 4.6, 0.42, 0.11)
-		_fx._stamp(Fx.Form.STAR, eye, 1.09 * power, ROSE if night else GOLD, 0.88 * power)
-	_fx._stamp(Fx.Form.HALO, base.origin, 5.7, tint, 0.22 * power)
+		var jewel := Vector3(side * 1.0, -11.55, -0.85 + 1.5 * side)
+		var eye := insect.transform * (hinge + rotation * jewel)
+		_fx._stamp(Fx.Form.STAR, eye, 0.46 * power, ROSE if night else GOLD, 0.72 * power)
+	_fx._stamp(Fx.Form.HALO, base.origin, 4.6, tint, 0.16 * power)
 	if reduced:
 		return
 	if night:
@@ -221,39 +209,54 @@ func _wings(insect: Companion, player, run, camera: Camera3D, reduced: bool, pow
 		var x: float = sin(7.5 * i + t * 1.46) * (3.4 + p * run.road_half_width)
 		var point := base * Vector3(x, 0.88 * sin(i + t) - p * p * altitude, -p * (12.0 + 18.0 * sin(i * 4.3)))
 		var color := tint if i % 3 == 0 else (ROSE if night or i % 2 else GOLD)
-		_fx._stamp(Fx.Form.STAR, point, 0.28 + 0.42 * pow(sin(i - t * 4.4), 2), color, (1.0 - p) * power)
+		_fx._stamp(Fx.Form.STAR, point, 0.20 + 0.32 * pow(sin(i - t * 4.4), 2), color, (1.0 - p) * power)
 
 
-func _cyclone(fox: Companion, player, road_z: float, camera: Camera3D, reduced: bool, power: float) -> Vector2:
+func _cyclone(fox: Companion, player, road_z: float, camera: Camera3D, reduced: bool, power: float) -> void:
 	var t: float = 0.0 if reduced else player.epic.age
 	var base := BossActor.road_pose(road_z, player.lane_x, player.road_z - road_z, 0.08, camera)
 	var radius := 1.25 * Road.LANE_WIDTH
-	var zoom := 0.09 * power
-	var pose := Basis(Vector3.UP, -0.39 + 0.15 * sin(t * 2.7))
-	fox.transform = base * Transform3D(pose.scaled(Vector3.ONE * zoom), Vector3(0, 5.0 + 0.38 * sin(t * 4.6), -1.7))
+	fox.cyclone.global_transform = base
+	fox.cyclone.material_override.set_shader_parameter(&"age", t)
+	fox.cyclone.material_override.set_shader_parameter(&"strength", power * (0.46 if reduced else 1.0))
+	var zoom := 0.116 * power
+	var rise := 1.0 if reduced else smoothstep(0.0, 0.66, t)
+	var pose := Basis(Vector3.UP, -0.60 + 0.22 * sin(t * 2.7) + (1.0 - rise) * 1.6)
+	var center := Vector3(0, 4.1 + rise * 2.0 + 0.28 * sin(t * 4.6), -1.7)
+	fox.transform = base * Transform3D(pose.scaled(Vector3.ONE * zoom), center)
+	fox.turn("Head", Vector3.LEFT, rise * (0.18 + 0.08 * sin(t * 3.2)))
 	fox.turn("EarLeft", Vector3.UP, 0.29 * sin(t * 6.0))
 	fox.turn("EarRight", Vector3.UP, 0.26 * sin(t * 6.0 + 1.1))
-	var focus := camera.unproject_position(base.origin.lerp(fox.position, 0.45)) / camera.get_viewport().get_visible_rect().size
-	_fx._stamp(Fx.Form.RING, base.origin, radius / 0.89, SAND, power, base.basis)
+	_fx._stamp(Fx.Form.HALO, base * (center + Vector3.FORWARD * 2.6), 4.4, SAND, 0.52 * power)
+	_fx._stamp(Fx.Form.RING, base.origin, radius / 0.89, SAND, 0.53 * power, base.basis)
 	if reduced:
-		return focus
-	for i in 4:
+		return
+	for i in 3:
 		var tip := Vector3.ZERO
-		for j in 26:
-			var p := j / 25.0
-			var angle := t * 6.4 + p * 8.5 + i * TAU * 0.25
-			var r := radius * (0.83 + p * 0.49)
-			var point := base * Vector3(cos(angle) * r, 0.15 + p * 8.2, sin(angle) * r)
+		for j in 38:
+			var p := j / 37.0
+			var angle := t * 5.0 + p * 8.5 + i * TAU / 3.0
+			var r := radius * (0.96 + p * p * 0.82) + 0.34 * sin(t * 3.0 + i + 8.0 * p)
+			var point := base * Vector3(cos(angle) * r, 0.15 + p * 11.6, sin(angle) * r)
 			var tint := SAND if i % 2 else GOLD
-			var strength := power * (1.0 - smoothstep(0.56, 1.0, p)) * (0.64 - 0.33 * sin(angle))
+			var strength := power * (1.0 - smoothstep(0.57, 1.0, p)) * (0.60 - 0.42 * sin(angle))
 			if j > 0:
-				_fx._ribbon(tip, point, 0.27 + 0.25 * p, tint, strength * 0.72)
-			if j % 2 == 0:
-				_fx._stamp(Fx.Form.HALO, point, 1.7, SAND, strength * 0.28)
+				_fx._ribbon(tip, point, 0.12 + 0.31 * p, tint, strength)
+			if j % 3 == 0:
+				_fx._stamp(Fx.Form.HALO, point, 1.4, SAND, strength * 0.26)
 				var spark := point + Vector3(sin(1.3 * j), cos(j + i + t), 0)
-				_fx._stamp(Fx.Form.STAR, spark, 0.39, tint, strength)
+				_fx._stamp(Fx.Form.STAR, spark, 0.35, tint, strength)
 			tip = point
-	return focus
+	# Les grains suivent des orbites excentrées qui s’élargissent en montant.
+	for i in 128:
+		var p := fposmod(t * (0.48 + 0.15 * cos(i)) + i * 0.618, 1.0)
+		var angle := TAU * (i * 0.293 + 1.4 * p)
+		var radial := Vector3(cos(angle), 0, sin(angle))
+		var r := radius + p * p * 7.0 + sin(17.3 * i) * 1.6
+		var pos := radial * r + Vector3.UP * 11.0 * p
+		var wind := Vector3(-radial.z, 0.34, radial.x) * (0.68 + 0.59 * sin(1.7 * i))
+		var energy := sin(p * PI) * (0.64 - 0.32 * radial.z)
+		_fx._ribbon(base * pos, base * (pos + wind), 0.036 + (i % 5) * 0.012, GOLD if i % 3 else SAND, power * energy)
 
 
 func _impacts(road_z: float, player, camera: Camera3D) -> void:

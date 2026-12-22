@@ -333,6 +333,11 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 			if (value is Array or value is Dictionary) and not value.is_same_typed(current):
 				return false
 			target.set(key, value)
+	if target is Run:
+		# Retirer les anciens tirages préchargés sans toucher au toit ni aux récompenses en attente.
+		for i in range(target._objects.size() - 1, -1, -1):
+			if target._objects[i].get("type") in Run.EPIC_SPELLS:
+				target._objects.remove_at(i)
 	if legacy_ball:
 		# La course reprend au tour 60 après la victoire. Le duel peut aussi être encore en attente.
 		var driver: Run = target.world_driver()

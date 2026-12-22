@@ -135,18 +135,15 @@ const OIL_SPILL := "oil_spill"
 const RARE_HAZARDS := ["hypnosis", "stop_sign"]
 const RARE_HAZARD_ROLLS := 40
 const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
-# Les mêmes proportions pour les anciens bonus, en huitièmes de poids.
-# Un ULTRA vaut un quart d’un rare, le GIGA un huitième.
+# Les ULTRA et le GIGA sont exclusivement attribués à l’atterrissage.
 const LOOT_WEIGHTS := {
-	"boost": 192, "ticket": 160, "spring": 104, "shock_absorber": 96, "repair": 72,
-	"bumper": 56, "shield": 40, "snowflake": 8, "ghost": 24, "balloon": 40, "rocket": 16, "alien": 8,
-	AttackSpell.SAW: 24, AttackSpell.EAGLE: 40, Surfer.BALL: 40,
-	"warp": 24, "super_spring": 24, "super_shield": 8,
-	"jump": 40, "double_jump": 24, "magnet": 24, "super_magnet": 8,
-	AttackSpell.BIKE: 40, AttackSpell.SUPER_BIKE: 24, AttackSpell.SUPER_EAGLE: 24,
-	AttackSpell.MEGA_EAGLE: 8, AttackSpell.SUPER_SAW: 8,
-	AttackSpell.ULTRA_EAGLE: 2, "ultra_ram": 2, "ultra_moth": 2, "ultra_butterfly": 2,
-	"ultra_turtle": 2, "ultra_cat": 2, "ultra_rabbit": 2, "ultra_fennec": 2, "ultra_whale": 2, EpicSpell.GIGA: 1,
+	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
+	"bumper": 7, "shield": 5, "snowflake": 1, "ghost": 3, "balloon": 5, "rocket": 2, "alien": 1,
+	AttackSpell.SAW: 3, AttackSpell.EAGLE: 5, Surfer.BALL: 5,
+	"warp": 3, "super_spring": 3, "super_shield": 1,
+	"jump": 5, "double_jump": 3, "magnet": 3, "super_magnet": 1,
+	AttackSpell.BIKE: 5, AttackSpell.SUPER_BIKE: 3, AttackSpell.SUPER_EAGLE: 3,
+	AttackSpell.MEGA_EAGLE: 1, AttackSpell.SUPER_SAW: 1,
 }
 const LOOT_COOLDOWN_METRES := 160.0
 const LOOT_COOLDOWN_OVERRIDES := {
@@ -191,10 +188,6 @@ const FOOTPRINTS := {
 	"jump": [0.68, 0.32], "double_jump": [0.68, 0.32], "magnet": [0.73, 0.35], "super_magnet": [0.73, 0.35],
 	AttackSpell.BIKE: [0.82, 0.35], AttackSpell.SUPER_BIKE: [0.82, 0.35], AttackSpell.SUPER_SAW: [0.82, 0.35],
 	AttackSpell.SUPER_EAGLE: [0.78, 0.70], AttackSpell.MEGA_EAGLE: [0.78, 0.70],
-	AttackSpell.ULTRA_EAGLE: [0.78, 0.70], EpicSpell.GIGA: [0.82, 0.70],
-	"ultra_ram": [0.78, 0.40], "ultra_moth": [0.78, 0.40], "ultra_butterfly": [0.78, 0.40],
-	"ultra_turtle": [0.78, 0.40], "ultra_cat": [0.78, 0.40], "ultra_rabbit": [0.78, 0.40],
-	"ultra_fennec": [0.78, 0.40], "ultra_whale": [0.78, 0.40],
 }
 const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
 
@@ -2367,6 +2360,8 @@ func _road_loot_unlocked(kind: String) -> bool:
 
 
 func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}, allow_clearway := false) -> bool:
+	if type in EPIC_SPELLS:
+		return false
 	_object_id += 1
 	# Les ballons tombés pendant le duel ne font pas partie du tirage de la route.
 	if not _road_loot_unlocked(type) and not (type == Surfer.BALL and boss is Surfer):
@@ -2667,13 +2662,11 @@ func _roll_road_loot(z: float, allowed_loot: Array[String] = []) -> String:
 
 
 static func _loot_cooldown(kind: String) -> float:
-	if kind in EPIC_SPELLS:
-		return 2000.0 if kind == EpicSpell.GIGA else 1000.0
 	return LOOT_COOLDOWN_OVERRIDES.get(kind, LOOT_COOLDOWN_METRES)
 
 
 static func is_pickup(kind: String) -> bool:
-	return LOOT_WEIGHTS.has(kind) or kind in SPELLS
+	return LOOT_WEIGHTS.has(kind)
 
 
 static func _pickup_type(kind: String) -> String:

@@ -11,11 +11,10 @@ const BIKE_RADIUS := 0.46
 const BIKE_WHEELBASE := 1.48
 # Les trois premiers aigles sont présentés ailes déployées, les épiques de face.
 const EAGLES := [Run.AttackSpell.EAGLE, Run.AttackSpell.SUPER_EAGLE, Run.AttackSpell.MEGA_EAGLE]
-const EPICS := Run.EPIC_SPELLS
 const SAWS := Run.AttackSpell.SAWS
 const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien", "surfer_ball", "balloon",
 	"super_shield", "super_spring", "warp", "jump", "double_jump", "magnet", "super_magnet",
-	"bike", "super_bike"] + EAGLES + SAWS + EPICS
+	"bike", "super_bike"] + EAGLES + SAWS
 # Le même repère lumineux suit le pouvoir de la chaussée jusqu’au toit.
 const PICKUP_COLORS := {
 	"snowflake": Color("#19ceff"), "alien": Color("#4bfb74"), "balloon": Color("#ff5035"),
@@ -66,6 +65,10 @@ static func _unit_sphere() -> SphereMesh:
 
 
 static func spell_icon(kind: String) -> Mesh:
+	if kind in Run.EPIC_SPELLS:
+		if not _models.has(kind):
+			_models[kind] = EpicIcons.make(kind, PICKUP_COLORS[kind], _sign_paint)
+		return _models[kind]
 	if kind == Run.Surfer.BALL:
 		return SurferBall.projectile()
 	if kind == "rocket":
@@ -96,9 +99,6 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		speed_limit = int(object.get("speed_limit", Run.DEFAULT_RADAR_LIMIT))
 		key = "radar_%d_%d" % [lane_count, speed_limit]
 	if _models.has(key):
-		return _models[key]
-	if kind in EPICS:
-		_models[key] = EpicIcons.make(kind, PICKUP_COLORS[kind], _sign_paint)
 		return _models[key]
 	if kind in ["bike", "super_bike"]:
 		var roll := Basis(Vector3.BACK, 0.20) * Basis(Vector3.UP, -1.42)

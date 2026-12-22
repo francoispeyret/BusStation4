@@ -11,6 +11,7 @@ var failed := false
 
 
 func _initialize() -> void:
+	_legacy_road()
 	_lifetimes()
 	_fauna()
 	_whale()
@@ -39,11 +40,25 @@ func _quiet(run: Run) -> void:
 	run.target_speed = 0.0
 
 
+func _legacy_road() -> void:
+	var run := Run.new(true, false)
+	run.start(66)
+	_quiet(run)
+	run._grant_airstyle(6)
+	run._grant_airstyle(8)
+	run._add_object(0, 15, "ticket")
+	for kind in Run.EPIC_SPELLS:
+		run.objects.append({"id": run.objects.size() + 1, "type": kind, "z": 50.0})
+	var copy := Snapshot.decode(Snapshot.encode(run))
+	_check(copy != null and copy.objects.size() == 1 and copy.objects[0].type == "ticket"
+		and copy.spell_queue == run.spell_queue, "Reprise sans bonus épiques sur la route, gains AIRSTYLE conservés")
+
+
 func _solo(kind: String) -> Run:
 	var run := Run.new(true, false)
 	run.start(66)
 	_quiet(run)
-	run._add_object(0.0, 0.0, kind)
+	run.store_spell(kind)
 	run.step(FRAME, 0.0, false)
 	_check(run.spell_queue == [kind] and run.epic.is_empty(), "Réserve manuelle " + kind)
 	_check(run.release_spell() and run.active_spell == kind and run.epic.kind == kind, "Activation " + kind)

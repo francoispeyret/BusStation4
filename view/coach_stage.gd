@@ -801,6 +801,11 @@ func _frame() -> void:
 	var aim := lerpf(1.52, height - tan(chase_pitch) * back, sweep * sweep)
 	var facing := Vector3(sin(angle), 0, -cos(angle))
 	camera.position = pivot - facing * radius + Vector3.UP * (aim + tan(pitch) * radius)
+	if daylight.sandstorm > 0.0 and not reduced_motion and not run.boss:
+		# Entrer dans l’œil du cyclone en gardant le bus au même niveau dans le cadre.
+		var drop := daylight.sandstorm * (1.0 - smoothstep(0.0, 6.0, air)) * (1.0 - absf(_giant_shot))
+		camera.position.y -= 2.45 * drop
+		pitch -= 0.105 * drop
 	if _giant_shot != 0.0:
 		# Stabiliser le panorama dans les virages. Le bus reste dans le tiers
 		# opposé au géant et le cadrage conserve le débattement des deux bus.

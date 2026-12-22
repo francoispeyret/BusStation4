@@ -28,12 +28,10 @@ func _test() -> void:
 	var icons: Array[Mesh] = []
 	for kind in Run.EPIC_SPELLS:
 		var icon := Models.spell_icon(kind)
-		var prop := road._props.make_prop(kind)
-		_check(icon != null and icon not in icons and icon == Models.model(kind)
-			and prop.mesh.get_aabb().size.y > 0.8 and prop.has_node("PickupRing"),
-			"La figurine de %s identifie sa réserve et son ramassage lumineux." % kind)
+		_check(icon != null and icon not in icons and icon == Models.spell_icon(kind)
+			and icon.get_aabb().size.y > 0.8 and Models.model(kind) == null and not Run.is_pickup(kind),
+			"La figurine de %s reste réservée au toit." % kind)
 		icons.append(icon)
-		prop.free()
 	for kind in Run.AttackSpell.KINDS:
 		run.start(23)
 		run.objects.clear()

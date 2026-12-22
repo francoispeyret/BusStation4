@@ -169,7 +169,7 @@ Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à l
 
 ### Sorts épiques
 
-Les neuf ULTRA de puissance 5 et le GIGA de puissance 10 apparaissent très rarement sur la route. Vous pouvez aussi les gagner en [AIRSTYLE](#récompenses-airstyle). Ils attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
+Les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Réussissez six ou sept figures en un saut pour obtenir l’un des neuf ULTRA de puissance 5, ou huit figures et plus pour le GIGA aigle de puissance 10. Ils attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
 
 | Sort | Effet |
 | --- | --- |
@@ -180,8 +180,8 @@ Les neuf ULTRA de puissance 5 et le GIGA de puissance 10 apparaissent très rare
 | ULTRA tortue | Une carapace protège les deux bus pendant 6 s. Chaque pilote récupère un quart de cœur toutes les demi-secondes. |
 | ULTRA chat | Pendant 6 s, le chat lance des balles depuis le bord de l’écran sur les obstacles et les véhicules. |
 | ULTRA lapin | Décollez puis rappuyez sur **Lancer un sort** pour ressauter à volonté pendant 10 s, même en vol. Le ressort est inclus. Les relances aériennes prolongent votre série sans multiplier les points de décollage. |
-| ULTRA fennec | Pendant 5 s, le cyclone de sable large de deux voies et demie emporte les obstacles et les véhicules à moins de 10 m du bus. |
-| ULTRA baleine | La vague balaie 150 m, laisse les bonus et les tremplins en place et remplace chaque obstacle par une flaque d’eau. |
+| ULTRA fennec | Un brouillard de sable enveloppe la route pendant 5 s. Le cyclone large de deux voies et demie emporte les obstacles et les véhicules à moins de 10 m du bus. |
+| ULTRA baleine | La baleine glisse sur 150 m entre deux déferlantes. Elle laisse les bonus et les tremplins en place et remplace chaque obstacle par une flaque d’eau. |
 | GIGA aigle | Un griffon géant porte un nain qui abat son marteau et foudroie les ennemis pendant 5 s. |
 
 ### Figures en vol

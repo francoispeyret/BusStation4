@@ -273,8 +273,7 @@ func _test_ultra_eagle() -> void:
 	for row in 6:
 		for lane in [-1, 0, 1]:
 			run._add_object(lane, _relative_z(run, 20.0 + 16.0 * row), "barrier")
-	_collect(run, AttackSpell.ULTRA_EAGLE)
-	_check(run.spell_queue == [AttackSpell.ULTRA_EAGLE] and run.release_spell(), "Ramassage et lancement de l’ULTRA aigle")
+	_check(run.store_spell(AttackSpell.ULTRA_EAGLE) and run.release_spell(), "Stockage et lancement de l’ULTRA aigle")
 	var lead := run.attack_spell
 	if lead == null:
 		return
