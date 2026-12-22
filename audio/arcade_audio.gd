@@ -224,6 +224,17 @@ func play_cue(stream: AudioStream) -> void:
 	cue.stream = stream
 	cue.play()
 
+func play_pickup(kind: String) -> void:
+	# Remplacer le bip de mise en réserve. Les effets gardent leur timbre
+	# et les récompenses AIRSTYLE ont déjà un jingle par rareté.
+	if kind in Run.SPELLS:
+		effect("pickup_popup")
+	else:
+		effect(kind)
+		if not kind.begins_with("airstyle_"):
+			_play_effect(_samples["pickup_popup"], -6.0, 1.0)
+
+
 func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 	if kind == "boss_hit" and boss_id in ["alien", SPIDER_ID, JACKIE_ID, Gwen.ID]:
 		return

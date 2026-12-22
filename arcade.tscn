@@ -19,6 +19,7 @@
 [ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
 [ext_resource type="Script" path="res://ui/combo.gd" id="combo"]
 [ext_resource type="Script" path="res://ui/score_gains.gd" id="score_gains"]
+[ext_resource type="Script" path="res://ui/pickup_popup.gd" id="pickup_popup"]
 [ext_resource type="Script" path="res://ui/radar_flash.gd" id="radar_flash"]
 [ext_resource type="Texture2D" path="res://assets/busstation4-title.png" id="10"]
 
@@ -150,6 +151,14 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 visible = false
+
+[node name="PickupPopup" type="TextureRect" parent="UI/Screen/HUD"]
+unique_name_in_owner = true
+visible = false
+mouse_filter = 2
+texture_filter = 4
+expand_mode = 1
+script = ExtResource("pickup_popup")
 
 [node name="ScoreGains" type="Control" parent="UI/Screen/HUD"]
 unique_name_in_owner = true

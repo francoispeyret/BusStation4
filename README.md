@@ -151,6 +151,8 @@ En solo, un **drift** déplace le bus de 0,6 à 1,5 voie selon le rang d’Esqui
 
 ### Sorts et effets
 
+Quand vous ramassez un objet, son icône rebondit au-dessus des cœurs avec un bref signal sonore. À la réception d’un saut, les récompenses AIRSTYLE s’affichent au même endroit avec le son de leur rareté. Si un aimant attire plusieurs objets, les icônes se succèdent dans l’ordre du ramassage. Avec les animations réduites, elles apparaissent en fondu.
+
 Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A / croix** à la manette pour lancer le premier. La **fusée** attend elle aussi votre signal. Elle propulse les deux bus sur 400 m et protège encore deux secondes après la poussée, sauf contre les bus et les camions.
 
 | Pouvoir | Utilisation |
