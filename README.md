@@ -20,7 +20,7 @@ Choisissez **Jouer en solo** ou **Jouer à deux** pour partir. Les flèches de l
 
 Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits. En course, appuyez sur **P** ou **Échap**, puis sélectionnez **Commandes** pour consulter ou modifier les touches.
 
-Dans **Plus → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revoir le montage de la version 0.92.0 en temps réel. Vous pouvez aussi le lancer pendant une pause en solo ou en coop. **Échap**, la touche de retour de la manette, un clic ou un appui sur l’écran vous ramènent aux crédits. La musique suit le volume **Musique** des réglages audio.
+Dans **Plus → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour voir le montage de la version 0.99.1 en temps réel. On y choisit le moteur dans le garage de carrière avant de prendre la route en duo et de déchaîner les sorts ULTRA du Fennec et de l’Aigle. Vous pouvez aussi le lancer pendant une pause en solo ou en coop. **Échap**, la touche de retour de la manette, un clic ou un appui sur l’écran vous ramènent aux crédits. La musique suit le volume **Musique** des réglages audio.
 
 ![L’Écolier sur la route à côté du menu de départ](docs/media/accueil-depart-express.png)
 

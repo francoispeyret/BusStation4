@@ -24,9 +24,47 @@ func _press_key(code: Key) -> void:
 		root.push_input(event, true)
 
 
+func _check_garage(trailer: Node, cut: int, end: int) -> void:
+	var garage = trailer._garage
+	var workshop = garage._workshop
+	var focus := root.gui_get_focus_owner()
+	_check(trailer._garage_view.gui_disable_input and workshop.profile == garage
+		and trailer._image.texture == trailer._garage_view.get_texture() and trailer._image.material == null,
+		"Atelier de démonstration isolé et sans recadrage")
+	trailer.seek_frame(cut + 34)
+	_check(workshop._highlighted == 1 and not workshop._tree.visible, "Sélection du moteur")
+	trailer.seek_frame(end - 1)
+	_check(workshop._tree.visible and workshop._station == 1 and workshop._tree._branch[0] == "speed"
+		and workshop._tree.modulate.a == 1.0, "Ouverture de la branche Vitesse de pointe")
+	_check(root.gui_get_focus_owner() == focus, "Le garage ne capture pas le clavier")
+
+
+func _check_action(trailer: Node, shot: Dictionary) -> void:
+	var run = trailer._shot.run
+	var road = trailer.road
+	if shot.id == "coop":
+		trailer.seek_frame(shot.at + 204)
+		_check(road._partner != null and road._partner != run and road._partner_stage.coach_id == "lagon"
+			and road._partner.jump_height > 0.0 and run.jump_height > 0.0
+			and road._driver_label.visible and road._partner_label.visible, "Saut simultané de J1 et J2")
+	else:
+		_check(road._partner == null and road._stage.companion == null, "Retour à un seul bus après la coop")
+	if shot.id == "ultra_fennec":
+		trailer.seek_frame(shot.at + 60)
+		_check(run.active_spell == shot.id and run.epic.get("kind") == shot.id, "Cyclone du Fennec")
+	if shot.id == "ultra_eagle":
+		trailer.seek_frame(shot.at + 60)
+		var lead = run.attack_spell
+		_check(run.active_spell == shot.id and lead != null and lead.left_wing != null
+			and lead.right_wing != null, "Vol des trois aigles")
+
+
 func _check_shots(trailer: Node) -> void:
-	_check(SHOTS.size() == 48 and SHOTS[0].at == 0 and SHOTS[-1].id == "logo" and SHOTS[-1].at == 4472,
+	_check(SHOTS[0].at == 0 and SHOTS[-1].id == "logo" and SHOTS[-1].at == 4472,
 		"Le montage démarre à zéro et révèle le logo sur le dernier accord")
+	var ids := SHOTS.map(func(shot): return shot.id)
+	for id in ["garage", "coop", "ultra_fennec", "ultra_eagle"]:
+		_check(ids.count(id) == 1, "Présence du plan %s" % id)
 	var camera: Camera3D = trailer.road._stage.camera
 	for i in SHOTS.size():
 		var shot: Dictionary = SHOTS[i]
@@ -37,8 +75,13 @@ func _check_shots(trailer: Node) -> void:
 		_check(trailer.frame == shot.at and camera.transform.is_finite(), "Coupe vers %s" % shot.id)
 		if shot.has("bus"):
 			_check(trailer.road._stage.coach_id == shot.bus, "Bus du plan %s" % shot.id)
-		if shot.id != "logo":
+		if shot.id == "garage":
+			_check_garage(trailer, shot.at, end)
+		elif shot.id != "logo":
+			_check(trailer._image.texture == trailer._viewport.get_texture()
+				and trailer._image.material != null, "Rendu 3D du plan %s" % shot.id)
 			var pose := camera.transform
+			_check_action(trailer, shot)
 			trailer.seek_frame(end - 1)
 			_check(not pose.is_equal_approx(camera.transform), "Travelling du plan %s" % shot.id)
 	trailer.seek_frame(FRAMES - 1)
@@ -100,6 +143,8 @@ func _test() -> void:
 	button.pressed.emit()
 	_check(arcade._trailer != null and arcade._trailer.frame == 0, "Relecture depuis la pause")
 	if arcade._trailer != null:
+		arcade._trailer.seek_frame(600)
+		_check(arcade._trailer._garage._workshop._tree.visible, "Accès direct au moteur pendant la pause")
 		arcade._trailer.seek_frame(4200)
 		_press_key(KEY_ESCAPE)
 		await process_frame

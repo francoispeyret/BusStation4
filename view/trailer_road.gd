@@ -22,6 +22,7 @@ func hide_encounters() -> void:
 
 
 func begin_shot(run: Run, coach: String) -> void:
+	clear_partner()
 	set_coach(coach)
 	if _encounters.has(run):
 		_boss_view.hide()

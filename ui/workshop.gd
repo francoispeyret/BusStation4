@@ -72,7 +72,8 @@ func _ready() -> void:
 		button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		button.mouse_entered.connect(_clear)
 		button.focus_entered.connect(_clear)
-	get_viewport().mouse_exited.connect(_clear)
+	if get_viewport() is Window:
+		get_viewport().mouse_exited.connect(_clear)
 	get_viewport().size_changed.connect(_resize)
 	resized.connect(_resize)
 	_resize()

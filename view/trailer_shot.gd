@@ -4,13 +4,15 @@ extends RefCounted
 
 const Run := preload("res://arcade/run.gd")
 const Road := Run.Road
+const Coop := preload("res://view/trailer_coop.gd")
+const Spells := preload("res://view/trailer_spells.gd")
 const Boss := preload("res://view/trailer_boss.gd")
 const Edit := preload("res://view/trailer_shots.gd")
 const SEED := 27
 
 var run: Run
 var shot: Dictionary
-var _boss: Boss
+var _action: RefCounted
 var _giant: bool
 var _length: int
 
@@ -18,10 +20,18 @@ var _length: int
 func _init(index: int) -> void:
 	shot = Edit.SHOTS[index]
 	_length = Edit.SHOTS[index + 1].at - shot.at
-	if shot.get("mode") == "boss":
-		_boss = Boss.new()
-		_boss.start(shot.id)
-		run = _boss.run
+	match shot.get("mode"):
+		"coop":
+			_action = Coop.new()
+			_action.start()
+		"spell":
+			_action = Spells.new()
+			_action.start(shot.id)
+		"boss":
+			_action = Boss.new()
+			_action.start(shot.id)
+	if _action:
+		run = _action.run
 		return
 
 	run = Run.new(true, false)
@@ -43,8 +53,8 @@ func _distance(metres: float) -> float:
 
 
 func render(road, frame: int) -> void:
-	if _boss:
-		_boss.render(road, frame)
+	if _action:
+		_action.render(road, frame)
 		return
 	var u := float(frame) / (_length - 1)
 	var seconds := float(frame) / Edit.FPS

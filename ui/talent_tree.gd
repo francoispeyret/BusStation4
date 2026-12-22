@@ -111,7 +111,8 @@ func open(station: int, profile: Node) -> void:
 			button.get_node("Name").text = NAMES[id]
 	show()
 	_select(0)
-	_nodes[0].grab_focus()
+	if not get_viewport().gui_disable_input:
+		_nodes[0].grab_focus()
 
 
 func _select(index: int) -> void:

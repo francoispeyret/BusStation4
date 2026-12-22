@@ -3,13 +3,13 @@ extends TextureRect
 
 const Edit := preload("res://view/trailer_shots.gd")
 const TITLE: int = Edit.SHOTS[-1].at
-const WAKE := [123, 251, 395, 523, 667, 794, 939, 1066]
-const DRUMS := [1211, 1347, 1482, 1618, 1754, 1890, 2026, 2102, 2162, 2221]
+const WAKE := [123, 251, 667, 794, 939, 1066]
+const DRUMS := [1211, 1347, 1482, 1550, 1618, 1686, 1754, 1890, 2026, 2102, 2162, 2221]
 const OFFBEAT := [225, 497, 769, 1041, 1287, 1423, 1559, 1703, 1831, 1966, 2374, 2646, 2918, 3309]
 const ACCENTS := [2298, 2434, 2570, 2841, 2978, 3113, 3249, 3385, 3521, 3657, 3793, 3878, 3903, 3929, 4064, 4200, 4336]
 const JOLTS := [2298, 3385, 3521, 3657, 3759, 3793, 3878, 3903, 3929, 4064, 4127, 4200, 4336]
 const RAPID := [3351, 3360, 3368, 3376, 4384, 4413, 4440, 4453, 4461]
-const TRANSITIONS := [395, 667, 1211, 1754, 2298, 2570, 3385, 3521, 3657, 3793, 3929, 4200, 4336, TITLE]
+const TRANSITIONS := [395, 667, 1211, 1754, 2298, 2434, 2570, 2978, 3385, 3521, 3657, 3793, 3929, 4200, 4336, TITLE]
 
 var _effect: ShaderMaterial
 var _reduced: bool
@@ -22,6 +22,11 @@ func setup(reduced_motion: bool) -> void:
 	_effect.shader = preload("res://view/trailer_finish.gdshader")
 	_effect.set_shader_parameter(&"ticket", preload("res://assets/busstation4-title.png"))
 	material = _effect
+
+
+func show_source(source: SubViewport, effects := true) -> void:
+	texture = source.get_texture()
+	material = _effect if effects else null
 
 
 func sample(frame: int, cut: int) -> void:
@@ -67,7 +72,7 @@ static func _pulse(frame: int, beats: Array, duration: float) -> float:
 static func _push(frame: int, cut: int) -> float:
 	var age := frame - cut
 	match cut:
-		123, 395: return 0.017 * smoothstep(0.0, 125.0, age)
+		123: return 0.017 * smoothstep(0.0, 125.0, age)
 		2570: return 0.045 * smoothstep(2570.0, 2818.0, frame) * (1.0 - smoothstep(2841.0, 2928.0, frame))
 		3385: return 0.067 * smoothstep(21.0, 123.0, age)
 		3521: return 0.060 * smoothstep(3.0, 78.0, age)

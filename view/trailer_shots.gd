@@ -1,5 +1,5 @@
 extends RefCounted
-## Feuille de montage de la bande-annonce 0.92.0, aux images du master à 60 Hz.
+## Feuille de montage de la bande-annonce 0.99.1, aux images du master à 60 Hz.
 ## « start » et « end » sont en mètres (distance au géant pour les plans giant).
 ## Caméra initiale et finale : azimut, rayon, hauteur, hauteur visée, champ,
 ## roulis, visée avant, visée latérale, inclinaison. Angles en degrés.
@@ -8,41 +8,43 @@ extends RefCounted
 const FPS := 60
 const FRAMES := 79 * FPS
 const SHOTS := [
-	# Départ dans les Collines et arrêt au village.
+	# L’Alpin, préparation du moteur et arrêt au village.
 	{"at": 0, "id": "phares", "biome": "hills", "start": 170, "end": 206, "light": 263, "ease": 0.6,
 		"camera": [[161, 4.4, 0.74, 0.98, 36, -6, 2.0, 0.57, 0], [179, 5.25, 0.78, 1.3, 42, 0, 1.6, 0, 0]]},
 	{"at": 123, "id": "alpin", "biome": "hills", "start": 206, "end": 308, "light": 273, "clock": 1.5,
 		"ramp": -0.18, "ease": 0.82,
 		"camera": [[166, 7.3, 1.15, 1.61, 46, -3, 0, 0, 0], [53, 12.0, 4.6, 1.77, 52, 2, 1, -0.8, 0]]},
-	{"at": 395, "id": "sentier", "biome": "hills", "start": 308, "end": 438, "light": 5, "ease": 0.6,
+	{"at": 395, "id": "garage"},
+	{"at": 667, "id": "sentier", "biome": "hills", "start": 308, "end": 373, "light": 5, "ease": 0.6,
 		"camera": [[28, 9.3, 3.8, 1.5, 53, 2, 0, 0, 7], [-8, 15.2, 8.4, 1.55, 59, -2, 0, 0, 13]],
-		"vehicles": [["car", -1, 31, 15], ["bus", 1, 142, -12]]},
-	{"at": 667, "id": "quai", "biome": "village", "start": 925, "end": 961.835493, "light": 27,
+		"vehicles": [["car", -1, 31, 15], ["bus", 1, 83, -12]]},
+	{"at": 794, "id": "quai", "biome": "village", "start": 925, "end": 961.835493, "light": 27,
 		"camera": [[-20, 11, 6.6, 1.3, 61, 1, 1, -1.3, 9], [-26, 8.9, 3.8, 1.35, 57, -1, 0, -1.3, 6]],
 		"lane": [[0, 0], [1, -1.85]],
 		"tempo": [[0, 925, 65], [1, 961.835493, 0]]},
-	{"at": 794, "id": "voyageurs", "biome": "village", "start": 961.835493, "end": 961.835493, "light": 29,
+	{"at": 896, "id": "voyageurs", "biome": "village", "start": 961.835493, "end": 961.835493, "light": 29,
 		"camera": [[-159, 6.9, 1.25, 1.15, 47, 0, 1.1, -1.55, 0], [-149, 6, 1.59, 1.21, 48, -2, 1.05, -1.42, 0]],
 		"boarding": [0, 1],
 		"lane": [[0, -1.85], [1, -1.85]]},
-	{"at": 939, "id": "depart", "biome": "village", "start": 961.835493, "end": 989, "light": 31,
+	{"at": 1007, "id": "depart", "biome": "village", "start": 961.835493, "end": 989, "light": 31,
 		"camera": [[24, 11.8, 4.2, 1.48, 48, -3, 0, -1, 2], [40, 9.5, 2.1, 1.56, 44, 2, 1, 0, 1]], "boarding": [1, 1],
 		"lane": [[0, -1.85], [1, -1]],
 		"tempo": [[0, 961.835493, 0], [1, 989, 47]]},
-	{"at": 1066, "id": "clocher", "biome": "village", "start": 990, "end": 1064, "light": 33,
+	{"at": 1109, "id": "clocher", "biome": "village", "start": 990, "end": 1064, "light": 33,
 		"camera": [[9, 10, 5, 1.6, 53, 1, 0, 0, 9], [-12, 15, 16, 1.6, 63, -3, 0, 0, 12]],
 		"lane": [[0, -1], [0.63, 0], [1, 0]],
 		"vehicles": [["car", 1, 60, -12], ["work_van", -1, 78, 13]]},
 
-	# Percussions, paysages puis défilé des bus.
-	{"at": 1211, "id": "foret", "biome": "forest", "start": 326, "end": 407, "light": 30, "ramp": 0.38,
+	# Sur les percussions, deux angles en coop puis un paysage tous les deux temps.
+	{"at": 1211, "id": "coop", "mode": "coop", "bus": "alpin"},
+	{"at": 1482, "id": "foret", "biome": "forest", "start": 326, "end": 368, "light": 30, "ramp": 0.38,
 		"camera": [[-8, 14, 9, 1.6, 63, -3, 0, 0, 12], [6, 12, 4, 1.6, 57, 3, 0, 0, 9]]},
-	{"at": 1347, "id": "mesa", "biome": "mesa", "start": 368, "end": 459, "light": 93, "ramp": 0.38,
+	{"at": 1550, "id": "mesa", "biome": "mesa", "start": 368, "end": 416, "light": 93, "ramp": 0.38,
 		"camera": [[6, 12, 4, 1.6, 57, 3, 0, 0, 9], [-29, 13, 6.1, 1.8, 58, -4, 0, 0, 8]],
-		"vehicles": [["motorcycle", 1, 79, -17]]},
-	{"at": 1482, "id": "mer", "biome": "beach", "start": 163, "end": 249, "light": 102, "ramp": 0.38,
+		"vehicles": [["motorcycle", 1, 50, -17]]},
+	{"at": 1618, "id": "mer", "biome": "beach", "start": 163, "end": 208, "light": 102, "ramp": 0.38,
 		"camera": [[-29, 13, 6.1, 1.8, 58, -4, 0, 0, 8], [-7, 12, 7.8, 1.6, 57, 2, 0, 0, 10]]},
-	{"at": 1618, "id": "pont", "biome": "bridge", "start": 195, "end": 308, "light": 186, "ramp": 0.43,
+	{"at": 1686, "id": "pont", "biome": "bridge", "start": 195, "end": 249, "light": 186, "ramp": 0.43,
 		"camera": [[-7, 12, 7.8, 1.6, 57, 2, 0, 0, 10], [0, 9, 2.15, 1.45, 54, 0, 0, 0, 3]]},
 	{"at": 1754, "id": "neon", "bus": "neon", "biome": "city", "start": 317, "end": 394, "light": 207,
 		"ease": 0.26,
@@ -61,35 +63,32 @@ const SHOTS := [
 		"camera": [[251, 4, 1.02, 0.91, 40, 4, 2.1, 0, 0], [239, 3.8, 0.46, 0.51, 35, -1, 2.05, 0, 0]],
 		"tempo": [[0, 345, 12], [1, 350, 2]]},
 
-	# Turbo et géants. Ralenti sur le saut de la Baleine.
-	{"at": 2298, "id": "boost", "bus": "dragster", "biome": "desert", "start": 350, "end": 519, "light": 105,
+	# Le cyclone et les aigles encadrent la suspension de la Baleine.
+	{"at": 2298, "id": "boost", "bus": "dragster", "biome": "desert", "start": 350, "end": 445, "light": 105,
 		"ease": 0.67, "rocket": true,
 		"camera": [[310, 11, 2.1, 2.4, 66, 6, 0, 0, 0], [364, 16, 6.1, 1.51, 67, -5, 0, 0, 10]],
 		"props": [["cone", -1, 389], ["barrier", 1, 441]],
 		"vehicles": [["car", 1, 59, 12], ["work_van", -1, 123, 14], ["car", 1, 182, -8]]},
-	{"at": 2434, "id": "fennec", "mode": "giant", "bus": "dragster", "start": 75, "end": 8, "light": 165,
+	{"at": 2374, "id": "fennec", "mode": "giant", "bus": "dragster", "start": 75, "end": 8, "light": 165,
 		"ramp": 0.35, "f0": 1, "f1": 0.68, "roll0": 3, "roll1": -3, "pitch1": 3, "yaw1": 6},
-	{"at": 2510, "id": "hermit_crab", "mode": "giant", "start": 59, "end": 13, "light": 170, "ramp": 0.25,
-		"f0": 0.96, "f1": 0.66, "roll0": -4, "roll1": 2, "pitch1": 4, "yaw1": -9},
+	{"at": 2434, "id": "ultra_fennec", "mode": "spell", "bus": "dragster"},
 	{"at": 2570, "id": "whale", "mode": "giant", "start": 146, "end": -29, "light": 182, "clock": 0.43,
 		"f0": 1.025, "f1": 1.025, "roll0": -4, "roll1": 4,
 		"tempo": [[0, 146, -271], [0.3488943488943489, 67, -25], [0.6486486486486487, 59, -24], [0.6756756756756757, 56.2, -177], [1, -29, -300]],
 		"motion": [[0, 5, 9], [0.3488943488943489, 7.63, 1], [0.6658476658476659, 7.88, 1], [1, 10.4, 9]]},
-	{"at": 2978, "id": "stag", "mode": "giant", "start": 66, "end": 8, "light": 28, "ramp": 0.4, "f0": 1.03,
+	{"at": 2978, "id": "ultra_eagle", "mode": "spell", "bus": "neon"},
+	{"at": 3113, "id": "hermit_crab", "mode": "giant", "start": 59, "end": 13, "light": 170, "ramp": 0.25,
+		"f0": 0.96, "f1": 0.66, "roll0": -4, "roll1": 2, "pitch1": 4, "yaw1": -9},
+	{"at": 3164, "id": "stag", "mode": "giant", "start": 66, "end": 8, "light": 28, "ramp": 0.4, "f0": 1.03,
 		"f1": 0.78, "roll0": 4, "roll1": -3, "pitch1": 4, "yaw1": 8},
-	{"at": 3054, "id": "rabbit", "mode": "giant", "start": 76, "end": 15, "light": 229, "ramp": 0.4, "f0": 1.05,
+	{"at": 3215, "id": "rabbit", "mode": "giant", "start": 76, "end": 15, "light": 229, "ramp": 0.4, "f0": 1.05,
 		"f1": 0.76, "roll0": -3, "roll1": 4, "pitch1": 3, "yaw1": -5},
-	{"at": 3113, "id": "moth", "mode": "giant", "start": 67, "end": 5, "light": 203, "ramp": 0.3, "f0": 1.0,
+	{"at": 3266, "id": "moth", "mode": "giant", "start": 67, "end": 5, "light": 203, "ramp": 0.3, "f0": 1.0,
 		"f1": 0.66, "roll0": -5, "roll1": 3, "pitch1": 2, "yaw1": -5},
-	{"at": 3190, "id": "cat", "mode": "giant", "start": 55, "end": 3, "light": 179, "ramp": 0.45, "f0": 0.96,
+	{"at": 3309, "id": "cat", "mode": "giant", "start": 55, "end": 3, "light": 179, "ramp": 0.45, "f0": 0.96,
 		"f1": 0.64, "roll0": 3, "roll1": -3, "pitch1": 4, "yaw1": 6},
 
-	# Évitement et combats.
-	{"at": 3249, "id": "trafic", "biome": "city", "start": 314, "end": 392, "light": 205, "follow": 0.38,
-		"camera": [[3, 14, 9, 1.5, 65, -3, 0, 0, 12], [-11, 10, 4, 1.45, 57, 3, 0, 0, 7]],
-		"lane": [[0, 0], [0.19, 0], [0.42, -1], [0.58, -1], [0.88, 0], [1, 0]],
-		"props": [["barrier", 1, 348], ["cone", 0, 364]],
-		"vehicles": [["bus", 0, 35, -7], ["car", 1, 55, 10], ["convertible", -1, 85, -12]]},
+	# Face aux boss.
 	{"at": 3351, "id": "regard", "biome": "city", "start": 392, "end": 414, "light": 207,
 		"camera": [[167, 6.7, 1.42, 1.68, 49, -2, 0, 0, 0], [181, 4.7, 1.6, 1.52, 49, 0, 0, 0, 0]]},
 	{"at": 3385, "id": "taxi", "mode": "boss"},

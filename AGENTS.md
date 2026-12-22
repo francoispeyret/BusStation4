@@ -86,7 +86,7 @@ Après l’import, les tests Godot ci-dessous sont autonomes. Pour vérifier le 
 | `startup.gd` | Sélection du profil, arrivée au garage et départ. Avec une fenêtre, contrôle aussi la progression et la libération des illustrations. Ajouter `-- --reduced --level-test` pour tester les animations réduites et le sélecteur de tours. |
 | `loading_screen.gd` | Avec une fenêtre, contrôle l’affiche, le défilement et plusieurs formats. Ajouter `-- /chemin/vers/dossier` pour y enregistrer les captures, dont `boot.png` à recopier dans `assets/boot-splash.png` après une modification visuelle. |
 | `scene_smoke.gd` | Parcours de la scène principale depuis l’accueil jusqu’aux résultats, crédits, sélection du bus, pause, reprise après benchmark et signature. |
-| `trailer.gd` | Bande-annonce des crédits, parcours des 47 plans 3D, piste audio, logo, retour aux crédits et préservation de la pause solo. |
+| `trailer.gd` | Bande-annonce des crédits, garage de carrière, coop, sorts ULTRA du Fennec et de l’Aigle, piste audio, logo, retour aux crédits et préservation de la pause solo. |
 | `driver_ui.gd` | Clavier, glissement, multitouch, priorité du HUD et file de notifications. |
 | `cabinet_options.gd` | Réglages graphiques et sonores, relecture, classement, fichier illisible et stockage indisponible. |
 | `effects_audio.gd` | Cycle jour/nuit, phares, impacts, projections, propulsion, synthèse et arrêt audio. |
