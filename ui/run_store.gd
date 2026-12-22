@@ -11,6 +11,8 @@ const HASH_BYTES := 32
 const MAX_BYTES := 16 * 1024 * 1024
 const MAX_PREVIEW := Vector2i(384, 216)
 
+enum Mode { ALL, SOLO, COOP }
+
 var _base_dir: String
 
 
@@ -79,13 +81,13 @@ func _write(row: Dictionary, preview: Image, presentation: Dictionary) -> bool:
 	return false
 
 
-func list_runs() -> Array[Dictionary]:
+func list_runs(mode := Mode.ALL) -> Array[Dictionary]:
 	var rows: Array[Dictionary] = []
 	var dir := DirAccess.open(_base_dir)
 	if not dir:
 		return rows
 	for id in dir.get_files():
-		var row := _read(id, dir)
+		var row := _read(id, dir, mode)
 		if row.is_empty():
 			continue
 		# La liste ne reconstruit ni la simulation ni les générateurs aléatoires.
@@ -101,8 +103,8 @@ func list_runs() -> Array[Dictionary]:
 	return rows
 
 
-func restore(id: String) -> Dictionary:
-	var row := _read(id, DirAccess.open(_base_dir))
+func restore(id: String, mode := Mode.ALL) -> Dictionary:
+	var row := _read(id, DirAccess.open(_base_dir), mode)
 	if row.is_empty():
 		return {}
 	if row.version == COOP_VERSION:
@@ -122,7 +124,7 @@ func restore(id: String) -> Dictionary:
 	return {"run": run, "coach": row.coach, "level_test_laps": row.level_test_laps, "presentation": row.presentation}
 
 
-func _read(id: String, dir: DirAccess) -> Dictionary:
+func _read(id: String, dir: DirAccess, mode: Mode) -> Dictionary:
 	if not id.begins_with("run-") or not id.ends_with(".bs4") or not id.is_valid_filename():
 		return {}
 	if not dir or dir.is_link(id):
@@ -138,7 +140,12 @@ func _read(id: String, dir: DirAccess) -> Dictionary:
 	if bytes.size() != length or digest != _digest(bytes):
 		return {}
 	var row = bytes_to_var(bytes)
-	return row if row is Dictionary and not row.is_typed() and _valid(row) else {}
+	if not row is Dictionary or row.is_typed() or not _valid(row):
+		return {}
+	var saved_mode := Mode.COOP if row.version == COOP_VERSION else Mode.SOLO
+	if mode != Mode.ALL and mode != saved_mode:
+		return {}
+	return row
 
 
 static func _digest(bytes: PackedByteArray) -> PackedByteArray:

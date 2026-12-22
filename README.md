@@ -80,7 +80,9 @@ Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant 
 
 En solo ou en **coop locale**, appuyez sur **P** ou **Échap**, puis choisissez **Sauvegarder la course**. Chaque sauvegarde crée une nouvelle entrée dans le profil actif, y compris à deux. La course et les commandes restent suspendues pendant l’écriture. Cette option est indisponible en LAN.
 
-À l’accueil, cliquez sur la **disquette** à droite de **Jouer en solo**. Les courses apparaissent de la plus récente à la plus ancienne, avec une capture, la date, le tour, la difficulté, le temps de jeu, la graine et les résultats de chaque bus. Les fiches **Coop · Clavier** et **Coop · Manettes** indiquent le mode de jeu à retrouver. Choisissez une course, puis **Reprendre**. Pour une partie à deux manettes, connectez les deux avant de reprendre.
+À l’accueil, cliquez sur la **disquette** à droite de **Jouer en solo** pour retrouver vos courses solo ou sur celle de **Jouer à deux** pour retrouver vos courses en coop locale.
+
+Chaque liste présente les courses du profil actif de la plus récente à la plus ancienne, avec une capture, la date, le tour, la difficulté, le temps de jeu, la graine et les résultats de chaque bus. Les fiches **Coop · Clavier** et **Coop · Manettes** indiquent les commandes utilisées. Choisissez une course, puis **Reprendre**. Pour une partie à deux manettes, connectez les deux avant de reprendre.
 
 ## Brice d’Osgord
 
