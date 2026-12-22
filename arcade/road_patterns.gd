@@ -1,7 +1,8 @@
 extends RefCounted
 ## Chaque chaîne se lit de l’entrée à la sortie, de gauche à droite dans une rangée.
 ## - passage, + bonus sur le passage, ^ tremplin, = radar (ces deux derniers seuls
-## sur la chaussée, accotements possibles). Un passage par bus. Les points sont des cases de réserve.
+## sur la chaussée, accotements possibles). Un itinéraire de référence par bus.
+## Les points sont des cases de réserve.
 ## X obstacle variable, F objet du paysage, A animal local ou carton.
 ## V croisement, v dépassement. La case désigne le point de rencontre visé.
 ## Sur les bords, les minuscules de SHOULDER occupent uniquement l’accotement.
@@ -16,6 +17,7 @@ const SHOULDER := {"s": "cone", "b": "barrier", "d": "delivery_box", "r": "rockf
 const CONE_OFFSET := 4.6
 const MIN_TURN_METRES := 26.0
 const MIN_BREAK_METRES := 44.0
+const JUMP_TARGET_METRES := 10.0
 
 const CATALOG := [
 	# 01–05 · Repères
@@ -173,8 +175,70 @@ static func offsets(layout: PackedStringArray, gap: float) -> PackedFloat64Array
 	for i in range(1, layout.size()):
 		var turn := path(layout[i]) != path(layout[i - 1])
 		var spacing := maxf(MIN_TURN_METRES, gap * 1.35) if turn else maxf(14.0, gap * 0.90)
+		if "^" in layout[i - 1]:
+			spacing = maxf(spacing, JUMP_TARGET_METRES + MIN_TURN_METRES)
+		elif "v" in layout[i - 1] or "V" in layout[i]:
+			# Les cônes de la rangée voisine doivent rester à plus de 10 m du rendez-vous.
+			spacing = maxf(spacing, 16.0)
 		metres.append(metres[i - 1] + spacing)
 	return metres
+
+
+# Laisser le tracé de référence au sol, même avec un amortisseur ou à petite vitesse.
+# Le saut permet de conserver une autre voie en franchissant un obstacle bas.
+static func jump_lane(row: String, previous: String, rng: RandomNumberGenerator) -> int:
+	var choices := PackedInt32Array()
+	for approach in path(previous):
+		if row[approach] not in PATH:
+			return approach
+		for i in [approach - 1, approach + 1]:
+			if i >= 0 and i < row.length() and row[i] not in PATH and i not in choices:
+				choices.append(i)
+	return choices[rng.randi_range(0, choices.size() - 1)]
+
+
+# Varier une case du dessin sans déplacer les passages ni les rencontres prévues.
+static func vary(row: String, rng: RandomNumberGenerator, gentle: bool) -> String:
+	var candidates := PackedInt32Array()
+	for i in row.length():
+		if row[i] in ("oc" if gentle else "#o*p~PBXF"):
+			candidates.append(i)
+	if candidates.is_empty() or "A" in row or "V" in row or "v" in row:
+		return row
+	var index := candidates[rng.randi_range(0, candidates.size() - 1)]
+	var roll := rng.randi_range(0, 99)
+	if gentle:
+		if candidates.size() > 1 and roll < 60:
+			row[index] = "."
+	elif roll < 16:
+		row[index] = "A"
+	elif roll < 45 and candidates.size() > 1:
+		row[index] = "." if roll < 36 else "c"
+	elif roll < 72 and row[index] in "#o":
+		row[index] = "F"
+	return row
+
+
+# Les cases 0 et -1 de la liste d’obstacles sont les accotements. Préférer
+# le côté opposé au passage. Si les deux côtés sont occupés, un cône reste
+# franchissable sur l’itinéraire de référence.
+static func flank_bumper(obstacles: PackedStringArray, row: String, slot: int,
+		rng: RandomNumberGenerator, gentle: bool) -> void:
+	var with_shoulders := "." + row + "."
+	var roll := rng.randi_range(0, 99)
+	var count := 0 if roll < 45 else (1 if roll < 90 else 2)
+	var side := 1 if rng.randi() % 2 else -1
+	if with_shoulders[slot + side] in PATH:
+		side = -side
+	for i in 2:
+		var neighbour := slot + side
+		if i >= count:
+			obstacles[neighbour] = ""
+		elif gentle or with_shoulders[neighbour] in PATH:
+			obstacles[neighbour] = "cone"
+		else:
+			obstacles[neighbour] = "barrier" if rng.randi() % 2 else "oil"
+		side = -side
 
 
 # Aux difficultés extrêmes, allonger les obstacles dans leur propre voie plutôt

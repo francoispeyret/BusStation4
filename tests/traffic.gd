@@ -384,6 +384,38 @@ func _test_narrow_passage() -> void:
 	run._traffic.advance(run, FRAME, 0.0, false)
 	_check(car.indicator == 0 and car.swerve_time < 0.0,
 		"Une voiture renonce au déport vers la seule ouverture d’un mur")
+	for wide in [false, true]:
+		var road := Run.new(true, false, wide)
+		road.start(42)
+		for cell in ["o", "c", "#", "~"]:
+			road.objects.clear()
+			road._add_pattern_row(cell + ("-#-#" if wide else "-#"), 95.0, 1)
+			_check(Traffic._meets_at_gate(road.objects, vehicle, 0.0, 72.0) == (cell in ["#", "~"]),
+				"Cônes et cartons offrent un autre passage, les flaques font glisser le bus.")
+	_check(not Hazards.blocks_lane("cow_pat") and Hazards.blocks_lane("duck"),
+		"La bouse laisse le passage libre, le canard fait rebondir le bus.")
+
+
+func _test_empty_road() -> void:
+	var run := Run.new()
+	run.start(41)
+	run.objects.clear()
+	run._traffic.reset(41)
+	run._traffic._next_spawn = 0.0
+	run._traffic.advance(run, 0.0, 0.0, true)
+	var initial: float = run.traffic[0].z
+	run._traffic.reset(41)
+	run._traffic._next_spawn = 0.0
+	run._add_pattern_row("#-#", initial, 1)
+	run._traffic.advance(run, 0.0, 0.0, true)
+	_check(run.traffic.size() == 1 and absf(run.traffic[0].z - initial) >= Traffic.SPAWN_CLEARANCE,
+		"Sur route vide, un autre emplacement permet la reprise du trafic hors de la porte.")
+	run._traffic.reset(41)
+	run._traffic._next_spawn = 0.0
+	for z in range(140, 181, 10):
+		run._add_pattern_row("#-#", z, 1)
+	run._traffic.advance(run, 0.0, 0.0, true)
+	_check(run.traffic.is_empty(), "Aucun véhicule ne force le passage si tous les emplacements sont occupés.")
 
 
 func _test_pattern_traffic() -> void:
@@ -1240,6 +1272,7 @@ func _test() -> void:
 	_test_lane_signals(1)
 	_test_lane_signals(-1)
 	_test_narrow_passage()
+	_test_empty_road()
 	_test_pattern_traffic()
 	_test_pattern_exclusions()
 	_test_pattern_braking()

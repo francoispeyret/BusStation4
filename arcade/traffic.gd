@@ -13,6 +13,9 @@ const CENTER_SECONDS := 1.4
 const SIGNAL_LEAD_SECONDS := 1.2
 const BLINK_PERIOD := 0.6
 const DELIVERY_SPACING := 70.0
+const SPAWN_MIN := 140.0
+const SPAWN_WINDOW := 40.0
+const SPAWN_CLEARANCE := 8.0
 const EXTRA_TRAFFIC := [
 	"motorcycle", "chopper", "tractor", "convertible", "delivery_van", "work_van", "jackie_car", "garbage_truck",
 ]
@@ -167,7 +170,8 @@ static func _plan_pattern_stop(run, vehicle: Dictionary) -> void:
 		var ahead: float = (run.road_z + item.z - vehicle.pattern_z) * vehicle.direction
 		if ahead <= 0.01 or ahead >= nearest or item.has("impact") or item.has("pickup_type"):
 			continue
-		if item.get("narrow", false) or (item.type not in ["ramp", "radar"] and item.lane == vehicle.lane):
+		if item.get("narrow", false) or (item.type not in ["ramp", "radar"]
+				and RoadHazards.blocks_lane(item.type) and item.lane == vehicle.lane):
 			nearest = ahead
 	if nearest < INF:
 		vehicle.stop_z = vehicle.pattern_z + vehicle.direction * (nearest - 8.0)
@@ -219,42 +223,54 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 	if leader.road_z >= _next_spawn:
 		var gap := RoadDensity.gaps(run.difficulty_at(leader.road_z)).y * _rng.randf_range(0.72, 1.28)
 		_next_spawn = Road.z_at_distance(Road.metres_at_z(leader.road_z) + gap)
-		var ahead: float = leader.road_z - run.road_z + _rng.randf_range(140.0, 180.0)
-		var spawn_z: float = run.road_z + ahead
-		if Road.is_stop_clearway(leader.road_z) or Road.is_stop_clearway(spawn_z) \
-				or run.toll_clearway_at(leader.road_z) or run.toll_clearway_at(spawn_z) or run._snowplow_at(spawn_z) != null:
+		if Road.is_stop_clearway(leader.road_z) or run.toll_clearway_at(leader.road_z):
 			return
+		var distance := _rng.randf_range(0.0, SPAWN_WINDOW)
 		var bus := _rng.randf() < 0.22
 		var direction := -1 if bus or _rng.randf() < 0.48 else 1
 		var lane := direction
 		if run.lanes.size() > 3:
 			lane *= _rng.randi_range(1, 2)
-		for vehicle in vehicles:
-			if absf(vehicle.lane - lane) < 0.85 and absf(vehicle.z - ahead) < 35.0:
-				return
-		var biome: String = run.biome_for_lap(Road.lap_at_z(spawn_z))
-		var kind := "bus" if bus else _pick_vehicle(leader.lap, biome)
-		var size: Vector3 = SIZES[kind]
-		var spacing := Road.LANE_WIDTH * cos(atan(Road.road_slope(spawn_z)))
-		for item in run.objects:
-			if absf(item.z - ahead) >= 8.0:
-				continue
-			if item.get("narrow", false):
-				return # Ne pas faire apparaître un véhicule dans la seule ouverture.
-			var offset := absf(item.lane - lane)
-			if RoadHazards.DEFINITIONS.has(item.type):
-				var half_span := RoadHazards.lateral_half_span(item.type, item.get("yaw", 0.0))
-				if offset * spacing < size.x + half_span:
-					return
-			elif offset < (item.get("lane_count", 1) + 1) * 0.5:
-				return
-		var candidate := add_vehicle(kind, direction, lane, ahead)
-		for player in drivers:
-			var offset: float = player.road_z - run.road_z
-			if _meets_at_gate(run.objects, candidate, offset, player.speed) \
-					or _near_pattern_vehicle(run.road_z + _meeting_z(candidate, offset, player.speed)):
-				vehicles.pop_back()
+		# Sur route vide, notamment au retour d’un boss, chercher un autre emplacement
+		# dans la même fenêtre si le premier est occupé. Un seul véhicule par tirage.
+		var attempts := ceili(SPAWN_WINDOW / SPAWN_CLEARANCE) if vehicles.is_empty() else 1
+		for i in attempts:
+			var spawn_z: float = leader.road_z + SPAWN_MIN + fmod(distance + i * SPAWN_CLEARANCE, SPAWN_WINDOW)
+			if _try_spawn(run, drivers, leader.lap, spawn_z, lane, direction, bus):
 				break
+
+
+func _try_spawn(run, drivers: Array, lap: int, spawn_z: float, lane: int, direction: int, bus: bool) -> bool:
+	if Road.is_stop_clearway(spawn_z) or run.toll_clearway_at(spawn_z) or run._snowplow_at(spawn_z) != null:
+		return false
+	var ahead: float = spawn_z - run.road_z
+	for vehicle in vehicles:
+		if absf(vehicle.lane - lane) < 0.85 and absf(vehicle.z - ahead) < 35.0:
+			return false
+	var biome: String = run.biome_for_lap(Road.lap_at_z(spawn_z))
+	var kind := "bus" if bus else _pick_vehicle(lap, biome)
+	var size: Vector3 = SIZES[kind]
+	var spacing := Road.LANE_WIDTH * cos(atan(Road.road_slope(spawn_z)))
+	for item in run.objects:
+		if absf(item.z - ahead) >= SPAWN_CLEARANCE:
+			continue
+		if item.get("narrow", false):
+			return false # Ne pas faire apparaître un véhicule dans la seule ouverture.
+		var offset := absf(item.lane - lane)
+		if RoadHazards.DEFINITIONS.has(item.type):
+			var half_span := RoadHazards.lateral_half_span(item.type, item.get("yaw", 0.0))
+			if offset * spacing < size.x + half_span:
+				return false
+		elif offset < (item.get("lane_count", 1) + 1) * 0.5:
+			return false
+	var candidate := add_vehicle(kind, direction, lane, ahead)
+	for player in drivers:
+		var offset: float = player.road_z - run.road_z
+		if _meets_at_gate(run.objects, candidate, offset, player.speed) \
+				or _near_pattern_vehicle(run.road_z + _meeting_z(candidate, offset, player.speed)):
+			vehicles.pop_back()
+			return false
+	return true
 
 
 # À allure constante, éviter aussi de programmer le croisement dans la porte.

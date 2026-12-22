@@ -2282,9 +2282,13 @@ func _fill_road_items(ahead: float) -> void:
 			layout = RoadPatterns.rows(index, lanes.size() == 5, _placement_rng.randi() % 2 == 1)
 			offsets = RoadPatterns.offsets(layout, gap)
 			end = start + offsets[-1] + (RoadPatterns.CONE_OFFSET if cones == 2 else 0.0)
+			if "^" in layout[-1]:
+				end = start + offsets[-1] + RoadPatterns.JUMP_TARGET_METRES
 			if end < limit_metres:
 				break
 		if end >= limit_metres:
+			if not before_gate:
+				_fill_stop_approach(start, limit_metres, marker)
 			_next_road_item_z = gate_z + Toll.CLEAR_TO + 8.0 if before_gate else Road.z_for_lap(marker + 1) + 38.0
 			continue
 		if opening:
@@ -2293,63 +2297,117 @@ func _fill_road_items(ahead: float) -> void:
 		_recent_patterns.append(index)
 		if _recent_patterns.size() > RoadPatterns.HISTORY:
 			_recent_patterns.remove_at(0)
-		_place_pattern(layout, offsets, start, marker, cones)
+		_place_pattern(layout, offsets, start, marker, cones, RoadPatterns.CATALOG[index].rank == 1)
 		var pause := maxf(RoadPatterns.MIN_BREAK_METRES, gap * 2.15) + _placement_rng.randf_range(0.0, 3.0)
 		_next_road_item_z = Road.z_at_distance(end + pause)
 
 
-func _place_pattern(layout: PackedStringArray, offsets: PackedFloat64Array, start: float, marker: int, cones: int) -> void:
+# Quand un motif entier ne tient plus, finir par des objets isolés avant la zone de desserte.
+func _fill_stop_approach(metres: float, limit: float, marker: int) -> void:
+	while metres < limit - RoadHazards.CONTACT_RANGE:
+		var row := "-".repeat(lanes.size())
+		row[_placement_rng.randi_range(0, lanes.size() - 1)] = "X"
+		_add_pattern_row(row, Road.z_at_distance(metres) - road_z, marker)
+		metres += _placement_rng.randf_range(RoadPatterns.MIN_TURN_METRES, 38.0)
+
+
+func _place_pattern(layout: PackedStringArray, offsets: PackedFloat64Array, start: float, marker: int,
+		cones: int, gentle := false) -> void:
+	var jump_lane := -1
 	for i in layout.size():
 		var metres := start + offsets[i]
-		if cones >= 1:
-			_add_pattern_cones(layout[i], metres - RoadPatterns.CONE_OFFSET)
-		_add_pattern_row(layout[i], Road.z_at_distance(metres) - road_z, marker)
+		var row := RoadPatterns.vary(layout[i], _placement_rng, gentle) if _road_items else layout[i]
+		if jump_lane >= 0:
+			# Libérer la réception et éviter les bonus impossibles à ramasser en vol.
+			row = row.replace("+", "-")
+			row[jump_lane] = "-"
+			jump_lane = -1
+		if "^" in row:
+			var previous := layout[i - 1] if i > 0 else (".-.-." if lanes.size() == 5 else ".-.")
+			jump_lane = RoadPatterns.jump_lane(row, previous, _placement_rng)
+		var z := Road.z_at_distance(metres) - road_z
+		_add_pattern_row(row, z, marker, cones, gentle, jump_lane)
+		if jump_lane >= 0:
+			var target_z := Road.z_at_distance(metres + RoadPatterns.JUMP_TARGET_METRES) - road_z
+			var obstacle := "oil" if gentle else ("barrier" if _placement_rng.randi() % 2 else "pothole")
+			_add_object(lanes[jump_lane], target_z, obstacle)
 		if cones >= 1 and _road_items:
 			# Les passages extérieurs restent praticables, mais sortir de la route coûte plus cher.
 			var edge := "barrier" if cones == 1 else "rockfall"
-			var z := Road.z_at_distance(metres) - road_z
-			if layout[i][0] in RoadPatterns.PATH:
+			if row[0] in RoadPatterns.PATH:
 				_add_shoulder_hazard(-1.0, z, edge)
-			if layout[i][-1] in RoadPatterns.PATH:
+			if row[-1] in RoadPatterns.PATH:
 				_add_shoulder_hazard(1.0, z, edge)
-		if cones == 2:
-			_add_pattern_cones(layout[i], metres + RoadPatterns.CONE_OFFSET)
 
 
-func _add_pattern_cones(row: String, metres: float) -> void:
+func _add_pattern_cones(obstacles: PackedStringArray, metres: float) -> void:
 	var z := Road.z_at_distance(metres) - road_z
-	for i in row.length():
-		if row[i] in "XFA" or row[i] in RoadPatterns.FIXED:
+	for i in lanes.size():
+		if not obstacles[i + 1].is_empty():
 			_add_object(lanes[i], z, "cone")
 
 
-func _add_pattern_row(row: String, z: float, marker: int) -> void:
-	var narrow := "." not in row and row[0] not in RoadPatterns.SHOULDER and row[-1] not in RoadPatterns.SHOULDER
+# Résoudre les cases variables avant de compter les voies réellement praticables.
+func _pattern_obstacles(row: String, z: float, marker: int, gentle: bool) -> PackedStringArray:
+	var obstacles := PackedStringArray()
+	obstacles.resize(row.length() + 2)
+	var animal := -1
 	for i in row.length():
-		var lane: float = lanes[i]
 		var cell := row[i]
 		if cell in RoadPatterns.SHOULDER:
 			if _road_items:
-				_add_shoulder_hazard(signf(lane), z, RoadPatterns.SHOULDER[cell])
+				obstacles[0 if i == 0 else -1] = RoadPatterns.SHOULDER[cell]
 		elif cell in RoadPatterns.FIXED:
 			var kind: String = RoadPatterns.FIXED[cell]
 			if not _road_items and kind not in HAZARDS:
 				kind = "cone" if cell == "c" else "pothole"
-			_add_object(lane, z, kind, {"narrow": narrow})
+			obstacles[i + 1] = kind
+		elif cell in "XFA":
+			var kind := _pattern_hazard(z, marker, cell)
+			if RoadHazards.DEFINITIONS.get(kind, {}).get("bumper", false):
+				if animal >= 0:
+					continue
+				animal = i + 1
+			obstacles[i + 1] = kind
+	if animal >= 0:
+		RoadPatterns.flank_bumper(obstacles, row, animal, _placement_rng, gentle)
+	return obstacles
+
+
+func _add_pattern_row(row: String, z: float, marker: int, cones := 0, gentle := false, jump_lane := -1) -> void:
+	var obstacles := _pattern_obstacles(row, z, marker, gentle)
+	var free := lanes.size()
+	for i in row.length():
+		if row[i] in "Vv" or RoadHazards.blocks_lane(obstacles[i + 1]):
+			free -= 1
+	var narrow := free <= (2 if lanes.size() == 5 else 1)
+	var metres := Road.metres_at_z(road_z + z) if cones > 0 else 0.0
+	if cones >= 1:
+		_add_pattern_cones(obstacles, metres - RoadPatterns.CONE_OFFSET)
+	for i in row.length():
+		var lane: float = lanes[i]
+		var cell := row[i]
+		var kind := obstacles[i + 1]
+		if not kind.is_empty():
+			# Les grands arbres de profil demandent une case de réserve côté intérieur.
+			var wide := (i == 0 and row[1] == ".") or (i == row.length() - 1 and row[-2] == ".")
+			_add_pattern_hazard(lane, z, kind, wide, narrow)
 		elif cell in "Vv":
 			if _road_items:
 				_traffic.plan_pattern_vehicle(lane, road_z + z, -1 if cell == "V" else 1)
-		elif cell in "XFA":
-			# Les grands arbres de profil demandent une case de réserve côté intérieur.
-			var wide := (i == 0 and row[1] == ".") or (i == row.length() - 1 and row[-2] == ".")
-			_add_random_road_hazard(lane, z, marker, wide, narrow, cell)
 		elif cell == "+":
 			if _road_items:
 				_add_road_loot(lane, z)
 			else:
 				_add_road_loot(lane, z, BASIC_LOOT)
 		elif cell in "^=":
-			_add_pattern_gate(i, z, cell == "^" or not _road_items)
+			_add_pattern_gate(jump_lane if jump_lane >= 0 else i, z, cell == "^" or not _road_items)
+	if not obstacles[0].is_empty():
+		_add_shoulder_hazard(-1.0, z, obstacles[0])
+	if not obstacles[-1].is_empty():
+		_add_shoulder_hazard(1.0, z, obstacles[-1])
+	if cones == 2:
+		_add_pattern_cones(obstacles, metres + RoadPatterns.CONE_OFFSET)
 
 
 # La voie indiquée reste incluse lorsque le tremplin ou le radar s’élargit.
@@ -2364,8 +2422,7 @@ func _add_pattern_gate(index: int, z: float, ramp: bool) -> void:
 	_add_object(lanes[first] + (width - 1) * 0.5, z, "ramp" if ramp else "radar", properties)
 
 
-func _add_random_road_hazard(lane: float, z: float, marker: int, wide := false, narrow := false, cell := "X") -> void:
-	var kind := _pattern_hazard(z, marker, cell)
+func _add_pattern_hazard(lane: float, z: float, kind: String, wide: bool, narrow: bool) -> void:
 	if not wide and kind in RoadHazards.TREES:
 		var yaw := RoadHazards.orientation(kind, _object_appearance_roll(_object_id + 1))
 		var spacing := LANE_WIDTH * cos(atan(road_slope(road_z + z)))

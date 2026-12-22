@@ -76,6 +76,11 @@ const DEFINITIONS := {
 }
 
 
+## Une flaque ou un animal dévie le bus, même sans lui enlever de cœur.
+static func blocks_lane(kind: String) -> bool:
+	return kind not in ["", "cone", DELIVERY_BOX, COW_PAT]
+
+
 static func _eligible(biome: String) -> Array[String]:
 	var eligible: Array[String] = []
 	for kind: String in DEFINITIONS:

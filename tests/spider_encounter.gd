@@ -328,7 +328,7 @@ func _count_oil_waves() -> int:
 		wave_z += 50.0
 	for draw in 420:
 		_run.objects.clear()
-		_run._add_random_road_hazard(0.0, wave_z, Road.lap_at_z(_run.road_z + wave_z))
+		_run._add_pattern_row(".X.", wave_z, Road.lap_at_z(_run.road_z + wave_z))
 		if _run.objects.any(func(object: Dictionary): return object.type == Run.OIL_SPILL):
 			total += 1
 	return total

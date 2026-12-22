@@ -18,7 +18,9 @@ Dans **Plus → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour r
 
 ## Motifs de route
 
-Le [guide illustré des 80 motifs](docs/motifs-de-route.pdf) montre les trajectoires et les effets des chocs. Chaque motif compte cinq à dix rangées. Les diagonales, les murs et les slaloms laissent au moins un passage sur les trois voies du solo et deux sur les cinq voies de la coop. Repérez aussi les objets sur les accotements et les véhicules en panne. Dans 24 motifs, un véhicule peut arriver en face ou se laisser dépasser. Le point de rencontre dépend de votre allure et de la circulation.
+Le [guide illustré des 80 motifs](docs/motifs-de-route.pdf) montre les tracés de base et les effets des chocs. Chaque motif compte cinq à dix rangées. Les obstacles fixes laissent au moins un passage en solo et deux en coop. La graine de la partie fait varier les obstacles et ouvre des passages supplémentaires. Les cônes, les cartons et les bouses se traversent sans dévier le bus. Les animaux vous font rebondir et peuvent être seuls ou entourés d’obstacles.
+
+Les tremplins permettent de franchir une flaque, une barrière ou un trou placé 10 m plus loin. À 70 km/h, un saut ordinaire suffit. Vous pouvez aussi contourner l’obstacle au sol. La circulation est plus dense après le premier motif. Surveillez les véhicules qui arrivent en face et ceux que vous rattrapez, même sur les voies dégagées. Des obstacles isolés peuvent encore apparaître avant la zone d’arrêt du quai.
 
 La première séquence se joue sans circulation ni perte de cœur. Cônes, cartons, flaques et animaux permettent de s’entraîner à changer de voie. Dès le deuxième motif, vous pouvez rencontrer des séquences difficiles. Les motifs experts arrivent à 20 % de difficulté, les extrêmes à 35 %. Au-delà de 60 %, des cônes peuvent prolonger les obstacles et des barrières bordent alors les passages extérieurs. Dès 200 %, deux rangées de cônes encadrent les obstacles et des éboulis remplacent ces barrières.
 

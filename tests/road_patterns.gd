@@ -22,6 +22,8 @@ func _initialize() -> void:
 				_check_drive(rows, wide, 5, 216.0, index)
 				_check_drive(rows, wide, 350, 4424.0, index)
 		_check_opening(wide)
+		_check_bumpers(wide)
+		_check_jump(wide)
 		_check_shoulders(wide)
 		_check_borders(wide)
 	_check_selection()
@@ -82,7 +84,22 @@ func _check_drive(rows: PackedStringArray, wide: bool, percent: int, start_z: fl
 	var offsets := Patterns.offsets(rows, Run.RoadDensity.gaps(percent).x)
 	var paths: Array[PackedInt32Array] = []
 	var cones := Patterns.cone_rows(run._placement_rng, percent)
-	run._place_pattern(rows, offsets, start, Road.lap_at_z(start_z), cones)
+	run._place_pattern(rows, offsets, start, Road.lap_at_z(start_z), cones, Patterns.CATALOG[index].rank == 1)
+	var ramps := 0
+	for ramp in run.objects:
+		if ramp.type != "ramp":
+			continue
+		ramps += 1
+		var target := false
+		for item in run.objects:
+			var ahead := Road.metres_at_z(item.z) - Road.metres_at_z(ramp.z)
+			if ahead <= 0.0 or ahead > 36.01:
+				continue
+			_check(not item.has("pickup_type"), "Bonus inaccessible derrière le tremplin")
+			if absf(item.lane - ramp.lane) < ramp.lane_count * 0.5 and is_equal_approx(ahead, 10.0):
+				target = item.type in ["oil", "barrier", "pothole"]
+		_check(target, "Obstacle manquant dans l’axe du saut de " + Patterns.CATALOG[index].name)
+	_check(ramps == " ".join(rows).count("^"), "Tous les tremplins du motif restent disponibles")
 	for line in rows:
 		paths.append(Patterns.path(line))
 	var pilot := Run.new(true, false, wide)
@@ -103,7 +120,8 @@ func _check_drive(rows: PackedStringArray, wide: bool, percent: int, start_z: fl
 			var x := Road.road_x(pilot.road_z) + pilot.lane_x * Run.LANE_WIDTH
 			for item in run.objects:
 				var dz: float = item.z - pilot.road_z
-				if absf(dz) > Run.RoadHazards.CONTACT_RANGE or item.has("pickup_type") or item.type in ["ramp", "radar"]:
+				if absf(dz) > Run.RoadHazards.CONTACT_RANGE or item.has("pickup_type") \
+						or item.type in ["ramp", "radar", "cone", "delivery_box", "cow_pat"]:
 					continue
 				# Reporter le marquage automatique des objets dépassés pendant la mesure.
 				pilot._check_contact(item, x, dz, Run.MAX_DEPTH_OFFSET)
@@ -128,6 +146,47 @@ func _check_opening(wide: bool) -> void:
 		_check(count >= 5, "Le premier motif doit contenir au moins cinq obstacles sans dégâts.")
 		for plan in run._traffic.pattern_queue:
 			_check(plan.z > run._traffic._next_spawn, "Rencontre mobile avant la fin du premier motif.")
+
+
+func _check_jump(wide: bool) -> void:
+	var layout := PackedStringArray([".^.-.", "#+#+#"] if wide else [".^.", "#+#"])
+	var run := Run.new(true, false, wide)
+	run._reset_start(41, false, 0.0, Run.LIGHT_NOON_SECONDS, 0)
+	run._next_road_item_z = INF
+	run._traffic._next_spawn = INF
+	run.road_z = 242.0
+	run.world_heading = atan(Road.road_slope(run.road_z))
+	var start := Road.metres_at_z(run.road_z) + 1.0
+	run._place_pattern(layout, Patterns.offsets(layout, Run.RoadDensity.ITEM_MIN_GAP), start, 1, 2)
+	var obstacle := run.objects[1]
+	run.lane_x = obstacle.lane
+	for frame in 60:
+		run.step(1.0 / 60.0, 0.0, false)
+		if frame == 30:
+			_check(run.jump_height > 1.0, "Le bus franchit l’obstacle en vol à 70 km/h")
+	_check(run.health == Run.MAX_HEALTH and run.jump_height == 0.0 and not run.flat,
+		"Le saut sans ressort préserve tous les cœurs jusqu’à la réception")
+
+
+func _check_bumpers(wide: bool) -> void:
+	var run := Run.new(true, false, wide)
+	run.start(57)
+	var counts := [0, 0, 0]
+	for i in 2000:
+		run.objects.clear()
+		run._add_pattern_row("-.A.-" if wide else "-A#", 300.0, 1)
+		var sides := 0
+		var animal := false
+		for item in run.objects:
+			if item.lane == 0.0:
+				animal = Run.RoadHazards.DEFINITIONS.get(item.type, {}).get("bumper", false)
+			elif absf(item.lane) == 1.0:
+				sides += 1
+		_check(animal, "L’animal du paysage occupe la voie prévue")
+		counts[sides] += 1
+	for sides in 3:
+		var expected := 0.10 if sides == 2 else 0.45
+		_check(absf(counts[sides] / 2000.0 - expected) < 0.035, "Répartition des voisins du bumper %s" % [counts])
 
 
 func _check_shoulders(wide: bool) -> void:
@@ -161,6 +220,14 @@ func _check_borders(wide: bool) -> void:
 	run._fill_road(110.0)
 	_check(run.objects.is_empty() and run._next_road_item_z > Road.z_for_lap(2),
 		"La route reporte tout le motif si sa dernière rangée atteint le quai.")
+	run.road_z = stop - 290.0
+	run._next_road_item_z = stop - 80.0
+	run._fill_road(300.0)
+	_check(not run.objects.is_empty() and run.objects.back().z + run.road_z > stop - 48.0,
+		"Les objets isolés occupent le dernier intervalle trop court pour un motif")
+	for item in run.objects:
+		_check(item.z + run.road_z < stop, "L’approche du quai reste libre")
+	run.objects.clear()
 	var gate := Run.Toll.gate_z(8)
 	run.road_z = gate - 140.0
 	run._next_road_item_z = gate + Run.Toll.CLEAR_FROM - 6.0

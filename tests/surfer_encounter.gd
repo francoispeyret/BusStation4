@@ -409,8 +409,15 @@ func _test_road_reward() -> void:
 		"Un ballon apparaît dans les tirages normaux dès la reprise de la route.")
 	if ball.is_empty():
 		return
+	# Sur cette graine, contourner le thon 25 m avant le ballon puis revenir au centre.
+	var detour := false
 	for tick in roundi(12.0 / FRAME):
 		run.world_heading = atan(Road.road_slope(run.road_z))
+		if not detour and ball.z < 45.0:
+			run.request_dodge(-1)
+			detour = true
+		elif ball.z < 14.0 and run.lane_x < -0.5 and not run.dodging:
+			run.request_dodge(1)
 		run.step(FRAME, 0.0, false)
 		if run.spell_queue.has(Surfer.BALL):
 			break
