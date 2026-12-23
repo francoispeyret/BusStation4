@@ -3,6 +3,7 @@ extends SceneTree
 const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
+const View := preload("res://view/spider_view.gd")
 const FRAME := 1.0 / 60.0
 
 var _run := Run.new()
@@ -11,12 +12,17 @@ var _failed := false
 
 
 func _initialize() -> void:
+	_test.call_deferred()
+
+
+func _test() -> void:
 	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
 	_test_entrance()
 	_test_sweep()
 	_test_stationary_scorches()
 	_test_charge_damage()
 	_test_stomps()
+	_test_model()
 	_test_flank()
 	_test_combat(41, 70.0)
 	_test_combat(72, 90.0)
@@ -404,3 +410,107 @@ func _finish_current_boss() -> void:
 	_run.boss.active = false
 	_run._begin_boss_outro()
 	_drive(_run.boss.outro_seconds + FRAME)
+
+
+func _test_model() -> void:
+	var boss := _begin_combat(41)
+	var camera := Camera3D.new()
+	var view := View.new()
+	root.add_child(camera)
+	root.add_child(view)
+	camera.position = Vector3(Road.road_x(_run.road_z), 6.0, 10.0)
+	var model := view._model
+	var rig := model._rig.find_children("*", "MeshInstance3D", true, false)
+	_check(rig.size() == 49 and rig.all(func(p): return p.mesh.get_surface_count() == 1),
+		"Le GLB conserve ses 49 pièces avec une seule surface par maillage.")
+	_check(model._legs.size() == 8 and model._lenses.size() == 4 and model._tail.size() == 8,
+		"Les huit pattes, quatre optiques, sept maillons et le berceau sont raccordés.")
+	# Échantillonner une foulée complète, y compris les poses intermédiaires.
+	var lifted := {}
+	var grounded := {}
+	for frame in 64:
+		boss.walk_distance = frame * model.STRIDE_METRES / 64.0
+		view.render_boss(_run, boss, camera, false)
+		for leg in model._legs:
+			var foot := (leg.shoe.get_child(0) as Node3D).global_position
+			var height := foot.y - view._foot_ground(foot, _run, camera)
+			if height > 1.5:
+				lifted[leg.index + leg.side * 4] = true
+			if absf(height) < 0.001:
+				grounded[leg.index + leg.side * 4] = true
+			_check(height > -0.001 and height < model.STEP_LIFT + 0.001 and leg.shoe.global_basis.is_conformal(),
+				"La semelle reste au-dessus du terrain et conserve sa forme.")
+	_check(lifted.size() == 8 and grounded.size() == 8, "Chaque patte se lève et reprend appui.")
+	for side in [-1, 1]:
+		boss.stomp_lane = side * (_run.road_half_width + _run.drivable_half_width) * 0.5 / Road.LANE_WIDTH
+		boss.stomp_started_at = _run.time - 0.36
+		boss.stomp_impact_z = INF
+		view.render_boss(_run, boss, camera, false)
+		var shoe := model._legs[1 if side < 0 else 5].shoe
+		var sole := shoe.get_child(0) as Node3D
+		var relative := _run.boss_relative_z(boss.z) - Spider.STOMP_BEHIND
+		var hit := view.road_pose(_run.road_z, boss.stomp_lane, relative, -0.03, camera)
+		_check(sole.global_position.distance_to(hit.origin + Vector3.UP * 3.2) < 0.002,
+			"La deuxième patte se lève au-dessus de l'accotement choisi.")
+		boss.stomp_started_at = _run.time - Spider.STOMP_WINDUP
+		boss.stomp_impact_z = _run.road_z + relative
+		view.render_boss(_run, boss, camera, false)
+		_check(sole.global_position.distance_to(hit.origin) < 0.002, "L'appui coïncide avec le nid-de-poule.")
+	boss.stop_attacks()
+	boss._begin_sweep_warning(_run)
+	view.render_boss(_run, boss, camera, false)
+	_check(view._sweep_guide.visible and not view._beam.visible, "La visée précède le balayage.")
+	boss._begin_sweep(_run)
+	view.render_boss(_run, boss, camera, false)
+	var beam_target := view.road_pose(_run.road_z, boss.beam_lane, _run.boss_relative_z(boss.beam_z),
+		Spider.BEAM_HEIGHT, camera).origin
+	_check(view._beam.visible and view._impact_light.visible
+		and view._beam.to_global(Vector3.DOWN * 0.5).distance_to(model.muzzle()) < 0.001
+		and view._beam.to_global(Vector3.UP * 0.5).distance_to(beam_target) < 0.001
+		and model._cannon.global_basis.y.dot(model.muzzle().direction_to(beam_target)) > 0.9999,
+		"Le laser relie la bouche du canon à la cible de la simulation.")
+	boss.stop_attacks()
+	boss._queued_charges = 1
+	boss._begin_charge(_run)
+	boss.charge_progress = 0.93
+	view.render_boss(_run, boss, camera, false)
+	_check(view._warning.visible and view._barrel_light.visible and model._barrel.position.y > 0.15,
+		"Le tube avance et les bobines éclairent la charge.")
+	boss._charge_at = _run.time
+	boss._advance_attack(_run)
+	view.render_boss(_run, boss, camera, false)
+	_check(model._barrel.position.y < -1.0 and view._beam.visible and not view._warning.visible,
+		"Le tir provoque le recul et éteint l'avertissement.")
+	boss.active = false
+	boss.begin_outro(_run)
+	var previous := model._cannon.global_basis.get_rotation_quaternion()
+	for frame in range(1, 61):
+		boss.advance_outro(_run, Spider.COLLAPSE_SECONDS * frame / 60.0)
+		view.render_boss(_run, boss, camera, false)
+		var orientation := model._cannon.global_basis.get_rotation_quaternion()
+		_check(previous.angle_to(orientation) < 0.35 and model._cannon.global_basis.is_conformal(),
+			"Le canon accompagne le repli sans changement brusque d'orientation.")
+		previous = orientation
+	_check(model.to_local(model.muzzle()).x > 2.8 and not view._beam.visible,
+		"La queue se rabat sur le côté en reprenant le clip du GLB.")
+	boss.advance_outro(_run, Spider.EXPLODE_AT)
+	_run.time += 0.30
+	view.render_boss(_run, boss, camera, false)
+	var burst := view._burst
+	_check(not model.visible and burst._parts[0].visible and burst._light.visible
+		and burst._fire.visible_instance_count > 0 and burst._sparks.visible_instance_count > 0,
+		"L'explosion prend le relais de la carcasse avec ses pièces détachées.")
+	var debris := burst._parts[0].transform
+	view.render_boss(_run, boss, camera, false)
+	_check(burst._parts[0].transform.is_equal_approx(debris), "La pause fige les débris.")
+	view.render_boss(_run, boss, camera, true)
+	_check(not burst._parts[0].visible and burst._sparks.visible_instance_count == 0
+		and not burst._flash.visible and burst._fire.visible_instance_count > 0,
+		"Les animations réduites conservent le feu et retirent les projections rapides.")
+	_run.time += 3.2
+	view.render_boss(_run, boss, camera, false)
+	_check(not burst._light.visible and not burst._shock.visible and burst._fire.visible_instance_count == 0
+		and burst._dust.visible_instance_count == 0 and view._smoke.visible_instance_count == 0,
+		"La fumée et les lumières s'éteignent après la détonation.")
+	view.free()
+	camera.free()

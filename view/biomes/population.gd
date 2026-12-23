@@ -7,6 +7,7 @@ signal _continue_placement
 
 const CrashSet := preload("res://view/boss_crash.gd")
 const Lots := preload("res://view/biomes/city_lots.gd")
+const GwenForest := preload("res://view/gwen_forest.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const City := preload("res://view/biomes/city_layout.gd")
 const CityBuildings := preload("res://view/biomes/city_buildings.gd")
@@ -76,6 +77,8 @@ var _group_keys: Array[String] = []
 var _grid: Grid
 var _layout: Placement
 var _relief: SurfaceTool
+var _felled_trees: Array[GwenForest] = []
+var _felling_id := 0
 var _crash_lofts: Dictionary[int, MultiMeshInstance3D] = {}
 var _groups: Dictionary[String, Array] = {}
 var _animated: Array[Actor] = []
@@ -271,7 +274,24 @@ static func _mesh(key: String) -> Mesh:
 	_mesh_cache[key] = painted
 	return painted
 
+func _animate_forest(reduced_motion: bool) -> void:
+	var boss := run.boss_for_scenery() as GwenForest.Gwen
+	var id := boss.get_instance_id() if boss and not boss.active else 0
+	if id != _felling_id:
+		# Une section peut être réutilisée après une reprise ou un changement de course.
+		for tree in _felled_trees:
+			tree.batch.set_instance_transform(tree.index, tree.start)
+		_felled_trees.clear()
+		_felling_id = id
+		if id:
+			GwenForest.collect(self, _grid, boss, _felled_trees)
+	for tree in _felled_trees:
+		tree.update(boss.exit_progress * boss.outro_seconds, reduced_motion)
+
+
 func animate(time: float, reduced_motion: bool) -> void:
+	if "forest" in _themes:
+		_animate_forest(reduced_motion)
 	if not _crash_lofts.is_empty():
 		var boss = run.boss_for_scenery()
 		if boss is Taxi and boss.crash_lot != null and boss.crash_lot.section_start == start:

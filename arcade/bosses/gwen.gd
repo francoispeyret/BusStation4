@@ -28,6 +28,11 @@ const SAW_FALL_ARC := 6.2
 const LOG_DROP_SECONDS := 0.65
 const LOG_SECONDS := 1.13
 const CRASH_AT := 2.24
+const FOREST_FALL := 0.52
+const OFFSCREEN_AT := 4.77
+# Instant du choc et décalage longitudinal du sapin par rapport au tracteur.
+const EXIT_TREES := [Vector2(2.24, -2.4), Vector2(2.49, 2.1), Vector2(2.83, -1.5),
+	Vector2(3.12, 3.1), Vector2(3.39, -2.7), Vector2(3.69, 1.4), Vector2(4.01, -1.8)]
 const CAB_TARGET := Vector3(0.0, 5.38, -1.85)
 const CAB_GUARD := Vector3(0.0, 5.60, 0.60)
 const TRAILER_PIVOT_Z := 4.05
@@ -81,7 +86,7 @@ func _init() -> void:
 	entrance_progress = 0.0
 	entrance_seconds = 6.4
 	entrance_cruise_speed = 64.0
-	outro_seconds = 5.2
+	outro_seconds = 6.0
 
 
 func begin(run) -> void:
@@ -375,18 +380,71 @@ func stop_attacks() -> void:
 func begin_outro(run) -> void:
 	_outro_start = Vector2(lane, run.road_z + z)
 	_outro_side = signf(_target_tree.get("lane", 1.0))
+	# Le dernier billon est projeté sur le talus, hors de la zone de conduite.
+	if not drops.is_empty():
+		drops.back().to_lane = _outro_side * (run.drivable_half_width + 4.5) / Road.LANE_WIDTH
+	# Les sapins déjà sciés sont retirés avec les obstacles du combat.
+	for tree in trees:
+		if tree.fall >= 0.0:
+			tree.landed = true
+			continue
+		var x: float = Road.road_x(tree.z) + tree.lane * Road.LANE_WIDTH
+		var hit := tree_contact(run, x, tree.z)
+		if hit < INF:
+			tree.impact = hit
+	# Répartir quelques sapins sur la trajectoire, même dans une clairière.
+	for i in EXIT_TREES.size():
+		var marker: Vector2 = EXIT_TREES[i]
+		var point := exit_path(run, marker.x)
+		var tree_z := point.y + marker.y
+		var tree_lane := (point.x + _outro_side * 4.8 - Road.road_x(tree_z)) / Road.LANE_WIDTH
+		trees.append({"id": -1 - i, "z": tree_z, "lane": tree_lane, "road_lane": tree_lane,
+			"variant": i % Hazards.FIR_VARIANTS, "fall": -1.0, "landed": false, "impact": marker.x})
+	scenery_end_z = _outro_start.y + 92.0
 	advance_outro(run, 0.0)
+
+
+# X et Z absolus. La direction passe progressivement de la route à la pente.
+func exit_path(run, elapsed: float) -> Vector2:
+	var turn := clampf(elapsed / CRASH_AT, 0.0, 1.0)
+	var into := maxf(0.0, elapsed - CRASH_AT)
+	var edge: float = run.drivable_half_width + 0.65
+	var offset := lerpf(_outro_start.x * Road.LANE_WIDTH, _outro_side * edge, pow(turn, 2.8))
+	offset += _outro_side * into * (2.8 * edge / CRASH_AT + 4.6 * into)
+	var advance := 45.0 * turn - 13.0 * turn * turn
+	# Prolonger la courbe au-delà de la crête pour franchir aussi le bord
+	# du cadre fixe des animations réduites sur les grandes courbes.
+	var bend := into / 1.65
+	var absolute_z := _outro_start.y + advance + 7.0 * bend * (2.0 - bend)
+	return Vector2(Road.road_x(absolute_z) + offset, absolute_z)
+
+
+# Premier passage des chenilles au pied du tronc, indépendant des images affichées.
+func tree_contact(run, x: float, tree_z: float) -> float:
+	var offset := (x - Road.road_x(tree_z)) * _outro_side
+	if offset < run.drivable_half_width or absf(tree_z - (_outro_start.y + 32.0)) > 15.0:
+		return INF
+	const STEP := 0.05
+	const REACH := 7.65 # Demi-diagonale du tracteur, y compris les coins du châssis.
+	for i in range(floori(1.6 / STEP), ceili(OFFSCREEN_AT / STEP)):
+		var elapsed := i * STEP
+		if exit_path(run, elapsed).distance_squared_to(Vector2(x, tree_z)) <= REACH * REACH:
+			return elapsed
+	return INF
 
 
 func advance_outro(run, elapsed: float) -> void:
 	super.advance_outro(run, elapsed)
 	_advance_road_debris(run, elapsed - _outro_elapsed)
-	var offroad: float = run.drivable_half_width + 7.6
-	lane = lerpf(_outro_start.x, _outro_side * offroad / Road.LANE_WIDTH, smoothstep(0.18, CRASH_AT, elapsed))
-	var absolute_z := _outro_start.y + 37.0 * (1.0 - pow(1.0 - minf(elapsed / CRASH_AT, 1.0), 1.75))
-	z = absolute_z - run.road_z
-	crash_progress = smoothstep(CRASH_AT, CRASH_AT + 0.95, elapsed)
+	var point := exit_path(run, elapsed)
+	lane = (point.x - Road.road_x(point.y)) / Road.LANE_WIDTH
+	z = point.y - run.road_z
+	crash_progress = smoothstep(CRASH_AT, CRASH_AT + 0.54, elapsed)
 	if elapsed >= CRASH_AT and _outro_elapsed < CRASH_AT:
 		run._event("gwen_crash")
+	for index in [2, 4, 6]:
+		var strike: float = EXIT_TREES[index].x
+		if _outro_elapsed < strike and elapsed >= strike:
+			run._event("gwen_tree_fall")
 	_outro_elapsed = elapsed
-	outro_focus = Vector3(Road.road_x(absolute_z) + lane * Road.LANE_WIDTH, 4.1, absolute_z)
+	outro_focus = Vector3(point.x, 4.1, point.y)

@@ -12,6 +12,8 @@ const HOTDOG_HALF_WIDTH := Road.LANE_WIDTH * 0.5
 const HOTDOG_END_Z := -5.0
 const ATTACK_INTERVAL := 5.20
 const WARNING_SECONDS := 0.82
+const TRUNK_LEAD := 2.0
+const TRUNK_CLOSED := 0.80
 const RECOVERY_SECONDS := 6.0
 const BARRAGE_CHANCE := 0.72
 const ENTRANCE_DRIFT_AT := 8.55
@@ -39,7 +41,7 @@ var crash_path := PackedVector2Array()
 var attack_target_offset_z := 0.0
 
 var _combat_started_at := 0.0
-var _next_attack := 0.0
+var _next_attack := INF
 var _launch_at := -1.0
 var _next_mark := 0.0
 var _wave := 0
@@ -89,7 +91,32 @@ func advance(run, dt: float) -> void:
 	z = TAXI_DISTANCE + 2.0 * sin((run.time - _combat_started_at) * 0.57)
 	_advance_projectiles(run)
 	if active and run.health > 0.0:
+		var phase := hotdog_time(run.time)
+		if phase - dt < -TRUNK_LEAD and phase >= -TRUNK_LEAD:
+			run._event("taxi_trunk_open")
+		if phase - dt < TRUNK_CLOSED and phase >= TRUNK_CLOSED:
+			run._event("taxi_trunk_close")
 		_advance_attack(run)
+
+
+func stop_attacks() -> void:
+	super.stop_attacks()
+	_next_attack = INF
+	_launch_at = -1.0
+
+
+# Temps signé autour du tir. Anticiper le geste sans tirer la cible au sort plus tôt.
+func hotdog_time(time: float) -> float:
+	if _launch_at >= 0.0:
+		return time - _launch_at
+	if not is_finite(_next_attack):
+		return -INF
+	# La fermeture doit se terminer même si un bus avancé en coop intercepte le tir tôt.
+	var next_fire := _next_attack + WARNING_SECONDS
+	var last_fire := next_fire - ATTACK_INTERVAL
+	if last_fire > _combat_started_at and time < last_fire + HOTDOG_SECONDS:
+		return maxf(0.0, time - last_fire)
+	return time - next_fire
 
 
 func rebase(delta: float) -> void:

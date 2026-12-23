@@ -548,6 +548,7 @@ func _enter_debug_combat(arcade: Node, boss_lap: int, frame: float) -> bool:
 	var dialogue: Control = arcade.get_node("%BossDialogue")
 	_check(run.phase == "boss_dialogue" and dialogue.is_visible_in_tree(), "Le combat de debug présente le dialogue du boss.")
 	var portrait_path: String = {
+		Run.SPIDER_BOSS_LAP: "res://assets/spider-boss-portrait.png",
 		Run.SNOWPLOW_BOSS_LAP: "res://assets/snowplow-boss-portrait.png",
 		Run.JACKIE_BOSS_LAP: "res://assets/jackie-boss-portrait.png",
 		Run.MICHU_DEBUG_LAP: "res://assets/michu-boss-portrait.png",
@@ -643,6 +644,14 @@ func _check_debug_bosses(arcade: Node) -> void:
 	list.get_child(laps.find(Run.ALIEN_BOSS_LAP)).pressed.emit()
 	if not _enter_debug_combat(arcade, Run.ALIEN_BOSS_LAP, frame):
 		return
+	arcade._physics_process(frame)
+	var road := arcade.get_node("Road")
+	var canopy := road._alien_view._boss_ship.get_node("Vehicle/Soucoupe_Mesa/Verriere/Canopy") as MeshInstance3D
+	var box := canopy.get_aabb()
+	var apex := canopy.to_global(box.get_center() + Vector3.UP * box.size.y * 0.5)
+	var hud := arcade.get_node("%BossPanel") as Control
+	_check(hud.is_visible_in_tree() and road._stage.camera.unproject_position(apex).y > hud.get_global_rect().end.y,
+		"La jauge de vie laisse la verrière et le pilote visibles en vol rapproché.")
 	var alien_outro := run.boss.outro_seconds
 	_hit_alien_with_spring(run, frame)
 	_check(run.phase == "boss_outro" and not run.finished, "La victoire de debug joue la sortie de l’Alien.")
@@ -667,6 +676,7 @@ func _check_debug_bosses(arcade: Node) -> void:
 	list.get_child(laps.find(Run.SPIDER_BOSS_LAP)).pressed.emit()
 	if not _enter_debug_combat(arcade, Run.SPIDER_BOSS_LAP, frame):
 		return
+	_check(run.boss.speaker == run.boss.title, "L’Araignée mécanique se présente elle-même.")
 	_hit_spider_with_boost(run, frame)
 	_check(run.phase == "boss_outro" and not run.finished, "La victoire de debug joue la sortie de l’Araignée.")
 	_check_debug_result(arcade, "Victoire", frame, Spider.OUTRO_SECONDS)
@@ -685,7 +695,6 @@ func _check_debug_bosses(arcade: Node) -> void:
 	for tick in 90:
 		run.step(frame, 0.0, false)
 	arcade._physics_process(frame)
-	var hud := arcade.get_node("%BossPanel")
 	_check(hud.get_node("Display/Header/Count").text.contains("Bouclier 5 s")
 		and hud.get_node("Display/Instruction").text == "Évite le jet d’eau",
 		"Le compte à rebours du bouclier laisse la consigne d’esquive visible.")

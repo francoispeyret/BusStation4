@@ -6,7 +6,6 @@ const Alien := preload("res://arcade/bosses/alien.gd")
 const Saucer := preload("res://view/alien_saucer.gd")
 const Beam := preload("res://view/alien_beam.gd")
 const EscapeTrail := preload("res://view/alien_escape_trail.gd")
-const OUTER_OUTLET := 4.7
 const TRACTOR_BODY_FRACTION := 0.80
 const TRAIL_REACH := 620.0
 
@@ -77,15 +76,19 @@ func _render_boss(run, boss: Alien, camera: Camera3D) -> void:
 	_boss_ship.transform = pose
 	var beams: Array[Dictionary] = boss.beams
 	var thrust := smoothstep(0.0, Alien.ESCAPE_AT, elapsed)
-	_boss_ship.sample(run.time, reduced_motion, hit, thrust)
+	var charges := Vector3.ZERO
 	for i in _attack.size():
 		if i >= beams.size():
 			_attack[i].hide()
 			continue
 		var target := beams[i]
 		var ground := _road_pose(run.road_z, target.lane, target.absolute_z - run.road_z, 0.036, camera)
-		var outlet := pose * Vector3(_outlet_x(beams, i, boss.lane), Saucer.BELLY, 0.0)
+		var index := _outlet_index(beams, i, boss.lane)
+		charges[index] = target.strength
+		var outlet := pose * _boss_ship.outlet(index)
 		_attack[i].show_beam(outlet, ground, target.strength, run.time + 0.17 * i, false, false, reduced_motion)
+	var aim := smoothstep(Alien.FLIGHT_DISTANCE + 1.0, Alien.ATTACK_DISTANCE * 0.55, boss.z)
+	_boss_ship.sample(run.time, reduced_motion, hit, thrust, charges, aim * boss.entrance_progress)
 
 
 func _render_escape(road_z: float, boss: Alien, elapsed: float, camera: Camera3D) -> Transform3D:
@@ -93,7 +96,7 @@ func _render_escape(road_z: float, boss: Alien, elapsed: float, camera: Camera3D
 	start.y += Biomes.ground_bend(start, camera)
 	# La courbure du terrain s'arrête au point de départ de la trajectoire dans le ciel.
 	var span := (boss.outro_position - boss.escape_start) * Vector3(1.0, 1.0, -1.0)
-	var origin := start + Vector3(0.0, Saucer.BELLY, 0.0)
+	var origin := start + _boss_ship.outlet(1)
 	var progress := clampf((elapsed - Alien.ESCAPE_AT) / Alien.ESCAPE_SECONDS, 0.0, 1.0)
 	var fade := 1.0 - smoothstep(Alien.ESCAPE_END + 0.28, Alien.OUTRO_SECONDS, elapsed)
 	_escape_trail.show_trail(origin, origin + span.limit_length(TRAIL_REACH), progress, fade, reduced_motion)
@@ -101,14 +104,14 @@ func _render_escape(road_z: float, boss: Alien, elapsed: float, camera: Camera3D
 	return Transform3D(Basis.looking_at(forward), start + span)
 
 
-static func _outlet_x(beams: Array[Dictionary], index: int, boss_lane: float) -> float:
+static func _outlet_index(beams: Array[Dictionary], index: int, boss_lane: float) -> int:
 	if beams.size() == 1:
-		return 0.0
-	var direction := signf(beams.back().lane - beams.front().lane)
+		return 1
+	var direction := 1 if beams.back().lane > beams.front().lane else -1
 	var first := -direction
 	if beams.size() == 2 and (beams.front().lane + beams.back().lane) * 0.5 * direction > boss_lane * direction:
-		first = 0.0
-	return (first + index * direction) * OUTER_OUTLET
+		first = 0
+	return 1 + first + index * direction
 
 
 func _render_bonus(run, ride: Dictionary, camera: Camera3D, coach_heights: Vector2) -> void:
@@ -124,20 +127,19 @@ func _render_bonus(run, ride: Dictionary, camera: Camera3D, coach_heights: Vecto
 		ship_lane = (centre_x - Road.road_x(centre_z)) / Road.LANE_WIDTH
 	var pose := _road_pose(run.road_z, ship_lane, ship_z, ride.height, camera)
 	_bonus_ship.transform = pose
-	_bonus_ship.sample(run.time, reduced_motion, 0.0)
+	var charges := Vector3(ride.beam, 0, ride.beam) if shared else Vector3(0, ride.beam, 0)
+	_bonus_ship.sample(run.time, reduced_motion, 0.0, 0.0, charges)
 	var ground := _road_pose(run.road_z, run.lane_x, 0.0, 0.040, camera)
-	var outlet := pose * Vector3(0.0, Saucer.BELLY, 0.0)
 	var lifting: bool = ride.phase == "lift"
 	if shared:
 		var partner_ground := _road_pose(run.road_z, partner.lane_x, partner.road_z - run.road_z, 0.040, camera)
-		var separation := (partner_ground.origin - ground.origin) * Vector3(1.0, 0.0, 1.0)
-		var offset := separation.limit_length(2.0 * OUTER_OUTLET) * 0.5
-		_tractor.show_beam(outlet - offset, ground, ride.beam, run.time, true, lifting, reduced_motion,
+		var first := 0 if (partner_ground.origin - ground.origin).dot(pose.basis.x) >= 0.0 else 2
+		_tractor.show_beam(pose * _bonus_ship.outlet(first), ground, ride.beam, run.time, true, lifting, reduced_motion,
 			run.jump_height + TRACTOR_BODY_FRACTION * coach_heights.x)
-		_partner_tractor.show_beam(outlet + offset, partner_ground, ride.beam, run.time, true, lifting, reduced_motion,
-			partner.jump_height + TRACTOR_BODY_FRACTION * coach_heights.y)
+		_partner_tractor.show_beam(pose * _bonus_ship.outlet(2 - first), partner_ground, ride.beam,
+			run.time, true, lifting, reduced_motion, partner.jump_height + TRACTOR_BODY_FRACTION * coach_heights.y)
 	else:
-		_tractor.show_beam(outlet, ground, ride.beam, run.time, true, lifting, reduced_motion)
+		_tractor.show_beam(pose * _bonus_ship.outlet(1), ground, ride.beam, run.time, true, lifting, reduced_motion)
 		_partner_tractor.hide()
 
 

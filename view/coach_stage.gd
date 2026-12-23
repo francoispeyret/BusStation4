@@ -753,14 +753,15 @@ func _frame() -> void:
 		boss_framing *= 1.0 - balloon
 	var ride: Dictionary = run.alien_ride
 	var ride_framing := 0.0 if ride.is_empty() else 1.0 - smoothstep(13.0, 26.0, float(ride.height))
-	# Pendant le combat, la caméra voit les points d'arrivée sous le disque.
-	var back := (13.3 + 2.6 * ride_framing) * scale_factor + air * 0.24 + exhaust
+	# Laisser de la place sous le bus pour les cœurs lorsque la caméra vise la soucoupe.
+	var back := (13.3 + 0.60 * boss_framing + 3.4 * ride_framing) * scale_factor + air * 0.24 + exhaust
 	var height := lerpf(12.9, 8.5, boss_framing) * scale_factor + air * 0.27
 	# Au-dessus du vol en ballon, accompagner le ressort. À très grande hauteur,
 	# passer en plongée pour garder le bus au sol visible sans trop reculer.
 	var high_jump := maxf(0.0, air - Run.BALLOON_HEIGHT) if ride.is_empty() else 0.0
 	var ridge := atan((1.0 - 2.0 / 6.0) / 1.55)
-	var chase_pitch := ridge + atan2(height - 2, 115) - 0.120 * boss_framing - 0.12 * ride_framing
+	# Dégager la verrière sous la jauge de vie du boss et pendant le transport.
+	var chase_pitch := ridge + atan2(height - 2, 115) - 0.22 * maxf(boss_framing, ride_framing)
 	if high_jump > 0.0:
 		var dive := smoothstep(0.0, 68.0, high_jump)
 		height += high_jump * 0.73 + 21.0 * dive
@@ -875,11 +876,17 @@ func _frame_scenic(run: Run, forward: Vector3, center: float, aspect: float) -> 
 
 
 func _frame_boss_outro(run: Run, facing: Vector3) -> void:
+	if run.boss is Run.Spider and not reduced_motion:
+		_frame_spider_outro(run, facing)
+		return
+	if run.boss is Run.Michu:
+		_frame_michu_outro(run)
+		return
 	if run.boss.id == "snowplow":
 		_frame_snowplow_outro(run, facing)
 		return
 	if run.boss is Run.Gwen:
-		_frame_gwen_outro(run, facing)
+		_frame_gwen_outro(run)
 		return
 	if run.boss.id == "surfer":
 		var progress := run.boss.exit_progress
@@ -921,18 +928,74 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * (0.58 if alien else 0.68))
 
 
-func _frame_gwen_outro(run: Run, facing: Vector3) -> void:
-	var progress := run.boss.exit_progress
-	var amount := smoothstep(0.06, 0.55, progress) * (1.0 - smoothstep(0.86, 1.0, progress))
-	var target := run.boss.outro_focus
-	target.z = run.road_z - target.z
+func _frame_spider_outro(run: Run, facing: Vector3) -> void:
+	var boss := run.boss as Run.Spider
+	var progress := boss.exit_progress
+	var amount := smoothstep(0.0, 0.33, progress) * (1.0 - smoothstep(0.80, 1.0, progress))
+	var blast := smoothstep(Run.Spider.EXPLODE_AT - 0.22, Run.Spider.EXPLODE_AT + 0.52,
+		progress * boss.outro_seconds)
+	var focus := boss.outro_focus
+	focus.z = run.road_z - focus.z
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var back := (25.5 + 6.0 * blast) * maxf(1.0, 1.36 / aspect)
+	var side := facing.cross(Vector3.UP).normalized()
+	var eye := focus - facing * back + side * 8.3 + Vector3.UP * 4.7
+	camera.position = camera.position.lerp(eye, amount)
+	camera.fov = lerpf(camera.fov, 41.0 + 5.0 * blast, amount)
+	focus.y += Terrain.ground_bend(focus, camera) + 2.45 * blast
+	var aim := Basis.looking_at(camera.position.direction_to(focus))
+	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), amount)
+
+
+func _frame_michu_outro(run: Run) -> void:
+	var boss := run.boss as Run.Michu
+	var elapsed := boss.exit_progress * boss.outro_seconds
+	var blend := smoothstep(0.14, 2.45, elapsed) * (1.0 - smoothstep(4.12, boss.outro_seconds, elapsed))
+	var target := boss.outro_focus
+	var wide := run.road_half_width > Road.ROAD_HALF_WIDTH
+	var roll := smoothstep(boss.ROLL_AT - 0.32, boss.ROLL_AT + 0.32, elapsed)
+	var blast := smoothstep(boss.EXPLODE_AT - 0.24, boss.EXPLODE_AT + 0.38, elapsed)
+	# Suivre l’axe de la rue au lieu de couper le virage à travers une façade.
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var back := (32.0 if wide else 25.0) * maxf(1.0, 1.15 / aspect) + 3.5 * blast
+	var eye_z := target.z - back
 	if not reduced_motion:
-		var toward_road := -facing.cross(Vector3.UP) * signf(run.boss.lane)
-		var viewpoint := target - facing * 13.5 + toward_road * 6.4 + Vector3.UP * 7.6
-		camera.position = camera.position.lerp(viewpoint, amount * 0.76)
+		var offset := lerpf(3.2, -2.6, smoothstep(1.45, 4.1, elapsed))
+		var eye := Vector3(Road.road_x(eye_z) + offset, 6.6 + roll * 2.4, run.road_z - eye_z)
+		camera.position = camera.position.lerp(eye, blend)
+		camera.fov = lerpf(camera.fov, 49.0 + 5.0 * blast, blend)
+	target.z = run.road_z - target.z
+	target.y += Terrain.ground_bend(target, camera)
+	if not reduced_motion:
+		target.y += roll * (4.8 if wide else 2.98) * (1.0 - blast) + 1.12 * blast
+	var aim := Basis.looking_at(camera.position.direction_to(target))
+	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * (0.32 if reduced_motion else 1.0))
+
+
+func _frame_gwen_outro(run: Run) -> void:
+	var boss := run.boss as Run.Gwen
+	var elapsed := boss.exit_progress * boss.outro_seconds
+	var approach := smoothstep(0.14, 2.30, elapsed)
+	var release := smoothstep(3.38, 4.74, elapsed)
+	var amount := approach * (1.0 - smoothstep(4.68, boss.outro_seconds, elapsed))
+	# Accompagner le premier choc depuis la chaussée, puis laisser filer l'engin
+	# hors champ avant de ramener la caméra derrière le bus.
+	var crossing := boss.exit_path(run, Run.Gwen.CRASH_AT)
+	var eye_z := crossing.y - 18.5
+	var point := boss.exit_path(run, minf(elapsed, 3.17))
+	var target := Vector3(point.x, 4.1 + 6.0 * boss.crash_progress, run.road_z - point.y + approach)
+	target.x = lerpf(target.x, Road.road_x(point.y), release)
+	target.y -= 5.0 * release
+	if not reduced_motion:
+		var lift := smoothstep(1.95, 3.46, elapsed)
+		var extra := run.drivable_half_width - Road.DRIVABLE_HALF_WIDTH
+		var x := Road.road_x(crossing.y) + signf(boss.lane) * (8.0 + extra + (10.0 + extra) * lift)
+		var eye := Vector3(x, 32.0 + extra + 6.0 * lift, run.road_z - eye_z)
+		camera.position = camera.position.lerp(eye, amount)
+		camera.fov = lerpf(camera.fov, 53.0, amount)
 	target.y += Terrain.ground_bend(target, camera)
 	var aim := Basis.looking_at(camera.position.direction_to(target))
-	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), amount * (0.46 if reduced_motion else 0.94))
+	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), amount * (0.40 if reduced_motion else 1.0))
 
 
 func _frame_snowplow_outro(run: Run, facing: Vector3) -> void:

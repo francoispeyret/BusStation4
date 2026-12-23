@@ -2,17 +2,15 @@ extends "res://view/boss_actor.gd"
 
 const Spider := preload("res://arcade/bosses/spider.gd")
 const Model := preload("res://view/spider_model.gd")
-const PaintedMesh := preload("res://view/painted_mesh.gd")
+const Burst := preload("res://view/spider_burst.gd")
 const GROUND_SHADER := preload("res://view/spider_ground.gdshader")
 const LIGHT_SHADER := preload("res://view/spider_light.gdshader")
 const SMOKE_SHADER := preload("res://view/engine_smoke.gdshader")
 const SCORCH_CAPACITY := Spider.SCORCH_CAPACITY
 const PUFF_CAPACITY := 64
-const DEBRIS_CAPACITY := 72
 const DISCHARGE_RECOIL_SECONDS := 0.35
 const DISCHARGE_MAX_FRAME_STEP := 1.0 / 30.0
-const DEBRIS_PALETTE := [Color("#a7361d"), Color("#242127"), Color("#5b4b3b"), Color("#cc803d")]
-const FIRE_PALETTE := [Color("#fff3ae"), Color("#ff8c27"), Color("#ed4d1a"), Color("#ffbd50")]
+const DISCHARGE_CATCH_UP := 0.50
 
 var _model := Model.new()
 var _beam: MeshInstance3D
@@ -22,15 +20,18 @@ var _sweep_target: MeshInstance3D
 var _impact: MeshInstance3D
 var _charge_orb: MeshInstance3D
 var _warning: MeshInstance3D
-var _shockwave: MeshInstance3D
-var _blast_light := OmniLight3D.new()
+var _burst := Burst.new()
+var _barrel_light := OmniLight3D.new()
+var _impact_light := OmniLight3D.new()
+var _rim_light := OmniLight3D.new()
+var _halos: Array[MeshInstance3D] = []
+var _flare: MeshInstance3D
+var _beam_paint := ShaderMaterial.new()
 var _eyes: Array[SpotLight3D] = []
 var _shafts: Array[MeshInstance3D] = []
 var _pools: Array[MeshInstance3D] = []
 var _smoke: MultiMesh
 var _scorches: MultiMesh
-var _fire: MultiMesh
-var _debris: MultiMesh
 var _smoke_count := 0
 var _plane := PlaneMesh.new()
 var _filament := CylinderMesh.new()
@@ -41,6 +42,7 @@ var _glow_paint: StandardMaterial3D
 var _discharge: Dictionary = {}
 var _discharge_age := DISCHARGE_RECOIL_SECONDS
 var _discharge_frame := -1
+var _wrecked := false
 
 
 func _ready() -> void:
@@ -61,19 +63,27 @@ func _ready() -> void:
 	_plume.rings = 4
 	_shaft_paint.shader = LIGHT_SHADER
 	_glow_paint = _paint(Color(1.0, 0.45, 0.15, 0.83), true)
-	_beam_halo = _mesh("Halo laser", _filament, _paint(Color(1.0, 0.025, 0.018, 0.25), true))
-	_beam = _mesh("Rayon laser", _filament, _paint(Color("#ff4a43")))
+	_beam_paint.shader = preload("res://view/spider_beam.gdshader")
+	_beam_halo = _mesh("Halo laser", _filament, _beam_paint)
+	_beam = _mesh("Rayon laser", _filament, _paint(Color("#ffe585")))
 	_sweep_guide = _mesh("Faisceau de visée", _filament, _paint(Color("#ffbf63")))
 	_sweep_target = _mesh("Cible du balayage", _plane, _ground(2.0))
 	_impact = _mesh("Impact du rayon", _plume, _paint(Color("#ffc078"), true))
 	_charge_orb = _mesh("Charge du canon", _plume, _glow_paint)
 	_warning = _mesh("Zone à évacuer", _plane, _ground(2.0))
-	_shockwave = _mesh("Onde de choc", _plane, _ground(4.0))
-	_blast_light.name = "Lumière de l’explosion"
-	_blast_light.light_color = Color("#ff9c52")
-	_blast_light.omni_attenuation = 1.55
-	_blast_light.hide()
-	add_child(_blast_light)
+	add_child(_burst)
+	_burst.prepare(_model)
+	_flare = Burst.flare(self, "Lueur de la bouche", Color("#ff8032"))
+	for lamp in [_barrel_light, _impact_light, _rim_light]:
+		lamp.omni_attenuation = 0.9
+		lamp.hide()
+		add_child(lamp)
+	_barrel_light.light_color = Color("#ff9a42")
+	_barrel_light.omni_range = 10.0
+	_impact_light.light_color = Color("#ff601e")
+	_impact_light.omni_range = 6.0
+	_rim_light.light_color = Color("#57dfff")
+	_rim_light.omni_range = 12.0
 	for i in Model.EYES.size():
 		var lamp := SpotLight3D.new()
 		lamp.name = "Projecteur %d" % (i + 1)
@@ -84,22 +94,15 @@ func _ready() -> void:
 		lamp.spot_angle_attenuation = 1.6
 		add_child(lamp)
 		_eyes.append(lamp)
+		_halos.append(Burst.flare(self, "Reflet rouge %d" % i, Color(1.0, 0.13, 0.035, 0.56)))
 		_shafts.append(_mesh("Faisceau %d" % (i + 1), _cone, _shaft_paint))
 		_pools.append(_mesh("Foyer %d" % (i + 1), _plane, _ground(3.0)))
 	var haze := ShaderMaterial.new()
 	haze.shader = SMOKE_SHADER
-	haze.set_shader_parameter("tint", Color(0.032, 0.025, 0.027, 0.93))
+	haze.set_shader_parameter("tint", Color(0.21, 0.18, 0.215, 0.79))
 	haze.set_shader_parameter("size_scale", 3.6)
-	_smoke = _batch("Fumée noire", QuadMesh.new(), haze, PUFF_CAPACITY, true)
-	_scorches = _batch("Traces brûlées", _plane, _ground(1.0, true), SCORCH_CAPACITY, true)
-	var flame := ShaderMaterial.new()
-	flame.shader = LIGHT_SHADER
-	flame.set_shader_parameter("fire", true)
-	_fire = _batch("Gerbe incandescente", _plume, flame, 48)
-	var rubble := StandardMaterial3D.new()
-	rubble.roughness = 0.87
-	PaintedMesh.apply_detail(rubble)
-	_debris = _batch("Éclats métalliques", PaintedMesh.standard(BoxMesh.new(), [0]), rubble, DEBRIS_CAPACITY)
+	_smoke = Burst.batch(self, "Fumée noire", QuadMesh.new(), haze, PUFF_CAPACITY, true)
+	_scorches = Burst.batch(self, "Traces brûlées", _plane, _ground(1.0, true), SCORCH_CAPACITY, true)
 
 
 func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
@@ -108,9 +111,10 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	var charge_pose := road_pose(run.road_z, boss.target_lane, run.boss_relative_z(boss.charge_z), 0.08, camera)
 	var now: float = run.time
 	var charging: bool = boss.active and boss.attack_warning > 0.0
-	_update_discharge(boss.explosions)
+	_burst.reset()
+	_update_discharge(boss.explosions, now)
 	var recoil := 0.0
-	if _discharge_age < DISCHARGE_RECOIL_SECONDS:
+	if boss.active and _discharge_age < DISCHARGE_RECOIL_SECONDS:
 		charge_pose = road_pose(run.road_z, _discharge.lane, _discharge.absolute_z - run.road_z, 0.16, camera)
 		recoil = 1.0 - smoothstep(0.0, DISCHARGE_RECOIL_SECONDS, _discharge_age)
 	var entered: float = boss.entrance_progress * boss.entrance_seconds
@@ -119,7 +123,11 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	var glow := maxf(boss.outro_glow, heat * 0.63)
 	_model.visible = not boss.exploded
 	_model.transform = pose
-	if _model.visible:
+	_rim_light.visible = _model.visible and lamp_level > 0.0
+	_rim_light.position = pose * Vector3(-1.6, 5.2, -2.0)
+	_rim_light.light_energy = lamp_level * (1.3 + heat * 1.4) * (1.0 - boss.collapse_progress)
+	if _model.visible or not _wrecked:
+		_wrecked = boss.exploded
 		var stomp_age: float = now - boss.stomp_started_at
 		var stomp_target := Vector3.ZERO
 		var stomp_weight := 0.0
@@ -129,19 +137,19 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 				relative = boss.stomp_impact_z - run.road_z
 			var raised := smoothstep(0.0, 0.34, stomp_age)
 			var drop := smoothstep(0.39, Spider.STOMP_WINDUP, stomp_age)
-			var height := 0.08 + 3.2 * raised * (1.0 - drop)
+			var height := -0.03 + 3.2 * raised * (1.0 - drop)
 			stomp_target = road_pose(run.road_z, boss.stomp_lane, relative, height, camera).origin
 			stomp_weight = raised * (1.0 - smoothstep(Spider.STOMP_WINDUP,
 				Spider.STOMP_WINDUP + Spider.STOMP_RECOVERY, stomp_age))
 		_model.animate_model(boss.walk_distance, gait, boss.collapse_progress, glow, heat, recoil,
 			now - boss.last_hit_at, reduced_motion, _foot_ground.bind(run, camera),
-			signf(boss.stomp_lane), stomp_target, stomp_weight)
+			signf(boss.stomp_lane), stomp_target, stomp_weight, lamp_level)
 		var aim_point := pose * Vector3(0, 1.2, 28.0)
 		if charging or recoil > 0.0:
 			aim_point = charge_pose.origin
 		elif boss.sweeping or boss.sweep_warning > 0.0:
 			aim_point = beam_target
-		_model.aim_cannon(aim_point)
+		_model.aim_cannon(aim_point, boss.collapse_progress)
 	_render_eyes(run, boss, camera, charge_pose, charging, glow, reduced_motion)
 	_render_weapons(run, boss, camera, beam_target, charge_pose, charging, heat, recoil, reduced_motion)
 	_render_scorches(run, boss.scorches, camera)
@@ -165,6 +173,7 @@ func _render_eyes(run, boss, camera: Camera3D, charge_pose: Transform3D,
 		charging: bool, glow: float, reduced_motion: bool) -> void:
 	var on: bool = _model.visible and (boss.active or glow > 0.0)
 	for i in _eyes.size():
+		_halos[i].visible = on
 		_eyes[i].visible = on
 		_shafts[i].visible = on
 		_pools[i].visible = on and not charging
@@ -177,13 +186,15 @@ func _render_eyes(run, boss, camera: Camera3D, charge_pose: Transform3D,
 		if charging:
 			ground = charge_pose.translated_local(Vector3(index * 1.65, 0.008, 0.73 * sin(i * 2.4)))
 		var outlet := _model.eye(i)
+		_halos[i].position = outlet + _model.basis.z * 0.05
+		_halos[i].scale = Vector3.ONE * (2.5 if i == 0 or i == 3 else 4.1) * (1.0 + glow * 0.65)
 		_eyes[i].global_position = outlet
 		_eyes[i].look_at(ground.origin)
 		_eyes[i].light_energy = lerpf(3.0, 7.8, glow)
 		_eyes[i].spot_range = outlet.distance_to(ground.origin) + 6.0
 		_connect(_shafts[i], ground.origin, outlet, 0.95 if charging else 1.25)
 		_pools[i].transform = _stretched(ground, 2.7 + glow, 4.9 + glow)
-	_shaft_paint.set_shader_parameter("strength", (0.18 if charging else 0.112) + 0.16 * glow)
+	_shaft_paint.set_shader_parameter("strength", (0.115 if charging else 0.063) + 0.09 * glow)
 
 
 func _render_weapons(run, boss, camera: Camera3D, beam_target: Vector3, charge_pose: Transform3D,
@@ -194,12 +205,29 @@ func _render_weapons(run, boss, camera: Camera3D, beam_target: Vector3, charge_p
 	var pulse := 0.5 if reduced_motion else 0.5 + 0.5 * sin(run.time * 22.0)
 	_beam.visible = firing or discharging
 	_beam_halo.visible = _beam.visible
+	_beam_paint.set_shader_parameter("phase", 0.0 if reduced_motion else fmod(run.time * 33.0, TAU))
+	_beam_paint.set_shader_parameter("surge", recoil)
+	var energy := maxf(heat, recoil)
+	if firing:
+		energy = 0.72 + 0.12 * pulse
+	elif aiming:
+		energy = 0.28
+	_barrel_light.visible = energy > 0.01 and _model.visible
+	_flare.visible = _barrel_light.visible
+	if _barrel_light.visible:
+		_flare.position = _model.muzzle()
+		_flare.scale = Vector3.ONE * (2.2 + 5.7 * energy)
+		_flare.material_override.set_shader_parameter("aperture", energy)
+		_barrel_light.position = _model.muzzle() - _model.basis.z * 0.88
+		_barrel_light.light_energy = energy * (2.6 if reduced_motion else 5.6)
+	_impact_light.visible = firing
 	_impact.visible = firing
 	_sweep_guide.visible = aiming
 	_sweep_target.visible = aiming
 	if aiming:
 		_connect(_sweep_guide, _model.muzzle(), beam_target, 0.055)
 		var target := road_pose(run.road_z, boss.beam_lane, run.boss_relative_z(boss.beam_z), 0.08, camera)
+		_pattern(_sweep_target, 5.0, 1.0 - boss.sweep_warning / Spider.SWEEP_WARNING_SECONDS, 0.0, 1.0)
 		_sweep_target.transform = _stretched(target, 2.0 * Spider.BEAM_RADIUS, 2.0 * Spider.BEAM_HALF_DEPTH)
 	if firing:
 		var muzzle := _model.muzzle()
@@ -207,6 +235,10 @@ func _render_weapons(run, boss, camera: Camera3D, beam_target: Vector3, charge_p
 		_connect(_beam_halo, muzzle, beam_target, Spider.BEAM_RADIUS * (0.90 + 0.20 * pulse))
 		var ground := road_pose(run.road_z, boss.beam_lane, run.boss_relative_z(boss.beam_z), 0.20, camera).origin
 		_impact.position = (beam_target + ground) * 0.5
+		_impact_light.position = beam_target
+		_impact_light.light_energy = 3.1 + 1.2 * pulse
+		if not reduced_motion:
+			_burst.cutting(Transform3D(Basis.IDENTITY, ground), run.time)
 		_impact.scale = Vector3(0.48, 1.80, 0.48) * (0.91 + 0.18 * pulse)
 	elif discharging:
 		var muzzle := _model.muzzle()
@@ -217,9 +249,9 @@ func _render_weapons(run, boss, camera: Camera3D, beam_target: Vector3, charge_p
 	_charge_orb.visible = charging
 	if charging:
 		_warning.transform = _stretched(charge_pose, 2.0 * Road.LANE_WIDTH, Spider.CHARGE_DEPTH)
-		_pattern(_warning, 2.0, heat, 0.0, 1.0)
+		_pattern(_warning, 5.0, heat, 0.0, 1.0)
 		_charge_orb.position = _model.muzzle()
-		_charge_orb.scale = Vector3.ONE * (0.32 + 2.2 * heat * (0.90 + pulse * 0.12))
+		_charge_orb.scale = Vector3.ONE * (0.32 + 1.30 * heat * (0.90 + pulse * 0.12))
 		_glow_paint.albedo_color = Color(1.0, 0.12, 0.04, 0.50).lerp(Color(1.0, 0.86, 0.56, 0.90), heat)
 
 
@@ -268,10 +300,6 @@ func _render_scorches(run, marks: Array[Dictionary], camera: Camera3D) -> void:
 
 
 func _render_explosions(run, blasts: Array[Dictionary], camera: Camera3D, reduced_motion: bool) -> void:
-	var flame_count := 0
-	var fragment_count := 0
-	_shockwave.hide()
-	_blast_light.hide()
 	for blast in blasts:
 		var age: float = run.time - blast.time
 		if age < 0.0 or age >= 3.05:
@@ -281,57 +309,18 @@ func _render_explosions(run, blasts: Array[Dictionary], camera: Camera3D, reduce
 		var final_blast: bool = blast.kind == "outro"
 		var power := 1.75 if final_blast else 1.0
 		var seed_base: int = 5 * blast.id
-		if age < 0.66:
-			var width := 2.0 + 24.0 * power * age
-			_shockwave.show()
-			_shockwave.transform = _stretched(pose.translated_local(Vector3(0, 0.035, 0)), width, width * 0.84)
-			_pattern(_shockwave, 4.0, 0.0, 0.0, 1.0 - smoothstep(0.14, 0.66, age))
-			_blast_light.show()
-			_blast_light.position = pose.origin + Vector3.UP * 2.5
-			_blast_light.omni_range = 19.0 * power
-			_blast_light.light_energy = power * (2.1 if reduced_motion else 4.3) * (1.0 - smoothstep(0.0, 0.56, age))
-			for i in (8 if reduced_motion else 18):
-				if flame_count >= _fire.instance_count:
-					break
-				var seed := _seed(i + seed_base)
-				var angle := TAU * _seed(i * 6 + seed_base)
-				var drift := Vector3(cos(angle), 0.0, sin(angle))
-				var t := maxf(0.0, age - 0.016 * (i % 4))
-				var height := 0.35 + t * lerpf(1.5, 9.0, seed)
-				var center := pose * (drift * (0.62 + 12.0 * t) * power + Vector3.UP * height * power)
-				var burst := smoothstep(0.0, 0.064, t) * (1.0 - smoothstep(0.19, 0.60, t))
-				var size := maxf(0.001, (1.25 + 2.58 * seed) * burst * power)
-				var stretch := Vector3(size * 1.09, size, size)
-				var tint: Color = FIRE_PALETTE[i % FIRE_PALETTE.size()]
-				_place(_fire, flame_count, center, stretch, tint)
-				flame_count += 1
-		if age < 1.55 and not reduced_motion:
-			for i in (36 if final_blast else 20):
-				if fragment_count >= DEBRIS_CAPACITY:
-					break
-				var seed := _seed(i + seed_base)
-				var angle := TAU * _seed(i * 4 + seed_base)
-				var drift := Vector3(cos(angle), 0, sin(angle))
-				var height := maxf(0.12, 0.48 + 7.4 * seed * power * age - 5.8 * age * age)
-				var center := pose * (drift * (0.72 + age * (3.0 + 4.1 * seed) * power) + Vector3.UP * height)
-				var dim := (0.10 + 0.32 * seed) * power
-				var turn := Basis.from_euler(Vector3(seed + age * 8.0, angle, age * (2.0 + seed * 9.0)))
-				_place(_debris, fragment_count, center, Vector3(dim * 0.72, dim * 0.38, dim * 2.4),
-					DEBRIS_PALETTE[i % DEBRIS_PALETTE.size()], turn)
-				fragment_count += 1
+		_burst.explode(pose, age, final_blast, reduced_motion, _model)
 		for i in (10 if reduced_motion else 20):
-			var seed := _seed(i + seed_base)
+			var seed := _seed(i * (i + 7) + seed_base)
 			var delay := 0.024 * float(i)
 			var life := (age - delay) / 2.53
 			if life < 0.0 or life >= 1.0:
 				continue
-			var angle := TAU * _seed(i * 8 + seed_base)
-			var drift := Vector3(cos(angle) * 1.59, 0, sin(angle))
-			var center := pose * (drift * (1.1 + 6.5 * life) * power
-				+ Vector3.UP * (0.76 + life * (2.0 + 6.8 * seed)) * power)
-			_add_smoke(center, life, seed, 0.18 * power, smoothstep(0.0, 0.08, life))
-	_fire.visible_instance_count = flame_count
-	_debris.visible_instance_count = fragment_count
+			var angle := i * 2.4 + _seed(i * i + seed_base)
+			var drift := Vector3(cos(angle) * 1.23, 0, sin(angle))
+			var center := pose * (drift * (1.1 + 5.3 * life) * power
+				+ Vector3.UP * (0.9 + life * (3.4 + 8.6 * seed)) * power)
+			_add_smoke(center, life, seed, 0.20 * power, 0.76 * smoothstep(0.035, 0.24, life))
 
 
 func _add_smoke(center: Vector3, age: float, seed: float, volume: float, opacity: float) -> void:
@@ -343,16 +332,11 @@ func _add_smoke(center: Vector3, age: float, seed: float, volume: float, opacity
 
 
 func _render_stomp_dust(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
-	var age: float = (run.time - boss.stomp_started_at - Spider.STOMP_WINDUP) / 0.65
-	if not is_finite(boss.stomp_impact_z) or age < 0.0 or age >= 1.0:
+	var age: float = run.time - boss.stomp_started_at - Spider.STOMP_WINDUP
+	if not is_finite(boss.stomp_impact_z) or age < 0.0 or age >= 0.59:
 		return
-	var pose := road_pose(run.road_z, boss.stomp_lane, boss.stomp_impact_z - run.road_z, 0.16, camera)
-	for i in (4 if reduced_motion else 9):
-		var seed := _seed(i)
-		var angle := TAU * seed
-		var spread := 0.4 + age * (1.0 + 1.8 * _seed(i + 11))
-		var offset := Vector3(cos(angle) * spread, age * 0.95, sin(angle) * spread)
-		_add_smoke(pose * offset, age, seed, 0.25, 0.78)
+	var pose := road_pose(run.road_z, boss.stomp_lane, boss.stomp_impact_z - run.road_z, 0.09, camera)
+	_burst.stomp(pose, age, reduced_motion)
 
 
 func _mesh(label: String, geometry: Mesh, paint: Material) -> MeshInstance3D:
@@ -366,34 +350,16 @@ func _mesh(label: String, geometry: Mesh, paint: Material) -> MeshInstance3D:
 	return part
 
 
-func _batch(label: String, geometry: Mesh, paint: Material, count: int, custom := false) -> MultiMesh:
-	var instances := MultiMesh.new()
-	instances.transform_format = MultiMesh.TRANSFORM_3D
-	instances.use_custom_data = custom
-	instances.use_colors = not custom
-	instances.mesh = geometry
-	instances.instance_count = count
-	instances.visible_instance_count = 0
-	var group := MultiMeshInstance3D.new()
-	group.name = label
-	group.multimesh = instances
-	group.material_override = paint
-	group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	group.extra_cull_margin = 12.0
-	add_child(group)
-	return instances
-
-
 static func _ground(mode: float, instanced := false) -> ShaderMaterial:
 	var paint := ShaderMaterial.new()
 	paint.shader = GROUND_SHADER
 	paint.set_shader_parameter("instanced", instanced)
-	paint.set_shader_parameter("decal", Color(mode, 0.0, 0.0, 1.0))
+	paint.set_shader_parameter("decal", Vector4(mode, 0.0, 0.0, 1.0))
 	return paint
 
 
 static func _pattern(node: MeshInstance3D, mode: float, heat: float, seed: float, strength: float) -> void:
-	node.material_override.set_shader_parameter("decal", Color(mode, heat, seed, strength))
+	node.material_override.set_shader_parameter("decal", Vector4(mode, heat, seed, strength))
 
 
 static func _paint(color: Color, additive := false) -> StandardMaterial3D:
@@ -420,23 +386,19 @@ static func _connect(mesh: MeshInstance3D, start: Vector3, end: Vector3, width: 
 	mesh.global_transform = Transform3D(Basis(x * width, span, z * width), (start + end) * 0.5)
 
 
-static func _place(instances: MultiMesh, index: int, center: Vector3, size: Vector3,
-		color: Color, turn := Basis.IDENTITY) -> void:
-	instances.set_instance_transform(index, Transform3D(turn.scaled_local(size), center))
-	instances.set_instance_color(index, color)
-
-
-func _update_discharge(blasts: Array[Dictionary]) -> void:
+func _update_discharge(blasts: Array[Dictionary], now: float) -> void:
 	var frame := Engine.get_process_frames()
 	for i in range(blasts.size() - 1, -1, -1):
 		var blast := blasts[i]
 		if blast.kind != "charge":
 			continue
-		if blast.id > _discharge.get("id", 0):
+		if blast.id > _discharge.get("id", 0) and now - blast.time < DISCHARGE_CATCH_UP:
 			_discharge = blast
 			_discharge_age = 0.0
 			_discharge_frame = frame
 		break
+	if not _discharge.is_empty() and now - _discharge.time > DISCHARGE_CATCH_UP + DISCHARGE_RECOIL_SECONDS:
+		_discharge_age = DISCHARGE_RECOIL_SECONDS
 	# Le rattrapage LAN peut rejouer plusieurs pas avant l’affichage d’une image.
 	if _discharge_age < DISCHARGE_RECOIL_SECONDS and _discharge_frame != frame:
 		_discharge_age += minf(get_process_delta_time(), DISCHARGE_MAX_FRAME_STEP)

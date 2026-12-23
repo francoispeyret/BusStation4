@@ -1,268 +1,155 @@
 extends Node3D
+## Assemblage de l'abatteuse importée et animation à partir du temps de course.
 
 const Gwen := preload("res://arcade/bosses/gwen.gd")
+const Arm := preload("res://view/gwen_arm.gd")
+const SCENE := preload("res://assets/gwen.glb")
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Beacon := preload("res://view/rotating_beacon.gd")
-const RoadModels := preload("res://view/road_hazard_models.gd")
-const SAFETY := Color("#eea322")
 const GOLD := Color("#ffc848")
-const STEEL := Color("#354651")
 const TRACK := Color("#252e32")
-const GLASS := Color("#376278")
-const SILVER := Color("#b8c5bc")
-const WIDTH := 3.0 * Gwen.Road.LANE_WIDTH
-const PIVOT := Vector3(2.42, 3.55, -4.92)
 const TREADS := 36
 const TRACK_RADIUS := 1.12
 const TRACK_STRAIGHT := 1.90
-const TREAD_WIDTH := 2.40
-const TRACK_CENTER := Vector2((WIDTH - TREAD_WIDTH) * 0.5, 1.29)
 
 static var _saw_mesh: Mesh
 static var _eagle_mesh: Mesh
-static var _trunk_mesh: Mesh
 
-var _front := Node3D.new()
-var _trailer := Node3D.new()
-var _tracks: Array[MultiMesh] = []
+var _front: Node3D
+var _trailer: Node3D
+var _arm: Arm
+var _tracks := MultiMesh.new()
+var _rollers: Array[MeshInstance3D] = []
 var _logs: Array[MeshInstance3D] = []
-var _beacon_mount := Node3D.new()
-var _beacon: SpotLight3D
-var _upper: MeshInstance3D
-var _lower: MeshInstance3D
-var _extension: MeshInstance3D
-var _ram: MeshInstance3D
-var _elbow: MeshInstance3D
-var _tool := Node3D.new()
-var _blade: MeshInstance3D
-var _cab_glass: StandardMaterial3D
+var _straps: Array[Node3D] = []
+var _beacon_mount: Node3D
+var _beacon := SpotLight3D.new()
+var _cab_glass: ShaderMaterial
 var _tracks_at := INF
 var saw_point := Vector3.ZERO
 
 
 func _ready() -> void:
 	name = "Abatteuse"
-	add_child(_front)
-	add_child(_trailer)
-	_trailer.position.z = Gwen.TRAILER_PIVOT_Z
-	_build_cab()
-	_build_log_bed()
-	_add_tracks(_front, -1.12)
-	_add_tracks(_trailer, 3.78)
-	_build_arm()
-
-
-func _build_cab() -> void:
-	var shape := Shape.new()
-	shape.box(Vector3(0.0, 1.88, -1.12), Vector3(WIDTH - 0.18, 0.90, 8.15), STEEL)
-	shape.box(Vector3(0.0, 1.90, -5.60), Vector3(WIDTH, 1.10, 1.03), TRACK)
-	shape.box(Vector3(0.0, 2.65, -4.98), Vector3(8.43, 1.13, 1.92), SAFETY)
-	shape.box(Vector3(0.0, 3.57, -1.99), Vector3(6.88, 1.66, 4.37), SAFETY)
-	shape.box(Vector3(0.0, 4.26, -1.99), Vector3(6.78, 0.27, 4.48), STEEL)
-	shape.box(Vector3(0.0, 6.72, -1.98), Vector3(6.61, 0.35, 4.18), GOLD)
-	shape.box(Vector3(0.0, 6.94, -1.98), Vector3(6.13, 0.12, 3.67), SAFETY)
-	shape.box(Vector3(0.0, 2.81, 1.47), Vector3(7.84, 1.06, 2.17), STEEL)
-	shape.box(Vector3(0.0, 3.38, 1.46), Vector3(8.11, 0.18, 2.23), GOLD)
-	shape.box(Vector3(0.0, 1.42, 3.54), Vector3(1.95, 0.94, 1.93), STEEL)
-	var glass := Shape.new()
-	var low := Vector2(3.23, 4.32)
-	var high := Vector2(3.01, 6.59)
-	var front_z := Vector2(-4.22, -3.93)
-	var rear_z := Vector2(0.24, -0.18)
-	glass.quad(Vector3(-low.x, low.y, rear_z.x), Vector3(-high.x, high.y, rear_z.y),
-		Vector3(high.x, high.y, rear_z.y), Vector3(low.x, low.y, rear_z.x), GLASS.lightened(0.15))
-	glass.quad(Vector3(low.x, low.y, front_z.x), Vector3(high.x, high.y, front_z.y),
-		Vector3(-high.x, high.y, front_z.y), Vector3(-low.x, low.y, front_z.x), GLASS)
-	for side: float in [-1, 1]:
-		glass.quad(Vector3(side * low.x, low.y, front_z.x), Vector3(side * low.x, low.y, rear_z.x),
-			Vector3(side * high.x, high.y, rear_z.y), Vector3(side * high.x, high.y, front_z.y), GLASS)
-		for ends: Vector2 in [front_z, rear_z]:
-			shape.tube(Vector3(side * low.x, low.y, ends.x), Vector3(side * high.x, high.y, ends.y),
-				0.18, 0.16, TRACK, 6)
-		shape.tube(Vector3(side * low.x, low.y, -2.58), Vector3(side * high.x, high.y, -2.50),
-			0.12, 0.12, TRACK, 6)
-		shape.box(Vector3(side * TRACK_CENTER.x, 2.74, -1.24), Vector3(TREAD_WIDTH, 0.58, 6.43), SAFETY)
-		shape.box(Vector3(side * TRACK_CENTER.x, 3.12, -3.24), Vector3(TREAD_WIDTH - 0.16, 0.27, 2.43), GOLD)
-		for step in 3:
-			shape.box(Vector3(side * (3.53 + step * 0.24), 3.64 - step * 0.31, -2.01),
-				Vector3(0.70, 0.14, 1.16), STEEL)
-		shape.tube(Vector3(side * 3.47, 3.68, -2.76), Vector3(side * 3.47, 5.22, -2.76),
-			0.067, 0.067, GOLD, 6)
-		_lamp(_front, Vector3(side * 3.90, 2.97, -5.99), Vector3(1.36, 0.33, 0.10), Color("#fff3c9"), 0.75)
-	for slot in 9:
-		shape.box(Vector3((slot - 4) * 0.42, 2.86, -5.96), Vector3(0.16, 0.78, 0.16), TRACK)
-	_attach(_front, shape.mesh()).name = "ChassisAvant"
-	_cab_glass = _ink()
-	_cab_glass.emission_enabled = true
-	_cab_glass.emission = Color("#ff5027")
-	_cab_glass.emission_energy_multiplier = 0.0
-	_attach(_front, glass.mesh(), Vector3.ZERO, _cab_glass)
-	# Une bordure chaude dessine le point faible depuis l'arrière de la remorque.
-	_lamp(_front, Vector3(0.0, 6.42, -0.12), Vector3(5.78, 0.095, 0.10), GOLD, 0.50)
-	var rubber := StandardMaterial3D.new()
-	rubber.albedo_color = TRACK
-	_front.add_child(_beacon_mount)
-	_beacon = Beacon.mount(_beacon_mount, Vector3(-1.83, 7.30, -1.60),
-		_emissive(Color("#ff8619"), 0.68), _emissive(Color("#ffdd48"), 2.0), rubber)
-
-
-func _build_log_bed() -> void:
-	var shape := Shape.new()
-	shape.box(Vector3(0.0, 1.24, 3.54), Vector3(WIDTH - 0.26, 0.56, 7.89), STEEL)
-	shape.box(Vector3(0.0, 1.29, 7.40), Vector3(WIDTH, 0.62, 0.81), TRACK)
-	for stripe in range(-4, 5):
-		var x := stripe * 0.54
-		shape.quad(Vector3(x - 0.19, 1.10, 7.81), Vector3(x + 0.10, 1.10, 7.81),
-			Vector3(x + 0.31, 1.50, 7.81), Vector3(x + 0.02, 1.50, 7.81), SAFETY)
-	for side: float in [-1, 1]:
-		shape.box(Vector3(side * TRACK_CENTER.x, 2.74, 3.78), Vector3(TREAD_WIDTH, 0.56, 5.97), STEEL)
-		shape.box(Vector3(side * TRACK_CENTER.x, 3.07, 3.78), Vector3(TREAD_WIDTH - 0.12, 0.16, 6.04), GOLD)
-		for rack: float in [0.78, 2.64, 4.53, 6.70]:
-			var start := Vector3(side * 3.15, 1.53, rack)
-			var end := Vector3(side * 3.61, 4.99, rack)
-			shape.tube(start, end, 0.21, 0.17, STEEL, 6)
-			shape.tube(end - Vector3.UP * 0.55, end, 0.181, 0.186, GOLD, 6)
-		_lamp(_trailer, Vector3(side * 4.40, 1.34, 7.84), Vector3(1.21, 0.34, 0.12), Color("#fa3a27"), 0.82)
-	_attach(_trailer, shape.mesh()).name = "ChassisRemorque"
-	for index in Gwen.LOG_SLOTS.size():
-		var log := MeshInstance3D.new()
-		log.mesh = trunk_mesh()
-		log.material_override = _ink()
-		log.position = Gwen.LOG_SLOTS[index]
-		log.scale = Gwen.STOWED_LOG_SCALE
-		log.rotation.y = 0.026 * (index % 3 - 1)
-		_trailer.add_child(log)
+	var scene := SCENE.instantiate()
+	add_child(scene)
+	_front = scene.get_node("Gwen/Tracteur")
+	_trailer = scene.get_node("Gwen/Remorque")
+	_arm = Arm.new(_front)
+	var glass: MeshInstance3D = _front.get_node("Verre_teinte_vide")
+	_cab_glass = glass.mesh.surface_get_material(0).duplicate()
+	glass.material_override = _cab_glass
+	_beacon_mount = _front.get_node("Gyrophare")
+	_front.add_child(_beacon)
+	_beacon.position = _beacon_mount.position + Vector3.UP * 0.75
+	_beacon.rotation_degrees.x = -34.0
+	_beacon.light_color = Color("#ffcf49")
+	_beacon.spot_range = 22.0
+	_beacon.spot_angle = 34.0
+	for i in Gwen.LOG_SLOTS.size():
+		var log: MeshInstance3D = _trailer.get_node("Berceau/LOG_SLOT_%02d/Billon_%02d" % [i, i + 1])
 		_logs.append(log)
+	for i in [1, 2]:
+		_straps.append(_trailer.get_node("Berceau/Sangle_%d" % i))
+	_build_tracks(scene)
 
 
-func _add_tracks(parent: Node3D, center_z: float) -> void:
-	var wheels := Shape.new()
-	var shoe := Shape.new()
-	shoe.box(Vector3.ZERO, Vector3(TREAD_WIDTH, 0.23, 0.46), TRACK.lightened(0.14))
-	shoe.box(Vector3(0.0, 0.14, -0.048), Vector3(TREAD_WIDTH - 0.17, 0.11, 0.19), STEEL)
-	var shoe_mesh := shoe.mesh()
-	for side: float in [-1, 1]:
-		for z: float in [-TRACK_STRAIGHT, -0.67, 0.67, TRACK_STRAIGHT]:
-			var center := Vector3(side * TRACK_CENTER.x, TRACK_CENTER.y, center_z + z)
-			var outward := Vector3.RIGHT * side
-			wheels.tube(center - outward * 0.94, center + outward * 0.94, 1.00, 1.00, TRACK, 12)
-			wheels.tube(center + outward * 0.93, center + outward * 1.11, 0.71, 0.64, SAFETY, 12)
-			wheels.tube(center + outward * 1.09, center + outward * 1.17, 0.41, 0.37, STEEL, 9)
-		var node := MultiMeshInstance3D.new()
-		var tread := MultiMesh.new()
-		tread.transform_format = MultiMesh.TRANSFORM_3D
-		tread.mesh = shoe_mesh
-		tread.instance_count = TREADS
-		node.multimesh = tread
-		node.material_override = _ink()
-		node.position = Vector3(side * TRACK_CENTER.x, TRACK_CENTER.y, center_z)
-		parent.add_child(node)
-		_tracks.append(tread)
-	_attach(parent, wheels.mesh())
+func _build_tracks(scene: Node) -> void:
+	# La trajectoire locale des 36 patins est commune aux quatre trains.
+	_tracks.transform_format = MultiMesh.TRANSFORM_3D
+	_tracks.use_colors = true
+	_tracks.mesh = _front.get_node("Train_AV_G/Patin_AV_G_01").mesh
+	_tracks.instance_count = TREADS
+	for i in TREADS:
+		_tracks.set_instance_color(i, Color.WHITE if i % 5 == 1 else Color(0.73, 0.73, 0.79))
+	for train: Node3D in scene.find_children("Train_*", "Node3D"):
+		for part in train.get_children():
+			if part.name.begins_with("Patin_"):
+				part.free()
+			elif part.name.begins_with("Galet_"):
+				_rollers.append(part)
+		var belt := MultiMeshInstance3D.new()
+		belt.multimesh = _tracks
+		train.add_child(belt)
+	_animate_tracks(0.0)
 
 
 func _animate_tracks(distance: float) -> void:
-	if is_equal_approx(_tracks_at, distance):
+	if distance == _tracks_at:
 		return
 	_tracks_at = distance
 	var straight := 2.0 * TRACK_STRAIGHT
 	var arc := PI * TRACK_RADIUS
 	var perimeter := 2.0 * (straight + arc)
-	var offset := fposmod(distance, perimeter / TREADS)
-	for index in TREADS:
-		var path := fposmod(index * perimeter / TREADS + offset, perimeter)
+	for i in TREADS:
+		var path := fposmod(distance + i * perimeter / TREADS, perimeter)
 		var pose := Transform3D.IDENTITY
 		if path < straight:
-			pose.origin = Vector3(0, TRACK_RADIUS, -TRACK_STRAIGHT + path)
+			pose.origin = Vector3(0, TRACK_RADIUS, TRACK_STRAIGHT - path)
 		elif path < straight + arc:
 			var angle := (path - straight) / TRACK_RADIUS
-			pose = Transform3D(Basis(Vector3.RIGHT, angle),
-				Vector3(0, TRACK_RADIUS * cos(angle), TRACK_STRAIGHT + TRACK_RADIUS * sin(angle)))
+			pose = Transform3D(Basis(Vector3.LEFT, angle), Vector3(0, TRACK_RADIUS * cos(angle), -TRACK_STRAIGHT - TRACK_RADIUS * sin(angle)))
 		elif path < 2.0 * straight + arc:
-			pose = Transform3D(Basis(Vector3.RIGHT, PI),
-				Vector3(0, -TRACK_RADIUS, TRACK_STRAIGHT - (path - straight - arc)))
+			pose = Transform3D(Basis(Vector3.LEFT, PI), Vector3(0, -TRACK_RADIUS, path - straight - arc - TRACK_STRAIGHT))
 		else:
-			var angle := PI + (path - 2.0 * straight - arc) / TRACK_RADIUS
-			pose = Transform3D(Basis(Vector3.RIGHT, angle),
-				Vector3(0, TRACK_RADIUS * cos(angle), -TRACK_STRAIGHT + TRACK_RADIUS * sin(angle)))
-		for tread in _tracks:
-			tread.set_instance_transform(index, pose)
+			var angle := (path - 2.0 * straight - arc) / TRACK_RADIUS
+			pose = Transform3D(Basis(Vector3.LEFT, PI + angle), Vector3(0, -TRACK_RADIUS * cos(angle), TRACK_STRAIGHT + TRACK_RADIUS * sin(angle)))
+		_tracks.set_instance_transform(i, pose)
+	for wheel in _rollers:
+		var radius := wheel.mesh.get_aabb().size.y * 0.5
+		var side := Basis(Vector3.UP, PI) if wheel.get_parent().position.x < 0.0 else Basis.IDENTITY
+		wheel.basis = Basis(Vector3.LEFT, fposmod(distance / radius, TAU)) * side
 
 
-func _build_arm() -> void:
-	var shape := Shape.new()
-	shape.tube(PIVOT - Vector3.UP * 0.64, PIVOT, 1.20, 1.03, TRACK, 10)
-	_attach(_front, shape.mesh())
-	_upper = _member(Vector3(1.38, 1.11, 1.0), STEEL)
-	_lower = _member(Vector3(1.04, 0.84, 1.0), STEEL)
-	_extension = _member(Vector3(0.60, 0.58, 1.0), SILVER)
-	_ram = _member(Vector3(0.32, 0.32, 1.0), GOLD)
-	var hinge := Shape.new()
-	hinge.tube(Vector3.LEFT * 0.83, Vector3.RIGHT * 0.83, 0.69, 0.69, GOLD, 10)
-	_elbow = _attach(_front, hinge.mesh())
-	_front.add_child(_tool)
-	var head := Shape.new()
-	head.box(Vector3(0, 0.57, -0.07), Vector3(1.34, 0.51, 0.78), SAFETY)
-	head.box(Vector3(0, 0.26, -0.15), Vector3(1.62, 0.31, 0.69), TRACK)
-	_attach(_tool, head.mesh())
-	_blade = _attach(_tool, saw_mesh())
-
-
-func _member(size: Vector3, color: Color) -> MeshInstance3D:
-	var shape := Shape.new()
-	shape.box(Vector3.ZERO, size, color)
-	shape.box(Vector3(0.0, size.y * 0.51, 0.0), Vector3(size.x * 0.32, 0.025, size.z * 0.93), color.lightened(0.32))
-	return _attach(_front, shape.mesh())
-
-
-func animate(boss, tip: Vector3, time: float, distance: float, trailer_yaw: float, reduced_motion: bool) -> void:
-	var crash: float = boss.crash_progress
-	_front.rotation.z = -0.27 * crash
-	_front.rotation.x = 0.18 * crash
-	_front.position = Vector3(-0.48, -0.52, -0.42) * crash
-	_trailer.rotation = Vector3(0.20 * crash, trailer_yaw - 0.73 * crash, 0.58 * crash)
-	_trailer.position = Vector3(1.06 * crash, -0.70 * crash, Gwen.TRAILER_PIVOT_Z + 1.43 * crash)
-	_animate_tracks(0.0 if reduced_motion or crash > 0.0 else -distance)
-	_beacon_mount.visible = crash < 0.34
+func animate(boss: Gwen, tip: Vector3, time: float, distance: float, trailer_yaw: float, reduced_motion: bool) -> void:
+	var crash := boss.crash_progress
+	# Le train arrière suit le virage puis franchit les troncs après la cabine.
+	var elapsed := boss.exit_progress * boss.outro_seconds
+	var lift := 0.0
+	var bounce := 0.0
+	if not boss.active and not reduced_motion:
+		for marker: Vector2 in Gwen.EXIT_TREES:
+			var age := elapsed - marker.x
+			lift += sin(PI * clampf(age / 0.31, 0.0, 1.0))
+			bounce += sin(PI * clampf((age - 0.40) / 0.37, 0.0, 1.0))
+	_front.rotation = Vector3(0.064 * lift, 0, -0.043 * signf(boss.lane) * lift)
+	_front.position.y = 0.30 * lift
+	_trailer.rotation = Vector3(-0.072 * bounce, trailer_yaw, 0.055 * signf(boss.lane) * bounce)
+	_trailer.position = Vector3(0, 0.21 * bounce, Gwen.TRAILER_PIVOT_Z)
+	_animate_tracks(0.0 if reduced_motion else distance)
+	_beacon.visible = crash < 1.0
 	Beacon.animate(_beacon, time, 1.0 - crash, reduced_motion)
-	_cab_glass.emission_energy_multiplier = 0.65 * (1.0 - smoothstep(0.0, 0.15, time - boss.last_hit_at))
-	for index in _logs.size():
-		_logs[index].visible = index < boss.health
-	var active_saw: bool = boss.arm in [Gwen.Arm.CUT, Gwen.Arm.SWEEP]
-	var swing := 0.10 * sin(time * 48.0) if active_saw and not reduced_motion else 0.0
-	var parked := Gwen.CAB_GUARD + Vector3(1.7, -3.5, -1.6) * crash
-	var end := parked.lerp(tip, boss.arm_extension) + Vector3(0.0, swing, 0.0)
-	var falling_saw: Dictionary = boss.loose_saw
-	var waiting_for_release := not falling_saw.is_empty() and not falling_saw.has("origin")
-	if waiting_for_release:
-		var retract := smoothstep(0.0, Gwen.SAW_RELEASE_SECONDS, falling_saw.age)
-		end = tip.lerp(Gwen.SAW_RELEASE, retract) + Vector3.UP * (3.4 * sin(PI * retract))
-	elif boss.arm == Gwen.Arm.STUNNED and not falling_saw.is_empty():
-		var retract := smoothstep(0.0, Gwen.RETRACT_SECONDS, falling_saw.age - Gwen.SAW_RELEASE_SECONDS)
-		end = Gwen.SAW_RELEASE.lerp(parked, retract)
-	var delta := end - PIVOT
-	var hinge := PIVOT + Vector3(delta.x * 0.52, 6.1, delta.z * 0.40).normalized() * (5.75 - 0.82 * crash)
-	hinge.y -= 2.0 * crash
-	var extension_start := hinge.move_toward(end, 7.1)
-	_place_member(_upper, PIVOT, hinge)
-	_place_member(_lower, hinge, extension_start)
-	_place_member(_extension, extension_start - 0.15 * (end - hinge).normalized(), end)
-	_place_member(_ram, PIVOT + Vector3(-0.50, 0.35, -0.25), hinge.lerp(end, 0.18) + Vector3.LEFT * 0.13)
-	_elbow.position = hinge
-	_tool.position = end
-	_tool.rotation = Vector3(swing, -0.17 * signf(delta.x), -swing * 0.5)
-	_blade.visible = waiting_for_release or (boss.arm != Gwen.Arm.STUNNED and not falling_saw.has("origin"))
-	_blade.rotation.z = (time * (46.0 if active_saw else 3.2)) if not reduced_motion else 0.0
-	saw_point = _front.transform * _tool.position
+	_beacon_mount.rotation.y = _beacon.rotation.y
+	_cab_glass.set_shader_parameter(&"impact", 0.65 * (1.0 - smoothstep(0.0, 0.15, time - boss.last_hit_at)))
+	for i in _logs.size():
+		_logs[i].visible = i < boss.health
+	# Les sangles se libèrent dès que le billon du sommet part.
+	var release := 0.0
+	if boss.health < _logs.size():
+		release = 1.0 if reduced_motion or boss.health + boss.drops.size() < boss.max_health else smoothstep(0.0, 0.24, boss.drops.front().age)
+	for strap in _straps:
+		strap.visible = release < 1.0
+		strap.scale.y = maxf(0.01, 1.0 - release)
+	saw_point = _front.transform * _arm.pose(boss, tip, time, reduced_motion)
 
 
-static func _place_member(member: MeshInstance3D, from: Vector3, to: Vector3) -> void:
-	var axis := to - from
-	var length := axis.length()
-	member.visible = length > 0.18
-	if member.visible:
-		member.transform = Transform3D(Basis.looking_at(axis) * Basis.from_scale(Vector3(1, 1, length)), (from + to) * 0.5)
+func stowed_log(index: int) -> MeshInstance3D:
+	return _logs[index]
+
+
+static func saw_mesh() -> Mesh:
+	if _saw_mesh == null:
+		# La même lame passe de la tête de coupe au projectile. Les sorts tournent sur Z.
+		var scene := SCENE.instantiate()
+		var blade: MeshInstance3D = scene.get_node("Gwen/Tracteur").get_node(Arm.BLADE_PATH)
+		var pose := Basis(Vector3.UP, -PI * 0.5).scaled(Vector3.ONE * Arm.CONTACT_SCALE)
+		var surface := SurfaceTool.new()
+		surface.append_from(blade.mesh, 0, Transform3D(pose, Vector3.ZERO))
+		surface.set_material(blade.mesh.surface_get_material(0))
+		_saw_mesh = surface.commit()
+		scene.free()
+	return _saw_mesh
 
 
 static func _ink() -> StandardMaterial3D:
@@ -282,12 +169,6 @@ static func _emissive(color: Color, strength: float) -> StandardMaterial3D:
 	return paint
 
 
-static func _lamp(parent: Node3D, at: Vector3, size: Vector3, color: Color, strength: float) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	_attach(parent, mesh, at, _emissive(color, strength))
-
-
 static func _attach(parent: Node3D, mesh: Mesh, at := Vector3.ZERO, paint: Material = null) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh = mesh
@@ -297,41 +178,13 @@ static func _attach(parent: Node3D, mesh: Mesh, at := Vector3.ZERO, paint: Mater
 	return part
 
 
-static func trunk_mesh() -> Mesh:
-	if _trunk_mesh == null:
-		var ground_mesh := PaintedMesh.fit_to_size(RoadModels.model("tree_trunk", {}), Gwen.LOG_SIZE)
-		var surface := SurfaceTool.new()
-		surface.append_from(ground_mesh, 0, Transform3D(Basis.IDENTITY, Vector3.DOWN * 0.33))
-		surface.set_material(_ink())
-		_trunk_mesh = surface.commit()
-	return _trunk_mesh
-
-
-static func saw_mesh() -> Mesh:
-	if _saw_mesh == null:
-		var shape := Shape.new()
-		shape.tube(Vector3.FORWARD * 0.08, Vector3.BACK * 0.08, 0.86, 0.86, SILVER, 24)
-		shape.tube(Vector3.FORWARD * 0.105, Vector3.BACK * 0.106, 0.29, 0.29, STEEL, 14)
-		shape.tube(Vector3.FORWARD * 0.12, Vector3.BACK * 0.12, 0.13, 0.13, GOLD, 8)
-		for index in 24:
-			var angle := index * TAU / 24.0
-			var radial := Vector3(cos(angle), sin(angle), 0.0)
-			var tangent := Vector3(-radial.y, radial.x, 0.0)
-			var a := radial * 0.82 - tangent * 0.095
-			var b := radial * 0.86 + tangent * 0.10
-			var c := radial * Gwen.SAW_RADIUS - tangent * 0.045
-			for side: float in [-1, 1]:
-				var depth := Vector3.BACK * side * 0.071
-				shape.face(a + depth, b + depth, c + depth, SILVER.lightened(0.25))
-		_saw_mesh = shape.mesh()
-		_saw_mesh.surface_set_material(0, _ink())
-	return _saw_mesh
-
-
 static func flying_saw() -> MeshInstance3D:
 	var blade := MeshInstance3D.new()
 	blade.mesh = saw_mesh()
-	var paint := blade.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	paint.vertex_color_is_srgb = true
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	paint.emission_enabled = true
 	paint.emission = Color("#d0dce1")
 	paint.emission_energy_multiplier = 0.14

@@ -645,6 +645,15 @@ func _test_snow_banks() -> void:
 	_check(solo_mesh != null and solo_mesh.mesh != null, "Le dépôt crée un maillage pour les deux bancs.")
 	if solo_mesh != null and solo_mesh.mesh != null:
 		var solo_width := solo_mesh.mesh.get_aabb().size.x
+		var first_mesh := solo_mesh.mesh
+		solo.extend(9.5)
+		banks.render_course(solo, 0.0)
+		_check(solo_mesh.mesh == first_mesh and is_equal_approx(banks._paint.get_shader_parameter("tip_z"), -9.5),
+			"Le dépôt progresse sans reconstruire le tronçon à chaque image.")
+		solo.clear(4.0, -1)
+		banks.render_course(solo, 0.0)
+		_check(solo_mesh.mesh != first_mesh and solo_mesh.mesh.get_aabb().size.x < solo_width * 0.5,
+			"Une brèche enlève les crêtes du côté touché et conserve le banc opposé.")
 		var coop := SnowCourse.new(0.0, 2.5, 2.5)
 		coop.extend(7.0)
 		banks.render_course(coop, 0.0)
