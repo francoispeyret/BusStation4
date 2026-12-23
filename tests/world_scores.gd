@@ -4,6 +4,7 @@ extends SceneTree
 const World := preload("res://online/world_scores.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const RunStore := preload("res://ui/run_store.gd")
+const Session := preload("res://arcade/coop_session.gd")
 const LOCAL := "http://127.0.0.1:8787"
 const TOKEN := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 
@@ -46,6 +47,51 @@ func _finish() -> void:
 	game.get_node("%Initials").text = "Éto"
 	game.get_node("%SaveScore").pressed.emit()
 	_check(game.saved and options.get_node("%Ranking").visible, "Signature locale immédiate")
+
+
+func _guided_solo(world: OfflineWorld) -> void:
+	game.get_node("%Guidance").button_pressed = true
+	game._on_primary()
+	_check(game.run.guidance_enabled and game._career_active() and world.requests.is_empty()
+		and not FileAccess.file_exists(game.storage_dir.path_join("world-player.json")),
+		"Le départ guidé conserve la carrière sans identifiant ni ticket mondial")
+	_finish()
+	_check(world.requests.is_empty() and "Guidage" in status.text and options.share_scores
+		and Store.new(game.storage_dir).top_scores().size() == 1,
+		"La signature guidée reste locale sans changer le choix de partage")
+	game._close_panel()
+	game._on_primary()
+	_check(game.run.guidance_enabled and world.requests.is_empty(), "Rejouer en guidage reste local")
+	game._home()
+	game.get_node("%Guidance").button_pressed = false
+
+
+func _coop_guidance(world: OfflineWorld) -> void:
+	var count := world.requests.size()
+	game._home()
+	game._open_coop()
+	game._select_coop_mode(Session.KEYBOARD)
+	for mask in [0, 1, 2, 3]:
+		for i in 2:
+			game._coop.set_guidance(i, (mask & (1 << i)) != 0)
+			game._coop.confirm_coach(i)
+			game._coop.set_ready(i, true)
+		_check(game._guidance_blocks_world_score() == (mask == 3),
+			"En coop, le seuil de guidage est atteint uniquement si les deux pilotes sont guidés")
+		game._pause()
+		game._request_finish()
+		for tick in 300:
+			if game._coop.finished:
+				break
+			game._physics_process(1.0 / 60.0)
+		_check(game._coop.finished and game._coop_score_queue.size() == 2, "Les deux scores coop peuvent être signés")
+		for name in ["ABC", "DEF"]:
+			game.get_node("%Initials").text = name
+			game._save_score()
+		_check(game.saved and world.requests.size() == count and ("Guidage" in status.text) == (mask == 3),
+			"Les signatures coop ne sont jamais publiées au mondial solo")
+		game._close_panel()
+		game._on_primary()
 
 
 func _offline(world: OfflineWorld) -> void:
@@ -97,8 +143,9 @@ func _offline(world: OfflineWorld) -> void:
 	game._close_panel()
 	game._on_primary()
 	world.reply(null, 0, HTTPRequest.RESULT_CANT_CONNECT)
+	var previous_count := Store.new(game.storage_dir).top_scores().size()
 	_finish()
-	_check("indisponible" in status.text and Store.new(game.storage_dir).top_scores().size() == 3,
+	_check("indisponible" in status.text and Store.new(game.storage_dir).top_scores().size() == previous_count + 1,
 		"Une panne de réseau ne bloque ni la simulation ni le top local")
 	game._close_panel()
 	game._on_primary()
@@ -196,6 +243,8 @@ func _test() -> void:
 	status = options.get_node("%SharingStatus")
 	_check(options.share_scores and options.get_node("%ShareScores").button_pressed,
 		"Le partage est activé pour un nouveau profil")
+	if not live:
+		_guided_solo(game._world)
 	options.get_node("%ShareScores").button_pressed = false
 	game._on_primary()
 	_finish()
@@ -211,6 +260,7 @@ func _test() -> void:
 		await _wrangler()
 	else:
 		_offline(game._world)
+		_coop_guidance(game._world)
 	game.queue_free()
 	await create_timer(0.35).timeout
 	if not failed:

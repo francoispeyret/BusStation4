@@ -562,7 +562,7 @@ func _on_primary() -> void:
 		run.start(randi(), not %CabinetOptions.reduced_motion, 0.0, Run.LIGHT_NOON_SECONDS,
 			%CabinetOptions.talent_ranks, %CabinetOptions.completed_quests, %CabinetOptions.unlocked_powers)
 		_reset_run_ui()
-		if %CabinetOptions.share_scores and not _world.endpoint.is_empty():
+		if _can_share_world_score():
 			_world.begin_run(%CabinetOptions.world_player_id(), _race_coach)
 		%Life.update_lives(run.health, 0.0, false, run.bumper_health)
 		$Audio.start_run(run.speed)
@@ -1116,6 +1116,17 @@ func _can_sign_score() -> bool:
 		and (not _coop_active() or not _coop_score_queue.is_empty())
 
 
+func _guidance_blocks_world_score() -> bool:
+	if _coop_active():
+		return _coop.race.players.all(func(player: Run): return player.guidance_enabled)
+	return run.guidance_enabled
+
+
+func _can_share_world_score() -> bool:
+	return not _guidance_blocks_world_score() and _career_active() \
+		and %CabinetOptions.share_scores and not _world.endpoint.is_empty()
+
+
 func _save_score() -> void:
 	if not _can_sign_score() or menu_layout.extra.visible:
 		return
@@ -1134,7 +1145,9 @@ func _save_score() -> void:
 	if saved:
 		%Signing.hide()
 		_open_scores(%CabinetOptions.feedback, %Primary)
-		if _career_active() and run.finished and %CabinetOptions.share_scores and not _world.endpoint.is_empty():
+		if _guidance_blocks_world_score():
+			%CabinetOptions.show_sharing_status("Guidage activé. Cette course reste au classement local.")
+		elif run.finished and _can_share_world_score():
 			_world.submit(%Initials.text, run.score, run.distance, run.time, run.peak_difficulty, run.speedrun_ms)
 	else:
 		%Initials.grab_focus()
