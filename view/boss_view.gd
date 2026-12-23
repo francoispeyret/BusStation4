@@ -132,6 +132,8 @@ func _render_projectiles(run, camera: Camera3D, projectiles: Array[Dictionary]) 
 				prop.rotate_object_local(Vector3.RIGHT, TAU * progress)
 			else:
 				prop.rotate_object_local(Vector3.BACK, 0.34 * sin(TAU * progress))
+		if projectile.kind == "michu_stop" and not reduced_motion:
+			(_actor as MichuActor).launch_sign(prop, projectile.id, run.boss.attack_elapsed)
 		if projectile.kind == "hotdog":
 			(_actor as TaxiActor)._taxi.launch_projectile(prop, projectile)
 		if projectile.kind == "surfer_ball" and not projectile.returning:

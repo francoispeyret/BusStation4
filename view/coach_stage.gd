@@ -875,6 +875,9 @@ func _frame_scenic(run: Run, forward: Vector3, center: float, aspect: float) -> 
 
 
 func _frame_boss_outro(run: Run, facing: Vector3) -> void:
+	if run.boss is Run.Michu:
+		_frame_michu_outro(run)
+		return
 	if run.boss.id == "snowplow":
 		_frame_snowplow_outro(run, facing)
 		return
@@ -919,6 +922,31 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 		camera.position += blend * (Vector3.UP * (0.7 if alien else 1.3) - facing * pullback)
 	var aim := Basis.looking_at(camera.position.direction_to(focus))
 	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * (0.58 if alien else 0.68))
+
+
+func _frame_michu_outro(run: Run) -> void:
+	var boss := run.boss as Run.Michu
+	var elapsed := boss.exit_progress * boss.outro_seconds
+	var blend := smoothstep(0.14, 2.45, elapsed) * (1.0 - smoothstep(4.12, boss.outro_seconds, elapsed))
+	var target := boss.outro_focus
+	var wide := run.road_half_width > Road.ROAD_HALF_WIDTH
+	var roll := smoothstep(boss.ROLL_AT - 0.32, boss.ROLL_AT + 0.32, elapsed)
+	var blast := smoothstep(boss.EXPLODE_AT - 0.24, boss.EXPLODE_AT + 0.38, elapsed)
+	# Suivre l’axe de la rue au lieu de couper le virage à travers une façade.
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var back := (32.0 if wide else 25.0) * maxf(1.0, 1.15 / aspect) + 3.5 * blast
+	var eye_z := target.z - back
+	if not reduced_motion:
+		var offset := lerpf(3.2, -2.6, smoothstep(1.45, 4.1, elapsed))
+		var eye := Vector3(Road.road_x(eye_z) + offset, 6.6 + roll * 2.4, run.road_z - eye_z)
+		camera.position = camera.position.lerp(eye, blend)
+		camera.fov = lerpf(camera.fov, 49.0 + 5.0 * blast, blend)
+	target.z = run.road_z - target.z
+	target.y += Terrain.ground_bend(target, camera)
+	if not reduced_motion:
+		target.y += roll * (4.8 if wide else 2.98) * (1.0 - blast) + 1.12 * blast
+	var aim := Basis.looking_at(camera.position.direction_to(target))
+	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * (0.32 if reduced_motion else 1.0))
 
 
 func _frame_gwen_outro(run: Run, facing: Vector3) -> void:
