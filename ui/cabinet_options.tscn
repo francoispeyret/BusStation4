@@ -3,6 +3,9 @@
 [ext_resource type="Script" path="res://ui/cabinet_options.gd" id="1"]
 [ext_resource type="Theme" path="res://ui/menu_theme.tres" id="2"]
 [ext_resource type="Script" path="res://ui/keyboard_options.gd" id="3"]
+[ext_resource type="Script" path="res://ui/ranking.gd" id="4"]
+[ext_resource type="Texture2D" path="res://ui/icons/checked.svg" id="5"]
+[ext_resource type="Texture2D" path="res://ui/icons/unchecked.svg" id="6"]
 
 [node name="CabinetOptions" type="Control"]
 mouse_filter = 2
@@ -222,88 +225,74 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 theme_override_constants/separation = 6
 
-[node name="ScoreTabs" type="TabContainer" parent="ScoresPanel"]
+[node name="Scope" type="HBoxContainer" parent="ScoresPanel"]
+theme_override_constants/separation = 12
+
+[node name="ScoreTabs" type="TabBar" parent="ScoresPanel/Scope"]
 unique_name_in_owner = true
-size_flags_vertical = 3
+focus_mode = 2
 accessibility_name = "Classements"
+clip_tabs = false
 
-[node name="Local" type="VBoxContainer" parent="ScoresPanel/ScoreTabs"]
-theme_override_constants/separation = 10
-
-[node name="LocalIntro" type="Label" parent="ScoresPanel/ScoreTabs/Local"]
+[node name="ScoreVersion" type="Label" parent="ScoresPanel/Scope"]
 unique_name_in_owner = true
-theme_type_variation = &"KeyHint"
-autowrap_mode = 2
-text = "Les 10 meilleurs scores de ce profil."
-
-[node name="EmptyScores" type="PanelContainer" parent="ScoresPanel/ScoreTabs/Local"]
-unique_name_in_owner = true
-theme_type_variation = &"FleetPanel"
-
-[node name="Message" type="VBoxContainer" parent="ScoresPanel/ScoreTabs/Local/EmptyScores"]
-theme_override_constants/separation = 4
-
-[node name="Title" type="Label" parent="ScoresPanel/ScoreTabs/Local/EmptyScores/Message"]
-theme_type_variation = &"CoachName"
-autowrap_mode = 2
-text = "La première place est libre."
-
-[node name="Instructions" type="Label" parent="ScoresPanel/ScoreTabs/Local/EmptyScores/Message"]
-theme_type_variation = &"TicketBody"
-autowrap_mode = 2
-text = "Termine une course pour y inscrire tes trois lettres."
-
-[node name="Ranking" type="Tree" parent="ScoresPanel/ScoreTabs/Local"]
-unique_name_in_owner = true
-size_flags_vertical = 3
-accessibility_name = "Classement local"
-columns = 4
-column_titles_visible = true
-hide_root = true
-hide_folding = true
-select_mode = 1
-
-[node name="Mondial solo" type="VBoxContainer" parent="ScoresPanel/ScoreTabs"]
-visible = false
-theme_override_constants/separation = 10
-
-[node name="Tools" type="HBoxContainer" parent="ScoresPanel/ScoreTabs/Mondial solo"]
-
-[node name="Intro" type="Label" parent="ScoresPanel/ScoreTabs/Mondial solo/Tools"]
 size_flags_horizontal = 3
 theme_type_variation = &"KeyHint"
-autowrap_mode = 2
-text = "Les 100 meilleurs scores en solo."
+horizontal_alignment = 2
+clip_text = true
 
-[node name="RefreshWorld" type="Button" parent="ScoresPanel/ScoreTabs/Mondial solo/Tools"]
+[node name="Legacy" type="CheckBox" parent="ScoresPanel/Scope"]
 unique_name_in_owner = true
+theme_override_icons/checked = ExtResource("5")
+theme_override_icons/unchecked = ExtResource("6")
+theme_override_constants/h_separation = 7
+text = "Legacy"
+tooltip_text = "Inclure toutes les versions du jeu."
+accessibility_name = "Legacy, toutes versions confondues"
+
+[node name="RefreshWorld" type="Button" parent="ScoresPanel/Scope"]
+unique_name_in_owner = true
+visible = false
 theme_type_variation = &"MenuBack"
 text = "Actualiser"
 disabled = true
 
-[node name="WorldMessage" type="Label" parent="ScoresPanel/ScoreTabs/Mondial solo"]
+[node name="MetricTabs" type="TabBar" parent="ScoresPanel"]
+unique_name_in_owner = true
+focus_mode = 2
+tab_sizing = 3
+theme_override_font_sizes/font_size = 16
+accessibility_name = "Statistique du classement"
+
+[node name="ScoreIntro" type="Label" parent="ScoresPanel"]
+unique_name_in_owner = true
+theme_type_variation = &"KeyHint"
+autowrap_mode = 2
+
+[node name="ScoreMessage" type="Label" parent="ScoresPanel"]
 unique_name_in_owner = true
 size_flags_vertical = 3
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 2
 
-[node name="WorldRanking" type="Tree" parent="ScoresPanel/ScoreTabs/Mondial solo"]
+[node name="Ranking" type="Tree" parent="ScoresPanel"]
 unique_name_in_owner = true
 visible = false
 size_flags_vertical = 3
-accessibility_name = "Classement mondial solo"
-columns = 5
+theme_override_constants/v_separation = 3
+columns = 3
 column_titles_visible = true
 hide_root = true
 hide_folding = true
 select_mode = 1
+script = ExtResource("4")
 
 [node name="ShareScores" type="CheckButton" parent="ScoresPanel"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)
 text = "Publier mes prochains scores solo"
-tooltip_text = "Tes initiales, ton score, ta distance et ton bus seront publics."
+tooltip_text = "Tes initiales, tes records, la version du jeu et ton bus seront publics."
 disabled = true
 
 [node name="SharingStatus" type="Label" parent="ScoresPanel"]

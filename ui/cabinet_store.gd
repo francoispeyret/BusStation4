@@ -1,5 +1,5 @@
 extends RefCounted
-## Réglages natifs, progression du garage et top 10 local.
+## Réglages natifs, progression du garage et records locaux.
 
 const Career := preload("res://arcade/career.gd")
 const Talents := preload("res://arcade/talents.gd")
@@ -17,13 +17,17 @@ const FPS := [30, 60, 90, 120, 240, 0]
 const SCALES := [1, 2]
 const MSAA_AUTO := -1
 const MSAA := [MSAA_AUTO, 0, 2, 4, 8]
+const METRICS := ["score", "distance", "difficulty", "speedrun"]
+const LOCAL_LIMIT := 10
 const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1, "msaa": MSAA_AUTO,
 	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
-	"reduced_motion": false, "fullscreen": true, "show_fps": false, "share_scores": false,
+	"reduced_motion": false, "fullscreen": true, "show_fps": false, "share_scores": true,
 	"keyboard": {}, "talent_points": 0, "talent_ranks": {},
 }
 const PLAYER_KEYS := ["coach", "share_scores", "talent_points", "talent_ranks"]
+
+static var _version_pattern := RegEx.create_from_string("^[0-9]+[.][0-9]+[.][0-9]+([-+][a-zA-Z0-9.+-]+)?$")
 
 var values := DEFAULTS.duplicate()
 var completed_quests := {}
@@ -58,6 +62,7 @@ func _init(directory: String, settings_directory := "") -> void:
 		if stored is Dictionary and stored.has(key) and _valid(key, stored[key]):
 			values[key] = int(stored[key]) if DEFAULTS[key] is int else stored[key]
 	if _base_dir.is_empty():
+		values.share_scores = false
 		return
 	if player is Dictionary:
 		_read_career(player)
@@ -96,7 +101,8 @@ func _editable_cabinet(path: String) -> Variant:
 		return null
 	var saved := {}
 	for key in values:
-		if _path_for(key) == path:
+		# Seul un choix explicite de partage fait partie de la fiche du joueur.
+		if _path_for(key) == path and key != "share_scores":
 			saved[key] = values[key]
 	if path == _player_path and not completed_quests.is_empty():
 		saved.completed_quests = completed_quests.duplicate()
@@ -312,69 +318,100 @@ static func _valid_initials(text: String) -> bool:
 	return true
 
 
-func add_score(text: String, score: int, distance: float) -> bool:
+static func game_version() -> String:
+	return ProjectSettings.get_setting("application/config/version")
+
+
+static func valid_version(version: Variant) -> bool:
+	return version is String and version.length() <= 64 and _version_pattern.search(version) != null
+
+
+func add_score(text: String, score: int, distance: float, difficulty := 0, speedrun_ms := 0) -> bool:
 	if _base_dir.is_empty():
 		return false
 	var name := initials(text)
 	if not _valid_initials(name):
 		feedback = "Entre trois lettres de A à Z."
 		return false
-	if score < 0 or not is_finite(distance) or distance < 0:
+	if score < 0 or not is_finite(distance) or distance < 0 or difficulty < 0 or speedrun_ms < 0:
 		feedback = "Ce résultat est invalide."
 		return false
 	var id := "score-%d-%s.json" % [int(Time.get_unix_time_from_system() * 1e6), _unique_suffix()]
-	var row := {"name": name, "score": score, "distance": floori(distance)}
+	var row := {"name": name, "score": score, "distance": floori(distance), "version": game_version()}
+	if difficulty > 0:
+		row.difficulty = difficulty
+	if speedrun_ms > 0:
+		row.speedrun = speedrun_ms
 	var saved := write_json(_base_dir.path_join(id), row)
 	if not saved:
 		_session_scores[id] = row
-	var sorted := _all_scores()
-	# Un score provisoire disparaîtra à la fermeture. Il ne doit pas évincer
-	# le dixième score qui sera encore disponible au prochain lancement.
-	var on_disk := 0
-	for i in sorted.size():
-		var old_id: String = sorted[i].id
-		if _session_scores.has(old_id):
-			if i >= 10:
+	# Conserver l’union des quatre tops de cette version. Un score provisoire
+	# ne doit jamais évincer un résultat qui sera encore là au redémarrage.
+	var rows := _read_scores(_base_dir, false) if saved else _session_scores
+	if rows.size() > LOCAL_LIMIT:
+		var keep := {}
+		for metric in METRICS:
+			for record in _best(rows, metric):
+				keep[record.id] = true
+		for old_id in rows.keys():
+			if keep.has(old_id):
+				continue
+			if saved:
+				DirAccess.remove_absolute(_base_dir.path_join(old_id))
+			else:
 				_session_scores.erase(old_id)
-			continue
-		on_disk += 1
-		if saved and on_disk > 10:
-			DirAccess.remove_absolute(_base_dir.path_join(old_id))
 	feedback = "Score enregistré." if saved else "Score conservé pour cette session. Le stockage local est indisponible."
 	return true
 
 
-func top_scores() -> Array:
-	return _all_scores().slice(0, 10)
-
-
-func _all_scores() -> Array:
-	if _base_dir.is_empty():
+func top_scores(metric := "score", legacy := false, directory := "") -> Array:
+	var folder := _base_dir if directory.is_empty() else ProjectSettings.globalize_path(directory)
+	if folder.is_empty() or metric not in METRICS:
 		return []
-	var rows := _session_scores.duplicate()
-	var dir := DirAccess.open(_base_dir)
-	if dir:
-		for filename in dir.get_files():
-			if not filename.begins_with("score-") or not filename.ends_with(".json"):
-				continue
-			var row = read_json(_base_dir.path_join(filename))
-			if row is Dictionary and row.get("name") is String and _valid_initials(row.name) \
-					and _whole(row.get("score")) and row.score >= 0 \
-					and _whole(row.get("distance")) and row.distance >= 0:
-				rows[filename] = row
-	var sorted: Array = []
+	var rows := _read_scores(folder, legacy)
+	if folder == _base_dir:
+		rows.merge(_session_scores)
+	return _best(rows, metric)
+
+
+static func _read_scores(folder: String, legacy: bool) -> Dictionary:
+	var rows := {}
+	var dir := DirAccess.open(folder)
+	if not dir:
+		return rows
+	for filename in dir.get_files():
+		if not filename.match("score-*.json"):
+			continue
+		var row = read_json(folder.path_join(filename))
+		if row is Dictionary and row.get("name") is String and _valid_initials(row.name) \
+				and _whole(row.get("score")) and row.score >= 0 \
+				and _whole(row.get("distance")) and row.distance >= 0 \
+				and (not row.has("version") or valid_version(row.version)) \
+				and (legacy or row.get("version") == game_version()):
+			rows[filename] = row
+	return rows
+
+
+static func _best(rows: Dictionary, metric: String) -> Array:
+	var sorted := []
 	for id in rows:
 		var row: Dictionary = rows[id].duplicate()
+		if metric in ["difficulty", "speedrun"] and (not _whole(row.get(metric)) or row[metric] <= 0):
+			continue
 		row.id = id
 		sorted.append(row)
-	sorted.sort_custom(func(a: Dictionary, b: Dictionary):
-		if a.score != b.score:
-			return a.score > b.score
-		if a.distance != b.distance:
+	sort_scores(sorted, metric)
+	return sorted.slice(0, LOCAL_LIMIT)
+
+
+static func sort_scores(rows: Array, metric: String) -> void:
+	rows.sort_custom(func(a: Dictionary, b: Dictionary):
+		if a[metric] != b[metric]:
+			return a[metric] < b[metric] if metric == "speedrun" else a[metric] > b[metric]
+		if metric == "score" and a.distance != b.distance:
 			return a.distance > b.distance
 		return a.id < b.id
 	)
-	return sorted
 
 
 static func read_json(path: String) -> Variant:

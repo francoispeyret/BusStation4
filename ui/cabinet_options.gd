@@ -2,11 +2,11 @@ extends Control
 
 signal preferences_changed
 signal talent_points_changed
-signal world_requested
+signal world_requested(metric: String, legacy: bool)
 signal sharing_changed(enabled: bool)
 
 const Store := preload("res://ui/cabinet_store.gd")
-const Models := preload("res://view/arcade_meshes.res")
+const Profiles := preload("res://ui/player_profiles.gd")
 const WORLD_LIMIT := 100
 const WORLD_UNAVAILABLE := "Classement mondial indisponible sur cette version."
 const AUTO_MSAA_SAMPLES := {"low": 0, "medium": 4, "high": 4, "extreme": 8}
@@ -15,7 +15,11 @@ const MSAA_MODES := {0: Viewport.MSAA_DISABLED, 2: Viewport.MSAA_2X, 4: Viewport
 var _store: Store
 var _road: Node
 var _world_configured := false
-var _coach_names := {}
+var _profiles: Profiles
+var _pending_metric := ""
+var _pending_legacy := false
+var _metric: String:
+	get: return Store.METRICS[%MetricTabs.current_tab]
 var talent_points: int:
 	get: return _store.values.talent_points
 	set(value):
@@ -43,6 +47,7 @@ var share_scores: bool:
 
 func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	_road = road
+	_profiles = Profiles.new(directory)
 	_store = store if store != null else Store.new(directory)
 	%Clavier.setup(_store.values.keyboard)
 	%Clavier.changed.connect(func(changes: Dictionary): _change("keyboard", changes))
@@ -65,11 +70,15 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	%Volume.value_changed.connect(_on_volume_changed)
 	%BossMusicVolume.value_changed.connect(func(value: float): _change("boss_music_volume", roundi(value)))
 	%EffectsVolume.value_changed.connect(func(value: float): _change("effects_volume", roundi(value)))
-	for model: Dictionary in Models.get_meta("fleet"):
-		_coach_names[model.id] = model.name
-	_setup_ranking(%Ranking)
-	_setup_ranking(%WorldRanking)
-	%ScoreTabs.tab_changed.connect(_on_score_tab_changed)
+	%ScoreTabs.add_tab("Local")
+	%ScoreTabs.add_tab("Mondial solo")
+	for title in ["Score", "Distance", "Difficulté", "Speedrun all boss"]:
+		%MetricTabs.add_tab(title)
+	%MetricTabs.set_tab_tooltip(2, "Difficulté maximale atteinte pendant la course.")
+	%MetricTabs.set_tab_tooltip(3, "Temps pour vaincre les huit boss, Michu compris, dans une même course.")
+	%ScoreTabs.tab_changed.connect(_refresh_ranking.unbind(1))
+	%MetricTabs.tab_changed.connect(_refresh_ranking.unbind(1))
+	%Legacy.toggled.connect(_refresh_ranking.unbind(1))
 	%RefreshWorld.pressed.connect(_request_world)
 	%ShareScores.toggled.connect(_on_sharing_toggled)
 	_apply_graphics()
@@ -233,39 +242,37 @@ func acknowledge_coach_reveal(id: String) -> void:
 	_store.acknowledge_coach_reveal(id)
 
 
-func _setup_ranking(table: Tree) -> void:
-	var headers := ["Rang", "Nom", "Score", "Distance", "Bus"]
-	var ratios := [1, 1, 2, 2, 3]
-	for i in table.columns:
-		table.set_column_title(i, headers[i])
-		table.set_column_title_alignment(i, HORIZONTAL_ALIGNMENT_LEFT)
-		table.set_column_expand_ratio(i, ratios[i])
-
-
-func _fill_ranking(table: Tree, scores: Array) -> void:
-	table.clear()
-	table.visible = not scores.is_empty()
-	var root := table.create_item()
-	for i in scores.size():
-		var row: Dictionary = scores[i]
-		var item := table.create_item(root)
-		item.set_text(0, "%02d" % (i + 1))
-		item.set_text(1, row.name)
-		item.set_text(2, "%d pts" % row.score)
-		item.set_text(3, "%d m" % row.distance)
-		if table == %WorldRanking:
-			item.set_text(4, _coach_names.get(row.get("coach", ""), "—"))
-		if i == 0:
-			for column in table.columns:
-				item.set_custom_color(column, table.get_theme_color("font_color", "MenuSection"))
-
-
 func refresh_scores(notice := "") -> void:
-	%ScoreTabs.current_tab = 0
-	%LocalIntro.text = notice if not notice.is_empty() else "Les 10 meilleurs scores de ce profil."
-	var scores := _store.top_scores()
-	%EmptyScores.visible = scores.is_empty()
-	_fill_ranking(%Ranking, scores)
+	for tabs: TabBar in [%ScoreTabs, %MetricTabs]:
+		tabs.set_block_signals(true)
+		tabs.current_tab = 0
+		tabs.set_block_signals(false)
+	%Legacy.set_pressed_no_signal(false)
+	_refresh_ranking()
+	if not notice.is_empty():
+		%ScoreIntro.text = notice
+
+
+func _refresh_ranking() -> void:
+	var world: bool = %ScoreTabs.current_tab == 1
+	var legacy: bool = %Legacy.button_pressed
+	%ScoreVersion.text = "Toutes versions" if legacy else ("Version live" if world else "v" + Store.game_version())
+	%RefreshWorld.visible = world
+	%Ranking.accessibility_name = "Classement mondial solo" if world else "Classement local"
+	%ScoreIntro.text = "Top 100 mondial en solo." if world else "Les 10 meilleurs résultats de chaque profil local."
+	if world:
+		_request_world()
+	else:
+		var rows := _profiles.local_scores(_store, _metric, legacy)
+		_display_scores(rows, "Termine une course et signe ton résultat pour figurer ici.")
+
+
+func _display_scores(rows: Array, empty_message: String) -> void:
+	%Ranking.display(rows, _metric, %Legacy.button_pressed)
+	%ScoreMessage.visible = rows.is_empty()
+	%ScoreMessage.text = empty_message
+	if rows.is_empty() and _metric == "speedrun":
+		%ScoreMessage.text = "Aucun chrono. Bats les huit boss, Michu compris, dans une même course."
 
 
 func setup_world(configured: bool, enabled: bool) -> void:
@@ -273,37 +280,45 @@ func setup_world(configured: bool, enabled: bool) -> void:
 	%ShareScores.disabled = not configured
 	%ShareScores.set_pressed_no_signal(configured and enabled)
 	%RefreshWorld.disabled = not configured
-	if not configured:
-		show_world_scores([])
 
 
 func world_player_id() -> String:
 	return _store.world_player_id()
 
 
-func _on_score_tab_changed(tab: int) -> void:
-	if tab == 1:
-		_request_world()
+func refresh_visible_world() -> void:
+	if %ScoreTabs.is_visible_in_tree() and %ScoreTabs.current_tab == 1:
+		_request_world(true)
 
 
-func _request_world() -> void:
-	if %RefreshWorld.disabled:
-		return
-	%RefreshWorld.disabled = true
-	%WorldRanking.hide()
-	%WorldMessage.text = "Chargement du classement mondial…"
-	%WorldMessage.show()
-	world_requested.emit()
-
-
-func show_world_scores(rows: Array, error := "") -> void:
-	%RefreshWorld.disabled = not _world_configured
+func _request_world(force := false) -> void:
+	%Ranking.hide()
+	%ScoreMessage.show()
 	if not _world_configured:
-		error = WORLD_UNAVAILABLE
-	var scores := rows.slice(0, WORLD_LIMIT) if error.is_empty() else []
-	_fill_ranking(%WorldRanking, scores)
-	%WorldMessage.text = error if not error.is_empty() else "Aucun score solo publié pour le moment."
-	%WorldMessage.visible = scores.is_empty()
+		%ScoreMessage.text = WORLD_UNAVAILABLE
+		return
+	%ScoreMessage.text = "Chargement du classement mondial…"
+	%RefreshWorld.disabled = true
+	if not force and _pending_metric == _metric and _pending_legacy == %Legacy.button_pressed:
+		return
+	_pending_metric = _metric
+	_pending_legacy = %Legacy.button_pressed
+	world_requested.emit(_pending_metric, _pending_legacy)
+
+
+func show_world_scores(rows: Array, error := "", version := "") -> void:
+	_pending_metric = ""
+	%RefreshWorld.disabled = not _world_configured
+	if %ScoreTabs.current_tab != 1:
+		return
+	if not error.is_empty():
+		%Ranking.hide()
+		%ScoreMessage.text = error
+		%ScoreMessage.show()
+	else:
+		if not %Legacy.button_pressed and not version.is_empty():
+			%ScoreVersion.text = "v" + version
+		_display_scores(rows.slice(0, WORLD_LIMIT), "Aucun résultat publié pour le moment.")
 
 
 func _on_sharing_toggled(enabled: bool) -> void:
@@ -320,5 +335,5 @@ func show_sharing_status(message: String) -> void:
 	%SharingStatus.visible = not message.is_empty()
 
 
-func save_score(initials: String, score: int, distance: float) -> bool:
-	return _store.add_score(initials, score, distance)
+func save_score(initials: String, score: int, distance: float, difficulty := 0, speedrun_ms := 0) -> bool:
+	return _store.add_score(initials, score, distance, difficulty, speedrun_ms)

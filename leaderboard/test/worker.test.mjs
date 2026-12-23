@@ -6,6 +6,8 @@ import test from 'node:test';
 import worker from '../src/worker.mjs';
 
 const schema = readFileSync(new URL('../migrations/0001_leaderboard.sql', import.meta.url), 'utf8');
+const rankings = readFileSync(new URL('../migrations/0002_rankings.sql', import.meta.url), 'utf8');
+const liveRelease = readFileSync(new URL('../migrations/0003_live_release.sql', import.meta.url), 'utf8');
 const player = randomBytes(32).toString('hex');
 const game = {player, coach: 'alpin', version: '0.86.0'};
 const result = {name: 'BUS', score: 226, distance: 100, duration: 5};
@@ -17,6 +19,7 @@ function d1(db) {
     return {
       bind: (...values) => prepare(sql, values),
       run: () => stmt.run(...params),
+      first: () => stmt.get(...params) ?? null,
       all: () => ({results: stmt.all(...params)}),
     };
   }
@@ -36,13 +39,16 @@ function d1(db) {
   };
 }
 
-function fixture(t) {
+function fixture(t, seed) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(schema);
+  seed?.(db);
+  db.exec(rankings);
+  db.exec(liveRelease);
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
-  const env = {DB: d1(db), RATE_LIMITER: {limit: async () => ({success: true})}};
+  const env = {LIVE_VERSION: game.version, DB: d1(db), RATE_LIMITER: {limit: async () => ({success: true})}};
   const request = (path, data, options = {}) => worker.fetch(new Request('https://example.test' + path, {
     method: data === undefined ? 'GET' : 'POST',
     headers: {'Content-Type': 'application/json; charset=utf-8'},
@@ -61,8 +67,8 @@ function fixture(t) {
       return token;
     },
     post: (token, values = {}) => request('/v1/scores', {...result, token, ...values}),
-    async top() {
-      const response = await request('/v1/scores');
+    async top(query = '') {
+      const response = await request('/v1/scores?' + query);
       assert.equal(response.status, 200);
       return (await response.json()).scores;
     },
@@ -81,7 +87,9 @@ test('clés hachées, score public minimal et jeton à usage unique', async t =>
   assert.deepEqual(responses.map(r => r.status).sort(), [200, 410]);
   assert.deepEqual(await responses.find(r => r.ok).json(), {improved: true});
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM runs').get().n, 0);
-  assert.deepEqual(await top(), [{name: 'BUS', score: 226, distance: 100, coach: 'alpin'}]);
+  assert.deepEqual(await top(), [{
+    name: 'BUS', score: 226, distance: 100, coach: 'alpin', version: game.version, difficulty: null, speedrun: null,
+  }]);
 });
 
 test('un seul record par installation, départagé par distance puis ancienneté du record', async t => {
@@ -96,9 +104,10 @@ test('un seul record par installation, départagé par distance puis ancienneté
     assert.deepEqual(await (await post(token, {...change, name: 'ZZZ'})).json(), {improved: false});
     assert.equal((await post(token, {score: 227})).status, 410);
   }
+  const old = {version: game.version, difficulty: null, speedrun: null};
   assert.deepEqual(await top(), [
-    {name: 'AAA', score: 226, distance: 110, coach: 'alpin'},
-    {name: 'BUS', score: 226, distance: 110, coach: 'lilas'},
+    {...old, name: 'AAA', score: 226, distance: 110, coach: 'alpin'},
+    {...old, name: 'BUS', score: 226, distance: 110, coach: 'lilas'},
   ]);
   assert.deepEqual(await (await post(await start(), {score: 227, distance: 99})).json(), {improved: true});
   assert.equal((await top())[0].name, 'BUS');
@@ -111,8 +120,8 @@ test('limite à 100 et modération persistante par installation', async t => {
   assert.deepEqual(await (await post(await start(), {score: 228, name: 'XXX'})).json(), {improved: false});
   assert.deepEqual(await top(), []);
   const insert = db.prepare(`
-    INSERT INTO scores (player_hash, coach, version, name, score, distance, duration, posted_at)
-    VALUES (?, 'alpin', '0.86.0', 'TOP', ?, 100, 5, ?)
+    INSERT INTO scores (player_hash, metric, coach, version, name, score, distance, duration, posted_at)
+    VALUES (?, 'score', 'alpin', '0.86.0', 'TOP', ?, 100, 5, ?)
   `);
   for (let i = 1; i <= 105; i++) insert.run(i.toString(16).padStart(64, '0'), i, Date.now());
   const rows = await top();
@@ -215,4 +224,151 @@ test('la limitation réseau précède tout accès à D1', async t => {
     assert.equal(response.headers.get('Retry-After'), '60');
   }
   assert.equal(keys.size, 3);
+});
+
+test('migration des anciens scores, des distances connues et de la modération', async t => {
+  const {db, top} = fixture(t, db => db.exec(`
+    INSERT INTO scores (id, player_hash, coach, version, name, score, distance, duration, posted_at, hidden)
+    VALUES (41, 'old', 'alpin', '0.85.0', 'HIS', 980, 670, 40, 100, 0),
+           (42, 'excluded', 'lagon', '0.84.0', 'BAN', 999, 700, 41, 101, 1)
+  `));
+  assert.deepEqual(await top(), []);
+  const rows = await top('legacy=1');
+  assert.deepEqual(rows, [{
+    name: 'HIS', score: 980, distance: 670, coach: 'alpin', version: '0.85.0', difficulty: null, speedrun: null,
+  }]);
+  assert.deepEqual(await top('metric=distance&legacy=1'), rows);
+  assert.deepEqual(await top('metric=difficulty&legacy=1'), []);
+  assert.deepEqual(await top('metric=speedrun&legacy=1'), []);
+  db.exec('UPDATE scores SET hidden = 0 WHERE id = 42');
+  assert.deepEqual((await top('metric=distance&legacy=1')).map(row => row.name), ['BAN', 'HIS']);
+});
+
+test('records indépendants par onglet et version, meilleur de chaque profil en Legacy', async t => {
+  const {start, post, advance, top, request, db} = fixture(t);
+  const oldVersion = '0.85.0';
+  const rival = randomBytes(32).toString('hex');
+  async function race(who, values) {
+    const token = await start(who);
+    advance(3000);
+    const response = await post(token, {duration: 3000, ...values});
+    assert.equal(response.status, 200);
+    return (await response.json()).improved;
+  }
+  const old = {name: 'OLD', score: 230000, distance: 90000, difficulty: 150, speedrun: 2400000};
+  assert.ok(await race({version: oldVersion}, old));
+  assert.deepEqual(await top(), []);
+  assert.ok(await race({}, {name: 'PTS', score: 210000, distance: 80000, difficulty: 110, speedrun: null}));
+  assert.deepEqual(await top('metric=speedrun'), []);
+  assert.ok(await race({}, {name: 'MET', score: 160000, distance: 92000, difficulty: 95, speedrun: 2600000}));
+  assert.ok(await race({}, {name: 'DIF', score: 130000, distance: 85000, difficulty: 175, speedrun: 2500000}));
+  const fast = {name: 'VIT', score: 125000, distance: 76000, difficulty: 90, speedrun: 2100000};
+  assert.ok(await race({}, fast));
+  assert.equal(await race({}, {...fast, name: 'TIE'}), false);
+  assert.ok(await race({player: rival}, {name: 'RIV', score: 220000, distance: 91000, difficulty: 175, speedrun: 2300000}));
+  const order = async query => (await top(query)).map(row => row.name);
+  assert.deepEqual(await order(), ['RIV', 'PTS']);
+  assert.deepEqual(await order('metric=distance'), ['MET', 'RIV']);
+  assert.deepEqual(await order('metric=difficulty'), ['DIF', 'RIV']);
+  assert.deepEqual(await order('metric=speedrun'), ['VIT', 'RIV']);
+  assert.deepEqual(await order('version=' + oldVersion), ['OLD']);
+  assert.deepEqual(await order('legacy=1'), ['OLD', 'RIV']);
+  assert.deepEqual(await order('legacy=1&metric=distance'), ['MET', 'RIV']);
+  assert.deepEqual(await order('legacy=1&metric=speedrun'), ['VIT', 'RIV']);
+  assert.deepEqual((await top('legacy=1')).map(row => row.version), [oldVersion, game.version]);
+  for (const [query, expected] of [['', game.version], ['legacy=1', game.version], ['version=' + oldVersion, oldVersion]]) {
+    assert.equal((await (await request('/v1/scores?' + query)).json()).version, expected);
+  }
+  db.exec("UPDATE scores SET hidden = 1 WHERE name = 'OLD' AND metric = 'score'");
+  assert.equal(await race({version: '1.0.0'}, fast), false);
+  assert.deepEqual(await order('legacy=1&metric=speedrun'), ['RIV']);
+  assert.deepEqual(await order('metric=difficulty'), ['RIV']);
+});
+
+test('paramètres de classement, pourcentages et chronos invalides', async t => {
+  const {request, post, start, advance} = fixture(t);
+  for (const query of [
+    'version=', 'version=0.1.1&legacy=1', 'legacy=all', 'metric=coach', 'version=1.02.3',
+    'version=0.1.2&version=0.1.3', 'legacy=1&legacy=0', 'metric=score&metric=speedrun',
+  ]) {
+    assert.equal((await request('/v1/scores?' + query)).status, 400);
+  }
+  const token = await start();
+  advance(120);
+  for (const invalid of [
+    {difficulty: 5}, {speedrun: null}, {speedrun: 80000, player},
+    {difficulty: 5, speedrun: null, coach: 'alpin'}, {difficulty: 5, player},
+    ...[null, -5, 0, '5', 1.5, 12, 2 ** 53].map(difficulty => ({difficulty, speedrun: null})),
+    ...[0, -1, 123.4, '100000', false, 2 ** 53].map(speedrun => ({difficulty: 5, speedrun})),
+  ]) {
+    assert.equal((await post(token, invalid)).status, 400);
+  }
+  for (const invalid of [{difficulty: 500, speedrun: null}, {difficulty: 5, speedrun: 59999}, {difficulty: 5, speedrun: 120001}]) {
+    assert.equal((await post(token, {...invalid, duration: 120})).status, 422);
+  }
+  assert.equal((await post(token, {difficulty: 5, speedrun: null})).status, 200);
+});
+
+test('la tâche planifiée suit les versions publiques, sans requête GitHub à la consultation', async t => {
+  const {request, start, post, env, db} = fixture(t);
+  const release = {draft: false, prerelease: false, tag_name: 'v0.99.0'};
+  const github = t.mock.method(globalThis, 'fetch', async () => Response.json(release));
+  const read = async (query = 'metric=score') => (await request('/v1/scores?' + query)).json();
+  const sync = () => worker.scheduled({scheduledTime: Date.now()}, env);
+  await sync(); // L'émulateur local reste hors ligne.
+  assert.equal((await read()).version, game.version);
+  assert.equal(github.mock.callCount(), 0);
+
+  env.SYNC_RELEASES = 'true';
+  await post(await start({version: '99.0.0'}), {name: 'DEV'});
+  await post(await start({version: '0.100.0'}), {name: 'NEW', score: 230});
+  assert.deepEqual(await read(), {version: game.version, scores: []});
+  assert.equal(github.mock.callCount(), 0);
+  await sync();
+  assert.equal((await read()).version, '0.99.0');
+  const [url, options] = github.mock.calls[0].arguments;
+  assert.equal(url, 'https://api.github.com/repos/francoispeyret/BusStation4/releases/latest');
+  assert.equal(options.redirect, 'error');
+  assert.ok(options.signal instanceof AbortSignal);
+  assert.deepEqual([...new Headers(options.headers).keys()], ['accept', 'user-agent']);
+
+  release.tag_name = 'v0.100.0';
+  await sync();
+  assert.equal((await read()).scores[0].name, 'NEW');
+  assert.equal((await read('metric=distance')).version, '0.100.0');
+  assert.equal((await read('metric=difficulty&legacy=1')).version, '0.100.0');
+  assert.equal(github.mock.callCount(), 2);
+  release.tag_name = 'v0.99.9';
+  await sync();
+  assert.equal((await read()).version, '0.100.0');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM live_release').get().n, 1);
+  env.LIVE_VERSION = '1.0.0';
+  assert.equal((await read()).version, '1.0.0');
+});
+
+test('panne GitHub ou publication invalide, conservation de la version et purge indépendante', async t => {
+  const {env, request, start, db, advance} = fixture(t);
+  env.SYNC_RELEASES = 'true';
+  const release = {draft: false, prerelease: false, tag_name: 'v1.0.0'};
+  const github = t.mock.method(globalThis, 'fetch', async () => Response.json(release));
+  const sync = () => worker.scheduled({scheduledTime: Date.now()}, env);
+  await sync();
+  await start();
+  advance(24 * 3600);
+  for (const response of [
+    () => { throw new Error('offline'); },
+    () => new Response(null, {status: 429}),
+    () => new Response('{', {headers: {'Content-Type': 'application/json'}}),
+    () => Response.json({...release, tag_name: 'v2.0.0', body: 'x'.repeat(256 * 1024)}),
+    ...[
+      {tag_name: 'v2.0.0', draft: true}, {tag_name: 'v2.0.0', prerelease: true},
+      {tag_name: 'v2.0.0', prerelease: null}, {tag_name: '2.0.0'}, {tag_name: 'v2.0.0-beta.1'},
+      {tag_name: 'v02.0.0'}, {tag_name: 'v1000000000.0.0'}, {tag_name: ['v2.0.0']},
+    ].map(fields => () => Response.json({...release, ...fields})),
+  ]) {
+    github.mock.mockImplementation(response);
+    await sync();
+    assert.equal((await (await request('/v1/scores?metric=score')).json()).version, '1.0.0');
+  }
+  assert.equal(db.prepare('SELECT count(*) AS n FROM runs').get().n, 0);
 });

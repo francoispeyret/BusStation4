@@ -128,7 +128,7 @@ func _test_difficulty_tolls() -> void:
 	for side: int in [-1, 1]:
 		var sampled := Run.new(true, false)
 		sampled.start(41)
-		_check(sampled.difficulty_percent == 5, "Une partie commence à 5 %")
+		_check(sampled.difficulty_percent == 5 and sampled.peak_difficulty == 5, "Une partie commence à 5 %")
 		var expected := 5
 		var events: Array[String] = []
 		sampled.event_happened.connect(func(kind: String, _points: int): events.append(kind))
@@ -168,13 +168,18 @@ func _test_difficulty_tolls() -> void:
 			_check(gate.paid and gate.sides.get(0, 0) == side and gate.opening(side, sampled.time) >= 0.99
 				and gate.opening(-side, sampled.time) == 0.0,
 				"Seule la barrière choisie s’ouvre avant le passage au tour %d" % level)
+			var before_toll := expected
 			expected = maxi(5, expected + side * 10)
 			_check(sampled.difficulty_percent == expected
 				and events.count("toll_barrier") == level / 8 and events.count("toll_easy" if side < 0 else "toll_hard") == level / 8,
 				"Le passage applique une seule fois le choix en respectant le minimum de 5 %")
+			_check(sampled.peak_difficulty == maxi(before_toll, expected),
+				"Le classement conserve le maximum atteint même après une baisse au péage.")
 			_check(not sampled.objects.is_empty(), "La génération reprend derrière le péage dès le choix validé")
 		_check(sampled.difficulty_percent == (360 if side > 0 else 5),
 			"La difficulté peut rester à 5 % ou dépasser 350 % au fil d’une longue partie")
+		sampled.start(42)
+		_check(sampled.peak_difficulty == 5, "Le pic ne se transmet pas à la course suivante.")
 
 
 func _test_rare_hazard_generation() -> void:

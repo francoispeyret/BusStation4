@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_driving()
 	_test_stop()
 	_test_bosses()
+	_test_records()
 	_test_surfer_ball()
 	_test_michu()
 	_test_coop()
@@ -38,7 +39,7 @@ func _drive(run: Run, frames: int) -> void:
 func _state(run: Run) -> Array:
 	return [run.course_seed, run.time, run.distance, run.road_z, run.lane_x, run.world_heading,
 		run.speed, run.target_speed, run.health, run.score, run._bonus, run.combo_hundredths,
-		run.phase, run._phase_time, run.lap, run.difficulty_percent, run.lighting_time(),
+		run.phase, run._phase_time, run.lap, run.difficulty_percent, run.peak_difficulty, run.speedrun_ms, run.lighting_time(),
 		run.objects, run.traffic, run._traffic.pattern_queue, run.impacts, run.tire_tracks.marks, run.spell_queue, run.spell_progress,
 		run.passengers.aboard, run.passengers.entering, run.passengers.boarded, run.alien_ride,
 		run._loot_ready_z, run._surfer_ball_unlocked, run._dodge_progress, run._next_road_item_z, run._recent_patterns, run._random_state,
@@ -73,13 +74,23 @@ func _test_invalid() -> void:
 	var run := Run.new()
 	run.start(23)
 	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	data._speedrun_ms = 1
+	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un chrono sans les huit victoires.")
+	data._speedrun_ms = 0
+	data._peak_difficulty = 0
+	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un maximum inférieur au niveau en cours.")
 	data.erase("_infractions")
 	data.erase("_michu_lap")
 	data.erase("_dodge_forced")
 	data.erase("_surfer_ball_unlocked")
 	data.erase("_recent_patterns")
+	for key in ["_peak_difficulty", "_boss_wins", "_speedrun_start", "_speedrun_ms"]:
+		data.erase(key)
+	data._difficulty_percent = 15
 	data._traffic.erase("pattern_queue")
 	var legacy := Snapshot.decode(var_to_bytes(data))
+	_check(legacy != null and legacy.peak_difficulty == 15 and legacy.speedrun_ms == 0,
+		"Une ancienne course conserve la difficulté connue sans inventer de chrono.")
 	_check(legacy != null and not legacy._surfer_ball_unlocked, "Le ballon reste verrouillé avant Brice.")
 	_check(legacy != null and legacy._infractions == 0 and legacy.michu_lap == 0, "Reprise avant Michu")
 	_check(legacy != null and legacy._recent_patterns.is_empty() and legacy._traffic.pattern_queue.is_empty()
@@ -297,6 +308,59 @@ func _test_bosses() -> void:
 			_drive(run, 30)
 			_check(run.phase == "boss_outro", "Le taxi doit être en train de quitter la route.")
 			_resume(run, 300, "l’effondrement de la façade")
+
+
+func _defeat(run: Run, definition: Script) -> void:
+	var driver: Run = run.world_driver()
+	driver.boss = definition.new()
+	driver.boss.health = 1
+	driver.boss._take_hit(run, 0.0)
+	driver.boss = null
+
+
+func _test_records() -> void:
+	var run := Run.new()
+	for cinematic in [true, false]:
+		run.start(23, cinematic)
+		if cinematic:
+			run.step(Run.INTRO_SECONDS, 0.0, false)
+		run._difficulty_percent = 105
+		run._difficulty_percent = 95
+		run.time += 1200.0
+		for definition: Script in Run.BOSS_SCHEDULE.values():
+			_defeat(run, definition)
+		_defeat(run, Run.Gwen)
+		_check(run.speedrun_ms == 0, "Les sept boss programmés et un doublon ne remplacent pas Michu.")
+		var restored := Snapshot.decode(Snapshot.encode(run))
+		_check(restored != null and restored.peak_difficulty == 105, "Le maximum déjà atteint survit à la reprise.")
+		if not restored:
+			return
+		restored.time += 4.321
+		_defeat(restored, Run.Michu)
+		_check(restored.speedrun_ms == 1204321, "Le chrono exclut la cinématique et s’arrête au dernier coup.")
+		restored.time += 240.0
+		_defeat(restored, Run.Michu)
+		var copy := Snapshot.decode(Snapshot.encode(restored))
+		_check(copy != null and copy.speedrun_ms == 1204321, "Une autre victoire ne retarde pas le chrono.")
+	run.start_boss_debug(Run.GWEN_BOSS_LAP, 11)
+	run.boss.health = 1
+	run.boss._take_hit(run, 0.0)
+	_check(run.speedrun_ms == 0 and run._boss_wins.is_empty(), "Un test de boss ne compte pas comme un speedrun.")
+
+	var race := CoopRun.new()
+	race.start(12)
+	var first := race.players[0]
+	var second := race.players[1]
+	first.time = 1500.0
+	second.time = 1490.0
+	_defeat(second, Run.Michu)
+	first.health = 0.0
+	first.end_run()
+	race.step(FRAME, NEUTRAL)
+	for definition: Script in Run.BOSS_SCHEDULE.values():
+		_defeat(second, definition)
+	_check(first.speedrun_ms == 1500017 and second.speedrun_ms == first.speedrun_ms,
+		"Le relais conserve les victoires et le chrono commun, quel que soit le bus auteur du dernier coup.")
 
 
 func _test_surfer_ball() -> void:

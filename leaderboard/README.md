@@ -8,31 +8,46 @@ Un seul Worker **bs4-classement** héberge la [page publique](public/index.html)
 2. Double-clique sur [installer.command](installer.command) dans le Finder. Il utilise Node.js 22.19 ou plus récent et npm. Il installe la version de Wrangler verrouillée dans ce dossier si nécessaire.
 3. Si Wrangler le demande, connecte-toi dans le navigateur, autorise l’accès au compte, aux Workers et à D1 puis reviens au Terminal. La première connexion sur Mac utilise le trousseau. [Connexion OAuth de Wrangler](https://developers.cloudflare.com/workers/wrangler/commands/general/#login).
 4. Vérifie le compte et les noms indiqués. Tape **oui** et valide. L’installation crée ou réutilise la base, applique les migrations manquantes et crée ou remplace le Worker **bs4-classement**. Si Cloudflare le demande, choisis un sous-domaine libre pour le compte. Si plusieurs comptes sont proposés, relance depuis ce dossier avec `CLOUDFLARE_ACCOUNT_ID=identifiant npm run setup` en remplaçant `identifiant` par celui du compte choisi.
-5. Ouvre l’adresse affichée à la fin. La page affiche le classement vide dès que le déploiement est propagé. Rouvre [le projet de cette branche](../project.godot) dans Godot et lance le jeu avec **F5**. Dans **Classement**, active **Publier mes prochains scores solo**. Lance une course, termine-la et signe le résultat. Vérifie **Mondial solo**, puis **Actualiser** sur le site.
+5. Ouvre l’adresse affichée à la fin. La page affiche les records de la version live dès la fin de la propagation. Rouvre [le projet de cette branche](../project.godot) dans Godot et lance le jeu avec **F5**. Dans **Classement**, vérifie que **Publier mes prochains scores solo** est coché. Lance une course, termine-la et signe le résultat. Vérifie **Mondial solo**, puis **Actualiser** sur le site.
 
 Le script de déploiement renseigne `leaderboard/url` dans [project.godot](../project.godot) avec l’URL HTTPS publique. **Pour les joueurs**, inclure cette modification dans la prochaine compilation distribuée. Un exécutable déjà construit garde son ancienne configuration. On peut le tester sans recompilation en définissant la variable d’environnement `BS4_LEADERBOARD_URL` au lancement avec l’origine HTTPS, sans chemin. Une adresse vide laisse le jeu en mode local.
 
 Conserver `wrangler.remote.json` sur ce Mac. Ce fichier ignoré par Git contient les identifiants du compte et de la base. Seule l’URL du Worker est nécessaire à la distribution du jeu. Ne communiquer ni clé API, ni jeton de connexion, ni fichier de profil des joueurs.
 
+## Classements et versions
+
+Le site propose un top 100 par statistique. **Score** départage les égalités par la distance. **Distance** retient le plus grand nombre de mètres conduits en une course et **Difficulté** le pourcentage maximal atteint. **Speedrun all boss** retient le temps le plus court pour vaincre les huit boss différents, Michu compris, dans une même course. Si deux records restent à égalité, le premier établi l’emporte.
+
+Chaque profil peut figurer une fois par tableau. Les initiales, le bus et la version correspondent à la course qui a établi le record de cet onglet. **Legacy** compare toutes les versions et conserve le meilleur record de chaque profil pour l’onglet choisi.
+
+`GET /v1/scores` renvoie les scores de la version live. Le paramètre `metric` accepte `score`, `distance`, `difficulty` et `speedrun`. Le jeu et le site utilisent la version live par défaut. Pour consulter une version précise, utiliser `version`. Le paramètre `legacy=1` remplace ce filtre. La réponse contient la version sélectionnée (la version live en Legacy) et la liste `scores`. Chaque ligne indique sa propre version. Une donnée absente vaut `null` et ne participe pas au classement correspondant.
+
 ## Maintenance
 
-Pour mettre à jour le Worker ou la page web, relancer l’installateur. Les scores restent dans la même base. La commande équivalente depuis ce dossier, une fois connecté avec Wrangler, est `npm run setup`. La configuration [wrangler.json](wrangler.json) utilise un identifiant fictif pour les essais locaux. Le script génère la configuration distante avant d’appliquer les [migrations D1](https://developers.cloudflare.com/d1/reference/migrations/).
+Le site et le jeu suivent automatiquement la [dernière version stable publique](https://github.com/francoispeyret/BusStation4/releases/latest). Toutes les 15 minutes, la tâche planifiée du Worker interroge GitHub sans jeton et conserve dans D1 le numéro du dernier tag stable `vMAJEUR.MINEUR.CORRECTIF`. La consultation des classements ne déclenche aucun appel à GitHub. Les versions déclarées par les joueurs n’interviennent jamais dans ce choix.
+
+La migration [0003_live_release.sql](migrations/0003_live_release.sql) ajoute la table `live_release`. En cas de panne, de réponse invalide ou de version plus ancienne, le Worker garde la dernière version connue. La version du projet au déploiement (`LIVE_VERSION`) sert de repli et de minimum. Publier une nouvelle version du jeu suffit à faire évoluer le classement.
+
+Pour mettre à jour le code du Worker ou la page web, relancer l’installateur. Les scores restent dans la même base. La commande équivalente depuis ce dossier, une fois connecté avec Wrangler, est `npm run setup`. La configuration [wrangler.json](wrangler.json) utilise un identifiant fictif pour les essais locaux. Le script génère la configuration distante avant d’appliquer les [migrations D1](https://developers.cloudflare.com/d1/reference/migrations/).
+
+La migration [0002_rankings.sql](migrations/0002_rankings.sql) conserve les records existants et leurs identifiants de modération. Pour chaque profil, seule la distance de l’ancien meilleur score était disponible. Elle sert de premier record de distance. Les anciennes parties ne fournissent ni difficulté maximale ni chrono de victoire.
 
 Dans **Cloudflare → Stockage et bases de données → D1 → bs4-classement → Console**, cette requête permet de repérer un record par son identifiant interne, même quand deux pilotes ont les mêmes initiales.
 
 ```sql
-SELECT id, name, score, distance, coach, duration, version, hidden,
+SELECT id, name, metric, score, distance, difficulty, speedrun, coach, duration, version, hidden,
        datetime(posted_at / 1000, 'unixepoch') AS date_utc
-FROM scores ORDER BY score DESC, distance DESC, posted_at, id LIMIT 100;
+FROM scores WHERE metric = 'score'
+ORDER BY priority DESC, tiebreak DESC, posted_at, id LIMIT 100;
 ```
 
-Pour masquer la ligne concernée, remplacer `123` par son identifiant dans `UPDATE scores SET hidden = 1 WHERE id = 123;`. Les futures améliorations de ce profil restent bloquées. Remettre `hidden = 0` pour restaurer la ligne. Aucun point d’accès public ne permet de modérer le tableau.
+Pour consulter un autre tableau, remplacer `score` dans le filtre `metric`. Pour masquer le profil dans tous les classements et toutes les versions, remplacer `123` par son identifiant dans `UPDATE scores SET hidden = 1 WHERE id = 123;`. Les futures améliorations de ce profil restent bloquées. Remettre `hidden = 0` sur chaque ligne masquée de ce profil pour restaurer ses records. Aucun point d’accès public ne permet de modérer le tableau.
 
 ### Participation et limites
 
-- Le partage est facultatif. En consultation seule, la page et le jeu demandent uniquement le top 100. Les scores ne sont jamais récupérés dans les fichiers du top local pour être publiés.
-- Au premier départ partagé du profil, le jeu crée un identifiant aléatoire dans `world-player.json` dans le dossier du joueur (`user://`, `user://profile-2/` ou `user://profile-3/`). Chaque nouvelle course solo partagée transmet cet identifiant, le bus et la version par HTTPS. Le serveur date le départ et retourne un ticket à usage unique, conservé en mémoire. Les tickets expirent après 24 h, pauses comprises. Une tâche horaire purge les tickets expirés.
-- À la signature, le jeu transmet le ticket, les trois lettres, le score, les mètres et la durée. D1 conserve uniquement les empreintes des identifiants et des tickets. L’API publique expose les trois lettres, le score, la distance et le bus du meilleur résultat de chaque profil. Les égalités sont départagées par distance puis ancienneté. Le profil 01 conserve l’identifiant des versions précédentes. Chaque autre profil dispose de son propre identifiant et choisit séparément de partager ses résultats.
+- Le partage est coché par défaut. Chaque profil peut le désactiver et le jeu conserve ce choix. En consultation seule, la page et le jeu demandent uniquement le top 100. Les scores ne sont jamais récupérés dans les fichiers du top local pour être publiés.
+- Au premier départ partagé du profil, le jeu crée un identifiant aléatoire dans `world-player.json` dans le dossier du joueur (`user://`, `user://profile-2/` ou `user://profile-3/`). Chaque nouvelle course solo partagée transmet cet identifiant, le bus et la version par HTTPS. Le serveur date le départ et retourne un ticket à usage unique, conservé en mémoire. Les tickets expirent après 24 h, pauses comprises. La tâche planifiée purge les tickets expirés toutes les 15 minutes.
+- À la signature, le jeu transmet le ticket, les trois lettres, le score, les mètres, la durée de course en secondes, la difficulté maximale et le chrono en millisecondes (ou `null` si tous les boss n’ont pas été vaincus). D1 conserve uniquement les empreintes des identifiants et des tickets. L’API publique renvoie les trois lettres, le bus, la version et les quatre statistiques de la course retenue. Les anciens clients peuvent encore publier leurs points et leur distance. Le profil 01 conserve l’identifiant des versions précédentes. Chaque autre profil dispose de son propre identifiant et choisit séparément de partager ses résultats.
 - Le serveur vérifie notamment la durée, la vitesse moyenne et un plafond de points adapté aux combos. Enregistrer un résultat et consommer son ticket forment une seule transaction. Les sauvegardes rechargées, la coop et les tests restent locaux. Une panne réseau laisse le classement local disponible. Le jeu ne remet pas les envois échoués en file d’attente.
 - La [limitation de fréquence](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) vise 24 appels par minute par adresse IP, méthode et chemin, par site Cloudflare. Elle est approximative et plusieurs joueurs peuvent partager une IP. L’application n’enregistre aucune adresse IP dans D1. Un client modifié peut encore déclarer un score plausible ou recréer un profil. Les records ne sont pas certifiés par relecture des commandes.
 - Surveiller les requêtes [Workers](https://developers.cloudflare.com/workers/platform/pricing/) et les lignes [D1](https://developers.cloudflare.com/d1/platform/pricing/) dans le tableau de bord. Sur l’offre gratuite, les plafonds journaliers sont de 100 000 requêtes Worker, 5 millions de lignes lues et 100 000 lignes écrites. Chaque partie peut écrire plusieurs lignes, index compris. La base est limitée à [500 Mo](https://developers.cloudflare.com/d1/platform/limits/). Un quota journalier épuisé peut suspendre le service jusqu’à minuit UTC.
@@ -48,7 +63,7 @@ npx wrangler d1 migrations apply DB --local
 npm run dev
 ```
 
-Ouvrir [la page locale](http://127.0.0.1:8787). Dans un deuxième terminal à la racine Godot, lancer les tests du jeu. Seul le dernier appelle le Worker local et inscrit un résultat de test dans D1 locale.
+Ouvrir [la page locale](http://127.0.0.1:8787). En local, `npm run dev` utilise `config/version` de [project.godot](../project.godot) et la synchronisation GitHub reste désactivée. Les tests Node simulent les réponses de GitHub. Dans un deuxième terminal à la racine Godot, lancer les tests du jeu. Seul le dernier appelle le Worker local et inscrit un résultat de test dans D1 locale.
 
 ```sh
 GODOT_BIN="${GODOT_BIN:-/Applications/Godot.app/Contents/MacOS/Godot}"

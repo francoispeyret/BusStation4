@@ -10,7 +10,8 @@ const SnowCourse := preload("res://arcade/bosses/snow_course.gd")
 # Lire "objects" ou "period" n'est pas nécessaire pour figer l'état de la route.
 const SKIPPED := [
 	"shared_route",
-	"dodging", "difficulty_percent", "toll", "period", "boss", "defeated_boss", "michu_lap", "objects",
+	"dodging", "difficulty_percent", "peak_difficulty", "speedrun_ms", "toll", "period",
+	"boss", "defeated_boss", "michu_lap", "objects",
 	"traffic", "boarding_progress", "jump_progress", "jump_scale", "can_spin", "balloon_elapsed",
 	"spell_progress", "hypnosis_distance_remaining", "alien_ride",
 	"_defer_warps", "_pending_warps",
@@ -132,6 +133,16 @@ static func decode(bytes: PackedByteArray) -> Run:
 static func _validate_player(run: Run) -> bool:
 	if not Run.EpicSpell.valid(run):
 		return false
+	if run._peak_difficulty < run._difficulty_percent or run._peak_difficulty < Run.RoadDensity.START_PERCENT \
+			or run._peak_difficulty % Run.RoadDensity.LAP_STEP != 0:
+		return false
+	if not is_finite(run._speedrun_start) or run._speedrun_ms < 0 \
+			or run._boss_wins.size() > Run.Career.BOSSES.size() \
+			or (run._speedrun_ms > 0) != (run._boss_wins.size() == Run.Career.BOSSES.size()):
+		return false
+	for id in run._boss_wins:
+		if id not in Run.Career.BOSSES or run._boss_wins.count(id) != 1:
+			return false
 	if not Run.Talents.valid_ranks(run.talent_ranks) or (not run.career and not run.talent_ranks.is_empty()):
 		return false
 	if run.airstyle_count < 0 or run._airstyle_draws < 0 or run.airstyle_pending.size() > run._airstyle_draws:
@@ -279,6 +290,12 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 	if legacy_ball:
 		data._surfer_ball_unlocked = false
 	if target is Run:
+		# Avant les classements par statistique, seul le niveau courant était connu.
+		if not data.has("_peak_difficulty"):
+			data._peak_difficulty = data.get("_difficulty_percent")
+			data._boss_wins = PackedStringArray()
+			data._speedrun_start = 0.0
+			data._speedrun_ms = 0
 		for key in ["epic", "super_shield_charges", "super_spring_charges", "airstyle_count", "airstyle_figures",
 				"airstyle_rarity", "airstyle_reward", "airstyle_pending", "_airstyle_draws"]:
 			data.get_or_add(key, target.get(key))

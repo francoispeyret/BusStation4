@@ -184,6 +184,18 @@ func _check_menus(arcade: Node) -> void:
 	_key(KEY_ENTER)
 	var scores_panel: Control = arcade.get_node("%CabinetOptions/ScoresPanel")
 	_check(scores_panel.visible, "Entrée valide encore au clavier")
+	await process_frame
+	var scope: TabBar = scores_panel.get_node("%ScoreTabs")
+	var metric: TabBar = scores_panel.get_node("%MetricTabs")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(scope.current_tab == 1, "La croix passe du local au mondial")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(metric.has_focus() and metric.current_tab == 1, "La croix rejoint et change la statistique")
+	_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_A)
+	_check(scores_panel.get_node("%Legacy").button_pressed, "La manette permet d’afficher toutes les versions")
 	_tap(JOY_BUTTON_B)
 	await process_frame
 	_check(not scores_panel.visible and root.gui_get_focus_owner() == scores, "Le retour manette fonctionne après une validation au clavier")
