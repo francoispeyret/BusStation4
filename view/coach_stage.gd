@@ -928,8 +928,10 @@ func _frame_gwen_outro(run: Run, facing: Vector3) -> void:
 	target.z = run.road_z - target.z
 	if not reduced_motion:
 		var toward_road := -facing.cross(Vector3.UP) * signf(run.boss.lane)
-		var viewpoint := target - facing * 13.5 + toward_road * 6.4 + Vector3.UP * 7.6
-		camera.position = camera.position.lerp(viewpoint, amount * 0.76)
+		# Rester côté chaussée quand la remorque pivote entre les sapins.
+		var viewpoint := target - facing * 4.0 + toward_road * 22.0 + Vector3.UP * 10.5
+		camera.position = camera.position.lerp(viewpoint, amount * 0.92)
+		target += (toward_road * 3.2 - facing * 2.4) * amount
 	target.y += Terrain.ground_bend(target, camera)
 	var aim := Basis.looking_at(camera.position.direction_to(target))
 	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), amount * (0.46 if reduced_motion else 0.94))

@@ -4,6 +4,7 @@ const Run := preload("res://arcade/run.gd")
 const Coop := preload("res://arcade/coop_run.gd")
 const Gwen := preload("res://arcade/bosses/gwen.gd")
 const GwenModel := preload("res://view/gwen_model.gd")
+const GwenView := preload("res://view/gwen_view.gd")
 const ArcadeAudio := preload("res://audio/arcade_audio.gd")
 const FRAME := 1.0 / 60.0
 const NEUTRAL: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
@@ -15,6 +16,7 @@ var _events: Array[String] = []
 func _initialize() -> void:
 	await process_frame
 	_test_truck_width()
+	_test_animation()
 	_test_lap_transition()
 	_test_arrival_and_trees()
 	_test_supply_mix()
@@ -62,15 +64,92 @@ func _objects_of(run: Run, kind: String) -> Array[Dictionary]:
 func _test_truck_width() -> void:
 	var truck := GwenModel.new()
 	root.add_child(truck)
-	var cab: MeshInstance3D = truck._front.get_node("ChassisAvant")
-	var trailer: MeshInstance3D = truck._trailer.get_node("ChassisRemorque")
-	for chassis in [cab, trailer]:
-		_check(is_equal_approx(chassis.mesh.get_aabb().size.x, 3.0 * Run.LANE_WIDTH),
-			"Chaque châssis couvre exactement trois voies.")
-	var log := truck._logs[0]
-	_check((log.mesh.get_aabb().size * log.scale).is_equal_approx(Gwen.LOG_SIZE * Gwen.STOWED_LOG_SCALE),
-		"Les troncs de Gwen conservent leur gabarit dans la remorque.")
+	var boss := _at_boss().boss as Gwen
+	truck.animate(boss, Vector3.ZERO, 0.0, 0.0, 0.0, false)
+	for chassis: Node3D in [truck._front, truck._trailer]:
+		var tracks := chassis.find_children("Train_*", "Node3D")
+		_check(tracks.size() == 2, "Deux trains par châssis.")
+		for train: Node3D in tracks:
+			var width := truck._tracks.mesh.get_aabb().size.x
+			_check(is_equal_approx(2.0 * absf(train.position.x) + width, 3.0 * Run.LANE_WIDTH),
+				"Chaque châssis couvre exactement trois voies.")
+	_check(truck._tracks.instance_count == 36 and truck._rollers.size() == 20,
+		"Chaque chenille conserve 36 patins et cinq galets.")
+	for i in Gwen.LOG_SLOTS.size():
+		var log := truck.stowed_log(i)
+		_check(log.get_parent().position.is_equal_approx(Gwen.LOG_SLOTS[i]) and log.visible
+			and absf(log.mesh.get_aabb().size.z - Gwen.LOG_SIZE.z * Gwen.STOWED_LOG_SCALE.z) < 0.02,
+			"Chaque billon est attaché au bon emplacement de la remorque.")
 	truck.free()
+
+
+func _test_animation() -> void:
+	var run := _at_boss()
+	var boss := run.boss as Gwen
+	var actor := GwenView.new()
+	var camera := Camera3D.new()
+	root.add_child(actor)
+	root.add_child(camera)
+	var truck := actor._machine
+	var arm := truck._arm
+	var blade := arm._blade
+	_start_combat(run)
+	actor.render_boss(run, boss, camera, false)
+	var guard := blade.global_transform
+	var wheel := truck._rollers[0].basis
+	actor.render_boss(run, boss, camera, false)
+	_check(guard.is_equal_approx(blade.global_transform) and wheel.is_equal_approx(truck._rollers[0].basis),
+		"Une image rejouée en pause ne déplace ni la scie ni les galets.")
+	_step(run, FRAME)
+	actor.render_boss(run, boss, camera, false)
+	_check(not wheel.is_equal_approx(truck._rollers[0].basis) and not guard.basis.is_equal_approx(blade.global_basis),
+		"La rotation des galets et de la lame suit la course.")
+	var cut := false
+	var sweep := false
+	for i in 420:
+		_step(run, FRAME)
+		actor.render_boss(run, boss, camera, false)
+		var center := truck.to_local(blade.global_position)
+		_check(center.distance_to(truck.saw_point) < 0.001, "Le moyeu reste solidaire du bras télescopique.")
+		var ram := arm._cylinder.global_position.direction_to(arm._rod.global_position)
+		_check(arm._cylinder.global_basis.y.normalized().dot(ram) > 0.999
+			and arm._rod.global_basis.y.normalized().dot(ram) < -0.999,
+			"Les deux parties du vérin restent alignées sur leurs attaches.")
+		if boss.arm == Gwen.Arm.CUT:
+			cut = true
+			_check(absf(blade.global_basis.x.normalized().y) > 0.98, "La scie coupe à plat.")
+		elif boss.arm == Gwen.Arm.SWEEP:
+			sweep = true
+			var target := boss.saw_target
+			var contact := actor.road_pose(run.road_z, target.x, target.z - run.road_z, target.y, camera)
+			var radius := blade.global_basis.y.length() * blade.mesh.get_aabb().size.y * 0.5
+			_check(blade.global_position.distance_to(contact.origin) < 0.001 and absf(radius - Gwen.SAW_RADIUS) < 0.001,
+				"Le disque coïncide avec le contact de la simulation.")
+		if actor._loose_saw.visible:
+			break
+	_check(cut and sweep and not blade.visible and actor._loose_saw.visible,
+		"Après la coupe et le balayage, la lame passe du poignet à la trajectoire de chute.")
+	_step(run, Gwen.STUN_SECONDS)
+	actor.render_boss(run, boss, camera, true)
+	var still := blade.basis
+	_step(run, FRAME)
+	actor.render_boss(run, boss, camera, true)
+	_check(blade.visible and not actor._loose_saw.visible and still.is_equal_approx(blade.basis),
+		"La lame revient en garde sans rotation en animations réduites.")
+	boss.receive_attack_spell(run, run, Gwen.EAGLE, 0)
+	actor.render_boss(run, boss, camera, false)
+	var top := truck.stowed_log(boss.max_health - 1)
+	_check(not top.visible and actor._logs.size() == 1 and actor._logs[0].mesh == top.mesh
+		and actor._logs[0].global_transform.is_equal_approx(top.global_transform),
+		"Le premier billon part du sommet de la pile, même en virage.")
+	_step(run, Gwen.LOG_DROP_SECONDS)
+	actor.render_boss(run, boss, camera, false)
+	var log := actor._logs[0]
+	_check((log.scale * log.mesh.get_aabb().size).is_equal_approx(Gwen.LOG_SIZE)
+		and not truck._straps[0].visible and not truck._straps[1].visible,
+		"Les sangles sont libérées et le billon au sol a le gabarit de l’obstacle.")
+	actor.free()
+	camera.free()
 
 
 func _test_lap_transition() -> void:

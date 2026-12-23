@@ -381,7 +381,8 @@ func begin_outro(run) -> void:
 func advance_outro(run, elapsed: float) -> void:
 	super.advance_outro(run, elapsed)
 	_advance_road_debris(run, elapsed - _outro_elapsed)
-	var offroad: float = run.drivable_half_width + 7.6
+	# À cette distance, le bord des chenilles percute la première rangée de cèdres.
+	var offroad: float = run.drivable_half_width + 0.45
 	lane = lerpf(_outro_start.x, _outro_side * offroad / Road.LANE_WIDTH, smoothstep(0.18, CRASH_AT, elapsed))
 	var absolute_z := _outro_start.y + 37.0 * (1.0 - pow(1.0 - minf(elapsed / CRASH_AT, 1.0), 1.75))
 	z = absolute_z - run.road_z

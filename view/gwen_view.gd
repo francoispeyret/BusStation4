@@ -50,13 +50,13 @@ func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	if boss.arm_extension > 0.0:
 		var target: Vector3 = boss.saw_target
 		var height := target.y
-		if boss.arm in [Gwen.Arm.REACH, Gwen.Arm.CUT]:
+		if Model.Arm.cutting(boss):
 			height += _ground(run, target.x, target.z)
 		tip = pose.affine_inverse() * road_pose(run.road_z, target.x, target.z - run.road_z, height, camera).origin
 	var trailer_yaw := atan(Road.road_slope(absolute_z)) - atan(Road.road_slope(absolute_z - 7.0))
 	_machine.animate(boss, tip, run.time, Road.metres_at_z(absolute_z), trailer_yaw - yaw * 0.35, reduced_motion)
 	_render_forest(run, boss.trees)
-	_render_drops(run, boss.drops, camera, reduced_motion)
+	_render_drops(run, boss, camera, reduced_motion)
 	_render_loose_saw(run, boss.loose_saw, camera, reduced_motion)
 	_render_warnings(run, boss, camera, reduced_motion)
 	_render_effects(run, boss, reduced_motion)
@@ -137,10 +137,10 @@ static func _make_stump() -> Mesh:
 	return shape.mesh()
 
 
-func _render_drops(run, drops: Array[Dictionary], camera: Camera3D, reduced_motion: bool) -> void:
+func _render_drops(run, boss: Gwen, camera: Camera3D, reduced_motion: bool) -> void:
+	var drops := boss.drops
 	while _logs.size() < drops.size():
 		var log := MeshInstance3D.new()
-		log.mesh = Model.trunk_mesh()
 		add_child(log)
 		_logs.append(log)
 	for index in _logs.size():
@@ -149,13 +149,19 @@ func _render_drops(run, drops: Array[Dictionary], camera: Camera3D, reduced_moti
 		if not log.visible:
 			continue
 		var drop := drops[index]
+		# La pile se vide du sommet vers la base, dans l'ordre des impacts.
+		var source := _machine.stowed_log(boss.health + drops.size() - index - 1)
+		log.mesh = source.mesh
 		var point := Gwen.log_pose(drop)
-		log.transform = road_pose(run.road_z, point.x, point.z - run.road_z, 0.33 + point.y, camera)
-		log.rotate_object_local(Vector3.UP, -point.w)
 		var landing := clampf(drop.age / Gwen.LOG_DROP_SECONDS, 0.0, 1.0)
-		log.scale = Gwen.STOWED_LOG_SCALE.lerp(Vector3.ONE, landing)
+		var pose := road_pose(run.road_z, point.x, point.z - run.road_z, 0.33 + point.y, camera)
+		pose.basis *= Basis(Vector3.UP, -point.w)
+		var initial := global_transform.affine_inverse() * source.global_transform
+		log.transform = initial.interpolate_with(pose, smoothstep(0.0, 0.48, landing))
 		if not reduced_motion:
-			log.rotate_object_local(Vector3.RIGHT, 0.22 * sin(PI * landing))
+			log.position.y += 0.85 * sin(PI * landing)
+			log.rotate_object_local(Vector3.FORWARD, 0.72 * sin(PI * landing))
+		log.scale = Vector3.ONE.lerp(Gwen.LOG_SIZE / log.mesh.get_aabb().size, landing)
 
 
 func _render_loose_saw(run, saw: Dictionary, camera: Camera3D, reduced_motion: bool) -> void:
@@ -164,9 +170,8 @@ func _render_loose_saw(run, saw: Dictionary, camera: Camera3D, reduced_motion: b
 		return
 	var point := Gwen.saw_drop_pose(saw)
 	_loose_saw.transform = road_pose(run.road_z, point.x, point.z - run.road_z, point.y, camera)
-	_loose_saw.rotate_object_local(Vector3.RIGHT, -PI * 0.49 * point.w)
-	if not reduced_motion:
-		_loose_saw.rotate_object_local(Vector3.BACK, 1.6 * TAU * point.w)
+	_loose_saw.basis *= Model.Arm.RELEASE * Basis(Vector3.RIGHT, PI * 0.5 * point.w)
+	_loose_saw.rotate_object_local(Vector3.BACK, Model.Arm.spin(run.time, reduced_motion))
 
 
 func _make_warnings() -> void:
@@ -246,7 +251,7 @@ func _render_effects(run, boss, reduced_motion: bool) -> void:
 	for index in count:
 		var seed := _seed(index + 41)
 		var age := fposmod(elapsed * 0.62 - float(index) / count, 1.0)
-		var plume := Vector3(0.5 * sin(index * 3.67) * age + age * age, 2.85 + 7.5 * age, -1.32 + seed * 1.4)
+		var plume := Vector3(0.5 * sin(index * 3.67) * age + age * age, 2.85 + 2.0 * boss.crash_progress + 7.5 * age, -1.32 + seed * 1.4)
 		var alpha := smoothstep(0.0, 0.23, elapsed) if age <= elapsed * 0.62 else 0.0
 		_smoke.set_instance_transform(index, Transform3D(Basis.IDENTITY, plume))
 		_smoke.set_instance_custom_data(index, Color(age, seed, 0.62, alpha))
