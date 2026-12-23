@@ -875,6 +875,9 @@ func _frame_scenic(run: Run, forward: Vector3, center: float, aspect: float) -> 
 
 
 func _frame_boss_outro(run: Run, facing: Vector3) -> void:
+	if run.boss is Run.Spider and not reduced_motion:
+		_frame_spider_outro(run, facing)
+		return
 	if run.boss.id == "snowplow":
 		_frame_snowplow_outro(run, facing)
 		return
@@ -919,6 +922,25 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 		camera.position += blend * (Vector3.UP * (0.7 if alien else 1.3) - facing * pullback)
 	var aim := Basis.looking_at(camera.position.direction_to(focus))
 	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * (0.58 if alien else 0.68))
+
+
+func _frame_spider_outro(run: Run, facing: Vector3) -> void:
+	var boss := run.boss as Run.Spider
+	var progress := boss.exit_progress
+	var amount := smoothstep(0.0, 0.33, progress) * (1.0 - smoothstep(0.80, 1.0, progress))
+	var blast := smoothstep(Run.Spider.EXPLODE_AT - 0.22, Run.Spider.EXPLODE_AT + 0.52,
+		progress * boss.outro_seconds)
+	var focus := boss.outro_focus
+	focus.z = run.road_z - focus.z
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var back := (25.5 + 6.0 * blast) * maxf(1.0, 1.36 / aspect)
+	var side := facing.cross(Vector3.UP).normalized()
+	var eye := focus - facing * back + side * 8.3 + Vector3.UP * 4.7
+	camera.position = camera.position.lerp(eye, amount)
+	camera.fov = lerpf(camera.fov, 41.0 + 5.0 * blast, amount)
+	focus.y += Terrain.ground_bend(focus, camera) + 2.45 * blast
+	var aim := Basis.looking_at(camera.position.direction_to(focus))
+	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), amount)
 
 
 func _frame_gwen_outro(run: Run, facing: Vector3) -> void:
