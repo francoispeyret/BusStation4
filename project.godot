@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Bus Station 4"
 config/description="Arcade de conduite"
-config/version="0.104.0"
+config/version="0.105.0"
 run/main_scene="res://startup.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/bg_color=Color(0.0470588, 0.141176, 0.176471, 1)

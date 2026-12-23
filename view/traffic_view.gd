@@ -15,37 +15,41 @@ const Snowplow := preload("res://view/snowplow.gd")
 const EpicFauna := preload("res://view/epic_fauna.gd")
 const FLEET := preload("res://view/arcade_meshes.res")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
-
-static var _cars: Array[Mesh] = []
+const NEAR_DISTANCE := 65.0
 
 var _vehicles := {}
 var _bus_windows: Dictionary[int, StandardMaterial3D] = {}
 var _paints: Array[StandardMaterial3D] = []
-var _trim := StandardMaterial3D.new()
 var _headlights := StandardMaterial3D.new()
 var _taillights := StandardMaterial3D.new()
+var _front_lenses: StandardMaterial3D
+var _rear_lenses: StandardMaterial3D
 var _indicator_off := StandardMaterial3D.new()
 var _indicator_on := StandardMaterial3D.new()
 
 func _init() -> void:
 	name = "Traffic"
-	if _cars.is_empty():
-		for variant in Car.PROFILES.size():
-			_cars.append(PaintedMesh.standard(Car.new().build(variant), [Car.BODY, Car.TRIM]))
 	for color in Car.PALETTE:
 		var paint := StandardMaterial3D.new()
 		paint.albedo_color = color
 		paint.roughness = 0.55
 		PaintedMesh.apply_detail(paint)
 		_paints.append(paint)
-	PaintedMesh.apply_detail(_trim)
 	for lens in [_headlights, _taillights]:
 		lens.albedo_color = Color("#fff2c3") if lens == _headlights else Color("#ed5245")
 		lens.emission = lens.albedo_color
 		lens.emission_enabled = true
 		lens.emission_energy_multiplier = 0.0
 		lens.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_indicator_off.albedo_color = Color("#693919")
+	# Les optiques des GLB portent leurs teintes et leurs biseaux par sommet.
+	_front_lenses = _headlights.duplicate()
+	_rear_lenses = _taillights.duplicate()
+	for lens in [_front_lenses, _rear_lenses]:
+		lens.albedo_color = Color.WHITE
+		lens.vertex_color_use_as_albedo = true
+		lens.vertex_color_is_srgb = true
+	_indicator_off.vertex_color_use_as_albedo = true
+	_indicator_off.vertex_color_is_srgb = true
 	_indicator_on.albedo_color = Color("#ff6010")
 	_indicator_on.emission_enabled = true
 	_indicator_on.emission = _indicator_on.albedo_color
@@ -57,6 +61,9 @@ func add_start_vehicle_previews(parent: Node3D) -> void:
 	car.position = Vector3(-6, 0, 4)
 	car.get_node("Headlights").hide()
 	parent.add_child(car)
+	var convertible := _make_traffic_model("convertible", 0, 3, false)
+	convertible.position = Vector3(-3, 0, 4)
+	parent.add_child(convertible)
 	for variant in 3:
 		var bus := _make_bus(variant)
 		bus.position = Vector3(3.0 * variant, 0, 4)
@@ -72,6 +79,8 @@ func clear() -> void:
 func render_run(run, camera: Camera3D, night: float, reduced_motion := false, daylight: Daylight = null) -> void:
 	_headlights.emission_energy_multiplier = 1.65 * night
 	_taillights.emission_energy_multiplier = 0.88 * night
+	_front_lenses.emission_energy_multiplier = _headlights.emission_energy_multiplier
+	_rear_lenses.emission_energy_multiplier = _taillights.emission_energy_multiplier
 	var seen := {}
 	var traffic: Array = run.traffic
 	var displaced := Snowplow.displaced(run, "traffic", reduced_motion)
@@ -100,10 +109,17 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false, da
 		var road_frame := Basis.looking_at(forward, Vector3.UP - gradient)
 		var tilt := Vector3(vehicle.get("pitch", 0.0), 0.0, vehicle.get("roll", 0.0))
 		node.quaternion = road_frame.get_rotation_quaternion() * Quaternion.from_euler(tilt)
-		if vehicle.type == "car":
-			update_car_indicators(node, vehicle, run.time, reduced_motion)
+		var nearby := is_nearby(node, camera)
+		if node is TrafficModels:
+			node.set_nearby(nearby)
+			if nearby:
+				var steering := 0.0
+				if vehicle.type == "car" and not vehicle.has("impact") and not reduced_motion:
+					steering = clampf(-float(vehicle.get("yaw", 0.0)), -0.28, 0.28)
+				node.roll(0.0 if reduced_motion else Road.metres_at_z(z) * float(vehicle.direction), steering)
+			if vehicle.type == "car":
+				update_car_indicators(node, vehicle, run.time, reduced_motion)
 		# Un seul faisceau par véhicule, limité au voisinage de la caméra.
-		var nearby := camera.global_position.distance_squared_to(node.position) < 65.0 * 65.0
 		if node is TuningCar:
 			node.animate(run.time, Road.metres_at_z(z) * vehicle.direction, false, reduced_motion, night if nearby else 0.0)
 		else:
@@ -120,30 +136,31 @@ func render_run(run, camera: Camera3D, night: float, reduced_motion := false, da
 			_vehicles[id].queue_free()
 			_vehicles.erase(id)
 
+static func is_nearby(node: Node3D, camera: Camera3D) -> bool:
+	return camera.global_position.distance_squared_to(node.position) < NEAR_DISTANCE * NEAR_DISTANCE
+
 func _make_vehicle(vehicle: Dictionary) -> Node3D:
-	var size: Vector3 = Traffic.SIZES[vehicle.type] * Vector3(2.0, 1.0, 2.0)
 	match vehicle.type:
 		"bus":
 			return _make_bus(vehicle.variant)
-		"car":
-			return _make_car(vehicle.variant, vehicle.color_index)
 		"jackie_car":
 			var tuning := TuningCar.new(vehicle.variant)
-			_fit_vehicle(tuning, size)
+			_fit_vehicle(tuning, Traffic.SIZES.jackie_car * Vector3(2, 1, 2))
 			return tuning
-	var holder := Node3D.new()
-	var body := MeshInstance3D.new()
-	body.mesh = TrafficModels.model(vehicle.type, vehicle.color_index)
-	if vehicle.type == "tractor":
-		body.rotation.y = PI
-	var bounds := body.get_aabb()
-	var center := bounds.get_center()
-	body.position = -(body.basis * Vector3(center.x, bounds.position.y, center.z))
-	holder.add_child(body)
-	holder.add_child(VehicleLights.traffic_beam(TrafficModels.headlight(vehicle.type) + body.position))
-	if vehicle.type == "tractor":
-		_fit_vehicle(holder, size)
-	return holder
+	return _make_traffic_model(vehicle.type, vehicle.variant, vehicle.color_index, true)
+
+
+func _make_traffic_model(kind: String, variant: int, color_index: int, lit: bool) -> TrafficModels:
+	var body := TrafficModels.new(kind, variant)
+	for i in body.mesh.get_surface_count():
+		var paint := body.mesh.surface_get_material(i)
+		if paint.has_meta("enamel"):
+			body.set_surface_override_material(i, _paints[posmod(color_index, _paints.size())])
+		if lit and paint.has_meta("lens"):
+			body.set_surface_override_material(i, _front_lenses if paint.get_meta("lens") == 1 else _rear_lenses)
+	if lit:
+		body.add_child(VehicleLights.traffic_beam(body.mesh.get_meta("beam")))
+	return body
 
 
 func make_breakdown(object: Dictionary) -> MeshInstance3D:
@@ -154,7 +171,7 @@ func make_breakdown(object: Dictionary) -> MeshInstance3D:
 		_fit_vehicle(body, RoadHazards.visual_size(object.type))
 	var bounds := body.mesh.get_aabb()
 	var smoke := BreakdownSmoke.new()
-	smoke.position = Vector3(0, bounds.end.y * (0.64 if bus else 0.61), bounds.position.z + 0.18)
+	smoke.position = Vector3(0, bounds.end.y * 0.64, bounds.position.z + 0.18) if bus else body.mesh.get_meta("smoke")
 	body.add_child(smoke)
 	return body
 
@@ -178,18 +195,7 @@ static func _fit_vehicle(node: Node3D, size: Vector3) -> void:
 
 
 func _make_car(variant_index: int, color_index: int, lit := true) -> MeshInstance3D:
-	var variant := posmod(variant_index, _cars.size())
-	var car := MeshInstance3D.new()
-	car.mesh = _cars[variant]
-	car.set_surface_override_material(Car.BODY, _paints[posmod(color_index, _paints.size())])
-	car.set_surface_override_material(Car.TRIM, _trim)
-	var profile: Array = Car.PROFILES[variant]
-	car.scale.z = 1.95 / float(profile[0])
-	if lit:
-		car.set_surface_override_material(Car.HEADLIGHTS, _headlights)
-		car.set_surface_override_material(Car.TAILLIGHTS, _taillights)
-		_add_headlights(car, float(profile[1]) - 0.20, float(profile[0]))
-	return car
+	return _make_traffic_model("car", variant_index, color_index, lit)
 
 func update_car_indicators(car: MeshInstance3D, vehicle: Dictionary, time: float, reduced_motion: bool) -> void:
 	var hazard := vehicle.has("impact") and (reduced_motion or fmod(time, 0.84) < 0.42)

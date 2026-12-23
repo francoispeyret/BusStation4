@@ -137,13 +137,20 @@ func _test_model_sizes() -> void:
 			if kind in ["tractor", "jackie_car"]:
 				_check(bounds.size.x >= Hazards.MINIMUM_WIDTH, "%s prend au moins 80 %% de la voie" % kind)
 			else:
-				var original := TrafficModels.model(kind, 0).get_aabb().size
-				_check(bounds.size.is_equal_approx(original) and Traffic.SIZES[kind].x * 2.0 < Hazards.MINIMUM_WIDTH,
-					"Le modèle de %s et sa collision retrouvent leur gabarit de circulation" % kind)
+				_check(Traffic.SIZES[kind].x * 2.0 < Hazards.MINIMUM_WIDTH, "Collision étroite de " + kind)
+			if kind != "jackie_car":
+				# Les deux motos laissent une marge de collision autour des roues et du pilote.
+				var size: Vector3 = Traffic.SIZES[kind] * Vector3(2, 1, 2)
+				if kind == "motorcycle":
+					size = Vector3(0.822, 1.675, 2.06)
+				elif kind == "chopper":
+					size = Vector3(0.942, 1.619, 2.4116)
+				_check(bounds.size.distance_to(size) < 0.001, "Gabarit avec roues de " + kind)
 			model.free()
 	for kind: String in Hazards.BREAKDOWNS:
 		for variant in 3:
 			var model := traffic.make_breakdown({"type": kind, "variant": variant})
+			root.add_child(model)
 			var bounds := model.transform * TrafficView._geometry_bounds(model)
 			_check(absf(bounds.position.y) < 0.001, "%s en panne repose sur ses roues" % kind)
 			if kind == "broken_bus":
@@ -152,8 +159,50 @@ func _test_model_sizes() -> void:
 				var car := traffic._make_vehicle({"type": "car", "variant": variant, "color_index": 0})
 				var original := car.transform * TrafficView._geometry_bounds(car)
 				_check(bounds.size.is_equal_approx(original.size), "Une voiture en panne conserve le gabarit de la voiture en circulation")
+				_check(absf(bounds.size.z - Traffic.CAR_HALF_LENGTH * 2.0) < 0.001 and not model.has_node("Headlights")
+					and model.get_node("BreakdownSmoke").position.z < -1.5, "Panne avec fumée au capot et phares éteints")
 				car.free()
 			model.free()
+	traffic.free()
+
+
+func _test_traffic_meshes() -> void:
+	var traffic := TrafficView.new()
+	var wheels := {"motorcycle": 2, "chopper": 2, "garbage_truck": 6}
+	for kind: String in ["car"] + Traffic.EXTRA_TRAFFIC:
+		if kind == "jackie_car":
+			continue
+		for variant in (3 if kind == "car" else 1):
+			var body := traffic._make_vehicle({"type": kind, "variant": variant, "color_index": 5}) as TrafficModels
+			var close := body.mesh
+			var wheel := body.wheels[0]
+			var tire := wheel.mesh
+			_check(body.wheels.size() == wheels.get(kind, 4), "Nombre de roues de " + kind)
+			_check(body.get_node("Headlights").position.z < 0.0, "Faisceau à l'avant de " + kind)
+			var overrides := []
+			var glass := 0
+			for i in close.get_surface_count():
+				overrides.append(body.get_surface_override_material(i))
+				var paint := body.get_active_material(i) as StandardMaterial3D
+				if paint.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+					glass += 1
+			_check(glass == (1 if kind == "convertible" else 0), "Seul le pare-brise du cabriolet est transparent")
+			if kind in ["car", "convertible", "motorcycle", "chopper"]:
+				_check(overrides[Car.BODY] == traffic._paints[5], "Teinte de circulation de " + kind)
+			var lod := (kind == "car" and variant == 1) or kind in ["motorcycle", "chopper", "convertible"]
+			body.set_nearby(false)
+			_check((body.mesh != close) == lod and (wheel.mesh != tire) == lod, "Niveau de détail de " + kind)
+			if lod:
+				_check(body.mesh.get_faces().size() < close.get_faces().size(), "Allègement à distance de " + kind)
+			for i in overrides.size():
+				_check(body.get_surface_override_material(i) == overrides[i], "Matériaux à distance de " + kind)
+			body.set_nearby(true)
+			_check(body.mesh == close and wheel.mesh == tire, "Retour de la géométrie proche de " + kind)
+			body.roll(0.13, 0.1)
+			for part in body.wheels:
+				_check(is_equal_approx(part.rotation.x * part.position.y, -0.13)
+					and is_equal_approx(part.rotation.y, 0.1 if part.position.z < 0.0 else 0.0), "Roulement et braquage de " + kind)
+			body.free()
 	traffic.free()
 
 
@@ -1298,6 +1347,7 @@ func _test() -> void:
 	_test_generation()
 	_test_special_traffic()
 	_test_model_sizes()
+	_test_traffic_meshes()
 	_test_coach_grounding()
 	_test_garbage_truck()
 	_test_delivery_drops()
