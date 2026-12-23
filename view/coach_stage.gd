@@ -753,14 +753,15 @@ func _frame() -> void:
 		boss_framing *= 1.0 - balloon
 	var ride: Dictionary = run.alien_ride
 	var ride_framing := 0.0 if ride.is_empty() else 1.0 - smoothstep(13.0, 26.0, float(ride.height))
-	# Pendant le combat, la caméra voit les points d'arrivée sous le disque.
-	var back := (13.3 + 2.6 * ride_framing) * scale_factor + air * 0.24 + exhaust
+	# Laisser de la place sous le bus pour les cœurs lorsque la caméra vise la soucoupe.
+	var back := (13.3 + 0.60 * boss_framing + 3.4 * ride_framing) * scale_factor + air * 0.24 + exhaust
 	var height := lerpf(12.9, 8.5, boss_framing) * scale_factor + air * 0.27
 	# Au-dessus du vol en ballon, accompagner le ressort. À très grande hauteur,
 	# passer en plongée pour garder le bus au sol visible sans trop reculer.
 	var high_jump := maxf(0.0, air - Run.BALLOON_HEIGHT) if ride.is_empty() else 0.0
 	var ridge := atan((1.0 - 2.0 / 6.0) / 1.55)
-	var chase_pitch := ridge + atan2(height - 2, 115) - 0.120 * boss_framing - 0.12 * ride_framing
+	# Dégager la verrière sous la jauge de vie du boss et pendant le transport.
+	var chase_pitch := ridge + atan2(height - 2, 115) - 0.22 * maxf(boss_framing, ride_framing)
 	if high_jump > 0.0:
 		var dive := smoothstep(0.0, 68.0, high_jump)
 		height += high_jump * 0.73 + 21.0 * dive

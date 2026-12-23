@@ -3,6 +3,9 @@ extends SceneTree
 const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
 const Alien := preload("res://arcade/bosses/alien.gd")
+const AlienView := preload("res://view/alien_view.gd")
+const SkeletonCheck := preload("res://tests/skeleton_check.gd")
+const CoopRun := preload("res://arcade/coop_run.gd")
 const BOSS_LAP := Run.ALIEN_BOSS_LAP
 const FRAME := 1.0 / 60.0
 
@@ -12,6 +15,8 @@ var _failed := false
 
 
 func _initialize() -> void:
+	await process_frame
+	_test_saucer()
 	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
 	_test_boss_road_objects()
 	_test_combat()
@@ -21,7 +26,7 @@ func _initialize() -> void:
 	_test_ride(BOSS_LAP, 960.0, true)
 	_test_overlapping_boss_schedule()
 	if not _failed:
-		print("Alien vérifié : objets anticipés, vagues simples et doubles, dix impacts, fuite et transport jusqu’à la borne.")
+		print("Alien vérifié : pilote, verrière, feux, objets anticipés, vagues simples et doubles, dix impacts, fuite et transport jusqu’à la borne.")
 	quit(1 if _failed else 0)
 
 
@@ -29,6 +34,83 @@ func _check(condition: bool, message: String) -> void:
 	if not condition:
 		_failed = true
 		printerr(message)
+
+
+func _test_saucer() -> void:
+	var view := AlienView.new()
+	root.add_child(view)
+	var boss := view._boss_ship
+	var bonus := view._bonus_ship
+	_test_cockpit(bonus)
+	_test_beacons(boss, bonus)
+	_test_shared_ride(view)
+	view.free()
+
+
+func _test_cockpit(bonus: AlienView.Saucer) -> void:
+	var pilot := bonus.get_node("Pilot") as Node3D
+	var rig := pilot.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var body := pilot.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var canopy := bonus.get_node("Vehicle/Soucoupe_Mesa/Verriere/Canopy") as MeshInstance3D
+	# Deux coques ellipsoïdales séparées de 44 mm sur les trois axes.
+	var box := canopy.global_transform * canopy.get_aabb()
+	var radii := box.size * Vector3(0.5, 1.0, 0.5) - Vector3.ONE * 0.044
+	var center := box.get_center()
+	center.y = box.position.y
+	var reach := 0.0
+	for frame in 24:
+		bonus.sample(bonus._pilot_idle_length * frame / 24.0, false, 0.0)
+		var points := SkeletonCheck.vertices_at_pose(body, rig, rig.global_transform)
+		for point in points:
+			if point.y > center.y:
+				reach = maxf(reach, ((point - center) / radii).length())
+	_check(reach > 0.85 and reach < 0.99, "Le pilote reste visible et sous la vitre sur toute la boucle assise.")
+
+
+func _test_beacons(boss: AlienView.Saucer, bonus: AlienView.Saucer) -> void:
+	for i in 3:
+		_check(boss.outlet(i).is_equal_approx(Vector3((i - 1) * 4.7, -Alien.HULL_UNDERSIDE, 0.0)),
+			"Les trois iris du GLB suivent les départs de rayons du combat.")
+	var boss_rig := boss.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	boss.sample(0.0, false, 0.0)
+	var idle := SkeletonCheck.poses(boss_rig)
+	var blue := boss._ground_lights[0]
+	var yellow := boss._ground_lights[1]
+	_check(blue.light_energy > yellow.light_energy, "Le premier signal éclaire le sol en bleu.")
+	boss.sample(0.5 * boss.BEACON_PERIOD, false, 0.0, 0.0, Vector3(1, 0, 1), 1.0)
+	_check(blue.light_energy < yellow.light_energy and idle != SkeletonCheck.poses(boss_rig),
+		"Le signal passe au jaune et le pilote se penche pour viser.")
+	_check(boss._irises[0].get_shader_parameter("charge") == 1.0
+		and boss._irises[1].get_shader_parameter("charge") == 0.0
+		and bonus._irises[0].get_shader_parameter("charge") == 0.0,
+		"Une salve n’allume que ses émetteurs et laisse le bonus intact.")
+	boss.sample(2.0, true, 0.0, 0.0, Vector3.ZERO, 1.0)
+	_check(idle == SkeletonCheck.poses(boss_rig) and blue.light_energy == yellow.light_energy
+		and boss._fins[0].rotation.is_zero_approx() and boss._emitters[1].rotation.is_zero_approx(),
+		"Les animations réduites stabilisent pilote, feux, dérives et iris.")
+
+
+func _test_shared_ride(view: AlienView) -> void:
+	var boss := view._boss_ship
+	var bonus := view._bonus_ship
+	var coop := CoopRun.new()
+	coop.start(17)
+	var driver := coop.camera_run()
+	driver.store_spell("alien")
+	driver.release_spell()
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	for frame in 70:
+		coop.step(FRAME, [Vector4.ZERO, Vector4.ZERO])
+	view.render_run(driver, camera, false, Vector2(3.0, 3.0))
+	_check(bonus.visible and not boss.visible and view._tractor.visible and view._partner_tractor.visible,
+		"Les deux faisceaux de transport s’allument ensemble.")
+	for i in 2:
+		var beam := view._tractor if i == 0 else view._partner_tractor
+		var span: Vector3 = beam._column_paint.get_shader_parameter("span")
+		_check((beam._column.position + span).is_equal_approx(bonus.transform * bonus.outlet(2 * i)),
+			"Les rayons des deux bus partent des iris latéraux.")
+	camera.free()
 
 
 func _reset(seed_value: int) -> void:
@@ -165,7 +247,7 @@ func _test_combat() -> void:
 	_begin_intro()
 	_check(_run.lap == BOSS_LAP and _run.biome == "mesa" and _run.phase == "boss_intro"
 		and _run.boss.health == 10 and _run.boss.max_health == 10,
-		"L’Alien entre à la borne du vingtième tour avec dix points de vie.")
+		"L’Alien entre à la borne du trentième tour avec dix points de vie.")
 	var sky_height: float = _run.boss.height
 	_drive(Alien.ENTRANCE_SECONDS * 0.5)
 	_check(_run.boss.height < sky_height and _run.boss.height > Alien.FLIGHT_HEIGHT,
