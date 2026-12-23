@@ -16,9 +16,7 @@ const FLIGHT_CLIMB := 135.0
 const FLIGHT_DRIFT := 18.0
 
 var _paints: Array[StandardMaterial3D] = []
-var _paint_colors: Array[Color] = []
 var _beacons: Array[SpotLight3D] = []
-var _flashing := false
 var lamp_level := 0.0
 var _work_lights: Array[SpotLight3D] = []
 
@@ -104,20 +102,9 @@ func render_run(run: Run, sweep: Dictionary, camera: Camera3D, showroom: bool, r
 		# Prolonger la tangente au point de décollage pendant la montée.
 		position += forward.normalized() * speed * airtime
 		transform = flight_pose(transform, flight, reduced_motion)
-	# Le boss garde le modèle d’origine. Pour le flocon, réduire la caisse avec la lame.
+	# Le pouvoir Flocon balaie deux voies, caisse et lame comprises.
 	basis.x *= SPELL_WIDTH_SCALE
 	_animate_paint(elapsed, opacity, reduced_motion)
-
-
-func show_boss(pose: Transform3D, time: float, reduced_motion: bool, opacity: float, flash: float) -> void:
-	transform = pose
-	visible = opacity > 0.0
-	_animate_paint(time, opacity, reduced_motion)
-	if flash > 0.0 or _flashing:
-		for i in _paints.size():
-			_paints[i].albedo_color = _paint_colors[i].lerp(Color("#f53936"), flash)
-			_paints[i].albedo_color.a = opacity
-		_flashing = flash > 0.0
 
 
 static func flight_pose(pose: Transform3D, progress: float, reduced_motion: bool) -> Transform3D:
@@ -182,7 +169,6 @@ func _paint(html: String) -> StandardMaterial3D:
 	paint.albedo_color = Color(html)
 	paint.roughness = 0.67
 	_paints.append(paint)
-	_paint_colors.append(paint.albedo_color)
 	return paint
 
 

@@ -24,6 +24,7 @@ func _initialize() -> void:
 func _test() -> void:
 	_run.event_happened.connect(func(kind: String, _points: int): _events.append(kind))
 	_test_entrance()
+	_test_model_and_powder()
 	_test_snow()
 	_test_water()
 	_test_combat(70.0)
@@ -154,6 +155,46 @@ func _test_entrance() -> void:
 		and boss.course.start_z == boss.course.end_z
 		and _run.biome_for_lap(BOSS_LAP + 3) == "snow" and _run.traffic.is_empty(),
 		"La confirmation démarre les flots sans banc déjà tracé et prolonge la montagne.")
+
+
+func _test_model_and_powder() -> void:
+	var boss := _begin_combat()
+	var view := BossView.new()
+	var camera := Camera3D.new()
+	root.add_child(view)
+	root.add_child(camera)
+	_drive(1.3)
+	view.render_run(_run, camera, false)
+	var actor := view._actor as BossView.SnowplowActor
+	var truck := actor._truck
+	_check(truck._wheels.size() == 6 and truck._domes.size() == 4 and truck._rotors.size() == 2,
+		"Le camion du tour 20 utilise les roues, balises et turbines du modèle Blender.")
+	for side: int in [-1, 1]:
+		var nozzle := truck.global_transform.affine_inverse() * truck.outlet(side)
+		_check(nozzle.origin.distance_to(Vector3(2.83 * side, 4.54, 2.88)) < 0.001
+			and nozzle.basis.y.dot(Vector3(0.45 * side, 0.28, 0.85).normalized()) > 0.999,
+			"Le jet part du bord de la turbine, vers l’extérieur et le haut.")
+	var powder := actor._snow.visible_instance_count
+	var wheel := truck._wheels.front() as Node3D
+	var rotation_before := wheel.basis
+	var fan_before := truck._rotors[0].basis
+	view.render_run(_run, camera, false)
+	_check(wheel.basis == rotation_before and truck._rotors[0].basis == fan_before,
+		"Sans pas de simulation, roues et turbines gardent la même pose.")
+	_drive(0.12)
+	view.render_run(_run, camera, false)
+	_check(wheel.basis != rotation_before and truck._rotors[0].basis != fan_before
+		and powder > 2 * actor.JET_PUFFS, "Les roues roulent et les turbines projettent des volutes et des éclats.")
+	view.reduced_motion = true
+	view.render_run(_run, camera, false)
+	_check(truck._rotors[0].basis.is_equal_approx(Basis.IDENTITY)
+		and actor._snow.visible_instance_count > 0 and actor._snow.visible_instance_count < powder,
+		"Les animations réduites conservent les deux jets et immobilisent les pales.")
+	boss.stop_attacks()
+	view.render_run(_run, camera, false)
+	_check(actor._snow.visible_instance_count == 0, "Couper les canons enlève les jets et leur poudre en suspension.")
+	view.free()
+	camera.free()
 
 
 func _test_snow() -> void:

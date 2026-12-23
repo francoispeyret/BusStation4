@@ -15,6 +15,14 @@ static func mount(parent: Node3D, center: Vector3, dome: Material, lens: Materia
 	if not base.detail_enabled:
 		PaintedMesh.apply_detail(base)
 	_part(parent, PaintedMesh.standard(foot, [0]), center + Vector3.DOWN * 0.29, base)
+	var light := spotlight(parent, center)
+	var reflector := BoxMesh.new()
+	reflector.size = Vector3(0.38, 0.23, 0.08)
+	_part(light, reflector, Vector3(0, 0.27, -0.38), lens)
+	return light
+
+
+static func spotlight(parent: Node3D, center: Vector3) -> SpotLight3D:
 	var light := SpotLight3D.new()
 	light.position = center
 	light.rotation_degrees.x = -34.0
@@ -24,9 +32,6 @@ static func mount(parent: Node3D, center: Vector3, dome: Material, lens: Materia
 	light.spot_attenuation = 0.7
 	light.spot_angle_attenuation = 0.65
 	parent.add_child(light)
-	var reflector := BoxMesh.new()
-	reflector.size = Vector3(0.38, 0.23, 0.08)
-	_part(light, reflector, Vector3(0, 0.27, -0.38), lens)
 	return light
 
 
