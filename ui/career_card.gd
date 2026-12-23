@@ -47,20 +47,15 @@ func content(heading: String, count: int, total: int, rows: Array, footer: Strin
 	queue_redraw()
 
 
-func arrange(layout: Control, results: bool) -> void:
+func arrange(menu: MenuLayout) -> void:
 	if size.x <= 0.0 or size.y <= 0.0:
 		return
-	var menu := layout as MenuLayout
 	var screen := get_parent_area_size()
-	# En portrait, le rail est agrandi et surplombe la carte. Le pied du bilan
-	# peut occuper deux lignes, d’où la lecture de sa position réelle.
+	# En portrait, le rail est agrandi et surplombe la carte.
 	var edge := menu.board.get_rect().end * menu.scale
 	var sound := menu.get_node("Sound") as Control
 	var top := edge.y + 12.0 if menu.portrait else sound.get_rect().end.y + 10.0
 	var bottom := screen.y - (12.0 if menu.portrait else 24.0)
-	if results:
-		var footer := menu.get_node("Footer") as Control
-		bottom = footer.position.y * menu.scale.y - 12.0
 	var width := screen.x - 48.0 - (0.0 if menu.portrait else edge.x)
 	var factor := minf(width / size.x, (bottom - top) / size.y)
 	scale = Vector2.ONE * clampf(factor, 0.01, menu.scale.x)

@@ -349,7 +349,6 @@ func _prepare_previews(progress := Callable()) -> void:
 
 
 func _preferences_changed() -> void:
-	menu_layout.show_gamepad_keys(not gamepad_ui.confirm_glyph().is_empty(), gamepad_ui.playstation_active())
 	%FpsCounter.visible = %CabinetOptions.show_fps
 	%Notice.reduced_motion = %CabinetOptions.reduced_motion
 	%Sound.icon = SOUND_ON if %CabinetOptions.sound_enabled else SOUND_OFF
@@ -985,7 +984,8 @@ func _results() -> void:
 			title = "Combat interrompu"
 		_show_menu(title, encounter.title, "Rejouer")
 		return
-	var summary := "%d points · %d m · Tour %d" % [run.score, floori(run.distance), run.lap]
+	var summary := "%s points · %s m\nTour %d · Difficulté %d %%" % [
+		CareerUI.format_stat(run.score), CareerUI.format_stat(floori(run.distance)), run.lap, run.difficulty_percent]
 	_show_menu("Fin du Level Test" if _level_test_laps >= 0 else "Fin de course", summary, "Rejouer")
 
 func _show_menu(title: String, summary: String, action: String) -> void:
@@ -1006,8 +1006,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%WorkshopButton.visible = screen == Screen.HOME
 	%SaveRun.visible = _can_save_run()
 	var debug_boss := not _coop_active() and run.debug_boss_lap > 0
-	%Signing.visible = screen == Screen.RESULTS and not saved and not _is_test_run(run) \
-		and (not _coop_active() or not _coop_score_queue.is_empty())
+	%Signing.visible = _can_sign_score()
 	%BossDebugSelect.visible = screen == Screen.RESULTS and debug_boss
 	%GiantDebugSelect.visible = screen == Screen.RESULTS and not _coop_active() and not run.debug_giant_id.is_empty()
 	%Home.visible = screen == Screen.RESULTS
@@ -1019,7 +1018,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	else:
 		%EndRun.text = "Arrêter le combat" if debug_boss else "Terminer la course"
 	%Benchmark.visible = screen != Screen.BENCH_PAUSED and not _coop_active()
-	menu_layout.show_screen(screen == Screen.HOME, screen == Screen.RESULTS)
+	menu_layout.show_screen(screen == Screen.HOME)
 	_career_ui.card.hide()
 	if screen in [Screen.PAUSED, Screen.RESULTS] and _career_active():
 		_career_ui.prepare_card(run, screen == Screen.RESULTS)
@@ -1038,7 +1037,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 func _on_input_mode_changed() -> void:
 	var active := not gamepad_ui.confirm_glyph().is_empty()
 	_update_talent_badge()
-	menu_layout.show_gamepad_keys(active, gamepad_ui.playstation_active())
+	%CabinetOptions/%Clavier.show_gamepad_keys(active, gamepad_ui.playstation_active())
 	_update_gamepad_focus_links()
 	var focus := get_viewport().gui_get_focus_owner()
 	if active and screen == Screen.CINEMATIC:
@@ -1064,11 +1063,9 @@ func _update_gamepad_focus_links() -> void:
 		commands = %MoreBack
 	elif %Primary.disabled:
 		commands = %Coop if screen == Screen.HOME else %CommandsButton
-	for control: Control in [%Primary, %LoadRun, %Coop, %LoadCoopRun, %SaveRun, %WorkshopButton, %Scores, %Settings, %More, %CommandsButton, %EndRun,
+	for control: Control in [%Primary, %LoadRun, %Coop, %LoadCoopRun, %SaveRun, %WorkshopButton,
+			%Home, %BossDebugSelect, %GiantDebugSelect, %Scores, %Settings, %More, %CommandsButton, %EndRun,
 			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %Quit]:
-		if screen == Screen.RESULTS and control in [%Credits, %Benchmark, %Quit]:
-			control.focus_neighbor_right = NodePath()
-			continue
 		control.focus_neighbor_right = control.get_path_to(right) if right else NodePath()
 	if screen == Screen.HOME and not %LoadRun.disabled:
 		%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)
@@ -1104,19 +1101,22 @@ func _career_active() -> bool:
 func _update_career_card() -> void:
 	_career_ui.card.visible = _active_panel == null and not menu_layout.extra.visible
 	if _career_ui.card.visible:
-		_career_ui.card.arrange(menu_layout, screen == Screen.RESULTS)
+		_career_ui.card.arrange(menu_layout)
 
 
 func _is_test_run(state: Run) -> bool:
 	return _level_test_laps >= 0 or state.debug_boss_lap > 0 or not state.debug_giant_id.is_empty()
 
+func _can_sign_score() -> bool:
+	return screen == Screen.RESULTS and not saved and not _is_test_run(run) \
+		and (not _coop_active() or not _coop_score_queue.is_empty())
+
+
 func _save_score() -> void:
-	if saved or screen != Screen.RESULTS or _is_test_run(run):
+	if not _can_sign_score() or menu_layout.extra.visible:
 		return
 	var score_run := run
 	if _coop_active():
-		if _coop_score_queue.is_empty():
-			return
 		score_run = _coop.race.players[_coop_score_queue[0]]
 	saved = %CabinetOptions.save_score(%Initials.text, score_run.score, score_run.distance,
 		score_run.peak_difficulty, score_run.speedrun_ms)
@@ -1127,7 +1127,6 @@ func _save_score() -> void:
 			_prompt_coop_signature()
 			%Initials.grab_focus()
 			return
-		%Initials.placeholder_text = "AAA"
 	if saved:
 		%Signing.hide()
 		_open_scores(%CabinetOptions.feedback, %Primary)
@@ -1196,6 +1195,7 @@ func _set_more(opened: bool) -> void:
 	if _active_panel != null:
 		return
 	menu_layout.set_more(opened)
+	%Signing.visible = not opened and _can_sign_score()
 	_update_gamepad_focus_links()
 	if opened:
 		_focus_menu_entry()
@@ -1597,7 +1597,7 @@ func _add_debug_entry(list: VBoxContainer, title: String, launch: Callable) -> v
 	var button := Button.new()
 	button.text = title
 	button.custom_minimum_size.y = 48.0
-	button.theme_type_variation = &"MenuNav"
+	button.theme_type_variation = &"ExpressLink"
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.pressed.connect(launch)
 	list.add_child(button)
@@ -1702,7 +1702,8 @@ func _close_coop() -> void:
 	_coop_menu.hide()
 	_coop_in_catalogue = false
 	_coop_score_queue.clear()
-	%Initials.placeholder_text = "AAA"
+	%Initials.placeholder_text = "ABC"
+	%Initials.accessibility_name = "Tes trois initiales"
 	$Road.show()
 
 
@@ -1905,7 +1906,8 @@ func _show_coop_results() -> void:
 	if _coop.mode != CoopSession.JOIN:
 		_coop.unlocked = _unlocked_coaches()
 		_coop.unlocked_powers = %CabinetOptions.unlocked_powers
-	_show_menu("Fin de course", _coop_summary(), "Rejouer en coop")
+	var summary := _coop_summary() + "\nTour %d · Difficulté %d %%" % [state.lap, state.difficulty_percent]
+	_show_menu("Fin de course", summary, "Rejouer en coop")
 	_prompt_coop_signature()
 
 
@@ -1918,8 +1920,9 @@ func _prompt_coop_signature() -> void:
 func _coop_summary() -> String:
 	var p1 := _coop.race.players[0]
 	var p2 := _coop.race.players[1]
-	return "J1 · %d points · %d m\nJ2 · %d points · %d m" % [
-		p1.score, floori(p1.distance), p2.score, floori(p2.distance)]
+	return "J1 · %s points · %s m\nJ2 · %s points · %s m" % [
+		CareerUI.format_stat(p1.score), CareerUI.format_stat(floori(p1.distance)),
+		CareerUI.format_stat(p2.score), CareerUI.format_stat(floori(p2.distance))]
 
 
 func _clear_coop_presentation() -> void:

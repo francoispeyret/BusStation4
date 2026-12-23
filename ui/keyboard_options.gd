@@ -7,10 +7,41 @@ const HELP := "Choisis une touche, puis appuie sur la nouvelle."
 const GOLD := Color("#ffce73")
 const MINT := Color("#76e1af")
 
+const STICK_ICON := preload("res://ui/icons/controls/pad-stick.svg")
+const XBOX_KEYS := [
+	[STICK_ICON, "Stick gauche"],
+	[preload("res://ui/icons/controls/xbox-rt.svg"), "RT"],
+	[preload("res://ui/icons/controls/xbox-lt.svg"), "LT"],
+	[preload("res://ui/icons/controls/xbox-x.svg"), "X"],
+	[preload("res://ui/icons/controls/xbox-menu.svg"), "Menu"],
+]
+const PLAYSTATION_KEYS := [
+	[STICK_ICON, "Stick gauche"],
+	[preload("res://ui/icons/controls/ps-r2.svg"), "R2"],
+	[preload("res://ui/icons/controls/ps-l2.svg"), "L2"],
+	[preload("res://ui/icons/controls/ps-square.svg"), "Carré"],
+	[preload("res://ui/icons/controls/ps-options.svg"), "Options"],
+]
+
 @onready var _help: Label = $Content/Tools/Help
 @onready var _reset: Button = $Content/Tools/Reset
 @onready var _grid: GridContainer = $Content/Scroll/Inset/Rows/Grid
 
+@onready var _key_icons: Array[TextureRect] = [
+	%CommandHints/Steer/Key1, %CommandHints/Speed/Key1, %CommandHints/Speed/Key2,
+	%CommandHints/Brake/Key1, %CommandHints/Pause/Key1,
+]
+@onready var _keyboard_icons: Dictionary[StringName, TextureRect] = {
+	&"drive_left_p2": %CommandHints/Steer/Key1, &"drive_right_p2": %CommandHints/Steer/Key2,
+	&"speed_up_p2": %CommandHints/Speed/Key1, &"speed_down_p2": %CommandHints/Speed/Key2,
+	&"brake": %CommandHints/Brake/Key1,
+}
+
+var _desktop_keys: Array[Array] = []
+var _custom_keys: Dictionary[StringName, Label] = {}
+
+var _gamepad := false
+var _playstation := false
 var _changes := {}
 var _buttons: Dictionary[String, Button] = {}
 var _selected := ""
@@ -19,6 +50,12 @@ var _owners := {}
 
 
 func setup(changes: Dictionary) -> void:
+	for icon: TextureRect in _key_icons:
+		_desktop_keys.append([icon.texture, icon.accessibility_name])
+	for action in _keyboard_icons:
+		var cap: Label = %CommandHints/Dodge/Key1.duplicate()
+		_keyboard_icons[action].add_sibling(cap)
+		_custom_keys[action] = cap
 	_add_label("Action", Color("#bfc8c7"))
 	_add_label("J1 · Gauche", GOLD, true)
 	_add_label("J2 · Droite", MINT, true)
@@ -29,7 +66,7 @@ func setup(changes: Dictionary) -> void:
 		for j in 2:
 			_add_key(Keyboard.RIGHT[i], j, "J2 · " + Keyboard.TITLES[i])
 	_reset.pressed.connect(func(): _save({}))
-	visibility_changed.connect(_refresh)
+	visibility_changed.connect(_on_visibility_changed)
 	_apply(changes)
 
 
@@ -71,8 +108,16 @@ func _key(id: String) -> Key:
 	return Keyboard.code(_defaults[id])
 
 
+func _on_visibility_changed() -> void:
+	if is_visible_in_tree():
+		# Les raccourcis au-dessus de la grille ne prennent pas le focus à la manette.
+		$Content/Scroll.scroll_vertical = 0
+	_refresh()
+
+
 func _refresh() -> void:
 	# Relire la disposition active à l’ouverture du panneau et à la réinitialisation.
+	show_gamepad_keys(_gamepad, _playstation)
 	_cancel()
 	_owners.clear()
 	for id in _buttons:
@@ -142,3 +187,28 @@ func _input(event: InputEvent) -> void:
 func _save(changes: Dictionary) -> void:
 	_apply(changes)
 	changed.emit(changes)
+
+
+func show_gamepad_keys(active: bool, playstation: bool) -> void:
+	_gamepad = active
+	_playstation = playstation
+	%CommandHints/Dodge/Key1.text = ("L1" if playstation else "LB") if active else Keyboard.names("dodge_left")[0]
+	%CommandHints/Dodge/Key2.text = ("R1" if playstation else "RB") if active else Keyboard.names("dodge_right")[0]
+	var keys: Array = _desktop_keys
+	if active:
+		keys = PLAYSTATION_KEYS if playstation else XBOX_KEYS
+	for i in _key_icons.size():
+		_key_icons[i].texture = keys[i][0]
+		_key_icons[i].accessibility_name = keys[i][1]
+
+	var steer := _key_icons[0]
+	var second_steer: TextureRect = %CommandHints/Steer/Key2
+	var cap_width := second_steer.custom_minimum_size.x
+	var arrow_gap := second_steer.get_parent_control().get_theme_constant("separation")
+	steer.custom_minimum_size.x = 2.0 * cap_width + arrow_gap if active else cap_width
+	for action in _custom_keys:
+		var cap := _custom_keys[action]
+		var icon := _keyboard_icons[action]
+		cap.text = Keyboard.names(action)[0]
+		cap.visible = not active and cap.text != Keyboard.label(Keyboard.code(Keyboard.defaults(action)[0]))
+		icon.visible = not cap.visible and (icon != second_steer or not active)

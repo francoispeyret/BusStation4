@@ -42,6 +42,7 @@ accessibility_name = "Progression du téléchargement"
 [node name="Action" type="Button" parent="Inset/Body"]
 unique_name_in_owner = true
 size_flags_horizontal = 0
-theme_type_variation = &"MenuPrimary"
+custom_minimum_size = Vector2(0, 48)
+theme_type_variation = &"ExpressPrimary"
 theme_override_font_sizes/font_size = 17
 text = "Rechercher une mise à jour"

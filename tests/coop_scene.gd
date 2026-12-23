@@ -20,9 +20,8 @@ func _check(condition: bool, message: String) -> void:
 
 func _verify() -> void:
 	var game := Arcade.instantiate()
-	var path := OS.get_temp_dir().path_join("bs4-coop-test-%d" % OS.get_process_id())
-	DirAccess.make_dir_recursive_absolute(path)
-	game.storage_dir = path
+	var temp := DirAccess.create_temp("bs4-coop-test-")
+	game.storage_dir = temp.get_current_dir()
 	root.add_child(game)
 	await process_frame
 	_check(game.get_node("%Coop").visible, "L’accès coop doit être visible à l’accueil.")
@@ -155,16 +154,29 @@ func _verify() -> void:
 		if session.finished:
 			break
 	_check(session.finished and game._coop_score_queue.size() == 2, "Les deux scores doivent être proposés à la signature.")
+	var initials: LineEdit = game.get_node("%Initials")
+	_check(game.get_node("%Menu/Layout/Board/Card").is_visible_in_tree()
+		and game.get_node("%More").is_visible_in_tree() and game.get_node("%CommandsButton").is_visible_in_tree()
+		and "Difficulté %d %%" % session.race.camera_run().difficulty_percent in game.get_node("%Summary").text,
+		"Le bilan coop reprend les actions et la difficulté finale du bilan solo.")
+	for player in [1, 2]:
+		_check(initials.placeholder_text == "J%d" % player and initials.accessibility_name == "Initiales du joueur %d" % player,
+			"La signature identifie le joueur %d." % player)
+		initials.text = "ABC" if player == 1 else "DEF"
+		game.get_node("%SaveScore").pressed.emit()
+	_check(game.saved and game.get_node("%CabinetOptions/ScoresPanel").visible, "Les deux scores sont signés.")
+	game.get_node("%PanelBack").pressed.emit()
 	game._on_primary()
 	_check(session.race == null and menu.visible, "Rejouer doit revenir au catalogue coop.")
 	game._back_from_coop()
 	game._back_from_coop()
 	_check(game.get_node("%Coop").visible and not menu.visible, "Retour doit restaurer l’accueil de l’arcade.")
+	_check(initials.placeholder_text == "ABC" and initials.accessibility_name == "Tes trois initiales",
+		"Le retour au solo retire les indications de signature coop.")
 	await _verify_solo_spell_controls(game)
 	root.remove_child(game)
 	game.free()
 	await create_timer(0.35).timeout
-	DirAccess.remove_absolute(path)
 	if _failures == 0:
 		print("Scène coop vérifiée : catalogue, cadrage partagé, PV, conduite, bonus, retour au quai et résultats.")
 	quit(0 if _failures == 0 else 1)

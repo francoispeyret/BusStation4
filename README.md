@@ -18,7 +18,9 @@ Pour changer de joueur depuis l’accueil, ouvrez le menu de votre avatar en hau
 
 Choisissez **Jouer en solo** ou **Jouer à deux** pour partir. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
 
-Le menu **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits. En course, appuyez sur **P** ou **Échap**, puis sélectionnez **Commandes** pour consulter ou modifier les touches.
+À l’accueil, **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits.
+
+En pause (**P** ou **Échap**) et en fin de course, ouvrez **Commandes** pour consulter les raccourcis du clavier ou de la manette et modifier les touches du clavier. **Plus** donne accès aux crédits, au test de performances en solo et au bouton **Quitter**.
 
 Dans **Plus → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revoir le montage de la version 0.92.0 en temps réel. Vous pouvez aussi le lancer pendant une pause en solo ou en coop. **Échap**, la touche de retour de la manette, un clic ou un appui sur l’écran vous ramènent aux crédits. La musique suit le volume **Musique** des réglages audio.
 
