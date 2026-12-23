@@ -184,6 +184,7 @@ func _fill_beach_waves(run) -> void:
 
 
 func _add_beach_wave(run, relative_z: float) -> void:
+	# Un seul obstacle sur la chaussée laisse de la place aux ballons à côté du bonus.
 	var lanes: Array = run.lanes
 	var safe_lane: int = lanes[_road_rng.randi_range(0, lanes.size() - 1)]
 	var other_lanes := lanes.duplicate()
@@ -192,10 +193,11 @@ func _add_beach_wave(run, relative_z: float) -> void:
 	var kind: String = run.HAZARDS[_road_rng.randi_range(0, run.HAZARDS.size() - 1)]
 	var slot := _road_wave % 9 if run._road_items else -1
 	var rare_roll := hash(Vector2i(run.course_seed ^ 0x4c957f2d, _road_wave)) % int(run.RARE_HAZARD_ROLLS)
-	var width := 1
 	if slot == 4:
-		width = _road_rng.randi_range(1, lanes.size())
+		var width := _road_rng.randi_range(1, lanes.size())
 		safe_lane = _add_beach_radar(run, relative_z, hazard_lane, safe_lane, width)
+		if width == lanes.size():
+			return
 	elif slot == 7:
 		_add_beach_hazard(run, hazard_lane, relative_z, "rockfall")
 	elif slot >= 0 and rare_roll < run.RARE_HAZARDS.size() and run._road_loot_unlocked(run.RARE_HAZARDS[rare_roll]):
@@ -204,12 +206,6 @@ func _add_beach_wave(run, relative_z: float) -> void:
 		_add_beach_hazard(run, hazard_lane, relative_z, run.OIL_SPILL)
 	else:
 		_add_beach_hazard(run, hazard_lane, relative_z, kind)
-	if width == lanes.size():
-		return
-	if width == 1 and _road_rng.randf() < 0.72:
-		other_lanes.erase(hazard_lane)
-		var secondary: String = run.HAZARDS[_road_rng.randi_range(0, run.HAZARDS.size() - 1)]
-		_add_beach_hazard(run, other_lanes.front(), relative_z, secondary)
 	run._add_road_loot(safe_lane, relative_z, BONUS_KINDS)
 
 

@@ -25,6 +25,7 @@ func _run_tests() -> void:
 	_test_road_items(false)
 	_test_road_items(true)
 	_test_attack_cadence()
+	_test_pickup_between_obstacles()
 	_test_landing()
 	_test_reserve()
 	_test_aim()
@@ -171,6 +172,7 @@ func _test_road_items(wide_road: bool) -> void:
 	var waves: Dictionary[float, Dictionary] = {}
 	var start := run.road_z
 	for metres in range(0, 12000, 150):
+		run._difficulty_percent = Run.RoadDensity.START_PERCENT if metres < 6000 else 200
 		_place(run, start + metres, 0.0)
 		boss.fill_road(run)
 		for object in run.objects:
@@ -201,6 +203,7 @@ func _check_beach_waves(waves: Dictionary[float, Dictionary], lanes: Array) -> v
 			_check(gap >= 26.999 and gap <= 39.001, "Les vagues de plage sont espacées de 27 à 39 m.")
 		var slot := (3 + index) % 9
 		var wave: Array = waves[positions[index]].values()
+		var hazards := 0
 		var blocked := {}
 		var full_radar := false
 		var loot_lane = null
@@ -210,11 +213,13 @@ func _check_beach_waves(waves: Dictionary[float, Dictionary], lanes: Array) -> v
 			if object.type in Surfer.BONUS_KINDS:
 				loot_lane = roundi(object.lane)
 				continue
+			hazards += 1
 			var width: int = object.get("lane_count", 1)
 			full_radar = full_radar or width == lanes.size()
 			for offset in width:
 				var lane := roundi(object.lane + offset - (width - 1) * 0.5)
 				blocked[lane] = true
+		_check(hazards == 1, "À %.1f m, %d obstacles sur la chaussée au lieu d’un." % [positions[index], hazards])
 		_check((slot == 4) == wave.any(func(item: Dictionary): return item.type == "radar")
 			and (slot == 7) == wave.any(func(item: Dictionary): return item.type == "rockfall"),
 			"Les radars et les éboulis occupent leur vague dédiée dans la séquence de neuf.")
@@ -265,6 +270,24 @@ func _test_attack_cadence() -> void:
 		for landing in _record_throws(seed_value):
 			far = far or landing.absolute_z > first_z + 80.0
 	_check(far, "Les lancers peuvent atteindre la route à plus de 80 m du bus.")
+
+
+func _test_pickup_between_obstacles() -> void:
+	# Avec deux obstacles par rangée, le deuxième ballon heurtait un trou ou un éboulis.
+	for seed_value in [9, 17]:
+		var run := _start_combat(seed_value)
+		var boss := run.boss as Surfer
+		var dodged := false
+		for tick in roundi(10.0 / FRAME):
+			if not dodged and boss._throw_count == 2 and not boss.projectiles.is_empty():
+				run.request_dodge(roundi(boss.projectiles.front().target_lane))
+				dodged = true
+			run.world_heading = atan(Road.road_slope(run.road_z))
+			run.step(FRAME, 0.0, false)
+			if run.spell_queue.has(Surfer.BALL):
+				break
+		_check(dodged and run.spell_queue.has(Surfer.BALL),
+			"Une esquive vers le deuxième ballon permet de le ramasser sur la route du tour 60 (graine %d)." % seed_value)
 
 
 func _test_landing() -> void:
