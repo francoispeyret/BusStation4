@@ -75,7 +75,7 @@ Une notification en bas à droite annonce chaque réussite et le bilan de fin de
 | Poste | Talents |
 | --- | --- |
 | Pneus | **Esquive** ajoute 0,3 voie par rang, **Tout-terrain** compense jusqu’à 30 km/h de ralentissement sur le bas-côté et **Hydrophobe** réduit la durée des glissades sur l’eau jusqu’à 30 %. |
-| Compresseur et ressort | **Petit combo** donne accès au premier tirage dès deux figures. **Grand combo** donne accès au second dès trois figures, avec 5 % de chances de gagner un ULTRA. |
+| Compresseur et ressort | **Petit combo** donne accès au premier tirage dès deux figures. **Grand combo** donne accès au second dès trois figures, avec 5 % de chances de gagner un ULTRA si vous en avez débloqué. |
 | Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. |
 | Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les boutons à l’écran ou les touches **1 à 3**. |
 
@@ -97,7 +97,7 @@ La position du bus au **moment du lancer** détermine la portée. À gauche, vou
 
 Une file pleine laisse le ballon sur la route. Les OVNI, inutilisables contre les boss, libèrent leurs places au début du duel. Chaque pilote récupère les siens après la victoire.
 
-**Après la victoire**, le ballon de plage peut apparaître parmi les bonus de la route jusqu’à la fin de la course. Ramassez-le et lancez-le comme les autres sorts. Il rebondit trois fois en ligne droite et détruit les obstacles et les voitures sur une voie. Le ballon rouge garde son effet de vol.
+**Après la victoire**, le ballon de plage peut apparaître sur la route dès le tour 61, puis dès le premier tour des parties suivantes. Ramassez-le et lancez-le comme les autres sorts. Il rebondit trois fois en ligne droite et détruit les obstacles et les voitures sur une voie. Le ballon rouge garde son effet de vol.
 
 ## Sergeant Michu
 
@@ -154,6 +154,30 @@ Au premier lancement et après réinitialisation, J1 accélère avec la touche s
 
 En solo, un **drift** déplace le bus de 0,6 à 1,5 voie selon le rang d’Esquive. Deux appuis espacés de moins d’une seconde réduisent la portée de 0,3 voie par enchaînement, avec un minimum de 0,6 voie. En coop, chaque drift couvre une voie.
 
+### Débloquer les pouvoirs
+
+Chaque victoire débloque les pouvoirs associés pour votre profil, même si vous ne les ramassez pas. Ils peuvent apparaître **dès le tour 1 des courses suivantes**. La route et les récompenses AIRSTYLE suivent les mêmes conditions de déblocage. Les boss continuent de fournir les objets nécessaires à leur combat.
+
+| Première disponibilité | Pouvoirs |
+| --- | --- |
+| Dès le départ | Ressort, amortisseur, ballon rouge, pare-choc gris, aimant, fusée et saut |
+| Tour 11, après le taxi | Bouclier et vélo |
+| Tour 21, après le chasse-neige | Flocon |
+| Tour 31, après l’Alien | OVNI, warp et double saut |
+| Tour 51, après le gang de Jackie | Hypnose sur la route |
+| Tour 61, après Brice | Ballon de plage |
+| Tour 71, après Gwen | Scie circulaire et aigle |
+
+Pour les paliers suivants, battez **les huit adversaires distincts dans une même course**, y compris Sergeant Michu. La difficulté affichée en fin de course détermine les gains. Les paliers se cumulent et prennent effet à la prochaine partie.
+
+| Difficulté finale | Pouvoirs supplémentaires |
+| --- | --- |
+| Plus de 50 % | SUPER aimant, vélo, aigle, scie, ressort et bouclier |
+| Plus de 100 % | MÉGA aigle et les huit ULTRA autres que l’aigle |
+| Plus de 150 % | ULTRA aigle et GIGA aigle |
+
+En coop locale, les deux pilotes jouent avec les pouvoirs du profil actif. En LAN, l’hôte fournit les pouvoirs de départ. Chaque joueur conserve les déblocages obtenus ensemble. Une sauvegarde reprend avec les pouvoirs et les victoires de la course enregistrée. Les modes de test ne modifient pas le profil.
+
 ### Sorts et effets
 
 Quand vous ramassez un objet, son icône rebondit au-dessus des cœurs avec un bref signal sonore. À la réception d’un saut, les récompenses AIRSTYLE s’affichent au même endroit avec le son de leur rareté. Si un aimant attire plusieurs objets, les icônes se succèdent dans l’ordre du ramassage. Avec les animations réduites, elles apparaissent en fondu.
@@ -176,7 +200,7 @@ Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à l
 
 ### Sorts épiques
 
-Les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Avec quatre ou cinq figures en un saut, vous avez 5 % de chances de gagner l’un des neuf ULTRA de puissance 5. À six ou sept figures, l’ULTRA est garanti. Dès huit figures, vous gagnez le GIGA aigle de puissance 10. Ces sorts attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
+Une fois [débloqués](#débloquer-les-pouvoirs), les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Avec quatre ou cinq figures en un saut, vous avez 5 % de chances de gagner un ULTRA de puissance 5. À six ou sept figures, l’ULTRA est garanti. Dès huit figures, vous gagnez le GIGA aigle de puissance 10. Ces sorts attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
 
 | Sort | Effet |
 | --- | --- |
@@ -214,6 +238,8 @@ Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’a
 | 4 ou 5 | 20 % | 60 % | 15 % | 5 % (un ULTRA au hasard) |
 | 6 ou 7 | 0 % | 0 % | 0 % | Un ULTRA au hasard |
 | 8 et plus | 0 % | 0 % | 0 % | GIGA aigle |
+
+Les tirages portent sur les pouvoirs débloqués. Tant que le GIGA est verrouillé, huit figures ou plus donnent un ULTRA disponible. Si tous les ULTRA sont verrouillés, chaque tirage épique donne un pouvoir rare.
 
 En carrière solo, **Petit combo** abaisse le premier seuil de trois à deux figures et **Grand combo** abaisse le deuxième de quatre à trois. Les chances du tableau restent les mêmes pour chaque palier. Si vous avez uniquement Grand combo, trois figures donnent directement le second tirage. Les paliers à six et huit figures restent fixes.
 

@@ -7,6 +7,7 @@ signal radar_speeding(lane: float, absolute_z: float)
 
 const Road = preload("res://arcade/road.gd")
 const Career := preload("res://arcade/career.gd")
+const PowerUnlocks := preload("res://arcade/power_unlocks.gd")
 const Talents := preload("res://arcade/talents.gd")
 const Giants := preload("res://arcade/giants.gd")
 const Passengers := preload("res://arcade/passengers.gd")
@@ -259,6 +260,7 @@ var shared_route: RefCounted
 var course_seed := 0
 var career := false
 var quests := Career.new()
+var powers := PowerUnlocks.new()
 var talent_ranks := {}
 var scenic := false
 var phase := "driving"
@@ -343,8 +345,6 @@ var flat := false
 
 var _road_items := true
 var _bosses_enabled := true
-var _shield_pickups_unlocked := false
-var _surfer_ball_unlocked := false
 var _oil_spills_unlocked := false
 var _random_state := 0
 var _placement_rng := RandomNumberGenerator.new()
@@ -562,8 +562,6 @@ func _take_shared_road(previous) -> void:
 	_michu_lap = previous._michu_lap
 	previous._pending_bosses.clear()
 	previous._pending_boss_lap = 0
-	_shield_pickups_unlocked = previous._shield_pickups_unlocked
-	_surfer_ball_unlocked = previous._surfer_ball_unlocked
 	_oil_spills_unlocked = previous._oil_spills_unlocked
 	_next_road_item_z = previous._next_road_item_z
 	_object_id = previous._object_id
@@ -669,8 +667,9 @@ func _road_z_at_course(reference_z: float) -> float:
 
 
 func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_start := LIGHT_NOON_SECONDS,
-		ranks: Variant = null, completed_quests := {}) -> void:
+		ranks: Variant = null, completed_quests := {}, unlocked_powers: Array[String] = []) -> void:
 	_reset_start(seed_value, cinematic, start_lane, lighting_start, 0)
+	powers.inherited.assign(unlocked_powers)
 	# Seul le départ d’une carrière solo fournit les rangs, même à zéro.
 	if player_count == 1 and ranks is Dictionary and Talents.valid_ranks(ranks):
 		career = true
@@ -689,6 +688,7 @@ func start_scenic(seed_value: int) -> void:
 
 func start_level_test(completed_laps: int, seed_value: int) -> void:
 	_reset_start(seed_value, false, 0.0, LIGHT_NOON_SECONDS, clampi(completed_laps, 0, MAX_LEVEL_TEST_LAPS))
+	restore_past_bosses(lap - 1)
 	var encounter := _boss_for_lap(lap)
 	if encounter != null:
 		_queue_lap_boss(encounter)
@@ -697,12 +697,24 @@ func start_level_test(completed_laps: int, seed_value: int) -> void:
 		_fill_road()
 
 
+func restore_past_bosses(completed_laps: int) -> void:
+	# Level Test et sauvegardes antérieures au suivi des victoires.
+	if not _bosses_enabled or debug_boss_lap > 0:
+		return
+	for number: int in BOSS_SCHEDULE:
+		var definition: Script = BOSS_SCHEDULE[number]
+		if number <= completed_laps and definition not in _pending_bosses \
+				and (boss == null or boss.get_script() != definition or phase == "boss_outro"):
+			powers.defeat(definition.new().id)
+
+
 func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_start: float,
 	completed_laps: int, start_offset := 0.0) -> void:
 	_invalidate_route()
 	course_seed = seed_value & 0xffffffff
 	career = false
 	quests = Career.new()
+	powers = PowerUnlocks.new()
 	talent_ranks = {}
 	_rocket_roll_lap = 0
 	_dodge_ready_at = 0.0
@@ -787,8 +799,6 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	spring_ready = false
 	super_shield_charges = 0
 	super_spring_charges = 0
-	_shield_pickups_unlocked = _bosses_enabled and completed_laps >= TAXI_BOSS_LAP
-	_surfer_ball_unlocked = _bosses_enabled and completed_laps >= SURFER_BOSS_LAP
 	_oil_spills_unlocked = _bosses_enabled and completed_laps >= SPIDER_BOSS_LAP
 	_clear_active_bonus()
 	_clear_spells()
@@ -1119,7 +1129,8 @@ func release_spell(index := 0) -> bool:
 				if not boss.active:
 					return false
 				boss.return_ball(self)
-			elif world_driver()._road_loot_unlocked(kind):
+			# Les sorts déjà stockés, notamment ceux du combat de Gwen, restent utilisables.
+			elif kind != Surfer.BALL or "surfer" in powers.victories or _road_loot_unlocked(kind):
 				attack_spell = AttackSpell.new(kind, self)
 			else:
 				return false
@@ -2144,12 +2155,10 @@ func _finish_boss_outro(encounter: BossEncounter = null) -> void:
 	release_controls()
 	if not finished:
 		if encounter is Surfer:
-			_surfer_ball_unlocked = true
 			# La scène de victoire a vidé la file, y compris les ballons restants.
 			for i in encounter.reserved_aliens[player_index]:
 				if not store_spell("alien"):
 					_legacy_spells.append("alien")
-		_shield_pickups_unlocked = _shield_pickups_unlocked or encounter.unlocks_shield_pickups
 		_oil_spills_unlocked = _oil_spills_unlocked or encounter.id == "mechanical_spider"
 		lap_progress = fmod(Road.progress_at(course_z()), 1.0)
 		if _world_driver == null:
@@ -2159,7 +2168,7 @@ func _finish_boss_outro(encounter: BossEncounter = null) -> void:
 			_fill_road()
 	sequence += 1
 	_event("boss_outro_finished")
-	if encounter is Surfer and not finished and _world_driver == null:
+	if encounter is Surfer and not finished and _world_driver == null and Surfer.BALL not in powers.inherited:
 		_event("boss_surfer_ball_unlocked")
 	if encounter.id == "alien":
 		_event("alien_boss_finished")
@@ -2350,13 +2359,12 @@ func _object_appearance_roll(id: int) -> int:
 	return hash(Vector2i(course_seed ^ 0x7ae279cb, id))
 
 
-func _road_loot_unlocked(kind: String) -> bool:
-	if not _bosses_enabled:
-		return true
-	match kind:
-		"shield", "super_shield": return _shield_pickups_unlocked or _boss_active()
-		Surfer.BALL: return _surfer_ball_unlocked
-	return true
+func _road_loot_unlocked(kind: String, level := lap) -> bool:
+	return not _bosses_enabled or powers.available(kind, level)
+
+
+func _loot_lap(z: float) -> int:
+	return lap_for_road_marker(Road.lap_at_z(road_z + z))
 
 
 func _add_object(lane: float, z: float, type: String, properties: Dictionary = {}, allow_clearway := false) -> bool:
@@ -2364,7 +2372,7 @@ func _add_object(lane: float, z: float, type: String, properties: Dictionary = {
 		return false
 	_object_id += 1
 	# Les ballons tombés pendant le duel ne font pas partie du tirage de la route.
-	if not _road_loot_unlocked(type) and not (type == Surfer.BALL and boss is Surfer):
+	if type == Surfer.BALL and not boss is Surfer and not _road_loot_unlocked(type, _loot_lap(z)):
 		return false
 	var absolute_z := road_z + z
 	if not _boss_active() and (toll_clearway_at(absolute_z) or (not allow_clearway and Road.is_stop_clearway(absolute_z))):
@@ -2605,7 +2613,9 @@ func _pattern_hazard(z: float, marker: int, cell: String) -> String:
 		if road_z + z >= 250.0:
 			# Seules les cases X, plus rares que les obstacles fixes, portent ces effets.
 			if roll < 2 * RARE_HAZARDS.size():
-				return RARE_HAZARDS[roll % RARE_HAZARDS.size()]
+				var kind: String = RARE_HAZARDS[roll % RARE_HAZARDS.size()]
+				if _road_loot_unlocked(kind, lap_for_road_marker(marker)):
+					return kind
 			if roll == 2 * RARE_HAZARDS.size() and _oil_spills_unlocked:
 				return OIL_SPILL
 		if roll >= RARE_HAZARD_ROLLS - 5:
@@ -2625,6 +2635,7 @@ func _add_road_loot(lane: float, z: float, allowed_loot: Array[String] = []) -> 
 
 func _roll_road_loot(z: float, allowed_loot: Array[String] = []) -> String:
 	var spawn_z := road_z + z
+	var level := _loot_lap(z)
 	var nearby := {}
 	# Les objets préchargés réservent assez de place pour un éventuel ramassage.
 	for object in objects:
@@ -2639,7 +2650,7 @@ func _roll_road_loot(z: float, allowed_loot: Array[String] = []) -> String:
 			continue
 		if nearby.has(kind) or spawn_z - LOOT_CONTACT_MARGIN < _loot_ready_z.get(kind, -INF):
 			continue
-		if not _road_loot_unlocked(kind):
+		if not _road_loot_unlocked(kind, level):
 			continue
 		eligible.append(kind)
 		total_weight += int(LOOT_WEIGHTS[kind])
@@ -2649,7 +2660,6 @@ func _roll_road_loot(z: float, allowed_loot: Array[String] = []) -> String:
 	# Une chance supplémentaire sur vingt au premier emplacement admissible
 	# du tour. Son tirage indépendant conserve les suites aléatoires de la route.
 	if talent_ranks.get("rocket", 0) and "rocket" in eligible:
-		var level := lap_for_road_marker(Road.lap_at_z(spawn_z))
 		if level > _rocket_roll_lap:
 			_rocket_roll_lap = level
 			if hash(Vector2i(course_seed, level)) % 20 == 0:
@@ -2876,6 +2886,8 @@ func _update_score() -> void:
 
 
 func _event(kind: String, points := 0) -> void:
+	if kind == "boss_defeated" and boss != null:
+		powers.defeat(boss.id)
 	if career:
 		match kind:
 			"ticket":
@@ -3401,8 +3413,13 @@ func _grant_airstyle(figures: int) -> void:
 	airstyle_rarity = _airstyle_rarity(figures, rng.randi_range(1, 100), talent_ranks)
 	var choices: Array[String] = []
 	var driver = world_driver()
+	# Un GIGA encore verrouillé laisse place aux ULTRA disponibles.
+	var giga: bool = figures >= 8 and driver._road_loot_unlocked(EpicSpell.GIGA)
+	if airstyle_rarity == "EPIC" and not giga and not ULTRA_SPELLS.any(driver._road_loot_unlocked):
+		# La fusée est accessible dès le départ, même sans autre pouvoir rare.
+		airstyle_rarity = "R"
 	for kind: String in AIRSTYLE_REWARDS[airstyle_rarity]:
-		if airstyle_rarity == "EPIC" and (kind == EpicSpell.GIGA) != (figures >= 8):
+		if airstyle_rarity == "EPIC" and (kind == EpicSpell.GIGA) != giga:
 			continue
 		if not driver._road_loot_unlocked(kind):
 			continue

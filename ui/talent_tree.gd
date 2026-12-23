@@ -21,7 +21,7 @@ const HINTS := {
 	"swap": "Avec Tab ou Y / triangle, décale le premier pouvoir en fin de file.",
 	"direct": "Utilise les touches 1 à 3 ou le bouton de chaque pouvoir pour le déclencher directement.",
 	"airstyle_small": "Dès deux figures en un saut, gagne un pouvoir commun ou peu commun à la réception.",
-	"airstyle_big": "Dès trois figures en un saut, accède au grand tirage avec 5 % de chances de gagner un ULTRA.",
+	"airstyle_big": "Dès trois figures en un saut, accède au grand tirage avec 5 % de chances de gagner un ULTRA débloqué.",
 }
 const WIDTH := 456
 const HEIGHT := 534

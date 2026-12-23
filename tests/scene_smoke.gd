@@ -569,7 +569,8 @@ func _check_debug_result(arcade: Node, title: String, frame: float, seconds: flo
 	arcade.get_node("%Initials").text = "DBG"
 	arcade.get_node("%SaveScore").pressed.emit()
 	var reloaded := Store.new(arcade.storage_dir)
-	_check(reloaded.top_scores().is_empty() and not reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH)
+	_check(reloaded.top_scores().is_empty() and reloaded.unlocked_powers.is_empty()
+		and not reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH)
 		and not reloaded.is_coach_unlocked(Store.ALIEN_LEGACY_REWARD_COACH)
 		and not reloaded.is_coach_unlocked(Store.ALIEN_REWARD_COACH)
 		and not reloaded.is_coach_unlocked(Store.SPIDER_REWARD_COACH), "Le mode debug préserve le classement et les récompenses.")
@@ -890,13 +891,14 @@ func _check_level_test(arcade: Node) -> void:
 		"La saisie de neuf tours lance le dixième tour avec le taxi.")
 	_check(run.distance == 0.0 and run.score == 0 and run.debug_boss_lap == 0,
 		"Le départ avancé garde une distance et un score à zéro.")
-	arcade._on_event("boss_defeated", 0)
+	run._event("boss_defeated")
 	arcade._results()
 	_check(not arcade.get_node("%Signing").visible, "Level Test masque la signature.")
 	arcade.get_node("%Initials").text = "TST"
 	arcade.get_node("%SaveScore").pressed.emit()
 	var reloaded := Store.new(arcade.storage_dir)
-	_check(reloaded.top_scores().is_empty() and not reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH),
+	_check(reloaded.top_scores().is_empty() and reloaded.unlocked_powers.is_empty()
+		and not reloaded.is_coach_unlocked(Store.TAXI_REWARD_COACH),
 		"Level Test préserve le classement et les récompenses.")
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.screen == arcade.Screen.DRIVING and run.lap == Run.TAXI_BOSS_LAP,

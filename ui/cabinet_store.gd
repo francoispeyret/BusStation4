@@ -2,6 +2,7 @@ extends RefCounted
 ## Réglages natifs, progression du garage et top 10 local.
 
 const Career := preload("res://arcade/career.gd")
+const PowerUnlocks := preload("res://arcade/power_unlocks.gd")
 const Talents := preload("res://arcade/talents.gd")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
@@ -27,6 +28,8 @@ const PLAYER_KEYS := ["coach", "share_scores", "talent_points", "talent_ranks"]
 
 var values := DEFAULTS.duplicate()
 var completed_quests := {}
+var unlocked_powers: Array[String] = []
+var _powers_unsaved := false
 var feedback := ""
 var _base_dir: String
 var _player_path: String
@@ -66,6 +69,42 @@ func _init(directory: String, settings_directory := "") -> void:
 		unlock_coach(ALIEN_REWARD_COACH)
 	if not is_coach_unlocked(values.coach):
 		values.coach = DEFAULTS.coach
+	# Les quêtes et les bus des anciens profils attestent de victoires
+	# individuelles, jamais des huit victoires dans une même course.
+	var previous := PowerUnlocks.new()
+	for id: String in Career.BOSSES:
+		if completed_quests.has("boss_" + id):
+			previous.defeat(id)
+	if is_coach_unlocked(TAXI_REWARD_COACH):
+		previous.defeat("nyc_taxi")
+	if is_coach_unlocked(ALIEN_REWARD_COACH):
+		previous.defeat("alien")
+	_merge_powers(previous.earned())
+	if player is Dictionary:
+		_merge_powers(player.get("unlocked_powers"))
+
+
+func _merge_powers(kinds: Variant) -> void:
+	if kinds is Array:
+		for kind in kinds:
+			if PowerUnlocks.known(kind) and kind not in unlocked_powers:
+				unlocked_powers.append(kind)
+
+
+func unlock_powers(kinds: Array[String]) -> bool:
+	if _base_dir.is_empty() or not PowerUnlocks.valid_list(kinds):
+		return false
+	if not _powers_unsaved and kinds.all(unlocked_powers.has):
+		return true
+	var profile = _editable_cabinet(_player_path)
+	_merge_powers(kinds)
+	_powers_unsaved = true
+	if profile == null:
+		return false
+	_merge_powers(profile.get("unlocked_powers"))
+	profile.unlocked_powers = unlocked_powers
+	_powers_unsaved = not write_json(_player_path, profile)
+	return not _powers_unsaved
 
 
 func _path_for(key: String) -> String:

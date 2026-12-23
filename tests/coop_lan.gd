@@ -81,8 +81,9 @@ func _test_session() -> bool:
 	root.add_child(guest)
 	host.cinematic = false
 	var garage: Array[String] = ["alpin", "lagon", "ecolier", "nocturne", "imperiale"]
-	host.open(Session.HOST, garage)
-	guest.open(Session.JOIN, [])
+	var powers: Array[String] = ["snowflake", "ultra_ram"]
+	host.open(Session.HOST, garage, powers)
+	guest.open(Session.JOIN, [], ["super_magnet"])
 	guest.join("127.0.0.1")
 	if not _check(await _until(func(): return guest.players.size() == 2), "réception du catalogue hôte"):
 		return false
@@ -100,6 +101,10 @@ func _test_session() -> bool:
 		return false
 	guest.set_ready(1, true)
 	if not _check(await _until(func(): return host.race != null and guest.race != null), "départ commun"):
+		return false
+	if not _check(guest.race.camera_run().powers.inherited == powers
+			and Snapshot.encode_coop(host.race) == Snapshot.encode_coop(guest.race),
+			"les premiers objets utilisent les pouvoirs de l’hôte sur les deux postes"):
 		return false
 	var contacts: Array[Array] = [[], []]
 	for peer_index in 2:
@@ -593,8 +598,11 @@ func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -
 		peer.race.step(STEP, neutral)
 		for frame in ceili(Run.Surfer.OUTRO_SECONDS / STEP) + 1:
 			peer.race.step(STEP, neutral)
+		driver.road_z = Run.Road.z_for_lap(61) + 50.0
+		driver._update_lap()
 		driver.objects.clear()
 		var second := peer.race.players[1]
+		second.road_z = second._road_z_at_course(driver.course_z())
 		driver._add_road_loot(second.lane_x, second.road_z - driver.road_z + 0.1, [Run.Surfer.BALL])
 	host.request_action("resume")
 	if not _check(await _until(func():
@@ -626,7 +634,7 @@ func _test_airstyle(host: Session, guest: Session, neutral: Array[Vector4]) -> b
 	for index in 2:
 		var peer := host if index == 0 else guest
 		var events := rewards[index]
-		peer.race.start(78) # J2 obtient un ULTRA à quatre figures.
+		peer.race.start(78, false, peer.unlocked_powers) # J2 obtient un ULTRA à quatre figures.
 		var driver := peer.race.camera_run()
 		driver._clear_road_objects()
 		driver.traffic.clear()

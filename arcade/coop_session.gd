@@ -10,6 +10,7 @@ signal race_finished
 signal session_lost(text: String)
 
 const CoopRun := preload("res://arcade/coop_run.gd")
+const PowerUnlocks := preload("res://arcade/power_unlocks.gd")
 const Lan := preload("res://arcade/coop_lan.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
@@ -23,6 +24,7 @@ const MAX_QUEUED_MESSAGES := 180
 var mode := ""
 var players: Array[Dictionary] = []
 var unlocked: Array[String] = []
+var unlocked_powers: Array[String] = []
 var race: CoopRun
 var paused := false
 var finished := false
@@ -44,12 +46,13 @@ func _ready() -> void:
 	lan.message_received.connect(_on_message)
 
 
-func open(selected_mode: String, host_catalogue: Array[String]) -> void:
+func open(selected_mode: String, host_catalogue: Array[String], powers: Array[String] = []) -> void:
 	close()
 	mode = selected_mode
 	if mode == JOIN:
 		return
 	unlocked = host_catalogue.duplicate()
+	unlocked_powers = powers.duplicate()
 	_reset_players()
 	if mode == HOST:
 		var result := lan.host()
@@ -76,6 +79,7 @@ func close() -> void:
 	mode = ""
 	players.clear()
 	unlocked.clear()
+	unlocked_powers.clear()
 	_clear_race()
 
 
@@ -214,7 +218,8 @@ func _apply_lobby(message: Dictionary, player: int) -> void:
 	_publish_lobby()
 	if players[0].ready and players[1].ready and (mode != HOST or lan.connected()):
 		var seed := randi()
-		if mode == HOST and not lan.send({"type": "start", "seed": seed, "cinematic": cinematic}):
+		if mode == HOST and not lan.send({"type": "start", "seed": seed, "cinematic": cinematic,
+				"powers": unlocked_powers}):
 			return
 		_start_race(seed, cinematic)
 
@@ -228,7 +233,7 @@ func _publish_lobby() -> void:
 func _start_race(seed: int, play_intro: bool) -> void:
 	_clear_race()
 	race = CoopRun.new()
-	race.start(seed, play_intro)
+	race.start(seed, play_intro, unlocked_powers)
 	for model: Dictionary in MODELS.get_meta("fleet"):
 		for player in players.size():
 			if players[player].coach == model.id:
@@ -365,7 +370,9 @@ func _on_message(message: Dictionary) -> void:
 			"start":
 				var world_seed: Variant = message.get("seed")
 				if (race == null and players.size() == 2 and players[0].ready and players[1].ready
-						and _valid_seed(world_seed) and message.get("cinematic") is bool):
+						and _valid_seed(world_seed) and message.get("cinematic") is bool
+						and PowerUnlocks.valid_list(message.get("powers"))):
+					unlocked_powers.assign(message.powers)
 					_start_race(int(world_seed), message.cinematic)
 			"frame", "race_action":
 				_receive_race_message(message)

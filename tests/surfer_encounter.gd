@@ -390,23 +390,28 @@ func _test_victory() -> void:
 	_check(run.phase == "boss_outro" and not boss.active and not run.finished and run.spell_queue.is_empty(),
 		"Le dixième retour déclenche la scène de victoire.")
 	_drive(run, boss.outro_seconds + FRAME)
-	_check(run.boss == null and run.phase == "driving" and not run.finished and run._surfer_ball_unlocked,
+	_check(run.boss == null and run.phase == "driving" and not run.finished and "surfer" in run.powers.victories,
 		"La course continue avec le ballon débloqué après la scène de victoire.")
 
 
 func _test_road_reward() -> void:
-	# La première portion de route générée après la victoire contient un ballon sur cette graine.
 	var run := _start_combat(39)
 	run.boss.health = 1
 	run.boss._take_hit(run, 0.0)
 	_drive(run, Surfer.OUTRO_SECONDS + 0.1)
+	_check(run.lap == 60 and not run._road_loot_unlocked(Surfer.BALL),
+		"Le tirage du ballon attend le tour 61 après la victoire.")
+	_place(run, Road.z_for_lap(run.road_lap() + 1) + 50.0, 0.0)
+	run._update_lap()
 	var ball := {}
-	for item in run.objects:
-		if item.type == Surfer.BALL:
-			ball = item
+	for draw in 300:
+		run.objects.clear()
+		run._add_road_loot(0.0, 25.0)
+		if not run.objects.is_empty() and run.objects[0].type == Surfer.BALL:
+			ball = run.objects[0]
 			break
-	_check(run.boss == null and ball.get("pickup_type") == "spell",
-		"Un ballon apparaît dans les tirages normaux dès la reprise de la route.")
+	_check(run.boss == null and run.lap == 61 and ball.get("pickup_type") == "spell",
+		"Un ballon apparaît dans les tirages normaux à partir du tour 61.")
 	if ball.is_empty():
 		return
 	# Viser le ballon généré, indépendamment des autres sorts proposés sur le trajet.
@@ -427,7 +432,7 @@ func _test_road_reward() -> void:
 	run.start(19)
 	_check(not run._add_object(0.0, 100.0, Surfer.BALL) and run._roll_road_loot(400.0, [Surfer.BALL]).is_empty()
 		and run._roll_road_loot(500.0, ["balloon"]) == "balloon",
-		"Un nouveau départ reverrouille le ballon de plage et conserve le ballon rouge.")
+		"Un profil vierge commence avec le ballon rouge seul.")
 	run.start_level_test(Run.SURFER_BOSS_LAP, 19)
 	_check(run._roll_road_loot(600.0, [Surfer.BALL]) == Surfer.BALL,
 		"Une course commencée après le tour de Brice donne accès au ballon.")
@@ -457,8 +462,11 @@ func _test_coop_reserve() -> void:
 		coop.step(FRAME, IDLE)
 	_check(first.boss == null and first.spell_queue == ["alien"] and second.spell_queue == ["alien", "alien"],
 		"La victoire de J2 rend à chaque pilote ses propres OVNI.")
-	_check(first._surfer_ball_unlocked and second._surfer_ball_unlocked,
+	_check("surfer" in first.powers.victories and second.powers == first.powers,
 		"La victoire de J2 débloque le ballon pour les deux pilotes.")
+	for player in coop.players:
+		_place(player, Road.z_for_lap(61) + 50.0, player.lane_x)
+		player._update_lap()
 	second._encounter({"type": "stop_sign"})
 	coop.step(FRAME, IDLE)
 	_check(coop.camera_run() == second and second._roll_road_loot(600.0, [Surfer.BALL]) == Surfer.BALL,

@@ -130,7 +130,7 @@ static func decode(bytes: PackedByteArray) -> Run:
 
 
 static func _validate_player(run: Run) -> bool:
-	if not Run.EpicSpell.valid(run):
+	if not Run.EpicSpell.valid(run) or not run.powers.valid():
 		return false
 	if not Run.Talents.valid_ranks(run.talent_ranks) or (not run.career and not run.talent_ranks.is_empty()):
 		return false
@@ -144,7 +144,8 @@ static func _validate_player(run: Run) -> bool:
 		var figures := run.airstyle_figures
 		if figures < Run.Talents.airstyle_small_threshold(run.talent_ranks) \
 				or (figures < Run.Talents.airstyle_big_threshold(run.talent_ranks) and run.airstyle_rarity in ["R", "EPIC"]) \
-				or (run.airstyle_rarity == "EPIC" and (run.airstyle_reward == Run.EpicSpell.GIGA) != (figures >= 8)) \
+				or (figures < 8 and run.airstyle_reward == Run.EpicSpell.GIGA) \
+				or (figures >= 8 and run._road_loot_unlocked(Run.EpicSpell.GIGA) and run.airstyle_reward != Run.EpicSpell.GIGA) \
 				or run.airstyle_reward not in Run.AIRSTYLE_REWARDS.get(run.airstyle_rarity, []):
 			return false
 	if not run.airstyle_pending.is_empty():
@@ -232,11 +233,11 @@ static func _fields(source: RefCounted) -> Array[Dictionary]:
 		if source is Run:
 			if field.name in SKIPPED:
 				continue
-			# Les liens faibles sont reconstruits par CoopRun. Les passagers
-			# communs ne sont écrits et relus que chez le pilote de la route.
+			# Les liens faibles sont reconstruits par CoopRun. Les données
+			# communes ne sont écrites et relues que chez le pilote de la route.
 			if source._teammate != null and field.name in ["_teammate", "_world_driver"]:
 				continue
-			if source._world_driver != null and field.name == "passengers":
+			if source._world_driver != null and field.name in ["passengers", "powers"]:
 				continue
 		if source is Run.AttackSpell and field.name == "progress":
 			continue
@@ -275,9 +276,9 @@ static func _capture(source: RefCounted) -> Dictionary:
 
 
 static func _restore(target: RefCounted, data: Dictionary) -> bool:
-	var legacy_ball := target is Run and not data.has("_surfer_ball_unlocked")
-	if legacy_ball:
-		data._surfer_ball_unlocked = false
+	var legacy_powers := target is Run and target._world_driver == null and not data.has("powers")
+	if legacy_powers:
+		data.powers = _capture(target.powers)
 	if target is Run:
 		for key in ["epic", "super_shield_charges", "super_spring_charges", "airstyle_count", "airstyle_figures",
 				"airstyle_rarity", "airstyle_reward", "airstyle_pending", "_airstyle_draws"]:
@@ -339,20 +340,36 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 			if (value is Array or value is Dictionary) and not value.is_same_typed(current):
 				return false
 			target.set(key, value)
+	if legacy_powers:
+		_restore_power_progress(target)
 	if target is Run:
 		# Retirer les anciens tirages préchargés sans toucher au toit ni aux récompenses en attente.
 		for i in range(target._objects.size() - 1, -1, -1):
-			if target._objects[i].get("type") in Run.EPIC_SPELLS:
+			var item: Dictionary = target._objects[i]
+			var kind = item.get("type")
+			if kind in Run.EPIC_SPELLS:
 				target._objects.remove_at(i)
-	if legacy_ball:
-		# La course reprend au tour 60 après la victoire. Le duel peut aussi être encore en attente.
-		var driver: Run = target.world_driver()
-		target._surfer_ball_unlocked = driver._bosses_enabled and driver.debug_boss_lap == 0 \
-			and driver.lap >= Run.SURFER_BOSS_LAP and not driver.boss is Run.Surfer \
-			and Run.Surfer not in driver._pending_bosses
+			elif legacy_powers and target.boss == null and Run.PowerUnlocks.known(kind) \
+					and item.get("z") is float and not target._road_loot_unlocked(kind, target._loot_lap(item.z)):
+				target._objects.remove_at(i)
 	if target is Run.BossEncounter:
 		_link_boss_items(target)
 	return true
+
+
+static func _restore_power_progress(run: Run) -> void:
+	# La sortie de combat conserve le numéro du tour du boss.
+	run.restore_past_bosses(run.lap)
+	# En coop les anciens fichiers n’ont pas de quêtes. Michu est le seul
+	# adversaire qui impose la ville à un tour hors du calendrier des boss.
+	if run.quests.reached.has("boss_michu") or run.defeated_boss is Run.Michu \
+			or (run.boss is Run.Michu and run.phase == "boss_outro"):
+		run.powers.defeat(Run.Michu.ID)
+	for marker in run._boss_lap_biomes:
+		var level := run.lap_for_road_marker(marker)
+		if level < run.lap and not Run.BOSS_SCHEDULE.has(level) and run._boss_lap_biomes[marker] == Run.Michu.BIOME:
+			run.powers.defeat(Run.Michu.ID)
+			break
 
 
 # Les composants permanents existent dès la construction. Seuls les composants

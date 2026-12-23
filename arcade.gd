@@ -555,7 +555,7 @@ func _on_primary() -> void:
 			_race_coach = _preview_coach
 		$Road.set_coach(_race_coach)
 		run.start(randi(), not %CabinetOptions.reduced_motion, 0.0, Run.LIGHT_NOON_SECONDS,
-			%CabinetOptions.talent_ranks, %CabinetOptions.completed_quests)
+			%CabinetOptions.talent_ranks, %CabinetOptions.completed_quests, %CabinetOptions.unlocked_powers)
 		_reset_run_ui()
 		if %CabinetOptions.share_scores and not _world.endpoint.is_empty():
 			_world.begin_run(%CabinetOptions.world_player_id(), _race_coach)
@@ -972,6 +972,8 @@ func _request_finish() -> void:
 
 func _results() -> void:
 	screen = Screen.RESULTS
+	if run.finished and not _is_test_run(run):
+		%CabinetOptions.unlock_powers(run.powers.earned(run.difficulty_percent))
 	if run.debug_boss_lap > 0:
 		var encounter := run.defeated_boss if run.defeated_boss != null else run.boss
 		var title := "Défaite"
@@ -1291,8 +1293,11 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 	elif kind == "spell_surfer_ball" and not state.boss is Run.Surfer:
 		caption = "Ballon lancé · 3 rebonds"
 	elif kind == "boss_surfer_ball_unlocked":
-		caption = "Ballon de plage débloqué sur la route"
+		caption = "Ballon de plage débloqué · Tour 61"
 	elif kind == "boss_defeated" and not _is_test_run(state):
+		%CabinetOptions.unlock_powers(state.powers.earned())
+		if _coop_active() and _coop.mode != CoopSession.JOIN:
+			_coop.unlocked_powers = %CabinetOptions.unlocked_powers
 		for coach: String in COACH_REWARDS:
 			var reward: Dictionary = COACH_REWARDS[coach]
 			if reward.boss == boss_id and %CabinetOptions.unlock_coach(coach):
@@ -1707,7 +1712,7 @@ func _close_coop() -> void:
 func _select_coop_mode(mode: String) -> void:
 	_coop_in_catalogue = false
 	_coop.cinematic = not %CabinetOptions.reduced_motion
-	_coop.open(mode, _unlocked_coaches())
+	_coop.open(mode, _unlocked_coaches(), %CabinetOptions.unlocked_powers)
 	if mode == CoopSession.JOIN:
 		_coop_menu.show_join()
 	_assign_coop_pads()
@@ -1897,9 +1902,12 @@ func _show_coop_pause(paused: bool) -> void:
 func _show_coop_results() -> void:
 	screen = Screen.RESULTS
 	$Audio.finish_run()
+	var state := _coop.race.camera_run()
+	%CabinetOptions.unlock_powers(state.powers.earned(state.difficulty_percent))
 	_coop_score_queue.assign(_coop.local_players())
 	if _coop.mode != CoopSession.JOIN:
 		_coop.unlocked = _unlocked_coaches()
+		_coop.unlocked_powers = %CabinetOptions.unlocked_powers
 	_show_menu("Fin de course", _coop_summary(), "Rejouer en coop")
 	_prompt_coop_signature()
 

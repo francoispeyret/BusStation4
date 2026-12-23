@@ -95,7 +95,7 @@ func has_legacy_progress() -> bool:
 	if data is Dictionary:
 		if data.get("coach") is String and data.coach != Store.DEFAULTS.coach:
 			return true
-		for key in ["completed_quests", "talent_points", "talent_ranks", "share_scores"]:
+		for key in ["completed_quests", "talent_points", "talent_ranks", "unlocked_powers", "share_scores"]:
 			if data.get(key):
 				return true
 	return false

@@ -294,7 +294,8 @@ func _resume() -> void:
 
 func _coop() -> void:
 	var race := Coop.new()
-	race.start(230)
+	# Reproduire le tirage du warp avec tous les pouvoirs peu communs débloqués.
+	race.start(230, false, ["warp", "super_spring", "double_jump", Run.AttackSpell.SAW, "super_bike", "super_eagle"])
 	_quiet(race.camera_run())
 	var start := Run.Road.metres_at_z(race.camera_run().course_z())
 	for player in race.players:
