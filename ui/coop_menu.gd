@@ -6,9 +6,11 @@ signal mode_requested(mode: String)
 signal join_requested(address: String)
 signal coach_selected(player: int, id: String)
 signal coach_confirmed(player: int)
+signal guidance_changed(player: int, enabled: bool)
 signal ready_changed(player: int, ready: bool)
 
 const CoopInput := preload("res://ui/coop_driver_input.gd")
+const GuidanceButton := preload("res://ui/guidance_button.gd")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const Preview := preload("res://view/coop_coach_preview.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
@@ -382,10 +384,16 @@ func _build_player_panel(row: HBoxContainer, player: int) -> void:
 	columns.add_child(preview)
 	var text := VBoxContainer.new()
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.add_theme_constant_override("separation", 4)
 	columns.add_child(text)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	text.add_child(header)
 	var picker := Button.new()
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	picker.icon = preload("res://ui/icons/driver.svg")
+	picker.add_theme_color_override("icon_normal_color", PLAYER_COLORS[player])
+	picker.add_theme_constant_override("h_separation", 6)
 	picker.text = "Joueur %d" % (player + 1)
 	picker.focus_mode = Control.FOCUS_NONE
 	picker.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -399,7 +407,13 @@ func _build_player_panel(row: HBoxContainer, player: int) -> void:
 	picker.add_theme_stylebox_override("hover", StyleBoxEmpty.new())
 	picker.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
 	picker.add_theme_stylebox_override("disabled", StyleBoxEmpty.new())
-	text.add_child(picker)
+	header.add_child(picker)
+	var guidance := GuidanceButton.new()
+	guidance.name = "GuidageJ%d" % (player + 1)
+	guidance.player = player
+	guidance.focus_mode = Control.FOCUS_NONE
+	header.add_child(guidance)
+	guidance.toggled.connect(func(enabled: bool): guidance_changed.emit(player, enabled))
 	var coach := _label("", 19)
 	coach.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	text.add_child(coach)
@@ -414,7 +428,7 @@ func _build_player_panel(row: HBoxContainer, player: int) -> void:
 	action.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_tint_action(action, PLAYER_COLORS[player])
 	text.add_child(action)
-	_player_panels.append({"panel": panel, "preview": preview, "picker": picker,
+	_player_panels.append({"panel": panel, "preview": preview, "picker": picker, "guidance": guidance,
 		"coach": coach, "controls": controls, "action": action})
 
 
@@ -486,6 +500,8 @@ func _update_player_panel(player: int) -> void:
 	player_style.border_width_left = 3
 	panel.panel.add_theme_stylebox_override("panel", player_style)
 	panel.picker.disabled = not local
+	panel.guidance.disabled = not local
+	panel.guidance.sync(entry.get("guidance", false))
 	panel.coach.text = spec.get("name", "Choisis un bus" if local else "Joueur distant")
 	panel.coach.tooltip_text = spec.get("name", "")
 	panel.preview.show_coach(spec, false)
@@ -510,17 +526,17 @@ func _controls_hint(player: int) -> String:
 	match _mode:
 		"local_keyboard":
 			if player == 0:
-				return "%s %s %s %s · %s\nDrift · %s / %s" % [
+				return "%s %s %s %s · %s\nGuidage · %s ou %s" % [
 					Keyboard.names("speed_up")[0], Keyboard.names("drive_left")[0],
 					Keyboard.names("speed_down")[0], Keyboard.names("drive_right")[0], Keyboard.names("brake")[0],
 					Keyboard.names("dodge_left")[0], Keyboard.names("dodge_right")[0]]
-			return "%s ou %s · %s\nDrift · %s ou %s" % [
+			return "%s ou %s · %s\nGuidage · %s ou %s" % [
 				_right_keys(0, 4), _right_keys(0, 4, 1), Keyboard.names("brake_p2")[0],
 				_right_keys(5, 7), _right_keys(5, 7, 1)]
 		"local_gamepads":
-			return "Croix ou joystick · A / ✕\nL1 / R1 ou LB / RB pour esquiver"
+			return "Croix ou joystick · A / ✕\nGuidage · L1 / R1 ou LB / RB"
 		_:
-			return "%s · %s  /  Manette · A / ✕\nDrift · %s / %s ou L1 / R1" % [
+			return "%s · %s  /  Manette · A / ✕\nGuidage · %s / %s ou L1 / R1" % [
 				_right_keys(0, 4),
 				Keyboard.names("brake_p2")[0], Keyboard.names("dodge_left")[0], Keyboard.names("dodge_right")[0]]
 
@@ -532,7 +548,9 @@ func _right_keys(start: int, end: int, slot := 0) -> String:
 		var key := Keyboard.names(Keyboard.RIGHT[index])[slot]
 		keys.append(key)
 		keypad = keypad and key.begins_with("Pavé ")
-	return "Pavé " + " ".join(keys).replace("Pavé ", "") if keypad else " ".join(keys)
+	var separator := " / " if start == Keyboard.MOVEMENT_COUNT else " "
+	var label := separator.join(keys)
+	return "Pavé " + label.replace("Pavé ", "") if keypad else label
 
 
 func _coach_spec(id: String) -> Dictionary:
@@ -661,6 +679,10 @@ func _join_pad_shortcut(event: InputEventJoypadButton) -> bool:
 func _catalogue_key(event: InputEventKey) -> void:
 	if _mode == "local_gamepads" or not event.pressed:
 		return
+	if CoopInput.dodge_direction(event) != 0:
+		var pilot := 0 if CoopInput.dodge_direction(event, 0) != 0 else 1
+		_toggle_guidance(pilot if _mode == "local_keyboard" else _mouse_player)
+		return
 	var index := CoopInput.movement(event, 0)
 	var left := index >= 0 or event.is_action("release_spell")
 	if not left:
@@ -686,7 +708,9 @@ func _catalogue_gamepad(event: InputEvent) -> void:
 	elif not _gamepads.is_empty() and event.device not in _gamepads:
 		return
 	if event is InputEventJoypadButton and event.pressed:
-		if event.button_index in PAD_DIRECTIONS:
+		if CoopInput.dodge_direction(event) != 0:
+			_toggle_guidance(player)
+		elif event.button_index in PAD_DIRECTIONS:
 			get_viewport().set_input_as_handled()
 			_move_cursor(player, PAD_DIRECTIONS[event.button_index])
 		elif event.button_index in [JOY_BUTTON_A, JOY_BUTTON_START]:
@@ -703,6 +727,13 @@ func _catalogue_gamepad(event: InputEvent) -> void:
 			var direction := Vector2i(value, 0) if event.axis == JOY_AXIS_LEFT_X else Vector2i(0, value)
 			_move_cursor(player, direction)
 		get_viewport().set_input_as_handled()
+
+
+func _toggle_guidance(player: int) -> void:
+	get_viewport().set_input_as_handled()
+	if player in _local_players:
+		var button: Button = _player_panels[player].guidance
+		button.button_pressed = not button.button_pressed
 
 
 func _move_cursor(player: int, direction: Vector2i) -> void:

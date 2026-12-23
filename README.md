@@ -26,6 +26,15 @@ Dans **Plus → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour r
 
 ![L’Écolier sur la route à côté du menu de départ](docs/media/accueil-depart-express.png)
 
+## Guidage
+
+Avec le **guidage**, le bus suit les virages automatiquement. Dirigez-le à gauche ou à droite pour éviter un obstacle, puis relâchez la direction. Le bus garde sa position sur la chaussée. Un appui prolongé s’arrête à la voie extérieure. Les esquives, les collisions et les glissades restent actives.
+
+- **En solo**, utilisez l’antenne à gauche du sélecteur de bus. Elle est barrée par défaut et passe au vert quand le guidage est activé. Chaque profil garde son choix.
+- **En coop locale ou en LAN**, chaque pilote a sa propre antenne à côté de son nom dans **Choix des bus**. Cliquez dessus ou appuyez sur une de vos touches de drift (**L1 / R1** ou **LB / RB** à la manette) avant le départ. En course, ces commandes retrouvent leur rôle d’esquive.
+
+Une sauvegarde conserve le réglage de chaque bus au moment de la course.
+
 ## Motifs de route
 
 Le [guide illustré des 80 motifs](docs/motifs-de-route.pdf) montre les tracés de base et les effets des chocs. Chaque motif compte cinq à dix rangées. Les obstacles fixes laissent au moins un passage en solo et deux en coop. La graine de la partie fait varier les obstacles et ouvre des passages supplémentaires. Les cônes, les cartons et les bouses se traversent sans dévier le bus. Les animaux vous font rebondir et peuvent être seuls ou entourés d’obstacles.

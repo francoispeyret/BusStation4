@@ -37,7 +37,7 @@ func _drive(run: Run, frames: int) -> void:
 
 # Contrôle indépendant du format, y compris les tirages qui décideront du prochain tronçon.
 func _state(run: Run) -> Array:
-	return [run.course_seed, run.time, run.distance, run.road_z, run.lane_x, run.world_heading,
+	return [run.course_seed, run.time, run.distance, run.road_z, run.lane_x, run.world_heading, run.guidance_enabled,
 		run.speed, run.target_speed, run.health, run.score, run._bonus, run.combo_hundredths,
 		run.phase, run._phase_time, run.lap, run.difficulty_percent, run.peak_difficulty, run.speedrun_ms, run.lighting_time(),
 		run.objects, run.traffic, run._traffic.pattern_queue, run.impacts, run.tire_tracks.marks, run.spell_queue, run.spell_progress,
@@ -82,6 +82,7 @@ func _test_invalid() -> void:
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un maximum inférieur au niveau en cours.")
 	data.erase("_infractions")
 	data.erase("_michu_lap")
+	data.erase("guidance_enabled")
 	data.erase("_dodge_forced")
 	data.erase("powers")
 	data.erase("_recent_patterns")
@@ -90,6 +91,7 @@ func _test_invalid() -> void:
 	data._difficulty_percent = 15
 	data._traffic.erase("pattern_queue")
 	var legacy := Snapshot.decode(var_to_bytes(data))
+	_check(legacy != null and not legacy.guidance_enabled, "Une ancienne course solo reprend en conduite manuelle.")
 	_check(legacy != null and legacy.powers.victories.is_empty(), "Aucune victoire au premier tour.")
 	_check(legacy != null and legacy.peak_difficulty == 15 and legacy.speedrun_ms == 0,
 		"Une ancienne course conserve la difficulté connue sans inventer de chrono.")
@@ -169,6 +171,7 @@ func _test_coop() -> void:
 		player.road_z = Run.Road.stop_z(1) - 105.0
 		player.world_heading = atan(Run.road_slope(player.road_z))
 	first.health = 0.75
+	second.guidance_enabled = true
 	first._hit_traffic("bus", 1.0)
 	_resume_coop(race, 190, "le relais vers J2")
 	_check(first.finished and race.camera_run() == second, "J2 doit pouvoir continuer seul")
@@ -178,7 +181,10 @@ func _test_coop() -> void:
 	data.players[1].lap = Run.SURFER_BOSS_LAP
 	for player_state: Dictionary in data.players:
 		player_state.erase("powers")
+		player_state.erase("guidance_enabled")
 	var legacy := Snapshot.decode_coop(var_to_bytes(data))
+	_check(legacy != null and not legacy.players[0].guidance_enabled and not legacy.players[1].guidance_enabled,
+		"Une ancienne course en coop reprend en conduite manuelle pour les deux bus.")
 	_check(legacy != null and "surfer" in legacy.players[0].powers.victories and legacy.players[0].powers == legacy.players[1].powers,
 		"La victoire du pilote de la route débloque le ballon pour les deux bus à la reprise.")
 	race.step(FRAME, [Vector4.ZERO, Vector4(0, 0, 0, 1)])
@@ -264,6 +270,10 @@ func _test_driving() -> void:
 	_drive(run, 180)
 	_check(run.alien_transport_active(), "Le bus doit être en vol.")
 	_resume(run, 1200, "le transport extraterrestre")
+	run.start(23)
+	run.guidance_enabled = true
+	run.step(0.2, 0.5, false)
+	_resume(run, 90, "un déplacement guidé")
 
 
 func _test_stop() -> void:

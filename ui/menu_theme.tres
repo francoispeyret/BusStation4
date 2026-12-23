@@ -134,6 +134,17 @@ corner_radius_top_right = 9
 corner_radius_bottom_right = 9
 corner_radius_bottom_left = 9
 
+[sub_resource type="StyleBoxFlat" id="GuidanceOn"]
+bg_color = Color(0.522, 0.878, 0.714, 1)
+content_margin_left = 15.0
+content_margin_top = 9.0
+content_margin_right = 15.0
+content_margin_bottom = 9.0
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_right = 9
+corner_radius_bottom_left = 9
+
 [sub_resource type="StyleBoxFlat" id="LinkNormal"]
 bg_color = Color(0, 0, 0, 0)
 content_margin_left = 12.0
@@ -521,6 +532,17 @@ ExpressCoop/styles/normal = SubResource("ExpressCoopNormal")
 ExpressCoop/styles/hover = SubResource("ExpressCoopHover")
 ExpressCoop/styles/pressed = SubResource("ExpressCoopPressed")
 ExpressCoop/styles/hover_pressed = SubResource("ExpressCoopPressed")
+Guidance/base_type = &"ExpressCoop"
+Guidance/colors/font_color = Color(1, 0.949, 0.851, 1)
+Guidance/colors/font_hover_color = Color(1, 1, 1, 1)
+Guidance/colors/font_focus_color = Color(1, 0.949, 0.851, 1)
+Guidance/colors/font_pressed_color = Color(0.0784, 0.149, 0.1765, 1)
+Guidance/colors/font_hover_pressed_color = Color(0.0784, 0.149, 0.1765, 1)
+Guidance/colors/icon_disabled_color = Color(1, 1, 1, 1)
+Guidance/constants/h_separation = 8
+Guidance/font_sizes/font_size = 14
+Guidance/styles/pressed = SubResource("GuidanceOn")
+Guidance/styles/hover_pressed = SubResource("GuidanceOn")
 MenuTile/base_type = &"Button"
 MenuTile/styles/focus = SubResource("FocusRounded")
 ExpressLink/base_type = &"Button"

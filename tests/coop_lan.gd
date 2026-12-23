@@ -70,7 +70,7 @@ func _test() -> void:
 	host.close()
 	guest.close()
 	if await _test_session():
-		print("Coop LAN vérifiée avec les sorts épiques, le warp, AIRSTYLE, les boss, la pause, le rejeu et la reconnexion.")
+		print("Coop LAN vérifiée avec le guidage, les sorts épiques, le warp, AIRSTYLE, les boss, la pause, le rejeu et la reconnexion.")
 		quit()
 
 
@@ -89,8 +89,18 @@ func _test_session() -> bool:
 		return false
 	if not _check(guest.unlocked == garage, "l’invité utilise les déblocages de l’hôte"):
 		return false
+	if not _check(not guest.players[0].guidance and not guest.players[1].guidance,
+			"les deux pilotes commencent en conduite manuelle"):
+		return false
 	host.confirm_coach(0)
 	host.set_ready(0, true)
+	host.set_guidance(0, true)
+	guest.set_guidance(1, true)
+	if not _check(await _until(func(): return guest.players[0].guidance and guest.players[1].guidance),
+			"chaque pilote peut activer le guidage, même après s’être déclaré prêt"):
+		return false
+	guest.set_guidance(1, false)
+	guest.lan.send({"type": "guidance", "enabled": "oui"})
 	guest.select_coach(1, "alpin")
 	guest.select_coach(1, "belvedere")
 	guest.confirm_coach(1)
@@ -99,9 +109,19 @@ func _test_session() -> bool:
 	if not _check(guest.players[1].coach == "lagon" and host.race == null,
 			"le doublon, le bus verrouillé et le départ anticipé sont refusés"):
 		return false
+	host.set_guidance(1, true)
+	if not _check(host.players == guest.players and host.players[0].ready and not host.players[1].guidance,
+			"seul J2 peut modifier son guidage et les valeurs non booléennes sont ignorées"):
+		return false
 	guest.set_ready(1, true)
 	if not _check(await _until(func(): return host.race != null and guest.race != null), "départ commun"):
 		return false
+	host.set_guidance(0, false)
+	for peer: Session in [host, guest]:
+		if not _check(peer.players[0].guidance and peer.race.players[0].guidance_enabled
+				and not peer.race.players[1].guidance_enabled,
+				"les deux postes conservent le guidage de J1 seul et le choix est figé au départ"):
+			return false
 	if not _check(guest.race.camera_run().powers.inherited == powers
 			and Snapshot.encode_coop(host.race) == Snapshot.encode_coop(guest.race),
 			"les premiers objets utilisent les pouvoirs de l’hôte sur les deux postes"):
@@ -231,6 +251,9 @@ func _test_session() -> bool:
 		return host.race == null and guest.race == null), "rejouer rouvre les deux catalogues"):
 		return false
 	if not _check(not host.players[0].ready and not guest.players[1].ready, "les joueurs doivent se déclarer prêts à nouveau"):
+		return false
+	if not _check(host.players == guest.players and guest.players[0].guidance and not guest.players[1].guidance,
+			"rejouer conserve le choix de guidage de chaque pilote"):
 		return false
 	guest.close()
 	if not _check(await _until(func(): return not host.lan.connected()), "le salon reste disponible après le départ de l’invité"):

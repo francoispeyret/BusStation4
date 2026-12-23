@@ -200,6 +200,14 @@ func _check_menus(arcade: Node) -> void:
 	await process_frame
 	_check(not scores_panel.visible and root.gui_get_focus_owner() == scores, "Le retour manette fonctionne après une validation au clavier")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
+	var guidance: Button = arcade.get_node("%Guidance")
+	_check(guidance.has_focus() and not guidance.button_pressed, "La croix rejoint l’antenne à gauche du sélecteur")
+	_tap(JOY_BUTTON_A)
+	_check(guidance.button_pressed and arcade.get_node("%CabinetOptions").guidance_enabled,
+		"A active le guidage sans lancer la course")
+	_tap(JOY_BUTTON_A)
+	_check(not guidance.button_pressed, "A permet de revenir à la conduite manuelle")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_check(root.gui_get_focus_owner() == arcade.get_node("%Garage"), "La croix rejoint la fiche du bus entre les deux flèches")
 	_tap(JOY_BUTTON_A)

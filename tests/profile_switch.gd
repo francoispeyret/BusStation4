@@ -104,6 +104,8 @@ func _exercise() -> void:
 	await process_frame
 	_check(not menu.get_global_rect().intersects(game.get_node("%Sound").get_global_rect()),
 		"Le profil laisse la commande du son accessible")
+	var guidance: Button = game.get_node("%Guidance")
+	guidance.button_pressed = true
 	game.get_node("%Next").pressed.emit()
 	profile.unlock_coach(Store.TAXI_REWARD_COACH)
 	profile.acknowledge_coach_reveal(Store.TAXI_REWARD_COACH)
@@ -111,6 +113,8 @@ func _exercise() -> void:
 	profile.complete_quest("giant")
 	_check(profile.buy_talent("capacity") and profile.save_score("LIA", 4242, 42.0), "Achat et record de Lia")
 	game.get_node("%Primary").pressed.emit()
+	_check(game.run.guidance_enabled and not guidance.is_visible_in_tree(),
+		"Le guidage reste actif au départ après un changement de bus")
 	game._pause()
 	await game._save_run()
 	var saves := RunStore.new(game.profiles.directory(1)).list_runs()
@@ -141,6 +145,8 @@ func _exercise() -> void:
 		and game.profiles.get_profile(1) == {"name": "Mia", "avatar": 11},
 		"Modifier une fiche conserve la sélection sans connecter le joueur")
 	_create(0, "Noé", 2)
+	_check(not guidance.button_pressed and not game.run.guidance_enabled,
+		"Le guidage de Lia ne s’applique pas au nouveau profil")
 	_check(game._preview_coach == "alpin" and not profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)
 		and profile.completed_quests.is_empty() and profile.talent_ranks.is_empty()
 		and profile.talent_points == 0 and not badge.visible, "Noé commence avec un garage vierge")
@@ -166,6 +172,8 @@ func _exercise() -> void:
 	await _sign_out(menu)
 	slots.get_child(1).pressed.emit()
 	_check(menu.text == "Mia" and menu.icon == avatar.icon, "Le nom et l’avatar modifiés sont affichés à l’accueil")
+	_check(guidance.button_pressed, "Le profil retrouve son guidage")
+	guidance.button_pressed = false
 	_check(game.active_slot == 1 and game._preview_coach == "lagon" and profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)
 		and not game._garage_reveal and not profile.is_coach_unlocked(Store.SPIDER_REWARD_COACH)
 		and profile.completed_quests.size() == 2 and profile.talent_ranks == {"capacity": 1}
@@ -180,7 +188,9 @@ func _exercise() -> void:
 	if rows.get_child_count() == 1:
 		rows.get_child(0).pressed.emit()
 	_check(game.screen == game.Screen.PAUSED and game._race_coach == "lagon", "Reprise après modification du profil")
+	_check(game.run.guidance_enabled, "La reprise respecte le guidage de la course sauvegardée")
 	game._home()
+	_check(not guidance.button_pressed, "La reprise n’a pas remplacé le choix du profil")
 	await _sign_out(menu)
 	slots.get_child(0).pressed.emit()
 	_check(game.active_slot == 0 and game._garage_reveal and game._preview_coach == Store.SPIDER_REWARD_COACH,

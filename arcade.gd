@@ -220,6 +220,7 @@ func _ready() -> void:
 	%Home.pressed.connect(_home)
 	%Previous.pressed.connect(_select_coach.bind(-1))
 	%Next.pressed.connect(_select_coach.bind(1))
+	%Guidance.toggled.connect(func(enabled: bool): %CabinetOptions.guidance_enabled = enabled)
 	%Garage.pressed.connect(_open_fleet)
 	%WorkshopButton.pressed.connect(_open_workshop)
 	%CabinetOptions.talent_points_changed.connect(_update_talent_badge)
@@ -367,6 +368,8 @@ func _preferences_changed() -> void:
 		$Road.set_coach(_race_coach)
 
 func _refresh_garage() -> void:
+	run.guidance_enabled = %CabinetOptions.guidance_enabled
+	%Guidance.sync(run.guidance_enabled)
 	var locked: bool = _garage_reveal or not %CabinetOptions.is_coach_unlocked(_preview_coach)
 	$Road.set_coach(_preview_coach, locked)
 	var index := _coach_index(_preview_coach)
@@ -464,6 +467,7 @@ func _update_garage_action() -> void:
 	primary.tooltip_text = reason if locked else ""
 	%LoadRun.disabled = _garage_reveal
 	%LoadCoopRun.disabled = _garage_reveal
+	%Guidance.disabled = _garage_reveal
 	%Previous.disabled = _garage_reveal
 	%Garage.disabled = _garage_reveal
 	%WorkshopButton.disabled = _garage_reveal
@@ -1056,7 +1060,7 @@ func _focus_menu_entry() -> void:
 
 func _update_gamepad_focus_links() -> void:
 	var active := not gamepad_ui.confirm_glyph().is_empty()
-	var garage: Control = %Previous if active and %Fleet.visible and not %Previous.disabled else null
+	var garage: Control = %Guidance if active and %Fleet.visible and not %Guidance.disabled else null
 	var right: Control = %PanelBack if active and _active_panel != null else garage
 	var commands: Control = %Primary
 	if menu_layout.extra.visible:
@@ -1070,7 +1074,7 @@ func _update_gamepad_focus_links() -> void:
 	if screen == Screen.HOME and not %LoadRun.disabled:
 		%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)
 		%Coop.focus_neighbor_right = %Coop.get_path_to(%LoadCoopRun)
-	%Previous.focus_neighbor_left = %Previous.get_path_to(commands) if garage else NodePath()
+	%Guidance.focus_neighbor_left = %Guidance.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_left = %Sound.get_path_to(commands) if garage else NodePath()
 	%Sound.focus_neighbor_bottom = %Sound.get_path_to(garage) if garage else NodePath()
 	%Sound.focus_neighbor_right = %Sound.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
@@ -1684,6 +1688,7 @@ func _ensure_coop() -> void:
 		_coop_menu.join_requested.connect(_coop.join)
 		_coop_menu.coach_selected.connect(_coop.select_coach)
 		_coop_menu.coach_confirmed.connect(_coop.confirm_coach)
+		_coop_menu.guidance_changed.connect(_coop.set_guidance)
 		_coop_menu.ready_changed.connect(_coop.set_ready)
 
 

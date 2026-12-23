@@ -25,6 +25,7 @@
 
 [ext_resource type="Script" path="res://ui/menu_layout.gd" id="layout"]
 [ext_resource type="Script" path="res://ui/home_fleet.gd" id="home_fleet"]
+[ext_resource type="Script" path="res://ui/guidance_button.gd" id="guidance_button"]
 [ext_resource type="Script" path="res://ui/run_saves.gd" id="run_saves"]
 [ext_resource type="Script" path="res://ui/trailer_button.gd" id="trailer_button"]
 [ext_resource type="Theme" path="res://ui/menu_theme.tres" id="menu"]
@@ -755,16 +756,27 @@ theme_override_font_sizes/font_size = 13
 horizontal_alignment = 2
 mouse_filter = 2
 
-[node name="Fleet" type="PanelContainer" parent="UI/Screen/Menu/Layout"]
+[node name="Fleet" type="HBoxContainer" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
+theme_override_constants/separation = 12
+mouse_filter = 2
+
+[node name="Guidance" type="Button" parent="UI/Screen/Menu/Layout/Fleet"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(102, 68)
+icon_alignment = 1
+vertical_icon_alignment = 0
+script = ExtResource("guidance_button")
+
+[node name="Picker" type="PanelContainer" parent="UI/Screen/Menu/Layout/Fleet"]
 custom_minimum_size = Vector2(280, 68)
 theme_type_variation = &"ExpressFleet"
 mouse_filter = 2
 
-[node name="Row" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Fleet"]
+[node name="Row" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Picker"]
 theme_override_constants/separation = 12
 
-[node name="Previous" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Row"]
+[node name="Previous" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 54)
 size_flags_vertical = 4
@@ -774,39 +786,39 @@ icon_alignment = 1
 accessibility_name = "Bus précédent"
 tooltip_text = "Bus précédent"
 
-[node name="Ticket" type="MarginContainer" parent="UI/Screen/Menu/Layout/Fleet/Row"]
+[node name="Ticket" type="MarginContainer" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row"]
 size_flags_horizontal = 3
 
-[node name="Garage" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket"]
+[node name="Garage" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket"]
 unique_name_in_owner = true
 flat = true
 theme_type_variation = &"CoachStep"
 accessibility_name = "Choisir un bus"
 tooltip_text = "Voir tous les bus"
 
-[node name="Vehicle" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket"]
+[node name="Vehicle" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket"]
 mouse_filter = 2
 size_flags_vertical = 4
 theme_override_constants/separation = 1
 
-[node name="Caption" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket/Vehicle"]
+[node name="Caption" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket/Vehicle"]
 mouse_filter = 2
 
-[node name="Label" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket/Vehicle/Caption"]
+[node name="Label" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket/Vehicle/Caption"]
 size_flags_horizontal = 3
 theme_type_variation = &"CoachCaption"
 text = "BUS"
 
-[node name="CoachIndex" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket/Vehicle/Caption"]
+[node name="CoachIndex" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket/Vehicle/Caption"]
 unique_name_in_owner = true
 theme_type_variation = &"CoachCount"
 
-[node name="Coach" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Row/Ticket/Vehicle"]
+[node name="Coach" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket/Vehicle"]
 unique_name_in_owner = true
 theme_type_variation = &"CoachName"
 theme_override_font_sizes/font_size = 20
 
-[node name="Next" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Row"]
+[node name="Next" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(44, 54)
 size_flags_vertical = 4
@@ -938,14 +950,14 @@ unique_name_in_owner = true
 visible = false
 anchor_right = 1.0
 anchor_bottom = 1.0
-theme_override_constants/separation = 12
+theme_override_constants/separation = 7
 
 [node name="Goal" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]
 theme_type_variation = &"MenuSection"
 text = "VA LE PLUS LOIN POSSIBLE"
 
 [node name="Obstacles" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]
-text = "Évite les obstacles pour garder tes trois cœurs."
+text = "Avec l’antenne de guidage, le bus suit les virages. Va à gauche ou à droite pour éviter les obstacles et garder tes trois cœurs."
 autowrap_mode = 2
 
 [node name="Points" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/Guide"]

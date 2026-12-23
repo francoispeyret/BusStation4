@@ -200,6 +200,7 @@ var depth_offset := 0.0
 var world_heading := 0.0
 var heading := 0.0
 var steer := 0.0
+var guidance_enabled := false
 var dodging: bool:
 	get: return _dodge_lanes != 0.0
 var shoulder_contact := 0.0
@@ -2300,8 +2301,17 @@ func _steering_motion(path: float, dt: float, command: float, remaining_slip: fl
 	steer += (command - steer) * (1.0 - exp(-response * dt))
 	if command == 0.0 and absf(steer) < 0.0001:
 		steer = 0.0
-	var wheel_angle := (previous_steer + steer) * 0.5 * 0.28 / (1.0 + absf(speed_kmh) / 72.0)
 	var grip := 0.74 if flat else 1.0
+	if guidance_enabled and remaining_slip == 0.0:
+		# La commande déplace le bus par rapport à la route. Le relâchement
+		# garde le décalage choisi, sans avoir à contre-braquer.
+		var travel := minf(PLACEMENT_SPEED * dt, path * tan(MAX_HEADING)) * grip
+		var edge := float(lanes.back()) * LANE_WIDTH
+		var offset := lane_x * LANE_WIDTH
+		var target := clampf(offset + command * travel, -edge, edge)
+		# Revenir progressivement sur la chaussée après une glissade ou une poussée.
+		return move_toward(offset, target, travel) - offset
+	var wheel_angle := (previous_steer + steer) * 0.5 * 0.28 / (1.0 + absf(speed_kmh) / 72.0)
 	var slip_yaw := 0.0
 	if remaining_slip > 0.0:
 		grip = 0.55
@@ -2335,6 +2345,10 @@ func _drive(forward_metres: float, lateral_metres: float, dt: float, reference_z
 			var entry := _dodge_entry_heading * (1.0 - smoothstep(0.0, 0.5, _dodge_progress))
 			var drift := _dodge_lanes * DODGE_YAW * sin(PI * _dodge_progress)
 			world_heading = road_angle + clampf(entry + drift, -MAX_HEADING, MAX_HEADING)
+	elif guidance_enabled and slip == 0.0:
+		# Le bus se redresse en un dixième de seconde sans prolonger le déplacement.
+		var target := DODGE_YAW * lateral_metres / (PLACEMENT_SPEED * dt)
+		world_heading = road_angle + move_toward(heading, target, DODGE_YAW * dt / 0.1)
 	if align_with_road:
 		lane_x = (offset + lateral_metres) / LANE_WIDTH
 		world_heading = road_angle

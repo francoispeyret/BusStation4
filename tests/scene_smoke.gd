@@ -125,8 +125,17 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 		and workshop.size.is_equal_approx(coop_row.size), "Garage est aligné sous Jouer à deux à %s" % window_size)
 	var main := ["Primary", "LoadRun", "Coop", "LoadCoopRun", "WorkshopButton", "Scores", "Settings", "More"]
 	var extra := ["MoreBack", "HelpKeys", "Updates", "Benchmark", "Credits", "CinematicButton"]
-	var common := ["Previous", "Garage", "Next", "Sound", "Quit"]
+	var common := ["Guidance", "Previous", "Garage", "Next", "Sound", "Quit"]
 	_check_buttons(menu, window_size, main + common)
+	var guidance: Button = menu.get_node("%Guidance")
+	var inactive := guidance.icon
+	_check(guidance.get_global_rect().end.x < menu.get_node("%Previous").global_position.x
+		and not guidance.button_pressed, "Antenne à gauche de la sélection du bus à %s" % window_size)
+	_click(guidance)
+	_check(guidance.button_pressed and guidance.icon != inactive and guidance.icon is DPITexture
+		and guidance.accessibility_name == "Guidage activé", "L’antenne change d’état au clic à %s" % window_size)
+	_click(guidance)
+	_check(not guidance.button_pressed and guidance.icon == inactive, "Le second clic désactive le guidage")
 	for node_name in extra:
 		_check(not menu.get_node("%" + node_name).is_visible_in_tree(), "%s attend l’ouverture de Plus" % node_name)
 	more.grab_focus()
@@ -1232,6 +1241,9 @@ func _check_home_panels(arcade: Node) -> void:
 	guide.pressed.emit()
 	var keys: Button = arcade.get_node("%SeeKeys")
 	_check(keys.is_visible_in_tree() and root.gui_get_focus_owner() == keys, "Accès au guide depuis Plus")
+	await process_frame
+	_check(arcade.get_node("%MenuPanel").get_global_rect().encloses(keys.get_global_rect()),
+		"Le guide du pilotage laisse la commande suivante visible")
 	keys.pressed.emit()
 	_check(arcade.get_node("%CabinetOptions/%Clavier").is_visible_in_tree(), "Le guide mène aux commandes personnalisées")
 	back.pressed.emit()
