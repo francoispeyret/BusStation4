@@ -1,6 +1,9 @@
 extends SceneTree
 
 const Run := preload("res://arcade/run.gd")
+const Snapshot := preload("res://arcade/run_snapshot.gd")
+const BossView := preload("res://view/boss_view.gd")
+const TaxiModel := preload("res://view/taxi_model.gd")
 const RoadView := preload("res://view/road_view.gd")
 const Section := preload("res://view/biomes/road_section.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
@@ -19,6 +22,7 @@ func _initialize() -> void:
 	_test_scenery_on_arrival()
 	_test_road_and_victory()
 	_test_hotdogs()
+	_test_launcher()
 	_test_barrage()
 	if not _failed:
 		print("Boss vérifié au tour %d : approche, dialogue, salves, reprise et déblocage des boucliers." % BOSS_LAP)
@@ -315,6 +319,84 @@ func _test_hotdogs() -> void:
 	_drive_for(5.2, 1.0)
 	_check(_run.phase == "stopping" and _run.boss.attack_warning == 0.0 and _run.boss.projectiles.is_empty(),
 		"Le dernier quart de cœur déclenche l'arrêt du bus et termine les attaques.")
+
+
+func _test_launcher() -> void:
+	_begin()
+	var view := BossView.new()
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	root.add_child(view)
+	camera.position = Vector3(0, 12.9, 13.3)
+	view.render_run(_run, camera, false)
+	var model := view._actor.get_node("TaxiRig") as TaxiModel
+	_check(is_zero_approx(model._lid.rotation.x) and model._wheels.size() == 4,
+		"Le taxi arrive coffre fermé sur ses quatre roues.")
+	_start_combat()
+	_run.objects.clear()
+	var boss := _run.boss as Taxi
+	boss._next_mark = INF
+	_drive_for(0.90, 0.0)
+	view.render_run(_run, camera, false)
+	_check(is_zero_approx(model._lid.rotation.x), "Le coffre attend les deux dernières secondes.")
+	_drive_for(0.60, 0.0)
+	view.render_run(_run, camera, false)
+	var angle := model._lid.rotation.x
+	_check(angle < 0.0 and angle > TaxiModel.OPEN_ANGLE and boss.attack_target_lanes.is_empty(),
+		"Le coffre commence à s’ouvrir avant de verrouiller la cible.")
+	var saved := Snapshot.encode(_run)
+	_drive_for(1.25, 0.1)
+	view.render_run(_run, camera, false)
+	_check(is_equal_approx(model._lid.rotation.x, TaxiModel.OPEN_ANGLE)
+		and model._loaded[0].is_visible_in_tree() and not model._loaded[1].visible,
+		"Un tir simple présente un seul hot-dog dans le coffre ouvert.")
+	# Placer volontairement les trois cibles à droite, dans un ordre différent des sorties.
+	boss.invulnerability = 2.0
+	boss.attack_target_lanes.assign([1.0, 0.1, 2.0])
+	_run.time = boss._launch_at - 0.00001
+	view.render_run(_run, camera, false)
+	var slots: Array[Transform3D] = []
+	for dog in model._loaded:
+		slots.append(dog.global_transform)
+	_check(slots[0].origin.distance_to(slots[1].origin) > 1.0 and slots[1].origin.distance_to(slots[2].origin) > 1.0,
+		"Une salve dispose de trois sorties distinctes.")
+	_run.time = boss._launch_at
+	boss._advance_attack(_run)
+	view.render_run(_run, camera, false)
+	_check(view._projectiles.size() == 3 and not model._loaded[0].visible and model._burst.is_visible_in_tree(),
+		"Les projectiles remplacent le chargement à l’instant du tir.")
+	for shot in boss.projectiles:
+		var slot: int = [0.1, 1.0, 2.0].find(shot.target_lane)
+		_check(view._projectiles[shot.id].global_transform.is_equal_approx(slots[slot]),
+			"Chaque hot-dog part de sa position dans le coffre.")
+	view.reduced_motion = true
+	view.render_run(_run, camera, false)
+	_check(not model._burst.visible and not view._actor.get_node("TwinExhaust").visible
+		and is_equal_approx(model._lid.rotation.x, TaxiModel.OPEN_ANGLE),
+		"Les animations réduites conservent le geste utile sans étincelles ni fumée.")
+	view.reduced_motion = false
+	# Une interception précoce en coop ne doit pas refermer brutalement le coffre.
+	boss.projectiles.clear()
+	_drive_for(0.45, -1.0)
+	view.render_run(_run, camera, false)
+	_check(model._lid.rotation.x > TaxiModel.OPEN_ANGLE and model._lid.rotation.x < 0.0,
+		"Le coffre se rabat après la salve.")
+	_drive_for(0.45, -1.0)
+	view.render_run(_run, camera, false)
+	_check(is_zero_approx(model._lid.rotation.x) and not model._launcher.visible, "Le coffre se referme entièrement.")
+	_check(_events.count("taxi_trunk_open") == 1 and _events.count("taxi_trunk_close") == 1,
+		"Un seul son par mouvement du coffre, quel que soit le nombre de tirs.")
+	var resumed := Snapshot.decode(saved)
+	_check(resumed != null, "Relecture de la sauvegarde en pleine ouverture.")
+	if resumed:
+		view.render_run(resumed, camera, false)
+		model = view._actor.get_node("TaxiRig") as TaxiModel
+		_check(is_equal_approx(model._lid.rotation.x, angle), "La reprise restitue l’angle exact du coffre.")
+		resumed.boss.stop_attacks()
+		view.render_run(resumed, camera, false)
+		_check(is_zero_approx(model._lid.rotation.x), "L’arrêt du combat annule aussi l’ouverture.")
+	view.free()
+	camera.free()
 
 
 func _protected_attack(seed_value: int) -> Array[float]:

@@ -1,17 +1,12 @@
 extends RefCounted
-## Les projectiles partagent leurs maillages. Le taxi alterne la peinture de sa carrosserie.
+## Maillages partagés des projectiles et primitives communes aux boss.
 
 const FONT := preload("res://assets/archivo-black.woff2")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
-const TAXI_BODY := 0
-const CAB_YELLOW := Color("#ffc02d")
-const CAB_AMBER := Color("#dc820e")
 const RUBBER := Color("#20252f")
 const CHROME := Color("#aab9c4")
 const GLASS := Color("#354a65")
-const GLASS_REFLECTION := Color("#6784a1")
 
-static var _cab: ArrayMesh
 static var _hotdog: ArrayMesh
 static var _bike: ArrayMesh
 static var _road_bike: ArrayMesh
@@ -23,19 +18,6 @@ static var _tire := _make_tire()
 static var _paint := _material()
 static var _lit_paint := _material(true)
 static var _flash_paint := _make_flash()
-
-
-static func taxi() -> Node3D:
-	if _cab == null:
-		_cab = _make_taxi()
-	return _instance(_cab)
-
-
-static func set_taxi_flash(taxi_node: Node3D, enabled: bool) -> void:
-	var cab := taxi_node as MeshInstance3D
-	var material := _flash_paint if enabled else null
-	if cab.get_surface_override_material(TAXI_BODY) != material:
-		cab.set_surface_override_material(TAXI_BODY, material)
 
 
 static func hotdog() -> Node3D:
@@ -58,78 +40,6 @@ static func bicycle_mark() -> Node3D:
 	if _road_bike == null:
 		_road_bike = _make_bicycle_mark()
 	return _instance(_road_bike)
-
-
-static func _make_taxi() -> ArrayMesh:
-	var body := _surface(_paint)
-	var trim := _surface(_paint)
-	var lamps := _surface(_lit_paint)
-
-	var foot := _cab_ring(0.99, 0.32, -2.45, 2.46, 0.30)
-	var waist := _cab_ring(1.17, 0.66, -2.74, 2.69, 0.23)
-	var deck := _cab_ring(1.09, 1.00, -2.60, 2.56, 0.17)
-	_join_rings(body, foot, waist, CAB_AMBER)
-	_join_rings(body, waist, deck, CAB_YELLOW)
-	_top(body, deck, CAB_YELLOW)
-
-	var glass_bottom := PackedVector3Array([Vector3(-1.00, 1.00, -1.32), Vector3(1.00, 1.00, -1.32),
-		Vector3(1.00, 1.00, 1.76), Vector3(-1.00, 1.00, 1.76)])
-	var glass_top := PackedVector3Array([Vector3(-0.83, 1.86, -0.76), Vector3(0.83, 1.86, -0.76),
-		Vector3(0.83, 1.86, 0.95), Vector3(-0.83, 1.86, 0.95)])
-	_join_rings(body, glass_bottom, glass_top, CAB_YELLOW)
-	_top(body, glass_top, CAB_YELLOW)
-	for i in glass_bottom.size():
-		var next := (i + 1) % glass_bottom.size()
-		var face := PackedVector3Array([glass_bottom[i], glass_bottom[next], glass_top[next], glass_top[i]])
-		_window(trim, face, 0.035, 0.965, 0.09, 0.96, RUBBER, 0.007)
-		_window(trim, face, 0.065, 0.935, 0.13, 0.93, GLASS, 0.010)
-		_window(trim, face, 0.080, 0.920, 0.77, 0.89, GLASS_REFLECTION, 0.013)
-		if i % 2 == 1:
-			_window(trim, face, 0.48, 0.53, 0.10, 0.94, RUBBER, 0.016)
-	_box_at(body, Vector3(0.0, 1.87, 0.09), Vector3(1.68, 0.11, 1.79), CAB_YELLOW)
-
-	for side: float in [-1.0, 1.0]:
-		for axle_z: float in [-1.62, 1.60]:
-			var wheel := Vector3(side * 1.04, 0.40, axle_z)
-			_tube(trim, wheel - Vector3.RIGHT * 0.14, wheel + Vector3.RIGHT * 0.14, 0.40, RUBBER)
-			_tube(trim, wheel, wheel + Vector3.RIGHT * side * 0.151, 0.22, CHROME)
-			_tube(trim, wheel, wheel + Vector3.RIGHT * side * 0.163, 0.105, GLASS)
-		_box_at(body, Vector3(side * 1.17, 1.15, -1.04), Vector3(0.31, 0.16, 0.22), CAB_YELLOW)
-		_box_at(trim, Vector3(side * 1.127, 0.899, 0.35), Vector3(0.02, 0.055, 0.23), CHROME)
-		_box_at(trim, Vector3(side * 1.155, 0.75, 0.37), Vector3(0.025, 0.19, 2.02), RUBBER)
-		for i in 10:
-			var y := 0.704 + 0.092 * (i % 2)
-			_box_at(trim, Vector3(side * 1.175, y, -0.53 + 0.20 * i),
-				Vector3(0.017, 0.092, 0.20), Color("#fff1c7"))
-
-		_box_at(trim, Vector3(side * 0.75, 0.78, 2.632), Vector3(0.55, 0.23, 0.13), RUBBER)
-		_box_at(lamps, Vector3(side * 0.77, 0.813, 2.703), Vector3(0.45, 0.102, 0.024), Color("#ff563b"))
-		_box_at(lamps, Vector3(side * 0.77, 0.738, 2.703), Vector3(0.45, 0.042, 0.024), Color("#ffc16c"))
-		_box_at(lamps, Vector3(side * 0.83, 0.79, -2.695), Vector3(0.43, 0.17, 0.10), Color("#fff0b6"))
-		var exhaust := Vector3(side * 0.60, 0.36, 2.64)
-		_tube(trim, exhaust - Vector3.BACK * 0.25, exhaust + Vector3.BACK * 0.02, 0.091, CHROME)
-		_tube(trim, exhaust, exhaust + Vector3.BACK * 0.027, 0.067, RUBBER)
-
-	_box_at(trim, Vector3(0, 0.51, 2.67), Vector3(1.94, 0.18, 0.20), RUBBER)
-	_box_at(trim, Vector3(0, 0.55, 2.775), Vector3(1.86, 0.046, 0.023), CHROME)
-	_box_at(trim, Vector3(0, 0.62, -2.682), Vector3(1.97, 0.13, 0.20), RUBBER)
-	_box_at(trim, Vector3(0, 0.80, -2.684), Vector3(1.18, 0.19, 0.078), CHROME)
-	_box_at(lamps, Vector3(0, 0.746, 2.666), Vector3(0.42, 0.19, 0.04), Color("#ffd86d"))
-	_lettering(lamps, "NYC", Vector3(0, 0.746, 2.689), Vector2(0.31, 0.095), RUBBER)
-
-	_box_at(trim, Vector3(0, 1.963, -0.02), Vector3(0.97, 0.09, 0.47), RUBBER)
-	var sign_base := _cab_ring(0.45, 2.00, -0.24, 0.22, 0.046)
-	var sign_top := _cab_ring(0.39, 2.34, -0.213, 0.193, 0.039)
-	_join_rings(lamps, sign_base, sign_top, Color("#ffe9a4"))
-	_top(lamps, sign_top, Color("#fff2c7"))
-	var sign_position := Vector3(0, 2.165, 0.222)
-	_lettering(lamps, "TAXI", sign_position, Vector2(0.67, 0.195), RUBBER)
-	_lettering(lamps, "TAXI", Vector3(0, 2.165, -0.242), Vector2(0.67, 0.195), RUBBER, PI)
-
-	var mesh := _commit(body)
-	_commit(trim, mesh)
-	_commit(lamps, mesh)
-	return PaintedMesh.standard(mesh) as ArrayMesh
 
 
 static func _make_hotdog() -> ArrayMesh:
@@ -251,17 +161,6 @@ static func _join_rings(surface: SurfaceTool, lower: PackedVector3Array, upper: 
 static func _top(surface: SurfaceTool, ring: PackedVector3Array, tint: Color) -> void:
 	for i in range(1, ring.size() - 1):
 		_triangle(surface, ring[0], ring[i + 1], ring[i], tint)
-
-
-static func _window(surface: SurfaceTool, face: PackedVector3Array, left: float, right: float,
-		bottom: float, top: float, tint: Color, offset: float) -> void:
-	var edge := (face[3] - face[0]).cross(face[1] - face[0]).normalized() * offset
-	var lower_left := face[0].lerp(face[1], left) + edge
-	var lower_right := face[0].lerp(face[1], right) + edge
-	var upper_right := face[3].lerp(face[2], right) + edge
-	var upper_left := face[3].lerp(face[2], left) + edge
-	_quad(surface, lower_left.lerp(upper_left, bottom), lower_left.lerp(upper_left, top),
-		lower_right.lerp(upper_right, top), lower_right.lerp(upper_right, bottom), tint)
 
 
 static func _ring(surface: SurfaceTool, center: Vector3, outer: float, inner: float, tint: Color, plane: Basis) -> void:

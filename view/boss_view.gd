@@ -2,6 +2,7 @@ extends Node3D
 
 const Models := preload("res://view/boss_models.gd")
 const CoachShield := preload("res://view/coach_shield.gd")
+const TaxiModel := preload("res://view/taxi_model.gd")
 const BossActor := preload("res://view/boss_actor.gd")
 const SpiderActor := preload("res://view/spider_view.gd")
 const MichuActor := preload("res://view/michu_view.gd")
@@ -123,6 +124,8 @@ func _render_projectiles(run, camera: Camera3D, projectiles: Array[Dictionary]) 
 				prop.rotate_object_local(Vector3.RIGHT, TAU * progress)
 			else:
 				prop.rotate_object_local(Vector3.BACK, 0.34 * sin(TAU * progress))
+		if projectile.kind == "hotdog":
+			(_actor as TaxiActor)._taxi.launch_projectile(prop, projectile)
 		if projectile.kind == "surfer_ball" and not projectile.returning:
 			var surfer := _actor as SurferActor
 			if surfer != null:
@@ -187,22 +190,23 @@ func _remove_unseen(nodes: Dictionary[int, Node3D], seen: Dictionary) -> void:
 
 
 class TaxiActor extends BossActor:
-	const TAXI_SCALE := Vector3(6.887, 3.15, 1.9)
-	const SHIELD_SCALE := Vector3(8.4, 5.0, 2.5)
+	const TAXI_SCALE := TaxiModel.SIZE
+	# Conserver la distance de tir malgré la longueur de la nouvelle caisse.
+	const CENTRE_OFFSET := TaxiModel.OUTLET.z - Taxi.TAXI_REAR_OFFSET
+	const SHIELD_SCALE := Vector3(7.7, 5.0, 2.5)
 	const GAS_INTERVAL := 0.18
 	const GAS_LIFETIME := 0.64
 	const HIT_INTERVAL := 0.060
 	const HIT_LIFETIME := 1.00
 	const HIT_PUFFS := 7
-	const TAILPIPES := [Vector3(-0.60, 0.37, 2.77), Vector3(0.60, 0.37, 2.77)]
+	const TAILPIPES := [Vector3(-0.129, 0.264, 2.809), Vector3(0.129, 0.264, 2.809)]
 	const REAR_WHEELS := [Vector3(-1.04 * TAXI_SCALE.x, 0.25, 1.60 * TAXI_SCALE.z),
 		Vector3(1.04 * TAXI_SCALE.x, 0.25, 1.60 * TAXI_SCALE.z)]
 	const SKID_SECONDS := 0.56
 	const SKID_INTERVAL := 0.039
 	const SKID_SAMPLES := ceili(SKID_SECONDS / SKID_INTERVAL)
 
-	var _taxi := Models.taxi()
-	var _headlight := preload("res://view/vehicle_lights.gd").traffic_beam(Vector3(0, 0.81, -2.80))
+	var _taxi := TaxiModel.new()
 	var _shield: MeshInstance3D
 	var _shield_paint: StandardMaterial3D
 	var _gas := MultiMeshInstance3D.new()
@@ -211,13 +215,13 @@ class TaxiActor extends BossActor:
 	var _warning := Node3D.new()
 	var _warning_paint := StandardMaterial3D.new()
 	var _warning_line_mesh := BoxMesh.new()
+	var _warning_fill := StandardMaterial3D.new()
+	var _warning_area := PlaneMesh.new()
 	var _crash: CrashSet
-	var _flashed_hit_at := -INF
 
 	func _ready() -> void:
 		name = "NewYorkTaxi"
 		add_child(_taxi)
-		_taxi.add_child(_headlight)
 		_shield = CoachShield.make_panel()
 		_shield.name = "TaxiShield"
 		_shield_paint = _shield.material_override as StandardMaterial3D
@@ -228,32 +232,19 @@ class TaxiActor extends BossActor:
 		_make_warning()
 
 	func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
-		_headlight.light_energy = 4.1 * lamp_level
-		_headlight.visible = lamp_level > 0.01
-		_flash_hit(boss.last_hit_at)
 		if not boss.active:
 			_render_crash(run, boss, camera, reduced_motion)
 			return
 		var entrance: float = boss.entrance_progress
-		var relative_z: float = run.boss_relative_z(boss.z)
+		var relative_z: float = run.boss_relative_z(boss.z) + CENTRE_OFFSET
 		var pose := _entry_pose(run.road_z, relative_z, entrance, camera, reduced_motion) if entrance < 1.0 \
 			else road_pose(run.road_z, boss.lane, relative_z, 0.0, camera)
-		_set_taxi_pose(pose)
+		var drift := _drift_fraction(entrance * Taxi.ENTRANCE_SECONDS)
+		_set_taxi_pose(pose, run, boss, reduced_motion, sin(PI * drift))
 		_render_skid(run, boss, camera, reduced_motion)
-		_render_gas(run.time, run.time - boss.last_hit_at, true)
+		_render_gas(run.time, run.time - boss.last_hit_at, true, reduced_motion)
 		_render_shield(run, boss, camera, reduced_motion)
 		_render_warning(run, boss, camera, reduced_motion)
-
-	func _flash_hit(hit_at: float) -> void:
-		if hit_at < 0.0 or hit_at <= _flashed_hit_at:
-			return
-		_flashed_hit_at = hit_at
-		Models.set_taxi_flash(_taxi, true)
-		if not RenderingServer.frame_post_draw.is_connected(_clear_hit_flash):
-			RenderingServer.frame_post_draw.connect(_clear_hit_flash, CONNECT_ONE_SHOT)
-
-	func _clear_hit_flash() -> void:
-		Models.set_taxi_flash(_taxi, false)
 
 	func _render_shield(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 		_shield.visible = boss.invulnerability > 0.0
@@ -265,14 +256,16 @@ class TaxiActor extends BossActor:
 		pose.basis *= Basis(Vector3.UP, PI) * Basis.from_scale(SHIELD_SCALE)
 		pose.origin -= pose.basis * CoachShield.CENTRE
 		_shield.transform = pose
-		_shield_paint.albedo_color.a = 1.0 if reduced_motion else 0.94 + 0.06 * cos((run.time - boss.last_hit_at) * TAU)
+		# Laisser lire la charge du coffre à travers le verre, surtout de nuit.
+		_shield_paint.albedo_color.a = 0.80 if reduced_motion else 0.78 + 0.06 * cos((run.time - boss.last_hit_at) * TAU)
 
 	func _render_warning(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 		_warning.visible = boss.attack_warning > 0.0
 		if not _warning.visible:
 			return
 		var strength := 1.0 if reduced_motion else 1.0 - 0.45 * smoothstep(0.0, 0.7, boss.attack_warning)
-		_warning_paint.albedo_color = Color(1.0, 0.28, 0.19, strength)
+		_warning_paint.albedo_color = Color(1.0, 0.27, 0.12, strength)
+		_warning_fill.albedo_color = Color(1.0, 0.16, 0.035, 0.24 * strength)
 		var lanes: Array[float] = boss.attack_target_lanes
 		while _warning.get_child_count() < lanes.size():
 			_add_reticle()
@@ -283,8 +276,9 @@ class TaxiActor extends BossActor:
 				reticle.transform = road_pose(run.road_z, lanes[i],
 					run.boss_relative_z(9.0 + boss.attack_target_offset_z), 0.065, camera)
 
-	func _set_taxi_pose(pose: Transform3D) -> void:
-		_taxi.transform = Transform3D(pose.basis * Basis.from_scale(TAXI_SCALE), pose.origin)
+	func _set_taxi_pose(pose: Transform3D, run, boss: Taxi, reduced_motion: bool, drift: float) -> void:
+		_taxi.transform = pose
+		_taxi.animate(run, boss, drift, lamp_level, reduced_motion)
 		_gas.transform = pose
 
 	static func _entry_pose(road_z: float, taxi_z: float, progress: float, camera: Camera3D,
@@ -300,7 +294,7 @@ class TaxiActor extends BossActor:
 		var elapsed := t * Taxi.ENTRANCE_SECONDS
 		var count := 0
 		var marks := 0
-		if elapsed > Taxi.ENTRANCE_DRIFT_AT and t < 1.0:
+		if elapsed > Taxi.ENTRANCE_DRIFT_AT and t < 1.0 and not reduced_motion:
 			var pace: float = run.speed / 3.6
 			for i in SKID_SAMPLES:
 				var age := i * SKID_INTERVAL
@@ -309,7 +303,7 @@ class TaxiActor extends BossActor:
 				var strength := smoothstep(0.025, 0.18, drift) * (1.0 - smoothstep(0.58, 0.77, drift))
 				if strength <= 0.01:
 					continue
-				var relative_z: float = run.boss_relative_z(boss.z)
+				var relative_z: float = run.boss_relative_z(boss.z) + CENTRE_OFFSET
 				var pose := _entry_pose(run.road_z, relative_z, source, camera, reduced_motion, -age * pace)
 				var previous := _entry_pose(run.road_z, relative_z, source - SKID_INTERVAL / Taxi.ENTRANCE_SECONDS,
 					camera, reduced_motion, -(age + SKID_INTERVAL) * pace)
@@ -352,13 +346,15 @@ class TaxiActor extends BossActor:
 		_taxi.visible = impact_age < 0.20
 		_gas.visible = _taxi.visible
 		if _taxi.visible:
-			_set_taxi_pose(_outro_pose(run.road_z, boss, elapsed, camera, reduced_motion))
-			_render_gas(run.time, run.time - boss.last_hit_at, impact_age < 0.0)
+			_set_taxi_pose(_outro_pose(run.road_z, boss, elapsed, camera, reduced_motion),
+				run, boss, reduced_motion, -side * smoothstep(0.0, 0.6, elapsed))
+			_render_gas(run.time, run.time - boss.last_hit_at, impact_age < 0.0, reduced_motion)
 
 	static func _outro_pose(road_z: float, boss: Taxi, elapsed: float, camera: Camera3D, reduced_motion: bool) -> Transform3D:
 		var path := boss.outro_taxi_pose(elapsed)
 		var origin := Vector3(path.x, 0.0, road_z - path.z)
 		var drift := smoothstep(0.18, Taxi.CRASH_AT, elapsed)
+		origin += Vector3(sin(path.y), 0.0, -cos(path.y)) * CENTRE_OFFSET * (1.0 - drift)
 		var impact := smoothstep(0.0, 0.20, elapsed - Taxi.CRASH_AT)
 		origin.y = Biomes.ground_bend(origin, camera) + (0.25 if reduced_motion else 0.62) * drift
 		var bank := (0.08 * drift + 0.17 * impact) * (0.36 if reduced_motion else 1.0)
@@ -397,8 +393,8 @@ class TaxiActor extends BossActor:
 		var smoke := ShaderMaterial.new()
 		smoke.shader = SMOKE_SHADER
 		smoke.set_shader_parameter("exhaust", true)
-		smoke.set_shader_parameter("tint", Color("#90f936"))
-		smoke.set_shader_parameter("size_scale", 1.7)
+		smoke.set_shader_parameter("tint", Color("#b8c5d5"))
+		smoke.set_shader_parameter("size_scale", 1.24)
 		var particles := MultiMesh.new()
 		particles.transform_format = MultiMesh.TRANSFORM_3D
 		particles.use_custom_data = true
@@ -406,7 +402,7 @@ class TaxiActor extends BossActor:
 		particles.instance_count = TAILPIPES.size() * (ceili(GAS_LIFETIME / GAS_INTERVAL) + HIT_PUFFS)
 		particles.visible_instance_count = 0
 		particles.custom_aabb = AABB(Vector3(-9.0, -2.0, 0.0), Vector3(18.0, 10.0, 22.0))
-		_gas.name = "GreenExhaust"
+		_gas.name = "TwinExhaust"
 		_gas.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_gas.material_override = smoke
 		_gas.multimesh = particles
@@ -416,7 +412,7 @@ class TaxiActor extends BossActor:
 		var smoke := ShaderMaterial.new()
 		smoke.shader = SMOKE_SHADER
 		smoke.set_shader_parameter("tint", Color("#ccd7db"))
-		smoke.set_shader_parameter("size_scale", 2.2)
+		smoke.set_shader_parameter("size_scale", 1.70)
 		smoke.set_shader_parameter("opacity", 0.68)
 		var particles := MultiMesh.new()
 		particles.transform_format = MultiMesh.TRANSFORM_3D
@@ -445,7 +441,10 @@ class TaxiActor extends BossActor:
 		_tire_marks.multimesh = marks
 		add_child(_tire_marks)
 
-	func _render_gas(time: float, hit_age: float, active: bool) -> void:
+	func _render_gas(time: float, hit_age: float, active: bool, reduced_motion: bool) -> void:
+		_gas.visible = not reduced_motion
+		if reduced_motion:
+			return
 		var count := 0
 		for i in TAILPIPES.size():
 			var outlet: Vector3 = TAILPIPES[i]
@@ -473,21 +472,30 @@ class TaxiActor extends BossActor:
 			age * (1.0 + 0.8 * seed_value), age * (7.3 + 3.5 * seed_value))
 		_gas.multimesh.set_instance_transform(index, Transform3D(Basis.IDENTITY, center))
 		_gas.multimesh.set_instance_custom_data(index,
-			Color(age / lifetime, seed_value, 0.95 if burst else 0.0, 0.96 if burst else 0.37))
+			Color(age / lifetime, seed_value, 0.95 if burst else 0.0, 0.78 if burst else 0.30))
 
 	func _make_warning() -> void:
 		_warning_paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_warning_paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_warning.name = "HotdogTarget"
-		_warning_line_mesh.size = Vector3(0.52, 0.015, 0.115)
+		_warning_line_mesh.size = Vector3(0.68, 0.015, 0.16)
+		_warning_fill.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_warning_fill.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_warning_fill.render_priority = -1
+		_warning_area.size = Vector2(Road.LANE_WIDTH - 0.22, 3.24)
 		add_child(_warning)
 
 	func _add_reticle() -> void:
 		var reticle := Node3D.new()
+		var area := MeshInstance3D.new()
+		area.mesh = _warning_area
+		area.material_override = _warning_fill
+		area.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		reticle.add_child(area)
 		for x: float in [-Road.LANE_WIDTH * 0.5, Road.LANE_WIDTH * 0.5]:
 			for z: float in [-1.62, 1.62]:
-				_warning_line(reticle, Vector3(x - signf(x) * 0.26, 0, z), 0.0)
-				_warning_line(reticle, Vector3(x - signf(x) * 0.0575, 0, z - signf(z) * 0.26), PI * 0.5)
+				_warning_line(reticle, Vector3(x - signf(x) * 0.34, 0, z), 0.0)
+				_warning_line(reticle, Vector3(x - signf(x) * 0.08, 0, z - signf(z) * 0.34), PI * 0.5)
 		_warning.add_child(reticle)
 
 	func _warning_line(reticle: Node3D, center: Vector3, angle: float) -> void:
