@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_check_shared_toll()
 	_check_lighting_handoff()
 	_check_manual_steering()
+	_check_guidance()
 	_check_dodges()
 	_check_depth_placement()
 	_check_coach_contacts()
@@ -210,6 +211,37 @@ func _check_manual_steering() -> void:
 		coop.step(STEP, commands)
 	_check(is_equal_approx(first.world_heading, cap) and second.world_heading > cap + 0.025,
 		"Le joueur 2 change son cap sans tourner le bus du joueur 1.")
+
+
+func _check_guidance() -> void:
+	for index in 2:
+		var coop := CoopRun.new()
+		var guided := coop.players[index]
+		var manual := coop.players[1 - index]
+		guided.guidance_enabled = true
+		coop.start(121)
+		_place(manual, 45.0, -1.0)
+		_place(guided, 45.0, 1.0, 3.0)
+		var cap := manual.world_heading
+		for tick in 60:
+			coop.step(1.0 / 60.0, NEUTRAL)
+		_check(is_equal_approx(guided.lane_x, 1.0) and is_zero_approx(guided.heading)
+			and manual.lane_x > -0.85 and is_equal_approx(manual.world_heading, cap)
+			and is_equal_approx(guided.course_z(), manual.course_z()),
+			"Le guidage de J%d laisse son partenaire en conduite manuelle." % (index + 1))
+		manual.health = 0.0
+		manual.end_run()
+		coop.step(0.2, NEUTRAL)
+		_check(guided == coop.camera_run() and is_equal_approx(guided.lane_x, 1.0),
+			"Le survivant garde son guidage après le relais.")
+	var pair := CoopRun.new()
+	for player in pair.players:
+		player.guidance_enabled = true
+	pair.start(121)
+	for tick in 45:
+		pair.step(1.0 / 60.0, [Vector4(1, 0, 0, 0), Vector4(-1, 0, 0, 0)])
+	var gap := (pair.players[1].lane_x - pair.players[0].lane_x) * Run.LANE_WIDTH
+	_check(is_equal_approx(gap, pair.players[0].coach_contact_size.x), "Deux bus guidés restent en contact sans se traverser.")
 
 
 func _check_dodges() -> void:

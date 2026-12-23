@@ -407,7 +407,7 @@ script = ExtResource("4")
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)
 text = "Publier mes prochains scores solo"
-tooltip_text = "Tes initiales, tes records, la version du jeu et ton bus seront publics."
+tooltip_text = "Tes initiales, tes records, la version du jeu et ton bus seront publics. Les courses solo guidées restent locales."
 disabled = true
 
 [node name="SharingStatus" type="Label" parent="ScoresPanel"]

@@ -297,8 +297,8 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 			data._boss_wins = PackedStringArray()
 			data._speedrun_start = 0.0
 			data._speedrun_ms = 0
-		for key in ["epic", "super_shield_charges", "super_spring_charges", "airstyle_count", "airstyle_figures",
-				"airstyle_rarity", "airstyle_reward", "airstyle_pending", "_airstyle_draws"]:
+		for key in ["guidance_enabled", "epic", "super_shield_charges", "super_spring_charges", "airstyle_count",
+				"airstyle_figures", "airstyle_rarity", "airstyle_reward", "airstyle_pending", "_airstyle_draws"]:
 			data.get_or_add(key, target.get(key))
 		if not data.has("_jump_start_height") and data.get("_jump_scale") is float:
 			data._jump_start_height = 0.45 * data._jump_scale if data.get("jump_height", 0.0) != 0.0 else 0.0

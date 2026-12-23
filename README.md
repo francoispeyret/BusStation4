@@ -26,6 +26,15 @@ Dans **Plus → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour r
 
 ![L’Écolier sur la route à côté du menu de départ](docs/media/accueil-depart-express.png)
 
+## Guidage
+
+Avec le **guidage**, le bus suit les virages automatiquement. Dirigez-le à gauche ou à droite pour éviter un obstacle, puis relâchez la direction. Le bus garde sa position sur la chaussée. Un appui prolongé s’arrête à la voie extérieure. Les esquives, les collisions et les glissades restent actives.
+
+- **En solo**, utilisez l’antenne à gauche du sélecteur de bus. Elle est barrée par défaut et passe au vert quand le guidage est activé. Chaque profil garde son choix.
+- **En coop locale ou en LAN**, chaque pilote a sa propre antenne à côté de son nom dans **Choix des bus**. Cliquez dessus ou appuyez sur une de vos touches de drift (**L1 / R1** ou **LB / RB** à la manette) avant le départ. En course, ces commandes retrouvent leur rôle d’esquive.
+
+Une sauvegarde conserve le réglage de chaque bus au moment de la course. En solo, une course guidée compte pour votre carrière et le classement local. Elle reste hors du classement mondial, même si le partage est activé.
+
 ## Motifs de route
 
 Le [guide illustré des 80 motifs](docs/motifs-de-route.pdf) montre les tracés de base et les effets des chocs. Chaque motif compte cinq à dix rangées. Les obstacles fixes laissent au moins un passage en solo et deux en coop. La graine de la partie fait varier les obstacles et ouvre des passages supplémentaires. Les cônes, les cartons et les bouses se traversent sans dévier le bus. Les animaux vous font rebondir et peuvent être seuls ou entourés d’obstacles.
@@ -47,7 +56,7 @@ Chaque onglet classe les courses indépendamment des autres.
 - **Difficulté** retient le pourcentage maximal atteint, même après une baisse au péage.
 - **Speedrun all boss** récompense le meilleur temps pour vaincre les huit boss différents, Sergeant Michu compris, dans une même course. Le chrono part à la prise de contrôle et s’arrête au dernier coup. Les pauses et les dialogues sont exclus.
 
-**Publier mes prochains scores solo** est activé par défaut. Le jeu respecte le choix enregistré pour chaque profil. Pour participer, signez votre résultat avec trois lettres. Les initiales, les statistiques, la version et le bus de chaque record sont publics. Le nom du profil et son avatar restent sur l’appareil. Les reprises de sauvegarde, la coop et les modes de test restent hors du classement mondial.
+**Publier mes prochains scores solo** est activé par défaut. Le jeu respecte le choix enregistré pour chaque profil. Pour participer, lancez une nouvelle course solo sans guidage et signez votre résultat avec trois lettres. Les initiales, les statistiques, la version et le bus de chaque record sont publics. Le nom du profil et son avatar restent sur l’appareil. Les reprises de sauvegarde, la coop et les modes de test restent hors du classement mondial.
 
 Décochez l’option pour arrêter les prochains envois. Vos records déjà publiés restent visibles. [Installation du service Cloudflare et fonctionnement du classement](leaderboard/README.md).
 

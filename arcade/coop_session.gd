@@ -91,8 +91,9 @@ func restore_local(selected_mode: String, catalogue: Array[String], coaches: Arr
 	close()
 	mode = selected_mode
 	unlocked = catalogue.duplicate()
-	for coach in coaches:
-		players.append({"coach": coach, "confirmed": true, "ready": true})
+	for index in coaches.size():
+		players.append({"coach": coaches[index], "confirmed": true, "ready": true,
+			"guidance": saved_race.players[index].guidance_enabled})
 	race = saved_race
 	paused = true
 
@@ -119,6 +120,10 @@ func select_coach(player: int, id: String) -> void:
 
 func confirm_coach(player: int) -> void:
 	_submit_lobby({"type": "confirm"}, player)
+
+
+func set_guidance(player: int, enabled: bool) -> void:
+	_submit_lobby({"type": "guidance", "enabled": enabled}, player)
 
 
 func set_ready(player: int, ready: bool) -> void:
@@ -176,10 +181,10 @@ func _clear_race() -> void:
 
 
 func _reset_players() -> void:
-	players = [
-		{"coach": unlocked[0] if not unlocked.is_empty() else "", "confirmed": false, "ready": false},
-		{"coach": unlocked[1] if unlocked.size() > 1 else "", "confirmed": false, "ready": false},
-	]
+	players.clear()
+	for index in 2:
+		players.append({"coach": unlocked[index] if index < unlocked.size() else "",
+			"confirmed": false, "ready": false, "guidance": false})
 
 
 func _submit_lobby(message: Dictionary, player: int) -> void:
@@ -208,6 +213,10 @@ func _apply_lobby(message: Dictionary, player: int) -> void:
 			if current.coach not in unlocked or (partner.confirmed and current.coach == partner.coach):
 				return
 			current.confirmed = true
+		"guidance":
+			if not message.get("enabled") is bool:
+				return
+			current.guidance = message.enabled
 		"ready":
 			var value: Variant = message.get("ready")
 			if not current.confirmed or not value is bool or (mode == GAMEPADS and not _pads_available):
@@ -234,10 +243,12 @@ func _start_race(seed: int, play_intro: bool) -> void:
 	_clear_race()
 	race = CoopRun.new()
 	race.start(seed, play_intro, unlocked_powers)
-	for model: Dictionary in MODELS.get_meta("fleet"):
-		for player in players.size():
+	for player in players.size():
+		race.players[player].guidance_enabled = players[player].guidance
+		for model: Dictionary in MODELS.get_meta("fleet"):
 			if players[player].coach == model.id:
 				race.players[player].coach_contact_size = Vector2(model.width, model.length)
+				break
 	status_changed.emit("")
 	race_started.emit()
 
@@ -342,7 +353,7 @@ func _on_peer_lost(reason: String) -> void:
 func _on_message(message: Dictionary) -> void:
 	if mode == HOST:
 		match message.get("type"):
-			"select", "confirm", "ready":
+			"select", "confirm", "guidance", "ready":
 				_apply_lobby(message, 1)
 			"input":
 				var input := _decode_input(message.get("input"))
@@ -391,7 +402,8 @@ func _receive_lobby(message: Dictionary) -> void:
 	var lineup: Array[Dictionary] = []
 	for player: Variant in incoming_players:
 		if (not player is Dictionary or player.get("coach") not in available
-				or not player.get("confirmed") is bool or not player.get("ready") is bool):
+				or not player.get("confirmed") is bool or not player.get("ready") is bool
+				or not player.get("guidance") is bool):
 			return
 		if player.ready and not player.confirmed:
 			return

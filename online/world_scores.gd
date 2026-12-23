@@ -58,7 +58,7 @@ func set_sharing(enabled: bool) -> void:
 	if not enabled and _attempt != null:
 		_attempt.cancelled = true
 		reset_run()
-	sharing_status.emit("Partage actif dès la prochaine course solo." if enabled else "")
+	sharing_status.emit("Partage actif dès la prochaine course solo sans guidage." if enabled else "")
 
 
 func begin_run(player: String, coach: String) -> void:
@@ -87,7 +87,7 @@ func begin_run(player: String, coach: String) -> void:
 func submit(initials: String, score: int, distance: float, duration: float, difficulty: int, speedrun_ms: int) -> void:
 	var attempt := _attempt
 	if attempt == null:
-		sharing_status.emit("Course locale. Le partage commence au prochain départ solo.")
+		sharing_status.emit("Course locale. Le partage commence au prochain départ solo sans guidage.")
 		return
 	if attempt.signed:
 		return

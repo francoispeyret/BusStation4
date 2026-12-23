@@ -39,6 +39,9 @@ var feedback: String:
 	get: return _store.feedback
 var reduced_motion: bool:
 	get: return _store.values.reduced_motion
+var guidance_enabled: bool:
+	get: return _store.values.guidance
+	set(enabled): _change("guidance", enabled)
 var sound_enabled: bool:
 	get: return _store.values.sound
 var show_fps: bool:

@@ -40,9 +40,10 @@ func _capture(label: String) -> void:
 		_check(root.get_texture().get_image().save_png(path) == OK, "Écriture de " + label)
 
 
-func _tap(button: JoyButton) -> void:
+func _tap(button: JoyButton, device := 0) -> void:
 	for down in [true, false]:
 		var event := InputEventJoypadButton.new()
+		event.device = device
 		event.button_index = button
 		event.pressed = down
 		Input.parse_input_event(event)
@@ -219,11 +220,16 @@ func _test_coop(mode: String) -> void:
 	if mode == Session.GAMEPADS:
 		game._coop_pads.assign([8, 9])
 		game._update_coop_pads()
+		_tap(JOY_BUTTON_LEFT_SHOULDER, 9)
+		_tap(JOY_BUTTON_RIGHT_SHOULDER, 7)
+	else:
+		session.set_guidance(1, true)
 	for i in 2:
 		session.confirm_coach(i)
 		session.set_ready(i, true)
 	var first := session.race.players[0]
 	var second := session.race.players[1]
+	_check(not first.guidance_enabled and second.guidance_enabled, "Seul J2 part avec le guidage " + mode)
 	first.store_spell("balloon")
 	second.health = 1.75
 	second._reward("ticket", 123)
@@ -294,6 +300,8 @@ func _test_coop(mode: String) -> void:
 		await process_frame
 		return
 	session = game._coop
+	_check(not session.players[0].guidance and session.players[1].guidance,
+		"Le salon récupère le guidage de chaque bus après chargement " + mode)
 	game._physics_process(FRAME)
 	var road: Node = game.get_node("Road")
 	var driver := session.race.camera_run()
@@ -336,5 +344,7 @@ func _test_coop(mode: String) -> void:
 		"Les deux résultats peuvent être signés après reprise " + mode)
 	game._on_primary()
 	_check(session.race == null and game._coop_menu.visible, "Retour au choix des bus après reprise " + mode)
+	_check(game._coop_menu.find_child("GuidageJ2", true, false).button_pressed,
+		"L’antenne de J2 reste allumée lors de la resélection " + mode)
 	game.queue_free()
 	await process_frame

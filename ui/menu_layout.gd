@@ -14,7 +14,7 @@ const INSET := 24.0
 @onready var commands: VBoxContainer = $Board/Center/Rail/Commands
 @onready var extra: VBoxContainer = $Board/Center/Rail/Commands/Extra
 @onready var bottom: HBoxContainer = $Board/Bottom
-@onready var fleet: PanelContainer = $Fleet
+@onready var fleet: HBoxContainer = $Fleet
 @onready var panel: PanelContainer = $MenuPanel
 
 var portrait := false

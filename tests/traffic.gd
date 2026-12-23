@@ -887,6 +887,38 @@ func _test_manual_steering() -> void:
 		"Relâcher la direction recentre les roues et conserve le cap acquis par le braquage")
 
 
+func _test_guidance() -> void:
+	var run := Run.new()
+	run.guidance_enabled = true
+	for direction in [-1, 1]:
+		run.start(27)
+		run.step(0.2, direction * 0.5, false)
+		var lane := run.lane_x
+		_check(is_equal_approx(lane * Run.LANE_WIDTH, direction * 0.1 * Run.PLACEMENT_SPEED)
+			and run.heading * direction > 0.0, "Le guidage respecte l’intensité du braquage.")
+		_step_on_clear_road(run, 120)
+		_check(is_equal_approx(run.lane_x, lane) and is_equal_approx(run.world_heading, atan(Run.road_slope(run.road_z))),
+			"Après relâchement, le bus suit la courbe au décalage choisi.")
+		run.start(27)
+		for frame in 60:
+			run.step(FRAME, direction, false)
+		_check(is_equal_approx(run.lane_x, direction) and run.shoulder_contact == 0.0,
+			"Un appui prolongé s’arrête sur la voie extérieure.")
+		run.request_dodge(-direction)
+		_step_on_clear_road(run, 40)
+		_check(not run.dodging and is_zero_approx(run.lane_x), "Le guidage reprend après une esquive.")
+	run.start(27)
+	run._add_object(0.0, 7.0, "barrier")
+	for frame in 30:
+		run.step(FRAME, 0.0, false)
+	_check(run.health == Run.MAX_HEALTH - 0.25, "Le guidage laisse au pilote le soin d’éviter les obstacles.")
+	run._encounter({"type": "oil"})
+	run.step(0.2, 0.0, false)
+	_check(run.slip > 0.0 and absf(run.heading) > 0.001, "La flaque fait déraper le bus guidé.")
+	_step_on_clear_road(run, 210)
+	_check(is_zero_approx(run.heading) and absf(run.lane_x) <= 1.001, "Le bus retrouve la route après la glissade.")
+
+
 func _test_dodge() -> void:
 	var run := Run.new(false, false)
 	for direction in [-1, 1]:
@@ -1286,6 +1318,7 @@ func _test() -> void:
 	_test_breakdowns()
 	_test_placement()
 	_test_manual_steering()
+	_test_guidance()
 	_test_dodge()
 	_test_cruise_speed()
 	_test_shoulder_speed()

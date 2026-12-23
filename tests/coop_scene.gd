@@ -31,6 +31,7 @@ func _verify() -> void:
 	var action1 := menu.find_child("ActionJ1", true, false) as Button
 	var action2 := menu.find_child("ActionJ2", true, false) as Button
 	var session: Session = game._coop
+	await _verify_guidance(menu, session)
 	session.select_coach(0, "imperiale")
 	_check(session.players[0].coach == "alpin", "Le choix d’un bus verrouillé doit être refusé.")
 	session.select_coach(1, "alpin")
@@ -180,6 +181,34 @@ func _verify() -> void:
 	if _failures == 0:
 		print("Scène coop vérifiée : catalogue, cadrage partagé, PV, conduite, bonus, retour au quai et résultats.")
 	quit(0 if _failures == 0 else 1)
+
+
+func _verify_guidance(menu: Control, session: Session) -> void:
+	await process_frame
+	var first := menu.find_child("GuidageJ1", true, false) as Button
+	var second := menu.find_child("GuidageJ2", true, false) as Button
+	_check(not first.button_pressed and not second.button_pressed and first.icon is DPITexture,
+		"Les deux antennes sont éteintes à l’entrée du salon.")
+	for button in [first, second]:
+		var header: Control = button.get_parent()
+		_check(header.get_global_rect().encloses(button.get_global_rect())
+			and header.get_child(0).get_global_rect().end.x < button.global_position.x,
+			"Chaque antenne est à côté du nom de son pilote.")
+	_key(KEY_E, true, KEY_E)
+	_key(KEY_E, false, KEY_E)
+	_check(first.button_pressed and not second.button_pressed and session.players[0].guidance
+		and not session.players[0].confirmed, "Le drift de J1 règle uniquement son guidage avant le départ.")
+	_key(KEY_KP_7, true)
+	_key(KEY_KP_7, false)
+	_check(first.button_pressed and second.button_pressed and session.players[1].guidance,
+		"Le pavé numérique règle le guidage de J2.")
+	menu.show_catalogue(Session.JOIN, [1], session.unlocked, session.players)
+	_check(first.disabled and first.button_pressed and not second.disabled, "L’antenne distante reste visible en lecture seule.")
+	menu.show_catalogue(Session.KEYBOARD, [0, 1], session.unlocked, session.players)
+	first.button_pressed = false
+	second.button_pressed = false
+	_check(session.players.all(func(p): return not p.guidance and not p.ready),
+		"Chaque pilote peut éteindre son antenne sans valider le départ.")
 
 
 func _verify_keypad(game: Node) -> void:
