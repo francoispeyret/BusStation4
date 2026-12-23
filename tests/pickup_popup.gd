@@ -40,6 +40,58 @@ func _check_size(popup: PickupPopup) -> void:
 		"Largeur en %s · %.2f px" % [root.size, rect.size.x])
 
 
+func _check_reveal(game, run: Run, popup: PickupPopup) -> void:
+	game._reset_run_ui()
+	run.start(23)
+	game._enter_drive()
+	_sounds.clear()
+	run.airstyle_reward = "ultra_cat"
+	run.airstyle_rarity = "EPIC"
+	run.airstyle_figures = 6
+	run._event("airstyle")
+	popup.enqueue("ticket")
+	var effect := popup._reveal
+	game._refresh_hud(run, 0.18)
+	var resting := popup.position
+	_check(effect.visible and not effect._burst.visible and resting.y < root.get_visible_rect().end.y,
+		"La fumée précède l’éclat directement au-dessus des cœurs")
+	await _capture("airstyle-fumee")
+	game._refresh_hud(run, 0.26)
+	_check(effect._burst.visible and effect._burst.scale.x < 1.0 and not effect._burst.position.is_zero_approx(),
+		"L’éclat tremble avant la fin de son expansion")
+	game._refresh_hud(run, 0.04)
+	_check(effect._burst.scale.is_equal_approx(Vector2.ONE), "Éclat à sa taille finale à 0,48 s")
+	game._refresh_hud(run, 0.19)
+	_check(not effect._burst.position.is_zero_approx() and effect.paint.get_shader_parameter("zoom") == 0.0,
+		"Le pouvoir reste caché pendant les 0,2 s de tremblement")
+	await _capture("airstyle-eclat")
+	game._refresh_hud(run, 0.12)
+	var zoom: float = effect.paint.get_shader_parameter("zoom")
+	_check(effect._burst.position.is_zero_approx() and zoom > 0.0 and zoom < 1.0
+		and effect.paint.get_shader_parameter("reveal") == 0.0, "Expansion de la silhouette noire")
+	await _capture("airstyle-silhouette")
+	game._pause()
+	game._physics_process(1.0)
+	game._on_primary()
+	_check(effect.paint.get_shader_parameter("zoom") == zoom and popup.position.is_equal_approx(resting),
+		"La révélation reste en place pendant la pause")
+	game._refresh_hud(run, 0.26)
+	var glint: float = effect.paint.get_shader_parameter("glint")
+	_check(effect.paint.get_shader_parameter("reveal") == 1.0 and glint > 0.0 and glint < 1.0,
+		"Le reflet traverse le pouvoir dévoilé")
+	await _capture("airstyle-reflet")
+	game.get_node("%Notice").advance(0.15)
+	game._refresh_hud(run, 0.15)
+	_check(is_equal_approx(effect.paint.get_shader_parameter("glint"), 1.0), "Fin du reflet à 1,2 s")
+	game._refresh_hud(run, 0.39)
+	_check(popup.position.is_equal_approx(resting) and popup.modulate.a == 1.0 and _sounds == ["airstyle_EPIC"],
+		"Les 0,4 s de pose sont conservées même avec un ticket en attente")
+	await _capture("airstyle-pose")
+	game._refresh_hud(run, 0.01)
+	_check(not effect.visible and popup.material == null and popup.texture == PickupPopup.ICONS.ticket
+		and _sounds == ["airstyle_EPIC", "ticket"], "À 1,6 s le ticket retrouve le glissé ordinaire")
+
+
 func _test() -> void:
 	var temp := DirAccess.create_temp("bs4-pickup")
 	Store.new(temp.get_current_dir()).set_value("fullscreen", false)
@@ -64,15 +116,24 @@ func _test() -> void:
 		_check(popup.texture != null and popup.texture == PickupPopup.ICONS.get(kind), "Illustration de " + kind)
 		popup.clear()
 	_check(_sounds.size() == Run.LOOT_WEIGHTS.size() + 1, "Un seul son par collecte, même à zéro point")
-	for kind: String in Run.EPIC_SPELLS:
-		_sounds.clear()
-		run.airstyle_rarity = "EPIC"
-		run.airstyle_figures = 8 if kind == Run.EpicSpell.GIGA else 6
-		run.airstyle_reward = kind
-		run._event("airstyle")
-		_check(popup.texture != null and popup.texture == PickupPopup.ICONS.get(kind)
-			and _sounds == ["airstyle_EPIC"], "Illustration et jingle épique de " + kind)
-		popup.clear()
+	run._grant_airstyle(6)
+	game._refresh_hud(run, 0.5)
+	_check(popup.texture == PickupPopup.ICONS.rocket and popup._reveal._accent == PickupPopup.Reveal.COLORS.R
+		and _sounds.back() == "airstyle_R", "Éclat rare quand les ULTRA sont verrouillés")
+	popup.clear()
+	for rarity: String in Run.AIRSTYLE_REWARDS:
+		for kind: String in Run.AIRSTYLE_REWARDS[rarity]:
+			_sounds.clear()
+			run.airstyle_rarity = rarity
+			run.airstyle_figures = 8 if kind == Run.EpicSpell.GIGA else 4
+			run.airstyle_reward = kind
+			run._event("airstyle")
+			game._refresh_hud(run, 0.5)
+			_check(popup.texture != null and popup.texture == PickupPopup.ICONS.get(kind)
+				and popup._reveal.visible and popup._reveal._accent == PickupPopup.Reveal.COLORS[rarity]
+				and _sounds == ["airstyle_" + rarity], "Illustration, éclat et jingle de " + kind)
+			popup.clear()
+	await _check_reveal(game, run, popup)
 	game._reset_run_ui()
 	_sounds.clear()
 	run.start(23)
@@ -129,7 +190,7 @@ func _test() -> void:
 		"Les bonus de l’aimant s’enchaînent sans se superposer")
 	game._ensure_coop()
 	var race := Coop.new()
-	race.start(42)
+	race.start(42, false, ["ultra_cat", "giga_eagle"])
 	var session: Session = game._coop
 	session.restore_local(Session.KEYBOARD, game._unlocked_coaches(), ["alpin", "lagon"], race)
 	game._begin_coop_race()
@@ -146,12 +207,26 @@ func _test() -> void:
 	popup.advance(0.1, true, 92.0)
 	resting = popup.position
 	popup.advance(0.4, true, 92.0)
-	_check(resting.is_equal_approx(popup.position) and popup.visible, "Image fixe avec les animations réduites")
+	_check(resting.is_equal_approx(popup.position) and popup.visible and not popup._reveal.visible
+		and popup.material == null, "Image fixe avec les animations réduites")
+	popup.clear()
+	race.players[0]._grant_airstyle(6)
+	player._grant_airstyle(8)
+	for frame in 95:
+		popup.advance(FRAME, false, 92.0)
+	_check(popup.texture == PickupPopup.ICONS[race.players[0].airstyle_reward], "J1 garde ses 95 premières images")
+	popup.advance(FRAME, false, 92.0)
+	_check(popup.texture == PickupPopup.ICONS.giga_eagle, "La révélation de J2 suit celle de J1")
+	popup.advance(1.6, false, 92.0)
+	_check(not popup.visible and popup.pending_notices().is_empty(), "Fin complète des deux révélations")
+	player._grant_airstyle(4)
+	game._render_coop_race(0.3)
 	game._reset_run_ui()
-	_check(not popup.visible and popup.texture == null, "Aucune icône à la course suivante")
+	_check(not popup.visible and popup.texture == null and popup.pending_notices().is_empty(),
+		"Aucune icône ni annonce à la course suivante")
 	game.get_node("Audio").finish_run()
 	game.queue_free()
 	await create_timer(0.35).timeout
 	if not _failed:
-		print("Ramassages, rebond, dimensions, pause, coop, son et animations réduites vérifiés.")
+		print("Ramassages et révélations AIRSTYLE vérifiés, y compris durée, pause, coop, son et animations réduites.")
 	quit(1 if _failed else 0)

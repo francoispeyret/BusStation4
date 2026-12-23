@@ -178,6 +178,7 @@ func _connect_run() -> void:
 func _ready() -> void:
 	%HUD.add_child(_spell_shortcuts)
 	%PickupPopup.appeared.connect($Audio.play_pickup)
+	%PickupPopup.revealed.connect(%Notice.push_notice)
 	%Status.add_child(_airstyle)
 	%Status.move_child(_airstyle, 0)
 	get_window().min_size = Vector2i(660, 384)
@@ -674,7 +675,7 @@ func _save_run() -> void:
 	%Summary.text = "Sauvegarde en cours…"
 	var state := _coop.race.camera_run() if _coop_active() else run
 	var presentation := {
-		"notices": %Notice.snapshot(), "music": $Audio.boss_music_position(),
+		"notices": %Notice.snapshot(%PickupPopup.pending_notices()), "music": $Audio.boss_music_position(),
 		"orders": $Audio.orders_position(), "motion": $Road._stage.motion_snapshot(),
 		"dialogue": %BossDialogue.snapshot() if state.phase == "boss_dialogue" else {},
 	}
@@ -1268,9 +1269,9 @@ func _present_event(state: Run, kind: String, points: int, player_prefix := "", 
 		var message := "AIRSTYLE ×%d · %s · %s" % [state.airstyle_figures, title, AIRSTYLE_RARITIES[state.airstyle_rarity]]
 		if state.airstyle_pending.has(reward):
 			message += " · En attente"
-		var cue := "airstyle_" + state.airstyle_rarity
-		%Notice.push_notice(player_prefix + message, cue)
-		if not %PickupPopup.enqueue(reward, cue):
+		if not %PickupPopup.enqueue(reward, state.airstyle_rarity, player_prefix + message):
+			var cue := "airstyle_" + state.airstyle_rarity
+			%Notice.push_notice(player_prefix + message, cue)
 			$Audio.effect(cue)
 		return
 	var boss_id := state.boss.id if state.boss != null else ""
@@ -1356,7 +1357,6 @@ func _refresh_hud(state, dt: float) -> void:
 	%Life.get_parent().visible = screen != Screen.BENCHMARK
 	var period: String = "Nuit" if $Road._stage.daylight.aurora > 0.5 else state.period
 	%Route.text = _benchmark_label() if screen == Screen.BENCHMARK else "%s · %s" % [Biomes.NAMES[state.biome], period]
-	%NoticePanel.visible = screen == Screen.DRIVING and %Notice.visible
 	%BossPanel.show_encounter(state.boss if screen == Screen.DRIVING and state.phase == "driving" else null)
 	if screen == Screen.DRIVING:
 		%BossDialogue.show_encounter(state.boss if state.phase == "boss_dialogue" else null, %CabinetOptions.reduced_motion)
@@ -1374,12 +1374,13 @@ func _refresh_hud(state, dt: float) -> void:
 		if not hint.is_empty():
 			status = hint
 	%Effect.text = status
-	%Effect.visible = not status.is_empty() and not (%NoticePanel.visible and %Notice.text == status)
+	%Effect.visible = not status.is_empty() and not (screen == Screen.DRIVING and %Notice.visible and %Notice.text == status)
 	if screen == Screen.DRIVING:
 		var strip: Control = %CoopHUD/Players if coop else %Status
 		%PickupPopup.advance(dt, %CabinetOptions.reduced_motion, strip.get_combined_minimum_size().y - strip.offset_bottom)
 	else:
 		%PickupPopup.hide()
+	%NoticePanel.visible = screen == Screen.DRIVING and %Notice.visible
 
 
 func _driver_status(state: Run) -> String:
