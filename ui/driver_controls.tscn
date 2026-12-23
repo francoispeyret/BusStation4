@@ -5,7 +5,7 @@
 [ext_resource type="Texture2D" path="res://ui/icons/arrow-right.svg" id="arrow-right"]
 
 [sub_resource type="StyleBoxFlat" id="Rest"]
-bg_color = Color(0.14, 0.11, 0.20, 0.76)
+bg_color = Color(0.078, 0.149, 0.176, 0.88)
 border_color = Color(1.0, 0.96, 0.86, 0.42)
 border_width_left = 1
 border_width_right = 1
@@ -17,7 +17,7 @@ corner_radius_bottom_left = 14
 corner_radius_bottom_right = 14
 
 [sub_resource type="StyleBoxFlat" id="Held"]
-bg_color = Color(0.41, 0.32, 0.43, 0.93)
+bg_color = Color(0.16, 0.28, 0.30, 0.93)
 border_color = Color(1.0, 0.81, 0.38, 1.0)
 border_width_left = 2
 border_width_right = 2
@@ -51,7 +51,9 @@ mouse_filter = 2
 focus_mode = 0
 toggle_mode = true
 theme_override_styles/normal = SubResource("Rest")
+theme_override_styles/hover = SubResource("Rest")
 theme_override_styles/pressed = SubResource("Held")
+theme_override_styles/hover_pressed = SubResource("Held")
 icon = ExtResource("arrow-left")
 icon_alignment = 1
 tooltip_text = "Braquer à gauche"
@@ -70,7 +72,9 @@ mouse_filter = 2
 focus_mode = 0
 toggle_mode = true
 theme_override_styles/normal = SubResource("Rest")
+theme_override_styles/hover = SubResource("Rest")
 theme_override_styles/pressed = SubResource("Held")
+theme_override_styles/hover_pressed = SubResource("Held")
 text = "Frein"
 
 [node name="Right" type="Button" parent="Buttons"]
@@ -86,7 +90,9 @@ mouse_filter = 2
 focus_mode = 0
 toggle_mode = true
 theme_override_styles/normal = SubResource("Rest")
+theme_override_styles/hover = SubResource("Rest")
 theme_override_styles/pressed = SubResource("Held")
+theme_override_styles/hover_pressed = SubResource("Held")
 icon = ExtResource("arrow-right")
 icon_alignment = 1
 tooltip_text = "Braquer à droite"

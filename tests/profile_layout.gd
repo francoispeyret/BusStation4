@@ -97,11 +97,12 @@ func _run() -> void:
 		game.profiles = Profiles.new(game.storage_dir)
 		_check(game.profiles.create(0, "Noé", 6) and game.profiles.create(2, "Sacha", 3), "Profils de test")
 		root.add_child(game)
-		# La première activation de la fenêtre fermerait le menu si on cliquait avant elle.
+		# Le premier rendu peut encore retirer le focus initial sur macOS.
+		# Attendre la réactivation avant les clics pour ne pas refermer le menu du profil.
 		for frame in 120:
+			await process_frame
 			if DisplayServer.window_is_focused():
 				break
-			await process_frame
 		await _exercise(game)
 		game.queue_free()
 		await create_timer(0.35).timeout

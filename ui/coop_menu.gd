@@ -304,10 +304,9 @@ func _build_join() -> void:
 	var connect_button := Button.new()
 	connect_button.name = "ConnexionLAN"
 	connect_button.text = "Rejoindre"
-	connect_button.theme_type_variation = &"MenuCoop"
+	connect_button.theme_type_variation = &"ExpressCoop"
 	connect_button.custom_minimum_size.y = 46
-	connect_button.icon = preload("res://ui/icons/depart.svg")
-	connect_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	connect_button.icon = preload("res://ui/icons/express-duo.svg")
 	connect_button.pressed.connect(func(): _submit_address(_address.text))
 	_join.add_child(connect_button)
 

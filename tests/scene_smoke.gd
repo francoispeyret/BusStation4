@@ -109,7 +109,7 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	_check(not version.get_global_rect().intersects(menu.get_node("%Sound").get_global_rect()) and
 		not version.get_global_rect().intersects(menu.get_node("%Quit").get_global_rect()),
 		"Version lisible à %s" % window_size)
-	_check(not menu.get_node("Layout/Footer").is_visible_in_tree(), "Accueil sans bandeau de touches à %s" % window_size)
+	_check(not menu.has_node("Layout/Footer"), "Accueil sans bandeau de touches à %s" % window_size)
 	var primary: Button = menu.get_node("%Primary")
 	var more: Button = menu.get_node("%More")
 	_check(primary.text == "Jouer en solo" and menu.get_node("%Coop").text == "Jouer à deux" and more.text == "Plus",
@@ -148,7 +148,6 @@ func _check_resize(menu: Control) -> void:
 	var panel: Control = menu.get_node("%MenuPanel")
 	var pages: Control = panel.get_node("Content/Pages")
 	var board: Control = layout.get_node("Board")
-	var footer: Control = layout.get_node("Footer")
 	var settings: Button = menu.get_node("%Settings")
 	var tabs: TabContainer = menu.get_node("%CabinetOptions/%SettingsTabs")
 	var back: Button = menu.get_node("%PanelBack")
@@ -165,7 +164,7 @@ func _check_resize(menu: Control) -> void:
 		var settings_position := settings.global_position
 		settings.pressed.emit()
 		await process_frame
-		_check(not footer.is_visible_in_tree() and board.get_global_rect().position.is_zero_approx(),
+		_check(board.get_global_rect().position.is_zero_approx(),
 			"Le menu reste en haut sans bandeau sous les réglages à %s" % window_size)
 		var board_end := board.get_global_rect().end
 		var origin := Vector2(0, board_end.y) if layout.portrait else Vector2(board_end.x, 0)
@@ -1246,8 +1245,8 @@ func _check_pause_controls(arcade: Node) -> void:
 	var commands: Button = arcade.get_node("%CommandsButton")
 	var tabs: TabContainer = arcade.get_node("%CabinetOptions/%SettingsTabs")
 	await process_frame
-	_check(not menu.get_node("Layout/Footer").is_visible_in_tree() and not arcade.get_node("%Fleet").is_visible_in_tree()
-		and not arcade.get_node("%WorkshopButton").is_visible_in_tree(), "La pause masque le bandeau, le sélecteur et le garage")
+	_check(menu.get_node("Layout/Board/Card").is_visible_in_tree() and not arcade.get_node("%Fleet").is_visible_in_tree()
+		and not arcade.get_node("%WorkshopButton").is_visible_in_tree(), "La carte de pause remplace le sélecteur et le garage")
 	_check(arcade.get_node("%Primary").text == "Reprendre" and root.gui_get_focus_owner() == arcade.get_node("%Primary"),
 		"La pause propose de reprendre la partie")
 	var original := root.size
@@ -1270,6 +1269,50 @@ func _check_pause_controls(arcade: Node) -> void:
 	_key(KEY_ESCAPE, false)
 	_check(arcade.screen == arcade.Screen.PAUSED and root.gui_get_focus_owner() == arcade.get_node("%More"),
 		"Échap referme Plus sans reprendre la course")
+
+func _check_results(arcade: Node) -> void:
+	var menu: Control = arcade.get_node("%Menu")
+	var board: Control = menu.get_node("Layout/Board")
+	var card: Control = menu.get_node("CareerCard")
+	var original := root.size
+	_check(board.get_node("Card").is_visible_in_tree() and not menu.has_node("Layout/Footer")
+		and menu.get_node("%Primary").theme_type_variation == &"ExpressPrimary"
+		and menu.get_node("%Scores").theme_type_variation == &"ExpressLink",
+		"Le bilan utilise la carte et les actions de la pause")
+	_check("Difficulté %d %%" % arcade.run.difficulty_percent in menu.get_node("%Summary").text,
+		"Le bilan indique la difficulté finale")
+	for window_size in [Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720), original]:
+		root.size = window_size
+		await process_frame
+		await process_frame
+		_check_buttons(menu, window_size, ["SaveScore", "Primary", "Home", "CommandsButton", "Settings", "Scores", "More", "Sound"])
+		_check(board.get_global_rect().encloses(menu.get_node("%Initials").get_global_rect())
+			and card.is_visible_in_tree() and not card.get_global_rect().intersects(board.get_global_rect())
+			and not card.get_global_rect().intersects(menu.get_node("%Sound").get_global_rect()),
+			"Signature, carrière et son ont chacun leur place à %s" % window_size)
+		menu.get_node("%CommandsButton").pressed.emit()
+		await process_frame
+		var hints: Control = menu.get_node("%CabinetOptions/%CommandHints")
+		_check(hints.is_visible_in_tree() and menu.get_node("%MenuPanel").get_global_rect().encloses(hints.get_global_rect()),
+			"Les raccourcis tiennent dans les commandes à %s" % window_size)
+		var scroll: ScrollContainer = menu.get_node("%CabinetOptions/%Clavier/Content/Scroll")
+		scroll.scroll_vertical = 1000
+		menu.get_node("%PanelBack").pressed.emit()
+		menu.get_node("%CommandsButton").pressed.emit()
+		await process_frame
+		_check(scroll.scroll_vertical == 0, "Les raccourcis réapparaissent en haut des commandes à %s" % window_size)
+		menu.get_node("%PanelBack").pressed.emit()
+		menu.get_node("%Primary").grab_focus()
+	menu.get_node("%Initials").text = "AB"
+	_more_button(arcade, "Credits")
+	await process_frame
+	_check(not menu.get_node("%Signing").is_visible_in_tree(), "Plus masque la signature avec les actions du bilan")
+	_check_buttons(menu, original, ["MoreBack", "Benchmark", "Credits", "Quit", "Sound"])
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	_check(arcade.screen == arcade.Screen.RESULTS and menu.get_node("%More").has_focus()
+		and menu.get_node("%Initials").is_visible_in_tree() and menu.get_node("%Initials").text == "AB",
+		"Échap referme Plus sans quitter le bilan ni effacer la signature")
 
 func _check_scene() -> void:
 	var arcade = load("res://arcade.tscn").instantiate()
@@ -1452,9 +1495,7 @@ func _check_scene() -> void:
 		arcade._physics_process(1.0 / 60.0)
 	_check(arcade.get_node("%Primary").text == "Rejouer", "Résultats après la perte des trois cœurs")
 	_check(title.is_visible_in_tree() and title.text == "Fin de course" and not home_title.visible, "Titre des résultats")
-	_check(arcade.get_node("%Menu/Layout/Footer/Keys").is_visible_in_tree()
-		and not arcade.get_node("%More").is_visible_in_tree() and not arcade.get_node("%CommandsButton").is_visible_in_tree(),
-		"Les résultats conservent le bandeau de touches et leur propre navigation")
+	await _check_results(arcade)
 	arcade.get_node("%Initials").text = "ABC"
 	arcade.get_node("%SaveScore").pressed.emit()
 	_check(arcade.saved and not arcade.get_node("%Signing").visible, "Inscription au classement")

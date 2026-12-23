@@ -90,7 +90,7 @@ func _check_menus(arcade: Node) -> void:
 	_tap(JOY_BUTTON_DPAD_DOWN)
 	_check(root.gui_get_focus_owner() == coop, "La croix descend de Jouer en solo à Jouer à deux")
 	_check(arcade.gamepad_ui.confirm_glyph() == "A", "La première action allume l’indicateur A")
-	_check(not arcade.get_node("%Menu/Layout/Footer").is_visible_in_tree(),
+	_check(not arcade.get_node("%CabinetOptions/%CommandHints").is_visible_in_tree(),
 		"Le passage à la manette conserve l’accueil sans bandeau de touches")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_check(arcade.get_node("%LoadCoopRun").has_focus(), "La croix rejoint la disquette coop à droite")
@@ -279,9 +279,19 @@ func _check_signing(arcade: Node) -> void:
 	arcade._results()
 	await process_frame
 	_check_focus_shapes(arcade.get_node("%Menu"))
-	var dodge := arcade.get_node("%Menu/Layout/Footer/Keys/Dodge")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(arcade.get_node("%CommandsButton").has_focus(), "La croix rejoint les commandes du bilan")
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	var dodge := arcade.get_node("%CabinetOptions/%CommandHints/Dodge")
 	_check(dodge.is_visible_in_tree() and dodge.get_node("Key1").text == "LB" and dodge.get_node("Key2").text == "RB",
-		"Les touches d’esquive des résultats suivent le mode manette.")
+		"Les commandes du bilan affichent les touches d’esquive de la manette.")
+	_tap(JOY_BUTTON_B)
+	await process_frame
+	_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_DPAD_UP)
+	_check(arcade.get_node("%Primary").has_focus(), "La croix revient à Rejouer")
 	var initials: LineEdit = arcade.get_node("%Initials")
 	var sign_button: Button = arcade.get_node("%SaveScore")
 	_tap(JOY_BUTTON_DPAD_LEFT)

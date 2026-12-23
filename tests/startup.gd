@@ -91,7 +91,9 @@ func _initialize() -> void:
 	_check(game.storage_dir == temp.get_current_dir() and game._preview_coach == "lagon", "Le bus choisi est conservé")
 	_check("T" in Keyboard.names(&"dodge_left"), "La touche de drift est appliquée dès l’arrivée au garage")
 	var dodge := game.get_node("%CabinetOptions/%Clavier").find_child("dodge_left_0", true, false) as Button
-	_check(dodge != null and dodge.text == "T", "Les commandes affichent la touche de drift du joueur")
+	var hints := game.get_node("%CabinetOptions/%CommandHints") as Control
+	_check(dodge != null and dodge.text == "T" and hints.get_node("Dodge/Key1").text == "T",
+		"Les commandes affichent la touche de drift du joueur")
 	_check(game.get_node("Audio")._samples.has("boost"), "Les bruitages sont prêts")
 	_check(not is_instance_valid(startup), "Les ressources de l’affiche peuvent être libérées")
 	if DisplayServer.get_name() != "headless":
@@ -105,7 +107,7 @@ func _initialize() -> void:
 		_check(game._active_panel == game.get_node("%LevelTestPanel"), "Le sélecteur de tours reste ouvert")
 	else:
 		_check(game._active_panel == null and game.screen == game.Screen.HOME, "Le menu attend la commande du joueur")
-		_check(not game.get_node("%Menu/Layout/Footer").is_visible_in_tree()
+		_check(not hints.is_visible_in_tree()
 			and game.get_node("%Primary").text == "Jouer en solo" and game.get_node("%More").is_visible_in_tree(),
 			"Le garage présente le départ en solo et Plus sans bandeau de touches")
 		_check(root.gui_get_focus_owner() == game.get_node("%Primary"), "Le départ a le focus au garage")
