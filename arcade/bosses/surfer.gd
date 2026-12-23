@@ -198,7 +198,7 @@ func _add_beach_wave(run, relative_z: float) -> void:
 		safe_lane = _add_beach_radar(run, relative_z, hazard_lane, safe_lane, width)
 	elif slot == 7:
 		_add_beach_hazard(run, hazard_lane, relative_z, "rockfall")
-	elif slot >= 0 and rare_roll < run.RARE_HAZARDS.size():
+	elif slot >= 0 and rare_roll < run.RARE_HAZARDS.size() and run._road_loot_unlocked(run.RARE_HAZARDS[rare_roll]):
 		run._add_object(hazard_lane, relative_z, run.RARE_HAZARDS[rare_roll])
 	elif slot >= 0 and rare_roll == run.RARE_HAZARDS.size():
 		_add_beach_hazard(run, hazard_lane, relative_z, run.OIL_SPILL)

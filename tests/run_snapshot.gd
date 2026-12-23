@@ -41,7 +41,8 @@ func _state(run: Run) -> Array:
 		run.phase, run._phase_time, run.lap, run.difficulty_percent, run.lighting_time(),
 		run.objects, run.traffic, run._traffic.pattern_queue, run.impacts, run.tire_tracks.marks, run.spell_queue, run.spell_progress,
 		run.passengers.aboard, run.passengers.entering, run.passengers.boarded, run.alien_ride,
-		run._loot_ready_z, run._surfer_ball_unlocked, run._dodge_progress, run._next_road_item_z, run._recent_patterns, run._random_state,
+		run._loot_ready_z, run.powers.inherited, run.powers.victories, run._dodge_progress,
+		run._next_road_item_z, run._recent_patterns, run._random_state,
 		run._scenery_state, run._placement_rng.state, run._loot_rng.state, run._traffic._rng.state,
 		run._traffic._kind_rng.state, run._pending_bosses, run._infractions, run.michu_lap,
 		run.boss.id if run.boss else ""]
@@ -76,11 +77,11 @@ func _test_invalid() -> void:
 	data.erase("_infractions")
 	data.erase("_michu_lap")
 	data.erase("_dodge_forced")
-	data.erase("_surfer_ball_unlocked")
+	data.erase("powers")
 	data.erase("_recent_patterns")
 	data._traffic.erase("pattern_queue")
 	var legacy := Snapshot.decode(var_to_bytes(data))
-	_check(legacy != null and not legacy._surfer_ball_unlocked, "Le ballon reste verrouillé avant Brice.")
+	_check(legacy != null and legacy.powers.victories.is_empty(), "Aucune victoire au premier tour.")
 	_check(legacy != null and legacy._infractions == 0 and legacy.michu_lap == 0, "Reprise avant Michu")
 	_check(legacy != null and legacy._recent_patterns.is_empty() and legacy._traffic.pattern_queue.is_empty()
 		and legacy.objects == run.objects,
@@ -165,9 +166,9 @@ func _test_coop() -> void:
 	data = bytes_to_var(Snapshot.encode_coop(race))
 	data.players[1].lap = Run.SURFER_BOSS_LAP
 	for player_state: Dictionary in data.players:
-		player_state.erase("_surfer_ball_unlocked")
+		player_state.erase("powers")
 	var legacy := Snapshot.decode_coop(var_to_bytes(data))
-	_check(legacy != null and legacy.players[0]._surfer_ball_unlocked and legacy.players[1]._surfer_ball_unlocked,
+	_check(legacy != null and "surfer" in legacy.players[0].powers.victories and legacy.players[0].powers == legacy.players[1].powers,
 		"La victoire du pilote de la route débloque le ballon pour les deux bus à la reprise.")
 	race.step(FRAME, [Vector4.ZERO, Vector4(0, 0, 0, 1)])
 	for frame in 600:
@@ -308,7 +309,7 @@ func _test_surfer_ball() -> void:
 	run._add_object(run.lane_x, 0.45, Run.Surfer.BALL)
 	# Sauvegarde antérieure au renvoi manuel, avec un ballon déjà sur la route.
 	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
-	data.erase("_surfer_ball_unlocked")
+	data.erase("powers")
 	data._boss.pickup_footprints[Run.Surfer.BALL] = Vector2.ONE * Run.Surfer.BALL_RADIUS
 	data._boss.erase("reserved_aliens")
 	data._boss.instruction = "Ramasse le ballon"
@@ -321,7 +322,7 @@ func _test_surfer_ball() -> void:
 	_check(restored != null, "Reprise du duel avant l’ajout du sort de Brice")
 	if restored == null:
 		return
-	_check(not restored._surfer_ball_unlocked, "Le ballon de route reste verrouillé pendant le duel.")
+	_check("surfer" not in restored.powers.victories, "Le ballon de route reste verrouillé pendant le duel.")
 	_drive(restored, 1)
 	_check(restored.boss.instruction == Run.Surfer.INSTRUCTION and restored.spell_queue == [Run.Surfer.BALL]
 		and restored.boss.projectiles.is_empty(), "Le ballon d’une ancienne partie attend lui aussi le lancer.")
@@ -339,11 +340,11 @@ func _test_surfer_ball() -> void:
 		return
 	_drive(copy, ceili((Run.Surfer.RETURN_SECONDS + Run.Surfer.OUTRO_SECONDS) / FRAME))
 	_check(copy.boss == null and copy.spell_queue == ["alien"], "Une reprise en plein tir préserve l’OVNI après la victoire.")
-	_check(copy._surfer_ball_unlocked, "La victoire après reprise débloque le ballon.")
+	_check("surfer" in copy.powers.victories, "La victoire après reprise débloque le ballon.")
 	data = bytes_to_var(Snapshot.encode(copy))
-	data.erase("_surfer_ball_unlocked")
+	data.erase("powers")
 	var road := Snapshot.decode(var_to_bytes(data))
-	_check(road != null and road._surfer_ball_unlocked, "Une ancienne sauvegarde juste après Brice débloque le ballon.")
+	_check(road != null and "surfer" in road.powers.victories, "Une ancienne sauvegarde juste après Brice débloque le ballon.")
 	if road == null:
 		return
 	road._clear_spells()

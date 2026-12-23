@@ -29,6 +29,8 @@ var talent_refund: int:
 	get: return _store.talent_refund()
 var completed_quests: Dictionary:
 	get: return _store.completed_quests.duplicate()
+var unlocked_powers: Array[String]:
+	get: return _store.unlocked_powers.duplicate()
 var feedback: String:
 	get: return _store.feedback
 var reduced_motion: bool:
@@ -223,6 +225,11 @@ func is_coach_unlocked(id: String) -> bool:
 
 func unlock_coach(id: String) -> bool:
 	return _store.unlock_coach(id)
+
+
+func unlock_powers(kinds: Array[String]) -> void:
+	if not _store.unlock_powers(kinds):
+		%SaveState.show()
 
 
 func is_coach_reveal_pending(id: String) -> bool:
