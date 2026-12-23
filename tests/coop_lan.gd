@@ -438,6 +438,13 @@ func _test_magnet_jump(host: Session, guest: Session, neutral: Array[Vector4]) -
 				if not _check(peer.race.camera_run().objects.is_empty() and peer.race.players[0].spell_queue == ["super_saw"]
 						and peer.race.players[1].spell_queue == ["double_jump"], "partage de l’aimant et suppression de l’obstacle"):
 					return false
+				var driver := peer.race.camera_run()
+				driver._add_object(1, peer.race.players[1].road_z - driver.road_z + 4.0, "ticket")
+		elif cast == 1:
+			if not _check(host.race.camera_run().objects.is_empty() and guest.race.camera_run().objects.is_empty()
+					and host.race.players[1].impacts == guest.race.players[1].impacts,
+					"le SUPER aimant de J2 continue à aspirer les bonus pendant le double saut sur les deux postes"):
+				return false
 	host.request_action("pause")
 	if not _check(await _until(func():
 		guest.tick(STEP, neutral)

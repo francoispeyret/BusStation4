@@ -2,7 +2,7 @@ extends MeshInstance3D
 ## Deux rouleaux continus fendent la chaussée de part et d’autre de la baleine.
 
 const Road := preload("res://arcade/road.gd")
-const Run := preload("res://arcade/run.gd")
+const EpicSpell := preload("res://arcade/epic_spell.gd")
 const BossActor := preload("res://view/boss_actor.gd")
 const Fx := preload("res://view/projectile_fx.gd")
 const AQUA := Color("#4cffff")
@@ -51,7 +51,7 @@ func _init() -> void:
 
 func slide(whale, state: Dictionary, road_z: float, camera: Camera3D, reduced: bool, power: float, fx: Fx) -> void:
 	# Une fusée peut épuiser les 150 m avant les trois secondes du sort.
-	var remaining: float = state.origin + Run.SNOWPLOW_METRES - Road.metres_at_z(state.z)
+	var remaining: float = state.origin + EpicSpell.WHALE_METRES - Road.metres_at_z(state.z)
 	whale.visible = remaining > 0.03
 	if not whale.visible:
 		return

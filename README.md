@@ -193,8 +193,8 @@ Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A 
 | Vélo et SUPER vélo | Le vélo retombe 100 m plus loin sur une largeur de deux voies. Le SUPER vélo balaie une voie sur 100 m en épargnant les bonus et les pare-chocs. |
 | Scie et SUPER scie | La scie rebondit sur les bords de la chaussée. La SUPER scie lance deux lames à 45° de chaque côté. |
 | Aigles | L’aigle poursuit une cible. Le SUPER aigle bleu peut toucher trois cibles à la suite et le MÉGA aigle de feu jusqu’à cinq. |
-| Aimant et SUPER aimant | Dans un cercle de cinq voies de diamètre, les bonus se répartissent entre les pilotes en commençant par le lanceur. Les sorts en trop disparaissent. Le SUPER aimant retire aussi les obstacles et les véhicules. |
-| Flocon et OVNI | Le flocon lance un chasse-neige. L’OVNI dépose les pilotes en fin de tour, hors combat. |
+| Aimant et SUPER aimant | Pendant 3 s, l’aimant suit le bus et attire les bonus dans un cercle de cinq voies de diamètre. En coop, les pilotes les reçoivent à tour de rôle, en commençant par le lanceur. Les sorts en trop disparaissent. Le SUPER aimant retire aussi les obstacles et les véhicules. |
+| Flocon et OVNI | Le flocon lance un chasse-neige qui dégage 80 m sur deux voies de large. Il reste dans l’axe du bus au moment du lancement. L’OVNI dépose les pilotes en fin de tour, hors combat. |
 
 Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à la fois. La priorité va à l’hypnose qui inverse les commandes, puis à l’amortisseur qui réduit les sauts et protège des nids-de-poule, au ressort simple et enfin au bouclier simple. En plein double saut, la seconde impulsion reste prioritaire.
 

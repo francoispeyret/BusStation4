@@ -13,6 +13,7 @@ const SECONDS := {"ultra_ram": 4.0, "ultra_moth": 10.0, "ultra_butterfly": 10.0,
 const CAT_FLIGHT := 0.30
 const CAT_INTERVAL := 0.38
 const THUNDER_INTERVAL := 0.55
+const WHALE_METRES := 150.0
 
 
 static func begin(player, kind: String) -> Dictionary:
@@ -121,9 +122,9 @@ static func _sweep(world, player, effect: Dictionary, dt: float) -> void:
 	elif kind == "ultra_whale":
 		# La vague doit toucher le centre d’un poids lourd avant que son nez ne
 		# croise le nôtre, même avec une fusée et un véhicule à contresens.
-		var swept := maxf(effect.age * player.SNOWPLOW_SPEED_KMH / 3.6,
+		var swept := maxf(effect.age * WHALE_METRES / effect.duration,
 			Road.metres_at_z(centre) - effect.origin + player.RoadHazards.CONTACT_RANGE + 1.0)
-		effect.z = Road.z_at_distance(effect.origin + minf(player.SNOWPLOW_METRES, swept))
+		effect.z = Road.z_at_distance(effect.origin + minf(WHALE_METRES, swept))
 		front = effect.z
 	for group: String in ["objects", "traffic"]:
 		var traffic := group == "traffic"

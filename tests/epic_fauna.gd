@@ -182,7 +182,7 @@ func _check_slide(whale: Fauna.Companion, run: Run) -> void:
 		var height := Fauna.BossActor.Biomes.ground_bend(contact, _road._stage.camera)
 		_check(absf(contact.y - height) < 0.002 and not wave._spray.visible,
 			"Glissade au sol au-dessus de l’horizon courbe sans embruns en animations réduites")
-	test_state.z = Run.Road.z_at_distance(test_state.origin + Run.SNOWPLOW_METRES)
+	test_state.z = Run.Road.z_at_distance(test_state.origin + Run.EpicSpell.WHALE_METRES)
 	wave.slide(whale, test_state, run.road_z, _road._stage.camera, false, 1.0, _road._epic_fauna._fx)
 	_check(not whale.visible, "La baleine a disparu à 150 m même sous fusée")
 	_road.render_run(run)
