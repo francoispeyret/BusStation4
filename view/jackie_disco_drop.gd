@@ -59,6 +59,10 @@ func animate(dropped_age: float, reveal_age: float, hotdog: bool, reduced_motion
 		_ray_paint.set_shader_parameter("reward_color", Color("#ffbd50") if hotdog else Color("#df73ff"))
 
 
+func center() -> Vector3:
+	return _ball.position
+
+
 static func _make_ball() -> ArrayMesh:
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo = true

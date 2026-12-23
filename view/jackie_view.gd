@@ -4,9 +4,10 @@ const Jackie := preload("res://arcade/bosses/jackie.gd")
 const TuningCar := preload("res://view/jackie_car.gd")
 const DiscoDrop := preload("res://view/jackie_disco_drop.gd")
 const SMOKE_SHADER := preload("res://view/engine_smoke.gdshader")
-const LINK_COLORS := [Color("#f098ff"), Color("#77f9ff")]
+const BossFX := preload("res://view/boss_fx.gd")
 const FIRE := [Color("#fff0af"), Color("#ffa841"), Color("#ee5b20"), Color("#72243e")]
 
+var _fx: BossFX
 var _cars: Dictionary[int, TuningCar] = {}
 var _drops: Dictionary[int, DiscoDrop] = {}
 var _smoke: MultiMesh
@@ -15,13 +16,17 @@ var _smoke_count := 0
 var _spark_count := 0
 
 
+func _init(fx: BossFX) -> void:
+	_fx = fx
+
+
 func _ready() -> void:
 	name = "GangJackyTuning"
 	var gas := ShaderMaterial.new()
 	gas.shader = SMOKE_SHADER
 	gas.set_shader_parameter("tint", Color("#95f743"))
 	gas.set_shader_parameter("exhaust", true)
-	gas.set_shader_parameter("size_scale", 2.08)
+	gas.set_shader_parameter("size_scale", 1.53)
 	_smoke = _batch("Fumée verte", QuadMesh.new(), gas, 360, true)
 	var light := StandardMaterial3D.new()
 	light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -64,7 +69,12 @@ func render_boss(run, boss: Jackie, camera: Camera3D, reduced_motion: bool) -> v
 		model.visible = crash < Jackie.EXPLODE_PROGRESS and boss.exit_progress < 1.0 \
 			and boss.entrance_progress > 0.045
 		if model.visible:
-			model.animate(run.time, run.distance + z, car.controlled, reduced_motion, lamp_level)
+			var charge := 0.0
+			if not car.attack.is_empty():
+				charge = 0.35 + 0.65 * (1.0 - clampf(boss.attack_warning / Jackie.WARNING_SECONDS, 0.0, 1.0))
+			var steer := -0.26 * sin(yaw) if entering else clampf(yaw * 0.45, -0.23, 0.23)
+			model.animate(run.time, run.distance + z, car.controlled, reduced_motion, lamp_level,
+				steer, charge, car.controlled_player, crash < 0.0)
 		if crash >= 0.0:
 			_render_crash(run, car, camera, crash, reduced_motion)
 		elif entering:
@@ -107,7 +117,7 @@ func _render_entry(pose: Transform3D, car_id: int, z: float, rear: float, progre
 func _render_exhaust(run, pose: Transform3D, pipes: PackedVector3Array, car_id: int, fleeing: bool,
 		exit_progress: float, reduced_motion: bool) -> void:
 	var interval := 0.056 if fleeing and not reduced_motion else 0.15
-	var lifetime := 1.30 if fleeing else 0.72
+	var lifetime := 1.30 if fleeing else 0.51
 	var count := ceili(lifetime / interval)
 	for i in pipes.size():
 		var cycle: float = run.time + 0.042 * i
@@ -119,12 +129,12 @@ func _render_exhaust(run, pose: Transform3D, pipes: PackedVector3Array, car_id: 
 			if age >= lifetime or (not fleeing and fposmod(tick * interval + car_id * 0.71, 2.8) > 0.55):
 				continue
 			var seed := _seed(tick * 3 + car_id * 17 + i)
-			var size := (0.25 + 0.91 * smoothstep(0.10, 0.71, age)) if fleeing else 0.18
+			var size := (0.25 + 0.91 * smoothstep(0.10, 0.71, age)) if fleeing else 0.08
 			var velocity := (19.0 + 30.0 * exit_progress) if fleeing else 5.8
 			var wake := pose.basis.z * age * (velocity + 2.3 * seed)
 			wake += pose.basis.x * (seed - 0.50) * age * (8.0 if fleeing else 1.0)
 			wake += Vector3.UP * age * (1.25 + 2.5 * seed + (2.1 * age if fleeing else 0.0))
-			_puff(outlet + wake, age / lifetime, seed, size, 1.0 if fleeing else 0.59)
+			_puff(outlet + wake, age / lifetime, seed, size, 1.0 if fleeing else 0.31)
 
 
 func _render_crash(run, car: Dictionary, camera: Camera3D, progress: float, reduced_motion: bool) -> void:
@@ -134,7 +144,8 @@ func _render_crash(run, car: Dictionary, camera: Camera3D, progress: float, redu
 	var lane: float = car.crash_lane + car.crash_direction * 1.7 * Jackie.EXPLODE_PROGRESS
 	var z: float = car.crash_z - run.road_z + 14.0 * Jackie.EXPLODE_PROGRESS
 	var pose := road_pose(run.road_z, lane, z, _flight_height(Jackie.EXPLODE_PROGRESS, reduced_motion) + 0.6, camera)
-	var flash := 1.0 - smoothstep(0.08, 0.50, burst)
+	_fx.impact_light(pose.origin, burst)
+	var flash := 0.0 if reduced_motion else 1.0 - smoothstep(0.08, 0.50, burst)
 	if flash > 0.0:
 		_spark(pose.origin, Vector3(2.6, 1.18, 1.1) * flash, FIRE[1], pose.basis)
 		_spark(pose.origin + Vector3.UP * 0.25, Vector3(1.37, 1.45, 1.0) * flash, FIRE[0],
@@ -157,6 +168,7 @@ func _render_warning(run, lane: float, z: float, countdown: float,
 		camera: Camera3D, reduced_motion: bool) -> void:
 	var pose := road_pose(run.road_z, lane, z - Jackie.DROP_BEHIND, 0.075, camera)
 	var approach := 1.0 - countdown / Jackie.WARNING_SECONDS
+	_fx.warning(pose, approach)
 	var spread := 0.88 if reduced_motion else 1.16 - 0.31 * approach
 	var tint_index := 0
 	for side: float in [-1.0, 1.0]:
@@ -174,7 +186,8 @@ func _render_link(run, player_index: int, to: Vector3, camera: Camera3D, reduced
 		return
 	var from := road_pose(run.road_z, target.lane_x, target.road_z - run.road_z + 2.7,
 		1.35 + target.jump_height, camera).origin
-	var tint: Color = LINK_COLORS[player_index % LINK_COLORS.size()]
+	var tint: Color = TuningCar.LINK_COLORS[player_index % TuningCar.LINK_COLORS.size()]
+	_fx.link(from, to, tint)
 	var phase: float = 0.0 if reduced_motion else -5.0 * run.time
 	for i in (9 if reduced_motion else 21):
 		var u := float(i + 1) / (10.0 if reduced_motion else 22.0)
@@ -203,6 +216,7 @@ func _render_drops(run, camera: Camera3D, reduced_motion: bool) -> void:
 		var age := maxf(0.0, now - float(object.get("jackie_dropped_at", now)))
 		drop.transform = road_pose(run.road_z, object.lane, object.z, 0.0, camera)
 		drop.animate(age, reveal_age, object.type == Jackie.HOTDOG, reduced_motion)
+		_fx.disco(drop.transform * drop.center(), reveal_age, DiscoDrop.REVEAL_SECONDS, object.type == Jackie.HOTDOG)
 		seen[id] = true
 	for id in _drops.keys():
 		if not seen.has(id):

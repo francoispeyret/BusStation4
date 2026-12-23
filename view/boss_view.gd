@@ -19,6 +19,7 @@ const SMOKE_SHADER := preload("res://view/engine_smoke.gdshader")
 const BICYCLE_MARK := "boss_bicycle"
 
 var reduced_motion := false
+var _fx := preload("res://view/boss_fx.gd").new()
 var _boss_instance := 0
 var _actor: BossActor
 var _marks: Dictionary[int, Node3D] = {}
@@ -28,6 +29,7 @@ var _landings: Dictionary[int, Node3D] = {}
 
 func _init() -> void:
 	name = "BossEncounter"
+	add_child(_fx)
 
 
 static func renders_road_object(kind: String) -> bool:
@@ -45,15 +47,21 @@ func render_run(run, camera: Camera3D, showroom: bool, lamp_level := 0.0) -> voi
 		_actor = _make_actor(boss.id)
 		if _actor:
 			add_child(_actor)
+	_fx.start(lamp_level, reduced_motion)
+	if not boss is Jackie:
+		_fx.damage(run, boss, camera)
 	if not _actor:
+		_fx.end_frame()
 		return
 	_actor.lamp_level = lamp_level
 	_actor.render_boss(run, boss, camera, reduced_motion)
 	_render_road_marks(run, camera, boss.active)
 	_render_projectiles(run, camera, boss.projectiles)
+	_fx.end_frame()
 
 
 func _clear() -> void:
+	_fx.hide()
 	if _actor:
 		_actor.hide()
 		_actor.queue_free()
@@ -75,7 +83,7 @@ func _make_actor(id: String) -> BossActor:
 		"snowplow":
 			return SnowplowActor.new()
 		"jackie_tuning":
-			return JackieActor.new()
+			return JackieActor.new(_fx)
 		"surfer":
 			return SurferActor.new()
 		Gwen.ID:
@@ -134,6 +142,7 @@ func _render_projectiles(run, camera: Camera3D, projectiles: Array[Dictionary]) 
 				prop.global_position = surfer.hand_world_position().lerp(prop.global_position, flight)
 			_render_ball_landing(run, camera, projectile)
 			warned[id] = true
+		_fx.projectile(projectile, prop.position)
 		seen[id] = true
 	_remove_unseen(_projectiles, seen)
 	_remove_unseen(_landings, warned)
