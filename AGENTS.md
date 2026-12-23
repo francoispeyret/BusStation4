@@ -104,7 +104,9 @@ Le test `"$GODOT_BIN" --script res://tests/directional_shadows.gd` vérifie la c
 
 ## Régénérer les maillages et exporter
 
-Régénérer la bibliothèque concernée lorsque ses fabriques changent. Pour cette opération, placer le dossier `dist/` de Bus Station 3 à côté du projet Godot. Le convertisseur d’accessoires utilise aussi le dossier `tests/` de Bus Station 3 au même niveau. Pour les premiers décors de la bibliothèque de la flotte, la variable `BS3_DIST` permet d’indiquer directement le chemin du dossier `dist/`. Les convertisseurs Node appellent Godot via `GODOT_BIN` et écrivent les ressources aux emplacements ci-dessous.
+Le trafic dispose de sa propre bibliothèque. Après l’import initial, lancer `"$GODOT_BIN" --headless --script res://tools/traffic_bake/bake.gd` pour reconstruire `view/traffic_models.res` à partir des GLB de `tools/traffic_bake/`. Le dossier est exclu de l’import automatique. Seule la bibliothèque native est nécessaire en jeu. Les trois voitures partagent leurs modèles avec les pannes. Les fichiers `-lod1.glb` du break, des deux motos et du cabriolet conservent les mêmes pivots et matériaux pour le passage à 65 m de la caméra.
+
+Pour les trois bibliothèques suivantes, placer le dossier `dist/` de Bus Station 3 à côté du projet Godot. Le convertisseur d’accessoires utilise aussi le dossier `tests/` de Bus Station 3 au même niveau. Pour les premiers décors de la bibliothèque de la flotte, la variable `BS3_DIST` permet d’indiquer directement le chemin du dossier `dist/`. Les convertisseurs Node appellent Godot via `GODOT_BIN` et écrivent les ressources aux emplacements ci-dessous.
 
 | Commande | Ressource produite |
 | --- | --- |

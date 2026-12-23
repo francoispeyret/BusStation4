@@ -11,6 +11,7 @@ const GiantScenery := preload("res://view/giants/scenery.gd")
 const Stage = preload("res://view/coach_stage.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const TrafficView = preload("res://view/traffic_view.gd")
+const TrafficModels := preload("res://view/traffic_models.gd")
 const TireTrackView := preload("res://view/tire_track_view.gd")
 const Snowplow = preload("res://view/snowplow.gd")
 const BossView = preload("res://view/boss_view.gd")
@@ -552,7 +553,8 @@ func _update_props(run) -> void:
 		prop.position.y += float(object.get("height", 0.0))
 		if breakdown:
 			prop.get_node("BreakdownSmoke").render_puffs(run.time, id, _effects.reduced_motion)
-			if object.type == "broken_car":
+			if prop is TrafficModels:
+				prop.set_nearby(TrafficView.is_nearby(prop, _stage.camera))
 				_traffic.update_car_indicators(prop, object, run.time, _effects.reduced_motion)
 		elif prop is RoadCreature:
 			prop.animate(run.time, id, object.z, object.get("yaw", 0.0), _effects.reduced_motion)
