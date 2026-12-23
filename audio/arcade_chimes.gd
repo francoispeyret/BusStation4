@@ -1,6 +1,7 @@
 extends RefCounted
 ## Transcription des oscillateurs Web Audio d’arcade dans des échantillons PCM natifs.
 
+const Run := preload("res://arcade/run.gd")
 const SAMPLE_RATE := 24000
 const ATTACK := 0.012
 const QUIET := 0.0001
@@ -149,6 +150,11 @@ static func _magnet(charged: bool) -> AudioStreamWAV:
 	if charged:
 		tones.append([220, 44, 0.35, delay, 0.26, true])
 		tones.append([1568, 2350, 0.21, delay, 0.17, false])
+	# Prolonger l’accord d’activation par des pulsations plus discrètes.
+	var beat := Run.MAGNET_SECONDS / 10.0
+	for i in range(2, 10):
+		var note := 392 if i % 2 == 0 else 587
+		tones.append([note, note * (2.0 if charged else 1.5), beat, i * beat, 0.065, false])
 	return _render(tones)
 
 

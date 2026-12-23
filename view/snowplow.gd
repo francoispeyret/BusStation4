@@ -9,6 +9,7 @@ const THROW_SECONDS := 0.66
 const BLADE_LEAD := 5.65
 const BLADE_ANGLE := 0.26
 const BODY_WIDTH := 2.0 * Road.LANE_WIDTH
+const SPELL_WIDTH_SCALE := Run.SNOWPLOW_HALF_LANES * Road.LANE_WIDTH / Road.ROAD_HALF_WIDTH
 const REAR_BUMPER_Z := 4.48
 const WHEEL_HUB_WIDTH := 0.94
 const FLIGHT_CLIMB := 135.0
@@ -17,7 +18,6 @@ const FLIGHT_DRIFT := 18.0
 var _paints: Array[StandardMaterial3D] = []
 var _paint_colors: Array[Color] = []
 var _beacons: Array[SpotLight3D] = []
-var _wings: Array[Node3D] = []
 var _flashing := false
 var lamp_level := 0.0
 var _work_lights: Array[SpotLight3D] = []
@@ -63,7 +63,6 @@ func _ready() -> void:
 		wing.position.z = -BLADE_LEAD
 		wing.rotation.y = -side * BLADE_ANGLE
 		add_child(wing)
-		_wings.append(wing)
 		_box(Vector3(side * wing_width * 0.5, 1.19, 0), Vector3(wing_width, 2.14, 0.34), safety_orange, wing).rotation.x = 0.23
 		_box(Vector3(side * wing_width * 0.5, 0.20, -0.24), Vector3(wing_width, 0.32, 0.40), steel, wing)
 	hide()
@@ -87,10 +86,10 @@ func render_run(run: Run, sweep: Dictionary, camera: Camera3D, showroom: bool, r
 	visible = elapsed >= 0.0 and airtime < Run.SNOWPLOW_FLIGHT_SECONDS
 	if not visible:
 		return
-	for wing in _wings:
-		wing.scale.x = run.road_half_width / Road.ROAD_HALF_WIDTH
-	var z := lerpf(sweep.z, sweep.end_z, minf(elapsed / duration, 1.0)) - BLADE_LEAD
-	position = Vector3(Road.road_x(z), 0.0, run.road_z - z)
+	var start := Road.metres_at_z(sweep.z)
+	var end := Road.metres_at_z(sweep.end_z)
+	var z := Road.z_at_distance(lerpf(start, end, minf(elapsed / duration, 1.0)) - BLADE_LEAD)
+	position = Vector3(Road.road_x(z) + sweep.get("lane", 0.0) * Road.LANE_WIDTH, 0.0, run.road_z - z)
 	position.y = Biomes.ground_bend(position, camera)
 	var forward := Vector3(Road.road_slope(z), 0, -1)
 	var gradient := Biomes.ground_bend_gradient(position, camera)
@@ -101,10 +100,12 @@ func render_run(run: Run, sweep: Dictionary, camera: Camera3D, showroom: bool, r
 	if airtime > 0.0:
 		opacity = 1.0
 		var flight := airtime / Run.SNOWPLOW_FLIGHT_SECONDS
-		var speed := (float(sweep.end_z) - float(sweep.z)) / duration
+		var speed := (end - start) / duration
 		# Prolonger la tangente au point de décollage pendant la montée.
-		position += forward * speed * airtime
+		position += forward.normalized() * speed * airtime
 		transform = flight_pose(transform, flight, reduced_motion)
+	# Le boss garde le modèle d’origine. Pour le flocon, réduire la caisse avec la lame.
+	basis.x *= SPELL_WIDTH_SCALE
 	_animate_paint(elapsed, opacity, reduced_motion)
 
 
@@ -149,8 +150,10 @@ static func displaced(run: Run, group: String, reduced_motion: bool) -> Array[Di
 		if owner == null or owner.snowplow.is_empty():
 			continue
 		var sweep := owner.snowplow
+		var start := Road.metres_at_z(sweep.z)
+		var end := Road.metres_at_z(sweep.end_z)
 		for record: Dictionary in sweep[group]:
-			var reach := inverse_lerp(float(sweep.z), float(sweep.end_z), float(record.z))
+			var reach := inverse_lerp(start, end, Road.metres_at_z(record.z))
 			var swept_at := float(sweep.start) + reach * float(sweep.duration)
 			var elapsed := run.time - maxf(swept_at, record.cleared_at)
 			var p := elapsed / THROW_SECONDS
@@ -159,7 +162,7 @@ static func displaced(run: Run, group: String, reduced_motion: bool) -> Array[Di
 			var pose := record.duplicate()
 			pose.z -= run.road_z
 			if p > 0.0:
-				var side := signf(float(record.lane))
+				var side := signf(record.lane - sweep.get("lane", 0.0))
 				if side == 0.0:
 					side = -1.0 if int(record.id) % 2 == 0 else 1.0
 				var slide := p * (2.0 - p)

@@ -144,6 +144,8 @@ func _test_coop_pickups() -> void:
 			if kind == "snowflake":
 				barrier = _place(driver, "barrier", float(item.z) + 22.0, other.lane_x)
 				car = driver._traffic.add_vehicle("car", -1, other.lane_x, float(item.z) + 27.0)
+				_place(driver, "cone", float(item.z) + 22.0, player.lane_x)
+				driver._traffic.add_vehicle("car", -1, player.lane_x, float(item.z) + 27.0)
 			race.step(FRAME, NEUTRAL)
 			_check(events == [["jump_stored" if kind == "jump" else kind, PICKUP_POINTS[kind]]] and other_events.is_empty()
 				and player.combo_hundredths == 105 and other.combo_hundredths == 100
@@ -174,9 +176,9 @@ func _test_coop_pickups() -> void:
 						"Le flocon de J%d attend l’activation" % (player_index + 1))
 					race.step(FRAME, NEUTRAL)
 					_check(not player.snowplow.is_empty() and other.snowplow.is_empty()
-						and not barrier in player.world_driver().objects and not car in player.world_driver().traffic
+						and driver.objects == [barrier] and driver.traffic == [car]
 						and player.snowplow.objects.size() == 1 and player.snowplow.traffic.size() == 1,
-						"Le chasse-neige de J%d dégage les objets et le trafic pour les deux pilotes" % (player_index + 1))
+						"Le chasse-neige de J%d laisse les obstacles et le trafic devant l’autre bus" % (player_index + 1))
 				"alien":
 					_check(not player.alien_transport_active() and player.release_spell(),
 						"La soucoupe de J%d attend l’activation" % (player_index + 1))
@@ -748,16 +750,19 @@ func _test_ghost() -> void:
 func _test_snowplow() -> void:
 	var run := _quiet_run()
 	_collect(run, "spring")
-	var cone := _place(run, "cone", 18.0)
-	var ramp := _place(run, "ramp", 149.0)
-	var outside := _place(run, "barrier", 152.0)
-	var car := run._traffic.add_vehicle("car", -1, 1.0, 33.0)
 	_collect(run, "snowflake")
+	run.lane_x = 0.5
+	var limit := Run.Road.z_at_distance(Run.Road.metres_at_z(run.road_z) + 80.0) - run.road_z
+	var cone := _place(run, "cone", 18.0, 0.0)
+	var ramp := _place(run, "ramp", limit - 0.01, 1.0)
+	var outside := _place(run, "barrier", limit + 0.01, 1.0)
+	var edge := _place(run, "barrier", 20.0, -0.5)
+	var car := run._traffic.add_vehicle("car", -1, 1.0, 33.0)
 	_check(run.snowplow.is_empty() and run.release_spell(), "Le flocon déclenche le chasse-neige à l’activation")
 	run.step(FRAME, 0.0, false)
-	_check(run.spring_ready and run.active_bonus.is_empty() and is_equal_approx(run.snowplow.end_z - run.snowplow.z, 150.0)
-		and is_equal_approx(run.snowplow.duration, 3.0), "Le flocon conserve le ressort et dégage 150 m à 180 km/h")
-	_check(not cone in run.objects and not ramp in run.objects and outside in run.objects and not car in run.traffic
+	_check(run.spring_ready and run.active_bonus.is_empty() and is_equal_approx(run.snowplow.end_z - run.snowplow.z, limit)
+		and is_equal_approx(run.snowplow.duration, 1.6), "Le flocon conserve le ressort et dégage 80 m à 180 km/h")
+	_check(not cone in run.objects and not ramp in run.objects and run.objects == [outside, edge] and not car in run.traffic
 		and run.snowplow.objects.size() == 2 and run.snowplow.traffic.size() == 1,
 		"Le chasse-neige retire les objets et véhicules de la distance annoncée")
 	var entering := run._traffic.add_vehicle("bus", 1, 1.0, -0.1)
@@ -769,8 +774,13 @@ func _test_snowplow() -> void:
 		"Le cône à 18 m reste au sol après 10 m de passage du chasse-neige")
 	run.step(0.2, 0.0, false)
 	debris = Snowplow.displaced(run, "objects", false)
-	_check(debris.size() == 2 and debris[0].get("height", 0.0) > 0.0 and not is_equal_approx(debris[0].lane, cone.lane),
-		"Le premier obstacle est projeté quand la lame l’atteint")
+	_check(debris.size() == 2 and debris[0].get("height", 0.0) > 0.0 and debris[0].lane < cone.lane,
+		"Le premier obstacle est projeté à gauche du centre de la lame quand elle l’atteint")
+	run.lane_x = -1.0
+	run._add_object(-1.0, 12.0, "barrier")
+	run._add_object(1.49, 12.0, "cone")
+	_check(run.objects.back().lane == -1.0 and run.snowplow.objects.back().lane == 1.49,
+		"Après un déplacement, les nouveaux obstacles sont triés selon le couloir du lancement")
 	run.start(27)
 	_check(run.snowplow.is_empty(), "Une nouvelle course réinitialise le chasse-neige")
 
@@ -824,7 +834,8 @@ func _test_scene() -> void:
 	run.step(0.2, 0.0, false)
 	road.render_run(run)
 	var truck_z: float = run.road_z - road._snowplow.position.z
-	_check(is_equal_approx(truck_z - initial_truck_z, 10.0), "Le camion parcourt 10 m en 0,2 s")
+	_check(is_equal_approx(Run.Road.metres_at_z(truck_z) - Run.Road.metres_at_z(initial_truck_z), 10.0),
+		"Le camion parcourt 10 m en 0,2 s")
 	run.step(0.1, 0.0, false)
 	road.render_run(run)
 	_check(road._visible_props.has(barrier.id) and road._visible_props[barrier.id].position.y > 0.0,
@@ -832,7 +843,7 @@ func _test_scene() -> void:
 	var snowplow: Snowplow = road._snowplow
 	var beacon: SpotLight3D = snowplow._beacons.front() if snowplow._beacons.size() == 2 else null
 	var initial_beacon_angle := beacon.rotation.y if beacon else 0.0
-	for frame in 13:
+	for frame in 6:
 		run.step(0.2, 0.0, false)
 	road.render_run(run)
 	var before_takeoff := snowplow.position
@@ -842,7 +853,7 @@ func _test_scene() -> void:
 		run.step(0.2, 0.0, false)
 	road.render_run(run)
 	_check(snowplow.visible and snowplow.position.y > before_takeoff.y and snowplow.position.z < before_takeoff.z,
-		"Le chasse-neige continue vers l’avant et s’élève après les 150 m")
+		"Le chasse-neige continue vers l’avant et s’élève après les 80 m")
 	run.road_z = run.snowplow.end_z + 1.0
 	for frame in 3:
 		run.step(0.2, 0.0, false)

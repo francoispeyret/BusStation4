@@ -101,7 +101,8 @@ const HYPNOSIS_METRES := 150.0
 const WARP_METRES := 100.0
 const STOP_SIGN_SECONDS := 2.0
 const SHIELD_BREAK_SECONDS := 0.62
-const SNOWPLOW_METRES := 150.0
+const SNOWPLOW_METRES := 80.0
+const SNOWPLOW_HALF_LANES := 1.0
 const SNOWPLOW_SPEED_KMH := 180.0
 const SNOWPLOW_SECONDS := SNOWPLOW_METRES / (SNOWPLOW_SPEED_KMH / 3.6)
 const SNOWPLOW_FLIGHT_SECONDS := 1.55
@@ -119,6 +120,7 @@ const AIRSTYLE_REWARDS := {
 	"EPIC": EPIC_SPELLS,
 }
 const MAGNET_RADIUS := 2.5 * LANE_WIDTH
+const MAGNET_SECONDS := 3.0
 const SPELL_FINISH_SECONDS := 0.12
 const BALLOON_SECONDS := 4.0
 const BALLOON_TRANSITION_SECONDS := 0.52
@@ -319,7 +321,7 @@ var spell_progress: float:
 	get:
 		match active_spell:
 			"snowflake":
-				return 1.0 if snowplow.is_empty() else clampf((time - _spell_started) / SNOWPLOW_SECONDS, 0.0, 1.0)
+				return 1.0 if snowplow.is_empty() else clampf((time - _spell_started) / snowplow.duration, 0.0, 1.0)
 			"alien":
 				var transport: AlienRide = world_driver()._alien_transport
 				return 1.0 if transport == null else transport.spell_progress()
@@ -1212,6 +1214,9 @@ func _advance_spell() -> void:
 func _clear_spells() -> void:
 	if balloon_elapsed >= 0.0:
 		_reset_jump()
+	for i in range(impacts.size() - 1, -1, -1):
+		if impacts[i].has("magnet_next"):
+			impacts.remove_at(i)
 	spell_queue.clear()
 	_legacy_spells.clear()
 	airstyle_pending.clear()
@@ -1459,7 +1464,7 @@ func _advance_clock(dt: float) -> void:
 		and time >= snowplow.start + snowplow.duration + SNOWPLOW_FLIGHT_SECONDS:
 		snowplow.clear()
 	for i in range(impacts.size() - 1, -1, -1):
-		if time >= impacts[i].start + impacts[i].duration:
+		if time + 1e-8 >= impacts[i].start + impacts[i].duration:
 			impacts.remove_at(i)
 	# Seul le conducteur de la route commune possède les objets, y compris au freinage final.
 	for object in _objects:
@@ -1470,10 +1475,15 @@ func _advance_clock(dt: float) -> void:
 func _advance_attack_spells(dt: float) -> void:
 	# Les cibles sont encore dans le repère du sous-pas précédent.
 	for player in contact_drivers():
-		if not player.epic.is_empty() and player.phase == "driving":
+		if player.phase != "driving":
+			continue
+		for effect: Dictionary in player.impacts:
+			if effect.has("magnet_next"):
+				player._sweep_magnet(effect)
+		if not player.epic.is_empty():
 			EpicSpell.advance(self, player, dt)
 		var shot: AttackSpell = player.attack_spell
-		if shot != null and player.phase == "driving":
+		if shot != null:
 			shot.advance(self, player, dt)
 			if shot.finished:
 				player.attack_spell = null
@@ -2404,7 +2414,7 @@ func _add_object(lane: float, z: float, type: String, properties: Dictionary = {
 	if RoadHazards.DEFINITIONS.has(type):
 		var spawn_biome := biome_for_lap(Road.lap_at_z(road_z + z))
 		object.merge(RoadHazards.appearance(type, spawn_biome, _object_appearance_roll(_object_id)))
-	var plow = _snowplow_at(road_z + z)
+	var plow = _snowplow_at(absolute_z, lane)
 	if plow != null:
 		plow._record_snowplowed(object, "objects", road_z - plow.road_z)
 	else:
@@ -2737,7 +2747,7 @@ func _check_objects(travel: float) -> void:
 				or object.get("collected", false) or health <= 0.0 or alien_transport_active():
 			continue
 		var reach := RoadHazards.CONTACT_RANGE if RoadHazards.DEFINITIONS.has(object.type) else 4.5
-		if local_z <= reach and _snowplow_at(road_z + local_z) == null:
+		if local_z <= reach and _snowplow_at(road_z + local_z, object.lane) == null:
 			var bus_x := road_x(road_z) + lane_x * LANE_WIDTH
 			if _check_contact(object, bus_x, local_z, depth_z):
 				dodges += 1
@@ -2757,7 +2767,7 @@ func _prune_objects(keep_rear := true) -> void:
 	for index in _objects.size():
 		var object := _objects[index]
 		if road_z + object.z > rear_z and not object.get("collected", false):
-			var plow = _snowplow_at(road_z + object.z) if plowing else null
+			var plow = _snowplow_at(road_z + object.z, object.lane) if plowing else null
 			if plow == null:
 				if kept != index:
 					_objects[kept] = object
@@ -3087,38 +3097,49 @@ func _warp() -> void:
 
 
 func _attract_items(kind: String) -> void:
-	var driver = world_driver()
-	var effect := _spell_impact("spell_" + kind, 0.72)
+	var effect := _spell_impact("spell_" + kind, MAGNET_SECONDS)
 	effect.items = []
+	# La répartition et les départs des objets persistent avec le vortex en sauvegarde.
+	effect.magnet_next = 0
+	_sweep_magnet(effect)
+
+
+func _sweep_magnet(effect: Dictionary) -> void:
+	var driver = world_driver()
+	var charged: bool = effect.type == "spell_super_magnet"
+	var before: int = effect.items.size()
 	var pickups: Array[Dictionary] = []
 	# Figer le cercle et les positions avant de distribuer les bonus. Un warp
 	# aspiré peut déplacer le lanceur pendant cette même activation.
+	effect.x = road_x(road_z) + lane_x * LANE_WIDTH
+	effect.z = road_z
 	for item: Dictionary in driver._objects:
 		if item.get("collected", false) or item.has("impact"):
 			continue
 		var pickup := is_pickup(item.type)
-		if not pickup and (kind == "magnet" or (boss != null and boss.pickup_footprints.has(item.type))):
+		if not pickup and (not charged or (boss != null and boss.pickup_footprints.has(item.type))):
 			continue
 		if not _magnet_capture(effect, item, driver.road_z + item.z):
 			continue
 		item.collected = true
 		if pickup:
 			pickups.append({"object": item, "motion": effect.items.back()})
-	if kind == "super_magnet":
+	if charged:
 		var vehicles: Array[Dictionary] = driver._traffic.vehicles
 		for i in range(vehicles.size() - 1, -1, -1):
 			var car := vehicles[i]
 			if not car.has("impact") and _magnet_capture(effect, car, driver.road_z + car.z):
 				vehicles.remove_at(i)
+	if effect.items.size() == before:
+		return
 	driver._prune_objects()
 	# Alterner les joueurs en commençant par le lanceur, sans écraser un sort,
 	# ni détourner une scie réservée. Les effets automatiques restent immédiats.
 	var players := contact_drivers()
-	var next := 0
 	for capture in pickups:
 		var item: Dictionary = capture.object
 		for offset in players.size():
-			var index := (next + offset) % players.size()
+			var index: int = (effect.magnet_next + offset) % players.size()
 			var recipient = players[index]
 			if item.get("spell_owner", recipient.player_index) != recipient.player_index:
 				continue
@@ -3126,7 +3147,7 @@ func _attract_items(kind: String) -> void:
 				continue
 			capture.motion.recipient = recipient.player_index
 			recipient._encounter(item)
-			next = (index + 1) % players.size()
+			effect.magnet_next = (index + 1) % players.size()
 			break
 
 
@@ -3136,7 +3157,7 @@ func _magnet_capture(effect: Dictionary, item: Dictionary, z: float) -> bool:
 	var x: float = road_x(z) + item.lane * LANE_WIDTH
 	if Vector2(x - effect.x, z - effect.z).length_squared() > MAGNET_RADIUS * MAGNET_RADIUS:
 		return false
-	effect.items.append({"type": item.type, "x": x, "z": z, "height": item.get("height", 0.0)})
+	effect.items.append({"type": item.type, "x": x, "z": z, "height": item.get("height", 0.0), "start": time})
 	return true
 
 
@@ -3180,7 +3201,8 @@ func _activate_road_bonus(kind: String) -> void:
 	shield_active = super_shield_charges > 0
 	slip = 0.0
 	if kind == "snowflake":
-		snowplow = {"z": road_z, "end_z": road_z + SNOWPLOW_METRES, "start": time,
+		var end_z := Road.z_at_distance(Road.metres_at_z(road_z) + SNOWPLOW_METRES)
+		snowplow = {"z": road_z, "end_z": end_z, "lane": lane_x, "start": time,
 			"duration": SNOWPLOW_SECONDS, "objects": [], "traffic": []}
 	else:
 		active_bonus = kind
@@ -3200,15 +3222,17 @@ func _clear_active_bonus() -> void:
 	bonus_remaining = 0.0
 
 
-func _snowplow_contains(z: float) -> bool:
-	return not snowplow.is_empty() and z >= snowplow.z and z <= snowplow.end_z
+func _snowplow_contains(z: float, lane: float) -> bool:
+	# Une cible centrée exactement sur un bord reste sur la voie voisine.
+	return not snowplow.is_empty() and z >= snowplow.z and z <= snowplow.end_z \
+		and absf(lane - snowplow.get("lane", 0.0)) < SNOWPLOW_HALF_LANES
 
 
-func _snowplow_at(z: float):
-	if _snowplow_contains(z):
+func _snowplow_at(z: float, lane: float):
+	if _snowplow_contains(z, lane):
 		return self
 	var partner = teammate()
-	return partner if partner != null and partner._snowplow_contains(z) else null
+	return partner if partner != null and partner._snowplow_contains(z, lane) else null
 
 
 func _record_snowplowed(item: Dictionary, group: String, z_delta := 0.0) -> void:

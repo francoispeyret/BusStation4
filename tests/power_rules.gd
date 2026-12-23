@@ -261,6 +261,32 @@ func _magnets() -> void:
 		_check(kinds.has("super_saw") and not kinds.has("bike") and kinds.has("barrier") != charged
 			and run.traffic.is_empty() == charged, "Seul le SUPER aimant retire les dangers dans le cercle")
 		_check(run.impacts[0].items.size() == (5 if charged else 3), "L’aspiration ne dépasse pas un diamètre de cinq voies")
+		_magnet_duration(charged)
+
+
+func _magnet_duration(charged: bool) -> void:
+	var run := _solo()
+	var kind := "super_magnet" if charged else "magnet"
+	var events := []
+	run.event_happened.connect(func(event: String, _points: int): events.append(event))
+	run.store_spell(kind)
+	run._add_object(-1, 35.0, "ticket")
+	_check(run.release_spell() and run.objects.size() == 1, "Le bonus est hors de portée au lancement")
+	_drive(run, 120)
+	_check(events == ["spell_" + kind, "ticket"], "Le cercle suit le bus sans rejouer le signal d’activation")
+	run.lane_x = 1.0
+	_drive(run, 59)
+	run._add_object(2.0, 4.0, "bumper")
+	run._add_object(0.0, 4.0, "barrier")
+	run._traffic.add_vehicle("car", -1, 0.0, 6.0)
+	_drive(run, 1)
+	_check(run.bumper_health == 1.0 and run.objects.is_empty() == charged and run.traffic.is_empty() == charged,
+		"La dernière image de %s attire encore les cibles autour du bus" % kind)
+	run._add_object(2.0, 4.0, "ticket")
+	run._add_object(2.0, 4.0, "cone")
+	_drive(run, 1)
+	_check(events.count("ticket") == 1 and run.objects.size() == (2 if charged else 3),
+		"À trois secondes, %s cesse de ramasser les bonus et de dégager la route" % kind)
 
 
 func _coop() -> void:
@@ -292,3 +318,18 @@ func _coop() -> void:
 		replay.step(FRAME, IDLE, 1)
 	_check(host.jump_height > 0.0 and not host.can_double_jump() and guest.attack_spell != null
 		and Snapshot.encode_coop(race) == Snapshot.encode_coop(copy), "Rejeu simultané du double saut et du SUPER aigle")
+	race.start(42)
+	_quiet(host)
+	guest.store_spell("magnet")
+	host._add_object(1, 5.0, "ticket")
+	race.step(FRAME, IDLE, 2)
+	copy = Snapshot.decode_coop(Snapshot.encode_coop(race))
+	_check(copy != null and guest.combo_hundredths == 105, "La première collecte revient au lanceur J2")
+	if copy:
+		for replay in [race, copy]:
+			replay.camera_run()._add_object(1, 35.0, "bumper")
+			for frame in 110:
+				replay.step(FRAME, IDLE)
+		_check(host.bumper_health == 1.0 and guest.bumper_health == 0.0
+			and Snapshot.encode_coop(race) == Snapshot.encode_coop(copy),
+			"Après reprise, le bonus suivant revient à J1 même s’il arrive plus tard dans le vortex de J2")

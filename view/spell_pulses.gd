@@ -5,6 +5,7 @@ extends MultiMeshInstance3D
 const Run := preload("res://arcade/run.gd")
 const Props := preload("res://view/road_props.gd")
 const CAPACITY := 256
+const MAGNET_PULL_SECONDS := 0.72
 const GOLD := Color("#ffb122")
 const ICE := Color("#27dcff")
 const PINK := Color("#ff318b")
@@ -221,19 +222,20 @@ func _magnet(run: Run, coach: Transform3D, model: Dictionary, props: Props, hit:
 	var powerful: bool = hit.type == "spell_super_magnet"
 	var primary := PINK if powerful else ICE
 	var accent := GOLD if powerful else Color("#ff454b")
-	var strength := 1.0 - smoothstep(0.45, 1.0, p)
+	var strength := 1.0 - smoothstep(0.94, 1.0, p)
 	var center := coach.origin + Vector3.UP * 0.18
 	var radius := Run.MAGNET_RADIUS
 	if _reduced:
 		_ring(center, radius, primary, strength * 0.65)
 		return
-	var pull := smoothstep(0.0, 1.0, p)
-	_ring(center, radius, primary, 0.65 * strength, 24, p * 3.5, 0.13)
-	_ring(center, lerpf(radius, 1.0, pull), primary, 0.91 * strength, 4, p * 3.8, 0.18, true)
+	var cycle: float = (run.time - hit.start) / MAGNET_PULL_SECONDS
+	var pull := smoothstep(0.0, 1.0, fposmod(cycle, 1.0))
+	_ring(center, radius, primary, 0.65 * strength, 24, cycle * 3.5, 0.13)
+	_ring(center, lerpf(radius, 1.0, pull), primary, 0.91 * strength, 4, cycle * 3.8, 0.18, true)
 	var destination: Vector3 = center + Vector3.UP * (model.height + 0.38)
 	for i in (84 if powerful else 48):
-		var t := fposmod(p + i * 0.618034, 1.0)
-		var a := TAU * (i * 0.25 + t * 0.78 - p * 0.95)
+		var t := fposmod(cycle + i * 0.618034, 1.0)
+		var a := TAU * (i * 0.25 + t * 0.78 - cycle * 0.95)
 		var point := center.lerp(destination, t * t) + Vector3(cos(a), 0, sin(a)) * (radius * (1.0 - t))
 		_star(point, 0.52 * (1.0 - t * 0.42), primary if i % 3 else accent, strength, 2.0, -a / TAU)
 	# Cibler l'autre bus dans le repère du lanceur, même quand J2 est devant.
@@ -244,10 +246,13 @@ func _magnet(run: Run, coach: Transform3D, model: Dictionary, props: Props, hit:
 			partner.jump_height + model.height, run.road_z - partner.road_z)
 	for i in hit.items.size():
 		var item: Dictionary = hit.items[i]
-		var src := _origin(run, item) + Vector3.UP * 0.88
-		var t := smoothstep(0, 0.71 + 0.045 * (i % 6), p)
+		var start: float = item.get("start", hit.start)
+		var duration := minf(MAGNET_PULL_SECONDS, hit.start + hit.duration - start)
+		var progress := (run.time - start) / duration
+		var t := smoothstep(0, 0.71 + 0.045 * (i % 6), progress)
 		if t >= 1.0:
 			continue
+		var src := _origin(run, item) + Vector3.UP * 0.88
 		var arc := 4.0 * t * (1.0 - t)
 		var target := partner_target if item.get("recipient", run.player_index) != run.player_index else destination
 		var point := src.lerp(target, t)
@@ -259,7 +264,7 @@ func _magnet(run: Run, coach: Transform3D, model: Dictionary, props: Props, hit:
 			_absorb(props, item.type, point, t)
 		else:
 			# Les véhicules et les gros obstacles se désagrègent au contact du champ.
-			_burst(src, minf(1.0, p * 2.3), accent, 1.8)
+			_burst(src, minf(1.0, progress * 2.3), accent, 1.8)
 
 
 func _absorb(props: Props, kind: String, point: Vector3, t: float) -> void:

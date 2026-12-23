@@ -179,6 +179,10 @@ func orders_position() -> float:
 
 func restore_run(run, position: Variant, orders: Variant = null) -> void:
 	start_run(run.speed, false)
+	for player in run.contact_drivers():
+		for hit: Dictionary in player.impacts:
+			if hit.type in ["spell_magnet", "spell_super_magnet"] and hit.duration == Run.MAGNET_SECONDS:
+				_play_effect(_samples[hit.type], 0.0, 1.0, player.time - hit.start)
 	if run.boss != null and position is float and is_finite(position) and position >= 0.0:
 		var tracks := {
 			"nyc_taxi": _taxi_boss_loop, "alien": _alien_boss_loop, SPIDER_ID: _spider_boss_loop,
@@ -371,10 +375,10 @@ func play_spin(completed: int) -> void:
 	_play_effect(_samples["spin"], 0.0, [1.0, 1.125, 1.25, 1.5][mini(completed, 3)])
 
 
-func _play_effect(sample: AudioStream, gain_db: float, pitch: float) -> void:
+func _play_effect(sample: AudioStream, gain_db: float, pitch: float, offset := 0.0) -> void:
 	if _tones.playing:
 		var playback := _tones.get_stream_playback() as AudioStreamPlaybackPolyphonic
-		playback.play_stream(sample, 0.0, gain_db, pitch, AudioServer.PLAYBACK_TYPE_DEFAULT, _tones.bus)
+		playback.play_stream(sample, offset, gain_db, pitch, AudioServer.PLAYBACK_TYPE_DEFAULT, _tones.bus)
 
 func set_suspended(suspended: bool) -> void:
 	for player in [motor, rocket, cue, _tones, boss_music, alien_flight, spider_cannon, surfer_waves]:

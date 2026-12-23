@@ -1309,11 +1309,11 @@ func _test_coop_snowplow() -> void:
 		var collector := race.players[player]
 		var offset := collector.road_z - driver.road_z
 		var flake := {"id": -1, "type": "snowflake", "z": offset + 0.1, "lane": collector.lane_x, "passed": false}
-		var cone := {"id": -2, "type": "cone", "z": offset + 14.0, "lane": -2.0, "passed": false}
+		var cone := {"id": -2, "type": "cone", "z": offset + 14.0, "lane": collector.lane_x - 0.5, "passed": false}
 		driver.objects.assign([flake, cone])
 		driver._next_road_item_z = INF
 		driver._traffic._next_spawn = INF
-		var car := driver._traffic.add_vehicle("car", 1, 2.0, offset + 17.0)
+		var car := driver._traffic.add_vehicle("car", 1, collector.lane_x + 0.5, offset + 17.0)
 		car.speed = 0.0
 		race.step(1.0 / 60.0, commands)
 		var label := "Flocon déclenché par J%d" % (player + 1)
@@ -1325,12 +1325,17 @@ func _test_coop_snowplow() -> void:
 		var truck := road._snowplow
 		_check(truck.visible and road._visible_props.has(cone.id) and road._traffic._vehicles.has(car.id),
 			label + " rend le camion, le cône et la voiture à déblayer")
-		var start_z := driver.road_z - truck.position.z
+		var start := Run.Road.metres_at_z(driver.road_z - truck.position.z)
+		var lane := collector.lane_x
 		for frame in 3:
 			race.step(0.2, commands)
 		road.render_run(driver)
-		_check(truck.visible and is_equal_approx(driver.road_z - truck.position.z - start_z, 30.0),
+		var z := driver.road_z - truck.position.z
+		_check(truck.visible and is_equal_approx(Run.Road.metres_at_z(z) - start, 30.0),
 			label + " fait avancer le camion de 30 m dans le repère commun")
+		_check(is_equal_approx(truck.position.x, Run.road_x(z) + lane * Run.LANE_WIDTH)
+			and is_equal_approx(truck.basis.x.length() * Run.Road.ROAD_HALF_WIDTH, Run.LANE_WIDTH),
+			label + " centre la lame de deux voies sur le lanceur même sur une route à cinq voies")
 		var cone_node: MeshInstance3D = road._visible_props.get(cone.id)
 		var car_node: MeshInstance3D = road._traffic._vehicles.get(car.id)
 		_check(cone_node != null and cone_node.position.y > 0.0 and car_node != null and car_node.position.y > 0.0,
@@ -2189,6 +2194,8 @@ func _test() -> void:
 		"La fusée projette une lueur sur les surfaces visibles")
 	_check(is_equal_approx(fx._motor.position.y, MODEL.height + 0.20), "Moteur fixé sur le toit")
 	_check(sound.rocket.playing, "Boucle de fusée")
+	for kind in ["spell_magnet", "spell_super_magnet"]:
+		_check(is_equal_approx(sound._samples[kind].get_length(), 3.0), "Trois secondes de son pour " + kind)
 	for kind in ["pothole", "cone", "barrier", "oil", "repair", "boost", "spin", "lap", "toll_barrier", "toll_easy", "toll_hard"]:
 		var wav: AudioStreamWAV = sound._samples[kind]
 		_check(wav.get_length() > 0.17 and not wav.data.is_empty(), "Synthèse de " + kind)

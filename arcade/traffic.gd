@@ -135,7 +135,7 @@ func _activate_pattern_traffic(run, leader, drivers: Array) -> void:
 
 func _pattern_clear(run, plan: Dictionary, start_z: float, pace: float, duration: float, drivers: Array) -> bool:
 	for z: float in [start_z, plan.z]:
-		if Road.is_stop_clearway(z) or run.toll_clearway_at(z) or run._snowplow_at(z) != null:
+		if Road.is_stop_clearway(z) or run.toll_clearway_at(z) or run._snowplow_at(z, plan.lane) != null:
 			return false
 	var low := minf(start_z, plan.z) - PATTERN_CLEARANCE
 	var high := maxf(start_z, plan.z) + PATTERN_CLEARANCE
@@ -205,7 +205,7 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 		if vehicle.has("pattern_z") and Road.is_stop_clearway(run.road_z + vehicle.z):
 			vehicles.remove_at(index)
 			continue
-		var plow = run._snowplow_at(run.road_z + vehicle.z)
+		var plow = run._snowplow_at(run.road_z + vehicle.z, vehicle.lane)
 		if plow != null:
 			plow._record_snowplowed(vehicle, "traffic", run.road_z - plow.road_z)
 			vehicles.remove_at(index)
@@ -241,7 +241,7 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 
 
 func _try_spawn(run, drivers: Array, lap: int, spawn_z: float, lane: int, direction: int, bus: bool) -> bool:
-	if Road.is_stop_clearway(spawn_z) or run.toll_clearway_at(spawn_z) or run._snowplow_at(spawn_z) != null:
+	if Road.is_stop_clearway(spawn_z) or run.toll_clearway_at(spawn_z) or run._snowplow_at(spawn_z, lane) != null:
 		return false
 	var ahead: float = spawn_z - run.road_z
 	for vehicle in vehicles:

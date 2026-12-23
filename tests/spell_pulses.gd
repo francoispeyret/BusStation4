@@ -91,6 +91,20 @@ func _test() -> void:
 			_check(shield._burst.visible and shield._panel.visible, "Le verre se reforme après un choc.")
 		_drive(60)
 		_road.render_run(_run)
+		if kind in ["magnet", "super_magnet"]:
+			var pulses := _road._effects._pulses
+			_check(pulses.visible and pulses._used == 0, "Le vortex de %s continue après la première collecte" % kind)
+			_drive(90)
+			_run._add_object(_run.lane_x + 1.0, 4.0, "ticket")
+			_drive(6)
+			await _sample(kind + "_fin")
+			_road.render_run(_run)
+			_check(pulses._used == 1, "Une nouvelle aspiration de %s anime seulement le dernier bonus" % kind)
+			_drive(13)
+			_road.render_run(_run)
+			_check(pulses.visible, "Le vortex de %s reste visible jusqu’à la dernière image" % kind)
+			_drive(1)
+			_road.render_run(_run)
 		if kind != "super_shield":
 			_check(not _road._effects._pulses.visible, "Fin de l’effet de " + kind)
 	_run.start(23)
@@ -164,7 +178,7 @@ func _test_coop() -> void:
 		race.step(FRAME, [Vector4.ZERO, Vector4.ZERO])
 	_road.render_run(first)
 	_check(pulses.visible and pulses._used == 0 and not _road._effects._pulses.visible,
-		"À la fin du vortex, seul le pilote qui a réussi ses figures reçoit les ailes")
+		"Les ailes du pilote qui a réussi ses figures cohabitent avec son vortex")
 	# Les deux appuis renforcés à pleine vitesse donnent l'écart maximal.
 	for jumper: Run in race.players:
 		race.start(23)
