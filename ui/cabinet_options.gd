@@ -25,6 +25,8 @@ var talent_points: int:
 		talent_points_changed.emit()
 var talent_ranks: Dictionary:
 	get: return _store.values.talent_ranks.duplicate()
+var talent_refund: int:
+	get: return _store.talent_refund()
 var completed_quests: Dictionary:
 	get: return _store.completed_quests.duplicate()
 var feedback: String:
@@ -196,6 +198,14 @@ func buy_talent(id: String) -> bool:
 	if bought or before != talent_points:
 		talent_points_changed.emit()
 	return bought
+
+
+func reset_talents() -> bool:
+	var before := talent_points
+	var reset := _store.reset_talents()
+	if reset or before != talent_points:
+		talent_points_changed.emit()
+	return reset
 
 
 func get_coach() -> String:

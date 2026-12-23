@@ -25,7 +25,7 @@ var _achieved: Label
 var _remaining: Label
 var _earned: Label
 var _completed := {}
-var _star := Talents.icon(9)
+var _star := Talents.icon(Talents.STAR_ICON)
 
 
 func _ready() -> void:

@@ -9,7 +9,12 @@ const IRON := Color("20213f")
 const GOLD := Color("ffac1d")
 const LAMP := Color("ffdf8c")
 const FLOOR := Color("736484")
-const AISLES := [-4.16, 0.0, 4.16]
+# Centre des abat-jours au repos. Les deux suspensions du fond sont plus hautes
+# pour s’aligner à l’écran sur la rangée du premier plan.
+const SHADES := [
+	Vector3(-4.16, 3.76, -1.0), Vector3(0, 3.76, -1.0), Vector3(4.16, 3.76, -1.0),
+	Vector3(-2.92, 4.12, -4.7), Vector3(2.92, 4.12, -4.7),
+]
 const CEILING := 6.58
 const SOCKET_HEIGHT := 0.54
 const SHADE_CENTER := 0.18
@@ -20,6 +25,7 @@ const RIM_WIDTH := 0.144
 const RIM_DEPTH := 0.105
 var luminous := Geometry.new()
 var pavement := Geometry.new()
+var pit := Geometry.new()
 
 
 func build() -> void:
@@ -30,7 +36,7 @@ func build() -> void:
 	_furniture()
 
 
-# Inclure le marquage de la fosse dans la zone non interactive.
+# Le marquage au sol fait partie de la zone de sélection de la fosse.
 static func hits_pit(origin: Vector3, direction: Vector3) -> bool:
 	var hit = Plane(Vector3.UP, 0.008).intersects_ray(origin, direction)
 	return hit != null and hit.z >= LIP - RIM_DEPTH and hit.x >= LEFT - RIM_WIDTH and hit.x <= RIGHT + RIM_WIDTH
@@ -46,20 +52,20 @@ func _foundation() -> void:
 	for i in 2:
 		var x := LEFT if i == 0 else RIGHT
 		var side := -1 if i == 0 else 1
-		box(Vector3(x + side * RIM_WIDTH * 0.5, 0.003, LIP + 5), Vector3(RIM_WIDTH, 0.008, 10), GOLD)
-		box(Vector3(x + side * 0.105, -1.06, LIP + 5), Vector3(0.2, 2.12, 10), Color("4a3a57"))
-		box(Vector3(x, -0.175, LIP + 5), Vector3(0.05, 0.06, 10), IRON)
-		box(Vector3(x - side * 0.05, -0.36, 1.32), Vector3(0.07, 0.235, 0.68), IRON)
+		pit.box(Vector3(x + side * RIM_WIDTH * 0.5, 0.003, LIP + 5), Vector3(RIM_WIDTH, 0.008, 10), GOLD)
+		pit.box(Vector3(x + side * 0.062, -1.06, LIP + 5), Vector3(0.12, 2.12, 10), Color("4a3a57"))
+		pit.box(Vector3(x, -0.175, LIP + 5), Vector3(0.05, 0.06, 10), IRON)
+		pit.box(Vector3(x - side * 0.05, -0.36, 1.32), Vector3(0.07, 0.235, 0.68), IRON)
 		luminous.box(Vector3(x - side * 0.09, -0.36, 1.32), Vector3(0.055, 0.155, 0.59), LAMP)
 	var middle := (LEFT + RIGHT) * 0.5
-	box(Vector3(middle, 0.003, LIP - RIM_DEPTH * 0.5), Vector3(RIGHT - LEFT + 2.0 * RIM_WIDTH, 0.008, RIM_DEPTH), GOLD)
-	box(Vector3(middle, -1.1, LIP - 0.075), Vector3(1.55, 2.2, 0.16), IRON)
-	box(Vector3(middle, -1.95, LIP + 5), Vector3(1.55, 0.1, 10), IRON)
+	pit.box(Vector3(middle, 0.003, LIP - RIM_DEPTH * 0.5), Vector3(RIGHT - LEFT + 2.0 * RIM_WIDTH, 0.008, RIM_DEPTH), GOLD)
+	pit.box(Vector3(middle, -1.1, LIP - 0.045), Vector3(RIGHT - LEFT, 2.2, 0.10), IRON)
+	pit.box(Vector3(middle, -1.95, LIP + 5), Vector3(1.55, 0.1, 10), IRON)
 	for i in 8:
 		var y := -0.18 * (i + 2.5)
 		var z := LIP + 0.15 + i * 0.29
-		box(Vector3(middle, y - 0.1, z), Vector3(0.97, 0.2, 0.3), STEEL)
-		box(Vector3(middle, y, z + 0.106), Vector3(0.97, 0.012, 0.08), Color("d27d1f"))
+		pit.box(Vector3(middle, y - 0.1, z), Vector3(0.97, 0.2, 0.3), STEEL)
+		pit.box(Vector3(middle, y, z + 0.106), Vector3(0.97, 0.012, 0.08), Color("d27d1f"))
 
 
 func _hall() -> void:

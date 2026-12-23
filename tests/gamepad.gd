@@ -165,7 +165,9 @@ func _check_menus(arcade: Node) -> void:
 	_check(arcade.screen == arcade.Screen.WORKSHOP, "A ouvre l’atelier")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_tap(JOY_BUTTON_DPAD_RIGHT)
-	_check(arcade._workshop != null and arcade._workshop._focus == 1, "La croix passe des pneus au moteur")
+	_check(arcade._workshop != null and arcade._workshop._focus == 3, "La croix passe des pneus au compresseur")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(arcade._workshop._focus == 1, "La croix passe du compresseur au moteur")
 	_tap(JOY_BUTTON_A)
 	var talents := arcade._workshop.get_node("Talents") as Control
 	_check(talents.visible and talents.get_node("Talent0").has_focus(), "A ouvre directement les talents")

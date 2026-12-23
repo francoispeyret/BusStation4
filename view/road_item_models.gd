@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 ## Maillages partagés. Chaque objet a une surface mate et des repères lisibles de nuit.
 

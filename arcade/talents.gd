@@ -1,17 +1,38 @@
 extends RefCounted
-## Chaque rang du garage coûte un point. Une clé absente représente le rang zéro.
+## Une clé absente représente le rang zéro.
 
 const BASE_SPELL_CAPACITY := 1
 const BRANCHES := [
 	["dodge", "offroad", "hydro"],
 	["speed", "rocket"],
 	["capacity", "swap", "direct"],
+	["airstyle_small", "airstyle_big"],
 ]
 const LIMITS := {
 	"dodge": 3, "offroad": 3, "hydro": 3,
 	"speed": 10, "rocket": 1,
 	"capacity": 2, "swap": 1, "direct": 1,
+	"airstyle_small": 1, "airstyle_big": 1,
 }
+
+
+static func cost(id: String) -> int:
+	return 3 if id in ["airstyle_small", "airstyle_big"] else 1
+
+
+static func spent(ranks: Dictionary) -> int:
+	var total := 0
+	for id in LIMITS:
+		total += cost(id) * int(ranks.get(id, 0))
+	return total
+
+
+static func airstyle_small_threshold(ranks: Dictionary) -> int:
+	return 3 - int(ranks.get("airstyle_small", 0))
+
+
+static func airstyle_big_threshold(ranks: Dictionary) -> int:
+	return 4 - int(ranks.get("airstyle_big", 0))
 
 
 static func valid_ranks(ranks: Dictionary) -> bool:

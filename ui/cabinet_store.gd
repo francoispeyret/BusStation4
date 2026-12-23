@@ -33,6 +33,7 @@ var _player_path: String
 var _settings_path: String
 var _session_scores := {}
 var _coach_progress: Dictionary[String, Dictionary] = {}
+var _legacy_capacity := false
 
 
 func _init(directory: String, settings_directory := "") -> void:
@@ -112,6 +113,7 @@ func _read_career(profile: Dictionary) -> void:
 	var balance = profile.get("talent_points")
 	values.talent_points = int(balance) if _valid("talent_points", balance) else 0
 	# JSON relit aussi les entiers comme des flottants. Isoler les entrées invalides.
+	_legacy_capacity = false
 	var ranks := {}
 	var raw = profile.get("talent_ranks")
 	if raw is Dictionary:
@@ -121,6 +123,7 @@ func _read_career(profile: Dictionary) -> void:
 				continue
 			# L’ancien troisième rang de capacité reste au maximum, sans toucher au solde.
 			if id == "capacity" and rank == 3:
+				_legacy_capacity = true
 				rank = Talents.LIMITS.capacity
 			if rank >= 0 and rank <= Talents.LIMITS[id]:
 				ranks[id] = int(rank)
@@ -159,12 +162,38 @@ func buy_talent(id: String) -> bool:
 		return false
 	_read_career(profile)
 	var rank: int = values.talent_ranks.get(id, 0)
-	if values.talent_points <= 0 or rank >= Talents.LIMITS[id]:
+	var price := Talents.cost(id)
+	if values.talent_points < price or rank >= Talents.LIMITS[id]:
 		return false
 	# Le nouveau rang et le débit sont validés par un seul renommage atomique.
-	profile.talent_points = values.talent_points - 1
-	profile.talent_ranks = values.talent_ranks.duplicate()
+	profile.talent_points = values.talent_points - price
+	# Conserver la trace d’un ancien troisième rang payé jusqu’au remboursement.
+	if not profile.get("talent_ranks") is Dictionary:
+		profile.talent_ranks = {}
 	profile.talent_ranks[id] = rank + 1
+	if not write_json(_player_path, profile):
+		return false
+	_read_career(profile)
+	return true
+
+
+func talent_refund() -> int:
+	var paid := Talents.spent(values.talent_ranks) + int(_legacy_capacity)
+	return mini(paid, maxi(0, Career.MAX_POINTS - values.talent_points))
+
+
+func reset_talents() -> bool:
+	var profile = read_json(_player_path)
+	if not profile is Dictionary:
+		return false
+	var ranks: Dictionary = values.talent_ranks
+	var refund := talent_refund()
+	_read_career(profile)
+	# Ne pas annuler un nouvel achat d’une autre session sans confirmation.
+	if refund == 0 or refund != talent_refund() or ranks != values.talent_ranks:
+		return false
+	profile.talent_points = values.talent_points + refund
+	profile.talent_ranks = {}
 	if not write_json(_player_path, profile):
 		return false
 	_read_career(profile)

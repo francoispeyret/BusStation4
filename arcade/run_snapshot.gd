@@ -132,14 +132,21 @@ static func decode(bytes: PackedByteArray) -> Run:
 static func _validate_player(run: Run) -> bool:
 	if not Run.EpicSpell.valid(run):
 		return false
+	if not Run.Talents.valid_ranks(run.talent_ranks) or (not run.career and not run.talent_ranks.is_empty()):
+		return false
 	if run.airstyle_count < 0 or run._airstyle_draws < 0 or run.airstyle_pending.size() > run._airstyle_draws:
 		return false
 	if run._airstyle_draws == 0:
 		if run.airstyle_figures != 0 or not run.airstyle_rarity.is_empty() or not run.airstyle_reward.is_empty():
 			return false
-	elif run.airstyle_figures < 3 or (run.airstyle_figures == 3 and run.airstyle_rarity == "R") \
-			or run.airstyle_reward not in Run.AIRSTYLE_REWARDS.get(run.airstyle_rarity, []):
-		return false
+	else:
+		# La course garde les talents de son départ, même après une réinitialisation au garage.
+		var figures := run.airstyle_figures
+		if figures < Run.Talents.airstyle_small_threshold(run.talent_ranks) \
+				or (figures < Run.Talents.airstyle_big_threshold(run.talent_ranks) and run.airstyle_rarity in ["R", "EPIC"]) \
+				or (run.airstyle_rarity == "EPIC" and (run.airstyle_reward == Run.EpicSpell.GIGA) != (figures >= 8)) \
+				or run.airstyle_reward not in Run.AIRSTYLE_REWARDS.get(run.airstyle_rarity, []):
+			return false
 	if not run.airstyle_pending.is_empty():
 		if run.spell_queue.size() != run.spell_capacity():
 			return false
@@ -168,8 +175,7 @@ static func _validate_player(run: Run) -> bool:
 		return false
 	if not is_finite(run._jump_rate) or run._jump_rate < 0.0 or (run._jump_rate > 0.0) != (run._jump_peak > 0.0):
 		return false
-	if not Run.Talents.valid_ranks(run.talent_ranks) or (not run.career and not run.talent_ranks.is_empty()) \
-			or not is_finite(run._dodge_ready_at) or run._dodge_penalty < 0 or run._dodge_penalty > 3 \
+	if not is_finite(run._dodge_ready_at) or run._dodge_penalty < 0 or run._dodge_penalty > 3 \
 			or run._rocket_roll_lap < 0 or not is_finite(run._slip_scale) or run._slip_scale < 0.7 or run._slip_scale > 1.0:
 		return false
 	if not run._legacy_spells.is_empty():

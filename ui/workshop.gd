@@ -7,10 +7,13 @@ signal closed
 const Depot := preload("res://view/garage/depot.gd")
 const ObjectivesPanel := preload("res://ui/workshop_objectives.gd")
 const TreePanel := preload("res://ui/talent_tree.gd")
+const ResetPanel := preload("res://ui/workshop_reset.gd")
+enum Station { WHEELS, ENGINE, CABIN, AIRSTYLE, BOARD, PIT }
+const STATION_NAMES := ["Esquive", "Vitesse de pointe", "File de pouvoirs", "AIRSTYLE", "Objectifs", "Réinitialiser les talents"]
+const ORDER := [Station.WHEELS, Station.AIRSTYLE, Station.ENGINE, Station.BOARD, Station.CABIN]
 # Le cadrage s’effectue dans la scène 3D. Le poste reste visible à côté du panneau.
-const EYES := [Vector3(-1.6, 1.92, 6.35), Vector3(0, 2.04, 6.06), Vector3(1.33, 1.87, 6.45)]
-const TARGETS := [Vector3(-3.59, 0.87, 0.66), Vector3(-0.08, 1.36, -1.60), Vector3(3.43, 0.67, 0.50)]
-const CHANNELS := [Color.RED, Color.GREEN, Color.BLUE]
+const EYES := [Vector3(-1.6, 1.92, 6.35), Vector3(0, 2.04, 6.06), Vector3(1.33, 1.87, 6.45), Vector3(-1.28, 1.88, 2.45)]
+const TARGETS := [Vector3(-3.59, 0.87, 0.66), Vector3(-0.08, 1.36, -1.60), Vector3(3.43, 0.67, 0.50), Vector3(-2.78, 1.04, -3.2)]
 const REFERENCE := Vector2(1672, 941)
 const FOCAL_LENGTH := 1500.0
 const HIT_MARGIN := 18.0 # En pixels du cadrage de référence.
@@ -22,6 +25,7 @@ const HIT_MARGIN := 18.0 # En pixels du cadrage de référence.
 @onready var _outline: ShaderMaterial = $Picture.material
 @onready var _objectives: ObjectivesPanel = $ObjectivesPanel
 @onready var _tree: TreePanel = $Talents
+@onready var _reset: ResetPanel = $ResetPanel
 @onready var _home := _camera.transform
 
 var profile: Node
@@ -37,27 +41,34 @@ var reduced_motion := false:
 				_travel.custom_step(1.0)
 
 var _copies: Dictionary[MeshInstance3D, MeshInstance3D] = {}
+var _ink := StandardMaterial3D.new()
+var _occluder: StandardMaterial3D
 var _mask_camera: Camera3D
 var _focus := -1
 var _highlighted := -1
 var _areas: Array[PackedVector2Array] = []
+var _margins: Array[PackedVector2Array] = []
 var _pointer := Vector2(-1, -1)
 
 
 func _ready() -> void:
 	_mask_camera = _camera.duplicate()
 	_mask.add_child(_mask_camera)
-	for i in CHANNELS.size():
-		var ink := StandardMaterial3D.new()
-		ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		ink.cull_mode = BaseMaterial3D.CULL_DISABLED
-		ink.albedo_color = CHANNELS[i]
+	# Le poste choisi est blanc. Les autres cachent les parties situées derrière eux.
+	_ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ink.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_occluder = _ink.duplicate()
+	_occluder.albedo_color = Color.BLACK
+	for i in _garage.stations.size():
 		var station: Node3D = _garage.stations[i]
-		_areas.append(_hit_area(station))
+		if i != Station.PIT:
+			var hull := _hit_area(station)
+			_areas.append(hull)
+			_margins.append(Geometry2D.offset_polygon(hull, HIT_MARGIN, Geometry2D.JOIN_SQUARE)[0])
 		for part: MeshInstance3D in station.get_children():
 			var copy := MeshInstance3D.new()
 			copy.mesh = part.mesh
-			copy.material_override = ink
+			copy.material_override = _occluder
 			_mask.add_child(copy)
 			_copies[part] = copy
 	_garage.set_reduced_motion(reduced_motion)
@@ -66,6 +77,7 @@ func _ready() -> void:
 	_outline.set_shader_parameter("zones", _mask.get_texture())
 	_tree.dismissed.connect(_back)
 	_objectives.dismissed.connect(_back)
+	_reset.dismissed.connect(_back)
 	$Back.pressed.connect(_back)
 	$Objectives.pressed.connect(_open_objectives)
 	for button: Button in [$Back, $Objectives]:
@@ -101,6 +113,7 @@ func _resize() -> void:
 	_mask.size = resolution
 	_frame(false)
 	_objectives.arrange(size)
+	_reset.position = ((size - _reset.size) * 0.5).round()
 	_outline.set_shader_parameter("radius", Vector2.ONE * 2.45 / size)
 	_clear()
 
@@ -123,7 +136,7 @@ func _frame(animate: bool) -> void:
 			_tree.position = Vector2((size.x - _tree.size.x) / 2, size.y - _tree.size.y - margin)
 			goal.basis *= Basis(Vector3.RIGHT, -atan(half_height * span.y / size.y))
 		else:
-			var left := _station == 0
+			var left := _station in [Station.WHEELS, Station.AIRSTYLE]
 			_tree.position = Vector2(margin if left else size.x - margin - _tree.size.x,
 				(size.y - _tree.size.y) * 0.5)
 			half_height = maxf(half_height, 0.30 * size.y / (size.x - span.x))
@@ -154,36 +167,47 @@ func _set_camera(pose: Transform3D, fov: float) -> void:
 
 
 func _set_modal(opened: bool) -> void:
-	_clear()
+	_pointer = Vector2(-1, -1)
+	mouse_default_cursor_shape = CURSOR_ARROW
+	_highlight(-1 if opened else _focus)
 	$Back.visible = not opened
 	$Objectives.visible = not opened
 	$Dim.visible = opened
 
 
 func _open_objectives() -> void:
-	_set_modal(true)
-	_objectives.open(profile.completed_quests if profile else {})
+	_focus = -1
+	_open_station(Station.BOARD)
 
 
-func _open_tree(index: int) -> void:
+func _open_station(index: int) -> void:
 	_set_modal(true)
 	_station = index
-	_tree.open(index, profile)
-	_frame(true)
+	match index:
+		Station.BOARD:
+			_objectives.open(profile.completed_quests if profile else {})
+		Station.PIT:
+			_reset.open(profile)
+		_:
+			_tree.open(index, profile)
+			_frame(true)
 
 
 func _back() -> void:
-	if _objectives.visible:
-		_objectives.hide()
-		_set_modal(false)
-		$Objectives.grab_focus()
-	elif _tree.visible:
-		_tree.hide()
-		_set_modal(false)
-		_station = -1
-		_frame(true)
-	else:
+	if not $Dim.visible:
 		closed.emit()
+		return
+	var zoomed := _tree.visible
+	var shortcut := _objectives.visible and _focus < 0
+	_objectives.hide()
+	_reset.hide()
+	_tree.hide()
+	_station = -1
+	_set_modal(false)
+	if zoomed:
+		_frame(true)
+	if shortcut:
+		$Objectives.grab_focus()
 
 
 # Coordonnées centrées sur l’axe optique de la caméra en vue d’ensemble.
@@ -197,31 +221,40 @@ func _hit_area(station: Node3D) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for part: MeshInstance3D in station.get_children():
 		var view := _home.affine_inverse() * part.global_transform
-		var vertices: PackedVector3Array = part.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		for vertex in vertices:
-			points.append(_project(view * vertex))
-	var hull := Geometry2D.convex_hull(points)
-	return Geometry2D.offset_polygon(hull, HIT_MARGIN, Geometry2D.JOIN_SQUARE)[0]
+		for surface in part.mesh.get_surface_count():
+			var vertices: PackedVector3Array = part.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+			for vertex in vertices:
+				points.append(_project(view * vertex))
+	return Geometry2D.convex_hull(points)
 
 
 func _pick_station(ray: Vector3) -> int:
 	if Depot.hits_pit(_home.origin, ray):
-		return -1
+		return Station.PIT
 	var point := _project(_home.basis.inverse() * ray)
-	for i in _areas.size():
-		if Geometry2D.is_point_in_polygon(point, _areas[i]):
-			return i
+	# La silhouette du tableau ou du compresseur prime sur la marge du premier plan.
+	for shapes in [_areas, _margins]:
+		for i in shapes.size():
+			if Geometry2D.is_point_in_polygon(point, shapes[i]):
+				return i
 	return -1
 
 
 func _highlight(station: int) -> void:
 	if _highlighted == station:
 		return
+	if _highlighted >= 0:
+		for part in _garage.stations[_highlighted].get_children():
+			_copies[part].material_override = _occluder
 	_highlighted = station
+	$StationName.visible = station >= 0
+	if station >= 0:
+		$StationName.text = STATION_NAMES[station]
+		for part in _garage.stations[station].get_children():
+			_copies[part].material_override = _ink
 	# Une sélection peut commencer même quand les animations sont coupées.
 	_mask.render_target_update_mode = SubViewport.UPDATE_ONCE if station >= 0 else SubViewport.UPDATE_DISABLED
-	var color: Color = CHANNELS[station] if station >= 0 else Color.BLACK
-	_outline.set_shader_parameter("channel", Vector3(color.r, color.g, color.b))
+	_outline.set_shader_parameter("active", station >= 0)
 
 
 func _clear() -> void:
@@ -245,7 +278,7 @@ func _aim(point: Vector2, click: bool) -> void:
 		var center := _camera.unproject_position(_garage.lamp_center(lamp))
 		_garage.kick_lamp(lamp, 1.0 if pixel.x <= center.x else -1.0)
 	elif station >= 0:
-		_open_tree(station)
+		_open_station(station)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -281,18 +314,31 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and _focus >= 0:
 		get_viewport().set_input_as_handled()
-		_open_tree(_focus)
+		_open_station(_focus)
 	elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") \
 			or event.is_action_pressed("ui_down"):
-		var direction := -1 if event.is_action_pressed("ui_left") else 1
-		_focus = (0 if direction > 0 else 2) if _focus < 0 else posmod(_focus + direction, 3)
-		$Back.release_focus()
-		$Objectives.release_focus()
-		_pointer = Vector2(-1, -1)
-		mouse_default_cursor_shape = CURSOR_ARROW
-		_highlight(_focus)
+		if event.is_action_pressed("ui_down"):
+			_select_station(Station.PIT if _focus >= 0 else Station.WHEELS)
+		else:
+			var direction := -1 if event.is_action_pressed("ui_left") else 1
+			var index := ORDER.find(Station.ENGINE if _focus == Station.PIT else _focus)
+			if index < 0:
+				index = -1 if direction > 0 else 0
+			_select_station(ORDER[posmod(index + direction, ORDER.size())])
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_up"):
-		_clear()
-		$Back.grab_focus()
+		if _focus == Station.PIT:
+			_select_station(Station.ENGINE)
+		else:
+			_clear()
+			$Back.grab_focus()
 		get_viewport().set_input_as_handled()
+
+
+func _select_station(index: int) -> void:
+	$Back.release_focus()
+	$Objectives.release_focus()
+	_focus = index
+	_pointer = Vector2(-1, -1)
+	mouse_default_cursor_shape = CURSOR_ARROW
+	_highlight(_focus)

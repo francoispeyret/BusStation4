@@ -14,7 +14,7 @@ func _initialize() -> void:
 	_test_saves()
 	_test_old_queue()
 	if not failed:
-		print("Huit talents vérifiés en course solo, y compris à la reprise.")
+		print("Talents du garage vérifiés en course solo, y compris à la reprise.")
 	quit(1 if failed else 0)
 
 

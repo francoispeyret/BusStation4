@@ -3374,14 +3374,16 @@ func _advance_jump(dt: float) -> void:
 		_reset_jump()
 		if active_spell in ["jump", "double_jump"]:
 			_advance_spell()
-		if figures >= 3 and health > 0.0 and phase in ["driving", "pulling_in", "boss_intro"]:
+		if figures >= Talents.airstyle_small_threshold(talent_ranks) and health > 0.0 \
+				and phase in ["driving", "pulling_in", "boss_intro"]:
 			_grant_airstyle(figures)
 
 
-static func _airstyle_rarity(figures: int, roll: int) -> String:
+static func _airstyle_rarity(figures: int, roll: int, ranks: Dictionary = {}) -> String:
 	if figures >= 6:
 		return "EPIC"
-	if figures == 3:
+	# À trois figures, le grand palier peut être atteint dès le premier gain.
+	if figures < Talents.airstyle_big_threshold(ranks):
 		return "C" if roll <= 75 else "U"
 	if roll <= 20:
 		return "C"
@@ -3396,7 +3398,7 @@ func _grant_airstyle(figures: int) -> void:
 	rng.seed = hash(Vector3i(course_seed, player_index, _airstyle_draws))
 	_airstyle_draws += 1
 	airstyle_figures = figures
-	airstyle_rarity = _airstyle_rarity(figures, rng.randi_range(1, 100))
+	airstyle_rarity = _airstyle_rarity(figures, rng.randi_range(1, 100), talent_ranks)
 	var choices: Array[String] = []
 	var driver = world_driver()
 	for kind: String in AIRSTYLE_REWARDS[airstyle_rarity]:

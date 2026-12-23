@@ -1,13 +1,15 @@
 extends "res://ui/garage_panel.gd"
-## Une branche par poste. Les trois branches utilisent le même solde de carrière.
+## Une branche par poste. Toutes les branches utilisent le même solde de carrière.
 
 const Talents := preload("res://arcade/talents.gd")
 const ICONS := preload("res://ui/icons/talents.svg")
-const TITLES := ["Esquive", "Vitesse de pointe", "File de pouvoirs"]
+const STAR_ICON := 11
+const TITLES := ["Esquive", "Vitesse de pointe", "File de pouvoirs", "AIRSTYLE"]
 const NAMES := {
 	"dodge": "Esquive", "offroad": "Tout-terrain", "hydro": "Hydrophobe",
 	"speed": "Vitesse max.", "rocket": "Fusée",
 	"capacity": "Capacité", "swap": "Permutation", "direct": "Accès direct",
+	"airstyle_small": "Petit combo", "airstyle_big": "Grand combo",
 }
 const HINTS := {
 	"dodge": "Chaque rang ajoute 0,3 voie à la première esquive. Les suivantes sont plus courtes si tu les enchaînes.",
@@ -18,6 +20,8 @@ const HINTS := {
 	"capacity": "Tu commences avec une place. Chaque rang en ajoute une, jusqu’à trois pouvoirs.",
 	"swap": "Avec Tab ou Y / triangle, décale le premier pouvoir en fin de file.",
 	"direct": "Utilise les touches 1 à 3 ou le bouton de chaque pouvoir pour le déclencher directement.",
+	"airstyle_small": "Dès deux figures en un saut, gagne un pouvoir commun ou peu commun à la réception.",
+	"airstyle_big": "Dès trois figures en un saut, accède au grand tirage avec 5 % de chances de gagner un ULTRA.",
 }
 const WIDTH := 456
 const HEIGHT := 534
@@ -142,21 +146,23 @@ func _refresh() -> void:
 		button.accessibility_name = "%s, rang %d sur %d" % [NAMES[key], rank, Talents.LIMITS[key]]
 	var id: String = _branch[_index]
 	var current: int = ranks.get(id, 0)
+	var cost := Talents.cost(id)
 	var full: bool = current >= Talents.LIMITS[id]
 	_value.text = _benefit(id, current)
 	if not full:
 		_value.text += "   →   " + _benefit(id, current + 1)
 	_detail.text = HINTS[id]
 	var refocus := _buy.has_focus()
-	_buy.disabled = full or points == 0
+	_buy.disabled = full or points < cost
 	_buy.mouse_default_cursor_shape = Control.CURSOR_ARROW if _buy.disabled else Control.CURSOR_POINTING_HAND
-	_buy.text = "Débloquer   ·   1 pt" if Talents.LIMITS[id] == 1 else "Améliorer   ·   1 pt"
+	var action := "Débloquer" if Talents.LIMITS[id] == 1 else "Améliorer"
+	_buy.text = "%s   ·   %s" % [action, "1 pt" if cost == 1 else "%d pts" % cost]
 	_notice.text = "Actif dès la prochaine course solo"
 	_notice.add_theme_color_override("font_color", COOL)
 	if full:
 		_buy.text = "Rang maximum"
-	elif points == 0:
-		_notice.text = "Il te manque un point pour acquérir ce rang."
+	elif points < cost:
+		_notice.text = "Il te manque 1 point." if cost - points == 1 else "Il te manque %d points." % (cost - points)
 	if _buy.disabled and refocus:
 		_nodes[_index].grab_focus()
 	_buy.focus_neighbor_top = _buy.get_path_to(_nodes[_index])
@@ -190,6 +196,8 @@ func _benefit(id: String, rank: int) -> String:
 		"hydro": return "−%d %%" % (10 * rank) if rank else "0 %"
 		"speed": return "%d km/h" % (90 + rank * 5)
 		"rocket": return "+5 %" if rank else "0 %"
+		"airstyle_small": return "%d figures" % Talents.airstyle_small_threshold({id: rank})
+		"airstyle_big": return "%d figures" % Talents.airstyle_big_threshold({id: rank})
 		"capacity":
 			var slots := Talents.BASE_SPELL_CAPACITY + rank
 			return "1 place" if slots == 1 else "%d places" % slots
@@ -202,7 +210,7 @@ func _draw() -> void:
 	var center := WIDTH * 0.5
 	var ink := _balance.get_theme_font("font")
 	var half_text := ink.get_string_size(_balance.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x * 0.5
-	draw_texture_rect(icon(9), Rect2(center - half_text - 29, 94, 20, 20), false, GOLD)
+	draw_texture_rect(icon(STAR_ICON), Rect2(center - half_text - 29, 94, 20, 20), false, GOLD)
 	draw_line(Vector2(24, 81), Vector2(WIDTH - 24, 81), Color("364660"), 1)
 	draw_line(Vector2(center, 120), Vector2(center, 133), GOLD, 3)
 	for i in _branch.size():

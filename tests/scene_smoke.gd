@@ -1136,7 +1136,7 @@ func _check_workshop(arcade: Node) -> void:
 		if garage.is_processing():
 			garage.animate(0.0)
 			var rest: Dictionary[Node3D, Transform3D] = {}
-			for path in ["Pneus/Aiguille", "Moteur/Charge", "Cabine/Pan0", "Cabine/Pan1", "Lampe0"]:
+			for path in ["Compresseur/Aiguille", "Moteur/Charge", "Cabine/Pan0", "Cabine/Pan1", "Lampe0", "Lampe3", "Lampe4"]:
 				var part := garage.get_node(path) as Node3D
 				rest[part] = part.transform
 			garage._process(2.15)
@@ -1151,10 +1151,10 @@ func _check_workshop(arcade: Node) -> void:
 		var picture: TextureRect = workshop.get_node("Picture")
 		var output := root.get_stretch_transform() * picture.get_global_rect()
 		_check(picture.is_visible_in_tree() and output.is_equal_approx(Rect2(Vector2.ZERO, root.size))
-			and workshop.get_node("Scene/Garage").stations.size() == 3, "Les trois postes occupent tout l’écran à %s" % root.size)
+			and workshop.get_node("Scene/Garage").stations.size() == 6, "Les six postes occupent tout l’écran à %s" % root.size)
 		arcade._physics_process(1.0 / 60.0)
 		if keyboard:
-			for key in [KEY_RIGHT, KEY_RIGHT, KEY_ENTER]:
+			for key in [KEY_RIGHT, KEY_RIGHT, KEY_RIGHT, KEY_ENTER]:
 				_key(key, true)
 				_key(key, false)
 			var tree := workshop.get_node("Talents")

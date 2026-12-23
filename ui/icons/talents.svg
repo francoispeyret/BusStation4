@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="96" viewBox="0 0 960 96" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+<svg xmlns="http://www.w3.org/2000/svg" width="1152" height="96" viewBox="0 0 1152 96" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
   <!-- Esquive, tout-terrain, hydrophobe. -->
   <path d="M22 80V62c0-23 51-6 51-30V14M56 31l17-17 16 17M8 16v12m0 14v12m80 4v14"/>
   <g transform="translate(96)">
@@ -27,9 +27,19 @@
     <rect x="7" y="12" width="35" height="30" rx="6"/><rect x="54" y="12" width="35" height="30" rx="6"/>
     <rect x="7" y="54" width="35" height="30" rx="6"/><path d="M55 54l30 9-11 8 11 11-5 5-11-11-7 11Z" fill="#fff" stroke-width="3"/>
   </g>
-  <!-- Clé d’atelier, étoile des talents. -->
+  <!-- Les ailes AIRSTYLE encadrent le seuil obtenu. -->
   <g transform="translate(768)">
+    <path d="M25 42 5 31l6 18 13 5M15 61l7 8 6 1M71 42l20-11-6 18-13 5m9 7-7 8-6 1"/>
+    <path d="M36 35c1-17 26-15 24 1-1 11-22 17-24 32h25" stroke-width="8"/>
+  </g>
+  <g transform="translate(864)">
+    <path d="M25 36 5 20l5 22 13 6M13 54l5 9 10 5M71 36l20-16-5 22-13 6m10 6-5 9-10 5"/>
+    <path d="M36 25h23L44 43c22-4 21 29 1 26-6 0-9-3-11-7" stroke-width="8"/>
+    <path d="m43 82 5 4 5-4"/>
+  </g>
+  <!-- Clé d’atelier, étoile des talents. -->
+  <g transform="translate(960)">
     <path d="M82 34A25 25 0 0 1 51 59L26 84a10 10 0 0 1-14-14l25-25A25 25 0 0 1 62 12L48 26l4 14 14 4 16-16Z"/>
   </g>
-  <path transform="translate(864)" d="M48 5 61 32 91 37 69 58 74 88 48 74 21 88 27 58 5 37 35 32Z" fill="#fff" stroke-width="2"/>
+  <path transform="translate(1056)" d="M48 5 61 32 91 37 69 58 74 88 48 74 21 88 27 58 5 37 35 32Z" fill="#fff" stroke-width="2"/>
 </svg>

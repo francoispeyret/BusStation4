@@ -8,6 +8,7 @@
 [ext_resource type="Script" path="res://ui/talent_tree.gd" id="6"]
 [ext_resource type="Script" path="res://ui/workshop_objectives.gd" id="7"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-trophy.svg" id="8"]
+[ext_resource type="Script" path="res://ui/workshop_reset.gd" id="9"]
 
 [sub_resource type="ShaderMaterial" id="Outline"]
 resource_local_to_scene = true
@@ -75,6 +76,19 @@ text = "Objectifs"
 icon = ExtResource("8")
 accessibility_name = "Objectifs de carrière"
 
+[node name="StationName" type="Label" parent="."]
+visible = false
+anchor_left = 0.5
+anchor_right = 0.5
+offset_top = 18.0
+offset_bottom = 62.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.75, 0.32, 1)
+theme_override_styles/normal = SubResource("Back")
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="Dim" type="ColorRect" parent="."]
 visible = false
 anchor_right = 1.0
@@ -89,3 +103,7 @@ script = ExtResource("6")
 [node name="ObjectivesPanel" type="Panel" parent="."]
 visible = false
 script = ExtResource("7")
+
+[node name="ResetPanel" type="Panel" parent="."]
+visible = false
+script = ExtResource("9")

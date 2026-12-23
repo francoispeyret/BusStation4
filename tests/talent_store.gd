@@ -52,6 +52,20 @@ func _check_quests(directory: String) -> void:
 		"Les quatre défis bonus ne changent pas le solde de 24 points moins un achat")
 	_check(options.complete_quest("tickets_500") == Career.Award.FAILED
 		and options.completed_quests.size() == 28 and changes == 23, "Aucun point pour le seuil retiré")
+	_check(saved.buy_talent("airstyle_big") and saved.values.talent_points == 20
+		and not saved.buy_talent("airstyle_big") and saved.buy_talent("airstyle_small")
+		and saved.values.talent_points == 17 and saved.talent_refund() == 7,
+		"Chaque bonus AIRSTYLE coûte trois points, sans prérequis, en plus de la capacité")
+	var stale := Store.new(directory)
+	_check(saved.buy_talent("speed") and not stale.reset_talents() and stale.talent_refund() == 8,
+		"Un achat concurrent doit être relu avant de confirmer la remise à zéro")
+	_check(stale.reset_talents() and not saved.reset_talents() and not stale.reset_talents(),
+		"Une nouvelle tentative ne crédite pas de second remboursement")
+	var reset := Store.new(directory)
+	_check(reset.values.talent_points == Career.MAX_POINTS and reset.values.talent_ranks.is_empty()
+		and reset.completed_quests.size() == 28 and reset.values.volume == 42
+		and reset.complete_quest("giant") == Career.Award.DUPLICATE and reset.buy_talent("airstyle_small")
+		and reset.values.talent_points == 21, "Les points sont réutilisables sans perdre les objectifs ni les réglages")
 	options.queue_free()
 
 	var file := FileAccess.open(path, FileAccess.WRITE)
@@ -82,7 +96,8 @@ func _exercise() -> void:
 	var directory := temp.get_current_dir()
 	var path := directory.path_join("cabinet.json")
 	_check(Talents.valid_ranks({}) and Talents.valid_ranks(Talents.LIMITS), "Rangs initiaux et maximaux valides")
-	for invalid in [{"capacity": 3}, {"swap": 2}, {"speed": -1}, {"direct": false}, {"hydro": 2.5}, {"other": 1}]:
+	for invalid in [{"capacity": 3}, {"swap": 2}, {"speed": -1}, {"direct": false}, {"hydro": 2.5},
+			{"other": 1}, {"airstyle_small": 2}, {"airstyle_big": 3}]:
 		_check(not Talents.valid_ranks(invalid), "Rangs invalides acceptés %s" % invalid)
 
 	# Le profil précédent ne contenait que le solde de points.
@@ -94,6 +109,8 @@ func _exercise() -> void:
 	options.setup(null, directory, Store.new(directory))
 	options.talent_points_changed.connect(func(): changes += 1)
 	_check(options.talent_points == 2 and options.talent_ranks.is_empty(), "Reprise du solde précédent")
+	_check(not options.buy_talent("airstyle_big") and not options.buy_talent("airstyle_small")
+		and options.talent_points == 2 and changes == 0, "Deux points ne suffisent pour aucun des deux talents AIRSTYLE")
 	_check(not options.buy_talent("other") and options.buy_talent("direct")
 		and not options.buy_talent("direct") and options.talent_points == 1 and changes == 1,
 		"Un seul point et une seule notification pour un talent à rang unique")
@@ -114,8 +131,11 @@ func _exercise() -> void:
 			for i in range(options.talent_ranks.get(id, 0), Talents.LIMITS[id]):
 				_check(options.buy_talent(id), "Achat de %s au rang %d" % [id, i + 1])
 			_check(not options.buy_talent(id), "Le rang maximal bloque tout nouvel achat de %s" % id)
-	_check(options.talent_points == 8 and Store.new(directory).values.talent_ranks == Talents.LIMITS,
-		"Les 22 rangs restants sont acquis, le solde non utilisé est conservé")
+	_check(options.talent_points == 2 and Store.new(directory).values.talent_ranks == Talents.LIMITS
+		and Talents.spent(Talents.LIMITS) == 30, "Les rangs restants coûtent 28 points, le solde non utilisé est conservé")
+	var overpaid := Store.new(directory)
+	_check(overpaid.reset_talents() and overpaid.values.talent_points == Career.MAX_POINTS,
+		"Un profil incohérent ne rembourse pas au-delà du plafond de carrière")
 	options.queue_free()
 	await process_frame
 
@@ -126,6 +146,9 @@ func _exercise() -> void:
 	_check(previous.values.talent_ranks == {"capacity": 2, "swap": 1}
 		and not previous.buy_talent("capacity") and previous.values.talent_points == 5,
 		"L’ancien rang trois reste au maximum sans changer le solde")
+	_check(previous.talent_refund() == 4 and previous.buy_talent("airstyle_big")
+		and Store.new(directory).talent_refund() == 7 and previous.reset_talents()
+		and previous.values.talent_points == 9, "L’ancien troisième rang payé est remboursé même après un autre achat")
 
 	file = FileAccess.open(path, FileAccess.WRITE)
 	file.store_string('{"talent_points":-1,"talent_ranks":{"dodge":2,"hydro":4,"capacity":4,"speed":0.5,"swap":true,"other":1}}')
@@ -135,7 +158,7 @@ func _exercise() -> void:
 		"Les entrées incorrectes sont isolées")
 	var unavailable := Store.new(directory.path_join("absent"))
 	unavailable.values.talent_points = 1
-	_check(not unavailable.buy_talent("swap")
+	_check(not unavailable.buy_talent("swap") and not unavailable.reset_talents()
 		and unavailable.values.talent_points == 1
 		and unavailable.values.talent_ranks.is_empty(), "Une écriture impossible ne valide aucune transaction")
 	_check(unavailable.complete_quest("giant") == Career.Award.FAILED
