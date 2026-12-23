@@ -33,9 +33,6 @@ static func begin(player, kind: String) -> Dictionary:
 
 static func valid(player) -> bool:
 	var effect: Dictionary = player.epic
-	if player.airstyle_rarity == "EPIC" and (player.airstyle_figures < 4 \
-			or (player.airstyle_reward == GIGA) != (player.airstyle_figures >= 8)):
-		return false
 	if effect.is_empty():
 		return player.active_spell not in KINDS or player._spell_finished_at >= 0.0
 	var kind: String = player.active_spell

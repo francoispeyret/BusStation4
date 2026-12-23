@@ -21,11 +21,14 @@ void fragment() {
 	vec3 ambient = mix(vec3(0.021, 0.023, 0.093), vec3(0.024, 0.016, 0.055), near_bay);
 	float occlusion = max(contact(vec2(-0.2, -1.65) + load_offset, vec2(1.34, 0.94)),
 		max(contact(vec2(-3.99, 0.92), vec2(1.40, 0.92)), contact(vec2(2.65, 2.26), vec2(0.93, 0.30))));
+	occlusion = max(occlusion, max(contact(vec2(-2.87, -3.2), vec2(0.99, 0.86)),
+		contact(vec2(-2.85, -2.02), vec2(0.49, 0.49))));
 	ambient *= 1.0 - 0.63 * occlusion;
 	EMISSION = OUTPUT_IS_SRGB ? pow(ambient, vec3(0.4545)) : ambient;
-	// Les plages de lumière se concentrent sous les trois suspensions.
+	// Plages de lumière des trois postes au premier plan et des deux postes du fond.
 	vec2 p = vec2(min(abs(world_pos.x), abs(abs(world_pos.x) - 3.49)), world_pos.z - 1.14);
-	float pool = exp(-0.57 * dot(p, p));
+	vec2 rear = vec2(abs(world_pos.x) - 2.92, world_pos.z + 4.0);
+	float pool = max(exp(-0.57 * dot(p, p)), 0.68 * exp(-0.71 * dot(rear, rear)));
 	vec3 tint = mix(vec3(0.18, 0.145, 0.26), vec3(0.53, 0.34, 0.21), pool);
 	ALBEDO = (OUTPUT_IS_SRGB ? pow(tint, vec3(0.4545)) : tint) * (0.97 + 0.06 * grain - 0.66 * occlusion);
 }

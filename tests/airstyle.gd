@@ -12,6 +12,7 @@ var _failed := false
 
 func _initialize() -> void:
 	_thresholds()
+	_career()
 	_spins()
 	_double_jump()
 	_interruption()
@@ -98,6 +99,43 @@ func _thresholds() -> void:
 			var bursts := run.impacts.filter(func(hit): return hit.type == "airstyle")
 			_check(bursts.size() == 1 and bursts[0].figures == count and bursts[0].rarity == run.airstyle_rarity
 				and bursts[0].reward == run.airstyle_reward, "Une célébration correspondant au tirage")
+
+
+func _career() -> void:
+	# Le premier tirage de cette graine vaut 100. Il distingue le petit palier
+	# (peu commun) du grand (ULTRA), y compris quand les deux commencent à trois.
+	for ranks in [{}, {"airstyle_small": 1}, {"airstyle_big": 1}, {"airstyle_small": 1, "airstyle_big": 1}]:
+		var first := 2 if ranks.has("airstyle_small") else 3
+		var second := 3 if ranks.has("airstyle_big") else 4
+		for count in range(1, 5):
+			var run := Run.new(true, false)
+			run.start(15, false, 0.0, Run.LIGHT_NOON_SECONDS, ranks)
+			_quiet(run)
+			run.spring_ready = true
+			run._take_off()
+			_tricks(run, count)
+			var copy := Snapshot.decode(Snapshot.encode(run))
+			_check(copy != null and copy.talent_ranks == ranks, "Les talents sont conservés en vol")
+			if copy == null:
+				continue
+			_land(run)
+			_land(copy)
+			var expected := "EPIC" if count >= second else ("U" if count >= first else "")
+			_check(run.airstyle_rarity == expected and run._airstyle_draws == int(count >= first)
+				and run.airstyle_figures == (count if count >= first else 0)
+				and Snapshot.encode(run) == Snapshot.encode(copy),
+				"Un seul tirage au meilleur palier à %d figures avec %s" % [count, ranks])
+			if not expected:
+				continue
+			_check(Snapshot.decode(Snapshot.encode(run)) != null, "Reprise du gain après l’atterrissage")
+			if count == 2 or (count == 3 and expected == "EPIC"):
+				run.talent_ranks.clear()
+				_check(Snapshot.decode(Snapshot.encode(run)) == null, "Refus d’un gain sans le talent requis")
+		for roll in range(1, 101):
+			for count in range(first, 9):
+				var base := 3 if count < second else maxi(count, 4)
+				_check(Run._airstyle_rarity(count, roll, ranks) == Run._airstyle_rarity(base, roll),
+					"Les talents changent les seuils sans changer les probabilités")
 
 
 func _spins() -> void:

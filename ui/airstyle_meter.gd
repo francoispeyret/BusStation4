@@ -1,5 +1,5 @@
 extends Control
-## Les écarts marquent les seuils de trois, quatre, six et huit figures.
+## Les écarts suivent les paliers de la course, y compris les talents de carrière.
 
 const Run := preload("res://arcade/run.gd")
 const WIDTH := 158.0
@@ -11,6 +11,8 @@ var _label := Label.new()
 var _count := -1
 var _pulse_at := 0.0
 var _accent: Color = PALETTE[0]
+var _small := 3
+var _big := 4
 
 
 func _init() -> void:
@@ -35,10 +37,14 @@ func refresh(state: Run, reduced_motion: bool) -> void:
 	if not visible:
 		_count = -1
 		return
-	if state.airstyle_count != _count:
+	var small := Run.Talents.airstyle_small_threshold(state.talent_ranks)
+	var big := Run.Talents.airstyle_big_threshold(state.talent_ranks)
+	if state.airstyle_count != _count or small != _small or big != _big:
 		_count = state.airstyle_count
+		_small = small
+		_big = big
 		_pulse_at = state.time
-		var rank := int(_count >= 3) + int(_count >= 4) + int(_count >= 6) + int(_count >= 8)
+		var rank := int(_count >= _small) + int(_count >= _big) + int(_count >= 6) + int(_count >= 8)
 		_accent = PALETTE[rank]
 		_label.text = "AIRSTYLE ×%d" % _count
 		_label.add_theme_color_override("font_color", _accent)
@@ -51,7 +57,7 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(12, 0), Vector2(WIDTH, 0),
 		Vector2(WIDTH - 12, HEIGHT), Vector2(0, HEIGHT)]), INK)
 	for i in 8:
-		var x := 9.0 + i * 15.5 + 4.0 * (int(i >= 3) + int(i >= 4) + int(i >= 6))
+		var x := 9.0 + i * 15.5 + 4.0 * (int(i >= _small) + int(i >= _big) + int(i >= 6))
 		var tint := _accent if _count > i else Color("#52616e")
 		draw_colored_polygon(PackedVector2Array([Vector2(x + 2, 23), Vector2(x + 15, 23),
 			Vector2(x + 13, 28), Vector2(x, 28)]), tint)

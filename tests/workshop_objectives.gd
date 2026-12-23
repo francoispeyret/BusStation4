@@ -82,6 +82,61 @@ func _check_panel(done: Dictionary, expected: int) -> void:
 			occupied.append(bounds)
 
 
+func _check_new_stations(profile: Control, directory: String) -> void:
+	var talents := workshop.get_node("Talents") as Control
+	var reset := workshop.get_node("ResetPanel") as Control
+	_click(workshop.size * Vector2(0.68, 0.44))
+	_check(panel.visible and not talents.visible, "Le tableau sous la quatrième lampe ouvre les objectifs")
+	_key(KEY_ESCAPE)
+	_click(workshop.size * Vector2(0.30, 0.52))
+	_check(talents.visible and talents._branch == ["airstyle_small", "airstyle_big"]
+		and "3 pts" in talents._buy.text and talents._value.text == "3 figures   →   2 figures",
+		"Le compresseur ouvre les deux talents à trois points")
+	await _capture("03-airstyle")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check("3 pts" in talents._buy.text and talents._value.text == "4 figures   →   3 figures",
+		"Le grand combo indique son seuil et son prix")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_tap(JOY_BUTTON_A)
+	_check(profile.talent_ranks.get("airstyle_big") == 1 and profile.talent_points == 20,
+		"Le grand combo peut être acheté en premier à la manette")
+	_click(talents.get_node("Talent0").get_global_rect().get_center())
+	_click(talents._buy.get_global_rect().get_center())
+	_check(profile.talent_ranks.get("airstyle_small") == 1 and profile.talent_points == 17 and talents._buy.disabled,
+		"Les deux talents AIRSTYLE coûtent six points et ne se rachètent pas")
+	_key(KEY_ESCAPE)
+
+	_click(workshop.size * Vector2(0.48, 0.89))
+	_check(reset.visible and reset._cancel.has_focus() and "7 points" in reset._confirm.text,
+		"La fosse propose de rendre les points des trois achats")
+	await _capture("04-fosse")
+	_key(KEY_ENTER)
+	_check(not reset.visible and profile.talent_points == 17 and profile.talent_ranks.size() == 3,
+		"Valider par défaut annule sans modifier le profil")
+	_key(KEY_DOWN)
+	_key(KEY_DOWN)
+	_key(KEY_ENTER)
+	_check(reset.visible, "La flèche du bas rejoint la fosse depuis un poste")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_A)
+	await _capture("05-remboursement")
+	var saved := Store.new(directory)
+	_check(reset.visible and not reset._confirm.visible and profile.talent_points == 24
+		and reset._values[1].text == "7" and reset._values[2].text == "24"
+		and saved.values.talent_points == 24 and saved.values.talent_ranks.is_empty()
+		and saved.completed_quests.size() == 28, "Confirmation unique, remboursement intégral et objectifs conservés")
+	_tap(JOY_BUTTON_B)
+	_check(workshop._focus == workshop.Station.PIT, "Retour sur la fosse à la manette")
+	_tap(JOY_BUTTON_A)
+	_check(reset.visible and not reset._confirm.visible, "Aucun point à rembourser une seconde fois")
+	_tap(JOY_BUTTON_B)
+	_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_A)
+	_check(panel.visible and panel.progress_summary.text == "100 %", "Accès au tableau à la manette après remise à zéro")
+	_tap(JOY_BUTTON_B)
+
+
 func _exercise() -> void:
 	var temp := DirAccess.create_temp("bs4-garage-objectifs-")
 	var store := Store.new(temp.get_current_dir())
@@ -107,6 +162,11 @@ func _exercise() -> void:
 		if count == 12:
 			for id in SAMPLE:
 				profile.complete_quest(id)
+				if profile.talent_points == 2:
+					_click(workshop.size * Vector2(0.29, 0.63))
+					_check(talents.visible and talents._buy.disabled and "1 point" in talents._notice.text,
+						"Le ressort ouvre AIRSTYLE et signale le point manquant")
+					_key(KEY_ESCAPE)
 			_check(profile.buy_talent("capacity"), "Achat avant consultation")
 		elif count > 12:
 			for id in Career.ids():
@@ -133,6 +193,7 @@ func _exercise() -> void:
 	_check(profile.talent_points == 23 and Store.new(temp.get_current_dir()).completed_quests.size() == 28,
 		"La consultation conserve les 28 réussites et le solde après achat")
 
+	await _check_new_stations(profile, temp.get_current_dir())
 	_key(KEY_UP)
 	_key(KEY_RIGHT)
 	_key(KEY_ENTER)

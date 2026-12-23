@@ -1,6 +1,6 @@
 @tool
 extends Node3D
-## Décor autonome. Les trois postes partagent le même point de vue pour le rendu et le survol.
+## Décor autonome. Les postes partagent le même point de vue pour le rendu et le survol.
 
 signal pose_changed
 
@@ -8,6 +8,9 @@ const Depot := preload("res://view/garage/depot.gd")
 const Wheels := preload("res://view/garage/wheels.gd")
 const Powertrain := preload("res://view/garage/powertrain.gd")
 const Cabin := preload("res://view/garage/cabin.gd")
+const Compressor := preload("res://view/garage/compressor.gd")
+const Board := preload("res://view/garage/board.gd")
+const RoadItems := preload("res://view/road_item_models.gd")
 const MOTION_FPS := 30.0
 
 var stations: Array[Node3D] = []
@@ -29,9 +32,7 @@ var _elapsed := 0.0
 class Cable:
 	const LINKS := 6
 	const CENTER := LINKS + 1
-	const LENGTH := (3.0 - Depot.SOCKET_HEIGHT) / LINKS
 	const NECK := Depot.SOCKET_HEIGHT - Depot.SHADE_CENTER
-	const DROP := 3.0 - Depot.SHADE_CENTER
 	const STEPS := 4
 	const DT := 1.0 / (MOTION_FPS * STEPS)
 	const GRAVITY := 9.81
@@ -40,22 +41,26 @@ class Cable:
 	var points := PackedVector3Array()
 	var _previous := PackedVector3Array()
 	var _remaining := 0
+	var _drop: float
+	var _segment: float
 
-	func _init() -> void:
+	func _init(drop: float) -> void:
+		_drop = drop
+		_segment = (drop - NECK) / LINKS
 		points.resize(CENTER + 1)
 		reset()
 
 	func reset() -> void:
 		for i in LINKS + 1:
-			points[i] = Vector3.DOWN * i * LENGTH
-		points[CENTER] = Vector3.DOWN * DROP
+			points[i] = Vector3.DOWN * i * _segment
+		points[CENTER] = Vector3.DOWN * _drop
 		_previous = points.duplicate()
 		_remaining = 0
 
 	func kick(direction: float) -> void:
 		# Pousser l’abat-jour et sa douille. Borner l’énergie cinétique disponible
 		# en fonction de la hauteur déjà gagnée, même après des clics rapprochés.
-		var height := DROP + points[CENTER].y
+		var height := _drop + points[CENTER].y
 		var limit := sqrt(maxf(0.0, 2.45 * 2.45 - 2.0 * GRAVITY * height))
 		var impulse := Vector3(direction, 0.0, -0.13) * 1.95
 		for i in [LINKS, CENTER]:
@@ -80,7 +85,7 @@ class Cable:
 			for iteration in 12:
 				for i in range(1, CENTER + 1):
 					var delta := points[i] - points[i - 1]
-					var length := NECK if i == CENTER else LENGTH
+					var length := NECK if i == CENTER else _segment
 					var correction := delta - delta.normalized() * length
 					var share: float = INV_MASS[i] / (INV_MASS[i] + INV_MASS[i - 1])
 					points[i] -= correction * share
@@ -101,29 +106,23 @@ func _ready() -> void:
 	_piece("Verrière", depot.luminous.finish(), light).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_floor_material.shader = preload("res://view/garage/concrete.gdshader")
 	_piece("Sol", depot.pavement.finish(), _floor_material)
-	_build_stations(paint)
+	_build_stations(paint, depot.pit)
 	_build_cables(paint)
 	var pendant := Depot.new()
 	pendant.build_pendant()
 	var shade := pendant.finish()
 	var bulb_mesh := pendant.luminous.finish()
-	for x: float in Depot.AISLES:
+	for center: Vector3 in Depot.SHADES:
 		var mount := Node3D.new()
 		var index := _pendants.size()
 		mount.name = "Lampe%d" % index
 		add_child(mount)
 		_pendants.append(mount)
-		_cables.append(Cable.new())
+		_cables.append(Cable.new(Depot.CEILING - center.y))
 		_pose_lamp(index, 0.0)
 		_piece("Suspension", shade, paint, mount)
 		_piece("Ampoule", bulb_mesh, light, mount).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_work_light(x, mount)
-		var bounce := OmniLight3D.new()
-		bounce.light_color = Color("ff9f69")
-		bounce.light_energy = 1.08
-		bounce.omni_range = 4.0
-		bounce.position = Vector3(x * 1.53, 2.48, -7.3)
-		add_child(bounce)
+		_work_light(mount)
 	_build_dust()
 	# Reflet du métal sur la flèche et les poulies.
 	var glint := OmniLight3D.new()
@@ -143,20 +142,27 @@ func _ready() -> void:
 	set_process(not Engine.is_editor_hint())
 
 
-func _build_stations(paint: Material) -> void:
+func _build_stations(paint: Material, pit: Depot.Geometry) -> void:
 	var wheels := Wheels.new()
 	var engine := Powertrain.new()
 	var cabin := Cabin.new()
-	for model in [wheels, engine, cabin]:
+	var compressor := Compressor.new()
+	var board := Board.new()
+	for model in [wheels, engine, cabin, compressor, board]:
 		model.build()
+	for model in [wheels, engine, cabin, compressor, board, pit]:
 		var station := Node3D.new()
-		station.name = ["Pneus", "Moteur", "Cabine"][stations.size()]
+		station.name = ["Pneus", "Moteur", "Cabine", "Compresseur", "Tableau", "Fosse"][stations.size()]
 		add_child(station)
 		stations.append(station)
 		_piece("Fixe", model.finish(), paint, station)
 
-	_gauge = wheels.gauge
-	_needle = _piece("Aiguille", wheels.needle.finish(), paint, stations[0])
+	# Le ressort est le véritable objet de la route, posé sur sa semelle.
+	var spring := _piece("Ressort", RoadItems.model("spring"), null, stations[3])
+	spring.scale = Vector3.ONE * 0.60
+	spring.position = Vector3(-2.85, -spring.mesh.get_aabb().position.y * spring.scale.y, -2.02)
+	_gauge = compressor.gauge
+	_needle = _piece("Aiguille", compressor.needle.finish(), paint, stations[3])
 	_needle.transform = _gauge
 	var suspended := Powertrain.new()
 	suspended.build_load()
@@ -181,12 +187,12 @@ func _piece(title: String, mesh: Mesh, surface: Material, parent: Node3D = self)
 
 
 func _build_cables(paint: Material) -> void:
-	# Les trois câbles réutilisent le même cylindre, sans reconstruire de maillage.
+	# Les câbles réutilisent le même cylindre, sans reconstruire de maillage.
 	var wire := Depot.Geometry.new()
 	wire.cylinder(Vector3.DOWN * 0.5, Vector3.UP * 0.5, 0.036, Depot.IRON)
 	_links.transform_format = MultiMesh.TRANSFORM_3D
 	_links.mesh = wire.finish()
-	_links.instance_count = Depot.AISLES.size() * Cable.LINKS
+	_links.instance_count = Depot.SHADES.size() * Cable.LINKS
 	var bundle := MultiMeshInstance3D.new()
 	bundle.multimesh = _links
 	bundle.material_override = paint
@@ -194,7 +200,8 @@ func _build_cables(paint: Material) -> void:
 
 
 func _ceiling(index: int) -> Vector3:
-	return Vector3(Depot.AISLES[index], Depot.CEILING, -1.0)
+	var point: Vector3 = Depot.SHADES[index]
+	return Vector3(point.x, Depot.CEILING, point.z)
 
 
 func lamp_anchor(index: int) -> Vector3:
@@ -223,7 +230,7 @@ func kick_lamp(index: int, direction: float) -> void:
 		return
 	var side := signf(direction)
 	if side == 0.0:
-		side = -1.0 if index == 2 else 1.0
+		side = -1.0 if _ceiling(index).x > 0.0 else 1.0
 	_cables[index].kick(side)
 
 
@@ -243,14 +250,16 @@ func _pose_lamp(index: int, angle: float) -> void:
 	_pendants[index].transform = Transform3D(tilt, center)
 
 
-func _work_light(x: float, mount: Node3D) -> void:
+func _work_light(mount: Node3D) -> void:
+	var center := mount.position
+	var rear := center.z < -2.0
 	var lamp := SpotLight3D.new()
 	lamp.light_color = Color("ffbc6a")
-	lamp.light_energy = 7.2
-	lamp.position = Vector3(x * 0.82, 3.59, 1.25) - mount.position
-	lamp.rotation_degrees.x = -90.0
-	lamp.spot_range = 7.0
-	lamp.spot_angle = 42.0
+	lamp.light_energy = 4.8 if rear else 7.2
+	lamp.position = Vector3(-center.x * 0.18, -0.17, 2.25)
+	lamp.rotation_degrees.x = -65.0 if rear else -90.0
+	lamp.spot_range = 6.0 if rear else 7.0
+	lamp.spot_angle = 38.0 if rear else 42.0
 	lamp.spot_angle_attenuation = 1.38
 	lamp.spot_attenuation = 0.90
 	lamp.shadow_enabled = true
@@ -258,25 +267,32 @@ func _work_light(x: float, mount: Node3D) -> void:
 	lamp.shadow_normal_bias = 0.55
 	lamp.shadow_blur = 0.68
 	mount.add_child(lamp)
-	var overhead: SpotLight3D = lamp.duplicate()
-	overhead.position = Vector3(x, 3.46, -0.68) - mount.position
-	overhead.light_color = Color("ffd2a0")
-	overhead.light_energy = 4.0
-	overhead.spot_angle = 57.0
-	overhead.spot_angle_attenuation = 0.82
-	overhead.rotation_degrees.x = -68
-	mount.add_child(overhead)
+	if not rear:
+		var overhead: SpotLight3D = lamp.duplicate()
+		overhead.position = Vector3(0, -0.30, 0.32)
+		overhead.light_color = Color("ffd2a0")
+		overhead.light_energy = 4.0
+		overhead.spot_angle = 57.0
+		overhead.spot_angle_attenuation = 0.82
+		overhead.rotation_degrees.x = -68
+		mount.add_child(overhead)
+		var bounce := OmniLight3D.new()
+		bounce.light_color = Color("ff9f69")
+		bounce.light_energy = 1.08
+		bounce.omni_range = 4.0
+		bounce.position = Vector3(center.x * 1.53, 2.48, -7.3)
+		add_child(bounce)
 	# Diffusion chaude sous l’abat-jour, occultée par le décor au premier plan.
 	var cone := QuadMesh.new()
 	cone.size = Vector2(2.4, 3.9)
 	var haze := ShaderMaterial.new()
 	haze.shader = preload("res://view/garage/lamplight.gdshader")
 	var light := _piece("Lueur", cone, haze, mount)
-	light.position = Vector3(x * 0.97, 2.46, -0.72) - mount.position
+	light.position = Vector3(-center.x * 0.03, -1.30, 0.28)
 	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-# Un seul lot de particules pour les trois faisceaux, sans modifier l’aléatoire du jeu.
+# Un seul lot de particules pour les cinq faisceaux, sans modifier l’aléatoire du jeu.
 func _build_dust() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 896
@@ -287,12 +303,12 @@ func _build_dust() -> void:
 	var cloud := MultiMesh.new()
 	cloud.transform_format = MultiMesh.TRANSFORM_3D
 	cloud.mesh = grain
-	cloud.instance_count = 22 * Depot.AISLES.size()
+	cloud.instance_count = 22 * Depot.SHADES.size()
 	for i in cloud.instance_count:
-		var x: float = Depot.AISLES[i % Depot.AISLES.size()]
+		var center: Vector3 = Depot.SHADES[i % Depot.SHADES.size()]
 		var drop := rng.randf_range(0.38, 2.25)
 		var width := 0.16 + 0.29 * drop
-		var point := Vector3(x + rng.randf_range(-width, width), 3.58 - drop, rng.randf_range(-1.6, -0.5))
+		var point := center + Vector3(rng.randf_range(-width, width), -Depot.SHADE_CENTER - drop, rng.randf_range(-0.6, 0.5))
 		cloud.set_instance_transform(i, Transform3D(Basis.IDENTITY, point))
 	var dust := MultiMeshInstance3D.new()
 	dust.multimesh = cloud

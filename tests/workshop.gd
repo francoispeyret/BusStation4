@@ -7,11 +7,18 @@ const TARGETS := {
 	"pneus": Vector2(136, 627),
 	"moteur": Vector2(832, 428),
 	"cabine": Vector2(1350, 575),
+	"airstyle": Vector2(507, 507),
+	"objectifs": Vector2(1157, 393),
+	"fosse": Vector2(801, 875),
 }
-# Espaces vides entre la clé et la roue, entre les chaînes, dans un volant.
-const GAPS := [Vector2(235, 793), Vector2(800, 351), Vector2(1266, 694)]
-const MARGINS := [Vector2(34, 650), Vector2(564, 630), Vector2(1644, 492)]
-const PIT := [Vector2(801, 875), Vector2(810, 722), Vector2(682, 725)]
+# Creux de silhouette, ressort, liste du tableau et bord jaune de la fosse.
+const GAPS := [Vector2(235, 793), Vector2(800, 351), Vector2(1266, 694), Vector2(484, 595), Vector2(1157, 468), Vector2(810, 722)]
+const MARGINS := [Vector2(34, 650), Vector2(564, 630), Vector2(1644, 492), Vector2(553, 402), Vector2(1200, 340), Vector2(682, 725)]
+# Les deux postes en retrait sont à cheval sur les anciens tiers de l’écran.
+const BOUNDS := [
+	Rect2(30, 440, 395, 440), Rect2(550, 185, 568, 570), Rect2(1130, 390, 530, 490),
+	Rect2(400, 350, 220, 320), Rect2(1060, 305, 180, 307), Rect2(325, 705, 835, 705),
+]
 
 var failed := false
 var directory := ""
@@ -47,10 +54,6 @@ func _run() -> void:
 			if gap.get_data() != highlighted.get_data() or margin.get_data() != highlighted.get_data():
 				printerr("Le contour s’interrompt dans un creux ou sur la marge du poste ", target)
 				failed = true
-		var pit := await _hover(workshop, PIT[0], "fosse")
-		if pit.get_data() != idle.get_data():
-			printerr("Survoler la fosse ne doit activer aucun poste.")
-			failed = true
 		var cleared := await _hover(workshop, Vector2(455, 315), "mur")
 		if cleared.get_data() != idle.get_data():
 			printerr("Contour résiduel sur le mur, format ", format)
@@ -96,16 +99,24 @@ func _check_stations(workshop: Control) -> void:
 	var home := camera.transform
 	var tree: Control = workshop.get_node("Talents")
 	var back: Button = workshop.get_node("Back")
-	for point in PIT + [Vector2(455, 315)]:
-		_click(_screen(workshop, point))
-		if tree.visible:
-			printerr("Le décor et la fosse ne doivent pas ouvrir de branche ", point)
-			failed = true
-			return
+	_click(_screen(workshop, Vector2(455, 315)))
+	if workshop._station != -1:
+		printerr("Le mur ne doit pas ouvrir de poste")
+		failed = true
+		return
 	for target: String in TARGETS:
 		var expected := TARGETS.keys().find(target)
 		# La souris peut viser un espace vide ou dépasser légèrement de la silhouette.
-		_click(_screen(workshop, GAPS[expected] if root.size.x > 1000 else MARGINS[expected]))
+		_click(_screen(workshop, GAPS[expected] if root.size.x > 1000 else MARGINS[expected]), root.size.x < 1000)
+		if target in ["objectifs", "fosse"]:
+			var panel := workshop.get_node("ObjectivesPanel" if target == "objectifs" else "ResetPanel") as Control
+			if workshop._station != expected or not panel.visible or tree.visible or back.visible \
+					or not workshop.get_global_rect().encloses(panel.get_global_rect()):
+				printerr("Fenêtre absente ou incorrecte pour ", target)
+				failed = true
+				return
+			_click(panel.get_node("Close").get_global_rect().get_center())
+			continue
 		if workshop._station != expected or not tree.visible or back.visible or camera.position.z >= home.origin.z:
 			printerr("Un clic doit cadrer le poste et ouvrir directement son arbre ", target)
 			failed = true
@@ -131,7 +142,7 @@ func _check_lamps(workshop: Control) -> void:
 	var garage := workshop.get_node("Scene/Garage")
 	var camera := garage.get_node("Camera3D") as Camera3D
 	var scale_to_ui := workshop.size / Vector2(camera.get_viewport().size)
-	for i in 3:
+	for i in 5:
 		var rest: Vector3 = garage.lamp_center(i)
 		var anchor: Vector3 = garage.lamp_anchor(i)
 		var point := camera.unproject_position(rest) * scale_to_ui
@@ -146,7 +157,7 @@ func _check_lamps(workshop: Control) -> void:
 		for step in 16:
 			garage._process(1.0 / 30.0)
 		var moved: Vector3 = garage.lamp_center(i)
-		var neighbour := (i + 1) % 3
+		var neighbour := (i + 1) % 5
 		if moved.x - rest.x < 0.4 or workshop._station != -1 or garage.lamp_anchor(i) != anchor \
 				or absf(garage.lamp_center(neighbour).x - garage.lamp_anchor(neighbour).x) > 0.1:
 			printerr("Seule la lampe visée doit osciller sous son point d’attache ", i)
@@ -184,19 +195,24 @@ func _hover(workshop: Control, point: Vector2, label: String) -> Image:
 
 
 func _check_outline(idle: Image, active: Image, zone: int, title: String) -> void:
-	var counts := Vector3i.ZERO
-	# Aucun trait blanc au premier plan sur la fosse, même pour le moteur.
-	var pit_start := roundi(active.get_height() * 0.5 + active.get_width() * 0.19)
+	var count := 0
+	var spring := 0
+	var scale := minf(active.get_width() / REFERENCE.x, active.get_height() / REFERENCE.y)
+	var origin := (Vector2(active.get_size()) - REFERENCE * scale) * 0.5
 	for y in range(0, active.get_height(), 2):
 		for x in range(0, active.get_width(), 2):
 			var color := active.get_pixel(x, y)
 			if color.r > 0.97 and color.g > 0.97 and color.b > 0.97 and idle.get_pixel(x, y).g < 0.9:
-				if zone == 1 and y > pit_start:
-					printerr("La fosse est encore entourée de blanc.")
+				var point := (Vector2(x, y) - origin) / scale
+				# Le pot d’échappement dépasse à droite de la fosse, sans en faire partie.
+				if not BOUNDS[zone].has_point(point) or (zone == 1 and point.y > 726 and point.x < 950):
+					printerr("Contour hors du poste ", title, " en ", point)
 					failed = true
 					return
-				counts[mini(2, floori(3.0 * x / active.get_width()))] += 1
-	print("%s · %s · pixels blancs par tiers %s" % [active.get_size(), title, counts])
-	if counts[zone] < 100 or counts[(zone + 1) % 3] > 0 or counts[(zone + 2) % 3] > 0:
+				count += 1
+				if zone == 3 and point.y > 625:
+					spring += 1
+	print("%s · %s · %d pixels de contour" % [active.get_size(), title, count])
+	if count < (100 if zone < 3 else 50) or (zone == 3 and spring == 0):
 		printerr("Le contour de %s ne correspond pas au poste survolé." % title)
 		failed = true
