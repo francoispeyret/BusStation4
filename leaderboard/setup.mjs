@@ -28,6 +28,12 @@ async function setup() {
   const original = readFileSync(project, 'utf8');
   if (!setting.test(original)) throw new Error('Réglage leaderboard/url introuvable dans project.godot.');
   const config = JSON.parse(readFileSync(new URL('./wrangler.json', import.meta.url), 'utf8'));
+  const version = /^config\/version="([^"]+)"/m.exec(original)?.[1];
+  if (!version) throw new Error('Version introuvable dans project.godot.');
+  if (process.argv.includes('--local')) {
+    return wrangler(['dev', '--local', '--var', 'LIVE_VERSION:' + version]);
+  }
+  config.vars = { ...config.vars, LIVE_VERSION: version, SYNC_RELEASES: 'true' };
   const db = config.d1_databases.find(entry => entry.binding === 'DB');
   const { accounts } = wrangler(['whoami', '--json']);
   const account = process.env.CLOUDFLARE_ACCOUNT_ID
@@ -44,6 +50,7 @@ async function setup() {
   console.log(`Compte Cloudflare · ${account.name} (${account.id})`);
   console.log(`Base D1 · ${db.database_name} · ${database ? 'réutilisation' : 'création'} et application des migrations.`);
   console.log(`Worker public · ${config.name} · création ou remplacement sur workers.dev.`);
+  console.log(`Classements live · synchronisation GitHub, version de repli ${version}.`);
   console.log('Jeu local · mise à jour de l’adresse publique dans project.godot après le déploiement.');
   const prompt = createInterface({ input: process.stdin, output: process.stdout });
   try {

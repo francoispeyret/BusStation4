@@ -42,7 +42,7 @@ func _check_profiles(root_dir: String) -> void:
 	var second := profiles.open_store(1)
 	_check(second.complete_quest("giant") == Career.Award.POINT and second.buy_talent("capacity")
 		and second.unlock_coach(Store.TAXI_REWARD_COACH) and second.set_value("coach", Store.TAXI_REWARD_COACH)
-		and second.add_score("ELS", 500, 300) and second.set_value("share_scores", true), "Progression du profil 2")
+		and second.add_score("ELS", 500, 300) and second.set_value("share_scores", false), "Progression du profil 2")
 	var identity := second.world_player_id()
 	_check(not profiles.update(1, " ", 0) and not profiles.update(1, "A", Profiles.AVATAR_COUNT)
 		and profiles.get_profile(1) == {"name": "Éloïse", "avatar": 7}, "Une modification invalide préserve le profil")
@@ -54,7 +54,7 @@ func _check_profiles(root_dir: String) -> void:
 	var first := profiles.open_store(0)
 	_check(first.values.volume == 42 and first.values.keyboard.get("dodge_left:0") == KEY_T
 		and first.values.coach == "alpin" and not first.is_coach_unlocked(Store.TAXI_REWARD_COACH)
-		and not first.values.share_scores and first.top_scores().is_empty() and first.completed_quests.is_empty()
+		and first.values.share_scores and first.top_scores().is_empty() and first.completed_quests.is_empty()
 		and first.values.talent_ranks.is_empty(), "Aucune donnée de joueur transmise au profil 1")
 	_check(first.world_player_id() != identity and first.complete_quest("giant") == Career.Award.POINT
 		and first.set_value("coach", "lagon") and first.add_score("PAU", 950, 880), "Progression du profil 1")
@@ -68,7 +68,7 @@ func _check_profiles(root_dir: String) -> void:
 		and first.top_scores().size() == 1 and first.top_scores()[0].name == "PAU", "Profil 1 après relance")
 	_check(restart.get_profile(1) == {"name": "Élo", "avatar": 11}
 		and second.values.volume == 55 and second.values.talent_ranks == {"capacity": 1}
-		and second.values.talent_points == 0 and second.values.share_scores and second.world_player_id() == identity
+		and second.values.talent_points == 0 and not second.values.share_scores and second.world_player_id() == identity
 		and second.is_coach_reveal_pending(Store.TAXI_REWARD_COACH) and second.values.coach == Store.TAXI_REWARD_COACH
 		and second.top_scores().size() == 1 and second.top_scores()[0].name == "ELS", "Profil 2 après relance")
 	var path := restart.directory(2).path_join(Profiles.FILENAME)

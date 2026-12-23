@@ -132,16 +132,15 @@ func _check_msaa(options) -> void:
 
 func _check_world_scores(options, directory: String) -> void:
 	var panel: Control = options.get_node("ScoresPanel")
-	var tabs: TabContainer = options.get_node("%ScoreTabs")
-	var local: Tree = options.get_node("%Ranking")
-	var world: Tree = options.get_node("%WorldRanking")
+	var tabs: TabBar = options.get_node("%ScoreTabs")
+	var table: Tree = options.get_node("%Ranking")
 	var refresh: Button = options.get_node("%RefreshWorld")
-	var message: Label = options.get_node("%WorldMessage")
+	var message: Label = options.get_node("%ScoreMessage")
 	var share: CheckButton = options.get_node("%ShareScores")
 	var status: Label = options.get_node("%SharingStatus")
 	var requests := []
 	var choices := []
-	options.world_requested.connect(func(): requests.append(true))
+	options.world_requested.connect(func(metric, legacy): requests.append([metric, legacy]))
 	options.sharing_changed.connect(func(enabled: bool): choices.append(enabled))
 	options.setup_world(false, false)
 	panel.show()
@@ -154,25 +153,26 @@ func _check_world_scores(options, directory: String) -> void:
 	options.setup_world(true, options.share_scores)
 	options.show_sharing_status("Publication en cours…")
 	await process_frame
-	_check(tabs.current_tab == 0 and local.is_visible_in_tree() and is_equal_approx(local.size.x, panel.size.x)
-		and share.is_visible_in_tree() and not share.disabled and not share.button_pressed
-		and status.is_visible_in_tree() and options.get_node("%LocalIntro").text == "Score enregistré."
+	_check(tabs.current_tab == 0 and table.is_visible_in_tree() and is_equal_approx(table.size.x, panel.size.x)
+		and share.is_visible_in_tree() and not share.disabled and share.button_pressed
+		and status.is_visible_in_tree() and options.get_node("%ScoreIntro").text == "Score enregistré."
 		and requests.is_empty() and choices.is_empty(), "Le partage reste facultatif et indépendant du score local")
+	share.button_pressed = false
 	share.button_pressed = true
-	_check(options.share_scores and Store.new(directory).values.share_scores and choices == [true],
+	_check(options.share_scores and Store.new(directory).values.share_scores and choices == [false, true],
 		"Le partage des prochaines courses est mémorisé")
 	options.setup_world(true, Store.new(directory).values.share_scores)
-	_check(share.button_pressed and choices == [true], "La relecture du choix ne déclenche aucun nouveau partage")
-	tabs.get_tab_bar().grab_focus()
+	_check(share.button_pressed and choices == [false, true], "La relecture du choix ne déclenche aucun nouveau partage")
+	tabs.grab_focus()
 	_tap(KEY_RIGHT)
 	await process_frame
-	_check(tabs.current_tab == 1 and requests.size() == 1 and refresh.disabled and message.is_visible_in_tree()
-		and message.text.begins_with("Chargement") and not world.visible, "La flèche droite ouvre le classement mondial")
+	_check(tabs.current_tab == 1 and requests == [["score", false]] and refresh.disabled and message.is_visible_in_tree()
+		and message.text.begins_with("Chargement") and not table.visible, "La flèche droite ouvre le classement mondial")
 	tabs.current_tab = 0
 	tabs.current_tab = 1
 	_check(requests.size() == 1, "Une seule lecture à la fois, même en changeant d’onglet")
 	options.show_world_scores([])
-	_check(not refresh.disabled and not world.visible and message.visible and message.text.begins_with("Aucun"),
+	_check(not refresh.disabled and not table.visible and message.visible and message.text.begins_with("Aucun"),
 		"Le classement vide permet d’actualiser")
 	refresh.pressed.emit()
 	options.show_world_scores([], "Connexion impossible.")
@@ -186,12 +186,12 @@ func _check_world_scores(options, directory: String) -> void:
 	options.show_world_scores(rows)
 	await process_frame
 	await process_frame
-	var first := world.get_root().get_first_child()
-	_check(world.is_visible_in_tree() and not message.visible and world.get_root().get_child_count() == 100
-		and first.get_text(1) == "ABC" and first.get_text(2) == "500 pts" and first.get_text(3) == "307 m"
-		and first.get_text(4) == "Combi Lagon" and world.get_root().get_child(99).get_text(0) == "100",
-		"Le top 100 respecte l’ordre reçu et affiche le nom du bus")
-	_check(options.get_global_rect().encloses(world.get_global_rect()) and world.size.y > 60
+	var first := table.get_root().get_first_child()
+	_check(table.is_visible_in_tree() and not message.visible and table.get_root().get_child_count() == 100
+		and first.get_text(1) == "ABC" and first.get_text(2) == "500 pts" and table.columns == 3
+		and table.get_root().get_child(99).get_text(0) == "100",
+		"Le top 100 respecte l’ordre reçu et affiche seulement le rang, le joueur et le score")
+	_check(options.get_global_rect().encloses(table.get_global_rect()) and table.size.y > 60
 		and options.get_global_rect().encloses(status.get_global_rect()) and share.is_visible_in_tree(),
 		"La liste et le partage restent visibles dans un petit panneau")
 	refresh.pressed.emit()
@@ -199,10 +199,59 @@ func _check_world_scores(options, directory: String) -> void:
 	options.show_world_scores(rows)
 	options.show_sharing_status("")
 	share.button_pressed = false
-	_check(local.is_visible_in_tree() and local.get_root().get_child_count() == 10 and not world.is_visible_in_tree()
-		and not status.visible and not Store.new(directory).values.share_scores and choices == [true, false],
+	_check(table.is_visible_in_tree() and table.get_root().get_child_count() == 10 and table.get_root().get_child(0).get_text(1) == "BUS"
+		and not status.visible and not Store.new(directory).values.share_scores and choices == [false, true, false],
 		"Une réponse tardive respecte l’onglet local et la désactivation du partage")
 	panel.hide()
+
+
+func _check_rankings() -> void:
+	var temp := DirAccess.create_temp("bs4-records-")
+	var directory := temp.get_current_dir()
+	var store := Store.new(directory)
+	store.set_value("fullscreen", false)
+	for i in 12:
+		store.add_score("PTS", i + 1, i + 1, 5)
+	store.add_score("DST", 0, 2345, 5)
+	store.add_score("MAX", 0, 10, 105)
+	store.add_score("WIN", 0, 10, 5, 3723456)
+	store.add_score("RUN", 0, 10, 5, 3723455)
+	for i in 12:
+		store.add_score("TOP", 50 + i, 50 + i, 10)
+	Store.write_json(directory.path_join("score-old.json"), {"name": "OLD", "score": 9999, "distance": 1})
+	Store.write_json(directory.path_join("score-version.json"), {"name": "VER", "score": 900, "distance": 2,
+		"version": "0.1.0", "difficulty": 145, "speedrun": 0})
+	var options := Options.instantiate()
+	root.add_child(options)
+	options.setup(null, directory)
+	options.refresh_scores()
+	var table: Tree = options.get_node("%Ranking")
+	var tabs: TabBar = options.get_node("%MetricTabs")
+	var legacy: CheckBox = options.get_node("%Legacy")
+	_check(table.columns == 3 and table.get_root().get_child(0).get_text(1) == "TOP"
+		and not legacy.button_pressed and tabs.tab_count == 4, "La vue initiale exclut les autres versions")
+	for i in 4:
+		var row := table.get_root().get_child(i)
+		_check((row.get_icon(1) != null) == (i < 3), "Seuls les trois premiers joueurs reçoivent une distinction")
+		if i < 3:
+			_check(row.get_custom_bg_color(0) == row.get_custom_bg_color(2)
+				and row.get_custom_bg_color(0) != table.get_root().get_child(3).get_custom_bg_color(0),
+				"Le fond du podium couvre toute la ligne")
+	tabs.current_tab = 1
+	_check(table.get_root().get_child(0).get_text(1) == "DST", "Un record de distance reste après la sortie du top des scores")
+	tabs.current_tab = 2
+	_check(table.get_root().get_child(0).get_text(2) == "105 %", "La difficulté n’est pas plafonnée à 100 %")
+	tabs.current_tab = 3
+	_check(table.get_root().get_child_count() == 2 and table.get_root().get_child(0).get_text(1) == "RUN"
+		and table.get_root().get_child(1).get_text(2) == "01:02:03,456", "Chronos de victoire uniquement, du plus court au plus long")
+	legacy.button_pressed = true
+	_check(table.columns == 4 and table.get_root().get_child_count() == 2, "Un ancien score sans chrono reste hors du speedrun")
+	tabs.current_tab = 0
+	_check(table.get_root().get_child(0).get_text(3) == "—" and table.get_root().get_child(1).get_text(3) == "0.1.0"
+		and table.get_root().get_child(2).get_text(3) == Store.game_version(), "Legacy regroupe les trois générations de fichiers")
+	options.refresh_scores()
+	_check(not legacy.button_pressed and table.columns == 3, "La réouverture revient à la version courante")
+	options.queue_free()
 
 
 func _exercise() -> void:
@@ -300,7 +349,7 @@ func _exercise() -> void:
 		and AudioServer.is_bus_mute(music_bus), "Le volume général revient avec les réglages propres à chaque catégorie")
 	settings.hide()
 	options.refresh_scores()
-	_check(options.get_node("%EmptyScores").visible, "Indication du classement vide")
+	_check(options.get_node("%ScoreMessage").visible, "Indication du classement vide")
 	for score in range(12):
 		_check(options.save_score("Éto", score, 42.9), "Signature et stockage")
 	_check(not options.save_score("A1", 100, 10), "Initiales invalides")
@@ -311,6 +360,7 @@ func _exercise() -> void:
 	_check(table.get_root().get_child_count() == 10 and first.get_text(1) == "BUS", "Top 10 départagé par distance")
 	_check(first.get_next().get_text(1) == "ETO", "Initiales normalisées")
 	await _check_world_scores(options, directory)
+	_check_rankings()
 	var again := Store.new(directory)
 	_check(again.values.msaa == 2, "MSAA explicite conservé après relance")
 	for invalid in [-2, 1, 2.5, 16, "4", false]:

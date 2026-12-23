@@ -199,7 +199,7 @@ func _ready() -> void:
 	%CabinetOptions.sharing_changed.connect(_world.set_sharing)
 	_world.scores_received.connect(%CabinetOptions.show_world_scores)
 	_world.sharing_status.connect(%CabinetOptions.show_sharing_status)
-	_world.record_updated.connect(_refresh_visible_world)
+	_world.record_updated.connect(%CabinetOptions.refresh_visible_world)
 	_career_ui.setup(%CabinetOptions, %Menu, %HUD)
 	%UpdatePanel.initialize(storage_dir)
 	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
@@ -1116,7 +1116,8 @@ func _save_score() -> void:
 		if _coop_score_queue.is_empty():
 			return
 		score_run = _coop.race.players[_coop_score_queue[0]]
-	saved = %CabinetOptions.save_score(%Initials.text, score_run.score, score_run.distance)
+	saved = %CabinetOptions.save_score(%Initials.text, score_run.score, score_run.distance,
+		score_run.peak_difficulty, score_run.speedrun_ms)
 	if saved and _coop_active():
 		_coop_score_queue.pop_front()
 		if not _coop_score_queue.is_empty():
@@ -1129,7 +1130,7 @@ func _save_score() -> void:
 		%Signing.hide()
 		_open_scores(%CabinetOptions.feedback, %Primary)
 		if _career_active() and run.finished and %CabinetOptions.share_scores and not _world.endpoint.is_empty():
-			_world.submit(%Initials.text, run.score, run.distance, run.time)
+			_world.submit(%Initials.text, run.score, run.distance, run.time, run.peak_difficulty, run.speedrun_ms)
 	else:
 		%Initials.grab_focus()
 		%Summary.text = "%d points · %s" % [score_run.score, %CabinetOptions.feedback]
@@ -1213,14 +1214,8 @@ func _open_settings() -> void:
 
 func _open_scores(notice := "", opener: Button = null) -> void:
 	%CabinetOptions.refresh_scores(notice)
-	var tabs: TabContainer = %CabinetOptions.get_node("%ScoreTabs")
 	_set_panel(%CabinetOptions.get_node("ScoresPanel"), "Classement", opener if opener != null else %Scores,
-		tabs.get_tab_bar())
-
-func _refresh_visible_world() -> void:
-	var tabs: TabContainer = %CabinetOptions.get_node("%ScoreTabs")
-	if tabs.is_visible_in_tree() and tabs.current_tab == 1:
-		_world.fetch()
+		%CabinetOptions.get_node("%ScoreTabs"))
 
 func _open_updates() -> void:
 	_set_panel(%UpdatePanel, %Updates.text, %Updates, %UpdatePanel.entry_control())

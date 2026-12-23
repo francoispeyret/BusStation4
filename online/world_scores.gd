@@ -1,7 +1,7 @@
 extends Node
-## Le top 10 local ne dépend jamais du réseau. Les tickets restent en mémoire.
+## Le classement local ne dépend jamais du réseau. Les tickets restent en mémoire.
 
-signal scores_received(rows: Array, error: String)
+signal scores_received(rows: Array, error: String, version: String)
 signal sharing_status(message: String)
 signal record_updated
 
@@ -22,13 +22,16 @@ class Attempt:
 var endpoint := configured_url()
 var _attempt: Attempt
 var _reading := false
-var _reload := false
+var _next_query := {}
 
 
 static func configured_url() -> String:
 	var address := str(ProjectSettings.get_setting("leaderboard/url", ""))
 	if OS.has_environment("BS4_LEADERBOARD_URL"):
 		address = OS.get_environment("BS4_LEADERBOARD_URL")
+	elif "--script" in OS.get_cmdline_args() or "-s" in OS.get_cmdline_args():
+		# Les scripts de test ne publient jamais de parties sur le service de production.
+		return ""
 	return validate_url(address)
 
 
@@ -68,7 +71,7 @@ func begin_run(player: String, coach: String) -> void:
 	else:
 		var reply := await _request("/v1/runs", {
 			"player": player, "coach": coach,
-			"version": ProjectSettings.get_setting("application/config/version"),
+			"version": Store.game_version(),
 		})
 		attempt.error = reply.error
 		if attempt.error.is_empty():
@@ -81,7 +84,7 @@ func begin_run(player: String, coach: String) -> void:
 	attempt.started.emit()
 
 
-func submit(initials: String, score: int, distance: float, duration: float) -> void:
+func submit(initials: String, score: int, distance: float, duration: float, difficulty: int, speedrun_ms: int) -> void:
 	var attempt := _attempt
 	if attempt == null:
 		sharing_status.emit("Course locale. Le partage commence au prochain départ solo.")
@@ -99,6 +102,7 @@ func submit(initials: String, score: int, distance: float, duration: float) -> v
 		var reply := await _request("/v1/scores", {
 			"token": attempt.token, "name": Store.initials(initials), "score": score,
 			"distance": floori(distance), "duration": ceili(duration),
+			"difficulty": difficulty, "speedrun": speedrun_ms if speedrun_ms > 0 else null,
 		})
 		message = reply.error
 		if message.is_empty():
@@ -113,36 +117,42 @@ func submit(initials: String, score: int, distance: float, duration: float) -> v
 		sharing_status.emit(message)
 
 
-func fetch() -> void:
+func fetch(metric: String, legacy: bool) -> void:
 	if endpoint.is_empty():
-		scores_received.emit([], OFFLINE)
+		scores_received.emit([], OFFLINE, "")
 		return
+	_next_query = {"metric": metric, "legacy": legacy}
 	if _reading:
-		_reload = true
 		return
 	_reading = true
-	var reply := await _request("/v1/scores")
+	# Les changements d’onglet pendant une lecture remplacent la prochaine
+	# requête. Seule la réponse du dernier filtre peut arriver dans le tableau.
+	var reply: Dictionary
+	while not _next_query.is_empty():
+		metric = _next_query.metric
+		legacy = _next_query.legacy
+		_next_query = {}
+		reply = await _request("/v1/scores?metric=" + metric + ("&legacy=1" if legacy else ""))
 	_reading = false
-	if _reload:
-		_reload = false
-		fetch()
-		return
 	if not reply.error.is_empty():
-		scores_received.emit([], reply.error)
+		scores_received.emit([], reply.error, "")
 		return
 	var rows = reply.data.get("scores")
-	if not rows is Array or rows.size() > 100:
-		scores_received.emit([], INVALID)
+	var version = reply.data.get("version")
+	if not rows is Array or rows.size() > 100 or not Store.valid_version(version):
+		scores_received.emit([], INVALID, "")
 		return
-	var scores: Array = []
 	for row in rows:
 		if not row is Dictionary or not row.get("name") is String or not Store._valid_initials(row.name) \
 				or row.get("coach") not in Store.COACHES or not _valid_number(row.get("score")) \
-				or not _valid_number(row.get("distance")):
-			scores_received.emit([], INVALID)
+				or not _valid_number(row.get("distance")) or not Store.valid_version(row.get("version")) \
+				or (not legacy and row.version != version) \
+				or (row.get("difficulty") != null and (not _valid_number(row.difficulty) or row.difficulty < 1)) \
+				or (row.get("speedrun") != null and (not _valid_number(row.speedrun) or row.speedrun < 1)) \
+				or row.get(metric) == null:
+			scores_received.emit([], INVALID, "")
 			return
-		scores.append({"name": row.name, "score": int(row.score), "distance": int(row.distance), "coach": row.coach})
-	scores_received.emit(scores, "")
+	scores_received.emit(rows, "", version)
 
 
 static func _valid_number(value: Variant) -> bool:

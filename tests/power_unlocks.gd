@@ -166,6 +166,7 @@ func _relay() -> void:
 	driver.spell_queue.append("super_bike")
 	var restored := Snapshot.decode_coop(var_to_bytes(legacy))
 	_check(restored != null and restored.camera_run().powers.victories.size() == 8
+		and restored.camera_run().speedrun_ms == 0
 		and "super_bike" in restored.camera_run().spell_queue
 		and not restored.camera_run().objects.any(func(item): return item.type == "super_shield"),
 		"Ancienne coop · retrouver Michu et préserver les pouvoirs déjà gagnés sur le toit")

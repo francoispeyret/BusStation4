@@ -61,19 +61,39 @@ func _offline(world: OfflineWorld) -> void:
 	world.reply({"token": TOKEN}, 201)
 	_check(requests.size() == 2 and requests[1].url.ends_with("/v1/scores") and requests[1].body == {
 		"token": TOKEN, "name": "ETO", "score": game.run.score, "distance": floori(game.run.distance),
-		"duration": ceili(game.run.time)}, "Publication normalisée après la réponse tardive")
+		"duration": ceili(game.run.time), "difficulty": 5, "speedrun": null},
+		"Publication normalisée après la réponse tardive, sans chrono de victoire")
 	options.get_node("%ScoreTabs").current_tab = 1
-	_check(requests.size() == 3 and requests[-1].body.is_empty(), "Consultation anonyme")
+	_check(requests.size() == 3 and requests[-1].body.is_empty()
+		and requests[-1].url.ends_with("?metric=score"), "Consultation anonyme de la version publique")
 	world.reply({"improved": true}, 200, HTTPRequest.RESULT_SUCCESS, 1)
 	world.reply({"scores": []}, 200, HTTPRequest.RESULT_SUCCESS, 2)
 	_check(requests.size() == 4, "Relire après amélioration pendant une requête")
-	world.reply({"scores": [{"name": "ETO", "coach": "lagon", "score": 123, "distance": 45}]})
-	_check("record" in status.text and options.get_node("%WorldRanking").visible, "Record et liste mondiale")
-	for invalid in [null, {}, {"scores": [null]}, {"scores": [{"name": "ET1", "coach": "lagon", "score": 1, "distance": 2}]},
-			{"scores": [{"name": "ETO", "coach": "lagon", "score": -1, "distance": 2}]}]:
+	var row := {"name": "ETO", "coach": "lagon", "score": 123, "distance": 45, "version": "2.0.0"}
+	var table: Tree = options.get_node("%Ranking")
+	world.reply({"scores": [row], "version": "2.0.0"})
+	_check("record" in status.text and table.visible and table.columns == 3
+		and options.get_node("%ScoreVersion").text == "v2.0.0", "La version publique peut différer de la version installée")
+	for invalid in [null, {}, {"scores": [null]}, {"scores": [row.merged({"name": "ET1"}, true)]},
+			{"scores": [row.merged({"score": -1}, true)]}, {"scores": [row.merged({"version": "0.1.0"}, true)]}]:
 		options.get_node("%RefreshWorld").pressed.emit()
-		world.reply(invalid)
-		_check("illisible" in options.get_node("%WorldMessage").text, "Refus des classements malformés")
+		world.reply(invalid.merged({"version": "2.0.0"}) if invalid is Dictionary else invalid)
+		_check("illisible" in options.get_node("%ScoreMessage").text, "Refus des classements malformés")
+	var metrics: TabBar = options.get_node("%MetricTabs")
+	metrics.current_tab = 1
+	metrics.current_tab = 2
+	options.get_node("%Legacy").button_pressed = true
+	metrics.current_tab = 3
+	_check(requests[-1].url.ends_with("?metric=distance"), "Une seule requête en cours")
+	world.reply({"scores": [row], "version": "2.0.0"})
+	_check(not table.visible and requests[-1].url.ends_with("?metric=speedrun&legacy=1"),
+		"Les changements rapides ne montrent jamais le résultat d’un ancien filtre")
+	world.reply({"scores": [row], "version": "2.0.0"})
+	_check("illisible" in options.get_node("%ScoreMessage").text, "Un résultat sans temps ne passe pas pour un chrono")
+	options.get_node("%RefreshWorld").pressed.emit()
+	world.reply({"scores": [row.merged({"speedrun": 3723456, "version": "0.1.0"}, true)], "version": "2.0.0"})
+	_check(table.visible and table.columns == 4 and table.get_root().get_child(0).get_text(2) == "01:02:03,456"
+		and table.get_root().get_child(0).get_text(3) == "0.1.0", "Lecture d’un chrono mondial Legacy")
 	game._close_panel()
 	game._on_primary()
 	world.reply(null, 0, HTTPRequest.RESULT_CANT_CONNECT)
@@ -113,7 +133,15 @@ func _offline(world: OfflineWorld) -> void:
 	game._home()
 	game._on_primary()
 	world.reply({"token": TOKEN}, 201)
+	game.run._difficulty_percent = 115
+	game.run._difficulty_percent = 105
+	game.run.time = 3600.0
+	game.run._speedrun_ms = 3543123
 	_finish()
+	var records := Store.new(game.storage_dir).top_scores("speedrun")
+	_check(requests[-1].body.difficulty == 115 and requests[-1].body.speedrun == 3543123
+		and records.size() == 1 and records[0].difficulty == 115 and records[0].speedrun == 3543123,
+		"Le maximum et le chrono de victoire signés sont identiques en local et à l’envoi")
 	world.reply({}, 429)
 	_check("minute" in status.text, "Limite du serveur indiquée à la signature")
 
@@ -127,13 +155,22 @@ func _wrangler() -> void:
 	options.get_node("%ScoreTabs").current_tab = 1
 	while options.get_node("%RefreshWorld").disabled and Time.get_ticks_msec() < deadline:
 		await process_frame
-	var table: Tree = options.get_node("%WorldRanking")
+	var table: Tree = options.get_node("%Ranking")
 	var found := false
 	if table.visible:
 		for item in table.get_root().get_children():
-			if item.get_text(1) == "ETO" and item.get_text(2) == "%d pts" % game.run.score and item.get_text(4) == "Combi Lagon":
+			if item.get_text(1) == "ETO" and item.get_text(2) == "%d pts" % game.run.score and table.columns == 3:
 				found = true
-	_check(found, "Relire le score et le bus de la course depuis D1")
+	_check(found, "Relire le score de la course depuis D1")
+	options.get_node("%MetricTabs").current_tab = 2
+	while options.get_node("%RefreshWorld").disabled and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(table.visible and table.get_root().get_child(0).get_text(2) == "5 %", "Relire la difficulté depuis D1")
+	options.get_node("%Legacy").button_pressed = true
+	while options.get_node("%RefreshWorld").disabled and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(table.visible and table.columns == 4 and table.get_root().get_child(0).get_text(3) == Store.game_version(),
+		"Relire la version enregistrée depuis D1")
 
 
 func _test() -> void:
@@ -157,10 +194,13 @@ func _test() -> void:
 	await process_frame
 	options = game.get_node("%CabinetOptions")
 	status = options.get_node("%SharingStatus")
+	_check(options.share_scores and options.get_node("%ShareScores").button_pressed,
+		"Le partage est activé pour un nouveau profil")
+	options.get_node("%ShareScores").button_pressed = false
 	game._on_primary()
 	_finish()
 	_check(not options.share_scores and not FileAccess.file_exists(game.storage_dir.path_join("world-player.json")),
-		"Pas d’identifiant ni de partage par défaut")
+		"Pas d’identifiant ni de partage après désactivation")
 	options.get_node("%ShareScores").button_pressed = true
 	game._close_panel()
 	game._on_primary()

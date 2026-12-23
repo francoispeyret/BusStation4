@@ -7,6 +7,9 @@ const RUN_TTL_MS = 24 * 60 * 60 * 1000;
 // Le client limite la requête de départ à 8 s et arrondit la durée à la seconde supérieure.
 const START_GRACE_MS = 9_000;
 const MAX_BODY_BYTES = 512;
+const LATEST_RELEASE = 'https://api.github.com/repos/francoispeyret/BusStation4/releases/latest';
+const METRICS = ['score', 'distance', 'difficulty', 'speedrun'];
+const RANKING = 'priority DESC, tiebreak DESC, posted_at, id';
 
 function json(data, status = 200, headers = {}) {
   return Response.json(data, {
@@ -22,22 +25,22 @@ class RequestError extends Error {
   }
 }
 
-async function readBody(request) {
+async function readBody(request, limit = MAX_BODY_BYTES) {
   const type = request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase();
   if (type !== 'application/json') throw new RequestError(415, 'json_required');
-  if (Number(request.headers.get('Content-Length')) > MAX_BODY_BYTES) {
+  if (Number(request.headers.get('Content-Length')) > limit) {
     throw new RequestError(413, 'body_too_large');
   }
   if (!request.body) throw new RequestError(400, 'invalid_json');
 
   // Limiter aussi les flux sans Content-Length avant de décoder le JSON.
   const reader = request.body.getReader();
-  const bytes = new Uint8Array(MAX_BODY_BYTES);
+  const bytes = new Uint8Array(limit);
   let length = 0;
   while (true) {
     const {value, done} = await reader.read();
     if (done) break;
-    if (length + value.byteLength > MAX_BODY_BYTES) {
+    if (length + value.byteLength > limit) {
       await reader.cancel();
       throw new RequestError(413, 'body_too_large');
     }
@@ -77,6 +80,45 @@ function validVersion(value) {
     && !build?.split('.').includes('');
 }
 
+// Même format que le programme de mise à jour du jeu, neuf chiffres par composante.
+function stableVersion(version) {
+  return validVersion(version) && /^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(version)
+    ? version.split('.').map(Number) : null;
+}
+
+async function syncRelease(db) {
+  let release;
+  try {
+    const response = await fetch(LATEST_RELEASE, {
+      headers: {'User-Agent': 'BusStation4-Leaderboard', Accept: 'application/json'},
+      redirect: 'error', signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return;
+    release = await readBody(response, 256 * 1024);
+  } catch {
+    // Une indisponibilité de GitHub laisse la dernière version connue en place.
+    return;
+  }
+  if (release.draft !== false || release.prerelease !== false
+      || typeof release.tag_name !== 'string' || !release.tag_name.startsWith('v')) return;
+  const parts = stableVersion(release.tag_name.slice(1));
+  if (!parts) return;
+  // Comparaison numérique et atomique même si deux tâches finissent dans le désordre.
+  await db.prepare(`
+    INSERT INTO live_release (id, major, minor, patch) VALUES (1, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET major = excluded.major, minor = excluded.minor, patch = excluded.patch
+    WHERE (excluded.major, excluded.minor, excluded.patch) > (major, minor, patch)
+  `).bind(...parts).run();
+}
+
+async function liveVersion(db, fallback) {
+  const row = await db.prepare(`
+    SELECT major || '.' || minor || '.' || patch AS version FROM live_release
+    WHERE id = 1 AND (major, minor, patch) >= (?, ?, ?)
+  `).bind(...(stableVersion(fallback) ?? [0, 0, 0])).first();
+  return row?.version ?? fallback;
+}
+
 async function startRun(db, data) {
   const {player, coach, version} = data;
   if (Object.keys(data).length !== 3 || !validKey(player) || !COACHES.has(coach) || !validVersion(version)) {
@@ -91,8 +133,12 @@ async function startRun(db, data) {
 }
 
 async function postScore(db, data) {
-  const {token, name, score, distance, duration} = data;
-  if (Object.keys(data).length !== 5 || !validKey(token)
+  const {token, name, score, distance, duration, difficulty = null, speedrun = null} = data;
+  const classic = !Object.hasOwn(data, 'difficulty') && !Object.hasOwn(data, 'speedrun');
+  if (Object.keys(data).length !== (classic ? 5 : 7) || !validKey(token)
+      || (!classic && (!Number.isSafeInteger(difficulty) || difficulty <= 0 || difficulty % 5 !== 0
+        || !Object.hasOwn(data, 'speedrun')))
+      || (speedrun !== null && (!Number.isSafeInteger(speedrun) || speedrun <= 0))
       || typeof name !== 'string' || !/^[A-Z]{3}$/.test(name)
       || !Number.isSafeInteger(score) || score < 0
       || !Number.isSafeInteger(distance) || distance < 0
@@ -110,38 +156,68 @@ async function postScore(db, data) {
   const maxScore = distance === 0 ? 0 : distance + (10 * distance + 500) * (1 + distance / 250);
   if (score > maxScore) throw new RequestError(422, 'implausible_score');
 
+  // Marges larges. Les tours font 1 km et le premier cycle se termine au
+  // plus tôt au tour 70. Le chrono est arrêté à la victoire, en millisecondes.
+  if (difficulty > 20 + distance / 50 || (speedrun !== null
+      && (speedrun < 60_000 || speedrun > duration * 1000))) {
+    throw new RequestError(422, 'implausible_record');
+  }
+
   const tokenHash = await hash(token);
   const now = Date.now();
   const earliest = now - RUN_TTL_MS;
   const latest = now - duration * 1000 + START_GRACE_MS;
   // D1 exécute batch dans une transaction. Même deux envois simultanés ne
   // peuvent utiliser qu'une fois le jeton, y compris pour un score inférieur.
-  const [saved, consumed] = await db.batch([
-    db.prepare(`
-      INSERT INTO scores (player_hash, coach, version, name, score, distance, duration, posted_at)
-      SELECT player_hash, coach, version, ?, ?, ?, ?, ?
-      FROM runs WHERE token_hash = ? AND started_at > ? AND started_at <= ?
-      ON CONFLICT(player_hash) DO UPDATE SET
-          coach = excluded.coach, version = excluded.version, name = excluded.name,
-          score = excluded.score, distance = excluded.distance,
-          duration = excluded.duration, posted_at = excluded.posted_at
-      WHERE scores.hidden = 0 AND (excluded.score, excluded.distance) > (scores.score, scores.distance)
-      RETURNING id
-    `).bind(name, score, distance, duration, now, tokenHash, earliest, latest),
+  const metrics = METRICS.filter(metric => data[metric] != null);
+  const saves = metrics.map(metric => db.prepare(`
+    INSERT INTO scores (player_hash, metric, coach, version, name, score, distance,
+                        difficulty, speedrun, duration, posted_at)
+    SELECT player_hash, ?, coach, version, ?, ?, ?, ?, ?, ?, ?
+    FROM runs WHERE token_hash = ? AND started_at > ? AND started_at <= ?
+      AND NOT EXISTS (SELECT 1 FROM scores WHERE player_hash = runs.player_hash AND hidden = 1)
+    ON CONFLICT(player_hash, metric, version) DO UPDATE SET
+        coach = excluded.coach, name = excluded.name,
+        score = excluded.score, distance = excluded.distance,
+        difficulty = excluded.difficulty, speedrun = excluded.speedrun,
+        duration = excluded.duration, posted_at = excluded.posted_at
+    WHERE (excluded.priority, excluded.tiebreak) > (scores.priority, scores.tiebreak)
+    RETURNING metric
+  `).bind(metric, name, score, distance, difficulty, speedrun, duration, now, tokenHash, earliest, latest));
+  const saved = await db.batch([
+    ...saves,
     db.prepare('DELETE FROM runs WHERE token_hash = ? RETURNING started_at').bind(tokenHash),
   ]);
-  const run = consumed.results[0];
+  const run = saved.pop().results[0];
   if (!run || run.started_at <= earliest) throw new RequestError(410, 'run_unavailable');
   if (run.started_at > latest) throw new RequestError(422, 'run_too_short');
-  return json({improved: saved.results.length === 1});
+  // Les anciens clients n'annoncent que l'amélioration du score.
+  return json({improved: saved.some(({results}) => results.some(row => !classic || row.metric === 'score'))});
 }
 
-async function getScores(db) {
+async function getScores(db, params, fallback) {
+  const metric = params.get('metric') ?? 'score';
+  const selected = params.get('version');
+  const legacy = params.get('legacy') ?? '0';
+  if (!METRICS.includes(metric) || (selected !== null && !validVersion(selected)) || !['0', '1'].includes(legacy)
+      || (legacy === '1' && params.has('version'))
+      || ['metric', 'version', 'legacy'].some(key => params.getAll(key).length > 1)) {
+    throw new RequestError(400, 'invalid_ranking');
+  }
+  const version = selected ?? await liveVersion(db, fallback);
+  // Parcourir l'index du classement et ne garder en Legacy que le meilleur
+  // record par profil, toutes versions confondues, avant de limiter à 100.
+  const scope = legacy === '1' ? `id = (
+    SELECT id FROM scores WHERE player_hash = s.player_hash AND metric = s.metric
+    ORDER BY ${RANKING} LIMIT 1
+  )` : 'version = ?';
   const {results} = await db.prepare(`
-    SELECT name, score, distance, coach FROM scores WHERE hidden = 0
-    ORDER BY score DESC, distance DESC, posted_at, id LIMIT 100
-  `).all();
-  return json({scores: results});
+    SELECT name, score, distance, difficulty, speedrun, coach, version
+    FROM scores AS s WHERE metric = ? AND ${scope}
+      AND NOT EXISTS (SELECT 1 FROM scores WHERE player_hash = s.player_hash AND hidden = 1)
+    ORDER BY ${RANKING} LIMIT 100
+  `).bind(...(legacy === '1' ? [metric] : [metric, version])).all();
+  return json({scores: results, version});
 }
 
 async function handle(request, env) {
@@ -164,7 +240,7 @@ async function handle(request, env) {
   if (!(await env.RATE_LIMITER.limit({key})).success) {
     return json({error: 'rate_limited'}, 429, {'Retry-After': '60'});
   }
-  if (read) return getScores(env.DB);
+  if (read) return getScores(env.DB, url.searchParams, env.LIVE_VERSION);
   const data = await readBody(request);
   return pathname === '/v1/runs' ? startRun(env.DB, data) : postScore(env.DB, data);
 }
@@ -182,5 +258,6 @@ export default {
   async scheduled(controller, env) {
     await env.DB.prepare('DELETE FROM runs WHERE started_at <= ?')
       .bind(controller.scheduledTime - RUN_TTL_MS).run();
+    if (env.SYNC_RELEASES === 'true') await syncRelease(env.DB);
   },
 };

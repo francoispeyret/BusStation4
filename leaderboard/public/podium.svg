@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 48">
+  <defs>
+    <linearGradient id="gold" x2="0.35" y2="1">
+      <stop stop-color="#fff5a9"/>
+      <stop offset=".45" stop-color="#ffce47"/>
+      <stop offset="1" stop-color="#d47a1c"/>
+    </linearGradient>
+    <linearGradient id="silver" x2=".5" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".68" stop-color="#cbdded"/>
+      <stop offset="1" stop-color="#8099b4"/>
+    </linearGradient>
+    <linearGradient id="bronze" x2=".5" y2="1">
+      <stop stop-color="#ffe4b2"/>
+      <stop offset=".68" stop-color="#ea9558"/>
+      <stop offset="1" stop-color="#a5502b"/>
+    </linearGradient>
+    <g id="medal">
+      <path d="M7 0h9l5 14 3-14h9l-7 21H14Z" fill="currentColor"/>
+      <path d="m16 0 8 21h-6L12 0Z" fill="#fff" opacity=".22"/>
+      <path d="M21 14 24 0h4l-5 18Z" fill="#000" opacity=".18"/>
+      <circle cx="20" cy="19" r="4" fill="none" stroke-width="2"/>
+      <circle cx="20" cy="32" r="13" stroke-width="1.5"/>
+      <circle cx="20" cy="32" r="10" stroke="#57321e" stroke-opacity=".35" fill="none"/>
+      <path d="m20 24 2.2 4.9 5.3.6-4 3.7 1.2 5.3L20 36l-4.7 2.5 1.2-5.3-4-3.7 5.3-.6Z" fill="#57321e" fill-opacity=".32" stroke-width=".75"/>
+    </g>
+  </defs>
+  <g transform="rotate(-10 20 24)" stroke="#fff1a1" stroke-linejoin="round" fill="url(#gold)">
+    <path d="M3 15 13 22 20 9l7 13 10-7-5 20H8Z" stroke-width="1.5"/>
+    <path d="M8 32h24v5H8Z"/>
+    <path d="m20 21 3 4-3 4-3-4Z" fill="#ce3927"/>
+    <circle cx="3" cy="15" r="2"/>
+    <circle cx="20" cy="9" r="2.5"/>
+    <circle cx="37" cy="15" r="2"/>
+  </g>
+  <use href="#medal" x="40" color="#e53935" fill="url(#silver)" stroke="#f4fbff"/>
+  <use href="#medal" x="80" color="#2988ff" fill="url(#bronze)" stroke="#ffd19a"/>
+</svg>

@@ -10,7 +10,7 @@ test('le déploiement demande confirmation, crée D1 une seule fois et publie ap
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const dir = join(root, 'leaderboard');
   mkdirSync(dir);
-  const project = '[leaderboard]\n\nurl=""\n\n[other]\nurl="intact"\n';
+  const project = '[application]\nconfig/version="1.2.3"\n\n[leaderboard]\n\nurl=""\n\n[other]\nurl="intact"\n';
   writeFileSync(join(root, 'project.godot'), project);
   const read = name => readFileSync(join(dir, name), 'utf8');
   for (const file of ['setup.mjs', 'wrangler.json']) {
@@ -25,6 +25,7 @@ test('le déploiement demande confirmation, crée D1 une seule fois et publie ap
     const cmd = process.argv.slice(2).join(' ');
     fs.appendFileSync('calls', cmd + '\\n');
     if (cmd === 'whoami --json') console.log(JSON.stringify({accounts: [{id: 'demo', name: 'Test'}]}));
+    else if (cmd === 'dev --local --var LIVE_VERSION:1.2.3') process.exit(0);
     else if (cmd === 'd1 list --json') console.log(fs.existsSync('db') ? fs.readFileSync('db','utf8') : '[]');
     else if (cmd === 'd1 create bs4-classement --no-update-config') {
       fs.writeFileSync('db', JSON.stringify([{name: 'bs4-classement', uuid: 'my-db'}]), {flag: 'wx'});
@@ -56,6 +57,10 @@ test('le déploiement demande confirmation, crée D1 une seule fois et publie ap
   assert.equal(read('calls').match(/^deploy/gm).length, 2);
   assert.equal(read('wrangler.json'), local);
   const remote = JSON.parse(read('wrangler.remote.json'));
+  assert.deepEqual(remote.vars, {LIVE_VERSION: '1.2.3', SYNC_RELEASES: 'true'});
+  const dev = spawnSync(process.execPath, ['setup.mjs', '--local'], {cwd: dir, env: {}});
+  assert.equal(dev.status, 0);
+  assert.match(read('calls'), /dev --local --var LIVE_VERSION:1.2.3\n$/);
   assert.equal(remote.account_id, 'demo');
   assert.equal(remote.d1_databases[0].database_id, 'my-db');
 });

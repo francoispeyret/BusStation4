@@ -6,7 +6,7 @@
     "test": "node --test test/*.test.mjs",
     "assets": "node assets.mjs",
     "predev": "npm run assets",
-    "dev": "wrangler dev --local",
+    "dev": "node setup.mjs --local",
     "presetup": "npm run assets",
     "setup": "node setup.mjs"
   },

@@ -80,6 +80,15 @@ func open_store(slot: int) -> Store:
 	return Store.new(directory(slot), _root)
 
 
+func local_scores(active: Store, metric: String, legacy: bool) -> Array:
+	# Consulter uniquement les résultats, sans charger ni modifier les autres carrières.
+	var rows := []
+	for slot in COUNT:
+		rows.append_array(active.top_scores(metric, legacy, directory(slot)))
+	Store.sort_scores(rows, metric)
+	return rows
+
+
 func has_legacy_progress() -> bool:
 	if not get_profile(0).is_empty():
 		return false

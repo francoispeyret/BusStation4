@@ -145,7 +145,9 @@ func _exercise() -> void:
 		and profile.completed_quests.is_empty() and profile.talent_ranks.is_empty()
 		and profile.talent_points == 0 and not badge.visible, "Noé commence avec un garage vierge")
 	game.get_node("%Scores").pressed.emit()
-	_check(profile.get_node("%EmptyScores").is_visible_in_tree(), "Noé ne voit pas le record de Lia")
+	var ranking: Tree = profile.get_node("%Ranking")
+	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child(0).get_text(1) == "LIA",
+		"Noé voit le record local de Lia")
 	game._close_panel()
 	profile.save_score("NOE", 9876, 98.0)
 	game.get_node("%LoadRun").pressed.emit()
@@ -169,9 +171,9 @@ func _exercise() -> void:
 		and profile.completed_quests.size() == 2 and profile.talent_ranks == {"capacity": 1}
 		and badge.visible and badge.text == "1", "Le bus, les objectifs et les talents suivent le profil modifié")
 	game.get_node("%Scores").pressed.emit()
-	var ranking: Tree = profile.get_node("%Ranking")
-	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child_count() == 1
-		and ranking.get_root().get_child(0).get_text(1) == "LIA", "Les initiales du classement restent inchangées")
+	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child_count() == 2
+		and ranking.get_root().get_child(0).get_text(1) == "NOE"
+		and ranking.get_root().get_child(1).get_text(1) == "LIA", "Les résultats des deux profils sont classés ensemble")
 	game._close_panel()
 	game.get_node("%LoadRun").pressed.emit()
 	var rows: VBoxContainer = game.get_node("%RunSaves").rows

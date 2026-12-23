@@ -220,6 +220,10 @@ var lap := 1
 var lap_progress := 0.0
 var difficulty_percent: int:
 	get: return world_driver()._difficulty_percent
+var peak_difficulty: int:
+	get: return world_driver()._peak_difficulty
+var speedrun_ms: int:
+	get: return world_driver()._speedrun_ms
 var toll: Toll:
 	get: return world_driver()._toll
 var biome: String = BIOMES[0]
@@ -361,7 +365,14 @@ var _pending_bosses: Array[Script] = []
 var _pending_boss_lap := 0
 var _infractions := 0
 var _michu_lap := 0
-var _difficulty_percent := RoadDensity.START_PERCENT
+var _difficulty_percent := RoadDensity.START_PERCENT:
+	set(value):
+		_difficulty_percent = value
+		_peak_difficulty = maxi(_peak_difficulty, value)
+var _peak_difficulty := RoadDensity.START_PERCENT
+var _boss_wins := PackedStringArray()
+var _speedrun_start := 0.0
+var _speedrun_ms := 0
 var _toll: Toll
 var _alien_transport: AlienRide
 var _spell_started := 0.0
@@ -551,8 +562,12 @@ func _take_shared_road(previous) -> void:
 	_fixed_laps = previous._fixed_laps
 	lap = previous.lap
 	_difficulty_percent = previous._difficulty_percent
+	_peak_difficulty = previous._peak_difficulty
+	_boss_wins = previous._boss_wins.duplicate()
+	_speedrun_ms = previous._speedrun_ms
 	_toll = previous._toll
 	# Les horloges des deux bus peuvent diverger pendant un arrêt ou un retour.
+	_speedrun_start = previous._speedrun_start + (time - previous.time)
 	if _toll != null:
 		_toll.rebase_time(time - previous.time)
 	previous._toll = null
@@ -749,7 +764,12 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_phase_time = 0.0
 	target_speed = INITIAL_TARGET_SPEED
 	lap = completed_laps + 1
+	_peak_difficulty = RoadDensity.START_PERCENT
 	_difficulty_percent = RoadDensity.START_PERCENT + RoadDensity.automatic_gain(lap)
+	_boss_wins.clear()
+	# Le chrono part à la prise de contrôle, avec ou sans cinématique de départ.
+	_speedrun_start = INTRO_SECONDS if cinematic else 0.0
+	_speedrun_ms = 0
 	_toll = Toll.new(lap) if lap % Toll.LAP_INTERVAL == 0 else null
 	var start_z := Road.z_at_distance(completed_laps * Road.LAP_METRES + start_offset)
 	road_z = start_z - target_speed * (INTRO_SECONDS - LAUNCH_WAIT) / 7.2 if cinematic else start_z
@@ -2888,6 +2908,12 @@ func _update_score() -> void:
 func _event(kind: String, points := 0) -> void:
 	if kind == "boss_defeated" and boss != null:
 		powers.defeat(boss.id)
+		# Seul le pilote de la route chronomètre les victoires observées.
+		# Les pouvoirs peuvent aussi provenir d’une ancienne sauvegarde.
+		if _world_driver == null and debug_boss_lap == 0 and boss.id in Career.BOSSES and boss.id not in _boss_wins:
+			_boss_wins.append(boss.id)
+			if _boss_wins.size() == Career.BOSSES.size():
+				_speedrun_ms = maxi(1, roundi((time - _speedrun_start) * 1000.0))
 	if career:
 		match kind:
 			"ticket":

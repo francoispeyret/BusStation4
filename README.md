@@ -34,13 +34,20 @@ La première séquence se joue sans circulation ni perte de cœur. Cônes, carto
 
 Les huit derniers motifs sont exclus du tirage suivant, y compris en miroir. En LAN, les deux pilotes doivent utiliser la même version du générateur.
 
-## Classement mondial solo
+## Classements local et mondial
 
-Consultez le [top 100 mondial](https://bs4-classement.gamestation4.workers.dev/) sur le web ou dans **Classement → Mondial solo**, sans créer de compte. À égalité de points, la plus longue distance l’emporte, puis le premier record établi. L’onglet **Local** affiche les dix meilleurs scores du profil actif, même hors connexion.
+Dans **Classement**, l’onglet **Local** réunit les dix meilleurs résultats de chaque profil de l’appareil pour la version installée, même hors connexion. **Mondial solo** et le [top 100 sur le web](https://bs4-classement.gamestation4.workers.dev/) affichent les records de la dernière version publique, avec une place par profil et par tableau. Cochez **Legacy** pour comparer toutes les versions. La dernière colonne indique la version de chaque résultat. Un tiret signale un ancien score local enregistré sans numéro de version.
 
-Pour participer, activez **Publier mes prochains scores solo** avant de démarrer une nouvelle course solo. Signez le résultat avec trois lettres. Le jeu enregistre le score localement et tente de publier votre record. Les initiales, les points, la distance et le bus sont publics. Chaque profil conserve une place au maximum. Le nom du profil et son avatar restent sur votre appareil. Les talents du garage restent actifs. Les reprises de sauvegarde, la coop et les modes de test restent hors du classement mondial.
+Chaque onglet classe les courses indépendamment des autres.
 
-Le partage est désactivé par défaut. Sa désactivation arrête les envois futurs et laisse le record déjà publié en place. [Installation du service Cloudflare et fonctionnement du classement](leaderboard/README.md).
+- **Score** retient le plus de points. En cas d’égalité, la distance départage les joueurs.
+- **Distance** compare les mètres parcourus au volant en une course.
+- **Difficulté** retient le pourcentage maximal atteint, même après une baisse au péage.
+- **Speedrun all boss** récompense le meilleur temps pour vaincre les huit boss différents, Sergeant Michu compris, dans une même course. Le chrono part à la prise de contrôle et s’arrête au dernier coup. Les pauses et les dialogues sont exclus.
+
+**Publier mes prochains scores solo** est activé par défaut. Le jeu respecte le choix enregistré pour chaque profil. Pour participer, signez votre résultat avec trois lettres. Les initiales, les statistiques, la version et le bus de chaque record sont publics. Le nom du profil et son avatar restent sur l’appareil. Les reprises de sauvegarde, la coop et les modes de test restent hors du classement mondial.
+
+Décochez l’option pour arrêter les prochains envois. Vos records déjà publiés restent visibles. [Installation du service Cloudflare et fonctionnement du classement](leaderboard/README.md).
 
 ## Garage et talents
 

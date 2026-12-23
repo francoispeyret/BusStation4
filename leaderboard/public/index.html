@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0c242d">
   <title>Classement mondial solo · Bus Station 4</title>
-  <meta name="description" content="Découvre les 100 meilleurs scores solo de Bus Station 4, les bus et les distances parcourues.">
+  <meta name="description" content="Découvre les records solo de Bus Station 4 par score, distance, difficulté et temps pour vaincre tous les boss.">
   <link rel="icon" href="/assets/bus-mark.svg">
   <link rel="stylesheet" href="/style.css">
   <script src="/scores.js" defer></script>
@@ -24,7 +24,7 @@
     <div class="landscape" aria-hidden="true"></div>
     <div class="heading">
       <div>
-        <p class="category">Top 100 <span>·</span> Solo</p>
+        <p class="category">Top 100 · Solo <span id="scope"></span></p>
         <h1>Classement mondial</h1>
       </div>
       <button id="refresh" type="button" disabled>
@@ -32,27 +32,35 @@
         Actualiser
       </button>
     </div>
+    <form id="filters" autocomplete="off">
+      <div class="metrics" role="group" aria-label="Statistique">
+        <label><input type="radio" name="metric" value="score" checked><span>Score</span></label>
+        <label><input type="radio" name="metric" value="distance"><span>Distance</span></label>
+        <label><input type="radio" name="metric" value="difficulty"><span>Difficulté</span></label>
+        <label><input type="radio" name="metric" value="speedrun"><span>Speedrun all boss</span></label>
+      </div>
+      <label class="legacy"><input id="legacy" type="checkbox"> Legacy <span>(toutes versions)</span></label>
+    </form>
     <div class="board">
-      <table aria-label="Les 100 meilleurs scores solo">
+      <table aria-label="Classement mondial solo">
         <thead>
           <tr>
             <th scope="col" class="rank">Rang</th>
-            <th scope="col">Nom</th>
-            <th scope="col" class="coach">Bus</th>
-            <th scope="col" class="distance">Distance</th>
-            <th scope="col" class="score">Score</th>
+            <th scope="col" class="name">Nom</th>
+            <th scope="col" class="stat" id="stat">Score</th>
+            <th scope="col" class="version" id="version" hidden>Version</th>
           </tr>
         </thead>
         <tbody id="scores"></tbody>
       </table>
       <div role="status">
         <p id="message"></p>
-        <p id="empty" hidden>Dans le jeu, ouvre <strong>Classement</strong>, active « Publier mes prochains scores solo » et signe ta prochaine course avec tes trois lettres.</p>
+        <p id="empty" hidden>Avec le partage activé dans <strong>Classement</strong>, signe ta prochaine course solo avec tes trois lettres.</p>
       </div>
       <noscript>Active JavaScript pour afficher les scores.</noscript>
     </div>
     <footer>
-      <p>À score égal, la plus longue distance l’emporte.</p>
+      <p id="rule"></p>
       <p id="updated"></p>
     </footer>
   </main>
