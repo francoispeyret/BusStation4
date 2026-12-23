@@ -83,7 +83,7 @@ var _second_shield := false
 func _init() -> void:
 	id = "mechanical_spider"
 	title = "L’Araignée mécanique"
-	speaker = "Nain mécanicien"
+	speaker = title
 	dialogue = "C’est toi qui as fait rouler cette soucoupe n’importe où ?\n\nMalotru ! Tu as renversé mon thé !\n\nIl est temps que quelqu’un te donne une bonne leçon !"
 	biome = BIOME
 	instruction = FLANK_INSTRUCTION
