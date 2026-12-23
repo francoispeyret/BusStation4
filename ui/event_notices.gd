@@ -72,8 +72,8 @@ func reset_notices() -> void:
 	text = ""
 	hide()
 
-func snapshot() -> Dictionary:
-	return {"queue": _queue, "elapsed": _elapsed}
+func snapshot(pending: Array[Dictionary] = []) -> Dictionary:
+	return {"queue": _queue + pending, "elapsed": _elapsed}
 
 func restore(data: Variant) -> void:
 	reset_notices()

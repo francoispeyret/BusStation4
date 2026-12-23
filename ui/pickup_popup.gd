@@ -2,7 +2,9 @@ extends TextureRect
 ## Une seule illustration à la fois, même quand un aimant distribue plusieurs objets.
 
 signal appeared(cue: String)
+signal revealed(message: String, cue: String)
 
+const Reveal := preload("res://ui/airstyle_reveal.gd")
 const ICONS := {
 	"boost": preload("res://assets/pickups/boost.webp"),
 	"repair": preload("res://assets/pickups/repair.webp"),
@@ -50,18 +52,38 @@ const DURATION := 1.0
 
 var _queue: Array[Dictionary] = []
 var _elapsed := 0.0
+var _reveal := Reveal.new()
+
+
+func _ready() -> void:
+	add_child(_reveal)
 
 
 func clear() -> void:
 	_queue.clear()
+	_reveal.hide()
+	material = null
 	texture = null
 	hide()
 
 
-func enqueue(kind: String, cue := "") -> bool:
+func pending_notices() -> Array[Dictionary]:
+	# Une sauvegarde conserve les annonces, même si les icônes transitoires ne sont pas rejouées.
+	var pending: Array[Dictionary] = []
+	for item in _queue:
+		if not item.message.is_empty():
+			pending.append({"message": item.message, "kind": item.cue})
+	return pending
+
+
+func enqueue(kind: String, rarity := "", message := "") -> bool:
 	if not ICONS.has(kind):
 		return false
-	_queue.append({"icon": ICONS[kind], "cue": kind if cue.is_empty() else cue})
+	if not rarity.is_empty() and (not Reveal.COLORS.has(rarity) or kind not in Reveal.TILES):
+		return false
+	var cue := kind if rarity.is_empty() else "airstyle_" + rarity
+	_queue.append({"kind": kind, "cue": cue, "rarity": rarity, "message": message,
+		"duration": DURATION if rarity.is_empty() else Reveal.DURATION})
 	if _queue.size() == 1:
 		_start()
 	return true
@@ -69,20 +91,29 @@ func enqueue(kind: String, cue := "") -> bool:
 
 func _start() -> void:
 	_elapsed = 0.0
-	texture = _queue[0].icon
-	appeared.emit(_queue[0].cue)
+	var item := _queue[0]
+	texture = ICONS[item.kind]
+	if not item.rarity.is_empty():
+		_reveal.start(item.kind, item.rarity)
+	appeared.emit(item.cue)
 
 
 func advance(dt: float, reduced_motion: bool, bottom: float) -> void:
 	if _queue.is_empty():
 		return
-	_elapsed += dt * (2.2 if _queue.size() > 1 else 1.0)
-	if _elapsed >= DURATION:
+	var item := _queue[0]
+	# Seuls les ramassages peuvent défiler plus vite quand la file se remplit.
+	_elapsed += dt * (2.2 if item.rarity.is_empty() and _queue.size() > 1 else 1.0)
+	if not item.message.is_empty() and (reduced_motion or _elapsed >= Reveal.REVEAL):
+		revealed.emit(item.message, item.cue)
+		item.message = ""
+	if _elapsed + 1e-8 >= item.duration:
 		_queue.pop_front()
 		if _queue.is_empty():
 			clear()
 			return
 		_start()
+		item = _queue[0]
 
 	# Le HUD est en unités logiques. La limite de 400 px s'applique à l'image rendue.
 	var viewport := get_viewport_rect().size
@@ -91,11 +122,19 @@ func advance(dt: float, reduced_motion: bool, bottom: float) -> void:
 	# Sur les formats panoramiques, laisser la route visible au-dessus du bus.
 	var pixels := minf(minf(screen.x / 6.0, screen.y / 3.0), MAX_PIXELS)
 	size = Vector2.ONE * pixels / pixel_scale
-	var leave := smoothstep(DURATION - EXIT, DURATION, _elapsed)
+	show()
+	if not item.rarity.is_empty() and not reduced_motion:
+		position = Vector2((viewport.x - size.x) * 0.5, viewport.y - size.y - bottom)
+		modulate.a = 1.0
+		material = _reveal.paint
+		_reveal.present(_elapsed, size)
+		return
+	_reveal.hide()
+	material = null
+	var leave := smoothstep(item.duration - EXIT, item.duration, _elapsed)
 	var rise := 1.0
 	if not reduced_motion:
 		rise = Tween.interpolate_value(0.0, 1.0, minf(_elapsed, RISE), RISE, Tween.TRANS_SPRING, Tween.EASE_OUT)
 		rise *= 1.0 - leave
 	position = Vector2((viewport.x - size.x) * 0.5, viewport.y - (size.y + bottom) * rise)
 	modulate.a = (smoothstep(0.0, 0.07, _elapsed) if reduced_motion else 1.0) * (1.0 - leave)
-	show()

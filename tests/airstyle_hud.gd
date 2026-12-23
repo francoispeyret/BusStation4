@@ -76,7 +76,12 @@ func _test() -> void:
 		run.step(FRAME, 0.0, false)
 	notice.advance(14 * FRAME)
 	game._render_drive_road(run)
-	game._refresh_hud(run, FRAME)
+	game._refresh_hud(run, 14 * FRAME)
+	_check(not meter.visible and not notice.visible, "Le nom du gain reste caché pendant la fumée")
+	await _capture("airstyle-fumee")
+	game._refresh_hud(run, 0.70)
+	notice.advance(0.10)
+	game._refresh_hud(run, 0.10)
 	_check(not meter.visible and notice._queue.size() == 1 and notice.text.begins_with("AIRSTYLE ×4"),
 		"La réception remplace le compteur par une seule récompense")
 	await _capture("airstyle-reception")
@@ -129,6 +134,8 @@ func _test() -> void:
 	second.airstyle_figures = 5
 	notice.reset_notices()
 	second._event("airstyle")
+	_check(not notice.visible, "J2 ne voit pas le nom avant la révélation")
+	game._render_coop_race(0.90)
 	_check(notice.text == "J2 · AIRSTYLE ×5 · Super aimant · Rare · En attente", "Annonce du pilote et de la file pleine")
 	audio_node.finish_run()
 	game.queue_free()

@@ -109,6 +109,7 @@ func _test() -> void:
 	run.health = 1.75
 	run._add_object(run.lane_x, 0.0, "ticket")
 	game._physics_process(FRAME)
+	run._grant_airstyle(6)
 	game._pause()
 	await _capture("pause")
 	var frozen := Snapshot.encode(run)
@@ -116,6 +117,8 @@ func _test() -> void:
 	var combo: Dictionary = game.get_node("%Combo").snapshot()
 	_check(not notice.is_empty(), "La notification doit être en cours")
 	await _save()
+	_check(not game.get_node("%Notice")._queue.back().kind.begins_with("airstyle_"),
+		"Sauvegarder ne dévoile pas le pouvoir dans la partie en cours")
 	var store := Store.new(temp.get_current_dir())
 	var entries := store.list_runs()
 	_check(entries.size() == 1, "Un seul fichier malgré la seconde demande")
@@ -171,6 +174,8 @@ func _test() -> void:
 		_check(game.get_node("%Notice").text == notice and game.get_node("%DriverControls")._driving
 			and game.get_node("%Combo").snapshot() == combo and not game.get_node("Audio").motor.stream_paused,
 			"Reprise du HUD, des commandes et du son")
+		_check(game.get_node("%Notice")._queue.back().kind == "airstyle_" + run.airstyle_rarity,
+			"Une annonce AIRSTYLE encore en attente est conservée à la reprise")
 		game._physics_process(FRAME)
 		_check(game.run.time > run.time and game.run.event_happened.is_connected(game._on_event)
 			and game.run.radar_speeding.is_connected(game._on_radar_speeding), "La course reprend avec ses événements")
