@@ -879,7 +879,7 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 		_frame_snowplow_outro(run, facing)
 		return
 	if run.boss is Run.Gwen:
-		_frame_gwen_outro(run, facing)
+		_frame_gwen_outro(run)
 		return
 	if run.boss.id == "surfer":
 		var progress := run.boss.exit_progress
@@ -921,20 +921,30 @@ func _frame_boss_outro(run: Run, facing: Vector3) -> void:
 	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), blend * (0.58 if alien else 0.68))
 
 
-func _frame_gwen_outro(run: Run, facing: Vector3) -> void:
-	var progress := run.boss.exit_progress
-	var amount := smoothstep(0.06, 0.55, progress) * (1.0 - smoothstep(0.86, 1.0, progress))
-	var target := run.boss.outro_focus
-	target.z = run.road_z - target.z
+func _frame_gwen_outro(run: Run) -> void:
+	var boss := run.boss as Run.Gwen
+	var elapsed := boss.exit_progress * boss.outro_seconds
+	var approach := smoothstep(0.14, 2.30, elapsed)
+	var release := smoothstep(3.38, 4.74, elapsed)
+	var amount := approach * (1.0 - smoothstep(4.68, boss.outro_seconds, elapsed))
+	# Accompagner le premier choc depuis la chaussée, puis laisser filer l'engin
+	# hors champ avant de ramener la caméra derrière le bus.
+	var crossing := boss.exit_path(run, Run.Gwen.CRASH_AT)
+	var eye_z := crossing.y - 18.5
+	var point := boss.exit_path(run, minf(elapsed, 3.17))
+	var target := Vector3(point.x, 4.1 + 6.0 * boss.crash_progress, run.road_z - point.y + approach)
+	target.x = lerpf(target.x, Road.road_x(point.y), release)
+	target.y -= 5.0 * release
 	if not reduced_motion:
-		var toward_road := -facing.cross(Vector3.UP) * signf(run.boss.lane)
-		# Rester côté chaussée quand la remorque pivote entre les sapins.
-		var viewpoint := target - facing * 4.0 + toward_road * 22.0 + Vector3.UP * 10.5
-		camera.position = camera.position.lerp(viewpoint, amount * 0.92)
-		target += (toward_road * 3.2 - facing * 2.4) * amount
+		var lift := smoothstep(1.95, 3.46, elapsed)
+		var extra := run.drivable_half_width - Road.DRIVABLE_HALF_WIDTH
+		var x := Road.road_x(crossing.y) + signf(boss.lane) * (8.0 + extra + (10.0 + extra) * lift)
+		var eye := Vector3(x, 32.0 + extra + 6.0 * lift, run.road_z - eye_z)
+		camera.position = camera.position.lerp(eye, amount)
+		camera.fov = lerpf(camera.fov, 53.0, amount)
 	target.y += Terrain.ground_bend(target, camera)
 	var aim := Basis.looking_at(camera.position.direction_to(target))
-	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), amount * (0.46 if reduced_motion else 0.94))
+	camera.quaternion = camera.quaternion.slerp(aim.get_rotation_quaternion(), amount * (0.40 if reduced_motion else 1.0))
 
 
 func _frame_snowplow_outro(run: Run, facing: Vector3) -> void:

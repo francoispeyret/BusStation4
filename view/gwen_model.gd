@@ -104,11 +104,19 @@ func _animate_tracks(distance: float) -> void:
 
 func animate(boss: Gwen, tip: Vector3, time: float, distance: float, trailer_yaw: float, reduced_motion: bool) -> void:
 	var crash := boss.crash_progress
-	var roll := signf(boss.lane) * crash
-	_front.rotation = Vector3(0.16 * crash, 0, -0.23 * roll)
-	_front.position = Vector3(-0.48 * roll, 1.48 * crash, -0.42 * crash)
-	_trailer.rotation = Vector3(-0.18 * sin(crash * PI), trailer_yaw - 0.49 * roll, 0.39 * roll)
-	_trailer.position = Vector3(0.20 * roll, 2.02 * crash, Gwen.TRAILER_PIVOT_Z + 0.83 * crash)
+	# Le train arrière suit le virage puis franchit les troncs après la cabine.
+	var elapsed := boss.exit_progress * boss.outro_seconds
+	var lift := 0.0
+	var bounce := 0.0
+	if not boss.active and not reduced_motion:
+		for marker: Vector2 in Gwen.EXIT_TREES:
+			var age := elapsed - marker.x
+			lift += sin(PI * clampf(age / 0.31, 0.0, 1.0))
+			bounce += sin(PI * clampf((age - 0.40) / 0.37, 0.0, 1.0))
+	_front.rotation = Vector3(0.064 * lift, 0, -0.043 * signf(boss.lane) * lift)
+	_front.position.y = 0.30 * lift
+	_trailer.rotation = Vector3(-0.072 * bounce, trailer_yaw, 0.055 * signf(boss.lane) * bounce)
+	_trailer.position = Vector3(0, 0.21 * bounce, Gwen.TRAILER_PIVOT_Z)
 	_animate_tracks(0.0 if reduced_motion else distance)
 	_beacon.visible = crash < 1.0
 	Beacon.animate(_beacon, time, 1.0 - crash, reduced_motion)

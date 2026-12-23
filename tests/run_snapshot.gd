@@ -312,6 +312,13 @@ func _test_bosses() -> void:
 		if run.boss is Run.Gwen:
 			_check(run.boss.arm == Run.Gwen.Arm.CUT, "La coupe doit être en cours.")
 		_resume(run, 280, run.boss.title)
+		if lap == Run.GWEN_BOSS_LAP:
+			run.boss.health = 1
+			run.boss.invulnerability = 0.0
+			run.boss._take_hit(run, 0.0)
+			_drive(run, 166)
+			_check(run.phase == "boss_outro", "L’abatteuse traverse la lisière.")
+			_resume(run, 220, "la chute des sapins hors de la route")
 		if lap == Run.TAXI_BOSS_LAP:
 			run.boss.health = 1
 			run.boss.invulnerability = 0.0

@@ -25,6 +25,8 @@ func _initialize() -> void:
 	_test_saw_with_full_queue()
 	_test_coop()
 	_test_victory()
+	_test_forest_exit(false)
+	_test_forest_exit(true)
 	await _test_audio()
 	if not _failed:
 		print("Gwen vérifiée au tour 70 : trois voies, coupe, balayages, chute de la scie, bonus et crash.")
@@ -363,6 +365,68 @@ func _test_victory() -> void:
 	_step(run, boss.outro_seconds)
 	_check(_events.count("gwen_crash") == 1 and run.phase == "driving" and run.boss == null,
 		"La course reprend après l'unique crash.")
+
+
+func _test_forest_exit(coop: bool) -> void:
+	var race := Coop.new()
+	var run: Run
+	var side := -1.0 if coop else 1.0
+	if coop:
+		race.start(39)
+		run = race.players[0]
+		run.start_level_test(69, 39)
+		for index in ceili(run.boss.entrance_seconds / FRAME) + 1:
+			race.step(FRAME, NEUTRAL)
+		race.continue_boss_dialogue()
+	else:
+		run = _at_boss()
+		_start_combat(run)
+	var boss := run.boss as Gwen
+	for tree in boss.trees:
+		if signf(tree.lane) == side:
+			boss._target_tree = tree
+			break
+	# Victoire alors que le sapin de la dernière attaque penche vers le bus.
+	boss._target_tree.fall = 0.35
+	boss.health = 1
+	boss.receive_attack_spell(run, run, Gwen.EAGLE, 0)
+	var actor := GwenView.new()
+	var camera := Camera3D.new()
+	root.add_child(actor)
+	root.add_child(camera)
+	var previous := 0.0
+	var rolling := true
+	var clear := true
+	var fallen := 0
+	for i in ceili(boss.outro_seconds / FRAME) + 2:
+		if coop:
+			race.step(FRAME, NEUTRAL)
+		else:
+			_step(run, FRAME)
+		actor.render_boss(run, boss, camera, coop)
+		var offset := boss.lane * side * Run.LANE_WIDTH
+		if boss.exit_progress * boss.outro_seconds > Gwen.CRASH_AT and boss.exit_progress < 1.0:
+			rolling = rolling and offset > previous
+		previous = offset
+		fallen = 0
+		for id in actor._falls:
+			var trunk: MeshInstance3D = actor._forest[id].get_node("Fir")
+			var up := trunk.global_basis.y.normalized()
+			if up.x * side > 0.5:
+				fallen += 1
+			var bounds := trunk.mesh.get_aabb()
+			for corner in 8:
+				var p := trunk.global_transform * bounds.get_endpoint(corner)
+				var edge := (p.x - Run.road_x(run.road_z - p.z)) * side
+				clear = clear and edge > run.road_half_width
+	_check(rolling and previous > 60.0 and not actor._machine.visible,
+		"L'abatteuse poursuit sa course en forêt jusqu'à sortir du cadre.")
+	_check(fallen >= Gwen.EXIT_TREES.size() and clear and boss._target_tree.landed,
+		"Tous les sapins de la sortie basculent vers le sous-bois sans toucher la chaussée.")
+	_check(_objects_of(run, "fallen_fir").is_empty() and run.boss == null and run.phase == "driving",
+		"La route est libre à la reprise en solo et en coop.")
+	actor.free()
+	camera.free()
 
 
 func _test_audio() -> void:
