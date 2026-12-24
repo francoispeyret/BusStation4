@@ -71,7 +71,8 @@ func _test() -> void:
 		_check(not view._fx.visible and not view._twins[0].visible
 			and view._ultras.all(func(bird): return not bird.visible), "Aucun tir dans le garage.")
 		if bike:
-			for frame in ceili(Run.AttackSpell.BIKE_SECONDS / FRAME):
+			var duration := Run.AttackSpell.BIKE_SECONDS if kind == Run.AttackSpell.BIKE else Run.AttackSpell.SUPER_BIKE_SECONDS
+			for frame in ceili(duration / FRAME):
 				if run.attack_spell == null:
 					break
 				run.step(FRAME, 0.0, false)
