@@ -43,6 +43,7 @@ func _test_saucer() -> void:
 	var bonus := view._bonus_ship
 	_test_cockpit(bonus)
 	_test_beacons(boss, bonus)
+	_test_flight(view)
 	_test_shared_ride(view)
 	view.free()
 
@@ -74,12 +75,16 @@ func _test_beacons(boss: AlienView.Saucer, bonus: AlienView.Saucer) -> void:
 	var boss_rig := boss.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 	boss.sample(0.0, false, 0.0)
 	var idle := SkeletonCheck.poses(boss_rig)
+	var cabin_energy := boss._cockpit_light.light_energy
 	var blue := boss._ground_lights[0]
 	var yellow := boss._ground_lights[1]
 	_check(blue.light_energy > yellow.light_energy, "Le premier signal éclaire le sol en bleu.")
 	boss.sample(0.5 * boss.BEACON_PERIOD, false, 0.0, 0.0, Vector3(1, 0, 1), 1.0)
 	_check(blue.light_energy < yellow.light_energy and idle != SkeletonCheck.poses(boss_rig),
 		"Le signal passe au jaune et le pilote se penche pour viser.")
+	_check(boss._lamp_paint.get_shader_parameter("charge") == 1.0
+		and boss._cockpit_light.light_energy > cabin_energy and bonus._cockpit_light.light_energy == cabin_energy,
+		"Le signal de tir se reflète dans la cabine du Delta et sur son triangle.")
 	_check(boss._irises[0].get_shader_parameter("charge") == 1.0
 		and boss._irises[1].get_shader_parameter("charge") == 0.0
 		and bonus._irises[0].get_shader_parameter("charge") == 0.0,
@@ -88,6 +93,35 @@ func _test_beacons(boss: AlienView.Saucer, bonus: AlienView.Saucer) -> void:
 	_check(idle == SkeletonCheck.poses(boss_rig) and blue.light_energy == yellow.light_energy
 		and boss._fins[0].rotation.is_zero_approx() and boss._emitters[1].rotation.is_zero_approx(),
 		"Les animations réduites stabilisent pilote, feux, dérives et iris.")
+
+
+func _test_flight(view: AlienView) -> void:
+	_begin_intro()
+	_start_combat()
+	var alien := _run.boss as Alien
+	alien.health = 2
+	if not _wait_for_phase(alien, Alien.CombatPhase.RETREATING, 0.0, true) \
+			or not _wait_for_phase(alien, Alien.CombatPhase.ATTACKING, 0.0, true):
+		return
+	_drive(0.35, 0.0, true)
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	var ship := view._boss_ship
+	view.render_run(_run, camera, false, Vector2.ZERO)
+	var attack_pose := ship.transform
+	_check(attack_pose.basis.z.y > 0.0 and alien.beams.size() >= 2, "Le Delta relève le nez pour tirer.")
+	for i in alien.beams.size():
+		var beam := view._attack[i]
+		var span: Vector3 = beam._column_paint.get_shader_parameter("span")
+		var index := AlienView._outlet_index(alien.beams, i, alien.lane)
+		_check(beam.visible and (beam._column.position + span).is_equal_approx(attack_pose * ship.outlet(index)),
+			"Les rayons suivent les iris du Delta incliné.")
+	view.reduced_motion = true
+	view.render_run(_run, camera, false, Vector2.ZERO)
+	var level := AlienView._road_pose(_run.road_z, alien.lane, _run.boss_relative_z(alien.z), alien.height, camera)
+	_check(ship.transform.is_equal_approx(level), "Les animations réduites désactivent le tangage et le roulis.")
+	view.reduced_motion = false
+	camera.free()
 
 
 func _test_shared_ride(view: AlienView) -> void:
