@@ -328,7 +328,7 @@ test('la tâche planifiée suit les versions publiques, sans requête GitHub à 
   assert.equal((await read()).version, '0.99.0');
   const [url, options] = github.mock.calls[0].arguments;
   assert.equal(url, 'https://api.github.com/repos/francoispeyret/BusStation4/releases/latest');
-  assert.equal(options.redirect, 'error');
+  assert.equal(options.redirect, 'manual');
   assert.ok(options.signal instanceof AbortSignal);
   assert.deepEqual([...new Headers(options.headers).keys()], ['accept', 'user-agent']);
 
@@ -346,11 +346,47 @@ test('la tâche planifiée suit les versions publiques, sans requête GitHub à 
   assert.equal((await read()).version, '1.0.0');
 });
 
+test('si le quota GitHub est épuisé, seul le lien de release du dépôt peut avancer le Live', async t => {
+  const {env, request} = fixture(t);
+  env.SYNC_RELEASES = 'true';
+  const page = 'https://github.com/francoispeyret/BusStation4/releases/';
+  const api = 'https://api.github.com/repos/francoispeyret/BusStation4/releases/latest';
+  let status = 403;
+  let target = page + 'tag/v0.112.0';
+  const github = t.mock.method(globalThis, 'fetch', async url => url === api
+    ? new Response(null, {status}) : Response.redirect(target, 302));
+  const warn = t.mock.method(console, 'warn', () => {});
+  const sync = async () => {
+    await worker.scheduled({scheduledTime: Date.now()}, env);
+    return (await (await request('/v1/scores')).json()).version;
+  };
+  assert.equal(await sync(), '0.112.0');
+  status = 429;
+  target = page + 'tag/v0.112.1';
+  assert.equal(await sync(), '0.112.1');
+  assert.equal(warn.mock.callCount(), 0);
+  status = 503;
+  for (target of [
+    'https://example.org/tag/v1.0.0', 'https://github.com/other/BusStation4/releases/tag/v1.0.0',
+    page + 'tag/v1.0.0?next=1', page + 'tag/v1.0.0-rc.1', page + 'tag/v01.0.0',
+  ]) {
+    assert.equal(await sync(), '0.112.1');
+  }
+  assert.equal(warn.mock.callCount(), 5);
+  for (const [index, call] of github.mock.calls.entries()) {
+    const [url, options] = call.arguments;
+    assert.equal(url, index % 2 ? page + 'latest' : api);
+    assert.equal(options.method ?? 'GET', index % 2 ? 'HEAD' : 'GET');
+    assert.equal(options.redirect, 'manual');
+  }
+});
+
 test('panne GitHub ou publication invalide, conservation de la version et purge indépendante', async t => {
   const {env, request, start, db, advance} = fixture(t);
   env.SYNC_RELEASES = 'true';
   const release = {draft: false, prerelease: false, tag_name: 'v1.0.0'};
   const github = t.mock.method(globalThis, 'fetch', async () => Response.json(release));
+  const warn = t.mock.method(console, 'warn', () => {});
   const sync = () => worker.scheduled({scheduledTime: Date.now()}, env);
   await sync();
   await start();
@@ -358,6 +394,7 @@ test('panne GitHub ou publication invalide, conservation de la version et purge 
   for (const response of [
     () => { throw new Error('offline'); },
     () => new Response(null, {status: 429}),
+    () => Response.redirect('https://example.org/tag/v2.0.0', 302),
     () => new Response('{', {headers: {'Content-Type': 'application/json'}}),
     () => Response.json({...release, tag_name: 'v2.0.0', body: 'x'.repeat(256 * 1024)}),
     ...[
@@ -367,7 +404,9 @@ test('panne GitHub ou publication invalide, conservation de la version et purge 
     ].map(fields => () => Response.json({...release, ...fields})),
   ]) {
     github.mock.mockImplementation(response);
+    const warnings = warn.mock.callCount();
     await sync();
+    assert.equal(warn.mock.callCount(), warnings + 1);
     assert.equal((await (await request('/v1/scores?metric=score')).json()).version, '1.0.0');
   }
   assert.equal(db.prepare('SELECT count(*) AS n FROM runs').get().n, 0);
