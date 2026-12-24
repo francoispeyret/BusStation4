@@ -210,8 +210,17 @@ func _exercise() -> void:
 	_click(button.get_global_rect().get_center())
 	_click(workshop.size * Vector2(0.06, 0.65))
 	_check(not panel.visible and not talents.visible and workshop._station == -1, "Le clic extérieur ne sélectionne pas les pneus")
-	_click(workshop.size * Vector2(0.5, 0.46))
-	_check(talents.visible and not button.visible, "Les postes restent accessibles après fermeture")
+	_click(workshop.size * Vector2(0.06, 0.65))
+	_check(talents.visible and not button.visible and talents.get_node("Talent0/Rank").text == "0 / 5"
+		and talents._value.text == "0,5 voie   →   0,6 voie" and "1 pt" in talents._buy.text,
+		"Les pneus affichent la portée initiale et le prix de l’esquive")
+	await _capture("06-esquive")
+	for i in 5:
+		_click(talents._buy.get_global_rect().get_center())
+		_check(profile.talent_points == 23 - i, "Chaque rang d’esquive coûte un point")
+	_check(talents.get_node("Talent0/Rank").text == "5 / 5" and talents._value.text == "1 voie"
+		and talents._buy.disabled, "Au cinquième rang, l’esquive couvre une voie et l’achat est bloqué")
+	await _capture("07-esquive-max")
 	_tap(JOY_BUTTON_B)
 	_tap(JOY_BUTTON_B)
 	_check(game.screen == game.Screen.HOME, "Retour à l’accueil")

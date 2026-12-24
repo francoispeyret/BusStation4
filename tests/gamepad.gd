@@ -244,8 +244,8 @@ func _check_driving(arcade: Node) -> void:
 		_tap(JOY_BUTTON_LEFT_SHOULDER if direction < 0 else JOY_BUTTON_RIGHT_SHOULDER)
 		for tick in roundi(Run.DODGE_SECONDS / FRAME):
 			arcade._physics_process(FRAME)
-		_check(is_equal_approx(run.lane_x, -0.6 if direction < 0 else 0.0) and not run.dodging,
-			"L1 puis R1 déplacent le bus de 0,6 voie sans talent et le ramènent au centre.")
+		_check(is_equal_approx(run.lane_x, -0.5 if direction < 0 else 0.0) and not run.dodging,
+			"L1 puis R1 déplacent le bus de 0,5 voie sans talent et le ramènent au centre.")
 
 	var initial_speed := run.target_speed
 	_axis(JOY_AXIS_LEFT_X, -0.6)

@@ -8,6 +8,7 @@ var failed := false
 
 
 func _initialize() -> void:
+	_test_dodge()
 	_test_wheels()
 	_test_engine()
 	_test_spells()
@@ -34,13 +35,55 @@ func _solo(ranks: Dictionary) -> Run:
 	return run
 
 
+func _drive(run: Run, frames: int) -> void:
+	for i in frames:
+		run.step(FRAME, 0.0, false)
+
+
+func _test_dodge() -> void:
+	var duration := roundi(Run.DODGE_SECONDS / FRAME)
+	for rank in 6:
+		var run := _solo({"dodge": rank})
+		run.request_dodge(1)
+		_drive(run, duration)
+		_check(is_equal_approx(run.lane_x, -0.5 + 0.1 * rank), "Largeur d’esquive au rang %d" % rank)
+
+	var chain := _solo({"dodge": 5})
+	chain.guidance_enabled = true
+	chain.request_dodge(-1) # Refus au bord de la chaussée.
+	for width: float in [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.5]:
+		chain.request_dodge(1 if chain.lane_x < 0 else -1)
+		_check(is_equal_approx(absf(chain._dodge_lanes), width), "Esquive enchaînée sur %.1f voie" % width)
+		chain.request_dodge(1) # Refus pendant le déplacement.
+		_drive(chain, duration)
+	_drive(chain, 300 - 7 * duration)
+	chain.request_dodge(1)
+	_check(is_equal_approx(chain._dodge_lanes, 0.5), "Les esquives au plancher comptent aussi pendant 5 s.")
+
+	var timed := _solo({"dodge": 5})
+	timed.guidance_enabled = true
+	timed.request_dodge(1)
+	_drive(timed, 120)
+	timed.request_dodge(-1)
+	_check(is_equal_approx(timed._dodge_lanes, -0.9), "La première esquive compte encore à 2 s.")
+	var copy := Snapshot.decode(Snapshot.encode(timed))
+	_check(copy != null, "Reprise pendant une série d’esquives.")
+	if copy == null:
+		return
+	_drive(timed, 179)
+	timed.request_dodge(1)
+	_check(is_equal_approx(timed._dodge_lanes, 0.8), "Juste avant 5 s, les deux esquives comptent encore.")
+	_drive(copy, 180)
+	copy.request_dodge(1)
+	_check(is_equal_approx(copy._dodge_lanes, 0.9), "À 5 s, seule l’esquive lancée à 2 s compte.")
+	_drive(copy, 300)
+	copy.request_dodge(-1)
+	_check(is_equal_approx(copy._dodge_lanes, -1.0), "Après 5 s sans esquive, toute la portée est disponible.")
+
+
 func _test_wheels() -> void:
 	for rank in 4:
-		var run := _solo({"dodge": rank, "offroad": rank, "hydro": rank})
-		run.request_dodge(1)
-		for i in roundi(Run.DODGE_SECONDS / FRAME):
-			run.step(FRAME, 0.0, false)
-		_check(is_equal_approx(run.lane_x, -1.0 + 0.6 + 0.3 * rank), "Largeur d’esquive au rang %d" % rank)
+		var run := _solo({"offroad": rank, "hydro": rank})
 		run.target_speed = 90.0
 		run._update_speed(4.0, false, false, true)
 		_check(is_equal_approx(run.speed, minf(90.0, 63.0 + rank * 10.0)), "Tout-terrain au rang %d" % rank)
@@ -48,17 +91,6 @@ func _test_wheels() -> void:
 		_check(is_equal_approx(run.slip, 1.6 * (1.0 - 0.1 * rank)), "Hydrophobe au rang %d" % rank)
 		run._encounter({"type": Run.OIL_SPILL})
 		_check(run.slip == 1.6, "L’huile n’est pas une flaque d’eau.")
-	var chain := _solo({"dodge": 3})
-	for width: float in [1.5, 1.2, 0.9, 0.6, 0.6]:
-		chain.request_dodge(1 if chain.lane_x < 0 else -1)
-		_check(is_equal_approx(absf(chain._dodge_lanes), width), "Esquive enchaînée sur %.1f voie" % width)
-		for i in roundi(Run.DODGE_SECONDS / FRAME):
-			chain.step(FRAME, 0.0, false)
-	for i in 60:
-		chain.step(FRAME, 0.0, false)
-	chain.lane_x = -1.0
-	chain.request_dodge(1)
-	_check(is_equal_approx(chain._dodge_lanes, 1.5), "L’esquive retrouve toute sa largeur.")
 
 
 func _test_engine() -> void:
@@ -123,10 +155,22 @@ func _test_saves() -> void:
 	var data: Dictionary = bytes_to_var(bytes)
 	data.talent_ranks.capacity = 1
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser une capacité incohérente.")
+	var previous := _solo({"dodge": 3})
+	_drive(previous, 60)
+	data = bytes_to_var(Snapshot.encode(previous))
+	for invalid in [[NAN], [2.0], [-1.0], [0.5, 0.0], [0.0, 0.3, 0.6, 0.9]]:
+		data._recent_dodges = PackedFloat64Array(invalid)
+		_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un historique d’esquives invalide.")
+	data.erase("_recent_dodges")
+	data._dodge_penalty = 0
+	data._dodge_ready_at = 0.0
+	copy = Snapshot.decode(var_to_bytes(data))
+	_check(copy != null and copy.talent_ranks.dodge == 3 and copy._recent_dodges.is_empty(),
+		"Une ancienne course conserve le rang acheté sans historique d’esquives.")
 	run.start(10)
 	_check(not run.career and run.spell_capacity() == 3, "Les autres modes conservent leurs règles.")
 	data = bytes_to_var(Snapshot.encode(run))
-	for key in ["_legacy_spells", "career", "talent_ranks", "_dodge_ready_at", "_dodge_penalty", "_slip_scale", "_rocket_roll_lap"]:
+	for key in ["_legacy_spells", "career", "talent_ranks", "_recent_dodges", "_slip_scale", "_rocket_roll_lap"]:
 		data.erase(key)
 	var legacy := Snapshot.decode(var_to_bytes(data))
 	_check(legacy != null and not legacy.career, "Les sauvegardes antérieures au garage restent jouables.")

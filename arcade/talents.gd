@@ -9,7 +9,7 @@ const BRANCHES := [
 	["airstyle_small", "airstyle_big"],
 ]
 const LIMITS := {
-	"dodge": 3, "offroad": 3, "hydro": 3,
+	"dodge": 5, "offroad": 3, "hydro": 3,
 	"speed": 10, "rocket": 1,
 	"capacity": 2, "swap": 1, "direct": 1,
 	"airstyle_small": 1, "airstyle_big": 1,
@@ -25,6 +25,10 @@ static func spent(ranks: Dictionary) -> int:
 	for id in LIMITS:
 		total += cost(id) * int(ranks.get(id, 0))
 	return total
+
+
+static func dodge_width(rank: int, recent := 0) -> float:
+	return 0.5 + 0.1 * maxi(0, rank - recent)
 
 
 static func airstyle_small_threshold(ranks: Dictionary) -> int:
