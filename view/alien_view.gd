@@ -72,7 +72,16 @@ func _render_boss(run, boss: Alien, camera: Camera3D) -> void:
 	var amplitude := 0.30 if reduced_motion else 1.0
 	var knock := amplitude * hit * sin(26.0 * hit_age)
 	pose.origin += amplitude * hit * Vector3(0.30 * sin(34.0 * hit_age), 0.20 * sin(24.0 * hit_age), 0.0)
-	pose.basis *= Basis.from_euler(Vector3(boss.pitch + 0.041 * knock, boss.yaw, boss.roll + 0.089 * knock))
+	var aim := smoothstep(Alien.FLIGHT_DISTANCE + 1.0, Alien.ATTACK_DISTANCE * 0.82, boss.z)
+	var angles := Vector3(boss.pitch + 0.041 * knock, boss.yaw, boss.roll + 0.089 * knock)
+	if not reduced_motion:
+		# Le Delta présente le pont au bus, puis relève le nez pour dégager les iris.
+		# Incliner la pose avant de placer les faisceaux garde leurs origines sur la coque.
+		var flight := boss.entrance_progress * (1.0 - smoothstep(0.0, 0.7, elapsed))
+		var steering := clampf(run.lane_x - boss.lane, -1.0, 1.0)
+		angles.x += flight * (lerpf(0.092, -0.105, aim) + 0.018 * sin(run.time * 1.36))
+		angles.z += flight * (0.036 * sin(run.time * 1.6) - 0.065 * steering)
+	pose.basis *= Basis.from_euler(angles)
 	_boss_ship.transform = pose
 	var beams: Array[Dictionary] = boss.beams
 	var thrust := smoothstep(0.0, Alien.ESCAPE_AT, elapsed)
@@ -87,7 +96,6 @@ func _render_boss(run, boss: Alien, camera: Camera3D) -> void:
 		charges[index] = target.strength
 		var outlet := pose * _boss_ship.outlet(index)
 		_attack[i].show_beam(outlet, ground, target.strength, run.time + 0.17 * i, false, false, reduced_motion)
-	var aim := smoothstep(Alien.FLIGHT_DISTANCE + 1.0, Alien.ATTACK_DISTANCE * 0.55, boss.z)
 	_boss_ship.sample(run.time, reduced_motion, hit, thrust, charges, aim * boss.entrance_progress)
 
 

@@ -1,5 +1,5 @@
 extends Node3D
-## Même soucoupe pour la rencontre et le bonus. Le diamètre vaut cinq voies.
+## Le Delta sert au combat et au bonus. Son envergure vaut cinq voies.
 
 const VEHICLE := preload("res://assets/alien-saucer.glb")
 const HULL_SHADER := preload("res://view/alien_hull.gdshader")
@@ -11,14 +11,17 @@ const PILOT_IDLE := &"ChairSitIdle"
 const PILOT_SCALE := 4.35
 const COCKPIT_LAYER := 1 << 1
 const COCKPIT_FLOOR := 0.40
-const BOSS_BLUE := Color("#4095ff")
-const BOSS_YELLOW := Color("#ffe057")
+const BOSS_BLUE := Color("#2dbdff")
+const BOSS_YELLOW := Color("#ffbc49")
 const BEACON_PERIOD := 3.6
+const CABIN_IDLE := Color("#fff1db")
+const CABIN_ACTIVE := Color("#88e8ff")
 
 var is_boss := false
 var _pilot_animation: AnimationPlayer
 var _pilot_idle_length := 0.0
 var _pilot_idle_time := -1.0
+var _cockpit_light := OmniLight3D.new()
 var _canopy_paint: ShaderMaterial
 var _lamp_paint := ShaderMaterial.new()
 var _fins: Array[Node3D] = []
@@ -71,11 +74,16 @@ func sample(time: float, reduced_motion: bool, hit: float, thrust := 0.0, beams 
 	var impact := hit * (0.36 if reduced_motion else 1.0)
 	var boost := thrust * (0.46 if reduced_motion else 1.0)
 	_canopy_paint.set_shader_parameter("gas_time", clock)
-	_lamp_paint.set_shader_parameter("sweep", fposmod(clock * 0.38, 1.0))
+	# L’éclat du faisceau actif se reflète dans le cockpit et sur le triangle de proue.
+	var charge := beams[beams.max_axis_index()] * (0.35 if reduced_motion else 1.0)
+	_cockpit_light.light_color = CABIN_IDLE.lerp(CABIN_ACTIVE, charge)
+	_cockpit_light.light_energy = 2.85 + 1.25 * charge
+	_lamp_paint.set_shader_parameter("charge", charge)
+	_lamp_paint.set_shader_parameter("sweep", fposmod(clock / BEACON_PERIOD, 1.0))
 	_lamp_paint.set_shader_parameter("hit", impact)
 	_lamp_paint.set_shader_parameter("thrust", boost)
 	# Les dérives s’ouvrent à la poussée. Les iris tournent autour des départs de faisceaux.
-	var opening := 0.0 if reduced_motion else 0.034 * sin(clock * 1.85) + 0.065 * maxf(thrust, aim) - 0.06 * hit
+	var opening := 0.0 if reduced_motion else 0.025 * sin(clock * 1.85) + 0.078 * maxf(thrust, aim) - 0.06 * hit
 	_fins[0].rotation.y = opening
 	_fins[1].rotation.y = -opening
 	for i in _emitters.size():
@@ -90,7 +98,7 @@ func sample(time: float, reduced_motion: bool, hit: float, thrust := 0.0, beams 
 		var pulses := Vector2(blue, 1.0 - blue)
 		_lamp_paint.set_shader_parameter("beacon_pulse", pulses)
 		for i in _ground_lights.size():
-			_ground_lights[i].light_energy = lerpf(lerpf(0.28, 5.8, pulses[i]), 7.3, boost)
+			_ground_lights[i].light_energy = lerpf(lerpf(0.34, 5.2, pulses[i]), 7.3, boost)
 
 
 func _prepare_canopy(canopy: MeshInstance3D, glints: MeshInstance3D) -> void:
@@ -134,15 +142,12 @@ func _add_pilot() -> void:
 		mesh.set_surface_override_material(0, paint)
 		mesh.layers = COCKPIT_LAYER
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var cabin_light := OmniLight3D.new()
-	cabin_light.name = "CockpitLight"
-	cabin_light.position = Vector3(1.42, 4.70, 2.85)
-	cabin_light.light_cull_mask = COCKPIT_LAYER
-	cabin_light.light_color = Color("#fff1db")
-	cabin_light.light_energy = 2.85
-	cabin_light.omni_range = 6.50
-	cabin_light.omni_attenuation = 0.75
-	add_child(cabin_light)
+	_cockpit_light.name = "CockpitLight"
+	_cockpit_light.position = Vector3(1.42, 4.70, 2.85)
+	_cockpit_light.light_cull_mask = COCKPIT_LAYER
+	_cockpit_light.omni_range = 6.50
+	_cockpit_light.omni_attenuation = 0.75
+	add_child(_cockpit_light)
 	_pilot_animation = pilot.get_node("AnimationPlayer")
 	_pilot_animation.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	_pilot_idle_length = _pilot_animation.get_animation(PILOT_IDLE).length
