@@ -230,26 +230,30 @@ func _quiet_road(run: Run) -> void:
 	run.speed = 0.0
 
 
-func _record_throws(seed_value: int) -> Array[Dictionary]:
-	var run := _start_combat(seed_value)
+func _record_throws(run: Run) -> Array[Dictionary]:
 	var boss := run.boss as Surfer
 	var landings: Array[Dictionary] = []
 	if boss == null:
 		return landings
 	_quiet_road(run)
+	var start := run.time
 	run.event_happened.connect(func(kind: String, _points: int):
 		if kind == "surfer_ball_land":
 			landings.append(boss.last_landing.duplicate())
 	)
 	_drive(run, 16.0)
+	if not landings.is_empty():
+		_check(absf(landings[0].time - start - 1.8 - Surfer.THROW_SECONDS) <= FRAME,
+			"Brice garde son premier lancer à 1,8 s quelle que soit la difficulté.")
 	return landings
 
 
 func _test_attack_cadence() -> void:
-	var landings := _record_throws(41)
-	_check(landings.size() == 4 and landings == _record_throws(41)
-		and landings != _record_throws(71), "Les quatre chutes sont reproductibles à graine identique.")
-	if landings.size() < 2:
+	var landings := _record_throws(_start_combat(41))
+	_check(landings == _record_throws(_start_combat(41)) and landings != _record_throws(_start_combat(71)),
+		"Les chutes sont reproductibles à graine identique.")
+	_check_cadence(landings, 6, 4.0 / 1.75)
+	if landings.is_empty():
 		return
 	var first_z: float = landings.front().absolute_z
 	var edge := Road.ROAD_HALF_WIDTH / Road.LANE_WIDTH
@@ -257,14 +261,25 @@ func _test_attack_cadence() -> void:
 		_check(absf(landing.lane) <= edge and landing.absolute_z >= first_z - 4.0
 			and landing.absolute_z <= first_z + Surfer.ROAD_LOOKAHEAD,
 			"Les lancers restent sur la chaussée visible.")
-	for index in range(1, landings.size()):
-		_check(absf(landings[index].time - landings[index - 1].time - Surfer.THROW_INTERVAL) <= FRAME,
-			"Brice espace ses lancers de quatre secondes.")
+	# Les sept péages précédents permettent d’arriver au tour 60 avec des difficultés différentes.
+	var easy := _start_combat(41)
+	easy._difficulty_percent = 10
+	_check_cadence(_record_throws(easy), 4, 4.0 / 1.10)
+	var hard := _start_combat(41)
+	hard._difficulty_percent = 145
+	_check_cadence(_record_throws(hard), 8, 4.0 / 2.45)
 	var far := false
 	for seed_value in [41, 52, 63, 74, 85]:
-		for landing in _record_throws(seed_value):
+		for landing in _record_throws(_start_combat(seed_value)):
 			far = far or landing.absolute_z > first_z + 80.0
 	_check(far, "Les lancers peuvent atteindre la route à plus de 80 m du bus.")
+
+
+func _check_cadence(landings: Array[Dictionary], count: int, interval: float) -> void:
+	_check(landings.size() == count, "Brice envoie %d ballons qui touchent la route en 16 s." % count)
+	for index in range(1, landings.size()):
+		var elapsed: float = landings[index].time - landings[0].time
+		_check(absf(elapsed - index * interval) <= FRAME, "Un lancer toutes les %.3f s, sans dérive." % interval)
 
 
 func _test_landing() -> void:

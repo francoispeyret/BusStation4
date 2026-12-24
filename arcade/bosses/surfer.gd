@@ -103,7 +103,7 @@ func advance(run, dt: float) -> void:
 	_follow(run, run.course_z() + lead - run.road_z)
 	_throw_in -= dt
 	if _throw_in <= 0.0:
-		_throw_in += THROW_INTERVAL
+		_throw_in += THROW_INTERVAL / (1.0 + run.difficulty_percent / 100.0)
 		_throw(run)
 	for index in range(projectiles.size() - 1, -1, -1):
 		var shot := projectiles[index]
