@@ -12,7 +12,7 @@ const NAMES := {
 	"airstyle_small": "Petit combo", "airstyle_big": "Grand combo",
 }
 const HINTS := {
-	"dodge": "Chaque rang ajoute 0,3 voie à la première esquive. Les suivantes sont plus courtes si tu les enchaînes.",
+	"dodge": "Chaque rang ajoute 0,1 voie, jusqu’à 1 voie.\nChaque esquive retire 0,1 voie pendant 5 s,\nsans descendre sous 0,5 voie.",
 	"offroad": "Récupère jusqu’à 10 km/h par rang sur le bas-côté, sans dépasser ta vitesse de consigne.",
 	"hydro": "Chaque rang réduit de 10 % la durée du dérapage dans une flaque d’eau.",
 	"speed": "Augmente de 5 km/h par rang la vitesse maximale du régulateur.",
@@ -191,7 +191,8 @@ func _purchase() -> void:
 func _benefit(id: String, rank: int) -> String:
 	match id:
 		"dodge":
-			return ("%.1f" % (0.6 + 0.3 * rank)).replace(".", ",") + (" voie" if rank < 2 else " voies")
+			var width := Talents.dodge_width(rank)
+			return "1 voie" if width == 1.0 else ("%.1f voie" % width).replace(".", ",")
 		"offroad": return "+%d km/h" % (10 * rank)
 		"hydro": return "−%d %%" % (10 * rank) if rank else "0 %"
 		"speed": return "%d km/h" % (90 + rank * 5)

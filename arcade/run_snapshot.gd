@@ -90,7 +90,7 @@ static func decode(bytes: PackedByteArray) -> Run:
 		data._michu_lap = 0
 	# Une course sauvegardée avant le garage doit reprendre avec sa physique initiale.
 	if not data.has("career") and not data.has("talent_ranks"):
-		for key in ["career", "talent_ranks", "_rocket_roll_lap", "_dodge_ready_at", "_dodge_penalty", "_slip_scale"]:
+		for key in ["career", "talent_ranks", "_rocket_roll_lap", "_slip_scale"]:
 			data[key] = run.get(key)
 	# Sans historique des quêtes, le profil fixera les cibles au chargement.
 	if not data.has("quests"):
@@ -187,8 +187,14 @@ static func _validate_player(run: Run) -> bool:
 		return false
 	if not is_finite(run._jump_rate) or run._jump_rate < 0.0 or (run._jump_rate > 0.0) != (run._jump_peak > 0.0):
 		return false
-	if not is_finite(run._dodge_ready_at) or run._dodge_penalty < 0 or run._dodge_penalty > 3 \
-			or run._rocket_roll_lap < 0 or not is_finite(run._slip_scale) or run._slip_scale < 0.7 or run._slip_scale > 1.0:
+	if run._recent_dodges.size() > run.talent_ranks.get("dodge", 0):
+		return false
+	var previous_dodge := 0.0
+	for dodge_time in run._recent_dodges:
+		if not is_finite(dodge_time) or dodge_time < previous_dodge or dodge_time > run.time:
+			return false
+		previous_dodge = dodge_time
+	if run._rocket_roll_lap < 0 or not is_finite(run._slip_scale) or run._slip_scale < 0.7 or run._slip_scale > 1.0:
 		return false
 	if not run._legacy_spells.is_empty():
 		if not run.career or run.spell_queue.size() != run.spell_capacity() or run._legacy_spells.size() > 3:
@@ -297,8 +303,8 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 			data._boss_wins = PackedStringArray()
 			data._speedrun_start = 0.0
 			data._speedrun_ms = 0
-		for key in ["guidance_enabled", "epic", "super_shield_charges", "super_spring_charges", "airstyle_count",
-				"airstyle_figures", "airstyle_rarity", "airstyle_reward", "airstyle_pending", "_airstyle_draws"]:
+		for key in ["guidance_enabled", "_recent_dodges", "epic", "super_shield_charges", "super_spring_charges",
+				"airstyle_count", "airstyle_figures", "airstyle_rarity", "airstyle_reward", "airstyle_pending", "_airstyle_draws"]:
 			data.get_or_add(key, target.get(key))
 		if not data.has("_jump_start_height") and data.get("_jump_scale") is float:
 			data._jump_start_height = 0.45 * data._jump_scale if data.get("jump_height", 0.0) != 0.0 else 0.0

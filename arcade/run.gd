@@ -60,7 +60,7 @@ const TIRE_WIDTH := 0.29
 const MAX_HEADING := 0.54
 const DODGE_SECONDS := 0.30
 const DODGE_YAW := 0.24
-const DODGE_RECOVERY := 1.0
+const DODGE_WINDOW := 5.0
 const SLIP_SECONDS := 1.6
 const BASE_COACH_LENGTH := 5.23 # Longueur de L’Alpin dans le catalogue.
 const MAX_DEPTH_OFFSET := 2.5 * BASE_COACH_LENGTH
@@ -406,8 +406,7 @@ var _dodge_lanes := 0.0
 var _dodge_forced := false
 var _dodge_progress := 0.0
 var _dodge_entry_heading := 0.0
-var _dodge_ready_at := 0.0
-var _dodge_penalty := 0
+var _recent_dodges := PackedFloat64Array()
 var _slip_scale := 1.0
 var _slide_direction := 1.0
 var _jump_progress := 0.0
@@ -735,8 +734,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	powers = PowerUnlocks.new()
 	talent_ranks = {}
 	_rocket_roll_lap = 0
-	_dodge_ready_at = 0.0
-	_dodge_penalty = 0
+	_recent_dodges.clear()
 	_slip_scale = 1.0
 	scenic = false
 	_random_state = course_seed
@@ -1017,13 +1015,14 @@ func request_dodge(direction: int) -> void:
 		return
 	var width := 1.0
 	if career:
-		# Chaque esquive consécutive enlève un cran jusqu’au plancher.
-		if time >= _dodge_ready_at:
-			_dodge_penalty = 0
+		while not _recent_dodges.is_empty() and time + 1e-8 >= _recent_dodges[0] + DODGE_WINDOW:
+			_recent_dodges.remove_at(0)
 		var rank := int(talent_ranks.get("dodge", 0))
-		width = 0.6 + 0.3 * maxi(0, rank - _dodge_penalty)
-		_dodge_penalty = mini(rank, _dodge_penalty + 1)
-		_dodge_ready_at = time + DODGE_RECOVERY
+		width = Talents.dodge_width(rank, _recent_dodges.size())
+		# Au plancher, seules les dernières esquives retardent la récupération.
+		_recent_dodges.append(time)
+		if _recent_dodges.size() > rank:
+			_recent_dodges.remove_at(0)
 	_begin_dodge(side * minf(width, room))
 
 

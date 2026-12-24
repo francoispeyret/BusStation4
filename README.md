@@ -66,7 +66,7 @@ Depuis l’accueil, ouvrez **Garage** sous **Jouer à deux**. Passez la souris s
 
 Au clavier ou à la manette, parcourez les postes avec **←** et **→**. Depuis un poste, appuyez sur **↓** pour rejoindre la fosse. Validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme le panneau, puis revient à l’accueil. Vous pouvez aussi faire balancer chacune des cinq lampes en cliquant dessus. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
 
-Le badge rouge indique le solde disponible. Les deux talents **AIRSTYLE** coûtent **3 points chacun** et peuvent être achetés séparément. Chaque autre rang coûte un point. La carrière rapporte jusqu’à 24 points pour 30 points de talents possibles. Les achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
+Le badge rouge indique le solde disponible. Les deux talents **AIRSTYLE** coûtent **3 points chacun** et peuvent être achetés séparément. Chaque autre rang coûte un point. La carrière rapporte jusqu’à 24 points pour 32 points de talents possibles. Les achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
 
 Pour changer de talents, sélectionnez **la fosse** au premier plan. Vérifiez le montant proposé puis confirmez avec **Récupérer**. Tous les rangs reviennent à zéro et les points sont immédiatement réutilisables. Les objectifs, les bus débloqués et les courses sauvegardées sont conservés.
 
@@ -92,7 +92,7 @@ Une notification en bas à droite annonce chaque réussite et le bilan de fin de
 
 | Poste | Talents |
 | --- | --- |
-| Pneus | **Esquive** ajoute 0,3 voie par rang, **Tout-terrain** compense jusqu’à 30 km/h de ralentissement sur le bas-côté et **Hydrophobe** réduit la durée des glissades sur l’eau jusqu’à 30 %. |
+| Pneus | **Esquive** passe de 0,5 à 1 voie en cinq rangs de 0,1 voie. **Tout-terrain** compense jusqu’à 30 km/h de ralentissement sur le bas-côté et **Hydrophobe** réduit la durée des glissades sur l’eau jusqu’à 30 %. |
 | Compresseur et ressort | **Petit combo** donne accès au premier tirage dès deux figures. **Grand combo** donne accès au second dès trois figures, avec 5 % de chances de gagner un ULTRA si vous en avez débloqué. |
 | Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. |
 | Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les boutons à l’écran ou les touches **1 à 3**. |
@@ -172,7 +172,7 @@ En coop sur un même clavier, J1 joue à gauche et J2 à droite. En solo ou en L
 
 Au premier lancement et après réinitialisation, J1 accélère avec la touche située au-dessus de S. Le jeu détecte la disposition active du clavier pour afficher **Z** sur AZERTY ou **W** sur QWERTY.
 
-En solo, un **drift** déplace le bus de 0,6 à 1,5 voie selon le rang d’Esquive. Deux appuis espacés de moins d’une seconde réduisent la portée de 0,3 voie par enchaînement, avec un minimum de 0,6 voie. En coop, chaque drift couvre une voie.
+En carrière solo, un **drift** déplace le bus de 0,5 voie au départ. Chaque point investi dans **Esquive** ajoute 0,1 voie, jusqu’à une voie au rang 5. Chaque drift effectué dans les cinq dernières secondes réduit la portée du suivant de 0,1 voie, avec un minimum de 0,5 voie. En coop, chaque drift couvre une voie.
 
 ### Débloquer les pouvoirs
 
