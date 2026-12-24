@@ -125,10 +125,12 @@ func _test_bike() -> void:
 	var shot := run.attack_spell
 	if shot == null:
 		return
-	var landing := shot.position.z + 100.0
+	var landing := shot.position.z + 50.0
 	var goal := run.road_z + _relative_z(run, landing)
 	run._add_object(0, _relative_z(run, shot.position.z + 20.0), "barrier")
 	var below := run.objects.back() as Dictionary
+	run._add_object(0, _relative_z(run, shot.position.z + 100.0), "barrier")
+	var beyond := run.objects.back() as Dictionary
 	run._add_object(-0.9, _relative_z(run, landing), "barrier")
 	var edge := run.objects.back() as Dictionary
 	run._add_object(-1.5, _relative_z(run, landing), "barrier")
@@ -136,15 +138,15 @@ func _test_bike() -> void:
 	var car := run._traffic.add_vehicle("car", 1, 0.9, _relative_z(run, landing))
 	car.speed = 0.0
 	car.swerve_at = -1.0
-	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
+	_drive(run, 0.25)
 	_check(shot.position.y > 4.0 and is_equal_approx(shot.landing_z(), goal)
 		and not below.get("collected", false) and not edge.get("collected", false),
-		"Le vélo survole l’ancienne cible à 20 m et annonce sa réception à 100 m.")
-	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
+		"Le vélo survole la barrière à 20 m et annonce sa réception à 50 m.")
+	_drive(run, 0.25)
 	_check(shot.finished and is_zero_approx(shot.position.y) and is_equal_approx(shot.absolute_z(), goal)
-		and not below.get("collected", false)
+		and not below.get("collected", false) and not beyond.get("collected", false)
 		and edge.get("collected", false) and car.get("destroyed", false) and not outside.get("collected", false),
-		"L’impact du vélo couvre un disque de deux voies.")
+		"À 0,5 s, le vélo frappe sur deux voies à 50 m et épargne la barrière à 100 m.")
 
 
 func _test_super_bike() -> void:
@@ -167,10 +169,10 @@ func _test_super_bike() -> void:
 	bus.speed = 0.0
 	var moto := run._traffic.add_vehicle("motorcycle", 1, 0.0, _relative_z(run, start + 9.0))
 	moto.speed = 0.0
-	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
+	_drive(run, AttackSpell.SUPER_BIKE_SECONDS * 0.5)
 	_check(obstacles[0].get("collected", false) and not bus.get("destroyed", false),
 		"Le SUPER vélo nettoie la voie au fur et à mesure de sa progression.")
-	_drive(run, AttackSpell.BIKE_SECONDS * 0.5)
+	_drive(run, AttackSpell.SUPER_BIKE_SECONDS * 0.5)
 	_check(shot.finished and is_zero_approx(shot.position.y) and is_equal_approx(shot.position.z - start, 100.0)
 		and not beyond.get("collected", false) and not adjacent.get("collected", false),
 		"Le SUPER vélo roule 100 m sur une voie.")
@@ -193,10 +195,11 @@ func _test_coop_bikes() -> void:
 	driver.store_spell(AttackSpell.BIKE)
 	second.store_spell(AttackSpell.SUPER_BIKE)
 	for player in race.players:
-		var goal := player.road_z + _relative_z(player, Run.BUS_HALF_LENGTH + 0.40 + 100.0)
+		var reach := 50.0 if player == driver else 100.0
+		var goal := player.road_z + _relative_z(player, Run.BUS_HALF_LENGTH + 0.40 + reach)
 		driver._add_object(player.lane_x, goal - driver.road_z, "barrier")
-	var half := ceili(AttackSpell.BIKE_SECONDS * 0.5 / FRAME)
-	for i in half:
+	var quarter := ceili(0.25 / FRAME)
+	for i in quarter:
 		race.step(FRAME, NEUTRAL, 3 if i == 0 else 0)
 	for player in race.players:
 		_check(player.attack_spell != null and player.attack_spell.absolute_z() > player.road_z + Run.BUS_HALF_LENGTH,
@@ -205,11 +208,16 @@ func _test_coop_bikes() -> void:
 	_check(copy != null, "Reprise des deux vélos sous fusée.")
 	if copy == null:
 		return
-	for i in half + 1:
+	for i in quarter:
+		race.step(FRAME, NEUTRAL)
+		copy.step(FRAME, NEUTRAL)
+	_check(driver.attack_spell == null and second.attack_spell != null and driver.objects.size() == 1,
+		"À 300 km/h, le vélo atteint sa cible à 50 m pendant que le SUPER vélo continue.")
+	for i in 2 * quarter + 1:
 		race.step(FRAME, NEUTRAL)
 		copy.step(FRAME, NEUTRAL)
 	_check(driver.objects.is_empty() and Snapshot.encode_coop(race) == Snapshot.encode_coop(copy),
-		"Après reprise, les deux vélos atteignent les cibles à 100 m de leurs départs décalés.")
+		"Après reprise, les vélos atteignent leurs cibles à 50 et 100 m de leurs départs décalés.")
 
 
 func _test_super_saw() -> void:

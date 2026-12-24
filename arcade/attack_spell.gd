@@ -15,8 +15,11 @@ const SUPER_SAW := "super_saw"
 const EAGLES := [EAGLE, SUPER_EAGLE, MEGA_EAGLE, ULTRA_EAGLE]
 const KINDS := [SAW, BALL, BIKE, SUPER_BIKE, SUPER_SAW] + EAGLES
 const SAWS := [SAW, SUPER_SAW]
-const BIKE_METRES := 100.0
-const BIKE_SECONDS := 1.0
+const BIKE_METRES := 50.0
+const SUPER_BIKE_METRES := 100.0
+const BIKE_SPEED := 100.0 # En m/s, pour rester devant le bus même sous fusée à 300 km/h.
+const BIKE_SECONDS := BIKE_METRES / BIKE_SPEED
+const SUPER_BIKE_SECONDS := SUPER_BIKE_METRES / BIKE_SPEED
 const BIKE_RADIUS := Road.LANE_WIDTH
 const BALL_BOUNCES := 3
 const BALL_SECONDS := 2.1
@@ -69,9 +72,8 @@ func _init(type: String, player, flank := 0) -> void:
 		_duration = BALL_SECONDS
 		_speed = maxf(40.0, player.speed / 3.6 + 25.0)
 	elif kind in [BIKE, SUPER_BIKE]:
-		# 100 m/s gardent le tir devant le bus, même sous fusée à 300 km/h.
-		_duration = BIKE_SECONDS
-		_speed = BIKE_METRES / _duration
+		_duration = BIKE_SECONDS if kind == BIKE else SUPER_BIKE_SECONDS
+		_speed = BIKE_SPEED
 		if kind == SUPER_BIKE:
 			position.y = 0.0
 	elif kind in SAWS:
@@ -163,6 +165,9 @@ func _sweep_lane(world, player, travel: float, radius: float) -> void:
 
 
 func _advance_bike(world, player, elapsed: float) -> void:
+	# À 60 Hz, la somme de 30 pas peut rester juste en dessous de 0,5 s.
+	if is_equal_approx(age, _duration):
+		age = _duration
 	position.z += _speed * elapsed
 	position.y = (_launch_height + 4.0 * 5.2 * progress) * (1.0 - progress)
 	if progress < 1.0:
