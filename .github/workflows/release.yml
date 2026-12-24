@@ -310,3 +310,33 @@ jobs:
               grep -Fxq "$file" <<< "$assets" || { echo "Fichier absent de la release publiée : $file" >&2; exit 1; }
             done
           fi
+
+  check-leaderboard:
+    if: github.repository == 'francoispeyret/BusStation4'
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    permissions:
+      contents: read
+    steps:
+      - name: Vérifier la version live après publication
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api=repos/francoispeyret/BusStation4/releases/latest
+          scores=https://bs4-classement.gamestation4.workers.dev/v1/scores
+          while (( SECONDS < 300 )); do
+            # Une publication plus récente peut avoir devancé ce job ou sa relance.
+            if latest=$(gh api "$api" --jq 'select(.draft == false and .prerelease == false) | .tag_name') &&
+               [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+               printf '%s\n' "$GITHUB_REF_NAME" "$latest" | sort -VC &&
+               live=$(curl -fsS --max-time 10 "$scores" | jq -er '.version') &&
+               [[ "v$live" == "$latest" ]]; then
+              echo "Classement synchronisé avec $latest."
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::Synchronisation du classement non confirmée. Vérifier GitHub et la tâche planifiée de bs4-classement."
+          exit 1

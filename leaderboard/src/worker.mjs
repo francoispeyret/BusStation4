@@ -8,6 +8,7 @@ const RUN_TTL_MS = 24 * 60 * 60 * 1000;
 const START_GRACE_MS = 9_000;
 const MAX_BODY_BYTES = 512;
 const LATEST_RELEASE = 'https://api.github.com/repos/francoispeyret/BusStation4/releases/latest';
+const RELEASES_PAGE = 'https://github.com/francoispeyret/BusStation4/releases/';
 const METRICS = ['score', 'distance', 'difficulty', 'speedrun'];
 const RANKING = 'priority DESC, tiebreak DESC, posted_at, id';
 
@@ -86,23 +87,46 @@ function stableVersion(version) {
     ? version.split('.').map(Number) : null;
 }
 
-async function syncRelease(db) {
-  let release;
-  try {
-    const response = await fetch(LATEST_RELEASE, {
-      headers: {'User-Agent': 'BusStation4-Leaderboard', Accept: 'application/json'},
-      redirect: 'error', signal: AbortSignal.timeout(5000),
+async function latestTag() {
+  // Avec la date de compatibilité du Worker, "error" échoue avant l'envoi.
+  // Ne suivre aucune redirection, y compris si l'API change d'adresse.
+  const headers = {'User-Agent': 'BusStation4-Leaderboard'};
+  const response = await fetch(LATEST_RELEASE, {
+    headers: {...headers, Accept: 'application/json'},
+    redirect: 'manual', signal: AbortSignal.timeout(5000),
+  });
+  if ([403, 429].includes(response.status) || response.status >= 500) {
+    // Le quota anonyme de l'API peut être partagé. Lire uniquement la cible
+    // du lien public de la dernière release, jamais le contenu de cette cible.
+    await response.body?.cancel();
+    const page = await fetch(RELEASES_PAGE + 'latest', {
+      method: 'HEAD', headers, redirect: 'manual', signal: AbortSignal.timeout(5000),
     });
-    if (!response.ok) return;
-    release = await readBody(response, 256 * 1024);
-  } catch {
-    // Une indisponibilité de GitHub laisse la dernière version connue en place.
+    const location = page.headers.get('Location');
+    const prefix = RELEASES_PAGE + 'tag/';
+    if (page.status === 302 && location?.startsWith(prefix)) return location.slice(prefix.length);
+    throw new RequestError(page.status, 'github_latest_redirect');
+  }
+  if (response.status !== 200) throw new RequestError(response.status, 'github_latest');
+  const release = await readBody(response, 256 * 1024);
+  if (release.draft === false && release.prerelease === false) return release.tag_name;
+}
+
+async function syncRelease(db) {
+  let parts;
+  try {
+    const tag = await latestTag();
+    parts = typeof tag === 'string' && tag.startsWith('v') && stableVersion(tag.slice(1));
+  } catch (error) {
+    // Garder le dernier classement et signaler l'échec sans journaliser de réponse.
+    console.warn('Synchronisation GitHub impossible', error instanceof RequestError
+      ? `${error.message} (${error.status})` : error.name);
     return;
   }
-  if (release.draft !== false || release.prerelease !== false
-      || typeof release.tag_name !== 'string' || !release.tag_name.startsWith('v')) return;
-  const parts = stableVersion(release.tag_name.slice(1));
-  if (!parts) return;
+  if (!parts) {
+    console.warn('Version publique GitHub invalide');
+    return;
+  }
   // Comparaison numérique et atomique même si deux tâches finissent dans le désordre.
   await db.prepare(`
     INSERT INTO live_release (id, major, minor, patch) VALUES (1, ?, ?, ?)
