@@ -225,7 +225,7 @@ func _exercise() -> void:
 	_tap(JOY_BUTTON_B)
 	_check(game.screen == game.Screen.HOME, "Retour à l’accueil")
 	game.queue_free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	if not failed:
 		print("Garage vérifié, 28 objectifs, progression, achat, formats et manette.")
 	quit(1 if failed else 0)

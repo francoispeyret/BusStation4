@@ -41,7 +41,7 @@ func _check(condition: bool, message: String) -> void:
 func _clear_road(run: Run) -> void:
 	run.objects.clear()
 	run.traffic.clear()
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 
 
@@ -64,7 +64,7 @@ func _relative_z(run: Run, metres: float) -> float:
 
 
 func _collect(run: Run, kind: String) -> void:
-	run._add_object(run.lane_x, 0.2, kind)
+	run.spawns.add_object(run.lane_x, 0.2, kind)
 	_drive(run, FRAME)
 
 
@@ -91,11 +91,11 @@ func _test_saw() -> void:
 	var events: Array[String] = []
 	run.event_happened.connect(func(event: String, _points: int): events.append(event))
 	_collect(run, AttackSpell.SAW)
-	run._add_object(1, _relative_z(run, 6.7), "barrier")
+	run.spawns.add_object(1, _relative_z(run, 6.7), "barrier")
 	var barrier := run.objects.back() as Dictionary
-	run._add_object(0, _relative_z(run, 12.3), "repair")
+	run.spawns.add_object(0, _relative_z(run, 12.3), "repair")
 	var repair := run.objects.back() as Dictionary
-	run._add_object(1, _relative_z(run, 8.5), "oil")
+	run.spawns.add_object(1, _relative_z(run, 8.5), "oil")
 	var puddle := run.objects.back() as Dictionary
 	var bus := run._traffic.add_vehicle("bus", -1, 1.0, _relative_z(run, 10.0))
 	bus.speed = 0.0
@@ -127,13 +127,13 @@ func _test_bike() -> void:
 		return
 	var landing := shot.position.z + 50.0
 	var goal := run.road_z + _relative_z(run, landing)
-	run._add_object(0, _relative_z(run, shot.position.z + 20.0), "barrier")
+	run.spawns.add_object(0, _relative_z(run, shot.position.z + 20.0), "barrier")
 	var below := run.objects.back() as Dictionary
-	run._add_object(0, _relative_z(run, shot.position.z + 100.0), "barrier")
+	run.spawns.add_object(0, _relative_z(run, shot.position.z + 100.0), "barrier")
 	var beyond := run.objects.back() as Dictionary
-	run._add_object(-0.9, _relative_z(run, landing), "barrier")
+	run.spawns.add_object(-0.9, _relative_z(run, landing), "barrier")
 	var edge := run.objects.back() as Dictionary
-	run._add_object(-1.5, _relative_z(run, landing), "barrier")
+	run.spawns.add_object(-1.5, _relative_z(run, landing), "barrier")
 	var outside := run.objects.back() as Dictionary
 	var car := run._traffic.add_vehicle("car", 1, 0.9, _relative_z(run, landing))
 	car.speed = 0.0
@@ -159,11 +159,11 @@ func _test_super_bike() -> void:
 	var start := shot.position.z
 	var obstacles: Array[Dictionary] = []
 	for kind in ["oil", "repair", "duck", "tree_trunk"]:
-		run._add_object(0.0, _relative_z(run, start + 5.0), kind)
+		run.spawns.add_object(0.0, _relative_z(run, start + 5.0), kind)
 		obstacles.append(run.objects.back())
-	run._add_object(0.0, _relative_z(run, start + 101.0), "barrier")
+	run.spawns.add_object(0.0, _relative_z(run, start + 101.0), "barrier")
 	var beyond := run.objects.back() as Dictionary
-	run._add_object(-1.0, _relative_z(run, start + 70.0), "barrier")
+	run.spawns.add_object(-1.0, _relative_z(run, start + 70.0), "barrier")
 	var adjacent := run.objects.back() as Dictionary
 	var bus := run._traffic.add_vehicle("bus", 1, 0.0, _relative_z(run, start + 96.0))
 	bus.speed = 0.0
@@ -189,7 +189,7 @@ func _test_coop_bikes() -> void:
 	_clear_road(driver)
 	second.depth_offset = 12.0
 	second.road_z = second._road_z_at_course(driver.course_z())
-	driver._ignite_rocket()
+	driver.bonuses.ignite_rocket()
 	driver.speed = Run.ROCKET_SPEED
 	second.speed = driver.speed
 	driver.store_spell(AttackSpell.BIKE)
@@ -197,7 +197,7 @@ func _test_coop_bikes() -> void:
 	for player in race.players:
 		var reach := 50.0 if player == driver else 100.0
 		var goal := player.road_z + _relative_z(player, Run.BUS_HALF_LENGTH + 0.40 + reach)
-		driver._add_object(player.lane_x, goal - driver.road_z, "barrier")
+		driver.spawns.add_object(player.lane_x, goal - driver.road_z, "barrier")
 	var quarter := ceili(0.25 / FRAME)
 	for i in quarter:
 		race.step(FRAME, NEUTRAL, 3 if i == 0 else 0)
@@ -228,7 +228,7 @@ func _test_super_saw() -> void:
 	_clear_road(driver)
 	second.store_spell(AttackSpell.SUPER_SAW)
 	for side in [-1, 1]:
-		driver._add_object(second.lane_x + side, _relative_z(driver, 8.0), "barrier")
+		driver.spawns.add_object(second.lane_x + side, _relative_z(driver, 8.0), "barrier")
 	race.step(FRAME, NEUTRAL, 2)
 	var shot := second.attack_spell
 	_check(shot != null and shot.twin != null, "J2 lance les deux scies ensemble.")
@@ -253,7 +253,7 @@ func _test_chain_eagles() -> void:
 		var run := _quiet_run()
 		_collect(run, kind)
 		for i in 6:
-			run._add_object(float(i % 3 - 1), _relative_z(run, 20.0 + 10.0 * i), "barrier")
+			run.spawns.add_object(float(i % 3 - 1), _relative_z(run, 20.0 + 10.0 * i), "barrier")
 		_check(run.release_spell(), "Lancement de " + kind)
 		_drive(run, 1.5)
 		var limit := 3 if kind == AttackSpell.SUPER_EAGLE else 5
@@ -280,7 +280,7 @@ func _test_ultra_eagle() -> void:
 			hits.append(points))
 	for row in 6:
 		for lane in [-1, 0, 1]:
-			run._add_object(lane, _relative_z(run, 20.0 + 16.0 * row), "barrier")
+			run.spawns.add_object(lane, _relative_z(run, 20.0 + 16.0 * row), "barrier")
 	_check(run.store_spell(AttackSpell.ULTRA_EAGLE) and run.release_spell(), "Stockage et lancement de l’ULTRA aigle")
 	var lead := run.attack_spell
 	if lead == null:
@@ -319,11 +319,11 @@ func _test_beach_ball() -> void:
 	run.event_happened.connect(func(event: String, _points: int): events.append(event))
 	_collect(run, Run.Surfer.BALL)
 	_collect(run, "balloon")
-	run._add_object(0.0, _relative_z(run, 12.0), "barrier")
+	run.spawns.add_object(0.0, _relative_z(run, 12.0), "barrier")
 	var barrier := run.objects.back() as Dictionary
-	run._add_object(1.0, _relative_z(run, 12.0), "barrier")
+	run.spawns.add_object(1.0, _relative_z(run, 12.0), "barrier")
 	var adjacent := run.objects.back() as Dictionary
-	run._add_object(0.0, _relative_z(run, 25.0), "repair")
+	run.spawns.add_object(0.0, _relative_z(run, 25.0), "repair")
 	var repair := run.objects.back() as Dictionary
 	var car := run._traffic.add_vehicle("car", -1, 0.0, _relative_z(run, 48.0))
 	car.swerve_at = -1.0
@@ -353,7 +353,7 @@ func _test_eagle() -> void:
 	_collect(run, AttackSpell.EAGLE)
 	var car := run._traffic.add_vehicle("car", -1, 1.0, _relative_z(run, 34.0))
 	car.swerve_at = -1.0
-	run._add_object(-1, _relative_z(run, 46.0), "tree_trunk")
+	run.spawns.add_object(-1, _relative_z(run, 46.0), "tree_trunk")
 	var trunk := run.objects.back() as Dictionary
 	_check(run.release_spell(), "L’aigle s’envole sur commande.")
 	_drive(run, 0.10)
@@ -376,11 +376,11 @@ func _test_eagle_ignores_harmless_targets() -> void:
 	var run := _quiet_run()
 	_collect(run, AttackSpell.EAGLE)
 	for kind in ["oil", Run.OIL_SPILL, "cone", "stop_sign", "hypnosis", "delivery_box", "duck", "cow_pat"]:
-		run._add_object(0.0, _relative_z(run, 8.0 + run.objects.size() * 2.0), kind)
+		run.spawns.add_object(0.0, _relative_z(run, 8.0 + run.objects.size() * 2.0), kind)
 	for kind in Run.Traffic.BUMPERS:
 		var bike := run._traffic.add_vehicle(kind, 1, 0.0, _relative_z(run, 26.0))
 		bike.speed = 0.0
-	run._add_object(-1.0, _relative_z(run, 3.5), "barrier")
+	run.spawns.add_object(-1.0, _relative_z(run, 3.5), "barrier")
 	_check(run.release_spell(), "L’aigle décolle même sans cible utile.")
 	_drive(run, 0.6)
 	_check(run.attack_spell != null and run.attack_spell.position.z > 30.0,
@@ -393,8 +393,8 @@ func _test_eagle_oncoming_traffic() -> void:
 		_collect(run, AttackSpell.EAGLE)
 		run.speed = Run.INITIAL_TARGET_SPEED
 		run.target_speed = run.speed
-		run._add_object(-1.0, _relative_z(run, 8.0), "oil")
-		run._add_object(-1.0, _relative_z(run, 14.0), "barrier")
+		run.spawns.add_object(-1.0, _relative_z(run, 8.0), "oil")
+		run.spawns.add_object(-1.0, _relative_z(run, 14.0), "barrier")
 		var vehicle := run._traffic.add_vehicle(kind, -1, 0.0, _relative_z(run, 32.0))
 		_check(run.release_spell(), "L’aigle décolle face au poids lourd.")
 		_drive(run, 1.6)
@@ -408,7 +408,7 @@ func _test_eagle_retargets() -> void:
 	var car := run._traffic.add_vehicle("car", 1, 0.0, _relative_z(run, 6.0))
 	car.speed = 0.0
 	car.swerve_at = -1.0
-	run._add_object(1.0, _relative_z(run, 32.0), "barrier")
+	run.spawns.add_object(1.0, _relative_z(run, 32.0), "barrier")
 	var barrier := run.objects.back() as Dictionary
 	_check(run.release_spell(), "L’aigle décolle vers la voiture.")
 	_drive(run, FRAME)
@@ -426,7 +426,7 @@ func _test_eagle_targets_boss() -> void:
 	_drive(run, boss.entrance_seconds + FRAME)
 	run.continue_boss_dialogue()
 	run.target_speed = 0.0
-	run._add_object(0, _relative_z(run, 9.0), "barrier")
+	run.spawns.add_object(0, _relative_z(run, 9.0), "barrier")
 	var barrier := run.objects.back() as Dictionary
 	_collect(run, AttackSpell.EAGLE)
 	_check(run.release_spell(), "L’aigle en réserve reste utilisable pendant un combat.")
@@ -442,10 +442,10 @@ func _test_coop_eagle_aim() -> void:
 	var second := race.players[1]
 	_clear_road(first)
 	second.store_spell(AttackSpell.EAGLE)
-	first._add_object(first.lane_x, _relative_z(first, 22.0), "barrier")
+	first.spawns.add_object(first.lane_x, _relative_z(first, 22.0), "barrier")
 	var barrier := first.objects.back() as Dictionary
-	first._add_object(second.lane_x, _relative_z(first, 9.0), "pothole")
-	second._mark_object_passed(first.objects.back())
+	first.spawns.add_object(second.lane_x, _relative_z(first, 9.0), "pothole")
+	second.contacts.mark_passed(first.objects.back())
 	var bus := first._traffic.add_vehicle("bus", -1, second.lane_x, _relative_z(first, 36.0))
 	race.step(FRAME, NEUTRAL, 1 << 1)
 	for index in 30:
@@ -460,8 +460,8 @@ func _test_coop_driver_switch() -> void:
 	var first := race.players[0]
 	var second := race.players[1]
 	_clear_road(first)
-	first._add_object(second.lane_x, 0.2, AttackSpell.EAGLE)
-	first._add_object(-1.0, _relative_z(first, 22.0), "barrier")
+	first.spawns.add_object(second.lane_x, 0.2, AttackSpell.EAGLE)
+	first.spawns.add_object(-1.0, _relative_z(first, 22.0), "barrier")
 	var barrier := first.objects.back() as Dictionary
 	race.step(FRAME, NEUTRAL)
 	race.step(FRAME, NEUTRAL, 1 << 1)

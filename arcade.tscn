@@ -50,6 +50,17 @@
 [ext_resource type="Texture2D" path="res://ui/icons/next.svg" id="next"]
 [ext_resource type="Texture2D" path="res://ui/icons/nav-next.svg" id="nav-next"]
 
+[ext_resource type="Script" path="res://ui/arcade/race_hud.gd" id="arcade_race_hud"]
+[ext_resource type="Script" path="res://ui/arcade/menu.gd" id="arcade_menu"]
+[ext_resource type="Script" path="res://ui/arcade/garage.gd" id="arcade_garage"]
+[ext_resource type="Script" path="res://ui/arcade/coop.gd" id="arcade_coop"]
+[ext_resource type="Script" path="res://ui/arcade/run_events.gd" id="arcade_run_events"]
+[ext_resource type="Script" path="res://ui/arcade/debug_selector.gd" id="arcade_debug_selector"]
+[ext_resource type="Script" path="res://ui/arcade/benchmark_panel.gd" id="arcade_benchmark_panel"]
+[ext_resource type="Script" path="res://ui/arcade/race_saves.gd" id="arcade_race_saves"]
+[ext_resource type="Script" path="res://ui/arcade/showcase.gd" id="arcade_showcase"]
+[ext_resource type="Script" path="res://ui/arcade/race_scores.gd" id="arcade_race_scores"]
+
 [sub_resource type="AtlasTexture" id="HomeLettering"]
 atlas = ExtResource("10")
 region = Rect2(8, 102, 2160, 540)
@@ -109,12 +120,15 @@ corner_radius_bottom_right = 5
 script = ExtResource("1")
 
 [node name="Road" type="Node3D" parent="."]
+unique_name_in_owner = true
 script = ExtResource("2")
 
 [node name="Audio" type="Node" parent="."]
+unique_name_in_owner = true
 script = ExtResource("3")
 
 [node name="UI" type="CanvasLayer" parent="."]
+unique_name_in_owner = true
 
 [node name="Screen" type="Control" parent="UI"]
 anchor_right = 1.0
@@ -131,6 +145,7 @@ mouse_filter = 2
 script = ExtResource("radar_flash")
 
 [node name="HUD" type="Control" parent="UI/Screen"]
+script = ExtResource("arcade_race_hud")
 unique_name_in_owner = true
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -400,6 +415,7 @@ grow_horizontal = 0
 grow_vertical = 0
 
 [node name="Menu" type="Control" parent="UI/Screen"]
+script = ExtResource("arcade_menu")
 unique_name_in_owner = true
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -1123,6 +1139,7 @@ icon = ExtResource("express-play")
 text = "Lancer la partie"
 
 [node name="BenchmarkPanel" type="ScrollContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
+script = ExtResource("arcade_benchmark_panel")
 unique_name_in_owner = true
 visible = false
 anchor_right = 1.0
@@ -1197,3 +1214,24 @@ offset_top = 92.0
 offset_right = -24.0
 offset_bottom = 156.0
 grow_horizontal = 0
+
+[node name="GarageController" type="Node" parent="."]
+script = ExtResource("arcade_garage")
+
+[node name="CoopController" type="Node" parent="."]
+script = ExtResource("arcade_coop")
+
+[node name="RunEvents" type="Node" parent="."]
+script = ExtResource("arcade_run_events")
+
+[node name="DebugSelector" type="Node" parent="."]
+script = ExtResource("arcade_debug_selector")
+
+[node name="RaceSaves" type="Node" parent="."]
+script = ExtResource("arcade_race_saves")
+
+[node name="Showcase" type="Node" parent="."]
+script = ExtResource("arcade_showcase")
+
+[node name="RaceScores" type="Node" parent="."]
+script = ExtResource("arcade_race_scores")

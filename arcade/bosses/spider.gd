@@ -136,14 +136,14 @@ func fill_road(run) -> void:
 	while _next_supply_z < horizon:
 		var relative_z: float = _next_supply_z - run.road_z
 		var boost_lane := BOOST_LANE if _road_rng.randf() < 0.5 else -BOOST_LANE
-		run._add_object(boost_lane, relative_z, "boost")
-		run._add_object(float(_road_rng.randi_range(-1, 1)), relative_z + 39.0, "ramp")
-		run._add_object(float(_road_rng.randi_range(-1, 1)), relative_z + 71.0, run.OIL_SPILL)
-		run._add_object(float(_road_rng.randi_range(-1, 1)), relative_z + 113.0, "ramp")
+		run.spawns.add_object(boost_lane, relative_z, "boost")
+		run.spawns.add_object(float(_road_rng.randi_range(-1, 1)), relative_z + 39.0, "ramp")
+		run.spawns.add_object(float(_road_rng.randi_range(-1, 1)), relative_z + 71.0, run.OIL_SPILL)
+		run.spawns.add_object(float(_road_rng.randi_range(-1, 1)), relative_z + 113.0, "ramp")
 		if _supply_index == 0:
-			run._add_object(-signf(boost_lane), relative_z - 27.0, "shield")
+			run.spawns.add_object(-signf(boost_lane), relative_z - 27.0, "shield")
 		elif _second_shield and _supply_index == 2:
-			run._add_object(-signf(boost_lane), relative_z + 92.0, "shield")
+			run.spawns.add_object(-signf(boost_lane), relative_z + 92.0, "shield")
 		_supply_index += 1
 		_next_supply_z += _road_rng.randf_range(SUPPLY_GAP.x, SUPPLY_GAP.y)
 
@@ -179,7 +179,7 @@ func receive_attack_spell(run, player, _kind: String, _target_id: int) -> bool:
 
 func _damage_body(run, player) -> void:
 	_take_hit(player, 0.0)
-	player._event("spider_boss_hit")
+	player.scoring.record("spider_boss_hit")
 	if health in [7, 4, 1]:
 		_queued_charges += 1
 		if not sweeping and not is_finite(_charge_at):
@@ -238,12 +238,12 @@ func _advance_stomp(run) -> void:
 func _place_stomp_hole(run) -> void:
 	_stomp_pending = false
 	var relative_z: float = stomp_impact_z - run.road_z
-	run._event("spider_stomp")
+	run.scoring.record("spider_stomp")
 	# En cas d’arrêt, plusieurs coups au même endroit ne superposent pas de trous.
 	for object in run.objects:
 		if object.type == "pothole" and object.lane == stomp_lane and absf(object.z - relative_z) < 2.0:
 			return
-	run._add_object(stomp_lane, relative_z, "pothole", {"shoulder": true})
+	run.spawns.add_object(stomp_lane, relative_z, "pothole", {"shoulder": true})
 
 
 func _touches_flank(run) -> bool:
@@ -318,7 +318,7 @@ func _begin_sweep(run) -> void:
 	_previous_scorch = {}
 	sweeping = true
 	instruction = "Évite le balayage laser"
-	run._event("spider_sweep_started")
+	run.scoring.record("spider_sweep_started")
 
 
 func _advance_sweep(run) -> void:
@@ -329,7 +329,7 @@ func _advance_sweep(run) -> void:
 		if not _sweep_hit.has(player.player_index) and player.jump_height <= BEAM_HEIGHT + BEAM_RADIUS \
 				and _touches_zone(player, beam_lane, player.boss_relative_z(beam_z), BEAM_RADIUS, BEAM_HALF_DEPTH):
 			_sweep_hit[player.player_index] = true
-			player._hit_boss_projectile(0.25, "spider_laser_hit")
+			player.damage.hit_boss_projectile(0.25, "spider_laser_hit")
 	if progress == 1.0:
 		sweeping = false
 		_next_sweep_at = _sweep_started_at + _sweep_duration + SWEEP_REST
@@ -365,7 +365,7 @@ func _begin_charge(run) -> void:
 	attack_warning = CHARGE_SECONDS
 	_charge_at = run.time + CHARGE_SECONDS
 	instruction = "Sors de la zone éclairée"
-	run._event("spider_charge_started")
+	run.scoring.record("spider_charge_started")
 
 
 func _fire_charge(run) -> void:
@@ -375,11 +375,11 @@ func _fire_charge(run) -> void:
 	_next_sweep_at = run.time + SWEEP_REST
 	instruction = FLANK_INSTRUCTION
 	_add_explosion(target_lane, run.road_z + charge_z, run.time, "charge")
-	run._event("spider_charge_fired")
+	run.scoring.record("spider_charge_fired")
 	for player in run.contact_drivers():
 		if player.jump_height <= CHARGE_HEIGHT \
 				and _touches_zone(player, target_lane, player.boss_relative_z(charge_z), Road.LANE_WIDTH, CHARGE_DEPTH * 0.5):
-			player._hit_boss_projectile(0.5, "spider_blast_hit")
+			player.damage.hit_boss_projectile(0.5, "spider_blast_hit")
 
 
 func stop_attacks() -> void:
@@ -401,7 +401,7 @@ func begin_outro(run) -> void:
 	_outro_stop_z = _outro_start_z + OUTRO_COAST
 	scenery_end_z = _outro_stop_z + 45.0
 	outro_focus = Vector3(Road.road_x(_outro_stop_z) + lane * Road.LANE_WIDTH, 3.3, _outro_stop_z)
-	run._event("spider_boss_collapse")
+	run.scoring.record("spider_boss_collapse")
 
 
 func advance_outro(run, elapsed: float) -> void:
@@ -414,7 +414,7 @@ func advance_outro(run, elapsed: float) -> void:
 	if not exploded and elapsed >= EXPLODE_AT:
 		exploded = true
 		_add_explosion(lane, _outro_stop_z, run.time, "outro")
-		run._event("spider_boss_explosion")
+		run.scoring.record("spider_boss_explosion")
 
 
 func _add_explosion(aim_lane: float, absolute_z: float, time: float, kind: String) -> void:

@@ -122,7 +122,7 @@ func attack_spell_targets(_run, kind: String) -> Array[Dictionary]:
 func receive_attack_spell(run, player, kind: String, target_id: int) -> bool:
 	if not super.receive_attack_spell(run, player, kind, target_id):
 		return false
-	player._event("alien_boss_hit")
+	player.scoring.record("alien_boss_hit")
 	return true
 
 
@@ -135,7 +135,7 @@ func advance(run, dt: float) -> void:
 				and player.jump_scale > 1.0 and _touches_coach(player):
 			_hit_this_jump[player.player_index] = true
 			_take_hit(player, 0.0)
-			player._event("alien_boss_hit")
+			player.scoring.record("alien_boss_hit")
 
 
 func _advance_combat_phase(run, dt: float) -> void:
@@ -197,7 +197,7 @@ func _begin_retreat(now: float) -> void:
 func fill_road(run) -> void:
 	var horizon: float = run.road_z + ITEM_LOOKAHEAD
 	while _next_ramp_z < horizon + SPRING_RAMP_CLEARANCE:
-		run._add_object(ROAD_LANES[_ramp_lane_index], _next_ramp_z - run.road_z, "ramp")
+		run.spawns.add_object(ROAD_LANES[_ramp_lane_index], _next_ramp_z - run.road_z, "ramp")
 		_next_ramp_z += _ramp_rng.randf_range(RAMP_GAP.x, RAMP_GAP.y)
 		_ramp_lane_index = (_ramp_lane_index + _ramp_rng.randi_range(1, ROAD_LANES.size() - 1)) % ROAD_LANES.size()
 	while _next_spring_z < horizon:
@@ -211,7 +211,7 @@ func fill_road(run) -> void:
 		if _next_spring_z >= horizon:
 			break
 		var spring_lane: float = ROAD_LANES[_spring_rng.randi_range(0, ROAD_LANES.size() - 1)]
-		run._add_object(spring_lane, _next_spring_z - run.road_z, "spring")
+		run.spawns.add_object(spring_lane, _next_spring_z - run.road_z, "spring")
 		_next_spring_z += _spring_rng.randf_range(SPRING_GAP.x, SPRING_GAP.y)
 
 
@@ -286,7 +286,7 @@ func _open_beams(run) -> void:
 			"strength": 0.0, "teleported": false, "vehicle": kind})
 		attack_target_lanes.append(aim)
 	attack_warning = maxf(0.0, _beam_teleport_at() - run.time)
-	run._event("alien_boss_beam")
+	run.scoring.record("alien_boss_beam")
 
 
 func stop_attacks() -> void:
@@ -323,4 +323,4 @@ func advance_outro(run, elapsed: float) -> void:
 	pitch = 0.16 * lift + 0.31 * smoothstep(0.0, 0.34, warp)
 	if not _escaping and elapsed >= ESCAPE_AT:
 		_escaping = true
-		run._event("alien_boss_escape")
+		run.scoring.record("alien_boss_escape")

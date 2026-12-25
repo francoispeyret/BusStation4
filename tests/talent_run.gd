@@ -30,7 +30,7 @@ func _solo(ranks: Dictionary) -> Run:
 	run.start(23, false, -1.0, Run.LIGHT_NOON_SECONDS, ranks)
 	run.objects.clear()
 	run.traffic.clear()
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 	return run
 
@@ -53,43 +53,43 @@ func _test_dodge() -> void:
 	chain.request_dodge(-1) # Refus au bord de la chaussée.
 	for width: float in [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.5]:
 		chain.request_dodge(1 if chain.lane_x < 0 else -1)
-		_check(is_equal_approx(absf(chain._dodge_lanes), width), "Esquive enchaînée sur %.1f voie" % width)
+		_check(is_equal_approx(absf(chain.motion._dodge_lanes), width), "Esquive enchaînée sur %.1f voie" % width)
 		chain.request_dodge(1) # Refus pendant le déplacement.
 		_drive(chain, duration)
 	_drive(chain, 300 - 7 * duration)
 	chain.request_dodge(1)
-	_check(is_equal_approx(chain._dodge_lanes, 0.5), "Les esquives au plancher comptent aussi pendant 5 s.")
+	_check(is_equal_approx(chain.motion._dodge_lanes, 0.5), "Les esquives au plancher comptent aussi pendant 5 s.")
 
 	var timed := _solo({"dodge": 5})
 	timed.guidance_enabled = true
 	timed.request_dodge(1)
 	_drive(timed, 120)
 	timed.request_dodge(-1)
-	_check(is_equal_approx(timed._dodge_lanes, -0.9), "La première esquive compte encore à 2 s.")
+	_check(is_equal_approx(timed.motion._dodge_lanes, -0.9), "La première esquive compte encore à 2 s.")
 	var copy := Snapshot.decode(Snapshot.encode(timed))
 	_check(copy != null, "Reprise pendant une série d’esquives.")
 	if copy == null:
 		return
 	_drive(timed, 179)
 	timed.request_dodge(1)
-	_check(is_equal_approx(timed._dodge_lanes, 0.8), "Juste avant 5 s, les deux esquives comptent encore.")
+	_check(is_equal_approx(timed.motion._dodge_lanes, 0.8), "Juste avant 5 s, les deux esquives comptent encore.")
 	_drive(copy, 180)
 	copy.request_dodge(1)
-	_check(is_equal_approx(copy._dodge_lanes, 0.9), "À 5 s, seule l’esquive lancée à 2 s compte.")
+	_check(is_equal_approx(copy.motion._dodge_lanes, 0.9), "À 5 s, seule l’esquive lancée à 2 s compte.")
 	_drive(copy, 300)
 	copy.request_dodge(-1)
-	_check(is_equal_approx(copy._dodge_lanes, -1.0), "Après 5 s sans esquive, toute la portée est disponible.")
+	_check(is_equal_approx(copy.motion._dodge_lanes, -1.0), "Après 5 s sans esquive, toute la portée est disponible.")
 
 
 func _test_wheels() -> void:
 	for rank in 4:
 		var run := _solo({"offroad": rank, "hydro": rank})
 		run.target_speed = 90.0
-		run._update_speed(4.0, false, false, true)
+		run.motion.update_speed(4.0, false, false, true)
 		_check(is_equal_approx(run.speed, minf(90.0, 63.0 + rank * 10.0)), "Tout-terrain au rang %d" % rank)
-		run._encounter({"type": "oil"})
+		run.contacts.encounter({"type": "oil"})
 		_check(is_equal_approx(run.slip, 1.6 * (1.0 - 0.1 * rank)), "Hydrophobe au rang %d" % rank)
-		run._encounter({"type": Run.OIL_SPILL})
+		run.contacts.encounter({"type": Run.OIL_SPILL})
 		_check(run.slip == 1.6, "L’huile n’est pas une flaque d’eau.")
 
 
@@ -104,12 +104,12 @@ func _test_engine() -> void:
 	var extra := 0
 	for level in range(2, 1002):
 		var z := Run.Road.z_for_lap(level) + 10.0
-		var normal := standard._roll_road_loot(z)
-		var enhanced := boosted._roll_road_loot(z)
+		var normal := standard.spawns.roll_loot(z)
+		var enhanced := boosted.spawns.roll_loot(z)
 		if normal != enhanced:
 			extra += 1
 			_check(enhanced == "rocket", "Le talent augmente uniquement la chance de fusée.")
-		_check(standard._roll_road_loot(z + 10.0) == boosted._roll_road_loot(z + 10.0),
+		_check(standard.spawns.roll_loot(z + 10.0) == boosted.spawns.roll_loot(z + 10.0),
 			"Une seule chance supplémentaire par tour, sans décaler les tirages suivants.")
 	_check(extra > 25 and extra < 75, "Environ 5 % de chances de fusée supplémentaires.")
 
@@ -127,7 +127,7 @@ func _test_spells() -> void:
 	_check(not run.swap_spell() and not run.release_spell(1), "La capacité seule respecte l’ordre de la file.")
 	run = _solo({"capacity": 2, "swap": 1, "direct": 1})
 	for kind in ["snowflake", "alien", "balloon", "alien"]:
-		run._add_object(run.lane_x, 0.2, kind)
+		run.spawns.add_object(run.lane_x, 0.2, kind)
 		run.step(FRAME, 0.0, false)
 	_check(run.spell_queue == ["snowflake", "alien", "balloon"], "Le quatrième pouvoir reste sur la route.")
 	_check(run.swap_spell() and run.spell_queue.back() == "snowflake", "Rotation du premier pouvoir en fin de file.")
@@ -148,7 +148,7 @@ func _test_saves() -> void:
 	for i in 3:
 		run.store_spell("balloon")
 	run.request_dodge(1)
-	run._encounter({"type": "oil"})
+	run.contacts.encounter({"type": "oil"})
 	var bytes := Snapshot.encode(run)
 	var copy := Snapshot.decode(bytes)
 	_check(copy != null and Snapshot.encode(copy) == bytes, "Restituer les talents et trois pouvoirs en dérapage.")
@@ -165,7 +165,7 @@ func _test_saves() -> void:
 	data._dodge_penalty = 0
 	data._dodge_ready_at = 0.0
 	copy = Snapshot.decode(var_to_bytes(data))
-	_check(copy != null and copy.talent_ranks.dodge == 3 and copy._recent_dodges.is_empty(),
+	_check(copy != null and copy.talent_ranks.dodge == 3 and copy.motion._recent_dodges.is_empty(),
 		"Une ancienne course conserve le rang acheté sans historique d’esquives.")
 	run.start(10)
 	_check(not run.career and run.spell_capacity() == 3, "Les autres modes conservent leurs règles.")

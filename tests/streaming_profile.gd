@@ -76,8 +76,8 @@ func _measure(road: RoadView, run: Run, cycle: int) -> void:
 		if i % 16 == 0:
 			run.impacts.clear()
 			run.objects.clear()
-			run._clear_spells()
-			run._clear_active_bonus()
+			run.spells.clear()
+			run.bonuses.clear_active()
 			run.snowplow.clear()
 			run._alien_transport = null
 			run.rocket_remaining = 0.0
@@ -99,7 +99,7 @@ func _measure(road: RoadView, run: Run, cycle: int) -> void:
 				run.objects.append({"type": event, "id": 12, "z": 12.0, "lane": 0.0})
 		if step == IMPACTS.size() + SPELLS.size() + 1 and i % 16 == 4:
 			event = "ghost_bus"
-			run._activate_road_bonus("ghost")
+			run.bonuses.activate("ghost")
 		var index := floori(run.road_z / Population.CHUNK)
 		if index > last and not road._next_ready:
 			late += 1

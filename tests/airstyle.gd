@@ -35,7 +35,7 @@ func _quiet(run: Run) -> void:
 	run.objects.clear()
 	run.traffic.clear()
 	run._traffic._next_spawn = INF
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 
 
 func _run(seed_value := 27, career := false) -> Run:
@@ -78,15 +78,15 @@ func _thresholds() -> void:
 			_tricks(run, count - 4)
 		else:
 			run.spring_ready = true
-			run._take_off()
+			run.jumps.take_off()
 			_tricks(run, count)
-		_check(run.airstyle_count == count and not events.has("airstyle") and run._airstyle_draws == 0,
+		_check(run.airstyle_count == count and not events.has("airstyle") and run.jumps._airstyle_draws == 0,
 			"Pas de gain en vol à %d figures" % count)
 		_land(run)
 		for frame in 5:
 			run.step(FRAME, 0.0, false)
 		var expected := 1 if count >= 3 else 0
-		_check(run.airstyle_count == 0 and events.count("airstyle") == expected and run._airstyle_draws == expected,
+		_check(run.airstyle_count == 0 and events.count("airstyle") == expected and run.jumps._airstyle_draws == expected,
 			"Une seule récompense du meilleur palier à %d figures" % count)
 		_check(run.airstyle_figures == count * expected and events.count("spin") == count
 			and run.combo_hundredths == 110 + 10 * int(relaunch) + count * 5, "Aucun point de collecte ajouté au combo")
@@ -112,7 +112,7 @@ func _career() -> void:
 			run.start(15, false, 0.0, Run.LIGHT_NOON_SECONDS, ranks)
 			_quiet(run)
 			run.spring_ready = true
-			run._take_off()
+			run.jumps.take_off()
 			_tricks(run, count)
 			var copy := Snapshot.decode(Snapshot.encode(run))
 			_check(copy != null and copy.talent_ranks == ranks, "Les talents sont conservés en vol")
@@ -121,7 +121,7 @@ func _career() -> void:
 			_land(run)
 			_land(copy)
 			var expected := "EPIC" if count >= second else ("U" if count >= first else "")
-			_check(run.airstyle_rarity == expected and run._airstyle_draws == int(count >= first)
+			_check(run.airstyle_rarity == expected and run.jumps._airstyle_draws == int(count >= first)
 				and run.airstyle_figures == (count if count >= first else 0)
 				and Snapshot.encode(run) == Snapshot.encode(copy),
 				"Un seul tirage au meilleur palier à %d figures avec %s" % [count, ranks])
@@ -141,11 +141,11 @@ func _career() -> void:
 func _spins() -> void:
 	var run := _run()
 	run.spring_ready = true
-	run._take_off()
+	run.jumps.take_off()
 	for frame in 22:
 		run.step(FRAME, 1.0, false)
 	run.step(FRAME, 1.0, false, 1.0)
-	_check(run.airstyle_count == 0 and run._queued_spin != Vector3.ZERO, "Une figure réservée ne compte pas")
+	_check(run.airstyle_count == 0 and run.jumps._queued_spin != Vector3.ZERO, "Une figure réservée ne compte pas")
 	for frame in 6:
 		run.step(FRAME, 1.0, false, 1.0)
 	_check(run.airstyle_count == 1 and run.spin_axis == Vector3.LEFT, "Seul le tonneau est terminé")
@@ -154,40 +154,40 @@ func _spins() -> void:
 	_check(run.airstyle_count == 2, "Un appui maintenu ne multiplie pas les figures")
 	_land(run)
 	run.spring_ready = true
-	run._take_off()
+	run.jumps.take_off()
 	_tricks(run, 1)
 	_land(run)
-	_check(run._airstyle_draws == 0, "Les figures de deux sauts distincts ne se cumulent pas")
+	_check(run.jumps._airstyle_draws == 0, "Les figures de deux sauts distincts ne se cumulent pas")
 
 
 func _double_jump() -> void:
 	var run := _run()
 	run.store_spell("double_jump")
-	run._encounter({"type": "super_spring"})
+	run.contacts.encounter({"type": "super_spring"})
 	run.release_spell()
 	_tricks(run, 2)
 	_check(run.release_spell() and run.airstyle_count == 2, "La relance en vol conserve les figures")
 	_tricks(run, 2)
 	_land(run)
-	_check(run._airstyle_draws == 1 and run.airstyle_figures == 4, "Une seule réception pour un double saut")
+	_check(run.jumps._airstyle_draws == 1 and run.airstyle_figures == 4, "Une seule réception pour un double saut")
 
 
 func _interruption() -> void:
 	var run := _run()
 	run.spring_ready = true
-	run._take_off()
+	run.jumps.take_off()
 	_tricks(run, 3)
 	run.store_spell("alien")
-	_check(run.release_spell() and run.airstyle_count == 0 and run._airstyle_draws == 0,
+	_check(run.release_spell() and run.airstyle_count == 0 and run.jumps._airstyle_draws == 0,
 		"Un enlèvement en vol annule le saut")
 	run = _run()
 	run.spring_ready = true
-	run._take_off()
+	run.jumps.take_off()
 	_tricks(run, 4)
 	run.health = 1.0
-	run._hit_traffic("bus", 1.0)
+	run.damage.hit_traffic("bus", 1.0)
 	_tricks(run, 3)
-	_check(run.airstyle_count == 0 and run._airstyle_draws == 0, "Un crash ne rapporte aucun sort")
+	_check(run.airstyle_count == 0 and run.jumps._airstyle_draws == 0, "Un crash ne rapporte aucun sort")
 
 
 func _draws() -> void:
@@ -201,12 +201,12 @@ func _draws() -> void:
 		_check(counts.values() == expected, "Poids des raretés à %d figures" % figures)
 	var run := _run()
 	var seen := {}
-	var placement := run._placement_rng.state
-	var loot := run._loot_rng.state
+	var placement := run.spawns._placement_rng.state
+	var loot := run.spawns._loot_rng.state
 	for i in 800:
-		run._clear_spells()
+		run.spells.clear()
 		run.impacts.clear()
-		run._grant_airstyle(4 + i % 2)
+		run.jumps.grant_airstyle(4 + i % 2)
 		seen[run.airstyle_reward] = true
 		if run.airstyle_reward in Run.SPELLS:
 			_check(run.spell_queue == [run.airstyle_reward], "Le sort rejoint le toit")
@@ -217,22 +217,22 @@ func _draws() -> void:
 		"À quatre ou cinq figures, les 22 pouvoirs non épiques et les neuf ULTRA sont accessibles")
 	seen.clear()
 	for i in 200:
-		run._clear_spells()
-		run._grant_airstyle(6 + i % 2)
+		run.spells.clear()
+		run.jumps.grant_airstyle(6 + i % 2)
 		seen[run.airstyle_reward] = true
 		_check(run.airstyle_reward in Run.ULTRA_SPELLS, "Une récompense ULTRA garantie")
 	_check(seen.size() == 9, "Tous les ULTRA peuvent être gagnés")
 	for figures in [8, 9, 15]:
-		run._clear_spells()
-		run._grant_airstyle(figures)
+		run.spells.clear()
+		run.jumps.grant_airstyle(figures)
 		_check(run.spell_queue == ["giga_eagle"], "GIGA aigle garanti à partir de huit figures")
-	_check(run._placement_rng.state == placement and run._loot_rng.state == loot and run._loot_ready_z.is_empty(),
+	_check(run.spawns._placement_rng.state == placement and run.spawns._loot_rng.state == loot and run.spawns._loot_ready_z.is_empty(),
 		"Aucun décalage des tirages ou des délais des bonus de route")
 	var locked := Run.new()
 	locked.start(27)
 	for i in 200:
-		locked._clear_spells()
-		locked._grant_airstyle(4)
+		locked.spells.clear()
+		locked.jumps.grant_airstyle(4)
 		_check(locked.airstyle_reward not in ["shield", "super_shield", "surfer_ball"], "Respect des déblocages des boss")
 
 
@@ -240,7 +240,7 @@ func _full_queue() -> void:
 	var run := _run(27, true)
 	run.store_spell("rocket")
 	for i in 20:
-		run._grant_airstyle(4)
+		run.jumps.grant_airstyle(4)
 		if run.airstyle_pending.size() == 2:
 			break
 	_check(run.spell_queue == ["rocket"] and run.airstyle_pending.size() == 2, "Conserver les gains sans écraser un sort")
@@ -254,14 +254,14 @@ func _full_queue() -> void:
 	_check(run.release_spell() and run.spell_queue == [pending[0]] and run.airstyle_pending == [pending[1]],
 		"Le premier gain en attente prend la place libérée")
 	run.start(27)
-	_check(run.airstyle_pending.is_empty() and run.airstyle_reward.is_empty() and run._airstyle_draws == 0,
+	_check(run.airstyle_pending.is_empty() and run.airstyle_reward.is_empty() and run.jumps._airstyle_draws == 0,
 		"Aucune récompense conservée après redémarrage")
 
 
 func _resume() -> void:
 	for figures in [4, 5]:
 		var lucky := _run(15) # Le premier tirage vaut 100.
-		lucky._grant_airstyle(figures)
+		lucky.jumps.grant_airstyle(figures)
 		var restored := Snapshot.decode(Snapshot.encode(lucky))
 		_check(restored != null and restored.airstyle_rarity == "EPIC" and restored.airstyle_reward in Run.ULTRA_SPELLS
 			and restored.spell_queue == [lucky.airstyle_reward], "Reprise d’un ULTRA gagné à %d figures" % figures)
@@ -272,7 +272,7 @@ func _resume() -> void:
 		_check(Snapshot.decode(Snapshot.encode(lucky)) == null, "Refus du GIGA aigle à %d figures" % figures)
 	var run := _run(0xff12abcd)
 	run.spring_ready = true
-	run._take_off()
+	run.jumps.take_off()
 	_tricks(run, 3)
 	run.step(FRAME, -1.0, false)
 	var state := Snapshot.encode(run)
@@ -300,7 +300,7 @@ func _coop() -> void:
 	var start := Run.Road.metres_at_z(race.camera_run().course_z())
 	for player in race.players:
 		player.spring_ready = true
-		player._take_off()
+		player.jumps.take_off()
 	for frame in 120:
 		var input := Vector4(0, 0, 1, 0) if frame % 30 == 0 else Vector4.ZERO
 		race.step(FRAME, [input, input if frame < 90 else Vector4.ZERO])

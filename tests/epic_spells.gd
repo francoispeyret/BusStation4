@@ -32,10 +32,10 @@ func _check(ok: bool, label: String) -> void:
 
 
 func _quiet(run: Run) -> void:
-	run._clear_road_objects()
+	run.spawns.clear_objects()
 	run.traffic.clear()
 	run._traffic._next_spawn = INF
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 	run.speed = 0.0
 	run.target_speed = 0.0
 
@@ -44,9 +44,9 @@ func _legacy_road() -> void:
 	var run := Run.new(true, false)
 	run.start(66)
 	_quiet(run)
-	run._grant_airstyle(6)
-	run._grant_airstyle(8)
-	run._add_object(0, 15, "ticket")
+	run.jumps.grant_airstyle(6)
+	run.jumps.grant_airstyle(8)
+	run.spawns.add_object(0, 15, "ticket")
 	for kind in Run.EPIC_SPELLS:
 		run.objects.append({"id": run.objects.size() + 1, "type": kind, "z": 50.0})
 	var copy := Snapshot.decode(Snapshot.encode(run))
@@ -75,7 +75,7 @@ func _lifetimes() -> void:
 		"ultra_fennec": 5, "ultra_moth": 10, "ultra_butterfly": 10, "ultra_whale": 3, "giga_eagle": 5}
 	for kind: String in durations:
 		var run := _solo(kind)
-		run._add_object(0, 35, "barrier")
+		run.spawns.add_object(0, 35, "barrier")
 		run._traffic.add_vehicle("car", 1, 0, 55)
 		_drive(run, 17)
 		var copy := Snapshot.decode(Snapshot.encode(run))
@@ -100,8 +100,8 @@ func _fauna() -> void:
 	for kind: String in ["ultra_moth", "ultra_butterfly"]:
 		var run := _solo(kind)
 		for wave in 2:
-			run._add_object(0.0, 22.0, "rockfall")
-			run._add_object(0.0, 26.0, "ticket")
+			run.spawns.add_object(0.0, 22.0, "rockfall")
+			run.spawns.add_object(0.0, 26.0, "ticket")
 			var obstacle := run.objects[-2]
 			var bus := run._traffic.add_vehicle("bus", -1, 0, 75.0)
 			_drive(run, 2)
@@ -109,8 +109,8 @@ func _fauna() -> void:
 				and run.objects.back().type == "ticket", "Deux vagues distinctes, bonus préservé " + kind)
 			_drive(run, 72)
 	var storm := _solo("ultra_fennec")
-	storm._add_object(-1, 9.5, "pothole")
-	storm._add_object(1, 10.5, "rockfall")
+	storm.spawns.add_object(-1, 9.5, "pothole")
+	storm.spawns.add_object(1, 10.5, "rockfall")
 	storm._traffic.add_vehicle("bus", 1, 1, 8.0)
 	_drive(storm, 1)
 	_check(storm.traffic.is_empty() and storm.objects.size() == 1 and storm.objects[0].type == "rockfall",
@@ -120,8 +120,8 @@ func _fauna() -> void:
 	for t: float in [0.65, 2.0, 3.35]:
 		var lane := -1.0 if t == 2.0 else 1.0
 		var z := Run.Road.z_at_distance(start + 30.0 * t) - herd.road_z
-		herd._add_object(lane, z, "barrier")
-		herd._add_object(-lane, z, "pothole")
+		herd.spawns.add_object(lane, z, "barrier")
+		herd.spawns.add_object(-lane, z, "pothole")
 	_drive(herd, 240)
 	_check(herd.objects.size() == 3 and herd.objects.all(func(it): return it.type == "pothole"),
 		"La horde balaie alternativement la droite, la gauche puis la droite en quatre secondes")
@@ -130,8 +130,8 @@ func _fauna() -> void:
 func _whale() -> void:
 	var run := _solo("ultra_whale")
 	for kind: String in ["barrier", "ticket", "ramp", "rockfall"]:
-		run._add_object(0, 28.0 + run.objects.size() * 20.0, kind)
-	run._add_object(0, 160, "barrier")
+		run.spawns.add_object(0, 28.0 + run.objects.size() * 20.0, kind)
+	run.spawns.add_object(0, 160, "barrier")
 	var car := run._traffic.add_vehicle("car", 1, 0, 85.0)
 	car.speed = 0.0
 	_drive(run, 180)
@@ -139,7 +139,7 @@ func _whale() -> void:
 	_check(types.count("oil") == 2 and types.has("ticket") and types.has("ramp") and types.count("barrier") == 1
 		and run.traffic.is_empty(), "La baleine crée une flaque par obstacle sur 150 m, et garde les bonus et tremplins")
 	run = _solo("ultra_whale")
-	run._ignite_rocket()
+	run.bonuses.ignite_rocket()
 	run.speed = Run.ROCKET_SPEED
 	run._traffic.add_vehicle("bus", -1, 0, 30.0)
 	_drive(run, 30)
@@ -152,26 +152,26 @@ func _turtle() -> void:
 	_quiet(race.camera_run())
 	for bus in race.players:
 		bus.health = 0.5
-		bus._encounter({"type": "super_shield"})
+		bus.contacts.encounter({"type": "super_shield"})
 	race.players[1].store_spell("ultra_turtle")
 	race.step(FRAME, NEUTRAL, 2)
 	for i in 59:
 		race.step(FRAME, NEUTRAL)
 	for bus in race.players:
-		bus._hit_traffic("bus", 1.0)
-		bus._encounter({"type": "rockfall"})
-		bus._hit_boss_projectile()
+		bus.damage.hit_traffic("bus", 1.0)
+		bus.contacts.encounter({"type": "rockfall"})
+		bus.damage.hit_boss_projectile()
 		_check(bus.health == 1.0 and bus.super_shield_charges == 3, "La carapace de J2 soigne et protège les deux bus")
 	for i in 300:
 		race.step(FRAME, NEUTRAL)
 	for bus in race.players:
-		bus._hit_traffic("bus", 1.0)
+		bus.damage.hit_traffic("bus", 1.0)
 		_check(bus.health == Run.MAX_HEALTH and bus.super_shield_charges == 2, "Les boucliers prennent le relais à six secondes")
 
 
 func _rabbit() -> void:
 	var run := _solo("ultra_rabbit")
-	run._encounter({"type": "super_spring"})
+	run.contacts.encounter({"type": "super_spring"})
 	var score := run.score
 	for i in 9:
 		_drive(run, 60)
@@ -188,8 +188,8 @@ func _rabbit() -> void:
 func _volleys() -> void:
 	for kind: String in ["ultra_cat", "giga_eagle"]:
 		var run := _solo(kind)
-		run._add_object(0.0, 20.0, "barrier")
-		run._add_object(0.0, 40.0, "boost")
+		run.spawns.add_object(0.0, 20.0, "barrier")
+		run.spawns.add_object(0.0, 40.0, "boost")
 		var bus := run._traffic.add_vehicle("bus", 1, 1, 60.0)
 		_drive(run, 21)
 		_check(run.objects.size() == 1 and run.objects[0].type == "boost"
@@ -204,7 +204,7 @@ func _coop() -> void:
 	_quiet(race.camera_run())
 	race.players[0].store_spell("ultra_cat")
 	race.players[1].store_spell("ultra_moth")
-	race.camera_run()._add_object(0, 20.0, "barrier")
+	race.camera_run().spawns.add_object(0, 20.0, "barrier")
 	race.camera_run()._traffic.add_vehicle("car", 1, 0, 10.0)
 	race.step(FRAME, NEUTRAL, 3)
 	var copy := Snapshot.decode_coop(Snapshot.encode_coop(race))
@@ -228,7 +228,7 @@ func _teleports() -> void:
 		caster.store_spell(kind)
 		race.step(0.1, NEUTRAL, 1 << caster.player_index)
 		var ahead := Run.Road.metres_at_z(caster.epic.z) - Run.Road.metres_at_z(caster.road_z)
-		partner._encounter({"type": "warp"})
+		partner.contacts.encounter({"type": "warp"})
 		_check(is_equal_approx(Run.Road.metres_at_z(caster.epic.z) - Run.Road.metres_at_z(caster.road_z), ahead),
 			"Le warp emporte aussi l’invocation de l’autre pilote")
 		partner.store_spell("alien")
@@ -246,6 +246,6 @@ func _teleports() -> void:
 	run.store_spell("ultra_eagle")
 	run.release_spell()
 	var start := Run.Road.metres_at_z(run.attack_spell.absolute_z())
-	run._encounter({"type": "warp"})
+	run.contacts.encounter({"type": "warp"})
 	for bird in [run.attack_spell, run.attack_spell.left_wing, run.attack_spell.right_wing]:
 		_check(absf(Run.Road.metres_at_z(bird.absolute_z()) - start - 100.0) < 2.0, "Les trois aigles suivent le warp")

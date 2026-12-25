@@ -142,16 +142,16 @@ func _next_arm_phase(run) -> void:
 		Arm.REACH:
 			arm = Arm.CUT
 			_arm_remaining = CUT_SECONDS
-			run._event("gwen_cutting")
+			run.scoring.record("gwen_cutting")
 		Arm.CUT:
 			_target_tree.fall = 0.0
-			run._event("gwen_tree_fall")
+			run.scoring.record("gwen_tree_fall")
 			_retract()
 		Arm.AIM:
 			arm = Arm.SWEEP
 			_arm_remaining = SWEEP_SECONDS
 			attack_warning = 0.0
-			run._event("gwen_sweep")
+			run.scoring.record("gwen_sweep")
 		Arm.SWEEP:
 			_retract()
 		Arm.RETRACT, Arm.STUNNED:
@@ -188,7 +188,7 @@ func _begin_sweep(run) -> void:
 	target_lane = target.lane_x
 	arm = Arm.AIM
 	_arm_remaining = AIM_SECONDS
-	run._event("gwen_sweep_warning")
+	run.scoring.record("gwen_sweep_warning")
 
 
 func _update_arm(run) -> void:
@@ -245,8 +245,8 @@ func _check_saw_contact(run) -> void:
 	var travel: float = run.speed * (SAW_RELEASE_SECONDS + SAW_FALL_SECONDS) / 3.6
 	var landing_z := Road.z_at_distance(Road.metres_at_z(touched.road_z) + travel + 4.0)
 	loose_saw = {"age": 0.0, "to_lane": touched.lane_x, "to_z": landing_z, "player": touched.player_index}
-	touched._event("gwen_saw_contact")
-	touched._hit_boss_projectile(0.50, "gwen_saw_hit")
+	touched.scoring.record("gwen_saw_contact")
+	touched.damage.hit_boss_projectile(0.50, "gwen_saw_hit")
 
 
 static func saw_drop_pose(saw: Dictionary) -> Vector4:
@@ -266,7 +266,7 @@ func receive_attack_spell(run, player, kind: String, target_id: int) -> bool:
 		return false
 	if kind == SAW and arm == Arm.READY:
 		blocked_at = run.time
-		player._event("gwen_saw_blocked")
+		player.scoring.record("gwen_saw_blocked")
 		return false
 	_drop_log(run, run.road_z + z)
 	return super.receive_attack_spell(run, player, kind, target_id)
@@ -326,7 +326,7 @@ func _advance_road_debris(run, dt: float) -> void:
 		for player in run.contact_drivers():
 			if player.player_index == loose_saw.player and player.health > 0.0:
 				if player.store_spell(SAW):
-					player._event(SAW)
+					player.scoring.record(SAW)
 				else:
 					_saw_pickup = {"lane": loose_saw.to_lane, "z": maxf(loose_saw.to_z, player.road_z + 2.0),
 						"owner": player.player_index}
@@ -339,33 +339,33 @@ func fill_road(run) -> void:
 	if run.phase != "driving":
 		return
 	if not _saw_pickup.is_empty():
-		run._add_object(_saw_pickup.lane, _saw_pickup.z - run.road_z, SAW, {"spell_owner": _saw_pickup.owner})
+		run.spawns.add_object(_saw_pickup.lane, _saw_pickup.z - run.road_z, SAW, {"spell_owner": _saw_pickup.owner})
 		_saw_pickup.clear()
 	for tree in trees:
 		if tree.fall >= TREE_FALL_SECONDS and not tree.landed:
 			tree.landed = true
 			var yaw := -signf(tree.lane) * PI * 0.5
-			run._add_object(tree.road_lane, tree.z - run.road_z, "fallen_fir",
+			run.spawns.add_object(tree.road_lane, tree.z - run.road_z, "fallen_fir",
 				{"variant": tree.variant, "yaw": yaw, "footprint": FIR_FOOTPRINT})
 			var pickup_z: float = tree.z + _rng.randf_range(8.5, 12.5) * (1.0 if _rng.randi() % 2 == 0 else -1.0)
 			if pickup_z < run.road_z + 4.5:
 				pickup_z = tree.z + 10.5
 			var pickup_lane: float = run.lanes[_rng.randi_range(0, run.lanes.size() - 1)]
-			run._add_object(pickup_lane, pickup_z - run.road_z, EAGLE)
+			run.spawns.add_object(pickup_lane, pickup_z - run.road_z, EAGLE)
 	for index in range(drops.size() - 1, -1, -1):
 		var drop := drops[index]
 		if drop.age >= LOG_SECONDS:
-			run._add_object(drop.to_lane, drop.to_z - run.road_z, "tree_trunk", {"yaw": drop.yaw,
+			run.spawns.add_object(drop.to_lane, drop.to_z - run.road_z, "tree_trunk", {"yaw": drop.yaw,
 				"footprint": Vector2(LOG_SIZE.x, LOG_SIZE.z) * 0.5, "contact_height": LOG_SIZE.y})
 			drops.remove_at(index)
 	while _next_supply_z - run.road_z < ROAD_LOOKAHEAD:
 		var supply_lane: float = run.lanes[_rng.randi_range(0, run.lanes.size() - 1)]
 		var pick := _supply_rng.rand_weighted(PackedFloat32Array(SUPPLIES.values()))
-		run._add_object(supply_lane, _next_supply_z - run.road_z, SUPPLIES.keys()[pick])
+		run.spawns.add_object(supply_lane, _next_supply_z - run.road_z, SUPPLIES.keys()[pick])
 		_next_supply_z += 61.0 + _rng.randf_range(0.0, 9.0)
 	while _next_ramp_z - run.road_z < ROAD_LOOKAHEAD:
 		var width_roll := _rng.randi_range(0, 99) if run._road_items else 100
-		run._add_ramp(_next_ramp_z - run.road_z, _rng.randf(), width_roll)
+		run.spawns.add_ramp(_next_ramp_z - run.road_z, _rng.randf(), width_roll)
 		_next_ramp_z += 104.0 + _rng.randf_range(0.0, 16.0)
 
 
@@ -441,10 +441,10 @@ func advance_outro(run, elapsed: float) -> void:
 	z = point.y - run.road_z
 	crash_progress = smoothstep(CRASH_AT, CRASH_AT + 0.54, elapsed)
 	if elapsed >= CRASH_AT and _outro_elapsed < CRASH_AT:
-		run._event("gwen_crash")
+		run.scoring.record("gwen_crash")
 	for index in [2, 4, 6]:
 		var strike: float = EXIT_TREES[index].x
 		if _outro_elapsed < strike and elapsed >= strike:
-			run._event("gwen_tree_fall")
+			run.scoring.record("gwen_tree_fall")
 	_outro_elapsed = elapsed
 	outro_focus = Vector3(point.x, 4.1, point.y)

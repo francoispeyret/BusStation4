@@ -1,7 +1,7 @@
 extends Control
 
 const Lives := preload("res://ui/lives.gd")
-const CoopMenu := preload("res://ui/coop_menu.gd")
+const CoopStyle := preload("res://ui/coop/menu_style.gd")
 const AirstyleMeter := preload("res://ui/airstyle_meter.gd")
 const HEART_ROW_SIZE := Vector2(3.0 * Lives.SIZE, Lives.SIZE)
 const COLUMN_WIDTH := 169.0
@@ -28,7 +28,7 @@ func _ready() -> void:
 		effect.hide()
 		_effects.append(effect)
 		var score_label := _add_label(column, 16)
-		score_label.add_theme_color_override("font_color", CoopMenu.PLAYER_COLORS[player])
+		score_label.add_theme_color_override("font_color", CoopStyle.PLAYER_COLORS[player])
 		score_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		_scores.append(score_label)
 		# La rangée reste centrée sur ses trois cœurs. Le pare-choc peut s’étendre à droite.
@@ -38,7 +38,7 @@ func _ready() -> void:
 		heart_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		column.add_child(heart_row)
 		var lives := Lives.new()
-		lives.heart_color = CoopMenu.PLAYER_COLORS[player]
+		lives.heart_color = CoopStyle.PLAYER_COLORS[player]
 		lives.custom_minimum_size = HEART_ROW_SIZE
 		lives.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		heart_row.add_child(lives)

@@ -96,7 +96,7 @@ func _animate_bus(u: float, seconds: float) -> void:
 		var jump: Array = shot.jump
 		var t := inverse_lerp(jump[0], jump[1], run.distance)
 		var airborne := t > 0.0 and t < 1.0
-		run._jump_progress = t if airborne else 0.0
+		run.jumps._jump_progress = t if airborne else 0.0
 		run.jump_height = (0.45 + 4.0 * jump[2] * t) * (1.0 - t) if airborne else 0.0
 		if jump[3] == "roll":
 			run.spin_axis = Vector3.FORWARD if airborne else Vector3.ZERO

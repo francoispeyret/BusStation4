@@ -41,14 +41,14 @@ func _test_contact(kind: String) -> void:
 	var run := Run.new(true, false)
 	run.start(21)
 	run.objects.clear()
-	run._add_object(0.0, 0.1, kind)
+	run.spawns.add_object(0.0, 0.1, kind)
 	var item := run.objects[0]
-	var state := run._placement_rng.state
-	run._check_objects(0.0)
-	run._check_objects(0.0)
+	var state := run.spawns._placement_rng.state
+	run.contacts.check_objects(0.0)
+	run.contacts.check_objects(0.0)
 	var expected := [kind, "spell_warp"] if kind == "warp" else [kind]
 	_check(run.impacts.map(func(hit): return hit.type) == expected, "Un seul contact et ses effets sur " + kind)
-	_check(run._placement_rng.state == state, "Aucun tirage de placement au choc sur " + kind)
+	_check(run.spawns._placement_rng.state == state, "Aucun tirage de placement au choc sur " + kind)
 	var persistent := (kind in ["pothole", "rockfall"] or kind in Hazards.DEFINITIONS) and kind != Hazards.DELIVERY_BOX
 	_check(run.objects.has(item) == persistent, "Persistance de " + kind)
 	run._advance_clock(0.12)
@@ -84,10 +84,10 @@ func _test_gates() -> void:
 	run.objects.clear()
 	var flashes := []
 	run.radar_speeding.connect(func(lane: float, z: float): flashes.append(Vector2(lane, z)))
-	run._add_object(0.0, 0.0, "radar", {"speed_limit": 40})
-	run._check_objects(0.0)
-	run._add_object(0.0, 0.0, "ramp")
-	run._check_objects(0.0)
+	run.spawns.add_object(0.0, 0.0, "radar", {"speed_limit": 40})
+	run.contacts.check_objects(0.0)
+	run.spawns.add_object(0.0, 0.0, "ramp")
+	run.contacts.check_objects(0.0)
 	_check(flashes.size() == 1 and run.jump_height > 0.0 and run.impacts.is_empty(),
 		"Le radar déclenche son flash et le tremplin le saut, sans effet de collision.")
 
@@ -98,24 +98,24 @@ func _test_coop() -> void:
 	var a := race.players[0]
 	var b := race.players[1]
 	a.objects.clear()
-	a._add_object(0.0, 0.1, "duck")
+	a.spawns.add_object(0.0, 0.1, "duck")
 	var item := a.objects[0]
 	b.lane_x = 0.0
-	b._check_objects(0.0)
+	b.contacts.check_objects(0.0)
 	b._advance_clock(0.26)
 	road._update_props(a)
 	var duck: MeshInstance3D = road._visible_props[item.id]
 	_check(duck.position.y > 3.0 and a.impacts.is_empty() and not item.passed,
 		"Le contact de J2 anime le canard partagé et laisse la collision de J1 disponible.")
 	a.lane_x = 0.0
-	a._check_objects(0.0)
+	a.contacts.check_objects(0.0)
 	_check(a.impacts.size() == 1 and item.passed, "Le deuxième passage déclenche son propre rebond.")
 	a.objects.clear()
-	a._add_object(0.0, 0.1, "rockfall")
+	a.spawns.add_object(0.0, 0.1, "rockfall")
 	b.active_bonus = "ghost"
-	b._check_objects(0.0)
+	b.contacts.check_objects(0.0)
 	a.jump_height = 2.0
-	a._check_objects(0.0)
+	a.contacts.check_objects(0.0)
 	_check(a.impacts.size() == 1 and b.impacts.size() == 1, "Ni le fantôme ni le saut ne déclenchent un choc.")
 
 
@@ -124,8 +124,8 @@ func _test_visibility() -> void:
 		var run := Run.new(true, false, wide)
 		run.start(21)
 		run.objects.clear()
-		run._add_object(0.0, 245.0, "barrier")
-		run._add_object(0.0, 350.0, "cone")
+		run.spawns.add_object(0.0, 245.0, "barrier")
+		run.spawns.add_object(0.0, 350.0, "cone")
 		road._update_props(run)
 		_check(road._visible_props.size() == 1 and road._visible_props.has(run.objects[0].id)
 			and run.objects.size() == 2, "Les objets préchargés au-delà de 245 m attendent avant le rendu.")

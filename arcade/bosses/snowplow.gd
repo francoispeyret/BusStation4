@@ -60,7 +60,7 @@ func _init() -> void:
 func advance_entrance(run, previous: float, elapsed: float) -> void:
 	super.advance_entrance(run, previous, elapsed)
 	if previous < Taxi.ENTRANCE_DRIFT_AT and elapsed >= Taxi.ENTRANCE_DRIFT_AT:
-		run._event("boss_drift")
+		run.scoring.record("boss_drift")
 
 
 func begin_combat(run) -> void:
@@ -84,13 +84,13 @@ func fill_road(run) -> void:
 	var supply_end := minf(run.road_z + SUPPLY_LOOKAHEAD, _next_jet_attack_z)
 	while _next_shield_z < supply_end:
 		var pickup_lane := course.center_lane(_next_shield_z) + 0.32 * _shield_side
-		run._add_object(pickup_lane, _next_shield_z - run.road_z, "shield")
+		run.spawns.add_object(pickup_lane, _next_shield_z - run.road_z, "shield")
 		_shield_side = 1.0 if _shield_side <= 0.0 else -1.0
 		_next_shield_z += SHIELD_SPACING
 	while _next_puddle_z < supply_end:
 		var bank := course.bounds(_next_puddle_z, _puddle_side)
 		var puddle_lane := bank.x - PUDDLE_BANK_INSET if _puddle_side > 0 else bank.y + PUDDLE_BANK_INSET
-		run._add_object(puddle_lane, _next_puddle_z - run.road_z, "oil")
+		run.spawns.add_object(puddle_lane, _next_puddle_z - run.road_z, "oil")
 		_puddle_side = -_puddle_side
 		_next_puddle_z += SHIELD_SPACING
 
@@ -129,7 +129,7 @@ func _check_snow_contact(run) -> void:
 	var side := course.bank_side(run.lane_x, run.road_z)
 	if side == 0:
 		return
-	if run._consume_shield():
+	if run.damage.consume_shield():
 		course.clear(run.road_z, side)
 		_projectile_id += 1
 		var from_z: float = 1.0 - run.boss_relative_z(0.0)
@@ -137,10 +137,10 @@ func _check_snow_contact(run) -> void:
 			"z": from_z, "height": 0.70, "progress": 0.0, "launched_at": run.time, "from_lane": run.lane_x,
 			"from_z": from_z})
 		_next_bank_hit_at[run.player_index] = run.time + BANK_HIT_COOLDOWN
-		run._event("snowplow_snowball")
+		run.scoring.record("snowplow_snowball")
 	elif run.time >= _next_bank_hit_at.get(run.player_index, 0.0):
 		_next_bank_hit_at[run.player_index] = run.time + BANK_HIT_COOLDOWN
-		run._hit_boss_projectile(0.25, "snowplow_bank_hit")
+		run.damage.hit_boss_projectile(0.25, "snowplow_bank_hit")
 
 
 func _advance_snowballs(run) -> void:
@@ -176,7 +176,7 @@ func advance_outro(run, elapsed: float) -> void:
 	ascent_progress = clampf((elapsed - ASCENT_AT) / (outro_seconds - ASCENT_AT), 0.0, 1.0)
 	if not _ascent_started and elapsed >= ASCENT_AT:
 		_ascent_started = true
-		run._event("snowplow_ascension")
+		run.scoring.record("snowplow_ascension")
 
 
 func _set_outro_focus(absolute_z: float) -> void:

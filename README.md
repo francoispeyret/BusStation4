@@ -287,4 +287,4 @@ Le rapport du benchmark indique la version du jeu et le moteur de rendu. Le 99�
 
 Ouvrez [project.godot](project.godot) dans Godot et appuyez sur **F5**.
 
-[Guide de développement](AGENTS.md) · [Simulation](arcade/run.gd) · [Exports](export_presets.cfg) · [GitHub Actions](.github/workflows/release.yml) · [Crédits](credits/)
+[Guide de développement](AGENTS.md) · [Architecture et tests](docs/architecture.md) · [Simulation](arcade/run.gd) · [Exports](export_presets.cfg) · [GitHub Actions](.github/workflows/release.yml) · [Crédits](credits/)

@@ -104,12 +104,12 @@ func _test_solo() -> void:
 		"Une salve alternée peut révéler un hot-dog après sa boule disco.")
 	run.objects.clear()
 	boss._warn_at = INF
-	run._add_object(run.lane_x, 0.35, Jackie.HOTDOG)
+	run.spawns.add_object(run.lane_x, 0.35, Jackie.HOTDOG)
 	var health: float = run.health
 	run.step(STEP, 0.0, false)
 	_check(run.health == health - 0.25, "Le hot-dog au sol coûte un quart de cœur.")
 	run.shield_active = true
-	run._add_object(run.lane_x, 0.35, Jackie.HOTDOG)
+	run.spawns.add_object(run.lane_x, 0.35, Jackie.HOTDOG)
 	run.step(STEP, 0.0, false)
 	_check(run.health == health - 0.25 and not run.shield_active, "Le bouclier arrête le hot-dog.")
 	for car_id in range(5, 10):
@@ -177,7 +177,7 @@ func _start_coop_combat() -> CoopRun:
 	var coop := CoopRun.new()
 	coop.start(41)
 	var first := coop.players[0]
-	first._begin_boss(Jackie)
+	first.encounters.begin(Jackie)
 	for frame in ceili((Jackie.ENTRANCE_SECONDS + STEP) / STEP):
 		coop.step(STEP, IDLE)
 	coop.continue_boss_dialogue()
@@ -247,7 +247,7 @@ func _test_coop_hypnosis_rotation(boss: Jackie, first: Run, second: Run) -> void
 
 func _test_coop_reveal(coop: CoopRun, first: Run, second: Run) -> void:
 	first.speed = 70.0
-	first._add_object(second.lane_x, second.road_z - first.road_z + 24.7, Jackie.DISCO_BALL, {
+	first.spawns.add_object(second.lane_x, second.road_z - first.road_z + 24.7, Jackie.DISCO_BALL, {
 		"jackie_car_id": 3, "jackie_payload": Jackie.HOTDOG, "jackie_dropped_at": first.time,
 	})
 	var ball: Dictionary = first.objects.front()
@@ -290,7 +290,7 @@ func _gap_before_contact(run: Run, world_z: float, lane: float, kind: String) ->
 
 
 func _link_near_bus(driver: Run, player: Run, car_id: int) -> void:
-	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "hypnosis",
+	driver.spawns.add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "hypnosis",
 		{"jackie_car_id": car_id})
 
 

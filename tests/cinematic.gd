@@ -192,7 +192,7 @@ func _test() -> void:
 		await process_frame
 		_check_launcher(menu, launcher)
 	arcade.get_node("%Next").pressed.emit()
-	var selected: String = arcade._preview_coach
+	var selected: String = arcade.garage.preview_coach
 	var road_view: Node = arcade.get_node("Road")
 	launcher.pressed.emit()
 	var run: Run = arcade.cinematic_run
@@ -206,7 +206,7 @@ func _test() -> void:
 		_check_view(road_view, run)
 	_press_key(KEY_ESCAPE)
 	_check(arcade.screen == arcade.Screen.HOME and launcher.is_visible_in_tree() and not exit.visible
-		and root.gui_get_focus_owner() == launcher and arcade._preview_coach == selected,
+		and root.gui_get_focus_owner() == launcher and arcade.garage.preview_coach == selected,
 		"Échap revient au mode cinématique dans Plus avec le même bus")
 	launcher.pressed.emit()
 	exit.pressed.emit()

@@ -82,7 +82,7 @@ func begin(run) -> void:
 func advance_entrance(run, previous: float, elapsed: float) -> void:
 	super.advance_entrance(run, previous, elapsed)
 	if previous < DRIFT_AT and elapsed >= DRIFT_AT:
-		run._event("boss_drift")
+		run.scoring.record("boss_drift")
 	var drift := smoothstep(DRIFT_AT, ENTRANCE_SECONDS, elapsed)
 	var approach := minf(elapsed / DRIFT_AT, 1.0)
 	z = _follow_distance + run.course_z() - run.road_z + 210.0 * (1.0 - approach) + 15.0 * (1.0 - drift)
@@ -102,11 +102,11 @@ func fill_road(run) -> void:
 		var relative_z: float = _next_radar_z - run.road_z
 		var gate: float = run.lanes[_road_rng.randi_range(0, run.lanes.size() - 1)]
 		var limit: int = run.RADAR_LIMITS[_road_rng.randi_range(0, run.RADAR_LIMITS.size() - 1)]
-		run._add_object(gate, relative_z, "radar", {"lane_count": 1, "speed_limit": limit})
+		run.spawns.add_object(gate, relative_z, "radar", {"lane_count": 1, "speed_limit": limit})
 		var supply: float = run.lanes[_road_rng.randi_range(0, run.lanes.size() - 1)]
-		run._add_object(supply, relative_z + RADAR_GAP * 0.5, SUPPLIES[_radar_index % SUPPLIES.size()])
+		run.spawns.add_object(supply, relative_z + RADAR_GAP * 0.5, SUPPLIES[_radar_index % SUPPLIES.size()])
 		if _radar_index == 0 or (_second_shield and _radar_index == 5):
-			run._add_object(-1.0 if supply >= 0.0 else 1.0, relative_z + RADAR_GAP * 0.5, "shield")
+			run.spawns.add_object(-1.0 if supply >= 0.0 else 1.0, relative_z + RADAR_GAP * 0.5, "shield")
 		_radar_index += 1
 		_next_radar_z += RADAR_GAP
 
@@ -186,7 +186,7 @@ func _begin_attack(run) -> void:
 				target_lane = 0.5 if target_lane >= 0.0 else -0.5
 			attack_warning = GRENADE_SECONDS
 			instruction = "Sors de la zone d’explosion"
-			run._event("michu_grenade_started")
+			run.scoring.record("michu_grenade_started")
 		"stops":
 			_next_attack = "grenade" if max_health - health >= 2 else "jet"
 			var center := clampi(roundi(target_lane), run.lanes.front() + 1, run.lanes.back() - 1)
@@ -195,14 +195,14 @@ func _begin_attack(run) -> void:
 				projectiles.append({"id": i, "kind": "michu_stop", "lane": center + (i - 1) * direction,
 					"z": z - STOP_LAUNCH_Z, "height": STOP_HEIGHT, "progress": 0.0})
 			instruction = "Évite les panneaux STOP"
-			run._event("michu_stops_started")
+			run.scoring.record("michu_stops_started")
 		"baton":
 			_next_attack = "jet"
 			strike_index = 0
 			strike_progress = 0.0
 			attack_warning = BATON_OPEN + STRIKE_AT
 			instruction = "Esquive les trois coups"
-			run._event("michu_baton_started")
+			run.scoring.record("michu_baton_started")
 
 
 func _advance_jet(run, previous: float) -> void:
@@ -210,7 +210,7 @@ func _advance_jet(run, previous: float) -> void:
 	if attack_warning > 0.0:
 		return
 	if previous < JET_WARNING:
-		run._event("michu_jet_started")
+		run.scoring.record("michu_jet_started")
 	var progress := minf(1.0, (attack_elapsed - JET_WARNING) / JET_SECONDS)
 	target_lane = lerpf(_jet_from, _jet_to, progress)
 	_hit_zone(run, JET_HEIGHT + JET_RADIUS, JET_RADIUS, JET_HALF_DEPTH, 0.25, "michu_jet_hit")
@@ -224,7 +224,7 @@ func _advance_grenade(run, previous: float) -> void:
 		return
 	if previous < GRENADE_SECONDS:
 		_blast_z = run.road_z + target_z
-		run._event("michu_explosion")
+		run.scoring.record("michu_explosion")
 		_hit_zone(run, 2.35, Road.LANE_WIDTH, GRENADE_HALF_DEPTH, 0.5, "michu_blast_hit")
 	target_z = _blast_z - run.road_z
 	if attack_elapsed >= GRENADE_SECONDS + BLAST_SECONDS:
@@ -245,7 +245,7 @@ func _advance_stops(run) -> void:
 		for player in run.contact_drivers():
 			if _touches_player(player, shot.lane, shot.z, STOP_HEIGHT + STOP_RADIUS, STOP_RADIUS, 0.18):
 				projectiles.remove_at(i)
-				player._hit_boss_projectile(0.25, "michu_stop_hit")
+				player.damage.hit_boss_projectile(0.25, "michu_stop_hit")
 				if attack.is_empty():
 					return
 				break
@@ -263,7 +263,7 @@ func _advance_baton(run, previous: float) -> void:
 	var impact := BATON_OPEN + strike_index + STRIKE_AT
 	attack_warning = maxf(0.0, impact - attack_elapsed)
 	if previous < impact and attack_elapsed >= impact:
-		run._event("michu_strike")
+		run.scoring.record("michu_strike")
 		_hit_zone(run, 2.35, STRIKE_HALF_WIDTH, STRIKE_HALF_DEPTH, 0.25, "michu_baton_hit")
 	if attack_elapsed >= 2.0 * BATON_OPEN + STRIKE_COUNT:
 		_finish_attack(run)
@@ -276,7 +276,7 @@ func _hit_zone(run, height: float, width: float, depth: float, damage: float, ev
 		if _touches_player(player, target_lane, target_z, height, width, depth):
 			if attack == "jet":
 				_jet_hits[player.player_index] = true
-			player._hit_boss_projectile(damage, event)
+			player.damage.hit_boss_projectile(damage, event)
 
 
 func _touches_player(player, aim_lane: float, aim_z: float, height: float, width: float, depth: float) -> bool:
@@ -306,7 +306,7 @@ func begin_outro(run) -> void:
 
 func advance_outro(run, elapsed: float) -> void:
 	if exit_progress * OUTRO_SECONDS < SKID_AT and elapsed >= SKID_AT:
-		run._event("boss_drift")
+		run.scoring.record("boss_drift")
 	super.advance_outro(run, elapsed)
 	var skid := smoothstep(SKID_AT, ROLL_AT, elapsed)
 	var roll := smoothstep(ROLL_AT, EXPLODE_AT, elapsed)
@@ -319,4 +319,4 @@ func advance_outro(run, elapsed: float) -> void:
 	outro_focus = Vector3(Road.road_x(absolute_z) + lane * Road.LANE_WIDTH, 3.6, absolute_z)
 	if not exploded and elapsed >= EXPLODE_AT:
 		exploded = true
-		run._event("michu_boss_explosion")
+		run.scoring.record("michu_boss_explosion")

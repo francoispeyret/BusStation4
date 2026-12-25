@@ -88,7 +88,7 @@ func _initialize() -> void:
 	await process_frame
 	_check(game.active_slot == 0 and not picker.visible and game.get_node("%ProfileMenu").text == "Camille",
 		"Valider le nom ouvre le garage sans démarrer une course")
-	_check(game.storage_dir == temp.get_current_dir() and game._preview_coach == "lagon", "Le bus choisi est conservé")
+	_check(game.storage_dir == temp.get_current_dir() and game.garage.preview_coach == "lagon", "Le bus choisi est conservé")
 	_check("T" in Keyboard.names(&"dodge_left"), "La touche de drift est appliquée dès l’arrivée au garage")
 	var dodge := game.get_node("%CabinetOptions/%Clavier").find_child("dodge_left_0", true, false) as Button
 	var hints := game.get_node("%CabinetOptions/%CommandHints") as Control
@@ -104,9 +104,9 @@ func _initialize() -> void:
 		_check((motion == 0.0) == reduced, "Le défilement suit les animations réduites")
 		_check(game.get_node("Road").find_children("*", "SubViewport", true, false).is_empty(), "La prévisualisation est libérée")
 	if "--level-test" in OS.get_cmdline_user_args():
-		_check(game._active_panel == game.get_node("%LevelTestPanel"), "Le sélecteur de tours reste ouvert")
+		_check(game.menu.active_panel == game.get_node("%LevelTestPanel"), "Le sélecteur de tours reste ouvert")
 	else:
-		_check(game._active_panel == null and game.screen == game.Screen.HOME, "Le menu attend la commande du joueur")
+		_check(game.menu.active_panel == null and game.screen == game.Screen.HOME, "Le menu attend la commande du joueur")
 		_check(not hints.is_visible_in_tree()
 			and game.get_node("%Primary").text == "Jouer en solo" and game.get_node("%More").is_visible_in_tree(),
 			"Le garage présente le départ en solo et Plus sans bandeau de touches")
@@ -116,5 +116,5 @@ func _initialize() -> void:
 		_check(game.screen == game.Screen.DRIVING, "Le bouton de départ reste fonctionnel")
 	current_scene = null
 	game.queue_free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	quit(1 if failed else 0)

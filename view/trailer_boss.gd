@@ -37,7 +37,7 @@ func start(id: String) -> void:
 		"alien":
 			run.objects.clear()
 			run.spring_ready = true
-			run._add_object(0.0, 2.8 * run.speed / 3.6, "ramp")
+			run.spawns.add_object(0.0, 2.8 * run.speed / 3.6, "ramp")
 	_advance(roundi(_shot.start * FPS) + _shot.offset)
 
 

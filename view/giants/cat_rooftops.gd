@@ -71,11 +71,11 @@ func populate(plot) -> void:
 	if local >= 0.0 and local < plot.CHUNK:
 		place = Model.new()
 		place.name = "PlaceHorloge"
-		place.position = Vector3(Road.road_x(center) - DISTANCE - plot._road_expansion, 0.0, -local)
+		place.position = Vector3(Road.road_x(center) - DISTANCE - plot.road_expansion, 0.0, -local)
 		place.rotation.y = 0.89
 		plot.add_child(place)
-		if plot._budget_spent():
-			await plot._continue_placement
+		if plot.budget_spent():
+			await plot.placement_resumed
 		_paving(plot)
 		_furniture(plot, "villageFountain", Vector2(-15, 11), 1.45)
 		for point: Vector2 in [Vector2(-25.5, 6), Vector2(-8, 10.5), Vector2(8, 10.5)]:
@@ -88,8 +88,8 @@ func populate(plot) -> void:
 			_furniture(plot, "cityBench0", Vector2(x, 13.5), 1.05)
 		for x: float in [-22.0, -12.0, 0.0, 8.0]:
 			_furniture(plot, "villageLamp", Vector2(x, 15.3), 1.14)
-		if plot._budget_spent():
-			await plot._continue_placement
+		if plot.budget_spent():
+			await plot.placement_resumed
 		# La rue longe la place à gauche du clocher. De l’autre côté,
 		# les façades en retrait laissent la queue et le chêne dégagés.
 		_house(plot, "home-1_0", -24.8, -10.9, -PI / 2.0)
@@ -112,41 +112,41 @@ func populate(plot) -> void:
 		if mid < local - 49.0 or mid > local + 40.0:
 			continue
 		var edge: float = Road.road_x(plot.start + mid) - plot.run.drivable_half_width - 3.6
-		plot._layout.reserve_landform(AABB(Vector3(edge - 72.0, -1.0, -i - plot.Grid.STEP),
+		plot.layout.reserve_landform(AABB(Vector3(edge - 72.0, -1.0, -i - plot.Grid.STEP),
 			Vector3(72.0, 25.0, plot.Grid.STEP)))
-	await plot._village()
+	await plot.VillagePopulation.populate(plot)
 
 
 func _hillside(plot) -> void:
 	# Comme la place, les hameaux peuvent chevaucher deux tronçons.
 	# Les soubassements épousent les triangles du relief jusque dans les virages.
 	for item: Array in HILLSIDE:
-		if plot._budget_spent():
-			await plot._continue_placement
+		if plot.budget_spent():
+			await plot.placement_resumed
 		var key: String = item[0]
 		var point := place.position + Vector3(DISTANCE - item[1], 0.0, item[2])
 		var pose := Transform3D(Basis(Vector3.UP, item[3]).scaled(Vector3.ONE * item[4]), point)
 		if key.begins_with("tree"):
-			pose.origin.y = plot._grid.height(point.x, plot.start - point.z, false) - 0.25
+			pose.origin.y = plot.grid.height(point.x, plot.start - point.z, false) - 0.25
 		else:
-			var bounds: AABB = plot._mesh(key).get_aabb()
+			var bounds: AABB = plot.mesh_for(key).get_aabb()
 			var footprint: Rect2 = plot.Placement._xz(pose * bounds)
-			var contact: Vector2 = plot._layout._ground_range(footprint)
+			var contact: Vector2 = plot.layout._ground_range(footprint)
 			pose.origin.y = contact.y + 0.018 - bounds.position.y * pose.basis.y.length()
-			plot._layout._append_footing(pose, bounds, "village")
-		plot._group_pose(key, pose)
+			plot.layout._append_footing(pose, bounds, "village")
+		plot.add_pose(key, pose)
 
 
 # Même repère pour les maisons et le beffroi, même si la place traverse une couture.
 func _house(plot, key: String, x: float, z: float, yaw := 0.0) -> void:
 	var pose := Transform3D(Basis(Vector3.UP, yaw), Vector3(x, -0.08, z))
-	plot._group_pose(key, place.transform * pose)
+	plot.add_pose(key, place.transform * pose)
 
 
 # Le mobilier suit la place, y compris au-delà de la couture des deux tronçons.
 func _furniture(plot, key: String, point: Vector2, size: float) -> void:
 	var pose := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), Vector3(point.x, 0.06, point.y))
-	plot._group_pose(key, place.transform * pose)
+	plot.add_pose(key, place.transform * pose)
 
 
 func _paving(plot) -> void:
@@ -160,15 +160,15 @@ func _paving(plot) -> void:
 		inner.y = plot.Village.WALK_TOP
 		if i in [1, 4, 7]:
 			var tree := outer.lerp(inner, 0.67)
-			plot._group_pose("street_tree", Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1.4), tree))
-			plot._group_pose("villagePlanter", Transform3D(Basis.IDENTITY, tree + Vector3.BACK * 2.2))
+			plot.add_pose("street_tree", Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1.4), tree))
+			plot.add_pose("villagePlanter", Transform3D(Basis.IDENTITY, tree + Vector3.BACK * 2.2))
 		var row := PackedVector3Array()
 		for j in 11:
 			row.append(outer.lerp(inner, j * 0.1))
 			if i > 0 and j > 0:
 				paving.quad(last[j - 1], row[j - 1], row[j], last[j], Color("#c7b499"))
 		last = row
-	plot._add_mesh(paving.mesh(), "Parvis")
+	plot.add_mesh(paving.mesh(), "Parvis")
 
 
 func sample(time: float, reduced_motion: bool) -> void:

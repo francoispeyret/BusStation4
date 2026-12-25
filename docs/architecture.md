@@ -1,0 +1,68 @@
+# Où modifier le jeu
+
+[La scène](../arcade.gd) choisit l’écran, lit les commandes et pilote la boucle de jeu. [La simulation](../arcade/run.gd) reçoit ces commandes et la durée du pas. Elle peut donc tourner sans fenêtre, sans son et sans manette. Pour reproduire un problème de conduite, commencer par une graine de départ et une suite d’appels à `Run.step()`.
+
+## Suivre une action du joueur
+
+Prenons un bus qui ramasse une réparation.
+
+1. [spawns.gd](../arcade/run/spawns.gd) choisit le type et place l’objet. Les poids, délais et dimensions sont dans [rules.gd](../arcade/run/rules.gd).
+2. [contacts.gd](../arcade/run/contacts.gd) vérifie la position et la hauteur du bus. `check_contact()` marque le passage, puis `encounter()` distingue un sort à stocker d’un effet immédiat.
+3. [bonuses.gd](../arcade/run/bonuses.gd) applique la réparation. [scoring.gd](../arcade/run/scoring.gd) augmente le combo avant de calculer les points, puis émet `event_happened`.
+4. [run_events.gd](../ui/arcade/run_events.gd) présente le gain et choisit quand faire jouer le son. [race_hud.gd](../ui/arcade/race_hud.gd) actualise les compteurs à partir de la course.
+
+Pour modifier les points, commencer à l’étape 3. Pour changer le texte, ouvrir [event_captions.gd](../ui/arcade/event_captions.gd). Pour changer le modèle 3D, voir [pickup_meshes.gd](../view/items/pickup_meshes.gd).
+
+## Responsabilités dans la simulation
+
+Chaque bus possède une instance de `Run`. Elle expose l’état lu par le jeu, initialise les contrôleurs de [arcade/run/](../arcade/run/) et ordonne les phases. Un contrôleur garde les compteurs de sa spécialité et retrouve la course par une référence faible. Il peut ainsi disparaître avec la partie, y compris après un retour au garage.
+
+| Question | Fichiers à ouvrir |
+| --- | --- |
+| Qui avance pendant le départ, un crash ou le freinage final ? | [cinematics.gd](../arcade/run/cinematics.gd) |
+| Comment sont combinées les commandes des deux joueurs ? | [coop_run.gd](../arcade/coop_run.gd) pour les entrées, [driving.gd](../arcade/run/driving.gd) pour le déplacement commun, [coop_contact.gd](../arcade/coop_contact.gd) pour le contact entre bus |
+| Comment un bus tourne, glisse ou esquive ? | [motion.gd](../arcade/run/motion.gd) |
+| Où changent les tours, la difficulté et le paysage ? | [route.gd](../arcade/run/route.gd) pour la progression, [road.gd](../arcade/road.gd) pour le tracé en mètres |
+| Qui déclenche les combats ? | [encounters.gd](../arcade/run/encounters.gd) pour le calendrier et les transitions, [bosses/](../arcade/bosses/) pour chaque adversaire |
+| Comment le second pilote revient au quai ? | [stops.gd](../arcade/run/stops.gd) pour les manœuvres et [passengers.gd](../arcade/passengers.gd) pour les passagers |
+| Où sont traités les dégâts et protections ? | [damage.gd](../arcade/run/damage.gd) et [bonuses.gd](../arcade/run/bonuses.gd) |
+| Comment un sort est choisi, lancé puis libéré ? | [spells.gd](../arcade/run/spells.gd) pour la file, [magnet.gd](../arcade/run/magnet.gd) pour la répartition des prises et [transport.gd](../arcade/run/transport.gd) pour les téléportations et la soucoupe |
+| Quand une figure devient une récompense ? | [jumps.gd](../arcade/run/jumps.gd) pour le vol et AIRSTYLE, [scoring.gd](../arcade/run/scoring.gd) pour les points |
+
+### Ordre d’un pas de conduite
+
+`Run.step()` découpe le temps pour limiter le déplacement entre deux contrôles de collision. Les attaques partent des positions du sous-pas précédent. La conduite calcule ensuite la vitesse commune et les placements, puis résout le contact éventuel entre les bus. Le partenaire teste les objets dans le nouveau repère avant le pilote de la route. Le trafic avance une fois pour les deux. Les téléportations demandées pendant les contacts attendent la fin du sous-pas.
+
+En coop, `world_driver()` désigne le bus qui possède les objets, le trafic et le boss. Un relais recalcule leurs positions relatives en gardant leurs positions dans le monde. Chaque joueur conserve sa vie, son score et ses objets déjà franchis. Le [réseau](../arcade/coop_session.gd) rejoue les mêmes commandes que la coop locale.
+
+### Sauvegardes
+
+[run_snapshot.gd](../arcade/run_snapshot.gd) écrit les champs des contrôleurs avec les noms historiques à la racine de l’état du pilote. Deux contrôleurs ne peuvent donc pas employer le même nom pour des champs enregistrés. Pour un nouvel état persistant, prévoir une valeur de reprise pour les anciennes parties et vérifier le trajet sauvegarde → reprise → pas suivant. Les références faibles et les demandes de téléportation du sous-pas en cours sont exclues.
+
+## Interface, rendu et audio
+
+- Dans [ui/arcade/](../ui/arcade/), `menu.gd` gère les pages et le focus, `garage.gd` la sélection du bus et `coop.gd` les pilotes locaux. `race_scores.gd` gère la signature des résultats et `race_saves.gd` l’état visuel et sonore à restaurer.
+- Dans [view/](../view/), `coach_stage.gd` assemble le bus, `coach_pose.gd` l’oriente et `coach_camera.gd` choisit le cadre. Le suivi en course et la sortie des boss ont chacun leur calcul de caméra.
+- Dans [view/biomes/](../view/biomes/), `road_section.gd` répartit la construction de la chaussée, du sol et des panneaux sur plusieurs images. `population.gd` choisit le paysage et les scripts `*_population.gd` placent les modèles sur une parcelle commune.
+- Dans [audio/](../audio/), `arcade_audio.gd` pilote les lecteurs et les boucles. `effect_player.gd` sélectionne les échantillons, le volume et la hauteur des sons ponctuels.
+
+## Reproduire les vérifications
+
+Depuis la racine, avec Godot Standard 4.8 installé et `GODOT_BIN` défini comme dans le [guide de développement](../AGENTS.md#lancer-le-projet), importer les ressources puis choisir les suites utiles.
+
+```sh
+"$GODOT_BIN" --headless --import
+sh tests/run_headless.sh run_contracts run_snapshot coop_run
+sh tests/run_headless.sh road_items road_bonuses race_feedback scene_smoke
+```
+
+Sans argument, `sh tests/run_headless.sh` exécute toutes les suites autonomes de la CI. Le lanceur signale aussi les erreurs que Godot écrit dans le journal en quittant avec un code de succès. Les grands scénarios se lancent depuis leur script de premier niveau, par exemple [tests/scene_smoke.gd](../tests/scene_smoke.gd). Leurs vérifications détaillées sont rangées dans le dossier du même nom.
+
+Les contrôles graphiques demandent une fenêtre. Pour un changement de décor, vérifier les deux moteurs.
+
+```sh
+"$GODOT_BIN" --rendering-method forward_plus --script res://tests/biome_scenery.gd
+"$GODOT_BIN" --rendering-method gl_compatibility --script res://tests/biome_scenery.gd
+```
+
+Le [tableau des tests](../AGENTS.md#choisir-les-tests) précise quels parcours essayer selon la modification.

@@ -51,7 +51,7 @@ func _tap(button: JoyButton, device := 0) -> void:
 
 
 func _snapshot() -> PackedByteArray:
-	return Snapshot.encode_coop(game._coop.race) if game._coop_active() else Snapshot.encode(game.run)
+	return Snapshot.encode_coop(game.coop.session.race) if game.coop.active() else Snapshot.encode(game.run)
 
 
 func _save() -> void:
@@ -108,9 +108,9 @@ func _test() -> void:
 		run.step(FRAME, sin(i * 0.04) * 0.08, false)
 	run.store_spell("balloon")
 	run.health = 1.75
-	run._add_object(run.lane_x, 0.0, "ticket")
+	run.spawns.add_object(run.lane_x, 0.0, "ticket")
 	game._physics_process(FRAME)
-	run._grant_airstyle(6)
+	run.jumps.grant_airstyle(6)
 	game._pause()
 	await _capture("pause")
 	var frozen := Snapshot.encode(run)
@@ -195,7 +195,7 @@ func _test() -> void:
 	await process_frame
 	await _test_coop(Session.KEYBOARD)
 	await _test_coop(Session.GAMEPADS)
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	if not failed:
 		print("Sauvegarde, verrouillage, relance et reprise vérifiés en solo, au clavier partagé et à deux manettes.")
 	quit(1 if failed else 0)
@@ -214,12 +214,12 @@ func _check_rows(rows: VBoxContainer) -> void:
 func _test_coop(mode: String) -> void:
 	await _garage()
 	game._open_coop()
-	game._select_coop_mode(mode)
-	var session: Session = game._coop
+	game.coop.select_mode(mode)
+	var session: Session = game.coop.session
 	session.cinematic = false
 	if mode == Session.GAMEPADS:
-		game._coop_pads.assign([8, 9])
-		game._update_coop_pads()
+		game.coop.pads.assign([8, 9])
+		game.coop.update_pads()
 		_tap(JOY_BUTTON_LEFT_SHOULDER, 9)
 		_tap(JOY_BUTTON_RIGHT_SHOULDER, 7)
 	else:
@@ -232,18 +232,18 @@ func _test_coop(mode: String) -> void:
 	_check(not first.guidance_enabled and second.guidance_enabled, "Seul J2 part avec le guidage " + mode)
 	first.store_spell("balloon")
 	second.health = 1.75
-	second._reward("ticket", 123)
+	second.scoring.reward("ticket", 123)
 	game._physics_process(FRAME)
 	var speech := {}
 	if mode == Session.KEYBOARD:
-		first._begin_boss(Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP])
-		first._finish_boss_intro()
+		first.encounters.begin(Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP])
+		first.encounters.finish_intro()
 		game._physics_process(FRAME)
 		game.get_node("%BossDialogue").advance(0.45)
 		speech = game.get_node("%BossDialogue").snapshot()
 	else:
 		first.health = 0.75
-		first._hit_traffic("bus", 1.0)
+		first.damage.hit_traffic("bus", 1.0)
 		game._physics_process(FRAME)
 		_check(session.race.camera_run() == second, "J2 mène la course après le choc de J1")
 	game._on_focus_lost()
@@ -294,12 +294,12 @@ func _test_coop(mode: String) -> void:
 	_check(label in row.accessibility_name and "J1 · L’Alpin" in row.accessibility_name
 		and "J2 · Combi Lagon" in row.accessibility_name, "Les deux bus figurent sur la fiche " + label)
 	row.pressed.emit()
-	if not game._coop_active():
+	if not game.coop.active():
 		_check(false, "Impossible de charger la coop " + mode)
 		game.queue_free()
 		await process_frame
 		return
-	session = game._coop
+	session = game.coop.session
 	_check(not session.players[0].guidance and session.players[1].guidance,
 		"Le salon récupère le guidage de chaque bus après chargement " + mode)
 	game._physics_process(FRAME)
@@ -308,21 +308,21 @@ func _test_coop(mode: String) -> void:
 	_check(game.screen == game.Screen.PAUSED and session.paused and session.mode == mode and _snapshot() == frozen
 		and game.get_node("Audio").motor.stream_paused and game.get_node("%Notice").text == notice,
 		"La coop chargée reste figée avec le son et les notifications " + mode)
-	_check(game._coop_camera_run == driver and road._stage.coach_id == session.players[driver.player_index].coach
+	_check(game.coop.camera_run == driver and road._stage.coach_id == session.players[driver.player_index].coach
 		and road._partner_stage.coach_id == session.players[1 - driver.player_index].coach,
 		"Caméra et modèles des deux bus après relance " + mode)
 	if mode == Session.GAMEPADS:
-		game._coop_pads.assign([2, -1])
-		game._update_coop_pads()
+		game.coop.pads.assign([2, -1])
+		game.coop.update_pads()
 		game._on_primary()
 		_check(session.paused and game.get_node("%Primary").disabled and game.get_node("%Home").visible,
 			"Retour au garage possible en attendant la seconde manette")
-		game._coop_pads.assign([2, 4])
-		game._update_coop_pads()
-		_check(game._coop_drivers[0].gamepad == 2 and game._coop_drivers[1].gamepad == 4 and not game.get_node("%Home").visible,
+		game.coop.pads.assign([2, 4])
+		game.coop.update_pads()
+		_check(game.coop.drivers[0].gamepad == 2 and game.coop.drivers[1].gamepad == 4 and not game.get_node("%Home").visible,
 			"Les périphériques actuels remplacent ceux de la sauvegarde")
 	else:
-		_check(game._coop_drivers[0].keyboard_player == 0 and game._coop_drivers[1].keyboard_player == 1,
+		_check(game.coop.drivers[0].keyboard_player == 0 and game.coop.drivers[1].keyboard_player == 1,
 			"Les commandes du clavier restent séparées")
 	game._on_primary()
 	_check(not session.paused and game.get_node("%CoopHUD").is_visible_in_tree()
@@ -340,11 +340,11 @@ func _test_coop(mode: String) -> void:
 		game._physics_process(FRAME)
 		if session.finished:
 			break
-	_check(session.finished and game._coop_score_queue == [0, 1] and not game.get_node("%SaveRun").visible,
+	_check(session.finished and game.scores.pending_players == [0, 1] and not game.get_node("%SaveRun").visible,
 		"Les deux résultats peuvent être signés après reprise " + mode)
 	game._on_primary()
-	_check(session.race == null and game._coop_menu.visible, "Retour au choix des bus après reprise " + mode)
-	_check(game._coop_menu.find_child("GuidageJ2", true, false).button_pressed,
+	_check(session.race == null and game.coop.menu.visible, "Retour au choix des bus après reprise " + mode)
+	_check(game.coop.menu.find_child("GuidageJ2", true, false).button_pressed,
 		"L’antenne de J2 reste allumée lors de la resélection " + mode)
 	game.queue_free()
 	await process_frame

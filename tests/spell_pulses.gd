@@ -56,13 +56,13 @@ func _test() -> void:
 		_run.start(23)
 		_run.objects.clear()
 		_run.traffic.clear()
-		_run._next_road_item_z = INF
+		_run.spawns._next_road_item_z = INF
 		_run._traffic._next_spawn = INF
 		if kind in ["magnet", "super_magnet"]:
-			_run._add_object(-1, 5.0, "snowflake")
-			_run._add_object(1, 7.0, "balloon")
-			_run._add_object(-1, 1.0, "barrier")
-			_run._add_object(1, 1.0, "cone")
+			_run.spawns.add_object(-1, 5.0, "snowflake")
+			_run.spawns.add_object(1, 7.0, "balloon")
+			_run.spawns.add_object(-1, 1.0, "barrier")
+			_run.spawns.add_object(1, 1.0, "cone")
 		if kind in Run.SPELLS:
 			_run.store_spell(kind)
 			_check(_run.release_spell(), "Lancement de " + kind)
@@ -70,7 +70,7 @@ func _test() -> void:
 				_drive(24)
 				_check(_run.release_spell(), "Deuxième impulsion en vol")
 		else:
-			_run._add_object(_run.lane_x, 0.1, kind)
+			_run.spawns.add_object(_run.lane_x, 0.1, kind)
 			_drive(1)
 		_drive(10)
 		await _sample(kind)
@@ -85,7 +85,7 @@ func _test() -> void:
 			var shield := _road._effects._shield
 			_check(shield._panel.visible and shield._panel.material_override.albedo_color == shield.GOLD,
 				"Le bouclier se pare d’or.")
-			_run._consume_shield()
+			_run.damage.consume_shield()
 			_drive(12)
 			await _sample("shield_block")
 			_check(shield._burst.visible and shield._panel.visible, "Le verre se reforme après un choc.")
@@ -95,7 +95,7 @@ func _test() -> void:
 			var pulses := _road._effects._pulses
 			_check(pulses.visible and pulses._used == 0, "Le vortex de %s continue après la première collecte" % kind)
 			_drive(90)
-			_run._add_object(_run.lane_x + 1.0, 4.0, "ticket")
+			_run.spawns.add_object(_run.lane_x + 1.0, 4.0, "ticket")
 			_drive(6)
 			await _sample(kind + "_fin")
 			_road.render_run(_run)
@@ -125,10 +125,10 @@ func _test_airstyle() -> void:
 		_run.start(23)
 		_run.objects.clear()
 		_run.traffic.clear()
-		_run._next_road_item_z = INF
+		_run.spawns._next_road_item_z = INF
 		_run._traffic._next_spawn = INF
 		_run.store_spell(tier[2])
-		var hit := _run._spell_impact("airstyle", 1.15)
+		var hit := _run.bonuses.record_impact("airstyle", 1.15)
 		hit.figures = tier[0]
 		hit.rarity = tier[1]
 		hit.reward = tier[2]
@@ -152,13 +152,13 @@ func _test_coop() -> void:
 	var second := race.players[1]
 	first.objects.clear()
 	first.traffic.clear()
-	first._next_road_item_z = INF
+	first.spawns._next_road_item_z = INF
 	first._traffic._next_spawn = INF
 	second.depth_offset = 6.0
 	second.road_z = second._road_z_at_course(first.course_z())
 	_road.set_partner(second, "lagon")
 	for kind in ["snowflake", "balloon"]:
-		first._add_object(0.0, second.road_z, kind)
+		first.spawns.add_object(0.0, second.road_z, kind)
 	second.store_spell("magnet")
 	race.step(FRAME, [Vector4.ZERO, Vector4.ZERO], 2)
 	for tick in 25:
@@ -173,7 +173,7 @@ func _test_coop() -> void:
 			var coach := _road._partner_stage.coach if i == 0 else _road._stage.coach
 			var target := coach.global_position + Vector3.UP * 3.0
 			_check(center.distance_to(target) < 3.0, "Le bonus rejoint le bus qui le reçoit.")
-	second._grant_airstyle(4)
+	second.jumps.grant_airstyle(4)
 	for tick in 25:
 		race.step(FRAME, [Vector4.ZERO, Vector4.ZERO])
 	_road.render_run(first)
@@ -183,13 +183,13 @@ func _test_coop() -> void:
 	for jumper: Run in race.players:
 		race.start(23)
 		jumper.speed = Run.ROCKET_SPEED
-		jumper._encounter({"type": "super_spring"})
+		jumper.contacts.encounter({"type": "super_spring"})
 		jumper.store_spell("double_jump")
 		for i in 2:
 			_check(jumper.release_spell(), "Saut coop renforcé")
 			for tick in 60:
 				var height := jumper.jump_height
-				jumper._advance_jump(FRAME)
+				jumper.jumps.advance(FRAME)
 				if jumper.jump_height <= height:
 					break
 		_check(absf(jumper.jump_height - 9.0) < 0.02, "Le double saut renforcé culmine à 9 m.")

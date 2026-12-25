@@ -135,7 +135,7 @@ func _activate_pattern_traffic(run, leader, drivers: Array) -> void:
 
 func _pattern_clear(run, plan: Dictionary, start_z: float, pace: float, duration: float, drivers: Array) -> bool:
 	for z: float in [start_z, plan.z]:
-		if Road.is_stop_clearway(z) or run.toll_clearway_at(z) or run._snowplow_at(z, plan.lane) != null:
+		if Road.is_stop_clearway(z) or run.toll_clearway_at(z) or run.bonuses.snowplow_at(z, plan.lane) != null:
 			return false
 	var low := minf(start_z, plan.z) - PATTERN_CLEARANCE
 	var high := maxf(start_z, plan.z) + PATTERN_CLEARANCE
@@ -205,9 +205,9 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 		if vehicle.has("pattern_z") and Road.is_stop_clearway(run.road_z + vehicle.z):
 			vehicles.remove_at(index)
 			continue
-		var plow = run._snowplow_at(run.road_z + vehicle.z, vehicle.lane)
+		var plow = run.bonuses.snowplow_at(run.road_z + vehicle.z, vehicle.lane)
 		if plow != null:
-			plow._record_snowplowed(vehicle, "traffic", run.road_z - plow.road_z)
+			plow.bonuses.record_snowplowed(vehicle, "traffic", run.road_z - plow.road_z)
 			vehicles.remove_at(index)
 			continue
 		for player in drivers:
@@ -241,7 +241,7 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 
 
 func _try_spawn(run, drivers: Array, lap: int, spawn_z: float, lane: int, direction: int, bus: bool) -> bool:
-	if Road.is_stop_clearway(spawn_z) or run.toll_clearway_at(spawn_z) or run._snowplow_at(spawn_z, lane) != null:
+	if Road.is_stop_clearway(spawn_z) or run.toll_clearway_at(spawn_z) or run.bonuses.snowplow_at(spawn_z, lane) != null:
 		return false
 	var ahead: float = spawn_z - run.road_z
 	for vehicle in vehicles:
@@ -404,7 +404,7 @@ func _check_player_contact(run, vehicle: Dictionary, delta := 0.0) -> void:
 		return
 	if vehicle.type in BUMPERS:
 		vehicle[contact_key] = true
-		run._bump_from(vehicle.lane, vehicle.id)
+		run.damage.bump_from(vehicle.lane, vehicle.id)
 		return
 	collide(run, vehicle)
 
@@ -415,7 +415,7 @@ static func collide(run, vehicle: Dictionary, breakdown: Dictionary = {}) -> voi
 	if side == 0.0:
 		side = 1.0 if int(vehicle.id) % 2 else -1.0
 	var kind: String = RoadHazards.BREAKDOWNS.get(vehicle.type, vehicle.type)
-	run._hit_traffic(kind, side, breakdown)
+	run.damage.hit_traffic(kind, side, breakdown)
 	if kind not in HEAVY_VEHICLES:
 		_throw_car(vehicle, side, run.speed, absf(offset))
 	elif run.phase == "crashing":
@@ -477,7 +477,7 @@ func _drive_delivery_van(run, vehicle: Dictionary, z: float, movement: float) ->
 		var drop := start + direction * (remaining - SIZES.delivery_van.z - box.y - 0.15)
 		var drop_z: float = Road.z_at_distance(drop) - run.road_z
 		# Le carton inoffensif peut tomber entre deux bornes, même près d’un quai.
-		run._add_object(vehicle.lane, drop_z, RoadHazards.DELIVERY_BOX, {}, true)
+		run.spawns.add_object(vehicle.lane, drop_z, RoadHazards.DELIVERY_BOX, {}, true)
 		remaining += DELIVERY_SPACING
 	vehicle.delivery_remaining = remaining - travelled
 

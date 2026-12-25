@@ -55,7 +55,7 @@ func _test() -> void:
 	root.add_child(arcade)
 	arcade.set_physics_process(false)
 	arcade.get_node("%Next").pressed.emit()
-	var coach: String = arcade._preview_coach
+	var coach: String = arcade.garage.preview_coach
 	var button: Button = arcade.get_node("%TrailerButton")
 	var credits: Control = arcade.get_node("%CreditsPanel")
 	arcade.get_node("%More").pressed.emit()
@@ -69,7 +69,7 @@ func _test() -> void:
 	_press_key(KEY_DOWN)
 	_check(root.gui_get_focus_owner() == button, "Accès au bouton depuis Retour avec la flèche bas")
 	_press_key(KEY_ENTER)
-	var trailer = arcade._trailer
+	var trailer = arcade.showcase.trailer
 	_check(trailer != null and not arcade.get_node("%Menu").visible, "Lecture en plein écran")
 	if trailer != null:
 		# Le test avance les plans à la main, indépendamment de la cadence de rendu.
@@ -83,9 +83,9 @@ func _test() -> void:
 		_check(player.bus == &"BossMusic", "La musique suit le volume choisi")
 		_check_shots(trailer)
 		await process_frame
-		_check(arcade._trailer == null and not is_instance_valid(player) and credits.is_visible_in_tree()
+		_check(arcade.showcase.trailer == null and not is_instance_valid(player) and credits.is_visible_in_tree()
 			and root.gui_get_focus_owner() == button, "Fin automatique et retour au bouton des crédits")
-		_check(arcade.screen == arcade.Screen.HOME and arcade._preview_coach == coach, "Bus choisi conservé")
+		_check(arcade.screen == arcade.Screen.HOME and arcade.garage.preview_coach == coach, "Bus choisi conservé")
 
 	arcade.get_node("%PanelBack").pressed.emit()
 	arcade.get_node("%MoreBack").pressed.emit()
@@ -96,20 +96,20 @@ func _test() -> void:
 	var instant: float = run.time
 	var camera: Camera3D = arcade.get_node("Road")._stage.camera
 	var pose := camera.transform
-	arcade._show_credits()
+	arcade.menu.show_credits()
 	button.pressed.emit()
-	_check(arcade._trailer != null and arcade._trailer.frame == 0, "Relecture depuis la pause")
-	if arcade._trailer != null:
-		arcade._trailer.seek_frame(4200)
+	_check(arcade.showcase.trailer != null and arcade.showcase.trailer.frame == 0, "Relecture depuis la pause")
+	if arcade.showcase.trailer != null:
+		arcade.showcase.trailer.seek_frame(4200)
 		_press_key(KEY_ESCAPE)
 		await process_frame
-		_check(arcade._trailer == null and credits.is_visible_in_tree() and root.gui_get_focus_owner() == button,
+		_check(arcade.showcase.trailer == null and credits.is_visible_in_tree() and root.gui_get_focus_owner() == button,
 			"Échap interrompt la bande-annonce et rend le focus aux crédits")
 		_check(arcade.screen == arcade.Screen.PAUSED and arcade.run == run and run.time == instant
 			and camera.transform == pose and arcade.get_node("Audio").motor.stream_paused,
 			"La course, la caméra et le moteur restent en pause")
 	arcade.queue_free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	for filename: String in DirAccess.get_files_at(temp):
 		DirAccess.remove_absolute(temp.path_join(filename))
 	DirAccess.remove_absolute(temp)

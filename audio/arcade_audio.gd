@@ -1,38 +1,40 @@
 extends Node
+## Coordonne les lecteurs de la course, les ambiances et les transitions des boss.
 
-const MOTOR = preload("res://audio/bus-engine.wav")
-const ROCKET = preload("res://audio/rocket-engine.wav")
-const HORN = preload("res://audio/departure-horn.wav")
-const RAMP = preload("res://audio/ramp-boing.wav")
-const SPRING = preload("res://audio/spring-boing.wav")
-const AIR_BRAKE = preload("res://audio/air-brake.wav")
-const SHIELD_BREAK = preload("res://audio/shield-break.wav")
-const BOSS_TRACK = preload("res://audio/boss/taxi-battle-epic.ogg")
-const ALIEN_TRACK = preload("res://audio/boss/alien-mesa-signal.ogg")
-const ALIEN_ESCAPE = preload("res://audio/boss/alien-escape.wav")
-const SPIDER_TRACK = preload("res://audio/boss/spider-battle.ogg")
-const SPIDER_LASER = preload("res://audio/boss/spider-laser.ogg")
-const SPIDER_DISCHARGE = preload("res://audio/boss/spider-discharge.ogg")
-const SPIDER_EXPLOSION = preload("res://audio/boss/spider-explosion.ogg")
-const SPIDER_GROWL = preload("res://audio/boss/spider-growl.wav")
-const SNOWPLOW_TRACK = preload("res://audio/boss/snowplow-battle.ogg")
-const SURFER_TRACK = preload("res://audio/boss/surfer-battle.ogg")
-const SURFER_WAVES = preload("res://audio/boss/surfer-waves.ogg")
-const GWEN_TRACK = preload("res://audio/boss/gwen-battle.wav")
-const MICHU_TRACK = preload("res://audio/boss/michu-battle.wav")
-const MICHU_ORDERS = preload("res://audio/boss/michu-orders.wav")
+const EffectPlayer := preload("res://audio/effect_player.gd")
+const MOTOR := preload("res://audio/bus-engine.wav")
+const ROCKET := preload("res://audio/rocket-engine.wav")
+const HORN := preload("res://audio/departure-horn.wav")
+const RAMP := preload("res://audio/ramp-boing.wav")
+const SPRING := preload("res://audio/spring-boing.wav")
+const AIR_BRAKE := preload("res://audio/air-brake.wav")
+const SHIELD_BREAK := preload("res://audio/shield-break.wav")
+const BOSS_TRACK := preload("res://audio/boss/taxi-battle-epic.ogg")
+const ALIEN_TRACK := preload("res://audio/boss/alien-mesa-signal.ogg")
+const ALIEN_ESCAPE := preload("res://audio/boss/alien-escape.wav")
+const SPIDER_TRACK := preload("res://audio/boss/spider-battle.ogg")
+const SPIDER_LASER := preload("res://audio/boss/spider-laser.ogg")
+const SPIDER_DISCHARGE := preload("res://audio/boss/spider-discharge.ogg")
+const SPIDER_EXPLOSION := EffectPlayer.SPIDER_EXPLOSION
+const SPIDER_GROWL := preload("res://audio/boss/spider-growl.wav")
+const SNOWPLOW_TRACK := preload("res://audio/boss/snowplow-battle.ogg")
+const SURFER_TRACK := preload("res://audio/boss/surfer-battle.ogg")
+const SURFER_WAVES := preload("res://audio/boss/surfer-waves.ogg")
+const GWEN_TRACK := preload("res://audio/boss/gwen-battle.wav")
+const MICHU_TRACK := preload("res://audio/boss/michu-battle.wav")
+const MICHU_ORDERS := preload("res://audio/boss/michu-orders.wav")
 const Michu := preload("res://arcade/bosses/michu.gd")
 const MichuSounds := preload("res://audio/michu_sounds.gd")
 const Gwen := preload("res://arcade/bosses/gwen.gd")
 const GwenSounds := preload("res://audio/gwen_sounds.gd")
 const Run := preload("res://arcade/run.gd")
-const JACKIE_TRACK = preload("res://audio/boss/jackie-battle.ogg")
-const BOSS_LAUGH = preload("res://audio/boss/taxi-laugh.wav")
-const BOSS_SCREAM = preload("res://audio/boss/taxi-scream.wav")
-const BOSS_EXPLOSION = preload("res://audio/boss/taxi-explosion.wav")
-const Chimes = preload("res://audio/arcade_chimes.gd")
-const AlienRide = preload("res://arcade/alien_ride.gd")
-const Spider = preload("res://arcade/bosses/spider.gd")
+const JACKIE_TRACK := preload("res://audio/boss/jackie-battle.ogg")
+const BOSS_LAUGH := preload("res://audio/boss/taxi-laugh.wav")
+const BOSS_SCREAM := preload("res://audio/boss/taxi-scream.wav")
+const BOSS_EXPLOSION := preload("res://audio/boss/taxi-explosion.wav")
+const Chimes := preload("res://audio/arcade_chimes.gd")
+const AlienRide := preload("res://arcade/alien_ride.gd")
+const Spider := preload("res://arcade/bosses/spider.gd")
 const SPIDER_ID := "mechanical_spider"
 const SNOWPLOW_ID := "snowplow"
 const SURFER_ID := "surfer"
@@ -45,7 +47,7 @@ const BOSS_VOICE_PITCHES := [1.0, 0.86, 0.96, 1.08, 0.89, 1.02, 0.83]
 var motor := AudioStreamPlayer.new()
 var rocket := AudioStreamPlayer.new()
 var cue := AudioStreamPlayer.new()
-var _tones := AudioStreamPlayer.new()
+var _tones := EffectPlayer.new()
 var boss_music := AudioStreamPlayer.new()
 var alien_flight := AudioStreamPlayer.new()
 var spider_cannon := AudioStreamPlayer.new()
@@ -107,9 +109,6 @@ func _ready() -> void:
 		player.volume_db = linear_to_db(MASTER_GAIN)
 	motor.stream = MOTOR
 	rocket.stream = ROCKET
-	var voices := AudioStreamPolyphonic.new()
-	voices.polyphony = 12
-	_tones.stream = voices
 	_taxi_boss_loop = _looping_track(BOSS_TRACK)
 	_alien_boss_loop = _looping_track(ALIEN_TRACK)
 	_spider_boss_loop = _looping_track(SPIDER_TRACK)
@@ -155,6 +154,7 @@ func _install_sounds(sounds: Dictionary) -> void:
 	for hit in ["michu_jet_hit", "michu_blast_hit", "michu_stop_hit", "michu_baton_hit"]:
 		_samples[hit] = _samples["boss_player_hit"]
 
+
 func start_run(initial_speed := 48.0, departure := true) -> void:
 	set_suspended(false)
 	alien_flight.stop()
@@ -171,18 +171,21 @@ func start_run(initial_speed := 48.0, departure := true) -> void:
 	else:
 		cue.stop()
 
+
 func boss_music_position() -> float:
 	return boss_music.get_playback_position() if boss_music.has_stream_playback() else -1.0
 
+
 func orders_position() -> float:
 	return cue.get_playback_position() if cue.stream == MICHU_ORDERS and cue.has_stream_playback() else -1.0
+
 
 func restore_run(run, position: Variant, orders: Variant = null) -> void:
 	start_run(run.speed, false)
 	for player in run.contact_drivers():
 		for hit: Dictionary in player.impacts:
 			if hit.type in ["spell_magnet", "spell_super_magnet"] and hit.duration == Run.MAGNET_SECONDS:
-				_play_effect(_samples[hit.type], 0.0, 1.0, player.time - hit.start)
+				_tones.play_sample(_samples[hit.type], 0.0, 1.0, player.time - hit.start)
 	if run.boss != null and position is float and is_finite(position) and position >= 0.0:
 		var tracks := {
 			"nyc_taxi": _taxi_boss_loop, "alien": _alien_boss_loop, SPIDER_ID: _spider_boss_loop,
@@ -200,18 +203,22 @@ func restore_run(run, position: Variant, orders: Variant = null) -> void:
 	update_run(run, run.braking, 0.0)
 	set_suspended(true)
 
+
 func start_cinematic(initial_speed: float) -> void:
 	set_suspended(false)
 	cue.stop()
 	_start_motor(initial_speed, true)
 	_tones.play()
 
+
 func cinematic_stop() -> void:
-	_play_effect(AIR_BRAKE, -12.0, 1.0)
+	_tones.play_sample(AIR_BRAKE, -12.0, 1.0)
+
 
 func stop_cinematic() -> void:
 	motor.stop()
 	_tones.stop()
+
 
 func _start_motor(initial_speed: float, fade_in := false) -> void:
 	_previous_speed = initial_speed
@@ -224,9 +231,11 @@ func _start_motor(initial_speed: float, fade_in := false) -> void:
 	motor.pitch_scale = 0.76 if fade_in else 1.0
 	motor.play()
 
+
 func play_cue(stream: AudioStream) -> void:
 	cue.stream = stream
 	cue.play()
+
 
 func play_pickup(kind: String) -> void:
 	# Remplacer le bip de mise en réserve. Les effets gardent leur timbre
@@ -236,30 +245,61 @@ func play_pickup(kind: String) -> void:
 	else:
 		effect(kind)
 		if not kind.begins_with("airstyle_"):
-			_play_effect(_samples["pickup_popup"], -6.0, 1.0)
+			_tones.play_sample(_samples["pickup_popup"], -6.0, 1.0)
 
 
 func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
-	if kind == "boss_hit" and boss_id in ["alien", SPIDER_ID, JACKIE_ID, Gwen.ID]:
-		return
-	if kind == "boss_defeated" and boss_id in [SPIDER_ID, SNOWPLOW_ID]:
-		return
-	if kind == "boss_dialogue_voice" and boss_id == Michu.ID:
-		return
-	if kind == "boss_started":
-		_voice_syllable = 0
-		if boss_id == SURFER_ID:
-			_start_boss_track(_surfer_boss_loop)
-		elif boss_id == Gwen.ID:
-			_start_boss_track(GWEN_TRACK)
+	_handle_boss_music(kind, boss_id)
+	if kind == "bus_crash" and stop_engine_on_crash:
+		_stop_crashed_bus()
 	match kind:
+		"spider_boss_explosion":
+			play_cue(SPIDER_EXPLOSION)
+		"snowplow_ascension", "gwen_crash":
+			play_cue(_samples[kind])
+		"jump":
+			play_cue(RAMP)
+		"spring", "spring_jump", "super_spring":
+			play_cue(SPRING)
+			if kind == "super_spring":
+				_tones.play_sample(_samples[kind], -2.0)
+		"stop_arrived", "stop_sign":
+			play_cue(AIR_BRAKE)
+		"stop_departed":
+			play_cue(HORN)
+		"boss_dialogue_voice":
+			_play_dialogue(boss_id)
+		"boss_hit":
+			_play_boss_hit(boss_id)
+		"boss_defeated":
+			if boss_id not in [SPIDER_ID, SNOWPLOW_ID]:
+				_tones.play_event(kind, _samples)
+		_:
+			_tones.play_event(kind, _samples)
+
+
+func _stop_crashed_bus() -> void:
+	alien_flight.stop()
+	_set_spider_cannon(null)
+	motor.stop()
+	rocket.stop()
+	cue.stop()
+
+
+func _handle_boss_music(kind: String, boss_id: String) -> void:
+	# Le changement de piste peut accompagner un bruitage du même événement.
+	match kind:
+		"boss_started":
+			_voice_syllable = 0
+			if boss_id == SURFER_ID:
+				_start_boss_track(_surfer_boss_loop)
+			elif boss_id == Gwen.ID:
+				_start_boss_track(GWEN_TRACK)
 		"boss_drift":
 			if boss_id not in [SNOWPLOW_ID, Michu.ID]:
 				_start_boss_track(_taxi_boss_loop)
 		"michu_boss_started":
 			_start_boss_track(MICHU_TRACK)
-		"michu_boss_explosion":
-			boss_music.stop()
 		"alien_boss_started":
 			_voice_syllable = 0
 			_start_boss_track(_alien_boss_loop)
@@ -267,122 +307,65 @@ func effect(kind: String, boss_id := "", stop_engine_on_crash := true) -> void:
 			_voice_syllable = 0
 			_spider_spoke = false
 			_start_boss_track(_spider_boss_loop)
-		"spider_boss_explosion":
-			play_cue(SPIDER_EXPLOSION)
-			return
 		"snowplow_intro":
 			_start_boss_track(_snowplow_boss_loop)
 		"jackie_boss_started":
 			_start_boss_track(_jackie_boss_loop)
-		"snowplow_ascension":
+		"snowplow_ascension", "gwen_crash", "michu_boss_explosion":
 			boss_music.stop()
-			play_cue(_samples[kind])
+
+
+func _play_boss_hit(boss_id: String) -> void:
+	if not _tones.playing or not _samples.has("boss_hit"):
+		return
+	match boss_id:
+		"alien", SPIDER_ID, JACKIE_ID, Gwen.ID:
 			return
-		"gwen_crash":
-			boss_music.stop()
-			play_cue(_samples[kind])
-			return
-	if kind == "bus_crash" and stop_engine_on_crash:
-		alien_flight.stop()
-		_set_spider_cannon(null)
-		motor.stop()
-		rocket.stop()
-		cue.stop()
-	if kind == "jump":
-		play_cue(RAMP)
-	elif kind in ["spring", "spring_jump", "super_spring"]:
-		play_cue(SPRING)
-		if kind == "super_spring":
-			_play_effect(_samples["super_spring"], -2.0, 1.0)
-	elif kind in ["stop_arrived", "stop_sign"]:
-		play_cue(AIR_BRAKE)
-	elif kind == "stop_departed":
-		play_cue(HORN)
-	elif _samples.has(kind) and _tones.playing:
-		var sample: AudioStream = _samples[kind]
-		var gain_db := 0.0
-		var pitch := 1.0
-		match kind:
-			"boss_explosion":
-				gain_db = -5.0
-				pitch = 1.19
-			"boss_hit":
-				gain_db = -3.0
-				if boss_id == Michu.ID:
-					sample = _samples["michu_boss_hit"]
-				elif boss_id == SNOWPLOW_ID:
-					sample = _samples["snowplow_impact"]
-				elif boss_id == SURFER_ID:
-					sample = _samples["surfer_ball_land"]
-					pitch = 0.87
-			"michu_explosion":
-				pitch = 0.85
-			"michu_boss_explosion":
-				pitch = 0.46
-				gain_db = 3.0
-			"boss_barrage":
-				gain_db = 1.0
-				pitch = 0.82
-			"boss_dialogue_voice":
-				pitch = BOSS_VOICE_PITCHES[_voice_syllable]
-				_voice_syllable = (_voice_syllable + 1) % BOSS_VOICE_PITCHES.size()
-				if boss_music.stream == _alien_boss_loop:
-					sample = _samples["alien_dialogue_voice"]
-				elif boss_id == SPIDER_ID or boss_music.stream == _spider_boss_loop:
-					sample = _samples["spider_dialogue_voice"]
-				elif boss_id == SNOWPLOW_ID or boss_music.stream == _snowplow_boss_loop:
-					sample = _samples["snowplow_dialogue_voice"]
-				elif boss_id == SURFER_ID:
-					sample = _samples["surfer_dialogue_voice"]
-				elif boss_id == JACKIE_ID:
-					sample = _samples["jackie_dialogue_voice"]
-				elif boss_id == Gwen.ID:
-					sample = _samples["gwen_dialogue_voice"]
-			Run.AttackSpell.EAGLE, Run.AttackSpell.SUPER_EAGLE, Run.AttackSpell.MEGA_EAGLE:
-				_play_effect(_samples["gwen_eagle_hit"], -3.0, 1.0)
-			"spell_super_eagle", "spell_mega_eagle":
-				pitch = 1.16 if kind == "spell_super_eagle" else 0.79
-				_play_effect(_samples["eagle_ignition"], -2.0, pitch)
-			"spell_super_saw":
-				_play_effect(sample, -4.0, 0.72)
-				pitch = 1.22
-			"gwen_saw_blocked":
-				pitch = 1.24
-			"spell_saw_impact":
-				pitch = 0.82
-			"spell_saw_ricochet":
-				gain_db = -11.0
-			"jackie_boss_started", "jackie_boss_drift", "jackie_boss_escape":
-				gain_db = -4.0
-			"jackie_disco_drop":
-				gain_db = -8.0
-			"jackie_attack_hypnosis", "jackie_attack_hotdog":
-				gain_db = -5.0
-			"spider_sweep_started":
-				gain_db = -7.0
-			"spider_charge_fired":
-				gain_db = -5.0
-				_play_effect(SPIDER_EXPLOSION, -14.0, 1.17)
-			"spider_blast_hit":
-				pitch = 0.80
-			"snowplow_bank_hit":
-				gain_db = -6.0
-				pitch = 0.83
-		_play_effect(sample, gain_db, pitch)
+		Michu.ID:
+			_tones.play_sample(_samples["michu_boss_hit"], -3.0)
+		SNOWPLOW_ID:
+			_tones.play_sample(_samples["snowplow_impact"], -3.0)
+		SURFER_ID:
+			_tones.play_sample(_samples["surfer_ball_land"], -3.0, 0.87)
+		_:
+			_tones.play_sample(_samples["boss_hit"], -3.0)
+
+
+func _play_dialogue(boss_id: String) -> void:
+	if boss_id == Michu.ID or not _tones.playing or not _samples.has("boss_dialogue_voice"):
+		return
+	var pitch: float = BOSS_VOICE_PITCHES[_voice_syllable]
+	_voice_syllable = (_voice_syllable + 1) % BOSS_VOICE_PITCHES.size()
+	_tones.play_sample(_dialogue_sample(boss_id), 0.0, pitch)
+
+
+func _dialogue_sample(boss_id: String) -> AudioStream:
+	# Les événements sans identifiant utilisent la piste de la rencontre en cours.
+	if boss_music.stream == _alien_boss_loop:
+		return _samples["alien_dialogue_voice"]
+	if boss_id == SPIDER_ID or boss_music.stream == _spider_boss_loop:
+		return _samples["spider_dialogue_voice"]
+	if boss_id == SNOWPLOW_ID or boss_music.stream == _snowplow_boss_loop:
+		return _samples["snowplow_dialogue_voice"]
+	match boss_id:
+		SURFER_ID:
+			return _samples["surfer_dialogue_voice"]
+		JACKIE_ID:
+			return _samples["jackie_dialogue_voice"]
+		Gwen.ID:
+			return _samples["gwen_dialogue_voice"]
+	return _samples["boss_dialogue_voice"]
+
 
 func play_spin(completed: int) -> void:
 	# Monter jusqu’à la quatrième figure sans rendre les longues séries stridentes.
-	_play_effect(_samples["spin"], 0.0, [1.0, 1.125, 1.25, 1.5][mini(completed, 3)])
+	_tones.play_sample(_samples["spin"], 0.0, [1.0, 1.125, 1.25, 1.5][mini(completed, 3)])
 
-
-func _play_effect(sample: AudioStream, gain_db: float, pitch: float, offset := 0.0) -> void:
-	if _tones.playing:
-		var playback := _tones.get_stream_playback() as AudioStreamPlaybackPolyphonic
-		playback.play_stream(sample, offset, gain_db, pitch, AudioServer.PLAYBACK_TYPE_DEFAULT, _tones.bus)
 
 func set_suspended(suspended: bool) -> void:
 	for player in [motor, rocket, cue, _tones, boss_music, alien_flight, spider_cannon, surfer_waves]:
 		player.stream_paused = suspended
+
 
 func finish_run() -> void:
 	set_suspended(false)
@@ -397,20 +380,29 @@ func finish_run() -> void:
 		play_cue(AIR_BRAKE)
 		_finish_cue_played = true
 
+
 func update_run(run, braking: bool, dt: float) -> void:
 	var ride_phase: String = run.alien_ride.get("phase", "")
 	_mix_alien_flight(ride_phase == "carry", run.speed, dt)
 	_mix_surfer_waves(run, dt)
+	_update_orders(run)
+	if boss_music.playing:
+		_mix_boss_track(run, dt)
+	if _mix_spider(run):
+		return
+	_mix_engine(run, braking, dt, ride_phase)
+
+
+func _update_orders(run) -> void:
 	# Les ordres se jouent une fois, même si le texte apparaît instantanément.
 	if run.phase == "boss_dialogue" and run.boss != null and run.boss.id == Michu.ID:
 		if cue.stream != MICHU_ORDERS:
 			play_cue(MICHU_ORDERS)
 	elif cue.stream == MICHU_ORDERS:
 		cue.stream = null
-	if boss_music.playing:
-		_mix_boss_track(run, dt)
-	if _mix_spider(run):
-		return
+
+
+func _mix_engine(run, braking: bool, dt: float, ride_phase: String) -> void:
 	if run.phase == "crashing":
 		motor.stop()
 		rocket.stop()
@@ -435,6 +427,10 @@ func update_run(run, braking: bool, dt: float) -> void:
 		rocket.play()
 	elif not rocket_active and rocket.playing:
 		rocket.stop()
+	_sample_motor(run, braking, dt)
+
+
+func _sample_motor(run, braking: bool, dt: float) -> void:
 	# La version navigateur échantillonne le régime au plus toutes les 90 ms.
 	if _sample_time >= 0.0 and run.time - _sample_time < 0.09:
 		return
@@ -459,6 +455,7 @@ func update_run(run, braking: bool, dt: float) -> void:
 	_motor_gain = lerpf(_motor_gain, target_gain, blend)
 	motor.volume_db = linear_to_db(MASTER_GAIN * _motor_gain)
 
+
 func _set_spider_cannon(sample: AudioStream) -> void:
 	if spider_cannon.stream == sample:
 		return
@@ -466,6 +463,7 @@ func _set_spider_cannon(sample: AudioStream) -> void:
 	spider_cannon.stream = sample
 	if sample != null:
 		spider_cannon.play()
+
 
 func _mix_spider(run) -> bool:
 	var encountered: bool = run.boss != null and run.boss.id == SPIDER_ID
@@ -478,7 +476,7 @@ func _mix_spider(run) -> bool:
 	_set_spider_cannon(cannon)
 	if encountered and run.phase == "boss_dialogue" and not _spider_spoke:
 		_spider_spoke = true
-		_play_effect(SPIDER_GROWL, -4.0, 1.0)
+		_tones.play_sample(SPIDER_GROWL, -4.0, 1.0)
 	if not encountered or run.phase != "boss_outro":
 		if _spider_outro_silent and run.phase == "driving":
 			_spider_outro_silent = false

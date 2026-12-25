@@ -176,11 +176,11 @@ func _test_session() -> bool:
 		var collector := peer.race.players[1]
 		collector.lane_x = collector.road_half_width / collector.LANE_WIDTH + 0.25
 		collector.world_heading = atan(collector.road_slope(collector.road_z))
-		collector._update_wheel_contact()
+		collector.motion.update_wheel_contact()
 		driver.speed = driver.target_speed
 		driver._objects.clear()
-		driver._add_object(collector.lane_x, collector.road_z - driver.road_z + 1.0, "snowflake")
-		driver._add_object(2.0, 40.0, "cone")
+		driver.spawns.add_object(collector.lane_x, collector.road_z - driver.road_z + 1.0, "snowflake")
+		driver.spawns.add_object(2.0, 40.0, "cone")
 	host.request_action("resume")
 	if not _check(await _until(func():
 		guest.tick(STEP, neutral)
@@ -278,17 +278,17 @@ func _test_alien_ride(host: Session, guest: Session, neutral: Array[Vector4]) ->
 			player.lane_x = -1.0 if index == 0 else 1.0
 			player.world_heading = atan(Run.road_slope(player.road_z))
 			player.snowplow.clear()
-			player._clear_spells()
-			player._update_wheel_contact()
+			player.spells.clear()
+			player.motion.update_wheel_contact()
 			player.event_happened.connect(func(kind: String, _points: int):
 				if kind == "alien":
 					events.append(index))
 		driver._objects.clear()
 		driver.traffic.clear()
 		driver._traffic._next_spawn = INF
-		driver._next_road_item_z = marker + 240.0
+		driver.spawns._next_road_item_z = marker + 240.0
 		var collector := peer.race.players[1]
-		if not _check(driver._add_object(collector.lane_x, collector.road_z - driver.road_z + 1.0, "alien"),
+		if not _check(driver.spawns.add_object(collector.lane_x, collector.road_z - driver.road_z + 1.0, "alien"),
 				"placement du bonus OVNI sur la route"):
 			return false
 	host.request_action("resume")
@@ -357,7 +357,7 @@ func _test_tricks(host: Session, guest: Session, neutral: Array[Vector4]) -> boo
 	for peer: Session in [host, guest]:
 		for player in peer.race.players:
 			player.speed = Run.INITIAL_TARGET_SPEED
-			player._take_off()
+			player.jumps.take_off()
 	host.request_action("resume")
 	if not _check(await _until(func():
 		guest.tick(STEP, neutral)
@@ -384,8 +384,8 @@ func _test_tricks(host: Session, guest: Session, neutral: Array[Vector4]) -> boo
 				and a.spin_angle > 0.0 and a.spin_angle == b.spin_angle and a.score == b.score,
 				"tonneau de J1 et salto de J2 identiques sur les deux postes"):
 			return false
-		a._reset_jump()
-		b._reset_jump()
+		a.jumps.reset()
+		b.jumps.reset()
 	return true
 
 
@@ -393,13 +393,13 @@ func _test_dodge(host: Session, guest: Session, neutral: Array[Vector4]) -> bool
 	for peer: Session in [host, guest]:
 		var driver := peer.race.camera_run()
 		driver._objects.clear()
-		driver._next_road_item_z = INF
+		driver.spawns._next_road_item_z = INF
 		for player in peer.race.players:
 			# Les 7 m de décalage permettent aux deux bus de rejoindre la même voie.
 			player.road_z = player._road_z_at_course(Run.Road.SECTION_METRES * 14.42)
 			player.lane_x = -1.0 if player.player_index == 0 else 1.0
 			player.world_heading = atan(Run.road_slope(player.road_z))
-			player._update_wheel_contact()
+			player.motion.update_wheel_contact()
 	host.request_action("resume")
 	if not _check(await _until(func():
 		guest.tick(STEP, neutral)
@@ -434,12 +434,12 @@ func _test_magnet_jump(host: Session, guest: Session, neutral: Array[Vector4]) -
 		driver.traffic.clear()
 		driver._traffic._next_spawn = INF
 		for player in peer.race.players:
-			player._clear_spells()
+			player.spells.clear()
 		second.store_spell("super_magnet")
 		var z := second.road_z - driver.road_z + 3.0
-		driver._add_object(-1, z, "double_jump")
-		driver._add_object(1, z, "super_saw")
-		driver._add_object(0, z, "barrier")
+		driver.spawns.add_object(-1, z, "double_jump")
+		driver.spawns.add_object(1, z, "super_saw")
+		driver.spawns.add_object(0, z, "barrier")
 	host.request_action("resume")
 	if not _check(await _until(func():
 		guest.tick(STEP, neutral)
@@ -462,7 +462,7 @@ func _test_magnet_jump(host: Session, guest: Session, neutral: Array[Vector4]) -
 						and peer.race.players[1].spell_queue == ["double_jump"], "partage de l’aimant et suppression de l’obstacle"):
 					return false
 				var driver := peer.race.camera_run()
-				driver._add_object(1, peer.race.players[1].road_z - driver.road_z + 4.0, "ticket")
+				driver.spawns.add_object(1, peer.race.players[1].road_z - driver.road_z + 4.0, "ticket")
 		elif cast == 1:
 			if not _check(host.race.camera_run().objects.is_empty() and guest.race.camera_run().objects.is_empty()
 					and host.race.players[1].impacts == guest.race.players[1].impacts,
@@ -485,8 +485,8 @@ func _test_magnet_jump(host: Session, guest: Session, neutral: Array[Vector4]) -
 		return false
 	for peer: Session in [host, guest]:
 		for player in peer.race.players:
-			player._reset_jump()
-			player._clear_spells()
+			player.jumps.reset()
+			player.spells.clear()
 	return true
 
 
@@ -494,8 +494,8 @@ func _test_spider_discharge(host: Session, guest: Session, neutral: Array[Vector
 	var host_driver := host.race.camera_run()
 	var guest_driver := guest.race.camera_run()
 	for driver in [host_driver, guest_driver]:
-		driver._begin_boss(Spider)
-		driver._finish_boss_intro()
+		driver.encounters.begin(Spider)
+		driver.encounters.finish_intro()
 		driver.continue_boss_dialogue()
 		var boss := driver.boss as Spider
 		boss.target_lane = driver.lane_x
@@ -548,11 +548,11 @@ func _test_michu_radar(host: Session, guest: Session, neutral: Array[Vector4]) -
 	for peer: Session in [host, guest]:
 		var driver := peer.race.camera_run()
 		var second := peer.race.players[1]
-		driver._begin_boss(Run.Michu)
-		driver._finish_boss_intro()
+		driver.encounters.begin(Run.Michu)
+		driver.encounters.finish_intro()
 		driver.continue_boss_dialogue()
 		driver.speed = 40.0
-		driver._add_object(second.lane_x, second.road_z - driver.road_z + 0.1, "radar",
+		driver.spawns.add_object(second.lane_x, second.road_z - driver.road_z + 0.1, "radar",
 			{"lane_count": 1, "speed_limit": 60})
 	host.request_action("resume")
 	if not _check(await _until(func():
@@ -577,13 +577,13 @@ func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -
 	for peer: Session in [host, guest]:
 		var driver := peer.race.camera_run()
 		var second := peer.race.players[1]
-		driver._begin_boss(Run.Surfer)
-		driver._finish_boss_intro()
+		driver.encounters.begin(Run.Surfer)
+		driver.encounters.finish_intro()
 		driver.continue_boss_dialogue()
 		driver.speed = 0.0
 		driver.target_speed = 0.0
 		second.lane_x = -2.5
-		driver._add_object(second.lane_x, second.road_z - driver.road_z + 0.1, Run.Surfer.BALL)
+		driver.spawns.add_object(second.lane_x, second.road_z - driver.road_z + 0.1, Run.Surfer.BALL)
 	host.request_action("resume")
 	if not _check(await _until(func():
 		guest.tick(STEP, neutral)
@@ -629,11 +629,11 @@ func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -
 		for frame in ceili(Run.Surfer.OUTRO_SECONDS / STEP) + 1:
 			peer.race.step(STEP, neutral)
 		driver.road_z = Run.Road.z_for_lap(61) + 50.0
-		driver._update_lap()
+		driver.route.update_lap()
 		driver.objects.clear()
 		var second := peer.race.players[1]
 		second.road_z = second._road_z_at_course(driver.course_z())
-		driver._add_road_loot(second.lane_x, second.road_z - driver.road_z + 0.1, [Run.Surfer.BALL])
+		driver.spawns.add_loot(second.lane_x, second.road_z - driver.road_z + 0.1, [Run.Surfer.BALL])
 	host.request_action("resume")
 	if not _check(await _until(func():
 		guest.tick(STEP, neutral)
@@ -666,14 +666,14 @@ func _test_airstyle(host: Session, guest: Session, neutral: Array[Vector4]) -> b
 		var events := rewards[index]
 		peer.race.start(78, false, peer.unlocked_powers) # J2 obtient un ULTRA à quatre figures.
 		var driver := peer.race.camera_run()
-		driver._clear_road_objects()
+		driver.spawns.clear_objects()
 		driver.traffic.clear()
-		driver._next_road_item_z = INF
+		driver.spawns._next_road_item_z = INF
 		driver._traffic._next_spawn = INF
-		driver._add_object(peer.race.players[1].lane_x, 0.1, "warp")
+		driver.spawns.add_object(peer.race.players[1].lane_x, 0.1, "warp")
 		for player in peer.race.players:
 			var pilot := player.player_index
-			player._encounter({"type": "spring"})
+			player.contacts.encounter({"type": "spring"})
 			player.store_spell("jump")
 			player.event_happened.connect(func(kind: String, _points: int):
 				if kind == "airstyle":
@@ -753,11 +753,11 @@ func _test_epic(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
 	for peer: Session in [host, guest]:
 		peer.race.start(42)
 		var driver := peer.race.camera_run()
-		driver._clear_road_objects()
+		driver.spawns.clear_objects()
 		driver.traffic.clear()
-		driver._next_road_item_z = INF
+		driver.spawns._next_road_item_z = INF
 		driver._traffic._next_spawn = INF
-		driver._add_object(0.0, 25.0, "barrier")
+		driver.spawns.add_object(0.0, 25.0, "barrier")
 		driver._traffic.add_vehicle("car", -1, 0.0, 45.0)
 		driver.store_spell("ultra_cat")
 		peer.race.players[1].store_spell("ultra_moth")

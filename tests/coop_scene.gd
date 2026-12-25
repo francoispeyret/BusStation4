@@ -26,11 +26,11 @@ func _verify() -> void:
 	await process_frame
 	_check(game.get_node("%Coop").visible, "L’accès coop doit être visible à l’accueil.")
 	game.get_node("%Coop").pressed.emit()
-	var menu: Node = game._coop_menu
+	var menu: Node = game.coop.menu
 	menu.find_child(Session.KEYBOARD, true, false).pressed.emit()
 	var action1 := menu.find_child("ActionJ1", true, false) as Button
 	var action2 := menu.find_child("ActionJ2", true, false) as Button
-	var session: Session = game._coop
+	var session: Session = game.coop.session
 	await _verify_guidance(menu, session)
 	session.select_coach(0, "imperiale")
 	_check(session.players[0].coach == "alpin", "Le choix d’un bus verrouillé doit être refusé.")
@@ -67,7 +67,7 @@ func _verify() -> void:
 	# Les contacts contrôlés ci-dessous utilisent les objets ajoutés par le test.
 	p1.objects.clear()
 	p1.traffic.clear()
-	p1._next_road_item_z = INF
+	p1.spawns._next_road_item_z = INF
 	p1._traffic._next_spawn = INF
 	_verify_keypad(game)
 	_key(KEY_L, true)
@@ -144,17 +144,17 @@ func _verify() -> void:
 	game._pause()
 	_check(session.paused, "La pause doit suspendre toute la course.")
 	_check(game.get_node("%SaveRun").is_visible_in_tree(), "La pause propose la sauvegarde en coop locale.")
-	game._show_credits()
+	game.menu.show_credits()
 	game.get_node("%TrailerButton").pressed.emit()
-	_check(session.paused and game._trailer != null, "Les crédits gardent la coop en pause pendant le film.")
+	_check(session.paused and game.showcase.trailer != null, "Les crédits gardent la coop en pause pendant le film.")
 	game._request_finish()
-	_check(game._trailer == null and road.visible and not game.get_node("%Menu").visible,
+	_check(game.showcase.trailer == null and road.visible and not game.get_node("%Menu").visible,
 		"La reprise de la simulation coop ferme le film et retrouve la route partagée.")
 	for frame in 300:
 		await physics_frame
 		if session.finished:
 			break
-	_check(session.finished and game._coop_score_queue.size() == 2, "Les deux scores doivent être proposés à la signature.")
+	_check(session.finished and game.scores.pending_players.size() == 2, "Les deux scores doivent être proposés à la signature.")
 	var initials: LineEdit = game.get_node("%Initials")
 	_check(game.get_node("%Menu/Layout/Board/Card").is_visible_in_tree()
 		and game.get_node("%More").is_visible_in_tree() and game.get_node("%CommandsButton").is_visible_in_tree()
@@ -169,15 +169,15 @@ func _verify() -> void:
 	game.get_node("%PanelBack").pressed.emit()
 	game._on_primary()
 	_check(session.race == null and menu.visible, "Rejouer doit revenir au catalogue coop.")
-	game._back_from_coop()
-	game._back_from_coop()
+	game.coop.back()
+	game.coop.back()
 	_check(game.get_node("%Coop").visible and not menu.visible, "Retour doit restaurer l’accueil de l’arcade.")
 	_check(initials.placeholder_text == "ABC" and initials.accessibility_name == "Tes trois initiales",
 		"Le retour au solo retire les indications de signature coop.")
 	await _verify_solo_spell_controls(game)
 	root.remove_child(game)
 	game.free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	if _failures == 0:
 		print("Scène coop vérifiée : catalogue, cadrage partagé, PV, conduite, bonus, retour au quai et résultats.")
 	quit(0 if _failures == 0 else 1)
@@ -212,8 +212,8 @@ func _verify_guidance(menu: Control, session: Session) -> void:
 
 
 func _verify_keypad(game: Node) -> void:
-	var first = game._coop_drivers[0]
-	var second = game._coop_drivers[1]
+	var first = game.coop.drivers[0]
+	var second = game.coop.drivers[1]
 	var expected := {
 		KEY_KP_4: Vector4(-1, 0, 0, 0),
 		KEY_KP_6: Vector4(1, 0, 0, 0),
@@ -256,14 +256,14 @@ func _verify_spell_controls(game: Node, first: Run, second: Run) -> void:
 	_key(KEY_SPACE, true)
 	_key(KEY_SPACE, false)
 	game._physics_process(1.0 / Engine.physics_ticks_per_second)
-	_check(first.active_spell == "balloon" and second.active_spell.is_empty() and not game._coop.paused,
+	_check(first.active_spell == "balloon" and second.active_spell.is_empty() and not game.coop.session.paused,
 		"Espace active le pouvoir de J1 en laissant J2 et la pause indépendants.")
 	_key(KEY_0, true)
 	_key(KEY_0, false)
 	game._physics_process(1.0 / Engine.physics_ticks_per_second)
 	_check(second.active_spell == "balloon", "0 active le pouvoir de J2.")
-	first._clear_spells()
-	second._clear_spells()
+	first.spells.clear()
+	second.spells.clear()
 	game._render_coop_race(0.0)
 
 
@@ -281,7 +281,7 @@ func _verify_solo_spell_controls(game: Node) -> void:
 	game._physics_process(step)
 	_check(state.active_spell == "balloon" and game.get_node("%HUD").visible,
 		"En solo, Espace lance le pouvoir et laisse la course active.")
-	state._clear_spells()
+	state.spells.clear()
 	state.spell_queue.append("balloon")
 	_press_pad_button(0, JOY_BUTTON_A)
 	game._physics_process(step)
@@ -295,8 +295,8 @@ func _verify_shared_camera(game: Node, first: Run, second: Run) -> void:
 	var course_z := first.course_z()
 	var limit := Run.MAX_DEPTH_OFFSET
 	var rear_framing := Vector2.ZERO
-	first._reward("dodge", 10)
-	second._reward("dodge", 10, 0, 2)
+	first.scoring.reward("dodge", 10)
+	second.scoring.reward("dodge", 10, 0, 2)
 	var gains := game.get_node("%ScoreGains")
 	_check(gains.get_child_count() == 2 and gains.get_child(0).text == "+10pts" and gains.get_child(1).text == "+20pts",
 		"Les deux pilotes voient leurs gains d’esquive simultanés.")
@@ -439,7 +439,7 @@ func _verify_shared_rocket(game: Node, driver: Run, partner: Run) -> void:
 	driver.traffic.clear()
 	for pilot: Run in [driver, partner]:
 		game.get_node("%Notice").reset_notices()
-		driver._add_object(pilot.lane_x, pilot.road_z - driver.road_z + 1.0, "rocket")
+		driver.spawns.add_object(pilot.lane_x, pilot.road_z - driver.road_z + 1.0, "rocket")
 		game._physics_process(STEP)
 		_check(not meter._rocket_active and not audio.rocket.playing and pilot.release_spell(),
 			"J%d garde la fusée en réserve jusqu’à l’appui." % (pilot.player_index + 1))
@@ -460,13 +460,13 @@ func _verify_coop_bumper(game: Node, driver: Run, partner: Run) -> void:
 	const STEP := 1.0 / 60.0
 	var notice := game.get_node("%Notice")
 	for pilot: Run in [driver, partner]:
-		driver._add_object(pilot.lane_x, pilot.road_z - driver.road_z + 1.0, "bumper")
+		driver.spawns.add_object(pilot.lane_x, pilot.road_z - driver.road_z + 1.0, "bumper")
 		game._physics_process(STEP)
 		var combo := pilot.combo_hundredths
 		var other: Run = pilot.teammate()
 		var other_protection := other.bumper_health
 		notice.reset_notices()
-		driver._add_object(pilot.lane_x, pilot.road_z - driver.road_z + 1.0, "barrier")
+		driver.spawns.add_object(pilot.lane_x, pilot.road_z - driver.road_z + 1.0, "barrier")
 		game._physics_process(STEP)
 		_check(pilot.bumper_health == 0.75 and other.bumper_health == other_protection
 			and pilot.health == Run.MAX_HEALTH and pilot.combo_hundredths == combo,
@@ -488,11 +488,11 @@ func _verify_revival(game: Node, survivor: Run, destroyed: Run) -> void:
 		player.target_speed = Run.INITIAL_TARGET_SPEED
 	survivor.objects.clear()
 	survivor._traffic.vehicles.clear()
-	survivor._next_road_item_z = approach + 400.0
+	survivor.spawns._next_road_item_z = approach + 400.0
 	survivor._traffic._next_spawn = approach + 400.0
 	survivor.health = 1.25
 	destroyed.health = 1.0
-	destroyed._hit_traffic("bus", 1.0)
+	destroyed.damage.hit_traffic("bus", 1.0)
 	var road := game.get_node("Road")
 	var hud := game.get_node("%CoopHUD")
 	game._physics_process(STEP)
@@ -539,22 +539,22 @@ func _verify_revival(game: Node, survivor: Run, destroyed: Run) -> void:
 
 func _verify_boss_dialogue(game: Node, session: Session) -> void:
 	var driver := session.race.camera_run()
-	driver._begin_boss(Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP])
-	driver._finish_boss_intro()
+	driver.encounters.begin(Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP])
+	driver.encounters.finish_intro()
 	game._physics_process(1.0 / 60.0)
 	var message: Label = game.get_node("%BossDialogue/Speech/Contents/Message")
-	game._coop_drivers[0].gamepad = 0
+	game.coop.drivers[0].gamepad = 0
 	_press_pad_button(1, JOY_BUTTON_A)
 	_check(message.visible_characters < message.text.length(),
 		"Une manette non attribuée ne peut pas faire avancer le dialogue coop.")
 	_press_pad_button(0, JOY_BUTTON_LEFT_SHOULDER)
-	_check(game._coop_drivers[0].consume_dodge_request() == 0, "L1 dans le dialogue ne prépare aucune esquive.")
+	_check(game.coop.drivers[0].consume_dodge_request() == 0, "L1 dans le dialogue ne prépare aucune esquive.")
 	_check(message.visible_characters == message.text.length() and driver.phase == "boss_dialogue",
 		"Un bouton quelconque d’une manette attribuée affiche tout le texte du dialogue coop.")
 	_press_pad_button(0, JOY_BUTTON_START)
 	_check(not session.paused and session.race.players.all(func(player): return player.phase == "driving"),
 		"Start valide le dialogue coop pour les deux joueurs sans mettre la course en pause.")
-	game._coop_drivers[0].gamepad = -1
+	game.coop.drivers[0].gamepad = -1
 
 
 func _press_pad_button(device: int, button: JoyButton) -> void:

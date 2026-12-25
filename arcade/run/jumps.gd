@@ -1,0 +1,279 @@
+extends "res://arcade/run/controller.gd"
+## Décollage, trajectoire aérienne, figures et récompense à la réception.
+
+var _airstyle_draws := 0
+var _jump_progress := 0.0
+var _jump_start_height := 0.0
+var _jump_rate := 0.0
+var _jump_peak := 0.0
+var _jump_scale := 1.0
+var _held_axes := Vector2.ZERO
+var _queued_spin := Vector3.ZERO
+var _spin_elapsed := 0.0
+var _spin_duration := 0.0
+
+
+func reset_for_start() -> void:
+	var run := current_run()
+	_held_axes = Vector2.ZERO
+	_airstyle_draws = 0
+	run.airstyle_figures = 0
+	run.airstyle_reward = ""
+	run.airstyle_rarity = ""
+
+
+func take_off(event := "jump") -> void:
+	var run := current_run()
+	run.motion.end_dodge()
+	var rabbit := run.can_rabbit_jump()
+	var has_spring := rabbit or run.spring_ready
+	var second := event == "double_jump_again"
+	if not second:
+		run.airstyle_count = 0
+	if has_spring or event != "jump":
+		var impulse := run.bonuses.record_impact("spell_jump", 0.62)
+		impulse.second = second
+		impulse.spring = has_spring
+	if not rabbit:
+		if run.super_spring_charges > 0:
+			run.super_spring_charges -= 1
+		run.spring_ready = run.super_spring_charges > 0
+	_jump_scale = 1.0
+	if has_spring:
+		_jump_scale = SPRING_JUMP_SCALE
+	elif run.active_bonus == "shock_absorber":
+		_jump_scale = SHOCK_JUMP_SCALE
+	var momentum := clampf((run.speed - 30.0) / 115.0, 0.0, 1.0)
+	_jump_progress = 0.0
+	var duration := SPRING_JUMP_SECONDS if has_spring else (0.60 + 0.68 * momentum) * _jump_scale
+	_jump_peak = (1.75 + 2.9 * momentum) * _jump_scale
+	_jump_start_height = 0.45 * _jump_scale
+	if second or has_spring:
+		# Plafonner le vrai sommet de la parabole, départ du bus compris.
+		var peak := _jump_peak + _jump_start_height * 0.5 + _jump_start_height ** 2 / (16.0 * _jump_peak)
+		_jump_start_height = run.jump_height if second else 0.45
+		var rise := minf(peak, SPRING_JUMP_HEIGHT) - _jump_start_height
+		if second:
+			rise = clampf(DOUBLE_JUMP_HEIGHT - _jump_start_height, 0.0, peak)
+		_jump_peak = ((sqrt(rise) + sqrt(rise + _jump_start_height)) * 0.5) ** 2
+		if second and not has_spring:
+			duration *= sqrt(_jump_peak / peak)
+	_jump_rate = maxf(1.0 / duration, run.speed / (3.6 * MAX_JUMP_METRES))
+	run.jump_height = _jump_start_height
+	run.motion.update_wheel_contact()
+	# Le lapin permet de prolonger le même saut à volonté. Seul le départ
+	# depuis le sol marque des points, les figures restent comptées en vol.
+	if rabbit and second:
+		run.scoring.record("rabbit_bounce")
+	else:
+		run.scoring.reward("spring_jump" if has_spring and event == "jump" else event, 200 if has_spring else 100, 10)
+
+
+func read_spin_input(steering: float, depth: float) -> void:
+	var run := current_run()
+	# Suivre les deux axes dès le sol. Une direction maintenue au décollage
+	# laisse l'autre libre et ne relance jamais une figure toute seule.
+	var axes := Vector2(signf(steering) if absf(steering) >= SPIN_THRESHOLD else 0.0,
+		signf(depth) if absf(depth) >= SPIN_THRESHOLD else 0.0)
+	var lateral := axes.x != 0.0 and axes.x != _held_axes.x
+	var longitudinal := axes.y != 0.0 and axes.y != _held_axes.y
+	_held_axes = axes
+	if run.phase == "driving" and run.hypnosis_distance_remaining > 0.0:
+		axes = -axes
+	if lateral and (not longitudinal or absf(steering) >= absf(depth)):
+		request_spin(Vector3.FORWARD * axes.x)
+	elif longitudinal:
+		request_spin(Vector3.LEFT * axes.y)
+
+
+func airtime_left() -> float:
+	var run := current_run()
+	if run.phase == "crashing":
+		return CRASH_SECONDS * (CRASH_TOUCHDOWN - run.crash_progress)
+	# Le ballon et l’OVNI modifient aussi jump_height, mais seul un tremplin initialise _jump_rate.
+	if run.phase == "driving" and _jump_rate > 0.0:
+		return (1.0 - _jump_progress) / _jump_rate
+	return 0.0
+
+
+func request_spin(axis: Vector3) -> void:
+	var run := current_run()
+	# Accepter un appui un peu avant la fin du tour, sans prolonger le vol.
+	var remaining := _spin_duration - _spin_elapsed
+	var airtime := airtime_left()
+	if remaining > SPIN_BUFFER_SECONDS or airtime < remaining + MIN_SPIN_SECONDS:
+		return
+	if run.spin_axis != Vector3.ZERO:
+		_queued_spin = axis
+	else:
+		_start_spin(axis, airtime)
+
+
+func _start_spin(axis: Vector3, airtime: float) -> void:
+	var run := current_run()
+	run.spin_axis = axis
+	_spin_duration = minf(SPIN_SECONDS, airtime)
+	if run.phase == "driving":
+		run.spin_points = run.scoring.reward("spin", 50, 5)
+
+
+func advance_spin(dt: float) -> void:
+	var run := current_run()
+	if run.spin_axis == Vector3.ZERO:
+		return
+	_spin_elapsed += dt
+	if _spin_elapsed + 1e-8 >= _spin_duration:
+		# Une impulsion ou une figure mise en attente ne compte pas encore.
+		if _jump_rate > 0.0 and run.phase in ["driving", "pulling_in", "boss_intro"]:
+			run.airstyle_count += 1
+		var next := _queued_spin
+		var excess := maxf(0.0, _spin_elapsed - _spin_duration)
+		_reset_spin()
+		if next == Vector3.ZERO or airtime_left() <= 0.0:
+			return
+		# La fraction du pas après le premier tour appartient déjà au second.
+		_start_spin(next, airtime_left() + excess)
+		_spin_elapsed = excess
+	run.spin_angle = TAU * smoothstep(0.0, _spin_duration, _spin_elapsed)
+
+
+func _reset_spin() -> void:
+	var run := current_run()
+	run.spin_axis = Vector3.ZERO
+	run.spin_angle = 0.0
+	run.spin_points = 0
+	_queued_spin = Vector3.ZERO
+	_spin_duration = 0.0
+	_spin_elapsed = 0.0
+
+
+func land_before(seconds: float) -> void:
+	var run := current_run()
+	if run.jump_height <= 0.0 or _jump_rate <= 0.0:
+		return
+	var rate := (1.0 - _jump_progress) / maxf(0.1, seconds - 0.1)
+	if rate <= _jump_rate:
+		return
+	# Raccourcir la parabole sans déplacer le bus ni accélérer sa montée.
+	# Le terme entre parenthèses dans _advance_jump reste identique à cet instant.
+	var peak := _jump_peak * _jump_rate / rate
+	_jump_start_height += 4.0 * (_jump_peak - peak) * _jump_progress
+	_jump_peak = peak
+	_jump_rate = rate
+
+
+func advance(dt: float) -> void:
+	var run := current_run()
+	var elapsed := run.balloon_elapsed
+	if elapsed >= 0.0:
+		if elapsed < BALLOON_BURST_AT:
+			run.jump_height = BALLOON_HEIGHT * smoothstep(0.0, BALLOON_TRANSITION_SECONDS, elapsed)
+		elif elapsed < BALLOON_TOUCHDOWN:
+			var fall := inverse_lerp(BALLOON_BURST_AT, BALLOON_TOUCHDOWN, elapsed)
+			run.jump_height = BALLOON_HEIGHT * (1.0 - fall * fall)
+		else:
+			var rebound := inverse_lerp(BALLOON_TOUCHDOWN, BALLOON_SECONDS, elapsed)
+			run.jump_height = 0.65 * 4.0 * rebound * (1.0 - rebound)
+		return
+	if run.jump_height == 0.0:
+		return
+	# La fusée d’un des pilotes peut accélérer les deux bus après le décollage.
+	_jump_rate = maxf(_jump_rate, run.speed / (3.6 * MAX_JUMP_METRES))
+	_jump_progress = minf(1.0, _jump_progress + dt * _jump_rate)
+	run.jump_height = (_jump_start_height + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
+	advance_spin(dt)
+	if _jump_progress == 1.0:
+		var figures := run.airstyle_count
+		reset()
+		if run.active_spell in ["jump", "double_jump"]:
+			run.spells.advance()
+		if figures >= Talents.airstyle_small_threshold(run.talent_ranks) and run.health > 0.0 \
+				and run.phase in ["driving", "pulling_in", "boss_intro"]:
+			grant_airstyle(figures)
+
+
+func grant_airstyle(figures: int) -> void:
+	var run := current_run()
+	# Même récompense à la reprise et en LAN, sans modifier la route ni le tirage de l’autre pilote.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(run.course_seed, run.player_index, _airstyle_draws))
+	_airstyle_draws += 1
+	run.airstyle_figures = figures
+	run.airstyle_rarity = _airstyle_rarity(figures, rng.randi_range(1, 100), run.talent_ranks)
+	var choices: Array[String] = []
+	var driver = run.world_driver()
+	# Un GIGA encore verrouillé laisse place aux ULTRA disponibles.
+	var giga: bool = figures >= 8 and driver._road_loot_unlocked(EpicSpell.GIGA)
+	if run.airstyle_rarity == "EPIC" and not giga and not ULTRA_SPELLS.any(driver._road_loot_unlocked):
+		# La fusée est accessible dès le départ, même sans autre pouvoir rare.
+		run.airstyle_rarity = "R"
+	for kind: String in AIRSTYLE_REWARDS[run.airstyle_rarity]:
+		if run.airstyle_rarity == "EPIC" and (kind == EpicSpell.GIGA) != giga:
+			continue
+		if not driver._road_loot_unlocked(kind):
+			continue
+		# Le duel de Brice met de côté jusqu’à une file d’OVNI par pilote.
+		if kind == "alien" and (run.boss != null or run.spell_queue.count(kind) + run.airstyle_pending.count(kind) >= run.spell_capacity()):
+			continue
+		if kind == "warp" and (run.phase != "driving" or driver.phase != "driving"):
+			continue
+		choices.append(kind)
+	run.airstyle_reward = choices[rng.randi_range(0, choices.size() - 1)]
+	if run.airstyle_reward in SPELLS:
+		# Le saut qui vient de se terminer occupe encore son socle pendant le fondu.
+		if run.active_spell == "jump" and run.spells._spell_finished_at >= 0.0 and run.spell_queue.size() >= run.spell_capacity():
+			run.spells.consume(0)
+			run.active_spell = ""
+		if not run.store_spell(run.airstyle_reward):
+			run.airstyle_pending.append(run.airstyle_reward)
+	else:
+		run.bonuses.apply(run.airstyle_reward)
+	var burst := run.bonuses.record_impact("airstyle", 1.15)
+	burst.figures = figures
+	burst.rarity = run.airstyle_rarity
+	burst.reward = run.airstyle_reward
+	run.scoring.record("airstyle")
+
+
+func reset() -> void:
+	var run := current_run()
+	run.jump_height = 0.0
+	run.airstyle_count = 0
+	_jump_start_height = 0.0
+	_reset_spin()
+	_jump_progress = 0.0
+	_jump_rate = 0.0
+	_jump_peak = 0.0
+	_jump_scale = 1.0
+
+
+func valid() -> bool:
+	var run := current_run()
+	if not is_finite(_jump_start_height) or _jump_start_height < 0.0:
+		return false
+	if not is_finite(_jump_rate) or _jump_rate < 0.0 or (_jump_rate > 0.0) != (_jump_peak > 0.0):
+		return false
+	if not is_finite(run.spin_angle) or not is_finite(_spin_duration) or not is_finite(_spin_elapsed):
+		return false
+	for axis: Vector3 in [run.spin_axis, _queued_spin]:
+		if axis.abs() not in [Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+			return false
+	return _valid_airstyle(run)
+
+
+func _valid_airstyle(run: Run) -> bool:
+	if run.airstyle_count < 0 or _airstyle_draws < 0 or run.airstyle_pending.size() > _airstyle_draws:
+		return false
+	if _airstyle_draws == 0:
+		if run.airstyle_figures != 0 or not run.airstyle_rarity.is_empty() or not run.airstyle_reward.is_empty():
+			return false
+	else:
+		# La course garde les talents de son départ, même après une réinitialisation au garage.
+		var figures := run.airstyle_figures
+		if figures < Talents.airstyle_small_threshold(run.talent_ranks) \
+				or (figures < Talents.airstyle_big_threshold(run.talent_ranks) and run.airstyle_rarity in ["R", "EPIC"]) \
+				or (figures < 8 and run.airstyle_reward == EpicSpell.GIGA) \
+				or (figures >= 8 and run._road_loot_unlocked(EpicSpell.GIGA) and run.airstyle_reward != EpicSpell.GIGA) \
+				or run.airstyle_reward not in AIRSTYLE_REWARDS.get(run.airstyle_rarity, []):
+			return false
+	return true

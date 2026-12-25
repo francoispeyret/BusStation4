@@ -3,6 +3,7 @@ extends RefCounted
 ## les flottants, les vecteurs et les conteneurs typés, sans sérialiser d'Object.
 
 const Run := preload("res://arcade/run.gd")
+const Controller := preload("res://arcade/run/controller.gd")
 const CoopRun := preload("res://arcade/coop_run.gd")
 const Lots := preload("res://view/biomes/city_lots.gd")
 const SnowCourse := preload("res://arcade/bosses/snow_course.gd")
@@ -14,7 +15,6 @@ const SKIPPED := [
 	"boss", "defeated_boss", "michu_lap", "objects",
 	"traffic", "boarding_progress", "jump_progress", "jump_scale", "can_spin", "balloon_elapsed",
 	"spell_progress", "hypnosis_distance_remaining", "alien_ride",
-	"_defer_warps", "_pending_warps",
 ]
 
 
@@ -35,7 +35,7 @@ static func encode_coop(race: CoopRun) -> PackedByteArray:
 	var second := race.players[1]
 	return var_to_bytes({
 		"driver": race.camera_run().player_index,
-		"shared_generators": first._placement_rng == second._placement_rng,
+		"shared_generators": first.spawns._placement_rng == second.spawns._placement_rng,
 		"players": [_capture(first), _capture(second)],
 	})
 
@@ -90,8 +90,10 @@ static func decode(bytes: PackedByteArray) -> Run:
 		data._michu_lap = 0
 	# Une course sauvegardée avant le garage doit reprendre avec sa physique initiale.
 	if not data.has("career") and not data.has("talent_ranks"):
-		for key in ["career", "talent_ranks", "_rocket_roll_lap", "_slip_scale"]:
-			data[key] = run.get(key)
+		data.career = run.career
+		data.talent_ranks = run.talent_ranks
+		data._rocket_roll_lap = run.spawns._rocket_roll_lap
+		data._slip_scale = run.motion._slip_scale
 	# Sans historique des quêtes, le profil fixera les cibles au chargement.
 	if not data.has("quests"):
 		data.quests = _capture(run.quests)
@@ -110,7 +112,7 @@ static func decode(bytes: PackedByteArray) -> Run:
 		data._queued_spin = Vector3.ZERO
 	var old_queue: bool = not data.has("_legacy_spells")
 	if old_queue:
-		data._legacy_spells = run._legacy_spells
+		data._legacy_spells = run.spells._legacy_spells
 	if data.get("_boss") is Dictionary and data._boss.get("boss_lap") == Run.SURFER_BOSS_LAP:
 		data._boss.get_or_add("reserved_aliens", Vector2i.ZERO)
 	if not _restore(run, data) or run.player_count != 1 or run.player_index != 0 or run.finished or run.lanes != Run.LANES:
@@ -125,117 +127,56 @@ static func decode(bytes: PackedByteArray) -> Run:
 			run.talent_ranks.capacity = Run.Talents.LIMITS.capacity
 		var slots := run.spell_capacity()
 		if run.spell_queue.size() > slots:
-			run._legacy_spells = run.spell_queue.slice(slots)
+			run.spells._legacy_spells = run.spell_queue.slice(slots)
 			run.spell_queue.resize(slots)
 	return run if _validate_player(run) else null
 
 
 static func _validate_player(run: Run) -> bool:
-	if not Run.EpicSpell.valid(run) or not run.powers.valid():
+	if not Run.EpicSpell.valid(run) or not run.powers.valid() or not run.quests.valid():
 		return false
-	if run._peak_difficulty < run._difficulty_percent or run._peak_difficulty < Run.RoadDensity.START_PERCENT \
-			or run._peak_difficulty % Run.RoadDensity.LAP_STEP != 0:
-		return false
-	if not is_finite(run._speedrun_start) or run._speedrun_ms < 0 \
-			or run._boss_wins.size() > Run.Career.BOSSES.size() \
-			or (run._speedrun_ms > 0) != (run._boss_wins.size() == Run.Career.BOSSES.size()):
-		return false
-	for id in run._boss_wins:
-		if id not in Run.Career.BOSSES or run._boss_wins.count(id) != 1:
-			return false
 	if not Run.Talents.valid_ranks(run.talent_ranks) or (not run.career and not run.talent_ranks.is_empty()):
 		return false
-	if run.airstyle_count < 0 or run._airstyle_draws < 0 or run.airstyle_pending.size() > run._airstyle_draws:
+	if not run.route.valid_difficulty() or not run.scoring.valid_records() or not run.spawns.valid():
 		return false
-	if run._airstyle_draws == 0:
-		if run.airstyle_figures != 0 or not run.airstyle_rarity.is_empty() or not run.airstyle_reward.is_empty():
-			return false
-	else:
-		# La course garde les talents de son départ, même après une réinitialisation au garage.
-		var figures := run.airstyle_figures
-		if figures < Run.Talents.airstyle_small_threshold(run.talent_ranks) \
-				or (figures < Run.Talents.airstyle_big_threshold(run.talent_ranks) and run.airstyle_rarity in ["R", "EPIC"]) \
-				or (figures < 8 and run.airstyle_reward == Run.EpicSpell.GIGA) \
-				or (figures >= 8 and run._road_loot_unlocked(Run.EpicSpell.GIGA) and run.airstyle_reward != Run.EpicSpell.GIGA) \
-				or run.airstyle_reward not in Run.AIRSTYLE_REWARDS.get(run.airstyle_rarity, []):
-			return false
-	if not run.airstyle_pending.is_empty():
-		if run.spell_queue.size() != run.spell_capacity():
-			return false
-		for kind in run.airstyle_pending:
-			if kind not in Run.SPELLS:
-				return false
-	if run.super_shield_charges < 0 or run.super_shield_charges > 3 or (run.super_shield_charges > 0 and not run.shield_active) \
-			or run.super_spring_charges < 0 or run.super_spring_charges > 3 or (run.super_spring_charges > 0 and not run.spring_ready) \
-			or not is_finite(run._jump_start_height) or run._jump_start_height < 0.0:
+	if not run.motion.valid() or not run.jumps.valid() or not run.bonuses.valid() or not run.spells.valid_queue():
 		return false
-	for kind in run.spell_queue:
-		if kind not in Run.SPELLS:
-			return false
-	if not run.active_spell.is_empty() and (run.spell_queue.is_empty() or run.active_spell != run.spell_queue[0]):
-		return false
-	if not run.quests.valid() or run._recent_patterns.size() > Run.RoadPatterns.HISTORY:
-		return false
-	for plan in run._traffic.pattern_queue:
-		if not plan.get("z") is float or not is_finite(plan.z) or not plan.get("lane") is float \
-				or absf(plan.lane) != run.lanes.back() or not plan.get("direction") is int or plan.direction not in [-1, 1]:
-			return false
-	for axis: Vector3 in [run.spin_axis, run._queued_spin]:
-		if axis.abs() not in [Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
-			return false
-	if not is_finite(run.spin_angle) or not is_finite(run._spin_duration) or not is_finite(run._spin_elapsed):
-		return false
-	if not is_finite(run._jump_rate) or run._jump_rate < 0.0 or (run._jump_rate > 0.0) != (run._jump_peak > 0.0):
-		return false
-	if run._recent_dodges.size() > run.talent_ranks.get("dodge", 0):
-		return false
-	var previous_dodge := 0.0
-	for dodge_time in run._recent_dodges:
-		if not is_finite(dodge_time) or dodge_time < previous_dodge or dodge_time > run.time:
-			return false
-		previous_dodge = dodge_time
-	if run._rocket_roll_lap < 0 or not is_finite(run._slip_scale) or run._slip_scale < 0.7 or run._slip_scale > 1.0:
-		return false
-	if not run._legacy_spells.is_empty():
-		if not run.career or run.spell_queue.size() != run.spell_capacity() or run._legacy_spells.size() > 3:
-			return false
-		for spell in run._legacy_spells:
-			if spell not in Run.SPELLS:
-				return false
 	if run.scenic or run.lap < 1 or run.biome not in Run.BIOMES or run.score < 0 \
 			or not is_finite(run.health) or run.health < 0.0 or run.health > Run.MAX_HEALTH \
 			or not is_finite(run.distance) or run.distance < 0.0 or not is_finite(run.time) or run.time < 0.0 \
 			or not is_finite(run.road_z) or not is_finite(run._phase_time) or run._phase_time < 0.0 \
 			or not is_finite(run.speed) or not is_finite(run.lane_x) or not is_finite(run.world_heading) \
-			or run.rear_wheels.size() != 2 or run.spell_queue.size() > run.spell_capacity():
+			or run.rear_wheels.size() != 2:
 		return false
-	if run.phase in CoopRun.STOP_PHASES:
-		# Le second bus suit la manœuvre du pilote sans courbe ni horloge propres.
-		if run.world_driver() == run and (not is_finite(run._service_duration) or run._service_duration <= 0.0 \
-				or run._phase_time > run._service_duration or run._service_path.point_count < 2):
-			return false
-	elif run.phase == "respawning":
-		if run.world_driver() == run or run._service_path.point_count < 2 \
-				or not is_finite(run._service_duration) or run._service_duration <= 0.0:
-			return false
-	elif run.phase in CoopRun.BOSS_PHASES:
-		if run.boss == null:
-			return false
-	elif run.phase not in ["starting", "driving", "crashing", "stopping"]:
-		return false
-	if not run.active_bonus.is_empty() and not Run.BONUS_METRES.has(run.active_bonus):
+	if not _valid_phase(run):
 		return false
 	if run.boss is Run.Surfer:
-		if run.player_count == 1 and run.boss.pickup_footprints.has(Run.Surfer.BALL):
-			# Avant la mise en réserve, cette empreinte déclenchait le renvoi au contact.
-			run.boss.pickup_footprints.erase(Run.Surfer.BALL)
-			run.boss.instruction = Run.Surfer.INSTRUCTION
-			if run.phase == "driving":
-				run._prepare_surfer_spells()
-		var reserved: Vector2i = run.boss.reserved_aliens
-		var count := reserved[run.player_index]
-		if (run.player_count == 1 and reserved.y != 0) or count < 0 or count > run.spell_capacity() + (3 if run.career else 0):
-			return false
+		return _restore_surfer_spells(run)
+	return true
+
+
+static func _valid_phase(run: Run) -> bool:
+	if run.phase in CoopRun.STOP_PHASES:
+		# Le second bus suit la manœuvre du pilote sans courbe ni horloge propres.
+		return run.world_driver() != run or (run.stops.valid_path() and run.stops.remaining_time() >= 0.0)
+	if run.phase == "respawning":
+		return run.world_driver() != run and run.stops.valid_path()
+	if run.phase in CoopRun.BOSS_PHASES:
+		return run.boss != null
+	return run.phase in ["starting", "driving", "crashing", "stopping"]
+
+
+static func _restore_surfer_spells(run: Run) -> bool:
+	if run.player_count == 1 and run.boss.pickup_footprints.has(Run.Surfer.BALL):
+		# Avant la mise en réserve, cette empreinte déclenchait le renvoi au contact.
+		run.boss.pickup_footprints.erase(Run.Surfer.BALL)
+		run.boss.instruction = Run.Surfer.INSTRUCTION
+		if run.phase == "driving":
+			run.encounters.prepare_surfer_spells()
+	var reserved: Vector2i = run.boss.reserved_aliens
+	var count := reserved[run.player_index]
+	if (run.player_count == 1 and reserved.y != 0) or count < 0 or count > run.spell_capacity() + (3 if run.career else 0):
+		return false
 	return true
 
 
@@ -256,6 +197,8 @@ static func _fields(source: RefCounted) -> Array[Dictionary]:
 				continue
 			if source._world_driver != null and field.name in ["passengers", "powers"]:
 				continue
+		if source is Controller and field.name in ["_owner", "_defer_warps", "_pending_warps"]:
+			continue
 		if source is Run.AttackSpell and field.name == "progress":
 			continue
 		fields.append(field)
@@ -269,7 +212,10 @@ static func _capture(source: RefCounted) -> Dictionary:
 	for field in _fields(source):
 		var key: String = field.name
 		var value = source.get(key)
-		if key == "_pending_bosses":
+		if value is Controller:
+			# Les champs des contrôleurs conservent leurs clés historiques à la racine.
+			data.merge(_capture(value))
+		elif key == "_pending_bosses":
 			var laps := PackedInt32Array()
 			for script in value:
 				laps.append(_bosses.find_key(script))
@@ -296,6 +242,28 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 	var legacy_powers := target is Run and target._world_driver == null and not data.has("powers")
 	if legacy_powers:
 		data.powers = _capture(target.powers)
+	_supply_legacy_defaults(target, data)
+	for field in _fields(target):
+		if not _restore_field(target, field, data):
+			return false
+	if legacy_powers:
+		_restore_power_progress(target)
+	if target is Run:
+		# Retirer les anciens tirages préchargés sans toucher au toit ni aux récompenses en attente.
+		for i in range(target._objects.size() - 1, -1, -1):
+			var item: Dictionary = target._objects[i]
+			var kind = item.get("type")
+			if kind in Run.EPIC_SPELLS:
+				target._objects.remove_at(i)
+			elif legacy_powers and target.boss == null and Run.PowerUnlocks.known(kind) \
+					and item.get("z") is float and not target._road_loot_unlocked(kind, target.spawns.loot_lap(item.z)):
+				target._objects.remove_at(i)
+	if target is Run.BossEncounter:
+		_link_boss_items(target)
+	return true
+
+
+static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> void:
 	if target is Run:
 		# Avant les classements par statistique, seul le niveau courant était connu.
 		if not data.has("_peak_difficulty"):
@@ -303,8 +271,10 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 			data._boss_wins = PackedStringArray()
 			data._speedrun_start = 0.0
 			data._speedrun_ms = 0
-		for key in ["guidance_enabled", "_recent_dodges", "epic", "super_shield_charges", "super_spring_charges",
-				"airstyle_count", "airstyle_figures", "airstyle_rarity", "airstyle_reward", "airstyle_pending", "_airstyle_draws"]:
+		data.get_or_add("_recent_dodges", target.motion._recent_dodges)
+		data.get_or_add("_airstyle_draws", target.jumps._airstyle_draws)
+		for key in ["guidance_enabled", "epic", "super_shield_charges", "super_spring_charges",
+				"airstyle_count", "airstyle_figures", "airstyle_rarity", "airstyle_reward", "airstyle_pending"]:
 			data.get_or_add(key, target.get(key))
 		if not data.has("_jump_start_height") and data.get("_jump_scale") is float:
 			data._jump_start_height = 0.45 * data._jump_scale if data.get("jump_height", 0.0) != 0.0 else 0.0
@@ -316,67 +286,57 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 		data.get_or_add("_lock", Vector2i(-1, -1))
 		data.get_or_add("_remaining_hits", 1)
 		data.get_or_add("_boss_hit", false)
-	for field in _fields(target):
-		var key: String = field.name
-		if not data.has(key):
+
+
+static func _restore_field(target: RefCounted, field: Dictionary, data: Dictionary) -> bool:
+	var key: String = field.name
+	var current = target.get(key)
+	if current is Controller:
+		return _restore(current, data)
+	if not data.has(key):
+		return false
+	var value = data[key]
+	if key == "_pending_bosses":
+		if not value is PackedInt32Array:
 			return false
-		var value = data[key]
-		var current = target.get(key)
-		if key == "_pending_bosses":
-			if not value is PackedInt32Array:
+		for lap in value:
+			if not _bosses.has(lap):
 				return false
-			for lap in value:
-				if not _bosses.has(lap):
-					return false
-				current.append(_bosses[lap])
-		elif key == "_debug_lighting_boss" and value is String:
-			if value != "active" or not target.boss is Run.Spider:
-				return false
-			target.set(key, target.boss)
-		elif current is RandomNumberGenerator:
-			if not value is Array or value.size() != 2 or not value[0] is int or not value[1] is int:
-				return false
-			current.seed = value[0]
-			current.state = value[1]
-		elif current is Curve2D:
-			if not value is Array or value.size() != 2 or not value[0] is float \
-					or not is_finite(value[0]) or value[0] < 0.01 \
-					or not value[1] is PackedVector2Array or value[1].size() % 3 != 0:
-				return false
-			current.bake_interval = value[0]
-			var points: PackedVector2Array = value[1]
-			for i in range(0, points.size(), 3):
-				current.add_point(points[i], points[i + 1], points[i + 2])
-		elif field.type == TYPE_OBJECT:
-			if value == null and current == null:
-				continue
-			if not value is Dictionary:
-				return false
-			if current == null:
-				current = _component(target, key, value)
-			if current == null or not _restore(current, value):
-				return false
-			target.set(key, current)
-		else:
-			if typeof(value) != field.type:
-				return false
-			if (value is Array or value is Dictionary) and not value.is_same_typed(current):
-				return false
-			target.set(key, value)
-	if legacy_powers:
-		_restore_power_progress(target)
-	if target is Run:
-		# Retirer les anciens tirages préchargés sans toucher au toit ni aux récompenses en attente.
-		for i in range(target._objects.size() - 1, -1, -1):
-			var item: Dictionary = target._objects[i]
-			var kind = item.get("type")
-			if kind in Run.EPIC_SPELLS:
-				target._objects.remove_at(i)
-			elif legacy_powers and target.boss == null and Run.PowerUnlocks.known(kind) \
-					and item.get("z") is float and not target._road_loot_unlocked(kind, target._loot_lap(item.z)):
-				target._objects.remove_at(i)
-	if target is Run.BossEncounter:
-		_link_boss_items(target)
+			current.append(_bosses[lap])
+	elif key == "_debug_lighting_boss" and value is String:
+		if value != "active" or not target.boss is Run.Spider:
+			return false
+		target.set(key, target.boss)
+	elif current is RandomNumberGenerator:
+		if not value is Array or value.size() != 2 or not value[0] is int or not value[1] is int:
+			return false
+		current.seed = value[0]
+		current.state = value[1]
+	elif current is Curve2D:
+		if not value is Array or value.size() != 2 or not value[0] is float \
+				or not is_finite(value[0]) or value[0] < 0.01 \
+				or not value[1] is PackedVector2Array or value[1].size() % 3 != 0:
+			return false
+		current.bake_interval = value[0]
+		var points: PackedVector2Array = value[1]
+		for i in range(0, points.size(), 3):
+			current.add_point(points[i], points[i + 1], points[i + 2])
+	elif field.type == TYPE_OBJECT:
+		if value == null and current == null:
+			return true
+		if not value is Dictionary:
+			return false
+		if current == null:
+			current = _component(target, key, value)
+		if current == null or not _restore(current, value):
+			return false
+		target.set(key, current)
+	else:
+		if typeof(value) != field.type:
+			return false
+		if (value is Array or value is Dictionary) and not value.is_same_typed(current):
+			return false
+		target.set(key, value)
 	return true
 
 
@@ -388,9 +348,9 @@ static func _restore_power_progress(run: Run) -> void:
 	if run.quests.reached.has("boss_michu") or run.defeated_boss is Run.Michu \
 			or (run.boss is Run.Michu and run.phase == "boss_outro"):
 		run.powers.defeat(Run.Michu.ID)
-	for marker in run._boss_lap_biomes:
+	for marker in run.route._boss_lap_biomes:
 		var level := run.lap_for_road_marker(marker)
-		if level < run.lap and not Run.BOSS_SCHEDULE.has(level) and run._boss_lap_biomes[marker] == Run.Michu.BIOME:
+		if level < run.lap and not Run.BOSS_SCHEDULE.has(level) and run.route._boss_lap_biomes[marker] == Run.Michu.BIOME:
 			run.powers.defeat(Run.Michu.ID)
 			break
 
