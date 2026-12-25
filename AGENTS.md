@@ -99,6 +99,7 @@ Les points d’entrée de `tests/` se lancent aussi individuellement avec `"$GOD
 | `cabinet_options.gd` | Réglages graphiques et sonores, relecture, classement, fichier illisible et stockage indisponible. |
 | `effects_audio.gd` | Cycle jour/nuit, phares, impacts, projections, propulsion, synthèse et arrêt audio. |
 | `landscapes.gd` | Génération déterministe, bornes de tour, préparation du décor à 300 km/h et 30 images/s et réutilisation des tronçons du garage. |
+| `solo_start_profile.gd` | Mesure les 300 premiers mètres depuis le garage avec le trafic et les bonus. Lancer `"$GODOT_BIN" --resolution 960x540 --disable-vsync --fixed-fps 60 --audio-driver Dummy --script res://tests/solo_start_profile.gd` dans un processus neuf par mesure. Ajouter `-- --fast` pour partir immédiatement avec un bus en panne ou `-- --reduced` pour couper la cinématique. |
 | `benchmark.gd` | Étapes, fusée de nuit et statistiques d’images hors pause. |
 | `bus_stops.gd` | Demande d’arrêt au clavier, manœuvre automatique, embarquement, sons et bonus. |
 | `fleet.gd` | Montage des 19 bus et de leurs 82 roues, braquage, roulage, feux et pièces mobiles. |

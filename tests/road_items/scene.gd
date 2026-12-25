@@ -113,6 +113,21 @@ func check_scene() -> void:
 	DirAccess.remove_absolute(temp)
 
 
+func _check_ticket_preview(gains: Control, ticket: Label) -> void:
+	var preview := SubViewport.new()
+	_tree.root.add_child(preview)
+	gains.add_start_previews(preview)
+	var prepared := false
+	for label: Label in preview.get_children():
+		if label.get_theme_font_size("font_size") == ticket.get_theme_font_size("font_size"):
+			prepared = label.get_theme_font("font") == ticket.get_theme_font("font") \
+				and label.get_theme_constant("outline_size") == ticket.get_theme_constant("outline_size") \
+				and label.get_theme_constant("shadow_outline_size") == ticket.get_theme_constant("shadow_outline_size")
+	_check(prepared and is_equal_approx(preview.get_oversampling(), ticket.get_viewport().get_oversampling()),
+		"Le chargement prépare la police du ticket et ses deux contours à la résolution de la fenêtre")
+	preview.free()
+
+
 func _test_score_gains(arcade: Node, run: Run) -> void:
 	var gains := arcade.get_node("%ScoreGains")
 	arcade._reset_run_ui()
@@ -127,6 +142,7 @@ func _test_score_gains(arcade: Node, run: Run) -> void:
 	if gains.get_child_count() != 2:
 		return
 	var ticket: Label = gains.get_child(0)
+	_check_ticket_preview(gains, ticket)
 	var dodge: Label = gains.get_child(1)
 	_check(ticket.text == "+126pts" and dodge.text == "+22pts" and not ticket.get_rect().intersects(dodge.get_rect()),
 		"Les deux gains intègrent le combo et apparaissent de part et d’autre du bus")

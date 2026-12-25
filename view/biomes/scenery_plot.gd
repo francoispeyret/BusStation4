@@ -69,6 +69,7 @@ var _animated: Array[Actor] = []
 var _sails: MeshInstance3D
 var rng: Stream
 var _phases: Stream
+static var _wall_arrays: Array = []
 static var _mesh_cache: Dictionary[String, Mesh] = {}
 static var _rock_contacts: Dictionary[String, PackedVector3Array] = {}
 
@@ -259,8 +260,12 @@ func add_field_wall(from: float, to: float, offset: float) -> void:
 		anchors.append(anchor)
 	if not layout.reserve_ground_strip("dry_wall", _theme, parts):
 		return
-	var arrays := source.surface_get_arrays(0)
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	# Relire un maillage déjà envoyé au GPU bloque le rendu. Chaque tronçon
+	# déforme sa copie des sommets et partage les autres données de surface.
+	if _wall_arrays.is_empty():
+		_wall_arrays = source.surface_get_arrays(0)
+	var arrays := _wall_arrays.duplicate()
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
 	for i in vertices.size():
 		var vertex := vertices[i]
 		var progress := clampf((0.5 - vertex.z / Models.WALL_LENGTH) * steps, 0.0, steps)

@@ -85,7 +85,16 @@ func prepare_assets(tree: SceneTree = null) -> void:
 	await Props.prepare_variants(tree)
 
 
-func prepare_start_materials() -> SubViewport:
+func prepare_opening(run: Run) -> void:
+	render_run(run, true)
+	# Le joueur peut partir dès la première image du garage. Finir sous l’affiche
+	# le tronçon visible derrière le bus pendant le départ cinématique.
+	while _next_index == INTRO_REAR_CHUNK and not _next_ready:
+		await get_tree().process_frame
+		_advance_section(run, 6000)
+
+
+func prepare_start_materials(tree: SceneTree = null) -> SubViewport:
 	if not _paint_variants.is_empty():
 		return null
 	if DisplayServer.get_name() == "headless":
@@ -96,7 +105,7 @@ func prepare_start_materials() -> SubViewport:
 	preview.size = Vector2i(128, 80)
 	preview.msaa_3d = get_viewport().msaa_3d
 	preview.world_3d = World3D.new()
-	preview.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	preview.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(preview)
 
 	var models := Node3D.new()
@@ -116,10 +125,12 @@ func prepare_start_materials() -> SubViewport:
 	ground.material_override = _road_paint
 	models.add_child(ground)
 
+	# Tous les moteurs ont besoin des copies peintes sur le CPU, y compris
+	# celles des bus en panne et des bonus qui apparaissent dès les Collines.
+	await _props.add_start_previews(models, tree)
+	await _traffic.add_start_vehicle_previews(models, tree)
 	if compatibility:
-		_props.add_start_previews(models)
 		_effects.add_start_effect_previews(models)
-		_traffic.add_start_vehicle_previews(models)
 		_attack_spells.add_previews(models)
 	# Sous Metal, passer à la transparence du fantôme ou du chasse-neige
 	# compile encore une variante au premier dessin. Préparer les deux au garage.
@@ -133,8 +144,6 @@ func prepare_start_materials() -> SubViewport:
 	models.add_child(beam)
 	beam.show_beam(Vector3.UP * 4.0, Transform3D.IDENTITY, 1.0, 0.0, true, true, false)
 	if not compatibility:
-		# L’icône du fantôme utilise un matériau distinct de la carrosserie translucide.
-		models.add_child(_props.make_prop("ghost"))
 		return preview
 	Section.Population.add_start_previews(models)
 	GiantScenery.add_previews(models)
@@ -149,6 +158,8 @@ func prepare_start_materials() -> SubViewport:
 func draw_previews(preview: SubViewport, progress: Callable) -> void:
 	# Échelonner les premières apparitions, en conservant toutes les sources de
 	# lumière. La dernière image de chaque passe présente le décor au complet.
+	preview.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	var geometry: Array[Node] = []
 	if progress.is_valid():
 		for part in preview.find_children("*", "GeometryInstance3D", true, false):
@@ -174,8 +185,9 @@ func draw_previews(preview: SubViewport, progress: Callable) -> void:
 			var end := mini(shown + count, geometry.size())
 			for i in range(shown, end):
 				geometry[i].show()
-				# Les maillages à plusieurs surfaces sollicitent plusieurs matériaux.
-				if geometry[i] is MeshInstance3D and geometry[i].mesh and geometry[i].mesh.get_surface_count() > 1:
+				# Sous OpenGL, chaque surface peut compiler un nouveau matériau.
+				var part := geometry[i] as MeshInstance3D
+				if compatibility and part and part.mesh and part.mesh.get_surface_count() > 1:
 					end = i + 1
 					break
 			await RenderingServer.frame_post_draw
@@ -467,12 +479,14 @@ func _prepare_next_section(run, index: int) -> void:
 		return
 	# Chaque étape commencée va à son terme.
 	var fraction := fposmod(run.road_z, Section.CHUNK) / Section.CHUNK
-	var budget := _next_section.preparation_budget_usec(travel, fraction)
+	_advance_section(run, _next_section.preparation_budget_usec(travel, fraction))
+
+func _advance_section(run: Run, budget: int) -> void:
 	var deadline := Time.get_ticks_usec() + budget
 	while Time.get_ticks_usec() < deadline:
 		if _next_section.advance_build(1, deadline):
 			_next_ready = true
-			_remember_opening_section(run, index, _next_section)
+			_remember_opening_section(run, _next_index, _next_section)
 			break
 
 func _discard_next_section() -> void:

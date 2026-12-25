@@ -33,17 +33,19 @@ func _choose_side(driver: Run) -> int:
 	return -1 if _rng.randi_range(0, 1) == 0 else 1
 
 
-func add_gain(driver: Run, points: int) -> void:
+func add_start_previews(viewport: SubViewport) -> void:
+	# La taille de la fenêtre détermine la résolution des glyphes et des contours.
+	viewport.oversampling_override = get_viewport().get_oversampling()
+	# Évitement, bonus courant et gain à taille maximale (ticket).
+	for points in [10, 50, 100]:
+		var gain := _make_label(points)
+		gain.theme = preload("res://ui/arcade_theme.tres")
+		gain.text = "+0123456789pts"
+		viewport.add_child(gain)
+
+
+func _make_label(points: int) -> Gain:
 	var gain := Gain.new()
-	gain.player = driver.player_index
-	gain.start = driver.time
-	gain.side = _choose_side(driver)
-	var occupied: Array[int] = []
-	for other: Gain in get_children():
-		if other.player == gain.player and other.side == gain.side:
-			occupied.append(other.row)
-	while gain.row in occupied:
-		gain.row += 1
 	gain.text = "+%dpts" % points
 	gain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gain.theme_type_variation = &"StatValue"
@@ -54,6 +56,20 @@ func add_gain(driver: Run, points: int) -> void:
 	gain.add_theme_constant_override("outline_size", roundi(8 * text_scale))
 	gain.add_theme_constant_override("shadow_offset_y", roundi(4 * text_scale))
 	gain.add_theme_constant_override("shadow_outline_size", roundi(7 * text_scale))
+	return gain
+
+
+func add_gain(driver: Run, points: int) -> void:
+	var gain := _make_label(points)
+	gain.player = driver.player_index
+	gain.start = driver.time
+	gain.side = _choose_side(driver)
+	var occupied: Array[int] = []
+	for other: Gain in get_children():
+		if other.player == gain.player and other.side == gain.side:
+			occupied.append(other.row)
+	while gain.row in occupied:
+		gain.row += 1
 	add_child(gain)
 	gain.reset_size()
 	gain.pivot_offset = Vector2(gain.size.x if gain.side < 0 else 0.0, gain.size.y * 0.5)

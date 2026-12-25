@@ -14,23 +14,35 @@ static func hills(plot: Plot) -> void:
 	var start := plot.start
 	var rng := plot.rng
 	var side := -1.0 if index % 2 else 1.0
+	# L’instanciation du troupeau et la déformation du muret peuvent chacune
+	# épuiser le budget d’une image avant même le premier arbre.
 	for i in 4:
+		if plot.budget_spent():
+			await plot.placement_resumed
 		plot.add_model("ewe", 16.0 + 4.3 * i + rng.next() * 1.4, side * (13.7 + 3.1 * rng.next()),
 			0.76 + 0.38 * rng.next(), rng.next() * TAU, Placement.Support.GROUND, "graze")
 	plot.add_model("hay_bales", 38.0 + rng.next() * 13, -side * (14.3 + rng.next() * 6), 1.07, 0.46 * side)
 	if posmod(index, 2) == 1:
 		plot.add_model("swallow", 42.0, side * 16.5, 1.35, 0.0, Placement.Support.AIR, "dart", 3.7)
+	if plot.budget_spent():
+		await plot.placement_resumed
 	var wall_start := 6.7 + 1.3 * sin(index * 2.4)
 	plot.add_field_wall(wall_start, wall_start + Models.WALL_LENGTH, -side * (ROAD + 2.3))
+	if plot.budget_spent():
+		await plot.placement_resumed
 	if posmod(index, 3) == 1:
 		plot.add_model("farm_barn", 48.0, -side * 13.42, 0.93, -side * 0.54, Placement.Support.FOUNDATION)
 	elif posmod(index, 3) == 2:
 		plot.add_model("windmill", 37.0, side * 16.8, 1.17, side * 0.46)
 	# Les haies et les clôtures marquent les limites de parcelle.
 	for z: float in [8.2, 20.0, 52.3, 64.0]:
+		if plot.budget_spent():
+			await plot.placement_resumed
 		var yaw := atan(Road.road_slope(start + z))
 		plot.add_model("paddock", z, side * (ROAD + 2.98), 1.0, yaw)
 	for s: int in [-1, 1]:
+		if plot.budget_spent():
+			await plot.placement_resumed
 		var z := 22.0 + 14.0 * sin(index * 2.4 + s)
 		plot.add_model("oak", z, s * (ROAD + 10.77), 0.92 + 0.17 * cos(index + s), s * 0.11)
 		var hedge := 48.0 + 6.7 * cos(index - s)
@@ -48,6 +60,8 @@ static func hills(plot: Plot) -> void:
 		plot.add_model(key, z, s * (ROAD + gap), 3.5 + rng.next() * 5.5, TAU * rng.next(), Placement.Support.GROUND, "", 0.0, 0.25)
 	for s: int in [-1, 1]:
 		for i in 6:
+			if plot.budget_spent():
+				await plot.placement_resumed
 			var z := 5.9 + i * 11.6 + 2.0 * sin(index + 1.8 * i)
 			var offset := ROAD + 3.9 + 1.8 * cos(2.4 * i + index + s)
 			plot.add_model("wild_rose", z, s * offset, 0.82 + 0.26 * cos(z), 1.4 * i)
@@ -60,6 +74,8 @@ static func hills(plot: Plot) -> void:
 			await plot.add_patch("meadow_bloom", Vector2(9.0 + i * 24.5, s * (ROAD + 2.74)), Vector2(6.6, 1.24), 6, 1.12)
 	for z in [4, 28, 52]:
 		for s in [-1, 1]:
+			if plot.budget_spent():
+				await plot.placement_resumed
 			plot.add_model("road_reflector", z, s * (ROAD + 0.99), 1.0, atan(Road.road_slope(start + z)))
 
 static func forest(plot: Plot) -> void:
