@@ -158,7 +158,8 @@ func prepare_startup(progress: Callable) -> void:
 	# Chauffer le rendu sans afficher les récompenses d’un joueur avant son choix.
 	garage.reset_road(run)
 	%Road.set_coach(Store.DEFAULTS.coach)
-	%Road.render_run(run, true)
+	%Road.set_reduced_motion(%CabinetOptions.reduced_motion)
+	await %Road.prepare_opening(run)
 	progress.call(0.50)
 	await get_tree().process_frame
 	await hud.prepare_previews(progress)

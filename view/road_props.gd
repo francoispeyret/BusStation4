@@ -129,7 +129,7 @@ static func prepare_variants(tree: SceneTree = null) -> void:
 		for shape in RoadHazards.ROCK_SHAPES:
 			PaintedMesh.standard(HAZARDS.model("boulder", {"shape": shape, "biome": biome}))
 
-func add_start_previews(parent: Node3D) -> void:
+func add_start_previews(parent: Node3D, tree: SceneTree = null) -> void:
 	const Run := preload("res://arcade/run.gd")
 	# Passer par la même fabrique que la route pour inclure la copie peinte et la
 	# texture du fantôme extraite de la police système, ainsi que les icônes de réserve.
@@ -137,7 +137,11 @@ func add_start_previews(parent: Node3D) -> void:
 	for kind: String in RoadHazards.DEFINITIONS:
 		if kind not in RoadHazards.BREAKDOWNS:
 			kinds.append(kind)
+	var deadline := Time.get_ticks_usec() + 6000
 	for i in kinds.size():
+		if tree and Time.get_ticks_usec() >= deadline:
+			await tree.process_frame
+			deadline = Time.get_ticks_usec() + 6000
 		var prop := make_prop(kinds[i])
 		prop.position = Vector3(1.7 * (i % 10 - 4.5), 0.0, -6.0 + 2.8 * floorf(i / 10.0))
 		parent.add_child(prop)

@@ -21,6 +21,20 @@ func _enter() -> void:
 		root.push_input(enter, true)
 
 
+func _check_start_models(road, reduced: bool) -> void:
+	# Lire les caches avant la sélection du profil et les premières images du garage.
+	_check(road._opening_chunks.has(road.INTRO_REAR_CHUNK) == (not reduced),
+		"Seul le départ cinématique a besoin du décor arrière")
+	var library: MeshLibrary = road.TrafficView.FLEET
+	var fleet: Array = library.get_meta("fleet")
+	for variant in 3:
+		var id: String = fleet[variant].id
+		var body := library.get_item_mesh(library.find_item_by_name(id))
+		_check(body.has_meta(&"oil_standard"), "Le bus du trafic est déjà peint · " + id)
+	for kind in ["spring", "shock_absorber", "bike", "super_spring"]:
+		_check(road._props.model(kind).has_meta(&"oil_standard"), "Le bonus est déjà peint · " + kind)
+
+
 func _initialize() -> void:
 	await process_frame
 	var temp := DirAccess.create_temp("bs4-startup")
@@ -67,6 +81,8 @@ func _initialize() -> void:
 	await process_frame
 	var game = current_scene
 	_check(game.name == "Arcade" and game.can_process() and not root.disable_3d, "Le jeu est prêt")
+	if DisplayServer.get_name() != "headless":
+		_check_start_models(game.get_node("Road"), reduced)
 	var picker: Control = game.get_node("%ProfilePicker")
 	_check(game.screen == game.Screen.PROFILES and picker.is_visible_in_tree() and game.active_slot == -1
 		and not game.get_node("%Menu").visible, "Le choix du profil précède le garage")

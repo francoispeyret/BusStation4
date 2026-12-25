@@ -23,8 +23,9 @@ func _ready() -> void:
 
 
 func prepare_previews(progress := Callable()) -> void:
-	var start_preview: SubViewport = %Road.prepare_start_materials()
+	var start_preview: SubViewport = await %Road.prepare_start_materials(get_tree() if progress.is_valid() else null)
 	if start_preview:
+		%ScoreGains.add_start_previews(start_preview)
 		%Combo.add_trail_preview(start_preview)
 		%Speed.add_fire_preview(start_preview)
 		var flash := ColorRect.new()

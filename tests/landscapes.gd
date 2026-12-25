@@ -223,6 +223,7 @@ func _check_streaming(run: Run) -> void:
 		"Un changement de parcours en cours de préparation fournit immédiatement la borne et le sol")
 	road.free()
 	_check_opening_sections()
+	await _check_prepared_opening()
 
 
 func _check_shared_sections() -> void:
@@ -276,6 +277,25 @@ func _check_opening_sections() -> void:
 	race.start(23)
 	road.render_run(race)
 	_check(road._chunks[0] == hills and hills.visible, "Rejouer réutilise les Collines à nouveau")
+	road.free()
+
+
+func _check_prepared_opening() -> void:
+	var road := RoadView.new()
+	root.add_child(road)
+	var run := Run.new()
+	run.start(27)
+	await road.prepare_opening(run)
+	var rear: Section = road._opening_chunks.get(RoadView.INTRO_REAR_CHUNK)
+	_check(rear != null and not rear.visible and rear.population != null,
+		"Le tronçon arrière est prêt avant la première image du garage")
+	run.start(91, true)
+	road.render_run(run)
+	_check(rear != null and road._chunks.get(RoadView.INTRO_REAR_CHUNK) == rear and rear.visible,
+		"Un départ immédiat réutilise le tronçon arrière sans le reconstruire")
+	var wall := Section.Population.mesh_for("dry_wall")
+	_check(Section.Population._wall_arrays == wall.surface_get_arrays(0),
+		"Les murets suivent la route sans déformer le modèle commun")
 	road.free()
 
 

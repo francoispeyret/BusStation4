@@ -55,7 +55,7 @@ func _init() -> void:
 	_indicator_on.emission = _indicator_on.albedo_color
 	_indicator_on.emission_energy_multiplier = 1.6
 
-func add_start_vehicle_previews(parent: Node3D) -> void:
+func add_start_vehicle_previews(parent: Node3D, tree: SceneTree = null) -> void:
 	var car := _make_car(0, 0)
 	_update_indicators(car, -1)
 	car.position = Vector3(-6, 0, 4)
@@ -65,6 +65,8 @@ func add_start_vehicle_previews(parent: Node3D) -> void:
 	convertible.position = Vector3(-3, 0, 4)
 	parent.add_child(convertible)
 	for variant in 3:
+		if tree:
+			await tree.process_frame
 		var bus := _make_bus(variant)
 		bus.position = Vector3(3.0 * variant, 0, 4)
 		bus.get_node("Headlights").hide()
