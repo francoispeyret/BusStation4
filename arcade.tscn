@@ -30,6 +30,7 @@
 [ext_resource type="Script" path="res://ui/run_saves.gd" id="run_saves"]
 [ext_resource type="Script" path="res://ui/trailer_button.gd" id="trailer_button"]
 [ext_resource type="Theme" path="res://ui/menu_theme.tres" id="menu"]
+[ext_resource type="Texture2D" path="res://ui/icons/home.svg" id="home"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-play.svg" id="express-play"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-download.svg" id="express-download"]
 
@@ -393,7 +394,10 @@ vertical_alignment = 1
 
 [node name="PlayTab" type="Button" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
-text = "Jouer"
+accessibility_name = "Accueil"
+tooltip_text = "Accueil"
+icon = ExtResource("home")
+icon_alignment = 1
 
 [node name="WorkshopButton" type="Button" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true

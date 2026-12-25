@@ -4,8 +4,7 @@ extends Control
 
 const Pixel := preload("res://ui/pixel.gd")
 const TeamCard := preload("res://ui/arcade/team_card.gd")
-const TAB_X := [40, 170, 343, 493, 692, 859]
-const TAB_W := [119, 162, 139, 188, 156, 62]
+const TAB_W := [61, 162, 139, 188, 156, 62]
 
 @onready var menu := get_parent() as Control
 @onready var board: Control = $Board
@@ -163,12 +162,14 @@ func refresh() -> void:
 	for button: Button in tabs + [%ProfileMenu, %Sound]:
 		button.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if _locked else MOUSE_BEHAVIOR_INHERITED
 		button.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if _locked else FOCUS_BEHAVIOR_INHERITED
+	var tab_x := inset + 40
 	for i in tabs.size():
 		var tab := tabs[i]
 		tab.visible = home or (i >= 3 and main)
 		if home:
 			_style_tab(i)
-			_place(tab, inset + TAB_X[i], 26, TAB_W[i], 61)
+			_place(tab, tab_x, 26, TAB_W[i], 61)
+			tab_x += TAB_W[i] + 11
 		else:
 			Pixel.button(tab, "cream", 24)
 	if home:

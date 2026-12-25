@@ -16,9 +16,9 @@ Si vous jouiez déjà, choisissez **Reprendre** sur le **profil 01** et donnez-l
 
 Pour changer de joueur depuis l’accueil, ouvrez le menu de votre avatar en haut à droite et choisissez **Se déconnecter**. Vous revenez alors aux trois profils. Chaque profil conserve son bus, ses déblocages, ses objectifs, ses talents, ses scores et ses sauvegardes. Le son, l’affichage et les commandes restent communs à tous les joueurs.
 
-Dans l’onglet **Jouer**, choisissez **Jouer en solo** ou **Jouer en coop** pour partir. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
+À l’accueil, choisissez **Jouer en solo** ou **Jouer en coop** pour partir. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
 
-Le bandeau reste accessible depuis toutes les rubriques de l’accueil. La caméra met une seconde pour passer de **Jouer** au **Garage** ou au **Hangar**. Le hangar est encore en chantier.
+La maison en haut à gauche permet de revenir à l’accueil. La caméra met une seconde pour passer de l’accueil au **Garage** ou au **Hangar**. Le hangar est encore en chantier.
 
 L’onglet **+** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits.
 
@@ -105,7 +105,7 @@ Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant 
 
 En solo ou en **coop locale**, appuyez sur **P** ou **Échap**, puis choisissez **Sauvegarder la course**. Chaque sauvegarde crée une nouvelle entrée dans le profil actif, y compris à deux. La course et les commandes restent suspendues pendant l’écriture. Cette option est indisponible en LAN.
 
-Dans **Jouer**, ouvrez le dossier à droite de **Jouer en solo** ou de **Jouer en coop** pour retrouver les sauvegardes du mode choisi.
+À l’accueil, ouvrez le dossier à droite de **Jouer en solo** ou de **Jouer en coop** pour retrouver les sauvegardes du mode choisi.
 
 Chaque liste présente les courses du profil actif de la plus récente à la plus ancienne, avec une capture, la date, la difficulté, le temps de jeu, la graine et les résultats de chaque bus. Les fiches **Coop · Clavier** et **Coop · Manettes** indiquent les commandes utilisées. Sélectionnez **Charger** sur la ligne de la course souhaitée. Pour une partie à deux manettes, connectez les deux avant de reprendre.
 
