@@ -27,12 +27,13 @@ func _initialize() -> void:
 	var later := await _frame(viewport, directory, "moving")
 	var bar := Rect2i(Screen.TRACK)
 	var logo := Rect2i(Screen.LOGO)
-	var ok := Screen.BACKGROUND.get_width() >= 1280 and Screen.BACKGROUND.get_height() >= 720
+	var ok := Screen.Backdrop.IMAGE.get_width() >= 1280 and Screen.Backdrop.IMAGE.get_height() >= 720
 	# Le grain varie à l’échelle du pixel, même loin du logo.
 	var grain := 0.0
-	for x in range(80, 208):
-		grain += absf(first.get_pixel(x, 100).r - first.get_pixel(x + 1, 100).r)
-	ok = ok and grain / 128.0 > 0.002
+	for x in range(320, 960):
+		grain += absf(first.get_pixel(x, 180).r - first.get_pixel(x + 1, 180).r)
+	ok = ok and grain / 640.0 > 0.002
+	ok = _check_backdrop(first, Screen.SIZE * 0.5 + Vector2(0, 35)) and ok
 	ok = ok and first.get_region(bar).get_data() != snapshot.get_region(bar).get_data()
 	ok = ok and snapshot.get_region(bar).get_data() != later.get_region(bar).get_data()
 	ok = ok and later.get_region(logo).get_data() == first.get_region(logo).get_data()
@@ -59,9 +60,7 @@ func _initialize() -> void:
 			var paper := logo_center + Vector2(side * 210, -47) * scale
 			ok = ok and scaled.get_pixelv(Vector2i(paper)).r > 0.65
 		ok = ok and scaled.get_pixelv(Vector2i(bar_center - Vector2(9 * scale, 0))).r > 0.85
-		var corner := scaled.get_pixel(1, 1)
-		ok = ok and corner.r < 0.4 and corner.g < corner.r and corner.b > corner.g
-		ok = ok and scaled.get_pixelv(Vector2i(center.x, center.y + 35 * scale)).r > corner.r
+		ok = _check_backdrop(scaled, center + Vector2(0, 35 * scale)) and ok
 	var before_error := viewport.get_texture().get_image()
 	screen.caption = "CHARGEMENT IMPOSSIBLE"
 	var error := await _frame(viewport, directory, "error")
@@ -72,6 +71,24 @@ func _initialize() -> void:
 	else:
 		printerr("L’affiche de chargement ne respecte pas la composition ou les animations prévues.")
 	quit(0 if ok else 1)
+
+
+func _check_backdrop(frame: Image, sample: Vector2) -> bool:
+	# La bande entre le billet et la barre reste libre, juste sous le centre.
+	var tint := Color(0, 0, 0, 0)
+	for x in range(-16, 16):
+		tint += frame.get_pixelv(Vector2i(sample) + Vector2i(x, 0)) / 32.0
+	print("Fond ", frame.get_size(), " · #", tint.to_html(false))
+	var target := Color("2b3a3e")
+	for channel in 3:
+		if absf(tint[channel] - target[channel]) > 4.0 / 255.0:
+			return false
+	var center := frame.get_size() / 2
+	for side in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var edge := frame.get_pixelv(center + side * (center - Vector2i(2, 2)))
+		if edge.get_luminance() > tint.get_luminance() * 0.75:
+			return false
+	return true
 
 
 func _frame(viewport: SubViewport, directory: String, label: String) -> Image:

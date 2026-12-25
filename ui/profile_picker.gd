@@ -98,7 +98,6 @@ func open(profiles: Profiles) -> void:
 func _show_slots(focus_slot := 0) -> void:
 	_editing = -1
 	var legacy := _profiles.has_legacy_progress()
-	$Tint.color.a = 0.15
 	Pixel.label(%Heading, 59, 700, Pixel.PAPER, 9)
 	%Heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	%Heading.position.y = 165
@@ -155,7 +154,6 @@ func _edit(slot: int) -> void:
 func _show_form(slot: int, profile: Dictionary) -> void:
 	_editing = slot
 	_existing = not profile.is_empty()
-	$Tint.color.a = 0.22
 	Pixel.label(%Heading, 64, 700, Pixel.PAPER, 9)
 	%Heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	%Heading.position.y = 21

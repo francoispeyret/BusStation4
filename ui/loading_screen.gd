@@ -7,7 +7,7 @@ const SIZE := Vector2(1280, 720)
 const SEGMENTS := 20
 const LOGO := Rect2(376, 246, 528, 132)
 const TRACK := Rect2(460, 412, 360, 14)
-const BACKGROUND := preload("res://assets/loading/prune.png")
+const Backdrop := preload("res://ui/start_backdrop.gd")
 const REGION := Rect2(8, 102, 2160, 540)
 
 var reduced_motion := false
@@ -23,6 +23,9 @@ var caption := "":
 
 
 func _ready() -> void:
+	var backdrop := Backdrop.new()
+	backdrop.show_behind_parent = true
+	add_child(backdrop)
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	accessibility_name = "Chargement de Bus Station 4"
 
@@ -35,9 +38,6 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var ratio := size / SIZE
-	var cover := BACKGROUND.get_size()
-	cover *= maxf(size.x / cover.x, size.y / cover.y)
-	draw_texture_rect(BACKGROUND, Rect2((size - cover) * 0.5, cover), false)
 	var factor := minf(ratio.x, ratio.y)
 	draw_set_transform((size - SIZE * factor) / 2, 0.0, Vector2.ONE * factor)
 	draw_texture_rect_region(TITLE, Rect2(LOGO.position + Vector2(0, 5), LOGO.size), REGION, Color("210a1194"))

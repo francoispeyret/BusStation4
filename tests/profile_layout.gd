@@ -1,6 +1,7 @@
 extends SceneTree
 ## Parcours à la souris en fenêtre. Ajouter -- <dossier> pour conserver les captures PNG.
 
+const Backdrop := preload("res://ui/start_backdrop.gd")
 const Profiles := preload("res://ui/player_profiles.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const PLAYER_NAME := "Gabrielle Martin"
@@ -56,8 +57,9 @@ func _check_picker(picker: Control) -> void:
 	var screen := root.get_visible_rect()
 	var backdrop: TextureRect = picker.get_node("Backdrop")
 	var content: Control = picker.get_node("Center/Content")
-	_check(backdrop.is_visible_in_tree() and backdrop.texture != null and backdrop.get_global_rect().is_equal_approx(screen),
-		"Le décor des profils couvre toute la fenêtre")
+	_check(backdrop is Backdrop and backdrop.is_visible_in_tree() and backdrop.texture == Backdrop.IMAGE
+		and backdrop.get_global_rect().is_equal_approx(screen),
+		"Le dégradé du chargement couvre aussi le sélecteur et le formulaire")
 	_check(content.get_global_rect().get_center().distance_to(screen.get_center()) <= 1.0,
 		"Le contenu du sélecteur est centré dans la fenêtre")
 
