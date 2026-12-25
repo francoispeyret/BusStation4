@@ -74,10 +74,10 @@ func _exercise() -> void:
 	game.run.objects.clear()
 	game.run.quests.collect("passengers", 7)
 	for i in 9:
-		game.run._encounter({"type": "ticket"})
+		game.run.contacts.encounter({"type": "ticket"})
 	game.run.speed = Run.INITIAL_TARGET_SPEED
 	game.run.distance = 935.0
-	game.run._bonus = 8965
+	game.run.scoring._bonus = 8965
 	game._physics_process(FRAME)
 	game._pause()
 	_check(card.visible and "0 / 28" in card.accessibility_name and "9 / 10" in card.accessibility_description
@@ -90,11 +90,11 @@ func _exercise() -> void:
 	await process_frame
 	await process_frame
 	_check(not card.visible, "La carte laisse place aux réglages")
-	game._set_panel(null)
+	game.menu.set_panel(null)
 	_check(saves.save(game.run, "alpin", -1, null), "Enregistrement à neuf tickets")
 	var slot: String = saves.list_runs()[0].id
 	_press("Primary")
-	game.run._add_object(game.run.lane_x, 0.1, "ticket")
+	game.run.spawns.add_object(game.run.lane_x, 0.1, "ticket")
 	for i in 34:
 		game._physics_process(FRAME)
 	_check(profile.talent_points == 2 and badge.text == "2" and badge.visible
@@ -118,7 +118,7 @@ func _exercise() -> void:
 	_check(not notice.visible, "File de notifications épuisée")
 	# Deux nouveaux seuils d’un coup, toujours dans la première course.
 	game.run.distance = floorf(game.run.distance)
-	game.run._bonus = 50000 - floori(game.run.distance)
+	game.run.scoring._bonus = 50000 - floori(game.run.distance)
 	game._physics_process(FRAME)
 	_check(profile.talent_points == 4 and profile.completed_quests.has_all(
 		["score_10000", "score_25000", "score_50000", "tickets_10"]), "Chaque palier gagne un point")
@@ -142,7 +142,7 @@ func _exercise() -> void:
 		and game.run.quests.targets.tickets == 50 and game.run.talent_ranks.is_empty(),
 		"Compteurs et rangs de la sauvegarde, prochaine cible du profil")
 	_press("Primary")
-	game.run._encounter({"type": "ticket"})
+	game.run.contacts.encounter({"type": "ticket"})
 	game._physics_process(FRAME)
 	_check(profile.talent_points == 3 and not notice.visible and game.run.quests.reached.is_empty(),
 		"Pas de double gain après rechargement")
@@ -157,7 +157,7 @@ func _exercise() -> void:
 	game.run.phase = "driving"
 	game.run.speed = Run.INITIAL_TARGET_SPEED
 	game.run.objects.clear()
-	game.run._next_road_item_z = INF
+	game.run.spawns._next_road_item_z = INF
 	game.run._traffic._next_spawn = INF
 	game.run.distance = Run.Giants.center_metres(Run.Giants.FIRST_LAP) - 42.0
 	game.run.road_z = Run.Road.z_at_distance(game.run.distance)
@@ -204,7 +204,7 @@ func _exercise() -> void:
 	game._pause()
 	_check(not card.visible and not notice.visible and not game.run.career, "Level Test indépendant")
 	game.queue_free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	if not failed:
 		print("Carrière solo vérifiée, notifications, sauvegarde, achat, plafond et objectifs bonus.")
 	quit(1 if failed else 0)

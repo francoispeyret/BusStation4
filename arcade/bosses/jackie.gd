@@ -103,9 +103,9 @@ func advance_entrance(run, previous: float, elapsed: float) -> void:
 		car.yaw = side * (PI * (1.0 - drift) - 0.21 * sin(PI * drift * drift))
 	z = cars[0].z
 	if previous < DRIFT_AT and elapsed >= DRIFT_AT:
-		run._event("jackie_boss_drift")
+		run.scoring.record("jackie_boss_drift")
 	if previous < GROWL_AT and elapsed >= GROWL_AT:
-		run._event("jackie_boss_growl")
+		run.scoring.record("jackie_boss_growl")
 
 
 func begin_combat(run) -> void:
@@ -150,18 +150,18 @@ func fill_road(run) -> void:
 		var relative_z: float = drop.absolute_z - run.road_z
 		if _occupied(run, drop.lane, relative_z):
 			continue
-		run._add_object(drop.lane, relative_z, DISCO_BALL, {
+		run.spawns.add_object(drop.lane, relative_z, DISCO_BALL, {
 			"jackie_car_id": drop.car_id, "jackie_payload": drop.kind, "jackie_dropped_at": run.time,
 		})
 	_pending_drops.clear()
 	while _supply_z - run.road_z < 210.0:
 		var relative_z: float = _supply_z - run.road_z
 		var lane: float = run.lanes[_road_rng.randi_range(0, run.lanes.size() - 1)]
-		run._add_object(lane, relative_z, "ramp")
-		run._add_object(-lane, relative_z + 35.0, "boost")
-		run._add_object(lane, relative_z + 63.0, run.OIL_SPILL)
+		run.spawns.add_object(lane, relative_z, "ramp")
+		run.spawns.add_object(-lane, relative_z + 35.0, "boost")
+		run.spawns.add_object(lane, relative_z + 63.0, run.OIL_SPILL)
 		if _supply_index == 0 or (_second_shield and _supply_index == 2):
-			run._add_object(-lane, relative_z + 94.0, "shield")
+			run.spawns.add_object(-lane, relative_z + 94.0, "shield")
 		_supply_index += 1
 		_supply_z += SUPPLY_SPACING
 
@@ -196,7 +196,7 @@ func try_reveal_disco_ball(run, ball: Dictionary) -> void:
 			ball.jackie_revealed_at = run.time
 			if _last_reveal_at.get(kind, -INF) != run.time:
 				_last_reveal_at[kind] = run.time
-				run._event("jackie_attack_hypnosis" if kind == "hypnosis" else "jackie_attack_hotdog")
+				run.scoring.record("jackie_attack_hypnosis" if kind == "hypnosis" else "jackie_attack_hotdog")
 			return
 
 
@@ -270,7 +270,7 @@ func begin_outro(run) -> void:
 	_escape_start = Vector2(_escape_car.lane, run.road_z + _escape_car.z)
 	scenery_end_z = _escape_start.y + 110.0
 	_set_outro_focus(run)
-	run._event("jackie_boss_escape")
+	run.scoring.record("jackie_boss_escape")
 
 
 func advance_outro(run, elapsed: float) -> void:
@@ -332,7 +332,7 @@ func _release_attacks(run) -> void:
 		_clear_attack(car)
 	if not _pending_drops.is_empty():
 		_hypnosis_due = not hypnosis
-		run._event("jackie_disco_drop")
+		run.scoring.record("jackie_disco_drop")
 	attack_target_lanes.clear()
 	_drop_at = INF
 	_warn_at = run.time + FORMATION_SECONDS
@@ -369,7 +369,7 @@ func _lose_car(run, player, car: Dictionary) -> void:
 		car.crash_started = run.time
 		car.crash_lane = car.lane
 		car.crash_z = run.road_z + car.z
-		player._event("jackie_car_spin")
+		player.scoring.record("jackie_car_spin")
 	_take_hit(player, 0.0)
 	if health == ROW_SIZE:
 		active_row = 1
@@ -393,7 +393,7 @@ func _advance_crashes(run) -> void:
 		car.z = car.crash_z + 14.0 * progress - run.road_z
 		car.yaw = -car.crash_direction * (0.32 + TAU * progress)
 		if previous < EXPLODE_PROGRESS and progress >= EXPLODE_PROGRESS:
-			run._event("jackie_car_explosion")
+			run.scoring.record("jackie_car_explosion")
 
 
 func _set_outro_focus(run) -> void:

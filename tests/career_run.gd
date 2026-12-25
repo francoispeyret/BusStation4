@@ -31,7 +31,7 @@ func _solo() -> Run:
 	var run := Run.new()
 	run.start(23, false, 0.0, Run.LIGHT_NOON_SECONDS, {})
 	run.objects.clear()
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 	return run
 
@@ -61,8 +61,8 @@ func _test_milestones() -> void:
 
 	# Franchir plusieurs paliers en un pas, puis sauvegarder après une pénalité.
 	var run := _solo()
-	run._event("lap", 50000)
-	run._event("radar", -100)
+	run.scoring.record("lap", 50000)
+	run.scoring.record("radar", -100)
 	var ids := ["score_10000", "score_25000", "score_50000"]
 	_check(run.quests.reached.keys() == ids and run.quests.targets.score == 100000,
 		"Trois paliers dans l’ordre dès la première course")
@@ -84,11 +84,11 @@ func _test_milestones() -> void:
 func _test_tickets() -> void:
 	var run := _solo()
 	for i in 9:
-		run._add_object(run.lane_x, 0.1, "ticket")
+		run.spawns.add_object(run.lane_x, 0.1, "ticket")
 		run.step(FRAME, 0.0, false)
 	_check(run.quests.counts.tickets == 9 and run.quests.reached.is_empty(), "Neuf tickets sur la route")
-	run._bonus = 9900
-	run._add_object(run.lane_x, 0.1, "ticket")
+	run.scoring._bonus = 9900
+	run.spawns.add_object(run.lane_x, 0.1, "ticket")
 	run.step(FRAME, 0.0, false)
 	_check(run.quests.counts.tickets == 10 and run.quests.reached.has_all(["tickets_10", "score_10000"]),
 		"Un même ticket peut valider la collecte et le score")
@@ -104,7 +104,7 @@ func _test_score() -> void:
 		var run := _solo()
 		run.distance = 9999.9
 		if radar:
-			run._add_object(0.0, 0.1, "radar", {"speed_limit": 40})
+			run.spawns.add_object(0.0, 0.1, "radar", {"speed_limit": 40})
 		run.step(FRAME, 0.0, false)
 		_check(run.score == (9900 if radar else 10000) and run.quests.counts.score == 10000
 			and run.quests.reached.has("score_10000"), "Le pic de score précède une éventuelle amende")
@@ -118,7 +118,7 @@ func _test_boarding() -> void:
 	run.road_z = Run.Road.stop_z(1) - 62.0
 	run.world_heading = atan(Run.road_slope(run.road_z))
 	run.step(FRAME, 0.0, true)
-	_advance(run, ceili((run._service_duration - run._phase_time) / FRAME) + 1)
+	_advance(run, ceili((run.stops._service_duration - run._phase_time) / FRAME) + 1)
 	for i in 300:
 		if run.passengers.boarded > 0.0:
 			break
@@ -143,7 +143,7 @@ func _test_giant() -> void:
 	_advance(run, 65)
 	_check(run.quests.stopped == 0.0, "Le tour du Bélier ne suffit pas sans sa proximité")
 	run.road_z = Run.Road.z_at_distance(center - 20.0)
-	run._encounter({"type": "stop_sign"})
+	run.contacts.encounter({"type": "stop_sign"})
 	_advance(run, 90)
 	_check(run.quests.stopped == 0.0 and not run.quests.reached.has("giant"), "Un STOP imposé ne compte pas")
 
@@ -181,7 +181,7 @@ func _test_bosses() -> void:
 	run.start_boss_debug(Run.TAXI_BOSS_LAP, 42)
 	run.boss.health = 1
 	run.boss._take_hit(run, 0.0)
-	run._encounter({"type": "ticket"})
+	run.contacts.encounter({"type": "ticket"})
 	_check(not run.career and run.quests.reached.is_empty() and run.quests.counts.tickets == 0
 		and run.quests.counts.score == 0, "Les essais hors carrière ne font progresser aucune quête")
 

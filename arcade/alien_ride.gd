@@ -70,7 +70,7 @@ func advance(run, dt: float) -> void:
 			pose.height = lerpf(28.0, HOVER_HEIGHT, progress)
 			if _elapsed >= APPROACH_SECONDS:
 				_phase("lift")
-				run._event("alien_bonus")
+				run.scoring.record("alien_bonus")
 		"lift":
 			var progress := smoothstep(0.0, LIFT_SECONDS, _elapsed)
 			run.jump_height = CARRIED_HEIGHT * progress
@@ -126,7 +126,7 @@ func _advance_flight(run) -> void:
 		_place_bus(run, _target_z, _flight_lane)
 		_phase("drop")
 		run.speed = 0.0
-		run._event("alien_bonus_drop")
+		run.scoring.record("alien_bonus_drop")
 		return
 	var speed_mps: float
 	var travelled: float

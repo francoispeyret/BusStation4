@@ -48,7 +48,7 @@ func _check_reveal(game, run: Run, popup: PickupPopup) -> void:
 	run.airstyle_reward = "ultra_cat"
 	run.airstyle_rarity = "EPIC"
 	run.airstyle_figures = 6
-	run._event("airstyle")
+	run.scoring.record("airstyle")
 	popup.enqueue("ticket")
 	var effect := popup._reveal
 	game._refresh_hud(run, 0.18)
@@ -106,17 +106,17 @@ func _test() -> void:
 	run.start(23)
 	run.objects.clear()
 	run.traffic.clear()
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 	game.get_node("Audio").start_run(run.speed, false)
 	game._enter_drive()
 	for kind: String in Run.LOOT_WEIGHTS.keys() + ["hypnosis"]:
 		run.spell_queue.clear()
-		run._encounter({"type": kind})
+		run.contacts.encounter({"type": kind})
 		_check(popup.texture != null and popup.texture == PickupPopup.ICONS.get(kind), "Illustration de " + kind)
 		popup.clear()
 	_check(_sounds.size() == Run.LOOT_WEIGHTS.size() + 1, "Un seul son par collecte, même à zéro point")
-	run._grant_airstyle(6)
+	run.jumps.grant_airstyle(6)
 	game._refresh_hud(run, 0.5)
 	_check(popup.texture == PickupPopup.ICONS.rocket and popup._reveal._accent == PickupPopup.Reveal.COLORS.R
 		and _sounds.back() == "airstyle_R", "Éclat rare quand les ULTRA sont verrouillés")
@@ -127,7 +127,7 @@ func _test() -> void:
 			run.airstyle_rarity = rarity
 			run.airstyle_figures = 8 if kind == Run.EpicSpell.GIGA else 4
 			run.airstyle_reward = kind
-			run._event("airstyle")
+			run.scoring.record("airstyle")
 			game._refresh_hud(run, 0.5)
 			_check(popup.texture != null and popup.texture == PickupPopup.ICONS.get(kind)
 				and popup._reveal.visible and popup._reveal._accent == PickupPopup.Reveal.COLORS[rarity]
@@ -139,7 +139,7 @@ func _test() -> void:
 	run.start(23)
 	run.objects.clear()
 	run.traffic.clear()
-	run._add_object(0.0, 0.1, "jump")
+	run.spawns.add_object(0.0, 0.1, "jump")
 	run.step(FRAME, 0.0, false)
 	game._render_drive_road(run)
 	game._refresh_hud(run, 0.0)
@@ -176,28 +176,28 @@ func _test() -> void:
 	game._refresh_hud(run, 0.6)
 	run.store_spell("bike")
 	run.store_spell("rocket")
-	run._encounter({"type": "magnet"})
+	run.contacts.encounter({"type": "magnet"})
 	run.release_spell()
-	run._event("jump")
+	run.scoring.record("jump")
 	_check(not popup.visible and popup.texture == null and _sounds.size() == 1, "Ni refus, ni activation, ni tremplin")
 	run.objects.clear()
-	run._add_object(1.0, 3.0, "ticket")
-	run._add_object(-1.0, 4.0, "bumper")
-	run._attract_items("magnet")
+	run.spawns.add_object(1.0, 3.0, "ticket")
+	run.spawns.add_object(-1.0, 4.0, "bumper")
+	run.magnet.attract("magnet")
 	_check(popup.texture == PickupPopup.ICONS.ticket and _sounds.back() == "ticket", "Premier bonus de l’aimant")
 	game._refresh_hud(run, 0.5)
 	_check(popup.texture == PickupPopup.ICONS.bumper and _sounds == ["jump", "ticket", "bumper"],
 		"Les bonus de l’aimant s’enchaînent sans se superposer")
-	game._ensure_coop()
+	game.coop.ensure_menu()
 	var race := Coop.new()
 	race.start(42, false, ["ultra_cat", "giga_eagle"])
-	var session: Session = game._coop
-	session.restore_local(Session.KEYBOARD, game._unlocked_coaches(), ["alpin", "lagon"], race)
+	var session: Session = game.coop.session
+	session.restore_local(Session.KEYBOARD, game.coop.unlocked_coaches(), ["alpin", "lagon"], race)
 	game._begin_coop_race()
 	_sounds.clear()
 	var player := race.players[1]
-	player._encounter({"type": "mega_eagle"})
-	race.players[0]._grant_airstyle(4)
+	player.contacts.encounter({"type": "mega_eagle"})
+	race.players[0].jumps.grant_airstyle(4)
 	game._render_coop_race(0.15)
 	_check(popup.texture == PickupPopup.ICONS.mega_eagle and _sounds == ["mega_eagle"], "J2 avant la récompense de J1")
 	await _capture("coop-aigle")
@@ -210,8 +210,8 @@ func _test() -> void:
 	_check(resting.is_equal_approx(popup.position) and popup.visible and not popup._reveal.visible
 		and popup.material == null, "Image fixe avec les animations réduites")
 	popup.clear()
-	race.players[0]._grant_airstyle(6)
-	player._grant_airstyle(8)
+	race.players[0].jumps.grant_airstyle(6)
+	player.jumps.grant_airstyle(8)
 	for frame in 95:
 		popup.advance(FRAME, false, 92.0)
 	_check(popup.texture == PickupPopup.ICONS[race.players[0].airstyle_reward], "J1 garde ses 95 premières images")
@@ -219,14 +219,14 @@ func _test() -> void:
 	_check(popup.texture == PickupPopup.ICONS.giga_eagle, "La révélation de J2 suit celle de J1")
 	popup.advance(1.6, false, 92.0)
 	_check(not popup.visible and popup.pending_notices().is_empty(), "Fin complète des deux révélations")
-	player._grant_airstyle(4)
+	player.jumps.grant_airstyle(4)
 	game._render_coop_race(0.3)
 	game._reset_run_ui()
 	_check(not popup.visible and popup.texture == null and popup.pending_notices().is_empty(),
 		"Aucune icône ni annonce à la course suivante")
 	game.get_node("Audio").finish_run()
 	game.queue_free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	if not _failed:
 		print("Ramassages et révélations AIRSTYLE vérifiés, y compris durée, pause, coop, son et animations réduites.")
 	quit(1 if _failed else 0)

@@ -148,7 +148,7 @@ func _advance_ball(world, player, previous: float) -> void:
 	position.y = lerpf(start_height, BALL_RADIUS, t) + 4.0 * (2.5 - 0.6 * index) * t * (1.0 - t)
 	_sweep_lane(world, player, _speed * (age - previous), BALL_RADIUS)
 	if floori(phase) > floori(previous / _duration * BALL_BOUNCES):
-		player._event("surfer_ball_land")
+		player.scoring.record("surfer_ball_land")
 
 
 func _sweep_lane(world, player, travel: float, radius: float) -> void:
@@ -175,7 +175,7 @@ func _advance_bike(world, player, elapsed: float) -> void:
 	# Seule la réception est dangereuse. Le disque touche les objets dont
 	# l’empreinte empiète sur ses deux voies, même si leur centre est dehors.
 	_burst(player, position, 1.0)
-	player._event("bike_land")
+	player.scoring.record("bike_land")
 	for target in _targets(world, BIKE_RADIUS + 5.0):
 		var offset := Vector2(target.point.x - position.x, target.point.z - position.z)
 		var delta := offset.rotated(target.item.get("yaw", 0.0)).abs() - target.footprint
@@ -199,7 +199,7 @@ func _advance_saw(world, player, dt: float) -> void:
 			_side = -_side
 			direction = Vector3(_side, 0.0, 1.0).normalized()
 			_burst(player, position + Vector3(-_side * SAW_RADIUS, 0.0, 0.0), 0.32)
-			player._event("spell_saw_ricochet")
+			player.scoring.record("spell_saw_ricochet")
 
 
 func _saw_segment(world, player, targets: Array[Target], next: Vector3) -> void:
@@ -413,11 +413,11 @@ func _strike(world, player, target: Target) -> void:
 	_burst(player, target.point, 0.80)
 	if hit and kind != BALL:
 		if kind in EAGLES:
-			player._event("gwen_eagle_hit")
+			player.scoring.record("gwen_eagle_hit")
 		elif kind in SAWS:
-			player._event("spell_saw_impact")
+			player.scoring.record("spell_saw_impact")
 		else:
-			player._event("bike_hit")
+			player.scoring.record("bike_hit")
 
 
 func _burst(player, point: Vector3, strength: float) -> void:

@@ -75,9 +75,9 @@ func begin(run) -> void:
 func advance_entrance(run, previous: float, elapsed: float) -> void:
 	super.advance_entrance(run, previous, elapsed)
 	if previous < ENTRANCE_DRIFT_AT and elapsed >= ENTRANCE_DRIFT_AT:
-		run._event("boss_drift")
+		run.scoring.record("boss_drift")
 	if previous < LAUGH_AT and elapsed >= LAUGH_AT:
-		run._event("boss_laugh")
+		run.scoring.record("boss_laugh")
 
 
 func begin_combat(run) -> void:
@@ -93,9 +93,9 @@ func advance(run, dt: float) -> void:
 	if active and run.health > 0.0:
 		var phase := hotdog_time(run.time)
 		if phase - dt < -TRUNK_LEAD and phase >= -TRUNK_LEAD:
-			run._event("taxi_trunk_open")
+			run.scoring.record("taxi_trunk_open")
 		if phase - dt < TRUNK_CLOSED and phase >= TRUNK_CLOSED:
-			run._event("taxi_trunk_close")
+			run.scoring.record("taxi_trunk_close")
 		_advance_attack(run)
 
 
@@ -186,12 +186,12 @@ func advance_outro(run, elapsed: float) -> void:
 	var tower := Vector3(crash_lot.face_x, lerpf(5.4, 2.5, crash_progress), crash_z)
 	outro_focus = Vector3(taxi.x, 3.0, taxi.z).lerp(tower, smoothstep(0.46, 1.0, elapsed / CRASH_AT))
 	if previous < SCREAM_AT and elapsed >= SCREAM_AT:
-		run._event("boss_scream")
+		run.scoring.record("boss_scream")
 	if previous < CRASH_AT and elapsed >= CRASH_AT:
-		run._event("boss_crash")
+		run.scoring.record("boss_crash")
 	for offset: float in SECONDARY_BLASTS:
 		if previous < CRASH_AT + offset and elapsed >= CRASH_AT + offset:
-			run._event("boss_explosion")
+			run.scoring.record("boss_explosion")
 
 
 func fill_road(run) -> void:
@@ -206,12 +206,12 @@ func fill_road(run) -> void:
 		if paint_offset >= City.CROSSWALK_NEAR - 2.0 and paint_offset <= crossing_end + 2.0 \
 				and City.has_crossing(block, run):
 			mark_z += crossing_end + 4.0 - paint_offset
-		run._add_object(mark_lane, mark_z, BICYCLE)
+		run.spawns.add_object(mark_lane, mark_z, BICYCLE)
 		if _wave % 2 == 0:
 			var pothole_lane := -mark_lane if mark_lane != 0.0 else float(1 - _wave % 4)
-			run._add_object(pothole_lane, mark_z + 33.0, "pothole")
+			run.spawns.add_object(pothole_lane, mark_z + 33.0, "pothole")
 		if _wave % 3 == 1:
-			run._add_object(float(_wave % 2) * 2.0 - 1.0, mark_z + 52.0, "ramp")
+			run.spawns.add_object(float(_wave % 2) * 2.0 - 1.0, mark_z + 52.0, "ramp")
 		_next_mark += MARK_SPACING
 		_wave += 1
 
@@ -220,7 +220,7 @@ func collect(kind: String, run) -> void:
 	if not active or entrance_progress < 1.0 or kind != BICYCLE:
 		return
 	_add_projectile("bicycle", run.time, run.lane_x, 2.5 - run.boss_relative_z(0.0), 1.7 + run.jump_height)
-	run._event(BICYCLE)
+	run.scoring.record(BICYCLE)
 
 
 func _add_projectile(kind: String, time: float, from_lane: float, from_z: float, height: float) -> void:
@@ -244,7 +244,7 @@ func _advance_attack(run) -> void:
 			attack_target_lanes.clear()
 			_launch_at = -1.0
 			_next_attack = run.time + ATTACK_INTERVAL - WARNING_SECONDS
-			run._event("boss_barrage" if barrage else "boss_attack")
+			run.scoring.record("boss_barrage" if barrage else "boss_attack")
 	elif run.time >= _next_attack:
 		var target = _next_attack_target(run)
 		target_lane = target.lane_x
@@ -298,7 +298,7 @@ func _advance_projectiles(run) -> void:
 			for player in impacted:
 				if _last_hotdog_contact.get(player.player_index, -INF) != shot.launched_at:
 					_last_hotdog_contact[player.player_index] = shot.launched_at
-					player._hit_boss_projectile()
+					player.damage.hit_boss_projectile()
 			if run.health == 0.0:
 				return
 

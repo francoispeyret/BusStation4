@@ -26,7 +26,7 @@ func _test() -> void:
 	sound.start_run()
 	run.event_happened.connect(func(kind: String, _points: int) -> void:
 		sound.effect(kind, Michu.ID))
-	run._begin_boss(Michu)
+	run.encounters.begin(Michu)
 	var track := sound.boss_music.stream as AudioStreamWAV
 	_check(sound.boss_music.playing and track == Audio.MICHU_TRACK
 		and track.loop_mode == AudioStreamWAV.LOOP_FORWARD and track.format == AudioStreamWAV.FORMAT_8_BITS
@@ -63,7 +63,7 @@ func _test() -> void:
 	sound.finish_run()
 	sound.cue.stop()
 	sound.queue_free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	if not _failed:
 		print("Sergeant Michu · audio OK")
 	quit(1 if _failed else 0)

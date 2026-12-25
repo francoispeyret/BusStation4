@@ -37,19 +37,19 @@ func _test() -> void:
 	root.focus_exited.disconnect(game._on_focus_lost)
 	game.set_physics_process(false)
 	var run: Run = game.run
-	var meter: Control = game._airstyle
+	var meter: Control = game.hud.airstyle
 	var notice := game.get_node("%Notice")
 	var audio_node := game.get_node("Audio")
 	run.start(23)
 	run.objects.clear()
 	run.traffic.clear()
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 	audio_node.start_run(run.speed, false)
 	game._enter_drive()
 	_check(not meter.visible, "Le compteur reste caché sur la route")
 	run.spring_ready = true
-	run._take_off()
+	run.jumps.take_off()
 	notice.reset_notices()
 	for i in 4:
 		run.request_dodge(1)
@@ -89,7 +89,7 @@ func _test() -> void:
 		var career := Run.new()
 		career.start(23, false, 0.0, Run.LIGHT_NOON_SECONDS, ranks)
 		career.spring_ready = true
-		career._take_off()
+		career.jumps.take_off()
 		for count in [2, 3, 4, 6, 8]:
 			career.airstyle_count = count
 			meter.refresh(career, true)
@@ -106,14 +106,14 @@ func _test() -> void:
 			_check(kind in game.SpellShortcuts.TITLES or kind in game.AIRSTYLE_EFFECTS, "Nom français du pouvoir " + kind)
 	var race := Coop.new()
 	race.start(42)
-	game._ensure_coop()
-	var session: Session = game._coop
-	session.restore_local(Session.KEYBOARD, game._unlocked_coaches(), ["alpin", "lagon"], race)
+	game.coop.ensure_menu()
+	var session: Session = game.coop.session
+	session.restore_local(Session.KEYBOARD, game.coop.unlocked_coaches(), ["alpin", "lagon"], race)
 	game._begin_coop_race()
 	var hud := game.get_node("%CoopHUD")
 	for player in race.players:
 		player.spring_ready = true
-		player._take_off()
+		player.jumps.take_off()
 	for tick in 125:
 		var spins := Vector2i.ZERO
 		if tick % 30 == 0 and tick < 120:
@@ -133,13 +133,13 @@ func _test() -> void:
 	second.airstyle_pending.append(second.airstyle_reward)
 	second.airstyle_figures = 5
 	notice.reset_notices()
-	second._event("airstyle")
+	second.scoring.record("airstyle")
 	_check(not notice.visible, "J2 ne voit pas le nom avant la révélation")
 	game._render_coop_race(0.90)
 	_check(notice.text == "J2 · AIRSTYLE ×5 · Super aimant · Rare · En attente", "Annonce du pilote et de la file pleine")
 	audio_node.finish_run()
 	game.queue_free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	if not _failed:
 		print("Compteurs AIRSTYLE, animations réduites, son et notifications de récompense vérifiés.")
 	quit(1 if _failed else 0)

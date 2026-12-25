@@ -44,7 +44,7 @@ func _check_shared_road() -> void:
 	_check(first.lane_x == -1.0 and second.lane_x == 1.0, "Les deux bus démarrent côte à côte.")
 	first.objects.clear()
 	first._traffic.vehicles.clear()
-	first._next_road_item_z = 410.0
+	first.spawns._next_road_item_z = 410.0
 	first._traffic._next_spawn = 410.0
 	_place(first, 1.0, 0.0)
 	_place(second, 1.0, 2.0)
@@ -54,12 +54,12 @@ func _check_shared_road() -> void:
 	_check(second.shoulder_contact == 0.0, "La cinquième voie fait partie de la chaussée.")
 	_place(first, 10.0, 2.0)
 	_place(second, 10.0, -2.0)
-	first._add_object(-2.0, 1.0, "ticket")
+	first.spawns.add_object(-2.0, 1.0, "ticket")
 	_check(is_equal_approx(second.objects[0].z, 1.0), "Le même objet a une position commune aux joueurs.")
 	coop.step(1.0 / 60.0, NEUTRAL)
 	_check(first.score < 100 and second.score >= 120 and first.objects.is_empty(),
 		"Le passager ramasse le bonus une seule fois dans le monde partagé.")
-	first._add_object(-2.0, 3.0, "pothole")
+	first.spawns.add_object(-2.0, 3.0, "pothole")
 	coop.step(1.0 / 60.0, NEUTRAL)
 	_check(second.health == 2.75 and first.health == 3.0, "Les dégâts du nid-de-poule touchent le bon joueur.")
 	_place(first, second.road_z, -2.0)
@@ -72,7 +72,7 @@ func _check_shared_road() -> void:
 	coop.step(1.0 / 60.0, NEUTRAL)
 	_check(second.health == 2.25 and first.health == 2.75 and first.traffic[0].has("impact"),
 		"Le trafic partagé percute le second bus placé en profondeur.")
-	first._add_object(0.0, 100.0, "cone")
+	first.spawns.add_object(0.0, 100.0, "cone")
 	var last_object: Dictionary = first.objects.back()
 	var absolute_z: float = first.road_z + last_object.z
 	first.health = 0.0
@@ -90,17 +90,17 @@ func _check_removed_objects() -> void:
 	var first := coop.players[0]
 	var second := coop.players[1]
 	first.objects.clear()
-	first._add_object(-1, 2.0, "cone")
-	first._add_object(1, -10.0, "cone")
+	first.spawns.add_object(-1, 2.0, "cone")
+	first.spawns.add_object(1, -10.0, "cone")
 	for item in first.objects:
-		first._mark_object_passed(item)
-		second._mark_object_passed(item)
-	second._clear_landing_zone()
+		first.contacts.mark_passed(item)
+		second.contacts.mark_passed(item)
+	second.contacts.clear_landing_zone()
 	_check(first.objects.size() == 1 and first.has_passed_object(first.objects[0])
-		and first._passed_objects.size() == 1 and second._passed_objects == first._passed_objects,
+		and first.contacts._passed_objects.size() == 1 and second.contacts._passed_objects == first.contacts._passed_objects,
 		"L’atterrissage oublie uniquement les objets retirés pour les deux joueurs.")
-	first._begin_boss(Taxi)
-	_check(first._passed_objects.is_empty() and second._passed_objects.is_empty(),
+	first.encounters.begin(Taxi)
+	_check(first.contacts._passed_objects.is_empty() and second.contacts._passed_objects.is_empty(),
 		"Le combat libère l’historique des obstacles disparus pour les deux joueurs.")
 
 
@@ -121,7 +121,7 @@ func _check_shared_toll() -> void:
 	var second := coop.players[1]
 	var marker := Road.z_for_lap(8)
 	first.objects.clear()
-	first._next_road_item_z = INF
+	first.spawns._next_road_item_z = INF
 	first._traffic._next_spawn = INF
 	_place(first, marker - 0.10, -1.0)
 	_place(second, marker - 0.10, 1.0, 8.0)
@@ -191,7 +191,7 @@ func _check_manual_steering() -> void:
 	var second := coop.players[1]
 	first.objects.clear()
 	first._traffic.vehicles.clear()
-	first._next_road_item_z = INF
+	first.spawns._next_road_item_z = INF
 	first._traffic._next_spawn = INF
 	_place(first, 45.0, -1.0)
 	_place(second, 45.0, 1.0)
@@ -265,7 +265,7 @@ func _check_depth_placement() -> void:
 	var first := coop.players[0]
 	var second := coop.players[1]
 	first.objects.clear()
-	first._next_road_item_z = 550.0
+	first.spawns._next_road_item_z = 550.0
 	first._traffic._next_spawn = 550.0
 	_place(first, 10.0, -1.0, 2.0)
 	_place(second, 10.0, 1.0, 4.0)
@@ -332,7 +332,7 @@ func _check_coach_contacts() -> void:
 		_check((first.lane_x + half_gap) * direction > 0.0 and (second.lane_x - half_gap) * direction > 0.0,
 			"Le joueur qui presse le plus fort entraîne les deux bus, quel que soit son rôle.")
 
-	var half_width := first._coach_contact_limit().x / Road.LANE_WIDTH
+	var half_width := first.motion.coach_contact_limit().x / Road.LANE_WIDTH
 	_prepare_contact_case(coop, half_width - 2.0 * half_gap, half_width)
 	coop.step(STEP, [Vector4(1.0, 0.0, 0.0, 0.0), Vector4.ZERO])
 	_check(is_equal_approx(second.lane_x, half_width) and is_equal_approx(second.lane_x - first.lane_x, 2.0 * half_gap),
@@ -365,7 +365,7 @@ func _prepare_contact_case(coop: CoopRun, first_lane: float, second_lane: float)
 	coop.start(121)
 	var first := coop.players[0]
 	first.objects.clear()
-	first._next_road_item_z = 550.0
+	first.spawns._next_road_item_z = 550.0
 	first._traffic._next_spawn = 550.0
 	_place(first, 10.0, first_lane)
 	_place(coop.players[1], 10.0, second_lane)
@@ -466,7 +466,7 @@ func _check_shared_shoulder_speed() -> void:
 		var first := coop.players[0]
 		var second := coop.players[1]
 		first.objects.clear()
-		first._next_road_item_z = INF
+		first.spawns._next_road_item_z = INF
 		first._traffic._next_spawn = INF
 		first.target_speed = TARGET
 		first.speed = TARGET
@@ -504,7 +504,7 @@ func _check_shared_rocket_on_shoulder() -> void:
 			var second := coop.players[1]
 			var rocket := coop.players[rocket_owner]
 			first.objects.clear()
-			first._next_road_item_z = INF
+			first.spawns._next_road_item_z = INF
 			first._traffic._next_spawn = INF
 			first.target_speed = 80.0
 			first.speed = 56.0
@@ -535,7 +535,7 @@ func _check_stop_respawn() -> void:
 		var survivor := coop.players[1 - destroyed.player_index]
 		destroyed.objects.clear()
 		destroyed.traffic.clear()
-		destroyed._next_road_item_z = Road.stop_z(lap) + 600.0
+		destroyed.spawns._next_road_item_z = Road.stop_z(lap) + 600.0
 		destroyed._traffic._next_spawn = Road.stop_z(lap) + 600.0
 		for player in coop.players:
 			_place(player, Road.stop_z(lap) - 105.0, -1.0 if player.player_index == 0 else 1.0)
@@ -544,7 +544,7 @@ func _check_stop_respawn() -> void:
 		destroyed.health = 0.75
 		destroyed.spring_ready = true
 		destroyed.flat = true
-		destroyed._hit_traffic("bus", 1.0)
+		destroyed.damage.hit_traffic("bus", 1.0)
 		var previous_score := destroyed.score
 		var previous_distance := destroyed.distance
 		var events: Array[String] = []
@@ -608,7 +608,7 @@ func _check_stop_respawn() -> void:
 
 	for player in coop.players:
 		player.health = 0.75
-		player._hit_traffic("bus", 1.0)
+		player.damage.hit_traffic("bus", 1.0)
 	for frame in 190:
 		coop.step(STEP, NEUTRAL)
 	_check(coop.is_finished(), "Les deux bus détruits mettent toujours fin à la partie.")
@@ -636,7 +636,7 @@ func _check_shared_boss() -> void:
 	first.objects.clear()
 	_place(second, first.road_z, 0.0)
 	_place(first, first.road_z, -1.0)
-	first._add_object(0.0, 1.0, "boss_bicycle")
+	first.spawns.add_object(0.0, 1.0, "boss_bicycle")
 	for _frame in 60:
 		coop.step(1.0 / 60.0, NEUTRAL)
 	_check(boss.health < boss.max_health, "Le deuxième joueur peut toucher le boss avec un objet du solo.")
@@ -739,7 +739,7 @@ func _place(player: Run, course_z: float, lane: float, depth := 0.0) -> void:
 	player.lane_x = lane
 	player.world_heading = atan(Road.road_slope(player.road_z))
 	player.heading = 0.0
-	player._update_wheel_contact()
+	player.motion.update_wheel_contact()
 
 
 func _check(condition: bool, message: String) -> void:

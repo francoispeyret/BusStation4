@@ -105,7 +105,7 @@ func _run() -> void:
 				break
 		await _exercise(game)
 		game.queue_free()
-		await create_timer(0.35).timeout
+		await preload("support/audio_cleanup.gd").drain(self)
 	if not failed:
 		print("Parcours des profils vérifié dans les quatre résolutions.")
 	quit(1 if failed else 0)

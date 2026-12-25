@@ -35,7 +35,7 @@ func _begin_combat(definition: Script) -> CoopRun:
 	var coop := CoopRun.new()
 	coop.start(41)
 	var driver := coop.camera_run()
-	driver._begin_boss(definition)
+	driver.encounters.begin(definition)
 	_drive(coop, driver.boss.entrance_seconds + STEP)
 	coop.continue_boss_dialogue()
 	_check(coop.players.all(func(player): return player.phase == "driving"), "Les deux bus sont en phase de combat.")
@@ -70,7 +70,7 @@ func _test_taxi_bicycle(player_index: int) -> void:
 	_place(partner, course_z, -1.7, 0.0)
 	var events: Array[String] = []
 	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
-	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, Taxi.BICYCLE)
+	driver.spawns.add_object(player.lane_x, player.road_z - driver.road_z + 0.35, Taxi.BICYCLE)
 	coop.step(STEP, IDLE)
 	_check(events.count(Taxi.BICYCLE) == 1 and boss.projectiles.size() == 1
 		and boss.projectiles[0].kind == "bicycle", "Le Joueur %d lance le vélo depuis la marque." % (player_index + 1))
@@ -116,7 +116,7 @@ func _test_spider_turbo(player_index: int) -> void:
 	boss.z = Spider.CONTACT_DISTANCE + 3.0
 	var events: Array[String] = []
 	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
-	driver._add_object(player.lane_x, 0.35, "boost")
+	driver.spawns.add_object(player.lane_x, 0.35, "boost")
 	_drive(coop, 1.3)
 	_check(events.count("boost") == 1 and events.count("spider_boss_hit") == 1
 		and boss.health == boss.max_health - 1 and player.boost > 0.0 and partner.boost == 0.0,
@@ -138,11 +138,11 @@ func _test_spider_turbo_on_shoulder(player_index: int) -> void:
 	var course_z := driver.course_z()
 	_place(player, course_z, Spider.BOOST_LANE, 0.0)
 	_place(partner, course_z, -2.8, Run.MAX_DEPTH_OFFSET)
-	partner._update_wheel_contact()
+	partner.motion.update_wheel_contact()
 	driver.speed = Run.INITIAL_TARGET_SPEED * Run.SHOULDER_SPEED_FACTOR
 	var events: Array[String] = []
 	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
-	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "boost")
+	driver.spawns.add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "boost")
 	for _frame in ceili(4.1 / STEP):
 		course_z = driver.course_z()
 		_place(player, course_z, Spider.BOOST_LANE, 0.0)
@@ -169,7 +169,7 @@ func _test_spider_two_turbos() -> void:
 	for player_index in 2:
 		var player := coop.players[player_index]
 		_place(player, driver.course_z(), lanes[player_index], depths[player_index])
-		driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "boost")
+		driver.spawns.add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "boost")
 		player.event_happened.connect(func(kind: String, _points: int):
 			if kind == "spider_boss_hit":
 				hitters.append(player_index))
@@ -267,10 +267,10 @@ func _test_alien_jump(player_index: int) -> void:
 	boss.lane = 0.0
 	var events: Array[String] = []
 	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
-	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "spring")
+	driver.spawns.add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "spring")
 	coop.step(STEP, IDLE)
 	_check(player.spring_ready and not partner.spring_ready, "Le Joueur %d ramasse le ressort." % (player_index + 1))
-	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "ramp")
+	driver.spawns.add_object(player.lane_x, player.road_z - driver.road_z + 0.35, "ramp")
 	# Les bus repartent à l’arrêt. Laisser le temps de rejoindre le tremplin puis de retomber.
 	_drive(coop, Run.SPRING_JUMP_SECONDS + 0.5)
 	_check(events.count("spring_jump") == 1 and events.count("alien_boss_hit") == 1
@@ -365,7 +365,7 @@ func _test_snowball(player_index: int) -> void:
 	course_z = driver.course_z()
 	_place(player, course_z, 0.0, 7.5)
 	_place(partner, course_z, 0.0, 0.0)
-	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.3, "shield")
+	driver.spawns.add_object(player.lane_x, player.road_z - driver.road_z + 0.3, "shield")
 	coop.step(STEP, IDLE)
 	_check(player.shield_active and not partner.shield_active,
 		"Le Joueur %d ramasse le bouclier du chasse-neige." % (player_index + 1))

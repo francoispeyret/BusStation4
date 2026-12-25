@@ -44,7 +44,7 @@ func _first_appearance() -> void:
 	run.start(23)
 	run.objects.clear()
 	for kind: String in START:
-		_check(run._roll_road_loot(100.0, [kind]) == kind, "Tour 1 · " + kind)
+		_check(run.spawns.roll_loot(100.0, [kind]) == kind, "Tour 1 · " + kind)
 	for level: int in FIRST_LAP:
 		var encounter: Run.BossEncounter = Run.BOSS_SCHEDULE[level - 1].new()
 		var marker := Run.Road.z_for_lap(level)
@@ -55,12 +55,12 @@ func _first_appearance() -> void:
 			_check(not run._road_loot_unlocked(kind, level - 1) and run._road_loot_unlocked(kind, level),
 				"Premier tour après le combat · " + kind)
 			if kind != "hypnosis":
-				_check(run._roll_road_loot(marker - 10.0, [kind]).is_empty()
-					and run._roll_road_loot(marker + 10.0, [kind]) == kind, "Préchargement · " + kind)
+				_check(run.spawns.roll_loot(marker - 10.0, [kind]).is_empty()
+					and run.spawns.roll_loot(marker + 10.0, [kind]) == kind, "Préchargement · " + kind)
 	var seen := false
 	for i in 500:
-		_check(run._pattern_hazard(500.0, 50, "X") != "hypnosis", "Pas d’hypnose avant le tour 51")
-		seen = seen or run._pattern_hazard(500.0, 51, "X") == "hypnosis"
+		_check(run.spawns.pattern_hazard(500.0, 50, "X") != "hypnosis", "Pas d’hypnose avant le tour 51")
+		seen = seen or run.spawns.pattern_hazard(500.0, 51, "X") == "hypnosis"
 	_check(seen, "Hypnose disponible dans les motifs de route")
 	run.start(23, false, 0.0, Run.LIGHT_NOON_SECONDS, {}, {}, run.powers.earned())
 	for group in FIRST_LAP.values():
@@ -102,20 +102,20 @@ func _airstyle() -> void:
 	var run := Run.new()
 	run.start(15)
 	for figures in [4, 6, 8]:
-		run._grant_airstyle(figures)
+		run.jumps.grant_airstyle(figures)
 		_check(run.airstyle_rarity == "R" and run.airstyle_reward == "rocket", "Repli sur le seul rare accessible")
 	for i in 160:
-		run._clear_spells()
-		run._grant_airstyle(4)
+		run.spells.clear()
+		run.jumps.grant_airstyle(4)
 		_check(run.airstyle_reward in START, "AIRSTYLE respecte les pouvoirs du départ")
 	run.start(15, false, 0.0, Run.LIGHT_NOON_SECONDS, {}, {}, ["ultra_cat"])
-	run._grant_airstyle(8)
+	run.jumps.grant_airstyle(8)
 	_check(run.airstyle_reward == "ultra_cat" and Snapshot.decode(Snapshot.encode(run)) != null,
 		"Avant le GIGA, huit figures donnent un ULTRA débloqué, y compris à la reprise")
 	run.start(15, false, 0.0, Run.LIGHT_NOON_SECONDS, {}, {}, ["ultra_eagle", "giga_eagle"])
-	run._grant_airstyle(6)
+	run.jumps.grant_airstyle(6)
 	_check(run.airstyle_reward == "ultra_eagle", "ULTRA aigle après le dernier seuil")
-	run._grant_airstyle(8)
+	run.jumps.grant_airstyle(8)
 	_check(run.airstyle_reward == "giga_eagle", "Priorité au GIGA après le dernier seuil")
 
 
@@ -151,7 +151,7 @@ func _relay() -> void:
 	var race := Coop.new()
 	race.start(42, false, ["warp"])
 	race.players[1].powers.defeat("snowplow")
-	race.players[1]._encounter({"type": "stop_sign"})
+	race.players[1].contacts.encounter({"type": "stop_sign"})
 	race.step(1.0 / 60.0, [Vector4.ZERO, Vector4.ZERO])
 	race = Snapshot.decode_coop(Snapshot.encode_coop(race))
 	_check(race != null and race.camera_run() == race.players[1] and race.players[0].powers == race.players[1].powers
@@ -183,9 +183,9 @@ func _replay() -> void:
 	run.phase = "driving"
 	for definition: Script in Run.debug_bosses().values():
 		run.boss = definition.new()
-		run._event("boss_defeated")
+		run.scoring.record("boss_defeated")
 	run.boss = null
-	run._difficulty_percent = 155
+	run.route._difficulty_percent = 155
 	var saved := Store.new(game.storage_dir)
 	_check(saved.unlocked_powers.size() == 10 and not run._road_loot_unlocked("giga_eagle"),
 		"Acquis immédiats sans anticiper la fin de course")
@@ -199,4 +199,4 @@ func _replay() -> void:
 	_check(run.lap == 1 and run.powers.victories.is_empty() and run.powers.inherited.size() == 27,
 		"Rejouer au tour 1 avec les pouvoirs du profil, sans les victoires de la course précédente")
 	game.queue_free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)

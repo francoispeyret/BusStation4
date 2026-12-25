@@ -97,10 +97,10 @@ func _check_menus(arcade: Node) -> void:
 	_tap(JOY_BUTTON_DPAD_LEFT)
 	_check(coop.has_focus(), "La croix revient à Jouer à deux")
 	_tap(JOY_BUTTON_A)
-	_check(arcade._coop_menu.visible, "A ouvre les modes coop")
-	_check_focus_shapes(arcade._coop_menu)
+	_check(arcade.coop.menu.visible, "A ouvre les modes coop")
+	_check_focus_shapes(arcade.coop.menu)
 	_tap(JOY_BUTTON_B)
-	_check(not arcade._coop_menu.visible and root.gui_get_focus_owner() == primary,
+	_check(not arcade.coop.menu.visible and root.gui_get_focus_owner() == primary,
 		"B revient à l’accueil depuis les modes coop")
 	_tap(JOY_BUTTON_DPAD_DOWN)
 	_tap(JOY_BUTTON_DPAD_DOWN)
@@ -323,11 +323,11 @@ func _check_signing(arcade: Node) -> void:
 func _check_coop_driving(arcade: Node) -> void:
 	arcade._home()
 	arcade._open_coop()
-	arcade._select_coop_mode(CoopSession.GAMEPADS)
+	arcade.coop.select_mode(CoopSession.GAMEPADS)
 	# Les événements injectés ne créent pas de périphériques SDL.
-	arcade._coop_pads.assign([DEVICE, DEVICE + 1])
-	arcade._update_coop_pads()
-	var session: CoopSession = arcade._coop
+	arcade.coop.pads.assign([DEVICE, DEVICE + 1])
+	arcade.coop.update_pads()
+	var session: CoopSession = arcade.coop.session
 	for player in 2:
 		session.confirm_coach(player)
 		session.set_ready(player, true)
@@ -373,7 +373,7 @@ func _test() -> void:
 	await _check_signing(arcade)
 	_check_coop_driving(arcade)
 	arcade.queue_free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	for filename in DirAccess.get_files_at(temp):
 		DirAccess.remove_absolute(temp.path_join(filename))
 	DirAccess.remove_absolute(temp)

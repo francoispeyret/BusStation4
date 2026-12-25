@@ -4,16 +4,13 @@ const Run := preload("res://arcade/run.gd")
 const CloudShadows := preload("res://view/cloud_shadows.gd")
 const SunsetRays := preload("res://view/sunset_rays.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
+const Biome := preload("res://view/biomes/biome_atmosphere.gd")
+const SkyLight := preload("res://view/sky_light.gd")
 const STRIKE_INTERVAL := 7.0
-const BIOME_BLEND := 0.06 # Fraction de tour de chaque côté d’une borne.
 const AMBIENT_ENERGY_SCALE := 0.75
 const DAYLIGHT_AMBIENT_SCALE := 0.55
 const SUNBREAK_SHADOW_BOOST := 0.08
 const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
-const SUN_BASE_HEIGHT := 18.0
-const SUN_ARC_HEIGHT := 25.0
-const SUN_HORIZON_ANGLE := acos(-SUN_BASE_HEIGHT / SUN_ARC_HEIGHT)
-const SUN_HORIZON_EASING_ANGLE := 0.55
 # Demi-durée du fondu, selon le panorama qui arrive.
 const SKY_FADE_HALF_SECONDS := [14.0, 8.0, 8.0, 14.0]
 # Les quatre premières entrées suivent Run.LIGHT_PERIOD_STARTS.
@@ -29,36 +26,11 @@ const SKY_PANORAMAS := [
 const SKY_SAMPLERS := [&"panorama", &"panorama_next", &"panorama_rain", &"panorama_snow"]
 const ALIEN_PANORAMA := preload("res://assets/skies/orage-ardoise.png")
 
-# L'alpha de la teinte indique l'opacité maximale du voile lointain.
-enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER, SUN_GAIN, SUN_COLOR, HAZE_RANGE, SCATTER, DEPTH }
-const ATMOSPHERES: Dictionary[String, Array] = {
-	"hills": [Color("#89d7d1"), Color("#168ca4"), Color("#17587d"), Color("#9ad9d3"), Color(0.83, 0.92, 1.00, 0.09), 0.62, 0.60, Color("#fff0c9"), 1.14, 0.65, 0.48],
-	"village": [Color("#f4ac9f"), Color("#9f547f"), Color("#684277"), Color("#ffcec0"), Color(0.96, 0.79, 0.86, 0.07), 0.48, 0.60, Color("#ffe1b3"), 1.03, 0.54, 1.00],
-	"forest": [Color("#78c7b3"), Color("#126879"), Color("#1b5068"), Color("#8cccb4"), Color(0.63, 0.85, 0.84, 0.14), 0.75, 0.65, Color("#ffebb0"), 0.80, 1.00, 1.00],
-	"mesa": [Color("#ffaf83"), Color("#574672"), Color("#583768"), Color("#f8a78d"), Color(0.93, 0.69, 0.82, 0.11), 0.66, 0.60, Color("#ffc28b"), 1.16, 0.80, 0.46],
-	"desert": [Color("#ffc89a"), Color("#93637e"), Color("#8a566c"), Color("#ffd5a1"), Color(1.00, 0.82, 0.76, 0.09), 0.26, 0.48, Color("#ffdfa1"), 1.32, 0.56, 0.32],
-	"beach": [Color("#b2e3cc"), Color("#158da6"), Color("#247492"), Color("#e0edd1"), Color(0.66, 0.90, 0.93, 0.10), 0.36, 0.54, Color("#fff2d6"), 0.93, 0.72, 0.40],
-	"bridge": [Color("#91c6d6"), Color("#286a95"), Color("#2d527d"), Color("#b3dce0"), Color(0.66, 0.80, 1.00, 0.10), 0.57, 0.55, Color("#f3eddb"), 0.85, 0.85, 0.38],
-	"city": [Color("#d2a4c1"), Color("#524b87"), Color("#413963"), Color("#cfa8c9"), Color(0.83, 0.73, 1.00, 0.08), 0.48, 0.54, Color("#ffe5c7"), 0.92, 0.47, 0.76],
-	"snow": [Color("#b8e3dc"), Color("#126f9b"), Color("#305986"), Color("#cee9e4"), Color(0.71, 0.86, 1.00, 0.12), 0.73, 0.34, Color("#fff8e6"), 1.19, 0.64, 0.44],
-}
-
 const GLASS_ENERGY := [0.08, 0.18, 0.43]
-const FULL_NIGHT_START_PHASE := 3.20
-const FULL_NIGHT_END_PHASE := 3.66
 const MOON_SHADOW_FADE_PHASE := 0.12
-const KEY_TIMES := [0.0, 1.30, 2.40, 2.82, 3.0, FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, 3.83]
-# Horizon, zénith, teinte ambiante et du voile, lumière directe et intensité nocturne.
-const PALETTES := [
-	[Color("#f5b38a"), Color("#2c8ca4"), Color("#b6b8dc"), Color("#ffd29c"), 0.0],
-	[Color("#ade2d6"), Color("#148cae"), Color("#c3d5ed"), Color("#fff2d6"), 0.0],
-	[Color("#f8c392"), Color("#537fa3"), Color("#c2b9dc"), Color("#ffc18e"), 0.0],
-	[Color("#fd946e"), Color("#74518c"), Color("#b79bc7"), Color("#ffad7d"), 0.08],
-	[Color("#b47ea5"), Color("#3d406e"), Color("#9ba4cb"), Color("#dea8bc"), 0.56],
-	[Color("#3b4e6d"), Color("#121934"), Color("#55638d"), Color("#9baee8"), 1.0],
-	[Color("#4d577c"), Color("#1b2647"), Color("#626f98"), Color("#a6b5e3"), 1.0],
-	[Color("#c99caf"), Color("#495e89"), Color("#aca9cc"), Color("#f3bcae"), 0.52],
-]
+
+var _biome := Biome.new()
+var _sky := SkyLight.new()
 var sun := DirectionalLight3D.new()
 var sky_paint := ShaderMaterial.new()
 var water_paint: ShaderMaterial:
@@ -138,7 +110,8 @@ func tint_window(paint: StandardMaterial3D, layer: int, opacity := 1.0, reveal :
 	paint.emission = glass_colors[layer]
 	if layer == 0:
 		paint.emission = glass_colors[0].lerp(Color("#ed8949"), 0.93 * lamp_level)
-	paint.emission_energy_multiplier = GLASS_ENERGY[layer] * (1.0 + (0.95 if layer == 0 else -0.54) * lamp_level) * opacity * reveal
+	var gain := 1.0 + (0.95 if layer == 0 else -0.54) * lamp_level
+	paint.emission_energy_multiplier = GLASS_ENERGY[layer] * gain * opacity * reveal
 
 func align_ground_horizon(camera: Camera3D) -> void:
 	_set_reflected_sky_parameter(&"ground_horizon", Terrain.ground_horizon(camera))
@@ -147,15 +120,8 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	var phase := run.lighting_phase()
 	var clear_night := run.is_clear_night()
 	var cycle := run.lighting_cycle()
-	var progress := Run.Road.progress_at(run.course_z())
-	var marker := 1 + floori(progress)
-	var distance_in_section := fmod(progress, 1.0)
-	# Fondre la lumière sur la distance parcourue. L'horloge et la météo du
-	# trajet continuent derrière la nuit polaire, même à la jonction de deux cycles.
-	aurora = 0.0
-	if not showroom and run.giant_for_lap(marker).get("id") == "rabbit":
-		var ahead := Run.Giants.center_metres(marker) - progress * Run.Road.LAP_METRES
-		aurora = (1.0 - smoothstep(225.0, 425.0, ahead)) * smoothstep(-290.0, -80.0, ahead)
+	_biome.sample(run, showroom)
+	aurora = _biome.aurora
 	sky_paint.set_shader_parameter(&"aurora", aurora)
 	sky_paint.set_shader_parameter(&"aurora_time", run.time if aurora > 0.0 and not reduced_motion else 0.0)
 	if _course_seed != run.course_seed:
@@ -177,206 +143,135 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	sky_paint.set_shader_parameter("cloud_time", cloud_time)
 	sky_paint.set_shader_parameter("show_clouds", not clear_night)
 
+	# L’arène de l’Araignée impose une nuit claire sans déplacer la météo de la course.
 	if clear_night:
 		phase = Run.CLEAR_NIGHT_PHASE
-	var i := KEY_TIMES.bsearch(phase, false) - 1
-	var j := (i + 1) % PALETTES.size()
-	var a: Array = PALETTES[i]
-	var b: Array = PALETTES[j]
-	var t := smoothstep(KEY_TIMES[i], Run.LIGHT_PHASES if j == 0 else KEY_TIMES[j], phase)
-	var natural_night := lerpf(lerpf(a[4], b[4], t), 1.0, aurora)
-	night = lerpf(natural_night, 1.0, 0.78 * alien_shadow)
-	var orbit := TAU * phase / Run.LIGHT_PHASES
-	var sun_orbit := _ease_sun_orbit(orbit)
-	var sun_arc := cos(sun_orbit - TAU * Run.LIGHT_NOON_PHASE / Run.LIGHT_PHASES)
-	# Rehausse l’arc jusqu’à 90° à midi tout en gardant les hauteurs à l’aube et au crépuscule.
-	var sun_height := SUN_BASE_HEIGHT + SUN_ARC_HEIGHT * sun_arc + 47.0 * pow(maxf(0.0, sun_arc), 4.0)
-	# Prolonge la descente sous le niveau du sol pour franchir aussi l’horizon courbe vu en hauteur.
-	var below_ground := maxf(0.0, -sun_height)
-	sun_height -= 0.085 * below_ground * below_ground * below_ground
-	var sun_azimuth := 16.0 + 38.0 * cos(sun_orbit - TAU * 0.16 / Run.LIGHT_PHASES)
-	var lunar_orbit := orbit - TAU * 3.40 / Run.LIGHT_PHASES
-	var moon_height := 19.0 if clear_night else 14.0 + 15.0 * cos(lunar_orbit)
-	var moon_azimuth := -15.0 if clear_night else -14.0 + 25.0 * sin(lunar_orbit)
-	moon_height = lerpf(moon_height, 15.5, aurora)
-	moon_azimuth = lerpf(moon_azimuth, 61.0, aurora)
-	var sun_direction := _direction(sun_height, sun_azimuth)
+	_sky.track(phase, clear_night, alien_shadow, aurora)
+	_sky.mix(_biome, showroom, storm, snowstorm, sandstorm)
+	night = _sky.night
+	var shafts := cloud_shafts_enabled and not (showroom or clear_night or reduced_motion)
+	_apply_sky(run, phase, alien_shadow, shafts, reduced_motion)
+	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow - aurora)
+	_apply_glass()
+	_apply_ambient(flash)
+	_apply_fog(run.player_count, flash)
+	_apply_sun(showroom, flash)
+	_apply_shadows(phase, cloud_time)
+
+
+func _apply_sky(run: Run, phase: float, alien_shadow: float, shafts_enabled: bool, reduced_motion: bool) -> void:
+	var sun_direction := _sky.sun_direction
 	sky_paint.set_shader_parameter("sun_direction", sun_direction)
-	sky_paint.set_shader_parameter("moon_direction", _direction(moon_height, moon_azimuth))
+	sky_paint.set_shader_parameter("moon_direction", _sky.moon_direction)
 	_set_reflected_sky_parameter(&"night", night)
-	var from_biome := run.biome_for_lap(marker)
-	var to_biome := from_biome
-	var current := ATMOSPHERES[from_biome]
-	var previous := current
-	var following := current
-	var transition := 0.0
-	if marker > 1 and distance_in_section < BIOME_BLEND:
-		from_biome = run.biome_for_lap(marker - 1)
-		previous = ATMOSPHERES[from_biome]
-		transition = smoothstep(-BIOME_BLEND, BIOME_BLEND, distance_in_section)
-	elif distance_in_section > 1.0 - BIOME_BLEND:
-		to_biome = run.biome_for_lap(marker + 1)
-		following = ATMOSPHERES[to_biome]
-		transition = smoothstep(-BIOME_BLEND, BIOME_BLEND, distance_in_section - 1.0)
-	var local_horizon: Color = previous[Atmosphere.HORIZON].lerp(following[Atmosphere.HORIZON], transition)
-	var local_zenith: Color = previous[Atmosphere.ZENITH].lerp(following[Atmosphere.ZENITH], transition)
-	var local_cloud_shadow: Color = previous[Atmosphere.CLOUD_SHADOW].lerp(following[Atmosphere.CLOUD_SHADOW], transition)
-	var local_cloud_light: Color = previous[Atmosphere.CLOUD_LIGHT].lerp(following[Atmosphere.CLOUD_LIGHT], transition)
-	var cloud_cover := lerpf(previous[Atmosphere.CLOUD_COVER], following[Atmosphere.CLOUD_COVER], transition)
-	var sun_gain := lerpf(previous[Atmosphere.SUN_GAIN], following[Atmosphere.SUN_GAIN], transition)
-	var local_sun: Color = previous[Atmosphere.SUN_COLOR].lerp(following[Atmosphere.SUN_COLOR], transition)
-	var haze_range := lerpf(previous[Atmosphere.HAZE_RANGE], following[Atmosphere.HAZE_RANGE], transition)
-	var scatter := lerpf(previous[Atmosphere.SCATTER], following[Atmosphere.SCATTER], transition)
-	var daylight := (1.0 - night) * (1.0 - alien_shadow)
-	var clear_sky := (1.0 - smoothstep(0.16, 0.72, storm)) * (1.0 - snowstorm) * (1.0 - sandstorm)
-	var clear_light := clear_sky * (1.0 - alien_shadow)
-	var low_sun := smoothstep(-0.055, 0.045, sun_direction.y) * (1.0 - smoothstep(0.13, 0.44, sun_direction.y))
-	var twilight := 0.0 if clear_night else low_sun * clear_light * lerpf(1.0, 0.72, night) * (1.0 - aurora)
-	# L'heure dorée commence avant que le disque touche l'horizon, aussi bien le matin que le soir.
-	var golden := clear_light * daylight * smoothstep(0.0, 0.09, sun_direction.y) * (1.0 - smoothstep(0.27, 0.61, sun_direction.y))
-	var sunset := 0.0 if showroom or clear_night else clear_light * smoothstep(2.61, 2.72, phase) * (1.0 - aurora)
-	var last_sun := sunset * (1.0 - smoothstep(2.81, 2.92, phase))
-	# Garder le disque lumineux pendant qu’il passe derrière la géométrie, même si la nuit commence.
-	var setting_sun := sunset * (1.0 - smoothstep(3.13, 3.24, phase))
-	var night_depth := smoothstep(0.60, 1.0, natural_night) * (1.0 - alien_shadow) * (1.0 - setting_sun)
-	# Adoucir la baisse de lumière dans l'arène de l'Araignée et par mauvais temps.
-	night_depth *= 0.60 if clear_night else lerpf(1.0, 0.65, maxf(storm, snowstorm))
-	night_depth *= 1.0 - 0.38 * aurora
-	# Les familles de lumière suivent le même fondu que le ciel des deux tronçons.
-	var land := _land_weights(from_biome).lerp(_land_weights(to_biome), transition)
-	var coast := _coast_weights(from_biome).lerp(_coast_weights(to_biome), transition)
-	var forest := land.x
-	var mesa := land.y
-	var desert := land.z
-	var village := land.w
-	var snow := coast.z * (1.0 - snowstorm)
-	var rain_city := coast.w * storm
-	var copper := mesa * storm * daylight
-	var crossing := 0.0
-	if not showroom and run.giant_for_lap(marker).get("id") == "whale":
-		var ahead := Run.Giants.center_metres(marker) - progress * Run.Road.LAP_METRES
-		crossing = (1.0 - smoothstep(150.0, 400.0, ahead)) * smoothstep(-210.0, -30.0, ahead)
-	var predawn := smoothstep(3.54, 3.78, phase) * (1.0 - smoothstep(3.81, 4.0, phase))
-	predawn *= clear_light * (1.0 - aurora) * (1.0 - crossing)
-	var first_light := 1.0 - smoothstep(0.06, 0.57, phase) + smoothstep(3.82, 4.0, phase)
-	var winter := snow * maxf(aurora, clear_light * first_light)
-	var clear_day := daylight * clear_sky
-	var fields := lerpf(float(from_biome == "hills"), float(to_biome == "hills"), transition)
-	RenderingServer.global_shader_parameter_set(&"field_light", clear_day * (fields + 0.68 * village + 0.57 * desert + 0.42 * coast.x))
-	RenderingServer.global_shader_parameter_set(&"land_light", Vector4(forest * clear_day, mesa, desert, village))
-	RenderingServer.global_shader_parameter_set(&"sea_light", Vector4(coast.x, coast.y, crossing, snow))
-	RenderingServer.global_shader_parameter_set(&"sky_light_mix", Vector4(predawn, winter, copper, rain_city))
-	var shafts_enabled := cloud_shafts_enabled and not (showroom or clear_night or reduced_motion)
-	var morning_rays := _forest_rays(phase, sun_height) if shafts_enabled else 0.0
-	_place_gaps(run, sun_direction, forest * clear_day * morning_rays, copper)
-	var sky_exposure := lerpf(1.0, 0.60, night_depth)
-	_set_reflected_sky_parameter(&"sky_exposure", sky_exposure)
-	var dawn := 1.0 - smoothstep(1.0, 2.40, phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, phase)
-	var twilight_color := Color("#ff9d59").lerp(Color("#ffd998"), dawn).lerp(local_sun, 0.16)
-	var warm_air := maxf(twilight, 0.72 * golden)
+	var field_gain := _biome.fields + 0.68 * _biome.village + 0.57 * _biome.desert + 0.42 * _biome.beach
+	var land := Vector4(_biome.forest * _sky.clear_day, _biome.mesa, _biome.desert, _biome.village)
+	var sea := Vector4(_biome.beach, _biome.bridge, _biome.crossing, _sky.snow)
+	var sky := Vector4(_sky.predawn, _sky.winter, _sky.copper, _sky.rain_city)
+	RenderingServer.global_shader_parameter_set(&"field_light", _sky.clear_day * field_gain)
+	RenderingServer.global_shader_parameter_set(&"land_light", land)
+	RenderingServer.global_shader_parameter_set(&"sea_light", sea)
+	RenderingServer.global_shader_parameter_set(&"sky_light_mix", sky)
+	var morning_rays := _forest_rays(phase, _sky.sun_height) if shafts_enabled else 0.0
+	_place_gaps(run, sun_direction, _biome.forest * _sky.clear_day * morning_rays, _sky.copper)
+	_set_reflected_sky_parameter(&"sky_exposure", _sky.sky_exposure)
 	lamp_level = maxf(smoothstep(0.03, 0.86, night), maxf(0.52 * storm, 0.54 * snowstorm))
-	lamp_level = maxf(lamp_level, 0.41 * twilight)
-	lamp_level = maxf(lamp_level, maxf(0.94 * predawn, 0.88 * crossing))
-	lamp_level = maxf(lamp_level, maxf(0.91 * rain_city, 0.79 * village * warm_air))
+	lamp_level = maxf(lamp_level, 0.41 * _sky.twilight)
+	lamp_level = maxf(lamp_level, maxf(0.94 * _sky.predawn, 0.88 * _biome.crossing))
+	lamp_level = maxf(lamp_level, maxf(0.91 * _sky.rain_city, 0.79 * _biome.village * _sky.warm_air))
 	lamp_level = maxf(lamp_level, 0.88 * sandstorm)
 	RenderingServer.global_shader_parameter_set(&"fixture_light", lamp_level)
-	sky_paint.set_shader_parameter(&"twilight", warm_air)
-	sky_paint.set_shader_parameter(&"twilight_color", twilight_color)
-	sky_paint.set_shader_parameter(&"setting_sun", setting_sun)
-	var shafts := scatter * clear_day * smoothstep(0.06, 0.27, sun_direction.y)
-	shafts *= lerpf(1.0, morning_rays, forest)
-	shafts = (shafts + 0.7 * copper) * (1.0 - crossing)
+	sky_paint.set_shader_parameter(&"twilight", _sky.warm_air)
+	sky_paint.set_shader_parameter(&"twilight_color", _sky.twilight_color)
+	sky_paint.set_shader_parameter(&"setting_sun", _sky.setting_sun)
+	var shafts := _biome.scatter * _sky.clear_day * smoothstep(0.06, 0.27, sun_direction.y)
+	shafts *= lerpf(1.0, morning_rays, _biome.forest)
+	shafts = (shafts + 0.7 * _sky.copper) * (1.0 - _biome.crossing)
 	if not shafts_enabled:
 		shafts = 0.0
-	sunset_rays.sample(sun_direction, setting_sun * (1.0 - crossing) * (1.0 - forest), reduced_motion, shafts,
-		local_sun.lerp(twilight_color, warm_air))
+	var sunset := _sky.setting_sun * (1.0 - _biome.crossing) * (1.0 - _biome.forest)
+	var tint := _biome.sun_color.lerp(_sky.twilight_color, _sky.warm_air)
+	sunset_rays.sample(sun_direction, sunset, reduced_motion, shafts, tint)
 	if water_paint:
-		water_paint.set_shader_parameter(&"solar_glint", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, warm_air))
-	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow - aurora)
-	var sunbreak := daylight * smoothstep(0.06, 0.22, sun_direction.y) * clear_sky
-	var moonbreak := 0.0 if clear_night else natural_night * (1.0 - alien_shadow) * clear_sky
-	var cloud_light := (sunbreak + 0.88 * moonbreak) * (1.0 - aurora)
-	var evening := smoothstep(2.40, 2.82, phase) * (1.0 - smoothstep(3.66, Run.LIGHT_PHASES, phase))
-	var horizon_weight := lerpf(0.83, 0.47, evening)
-	var horizon: Color = a[0].lerp(b[0], t).lerp(local_horizon, horizon_weight * daylight).lerp(Color("#293653"), alien_shadow)
-	var zenith: Color = a[1].lerp(b[1], t).lerp(local_zenith, 0.79 * daylight).lerp(Color("#0b142e"), alien_shadow)
-	horizon = horizon.lerp(Color("#344cb1"), aurora)
-	zenith = zenith.lerp(Color("#081253"), aurora)
-	horizon = horizon.lerp(Color("#ed8297"), predawn).lerp(Color("#58c3c0"), crossing)
-	horizon = horizon.lerp(Color("#ffbc96"), winter)
-	zenith = zenith.lerp(Color("#243367"), predawn).lerp(Color("#082c46"), crossing)
-	_set_reflected_sky_parameter(&"horizon", horizon)
-	_set_reflected_sky_parameter(&"zenith", zenith)
-	sky_paint.set_shader_parameter("cloud_shadow", local_cloud_shadow)
-	sky_paint.set_shader_parameter("cloud_light", local_cloud_light)
-	sky_paint.set_shader_parameter("cloud_cover", cloud_cover)
+		var glint := Vector4(sun_direction.x, sun_direction.y, sun_direction.z, _sky.warm_air)
+		water_paint.set_shader_parameter(&"solar_glint", glint)
+	_set_reflected_sky_parameter(&"horizon", _sky.horizon)
+	_set_reflected_sky_parameter(&"zenith", _sky.zenith)
+	sky_paint.set_shader_parameter("cloud_shadow", _biome.cloud_shadow)
+	sky_paint.set_shader_parameter("cloud_light", _biome.cloud_light)
+	sky_paint.set_shader_parameter("cloud_cover", _biome.cloud_cover)
 	_set_reflected_sky_parameter(&"alien_shadow", alien_shadow)
-	var ambient: Color = a[2].lerp(b[2], t).lerp(Color("#99a2bc"), alien_shadow)
-	ambient = ambient.lerp(Color("#839dff"), aurora)
-	var direct: Color = a[3].lerp(b[3], t).lerp(Color("#a0aff0"), alien_shadow)
-	var overcast := Color("#8396a8").lerp(Color("#485873"), night)
-	var atmosphere: Color = previous[Atmosphere.TINT].lerp(following[Atmosphere.TINT], transition)
-	var tint := Color(atmosphere, 1.0)
-	var snow_cloud := Color("#a5bacd").lerp(Color("#7286a4"), night)
-	var glass_sky := zenith.lerp(overcast, storm).lerp(snow_cloud, snowstorm)
-	var glass_edge := horizon.lerp(overcast, 0.72 * storm).lerp(snow_cloud, snowstorm)
+
+
+func _apply_glass() -> void:
+	var glass_sky := _sky.zenith.lerp(_sky.overcast, storm).lerp(_sky.snow_cloud, snowstorm)
+	var glass_edge := _sky.horizon.lerp(_sky.overcast, 0.72 * storm).lerp(_sky.snow_cloud, snowstorm)
 	glass_sky = glass_sky.lerp(Color("#823838"), sandstorm)
 	glass_edge = glass_edge.lerp(Color("#ffad50"), sandstorm)
 	glass_colors[0] = glass_sky
 	glass_colors[1] = glass_edge.lerp(glass_sky, 0.40)
 	glass_colors[2] = glass_edge.lightened(0.17)
-	var fill := ambient.lerp(overcast, 0.73 * storm).lerp(Color("#d8e5ff"), 0.30 * flash)
-	fill = fill.lerp(Color("#93abd7"), 0.26 * sunbreak)
-	fill = fill.lerp(Color("#6576a2"), 0.32 * moonbreak)
-	fill = fill.lerp(snow_cloud, 0.72 * snowstorm)
-	fill = fill.lerp(Color("#8093c4"), 0.61 * daylight * clear_sky)
-	fill = fill.lerp(Color("#468a98"), 0.60 * forest).lerp(Color("#975e94"), 0.69 * mesa)
-	fill = fill.lerp(Color("#9ca6c8"), desert).lerp(Color("#8c86d1"), 0.81 * snow)
-	fill = fill.lerp(Color("#557aa4"), rain_city).lerp(Color("#4b94a6"), crossing)
-	fill = fill.lerp(Color("#526aa3"), predawn)
+
+
+func _apply_ambient(flash: float) -> void:
+	var tint := Color(_biome.haze, 1.0)
+	var fill := _sky.ambient.lerp(_sky.overcast, 0.73 * storm).lerp(Color("#d8e5ff"), 0.30 * flash)
+	fill = fill.lerp(Color("#93abd7"), 0.26 * _sky.sunbreak)
+	fill = fill.lerp(Color("#6576a2"), 0.32 * _sky.moonbreak)
+	fill = fill.lerp(_sky.snow_cloud, 0.72 * snowstorm)
+	fill = fill.lerp(Color("#8093c4"), 0.61 * _sky.daylight * _sky.clear_sky)
+	fill = fill.lerp(Color("#468a98"), 0.60 * _biome.forest).lerp(Color("#975e94"), 0.69 * _biome.mesa)
+	fill = fill.lerp(Color("#9ca6c8"), _biome.desert).lerp(Color("#8c86d1"), 0.81 * _sky.snow)
+	fill = fill.lerp(Color("#557aa4"), _sky.rain_city).lerp(Color("#4b94a6"), _biome.crossing)
+	fill = fill.lerp(Color("#526aa3"), _sky.predawn)
 	environment.ambient_light_color = fill * Color.WHITE.lerp(tint, 0.42)
-	var fill_reduction := clear_light * lerpf(0.22, 0.12, night)
-	var ambient_energy := 0.68 - 0.15 * sunbreak - 0.08 * moonbreak - fill_reduction - 0.05 * twilight - 0.14 * last_sun
-	var ambient_scale := AMBIENT_ENERGY_SCALE * lerpf(1.0, DAYLIGHT_AMBIENT_SCALE, daylight)
-	environment.ambient_light_energy = ambient_scale * ambient_energy * lerpf(1.0, 0.58, night_depth * (1.0 - flash))
-	environment.ambient_light_energy *= 1.0 - 0.45 * rain_city - 0.34 * copper
-	environment.ambient_light_energy += 0.038 * daylight * clear_sky + 0.14 * winter
+	var fill_reduction := _sky.clear_light * lerpf(0.22, 0.12, night)
+	var ambient_energy := 0.68 - 0.15 * _sky.sunbreak - 0.08 * _sky.moonbreak - fill_reduction
+	ambient_energy = ambient_energy - 0.05 * _sky.twilight - 0.14 * _sky.last_sun
+	var ambient_scale := AMBIENT_ENERGY_SCALE * lerpf(1.0, DAYLIGHT_AMBIENT_SCALE, _sky.daylight)
+	environment.ambient_light_energy = ambient_scale * ambient_energy * lerpf(1.0, 0.58, _sky.night_depth * (1.0 - flash))
+	environment.ambient_light_energy *= 1.0 - 0.45 * _sky.rain_city - 0.34 * _sky.copper
+	environment.ambient_light_energy += 0.038 * _sky.daylight * _sky.clear_sky + 0.14 * _sky.winter
 	environment.ambient_light_color = environment.ambient_light_color.lerp(Color("#85546c"), sandstorm)
 	environment.ambient_light_energy = lerpf(environment.ambient_light_energy, 0.40, sandstorm)
-	var air := horizon.lerp(ambient, 0.22).lerp(overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
-	air = air.lerp(twilight_color, 0.36 * warm_air)
-	var fog_light := (air * Color.WHITE.lerp(tint, 0.50)).lerp(snow_cloud, snowstorm)
-	fog_light = fog_light.lerp(Color("#a2dada"), forest * daylight)
-	fog_light = fog_light.lerp(Color("#ffdeaa"), desert * daylight)
-	fog_light = fog_light.lerp(Color("#37617b"), rain_city).lerp(Color("#fb9060"), copper)
-	fog_light = fog_light.lerp(Color("#7169a4"), predawn).lerp(Color("#5ccbc4"), crossing)
-	fog_light = fog_light.lerp(Color("#ffbfaf"), winter)
+
+
+func _apply_fog(player_count: int, flash: float) -> void:
+	var tint := Color(_biome.haze, 1.0)
+	var air := _sky.horizon.lerp(_sky.ambient, 0.22).lerp(_sky.overcast, 0.86 * storm).lerp(Color("#c1cfe3"), 0.28 * flash)
+	air = air.lerp(_sky.twilight_color, 0.36 * _sky.warm_air)
+	var fog_light := (air * Color.WHITE.lerp(tint, 0.50)).lerp(_sky.snow_cloud, snowstorm)
+	fog_light = fog_light.lerp(Color("#a2dada"), _biome.forest * _sky.daylight)
+	fog_light = fog_light.lerp(Color("#ffdeaa"), _biome.desert * _sky.daylight)
+	fog_light = fog_light.lerp(Color("#37617b"), _sky.rain_city).lerp(Color("#fb9060"), _sky.copper)
+	fog_light = fog_light.lerp(Color("#7169a4"), _sky.predawn).lerp(Color("#5ccbc4"), _biome.crossing)
+	fog_light = fog_light.lerp(Color("#ffbfaf"), _sky.winter)
 	# Le voile du paysage et le brouillard natif partagent la même couleur linéaire.
-	var fog := fog_light.srgb_to_linear().lerp(Color.BLACK, (1.0 - sky_exposure) * (1.0 - flash))
+	var fog := fog_light.srgb_to_linear().lerp(Color.BLACK, (1.0 - _sky.sky_exposure) * (1.0 - flash))
 	fog = fog.lerp(Color("#b14c2b").srgb_to_linear(), sandstorm)
 	environment.fog_light_color = fog.linear_to_srgb()
-	var haze := Vector2(_clear_haze.x, _clear_haze.y * lerpf(1.0, haze_range, daylight)).lerp(SNOWSTORM_HAZE, snowstorm)
-	var density := lerpf(atmosphere.a, 0.68, snowstorm)
+	var haze_range := _clear_haze.y * lerpf(1.0, _biome.haze_range, _sky.daylight)
+	var haze := Vector2(_clear_haze.x, haze_range).lerp(SNOWSTORM_HAZE, snowstorm)
+	var density := lerpf(_biome.haze.a, 0.68, snowstorm)
 	haze = haze.lerp(Vector2(19.0, 40.0), sandstorm)
 	density = lerpf(density, 0.94, sandstorm)
-	var depth := lerpf(previous[Atmosphere.DEPTH], following[Atmosphere.DEPTH], transition)
 	RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(fog.r, fog.g, fog.b, density))
 	RenderingServer.global_shader_parameter_set(&"landscape_haze_distances", haze)
 
 	# Paysages ouverts, rues et sous-bois partagent la courbe du trafic.
 	# La brume de l’aube et celle de la baleine avancent aussi sur la chaussée.
-	var proximity := smoothstep(0.5, 1.0, depth)
-	proximity = maxf(proximity, maxf(predawn, 0.60 * crossing)) * (1.0 - snowstorm)
+	var proximity := smoothstep(0.5, 1.0, _biome.depth)
+	proximity = maxf(proximity, maxf(_sky.predawn, 0.60 * _biome.crossing)) * (1.0 - snowstorm)
 	# À l’avant-jour, le voile monte jusqu’aux cimes dès 20 m en terrain découvert.
 	# La forêt conserve sa visibilité habituelle, même avant le lever du soleil.
-	var clear_distance := lerpf(34.0, 20.0, predawn * (1.0 - forest))
+	var clear_distance := lerpf(34.0, 20.0, _sky.predawn * (1.0 - _biome.forest))
 	environment.fog_depth_begin = lerpf(haze.x, clear_distance, proximity)
 	environment.fog_depth_end = lerpf(haze.x + lerpf(1.15, 3.35, snowstorm) * haze.y, 132.0, proximity)
 	environment.fog_depth_curve = lerpf(0.34, 0.5, proximity)
-	environment.fog_density = lerpf(lerpf(atmosphere.a, 0.14, depth), 0.68, snowstorm)
+	environment.fog_density = lerpf(lerpf(_biome.haze.a, 0.14, _biome.depth), 0.68, snowstorm)
 	# Maintenir une percée jusqu’aux deux bus même lorsque J2 roule à l’avant.
 	if sandstorm > 0.0:
-		var margin := 9.0 if run.player_count == 2 else 0.0
+		var margin := 9.0 if player_count == 2 else 0.0
 		environment.fog_depth_begin = lerpf(environment.fog_depth_begin, 19.0 + margin, sandstorm)
 		environment.fog_depth_end = lerpf(environment.fog_depth_end, 66.0 + margin, sandstorm)
 		environment.fog_depth_curve = lerpf(environment.fog_depth_curve, 0.94, sandstorm)
@@ -384,51 +279,55 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	RenderingServer.global_shader_parameter_set(&"course_haze", Vector4(environment.fog_depth_begin,
 		environment.fog_depth_end, environment.fog_depth_curve, environment.fog_density))
 
-	direct = direct.lerp(local_sun, 0.83 * sunbreak)
-	direct = direct.lerp(Color("#c8dfff"), 0.68 * moonbreak)
-	direct = direct.lerp(twilight_color, maxf(0.82 * twilight, 0.74 * golden))
+
+func _apply_sun(showroom: bool, flash: float) -> void:
+	var direct := _sky.direct
+	direct = direct.lerp(_biome.sun_color, 0.83 * _sky.sunbreak)
+	direct = direct.lerp(Color("#c8dfff"), 0.68 * _sky.moonbreak)
+	direct = direct.lerp(_sky.twilight_color, maxf(0.82 * _sky.twilight, 0.74 * _sky.golden))
 	# La lune réchauffe les reliefs qui émergent des ombres bleues.
 	direct = direct.lerp(Color("#e1dfff"), aurora)
-	sun.light_color = direct.lerp(overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash).lerp(snow_cloud, 0.70 * snowstorm)
-	sun.light_color = sun.light_color.lerp(Color("#ffb67e"), copper).lerp(Color("#7bcfdb"), crossing)
-	sun.light_color = sun.light_color.lerp(Color("#ffb299"), predawn).lerp(Color("#ffc699"), winter)
+	direct = direct.lerp(_sky.overcast, 0.64 * storm).lerp(Color("#e0eaff"), flash)
+	sun.light_color = direct.lerp(_sky.snow_cloud, 0.70 * snowstorm)
+	sun.light_color = sun.light_color.lerp(Color("#ffb67e"), _sky.copper).lerp(Color("#7bcfdb"), _biome.crossing)
+	sun.light_color = sun.light_color.lerp(Color("#ffb299"), _sky.predawn).lerp(Color("#ffc699"), _sky.winter)
 	var direct_energy := lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm)
-	direct_energy += 1.30 * sun_gain * sunbreak + 0.55 * moonbreak + 1.10 * twilight + 1.65 * last_sun
-	direct_energy += 0.25 * golden * (1.0 - twilight)
-	sun.light_energy = direct_energy * lerpf(1.0, 0.62, night_depth) + 0.29 * flash
-	sun.light_energy *= 1.0 - 0.88 * predawn - 0.68 * crossing - 0.46 * rain_city
-	sun.light_energy += 0.12 * copper + 1.04 * aurora
+	var openings := 1.30 * _biome.sun_gain * _sky.sunbreak + 0.55 * _sky.moonbreak
+	direct_energy += openings + 1.10 * _sky.twilight + 1.65 * _sky.last_sun
+	direct_energy += 0.25 * _sky.golden * (1.0 - _sky.twilight)
+	sun.light_energy = direct_energy * lerpf(1.0, 0.62, _sky.night_depth) + 0.29 * flash
+	sun.light_energy *= 1.0 - 0.88 * _sky.predawn - 0.68 * _biome.crossing - 0.46 * _sky.rain_city
+	sun.light_energy += 0.12 * _sky.copper + 1.04 * aurora
 	if _linear_light and not showroom:
 		# La lumière diffuse reste froide. Les faces au soleil portent la couleur
 		# des champs et du sable, même lorsque les nuages couvrent la route.
-		sun.light_energy *= 1.0 + clear_day * (0.12 * fields + 0.21 * desert + 0.23 * village + 0.25 * coast.x + 0.20 * forest)
-		sun.light_energy *= 1.0 + 0.56 * twilight + 0.20 * winter + 0.90 * copper
-		environment.ambient_light_energy *= 1.0 - 0.12 * winter - 0.12 * rain_city - 0.11 * crossing
+		var gain := (0.12 * _biome.fields + 0.21 * _biome.desert + 0.23 * _biome.village
+			+ 0.25 * _biome.beach + 0.20 * _biome.forest)
+		sun.light_energy *= 1.0 + _sky.clear_day * gain
+		sun.light_energy *= 1.0 + 0.56 * _sky.twilight + 0.20 * _sky.winter + 0.90 * _sky.copper
+		environment.ambient_light_energy *= 1.0 - 0.12 * _sky.winter - 0.12 * _sky.rain_city - 0.11 * _biome.crossing
 		# La réverbération dans les ombres garde les accessoires et le dos du bus lisibles.
-		environment.ambient_light_energy += 0.035 * (forest + coast.x + fields + mesa) * clear_day
+		var bounce := _biome.forest + _biome.beach + _biome.fields + _biome.mesa
+		environment.ambient_light_energy += 0.035 * bounce * _sky.clear_day
 	sun.light_color = sun.light_color.lerp(Color("#ffa551"), sandstorm)
 	sun.light_energy = lerpf(sun.light_energy, 0.88, sandstorm)
-	var shadow_opacity := 0.32 + 0.27 * sunbreak + 0.17 * moonbreak + 0.14 * clear_light + 0.26 * twilight
-	var shadow_depth := clear_light * lerpf(0.58, 0.32, night)
-	var cast_shadow_opacity := lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, last_sun)
-	sun.shadow_opacity = minf(1.0, cast_shadow_opacity + SUNBREAK_SHADOW_BOOST * sunbreak)
+
+
+func _apply_shadows(phase: float, cloud_time: float) -> void:
+	var shadow_opacity := 0.32 + 0.27 * _sky.sunbreak + 0.17 * _sky.moonbreak + 0.14 * _sky.clear_light + 0.26 * _sky.twilight
+	var shadow_depth := _sky.clear_light * lerpf(0.58, 0.32, night)
+	var cast_shadow_opacity := lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, _sky.last_sun)
+	sun.shadow_opacity = minf(1.0, cast_shadow_opacity + SUNBREAK_SHADOW_BOOST * _sky.sunbreak)
 	# La carte plus fine permet un biais plus faible pour préserver les ombres au sol.
-	sun.shadow_normal_bias = lerpf(1.2, 1.8, last_sun)
-	var light_height := lerpf(maxf(10.0, sun_height), maxf(10.0, moon_height), night)
-	var light_azimuth := lerpf(sun_azimuth, moon_azimuth, night)
-	var cloud_direction := _direction(light_height, light_azimuth)
-	# Éclaire le relief de biais sans accélérer le déplacement des ombres de nuages.
-	var grazing_height := lerpf(light_height, maxf(3.5, sun_height), twilight)
-	# Un angle légèrement relevé garde des ombres longues et assez de lumière sur la chaussée.
-	grazing_height = lerpf(grazing_height, maxf(6.0, sun_height), last_sun)
-	var grazing_azimuth := lerpf(light_azimuth, sun_azimuth, maxf(twilight, last_sun))
-	var direction := _direction(grazing_height, grazing_azimuth)
-	# L’azimut garde un axe horizontal stable même quand la lumière est verticale.
-	var right := _direction(0.0, grazing_azimuth - 90.0)
-	sun.global_basis = Basis(right, direction.cross(right), direction)
-	RenderingServer.global_shader_parameter_set(&"cloud_light_source", Vector4(cloud_direction.x, cloud_direction.y, cloud_direction.z, cloud_light))
-	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", Vector4(0.67 * cloud_time, -0.29 * cloud_time, cloud_cover, night))
-	cloud_shadows.set_strength(cloud_light * _cloud_shadow_fade(phase), direction)
+	sun.shadow_normal_bias = lerpf(1.2, 1.8, _sky.last_sun)
+	sun.global_basis = _sky.light_basis
+	var source := _sky.cloud_direction
+	var light := Vector4(source.x, source.y, source.z, _sky.cloud_light)
+	var weather := Vector4(0.67 * cloud_time, -0.29 * cloud_time, _biome.cloud_cover, night)
+	RenderingServer.global_shader_parameter_set(&"cloud_light_source", light)
+	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", weather)
+	cloud_shadows.set_strength(_sky.cloud_light * _cloud_shadow_fade(phase), _sky.light_basis.z)
+
 
 func _sample_sandstorm(run: Run, showroom: bool, reduced: bool) -> void:
 	# Un seul front pour la route commune, même si les deux pilotes invoquent le fennec.
@@ -466,12 +365,6 @@ func _sample_sandstorm(run: Run, showroom: bool, reduced: bool) -> void:
 	_sand_bank.material_override.set_shader_parameter(&"flow", Vector2(clock, 0.0 if reduced else run.road_z))
 	_sand_bank.material_override.set_shader_parameter(&"road", Vector2(Run.Road.road_slope(run.road_z), run.road_half_width))
 
-
-static func _land_weights(biome: String) -> Vector4:
-	return Vector4(float(biome == "forest"), float(biome == "mesa"), float(biome == "desert"), float(biome == "village"))
-
-static func _coast_weights(biome: String) -> Vector4:
-	return Vector4(float(biome == "beach"), float(biome == "bridge"), float(biome == "snow"), float(biome == "city"))
 
 static func _forest_rays(phase: float, elevation: float) -> float:
 	# Le soleil repasse à la même hauteur en fin de journée.
@@ -521,8 +414,8 @@ static func _cloud_shadow_fade(phase: float) -> float:
 	var solar := smoothstep(morning_end * 0.5, morning_end, seconds)
 	solar *= 1.0 - smoothstep(evening_start, evening_middle, seconds)
 	# Attendre que la direction de la lumière soit passée du soleil à la lune.
-	var lunar := smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_START_PHASE + MOON_SHADOW_FADE_PHASE, phase)
-	lunar *= 1.0 - smoothstep(FULL_NIGHT_END_PHASE - MOON_SHADOW_FADE_PHASE, FULL_NIGHT_END_PHASE, phase)
+	var lunar := smoothstep(SkyLight.FULL_NIGHT_START_PHASE, SkyLight.FULL_NIGHT_START_PHASE + MOON_SHADOW_FADE_PHASE, phase)
+	lunar *= 1.0 - smoothstep(SkyLight.FULL_NIGHT_END_PHASE - MOON_SHADOW_FADE_PHASE, SkyLight.FULL_NIGHT_END_PHASE, phase)
 	return solar + lunar
 
 func _set_reflected_sky_parameter(parameter: StringName, value: Variant) -> void:
@@ -565,18 +458,6 @@ func _bind_period_panoramas(phase: float) -> float:
 		_bind_panorama(1, following, _cycle + int(following == 0))
 		return smoothstep(end - fade_out, end + fade_out, seconds)
 	return 0.0
-
-static func _ease_sun_orbit(orbit: float) -> float:
-	var from_noon := wrapf(orbit - TAU * Run.LIGHT_NOON_PHASE / Run.LIGHT_PHASES, -PI, PI)
-	var from_horizon := absf(from_noon) - SUN_HORIZON_ANGLE
-	# Divise la vitesse par deux au passage de l’horizon.
-	var easing := 1.0 - smoothstep(0.0, SUN_HORIZON_EASING_ANGLE, absf(from_horizon))
-	if from_noon > 0.0 and from_horizon < 0.0:
-		# Répartit le ralentissement sur l’après-midi avec un raccord progressif
-		# au zénith et à l’horizon.
-		var afternoon := from_noon / SUN_HORIZON_ANGLE
-		easing = afternoon * afternoon * afternoon * (4.0 - 3.0 * afternoon)
-	return orbit - 0.5 * signf(from_noon) * from_horizon * easing
 
 func _bind_panorama(layer: int, profile: int, cycle: int) -> void:
 	var key := Vector2i(profile, cycle)
@@ -651,8 +532,3 @@ func _sample_lightning(time: float, reduced_motion: bool) -> float:
 	sky_paint.set_shader_parameter("bolt", bolt)
 	sky_paint.set_shader_parameter("flash", flash)
 	return flash
-
-static func _direction(elevation: float, azimuth: float) -> Vector3:
-	var e := deg_to_rad(elevation)
-	var a := deg_to_rad(azimuth)
-	return Vector3(cos(e) * sin(a), sin(e), -cos(e) * cos(a))

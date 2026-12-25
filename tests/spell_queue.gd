@@ -68,7 +68,7 @@ func _test_capacity_and_order() -> void:
 		if run.spell_progress >= 1.0:
 			break
 		run.step(FRAME, 0.0, false)
-	run._add_object(run.lane_x, -0.05, "ramp")
+	run.spawns.add_object(run.lane_x, -0.05, "ramp")
 	_drive(run, 2.0 * FRAME)
 	_check(run.active_spell == "balloon" and run.jump_height > 0.0,
 		"Un tremplin reste utilisable pendant la fin du pouvoir après l’atterrissage.")
@@ -93,7 +93,7 @@ func _test_balloon_radars() -> void:
 	run.release_spell()
 	_drive(run, 0.75)
 	for limit in [40, 90]:
-		run._add_object(0.0, 0.2, "radar", {"lane_count": 3, "speed_limit": limit})
+		run.spawns.add_object(0.0, 0.2, "radar", {"lane_count": 3, "speed_limit": limit})
 		var radar: Dictionary = run.objects.back()
 		run.step(FRAME, 0.0, false)
 		_check(radar.passed and run.jump_height > Run.RADAR_HEIGHT and flashes.is_empty()
@@ -101,7 +101,7 @@ func _test_balloon_radars() -> void:
 			"Le ballon passe au-dessus du radar à %d km/h sans flash, amende ni récompense." % limit)
 		_drive(run, 1.0)
 	_drive(run, Run.BALLOON_SECONDS - run.time)
-	run._add_object(run.lane_x, 0.2, "radar", {"speed_limit": 40})
+	run.spawns.add_object(run.lane_x, 0.2, "radar", {"speed_limit": 40})
 	run.step(FRAME, 0.0, false)
 	_check(run.jump_height == 0.0 and flashes.size() == 1 and run.score == floori(run.distance) - 100,
 		"Le radar contrôle à nouveau le bus dès l’atterrissage.")
@@ -115,7 +115,7 @@ func _test_balloon_rebound() -> void:
 	run.spell_queue.append("balloon")
 	run.release_spell()
 	run.time = Run.BALLOON_TOUCHDOWN - FRAME
-	run._add_object(run.lane_x, 0.1, "ramp")
+	run.spawns.add_object(run.lane_x, 0.1, "ramp")
 	run.step(FRAME, 0.0, false)
 	_check(run.objects.front().passed and run.spring_ready and run.combo_hundredths == 100,
 		"Le premier contact du rebond ne consomme pas le ressort sur un tremplin.")
@@ -135,7 +135,7 @@ func _test_coop_balloon() -> void:
 	driver.distance = 500.0
 	partner.distance = 500.0
 	partner.spell_queue.append("balloon")
-	driver._add_object(0.0, 20.0, "radar", {"lane_count": 5, "speed_limit": 40})
+	driver.spawns.add_object(0.0, 20.0, "radar", {"lane_count": 5, "speed_limit": 40})
 	var radar: Dictionary = driver.objects.back()
 	race.step(FRAME, NEUTRAL, 2)
 	for tick in 90:
@@ -154,12 +154,12 @@ func _test_shared_pickup() -> void:
 	var partner := race.players[1]
 	_clear_road(driver)
 	for kind in ["alien", "balloon", "snowflake"]:
-		driver._add_object(driver.lane_x, 0.2, kind)
+		driver.spawns.add_object(driver.lane_x, 0.2, kind)
 		race.step(FRAME, NEUTRAL)
 	_check(driver.spell_queue.size() == 3 and partner.spell_queue.is_empty(),
 		"Chaque joueur possède sa propre file.")
 	var lane := driver.lane_x
-	driver._add_object(lane, 0.2, "balloon")
+	driver.spawns.add_object(lane, 0.2, "balloon")
 	race.step(FRAME, NEUTRAL)
 	_check(driver.objects.size() == 1 and not driver.objects[0].get("collected", false),
 		"Le pouvoir refusé reste sur la route commune.")
@@ -173,13 +173,13 @@ func _test_shared_pickup() -> void:
 func _clear_road(run: Run) -> void:
 	run.objects.clear()
 	run.traffic.clear()
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 
 
 func _collect(run: Run, kind: String) -> Dictionary:
 	var previous_count := run.objects.size()
-	run._add_object(run.lane_x, 0.2, kind)
+	run.spawns.add_object(run.lane_x, 0.2, kind)
 	if run.objects.size() <= previous_count:
 		_check(false, "Le test a besoin d’un objet %s sur la route." % kind)
 		return {}

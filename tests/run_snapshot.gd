@@ -38,14 +38,14 @@ func _drive(run: Run, frames: int) -> void:
 # Contrôle indépendant du format, y compris les tirages qui décideront du prochain tronçon.
 func _state(run: Run) -> Array:
 	return [run.course_seed, run.time, run.distance, run.road_z, run.lane_x, run.world_heading, run.guidance_enabled,
-		run.speed, run.target_speed, run.health, run.score, run._bonus, run.combo_hundredths,
+		run.speed, run.target_speed, run.health, run.score, run.scoring._bonus, run.combo_hundredths,
 		run.phase, run._phase_time, run.lap, run.difficulty_percent, run.peak_difficulty, run.speedrun_ms, run.lighting_time(),
 		run.objects, run.traffic, run._traffic.pattern_queue, run.impacts, run.tire_tracks.marks, run.spell_queue, run.spell_progress,
 		run.passengers.aboard, run.passengers.entering, run.passengers.boarded, run.alien_ride,
-		run._loot_ready_z, run.powers.inherited, run.powers.victories, run._dodge_progress,
-		run._next_road_item_z, run._recent_patterns, run._random_state,
-		run._scenery_state, run._placement_rng.state, run._loot_rng.state, run._traffic._rng.state,
-		run._traffic._kind_rng.state, run._pending_bosses, run._infractions, run.michu_lap,
+		run.spawns._loot_ready_z, run.powers.inherited, run.powers.victories, run.motion._dodge_progress,
+		run.spawns._next_road_item_z, run.spawns._recent_patterns, run.contacts._random_state,
+		run.route._scenery_state, run.spawns._placement_rng.state, run.spawns._loot_rng.state, run._traffic._rng.state,
+		run._traffic._kind_rng.state, run.encounters._pending_bosses, run.encounters._infractions, run.michu_lap,
 		run.boss.id if run.boss else ""]
 
 
@@ -95,8 +95,8 @@ func _test_invalid() -> void:
 	_check(legacy != null and legacy.powers.victories.is_empty(), "Aucune victoire au premier tour.")
 	_check(legacy != null and legacy.peak_difficulty == 15 and legacy.speedrun_ms == 0,
 		"Une ancienne course conserve la difficulté connue sans inventer de chrono.")
-	_check(legacy != null and legacy._infractions == 0 and legacy.michu_lap == 0, "Reprise avant Michu")
-	_check(legacy != null and legacy._recent_patterns.is_empty() and legacy._traffic.pattern_queue.is_empty()
+	_check(legacy != null and legacy.encounters._infractions == 0 and legacy.michu_lap == 0, "Reprise avant Michu")
+	_check(legacy != null and legacy.spawns._recent_patterns.is_empty() and legacy._traffic.pattern_queue.is_empty()
 		and legacy.objects == run.objects,
 		"Une sauvegarde antérieure au catalogue reprend avec ses objets et un historique vierge")
 	data._pending_bosses = PackedInt32Array([999])
@@ -165,14 +165,14 @@ func _test_coop() -> void:
 	race.start(118)
 	first.objects.clear()
 	first.traffic.clear()
-	first._next_road_item_z = INF
+	first.spawns._next_road_item_z = INF
 	first._traffic._next_spawn = INF
 	for player in race.players:
 		player.road_z = Run.Road.stop_z(1) - 105.0
 		player.world_heading = atan(Run.road_slope(player.road_z))
 	first.health = 0.75
 	second.guidance_enabled = true
-	first._hit_traffic("bus", 1.0)
+	first.damage.hit_traffic("bus", 1.0)
 	_resume_coop(race, 190, "le relais vers J2")
 	_check(first.finished and race.camera_run() == second, "J2 doit pouvoir continuer seul")
 	_resume_coop(race, 1, "l’attente du bus détruit")
@@ -195,8 +195,8 @@ func _test_coop() -> void:
 	_check(first.phase == "respawning", "J1 revient au quai de J2")
 	_resume_coop(race, 480, "le retour de J1 au quai")
 	_check(first.health == Run.MAX_HEALTH and second.phase == "driving", "Les deux bus ont quitté le quai")
-	second._begin_boss(Run.Surfer)
-	second._finish_boss_intro()
+	second.encounters.begin(Run.Surfer)
+	second.encounters.finish_intro()
 	race.step(FRAME, NEUTRAL)
 	_resume_coop(race, 1, "le dialogue à deux")
 	second.store_spell("alien")
@@ -211,7 +211,7 @@ func _test_coop() -> void:
 func _test_tricks() -> void:
 	var run := Run.new()
 	run.start(23)
-	run._take_off()
+	run.jumps.take_off()
 	var slow_jump: Dictionary = bytes_to_var(Snapshot.encode(run))
 	slow_jump._jump_long = false
 	var resumed := Snapshot.decode(var_to_bytes(slow_jump))
@@ -221,7 +221,7 @@ func _test_tricks() -> void:
 
 	run.start(23)
 	run.speed = 90.0
-	run._take_off()
+	run.jumps.take_off()
 	run.step(0.18, 0.0, false, 1.0)
 	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
 	for key in ["spin_axis", "spin_points", "_held_axes", "_queued_spin"]:
@@ -233,7 +233,7 @@ func _test_tricks() -> void:
 		"Un ancien 360° vers la gauche reprend sur son axe d’origine")
 	run.step(0.18, 1.0, false)
 	run.step(FRAME, -1.0, false)
-	_check(run.spin_axis == Vector3.LEFT and run._queued_spin == Vector3.BACK, "Un tonneau doit suivre le salto")
+	_check(run.spin_axis == Vector3.LEFT and run.jumps._queued_spin == Vector3.BACK, "Un tonneau doit suivre le salto")
 	_resume(run, 90, "un enchaînement aérien")
 
 
@@ -246,7 +246,7 @@ func _test_driving() -> void:
 	_resume(run, 120, "la programmation d’un véhicule à contresens")
 	run.start_level_test(34, 0xfedcba98)
 	run._traffic.add_vehicle("delivery_van", 1, -1.0, 62.0)
-	run._add_object(0.0, 1.0, "ticket")
+	run.spawns.add_object(0.0, 1.0, "ticket")
 	run.tire_tracks.soil(run.rear_wheels)
 	run.store_spell(Run.AttackSpell.SAW)
 	run.store_spell("balloon")
@@ -257,8 +257,8 @@ func _test_driving() -> void:
 		and not run.tire_tracks.marks.is_empty(), "La scène doit contenir une esquive, un sort, un impact et des traces.")
 	_resume(run, 600, "le vol de la scie")
 	run.start(42)
-	run._add_object(0.0, 1.0, "broken_car")
-	run._add_object(0.0, 1.0, "duck")
+	run.spawns.add_object(0.0, 1.0, "broken_car")
+	run.spawns.add_object(0.0, 1.0, "duck")
 	_drive(run, 6)
 	_check(run.dodging and run.objects.any(func(item: Dictionary): return item.has("impact")),
 		"L’esquive imposée et la projection doivent être en cours.")
@@ -284,7 +284,7 @@ func _test_stop() -> void:
 	run.step(FRAME, 0.0, true)
 	_drive(run, 30)
 	_check(run.phase == "pulling_in", "Le bus doit être en approche.")
-	_resume(run, ceili((run._service_duration - run._phase_time) / FRAME) + 32, "la manœuvre vers le quai")
+	_resume(run, ceili((run.stops._service_duration - run._phase_time) / FRAME) + 32, "la manœuvre vers le quai")
 	_check(run.phase == "boarding" and run.passengers.boarded > 0.0, "Un passager doit être en train de monter.")
 	_resume(run, 420, "l’embarquement")
 	_check(run.served_stop_lap == 1 and run.phase == "driving", "Le bus doit avoir repris la route.")
@@ -298,7 +298,7 @@ func _test_bosses() -> void:
 			run.road_z = run.toll.z + Run.Toll.OPEN_AT
 			run.world_heading = atan(Run.road_slope(run.road_z))
 			_drive(run, 6)
-			_check(run._pending_bosses == [Run.Spider] and not run.toll.sides.is_empty(),
+			_check(run.encounters._pending_bosses == [Run.Spider] and not run.toll.sides.is_empty(),
 				"Le péage doit retenir le boss après le choix de voie.")
 			_resume(run, 320, "l’ouverture de la barrière")
 			run.set_lighting_hour(14.0)
@@ -342,8 +342,8 @@ func _test_records() -> void:
 		run.start(23, cinematic)
 		if cinematic:
 			run.step(Run.INTRO_SECONDS, 0.0, false)
-		run._difficulty_percent = 105
-		run._difficulty_percent = 95
+		run.route._difficulty_percent = 105
+		run.route._difficulty_percent = 95
 		run.time += 1200.0
 		for definition: Script in Run.BOSS_SCHEDULE.values():
 			_defeat(run, definition)
@@ -364,7 +364,7 @@ func _test_records() -> void:
 	run.start_boss_debug(Run.GWEN_BOSS_LAP, 11)
 	run.boss.health = 1
 	run.boss._take_hit(run, 0.0)
-	_check(run.speedrun_ms == 0 and run._boss_wins.is_empty(), "Un test de boss ne compte pas comme un speedrun.")
+	_check(run.speedrun_ms == 0 and run.scoring._boss_wins.is_empty(), "Un test de boss ne compte pas comme un speedrun.")
 
 	var race := CoopRun.new()
 	race.start(12)
@@ -388,7 +388,7 @@ func _test_surfer_ball() -> void:
 	_drive(run, ceili(Run.Surfer.ENTRANCE_SECONDS / FRAME) + 1)
 	run.continue_boss_dialogue()
 	run.objects.clear()
-	run._add_object(run.lane_x, 0.45, Run.Surfer.BALL)
+	run.spawns.add_object(run.lane_x, 0.45, Run.Surfer.BALL)
 	# Sauvegarde antérieure au renvoi manuel, avec un ballon déjà sur la route.
 	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
 	data.erase("powers")
@@ -429,7 +429,7 @@ func _test_surfer_ball() -> void:
 	_check(road != null and "surfer" in road.powers.victories, "Une ancienne sauvegarde juste après Brice débloque le ballon.")
 	if road == null:
 		return
-	road._clear_spells()
+	road.spells.clear()
 	road.objects.clear()
 	road.traffic.clear()
 	_check(road.store_spell(Run.Surfer.BALL) and road.release_spell(), "Le ballon est utilisable sur la route.")
@@ -443,13 +443,13 @@ func _test_michu() -> void:
 	var run := Run.new()
 	run.start_level_test(6, 74)
 	for i in Run.MICHU_INFRACTIONS + 2:
-		run._record_infraction()
+		run.encounters.record_infraction()
 	run.objects.clear()
 	run.traffic.clear()
 	run.road_z = Run.Road.z_for_lap(8) - 0.05
 	run.world_heading = atan(Run.Road.road_slope(run.road_z))
 	_resume(run, 3, "la convocation de Michu")
-	_check(run._pending_bosses == [Run.Michu] and run._infractions == 2, "Michu doit attendre le péage.")
+	_check(run.encounters._pending_bosses == [Run.Michu] and run.encounters._infractions == 2, "Michu doit attendre le péage.")
 	_resume(run, 900, "le péage avant Michu")
 	_check(run.boss is Run.Michu, "Michu doit prendre le relais après la barrière.")
 	if not run.boss is Run.Michu:

@@ -45,7 +45,7 @@ func _cross(run: Run, marker: int) -> void:
 func _speed(run: Run, count: int) -> void:
 	run.speed = 70.0
 	for i in count:
-		run._encounter(RADAR)
+		run.contacts.encounter(RADAR)
 
 
 func _test_trigger() -> void:
@@ -57,13 +57,13 @@ func _test_trigger() -> void:
 	var original := run.biome_for_lap(5)
 	var later := run.biome_for_lap(6)
 	run.speed = 60.0
-	run._encounter(RADAR)
-	run._add_object(1.0, 0.1, "radar", {"speed_limit": 40})
+	run.contacts.encounter(RADAR)
+	run.spawns.add_object(1.0, 0.1, "radar", {"speed_limit": 40})
 	run.step(STEP, 0.0, false)
 	_speed(run, 19)
-	_check(run._infractions == 19 and run.biome_for_lap(5) == original and run._michu_lap == 0,
+	_check(run.encounters._infractions == 19 and run.biome_for_lap(5) == original and run.encounters._michu_lap == 0,
 		"Un radar respecté ou évité ne compte pas parmi les vingt infractions.")
-	run._add_object(0.0, 0.1, "stop_sign")
+	run.spawns.add_object(0.0, 0.1, "stop_sign")
 	run.step(STEP, 0.0, false)
 	_check(run.boss == null and run.biome_for_lap(5) == "city" and run.giant_for_lap(5).is_empty()
 		and run.biome_for_lap(6) == later and events.count("michu_announced") == 1,
@@ -71,33 +71,33 @@ func _test_trigger() -> void:
 	for i in 125:
 		run.step(STEP, 0.0, false)
 	_cross(run, 5)
-	_check(run.boss is Run.Michu and run.phase == "boss_intro" and run._infractions == 0
+	_check(run.boss is Run.Michu and run.phase == "boss_intro" and run.encounters._infractions == 0
 		and events.count("michu_boss_started") == 1, "La vingtième infraction déclenche une seule entrée.")
 	run.start(45)
 	_speed(run, 20)
 	run.start(45)
 	_cross(run, 2)
-	_check(run.boss == null and run._infractions == 0, "Le redémarrage annule la convocation.")
+	_check(run.boss == null and run.encounters._infractions == 0, "Le redémarrage annule la convocation.")
 	var free := Run.new(true, false)
 	free.start(45)
 	_speed(free, 20)
 	_cross(free, 2)
-	_check(free.boss == null and free._michu_lap == 0, "Les courses sans boss restent libres.")
+	_check(free.boss == null and free.encounters._michu_lap == 0, "Les courses sans boss restent libres.")
 
 
 func _test_priority() -> void:
 	var run := Run.new()
 	run.start_level_test(8, 24)
 	_speed(run, 20)
-	_check(run._michu_lap == 11, "Le tour 10 est déjà réservé au taxi.")
+	_check(run.encounters._michu_lap == 11, "Le tour 10 est déjà réservé au taxi.")
 	_cross(run, 10)
 	_check(run.boss != null and run.boss.id == "nyc_taxi", "Le taxi garde sa priorité.")
 	if run.boss == null:
 		return
 	# La borne physique 11 est franchie pendant le combat du tour 10.
 	_place(run, Road.z_for_lap(11) + 10.0)
-	run._update_lap()
-	run._finish_boss_outro()
+	run.route.update_lap()
+	run.encounters.finish_outro()
 	_cross(run, 12)
 	_check(run.lap == 11 and run.boss is Run.Michu, "Michu arrive au prochain tour logique libre.")
 
@@ -110,7 +110,7 @@ func _test_repeat() -> void:
 	_check(run.boss is Run.Michu, "La seconde série d’infractions ne décale pas la première.")
 	if not run.boss is Run.Michu:
 		return
-	run._finish_boss_outro()
+	run.encounters.finish_outro()
 	_check(run.michu_lap == 3, "Les infractions entre la convocation et l’arrivée comptent pour la suite.")
 
 
@@ -143,22 +143,22 @@ func _test_limiters() -> void:
 	var boss := run.boss
 	run.speed = 60.0
 	_check(not run.radar_speed_ok(RADAR), "Le portique reste rouge à la limite exacte.")
-	run._encounter(RADAR)
+	run.contacts.encounter(RADAR)
 	_speed(run, 20)
-	_check(boss.health == boss.max_health and run._infractions == 0 and run._michu_lap == 0,
+	_check(boss.health == boss.max_health and run.encounters._infractions == 0 and run.encounters._michu_lap == 0,
 		"Ni égalité ni excès ne blessent Michu. Ses radars ne le convoquent pas à nouveau.")
 	run.speed = 59.0
 	run.objects.clear()
-	run._add_object(0.0, 0.1, "radar", {"lane_count": 1, "speed_limit": 60})
+	run.spawns.add_object(0.0, 0.1, "radar", {"lane_count": 1, "speed_limit": 60})
 	run.step(STEP, 0.0, false)
 	_check(boss.health == boss.max_health - 1 and boss.invulnerability == 6.0,
 		"Un passage sous la limite retire un point et active le bouclier.")
-	run._encounter(RADAR)
+	run.contacts.encounter(RADAR)
 	_check(boss.health == boss.max_health - 1, "Le second passage est absorbé pendant six secondes.")
 	boss.health = 1
 	run.time += 6.01
 	run.speed = 40.0
-	run._add_object(0.0, 0.1, "radar", {"lane_count": 1, "speed_limit": 60})
+	run.spawns.add_object(0.0, 0.1, "radar", {"lane_count": 1, "speed_limit": 60})
 	run.step(STEP, 0.0, false)
 	for i in ceili(boss.outro_seconds / STEP) + 3:
 		run.step(STEP, 0.0, false)
@@ -176,7 +176,7 @@ func _test_coop() -> void:
 	_speed(first, 9)
 	_speed(second, 10)
 	first.objects.clear()
-	first._add_object(1.0, 0.1, "stop_sign")
+	first.spawns.add_object(1.0, 0.1, "stop_sign")
 	for i in 125:
 		coop.step(STEP, IDLE)
 	_check(coop.camera_run() == second and first.michu_lap == 2 and second.michu_lap == 2,
@@ -195,7 +195,7 @@ func _test_coop() -> void:
 	_place(second, second.road_z, 1.0)
 	_place(first, second.road_z, -1.0)
 	second.speed = 40.0
-	second._add_object(-1.0, 0.1, "radar", {"lane_count": 1, "speed_limit": 60})
+	second.spawns.add_object(-1.0, 0.1, "radar", {"lane_count": 1, "speed_limit": 60})
 	coop.step(STEP, IDLE)
 	_check(second.boss.health == second.boss.max_health - 1 and first.boss == second.boss,
 		"Le bus qui ne porte pas la route peut aussi blesser Michu.")

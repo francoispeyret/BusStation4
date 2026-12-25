@@ -27,7 +27,7 @@ func _clear(run: Run) -> void:
 	run.objects.clear()
 	run.traffic.clear()
 	run._traffic.pattern_queue.clear()
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 
 
@@ -57,9 +57,9 @@ func _solo(kind: String) -> void:
 	if kind == "ultra_moth":
 		run._traffic.add_vehicle("car", 1, 0.0, 29.0)
 	else:
-		run._add_object(0.0, 8.0 if kind == "ultra_fennec" else 19.0, "barrier")
+		run.spawns.add_object(0.0, 8.0 if kind == "ultra_fennec" else 19.0, "barrier")
 	if kind == "ultra_whale":
-		run._add_object(1.0, 100.0, "oil")
+		run.spawns.add_object(1.0, 100.0, "oil")
 	_check(run.store_spell(kind) and run.release_spell(), "Invocation de " + kind)
 	for tick in 32:
 		run.step(FRAME, 0, false)
@@ -155,7 +155,7 @@ func _coop() -> void:
 		_road.render_run(driver)
 		_check(fauna._casts[1] == second, "Les deux modèles sont conservés entre les images")
 	await _capture("fennecs_coop")
-	driver._clear_spells()
+	driver.spells.clear()
 	_road.render_run(driver)
 	_check(_road._stage.daylight.sandstorm == 1.0 and _road._stage.daylight.environment.fog_depth_begin > 25.0
 		and not fauna._casts[0].visible and second.visible, "J2 entretient la tempête sans masquer le bus de tête")

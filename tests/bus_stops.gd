@@ -309,7 +309,7 @@ func _test() -> void:
 	_check(events == ["stop_arrived", "stop_departed", "stop_arrived", "stop_departed", "stop_arrived", "stop_departed"],
 		"Une arrivée et un départ par desserte, aucun événement à l’arrêt ignoré")
 	arcade.queue_free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	for filename in DirAccess.get_files_at(temp):
 		DirAccess.remove_absolute(temp.path_join(filename))
 	DirAccess.remove_absolute(temp)

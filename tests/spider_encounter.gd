@@ -42,7 +42,7 @@ func _check(condition: bool, message: String) -> void:
 func _reset(seed_value: int) -> void:
 	_run.start(seed_value)
 	_run.objects.clear()
-	_run._next_road_item_z = INF
+	_run.spawns._next_road_item_z = INF
 	_run._traffic._next_spawn = INF
 	_events.clear()
 
@@ -143,7 +143,7 @@ func _test_sweep() -> void:
 		"Le laser reprend après les six secondes de pause.")
 	boss.stop_attacks()
 	_run.speed = 100.0
-	_run._take_off()
+	_run.jumps.take_off()
 	# Le bus rejoint le point du laser à la hauteur maximale de son saut.
 	_drive(0.51)
 	boss._begin_sweep_warning(_run)
@@ -154,7 +154,7 @@ func _test_sweep() -> void:
 		"Le tremplin fait passer le bus au-dessus du rayon.")
 	_drive(3.0 * FRAME, boss.beam_lane)
 	_check(_events.count("spider_laser_hit") == hits, "Le rayon ne touche pas le bus en hauteur.")
-	_run._reset_jump()
+	_run.jumps.reset()
 	_drive(4.0 * FRAME, boss.beam_lane)
 	_check(_events.count("spider_laser_hit") == hits + 1 and _run.health == health - 0.25,
 		"Au sol, le même rayon retire exactement un quart de cœur.")
@@ -239,7 +239,7 @@ func _test_flank() -> void:
 		var angle := atan(Road.road_slope(_run.road_z))
 		_run.world_heading = angle + side * Run.MAX_HEADING
 		var shoulder_x: float = Road.road_x(_run.road_z) + side * Spider.BOOST_LANE * Road.LANE_WIDTH
-		_run._limit_to_roadside(shoulder_x, angle)
+		_run.motion.limit_to_roadside(shoulder_x, angle)
 		var flank_lane := _run.lane_x
 		_check(absf(flank_lane) >= Spider.FLANK_INNER_LANE, "Le flanc reste accessible avec le volant braqué.")
 		boss.z = Spider.CONTACT_DISTANCE
@@ -334,7 +334,7 @@ func _count_oil_waves() -> int:
 		wave_z += 50.0
 	for draw in 420:
 		_run.objects.clear()
-		_run._add_pattern_row(".X.", wave_z, Road.lap_at_z(_run.road_z + wave_z))
+		_run.spawns.add_pattern_row(".X.", wave_z, Road.lap_at_z(_run.road_z + wave_z))
 		if _run.objects.any(func(object: Dictionary): return object.type == Run.OIL_SPILL):
 			total += 1
 	return total
@@ -347,11 +347,11 @@ func _test_puddles() -> void:
 	var effects: Array[Vector3] = []
 	for kind in ["oil", Run.OIL_SPILL]:
 		_reset(12)
-		_run._add_object(0.0, 0.35, kind)
+		_run.spawns.add_object(0.0, 0.35, kind)
 		_drive(FRAME)
 		_check(_events.count(kind) == 1 and _run.slip > 0.0,
 			"Chaque flaque a son événement et fait déraper le bus.")
-		effects.append(Vector3(_run.speed, _run.slip, _run._slide_direction))
+		effects.append(Vector3(_run.speed, _run.slip, _run.motion._slide_direction))
 	_check(effects[0] == effects[1], "L’huile et l’eau ont le même effet sur la conduite.")
 
 
@@ -408,7 +408,7 @@ func _pass_toll() -> void:
 
 func _finish_current_boss() -> void:
 	_run.boss.active = false
-	_run._begin_boss_outro()
+	_run.encounters.begin_outro()
 	_drive(_run.boss.outro_seconds + FRAME)
 
 

@@ -56,7 +56,7 @@ func _drive_for(seconds: float, lane: float) -> void:
 
 
 func _place_marker() -> void:
-	_run._add_object(0.0, 0.8, "boss_bicycle")
+	_run.spawns.add_object(0.0, 0.8, "boss_bicycle")
 
 
 func _start_combat() -> void:
@@ -89,7 +89,7 @@ func _test_scenery_on_arrival() -> void:
 	road.render_run(_run)
 	index = floori(_run.road_z / Section.CHUNK)
 	var mesa: Section = road._chunks[index]
-	_run._finish_boss_outro()
+	_run.encounters.finish_outro()
 	road.render_run(_run)
 	_check(_run.boss == null and road._chunks[index] == mesa,
 		"La fin de la rencontre avec la soucoupe conserve le relief déjà visible.")
@@ -203,7 +203,7 @@ func _test_road_and_victory() -> void:
 		"Le dixième impact termine le combat et retire les projectiles.")
 	_check(_run.phase == "boss_outro" and not _run.finished and _run.objects.is_empty()
 		and _run.biome_for_lap(_run.lap + 1) == "city", "La caméra reste dans la ville pour filmer le crash.")
-	_run._fill_road()
+	_run.spawns.fill()
 	_check(_run.objects.is_empty(), "La génération ordinaire reprend après la scène de victoire.")
 	var outro_boss := _run.boss as Taxi
 	var lot := outro_boss.crash_lot
@@ -276,7 +276,7 @@ func _check_shield_loot(after_victory: bool) -> void:
 	var shield: Array[Dictionary] = []
 	for draw in 200:
 		_run.objects.clear()
-		_run._add_road_loot(0.0, 1.0)
+		_run.spawns.add_loot(0.0, 1.0)
 		shield = _run.objects.filter(func(object): return object.type == "shield")
 		if not shield.is_empty():
 			break

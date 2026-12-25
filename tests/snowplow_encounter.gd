@@ -46,7 +46,7 @@ func _test_coop_jets() -> void:
 	var coop := CoopRun.new()
 	coop.start(41)
 	var driver := coop.camera_run()
-	driver._begin_boss(Snowplow)
+	driver.encounters.begin(Snowplow)
 	var boss := driver.boss as Snowplow
 	for _frame in ceili((boss.entrance_seconds + FRAME) / FRAME):
 		coop.step(FRAME, COOP_IDLE)

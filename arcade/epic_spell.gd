@@ -35,9 +35,9 @@ static func begin(player, kind: String) -> Dictionary:
 static func valid(player) -> bool:
 	var effect: Dictionary = player.epic
 	if effect.is_empty():
-		return player.active_spell not in KINDS or player._spell_finished_at >= 0.0
+		return player.active_spell not in KINDS or player.spells._spell_finished_at >= 0.0
 	var kind: String = player.active_spell
-	if kind not in KINDS or effect.get("kind") != kind or player._spell_finished_at >= 0.0:
+	if kind not in KINDS or effect.get("kind") != kind or player.spells._spell_finished_at >= 0.0:
 		return false
 	if not _finite(effect, ["age", "duration"]) or effect.duration != SECONDS[kind] \
 			or effect.age < 0.0 or effect.age >= effect.duration:
@@ -157,7 +157,7 @@ static func _sweep(world, player, effect: Dictionary, dt: float) -> void:
 			else:
 				item.collected = true
 				if kind == "ultra_whale":
-					world._add_object(item.lane, item.z, "oil", {"whale_pool": true}, true)
+					world.spawns.add_object(item.lane, item.z, "oil", {"whale_pool": true}, true)
 
 
 static func _volley(world, player, effect: Dictionary) -> void:
@@ -199,7 +199,7 @@ static func _volley(world, player, effect: Dictionary) -> void:
 	if cat:
 		if not chosen.is_empty():
 			shots.append(chosen)
-			player._event("epic_paw")
+			player.scoring.record("epic_paw")
 		return
 	var boss = world.boss
 	if boss != null and boss.active and boss.invulnerability <= 0.0:
@@ -209,7 +209,7 @@ static func _volley(world, player, effect: Dictionary) -> void:
 			if not boss.active:
 				break
 	if not shots.is_empty() and shots.back().start == effect.age:
-		player._event("epic_thunder")
+		player.scoring.record("epic_thunder")
 
 
 static func _shot(world, item: Dictionary, group: String, age: float, height: float) -> Dictionary:
@@ -228,7 +228,7 @@ static func _follow_ball(world, player, shot: Dictionary, age: float) -> void:
 		shot.lane = item.lane
 		if shot.hit:
 			_hit(world, item, shot.group)
-			player._event("bike_hit")
+			player.scoring.record("bike_hit")
 		break
 
 

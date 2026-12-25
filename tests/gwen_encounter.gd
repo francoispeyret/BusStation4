@@ -348,7 +348,7 @@ func _test_victory() -> void:
 	run.target_speed = 0.0
 	boss._arm_remaining = 45.0
 	for index in health:
-		run._add_object(0.0, 0.7, Gwen.EAGLE)
+		run.spawns.add_object(0.0, 0.7, Gwen.EAGLE)
 		_step(run, FRAME)
 		_check(run.spell_queue == [Gwen.EAGLE] and run.attack_spell == null and run.release_spell(),
 			"L’aigle ramassé attend la commande Pouvoir.")
@@ -446,5 +446,4 @@ func _test_audio() -> void:
 	audio.finish_run()
 	audio.cue.stop()
 	audio.queue_free()
-	# Le mixeur rend ses références aux échantillons après la fin de la lecture.
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)

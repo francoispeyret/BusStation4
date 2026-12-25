@@ -59,7 +59,7 @@ func _guided_solo(world: OfflineWorld) -> void:
 	_check(world.requests.is_empty() and "Guidage" in status.text and options.share_scores
 		and Store.new(game.storage_dir).top_scores().size() == 1,
 		"La signature guidée reste locale sans changer le choix de partage")
-	game._close_panel()
+	game.menu.close_panel()
 	game._on_primary()
 	_check(game.run.guidance_enabled and world.requests.is_empty(), "Rejouer en guidage reste local")
 	game._home()
@@ -70,27 +70,27 @@ func _coop_guidance(world: OfflineWorld) -> void:
 	var count := world.requests.size()
 	game._home()
 	game._open_coop()
-	game._select_coop_mode(Session.KEYBOARD)
+	game.coop.select_mode(Session.KEYBOARD)
 	for mask in [0, 1, 2, 3]:
 		for i in 2:
-			game._coop.set_guidance(i, (mask & (1 << i)) != 0)
-			game._coop.confirm_coach(i)
-			game._coop.set_ready(i, true)
-		_check(game._guidance_blocks_world_score() == (mask == 3),
+			game.coop.session.set_guidance(i, (mask & (1 << i)) != 0)
+			game.coop.session.confirm_coach(i)
+			game.coop.session.set_ready(i, true)
+		_check(game.scores.guidance_blocks(game.run, game.coop.session) == (mask == 3),
 			"En coop, le seuil de guidage est atteint uniquement si les deux pilotes sont guidés")
 		game._pause()
 		game._request_finish()
 		for tick in 300:
-			if game._coop.finished:
+			if game.coop.session.finished:
 				break
 			game._physics_process(1.0 / 60.0)
-		_check(game._coop.finished and game._coop_score_queue.size() == 2, "Les deux scores coop peuvent être signés")
+		_check(game.coop.session.finished and game.scores.pending_players.size() == 2, "Les deux scores coop peuvent être signés")
 		for name in ["ABC", "DEF"]:
 			game.get_node("%Initials").text = name
 			game._save_score()
 		_check(game.saved and world.requests.size() == count and ("Guidage" in status.text) == (mask == 3),
 			"Les signatures coop ne sont jamais publiées au mondial solo")
-		game._close_panel()
+		game.menu.close_panel()
 		game._on_primary()
 
 
@@ -140,21 +140,21 @@ func _offline(world: OfflineWorld) -> void:
 	world.reply({"scores": [row.merged({"speedrun": 3723456, "version": "0.1.0"}, true)], "version": "2.0.0"})
 	_check(table.visible and table.columns == 4 and table.get_root().get_child(0).get_text(2) == "01:02:03,456"
 		and table.get_root().get_child(0).get_text(3) == "0.1.0", "Lecture d’un chrono mondial Legacy")
-	game._close_panel()
+	game.menu.close_panel()
 	game._on_primary()
 	world.reply(null, 0, HTTPRequest.RESULT_CANT_CONNECT)
 	var previous_count := Store.new(game.storage_dir).top_scores().size()
 	_finish()
 	_check("indisponible" in status.text and Store.new(game.storage_dir).top_scores().size() == previous_count + 1,
 		"Une panne de réseau ne bloque ni la simulation ni le top local")
-	game._close_panel()
+	game.menu.close_panel()
 	game._on_primary()
 	game._pause()
-	game._open_scores()
+	game.menu.open_scores()
 	options.get_node("%ShareScores").button_pressed = false
 	options.get_node("%ShareScores").button_pressed = true
 	world.reply({"token": TOKEN}, 201)
-	game._close_panel()
+	game.menu.close_panel()
 	game._on_primary()
 	var count := requests.size()
 	_finish()
@@ -180,10 +180,10 @@ func _offline(world: OfflineWorld) -> void:
 	game._home()
 	game._on_primary()
 	world.reply({"token": TOKEN}, 201)
-	game.run._difficulty_percent = 115
-	game.run._difficulty_percent = 105
+	game.run.route._difficulty_percent = 115
+	game.run.route._difficulty_percent = 105
 	game.run.time = 3600.0
-	game.run._speedrun_ms = 3543123
+	game.run.scoring._speedrun_ms = 3543123
 	_finish()
 	var records := Store.new(game.storage_dir).top_scores("speedrun")
 	_check(requests[-1].body.difficulty == 115 and requests[-1].body.speedrun == 3543123
@@ -251,7 +251,7 @@ func _test() -> void:
 	_check(not options.share_scores and not FileAccess.file_exists(game.storage_dir.path_join("world-player.json")),
 		"Pas d’identifiant ni de partage après désactivation")
 	options.get_node("%ShareScores").button_pressed = true
-	game._close_panel()
+	game.menu.close_panel()
 	game._on_primary()
 	game._pause()
 	game._on_primary()
@@ -262,7 +262,7 @@ func _test() -> void:
 		_offline(game._world)
 		_coop_guidance(game._world)
 	game.queue_free()
-	await create_timer(0.35).timeout
+	await preload("support/audio_cleanup.gd").drain(self)
 	if not failed:
 		print("Classement mondial solo vérifié%s." % (" avec Wrangler et D1 en local" if live else " hors ligne"))
 	quit(1 if failed else 0)

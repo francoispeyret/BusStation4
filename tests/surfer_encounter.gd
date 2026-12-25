@@ -182,7 +182,7 @@ func _test_road_items(wide_road: bool) -> void:
 			_check(object.z >= -Road.REAR_VISIBILITY_METRES and object.z <= Surfer.ROAD_LOOKAHEAD + 50.0,
 				"L’objet %s reste autour de la section visible (%.1f m)." % [object.type, object.z])
 			object.z -= 150.0
-		run._prune_objects()
+		run.contacts.prune()
 	var hazards: Array = Run.HAZARDS + Run.RARE_HAZARDS + ["ramp", "rockfall", "radar", Run.OIL_SPILL]
 	_check(hazards.all(func(kind): return found.has(kind)),
 		"Brice conserve les tremplins et les obstacles ordinaires (observés %s)." % [found.keys()])
@@ -263,10 +263,10 @@ func _test_attack_cadence() -> void:
 			"Les lancers restent sur la chaussée visible.")
 	# Les sept péages précédents permettent d’arriver au tour 60 avec des difficultés différentes.
 	var easy := _start_combat(41)
-	easy._difficulty_percent = 10
+	easy.route._difficulty_percent = 10
 	_check_cadence(_record_throws(easy), 4, 4.0 / 1.10)
 	var hard := _start_combat(41)
-	hard._difficulty_percent = 145
+	hard.route._difficulty_percent = 145
 	_check_cadence(_record_throws(hard), 8, 4.0 / 2.45)
 	var far := false
 	for seed_value in [41, 52, 63, 74, 85]:
@@ -291,11 +291,11 @@ func _test_landing() -> void:
 	var z := run.road_z + 20.0
 	boss._land_ball(run, -1.0, z)
 	_check(run.objects.size() == 1 and run.objects[0].type == Surfer.BALL
-		and run.objects[0].get("pickup_type") == "spell" and run._roll_road_loot(30.0, [Surfer.BALL]).is_empty()
+		and run.objects[0].get("pickup_type") == "spell" and run.spawns.roll_loot(30.0, [Surfer.BALL]).is_empty()
 		and is_equal_approx(run.objects[0].z, 20.0) and run.objects[0].lane == -1.0,
 		"Une chute libre dépose un sort au point d’impact, hors des tirages de la route.")
 	run.objects.clear()
-	run._add_object(0.0, 20.0, "ramp", {"lane_count": 3})
+	run.spawns.add_object(0.0, 20.0, "ramp", {"lane_count": 3})
 	boss._land_ball(run, 1.0, z)
 	_check(run.objects.size() == 1 and run.objects[0].get("collected", false),
 		"Un ballon qui frappe le côté d’un tremplin large le détruit sans laisser de bonus.")
@@ -317,7 +317,7 @@ func _test_reserve() -> void:
 	var run := Run.new()
 	run.start(41, false, 0.0, Run.LIGHT_NOON_SECONDS, {})
 	run.store_spell("alien")
-	run._begin_boss(Surfer)
+	run.encounters.begin(Surfer)
 	_drive(run, Surfer.ENTRANCE_SECONDS + FRAME)
 	run.continue_boss_dialogue()
 	_check(run.spell_capacity() == 1 and run.spell_queue.is_empty(),
@@ -325,10 +325,10 @@ func _test_reserve() -> void:
 	var boss := run.boss as Surfer
 	_quiet_road(run)
 	boss._throw_in = INF
-	run._add_object(run.lane_x, 0.45, Surfer.BALL)
+	run.spawns.add_object(run.lane_x, 0.45, Surfer.BALL)
 	_drive(run, FRAME)
 	var combo := run.combo_hundredths
-	run._add_object(run.lane_x, 0.45, Surfer.BALL)
+	run.spawns.add_object(run.lane_x, 0.45, Surfer.BALL)
 	_drive(run, 1.2)
 	_check(run.objects.size() == 1 and run.spell_queue == [Surfer.BALL] and run.active_spell.is_empty()
 		and boss.projectiles.is_empty() and run.combo_hundredths == combo,
@@ -354,7 +354,7 @@ func _test_aim() -> void:
 		var boss := run.boss as Surfer
 		_quiet_road(run)
 		boss._throw_in = INF
-		run._add_object(run.lane_x, 0.45, Surfer.BALL)
+		run.spawns.add_object(run.lane_x, 0.45, Surfer.BALL)
 		_drive(run, 0.25)
 		_place(run, run.road_z, lane)
 		run.speed = 70.0
@@ -393,7 +393,7 @@ func _test_victory() -> void:
 		# Viser le milieu à chaque passage, avec une seconde d'avance environ.
 		var interval := Surfer.CROSSING_SECONDS * (0.5 if hit == 0 else 1.0)
 		_drive(run, interval - Surfer.RETURN_SECONDS - 2.0 * FRAME)
-		run._add_object(run.lane_x, 0.45, Surfer.BALL)
+		run.spawns.add_object(run.lane_x, 0.45, Surfer.BALL)
 		_drive(run, FRAME)
 		_check(run.objects.is_empty() and boss.projectiles.is_empty(), "Le ballon attend dans la file après le ramassage.")
 		_check(run.release_spell() and boss.projectiles.size() == 1
@@ -417,11 +417,11 @@ func _test_road_reward() -> void:
 	_check(run.lap == 60 and not run._road_loot_unlocked(Surfer.BALL),
 		"Le tirage du ballon attend le tour 61 après la victoire.")
 	_place(run, Road.z_for_lap(run.road_lap() + 1) + 50.0, 0.0)
-	run._update_lap()
+	run.route.update_lap()
 	var ball := {}
 	for draw in 300:
 		run.objects.clear()
-		run._add_road_loot(0.0, 25.0)
+		run.spawns.add_loot(0.0, 25.0)
 		if not run.objects.is_empty() and run.objects[0].type == Surfer.BALL:
 			ball = run.objects[0]
 			break
@@ -440,16 +440,16 @@ func _test_road_reward() -> void:
 			break
 	_check(run.spell_queue == [Surfer.BALL] and run.active_spell.is_empty() and not ball in run.objects,
 		"Le ballon de route attend sur le toit après le ramassage.")
-	_check(run._roll_road_loot(50.0, [Surfer.BALL]).is_empty()
-		and run._roll_road_loot(400.0, [Surfer.BALL]) == Surfer.BALL,
+	_check(run.spawns.roll_loot(50.0, [Surfer.BALL]).is_empty()
+		and run.spawns.roll_loot(400.0, [Surfer.BALL]) == Surfer.BALL,
 		"Le ballon respecte la distance entre deux ramassages.")
 	_check(run.release_spell() and run.attack_spell != null, "Le ballon de route se lance à la demande.")
 	run.start(19)
-	_check(not run._add_object(0.0, 100.0, Surfer.BALL) and run._roll_road_loot(400.0, [Surfer.BALL]).is_empty()
-		and run._roll_road_loot(500.0, ["balloon"]) == "balloon",
+	_check(not run.spawns.add_object(0.0, 100.0, Surfer.BALL) and run.spawns.roll_loot(400.0, [Surfer.BALL]).is_empty()
+		and run.spawns.roll_loot(500.0, ["balloon"]) == "balloon",
 		"Un profil vierge commence avec le ballon rouge seul.")
 	run.start_level_test(Run.SURFER_BOSS_LAP, 19)
-	_check(run._roll_road_loot(600.0, [Surfer.BALL]) == Surfer.BALL,
+	_check(run.spawns.roll_loot(600.0, [Surfer.BALL]) == Surfer.BALL,
 		"Une course commencée après le tour de Brice donne accès au ballon.")
 
 
@@ -460,7 +460,7 @@ func _test_coop_reserve() -> void:
 	var second := coop.players[1]
 	first.spell_queue.assign(["alien", "balloon", "snowflake"])
 	second.spell_queue.assign(["alien", "alien"])
-	first._begin_boss(Surfer)
+	first.encounters.begin(Surfer)
 	for tick in ceili(Surfer.ENTRANCE_SECONDS / FRAME) + 1:
 		coop.step(FRAME, IDLE)
 	coop.continue_boss_dialogue()
@@ -470,7 +470,7 @@ func _test_coop_reserve() -> void:
 	_place(first, first.course_z(), 1.0)
 	_place(second, first.course_z(), -2.5)
 	first.boss.health = 1
-	first._add_object(second.lane_x, 0.45, Surfer.BALL)
+	first.spawns.add_object(second.lane_x, 0.45, Surfer.BALL)
 	coop.step(FRAME, IDLE)
 	coop.step(FRAME, IDLE, 2)
 	for tick in ceili((Surfer.RETURN_SECONDS + Surfer.OUTRO_SECONDS) / FRAME) + 2:
@@ -481,10 +481,10 @@ func _test_coop_reserve() -> void:
 		"La victoire de J2 débloque le ballon pour les deux pilotes.")
 	for player in coop.players:
 		_place(player, Road.z_for_lap(61) + 50.0, player.lane_x)
-		player._update_lap()
-	second._encounter({"type": "stop_sign"})
+		player.route.update_lap()
+	second.contacts.encounter({"type": "stop_sign"})
 	coop.step(FRAME, IDLE)
-	_check(coop.camera_run() == second and second._roll_road_loot(600.0, [Surfer.BALL]) == Surfer.BALL,
+	_check(coop.camera_run() == second and second.spawns.roll_loot(600.0, [Surfer.BALL]) == Surfer.BALL,
 		"Le ballon reste disponible après le changement de pilote de la route.")
 
 
@@ -514,7 +514,7 @@ func _test_coop(index: int) -> void:
 	boss._land_ball(driver, player.lane_x, player.road_z)
 	_check(player.health == Run.MAX_HEALTH - 0.25 and other.health == Run.MAX_HEALTH,
 		"Le ballon atteint le pilote %d à sa profondeur réelle." % (index + 1))
-	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.45, Surfer.BALL)
+	driver.spawns.add_object(player.lane_x, player.road_z - driver.road_z + 0.45, Surfer.BALL)
 	coop.step(FRAME, IDLE)
 	coop.step(FRAME, IDLE, 1 << (1 - index))
 	_check(events.count(Surfer.BALL) == 1 and player.spell_queue == [Surfer.BALL]
@@ -527,7 +527,7 @@ func _test_coop(index: int) -> void:
 		and player.spell_queue.is_empty(), "Le pilote %d renvoie une fois le ballon partagé." % (index + 1))
 	_place(player, course_z, 2.5, 7.5)
 	_place(other, course_z, -2.5)
-	driver._add_object(player.lane_x, player.road_z - driver.road_z + 0.45, Surfer.BALL)
+	driver.spawns.add_object(player.lane_x, player.road_z - driver.road_z + 0.45, Surfer.BALL)
 	coop.step(FRAME, IDLE)
 	coop.step(FRAME, IDLE, 1 << index)
 	for _frame in ceili(Surfer.RETURN_SECONDS / FRAME):

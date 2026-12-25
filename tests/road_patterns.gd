@@ -83,8 +83,8 @@ func _check_drive(rows: PackedStringArray, wide: bool, percent: int, start_z: fl
 	var start := Road.metres_at_z(start_z)
 	var offsets := Patterns.offsets(rows, Run.RoadDensity.gaps(percent).x)
 	var paths: Array[PackedInt32Array] = []
-	var cones := Patterns.cone_rows(run._placement_rng, percent)
-	run._place_pattern(rows, offsets, start, Road.lap_at_z(start_z), cones, Patterns.CATALOG[index].rank == 1)
+	var cones := Patterns.cone_rows(run.spawns._placement_rng, percent)
+	run.spawns.place_pattern(rows, offsets, start, Road.lap_at_z(start_z), cones, Patterns.CATALOG[index].rank == 1)
 	var ramps := 0
 	for ramp in run.objects:
 		if ramp.type != "ramp":
@@ -124,7 +124,7 @@ func _check_drive(rows: PackedStringArray, wide: bool, percent: int, start_z: fl
 						or item.type in ["ramp", "radar", "cone", "delivery_box", "cow_pat"]:
 					continue
 				# Reporter le marquage automatique des objets dépassés pendant la mesure.
-				pilot._check_contact(item, x, dz, Run.MAX_DEPTH_OFFSET)
+				pilot.contacts.check_contact(item, x, dz, Run.MAX_DEPTH_OFFSET)
 				if item.passed:
 					_check(false, "%s / bus %d touche %s à %.1f m" % [Patterns.CATALOG[index].name, bus, item.type, s])
 					return
@@ -134,7 +134,7 @@ func _check_opening(wide: bool) -> void:
 	var run := Run.new(true, false, wide)
 	for seed_value in range(1, 49):
 		run.start(seed_value)
-		_check(Patterns.CATALOG[run._recent_patterns[0]].rank == 1, "La première séquence doit être permissive.")
+		_check(Patterns.CATALOG[run.spawns._recent_patterns[0]].rank == 1, "La première séquence doit être permissive.")
 		var count := 0
 		for item in run.objects:
 			if item.z > run._traffic._next_spawn or item.has("pickup_type") or item.type == "ramp":
@@ -152,12 +152,12 @@ func _check_jump(wide: bool) -> void:
 	var layout := PackedStringArray([".^.-.", "#+#+#"] if wide else [".^.", "#+#"])
 	var run := Run.new(true, false, wide)
 	run._reset_start(41, false, 0.0, Run.LIGHT_NOON_SECONDS, 0)
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 	run.road_z = 242.0
 	run.world_heading = atan(Road.road_slope(run.road_z))
 	var start := Road.metres_at_z(run.road_z) + 1.0
-	run._place_pattern(layout, Patterns.offsets(layout, Run.RoadDensity.ITEM_MIN_GAP), start, 1, 2)
+	run.spawns.place_pattern(layout, Patterns.offsets(layout, Run.RoadDensity.ITEM_MIN_GAP), start, 1, 2)
 	var obstacle := run.objects[1]
 	run.lane_x = obstacle.lane
 	for frame in 60:
@@ -174,7 +174,7 @@ func _check_bumpers(wide: bool) -> void:
 	var counts := [0, 0, 0]
 	for i in 2000:
 		run.objects.clear()
-		run._add_pattern_row("-.A.-" if wide else "-A#", 300.0, 1)
+		run.spawns.add_pattern_row("-.A.-" if wide else "-A#", 300.0, 1)
 		var sides := 0
 		var animal := false
 		for item in run.objects:
@@ -196,7 +196,7 @@ func _check_shoulders(wide: bool) -> void:
 	var offsets := Patterns.offsets(layout, Run.RoadDensity.ITEM_MIN_GAP)
 	for cones in 3:
 		run.objects.clear()
-		run._place_pattern(layout, offsets, 300.0, 1, cones)
+		run.spawns.place_pattern(layout, offsets, 300.0, 1, cones)
 		var edges: Array[String] = []
 		for item in run.objects:
 			if item.get("shoulder", false):
@@ -216,13 +216,13 @@ func _check_borders(wide: bool) -> void:
 	run.objects.clear()
 	var stop := Road.stop_z(1) - Road.STOP_CLEAR_BEFORE
 	run.road_z = stop - 100.0
-	run._next_road_item_z = stop - 6.0
-	run._fill_road(110.0)
-	_check(run.objects.is_empty() and run._next_road_item_z > Road.z_for_lap(2),
+	run.spawns._next_road_item_z = stop - 6.0
+	run.spawns.fill(110.0)
+	_check(run.objects.is_empty() and run.spawns._next_road_item_z > Road.z_for_lap(2),
 		"La route reporte tout le motif si sa dernière rangée atteint le quai.")
 	run.road_z = stop - 290.0
-	run._next_road_item_z = stop - 80.0
-	run._fill_road(300.0)
+	run.spawns._next_road_item_z = stop - 80.0
+	run.spawns.fill(300.0)
 	_check(not run.objects.is_empty() and run.objects.back().z + run.road_z > stop - 48.0,
 		"Les objets isolés occupent le dernier intervalle trop court pour un motif")
 	for item in run.objects:
@@ -230,9 +230,9 @@ func _check_borders(wide: bool) -> void:
 	run.objects.clear()
 	var gate := Run.Toll.gate_z(8)
 	run.road_z = gate - 140.0
-	run._next_road_item_z = gate + Run.Toll.CLEAR_FROM - 6.0
-	run._fill_road(400.0)
-	_check(run.objects.is_empty() and run._next_road_item_z > gate + Run.Toll.CLEAR_TO,
+	run.spawns._next_road_item_z = gate + Run.Toll.CLEAR_FROM - 6.0
+	run.spawns.fill(400.0)
+	_check(run.objects.is_empty() and run.spawns._next_road_item_z > gate + Run.Toll.CLEAR_TO,
 		"Un motif ne peut ni chevaucher le péage ni anticiper le choix des pilotes.")
 
 
@@ -266,10 +266,10 @@ func _check_relay() -> void:
 	var second := coop.players[1]
 	var reference := Run.new(true, true, true)
 	reference.start(14)
-	first._fill_road(450.0)
+	first.spawns.fill(450.0)
 	second._take_shared_road(first)
-	second._fill_road(790.0)
-	reference._fill_road(790.0)
-	_check(reference.objects == second.objects and reference._recent_patterns == second._recent_patterns
+	second.spawns.fill(790.0)
+	reference.spawns.fill(790.0)
+	_check(reference.objects == second.objects and reference.spawns._recent_patterns == second.spawns._recent_patterns
 		and reference._traffic.pattern_queue == second._traffic.pattern_queue,
 		"La relève en coop conserve les tirages et la mémoire des motifs.")

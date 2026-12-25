@@ -51,7 +51,7 @@ func step(dt: float, inputs: Array[Vector4], spell_presses := 0, dodges := Vecto
 	var previous_distance := driver.distance
 	var previous_time := driver.time
 	if driver.boss != null and not driver.boss.active and driver.phase == "driving":
-		driver._begin_boss_outro()
+		driver.encounters.begin_outro()
 	var previous_boss := driver.boss
 	for player in players:
 		if (spell_presses & (1 << player.player_index)) != 0:
@@ -61,12 +61,10 @@ func step(dt: float, inputs: Array[Vector4], spell_presses := 0, dodges := Vecto
 	var raw_partner := inputs[1 - _driver_index]
 	var command := _shared_command(driver, raw_driver)
 	var other := _shared_command(partner, raw_partner)
-	driver._partner_steering = other.x
-	driver._partner_depth = other.z
-	driver._partner_motion_time = 0.0
+	driver.driving.set_partner_input(other.x, other.z)
 	driver.step(dt, command.x, command.y > 0.0 or other.y > 0.0, command.z,
 		command.w > 0.0 or other.w > 0.0)
-	_follow_shared_motion(driver, partner, maxf(0.0, driver.time - previous_time - driver._partner_motion_time),
+	_follow_shared_motion(driver, partner, maxf(0.0, driver.time - previous_time - driver.driving.partner_motion_time()),
 		previous_phase, previous_distance, dt)
 	if previous_boss != driver.boss or driver.phase in BOSS_PHASES or partner.phase in BOSS_PHASES:
 		_share_boss_phase(driver, partner, previous_boss)
@@ -91,28 +89,27 @@ func _follow_shared_motion(driver: Run, partner: Run, remainder: float,
 	previous_phase: String, previous_distance: float, dt: float) -> void:
 	if (driver.phase == "boarding" and driver.health > 0.0
 			and partner.health <= 0.0 and partner.phase != "respawning"):
-		driver._service_duration = maxf(driver._service_duration, RESPAWN_SECONDS + RESPAWN_DOCK_SECONDS)
-		driver.passengers.advance(driver._phase_time / driver._service_duration)
-		partner._begin_stop_respawn(driver, RESPAWN_DISTANCE, RESPAWN_SECONDS)
+		driver.stops.allow_respawn(RESPAWN_SECONDS + RESPAWN_DOCK_SECONDS)
+		partner.stops.begin_respawn(driver, RESPAWN_DISTANCE, RESPAWN_SECONDS)
 	if partner.phase == "respawning":
-		partner._advance_stop_respawn(driver, remainder)
+		partner.stops.advance_respawn(driver, remainder)
 		return
 	if partner.phase in ["stopping", "crashing"] or partner.finished:
 		partner.step(dt, 0.0, false)
 	elif remainder > 0.00001:
 		partner._advance_clock(remainder)
 		if not partner.alien_transport_active():
-			partner._advance_jump(remainder)
+			partner.jumps.advance(remainder)
 		partner.intro_progress = driver.intro_progress
 		partner.world_heading = atan(Run.road_slope(driver.road_z))
 		partner.heading = 0.0
 		if driver.phase in STOP_PHASES or previous_phase in STOP_PHASES:
-			partner._follow_team_stop(driver, remainder)
-		elif driver.phase != "starting" and driver._partner_motion_time == 0.0:
+			partner.stops.follow_driver(driver, remainder)
+		elif driver.phase != "starting" and driver.driving.partner_motion_time() == 0.0:
 			var metres := maxf(0.0, driver.distance - previous_distance)
 			partner.distance += metres
-			partner._advance_bonus(metres)
-			partner.score = floori(partner.distance) + partner._bonus
+			partner.bonuses.advance(metres)
+			partner.scoring.update_score()
 	if partner.phase == "starting" and driver.phase == "driving":
 		partner.intro_progress = 1.0
 		partner.phase = "driving"
@@ -122,9 +119,9 @@ func _follow_shared_motion(driver: Run, partner: Run, remainder: float,
 	if partner.health > 0.0:
 		partner.gear = driver.gear
 		partner.rpm = driver.rpm
-	partner._update_wheel_contact()
+	partner.motion.update_wheel_contact()
 	if not partner.finished and partner.health > 0.0 and remainder > 0.00001:
-		partner._update_lap()
+		partner.route.update_lap()
 
 
 func _share_boss_phase(driver: Run, partner: Run, previous_boss: Run.BossEncounter = null) -> void:
@@ -133,24 +130,23 @@ func _share_boss_phase(driver: Run, partner: Run, previous_boss: Run.BossEncount
 	match driver.phase:
 		"boss_intro", "boss_dialogue":
 			if partner.phase not in BOSS_PHASES:
-				partner._pending_bosses.clear()
-				partner._pending_boss_lap = 0
+				partner.encounters.clear_pending()
 				partner.snowplow.clear()
 				partner.impacts.clear()
 				partner.biome = driver.boss.biome
 				partner.sequence += 1
-				partner._enter_boss_intro()
-				partner._event("boss_started")
+				partner.encounters.enter_intro()
+				partner.scoring.record("boss_started")
 			if driver.phase == "boss_dialogue":
 				partner.phase = "boss_dialogue"
 		"boss_outro":
 			if partner.phase != "boss_outro":
-				partner._enter_boss_outro()
+				partner.encounters.enter_outro()
 				if driver.boss.id != "nyc_taxi":
 					partner.sequence += 1
 		_:
 			if previous_boss != null and driver.boss == null and partner.phase == "boss_outro":
-				partner._finish_boss_outro(previous_boss)
+				partner.encounters.finish_outro(previous_boss)
 
 
 func continue_boss_dialogue() -> void:
@@ -166,7 +162,7 @@ func release_controls() -> void:
 func end_run() -> void:
 	var partner := players[1 - _driver_index]
 	if partner.alien_transport_active():
-		partner._reset_jump()
+		partner.jumps.reset()
 	for player in players:
 		player.end_run()
 

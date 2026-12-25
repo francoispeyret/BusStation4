@@ -54,11 +54,11 @@ func populate(plot) -> void:
 		tower.position = origin
 		tower.rotation.y = YAW
 		plot.add_child(tower)
-		if plot._budget_spent():
-			await plot._continue_placement
+		if plot.budget_spent():
+			await plot.placement_resumed
 	# Réserver aussi les coins qui débordent sur le tronçon voisin. Le socle
 	# et l'auvent occupent moins de 4 m côté rue et 11 m côté avenue.
-	plot._layout.reserve_landform(AABB(origin - Vector3(4, 1, 14), Vector3(15, 70, 26)))
+	plot.layout.reserve_landform(AABB(origin - Vector3(4, 1, 14), Vector3(15, 70, 26)))
 	# La trouée ne concerne que les étages. Garder les passants, les feux et
 	# les arbres. La caméra suit le boulevard du côté opposé.
 	for i in range(0, plot.CHUNK, plot.Grid.STEP):
@@ -70,21 +70,21 @@ func populate(plot) -> void:
 		var reach := smoothstep(-APPROACH, -40.0, z - center)
 		var right := lerpf(curb - 9.0, maxf(curb + 5.0, origin.x + 4.0), reach)
 		var low := 5.5 if absf(z - center) < 14.0 else 6.6
-		plot._layout.reserve_landform(AABB(Vector3(axis, low, -i - plot.Grid.STEP),
+		plot.layout.reserve_landform(AABB(Vector3(axis, low, -i - plot.Grid.STEP),
 			Vector3(right - axis, 64.0, plot.Grid.STEP)))
-	await plot._city()
+	await plot.CityPopulation.populate(plot)
 	# Les bacs du parvis passent après les réservations des piétons et du mobilier.
 	for z: float in [7.0, 18.0, 47.0, 62.0]:
 		if absf(z - local + 26.0) > 47.0:
 			continue
 		var offset: float = plot.run.drivable_half_width + 7.4
 		var x: float = plot.Grid.center_at(plot.start + z) + offset
-		var y: float = plot._grid.height(x, plot.start + z)
-		plot._city_prop("cityTreeBloom", z, offset, z, y)
-		plot._city_prop("cityBench0", z, offset + 2.3, PI * 0.5, plot._grid.height(x + 2.3, plot.start + z))
+		var y: float = plot.grid.height(x, plot.start + z)
+		plot.CityPopulation.add_prop(plot, "cityTreeBloom", z, offset, z, y)
+		plot.CityPopulation.add_prop(plot, "cityBench0", z, offset + 2.3, PI * 0.5, plot.grid.height(x + 2.3, plot.start + z))
 		var back := x + 7.5
-		var level: float = plot._grid.height(back, plot.start + z)
-		plot._city_prop("cityTreeBloom", z, offset + 7.5, -z, level)
+		var level: float = plot.grid.height(back, plot.start + z)
+		plot.CityPopulation.add_prop(plot, "cityTreeBloom", z, offset + 7.5, -z, level)
 
 
 func sample(time: float, reduced_motion: bool) -> void:

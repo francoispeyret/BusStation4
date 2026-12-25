@@ -150,7 +150,7 @@ func _test_shared_ride(view: AlienView) -> void:
 func _reset(seed_value: int) -> void:
 	_run.start(seed_value)
 	_run.objects.clear()
-	_run._next_road_item_z = INF
+	_run.spawns._next_road_item_z = INF
 	_run._traffic._next_spawn = INF
 	_events.clear()
 
@@ -269,7 +269,7 @@ func _jump_toward_boss(boss: Alien, powered: bool) -> void:
 		_drive(FRAME, lane, true)
 	_run.spring_ready = powered
 	_run.speed = Run.INITIAL_TARGET_SPEED
-	_run._add_object(lane, 0.35, "ramp")
+	_run.spawns.add_object(lane, 0.35, "ramp")
 	var previous_health := boss.health
 	for _frame in 120:
 		if boss.health < previous_health:
@@ -295,7 +295,7 @@ func _test_combat() -> void:
 		and not _run.spring_ready, "Le premier saut renforcé consomme sa charge et retire un point de vie.")
 	_check(boss._touches_coach(_run), "Le toit touche le dessous de la soucoupe pendant l’ascension")
 	_run.spring_ready = true
-	_run._take_off("double_jump_again")
+	_run.jumps.take_off("double_jump_again")
 	_drive(1.0, boss.lane, true)
 	_check(_run.jump_height > boss.height + Alien.HULL_UNDERSIDE and not boss._touches_coach(_run)
 		and boss.health == 9,
@@ -460,7 +460,7 @@ func _test_ride(destination: int, starting_distance: float, reaches_max_speed: b
 	var marker := Road.z_for_lap(destination)
 	_run.road_z = marker - starting_distance
 	_drive(FRAME, 1.0)
-	_run._add_object(1.0, 0.35, "alien")
+	_run.spawns.add_object(1.0, 0.35, "alien")
 	_drive(FRAME, 1.0)
 	_check(_run.spell_queue == ["alien"] and not _run.alien_transport_active(),
 		"Le bonus de soucoupe attend dans la file après le ramassage.")
@@ -539,7 +539,7 @@ func _test_overlapping_boss_schedule() -> void:
 	_check(_run.lap == Run.SNOWPLOW_BOSS_LAP and _run.biome == "snow",
 		"Le chasse-neige garde son tour même après dix bornes physiques.")
 	_run.boss.active = false
-	_run._begin_boss_outro()
+	_run.encounters.begin_outro()
 	_drive(_run.boss.outro_seconds + FRAME)
 	_run.road_z = Road.z_for_lap(BOSS_LAP + 1) - 0.10
 	_run.speed = 70.0

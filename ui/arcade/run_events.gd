@@ -1,0 +1,99 @@
+extends Node
+## Synchronise sons, points, illustrations et messages avec les événements de la course.
+
+const Run := preload("res://arcade/run.gd")
+const Captions := preload("res://ui/arcade/event_captions.gd")
+
+var _pending_radar := Vector2.INF
+var _shared_boss_events: Dictionary[String, bool] = {}
+
+
+func _ready() -> void:
+	%PickupPopup.appeared.connect(%Audio.play_pickup)
+	%PickupPopup.revealed.connect(%Notice.push_notice)
+
+
+func reset() -> void:
+	%Notice.reset_notices()
+	%PickupPopup.clear()
+	%ScoreGains.clear()
+
+
+func clear_radar() -> void:
+	%RadarFlash.clear()
+	_pending_radar = Vector2.INF
+
+
+func radar_speeding(lane: float, absolute_z: float) -> void:
+	var radar := Vector2(lane, absolute_z)
+	if radar != _pending_radar:
+		_pending_radar = radar
+		%Audio.effect("speeding")
+
+
+func after_render(state: Run) -> void:
+	%ScoreGains.render_run(state, %Road, %CabinetOptions.reduced_motion)
+	if _pending_radar == Vector2.INF:
+		return
+	if not %CabinetOptions.reduced_motion:
+		%RadarFlash.play_at(%Road.radar_flash_origin(state, _pending_radar.x, _pending_radar.y))
+	_pending_radar = Vector2.INF
+
+
+# Les deux simulations peuvent annoncer le même événement de combat avant
+# le prochain affichage. Un impact personnel reste propre au bus touché.
+static func _shared_boss_event(kind: String) -> bool:
+	return kind.begins_with("boss_") and kind != "boss_player_hit"
+
+
+func accept_coop_event(kind: String) -> bool:
+	if not _shared_boss_event(kind):
+		return true
+	if _shared_boss_events.has(kind):
+		return false
+	_shared_boss_events[kind] = true
+	return true
+
+
+func coop_prefix(kind: String, player: int) -> String:
+	if _shared_boss_event(kind) or kind.begins_with("toll_") or kind == "michu_announced":
+		return ""
+	return "J%d · " % (player + 1)
+
+
+func finish_coop_frame() -> void:
+	_shared_boss_events.clear()
+
+
+func present(state: Run, kind: String, points: int, prefix := "",
+		stop_engine_on_crash := true, unlocked := PackedStringArray()) -> void:
+	if points > 0:
+		%ScoreGains.add_gain(state, points)
+	if kind == "dodge":
+		return
+	if kind == "spin":
+		%Audio.play_spin(state.airstyle_count)
+		return
+	if kind == "airstyle":
+		_show_airstyle(state, prefix)
+		return
+	if kind == "bus_crash":
+		%Notice.reset_notices()
+		%PickupPopup.clear()
+	var boss_id := state.boss.id if state.boss != null else ""
+	# « jump » désigne un tremplin, « jump_stored » le sort ramassé.
+	var pickup := "jump" if kind == "jump_stored" else kind
+	var illustrated: bool = kind != "jump" and %PickupPopup.enqueue(pickup)
+	if not illustrated and kind != "speeding":
+		%Audio.effect(kind, boss_id, stop_engine_on_crash)
+	var caption := Captions.describe(state, kind, points, unlocked)
+	if not caption.is_empty():
+		%Notice.push_notice(prefix + caption, kind)
+
+
+func _show_airstyle(state: Run, prefix: String) -> void:
+	var message := prefix + Captions.airstyle(state)
+	if not %PickupPopup.enqueue(state.airstyle_reward, state.airstyle_rarity, message):
+		var cue := "airstyle_" + state.airstyle_rarity
+		%Notice.push_notice(message, cue)
+		%Audio.effect(cue)

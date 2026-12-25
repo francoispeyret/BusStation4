@@ -228,7 +228,7 @@ func _check_square_houses(wide: bool, marker: int) -> void:
 			if pose.origin.x < place.position.x - 50.0:
 				hillside += 1
 				highest = maxf(highest, pose.origin.y)
-				var floor_y := plot._grid.height(pose.origin.x, plot.start - pose.origin.z)
+				var floor_y := plot.grid.height(pose.origin.x, plot.start - pose.origin.z)
 				_check((pose * units.mesh.get_aabb()).position.y >= floor_y - 0.04, "Maison enfouie sur le coteau")
 				continue
 			if absf(local.z) > 34.0 or absf(local.x) > 45.0:
@@ -264,12 +264,12 @@ func _check_sliced(run: Run, index: int, reference: Section) -> void:
 			var copy := a.get_node_or_null(NodePath(group.name)) as MultiMeshInstance3D
 			_check(copy != null and copy.multimesh.mesh == group.multimesh.mesh
 				and copy.multimesh.buffer == group.multimesh.buffer, "Placements identiques pour " + group.name)
-	if b._grid.giant_site is HermitShore or b._grid.giant_site is RabbitHill:
+	if b.grid.giant_site is HermitShore or b.grid.giant_site is RabbitHill:
 		var cliff := b.get_node_or_null("ReliefPeint") as MeshInstance3D
 		var staged_cliff := a.get_node_or_null("ReliefPeint") as MeshInstance3D
 		_check(cliff != null and staged_cliff != null and cliff.mesh.get_faces() == staged_cliff.mesh.get_faces(),
 			"Le relief peint reste identique après découpage")
-		var label := "Lapin" if b._grid.giant_site is RabbitHill else "Bernard-l’ermite"
+		var label := "Lapin" if b.grid.giant_site is RabbitHill else "Bernard-l’ermite"
 		var giant := b.get_node_or_null(label) as Node3D
 		var staged_giant := a.get_node_or_null(label) as Node3D
 		_check((not giant and not staged_giant) or (giant and staged_giant and giant.transform == staged_giant.transform),
@@ -289,7 +289,7 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	var oasis := section.population.has_node("Fennec")
 	if oasis:
 		seen["Fennec"] = true
-	var shore := section.population._grid.giant_site is HermitShore
+	var shore := section.population.grid.giant_site is HermitShore
 	if shore:
 		seen.shore = seen.get("shore", 0) + 1
 		_check(Terrain.biome_at(index * Section.CHUNK + 32, run) == "beach", "Le rivage reste dans la Plage")
@@ -304,7 +304,7 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	if moth:
 		_check(not seen.has("Papillon"), "Une seule tour porte le Papillon")
 		seen["Papillon"] = index
-	var hill := section.population._grid.giant_site is RabbitHill
+	var hill := section.population.grid.giant_site is RabbitHill
 	if hill and section.population.has_node("Lapin"):
 		_check(not seen.has("Lapin"), "Le Lapin n’apparaît que sur un tronçon")
 		seen["Lapin"] = index
@@ -312,7 +312,7 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population
-	var grid := population._grid
+	var grid := population.grid
 	var hint := "%s/%d/%d" % [Terrain.biome_at(grid.start + 32, run), run.lanes.size(), index]
 	var supports := PackedVector3Array()
 	var bottoms := PackedVector3Array()

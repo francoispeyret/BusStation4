@@ -36,7 +36,7 @@ func _test() -> void:
 		run.start(23)
 		run.objects.clear()
 		run.traffic.clear()
-		run._next_road_item_z = INF
+		run.spawns._next_road_item_z = INF
 		run._traffic._next_spawn = INF
 		run.store_spell(kind)
 		_check(run.release_spell(), "Lancement de " + kind)

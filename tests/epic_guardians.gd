@@ -33,7 +33,7 @@ func _quiet(run: Run) -> void:
 	run.objects.clear()
 	run.traffic.clear()
 	run._traffic._next_spawn = INF
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 
 
 func _solo(kind: String, frames: int) -> void:
@@ -42,7 +42,7 @@ func _solo(kind: String, frames: int) -> void:
 	_quiet(run)
 	if kind in ["ultra_cat", "giga_eagle"]:
 		for i in 4:
-			run._add_object(i % 3 - 1, 28.0 + 14.0 * i, "barrier")
+			run.spawns.add_object(i % 3 - 1, 28.0 + 14.0 * i, "barrier")
 	_check(run.store_spell(kind) and run.release_spell(), "Invocation de " + kind)
 	for tick in frames:
 		run.step(FRAME, 0.0, false)

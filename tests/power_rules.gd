@@ -34,7 +34,7 @@ func _quiet(run: Run) -> void:
 	run.objects.clear()
 	run.traffic.clear()
 	run._traffic._next_spawn = INF
-	run._next_road_item_z = INF
+	run.spawns._next_road_item_z = INF
 
 
 func _solo() -> Run:
@@ -51,7 +51,7 @@ func _drive(run: Run, frames: int) -> void:
 
 func _double_jump() -> void:
 	var run := _solo()
-	run._add_object(0.0, 0.1, "double_jump")
+	run.spawns.add_object(0.0, 0.1, "double_jump")
 	_drive(run, 1)
 	_check(run.release_spell() and run.can_double_jump(), "Départ du double saut sans tremplin")
 	_drive(run, 24)
@@ -82,10 +82,10 @@ func _landing() -> void:
 	for player in race.players:
 		player.road_z = Run.Road.stop_z(1) - 25.0
 		player.world_heading = atan(Run.road_slope(player.road_z))
-		player._encounter({"type": "spring"})
+		player.contacts.encounter({"type": "spring"})
 		player.store_spell("double_jump")
 		player.release_spell()
-		player._advance_jump(0.5 + 0.6 * player.player_index)
+		player.jumps.advance(0.5 + 0.6 * player.player_index)
 	var height := race.players[1].jump_height
 	race.step(FRAME, [Vector4(0, 1, 0, 0), Vector4.ZERO])
 	_check(race.camera_run().phase == "pulling_in" and absf(race.players[1].jump_height - height) < 0.5,
@@ -98,8 +98,8 @@ func _landing() -> void:
 		_check(player.phase == "boarding" and player.jump_height == 0.0 and player.spell_queue == ["jump"],
 			"Les deux bus sont au sol à l’ouverture des portes et conservent leur second saut")
 	var run := _solo()
-	run._encounter({"type": "spring"})
-	run._take_off()
+	run.contacts.encounter({"type": "spring"})
+	run.jumps.take_off()
 	run.end_run()
 	_drive(run, 280)
 	_check(run.finished and run.jump_height == 0.0, "Le bus se pose avant l’écran de résultats")
@@ -116,29 +116,29 @@ func _landing() -> void:
 
 func _charges() -> void:
 	var run := _solo()
-	run._encounter({"type": "super_shield"})
-	run._encounter({"type": "super_spring"})
-	run._encounter({"type": "shock_absorber"})
-	run._encounter({"type": "bumper"})
+	run.contacts.encounter({"type": "super_shield"})
+	run.contacts.encounter({"type": "super_spring"})
+	run.contacts.encounter({"type": "shock_absorber"})
+	run.contacts.encounter({"type": "bumper"})
 	for left in [2, 1, 0]:
-		run._hit_traffic("bus", 1.0)
+		run.damage.hit_traffic("bus", 1.0)
 		_check(run.health == Run.MAX_HEALTH and run.bumper_health == 1.0 and run.super_shield_charges == left
 			and run.shield_active == (left > 0), "Priorité et décompte du SUPER shield")
-		run._take_off()
+		run.jumps.take_off()
 		_check(run.jump_scale == Run.SPRING_JUMP_SCALE and run.super_spring_charges == left and run.spring_ready == (left > 0),
 			"Le SUPER ressort renforce exactement trois sauts")
-		run._reset_jump()
+		run.jumps.reset()
 		if left == 2:
-			run._encounter({"type": "spring"})
-			run._encounter({"type": "shield"})
+			run.contacts.encounter({"type": "spring"})
+			run.contacts.encounter({"type": "shield"})
 			run = Snapshot.decode(Snapshot.encode(run))
 			_check(run != null, "Reprise avec deux protections et deux sauts")
 			if not run:
 				return
-	run._take_off()
+	run.jumps.take_off()
 	_check(run.jump_scale == 1.0, "Retour au saut normal après trois impulsions")
-	run._reset_jump()
-	run._encounter({"type": "pothole"})
+	run.jumps.reset()
+	run.contacts.encounter({"type": "pothole"})
 	_check(run.bumper_health == 0.75 and run.health == Run.MAX_HEALTH, "Le bouclier bonus perd un quart après le shield")
 	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
 	data.erase("super_spring_charges")
@@ -151,19 +151,19 @@ func _charges() -> void:
 
 func _cancel_effects() -> void:
 	var run := _solo()
-	run._encounter({"type": "hypnosis"})
-	run._encounter({"type": "spring"})
-	run._encounter({"type": "shock_absorber"})
+	run.contacts.encounter({"type": "hypnosis"})
+	run.contacts.encounter({"type": "spring"})
+	run.contacts.encounter({"type": "shock_absorber"})
 	run.store_spell("bike")
 	_check(run.request_power(true) and run.hypnosis_distance_remaining == 0.0 and run.spring_ready,
 		"L’hypnose se dissipe en priorité")
 	_check(run.request_power(true) and run.active_bonus.is_empty(), "Désactivation de l’amortisseur")
 	_check(run.request_power(true) and not run.spring_ready, "Désactivation du ressort")
-	run._encounter({"type": "shield"})
+	run.contacts.encounter({"type": "shield"})
 	_check(run.request_power(true) and not run.shield_active and run.spell_queue == ["bike"] and not run.attack_spell,
 		"Annuler un effet conserve la réserve")
-	run._encounter({"type": "super_shield"})
-	run._encounter({"type": "super_spring"})
+	run.contacts.encounter({"type": "super_shield"})
+	run.contacts.encounter({"type": "super_spring"})
 	_check(run.request_power(true) and run.attack_spell != null and run.super_shield_charges == 3
 		and run.super_spring_charges == 3, "Les variantes SUPER persistent")
 
@@ -172,11 +172,11 @@ func _warp() -> void:
 	var run := _solo()
 	var origin := Run.Road.metres_at_z(run.course_z())
 	run.rocket_remaining = 50.0
-	run._add_object(0, 0.1, "warp")
-	run._add_object(0, 45.0, "ticket")
-	run._add_object(0, 65.0, "barrier")
-	run._add_object(0, 100.0, "pothole")
-	run._add_object(0, 140.0, "jump")
+	run.spawns.add_object(0, 0.1, "warp")
+	run.spawns.add_object(0, 45.0, "ticket")
+	run.spawns.add_object(0, 65.0, "barrier")
+	run.spawns.add_object(0, 100.0, "pothole")
+	run.spawns.add_object(0, 140.0, "jump")
 	run._traffic.add_vehicle("car", -1, 0, 100.0)
 	var far := run._traffic.add_vehicle("car", -1, 0, 150.0)
 	far.speed = 0.0
@@ -194,20 +194,20 @@ func _warp() -> void:
 		"Le warp dégage l’arrivée et conserve les positions absolues des objets et du trafic en aval")
 	run = _solo()
 	run.road_z = Run.Road.z_at_distance(950.0)
-	run._encounter({"type": "warp"})
+	run.contacts.encounter({"type": "warp"})
 	_check(run.lap == 2 and is_equal_approx(run.lap_progress, 0.05) and run.distance == 0.0,
 		"Le warp franchit la borne de tour")
 	run.start_level_test(7, 42)
 	run.lane_x = 1.0
 	run.road_z = run.toll.z - 85.0
 	var difficulty := run.difficulty_percent
-	run._encounter({"type": "warp"})
+	run.contacts.encounter({"type": "warp"})
 	_check(run.toll.paid and run.difficulty_percent == difficulty + Run.Toll.CHOICE_STEP,
 		"Le warp au-dessus du péage tient compte de la voie choisie")
 	run = Run.new()
 	run.start_level_test(Run.TAXI_BOSS_LAP - 2, 42)
 	run.road_z = Run.Road.z_for_lap(Run.TAXI_BOSS_LAP) - 25.0
-	run._encounter({"type": "warp"})
+	run.contacts.encounter({"type": "warp"})
 	_check(run.lap == Run.TAXI_BOSS_LAP and run.boss != null and run.phase == "boss_intro",
 		"La téléportation au tour du taxi déclenche le combat")
 
@@ -223,7 +223,7 @@ func _shared_warp() -> void:
 		front.road_z = front._road_z_at_course(driver.course_z())
 		front.world_heading = atan(Run.road_slope(front.road_z))
 		var collector := race.players[index]
-		driver._add_object(collector.lane_x, collector.road_z - driver.road_z, "warp")
+		driver.spawns.add_object(collector.lane_x, collector.road_z - driver.road_z, "warp")
 		driver._traffic.add_vehicle("bus", -1, -1, 94.0)
 		driver._traffic.add_vehicle("bus", -1, 1, 120.0)
 		var origin := Run.Road.metres_at_z(driver.course_z())
@@ -240,19 +240,19 @@ func _shared_warp() -> void:
 func _magnets() -> void:
 	var magnet := _solo()
 	magnet.store_spell("magnet")
-	magnet._add_object(0.0, 3.0, "warp")
-	magnet._add_object(1.0, 3.0, "jump")
+	magnet.spawns.add_object(0.0, 3.0, "warp")
+	magnet.spawns.add_object(1.0, 3.0, "jump")
 	var start := Run.Road.metres_at_z(magnet.road_z)
 	_check(magnet.release_spell() and is_equal_approx(Run.Road.metres_at_z(magnet.road_z) - start, 100.0)
 		and magnet.spell_queue == ["jump"], "L’aimant distribue toute la collecte même après un warp")
 	for charged in [false, true]:
 		var run := _solo()
 		run.store_spell("super_magnet" if charged else "magnet")
-		run._add_object(0, 5.0, "jump")
-		run._add_object(1, 3.0, "bike")
-		run._add_object(1, -3.0, "bumper")
-		run._add_object(-1, 4.0, "barrier")
-		run._add_object(0, Run.MAGNET_RADIUS + 0.2, "super_saw")
+		run.spawns.add_object(0, 5.0, "jump")
+		run.spawns.add_object(1, 3.0, "bike")
+		run.spawns.add_object(1, -3.0, "bumper")
+		run.spawns.add_object(-1, 4.0, "barrier")
+		run.spawns.add_object(0, Run.MAGNET_RADIUS + 0.2, "super_saw")
 		run._traffic.add_vehicle("car", -1, 1, 2.0)
 		_check(run.release_spell() and run.spell_capacity() == 1 and run.spell_queue == ["jump"]
 			and run.bumper_health == 1.0 and run.combo_hundredths == 110,
@@ -270,20 +270,20 @@ func _magnet_duration(charged: bool) -> void:
 	var events := []
 	run.event_happened.connect(func(event: String, _points: int): events.append(event))
 	run.store_spell(kind)
-	run._add_object(-1, 35.0, "ticket")
+	run.spawns.add_object(-1, 35.0, "ticket")
 	_check(run.release_spell() and run.objects.size() == 1, "Le bonus est hors de portée au lancement")
 	_drive(run, 120)
 	_check(events == ["spell_" + kind, "ticket"], "Le cercle suit le bus sans rejouer le signal d’activation")
 	run.lane_x = 1.0
 	_drive(run, 59)
-	run._add_object(2.0, 4.0, "bumper")
-	run._add_object(0.0, 4.0, "barrier")
+	run.spawns.add_object(2.0, 4.0, "bumper")
+	run.spawns.add_object(0.0, 4.0, "barrier")
 	run._traffic.add_vehicle("car", -1, 0.0, 6.0)
 	_drive(run, 1)
 	_check(run.bumper_health == 1.0 and run.objects.is_empty() == charged and run.traffic.is_empty() == charged,
 		"La dernière image de %s attire encore les cibles autour du bus" % kind)
-	run._add_object(2.0, 4.0, "ticket")
-	run._add_object(2.0, 4.0, "cone")
+	run.spawns.add_object(2.0, 4.0, "ticket")
+	run.spawns.add_object(2.0, 4.0, "cone")
 	_drive(run, 1)
 	_check(events.count("ticket") == 1 and run.objects.size() == (2 if charged else 3),
 		"À trois secondes, %s cesse de ramasser les bonus et de dégager la route" % kind)
@@ -301,8 +301,8 @@ func _coop() -> void:
 	host.store_spell("bike")
 	guest.store_spell("magnet")
 	for kind in ["super_eagle", "jump", "rocket", "snowflake"]:
-		host._add_object(1, 13.0, kind)
-	host._add_object(-1, -4.0, "super_bike")
+		host.spawns.add_object(1, 13.0, kind)
+	host.spawns.add_object(-1, -4.0, "super_bike")
 	race.step(FRAME, IDLE, 2)
 	_check(guest.spell_queue == ["super_eagle", "rocket", "snowflake"]
 		and host.spell_queue == ["double_jump", "bike", "jump"] and host.objects.size() == 1,
@@ -321,13 +321,13 @@ func _coop() -> void:
 	race.start(42)
 	_quiet(host)
 	guest.store_spell("magnet")
-	host._add_object(1, 5.0, "ticket")
+	host.spawns.add_object(1, 5.0, "ticket")
 	race.step(FRAME, IDLE, 2)
 	copy = Snapshot.decode_coop(Snapshot.encode_coop(race))
 	_check(copy != null and guest.combo_hundredths == 105, "La première collecte revient au lanceur J2")
 	if copy:
 		for replay in [race, copy]:
-			replay.camera_run()._add_object(1, 35.0, "bumper")
+			replay.camera_run().spawns.add_object(1, 35.0, "bumper")
 			for frame in 110:
 				replay.step(FRAME, IDLE)
 		_check(host.bumper_health == 1.0 and guest.bumper_health == 0.0

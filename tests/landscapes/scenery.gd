@@ -1,0 +1,371 @@
+extends "giants.gd"
+
+const Run := preload("res://arcade/run.gd")
+const Road := preload("res://arcade/road.gd")
+const Section := preload("res://view/biomes/road_section.gd")
+const SkeletonCheck := preload("res://tests/skeleton_check.gd")
+const Fennec := preload("res://view/giants/fennec.gd")
+const Turtle := preload("res://view/giants/turtle.gd")
+const HermitCrab := preload("res://view/giants/hermit_crab.gd")
+const RabbitHill := preload("res://view/giants/rabbit_hill.gd")
+
+
+func check_giant_scenery() -> void:
+	var paint := StandardMaterial3D.new()
+	for wide: bool in [false, true]:
+		var run := Run.new(true, true, wide)
+		run.start(27)
+		# Deux cycles complets pour vérifier les mêmes décors sur des courbes différentes.
+		var cycle := Run.Giants.INTERVAL * GIANT_NODES.size()
+		for marker in range(Run.Giants.FIRST_LAP, 2 * cycle, Run.Giants.INTERVAL):
+			var giant := run.giant_for_lap(marker)
+			var expected: String = GIANT_NODES[marker % cycle]
+			var center := Run.Giants.center_z(marker)
+			var chunk := floori(center / Section.CHUNK)
+			var actors := 0
+			var mills := 0
+			for index in range(chunk - 1, chunk + 2):
+				var section := Section.new()
+				section.begin_build(run, index, paint)
+				# Épuiser le budget, puis finir sans échéance comme lors d’un saut de position.
+				for step in 40:
+					if section.advance_build(1, 1) or (section.population and section.population._placing):
+						break
+				var plot := section.population
+				_check(plot != null and plot._placing, "Le placement du décor peut être suspendu")
+				for step in 25:
+					if section.advance_build():
+						break
+				_check(section._course == null and not plot._placing, "Le placement du décor reprend et s’achève")
+				actors += plot.find_children(expected, "Node3D", true, false).size()
+				if index == chunk:
+					if giant.id == "cat":
+						_check_cat_square(plot, center)
+					elif giant.id == "stag":
+						_check_stag_clearing(plot, center)
+					elif giant.id == "turtle":
+						_check_turtle_lake(plot, center)
+					elif giant.id == "fennec":
+						_check_fennec_oasis(plot, center)
+					elif giant.id == "hermit_crab":
+						_check_hermit_shore(plot, center)
+					elif giant.id == "whale":
+						var whale := plot.get_node_or_null("Baleine") as Node3D
+						_check(whale != null and absf(plot.start - whale.position.z - center) < 0.001
+							and absf(whale.position.x - Road.road_x(center)) < 0.001,
+							"Le saut de la Baleine est centré sur le Pont à mi-parcours")
+					elif giant.id == "moth":
+						var tower := plot.get_node("TourPapillon") as Node3D
+						_check(absf(plot.start - tower.position.z - center) < 0.001
+							and tower.position.x > Road.road_x(center) + run.drivable_half_width
+							and tower.basis.z.z < 0.0, "La façade regarde l’arrivée des bus, à droite à mi-parcours")
+					elif giant.id == "rabbit":
+						_check_rabbit(plot, center)
+				var ram := plot.get_node_or_null("Bélier") as Node3D
+				if ram:
+					_check(absf(plot.start - ram.position.z - center) < 0.001
+						and ram.position.x < Road.road_x(center) - run.drivable_half_width, "Bélier au milieu et hors chaussée")
+					var neck := ram.get_node("Cou") as Node3D
+					run.road_z = center
+					plot.animate(0.0, false)
+					var idle := neck.transform
+					plot.animate(4.0, false)
+					_check(neck.transform != idle, "Le bélier lève la tête")
+					plot.animate(0.0, false)
+					_check(neck.transform == idle, "Le temps de course suffit pour rejouer la pose")
+				if plot._sails:
+					mills += 1
+				section.free()
+			_check(actors == 1, "Un seul %s entre les tronçons du tour %d" % [expected, marker])
+			if giant.id == "ram":
+				_check(mills == 1, "Un seul moulin auprès du Bélier au tour %d" % marker)
+
+
+func _check_rabbit(plot: Section.Population, center: float) -> void:
+	var hill := plot.grid.giant_site as RabbitHill
+	var rabbit := hill.rabbit
+	_check(rabbit != null and absf(plot.start - rabbit.position.z - center) < 0.001,
+		"Le Lapin est au milieu de la section Neige")
+	if not rabbit:
+		return
+	var rig := rabbit._rig
+	var skin := rig.get_node("Body") as MeshInstance3D
+	_check_facets(skin.mesh, "Le Lapin")
+	_check(skin.material_override.shader == preload("res://view/giants/cat.gdshader"),
+		"Le pelage du Lapin conserve ses facettes après déformation")
+	plot.animate(0.0, false)
+	var rest := SkeletonCheck.poses(rig)
+	var points := SkeletonCheck.vertices_at_pose(skin, rig, Transform3D.IDENTITY)
+	plot.animate(2.7, false)
+	var raised := SkeletonCheck.poses(rig)
+	for bone in ["EarLeft", "EarRight", "Chest", "Head", "Muzzle"]:
+		var joint := rig.find_bone(bone)
+		_check(joint >= 0 and raised[joint] != rest[joint], "Articulation du Lapin en mouvement " + bone)
+	var moved := SkeletonCheck.vertices_at_pose(skin, rig, Transform3D.IDENTITY)
+	var feet := [false, false, false, false]
+	var drift := 0.0
+	var margin := INF
+	for i in points.size():
+		var vertex := points[i]
+		var point := rabbit.transform * vertex
+		var z := plot.start - point.z
+		margin = minf(margin, point.x - Road.road_x(z) - plot.run.drivable_half_width)
+		if vertex.y < 0.10:
+			drift = maxf(drift, vertex.distance_to(moved[i]))
+			var gap := point.y - plot.grid.height(point.x, z)
+			if gap > -0.16 and gap < 0.02:
+				feet[int(vertex.x > 4.0) * 2 + int(vertex.z > 0.0)] = true
+	_check(not feet.has(false) and drift < 0.001 and margin > 0.0,
+		"Quatre appuis dans la neige à droite de la route, même pendant le mouvement")
+	for instant: float in [5.5, 7.0, 9.0]:
+		plot.animate(instant, false)
+		_check(SkeletonCheck.poses(rig) == rest, "Le Lapin se repose plusieurs secondes")
+	plot.animate(2.7, true)
+	var energy := rabbit._glow.light_energy
+	plot.animate(6.5, true)
+	_check(energy > 0.0 and energy == rabbit._glow.light_energy and SkeletonCheck.poses(rig) == rest,
+		"Les animations réduites figent la lumière des oreilles et la pose du Lapin")
+
+
+func _check_stag_clearing(plot: Section.Population, center: float) -> void:
+	var stag := plot.get_node_or_null("Cerf") as Node3D
+	_check(stag != null and plot.grid.giant_site != null and plot.grid.giant_site.stag == stag
+		and absf(plot.start - stag.position.z - center) < 0.001, "Le Cerf occupe la clairière à mi-parcours")
+	if not stag:
+		return
+	var body := stag.find_child("Body", true, false) as MeshInstance3D
+	var clearance := Road.road_x(center) - stag.position.x
+	# Les sabots peuvent se trouver de part et d’autre de la limite du tronçon.
+	for vertex: Vector3 in body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var point := stag.transform * vertex
+		var z := plot.start - point.z
+		if point.y < 4.2:
+			clearance = minf(clearance, Road.road_x(z) - point.x)
+		if vertex.y < 0.01:
+			var gap := point.y - plot.grid.height(point.x, z)
+			_check(gap > -0.3 and gap < 0.06, "Les sabots du Cerf reposent sur le relief de la clairière")
+	_check(clearance > plot.run.drivable_half_width, "Le Cerf laisse la chaussée et l’accotement dégagés")
+
+
+func _check_cat_square(plot: Section.Population, center: float) -> void:
+	_check(plot.grid.giant_site != null and plot.grid.village.quarter >= 0
+		and plot.find_child("Chat", true, false) != null, "Le tronçon central accueille le Chat au Village")
+	var place := plot.get_node("PlaceHorloge") as Node3D
+	_check(absf(plot.start - place.position.z - center) < 0.001, "Place à mi-parcours")
+	# Inclure le débattement de la queue et contrôler la chaussée dans les virages.
+	var cat := place.get_node("Chat") as Node3D
+	var body := cat.find_child("Body", true, false) as MeshInstance3D
+	var tower := place.get_node("Beffroi") as MeshInstance3D
+	# La place est oblique. Transformer les sommets avant de calculer les
+	# limites évite d’inclure un coin vide entre le chêne et le parvis.
+	var support := Vector2(20.5, 4.6)
+	var treetop := -INF
+	var crown := -INF
+	var tail := INF
+	var footprint := (place.transform * cat.transform) * body.mesh.get_aabb().grow(1.2)
+	for surface in tower.mesh.get_surface_count():
+		for point: Vector3 in tower.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			footprint = footprint.expand(place.transform * point)
+			if point.x > 23.0:
+				treetop = maxf(treetop, point.y)
+			if Vector2(point.x, point.z).distance_to(support) < 0.6:
+				crown = maxf(crown, point.y)
+	for point: Vector3 in body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		if Vector2(point.x, point.z).distance_to(support) < 0.6:
+			tail = minf(tail, point.y + cat.position.y)
+	_check(treetop > 12.0 and crown > 8.0 and absf(crown - tail) < 0.3, "La couronne du chêne soutient la queue")
+	for depth in range(floori(footprint.position.z), ceili(footprint.end.z) + 1):
+		_check(footprint.end.x < Road.road_x(plot.start - depth) - plot.run.drivable_half_width,
+			"La place et le chat restent à gauche de la chaussée")
+	plot.run.road_z = center
+	plot.animate(4.0, false)
+	var walkers := 0
+	for actor in plot._animated:
+		if actor.motion == "stroll":
+			walkers += 1
+			var z := plot.start - actor.position.z
+			_check(absf(actor.position.x - Road.road_x(z)) > plot.run.drivable_half_width,
+				"Les piétons restent sur le trottoir devant le Chat")
+	_check(walkers > 0, "La place du Chat conserve ses piétons")
+
+
+func _check_turtle_lake(plot: Section.Population, center: float) -> void:
+	var turtle := plot.get_node_or_null("Tortue") as Turtle
+	_check(turtle != null and absf(plot.start - turtle.position.z - center) < 0.001,
+		"La Tortue apparaît à mi-parcours sur le tronçon central")
+	if not turtle:
+		return
+	var rig := turtle._rig
+	var body := rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "La Tortue")
+	plot.run.road_z = center
+	plot.animate(0.0, false)
+	var rest := SkeletonCheck.poses(rig)
+	var points := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	plot.animate(4.0, false)
+	var raised := SkeletonCheck.poses(rig)
+	_check(turtle._water.visible and turtle._water._drops.visible_instance_count > 0
+		and turtle._water._rings.visible_instance_count > 0, "Les gouttes forment des cercles sur le lac")
+	var moved := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	var feet := [-1, -1, -1, -1]
+	var beak := 0
+	var rigid := true
+	var margin := INF
+	for i in points.size():
+		var point := points[i]
+		if point.x > points[beak].x:
+			beak = i
+		if point.x < 5.0 and point.y > 12.0 and point.distance_to(moved[i]) > 0.001:
+			rigid = false
+		# Le point le plus bas de chaque quadrant donne le dessous d’une patte.
+		var foot := int(point.x > 0.0) + 2 * int(point.z > 0.0)
+		var lowest: int = feet[foot]
+		if lowest < 0 or point.y < points[lowest].y:
+			feet[foot] = i
+		for vertex: Vector3 in [point, moved[i]]:
+			var world := turtle.transform * vertex
+			margin = minf(margin, Road.road_x(plot.start - world.z) - plot.run.drivable_half_width - world.x)
+	_check(margin > 0.0, "La Tortue reste à gauche de l’accotement pendant le mouvement")
+	_check(rigid and moved[beak].y > points[beak].y + 0.1, "La Tortue lève le bec sans déformer sa carapace")
+	_check(not feet.has(-1), "Quatre pattes distinctes sous la carapace")
+	for foot in feet.size():
+		var i: int = feet[foot]
+		if i < 0:
+			continue
+		var sole := turtle.transform * points[i]
+		var z := plot.start - sole.z
+		var floor_y := plot.grid._facet_height(sole.x, z)
+		var water := plot.grid.water_height("mesa", z)
+		_check(water > floor_y + 1.0, "Le bassin s’étend sous les quatre pattes")
+		if foot == 3:
+			_check(sole.y > water and moved[i].distance_to(points[i]) > 0.1,
+				"La patte avant proche du bus se déplace au-dessus du lac")
+		else:
+			_check(absf(sole.y - floor_y) < 0.06 and moved[i].distance_to(points[i]) < 0.001,
+				"Les trois appuis restent fixes sur le fond du lac")
+	for time: float in [11.0, 12.0]:
+		plot.animate(time, false)
+		_check(SkeletonCheck.poses(rig) == rest, "La Tortue revient au repos avant le cycle suivant")
+	plot.animate(16.0, false)
+	_check(SkeletonCheck.poses(rig) == raised, "Le mouvement de la Tortue est reproductible")
+	plot.animate(4.0, true)
+	_check(SkeletonCheck.poses(rig) == rest and not turtle._water.visible,
+		"Les animations réduites immobilisent la Tortue et masquent ses remous")
+
+
+func _check_fennec_oasis(plot: Section.Population, center: float) -> void:
+	var fox := plot.get_node_or_null("Fennec") as Fennec
+	_check(fox != null and absf(plot.start - fox.position.z - center) < 0.001,
+		"Le Fennec arrive au centre du tour")
+	if not fox:
+		return
+	var rig := fox._rig
+	var body := rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "Le Fennec")
+	var material := body.material_override as ShaderMaterial
+	_check(material and material.shader == preload("res://view/giants/cat.gdshader"),
+		"Les facettes du Fennec suivent le squelette comme celles du Chat")
+	plot.run.road_z = center
+	plot.animate(0.0, false)
+	var rest := SkeletonCheck.poses(rig)
+	var points := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	plot.animate(3.0, false)
+	var pose := SkeletonCheck.poses(rig)
+	for bone: String in ["Head", "EarLeft", "EarRight"]:
+		var joint := rig.find_bone(bone)
+		_check(joint >= 0 and pose[joint] != rest[joint], "Articulation du Fennec en mouvement : " + bone)
+	var moved := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	# Repères locaux du dessous des quatre pattes, loin du ventre et de la queue.
+	var toes := [Vector2(-12.0, 3.3), Vector2(-10.1, 0.4), Vector2(5.7, -3.6), Vector2(8.1, -2.7)]
+	var contacts := [0, 0, 0, 0]
+	var margin := INF
+	var drift := 0.0
+	for i in points.size():
+		var vertex := points[i]
+		var point := fox.transform * vertex
+		var z := plot.start - point.z
+		margin = minf(margin, Road.road_x(z) - plot.run.drivable_half_width - point.x)
+		if vertex.y > 0.03:
+			continue
+		drift = maxf(drift, vertex.distance_to(moved[i]))
+		for foot in toes.size():
+			if Vector2(vertex.x, vertex.z).distance_squared_to(toes[foot]) < 0.64:
+				var gap := point.y - plot.grid._facet_height(point.x, z)
+				if gap > -0.16 and gap < 0.05:
+					contacts[foot] += 1
+	_check(margin > 0.0 and drift < 0.001, "Le Fennec reste hors de la route, pattes et queue immobiles")
+	_check(not contacts.has(0), "Les quatre pattes du Fennec reposent sur le sable : %s" % [contacts])
+	for t: float in [5.8, 8.0, 10.0]:
+		plot.animate(t, false)
+		_check(SkeletonCheck.poses(rig) == rest, "Le Fennec se rendort plusieurs secondes")
+	plot.animate(Fennec.CYCLE + 3.0, false)
+	_check(SkeletonCheck.poses(rig) == pose, "Le cycle du Fennec se répète à l’identique")
+	plot.animate(3.0, true)
+	_check(SkeletonCheck.poses(rig) == rest, "Les animations réduites immobilisent le Fennec")
+
+
+func _check_hermit_shore(plot: Section.Population, center: float) -> void:
+	var crab := plot.get_node_or_null("Bernard-l’ermite") as HermitCrab
+	_check(crab != null and absf(plot.start - crab.position.z - center) < 0.001,
+		"Le Bernard-l’ermite se trouve à mi-parcours sur la Plage")
+	if not crab:
+		return
+	var rig := crab._rig
+	var body := rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "Le Bernard-l’ermite")
+	plot.run.road_z = center
+	plot.animate(0.0, false)
+	var lantern := crab._beacon.transform
+	for turn in 4:
+		plot.animate((turn + 1) * HermitCrab.BEACON_PERIOD / 4.0, false)
+		var expected := lantern.basis.rotated(Vector3.UP, (turn + 1) * PI / 2.0)
+		_check(crab._beacon.position == lantern.origin and crab._beacon.basis.is_equal_approx(expected),
+			"Le faisceau balaie les quatre directions sans déplacer la lanterne")
+	plot.animate(0.0, false)
+	var rest := SkeletonCheck.poses(rig)
+	var points := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	plot.animate(5.0, false)
+	var lifted := SkeletonCheck.poses(rig)
+	var moved := SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY)
+	var rigid := true
+	var margin := INF
+	var tip := 0
+	var feet := [-1, -1, -1, -1, -1, -1]
+	for i in points.size():
+		var p := points[i]
+		if p.x > points[tip].x:
+			tip = i
+		if p.x < 6.0 or p.y > 19.0:
+			rigid = rigid and moved[i].distance_to(p) < 0.001
+		if p.y < 0.15 and p.x < 9.0:
+			# Les trois appuis de chaque côté, hors de la grande pince.
+			var leg := int(p.x > -6.0) + int(p.x > 2.0) + 3 * int(p.z > 0.0)
+			if feet[leg] < 0 or p.y < points[feet[leg]].y:
+				feet[leg] = i
+		for point: Vector3 in [p, moved[i]]:
+			var world := crab.transform * point
+			margin = minf(margin, world.x - Road.road_x(plot.start - world.z) - plot.run.drivable_half_width)
+	_check(margin > 0.0, "Les deux pinces restent à droite de la chaussée")
+	_check(rigid and moved[tip].y > points[tip].y + 2.0, "La pince se lève sans déformer la coquille ni le phare")
+	_check(crab._water.visible and crab._water._drops.visible_instance_count > 0
+		and crab._water._rings.visible_instance_count > 0, "L’eau qui s’égoutte de la pince forme des cercles")
+	_check(not feet.has(-1), "Six appuis distincts sous la coquille")
+	for i: int in feet:
+		if i < 0:
+			continue
+		var sole := crab.transform * points[i]
+		var z := plot.start - sole.z
+		var seabed := plot.grid._facet_height(sole.x, z)
+		_check(absf(sole.y - seabed) < 0.06 and plot.grid.water_height("beach", z) > seabed + 1.0
+			and moved[i].distance_to(points[i]) < 0.001, "Chaque patte reste posée sur le sable sous l’eau")
+	for bone: String in ["EyeNear", "EyeFar", "FeelerNear", "FeelerFar"]:
+		var joint := rig.find_bone(bone)
+		_check(joint >= 0 and lifted[joint] != rest[joint], "Les pédoncules et antennes s’animent")
+	plot.animate(HermitCrab.CYCLE - 0.5, false)
+	_check(SkeletonCheck.poses(rig) == rest, "Le Bernard-l’ermite revient au repos avant la fin du cycle")
+	plot.animate(HermitCrab.CYCLE + 5.0, false)
+	_check(SkeletonCheck.poses(rig) == lifted, "Le mouvement du Bernard-l’ermite est reproductible")
+	plot.animate(5.0, true)
+	_check(SkeletonCheck.poses(rig) == rest and not crab._water.visible
+		and crab._beacon.transform.is_equal_approx(lantern),
+		"Le mode réduit immobilise le Bernard-l’ermite et le faisceau et masque les gouttes")

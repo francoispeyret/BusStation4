@@ -136,9 +136,9 @@ func _take_hit(run, recovery_seconds: float) -> void:
 	else:
 		invulnerability = recovery_seconds
 		_vulnerable_at = run.time + recovery_seconds
-	run._event("boss_hit")
+	run.scoring.record("boss_hit")
 	if not active:
-		run._event("boss_defeated")
+		run.scoring.record("boss_defeated")
 		var partner = run.teammate()
 		if partner != null:
-			partner._event("boss_defeated")
+			partner.scoring.record("boss_defeated")

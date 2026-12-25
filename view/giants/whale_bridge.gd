@@ -31,21 +31,21 @@ func populate(plot) -> void:
 		whale.position = Vector3(Road.road_x(center), 0.0, -local)
 		whale.configure(center)
 		plot.add_child(whale)
-		if plot._budget_spent():
-			await plot._continue_placement
+		if plot.budget_spent():
+			await plot.placement_resumed
 	# Réserver l’arche avant les piles. Ses montants descendent eux-mêmes
 	# dans l’eau. La marge de 7 m garde toute son emprise dans le tronçon.
 	var portal := local + PORTAL_AHEAD
 	if portal >= 0.0 and portal < plot.CHUNK:
 		portal = clampf(portal, 7.0, plot.CHUNK - 7.0)
-		plot._add("bridgePortal0", portal, 0.0, 1.0, atan(Road.road_slope(plot.start + portal)), plot.Placement.Support.DECK)
+		plot.add_model("bridgePortal0", portal, 0.0, 1.0, atan(Road.road_slope(plot.start + portal)), plot.Placement.Support.DECK)
 	# Reculer le phare derrière l’arche pour dégager la plongée. Les 20 m
 	# de marge gardent tout le rocher dans son tronçon, même en virage.
 	var beacon := local + BEACON_AHEAD
 	if beacon >= 0.0 and beacon < plot.CHUNK:
 		beacon = clampf(beacon, 20.0, plot.CHUNK - 20.0)
-		plot._add("beacon_rock", beacon, 40.0, 1.14, 0.23, plot.Placement.Support.WATER)
-	await plot._bridge(true)
+		plot.add_model("beacon_rock", beacon, 40.0, 1.14, 0.23, plot.Placement.Support.WATER)
+	await plot.CoastPopulation.bridge(plot, true)
 
 
 func sample(_time: float, reduced_motion: bool) -> void:

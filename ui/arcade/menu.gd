@@ -1,0 +1,247 @@
+extends Control
+## Navigation du menu principal, des pages annexes et du focus à la manette.
+
+signal leaving_credits
+
+const GamepadUI := preload("res://ui/gamepad_ui.gd")
+const DebugSelector := preload("res://ui/arcade/debug_selector.gd")
+const SOUND_ON := preload("res://ui/icons/sound-on.svg")
+const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
+const CREDIT_FILES := ["cinematic-audio", "trailer-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
+	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "surfer-boss-audio", "gwen-boss-audio",
+	"michu-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
+
+var active_panel: Control
+var panel_opener: Button
+var home := true
+var signed_in := false
+var gamepad_ui: GamepadUI
+var _can_sign: Callable
+
+@onready var layout := $Layout
+
+
+func setup(gamepad: GamepadUI, can_sign: Callable) -> void:
+	gamepad_ui = gamepad
+	_can_sign = can_sign
+	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
+	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
+	%Sound.pressed.connect(%CabinetOptions.toggle_sound)
+	%Scores.pressed.connect(open_scores)
+	%Settings.pressed.connect(_open_settings)
+	%More.pressed.connect(set_more.bind(true))
+	%MoreBack.pressed.connect(set_more.bind(false))
+	%CommandsButton.pressed.connect(_open_commands.bind(%CommandsButton))
+	%HelpKeys.pressed.connect(_open_guide)
+	%SeeKeys.pressed.connect(_open_commands.bind(%SeeKeys))
+	%Updates.pressed.connect(_open_updates)
+	%PanelBack.pressed.connect(close_panel)
+	%Credits.pressed.connect(show_credits)
+	%Quit.pressed.connect(get_tree().quit)
+
+
+func prepare(at_home: bool, title: String, summary: String, action: String) -> void:
+	home = at_home
+	set_panel(null)
+	%HomeTitle.visible = home
+	%HomeVersion.visible = home
+	%Title.visible = not home
+	%Title.text = title
+	%Summary.text = summary
+	%Summary.visible = not summary.is_empty()
+	%Primary.text = action
+	%Updates.visible = home
+	%WorkshopButton.visible = home
+	%Signing.visible = _can_sign.call()
+	layout.show_screen(home)
+	if not home:
+		%Primary.disabled = false
+		%Primary.tooltip_text = ""
+
+
+func hide_for_drive() -> void:
+	home = false
+	set_panel(null)
+	hide()
+
+
+func set_sound(enabled: bool) -> void:
+	%Sound.icon = SOUND_ON if enabled else SOUND_OFF
+	layout.set_sound(enabled)
+
+
+func dismiss_panel() -> bool:
+	set_panel(null)
+	return active_panel == null
+
+
+# Un panneau ouvert reçoit la suite de l’événement via Godot. L’arcade ne
+# doit ni piloter le bus ni déclencher la pause derrière ce panneau.
+func handle_input(event: InputEvent, selector: DebugSelector) -> bool:
+	if %Signing.is_visible_in_tree() and gamepad_ui.handle_text(event, %Initials, %SaveScore, true):
+		get_viewport().set_input_as_handled()
+		return true
+	if active_panel != null:
+		if event.is_action_pressed("ui_cancel") and not gamepad_ui.is_option_open():
+			get_viewport().set_input_as_handled()
+			close_panel()
+		elif active_panel == %LevelTestPanel and selector.handle_gamepad(event):
+			get_viewport().set_input_as_handled()
+		return true
+	if %MoreBack.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		set_more(false)
+		return true
+	return false
+
+
+func set_panel(panel: Control, title := "", opener: Button = null, entry: Control = null) -> void:
+	# En LAN, le partenaire peut reprendre la course pendant la projection.
+	if active_panel == %CreditsPanel and panel != %CreditsPanel:
+		leaving_credits.emit()
+	var leaving_update := active_panel == %UpdatePanel and panel != %UpdatePanel
+	if leaving_update and not %UpdatePanel.can_leave():
+		return
+	if active_panel != null and active_panel != panel:
+		active_panel.hide()
+	active_panel = panel
+	panel_opener = opener
+	if leaving_update:
+		%UpdatePanel.cancel()
+	%MenuPanel.visible = panel != null
+	%Fleet.visible = panel == null and home
+	%CinematicButton.visible = home
+	%Sound.visible = panel == null
+	%ProfileMenu.visible = signed_in and home and panel == null
+	for link: Button in [%LoadRun, %LoadCoopRun, %Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:
+		link.set_pressed_no_signal(link == opener)
+	if panel != null:
+		%PanelTitle.text = title
+		panel.show()
+	_sync_panel_navigation()
+	update_focus_links()
+	if panel != null:
+		(entry if entry != null else %PanelBack).grab_focus()
+
+
+func close_panel() -> void:
+	if panel_opener == %SeeKeys:
+		_open_guide()
+		return
+	if panel_opener in [%BossDebug, %GiantDebug, %LevelTest]:
+		var entry := panel_opener
+		show_credits()
+		entry.grab_focus()
+		return
+	var opener := panel_opener
+	set_panel(null)
+	if active_panel == null:
+		if is_instance_valid(opener) and opener.is_visible_in_tree() and not opener.disabled:
+			opener.grab_focus()
+		else:
+			focus_entry()
+
+
+func _sync_panel_navigation() -> void:
+	var updating := active_panel == %UpdatePanel
+	var locked: bool = updating and not %UpdatePanel.can_leave()
+	%PanelBack.disabled = locked
+	%PanelBack.text = %UpdatePanel.back_label() if updating else "Retour"
+	layout.set_navigation_locked(locked)
+	if updating and not locked and get_viewport().gui_get_focus_owner() == null:
+		%PanelBack.grab_focus()
+
+
+func set_more(opened: bool) -> void:
+	set_panel(null)
+	if active_panel != null:
+		return
+	layout.set_more(opened)
+	%Signing.visible = not opened and _can_sign.call()
+	update_focus_links()
+	if opened:
+		focus_entry()
+	else:
+		%More.grab_focus()
+
+
+func _open_guide() -> void:
+	set_panel(%Guide, %HelpKeys.text, %HelpKeys, %SeeKeys)
+
+
+func _open_commands(opener: Button) -> void:
+	var tabs: TabContainer = %CabinetOptions.get_node("%SettingsTabs")
+	tabs.current_tab = %CabinetOptions.get_node("%Clavier").get_index()
+	set_panel(%CabinetOptions.get_node("SettingsPanel"), %Settings.text, opener, tabs.get_tab_bar())
+
+
+func _open_settings() -> void:
+	var tabs: TabContainer = %CabinetOptions.get_node("%SettingsTabs")
+	set_panel(%CabinetOptions.get_node("SettingsPanel"), %Settings.text, %Settings, tabs.get_tab_bar())
+
+
+func open_scores(notice := "", opener: Button = null) -> void:
+	%CabinetOptions.refresh_scores(notice)
+	set_panel(%CabinetOptions.get_node("ScoresPanel"), "Classement", opener if opener != null else %Scores,
+		%CabinetOptions.get_node("%ScoreTabs"))
+
+
+func _open_updates() -> void:
+	set_panel(%UpdatePanel, %Updates.text, %Updates, %UpdatePanel.entry_control())
+
+
+func show_credits() -> void:
+	%BossDebug.visible = home
+	%GiantDebug.visible = home
+	%LevelTest.visible = home
+	if %CreditsText.text.is_empty():
+		var sections := PackedStringArray()
+		for file in CREDIT_FILES:
+			sections.append(FileAccess.get_file_as_string("res://credits/%s.txt" % file))
+		sections.append("Moteur Godot\n\n" + Engine.get_license_text())
+		for component in Engine.get_copyright_info():
+			sections.append(component.name)
+			for part in component.parts:
+				sections.append("\n".join(part.copyright) + "\n" + part.license)
+		var licenses := Engine.get_license_info()
+		for license_name in licenses:
+			sections.append(license_name + "\n" + licenses[license_name])
+		%CreditsText.text = "\n\n".join(sections)
+	set_panel(%CreditsPanel, %Credits.text, %Credits)
+
+
+func focus_entry() -> void:
+	for button: Button in [%MoreBack, %Primary, %Next, %CommandsButton, %Scores]:
+		if button.is_visible_in_tree() and not button.disabled:
+			button.grab_focus()
+			return
+
+
+func update_focus_links() -> void:
+	var active := not gamepad_ui.confirm_glyph().is_empty()
+	var garage: Control = %Guidance if active and %Fleet.visible and not %Guidance.disabled else null
+	var right: Control = %PanelBack if active and active_panel != null else garage
+	var commands: Control = %Primary
+	if layout.extra.visible:
+		commands = %MoreBack
+	elif %Primary.disabled:
+		commands = %Coop if home else %CommandsButton
+	for control: Control in [%Primary, %LoadRun, %Coop, %LoadCoopRun, %SaveRun, %WorkshopButton,
+			%Home, %BossDebugSelect, %GiantDebugSelect, %Scores, %Settings, %More, %CommandsButton, %EndRun,
+			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %Quit]:
+		control.focus_neighbor_right = control.get_path_to(right) if right else NodePath()
+	if home and not %LoadRun.disabled:
+		%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)
+		%Coop.focus_neighbor_right = %Coop.get_path_to(%LoadCoopRun)
+	%Guidance.focus_neighbor_left = %Guidance.get_path_to(commands) if garage else NodePath()
+	%Sound.focus_neighbor_left = %Sound.get_path_to(commands) if garage else NodePath()
+	%Sound.focus_neighbor_bottom = %Sound.get_path_to(garage) if garage else NodePath()
+	%Sound.focus_neighbor_right = %Sound.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
+	%ProfileMenu.focus_neighbor_left = %ProfileMenu.get_path_to(%Sound)
+	%ProfileMenu.focus_neighbor_bottom = %ProfileMenu.get_path_to(%Next) if garage else NodePath()
+	%Next.focus_neighbor_top = %Next.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
+	var signing: bool = active and %Signing.visible
+	%Primary.focus_neighbor_left = %Primary.get_path_to(%SaveScore) if signing else NodePath()
+	%SaveScore.focus_neighbor_left = %SaveScore.get_path_to(%Initials) if signing else NodePath()
+	%SaveScore.focus_neighbor_right = %SaveScore.get_path_to(%Primary) if signing else NodePath()
+	%Initials.focus_neighbor_right = %Initials.get_path_to(%SaveScore) if signing else NodePath()

@@ -42,7 +42,7 @@ func _begin() -> Michu:
 	_events.clear()
 	_strikes.clear()
 	_run.start(45)
-	_run._begin_boss(Michu)
+	_run.encounters.begin(Michu)
 	var boss := _run.boss as Michu
 	_check(boss.z > 210.0 and boss.yaw == PI and _run.biome == "city", "Le camion arrive de face en ville.")
 	_drive(Michu.ENTRANCE_SECONDS + STEP)
@@ -144,7 +144,7 @@ func _test_coop() -> void:
 	coop.start(45)
 	var driver := coop.players[0]
 	var other := coop.players[1]
-	driver._begin_boss(Michu)
+	driver.encounters.begin(Michu)
 	for frame in ceili(Michu.ENTRANCE_SECONDS / STEP) + 1:
 		coop.step(STEP, IDLE)
 	coop.continue_boss_dialogue()
