@@ -30,6 +30,8 @@ Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revo
 
 ![L’Alpin sur la route à côté des boutons de départ](docs/media/accueil-depart-express.png)
 
+**En préparation** · [Le menu depuis la cabine](docs/menu-cabine.md) présente les trois maquettes de l’accueil, des objectifs et du classement. Ces écrans ne sont pas encore intégrés au jeu.
+
 ## Guidage
 
 Avec le **guidage**, le bus suit les virages automatiquement. Dirigez-le à gauche ou à droite pour éviter un obstacle, puis relâchez la direction. Le bus garde sa position sur la chaussée. Un appui prolongé s’arrête à la voie extérieure. Les esquives, les collisions et les glissades restent actives.
