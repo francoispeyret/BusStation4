@@ -4,7 +4,7 @@ extends Control
 
 const Pixel := preload("res://ui/pixel.gd")
 const TeamCard := preload("res://ui/arcade/team_card.gd")
-const TAB_W := [61, 162, 139, 188, 156, 62]
+const TAB_W := [61, 194, 152, 200, 170, 61]
 
 @onready var menu := get_parent() as Control
 @onready var board: Control = $Board
@@ -55,6 +55,10 @@ func _ready() -> void:
 	Pixel.button(%Next)
 	%Next.icon = preload("res://ui/icons/next.svg")
 	%Previous.icon = preload("res://ui/icons/previous.svg")
+	%WorkshopButton.icon = preload("res://ui/icons/wrench.svg")
+	%HangarTab.icon = preload("res://ui/icons/hangar.svg")
+	for tab: Button in [%WorkshopButton, %HangarTab, %Scores, %Settings]:
+		tab.add_theme_constant_override("h_separation", 8)
 	for button: Button in [%LoadRun, %LoadCoopRun]:
 		Pixel.button(button)
 		button.icon = preload("res://ui/icons/load-run.svg")
@@ -144,6 +148,8 @@ func refresh() -> void:
 	%CinematicButton.visible = home
 	%Updates.visible = home
 	%More.text = "+" if home else "Plus"
+	%Scores.icon = preload("res://ui/icons/trophy.svg") if home else null
+	%Settings.icon = preload("res://ui/icons/sliders.svg") if home else null
 	var inset := roundf((size.x - 1280.0) / 2.0)
 	_active = location
 	if more:
@@ -179,8 +185,11 @@ func refresh() -> void:
 
 
 func _style_tab(index: int) -> void:
-	var badge_space := 44 if index == 1 and %TalentBadge.visible else 0
-	Pixel.button(tabs[index], "gold" if index == _active else "cream", 41 if index == 5 else 30, badge_space)
+	var margins := Vector2i(13, 13)
+	if tabs[index] == %WorkshopButton:
+		# Répartir les 44 px du compteur autour du titre quand celui-ci est seul.
+		margins = Vector2i(13, 57) if %TalentBadge.visible else Vector2i(35, 35)
+	Pixel.button(tabs[index], "gold" if index == _active else "cream", 41 if index == 5 else 30, margins)
 
 
 func _home_actions(inset: float) -> void:
@@ -198,7 +207,7 @@ func _home_actions(inset: float) -> void:
 	for i in 2:
 		var action: Button = [%Primary, %Coop][i]
 		Pixel.button(action, "solo" if i == 0 else "coop", 42)
-		action.icon = preload("res://ui/icons/express-play.svg")
+		action.icon = preload("res://ui/icons/play-white.svg")
 		action.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_place(action, 50, 262 + i * 107, 365, 90)
 		_place([%LoadRun, %LoadCoopRun][i], 425, 262 + i * 107, 90, 90)

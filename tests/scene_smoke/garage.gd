@@ -142,7 +142,7 @@ func check_workshop(arcade: Node) -> void:
 	options.talent_points = 12
 	_check(Store.new(arcade.storage_dir).values.talent_points == 12, "Le solde de talents persiste entre deux lancements")
 	await _tree.process_frame
-	_check(badge.is_visible_in_tree() and badge.text == "12" and menu.get_global_rect().encloses(badge.get_global_rect())
+	_check(badge.is_visible_in_tree() and badge.text == "12" and button.get_global_rect().encloses(badge.get_global_rect())
 		and not badge.get_global_rect().intersects(arcade.get_node("%Coop").get_global_rect())
 		and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Le badge reste dans le bandeau sans intercepter les clics")
 

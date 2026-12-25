@@ -35,6 +35,9 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 		and home.accessibility_name == "Accueil", "La maison identifie le retour à l’accueil")
 	var workshop: Button = menu.get_node("%WorkshopButton")
 	var hangar: Button = menu.get_node("%HangarTab")
+	for tab: Button in [workshop, hangar, menu.get_node("%Scores"), menu.get_node("%Settings")]:
+		_check(tab.icon is DPITexture and tab.icon_alignment == HORIZONTAL_ALIGNMENT_LEFT,
+			"Une icône SVG précède le titre de l’onglet %s" % tab.text)
 	_check(hangar.text == "Hangar" and not hangar.has_node("Wip"), "Onglet Hangar sans badge")
 	_check(not menu.get_node("%HomeTitle").is_visible_in_tree(), "Jouer sans logo à %s" % window_size)
 	for node_name in ["Coach", "CoachIndex", "HomeVersion"]:
@@ -55,6 +58,11 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 		"L’accueil distingue les deux départs et les actions secondaires")
 	_check(_tree.root.gui_get_focus_owner() == primary, "Le départ reçoit le focus initial à %s" % window_size)
 	var coop := menu.get_node("%Coop") as Button
+	_check(primary.get_theme_stylebox("normal").bg_color == Color("ab290f")
+		and coop.get_theme_stylebox("normal").bg_color == Color("80c40a"), "Couleurs des départs solo et coop")
+	for action: Button in [primary, coop]:
+		for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			_check(action.get_theme_color(item) == Color.WHITE, "%s reste blanc (%s)" % [action.text, item])
 	var load_solo: Button = menu.get_node("%LoadRun")
 	var load_coop: Button = menu.get_node("%LoadCoopRun")
 	_check(coop.size == primary.size and coop.position.x == primary.position.x
@@ -195,6 +203,8 @@ func check_pause_controls(arcade: Node) -> void:
 		and not arcade.get_node("%WorkshopButton").is_visible_in_tree(), "La carte de pause remplace le sélecteur et le garage")
 	_check(arcade.get_node("%Primary").text == "Reprendre" and _tree.root.gui_get_focus_owner() == arcade.get_node("%Primary"),
 		"La pause propose de reprendre la partie")
+	for action: Button in [arcade.get_node("%Primary"), arcade.get_node("%Scores"), arcade.get_node("%Settings")]:
+		_check(action.icon == null, "La pause conserve %s sans l’icône du menu principal" % action.text)
 	var original := _tree.root.size
 	for window_size in [Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720), original]:
 		_tree.root.size = window_size

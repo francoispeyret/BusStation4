@@ -123,8 +123,6 @@ func update_badge() -> void:
 	var badge: Label = %TalentBadge
 	badge.visible = talent_points > 0
 	badge.text = str(talent_points)
-	badge.position = Vector2(117, 14)
-	badge.size = Vector2(34, 32)
 	var description := "Garage"
 	if talent_points > 0:
 		description += ", 1 point de talent disponible" if talent_points == 1 \

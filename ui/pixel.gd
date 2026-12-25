@@ -13,9 +13,10 @@ const BLUE := Color("92e7ff")
 const MUTED := Color("cdc3d6")
 const WHITE := Color("fffbea")
 const PLUM := Color("24182e")
+const BUTTON_MARGINS := Vector2i(10, 10)
 const FILL := {
 	"gold": GOLD, "cream": PAPER, "mint": MINT, "coral": RED, "off": Color("66556e"),
-	"dark": Color("43334f"), "blue": BLUE, "solo": Color("ff796a"), "coop": MINT,
+	"dark": Color("43334f"), "blue": BLUE, "solo": Color("ab290f"), "coop": Color("80c40a"),
 	"panel": Color(PLUM, 0.94),
 }
 
@@ -50,8 +51,8 @@ static func button_label(b: Button, caption: Label) -> void:
 	caption.add_theme_font_override("font", button_font(b))
 
 
-static func box(kind: String, state := "normal", badge_space := 0) -> StyleBoxFlat:
-	var key := kind + "/" + state + "/" + str(badge_space)
+static func box(kind: String, state := "normal", margins := BUTTON_MARGINS) -> StyleBoxFlat:
+	var key := kind + "/" + state + "/" + str(margins)
 	if _boxes.has(key):
 		return _boxes[key]
 	var style := StyleBoxFlat.new()
@@ -59,13 +60,13 @@ static func box(kind: String, state := "normal", badge_space := 0) -> StyleBoxFl
 	if state.contains("pressed"):
 		fill = fill.lerp(INK, 0.12)
 	elif state.contains("hover"):
-		fill = fill.lerp(WHITE, 0.25)
+		fill = fill.darkened(0.09) if kind in ["solo", "coop"] else fill.lerp(WHITE, 0.25)
 	style.bg_color = fill
 	style.set_corner_radius_all(16 if kind == "panel" else 12)
 	style.content_margin_top = 5
 	style.content_margin_bottom = 5
-	style.content_margin_left = 10
-	style.content_margin_right = 10 + badge_space
+	style.content_margin_left = margins.x
+	style.content_margin_right = margins.y
 	if kind == "focus":
 		style.draw_center = false
 		style.set_expand_margin_all(4)
@@ -79,16 +80,20 @@ static func box(kind: String, state := "normal", badge_space := 0) -> StyleBoxFl
 	return style
 
 
-static func button(b: Button, kind: String = "cream", size: int = 24, badge_space := 0) -> void:
+static func button(b: Button, kind: String = "cream", size: int = 24, margins := BUTTON_MARGINS) -> void:
 	var color := PAPER if kind in ["panel", "dark"] else INK
+	if kind in ["solo", "coop"]:
+		color = Color.WHITE
 	b.add_theme_font_override("font", button_font(b))
 	b.add_theme_font_size_override("font_size", font_size(size))
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		b.add_theme_stylebox_override(state, box("off" if state == "disabled" else kind, state, badge_space))
+		b.add_theme_stylebox_override(state, box("off" if state == "disabled" else kind, state, margins))
 	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(item, color)
 	b.add_theme_color_override("font_disabled_color", MUTED)
-	b.add_theme_constant_override("outline_size", 0)
+	b.add_theme_constant_override("outline_size", 2 if kind == "coop" else 0)
+	if kind == "coop":
+		b.add_theme_color_override("font_outline_color", Color("375706bf"))
 	b.add_theme_stylebox_override("focus", box("focus"))
 
 
