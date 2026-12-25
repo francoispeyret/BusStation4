@@ -35,6 +35,18 @@ func _check_start_models(road, reduced: bool) -> void:
 		_check(road._props.model(kind).has_meta(&"oil_standard"), "Le bonus est déjà peint · " + kind)
 
 
+func _check_workshop(workshop: Control) -> void:
+	_check(workshop != null and not workshop.visible and not workshop.can_process()
+		and workshop._highlighted == -1, "Le garage attend la première visite sans capter les commandes")
+	if not workshop or DisplayServer.get_name() == "headless":
+		return
+	for name in ["Scene", "Mask"]:
+		var view := workshop.get_node(name) as SubViewport
+		_check(view.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME) > 0
+			and view.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+			"Le garage a dessiné puis suspendu sa vue " + name)
+
+
 func _initialize() -> void:
 	await process_frame
 	var temp := DirAccess.create_temp("bs4-startup")
@@ -81,7 +93,12 @@ func _initialize() -> void:
 	await process_frame
 	var game = current_scene
 	_check(game.name == "Arcade" and game.can_process() and not root.disable_3d, "Le jeu est prêt")
+	_check_workshop(game._workshop)
 	if DisplayServer.get_name() != "headless":
+		var hangar: SubViewport = game._travel._hangar
+		_check(hangar.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME) > 0
+			and hangar.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+			"Le hangar est déjà prêt et suspendu à l’arrivée sur les profils")
 		_check_start_models(game.get_node("Road"), reduced)
 	var picker: Control = game.get_node("%ProfilePicker")
 	_check(game.screen == game.Screen.PROFILES and picker.is_visible_in_tree() and game.active_slot == -1

@@ -27,7 +27,13 @@ func _initialize() -> void:
 	var later := await _frame(viewport, directory, "moving")
 	var bar := Rect2i(Screen.TRACK)
 	var logo := Rect2i(Screen.LOGO)
-	var ok := first.get_region(bar).get_data() != snapshot.get_region(bar).get_data()
+	var ok := Screen.BACKGROUND.get_width() >= 1280 and Screen.BACKGROUND.get_height() >= 720
+	# Le grain varie à l’échelle du pixel, même loin du logo.
+	var grain := 0.0
+	for x in range(80, 208):
+		grain += absf(first.get_pixel(x, 100).r - first.get_pixel(x + 1, 100).r)
+	ok = ok and grain / 128.0 > 0.002
+	ok = ok and first.get_region(bar).get_data() != snapshot.get_region(bar).get_data()
 	ok = ok and snapshot.get_region(bar).get_data() != later.get_region(bar).get_data()
 	ok = ok and later.get_region(logo).get_data() == first.get_region(logo).get_data()
 	# À 75 %, les 15 premiers segments sont pleins. La pulsation ne change pas la progression.
@@ -54,7 +60,7 @@ func _initialize() -> void:
 			ok = ok and scaled.get_pixelv(Vector2i(paper)).r > 0.65
 		ok = ok and scaled.get_pixelv(Vector2i(bar_center - Vector2(9 * scale, 0))).r > 0.85
 		var corner := scaled.get_pixel(1, 1)
-		ok = ok and corner.is_equal_approx(Screen.BACKGROUND)
+		ok = ok and corner.r < 0.4 and corner.g < corner.r and corner.b > corner.g
 		ok = ok and scaled.get_pixelv(Vector2i(center.x, center.y + 35 * scale)).r > corner.r
 	var before_error := viewport.get_texture().get_image()
 	screen.caption = "CHARGEMENT IMPOSSIBLE"

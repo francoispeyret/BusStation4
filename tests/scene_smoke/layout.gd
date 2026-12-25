@@ -31,6 +31,8 @@ func _check_buttons(menu: Control, window_size: Vector2i, names: Array) -> void:
 
 func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	var workshop: Button = menu.get_node("%WorkshopButton")
+	var hangar: Button = menu.get_node("%HangarTab")
+	_check(hangar.text == "Hangar" and not hangar.has_node("Wip"), "Onglet Hangar sans badge")
 	_check(not menu.get_node("%HomeTitle").is_visible_in_tree(), "Jouer sans logo à %s" % window_size)
 	for node_name in ["Coach", "CoachIndex", "HomeVersion"]:
 		var control: Control = menu.get_node("%" + node_name)

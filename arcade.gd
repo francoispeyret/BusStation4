@@ -93,6 +93,7 @@ func _ready() -> void:
 	_setup_coop()
 	# L’entrée directe dans cette scène (éditeur, tests) garde son initialisation immédiate.
 	if not startup_store:
+		_create_stations()
 		if profiles:
 			open_profiles()
 		else:
@@ -163,6 +164,8 @@ func _setup_coop() -> void:
 func prepare_startup(progress: Callable) -> void:
 	await %Road.prepare_assets(get_tree())
 	progress.call(0.40)
+	_create_stations()
+	await _travel.prepare_opening()
 	await %Audio.finish_synthesis()
 	progress.call(0.45)
 	await get_tree().process_frame
@@ -255,6 +258,7 @@ func _preferences_changed() -> void:
 		garage.refresh(run)
 	elif screen in [Screen.WORKSHOP, Screen.HANGAR]:
 		_workshop.reduced_motion = %CabinetOptions.reduced_motion
+		_travel.refresh_motion()
 	elif screen != Screen.CINEMATIC and not coop.active() and not _race_coach.is_empty():
 		%Road.set_coach(_race_coach)
 
@@ -267,7 +271,9 @@ func _create_stations() -> void:
 	_workshop = Workshop.instantiate()
 	_workshop.profile = %CabinetOptions
 	_workshop.home_tab = %WorkshopButton
+	_workshop.reduced_motion = %CabinetOptions.reduced_motion
 	_workshop.closed.connect(_close_workshop)
+	_workshop.process_mode = PROCESS_MODE_DISABLED
 	_workshop.hide()
 	$UI/Screen.add_child(_workshop)
 	$UI/Screen.move_child(_workshop, menu.get_index())
@@ -292,11 +298,9 @@ func _visit(index: int) -> void:
 	menu_layout.more = false
 	menu_layout.location = index
 	screen = [Screen.HOME, Screen.WORKSHOP, Screen.HANGAR][index]
-	if index == 0 and not _travel:
+	if index == 0 and not _travel.moving and _travel.destination == 0:
 		_arrived(index)
 		return
-	if not _travel:
-		_create_stations()
 	_workshop.reduced_motion = %CabinetOptions.reduced_motion
 	menu_layout.travelling = true
 	menu_layout.refresh()
@@ -318,7 +322,7 @@ func _return_to_road() -> void:
 		_home()
 	screen = Screen.HOME
 	menu_layout.location = 0
-	if _travel and (_travel.moving or _travel.destination != 0):
+	if _travel.moving or _travel.destination != 0:
 		_travel.go(0, true)
 
 

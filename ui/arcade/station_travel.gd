@@ -6,7 +6,7 @@ signal arrived(index: int)
 const Building := preload("res://view/garage/chantier.gd")
 const DURATION := 1.0
 const SPACING := 1.075
-const DEPTH := [9.4, 5.75, 6.2]
+const DEPTH := [9.4, 5.75, 9.9]
 
 var cursor := 0.0
 var destination := 0
@@ -30,6 +30,7 @@ func setup(road: Node3D, workshop: Control, road_camera: Camera3D) -> void:
 	resized.connect(_resize)
 	set_process(false)
 	hide()
+	_build()
 
 
 func _build() -> void:
@@ -37,16 +38,18 @@ func _build() -> void:
 	_hangar.own_world_3d = true
 	_hangar.msaa_3d = Viewport.MSAA_4X
 	add_child(_hangar)
-	_hangar.add_child(Building.new())
-	var camera := Camera3D.new()
-	camera.position = Vector3(0, 2.45, 10)
-	camera.rotation_degrees = Vector3(-5, 0, 0)
-	camera.fov = 34.84
-	camera.near = 0.12
-	camera.far = 104
-	_hangar.add_child(camera)
-	_cameras.append(camera)
+	var building := Building.new()
+	_hangar.add_child(building)
+	_cameras.append(building.camera)
+	_hangar.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_resize()
+
+
+func prepare_opening() -> void:
+	# Dessiner le faisceau et le garage dans la même image sous l’affiche.
+	_hangar.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await _workshop.prepare_opening()
+	_hangar.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _resize() -> void:
@@ -58,8 +61,6 @@ func _resize() -> void:
 
 
 func go(index: int, instant: bool, started_at := 0) -> void:
-	if index == 2 and not _hangar:
-		_build()
 	_workshop.leave_station()
 	_workshop.hide()
 	_workshop.process_mode = PROCESS_MODE_DISABLED
@@ -104,6 +105,11 @@ func _finish() -> void:
 	arrived.emit(destination)
 
 
+func refresh_motion() -> void:
+	if destination == 2 and not moving:
+		_frame()
+
+
 func _frame() -> void:
 	# h_offset déplace l’origine optique en mètres le long de l’axe local X.
 	# La caméra du bus reste libre de suivre les virages pendant le travelling.
@@ -117,7 +123,8 @@ func _frame() -> void:
 			_road.visible = in_frame
 		else:
 			var view := _garage if i == 1 else _hangar
-			view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if in_frame and moving else (
+			var animate: bool = moving or (i == 2 and not _workshop.reduced_motion)
+			view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if in_frame and animate else (
 				SubViewport.UPDATE_ONCE if in_frame else SubViewport.UPDATE_DISABLED)
 	queue_redraw()
 
@@ -126,8 +133,6 @@ func _draw() -> void:
 	# Raccorder les vues à hauteur des montants du garage, sans étirer les images.
 	for i in [2, 1]:
 		var view := _garage if i == 1 else _hangar
-		if not view:
-			continue
 		var left := clampf((i - 0.5 - cursor) * SPACING + 0.5, 0.0, 1.0)
 		var right := clampf((i + 0.5 - cursor) * SPACING + 0.5, 0.0, 1.0)
 		if right > left:

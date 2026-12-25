@@ -7,7 +7,7 @@ const SIZE := Vector2(1280, 720)
 const SEGMENTS := 20
 const LOGO := Rect2(376, 246, 528, 132)
 const TRACK := Rect2(460, 412, 360, 14)
-const BACKGROUND := Color("47314a")
+const BACKGROUND := preload("res://assets/loading/prune.png")
 const REGION := Rect2(8, 102, 2160, 540)
 
 var reduced_motion := false
@@ -20,21 +20,10 @@ var caption := "":
 	set(value):
 		caption = value
 		queue_redraw()
-var _background := GradientTexture2D.new()
 
 
 func _ready() -> void:
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	# Les bords rejoignent la couleur de fond de l’image de démarrage de Godot.
-	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([Color("72465f"), Color("563750"), BACKGROUND])
-	gradient.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
-	_background.gradient = gradient
-	_background.width = 1024
-	_background.height = 576
-	_background.fill = GradientTexture2D.FILL_RADIAL
-	_background.fill_from = Vector2(0.5, 0.46)
-	_background.fill_to = Vector2(0.96, 0.46)
 	accessibility_name = "Chargement de Bus Station 4"
 
 
@@ -46,7 +35,9 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var ratio := size / SIZE
-	draw_texture_rect(_background, Rect2(Vector2.ZERO, size), false)
+	var cover := BACKGROUND.get_size()
+	cover *= maxf(size.x / cover.x, size.y / cover.y)
+	draw_texture_rect(BACKGROUND, Rect2((size - cover) * 0.5, cover), false)
 	var factor := minf(ratio.x, ratio.y)
 	draw_set_transform((size - SIZE * factor) / 2, 0.0, Vector2.ONE * factor)
 	draw_texture_rect_region(TITLE, Rect2(LOGO.position + Vector2(0, 5), LOGO.size), REGION, Color("210a1194"))

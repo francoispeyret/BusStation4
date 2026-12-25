@@ -100,6 +100,17 @@ func _ready() -> void:
 	_resize()
 
 
+func prepare_opening() -> void:
+	# Sous l’écran de chargement, dessiner ensemble le décor, le masque et le
+	# shader de contour. Le garage reste sans entrées ni animations jusqu’à la visite.
+	show()
+	_highlight(Station.ENGINE)
+	await RenderingServer.frame_post_draw
+	hide()
+	_clear()
+	_scene.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
 func _create_signs() -> void:
 	_signs.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(_signs)
@@ -130,7 +141,7 @@ func _create_signs() -> void:
 
 
 func _refresh_signs() -> void:
-	if _names.is_empty():
+	if _names.is_empty() or not is_visible_in_tree():
 		return
 	var count: int = profile.talent_points if profile else 0
 	_points.text = "%d point disponible" % count if count == 1 else "%d points disponibles" % count

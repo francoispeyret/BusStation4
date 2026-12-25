@@ -79,6 +79,7 @@ func _exercise() -> void:
 	var menu: MenuButton = game.get_node("%ProfileMenu")
 	var profile = game.get_node("%CabinetOptions")
 	var badge: Label = game.get_node("%TalentBadge")
+	var workshop: Control = game._workshop
 	_key(KEY_P)
 	_key(KEY_O, true)
 	_check(game.screen == game.Screen.PROFILES and game.active_slot == -1 and picker.is_visible_in_tree()
@@ -150,6 +151,10 @@ func _exercise() -> void:
 	_check(game.garage.preview_coach == "alpin" and not profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)
 		and profile.completed_quests.is_empty() and profile.talent_ranks.is_empty()
 		and profile.talent_points == 0 and not badge.visible, "Noé commence avec un garage vierge")
+	game.get_node("%WorkshopButton").pressed.emit()
+	_check(workshop.visible and workshop._points.text == "0 points disponibles"
+		and workshop._names[workshop.Station.BOARD].text.begins_with("0 / "), "Le garage affiche la carrière de Noé")
+	game.get_node("%PlayTab").pressed.emit()
 	game.get_node("%Scores").pressed.emit()
 	var ranking: Tree = profile.get_node("%Ranking")
 	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child(0).get_text(1) == "LIA",
@@ -178,6 +183,10 @@ func _exercise() -> void:
 		and not game.garage.revealing and not profile.is_coach_unlocked(Store.SPIDER_REWARD_COACH)
 		and profile.completed_quests.size() == 2 and profile.talent_ranks == {"capacity": 1}
 		and badge.visible and badge.text == "1", "Le bus, les objectifs et les talents suivent le profil modifié")
+	game.get_node("%WorkshopButton").pressed.emit()
+	_check(workshop.visible and workshop._points.text == "1 point disponible"
+		and workshop._names[workshop.Station.BOARD].text.begins_with("2 / "), "Le même garage retrouve la carrière de Mia")
+	game.get_node("%PlayTab").pressed.emit()
 	game.get_node("%Scores").pressed.emit()
 	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child_count() == 2
 		and ranking.get_root().get_child(0).get_text(1) == "NOE"

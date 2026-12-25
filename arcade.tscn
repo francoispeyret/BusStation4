@@ -426,13 +426,6 @@ mouse_filter = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Wip" type="Label" parent="UI/Screen/Menu/Layout/HangarTab"]
-unique_name_in_owner = true
-mouse_filter = 2
-text = "WIP"
-horizontal_alignment = 1
-vertical_alignment = 1
-
 [node name="Sound" type="Button" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
 icon_alignment = 1

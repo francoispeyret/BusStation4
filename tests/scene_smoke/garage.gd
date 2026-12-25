@@ -134,8 +134,10 @@ func check_workshop(arcade: Node) -> void:
 	var badge: Label = arcade.get_node("%TalentBadge")
 	var road: Node3D = arcade.get_node("Road")
 	var menu: Control = arcade.get_node("%Menu")
-	_check(button.text == "Garage" and not badge.visible and arcade._workshop == null,
-		"Le garage attend son ouverture et le badge reste masqué à zéro")
+	var prepared: Control = arcade._workshop
+	_check(button.text == "Garage" and not badge.visible and prepared != null
+		and not prepared.visible and not prepared.can_process(),
+		"Le garage est prêt mais inactif et le badge reste masqué à zéro")
 	var options := arcade.get_node("%CabinetOptions")
 	options.talent_points = 12
 	_check(Store.new(arcade.storage_dir).values.talent_points == 12, "Le solde de talents persiste entre deux lancements")
@@ -166,7 +168,7 @@ func check_workshop(arcade: Node) -> void:
 		if arcade._travel and arcade._travel.moving:
 			arcade._travel.seek(1.0)
 		var workshop: Control = arcade._workshop
-		_check(arcade.screen == arcade.Screen.WORKSHOP and workshop != null
+		_check(arcade.screen == arcade.Screen.WORKSHOP and workshop != null and workshop == prepared and workshop.can_process()
 			and menu.visible and not road.visible and button.is_visible_in_tree(), "Le garage remplace l’accueil et la route")
 		if workshop == null:
 			break
@@ -240,6 +242,8 @@ func check_workshop(arcade: Node) -> void:
 		trip.seek(0.999)
 		_check(trip.moving, "Le trajet dure au moins 999 ms")
 		trip.seek(1.0)
+		var expected := SubViewport.UPDATE_ALWAYS if target == 2 else SubViewport.UPDATE_DISABLED
+		_check(trip._hangar.render_target_update_mode == expected, "La poussière ne bouge que dans le hangar")
 		_check(not trip.moving and trip.cursor == target and menu.get_node("%PlayTab").is_visible_in_tree(),
 			"Le trajet se termine en une seconde, bandeau visible")
 	arcade._visit(1)
@@ -248,6 +252,12 @@ func check_workshop(arcade: Node) -> void:
 	arcade._visit(2)
 	_check(arcade._travel.cursor == before, "Un changement de cible conserve la position en cours")
 	arcade._travel.seek(1.0)
+	motion.button_pressed = true
+	_check(arcade._travel._hangar.render_target_update_mode != SubViewport.UPDATE_ALWAYS,
+		"Les animations réduites figent la poussière")
+	motion.button_pressed = false
+	_check(arcade._travel._hangar.render_target_update_mode == SubViewport.UPDATE_ALWAYS,
+		"Réactiver les animations relance la poussière sur place")
 	arcade._visit(0)
 	arcade._travel.seek(1.0)
 	motion.button_pressed = was_reduced

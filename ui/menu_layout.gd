@@ -29,7 +29,6 @@ var _result := false
 var _score := Label.new()
 var _team := Control.new()
 var _marker := TextureRect.new()
-var _wip := Label.new()
 var _construction := Label.new()
 
 
@@ -39,14 +38,11 @@ func _ready() -> void:
 	board.add_child(_team)
 	board.add_child(_score)
 	Pixel.label(_score, 48, 700, Pixel.GOLD, 8)
-	_wip.text = "WORK IN PROGRESS"
 	_construction.text = "Hangar en chantier"
-	Pixel.label(_wip, 73, 700, Pixel.GOLD, 11)
-	Pixel.label(_construction, 32, 600, Pixel.PAPER, 7)
-	for label in [_wip, _construction]:
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		add_child(label)
+	Pixel.label(_construction, 32, 600, Pixel.PAPER, 5)
+	_construction.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_construction.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	add_child(_construction)
 	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	$MenuPanel/Content/Rule.hide()
 	Pixel.label(%PanelTitle, 43, 700, Pixel.GOLD, 7)
@@ -69,17 +65,14 @@ func _ready() -> void:
 		button.icon = folder
 	for button: Button in [%LoadRun, %LoadCoopRun, %Previous, %Next]:
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for badge: Label in [%TalentBadge, %Wip]:
-		var bg := StyleBoxFlat.new()
-		bg.bg_color = Pixel.INK if badge == %Wip else Color("e9383b")
-		bg.border_color = Pixel.INK
-		bg.set_border_width_all(3)
-		bg.set_corner_radius_all(4)
-		badge.add_theme_stylebox_override("normal", bg)
-		Pixel.label(badge, 19 if badge == %Wip else 21, 700, Pixel.GOLD if badge == %Wip else Pixel.WHITE)
+	var badge_bg := StyleBoxFlat.new()
+	badge_bg.bg_color = Color("e9383b")
+	badge_bg.border_color = Pixel.INK
+	badge_bg.set_border_width_all(3)
+	badge_bg.set_corner_radius_all(4)
+	%TalentBadge.add_theme_stylebox_override("normal", badge_bg)
+	Pixel.label(%TalentBadge, 21, 700, Pixel.WHITE)
 	%TalentBadge.visibility_changed.connect(_style_tab.bind(1))
-	%Wip.position = Vector2(125, 15)
-	%Wip.size = Vector2(51, 27)
 	%Sound.add_theme_color_override("icon_normal_color", Pixel.INK)
 	%Sound.add_theme_color_override("icon_hover_color", Pixel.INK)
 	%More.accessibility_name = "Plus"
@@ -147,10 +140,8 @@ func refresh() -> void:
 	scale = Vector2.ONE * minf(menu.size.x / 1280.0, menu.size.y / 720.0)
 	size = menu.size / scale
 	portrait = size.aspect() < 1.15
-	_wip.visible = location == 2 and not travelling
-	_construction.visible = _wip.visible
-	_place(_wip, 0, size.y * 0.5 - 90, size.x, 95)
-	_place(_construction, 0, size.y * 0.5 + 6, size.x, 52)
+	_construction.visible = location == 2 and not travelling
+	_place(_construction, 0, size.y - 78, size.x, 52)
 	var home: bool = menu.home
 	var page := panel.visible
 	var extra_page := more and not page and not travelling
@@ -210,9 +201,7 @@ func refresh() -> void:
 
 
 func _style_tab(index: int) -> void:
-	var badge_space := 62 if index == 2 else 0
-	if index == 1 and %TalentBadge.visible:
-		badge_space = 44
+	var badge_space := 44 if index == 1 and %TalentBadge.visible else 0
 	Pixel.button(tabs[index], "gold" if index == _active else "cream", 41 if index == 5 else 30, badge_space)
 
 
