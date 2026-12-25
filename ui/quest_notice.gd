@@ -58,7 +58,7 @@ func advance(delta: float, reduced: bool, top: float) -> void:
 	modulate.a = 1.0 if reduced else enter * (1.0 - leave)
 	var slide := 0.0 if reduced else 22.0 * (1.0 - enter) + 22.0 * leave
 	var area := get_parent_area_size()
-	var ratio := minf(area.x / 1280.0, area.y / 720.0)
+	var ratio := Pixel.fit(area)
 	scale = Vector2.ONE * ratio * 0.5
 	position = Vector2(-slide, top) * ratio
 

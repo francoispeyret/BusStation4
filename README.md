@@ -20,6 +20,8 @@ Pour changer de joueur depuis l’accueil, ouvrez le menu de votre avatar en hau
 
 La maison en haut à gauche permet de revenir à l’accueil. La caméra met une seconde pour passer de l’accueil au **Garage** ou au **Hangar**. Le hangar est encore en chantier.
 
+La pastille rouge sur le **Garage** indique le nombre de points de talent à dépenser. Dans **Réglages → Audio**, ramenez le **Volume général** à zéro pour couper le son. Remontez-le pour retrouver le mixage de la musique et des effets sonores.
+
 L’onglet **+** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits.
 
 En pause (**P** ou **Échap**) et en fin de course, ouvrez **Commandes** pour consulter les raccourcis du clavier ou de la manette et modifier les touches du clavier. **Plus** donne accès aux crédits, au test de performances en solo et au bouton **Quitter**.

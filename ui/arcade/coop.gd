@@ -93,7 +93,7 @@ func _show_catalogue() -> void:
 	lobby_entered.emit()
 	if not _in_catalogue:
 		menu.show_catalogue(session.mode, session.local_players(), session.unlocked, session.players,
-			_catalogue_pads(), %ProfileMenu.text)
+			_catalogue_pads(), %Menu.profile.get("name", ""))
 		_in_catalogue = true
 	else:
 		menu.update_catalogue(session.unlocked, session.players)

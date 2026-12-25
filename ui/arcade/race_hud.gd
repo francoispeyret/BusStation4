@@ -20,13 +20,15 @@ var _fps_refresh_in := 0.0
 func _ready() -> void:
 	%Status.add_child(airstyle)
 	Pixel.label(%FpsCounter, 18, 600, Pixel.PAPER, 5)
+	%FpsCounter.scale = Vector2.ONE * Pixel.UI_SCALE
+	%FpsCounter.pivot_offset = %FpsCounter.size
 	Pixel.label(%Notice, 46, 600, Pixel.PAPER, 9)
 	resized.connect(_fit)
 	_fit()
 
 
 func _fit() -> void:
-	var ratio := maxf(0.01, minf(size.x / 2560.0, size.y / 1440.0))
+	var ratio := maxf(0.01, Pixel.fit(size, Vector2(2560, 1440)))
 	%Readings.size = size / ratio
 	%Readings.scale = Vector2.ONE * ratio
 

@@ -48,8 +48,7 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 			"Garage laisse %s lisible à %s" % [node_name, window_size])
 	var version: Label = menu.get_node("%HomeVersion")
 	_check(version.text == "v%s" % ProjectSettings.get_setting("application/config/version"), "Version installée sur l’accueil")
-	_check(not version.get_global_rect().intersects(menu.get_node("%Sound").get_global_rect()) and
-		not version.get_global_rect().intersects(menu.get_node("%Quit").get_global_rect()),
+	_check(not version.get_global_rect().intersects(menu.get_node("%Quit").get_global_rect()),
 		"Version lisible à %s" % window_size)
 	_check(not menu.has_node("Layout/Footer"), "Accueil sans bandeau de touches à %s" % window_size)
 	var primary: Button = menu.get_node("%Primary")
@@ -58,8 +57,10 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 		"L’accueil distingue les deux départs et les actions secondaires")
 	_check(_tree.root.gui_get_focus_owner() == primary, "Le départ reçoit le focus initial à %s" % window_size)
 	var coop := menu.get_node("%Coop") as Button
-	_check(primary.get_theme_stylebox("normal").bg_color == Color("ab290f")
-		and coop.get_theme_stylebox("normal").bg_color == Color("80c40a"), "Couleurs des départs solo et coop")
+	_check(primary.get_theme_stylebox("normal").bg_color == Color("de5100")
+		and coop.get_theme_stylebox("normal").bg_color == Color("00b2e8"), "Couleurs des départs solo et coop")
+	_check(primary.icon == preload("res://ui/icons/solo.svg") and coop.icon == preload("res://ui/icons/coop.svg"),
+		"Un pilote en solo, deux pilotes en coop")
 	for action: Button in [primary, coop]:
 		for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 			_check(action.get_theme_color(item) == Color.WHITE, "%s reste blanc (%s)" % [action.text, item])
@@ -71,7 +72,7 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 		"Les départs et leurs dossiers sont alignés à %s" % window_size)
 	var main := ["Primary", "LoadRun", "Coop", "LoadCoopRun", "Guidance", "Previous", "Garage", "Next"]
 	var extra := ["HelpKeys", "Updates", "Benchmark", "Credits", "CinematicButton"]
-	var common := ["PlayTab", "WorkshopButton", "HangarTab", "Scores", "Settings", "More", "Sound", "Quit"]
+	var common := ["PlayTab", "WorkshopButton", "HangarTab", "Scores", "Settings", "More", "Quit"]
 	_check_buttons(menu, window_size, main + common)
 	var guidance: Button = menu.get_node("%Guidance")
 	var inactive := guidance.icon
@@ -115,6 +116,8 @@ func check_resize(menu: Control) -> void:
 		_check(output.is_equal_approx(Rect2(Vector2.ZERO, window_size)), "L’accueil couvre la fenêtre de %s" % window_size)
 		var scale := _tree.root.get_stretch_transform().get_scale()
 		_check(is_equal_approx(scale.x, scale.y), "Proportions conservées à %s" % window_size)
+		var expected := 0.8 * minf(menu.size.x / 1280.0, menu.size.y / 720.0)
+		_check(layout.scale.is_equal_approx(Vector2.ONE * expected), "Menu à 80 %% à %s" % window_size)
 		_check(menu.get_global_rect().encloses(board.get_global_rect()), "Largeur du menu à %s" % window_size)
 		await _check_home_controls(menu, window_size)
 		var settings_position := settings.global_position
@@ -209,7 +212,7 @@ func check_pause_controls(arcade: Node) -> void:
 	for window_size in [Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720), original]:
 		_tree.root.size = window_size
 		await _tree.process_frame
-		_check_buttons(menu, window_size, ["Primary", "SaveRun", "Scores", "Settings", "CommandsButton", "More", "EndRun", "Sound"])
+		_check_buttons(menu, window_size, ["Primary", "SaveRun", "Scores", "Settings", "CommandsButton", "More", "EndRun"])
 	commands.grab_focus()
 	_key(KEY_ENTER, true)
 	_key(KEY_ENTER, false)
@@ -242,11 +245,11 @@ func check_results(arcade: Node) -> void:
 		_tree.root.size = window_size
 		await _tree.process_frame
 		await _tree.process_frame
-		_check_buttons(menu, window_size, ["SaveScore", "Primary", "Home", "CommandsButton", "Settings", "Scores", "More", "Sound"])
+		_check_buttons(menu, window_size, ["SaveScore", "Primary", "Home", "CommandsButton", "Settings", "Scores", "More"])
 		_check(board.get_global_rect().encloses(menu.get_node("%Initials").get_global_rect())
 			and card.is_visible_in_tree() and not card.get_global_rect().intersects(board.get_global_rect())
-			and not card.get_global_rect().intersects(menu.get_node("%Sound").get_global_rect()),
-			"Signature, carrière et son ont chacun leur place à %s" % window_size)
+			and menu.get_global_rect().encloses(card.get_global_rect()),
+			"Signature et carrière ont chacune leur place à %s" % window_size)
 		menu.get_node("%CommandsButton").pressed.emit()
 		await _tree.process_frame
 		var hints: Control = menu.get_node("%CabinetOptions/%CommandHints")
@@ -264,7 +267,7 @@ func check_results(arcade: Node) -> void:
 	_more_button(arcade, "Credits")
 	await _tree.process_frame
 	_check(not menu.get_node("%Signing").is_visible_in_tree(), "Plus masque la signature avec les actions du bilan")
-	_check_buttons(menu, original, ["MoreBack", "Benchmark", "Credits", "Quit", "Sound"])
+	_check_buttons(menu, original, ["MoreBack", "Benchmark", "Credits", "Quit"])
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
 	_check(arcade.screen == arcade.Screen.RESULTS and menu.get_node("%More").has_focus()

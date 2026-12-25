@@ -116,11 +116,6 @@ theme_type_variation = &"MenuScrollInset"
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="SoundEnabled" type="CheckButton" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 42)
-text = "Son activé"
-
 [node name="Volumes" type="GridContainer" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options"]
 columns = 3
 theme_override_constants/h_separation = 16

@@ -32,7 +32,7 @@ static func setup(root: Control) -> void:
 			control.alignment = HORIZONTAL_ALIGNMENT_CENTER
 			control.get_popup().add_theme_font_override("font", Pixel.font())
 			control.get_popup().add_theme_font_size_override("font_size", Pixel.font_size(24))
-	for id in ["ShowFps", "Fullscreen", "SoundEnabled", "ReducedMotion", "ShareScores", "Legacy"]:
+	for id in ["ShowFps", "Fullscreen", "ReducedMotion", "ShareScores", "Legacy"]:
 		var toggle: Button = root.get_node("%" + id)
 		_toggle(toggle, 23 if id in ["ShareScores", "Legacy"] else 26)
 		if id == "Legacy":

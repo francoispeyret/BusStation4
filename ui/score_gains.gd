@@ -96,7 +96,7 @@ func render_run(state: Run, road: RoadView, reduced_motion: bool) -> void:
 		# Sur les voies extérieures, réserver aussi la place de la dérive.
 		var space := anchor.x if gain.side < 0 else size.x - anchor.x
 		var fit := clampf((space - GAP * 2.0) / (gain.size.x + DRIFT), 0.0, 1.0)
-		gain.scale = Vector2.ONE * fit * (1.0 + 0.14 * burst)
+		gain.scale = Vector2.ONE * fit * Pixel.UI_SCALE * (1.0 + 0.14 * burst)
 		gain.position = anchor - gain.pivot_offset + Vector2(gain.side * (GAP + DRIFT * fit * travel),
 			-58.0 * gain.row - 14.0 * travel)
 		gain.modulate.a = 1.0 - smoothstep(1.1, DURATION, age)

@@ -6,16 +6,16 @@ const Portrait := preload("res://ui/driver_portrait.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
 
 
-func setup(index: int, state, distance: String, local: bool, profile: MenuButton) -> void:
+func setup(index: int, state, distance: String, profile: Dictionary) -> void:
 	size = Vector2(364, 128)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	add_theme_stylebox_override("panel", Pixel.box("panel"))
 	var avatar := Portrait.new()
-	avatar.portrait = profile.icon if local and profile.icon is AtlasTexture else Portrait.texture(index)
+	avatar.portrait = Portrait.texture(profile.get("avatar", index))
 	avatar.position = Vector2(16, 17)
 	avatar.size = Vector2(95, 95)
 	add_child(avatar)
-	var driver := profile.text if local and profile.text != "" else "Joueur %d" % (index + 1)
+	var driver: String = profile.get("name", "Joueur %d" % (index + 1))
 	_line("J%d  %s" % [index + 1, driver], 11, 24, Pixel.GOLD if index == 0 else Pixel.BLUE)
 	_line(CareerUI.format_stat(state.score) + " pts", 45, 32, Pixel.PAPER)
 	_line(distance, 83, 23, Pixel.PAPER)

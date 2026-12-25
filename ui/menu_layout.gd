@@ -4,7 +4,8 @@ extends Control
 
 const Pixel := preload("res://ui/pixel.gd")
 const TeamCard := preload("res://ui/arcade/team_card.gd")
-const TAB_W := [61, 194, 152, 200, 170, 61]
+const TAB_W := [61, 152, 152, 200, 170, 61]
+const MODE_ICONS := [preload("res://ui/icons/solo.svg"), preload("res://ui/icons/coop.svg")]
 
 @onready var menu := get_parent() as Control
 @onready var board: Control = $Board
@@ -44,8 +45,7 @@ func _ready() -> void:
 	Pixel.label(%PanelTitle, 43, 700, Pixel.GOLD)
 	Pixel.button(%PanelBack)
 	%PanelBack.custom_minimum_size = Vector2(158, 52)
-	Pixel.button(%ProfileMenu, "cream", 22)
-	Pixel.button(%Sound)
+	Pixel.button(%ProfileMenu)
 	Pixel.button(%Quit, "dark")
 	Pixel.label(%HomeVersion, 21, 500, Pixel.PAPER, 5)
 	Pixel.label(%CoachIndex, 18, 500, Color("80506b"))
@@ -71,7 +71,6 @@ func _ready() -> void:
 	badge_bg.set_corner_radius_all(16)
 	%TalentBadge.add_theme_stylebox_override("normal", badge_bg)
 	Pixel.label(%TalentBadge, 21, 700, Pixel.WHITE)
-	%TalentBadge.visibility_changed.connect(_style_tab.bind(1))
 	%More.accessibility_name = "Plus"
 	Pixel.button(%SaveScore, "mint")
 	%Initials.add_theme_font_size_override("font_size", 28)
@@ -102,11 +101,6 @@ func set_more(opened: bool) -> void:
 	refresh()
 
 
-func set_sound(enabled: bool) -> void:
-	%Sound.accessibility_name = "Son activé" if enabled else "Son coupé"
-	%Sound.tooltip_text = %Sound.accessibility_name
-
-
 func set_navigation_locked(locked: bool) -> void:
 	_locked = locked
 	refresh()
@@ -120,7 +114,7 @@ func _place(node: Control, x: float, y: float, width: float, height: float) -> v
 func refresh() -> void:
 	if not is_node_ready() or minf(menu.size.x, menu.size.y) <= 0.0:
 		return
-	scale = Vector2.ONE * minf(menu.size.x / 1280.0, menu.size.y / 720.0)
+	scale = Vector2.ONE * Pixel.fit(menu.size)
 	size = menu.size / scale
 	portrait = size.aspect() < 1.15
 	_construction.visible = location == 2 and not travelling
@@ -133,8 +127,7 @@ func refresh() -> void:
 	extra.visible = extra_page
 	fleet.visible = home and main
 	$Dimmer.visible = page or not home
-	%ProfileMenu.visible = home and menu.signed_in
-	%Sound.visible = home or not page
+	%ProfileMenu.visible = home and not menu.profile.is_empty()
 	%Quit.visible = (home and board.visible) or (not home and extra_page)
 	%HomeVersion.visible = home and %Quit.visible
 	%HomeTitle.visible = home and extra_page
@@ -150,7 +143,7 @@ func refresh() -> void:
 	%More.text = "+" if home else "Plus"
 	%Scores.icon = preload("res://ui/icons/trophy.svg") if home else null
 	%Settings.icon = preload("res://ui/icons/sliders.svg") if home else null
-	var inset := roundf((size.x - 1280.0) / 2.0)
+	var inset := roundf((size.x - 1280.0 / Pixel.UI_SCALE) / 2.0)
 	_active = location
 	if more:
 		_active = 5
@@ -162,10 +155,10 @@ func refresh() -> void:
 	var subhead := not (home and _active in [3, 4])
 	$MenuPanel/Content/Header.visible = subhead
 	var top := 113 if home else 38
-	_place(panel, inset + 54, top, 1172, size.y - top - 35)
-	_place(%Sound, inset + 948 if home else size.x - 108, 26, 60, 61)
-	_place(%ProfileMenu, inset + 1019, 26, 221, 61)
-	for button: Button in tabs + [%ProfileMenu, %Sound]:
+	var center := (size - Vector2(1280, 720)) * 0.5
+	_place(panel, center.x + 54, center.y + top, 1172, 720 - top - 35)
+	_place(%ProfileMenu, size.x - inset - 101, 26, 61, 61)
+	for button: Button in tabs + [%ProfileMenu]:
 		button.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if _locked else MOUSE_BEHAVIOR_INHERITED
 		button.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if _locked else FOCUS_BEHAVIOR_INHERITED
 	var tab_x := inset + 40
@@ -173,7 +166,7 @@ func refresh() -> void:
 		var tab := tabs[i]
 		tab.visible = home or (i >= 3 and main)
 		if home:
-			_style_tab(i)
+			Pixel.button(tab, "gold" if i == _active else "cream", 41 if i == 5 else 30, 13)
 			_place(tab, tab_x, 26, TAB_W[i], 61)
 			tab_x += TAB_W[i] + 11
 		else:
@@ -184,17 +177,10 @@ func refresh() -> void:
 		_race_actions()
 
 
-func _style_tab(index: int) -> void:
-	var margins := Vector2i(13, 13)
-	if tabs[index] == %WorkshopButton:
-		# Répartir les 44 px du compteur autour du titre quand celui-ci est seul.
-		margins = Vector2i(13, 57) if %TalentBadge.visible else Vector2i(35, 35)
-	Pixel.button(tabs[index], "gold" if index == _active else "cream", 41 if index == 5 else 30, margins)
-
-
 func _home_actions(inset: float) -> void:
-	_place(board, inset, 0, 530, 568)
-	_place(extra, inset + 50, 266, 397, 330)
+	var vertical := (size.y - 720) * 0.5
+	_place(board, inset, vertical, 530, 568)
+	_place(extra, inset + 50, vertical + 266, 397, 330)
 	_place(%Summary, 552, 132, 640, 96)
 	%Summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	Pixel.label(%Summary, 29, 700, Pixel.PAPER, 7)
@@ -206,12 +192,12 @@ func _home_actions(inset: float) -> void:
 	_place(%HomeVersion, inset + 210, size.y - 86, 180, 34)
 	for i in 2:
 		var action: Button = [%Primary, %Coop][i]
-		Pixel.button(action, "solo" if i == 0 else "coop", 42)
-		action.icon = preload("res://ui/icons/play-white.svg")
+		Pixel.button(action, "solo" if i == 0 else "coop", 42, 22)
+		action.icon = MODE_ICONS[i]
 		action.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_place(action, 50, 262 + i * 107, 365, 90)
 		_place([%LoadRun, %LoadCoopRun][i], 425, 262 + i * 107, 90, 90)
-	_place(fleet, inset + 720, size.y - 113, 508, 70)
+	_place(fleet, size.x - inset - 560, size.y - 113, 508, 70)
 	_place(%Guidance, 0, 0, 158, 70)
 	_place(%Previous, 169, 0, 54, 70)
 	_place(%Garage, 230, 0, 217, 70)
@@ -229,7 +215,7 @@ func set_race_info(result: bool, points: String, session, distance: Callable) ->
 		for i in 2:
 			var card := TeamCard.new()
 			var player = session.race.players[i]
-			card.setup(i, player, distance.call(player.distance), i == session.local_players()[0], %ProfileMenu)
+			card.setup(i, player, distance.call(player.distance), menu.profile if i == session.local_players()[0] else {})
 			card.position.y = 151 * i
 			_team.add_child(card)
 

@@ -33,7 +33,7 @@ func _ready() -> void:
 
 func _fit() -> void:
 	var area := get_parent_area_size()
-	var ratio := minf(area.x / 1280.0, area.y / 720.0)
+	var ratio := Pixel.fit(area)
 	set_anchors_preset(PRESET_TOP_LEFT)
 	scale = Vector2.ONE * ratio
 	grow_horizontal = GROW_DIRECTION_END

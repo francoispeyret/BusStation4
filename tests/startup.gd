@@ -119,7 +119,8 @@ func _initialize() -> void:
 	field.text = "Camille"
 	_enter()
 	await process_frame
-	_check(game.active_slot == 0 and not picker.visible and game.get_node("%ProfileMenu").text == "Camille",
+	_check(game.active_slot == 0 and not picker.visible and game.menu.profile.name == "Camille"
+		and game.get_node("%ProfileMenu").text.is_empty(),
 		"Valider le nom ouvre le garage sans démarrer une course")
 	_check(game.storage_dir == temp.get_current_dir() and game.garage.preview_coach == "lagon", "Le bus choisi est conservé")
 	_check("T" in Keyboard.names(&"dodge_left"), "La touche de drift est appliquée dès l’arrivée au garage")

@@ -71,7 +71,6 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	%ShowFps.toggled.connect(func(enabled: bool): _change("show_fps", enabled))
 	%Scale.item_selected.connect(func(i: int): _change("resolutionScale", Store.SCALES[i]))
 	%MSAA.item_selected.connect(func(i: int): _change("msaa", Store.MSAA[i]))
-	%SoundEnabled.toggled.connect(func(enabled: bool): _change("sound", enabled))
 	%Fullscreen.toggled.connect(func(full: bool): _change("fullscreen", full))
 	%ReducedMotion.toggled.connect(func(enabled: bool): _change("reduced_motion", enabled))
 	%Volume.value_changed.connect(_on_volume_changed)
@@ -128,7 +127,6 @@ func _sync_controls() -> void:
 	%MSAA.select(Store.MSAA.find(v.msaa))
 	%ReducedMotion.set_pressed_no_signal(v.reduced_motion)
 	%Fullscreen.set_pressed_no_signal(v.fullscreen)
-	%SoundEnabled.set_pressed_no_signal(v.sound)
 	_sync_volume(%Volume, %VolumeLabel, "Volume général", v.volume if v.sound else 0)
 	_sync_volume(%BossMusicVolume, %BossMusicVolumeLabel, "Musique", v.boss_music_volume)
 	_sync_volume(%EffectsVolume, %EffectsVolumeLabel, "Effets sonores", v.effects_volume)
@@ -192,10 +190,6 @@ func _on_volume_changed(value: float) -> void:
 	else:
 		_change("volume", roundi(value))
 		_change("sound", true)
-
-
-func toggle_sound() -> void:
-	_change("sound", not sound_enabled)
 
 
 func graphics_settings() -> Dictionary:

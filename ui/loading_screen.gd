@@ -41,8 +41,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	var ratio := size / SIZE
-	var factor := minf(ratio.x, ratio.y)
+	var factor := Pixel.fit(size, SIZE)
 	draw_set_transform((size - SIZE * factor) / 2, 0.0, Vector2.ONE * factor)
 	draw_texture_rect_region(TITLE, Rect2(LOGO.position + Vector2(0, 5), LOGO.size), REGION, Color("210a1194"))
 	draw_texture_rect_region(TITLE, LOGO, REGION)

@@ -116,13 +116,18 @@ func _create_signs() -> void:
 	_signs.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
 	add_child(_signs)
 	_signs.add_child(_points)
-	_points.position = Vector2(45, 132)
-	Pixel.label(_points, 29, 700, Pixel.MINT, 6)
+	_points.scale = Vector2.ONE * Pixel.UI_SCALE
+	_points.size = Vector2(268, 54)
+	_points.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_points.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_points.add_theme_stylebox_override("normal", Pixel.box("panel"))
+	Pixel.label(_points, 29, 700, Pixel.MINT)
 	Pixel.button($Back, "dark", 22)
 	Pixel.button($Objectives, "cream", 25)
 	$Back.visible = not home_tab
 	for i in STATION_NAMES.size():
 		var label := Label.new()
+		label.scale = Vector2.ONE * Pixel.UI_SCALE
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.text = STATION_NAMES[i]
@@ -165,7 +170,7 @@ func _refresh_signs() -> void:
 		# Les zones de clic restent fixes pendant la transition.
 		var width := Pixel.font(700).get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, Pixel.font_size(24)).x
 		label.size = Vector2(maxf(128, width + 32), 44)
-		label.position = centers[i] - label.size * 0.5
+		label.position = centers[i] - label.size * label.scale * 0.5
 
 
 func _refresh_pose() -> void:
@@ -182,13 +187,18 @@ func _refresh_pose() -> void:
 func _resize() -> void:
 	if not is_node_ready() or size.x < 1 or size.y < 1:
 		return
-	var factor := minf(size.x / 1280, size.y / 720)
-	_signs.scale = Vector2.ONE * factor
-	_signs.position = (size - Vector2(1280, 720) * factor) / 2
-	_points.position.y = 132 - _signs.position.y / factor
-	$Objectives.scale = _signs.scale
+	# Les centres des étiquettes suivent les objets du décor, même lorsque l’interface rétrécit.
+	var room := minf(size.x / 1280, size.y / 720)
+	_signs.scale = Vector2.ONE * room
+	_signs.position = (size - Vector2(1280, 720) * room) / 2
+	var factor := Pixel.fit(size)
+	# Garder le compteur et le bouton sous les lampes, qui réagissent aussi aux clics.
+	var row_y := _signs.position.y + 163 * room
+	_points.position = (Vector2(45 * factor, row_y) - _signs.position) / room
+	$Objectives.scale = Vector2.ONE * factor
+	$Back.scale = Vector2.ONE * factor
 	$Objectives.size = Vector2(182, 54)
-	$Objectives.position = Vector2(size.x - 229 * factor, 124 * factor)
+	$Objectives.position = Vector2(size.x - 229 * factor, row_y)
 	var pixels := (size * get_viewport().get_stretch_transform().get_scale()).round()
 	var ratio := pixels.aspect()
 	var height := maxf(REFERENCE.y, REFERENCE.x / ratio)
@@ -200,7 +210,7 @@ func _resize() -> void:
 	_objectives.arrange(size)
 	for panel in [_tree, _reset]:
 		panel.scale = Vector2.ONE * factor
-		panel.position = _signs.position + Vector2(54, 113) * factor
+		panel.position = (size - Vector2(1280, 720) * factor) / 2 + Vector2(54, 113) * factor
 	_outline.set_shader_parameter("radius", Vector2.ONE * 2.45 / size)
 	_clear()
 
@@ -349,7 +359,8 @@ func _clear() -> void:
 func _aim(point: Vector2, click: bool) -> void:
 	var local := (point - _signs.position) / _signs.scale
 	for i in _names.size():
-		if _names[i].get_rect().has_point(local):
+		var label := _names[i]
+		if Rect2(label.position, label.size * label.scale).has_point(local):
 			mouse_default_cursor_shape = CURSOR_POINTING_HAND
 			_highlight(i)
 			if click:

@@ -100,11 +100,17 @@ func _exercise() -> void:
 
 	# Commencer hors du répertoire historique permet de détecter une écriture à la racine.
 	_create(1, "Lia", 5)
-	_check(menu.is_visible_in_tree() and menu.text == "Lia" and menu.icon == picker.get_node("%Avatars").get_child(5).icon,
-		"Le nom et le portrait de Lia sont affichés à l’accueil")
+	_check(menu.is_visible_in_tree() and menu.text.is_empty() and menu.icon == picker.get_node("%Avatars").get_child(5).icon
+		and "Lia" in menu.accessibility_name, "L’avatar seul est affiché et le nom du profil reste accessible")
 	await process_frame
-	_check(not menu.get_global_rect().intersects(game.get_node("%Sound").get_global_rect()),
-		"Le profil laisse la commande du son accessible")
+	var more: Button = game.get_node("%More")
+	_check(menu.size.x == menu.size.y and not menu.get_global_rect().intersects(more.get_global_rect())
+		and menu.get_node(menu.focus_neighbor_left) == more and more.get_node(more.focus_neighbor_right) == menu,
+		"Le bouton du profil est carré et accessible depuis Plus")
+	game.get_node("%Coop").pressed.emit()
+	game.coop.select_mode(game.coop.session.KEYBOARD)
+	_check(game.coop.menu._catalogue._profile_name == "Lia", "Le salon coop garde le nom du pilote local")
+	game.get_node("%PlayTab").pressed.emit()
 	var guidance: Button = game.get_node("%Guidance")
 	guidance.button_pressed = true
 	game.get_node("%Next").pressed.emit()
@@ -176,7 +182,8 @@ func _exercise() -> void:
 		"Les deux chargements attendent la fin de la présentation")
 	await _sign_out(menu)
 	slots.get_child(1).pressed.emit()
-	_check(menu.text == "Mia" and menu.icon == avatar.icon, "Le nom et l’avatar modifiés sont affichés à l’accueil")
+	_check(game.menu.profile.name == "Mia" and menu.text.is_empty() and menu.icon == avatar.icon,
+		"Le profil modifié garde son nom et affiche seulement son avatar")
 	_check(guidance.button_pressed, "Le profil retrouve son guidage")
 	guidance.button_pressed = false
 	_check(game.active_slot == 1 and game.garage.preview_coach == "lagon" and profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)

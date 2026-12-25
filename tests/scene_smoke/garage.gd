@@ -139,12 +139,16 @@ func check_workshop(arcade: Node) -> void:
 		and not prepared.visible and not prepared.can_process(),
 		"Le garage est prêt mais inactif et le badge reste masqué à zéro")
 	var options := arcade.get_node("%CabinetOptions")
+	var original_rect := button.get_global_rect()
 	options.talent_points = 12
 	_check(Store.new(arcade.storage_dir).values.talent_points == 12, "Le solde de talents persiste entre deux lancements")
 	await _tree.process_frame
-	_check(badge.is_visible_in_tree() and badge.text == "12" and button.get_global_rect().encloses(badge.get_global_rect())
-		and not badge.get_global_rect().intersects(arcade.get_node("%Coop").get_global_rect())
-		and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Le badge reste dans le bandeau sans intercepter les clics")
+	var bubble := badge.get_global_rect()
+	_check(badge.is_visible_in_tree() and badge.text == "12" and original_rect == button.get_global_rect()
+		and bubble.has_point(Vector2(original_rect.end.x, original_rect.position.y))
+		and not bubble.intersects(arcade.get_node("%HangarTab").get_global_rect())
+		and menu.get_global_rect().encloses(bubble) and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+		"Le compteur flotte sur le coin supérieur droit du Garage sans décaler le bandeau ni intercepter les clics")
 
 	# Un aperçu verrouillé diffère du bus jouable enregistré. Le retour doit conserver les deux.
 	var selected: String = arcade.get_node("%CabinetOptions").get_coach()

@@ -149,7 +149,7 @@ func _exercise(game: Node) -> void:
 	await _capture("accueil")
 	_check(game.active_slot == 1 and game.profiles.get_profile(1) == {"name": PLAYER_NAME, "avatar": 0},
 		"Le nom de 16 lettres et le portrait sont enregistrés")
-	_check_layout([menu, game.get_node("%Sound"), game.get_node("%Primary"), game.get_node("%Fleet")])
+	_check_layout([menu, game.get_node("%More"), game.get_node("%Primary"), game.get_node("%Fleet")])
 	_click(menu.get_global_rect())
 	await _capture("menu")
 	var popup := menu.get_popup()
@@ -174,5 +174,5 @@ func _exercise(game: Node) -> void:
 	await process_frame
 	_check(game.profiles.get_profile(1).avatar == 0, "Retour sans modification de l’avatar")
 	_click(slots[2].get_global_rect())
-	_check(game.active_slot == 2 and menu.text == "Sacha" and menu.icon == portraits[3].icon,
-		"Un autre joueur retrouve son nom et son portrait")
+	_check(game.active_slot == 2 and game.menu.profile.name == "Sacha" and menu.text.is_empty() and menu.icon == portraits[3].icon,
+		"Un autre joueur retrouve son profil avec le portrait seul dans le bandeau")

@@ -309,7 +309,7 @@ func _exercise() -> void:
 	var volume: HSlider = options.get_node("%Volume")
 	var music_volume: HSlider = options.get_node("%BossMusicVolume")
 	var effects_volume: HSlider = options.get_node("%EffectsVolume")
-	_check(options.get_node("%SoundEnabled").is_visible_in_tree() and volume.is_visible_in_tree()
+	_check(not options.has_node("%SoundEnabled") and volume.is_visible_in_tree()
 		and music_volume.is_visible_in_tree() and effects_volume.is_visible_in_tree()
 		and not options.get_node("%ReducedMotion").is_visible_in_tree(), "L’onglet Audio présente les trois volumes")
 	_check(volume.value == 60 and music_volume.value == 100 and effects_volume.value == 100, "Mixage par défaut conservé")
@@ -354,8 +354,8 @@ func _exercise() -> void:
 	_check(not options.sound_enabled and AudioServer.is_bus_mute(0), "Le zéro coupe le son")
 	effects_volume.value = 80
 	_check(AudioServer.is_bus_mute(0), "Ajuster les effets laisse la coupure générale active")
-	options.toggle_sound()
-	_check(volume.value == 45 and music_volume.value == 0 and effects_volume.value == 80
+	volume.value = 45
+	_check(not AudioServer.is_bus_mute(0) and volume.value == 45 and music_volume.value == 0 and effects_volume.value == 80
 		and AudioServer.is_bus_mute(music_bus), "Le volume général revient avec les réglages propres à chaque catégorie")
 	settings.hide()
 	options.refresh_scores()

@@ -55,8 +55,7 @@ func arrange(menu: MenuLayout) -> void:
 	var screen := get_parent_area_size()
 	# En portrait, le rail est agrandi et surplombe la carte.
 	var edge := menu.board.get_rect().end * menu.scale
-	var sound := menu.get_node("Sound") as Control
-	var top := edge.y + 12.0 if menu.portrait else sound.get_rect().end.y + 10.0
+	var top := edge.y + 12.0 if menu.portrait else 24.0
 	var bottom := screen.y - (12.0 if menu.portrait else 24.0)
 	var width := screen.x - 48.0 - (0.0 if menu.portrait else edge.x)
 	var factor := minf(width / size.x, (bottom - top) / size.y)

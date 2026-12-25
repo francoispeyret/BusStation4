@@ -187,7 +187,7 @@ func prepare_startup(progress: Callable) -> void:
 func _switch_profile(slot: int, store: Store) -> void:
 	garage.switch_profile()
 	active_slot = slot
-	menu.signed_in = slot >= 0
+	menu.profile = profiles.get_profile(slot) if slot >= 0 else {}
 	_race_coach = ""
 	%CabinetOptions.switch_profile(store)
 	_reset_run_ui()
@@ -217,7 +217,7 @@ func _select_profile(slot: int) -> void:
 		%ProfilePicker.show_error()
 		return
 	_switch_profile(slot, store)
-	%ProfilePicker.configure_menu(%ProfileMenu, slot)
+	%ProfilePicker.configure_menu(%ProfileMenu, menu.profile)
 	%ProfilePicker.hide()
 	%Road.show()
 	_open_garage()
@@ -245,7 +245,6 @@ func _apply_preferences() -> void:
 	Pixel.ButtonWeight.reduced_motion = %CabinetOptions.reduced_motion
 	%FpsCounter.visible = %CabinetOptions.show_fps
 	%Notice.reduced_motion = %CabinetOptions.reduced_motion
-	menu.set_sound(%CabinetOptions.sound_enabled)
 	%Road.set_reduced_motion(%CabinetOptions.reduced_motion)
 	if %CabinetOptions.reduced_motion:
 		%RadarFlash.clear()

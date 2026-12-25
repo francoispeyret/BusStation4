@@ -48,7 +48,7 @@ func _ready() -> void:
 
 func _fit() -> void:
 	var content := $Center/Content as Control
-	content.scale = Vector2.ONE * minf(size.x / content.size.x, size.y / content.size.y)
+	content.scale = Vector2.ONE * Pixel.fit(size, content.size)
 	content.position = ((size - content.size * content.scale) / 2.0).round()
 
 
@@ -214,12 +214,10 @@ func show_error() -> void:
 	%Feedback.text = "Impossible d’ouvrir ce profil. Choisis un autre emplacement."
 
 
-func configure_menu(menu: MenuButton, active: int) -> void:
-	var profile := _profiles.get_profile(active)
+func configure_menu(menu: MenuButton, profile: Dictionary) -> void:
 	menu.icon = %Avatars.get_child(profile.avatar).icon
-	menu.text = profile.name
 	menu.accessibility_name = "%s · Se déconnecter" % profile.name
-	menu.tooltip_text = menu.accessibility_name
+	menu.tooltip_text = "Profil"
 	var popup := menu.get_popup()
 	popup.clear()
 	popup.add_icon_item(SIGN_OUT, "Se déconnecter")

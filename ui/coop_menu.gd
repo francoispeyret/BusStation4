@@ -74,7 +74,7 @@ func _ready() -> void:
 
 
 func _arrange() -> void:
-	var factor := minf(size.x / 1280, size.y / 720)
+	var factor := Pixel.fit(size)
 	_content.scale = Vector2.ONE * factor
 	_content.position = ((size - Vector2(1280, 720) * factor) / 2 + Vector2(54, 113) * factor).round()
 

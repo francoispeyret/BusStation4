@@ -135,7 +135,7 @@ func advance(dt: float, reduced_motion: bool) -> void:
 		item = _queue[0]
 
 	var viewport := get_viewport_rect().size
-	var ratio := minf(viewport.x / 1280.0, viewport.y / 720.0)
+	var ratio := Pixel.fit(viewport)
 	show()
 	if not item.rarity.is_empty():
 		size = Vector2.ONE * 210 * ratio
@@ -160,7 +160,7 @@ func advance(dt: float, reduced_motion: bool) -> void:
 	var pixel_scale := get_viewport().get_stretch_transform().get_scale()
 	var screen := viewport * pixel_scale
 	var pixels := minf(minf(screen.x / 30.0, screen.y / 15.0), MAX_PIXELS)
-	size = Vector2.ONE * pixels / pixel_scale
+	size = Vector2.ONE * pixels * Pixel.UI_SCALE / pixel_scale
 	var leave := smoothstep(item.duration - EXIT, item.duration, _elapsed)
 	# Même marge gauche que le kilométrage. La hauteur reste fixe pendant le glissé.
 	var left := 32.0 * ratio

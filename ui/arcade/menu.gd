@@ -7,8 +7,6 @@ signal returning_to_road
 const ExtraPages := preload("res://ui/arcade/extra_pages.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const DebugSelector := preload("res://ui/arcade/debug_selector.gd")
-const SOUND_ON := preload("res://ui/icons/sound-on.svg")
-const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
 const CREDIT_FILES := ["cinematic-audio", "trailer-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
 	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "surfer-boss-audio", "gwen-boss-audio",
 	"michu-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL", "Quicksand-OFL"]
@@ -17,7 +15,7 @@ var _pages := ExtraPages.new()
 var active_panel: Control
 var panel_opener: Button
 var home := true
-var signed_in := false
+var profile := {}
 var gamepad_ui: GamepadUI
 var _can_sign: Callable
 
@@ -30,7 +28,6 @@ func setup(gamepad: GamepadUI, can_sign: Callable) -> void:
 	_can_sign = can_sign
 	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
 	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
-	%Sound.pressed.connect(%CabinetOptions.toggle_sound)
 	%Scores.pressed.connect(open_scores)
 	%Settings.pressed.connect(_open_settings)
 	%More.pressed.connect(set_more.bind(true))
@@ -62,11 +59,6 @@ func hide_for_drive() -> void:
 	home = false
 	set_panel(null)
 	hide()
-
-
-func set_sound(enabled: bool) -> void:
-	%Sound.icon = SOUND_ON if enabled else SOUND_OFF
-	layout.set_sound(enabled)
 
 
 func dismiss_panel() -> bool:
@@ -261,10 +253,8 @@ func update_focus_links() -> void:
 		%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)
 		%Coop.focus_neighbor_right = %Coop.get_path_to(%LoadCoopRun)
 	%Guidance.focus_neighbor_left = %Guidance.get_path_to(commands) if garage else NodePath()
-	%Sound.focus_neighbor_left = %Sound.get_path_to(%More) if home else NodePath()
-	%Sound.focus_neighbor_bottom = %Sound.get_path_to(garage) if garage else NodePath()
-	%Sound.focus_neighbor_right = %Sound.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
-	%ProfileMenu.focus_neighbor_left = %ProfileMenu.get_path_to(%Sound)
+	%More.focus_neighbor_right = %More.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
+	%ProfileMenu.focus_neighbor_left = %ProfileMenu.get_path_to(%More)
 	%ProfileMenu.focus_neighbor_bottom = %ProfileMenu.get_path_to(%Next) if garage else NodePath()
 	%Next.focus_neighbor_top = %Next.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
 	var signing: bool = active and %Signing.visible

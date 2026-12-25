@@ -82,7 +82,7 @@ func _entry(kind: String, id: String, title: String, x: int, y: int, width: int,
 
 
 func arrange(area: Vector2) -> void:
-	var factor := minf(area.x / 1280.0, area.y / 720.0)
+	var factor := Pixel.fit(area)
 	scale = Vector2.ONE * factor
 	position = ((area - EXTENT * factor) * 0.5 + Vector2(0, 37) * factor).round()
 	oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED

@@ -6,9 +6,7 @@ const Run := preload("res://arcade/run.gd")
 
 func check_start(arcade: Node) -> void:
 	var back: Button = arcade.get_node("%PanelBack")
-	arcade.get_node("%Sound").pressed.emit()
-	_check(AudioServer.is_bus_mute(0), "Son coupé")
-	arcade.get_node("%Sound").pressed.emit()
+	_check(not arcade.has_node("%Sound"), "Le bandeau ne propose plus de bouton muet")
 	var show_fps: CheckButton = arcade.get_node("%CabinetOptions").get_node("%ShowFps")
 	var fps_counter: Label = arcade.get_node("%FpsCounter")
 	_check(not show_fps.button_pressed, "Compteur FPS désactivé par défaut")
