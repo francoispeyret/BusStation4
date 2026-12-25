@@ -19,6 +19,8 @@ var location := 0
 var travelling := false
 var lobby := false
 var more := false
+var _station := 0.0
+var _approach := 0.0
 var _active := 0
 var _locked := false
 var _result := false
@@ -125,7 +127,7 @@ func refresh() -> void:
 	var main := not page and not more and location == 0 and not travelling and not lobby
 	var driving_seat: bool = home and main and not %Next.disabled
 	if not driving_seat:
-		%Cockpit.release_layout()
+		%Cockpit.release_layout(travelling)
 	board.visible = main or (home and extra_page)
 	extra.visible = extra_page
 	fleet.visible = home and main
@@ -174,8 +176,13 @@ func refresh() -> void:
 			tab_x += TAB_W[i] + 11
 		else:
 			Pixel.button(tab, "cream", 24)
-	if driving_seat:
-		scale = Vector2.ONE * minf(menu.size.x / 1670.0, menu.size.y / 940.0)
+	if driving_seat or travelling:
+		var fit: Vector2 = Vector2.ONE * %Cockpit.fit(menu.size)
+		if travelling:
+			%Cockpit.arrange(menu.size / fit, true, fit / scale)
+			travel_frame(_station, _approach)
+			return
+		scale = fit
 		size = menu.size / scale
 		board.position = Vector2.ZERO
 		board.size = size
@@ -185,6 +192,17 @@ func refresh() -> void:
 		_home_actions(inset)
 	else:
 		_race_actions()
+
+
+func travel_frame(station: float, approach: float) -> void:
+	_station = station
+	_approach = approach
+	%Cockpit.travel_frame(station, approach)
+	# Le bandeau suit le bord du pare-soleil, sans doubler les touches de la cabine.
+	var y := lerpf(-105, 26, smoothstep(.40, .73, approach))
+	for tab: Button in tabs + [%ProfileMenu]:
+		tab.position.y = y
+		tab.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if y < 0 or _locked else FOCUS_BEHAVIOR_INHERITED
 
 
 func _home_actions(inset: float) -> void:

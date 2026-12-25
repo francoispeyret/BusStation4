@@ -26,6 +26,84 @@ func _click(button: Button) -> void:
 		root.push_input(event, true)
 
 
+func _check_travel() -> void:
+	var trip = game._travel
+	var wheel: MeshInstance3D = cabin._parts.Wheel
+	var rest := wheel.position
+	var horn: Button = cabin.get_node("Horn")
+	for target in [1, 2, 1, 0, 2, 0]:
+		game._visit(target)
+		for moment in [0.0, .25, .5, .82, .999]:
+			trip.seek(moment)
+			_check(trip.moving and cabin.is_visible_in_tree() and wheel.is_visible_in_tree()
+				and cabin._view.render_target_update_mode != SubViewport.UPDATE_DISABLED,
+				"Le cockpit reste rendu pendant le trajet vers %d à %.3f s" % [target, moment])
+			_check(horn.get_mouse_filter_with_override() == Control.MOUSE_FILTER_IGNORE
+				and horn.get_focus_mode_with_override() == Control.FOCUS_NONE,
+				"Les commandes du cockpit sont neutralisées pendant le trajet")
+			if moment == .5:
+				_check(wheel.position.y < rest.y and wheel.position.y + 3.14 > -4.7 - cabin._extra * .01,
+					"La jante reste dans le champ à mi-parcours")
+		trip.seek(1.0)
+		_check(cabin.visible == (target == 0) and not trip.moving,
+			"La cabine libère les bâtiments à l’arrivée")
+	_check(wheel.position.is_equal_approx(rest) and horn.get_focus_mode_with_override() == Control.FOCUS_ALL,
+		"Le volant et ses commandes reviennent en place")
+	game._visit(1)
+	trip.seek(.36)
+	var before := wheel.position
+	game._visit(0)
+	_check(wheel.position.is_equal_approx(before), "Le volant ne saute pas lors du demi-tour")
+	trip.seek(1.0)
+	game._visit(2)
+	trip.seek(.5)
+	before = wheel.position
+	game._visit(1)
+	_check(trip.moving and wheel.position.is_equal_approx(before), "Le garage peut devenir la cible à mi-trajet")
+	trip.seek(1.0)
+	game._visit(0)
+	trip.seek(1.0)
+
+
+# En fenêtre, vérifier les pixels produits par les deux moteurs de rendu.
+func _sample_light(hour: float, sky: Color) -> Vector3:
+	var road = game.get_node("%Road")
+	game.run.lighting_time_override = hour
+	road.render_run(game.run, true)
+	var noise := Image.create_empty(8, 8, false, Image.FORMAT_RGBA8)
+	noise.fill(sky)
+	noise.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(noise)
+	for piece in [cabin._parts.Settings, cabin._parts.Glass, road._stage.daylight.cloud_shadows]:
+		piece.material_override.set_shader_parameter(&"cloud_noise", texture)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var frame: Image = cabin._view.get_texture().get_image()
+	var pixels: Vector2 = Vector2(frame.get_size()) / cabin.size
+	var key := frame.get_pixelv(Vector2i(pixels * Vector2(cabin._inset + 1550, cabin._extra + 699)))
+	var mirror := frame.get_pixelv(Vector2i(pixels * Vector2(cabin._inset + 1400, 100)))
+	var middle := frame.get_pixelv(frame.get_size() / 2)
+	await process_frame
+	return Vector3(key.get_luminance(), mirror.get_luminance(), middle.a)
+
+
+func _check_light() -> void:
+	var day := await _sample_light(89, Color.BLACK)
+	var shade := await _sample_light(89, Color.WHITE)
+	var night := await _sample_light(238, Color.BLACK)
+	print("Touche, miroir et opacité du verre, jour %s, ombre %s, nuit %s" % [day, shade, night])
+	_check(day.x > shade.x + .04 and day.y > shade.y + .025,
+		"Le même nuage atténue les boutons et le reflet")
+	_check(day.x > night.x + .1 and night.x > .34 and day.y > night.y + .05,
+		"Le cockpit s’assombrit de nuit et les touches restent éclairées")
+	_check(maxf(day.z, night.z) < .06, "Le pare-brise reste transparent devant la route")
+	var road = game.get_node("%Road")
+	for piece in [cabin._parts.Settings, cabin._parts.Glass, road._stage.daylight.cloud_shadows]:
+		piece.material_override.set_shader_parameter(&"cloud_noise", preload("res://view/cloud_noise.tres"))
+	game.run.lighting_time_override = -1.0
+	road.render_run(game.run, true)
+
+
 func _run() -> void:
 	var folder := DirAccess.create_temp("bs4-cockpit-")
 	game = load("res://arcade.tscn").instantiate()
@@ -37,6 +115,9 @@ func _run() -> void:
 	var parts: Dictionary = cabin._parts
 	_check(cabin.is_visible_in_tree() and parts.Glass.material_override != null, "Vue conducteur")
 	_check(not parts.RankingSheet.visible and not parts.ObjectiveSheet.visible, "Fiches initialement repliées")
+	if DisplayServer.get_name() != "headless":
+		await _check_light()
+	_check_travel()
 	_click(cabin.get_node("Horn"))
 	cabin._process(.05)
 	_check(parts.Horn.scale.x < 1 and game.get_node("%Audio").cue.stream == game.get_node("%Audio").HORN,

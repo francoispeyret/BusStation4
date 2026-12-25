@@ -21,6 +21,7 @@ static func material(avatar: int) -> ShaderMaterial:
 	var extent := Vector2(crop.z, crop.z / ASPECT) / sheet
 	var glass := ShaderMaterial.new()
 	glass.shader = GLASS
+	glass.set_shader_parameter("cloud_noise", preload("res://view/cloud_noise.tres"))
 	glass.set_shader_parameter("portraits", Portrait.SHEET)
 	glass.set_shader_parameter("crop", Vector4(center.x, center.y, extent.x, extent.y))
 	return glass

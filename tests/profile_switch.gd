@@ -133,9 +133,13 @@ func _exercise() -> void:
 		and "Lia" in menu.accessibility_name, "L’avatar seul est affiché et le nom du profil reste accessible")
 	await process_frame
 	var more: Button = game.get_node("%More")
-	_check(menu.size.x == menu.size.y and not menu.get_global_rect().intersects(more.get_global_rect())
-		and menu.get_node(menu.focus_neighbor_left) == more and more.get_node(more.focus_neighbor_right) == menu,
-		"Le bouton du profil est carré et accessible depuis Plus")
+	_check(menu.size.x == menu.size.y and not menu.get_global_rect().intersects(more.get_global_rect()),
+		"Le bouton du profil reste carré et distinct du bouton Plus")
+	more.grab_focus()
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(menu.has_focus(), "La croix rejoint le profil depuis Plus dans le salon coop")
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	_check(more.has_focus(), "La croix revient du profil au bouton Plus")
 	game.coop.select_mode(game.coop.session.KEYBOARD)
 	_check(game.coop.menu._catalogue._profile_name == "Lia", "Le salon coop garde le nom du pilote local")
 	game.get_node("%PlayTab").pressed.emit()

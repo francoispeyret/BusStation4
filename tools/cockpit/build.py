@@ -151,12 +151,12 @@ class Part:
         for entry, color in zip(attr.data, self.colors):
             entry.color = color
         mesh.color_attributes.active_color = attr
-        if uv_rect:
-            x,y,w,h = uv_rect
-            layer = mesh.uv_layers.new()
-            for loop in mesh.loops:
-                v = self.verts[loop.vertex_index] + self.origin
-                layer.data[loop.index].uv = ((v.x*100+835-x)/w, 1-(470-v.z*100-y)/h)
+        # Repère continu des ombres de contact. Le verre réserve ses UV au portrait.
+        x,y,w,h = uv_rect or (0,0,1670,940)
+        layer = mesh.uv_layers.new()
+        for loop in mesh.loops:
+            v = self.verts[loop.vertex_index] + self.origin
+            layer.data[loop.index].uv = ((v.x*100+835-x)/w, 1-(470-v.z*100-y)/h)
         obj = bpy.data.objects.new(self.name, mesh)
         bpy.context.collection.objects.link(obj)
         obj.location = self.origin
@@ -270,8 +270,8 @@ def controls():
     p = Part("Sockets")
     sockets = Part("Keybeds", 1223, 775, 55)
     for name,x,y,w,h,color,icon,text,px in [
-        ("Play",821,683,217,84,"f15912","person","jouer",39),
-        ("Coop",821,782,217,84,"00afe5","group","coop",39),
+        ("Play",821,683,217,84,"de5100","person","jouer",39),
+        ("Coop",821,782,217,84,"00b2e8","group","coop",39),
         ("Load",1052,683,88,84,CREAM,"folder","",0),
         ("LoadCoop",1052,782,88,84,CREAM,"folder","",0),
         ("Workshop",1156,683,221,84,CREAM,"spanner","Garage",32),
@@ -307,10 +307,6 @@ def controls():
         p = Part("GuideOn" if active else "GuideOff",109,752,74)
         p.box(81,740,56,24,12,74,"008c82" if active else INK,3)
         p.disk(125 if active else 93,752,10,78,WHITE,3,20)
-        p.finish()
-        p = Part("Speaker" if active else "Muted",48,676,70)
-        p.disk(48,676,22,69,"543249",4,24)
-        p.icon("audio" if active else "mute",48,676,25,71,CREAM)
         p.finish()
 
 
@@ -391,7 +387,7 @@ papers()
 # Les variantes et les panneaux sont pilotés dans Godot.
 for name, degrees in [("Speed", 258), ("Fuel", 314)]:
     bpy.data.objects[name].rotation_euler.y = radians(degrees)
-for name in ("Muted","GuideOn","ObjectiveSheet","RankingSheet"):
+for name in ("GuideOn","ObjectiveSheet","RankingSheet"):
     bpy.data.objects[name].hide_set(True)
 if "--" in sys.argv:
     camera = bpy.data.cameras.new("Poste de conduite")

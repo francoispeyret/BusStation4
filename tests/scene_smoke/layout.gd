@@ -118,15 +118,16 @@ func check_resize(menu: Control) -> void:
 		_check(output.is_equal_approx(Rect2(Vector2.ZERO, window_size)), "L’accueil couvre la fenêtre de %s" % window_size)
 		var scale := _tree.root.get_stretch_transform().get_scale()
 		_check(is_equal_approx(scale.x, scale.y), "Proportions conservées à %s" % window_size)
-		var expected := 0.8 * minf(menu.size.x / 1280.0, menu.size.y / 720.0)
-		_check(layout.scale.is_equal_approx(Vector2.ONE * expected), "Menu à 80 %% à %s" % window_size)
+		var expected := minf(menu.size.x / 1670.0, menu.size.y / 940.0)
+		_check(layout.scale.is_equal_approx(Vector2.ONE * expected), "Cabine cadrée à %s" % window_size)
 		_check(menu.get_global_rect().encloses(board.get_global_rect()), "Largeur du menu à %s" % window_size)
 		await _check_home_controls(menu, window_size)
 		var settings_position := settings.global_position
 		settings.pressed.emit()
 		await _tree.process_frame
 		_check(not board.visible and panel.is_visible_in_tree() and menu.get_global_rect().encloses(panel.get_global_rect())
-			and panel.global_position.y > settings.get_global_rect().end.y,
+			and panel.global_position.y > settings.get_global_rect().end.y
+			and layout.scale.is_equal_approx(Vector2.ONE * 0.8 * minf(menu.size.x / 1280, menu.size.y / 720)),
 			"Les réglages occupent la zone sous les onglets à %s" % window_size)
 		_check(tabs.get_global_rect().is_equal_approx(pages.get_global_rect())
 			and tabs.get_current_tab_control().get_global_rect().has_area(),

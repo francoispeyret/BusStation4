@@ -1,5 +1,6 @@
 extends "../support/check_group.gd"
 
+const Pixel := preload("res://ui/pixel.gd")
 const Run := preload("res://arcade/run.gd")
 const Audio := preload("res://audio/arcade_audio.gd")
 const Scene := preload("res://arcade.tscn")
@@ -104,7 +105,8 @@ func check_scene() -> void:
 	var position := gain.position
 	run.time += 0.6
 	arcade._render_drive_road(run)
-	_check(gain.is_visible_in_tree() and gain.position.is_equal_approx(position) and gain.scale == Vector2.ONE,
+	_check(gain.is_visible_in_tree() and gain.position.is_equal_approx(position)
+		and gain.scale.is_equal_approx(Vector2.ONE * Pixel.UI_SCALE),
 		"Les animations réduites conservent le montant sans grossissement ni dérive")
 	arcade.queue_free()
 	await preload("../support/audio_cleanup.gd").drain(_tree)

@@ -219,6 +219,30 @@ scenery_wind_time={
 "value": 0.0
 }
 
+cabin_direction={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+cabin_sun={
+"type": "vec3",
+"value": Vector3(1, 1, 1)
+}
+cabin_ambient={
+"type": "vec3",
+"value": Vector3(0.25, 0.25, 0.25)
+}
+cabin_sky={
+"type": "vec3",
+"value": Vector3(0.3, 0.55, 0.7)
+}
+cabin_eye={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+cabin_cloud={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
 cloud_light_source={
 "type": "vec4",
 "value": Vector4(0, 1, 0, 0)

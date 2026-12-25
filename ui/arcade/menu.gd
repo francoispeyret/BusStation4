@@ -236,7 +236,7 @@ func focus_entry() -> void:
 
 
 func update_focus_links() -> void:
-	if %Cockpit.visible:
+	if %Cockpit.visible and not layout.travelling:
 		%Cockpit.focus_links()
 		return
 	var active := not gamepad_ui.confirm_glyph().is_empty()

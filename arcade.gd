@@ -284,6 +284,7 @@ func _create_stations() -> void:
 	$UI/Screen.add_child(_travel)
 	$UI/Screen.move_child(_travel, menu.get_index())
 	_travel.setup(%Road, _workshop, %Road._stage.camera)
+	_travel.framed.connect(menu_layout.travel_frame)
 	_travel.arrived.connect(_arrived)
 
 
@@ -844,6 +845,7 @@ func _enter_lobby() -> void:
 	menu.prepare(true, "", "", GarageController.HOME_ACTION)
 	menu_layout.lobby = true
 	menu_layout.refresh()
+	menu.update_focus_links()
 	menu.show()
 	hud.hide()
 

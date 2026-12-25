@@ -1,6 +1,7 @@
 extends Control
 ## Un seul trajet pour les trois cadrages. Les environnements 3D de la route
 ## et des bâtiments gardent chacun leur éclairage et leur profondeur.
+signal framed(station: float, approach: float)
 signal arrived(index: int)
 
 const Building := preload("res://view/garage/chantier.gd")
@@ -12,6 +13,8 @@ var cursor := 0.0
 var destination := 0
 var moving := false
 var _origin := 0.0
+var _approach := 0.0
+var _start_approach := 0.0
 var _started_at := 0
 var _road: Node3D
 var _workshop: Control
@@ -61,13 +64,17 @@ func _resize() -> void:
 
 
 func go(index: int, instant: bool, started_at := 0) -> void:
+	if moving and destination == index and not instant:
+		return
 	_workshop.leave_station()
 	_workshop.hide()
 	_workshop.process_mode = PROCESS_MODE_DISABLED
 	_origin = cursor
+	_start_approach = _approach
 	destination = index
 	_started_at = started_at if started_at > 0 else Time.get_ticks_usec()
-	moving = not instant and not is_equal_approx(cursor, float(index))
+	moving = not instant and (not is_equal_approx(cursor, float(index))
+		or not is_equal_approx(_approach, minf(1.0, index)))
 	set_process(moving)
 	if moving:
 		show()
@@ -87,8 +94,14 @@ func seek(elapsed: float) -> void:
 	if elapsed >= DURATION:
 		_finish()
 		return
-	var t := elapsed / DURATION
-	cursor = lerpf(_origin, destination, 0.5 - 0.5 * cos(PI * t))
+	var t := 0.5 - 0.5 * cos(PI * elapsed / DURATION)
+	cursor = lerpf(_origin, destination, t)
+	# Même horloge pour le premier plan, y compris si le joueur fait demi-tour.
+	# Entre les deux bâtiments, la caméra reprend du recul devant le montant.
+	var target := minf(1.0, destination)
+	var distance := minf(1.0, absf(_origin - destination))
+	var retreat := .32 * distance * _start_approach * target
+	_approach = lerpf(_start_approach, target, t) - retreat * 4.0 * t * (1.0 - t)
 	_frame()
 
 
@@ -96,6 +109,7 @@ func _finish() -> void:
 	moving = false
 	set_process(false)
 	cursor = destination
+	_approach = minf(1.0, destination)
 	_frame()
 	visible = destination == 2
 	if destination == 1:
@@ -126,6 +140,8 @@ func _frame() -> void:
 			var animate: bool = moving or (i == 2 and not _workshop.reduced_motion)
 			view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if in_frame and animate else (
 				SubViewport.UPDATE_ONCE if in_frame else SubViewport.UPDATE_DISABLED)
+	if moving:
+		framed.emit(cursor, _approach)
 	queue_redraw()
 
 

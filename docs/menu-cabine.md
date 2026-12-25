@@ -4,7 +4,7 @@
 
 Le joueur prend place au volant dès l’accueil. Les commandes se trouvent sur le tableau de bord, le profil dans le rétroviseur et les résultats dans une pochette sous le pare-soleil. La caméra garde le même cadrage pendant que le joueur manipule la pochette.
 
-Ces maquettes décrivent le futur menu. Les [commandes du jeu actuel](../README.md#départ-express) restent inchangées. Les noms, valeurs de progression et scores illustrent la mise en page.
+Ces maquettes ont servi de référence au [menu en jeu](../README.md#départ-express). Les noms, valeurs de progression et scores illustrent la mise en page.
 
 ## Accueil
 
@@ -15,12 +15,14 @@ Le pare-brise laisse environ 80 % de l’écran au paysage et à la route. Le vo
 | Emplacement | Commandes et repères |
 | --- | --- |
 | Pare-soleil, moitié gauche | Une feuille jaune pliée sur la droite forme une pochette aussi large que le pare-soleil. La couverture porte une couronne et le mot **Objectifs**. Juste en dessous, une feuille blanche laisse dépasser un trophée et le mot **Classement**. Chaque libellé est sélectionnable directement. |
-| Rétroviseur, quart supérieur droit | Le reflet de l’avatar ouvre le menu du profil, sans nom affiché. Un sapin suspendu complète le décor. |
+| Rétroviseur, quart supérieur droit | Le miroir cadre le regard de l’avatar actif. Un clic revient au choix des profils. Un sapin suspendu complète le décor. |
 | À gauche du volant | **Quitter**, interrupteur de **Guidage** et sélecteur du bus avec ses deux flèches. |
 | Tableau de bord, moitié droite | **jouer** en orange au-dessus de **coop** en bleu. Les icônes à une et deux personnes distinguent les modes. Le petit dossier de chaque ligne ouvre les sauvegardes correspondantes. |
 | À côté des départs | **Garage** au-dessus de **Hangar**, puis **Réglages** au-dessus de **+**. La pastille des points disponibles flotte sur le coin supérieur droit de Garage sans élargir le bouton. |
 
 Les boutons reprennent les aplats de l’interface actuelle, les pictogrammes blancs sur orange `#de5100` et bleu `#00b2e8`, et la police Quicksand. Au survol ou au focus, la graisse du texte change en 0,3 s. Le volume se règle dans **Réglages → Audio**.
+
+Dans le jeu, la lumière du ciel et les ombres des nuages suivent la route. Le volant et les cadrans restent au premier plan pendant le déplacement vers le Garage ou le Hangar. À l’arrivée, la vue se dégage pour laisser les postes accessibles. La maison du bandeau permet de revenir au volant.
 
 ## Objectifs
 

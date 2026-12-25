@@ -5,6 +5,7 @@ extends Control
 signal profile_requested
 
 const Road := preload("res://arcade/road.gd")
+const Lighting := preload("res://ui/cockpit/lighting.gd")
 const MODEL := preload("res://assets/cockpit.glb")
 const ENAMEL := preload("res://ui/cockpit/enamel.gdshader")
 const FONT := preload("res://assets/fonts/Quicksand-Bold.ttf")
@@ -19,6 +20,8 @@ const PAPER := Color("ffedcb")
 var visor := Visor.new()
 var _view := SubViewport.new()
 var _camera := Camera3D.new()
+var _windshield := QuadMesh.new()
+var _glass := ShaderMaterial.new()
 var _model := MODEL.instantiate()
 var _parts: Dictionary[StringName, MeshInstance3D] = {}
 var _rest: Dictionary[StringName, Vector3] = {}
@@ -36,6 +39,9 @@ var _swing := 0.0
 var _press := 0.0
 var _rev := Vector2.ZERO
 var _time := 0.0
+var _travelling := false
+var _roof_shift := Vector2.ZERO
+var _dash_shift := Vector2.ZERO
 var _avatar := -1
 var _inset := 0.0
 var _extra := 0.0
@@ -58,15 +64,38 @@ func _ready() -> void:
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_view)
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_camera.environment = Lighting.exposure(%Road._stage.daylight.environment)
 	_camera.position.z = 11
 	_camera.far = 16
 	_view.add_child(_camera)
 	_view.add_child(_model)
+	var pane := MeshInstance3D.new()
+	pane.name = "Windshield"
+	_glass.shader = preload("res://ui/cockpit/windshield.gdshader")
+	_glass.set_shader_parameter("cloud_noise", preload("res://view/cloud_noise.tres"))
+	pane.mesh = _windshield
+	pane.material_override = _glass
+	pane.position.z = -.1
+	pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_view.add_child(pane)
 	for part: MeshInstance3D in _model.get_children():
 		_parts[part.name] = part
 		_rest[part.name] = part.position
 		var paint := ShaderMaterial.new()
 		paint.shader = ENAMEL
+		paint.set_shader_parameter("cloud_noise", preload("res://view/cloud_noise.tres"))
+		paint.set_shader_parameter("under_wheel", part.name in [
+			&"Dashboard", &"Speed", &"Fuel", &"Sockets", &"Guidance", &"Selector", &"Quit"])
+		paint.set_shader_parameter("paper", part.name in [&"Objectives", &"ObjectiveSheet", &"RankingSheet"])
+		match part.name:
+			&"Speed", &"Fuel", &"Dashboard":
+				paint.set_shader_parameter("backlight", .7)
+			&"Wheel", &"Horn":
+				paint.set_shader_parameter("backlight", .17)
+			&"Roof", &"Visor", &"Mirror", &"LeftPost", &"RightPost", &"Pine":
+				pass
+			_:
+				paint.set_shader_parameter("backlight", 1.0)
 		part.material_override = paint
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_parts.ObjectiveSheet.hide()
@@ -133,14 +162,18 @@ func _visibility() -> void:
 	set_process_input(active)
 	_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if active else SubViewport.UPDATE_DISABLED
 	if not active:
-		_reset_sheet()
-		_focus = null
-		for tween in _press_tweens.values():
-			tween.kill()
-		_press_tweens.clear()
-		for part in _parts.values():
-			if part != _parts.Glass:
-				part.material_override.set_shader_parameter("highlight", 0.0)
+		_clear_interaction()
+
+
+func _clear_interaction() -> void:
+	_reset_sheet()
+	_focus = null
+	for tween in _press_tweens.values():
+		tween.kill()
+	_press_tweens.clear()
+	for part in _parts.values():
+		if part != _parts.Glass:
+			part.material_override.set_shader_parameter("highlight", 0.0)
 
 
 func _input(event: InputEvent) -> void:
@@ -158,24 +191,39 @@ func _input(event: InputEvent) -> void:
 func _hit(button: Button, x: float, y: float, w: float, h: float, top := false) -> void:
 	button.position = Vector2(x + _inset, y + (0.0 if top else _extra))
 	button.modulate.a = 0.0
+	# La graisse variable du libellé natif ne doit pas élargir une touche 3D.
+	button.clip_text = true
 	button.size = Vector2(w, h)
 	button.scale = Vector2(w, h) / button.size
 
 
-func release_layout() -> void:
+func release_layout(travelling: bool) -> void:
 	if not visible:
 		return
-	hide()
+	if not travelling:
+		hide()
+	elif not _travelling:
+		_clear_interaction()
+	_travelling = travelling
 	for button in _buttons:
 		if button.get_parent() != self:
 			for side in 4:
 				button.set_focus_neighbor(side, NodePath())
 			button.modulate.a = 1.0
+			button.clip_text = false
 			button.scale = Vector2.ONE
 	%HomeVersion.modulate.a = 1.0
 
 
-func arrange(area: Vector2) -> void:
+static func fit(area: Vector2) -> float:
+	return minf(area.x / DESIGN.x, area.y / DESIGN.y)
+
+
+func arrange(area: Vector2, travelling := false, factor := Vector2.ONE) -> void:
+	_travelling = travelling
+	mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if _travelling else MOUSE_BEHAVIOR_INHERITED
+	focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if _travelling else FOCUS_BEHAVIOR_INHERITED
+	scale = factor
 	size = area
 	_inset = (size.x - DESIGN.x) * .5
 	_extra = size.y - DESIGN.y
@@ -184,20 +232,16 @@ func arrange(area: Vector2) -> void:
 	_view.size = Vector2i((size * resolution).round())
 	_camera.size = size.y * .01
 	_camera.position.y = -_extra * .005
-	for id in _parts:
-		var part := _parts[id]
-		part.position = _rest[id]
-		if id == &"LeftPost" or id == &"RightPost":
-			part.position.x = _inset * (.01 if id == &"RightPost" else -.01)
-			part.scale.y = 1.0 + _extra / 610.0
-			part.position.y = 4.7 * (1.0 - part.scale.y)
-		elif id not in ROOF:
-			part.position.y -= _extra * .01
+	_windshield.size = (size - Vector2(0, 306)) * .01
+	_windshield.center_offset.y = 1.53 - _extra * .005
+	_glass.set_shader_parameter("extent", _windshield.size)
 	_parts.Play.material_override.set_shader_parameter("locked", %Primary.disabled)
 	_parts.GuideOn.visible = %Guidance.button_pressed
 	_parts.GuideOff.visible = not %Guidance.button_pressed
-	_parts.Speaker.hide()
-	_parts.Muted.hide()
+	show()
+	if _travelling:
+		return
+	travel_frame(0.0, 0.0)
 	%Fleet.position = Vector2.ZERO
 	%Fleet.size = size
 	%HomeVersion.position = Vector2(_inset + 910, _extra + 907)
@@ -225,9 +269,29 @@ func arrange(area: Vector2) -> void:
 	%Coach.size = %Garage.size
 	%CoachIndex.position = Vector2(0, 55)
 	%CoachIndex.size = Vector2(%Garage.size.x, 20)
-	show()
 	if _sheet:
 		_pose_sheet(_progress)
+	queue_redraw()
+
+
+# La caméra avance entre le toit et la planche de bord. Les montants sortent
+# sur les côtés, la jante du volant reste au premier plan jusqu’à l’arrivée.
+func travel_frame(station: float, approach: float) -> void:
+	_glass.set_shader_parameter("approach", approach)
+	_roof_shift = Vector2(-72.0, -340.0) * (1.0 - pow(1.0 - approach, 2.0))
+	_dash_shift = Vector2(-72.0 * approach, 384.0 * approach * approach)
+	for id in _parts:
+		var part := _parts[id]
+		part.position = _rest[id]
+		if id == &"LeftPost" or id == &"RightPost":
+			part.position.x = (_inset + 106 * approach) * (.01 if id == &"RightPost" else -.01)
+			part.scale.y = 1.0 + (_extra + _dash_shift.y) / 610.0
+			part.position.y = 4.7 * (1.0 - part.scale.y)
+		elif id in ROOF:
+			part.position += Vector3(_roof_shift.x, -_roof_shift.y, 0) * .01
+		else:
+			part.position += Vector3(_dash_shift.x, -_dash_shift.y - _extra, 0) * .01
+	Lighting.update(%Road._stage.daylight, %Road._stage.camera, station)
 	queue_redraw()
 
 
@@ -262,7 +326,7 @@ func focus_links() -> void:
 
 
 func _emphasize(button: Button, active: bool) -> void:
-	if not visible:
+	if not visible or _travelling:
 		return
 	var part := _parts[_buttons[button]]
 	part.material_override.set_shader_parameter("highlight", 1.0 if active else 0.0)
@@ -280,7 +344,7 @@ func _blur(button: Button) -> void:
 
 
 func _push(button: Button, pressed: bool) -> void:
-	if not is_visible_in_tree() or button.get_parent() == self or _options.reduced_motion:
+	if _travelling or not is_visible_in_tree() or button.get_parent() == self or _options.reduced_motion:
 		return
 	var part := _parts[_buttons[button]]
 	var home := _rest[part.name] - Vector3.UP * _extra * .01
@@ -311,6 +375,8 @@ func _honk() -> void:
 
 
 func _process(delta: float) -> void:
+	if not _travelling:
+		Lighting.update(%Road._stage.daylight, %Road._stage.camera, 0.0)
 	var reduced: bool = _options.reduced_motion
 	var dt := minf(delta, .05)
 	if not reduced:
@@ -423,13 +489,16 @@ func _show_details() -> void:
 
 func _draw() -> void:
 	var x := _inset
-	var y := _extra
+	var y := _extra + _dash_shift.y
+	draw_set_transform(_roof_shift)
 	draw_style_box(_shadow, Rect2(x + 1202, 30, 419, 173))
 	if _parts.Ranking.visible:
 		draw_style_box(_shadow, Rect2(x + 112, _ranking.position.y - 36, 619, 76))
 	if _sheet and _progress > .25:
 		draw_style_box(_shadow, Rect2(visor.position, visor.size * visor.scale).grow(-3))
+	draw_set_transform(Vector2.ZERO)
 	draw_texture_rect(_view.get_texture(), Rect2(Vector2.ZERO, size), false)
+	x += _dash_shift.x
 	var coach: String = %Coach.text
 	var px := 22
 	while px > 10 and FONT.get_string_size(coach, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 113:
@@ -437,7 +506,7 @@ func _draw() -> void:
 	draw_string(FONT, Vector2(x+43,y+825), coach, HORIZONTAL_ALIGNMENT_CENTER, 113, px, INK)
 	draw_string(FONT, Vector2(x+13,y+865), %CoachIndex.text, HORIZONTAL_ALIGNMENT_CENTER, 174, 15, PAPER)
 	draw_string(FONT, Vector2(x+913,y+935), %HomeVersion.text, HORIZONTAL_ALIGNMENT_CENTER, 165, 16, PAPER)
-	if %Primary.disabled and not _sheet:
+	if %Primary.disabled and not _sheet and not _travelling:
 		var message: String = %Primary.tooltip_text
 		var width := FONT.get_string_size(message, HORIZONTAL_ALIGNMENT_CENTER, -1, 25).x + 56
 		var note := StyleBoxFlat.new()
@@ -446,11 +515,11 @@ func _draw() -> void:
 		var left := size.x * .5 - width * .5
 		draw_style_box(note, Rect2(left, 248, width, 54))
 		draw_string(FONT, Vector2(left, 284), message, HORIZONTAL_ALIGNMENT_CENTER, width, 25, PAPER)
-	if %TalentBadge.visible:
+	if %TalentBadge.visible and (not _travelling or %WorkshopButton.position.y < -50):
 		var badge_y := y+665 + (48*_progress if _sheet == _parts.RankingSheet else 0.0)
 		draw_style_box(_badge, Rect2(x+1348, badge_y, 38, 38))
 		draw_string(FONT, Vector2(x+1348,badge_y+27), %TalentBadge.text, HORIZONTAL_ALIGNMENT_CENTER, 38, 23, Color.WHITE)
-	if _keyboard and _focus and _focus.is_visible_in_tree():
+	if not _travelling and _keyboard and _focus and _focus.is_visible_in_tree():
 		var rect := get_global_transform().affine_inverse() * _focus.get_global_rect()
 		var frame := StyleBoxFlat.new()
 		frame.draw_center = false

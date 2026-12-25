@@ -40,3 +40,20 @@ float cloud_shadow_coverage(vec2 cloud_xz, float footprint) {
 	float detail = textureLod(cloud_noise, uv * CLOUD_DETAIL_SCALE + CLOUD_DETAIL_OFFSET, detail_mip).r;
 	return cloud_opacity(body, detail, 0.13);
 }
+
+const float CLOUD_SHADOW_SPREAD = 0.12;
+const float CLOUD_SHADOW_DENSITY_BOOST = 0.65;
+
+// Même projection continue pour la carte d’ombres du décor et la cabine.
+float projected_cloud_shadow(vec3 world_position, vec2 light_slope) {
+	// Remonter jusqu'à la nappe du ciel le long du rayon réellement projeté.
+	float rise = CLOUD_LIGHT_HEIGHT - world_position.y;
+	vec2 cloud_xz = world_position.xz + light_slope * rise;
+	// Élargir la pénombre avec la hauteur de la nappe et l’inclinaison du rayon.
+	float ray_length_scale = min(length(vec3(light_slope, 1.0)), 2.0);
+	float footprint = CLOUD_LIGHT_HEIGHT * ray_length_scale * CLOUD_SHADOW_SPREAD;
+	float coverage = cloud_shadow_coverage(cloud_xz, footprint);
+	// Densifier les zones partiellement couvertes avant le fondu météo.
+	coverage += CLOUD_SHADOW_DENSITY_BOOST * coverage * (1.0 - coverage);
+	return coverage;
+}
