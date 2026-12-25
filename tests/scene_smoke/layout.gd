@@ -31,7 +31,8 @@ func _check_buttons(menu: Control, window_size: Vector2i, names: Array) -> void:
 
 func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	var workshop: Button = menu.get_node("%WorkshopButton")
-	for node_name in ["HomeTitle", "Coach", "CoachIndex", "HomeVersion"]:
+	_check(not menu.get_node("%HomeTitle").is_visible_in_tree(), "Jouer sans logo à %s" % window_size)
+	for node_name in ["Coach", "CoachIndex", "HomeVersion"]:
 		var control: Control = menu.get_node("%" + node_name)
 		_check(control.is_visible_in_tree() and menu.get_global_rect().encloses(control.get_global_rect()),
 			"%s lisible dans la fenêtre de %s" % [node_name, window_size])
@@ -217,7 +218,7 @@ func check_results(arcade: Node) -> void:
 	var card: Control = menu.get_node("CareerCard")
 	var original := _tree.root.size
 	_check(menu.get_node("Layout/Dimmer").is_visible_in_tree() and not menu.has_node("Layout/Footer")
-		and menu.get_node("%Primary").get_theme_font("font").base_font.resource_path.ends_with("PixelifySans.ttf")
+		and menu.get_node("%Primary").get_theme_font("font").base_font.resource_path.ends_with("Handjet.ttf")
 		and menu.get_node("%Scores").is_visible_in_tree(),
 		"Le bilan utilise la carte et les actions de la pause")
 	_check("Difficulté %d %%" % arcade.run.difficulty_percent in menu.get_node("%Summary").text,

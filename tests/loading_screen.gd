@@ -1,5 +1,5 @@
 extends SceneTree
-## Contrôle la composition de l’affiche et le mode réduit sur le vrai moteur graphique.
+## Vérifie le chargement centré, le fond et la progression sur le moteur graphique.
 
 const Screen := preload("res://ui/loading_screen.gd")
 
@@ -25,15 +25,16 @@ func _initialize() -> void:
 	screen.elapsed = 1.8
 	screen.queue_redraw()
 	var later := await _frame(viewport, directory, "moving")
-	var bar := Rect2i(729, 622, 400, 19)
+	var bar := Rect2i(Screen.TRACK)
 	var logo := Rect2i(Screen.LOGO)
 	var ok := first.get_region(bar).get_data() != snapshot.get_region(bar).get_data()
 	ok = ok and snapshot.get_region(bar).get_data() != later.get_region(bar).get_data()
 	ok = ok and later.get_region(logo).get_data() == first.get_region(logo).get_data()
 	# À 75 %, les 15 premiers segments sont pleins. La pulsation ne change pas la progression.
 	for i in Screen.SEGMENTS:
-		var pixel := snapshot.get_pixel(738 + i * 20, 631)
-		ok = ok and (pixel.g > 0.85) == (i < 15)
+		var x := bar.position.x + roundi((i + 0.5) * bar.size.x / Screen.SEGMENTS)
+		var pixel := snapshot.get_pixel(x, bar.get_center().y)
+		ok = ok and (pixel.r > 0.9 and pixel.g > 0.75) == (i < 15)
 	screen.reduced_motion = true
 	screen._process(0.1)
 	ok = ok and is_equal_approx(screen.elapsed, 1.8)
@@ -42,6 +43,23 @@ func _initialize() -> void:
 		screen.size = dimensions
 		var scaled := await _frame(viewport, directory, "loading-%d" % dimensions.x)
 		ok = ok and scaled.get_size() == dimensions
+		var center := Vector2(dimensions) * 0.5
+		var ratio := Vector2(dimensions) / Screen.SIZE
+		var scale := minf(ratio.x, ratio.y)
+		var bar_center := center + (Screen.TRACK.get_center() - Screen.SIZE * 0.5) * scale
+		var logo_center := center + (Screen.LOGO.get_center() - Screen.SIZE * 0.5) * scale
+		# Mesurer le papier du billet de part et d’autre du lettrage sombre.
+		for side in [-1, 1]:
+			var paper := logo_center + Vector2(side * 210, -47) * scale
+			ok = ok and scaled.get_pixelv(Vector2i(paper)).r > 0.65
+		ok = ok and scaled.get_pixelv(Vector2i(bar_center - Vector2(9 * scale, 0))).r > 0.85
+		var corner := scaled.get_pixel(1, 1)
+		ok = ok and corner.is_equal_approx(Screen.BACKGROUND)
+		ok = ok and scaled.get_pixelv(Vector2i(center.x, center.y + 35 * scale)).r > corner.r
+	var before_error := viewport.get_texture().get_image()
+	screen.caption = "CHARGEMENT IMPOSSIBLE"
+	var error := await _frame(viewport, directory, "error")
+	ok = ok and error.get_data() != before_error.get_data()
 	viewport.free()
 	if ok:
 		print("Chargement vérifié, logo fixe, segments, progression et animations réduites.")

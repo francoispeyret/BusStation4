@@ -1,7 +1,7 @@
 extends RefCounted
 ## Palette commune aux panneaux et au HUD. Un seul jeu de ressources par graisse et par état.
 
-const FACE := preload("res://assets/PixelifySans.ttf")
+const FACE := preload("res://assets/Handjet.ttf")
 const INK := Color("390d2a")
 const PAPER := Color("fff3d4")
 const MINT := Color("89ed9b")
@@ -18,7 +18,7 @@ const BASE := {"gold":Color("f39921"), "cream":Color("e4b892"), "mint":Color("35
 	"coral":Color("cc3553"), "off":Color("504359"), "dark":Color("322238"), "blue":Color("36a2d0"),
 	"solo":Color("92182a"), "coop":Color("148558"), "panel":Color("351729ce")}
 
-static var _faces := {}
+static var _faces := {700: preload("res://ui/handjet_bold.tres")}
 static var _boxes := {}
 
 
@@ -42,8 +42,8 @@ static func _step(image: Image, inset: int, bottom: int, step: int, color: Color
 	image.fill_rect(Rect2i(inset,inset+2*step,w,h-4*step),color)
 
 
-static func box(kind: String, state := "normal") -> StyleBox:
-	var key := kind + "/" + state
+static func box(kind: String, state := "normal", badge_space := 0) -> StyleBox:
+	var key := kind + "/" + state + "/" + str(badge_space)
 	if _boxes.has(key):
 		return _boxes[key]
 	var img := Image.create_empty(36,36,false,Image.FORMAT_RGBA8)
@@ -69,21 +69,21 @@ static func box(kind: String, state := "normal") -> StyleBox:
 	style.content_margin_top = 3
 	style.content_margin_bottom = 7
 	style.content_margin_left = 10
-	style.content_margin_right = 10
+	style.content_margin_right = 10 + badge_space
 	if kind == "focus":
 		style.set_expand_margin_all(4)
 	_boxes[key] = style
 	return style
 
 
-static func button(b: Button, kind: String = "cream", size: int = 24) -> void:
+static func button(b: Button, kind: String = "cream", size: int = 24, badge_space := 0) -> void:
 	var action := kind in ["solo","coop"]
 	var color := WHITE if action else (PAPER if kind in ["panel","dark"] else INK)
 	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	b.add_theme_font_override("font",font(700 if action or kind in ["mint","gold"] else 600))
 	b.add_theme_font_size_override("font_size",size)
 	for state: String in ["normal","hover","pressed","hover_pressed","disabled"]:
-		b.add_theme_stylebox_override(state,box("off" if state=="disabled" else kind,state))
+		b.add_theme_stylebox_override(state,box("off" if state=="disabled" else kind, state, badge_space))
 	for item: String in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color","font_focus_color"]:
 		b.add_theme_color_override(item,color)
 	b.add_theme_color_override("font_disabled_color",MUTED)
@@ -107,9 +107,6 @@ static func install(theme: Theme) -> void:
 	if theme.default_font == font(500):
 		return
 	theme.default_font = font(500)
-	for type in theme.get_type_list():
-		for key in theme.get_font_list(type):
-			theme.set_font(key,type,font(700 if theme.get_font(key,type).resource_path.contains("archivo") else 500))
 	theme.set_color("font_color","Label",PAPER)
 	theme.set_color("font_outline_color","Label",INK)
 	theme.set_color("font_color","LineEdit",INK)

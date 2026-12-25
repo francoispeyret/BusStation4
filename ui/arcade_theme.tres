@@ -1,7 +1,7 @@
 [gd_resource type="Theme" format=3]
 
-[ext_resource type="FontFile" path="res://assets/rubik.woff2" id="1"]
-[ext_resource type="FontFile" path="res://assets/archivo-black.woff2" id="2"]
+[ext_resource type="FontFile" path="res://assets/Handjet.ttf" id="1"]
+[ext_resource type="FontVariation" path="res://ui/handjet_bold.tres" id="2"]
 
 [sub_resource type="StyleBoxFlat" id="Panel"]
 bg_color = Color(0.078, 0.149, 0.176, 0.93)

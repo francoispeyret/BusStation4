@@ -57,7 +57,7 @@ func _check_scene() -> void:
 	await updates.check_updates(arcade)
 	var home_title: TextureRect = arcade.get_node("%HomeTitle")
 	var title: Label = arcade.get_node("%Title")
-	_check(home_title.is_visible_in_tree() and home_title.texture != null and home_title.accessibility_name == "BusStation4" and not title.visible, "Lettrage de l'accueil")
+	_check(not home_title.is_visible_in_tree() and not title.visible, "Jouer laisse la route visible sans logo ni titre")
 	garage.check_fleet(arcade)
 	await garage.check_workshop(arcade)
 	await garage.check_home_panels(arcade)

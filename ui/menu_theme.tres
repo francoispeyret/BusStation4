@@ -1,7 +1,7 @@
 [gd_resource type="Theme" format=3]
 
-[ext_resource type="FontFile" path="res://assets/rubik.woff2" id="Rubik"]
-[ext_resource type="FontFile" path="res://assets/archivo-black.woff2" id="Archivo"]
+[ext_resource type="FontFile" path="res://assets/Handjet.ttf" id="Handjet"]
+[ext_resource type="FontVariation" path="res://ui/handjet_bold.tres" id="HandjetBold"]
 
 [sub_resource type="StyleBoxFlat" id="ExpressCard"]
 bg_color = Color(0.067, 0.149, 0.176, 1)
@@ -489,7 +489,7 @@ corner_radius_bottom_left = 3
 corner_radius_bottom_right = 3
 
 [resource]
-default_font = ExtResource("Rubik")
+default_font = ExtResource("Handjet")
 default_font_size = 18
 Label/colors/font_color = Color(1, 0.949, 0.851, 1)
 Button/styles/focus = SubResource("FocusButton")
@@ -507,7 +507,7 @@ MenuCard/styles/panel = SubResource("ExpressCard")
 ExpressFleet/base_type = &"PanelContainer"
 ExpressFleet/styles/panel = SubResource("ExpressTicket")
 ExpressPrimary/base_type = &"Button"
-ExpressPrimary/fonts/font = ExtResource("Archivo")
+ExpressPrimary/fonts/font = ExtResource("HandjetBold")
 ExpressPrimary/colors/font_color = Color(0.0784, 0.149, 0.1765, 1)
 ExpressPrimary/colors/font_focus_color = Color(0.0784, 0.149, 0.1765, 1)
 ExpressPrimary/colors/font_hover_color = Color(0.0784, 0.149, 0.1765, 1)
@@ -589,19 +589,19 @@ CoachStep/colors/font_hover_pressed_color = Color(0.0784, 0.149, 0.1765, 1)
 MenuCaption/base_type = &"Label"
 MenuCaption/font_sizes/font_size = 14
 MenuCaption/colors/font_color = Color(1, 0.949, 0.851, 1)
-MenuCaption/fonts/font = ExtResource("Archivo")
+MenuCaption/fonts/font = ExtResource("HandjetBold")
 MenuTitle/base_type = &"Label"
 MenuTitle/font_sizes/font_size = 38
 MenuTitle/colors/font_color = Color(1, 0.949, 0.851, 1)
-MenuTitle/fonts/font = ExtResource("Archivo")
+MenuTitle/fonts/font = ExtResource("HandjetBold")
 CoachCaption/base_type = &"Label"
 CoachCaption/font_sizes/font_size = 12
 CoachCaption/colors/font_color = Color(0.3255, 0.349, 0.3333, 1)
-CoachCaption/fonts/font = ExtResource("Archivo")
+CoachCaption/fonts/font = ExtResource("HandjetBold")
 CoachName/base_type = &"Label"
 CoachName/font_sizes/font_size = 23
 CoachName/colors/font_color = Color(0.0784, 0.149, 0.1765, 1)
-CoachName/fonts/font = ExtResource("Archivo")
+CoachName/fonts/font = ExtResource("HandjetBold")
 CoachCount/base_type = &"Label"
 CoachCount/font_sizes/font_size = 13
 CoachCount/colors/font_color = Color(0.3255, 0.349, 0.3333, 1)

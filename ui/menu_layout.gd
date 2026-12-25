@@ -77,12 +77,9 @@ func _ready() -> void:
 		bg.set_corner_radius_all(4)
 		badge.add_theme_stylebox_override("normal", bg)
 		Pixel.label(badge, 19 if badge == %Wip else 21, 700, Pixel.GOLD if badge == %Wip else Pixel.WHITE)
-	%WorkshopButton.add_theme_constant_override("h_separation", 0)
+	%TalentBadge.visibility_changed.connect(_style_tab.bind(1))
 	%Wip.position = Vector2(125, 15)
 	%Wip.size = Vector2(51, 27)
-	%HangarTab.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	%HangarTab.add_theme_constant_override("h_separation", 0)
-	%HangarTab.text = " Hangar"
 	%Sound.add_theme_color_override("icon_normal_color", Pixel.INK)
 	%Sound.add_theme_color_override("icon_hover_color", Pixel.INK)
 	%More.accessibility_name = "Plus"
@@ -166,7 +163,7 @@ func refresh() -> void:
 	%Sound.visible = home or not page
 	%Quit.visible = (home and board.visible) or (not home and extra_page)
 	%HomeVersion.visible = home and %Quit.visible
-	%HomeTitle.visible = home
+	%HomeTitle.visible = home and extra_page
 	%Title.visible = not home
 	%CommandsButton.visible = not home
 	%Primary.visible = main
@@ -200,7 +197,7 @@ func refresh() -> void:
 		var tab := tabs[i]
 		tab.visible = home or (i >= 3 and main)
 		if home:
-			Pixel.button(tab, "gold" if i == _active else "cream", 41 if i == 5 else 28)
+			_style_tab(i)
 			_place(tab, inset + TAB_X[i], 26, TAB_W[i], 61)
 			if i == _active:
 				_marker.position = tab.position + Vector2(tab.size.x * 0.5 - 13, 58)
@@ -212,25 +209,32 @@ func refresh() -> void:
 		_race_actions()
 
 
+func _style_tab(index: int) -> void:
+	var badge_space := 62 if index == 2 else 0
+	if index == 1 and %TalentBadge.visible:
+		badge_space = 44
+	Pixel.button(tabs[index], "gold" if index == _active else "cream", 41 if index == 5 else 30, badge_space)
+
+
 func _home_actions(inset: float) -> void:
 	_place(board, inset, 0, 530, 568)
 	_place(extra, inset + 50, 266, 397, 330)
-	_place(%HomeTitle, 50, 128 if more else 168, 397 if more else 467, 99 if more else 117)
 	_place(%Summary, 552, 132, 640, 96)
 	%Summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	Pixel.label(%Summary, 29, 700, Pixel.PAPER, 7)
 	if more:
+		_place(%HomeTitle, 50, 128, 397, 99)
 		for i in 5:
 			_place([%CinematicButton, %HelpKeys, %Updates, %Benchmark, %Credits][i], 0, 65 * i, 397, 55)
 	_place(%Quit, inset + 48, size.y - 96, 144, 51)
 	_place(%HomeVersion, inset + 210, size.y - 86, 180, 34)
 	for i in 2:
 		var action: Button = [%Primary, %Coop][i]
-		Pixel.button(action, "solo" if i == 0 else "coop", 37)
+		Pixel.button(action, "solo" if i == 0 else "coop", 42)
 		action.icon = _arrow()
 		action.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_place(action, 50, 321 + i * 107, 365, 90)
-		_place([%LoadRun, %LoadCoopRun][i], 425, 321 + i * 107, 90, 90)
+		_place(action, 50, 262 + i * 107, 365, 90)
+		_place([%LoadRun, %LoadCoopRun][i], 425, 262 + i * 107, 90, 90)
 	_place(fleet, inset + 720, size.y - 113, 508, 70)
 	_place(%Guidance, 0, 0, 158, 70)
 	_place(%Previous, 169, 0, 54, 70)

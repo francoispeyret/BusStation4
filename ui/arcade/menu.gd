@@ -11,7 +11,7 @@ const SOUND_ON := preload("res://ui/icons/sound-on.svg")
 const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
 const CREDIT_FILES := ["cinematic-audio", "trailer-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
 	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "surfer-boss-audio", "gwen-boss-audio",
-	"michu-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL", "PixelifySans-OFL"]
+	"michu-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL", "Handjet-OFL"]
 
 var _pages := ExtraPages.new()
 var active_panel: Control

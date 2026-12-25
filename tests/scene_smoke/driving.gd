@@ -188,5 +188,5 @@ func check_ranking_and_replay(arcade: Node, temp: String) -> void:
 		arcade._physics_process(1.0 / 60.0)
 	_check(arcade.get_node("%Menu").visible and not arcade.get_node("%HUD").visible, "Fin de course à la demande")
 	arcade.get_node("%Home").pressed.emit()
-	_check(home_title.is_visible_in_tree() and not title.visible, "Lettrage au retour à l'accueil")
+	_check(not home_title.is_visible_in_tree() and not title.visible, "Le logo reste masqué au retour sur Jouer")
 	_check(_tree.root.gui_get_focus_owner() == arcade.get_node("%Primary"), "Focus sur le départ au retour à l’accueil")
