@@ -123,6 +123,9 @@ func refresh() -> void:
 	var page := panel.visible
 	var extra_page := more and not page and not travelling
 	var main := not page and not more and location == 0 and not travelling and not lobby
+	var driving_seat: bool = home and main and not %Next.disabled
+	if not driving_seat:
+		%Cockpit.release_layout()
 	board.visible = main or (home and extra_page)
 	extra.visible = extra_page
 	fleet.visible = home and main
@@ -171,7 +174,14 @@ func refresh() -> void:
 			tab_x += TAB_W[i] + 11
 		else:
 			Pixel.button(tab, "cream", 24)
-	if home:
+	if driving_seat:
+		scale = Vector2.ONE * minf(menu.size.x / 1670.0, menu.size.y / 940.0)
+		size = menu.size / scale
+		board.position = Vector2.ZERO
+		board.size = size
+		%Summary.hide()
+		%Cockpit.arrange(size)
+	elif home:
 		_home_actions(inset)
 	else:
 		_race_actions()

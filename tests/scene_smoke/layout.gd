@@ -66,18 +66,20 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 			_check(action.get_theme_color(item) == Color.WHITE, "%s reste blanc (%s)" % [action.text, item])
 	var load_solo: Button = menu.get_node("%LoadRun")
 	var load_coop: Button = menu.get_node("%LoadCoopRun")
-	_check(coop.size == primary.size and coop.position.x == primary.position.x
-		and load_solo.size == load_coop.size and load_solo.position.x == load_coop.position.x
+	_check(coop.get_global_rect().size == primary.get_global_rect().size and coop.position.x == primary.position.x
+		and load_solo.get_global_rect().size == load_coop.get_global_rect().size and load_solo.position.x == load_coop.position.x
 		and load_solo.position.y == primary.position.y and load_coop.position.y == coop.position.y,
 		"Les départs et leurs dossiers sont alignés à %s" % window_size)
 	var main := ["Primary", "LoadRun", "Coop", "LoadCoopRun", "Guidance", "Previous", "Garage", "Next"]
 	var extra := ["HelpKeys", "Updates", "Benchmark", "Credits", "CinematicButton"]
 	var common := ["PlayTab", "WorkshopButton", "HangarTab", "Scores", "Settings", "More", "Quit"]
-	_check_buttons(menu, window_size, main + common)
+	var cockpit := ["Cockpit/Ranking", "Cockpit/Objectives", "Cockpit/Pine", "Cockpit/Horn",
+		"Cockpit/Speed", "Cockpit/Fuel", "WorkshopButton", "HangarTab", "Settings", "More", "Quit"]
+	_check_buttons(menu, window_size, main + cockpit)
 	var guidance: Button = menu.get_node("%Guidance")
 	var inactive := guidance.icon
-	_check(guidance.get_global_rect().end.x < menu.get_node("%Previous").global_position.x
-		and not guidance.button_pressed, "Antenne à gauche de la sélection du bus à %s" % window_size)
+	_check(guidance.get_global_rect().end.y < menu.get_node("%Previous").global_position.y
+		and not guidance.button_pressed, "Guidage au-dessus de la sélection du bus à %s" % window_size)
 	_click(guidance)
 	_check(guidance.button_pressed and guidance.icon != inactive and guidance.icon is DPITexture
 		and guidance.accessibility_name == "Guidage activé", "L’antenne change d’état au clic à %s" % window_size)
@@ -130,10 +132,11 @@ func check_resize(menu: Control) -> void:
 			and tabs.get_current_tab_control().get_global_rect().has_area(),
 			"Les onglets et leurs réglages disposent de toute la zone de contenu à %s" % window_size)
 		_check(settings.button_pressed and settings.is_visible_in_tree() and not menu.get_node("%Fleet").is_visible_in_tree()
-			and menu.get_node("%WorkshopButton").is_visible_in_tree() and settings.global_position.is_equal_approx(settings_position)
-			and menu.get_node("%PlayTab").is_visible_in_tree(), "La navigation et le retour restent accessibles à %s" % window_size)
+			and menu.get_node("%WorkshopButton").is_visible_in_tree() and not settings.global_position.is_equal_approx(settings_position)
+			and menu.get_node("%PlayTab").is_visible_in_tree(), "Les réglages passent du tableau de bord au bandeau à %s" % window_size)
 		back.pressed.emit()
-		_check(not panel.visible and menu.get_node("%Fleet").is_visible_in_tree() and _tree.root.gui_get_focus_owner() == settings,
+		_check(not panel.visible and menu.get_node("%Fleet").is_visible_in_tree() and _tree.root.gui_get_focus_owner() == settings
+			and settings.global_position.is_equal_approx(settings_position),
 			"Retour à l’aperçu et au bouton d’origine à %s" % window_size)
 		menu.get_node("%Primary").grab_focus()
 

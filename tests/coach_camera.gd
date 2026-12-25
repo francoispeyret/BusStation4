@@ -26,6 +26,7 @@ func _mount() -> Stage:
 
 
 func _test() -> void:
+	_test_cockpit()
 	var run := Run.new(true, false)
 	run.start_giant_debug("whale", 41)
 	var stage := _mount()
@@ -68,3 +69,33 @@ func _test() -> void:
 	if not _failed:
 		print("Reprise du cadrage et de la remorque vérifiée pendant le passage de la baleine.")
 	quit(1 if _failed else 0)
+
+
+func _test_cockpit() -> void:
+	var run := Run.new()
+	run.start(27)
+	var stage := _mount()
+	stage.set_coach("mue", false, true)
+	for z: float in [0.0, 105.0, 470.0, 1200.0]:
+		run.road_z = z
+		stage.render_run(run, true)
+		_check(not stage.coach.visible and not stage._contact.visible, "Aucune carrosserie devant le pare-brise.")
+		var camera := stage.camera
+		var aim := Vector3(Run.road_x(z + 20.0), 0.0, -20.0)
+		var point := camera.unproject_position(aim) / root.get_visible_rect().size
+		_check(point.x > 0.5 and point.x < 0.65 and absf(point.y - 0.5) < 0.05,
+			"La voie reste au centre du pare-brise dans les virages.")
+	var framing := stage.camera.transform
+	stage.reduced_motion = true
+	stage.render_run(run, true)
+	_check(stage.camera.transform.is_equal_approx(framing), "Le cadrage reste stable à l’arrêt.")
+	stage.set_coach("mue", true, true)
+	stage.render_run(run, true)
+	_check(stage.coach.visible and stage._garage_padlock.visible, "Un bus verrouillé se présente de l’extérieur.")
+	stage.set_coach("mue", false, true)
+	stage.render_run(run, true)
+	_check(stage.camera.transform.is_equal_approx(framing), "Retour au pare-brise sur un bus jouable.")
+	stage.render_run(run)
+	_check(stage.coach.visible and not stage._mountains.visible and not stage.camera.transform.is_equal_approx(framing),
+		"Le départ rétablit la caméra de course.")
+	stage.free()

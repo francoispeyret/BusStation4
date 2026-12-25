@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="200" viewBox="0 0 1000 100">
+  <defs>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fff5a2"/><stop offset=".23" stop-color="#ffc626"/>
+      <stop offset=".8" stop-color="#e78900"/><stop offset="1" stop-color="#ffbf1b"/>
+    </linearGradient>
+    <linearGradient id="metal">
+      <stop stop-color="#b35c0e"/><stop offset=".22" stop-color="#ffe773"/>
+      <stop offset=".42" stop-color="#ffbb08"/><stop offset=".85" stop-color="#d6760a"/>
+      <stop offset="1" stop-color="#ffbf1b"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".35" y2="1">
+      <stop stop-color="#224665"/><stop offset="1" stop-color="#56a8ab"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#884407" stroke-width="3" stroke-linejoin="round" fill="url(#gold)">
+    <!-- Couronne -->
+    <path d="M17 79L7 36l25 16L50 20l18 32 25-16-10 43Z"/>
+    <path d="M17 79q33-5 66 0v7q-33-4-66 0Z" fill="url(#metal)"/>
+    <circle cx="8" cy="35" r="6"/><circle cx="50" cy="18" r="7"/><circle cx="92" cy="35" r="6"/>
+    <!-- Ticket de montagne -->
+    <g transform="translate(150 50) rotate(-17)">
+      <path d="M-44-24H44v6q-6 4 0 8v6q-6 4 0 8v6q-6 4 0 8v6h-88v-6q6-4 0-8V4q6-4 0-8v-6q6-4 0-8Z"/>
+      <rect x="-29" y="-17" width="58" height="34" rx="4" fill="#ffdb6e" stroke-width="2"/>
+      <path d="M-22 10l10-17 10 8L7-12l15 22Z" stroke="none" fill="#b76001"/>
+      <path d="M-34-22V22M34-22V22" stroke-width="2" stroke-dasharray="4 4"/>
+    </g>
+    <!-- Étoile -->
+    <path d="M250 13l12 24 27 4.5-19 19 4 27-24-13-24 13 4-27-19-19 27-4.5Z"/>
+    <path d="M222 45l18-3 10-19" fill="none" stroke="#fff9bd" stroke-width="4" stroke-linecap="round"/>
+    <path d="M209 18l7 7m-11 38 8-2m77-43-7 7m11 38-8-2" stroke-linecap="round" stroke-width="4"/>
+    <!-- Taxi -->
+    <g transform="translate(300 0)" stroke="#542f21" stroke-width="2.5">
+      <rect x="46" y="23" width="16" height="9" rx="3"/>
+      <path d="M5 70V59q2-9 22-11l7-12q3-6 9-6h24q7 0 9 5l8 13q10 2 11 13v9Z"/>
+      <path d="M34 47l6-11h13v11ZM58 47V36h10l8 11Z" fill="url(#glass)"/>
+      <path d="M5 65h9m18-9h51" stroke="#fff3ac" stroke-width="5"/>
+      <path d="M32 55h51m-47 4h47" stroke-width="4" stroke-dasharray="4 4"/>
+      <circle cx="25" cy="69" r="10" fill="#473e41"/><circle cx="77" cy="69" r="10" fill="#473e41"/>
+      <circle cx="25" cy="69" r="5" fill="#ece3ce"/><circle cx="77" cy="69" r="5" fill="#ece3ce"/>
+    </g>
+    <!-- Coupe -->
+    <path d="M425 24h-8c-21 0-6 35 18 35m40-35h8c21 0 6 35-18 35" fill="none" stroke-width="10"/>
+    <path d="M425 24h-8c-21 0-6 35 18 35m40-35h8c21 0 6 35-18 35" fill="none" stroke="#ffbe24" stroke-width="5"/>
+    <path d="M445 61h10v13l7 6h-24l7-6Z" fill="url(#metal)"/>
+    <path d="M421 17h58q-3 49-29 49t-29-49Z"/>
+    <rect x="419" y="12" width="62" height="8" rx="4" fill="url(#metal)"/>
+    <path d="M430 26q2 21 12 27" fill="none" stroke="#fff1a1" stroke-width="4" stroke-linecap="round"/>
+    <rect x="433" y="77" width="34" height="7" rx="3"/>
+    <rect x="426" y="84" width="48" height="9" rx="4"/>
+  </g>
+  <!-- Liseré du carnet -->
+  <g transform="translate(500 0)" fill="#147785">
+    <path d="M2 62l66-2 17-11 9 4 22-18 8 3 17-10 35 22 17-6 28 16 77 2h-84l-19-12-10 3 6 5-33-15 10 12-27-22-8 7 11 11-27-11-15 13 12-3-15 9-12-6-14 9ZM110 65l15-14 13 12-13-8Z"/>
+    <path d="M49 60V51H39l7-9h-5l7-10h-4l8-14 8 14h-4l7 10h-5l7 9h-10v9ZM67 60V54h-8l6-8h-4l7-9h-4l6-11 7 11h-4l6 9h-4l6 8h-9v6ZM232 60V49h-8l6-8h-4l6-9h-4l7-11 7 11h-4l6 9h-5l7 8h-9v11Z"/>
+  </g>
+  <!-- Carrosserie teintée séparément de la galerie et des vitres -->
+  <path d="M803 73V43l4-16q2-6 9-6h69q7 0 9 7l4 14v31Z" fill="#fff"/>
+  <g transform="translate(900 0)" stroke="#422b26" stroke-width="2" stroke-linejoin="round">
+    <path d="M3 73V43l4-16q2-6 9-6h69q7 0 9 7l4 14v31Z" fill="none"/>
+    <path d="M6 48V41l3-12q2-5 9-5h67q5 0 7 6l3 11v7Z" stroke="none" fill="#fff1c8"/>
+    <path d="M9 43l4-13h12v13ZM30 30h12v13H30ZM47 30h12v13H47ZM64 30h12v13H64ZM81 30h8l4 13H81Z" fill="url(#glass)"/>
+    <path d="M4 64h21l12-9 6 3 10-8 15 11 29 2H68L53 55l-10 8-5-3-12 6H4Z" fill="#fff7d1" stroke="none"/>
+    <path d="M20 21v-6h58v6M4 72h92" fill="none" stroke-width="3"/>
+    <ellipse cx="21" cy="71" rx="6.8" ry="11" fill="#382e34"/><ellipse cx="78" cy="71" rx="6.8" ry="11" fill="#382e34"/>
+    <ellipse cx="21" cy="71" rx="3.3" ry="5.5" fill="#ffe1b0"/><ellipse cx="78" cy="71" rx="3.3" ry="5.5" fill="#ffe1b0"/>
+  </g>
+</svg>

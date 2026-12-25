@@ -248,8 +248,8 @@ func check_workshop(arcade: Node) -> void:
 		trip.seek(1.0)
 		var expected := SubViewport.UPDATE_ALWAYS if target == 2 else SubViewport.UPDATE_DISABLED
 		_check(trip._hangar.render_target_update_mode == expected, "La poussière ne bouge que dans le hangar")
-		_check(not trip.moving and trip.cursor == target and menu.get_node("%PlayTab").is_visible_in_tree(),
-			"Le trajet se termine en une seconde, bandeau visible")
+		_check(not trip.moving and trip.cursor == target and menu.get_node("%PlayTab" if target == 2 else "%Cockpit").is_visible_in_tree(),
+			"Le trajet restitue le bandeau du hangar ou le poste de conduite")
 	arcade._visit(1)
 	arcade._travel.seek(0.3)
 	var before: float = arcade._travel.cursor

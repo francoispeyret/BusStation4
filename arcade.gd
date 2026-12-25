@@ -109,6 +109,7 @@ func _setup_profile() -> void:
 			store = Store.new("", storage_dir)
 		%ProfilePicker.selected.connect(_select_profile)
 		%ProfileMenu.get_popup().id_pressed.connect(_sign_out)
+		%Cockpit.profile_requested.connect(_sign_out.bind(0))
 	%CabinetOptions.setup(%Road, storage_dir, store)
 	Pixel.ButtonWeight.reduced_motion = %CabinetOptions.reduced_motion
 	scores.setup(_world)
@@ -218,6 +219,7 @@ func _select_profile(slot: int) -> void:
 		return
 	_switch_profile(slot, store)
 	%ProfilePicker.configure_menu(%ProfileMenu, menu.profile)
+	%Cockpit.set_avatar(menu.profile.avatar)
 	%ProfilePicker.hide()
 	%Road.show()
 	_open_garage()
@@ -569,7 +571,7 @@ func _can_sign_score() -> bool:
 
 func _save_score() -> void:
 	if _can_sign_score() and not menu_layout.extra.visible:
-		scores.sign(run, coop.session if coop.active() else null, _career_active())
+		scores.sign(run, coop.session if coop.active() else null, _career_active(), _race_coach)
 
 
 #endregion
@@ -838,7 +840,7 @@ func _enter_lobby() -> void:
 	_clear_coop_presentation()
 	screen = Screen.COOP_MENU
 	%Road.show()
-	garage.prepare(run, false)
+	garage.prepare(run, false, false)
 	menu.prepare(true, "", "", GarageController.HOME_ACTION)
 	menu_layout.lobby = true
 	menu_layout.refresh()

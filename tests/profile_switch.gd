@@ -2,6 +2,7 @@ extends SceneTree
 ## Deux joueurs se partagent la même scène, sans redémarrage du jeu.
 
 const Profiles := preload("res://ui/player_profiles.gd")
+const Reflection := preload("res://ui/cockpit/reflection.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const RunStore := preload("res://ui/run_store.gd")
 
@@ -38,7 +39,32 @@ func _tap(button: JoyButton) -> void:
 		Input.flush_buffered_events()
 
 
-func _sign_out(menu: MenuButton) -> void:
+func _check_mirror(player_name: String, avatar: int) -> void:
+	var mirror: Button = game.get_node("%Cockpit/Mirror")
+	var glass: ShaderMaterial = game.get_node("%Cockpit")._parts.Glass.material_override
+	var expected := Reflection.material(avatar)
+	_check(mirror.is_visible_in_tree() and player_name in mirror.tooltip_text
+		and not game.get_node("%ProfileMenu").is_visible_in_tree()
+		and glass.shader == expected.shader and glass.get_shader_parameter("crop") == expected.get_shader_parameter("crop"),
+		"Le rétroviseur cadre les yeux de " + player_name)
+
+
+func _sign_out() -> void:
+	game.get_node("%Primary").grab_focus()
+	_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_DPAD_UP)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(game.get_node("%Cockpit/Mirror").has_focus(), "La croix rejoint le rétroviseur depuis le pare-soleil")
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	_check(game.active_slot == -1 and picker.is_visible_in_tree()
+		and not game.get_node("%ProfileMenu").get_popup().visible,
+		"Une validation du rétroviseur revient au choix des profils")
+
+
+func _sign_out_during_reveal(menu: MenuButton) -> void:
+	_check(menu.is_visible_in_tree() and not game.get_node("%Cockpit").is_visible_in_tree(),
+		"La présentation du bus conserve le menu du profil")
 	menu.grab_focus()
 	_tap(JOY_BUTTON_A)
 	await process_frame
@@ -100,6 +126,9 @@ func _exercise() -> void:
 
 	# Commencer hors du répertoire historique permet de détecter une écriture à la racine.
 	_create(1, "Lia", 5)
+	_check_mirror("Lia", 5)
+	await process_frame
+	game.get_node("%Coop").pressed.emit()
 	_check(menu.is_visible_in_tree() and menu.text.is_empty() and menu.icon == picker.get_node("%Avatars").get_child(5).icon
 		and "Lia" in menu.accessibility_name, "L’avatar seul est affiché et le nom du profil reste accessible")
 	await process_frame
@@ -107,7 +136,6 @@ func _exercise() -> void:
 	_check(menu.size.x == menu.size.y and not menu.get_global_rect().intersects(more.get_global_rect())
 		and menu.get_node(menu.focus_neighbor_left) == more and more.get_node(more.focus_neighbor_right) == menu,
 		"Le bouton du profil est carré et accessible depuis Plus")
-	game.get_node("%Coop").pressed.emit()
 	game.coop.select_mode(game.coop.session.KEYBOARD)
 	_check(game.coop.menu._catalogue._profile_name == "Lia", "Le salon coop garde le nom du pilote local")
 	game.get_node("%PlayTab").pressed.emit()
@@ -127,9 +155,7 @@ func _exercise() -> void:
 	var saves := RunStore.new(game.profiles.directory(1)).list_runs()
 	_check(saves.size() == 1 and not menu.is_visible_in_tree(), "Sauvegarde dans le profil, avatar masqué en pause")
 	game._home()
-	await _sign_out(menu)
-	_check(game.active_slot == -1 and picker.is_visible_in_tree() and not menu.is_visible_in_tree(),
-		"La déconnexion revient au choix des profils")
+	await _sign_out()
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_tap(JOY_BUTTON_DPAD_UP)
 	_tap(JOY_BUTTON_A)
@@ -152,6 +178,7 @@ func _exercise() -> void:
 		and game.profiles.get_profile(1) == {"name": "Mia", "avatar": 11},
 		"Modifier une fiche conserve la sélection sans connecter le joueur")
 	_create(0, "Noé", 2)
+	_check_mirror("Noé", 2)
 	_check(not guidance.button_pressed and not game.run.guidance_enabled,
 		"Le guidage de Lia ne s’applique pas au nouveau profil")
 	_check(game.garage.preview_coach == "alpin" and not profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)
@@ -161,7 +188,8 @@ func _exercise() -> void:
 	_check(workshop.visible and workshop._points.text == "0 points disponibles"
 		and workshop._names[workshop.Station.BOARD].text.begins_with("0 / "), "Le garage affiche la carrière de Noé")
 	game.get_node("%PlayTab").pressed.emit()
-	game.get_node("%Scores").pressed.emit()
+	game.get_node("%Cockpit/Ranking").pressed.emit()
+	game.get_node("%Cockpit/Visor/Details").pressed.emit()
 	var ranking: Tree = profile.get_node("%Ranking")
 	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child(0).get_text(1) == "LIA",
 		"Noé voit le record local de Lia")
@@ -180,8 +208,9 @@ func _exercise() -> void:
 	_check(game.garage.revealing, "Le nouveau bus de Noé est présenté")
 	_check(game.get_node("%LoadRun").disabled and game.get_node("%LoadCoopRun").disabled,
 		"Les deux chargements attendent la fin de la présentation")
-	await _sign_out(menu)
+	await _sign_out_during_reveal(menu)
 	slots.get_child(1).pressed.emit()
+	_check_mirror("Mia", 11)
 	_check(game.menu.profile.name == "Mia" and menu.text.is_empty() and menu.icon == avatar.icon,
 		"Le profil modifié garde son nom et affiche seulement son avatar")
 	_check(guidance.button_pressed, "Le profil retrouve son guidage")
@@ -191,10 +220,13 @@ func _exercise() -> void:
 		and profile.completed_quests.size() == 2 and profile.talent_ranks == {"capacity": 1}
 		and badge.visible and badge.text == "1", "Le bus, les objectifs et les talents suivent le profil modifié")
 	game.get_node("%WorkshopButton").pressed.emit()
+	_check(menu.is_visible_in_tree() and game.menu.profile.name == "Mia" and menu.text.is_empty() and menu.icon == avatar.icon,
+		"Le garage conserve le menu du profil avec le nom et l’avatar modifiés")
 	_check(workshop.visible and workshop._points.text == "1 point disponible"
 		and workshop._names[workshop.Station.BOARD].text.begins_with("2 / "), "Le même garage retrouve la carrière de Mia")
 	game.get_node("%PlayTab").pressed.emit()
-	game.get_node("%Scores").pressed.emit()
+	game.get_node("%Cockpit/Ranking").pressed.emit()
+	game.get_node("%Cockpit/Visor/Details").pressed.emit()
 	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child_count() == 2
 		and ranking.get_root().get_child(0).get_text(1) == "NOE"
 		and ranking.get_root().get_child(1).get_text(1) == "LIA", "Les résultats des deux profils sont classés ensemble")
@@ -207,7 +239,7 @@ func _exercise() -> void:
 	_check(game.run.guidance_enabled, "La reprise respecte le guidage de la course sauvegardée")
 	game._home()
 	_check(not guidance.button_pressed, "La reprise n’a pas remplacé le choix du profil")
-	await _sign_out(menu)
+	await _sign_out()
 	slots.get_child(0).pressed.emit()
 	_check(game.active_slot == 0 and game.garage.revealing and game.garage.preview_coach == Store.SPIDER_REWARD_COACH,
 		"La présentation du nouveau bus reprend au retour de Noé")

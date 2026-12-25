@@ -29,6 +29,7 @@ var fleet: Array = Models.get_meta("fleet")
 var preview_coach := ""
 var revealing := false
 var _gamepad: GamepadUI
+var _cockpit := true
 
 
 func setup(gamepad: GamepadUI) -> void:
@@ -60,7 +61,8 @@ func unlock_coaches(boss_id: String) -> PackedStringArray:
 	return unlocked
 
 
-func prepare(state: Run, returning: bool) -> void:
+func prepare(state: Run, returning: bool, cockpit := true) -> void:
+	_cockpit = cockpit
 	reset_road(state)
 	var next_reveal := "" if revealing else _next_coach_reveal()
 	if not next_reveal.is_empty():
@@ -74,8 +76,10 @@ func prepare(state: Run, returning: bool) -> void:
 
 
 func reset_road(state: Run) -> void:
-	state.start(27, false, 0.0, 0.0)
+	# Commencer en matinée, avec des ombres encore longues sur la chaussée.
+	state.start(27, false, 0.0, 30.0 if _cockpit else 0.0)
 	state.objects.clear()
+	state.traffic.clear()
 	state.speed = 54
 
 
@@ -98,7 +102,7 @@ func refresh(state: Run) -> void:
 	state.guidance_enabled = %CabinetOptions.guidance_enabled
 	%Guidance.sync(state.guidance_enabled)
 	var locked: bool = revealing or not %CabinetOptions.is_coach_unlocked(preview_coach)
-	%Road.set_coach(preview_coach, locked)
+	%Road.set_coach(preview_coach, locked, _cockpit)
 	var index := _coach_index(preview_coach)
 	%Coach.text = fleet[index].name
 	var px := Pixel.font_size(30)
@@ -128,6 +132,7 @@ func update_badge() -> void:
 		description += ", 1 point de talent disponible" if talent_points == 1 \
 			else ", %d points de talent disponibles" % talent_points
 	%WorkshopButton.accessibility_name = description
+	%Cockpit.queue_redraw()
 
 
 func _open_fleet() -> void:
@@ -187,6 +192,7 @@ func update_action() -> void:
 	%Summary.visible = not reason.is_empty()
 	if locked and had_focus:
 		%Next.grab_focus()
+	%Menu.layout.refresh()
 	%Menu.update_focus_links()
 
 

@@ -132,6 +132,20 @@ func frame(run: Run, model: Dictionary, companion: Run, showroom: bool, reduced_
 	daylight.align_ground_horizon(self)
 
 
+func frame_cockpit(run: Run) -> void:
+	# Suivre la corde du virage plutôt que la tangente instantanée, sans
+	# reporter les mouvements des suspensions dans le pare-brise.
+	var center := Road.road_x(run.road_z)
+	var ahead := Road.road_x(run.road_z + 20.0) - center
+	# Le siège est à gauche. Le point de fuite reste légèrement à droite
+	# du volant et l'horizon juste sous les 44 % de la hauteur.
+	var angle := atan2(ahead, 20.0) - 0.125
+	position = Vector3(center - 0.42, 2.58, 0.0)
+	fov = 56.0
+	rotation = Vector3(-0.13, -angle, 0.0)
+	daylight.align_ground_horizon(self)
+
+
 func _frame_showroom(model: Dictionary, tangent: float, forward: Vector3, aspect: float) -> void:
 	var right := Vector3(cos(tangent), 0, sin(tangent))
 	var pivot := coach.position + Vector3.UP * (float(model.height) * 0.4)

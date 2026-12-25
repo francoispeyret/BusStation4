@@ -69,6 +69,9 @@ var _requested_locked := false
 var _displayed_locked := false
 var _displayed_alpha := 1.0
 var _showroom := false
+var _cockpit := false
+var _mountains: Node3D
+var _rock: StandardMaterial3D
 var _framed_run: Run
 var _unlocking_coach := ""
 var _unlock_progress := 0.0
@@ -132,13 +135,15 @@ func add_start_previews(parent: Node3D, preview_camera: Camera3D, variants: Arra
 	# Le fantôme change le mode de transparence de toute la carrosserie.
 	PaintedMesh.preview_transparency(parent, paints.values(), BaseMaterial3D.TRANSPARENCY_ALPHA_HASH, variants, false)
 
-func set_coach(id: String, locked := false) -> void:
+func set_coach(id: String, locked := false, cockpit := false) -> void:
 	for spec: Dictionary in MODELS.get_meta("fleet"):
 		if spec.id == id:
 			if not _unlocking_coach.is_empty() and (id != _unlocking_coach or not locked):
 				cancel_coach_unlock()
 			_requested = id
 			_requested_locked = locked
+			# La silhouette et la remise des clés conservent le cadrage extérieur.
+			_cockpit = cockpit and not locked
 			if coach_id == id:
 				_displayed_locked = locked
 			if is_node_ready() and (not _showroom or reduced_motion) and coach_id != id:
@@ -327,8 +332,9 @@ func render_run(run: Run, showroom := false, shared_light: Daylight = null, shar
 		daylight = shared_light
 		night = daylight.lamp_level if daylight else 0.0
 	else:
-		daylight.sample(run, reduced_motion, showroom)
+		daylight.sample(run, reduced_motion, showroom, showroom and _cockpit)
 		night = daylight.lamp_level
+		_frame_horizon(showroom and _cockpit)
 	var bonus := "" if showroom else run.active_bonus
 	var ghost_opacity := 0.50 if bonus == "ghost" else 1.0
 	_update_visibility(run, ghost_opacity)
@@ -347,14 +353,14 @@ func render_run(run: Run, showroom := false, shared_light: Daylight = null, shar
 			_garage_padlock.set_unlock_pose(_unlock_progress if unlocking else 0.0, reduced_motion)
 		_frame()
 	_apply_ground_contact(run, on_road, casts_shadow, shared_camera if partner_view else camera)
-	_update_trails(run, masked, color_reveal, ghost_opacity)
+	_update_trails(run, masked or not coach.visible, color_reveal, ghost_opacity)
 	if not partner_view:
 		rain.sample(camera, run.time, daylight.storm, reduced_motion)
 		snowfall.sample(camera, run.time, daylight.snowstorm, reduced_motion)
 
 func _update_visibility(run: Run, ghost_opacity: float) -> void:
 	var ride_phase: String = "" if _showroom else run.alien_ride.get("phase", "")
-	coach.visible = ride_phase != "carry"
+	coach.visible = ride_phase != "carry" and not (_showroom and _cockpit)
 	_hypnosis_fx.set_active(not _showroom and coach.visible and not run.finished and run.health > 0.0
 		and run.hypnosis_distance_remaining > 0.0, run.time, reduced_motion)
 	opacity = _displayed_alpha * ghost_opacity if coach.visible else 0.0
@@ -387,7 +393,7 @@ func _update_selection(showroom: bool) -> void:
 	_showroom = showroom
 	if not showroom and not _unlocking_coach.is_empty():
 		cancel_coach_unlock()
-	if showroom and not reduced_motion and not (_requested_locked or _displayed_locked):
+	if showroom and not _cockpit and not reduced_motion and not (_requested_locked or _displayed_locked):
 		var fade_step := minf(get_physics_process_delta_time(), 0.1) / 0.2
 		_displayed_alpha = move_toward(_displayed_alpha, 0.0 if coach_id != _requested else 1.0, fade_step)
 		if _displayed_alpha <= 0 and coach_id != _requested:
@@ -453,7 +459,7 @@ func _apply_ground_contact(run: Run, on_road: bool, casts_shadow: bool, road_cam
 	var lift := 0.0 if on_road else maxf(run.jump_height, coach.position.y)
 	if road_camera and not _showroom:
 		Terrain.bend_rigid(coach, road_camera)
-	if on_road:
+	if on_road and coach.visible:
 		_ground_wheels(run, road_camera)
 	_contact.visible = casts_shadow and run.phase != "crashing" and lift < 0.28
 	if _contact.visible:
@@ -475,8 +481,32 @@ func _update_trails(run: Run, masked: bool, color_reveal: float, ghost_opacity: 
 			model, reduced_motion, _displayed_alpha * ghost_opacity)
 
 func _frame() -> void:
-	if _framed_run:
+	if _framed_run and _showroom and _cockpit:
+		camera.frame_cockpit(_framed_run)
+	elif _framed_run:
 		camera.frame(_framed_run, model, companion, _showroom, reduced_motion)
+
+
+func _frame_horizon(show_peaks: bool) -> void:
+	if not show_peaks:
+		if _mountains:
+			_mountains.hide()
+		return
+	if not _mountains:
+		# Deux crêtes au-delà des tronçons, dans le repère du monde.
+		_mountains = preload("res://assets/cockpit-horizon.glb").instantiate()
+		var ridge: MeshInstance3D = _mountains.get_node("Massif")
+		ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_rock = StandardMaterial3D.new()
+		_rock.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_rock.vertex_color_use_as_albedo = true
+		_rock.vertex_color_is_srgb = true
+		_rock.disable_fog = true
+		ridge.material_override = _rock
+		add_child(_mountains)
+	_mountains.show()
+	var shade := maxf(daylight.night, 0.6 * daylight.storm)
+	_rock.albedo_color = Color.WHITE.lerp(Color("#34315c"), shade)
 
 
 func publish_reflections(road_paint: ShaderMaterial) -> void:

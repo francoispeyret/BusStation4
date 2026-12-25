@@ -34,6 +34,8 @@ var talent_refund: int:
 	get: return _store.talent_refund()
 var completed_quests: Dictionary:
 	get: return _store.completed_quests.duplicate()
+var quest_bests: Dictionary:
+	get: return _store.quest_bests.duplicate()
 var unlocked_powers: Array[String]:
 	get: return _store.unlocked_powers.duplicate()
 var feedback: String:
@@ -345,5 +347,13 @@ func show_sharing_status(message: String) -> void:
 	%SharingStatus.visible = not message.is_empty()
 
 
-func save_score(initials: String, score: int, distance: float, difficulty := 0, speedrun_ms := 0) -> bool:
-	return _store.add_score(initials, score, distance, difficulty, speedrun_ms)
+func local_scores() -> Array:
+	return _profiles.local_scores(_store, "score", false)
+
+
+func record_quest_bests(counts: Dictionary) -> void:
+	_store.record_quest_bests(counts)
+
+
+func save_score(initials: String, score: int, distance: float, difficulty := 0, speedrun_ms := 0, coach := "") -> bool:
+	return _store.add_score(initials, score, distance, difficulty, speedrun_ms, coach)

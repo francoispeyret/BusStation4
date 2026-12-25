@@ -116,7 +116,7 @@ func tint_window(paint: StandardMaterial3D, layer: int, opacity := 1.0, reveal :
 func align_ground_horizon(camera: Camera3D) -> void:
 	_set_reflected_sky_parameter(&"ground_horizon", Terrain.ground_horizon(camera))
 
-func sample(run: Run, reduced_motion := false, showroom := false) -> void:
+func sample(run: Run, reduced_motion := false, showroom := false, cockpit := false) -> void:
 	var phase := run.lighting_phase()
 	var clear_night := run.is_clear_night()
 	var cycle := run.lighting_cycle()
@@ -156,6 +156,12 @@ func sample(run: Run, reduced_motion := false, showroom := false) -> void:
 	_apply_ambient(flash)
 	_apply_fog(run.player_count, flash)
 	_apply_sun(showroom, flash)
+	if cockpit:
+		# Depuis le pare-brise, les faces à contre-jour des arbres et des
+		# maisons occupent presque tout le cadre. Éclaircir leurs ombres.
+		environment.ambient_light_color = environment.ambient_light_color.lerp(Color("#ffe7c0"), 0.35 * (1.0 - night))
+		environment.ambient_light_energy *= lerpf(2.8, 1.15, night)
+		sun.light_energy *= 1.22
 	_apply_shadows(phase, cloud_time)
 
 

@@ -197,8 +197,8 @@ func draw_previews(preview: SubViewport, progress: Callable) -> void:
 			progress.call(lerpf(0.50, 0.82, sqrt(fraction)) if lighting == 0 else lerpf(0.82, 0.97, fraction))
 	preview.queue_free()
 
-func set_coach(id: String, locked := false) -> void:
-	_stage.set_coach(id, locked)
+func set_coach(id: String, locked := false, cockpit := false) -> void:
+	_stage.set_coach(id, locked, cockpit)
 
 func set_partner(run: Run, id: String) -> void:
 	_partner = run

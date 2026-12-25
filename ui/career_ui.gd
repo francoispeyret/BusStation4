@@ -147,6 +147,8 @@ func _summary(quests: Career, completed: Dictionary) -> Array:
 
 func prepare_card(run: Run, results: bool) -> void:
 	_credit(run.quests)
+	if results:
+		_profile.record_quest_bests(run.quests.counts)
 	var completed := _profile.completed_quests
 	var heading := "Objectifs"
 	var rows := _objectives(run, completed)

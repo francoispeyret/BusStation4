@@ -71,10 +71,11 @@ func _can_share(run: Run) -> bool:
 	return not run.guidance_enabled and %CabinetOptions.share_scores and not _world.endpoint.is_empty()
 
 
-func sign(run: Run, session: CoopSession, career: bool) -> void:
+func sign(run: Run, session: CoopSession, career: bool, solo_coach := "") -> void:
 	var driver := session.race.players[pending_players[0]] if session else run
+	var coach: String = session.players[pending_players[0]].coach if session else solo_coach
 	if not %CabinetOptions.save_score(%Initials.text, driver.score, driver.distance,
-			driver.peak_difficulty, driver.speedrun_ms):
+			driver.peak_difficulty, driver.speedrun_ms, coach):
 		%Initials.grab_focus()
 		%Summary.text = "%d points · %s" % [driver.score, %CabinetOptions.feedback]
 		return

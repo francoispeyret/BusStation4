@@ -32,6 +32,7 @@ static var _version_pattern := RegEx.create_from_string("^[0-9]+[.][0-9]+[.][0-9
 
 var values := DEFAULTS.duplicate()
 var completed_quests := {}
+var quest_bests: Dictionary[String, int] = {}
 var unlocked_powers: Array[String] = []
 var _powers_unsaved := false
 var feedback := ""
@@ -155,6 +156,7 @@ func _read_career(profile: Dictionary) -> void:
 		for id in quests:
 			if id is String and quests[id] is bool and quests[id] and Career.valid_id(id):
 				completed_quests[id] = true
+	_merge_quest_bests(profile.get("quest_bests"))
 	var balance = profile.get("talent_points")
 	values.talent_points = int(balance) if _valid("talent_points", balance) else 0
 	# JSON relit aussi les entiers comme des flottants. Isoler les entrées invalides.
@@ -173,6 +175,28 @@ func _read_career(profile: Dictionary) -> void:
 			if rank >= 0 and rank <= Talents.LIMITS[id]:
 				ranks[id] = int(rank)
 	values.talent_ranks = ranks
+
+
+func _merge_quest_bests(records: Variant) -> bool:
+	var improved := false
+	if records is Dictionary:
+		for family in Career.TARGETS:
+			var value = records.get(family)
+			if _whole(value) and value > quest_bests.get(family, 0) and value <= 9007199254740991:
+				quest_bests[family] = int(value)
+				improved = true
+	return improved
+
+
+# Records d’une seule course, sans effet sur la validation des paliers.
+func record_quest_bests(counts: Dictionary) -> void:
+	if _base_dir.is_empty() or not _merge_quest_bests(counts):
+		return
+	var profile = _editable_cabinet(_player_path)
+	if profile != null:
+		_merge_quest_bests(profile.get("quest_bests"))
+		profile.quest_bests = quest_bests
+		write_json(_player_path, profile)
 
 
 func complete_quest(id: String) -> int:
@@ -365,7 +389,7 @@ static func valid_version(version: Variant) -> bool:
 	return version is String and version.length() <= 64 and _version_pattern.search(version) != null
 
 
-func add_score(text: String, score: int, distance: float, difficulty := 0, speedrun_ms := 0) -> bool:
+func add_score(text: String, score: int, distance: float, difficulty := 0, speedrun_ms := 0, coach := "") -> bool:
 	if _base_dir.is_empty():
 		return false
 	var name := initials(text)
@@ -377,6 +401,8 @@ func add_score(text: String, score: int, distance: float, difficulty := 0, speed
 		return false
 	var id := "score-%d-%s.json" % [int(Time.get_unix_time_from_system() * 1e6), _unique_suffix()]
 	var row := {"name": name, "score": score, "distance": floori(distance), "version": game_version()}
+	if coach in COACHES:
+		row.coach = coach
 	if difficulty > 0:
 		row.difficulty = difficulty
 	if speedrun_ms > 0:
@@ -410,7 +436,10 @@ func top_scores(metric := "score", legacy := false, directory := "") -> Array:
 	var rows := _read_scores(folder, legacy)
 	if folder == _base_dir:
 		rows.merge(_session_scores)
-	return _best(rows, metric)
+	var best := _best(rows, metric)
+	for i in best.size():
+		best[i].personal_best = folder == _base_dir and i == 0
+	return best
 
 
 static func _read_scores(folder: String, legacy: bool) -> Dictionary:

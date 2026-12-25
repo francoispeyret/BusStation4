@@ -24,6 +24,7 @@
 [ext_resource type="Script" path="res://ui/radar_flash.gd" id="radar_flash"]
 [ext_resource type="Texture2D" path="res://assets/busstation4-title.png" id="10"]
 
+[ext_resource type="Script" path="res://ui/cockpit/cockpit.gd" id="cockpit"]
 [ext_resource type="Script" path="res://ui/menu_layout.gd" id="layout"]
 [ext_resource type="Script" path="res://ui/home_fleet.gd" id="home_fleet"]
 [ext_resource type="Script" path="res://ui/guidance_button.gd" id="guidance_button"]
@@ -744,6 +745,12 @@ visible = false
 theme_type_variation = &"ExpressLink"
 icon = ExtResource("express-download")
 text = "Enregistrer le rapport"
+
+[node name="Cockpit" type="Control" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+visible = false
+mouse_filter = 2
+script = ExtResource("cockpit")
 
 [node name="ProfilePicker" parent="UI/Screen" instance=ExtResource("profiles")]
 unique_name_in_owner = true

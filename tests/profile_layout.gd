@@ -100,7 +100,7 @@ func _run() -> void:
 		_check(game.profiles.create(0, "Noé", 6) and game.profiles.create(2, "Sacha", 3), "Profils de test")
 		root.add_child(game)
 		# Le premier rendu peut encore retirer le focus initial sur macOS.
-		# Attendre la réactivation avant les clics pour ne pas refermer le menu du profil.
+		# Attendre la réactivation avant les clics de sélection.
 		for frame in 120:
 			await process_frame
 			if DisplayServer.window_is_focused():
@@ -120,6 +120,7 @@ func _exercise(game: Node) -> void:
 	var name_field: LineEdit = picker.get_node("%PlayerName")
 	var create: Button = picker.get_node("%Create")
 	var menu: MenuButton = game.get_node("%ProfileMenu")
+	var mirror: Button = game.get_node("%Cockpit/Mirror")
 	await _capture("selection")
 	_check_picker(picker)
 	_check(slots.size() == Profiles.COUNT and portraits.size() == Profiles.AVATAR_COUNT, "Nombre de profils et d’avatars")
@@ -149,17 +150,14 @@ func _exercise(game: Node) -> void:
 	await _capture("accueil")
 	_check(game.active_slot == 1 and game.profiles.get_profile(1) == {"name": PLAYER_NAME, "avatar": 0},
 		"Le nom de 16 lettres et le portrait sont enregistrés")
-	_check_layout([menu, game.get_node("%More"), game.get_node("%Primary"), game.get_node("%Fleet")])
-	_click(menu.get_global_rect())
-	await _capture("menu")
-	var popup := menu.get_popup()
-	_check(popup.visible and popup.item_count == 1 and popup.get_item_text(0) == "Se déconnecter",
-		"L’avatar ouvre uniquement la déconnexion")
-	var bounds := Rect2(popup.position, popup.size)
-	_check(root.get_visible_rect().encloses(bounds), "La déconnexion reste dans la fenêtre")
-	_click(bounds)
+	_check_layout([mirror, game.get_node("%More"), game.get_node("%Primary"),
+		game.get_node("%Garage"), game.get_node("%Guidance")])
+	_check(not menu.is_visible_in_tree() and PLAYER_NAME in mirror.tooltip_text,
+		"Le rétroviseur identifie le profil actif")
+	_click(mirror.get_global_rect())
 	await _capture("retour")
-	_check(game.active_slot == -1 and picker.is_visible_in_tree(), "Le clic déconnecte le joueur")
+	_check(game.active_slot == -1 and picker.is_visible_in_tree() and not menu.get_popup().visible,
+		"Un seul clic sur le rétroviseur ramène au choix des profils")
 	if game.active_slot != -1:
 		return
 	_check_picker(picker)
@@ -174,5 +172,5 @@ func _exercise(game: Node) -> void:
 	await process_frame
 	_check(game.profiles.get_profile(1).avatar == 0, "Retour sans modification de l’avatar")
 	_click(slots[2].get_global_rect())
-	_check(game.active_slot == 2 and game.menu.profile.name == "Sacha" and menu.text.is_empty() and menu.icon == portraits[3].icon,
-		"Un autre joueur retrouve son profil avec le portrait seul dans le bandeau")
+	_check(game.active_slot == 2 and mirror.is_visible_in_tree() and "Sacha" in mirror.tooltip_text
+		and game.menu.profile.name == "Sacha" and menu.text.is_empty() and menu.icon == portraits[3].icon, "Un autre joueur retrouve son nom et son portrait")

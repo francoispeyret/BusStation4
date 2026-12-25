@@ -1,0 +1,421 @@
+"""Blender 5.1 : blender -b -t 4 --factory-startup --python-exit-code 1 -P tools/cockpit/build.py [-- fichier.blend].
+
+Les coordonnées de dessin sont celles du pare-brise (1670 × 940).
+Un objet par pièce articulée, un matériau commun teinté aux sommets.
+"""
+import bpy
+import sys
+import xml.etree.ElementTree as ET
+from math import cos, sin, tau, radians, hypot
+from pathlib import Path
+from mathutils import Vector
+
+HERE = Path(__file__).resolve().parent
+PROJECT = HERE.parents[1]
+bpy.ops.wm.read_factory_settings(use_empty=True)
+font = bpy.data.fonts.load(str(PROJECT / "assets/fonts/Quicksand-Bold.ttf"))
+icons = {item.attrib["id"]: item for item in ET.parse(HERE / "icons.svg").getroot()}
+material = bpy.data.materials.new("Email")
+nodes = material.node_tree.nodes
+paint = nodes.new("ShaderNodeVertexColor")
+paint.layer_name = "Color"
+material.node_tree.links.new(paint.outputs["Color"], nodes.get("Principled BSDF").inputs["Base Color"])
+
+INK, CREAM, WHITE = "55273f", "ffe5bb", "fffaf0"
+RED, TRIM, GOLD = "c52538", "632031", "ffb128"
+WALNUT, DARK, SHADE = "52303d", "312534", "170f1d"
+SEA = "028899"
+
+
+def rgb(value, factor=1):
+    if isinstance(value, str):
+        value = value.lstrip("#")
+        value = tuple((int(value[i:i+2], 16) / 255.0) ** 2.2 for i in [0, 2, 4])
+    return tuple(c * factor for c in value)
+
+
+def oval(x, y, w, h, count=32):
+    return [(x + w*cos(tau*i/count), y + h*sin(tau*i/count)) for i in range(count)]
+
+
+def rounded(x, y, w, h, r, n=5):
+    r = min(r, w/2 - .01, h/2 - .01)
+    pts = []
+    for side, (cx, cy) in enumerate([(x+w-r, y+h-r), (x+r, y+h-r), (x+r, y+r), (x+w-r, y+r)]):
+        for i in range(n+1):
+            angle = (side + i/n) * tau/4
+            pts.append((cx + r*cos(angle), cy + r*sin(angle)))
+    return pts
+
+
+def transform(x, y, d):
+    return Vector(((x-835)*.01, -d*.01, (470-y)*.01))
+
+
+class Part:
+    def __init__(self, name, x=835, y=470, depth=0):
+        self.name = name
+        self.origin = transform(x, y, depth)
+        self.verts, self.colors, self.faces = [], [], []
+        self.gradient = None
+
+    def vertex(self, point, d, color):
+        x, y = point
+        self.verts.append(transform(x, y, d)-self.origin)
+        self.colors.append((*rgb(color, self.gradient(x,y) if self.gradient else 1), 1.0))
+        return len(self.verts)-1
+
+    def plate(self, points, d, color):
+        ids = [self.vertex(p, d, color) for p in points]
+        area = sum(x*points[(i+1)%len(ids)][1]-y*points[(i+1)%len(ids)][0] for i,(x,y) in enumerate(points))
+        self.faces.append(ids[::-1] if area > 0 else ids)
+
+    def skin(self, layers, cap=True, closed=True):
+        # Profil moulé en plusieurs anneaux, du dos vers la face visible.
+        previous = []
+        for points, d, color in layers:
+            ring = [self.vertex(p, d, color) for p in points]
+            if previous:
+                for i in range(0 if closed else 1, len(ring)):
+                    self.faces.append([previous[i], previous[i-1], ring[i-1], ring[i]])
+            previous = ring
+        if cap:
+            self.faces.append(previous[::-1])
+
+    def box(self, x, y, w, h, r, d, color, b=4, n=4):
+        b = min(b, r*.94)
+        self.gradient = lambda px, py: 1.14 - .24*(py-y)/h
+        self.skin([(rounded(x+i*b, y+i*b, w-2*i*b, h-2*i*b, r-i*b, n), d+z*b, rgb(color, k))
+                   for i,z,k in [(0,-1.25,.4),(.36,-.19,1.09),(1,0,1)]])
+        self.gradient = None
+
+    def disk(self, x, y, r, d, color, b=3, n=32):
+        self.skin([(oval(x,y,r-i*b,r-i*b,n), d+z*b, rgb(color,k))
+                   for i,z,k in [(0,-1.25,.4),(.2,-.4,.89),(1,0,1)]])
+
+    def line(self, pts, width, d, color, closed=False, relief=False):
+        normals = []
+        for i, p in enumerate(pts):
+            a = pts[i-1] if i or closed else p
+            b = pts[(i+1)%len(pts)] if i+1 < len(pts) or closed else p
+            dx, dy = b[0]-a[0], b[1]-a[1]
+            length = max(.001, hypot(dx, dy))
+            normals.append((dy/length, -dx/length))
+        profile = [(1,0,1),(-1,0,1)]
+        if relief:
+            profile = [(1,-.8,.35),(.72,-.18,.92),(.12,0,1.12),(-.65,-.14,1),(-1,-.78,.44)]
+        self.skin([([(x+v*width*.5*nx, y+v*width*.5*ny) for (x,y),(nx,ny) in zip(pts,normals)],
+                    d+z*width*.5, rgb(color,k)) for v,z,k in profile], False, closed)
+
+    def label(self, text, x, y, px, d, color):
+        # Faces de lettrage en relief. Pas de parois invisibles par glyphe.
+        curve = bpy.data.curves.new("Quicksand", "FONT")
+        curve.font, curve.body, curve.resolution_u = font, text, 2
+        curve.size = px * 1.37
+        obj = bpy.data.objects.new("Gabarit", curve)
+        bpy.context.collection.objects.link(obj)
+        evaluated = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        mesh = evaluated.to_mesh()
+        lo = Vector((min(v.co.x for v in mesh.vertices), min(v.co.y for v in mesh.vertices)))
+        hi = Vector((max(v.co.x for v in mesh.vertices), max(v.co.y for v in mesh.vertices)))
+        center = (lo+hi)*.5
+        base = len(self.verts)
+        for v in mesh.vertices:
+            self.vertex((x+v.co.x-center.x, y-v.co.y+center.y), d, color)
+        for f in mesh.polygons:
+            self.faces.append([base+i for i in f.vertices])
+        evaluated.to_mesh_clear()
+        bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.curves.remove(curve)
+
+    def icon(self, name, x, y, size, d, color=INK, stroke=2.1):
+        unit = size/24
+        for e in icons[name]:
+            a = e.attrib
+            if e.tag.endswith("circle"):
+                r = unit*float(a["r"])
+                pts = oval(x+(float(a["cx"])-12)*unit, y+(float(a["cy"])-12)*unit, r, r, 20)
+            else:
+                pts = [(x+(float(u)-12)*unit, y+(float(v)-12)*unit)
+                       for u,v in (s.split(",") for s in a["points"].split())]
+            if "fill" in a:
+                self.plate(pts, d, a["fill"])
+            self.line(pts, stroke*unit, d+.15, color, not e.tag.endswith("polyline"))
+            d += .32
+
+    def finish(self, uv_rect=None):
+        mesh = bpy.data.meshes.new(self.name)
+        mesh.from_pydata(self.verts, [], self.faces)
+        mesh.update()
+        attr = mesh.color_attributes.new("Color", "BYTE_COLOR", "POINT")
+        for entry, color in zip(attr.data, self.colors):
+            entry.color = color
+        mesh.color_attributes.active_color = attr
+        if uv_rect:
+            x,y,w,h = uv_rect
+            layer = mesh.uv_layers.new()
+            for loop in mesh.loops:
+                v = self.verts[loop.vertex_index] + self.origin
+                layer.data[loop.index].uv = ((v.x*100+835-x)/w, 1-(470-v.z*100-y)/h)
+        obj = bpy.data.objects.new(self.name, mesh)
+        bpy.context.collection.objects.link(obj)
+        obj.location = self.origin
+        mesh.materials.append(material)
+        return obj
+
+
+def dashboard():
+    # Moulures du toit, pare-brise et montants.
+    p = Part("Roof")
+    p.box(-1100,-95,3870,139,23,1,DARK,10)
+    p.box(-1100,-105,3870,138,20,9,"a41a27",12)
+    p.line([(0,23),(1670,23)],3,10,RED)
+    p.finish()
+    for right in [False, True]:
+        p = Part("RightPost" if right else "LeftPost")
+        def at(x):
+            return 1670-x if right else x
+        p.plate([(at(-90),0),(at(82),0),(at(29),600),(at(75),680),(at(-90),680)], 2,RED)
+        edge = [(at(x), y) for x,y in [(86,-10),(76,100),(30,530),(29,565),(34,591),(45,610),(83,634)]]
+        for offset, width, color, d in [(-24,64,TRIM,7),(-18,37,RED,13),(0,17,DARK,20),(6,3,"845248",23)]:
+            p.line([(x+(-offset if right else offset), y) for x,y in edge],width,d,color,relief=True)
+        p.finish()
+    p = Part("Dashboard")
+    p.box(-1100,640,3870,500,40,4,SEA,20)
+    p.box(-1100,634,3870,280,42,9,"09586a",22)
+    p.box(-990,629,3650,277,49,15,GOLD,14)
+    p.box(-980,616,3600,282,50,24,RED,16)
+    p.box(-170,602,965,424,110,18,RED,38)
+    p.box(-76,618,867,395,102,25,TRIM,20)
+    p.box(-56,632,833,377,86,33,DARK,19)
+    rim = [(-50,715),(-34,677),(-12,649),(23,627),(67,614),(125,606),(226,601),
+           (423,596),(593,599),(685,605),(739,614),(779,631),(798,641),(880,640),
+           (1100,634),(1340,630),(1540,632),(1600,636),(1647,645),(1685,679)]
+    p.line(rim,34,41,"a71d34",relief=True)
+    p.line([(x,y-6) for x,y in rim],12,44,"ed5554",relief=True)
+    p.line([(x,y-10) for x,y in rim],2.2,45,"ffafa0")
+    p.box(780,647,884,242,46,41,"741b2a",11,8)
+    p.box(791,657,863,221,38,45,"201824",9,8)
+    p.box(797,663,851,210,34,48,"3d3039",8,8)
+    p.box(34,867,199,168,26,47,"181621",10)
+    for i in range(7):
+        p.box(49,876+i*13,166,9,4,52,"40343e",3,2)
+    p.box(912,912,164,50,14,32,DARK,6)
+    p.box(925,919,138,27,9,37,SHADE,4)
+    for x in (856,1588):
+        p.disk(x,929,13,31,"09434e",4,16)
+        p.disk(x,928,10,36,"d4a674",4,16)
+        p.line([(x-4,932),(x+4,924)],2,37,DARK)
+    p.box(240,630,500,207,80,40,"4f3d41",12,8)
+    p.box(248,635,484,191,74,45,"141622",12,8)
+    p.box(256,641,468,177,70,50,"2d2932",12,8)
+    for i, (x, y, r) in enumerate([(385,748,91),(609,743,80)]):
+        p.disk(x,y,r+8,55,"18151f",7,52)
+        p.disk(x,y,r,62,"ecb376",5,52)
+        p.disk(x,y,r-5,64,"231c29",5,52)
+        for tick in range(25):
+            a = radians(150+tick*10)
+            def radial(radius):
+                return x+cos(a)*radius, y+sin(a)*radius
+            major = tick%4 == 0
+            color = "ff4630" if i and tick > 19 else CREAM
+            p.line([radial(r-7),radial(r-(20 if major else 13))],3.7 if major else 1.9,66,color)
+            if major:
+                tx, ty = radial(r-33)
+                p.label(str(tick//4*(1 if i else 20)),tx,ty-(6 if tick == 24 else 0),16,67,color)
+        if i:
+            p.box(x-10,y+17,19,24,4,68,CREAM,2,2)
+            p.plate(rounded(x-6,y+21,11,8,2,2),69,DARK)
+            p.line([(x+7,y+24),(x+14,y+35),(x+17,y+34),(x+17,y+22),(x+13,y+19)],2.3,69,CREAM)
+        else:
+            p.label("km/h",x,y+34,16,67,CREAM)
+        needle = Part("Fuel" if i else "Speed",x,y,70)
+        needle.disk(x,y,13,71,"140e1d",3,16)
+        needle.plate([(x-9,y-4),(x+r-14,y-1.6),(x+r-14,y+1.6),(x-9,y+4)],73,"ff7209")
+        needle.disk(x,y,8,77,"ff8c17",2,16)
+        needle.finish()
+    p.finish()
+
+
+def wheel():
+    x,y = 493,871
+    p = Part("Wheel",x,y,115)
+    p.line(oval(x,y,283,283,88),62,129,"402333",True,True)
+    p.line(oval(x,y,287,287,88),45,131,"683e47",True,True)
+    p.line(oval(x,y,309,309,88),3,120,"8e625e",True)
+    for i in range(80):
+        a = i*tau/80
+        p.line([(x+266*cos(a+t),y+266*sin(a+t)) for t in (0,.039)],2.4,128,"bc7055")
+    for a in (0, tau/4, tau/2):
+        def local(dx, dy):
+            return x+dx*cos(a)-dy*sin(a), y+dx*sin(a)+dy*cos(a)
+        p.plate([local(60,-61),local(263,-33),local(265,30),local(70,36)],101,"6e4234")
+        p.plate([local(60,-61),local(263,-33),local(263,12),local(80,15)],104,"e9ae73")
+        p.line([local(65,-57),local(260,-31)],5,106,"ffdda5")
+    for a in (radians(216), radians(324)):
+        p.line([(x+r*cos(a),y+r*sin(a)) for r in (253,314)],5,132,"261626")
+    p.disk(x,y,98,126,DARK,18,52)
+    p.disk(x,y,91,141,WALNUT,18,52)
+    p.finish()
+    p = Part("Horn",x,y,151)
+    for r,d,c,b in [(67,145,"291825",6),(61,154,GOLD,8),(53,157,"d32b28",5)]:
+        p.disk(x,y,r,d,c,b,48)
+    shape = [(x+dx,y+dy) for dx,dy in [(-47,12),(-26,-7),(-9,6),(12,-23),(48,6)]]
+    p.plate(shape+[(x+47,y+12),(x+37,y+30),(x+21,y+43),(x,y+48),(x-20,y+44),(x-38,y+29)],159,SEA)
+    p.plate(shape+[(x+47,y+17),(x+13,y-2),(x-7,y+15),(x-24,y+5),(x-46,y+18)],161,CREAM)
+    p.finish()
+
+
+def controls():
+    p = Part("Sockets")
+    sockets = Part("Keybeds", 1223, 775, 55)
+    for name,x,y,w,h,color,icon,text,px in [
+        ("Play",821,683,217,84,"f15912","person","jouer",39),
+        ("Coop",821,782,217,84,"00afe5","group","coop",39),
+        ("Load",1052,683,88,84,CREAM,"folder","",0),
+        ("LoadCoop",1052,782,88,84,CREAM,"folder","",0),
+        ("Workshop",1156,683,221,84,CREAM,"spanner","Garage",32),
+        ("Hangar",1156,782,221,84,CREAM,"hangar","Hangar",32),
+        ("Settings",1393,683,231,84,CREAM,"settings","Réglages",32),
+        ("More",1393,782,231,84,CREAM,"","",0),
+        ("Quit",82,655,124,39,"543249","","Quitter",19),
+        ("Guidance",46,712,127,61,CREAM,"","Guidage",18),
+        ("Selector",14,791,171,54,CREAM,"","",0),
+    ]:
+        cx,cy = x+w/2, y+h/2
+        r = 19 if w>200 else 14
+        base = sockets if x > 800 else p
+        base.plate(rounded(x-5,y-3,w+10,h+15,r+5,4),53,SHADE)
+        base.plate(rounded(x-1,y+2,w+2,h+6,r+1,4),60,rgb(color,.43))
+        key = Part(name,cx,cy,67)
+        key.box(x,y,w,h,r,70,color,5,5)
+        ink = INK if color == CREAM else WHITE
+        if icon:
+            key.icon(icon,x+(40 if name == "Settings" else 45) if text else cx,cy,45 if name=="Coop" else 40,72,ink)
+        if text:
+            key.label(text,cx+(26 if icon else 0),cy-(16 if name=="Guidance" else 0),px,73,ink)
+        if name == "More":
+            for dx,dy in [(36,7),(7,36)]:
+                key.box(cx-dx/2,cy-dy/2,dx,dy,3,73,INK,1,3)
+        if name == "Selector":
+            for s in (-1,1):
+                key.line([(cx+s*63,cy-8),(cx+s*71,cy),(cx+s*63,cy+8)],5,73,INK)
+        key.finish()
+    p.finish()
+    sockets.finish()
+    for active in (False,True):
+        p = Part("GuideOn" if active else "GuideOff",109,752,74)
+        p.box(81,740,56,24,12,74,"008c82" if active else INK,3)
+        p.disk(125 if active else 93,752,10,78,WHITE,3,20)
+        p.finish()
+        p = Part("Speaker" if active else "Muted",48,676,70)
+        p.disk(48,676,22,69,"543249",4,24)
+        p.icon("audio" if active else "mute",48,676,25,71,CREAM)
+        p.finish()
+
+
+def mirror():
+    p = Part("Mirror",1411,116,82)
+    p.box(1353,-32,102,92,16,24,"382630",9)
+    p.box(1374,-27,60,78,9,38,"99644a",8)
+    p.box(1179,25,464,182,70,69,"241724",14,9)
+    p.box(1184,28,454,174,66,79,"65424a",10,9)
+    p.box(1191,34,440,162,61,83,"201a24",9,9)
+    p.line([(1254,31),(1532,31),(1580,32),(1601,38)],2,80,"c28872")
+    p.finish()
+    p = Part("Glass",1411,115,84)
+    bounds = (1199,41,424,148)
+    p.plate(rounded(*bounds,54,10),84,"95c8dc")
+    p.finish(bounds)
+    p = Part("Pine",1430,200,45)
+    p.line([(1422,195),(1425,228),(1430,240),(1435,228),(1439,195)],4,42,"ffad25",relief=True)
+    p.box(1422,289,16,36,5,46,"715338",4)
+    for i, (w,y) in enumerate([(38,312),(33,292),(24,271)]):
+        x = 1430
+        d = 49+i*4
+        points = [(x-w,y-5),(x-4,y-34),(x+3,y-34),(x+w,y-5),(x+w-1,y),(x-w+2,y)]
+        p.plate(points,d-2,"123f32")
+        p.plate([(px,py-3) for px,py in points],d,["28723d","43963e","7cb338"][i])
+        p.plate([(x-2,y-36),(x+w-3,y-6),(x+10,y-9)],d+.5,"a5c43e")
+        p.line([(x-w+3,y-10),(x-4,y-36)],2,d+1,"b0d053")
+    p.disk(1430,240,5,65,GOLD,2,12)
+    p.finish()
+
+
+def papers():
+    p = Part("Visor",428,29,90)
+    p.box(49,-164,758,263,38,96,"d58722",13,8)
+    p.box(50,-180,757,272,40,107,"eebc85",18,8)
+    p.line([(78,77),(115,82),(684,82),(775,78)],3,108,"ffd09e")
+    for x,c in [(581,SEA),(639,RED)]:
+        p.plate([(x,-80),(x+46,-80),(x-29,86),(x-76,86)],109,c)
+    p.box(311,-150,72,250,10,114,DARK,6)
+    p.box(318,-151,58,248,7,118,WALNUT,4)
+    p.line(rounded(311,71,71,26,6,3),6,123,"a2623a",True,True)
+    p.line([(316,78),(376,78)],4,126,GOLD)
+    p.finish().rotation_euler.y = radians(2.4)
+    for first in (True,False):
+        x,y,w,h = (79,52,702,110) if first else (108,124,626,80)
+        p = Part("Objectives" if first else "Ranking",x+w/2,y,63 if first else 50)
+        d = 64 if first else 47
+        p.box(x,y,w,h,7,d,"ffcb5c" if first else "fff0da",5)
+        p.icon("crown" if first else "trophy",341 if first else 333,126 if first else 182,
+               44 if first else 32,d+1,"b86a0d",1.65)
+        p.label("Objectifs" if first else "Classement",475 if first else 460,126 if first else 182,
+                41 if first else 34,d+2,INK)
+        p.finish()
+    p = Part("ObjectiveSheet",410,100,183)
+    p.box(55,83,730,497,21,174,"c98428",9)
+    p.box(40,76,734,502,19,183,"ffce68",9,8)
+    p.line([(71,111),(66,521),(67,548)],2,185,"ffd991")
+    p.finish()
+    p = Part("RankingSheet",765,100,191)
+    p.box(114,95,1300,615,31,180,"e79421",12,8)
+    p.box(116,94,1296,608,30,188,"ffb938",10,8)
+    p.box(143,130,1244,557,23,194,"c58039",9)
+    p.box(144,127,1242,555,22,201,"fff0d9",8)
+    for x,s in [(144,1),(1386,-1)]:
+        p.plate([(x,605),(x+s*78,683),(x+s*8,683),(x,675)],202,"ef9a14")
+        p.line([(x,605),(x+s*78,683)],3,204,"ffda71")
+    for x in [282,1148]:
+        p.line(rounded(x,94,25,58,11,5),7,210,"9b5311",True,True)
+        p.line(rounded(x,93,25,58,11,5),4,212,GOLD,True,True)
+    p.finish()
+
+
+dashboard()
+wheel()
+controls()
+mirror()
+papers()
+# Les variantes et les panneaux sont pilotés dans Godot.
+for name, degrees in [("Speed", 258), ("Fuel", 314)]:
+    bpy.data.objects[name].rotation_euler.y = radians(degrees)
+for name in ("Muted","GuideOn","ObjectiveSheet","RankingSheet"):
+    bpy.data.objects[name].hide_set(True)
+if "--" in sys.argv:
+    camera = bpy.data.cameras.new("Poste de conduite")
+    camera.type = 'ORTHO'
+    camera.ortho_scale = 16.7
+    view = bpy.data.objects.new("Camera", camera)
+    bpy.context.collection.objects.link(view)
+    view.location.y = -5
+    view.rotation_euler.x = radians(90)
+    scene = bpy.context.scene
+    scene.camera = view
+    scene.render.resolution_x, scene.render.resolution_y = 1670, 940
+    scene.render.engine = "BLENDER_WORKBENCH"
+    scene.display.shading.color_type = "VERTEX"
+    for area in bpy.context.screen.areas:
+        if area.type == "VIEW_3D":
+            area.spaces.active.region_3d.view_perspective = "CAMERA"
+            area.spaces.active.shading.color_type = "VERTEX"
+            area.spaces.active.overlay.show_overlays = False
+    bpy.ops.file.pack_all()
+    bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[sys.argv.index("--")+1]).resolve()), compress=True)
+    bpy.data.objects.remove(view, do_unlink=True)
+print("Cockpit:",len(bpy.context.scene.objects),"objects,",
+      sum(len(obj.data.loop_triangles) for obj in bpy.context.scene.objects),"triangles")
+bpy.ops.export_scene.gltf(filepath=str(PROJECT / "assets/cockpit.glb"), export_format="GLB",
+                          export_animations=False, export_vertex_color="ACTIVE",
+                          export_cameras=False, export_lights=False, export_yup=True)

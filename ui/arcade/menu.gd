@@ -69,6 +69,10 @@ func dismiss_panel() -> bool:
 # Un panneau ouvert reçoit la suite de l’événement via Godot. L’arcade ne
 # doit ni piloter le bus ni déclencher la pause derrière ce panneau.
 func handle_input(event: InputEvent, selector: DebugSelector) -> bool:
+	if %Cockpit.visor.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		%Cockpit.fold()
+		return true
 	if %Signing.is_visible_in_tree() and gamepad_ui.handle_text(event, %Initials, %SaveScore, true):
 		get_viewport().set_input_as_handled()
 		return true
@@ -146,6 +150,8 @@ func close_panel() -> void:
 	var opener := panel_opener
 	set_panel(null)
 	if active_panel == null:
+		if opener == %Scores and %Cockpit.visible:
+			opener = %Cockpit.get_node("Ranking")
 		if is_instance_valid(opener) and opener.is_visible_in_tree() and not opener.disabled:
 			opener.grab_focus()
 		else:
@@ -230,6 +236,9 @@ func focus_entry() -> void:
 
 
 func update_focus_links() -> void:
+	if %Cockpit.visible:
+		%Cockpit.focus_links()
+		return
 	var active := not gamepad_ui.confirm_glyph().is_empty()
 	%PanelBack.focus_neighbor_bottom = %PanelBack.get_path_to(%TrailerButton) if active_panel == %CreditsPanel else NodePath()
 	%Scores.focus_neighbor_bottom = %Scores.get_path_to(%Guidance) if home and %Fleet.visible and not %Guidance.disabled else NodePath()

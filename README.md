@@ -14,29 +14,31 @@ Le **crayon** sur un profil permet de modifier le nom et l’avatar sans perdre 
 
 Si vous jouiez déjà, choisissez **Reprendre** sur le **profil 01** et donnez-lui un nom et un avatar. Votre progression et vos courses sauvegardées restent disponibles sur cet emplacement. Les deux autres permettent de démarrer une carrière indépendante.
 
-Pour changer de joueur depuis l’accueil, ouvrez le menu de votre avatar en haut à droite et choisissez **Se déconnecter**. Vous revenez alors aux trois profils. Chaque profil conserve son bus, ses déblocages, ses objectifs, ses talents, ses scores et ses sauvegardes. Le son, l’affichage et les commandes restent communs à tous les joueurs.
+Pour changer de joueur depuis l’accueil, cliquez sur le **rétroviseur** en haut à droite. Il affiche le regard de votre avatar et vous ramène directement aux trois profils. Chaque profil conserve son bus, ses déblocages, ses objectifs, ses talents, ses scores et ses sauvegardes. Le son, l’affichage et les commandes restent communs à tous les joueurs.
 
-À l’accueil, choisissez **Jouer en solo** ou **Jouer en coop** pour partir. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
+Sur le tableau de bord, choisissez **jouer** pour partir en solo ou **coop** pour jouer à deux. Le dossier à côté de chaque bouton ouvre les sauvegardes correspondantes. Les flèches en bas à gauche font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
+
+Dépliez **Objectifs** ou **Classement** sous le pare-soleil. La flèche de la fiche, **Échap** ou **B / rond** la replie. Le klaxon au centre du volant, le sapin et les deux cadrans réagissent aussi au clic.
 
 La maison en haut à gauche permet de revenir à l’accueil. La caméra met une seconde pour passer de l’accueil au **Garage** ou au **Hangar**. Le hangar est encore en chantier.
 
 La pastille rouge sur le **Garage** indique le nombre de points de talent à dépenser. Dans **Réglages → Audio**, ramenez le **Volume général** à zéro pour couper le son. Remontez-le pour retrouver le mixage de la musique et des effets sonores.
 
-L’onglet **+** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits.
+Le bouton **+** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits.
 
 En pause (**P** ou **Échap**) et en fin de course, ouvrez **Commandes** pour consulter les raccourcis du clavier ou de la manette et modifier les touches du clavier. **Plus** donne accès aux crédits, au test de performances en solo et au bouton **Quitter**.
 
 Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revoir le montage de la version 0.92.0 en temps réel. Vous pouvez aussi le lancer pendant une pause en solo ou en coop. **Échap**, la touche de retour de la manette, un clic ou un appui sur l’écran vous ramènent aux crédits. La musique suit le volume **Musique** des réglages audio.
 
-![L’Alpin sur la route à côté des boutons de départ](docs/media/accueil-depart-express.png)
+![Le tableau de bord de L’Alpin et la route en vue conducteur](docs/media/accueil-depart-express.png)
 
-**En préparation** · [Le menu depuis la cabine](docs/menu-cabine.md) présente les trois maquettes de l’accueil, des objectifs et du classement. Ces écrans ne sont pas encore intégrés au jeu.
+[Le menu depuis la cabine](docs/menu-cabine.md) présente les trois maquettes de l’accueil, des objectifs et du classement.
 
 ## Guidage
 
 Avec le **guidage**, le bus suit les virages automatiquement. Dirigez-le à gauche ou à droite pour éviter un obstacle, puis relâchez la direction. Le bus garde sa position sur la chaussée. Un appui prolongé s’arrête à la voie extérieure. Les esquives, les collisions et les glissades restent actives.
 
-- **En solo**, utilisez l’interrupteur **Guidage** à gauche du sélecteur de bus. Il passe au vert quand le guidage est activé. Chaque profil garde son choix.
+- **En solo**, utilisez l’interrupteur **Guidage** au-dessus du sélecteur de bus. Il passe au vert quand le guidage est activé. Chaque profil garde son choix.
 - **En coop locale ou en LAN**, chaque pilote a son bouton **Guidage** dans **Choix des bus**. Cliquez dessus ou appuyez sur une de vos touches de drift (**L1 / R1** ou **LB / RB** à la manette) avant le départ. En course, ces commandes retrouvent leur rôle d’esquive.
 
 Une sauvegarde conserve le réglage de chaque bus au moment de la course. En solo, une course guidée compte pour votre carrière et le classement local. Elle reste hors du classement mondial, même si le partage est activé.
@@ -53,7 +55,7 @@ Les huit derniers motifs sont exclus du tirage suivant, y compris en miroir. En 
 
 ## Classements local et mondial
 
-Dans **Classement**, l’onglet **Local** réunit les dix meilleurs résultats de chaque profil de l’appareil pour la version installée, même hors connexion. **Mondial solo** et le [top 100 sur le web](https://bs4-classement.gamestation4.workers.dev/) affichent les records de la dernière version publique, avec une place par profil et par tableau. Cochez **Toutes versions** pour comparer les résultats des différentes versions. La dernière colonne indique la version de chaque résultat. Un tiret signale un ancien score local enregistré sans numéro de version.
+Dans **Classement**, l’onglet **Local** réunit les dix meilleurs résultats de chaque profil de l’appareil pour la version installée, même hors connexion. **Mondial solo** et le [top 100 sur le web](https://bs4-classement.gamestation4.workers.dev/) affichent les records de la dernière version publique, avec une place par profil et par tableau. Le bouton **Détails** ouvre les autres statistiques. Cochez **Toutes versions** pour comparer les résultats des différentes versions. La dernière colonne indique la version de chaque résultat. Un tiret signale un ancien score local enregistré sans numéro de version.
 
 Chaque onglet classe les courses indépendamment des autres.
 
@@ -68,7 +70,7 @@ Décochez l’option pour arrêter les prochains envois. Vos records déjà publ
 
 ## Garage et talents
 
-Depuis l’accueil, ouvrez l’onglet **Garage**. Passez la souris sur un poste pour faire ressortir son contour. Cliquez sur les pneus, le compresseur vert et son ressort, le moteur ou les sièges pour ouvrir leur arbre de talents. Le tableau à droite du moteur affiche les objectifs. La fosse permet de récupérer les points investis.
+Depuis l’accueil, appuyez sur **Garage**. Passez la souris sur un poste pour faire ressortir son contour. Cliquez sur les pneus, le compresseur vert et son ressort, le moteur ou les sièges pour ouvrir leur arbre de talents. Le tableau à droite du moteur affiche les objectifs. La fosse permet de récupérer les points investis.
 
 Au clavier ou à la manette, appuyez sur **↓** depuis l’onglet **Garage** pour rejoindre les pneus. Parcourez les postes avec **←** et **→**. Depuis un poste, appuyez sur **↓** pour rejoindre la fosse. Validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme le panneau, puis revient à l’accueil. Vous pouvez aussi faire balancer chacune des cinq lampes en cliquant dessus. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
 
