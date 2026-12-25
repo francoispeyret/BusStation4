@@ -4,14 +4,6 @@
 
 [node name="BossDialogue" type="Control"]
 visible = false
-anchor_left = 1.0
-anchor_right = 1.0
-anchor_top = 0.5
-anchor_bottom = 0.5
-offset_left = -1010.0
-offset_right = -108.0
-offset_top = -592.0
-offset_bottom = 554.0
 mouse_filter = 2
 script = ExtResource("dialogue")
 
