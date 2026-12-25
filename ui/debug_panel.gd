@@ -16,11 +16,12 @@ func _ready() -> void:
 	for key in ["slider", "grabber_area", "grabber_area_highlight"]:
 		var track := StyleBoxFlat.new()
 		track.bg_color = Color("765778") if key == "slider" else Pixel.MINT
+		track.set_corner_radius_all(5)
 		track.content_margin_top = 4
 		track.content_margin_bottom = 5
 		slider.add_theme_stylebox_override(key, track)
-	slider.add_theme_icon_override("grabber", Pixel.box("cream").texture)
-	slider.add_theme_icon_override("grabber_highlight", Pixel.box("gold").texture)
+	slider.add_theme_icon_override("grabber", preload("res://ui/icons/slider-knob.svg"))
+	slider.add_theme_icon_override("grabber_highlight", preload("res://ui/icons/slider-knob.svg"))
 	get_parent().resized.connect(_fit)
 	_fit()
 	slider.value_changed.connect(_on_hour_changed)

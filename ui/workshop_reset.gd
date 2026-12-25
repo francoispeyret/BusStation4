@@ -90,3 +90,7 @@ func _reset() -> void:
 	else:
 		_detail.text = "Réinitialisation impossible. Vérifie ton solde et ta sauvegarde avant de réessayer."
 		_detail.add_theme_color_override("font_color", GOLD)
+
+
+func _draw() -> void:
+	draw_style_box(Pixel.box("panel"), Rect2(Vector2.ZERO, size).grow(18))

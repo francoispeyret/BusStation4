@@ -37,9 +37,9 @@ func _initialize() -> void:
 	ok = ok and first.get_region(bar).get_data() != snapshot.get_region(bar).get_data()
 	ok = ok and snapshot.get_region(bar).get_data() != later.get_region(bar).get_data()
 	ok = ok and later.get_region(logo).get_data() == first.get_region(logo).get_data()
-	# À 75 %, les 15 premiers segments sont pleins. La pulsation ne change pas la progression.
-	for i in Screen.SEGMENTS:
-		var x := bar.position.x + roundi((i + 0.5) * bar.size.x / Screen.SEGMENTS)
+	# À 75 %, les trois premiers quarts sont pleins. La pulsation ne change pas la progression.
+	for i in 20:
+		var x := bar.position.x + roundi((i + 0.5) * bar.size.x / 20.0)
 		var pixel := snapshot.get_pixel(x, bar.get_center().y)
 		ok = ok and (pixel.r > 0.9 and pixel.g > 0.75) == (i < 15)
 	screen.reduced_motion = true
@@ -67,7 +67,7 @@ func _initialize() -> void:
 	ok = ok and error.get_data() != before_error.get_data()
 	viewport.free()
 	if ok:
-		print("Chargement vérifié, logo fixe, segments, progression et animations réduites.")
+		print("Chargement vérifié, logo fixe, barre de progression et animations réduites.")
 	else:
 		printerr("L’affiche de chargement ne respecte pas la composition ou les animations prévues.")
 	quit(0 if ok else 1)

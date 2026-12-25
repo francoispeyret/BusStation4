@@ -64,3 +64,29 @@ func _draw_bumper(center: Vector2, width_px: float) -> void:
 		var quadrant := DAMAGE_ORDER[i]
 		draw_texture_rect_region(BUMPER, Rect2(pos + quadrant * quarter, quarter),
 			Rect2(quadrant * source_half, source_half), Color.WHITE, false, false)
+
+
+func heart(x: float, y: float, unit: float, fill: float) -> void:
+	var center := Vector2(x, y) * 2
+	var radius := 14 * unit
+	var path := PackedVector2Array()
+	var notch := Vector2(0, -0.54)
+	var tip := Vector2(0, 0.86)
+	for i in 33:
+		var t := i / 32.0
+		path.append(center + notch.bezier_interpolate(Vector2(0.52, -1.28),
+			Vector2(1.95, -0.48), tip, t) * radius)
+	for i in range(31, 0, -1):
+		var p := path[i]
+		path.append(Vector2(2 * center.x - p.x, p.y))
+	draw_colored_polygon(path, Color("ff405a") if fill == 1.0 else Color("62425e"))
+	if fill > 0.0 and fill < 1.0:
+		# La perte de vie se lit par quarts de cœur, même pendant la pulsation.
+		var left := center.x - radius
+		var right := left + fill * 2 * radius
+		var crop := PackedVector2Array([Vector2(left, center.y - radius), Vector2(right, center.y - radius),
+			Vector2(right, center.y + radius), Vector2(left, center.y + radius)])
+		for part in Geometry2D.intersect_polygons(path, crop):
+			draw_colored_polygon(part, Color("ff405a"))
+	path.append(path[0])
+	draw_polyline(path, INK, unit * 1.5, true)

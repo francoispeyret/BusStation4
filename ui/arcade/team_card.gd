@@ -24,9 +24,11 @@ func setup(index: int, state, distance: String, local: bool, profile: MenuButton
 func _line(value: String, y: int, px: int, color: Color) -> void:
 	var label := Label.new()
 	label.text = value
-	while px > 16 and Pixel.font(700).get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 215:
-		px -= 1
 	Pixel.label(label, px, 700, color)
+	px = label.get_theme_font_size("font_size")
+	while px > 14 and Pixel.font(700).get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 215:
+		px -= 1
+	label.add_theme_font_size_override("font_size", px)
 	label.position = Vector2(133, y)
 	label.size = Vector2(216, 36)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER

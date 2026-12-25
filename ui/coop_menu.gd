@@ -42,6 +42,7 @@ func _ready() -> void:
 	_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_tint)
+	_content.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
 	_content.size = Vector2(1172, 585)
 	add_child(_content)
 	_title = Style.label("", 45, Pixel.PAPER, 700, 8)
@@ -79,12 +80,12 @@ func _arrange() -> void:
 
 
 func show_modes() -> void:
-	_show_page(_modes_page, "Jouer en coop", 0.15)
+	_show_page(_modes_page, "Jouer en coop", 0.36)
 	_mode_buttons[0].grab_focus()
 
 
 func show_join() -> void:
-	_show_page(_join_page, "Rejoindre une partie LAN", 0.20)
+	_show_page(_join_page, "Rejoindre une partie LAN", 0.40)
 	_join_page.focus_address()
 
 
@@ -181,6 +182,7 @@ func _build_modes() -> void:
 			label.position = Vector2(0, 135)
 			label.size = Vector2(318, 38)
 			button.add_child(label)
+			Pixel.button_label(button, label)
 			var description := Style.label(info[1], 22, Pixel.PAPER, 500)
 			description.position = button.position + Vector2(0, 186)
 			description.size = Vector2(318, 34)

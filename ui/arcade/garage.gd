@@ -101,10 +101,12 @@ func refresh(state: Run) -> void:
 	%Road.set_coach(preview_coach, locked)
 	var index := _coach_index(preview_coach)
 	%Coach.text = fleet[index].name
-	var px := 30
+	var px := Pixel.font_size(30)
 	while px > 15 and Pixel.font(700).get_string_size(%Coach.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 196:
 		px -= 1
-	Pixel.label(%Coach, px, 700, Pixel.INK)
+	Pixel.button_label(%Garage, %Coach)
+	%Coach.add_theme_color_override("font_color", Pixel.INK)
+	%Coach.add_theme_font_size_override("font_size", px)
 	Pixel.button(%Garage, "gold" if revealing else "cream")
 	%Garage.accessibility_name = "Bus, %s. Voir tous les bus" % %Coach.text
 	%CoachIndex.text = "%02d / %d" % [index + 1, fleet.size()]
@@ -121,7 +123,7 @@ func update_badge() -> void:
 	var badge: Label = %TalentBadge
 	badge.visible = talent_points > 0
 	badge.text = str(talent_points)
-	badge.position = Vector2(123, 12)
+	badge.position = Vector2(117, 14)
 	badge.size = Vector2(34, 32)
 	var description := "Garage"
 	if talent_points > 0:

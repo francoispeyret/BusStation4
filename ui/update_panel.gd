@@ -7,11 +7,11 @@ const Pixel := preload("res://ui/pixel.gd")
 @onready var _service: Node = $Service
 
 func _ready() -> void:
-	Pixel.label(%Heading, 31, 600, Pixel.PAPER, 7)
-	Pixel.label(%Number, 84, 700, Pixel.MINT, 11)
-	Pixel.label(%Version, 24, 500, Pixel.PAPER, 6)
-	Pixel.label(%Status, 24, 500, Pixel.PAPER, 6)
-	Pixel.label(%InstallNotice, 24, 500, Pixel.PAPER, 6)
+	Pixel.label(%Heading, 31)
+	Pixel.label(%Number, 84, 700, Pixel.MINT)
+	Pixel.label(%Version, 24, 500, Pixel.MUTED)
+	Pixel.label(%Status, 24, 500)
+	Pixel.label(%InstallNotice, 24, 500)
 	Pixel.button(%Action, "gold", 26)
 	%Progress.add_theme_stylebox_override("background", Pixel.box("dark"))
 	%Progress.add_theme_stylebox_override("fill", Pixel.box("mint"))

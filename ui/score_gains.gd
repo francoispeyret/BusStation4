@@ -52,9 +52,12 @@ func _make_label(points: int) -> Gain:
 	gain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gain.theme_type_variation = &"StatValue"
 	var text_scale := lerpf(0.55, 1.0, minf(points / FULL_SIZE_POINTS, 1.0))
-	Pixel.label(gain, roundi(40 * text_scale), 700, Pixel.GOLD, roundi(8 * text_scale))
-	gain.add_theme_constant_override("shadow_offset_y", roundi(4 * text_scale))
-	gain.add_theme_constant_override("shadow_outline_size", roundi(7 * text_scale))
+	gain.add_theme_font_override("font", Pixel.font(700))
+	gain.add_theme_font_size_override("font_size", roundi(40 * text_scale))
+	gain.add_theme_color_override("font_color", Pixel.GOLD)
+	gain.add_theme_color_override("font_outline_color", Pixel.INK)
+	gain.add_theme_constant_override("outline_size", roundi(5 * text_scale))
+	gain.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 	return gain
 
 

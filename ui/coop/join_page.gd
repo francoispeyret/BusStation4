@@ -26,10 +26,9 @@ func _ready() -> void:
 	_address.accessibility_name = "Adresse de la machine hôte"
 	_address.placeholder_text = "192.168.1.20"
 	_address.custom_minimum_size.y = 81
-	_address.add_theme_font_size_override("font_size", 44)
+	_address.add_theme_font_size_override("font_size", Pixel.font_size(44))
 	_address.add_theme_font_override("font", Pixel.font())
 	_address.add_theme_color_override("clear_button_color", Pixel.INK)
-	_address.add_theme_color_override("font_placeholder_color", Color("866179"))
 	_address.max_length = 96
 	_address.clear_button_enabled = true
 	_address.text_submitted.connect(_submit_address)
@@ -66,8 +65,6 @@ func _ready() -> void:
 		button.custom_minimum_size = Vector2(130, 68)
 		button.pressed.connect(_press_address_key.bind(digit))
 		Pixel.button(button, "dark" if digit == "Effacer" else "cream", 24 if digit == "Effacer" else 36)
-		button.focus_entered.connect(button.add_theme_stylebox_override.bind("normal", Pixel.box("mint")))
-		button.focus_exited.connect(button.add_theme_stylebox_override.bind("normal", button.get_theme_stylebox("normal")))
 		_keypad.add_child(button)
 	var help := Style.label("Valide avec A ou ×", 23, Pixel.PAPER, 500)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

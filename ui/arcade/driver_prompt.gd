@@ -51,8 +51,11 @@ func _draw() -> void:
 		_bubble(clampf(anchor.x, 170, mid * 2 - 170), clampf(anchor.y - 80, 166, bottom - 166))
 		var x := mid + _side * 232
 		var y := bottom * 0.338
-		arrow(x, y, "l" if _side > 0 else "r", INK, 2.8)
-		arrow(x, y, "l" if _side > 0 else "r", GOLD, 1.8)
+		var center := Vector2(x, y) * 2
+		var chevron := PackedVector2Array([center + Vector2(_side * 7, -13),
+			center - Vector2(_side * 7, 0), center + Vector2(_side * 7, 13)])
+		draw_polyline(chevron, INK, 12, true)
+		draw_polyline(chevron, GOLD, 6, true)
 		txt("Arrêt à %d m" % _distance, x + _side * 17, y, 22, 500, PAPER, "l" if _side > 0 else "r")
 	elif text.begins_with("Arrêt demandé"):
 		txt("Arrêt demandé", mid + 110, bottom * 0.389, 34, 700, MINT, "c")
@@ -75,17 +78,14 @@ func _bubble(cx: float, cy: float) -> void:
 	var w := 160.0 + cap
 	var x := roundf(cx - w * 0.5)
 	var y := cy - 24
-	for i in 5:
-		box(cx - 14 + 3*i, y + 45 + i*3, 28 - i*6, 5, INK)
-	panel(x, y, w, 49, 4, INK)
-	panel(x + 3, y + 3, w - 6, 43, 3, Color("f4d4a9"))
-	panel(x + 3, y + 3, w - 6, 41, 3, PAPER)
-	for i in 4:
-		box(cx - 10 + i*3, y + 43 + i*3, 20 - i*6, 4, PAPER)
-	pad(x + 19, y + 7, cap, 35, "gold")
+	bubble(x, y, w, 49, 13)
+	panel(x + 19, y + 7, cap, 35, 8, GOLD)
+	var center := x + 19 + cap * 0.5
 	if key == "↓":
-		sprite(x + 30.5, y + 13, 1.5, ["....###....","....###....","....###....","....###....",
-			"....###....","##..###..##","###.###.###",".#########.","..#######..","...#####...","....###...."], {"#":INK})
+		var shaft := Vector2(center, cy) * 2
+		draw_line(shaft + Vector2(0, -16), shaft + Vector2(0, 14), INK, 5, true)
+		draw_polyline(PackedVector2Array([shaft + Vector2(-13, 1), shaft + Vector2(0, 14),
+			shaft + Vector2(13, 1)]), INK, 5, true)
 	else:
-		txt(key, x + 19 + cap * 0.5, cy - 2, 21, 700, INK, "c", 0, cap - 10)
-	txt("S’arrêter", x + cap + 27, cy, 23, 600, INK, "l", 0)
+		txt(key, center, cy, 21, 700, INK, "c", 0, cap - 10)
+	txt("S’arrêter", x + cap + 30, cy, 25, 700, INK, "l", 0)

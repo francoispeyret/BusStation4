@@ -1,7 +1,8 @@
 extends RefCounted
-## Palette commune aux panneaux et au HUD. Un seul jeu de ressources par graisse et par état.
+## Palette des panneaux et du HUD. Les boutons animent une variation locale de Quicksand.
 
-const FACE := preload("res://assets/Handjet.ttf")
+const ButtonWeight := preload("res://ui/button_weight.gd")
+const FACE := preload("res://assets/Quicksand.ttf")
 const INK := Color("390d2a")
 const PAPER := Color("fff3d4")
 const MINT := Color("89ed9b")
@@ -12,13 +13,13 @@ const BLUE := Color("92e7ff")
 const MUTED := Color("cdc3d6")
 const WHITE := Color("fffbea")
 const PLUM := Color("24182e")
-const FILL := {"gold":GOLD, "cream":PAPER, "mint":MINT, "coral":RED, "off":Color("71637a"),
-	"dark":Color("47314a"), "blue":BLUE, "solo":Color("df372c"), "coop":Color("46d783"), "panel":Color(PLUM,0.87)}
-const BASE := {"gold":Color("f39921"), "cream":Color("e4b892"), "mint":Color("35b088"),
-	"coral":Color("cc3553"), "off":Color("504359"), "dark":Color("322238"), "blue":Color("36a2d0"),
-	"solo":Color("92182a"), "coop":Color("148558"), "panel":Color("351729ce")}
+const FILL := {
+	"gold": GOLD, "cream": PAPER, "mint": MINT, "coral": RED, "off": Color("66556e"),
+	"dark": Color("43334f"), "blue": BLUE, "solo": Color("ff796a"), "coop": MINT,
+	"panel": Color(PLUM, 0.94),
+}
 
-static var _faces := {700: preload("res://ui/handjet_bold.tres")}
+static var _faces := {700: preload("res://ui/quicksand_bold.tres")}
 static var _boxes := {}
 
 
@@ -32,89 +33,89 @@ static func font(weight: int = 600) -> Font:
 	return _faces[weight]
 
 
-static func _step(image: Image, inset: int, bottom: int, step: int, color: Color) -> void:
-	var w := image.get_width() - inset * 2
-	var h := image.get_height() - bottom - inset
-	for edge in 2:
-		var cut := (2 - edge) * step
-		for row in [inset + edge * step, inset + h - (edge+1)*step]:
-			image.fill_rect(Rect2i(inset+cut,row,w-2*cut,step),color)
-	image.fill_rect(Rect2i(inset,inset+2*step,w,h-4*step),color)
+static func font_size(px: int) -> int:
+	# Les maquettes utilisent la grille condensée de la première version du jeu.
+	return maxi(12, roundi(px * 0.8))
 
 
-static func box(kind: String, state := "normal", badge_space := 0) -> StyleBox:
+static func button_font(b: Control) -> ButtonWeight:
+	if b.has_meta(ButtonWeight.KEY):
+		return b.get_meta(ButtonWeight.KEY)
+	var face := ButtonWeight.new()
+	face.attach(b, FACE)
+	return face
+
+
+static func button_label(b: Button, caption: Label) -> void:
+	caption.add_theme_font_override("font", button_font(b))
+
+
+static func box(kind: String, state := "normal", badge_space := 0) -> StyleBoxFlat:
 	var key := kind + "/" + state + "/" + str(badge_space)
 	if _boxes.has(key):
 		return _boxes[key]
-	var img := Image.create_empty(36,36,false,Image.FORMAT_RGBA8)
-	var fill: Color = FILL.get(kind,PAPER)
-	var pressed := state.begins_with("pressed")
-	var shade: Color = BASE.get(kind,BASE.cream)
-	if state.contains("hover"):
-		fill = fill.lerp(WHITE,0.18)
-	if kind == "panel":
-		_step(img,0,0,6,fill)
-	elif kind == "focus":
-		_step(img,0,0,5,GOLD)
-		_step(img,3,3,4,INK)
-		_step(img,5,5,3,Color.TRANSPARENT)
-	else:
-		_step(img,0,0,5,INK)
-		_step(img,3,3,4,shade)
-		_step(img,3,4 if pressed else 8,4,fill)
-		img.fill_rect(Rect2i(12,3,12,2),fill.lerp(WHITE,0.33))
-	var style := StyleBoxTexture.new()
-	style.texture = ImageTexture.create_from_image(img)
-	style.set_texture_margin_all(15)
-	style.content_margin_top = 3
-	style.content_margin_bottom = 7
+	var style := StyleBoxFlat.new()
+	var fill: Color = FILL.get(kind, PAPER)
+	if state.contains("pressed"):
+		fill = fill.lerp(INK, 0.12)
+	elif state.contains("hover"):
+		fill = fill.lerp(WHITE, 0.25)
+	style.bg_color = fill
+	style.set_corner_radius_all(16 if kind == "panel" else 12)
+	style.content_margin_top = 5
+	style.content_margin_bottom = 5
 	style.content_margin_left = 10
 	style.content_margin_right = 10 + badge_space
 	if kind == "focus":
+		style.draw_center = false
 		style.set_expand_margin_all(4)
+		style.set_corner_radius_all(16)
+		style.set_border_width_all(3)
+		style.border_color = WHITE
+	elif kind != "panel":
+		style.set_border_width_all(1)
+		style.border_color = Color(PAPER, 0.26) if kind == "dark" else Color(INK, 0.20)
 	_boxes[key] = style
 	return style
 
 
 static func button(b: Button, kind: String = "cream", size: int = 24, badge_space := 0) -> void:
-	var action := kind in ["solo","coop"]
-	var color := WHITE if action else (PAPER if kind in ["panel","dark"] else INK)
-	b.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	b.add_theme_font_override("font",font(700 if action or kind in ["mint","gold"] else 600))
-	b.add_theme_font_size_override("font_size",size)
-	for state: String in ["normal","hover","pressed","hover_pressed","disabled"]:
-		b.add_theme_stylebox_override(state,box("off" if state=="disabled" else kind, state, badge_space))
-	for item: String in ["font_color","font_hover_color","font_pressed_color","font_hover_pressed_color","font_focus_color"]:
-		b.add_theme_color_override(item,color)
-	b.add_theme_color_override("font_disabled_color",MUTED)
-	b.add_theme_color_override("font_outline_color",INK)
-	b.add_theme_constant_override("outline_size",6 if action else 0)
-	b.add_theme_stylebox_override("focus",box("focus"))
+	var color := PAPER if kind in ["panel", "dark"] else INK
+	b.add_theme_font_override("font", button_font(b))
+	b.add_theme_font_size_override("font_size", font_size(size))
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		b.add_theme_stylebox_override(state, box("off" if state == "disabled" else kind, state, badge_space))
+	for item in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(item, color)
+	b.add_theme_color_override("font_disabled_color", MUTED)
+	b.add_theme_constant_override("outline_size", 0)
+	b.add_theme_stylebox_override("focus", box("focus"))
 
 
 static func label(l: Label, size: int, weight := 600, color := PAPER, outline := 0) -> void:
-	l.add_theme_font_override("font",font(weight))
-	l.add_theme_font_size_override("font_size",size)
-	l.add_theme_color_override("font_color",color)
-	l.add_theme_color_override("font_outline_color",INK)
-	l.add_theme_constant_override("outline_size",outline)
-	l.add_theme_color_override("font_shadow_color",INK if outline > 0 else Color.TRANSPARENT)
-	l.add_theme_constant_override("shadow_offset_x",0)
-	l.add_theme_constant_override("shadow_offset_y",maxi(1,outline / 3))
+	l.add_theme_font_override("font", font(weight))
+	l.add_theme_font_size_override("font_size", font_size(size))
+	l.add_theme_color_override("font_color", color)
+	l.add_theme_color_override("font_outline_color", Color(PLUM, 0.88))
+	l.add_theme_constant_override("outline_size", roundi(outline * 0.4))
+	l.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
 
 
 static func install(theme: Theme) -> void:
 	if theme.default_font == font(500):
 		return
 	theme.default_font = font(500)
-	theme.set_color("font_color","Label",PAPER)
-	theme.set_color("font_outline_color","Label",INK)
-	theme.set_color("font_color","LineEdit",INK)
-	theme.set_color("caret_color","LineEdit",INK)
-	theme.set_stylebox("normal","LineEdit",box("cream"))
-	theme.set_stylebox("focus","LineEdit",box("focus"))
-	theme.set_stylebox("panel","PanelContainer",box("panel"))
-	theme.set_stylebox("panel","PopupMenu",box("panel"))
-	theme.set_stylebox("hover","PopupMenu",box("gold"))
-	theme.set_color("font_color","PopupMenu",PAPER)
-	theme.set_color("font_hover_color","PopupMenu",INK)
+	theme.set_color("font_color", "Label", PAPER)
+	theme.set_color("font_outline_color", "Label", INK)
+	theme.set_color("font_color", "LineEdit", INK)
+	theme.set_color("font_placeholder_color", "LineEdit", Color("785169"))
+	theme.set_color("caret_color", "LineEdit", INK)
+	theme.set_stylebox("normal", "LineEdit", box("cream"))
+	theme.set_stylebox("focus", "LineEdit", box("focus"))
+	theme.set_stylebox("panel", "PanelContainer", box("panel"))
+	theme.set_stylebox("panel", "PopupMenu", box("panel"))
+	theme.set_stylebox("hover", "PopupMenu", box("gold"))
+	theme.set_color("font_color", "PopupMenu", PAPER)
+	theme.set_color("font_hover_color", "PopupMenu", INK)
+	theme.set_stylebox("panel", "TooltipPanel", box("panel"))
+	theme.set_color("font_color", "TooltipLabel", PAPER)

@@ -51,8 +51,7 @@ size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
 
 [node name="Options" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Affichage/Inset"]
-size_flags_horizontal = 0
-custom_minimum_size = Vector2(528, 0)
+size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
 [node name="SettingsGrid" type="GridContainer" parent="SettingsPanel/SettingsTabs/Affichage/Inset/Options"]
@@ -114,8 +113,7 @@ size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
 
 [node name="Options" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Audio/Inset"]
-size_flags_horizontal = 0
-custom_minimum_size = Vector2(528, 0)
+size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
 [node name="SoundEnabled" type="CheckButton" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options"]
@@ -188,8 +186,7 @@ size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
 
 [node name="Options" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Accessibilité/Inset"]
-size_flags_horizontal = 0
-custom_minimum_size = Vector2(528, 0)
+size_flags_horizontal = 3
 theme_override_constants/separation = 4
 
 [node name="ReducedMotion" type="CheckButton" parent="SettingsPanel/SettingsTabs/Accessibilité/Inset/Options"]

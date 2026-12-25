@@ -2,13 +2,13 @@
 
 importer="font_data_dynamic"
 type="FontFile"
-uid="uid://dj0m3pgsi1ufp"
-path="res://.godot/imported/Handjet.ttf-286ffd6665645bf66d0ce77aeac924c6.fontdata"
+uid="uid://mxx85m34vbf6"
+path="res://.godot/imported/Quicksand.ttf-ee3e7655a451f1b09a91e78ae678ff89.fontdata"
 
 [deps]
 
-source_file="res://assets/Handjet.ttf"
-dest_files=["res://.godot/imported/Handjet.ttf-286ffd6665645bf66d0ce77aeac924c6.fontdata"]
+source_file="res://assets/Quicksand.ttf"
+dest_files=["res://.godot/imported/Quicksand.ttf-ee3e7655a451f1b09a91e78ae678ff89.fontdata"]
 
 [params]
 

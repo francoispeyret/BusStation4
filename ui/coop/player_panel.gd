@@ -49,13 +49,11 @@ func _init(player: int) -> void:
 	_picker.tooltip_text = "Sélectionner un bus à la souris pour ce joueur"
 	_picker.pressed.connect(picked.emit.bind(player))
 	_picker.clip_text = true
-	_picker.add_theme_font_override("font", Pixel.font(700))
-	_picker.add_theme_font_size_override("font_size", 28)
-	_picker.add_theme_color_override("font_outline_color", Pixel.INK)
-	_picker.add_theme_constant_override("outline_size", 7)
-	for state in ["normal", "hover", "pressed", "disabled"]:
+	Pixel.button(_picker, "dark", 28)
+	_picker.add_theme_constant_override("outline_size", 2)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		_picker.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	for key in ["font_color", "font_disabled_color", "font_hover_color", "font_pressed_color"]:
+	for key in ["font_color", "font_disabled_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		_picker.add_theme_color_override(key, Style.PLAYER_COLORS[player])
 	text.add_child(_picker)
 	_coach.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -116,7 +114,7 @@ func set_host(ips: PackedStringArray, port: int) -> void:
 	_address.text = " / ".join(ips) if not ips.is_empty() else "Adresse IP de cet ordinateur"
 	_address.tooltip_text = "\n".join(ips)
 	_address.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_address.add_theme_font_size_override("font_size", 36 if _address.text.length() <= 16 else 22)
+	_address.add_theme_font_size_override("font_size", Pixel.font_size(36 if _address.text.length() <= 16 else 22))
 	_port.text = "Port %d" % port
 
 
@@ -127,12 +125,12 @@ func show_driver(entry: Dictionary, spec: Dictionary, hint: String, local: bool,
 		driver = "Hôte" if _player == 0 else "Invité"
 	_picker.text = prefix + "   " + driver if not driver.is_empty() else "Joueur %d" % (_player + 1)
 	_active.modulate.a = 1.0 if selected and local else 0.0
-	_picker.add_theme_font_size_override("font_size", 22 if _picker.text.length() > 19 else 28)
+	_picker.add_theme_font_size_override("font_size", Pixel.font_size(22 if _picker.text.length() > 19 else 28))
 	_picker.disabled = not local
 	_guidance.disabled = not local
 	_guidance.sync(entry.get("guidance", false))
 	_guidance.text = "Guidage" + ("  " + shortcuts if local and not shortcuts.is_empty() else "")
-	_guidance.add_theme_font_size_override("font_size", 18 if _guidance.text.length() >= 13 else 21)
+	_guidance.add_theme_font_size_override("font_size", Pixel.font_size(18 if _guidance.text.length() >= 13 else 21))
 	_coach.text = spec.get("name", "Choisis un bus" if local else "Joueur distant")
 	_coach.tooltip_text = spec.get("name", "")
 	_preview.show_coach(spec, false)

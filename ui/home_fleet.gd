@@ -154,6 +154,7 @@ func _select(slot: int) -> void:
 		tile.get_node("Preview").modulate.a = (0.65 if active else 0.44) if locked else 1.0
 		tile.set_pressed_no_signal(active)
 		Pixel.label(tile.get_node("Caption"), 25, 600, Pixel.INK if active else color)
+		Pixel.button_label(tile, tile.get_node("Caption"))
 		Pixel.label(tile.get_node("Serial"), 20, 600, Pixel.INK if active else Pixel.MUTED)
 		Pixel.label(tile.get_node("Current"), 20, 600, Pixel.INK if active else Pixel.MINT)
 	var id: String = _fleet[_selected].id

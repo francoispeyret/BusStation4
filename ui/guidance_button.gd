@@ -24,12 +24,13 @@ func _ready() -> void:
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.mouse_filter = MOUSE_FILTER_IGNORE
 		Pixel.label(title, 23, 600, Pixel.INK)
+		Pixel.button_label(self, title)
 		add_child(title)
 		title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 		title.offset_top = 6
 		for state in ["normal", "hover", "pressed", "hover_pressed"]:
 			var skin := Pixel.box("cream", state).duplicate() as StyleBox
-			skin.content_margin_bottom = 13
+			skin.content_margin_bottom = 10
 			add_theme_stylebox_override(state, skin)
 	else:
 		Pixel.button(self, "dark", 21)

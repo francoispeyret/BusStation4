@@ -110,6 +110,7 @@ func _setup_profile() -> void:
 		%ProfilePicker.selected.connect(_select_profile)
 		%ProfileMenu.get_popup().id_pressed.connect(_sign_out)
 	%CabinetOptions.setup(%Road, storage_dir, store)
+	Pixel.ButtonWeight.reduced_motion = %CabinetOptions.reduced_motion
 	scores.setup(_world)
 	_career_ui.setup(%CabinetOptions, %Menu, %HUD)
 	%UpdatePanel.initialize(storage_dir)
@@ -241,6 +242,7 @@ func _home() -> void:
 
 
 func _apply_preferences() -> void:
+	Pixel.ButtonWeight.reduced_motion = %CabinetOptions.reduced_motion
 	%FpsCounter.visible = %CabinetOptions.show_fps
 	%Notice.reduced_motion = %CabinetOptions.reduced_motion
 	menu.set_sound(%CabinetOptions.sound_enabled)

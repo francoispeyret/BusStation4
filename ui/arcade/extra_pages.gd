@@ -78,10 +78,7 @@ func _credits(panel: VBoxContainer) -> void:
 	var fallback := trailer.get_theme_font("font").fallbacks
 	Pixel.button(trailer, "gold", 25)
 	if not fallback.is_empty():
-		var face := FontVariation.new()
-		face.base_font = Pixel.font(700)
-		face.fallbacks = fallback
-		trailer.add_theme_font_override("font", face)
+		Pixel.button_font(trailer).fallbacks = fallback
 
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -111,7 +108,7 @@ func _credits(panel: VBoxContainer) -> void:
 	var licenses: TextEdit = panel.get_node("%CreditsText")
 	licenses.reparent(contents, false)
 	licenses.add_theme_font_override("font", Pixel.font(500))
-	licenses.add_theme_font_size_override("font_size", 21)
+	licenses.add_theme_font_size_override("font_size", 17)
 	licenses.add_theme_stylebox_override("read_only", StyleBoxEmpty.new())
 	licenses.add_theme_stylebox_override("focus", Pixel.box("focus"))
 	licenses.add_theme_color_override("font_readonly_color", Pixel.PAPER)

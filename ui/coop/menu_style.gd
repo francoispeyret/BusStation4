@@ -22,24 +22,20 @@ static func page_button(step: int, turn: Callable) -> Button:
 	button.custom_minimum_size = Vector2(48, 44)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	Pixel.button(button)
-	button.draw.connect(_arrow.bind(button, step))
+	button.icon = preload("res://ui/icons/previous.svg") if step < 0 else preload("res://ui/icons/next.svg")
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.pressed.connect(turn.bind(step))
 	return button
 
 
-static func _arrow(button: Button, direction: int) -> void:
-	for i in 5:
-		var pos := button.size / 2 + Vector2((4 - i * 2) * direction - 1, -3 - i * 2)
-		button.draw_rect(Rect2(pos, Vector2(2, 2 + i * 4)), Pixel.INK)
-
-
 static func draw_lock(tile: Button) -> void:
-	var shape := ["...#####...", "..##www##..", ".##w###w##.", ".#ww#.#ww#.", ".#ww#.#ww#.",
-		"###########", "#wyyyyyyyy#", "#wyyy#yyyy#", "#yyy###yyy#", "#yyyy#yyyy#", "#yyyy#yyyy#",
-		"#bbbbbbbbb#", "###########"]
-	var palette := {"#": Pixel.INK, "w": Pixel.PAPER, "y": Pixel.GOLD, "b": Color("ef9a37")}
-	for y in shape.size():
-		for x in shape[y].length():
-			var key: String = shape[y][x]
-			if key != ".":
-				tile.draw_rect(Rect2(tile.size.x - 41 + x * 2, 14 + y * 2, 2, 2), palette[key])
+	var center := Vector2(tile.size.x - 30, 26)
+	tile.draw_arc(center + Vector2.UP * 4, 6, PI, TAU, 20, Pixel.PAPER, 3.5, true)
+	var body := StyleBoxFlat.new()
+	body.bg_color = Pixel.GOLD
+	body.set_corner_radius_all(4)
+	body.set_border_width_all(1)
+	body.border_color = Pixel.INK
+	tile.draw_style_box(body, Rect2(center - Vector2(11, 5), Vector2(22, 16)))
+	tile.draw_circle(center + Vector2.DOWN * 2, 2.5, Pixel.INK, true, -1, true)
+	tile.draw_line(center + Vector2.DOWN * 2, center + Vector2.DOWN * 7, Pixel.INK, 2.5, true)

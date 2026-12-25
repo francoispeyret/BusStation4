@@ -75,9 +75,9 @@ func restore(boss, data: Variant, reduced_motion: bool) -> void:
 
 
 func _fit_message() -> void:
-	var px := 56
-	Pixel.label(_message, px, 600, INK)
-	while px > 30 and _message.get_minimum_size().y > 360:
+	Pixel.label(_message, 56, 600, INK)
+	var px := _message.get_theme_font_size("font_size")
+	while px > 26 and _message.get_minimum_size().y > 360:
 		px -= 2
 		_message.add_theme_font_size_override("font_size", px)
 	_message.size = Vector2(838, 360)
@@ -85,14 +85,8 @@ func _fit_message() -> void:
 
 func _draw() -> void:
 	if _portrait.texture:
-		panel(126, 0, 200, 200, 6, INK)
-		panel(130, 4, 192, 192, 4, GOLD)
-	panel(0, 277, 451, 213, 8, INK)
-	panel(4, 281, 443, 204, 6, Color("ebbf99"))
-	panel(4, 281, 443, 198, 6, PAPER)
-	for i in 6:
-		box(199 + i*4, 277 - 4*i, 54 - i*8, 5, INK)
-		box(206 + i*4, 283 - 4*i, 40 - i*8, 5, PAPER)
+		panel(126, 0, 200, 200, 12, GOLD, 2)
+	bubble(0, 277, 451, 213, -19)
 
 
 func advance(dt: float) -> void:

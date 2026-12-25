@@ -9,6 +9,7 @@ const Ticket := preload("res://ui/profile_ticket.gd")
 const Portrait := preload("res://ui/driver_portrait.gd")
 const LEGACY := "Le profil 01 conserve ta progression et tes sauvegardes actuelles."
 const SIGN_OUT := preload("res://ui/icons/sign-out.svg")
+const SELECTED := preload("res://ui/icons/guidance-check-on.svg")
 
 var _profiles: Profiles
 var _editing := -1
@@ -18,9 +19,9 @@ var _avatars := ButtonGroup.new()
 
 func _ready() -> void:
 	Pixel.install(theme)
-	Pixel.label(%Form.get_node("NameLabel"), 32, 700, Pixel.PAPER, 7)
-	Pixel.label(%Form.get_node("AvatarLabel"), 32, 700, Pixel.PAPER, 7)
-	Pixel.label(%Feedback, 22, 600, Pixel.GOLD, 6)
+	Pixel.label(%Form.get_node("NameLabel"), 32, 700)
+	Pixel.label(%Form.get_node("AvatarLabel"), 32, 700)
+	Pixel.label(%Feedback, 22, 600, Pixel.GOLD)
 	Pixel.button(%Create, "gold", 30)
 	Pixel.button(%Quit, "dark")
 	Pixel.button(%Cancel)
@@ -73,15 +74,8 @@ func _add_avatar(index: int) -> void:
 
 
 func _mark_selected(button: Button) -> void:
-	if not button.button_pressed:
-		return
-	var center := button.size - Vector2(14, 20)
-	button.draw_rect(Rect2(center - Vector2(14, 14), Vector2(28, 28)), Pixel.INK)
-	button.draw_rect(Rect2(center - Vector2(11, 11), Vector2(22, 22)), Pixel.MINT)
-	for i in 3:
-		button.draw_rect(Rect2(center + Vector2(-8 + 2 * i, -2 + 2 * i), Vector2(4, 4)), Pixel.INK)
-	for i in 6:
-		button.draw_rect(Rect2(center + Vector2(-4 + 2 * i, 3 - 2 * i), Vector2(4, 4)), Pixel.INK)
+	if button.button_pressed:
+		button.draw_texture(SELECTED, button.size - SELECTED.get_size() - Vector2(5, 5))
 
 
 func _preview(avatar: Button) -> void:
@@ -98,7 +92,7 @@ func open(profiles: Profiles) -> void:
 func _show_slots(focus_slot := 0) -> void:
 	_editing = -1
 	var legacy := _profiles.has_legacy_progress()
-	Pixel.label(%Heading, 59, 700, Pixel.PAPER, 9)
+	Pixel.label(%Heading, 59, 700)
 	%Heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	%Heading.position.y = 165
 	%Feedback.position = Vector2(220, 597)
@@ -154,7 +148,7 @@ func _edit(slot: int) -> void:
 func _show_form(slot: int, profile: Dictionary) -> void:
 	_editing = slot
 	_existing = not profile.is_empty()
-	Pixel.label(%Heading, 64, 700, Pixel.PAPER, 9)
+	Pixel.label(%Heading, 64, 700)
 	%Heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	%Heading.position.y = 21
 	%Feedback.position = Vector2(54, 586)

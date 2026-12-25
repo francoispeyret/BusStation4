@@ -61,12 +61,12 @@ func setup(changes: Dictionary) -> void:
 		var cap: Label = %CommandHints/Dodge/Key1.duplicate()
 		_keyboard_icons[action].add_sibling(cap)
 		_custom_keys[action] = cap
-	_add_label("Action", Color("#bfc8c7"))
+	_add_label("Action", Pixel.MUTED)
 	_add_label("J1 · Gauche", GOLD, true)
 	_add_label("J2 · Droite", MINT, true)
 	_add_label("J2 · Alternative", MINT, true)
 	for i in Keyboard.TITLES.size():
-		_add_label(Keyboard.TITLES[i], Color("#fff2d9"))
+		_add_label(Keyboard.TITLES[i], Pixel.PAPER)
 		_add_key(Keyboard.LEFT[i], 0, "J1 · " + Keyboard.TITLES[i])
 		for j in 2:
 			_add_key(Keyboard.RIGHT[i], j, "J2 · " + Keyboard.TITLES[i])
@@ -274,7 +274,7 @@ func _setup_commands() -> void:
 				cell.add_theme_stylebox_override("normal", Pixel.box(color))
 				Pixel.label(cell, 21, 600, Pixel.INK)
 			_pad_grid.add_child(cell)
-	Pixel.label(_help, 22, 500, Pixel.PAPER, 6)
+	Pixel.label(_help, 22, 500)
 	Pixel.button(_reset, "cream", 23)
 	_reset.custom_minimum_size = Vector2(218, 46)
 	_stop_listening.name = "CancelBinding"

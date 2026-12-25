@@ -48,7 +48,7 @@ func _text(text: String, x: int, y: int, width: int, px: int, color: Color) -> L
 	var label := _label(self, Rect2(x, y - 15, width, 30), px, color, false, 0)
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_fit(label, width, px)
+	_fit(label, width, Pixel.font_size(px))
 	return label
 
 
@@ -123,19 +123,21 @@ func _draw() -> void:
 		draw_rect(Rect2(421, y, 724, 2), Color(PALE, 0.24))
 	var filled := 0
 	for id in entries:
-		var corner := entries[id].position + Vector2(-26, 7)
-		var done := _completed.has(id)
-		draw_rect(Rect2(corner, Vector2(17, 17)), MINT if done else COOL)
-		if done:
+		var center := entries[id].position + Vector2(-17, 15)
+		if _completed.has(id):
 			filled += 1
-			for i in 3:
-				draw_rect(Rect2(corner + Vector2(2 + i * 2, 7 + i * 2), Vector2(3, 3)), Pixel.INK)
-			for i in 4:
-				draw_rect(Rect2(corner + Vector2(6 + i * 2, 11 - i * 2), Vector2(3, 3)), Pixel.INK)
+			draw_circle(center, 9.0, MINT, true, -1, true)
+			draw_polyline(PackedVector2Array([
+				center + Vector2(-4, 0), center + Vector2(-1, 3), center + Vector2(5, -4)
+			]), Pixel.PLUM, 2, true)
 		else:
-			draw_rect(Rect2(corner + Vector2(2, 2), Vector2(13, 13)), Pixel.PLUM)
-	draw_rect(BAR.grow(3), Pixel.INK)
-	var step := (BAR.size.x + 3.0) / entries.size()
-	for i in entries.size():
-		var segment := Rect2(BAR.position + Vector2(i * step, 0), Vector2(step - 3, BAR.size.y))
-		draw_rect(segment, MINT if i < filled else Pixel.PLUM)
+			draw_circle(center, 8.0, COOL, false, 1.5, true)
+	var track := StyleBoxFlat.new()
+	track.bg_color = Pixel.PLUM
+	track.set_corner_radius_all(9)
+	draw_style_box(track, BAR)
+	if filled > 0:
+		var progress := StyleBoxFlat.new()
+		progress.bg_color = MINT
+		progress.set_corner_radius_all(9)
+		draw_style_box(progress, Rect2(BAR.position, Vector2(BAR.size.x * filled / entries.size(), BAR.size.y)))

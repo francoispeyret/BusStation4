@@ -113,11 +113,12 @@ func prepare_opening() -> void:
 
 func _create_signs() -> void:
 	_signs.mouse_filter = MOUSE_FILTER_IGNORE
+	_signs.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
 	add_child(_signs)
 	_signs.add_child(_points)
 	_points.position = Vector2(45, 132)
 	Pixel.label(_points, 29, 700, Pixel.MINT, 6)
-	$Objectives.icon = null
+	Pixel.button($Back, "dark", 22)
 	Pixel.button($Objectives, "cream", 25)
 	$Back.visible = not home_tab
 	for i in STATION_NAMES.size():
@@ -125,19 +126,22 @@ func _create_signs() -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.text = STATION_NAMES[i]
+		label.add_theme_font_override("font", Pixel.button_font(label))
+		label.add_theme_font_size_override("font_size", Pixel.font_size(24))
 		_names.append(label)
 		_signs.add_child(label)
-		var pointer := Label.new()
-		pointer.text = "v"
-		if i == Station.PIT:
-			pointer.rotation = PI
-		pointer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		Pixel.label(pointer, 26, 700, Pixel.GOLD, 6)
-		label.add_child(pointer)
+		label.draw.connect(_draw_pointer.bind(label, i == Station.PIT))
 	visibility_changed.connect(_refresh_signs)
 	if profile:
 		profile.talent_points_changed.connect(_refresh_signs)
 	_refresh_signs()
+
+
+func _draw_pointer(label: Label, above: bool) -> void:
+	var base := Vector2(label.size.x * 0.5, 0 if above else label.size.y)
+	label.draw_colored_polygon(PackedVector2Array([
+		base + Vector2(-9, 0), base + Vector2(9, 0), base + Vector2(0, -10 if above else 10)
+	]), Pixel.GOLD)
 
 
 func _refresh_signs() -> void:
@@ -155,13 +159,13 @@ func _refresh_signs() -> void:
 	for i in _names.size():
 		var label := _names[i]
 		var selected := _highlighted == i
-		Pixel.label(label, 25 if selected else 24, 700, Pixel.INK if selected else Pixel.PAPER, 0 if selected else 6)
-		label.add_theme_stylebox_override("normal", Pixel.box("gold") if selected else StyleBoxEmpty.new())
-		label.size = Vector2(maxf(156, label.get_minimum_size().x + 16), 50)
+		Pixel.button_font(label).set_active(selected, reduced_motion)
+		label.add_theme_color_override("font_color", Pixel.INK if selected else Pixel.PAPER)
+		label.add_theme_stylebox_override("normal", Pixel.box("gold" if selected else "panel"))
+		# Les zones de clic restent fixes pendant la transition.
+		var width := Pixel.font(700).get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, Pixel.font_size(24)).x
+		label.size = Vector2(maxf(128, width + 32), 44)
 		label.position = centers[i] - label.size * 0.5
-		var pointer := label.get_child(0) as Label
-		pointer.size.x = label.size.x
-		pointer.position = Vector2(label.size.x, 12) if i == Station.PIT else Vector2(0, 48 if selected else 35)
 
 
 func _refresh_pose() -> void:

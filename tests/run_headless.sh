@@ -11,7 +11,7 @@ fi
 
 if [ "$#" -eq 0 ]; then
     set -- \
-        startup player_profiles profile_switch play_pages scene_smoke race_feedback \
+        startup player_profiles profile_switch button_weight play_pages scene_smoke race_feedback \
         career_run career workshop_objectives talent_run talent_store spell_shortcuts \
         run_contracts run_snapshot run_store run_saves cinematic trailer \
         coop_scene coop_run coop_lan coop_boss_objects driver_ui gamepad cabinet_options world_scores \

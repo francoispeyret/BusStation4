@@ -130,7 +130,11 @@ func _label(parent: Control, value: String, rect: Rect2, height: int, weight := 
 	label.size = rect.size
 	label.horizontal_alignment = align
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	while height > 13 and Pixel.font(weight).get_string_size(value, align, -1, height).x > rect.size.x:
-		height -= 1
 	Pixel.label(label, height, weight)
+	if weight == 700:
+		Pixel.button_label(parent.get_parent(), label)
+	height = Pixel.font_size(height)
+	while height > 12 and Pixel.font(weight).get_string_size(value, align, -1, height).x > rect.size.x:
+		height -= 1
+	label.add_theme_font_size_override("font_size", height)
 	parent.add_child(label)

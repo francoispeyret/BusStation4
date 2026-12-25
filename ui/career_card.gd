@@ -4,7 +4,7 @@ extends Control
 const MenuLayout := preload("res://ui/menu_layout.gd")
 const Pixel := preload("res://ui/pixel.gd")
 var DISPLAY := Pixel.font(700)
-var RUBIK := Pixel.font(500)
+var BODY := Pixel.font(500)
 const ICONS := {
 	"passengers": preload("res://ui/icons/express-duo.svg"),
 	"score": preload("res://ui/icons/express-trophy.svg"),
@@ -28,6 +28,7 @@ var _footer := ""
 
 func _init() -> void:
 	name = "CareerCard"
+	oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	focus_mode = Control.FOCUS_NONE
 	hide()
@@ -68,19 +69,15 @@ func arrange(menu: MenuLayout) -> void:
 		position = Vector2(screen.x - extent.x - 54.0 * menu.scale.x, y).round()
 
 
-func _box(rect: Rect2, color: Color, radius: int, shadow := false) -> void:
+func _box(rect: Rect2, color: Color, radius: int) -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = color
 	box.set_corner_radius_all(radius)
-	if shadow:
-		box.shadow_size = 14
-		box.shadow_color = Color("05121556")
-		box.shadow_offset = Vector2(0, 5)
 	draw_style_box(box, rect)
 
 
 func _text(text: String, at: Vector2, px: int, color: Color, width: float, bold := false, right := false) -> void:
-	var font := DISPLAY if bold else RUBIK
+	var font := DISPLAY if bold else BODY
 	var length := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	while length > width and px > 11:
 		px -= 1
@@ -130,7 +127,7 @@ func _row(y: float, data: Array) -> void:
 		return
 
 	# Les scores à plusieurs millions passent à la ligne au-dessus de la jauge.
-	var length := RUBIK.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	var length := BODY.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	var bar_y := y + 37.0
 	if length > 110:
 		_text(title, Vector2(66, y + 20), 16, IVORY, BAR_WIDTH, true)

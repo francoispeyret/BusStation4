@@ -31,37 +31,13 @@ func _draw() -> void:
 
 
 func _cup(cx: int, y: int) -> void:
-	var colors={"#":INK,"Y":GOLD,"O":Color("f49e27"),"W":Color("fffbb7"),"B":Color("a14720"),"L":Color("ffef7e")}
-	var lines=[
-		"....#################....",
-		"...#WWWWLLLLLLLLLLLYO#...",
-		"...#YYYYYYYYYYYYYYYYO#...",
-		".#######################.",
-		"#WLL#YWLYYYYYYYYYYYO#LLY#",
-		"#YO.#YWLYYYYYYYYYYYO#.YO#",
-		"#YO.#YWLYYYYYYYYYYYO#.YO#",
-		"#YO.#YWLYYYYYYYYYYYO#.YO#",
-		".#YO#YWLYYYYYYYYYYYO#YO#.",
-		".#YO#YLLYYYYYYYYYYYO#YO#.",
-		"..#OO#YLYYYYYYYYYYO#OO#..",
-		"...#O#YLYYYYYYYYYYO#O#...",
-		"....###YLYYYYYYYYO###....",
-		".......#YLYYYYYOO#.......",
-		"........#YYYYOOO#........",
-		".........#OOOOO#.........",
-		"..........#####..........",
-		"..........#WYO#..........",
-		"..........#WYO#..........",
-		".........#LWYYO#.........",
-		".......##LYYYYO##........",
-		"......###########........",
-		"......#LLLLLLLLL#........",
-		".....#YOOOOOOOOOO#.......",
-		".....#############......."
-	]
-	for j in lines.size():
-		for i in lines[j].length():
-			var pixel=lines[j][i]
-			if pixel!=".":
-				box(cx-62+i*5,y+j*5,5,5,colors[pixel])
-	txt("1",cx+1,y+43,37,700,INK,"c",0)
+	var amber := Color("f49e27")
+	for side in [-1, 1]:
+		var handle := Vector2(cx + side * 36, y + 32) * 2
+		draw_circle(handle, 46, amber, false, 16, true)
+	panel(cx - 8, y + 68, 16, 45, 4, amber)
+	panel(cx - 30, y + 106, 60, 12, 6, GOLD)
+	draw_circle(Vector2(cx, y + 44) * 2, 80, GOLD, true, -1, true)
+	panel(cx - 40, y + 4, 80, 42, 0, GOLD)
+	panel(cx - 46, y, 92, 9, 4.5, amber)
+	txt("1", cx, y + 41, 45, 700, INK, "c", 0)

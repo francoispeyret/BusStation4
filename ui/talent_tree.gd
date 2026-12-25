@@ -2,7 +2,6 @@ extends "res://ui/garage_panel.gd"
 ## Une branche par poste. Toutes les branches utilisent le même solde de carrière.
 
 const Talents := preload("res://arcade/talents.gd")
-const ICON_IDS := ["dodge", "offroad", "hydro", "airstyle_small", "airstyle_big", "speed", "rocket", "capacity", "swap", "direct"]
 const TITLES := ["Esquive", "Vitesse de pointe", "File de pouvoirs", "AIRSTYLE"]
 const NAMES := {
 	"dodge": "Esquive", "offroad": "Tout-terrain", "hydro": "Hydrophobe",
@@ -50,13 +49,10 @@ func _ready() -> void:
 		button.pressed.connect(_select.bind(i))
 		button.focus_entered.connect(_select.bind(i))
 		add_child(button)
-		var art := TextureRect.new()
-		art.name = "Icon"
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		button.add_child(art)
-		_label(button, Rect2(8, 71, 156, 31), 23, PALE, true, 0).name = "Name"
+		button.draw.connect(_draw_icon.bind(button, i))
+		var caption := _label(button, Rect2(8, 71, 156, 31), 23, PALE, true, 0)
+		caption.name = "Name"
+		Pixel.button_label(button, caption)
 		_label(button, Rect2(0, 102, 172, 31), 21, COOL, false, 0).name = "Rank"
 		_nodes.append(button)
 	_value = _label(self, Rect2(0, 290, WIDTH, 48), 36, PALE, true)
@@ -77,7 +73,7 @@ func open(station: int, profile: Node) -> void:
 	_profile = profile
 	_branch = Talents.BRANCHES[station]
 	_title.text = TITLES[station]
-	_fit(_title, 315, 45)
+	_fit(_title, 315, Pixel.font_size(45))
 	var step := (WIDTH + 15.0) / _branch.size()
 	for i in _nodes.size():
 		var button := _nodes[i]
@@ -88,7 +84,7 @@ func open(station: int, profile: Node) -> void:
 			button.size = Vector2(roundf(step - 15), 147)
 			var label: Label = button.get_node("Name")
 			label.text = NAMES[id]
-			_fit(label, roundi(button.size.x - 16), 23)
+			label.size.x = button.size.x - 16
 			button.get_node("Rank").size.x = button.size.x
 	show()
 	_select(0)
@@ -106,7 +102,7 @@ func _refresh() -> void:
 	_balance.text = "1 point disponible" if points == 1 else "%d points disponibles" % points
 	if points == 0:
 		_balance.text = "Aucun point disponible"
-	_fit(_balance, 223, 21)
+	_fit(_balance, 223, Pixel.font_size(21))
 	for i in _branch.size():
 		var key: String = _branch[i]
 		var rank: int = ranks.get(key, 0)
@@ -116,10 +112,7 @@ func _refresh() -> void:
 		var active_color := "mint" if rank >= Talents.LIMITS[key] else "gold"
 		Pixel.button(button, active_color if focused else "dark")
 		button.get_node("Name").add_theme_color_override("font_color", Pixel.INK if focused else PALE)
-		var art: TextureRect = button.get_node("Icon")
-		art.texture = _sign(ICON_IDS.find(key), focused)
-		art.size = art.texture.get_size() * 4
-		art.position = (Vector2(button.size.x, 84) - art.size) * 0.5
+		button.queue_redraw()
 		var level: Label = button.get_node("Rank")
 		level.text = "%d / %d" % [rank, Talents.LIMITS[key]]
 		level.add_theme_color_override("font_color", tint)
@@ -132,7 +125,7 @@ func _refresh() -> void:
 	if not full:
 		_value.text += "   →   " + _benefit(id, current + 1)
 	_value.add_theme_color_override("font_color", MINT if full else PALE)
-	_fit(_value, WIDTH, 36)
+	_fit(_value, WIDTH, Pixel.font_size(36))
 	_detail.text = HINTS[id]
 	var refocus := _buy.has_focus()
 	_buy.disabled = full or points < cost
@@ -145,7 +138,7 @@ func _refresh() -> void:
 		_buy.text = "Rang maximum"
 	elif points < cost:
 		_notice.text = "Il te manque 1 point." if cost - points == 1 else "Il te manque %d points." % (cost - points)
-	_fit(_notice, WIDTH, 22)
+	_fit(_notice, WIDTH, Pixel.font_size(22))
 	if _buy.disabled and refocus:
 		_nodes[_index].grab_focus()
 	_buy.focus_neighbor_top = _buy.get_path_to(_nodes[_index])
@@ -169,7 +162,7 @@ func _purchase() -> void:
 		_notice.text = "Rang acquis pour la prochaine course solo !"
 	else:
 		_notice.text = "Achat impossible. Vérifie ton solde et ta sauvegarde."
-	_fit(_notice, WIDTH, 22)
+	_fit(_notice, WIDTH, Pixel.font_size(22))
 
 
 func _benefit(id: String, rank: int) -> String:
@@ -192,160 +185,88 @@ func _benefit(id: String, rank: int) -> String:
 func _draw() -> void:
 	if _branch.is_empty():
 		return
+	draw_style_box(Pixel.box("panel"), Rect2(Vector2.ZERO, size).grow(18))
 	var mid := WIDTH * 0.5
 	var first := _nodes[0].get_rect().get_center().x
 	var last := _nodes[_branch.size() - 1].get_rect().get_center().x
 	var selected := _nodes[_index].get_rect().get_center().x
-	for border in [true, false]:
-		var color := Pixel.INK if border else GOLD
-		var thick := 8 if border else 3
-		var offset := thick * 0.5
-		draw_rect(Rect2(first - offset, 95 - offset, last - first + thick, thick), color)
-		draw_rect(Rect2(mid - offset, 78, thick, 17 + offset), color)
-		draw_rect(Rect2(mid - thick, 78 - thick, thick * 2, thick * 2), color)
-		for i in _branch.size():
-			var x := _nodes[i].get_rect().get_center().x
-			draw_rect(Rect2(x - offset, 95 - offset, thick, 36), color)
-		var unit := 4 if border else 3
-		for i in 5:
-			draw_rect(Rect2(selected - (5 - i) * unit, 267 + unit * i, (5 - i) * unit * 2, unit), color)
+	draw_line(Vector2(first, 95), Vector2(last, 95), GOLD, 2, true)
+	draw_line(Vector2(mid, 78), Vector2(mid, 95), GOLD, 2, true)
+	draw_circle(Vector2(mid, 78), 5, GOLD, true, -1, true)
+	for i in _branch.size():
+		var x := _nodes[i].get_rect().get_center().x
+		draw_line(Vector2(x, 95), Vector2(x, 115), GOLD, 2, true)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(selected - 10, 268), Vector2(selected + 10, 268), Vector2(selected, 279)
+	]), GOLD)
 
 
-const SIGNS = [
-	[
-		"##....##.....",
-		"###...###....",
-		".###...###...",
-		"..###...###..",
-		"...###...###.",
-		"..###...###..",
-		".###...###...",
-		"###...###....",
-		"##....##....."
-	],
-	[
-		"....#........",
-		"...###.......",
-		"..#w#w#..#...",
-		".#wwwww####..",
-		".#ywwwy#ww#..",
-		"#yyywyyywwy#.",
-		"#yyyyyyyyyy#.",
-		"#yyyyyyyyyyy#",
-		"#############"
-	],
-	[
-		"....#....",
-		"...#b#...",
-		"..#bbb#..",
-		"..#bbb#..",
-		".#bwbbb#.",
-		"#bwbbbbb#",
-		"#bwbbbbb#",
-		"#bbbbbbb#",
-		".#bbbbb#.",
-		"..#####.."
-	],
-	[
-		"....#####....",
-		"..###...##...",
-		".##......##..",
-		"##........##.",
-		"##......#####",
-		"##.......###.",
-		".##.......#..",
-		"..###........",
-		"....#####...."
-	],
-	[
-		"....#####....",
-		"..###...###..",
-		".##.......##.",
-		"##......#####",
-		"##.......###.",
-		"##........#..",
-		"##...#.......",
-		".##..##......",
-		"..######.....",
-		"....###......",
-		".....#......."
-	],
-	[
-		"....#####....",
-		"..##wwwww##..",
-		".#ww#w#w#ww#.",
-		".#wwwwww#ww#.",
-		"#w#wwww#ww#w#",
-		"#wwwww##wwww#",
-		"#wwww###wwww#",
-		"#wwwwwwwwwww#",
-		"#############"
-	],
-	[
-		".......####",
-		".....##rrw#",
-		"....#wwrrw#",
-		"..##wwwwwr#",
-		".#r#wwbww#.",
-		"#rr#wwww#..",
-		"###r#ww#r#.",
-		"..#rr##rr#.",
-		".y.###.##..",
-		"y.y........",
-		"yy........."
-	],
-	[
-		"#########....",
-		"#bbbbbbb#....",
-		"#b#########..",
-		"#b#rrrrrrr#..",
-		"###r#########",
-		"..#r#mmmmmmm#",
-		"..###mmmmmmm#",
-		"....#mmmmmmm#",
-		"....#mmmmmmm#",
-		"....#########"
-	],
-	[
-		".........#...",
-		".........##..",
-		"############.",
-		".........##..",
-		".........#...",
-		".............",
-		"...#.........",
-		"..##.........",
-		".############",
-		"..##.........",
-		"...#........."
-	],
-	[
-		".###########.",
-		"#wwwwwwwwwww#",
-		"#wwww##wwwww#",
-		"#www###wwwww#",
-		"#wwww##wwwww#",
-		"#wwww##wwwww#",
-		"#wwww##wwwww#",
-		"#www####wwww#",
-		"#wwwwwwwwwww#",
-		".###########."
-	]
-]
-
-
-func _sign(index: int, focused: bool) -> ImageTexture:
-	var ink := Pixel.INK if focused else PALE
-	var colors := {"#": ink, "w": PALE if focused else Pixel.PLUM, "m": MINT, "r": Pixel.RED,
-		"b": Pixel.BLUE, "y": Color("d24444") if focused else Pixel.PLUM}
-	if index == 1:
-		colors.w = PALE
-		colors.y = Pixel.BLUE
-	var rows: Array = SIGNS[index]
-	var image := Image.create_empty(rows[0].length(), rows.size(), false, Image.FORMAT_RGBA8)
-	for y in rows.size():
-		for x in rows[y].length():
-			var dot: String = rows[y][x]
-			if dot != ".":
-				image.set_pixel(x, y, colors[dot])
-	return ImageTexture.create_from_image(image)
+func _draw_icon(button: Button, index: int) -> void:
+	if index >= _branch.size():
+		return
+	var center := Vector2(button.size.x * 0.5, 43)
+	var ink := Pixel.INK if index == _index else PALE
+	button.draw_set_transform(center)
+	match _branch[index]:
+		"dodge":
+			for x in [-15, 2]:
+				button.draw_polyline(PackedVector2Array([
+					Vector2(x, -15), Vector2(x + 14, 0), Vector2(x, 15)
+				]), ink, 5, true)
+		"offroad":
+			var ridge := PackedVector2Array([
+				Vector2(-23, 14), Vector2(-7, -15), Vector2(2, 1),
+				Vector2(10, -9), Vector2(23, 14), Vector2(-23, 14)
+			])
+			button.draw_colored_polygon(ridge, Pixel.BLUE)
+			button.draw_polyline(ridge, ink, 3, true)
+		"hydro":
+			var drop := PackedVector2Array([Vector2(0, -21)])
+			for i in 25:
+				drop.append(Vector2(0, 5) + Vector2.RIGHT.rotated(lerpf(-0.55, PI + 0.55, i / 24.0)) * 14)
+			drop.append(drop[0])
+			button.draw_colored_polygon(drop, Pixel.BLUE)
+			button.draw_polyline(drop, ink, 3, true)
+		"airstyle_small", "airstyle_big":
+			var large: bool = _branch[index] == "airstyle_big"
+			button.draw_arc(Vector2.ZERO, 17, PI * 0.34, TAU, 40, ink, 3.5, true)
+			button.draw_polyline(PackedVector2Array([
+				Vector2(10, -5), Vector2(17, 3), Vector2(24, -5)
+			]), ink, 3.5, true)
+			if large:
+				button.draw_arc(Vector2.ZERO, 9, PI * 0.34, TAU, 28, ink, 3, true)
+		"speed":
+			var origin := Vector2(0, 6)
+			button.draw_arc(origin, 20, PI * 0.9, TAU + PI * 0.1, 36, ink, 3.5, true)
+			for i in 5:
+				var ray := Vector2.RIGHT.rotated(PI + i * PI / 4.0)
+				button.draw_line(origin + ray * 14, origin + ray * 18, ink, 2.5, true)
+			button.draw_line(origin, origin + Vector2(10, -10), ink, 4, true)
+			button.draw_circle(origin, 4, ink, true, -1, true)
+		"rocket":
+			button.draw_set_transform(center, PI * 0.25)
+			var hull := PackedVector2Array([
+				Vector2(0, -24), Vector2(9, -11), Vector2(9, 2), Vector2(15, 12),
+				Vector2(5, 9), Vector2(-5, 9), Vector2(-15, 12), Vector2(-9, 2),
+				Vector2(-9, -11), Vector2(0, -24)
+			])
+			button.draw_colored_polygon(hull, Pixel.RED)
+			button.draw_polyline(hull, ink, 3, true)
+			button.draw_circle(Vector2(0, -6), 4, PALE, true, -1, true)
+			button.draw_line(Vector2(0, 13), Vector2(0, 23), ink, 4, true)
+		"capacity":
+			for i in 3:
+				var card := Rect2(-20 + i * 6, -17 + i * 6, 28, 22)
+				button.draw_rect(card, [Pixel.BLUE, Pixel.RED, MINT][i])
+				button.draw_rect(card, ink, false, 2, true)
+		"swap":
+			for direction in [-1, 1]:
+				button.draw_set_transform(center, PI if direction < 0 else 0)
+				button.draw_line(Vector2(-20, -8), Vector2(19, -8), ink, 3.5, true)
+				button.draw_polyline(PackedVector2Array([
+					Vector2(11, -16), Vector2(19, -8), Vector2(11, 0)
+				]), ink, 3.5, true)
+		"direct":
+			button.draw_circle(Vector2.ZERO, 19, ink, false, 3, true)
+			button.draw_string(Pixel.font(700), Vector2(-16, 9), "1", HORIZONTAL_ALIGNMENT_CENTER, 32, 26, ink)
+	button.draw_set_transform(Vector2.ZERO)

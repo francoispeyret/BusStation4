@@ -38,6 +38,7 @@ func _init(model: Dictionary) -> void:
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	caption.add_child(_label)
+	Pixel.button_label(self, _label)
 	for player: int in 2:
 		var marker := Style.label("J%d" % (player + 1), 21, Pixel.INK, 700, 0)
 		marker.position = Vector2(15 + player * 35, 8)

@@ -16,8 +16,8 @@ func _ready() -> void:
 	add_theme_stylebox_override("focus", Pixel.box("focus"))
 	add_theme_font_override("font", Pixel.font(600))
 	add_theme_font_override("title_button_font", Pixel.font(500))
-	add_theme_font_size_override("font_size", 22)
-	add_theme_font_size_override("title_button_font_size", 22)
+	add_theme_font_size_override("font_size", 18)
+	add_theme_font_size_override("title_button_font_size", 18)
 	add_theme_color_override("font_color", Pixel.PAPER)
 	add_theme_color_override("title_button_color", Pixel.MUTED)
 	for kind in ["title_button_normal", "title_button_hover", "title_button_pressed"]:

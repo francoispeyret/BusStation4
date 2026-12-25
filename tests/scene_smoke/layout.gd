@@ -220,7 +220,7 @@ func check_results(arcade: Node) -> void:
 	var card: Control = menu.get_node("CareerCard")
 	var original := _tree.root.size
 	_check(menu.get_node("Layout/Dimmer").is_visible_in_tree() and not menu.has_node("Layout/Footer")
-		and menu.get_node("%Primary").get_theme_font("font").base_font.resource_path.ends_with("Handjet.ttf")
+		and menu.get_node("%Primary").get_theme_font("font").base_font.resource_path.ends_with("Quicksand.ttf")
 		and menu.get_node("%Scores").is_visible_in_tree(),
 		"Le bilan utilise la carte et les actions de la pause")
 	_check("Difficulté %d %%" % arcade.run.difficulty_percent in menu.get_node("%Summary").text,

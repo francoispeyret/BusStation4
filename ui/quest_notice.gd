@@ -67,3 +67,11 @@ func _draw() -> void:
 	check(49, 45)
 	txt(_title, 82, 45, 33, 700, PAPER, "l", -1, 430)
 	txt(_reward, 82, 89, 29, 600, MINT)
+
+
+func check(x: float, y: float) -> void:
+	var center := Vector2(x, y) * 2
+	draw_circle(center, 29, MINT, true, -1, true)
+	draw_circle(center, 29, INK, false, 4, true)
+	draw_polyline(PackedVector2Array([center + Vector2(-14, -1), center + Vector2(-4, 9),
+		center + Vector2(14, -10)]), INK, 6, true)

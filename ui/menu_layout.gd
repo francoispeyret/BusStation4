@@ -4,11 +4,8 @@ extends Control
 
 const Pixel := preload("res://ui/pixel.gd")
 const TeamCard := preload("res://ui/arcade/team_card.gd")
-const TAB_X := [40, 180, 359, 558, 772, 951]
-const TAB_W := [129, 168, 188, 203, 168, 62]
-const FOLDER := [".#####.........", "#yyyyy########.", "#yyyyyyyyyyyyy#", "#yyyyyyyyyyyyy#",
-	"#y#############", "#y#wwwwwwwwwww#", "#y#wwwwwwwwwww#", "##bbbbbbbbbbbb#",
-	"##bbbbbbbbbbbb#", "##bbbbbbbbbbbb#", "#bbbbbbbbbbbb#.", "#bbbbbbbbbbbb#.", "#############.."]
+const TAB_X := [40, 170, 343, 493, 692, 859]
+const TAB_W := [119, 162, 139, 188, 156, 62]
 
 @onready var menu := get_parent() as Control
 @onready var board: Control = $Board
@@ -24,11 +21,9 @@ var lobby := false
 var more := false
 var _active := 0
 var _locked := false
-var _play_icon: ImageTexture
 var _result := false
 var _score := Label.new()
 var _team := Control.new()
-var _marker := TextureRect.new()
 var _construction := Label.new()
 
 
@@ -43,12 +38,14 @@ func _ready() -> void:
 	_construction.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_construction.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_construction)
-	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var surface := Pixel.box("panel").duplicate() as StyleBoxFlat
+	surface.set_content_margin_all(18)
+	panel.add_theme_stylebox_override("panel", surface)
 	$MenuPanel/Content/Rule.hide()
-	Pixel.label(%PanelTitle, 43, 700, Pixel.GOLD, 7)
+	Pixel.label(%PanelTitle, 43, 700, Pixel.GOLD)
 	Pixel.button(%PanelBack)
 	%PanelBack.custom_minimum_size = Vector2(158, 52)
-	Pixel.button(%ProfileMenu, "cream", 23)
+	Pixel.button(%ProfileMenu, "cream", 22)
 	Pixel.button(%Sound)
 	Pixel.button(%Quit, "dark")
 	Pixel.label(%HomeVersion, 21, 500, Pixel.PAPER, 5)
@@ -57,28 +54,22 @@ func _ready() -> void:
 	Pixel.button(%Garage)
 	Pixel.button(%Previous)
 	Pixel.button(%Next)
-	%Next.icon = _sprite(["#....","##...","###..","####.","#####","####.","###..","##...","#...."], 3)
-	%Previous.icon = _sprite(["....#","...##","..###",".####","#####",".####","..###","...##","....#"], 3)
-	var folder := _sprite(FOLDER, 3)
+	%Next.icon = preload("res://ui/icons/next.svg")
+	%Previous.icon = preload("res://ui/icons/previous.svg")
 	for button: Button in [%LoadRun, %LoadCoopRun]:
 		Pixel.button(button)
-		button.icon = folder
+		button.icon = preload("res://ui/icons/load-run.svg")
 	for button: Button in [%LoadRun, %LoadCoopRun, %Previous, %Next]:
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var badge_bg := StyleBoxFlat.new()
 	badge_bg.bg_color = Color("e9383b")
 	badge_bg.border_color = Pixel.INK
-	badge_bg.set_border_width_all(3)
-	badge_bg.set_corner_radius_all(4)
+	badge_bg.set_border_width_all(1)
+	badge_bg.set_corner_radius_all(16)
 	%TalentBadge.add_theme_stylebox_override("normal", badge_bg)
 	Pixel.label(%TalentBadge, 21, 700, Pixel.WHITE)
 	%TalentBadge.visibility_changed.connect(_style_tab.bind(1))
-	%Sound.add_theme_color_override("icon_normal_color", Pixel.INK)
-	%Sound.add_theme_color_override("icon_hover_color", Pixel.INK)
 	%More.accessibility_name = "Plus"
-	_marker.texture = _sprite(["#########",".#bbbbb#.","..#bbb#..","...#b#...","....#...."], 3)
-	_marker.mouse_filter = MOUSE_FILTER_IGNORE
-	add_child(_marker)
 	Pixel.button(%SaveScore, "mint")
 	%Initials.add_theme_font_size_override("font_size", 28)
 	%Summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -88,17 +79,6 @@ func _ready() -> void:
 		var kind := "gold" if button == %CinematicButton else "cream"
 		Pixel.button(button, "coral" if button == %EndRun else kind, 26)
 	refresh()
-
-
-func _sprite(rows: Array, unit: int) -> ImageTexture:
-	var image := Image.create_empty(rows[0].length() * unit, rows.size() * unit, false, Image.FORMAT_RGBA8)
-	var palette := {"#": Pixel.INK, "w": Pixel.PAPER, "y": Color("d98736"), "b": Pixel.GOLD}
-	for y in rows.size():
-		for x in rows[y].length():
-			var key: String = rows[y][x]
-			if key != ".":
-				image.fill_rect(Rect2i(x * unit, y * unit, unit, unit), palette[key])
-	return ImageTexture.create_from_image(image)
 
 
 func show_screen() -> void:
@@ -165,7 +145,6 @@ func refresh() -> void:
 	%CinematicButton.visible = home
 	%Updates.visible = home
 	%More.text = "+" if home else "Plus"
-	_marker.visible = home
 	var inset := roundf((size.x - 1280.0) / 2.0)
 	_active = location
 	if more:
@@ -179,8 +158,8 @@ func refresh() -> void:
 	$MenuPanel/Content/Header.visible = subhead
 	var top := 113 if home else 38
 	_place(panel, inset + 54, top, 1172, size.y - top - 35)
-	_place(%Sound, inset + 1042 if home else size.x - 108, 29, 60, 54)
-	_place(%ProfileMenu, inset + 1113, 29, 127, 54)
+	_place(%Sound, inset + 948 if home else size.x - 108, 26, 60, 61)
+	_place(%ProfileMenu, inset + 1019, 26, 221, 61)
 	for button: Button in tabs + [%ProfileMenu, %Sound]:
 		button.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if _locked else MOUSE_BEHAVIOR_INHERITED
 		button.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if _locked else FOCUS_BEHAVIOR_INHERITED
@@ -190,8 +169,6 @@ func refresh() -> void:
 		if home:
 			_style_tab(i)
 			_place(tab, inset + TAB_X[i], 26, TAB_W[i], 61)
-			if i == _active:
-				_marker.position = tab.position + Vector2(tab.size.x * 0.5 - 13, 58)
 		else:
 			Pixel.button(tab, "cream", 24)
 	if home:
@@ -220,7 +197,7 @@ func _home_actions(inset: float) -> void:
 	for i in 2:
 		var action: Button = [%Primary, %Coop][i]
 		Pixel.button(action, "solo" if i == 0 else "coop", 42)
-		action.icon = _arrow()
+		action.icon = preload("res://ui/icons/express-play.svg")
 		action.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_place(action, 50, 262 + i * 107, 365, 90)
 		_place([%LoadRun, %LoadCoopRun][i], 425, 262 + i * 107, 90, 90)
@@ -231,13 +208,6 @@ func _home_actions(inset: float) -> void:
 	_place(%CoachIndex, 10, 4, 197, 24)
 	_place(%Coach, 10, 23, 197, 38)
 	_place(%Next, 454, 0, 54, 70)
-
-
-func _arrow() -> ImageTexture:
-	if not _play_icon:
-		_play_icon = _sprite(["...##.....","...#w#....","...#ww#...","...#www#..","...#wwww#.",
-			"...#wwwww#","...#wwww#.","...#www#..","...#ww#...","...#w#....","...##....."], 3)
-	return _play_icon
 
 
 func set_race_info(result: bool, points: String, session, distance: Callable) -> void:

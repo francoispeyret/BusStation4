@@ -48,17 +48,18 @@ func _draw() -> void:
 	var origin := (dimensions - crop) * Vector2(0.5, ANCHOR[boss_id])
 	draw_texture_rect_region(image, dest, Rect2(origin, crop))
 	var baseline := Vector2(19, dest.end.y - 10)
-	draw_string_outline(Pixel.font(), baseline, subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, 7, Pixel.INK)
-	draw_string(Pixel.font(), baseline, subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Pixel.GOLD if active else Pixel.PAPER)
+	draw_string_outline(Pixel.font(), baseline, subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 3, Pixel.INK)
+	draw_string(Pixel.font(), baseline, subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Pixel.GOLD if active else Pixel.PAPER)
 	_line(title, Vector2(10, size.y - 22), 23, main, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _line(value: String, pos: Vector2, height: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	var face := Pixel.font(600)
+	height = Pixel.font_size(height)
+	var face := Pixel.font(700)
 	var width := size.x - pos.x - 10
 	while height > 12 and face.get_string_size(value, align, -1, height).x > width:
 		height -= 1
-	draw_string(face, pos, value, align, width, height, color)
+	draw_string(Pixel.button_font(self), pos, value, align, width, height, color)
 
 
 const PIXELS := {
