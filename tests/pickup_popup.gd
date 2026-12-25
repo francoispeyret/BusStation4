@@ -33,11 +33,12 @@ func _capture(label: String) -> void:
 
 func _check_size(popup: PickupPopup) -> void:
 	var rect := root.get_stretch_transform() * popup.get_global_rect()
-	var width := float(root.size.x)
-	_check(absf(rect.get_center().x - width / 2.0) < 1.0, "Centrage en %s" % root.size)
-	var expected := minf(minf(width / 6.0, root.size.y / 3.0), 400.0)
-	_check(absf(rect.size.x - expected) < 0.5 and is_equal_approx(rect.size.x, rect.size.y),
-		"Largeur en %s · %.2f px" % [root.size, rect.size.x])
+	var ratio := minf(root.size.x / 1280.0, root.size.y / 720.0)
+	_check(absf(rect.position.x - 32.0 * ratio) < 1.0 and absf(rect.get_center().y - root.size.y * 0.5) < 1.0,
+		"Icône à mi-hauteur, alignée à gauche en %s" % root.size)
+	var previous := minf(minf(root.size.x / 6.0, root.size.y / 3.0), 400.0)
+	_check(absf(rect.size.x - previous * 0.20) < 0.5 and is_equal_approx(rect.size.x, rect.size.y),
+		"Réduction de 80 %% en %s · %.2f px" % [root.size, rect.size.x])
 
 
 func _check_reveal(game, run: Run, popup: PickupPopup) -> void:
@@ -144,19 +145,22 @@ func _test() -> void:
 	run.step(FRAME, 0.0, false)
 	game._render_drive_road(run)
 	game._refresh_hud(run, 0.0)
-	_check(popup.texture == PickupPopup.ICONS.jump and popup.position.y >= root.get_visible_rect().end.y,
-		"Le saut ramassé arrive entièrement sous l’écran")
-	game._refresh_hud(run, 0.26)
-	var peak := popup.position.y
-	game._refresh_hud(run, 0.11)
-	var rebound := popup.position.y
-	game._refresh_hud(run, 0.15)
-	_check(peak < popup.position.y and rebound > popup.position.y, "Dépassement puis rebond amorti")
+	_check(popup.texture == PickupPopup.ICONS.jump and popup.get_global_rect().end.x <= 0.01,
+		"Le saut ramassé arrive entièrement depuis la gauche")
+	var y := popup.position.y
+	game._refresh_hud(run, 0.025)
+	_check(popup.position.x < 0.0 and popup.get_global_rect().end.x > 0.0 and is_equal_approx(popup.position.y, y),
+		"L’icône franchit le bord gauche horizontalement")
+	await _capture("saut-entree")
+	game._refresh_hud(run, 0.135)
+	var peak := popup.position.x
+	game._refresh_hud(run, 0.36)
+	_check(peak > popup.position.x and is_equal_approx(popup.position.y, y), "Léger rebond horizontal à l’arrivée")
 	_check_size(popup)
 	if DisplayServer.get_name() != "headless":
 		root.borderless = true
 		root.position = Vector2i.ZERO
-	for resolution in [Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 720),
+	for resolution in [Vector2i(660, 384), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 720),
 			Vector2i(2560, 1440), Vector2i(3840, 2160)]:
 		root.size = resolution
 		await process_frame
@@ -174,7 +178,10 @@ func _test() -> void:
 	game._physics_process(1.0)
 	game._on_primary()
 	_check(popup.position.is_equal_approx(resting) and _sounds == ["jump"], "Reprise sans déplacement ni second son")
-	game._refresh_hud(run, 0.6)
+	game._refresh_hud(run, 0.40)
+	_check(popup.position.x < resting.x and is_equal_approx(popup.position.y, resting.y)
+		and popup.modulate.a > 0.0 and popup.modulate.a < 1.0, "La sortie en fondu repart vers la gauche")
+	game._refresh_hud(run, 0.2)
 	run.store_spell("bike")
 	run.store_spell("rocket")
 	run.contacts.encounter({"type": "magnet"})
@@ -189,6 +196,13 @@ func _test() -> void:
 	game._refresh_hud(run, 0.5)
 	_check(popup.texture == PickupPopup.ICONS.bumper and _sounds == ["jump", "ticket", "bumper"],
 		"Les bonus de l’aimant s’enchaînent sans se superposer")
+	_check(popup.get_global_rect().end.x <= 0.01, "Chaque ramassage entre depuis la gauche")
+	popup.advance(0.02, true)
+	_check_size(popup)
+	resting = popup.position
+	popup.advance(0.9, true)
+	_check(resting.is_equal_approx(popup.position) and popup.modulate.a < 1.0,
+		"Les animations réduites conservent le fondu sans déplacement")
 	game.coop.ensure_menu()
 	var race := Coop.new()
 	race.start(42, false, ["ultra_cat", "giga_eagle"])
@@ -201,24 +215,25 @@ func _test() -> void:
 	race.players[0].jumps.grant_airstyle(4)
 	game._render_coop_race(0.15)
 	_check(popup.texture == PickupPopup.ICONS.mega_eagle and _sounds == ["mega_eagle"], "J2 avant la récompense de J1")
+	_check_size(popup)
 	await _capture("coop-aigle")
 	game._render_coop_race(0.35)
 	_check(popup.texture == PickupPopup.ICONS[race.players[0].airstyle_reward]
 		and _sounds == ["mega_eagle", "airstyle_" + race.players[0].airstyle_rarity], "Son de rareté à l’apparition")
-	popup.advance(0.1, true, 92.0)
+	popup.advance(0.1, true)
 	resting = popup.position
-	popup.advance(0.4, true, 92.0)
+	popup.advance(0.4, true)
 	_check(resting.is_equal_approx(popup.position) and popup.visible and not popup._reveal.visible
 		and popup.material == null, "Image fixe avec les animations réduites")
 	popup.clear()
 	race.players[0].jumps.grant_airstyle(6)
 	player.jumps.grant_airstyle(8)
 	for frame in 95:
-		popup.advance(FRAME, false, 92.0)
+		popup.advance(FRAME, false)
 	_check(popup.texture == PickupPopup.ICONS[race.players[0].airstyle_reward], "J1 garde ses 95 premières images")
-	popup.advance(FRAME, false, 92.0)
+	popup.advance(FRAME, false)
 	_check(popup.texture == PickupPopup.ICONS.giga_eagle, "La révélation de J2 suit celle de J1")
-	popup.advance(1.6, false, 92.0)
+	popup.advance(1.6, false)
 	_check(not popup.visible and popup.pending_notices().is_empty(), "Fin complète des deux révélations")
 	player.jumps.grant_airstyle(4)
 	game._render_coop_race(0.3)

@@ -24,13 +24,10 @@ func check_start(arcade: Node) -> void:
 	var motor: AudioStreamWAV = arcade.get_node("Audio").motor.stream
 	_check(motor.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Boucle du moteur")
 	_check(arcade.run.phase == "starting", "Séquence de départ")
-	var dial = arcade.get_node("%Speed")
-	_check(arcade.run.target_speed == 70.0 and not dial.is_visible_in_tree(),
-		"La consigne de 70 km/h ne nécessite aucun cadran à l’écran")
+	_check(arcade.run.target_speed == 70.0, "La consigne initiale est de 70 km/h")
 
 
 func check_driving(arcade: Node) -> void:
-	var dial = arcade.get_node("%Speed")
 	var title: Label = arcade.get_node("%Title")
 	var home_title: TextureRect = arcade.get_node("%HomeTitle")
 	var fps_counter: Label = arcade.get_node("%FpsCounter")
@@ -57,9 +54,18 @@ func check_driving(arcade: Node) -> void:
 	_key(KEY_DOWN, false)
 	_check(arcade.run.depth_offset == 0.0 and arcade.run.target_speed < 70.0 and not arcade.run.braking,
 		"Maintenir la flèche du bas réduit la consigne à la butée proche")
-	_check(dial._speed == roundi(arcade.run.speed) and dial._target_speed == roundi(arcade.run.target_speed)
-		and not dial._rocket_active,
-		"Les vitesses réelles et visées restent synchronisées")
+	# C'est pendant le transport par la soucoupe que le cadran réapparaissait.
+	var flight := Run.new()
+	flight.start(11)
+	flight.store_spell("alien")
+	flight.release_spell()
+	for tick in 35:
+		flight.step(0.2, 0.0, false)
+	arcade._refresh_hud(flight, 0.0)
+	_check(flight.alien_ride.get("phase") == "carry" and flight.speed > 200.0
+		and not arcade.get_node("%HUD").has_node("Speed") and arcade.get_node("%Life").is_visible_in_tree(),
+		"Le vol en soucoupe conserve les cœurs sans afficher de compteur de vitesse")
+	arcade._refresh_hud(arcade.run, 0.0)
 	_key(KEY_P, true)
 	_key(KEY_P, false)
 	var position: float = arcade.run.distance
@@ -73,7 +79,6 @@ func check_driving(arcade: Node) -> void:
 func check_benchmark(arcade: Node) -> void:
 	var position: float = arcade.run.distance
 	var back: Button = arcade.get_node("%PanelBack")
-	var dial = arcade.get_node("%Speed")
 	var show_fps: CheckButton = arcade.get_node("%CabinetOptions").get_node("%ShowFps")
 	var fps_counter: Label = arcade.get_node("%FpsCounter")
 	arcade.run.combo_hundredths = 300
@@ -88,18 +93,15 @@ func check_benchmark(arcade: Node) -> void:
 	arcade.benchmark.sample(70.0)
 	arcade._process(1.0 / 60.0)
 	_check(arcade.benchmark.run.biome == "city" and arcade.benchmark.run.rocket_remaining > 0, "Fusée dans la ville du benchmark")
-	_check(arcade.benchmark.run.speed > 150 and dial._speed == 150 and dial._rocket_active and dial._target_speed == -1,
-		"Le cadran en fusée atteint sa butée de 150 km/h")
-	var fire_meshes: Array[Node] = dial.find_children("*", "MeshInstance3D", true, false)
-	_check(fire_meshes.size() > 0 and fire_meshes[0].mesh != null and fire_meshes[0].get_aabb().size.z > 0,
-		"Les flammes du compteur possèdent un maillage en volume")
+	_check(arcade.benchmark.run.speed > 150 and arcade.benchmark.run.shared_rocket_active(),
+		"La fusée propulse le bus au-delà de 150 km/h")
 	_check(arcade.get_node("%Readings").distance.begins_with("3,") and
 		arcade.get_node("%Readings").unit == "km" and not arcade.get_node("%Combo").visible,
 		"Le benchmark sépare le chronomètre du score et conserve la distance en kilomètres")
 	arcade.benchmark.sample(74.0)
 	arcade._process(1.0 / 60.0)
-	_check(arcade.benchmark.run.rocket_grace > 0 and not dial._rocket_active,
-		"Le cadran s’éteint dès la fin de la propulsion")
+	_check(arcade.benchmark.run.rocket_grace > 0 and not arcade.benchmark.run.shared_rocket_active(),
+		"La protection persiste après la fin de la propulsion")
 	_key(KEY_P, true)
 	_key(KEY_P, false)
 	_check(not arcade.get_node("%SaveRun").visible, "Le benchmark ne peut pas être sauvegardé")

@@ -202,9 +202,9 @@ En coop locale, les deux pilotes jouent avec les pouvoirs du profil actif. En LA
 
 ### Sorts et effets
 
-Quand vous ramassez un objet, son icône rebondit au-dessus des cœurs avec un bref signal sonore. Si un aimant attire plusieurs objets, les icônes se succèdent dans l’ordre du ramassage.
+Quand vous ramassez un objet, son icône glisse depuis le bord gauche de l’écran, à mi-hauteur. Un bref signal sonore accompagne son arrivée. Si un aimant attire plusieurs objets, les icônes se succèdent dans l’ordre du ramassage.
 
-Les récompenses **AIRSTYLE** se dévoilent au même endroit en 1,6 seconde. Un nuage de fumée laisse place à une explosion de la couleur du gain, accompagnée du son de sa rareté. La silhouette du pouvoir prend ses couleurs et un reflet la traverse. Le pouvoir est acquis dès l’atterrissage. Avec les animations réduites, toutes les icônes apparaissent en fondu.
+Les récompenses **AIRSTYLE** gardent une illustration plus grande sur la gauche. Leur animation dure 1,6 seconde. Un nuage de fumée laisse place à une explosion de la couleur du gain, accompagnée du son de sa rareté. La silhouette du pouvoir prend ses couleurs et un reflet la traverse. Le pouvoir est acquis dès l’atterrissage. Avec les animations réduites, toutes les icônes apparaissent en fondu.
 
 Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A / croix** à la manette pour lancer le premier. La **fusée** attend elle aussi votre signal. Elle propulse les deux bus sur 400 m et protège encore deux secondes après la poussée, sauf contre les bus et les camions.
 

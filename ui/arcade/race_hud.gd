@@ -35,7 +35,6 @@ func prepare_previews(progress := Callable()) -> void:
 	var start_preview: SubViewport = await %Road.prepare_start_materials(get_tree() if progress.is_valid() else null)
 	if start_preview:
 		%ScoreGains.add_start_previews(start_preview)
-		%Speed.add_fire_preview(start_preview)
 		var flash := ColorRect.new()
 		flash.material = %RadarFlash.material
 		flash.size = start_preview.size
@@ -64,7 +63,6 @@ func refresh(state: Run, dt: float, driving: bool, session: CoopSession, _career
 	var benchmarking := not benchmark_label.is_empty()
 	_update_fps(dt, benchmarking)
 	var dialogue: bool = state.phase == "boss_dialogue" and driving
-	_update_speed(state, dt, driving)
 	_update_boss(state, dt, driving)
 	%BossPanel.position.x = (%Readings.size.x - %BossPanel.size.x) * 0.5 if coop else 64.0
 	%Readings.refresh(CareerUI.format_stat(state.score), state.distance, coop, benchmark_label)
@@ -84,7 +82,7 @@ func refresh(state: Run, dt: float, driving: bool, session: CoopSession, _career
 		%Effect.refresh(state, status, "", gamepad_ui, %Road)
 		%Effect.visible = not status.is_empty() and not (%Notice.visible and %Notice.text == status)
 	if driving and not dialogue:
-		%PickupPopup.advance(dt, reduced, 135.0 * %Readings.scale.x * 2)
+		%PickupPopup.advance(dt, reduced)
 	else:
 		%PickupPopup.hide()
 	var reward: bool = %PickupPopup.visible and %PickupPopup._title.visible and %Notice.text.contains("AIRSTYLE")
@@ -111,16 +109,6 @@ func _update_fps(dt: float, benchmarking: bool) -> void:
 			%Readings.fps = %FpsCounter.text
 			if benchmarking:
 				%Readings.queue_redraw()
-
-
-func _update_speed(state: Run, dt: float, driving: bool) -> void:
-	var alien_transport: bool = state.alien_transport_active()
-	var in_saucer: bool = state.alien_ride.get("phase", "") == "carry"
-	%Speed.visible = in_saucer and driving
-	%Speed.position = Vector2(size.x - 180, size.y - 210)
-	var dial_limit: int = roundi(Run.AlienRide.MAX_SPEED_KMH) if in_saucer else %Speed.MAX_KMH
-	%Speed.set_speed(state.speed, state.shared_rocket_active(), dt, %CabinetOptions.reduced_motion,
-		state.target_speed if driving and not alien_transport else -1.0, dial_limit)
 
 
 func _update_boss(state: Run, dt: float, driving: bool) -> void:

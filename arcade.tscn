@@ -16,7 +16,6 @@
 [ext_resource type="PackedScene" path="res://ui/debug_panel.tscn" id="debug_panel"]
 [ext_resource type="PackedScene" path="res://ui/profile_picker.tscn" id="profiles"]
 
-[ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
 [ext_resource type="Script" path="res://ui/arcade/race_readings.gd" id="race_readings"]
 [ext_resource type="Script" path="res://ui/arcade/driver_prompt.gd" id="driver_prompt"]
 [ext_resource type="Script" path="res://ui/combo.gd" id="combo"]
@@ -171,18 +170,6 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("coop_hud")
-
-[node name="Speed" type="Control" parent="UI/Screen/HUD"]
-visible = false
-unique_name_in_owner = true
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 24.0
-offset_top = -178.0
-offset_right = 180.0
-offset_bottom = -22.0
-mouse_filter = 2
-script = ExtResource("speedometer")
 
 [node name="DriverControls" parent="UI/Screen/HUD" instance=ExtResource("8")]
 unique_name_in_owner = true

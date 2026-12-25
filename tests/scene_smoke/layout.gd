@@ -133,7 +133,7 @@ func check_hud_layout(arcade: Node) -> void:
 	var time_before: float = arcade.run.time
 	var metres_before: float = arcade.run.distance
 	_check(arcade.get_node_or_null("%Tour") == null and arcade.get_node_or_null("%Pause") == null
-		and not arcade.get_node("%DriverControls").has_node("Buttons") and not arcade.get_node("%Speed").visible,
+		and not arcade.get_node("%DriverControls").has_node("Buttons") and not arcade.has_node("%Speed"),
 		"La route reste dégagée, sans tour, cadran ni commandes tactiles")
 	for sample in [[0, "0", "m"], [999, "999", "m"], [1000, "1,00", "km"], [9999, "9,99", "km"]]:
 		arcade.run.distance = sample[0]

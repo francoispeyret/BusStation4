@@ -421,7 +421,6 @@ func _has_no_health_panel(gauge: Control, hud: Control) -> bool:
 
 func _verify_shared_rocket(game: Node, driver: Run, partner: Run) -> void:
 	const STEP := 1.0 / 60.0
-	var meter := game.get_node("%Speed")
 	var audio := game.get_node("Audio")
 	driver.objects.clear()
 	driver.traffic.clear()
@@ -429,18 +428,18 @@ func _verify_shared_rocket(game: Node, driver: Run, partner: Run) -> void:
 		game.get_node("%Notice").reset_notices()
 		driver.spawns.add_object(pilot.lane_x, pilot.road_z - driver.road_z + 1.0, "rocket")
 		game._physics_process(STEP)
-		_check(not meter._rocket_active and not audio.rocket.playing and pilot.release_spell(),
+		_check(not driver.shared_rocket_active() and not audio.rocket.playing and pilot.release_spell(),
 			"J%d garde la fusée en réserve jusqu’à l’appui." % (pilot.player_index + 1))
 		game._physics_process(STEP)
 		_check(pilot.rocket_remaining > 0.0 and pilot.teammate().rocket_remaining == 0.0,
 			"J%d ramasse la fusée sur sa voie." % (pilot.player_index + 1))
-		_check(meter._rocket_active and audio.rocket.playing and audio.motor.playing,
-			"La fusée de J%d allume le compteur et déclenche la propulsion sonore commune." % (pilot.player_index + 1))
+		_check(driver.shared_rocket_active() and audio.rocket.playing and audio.motor.playing,
+			"La fusée de J%d déclenche la propulsion sonore commune." % (pilot.player_index + 1))
 		_check(game.get_node("%Notice").text.begins_with("J%d · Fusée" % (pilot.player_index + 1)),
 			"Le HUD identifie le joueur qui ramasse la fusée.")
 		pilot.rocket_remaining = 0.0
 		game._physics_process(STEP)
-		_check(not meter._rocket_active and not audio.rocket.playing,
+		_check(not driver.shared_rocket_active() and not audio.rocket.playing,
 			"La fin de la fusée coupe ses effets communs.")
 
 

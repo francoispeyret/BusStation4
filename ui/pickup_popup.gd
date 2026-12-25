@@ -46,8 +46,8 @@ const ICONS := {
 	"ultra_fennec": preload("res://assets/pickups/ultra_fennec.webp"),
 	"ultra_whale": preload("res://assets/pickups/ultra_whale.webp"),
 }
-const MAX_PIXELS := 400.0
-const RISE := 0.46
+const MAX_PIXELS := 80.0
+const ENTRY := 0.26
 const EXIT := 0.18
 const DURATION := 1.0
 
@@ -116,7 +116,7 @@ func _start() -> void:
 	appeared.emit(item.cue)
 
 
-func advance(dt: float, reduced_motion: bool, bottom: float) -> void:
+func advance(dt: float, reduced_motion: bool) -> void:
 	if _queue.is_empty():
 		return
 	var item := _queue[0]
@@ -134,16 +134,10 @@ func advance(dt: float, reduced_motion: bool, bottom: float) -> void:
 		_start()
 		item = _queue[0]
 
-	# Le HUD est en unités logiques. La limite de 400 px s'applique à l'image rendue.
 	var viewport := get_viewport_rect().size
-	var pixel_scale := get_viewport().get_stretch_transform().get_scale()
-	var screen := viewport * pixel_scale
-	# Sur les formats panoramiques, laisser la route visible au-dessus du bus.
-	var pixels := minf(minf(screen.x / 6.0, screen.y / 3.0), MAX_PIXELS)
-	size = Vector2.ONE * pixels / pixel_scale
+	var ratio := minf(viewport.x / 1280.0, viewport.y / 720.0)
 	show()
 	if not item.rarity.is_empty():
-		var ratio := minf(viewport.x / 1280.0, viewport.y / 720.0)
 		size = Vector2.ONE * 210 * ratio
 		position = Vector2(72 * ratio, viewport.y * 0.45 - size.y * 0.5)
 		for caption: Label in [_figures, _title]:
@@ -162,10 +156,16 @@ func advance(dt: float, reduced_motion: bool, bottom: float) -> void:
 		return
 	_reveal.hide()
 	material = null
+	# Un cinquième de la taille initiale, plafonné en pixels physiques même en 4K.
+	var pixel_scale := get_viewport().get_stretch_transform().get_scale()
+	var screen := viewport * pixel_scale
+	var pixels := minf(minf(screen.x / 30.0, screen.y / 15.0), MAX_PIXELS)
+	size = Vector2.ONE * pixels / pixel_scale
 	var leave := smoothstep(item.duration - EXIT, item.duration, _elapsed)
-	var rise := 1.0
+	# Même marge gauche que le kilométrage. La hauteur reste fixe pendant le glissé.
+	var left := 32.0 * ratio
 	if not reduced_motion:
-		rise = Tween.interpolate_value(0.0, 1.0, minf(_elapsed, RISE), RISE, Tween.TRANS_SPRING, Tween.EASE_OUT)
-		rise *= 1.0 - leave
-	position = Vector2((viewport.x - size.x) * 0.5, viewport.y - (size.y + bottom) * rise)
+		var slide: float = Tween.interpolate_value(0.0, 1.0, minf(_elapsed, ENTRY), ENTRY, Tween.TRANS_BACK, Tween.EASE_OUT)
+		left = lerpf(-size.x, left, slide * (1.0 - leave))
+	position = Vector2(left, (viewport.y - size.y) * 0.5)
 	modulate.a = (smoothstep(0.0, 0.07, _elapsed) if reduced_motion else 1.0) * (1.0 - leave)
