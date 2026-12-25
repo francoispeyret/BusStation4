@@ -12,7 +12,7 @@ const COLORS := {
 	"airstyle_C": Color("#8effd0"), "airstyle_U": Color("#78e7ff"), "airstyle_R": Color("#deacff"),
 	"airstyle_EPIC": Color("#ffcf4c"),
 	"stop_arrived": Color("#a4efd2"), "stop_departed": Color("#a4efd2"),
-	"ticket": Color("#ffda75"), "radar_clear": Color("#a4efd2"),
+	"ticket": Color("#ffda75"),
 	"shield": Color("#91f3e9"), "shield_used": Color("#91f3e9"),
 	"hypnosis": Color("#e0c3ff"),
 	"spring": Color("#ffda75"), "spring_jump": Color("#ffda75"),
@@ -57,7 +57,7 @@ func _ready() -> void:
 	reset_notices()
 
 func push_notice(message: String, kind := "") -> void:
-	if message.is_empty():
+	if message.is_empty() or kind in ["radar_clear", "speeding", "toll_easy", "toll_hard"] or message.contains("en réserve"):
 		return
 	_queue.append({"message": message, "kind": kind})
 	if _queue.size() == 1:
@@ -102,9 +102,7 @@ func _show_first() -> void:
 	_duration = clampf(text.length() * 0.055, DURATION, MAX_DURATION)
 	var accent: Color = COLORS.get(_queue[0].kind, Color("#ff9b84"))
 	add_theme_color_override("font_color", accent)
-	var panel := get_theme_stylebox("normal") as StyleBoxFlat
-	if panel:
-		panel.border_color = accent
+
 
 func _animate() -> void:
 	var fade_in := 1.0 if reduced_motion else smoothstep(0.0, FADE_IN, _elapsed)

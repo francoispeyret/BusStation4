@@ -2,16 +2,42 @@ extends PanelContainer
 
 signal hour_changed(hour: float)
 
+const Pixel := preload("res://ui/pixel.gd")
+
 var _dragging := false
 
 
 func _ready() -> void:
+	add_theme_stylebox_override("panel", Pixel.box("panel"))
+	$Layout/Header/Caption.text = "Heure du jeu"
+	Pixel.label($Layout/Header/Caption, 26, 600)
+	Pixel.label(%HourReadout, 27, 700, Pixel.GOLD)
 	var slider: HSlider = %HourSlider
+	for key in ["slider", "grabber_area", "grabber_area_highlight"]:
+		var track := StyleBoxFlat.new()
+		track.bg_color = Color("765778") if key == "slider" else Pixel.MINT
+		track.content_margin_top = 4
+		track.content_margin_bottom = 5
+		slider.add_theme_stylebox_override(key, track)
+	slider.add_theme_icon_override("grabber", Pixel.box("cream").texture)
+	slider.add_theme_icon_override("grabber_highlight", Pixel.box("gold").texture)
+	get_parent().resized.connect(_fit)
+	_fit()
 	slider.value_changed.connect(_on_hour_changed)
 	slider.drag_started.connect(func() -> void: _dragging = true)
 	slider.drag_ended.connect(_end_drag.unbind(1))
 	visibility_changed.connect(_end_drag)
 	get_window().focus_exited.connect(_end_drag)
+
+
+func _fit() -> void:
+	var area := get_parent_area_size()
+	var ratio := minf(area.x / 1280.0, area.y / 720.0)
+	set_anchors_preset(PRESET_TOP_LEFT)
+	scale = Vector2.ONE * ratio
+	grow_horizontal = GROW_DIRECTION_END
+	size = Vector2(372, 110)
+	position = Vector2(32, 32) * ratio
 
 
 func set_hour(hour: float) -> void:

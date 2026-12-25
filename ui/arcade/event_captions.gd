@@ -17,7 +17,6 @@ const MESSAGES := {
 	"bus_crash": "Choc frontal !", "stop_arrived": "À quai · Pleine santé",
 	"coach_revived": "Retour en course · Pleine santé",
 	"ticket": "Ticket de ligne", "shield": "Bouclier activé", "shield_used": "Bouclier brisé · Choc absorbé",
-	"radar_clear": "Radar · Vitesse respectée", "speeding": "Radar · Excès de vitesse",
 	"rockfall": "Éboulis · −½ cœur",
 	"road_hazard_hit": "Obstacle percuté",
 	"hypnosis": "Hypnose · Commandes inversées", "stop_sign": "STOP · Arrêt en 2 s",
@@ -125,9 +124,7 @@ static func _label(state: Run, kind: String) -> String:
 	elif kind == "michu_announced":
 		caption = "%d infractions · Contrôle au tour %d" % [Run.MICHU_INFRACTIONS, state.michu_lap]
 	elif kind == "lap":
-		caption = "Tour %d · %s · %s" % [state.lap, Biomes.NAMES[state.biome], state.period]
-	elif kind in ["toll_easy", "toll_hard"]:
-		caption = "Péage · Difficulté à %d %%" % state.difficulty_percent
+		caption = "%s · %s" % [Biomes.NAMES[state.biome], state.period]
 	elif kind == "stop_departed":
 		var passengers := state.passengers.aboard.size()
 		caption = "1 voyageur à bord" if passengers == 1 else "%d voyageurs à bord" % passengers

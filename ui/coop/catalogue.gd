@@ -6,6 +6,8 @@ signal coach_confirmed(player: int)
 signal guidance_changed(player: int, enabled: bool)
 signal ready_changed(player: int, ready: bool)
 
+const Pixel := preload("res://ui/pixel.gd")
+const PAGE_SIZE := 8
 const Style := preload("res://ui/coop/menu_style.gd")
 const CatalogueInput := preload("res://ui/coop/catalogue_input.gd")
 const PlayerPanel := preload("res://ui/coop/player_panel.gd")
@@ -22,8 +24,11 @@ var _mouse_player := 0
 
 var _player_panels: Array[PlayerPanel] = []
 var _tiles: Array[CoachTile] = []
-var _window_width := 0.0
-var _scroll: ScrollContainer
+var _page := 0
+var _page_count := ceili(float(_fleet.size()) / PAGE_SIZE)
+var _page_number := Style.label("", 26)
+var _profile_name := ""
+var _host_waiting := false
 var _grid: GridContainer
 var _fleet_summary: Label
 
@@ -36,7 +41,8 @@ func _ready() -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 12)
 	var players_row := HBoxContainer.new()
-	players_row.add_theme_constant_override("separation", 16)
+	players_row.add_theme_constant_override("separation", 24)
+	players_row.custom_minimum_size.y = 174
 	add_child(players_row)
 	for player: int in 2:
 		var panel := PlayerPanel.new(player)
@@ -50,22 +56,22 @@ func _ready() -> void:
 
 func _build_grid() -> void:
 	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 12)
+	heading.add_theme_constant_override("separation", 20)
 	add_child(heading)
-	var fleet_label := Style.label("Catalogue", 17)
-	fleet_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_child(fleet_label)
-	_fleet_summary = Style.label("", 14, Style.MUTED)
+	heading.add_child(Style.label("Catalogue", 34, Pixel.PAPER, 700))
+	_fleet_summary = Style.label("", 23, Style.MUTED, 500)
+	_fleet_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(_fleet_summary)
-	_scroll = ScrollContainer.new()
-	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(_scroll)
+	heading.add_child(Style.page_button(-1, _turn_page))
+	heading.add_child(_page_number)
+	heading.add_child(Style.page_button(1, _turn_page))
 	_grid = GridContainer.new()
 	_grid.name = "BusCoop"
-	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_grid)
-	_scroll.resized.connect(_update_grid_size)
+	_grid.columns = 4
+	_grid.add_theme_constant_override("h_separation", 20)
+	_grid.add_theme_constant_override("v_separation", 14)
+	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(_grid)
 	for spec: Dictionary in _fleet:
 		var tile := CoachTile.new(spec)
 		tile.pressed.connect(_select_from_mouse.bind(spec.id))
@@ -74,7 +80,11 @@ func _build_grid() -> void:
 		_tiles.append(tile)
 
 
-func configure(mode: String, local_players: Array, gamepads: Array) -> void:
+func configure(mode: String, local_players: Array, gamepads: Array, profile_name := "") -> void:
+	_profile_name = profile_name
+	_show_page(0)
+	_players.clear()
+	set_host(PackedStringArray(), 0)
 	_controls.mode = mode
 	_local_players = local_players.duplicate()
 	_mouse_player = _local_players.front() if not _local_players.is_empty() else 0
@@ -101,7 +111,7 @@ func _refresh() -> void:
 	var choices: Array[String] = []
 	for player: int in _player_panels.size():
 		_update_player_panel(player)
-		choices.append(_record(player).get("coach", ""))
+		choices.append("" if _host_waiting and player == 1 else _record(player).get("coach", ""))
 	_fleet_summary.text = "%d bus disponibles sur %d" % [_unlocked.size(), _fleet.size()]
 	for tile in _tiles:
 		var id: String = tile.spec.id
@@ -115,7 +125,8 @@ func _update_player_panel(player: int) -> void:
 	var spec := _coach_spec(id)
 	var local := player in _local_players
 	var hint := _controls.hint(player) if local else ""
-	panel.show_driver(entry, spec, hint, local, player == _mouse_player)
+	var driver := _profile_name if local and (player == 0 or _local_players.size() == 1) else ""
+	panel.show_driver(entry, spec, hint, local, player == _mouse_player, driver, _controls.guidance_keys(player))
 	var reserved := _partner_reserved(player, id)
 	var needs_pads: bool = entry.get("confirmed", false) and not _controls.can_start()
 	var enabled := not spec.is_empty() and not reserved and not needs_pads
@@ -167,21 +178,24 @@ func _activate_player(player: int) -> void:
 		coach_confirmed.emit(player)
 
 
-func arrange(window_width: float) -> void:
-	_window_width = window_width
-	_update_grid_size()
+func set_host(ips: PackedStringArray, port: int) -> void:
+	if not _host_waiting and port == 0:
+		return
+	_host_waiting = port > 0
+	_player_panels[1].set_host(ips, port)
+	if not _players.is_empty():
+		_refresh()
 
 
-func _update_grid_size() -> void:
-	var width := _window_width
-	_grid.columns = 6 if width >= 1360.0 else (5 if width >= 880.0 else 4)
-	var gap := 8 if width < 880.0 else 12
-	_grid.add_theme_constant_override("h_separation", gap)
-	_grid.add_theme_constant_override("v_separation", gap)
-	var rows := ceili(float(_tiles.size()) / _grid.columns)
-	var row_height := floorf((_scroll.size.y - (rows - 1) * gap) / maxf(1, rows))
+func _turn_page(step: int) -> void:
+	_show_page(posmod(_page + step, _page_count))
+
+
+func _show_page(index: int) -> void:
+	_page = index
+	_page_number.text = "%d / %d" % [_page + 1, _page_count]
 	for tile in _tiles:
-		tile.custom_minimum_size.y = clampf(row_height, 78, 126)
+		tile.visible = tile.get_index() / PAGE_SIZE == _page
 
 
 func _toggle_guidance(player: int) -> void:
@@ -201,5 +215,5 @@ func _move_cursor(player: int, direction: Vector2i) -> void:
 		var candidate := posmod(start + fallback * step, _fleet.size())
 		if _can_select(player, _fleet[candidate].id):
 			_select(player, _fleet[candidate].id)
-			_scroll.ensure_control_visible(_tiles[candidate])
+			_show_page(candidate / PAGE_SIZE)
 			return

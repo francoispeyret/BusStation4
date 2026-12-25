@@ -1,6 +1,7 @@
 extends Control
 ## Les indices de la planche correspondent aux avatars enregistrés dans player.json.
 
+const Pixel := preload("res://ui/pixel.gd")
 const SHEET := preload("res://assets/profiles/drivers.png")
 const COLUMNS := 4
 const NAMES := [
@@ -13,8 +14,6 @@ var portrait: AtlasTexture:
 	set(value):
 		portrait = value
 		queue_redraw()
-var accent := Color("ffce73")
-var add_badge := false
 
 
 static func texture(index: int) -> AtlasTexture:
@@ -36,20 +35,5 @@ func _ready() -> void:
 func _draw() -> void:
 	if portrait == null:
 		return
-	var center := size * 0.5
-	var radius := minf(center.x, center.y) - 5
-	var points := PackedVector2Array()
-	var uv := PackedVector2Array()
-	for i in 96:
-		var direction := Vector2.from_angle(i * TAU / 96)
-		points.append(center + direction * radius)
-		var pixel := portrait.region.get_center() + direction * portrait.region.size * 0.5
-		uv.append(pixel / SHEET.get_size())
-	draw_polygon(points, PackedColorArray([Color.WHITE]), uv, SHEET)
-	draw_arc(center, radius + 1.5, 0, TAU, 96, accent, 4, true)
-	if add_badge:
-		var badge := center + Vector2(0.73, 0.67) * radius
-		draw_circle(badge, 23, Color("102b38"), true, -1, true)
-		draw_circle(badge, 19, accent, true, -1, true)
-		for axis in [Vector2.RIGHT, Vector2.DOWN]:
-			draw_line(badge - axis * 8, badge + axis * 8, Color("102b38"), 3, true)
+	draw_style_box(Pixel.box("gold"), Rect2(Vector2.ZERO, size))
+	draw_texture_rect(portrait, Rect2(Vector2.ZERO, size).grow(-11), false)

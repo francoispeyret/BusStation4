@@ -25,19 +25,15 @@ func _initialize() -> void:
 	screen.elapsed = 1.8
 	screen.queue_redraw()
 	var later := await _frame(viewport, directory, "moving")
-	var ok := first.get_region(Rect2i(565, 705, 540, 46)).get_data() != snapshot.get_region(Rect2i(565, 705, 540, 46)).get_data()
-	for region in [Rect2i(670, 591, 70, 56), Rect2i(270, 635, 300, 12), Rect2i(286, 450, 180, 90), Rect2i(1320, 585, 100, 40)]:
-		ok = ok and later.get_region(region).get_data() != snapshot.get_region(region).get_data()
-	var logo := Rect2i(440, 145, 790, 191)
+	var bar := Rect2i(729, 622, 400, 19)
+	var logo := Rect2i(Screen.LOGO)
+	var ok := first.get_region(bar).get_data() != snapshot.get_region(bar).get_data()
+	ok = ok and snapshot.get_region(bar).get_data() != later.get_region(bar).get_data()
 	ok = ok and later.get_region(logo).get_data() == first.get_region(logo).get_data()
-	# Derrière le bus, seul le paysage doit défiler. Les trois anciens traits
-	# orange et rouge traversaient cette colonne à chaque oscillation du bus.
-	for frame: Image in [first, later]:
-		for y in range(566, 611):
-			if frame.get_pixel(532, y).r > 0.75:
-				printerr("Trait de vitesse derrière le bus à la hauteur ", y)
-				ok = false
-				break
+	# À 75 %, les 15 premiers segments sont pleins. La pulsation ne change pas la progression.
+	for i in Screen.SEGMENTS:
+		var pixel := snapshot.get_pixel(738 + i * 20, 631)
+		ok = ok and (pixel.g > 0.85) == (i < 15)
 	screen.reduced_motion = true
 	screen._process(0.1)
 	ok = ok and is_equal_approx(screen.elapsed, 1.8)
@@ -48,7 +44,7 @@ func _initialize() -> void:
 		ok = ok and scaled.get_size() == dimensions
 	viewport.free()
 	if ok:
-		print("Chargement vérifié, logo fixe, roues, route, montagnes, sapins, progression et animations réduites.")
+		print("Chargement vérifié, logo fixe, segments, progression et animations réduites.")
 	else:
 		printerr("L’affiche de chargement ne respecte pas la composition ou les animations prévues.")
 	quit(0 if ok else 1)

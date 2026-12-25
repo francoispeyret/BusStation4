@@ -3,6 +3,8 @@ extends VBoxContainer
 
 signal load_requested(id: String)
 
+const Pixel := preload("res://ui/pixel.gd")
+const CareerUI := preload("res://ui/career_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
 
 @onready var rows: VBoxContainer = $Scroll/Inset/Rows
@@ -10,6 +12,8 @@ const CoopSession := preload("res://arcade/coop_session.gd")
 
 func _ready() -> void:
 	hidden.connect(_clear_rows)
+	Pixel.label($Notice, 25, 600, Pixel.PAPER, 7)
+	rows.add_theme_constant_override("separation", 10)
 
 
 func _clear_rows() -> void:
@@ -39,33 +43,30 @@ func show_error(message: String) -> void:
 func _add_row(entry: Dictionary) -> void:
 	var seconds := floori(entry.time)
 	var duration := "%02d:%02d:%02d" % [floori(seconds / 3600.0), floori(seconds / 60.0) % 60, seconds % 60]
-	var progress := "Tour %d   ·   Difficulté %d %%" % [entry.lap, entry.difficulty]
+	var coop := entry.has("players")
 	var title: String
 	var lines := PackedStringArray()
-	if entry.has("players"):
+	if coop:
 		title = "Coop · Clavier" if entry.mode == CoopSession.KEYBOARD else "Coop · Manettes"
-		progress += "   ·   " + duration
 		for i in 2:
-			var player: Dictionary = entry.players[i]
-			lines.append("J%d · %s · %d pts · %d m" % [i + 1, player.coach, player.score, floori(player.distance)])
+			var p: Dictionary = entry.players[i]
+			lines.append("J%d · %s · %s pts · %s" % [i + 1, p.coach, CareerUI.format_stat(p.score), _distance(p.distance)])
 	else:
 		title = entry.coach
-		lines.append("%s   ·   %d points   ·   %d m" % [duration, entry.score, floori(entry.distance)])
-	var course_seed := "Graine %d" % entry.seed
+		lines.append("%s pts    ·    %s" % [CareerUI.format_stat(entry.score), _distance(entry.distance)])
+	var progress := "Difficulté %d %%    ·    %s    ·    Graine %d" % [entry.difficulty, duration, entry.seed]
 	var row := Button.new()
-	row.theme_type_variation = &"ExpressCoop"
-	row.accessibility_name = "Charger %s, %s. %s. %s. %s." % [title, entry.date, progress, ". ".join(lines), course_seed]
+	row.custom_minimum_size.y = 156
+	row.accessibility_name = "Charger %s, %s. Tour %d. %s. %s." % [title, entry.date, entry.lap, progress, ". ".join(lines)]
 	row.pressed.connect(load_requested.emit.bind(entry.id))
 	rows.add_child(row)
-
-	var content := HBoxContainer.new()
+	var content := Control.new()
 	content.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
-	content.add_theme_constant_override("separation", 18)
 	row.add_child(content)
-	content.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
 	var preview := TextureRect.new()
 	preview.name = "Preview"
-	preview.custom_minimum_size = Vector2(192, 108)
+	preview.position = Vector2(18, 15)
+	preview.size = Vector2(224, 126)
 	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	if entry.preview != null:
@@ -74,33 +75,62 @@ func _add_row(entry: Dictionary) -> void:
 		preview.texture = preload("res://ui/icons/express-save.svg")
 		preview.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	content.add_child(preview)
-
-	var details := VBoxContainer.new()
-	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	details.alignment = BoxContainer.ALIGNMENT_CENTER
-	details.add_theme_constant_override("separation", 6)
-	content.add_child(details)
-	var heading := HBoxContainer.new()
-	details.add_child(heading)
-	var coach := _label(heading, title, 18)
-	coach.theme_type_variation = &"MenuTitle"
-	coach.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(heading, entry.date, 15).theme_type_variation = &"KeyHint"
-	_label(details, progress, 16).add_theme_color_override("font_color", Color("ffca6c"))
-	for line in lines:
-		_label(details, line, 16 if entry.has("players") else 17)
-	var footer := HBoxContainer.new()
-	details.add_child(footer)
-	var seed_label := _label(footer, course_seed, 15)
-	seed_label.theme_type_variation = &"KeyHint"
-	seed_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_label(footer, "Charger  ›", 16).add_theme_color_override("font_color", Color("85e0b6"))
-	row.custom_minimum_size.y = content.get_combined_minimum_size().y + 24
+	_label(content, title, Rect2(264, 10, 555, 42), 30, 700)
+	_label(content, entry.date, Rect2(825, 10, 315, 42), 21, 500, HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(content, progress, Rect2(264, 48, 870, 34), 21, 500)
+	if coop:
+		for i in 2:
+			var p: Dictionary = entry.players[i]
+			var y := 84 + 28 * i
+			_label(content, "J%d   %s" % [i + 1, p.coach], Rect2(264, y, 298, 28), 21)
+			_label(content, "%s pts" % CareerUI.format_stat(p.score), Rect2(570, y, 175, 28), 21,
+				600, HORIZONTAL_ALIGNMENT_RIGHT)
+			_label(content, _distance(p.distance), Rect2(755, y, 170, 28), 21, 600, HORIZONTAL_ALIGNMENT_RIGHT)
+	else:
+		_label(content, lines[0], Rect2(264, 90, 660, 44), 29, 700)
+	_label(content, "Charger  ›", Rect2(940, 90, 200, 44), 27, 700, HORIZONTAL_ALIGNMENT_RIGHT)
+	for event in [row.focus_entered, row.focus_exited, row.mouse_entered, row.mouse_exited]:
+		event.connect(_highlight.bind(row))
+	row.resized.connect(_fit.bind(row))
+	_fit(row)
+	_highlight(row)
 
 
-func _label(parent: Container, value: String, font_size: int) -> Label:
+func _distance(metres: float) -> String:
+	return ("%.2f km" % (metres / 1000)).replace(".", ",") if metres >= 1000 else "%d m" % floori(metres)
+
+
+func _fit(row: Button) -> void:
+	var content: Control = row.get_child(0)
+	var factor := minf(1, row.size.x / 1172)
+	content.scale = Vector2.ONE * factor
+	content.position = ((row.size - Vector2(1172, 156) * factor) / 2).round()
+
+
+func _highlight(row: Button) -> void:
+	var active := row.has_focus() or row.is_hovered()
+	Pixel.button(row, "gold" if active else "dark")
+	var content: Control = row.get_child(0)
+	for child in content.get_children():
+		if child is Label:
+			var dim := child.get_index() in [2, 3]
+			var tint := Pixel.INK if active else Pixel.PAPER
+			if dim:
+				tint = Color("683047") if active else Pixel.MUTED
+			elif not active and child.get_index() == content.get_child_count() - 1:
+				tint = Pixel.MINT
+			child.add_theme_color_override("font_color", tint)
+
+
+func _label(parent: Control, value: String, rect: Rect2, height: int, weight := 600,
+		align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
 	var label := Label.new()
 	label.text = value
-	label.add_theme_font_size_override("font_size", font_size)
+	label.position = rect.position
+	label.size = rect.size
+	label.horizontal_alignment = align
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	while height > 13 and Pixel.font(weight).get_string_size(value, align, -1, height).x > rect.size.x:
+		height -= 1
+	Pixel.label(label, height, weight)
 	parent.add_child(label)
-	return label

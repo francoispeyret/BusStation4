@@ -53,8 +53,9 @@ func _check_reveal(game, run: Run, popup: PickupPopup) -> void:
 	var effect := popup._reveal
 	game._refresh_hud(run, 0.18)
 	var resting := popup.position
-	_check(effect.visible and not effect._burst.visible and resting.y < root.get_visible_rect().end.y,
-		"La fumée précède l’éclat directement au-dessus des cœurs")
+	_check(effect.visible and not effect._burst.visible and resting.y < root.get_visible_rect().end.y
+		and popup.get_global_rect().end.x < root.get_visible_rect().get_center().x,
+		"La fumée précède l’éclat à gauche, sans couvrir le bus")
 	await _capture("airstyle-fumee")
 	game._refresh_hud(run, 0.26)
 	_check(effect._burst.visible and effect._burst.scale.x < 1.0 and not effect._burst.position.is_zero_approx(),

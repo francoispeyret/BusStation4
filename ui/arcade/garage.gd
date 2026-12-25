@@ -8,6 +8,7 @@ const Run := preload("res://arcade/run.gd")
 const Models := preload("res://view/arcade_meshes.res")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const Store := preload("res://ui/cabinet_store.gd")
+const Pixel := preload("res://ui/pixel.gd")
 const HOME_ACTION := "Jouer en solo"
 const COACH_REWARDS := {
 	Store.TAXI_REWARD_COACH: {
@@ -100,6 +101,11 @@ func refresh(state: Run) -> void:
 	%Road.set_coach(preview_coach, locked)
 	var index := _coach_index(preview_coach)
 	%Coach.text = fleet[index].name
+	var px := 30
+	while px > 15 and Pixel.font(700).get_string_size(%Coach.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 196:
+		px -= 1
+	Pixel.label(%Coach, px, 700, Pixel.INK)
+	Pixel.button(%Garage, "gold" if revealing else "cream")
 	%Garage.accessibility_name = "Bus, %s. Voir tous les bus" % %Coach.text
 	%CoachIndex.text = "%02d / %d" % [index + 1, fleet.size()]
 	update_action()
@@ -115,9 +121,10 @@ func update_badge() -> void:
 	var badge: Label = %TalentBadge
 	badge.visible = talent_points > 0
 	badge.text = str(talent_points)
-	# Laisser l’angle libre pour la touche de validation à la manette.
-	badge.offset_right = 10.0 if _gamepad.confirm_glyph().is_empty() else -22.0
-	badge.offset_left = badge.offset_right - badge.get_combined_minimum_size().x
+	badge.position = Vector2(123, 12)
+	badge.size = Vector2(34, 32)
+	%WorkshopButton.alignment = HORIZONTAL_ALIGNMENT_LEFT if badge.visible else HORIZONTAL_ALIGNMENT_CENTER
+	%WorkshopButton.text = " Garage" if badge.visible else "Garage"
 	var description := "Garage"
 	if talent_points > 0:
 		description += ", 1 point de talent disponible" if talent_points == 1 \
@@ -169,7 +176,7 @@ func update_action() -> void:
 		reason = _lock_reason(preview_coach)
 	var had_focus := primary.has_focus()
 	primary.disabled = locked or revealing
-	primary.get_node("Arrow").visible = not primary.disabled
+	%HangarTab.disabled = revealing
 	primary.text = "Bus verrouillé" if locked else HOME_ACTION
 	primary.tooltip_text = reason if locked else ""
 	for button: BaseButton in [%LoadRun, %LoadCoopRun, %Guidance, %Previous, %Garage, %WorkshopButton, %Next]:

@@ -1,4 +1,6 @@
 extends Control
+
+const Pixel := preload("res://ui/pixel.gd")
 ## Les gains suivent le bus et l'horloge de chaque pilote, y compris en coop.
 
 const Run := preload("res://arcade/run.gd")
@@ -50,10 +52,7 @@ func _make_label(points: int) -> Gain:
 	gain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	gain.theme_type_variation = &"StatValue"
 	var text_scale := lerpf(0.55, 1.0, minf(points / FULL_SIZE_POINTS, 1.0))
-	gain.add_theme_font_size_override("font_size", roundi(40 * text_scale))
-	gain.add_theme_color_override("font_color", Color.WHITE)
-	gain.add_theme_color_override("font_outline_color", Color("#15112d"))
-	gain.add_theme_constant_override("outline_size", roundi(8 * text_scale))
+	Pixel.label(gain, roundi(40 * text_scale), 700, Pixel.GOLD, roundi(8 * text_scale))
 	gain.add_theme_constant_override("shadow_offset_y", roundi(4 * text_scale))
 	gain.add_theme_constant_override("shadow_outline_size", roundi(7 * text_scale))
 	return gain

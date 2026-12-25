@@ -13,6 +13,8 @@ const CoopInput := preload("res://ui/coop_driver_input.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
 const Showcase := preload("res://ui/arcade/showcase.gd")
 const RaceScores := preload("res://ui/arcade/race_scores.gd")
+const Pixel := preload("res://ui/pixel.gd")
+const StationTravel := preload("res://ui/arcade/station_travel.gd")
 const Workshop := preload("res://ui/workshop.tscn")
 const Bench := preload("res://arcade/benchmark.gd")
 const Audio := preload("res://audio/arcade_audio.gd")
@@ -33,7 +35,7 @@ const Biomes := RaceHUD.Biomes
 
 enum Screen {
 	HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED,
-	COOP_MENU, CINEMATIC, SAVING, WORKSHOP, PROFILES
+	COOP_MENU, CINEMATIC, SAVING, WORKSHOP, PROFILES, HANGAR
 }
 
 var run := Run.new()
@@ -57,6 +59,7 @@ var _world := WorldScores.new()
 var _race_coach := ""
 var _level_test_laps := -1
 var _workshop: Control
+var _travel: StationTravel
 var _career_ui := CareerUI.new()
 
 @onready var menu: Menu = %Menu
@@ -75,6 +78,11 @@ var _career_ui := CareerUI.new()
 
 
 #region Initialisation et signaux
+func _enter_tree() -> void:
+	Pixel.install(preload("res://ui/menu_theme.tres"))
+	Pixel.install(preload("res://ui/arcade_theme.tres"))
+
+
 func _ready() -> void:
 	get_window().min_size = Vector2i(660, 384)
 	get_window().focus_exited.connect(_on_focus_lost)
@@ -130,6 +138,9 @@ func _setup_actions() -> void:
 	%EndRun.pressed.connect(_request_finish)
 	%Home.pressed.connect(_home)
 	%WorkshopButton.pressed.connect(_open_workshop)
+	%PlayTab.pressed.connect(_visit.bind(0))
+	%HangarTab.pressed.connect(_visit.bind(2))
+	menu.returning_to_road.connect(_return_to_road)
 	%BenchStart.pressed.connect(_start_benchmark)
 	%SaveScore.pressed.connect(_save_score)
 	%Initials.text_submitted.connect(func(_text): _save_score())
@@ -190,7 +201,8 @@ func open_profiles() -> void:
 
 
 func _sign_out(_id: int) -> void:
-	if screen == Screen.HOME and menu.active_panel == null:
+	if menu.home and menu.dismiss_panel():
+		_return_to_road()
 		open_profiles()
 
 
@@ -241,36 +253,74 @@ func _preferences_changed() -> void:
 		return
 	if screen == Screen.HOME:
 		garage.refresh(run)
-	elif screen == Screen.WORKSHOP:
+	elif screen in [Screen.WORKSHOP, Screen.HANGAR]:
 		_workshop.reduced_motion = %CabinetOptions.reduced_motion
 	elif screen != Screen.CINEMATIC and not coop.active() and not _race_coach.is_empty():
 		%Road.set_coach(_race_coach)
 
 
 func _open_workshop() -> void:
-	if screen != Screen.HOME or garage.revealing or not menu.dismiss_panel():
-		return
-	screen = Screen.WORKSHOP
-	menu.hide()
-	%DebugPanel.hide()
-	%Road.hide()
+	_visit(1)
+
+
+func _create_stations() -> void:
 	_workshop = Workshop.instantiate()
 	_workshop.profile = %CabinetOptions
-	_workshop.reduced_motion = %CabinetOptions.reduced_motion
+	_workshop.home_tab = %WorkshopButton
 	_workshop.closed.connect(_close_workshop)
+	_workshop.hide()
 	$UI/Screen.add_child(_workshop)
+	$UI/Screen.move_child(_workshop, menu.get_index())
+	_travel = StationTravel.new()
+	$UI/Screen.add_child(_travel)
+	$UI/Screen.move_child(_travel, menu.get_index())
+	_travel.setup(%Road, _workshop, %Road._stage.camera)
+	_travel.arrived.connect(_arrived)
 
 
 func _close_workshop() -> void:
-	if screen != Screen.WORKSHOP:
+	_visit(0)
+
+
+func _visit(index: int) -> void:
+	var started_at := Time.get_ticks_usec()
+	if not menu.home or (garage.revealing and index != 0) or not menu.dismiss_panel():
 		return
-	_workshop.hide()
-	_workshop.queue_free()
-	_workshop = null
+	if screen == Screen.COOP_MENU:
+		_home()
+	%DebugPanel.hide()
+	menu_layout.more = false
+	menu_layout.location = index
+	screen = [Screen.HOME, Screen.WORKSHOP, Screen.HANGAR][index]
+	if index == 0 and not _travel:
+		_arrived(index)
+		return
+	if not _travel:
+		_create_stations()
+	_workshop.reduced_motion = %CabinetOptions.reduced_motion
+	menu_layout.travelling = true
+	menu_layout.refresh()
+	_travel.go(index, %CabinetOptions.reduced_motion, started_at)
+
+
+func _arrived(index: int) -> void:
+	menu_layout.travelling = false
+	menu_layout.refresh()
+	menu.update_focus_links()
+	if index == 0:
+		menu.focus_entry()
+	else:
+		menu_layout.tabs[index].grab_focus()
+
+
+func _return_to_road() -> void:
+	if screen == Screen.COOP_MENU:
+		_home()
 	screen = Screen.HOME
-	%Road.show()
-	menu.show()
-	%WorkshopButton.grab_focus()
+	menu_layout.location = 0
+	if _travel and (_travel.moving or _travel.destination != 0):
+		_travel.go(0, true)
+
 
 
 #endregion
@@ -352,7 +402,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if coop.active():
 		coop.tick(delta, screen == Screen.DRIVING)
-	elif screen == Screen.HOME and menu.active_panel == null:
+	elif (screen in [Screen.HOME, Screen.COOP_MENU] or menu_layout.travelling) and %Road.visible and menu.active_panel == null:
 		garage.advance(run, delta)
 	elif screen == Screen.DRIVING:
 		_advance_solo(delta)
@@ -412,8 +462,12 @@ func _pause() -> void:
 		_show_solo_pause()
 
 
+func _distance(meters: float) -> String:
+	return ("%.2f km" % (meters / 1000.0)).replace(".", ",") if meters >= 1000 else "%d m" % floori(meters)
+
+
 func _show_solo_pause() -> void:
-	var summary := "%s · %d m · Tour %d" % [garage.coach_name(_race_coach), floori(run.distance), run.lap]
+	var summary := "%s · %s · %s pts" % [garage.coach_name(_race_coach), _distance(run.distance), CareerUI.format_stat(run.score)]
 	_show_menu("En pause", summary, "Reprendre")
 
 
@@ -442,13 +496,15 @@ func _results() -> void:
 			title = "Combat interrompu"
 		_show_menu(title, encounter.title, "Rejouer")
 		return
-	var summary := "%s points · %s m\nTour %d · Difficulté %d %%" % [
-		CareerUI.format_stat(run.score), CareerUI.format_stat(floori(run.distance)), run.lap, run.difficulty_percent]
+	var summary := "%s · Difficulté %d %%" % [_distance(run.distance), run.difficulty_percent]
 	_show_menu("Fin du Level Test" if _level_test_laps >= 0 else "Fin de course", summary, "Rejouer")
 
 
 func _show_menu(title: String, summary: String, action: String) -> void:
 	menu.prepare(screen == Screen.HOME, title, summary, action)
+	var result := screen == Screen.RESULTS
+	var points := CareerUI.format_stat(run.score) + " pts" if result and not coop.active() and run.debug_boss_lap <= 0 else ""
+	menu_layout.set_race_info(result, points, coop.session if coop.active() else null, _distance)
 	hud.hide()
 	_events.clear_radar()
 	%BossDialogue.hide()
@@ -471,6 +527,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 		_career_ui.prepare_card(run, screen == Screen.RESULTS)
 		_update_career_card()
 	menu.show()
+	menu_layout.refresh()
 	if screen == Screen.HOME:
 		garage.update_action()
 	if not garage.revealing or not gamepad_ui.confirm_glyph().is_empty():
@@ -589,6 +646,11 @@ func _input(event: InputEvent) -> void:
 	if screen == Screen.PROFILES:
 		if %ProfilePicker.handle_input(event, gamepad_ui):
 			get_viewport().set_input_as_handled()
+		return
+	if screen == Screen.HANGAR or menu_layout.travelling:
+		if event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_visit(0)
 		return
 	if screen in [Screen.COOP_MENU, Screen.WORKSHOP]:
 		return
@@ -766,10 +828,17 @@ func _open_coop() -> void:
 
 
 func _enter_lobby() -> void:
+	if screen == Screen.COOP_MENU:
+		return
 	_clear_coop_presentation()
 	screen = Screen.COOP_MENU
-	menu.hide()
-	%Road.hide()
+	%Road.show()
+	garage.prepare(run, false)
+	menu.prepare(true, "", "", GarageController.HOME_ACTION)
+	menu_layout.lobby = true
+	menu_layout.refresh()
+	menu.show()
+	hud.hide()
 
 
 func _close_coop() -> void:
@@ -821,10 +890,17 @@ func _on_pads_available(available: bool) -> void:
 	if screen != Screen.PAUSED:
 		return
 	%Home.visible = not available
-	%Summary.text = coop.summary() if available else "Reconnecte les deux manettes pour reprendre."
+	menu_layout.refresh()
+	%Summary.text = _coop_summary() if available else "Reconnecte les deux manettes pour reprendre."
 	if menu.active_panel == null and not menu_layout.extra.visible:
 		menu.focus_entry()
 	menu.update_focus_links()
+
+
+func _coop_summary() -> String:
+	var name_mode: String = {CoopSession.KEYBOARD: "Clavier partagé", CoopSession.GAMEPADS: "Deux manettes"}.get(
+		coop.session.mode, "Réseau local")
+	return name_mode + " · " + _distance(coop.session.race.camera_run().distance)
 
 
 func _show_coop_pause(paused: bool) -> void:
@@ -832,7 +908,7 @@ func _show_coop_pause(paused: bool) -> void:
 	%Audio.set_suspended(paused)
 	if paused:
 		screen = Screen.PAUSED
-		_show_menu("Coop en pause", coop.summary(), "Reprendre")
+		_show_menu("Coop en pause", _coop_summary(), "Reprendre")
 		if coop.session.mode == CoopSession.GAMEPADS and -1 in coop.pads:
 			_on_pads_available(false)
 	else:
@@ -850,8 +926,8 @@ func _show_coop_results() -> void:
 	if coop.session.mode != CoopSession.JOIN:
 		coop.session.unlocked = coop.unlocked_coaches()
 		coop.session.unlocked_powers = %CabinetOptions.unlocked_powers
-	var summary := coop.summary() + "\nTour %d · Difficulté %d %%" % [state.lap, state.difficulty_percent]
-	_show_menu("Fin de course", summary, "Rejouer en coop")
+	var summary := "%s · Difficulté %d %%" % [_distance(state.distance), state.difficulty_percent]
+	_show_menu("Fin de course en coop", summary, "Rejouer en coop")
 
 
 func _clear_coop_presentation() -> void:

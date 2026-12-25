@@ -1,36 +1,31 @@
 extends Button
 ## Un billet par emplacement, avec accès à la modification des profils existants.
 
-const Portrait := preload("res://ui/driver_portrait.gd")
-const DISPLAY := preload("res://assets/archivo-black.woff2")
-const INK := Color("10252c")
-const PAPER := Color("fff1d8")
-const COLORS := [Color("ffbf55"), Color("73dfbd"), Color("ff896c")]
+const Pixel := preload("res://ui/pixel.gd")
+const COLORS := [Pixel.GOLD, Pixel.MINT, Pixel.BLUE]
+const PORTRAIT := Rect2(62, 61, 172, 172)
 
 var slot: int
 var edit := Button.new()
 var _title: String
-var _portrait := Portrait.new()
+var _portrait: AtlasTexture
 
 
 func _init(index: int) -> void:
 	slot = index
 	name = "Slot%d" % (index + 1)
-	custom_minimum_size = Vector2(250, 286)
+	custom_minimum_size = Vector2(296, 305)
 	mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	texture_filter = TEXTURE_FILTER_NEAREST
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
 		add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	_portrait.position = Vector2(45, 50)
-	_portrait.size = Vector2(160, 160)
-	_portrait.accent = COLORS[index]
-	add_child(_portrait)
 	edit.name = "Edit"
 	edit.theme_type_variation = &"MenuSound"
-	edit.icon = preload("res://ui/icons/edit-profile.svg")
-	edit.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	edit.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-	edit.position = Vector2(196, 10)
-	edit.size = Vector2(44, 38)
+	edit.position = Vector2(237, 16)
+	edit.size = Vector2(42, 42)
+	Pixel.button(edit)
+	edit.draw.connect(_pencil)
 	add_child(edit)
 
 
@@ -41,10 +36,8 @@ func _ready() -> void:
 
 func display(profile: Dictionary, portrait: AtlasTexture, legacy: bool) -> void:
 	disabled = profile.has("invalid")
-	_portrait.add_badge = profile.is_empty()
-	_portrait.portrait = portrait
-	_portrait.visible = not disabled
-	edit.visible = profile.has("name")
+	_portrait = portrait if profile.has("name") else null
+	edit.visible = _portrait != null
 	_title = profile.get("name", "Reprendre" if legacy else "Créer un profil")
 	if disabled:
 		_title = "Profil illisible"
@@ -56,31 +49,29 @@ func display(profile: Dictionary, portrait: AtlasTexture, legacy: bool) -> void:
 
 func _draw() -> void:
 	var active := not disabled and (has_focus() or is_hovered())
-	var accent: Color = COLORS[slot] if not disabled else Color("85979a")
-	var box := StyleBoxFlat.new()
-	box.set_corner_radius_all(16)
-	box.bg_color = Color("143542") if active else Color("102b38")
-	box.border_color = accent if active else Color("36555c")
-	box.set_border_width_all(3 if active else 1)
-	box.shadow_color = Color("03152299")
-	box.shadow_size = 12
-	box.shadow_offset = Vector2(0, 5)
-	draw_style_box(box, Rect2(Vector2.ZERO, size))
-	box.shadow_size = 0
-	box.bg_color = accent if active else PAPER
-	box.set_border_width_all(0)
-	box.corner_radius_top_left = 0
-	box.corner_radius_top_right = 0
-	var split := size.y - 62
-	draw_style_box(box, Rect2(0, split, size.x, size.y - split))
-	draw_string(DISPLAY, Vector2(0, 35), "PROFIL  %02d" % (slot + 1), HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, accent)
+	var ink := Pixel.INK if active else Pixel.PAPER
+	draw_style_box(Pixel.box("gold" if active else "dark"), Rect2(Vector2.ZERO, size))
+	draw_string(Pixel.font(), Vector2(0, 43), "PROFIL %02d" % (slot + 1), HORIZONTAL_ALIGNMENT_CENTER, size.x, 24, ink)
+	draw_rect(PORTRAIT, Pixel.INK if edit.visible else Pixel.PLUM)
 	if disabled:
-		draw_string(DISPLAY, Vector2(0, 145), "?", HORIZONTAL_ALIGNMENT_CENTER, size.x, 58, accent)
-	for x in [0.0, size.x]:
-		draw_circle(Vector2(x, split), 9, INK, true, -1.0, true)
-	draw_dashed_line(Vector2(15, split + 2), Vector2(size.x - 15, split + 2), Color("866c48"), 1.5, 6)
-	var font_size := 21
-	while font_size > 12 and DISPLAY.get_string_size(_title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > size.x - 20:
-		font_size -= 1
-	draw_string(DISPLAY, Vector2(10, split + 31 + font_size * 0.36), _title, HORIZONTAL_ALIGNMENT_CENTER,
-		size.x - 20, font_size, INK)
+		draw_string(Pixel.font(), Vector2(0, 165), "?", HORIZONTAL_ALIGNMENT_CENTER, size.x, 58, Pixel.MUTED)
+	elif edit.visible:
+		draw_texture_rect(_portrait, PORTRAIT.grow(-5), false)
+	else:
+		draw_rect(Rect2(141, 109, 14, 76), COLORS[slot])
+		draw_rect(Rect2(110, 140, 76, 14), COLORS[slot])
+	var height := 34 if edit.visible else 28
+	var face := Pixel.font(700)
+	while height > 12 and face.get_string_size(_title, HORIZONTAL_ALIGNMENT_LEFT, -1, height).x > 270:
+		height -= 1
+	draw_string(face, Vector2(13, 266 + height * 0.34), _title, HORIZONTAL_ALIGNMENT_CENTER, 270, height, ink)
+
+
+func _pencil() -> void:
+	for i in 10:
+		var dot := Vector2(11 + i * 2, 27 - i * 2)
+		edit.draw_rect(Rect2(dot, Vector2(6, 6)), Pixel.INK)
+	for i in 9:
+		var color := Pixel.GOLD if i < 6 else (Pixel.PAPER if i == 6 else Pixel.RED)
+		edit.draw_rect(Rect2(13 + i * 2, 29 - i * 2, 4, 4), color)
+	edit.draw_rect(Rect2(9, 31, 4, 4), Pixel.INK)

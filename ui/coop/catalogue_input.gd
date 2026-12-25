@@ -106,28 +106,27 @@ func hint(player: int) -> String:
 	match mode:
 		"local_keyboard":
 			if player == 0:
-				return "%s %s %s %s · %s\nGuidage · %s ou %s" % [
+				return "%s %s %s %s  /  %s pour valider" % [
 					Keyboard.names("speed_up")[0], Keyboard.names("drive_left")[0],
-					Keyboard.names("speed_down")[0], Keyboard.names("drive_right")[0], Keyboard.names("brake")[0],
-					Keyboard.names("dodge_left")[0], Keyboard.names("dodge_right")[0]]
-			return "%s ou %s · %s\nGuidage · %s ou %s" % [
-				_right_keys(0, 4), _right_keys(0, 4, 1), Keyboard.names("brake_p2")[0],
-				_right_keys(5, 7), _right_keys(5, 7, 1)]
+					Keyboard.names("speed_down")[0], Keyboard.names("drive_right")[0], Keyboard.names("brake")[0]]
+			var arrows := PackedStringArray()
+			for action in Keyboard.RIGHT.slice(0, 4):
+				arrows.append(Keyboard.names(action)[0])
+			var keys := " ".join(arrows)
+			return "%s  /  %s pour valider" % [
+				"Flèches" if keys == "← → ↓ ↑" else keys, Keyboard.names("brake_p2")[0]]
 		"local_gamepads":
-			return "Croix ou joystick · A / ✕\nGuidage · L1 / R1 ou LB / RB"
+			return "Joystick  /  Valide avec A ou ×"
 		_:
-			return "%s · %s  /  Manette · A / ✕\nGuidage · %s / %s ou L1 / R1" % [
-				_right_keys(0, 4),
-				Keyboard.names("brake_p2")[0], Keyboard.names("dodge_left")[0], Keyboard.names("dodge_right")[0]]
+			return "Clavier ou manette"
 
 
-func _right_keys(start: int, end: int, slot := 0) -> String:
-	var keys := PackedStringArray()
-	var keypad := true
-	for index in range(start, end):
-		var key := Keyboard.names(Keyboard.RIGHT[index])[slot]
-		keys.append(key)
-		keypad = keypad and key.begins_with("Pavé ")
-	var separator := " / " if start == Keyboard.MOVEMENT_COUNT else " "
-	var label := separator.join(keys)
-	return "Pavé " + label.replace("Pavé ", "") if keypad else label
+func guidance_keys(player: int) -> String:
+	match mode:
+		"local_keyboard":
+			var controls := Keyboard.LEFT if player == 0 else Keyboard.RIGHT
+			return "%s/%s" % [Keyboard.names(controls[5])[0], Keyboard.names(controls[6])[0]]
+		"local_gamepads":
+			return "L1/R1"
+		_:
+			return ""

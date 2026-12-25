@@ -13,7 +13,8 @@ script = ExtResource("panel")
 [node name="Layout" type="VBoxContainer" parent="."]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 10
+alignment = 1
 
 [node name="Header" type="HBoxContainer" parent="Layout"]
 layout_mode = 2

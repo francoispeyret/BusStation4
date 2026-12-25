@@ -22,7 +22,7 @@ func check_scene() -> void:
 	var road := scene.get_node("Road")
 	road.render_run(run)
 	scene._refresh_hud(run, 0.0)
-	_check(scene.get_node("%Life").custom_minimum_size.x == 148.0 and "Pare-choc" in scene.get_node("%Life").tooltip_text,
+	_check(scene.get_node("%Life")._bumper == 1.0 and "Pare-choc" in scene.get_node("%Life").tooltip_text,
 		"Le pare-choc est affiché à côté des trois cœurs")
 	_check(scene.get_node("%Effect").text == "Ressort prêt", "Le HUD indique la charge du ressort")
 	var barrier := _place(run, "barrier", 12.0)

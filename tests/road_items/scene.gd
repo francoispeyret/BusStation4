@@ -67,7 +67,7 @@ func check_scene() -> void:
 	run.objects[2].z = 0.1
 	run.objects[2].lane = -1.0
 	arcade._physics_process(FRAME)
-	_check(arcade.get_node("%Notice").text == "Radar · Excès de vitesse · −100 pts", "Le HUD affiche le score retiré")
+	_check(not arcade.get_node("%Notice").visible, "Le radar ne déclenche pas de notification")
 	_check(arcade.get_node("%ScoreGains").get_child_count() == 0,
 		"Ni les mètres ni la pénalité du radar ne font apparaître de gain")
 	var camera: Camera3D = road._stage.camera
@@ -84,7 +84,7 @@ func check_scene() -> void:
 	_check(arcade.get_node("%Notice").text == "Bouclier activé · +53 pts"
 		and arcade.get_node("%Effect").text == "Bouclier actif", "Le HUD annonce la protection dès le ramassage")
 	var combo = arcade.get_node("%Combo")
-	_check(combo.get_node("Value").text == "×1,05" and combo._gain_text == "+0,05",
+	_check(combo.accessibility_name == "COMBO ×1,05" and combo._gain_text == "+0,05",
 		"Le ramassage actualise le multiplicateur et affiche le gain")
 	_test_shield_effect(arcade, road, run)
 	_test_bumper_feedback(arcade, run)
@@ -96,8 +96,8 @@ func check_scene() -> void:
 	run.distance = 250.0
 	run.objects.assign([{"id": 0, "type": "radar", "lane": 0.0, "z": 0.1, "passed": false, "speed_limit": 40}])
 	arcade._physics_process(FRAME)
-	_check(not flash.visible and arcade.get_node("%Notice").text == "Radar · Excès de vitesse · −100 pts",
-		"Les animations réduites conservent l’avis d’excès sans afficher l’éclair")
+	_check(not flash.visible and not arcade.get_node("%Notice").visible,
+		"Les animations réduites masquent aussi l’éclair")
 	run.contacts.encounter({"type": "ticket"})
 	arcade._render_drive_road(run)
 	var gain: Label = arcade.get_node("%ScoreGains").get_child(0)
@@ -146,8 +146,8 @@ func _test_score_gains(arcade: Node, run: Run) -> void:
 	var dodge: Label = gains.get_child(1)
 	_check(ticket.text == "+126pts" and dodge.text == "+22pts" and not ticket.get_rect().intersects(dodge.get_rect()),
 		"Les deux gains intègrent le combo et apparaissent de part et d’autre du bus")
-	_check(ticket.get_theme_color("font_color") == Color.WHITE and dodge.get_theme_color("font_color") == Color.WHITE,
-		"Les petits et les gros gains s’affichent en blanc")
+	_check(ticket.get_theme_color("font_color") == preload("res://ui/pixel.gd").GOLD and dodge.get_theme_color("font_color") == preload("res://ui/pixel.gd").GOLD,
+		"Les petits et les gros gains s’affichent en jaune")
 	gains.add_gain(run, 50)
 	var medium: Label = gains.get_child(2)
 	_check(dodge.get_theme_font_size("font_size") < medium.get_theme_font_size("font_size")

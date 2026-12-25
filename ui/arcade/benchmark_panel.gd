@@ -1,6 +1,8 @@
 extends ScrollContainer
 ## Isole la mesure et le son du benchmark de la course éventuellement en pause.
 
+const Pixel := preload("res://ui/pixel.gd")
+const Summary := preload("res://ui/arcade/benchmark_summary.gd")
 const Bench := preload("res://arcade/benchmark.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
 const Audio := preload("res://audio/arcade_audio.gd")
@@ -9,11 +11,24 @@ var benchmark := Bench.new()
 var audio: Audio
 var last_report := {}
 var storage_dir: String
+var _summary := Summary.new()
 
 
 func _ready() -> void:
 	%Benchmark.pressed.connect(open)
 	%BenchSave.pressed.connect(_save_report)
+	var actions := $Inset/Actions
+	actions.add_theme_constant_override("separation", 10)
+	actions.get_node("Ticket").add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	Pixel.label(%BenchInfo, 25, 600, Pixel.MINT, 7)
+	actions.add_child(_summary)
+	actions.move_child(_summary, 1)
+	actions.move_child(%BenchStart, -1)
+	%BenchStart.icon = null
+	%BenchSave.icon = null
+	%BenchSave.custom_minimum_size = Vector2(464, 62)
+	%BenchSave.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	Pixel.button(%BenchSave, "gold", 28)
 
 
 func label() -> String:
@@ -22,12 +37,15 @@ func label() -> String:
 
 
 func open() -> void:
-	%BenchSave.visible = not last_report.is_empty()
-	%BenchInfo.text = "Six paysages en deux minutes, dont une traversée de la ville en fusée de nuit."
-	if not last_report.is_empty():
-		var m: Dictionary = last_report.summary
-		%BenchInfo.text = "%.1f images/s en moyenne · 95ᵉ percentile %.1f ms · %d images." % [m.averageFps, m.p95FrameMs, m.frames]
-	%Menu.set_panel(%BenchmarkPanel, "Performances", %Benchmark, %BenchStart)
+	var done := not last_report.is_empty()
+	_summary.present(last_report)
+	%BenchSave.visible = done
+	%BenchInfo.text = "Test terminé   ·   2 min" if done else "6 paysages en 2 minutes"
+	%BenchStart.text = "Relancer le test" if done else "Lancer le test"
+	%BenchStart.custom_minimum_size = Vector2(464 if done else 369, 62)
+	%BenchStart.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if done else Control.SIZE_SHRINK_END
+	Pixel.button(%BenchStart, "cream" if done else "gold", 27 if done else 30)
+	%Menu.set_panel(%BenchmarkPanel, "Performances", %Benchmark, %BenchSave if done else %BenchStart)
 
 
 func start() -> void:

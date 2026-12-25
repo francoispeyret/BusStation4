@@ -141,8 +141,8 @@ func check_workshop(arcade: Node) -> void:
 	_check(Store.new(arcade.storage_dir).values.talent_points == 12, "Le solde de talents persiste entre deux lancements")
 	await _tree.process_frame
 	_check(badge.is_visible_in_tree() and badge.text == "12" and menu.get_global_rect().encloses(badge.get_global_rect())
-		and not badge.get_global_rect().intersects(arcade.get_node("%CoopStart").get_global_rect())
-		and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Le badge reste sous la coop sans intercepter les clics")
+		and not badge.get_global_rect().intersects(arcade.get_node("%Coop").get_global_rect())
+		and badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Le badge reste dans le bandeau sans intercepter les clics")
 
 	# Un aperçu verrouillé diffère du bus jouable enregistré. Le retour doit conserver les deux.
 	var selected: String = arcade.get_node("%CabinetOptions").get_coach()
@@ -163,9 +163,11 @@ func check_workshop(arcade: Node) -> void:
 			await _tree.process_frame
 			_click(button)
 		await _tree.process_frame
+		if arcade._travel and arcade._travel.moving:
+			arcade._travel.seek(1.0)
 		var workshop: Control = arcade._workshop
 		_check(arcade.screen == arcade.Screen.WORKSHOP and workshop != null
-			and not menu.visible and not road.visible, "Le garage remplace l’accueil et la route")
+			and menu.visible and not road.visible and button.is_visible_in_tree(), "Le garage remplace l’accueil et la route")
 		if workshop == null:
 			break
 		var garage := workshop.get_node("Scene/Garage")
@@ -200,7 +202,7 @@ func check_workshop(arcade: Node) -> void:
 			and workshop.get_node("Scene/Garage").stations.size() == 6, "Les six postes occupent tout l’écran à %s" % _tree.root.size)
 		arcade._physics_process(1.0 / 60.0)
 		if keyboard:
-			for key in [KEY_RIGHT, KEY_RIGHT, KEY_RIGHT, KEY_ENTER]:
+			for key in [KEY_DOWN, KEY_RIGHT, KEY_RIGHT, KEY_ENTER]:
 				_key(key, true)
 				_key(key, false)
 			var tree := workshop.get_node("Talents")
@@ -215,24 +217,39 @@ func check_workshop(arcade: Node) -> void:
 				"Un achat au clavier actualise le badge et la sauvegarde")
 			_key(KEY_ESCAPE, true)
 			_key(KEY_ESCAPE, false)
-			_check(not tree.visible and workshop.get_node("Back").visible and arcade._workshop == workshop,
+			_check(not tree.visible and button.is_visible_in_tree() and arcade._workshop == workshop,
 				"Échap revient directement à la vue d’ensemble du garage")
 			_key(KEY_ESCAPE, true)
 			_key(KEY_ESCAPE, false)
 		else:
-			var back: Button = workshop.get_node("Back")
-			var font := back.get_theme_font("font")
-			var width := font.get_string_size(back.text, HORIZONTAL_ALIGNMENT_LEFT, -1, back.get_theme_font_size("font_size")).x
-			width += back.icon.get_width() + back.get_theme_constant("h_separation")
-			for state in ["normal", "hover", "pressed"]:
-				_check(width + back.get_theme_stylebox(state).get_minimum_size().x <= back.size.x,
-					"Le bouton Retour affiche tout son libellé dans l’état %s" % state)
-			_click(back)
+			_click(arcade.get_node("%PlayTab"))
 		await _tree.process_frame
-		_check(not is_instance_valid(workshop) and arcade._workshop == null and arcade.screen == arcade.Screen.HOME
-			and menu.visible and road.visible and button.has_focus(), "Échap et Retour libèrent le garage et rendent le focus")
+		_check(not workshop.visible and not workshop.can_process() and arcade.screen == arcade.Screen.HOME
+			and menu.visible and road.visible and menu.get_node("%Next").has_focus(), "Échap et Jouer suspendent le garage et rendent le focus sur le sélecteur")
 		_check(arcade.run.road_z == distance and preview != selected and arcade.garage.preview_coach == preview
 			and arcade.get_node("%CabinetOptions").get_coach() == selected, "La route, l’aperçu et le bus sélectionné sont conservés")
+	# Un trajet de deux travées traverse le garage, sans deuxième minuterie.
+	motion.button_pressed = false
+	for target in [2, 0]:
+		arcade._visit(target)
+		var trip := arcade._travel as Control
+		trip.seek(0.25)
+		_check(trip.moving and not is_zero_approx(trip._cameras[1].h_offset), "Le travelling déplace la caméra 3D")
+		trip.seek(0.5)
+		_check(is_equal_approx(trip.cursor, 1.0) and not arcade._workshop.visible, "Passage devant le garage à 500 ms")
+		trip.seek(0.999)
+		_check(trip.moving, "Le trajet dure au moins 999 ms")
+		trip.seek(1.0)
+		_check(not trip.moving and trip.cursor == target and menu.get_node("%PlayTab").is_visible_in_tree(),
+			"Le trajet se termine en une seconde, bandeau visible")
+	arcade._visit(1)
+	arcade._travel.seek(0.3)
+	var before: float = arcade._travel.cursor
+	arcade._visit(2)
+	_check(arcade._travel.cursor == before, "Un changement de cible conserve la position en cours")
+	arcade._travel.seek(1.0)
+	arcade._visit(0)
+	arcade._travel.seek(1.0)
 	motion.button_pressed = was_reduced
 	options.talent_points = 1
 	_check(badge.text == "1" and button.accessibility_name.contains("1 point de talent disponible"),
@@ -304,7 +321,7 @@ func check_credits(arcade: Node) -> void:
 	var author: Label = arcade.get_node("%CreditsAuthor")
 	var notices: Control = arcade.get_node("%CreditsText")
 	_check(author.is_visible_in_tree() and author.text == "François Peyret" and
-		author.get_global_rect().end.y <= notices.get_global_rect().position.y and
+		author.get_global_rect().end.x <= notices.get_global_rect().position.x and
 		author.get_theme_font_size("font_size") > notices.get_theme_font_size("font_size"),
 		"François Peyret figure en premier et en grand dans les crédits")
 	_check(credits.contains("InspectorJ") and credits.contains("Font License") and credits.contains("Godot"), "Crédits embarqués")

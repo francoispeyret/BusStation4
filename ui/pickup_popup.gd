@@ -4,6 +4,7 @@ extends TextureRect
 signal appeared(cue: String)
 signal revealed(message: String, cue: String)
 
+const Pixel := preload("res://ui/pixel.gd")
 const Reveal := preload("res://ui/airstyle_reveal.gd")
 const ICONS := {
 	"boost": preload("res://assets/pickups/boost.webp"),
@@ -53,10 +54,19 @@ const DURATION := 1.0
 var _queue: Array[Dictionary] = []
 var _elapsed := 0.0
 var _reveal := Reveal.new()
+var _figures := Label.new()
+var _title := Label.new()
 
 
 func _ready() -> void:
 	add_child(_reveal)
+	for caption: Label in [_figures, _title]:
+		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		caption.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(caption)
+	Pixel.label(_figures, 34, 700, Pixel.GOLD, 7)
+	Pixel.label(_title, 38, 700, Pixel.LILAC, 7)
 
 
 func clear() -> void:
@@ -93,8 +103,16 @@ func _start() -> void:
 	_elapsed = 0.0
 	var item := _queue[0]
 	texture = ICONS[item.kind]
+	_figures.hide()
+	_title.hide()
 	if not item.rarity.is_empty():
 		_reveal.start(item.kind, item.rarity)
+		var message: String = item.message
+		var separator := message.find(" · ", message.find("AIRSTYLE"))
+		if separator >= 0:
+			_figures.text = message.left(separator)
+			_title.text = message.substr(separator + 3).get_slice(" · ", 0)
+			_figures.show()
 	appeared.emit(item.cue)
 
 
@@ -105,6 +123,7 @@ func advance(dt: float, reduced_motion: bool, bottom: float) -> void:
 	# Seuls les ramassages peuvent défiler plus vite quand la file se remplit.
 	_elapsed += dt * (2.2 if item.rarity.is_empty() and _queue.size() > 1 else 1.0)
 	if not item.message.is_empty() and (reduced_motion or _elapsed >= Reveal.REVEAL):
+		_title.visible = _figures.visible
 		revealed.emit(item.message, item.cue)
 		item.message = ""
 	if _elapsed + 1e-8 >= item.duration:
@@ -123,11 +142,23 @@ func advance(dt: float, reduced_motion: bool, bottom: float) -> void:
 	var pixels := minf(minf(screen.x / 6.0, screen.y / 3.0), MAX_PIXELS)
 	size = Vector2.ONE * pixels / pixel_scale
 	show()
-	if not item.rarity.is_empty() and not reduced_motion:
-		position = Vector2((viewport.x - size.x) * 0.5, viewport.y - size.y - bottom)
+	if not item.rarity.is_empty():
+		var ratio := minf(viewport.x / 1280.0, viewport.y / 720.0)
+		size = Vector2.ONE * 210 * ratio
+		position = Vector2(72 * ratio, viewport.y * 0.45 - size.y * 0.5)
+		for caption: Label in [_figures, _title]:
+			caption.size = Vector2(maxf(330.0, caption.get_minimum_size().x), 64.0)
+			var factor := minf(1.0, 330.0 / caption.size.x)
+			caption.scale = Vector2.ONE * ratio * factor
+			var center := Vector2(105, -37 if caption == _figures else 245) * ratio
+			caption.position = center - caption.size * caption.scale * 0.5
 		modulate.a = 1.0
-		material = _reveal.paint
-		_reveal.present(_elapsed, size)
+		if reduced_motion:
+			_reveal.hide()
+			material = null
+		else:
+			material = _reveal.paint
+			_reveal.present(_elapsed, size)
 		return
 	_reveal.hide()
 	material = null

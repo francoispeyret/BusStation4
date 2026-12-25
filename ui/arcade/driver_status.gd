@@ -46,8 +46,6 @@ static func _driving_hint(state: Run, driving: bool, mode: String, gamepad: Game
 	if driving and state.phase == "driving" and not alien_transport \
 			and state.hypnosis_distance_remaining > 0.0:
 		status = "Hypnose · %d m · Frein + pouvoir pour annuler" % ceili(state.hypnosis_distance_remaining)
-	elif driving and state.phase == "driving" and state.toll_choice_available():
-		status = "Péage · Gauche −10 % · Droite +10 %"
 	elif driving and state.can_request_stop():
 		var side := "gauche" if state.stop_side(state.road_lap()) < 0 else "droite"
 		status = "Arrêt à %s · %s" % [side, _stop_prompt(state.player_index, mode, gamepad)]
@@ -66,6 +64,14 @@ static func _driving_hint(state: Run, driving: bool, mode: String, gamepad: Game
 	else:
 		status = _active_effect(state)
 	return status
+
+
+static func stop_key(player: int, mode: String, gamepad: GamepadUI) -> String:
+	if mode == CoopSession.KEYBOARD:
+		return Keyboard.names("speed_down" if player == 0 else "speed_down_p2")[0]
+	if mode == CoopSession.GAMEPADS or (gamepad and not gamepad.confirm_glyph().is_empty()):
+		return "L2" if gamepad and gamepad.playstation_active() else "LT"
+	return Keyboard.names("speed_down_p2")[0]
 
 
 static func _stop_prompt(player: int, mode: String, gamepad: GamepadUI) -> String:

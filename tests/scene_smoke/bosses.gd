@@ -136,8 +136,8 @@ func check_boss_dialogue(arcade: Node) -> void:
 	var dialogue: Control = arcade.get_node("%BossDialogue")
 	var hud: Control = arcade.get_node("%HUD")
 	_check(run.phase == "boss_dialogue" and dialogue.is_visible_in_tree()
-		and dialogue.get_global_rect().end.is_equal_approx(hud.get_global_rect().end - Vector2(23, 75)),
-		"Le dialogue apparaît directement en bas à droite")
+		and hud.get_global_rect().encloses(dialogue.get_global_rect()),
+		"Le dialogue apparaît directement à droite")
 	var message: Label = dialogue.get_node("Speech/Contents/Message")
 	_key(KEY_F, false)
 	_check(message.visible_characters < message.text.length(), "Le relâchement laisse le texte se dérouler.")
@@ -154,10 +154,10 @@ func check_boss_dialogue(arcade: Node) -> void:
 		await _tree.process_frame
 		var bounds := hud.get_global_rect()
 		var popup := dialogue.get_global_rect()
-		_check(bounds.encloses(popup) and popup.end.is_equal_approx(bounds.end - Vector2(23, 75)),
-			"Le dialogue reste ancré au coin inférieur droit à %s" % window_size)
-		_check(portrait.flip_h and speech.get_global_rect().end.x < portrait.get_global_rect().position.x,
-			"La bulle est à gauche du portrait en miroir à %s" % window_size)
+		_check(bounds.encloses(popup) and popup.position.x > bounds.get_center().x,
+			"Le dialogue reste ancré sur la droite à %s" % window_size)
+		_check(speech.get_global_rect().position.y > portrait.get_global_rect().end.y,
+			"La bulle est sous le portrait à %s" % window_size)
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
 	_check(run.phase == "driving" and arcade.screen == arcade.Screen.DRIVING,
@@ -295,7 +295,7 @@ func check_debug_bosses(arcade: Node) -> void:
 	var credits: Control = arcade.get_node("%CreditsPanel")
 	var satellite: Button = arcade.get_node("%BossDebug")
 	var panel: Control = arcade.get_node("%BossDebugPanel")
-	var list: VBoxContainer = arcade.get_node("%BossDebugList")
+	var list: GridContainer = arcade.get_node("%BossDebugList")
 	_check(not panel.visible and not satellite.is_visible_in_tree(), "L’entrée du mode debug reste dans les crédits.")
 	_more_button(arcade, "Credits").pressed.emit()
 	_check(satellite.is_visible_in_tree() and satellite.text == "🛰️" and not satellite.accessibility_name.is_empty(),
@@ -323,7 +323,7 @@ func check_debug_bosses(arcade: Node) -> void:
 	for index in laps.size():
 		var definition: Script = catalog[laps[index]]
 		var entry: Button = list.get_child(index)
-		_check(entry.is_visible_in_tree() and not entry.disabled and entry.text == definition.new().title,
+		_check(entry.is_visible_in_tree() and not entry.disabled and entry.accessibility_name.begins_with(definition.new().title + " · "),
 			"Le boss du tour %d peut être sélectionné." % laps[index])
 	list.get_child(laps.find(Run.TAXI_BOSS_LAP)).pressed.emit()
 	if not _enter_debug_combat(arcade, Run.TAXI_BOSS_LAP, frame):
@@ -356,7 +356,7 @@ func check_debug_bosses(arcade: Node) -> void:
 	var box := canopy.get_aabb()
 	var apex := canopy.to_global(box.get_center() + Vector3.UP * box.size.y * 0.5)
 	var hud := arcade.get_node("%BossPanel") as Control
-	_check(hud.is_visible_in_tree() and road._stage.camera.unproject_position(apex).y > hud.get_global_rect().end.y,
+	_check(hud.is_visible_in_tree() and not hud.get_global_rect().has_point(road._stage.camera.unproject_position(apex)),
 		"La jauge de vie laisse la verrière et le pilote visibles en vol rapproché.")
 	var alien_outro := run.boss.outro_seconds
 	_hit_alien_with_spring(run, frame)
@@ -401,8 +401,8 @@ func check_debug_bosses(arcade: Node) -> void:
 	for tick in 90:
 		run.step(frame, 0.0, false)
 	arcade._physics_process(frame)
-	_check(hud.get_node("Display/Header/Count").text.contains("Bouclier 5 s")
-		and hud.get_node("Display/Instruction").text == "Évite le jet d’eau",
+	_check(hud.count.contains("Bouclier 5 s")
+		and hud.instruction == "Évite le jet d’eau",
 		"Le compte à rebours du bouclier laisse la consigne d’esquive visible.")
 	run.boss.health = 1
 	run.time += 6.0

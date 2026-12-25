@@ -3,6 +3,8 @@ extends VBoxContainer
 
 signal chosen(index: int)
 
+const Pixel := preload("res://ui/pixel.gd")
+const Style := preload("res://ui/coop/menu_style.gd")
 const Preview := preload("res://view/coop_coach_preview.gd")
 const PAGE_SIZE := 8
 
@@ -26,37 +28,31 @@ func _ready() -> void:
 	_grid.name = "Grid"
 	_grid.columns = 4
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_grid.add_theme_constant_override("h_separation", 10)
-	_grid.add_theme_constant_override("v_separation", 10)
+	_grid.add_theme_constant_override("h_separation", 20)
+	_grid.add_theme_constant_override("v_separation", 18)
 	add_child(_grid)
 	var footer := HBoxContainer.new()
 	footer.name = "Footer"
 	footer.add_theme_constant_override("separation", 12)
 	add_child(footer)
-	footer.add_child(_page_button(-1))
-	_page_number.add_theme_font_size_override("font_size", 15)
+	footer.add_child(Style.page_button(-1, _turn_page))
+	Pixel.label(_page_number, 26, 600, Pixel.PAPER, 6)
 	footer.add_child(_page_number)
-	footer.add_child(_page_button(1))
+	footer.add_child(Style.page_button(1, _turn_page))
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.add_theme_font_size_override("font_size", 15)
+	Pixel.label(_hint, 22, 500, Pixel.PAPER, 6)
 	footer.add_child(_hint)
 	_choose.name = "Choose"
-	_choose.custom_minimum_size = Vector2(136, 44)
+	_choose.custom_minimum_size = Vector2(200, 58)
 	_choose.pressed.connect(_confirm)
 	footer.add_child(_choose)
 
 
-func _page_button(step: int) -> Button:
-	var button := Button.new()
-	button.name = "PrevPage" if step < 0 else "NextPage"
-	button.text = "‹" if step < 0 else "›"
-	button.accessibility_name = "Page précédente" if step < 0 else "Page suivante"
-	button.custom_minimum_size = Vector2(44, 44)
-	button.add_theme_font_size_override("font_size", 23)
-	button.pressed.connect(_turn_page.bind(step))
-	return button
+func summary() -> String:
+	var count := _fleet.filter(func(spec): return _unlocked.call(spec.id)).size()
+	return "%d bus disponibles sur %d" % [count, _fleet.size()]
 
 
 func prepare(fleet: Array, current: int, selected: int, unlocked: Callable, reason: Callable) -> Button:
@@ -79,43 +75,48 @@ func _add_tile(slot: int) -> void:
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tile.toggle_mode = true
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color("1b333b")
-	normal.set_corner_radius_all(8)
-	tile.add_theme_stylebox_override("normal", normal)
-	var hover: StyleBoxFlat = normal.duplicate()
-	hover.bg_color = Color("294750")
-	tile.add_theme_stylebox_override("hover", hover)
-	var selected: StyleBoxFlat = normal.duplicate()
-	selected.bg_color = Color("374743")
-	selected.set_border_width_all(2)
-	selected.border_color = Color("ffca6c")
-	tile.add_theme_stylebox_override("pressed", selected)
-	tile.add_theme_stylebox_override("hover_pressed", selected)
+	Pixel.button(tile, "dark")
+	tile.add_theme_stylebox_override("pressed", Pixel.box("gold"))
+	tile.add_theme_stylebox_override("hover_pressed", Pixel.box("gold", "hover"))
+	tile.draw.connect(_draw_lock.bind(tile))
 	tile.pressed.connect(_select.bind(slot))
 	_grid.add_child(tile)
 	var preview := Preview.new()
 	preview.name = "Preview"
+	preview.texture_filter = TEXTURE_FILTER_LINEAR
 	tile.add_child(preview)
 	preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	preview.offset_top = 16
-	preview.offset_bottom = -26
+	preview.offset_bottom = -44
 	var serial := Label.new()
 	serial.name = "Serial"
-	serial.position = Vector2(9, 5)
-	serial.add_theme_font_size_override("font_size", 12)
+	serial.position = Vector2(17, 10)
+	serial.mouse_filter = MOUSE_FILTER_IGNORE
 	tile.add_child(serial)
+	var current := Label.new()
+	current.name = "Current"
+	current.text = "Actuel"
+	current.mouse_filter = MOUSE_FILTER_IGNORE
+	tile.add_child(current)
+	current.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	current.offset_left = -86
+	current.offset_top = 10
 	var caption := Label.new()
 	caption.name = "Caption"
-	caption.add_theme_font_size_override("font_size", 14)
+	caption.mouse_filter = MOUSE_FILTER_IGNORE
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	tile.add_child(caption)
 	caption.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	caption.offset_left = 6
 	caption.offset_right = -6
-	caption.offset_top = -25
-	caption.offset_bottom = -5
+	caption.offset_top = -46
+	caption.offset_bottom = -8
+
+
+func _draw_lock(tile: Button) -> void:
+	if tile.visible and not _unlocked.call(_fleet[_page * PAGE_SIZE + tile.get_index()].id):
+		Style.draw_lock(tile)
 
 
 func _show_page(index: int) -> Button:
@@ -132,11 +133,11 @@ func _show_page(index: int) -> Button:
 		var status := "Verrouillé" if locked else ("Actuel" if i == _current else "")
 		tile.accessibility_name = ("%s %s" % [spec.name, status]).strip_edges()
 		tile.tooltip_text = tile.accessibility_name
-		tile.get_node("Serial").text = "%02d  %s" % [i + 1, status]
-		tile.get_node("Serial").modulate = Color("85e0b6") if i == _current and not locked else Color("bacbc8")
+		tile.get_node("Serial").text = "%02d" % (i + 1)
+		tile.get_node("Current").visible = i == _current and not locked
 		tile.get_node("Caption").text = spec.name
-		tile.get_node("Caption").modulate = Color("bacbc8") if locked else Color.WHITE
-		tile.get_node("Preview").show_coach(spec, locked)
+		tile.queue_redraw()
+		tile.get_node("Preview").show_coach(spec, false)
 	_select(index % PAGE_SIZE)
 	return _grid.get_child(index % PAGE_SIZE) as Button
 
@@ -144,13 +145,26 @@ func _show_page(index: int) -> Button:
 func _select(slot: int) -> void:
 	_selected = _page * PAGE_SIZE + slot
 	for tile: Button in _grid.get_children():
-		tile.set_pressed_no_signal(tile.get_index() == slot)
+		if not tile.visible:
+			continue
+		var active := tile.get_index() == slot
+		var spec: Dictionary = _fleet[_page * PAGE_SIZE + tile.get_index()]
+		var locked := not bool(_unlocked.call(spec.id))
+		var color := Pixel.MUTED if locked else Pixel.PAPER
+		tile.get_node("Preview").modulate.a = (0.65 if active else 0.44) if locked else 1.0
+		tile.set_pressed_no_signal(active)
+		Pixel.label(tile.get_node("Caption"), 25, 600, Pixel.INK if active else color)
+		Pixel.label(tile.get_node("Serial"), 20, 600, Pixel.INK if active else Pixel.MUTED)
+		Pixel.label(tile.get_node("Current"), 20, 600, Pixel.INK if active else Pixel.MINT)
 	var id: String = _fleet[_selected].id
 	var available := bool(_unlocked.call(id))
-	_choose.theme_type_variation = &"ExpressPrimary" if available else &"Button"
+	Pixel.button(_choose, "gold" if available else "cream", 26)
+	_choose.custom_minimum_size.x = 390 if available and _selected != _current else 200
 	if available:
-		_hint.text = "Bus actuel" if _selected == _current else "Bus disponible"
-		_choose.text = "Garder" if _selected == _current else "Choisir"
+		_hint.text = summary()
+		var coach: String = _fleet[_selected].name
+		var article := "" if coach.begins_with("L’") or coach.begins_with("Le ") else "le "
+		_choose.text = "Garder" if _selected == _current else "Choisir " + article + coach
 	else:
 		_hint.text = _reason.call(id)
 		_choose.text = "Bus actuel"

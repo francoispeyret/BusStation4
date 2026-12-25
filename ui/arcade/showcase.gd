@@ -3,6 +3,7 @@ extends Node
 
 signal trailer_closed
 
+const Pixel := preload("res://ui/pixel.gd")
 const Run := preload("res://arcade/run.gd")
 const Trailer := preload("res://view/trailer.gd")
 
@@ -11,6 +12,7 @@ var trailer: Trailer
 
 
 func _ready() -> void:
+	Pixel.button(%CinematicExit, "dark", 21)
 	%TrailerButton.pressed.connect(_start_trailer)
 	%Menu.leaving_credits.connect(end_trailer)
 

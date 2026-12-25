@@ -163,13 +163,13 @@ func _exercise() -> void:
 	game.run.road_z = Run.Road.z_at_distance(game.run.distance)
 	game.run.world_heading = atan(Run.road_slope(game.run.road_z))
 	game._physics_process(FRAME)
-	_check("Maintiens" in game.get_node("%Effect").text, "Indication de freinage devant le géant")
+	_check("Maintiens" not in game.get_node("%Effect").text, "Pas de consigne devant le géant")
 	Input.action_press("speed_down_p2")
 	for i in 36:
 		game._physics_process(0.1)
 	Input.action_release("speed_down_p2")
-	_check(profile.completed_quests.has("giant") and "Repartir" in game.get_node("%Effect").text
-		and "Un arrêt de géant" in notice.accessibility_name, "Arrêt et redémarrage devant le géant")
+	_check(profile.completed_quests.has("giant") and "Repartir" not in game.get_node("%Effect").text
+		and not notice.visible, "L’arrêt devant le géant est crédité sans notification")
 	await _capture("06-geant")
 	_finish()
 	_press("Home")

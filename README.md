@@ -16,22 +16,24 @@ Si vous jouiez déjà, choisissez **Reprendre** sur le **profil 01** et donnez-l
 
 Pour changer de joueur depuis l’accueil, ouvrez le menu de votre avatar en haut à droite et choisissez **Se déconnecter**. Vous revenez alors aux trois profils. Chaque profil conserve son bus, ses déblocages, ses objectifs, ses talents, ses scores et ses sauvegardes. Le son, l’affichage et les commandes restent communs à tous les joueurs.
 
-Choisissez **Jouer en solo** ou **Jouer à deux** pour partir. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
+Dans l’onglet **Jouer**, choisissez **Jouer en solo** ou **Jouer en coop** pour partir. Les flèches de la fiche **Bus**, en bas à droite, font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
 
-À l’accueil, **Plus** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits.
+Le bandeau reste accessible depuis toutes les rubriques de l’accueil. La caméra met une seconde pour passer de **Jouer** au **Garage** ou au **Hangar**. Le hangar est encore en chantier.
+
+L’onglet **+** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits.
 
 En pause (**P** ou **Échap**) et en fin de course, ouvrez **Commandes** pour consulter les raccourcis du clavier ou de la manette et modifier les touches du clavier. **Plus** donne accès aux crédits, au test de performances en solo et au bouton **Quitter**.
 
-Dans **Plus → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revoir le montage de la version 0.92.0 en temps réel. Vous pouvez aussi le lancer pendant une pause en solo ou en coop. **Échap**, la touche de retour de la manette, un clic ou un appui sur l’écran vous ramènent aux crédits. La musique suit le volume **Musique** des réglages audio.
+Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revoir le montage de la version 0.92.0 en temps réel. Vous pouvez aussi le lancer pendant une pause en solo ou en coop. **Échap**, la touche de retour de la manette, un clic ou un appui sur l’écran vous ramènent aux crédits. La musique suit le volume **Musique** des réglages audio.
 
-![L’Écolier sur la route à côté du menu de départ](docs/media/accueil-depart-express.png)
+![L’Alpin sur la route à côté des boutons de départ](docs/media/accueil-depart-express.png)
 
 ## Guidage
 
 Avec le **guidage**, le bus suit les virages automatiquement. Dirigez-le à gauche ou à droite pour éviter un obstacle, puis relâchez la direction. Le bus garde sa position sur la chaussée. Un appui prolongé s’arrête à la voie extérieure. Les esquives, les collisions et les glissades restent actives.
 
-- **En solo**, utilisez l’antenne à gauche du sélecteur de bus. Elle est barrée par défaut et passe au vert quand le guidage est activé. Chaque profil garde son choix.
-- **En coop locale ou en LAN**, chaque pilote a sa propre antenne à côté de son nom dans **Choix des bus**. Cliquez dessus ou appuyez sur une de vos touches de drift (**L1 / R1** ou **LB / RB** à la manette) avant le départ. En course, ces commandes retrouvent leur rôle d’esquive.
+- **En solo**, utilisez l’interrupteur **Guidage** à gauche du sélecteur de bus. Il passe au vert quand le guidage est activé. Chaque profil garde son choix.
+- **En coop locale ou en LAN**, chaque pilote a son bouton **Guidage** dans **Choix des bus**. Cliquez dessus ou appuyez sur une de vos touches de drift (**L1 / R1** ou **LB / RB** à la manette) avant le départ. En course, ces commandes retrouvent leur rôle d’esquive.
 
 Une sauvegarde conserve le réglage de chaque bus au moment de la course. En solo, une course guidée compte pour votre carrière et le classement local. Elle reste hors du classement mondial, même si le partage est activé.
 
@@ -47,7 +49,7 @@ Les huit derniers motifs sont exclus du tirage suivant, y compris en miroir. En 
 
 ## Classements local et mondial
 
-Dans **Classement**, l’onglet **Local** réunit les dix meilleurs résultats de chaque profil de l’appareil pour la version installée, même hors connexion. **Mondial solo** et le [top 100 sur le web](https://bs4-classement.gamestation4.workers.dev/) affichent les records de la dernière version publique, avec une place par profil et par tableau. Cochez **Legacy** pour comparer toutes les versions. La dernière colonne indique la version de chaque résultat. Un tiret signale un ancien score local enregistré sans numéro de version.
+Dans **Classement**, l’onglet **Local** réunit les dix meilleurs résultats de chaque profil de l’appareil pour la version installée, même hors connexion. **Mondial solo** et le [top 100 sur le web](https://bs4-classement.gamestation4.workers.dev/) affichent les records de la dernière version publique, avec une place par profil et par tableau. Cochez **Toutes versions** pour comparer les résultats des différentes versions. La dernière colonne indique la version de chaque résultat. Un tiret signale un ancien score local enregistré sans numéro de version.
 
 Chaque onglet classe les courses indépendamment des autres.
 
@@ -62,9 +64,9 @@ Décochez l’option pour arrêter les prochains envois. Vos records déjà publ
 
 ## Garage et talents
 
-Depuis l’accueil, ouvrez **Garage** sous **Jouer à deux**. Passez la souris sur un poste pour afficher son nom et son contour. Cliquez ou touchez les pneus, le compresseur vert et son ressort, le moteur ou les sièges pour ouvrir leur arbre de talents. Le tableau à droite du moteur affiche les objectifs. La fosse permet de récupérer les points investis.
+Depuis l’accueil, ouvrez l’onglet **Garage**. Passez la souris sur un poste pour faire ressortir son contour. Cliquez sur les pneus, le compresseur vert et son ressort, le moteur ou les sièges pour ouvrir leur arbre de talents. Le tableau à droite du moteur affiche les objectifs. La fosse permet de récupérer les points investis.
 
-Au clavier ou à la manette, parcourez les postes avec **←** et **→**. Depuis un poste, appuyez sur **↓** pour rejoindre la fosse. Validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme le panneau, puis revient à l’accueil. Vous pouvez aussi faire balancer chacune des cinq lampes en cliquant dessus. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
+Au clavier ou à la manette, appuyez sur **↓** depuis l’onglet **Garage** pour rejoindre les pneus. Parcourez les postes avec **←** et **→**. Depuis un poste, appuyez sur **↓** pour rejoindre la fosse. Validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme le panneau, puis revient à l’accueil. Vous pouvez aussi faire balancer chacune des cinq lampes en cliquant dessus. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
 
 Le badge rouge indique le solde disponible. Les deux talents **AIRSTYLE** coûtent **3 points chacun** et peuvent être achetés séparément. Chaque autre rang coûte un point. La carrière rapporte jusqu’à 24 points pour 32 points de talents possibles. Les achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
 
@@ -95,7 +97,7 @@ Une notification en bas à droite annonce chaque réussite et le bilan de fin de
 | Pneus | **Esquive** passe de 0,5 à 1 voie en cinq rangs de 0,1 voie. **Tout-terrain** compense jusqu’à 30 km/h de ralentissement sur le bas-côté et **Hydrophobe** réduit la durée des glissades sur l’eau jusqu’à 30 %. |
 | Compresseur et ressort | **Petit combo** donne accès au premier tirage dès deux figures. **Grand combo** donne accès au second dès trois figures, avec 5 % de chances de gagner un ULTRA si vous en avez débloqué. |
 | Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. |
-| Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les boutons à l’écran ou les touches **1 à 3**. |
+| Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les touches **1 à 3**. |
 
 Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant gauche au milieu droit puis à l’arrière gauche. Seuls les emplacements occupés affichent un socle. L’anneau du premier socle s’éteint à mesure que le pouvoir s’épuise. Le socle disparaît ensuite et les pouvoirs suivants avancent.
 
@@ -103,9 +105,9 @@ Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant 
 
 En solo ou en **coop locale**, appuyez sur **P** ou **Échap**, puis choisissez **Sauvegarder la course**. Chaque sauvegarde crée une nouvelle entrée dans le profil actif, y compris à deux. La course et les commandes restent suspendues pendant l’écriture. Cette option est indisponible en LAN.
 
-À l’accueil, cliquez sur la **disquette** à droite de **Jouer en solo** pour retrouver vos courses solo ou sur celle de **Jouer à deux** pour retrouver vos courses en coop locale.
+Dans **Jouer**, ouvrez le dossier à droite de **Jouer en solo** ou de **Jouer en coop** pour retrouver les sauvegardes du mode choisi.
 
-Chaque liste présente les courses du profil actif de la plus récente à la plus ancienne, avec une capture, la date, le tour, la difficulté, le temps de jeu, la graine et les résultats de chaque bus. Les fiches **Coop · Clavier** et **Coop · Manettes** indiquent les commandes utilisées. Choisissez une course, puis **Reprendre**. Pour une partie à deux manettes, connectez les deux avant de reprendre.
+Chaque liste présente les courses du profil actif de la plus récente à la plus ancienne, avec une capture, la date, la difficulté, le temps de jeu, la graine et les résultats de chaque bus. Les fiches **Coop · Clavier** et **Coop · Manettes** indiquent les commandes utilisées. Sélectionnez **Charger** sur la ligne de la course souhaitée. Pour une partie à deux manettes, connectez les deux avant de reprendre.
 
 ## Brice d’Osgord
 
@@ -125,7 +127,7 @@ Au bout de **20 infractions** (excès de vitesse ou panneaux STOP percutés), Se
 
 Visez les portiques verts et roulez **strictement sous la limite affichée** pour lui enlever un point de vie. Après chaque coup, son bouclier le protège pendant six secondes. Profitez-en pour esquiver les jets d’eau et les panneaux STOP. Après deux coups, surveillez la zone d’explosion. Après trois, écartez-vous du bras articulé.
 
-Pour essayer le combat directement, ouvrez **Plus → Crédits → 🛰️ → Sergeant Michu**.
+Pour essayer le combat directement, ouvrez **+ → Crédits → 🛰️ → Sergeant Michu**.
 
 ## Les géants de la ligne
 
@@ -143,15 +145,15 @@ Pour essayer le combat directement, ouvrez **Plus → Crédits → 🛰️ → S
 | 75 | Le Papillon de nuit · Grande ville | Sur la droite, le Papillon s’accroche aux vitres d’un gratte-ciel. Ses ailes aux croissants dorés couvrent plusieurs étages. |
 | 85 | Le Lapin · Neige | Assis sur le talus à droite, le Lapin tend les oreilles sous les aurores boréales. |
 
-Le cycle reprend avec le Bélier au tour 95. Pour voir directement une rencontre, choisissez son nom dans **Plus → Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
+Le cycle reprend avec le Bélier au tour 95. Pour voir directement une rencontre, choisissez son nom dans **+ → Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
 
 Le faisceau du phare fait un tour en six secondes. Avec **Réduire les animations**, il reste fixe, comme le Bernard-l’ermite.
 
-Dans **Plus → Crédits → 🗿 → La Baleine · Pont**, le bus arrive au crépuscule. Le saut suit votre progression sur 180 m et dure environ neuf secondes à 70 km/h. En turbo ou en fusée, la caméra élargit son champ si elle manque de recul. Avec les animations réduites, la Baleine reste à la surface sur la gauche et la caméra garde son cadrage de conduite.
+Dans **+ → Crédits → 🗿 → La Baleine · Pont**, le bus arrive au crépuscule. Le saut suit votre progression sur 180 m et dure environ neuf secondes à 70 km/h. En turbo ou en fusée, la caméra élargit son champ si elle manque de recul. Avec les animations réduites, la Baleine reste à la surface sur la gauche et la caméra garde son cadrage de conduite.
 
-Dans **Plus → Crédits → 🗿 → Le Papillon de nuit · Grande ville**, longez le boulevard à la tombée du jour. Le Papillon frémit des antennes, entrouvre les ailes puis les replie sans lâcher la façade. Avec **Réduire les animations**, il reste immobile et la caméra conserve la vue de conduite.
+Dans **+ → Crédits → 🗿 → Le Papillon de nuit · Grande ville**, longez le boulevard à la tombée du jour. Le Papillon frémit des antennes, entrouvre les ailes puis les replie sans lâcher la façade. Avec **Réduire les animations**, il reste immobile et la caméra conserve la vue de conduite.
 
-Dans **Plus → Crédits → 🗿 → Le Lapin · Neige**, le bus arrive de nuit au pied du chalet. En course, la nuit tombe progressivement à l’approche du Lapin. Les aurores éclairent ses oreilles pendant que vous conduisez. À la sortie, le paysage retrouve la lumière et la météo de l’heure en cours. Avec **Réduire les animations**, le Lapin et les aurores restent immobiles et la caméra garde son cadrage de conduite.
+Dans **+ → Crédits → 🗿 → Le Lapin · Neige**, le bus arrive de nuit au pied du chalet. En course, la nuit tombe progressivement à l’approche du Lapin. Les aurores éclairent ses oreilles pendant que vous conduisez. À la sortie, le paysage retrouve la lumière et la météo de l’heure en cours. Avec **Réduire les animations**, le Lapin et les aurores restent immobiles et la caméra garde son cadrage de conduite.
 
 Pour ajouter une rencontre, déclarez son identifiant, son nom, son biome, son côté (−1 à gauche, +1 à droite) et l’heure de départ du test dans [le catalogue](arcade/giants.gd). Associez cet identifiant à son [décor](view/giants/scenery.gd) en suivant [l’exemple du pâturage](view/giants/ram_meadow.gd). Chaque décor définit la longueur de son approche et de sa sortie, le relief, les éléments de bord de route et son modèle animé. Le jeu parcourt le catalogue dans l’ordre et en déduit la liste des crédits.
 
@@ -271,7 +273,7 @@ Les effets automatiques s’appliquent à la réception. Les sorts rejoignent le
 
 ### Personnaliser les touches
 
-Pour modifier une commande, ouvrez **Réglages → Clavier**, sélectionnez la touche à remplacer et appuyez sur la nouvelle touche. **Échap** annule la saisie. Le jeu refuse les touches déjà attribuées et réserve **P** et **Échap** à la pause en course. Vos choix sont enregistrés sur cet appareil. Pour retrouver les touches par défaut, réinitialisez le clavier dans le même onglet.
+Pour modifier une commande, ouvrez **Réglages → Commandes**, sélectionnez la touche à remplacer et appuyez sur la nouvelle touche. **Échap** annule la saisie. Le jeu refuse les touches déjà attribuées et réserve **P** et **Échap** à la pause en course. Vos choix sont enregistrés sur cet appareil. Pour retrouver les touches par défaut, réinitialisez le clavier dans le même onglet.
 
 ## Réglages graphiques
 

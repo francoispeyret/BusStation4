@@ -33,6 +33,13 @@ func _tap(key: Key) -> void:
 func _check_keyboard(tabs: TabContainer, directory: String) -> void:
 	tabs.current_tab = 3
 	var panel := tabs.get_tab_control(3)
+	var devices := tabs.get_tab_bar().get_node("CommandLayouts")
+	var pad_view := panel.get_node("Content/Scroll/Inset/Rows/Gamepads")
+	devices.get_child(1).pressed.emit()
+	_check(pad_view.is_visible_in_tree() and pad_view.get_child_count() == 27 and not panel.get_node("Content/Scroll/Inset/Rows/Grid").visible,
+		"Les commandes Xbox et PlayStation s’affichent ensemble")
+	devices.get_child(0).pressed.emit()
+	_check(not pad_view.visible, "Retour aux touches du clavier")
 	var alternate := panel.find_child("dodge_left_p2_1", true, false) as Button
 	var primary := panel.find_child("drive_left_p2_0", true, false) as Button
 	var reset := panel.get_node("Content/Tools/Reset") as Button
@@ -56,6 +63,9 @@ func _check_keyboard(tabs: TabContainer, directory: String) -> void:
 	primary.pressed.emit()
 	_tap(KEY_F)
 	var saved := Store.new(directory).values.keyboard as Dictionary
+	primary.pressed.emit()
+	panel.get_node("Content/Tools/CancelBinding").pressed.emit()
+	_check(primary.text == "F" and Store.new(directory).values.keyboard == saved, "Annuler une affectation conserve les touches modifiées")
 	_check(alternate.text == "K" and primary.text == "F" and saved.size() == 2 and not reset.disabled,
 		"Deux réaffectations consécutives sont enregistrées")
 	var event := InputEventKey.new()
@@ -278,7 +288,7 @@ func _exercise() -> void:
 	await process_frame
 	_check_msaa(options)
 	_check(tabs.get_tab_count() == 4 and tabs.get_tab_title(0) == "Affichage" and tabs.get_tab_title(1) == "Audio"
-		and tabs.get_tab_title(2) == "Accessibilité" and tabs.get_tab_title(3) == "Clavier",
+		and tabs.get_tab_title(2) == "Accessibilité" and tabs.get_tab_title(3) == "Commandes",
 		"Les réglages sont classés par catégorie")
 	_check_keyboard(tabs, directory)
 	var fps_toggle: CheckButton = options.get_node("%ShowFps")

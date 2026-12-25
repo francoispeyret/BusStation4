@@ -110,7 +110,7 @@ func check_scene() -> void:
 	run.combo_hundredths = 270
 	arcade._physics_process(0.2)
 	_check(run.phase == "driving" and run.health == 2.0, "Le choc avec un bus coûte un seul cœur, même sous fusée")
-	_check(arcade.get_node("%Combo/Value").text == "×1,0", "Le HUD remet le combo à zéro après le choc de bus")
+	_check(arcade.get_node("%Combo").accessibility_name == "COMBO ×1,00", "Le HUD remet le combo à zéro après le choc de bus")
 	_check(arcade.get_node("%Notice").text.contains("−1 cœur") and arcade.get_node("Audio").motor.playing,
 		"Le HUD annonce le cœur perdu et le moteur continue après le choc")
 	for i in 12:

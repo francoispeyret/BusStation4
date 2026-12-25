@@ -1,4 +1,4 @@
-extends HBoxContainer
+extends "res://ui/pixel_draw.gd"
 
 signal voice_tick
 signal confirmed
@@ -17,8 +17,6 @@ const PORTRAITS := {
 }
 
 @onready var _portrait: TextureRect = $PortraitCard/Portrait
-@onready var _speech: PanelContainer = $Speech
-@onready var _tail: Polygon2D = $Speech/Tail
 @onready var _name_label: Label = $Speech/Contents/Name
 @onready var _message: Label = $Speech/Contents/Message
 @onready var _continue_button: Button = $Speech/Contents/Continue
@@ -30,8 +28,8 @@ var _letters_since_voice_tick := 0
 
 func _ready() -> void:
 	_continue_button.pressed.connect(request_continue)
-	_speech.resized.connect(_position_tail)
-	_position_tail()
+	Pixel.label(_name_label, 72, 700, GOLD, 12)
+	Pixel.button(_continue_button, "gold", 54)
 
 
 func show_encounter(boss, reduced_motion: bool) -> void:
@@ -45,8 +43,9 @@ func show_encounter(boss, reduced_motion: bool) -> void:
 		_name_label.text = boss.speaker if not boss.speaker.is_empty() else boss.title
 		_portrait.texture = PORTRAITS.get(boss.id)
 		_portrait.get_parent().visible = _portrait.texture != null
-		_tail.visible = _portrait.texture != null
 		_message.text = boss.dialogue
+		_fit_message()
+		queue_redraw()
 		_message.visible_characters = 0
 		_reveal_progress = 0.0
 		_letters_since_voice_tick = LETTERS_PER_VOICE_TICK - 1
@@ -75,8 +74,25 @@ func restore(boss, data: Variant, reduced_motion: bool) -> void:
 	hide()
 
 
-func _position_tail() -> void:
-	_tail.position = Vector2(_speech.size.x, _speech.size.y * 0.5)
+func _fit_message() -> void:
+	var px := 56
+	Pixel.label(_message, px, 600, INK)
+	while px > 30 and _message.get_minimum_size().y > 360:
+		px -= 2
+		_message.add_theme_font_size_override("font_size", px)
+	_message.size = Vector2(838, 360)
+
+
+func _draw() -> void:
+	if _portrait.texture:
+		panel(126, 0, 200, 200, 6, INK)
+		panel(130, 4, 192, 192, 4, GOLD)
+	panel(0, 277, 451, 213, 8, INK)
+	panel(4, 281, 443, 204, 6, Color("ebbf99"))
+	panel(4, 281, 443, 198, 6, PAPER)
+	for i in 6:
+		box(199 + i*4, 277 - 4*i, 54 - i*8, 5, INK)
+		box(206 + i*4, 283 - 4*i, 40 - i*8, 5, PAPER)
 
 
 func advance(dt: float) -> void:

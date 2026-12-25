@@ -1,66 +1,93 @@
-extends Control
+extends "res://ui/pixel_draw.gd"
 
+const Prompt := preload("res://ui/arcade/driver_prompt.gd")
 const Lives := preload("res://ui/lives.gd")
-const CoopStyle := preload("res://ui/coop/menu_style.gd")
+const Combo := preload("res://ui/combo.gd")
 const AirstyleMeter := preload("res://ui/airstyle_meter.gd")
-const HEART_ROW_SIZE := Vector2(3.0 * Lives.SIZE, Lives.SIZE)
-const COLUMN_WIDTH := 169.0
+const COLORS := [GOLD, BLUE]
 
+var _stops: Array[Prompt] = []
 var _scores: Array[Label] = []
 var _effects: Array[Label] = []
 var _airstyle: Array[AirstyleMeter] = []
 var _lives: Array[Lives] = []
+var _combos := ["", ""]
 
 
 func _ready() -> void:
 	for player in 2:
-		var column := VBoxContainer.new()
-		column.custom_minimum_size.x = COLUMN_WIDTH
-		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		column.size_flags_vertical = Control.SIZE_SHRINK_END
-		column.add_theme_constant_override("separation", 4)
-		$Players.add_child(column)
+		var stop := Prompt.new()
+		stop.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(stop)
+		stop.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		_stops.append(stop)
 		var meter := AirstyleMeter.new()
-		column.add_child(meter)
+		add_child(meter)
 		_airstyle.append(meter)
-		var effect := _add_label(column, 14)
+		var effect := _label(42, 500, PAPER)
 		effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		effect.hide()
+		effect.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		effect.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		_effects.append(effect)
-		var score_label := _add_label(column, 16)
-		score_label.add_theme_color_override("font_color", CoopStyle.PLAYER_COLORS[player])
-		score_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		_scores.append(score_label)
-		# La rangée reste centrée sur ses trois cœurs. Le pare-choc peut s’étendre à droite.
-		var heart_row := Control.new()
-		heart_row.custom_minimum_size = HEART_ROW_SIZE
-		heart_row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		heart_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		column.add_child(heart_row)
+		var score := _label(94, 700, PAPER)
+		score.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if player == 0 else HORIZONTAL_ALIGNMENT_RIGHT
+		score.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_scores.append(score)
 		var lives := Lives.new()
-		lives.heart_color = CoopStyle.PLAYER_COLORS[player]
-		lives.custom_minimum_size = HEART_ROW_SIZE
-		lives.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		heart_row.add_child(lives)
-		lives.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		lives.mouse_filter = MOUSE_FILTER_IGNORE
+		lives.coop = true
+		add_child(lives)
 		_lives.append(lives)
+	resized.connect(_layout)
+	_layout()
+
+
+func _layout() -> void:
+	for i in 2:
+		var center := size.x * 0.5 + (i * 2 - 1) * 389
+		_lives[i].size = Vector2(346, 92)
+		_lives[i].position = Vector2(center - 173, size.y - 162)
+		_effects[i].size = Vector2(730, 170)
+		_effects[i].position = Vector2(center - 365, size.y - 433)
+		_scores[i].size = Vector2(1100, 126)
+		_scores[i].position = Vector2(72 if i == 0 else size.x - 1172, 123)
+		_airstyle[i].position = Vector2(72 if i == 0 else size.x - 704, 338)
 
 
 func show_driver(player: int, state, score: String, status: String, delta: float, reduced_motion: bool) -> void:
-	var combo: String = ("%.2f" % (state.combo_hundredths / 100.0)).replace(".", ",")
-	_scores[player].text = "J%d · %s pts · ×%s" % [player + 1, score, combo]
+	var combo := "COMBO ×" + Combo.format_value(state.combo_hundredths)
+	if _combos[player] != combo:
+		_combos[player] = combo
+		queue_redraw()
+	_scores[player].text = score + " pts"
 	_lives[player].update_lives(state.health, delta, not reduced_motion, state.bumper_health)
 	_airstyle[player].refresh(state, reduced_motion)
 	_effects[player].text = "Course terminée" if state.finished and status.is_empty() else status
 	_effects[player].visible = not _effects[player].text.is_empty()
 
 
-func _add_label(column: VBoxContainer, font_size: int) -> Label:
+func show_stop(state, status: String, mode: String, gamepad, road) -> void:
+	var player: int = state.player_index
+	var prompt := _stops[player]
+	prompt.visible = status.begins_with("Arrêt à ")
+	if prompt.visible:
+		_effects[player].hide()
+		prompt.refresh(state, status, mode, gamepad, road)
+
+
+func _draw() -> void:
+	for i in 2:
+		var align := "l" if i == 0 else "r"
+		var x := 36.0 if i == 0 else size.x * 0.5 - 36
+		var driver := "J%d" % (i + 1)
+		txt(driver, x, 44, 32, 700, COLORS[i], align)
+		txt(_combos[i], x, 136, 28, 600, MINT, align)
+		txt(driver, size.x * 0.25 + (i * 2 - 1) * 194.5, size.y * 0.5 - 108, 24, 700, COLORS[i], "c")
+
+
+func _label(px: int, weight: int, color: Color) -> Label:
 	var label := Label.new()
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_outline_color", Color(0.05, 0.09, 0.10, 0.95))
-	label.add_theme_constant_override("outline_size", 4)
-	column.add_child(label)
+	label.mouse_filter = MOUSE_FILTER_IGNORE
+	Pixel.label(label, px, weight, color, roundi(px * 0.18))
+	add_child(label)
 	return label

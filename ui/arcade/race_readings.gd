@@ -1,0 +1,68 @@
+extends "res://ui/pixel_draw.gd"
+## Les mesures changent moins souvent que la simulation, surtout après le premier kilomètre.
+
+var fps := ""
+var score := ""
+var distance := ""
+var unit := ""
+var _progress := 0.0
+var _coop := false
+var _benchmark := ""
+
+
+func refresh(points: String, metres: float, coop: bool, benchmark: String) -> void:
+	var m := maxi(0, floori(metres))
+	var next_unit := "m" if m < 1000 else "km"
+	var value := str(m) if m < 1000 else ("%d,%02d" % [floori(m / 1000.0), floori(m / 10.0) % 100])
+	var progress := ceilf((m % 1000) / 125.0) / 8.0
+	if score == points and distance == value and unit == next_unit and _coop == coop \
+			and _progress == progress and _benchmark == benchmark:
+		return
+	score = points
+	distance = value
+	unit = next_unit
+	_progress = progress
+	_coop = coop
+	_benchmark = benchmark
+	accessibility_name = benchmark if not benchmark.is_empty() else (
+		("" if coop else score + " pts · ") + distance + " " + unit)
+	queue_redraw()
+
+
+func _draw() -> void:
+	var right := size.x * 0.5 - 32
+	var bottom := size.y * 0.5
+	if not _benchmark.is_empty():
+		_draw_benchmark(bottom)
+	elif _coop:
+		var center := size.x * 0.25
+		txt(distance + " " + unit, center, bottom - 69, 35, 700, PAPER, "c", -1, 150)
+		bar(center - 60, bottom - 44, 120, 8, _progress, MINT, 8)
+	else:
+		txt(score, right - width("pts", 400, 43) - 9, 52, 58, 700, PAPER, "r", 4.5, 490)
+		txt("pts", right, 53, 43, 400, PAPER, "r", 4)
+		var metres_width: float = width(distance, 700, 45)
+		txt(distance, 32, bottom - 66, 45, 700, PAPER, "l", 4)
+		txt(unit, 40 + metres_width, bottom - 63, 37.5, 400, PAPER, "l", 3.5)
+		bar(32, bottom - 42.5, 8 + metres_width + width(unit, 400, 37.5), 8, _progress, MINT, 8)
+
+
+func _draw_benchmark(bottom: float) -> void:
+	var fields := _benchmark.split(" · ")
+	txt(fields[0], 43, 55, 47, 700)
+	txt(fps, size.x * 0.5 - 44, 50, 30, 600, PAPER, "r")
+	if fields.size() >= 3:
+		txt(fields[2], 44, 101, 28, 600, GOLD)
+	if fields.size() < 2:
+		return
+	var times := fields[1].split(" / ")
+	if times.size() != 2:
+		return
+	var duration := _seconds(times[1])
+	var center := size.x * 0.25
+	txt(fields[1], center, bottom - 93, 32, 600, PAPER, "c")
+	bar(center - 246, bottom - 60, 492, 13, float(_seconds(times[0])) / maxi(1, duration), MINT, 24)
+
+
+func _seconds(clock: String) -> int:
+	return clock.get_slice(":", 0).to_int() * 60 + clock.get_slice(":", 1).to_int()

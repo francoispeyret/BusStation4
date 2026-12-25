@@ -2,19 +2,20 @@ extends Control
 ## Carte de progression dans l’espace libre de la pause et du bilan solo.
 
 const MenuLayout := preload("res://ui/menu_layout.gd")
-const DISPLAY := preload("res://assets/archivo-black.woff2")
-const RUBIK := preload("res://assets/rubik.woff2")
+const Pixel := preload("res://ui/pixel.gd")
+var DISPLAY := Pixel.font(700)
+var RUBIK := Pixel.font(500)
 const ICONS := {
 	"passengers": preload("res://ui/icons/express-duo.svg"),
 	"score": preload("res://ui/icons/express-trophy.svg"),
 	"boss": preload("res://ui/icons/express-flag.svg"),
 }
-const INK := Color("11262d")
-const IVORY := Color("fff5de")
-const MINT := Color("7fe0bf")
-const GOLD := Color("ffcb73")
+const INK := Pixel.PLUM
+const IVORY := Pixel.PAPER
+const MINT := Pixel.MINT
+const GOLD := Pixel.GOLD
 const MIST := Color("b9cecc")
-const TRACK := Color("335057")
+const TRACK := Color("664666")
 const WIDTH := 374.0
 const ROW_HEIGHT := 66.0
 const BAR_WIDTH := 284.0
@@ -58,13 +59,13 @@ func arrange(menu: MenuLayout) -> void:
 	var bottom := screen.y - (12.0 if menu.portrait else 24.0)
 	var width := screen.x - 48.0 - (0.0 if menu.portrait else edge.x)
 	var factor := minf(width / size.x, (bottom - top) / size.y)
-	scale = Vector2.ONE * clampf(factor, 0.01, menu.scale.x)
+	scale = Vector2.ONE * clampf(factor, 0.01, menu.scale.x * 1.28)
 	var extent := size * scale
 	if menu.portrait:
 		position = (Vector2(screen.x - extent.x, top + bottom - extent.y) * 0.5).round()
 	else:
 		var y := clampf((screen.y - extent.y) * 0.5, top, bottom - extent.y)
-		position = Vector2(screen.x - extent.x - 24.0, y).round()
+		position = Vector2(screen.x - extent.x - 54.0 * menu.scale.x, y).round()
 
 
 func _box(rect: Rect2, color: Color, radius: int, shadow := false) -> void:
@@ -144,10 +145,10 @@ func _row(y: float, data: Array) -> void:
 
 
 func _draw() -> void:
-	_box(Rect2(Vector2.ZERO, size), INK, 14, true)
+	draw_style_box(Pixel.box("panel"), Rect2(Vector2.ZERO, size))
 	_text("CARRIÈRE SOLO", Vector2(24, 33), 13, GOLD, 242, true)
 	_text(_heading, Vector2(23, 69), 29, IVORY, 235, true)
-	_box(Rect2(268, 30, 83, 37), Color("224147"), 10)
+	_box(Rect2(268, 30, 83, 37), Color("47314a"), 10)
 	_text(_stamp, Vector2(339, 55), 16, MINT, 60, true, true)
 	draw_line(Vector2(24, 88), Vector2(350, 88), TRACK, 1)
 	var y := 90.0

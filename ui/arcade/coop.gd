@@ -11,7 +11,6 @@ const CoopMenu := preload("res://ui/coop_menu.gd")
 const CoopInput := preload("res://ui/coop_driver_input.gd")
 const Run := preload("res://arcade/run.gd")
 const Store := preload("res://ui/cabinet_store.gd")
-const CareerUI := preload("res://ui/career_ui.gd")
 
 var session := CoopSession.new()
 var menu: CoopMenu
@@ -44,7 +43,15 @@ func ensure_menu() -> void:
 	menu.coach_confirmed.connect(session.confirm_coach)
 	menu.guidance_changed.connect(session.set_guidance)
 	menu.ready_changed.connect(session.set_ready)
-	session.status_changed.connect(menu.set_status)
+	session.status_changed.connect(_status_changed)
+
+
+func _status_changed(message: String) -> void:
+	if session.mode == CoopSession.HOST and _in_catalogue and not session.lan.connected():
+		menu.set_host(CoopSession.Lan.local_addresses(), session.lan.listening_port())
+		menu.set_status("")
+	else:
+		menu.set_status(message)
 
 
 func back() -> void:
@@ -85,10 +92,13 @@ func _show_catalogue() -> void:
 		return
 	lobby_entered.emit()
 	if not _in_catalogue:
-		menu.show_catalogue(session.mode, session.local_players(), session.unlocked, session.players, _catalogue_pads())
+		menu.show_catalogue(session.mode, session.local_players(), session.unlocked, session.players,
+			_catalogue_pads(), %ProfileMenu.text)
 		_in_catalogue = true
 	else:
 		menu.update_catalogue(session.unlocked, session.players)
+	if session.mode == CoopSession.HOST and session.lan.connected():
+		menu.set_host(PackedStringArray(), 0)
 
 
 func _session_lost(message: String) -> void:
@@ -241,11 +251,3 @@ func sound_run(state: Run) -> Run:
 		if partner.health > 0.0 and not partner.finished:
 			return partner
 	return state
-
-
-func summary() -> String:
-	var p1 := session.race.players[0]
-	var p2 := session.race.players[1]
-	return "J1 · %s points · %s m\nJ2 · %s points · %s m" % [
-		CareerUI.format_stat(p1.score), CareerUI.format_stat(floori(p1.distance)),
-		CareerUI.format_stat(p2.score), CareerUI.format_stat(floori(p2.distance))]

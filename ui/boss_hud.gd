@@ -1,49 +1,37 @@
-extends PanelContainer
+extends "res://ui/pixel_draw.gd"
 
 const Michu := preload("res://arcade/bosses/michu.gd")
-const FULL := Color("#ff404c")
-const EMPTY := Color("#4c3038")
-const GAP := 3.0
-
-@onready var _route: Control = $"../TopRight/RoutePanel"
-@onready var _title: Label = $Display/Header/Title
-@onready var _count: Label = $Display/Header/Count
-@onready var _meter: Control = $Display/Meter
-@onready var _instruction: Label = $Display/Instruction
-
+var title := ""
+var instruction := ""
+var count := ""
 var _health := 0
 var _max_health := 0
 
-func _ready() -> void:
-	_meter.draw.connect(_draw_meter)
 
 func show_encounter(boss) -> void:
 	visible = boss != null and boss.active
 	if not visible:
 		return
-	# Le libellé de la Grande ville en fin de journée peut atteindre le centre de l’écran.
-	var right: float = _route.global_position.x - get_parent().global_position.x - 12.0
-	position.x = minf((get_parent_area_size().x - size.x) * 0.5, right - size.x)
-	_title.text = boss.title
 	var seconds := ceili(boss.invulnerability)
-	var shield := "Bouclier %d s" % seconds if boss is Michu and seconds > 0 else ""
+	var shield := "Bouclier %d s · " % seconds if boss is Michu and seconds > 0 else ""
 	# Michu attaque aussi sous son bouclier. Garder la consigne d’esquive visible.
-	_instruction.text = ("Invulnérable · %d s" % seconds
-		if seconds > 0 and shield.is_empty() else boss.instruction)
-	_count.text = ("" if shield.is_empty() else shield + "    ") + "%d / %d" % [boss.health, boss.max_health]
-	_count.accessibility_name = ("Vie du boss, %d sur %d" % [boss.health, boss.max_health]
-		+ ("" if shield.is_empty() else ", " + shield))
-	if boss.health == _health and boss.max_health == _max_health:
+	var hint: String = "Invulnérable · %d s" % seconds if seconds > 0 and shield.is_empty() else boss.instruction
+	var value := shield + "%d / %d" % [boss.health, boss.max_health]
+	if value == count and hint == instruction and title == boss.title:
 		return
 	_health = boss.health
 	_max_health = boss.max_health
-	_meter.queue_redraw()
+	count = value
+	title = boss.title
+	instruction = hint
+	accessibility_name = "%s · %s · %s" % [title, count, instruction]
+	queue_redraw()
 
-func _draw_meter() -> void:
-	if _max_health <= 0:
-		return
-	var stride := _meter.size.x / _max_health
-	var gap := minf(GAP, stride * 0.2)
-	var segment := Vector2(stride - gap, _meter.size.y)
-	for i in _max_health:
-		_meter.draw_rect(Rect2(Vector2(stride * i + gap * 0.5, 0), segment), FULL if i < _health else EMPTY)
+
+func _draw() -> void:
+	var reserved := minf(170.0, width(count, 600, 26))
+	txt(title, 0, 20, 33, 700, GOLD, "l", -1, 365 - reserved)
+	txt(count, 388, 20, 26, 600, PAPER, "r", -1, reserved)
+	if _max_health > 0:
+		bar(0, 48, 390, 16, float(_health) / _max_health, RED, _max_health)
+	txt(instruction, 0, 92, 25, 500, PAPER, "l", -1, 447)

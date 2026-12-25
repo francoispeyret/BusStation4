@@ -17,6 +17,8 @@
 [ext_resource type="PackedScene" path="res://ui/profile_picker.tscn" id="profiles"]
 
 [ext_resource type="Script" path="res://ui/speedometer.gd" id="speedometer"]
+[ext_resource type="Script" path="res://ui/arcade/race_readings.gd" id="race_readings"]
+[ext_resource type="Script" path="res://ui/arcade/driver_prompt.gd" id="driver_prompt"]
 [ext_resource type="Script" path="res://ui/combo.gd" id="combo"]
 [ext_resource type="Script" path="res://ui/score_gains.gd" id="score_gains"]
 [ext_resource type="Script" path="res://ui/pickup_popup.gd" id="pickup_popup"]
@@ -30,25 +32,7 @@
 [ext_resource type="Script" path="res://ui/trailer_button.gd" id="trailer_button"]
 [ext_resource type="Theme" path="res://ui/menu_theme.tres" id="menu"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-play.svg" id="express-play"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-trophy.svg" id="express-trophy"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-settings.svg" id="express-settings"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-gauge.svg" id="express-gauge"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-info.svg" id="express-info"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-power.svg" id="express-power"]
-[ext_resource type="Texture2D" path="res://ui/icons/arrow-left.svg" id="arrow-left"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-duo.svg" id="express-duo"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-save.svg" id="express-save"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-save-coop.svg" id="express-save-coop"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-garage.svg" id="express-garage"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-flag.svg" id="express-flag"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-more.svg" id="express-more"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-camera.svg" id="express-camera"]
-[ext_resource type="Texture2D" path="res://ui/icons/express-keyboard.svg" id="express-keyboard"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-download.svg" id="express-download"]
-[ext_resource type="Texture2D" path="res://ui/icons/depart.svg" id="depart"]
-[ext_resource type="Texture2D" path="res://ui/icons/previous.svg" id="previous"]
-[ext_resource type="Texture2D" path="res://ui/icons/next.svg" id="next"]
-[ext_resource type="Texture2D" path="res://ui/icons/nav-next.svg" id="nav-next"]
 
 [ext_resource type="Script" path="res://ui/arcade/race_hud.gd" id="arcade_race_hud"]
 [ext_resource type="Script" path="res://ui/arcade/menu.gd" id="arcade_menu"]
@@ -64,57 +48,6 @@
 [sub_resource type="AtlasTexture" id="HomeLettering"]
 atlas = ExtResource("10")
 region = Rect2(8, 102, 2160, 540)
-
-[sub_resource type="StyleBoxFlat" id="GarageNormal"]
-bg_color = Color(0.905, 0.345, 0.09, 1)
-content_margin_left = 15.0
-corner_radius_top_left = 9
-corner_radius_top_right = 9
-corner_radius_bottom_left = 9
-corner_radius_bottom_right = 9
-
-[sub_resource type="StyleBoxFlat" id="GarageHover"]
-bg_color = Color(0.98, 0.43, 0.135, 1)
-content_margin_left = 15.0
-corner_radius_top_left = 9
-corner_radius_top_right = 9
-corner_radius_bottom_left = 9
-corner_radius_bottom_right = 9
-
-[sub_resource type="StyleBoxFlat" id="GaragePressed"]
-bg_color = Color(0.69, 0.21, 0.11, 1)
-content_margin_left = 15.0
-corner_radius_top_left = 9
-corner_radius_top_right = 9
-corner_radius_bottom_left = 9
-corner_radius_bottom_right = 9
-
-[sub_resource type="StyleBoxFlat" id="TalentBadge"]
-bg_color = Color(0.97, 0.1, 0.19, 1)
-content_margin_left = 6.0
-content_margin_right = 6.0
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(1, 1, 1, 1)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_left = 14
-corner_radius_bottom_right = 14
-
-[sub_resource type="StyleBoxFlat" id="EventNotice"]
-resource_local_to_scene = true
-bg_color = Color(0.055, 0.1, 0.12, 0.91)
-content_margin_left = 15.0
-content_margin_top = 6.0
-content_margin_right = 15.0
-content_margin_bottom = 6.0
-border_width_left = 3
-corner_radius_top_left = 3
-corner_radius_top_right = 5
-corner_radius_bottom_left = 3
-corner_radius_bottom_right = 5
 
 [node name="Arcade" type="Node"]
 script = ExtResource("1")
@@ -167,145 +100,80 @@ anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("score_gains")
 
-[node name="Stats" type="VBoxContainer" parent="UI/Screen/HUD"]
-offset_left = 24.0
-offset_top = 20.0
-mouse_filter = 2
-theme_override_constants/separation = 10
-
-[node name="Readings" type="HBoxContainer" parent="UI/Screen/HUD/Stats"]
-mouse_filter = 2
-theme_override_constants/separation = 22
-
-[node name="Points" type="VBoxContainer" parent="UI/Screen/HUD/Stats/Readings"]
-custom_minimum_size = Vector2(104, 0)
-mouse_filter = 2
-theme_override_constants/separation = -3
-
-[node name="Caption" type="Label" parent="UI/Screen/HUD/Stats/Readings/Points"]
-theme_type_variation = &"StatCaption"
-text = "POINTS"
-
-[node name="Score" type="Label" parent="UI/Screen/HUD/Stats/Readings/Points"]
+[node name="Readings" type="Control" parent="UI/Screen/HUD"]
 unique_name_in_owner = true
-theme_type_variation = &"StatValue"
-text = "0"
-
-[node name="Odometer" type="VBoxContainer" parent="UI/Screen/HUD/Stats/Readings"]
 mouse_filter = 2
-theme_override_constants/separation = -3
+script = ExtResource("race_readings")
 
-[node name="Caption" type="Label" parent="UI/Screen/HUD/Stats/Readings/Odometer"]
-theme_type_variation = &"StatCaption"
-text = "MÈTRES"
-
-[node name="Distance" type="Label" parent="UI/Screen/HUD/Stats/Readings/Odometer"]
+[node name="Combo" type="Control" parent="UI/Screen/HUD/Readings"]
 unique_name_in_owner = true
-theme_type_variation = &"StatValue"
-text = "0"
-
-[node name="Combo" type="MarginContainer" parent="UI/Screen/HUD/Stats"]
-unique_name_in_owner = true
-size_flags_horizontal = 0
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -844.0
+offset_top = 154.0
+offset_right = -64.0
+offset_bottom = 242.0
 mouse_filter = 2
-theme_override_constants/margin_top = 8
 script = ExtResource("combo")
 
-[node name="Value" type="Label" parent="UI/Screen/HUD/Stats/Combo"]
-custom_minimum_size = Vector2(112, 0)
-theme_type_variation = &"StatValue"
-theme_override_colors/font_outline_color = Color(0.06, 0.09, 0.11, 0.96)
-theme_override_constants/outline_size = 7
-theme_override_font_sizes/font_size = 36
-text = "×1,0"
-horizontal_alignment = 1
-
-[node name="BossPanel" type="PanelContainer" parent="UI/Screen/HUD"]
+[node name="BossPanel" type="Control" parent="UI/Screen/HUD/Readings"]
 unique_name_in_owner = true
 visible = false
-anchor_left = 0.5
-anchor_right = 0.5
-offset_left = -139.0
-offset_top = 14.0
-offset_right = 139.0
-grow_horizontal = 2
+offset_left = 64.0
+offset_top = 46.0
+offset_right = 844.0
+offset_bottom = 270.0
 mouse_filter = 2
-theme_type_variation = &"RunPanel"
 script = ExtResource("boss_hud")
 
-[node name="Display" type="VBoxContainer" parent="UI/Screen/HUD/BossPanel"]
-layout_mode = 2
+[node name="Notice" type="Label" parent="UI/Screen/HUD/Readings"]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -420.0
+offset_right = 420.0
+offset_top = 50.0
 mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="Header" type="HBoxContainer" parent="UI/Screen/HUD/BossPanel/Display"]
-layout_mode = 2
-mouse_filter = 2
-
-[node name="Title" type="Label" parent="UI/Screen/HUD/BossPanel/Display/Header"]
-layout_mode = 2
-size_flags_horizontal = 3
-theme_type_variation = &"LapNumber"
-theme_override_font_sizes/font_size = 16
-
-[node name="Count" type="Label" parent="UI/Screen/HUD/BossPanel/Display/Header"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
-
-[node name="Meter" type="Control" parent="UI/Screen/HUD/BossPanel/Display"]
-custom_minimum_size = Vector2(0, 7)
-layout_mode = 2
-mouse_filter = 2
-
-[node name="Instruction" type="Label" parent="UI/Screen/HUD/BossPanel/Display"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 15
 horizontal_alignment = 1
-
-[node name="TopRight" type="VBoxContainer" parent="UI/Screen/HUD"]
-anchor_right = 1.0
-offset_left = 24.0
-offset_top = 20.0
-offset_right = -24.0
-offset_bottom = 20.0
-mouse_filter = 2
-theme_override_constants/separation = 10
-
-[node name="RoutePanel" type="PanelContainer" parent="UI/Screen/HUD/TopRight"]
-size_flags_horizontal = 8
-mouse_filter = 2
-theme_type_variation = &"RunPanel"
-
-[node name="Line" type="HBoxContainer" parent="UI/Screen/HUD/TopRight/RoutePanel"]
-mouse_filter = 2
-theme_override_constants/separation = 10
-
-[node name="Tour" type="Label" parent="UI/Screen/HUD/TopRight/RoutePanel/Line"]
-unique_name_in_owner = true
-theme_type_variation = &"LapNumber"
-
-[node name="Route" type="Label" parent="UI/Screen/HUD/TopRight/RoutePanel/Line"]
-unique_name_in_owner = true
-theme_override_font_sizes/font_size = 16
-
-[node name="Difficulty" type="Label" parent="UI/Screen/HUD/TopRight/RoutePanel/Line"]
-unique_name_in_owner = true
-theme_override_font_sizes/font_size = 16
-
-[node name="NoticePanel" type="CenterContainer" parent="UI/Screen/HUD/TopRight"]
-unique_name_in_owner = true
-size_flags_horizontal = 8
-mouse_filter = 2
-
-[node name="Notice" type="Label" parent="UI/Screen/HUD/TopRight/NoticePanel"]
-unique_name_in_owner = true
-mouse_filter = 2
-theme_override_font_sizes/font_size = 18
-theme_override_styles/normal = SubResource("EventNotice")
-horizontal_alignment = 1
+autowrap_mode = 3
 script = ExtResource("6")
 
+[node name="Status" type="Control" parent="UI/Screen/HUD/Readings"]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
+[node name="Effect" type="Control" parent="UI/Screen/HUD/Readings/Status"]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("driver_prompt")
+
+[node name="Life" type="Control" parent="UI/Screen/HUD/Readings/Status"]
+unique_name_in_owner = true
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -220.0
+offset_top = -175.0
+offset_right = 220.0
+offset_bottom = -71.0
+mouse_filter = 2
+script = ExtResource("5")
+
+[node name="CoopHUD" type="Control" parent="UI/Screen/HUD/Readings"]
+unique_name_in_owner = true
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("coop_hud")
+
 [node name="Speed" type="Control" parent="UI/Screen/HUD"]
+visible = false
 unique_name_in_owner = true
 anchor_top = 1.0
 anchor_bottom = 1.0
@@ -315,60 +183,6 @@ offset_right = 180.0
 offset_bottom = -22.0
 mouse_filter = 2
 script = ExtResource("speedometer")
-
-[node name="Status" type="VBoxContainer" parent="UI/Screen/HUD"]
-unique_name_in_owner = true
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_top = -22.0
-offset_bottom = -22.0
-grow_vertical = 0
-mouse_filter = 2
-alignment = 2
-theme_override_constants/separation = 4
-
-[node name="Effect" type="Label" parent="UI/Screen/HUD/Status"]
-unique_name_in_owner = true
-mouse_filter = 2
-theme_override_font_sizes/font_size = 17
-theme_override_colors/font_color = Color(1, 0.97, 0.90, 1)
-theme_override_colors/font_outline_color = Color(0.05, 0.09, 0.1, 0.78)
-theme_override_colors/font_shadow_color = Color(0.04, 0.07, 0.08, 0.8)
-theme_override_constants/outline_size = 3
-theme_override_constants/shadow_offset_y = 2
-horizontal_alignment = 1
-
-[node name="LifePanel" type="PanelContainer" parent="UI/Screen/HUD/Status"]
-size_flags_horizontal = 4
-mouse_filter = 2
-theme_type_variation = &"RunPanel"
-
-[node name="Life" type="Control" parent="UI/Screen/HUD/Status/LifePanel"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(111, 37)
-mouse_filter = 2
-script = ExtResource("5")
-
-[node name="CoopHUD" type="Control" parent="UI/Screen/HUD"]
-unique_name_in_owner = true
-visible = false
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-script = ExtResource("coop_hud")
-
-[node name="Players" type="HBoxContainer" parent="UI/Screen/HUD/CoopHUD"]
-anchor_left = 0.5
-anchor_top = 1.0
-anchor_right = 0.5
-anchor_bottom = 1.0
-offset_top = -22.0
-offset_bottom = -22.0
-grow_horizontal = 2
-grow_vertical = 0
-mouse_filter = 2
-theme_override_constants/separation = 16
 
 [node name="DriverControls" parent="UI/Screen/HUD" instance=ExtResource("8")]
 unique_name_in_owner = true
@@ -392,30 +206,12 @@ theme_override_constants/outline_size = 3
 horizontal_alignment = 2
 vertical_alignment = 1
 
-[node name="BossDialogueDock" type="Control" parent="UI/Screen/HUD"]
-layout_mode = 1
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -471.0
-offset_top = -230.0
-offset_right = -23.0
-offset_bottom = -75.0
-grow_horizontal = 0
-grow_vertical = 0
-mouse_filter = 2
-
-[node name="BossDialogue" parent="UI/Screen/HUD/BossDialogueDock" instance=ExtResource("boss_dialogue")]
+[node name="BossDialogue" parent="UI/Screen/HUD/Readings" instance=ExtResource("boss_dialogue")]
 unique_name_in_owner = true
-layout_mode = 1
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 0
-grow_vertical = 0
 
 [node name="Menu" type="Control" parent="UI/Screen"]
 script = ExtResource("arcade_menu")
+mouse_filter = 2
 unique_name_in_owner = true
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -430,454 +226,229 @@ script = ExtResource("layout")
 visible = false
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.02, 0.075, 0.095, 0.38)
+color = Color(0.06, 0.035, 0.12, 0.39)
 mouse_filter = 2
 
-[node name="Board" type="ColorRect" parent="UI/Screen/Menu/Layout"]
-mouse_filter = 2
-color = Color(0.067, 0.149, 0.176, 1)
-
-[node name="Card" type="Panel" parent="UI/Screen/Menu/Layout/Board"]
-visible = false
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-theme_type_variation = &"MenuCard"
-
-[node name="Center" type="CenterContainer" parent="UI/Screen/Menu/Layout/Board"]
-anchor_right = 1.0
-offset_top = 27.0
+[node name="Board" type="Control" parent="UI/Screen/Menu/Layout"]
 mouse_filter = 2
 
-[node name="Rail" type="GridContainer" parent="UI/Screen/Menu/Layout/Board/Center"]
-custom_minimum_size = Vector2(322, 0)
-mouse_filter = 2
-theme_override_constants/v_separation = 12
-theme_override_constants/h_separation = 40
-
-[node name="Identity" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail"]
-size_flags_horizontal = 3
-size_flags_vertical = 0
-mouse_filter = 2
-theme_override_constants/separation = 12
-
-[node name="HomeTitle" type="TextureRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity"]
+[node name="HomeTitle" type="TextureRect" parent="UI/Screen/Menu/Layout/Board"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 81)
-mouse_filter = 2
 accessibility_name = "BusStation4"
 texture_filter = 2
 texture = SubResource("HomeLettering")
 expand_mode = 1
 stretch_mode = 5
+mouse_filter = 2
 
-[node name="Title" type="Label" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity"]
+[node name="Title" type="Label" parent="UI/Screen/Menu/Layout/Board"]
+unique_name_in_owner = true
+mouse_filter = 2
+
+[node name="Summary" type="Label" parent="UI/Screen/Menu/Layout/Board"]
+unique_name_in_owner = true
+mouse_filter = 2
+
+[node name="Signing" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Board"]
 unique_name_in_owner = true
 visible = false
-theme_type_variation = &"MenuTitle"
-theme_override_font_sizes/font_size = 29
-autowrap_mode = 2
 
-[node name="Summary" type="Label" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity"]
+[node name="Initials" type="LineEdit" parent="UI/Screen/Menu/Layout/Board/Signing"]
 unique_name_in_owner = true
-theme_override_font_sizes/font_size = 16
-autowrap_mode = 2
-
-[node name="Signing" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity"]
-unique_name_in_owner = true
-visible = false
-theme_override_constants/separation = 8
-
-[node name="Initials" type="LineEdit" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity/Signing"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(92, 42)
-alignment = 1
 max_length = 3
 placeholder_text = "ABC"
 accessibility_name = "Tes trois initiales"
 tooltip_text = "Tes trois initiales"
+custom_minimum_size = Vector2(114, 54)
+alignment = 1
 
-[node name="SaveScore" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Identity/Signing"]
+[node name="SaveScore" type="Button" parent="UI/Screen/Menu/Layout/Board/Signing"]
 unique_name_in_owner = true
-size_flags_horizontal = 3
-theme_type_variation = &"ExpressCoop"
-theme_override_font_sizes/font_size = 16
 text = "Signer le score"
-
-[node name="Commands" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail"]
 size_flags_horizontal = 3
-size_flags_vertical = 0
-mouse_filter = 2
-theme_override_constants/separation = 12
 
-[node name="Actions" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands"]
-theme_override_constants/separation = 5
-
-[node name="Start" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
-theme_override_constants/separation = 9
-
-[node name="Primary" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/Start"]
+[node name="Primary" type="Button" parent="UI/Screen/Menu/Layout/Board"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 54)
-size_flags_horizontal = 3
-theme_type_variation = &"ExpressPrimary"
 text = "Jouer en solo"
-alignment = 0
-icon = ExtResource("express-play")
 
-[node name="Arrow" type="TextureRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/Start/Primary"]
-visible = false
-anchor_left = 1.0
-anchor_top = 0.5
-anchor_right = 1.0
-anchor_bottom = 0.5
-offset_left = -40.0
-offset_top = -9.0
-offset_right = -16.0
-offset_bottom = 9.0
-mouse_filter = 2
-texture = ExtResource("depart")
-
-[node name="LoadRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/Start"]
+[node name="LoadRun" type="Button" parent="UI/Screen/Menu/Layout/Board"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(54, 54)
-theme_type_variation = &"ExpressCoop"
 toggle_mode = true
-icon = ExtResource("express-save")
-icon_alignment = 1
 accessibility_name = "Charger une course solo"
 tooltip_text = "Charger une course solo"
 
-[node name="SaveRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+[node name="SaveRun" type="Button" parent="UI/Screen/Menu/Layout/Board"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 46)
-theme_type_variation = &"ExpressLink"
 text = "Sauvegarder la course"
-alignment = 0
-icon = ExtResource("express-save")
 
-[node name="CoopStart" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+[node name="Coop" type="Button" parent="UI/Screen/Menu/Layout/Board"]
 unique_name_in_owner = true
-theme_override_constants/separation = 9
+text = "Jouer en coop"
 
-[node name="Coop" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/CoopStart"]
+[node name="LoadCoopRun" type="Button" parent="UI/Screen/Menu/Layout/Board"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 54)
-size_flags_horizontal = 3
-theme_type_variation = &"ExpressCoop"
-text = "Jouer à deux"
-alignment = 0
-icon = ExtResource("express-duo")
-
-[node name="LoadCoopRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/CoopStart"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(54, 54)
-theme_type_variation = &"ExpressCoop"
 toggle_mode = true
-icon = ExtResource("express-save-coop")
-icon_alignment = 1
 accessibility_name = "Charger une course en coop locale"
 tooltip_text = "Charger une course en coop locale"
 
-[node name="WorkshopButton" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+[node name="BossDebugSelect" type="Button" parent="UI/Screen/Menu/Layout/Board"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 54)
-theme_type_variation = &"ExpressPrimary"
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_focus_color = Color(1, 1, 1, 1)
-theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
-theme_override_colors/font_pressed_color = Color(1, 1, 1, 1)
-theme_override_colors/font_hover_pressed_color = Color(1, 1, 1, 1)
-theme_override_styles/normal = SubResource("GarageNormal")
-theme_override_styles/hover = SubResource("GarageHover")
-theme_override_styles/pressed = SubResource("GaragePressed")
-theme_override_styles/hover_pressed = SubResource("GaragePressed")
-text = "Garage"
-icon = ExtResource("express-garage")
-alignment = 0
-
-[node name="TalentBadge" type="Label" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions/WorkshopButton"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(28, 28)
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -18.0
-offset_top = -3.0
-offset_right = 10.0
-offset_bottom = 25.0
-grow_horizontal = 0
-mouse_filter = 2
-theme_type_variation = &"CoachCaption"
-theme_override_font_sizes/font_size = 15
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_styles/normal = SubResource("TalentBadge")
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="BossDebugSelect" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(0, 42)
-theme_type_variation = &"ExpressLink"
-alignment = 0
-icon = ExtResource("express-flag")
 text = "Choisir un boss"
 
-[node name="GiantDebugSelect" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+[node name="GiantDebugSelect" type="Button" parent="UI/Screen/Menu/Layout/Board"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 42)
-theme_type_variation = &"ExpressLink"
-alignment = 0
-icon = ExtResource("express-flag")
 text = "Choisir un géant"
 
-[node name="Home" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Actions"]
+[node name="Home" type="Button" parent="UI/Screen/Menu/Layout/Board"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 42)
-theme_type_variation = &"ExpressLink"
-alignment = 0
-icon = ExtResource("arrow-left")
 text = "Retour à l’accueil"
 
-[node name="Rule" type="ColorRect" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands"]
-custom_minimum_size = Vector2(0, 1)
-color = Color(0.65, 0.78, 0.77, 0.24)
+[node name="CommandsButton" type="Button" parent="UI/Screen/Menu/Layout/Board"]
+unique_name_in_owner = true
+visible = false
+toggle_mode = true
+text = "Commandes"
+
+[node name="EndRun" type="Button" parent="UI/Screen/Menu/Layout/Board"]
+unique_name_in_owner = true
+visible = false
+text = "Terminer la course"
+
+[node name="Extra" type="Control" parent="UI/Screen/Menu/Layout"]
+visible = false
 mouse_filter = 2
 
-[node name="Navigation" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands"]
-theme_override_constants/separation = 2
-
-[node name="CommandsButton" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
+[node name="MoreBack" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
-visible = false
-toggle_mode = true
-custom_minimum_size = Vector2(0, 46)
-theme_type_variation = &"ExpressLink"
-text = "Commandes"
-alignment = 0
-icon = ExtResource("express-keyboard")
-
-[node name="Scores" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-theme_type_variation = &"ExpressLink"
-toggle_mode = true
-text = "Classement"
-icon = ExtResource("express-trophy")
-alignment = 0
-
-[node name="Settings" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-theme_type_variation = &"ExpressLink"
-toggle_mode = true
-text = "Réglages"
-icon = ExtResource("express-settings")
-alignment = 0
-
-[node name="EndRun" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(0, 46)
-theme_type_variation = &"ExpressLink"
-text = "Terminer la course"
-alignment = 0
-icon = ExtResource("express-flag")
-
-[node name="More" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Navigation"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
-theme_type_variation = &"ExpressLink"
-text = "Plus"
-alignment = 0
-icon = ExtResource("express-more")
-
-[node name="Extra" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands"]
-visible = false
-theme_override_constants/separation = 3
-
-[node name="MoreBack" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Extra"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
-theme_type_variation = &"ExpressLink"
 text = "Retour"
-alignment = 0
-icon = ExtResource("arrow-left")
 
-[node name="CinematicButton" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Extra"]
+[node name="CinematicButton" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
-theme_type_variation = &"ExpressLink"
 text = "Mode cinématique"
-alignment = 0
-icon = ExtResource("express-camera")
 
-[node name="HelpKeys" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Extra"]
+[node name="HelpKeys" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
 toggle_mode = true
-custom_minimum_size = Vector2(0, 46)
-theme_type_variation = &"ExpressLink"
 text = "Comment jouer"
-alignment = 0
-icon = ExtResource("express-keyboard")
 
-[node name="Updates" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Extra"]
+[node name="Updates" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
 toggle_mode = true
-custom_minimum_size = Vector2(0, 46)
-theme_type_variation = &"ExpressLink"
 text = "Mises à jour"
-alignment = 0
-icon = ExtResource("express-download")
 
-[node name="Benchmark" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Extra"]
+[node name="Benchmark" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
-theme_type_variation = &"ExpressLink"
 text = "Performances"
-alignment = 0
-icon = ExtResource("express-gauge")
 tooltip_text = "Tester les performances du jeu"
 
-[node name="Credits" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Extra"]
+[node name="Credits" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
-theme_type_variation = &"ExpressLink"
 text = "Crédits"
-alignment = 0
-icon = ExtResource("express-info")
 
-[node name="Quit" type="Button" parent="UI/Screen/Menu/Layout/Board/Center/Rail/Commands/Extra"]
+[node name="Quit" type="Button" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
-theme_type_variation = &"ExpressLink"
 text = "Quitter"
-alignment = 0
-icon = ExtResource("express-power")
 
-[node name="Bottom" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Board"]
-alignment = 2
-theme_override_constants/separation = 6
-
-[node name="HomeVersion" type="Label" parent="UI/Screen/Menu/Layout/Board/Bottom"]
+[node name="HomeVersion" type="Label" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
-size_flags_horizontal = 3
-theme_type_variation = &"KeyHint"
-theme_override_font_sizes/font_size = 13
-horizontal_alignment = 2
 mouse_filter = 2
 
-[node name="Fleet" type="HBoxContainer" parent="UI/Screen/Menu/Layout"]
+[node name="Fleet" type="Control" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
-theme_override_constants/separation = 12
 mouse_filter = 2
 
 [node name="Guidance" type="Button" parent="UI/Screen/Menu/Layout/Fleet"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(102, 68)
-icon_alignment = 1
-vertical_icon_alignment = 0
 script = ExtResource("guidance_button")
 
-[node name="Picker" type="PanelContainer" parent="UI/Screen/Menu/Layout/Fleet"]
-custom_minimum_size = Vector2(280, 68)
-theme_type_variation = &"ExpressFleet"
-mouse_filter = 2
-
-[node name="Row" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Picker"]
-theme_override_constants/separation = 12
-
-[node name="Previous" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row"]
+[node name="Previous" type="Button" parent="UI/Screen/Menu/Layout/Fleet"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(44, 54)
-size_flags_vertical = 4
-theme_type_variation = &"CoachStep"
-icon = ExtResource("previous")
-icon_alignment = 1
 accessibility_name = "Bus précédent"
 tooltip_text = "Bus précédent"
 
-[node name="Ticket" type="MarginContainer" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row"]
-size_flags_horizontal = 3
-
-[node name="Garage" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket"]
+[node name="Garage" type="Button" parent="UI/Screen/Menu/Layout/Fleet"]
 unique_name_in_owner = true
-flat = true
-theme_type_variation = &"CoachStep"
 accessibility_name = "Choisir un bus"
 tooltip_text = "Voir tous les bus"
 
-[node name="Vehicle" type="VBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket"]
-mouse_filter = 2
-size_flags_vertical = 4
-theme_override_constants/separation = 1
-
-[node name="Caption" type="HBoxContainer" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket/Vehicle"]
-mouse_filter = 2
-
-[node name="Label" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket/Vehicle/Caption"]
-size_flags_horizontal = 3
-theme_type_variation = &"CoachCaption"
-text = "BUS"
-
-[node name="CoachIndex" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket/Vehicle/Caption"]
+[node name="Next" type="Button" parent="UI/Screen/Menu/Layout/Fleet"]
 unique_name_in_owner = true
-theme_type_variation = &"CoachCount"
-
-[node name="Coach" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row/Ticket/Vehicle"]
-unique_name_in_owner = true
-theme_type_variation = &"CoachName"
-theme_override_font_sizes/font_size = 20
-
-[node name="Next" type="Button" parent="UI/Screen/Menu/Layout/Fleet/Picker/Row"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(44, 54)
-size_flags_vertical = 4
-theme_type_variation = &"CoachStep"
-icon = ExtResource("next")
-icon_alignment = 1
 accessibility_name = "Bus suivant"
 tooltip_text = "Bus suivant"
 
+[node name="CoachIndex" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Garage"]
+unique_name_in_owner = true
+mouse_filter = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Coach" type="Label" parent="UI/Screen/Menu/Layout/Fleet/Garage"]
+unique_name_in_owner = true
+mouse_filter = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="PlayTab" type="Button" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+text = "Jouer"
+
+[node name="WorkshopButton" type="Button" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+visible = false
+text = "Garage"
+
+[node name="HangarTab" type="Button" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+text = "Hangar"
+
+[node name="Scores" type="Button" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+toggle_mode = true
+text = "Classement"
+
+[node name="Settings" type="Button" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+toggle_mode = true
+text = "Réglages"
+
+[node name="More" type="Button" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+text = "Plus"
+
+[node name="TalentBadge" type="Label" parent="UI/Screen/Menu/Layout/WorkshopButton"]
+unique_name_in_owner = true
+visible = false
+mouse_filter = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Wip" type="Label" parent="UI/Screen/Menu/Layout/HangarTab"]
+unique_name_in_owner = true
+mouse_filter = 2
+text = "WIP"
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="Sound" type="Button" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(48, 48)
-theme_type_variation = &"MenuSound"
 icon_alignment = 1
+expand_icon = true
+theme_override_constants/icon_max_width = 32
 
 [node name="ProfileMenu" type="MenuButton" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
 visible = false
 texture_filter = 4
 focus_mode = 2
-mouse_default_cursor_shape = 2
-theme_type_variation = &"MenuSound"
-theme_override_constants/icon_max_width = 32
-theme_override_constants/h_separation = 10
-alignment = 0
 flat = false
+theme_override_constants/icon_max_width = 34
 expand_icon = true
 clip_text = true
 text_overrun_behavior = 3
-
-[node name="Chevron" type="TextureRect" parent="UI/Screen/Menu/Layout/ProfileMenu"]
-anchor_left = 1.0
-anchor_top = 0.5
-anchor_right = 1.0
-anchor_bottom = 0.5
-offset_left = -27.0
-offset_top = -8.0
-offset_right = -11.0
-offset_bottom = 8.0
-pivot_offset = Vector2(8, 8)
-rotation = 1.5707963
-mouse_filter = 2
-texture = ExtResource("nav-next")
 
 [node name="MenuPanel" type="PanelContainer" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
@@ -1081,7 +652,7 @@ follow_focus = true
 size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
 
-[node name="BossDebugList" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BossDebugPanel/Inset"]
+[node name="BossDebugList" type="GridContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BossDebugPanel/Inset"]
 unique_name_in_owner = true
 theme_override_constants/separation = 8
 
@@ -1097,7 +668,7 @@ follow_focus = true
 size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
 
-[node name="GiantDebugList" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/GiantDebugPanel/Inset"]
+[node name="GiantDebugList" type="GridContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/GiantDebugPanel/Inset"]
 unique_name_in_owner = true
 theme_override_constants/separation = 8
 

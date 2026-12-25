@@ -2,15 +2,18 @@ extends Control
 ## Navigation du menu principal, des pages annexes et du focus à la manette.
 
 signal leaving_credits
+signal returning_to_road
 
+const ExtraPages := preload("res://ui/arcade/extra_pages.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const DebugSelector := preload("res://ui/arcade/debug_selector.gd")
 const SOUND_ON := preload("res://ui/icons/sound-on.svg")
 const SOUND_OFF := preload("res://ui/icons/sound-off.svg")
 const CREDIT_FILES := ["cinematic-audio", "trailer-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
 	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "surfer-boss-audio", "gwen-boss-audio",
-	"michu-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL"]
+	"michu-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL", "PixelifySans-OFL"]
 
+var _pages := ExtraPages.new()
 var active_panel: Control
 var panel_opener: Button
 var home := true
@@ -23,6 +26,7 @@ var _can_sign: Callable
 
 func setup(gamepad: GamepadUI, can_sign: Callable) -> void:
 	gamepad_ui = gamepad
+	_pages.setup(self)
 	_can_sign = can_sign
 	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
 	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
@@ -43,17 +47,12 @@ func setup(gamepad: GamepadUI, can_sign: Callable) -> void:
 func prepare(at_home: bool, title: String, summary: String, action: String) -> void:
 	home = at_home
 	set_panel(null)
-	%HomeTitle.visible = home
-	%HomeVersion.visible = home
-	%Title.visible = not home
 	%Title.text = title
 	%Summary.text = summary
 	%Summary.visible = not summary.is_empty()
 	%Primary.text = action
-	%Updates.visible = home
-	%WorkshopButton.visible = home
 	%Signing.visible = _can_sign.call()
-	layout.show_screen(home)
+	layout.show_screen()
 	if not home:
 		%Primary.disabled = false
 		%Primary.tooltip_text = ""
@@ -82,17 +81,36 @@ func handle_input(event: InputEvent, selector: DebugSelector) -> bool:
 		get_viewport().set_input_as_handled()
 		return true
 	if active_panel != null:
-		if event.is_action_pressed("ui_cancel") and not gamepad_ui.is_option_open():
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus is TabBar and active_panel.is_ancestor_of(focus) and _move_tab(focus, event):
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("ui_cancel") and not gamepad_ui.is_option_open():
 			get_viewport().set_input_as_handled()
 			close_panel()
 		elif active_panel == %LevelTestPanel and selector.handle_gamepad(event):
 			get_viewport().set_input_as_handled()
 		return true
-	if %MoreBack.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+	if layout.extra.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		set_more(false)
 		return true
 	return false
+
+
+# Le bandeau ne doit pas intercepter une direction destinée aux onglets internes.
+func _move_tab(bar: TabBar, event: InputEvent) -> bool:
+	var direction := int(event.is_action_pressed("ui_right")) - int(event.is_action_pressed("ui_left"))
+	if direction == 0:
+		return false
+	var index := bar.current_tab + direction
+	if index == bar.tab_count and bar == %CabinetOptions.get_node("%ScoreTabs"):
+		%CabinetOptions.get_node("%Legacy").grab_focus()
+		return true
+	if index < 0 or index >= bar.tab_count:
+		return false
+	bar.current_tab = index
+	bar.grab_focus()
+	return true
 
 
 func set_panel(panel: Control, title := "", opener: Button = null, entry: Control = null) -> void:
@@ -102,6 +120,10 @@ func set_panel(panel: Control, title := "", opener: Button = null, entry: Contro
 	var leaving_update := active_panel == %UpdatePanel and panel != %UpdatePanel
 	if leaving_update and not %UpdatePanel.can_leave():
 		return
+	if panel != null and home and (layout.lobby or layout.location != 0 or layout.travelling):
+		returning_to_road.emit()
+	if panel != null and opener in [%Scores, %Settings]:
+		layout.more = false
 	if active_panel != null and active_panel != panel:
 		active_panel.hide()
 	active_panel = panel
@@ -109,10 +131,6 @@ func set_panel(panel: Control, title := "", opener: Button = null, entry: Contro
 	if leaving_update:
 		%UpdatePanel.cancel()
 	%MenuPanel.visible = panel != null
-	%Fleet.visible = panel == null and home
-	%CinematicButton.visible = home
-	%Sound.visible = panel == null
-	%ProfileMenu.visible = signed_in and home and panel == null
 	for link: Button in [%LoadRun, %LoadCoopRun, %Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:
 		link.set_pressed_no_signal(link == opener)
 	if panel != null:
@@ -156,8 +174,10 @@ func set_more(opened: bool) -> void:
 	set_panel(null)
 	if active_panel != null:
 		return
-	layout.set_more(opened)
+	if home and (layout.lobby or layout.location != 0 or layout.travelling):
+		returning_to_road.emit()
 	%Signing.visible = not opened and _can_sign.call()
+	layout.set_more(opened)
 	update_focus_links()
 	if opened:
 		focus_entry()
@@ -211,7 +231,7 @@ func show_credits() -> void:
 
 
 func focus_entry() -> void:
-	for button: Button in [%MoreBack, %Primary, %Next, %CommandsButton, %Scores]:
+	for button: Button in [%MoreBack, %CinematicButton, %HelpKeys, %Primary, %Next, %CommandsButton, %Scores]:
 		if button.is_visible_in_tree() and not button.disabled:
 			button.grab_focus()
 			return
@@ -219,6 +239,13 @@ func focus_entry() -> void:
 
 func update_focus_links() -> void:
 	var active := not gamepad_ui.confirm_glyph().is_empty()
+	%PanelBack.focus_neighbor_bottom = %PanelBack.get_path_to(%TrailerButton) if active_panel == %CreditsPanel else NodePath()
+	%Scores.focus_neighbor_bottom = %Scores.get_path_to(%Guidance) if home and %Fleet.visible and not %Guidance.disabled else NodePath()
+	if home:
+		%Primary.focus_neighbor_top = %Primary.get_path_to(%PlayTab)
+		%PlayTab.focus_neighbor_bottom = %PlayTab.get_path_to(%Primary) if %Primary.visible and not %Primary.disabled else NodePath()
+	else:
+		%Primary.focus_neighbor_top = NodePath()
 	var garage: Control = %Guidance if active and %Fleet.visible and not %Guidance.disabled else null
 	var right: Control = %PanelBack if active and active_panel != null else garage
 	var commands: Control = %Primary
@@ -226,15 +253,15 @@ func update_focus_links() -> void:
 		commands = %MoreBack
 	elif %Primary.disabled:
 		commands = %Coop if home else %CommandsButton
-	for control: Control in [%Primary, %LoadRun, %Coop, %LoadCoopRun, %SaveRun, %WorkshopButton,
-			%Home, %BossDebugSelect, %GiantDebugSelect, %Scores, %Settings, %More, %CommandsButton, %EndRun,
+	for control: Control in [%Primary, %LoadRun, %Coop, %LoadCoopRun, %SaveRun,
+			%Home, %BossDebugSelect, %GiantDebugSelect, %CommandsButton, %EndRun,
 			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %Quit]:
 		control.focus_neighbor_right = control.get_path_to(right) if right else NodePath()
-	if home and not %LoadRun.disabled:
+	if home and %Fleet.visible and not %LoadRun.disabled:
 		%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)
 		%Coop.focus_neighbor_right = %Coop.get_path_to(%LoadCoopRun)
 	%Guidance.focus_neighbor_left = %Guidance.get_path_to(commands) if garage else NodePath()
-	%Sound.focus_neighbor_left = %Sound.get_path_to(commands) if garage else NodePath()
+	%Sound.focus_neighbor_left = %Sound.get_path_to(%More) if home else NodePath()
 	%Sound.focus_neighbor_bottom = %Sound.get_path_to(garage) if garage else NodePath()
 	%Sound.focus_neighbor_right = %Sound.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
 	%ProfileMenu.focus_neighbor_left = %ProfileMenu.get_path_to(%Sound)

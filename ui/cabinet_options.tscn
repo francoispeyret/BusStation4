@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/cabinet_options.gd" id="1"]
+[ext_resource type="Script" path="res://ui/cabinet_options_podium.gd" id="podium"]
 [ext_resource type="Theme" path="res://ui/menu_theme.tres" id="2"]
 [ext_resource type="Script" path="res://ui/keyboard_options.gd" id="3"]
 [ext_resource type="Script" path="res://ui/ranking.gd" id="4"]
@@ -50,6 +51,8 @@ size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
 
 [node name="Options" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Affichage/Inset"]
+size_flags_horizontal = 0
+custom_minimum_size = Vector2(528, 0)
 theme_override_constants/separation = 10
 
 [node name="SettingsGrid" type="GridContainer" parent="SettingsPanel/SettingsTabs/Affichage/Inset/Options"]
@@ -111,6 +114,8 @@ size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
 
 [node name="Options" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Audio/Inset"]
+size_flags_horizontal = 0
+custom_minimum_size = Vector2(528, 0)
 theme_override_constants/separation = 10
 
 [node name="SoundEnabled" type="CheckButton" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options"]
@@ -119,14 +124,14 @@ custom_minimum_size = Vector2(0, 42)
 text = "Son activé"
 
 [node name="Volumes" type="GridContainer" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options"]
-columns = 2
+columns = 3
 theme_override_constants/h_separation = 16
 theme_override_constants/v_separation = 8
 
 [node name="VolumeLabel" type="Label" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
-text = "Volume général · 60 %"
+text = "Volume général"
 
 [node name="Volume" type="HSlider" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
 unique_name_in_owner = true
@@ -137,9 +142,13 @@ max_value = 100
 step = 1
 value = 60
 
+[node name="VolumeValue" type="Label" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
+custom_minimum_size = Vector2(82, 0)
+horizontal_alignment = 2
+
 [node name="BossMusicVolumeLabel" type="Label" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
 unique_name_in_owner = true
-text = "Musique · 100 %"
+text = "Musique"
 
 [node name="BossMusicVolume" type="HSlider" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
 unique_name_in_owner = true
@@ -149,9 +158,13 @@ max_value = 100
 step = 1
 value = 100
 
+[node name="BossMusicVolumeValue" type="Label" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
+custom_minimum_size = Vector2(82, 0)
+horizontal_alignment = 2
+
 [node name="EffectsVolumeLabel" type="Label" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
 unique_name_in_owner = true
-text = "Effets sonores · 100 %"
+text = "Effets sonores"
 
 [node name="EffectsVolume" type="HSlider" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
 unique_name_in_owner = true
@@ -160,6 +173,10 @@ accessibility_name = "Effets sonores"
 max_value = 100
 step = 1
 value = 100
+
+[node name="EffectsVolumeValue" type="Label" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
+custom_minimum_size = Vector2(82, 0)
+horizontal_alignment = 2
 
 [node name="Accessibilité" type="ScrollContainer" parent="SettingsPanel/SettingsTabs"]
 visible = false
@@ -171,6 +188,8 @@ size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
 
 [node name="Options" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Accessibilité/Inset"]
+size_flags_horizontal = 0
+custom_minimum_size = Vector2(528, 0)
 theme_override_constants/separation = 4
 
 [node name="ReducedMotion" type="CheckButton" parent="SettingsPanel/SettingsTabs/Accessibilité/Inset/Options"]
@@ -181,7 +200,7 @@ text = "Réduire les animations"
 [node name="MotionHelp" type="Label" parent="SettingsPanel/SettingsTabs/Accessibilité/Inset/Options"]
 theme_type_variation = &"KeyHint"
 autowrap_mode = 2
-text = "Passe la cinématique de départ et atténue les animations à l’écran."
+text = "La course démarre sans cinématique.\nLes mouvements à l’écran sont atténués."
 
 [node name="Clavier" type="MarginContainer" parent="SettingsPanel/SettingsTabs"]
 unique_name_in_owner = true
@@ -349,21 +368,19 @@ focus_mode = 2
 accessibility_name = "Classements"
 clip_tabs = false
 
+[node name="ScoreIntro" type="Label" parent="ScoresPanel/Scope"]
+unique_name_in_owner = true
+theme_type_variation = &"KeyHint"
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 2.6
+autowrap_mode = 2
+
 [node name="ScoreVersion" type="Label" parent="ScoresPanel/Scope"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
 theme_type_variation = &"KeyHint"
 horizontal_alignment = 2
 clip_text = true
-
-[node name="Legacy" type="CheckBox" parent="ScoresPanel/Scope"]
-unique_name_in_owner = true
-theme_override_icons/checked = ExtResource("5")
-theme_override_icons/unchecked = ExtResource("6")
-theme_override_constants/h_separation = 7
-text = "Legacy"
-tooltip_text = "Inclure toutes les versions du jeu."
-accessibility_name = "Legacy, toutes versions confondues"
 
 [node name="RefreshWorld" type="Button" parent="ScoresPanel/Scope"]
 unique_name_in_owner = true
@@ -372,17 +389,24 @@ theme_type_variation = &"MenuBack"
 text = "Actualiser"
 disabled = true
 
-[node name="MetricTabs" type="TabBar" parent="ScoresPanel"]
+[node name="Stats" type="HBoxContainer" parent="ScoresPanel"]
+
+[node name="MetricTabs" type="TabBar" parent="ScoresPanel/Stats"]
+size_flags_horizontal = 3
 unique_name_in_owner = true
 focus_mode = 2
-tab_sizing = 3
+tab_sizing = 0
 theme_override_font_sizes/font_size = 16
 accessibility_name = "Statistique du classement"
 
-[node name="ScoreIntro" type="Label" parent="ScoresPanel"]
+[node name="Legacy" type="CheckBox" parent="ScoresPanel/Stats"]
 unique_name_in_owner = true
-theme_type_variation = &"KeyHint"
-autowrap_mode = 2
+theme_override_icons/checked = ExtResource("5")
+theme_override_icons/unchecked = ExtResource("6")
+theme_override_constants/h_separation = 7
+text = "Toutes versions"
+tooltip_text = "Inclure toutes les versions du jeu."
+accessibility_name = "Toutes versions confondues"
 
 [node name="ScoreMessage" type="Label" parent="ScoresPanel"]
 unique_name_in_owner = true
@@ -391,7 +415,19 @@ horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 2
 
-[node name="Ranking" type="Tree" parent="ScoresPanel"]
+[node name="Board" type="HBoxContainer" parent="ScoresPanel"]
+size_flags_vertical = 3
+theme_override_constants/separation = 20
+
+[node name="Podium" type="Control" parent="ScoresPanel/Board"]
+unique_name_in_owner = true
+mouse_filter = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.54
+script = ExtResource("podium")
+
+[node name="Ranking" type="Tree" parent="ScoresPanel/Board"]
+size_flags_horizontal = 3
 unique_name_in_owner = true
 visible = false
 size_flags_vertical = 3

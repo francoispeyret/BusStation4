@@ -8,7 +8,7 @@ func check_debug_giants(arcade: Node) -> void:
 	var run: Run = arcade.run
 	var button: Button = arcade.get_node("%GiantDebug")
 	var panel: Control = arcade.get_node("%GiantDebugPanel")
-	var list: VBoxContainer = arcade.get_node("%GiantDebugList")
+	var list: GridContainer = arcade.get_node("%GiantDebugList")
 	var select: Button = arcade.get_node("%GiantDebugSelect")
 	_more_button(arcade, "Credits").pressed.emit()
 	_check(button.is_visible_in_tree() and button.text == "🗿" and not button.accessibility_name.is_empty(),
@@ -20,13 +20,13 @@ func check_debug_giants(arcade: Node) -> void:
 	_check(panel.is_visible_in_tree() and list.get_child_count() == Run.Giants.ALL.size()
 		and list.get_child_count() > 0 and list.get_child(0).has_focus(),
 		"Le catalogue s’ouvre au clavier sur le premier géant.")
-	_check(list.get_child_count() >= 9 and list.get_child(0).text == "Le Bélier · Collines"
-		and list.get_child(1).text == "Le Chat · Village" and list.get_child(2).text == "Le Cerf · Forêt"
-		and list.get_child(3).text == "La Tortue · Mésa" and list.get_child(4).text == "Le Fennec · Désert"
-		and list.get_child(5).text == "Le Bernard-l’ermite · Plage"
-		and list.get_child(6).text == "La Baleine · Pont"
-		and list.get_child(7).text == "Le Papillon de nuit · Grande ville"
-		and list.get_child(8).text == "Le Lapin · Neige",
+	_check(list.get_child_count() >= 9 and list.get_child(0).accessibility_name == "Le Bélier · Collines"
+		and list.get_child(1).accessibility_name == "Le Chat · Village" and list.get_child(2).accessibility_name == "Le Cerf · Forêt"
+		and list.get_child(3).accessibility_name == "La Tortue · Mésa" and list.get_child(4).accessibility_name == "Le Fennec · Désert"
+		and list.get_child(5).accessibility_name == "Le Bernard-l’ermite · Plage"
+		and list.get_child(6).accessibility_name == "La Baleine · Pont"
+		and list.get_child(7).accessibility_name == "Le Papillon de nuit · Grande ville"
+		and list.get_child(8).accessibility_name == "Le Lapin · Neige",
 		"Les crédits proposent les géants dans l’ordre des rencontres.")
 	var initial_size := _tree.root.size
 	for window_size in [Vector2i(660, 384), Vector2i(660, 720)]:
@@ -36,11 +36,11 @@ func check_debug_giants(arcade: Node) -> void:
 		var bounds := panel.get_global_rect().grow(0.01)
 		for item: Button in list.get_children():
 			var font := item.get_theme_font("font")
-			var width := font.get_string_size(item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, item.get_theme_font_size("font_size")).x
+			var width := font.get_string_size(item.accessibility_name.get_slice(" · ", 0), HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 			var rect := item.get_global_rect()
-			_check(width + item.get_theme_stylebox("normal").get_minimum_size().x <= item.size.x
+			_check(width + item.size.x * 0.29 + 26 <= item.size.x
 				and rect.position.x >= bounds.position.x and rect.end.x <= bounds.end.x,
-				"Le libellé « %s » tient en largeur dans le catalogue à %s." % [item.text, window_size])
+				"Le libellé « %s » tient en largeur dans le catalogue à %s." % [item.accessibility_name, window_size])
 	_tree.root.size = initial_size
 	await _tree.process_frame
 	_key(KEY_ESCAPE, true)
@@ -50,7 +50,7 @@ func check_debug_giants(arcade: Node) -> void:
 	for i in Run.Giants.ALL.size():
 		var giant: Dictionary = Run.Giants.ALL[i]
 		var entry: Button = list.get_child(i)
-		_check(entry.text.contains(giant.title) and entry.text.contains(arcade.Biomes.NAMES[giant.biome]),
+		_check(entry.accessibility_name.contains(giant.title) and entry.accessibility_name.contains(arcade.Biomes.NAMES[giant.biome]),
 			"Chaque entrée nomme le géant et son paysage.")
 		entry.pressed.emit()
 		_check(arcade.screen == arcade.Screen.DRIVING and run.debug_giant_id == giant.id

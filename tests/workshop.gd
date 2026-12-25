@@ -3,6 +3,8 @@ extends SceneTree
 ## Lancer avec une fenêtre et, en option, -- <dossier de captures>.
 
 const REFERENCE := Vector2(1672, 941)
+# Mur libre entre les étiquettes Esquive et AIRSTYLE.
+const WALL := Vector2(365, 288)
 const TARGETS := {
 	"pneus": Vector2(136, 627),
 	"moteur": Vector2(832, 428),
@@ -54,20 +56,20 @@ func _run() -> void:
 			if gap.get_data() != highlighted.get_data() or margin.get_data() != highlighted.get_data():
 				printerr("Le contour s’interrompt dans un creux ou sur la marge du poste ", target)
 				failed = true
-		var cleared := await _hover(workshop, Vector2(455, 315), "mur")
+		var cleared := await _hover(workshop, WALL, "mur")
 		if cleared.get_data() != idle.get_data():
 			printerr("Contour résiduel sur le mur, format ", format)
 			failed = true
 		var garage := workshop.get_node("Scene/Garage")
 		garage.animate(2.15)
-		var moved := await _hover(workshop, Vector2(455, 315), "mouvement")
+		var moved := await _hover(workshop, WALL, "mouvement")
 		if moved.get_data() == idle.get_data():
 			printerr("La nouvelle pose du garage n’est pas affichée.")
 			failed = true
 		var active := await _hover(workshop, TARGETS.moteur, "balancement")
 		_check_outline(moved, active, 1, "moteur suspendu")
 		garage.set_reduced_motion(true)
-		var still := await _hover(workshop, Vector2(455, 315), "immobile")
+		var still := await _hover(workshop, WALL, "immobile")
 		# Une nouvelle passe d’éclairage peut arrondir quelques pixels différemment.
 		if still.compute_image_metrics(idle, false).peak_snr < 65.0:
 			printerr("L’option d’animations réduites doit rétablir la pose de repos.")
@@ -99,7 +101,7 @@ func _check_stations(workshop: Control) -> void:
 	var home := camera.transform
 	var tree: Control = workshop.get_node("Talents")
 	var back: Button = workshop.get_node("Back")
-	_click(_screen(workshop, Vector2(455, 315)))
+	_click(_screen(workshop, WALL))
 	if workshop._station != -1:
 		printerr("Le mur ne doit pas ouvrir de poste")
 		failed = true
@@ -121,7 +123,7 @@ func _check_stations(workshop: Control) -> void:
 			printerr("Un clic doit cadrer le poste et ouvrir directement son arbre ", target)
 			failed = true
 			return
-		await _hover(workshop, Vector2(455, 315), "arbre-" + target)
+		await _hover(workshop, WALL, "arbre-" + target)
 		if not tree.visible or not workshop.get_global_rect().encloses(tree.get_global_rect()) \
 				or tree._branch != tree.Talents.BRANCHES[expected]:
 			printerr("Arbre absent, mal placé ou incorrect pour ", target)

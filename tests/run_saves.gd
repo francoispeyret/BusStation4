@@ -325,7 +325,8 @@ func _test_coop(mode: String) -> void:
 		_check(game.coop.drivers[0].keyboard_player == 0 and game.coop.drivers[1].keyboard_player == 1,
 			"Les commandes du clavier restent séparées")
 	game._on_primary()
-	_check(not session.paused and game.get_node("%CoopHUD").is_visible_in_tree()
+	var overlay := "%BossDialogue" if mode == Session.KEYBOARD else "%CoopHUD"
+	_check(not session.paused and game.get_node(overlay).is_visible_in_tree()
 		and not game.get_node("Audio").motor.stream_paused, "Reprise du HUD et du son " + mode)
 	if mode == Session.KEYBOARD:
 		_check(game.get_node("%BossDialogue").snapshot() == speech, "Le dialogue coop reprend au même caractère")

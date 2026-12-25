@@ -14,10 +14,27 @@ script = ExtResource("updater")
 
 [node name="Inset" type="MarginContainer" parent="."]
 size_flags_horizontal = 3
+size_flags_vertical = 3
 theme_type_variation = &"MenuScrollInset"
 
 [node name="Body" type="VBoxContainer" parent="Inset"]
-theme_override_constants/separation = 14
+theme_override_constants/separation = 15
+alignment = 1
+
+[node name="Heading" type="Label" parent="Inset/Body"]
+unique_name_in_owner = true
+text = "Version installée"
+
+[node name="Number" type="Label" parent="Inset/Body"]
+unique_name_in_owner = true
+
+[node name="Progress" type="ProgressBar" parent="Inset/Body"]
+unique_name_in_owner = true
+visible = false
+size_flags_horizontal = 0
+custom_minimum_size = Vector2(490, 28)
+show_percentage = false
+accessibility_name = "Progression du téléchargement"
 
 [node name="Version" type="Label" parent="Inset/Body"]
 unique_name_in_owner = true
@@ -32,17 +49,12 @@ unique_name_in_owner = true
 theme_type_variation = &"KeyHint"
 visible = false
 autowrap_mode = 3
-text = "Le jeu redémarrera après l’installation. Tes scores et tes réglages seront conservés."
-
-[node name="Progress" type="ProgressBar" parent="Inset/Body"]
-unique_name_in_owner = true
-visible = false
-accessibility_name = "Progression du téléchargement"
+text = "Le jeu redémarrera après l’installation.\nTes scores et tes réglages seront conservés."
 
 [node name="Action" type="Button" parent="Inset/Body"]
 unique_name_in_owner = true
 size_flags_horizontal = 0
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(438, 58)
 theme_type_variation = &"ExpressPrimary"
 theme_override_font_sizes/font_size = 17
 text = "Rechercher une mise à jour"

@@ -25,8 +25,8 @@ func check_start(arcade: Node) -> void:
 	_check(motor.loop_mode == AudioStreamWAV.LOOP_FORWARD, "Boucle du moteur")
 	_check(arcade.run.phase == "starting", "Séquence de départ")
 	var dial = arcade.get_node("%Speed")
-	_check(arcade.run.target_speed == 70.0 and dial._target_speed == 70 and dial._speed == 0,
-		"La consigne de 70 km/h est visible dès le départ cinématique")
+	_check(arcade.run.target_speed == 70.0 and not dial.is_visible_in_tree(),
+		"La consigne de 70 km/h ne nécessite aucun cadran à l’écran")
 
 
 func check_driving(arcade: Node) -> void:
@@ -59,7 +59,7 @@ func check_driving(arcade: Node) -> void:
 		"Maintenir la flèche du bas réduit la consigne à la butée proche")
 	_check(dial._speed == roundi(arcade.run.speed) and dial._target_speed == roundi(arcade.run.target_speed)
 		and not dial._rocket_active,
-		"Le compteur affiche la vitesse réelle et la nouvelle consigne")
+		"Les vitesses réelles et visées restent synchronisées")
 	_key(KEY_P, true)
 	_key(KEY_P, false)
 	var position: float = arcade.run.distance
@@ -93,8 +93,9 @@ func check_benchmark(arcade: Node) -> void:
 	var fire_meshes: Array[Node] = dial.find_children("*", "MeshInstance3D", true, false)
 	_check(fire_meshes.size() > 0 and fire_meshes[0].mesh != null and fire_meshes[0].get_aabb().size.z > 0,
 		"Les flammes du compteur possèdent un maillage en volume")
-	_check(arcade.get_node("%Distance").text.begins_with("3 ") and
-		arcade.get_node("%Score").text == arcade.get_node("%Distance").text, "Milliers groupés sur les deux relevés")
+	_check(arcade.get_node("%Readings").distance.begins_with("3,") and
+		arcade.get_node("%Readings").unit == "km" and not arcade.get_node("%Combo").visible,
+		"Le benchmark sépare le chronomètre du score et conserve la distance en kilomètres")
 	arcade.benchmark.sample(74.0)
 	arcade._process(1.0 / 60.0)
 	_check(arcade.benchmark.run.rocket_grace > 0 and not dial._rocket_active,
@@ -166,7 +167,8 @@ func check_ranking_and_replay(arcade: Node, temp: String) -> void:
 	await _tree.process_frame
 	var ranking: Tree = arcade.get_node("%CabinetOptions/%Ranking")
 	_check(ranking.is_visible_in_tree() and scores.get_global_rect().encloses(ranking.get_global_rect())
-		and is_equal_approx(ranking.size.x, pages.size.x), "La signature ouvre le classement sur toute la largeur du panneau")
+		and is_equal_approx(ranking.get_parent_control().size.x, pages.size.x)
+		and arcade.get_node("%CabinetOptions/%Podium").is_visible_in_tree(), "La signature ouvre le podium et le classement côte à côte")
 	back.pressed.emit()
 	arcade.get_node("%Primary").pressed.emit()
 	_check(arcade.run.distance == 0 and arcade.run.health == 3, "Nouvelle course")

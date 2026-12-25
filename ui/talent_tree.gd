@@ -2,8 +2,7 @@ extends "res://ui/garage_panel.gd"
 ## Une branche par poste. Toutes les branches utilisent le même solde de carrière.
 
 const Talents := preload("res://arcade/talents.gd")
-const ICONS := preload("res://ui/icons/talents.svg")
-const STAR_ICON := 11
+const ICON_IDS := ["dodge", "offroad", "hydro", "airstyle_small", "airstyle_big", "speed", "rocket", "capacity", "swap", "direct"]
 const TITLES := ["Esquive", "Vitesse de pointe", "File de pouvoirs", "AIRSTYLE"]
 const NAMES := {
 	"dodge": "Esquive", "offroad": "Tout-terrain", "hydro": "Hydrophobe",
@@ -12,19 +11,19 @@ const NAMES := {
 	"airstyle_small": "Petit combo", "airstyle_big": "Grand combo",
 }
 const HINTS := {
-	"dodge": "Chaque rang ajoute 0,1 voie, jusqu’à 1 voie.\nChaque esquive retire 0,1 voie pendant 5 s,\nsans descendre sous 0,5 voie.",
+	"dodge": "Gagne 0,1 voie par rang, jusqu’à une voie. Chaque esquive réduit ta portée pendant 5 s.",
 	"offroad": "Récupère jusqu’à 10 km/h par rang sur le bas-côté, sans dépasser ta vitesse de consigne.",
 	"hydro": "Chaque rang réduit de 10 % la durée du dérapage dans une flaque d’eau.",
 	"speed": "Augmente de 5 km/h par rang la vitesse maximale du régulateur.",
 	"rocket": "Ajoute 5 % de chance de trouver une fusée sur chaque tour où elle peut apparaître.",
 	"capacity": "Tu commences avec une place. Chaque rang en ajoute une, jusqu’à trois pouvoirs.",
 	"swap": "Avec Tab ou Y / triangle, décale le premier pouvoir en fin de file.",
-	"direct": "Utilise les touches 1 à 3 ou le bouton de chaque pouvoir pour le déclencher directement.",
+	"direct": "Appuie sur 1, 2 ou 3 pour utiliser un pouvoir directement depuis sa place dans la file.",
 	"airstyle_small": "Dès deux figures en un saut, gagne un pouvoir commun ou peu commun à la réception.",
-	"airstyle_big": "Dès trois figures en un saut, accède au grand tirage avec 5 % de chances de gagner un ULTRA débloqué.",
+	"airstyle_big": "Enchaîne trois figures en un saut pour avoir 5 % de chances de gagner un ULTRA débloqué.",
 }
-const WIDTH := 456
-const HEIGHT := 534
+const WIDTH := 546
+const HEIGHT := 568
 
 var _profile: Node
 var _branch: Array
@@ -38,81 +37,59 @@ var _buy: Button
 var _notice: Label
 
 
-static func icon(index: int) -> AtlasTexture:
-	var texture := AtlasTexture.new()
-	texture.atlas = ICONS
-	texture.region = Rect2(index * 96, 0, 96, 96)
-	return texture
-
-
-static func style_action(button: Button) -> void:
-	button.add_theme_font_override("font", DISPLAY)
-	button.add_theme_font_size_override("font_size", 19)
-	for state in ["hover", "pressed", "focus"]:
-		button.add_theme_color_override("font_" + state + "_color", Color.WHITE)
-	button.add_theme_color_override("font_color", Color.WHITE)
-	button.add_theme_stylebox_override("normal", plate(Color("eb5c22"), 12))
-	button.add_theme_stylebox_override("hover", plate(ORANGE, 12))
-	button.add_theme_stylebox_override("pressed", plate(Color("ca4511"), 12))
-	button.add_theme_stylebox_override("disabled", plate(Color("293448"), 12))
-	button.add_theme_color_override("font_disabled_color", COOL)
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-
-
 func _ready() -> void:
 	_setup_frame(Vector2(WIDTH, HEIGHT), "Fermer l’arbre de talents")
-	var heading := _label(self, Rect2(24, 16, 300, 22), 14, GOLD, true)
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	heading.text = "ARBRE DE TALENTS"
-	_title = _label(self, Rect2(23, 36, 365, 40), 29, PALE, true)
+	_title = _label(self, Rect2(0, 0, 315, 54), 45, PALE, true, 9)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-
-	_balance = _label(self, Rect2(0, 90, WIDTH, 28), 18, GOLD, true)
+	_balance = _label(self, Rect2(323, 0, 223, 54), 21, MINT, true)
+	_balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for i in 3:
 		var button := Button.new()
 		button.name = "Talent%d" % i
-		button.size = Vector2(128, 120)
 		button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		button.pressed.connect(_select.bind(i))
 		button.focus_entered.connect(_select.bind(i))
-		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		add_child(button)
 		var art := TextureRect.new()
 		art.name = "Icon"
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		art.position = Vector2(42, 11)
-		art.size = Vector2(44, 44)
 		button.add_child(art)
-		_label(button, Rect2(0, 57, 128, 25), 17, PALE).name = "Name"
-		_label(button, Rect2(0, 84, 128, 24), 16, COOL, true).name = "Rank"
+		_label(button, Rect2(8, 71, 156, 31), 23, PALE, true, 0).name = "Name"
+		_label(button, Rect2(0, 102, 172, 31), 21, COOL, false, 0).name = "Rank"
 		_nodes.append(button)
-	_value = _label(self, Rect2(20, 286, WIDTH - 40, 35), 23, PALE, true)
-	_detail = _label(self, Rect2(24, 340, WIDTH - 48, 68), 17, COOL)
+	_value = _label(self, Rect2(0, 290, WIDTH, 48), 36, PALE, true)
+	_detail = _label(self, Rect2(0, 342, WIDTH, 90), 22, PALE)
+	_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_buy = Button.new()
 	_buy.name = "Buy"
-	_buy.position = Vector2(24, 423)
-	_buy.size = Vector2(WIDTH - 48, 53)
-	style_action(_buy)
+	_buy.position = Vector2(0, 448)
+	_buy.size = Vector2(WIDTH, 64)
+	Pixel.button(_buy, "gold", 29)
 	_buy.pressed.connect(_purchase)
 	add_child(_buy)
-	_fit_focus(_buy)
-	_notice = _label(self, Rect2(14, 481, WIDTH - 28, 38), 15, COOL)
+	_notice = _label(self, Rect2(0, 522, WIDTH, 42), 22, PALE)
 
 
 func open(station: int, profile: Node) -> void:
 	_profile = profile
 	_branch = Talents.BRANCHES[station]
 	_title.text = TITLES[station]
+	_fit(_title, 315, 45)
+	var step := (WIDTH + 15.0) / _branch.size()
 	for i in _nodes.size():
 		var button := _nodes[i]
 		button.visible = i < _branch.size()
 		if button.visible:
 			var id: String = _branch[i]
-			button.position = Vector2(WIDTH * 0.5 - 64 + (i - (_branch.size() - 1) * 0.5) * 140, 150)
-			button.get_node("Icon").texture = icon(NAMES.keys().find(id))
-			button.get_node("Name").text = NAMES[id]
+			button.position = Vector2(roundf(i * step), 115)
+			button.size = Vector2(roundf(step - 15), 147)
+			var label: Label = button.get_node("Name")
+			label.text = NAMES[id]
+			_fit(label, roundi(button.size.x - 16), 23)
+			button.get_node("Rank").size.x = button.size.x
 	show()
 	_select(0)
 	_nodes[0].grab_focus()
@@ -129,17 +106,20 @@ func _refresh() -> void:
 	_balance.text = "1 point disponible" if points == 1 else "%d points disponibles" % points
 	if points == 0:
 		_balance.text = "Aucun point disponible"
+	_fit(_balance, 223, 21)
 	for i in _branch.size():
 		var key: String = _branch[i]
 		var rank: int = ranks.get(key, 0)
 		var button := _nodes[i]
-		var tint := GOLD if i == _index else (MINT if rank > 0 else COOL)
-		var border := GOLD if i == _index else Color("384965")
-		var normal := Color("413328") if i == _index else Color("1d2b41")
-		button.add_theme_stylebox_override("normal", plate(normal, 13, border))
-		button.add_theme_stylebox_override("hover", plate(normal.lightened(0.08), 13, tint))
-		button.add_theme_stylebox_override("pressed", plate(normal, 13, tint))
-		button.get_node("Icon").modulate = tint
+		var focused := i == _index
+		var tint := Pixel.INK if focused else (MINT if rank > 0 else COOL)
+		var active_color := "mint" if rank >= Talents.LIMITS[key] else "gold"
+		Pixel.button(button, active_color if focused else "dark")
+		button.get_node("Name").add_theme_color_override("font_color", Pixel.INK if focused else PALE)
+		var art: TextureRect = button.get_node("Icon")
+		art.texture = _sign(ICON_IDS.find(key), focused)
+		art.size = art.texture.get_size() * 4
+		art.position = (Vector2(button.size.x, 84) - art.size) * 0.5
 		var level: Label = button.get_node("Rank")
 		level.text = "%d / %d" % [rank, Talents.LIMITS[key]]
 		level.add_theme_color_override("font_color", tint)
@@ -151,6 +131,8 @@ func _refresh() -> void:
 	_value.text = _benefit(id, current)
 	if not full:
 		_value.text += "   →   " + _benefit(id, current + 1)
+	_value.add_theme_color_override("font_color", MINT if full else PALE)
+	_fit(_value, WIDTH, 36)
 	_detail.text = HINTS[id]
 	var refocus := _buy.has_focus()
 	_buy.disabled = full or points < cost
@@ -158,11 +140,12 @@ func _refresh() -> void:
 	var action := "Débloquer" if Talents.LIMITS[id] == 1 else "Améliorer"
 	_buy.text = "%s   ·   %s" % [action, "1 pt" if cost == 1 else "%d pts" % cost]
 	_notice.text = "Actif dès la prochaine course solo"
-	_notice.add_theme_color_override("font_color", COOL)
+	_notice.add_theme_color_override("font_color", MINT if full else PALE)
 	if full:
 		_buy.text = "Rang maximum"
 	elif points < cost:
 		_notice.text = "Il te manque 1 point." if cost - points == 1 else "Il te manque %d points." % (cost - points)
+	_fit(_notice, WIDTH, 22)
 	if _buy.disabled and refocus:
 		_nodes[_index].grab_focus()
 	_buy.focus_neighbor_top = _buy.get_path_to(_nodes[_index])
@@ -186,6 +169,7 @@ func _purchase() -> void:
 		_notice.text = "Rang acquis pour la prochaine course solo !"
 	else:
 		_notice.text = "Achat impossible. Vérifie ton solde et ta sauvegarde."
+	_fit(_notice, WIDTH, 22)
 
 
 func _benefit(id: String, rank: int) -> String:
@@ -208,25 +192,160 @@ func _benefit(id: String, rank: int) -> String:
 func _draw() -> void:
 	if _branch.is_empty():
 		return
-	var center := WIDTH * 0.5
-	var ink := _balance.get_theme_font("font")
-	var half_text := ink.get_string_size(_balance.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x * 0.5
-	draw_texture_rect(icon(STAR_ICON), Rect2(center - half_text - 29, 94, 20, 20), false, GOLD)
-	draw_line(Vector2(24, 81), Vector2(WIDTH - 24, 81), Color("364660"), 1)
-	draw_line(Vector2(center, 120), Vector2(center, 133), GOLD, 3)
-	for i in _branch.size():
-		var x := _nodes[i].position.x + 64
-		var color := GOLD if i == _index else Color("546887")
-		draw_line(Vector2(center, 133), Vector2(x, 133), color, 3)
-		draw_line(Vector2(x, 132), Vector2(x, 151), color, 3)
-	draw_circle(Vector2(center, 133), 5, GOLD)
-	var id: String = _branch[_index]
-	var count: int = _profile.talent_ranks.get(id, 0) if _profile else 0
-	var total: int = Talents.LIMITS[id]
-	var segment := minf(55, 280.0 / total)
-	for i in total:
-		var x := center + (i - total * 0.5) * segment
-		var tint := MINT if i < count else Color("40536d")
-		if i == count and not _buy.disabled:
-			tint = GOLD
-		draw_style_box(plate(tint, 3), Rect2(x + 2, 327, segment - 4, 7))
+	var mid := WIDTH * 0.5
+	var first := _nodes[0].get_rect().get_center().x
+	var last := _nodes[_branch.size() - 1].get_rect().get_center().x
+	var selected := _nodes[_index].get_rect().get_center().x
+	for border in [true, false]:
+		var color := Pixel.INK if border else GOLD
+		var thick := 8 if border else 3
+		var offset := thick * 0.5
+		draw_rect(Rect2(first - offset, 95 - offset, last - first + thick, thick), color)
+		draw_rect(Rect2(mid - offset, 78, thick, 17 + offset), color)
+		draw_rect(Rect2(mid - thick, 78 - thick, thick * 2, thick * 2), color)
+		for i in _branch.size():
+			var x := _nodes[i].get_rect().get_center().x
+			draw_rect(Rect2(x - offset, 95 - offset, thick, 36), color)
+		var unit := 4 if border else 3
+		for i in 5:
+			draw_rect(Rect2(selected - (5 - i) * unit, 267 + unit * i, (5 - i) * unit * 2, unit), color)
+
+
+const SIGNS = [
+	[
+		"##....##.....",
+		"###...###....",
+		".###...###...",
+		"..###...###..",
+		"...###...###.",
+		"..###...###..",
+		".###...###...",
+		"###...###....",
+		"##....##....."
+	],
+	[
+		"....#........",
+		"...###.......",
+		"..#w#w#..#...",
+		".#wwwww####..",
+		".#ywwwy#ww#..",
+		"#yyywyyywwy#.",
+		"#yyyyyyyyyy#.",
+		"#yyyyyyyyyyy#",
+		"#############"
+	],
+	[
+		"....#....",
+		"...#b#...",
+		"..#bbb#..",
+		"..#bbb#..",
+		".#bwbbb#.",
+		"#bwbbbbb#",
+		"#bwbbbbb#",
+		"#bbbbbbb#",
+		".#bbbbb#.",
+		"..#####.."
+	],
+	[
+		"....#####....",
+		"..###...##...",
+		".##......##..",
+		"##........##.",
+		"##......#####",
+		"##.......###.",
+		".##.......#..",
+		"..###........",
+		"....#####...."
+	],
+	[
+		"....#####....",
+		"..###...###..",
+		".##.......##.",
+		"##......#####",
+		"##.......###.",
+		"##........#..",
+		"##...#.......",
+		".##..##......",
+		"..######.....",
+		"....###......",
+		".....#......."
+	],
+	[
+		"....#####....",
+		"..##wwwww##..",
+		".#ww#w#w#ww#.",
+		".#wwwwww#ww#.",
+		"#w#wwww#ww#w#",
+		"#wwwww##wwww#",
+		"#wwww###wwww#",
+		"#wwwwwwwwwww#",
+		"#############"
+	],
+	[
+		".......####",
+		".....##rrw#",
+		"....#wwrrw#",
+		"..##wwwwwr#",
+		".#r#wwbww#.",
+		"#rr#wwww#..",
+		"###r#ww#r#.",
+		"..#rr##rr#.",
+		".y.###.##..",
+		"y.y........",
+		"yy........."
+	],
+	[
+		"#########....",
+		"#bbbbbbb#....",
+		"#b#########..",
+		"#b#rrrrrrr#..",
+		"###r#########",
+		"..#r#mmmmmmm#",
+		"..###mmmmmmm#",
+		"....#mmmmmmm#",
+		"....#mmmmmmm#",
+		"....#########"
+	],
+	[
+		".........#...",
+		".........##..",
+		"############.",
+		".........##..",
+		".........#...",
+		".............",
+		"...#.........",
+		"..##.........",
+		".############",
+		"..##.........",
+		"...#........."
+	],
+	[
+		".###########.",
+		"#wwwwwwwwwww#",
+		"#wwww##wwwww#",
+		"#www###wwwww#",
+		"#wwww##wwwww#",
+		"#wwww##wwwww#",
+		"#wwww##wwwww#",
+		"#www####wwww#",
+		"#wwwwwwwwwww#",
+		".###########."
+	]
+]
+
+
+func _sign(index: int, focused: bool) -> ImageTexture:
+	var ink := Pixel.INK if focused else PALE
+	var colors := {"#": ink, "w": PALE if focused else Pixel.PLUM, "m": MINT, "r": Pixel.RED,
+		"b": Pixel.BLUE, "y": Color("d24444") if focused else Pixel.PLUM}
+	if index == 1:
+		colors.w = PALE
+		colors.y = Pixel.BLUE
+	var rows: Array = SIGNS[index]
+	var image := Image.create_empty(rows[0].length(), rows.size(), false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in rows[y].length():
+			var dot: String = rows[y][x]
+			if dot != ".":
+				image.set_pixel(x, y, colors[dot])
+	return ImageTexture.create_from_image(image)

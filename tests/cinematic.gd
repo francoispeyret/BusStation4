@@ -35,11 +35,11 @@ func _check_launcher(menu: Control, launcher: Button) -> void:
 	_check(launcher.is_visible_in_tree() and not launcher.disabled and rect.has_area()
 		and menu.get_global_rect().encloses(rect) and board.get_global_rect().encloses(rect),
 		"Le mode cinématique est accessible dans le menu Plus de l’accueil")
-	for name_: String in ["Next", "Previous", "Benchmark", "Credits", "Updates", "HelpKeys", "MoreBack", "Quit"]:
+	for name_: String in ["PlayTab", "WorkshopButton", "Benchmark", "Credits", "Updates", "HelpKeys", "More", "Quit"]:
 		var button: Button = menu.get_node("%" + name_)
 		_check(button.is_visible_in_tree() and not rect.intersects(button.get_global_rect()),
 			"Le bouton cinématique laisse le bouton %s accessible" % name_)
-	menu.get_node("%MoreBack").grab_focus()
+	menu.get_node("%More").grab_focus()
 	var visited: Array[Control] = []
 	var focus := root.gui_get_focus_owner()
 	while focus != null and focus not in visited:

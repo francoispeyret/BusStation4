@@ -5,6 +5,7 @@ signal talent_points_changed
 signal world_requested(metric: String, legacy: bool)
 signal sharing_changed(enabled: bool)
 
+const Style := preload("res://ui/cabinet_options_style.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const Profiles := preload("res://ui/player_profiles.gd")
 const WORLD_LIMIT := 100
@@ -54,6 +55,7 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	_road = road
 	_profiles = Profiles.new(directory)
 	_store = store if store != null else Store.new(directory)
+	Style.setup(self)
 	%Clavier.setup(_store.values.keyboard)
 	%Clavier.changed.connect(func(changes: Dictionary): _change("keyboard", changes))
 	for item in ["Bas", "Moyen", "Haut", "Extrême"]:
@@ -75,9 +77,12 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	%Volume.value_changed.connect(_on_volume_changed)
 	%BossMusicVolume.value_changed.connect(func(value: float): _change("boss_music_volume", roundi(value)))
 	%EffectsVolume.value_changed.connect(func(value: float): _change("effects_volume", roundi(value)))
+	%MetricTabs.focus_neighbor_top = %MetricTabs.get_path_to(%ScoreTabs)
+	%ScoreTabs.focus_neighbor_bottom = %ScoreTabs.get_path_to(%MetricTabs)
+	%ScoreTabs.focus_neighbor_right = %ScoreTabs.get_path_to(%Legacy)
 	%ScoreTabs.add_tab("Local")
 	%ScoreTabs.add_tab("Mondial solo")
-	for title in ["Score", "Distance", "Difficulté", "Speedrun all boss"]:
+	for title in ["Score", "Distance", "Difficulté", "Chrono des 8 boss"]:
 		%MetricTabs.add_tab(title)
 	%MetricTabs.set_tab_tooltip(2, "Difficulté maximale atteinte pendant la course.")
 	%MetricTabs.set_tab_tooltip(3, "Temps pour vaincre les huit boss, Michu compris, dans une même course.")
@@ -131,7 +136,8 @@ func _sync_controls() -> void:
 
 func _sync_volume(slider: HSlider, label: Label, title: String, percent: int) -> void:
 	slider.set_value_no_signal(percent)
-	label.text = "%s · %d %%" % [title, percent]
+	label.text = title
+	slider.get_parent().get_node(slider.name + "Value").text = "%d %%" % percent
 
 
 func _apply_graphics() -> void:
@@ -269,7 +275,7 @@ func _refresh_ranking() -> void:
 	%ScoreVersion.text = "Toutes versions" if legacy else ("Version live" if world else "v" + Store.game_version())
 	%RefreshWorld.visible = world
 	%Ranking.accessibility_name = "Classement mondial solo" if world else "Classement local"
-	%ScoreIntro.text = "Top 100 mondial en solo." if world else "Les 10 meilleurs résultats de chaque profil local."
+	%ScoreIntro.text = "Top 100 mondial en solo" if world else "Les 10 meilleurs scores de chaque profil"
 	if world:
 		_request_world()
 	else:

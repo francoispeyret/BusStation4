@@ -180,19 +180,10 @@ func _test() -> void:
 	Input.action_release("drive_left")
 	_mouse(origin, false)
 	_check(controls.steering() == 0 and controls.depth_input() == 0, "Relâchement de la souris")
-	var left: Vector2 = controls.get_node("Buttons/Left").get_global_rect().get_center()
-	var brake: Vector2 = controls.get_node("Buttons/Brake").get_global_rect().get_center()
-	_touch(1, left, true)
-	_touch(2, brake, true)
-	_check(controls.steering() == -1 and controls.braking(), "Braquage et frein simultanés à deux doigts")
-	_touch(2, origin, false)
-	_check(controls.steering() == -1 and not controls.braking(), "Relâcher le frein seul, hors du bouton")
-	_touch(1, left, false)
 	_touch(1, origin, true)
 	_drag(1, origin + Vector2(0, 63))
-	_touch(2, brake, true)
-	_check(is_equal_approx(controls.depth_input(), -minf(60 / span, 1)) and controls.braking(),
-		"Glissement en profondeur et frein simultanés à deux doigts")
+	_check(is_equal_approx(controls.depth_input(), -minf(60 / span, 1)) and not controls.has_node("Buttons"),
+		"Un glissement reste possible sans faire apparaître de boutons tactiles")
 	controls.set_driving(false)
 	controls.set_driving(true)
 	_check(controls.steering() == 0 and controls.depth_input() == 0 and not controls.braking(),

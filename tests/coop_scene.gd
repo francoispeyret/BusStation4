@@ -3,7 +3,6 @@ extends SceneTree
 const Arcade := preload("res://arcade.tscn")
 const Session := preload("res://arcade/coop_session.gd")
 const Run := preload("res://arcade/run.gd")
-const Lives := preload("res://ui/lives.gd")
 
 var _failures := 0
 
@@ -156,7 +155,7 @@ func _verify() -> void:
 			break
 	_check(session.finished and game.scores.pending_players.size() == 2, "Les deux scores doivent être proposés à la signature.")
 	var initials: LineEdit = game.get_node("%Initials")
-	_check(game.get_node("%Menu/Layout/Board/Card").is_visible_in_tree()
+	_check(game.get_node("%Menu/Layout/Dimmer").is_visible_in_tree()
 		and game.get_node("%More").is_visible_in_tree() and game.get_node("%CommandsButton").is_visible_in_tree()
 		and "Difficulté %d %%" % session.race.camera_run().difficulty_percent in game.get_node("%Summary").text,
 		"Le bilan coop reprend les actions et la difficulté finale du bilan solo.")
@@ -354,18 +353,10 @@ func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
 	var right: Control = coop._lives[1]
 	var left_score: Label = coop._scores[0]
 	var right_score: Label = coop._scores[1]
-	var yellow: Variant = left.get("heart_color")
-	var green: Variant = right.get("heart_color")
-	_check(yellow is Color and yellow.h > 0.08 and yellow.h < 0.20 and yellow.s > 0.35,
-		"Les PV de J1 sont jaunes.")
-	_check(green is Color and green.h > 0.22 and green.h < 0.46 and green.s > 0.35,
-		"Les PV de J2 sont verts.")
-	_check(game.get_node("%Life").get("heart_color") == Color.WHITE and not game.get_node("%Status").visible,
-		"La coop affiche ses deux jauges et conserve la couleur d’origine de la jauge solo.")
+	_check(left.coop and right.coop and not game.get_node("%Status").visible,
+		"La coop affiche ses deux jauges et masque la jauge solo.")
 	_check(_has_no_health_panel(left, coop) and _has_no_health_panel(right, coop),
 		"Les cœurs coop s’affichent directement sur la route sans panneau.")
-	_check(left.get("bumper_on_left") != true and right.get("bumper_on_left") != true,
-		"Le pare-choc occupe le quatrième emplacement, à droite des cœurs.")
 
 	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(660, 720)]:
 		root.size = window_size
@@ -382,13 +373,13 @@ func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
 			"J1 et J2 occupent des côtés distincts du centre à %s." % window_size)
 		_check(absf((left_slots.get_center().x + right_slots.get_center().x) * 0.5 - center.x) <= 1.0
 			and is_equal_approx(left_slots.end.y, right_slots.end.y)
-			and absf(bounds.end.y - left_slots.end.y - 22.0) <= 1.0,
+			and left_slots.end.y > bounds.end.y - bounds.size.y * 0.1,
 			"Les deux groupes de cœurs restent alignés en bas au centre à %s." % window_size)
 		_check(left_score.is_visible_in_tree() and right_score.is_visible_in_tree()
 			and left_score_rect.end.y <= left_slots.position.y and right_score_rect.end.y <= right_slots.position.y
-			and absf(left_score_rect.get_center().x - left_slots.get_center().x) <= 1.0
-			and absf(right_score_rect.get_center().x - right_slots.get_center().x) <= 1.0,
-			"Le score de chaque joueur s’affiche juste au-dessus de ses cœurs à %s." % window_size)
+			and left_score_rect.end.x < center.x and right_score_rect.position.x > center.x
+			and left_score_rect.end.y < center.y and right_score_rect.end.y < center.y,
+			"Le score de chaque joueur s’affiche dans le coin supérieur du même côté à %s." % window_size)
 		first.bumper_health = 1.0
 		coop.show_driver(0, first, "1 234 567", "Arrêt demandé · Manœuvre automatique", 0.0, true)
 		coop.show_driver(1, second, "120", "", 0.0, true)
@@ -396,9 +387,8 @@ func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
 		_check(left_slots.is_equal_approx(_heart_slots(left)) and right_slots.is_equal_approx(_heart_slots(right))
 			and left_score_rect.is_equal_approx(left_score.get_global_rect())
 			and right_score_rect.is_equal_approx(right_score.get_global_rect())
-			and left_score.text.contains("1 234 567") and left.get("_bumper") == 1.0
-			and left.get_global_rect().end.x >= left_slots.end.x + Lives.SIZE - 1.0,
-			"Le pare-choc de J1 s’étend à droite et les cœurs restent alignés quand le score et le message changent à %s." % window_size)
+			and left_score.text.contains("1 234 567") and left.get("_bumper") == 1.0,
+			"Le pare-choc de J1 s’affiche et les cœurs restent alignés quand le score et le message changent à %s." % window_size)
 		first.bumper_health = 0.0
 		second.bumper_health = 1.0
 		coop.show_driver(0, first, "100", "", 0.0, true)
@@ -407,7 +397,7 @@ func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
 		_check(left_slots.is_equal_approx(_heart_slots(left)) and right_slots.is_equal_approx(_heart_slots(right))
 			and left_score_rect.is_equal_approx(left_score.get_global_rect())
 			and right_score_rect.is_equal_approx(right_score.get_global_rect())
-			and right.get("_bumper") == 1.0 and right.get_global_rect().end.x >= right_slots.end.x + Lives.SIZE - 1.0,
+			and right.get("_bumper") == 1.0,
 			"Le pare-choc et les messages de J2 laissent les cœurs et les scores en place à %s." % window_size)
 		second.bumper_health = 0.0
 		game._refresh_hud(first, 0.0)
@@ -417,9 +407,7 @@ func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
 
 
 func _heart_slots(gauge: Control) -> Rect2:
-	var rect := gauge.get_global_rect()
-	rect.size.x = 3.0 * Lives.SIZE
-	return rect
+	return gauge.get_global_rect()
 
 
 func _has_no_health_panel(gauge: Control, hud: Control) -> bool:

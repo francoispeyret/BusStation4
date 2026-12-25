@@ -6,7 +6,6 @@ const Career := preload("res://arcade/career.gd")
 const Options := preload("res://ui/cabinet_options.gd")
 const Card := preload("res://ui/career_card.gd")
 const Notice := preload("res://ui/quest_notice.gd")
-const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const TITLES := {"tickets": "Tickets ramassés", "passengers": "Passagers embarqués", "score": "Meilleur score"}
 const SUFFIXES := {"tickets": " tickets ramassés", "passengers": " passagers embarqués", "score": " points"}
 
@@ -16,7 +15,6 @@ var _profile: Options
 var _bosses := {}
 var _settled := 0
 var _retry_in := 0.0
-var _giant_done := false
 
 
 func setup(profile: Options, menu: Control, hud: Control) -> void:
@@ -46,7 +44,6 @@ static func boss_catalogue() -> Dictionary:
 func reset() -> void:
 	_settled = 0
 	_retry_in = 0.0
-	_giant_done = _profile.completed_quests.has("giant")
 	notice.clear_all()
 	card.hide()
 
@@ -71,9 +68,7 @@ func _credit(quests: Career) -> void:
 		if award == Career.Award.FAILED:
 			_retry_in = 3.0
 			return
-		if id == "giant":
-			_giant_done = true
-		if award == Career.Award.POINT or award == Career.Award.BONUS:
+		if id != "giant" and award in [Career.Award.POINT, Career.Award.BONUS]:
 			notice.push(_title(id), award == Career.Award.POINT)
 	_settled = quests.reached.size()
 
@@ -84,23 +79,6 @@ func _title(id: String) -> String:
 	if _bosses.has(id):
 		return _bosses[id][0]
 	return format_stat(id.get_slice("_", 1).to_int()) + SUFFIXES[id.get_slice("_", 0)]
-
-
-func giant_hint(run: Run, gamepad: bool, playstation: bool) -> String:
-	if _giant_done and (run.speed >= 1.0 or not _earned(run.quests, "giant")):
-		return ""
-	var distance := run.giant_distance()
-	if distance < Career.GIANT_NEAR or distance > 140.0:
-		return ""
-	if _giant_done or (distance > Career.GIANT_FAR and run.speed < 2.0):
-		var up := ("R2" if playstation else "RT") if gamepad else Keyboard.names("speed_up_p2")[0]
-		return up + (" · Repartir" if _giant_done else " · Approche encore un peu")
-	if run.quests.stopped > 0.0:
-		return "Reste à l’arrêt une seconde"
-	if distance > Career.GIANT_FAR:
-		return "Géant à %d m · Ralentis bientôt" % ceili(distance)
-	var down := ("L2" if playstation else "LT") if gamepad else Keyboard.names("speed_down_p2")[0]
-	return "Maintiens %s jusqu’à l’arrêt" % down
 
 
 func _earned(quests: Career, id: String) -> bool:

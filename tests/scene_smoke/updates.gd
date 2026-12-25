@@ -50,7 +50,9 @@ func check_updates(arcade: Node) -> void:
 	_check(_tree.root.gui_get_focus_owner() == action, "Focus sur la recherche")
 	action.pressed.emit()
 	_check(service.state == "checking" and back.text == "Annuler" and not action.visible, "Recherche et annulation accessibles")
-	_check(credits.is_visible_in_tree(), "Le changement de panneau est accessible depuis Plus")
+	_check(arcade.get_node("%More").is_visible_in_tree(), "Le changement de panneau est accessible depuis Plus")
+	arcade.get_node("%More").pressed.emit()
+	_check(credits.is_visible_in_tree(), "Plus restaure la liste des rubriques")
 	credits.pressed.emit()
 	_check(service.state == "idle" and not panel.visible and arcade.get_node("%CreditsPanel").is_visible_in_tree(),
 		"Changer de panneau annule la recherche")
