@@ -1,0 +1,41 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://ui/driver_blinks.gd" id="1_layout"]
+[ext_resource type="Texture2D" path="res://assets/profiles/drivers.png" id="2_sheet"]
+[ext_resource type="Texture2D" path="res://assets/profiles/eyelids.png" id="3_eyes"]
+[ext_resource type="AnimationLibrary" path="res://assets/profiles/driver_blinks.tres" id="4_loop"]
+
+[node name="DriverBlinks" type="ColorRect"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture_filter = 2
+color = Color(0.039216, 0.196078, 0.235294, 1)
+script = ExtResource("1_layout")
+
+[node name="Portraits" type="Sprite2D" parent="."]
+texture = ExtResource("2_sheet")
+centered = false
+
+[node name="Lunettes" type="Sprite2D" parent="Portraits"]
+position = Vector2(103, 491)
+texture = ExtResource("3_eyes")
+centered = false
+hframes = 10
+vframes = 16
+frame = 1
+
+[node name="Paupieres" type="Sprite2D" parent="Portraits"]
+texture = ExtResource("3_eyes")
+centered = false
+hframes = 10
+vframes = 16
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Portraits"]
+libraries = {
+&"": ExtResource("4_loop")
+}

@@ -10,6 +10,8 @@ Bus Station 4 est un jeu de conduite arcade en 3D pour ordinateur. Au volant de 
 
 Après le chargement, choisissez l’un des **trois profils**. Sur un emplacement libre, entrez un nom, choisissez l’un des **douze avatars** et validez **Créer le profil**. Conductrices, conducteurs, enfants et créatures fantastiques portent tous la casquette de la compagnie.
 
+[Voir les douze avatars cligner des yeux](docs/media/clignements.webp) · [Vidéo et scène Godot](docs/clignements-avatars.md)
+
 Le **crayon** sur un profil permet de modifier le nom et l’avatar sans perdre sa progression. À la manette, appuyez sur **↑** depuis le profil pour rejoindre le crayon. Pour saisir un nom, appuyez sur **A / croix** dans le champ, changez de lettre avec **↑ ↓**, déplacez-vous avec **← →** et validez avec **A / croix**.
 
 Si vous jouiez déjà, choisissez **Reprendre** sur le **profil 01** et donnez-lui un nom et un avatar. Votre progression et vos courses sauvegardées restent disponibles sur cet emplacement. Les deux autres permettent de démarrer une carrière indépendante.

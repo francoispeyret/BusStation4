@@ -91,6 +91,7 @@ Les points d’entrée de `tests/` se lancent aussi individuellement avec `"$GOD
 | `coach_camera.gd` | Reprise d’un panoramique, orientation de la remorque, pause et animations réduites. |
 | `workshop.gd` | Avec une fenêtre, contrôle les zones interactives du garage sur deux formats. |
 | `player_profiles.gd` | Conservation de la progression antérieure et isolation des trois profils sur disque. |
+| `driver_blinks.gd` | [Planche animée des avatars](docs/clignements-avatars.md), ordre des douze clignements, cadrage, boucle et animations réduites. |
 | `profile_switch.gd` | Sélection, création et modification à la manette, déconnexion, changement de garage, classement et reprise de course. |
 | `profile_layout.gd` | Avec une fenêtre, contrôle le centrage, le décor, les clics sur les douze avatars et la déconnexion en 1 100 × 640, 660 × 384, 2 560 × 1 440 et 3 840 × 2 160. Ajouter `-- /chemin/vers/dossier` pour enregistrer les captures. |
 | `startup.gd` | Sélection du profil, arrivée au garage et départ. Avec une fenêtre, contrôle aussi la progression et la libération des illustrations. Ajouter `-- --reduced --level-test` pour tester les animations réduites et le sélecteur de tours. |
