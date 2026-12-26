@@ -59,6 +59,7 @@ func _check_scene() -> void:
 	_check(not home_title.is_visible_in_tree() and not title.visible, "Jouer laisse la route visible sans logo ni titre")
 	garage.check_fleet(arcade)
 	await garage.check_workshop(arcade)
+	await garage.check_hangar(arcade)
 	await garage.check_home_panels(arcade)
 	arcade.get_node("%Next").pressed.emit()
 	_check(arcade.get_node("%Coach").text == "Combi Lagon", "Choix du bus")

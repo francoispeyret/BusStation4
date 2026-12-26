@@ -24,6 +24,8 @@ func _verify() -> void:
 	root.add_child(game)
 	await process_frame
 	_check(game.get_node("%Coop").visible, "L’accès coop doit être visible à l’accueil.")
+	var style := Vector3i(27, 8, 6)
+	game.get_node("%CabinetOptions").set_alpin_style(style)
 	game.get_node("%Coop").pressed.emit()
 	var menu: Node = game.coop.menu
 	menu.find_child(Session.KEYBOARD, true, false).pressed.emit()
@@ -63,6 +65,16 @@ func _verify() -> void:
 		await physics_frame
 	_check(p1.phase == "driving" and p2.phase == "driving" and p2.intro_progress == 1.0,
 		"Les deux joueurs prennent le volant à la fin de la cinématique.")
+	_check(road._stage._alpin_style == style and road._partner_stage._alpin_style == Vector3i.ZERO,
+		"La livrée est celle du profil local.")
+	# Simuler les deux permutations de caméra sans avancer la simulation.
+	for target in [1, 0]:
+		session.race._driver_index = target
+		game.coop.sync_camera()
+		var local: Node3D = road._partner_stage if target else road._stage
+		var other: Node3D = road._stage if target else road._partner_stage
+		_check(local.coach_id == "alpin" and local._alpin_style == style and other._alpin_style == Vector3i.ZERO,
+			"La livrée de J1 suit son bus lors d’un changement de pilote suivi.")
 	# Les contacts contrôlés ci-dessous utilisent les objets ajoutés par le test.
 	p1.objects.clear()
 	p1.traffic.clear()

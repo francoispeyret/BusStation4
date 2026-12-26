@@ -29,7 +29,6 @@ var _result := false
 var _folder := Folder.new()
 var _score := Label.new()
 var _team := Control.new()
-var _construction := Label.new()
 
 
 func _ready() -> void:
@@ -38,11 +37,6 @@ func _ready() -> void:
 	board.add_child(_team)
 	board.add_child(_score)
 	Pixel.label(_score, 48, 700, Pixel.GOLD, 8)
-	_construction.text = "Hangar en chantier"
-	Pixel.label(_construction, 32, 600, Pixel.PAPER, 5)
-	_construction.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_construction.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	add_child(_construction)
 	_folder.name = "RaceFolder"
 	add_child(_folder)
 	move_child(_folder, panel.get_index())
@@ -128,8 +122,6 @@ func refresh() -> void:
 	scale = Vector2.ONE * Pixel.fit(menu.size)
 	size = menu.size / scale
 	portrait = size.aspect() < 1.15
-	_construction.visible = location == 2 and not travelling
-	_place(_construction, 0, size.y - 78, size.x, 52)
 	var home: bool = menu.home
 	var page := panel.visible or lobby
 	%Benchmark.visible = not %Benchmark.disabled and menu.active_panel == %CabinetOptions.get_node("SettingsPanel")
@@ -180,6 +172,11 @@ func refresh() -> void:
 		var document: Control = owner.coop.menu if lobby else panel
 		%Cockpit.arrange(size, more, false, Vector2.ONE, document)
 		return
+	if location == 2 and not travelling:
+		for tab in tabs:
+			tab.hide()
+		%ProfileMenu.hide()
+		return
 	if home:
 		for i in 2:
 			var action: Button = [%Primary, %Coop][i]
@@ -227,7 +224,7 @@ func travel_frame(station: float, approach: float) -> void:
 	_approach = approach
 	%Cockpit.travel_frame(station, approach)
 	# Le bandeau suit le bord du pare-soleil, sans doubler les touches de la cabine.
-	var y := lerpf(-105, 26, smoothstep(.40, .73, approach))
+	var y := lerpf(-105, 26, smoothstep(.40, .73, approach) * (1.0 - smoothstep(1.05, 1.65, station)))
 	for tab: Button in tabs + [%ProfileMenu]:
 		tab.position.y = y
 		tab.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if y < 0 or _locked else FOCUS_BEHAVIOR_INHERITED

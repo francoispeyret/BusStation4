@@ -139,7 +139,7 @@ func update_badge() -> void:
 func _open_fleet() -> void:
 	var current := _coach_index(%CabinetOptions.get_coach())
 	var entry: Button = %HomeFleet.prepare(fleet, current, _coach_index(preview_coach),
-		%CabinetOptions.is_coach_unlocked, _lock_reason)
+		%CabinetOptions.is_coach_unlocked, lock_reason, %CabinetOptions.alpin_style)
 	%Menu.set_panel(%HomeFleet, "Choix du bus", %Garage, entry)
 
 
@@ -164,7 +164,7 @@ func _preview(index: int) -> void:
 		preview_changed.emit()
 
 
-func _lock_reason(id: String) -> String:
+func lock_reason(id: String) -> String:
 	var reward: Dictionary = COACH_REWARDS.get(id, {})
 	return "Choisis un bus débloqué pour prendre le volant." if reward.is_empty() \
 		else "Vaincs %s pour débloquer ce bus." % reward.opponent
@@ -177,7 +177,7 @@ func update_action() -> void:
 	if revealing:
 		reason = "%s est à toi !" % %Coach.text
 	elif locked:
-		reason = _lock_reason(preview_coach)
+		reason = lock_reason(preview_coach)
 	var had_focus := primary.has_focus()
 	primary.disabled = locked or revealing
 	%HangarTab.disabled = revealing

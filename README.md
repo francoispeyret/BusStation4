@@ -20,7 +20,9 @@ Sur le tableau de bord, choisissez **jouer** pour partir en solo ou **coop** pou
 
 Dépliez **Objectifs** ou **Classement** sous le pare-soleil. La flèche de la fiche, **Échap** ou **B / rond** la replie. Le klaxon au centre du volant, le sapin et les deux cadrans réagissent aussi au clic.
 
-La maison en haut à gauche permet de revenir à l’accueil. La caméra met une seconde pour passer de l’accueil au **Garage** ou au **Hangar**. Le hangar est encore en chantier.
+Depuis le tableau de bord, ouvrez le **Hangar** et choisissez une clé sur le mur de droite. Les flèches sous les clés font défiler les 19 bus. Un cadenas indique un bus à débloquer. Vous pouvez l’examiner sans changer de bus pour la prochaine course.
+
+Pour personnaliser **L’Alpin**, choisissez **Peinture** (30 teintes en cinq finitions), **Roues** (10 modèles) ou **Autocollants** (10 illustrations sur les deux flancs). Chaque choix est enregistré dans votre profil et visible en course. La première case de chaque menu rétablit la pièce d’origine. En coop, la personnalisation s’applique au premier pilote local et reste sur sa machine. **Retour**, **Échap** ou **B / rond** ferme le menu, puis ramène au cockpit.
 
 La pastille rouge sur le **Garage** indique le nombre de points de talent à dépenser. Dans **Réglages → Audio**, ramenez le **Volume général** à zéro pour couper le son. Remontez-le pour retrouver le mixage de la musique et des effets sonores.
 

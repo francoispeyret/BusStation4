@@ -4,10 +4,10 @@ extends Control
 signal framed(station: float, approach: float)
 signal arrived(index: int)
 
-const Building := preload("res://view/garage/chantier.gd")
+const Building := preload("res://view/hangar/hangar.gd")
 const DURATION := 1.0
 const SPACING := 1.075
-const DEPTH := [9.4, 5.75, 9.9]
+const DEPTH := [9.4, 5.75, 13.4]
 
 var cursor := 0.0
 var destination := 0
@@ -20,6 +20,7 @@ var _road: Node3D
 var _workshop: Control
 var _garage: SubViewport
 var _hangar: SubViewport
+var building: Building
 var _cameras: Array[Camera3D] = []
 
 
@@ -40,8 +41,9 @@ func _build() -> void:
 	_hangar = SubViewport.new()
 	_hangar.own_world_3d = true
 	_hangar.msaa_3d = Viewport.MSAA_4X
+	_hangar.positional_shadow_atlas_size = 4096
 	add_child(_hangar)
-	var building := Building.new()
+	building = Building.new()
 	_hangar.add_child(building)
 	_cameras.append(building.camera)
 	_hangar.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -121,6 +123,8 @@ func _finish() -> void:
 
 func refresh_motion() -> void:
 	if destination == 2 and not moving:
+		if _workshop.reduced_motion:
+			building.finish_motion()
 		_frame()
 
 

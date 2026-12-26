@@ -8,8 +8,11 @@ var failed := false
 
 class RoadStub extends Node:
 	var detail := -1
+	var styles: Array[Vector3i] = []
 	func set_detail(level: int) -> void:
 		detail = level
+	func set_alpin_style(style: Vector3i) -> void:
+		styles.append(style)
 
 
 func _initialize() -> void:
@@ -215,6 +218,45 @@ func _check_world_scores(options, directory: String) -> void:
 	panel.hide()
 
 
+func _check_alpin_style() -> void:
+	var first := DirAccess.create_temp("bs4-alpin-")
+	var second := DirAccess.create_temp("bs4-alpin-")
+	var directory := first.get_current_dir()
+	var path := directory.path_join("cabinet.json")
+	var store := Store.new(directory)
+	for invalid in [null, {}, 1, [], [1, 2], [1, 2, 3, 4], ["4", 1, 3], [3, false, 1],
+			[1, 2, 0.4], [-1, 2, 3], [30, 0, 0], [1, 10, 0], [1, 2, 10]]:
+		_check(not store.set_value("alpin_style", invalid), "Choix hors catalogue refusé")
+	Store.write_json(path, {"alpin_style": [4, -1, 1], "coach": "lagon", "future": 42})
+	store = Store.new(directory)
+	_check(store.values.alpin_style == [0, 0, 0] and store.values.coach == "lagon",
+		"Un style illisible conserve le bus et restaure les pièces d’origine")
+	store.set_value("alpin_style", [29, 9, 9])
+	var road := RoadStub.new()
+	root.add_child(road)
+	var options := Options.instantiate()
+	root.add_child(options)
+	options.setup(road, directory, Store.new(directory))
+	var last := Vector3i(29, 9, 9)
+	_check(options.alpin_style == last and road.styles == [last], "Style chargé avant le départ")
+	options.set_alpin_style(last)
+	options.set_coach("alpin")
+	options.switch_profile(Store.new(directory))
+	_check(road.styles == [last], "Aucun remontage des mêmes pièces")
+	options.switch_profile(Store.new(second.get_current_dir(), directory))
+	_check(options.alpin_style == Vector3i.ZERO and road.styles.back() == Vector3i.ZERO,
+		"Les choix du premier profil restent séparés des réglages communs")
+	var custom := Vector3i(22, 7, 5)
+	options.set_alpin_style(custom)
+	options.switch_profile(Store.new(directory))
+	options.switch_profile(Store.new(second.get_current_dir(), directory))
+	_check(road.styles == [last, Vector3i.ZERO, custom, last, custom]
+		and options.alpin_style == custom and Store.read_json(path).future == 42,
+		"Les trois choix de chaque profil suivent le joueur après relecture")
+	options.queue_free()
+	road.queue_free()
+
+
 func _check_rankings() -> void:
 	var temp := DirAccess.create_temp("bs4-records-")
 	var directory := temp.get_current_dir()
@@ -265,6 +307,7 @@ func _check_rankings() -> void:
 
 
 func _exercise() -> void:
+	_check_alpin_style()
 	var temp := DirAccess.create_temp("bs4-cabinet-")
 	if not temp:
 		printerr("Impossible de créer un stockage de test.")

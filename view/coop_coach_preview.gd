@@ -1,7 +1,7 @@
 extends TextureRect
 ## Vue de catalogue issue des mêmes maillages et du même masque que le garage.
 
-const MODELS := preload("res://view/arcade_meshes.res")
+const AlpinStyle := preload("res://view/alpin_style.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const SILHOUETTE := preload("res://view/garage_silhouette.gdshader")
 
@@ -10,6 +10,7 @@ var _body := Node3D.new()
 var _camera := Camera3D.new()
 var _mask := ShaderMaterial.new()
 var _coach := ""
+var _style := Vector3i.ZERO
 var _locked := false
 var viewpoint := Vector3(15, 9.5, -12)
 
@@ -41,12 +42,15 @@ func _ready() -> void:
 	texture = _stage.get_texture()
 
 
-func show_coach(spec: Dictionary, locked: bool) -> void:
+func show_coach(spec: Dictionary, locked: bool, style := Vector3i.ZERO) -> void:
 	var id: String = spec.get("id", "")
-	if id == _coach and locked == _locked:
+	if id != "alpin":
+		style = Vector3i.ZERO
+	if id == _coach and locked == _locked and _style == style:
 		return
 	_coach = id
 	_locked = locked
+	_style = style
 	for child in _body.get_children():
 		_body.remove_child(child)
 		child.queue_free()
@@ -64,7 +68,7 @@ func show_coach(spec: Dictionary, locked: bool) -> void:
 
 func _add_part(key: String, offset := Vector3.ZERO) -> void:
 	var part := MeshInstance3D.new()
-	part.mesh = PaintedMesh.standard(MODELS.get_item_mesh(MODELS.find_item_by_name(key)))
+	part.mesh = PaintedMesh.standard(AlpinStyle.mesh(key, _style))
 	part.position = offset
 	if _locked:
 		part.material_override = _mask

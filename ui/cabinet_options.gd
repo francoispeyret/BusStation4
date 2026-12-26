@@ -51,12 +51,17 @@ var show_fps: bool:
 	get: return _store.values.show_fps
 var share_scores: bool:
 	get: return _store.values.share_scores
+var alpin_style: Vector3i:
+	get:
+		var style: Array = _store.values.alpin_style
+		return Vector3i(int(style[0]), int(style[1]), int(style[2]))
 
 
 func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	_road = road
 	_profiles = Profiles.new(directory)
 	_store = store if store != null else Store.new(directory)
+	_apply_alpin_style(Vector3i.ZERO)
 	Style.setup(self)
 	%Clavier.setup(_store.values.keyboard)
 	%Clavier.changed.connect(func(changes: Dictionary): _change("keyboard", changes))
@@ -100,7 +105,9 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 
 
 func switch_profile(store: Store) -> void:
+	var previous := alpin_style
 	_store = store
+	_apply_alpin_style(previous)
 	%SaveState.hide()
 	%Ranking.clear()
 	setup_world(_world_configured, share_scores)
@@ -231,6 +238,19 @@ func get_coach() -> String:
 func set_coach(id: String) -> void:
 	if is_coach_unlocked(id):
 		_change("coach", id)
+
+
+func set_alpin_style(style: Vector3i) -> void:
+	var previous := alpin_style
+	if style == previous:
+		return
+	%SaveState.visible = not _store.set_value("alpin_style", [style.x, style.y, style.z])
+	_apply_alpin_style(previous)
+
+
+func _apply_alpin_style(previous: Vector3i) -> void:
+	if _road and previous != alpin_style:
+		_road.set_alpin_style(alpin_style)
 
 
 func is_coach_unlocked(id: String) -> bool:

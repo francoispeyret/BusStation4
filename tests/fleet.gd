@@ -2,6 +2,7 @@ extends SceneTree
 ## Contrôle la bibliothèque embarquée dans la scène de conduite, sans ouvrir de sauvegarde.
 const Run := preload("res://arcade/run.gd")
 const Stage := preload("res://view/coach_stage.gd")
+const Style := preload("res://view/alpin_style.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 
 var _failed := false
@@ -42,10 +43,49 @@ func _test() -> void:
 		_check_lights(stage, run)
 		_check_motion(stage, run)
 	_check(count == 82, "82 roues attendues, %d montées." % count)
+	_check_alpin(stage, run)
 	stage.free()
 	if not _failed:
 		print("Flotte validée — %d bus, %d roues, socles de toit, feux et animations." % [fleet.size(), count])
 	quit(1 if _failed else 0)
+
+
+func _check_alpin(stage: Stage, run: Run) -> void:
+	var counts := Vector3i(Style.PAINTS.size(), Style.WHEELS.size(), Style.STICKERS.size())
+	_check(counts == Store.ALPIN_COUNTS, "Le profil propose tous les choix du hangar.")
+	var other := stage._coach_parts[0]
+	stage.set_alpin_style(Vector3i(1, 1, 1))
+	_check(stage._coach_parts[0] == other, "Les autres modèles restent inchangés.")
+	stage.set_coach("alpin")
+	var wheels := {}
+	var stickers := {}
+	for i in counts.x:
+		var style := Vector3i(i, i % counts.y, i % counts.z)
+		stage.set_alpin_style(style)
+		run.start(27)
+		run.steer = 1.0
+		run.speed = 72.0
+		run.road_z += 0.42
+		stage.render_run(run)
+		_check_wheels(stage, run)
+		_check_lights(stage, run)
+		if i == 0:
+			continue
+		var body := stage._coach_parts[0]
+		var paint := body.get_active_material(1) as StandardMaterial3D
+		_check(paint.albedo_color.is_equal_approx(Style.PAINTS[i].color), "Teinte en course — %d" % i)
+		var vinyl: PackedVector3Array = body.mesh.surface_get_arrays(2)[Mesh.ARRAY_VERTEX]
+		var bounds := AABB(vinyl[0], Vector3.ZERO)
+		for point in vinyl:
+			bounds = bounds.expand(point)
+		_check(bounds.position.x < -1.185 and bounds.end.x > 1.185, "Motif sur les deux flancs")
+		stickers[hash(vinyl)] = true
+		var wheel := stage.wheels[0] as MeshInstance3D
+		wheels[hash(wheel.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX])] = true
+	_check(wheels.size() == counts.y and stickers.size() == counts.z, "Roues et autocollants distincts")
+	stage.set_alpin_style(Vector3i.ZERO)
+	var original := Stage.MODELS.get_item_mesh(Stage.MODELS.find_item_by_name("alpin"))
+	_check(stage._coach_parts[0].mesh == Stage.PaintedMesh.standard(original), "Retour à L’Alpin d’origine")
 
 
 func _check_spell_slots(model: Dictionary) -> void:
@@ -68,7 +108,10 @@ func _check_wheels(stage: Stage, run: Run) -> void:
 		var wheel := stage.wheels[i] as MeshInstance3D
 		var axle: Dictionary = stage.model.wheels[i]
 		var label := "%s — roue %d" % [stage.coach_id, i]
-		_check(wheel.mesh.resource_name == axle.key and stage._treads[i].size() >= 32, label + " et bande de roulement")
+		var key: String = axle.key
+		if stage.coach_id == "alpin" and stage._alpin_style.y > 0:
+			key = "Wheel%d%s" % [stage._alpin_style.y, "L" if axle.x < 0 else "R"]
+		_check(wheel.mesh.resource_name == key and stage._treads[i].size() >= 32, label + " et bande de roulement")
 		_check(Vector2(wheel.position.x, wheel.position.z).is_equal_approx(Vector2(axle.x, -axle.z)), label + " et pivot")
 		# À 72 km/h, le braquage maximal vaut la moitié des 0,28 rad à l’arrêt.
 		var yaw := -0.14 * run.steer if axle.front else 0.0

@@ -1,0 +1,10 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 48 48">
+ <g fill="white">
+ <circle cx="24" cy="24" r="18" stroke="white" stroke-width="8" fill="none"/>
+ <path id="spoke" d="M18 8h12l-4 12h-4z"/>
+ <use xlink:href="#spoke" transform="rotate(60 24 24)"/><use xlink:href="#spoke" transform="rotate(120 24 24)"/>
+ <use xlink:href="#spoke" transform="rotate(180 24 24)"/><use xlink:href="#spoke" transform="rotate(240 24 24)"/>
+ <use xlink:href="#spoke" transform="rotate(300 24 24)"/>
+ <circle cx="24" cy="24" r="5" stroke="white" stroke-width="4" fill="none"/>
+ </g>
+</svg>

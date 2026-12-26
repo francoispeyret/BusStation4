@@ -245,7 +245,7 @@ func sync_camera() -> void:
 		camera_run = state
 		var partner := 1 - state.player_index
 		%Road.set_coach(session.players[state.player_index].coach)
-		%Road.set_partner(session.race.players[partner], session.players[partner].coach)
+		%Road.set_partner(session.race.players[partner], session.players[partner].coach, session.local_players()[0])
 
 
 func sound_run(state: Run) -> Run:

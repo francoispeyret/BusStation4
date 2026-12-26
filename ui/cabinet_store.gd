@@ -9,6 +9,8 @@ const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
 	"belvedere", "lilas", "bivouac", "solaire", "mistral", "bloc", "mue",
 	"dragon", "licorne", "neon", "dragster", "militaire", "crs", "pompier"]
 const STARTER_COACH_COUNT := 4
+# Indices de peinture, de roues et d’autocollants, sans charger la flotte 3D.
+const ALPIN_COUNTS := Vector3i(30, 10, 10)
 const TAXI_REWARD_COACH := "imperiale"
 const ALIEN_LEGACY_REWARD_COACH := "belvedere"
 const ALIEN_REWARD_COACH := "lilas"
@@ -24,9 +26,9 @@ const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1, "msaa": MSAA_AUTO,
 	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
 	"reduced_motion": false, "fullscreen": true, "show_fps": false, "share_scores": true,
-	"keyboard": {}, "guidance": false, "talent_points": 0, "talent_ranks": {},
+	"keyboard": {}, "guidance": false, "talent_points": 0, "talent_ranks": {}, "alpin_style": [0, 0, 0],
 }
-const PLAYER_KEYS := ["coach", "guidance", "share_scores", "talent_points", "talent_ranks"]
+const PLAYER_KEYS := ["coach", "guidance", "share_scores", "talent_points", "talent_ranks", "alpin_style"]
 
 static var _version_pattern := RegEx.create_from_string("^[0-9]+[.][0-9]+[.][0-9]+([-+][a-zA-Z0-9.+-]+)?$")
 
@@ -334,6 +336,13 @@ static func _valid(key: String, value: Variant) -> bool:
 	match key:
 		"keyboard": return value is Dictionary and Keyboard.valid(value)
 		"coach": return value in COACHES
+		"alpin_style":
+			if not value is Array or value.size() != 3:
+				return false
+			for i in 3:
+				if not _whole(value[i]) or value[i] < 0 or value[i] >= ALPIN_COUNTS[i]:
+					return false
+			return true
 		"detail": return value in DETAILS
 		"targetFps": return _whole(value) and int(value) in FPS
 		"resolutionScale": return _whole(value) and int(value) in SCALES

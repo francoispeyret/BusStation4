@@ -26,7 +26,7 @@ Les fenêtres de l’accueil utilisent la grande feuille du classement. Le titre
 
 Les boutons reprennent les aplats de l’interface actuelle, les pictogrammes blancs sur orange `#de5100` et bleu `#00b2e8`, et la police Quicksand. Au survol ou au focus, la graisse du texte change en 0,3 s. Le volume se règle dans **Réglages → Audio**.
 
-Dans le jeu, la lumière du ciel et les ombres des nuages suivent la route. Les montants et le toit du bus projettent leur ombre sur le volant et les commandes selon la hauteur du soleil et la direction du bus. L’ombre du volant traverse les cadrans et celle du pare-soleil suit le dépliage des fiches. Le volant et les cadrans restent au premier plan pendant le déplacement vers le Garage ou le Hangar. À l’arrivée, la vue se dégage pour laisser les postes accessibles. La maison du bandeau permet de revenir au volant.
+Dans le jeu, la lumière du ciel et les ombres des nuages suivent la route. Les montants et le toit du bus projettent leur ombre sur le volant et les commandes selon la hauteur du soleil et la direction du bus. L’ombre du volant traverse les cadrans et celle du pare-soleil suit le dépliage des fiches. Le volant et les cadrans restent au premier plan pendant le déplacement vers le Garage ou le Hangar. À l’arrivée, la vue se dégage pour laisser les postes accessibles. Pour revenir au volant, utilisez la maison du bandeau dans le Garage ou **Retour** dans le Hangar.
 
 ## Objectifs
 

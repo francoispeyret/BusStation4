@@ -250,8 +250,9 @@ func check_workshop(arcade: Node) -> void:
 		trip.seek(1.0)
 		var expected := SubViewport.UPDATE_ALWAYS if target == 2 else SubViewport.UPDATE_DISABLED
 		_check(trip._hangar.render_target_update_mode == expected, "La poussière ne bouge que dans le hangar")
-		_check(not trip.moving and trip.cursor == target and menu.get_node("%PlayTab" if target == 2 else "%Cockpit").is_visible_in_tree(),
-			"Le trajet restitue le bandeau du hangar ou le poste de conduite")
+		var destination: Control = arcade._hangar_menu if target == 2 else menu.get_node("%Cockpit")
+		_check(not trip.moving and trip.cursor == target and destination.is_visible_in_tree(),
+			"Le trajet restitue les clés du hangar ou le poste de conduite")
 	arcade._visit(1)
 	arcade._travel.seek(0.3)
 	var before: float = arcade._travel.cursor
@@ -349,3 +350,58 @@ func check_credits(arcade: Node) -> void:
 	back.pressed.emit()
 	await _tree.process_frame
 	_check(not credits_panel.visible and _tree.root.gui_get_focus_owner() == credits_button, "Retour du focus à Crédits")
+
+
+func check_hangar(arcade: Node) -> void:
+	var options := arcade.get_node("%CabinetOptions")
+	var motion: CheckButton = options.get_node("%ReducedMotion")
+	var reduced := motion.button_pressed
+	motion.button_pressed = true
+	_click(arcade.get_node("%HangarTab"))
+	await _tree.process_frame
+	var panel: Control = arcade._hangar_menu
+	var scene: Node3D = arcade._travel.building
+	_check(panel.is_visible_in_tree() and panel.actions.size() == 3 and panel.actions[0].has_focus()
+		and not arcade.get_node("%Garage").is_visible_in_tree() and not arcade.get_node("%PlayTab").visible,
+		"Le hangar donne accès à trois actions et aux clés sur le mur")
+	if not panel.is_visible_in_tree():
+		return
+	var style := Vector3i(27, 8, 6)
+	for i in 3:
+		_click(panel.actions[i])
+		await _tree.process_frame
+		_check(panel.category == i and panel.samples.size() == Store.ALPIN_COUNTS[i], "Catalogue de la catégorie %d" % i)
+		_click(panel.samples[style[i]])
+		_check(options.alpin_style[i] == style[i] and panel.samples[style[i]].chosen,
+			"La pièce choisie est appliquée immédiatement")
+		_key(KEY_ESCAPE, true)
+		_key(KEY_ESCAPE, false)
+		_check(panel.category == -1 and panel.actions[i].has_focus(), "Échap referme le catalogue")
+	_check(scene.coach._style == style and arcade.get_node("%Road")._stage._alpin_style == style,
+		"Le bus exposé et le bus de course partagent la personnalisation")
+	_click(panel.rack.arrows[0])
+	_check(panel.rack.page == 2 and scene.keys[2].visible and not scene.keys[3].visible,
+		"La dernière page laisse les crochets inutilisés vides")
+	_click(panel.rack.hooks[2])
+	_check(scene.coach.coach_id == "pompier" and panel.actions[0].disabled and options.get_coach() == "alpin",
+		"L’aperçu d’une clé verrouillée conserve le dernier bus jouable")
+	_click(panel.rack.arrows[1])
+	_click(panel.rack.hooks[1])
+	_check(options.get_coach() == "lagon" and scene.coach.coach_id == "lagon"
+		and panel.actions[1].disabled, "Les clés disponibles changent de bus sans ouvrir de catalogue")
+	motion.button_pressed = false
+	var center: float = scene.coach.position.x
+	_click(panel.rack.hooks[0])
+	scene._process(.27)
+	_check(scene.coach.position.x > center and scene._pending != null and is_zero_approx(panel.rack.modulate.a), "Le Combi sort par la droite")
+	scene._process(.35)
+	_check(scene._pending.visible and scene._pending.position.x < center and panel.rack.modulate.a == 1.0, "L’Alpin arrive par la gauche")
+	scene._process(.4)
+	_check(scene.coach.coach_id == "alpin" and is_equal_approx(scene.coach.position.x, center)
+		and scene.coach._style == style, "L’Alpin personnalisé s’immobilise sur la fosse")
+	motion.button_pressed = true
+	_click(panel.back)
+	_check(arcade.screen == arcade.Screen.HOME and arcade.garage.preview_coach == "alpin"
+		and not panel.is_visible_in_tree(), "Retour au cockpit avec la sélection du hangar")
+	options.set_alpin_style(Vector3i.ZERO)
+	motion.button_pressed = reduced

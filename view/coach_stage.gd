@@ -3,6 +3,7 @@ extends Node3D
 const CoachPose := preload("res://view/coach_pose.gd")
 const CoachCamera := preload("res://view/coach_camera.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
+const AlpinStyle := preload("res://view/alpin_style.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Daylight := preload("res://view/daylight.gd")
 const VehicleLights := preload("res://view/vehicle_lights.gd")
@@ -64,6 +65,7 @@ var _shadow_paint := ShaderMaterial.new()
 var _contact := preload("res://view/coach_contact.gd").new()
 var _silhouette := ShaderMaterial.new()
 var opacity := 1.0
+var _alpin_style := Vector3i.ZERO
 var _requested := "alpin"
 var _requested_locked := false
 var _displayed_locked := false
@@ -134,6 +136,14 @@ func add_start_previews(parent: Node3D, preview_camera: Camera3D, variants: Arra
 	weather.sample(preview_camera, 0.0, 0.5, false)
 	# Le fantôme change le mode de transparence de toute la carrosserie.
 	PaintedMesh.preview_transparency(parent, paints.values(), BaseMaterial3D.TRANSPARENCY_ALPHA_HASH, variants, false)
+
+func set_alpin_style(style: Vector3i) -> void:
+	if _alpin_style == style:
+		return
+	_alpin_style = style
+	if coach_id == "alpin" and is_node_ready():
+		_mount(coach_id)
+
 
 func set_coach(id: String, locked := false, cockpit := false) -> void:
 	for spec: Dictionary in MODELS.get_meta("fleet"):
@@ -262,7 +272,7 @@ func _part(key: String, parent: Node3D, body_layer := 0) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	if body_layer > 0:
 		part.set_layer_mask_value(body_layer, true)
-	var mesh := MODELS.get_item_mesh(MODELS.find_item_by_name(key))
+	var mesh := AlpinStyle.mesh(key, _alpin_style)
 	part.mesh = PaintedMesh.standard(mesh)
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in part.mesh.get_surface_count():

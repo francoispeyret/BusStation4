@@ -27,6 +27,7 @@ const PAINT := preload("res://view/biomes/course_paint.tres")
 
 var _props := Props.new()
 var _stage := Stage.new()
+var _alpin_style := Vector3i.ZERO
 var _effects := Effects.new()
 var _traffic := TrafficView.new()
 var _tire_tracks := TireTrackView.new()
@@ -197,10 +198,14 @@ func draw_previews(preview: SubViewport, progress: Callable) -> void:
 			progress.call(lerpf(0.50, 0.82, sqrt(fraction)) if lighting == 0 else lerpf(0.82, 0.97, fraction))
 	preview.queue_free()
 
+func set_alpin_style(style: Vector3i) -> void:
+	_alpin_style = style
+	_stage.set_alpin_style(style)
+
 func set_coach(id: String, locked := false, cockpit := false) -> void:
 	_stage.set_coach(id, locked, cockpit)
 
-func set_partner(run: Run, id: String) -> void:
+func set_partner(run: Run, id: String, profile_player := 0) -> void:
 	_partner = run
 	_stage.companion = run
 	if _partner_stage == null:
@@ -216,6 +221,11 @@ func set_partner(run: Run, id: String) -> void:
 		_driver_label = _new_driver_label()
 	else:
 		_partner_stage.set_coach(id)
+	# Les deux montages changent de pilote quand la caméra change de cible.
+	# La personnalisation reste sur le bus du profil de cette machine.
+	var profile_is_partner := run.player_index == profile_player
+	_stage.set_alpin_style(Vector3i.ZERO if profile_is_partner else _alpin_style)
+	_partner_stage.set_alpin_style(_alpin_style if profile_is_partner else Vector3i.ZERO)
 	_set_driver_label(_partner_label, run.player_index)
 	_set_driver_label(_driver_label, 1 - run.player_index)
 
@@ -225,6 +235,7 @@ func clear_partner() -> void:
 		return
 	_partner = null
 	_stage.companion = null
+	_stage.set_alpin_style(_alpin_style)
 	for node: Node3D in [_partner_stage, _partner_effects, _partner_label, _driver_label]:
 		node.hide()
 		node.queue_free()

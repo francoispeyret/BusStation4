@@ -14,6 +14,7 @@ const CareerUI := preload("res://ui/career_ui.gd")
 const Showcase := preload("res://ui/arcade/showcase.gd")
 const RaceScores := preload("res://ui/arcade/race_scores.gd")
 const Pixel := preload("res://ui/pixel.gd")
+const HangarMenu := preload("res://ui/hangar/hangar_menu.gd")
 const StationTravel := preload("res://ui/arcade/station_travel.gd")
 const Workshop := preload("res://ui/workshop.tscn")
 const Bench := preload("res://arcade/benchmark.gd")
@@ -60,6 +61,7 @@ var _race_coach := ""
 var _level_test_laps := -1
 var _workshop: Control
 var _travel: StationTravel
+var _hangar_menu: HangarMenu
 var _career_ui := CareerUI.new()
 
 @onready var menu: Menu = %Menu
@@ -286,6 +288,10 @@ func _create_stations() -> void:
 	_travel.setup(%Road, _workshop, %Road._stage.camera)
 	_travel.framed.connect(menu_layout.travel_frame)
 	_travel.arrived.connect(_arrived)
+	_hangar_menu = HangarMenu.new()
+	_travel.add_child(_hangar_menu)
+	_hangar_menu.setup(_travel.building, garage, %CabinetOptions, %HomeTitle.texture)
+	_hangar_menu.closed.connect(_visit.bind(0))
 
 
 func _close_workshop() -> void:
@@ -300,6 +306,11 @@ func _visit(index: int) -> void:
 		_home()
 	%DebugPanel.hide()
 	menu_layout.more = false
+	if index == 2:
+		_hangar_menu.prepare()
+	elif screen == Screen.HANGAR:
+		_hangar_menu.leave()
+		garage.refresh(run)
 	menu_layout.location = index
 	screen = [Screen.HOME, Screen.WORKSHOP, Screen.HANGAR][index]
 	if index == 0 and not _travel.moving and _travel.destination == 0:
@@ -317,6 +328,8 @@ func _arrived(index: int) -> void:
 	menu.update_focus_links()
 	if index == 0:
 		menu.focus_entry()
+	elif index == 2:
+		_hangar_menu.arrive()
 	else:
 		menu_layout.tabs[index].grab_focus()
 
@@ -658,7 +671,10 @@ func _input(event: InputEvent) -> void:
 	if screen == Screen.HANGAR or menu_layout.travelling:
 		if event.is_action_pressed("ui_cancel"):
 			get_viewport().set_input_as_handled()
-			_visit(0)
+			if screen == Screen.HANGAR and not menu_layout.travelling:
+				_hangar_menu.go_back()
+			else:
+				_visit(0)
 		return
 	if screen in [Screen.COOP_MENU, Screen.WORKSHOP]:
 		return
