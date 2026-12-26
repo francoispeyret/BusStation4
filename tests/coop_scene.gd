@@ -25,14 +25,24 @@ func _verify() -> void:
 	await process_frame
 	_check(game.get_node("%Coop").visible, "L’accès coop doit être visible à l’accueil.")
 	var style := Vector3i(27, 8, 6)
-	game.get_node("%CabinetOptions").set_alpin_style(style)
+	var lagon := Vector3i(12, 5, 9)
+	var options := game.get_node("%CabinetOptions")
+	options.set_coach_style("alpin", style)
+	options.set_coach_style("lagon", lagon)
 	game.get_node("%Coop").pressed.emit()
 	var menu: Node = game.coop.menu
 	menu.find_child(Session.KEYBOARD, true, false).pressed.emit()
 	var action1 := menu.find_child("ActionJ1", true, false) as Button
 	var action2 := menu.find_child("ActionJ2", true, false) as Button
 	var session: Session = game.coop.session
-	await _verify_guidance(menu, session)
+	var catalogue: Control = menu._catalogue
+	_check(catalogue._player_panels[0]._preview._style == style
+		and catalogue._player_panels[1]._preview._style == Vector3i.ZERO
+		and catalogue._tiles[1]._preview._style == lagon, "Le catalogue garde les livrées propres au profil de J1.")
+	catalogue._set_mouse_player(1)
+	_check(catalogue._tiles[1]._preview._style == Vector3i.ZERO, "Le second pilote choisit parmi les bus d’origine.")
+	catalogue._set_mouse_player(0)
+	await _verify_guidance(menu, session, options.coach_styles)
 	session.select_coach(0, "imperiale")
 	_check(session.players[0].coach == "alpin", "Le choix d’un bus verrouillé doit être refusé.")
 	session.select_coach(1, "alpin")
@@ -65,15 +75,19 @@ func _verify() -> void:
 		await physics_frame
 	_check(p1.phase == "driving" and p2.phase == "driving" and p2.intro_progress == 1.0,
 		"Les deux joueurs prennent le volant à la fin de la cinématique.")
-	_check(road._stage._alpin_style == style and road._partner_stage._alpin_style == Vector3i.ZERO,
+	_check(road._stage._style == style and road._partner_stage._style == Vector3i.ZERO,
 		"La livrée est celle du profil local.")
+	road.set_partner(p2, "lagon", 1)
+	_check(road._stage._style == Vector3i.ZERO and road._partner_stage._style == lagon,
+		"Sur le poste de l’invité LAN, seul le bus de J2 reçoit sa livrée.")
+	road.set_partner(p2, "lagon", 0)
 	# Simuler les deux permutations de caméra sans avancer la simulation.
 	for target in [1, 0]:
 		session.race._driver_index = target
 		game.coop.sync_camera()
 		var local: Node3D = road._partner_stage if target else road._stage
 		var other: Node3D = road._stage if target else road._partner_stage
-		_check(local.coach_id == "alpin" and local._alpin_style == style and other._alpin_style == Vector3i.ZERO,
+		_check(local.coach_id == "alpin" and local._style == style and other._style == Vector3i.ZERO,
 			"La livrée de J1 suit son bus lors d’un changement de pilote suivi.")
 	# Les contacts contrôlés ci-dessous utilisent les objets ajoutés par le test.
 	p1.objects.clear()
@@ -194,7 +208,7 @@ func _verify() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
-func _verify_guidance(menu: Control, session: Session) -> void:
+func _verify_guidance(menu: Control, session: Session, styles: Dictionary) -> void:
 	await process_frame
 	var first := menu.find_child("GuidageJ1", true, false) as Button
 	var second := menu.find_child("GuidageJ2", true, false) as Button
@@ -213,9 +227,12 @@ func _verify_guidance(menu: Control, session: Session) -> void:
 	_key(KEY_KP_7, false)
 	_check(first.button_pressed and second.button_pressed and session.players[1].guidance,
 		"Le pavé numérique règle le guidage de J2.")
-	menu.show_catalogue(Session.JOIN, [1], session.unlocked, session.players)
+	menu.show_catalogue(Session.JOIN, [1], session.unlocked, session.players, [], "", styles)
+	var panels: Array = menu._catalogue._player_panels
+	_check(panels[0]._preview._style == Vector3i.ZERO and panels[1]._preview._style == styles.lagon,
+		"Rejoindre un salon attribue les livrées locales à J2.")
 	_check(first.disabled and first.button_pressed and not second.disabled, "L’antenne distante reste visible en lecture seule.")
-	menu.show_catalogue(Session.KEYBOARD, [0, 1], session.unlocked, session.players)
+	menu.show_catalogue(Session.KEYBOARD, [0, 1], session.unlocked, session.players, [], "", styles)
 	first.button_pressed = false
 	second.button_pressed = false
 	_check(session.players.all(func(p): return not p.guidance and not p.ready),

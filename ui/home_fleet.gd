@@ -14,7 +14,7 @@ var _page_number := Label.new()
 var _hint := Label.new()
 var _choose := Button.new()
 var _fleet: Array
-var _alpin_style: Vector3i
+var _coach_styles: Dictionary
 var _current := 0
 var _selected := 0
 var _page := 0
@@ -58,8 +58,8 @@ func summary() -> String:
 
 
 func prepare(fleet: Array, current: int, selected: int, unlocked: Callable, reason: Callable,
-		alpin_style := Vector3i.ZERO) -> Button:
-	_alpin_style = alpin_style
+		coach_styles := {}) -> Button:
+	_coach_styles = coach_styles
 	_fleet = fleet
 	_current = current
 	_unlocked = unlocked
@@ -141,7 +141,7 @@ func _show_page(index: int) -> Button:
 		tile.get_node("Current").visible = i == _current and not locked
 		tile.get_node("Caption").text = spec.name
 		tile.queue_redraw()
-		tile.get_node("Preview").show_coach(spec, false, _alpin_style)
+		tile.get_node("Preview").show_coach(spec, false, _coach_styles.get(spec.id, Vector3i.ZERO))
 	_select(index % PAGE_SIZE)
 	return _grid.get_child(index % PAGE_SIZE) as Button
 

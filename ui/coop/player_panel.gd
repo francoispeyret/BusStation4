@@ -146,7 +146,7 @@ func set_host(ips: PackedStringArray, port: int) -> void:
 
 
 func show_driver(entry: Dictionary, spec: Dictionary, hint: String, local: bool, selected: bool,
-		driver: String, shortcuts: String) -> void:
+		driver: String, shortcuts: String, style: Vector3i) -> void:
 	var prefix := "J%d" % (_player + 1)
 	if not local:
 		driver = "Hôte" if _player == 0 else "Invité"
@@ -160,7 +160,7 @@ func show_driver(entry: Dictionary, spec: Dictionary, hint: String, local: bool,
 	_guidance.add_theme_font_size_override("font_size", Pixel.font_size(18 if _guidance.text.length() >= 13 else 21))
 	_coach.text = spec.get("name", "Choisis un bus" if local else "Joueur distant")
 	_coach.tooltip_text = spec.get("name", "")
-	_preview.show_coach(spec, false)
+	_preview.show_coach(spec, false, style)
 	_controls.text = hint if local else _remote_status(entry)
 	_controls.tooltip_text = _controls.text
 	_action.visible = local

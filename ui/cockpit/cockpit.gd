@@ -199,7 +199,7 @@ func set_avatar(avatar: int) -> void:
 
 func set_coach(spec: Dictionary, locked: bool) -> void:
 	# Comme dans le catalogue, le véhicule reste identifiable sous le cadenas.
-	_preview.show_coach(spec, false, _options.alpin_style)
+	_preview.show_coach(spec, false, _options.coach_style(spec.id))
 	_parts.Lock.visible = locked
 	for part in [_parts.Play, _parts.Cinematic]:
 		part.material_override.set_shader_parameter(&"locked", locked)

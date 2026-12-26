@@ -10,7 +10,7 @@ const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
 	"dragon", "licorne", "neon", "dragster", "militaire", "crs", "pompier"]
 const STARTER_COACH_COUNT := 4
 # Indices de peinture, de roues et d’autocollants, sans charger la flotte 3D.
-const ALPIN_COUNTS := Vector3i(30, 10, 10)
+const STYLE_COUNTS := Vector3i(30, 10, 10)
 const TAXI_REWARD_COACH := "imperiale"
 const ALIEN_LEGACY_REWARD_COACH := "belvedere"
 const ALIEN_REWARD_COACH := "lilas"
@@ -26,13 +26,14 @@ const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1, "msaa": MSAA_AUTO,
 	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
 	"reduced_motion": false, "fullscreen": true, "show_fps": false, "share_scores": true,
-	"keyboard": {}, "guidance": false, "talent_points": 0, "talent_ranks": {}, "alpin_style": [0, 0, 0],
+	"keyboard": {}, "guidance": false, "talent_points": 0, "talent_ranks": {},
 }
-const PLAYER_KEYS := ["coach", "guidance", "share_scores", "talent_points", "talent_ranks", "alpin_style"]
+const PLAYER_KEYS := ["coach", "guidance", "share_scores", "talent_points", "talent_ranks"]
 
 static var _version_pattern := RegEx.create_from_string("^[0-9]+[.][0-9]+[.][0-9]+([-+][a-zA-Z0-9.+-]+)?$")
 
 var values := DEFAULTS.duplicate()
+var coach_styles: Dictionary[String, Vector3i] = {}
 var completed_quests := {}
 var quest_bests: Dictionary[String, int] = {}
 var unlocked_powers: Array[String] = []
@@ -90,6 +91,56 @@ func _init(directory: String, settings_directory := "") -> void:
 	_merge_powers(previous.earned())
 	if player is Dictionary:
 		_merge_powers(player.get("unlocked_powers"))
+		_read_coach_styles(player)
+
+
+static func _valid_style(value: Variant) -> bool:
+	if not value is Array or value.size() != 3:
+		return false
+	for i in 3:
+		if not _whole(value[i]) or value[i] < 0 or value[i] >= STYLE_COUNTS[i]:
+			return false
+	return true
+
+
+func _read_coach_styles(profile: Dictionary) -> void:
+	var styles = profile.get("coach_styles")
+	if not styles is Dictionary:
+		styles = {}
+	# Les premiers hangars ne proposaient que L’Alpin.
+	if not styles.has("alpin") and profile.has("alpin_style"):
+		styles.alpin = profile.alpin_style
+	for id: String in COACHES:
+		var raw = styles.get(id)
+		if _valid_style(raw):
+			var style := Vector3i(int(raw[0]), int(raw[1]), int(raw[2]))
+			if style != Vector3i.ZERO:
+				coach_styles[id] = style
+
+
+func set_coach_style(id: String, style: Vector3i) -> bool:
+	var raw := [style.x, style.y, style.z]
+	# Le profil peut préparer une livrée avant de gagner la clé. Cette écriture
+	# ne touche ni au bus sélectionné, ni aux fichiers de déblocage.
+	if _base_dir.is_empty() or id not in COACHES or not _valid_style(raw):
+		return false
+	if style == Vector3i.ZERO:
+		coach_styles.erase(id)
+	else:
+		coach_styles[id] = style
+	# Ne remplacer que la livrée modifiée, y compris si une autre session a écrit entre-temps.
+	var profile = _editable_cabinet(_player_path)
+	if profile == null:
+		return false
+	if not profile.get("coach_styles") is Dictionary:
+		profile.coach_styles = {}
+	if id == "alpin":
+		profile.erase("alpin_style")
+	if style == Vector3i.ZERO:
+		profile.coach_styles.erase(id)
+	else:
+		profile.coach_styles[id] = raw
+	return write_json(_player_path, profile)
 
 
 func _merge_powers(kinds: Variant) -> void:
@@ -336,13 +387,6 @@ static func _valid(key: String, value: Variant) -> bool:
 	match key:
 		"keyboard": return value is Dictionary and Keyboard.valid(value)
 		"coach": return value in COACHES
-		"alpin_style":
-			if not value is Array or value.size() != 3:
-				return false
-			for i in 3:
-				if not _whole(value[i]) or value[i] < 0 or value[i] >= ALPIN_COUNTS[i]:
-					return false
-			return true
 		"detail": return value in DETAILS
 		"targetFps": return _whole(value) and int(value) in FPS
 		"resolutionScale": return _whole(value) and int(value) in SCALES

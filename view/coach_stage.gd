@@ -3,7 +3,7 @@ extends Node3D
 const CoachPose := preload("res://view/coach_pose.gd")
 const CoachCamera := preload("res://view/coach_camera.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
-const AlpinStyle := preload("res://view/alpin_style.gd")
+const Style := preload("res://view/coach_style.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Daylight := preload("res://view/daylight.gd")
 const VehicleLights := preload("res://view/vehicle_lights.gd")
@@ -65,7 +65,8 @@ var _shadow_paint := ShaderMaterial.new()
 var _contact := preload("res://view/coach_contact.gd").new()
 var _silhouette := ShaderMaterial.new()
 var opacity := 1.0
-var _alpin_style := Vector3i.ZERO
+var _coach_styles := {}
+var _style := Vector3i.ZERO
 var _requested := "alpin"
 var _requested_locked := false
 var _displayed_locked := false
@@ -137,11 +138,9 @@ func add_start_previews(parent: Node3D, preview_camera: Camera3D, variants: Arra
 	# Le fantôme change le mode de transparence de toute la carrosserie.
 	PaintedMesh.preview_transparency(parent, paints.values(), BaseMaterial3D.TRANSPARENCY_ALPHA_HASH, variants, false)
 
-func set_alpin_style(style: Vector3i) -> void:
-	if _alpin_style == style:
-		return
-	_alpin_style = style
-	if coach_id == "alpin" and is_node_ready():
+func set_coach_styles(styles: Dictionary) -> void:
+	_coach_styles = styles
+	if is_node_ready() and _style != _coach_styles.get(coach_id, Vector3i.ZERO):
 		_mount(coach_id)
 
 
@@ -197,6 +196,7 @@ func _mount(id: String) -> void:
 			model = spec
 			break
 	coach_id = model.id
+	_style = _coach_styles.get(coach_id, Vector3i.ZERO)
 	_body_pose = CoachPose.new(coach, model)
 	_contact.mount(model)
 	_displayed_locked = _requested_locked
@@ -272,7 +272,7 @@ func _part(key: String, parent: Node3D, body_layer := 0) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	if body_layer > 0:
 		part.set_layer_mask_value(body_layer, true)
-	var mesh := AlpinStyle.mesh(key, _alpin_style)
+	var mesh := Style.mesh(key, _style)
 	part.mesh = PaintedMesh.standard(mesh)
 	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in part.mesh.get_surface_count():

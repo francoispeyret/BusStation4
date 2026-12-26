@@ -370,25 +370,42 @@ func check_hangar(arcade: Node) -> void:
 	for i in 3:
 		_click(panel.actions[i])
 		await _tree.process_frame
-		_check(panel.category == i and panel.samples.size() == Store.ALPIN_COUNTS[i], "Catalogue de la catégorie %d" % i)
+		_check(panel.category == i and panel.samples.size() == Store.STYLE_COUNTS[i], "Catalogue de la catégorie %d" % i)
 		_click(panel.samples[style[i]])
-		_check(options.alpin_style[i] == style[i] and panel.samples[style[i]].chosen,
+		_check(options.coach_style("alpin")[i] == style[i] and panel.samples[style[i]].chosen,
 			"La pièce choisie est appliquée immédiatement")
 		_key(KEY_ESCAPE, true)
 		_key(KEY_ESCAPE, false)
 		_check(panel.category == -1 and panel.actions[i].has_focus(), "Échap referme le catalogue")
-	_check(scene.coach._style == style and arcade.get_node("%Road")._stage._alpin_style == style,
+	_check(scene.coach._style == style and arcade.get_node("%Road")._stage._style == style,
 		"Le bus exposé et le bus de course partagent la personnalisation")
 	_click(panel.rack.arrows[0])
 	_check(panel.rack.page == 2 and scene.keys[2].visible and not scene.keys[3].visible,
 		"La dernière page laisse les crochets inutilisés vides")
 	_click(panel.rack.hooks[2])
-	_check(scene.coach.coach_id == "pompier" and panel.actions[0].disabled and options.get_coach() == "alpin",
+	_check(scene.coach.coach_id == "pompier" and panel._hints.visible and options.get_coach() == "alpin",
 		"L’aperçu d’une clé verrouillée conserve le dernier bus jouable")
+	_click(panel.actions[2])
+	await _tree.process_frame
+	_click(panel.samples[7])
+	_click(panel.back)
+	_check(scene.coach._style == Vector3i(0, 0, 7) and options.coach_style("pompier") == scene.coach._style
+		and not options.is_coach_unlocked("pompier") and options.get_coach() == "alpin"
+		and arcade.garage.preview_coach == "alpin", "Décorer le bus pompier ne débloque pas sa conduite")
 	_click(panel.rack.arrows[1])
 	_click(panel.rack.hooks[1])
 	_check(options.get_coach() == "lagon" and scene.coach.coach_id == "lagon"
-		and panel.actions[1].disabled, "Les clés disponibles changent de bus sans ouvrir de catalogue")
+		and not panel.actions[1].disabled and panel.category == -1, "La clé du Combi ouvre son atelier")
+	var combi := Vector3i(3, 5, 9)
+	for i in 3:
+		_click(panel.actions[i])
+		await _tree.process_frame
+		_check(panel.samples.size() == Store.STYLE_COUNTS[i] and panel.samples[0].chosen,
+			"Le Combi a son propre catalogue")
+		_click(panel.samples[combi[i]])
+		_click(panel.back)
+	_check(scene.coach._style == combi and options.coach_style("lagon") == combi
+		and options.coach_style("alpin") == style, "Chaque clé conserve ses trois choix")
 	motion.button_pressed = false
 	var parked: Transform3D = scene.coach.transform
 	var eye: Transform3D = scene.camera.transform
@@ -431,13 +448,15 @@ func check_hangar(arcade: Node) -> void:
 	scene._process(.25)
 	var moving: Transform3D = scene.coach.transform
 	_click(panel.rack.hooks[2])
-	_check(scene.coach.transform == moving and scene._pending.coach_id == "ecolier",
+	_check(scene.coach.transform == moving and scene._pending.coach_id == "ecolier"
+		and scene._pending._style == Vector3i.ZERO,
 		"Changer de clé en cours de départ laisse le bus continuer sa manœuvre")
 	scene._process(1.25)
 	_check(scene._pending == null and scene.coach.coach_id == "ecolier",
 		"La transition depuis la vue de profil tient aussi en 1,5 s")
 	_click(panel.rack.hooks[1])
 	scene._process(.9)
+	_check(scene._pending._style == combi, "Le Combi revient avec ses trois pièces")
 	_click(panel.rack.hooks[0])
 	motion.button_pressed = true
 	_check(scene._pending == null and scene.coach.coach_id == "alpin" and scene.camera.transform.is_equal_approx(eye)
@@ -445,5 +464,7 @@ func check_hangar(arcade: Node) -> void:
 	_click(panel.back)
 	_check(arcade.screen == arcade.Screen.HOME and arcade.garage.preview_coach == "alpin"
 		and not panel.is_visible_in_tree(), "Retour au cockpit avec la sélection du hangar")
-	options.set_alpin_style(Vector3i.ZERO)
+	options.set_coach_style("alpin", Vector3i.ZERO)
+	options.set_coach_style("lagon", Vector3i.ZERO)
+	options.set_coach_style("pompier", Vector3i.ZERO)
 	motion.button_pressed = reduced

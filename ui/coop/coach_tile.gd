@@ -10,6 +10,7 @@ var _locked := false
 var _on_paper: bool
 var spec: Dictionary
 var _preview: Preview
+var _style := Vector3i.ZERO
 var _label: Label
 var _markers: Array[Label] = []
 
@@ -62,10 +63,13 @@ func _ready() -> void:
 func _show_preview() -> void:
 	# La miniature conserve son rendu lors des changements de page.
 	if is_visible_in_tree():
-		_preview.show_coach(spec, false)
+		_preview.show_coach(spec, false, _style)
 
 
-func refresh(choices: Array[String], locked: bool, selectable: bool) -> void:
+func refresh(choices: Array[String], locked: bool, selectable: bool, style: Vector3i) -> void:
+	if _style != style:
+		_style = style
+		_show_preview()
 	var active := choices.find(spec.id)
 	for player in 2:
 		_markers[player].visible = choices[player] == spec.id

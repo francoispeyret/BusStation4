@@ -153,7 +153,15 @@ func _exercise() -> void:
 	_check_mirror("Lia", 5)
 	var guidance: Button = game.get_node("%Guidance")
 	guidance.button_pressed = true
+	var style := Vector3i(16, 2, 4)
+	profile.set_coach_style("lagon", style)
 	game.get_node("%Next").pressed.emit()
+	_check(cabin._preview._style == style, "Le tableau de bord montre le Combi de Lia")
+	game.get_node("%Garage").pressed.emit()
+	_check(game.get_node("%HomeFleet/Grid/Bus1/Preview")._style == style
+		and game.get_node("%HomeFleet/Grid/Bus0/Preview")._style == Vector3i.ZERO,
+		"Chaque miniature du catalogue utilise les pièces du bon bus")
+	game.menu.close_panel()
 	profile.unlock_coach(Store.TAXI_REWARD_COACH)
 	profile.acknowledge_coach_reveal(Store.TAXI_REWARD_COACH)
 	profile.complete_quest("tickets_10")
@@ -191,6 +199,8 @@ func _exercise() -> void:
 		"Modifier une fiche conserve la sélection sans connecter le joueur")
 	_create(0, "Noé", 2)
 	_check_mirror("Noé", 2)
+	_check(profile.coach_styles.is_empty() and cabin._preview._style == Vector3i.ZERO,
+		"Le nouveau pilote retrouve les bus d’origine")
 	_check(not guidance.button_pressed and not game.run.guidance_enabled,
 		"Le guidage de Lia ne s’applique pas au nouveau profil")
 	_check(game.garage.preview_coach == "alpin" and not profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)
@@ -226,6 +236,8 @@ func _exercise() -> void:
 	_check(game.menu.profile.name == "Mia" and menu.text.is_empty() and menu.icon == avatar.icon,
 		"Le profil modifié garde son nom et affiche seulement son avatar")
 	_check(guidance.button_pressed, "Le profil retrouve son guidage")
+	_check(cabin._preview._style == style and game.get_node("%Road")._stage._style == style,
+		"Le profil retrouve sa livrée sur le tableau de bord et sur la route")
 	guidance.button_pressed = false
 	_check(game.active_slot == 1 and game.garage.preview_coach == "lagon" and profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)
 		and not game.garage.revealing and not profile.is_coach_unlocked(Store.SPIDER_REWARD_COACH)
@@ -248,6 +260,7 @@ func _exercise() -> void:
 	if rows.get_child_count() == 1:
 		rows.get_child(0).pressed.emit()
 	_check(game.screen == game.Screen.PAUSED and game._race_coach == "lagon", "Reprise après modification du profil")
+	_check(game.get_node("%Road")._stage._style == style, "La course sauvegardée retrouve les pièces du pilote")
 	_check(game.run.guidance_enabled, "La reprise respecte le guidage de la course sauvegardée")
 	game._home()
 	_check(not guidance.button_pressed, "La reprise n’a pas remplacé le choix du profil")

@@ -1,6 +1,6 @@
 extends Node3D
 ## Le train roulant suit le sol. Seule la carrosserie se déforme.
-const Style := preload("res://view/alpin_style.gd")
+const Style := preload("res://view/coach_style.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Maneuver := preload("res://view/hangar/maneuver.gd")
 const Lights := preload("res://view/vehicle_lights.gd")
@@ -63,7 +63,7 @@ func mount(spec: Dictionary, style: Vector3i) -> void:
 	contact.material_override = shade
 	contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(contact)
-	scale = Vector3.ONE * minf(1.0, minf(6.7 / spec.length, 3.78 / spec.height))
+	scale = Vector3.ONE * minf(1.0, minf(6.06 / spec.length, 3.78 / spec.height))
 	place(0.0)
 
 
@@ -83,8 +83,15 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 
 
 func place(inspection := 0.0) -> void:
-	position = CENTER + Vector3.BACK * (inspection * .47)
-	rotation.y = Maneuver.PARK - inspection * .7
+	# De profil, cadrer les petits combis de plus près. Les cars longs et l’aile
+	# du Dragon doivent tenir entre les échantillons et la première clé.
+	var depth := clampf((5.69 - dimensions.z * scale.x) * 1.65, -.67, 1.53)
+	var lateral := -.14
+	if coach_id == "dragon":
+		lateral = -.29
+		depth = -.79
+	position = CENTER + Vector3(lateral, 0, depth) * inspection
+	rotation.y = Maneuver.PARK - inspection * .78
 	_body.transform = Transform3D.IDENTITY
 	_reverse.light_energy = 0.0
 	if _hinge:

@@ -51,17 +51,15 @@ var show_fps: bool:
 	get: return _store.values.show_fps
 var share_scores: bool:
 	get: return _store.values.share_scores
-var alpin_style: Vector3i:
-	get:
-		var style: Array = _store.values.alpin_style
-		return Vector3i(int(style[0]), int(style[1]), int(style[2]))
+var coach_styles: Dictionary:
+	get: return _store.coach_styles.duplicate()
 
 
 func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	_road = road
 	_profiles = Profiles.new(directory)
 	_store = store if store != null else Store.new(directory)
-	_apply_alpin_style(Vector3i.ZERO)
+	_apply_coach_styles({})
 	Style.setup(self)
 	%Clavier.setup(_store.values.keyboard)
 	%Clavier.changed.connect(func(changes: Dictionary): _change("keyboard", changes))
@@ -105,9 +103,9 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 
 
 func switch_profile(store: Store) -> void:
-	var previous := alpin_style
+	var previous := coach_styles
 	_store = store
-	_apply_alpin_style(previous)
+	_apply_coach_styles(previous)
 	%SaveState.hide()
 	%Ranking.clear()
 	setup_world(_world_configured, share_scores)
@@ -240,17 +238,21 @@ func set_coach(id: String) -> void:
 		_change("coach", id)
 
 
-func set_alpin_style(style: Vector3i) -> void:
-	var previous := alpin_style
-	if style == previous:
+func coach_style(id: String) -> Vector3i:
+	return _store.coach_styles.get(id, Vector3i.ZERO)
+
+
+func set_coach_style(id: String, style: Vector3i) -> void:
+	if style == coach_style(id):
 		return
-	%SaveState.visible = not _store.set_value("alpin_style", [style.x, style.y, style.z])
-	_apply_alpin_style(previous)
+	var previous := coach_styles
+	%SaveState.visible = not _store.set_coach_style(id, style)
+	_apply_coach_styles(previous)
 
 
-func _apply_alpin_style(previous: Vector3i) -> void:
-	if _road and previous != alpin_style:
-		_road.set_alpin_style(alpin_style)
+func _apply_coach_styles(previous: Dictionary) -> void:
+	if _road and previous != _store.coach_styles:
+		_road.set_coach_styles(coach_styles)
 
 
 func is_coach_unlocked(id: String) -> bool:

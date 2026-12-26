@@ -8,11 +8,11 @@ var failed := false
 
 class RoadStub extends Node:
 	var detail := -1
-	var styles: Array[Vector3i] = []
+	var styles: Array[Dictionary] = []
 	func set_detail(level: int) -> void:
 		detail = level
-	func set_alpin_style(style: Vector3i) -> void:
-		styles.append(style)
+	func set_coach_styles(choices: Dictionary) -> void:
+		styles.append(choices)
 
 
 func _initialize() -> void:
@@ -218,41 +218,59 @@ func _check_world_scores(options, directory: String) -> void:
 	panel.hide()
 
 
-func _check_alpin_style() -> void:
+func _check_coach_styles() -> void:
 	var first := DirAccess.create_temp("bs4-alpin-")
 	var second := DirAccess.create_temp("bs4-alpin-")
 	var directory := first.get_current_dir()
 	var path := directory.path_join("cabinet.json")
-	var store := Store.new(directory)
 	for invalid in [null, {}, 1, [], [1, 2], [1, 2, 3, 4], ["4", 1, 3], [3, false, 1],
 			[1, 2, 0.4], [-1, 2, 3], [30, 0, 0], [1, 10, 0], [1, 2, 10]]:
-		_check(not store.set_value("alpin_style", invalid), "Choix hors catalogue refusé")
-	Store.write_json(path, {"alpin_style": [4, -1, 1], "coach": "lagon", "future": 42})
-	store = Store.new(directory)
-	_check(store.values.alpin_style == [0, 0, 0] and store.values.coach == "lagon",
-		"Un style illisible conserve le bus et restaure les pièces d’origine")
-	store.set_value("alpin_style", [29, 9, 9])
+		_check(not Store._valid_style(invalid), "Choix hors catalogue refusé")
+	Store.write_json(path, {"alpin_style": [29, 9, 9], "coach": "lagon", "future": 42})
 	var road := RoadStub.new()
 	root.add_child(road)
 	var options := Options.instantiate()
 	root.add_child(options)
 	options.setup(road, directory, Store.new(directory))
 	var last := Vector3i(29, 9, 9)
-	_check(options.alpin_style == last and road.styles == [last], "Style chargé avant le départ")
-	options.set_alpin_style(last)
+	_check(options.coach_style("alpin") == last and road.styles == [{"alpin": last}]
+		and options.coach_style("lagon") == Vector3i.ZERO, "Reprise du premier hangar avant le départ")
+	options.set_coach_style("alpin", last)
 	options.set_coach("alpin")
 	options.switch_profile(Store.new(directory))
-	_check(road.styles == [last], "Aucun remontage des mêmes pièces")
-	options.switch_profile(Store.new(second.get_current_dir(), directory))
-	_check(options.alpin_style == Vector3i.ZERO and road.styles.back() == Vector3i.ZERO,
-		"Les choix du premier profil restent séparés des réglages communs")
+	_check(road.styles.size() == 1, "Aucun remontage des mêmes pièces")
 	var custom := Vector3i(22, 7, 5)
-	options.set_alpin_style(custom)
-	options.switch_profile(Store.new(directory))
+	options.set_coach_style("lagon", custom)
+	var stale := Store.new(directory)
+	_check(stale.coach_styles == {"alpin": last, "lagon": custom}
+		and not stale.set_coach_style("inconnu", custom)
+		and not stale.set_coach_style("lagon", Store.STYLE_COUNTS), "Choix propres à chaque bus disponible")
+	options.set_coach_style("alpin", Vector3i.ZERO)
+	_check(stale.set_coach_style("ecolier", last)
+		and Store.new(directory).coach_styles == {"lagon": custom, "ecolier": last},
+		"Une seconde session préserve le retour de L’Alpin aux pièces d’origine")
 	options.switch_profile(Store.new(second.get_current_dir(), directory))
-	_check(road.styles == [last, Vector3i.ZERO, custom, last, custom]
-		and options.alpin_style == custom and Store.read_json(path).future == 42,
-		"Les trois choix de chaque profil suivent le joueur après relecture")
+	_check(options.coach_styles.is_empty() and road.styles.back().is_empty(),
+		"Les choix du premier profil restent séparés des réglages communs")
+	options.set_coach_style("lagon", last)
+	options.switch_profile(Store.new(directory))
+	_check(road.styles.back() == {"lagon": custom, "ecolier": last}, "Toutes les livrées suivent le profil actif")
+	options.switch_profile(Store.new(second.get_current_dir(), directory))
+	options.coach_styles.clear()
+	_check(road.styles.back() == {"lagon": last} and options.coach_style("lagon") == last
+		and Store.read_json(path).future == 42, "La copie des styles laisse le profil intact")
+	Store.write_json(path, {"coach_styles": {"alpin": [4, -1, 1], "lagon": [5, 6, 7], "bad": [1, 2, 3]}})
+	_check(Store.new(directory).coach_styles == {"lagon": Vector3i(5, 6, 7)},
+		"Les entrées invalides n’altèrent pas les autres choix")
+	var fleet := Store.new(directory)
+	for i in Store.COACHES.size():
+		var id: String = Store.COACHES[i]
+		_check(fleet.set_coach_style(id, Vector3i(i + 1, i % 10, 9 - i % 10)), "Personnalisation de " + id)
+	var restored := Store.new(directory)
+	_check(not restored.is_coach_unlocked("pompier") and not restored.set_value("coach", "pompier"),
+		"La livrée du bus pompier ne donne ni sa clé ni le droit de le conduire")
+	_check(restored.coach_styles == fleet.coach_styles and fleet.coach_styles.size() == Store.COACHES.size(),
+		"Les dix-neuf bus conservent leurs propres pièces après relecture")
 	options.queue_free()
 	road.queue_free()
 
@@ -307,7 +325,7 @@ func _check_rankings() -> void:
 
 
 func _exercise() -> void:
-	_check_alpin_style()
+	_check_coach_styles()
 	var temp := DirAccess.create_temp("bs4-cabinet-")
 	if not temp:
 		printerr("Impossible de créer un stockage de test.")

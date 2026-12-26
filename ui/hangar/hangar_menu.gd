@@ -1,11 +1,11 @@
 extends Control
-## L’aperçu d’une clé verrouillée reste local au hangar.
+## Chaque bus a son atelier. Seule une clé débloquée change le bus de la prochaine course.
 signal closed
 
 const Building := preload("res://view/hangar/hangar.gd")
 const Garage := preload("res://ui/arcade/garage.gd")
 const Options := preload("res://ui/cabinet_options.gd")
-const Style := preload("res://view/alpin_style.gd")
+const Catalogue := preload("res://ui/hangar/catalogue.gd")
 const Choice := preload("res://ui/hangar/choice.gd")
 const KeyBoard := preload("res://ui/hangar/key_board.gd")
 const Pixel := preload("res://ui/pixel.gd")
@@ -19,6 +19,8 @@ var _scene: Building
 var _garage: Garage
 var _options: Options
 var _preview := -1
+var _id: String
+var _catalogue: Array
 var _refresh_pending := false
 var _controls := Control.new()
 var _hints := Label.new()
@@ -98,19 +100,12 @@ func prepare() -> void:
 func arrive() -> void:
 	show()
 	_arrange()
-	_focus_start()
+	actions[0].grab_focus()
 
 
 func leave() -> void:
 	hide()
 	_scene.inspect(false, true)
-
-
-func _focus_start() -> void:
-	if not actions[0].disabled:
-		actions[0].grab_focus()
-	else:
-		rack.hooks[_preview % KeyBoard.COUNT].grab_focus()
 
 
 func select(index: int) -> void:
@@ -129,33 +124,27 @@ func select(index: int) -> void:
 func _show_bus(instant: bool) -> void:
 	var spec: Dictionary = _garage.fleet[_preview]
 	_overview(instant or _options.reduced_motion)
-	_scene.display(spec, _options.alpin_style, instant or _options.reduced_motion)
+	_id = spec.id
+	_scene.display(spec, _options.coach_style(_id), instant or _options.reduced_motion)
 	rack.select(_preview)
 	_refresh_pending = not (instant or _options.reduced_motion)
 	if not _refresh_pending:
-		_refresh_actions()
+		_refresh_hint()
 	if not instant:
 		rack.hooks[_preview % KeyBoard.COUNT].grab_focus()
 
 
-func _refresh_actions() -> void:
+func _refresh_hint() -> void:
 	_refresh_pending = false
-	var spec: Dictionary = _garage.fleet[_preview]
-	var locked := not _options.is_coach_unlocked(spec.id)
-	for action in actions:
-		action.disabled = spec.id != "alpin" or locked
-		action.focus_mode = FOCUS_NONE if action.disabled else FOCUS_ALL
-		action.mouse_default_cursor_shape = CURSOR_ARROW if action.disabled else CURSOR_POINTING_HAND
-		action.queue_redraw()
-	_hints.visible = actions[0].disabled
-	_hints.text = ("Bus verrouillé\n" + _garage.lock_reason(spec.id)) if locked \
-		else "Choisis L’Alpin pour le personnaliser."
+	_hints.visible = not _options.is_coach_unlocked(_id)
+	if _hints.visible:
+		_hints.text = "Conduite verrouillée\n" + _garage.lock_reason(_id)
 
 
 func _clear_aisle(t: float) -> void:
 	# Laisser voir l'arrivée depuis la gauche et le braquage des roues.
 	if _refresh_pending and t >= .09:
-		_refresh_actions()
+		_refresh_hint()
 	var opacity := 1.0 - smoothstep(.0, .09, t) + smoothstep(.86, .98, t)
 	_controls.modulate.a = opacity
 	_controls.visible = category < 0 and opacity > .0
@@ -184,7 +173,7 @@ func go_back() -> void:
 
 
 func open(which: int) -> void:
-	if category != -1 or _refresh_pending or actions[which].disabled:
+	if category != -1 or _refresh_pending:
 		return
 	category = which
 	_scene.inspect(category != 0, _options.reduced_motion)
@@ -192,19 +181,22 @@ func open(which: int) -> void:
 	_heading.text = Choice.CATEGORIES[which]
 	var columns: int = [6, 5, 2][which]
 	var tile: Vector2 = [Vector2(53, 53), Vector2(75, 75), Vector2(166, 75)][which]
-	var count: int = [Style.PAINTS.size(), Style.WHEELS.size(), Style.STICKERS.size()][which]
+	_catalogue = Catalogue.options(_id, which)
+	var count := _catalogue.size()
 	var step := tile + Vector2(12, 12)
 	_picker.size = Vector2(40, 125) + step * Vector2(columns, ceili(count / float(columns)))
 	_picker.show()
 	_description.position = Vector2(25, _picker.size.y - 51)
+	_description.clip_text = true
+	_description.size.x = _picker.size.x - 50
 	for i in count:
 		var sample := Choice.new(Choice.Kind.SWATCH if which == 0 else Choice.Kind.MODEL, i)
 		sample.size = tile
 		sample.position = Vector2(26, 72) + step * Vector2(i % columns, floori(i / float(columns)))
 		if which == 0:
-			sample.pigment = Style.PAINTS[i].color
+			sample.pigment = _catalogue[i].color
 		else:
-			sample.thumbnail = Style.thumbnail(which, i)
+			sample.thumbnail = Catalogue.preview(_id, which, i)
 		_picker.add_child(sample)
 		samples.append(sample)
 		sample.accessibility_name = _title(i)
@@ -215,34 +207,35 @@ func open(which: int) -> void:
 		sample.focus_exited.connect(_describe)
 	_arrange()
 	_mark_selection()
-	samples[_options.alpin_style[which]].grab_focus()
+	samples[_options.coach_style(_id)[which]].grab_focus()
 
 
 func _title(index: int) -> String:
 	if category == 0:
-		var paint: Dictionary = Style.PAINTS[index]
+		var paint: Dictionary = _catalogue[index]
 		return "%s   ·   %s" % [paint.name, paint.finish]
-	return Style.WHEELS[index] if category == 1 else Style.STICKERS[index]
+	return _catalogue[index]
 
 
 func _describe(index := -1) -> void:
 	if category >= 0:
-		_description.text = _title(index if index >= 0 else _options.alpin_style[category])
+		_description.text = _title(index if index >= 0 else _options.coach_style(_id)[category])
 
 
 func apply(index: int) -> void:
-	var style := _options.alpin_style
+	var style := _options.coach_style(_id)
 	if category == -1 or style[category] == index:
 		return
 	style[category] = index
-	_options.set_alpin_style(style)
-	_scene.display(_garage.fleet[_preview], _options.alpin_style, true)
+	_options.set_coach_style(_id, style)
+	_scene.display(_garage.fleet[_preview], _options.coach_style(_id), true)
 	_mark_selection()
 
 
 func _mark_selection() -> void:
+	var selected := _options.coach_style(_id)[category]
 	for sample in samples:
-		sample.chosen = sample.index == _options.alpin_style[category]
+		sample.chosen = sample.index == selected
 	_describe()
 
 

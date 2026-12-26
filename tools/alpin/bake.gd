@@ -2,7 +2,7 @@ extends SceneTree
 ## Convertit les pièces Blender dans le repère et les matériaux de la flotte.
 const FLEET := preload("res://view/arcade_meshes.res")
 const SOURCE := "res://build/alpin/parts.glb"
-const OUTPUT := "res://view/alpin_parts.res"
+const OUTPUT := "res://view/styles/alpin.res"
 
 var parts := MeshLibrary.new()
 
@@ -27,12 +27,16 @@ func _initialize() -> void:
 			for side: int in [-1, 1]:
 				var piece := _surface(wheel)
 				_add_piece(piece, data, side)
-				_save(key + ("L" if side < 0 else "R"), piece)
+				_save("Wheel46" + ("L" if side < 0 else "R") + key.right(1), piece)
 		else:
 			var piece := _surface(enamel)
 			for side: int in [-1, 1]:
 				_add_piece(piece, data, side)
-			_save(key, piece)
+			_save("alpin/" + key, piece)
+	var wheels := {}
+	for axle: Dictionary in FLEET.get_meta("fleet")[0].wheels:
+		wheels[axle.key] = "Wheel46L" if axle.x < 0 else "Wheel46R"
+	parts.set_meta("wheels", wheels)
 	print(parts.get_item_list().size(), " maillages de L’Alpin")
 	quit(ResourceSaver.save(parts, OUTPUT, ResourceSaver.FLAG_COMPRESS))
 
@@ -72,7 +76,7 @@ func _split_panels(data: Array, paint: StandardMaterial3D) -> void:
 	# Le GLB de la flotte réunit l’émail rouge, les garnitures et le motif sur une même
 	# surface. La version neutre garde les ombres peintes des passages de roue et ouïes.
 	var surfaces := {}
-	for key in ["Trim", "Red", "Base", "Vinyl0"]:
+	for key in ["Trim", "Stock", "Base", "Vinyl0"]:
 		surfaces[key] = _surface(paint)
 	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
 	var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
@@ -82,17 +86,17 @@ func _split_panels(data: Array, paint: StandardMaterial3D) -> void:
 			and _mountains(points[index[i + 2]])
 		var ink := colors[index[i]]
 		var red := ink.s > 0.45 and ink.r > 0.25 and (ink.h < 0.022 or ink.h > 0.94)
-		var key := "Vinyl0" if mountain else ("Red" if red else "Trim")
+		var key := "Vinyl0" if mountain else ("Stock" if red else "Trim")
 		for j in 3:
 			var k := index[i + j]
 			var color := colors[k]
 			surfaces[key].set_color(color)
 			surfaces[key].set_normal(data[Mesh.ARRAY_NORMAL][k])
 			surfaces[key].add_vertex(points[k])
-			if key == "Red":
+			if key == "Stock":
 				var value := minf(1.0, color.r / 0.9569)
 				surfaces.Base.set_color(Color(value, value, value))
 				surfaces.Base.set_normal(data[Mesh.ARRAY_NORMAL][k])
 				surfaces.Base.add_vertex(points[k])
 	for key: String in surfaces:
-		_save(key, surfaces[key])
+		_save("alpin/" + key, surfaces[key])

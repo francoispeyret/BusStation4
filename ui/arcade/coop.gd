@@ -94,7 +94,7 @@ func _show_catalogue() -> void:
 	lobby_entered.emit()
 	if not _in_catalogue:
 		menu.show_catalogue(session.mode, session.local_players(), session.unlocked, session.players,
-			_catalogue_pads(), %Menu.profile.get("name", ""))
+			_catalogue_pads(), %Menu.profile.get("name", ""), %CabinetOptions.coach_styles)
 		_in_catalogue = true
 		# Le catalogue vient d’être créé. Ses contrôles héritent de l’encre de la feuille.
 		%Menu.layout.refresh()

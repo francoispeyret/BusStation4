@@ -110,7 +110,7 @@ func show_join() -> void:
 
 
 func show_catalogue(mode: String, local_players: Array, unlocked: Array, players: Array,
-		gamepads := [], profile_name := "") -> void:
+		gamepads := [], profile_name := "", coach_styles := {}) -> void:
 	if not _catalogue:
 		_catalogue = Catalogue.new()
 		_catalogue.on_paper = on_paper
@@ -121,7 +121,7 @@ func show_catalogue(mode: String, local_players: Array, unlocked: Array, players
 		_catalogue.guidance_changed.connect(guidance_changed.emit)
 		_catalogue.ready_changed.connect(ready_changed.emit)
 		_content.add_child(_catalogue)
-	_catalogue.configure(mode, local_players, gamepads, profile_name)
+	_catalogue.configure(mode, local_players, gamepads, profile_name, coach_styles)
 	var title: String = {"lan_host": "Héberger en LAN", "lan_join": "Salon LAN"}.get(mode, MODES[mode][0])
 	_show_page(_catalogue, title, 0.44)
 	update_catalogue(unlocked, players)

@@ -121,7 +121,7 @@ func _check_menus(arcade: Node) -> void:
 	_tap(JOY_BUTTON_A)
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_tap(JOY_BUTTON_A)
-	_check(arcade.get_node("%CabinetOptions").alpin_style.x == 1, "La croix et A choisissent une teinte")
+	_check(arcade.get_node("%CabinetOptions").coach_style("alpin").x == 1, "La croix et A choisissent une teinte")
 	_tap(JOY_BUTTON_DPAD_LEFT)
 	_tap(JOY_BUTTON_A)
 	await process_frame

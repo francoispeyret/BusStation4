@@ -139,7 +139,7 @@ func update_badge() -> void:
 func _open_fleet() -> void:
 	var current := _coach_index(%CabinetOptions.get_coach())
 	var entry: Button = %HomeFleet.prepare(fleet, current, _coach_index(preview_coach),
-		%CabinetOptions.is_coach_unlocked, lock_reason, %CabinetOptions.alpin_style)
+		%CabinetOptions.is_coach_unlocked, lock_reason, %CabinetOptions.coach_styles)
 	%Menu.set_panel(%HomeFleet, "Choix du bus", %Garage, entry)
 
 

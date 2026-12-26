@@ -20,9 +20,11 @@ Sur le tableau de bord, choisissez **jouer** pour partir en solo ou **coop** pou
 
 Dépliez **Objectifs** ou **Classement** sous le pare-soleil. La flèche de la fiche, **Échap** ou **B / rond** la replie. Le klaxon au centre du volant, le sapin et les deux cadrans réagissent aussi au clic.
 
-Depuis le tableau de bord, ouvrez le **Hangar** et choisissez une clé sur le mur de droite. Les flèches sous les clés font défiler les 19 bus. Un cadenas indique un bus à débloquer. Vous pouvez l’examiner sans changer de bus pour la prochaine course. En 1,5 seconde, le bus exposé bondit vers la droite et le suivant arrive par la gauche pour se garer en marche arrière. Avec les animations réduites, le changement est immédiat.
+Depuis le tableau de bord, ouvrez le **Hangar** et choisissez une clé sur le mur de droite. Les flèches sous les clés font défiler les 19 bus. Un cadenas indique un bus à débloquer. Vous pouvez déjà le personnaliser. Votre prochaine course garde le dernier bus choisi avec une clé débloquée. En 1,5 seconde, le bus exposé bondit vers la droite et le suivant arrive par la gauche pour se garer en marche arrière. Avec les animations réduites, le changement est immédiat.
 
-Pour personnaliser **L’Alpin**, choisissez **Peinture** (30 teintes en cinq finitions), **Roues** (10 modèles) ou **Autocollants** (10 illustrations sur les deux flancs). Chaque choix est enregistré dans votre profil et visible en course. La première case de chaque menu rétablit la pièce d’origine. En coop, la personnalisation s’applique au premier pilote local et reste sur sa machine. **Retour**, **Échap** ou **B / rond** ferme le menu, puis ramène au cockpit.
+Chacun des **19 bus** possède son propre catalogue. **Peinture** propose 30 teintes en cinq finitions, **Roues** offre 10 jeux de roues et **Autocollants** donne accès à 10 décors latéraux. La première case de chaque menu rétablit la pièce d’origine. Essayez les jantes Nautile et les cocotiers du Combi Lagon ou les roues Astre et la planète Saturne du Nuit Express.
+
+Votre profil conserve les trois choix de chaque bus. Vous les retrouvez dans le hangar, sur le tableau de bord, dans le catalogue et en course. En coop, seul le bus du pilote du profil porte ses couleurs sur cette machine. En local, il s’agit du premier pilote. **Retour**, **Échap** ou **B / rond** ferme le menu, puis ramène au cockpit.
 
 La pastille rouge sur le **Garage** indique le nombre de points de talent à dépenser. Dans **Réglages → Audio**, ramenez le **Volume général** à zéro pour couper le son. Remontez-le pour retrouver le mixage de la musique et des effets sonores.
 

@@ -30,6 +30,8 @@ var _page := 0
 var _page_count := ceili(float(_fleet.size()) / PAGE_SIZE)
 var _page_number := Style.label("", 26)
 var _profile_name := ""
+var _profile_player := -1
+var _coach_styles := {}
 var _host_waiting := false
 var _grid: GridContainer
 var _fleet_summary: Label
@@ -90,14 +92,16 @@ func _build_grid() -> void:
 		_tiles.append(tile)
 
 
-func configure(mode: String, local_players: Array, gamepads: Array, profile_name := "") -> void:
+func configure(mode: String, local_players: Array, gamepads: Array, profile_name := "", coach_styles := {}) -> void:
 	_profile_name = profile_name
+	_coach_styles = coach_styles
 	_show_page(0)
 	_players.clear()
 	set_host(PackedStringArray(), 0)
 	_controls.mode = mode
 	_local_players = local_players.duplicate()
-	_mouse_player = _local_players.front() if not _local_players.is_empty() else 0
+	_profile_player = _local_players.front() if not _local_players.is_empty() else -1
+	_mouse_player = maxi(0, _profile_player)
 	_controls.set_gamepads(gamepads)
 
 
@@ -125,7 +129,13 @@ func _refresh() -> void:
 	_fleet_summary.text = "%d bus disponibles sur %d" % [_unlocked.size(), _fleet.size()]
 	for tile in _tiles:
 		var id: String = tile.spec.id
-		tile.refresh(choices, id not in _unlocked, _can_select(_mouse_player, id))
+		# Une case réservée conserve la livrée du pilote qui a confirmé ce bus.
+		var driver := 1 - _mouse_player if _partner_reserved(_mouse_player, id) else _mouse_player
+		tile.refresh(choices, id not in _unlocked, _can_select(_mouse_player, id), _style_for(driver, id))
+
+
+func _style_for(player: int, id: String) -> Vector3i:
+	return _coach_styles.get(id, Vector3i.ZERO) if player == _profile_player else Vector3i.ZERO
 
 
 func _update_player_panel(player: int) -> void:
@@ -135,8 +145,9 @@ func _update_player_panel(player: int) -> void:
 	var spec := _coach_spec(id)
 	var local := player in _local_players
 	var hint := _controls.hint(player) if local else ""
-	var driver := _profile_name if local and (player == 0 or _local_players.size() == 1) else ""
-	panel.show_driver(entry, spec, hint, local, player == _mouse_player, driver, _controls.guidance_keys(player))
+	var driver := _profile_name if player == _profile_player else ""
+	panel.show_driver(entry, spec, hint, local, player == _mouse_player, driver,
+		_controls.guidance_keys(player), _style_for(player, id))
 	var reserved := _partner_reserved(player, id)
 	var needs_pads: bool = entry.get("confirmed", false) and not _controls.can_start()
 	var enabled := not spec.is_empty() and not reserved and not needs_pads

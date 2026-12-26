@@ -1,7 +1,7 @@
 extends TextureRect
 ## Vue de catalogue issue des mêmes maillages et du même masque que le garage.
 
-const AlpinStyle := preload("res://view/alpin_style.gd")
+const Style := preload("res://view/coach_style.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const SILHOUETTE := preload("res://view/garage_silhouette.gdshader")
 
@@ -44,8 +44,6 @@ func _ready() -> void:
 
 func show_coach(spec: Dictionary, locked: bool, style := Vector3i.ZERO) -> void:
 	var id: String = spec.get("id", "")
-	if id != "alpin":
-		style = Vector3i.ZERO
 	if id == _coach and locked == _locked and _style == style:
 		return
 	_coach = id
@@ -68,7 +66,7 @@ func show_coach(spec: Dictionary, locked: bool, style := Vector3i.ZERO) -> void:
 
 func _add_part(key: String, offset := Vector3.ZERO) -> void:
 	var part := MeshInstance3D.new()
-	part.mesh = PaintedMesh.standard(AlpinStyle.mesh(key, _style))
+	part.mesh = PaintedMesh.standard(Style.mesh(key, _style))
 	part.position = offset
 	if _locked:
 		part.material_override = _mask
