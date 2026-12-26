@@ -164,6 +164,8 @@ func _preview_snowplow_boss(models: Node3D, camera: Camera3D, compatibility: boo
 	boss.position.z = -32.0
 	models.add_child(boss)
 	boss.prepare_preview()
+	# La tempête allume aussi les phares du bus, même à midi.
+	_stage.add_headlight_preview(boss)
 	if compatibility:
 		# OpenGL distingue les projecteurs seuls des projecteurs combinés aux
 		# lampes du péage. Garder aussi les objets du combat hors de leur portée.

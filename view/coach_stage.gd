@@ -138,6 +138,12 @@ func add_start_previews(parent: Node3D, preview_camera: Camera3D, variants: Arra
 	# Le fantôme change le mode de transparence de toute la carrosserie.
 	PaintedMesh.preview_transparency(parent, paints.values(), BaseMaterial3D.TRANSPARENCY_ALPHA_HASH, variants, false)
 
+func add_headlight_preview(parent: Node3D) -> void:
+	# Les deux phares partagent le même shader, même quand le garage les masque.
+	var cone := _cones[0].duplicate(0) as MeshInstance3D
+	cone.show()
+	parent.add_child(cone)
+
 func set_coach_styles(styles: Dictionary) -> void:
 	_coach_styles = styles
 	if is_node_ready() and _style != _coach_styles.get(coach_id, Vector3i.ZERO):
