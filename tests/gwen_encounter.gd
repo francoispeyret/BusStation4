@@ -423,8 +423,11 @@ func _test_forest_exit(coop: bool) -> void:
 		"L'abatteuse poursuit sa course en forêt jusqu'à sortir du cadre.")
 	_check(fallen >= Gwen.EXIT_TREES.size() and clear and boss._target_tree.landed,
 		"Tous les sapins de la sortie basculent vers le sous-bois sans toucher la chaussée.")
-	_check(_objects_of(run, "fallen_fir").is_empty() and run.boss == null and run.phase == "driving",
-		"La route est libre à la reprise en solo et en coop.")
+	# Un motif de forêt peut déjà placer un sapin plus loin. Les arbres
+	# abattus par Gwen ont une empreinte propre et doivent tous disparaître.
+	for fir in _objects_of(run, "fallen_fir"):
+		_check(not fir.has("footprint") and fir.z > 40.0, "Aucun sapin du combat ne subsiste à la reprise")
+	_check(run.boss == null and run.phase == "driving", "La course reprend en solo et en coop.")
 	actor.free()
 	camera.free()
 

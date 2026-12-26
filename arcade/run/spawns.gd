@@ -256,6 +256,12 @@ func _pattern_obstacles(row: String, z: float, marker: int, gentle: bool) -> Pac
 func add_pattern_row(row: String, z: float, marker: int, cones := 0, gentle := false, jump_lane := -1) -> void:
 	var run := current_run()
 	var obstacles := _pattern_obstacles(row, z, marker, gentle)
+	var blockade := RoadPatterns.path(row).is_empty()
+	if blockade:
+		var edge := "broken_bus" if row == "B".repeat(row.length()) else "rockfall"
+		obstacles[0] = edge
+		obstacles[-1] = edge
+		run._traffic.block_road(run.road_z, z)
 	var free := run.lanes.size()
 	for i in row.length():
 		if row[i] in "Vv" or RoadHazards.blocks_lane(obstacles[i + 1]):
@@ -271,10 +277,17 @@ func add_pattern_row(row: String, z: float, marker: int, cones := 0, gentle := f
 		if not kind.is_empty():
 			# Les grands arbres de profil demandent une case de réserve côté intérieur.
 			var wide := (i == 0 and row[1] == ".") or (i == row.length() - 1 and row[-2] == ".")
-			_add_pattern_hazard(lane, z, kind, wide, narrow)
+			_add_pattern_hazard(lane, z, kind, wide, narrow, blockade)
 		elif cell in "Vv":
 			if run._road_items:
 				run._traffic.plan_pattern_vehicle(lane, run.road_z + z, -1 if cell == "V" else 1)
+		elif cell in RoadPatterns.SUPPLIES and run._road_items:
+			# Ces sorts font partie du défi, hors tirage et recharge du butin ordinaire.
+			var supply: String = RoadPatterns.SUPPLIES[cell]
+			var properties := {"supply": true, "narrow": true}
+			if row.find(cell) == i:
+				properties.warning = "blockade_" + supply
+			add_object(lane, z, supply, properties)
 		elif cell == "+":
 			if run._road_items:
 				add_loot(lane, z)
@@ -303,7 +316,7 @@ func _add_pattern_gate(index: int, z: float, ramp: bool) -> void:
 	add_object(run.lanes[first] + (width - 1) * 0.5, z, "ramp" if ramp else "radar", properties)
 
 
-func _add_pattern_hazard(lane: float, z: float, kind: String, wide: bool, narrow: bool) -> void:
+func _add_pattern_hazard(lane: float, z: float, kind: String, wide: bool, narrow: bool, blockade: bool) -> void:
 	var run := current_run()
 	if not wide and kind in RoadHazards.TREES:
 		var yaw := RoadHazards.orientation(kind, _object_appearance_roll(_object_id + 1))
@@ -311,7 +324,10 @@ func _add_pattern_hazard(lane: float, z: float, kind: String, wide: bool, narrow
 		if RoadHazards.lateral_half_span(kind, yaw) + BUS_HALF_WIDTH + 0.16 >= spacing:
 			# Conserver la voie adjacente et ne pas décaler les tirages suivants.
 			kind = "branch"
-	add_object(lane, z, kind, {"narrow": narrow or (wide and kind in RoadHazards.TREES)})
+	var properties := {"narrow": narrow or (wide and kind in RoadHazards.TREES)}
+	if blockade and lane == 0.0:
+		properties.blockade = true # Un seul repère pour les véhicules à venir.
+	add_object(lane, z, kind, properties)
 
 
 func pattern_hazard(z: float, marker: int, cell: String) -> String:
@@ -398,6 +414,9 @@ func valid() -> bool:
 	var run := current_run()
 	if _rocket_roll_lap < 0 or _recent_patterns.size() > RoadPatterns.HISTORY:
 		return false
+	for index in _recent_patterns:
+		if index < 0 or index >= RoadPatterns.CATALOG.size():
+			return false
 	for plan in run._traffic.pattern_queue:
 		if not plan.get("z") is float or not is_finite(plan.z) or not plan.get("lane") is float \
 				or absf(plan.lane) != run.lanes.back() or not plan.get("direction") is int or plan.direction not in [-1, 1]:

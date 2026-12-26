@@ -55,13 +55,26 @@ Une sauvegarde conserve le réglage de chaque bus au moment de la course. En sol
 
 ## Motifs de route
 
-Le [guide illustré des 80 motifs](docs/motifs-de-route.pdf) montre les tracés de base et les effets des chocs. Chaque motif compte cinq à dix rangées. Les obstacles fixes laissent au moins un passage en solo et deux en coop. La graine de la partie fait varier les obstacles et ouvre des passages supplémentaires. Les cônes, les cartons et les bouses se traversent sans dévier le bus. Les animaux vous font rebondir et peuvent être seuls ou entourés d’obstacles.
+La route combine **100 motifs** de cinq à dix rangées, en solo et en coop. Le [guide illustré des 80 motifs d’origine](docs/motifs-de-route.pdf) montre les premiers tracés avant l’ajout des tremplins et des barrages. Les huit derniers motifs sont exclus du tirage suivant, y compris en miroir.
 
-Les tremplins permettent de franchir une flaque, une barrière ou un trou placé 10 m plus loin. À 70 km/h, un saut ordinaire suffit. Vous pouvez aussi contourner l’obstacle au sol. La circulation est plus dense après le premier motif. Surveillez les véhicules qui arrivent en face et ceux que vous rattrapez, même sur les voies dégagées. Des obstacles isolés peuvent encore apparaître avant la zone d’arrêt du quai.
+La partie commence à **5 %** de difficulté. Vous gagnez 5 points tous les quatre tours terminés. Au péage, tous les huit tours, la voie gauche enlève 10 points avec un minimum de 5 % et la droite ajoute 10 points. En coop, le premier bus à passer choisit pour les deux.
 
-La première séquence se joue sans circulation ni perte de cœur. Cônes, cartons, flaques et animaux permettent de s’entraîner à changer de voie. Dès le deuxième motif, vous pouvez rencontrer des séquences difficiles. Les motifs experts arrivent à 20 % de difficulté, les extrêmes à 35 %. Au-delà de 60 %, des cônes peuvent prolonger les obstacles et des barrières bordent alors les passages extérieurs. Dès 200 %, deux rangées de cônes encadrent les obstacles et des éboulis remplacent ces barrières.
+La première séquence permet de s’entraîner sans circulation ni perte de cœur. Dès la deuxième, surveillez les animaux qui font rebondir le bus et les véhicules qui arrivent en face. Les cônes, les cartons et les bouses restent traversables. À 70 km/h, un saut ordinaire sur un tremplin suffit à franchir l’obstacle bas placé 10 m plus loin.
 
-Les huit derniers motifs sont exclus du tirage suivant, y compris en miroir. En LAN, les deux pilotes doivent utiliser la même version du générateur.
+| Difficulté | Ce qui peut apparaître |
+|---|---|
+| 20 % | Motifs experts |
+| 35 % | Motifs extrêmes avec jusqu’à trois rencontres prévues, en plus du trafic ordinaire |
+| 60 % | Barrages jusque sur les deux accotements. Choisissez entre une barrière (¼ de cœur), un trou (¼ et une crevaison), une voiture ou des éboulis (½), un bus (1 cœur). |
+| 100 % | Murs d’éboulis. Ramassez le sort de saut, restez dans sa voie et déclenchez-le juste avant les rochers. |
+| 150 % | Convois de bus immobilisés et d’éboulis. Sans protection, ces rangées coûtent trois cœurs. Au moins trois autres motifs séparent deux convois. |
+| 200 % | Deux rangées de cônes autour des obstacles et des éboulis le long des passages extérieurs. |
+
+Au-delà de 60 %, des cônes peuvent prolonger les obstacles et des barrières bordent alors les passages extérieurs.
+
+**Gardez une place pour le sort.** Une alerte annonce les murs à sauter et les convois. Le saut ou le ballon rouge se trouve 52 m avant le barrage, même sous l’effet Fantôme. En coop, deux exemplaires sont disponibles. À 70 km/h, visez environ 9 m avant les rochers pour le saut et 14 m avant le début du convoi pour le ballon. Si vous déclenchez le ballon dès le ramassage, vous risquez de retomber au milieu des bus.
+
+Dès 60 %, certaines voitures peuvent enchaîner des changements de voie. Le clignotant s’allume 1,2 s avant chaque déplacement. À 60 % de difficulté, 30 % des voitures ordinaires tentent ces manœuvres. Cette proportion augmente progressivement jusqu’à concerner toutes les voitures ordinaires à 200 % de difficulté. Les autres véhicules et les rencontres prévues dans les motifs gardent leur conduite propre. En LAN, les deux pilotes doivent utiliser la même version du générateur.
 
 ## Classements local et mondial
 

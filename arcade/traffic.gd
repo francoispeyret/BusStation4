@@ -12,6 +12,11 @@ const SWERVE_SECONDS := 0.8
 const CENTER_SECONDS := 1.4
 const SIGNAL_LEAD_SECONDS := 1.2
 const BLINK_PERIOD := 0.6
+const WEAVE_START := 60
+const WEAVE_FULL := 200
+const WEAVE_PAUSE := 0.25
+const BLOCKADE_CLEARANCE := 9.0
+const BRAKING_DECELERATION := 8.0
 const DELIVERY_SPACING := 70.0
 const SPAWN_MIN := 140.0
 const SPAWN_WINDOW := 40.0
@@ -125,7 +130,14 @@ func _activate_pattern_traffic(run, leader, drivers: Array) -> void:
 		var pace := minf(cruise, minf(speed * 0.36, PATTERN_TRAVEL / duration))
 		var start_z := Road.z_at_distance(target - plan.direction * pace * duration)
 		if not _pattern_clear(run, plan, start_z, pace, duration, drivers):
-			return # Réessayer au prochain sous-pas si le conflit est temporaire.
+			# Dans un motif dense, essayer aussi un départ lent à seulement
+			# huit mètres de la rangée, en conservant le même délai d’approche.
+			if run.difficulty_at(plan.z) < WEAVE_START:
+				return
+			pace = minf(pace, 8.0 / duration)
+			start_z = Road.z_at_distance(target - plan.direction * pace * duration)
+			if not _pattern_clear(run, plan, start_z, pace, duration, drivers):
+				return
 		var vehicle := _spawn_vehicle(kind, plan.direction, plan.lane, start_z - run.road_z,
 			(roll >> 16) % 3, (roll >> 20) & 7, pace)
 		vehicle.pattern_z = plan.z
@@ -177,6 +189,20 @@ static func _plan_pattern_stop(run, vehicle: Dictionary) -> void:
 		vehicle.stop_z = vehicle.pattern_z + vehicle.direction * (nearest - 8.0)
 
 
+# Les barrages ferment aussi les accotements. Prévenir les véhicules déjà
+# présents, puis les nouvelles arrivées dans _try_spawn, sans scruter la route à chaque pas.
+func block_road(road_z: float, z: float) -> void:
+	for vehicle in vehicles:
+		if vehicle.has("impact") or vehicle.has("pattern_z"):
+			continue
+		var distance: float = (z - vehicle.z) * vehicle.direction
+		if distance <= 0.0:
+			continue
+		var stop: float = road_z + vehicle.z + vehicle.direction * maxf(0.0, distance - BLOCKADE_CLEARANCE)
+		if not vehicle.has("stop_z") or (stop - vehicle.stop_z) * vehicle.direction < 0.0:
+			vehicle.stop_z = stop
+
+
 func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true) -> void:
 	var drivers: Array = run.contact_drivers()
 	var leader = run
@@ -202,7 +228,7 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 				continue
 		else:
 			_drive_vehicle(run, vehicle, dt)
-		if vehicle.has("pattern_z") and Road.is_stop_clearway(run.road_z + vehicle.z):
+		if (vehicle.has("pattern_z") or vehicle.has("weave")) and Road.is_stop_clearway(run.road_z + vehicle.z):
 			vehicles.remove_at(index)
 			continue
 		var plow = run.bonuses.snowplow_at(run.road_z + vehicle.z, vehicle.lane)
@@ -221,7 +247,8 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 	if not pattern_queue.is_empty():
 		_activate_pattern_traffic(run, leader, drivers)
 	if leader.road_z >= _next_spawn:
-		var gap := RoadDensity.gaps(run.difficulty_at(leader.road_z)).y * _rng.randf_range(0.72, 1.28)
+		var percent: int = run.difficulty_at(leader.road_z)
+		var gap := RoadDensity.gaps(percent).y * _rng.randf_range(0.72, 1.28)
 		_next_spawn = Road.z_at_distance(Road.metres_at_z(leader.road_z) + gap)
 		if Road.is_stop_clearway(leader.road_z) or run.toll_clearway_at(leader.road_z):
 			return
@@ -231,13 +258,25 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 		var lane := direction
 		if run.lanes.size() > 3:
 			lane *= _rng.randi_range(1, 2)
-		# Sur route vide, notamment au retour d’un boss, chercher un autre emplacement
-		# dans la même fenêtre si le premier est occupé. Un seul véhicule par tirage.
-		var attempts := ceili(SPAWN_WINDOW / SPAWN_CLEARANCE) if vehicles.is_empty() else 1
+		# Les obstacles serrés ne doivent pas faire disparaître la circulation.
+		# Chercher plusieurs emplacements, toujours un seul véhicule par tirage.
+		var slots := ceili(SPAWN_WINDOW / SPAWN_CLEARANCE)
+		var intensity := clampf(inverse_lerp(WEAVE_START, WEAVE_FULL, percent), 0.0, 1.0)
+		var attempts := roundi(lerpf(2.0, slots, intensity)) if percent >= WEAVE_START else 1
+		if vehicles.is_empty():
+			attempts = slots
 		for i in attempts:
 			var spawn_z: float = leader.road_z + SPAWN_MIN + fmod(distance + i * SPAWN_CLEARANCE, SPAWN_WINDOW)
-			if _try_spawn(run, drivers, leader.lap, spawn_z, lane, direction, bus):
-				break
+			if not _try_spawn(run, drivers, leader.lap, spawn_z, lane, direction, bus):
+				continue
+			# Seules les voitures ont des clignotants. Un tirage indépendant
+			# sélectionne de 30 à 100 % des voitures hors motifs.
+			var car := vehicles[-1]
+			if percent >= WEAVE_START and car.type == "car" \
+					and hash(Vector2i(run.course_seed, car.id)) % 100 < lerpf(30.0, 100.0, intensity):
+				car.weave = -signf(car.lane)
+				car.swerve_at = -1.0
+			break
 
 
 func _try_spawn(run, drivers: Array, lap: int, spawn_z: float, lane: int, direction: int, bus: bool) -> bool:
@@ -251,7 +290,10 @@ func _try_spawn(run, drivers: Array, lap: int, spawn_z: float, lane: int, direct
 	var kind := "bus" if bus else _pick_vehicle(lap, biome)
 	var size: Vector3 = SIZES[kind]
 	var spacing := Road.LANE_WIDTH * cos(atan(Road.road_slope(spawn_z)))
+	var to_blockade := INF
 	for item in run.objects:
+		if item.has("blockade") and (item.z - ahead) * direction > 0.0:
+			to_blockade = minf(to_blockade, absf(item.z - ahead))
 		if absf(item.z - ahead) >= SPAWN_CLEARANCE:
 			continue
 		if item.get("narrow", false):
@@ -263,7 +305,11 @@ func _try_spawn(run, drivers: Array, lap: int, spawn_z: float, lane: int, direct
 				return false
 		elif offset < (item.get("lane_count", 1) + 1) * 0.5:
 			return false
+	if to_blockade < BLOCKADE_CLEARANCE:
+		return false
 	var candidate := add_vehicle(kind, direction, lane, ahead)
+	if to_blockade < INF:
+		candidate.stop_z = spawn_z + direction * (to_blockade - BLOCKADE_CLEARANCE)
 	for player in drivers:
 		var offset: float = player.road_z - run.road_z
 		if _meets_at_gate(run.objects, candidate, offset, player.speed) \
@@ -424,19 +470,30 @@ static func collide(run, vehicle: Dictionary, breakdown: Dictionary = {}) -> voi
 		_deflect_heavy_vehicle(vehicle, kind, side, run.speed, absf(offset))
 
 
+static func _braking_distance(speed: float) -> float:
+	return speed * speed / (2.0 * BRAKING_DECELERATION)
+
+
 func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
 	var z: float = run.road_z + vehicle.z
 	var tangent := atan(Road.road_slope(z))
 	if vehicle.has("stop_z"):
 		var remaining := maxf(0.0, (vehicle.stop_z - z) * vehicle.direction)
-		vehicle.speed = minf(vehicle.speed, sqrt(2.0 * 8.0 * remaining))
-		vehicle.z += vehicle.direction * minf(remaining, vehicle.speed * cos(tangent) * dt)
-		return # Les véhicules du motif restent sur leur voie.
+		# Le trafic libre peut encore changer de voie avant la distance de freinage.
+		if vehicle.has("pattern_z") or remaining <= _braking_distance(vehicle.speed) + 1.0:
+			vehicle.speed = minf(vehicle.speed, sqrt(2.0 * BRAKING_DECELERATION * remaining))
+			vehicle.z += vehicle.direction * minf(remaining, vehicle.speed * cos(tangent) * dt)
+			vehicle.indicator = 0
+			vehicle.yaw = 0.0
+			return
 	var velocity: float = vehicle.direction * vehicle.speed
 	if vehicle.type == "delivery_van":
 		_drive_delivery_van(run, vehicle, z, velocity * dt)
 	else:
 		vehicle.z += velocity * cos(tangent) * dt
+	if vehicle.has("weave"):
+		_drive_weave(run, vehicle, tangent, dt)
+		return
 	if vehicle.swerve_time >= 0.0:
 		vehicle.swerve_time += dt
 	elif vehicle.swerve_at >= 0.0:
@@ -454,16 +511,68 @@ func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
 	var return_signal_at := SWERVE_SECONDS + CENTER_SECONDS
 	var back: bool = vehicle.swerve_time >= return_signal_at
 	var leg_time: float = vehicle.swerve_time - return_signal_at if back else vehicle.swerve_time
-	var u := clampf((leg_time - SIGNAL_LEAD_SECONDS) / SWERVE_SECONDS, 0.0, 1.0)
 	var from_lane: float = 0.0 if back else vehicle.home_lane
 	var to_lane: float = vehicle.home_lane if back else 0.0
+	if _change_lane(vehicle, tangent, from_lane, to_lane, leg_time) and back:
+		vehicle.swerve_time = -1.0
+
+
+static func _change_lane(vehicle: Dictionary, tangent: float, from_lane: float, to_lane: float, leg_time: float) -> bool:
+	var u := clampf((leg_time - SIGNAL_LEAD_SECONDS) / SWERVE_SECONDS, 0.0, 1.0)
 	var flash_on := u < 1.0 and fmod(leg_time, BLINK_PERIOD) < BLINK_PERIOD * 0.5
 	vehicle.indicator = int(signf(to_lane - from_lane)) * vehicle.direction if flash_on else 0
 	vehicle.lane = lerpf(from_lane, to_lane, smoothstep(0.0, 1.0, u))
 	var lateral := (to_lane - from_lane) * Road.LANE_WIDTH * 6.0 * u * (1.0 - u) / SWERVE_SECONDS
 	vehicle.yaw = atan2(vehicle.direction * lateral * cos(tangent), maxf(1.0, vehicle.speed))
-	if back and u >= 1.0:
-		vehicle.swerve_time = -1.0
+	return u >= 1.0
+
+
+# Balayer les voies une par une. Chaque manœuvre est annoncée puis menée
+# à son terme, même si le bus change d’allure ou si le pilote coop est relevé.
+func _drive_weave(run, car: Dictionary, tangent: float, dt: float) -> void:
+	var waiting: bool = car.swerve_time < 0.0
+	car.swerve_time += dt
+	if car.swerve_time < 0.0:
+		return
+	if waiting:
+		if absf(car.lane + car.weave) > run.lanes.back():
+			car.weave = -car.weave
+		if not _can_weave(run, car, car.lane + car.weave):
+			car.swerve_time = -WEAVE_PAUSE
+			return
+	if _change_lane(car, tangent, car.home_lane, car.home_lane + car.weave, car.swerve_time):
+		car.home_lane = car.lane
+		car.swerve_time = -WEAVE_PAUSE
+
+
+func _can_weave(run, car: Dictionary, lane: float) -> bool:
+	var velocity: float = car.speed * car.direction
+	for player in run.contact_drivers():
+		var closing: float = player.speed / 3.6 - velocity
+		if run.road_z + car.z - player.road_z < maxf(16.0, closing * (SIGNAL_LEAD_SECONDS + SWERVE_SECONDS * 0.5)):
+			return false
+	var horizon := SIGNAL_LEAD_SECONDS + SWERVE_SECONDS
+	var end_z := Road.z_at_distance(Road.metres_at_z(run.road_z + car.z) + velocity * horizon)
+	if car.has("stop_z") and (car.stop_z - end_z) * car.direction <= _braking_distance(car.speed):
+		return false
+	if Road.is_stop_clearway(end_z) or run.toll_clearway_at(end_z):
+		return false
+	for item in run.objects:
+		if absf(run.road_z + item.z - end_z) > CAR_HALF_LENGTH + 3.0 + car.speed * SWERVE_SECONDS * 0.5:
+			continue
+		if absf(item.lane - lane) < (item.get("lane_count", 1) + 1) * 0.5 \
+				and not item.has("pickup_type") and RoadHazards.blocks_lane(item.type):
+			return false
+	for other in vehicles:
+		if other.id == car.id or other.has("impact"):
+			continue
+		var gap: float = other.z - car.z
+		var speed: float = other.direction * other.speed - velocity
+		var start := gap + speed * SIGNAL_LEAD_SECONDS
+		var end := gap + speed * horizon
+		if start * end <= 0.0 or minf(absf(start), absf(end)) < SPAWN_CLEARANCE:
+			return false
+	return true
 
 
 func _drive_delivery_van(run, vehicle: Dictionary, z: float, movement: float) -> void:

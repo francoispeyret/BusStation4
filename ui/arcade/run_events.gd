@@ -56,7 +56,8 @@ func accept_coop_event(kind: String) -> bool:
 
 
 func coop_prefix(kind: String, player: int) -> String:
-	if _shared_boss_event(kind) or kind.begins_with("toll_") or kind == "michu_announced":
+	if _shared_boss_event(kind) or kind.begins_with("toll_") \
+			or kind.begins_with("blockade_") or kind == "michu_announced":
 		return ""
 	return "J%d · " % (player + 1)
 

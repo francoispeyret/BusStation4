@@ -9,7 +9,7 @@ var failures := 0
 
 
 func _initialize() -> void:
-	_check(Patterns.CATALOG.size() == 80, "Le catalogue comporte 80 motifs.")
+	_check(Patterns.CATALOG.size() == 100, "Le catalogue comporte 100 motifs.")
 	for wide in [false, true]:
 		var seen := {}
 		for index in Patterns.CATALOG.size():
@@ -21,11 +21,15 @@ func _initialize() -> void:
 				_check_layout(rows, wide, Patterns.CATALOG[index])
 				_check_drive(rows, wide, 5, 216.0, index)
 				_check_drive(rows, wide, 350, 4424.0, index)
+				if Patterns.CATALOG[index].rank >= 6:
+					_check_blockades(rows, wide, index)
 		_check_opening(wide)
 		_check_bumpers(wide)
 		_check_jump(wide)
 		_check_shoulders(wide)
 		_check_borders(wide)
+	_check_sacrifice()
+	_check_shared_convoy()
 	_check_selection()
 	_check_relay()
 	if failures == 0:
@@ -46,16 +50,26 @@ func _check_layout(rows: PackedStringArray, wide: bool, pattern: Dictionary) -> 
 	_check(pattern.rank != 5 or rows.size() == 10, label + " / dix rangées pour le rang extrême")
 	var home := PackedInt32Array([1, 3]) if wide else PackedInt32Array([1])
 	var previous := home
+	var closed := 0
 	var offsets := Patterns.offsets(rows, Run.RoadDensity.ITEM_MIN_GAP)
 	for i in rows.size():
 		var row := rows[i]
 		var openings := Patterns.path(row)
-		_check(row.length() == (5 if wide else 3) and openings.size() == home.size(), label + " / voies")
+		_check(row.length() == (5 if wide else 3), label + " / voies")
+		if openings.is_empty():
+			closed += 1
+			_check(pattern.rank >= 6 and i > 0 and i < rows.size() - 1 and "^" not in rows[i - 1],
+				label + " / barrage hors palier, en bord de motif ou sur une réception")
+			for cell in row:
+				_check(cell in "BPp*#", label + " / obstacle sans dégâts dans un barrage")
+			previous = openings
+			continue
+		_check(openings.size() == home.size(), label + " / passages")
 		var objects := 0
 		var shoulders := 0
 		for j in row.length():
 			var cell := row[j]
-			_check(cell in ".-+^=XFAVv" or cell in Patterns.FIXED or cell in Patterns.SHOULDER, label + " / case inconnue")
+			_check(cell in ".-+^=XFAVvJH" or cell in Patterns.FIXED or cell in Patterns.SHOULDER, label + " / case inconnue")
 			if cell in Patterns.SHOULDER:
 				shoulders += 1
 				_check(j == 0 or j == row.length() - 1, label + " / accotement intérieur")
@@ -65,12 +79,14 @@ func _check_layout(rows: PackedStringArray, wide: bool, pattern: Dictionary) -> 
 				objects += 1
 		_check(objects > 0 and (objects - shoulders == 1 or ("^" not in row and "=" not in row)), label + " / portique")
 		for bus in home.size():
-			_check(absi(previous[bus] - openings[bus]) <= 1, label + " / décalage trop grand")
+			if not previous.is_empty():
+				_check(absi(previous[bus] - openings[bus]) <= 1, label + " / décalage trop grand")
 			if i == rows.size() - 1:
 				_check(absi(home[bus] - openings[bus]) <= 1, label + " / sortie trop éloignée")
 		if i > 0 and openings != previous:
 			_check(offsets[i] - offsets[i - 1] >= Patterns.MIN_TURN_METRES, label + " / virage trop court")
 		previous = openings
+	_check((closed > 0) == (pattern.rank >= 6), label + " / barrage manquant ou inattendu")
 
 
 # Vérifier le gabarit au sol sans compter sur un saut, un pouvoir ni le bas-côté.
@@ -110,6 +126,8 @@ func _check_drive(rows: PackedStringArray, wide: bool, percent: int, start_z: fl
 		while row < rows.size() - 1 and s >= offsets[row + 1]:
 			row += 1
 		var next := mini(row + 1, rows.size() - 1)
+		if paths[row].is_empty() or paths[next].is_empty():
+			continue # Les barrages sont éprouvés avec et sans sort ci-dessous.
 		var t := clampf(0.5 + (s - (offsets[row] + offsets[next]) * 0.5) / span, 0.0, 1.0)
 		pilot.road_z = Road.z_at_distance(start + s)
 		for bus in paths[row].size():
@@ -128,6 +146,114 @@ func _check_drive(rows: PackedStringArray, wide: bool, percent: int, start_z: fl
 				if item.passed:
 					_check(false, "%s / bus %d touche %s à %.1f m" % [Patterns.CATALOG[index].name, bus, item.type, s])
 					return
+
+
+# Vérifier le barrage réellement placé, après les variations, sur la chaussée
+# et les accotements. Puis jouer le tronçon à 70 km/h, sort activé ou non.
+func _check_blockades(rows: PackedStringArray, wide: bool, index: int) -> void:
+	var layout: Dictionary = Patterns.CATALOG[index]
+	var run := Run.new(true, false, wide)
+	run._reset_start(index, false, 0.0, Run.LIGHT_NOON_SECONDS, 0)
+	var offsets := Patterns.offsets(rows, Run.RoadDensity.gaps(200).x)
+	run.spawns.place_pattern(rows, offsets, 150.0, 1, 2)
+	var supply := -1
+	for i in rows.size():
+		var row := rows[i]
+		if "J" in row or "H" in row:
+			supply = i
+		if not Patterns.path(row).is_empty():
+			continue
+		var actual := {}
+		for item in run.objects:
+			if is_equal_approx(Road.metres_at_z(item.z), 150.0 + offsets[i]):
+				actual[item.lane] = item.type
+		for lane in row.length():
+			_check(actual.get(float(run.lanes[lane])) == Patterns.FIXED[row[lane]], layout.name + " / barrage modifié")
+		for side in [-1, 1]:
+			var edge: float = side * (run.lanes.back() + 1.0)
+			_check(actual.get(edge) in ["rockfall", "broken_bus"], layout.name + " / contournement possible")
+	if layout.rank == 6:
+		return
+	_check(supply >= 0, layout.name + " / sort manquant")
+	var end := supply + 1
+	while end < rows.size() and Patterns.path(rows[end]).is_empty():
+		end += 1
+	var segment := rows.slice(supply, end)
+	_check(segment.size() >= 2, layout.name + " / le sort doit précéder le barrage")
+	for column in Patterns.path(segment[0]):
+		for activate in [false, true]:
+			_drive_blockade(segment, wide, column, activate, layout.name)
+
+
+func _drive_blockade(rows: PackedStringArray, wide: bool, column: int, activate: bool, label: String) -> void:
+	var run := Run.new(true, false, wide)
+	run._reset_start(47, false, run.lanes[column], Run.LIGHT_NOON_SECONDS, 0, 150.0)
+	run.guidance_enabled = true
+	run._traffic._next_spawn = INF
+	run.spawns._next_road_item_z = INF
+	var offsets := Patterns.offsets(rows, Run.RoadDensity.gaps(200).x)
+	var kind: String = Patterns.SUPPLIES[rows[0][column]]
+	var events: Array[String] = []
+	run.event_happened.connect(func(event: String, _points: int): events.append(event))
+	run.spawns.place_pattern(rows, offsets, 210.0, 1, 2)
+	var armed := false
+	for frame in 600:
+		var metres := Road.metres_at_z(run.road_z)
+		if metres > 210.0 + offsets[-1] + 9.0 or run.health <= 0.0:
+			break
+		if activate and not armed and metres >= 210.0 + offsets[1] - (9.0 if kind == "jump" else 14.0):
+			armed = run.release_spell()
+		run.step(1.0 / 60.0, 0.0, false)
+	_check(events.count("blockade_" + kind) == 1, label + " / une seule alerte avant le barrage")
+	if activate:
+		_check(armed and run.health == Run.MAX_HEALTH and Road.metres_at_z(run.road_z) > 210.0 + offsets[-1],
+			label + " / le sort fourni doit franchir le barrage sans dégâts")
+	else:
+		var remaining := Run.MAX_HEALTH - 0.5 if kind == "jump" else 0.0
+		var pickup := "jump_stored" if kind == "jump" else "balloon"
+		_check(run.health == remaining and pickup in events, label + " / dégâts sans activation")
+
+
+func _check_shared_convoy() -> void:
+	var race := Coop.new()
+	race.start(91)
+	var run := race.camera_run()
+	run.spawns.clear_objects()
+	run.spawns._next_road_item_z = INF
+	run._traffic._next_spawn = INF
+	var warnings: Array[String] = []
+	for player in race.players:
+		player.guidance_enabled = true
+		player.event_happened.connect(func(event: String, _points: int):
+			if event.begins_with("blockade_"):
+				warnings.append(event))
+	# Le fantôme de J1 prend fin entre la rangée de sorts et le premier mur.
+	run.active_bonus = "ghost"
+	run.bonus_remaining = 85.0
+	var rows := PackedStringArray([".H.H.", "*****", "BBBBB", "BBBBB", "*****"])
+	var offsets := Patterns.offsets(rows, Run.RoadDensity.gaps(200).x)
+	run.spawns.place_pattern(rows, offsets, 60.0, 1, 2)
+	var activate := false
+	for frame in 600:
+		var metres := Road.metres_at_z(run.road_z)
+		if metres > 60.0 + offsets[-1] + 8.0:
+			break
+		var fire := not activate and metres >= 60.0 + offsets[1] - 14.0
+		activate = activate or fire
+		race.step(1.0 / 60.0, [Vector4.ZERO, Vector4.ZERO], 3 if fire else 0)
+	_check(warnings == ["blockade_balloon"], "Une seule alerte est émise pour le convoi commun")
+	for player in race.players:
+		_check(player.health == Run.MAX_HEALTH and Road.metres_at_z(player.road_z) > 60.0 + offsets[-1],
+			"Chaque bus dispose de son ballon pour franchir les quatre murs")
+
+
+func _check_sacrifice() -> void:
+	for column in 3:
+		var run := Run.new(true, false)
+		run._reset_start(1, false, run.lanes[column], Run.LIGHT_NOON_SECONDS, 0)
+		run.spawns.add_pattern_row("B#P", 1.0, 1)
+		run.step(1.0 / 60.0, 0.0, false)
+		_check(run.health == [2.0, 2.75, 2.5][column], "La voie choisie détermine le sacrifice")
 
 
 func _check_opening(wide: bool) -> void:
@@ -241,20 +367,29 @@ func _check_selection() -> void:
 	rng.seed = 49
 	var recent := PackedInt32Array()
 	var seen := {}
-	for percent in [5, 10, 20, 35, 60, 100, 200, 350]:
+	var since_convoy := Patterns.CONVOY_BREAK
+	for percent in [5, 10, 20, 35, 55, 60, 95, 100, 145, 150, 200, 350]:
 		var ranks := {}
 		for i in 300:
 			var index := Patterns.pick(rng, percent, recent)
 			var rank: int = Patterns.CATALOG[index].rank
 			_check(index not in recent, "Huit autres motifs doivent précéder une répétition.")
 			ranks[rank] = true
+			if rank == Patterns.CONVOY_RANK:
+				_check(since_convoy >= Patterns.CONVOY_BREAK, "Deux convois trop rapprochés")
+				since_convoy = 0
+			else:
+				since_convoy += 1
 			recent.append(index)
 			if recent.size() > Patterns.HISTORY:
 				recent.remove_at(0)
 			seen[index] = true
 		var first := 4 if percent >= 200 else (3 if percent >= 100 else (2 if percent >= 60 else 1))
-		var last := 5 if percent >= 35 else (4 if percent >= 20 else 3)
-		for rank in range(1, 6):
+		var last := 3
+		for threshold in [20, 35, 60, 100, 150]:
+			if percent >= threshold:
+				last += 1
+		for rank in range(1, 9):
 			_check(ranks.has(rank) == (rank >= first and rank <= last), "Rang %d à %d %%" % [rank, percent])
 	_check(seen.size() == Patterns.CATALOG.size(), "Tous les motifs doivent pouvoir sortir.")
 

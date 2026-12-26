@@ -70,6 +70,8 @@ func _coop_events() -> void:
 	var events := RunEvents.new()
 	_expect(events.coop_prefix("boss_defeated", 0), "")
 	_expect(events.coop_prefix("toll_left", 1), "")
+	_expect(events.coop_prefix("blockade_balloon", 1), "")
+	_expect(events.coop_prefix("blockade_jump", 0), "")
 	_expect(events.coop_prefix("boss_player_hit", 0), "J1 · ")
 	_expect(events.coop_prefix("boost", 1), "J2 · ")
 	if not events.accept_coop_event("boss_defeated") or events.accept_coop_event("boss_defeated"):

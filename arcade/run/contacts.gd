@@ -34,6 +34,11 @@ func check_objects(travel: float) -> void:
 	for object in shared:
 		if run._world_driver == null:
 			object.z -= travel
+			# Un seul avertissement partagé, avant d'arriver à la rangée de sorts.
+			if object.z <= 55.0 and object.has("warning"):
+				if object.z > 0.0 and not run.alien_transport_active():
+					run.scoring.record(object.warning)
+				object.erase("warning")
 		if object.type == Jackie.DISCO_BALL and run.boss is Jackie and not object.get("collected", false):
 			run.boss.try_reveal_disco_ball(driver, object)
 		var local_z: float = object.z + delta
@@ -134,7 +139,8 @@ func check_contact(object: Dictionary, bus_x: float, z: float, depth_z: float) -
 			if run.spell_queue.size() >= run.spell_capacity() or object.get("spell_owner", run.player_index) != run.player_index:
 				return false
 		mark_passed(object)
-		if ghost:
+		# Le fantôme peut expirer entre la prise du sort de barrage et le mur.
+		if ghost and not object.has("supply"):
 			return false
 		_record_road_impact(object, object_z)
 		if not hazard.is_empty():
@@ -189,7 +195,7 @@ func encounter(object: Dictionary) -> void:
 	var is_spell: bool = object.get("pickup_type", _pickup_type(type)) == "spell"
 	if is_spell and run.spell_queue.size() >= run.spell_capacity():
 		return
-	if run._road_items and run.boss == null and LOOT_WEIGHTS.has(type):
+	if run._road_items and run.boss == null and LOOT_WEIGHTS.has(type) and not object.has("supply"):
 		run.world_driver().spawns.collected(type, run.road_z)
 	if is_spell:
 		if run.store_spell(type):

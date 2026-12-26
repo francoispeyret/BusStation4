@@ -59,8 +59,13 @@ func _ready() -> void:
 func push_notice(message: String, kind := "") -> void:
 	if message.is_empty() or kind in ["radar_clear", "speeding", "toll_easy", "toll_hard"] or message.contains("en réserve"):
 		return
-	_queue.append({"message": message, "kind": kind})
-	if _queue.size() == 1:
+	var urgent := kind.begins_with("blockade_")
+	var entry := {"message": message, "kind": kind}
+	if urgent:
+		_queue.push_front(entry)
+	else:
+		_queue.append(entry)
+	if urgent or _queue.size() == 1:
 		_elapsed = 0.0
 		_show_first()
 		show()

@@ -219,6 +219,10 @@ func _test() -> void:
 	notices.advance(2.3)
 	_check(not notices.visible, "Une avance prolongée dépile tous les messages écoulés")
 	notices.push_notice("Barrière")
+	notices.push_notice("Barrage mortel", "blockade_balloon")
+	_check(notices.text == "Barrage mortel", "Le barrage est annoncé sans attendre la file")
+	notices.advance(1.13)
+	_check(notices.text == "Barrière", "Les autres messages reprennent après le barrage")
 	notices.reset_notices()
 	_check(not notices.visible, "Un redémarrage efface les notifications")
 	if not _failed:

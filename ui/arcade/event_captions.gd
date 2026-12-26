@@ -6,6 +6,8 @@ const Biomes := preload("res://view/biomes/terrain.gd")
 const SpellShortcuts := preload("res://ui/spell_shortcuts.gd")
 
 const MESSAGES := {
+	"blockade_jump": "Éboulis · Prépare ton saut !",
+	"blockade_balloon": "Barrage mortel · Prends le ballon, décolle juste avant !",
 	"cone": "Cône renversé", "barrier": "Barrière · −¼ cœur",
 	"pothole": "Nid-de-poule · −¼ cœur", "oil": "Flaque d’eau",
 	"oil_spill": "Flaque d’huile",

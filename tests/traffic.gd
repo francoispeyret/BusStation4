@@ -326,6 +326,25 @@ func _test_pattern_exclusions() -> void:
 			"Une occasion dépassée ne provoque pas d’apparition tardive")
 
 
+func _test_blockade_braking() -> void:
+	var run := Run.new(true, false)
+	run._reset_start(47, false, 0.0, Run.LIGHT_NOON_SECONDS, 0)
+	run.speed = 0.0
+	run._traffic._next_spawn = INF
+	var outbound := run._traffic.add_vehicle("car", 1, 1.0, 74.0)
+	outbound.weave = -1.0
+	outbound.swerve_at = -1.0
+	run.spawns.add_pattern_row("BBB", 140.0, 1)
+	run.spawns.add_pattern_row("***", 154.0, 1)
+	_check(run._traffic._try_spawn(run, run.contact_drivers(), 1, 203.0, -1, -1, true),
+		"Un véhicule peut arriver en face après la pose du barrage")
+	for i in 200:
+		run._traffic.advance(run, 0.1, 0.0, true)
+	_check(run.traffic.size() == 2 and is_equal_approx(outbound.z, 140.0 - Traffic.BLOCKADE_CLEARANCE)
+		and is_equal_approx(run.traffic[1].z, 154.0 + Traffic.BLOCKADE_CLEARANCE),
+		"Les véhicules ordinaires s'arrêtent de part et d'autre du barrage sans le traverser")
+
+
 func _test_pattern_braking() -> void:
 	for direction: int in [-1, 1]:
 		var run := Run.new()
@@ -384,18 +403,19 @@ func _test_pattern_catalog() -> void:
 		for index in Patterns.CATALOG.size():
 			for mirror in [false, true]:
 				var rows := Patterns.rows(index, wide, mirror)
-				if not ("v" in rows[0] or "V" in rows[-1]):
+				if not "v" in "".join(rows).to_lower():
 					continue
 				for percent in [5, 350]:
 					run.start(index + 1)
+					run.route._difficulty_percent = percent
 					run.objects.clear()
 					run._traffic.reset(run.course_seed)
 					run._traffic._next_spawn = INF
 					var offsets := Patterns.offsets(rows, Run.RoadDensity.gaps(percent).x)
 					var cones := Patterns.cone_rows(run.spawns._placement_rng, percent)
 					run.spawns.place_pattern(rows, offsets, 220.0, 1, cones)
-					for i: int in [0, rows.size() - 1]:
-						var direction := 1 if i == 0 else -1
+					for i in rows.size():
+						var direction := 1 if "v" in rows[i] else -1
 						var column := rows[i].find("v" if direction > 0 else "V")
 						if column < 0:
 							continue
@@ -426,7 +446,74 @@ func _test_interrupted_signal() -> void:
 	_check(car.has("impact") and car.indicator == 0, "L’accrochage interrompt le clignotement")
 
 
+func _test_weave_rate() -> void:
+	var run := Run.new(true, false)
+	var previous := -1
+	for percent in [55, 60, 130, 200]:
+		run._reset_start(41, false, 0.0, Run.LIGHT_NOON_SECONDS, 0)
+		run.route._difficulty_percent = percent
+		var cars := 0
+		var weaving := 0
+		for i in 200:
+			run.traffic.clear()
+			run._traffic._next_spawn = 0.0
+			run._traffic.advance(run, FRAME, 0.0, true)
+			var vehicle := run.traffic[0]
+			if vehicle.type == "car":
+				cars += 1
+			if vehicle.has("weave"):
+				_check(vehicle.type == "car" and vehicle.swerve_at < 0.0, "Seule une voiture signale un slalom")
+				weaving += 1
+		_check(weaving > previous and (weaving == 0) == (percent < 60) and (weaving == cars) == (percent == 200),
+			"La part des voitures en slalom augmente à %d %%" % percent)
+		previous = weaving
+
+
+func _test_weaving() -> void:
+	for wide in [false, true]:
+		var run := Run.new(true, false, wide)
+		run._reset_start(41, false, 0.0, Run.LIGHT_NOON_SECONDS, 0)
+		run.route._difficulty_percent = 200
+		run.speed = 0.0
+		run._traffic._next_spawn = INF
+		var edge: float = run.lanes.back()
+		var car := run._traffic.add_vehicle("car", 1, edge, 100.0)
+		car.speed = 8.0
+		car.weave = -1.0
+		car.swerve_time = -FRAME
+		run.spawns.add_object(edge - 1.0, 116.0, "broken_bus")
+		run._traffic.advance(run, FRAME, 0.0, true)
+		_check(car.indicator == 0 and car.swerve_time < 0.0, "Une épave retarde la manœuvre")
+		run.objects.clear()
+		var copy: Run
+		for leg in run.lanes.size():
+			var origin: float = car.lane
+			var heading := 1 if origin == -edge else -1
+			for i in 24:
+				run._traffic.advance(run, FRAME, 0.0, true)
+				if copy != null:
+					copy._traffic.advance(copy, FRAME, 0.0, true)
+				if car.indicator != 0:
+					break
+			_check(car.indicator == heading and car.lane == origin, "Clignotant avant chaque changement de voie")
+			if not wide and leg == 0:
+				copy = Snapshot.decode(Snapshot.encode(run))
+				_check(copy != null, "Reprise pendant le clignotement")
+			for i in 125:
+				run._traffic.advance(run, FRAME, 0.0, true)
+				if copy != null:
+					copy._traffic.advance(copy, FRAME, 0.0, true)
+				if car.swerve_time < 0.0:
+					break
+			_check(is_equal_approx(car.lane, origin + heading) and car.indicator == 0,
+				"Le slalom avance d’une seule voie et repart vers le milieu en bordure")
+		if copy != null:
+			_check(run.traffic == copy.traffic, "Le slalom reprend à l’identique après sauvegarde")
+
+
 func _test() -> void:
+	_test_weave_rate()
+	_test_weaving()
 	_test_generation()
 	_test_special_traffic()
 	Models.new(self, _check).check_models()
@@ -438,6 +525,7 @@ func _test() -> void:
 	_test_empty_road()
 	_test_pattern_traffic()
 	_test_pattern_exclusions()
+	_test_blockade_braking()
 	_test_pattern_braking()
 	_test_pattern_coop()
 	_test_pattern_catalog()

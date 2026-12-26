@@ -338,7 +338,10 @@ func _test_ramp_generation() -> void:
 	for wide_road in [false, true]:
 		var sampled := Run.new(true, false, wide_road)
 		var counts := {1: 0, 2: 0, 3: 0, 5: 0}
-		var total := 0
+		# Vérifier les 100 issues possibles indépendamment des tirages du catalogue.
+		for roll in 100:
+			counts[sampled.spawns._ramp_width(roll)] += 1
+		var generated := {}
 		for seed_value in range(1, 97):
 			sampled.start(seed_value)
 			sampled.spawns.fill(10000.0)
@@ -346,18 +349,16 @@ func _test_ramp_generation() -> void:
 				if object.type != "ramp":
 					continue
 				var width := int(object.get("lane_count", 1))
-				total += 1
-				counts[width] += 1
+				generated[width] = true
 				if width > 1:
 					var first: float = object.lane - (width - 1) * 0.5
 					_check(first == roundf(first) and int(first) in sampled.lanes
 						and int(first) + width - 1 in sampled.lanes,
 						"Chaque tremplin large suit des voies contiguës sur la chaussée")
-		var expected := {1: 0.65, 2: 0.20, 3: 0.10, 5: 0.05} if wide_road else {1: 0.65, 2: 0.20, 3: 0.15}
+		var expected := {1: 65, 2: 20, 3: 10, 5: 5} if wide_road else {1: 65, 2: 20, 3: 15}
 		for width: int in expected:
-			var rate := float(counts[width]) / total
-			_check(absf(rate - float(expected[width])) < 0.025,
-				"La fréquence des tremplins de %d voies sur %d est de %.1f %%" % [width, sampled.lanes.size(), rate * 100.0])
+			_check(counts[width] == expected[width] and generated.has(width),
+				"Le tirage réserve %d %% aux tremplins de %d voies sur %d" % [expected[width], width, sampled.lanes.size()])
 
 
 func _test_ramp_view() -> void:
