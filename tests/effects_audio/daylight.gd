@@ -46,9 +46,13 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 			_check(environment.fog_depth_begin == 80.0, "Premier plan dégagé en " + biome)
 		fog_colors.append(environment.fog_light_color)
 	_check(daylight.cloud_shadows.visible, "Les ombres des nuages se projettent par beau temps")
-	_check(daylight.sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL
-		and daylight.cloud_shadows.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY,
-		"Les nuages et les objets partagent la carte d’ombres du soleil ou de la lune")
+	var sun := daylight.sun
+	_check(sun.shadow_enabled and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		and sun.directional_shadow_blend_splits, "Les deux cascades du soleil se fondent sans coupure")
+	_check(sun.directional_shadow_split_1 > 0.0 and sun.directional_shadow_split_1 < sun.directional_shadow_fade_start
+		and sun.directional_shadow_fade_start < 1.0, "Les ombres lointaines s’estompent après la première cascade")
+	_check(daylight.cloud_shadows.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY,
+		"Les nuages se projettent avec les objets sans recouvrir le panorama")
 	_check(environment.fog_enabled and environment.fog_mode == Environment.FOG_MODE_DEPTH
 		and is_equal_approx(environment.fog_depth_begin, 80.0), "Les matériaux standard gardent les 80 premiers mètres dégagés")
 

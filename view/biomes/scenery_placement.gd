@@ -66,7 +66,7 @@ func place(kind: String, biome: String, bounds: AABB, local: float, offset: floa
 	match support:
 		Support.GROUND:
 			var radius := root_radius if root_radius > 0 else clampf(0.39 * minf(rest.size.x, rest.size.z), 0.08, 0.98)
-			var footing_heights := _ground_range(_xz(rest) if bounds.size.y < 0.48 and excursion.is_zero_approx()
+			var footing_heights := ground.height_range(_xz(rest) if bounds.size.y < 0.48 and excursion.is_zero_approx()
 				else Rect2(Vector2(x - radius, -local - radius), Vector2.ONE * (2.0 * radius)))
 			if footing_heights.y - footing_heights.x > maxf(0.24, 0.68 * rest.size.y):
 				return null
@@ -75,7 +75,7 @@ func place(kind: String, biome: String, bounds: AABB, local: float, offset: floa
 			elevation -= maxf(0.0, bounds.position.y) * basis.y.length() + embed
 			planted_y = terrain_y + elevation
 		Support.FOUNDATION:
-			var contact := _ground_range(_xz(rest))
+			var contact := ground.height_range(_xz(rest))
 			if contact.y - contact.x > 0.98:
 				return null
 			planted_y = contact.y + 0.018 - bounds.position.y * basis.y.length()
@@ -111,10 +111,10 @@ func _valid_extent(kind: String, biome: String, swept: AABB, support: Support, r
 		var lateral := 0.0 if near < 0.0 and far > 0.0 else minf(absf(near), absf(far))
 		if support != Support.DECK and lateral < ground.run.drivable_half_width + 0.13:
 			return false
-		var gate_z: float = ground.run.toll_z_at(z)
-		if kind != "bridge_pier" and lateral < ground.run.drivable_half_width + 7.0 \
-				and first < gate_z + Toll.FORK_TO and last > gate_z + Toll.FORK_FROM:
-			return false
+		if kind != "bridge_pier" and lateral < ground.run.drivable_half_width + 7.0:
+			var gate_z: float = ground.run.toll_z_at(z)
+			if first < gate_z + Toll.FORK_TO and last > gate_z + Toll.FORK_FROM:
+				return false
 		var lap: int = Terrain.lap_at(z)
 		var stop := Road.stop_z(lap)
 		if biome in ["city", "village"]:
@@ -144,14 +144,6 @@ func _valid_extent(kind: String, biome: String, swept: AABB, support: Support, r
 					return false
 	return true
 
-func _ground_range(rect: Rect2) -> Vector2:
-	var height_range := Vector2(INF, -INF)
-	for z: float in [rect.position.y, rect.get_center().y, rect.end.y]:
-		for x: float in [rect.position.x, rect.get_center().x, rect.end.x]:
-			var h := ground.height(x, ground.start - z)
-			height_range = Vector2(minf(h, height_range.x), maxf(h, height_range.y))
-	return height_range
-
 func reserve_landform(bounds: AABB) -> void:
 	_cover(bounds)
 
@@ -176,7 +168,10 @@ func is_clear(bounds: AABB) -> bool:
 	var high := Vector2i((zone.end / CELL).floor())
 	for x in range(low.x, high.x + 1):
 		for z in range(low.y, high.y + 1):
-			for other: AABB in _occupied.get(Vector2i(x, z), []):
+			var cell := Vector2i(x, z)
+			if not _occupied.has(cell):
+				continue
+			for other: AABB in _occupied[cell]:
 				if bounds.intersects(other):
 					return false
 	return true

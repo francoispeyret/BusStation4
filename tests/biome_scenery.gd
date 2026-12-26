@@ -314,6 +314,13 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	var population := section.population
 	var grid := population.grid
 	var hint := "%s/%d/%d" % [Terrain.biome_at(grid.start + 32, run), run.lanes.size(), index]
+	var footprint := Rect2(Grid.center_at(grid.start + 36) + 10, -38, 4, 4)
+	var expected := Vector2(INF, -INF)
+	for z in [-38, -36, -34]:
+		for x: float in [footprint.position.x, footprint.get_center().x, footprint.end.x]:
+			var height := grid.height(x, grid.start - z)
+			expected = Vector2(minf(expected.x, height), maxf(expected.y, height))
+	_check(grid.height_range(footprint) == expected, hint + " — les neuf appuis conservent leurs hauteurs")
 	var supports := PackedVector3Array()
 	var bottoms := PackedVector3Array()
 	var bounds: Array[AABB] = []
@@ -335,9 +342,12 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 			if mesh.has_meta(&"wind_reach"):
 				seen.wind = true
 			var local := mesh.get_aabb()
+			var wind := Section.Population.wind_margin(mesh)
+			var volume: AABB = child.multimesh.custom_aabb.grow(0.001)
 			for i in child.multimesh.instance_count:
 				var pose: Transform3D = child.multimesh.get_instance_transform(i)
 				var extent: AABB = pose * local
+				_check(volume.encloses(Terrain.bent_bounds(extent.grow(wind))), hint + " — courbure et vent pour " + key)
 				_check_scene_extent(grid, key, extent, hint)
 				if grid.giant_site is WhaleBridge and key == "beacon_rock":
 					_check(grid.start - extent.end.z > grid.giant_site.center + 100.0,

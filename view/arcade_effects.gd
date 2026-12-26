@@ -2,6 +2,7 @@ extends Node3D
 ## Effets échantillonnés sur run.time. Les positions d'impact restent fixes dans le repère de la route.
 
 const Props = preload("res://view/road_props.gd")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 const ShoulderSpray = preload("res://view/shoulder_spray.gd")
 const BoostSparks = preload("res://view/boost_sparks.gd")
 const EngineSmoke = preload("res://view/engine_smoke.gd")
@@ -103,20 +104,8 @@ func add_start_effect_previews(parent: Node3D) -> void:
 		parent.add_child(copy)
 		copy.show()
 	parent.add_child(CoachShield.make_panel())
-	# Une instance visible force le dessin sans toucher aux particules de la course.
 	for source: MultiMeshInstance3D in [_sparks, _contact_sparks, _spray, _smoke, _debris, _pulses]:
-		var batch := MultiMesh.new()
-		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.use_colors = source.multimesh.use_colors
-		batch.use_custom_data = source.multimesh.use_custom_data
-		batch.mesh = source.multimesh.mesh
-		batch.instance_count = 1
-		batch.set_instance_transform(0, Transform3D.IDENTITY)
-		var copy := MultiMeshInstance3D.new()
-		copy.multimesh = batch
-		copy.material_override = source.material_override
-		copy.cast_shadow = source.cast_shadow
-		parent.add_child(copy)
+		PaintedMesh.preview_particle(parent, source)
 
 func _propulsion(run, model: Dictionary, night: float) -> void:
 	var t: float = run.time

@@ -26,10 +26,18 @@ var giant_site
 var shoreline
 var _rows: Dictionary[float, PackedVector3Array] = {}
 var _cuts: Dictionary[int, float] = {}
+var _water_biome := ""
+var _water_from := INF
+var _water_to := -INF
 
 func _init(course, section_start: int) -> void:
 	run = course
 	start = section_start
+	var lap := Terrain.lap_at(start)
+	_water_biome = run.biome_for_lap(lap)
+	if _water_biome in Terrain.WATER_LEVELS:
+		_water_from = Road.z_for_lap(lap) + Terrain.TRANSITION
+		_water_to = Road.z_for_lap(lap + 1) - Terrain.TRANSITION
 	city_crossing = City.has_crossing(start, run)
 	city_plaza = City.plaza_side(start, run)
 	village = Village.new(start, run)
@@ -114,17 +122,39 @@ func height(x: float, z: float, include_paving := true) -> float:
 	var biome := Terrain.biome_at(z, run)
 	if biome in Terrain.WATER_LEVELS:
 		h = maxf(h, water_height(biome, z))
-	return maxf(h, _paving_height(x, z, biome)) if include_paving else h
+	return maxf(h, _paving_height(x, z, biome, center_at(z))) if include_paving else h
+
+## Les neuf points d’appui partagent trois rangées. Calculer une seule fois
+## par rangée le tracé exact, l’axe du maillage et le niveau de l’eau.
+func height_range(rect: Rect2) -> Vector2:
+	var limits := Vector2(INF, -INF)
+	for local: float in [rect.position.y, rect.get_center().y, rect.end.y]:
+		var z := start - local
+		var biome := Terrain.biome_at(z, run)
+		var water := water_height(biome, z) if biome in Terrain.WATER_LEVELS else -INF
+		var center := center_at(z)
+		var axis := Road.road_x(z)
+		for x: float in [rect.position.x, rect.get_center().x, rect.end.x]:
+			var h := maxf(_facet_at_offset(x, z, x - axis), water)
+			h = maxf(h, _paving_height(x, z, biome, center))
+			limits.x = minf(limits.x, h)
+			limits.y = maxf(limits.y, h)
+	return limits
 
 func water_height(biome: String, z: float) -> float:
+	# Hors des raccords de relief, toute la rive partage le même niveau.
+	if z >= _water_from and z <= _water_to and biome == _water_biome:
+		return float(Terrain.WATER_LEVELS[biome]) + GROUND_Y
 	return Terrain.water_level(biome, z, run) + GROUND_Y
 
 func is_wet(biome: String, x: float, z: float) -> bool:
 	return _facet_height(x, z) <= water_height(biome, z) + 0.0001
 
 func _facet_height(x: float, z: float) -> float:
+	return _facet_at_offset(x, z, x - Road.road_x(z))
+
+func _facet_at_offset(x: float, z: float, offset: float) -> float:
 	var origin := floori(z / STEP) * STEP
-	var offset := x - Road.road_x(z)
 	var band := clampi(bands.bsearch(offset) - 1, 0, bands.size() - 2)
 	var point := Vector2(x, start - z)
 	# Une rangée irrégulière peut passer de l'autre côté du Z de référence.
@@ -169,8 +199,7 @@ func _height_in_row(point: Vector2, band: int, from: float, to: float) -> float:
 			return h
 	return INF
 
-func _paving_height(x: float, z: float, biome: String) -> float:
-	var center := center_at(z)
+func _paving_height(x: float, z: float, biome: String, center: float) -> float:
 	var lateral := absf(x - center)
 	if biome == "city":
 		var local := z - start

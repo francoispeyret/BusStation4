@@ -131,7 +131,7 @@ func _hillside(plot) -> void:
 		else:
 			var bounds: AABB = plot.mesh_for(key).get_aabb()
 			var footprint: Rect2 = plot.Placement._xz(pose * bounds)
-			var contact: Vector2 = plot.layout._ground_range(footprint)
+			var contact: Vector2 = plot.grid.height_range(footprint)
 			pose.origin.y = contact.y + 0.018 - bounds.position.y * pose.basis.y.length()
 			plot.layout._append_footing(pose, bounds, "village")
 		plot.add_pose(key, pose)

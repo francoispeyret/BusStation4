@@ -12,6 +12,10 @@ const Snapshot := preload("res://arcade/run_snapshot.gd")
 func _initialize() -> void:
 	await process_frame
 	if DisplayServer.get_name() == "headless":
+		if "--sections" in OS.get_cmdline_user_args():
+			await _sections()
+			quit()
+			return
 		_solo(0)
 		var times := PackedInt64Array()
 		for i in 5:
@@ -22,6 +26,40 @@ func _initialize() -> void:
 		quit(1)
 		return
 	quit()
+
+
+## Neuf tronçons par paysage, après la préparation des modèles. Vérifier la
+## géométrie et les poses du premier passage en dehors du chronométrage.
+func _sections() -> void:
+	var run := Run.new(false, false)
+	run.start(27)
+	await Section.Population.prepare_models()
+	var paint := preload("res://view/biomes/course_paint.tres")
+	var times := PackedInt64Array()
+	var shapes := []
+	for cycle in 3:
+		var elapsed := 0
+		for biome in Run.BIOMES:
+			run.set_route([biome])
+			for index in range(1, 10):
+				var start := Time.get_ticks_usec()
+				var section := Section.new()
+				section.build(run, index, paint)
+				elapsed += Time.get_ticks_usec() - start
+				if cycle == 0:
+					_record_section(section, shapes)
+				section.free()
+		times.append(elapsed)
+	_report("Construction de %d tronçons" % (9 * Run.BIOMES.size()), times)
+	print("Empreinte du terrain et des poses ", hash(shapes))
+
+
+func _record_section(section: Section, shapes: Array) -> void:
+	shapes.append(hash(section.mesh.surface_get_arrays(0)))
+	for group in section.population.get_children():
+		if group is MultiMeshInstance3D:
+			for i in group.multimesh.instance_count:
+				shapes.append(hash(group.multimesh.get_instance_transform(i)))
 
 
 func _solo(completed: int) -> int:

@@ -24,6 +24,16 @@ func _test() -> void:
 	root.add_child(road)
 	road.set_detail(0)
 	var view := road._attack_spells
+	var previews := Node3D.new()
+	root.add_child(previews)
+	view.add_previews(previews)
+	var trail_prepared := false
+	for copy in previews.get_children():
+		if copy is MultiMeshInstance3D and copy.material_override == view._fx.material_override:
+			trail_prepared = copy.multimesh != view._fx.multimesh and copy.multimesh.instance_count == 1
+	_check(trail_prepared and view._fx.multimesh.visible_instance_count == 0,
+		"Le chargement prépare la traînée des tirs sans afficher de particule en jeu.")
+	previews.free()
 	var run := Run.new(true, false)
 	var icons: Array[Mesh] = []
 	for kind in Run.EPIC_SPELLS:

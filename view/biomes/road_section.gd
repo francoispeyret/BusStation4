@@ -34,7 +34,7 @@ func build(run, index: int, paint: Material) -> void:
 # relief déborde de 32 m de part et d’autre de la borne, plus une rangée.
 func _route_at(run) -> Array:
 	var start := _index * CHUNK
-	var margin := 32 + TerrainGrid.STEP
+	var margin := Terrain.TRANSITION + TerrainGrid.STEP
 	return [Terrain.biome_at(start - margin, run), Terrain.biome_at(start, run),
 		Terrain.biome_at(start + CHUNK - 0.000001, run), Terrain.biome_at(start + CHUNK + margin, run),
 		run.toll_z_at(start), run.toll_z_at(start + CHUNK),
@@ -94,7 +94,7 @@ func advance_build(rows := 2, deadline_usec := 0) -> bool:
 		mesh = _surface.commit()
 		_surface = null
 		cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		extra_cull_margin = 48
+		custom_aabb = Terrain.bent_bounds(mesh.get_aabb())
 		return false
 	var lap := Terrain.lap_at(start + CHUNK)
 	var sign_z := Road.z_for_lap(lap)
