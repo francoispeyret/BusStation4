@@ -54,6 +54,15 @@ func _build() -> void:
 	_sheet.show()
 
 
+func prepare_opening() -> void:
+	if not _view:
+		_build()
+	_view.size = Vector2i(132, 66)
+	_pose(1.0)
+	await RenderingServer.frame_post_draw
+	_pose(0.0)
+
+
 func _on_viewport_resized() -> void:
 	_resize_paper()
 	# Quand le facteur de la fenêtre change, certains libellés conservent

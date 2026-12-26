@@ -34,14 +34,20 @@ func _fit() -> void:
 
 
 func prepare_previews(progress := Callable()) -> void:
-	var start_preview: SubViewport = await %Road.prepare_start_materials(get_tree() if progress.is_valid() else null)
+	var start_preview = await %Road.prepare_start_materials(get_tree() if progress.is_valid() else null)
 	if start_preview:
 		%ScoreGains.add_start_previews(start_preview)
-		var flash := ColorRect.new()
-		flash.material = %RadarFlash.material
-		flash.size = start_preview.size
-		start_preview.add_child(flash)
-		await %Road.draw_previews(start_preview, progress)
+		# Inclure les effets de canevas des menus et des événements rares.
+		for shader: Shader in [%RadarFlash.material.shader, preload("res://ui/combo_trail.gdshader"),
+				preload("res://ui/airstyle_reveal.gdshader"), preload("res://ui/hangar/vignette.gdshader"),
+				preload("res://ui/cockpit/ink.gdshader"), preload("res://ui/workshop.gdshader"),
+				preload("res://view/trailer_finish.gdshader")]:
+			var sample := ColorRect.new()
+			sample.material = ShaderMaterial.new()
+			sample.material.shader = shader
+			sample.size = Vector2(8, 8)
+			start_preview.add_child(sample)
+		await start_preview.draw(progress)
 
 
 func notice_margin() -> float:

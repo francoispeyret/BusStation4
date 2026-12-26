@@ -46,6 +46,12 @@ En coop, `world_driver()` désigne le bus qui possède les objets, le trafic et 
 - Dans [view/biomes/](../view/biomes/), `road_section.gd` répartit la construction de la chaussée, du sol et des panneaux sur plusieurs images. `population.gd` choisit le paysage et les scripts `*_population.gd` placent les modèles sur une parcelle commune.
 - Dans [audio/](../audio/), `arcade_audio.gd` pilote les lecteurs et les boucles. `effect_player.gd` sélectionne les échantillons, le volume et la hauteur des sons ponctuels.
 
+### Préparer le rendu avant de jouer
+
+[Le chargement](../ui/startup.gd) dessine le hangar, le garage, le cockpit et la pochette du classement avant la sélection du profil. [La vue de préparation](../view/start_preview.gd) présente les modèles de course par petits groupes dans un monde privé. Pour ajouter un effet, utiliser son vrai maillage et ses matériaux de course, avec le même type de lot et les mêmes attributs de sommet. Une nouvelle teinte seule ne demande pas un dessin supplémentaire.
+
+Les exports utilisent le cache de shaders de Godot et le cache de pipelines quand le pilote le permet. Le prérendu reste nécessaire à chaque lancement, en particulier en OpenGL. Les installateurs démarrent le nouvel exécutable avec `--headless --quit -- --prepare-graphics-cache` avant la relance graphique. [Le contrôle de version](../updates/graphics_cache.gd) utilise `user://graphics-cache.version` et retire uniquement les binaires reconnus dans `user://shader_cache` et `user://vulkan`. Il passe aussi au premier démarrage graphique après un remplacement manuel. Dans ce cas, Godot a déjà initialisé le périphérique. Les caches système du pilote restent sous son contrôle.
+
 ## Reproduire les vérifications
 
 Depuis la racine, avec Godot Standard 4.8 installé et `GODOT_BIN` défini comme dans le [guide de développement](../AGENTS.md#lancer-le-projet), importer les ressources puis choisir les suites utiles.
@@ -66,3 +72,12 @@ Les contrôles graphiques demandent une fenêtre. Pour un changement de décor, 
 ```
 
 Le [tableau des tests](../AGENTS.md#choisir-les-tests) précise quels parcours essayer selon la modification.
+
+Pour contrôler la couverture des shaders, lancer la suite graphique de démarrage sur les deux moteurs. Deux passages avec `--verbose` permettent de comparer les messages `Shader cache miss` quand Godot les émet. Le parcours des boss contrôle les compilations au dessin sur Forward+. OpenGL ne fournit pas ces compteurs.
+
+```sh
+"$GODOT_BIN" --verbose --rendering-method forward_plus --script res://tests/startup.gd
+"$GODOT_BIN" --rendering-method gl_compatibility --script res://tests/startup.gd
+"$GODOT_BIN" --rendering-method forward_plus --disable-vsync --fixed-fps 60 --audio-driver Dummy --script res://tests/solo_start_profile.gd -- --bosses
+sh tests/run_headless.sh game_updates
+```

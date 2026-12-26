@@ -60,6 +60,13 @@ func add_previews(parent: Node3D) -> void:
 		var copy: Node3D = source.duplicate()
 		parent.add_child(copy)
 		copy.show()
+	var bike := MeshInstance3D.new()
+	bike.mesh = Items.bike_mesh(true)
+	parent.add_child(bike)
+	var trail := ProjectileFX.new()
+	parent.add_child(trail)
+	trail._stamp(ProjectileFX.Form.HALO, Vector3.ZERO, 1.0, Color.WHITE, 1.0)
+	trail.end_frame()
 
 
 func render_run(run, camera: Camera3D, showroom: bool, reduced_motion: bool) -> void:

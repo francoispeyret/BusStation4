@@ -25,6 +25,34 @@ func check(condition: bool, label: String) -> void:
 func _initialize() -> void:
 	call_deferred("_run")
 
+func _check_graphics_cache(storage: String) -> void:
+	const Cache := preload("res://updates/graphics_cache.gd")
+	var shader_dir := storage.path_join("shader_cache/SceneForwardClusteredShaderRD/" + "a".repeat(64))
+	var pipelines := storage.path_join("vulkan")
+	for path in [shader_dir, pipelines]:
+		check(DirAccess.make_dir_recursive_absolute(path) == OK, "Création du cache de test")
+	var binaries := [shader_dir.path_join("b".repeat(40) + ".metal.cache"),
+		shader_dir.path_join("c".repeat(40) + ".cache"), pipelines.path_join("pipelines.forward_plus.gpu.cache")]
+	var keep := [shader_dir.path_join("notes.cache"), pipelines.path_join("pipelines.forward_plus.gpu.editor.cache"),
+		pipelines.path_join("notes.txt"), storage.path_join("other.cache")]
+	for file in binaries + keep:
+		FileAccess.open(file, FileAccess.WRITE).store_string("test")
+	check(Cache.prepare(storage, "0.121.0", FileAccess.get_modified_time(binaries[0])), "Installation vierge")
+	check(FileAccess.file_exists(binaries[0]), "Le tout premier lancement garde ses nouveaux shaders")
+	DirAccess.remove_absolute(storage.path_join(Cache.STAMP))
+	check(Cache.prepare(storage, "0.122.0"), "Migration du cache sans témoin de version")
+	for file in binaries:
+		check(not FileAccess.file_exists(file), "Ancien cache retiré " + file)
+		FileAccess.open(file, FileAccess.WRITE).store_string("réutilisé")
+	check(Cache.prepare(storage, "0.122.0"), "Redémarrage de la même version")
+	for file in binaries:
+		check(FileAccess.get_file_as_string(file) == "réutilisé", "Cache conservé " + file)
+	check(Cache.prepare(storage, "0.123.0"), "Nouvelle version installée")
+	for file in binaries:
+		check(not FileAccess.file_exists(file), "Purge à la mise à jour " + file)
+	for file in keep:
+		check(FileAccess.get_file_as_string(file) == "test", "Fichier hors cache préservé " + file)
+
 func _run() -> void:
 	var sandbox := DirAccess.create_temp("bs4-update-test")
 	check(sandbox != null, "Création du répertoire de test")
@@ -35,6 +63,7 @@ func _run() -> void:
 	var old := {"cabinet.json": "{\"coach\":\"mistral\",\"futureKey\":42}", "score-123.json": "{\"score\":123}", "benchmark-123.json": "rapport"}
 	for filename in old:
 		FileAccess.open(storage.path_join(filename), FileAccess.WRITE).store_string(old[filename])
+	_check_graphics_cache(storage)
 	var updater := OfflineUpdater.new()
 	root.add_child(updater)
 	updater.initialize(storage)

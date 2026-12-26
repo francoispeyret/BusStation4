@@ -12,9 +12,14 @@ const RIDER_DECK_OFFSET := 0.216
 const RIGHT_ARM := &"mixamorig_RightArm"
 const RIGHT_HAND := &"mixamorig_RightHand"
 
+# Les trois pièces rigides et leurs peintures sont immuables. Réutiliser les
+# surfaces dessinées au chargement, en gardant un squelette par surfeur.
+static var _board_mesh: ArrayMesh
+static var _flag_mesh: ArrayMesh
+static var _limb: CylinderMesh
+
 var _mount := BoneAttachment3D.new()
 var _rider := RIDER_SCENE.instantiate() as Node3D
-var _limb := CylinderMesh.new()
 var _flag := Node3D.new()
 var _animation: AnimationPlayer
 var _skeleton: Skeleton3D
@@ -33,7 +38,9 @@ func _init() -> void:
 	_mount.name = "DeckAttachment"
 	board_rig.add_child(_mount)
 	_mount.bone_name = BOARD_BONE
-	var board := _piece(_mount, _longboard(), Vector3.ZERO, Vector3.ONE, Color.WHITE)
+	if not _board_mesh:
+		_board_mesh = _longboard()
+	var board := _piece(_mount, _board_mesh)
 	board.name = "Longboard"
 
 	_rider.name = "Rider"
@@ -43,10 +50,13 @@ func _init() -> void:
 	_rider.position.y = RIDER_DECK_OFFSET
 	_mount.add_child(_rider)
 
-	_limb.radial_segments = 8
-	_limb.top_radius = 0.41
-	_limb.bottom_radius = 0.50
-	_limb.height = 1.0
+	if not _limb:
+		_limb = CylinderMesh.new()
+		_limb.radial_segments = 8
+		_limb.top_radius = 0.41
+		_limb.bottom_radius = 0.50
+		_limb.height = 1.0
+		_limb.material = _paint(Color("#965d3c"))
 	_make_flag()
 	_flag.hide()
 
@@ -103,9 +113,19 @@ func _raise_hand(amount: float, wave: float) -> void:
 
 func _make_flag() -> void:
 	_mount.add_child(_flag)
-	_link(_flag, Vector3.DOWN * 0.22, Vector3.UP * 1.37, 0.064, Color("#965d3c"))
+	_align_limb(_piece(_flag, _limb), Vector3.DOWN * 0.22, Vector3.UP * 1.37, 0.064)
+	if not _flag_mesh:
+		_flag_mesh = _cloth()
+	_piece(_flag, _flag_mesh)
+
+
+static func _cloth() -> ArrayMesh:
 	var cloth := SurfaceTool.new()
 	cloth.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var paint := _paint(Color("#fff6df"))
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cloth.set_material(paint)
 	for i in 8:
 		var u := float(i) / 8.0
 		var v := float(i + 1) / 8.0
@@ -116,22 +136,13 @@ func _make_flag() -> void:
 		for vertex: Vector3 in [a, b, d, b, c, d]:
 			cloth.add_vertex(vertex)
 	cloth.generate_normals()
-	var mesh := _piece(_flag, cloth.commit(), Vector3.ZERO, Vector3.ONE, Color("#fff6df"))
-	var paint := mesh.material_override as StandardMaterial3D
-	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
-	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return cloth.commit()
 
 
 static func _flag_point(u: float, top: bool) -> Vector3:
 	var ripple := sin(TAU * u * 1.3) * 0.18
 	var sag := -0.27 * u * u
 	return Vector3(u * 1.35, (1.32 if top else 0.44) + sag + ripple * 0.36, ripple)
-
-
-func _link(parent: Node3D, start: Vector3, end: Vector3, width: float, color: Color) -> MeshInstance3D:
-	var joint := _piece(parent, _limb, Vector3.ZERO, Vector3.ONE, color)
-	_align_limb(joint, start, end, width)
-	return joint
 
 
 static func _align_limb(mesh: Node3D, start: Vector3, end: Vector3, width: float) -> void:
@@ -141,11 +152,15 @@ static func _align_limb(mesh: Node3D, start: Vector3, end: Vector3, width: float
 	mesh.transform = Transform3D(Basis(right * width, axis, right.cross(up) * width), (start + end) * 0.5)
 
 
-static func _piece(parent: Node3D, mesh: Mesh, at: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+static func _piece(parent: Node3D, mesh: Mesh) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
 	piece.mesh = mesh
-	piece.position = at
-	piece.scale = size
+	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(piece)
+	return piece
+
+
+static func _paint(color: Color) -> StandardMaterial3D:
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = color
 	paint.vertex_color_use_as_albedo = true
@@ -154,10 +169,7 @@ static func _piece(parent: Node3D, mesh: Mesh, at: Vector3, size: Vector3, color
 	paint.emission_enabled = true
 	paint.emission = color
 	paint.emission_energy_multiplier = 0.30
-	piece.material_override = paint
-	piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(piece)
-	return piece
+	return paint
 
 
 static func _longboard() -> ArrayMesh:
@@ -168,6 +180,7 @@ static func _longboard() -> ArrayMesh:
 		"#d88b41", "#e6a054", "#f9d697", "#e7974e", "#a63c23"]
 	var board := SurfaceTool.new()
 	board.begin(Mesh.PRIMITIVE_TRIANGLES)
+	board.set_material(_paint(Color.WHITE))
 	for row in LONGITUDE.size() - 1:
 		for rail in WIDTHS.size() - 1:
 			var a := _deck_point(WIDTHS[rail], OUTLINE[row], LONGITUDE[row])

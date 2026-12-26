@@ -52,6 +52,20 @@ func _ready() -> void:
 	add_child(_shield)
 
 
+func prepare_preview() -> void:
+	# Le GLB en mémoire ne suffit pas à compiler les peintures du camion.
+	# Dessiner aussi les effets normalement masqués jusqu’au dérapage ou au combat.
+	_truck.animate(0.0, 0.0, 0.0, 1.0, false, 1.0, 0.0)
+	_add_puff(Vector3.UP * 4.0, 0.5, 0.5, 2.0, 1.0)
+	_snow.visible_instance_count = _snow_count
+	var course := SnowCourse.new(0.0, 1.5, Road.ROAD_HALF_WIDTH / Road.LANE_WIDTH)
+	course.extend(SnowBanks.CHUNK)
+	_banks.render_course(course, 0.0)
+	_shield.show()
+	_render_bridge(Transform3D.IDENTITY, 0.5)
+	add_child(make_snowball())
+
+
 func render_boss(run, boss, camera: Camera3D, reduced_motion: bool) -> void:
 	var relative_z: float = run.boss_relative_z(boss.z)
 	var ground := road_pose(run.road_z, boss.lane, relative_z, 0.0, camera)

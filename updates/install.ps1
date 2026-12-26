@@ -14,11 +14,25 @@ function Write-Result([string]$Message) {
     }
 }
 
-function Start-Game {
+function Start-Game([bool]$Updated = $false) {
     $info = New-Object Diagnostics.ProcessStartInfo
     $info.FileName = $Target
     $info.WorkingDirectory = $installDir
     $info.UseShellExecute = $false
+    if ($Updated) {
+        # Le jeu connaît son dossier de données et sa nouvelle version.
+        $info.Arguments = '--headless --quit -- --prepare-graphics-cache'
+        $maintenance = $null
+        try {
+            $maintenance = [Diagnostics.Process]::Start($info)
+            if (!$maintenance.WaitForExit(10000)) { $maintenance.Kill() }
+        } catch {
+            # Le démarrage graphique retentera la préparation du cache.
+        } finally {
+            if ($maintenance) { $maintenance.Dispose() }
+            $info.Arguments = ''
+        }
+    }
     return [Diagnostics.Process]::Start($info)
 }
 
@@ -81,7 +95,7 @@ try {
     }
     $problem = 'Le démarrage de la nouvelle version a échoué.'
     Write-Result 'La mise à jour a été installée.'
-    $newGame = Start-Game
+    $newGame = Start-Game $true
     if ($newGame.WaitForExit(1500) -and $newGame.ExitCode -ne 0) { throw 'launch' }
     $exitCode = 0
     try { [IO.File]::Delete($backup) } catch {}
