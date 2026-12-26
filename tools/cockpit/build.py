@@ -12,6 +12,9 @@ from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE.parents[1]
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(HERE))
+import coachwork
 bpy.ops.wm.read_factory_settings(use_empty=True)
 font = bpy.data.fonts.load(str(PROJECT / "assets/fonts/Quicksand-Bold.ttf"))
 icons = {item.attrib["id"]: item for item in ET.parse(HERE / "icons.svg").getroot()}
@@ -179,8 +182,20 @@ def dashboard():
         edge = [(at(x), y) for x,y in [(86,-10),(76,100),(30,530),(29,565),(34,591),(45,610),(83,634)]]
         for offset, width, color, d in [(-24,64,TRIM,7),(-18,37,RED,13),(0,17,DARK,20),(6,3,"845248",23)]:
             p.line([(x+(-offset if right else offset), y) for x,y in edge],width,d,color,relief=True)
+        p.line([(at(14),0),(at(9),98),(at(-16),395)],12,21,"941c30",relief=True)
+        p.line([(at(56),33),(at(51),100),(at(22),393)],4,26,"e27c56",relief=True)
+        for x,y in [(49,70),(21,448)]:
+            p.disk(at(x),y,6,26,TRIM,2,12)
+            p.disk(at(x),y,4,29,"c88856",1,12)
         p.finish()
     p = Part("Dashboard")
+    # Deux balais au repos sur la traverse basse, derrière la garniture.
+    for x, y, slope in [(136,568,-9), (976,600,-11)]:
+        p.line([(x-65,y+21),(x+31,y+8),(x+182,y)],10,-218,DARK,relief=True)
+        p.line([(x+20,y+3),(x+378,y+slope)],8,-232,"181724",relief=True)
+        p.line([(x+24,y+1),(x+373,y+slope-2)],1.9,-230,"867071")
+        p.box(x+164,y-5,33,12,4,-213,DARK,2)
+        p.disk(x-54,y+20,13,-212,TRIM,3,14)
     p.box(-1100,640,3870,500,40,4,SEA,20)
     p.box(-1100,634,3870,280,42,9,"09586a",22)
     p.box(-990,629,3650,277,49,15,GOLD,14)
@@ -379,6 +394,7 @@ def papers():
     p.finish()
 
 
+coachwork.build(Part("Coachwork"))
 dashboard()
 wheel()
 controls()

@@ -18,10 +18,13 @@ static func exposure(source: Environment) -> Environment:
 	return target
 
 
-static func update(day: Daylight, camera: Camera3D, station: float) -> void:
+static func update(day: Daylight, camera: Camera3D, station: float) -> Vector3:
 	var sun := day.sun
 	var env := day.environment
-	var direction := camera.global_basis.transposed() * sun.global_basis.z
+	# La caméra vise la chaussée légèrement vers le bas. Le toit reste horizontal.
+	var right := camera.global_basis.x.slide(Vector3.UP).normalized()
+	var vehicle := Basis(right, Vector3.UP, right.cross(Vector3.UP))
+	var direction := (vehicle.transposed() * sun.global_basis.z).normalized()
 	var key := sun.light_color.srgb_to_linear() * sun.light_energy
 	var fill := env.ambient_light_color.srgb_to_linear() * env.ambient_light_energy
 	var sky := day.glass_colors[1].srgb_to_linear()
@@ -48,3 +51,4 @@ static func update(day: Daylight, camera: Camera3D, station: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"cabin_sky", Vector3(sky.r, sky.g, sky.b))
 	RenderingServer.global_shader_parameter_set(&"cabin_eye", camera.global_position)
 	RenderingServer.global_shader_parameter_set(&"cabin_cloud", Vector3(slope.x, slope.y, strength * sun.shadow_opacity))
+	return direction

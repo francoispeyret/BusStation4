@@ -3,6 +3,10 @@ render_mode unshaded, cull_disabled, fog_disabled;
 
 #include "res://ui/cockpit/lighting.gdshaderinc"
 
+#include "res://ui/cockpit/body_shadow.gdshaderinc"
+
+uniform bool roof_anchor = false;
+uniform bool post = false;
 uniform bool locked = false;
 uniform float highlight = 0.0;
 uniform float backlight = 0.0;
@@ -12,6 +16,11 @@ varying vec2 surface;
 
 void vertex() {
 	surface = VERTEX.xy;
+	// Retirer le cadrage d’écran, en conservant le mouvement des pièces.
+	// Les montants, étirés aux bords du cadre, ont pour origine celle du bus.
+	vec3 position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	position.xy -= roof_anchor ? cabin_offsets.zw : cabin_offsets.xy;
+	projected = shadow_position(post ? VERTEX : position);
 	daylight = direct_light();
 }
 
@@ -26,10 +35,7 @@ void fragment() {
 	float height = smoothstep(-4.9, -1.25, p.y);
 	float side = p.x * sun.x + sun.y * p.y;
 	float window = smoothstep(-3.2, 1.35, side + 1.1);
-	// Ombres douces du montant ensoleillé et du pavillon sur le cuir.
-	vec2 ray = p + sun.xy * (2.25 + 1.45 * height);
-	float post = smoothstep(.08, .65, abs(abs(ray.x) - 7.92));
-	float shade = mix(.23, 1.0, post) * (1.0 - .86 * smoothstep(4.9, 7.7, ray.y));
+	float shade = 1.0 - body_shadow();
 	float contact = 1.0;
 	if (under_wheel) {
 		vec2 rim = p - vec2(-3.42, -4.01) + sun.xy * .46;
@@ -41,13 +47,15 @@ void fragment() {
 	}
 	float skyward = max(0.0, n.y);
 	float diffuse = max(0.0, dot(n, sun));
-	vec3 bounce = cabin_ambient * (1.28 + .58 * n.y + .12 * height);
+	vec3 bounce = cabin_ambient * (1.59 + .58 * n.y + .12 * height);
 	bounce += cabin_sky * (.055 + .28 * skyward);
-	float bounce_sun = .068 + .20 * window + .13 * height;
+	// À l’ombre des tôles il reste la lumière indirecte renvoyée par les vitrages.
+	float bounce_sun = .20 + .22 * window + .09 * height;
+	bounce += daylight * (.125 + .055 * height) * (1.0 - .65 * fixture_light);
 	vec3 direct = daylight * shade * (bounce_sun + .57 * diffuse);
 	vec3 light = contact * (bounce + direct);
 	// La sérigraphie et les cadrans prennent le relais à la tombée du jour.
-	light += fixture_light * backlight * vec3(.32, .24, .17);
+	light += fixture_light * backlight * vec3(.235, .168, .12);
 	if (!OUTPUT_IS_SRGB) {
 		light *= .84;
 	}

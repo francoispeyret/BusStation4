@@ -219,6 +219,14 @@ scenery_wind_time={
 "value": 0.0
 }
 
+cabin_shadow_axis={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+cabin_offsets={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 cabin_direction={
 "type": "vec3",
 "value": Vector3(0, 1, 0)

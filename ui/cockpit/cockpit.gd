@@ -6,6 +6,7 @@ signal profile_requested
 
 const Road := preload("res://arcade/road.gd")
 const Lighting := preload("res://ui/cockpit/lighting.gd")
+const BodyShadow := preload("res://ui/cockpit/body_shadow.gd")
 const MODEL := preload("res://assets/cockpit.glb")
 const ENAMEL := preload("res://ui/cockpit/enamel.gdshader")
 const FONT := preload("res://assets/fonts/Quicksand-Bold.ttf")
@@ -20,6 +21,7 @@ const PAPER := Color("ffedcb")
 var visor := Visor.new()
 var _view := SubViewport.new()
 var _camera := Camera3D.new()
+var _body_shadow := BodyShadow.new()
 var _windshield := QuadMesh.new()
 var _glass := ShaderMaterial.new()
 var _model := MODEL.instantiate()
@@ -69,6 +71,8 @@ func _ready() -> void:
 	_camera.far = 16
 	_view.add_child(_camera)
 	_view.add_child(_model)
+	_view.add_child(_body_shadow)
+	_body_shadow.setup(_model.get_node("Coachwork"))
 	var pane := MeshInstance3D.new()
 	pane.name = "Windshield"
 	_glass.shader = preload("res://ui/cockpit/windshield.gdshader")
@@ -83,6 +87,9 @@ func _ready() -> void:
 		_rest[part.name] = part.position
 		var paint := ShaderMaterial.new()
 		paint.shader = ENAMEL
+		paint.set_shader_parameter("body_map", _body_shadow.get_texture())
+		paint.set_shader_parameter("roof_anchor", part.name in ROOF)
+		paint.set_shader_parameter("post", part.name in [&"LeftPost", &"RightPost"])
 		paint.set_shader_parameter("cloud_noise", preload("res://view/cloud_noise.tres"))
 		paint.set_shader_parameter("under_wheel", part.name in [
 			&"Dashboard", &"Speed", &"Fuel", &"Sockets", &"Guidance", &"Selector", &"Quit"])
@@ -153,7 +160,9 @@ func _action(id: String, description: String, callback: Callable) -> Button:
 
 func set_avatar(avatar: int) -> void:
 	_avatar = avatar
-	_parts.Glass.material_override = Reflection.material(avatar)
+	var material := Reflection.material(avatar)
+	material.set_shader_parameter("body_map", _body_shadow.get_texture())
+	_parts.Glass.material_override = material
 
 
 func _visibility() -> void:
@@ -162,6 +171,7 @@ func _visibility() -> void:
 	set_process_input(active)
 	_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if active else SubViewport.UPDATE_DISABLED
 	if not active:
+		_body_shadow.suspend()
 		_clear_interaction()
 
 
@@ -291,8 +301,15 @@ func travel_frame(station: float, approach: float) -> void:
 			part.position += Vector3(_roof_shift.x, -_roof_shift.y, 0) * .01
 		else:
 			part.position += Vector3(_dash_shift.x, -_dash_shift.y - _extra, 0) * .01
-	Lighting.update(%Road._stage.daylight, %Road._stage.camera, station)
+	RenderingServer.global_shader_parameter_set(&"cabin_offsets",
+		Vector4(_dash_shift.x, -_dash_shift.y - _extra, _roof_shift.x, -_roof_shift.y) * .01)
+	_update_light(station)
 	queue_redraw()
+
+
+func _update_light(station: float) -> void:
+	if is_visible_in_tree():
+		_body_shadow.project(Lighting.update(%Road._stage.daylight, %Road._stage.camera, station))
 
 
 # La fiche de scores libère de la place en resserrant les deux rangées
@@ -376,7 +393,7 @@ func _honk() -> void:
 
 func _process(delta: float) -> void:
 	if not _travelling:
-		Lighting.update(%Road._stage.daylight, %Road._stage.camera, 0.0)
+		_update_light(0.0)
 	var reduced: bool = _options.reduced_motion
 	var dt := minf(delta, .05)
 	if not reduced:

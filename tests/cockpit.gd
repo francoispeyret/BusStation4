@@ -66,7 +66,7 @@ func _check_travel() -> void:
 
 
 # En fenêtre, vérifier les pixels produits par les deux moteurs de rendu.
-func _sample_light(hour: float, sky: Color) -> Vector3:
+func _sample_light(hour: float, sky: Color) -> Vector4:
 	var road = game.get_node("%Road")
 	game.run.lighting_time_override = hour
 	road.render_run(game.run, true)
@@ -74,31 +74,51 @@ func _sample_light(hour: float, sky: Color) -> Vector3:
 	noise.fill(sky)
 	noise.generate_mipmaps()
 	var texture := ImageTexture.create_from_image(noise)
-	for piece in [cabin._parts.Settings, cabin._parts.Glass, road._stage.daylight.cloud_shadows]:
+	for piece in [cabin._parts.Settings, cabin._parts.Play, cabin._parts.Glass, road._stage.daylight.cloud_shadows]:
 		piece.material_override.set_shader_parameter(&"cloud_noise", texture)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var frame: Image = cabin._view.get_texture().get_image()
 	var pixels: Vector2 = Vector2(frame.get_size()) / cabin.size
 	var key := frame.get_pixelv(Vector2i(pixels * Vector2(cabin._inset + 1550, cabin._extra + 699)))
+	var play := frame.get_pixelv(Vector2i(pixels * Vector2(cabin._inset + 850, cabin._extra + 699)))
 	var mirror := frame.get_pixelv(Vector2i(pixels * Vector2(cabin._inset + 1400, 100)))
 	var middle := frame.get_pixelv(frame.get_size() / 2)
 	await process_frame
-	return Vector3(key.get_luminance(), mirror.get_luminance(), middle.a)
+	return Vector4(key.get_luminance(), mirror.get_luminance(), middle.a, play.get_luminance())
+
+
+# Comparer les mêmes pixels à soleil constant en retirant seulement la coque.
+func _check_shadows() -> void:
+	var body: MeshInstance3D = cabin._body_shadow.get_node("Coachwork")
+	var losses: Array[Vector2] = []
+	for hour in [30, 89, 125]:
+		var shaded := await _sample_light(hour, Color.BLACK)
+		body.hide()
+		cabin._body_shadow.suspend()
+		var bare := await _sample_light(hour, Color.BLACK)
+		body.show()
+		cabin._body_shadow.suspend()
+		losses.append(Vector2(bare.x - shaded.x, bare.w - shaded.w))
+	print("Ombres de carrosserie sur Réglages et Jouer, matin, midi, après-midi ", losses)
+	_check(losses[0].x > .04 and absf(losses[0].y) < .02,
+		"Le montant droit masque Réglages et le pare-brise laisse passer la lumière vers Jouer")
+	_check(losses[1].x > .04 and losses[1].y > .04, "Le pavillon protège les deux touches à midi")
+	_check(losses[2].length() < .02, "Le soleil passe à nouveau par le pare-brise l’après-midi")
 
 
 func _check_light() -> void:
 	var day := await _sample_light(89, Color.BLACK)
 	var shade := await _sample_light(89, Color.WHITE)
 	var night := await _sample_light(238, Color.BLACK)
-	print("Touche, miroir et opacité du verre, jour %s, ombre %s, nuit %s" % [day, shade, night])
+	print("Réglages, miroir, opacité du verre et Jouer, jour %s, ombre %s, nuit %s" % [day, shade, night])
 	_check(day.x > shade.x + .04 and day.y > shade.y + .025,
 		"Le même nuage atténue les boutons et le reflet")
 	_check(day.x > night.x + .1 and night.x > .34 and day.y > night.y + .05,
 		"Le cockpit s’assombrit de nuit et les touches restent éclairées")
 	_check(maxf(day.z, night.z) < .06, "Le pare-brise reste transparent devant la route")
 	var road = game.get_node("%Road")
-	for piece in [cabin._parts.Settings, cabin._parts.Glass, road._stage.daylight.cloud_shadows]:
+	for piece in [cabin._parts.Settings, cabin._parts.Play, cabin._parts.Glass, road._stage.daylight.cloud_shadows]:
 		piece.material_override.set_shader_parameter(&"cloud_noise", preload("res://view/cloud_noise.tres"))
 	game.run.lighting_time_override = -1.0
 	road.render_run(game.run, true)
@@ -115,7 +135,11 @@ func _run() -> void:
 	var parts: Dictionary = cabin._parts
 	_check(cabin.is_visible_in_tree() and parts.Glass.material_override != null, "Vue conducteur")
 	_check(not parts.RankingSheet.visible and not parts.ObjectiveSheet.visible, "Fiches initialement repliées")
+	var body: MeshInstance3D = cabin._body_shadow.get_node("Coachwork")
+	_check(body.get_world_3d() != parts.Play.get_world_3d() and body.mesh.get_surface_count() == 1
+		and body.mesh.get_faces().size() < 3000, "Coque isolée, un maillage de moins de 1 000 triangles")
 	if DisplayServer.get_name() != "headless":
+		await _check_shadows()
 		await _check_light()
 	_check_travel()
 	_click(cabin.get_node("Horn"))
@@ -155,7 +179,8 @@ func _run() -> void:
 	_click(game.get_node("%Next"))
 	_click(game.get_node("%Primary"))
 	_check(game.screen == game.Screen.DRIVING and not cabin.is_visible_in_tree()
-		and cabin._view.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		and cabin._view.render_target_update_mode == SubViewport.UPDATE_DISABLED
+		and cabin._body_shadow.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 		"Le départ libère la vue et coupe le rendu de la cabine")
 	game.queue_free()
 	await preload("support/audio_cleanup.gd").drain(self)
