@@ -73,7 +73,7 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 		and load_solo.position.y == primary.position.y and load_coop.position.y == coop.position.y,
 		"Les départs et leurs dossiers sont alignés à %s" % window_size)
 	var main := ["Primary", "LoadRun", "Coop", "LoadCoopRun", "WorkshopButton", "HangarTab", "Settings", "More"]
-	var extra := ["CinematicButton", "HelpKeys", "Updates", "Benchmark", "Credits", "MoreBack"]
+	var extra := ["CinematicButton", "HelpKeys", "Updates", "Credits", "MoreBack"]
 	var common := ["Guidance", "Previous", "Garage", "Next", "Quit"]
 	var cockpit := ["Cockpit/Ranking", "Cockpit/Objectives", "Cockpit/Pine", "Cockpit/Horn",
 		"Cockpit/Speed", "Cockpit/Fuel"]
@@ -99,7 +99,7 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	_key(KEY_ENTER, true)
 	_key(KEY_ENTER, false)
 	await _tree.process_frame
-	for node_name in main:
+	for node_name in main + ["Benchmark"]:
 		_check(not menu.get_node("%" + node_name).is_visible_in_tree(), "Plus masque %s" % node_name)
 	_check(menu.get_node("%Cockpit").is_visible_in_tree() and menu.get_node("%Fleet").is_visible_in_tree()
 		and version.is_visible_in_tree() and not menu.get_node("%HomeTitle").is_visible_in_tree()
@@ -111,7 +111,10 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 			"Plus conserve la zone de clic de %s à %s" % [node_name, window_size])
 	_check(back.get_global_rect().is_equal_approx(more_rect) and more_rect.end.x <= fixed.Quit.position.x,
 		"Retour remplace Plus à gauche de Quitter à %s" % window_size)
-	for row in [["CinematicButton", "HelpKeys", "Updates"], ["Benchmark", "Credits", "MoreBack", "Quit"]]:
+	var credits: Rect2 = menu.get_node("%Credits").get_global_rect()
+	_check(absf(credits.position.x - top.position.x) <= 1.0 and credits.size.x > top.size.x,
+		"Crédits s’étend depuis le début de la deuxième rangée à %s" % window_size)
+	for row in [["CinematicButton", "HelpKeys", "Updates"], ["Credits", "MoreBack", "Quit"]]:
 		var y := top.get_center().y if row[0] == "CinematicButton" else more_rect.get_center().y
 		var left := top.position.x - 1.0
 		for node_name in row:
@@ -130,6 +133,23 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 		"La flèche de retour referme Plus au clic à %s" % window_size)
 
 
+func check_sheet(menu: Control) -> void:
+	await _tree.create_timer(.45).timeout
+	var panel: Control = menu.get_node("%MenuPanel")
+	var cabin: Control = menu.get_node("%Cockpit")
+	var back: Button = menu.get_node("%PanelBack")
+	var frame := panel.get_global_rect()
+	var support: Control = cabin if menu.home else menu.layout._folder
+	var sheet: MeshInstance3D = cabin._parts.RankingSheet if menu.home else support._sheet
+	_check(support.is_visible_in_tree() and sheet.is_visible_in_tree()
+		and panel.is_visible_in_tree() and frame.has_area() and menu.get_global_rect().encloses(frame)
+		and panel.get_global_transform().get_scale().is_equal_approx(support.get_global_transform().get_scale()),
+		"La pochette est cadrée à l’échelle de sa feuille à %s" % _tree.root.size)
+	_check(back.is_visible_in_tree() and frame.grow(.01).encloses(back.get_global_rect()), "Retour reste dans la pochette")
+	for id in ["PlayTab", "WorkshopButton", "HangarTab", "Scores", "Settings", "More", "Fleet", "Quit", "Primary", "MoreBack"]:
+		_check(not menu.get_node("%" + id).is_visible_in_tree(), "La pochette masque la commande " + id)
+
+
 func check_resize(menu: Control) -> void:
 	_tree.root.mode = Window.MODE_WINDOWED
 	var layout := menu.get_node("Layout")
@@ -139,9 +159,10 @@ func check_resize(menu: Control) -> void:
 	var settings: Button = menu.get_node("%Settings")
 	var tabs: TabContainer = menu.get_node("%CabinetOptions/%SettingsTabs")
 	var back: Button = menu.get_node("%PanelBack")
+	var benchmark: Button = menu.get_node("%Benchmark")
 	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720)]:
 		_tree.root.size = window_size
-		await _tree.process_frame
+		await _tree.create_timer(.30).timeout
 		var output := _tree.root.get_stretch_transform() * menu.get_global_rect()
 		_check(output.is_equal_approx(Rect2(Vector2.ZERO, window_size)), "L’accueil couvre la fenêtre de %s" % window_size)
 		var scale := _tree.root.get_stretch_transform().get_scale()
@@ -152,18 +173,24 @@ func check_resize(menu: Control) -> void:
 		await _check_home_controls(menu, window_size)
 		var settings_position := settings.global_position
 		settings.pressed.emit()
-		await _tree.process_frame
-		_check(not board.visible and panel.is_visible_in_tree() and menu.get_global_rect().encloses(panel.get_global_rect())
-			and panel.global_position.y > settings.get_global_rect().end.y
-			and layout.scale.is_equal_approx(Vector2.ONE * 0.8 * minf(menu.size.x / 1280, menu.size.y / 720)),
-			"Les réglages occupent la zone sous les onglets à %s" % window_size)
+		await check_sheet(menu)
+		_check(not board.visible and layout.scale.is_equal_approx(Vector2.ONE * expected),
+			"Les réglages gardent l’échelle du cockpit à %s" % window_size)
 		_check(tabs.get_global_rect().is_equal_approx(pages.get_global_rect())
 			and tabs.get_current_tab_control().get_global_rect().has_area(),
 			"Les onglets et leurs réglages disposent de toute la zone de contenu à %s" % window_size)
-		_check(settings.button_pressed and settings.is_visible_in_tree() and not menu.get_node("%Fleet").is_visible_in_tree()
-			and menu.get_node("%WorkshopButton").is_visible_in_tree() and not settings.global_position.is_equal_approx(settings_position)
-			and menu.get_node("%PlayTab").is_visible_in_tree(), "Les réglages passent du tableau de bord au bandeau à %s" % window_size)
-		back.pressed.emit()
+		_check(benchmark.is_visible_in_tree() and not benchmark.disabled
+			and panel.get_node("Content/Header").get_global_rect().encloses(benchmark.get_global_rect())
+			and not back.get_global_rect().intersects(benchmark.get_global_rect()),
+			"Performances et Retour partagent l’en-tête des réglages à %s" % window_size)
+		_click(benchmark)
+		await check_sheet(menu)
+		_check(menu.get_node("%BenchmarkPanel").is_visible_in_tree() and not benchmark.is_visible_in_tree()
+			and not tabs.is_visible_in_tree(), "Performances remplace les réglages sur la feuille")
+		_click(back)
+		await check_sheet(menu)
+		_check(tabs.is_visible_in_tree() and benchmark.is_visible_in_tree(), "Retour de Performances aux réglages")
+		_click(back)
 		_check(not panel.visible and menu.get_node("%Fleet").is_visible_in_tree() and _tree.root.gui_get_focus_owner() == settings
 			and settings.global_position.is_equal_approx(settings_position),
 			"Retour à l’aperçu et au bouton d’origine à %s" % window_size)
@@ -248,14 +275,14 @@ func check_pause_controls(arcade: Node) -> void:
 	commands.grab_focus()
 	_key(KEY_ENTER, true)
 	_key(KEY_ENTER, false)
-	await _tree.process_frame
+	await check_sheet(menu)
 	_check(tabs.is_visible_in_tree() and tabs.get_current_tab_control().name == &"Clavier",
 		"Commandes ouvre directement l’onglet Clavier des réglages")
 	arcade.get_node("%PanelBack").pressed.emit()
 	_check(not tabs.is_visible_in_tree() and _tree.root.gui_get_focus_owner() == commands, "Retour de Clavier à Commandes")
 	_more_button(arcade, "Credits")
-	_check(not arcade.get_node("%Updates").is_visible_in_tree() and not arcade.get_node("%CinematicButton").is_visible_in_tree(),
-		"Les mises à jour et la cinématique restent réservées à l’accueil")
+	_check(not arcade.get_node("%Updates").is_visible_in_tree() and not arcade.get_node("%CinematicButton").is_visible_in_tree()
+		and not arcade.get_node("%Benchmark").is_visible_in_tree(), "Plus en pause exclut les actions d’accueil et Performances")
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
 	_check(arcade.screen == arcade.Screen.PAUSED and _tree.root.gui_get_focus_owner() == arcade.get_node("%More"),
@@ -283,7 +310,7 @@ func check_results(arcade: Node) -> void:
 			and menu.get_global_rect().encloses(card.get_global_rect()),
 			"Signature et carrière ont chacune leur place à %s" % window_size)
 		menu.get_node("%CommandsButton").pressed.emit()
-		await _tree.process_frame
+		await check_sheet(menu)
 		var hints: Control = menu.get_node("%CabinetOptions/%CommandHints")
 		_check(hints.is_visible_in_tree() and menu.get_node("%MenuPanel").get_global_rect().encloses(hints.get_global_rect()),
 			"Les raccourcis tiennent dans les commandes à %s" % window_size)
@@ -295,11 +322,16 @@ func check_results(arcade: Node) -> void:
 		_check(scroll.scroll_vertical == 0, "Les raccourcis réapparaissent en haut des commandes à %s" % window_size)
 		menu.get_node("%PanelBack").pressed.emit()
 		menu.get_node("%Primary").grab_focus()
+	menu.get_node("%Settings").pressed.emit()
+	await check_sheet(menu)
+	_check(menu.get_node("%Benchmark").is_visible_in_tree(), "Performances reste disponible dans les réglages du bilan")
+	menu.get_node("%PanelBack").pressed.emit()
 	menu.get_node("%Initials").text = "AB"
 	_more_button(arcade, "Credits")
 	await _tree.process_frame
 	_check(not menu.get_node("%Signing").is_visible_in_tree(), "Plus masque la signature avec les actions du bilan")
-	_check_buttons(menu, original, ["MoreBack", "Benchmark", "Credits", "Quit"])
+	_check(not menu.get_node("%Benchmark").is_visible_in_tree(), "Plus ne propose pas Performances au bilan")
+	_check_buttons(menu, original, ["MoreBack", "Credits", "Quit"])
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
 	_check(arcade.screen == arcade.Screen.RESULTS and menu.get_node("%More").has_focus()

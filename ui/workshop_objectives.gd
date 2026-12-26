@@ -3,9 +3,7 @@ extends "res://ui/garage_panel.gd"
 
 const Career := preload("res://arcade/career.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
-const EXTENT := Vector2(1172, 568)
-const CARD := Rect2(394, 6, 778, 554)
-const BAR := Rect2(0, 453, 364, 18)
+const BAR := Rect2(248, 42, 212, 10)
 
 var entries: Dictionary[String, Label] = {}
 var progress_summary: Label
@@ -17,79 +15,62 @@ var _tallies := {}
 
 
 func _ready() -> void:
-	_setup_frame(EXTENT, "Fermer les objectifs")
-	_close.position = Vector2(223, 3)
-	_close.size = Vector2(137, 50)
-	var title := _label(self, Rect2(0, 0, 196, 54), 40, PALE, true)
-	title.text = "Objectifs"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	progress_summary = _label(self, Rect2(0, 362, 364, 78), 61, MINT, true, 10)
-	_achieved = _label(self, Rect2(0, 480, 364, 44), 30, PALE, true)
-	_earned = _label(self, Rect2(0, 522, 364, 38), 22, PALE)
-
-	_series("tickets", "Tickets", 46)
-	_series("passengers", "Passagers", 95)
-	_series("score", "Points", 162)
-	_heading("boss", "Boss vaincus", 299)
+	_setup_frame("Objectifs", "Fermer les objectifs")
+	_header.size.x = 225
+	progress_summary = _label(self, Rect2(470, 0, 92, 56), 27, TEAL, true)
+	_achieved = _label(self, Rect2(240, 2, 228, 34), 21, INK, true)
+	_earned = _label(self, Rect2(600, 0, 378, 56), 22, INK, true)
+	_series("tickets", "Tickets", 113)
+	_series("passengers", "Passagers", 161)
+	_series("score", "Points", 229)
+	_heading("boss", "Boss vaincus", 613, 113)
 	var bosses := CareerUI.boss_catalogue()
 	var i := 0
 	for id in bosses:
-		var x := 421 + floori(i / 4.0) * 373
-		var y := 339 + 35 * (i % 4)
-		_entry("boss", id, bosses[id][0], x, y, 229, 21)
-		var note := _text(bosses[id][1], x + 256, y, 95, 19, COOL)
+		var y := 156 + 34 * i
+		_entry("boss", id, bosses[id][0], 613, y, 366, 21)
+		var note := _text(bosses[id][1], 1014, y, 146, 19, MUTED)
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		i += 1
-	_heading("giant", "Arrêt spécial", 516)
-	_entry("giant", "giant", "S’arrêter %d s devant un géant" % Career.STOP_SECONDS, 625, 516, 480, 22)
+	_heading("giant", "Arrêt spécial", 613, 460)
+	_entry("giant", "giant", "S’arrêter %d s devant un géant" % Career.STOP_SECONDS, 804, 460, 315, 21)
 
 
 func _text(text: String, x: int, y: int, width: int, px: int, color: Color) -> Label:
-	var label := _label(self, Rect2(x, y - 15, width, 30), px, color, false, 0)
+	var label := _label(self, Rect2(x, y - 15, width, 30), px, color)
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_fit(label, width, Pixel.font_size(px))
+	_fit(label, width, px)
 	return label
 
 
-func _heading(kind: String, title: String, y: int) -> void:
+func _heading(kind: String, title: String, x: int, y: int) -> void:
 	_groups[kind] = []
-	var heading := _text(title, 421, y, 195, 25, GOLD)
-	heading.add_theme_font_override("font", Pixel.font(600))
+	var heading := _text(title, x, y, 160, 24, INK)
+	heading.add_theme_font_override("font", Pixel.font(700))
 	if kind in ["score", "boss"]:
-		var tally := _text("", 1045, y, 100, 21, COOL)
+		var tally := _text("", x + 447, y, 100, 21, MUTED)
 		tally.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_tallies[kind] = tally
 
 
 func _series(kind: String, title: String, y: int) -> void:
-	_heading(kind, title, y)
+	_heading(kind, title, 0, y)
 	var marks: Array = Career.TARGETS[kind]
 	for i in marks.size():
 		var id := Career.key(kind, marks[i])
 		var text := CareerUI.format_stat(marks[i])
 		if kind == "score":
-			_entry(kind, id, text, 421 + (i % 5) * 145, y + 42 + 35 * floori(i / 5.0), 116, 20)
+			_entry(kind, id, text, (i % 2) * 273, y + 47 + 44 * floori(i / 2.0), 216, 22)
 		else:
-			_entry(kind, id, text, 625 + i * 114, y, 56, 22)
+			_entry(kind, id, text, 164 + i * 78, y, 46, 21)
 
 
 func _entry(kind: String, id: String, title: String, x: int, y: int, width: int, px: int) -> void:
-	var label := _text(title, x + 26, y, width, px, PALE)
+	var label := _text(title, x + 26, y, width, px, INK)
 	label.name = id
 	entries[id] = label
 	_groups[kind].append(id)
-
-
-func arrange(area: Vector2) -> void:
-	var factor := Pixel.fit(area)
-	scale = Vector2.ONE * factor
-	position = ((area - EXTENT * factor) * 0.5 + Vector2(0, 37) * factor).round()
-	oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
-
-
-func _has_point(point: Vector2) -> bool:
-	return CARD.has_point(point) or (Rect2(Vector2.ZERO, EXTENT).has_point(point) and (point.y < 60 or point.y >= 362))
 
 
 func open(completed: Dictionary) -> void:
@@ -100,7 +81,7 @@ func open(completed: Dictionary) -> void:
 		for id in _groups[kind]:
 			var label := entries[id]
 			var earned := completed.has(id)
-			label.add_theme_color_override("font_color", MINT if earned else PALE)
+			label.add_theme_color_override("font_color", TEAL if earned else INK)
 			label.accessibility_name = label.text + (" · accompli" if earned else " · à faire")
 			done += int(earned)
 		if _tallies.has(kind):
@@ -118,26 +99,19 @@ func open(completed: Dictionary) -> void:
 
 
 func _draw() -> void:
-	draw_style_box(Pixel.box("panel"), CARD)
-	for y in [130, 269, 475]:
-		draw_rect(Rect2(421, y, 724, 2), Color(PALE, 0.24))
+	draw_rect(Rect2(0, 194, 547, 2), RULE)
+	draw_rect(Rect2(613, 425, 547, 2), RULE)
 	var filled := 0
 	for id in entries:
 		var center := entries[id].position + Vector2(-17, 15)
 		if _completed.has(id):
 			filled += 1
-			draw_circle(center, 9.0, MINT, true, -1, true)
+			draw_circle(center, 9.0, TEAL, true, -1, true)
 			draw_polyline(PackedVector2Array([
 				center + Vector2(-4, 0), center + Vector2(-1, 3), center + Vector2(5, -4)
-			]), Pixel.PLUM, 2, true)
+			]), Page.CREAM, 2, true)
 		else:
-			draw_circle(center, 8.0, COOL, false, 1.5, true)
-	var track := StyleBoxFlat.new()
-	track.bg_color = Pixel.PLUM
-	track.set_corner_radius_all(9)
-	draw_style_box(track, BAR)
+			draw_circle(center, 8.0, MUTED, false, 1.5, true)
+	draw_style_box(Page.box(Color(INK, .18), 5), BAR)
 	if filled > 0:
-		var progress := StyleBoxFlat.new()
-		progress.bg_color = MINT
-		progress.set_corner_radius_all(9)
-		draw_style_box(progress, Rect2(BAR.position, Vector2(BAR.size.x * filled / entries.size(), BAR.size.y)))
+		draw_style_box(Page.box(TEAL, 5), Rect2(BAR.position, Vector2(BAR.size.x * filled / entries.size(), BAR.size.y)))

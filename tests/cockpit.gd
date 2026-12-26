@@ -73,14 +73,25 @@ func _check_dashboard() -> void:
 	await create_timer(.45).timeout
 	_check(not parts.Play.visible and parts.Cinematic.visible and parts.Back.visible and parts.Quit.transform == fixed,
 		"Les rubriques de Plus remplacent le départ sur les glissières")
+	_check(not parts.has(&"Benchmark") and game.get_node("%CinematicButton").text == "Cinématique"
+		and game.get_node("%HelpKeys").text == "Aide" and game.get_node("%Credits").text == "Crédits",
+		"Les touches de Plus correspondent aux nouvelles gravures")
 	_click(game.get_node("%HelpKeys"))
-	await process_frame
-	_check(game.get_node("%Guide").is_visible_in_tree(), "Le bouton 3D ouvre Comment jouer")
+	var page: Control = game.get_node("%MenuPanel")
+	cabin._fold.custom_step(.08)
+	_check(parts.RankingSheet.visible and cabin._progress > 0 and cabin._progress < 1
+		and page.scale.is_equal_approx(cabin.visor.scale) and page.modulate.a < 1.0,
+		"Le contenu suit la charnière de la pochette pendant l’ouverture")
+	await create_timer(.45).timeout
+	_check(game.get_node("%Guide").is_visible_in_tree() and page.material == cabin.visor.material
+		and page.scale == Vector2.ONE and cabin.visor.get_global_rect().encloses(page.get_global_rect()),
+		"Le bouton 3D ouvre Aide sur la feuille du classement")
 	_click(game.get_node("%PanelBack"))
 	_check(cabin.visible and parts.Help.visible and game.get_node("%HelpKeys").has_focus(),
 		"Le retour du guide restitue les commandes de Plus et le focus")
 	_click(back)
 	await create_timer(.45).timeout
+	_check(not parts.RankingSheet.visible, "Retour replie la pochette")
 
 
 func _check_travel() -> void:

@@ -22,13 +22,14 @@ const HINTS := {
 	"airstyle_big": "Enchaîne trois figures en un saut pour avoir 5 % de chances de gagner un ULTRA débloqué.",
 }
 const WIDTH := 546
-const HEIGHT := 568
+const RIGHT_PAGE := 614
+const CARDS_Y := 194
 
 var _profile: Node
 var _branch: Array
 var _index := 0
 var _nodes: Array[Button] = []
-var _title: Label
+var _selection: Label
 var _balance: Label
 var _detail: Label
 var _value: Label
@@ -37,11 +38,10 @@ var _notice: Label
 
 
 func _ready() -> void:
-	_setup_frame(Vector2(WIDTH, HEIGHT), "Fermer l’arbre de talents")
-	_title = _label(self, Rect2(0, 0, 315, 54), 45, PALE, true, 9)
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_balance = _label(self, Rect2(323, 0, 223, 54), 21, MINT, true)
-	_balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_setup_frame("", "Fermer l’arbre de talents")
+	_balance = _label(self, Rect2(RIGHT_PAGE, 0, 360, 56), 25, TEAL, true)
+	_balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_label(self, Rect2(0, 95, WIDTH, 44), 27, INK, true).text = "Choisis un talent"
 	for i in 3:
 		var button := Button.new()
 		button.name = "Talent%d" % i
@@ -50,41 +50,40 @@ func _ready() -> void:
 		button.focus_entered.connect(_select.bind(i))
 		add_child(button)
 		button.draw.connect(_draw_icon.bind(button, i))
-		var caption := _label(button, Rect2(8, 71, 156, 31), 23, PALE, true, 0)
+		var caption := _label(button, Rect2(8, 71, 156, 31), 21, INK, true)
 		caption.name = "Name"
 		Pixel.button_label(button, caption)
-		_label(button, Rect2(0, 102, 172, 31), 21, COOL, false, 0).name = "Rank"
+		_label(button, Rect2(0, 102, 172, 31), 20, MUTED).name = "Rank"
 		_nodes.append(button)
-	_value = _label(self, Rect2(0, 290, WIDTH, 48), 36, PALE, true)
-	_detail = _label(self, Rect2(0, 342, WIDTH, 90), 22, PALE)
-	_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_value = _label(self, Rect2(0, 384, WIDTH, 56), 34, INK, true)
+	_selection = _label(self, Rect2(RIGHT_PAGE, 108, WIDTH, 54), 35, TEAL, true)
+	_detail = _label(self, Rect2(RIGHT_PAGE, 166, WIDTH, 152), 24)
 	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_buy = Button.new()
 	_buy.name = "Buy"
-	_buy.position = Vector2(0, 448)
+	_buy.position = Vector2(RIGHT_PAGE, 340)
 	_buy.size = Vector2(WIDTH, 64)
-	Pixel.button(_buy, "gold", 29)
+	Page.button(_buy, true, 27)
 	_buy.pressed.connect(_purchase)
 	add_child(_buy)
-	_notice = _label(self, Rect2(0, 522, WIDTH, 42), 22, PALE)
+	_notice = _label(self, Rect2(RIGHT_PAGE, 418, WIDTH, 42), 21)
 
 
 func open(station: int, profile: Node) -> void:
 	_profile = profile
 	_branch = Talents.BRANCHES[station]
-	_title.text = TITLES[station]
-	_fit(_title, 315, Pixel.font_size(45))
+	_header.text = TITLES[station]
 	var step := (WIDTH + 15.0) / _branch.size()
 	for i in _nodes.size():
 		var button := _nodes[i]
 		button.visible = i < _branch.size()
 		if button.visible:
 			var id: String = _branch[i]
-			button.position = Vector2(roundf(i * step), 115)
+			button.position = Vector2(roundf(i * step), CARDS_Y)
 			button.size = Vector2(roundf(step - 15), 147)
 			var label: Label = button.get_node("Name")
 			label.text = NAMES[id]
-			label.size.x = button.size.x - 16
+			_fit(label, roundi(button.size.x) - 16, 21)
 			button.get_node("Rank").size.x = button.size.x
 	show()
 	_select(0)
@@ -102,16 +101,14 @@ func _refresh() -> void:
 	_balance.text = "1 point disponible" if points == 1 else "%d points disponibles" % points
 	if points == 0:
 		_balance.text = "Aucun point disponible"
-	_fit(_balance, 223, Pixel.font_size(21))
+	_fit(_balance, 360, 25)
 	for i in _branch.size():
 		var key: String = _branch[i]
 		var rank: int = ranks.get(key, 0)
 		var button := _nodes[i]
 		var focused := i == _index
-		var tint := Pixel.INK if focused else (MINT if rank > 0 else COOL)
-		var active_color := "mint" if rank >= Talents.LIMITS[key] else "gold"
-		Pixel.button(button, active_color if focused else "dark")
-		button.get_node("Name").add_theme_color_override("font_color", Pixel.INK if focused else PALE)
+		var tint := INK if focused else (TEAL if rank > 0 else MUTED)
+		Page.button(button, focused)
 		button.queue_redraw()
 		var level: Label = button.get_node("Rank")
 		level.text = "%d / %d" % [rank, Talents.LIMITS[key]]
@@ -124,8 +121,9 @@ func _refresh() -> void:
 	_value.text = _benefit(id, current)
 	if not full:
 		_value.text += "   →   " + _benefit(id, current + 1)
-	_value.add_theme_color_override("font_color", MINT if full else PALE)
-	_fit(_value, WIDTH, Pixel.font_size(36))
+	_value.add_theme_color_override("font_color", TEAL if full else INK)
+	_fit(_value, WIDTH, 34)
+	_selection.text = NAMES[id]
 	_detail.text = HINTS[id]
 	var refocus := _buy.has_focus()
 	_buy.disabled = full or points < cost
@@ -133,12 +131,12 @@ func _refresh() -> void:
 	var action := "Débloquer" if Talents.LIMITS[id] == 1 else "Améliorer"
 	_buy.text = "%s   ·   %s" % [action, "1 pt" if cost == 1 else "%d pts" % cost]
 	_notice.text = "Actif dès la prochaine course solo"
-	_notice.add_theme_color_override("font_color", MINT if full else PALE)
+	_notice.add_theme_color_override("font_color", TEAL if full else MUTED)
 	if full:
 		_buy.text = "Rang maximum"
 	elif points < cost:
 		_notice.text = "Il te manque 1 point." if cost - points == 1 else "Il te manque %d points." % (cost - points)
-	_fit(_notice, WIDTH, Pixel.font_size(22))
+	_fit(_notice, WIDTH, 21)
 	if _buy.disabled and refocus:
 		_nodes[_index].grab_focus()
 	_buy.focus_neighbor_top = _buy.get_path_to(_nodes[_index])
@@ -158,11 +156,11 @@ func _purchase() -> void:
 	var success: bool = _profile.buy_talent(_branch[_index])
 	_refresh()
 	if success:
-		_notice.add_theme_color_override("font_color", MINT)
+		_notice.add_theme_color_override("font_color", TEAL)
 		_notice.text = "Rang acquis pour la prochaine course solo !"
 	else:
 		_notice.text = "Achat impossible. Vérifie ton solde et ta sauvegarde."
-	_fit(_notice, WIDTH, Pixel.font_size(22))
+	_fit(_notice, WIDTH, 21)
 
 
 func _benefit(id: String, rank: int) -> String:
@@ -185,27 +183,26 @@ func _benefit(id: String, rank: int) -> String:
 func _draw() -> void:
 	if _branch.is_empty():
 		return
-	draw_style_box(Pixel.box("panel"), Rect2(Vector2.ZERO, size).grow(18))
 	var mid := WIDTH * 0.5
 	var first := _nodes[0].get_rect().get_center().x
 	var last := _nodes[_branch.size() - 1].get_rect().get_center().x
 	var selected := _nodes[_index].get_rect().get_center().x
-	draw_line(Vector2(first, 95), Vector2(last, 95), GOLD, 2, true)
-	draw_line(Vector2(mid, 78), Vector2(mid, 95), GOLD, 2, true)
-	draw_circle(Vector2(mid, 78), 5, GOLD, true, -1, true)
+	draw_line(Vector2(first, CARDS_Y - 22), Vector2(last, CARDS_Y - 22), TEAL, 2, true)
+	draw_line(Vector2(mid, CARDS_Y - 41), Vector2(mid, CARDS_Y - 22), TEAL, 2, true)
+	draw_circle(Vector2(mid, CARDS_Y - 41), 5, TEAL, true, -1, true)
 	for i in _branch.size():
 		var x := _nodes[i].get_rect().get_center().x
-		draw_line(Vector2(x, 95), Vector2(x, 115), GOLD, 2, true)
+		draw_line(Vector2(x, CARDS_Y - 22), Vector2(x, CARDS_Y), TEAL, 2, true)
 	draw_colored_polygon(PackedVector2Array([
-		Vector2(selected - 10, 268), Vector2(selected + 10, 268), Vector2(selected, 279)
-	]), GOLD)
+		Vector2(selected - 10, 353), Vector2(selected + 10, 353), Vector2(selected, 364)
+	]), TEAL)
 
 
 func _draw_icon(button: Button, index: int) -> void:
 	if index >= _branch.size():
 		return
 	var center := Vector2(button.size.x * 0.5, 43)
-	var ink := Pixel.INK if index == _index else PALE
+	var ink := INK if index == _index else TEAL
 	button.draw_set_transform(center)
 	match _branch[index]:
 		"dodge":
@@ -252,12 +249,12 @@ func _draw_icon(button: Button, index: int) -> void:
 			])
 			button.draw_colored_polygon(hull, Pixel.RED)
 			button.draw_polyline(hull, ink, 3, true)
-			button.draw_circle(Vector2(0, -6), 4, PALE, true, -1, true)
+			button.draw_circle(Vector2(0, -6), 4, Page.CREAM, true, -1, true)
 			button.draw_line(Vector2(0, 13), Vector2(0, 23), ink, 4, true)
 		"capacity":
 			for i in 3:
 				var card := Rect2(-20 + i * 6, -17 + i * 6, 28, 22)
-				button.draw_rect(card, [Pixel.BLUE, Pixel.RED, MINT][i])
+				button.draw_rect(card, [Pixel.BLUE, Pixel.RED, Pixel.MINT][i])
 				button.draw_rect(card, ink, false, 2, true)
 		"swap":
 			for direction in [-1, 1]:

@@ -3,6 +3,8 @@ extends Control
 ## indépendamment du déplacement des caméras derrière eux.
 
 const Pixel := preload("res://ui/pixel.gd")
+const Page := preload("res://ui/arcade/extra_pages.gd")
+const Folder := preload("res://ui/cockpit/folder.gd")
 const TeamCard := preload("res://ui/arcade/team_card.gd")
 const TAB_W := [61, 152, 152, 200, 170, 61]
 const MODE_ICONS := [preload("res://ui/icons/solo.svg"), preload("res://ui/icons/coop.svg")]
@@ -24,6 +26,7 @@ var _approach := 0.0
 var _active := 0
 var _locked := false
 var _result := false
+var _folder := Folder.new()
 var _score := Label.new()
 var _team := Control.new()
 var _construction := Label.new()
@@ -40,13 +43,19 @@ func _ready() -> void:
 	_construction.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_construction.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_construction)
-	var surface := Pixel.box("panel").duplicate() as StyleBoxFlat
-	surface.set_content_margin_all(18)
-	panel.add_theme_stylebox_override("panel", surface)
-	$MenuPanel/Content/Rule.hide()
-	Pixel.label(%PanelTitle, 43, 700, Pixel.GOLD)
-	Pixel.button(%PanelBack)
+	_folder.name = "RaceFolder"
+	add_child(_folder)
+	move_child(_folder, panel.get_index())
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	Page.label(%PanelTitle, 43, 700)
+	Page.button(%PanelBack)
+	Page.button(%Benchmark, true)
+	%Benchmark.icon = Page.mark(&"BenchmarkPanel")
+	%Benchmark.add_theme_constant_override("icon_max_width", 32)
+	%Benchmark.add_theme_constant_override("h_separation", 9)
+	%PanelBack.icon = preload("res://ui/icons/previous.svg")
 	%PanelBack.custom_minimum_size = Vector2(158, 52)
+	%Benchmark.custom_minimum_size = Vector2(248, 52)
 	Pixel.button(%ProfileMenu)
 	Pixel.button(%Quit, "dark")
 	Pixel.label(%HomeVersion, 21, 500, Pixel.PAPER, 5)
@@ -79,7 +88,7 @@ func _ready() -> void:
 	%Summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	%Summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	for button: Button in [%SaveRun, %BossDebugSelect, %GiantDebugSelect, %Home, %CommandsButton,
-			%EndRun, %MoreBack, %CinematicButton, %HelpKeys, %Updates, %Benchmark, %Credits]:
+			%EndRun, %MoreBack, %CinematicButton, %HelpKeys, %Updates, %Credits]:
 		var kind := "gold" if button == %CinematicButton else "cream"
 		Pixel.button(button, "coral" if button == %EndRun else kind, 26)
 	refresh()
@@ -122,18 +131,21 @@ func refresh() -> void:
 	_construction.visible = location == 2 and not travelling
 	_place(_construction, 0, size.y - 78, size.x, 52)
 	var home: bool = menu.home
-	var page := panel.visible
+	var page := panel.visible or lobby
+	%Benchmark.visible = not %Benchmark.disabled and menu.active_panel == %CabinetOptions.get_node("SettingsPanel")
 	var extra_page := more and not page and not travelling
-	var main := not page and not more and location == 0 and not travelling and not lobby
+	var main := not page and not more and location == 0 and not travelling
 	# La remise des clés conserve le cadrage extérieur jusqu’à la fin de la présentation.
 	var driving_seat: bool = home and ((main and not %Next.disabled) or extra_page)
-	if not driving_seat:
+	if _folder.visible and (home or not page):
+		_folder.present(null, home or %Road._stage.reduced_motion)
+	if not driving_seat and (not page or not home):
 		%Cockpit.release_layout(travelling)
 	board.visible = main
 	extra.visible = extra_page
 	fleet.visible = home and (main or driving_seat)
-	$Dimmer.visible = page or not home
-	%ProfileMenu.visible = home and not menu.profile.is_empty()
+	$Dimmer.visible = not home
+	%ProfileMenu.visible = home and not page and not menu.profile.is_empty()
 	%Quit.visible = driving_seat or (not home and extra_page)
 	%HomeVersion.visible = driving_seat
 	%HomeTitle.hide()
@@ -154,15 +166,26 @@ func refresh() -> void:
 	if more:
 		_active = 5
 	if page:
-		if menu.panel_opener == %Settings:
-			_active = 4
-		elif menu.panel_opener == %Scores:
-			_active = 3
-	var subhead := not (home and _active in [3, 4])
-	$MenuPanel/Content/Header.visible = subhead
-	var top := 113 if home else 38
-	var center := (size - Vector2(1280, 720)) * 0.5
-	_place(panel, center.x + 54, center.y + top, 1172, 720 - top - 35)
+		for tab in tabs:
+			tab.hide()
+		panel.size = Vector2(1160, 514)
+		if not home:
+			# Pendant une pause ou au bilan, seule la feuille doit être rendue.
+			panel.material = null
+			_folder.arrange(size, false)
+			_folder.present(panel, %Road._stage.reduced_motion)
+			return
+		scale = Vector2.ONE * %Cockpit.fit(menu.size)
+		size = menu.size / scale
+		var document: Control = owner.coop.menu if lobby else panel
+		%Cockpit.arrange(size, more, false, Vector2.ONE, document)
+		return
+	if home:
+		for i in 2:
+			var action: Button = [%Primary, %Coop][i]
+			Pixel.button(action, "solo" if i == 0 else "coop", 42, 22)
+			action.icon = MODE_ICONS[i]
+			action.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_place(%ProfileMenu, size.x - inset - 101, 26, 61, 61)
 	for button: Button in tabs + [%ProfileMenu]:
 		button.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if _locked else MOUSE_BEHAVIOR_INHERITED
@@ -218,9 +241,6 @@ func _home_actions(inset: float) -> void:
 	Pixel.label(%Summary, 29, 700, Pixel.PAPER, 7)
 	for i in 2:
 		var action: Button = [%Primary, %Coop][i]
-		Pixel.button(action, "solo" if i == 0 else "coop", 42, 22)
-		action.icon = MODE_ICONS[i]
-		action.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_place(action, 50, 262 + i * 107, 365, 90)
 		_place([%LoadRun, %LoadCoopRun][i], 425, 262 + i * 107, 90, 90)
 	_place(fleet, size.x - inset - 560, size.y - 113, 508, 70)
@@ -259,9 +279,9 @@ func _race_actions() -> void:
 	_place(%Summary, 0, 167 if _score.visible else 100, 670, 68)
 	_place(_score, 0, 109, 650, 63)
 	if more:
-		_place(%Quit, 54, 464, 350, 54)
+		_place(%Quit, 54, 399, 350, 54)
 		var y := 30
-		for b: Button in [%MoreBack, %HelpKeys, %Benchmark, %Credits]:
+		for b: Button in [%MoreBack, %HelpKeys, %Credits]:
 			if b.visible:
 				_place(b, 0, y, 350, 54)
 				y += 67

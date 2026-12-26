@@ -14,6 +14,7 @@ const CREDIT_FILES := ["cinematic-audio", "trailer-audio", "bus-engine", "shield
 var _pages := ExtraPages.new()
 var active_panel: Control
 var panel_opener: Button
+var _settings_from: Button
 var home := true
 var profile := {}
 var gamepad_ui: GamepadUI
@@ -124,6 +125,10 @@ func set_panel(panel: Control, title := "", opener: Button = null, entry: Contro
 		active_panel.hide()
 	active_panel = panel
 	panel_opener = opener
+	if panel == %CabinetOptions.get_node("SettingsPanel"):
+		_settings_from = opener
+	elif panel != %BenchmarkPanel:
+		_settings_from = null
 	if leaving_update:
 		%UpdatePanel.cancel()
 	%MenuPanel.visible = panel != null
@@ -131,6 +136,7 @@ func set_panel(panel: Control, title := "", opener: Button = null, entry: Contro
 		link.set_pressed_no_signal(link == opener)
 	if panel != null:
 		%PanelTitle.text = title
+		%MenuPanel.get_node("Content/Header/PageIcon").texture = ExtraPages.mark(panel.name)
 		panel.show()
 	_sync_panel_navigation()
 	update_focus_links()
@@ -139,6 +145,12 @@ func set_panel(panel: Control, title := "", opener: Button = null, entry: Contro
 
 
 func close_panel() -> void:
+	if panel_opener == %Benchmark:
+		# Le raccourci de l’aide et celui de la pause ouvrent les mêmes réglages.
+		# Après un test lancé en course, le rapport revient aux réglages de la pause.
+		set_panel(%CabinetOptions.get_node("SettingsPanel"), %Settings.text,
+			_settings_from if _settings_from else %Settings, %Benchmark)
+		return
 	if panel_opener == %SeeKeys:
 		_open_guide()
 		return
@@ -237,11 +249,21 @@ func focus_entry() -> void:
 
 
 func update_focus_links() -> void:
-	if %Cockpit.visible and not layout.travelling:
+	if active_panel:
+		var bar: TabBar = %CabinetOptions.get_node("%SettingsTabs").get_tab_bar()
+		var above: Button = %Benchmark if %Benchmark.visible else %PanelBack
+		bar.focus_neighbor_top = bar.get_path_to(above)
+		%Benchmark.focus_neighbor_bottom = %Benchmark.get_path_to(bar)
+		%PanelBack.focus_neighbor_bottom = NodePath()
+		if active_panel == %CreditsPanel:
+			%PanelBack.focus_neighbor_bottom = %PanelBack.get_path_to(%TrailerButton)
+		elif active_panel == %CabinetOptions.get_node("SettingsPanel"):
+			%PanelBack.focus_neighbor_bottom = %PanelBack.get_path_to(bar)
+		return
+	if home and %Cockpit.visible and not layout.travelling:
 		%Cockpit.focus_links()
 		return
 	var active := not gamepad_ui.confirm_glyph().is_empty()
-	%PanelBack.focus_neighbor_bottom = %PanelBack.get_path_to(%TrailerButton) if active_panel == %CreditsPanel else NodePath()
 	%Scores.focus_neighbor_bottom = %Scores.get_path_to(%Guidance) if home and %Fleet.visible and not %Guidance.disabled else NodePath()
 	if home:
 		%Primary.focus_neighbor_top = %Primary.get_path_to(%PlayTab)
@@ -249,7 +271,6 @@ func update_focus_links() -> void:
 	else:
 		%Primary.focus_neighbor_top = NodePath()
 	var garage: Control = %Guidance if active and %Fleet.visible and not %Guidance.disabled else null
-	var right: Control = %PanelBack if active and active_panel != null else garage
 	var commands: Control = %Primary
 	if layout.extra.visible:
 		commands = %MoreBack
@@ -257,8 +278,8 @@ func update_focus_links() -> void:
 		commands = %Coop if home else %CommandsButton
 	for control: Control in [%Primary, %LoadRun, %Coop, %LoadCoopRun, %SaveRun,
 			%Home, %BossDebugSelect, %GiantDebugSelect, %CommandsButton, %EndRun,
-			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Benchmark, %Quit]:
-		control.focus_neighbor_right = control.get_path_to(right) if right else NodePath()
+			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Quit]:
+		control.focus_neighbor_right = control.get_path_to(garage) if garage else NodePath()
 	if home and %Fleet.visible and not %LoadRun.disabled:
 		%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)
 		%Coop.focus_neighbor_right = %Coop.get_path_to(%LoadCoopRun)

@@ -13,6 +13,7 @@ uniform bool post = false;
 uniform bool locked = false;
 uniform bool key_strip = false;
 uniform bool selector = false;
+uniform bool paper = false;
 uniform sampler2D coach_preview : source_color, filter_linear, repeat_disable;
 uniform float indicator = 0.0;
 uniform float highlight = 0.0;
@@ -73,6 +74,10 @@ void fragment() {
 		enamel = mix(enamel, color, bus.a);
 	}
 	vec3 paint = enamel * light * (1.0 - .24 * bevel + .105 * grain);
+	if (paper) {
+		// Souligner le pli du carnet sans masquer les textes imprimés.
+		paint *= .93 + .07 * smoothstep(.0, .16, abs(surface.x));
+	}
 	// La teinte du cuir reste perceptible du côté opposé au soleil.
 	paint += cabin_ambient * .018;
 	// Vernis : l’éclat parcourt les biseaux avec le cap du bus.

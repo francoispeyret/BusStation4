@@ -6,11 +6,13 @@ signal activated(player: int)
 signal guidance_changed(player: int, enabled: bool)
 
 const Style := preload("res://ui/coop/menu_style.gd")
+const Page := preload("res://ui/arcade/extra_pages.gd")
 const Pixel := preload("res://ui/pixel.gd")
 const GuidanceButton := preload("res://ui/guidance_button.gd")
 const Preview := preload("res://view/coop_coach_preview.gd")
 
 var _player: int
+var _on_paper: bool
 var _driver := HBoxContainer.new()
 var _picker := Button.new()
 var _preview := Preview.new()
@@ -24,19 +26,20 @@ var _port: Label
 var _active := ColorRect.new()
 
 
-func _init(player: int) -> void:
+func _init(player: int, on_paper := false) -> void:
 	_player = player
+	_on_paper = on_paper
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_driver.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_driver)
 	_driver.add_theme_constant_override("separation", 6)
 	var slot := Control.new()
-	slot.custom_minimum_size.x = 216
+	slot.custom_minimum_size.x = 193 if on_paper else 216
 	_driver.add_child(slot)
 	slot.add_child(_preview)
 	_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_preview.offset_left = -44
-	_preview.offset_right = 44
+	_preview.offset_left = -28 if on_paper else -44
+	_preview.offset_right = 28 if on_paper else 44
 	_preview.texture_filter = TEXTURE_FILTER_LINEAR
 	slot.gui_input.connect(_pick_preview)
 	var text := VBoxContainer.new()
@@ -50,11 +53,16 @@ func _init(player: int) -> void:
 	_picker.pressed.connect(picked.emit.bind(player))
 	_picker.clip_text = true
 	Pixel.button(_picker, "dark", 28)
-	_picker.add_theme_constant_override("outline_size", 2)
+	_picker.add_theme_constant_override("outline_size", 0 if on_paper else 2)
+	var player_color: Color = Style.PLAYER_COLORS[player]
+	if on_paper:
+		player_color = Page.INK if player == 0 else Page.TEAL
+		Page.label(_coach, 24, 700)
+		Page.label(_controls, 18)
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 		_picker.add_theme_stylebox_override(state, StyleBoxEmpty.new())
 	for key in ["font_color", "font_disabled_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
-		_picker.add_theme_color_override(key, Style.PLAYER_COLORS[player])
+		_picker.add_theme_color_override(key, player_color)
 	text.add_child(_picker)
 	_coach.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	text.add_child(_coach)
@@ -64,7 +72,7 @@ func _init(player: int) -> void:
 	actions.add_theme_constant_override("separation", 8)
 	text.add_child(actions)
 	_active.custom_minimum_size.x = 4
-	_active.color = Style.PLAYER_COLORS[player]
+	_active.color = Style.PAPER_MARKS[player] if on_paper else Style.PLAYER_COLORS[player]
 	_active.mouse_filter = MOUSE_FILTER_IGNORE
 	actions.add_child(_active)
 	_guidance.name = "GuidageJ%d" % (player + 1)
@@ -77,7 +85,12 @@ func _init(player: int) -> void:
 	_action.focus_mode = Control.FOCUS_NONE
 	_action.pressed.connect(activated.emit.bind(player))
 	_action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	Pixel.button(_action, "gold" if player == 0 else "mint", 23)
+	if on_paper:
+		Page.button(_action, true, 20)
+		for state in ["normal", "hover", "pressed"]:
+			_action.add_theme_stylebox_override(state, Style.tile_style(player, state))
+	else:
+		Pixel.button(_action, "gold" if player == 0 else "mint", 23)
 	actions.add_child(_action)
 	if player == 1:
 		_waiting = VBoxContainer.new()
@@ -85,11 +98,19 @@ func _init(player: int) -> void:
 		_address.mouse_filter = MOUSE_FILTER_PASS
 		_port = Style.label("", 22, Pixel.MUTED)
 		_waiting.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_waiting.offset_left = 64
-		_waiting.add_theme_constant_override("separation", 10)
+		_waiting.offset_left = 32 if on_paper else 64
+		_waiting.alignment = BoxContainer.ALIGNMENT_CENTER
+		_waiting.add_theme_constant_override("separation", 5 if on_paper else 10)
 		add_child(_waiting)
-		_waiting.add_child(Style.label("En attente du joueur 2", 31, Pixel.MINT))
-		_waiting.add_child(Style.label("Adresse du salon", 24))
+		var title := Style.label("En attente du joueur 2", 31, Pixel.MINT)
+		var heading := Style.label("Adresse du salon", 24)
+		if on_paper:
+			Page.label(title, 25, 700, Page.TEAL)
+			Page.label(heading, 20)
+			Page.label(_address, 29, 700)
+			Page.label(_port, 18)
+		_waiting.add_child(title)
+		_waiting.add_child(heading)
 		_waiting.add_child(_address)
 		_waiting.add_child(_port)
 		_waiting.hide()
@@ -101,6 +122,12 @@ func _pick_preview(event: InputEvent) -> void:
 
 
 func _ready() -> void:
+	if _on_paper:
+		# L’interrupteur installe sa propre apparence à son entrée dans l’arbre.
+		Page.button(_guidance, false, 18)
+		_guidance.add_theme_color_override("font_disabled_color", Page.INK)
+		_guidance.add_theme_color_override("font_pressed_color", Page.TEAL)
+		_guidance.add_theme_color_override("font_hover_pressed_color", Page.TEAL)
 	_guidance.toggled.connect(func(enabled: bool): guidance_changed.emit(_player, enabled))
 
 

@@ -9,10 +9,11 @@ const Depot := preload("res://view/garage/depot.gd")
 const ObjectivesPanel := preload("res://ui/workshop_objectives.gd")
 const TreePanel := preload("res://ui/talent_tree.gd")
 const ResetPanel := preload("res://ui/workshop_reset.gd")
+const Folder := preload("res://ui/cockpit/folder.gd")
 enum Station { WHEELS, ENGINE, CABIN, AIRSTYLE, BOARD, PIT }
 const STATION_NAMES := ["Esquive", "Vitesse de pointe", "File de pouvoirs", "AIRSTYLE", "Objectifs", "Réinitialiser les talents"]
 const ORDER := [Station.WHEELS, Station.AIRSTYLE, Station.ENGINE, Station.BOARD, Station.CABIN]
-# Le cadrage s’effectue dans la scène 3D. Le poste reste visible à côté du panneau.
+# Le cadrage du poste s’effectue dans la scène 3D, derrière la pochette.
 const EYES := [Vector3(-1.6, 1.92, 6.35), Vector3(1.7, 1.86, 3.8), Vector3(1.53, 1.61, 6.4),
 	Vector3(-1.06, 2.1, 1.25), Vector3(2.4, 1.90, 1.60), Vector3(1.47, 2.76, 6.15)]
 const TARGETS := [Vector3(-3.59, 0.87, 0.66), Vector3(-0.08, 1.34, -1.60), Vector3(3.43, 0.79, 0.50),
@@ -36,6 +37,7 @@ const HIT_MARGIN := 18.0 # En pixels du cadrage de référence.
 var profile: Node
 var home_tab: Button
 var _signs := Control.new()
+var _folder := Folder.new()
 var _points := Label.new()
 var _names: Array[Label] = []
 var _station := -1
@@ -48,6 +50,8 @@ var reduced_motion := false:
 			_garage.set_reduced_motion(value)
 			if value and _travel and _travel.is_running():
 				_travel.custom_step(1.0)
+			if value:
+				_folder.present(_active_panel(), true)
 
 var _copies: Dictionary[MeshInstance3D, MeshInstance3D] = {}
 var _ink := StandardMaterial3D.new()
@@ -97,6 +101,9 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_resize)
 	resized.connect(_resize)
 	_create_signs()
+	move_child(_signs, $Dim.get_index())
+	add_child(_folder)
+	move_child(_folder, _tree.get_index())
 	_resize()
 
 
@@ -207,10 +214,7 @@ func _resize() -> void:
 	_scene.size = resolution
 	_mask.size = resolution
 	_frame(false)
-	_objectives.arrange(size)
-	for panel in [_tree, _reset]:
-		panel.scale = Vector2.ONE * factor
-		panel.position = (size - Vector2(1280, 720) * factor) / 2 + Vector2(54, 113) * factor
+	_folder.arrange(size)
 	_outline.set_shader_parameter("radius", Vector2.ONE * 2.45 / size)
 	_clear()
 
@@ -228,7 +232,6 @@ func _frame(animate: bool) -> void:
 		fov = rad_to_deg(2.0 * atan(half_height * maxf(1, 1280.0 / (720 * size.aspect()))))
 	if not animate or reduced_motion:
 		_set_camera(goal, fov)
-		_tree.modulate.a = 1
 		$Dim.modulate.a = 1
 		return
 	var initial := _camera.transform
@@ -236,8 +239,7 @@ func _frame(animate: bool) -> void:
 	_travel = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_travel.tween_method(func(t: float):
 		_set_camera(initial.interpolate_with(goal, t), lerpf(start_fov, fov, t)), 0.0, 1.0, 0.6)
-	if _tree.visible:
-		_travel.tween_property(_tree, "modulate:a", 1.0, 0.24).from(0.0).set_ease(Tween.EASE_OUT)
+	if $Dim.visible:
 		_travel.tween_property($Dim, "modulate:a", 1.0, 0.24).from(0.0)
 
 
@@ -265,6 +267,14 @@ func _open_objectives() -> void:
 	_open_station(Station.BOARD)
 
 
+func _active_panel() -> Control:
+	if _station < 0:
+		return null
+	if _station == Station.BOARD:
+		return _objectives
+	return _reset if _station == Station.PIT else _tree
+
+
 func _open_station(index: int) -> void:
 	_set_modal(true)
 	_station = index
@@ -275,12 +285,14 @@ func _open_station(index: int) -> void:
 			_reset.open(profile)
 		_:
 			_tree.open(index, profile)
+	_folder.present(_active_panel(), reduced_motion)
 	_frame(true)
 
 
 func leave_station() -> void:
 	if $Dim.visible:
 		_back()
+	_folder.present(null, true)
 	_frame(false)
 	_clear()
 
@@ -295,6 +307,7 @@ func _back() -> void:
 	_reset.hide()
 	_tree.hide()
 	_station = -1
+	_folder.present(null, reduced_motion)
 	_set_modal(false)
 	if zoomed:
 		_frame(true)

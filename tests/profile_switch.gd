@@ -78,7 +78,8 @@ func _sign_out_during_reveal(menu: MenuButton) -> void:
 func _create(slot: int, player_name: String, avatar: int) -> void:
 	picker.get_node("%Slots").get_child(slot).pressed.emit()
 	var field: LineEdit = picker.get_node("%PlayerName")
-	_check(field.is_visible_in_tree(), "Le choix d’un emplacement libre ouvre la création")
+	_check(field.is_visible_in_tree() and picker._folder.is_visible_in_tree()
+		and picker._folder._sheet.name == &"RankingSheet", "Le choix d’un emplacement libre déplie la fiche du profil")
 	field.text = player_name
 	var portrait: Button = picker.get_node("%Avatars").get_child(avatar)
 	portrait.button_pressed = true
@@ -129,20 +130,24 @@ func _exercise() -> void:
 	_check_mirror("Lia", 5)
 	await process_frame
 	game.get_node("%Coop").pressed.emit()
-	_check(menu.is_visible_in_tree() and menu.text.is_empty() and menu.icon == picker.get_node("%Avatars").get_child(5).icon
-		and "Lia" in menu.accessibility_name, "L’avatar seul est affiché et le nom du profil reste accessible")
 	await process_frame
-	var more: Button = game.get_node("%More")
-	_check(menu.size.x == menu.size.y and not menu.get_global_rect().intersects(more.get_global_rect()),
-		"Le bouton du profil reste carré et distinct du bouton Plus")
-	more.grab_focus()
+	var lobby = game.coop.menu
+	var cabin = game.get_node("%Cockpit")
+	_check(lobby.is_visible_in_tree() and lobby.on_paper and cabin.is_visible_in_tree()
+		and cabin._parts.RankingSheet.visible and cabin._document == lobby
+		and not menu.is_visible_in_tree() and not game.get_node("%More").is_visible_in_tree(),
+		"La feuille du salon coop occupe le pare-soleil sans afficher les boutons de l’accueil")
+	_check(lobby._mode_buttons[0].has_focus(), "Le clavier partagé est sélectionné à l’ouverture du salon")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
-	_check(menu.has_focus(), "La croix rejoint le profil depuis Plus dans le salon coop")
+	_check(lobby._mode_buttons[2].has_focus(), "La croix rejoint les modes réseau sur la même feuille")
 	_tap(JOY_BUTTON_DPAD_LEFT)
-	_check(more.has_focus(), "La croix revient du profil au bouton Plus")
+	_check(lobby._mode_buttons[0].has_focus(), "La croix revient aux modes sur le même écran")
 	game.coop.select_mode(game.coop.session.KEYBOARD)
-	_check(game.coop.menu._catalogue._profile_name == "Lia", "Le salon coop garde le nom du pilote local")
-	game.get_node("%PlayTab").pressed.emit()
+	_check(lobby._catalogue._profile_name == "Lia" and "Lia" in lobby._catalogue._player_panels[0]._picker.text,
+		"Le salon coop garde le nom du pilote local")
+	game.coop.back()
+	game.coop.back()
+	_check_mirror("Lia", 5)
 	var guidance: Button = game.get_node("%Guidance")
 	guidance.button_pressed = true
 	game.get_node("%Next").pressed.emit()

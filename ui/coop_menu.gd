@@ -13,6 +13,7 @@ const Style := preload("res://ui/coop/menu_style.gd")
 const JoinPage := preload("res://ui/coop/join_page.gd")
 const Catalogue := preload("res://ui/coop/catalogue.gd")
 const Pixel := preload("res://ui/pixel.gd")
+const Page := preload("res://ui/arcade/extra_pages.gd")
 const MENU_THEME := preload("res://ui/menu_theme.tres")
 const MODES := {
 	"local_keyboard": ["Clavier partagé", "Un clavier pour deux.", "clavier"],
@@ -21,6 +22,7 @@ const MODES := {
 	"lan_join": ["Rejoindre", "Entre l’adresse de l’hôte.", "rejoindre"],
 }
 
+var on_paper := false
 var _title: Label
 var _status: Label
 var _content := Control.new()
@@ -28,22 +30,29 @@ var _modes_page := Control.new()
 var _mode_buttons: Array[Button] = []
 var _join_page: JoinPage
 var _catalogue: Catalogue
-var _tint := ColorRect.new()
+var _tint: ColorRect
 
 
 func _ready() -> void:
 	name = "CoopMenu"
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = MENU_THEME
 	Pixel.install(theme)
-	# L’ombre reste derrière les onglets, placés sur le même CanvasLayer.
-	_tint.z_index = -1
-	_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(_tint)
+	if on_paper:
+		# Le pare-soleil pilote le cadrage et la transition de la feuille entière.
+		size = Vector2(1172, 600)
+		_content.size = size
+	else:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_tint = ColorRect.new()
+		_tint.z_index = -1
+		_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(_tint)
+		_content.size = Vector2(1172, 585)
+		resized.connect(_arrange)
+		_arrange()
 	_content.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
-	_content.size = Vector2(1172, 585)
 	add_child(_content)
 	_title = Style.label("", 45, Pixel.PAPER, 700, 8)
 	_content.add_child(_title)
@@ -52,12 +61,22 @@ func _ready() -> void:
 	back.text = "Retour"
 	back.position = Vector2(1012, 0)
 	back.size = Vector2(160, 52)
-	Pixel.button(back)
+	if on_paper:
+		Page.label(_title, 41, 700)
+		_title.size = Vector2(980, 52)
+		Page.button(back)
+		var line := Page.rule()
+		line.position.y = 63
+		line.size = Vector2(1172, 2)
+		_content.add_child(line)
+	else:
+		Pixel.button(back)
 	back.pressed.connect(back_requested.emit)
 	_content.add_child(back)
 	_build_modes()
 
 	_join_page = JoinPage.new()
+	_join_page.on_paper = on_paper
 	_join_page.position = Vector2(0, 60)
 	_join_page.size = Vector2(1172, 500)
 	_join_page.join_requested.connect(join_requested.emit)
@@ -67,9 +86,10 @@ func _ready() -> void:
 	_status.position = Vector2(0, 558)
 	_status.size = Vector2(1172, 36)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if on_paper:
+		Page.label(_status, 21, 700)
+		_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_content.add_child(_status)
-	resized.connect(_arrange)
-	_arrange()
 	hide()
 
 
@@ -93,7 +113,8 @@ func show_catalogue(mode: String, local_players: Array, unlocked: Array, players
 		gamepads := [], profile_name := "") -> void:
 	if not _catalogue:
 		_catalogue = Catalogue.new()
-		_catalogue.position = Vector2(0, 68)
+		_catalogue.on_paper = on_paper
+		_catalogue.position = Vector2(0, 78 if on_paper else 68)
 		_catalogue.size = Vector2(1172, 500)
 		_catalogue.coach_selected.connect(coach_selected.emit)
 		_catalogue.coach_confirmed.connect(coach_confirmed.emit)
@@ -123,6 +144,7 @@ func set_host(ips: PackedStringArray, port: int) -> void:
 
 func set_status(text: String) -> void:
 	_status.text = text
+	_status.accessibility_name = text
 	_status.visible = not text.is_empty()
 	if _catalogue and _catalogue.visible:
 		_catalogue.size.y = 459 if _status.visible else 500
@@ -135,7 +157,8 @@ func _show_page(page: Control, heading: String, shade: float) -> void:
 	for view: Control in [_modes_page, _join_page, _catalogue]:
 		if view:
 			view.visible = view == page
-	_tint.color = Color(Pixel.PLUM, shade)
+	if _tint:
+		_tint.color = Color(Pixel.PLUM, shade)
 	_title.text = heading
 	set_status("")
 	show()
@@ -143,16 +166,19 @@ func _show_page(page: Control, heading: String, shade: float) -> void:
 
 func _build_modes() -> void:
 	_modes_page.name = "ModesCoop"
-	_modes_page.position = Vector2(0, 65)
+	_modes_page.position = Vector2(0, 78 if on_paper else 65)
 	_modes_page.size = Vector2(1172, 500)
 	_content.add_child(_modes_page)
 	for group in 2:
-		var column := group * 854
+		var column := 8 + group * 606 if on_paper else group * 854
+		var column_width := 550 if on_paper else 318
 		var title := Style.label("Sur le même écran" if group == 0 else "En réseau local",
 			30, Style.PLAYER_COLORS[group], 700)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.position = Vector2(column, 0)
-		title.size = Vector2(318, 40)
+		title.size = Vector2(column_width, 40)
+		if on_paper:
+			Page.label(title, 28, 700, Page.TEAL)
 		_modes_page.add_child(title)
 		for index in 2:
 			var mode: String = MODES.keys()[group * 2 + index]
@@ -164,7 +190,13 @@ func _build_modes() -> void:
 			button.position = Vector2(column, 48 + index * 237)
 			button.size = Vector2(318, 181)
 			button.pressed.connect(mode_requested.emit.bind(mode))
-			Pixel.button(button)
+			if on_paper:
+				button.position.y = 56 + index * 216
+				button.size = Vector2(column_width, 192)
+				button.accessibility_description = info[1]
+				Page.button(button)
+			else:
+				Pixel.button(button)
 			button.focus_entered.connect(_focus_mode.bind(button, true))
 			button.focus_exited.connect(_focus_mode.bind(button, false))
 			_modes_page.add_child(button)
@@ -187,10 +219,26 @@ func _build_modes() -> void:
 			description.position = button.position + Vector2(0, 186)
 			description.size = Vector2(318, 34)
 			description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			_modes_page.add_child(description)
+			if on_paper:
+				art.position = Vector2(12, 16)
+				art.size = Vector2(264, 160)
+				label.position = Vector2(284, 43)
+				label.size = Vector2(258, 44)
+				Page.label(label, 27, 700)
+				Pixel.button_label(button, label)
+				Page.label(description, 21, 500)
+				description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				description.position = Vector2(293, 89)
+				description.size = Vector2(240, 66)
+				button.add_child(description)
+			else:
+				_modes_page.add_child(description)
 
 
 func _focus_mode(button: Button, active: bool) -> void:
+	if on_paper:
+		Page.button(button, active)
+		return
 	Pixel.button(button, "gold" if active else "cream")
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 

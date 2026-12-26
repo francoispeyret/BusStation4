@@ -1,6 +1,7 @@
 extends "res://ui/pixel_draw.gd"
 ## Vignettes du parcours fixe capturées en jeu. Le rapport lit les mesures du dernier test.
 
+const Page := preload("res://ui/arcade/extra_pages.gd")
 const Bench := preload("res://arcade/benchmark.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
@@ -9,40 +10,69 @@ const STAGES := [
 	preload("res://assets/benchmark/bench50.png"), preload("res://assets/benchmark/bench71.png"),
 	preload("res://assets/benchmark/bench91.png"), preload("res://assets/benchmark/bench112.png"),
 ]
+const METRICS := ["Fréquence moyenne", "95ᵉ percentile", "Images rendues"]
 
-var summary := {}
+var _values := PackedStringArray()
+var _captions := PackedStringArray()
 
 
 func present(report: Dictionary) -> void:
-	summary = report.get("summary", {})
-	custom_minimum_size.y = 282 if summary else 362
+	var summary: Dictionary = report.get("summary", {})
+	var stages: Array = report.get("stages", [])
+	_values.clear()
+	_captions.clear()
+	var details := PackedStringArray()
+	if not summary.is_empty():
+		_values.append(_reading(summary.averageFps, "images/s"))
+		_values.append(_reading(summary.p95FrameMs, "ms"))
+		_values.append(CareerUI.format_stat(summary.frames))
+		for i in METRICS.size():
+			details.append(METRICS[i] + " · " + _values[i])
+	for i in STAGES.size():
+		var caption := _reading(stages[i].averageFps, "i/s") if i < stages.size() else "%d s" % Bench.STAGE_SECONDS
+		_captions.append(caption)
+		details.append(Biomes.NAMES[Bench.STAGES[i]] + " · " + caption)
+	accessibility_name = "Parcours du test" if summary.is_empty() else "Résultats du test"
+	accessibility_description = "\n".join(details)
+	custom_minimum_size.y = 300 if summary.is_empty() else 266
 	queue_redraw()
 
 
+func _reading(value: Variant, unit: String) -> String:
+	return "—" if value == null else ("%.1f " % value).replace(".", ",") + unit
+
+
 func _draw() -> void:
-	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * 0.5)
-	if not summary.is_empty():
-		card(0, 0, 464, 282, 0.85)
-		txt("Fréquence moyenne", 26, 40, 26, 500, PAPER, "l", 0)
-		var fps := ("%.1f" % summary.averageFps).replace(".", ",")
-		txt(fps, 24, 106, 77, 700, MINT, "l", 0, 262)
-		txt("images/s", 438, 115, 32, 400, MINT, "r", 0)
-		line(26, 159, 412)
-		txt("95e percentile", 26, 201, 25, 500, PAPER, "l", 0)
-		txt(("%.1f ms" % summary.p95FrameMs).replace(".", ","), 438, 201, 29, 700, GOLD, "r", 0)
-		txt("Images rendues", 26, 247, 25, 500, PAPER, "l", 0)
-		txt(CareerUI.format_stat(summary.frames), 438, 247, 29, 700, GOLD, "r", 0)
+	if _captions.is_empty():
 		return
-	var w := floorf((size.x - 32) / 3)
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE * .5)
+	var done := not _values.is_empty()
+	if done:
+		var col := size.x / METRICS.size()
+		for i in METRICS.size():
+			var center := col * (i + .5)
+			txt(METRICS[i], center, 15, 27, 600, Page.INK, "c", 0, col - 12)
+			txt(_values[i], center, 60, 49, 700, Page.TEAL, "c", 0, col - 12)
+		draw_line(Vector2(0, 192), Vector2(size.x * 2, 192), Color(Page.TEAL, .42), 3)
+	# Avant le test, deux rangées de trois paysages. Le rapport aligne les six
+	# relevés sous les résultats globaux pour faciliter leur comparaison.
+	var columns := STAGES.size() if done else 3
+	var tile_width := floorf((size.x - (columns - 1) * 16.0) / columns)
+	var tile_height := 91.0 if done else 109.0
 	for i in STAGES.size():
-		var x := (i % 3) * (w + 16)
-		var y := 186 * floori(i / 3.0)
-		card(x, y, w, 176, 0.93)
+		var x := (i % columns) * (tile_width + 16)
+		var y := 110.0 if done else 156.0 * floori(i / 3.0)
 		var texture: Texture2D = STAGES[i]
-		var crop := texture.get_size()
-		crop.y = minf(crop.y, crop.x * 126 / (w - 12))
-		draw_texture_rect_region(texture, Rect2(2 * (x + 6), 2 * (y + 6), 2 * (w - 12), 252),
-			Rect2((texture.get_size() - crop) * 0.5, crop))
-		txt("%02d" % (i + 1), x + 19, y + 30, 30, 700, GOLD)
-		txt(Biomes.NAMES[Bench.STAGES[i]], x + 18, y + 152, 27, 600, PAPER, "l", 0, w - 96)
-		txt("%d s" % Bench.STAGE_SECONDS, x + w - 18, y + 152, 23, 400, MINT, "r", 0)
+		var extent := Vector2(tile_width, tile_height)
+		var crop := extent / maxf(tile_width / texture.get_width(), tile_height / texture.get_height())
+		draw_texture_rect_region(texture, Rect2(Vector2(x, y) * 2, extent * 2),
+			Rect2((texture.get_size() - crop) * .5, crop))
+		var biome: String = Biomes.NAMES[Bench.STAGES[i]]
+		if done:
+			txt(biome, x + tile_width * .5, y + tile_height + 16, 25, 700, Page.INK, "c", 0, tile_width)
+			txt(_captions[i], x + tile_width * .5, y + tile_height + 46, 26, 700, Page.TEAL, "c", 0, tile_width)
+		else:
+			panel(x + 9, y + 9, 41, 31, 8, Page.GOLD)
+			txt("%02d" % (i + 1), x + 29, y + 24, 24, 700, Page.INK, "c", 0)
+			txt(biome, x, y + tile_height + 18, 28, 700, Page.INK, "l", 0, tile_width - 72)
+			txt(_captions[i], x + tile_width, y + tile_height + 18, 26, 600, Page.TEAL, "r", 0)

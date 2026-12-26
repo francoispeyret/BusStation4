@@ -3,6 +3,8 @@ extends Control
 signal selected(slot: int)
 
 const Pixel := preload("res://ui/pixel.gd")
+const Folder := preload("res://ui/cockpit/folder.gd")
+const Page := preload("res://ui/arcade/extra_pages.gd")
 const Profiles := preload("res://ui/player_profiles.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const Ticket := preload("res://ui/profile_ticket.gd")
@@ -11,6 +13,7 @@ const LEGACY := "Le profil 01 conserve ta progression et tes sauvegardes actuell
 const SIGN_OUT := preload("res://ui/icons/sign-out.svg")
 const SELECTED := preload("res://ui/icons/guidance-check-on.svg")
 
+var _folder := Folder.new()
 var _profiles: Profiles
 var _editing := -1
 var _existing := false
@@ -19,12 +22,21 @@ var _avatars := ButtonGroup.new()
 
 func _ready() -> void:
 	Pixel.install(theme)
-	Pixel.label(%Form.get_node("NameLabel"), 32, 700)
-	Pixel.label(%Form.get_node("AvatarLabel"), 32, 700)
+	var content := $Center/Content
+	content.add_child(_folder)
+	content.move_child(_folder, %Form.get_index())
+	_folder.arrange(content.size, false)
+	Page.label(%Form.get_node("Title"), 43, 700)
+	Page.label(%Form.get_node("Hint"), 21)
+	for label in ["NameLabel", "AvatarLabel"]:
+		Page.label(%Form.get_node(label), 27, 700, Page.TEAL)
 	Pixel.label(%Feedback, 22, 600, Pixel.GOLD)
-	Pixel.button(%Create, "gold", 30)
+	Page.button(%Create, true, 26)
 	Pixel.button(%Quit, "dark")
-	Pixel.button(%Cancel)
+	Page.button(%Cancel)
+	%Cancel.icon = preload("res://ui/icons/previous.svg")
+	%PlayerName.add_theme_color_override("font_color", Page.INK)
+	%PlayerName.add_theme_color_override("caret_color", Page.INK)
 	%PlayerName.add_theme_color_override("clear_button_color", Pixel.INK)
 	%PlayerName.add_theme_font_override("font", Pixel.font())
 	%PlayerName.add_theme_stylebox_override("normal", Pixel.box("cream"))
@@ -38,6 +50,7 @@ func _ready() -> void:
 		%Slots.add_child(ticket)
 	for index in Profiles.AVATAR_COUNT:
 		_add_avatar(index)
+	_link_avatars()
 	%PlayerName.max_length = Profiles.MAX_NAME
 	_avatars.pressed.connect(_preview)
 	%PlayerName.text_submitted.connect(func(_value): _save())
@@ -55,7 +68,7 @@ func _fit() -> void:
 func _add_avatar(index: int) -> void:
 	var button := Button.new()
 	button.name = "Avatar%d" % (index + 1)
-	button.custom_minimum_size = Vector2(117, 117)
+	button.custom_minimum_size = Vector2(102, 98)
 	button.icon = Portrait.texture(index)
 	button.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	button.expand_icon = true
@@ -66,9 +79,9 @@ func _add_avatar(index: int) -> void:
 	button.button_group = _avatars
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
 	button.theme_type_variation = &"MenuTile"
-	Pixel.button(button, "dark")
+	Page.button(button)
 	for state in ["pressed", "hover_pressed"]:
-		button.add_theme_stylebox_override(state, Pixel.box("gold", state))
+		button.get_theme_stylebox(state).bg_color = Page.GOLD
 	button.draw.connect(_mark_selected.bind(button))
 	%Avatars.add_child(button)
 
@@ -76,6 +89,23 @@ func _add_avatar(index: int) -> void:
 func _mark_selected(button: Button) -> void:
 	if button.button_pressed:
 		button.draw_texture(SELECTED, button.size - SELECTED.get_size() - Vector2(5, 5))
+
+
+func _link_avatars() -> void:
+	# La croix doit suivre les rangées même pendant la rotation du papier.
+	var grid: GridContainer = %Avatars
+	var columns := grid.columns
+	var portraits := grid.get_children()
+	for i in portraits.size():
+		var button: Button = portraits[i]
+		if i % columns > 0:
+			button.focus_neighbor_left = button.get_path_to(portraits[i - 1])
+		if (i + 1) % columns != 0:
+			button.focus_neighbor_right = button.get_path_to(portraits[i + 1])
+		if i >= columns:
+			button.focus_neighbor_top = button.get_path_to(portraits[i - columns])
+		var down: Control = portraits[i + columns] if i + columns < portraits.size() else %Create
+		button.focus_neighbor_bottom = button.get_path_to(down)
 
 
 func _preview(avatar: Button) -> void:
@@ -93,17 +123,14 @@ func _show_slots(focus_slot := 0) -> void:
 	_editing = -1
 	var legacy := _profiles.has_legacy_progress()
 	Pixel.label(%Heading, 59, 700)
-	%Heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	%Heading.position.y = 165
-	%Feedback.position = Vector2(220, 597)
-	%Feedback.size = Vector2(1005, 104)
+	%Heading.show()
+	%Feedback.show()
 	%Heading.text = "Qui prend le volant ?"
 	%Feedback.text = LEGACY if legacy else ""
 	$Center/Content/Logo.show()
 	%Slots.show()
 	%Form.hide()
-	%Cancel.hide()
-	%Create.hide()
+	_folder.present(null, Pixel.ButtonWeight.reduced_motion)
 	%Quit.show()
 	var focus: Button = %Quit
 	for i in Profiles.COUNT:
@@ -148,20 +175,16 @@ func _edit(slot: int) -> void:
 func _show_form(slot: int, profile: Dictionary) -> void:
 	_editing = slot
 	_existing = not profile.is_empty()
-	Pixel.label(%Heading, 64, 700)
-	%Heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	%Heading.position.y = 21
-	%Feedback.position = Vector2(54, 586)
-	%Feedback.size = Vector2(490, 114)
-	%Heading.text = ("Modifier le profil %02d" if _existing else "Créer le profil %02d") % (slot + 1)
+	%Heading.hide()
+	%Feedback.hide()
+	%Form.get_node("Title").text = ("Modifier le profil %02d" if _existing else "Créer le profil %02d") % (slot + 1)
 	%Create.text = "Enregistrer" if _existing else "Créer le profil"
 	show_edit_hint("")
 	$Center/Content/Logo.hide()
 	%Slots.hide()
 	%Quit.hide()
 	%Form.show()
-	%Cancel.show()
-	%Create.show()
+	_folder.present(%Form, Pixel.ButtonWeight.reduced_motion)
 	var avatar: Button = %Avatars.get_child(profile.get("avatar", slot))
 	avatar.button_pressed = true
 	_preview(avatar)
@@ -182,11 +205,12 @@ func _save() -> void:
 	var saved := _profiles.update(_editing, player_name, avatar) if _existing else \
 		_profiles.create(_editing, player_name, avatar)
 	if not saved:
-		%Feedback.text = _profiles.feedback
+		%Form.get_node("Hint").text = _profiles.feedback
 		%PlayerName.grab_focus()
 	elif _existing:
 		_show_slots(_editing)
 	else:
+		_folder.present(null, true)
 		selected.emit(_editing)
 
 
@@ -206,7 +230,7 @@ func handle_input(event: InputEvent, pad: GamepadUI) -> bool:
 
 
 func show_edit_hint(hint: String) -> void:
-	%Feedback.text = LEGACY if hint.is_empty() and _editing == 0 and _profiles.has_legacy_progress() else hint
+	%Form.get_node("Hint").text = LEGACY if hint.is_empty() and _editing == 0 and _profiles.has_legacy_progress() else hint
 
 
 func show_error() -> void:

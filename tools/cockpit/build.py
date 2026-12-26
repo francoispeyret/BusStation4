@@ -131,6 +131,7 @@ class Part:
         evaluated.to_mesh_clear()
         bpy.data.objects.remove(obj, do_unlink=True)
         bpy.data.curves.remove(curve)
+        return (hi.x-lo.x)*scale
 
     def icon(self, name, x, y, size, d, color=INK, stroke=2.1):
         unit = size/24
@@ -298,11 +299,10 @@ def controls():
         ("Settings",1393,683,231,84,CREAM,"settings","Réglages",32),
         ("More",1393,782,108,84,CREAM,"","",0),
         ("Quit",1516,782,108,84,"ae273c","power","",0),
-        ("Cinematic",821,683,319,84,"ffbb34","film","Mode cinématique",29),
-        ("Help",1156,683,240,84,CREAM,"help","Comment jouer",28),
+        ("Cinematic",821,683,319,84,"ffbb34","film","Cinématique",32),
+        ("Help",1156,683,240,84,CREAM,"help","Aide",32),
         ("Updates",1412,683,212,84,CREAM,"download","Mises à jour",28),
-        ("Benchmark",821,782,319,84,CREAM,"gauge","Performances",31),
-        ("Credits",1156,782,221,84,CREAM,"star","Crédits",32),
+        ("Credits",821,782,556,84,CREAM,"star","Crédits",32),
         ("Back",1393,782,108,84,"008c89","back","",0),
     ]:
         cx,cy = x+w/2, y+h/2
@@ -311,12 +311,14 @@ def controls():
         key.plate(rounded(x,y+3,w,h+4,r,4),60,rgb(color,.43))
         key.box(x,y,w,h,r,70,color,5,5)
         ink = INK if color == CREAM or name == "Cinematic" else WHITE
-        margin = 31 if px in (28,29) else (40 if name == "Settings" else 45)
-        if icon:
-            size = 33 if px in (28,29) else (45 if name == "Coop" else 40)
-            key.icon(icon,x+margin if text else cx,cy,size,72,ink,2.6 if name in ("Quit","Back") else 2.1)
+        size = 33 if px == 28 else (45 if name == "Coop" else 40)
+        icon_x = cx
         if text:
-            key.label(text,cx+(20 if margin == 31 else 26),cy,px,73,ink,w-margin-39)
+            gap = 8 if px == 28 else 12
+            width = key.label(text,cx+(size+gap)/2,cy,px,73,ink,w-size-gap-28)
+            icon_x -= (width+gap)/2
+        if icon:
+            key.icon(icon,icon_x,cy,size,72,ink,2.6 if name in ("Quit","Back") else 2.1)
         if name == "More":
             for dx,dy in [(36,7),(7,36)]:
                 key.box(cx-dx/2,cy-dy/2,dx,dy,3,73,INK,1,3)
@@ -461,7 +463,7 @@ papers()
 # Les variantes et les panneaux sont pilotés dans Godot.
 for name, degrees in [("Speed", 258), ("Fuel", 314)]:
     bpy.data.objects[name].rotation_euler.y = radians(degrees)
-for name in ("GuideLamp","Lock","ObjectiveSheet","RankingSheet","Cinematic","Help","Updates","Credits","Benchmark","Back"):
+for name in ("GuideLamp","Lock","ObjectiveSheet","RankingSheet","Cinematic","Help","Updates","Credits","Back"):
     bpy.data.objects[name].hide_set(True)
 if "--" in sys.argv:
     camera = bpy.data.cameras.new("Poste de conduite")

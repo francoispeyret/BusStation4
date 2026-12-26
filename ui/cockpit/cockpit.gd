@@ -19,7 +19,7 @@ const ROOF := [&"Roof", &"Visor", &"Mirror", &"Glass", &"Pine", &"Objectives", &
 const INK := Color("50263c")
 const PAPER := Color("ffedcb")
 const MAIN_KEYS := [&"Play", &"Load", &"Workshop", &"Settings", &"Coop", &"LoadCoop", &"Hangar", &"More"]
-const EXTRA_KEYS := [&"Cinematic", &"Help", &"Updates", &"Benchmark", &"Credits", &"Back"]
+const EXTRA_KEYS := [&"Cinematic", &"Help", &"Updates", &"Credits", &"Back"]
 const SLIDERS := MAIN_KEYS + EXTRA_KEYS
 
 var visor := Visor.new()
@@ -43,6 +43,7 @@ var _objectives: Button
 var _ranking: Button
 var _tree: Button
 var _sheet: MeshInstance3D
+var _document: Control
 var _progress := 0.0
 var _fold: Tween
 var _press_tweens: Dictionary[MeshInstance3D, Tween] = {}
@@ -104,6 +105,9 @@ func _ready() -> void:
 		paint.set_shader_parameter("post", part.name in [&"LeftPost", &"RightPost"])
 		paint.set_shader_parameter("cloud_noise", preload("res://view/cloud_noise.tres"))
 		match part.name:
+			&"RankingSheet", &"ObjectiveSheet":
+				paint.set_shader_parameter("paper", true)
+				paint.set_shader_parameter("backlight", 1.85)
 			&"Speed", &"Fuel", &"Dashboard":
 				paint.set_shader_parameter("backlight", .7)
 			&"Wheel", &"Horn":
@@ -131,7 +135,7 @@ func _ready() -> void:
 		%WorkshopButton: &"Workshop", %HangarTab: &"Hangar", %Settings: &"Settings",
 		%More: &"More", %Guidance: &"Guidance", %Quit: &"Quit",
 		%CinematicButton: &"Cinematic", %HelpKeys: &"Help", %Updates: &"Updates",
-		%Benchmark: &"Benchmark", %Credits: &"Credits", %MoreBack: &"Back",
+		%Credits: &"Credits", %MoreBack: &"Back",
 		%Garage: &"Selector", %Previous: &"Selector", %Next: &"Selector",
 	}
 	%Quit.tooltip_text = "Quitter le jeu"
@@ -252,10 +256,13 @@ func _visibility() -> void:
 	_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if active else SubViewport.UPDATE_DISABLED
 	if not active:
 		_body_shadow.suspend()
-		_clear_interaction()
+		# La bande-annonce masque le menu et revient aux crédits sur la même feuille.
+		if not _document or not visible:
+			_clear_interaction()
 
 
 func _clear_interaction() -> void:
+	_document = null
 	_reset_sheet()
 	_select_page(false, false)
 	_focus = null
@@ -310,10 +317,12 @@ static func fit(area: Vector2) -> float:
 	return minf(area.x / DESIGN.x, area.y / DESIGN.y)
 
 
-func arrange(area: Vector2, more: bool, travelling := false, factor := Vector2.ONE) -> void:
+func arrange(area: Vector2, more: bool, travelling := false, factor := Vector2.ONE,
+		document: Control = null) -> void:
 	_travelling = travelling
-	mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if _travelling else MOUSE_BEHAVIOR_INHERITED
-	focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if _travelling else FOCUS_BEHAVIOR_INHERITED
+	var blocked := _travelling or document != null
+	mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if blocked else MOUSE_BEHAVIOR_INHERITED
+	focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if blocked else FOCUS_BEHAVIOR_INHERITED
 	scale = factor
 	size = area
 	_inset = (size.x - DESIGN.x) * .5
@@ -367,8 +376,7 @@ func arrange(area: Vector2, more: bool, travelling := false, factor := Vector2.O
 	%Coach.size = %Garage.size
 	%CoachIndex.position = Vector2(0, 114)
 	%CoachIndex.size = Vector2(%Garage.size.x, 20)
-	if _sheet:
-		_pose_sheet(_progress)
+	_show_document(document)
 	queue_redraw()
 
 
@@ -407,15 +415,15 @@ func focus_links() -> void:
 		for side in 4:
 			button.set_focus_neighbor(side, NodePath())
 	var first: Button = %CinematicButton if _more else %Primary
-	var lower: Button = %Benchmark if _more else %Coop
+	var lower: Button = %Credits if _more else %Coop
 	first.focus_neighbor_top = first.get_path_to(_ranking)
 	lower.focus_neighbor_left = lower.get_path_to(%Next)
 	%Next.focus_neighbor_right = %Next.get_path_to(lower)
 	%Quit.focus_neighbor_top = %Quit.get_path_to(%Updates if _more else %Settings)
 	if _more:
-		# La touche Comment jouer dépasse légèrement au-dessus de Retour.
+		%CinematicButton.focus_neighbor_bottom = %CinematicButton.get_path_to(%Credits)
 		%HelpKeys.focus_neighbor_bottom = %HelpKeys.get_path_to(%Credits)
-		%Credits.focus_neighbor_top = %Credits.get_path_to(%HelpKeys)
+		%Credits.focus_neighbor_top = %Credits.get_path_to(%HelpKeys if first.disabled else first)
 		%Credits.focus_neighbor_right = %Credits.get_path_to(%MoreBack)
 		%MoreBack.focus_neighbor_top = %MoreBack.get_path_to(%Updates)
 		%Updates.focus_neighbor_bottom = %Updates.get_path_to(%MoreBack)
@@ -523,6 +531,38 @@ func _unfold(ranking: bool) -> void:
 	_animate_to(1.0)
 
 
+# Les contrôles restent natifs pour conserver la saisie et la navigation.
+# Ils suivent la même projection et les mêmes ombres que l’encre du classement.
+func _inherit_ink(node: Control) -> void:
+	for child in node.get_children():
+		if child is Control and not child.material:
+			child.use_parent_material = true
+			_inherit_ink(child)
+
+
+func _show_document(document: Control) -> void:
+	if document:
+		if _sheet and _sheet != _parts.RankingSheet:
+			_reset_sheet()
+		var opening := not _sheet or _retracting
+		_sheet = _parts.RankingSheet
+		_sheet.show()
+		_retracting = false
+		visor.hide()
+		visor.size = Vector2(1300, 610)
+		_document = document
+		_document.material = _ink
+		_inherit_ink(_document)
+		_pose_sheet(_progress)
+		if opening:
+			_animate_to(1.0)
+	elif _document:
+		_document = null
+		fold()
+	elif _sheet:
+		_pose_sheet(_progress)
+
+
 func _pose_sheet(t: float) -> void:
 	_progress = t
 	var wide := _sheet == _parts.RankingSheet
@@ -547,6 +587,12 @@ func _pose_sheet(t: float) -> void:
 	_ink.set_shader_parameter(&"paper_plane",
 		Vector4(size.x * .01, size.y * .01, depth - slope * visor.position.y * .01, slope))
 	visor.modulate.a = smoothstep(.32, .94, t)
+	if _document:
+		var ratio := minf(1.0, 516.0 / _document.size.y)
+		_document.scale = factor * ratio
+		_document.position = visor.position + (visor.size - _document.size * ratio) * .5 * factor
+		_document.position.y += 10.0 * sin(_sheet.rotation.x)
+		_document.modulate.a = visor.modulate.a
 	_parts.Objectives.visible = t < .06
 	_parts.Ranking.visible = not wide or t < .06
 	_parts.Ranking.position.y = _rest.Ranking.y - (0.0 if wide else 4.17*t)
@@ -555,14 +601,14 @@ func _pose_sheet(t: float) -> void:
 	_parts.Visor.position.z = _rest.Visor.z + 1.45 * smoothstep(0.0, .45, t)
 	queue_redraw()
 	_ranking.position.y = 162 + (0.0 if wide else 417*t)
-	_ranking.visible = _parts.Ranking.visible
+	_ranking.visible = _parts.Ranking.visible or (_retracting and not visor.visible)
 	_objectives.visible = _parts.Objectives.visible
 
 
 func _animate_to(target: float) -> void:
 	if _fold:
 		_fold.kill()
-	if _options.reduced_motion:
+	if %Road._stage.reduced_motion:
 		_pose_sheet(target)
 		if not target:
 			_reset_sheet()
@@ -576,6 +622,8 @@ func _animate_to(target: float) -> void:
 func fold() -> void:
 	if _sheet and not _retracting:
 		_retracting = true
+		if not visor.visible:
+			_ranking.show()
 		_animate_to(0.0)
 
 
@@ -588,7 +636,7 @@ func _reset_sheet() -> void:
 	_pose_sheet(0.0)
 	_sheet.hide()
 	_sheet = null
-	if _retracting and is_visible_in_tree():
+	if _retracting and visor.visible and is_visible_in_tree():
 		var focused := get_viewport().gui_get_focus_owner()
 		if not focused or visor.is_ancestor_of(focused):
 			opener.grab_focus()
@@ -597,7 +645,6 @@ func _reset_sheet() -> void:
 
 
 func _show_details() -> void:
-	_reset_sheet()
 	%Menu.open_scores()
 
 

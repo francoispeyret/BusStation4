@@ -74,6 +74,7 @@ func _check_menus(arcade: Node) -> void:
 	var scores: Button = arcade.get_node("%Cockpit/Ranking")
 	var settings_button: Button = arcade.get_node("%Settings")
 	var settings: Control = arcade.get_node("%CabinetOptions/SettingsPanel")
+	var benchmark: Button = arcade.get_node("%Benchmark")
 	var tabs: TabContainer = arcade.get_node("%CabinetOptions/%SettingsTabs")
 	var detail: OptionButton = arcade.get_node("%CabinetOptions/%Detail")
 	var frame_rate: OptionButton = arcade.get_node("%CabinetOptions/%FPS")
@@ -122,8 +123,14 @@ func _check_menus(arcade: Node) -> void:
 	_check(settings_button.has_node("GamepadPrompt"), "Le bouton sélectionné affiche le focus et la validation manette")
 	_check(primary.get_global_rect() == original_rect, "L’indicateur de manette laisse la mise en page en place")
 	_tap(JOY_BUTTON_A)
-	await process_frame
-	_check(settings.visible and root.gui_get_focus_owner() == tabs.get_tab_bar(), "A ouvre les réglages et cible les onglets")
+	await create_timer(.45).timeout
+	_check(settings.is_visible_in_tree() and root.gui_get_focus_owner() == tabs.get_tab_bar()
+		and not settings_button.is_visible_in_tree() and arcade.get_node("%PanelBack").is_visible_in_tree(),
+		"A ouvre les réglages sur la feuille et cible les onglets")
+	_tap(JOY_BUTTON_DPAD_UP)
+	_check(benchmark.has_focus(), "La croix remonte des onglets à Performances")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(tabs.get_tab_bar().has_focus(), "La croix revient de Performances aux onglets")
 
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_check(tabs.current_tab == 1 and arcade.get_node("%CabinetOptions/%Volume").is_visible_in_tree(),
@@ -158,15 +165,16 @@ func _check_menus(arcade: Node) -> void:
 	_tap(JOY_BUTTON_A)
 	await process_frame
 	_check(arcade.get_node("%CinematicButton").has_focus() and arcade.get_node("%Cockpit").is_visible_in_tree()
-		and not more.is_visible_in_tree() and not primary.is_visible_in_tree(),
-		"A ouvre Plus dans la cabine et sélectionne Mode cinématique")
+		and not more.is_visible_in_tree() and not primary.is_visible_in_tree() and not benchmark.is_visible_in_tree(),
+		"A ouvre Plus dans la cabine et sélectionne Cinématique")
 	_tap(JOY_BUTTON_DPAD_DOWN)
-	_check(arcade.get_node("%Benchmark").has_focus(), "La croix descend de la cinématique à Performances")
-	_tap(JOY_BUTTON_DPAD_RIGHT)
-	_check(arcade.get_node("%Credits").has_focus(), "La croix rejoint Crédits à droite de Performances")
+	_check(arcade.get_node("%Credits").has_focus(), "La croix descend de la cinématique aux crédits")
 	_tap(JOY_BUTTON_DPAD_UP)
-	_check(arcade.get_node("%HelpKeys").has_focus(), "La croix remonte à Comment jouer")
+	_check(arcade.get_node("%CinematicButton").has_focus(), "La croix remonte des crédits à la cinématique")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(arcade.get_node("%HelpKeys").has_focus(), "La croix rejoint l’aide")
 	_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(arcade.get_node("%Credits").has_focus(), "L’aide descend aussi vers la touche élargie des crédits")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_check(arcade.get_node("%MoreBack").has_focus(), "La flèche de retour suit Crédits")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
@@ -380,6 +388,11 @@ func _check_coop_driving(arcade: Node) -> void:
 	_axis(JOY_AXIS_LEFT_X, 0.0)
 	_axis(JOY_AXIS_LEFT_X, 0.0, DEVICE + 1)
 	_axis(JOY_AXIS_TRIGGER_LEFT, 0.0, DEVICE + 1)
+	_tap(JOY_BUTTON_START)
+	arcade.get_node("%Settings").pressed.emit()
+	_check(session.paused and arcade.get_node("%CabinetOptions/SettingsPanel").is_visible_in_tree()
+		and not arcade.get_node("%Benchmark").is_visible_in_tree(), "Les réglages en coop excluent le test de performances")
+	_tap(JOY_BUTTON_B)
 	arcade._home()
 
 

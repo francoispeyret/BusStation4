@@ -77,6 +77,9 @@ func check_driving(arcade: Node) -> void:
 func check_benchmark(arcade: Node) -> void:
 	var position: float = arcade.run.distance
 	var back: Button = arcade.get_node("%PanelBack")
+	var benchmark: Button = arcade.get_node("%Benchmark")
+	var settings: Button = arcade.get_node("%Settings")
+	var options: Control = arcade.get_node("%CabinetOptions/SettingsPanel")
 	var show_fps: CheckButton = arcade.get_node("%CabinetOptions").get_node("%ShowFps")
 	var fps_counter: Label = arcade.get_node("%FpsCounter")
 	arcade.run.combo_hundredths = 300
@@ -84,8 +87,11 @@ func check_benchmark(arcade: Node) -> void:
 	arcade._refresh_hud(arcade.run, 1.0)
 	var saved_gain: Dictionary = arcade.get_node("%Combo").snapshot()
 	var saved_ages: Array = arcade.get_node("%Life")._ages.duplicate()
-	_more_button(arcade, "Benchmark").pressed.emit()
-	_check(arcade.get_node("%BenchmarkPanel").is_visible_in_tree(), "Le test de performances s’ouvre dans le panneau")
+	settings.pressed.emit()
+	_check(options.is_visible_in_tree() and benchmark.is_visible_in_tree(), "Performances est accessible depuis les réglages en pause")
+	benchmark.pressed.emit()
+	_check(arcade.get_node("%BenchmarkPanel").is_visible_in_tree() and back.is_visible_in_tree()
+		and not options.is_visible_in_tree(), "Le test de performances s’ouvre dans la pochette")
 	arcade.get_node("%BenchStart").pressed.emit()
 	_check(not arcade.get_node("%MenuPanel").visible, "Le panneau se ferme au lancement du test")
 	arcade.benchmark.sample(70.0)
@@ -103,11 +109,15 @@ func check_benchmark(arcade: Node) -> void:
 	_key(KEY_P, true)
 	_key(KEY_P, false)
 	_check(not arcade.get_node("%SaveRun").visible, "Le benchmark ne peut pas être sauvegardé")
+	settings.pressed.emit()
+	_check(options.is_visible_in_tree() and not benchmark.is_visible_in_tree(), "Impossible de relancer Performances pendant le test")
+	back.pressed.emit()
 	arcade.get_node("%EndRun").pressed.emit()
 	_check(arcade.get_node("%Menu").visible and arcade.run.distance == position, "Retour à la partie suspendue")
 	_check(arcade.get_node("%Combo").snapshot() == saved_gain and arcade.get_node("%Life")._health == 1.0,
 		"Interrompre le benchmark préserve le gain de combo et les cœurs en pause.")
-	_more_button(arcade, "Benchmark").pressed.emit()
+	settings.pressed.emit()
+	benchmark.pressed.emit()
 	arcade.get_node("%BenchStart").pressed.emit()
 	var now := Time.get_ticks_usec()
 	arcade.benchmark.frame(now - 18_000)
@@ -117,10 +127,8 @@ func check_benchmark(arcade: Node) -> void:
 	_check(arcade.screen == arcade.Screen.PAUSED and arcade.get_node("%BenchSave").is_visible_in_tree()
 		and arcade.run.distance == position, "Le rapport s’affiche dans le panneau de la partie suspendue")
 	back.pressed.emit()
-	if arcade.get_node("%MoreBack").is_visible_in_tree():
-		arcade.get_node("%MoreBack").pressed.emit()
-	_check(arcade.get_node("%Settings").is_visible_in_tree(), "Les réglages restent accessibles après le rapport")
-	arcade.get_node("%Settings").pressed.emit()
+	_check(options.is_visible_in_tree() and benchmark.is_visible_in_tree() and not settings.is_visible_in_tree(),
+		"Retour depuis le rapport rétablit les réglages de la partie suspendue")
 	show_fps.button_pressed = false
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
@@ -164,9 +172,10 @@ func check_ranking_and_replay(arcade: Node, temp: String) -> void:
 	arcade.get_node("%Initials").text = "ABC"
 	arcade.get_node("%SaveScore").pressed.emit()
 	_check(arcade.saved and not arcade.get_node("%Signing").visible, "Inscription au classement")
-	await _tree.process_frame
+	await _tree.create_timer(.45).timeout
 	var ranking: Tree = arcade.get_node("%CabinetOptions/%Ranking")
-	_check(ranking.is_visible_in_tree() and scores.get_global_rect().encloses(ranking.get_global_rect())
+	_check(back.is_visible_in_tree() and arcade.menu_layout._folder._sheet.is_visible_in_tree() and not arcade.get_node("%Cockpit").visible
+		and ranking.is_visible_in_tree() and scores.get_global_rect().encloses(ranking.get_global_rect())
 		and is_equal_approx(ranking.get_parent_control().size.x, pages.size.x)
 		and arcade.get_node("%CabinetOptions/%Podium").is_visible_in_tree(), "La signature ouvre le podium et le classement côte à côte")
 	back.pressed.emit()

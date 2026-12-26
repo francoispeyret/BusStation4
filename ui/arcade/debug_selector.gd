@@ -6,9 +6,23 @@ signal boss_requested(lap: int)
 signal giant_requested(id: String)
 
 const Card := preload("res://ui/arcade/encounter_card.gd")
+const Page := preload("res://ui/arcade/extra_pages.gd")
 const Run := preload("res://arcade/run.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
 const LEVEL_TEST_TITLE := "Level Test"
+
+
+# Conserver le cadrage des portraits et les sprites des géants. Seuls les
+# libellés imprimés sur la feuille changent d’encre.
+class PaperCard extends Card:
+	func setup(id: String, heading: String, detail: String, boss: bool) -> void:
+		super.setup(id, heading, detail, boss)
+		custom_minimum_size.y = 198 if boss else 128
+		Page.button(self)
+		add_theme_stylebox_override("normal", Page.box(Color(Page.CREAM, .46)))
+
+	func _line(value: String, pos: Vector2, height: int, _color: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> void:
+		super._line(value, pos, height, Page.TEAL if value == subtitle else Page.INK, align)
 
 
 func _ready() -> void:
@@ -70,7 +84,7 @@ func _open_giant_debug(opener: Button) -> void:
 	var list: GridContainer = %GiantDebugList
 	if list.get_child_count() == 0:
 		for giant: Dictionary in Run.Giants.ALL:
-			var card := Card.new()
+			var card := PaperCard.new()
 			card.setup(giant.id, giant.title, Biomes.NAMES[giant.biome], false)
 			card.pressed.connect(giant_requested.emit.bind(giant.id))
 			list.add_child(card)
@@ -83,7 +97,7 @@ func _open_boss_debug(opener: Button) -> void:
 		var catalog := Run.debug_bosses()
 		for boss_lap: int in catalog:
 			var encounter: Run.BossEncounter = catalog[boss_lap].new()
-			var card := Card.new()
+			var card := PaperCard.new()
 			var detail := "%d infractions" % Run.MICHU_INFRACTIONS if boss_lap == Run.MICHU_DEBUG_LAP else "Tour %d" % boss_lap
 			card.setup(encounter.id, encounter.title, detail, true)
 			card.pressed.connect(boss_requested.emit.bind(boss_lap))

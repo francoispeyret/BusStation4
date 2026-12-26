@@ -3,6 +3,7 @@ extends VBoxContainer
 
 signal load_requested(id: String)
 
+const Page := preload("res://ui/arcade/extra_pages.gd")
 const Pixel := preload("res://ui/pixel.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
@@ -12,7 +13,9 @@ const CoopSession := preload("res://arcade/coop_session.gd")
 
 func _ready() -> void:
 	hidden.connect(_clear_rows)
-	Pixel.label($Notice, 25, 600, Pixel.PAPER, 7)
+	Page.label($Notice, 27, 600)
+	$Notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	$Notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	rows.add_theme_constant_override("separation", 10)
 
 
@@ -26,9 +29,11 @@ func prepare(entries: Array, coop: bool) -> Button:
 	_clear_rows()
 	$Scroll.scroll_vertical = 0
 	$Notice.visible = entries.is_empty()
+	$Notice.size_flags_vertical = SIZE_EXPAND_FILL if entries.is_empty() else SIZE_SHRINK_BEGIN
+	$Scroll.visible = not entries.is_empty()
 	if entries.is_empty():
 		var mode := "en coop locale" if coop else "solo"
-		$Notice.text = "Aucune sauvegarde %s. En course, ouvre le menu de pause et choisis « Sauvegarder la course »." % mode
+		$Notice.text = "Aucune sauvegarde %s.\nEn course, ouvre le menu de pause et choisis « Sauvegarder la course »." % mode
 		return null
 	for entry: Dictionary in entries:
 		_add_row(entry)
@@ -109,16 +114,16 @@ func _fit(row: Button) -> void:
 
 func _highlight(row: Button) -> void:
 	var active := row.has_focus() or row.is_hovered()
-	Pixel.button(row, "gold" if active else "dark")
+	Page.button(row, active)
 	var content: Control = row.get_child(0)
 	for child in content.get_children():
 		if child is Label:
 			var dim := child.get_index() in [2, 3]
-			var tint := Pixel.INK if active else Pixel.PAPER
+			var tint := Page.INK
 			if dim:
-				tint = Color("683047") if active else Pixel.MUTED
+				tint = Color("683047")
 			elif not active and child.get_index() == content.get_child_count() - 1:
-				tint = Pixel.MINT
+				tint = Page.TEAL
 			child.add_theme_color_override("font_color", tint)
 
 

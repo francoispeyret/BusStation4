@@ -43,13 +43,12 @@ func _check_scene() -> void:
 
 	_check(arcade.get_node("%Menu").visible, "Accueil visible")
 	arcade.get_node("%Scores").pressed.emit()
-	await process_frame
-	await process_frame
+	await layout.check_sheet(arcade.get_node("%Menu"))
 	var scores: Control = arcade.get_node("%CabinetOptions/ScoresPanel")
 	var pages: Control = arcade.get_node("%MenuPanel/Content/Pages")
 	var back: Button = arcade.get_node("%PanelBack")
-	_check(scores.is_visible_in_tree() and scores.get_global_rect().is_equal_approx(pages.get_global_rect()) and
-		arcade.get_node("%PlayTab").is_visible_in_tree(), "Le premier affichage du classement vide tient dans le panneau")
+	_check(scores.is_visible_in_tree() and scores.get_global_rect().is_equal_approx(pages.get_global_rect())
+		and not arcade.get_node("%Benchmark").is_visible_in_tree(), "Le classement vide remplit la feuille sans Performances")
 	back.pressed.emit()
 	await process_frame
 	arcade.get_node("%Primary").grab_focus()

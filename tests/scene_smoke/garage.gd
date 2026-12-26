@@ -311,11 +311,16 @@ func check_home_panels(arcade: Node) -> void:
 	guide.pressed.emit()
 	var keys: Button = arcade.get_node("%SeeKeys")
 	_check(keys.is_visible_in_tree() and _tree.root.gui_get_focus_owner() == keys, "Accès au guide depuis Plus")
-	await _tree.process_frame
-	_check(arcade.get_node("%MenuPanel").get_global_rect().encloses(keys.get_global_rect()),
+	await _tree.create_timer(.45).timeout
+	_check(arcade.get_node("%MenuPanel").get_global_rect().grow(.01).encloses(keys.get_global_rect()),
 		"Le guide du pilotage laisse la commande suivante visible")
 	keys.pressed.emit()
 	_check(arcade.get_node("%CabinetOptions/%Clavier").is_visible_in_tree(), "Le guide mène aux commandes personnalisées")
+	var benchmark: Button = arcade.get_node("%Benchmark")
+	_check(benchmark.is_visible_in_tree(), "Performances est aussi disponible via les réglages ouverts depuis l’aide")
+	benchmark.pressed.emit()
+	back.pressed.emit()
+	_check(benchmark.has_focus(), "Retour du test aux réglages sans perdre le chemin vers l’aide")
 	back.pressed.emit()
 	_check(_tree.root.gui_get_focus_owner() == keys, "Retour des commandes au guide")
 	back.pressed.emit()

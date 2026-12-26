@@ -1,7 +1,7 @@
 extends ScrollContainer
 ## Isole la mesure et le son du benchmark de la course éventuellement en pause.
 
-const Pixel := preload("res://ui/pixel.gd")
+const Page := preload("res://ui/arcade/extra_pages.gd")
 const Summary := preload("res://ui/arcade/benchmark_summary.gd")
 const Bench := preload("res://arcade/benchmark.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
@@ -18,17 +18,23 @@ func _ready() -> void:
 	%Benchmark.pressed.connect(open)
 	%BenchSave.pressed.connect(_save_report)
 	var actions := $Inset/Actions
-	actions.add_theme_constant_override("separation", 10)
+	$Inset.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 9)
 	actions.get_node("Ticket").add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-	Pixel.label(%BenchInfo, 25, 600, Pixel.MINT, 7)
+	Page.label(%BenchInfo, 23, 700)
+	%BenchInfo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	actions.add_child(_summary)
-	actions.move_child(_summary, 1)
-	actions.move_child(%BenchStart, -1)
-	%BenchStart.icon = null
-	%BenchSave.icon = null
-	%BenchSave.custom_minimum_size = Vector2(464, 62)
-	%BenchSave.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	Pixel.button(%BenchSave, "gold", 28)
+	var footer := HBoxContainer.new()
+	footer.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer.add_theme_constant_override("separation", 22)
+	actions.add_child(footer)
+	for action: Button in [%BenchSave, %BenchStart]:
+		action.reparent(footer, false)
+		action.icon = null
+		action.custom_minimum_size = Vector2(362, 56)
+	Page.button(%BenchSave, true)
+	Page.button(%BenchStart, true)
 
 
 func label() -> String:
@@ -42,9 +48,7 @@ func open() -> void:
 	%BenchSave.visible = done
 	%BenchInfo.text = "Test terminé   ·   2 min" if done else "6 paysages en 2 minutes"
 	%BenchStart.text = "Relancer le test" if done else "Lancer le test"
-	%BenchStart.custom_minimum_size = Vector2(464 if done else 369, 62)
-	%BenchStart.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if done else Control.SIZE_SHRINK_END
-	Pixel.button(%BenchStart, "cream" if done else "gold", 27 if done else 30)
+	Page.button(%BenchStart, not done)
 	%Menu.set_panel(%BenchmarkPanel, "Performances", %Benchmark, %BenchSave if done else %BenchStart)
 
 

@@ -2,26 +2,39 @@ extends Tree
 ## Tableau commun aux résultats signés sur cet appareil et au top mondial.
 
 const Pixel := preload("res://ui/pixel.gd")
+const Style := preload("res://ui/cabinet_options_style.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
 const PODIUM := [
-	[preload("res://ui/icons/rank-gold.svg"), Color("55431e"), Color("ffdb75")],
-	[preload("res://ui/icons/rank-silver.svg"), Color("364858"), Color("e1edf9")],
-	[preload("res://ui/icons/rank-bronze.svg"), Color("513528"), Color("ffb888")],
+	[preload("res://ui/icons/rank-gold.svg"), Color(Style.GOLD, .53)],
+	[preload("res://ui/icons/rank-silver.svg"), Color("c3d9dc9e")],
+	[preload("res://ui/icons/rank-bronze.svg"), Color("efa96975")],
 ]
 const HEADERS := {"score": "Score", "distance": "Distance", "difficulty": "Difficulté", "speedrun": "Temps"}
 
 
 func _ready() -> void:
-	add_theme_stylebox_override("panel", Pixel.box("panel"))
-	add_theme_stylebox_override("focus", Pixel.box("focus"))
-	add_theme_font_override("font", Pixel.font(600))
-	add_theme_font_override("title_button_font", Pixel.font(500))
-	add_theme_font_size_override("font_size", 18)
-	add_theme_font_size_override("title_button_font_size", 18)
-	add_theme_color_override("font_color", Pixel.PAPER)
-	add_theme_color_override("title_button_color", Pixel.MUTED)
+	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	add_theme_stylebox_override("focus", Style.focus())
+	add_theme_font_override("font", Pixel.font(700))
+	add_theme_font_override("title_button_font", Pixel.font(700))
+	add_theme_font_size_override("font_size", 20)
+	add_theme_font_size_override("title_button_font_size", 20)
+	add_theme_color_override("font_color", Style.INK)
+	add_theme_color_override("font_selected_color", Style.INK)
+	add_theme_color_override("title_button_color", Style.TEAL)
+	var heading := StyleBoxFlat.new()
+	heading.draw_center = false
+	heading.border_width_bottom = 2
+	heading.border_color = Style.TEAL
+	heading.content_margin_bottom = 5
 	for kind in ["title_button_normal", "title_button_hover", "title_button_pressed"]:
-		add_theme_stylebox_override(kind, StyleBoxEmpty.new())
+		add_theme_stylebox_override(kind, heading)
+	var selection := StyleBoxFlat.new()
+	selection.bg_color = Color(Style.GOLD, .65)
+	selection.border_color = Style.TEAL
+	selection.set_border_width_all(2)
+	for kind in ["selected", "selected_focus"]:
+		add_theme_stylebox_override(kind, selection)
 	get_parent().get_parent().resized.connect(_layout)
 	visibility_changed.connect(_layout)
 	_layout()
@@ -72,7 +85,6 @@ func display(rows: Array, metric: String, legacy: bool) -> void:
 				item.set_text_alignment(column, HORIZONTAL_ALIGNMENT_CENTER)
 			if i < PODIUM.size():
 				item.set_custom_bg_color(column, PODIUM[i][1])
-				item.set_custom_color(column, PODIUM[i][2])
 	if not rows.is_empty():
 		%Podium.refresh(root.get_first_child())
 	_layout()

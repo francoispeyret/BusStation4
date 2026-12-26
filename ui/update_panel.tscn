@@ -18,43 +18,45 @@ size_flags_vertical = 3
 theme_type_variation = &"MenuScrollInset"
 
 [node name="Body" type="VBoxContainer" parent="Inset"]
-theme_override_constants/separation = 15
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="Heading" type="Label" parent="Inset/Body"]
 unique_name_in_owner = true
+horizontal_alignment = 1
+autowrap_mode = 3
 text = "Version installée"
 
 [node name="Number" type="Label" parent="Inset/Body"]
 unique_name_in_owner = true
+horizontal_alignment = 1
 
 [node name="Progress" type="ProgressBar" parent="Inset/Body"]
 unique_name_in_owner = true
 visible = false
-size_flags_horizontal = 0
-custom_minimum_size = Vector2(490, 28)
+size_flags_horizontal = 4
+custom_minimum_size = Vector2(510, 18)
 show_percentage = false
 accessibility_name = "Progression du téléchargement"
 
 [node name="Version" type="Label" parent="Inset/Body"]
 unique_name_in_owner = true
-theme_type_variation = &"MenuSection"
+horizontal_alignment = 1
 
 [node name="Status" type="Label" parent="Inset/Body"]
 unique_name_in_owner = true
+horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="InstallNotice" type="Label" parent="Inset/Body"]
 unique_name_in_owner = true
-theme_type_variation = &"KeyHint"
+horizontal_alignment = 1
 visible = false
 autowrap_mode = 3
 text = "Le jeu redémarrera après l’installation.\nTes scores et tes réglages seront conservés."
 
 [node name="Action" type="Button" parent="Inset/Body"]
 unique_name_in_owner = true
-size_flags_horizontal = 0
+size_flags_horizontal = 4
 custom_minimum_size = Vector2(438, 58)
-theme_type_variation = &"ExpressPrimary"
-theme_override_font_sizes/font_size = 17
 text = "Rechercher une mise à jour"

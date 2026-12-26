@@ -63,7 +63,25 @@ func _capture(label: String) -> void:
 		_check(root.get_texture().get_image().save_png(path) == OK, "Capture " + path)
 
 
+func _check_folder(content: Control) -> void:
+	var folder: Control = workshop._folder
+	var frame := content.get_global_rect()
+	var sheet: MeshInstance3D = folder._sheet
+	_check(folder.is_visible_in_tree() and sheet.visible and sheet.name == &"RankingSheet"
+		and sheet.rotation.is_zero_approx(), "Pochette 3D dépliée · %s" % content.name)
+	_check(folder._view.render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED],
+		"Le papier immobile n’exige aucun rendu continu")
+	var paper := folder.get_global_transform() * Rect2(44, 62, 1242, 555)
+	_check(workshop.get_global_rect().encloses(folder.get_global_rect()) and paper.encloses(frame),
+		"Contenu sur la feuille crème · %s · %s" % [content.name, root.size])
+	for child in content.get_children():
+		if child is Control and child.visible:
+			_check(frame.grow(.5).encloses(child.get_global_rect()),
+				"%s dépasse la feuille de %s" % [child.name, content.name])
+
+
 func _check_panel(done: Dictionary, expected: int) -> void:
+	_check_folder(panel)
 	var percent := "%d %%" % roundi(100.0 * expected / 28)
 	_check(panel.is_visible_in_tree() and panel.progress_summary.text == percent, "Progression attendue " + percent)
 	var rect := panel.get_global_rect()
@@ -82,6 +100,22 @@ func _check_panel(done: Dictionary, expected: int) -> void:
 			occupied.append(bounds)
 
 
+func _check_animation(button: Button) -> void:
+	var folder: Control = workshop._folder
+	workshop.reduced_motion = false
+	_click(button.get_global_rect().get_center())
+	folder._fold.custom_step(.1)
+	_check(folder._sheet.rotation.x < 0 and panel.scale.y < folder.scale.y
+		and is_equal_approx(panel.scale.y / folder.scale.y, cos(folder._sheet.rotation.x)),
+		"Le texte et les cibles suivent la projection du papier")
+	folder._fold.custom_step(1.0)
+	_key(KEY_ESCAPE)
+	folder._fold.custom_step(.1)
+	_check(folder.visible and not panel.visible and folder._sheet.rotation.x < 0, "Repli de la pochette")
+	workshop.reduced_motion = true
+	_check(not folder.visible, "L’option d’animations réduites termine le repli")
+
+
 func _check_new_stations(profile: Control, directory: String) -> void:
 	var talents := workshop.get_node("Talents") as Control
 	var reset := workshop.get_node("ResetPanel") as Control
@@ -93,6 +127,7 @@ func _check_new_stations(profile: Control, directory: String) -> void:
 		and "3 pts" in talents._buy.text and talents._value.text == "3 figures   →   2 figures",
 		"Le compresseur ouvre les deux talents à trois points")
 	await _capture("03-airstyle")
+	_check_folder(talents)
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_check("3 pts" in talents._buy.text and talents._value.text == "4 figures   →   3 figures",
 		"Le grand combo indique son seuil et son prix")
@@ -110,6 +145,7 @@ func _check_new_stations(profile: Control, directory: String) -> void:
 	_check(reset.visible and reset._cancel.has_focus() and "7 points" in reset._confirm.text,
 		"La fosse propose de rendre les points des trois achats")
 	await _capture("04-fosse")
+	_check_folder(reset)
 	_key(KEY_ENTER)
 	_check(not reset.visible and profile.talent_points == 17 and profile.talent_ranks.size() == 3,
 		"Valider par défaut annule sans modifier le profil")
@@ -120,6 +156,7 @@ func _check_new_stations(profile: Control, directory: String) -> void:
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_tap(JOY_BUTTON_A)
 	await _capture("05-remboursement")
+	_check_folder(reset)
 	var saved := Store.new(directory)
 	_check(reset.visible and not reset._confirm.visible and profile.talent_points == 24
 		and reset._values[1].text == "7" and reset._values[2].text == "24"
@@ -186,7 +223,8 @@ func _exercise() -> void:
 		_click(panel.get_global_rect().get_center())
 		_check(panel.visible and not talents.visible, "Le clic dans la liste reste dans les objectifs")
 		_click(panel.get_node("Close").get_global_rect().get_center())
-		_check(not panel.visible and button.visible and not talents.visible, "La croix revient à la vue d’ensemble")
+		_check(not panel.visible and button.visible and not talents.visible and not workshop._folder.visible,
+			"Retour replie la pochette et restaure la vue d’ensemble")
 		root.size = WIDE
 		await process_frame
 		await process_frame
@@ -216,6 +254,7 @@ func _exercise() -> void:
 		and talents._value.text == "0,5 voie   →   0,6 voie" and "1 pt" in talents._buy.text,
 		"Les pneus affichent la portée initiale et le prix de l’esquive")
 	await _capture("06-esquive")
+	_check_folder(talents)
 	for i in 5:
 		_click(talents._buy.get_global_rect().get_center())
 		_check(profile.talent_points == 23 - i, "Chaque rang d’esquive coûte un point")
@@ -223,6 +262,7 @@ func _exercise() -> void:
 		and talents._buy.disabled, "Au cinquième rang, l’esquive couvre une voie et l’achat est bloqué")
 	await _capture("07-esquive-max")
 	_tap(JOY_BUTTON_B)
+	_check_animation(button)
 	_tap(JOY_BUTTON_B)
 	_check(game.screen == game.Screen.HOME, "Retour à l’accueil")
 	game.queue_free()

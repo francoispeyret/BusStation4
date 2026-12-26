@@ -7,6 +7,7 @@ signal guidance_changed(player: int, enabled: bool)
 signal ready_changed(player: int, ready: bool)
 
 const Pixel := preload("res://ui/pixel.gd")
+const Page := preload("res://ui/arcade/extra_pages.gd")
 const PAGE_SIZE := 8
 const Style := preload("res://ui/coop/menu_style.gd")
 const CatalogueInput := preload("res://ui/coop/catalogue_input.gd")
@@ -14,6 +15,7 @@ const PlayerPanel := preload("res://ui/coop/player_panel.gd")
 const CoachTile := preload("res://ui/coop/coach_tile.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
 
+var on_paper := false
 var _controls := CatalogueInput.new()
 var _fleet: Array = MODELS.get_meta("fleet")
 var _index_by_id: Dictionary[String, int] = {}
@@ -39,18 +41,20 @@ func _ready() -> void:
 	_controls.guidance_requested.connect(_toggle_guidance)
 	name = "CatalogueCoop"
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	add_theme_constant_override("separation", 12)
+	add_theme_constant_override("separation", 9 if on_paper else 12)
 	var players_row := HBoxContainer.new()
-	players_row.add_theme_constant_override("separation", 24)
-	players_row.custom_minimum_size.y = 174
+	players_row.add_theme_constant_override("separation", 36 if on_paper else 24)
+	players_row.custom_minimum_size.y = 158 if on_paper else 174
 	add_child(players_row)
 	for player: int in 2:
-		var panel := PlayerPanel.new(player)
+		var panel := PlayerPanel.new(player, on_paper)
 		panel.picked.connect(_set_mouse_player)
 		panel.activated.connect(_activate_player)
 		panel.guidance_changed.connect(guidance_changed.emit)
 		players_row.add_child(panel)
 		_player_panels.append(panel)
+	if on_paper:
+		add_child(Page.rule())
 	_build_grid()
 
 
@@ -58,13 +62,18 @@ func _build_grid() -> void:
 	var heading := HBoxContainer.new()
 	heading.add_theme_constant_override("separation", 20)
 	add_child(heading)
-	heading.add_child(Style.label("Catalogue", 34, Pixel.PAPER, 700))
+	var title := Style.label("Catalogue", 34, Pixel.PAPER, 700)
+	heading.add_child(title)
 	_fleet_summary = Style.label("", 23, Style.MUTED, 500)
+	if on_paper:
+		Page.label(title, 27, 700, Page.TEAL)
+		Page.label(_fleet_summary, 21)
+		Page.label(_page_number, 22, 700)
 	_fleet_summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	heading.add_child(_fleet_summary)
-	heading.add_child(Style.page_button(-1, _turn_page))
+	heading.add_child(Style.page_button(-1, _turn_page, on_paper))
 	heading.add_child(_page_number)
-	heading.add_child(Style.page_button(1, _turn_page))
+	heading.add_child(Style.page_button(1, _turn_page, on_paper))
 	_grid = GridContainer.new()
 	_grid.name = "BusCoop"
 	_grid.columns = 4
@@ -73,7 +82,8 @@ func _build_grid() -> void:
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_grid)
 	for spec: Dictionary in _fleet:
-		var tile := CoachTile.new(spec)
+		var tile := CoachTile.new(spec, on_paper)
+		tile.visible = _tiles.size() < PAGE_SIZE
 		tile.pressed.connect(_select_from_mouse.bind(spec.id))
 		_grid.add_child(tile)
 		_index_by_id[spec.id] = _tiles.size()

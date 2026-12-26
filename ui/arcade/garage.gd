@@ -29,7 +29,6 @@ var fleet: Array = Models.get_meta("fleet")
 var preview_coach := ""
 var revealing := false
 var _gamepad: GamepadUI
-var _cockpit := true
 
 
 func setup(gamepad: GamepadUI) -> void:
@@ -61,8 +60,7 @@ func unlock_coaches(boss_id: String) -> PackedStringArray:
 	return unlocked
 
 
-func prepare(state: Run, returning: bool, cockpit := true) -> void:
-	_cockpit = cockpit
+func prepare(state: Run, returning: bool) -> void:
 	reset_road(state)
 	var next_reveal := "" if revealing else _next_coach_reveal()
 	if not next_reveal.is_empty():
@@ -77,7 +75,7 @@ func prepare(state: Run, returning: bool, cockpit := true) -> void:
 
 func reset_road(state: Run) -> void:
 	# Commencer en matinée, avec des ombres encore longues sur la chaussée.
-	state.start(27, false, 0.0, 30.0 if _cockpit else 0.0)
+	state.start(27, false, 0.0, 30.0)
 	state.objects.clear()
 	state.traffic.clear()
 	state.speed = 54
@@ -103,9 +101,9 @@ func refresh(state: Run) -> void:
 	%Guidance.sync(state.guidance_enabled)
 	var locked: bool = revealing or not %CabinetOptions.is_coach_unlocked(preview_coach)
 	# À l’accueil, seule la remise des clés quitte le poste de conduite.
-	%Road.set_coach(preview_coach, locked, _cockpit and not revealing)
+	%Road.set_coach(preview_coach, locked, not revealing)
 	var index := _coach_index(preview_coach)
-	if _cockpit and not revealing:
+	if not revealing:
 		%Cockpit.set_coach(fleet[index], locked)
 	%Coach.text = fleet[index].name
 	var px := Pixel.font_size(30)

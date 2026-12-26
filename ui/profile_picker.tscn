@@ -57,32 +57,53 @@ theme_override_constants/separation = 24
 [node name="Form" type="Control" parent="Center/Content"]
 unique_name_in_owner = true
 visible = false
-anchor_right = 1.0
-anchor_bottom = 1.0
+offset_right = 1160.0
+offset_bottom = 514.0
 mouse_filter = 2
+
+[node name="Title" type="Label" parent="Center/Content/Form"]
+offset_right = 922.0
+offset_bottom = 52.0
+vertical_alignment = 1
+
+[node name="Rule" type="ColorRect" parent="Center/Content/Form"]
+offset_top = 62.0
+offset_right = 1160.0
+offset_bottom = 65.0
+color = Color(0, 0.475, 0.475, 1)
+mouse_filter = 2
+
+[node name="Hint" type="Label" parent="Center/Content/Form"]
+offset_left = 14.0
+offset_top = 424.0
+offset_right = 545.0
+offset_bottom = 510.0
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 2
 
 [node name="Preview" type="Control" parent="Center/Content/Form"]
 unique_name_in_owner = true
-offset_left = 181.0
-offset_top = 309.0
-offset_right = 441.0
-offset_bottom = 569.0
+offset_left = 165.0
+offset_top = 191.0
+offset_right = 395.0
+offset_bottom = 421.0
 script = ExtResource("portrait")
 
 [node name="NameLabel" type="Label" parent="Center/Content/Form"]
-offset_left = 139.0
-offset_top = 160.0
-offset_right = 485.0
-offset_bottom = 204.0
+offset_left = 62.0
+offset_top = 74.0
+offset_right = 498.0
+offset_bottom = 114.0
 text = "Ton nom"
 vertical_alignment = 1
 
 [node name="PlayerName" type="LineEdit" parent="Center/Content/Form"]
 unique_name_in_owner = true
-offset_left = 137.0
-offset_top = 214.0
-offset_right = 485.0
-offset_bottom = 277.0
+offset_left = 62.0
+offset_top = 120.0
+offset_right = 498.0
+offset_bottom = 177.0
 theme_override_colors/selection_color = Color(0.24, 0.07, 0.18, 1)
 theme_override_colors/font_selected_color = Color(1, 0.956, 0.86, 1)
 theme_override_font_sizes/font_size = 24
@@ -92,22 +113,40 @@ select_all_on_focus = true
 clear_button_enabled = true
 
 [node name="AvatarLabel" type="Label" parent="Center/Content/Form"]
-offset_left = 582.0
-offset_top = 160.0
-offset_right = 1108.0
-offset_bottom = 204.0
+offset_left = 620.0
+offset_top = 74.0
+offset_right = 1140.0
+offset_bottom = 114.0
 text = "Choisis ton avatar"
 vertical_alignment = 1
 
 [node name="Avatars" type="GridContainer" parent="Center/Content/Form"]
 unique_name_in_owner = true
-offset_left = 580.0
-offset_top = 213.0
-offset_right = 1108.0
-offset_bottom = 578.0
+offset_left = 620.0
+offset_top = 120.0
+offset_right = 1140.0
+offset_bottom = 434.0
 columns = 4
-theme_override_constants/h_separation = 20
-theme_override_constants/v_separation = 7
+theme_override_constants/h_separation = 28
+theme_override_constants/v_separation = 10
+
+[node name="Cancel" type="Button" parent="Center/Content/Form"]
+unique_name_in_owner = true
+offset_left = 1002.0
+offset_top = 0.0
+offset_right = 1160.0
+offset_bottom = 52.0
+theme_type_variation = &"MenuSound"
+text = "Retour"
+
+[node name="Create" type="Button" parent="Center/Content/Form"]
+unique_name_in_owner = true
+offset_left = 620.0
+offset_top = 456.0
+offset_right = 1140.0
+offset_bottom = 512.0
+theme_type_variation = &"ExpressPrimary"
+text = "Créer le profil"
 
 [node name="Feedback" type="Label" parent="Center/Content"]
 unique_name_in_owner = true
@@ -127,21 +166,3 @@ offset_right = 205.0
 offset_bottom = 684.0
 theme_type_variation = &"MenuSound"
 text = "Quitter"
-
-[node name="Cancel" type="Button" parent="Center/Content"]
-unique_name_in_owner = true
-offset_left = 1066.0
-offset_top = 37.0
-offset_right = 1226.0
-offset_bottom = 89.0
-theme_type_variation = &"MenuSound"
-text = "Retour"
-
-[node name="Create" type="Button" parent="Center/Content"]
-unique_name_in_owner = true
-offset_left = 583.0
-offset_top = 611.0
-offset_right = 1107.0
-offset_bottom = 672.0
-theme_type_variation = &"ExpressPrimary"
-text = "Créer le profil"

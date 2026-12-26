@@ -3,6 +3,7 @@ extends VBoxContainer
 
 signal chosen(index: int)
 
+const Page := preload("res://ui/arcade/extra_pages.gd")
 const Pixel := preload("res://ui/pixel.gd")
 const Style := preload("res://ui/coop/menu_style.gd")
 const Preview := preload("res://view/coop_coach_preview.gd")
@@ -35,14 +36,14 @@ func _ready() -> void:
 	footer.name = "Footer"
 	footer.add_theme_constant_override("separation", 12)
 	add_child(footer)
-	footer.add_child(Style.page_button(-1, _turn_page))
-	Pixel.label(_page_number, 26, 600, Pixel.PAPER, 6)
+	footer.add_child(Style.page_button(-1, _turn_page, true))
+	Page.label(_page_number, 26, 700)
 	footer.add_child(_page_number)
-	footer.add_child(Style.page_button(1, _turn_page))
+	footer.add_child(Style.page_button(1, _turn_page, true))
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	Pixel.label(_hint, 22, 500, Pixel.PAPER, 6)
+	Page.label(_hint, 22, 600)
 	footer.add_child(_hint)
 	_choose.name = "Choose"
 	_choose.custom_minimum_size = Vector2(200, 58)
@@ -75,9 +76,9 @@ func _add_tile(slot: int) -> void:
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tile.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tile.toggle_mode = true
-	Pixel.button(tile, "dark")
-	tile.add_theme_stylebox_override("pressed", Pixel.box("gold"))
-	tile.add_theme_stylebox_override("hover_pressed", Pixel.box("gold", "hover"))
+	Page.button(tile)
+	for state in ["pressed", "hover_pressed"]:
+		tile.get_theme_stylebox(state).bg_color = Page.GOLD
 	tile.draw.connect(_draw_lock.bind(tile))
 	tile.pressed.connect(_select.bind(slot))
 	_grid.add_child(tile)
@@ -116,7 +117,7 @@ func _add_tile(slot: int) -> void:
 
 func _draw_lock(tile: Button) -> void:
 	if tile.visible and not _unlocked.call(_fleet[_page * PAGE_SIZE + tile.get_index()].id):
-		Style.draw_lock(tile)
+		Style.draw_lock(tile, true)
 
 
 func _show_page(index: int) -> Button:
@@ -150,16 +151,16 @@ func _select(slot: int) -> void:
 		var active := tile.get_index() == slot
 		var spec: Dictionary = _fleet[_page * PAGE_SIZE + tile.get_index()]
 		var locked := not bool(_unlocked.call(spec.id))
-		var color := Pixel.MUTED if locked else Pixel.PAPER
+		var color := Color("7d5964") if locked else Page.INK
 		tile.get_node("Preview").modulate.a = (0.65 if active else 0.44) if locked else 1.0
 		tile.set_pressed_no_signal(active)
 		Pixel.label(tile.get_node("Caption"), 25, 600, Pixel.INK if active else color)
 		Pixel.button_label(tile, tile.get_node("Caption"))
-		Pixel.label(tile.get_node("Serial"), 20, 600, Pixel.INK if active else Pixel.MUTED)
-		Pixel.label(tile.get_node("Current"), 20, 600, Pixel.INK if active else Pixel.MINT)
+		Pixel.label(tile.get_node("Serial"), 20, 600, Page.INK if active else Color("7d5964"))
+		Pixel.label(tile.get_node("Current"), 20, 600, Page.INK if active else Page.TEAL)
 	var id: String = _fleet[_selected].id
 	var available := bool(_unlocked.call(id))
-	Pixel.button(_choose, "gold" if available else "cream", 26)
+	Page.button(_choose, available, 26)
 	_choose.custom_minimum_size.x = 390 if available and _selected != _current else 200
 	if available:
 		_hint.text = summary()

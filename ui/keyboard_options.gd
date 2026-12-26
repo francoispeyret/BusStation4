@@ -3,10 +3,10 @@ extends MarginContainer
 signal changed(changes: Dictionary)
 
 const Pixel := preload("res://ui/pixel.gd")
+const Style := preload("res://ui/cabinet_options_style.gd")
+const Page := preload("res://ui/arcade/extra_pages.gd")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const HELP := "Choisis une touche pour la modifier. Pause avec P ou Échap."
-const GOLD := Pixel.GOLD
-const MINT := Pixel.BLUE
 
 const STICK_ICON := preload("res://ui/icons/controls/pad-stick.svg")
 const XBOX_KEYS := [
@@ -61,12 +61,12 @@ func setup(changes: Dictionary) -> void:
 		var cap: Label = %CommandHints/Dodge/Key1.duplicate()
 		_keyboard_icons[action].add_sibling(cap)
 		_custom_keys[action] = cap
-	_add_label("Action", Pixel.MUTED)
-	_add_label("J1 · Gauche", GOLD, true)
-	_add_label("J2 · Droite", MINT, true)
-	_add_label("J2 · Alternative", MINT, true)
+	_add_label("Action", Style.TEAL)
+	_add_label("J1 · Gauche", Style.TEAL, true)
+	_add_label("J2 · Droite", Style.TEAL, true)
+	_add_label("J2 · Alternative", Style.TEAL, true)
 	for i in Keyboard.TITLES.size():
-		_add_label(Keyboard.TITLES[i], Pixel.PAPER)
+		_add_label(Keyboard.TITLES[i], Style.INK)
 		_add_key(Keyboard.LEFT[i], 0, "J1 · " + Keyboard.TITLES[i])
 		for j in 2:
 			_add_key(Keyboard.RIGHT[i], j, "J2 · " + Keyboard.TITLES[i])
@@ -78,7 +78,7 @@ func setup(changes: Dictionary) -> void:
 func _add_label(title: String, color: Color, header := false) -> void:
 	var label := Label.new()
 	label.text = title
-	Pixel.label(label, 22, 600, color)
+	Pixel.label(label, 23, 700, color)
 	if header:
 		label.size_flags_horizontal = SIZE_EXPAND_FILL
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -90,7 +90,7 @@ func _add_key(action: StringName, index: int, title: String) -> void:
 	var button := Button.new()
 	button.name = "%s_%d" % [action, index]
 	button.size_flags_horizontal = SIZE_EXPAND | SIZE_SHRINK_CENTER
-	button.custom_minimum_size = Vector2(148, 37)
+	button.custom_minimum_size = Vector2(142, 30)
 	button.theme_type_variation = &"KeyBinding"
 	button.clip_text = true
 	button.tooltip_text = title + (" · Alternative" if index == 1 else "")
@@ -132,7 +132,7 @@ func _refresh() -> void:
 		var button := _buttons[id]
 		button.text = Keyboard.label(key)
 		button.accessibility_name = button.tooltip_text + " · " + button.text
-		Pixel.button(button, "mint" if _changes.has(id) else "cream", 21)
+		Style.keycap(button, Style.TEAL if _changes.has(id) else Style.PAPER)
 	_reset.disabled = _changes.is_empty()
 
 
@@ -141,22 +141,22 @@ func _listen(id: String) -> void:
 	_buttons[id].grab_focus()
 	_selected = id
 	_buttons[id].text = "…"
-	Pixel.button(_buttons[id], "gold", 21)
+	Style.keycap(_buttons[id], Style.GOLD)
 	_reset.hide()
 	_stop_listening.show()
 	_help.text = "Appuie sur une touche · Échap pour annuler"
-	_help.add_theme_color_override("font_color", GOLD)
+	_help.add_theme_color_override("font_color", Style.TEAL)
 
 
 func _cancel() -> void:
 	if not _selected.is_empty():
 		_buttons[_selected].text = Keyboard.label(_key(_selected))
-		Pixel.button(_buttons[_selected], "mint" if _changes.has(_selected) else "cream", 21)
+		Style.keycap(_buttons[_selected], Style.TEAL if _changes.has(_selected) else Style.PAPER)
 		_selected = ""
 	_stop_listening.hide()
 	_reset.visible = _grid.visible
 	_help.text = HELP if _grid.visible else "Règle ta vitesse avec le stick gauche ou la croix directionnelle."
-	_help.add_theme_color_override("font_color", Pixel.PAPER)
+	_help.add_theme_color_override("font_color", Style.INK)
 
 
 func _notification(what: int) -> void:
@@ -230,27 +230,30 @@ func show_gamepad_keys(active: bool, playstation: bool) -> void:
 
 func _setup_commands() -> void:
 	var tabs := get_parent() as TabContainer
+	for group in %CommandHints.get_children():
+		for hint in group.get_children():
+			if hint is TextureRect:
+				hint.self_modulate = Style.INK
+			elif hint is Label:
+				Pixel.label(hint, 21 if hint.name == &"Action" else 18, 700, Style.INK)
 	_layout_buttons.name = "CommandLayouts"
 	_layout_buttons.visible = is_visible_in_tree()
 	tabs.get_tab_bar().add_child(_layout_buttons)
 	_layout_buttons.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	_layout_buttons.offset_left = -296
-	_layout_buttons.add_theme_constant_override("separation", 12)
+	_layout_buttons.add_theme_constant_override("separation", 8)
 	for title in ["Clavier", "Manette"]:
 		var button := Button.new()
 		button.text = title
-		button.custom_minimum_size.x = 142
 		button.pressed.connect(_switch_layout.bind(title == "Manette"))
 		_layout_buttons.add_child(button)
+	tabs.resized.connect(_fit_layout_buttons)
 	$Content.move_child($Content/Tools, -1)
-	$Content/Scroll/Inset/Rows.add_theme_constant_override("separation", 6)
 	$Content/Scroll/Inset/Rows/Hint.hide()
-	$Content/Scroll.add_theme_stylebox_override("panel", Pixel.box("panel"))
-	_grid.add_theme_constant_override("v_separation", 5)
+	$Content/Scroll.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_grid.get_parent().add_child(_pad_grid)
 	_pad_grid.name = "Gamepads"
 	_pad_grid.columns = 3
-	_pad_grid.add_theme_constant_override("v_separation", 5)
+	_pad_grid.add_theme_constant_override("v_separation", _grid.get_theme_constant("v_separation"))
 	for row in [
 		["Action", "Xbox", "PlayStation"],
 		["Braquer", "Stick gauche", "Stick gauche"],
@@ -266,25 +269,34 @@ func _setup_commands() -> void:
 			if i != 0:
 				cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			if i == 0 or heading:
-				Pixel.label(cell, 22, 600, [Pixel.MUTED, Pixel.MINT, Pixel.BLUE][i] if heading else Pixel.PAPER)
+				Pixel.label(cell, 23, 700, Style.TEAL if heading else Style.INK)
 			else:
-				var color := "mint" if row[i] == "A" else "blue" if row[i] in ["X", "Croix"] else "cream"
 				cell.size_flags_horizontal = SIZE_EXPAND | SIZE_SHRINK_CENTER
-				cell.custom_minimum_size = Vector2(194 if row[i].length() > 9 else 126, 37)
-				cell.add_theme_stylebox_override("normal", Pixel.box(color))
-				Pixel.label(cell, 21, 600, Pixel.INK)
+				cell.custom_minimum_size = Vector2(156, 30)
+				cell.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+				cell.add_theme_stylebox_override("normal", Style.box(Style.PAPER))
+				Pixel.label(cell, 22, 600, Style.INK)
 			_pad_grid.add_child(cell)
-	Pixel.label(_help, 22, 500)
-	Pixel.button(_reset, "cream", 23)
-	_reset.custom_minimum_size = Vector2(218, 46)
+	Pixel.label(_help, 22, 600, Style.INK)
+	Page.button(_reset, false, 19)
+	_reset.custom_minimum_size = Vector2(186, 38)
 	_stop_listening.name = "CancelBinding"
 	_stop_listening.text = "Annuler"
 	_stop_listening.custom_minimum_size = _reset.custom_minimum_size
 	_stop_listening.focus_mode = Control.FOCUS_NONE
-	Pixel.button(_stop_listening, "cream", 23)
+	Page.button(_stop_listening, false, 19)
 	_stop_listening.pressed.connect(_cancel)
 	$Content/Tools.add_child(_stop_listening)
 	_switch_layout(false)
+
+
+func _fit_layout_buttons() -> void:
+	var slim := get_parent_control().size.x < Style.COMPACT_WIDTH
+	var width := 92 if slim else 142
+	_layout_buttons.offset_left = -2 * width - _layout_buttons.get_theme_constant("separation")
+	for button in _layout_buttons.get_children():
+		button.custom_minimum_size.x = width
+		button.add_theme_font_size_override("font_size", 16 if slim else 20)
 
 
 func _switch_layout(pad: bool) -> void:
@@ -295,4 +307,5 @@ func _switch_layout(pad: bool) -> void:
 	$Content/Scroll.scroll_vertical = 0
 	_cancel()
 	for i in 2:
-		Pixel.button(_layout_buttons.get_child(i), "gold" if bool(i) == pad else "dark", 24)
+		Page.button(_layout_buttons.get_child(i), bool(i) == pad, 20)
+	_fit_layout_buttons()

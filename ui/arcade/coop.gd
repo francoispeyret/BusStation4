@@ -35,7 +35,8 @@ func ensure_menu() -> void:
 	if menu != null:
 		return
 	menu = CoopMenu.new()
-	%UI.add_child(menu)
+	menu.on_paper = true
+	%Menu.layout.add_child(menu)
 	menu.back_requested.connect(back)
 	menu.mode_requested.connect(select_mode)
 	menu.join_requested.connect(session.join)
@@ -95,6 +96,8 @@ func _show_catalogue() -> void:
 		menu.show_catalogue(session.mode, session.local_players(), session.unlocked, session.players,
 			_catalogue_pads(), %Menu.profile.get("name", ""))
 		_in_catalogue = true
+		# Le catalogue vient d’être créé. Ses contrôles héritent de l’encre de la feuille.
+		%Menu.layout.refresh()
 	else:
 		menu.update_catalogue(session.unlocked, session.players)
 	if session.mode == CoopSession.HOST and session.lan.connected():

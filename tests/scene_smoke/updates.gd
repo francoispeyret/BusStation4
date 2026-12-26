@@ -42,7 +42,7 @@ func check_updates(arcade: Node) -> void:
 	opener.grab_focus()
 	_key(KEY_ENTER, true)
 	_key(KEY_ENTER, false)
-	await _tree.process_frame
+	await _tree.create_timer(.45).timeout
 	_check(panel.is_visible_in_tree() and status.text == service.message, "Ouverture clavier et résultat de la dernière mise à jour")
 	_check(panel.get_global_rect().is_equal_approx(pages.get_global_rect())
 		and panel.get_global_rect().encloses(action.get_global_rect()),
@@ -50,12 +50,16 @@ func check_updates(arcade: Node) -> void:
 	_check(_tree.root.gui_get_focus_owner() == action, "Focus sur la recherche")
 	action.pressed.emit()
 	_check(service.state == "checking" and back.text == "Annuler" and not action.visible, "Recherche et annulation accessibles")
-	_check(arcade.get_node("%More").is_visible_in_tree(), "Le changement de panneau est accessible depuis Plus")
-	arcade.get_node("%More").pressed.emit()
-	_check(credits.is_visible_in_tree(), "Plus restaure la liste des rubriques")
+	_check(arcade.get_node("%Cockpit")._parts.RankingSheet.is_visible_in_tree() and back.is_visible_in_tree()
+		and not arcade.get_node("%More").is_visible_in_tree() and not credits.is_visible_in_tree(),
+		"Pendant la recherche, la pochette masque les touches de Plus")
+	_click(back)
+	_check(service.state == "idle" and not panel.visible and credits.is_visible_in_tree() and opener.has_focus(),
+		"Annuler arrête la recherche et rétablit Plus")
 	credits.pressed.emit()
-	_check(service.state == "idle" and not panel.visible and arcade.get_node("%CreditsPanel").is_visible_in_tree(),
-		"Changer de panneau annule la recherche")
+	_check(arcade.get_node("%CreditsPanel").is_visible_in_tree() and not opener.is_visible_in_tree(),
+		"Les crédits occupent la pochette à leur tour")
+	back.pressed.emit()
 	opener.pressed.emit()
 	action.pressed.emit()
 	service.state = "available"

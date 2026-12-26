@@ -410,7 +410,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if coop.active():
 		coop.tick(delta, screen == Screen.DRIVING)
-	elif (screen in [Screen.HOME, Screen.COOP_MENU] or menu_layout.travelling) and %Road.visible and menu.active_panel == null:
+	elif (screen in [Screen.HOME, Screen.COOP_MENU] or menu_layout.travelling) and %Road.visible:
 		garage.advance(run, delta)
 	elif screen == Screen.DRIVING:
 		_advance_solo(delta)
@@ -529,7 +529,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 		%EndRun.text = "Arrêter le test"
 	else:
 		%EndRun.text = "Arrêter le combat" if debug_boss else "Terminer la course"
-	%Benchmark.visible = screen != Screen.BENCH_PAUSED and not coop.active()
+	%Benchmark.disabled = screen == Screen.BENCH_PAUSED or coop.active()
 	_career_ui.card.hide()
 	if screen in [Screen.PAUSED, Screen.RESULTS] and _career_active():
 		_career_ui.prepare_card(run, screen == Screen.RESULTS)
@@ -841,7 +841,7 @@ func _enter_lobby() -> void:
 	_clear_coop_presentation()
 	screen = Screen.COOP_MENU
 	%Road.show()
-	garage.prepare(run, false, false)
+	garage.prepare(run, false)
 	menu.prepare(true, "", "", GarageController.HOME_ACTION)
 	menu_layout.lobby = true
 	menu_layout.refresh()

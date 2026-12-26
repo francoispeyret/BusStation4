@@ -329,22 +329,17 @@ text = "Retour"
 
 [node name="CinematicButton" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
-text = "Mode cinématique"
+text = "Cinématique"
 
 [node name="HelpKeys" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
 toggle_mode = true
-text = "Comment jouer"
+text = "Aide"
 
 [node name="Updates" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
 toggle_mode = true
 text = "Mises à jour"
-
-[node name="Benchmark" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
-unique_name_in_owner = true
-text = "Performances"
-tooltip_text = "Tester les performances du jeu"
 
 [node name="Credits" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
@@ -449,22 +444,42 @@ theme_override_constants/icon_max_width = 43
 icon_alignment = 1
 expand_icon = true
 
+[node name="Cockpit" type="Control" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+visible = false
+mouse_filter = 2
+script = ExtResource("cockpit")
+
 [node name="MenuPanel" type="PanelContainer" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
 visible = false
 theme_type_variation = &"MenuPanel"
 
 [node name="Content" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel"]
-theme_override_constants/separation = 16
+theme_override_constants/separation = 7
 
 [node name="Header" type="HBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content"]
 theme_override_constants/separation = 16
+
+[node name="PageIcon" type="TextureRect" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Header"]
+custom_minimum_size = Vector2(52, 52)
+mouse_filter = 2
+texture_filter = 4
+expand_mode = 1
+stretch_mode = 5
 
 [node name="PanelTitle" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Header"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
 theme_type_variation = &"MenuPanelTitle"
 autowrap_mode = 2
+
+[node name="Benchmark" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Header"]
+visible = false
+size_flags_vertical = 4
+unique_name_in_owner = true
+text = "Performances"
+tooltip_text = "Tester les performances du jeu"
 
 [node name="PanelBack" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Header"]
 unique_name_in_owner = true
@@ -474,9 +489,9 @@ theme_type_variation = &"MenuBack"
 text = "Retour"
 
 [node name="Rule" type="ColorRect" parent="UI/Screen/Menu/Layout/MenuPanel/Content"]
-custom_minimum_size = Vector2(0, 1)
+custom_minimum_size = Vector2(0, 3)
 mouse_filter = 2
-color = Color(0.2549, 0.3255, 0.3412, 1)
+color = Color(0, 0.475, 0.475, 1)
 
 [node name="Pages" type="Control" parent="UI/Screen/Menu/Layout/MenuPanel/Content"]
 size_flags_vertical = 3
@@ -745,12 +760,6 @@ visible = false
 theme_type_variation = &"ExpressLink"
 icon = ExtResource("express-download")
 text = "Enregistrer le rapport"
-
-[node name="Cockpit" type="Control" parent="UI/Screen/Menu/Layout"]
-unique_name_in_owner = true
-visible = false
-mouse_filter = 2
-script = ExtResource("cockpit")
 
 [node name="ProfilePicker" parent="UI/Screen" instance=ExtResource("profiles")]
 unique_name_in_owner = true

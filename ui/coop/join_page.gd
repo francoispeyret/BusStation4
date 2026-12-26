@@ -6,7 +6,9 @@ signal warning_changed(message: String)
 
 const Style := preload("res://ui/coop/menu_style.gd")
 const Pixel := preload("res://ui/pixel.gd")
+const Page := preload("res://ui/arcade/extra_pages.gd")
 
+var on_paper := false
 var _address := LineEdit.new()
 var _keypad_toggle := Button.new()
 var _keypad := GridContainer.new()
@@ -15,13 +17,18 @@ var _pad_column := VBoxContainer.new()
 
 func _ready() -> void:
 	name = "RejoindreLAN"
+	if on_paper:
+		alignment = BoxContainer.ALIGNMENT_CENTER
+		add_theme_constant_override("separation", 126)
 	var form := VBoxContainer.new()
 	form.alignment = BoxContainer.ALIGNMENT_CENTER
 	form.custom_minimum_size.x = 502
 	form.add_theme_constant_override("separation", 20)
 	add_child(form)
-	form.add_child(Style.label("Adresse de l’hôte", 39, Pixel.MINT))
-	form.add_child(Style.label("Recopie l’adresse affichée dans le salon.", 24, Pixel.PAPER, 500))
+	var heading := Style.label("Adresse de l’hôte", 39, Pixel.MINT)
+	var instruction := Style.label("Recopie l’adresse affichée dans le salon.", 24, Pixel.PAPER, 500)
+	form.add_child(heading)
+	form.add_child(instruction)
 	_address.name = "AdresseHote"
 	_address.accessibility_name = "Adresse de la machine hôte"
 	_address.placeholder_text = "192.168.1.20"
@@ -48,7 +55,22 @@ func _ready() -> void:
 	Pixel.button(connect_button, "gold", 28)
 	connect_button.pressed.connect(func(): _submit_address(_address.text))
 	buttons.add_child(connect_button)
-	add_spacer(false)
+	if on_paper:
+		Page.label(heading, 32, 700, Page.TEAL)
+		Page.label(instruction, 21)
+		_address.add_theme_color_override("font_color", Page.INK)
+		_address.add_theme_color_override("caret_color", Page.INK)
+		_address.add_theme_color_override("font_placeholder_color", Color(Page.INK, .65))
+		_address.add_theme_stylebox_override("focus", Page.focus())
+		var field := Page.box(Page.CREAM)
+		field.set_content_margin_all(12)
+		field.set_border_width_all(2)
+		field.border_color = Color(Page.INK, .32)
+		_address.add_theme_stylebox_override("normal", field)
+		Page.button(_keypad_toggle, false, 22)
+		Page.button(connect_button, true)
+	else:
+		add_spacer(false)
 	_pad_column.alignment = BoxContainer.ALIGNMENT_CENTER
 	_pad_column.add_theme_constant_override("separation", 18)
 	add_child(_pad_column)
@@ -64,9 +86,15 @@ func _ready() -> void:
 		button.text = digit
 		button.custom_minimum_size = Vector2(130, 68)
 		button.pressed.connect(_press_address_key.bind(digit))
-		Pixel.button(button, "dark" if digit == "Effacer" else "cream", 24 if digit == "Effacer" else 36)
+		if on_paper:
+			Page.button(button, digit == "Effacer", 22 if digit == "Effacer" else 31)
+		else:
+			Pixel.button(button, "dark" if digit == "Effacer" else "cream", 24 if digit == "Effacer" else 36)
 		_keypad.add_child(button)
 	var help := Style.label("Valide avec A ou ×", 23, Pixel.PAPER, 500)
+	if on_paper:
+		Page.label(title, 24, 700, Page.TEAL)
+		Page.label(help, 20)
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pad_column.add_child(help)
 

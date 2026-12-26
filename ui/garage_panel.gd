@@ -4,22 +4,25 @@ extends Panel
 signal dismissed
 
 const Pixel := preload("res://ui/pixel.gd")
-const GOLD := Pixel.GOLD
-const PALE := Pixel.PAPER
-const COOL := Pixel.MUTED
-const MINT := Pixel.MINT
+const Page := preload("res://ui/arcade/extra_pages.gd")
+const INK := Page.INK
+const TEAL := Page.TEAL
+const MUTED := Color("75505a")
+const RULE := Color(TEAL, .34)
+const EXTENT := Vector2(1160, 510)
 
 var _close: Button
+var _header: Label
 
 
-func _label(parent: Control, rect: Rect2, font_size: int, tint: Color, heavy := false, outline := 7) -> Label:
+func _label(parent: Control, rect: Rect2, font_size: int, tint := INK, heavy := false) -> Label:
 	var label := Label.new()
 	label.position = rect.position
 	label.size = rect.size
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	Pixel.label(label, font_size, 700 if heavy else 500, tint, outline)
+	Page.label(label, font_size, 700 if heavy else 600, tint)
 	parent.add_child(label)
 	return label
 
@@ -32,16 +35,21 @@ func _fit(label: Label, width: int, px: int) -> void:
 	label.size.x = width
 
 
-func _setup_frame(extent: Vector2, close_text: String) -> void:
-	size = extent
+func _setup_frame(title: String, close_text: String) -> void:
+	size = EXTENT
+	oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_header = _label(self, Rect2(0, 0, 550, 56), 42, INK, true)
+	_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_header.text = title
 	_close = Button.new()
 	_close.name = "Close"
 	_close.text = "Retour"
 	_close.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_close.accessibility_name = close_text
-	_close.position = Vector2(1012, 0)
+	_close.position = Vector2(1000, 2)
 	_close.size = Vector2(160, 52)
-	Pixel.button(_close, "cream", 24)
+	Page.button(_close)
 	_close.pressed.connect(dismissed.emit)
 	add_child(_close)
+	draw.connect(func(): draw_rect(Rect2(0, 69, EXTENT.x, 3), RULE))

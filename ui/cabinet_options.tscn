@@ -20,7 +20,7 @@ border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.467, 0.529, 0.545, 1)
+border_color = Color(0.314, 0.122, 0.212, 0.7)
 corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
@@ -35,7 +35,7 @@ script = ExtResource("1")
 visible = false
 anchor_right = 1.0
 anchor_bottom = 1.0
-theme_override_constants/separation = 12
+theme_override_constants/separation = 6
 
 [node name="SettingsTabs" type="TabContainer" parent="SettingsPanel"]
 unique_name_in_owner = true
@@ -49,15 +49,16 @@ follow_focus = true
 [node name="Inset" type="MarginContainer" parent="SettingsPanel/SettingsTabs/Affichage"]
 size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
+theme_override_constants/margin_top = 22
 
 [node name="Options" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Affichage/Inset"]
 size_flags_horizontal = 3
-theme_override_constants/separation = 10
+theme_override_constants/separation = 12
 
 [node name="SettingsGrid" type="GridContainer" parent="SettingsPanel/SettingsTabs/Affichage/Inset/Options"]
 columns = 2
 theme_override_constants/h_separation = 16
-theme_override_constants/v_separation = 8
+theme_override_constants/v_separation = 12
 
 [node name="DetailLabel" type="Label" parent="SettingsPanel/SettingsTabs/Affichage/Inset/Options/SettingsGrid"]
 size_flags_horizontal = 3
@@ -111,6 +112,7 @@ follow_focus = true
 [node name="Inset" type="MarginContainer" parent="SettingsPanel/SettingsTabs/Audio"]
 size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
+theme_override_constants/margin_top = 56
 
 [node name="Options" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Audio/Inset"]
 size_flags_horizontal = 3
@@ -119,11 +121,10 @@ theme_override_constants/separation = 10
 [node name="Volumes" type="GridContainer" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options"]
 columns = 3
 theme_override_constants/h_separation = 16
-theme_override_constants/v_separation = 8
+theme_override_constants/v_separation = 44
 
 [node name="VolumeLabel" type="Label" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
 unique_name_in_owner = true
-size_flags_horizontal = 3
 text = "Volume général"
 
 [node name="Volume" type="HSlider" parent="SettingsPanel/SettingsTabs/Audio/Inset/Options/Volumes"]
@@ -179,10 +180,11 @@ follow_focus = true
 [node name="Inset" type="MarginContainer" parent="SettingsPanel/SettingsTabs/Accessibilité"]
 size_flags_horizontal = 3
 theme_type_variation = &"MenuScrollInset"
+theme_override_constants/margin_top = 56
 
 [node name="Options" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Accessibilité/Inset"]
 size_flags_horizontal = 3
-theme_override_constants/separation = 4
+theme_override_constants/separation = 12
 
 [node name="ReducedMotion" type="CheckButton" parent="SettingsPanel/SettingsTabs/Accessibilité/Inset/Options"]
 unique_name_in_owner = true
@@ -228,11 +230,12 @@ theme_override_constants/margin_right = 3
 theme_override_constants/margin_bottom = 3
 
 [node name="Rows" type="VBoxContainer" parent="SettingsPanel/SettingsTabs/Clavier/Content/Scroll/Inset"]
-theme_override_constants/separation = 14
+theme_override_constants/separation = 6
 
 [node name="CommandHints" type="HFlowContainer" parent="SettingsPanel/SettingsTabs/Clavier/Content/Scroll/Inset/Rows"]
 unique_name_in_owner = true
-theme_override_constants/h_separation = 16
+alignment = 1
+theme_override_constants/h_separation = 28
 theme_override_constants/v_separation = 6
 mouse_filter = 2
 
@@ -331,7 +334,7 @@ text = "Pause"
 size_flags_horizontal = 3
 columns = 4
 theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 5
+theme_override_constants/v_separation = 3
 
 [node name="Hint" type="Label" parent="SettingsPanel/SettingsTabs/Clavier/Content/Scroll/Inset/Rows"]
 theme_type_variation = &"KeyHint"

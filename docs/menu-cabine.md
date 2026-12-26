@@ -16,9 +16,13 @@ Le pare-brise laisse environ 80 % de l’écran au paysage et à la route. Le vo
 | --- | --- |
 | Pare-soleil, moitié gauche | Une feuille jaune pliée sur la droite forme une pochette aussi large que le pare-soleil. La couverture porte une couronne et le mot **Objectifs**. Juste en dessous, une feuille blanche laisse dépasser un trophée et le mot **Classement**. Chaque libellé est sélectionnable directement. |
 | Rétroviseur, quart supérieur droit | Le miroir cadre le regard de l’avatar actif. Un clic revient au choix des profils. Un sapin suspendu complète le décor. |
-| À gauche du volant | **Quitter**, interrupteur de **Guidage** et sélecteur du bus avec ses deux flèches. |
+| À gauche du volant | Interrupteur de **Guidage** avec voyant, puis sélecteur du bus avec sa miniature et ses deux flèches. |
 | Tableau de bord, moitié droite | **jouer** en orange au-dessus de **coop** en bleu. Les icônes à une et deux personnes distinguent les modes. Le petit dossier de chaque ligne ouvre les sauvegardes correspondantes. |
-| À côté des départs | **Garage** au-dessus de **Hangar**, puis **Réglages** au-dessus de **+**. La pastille des points disponibles flotte sur le coin supérieur droit de Garage sans élargir le bouton. |
+| À côté des départs | **Garage** au-dessus de **Hangar**, puis **Réglages** au-dessus de **+** et de la touche rouge **Quitter**. La pastille des points disponibles flotte sur le coin supérieur droit de Garage sans élargir le bouton. |
+
+La touche **+** fait glisser deux rangées de boutons. **Cinématique**, **Aide** et **Mises à jour** occupent la première. **Crédits** et la flèche de retour prennent la seconde. La touche rouge reste à sa place. **Réglages → Performances** ouvre la mesure sur six paysages.
+
+Les fenêtres de l’accueil utilisent la grande feuille du classement. Le titre, les boutons et les données suivent le papier pendant son ouverture. Les pages liées, comme les commandes depuis l’aide, se succèdent sur la feuille dépliée. Le bouton **Retour** remonte d’une page puis replie la pochette. Le formulaire de profil, les postes de l’atelier et les fenêtres de pause ou de bilan utilisent le même modèle devant leur propre décor.
 
 Les boutons reprennent les aplats de l’interface actuelle, les pictogrammes blancs sur orange `#de5100` et bleu `#00b2e8`, et la police Quicksand. Au survol ou au focus, la graisse du texte change en 0,3 s. Le volume se règle dans **Réglages → Audio**.
 

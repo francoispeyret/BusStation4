@@ -2,19 +2,19 @@ extends ScrollContainer
 
 signal navigation_changed
 
-const Pixel := preload("res://ui/pixel.gd")
+const Page := preload("res://ui/arcade/extra_pages.gd")
 
 @onready var _service: Node = $Service
 
 func _ready() -> void:
-	Pixel.label(%Heading, 31)
-	Pixel.label(%Number, 84, 700, Pixel.MINT)
-	Pixel.label(%Version, 24, 500, Pixel.MUTED)
-	Pixel.label(%Status, 24, 500)
-	Pixel.label(%InstallNotice, 24, 500)
-	Pixel.button(%Action, "gold", 26)
-	%Progress.add_theme_stylebox_override("background", Pixel.box("dark"))
-	%Progress.add_theme_stylebox_override("fill", Pixel.box("mint"))
+	Page.label(%Heading, 28, 700)
+	Page.label(%Number, 66, 700, Page.TEAL)
+	Page.label(%Version, 22)
+	Page.label(%Status, 22)
+	Page.label(%InstallNotice, 22)
+	Page.button(%Action, true)
+	%Progress.add_theme_stylebox_override("background", Page.box(Color(Page.TEAL, .18), 9))
+	%Progress.add_theme_stylebox_override("fill", Page.box(Page.TEAL, 9))
 	_service.changed.connect(_refresh)
 	%Action.pressed.connect(_act)
 
