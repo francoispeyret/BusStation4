@@ -109,12 +109,10 @@ static func prepare_models(tree: SceneTree = null) -> void:
 			"cactus", "seaCliff", "snowSpruce", "snowChalet"]:
 		for variant in 3:
 			keys.append(prefix + str(variant))
-	var deadline := Time.get_ticks_usec() + 6000
+	var budget := preload("res://view/loading_budget.gd").new(tree)
 	for key in keys:
 		mesh_for(key)
-		if tree and Time.get_ticks_usec() >= deadline:
-			await tree.process_frame
-			deadline = Time.get_ticks_usec() + 6000
+		await budget.checkpoint()
 
 static func add_start_previews(parent: Node3D) -> void:
 	# Les surfaces lumineuses et l'écume sont dessinées par lots, comme en course.

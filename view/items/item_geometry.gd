@@ -3,7 +3,7 @@ extends RefCounted
 ## Primitives communes aux objets de route. Les sommets sont livrés aux
 ## surfaces du corps et des repères lumineux, dans l’ordre attendu par Godot.
 
-static var _box_mesh := BoxMesh.new()
+static var _box_arrays := BoxMesh.new().get_mesh_arrays()
 
 
 static func make_paint(unshaded: bool, metallic := 0.0, roughness := 0.83) -> StandardMaterial3D:
@@ -58,11 +58,14 @@ static func plate(surface: SurfaceTool, profile: PackedVector2Array, front: floa
 
 
 static func box(surface: SurfaceTool, center: Vector3, size: Vector3, hex: String) -> void:
-	add_primitive(surface, _box_mesh, center, size, Color(hex))
+	_add_arrays(surface, _box_arrays, center, size, Color(hex))
 
 
 static func add_primitive(surface: SurfaceTool, primitive: PrimitiveMesh, center: Vector3, size: Vector3, color: Color) -> void:
-	var arrays := primitive.get_mesh_arrays()
+	_add_arrays(surface, primitive.get_mesh_arrays(), center, size, color)
+
+
+static func _add_arrays(surface: SurfaceTool, arrays: Array, center: Vector3, size: Vector3, color: Color) -> void:
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]

@@ -34,10 +34,10 @@ func add_bosses(tree: SceneTree) -> void:
 	# La fabrique de la course connaît aussi Michu, dont le tour est variable.
 	var encounter := Boss.new()
 	models.add_child(encounter)
+	var budget := preload("res://view/loading_budget.gd").new(tree)
 	for definition: Script in Run.debug_bosses().values():
 		var id: String = definition.new().id
-		if tree:
-			await tree.process_frame
+		await budget.checkpoint()
 		if id == "alien":
 			var saucer := Alien.Saucer.new()
 			saucer.is_boss = true
@@ -154,7 +154,7 @@ func draw(progress: Callable) -> void:
 				geometry[i].layers = 0
 			shown = end
 			if progress.is_valid():
-				count = 4 if Time.get_ticks_msec() - before > 45 else mini(64, count * 2)
+				count = maxi(4, count >> 1) if Time.get_ticks_msec() - before > 45 else mini(256, count * 2)
 				var fraction := (phase + float(shown) / geometry.size()) / lights.size()
 				progress.call(lerpf(0.50, 0.97, fraction))
 	queue_free()

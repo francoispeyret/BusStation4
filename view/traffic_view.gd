@@ -56,6 +56,7 @@ func _init() -> void:
 	_indicator_on.emission_energy_multiplier = 1.6
 
 func add_start_vehicle_previews(parent: Node3D, tree: SceneTree = null) -> void:
+	var budget := preload("res://view/loading_budget.gd").new(tree)
 	for kind in ["car"] + Traffic.EXTRA_TRAFFIC:
 		if kind == "jackie_car":
 			for variant in TuningCar.MODELS.get_item_list():
@@ -71,8 +72,7 @@ func add_start_vehicle_previews(parent: Node3D, tree: SceneTree = null) -> void:
 	parent.add_child(make_breakdown({"type": "broken_car"}))
 	parent.add_child(make_breakdown({"type": "broken_bus"}))
 	for variant in 3:
-		if tree:
-			await tree.process_frame
+		await budget.checkpoint()
 		var bus := _make_bus(variant)
 		bus.position = Vector3(3.0 * variant, 0, 4)
 		bus.get_node("Headlights").hide()

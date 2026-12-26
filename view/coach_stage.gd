@@ -155,9 +155,9 @@ func prepare_fleet(tree: SceneTree) -> void:
 	# Ce montage jetable utilise les mêmes substitutions de verre, de phares,
 	# de carrosserie et d'ombres que le bus du joueur, sans changer sa sélection.
 	var seen := {}
+	var budget := preload("res://view/loading_budget.gd").new(tree)
 	for spec: Dictionary in MODELS.get_meta("fleet"):
-		if tree:
-			await tree.process_frame
+		await budget.checkpoint()
 		_style = Vector3i.ZERO
 		_part(spec.id, coach, HYPNOSIS_LIGHT_LAYER)
 		for joint: Dictionary in spec.get("joints", {}).values():

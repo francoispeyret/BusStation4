@@ -4,6 +4,50 @@ const Oil := preload("res://view/biomes/oil_pigment.gd")
 const ATLAS := preload("res://view/biomes/oil_strokes.png")
 const COURSE_PAINT := preload("res://view/biomes/course_paint.tres")
 const COURSE_SHADER := preload("res://view/biomes/course_paint.gdshader")
+const DEFAULT_VARIANT := "[]"
+
+# Pendant le chargement, seuls les tableaux de sommets privés passent sur
+# les autres cœurs. La lecture des maillages et leur envoi au GPU restent
+# sur le fil principal, comme pour une peinture demandée directement.
+var _jobs: Array[Callable] = []
+var _prepared: Dictionary[Mesh, Dictionary] = {}
+var _group := -1
+
+func add_standard(source: Mesh) -> void:
+	if _prepared.has(source) or source.get_meta(&"oil_standard", {}).has(DEFAULT_VARIANT):
+		return
+	var surfaces := {}
+	for i in _standard_surfaces(source, []):
+		var paint := source.surface_get_material(i) as StandardMaterial3D
+		var arrays := _deindex(source, i)
+		surfaces[i] = arrays
+		_jobs.append(_paint_arrays.bind(arrays, true, paint.vertex_color_use_as_albedo, paint.has_meta("enamel")))
+	if not surfaces.is_empty():
+		_prepared[source] = surfaces
+
+func start() -> void:
+	if not _jobs.is_empty():
+		_group = WorkerThreadPool.add_group_task(_run, _jobs.size())
+
+func _run(index: int) -> void:
+	_jobs[index].call()
+
+func wait() -> void:
+	if _group >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_group)
+		_group = -1
+
+func finish() -> void:
+	wait()
+	for source: Mesh in _prepared:
+		var surfaces := _prepared[source]
+		var indices: Array[int] = []
+		indices.assign(surfaces.keys())
+		var painted := _painted_copy(source, indices, true, surfaces)
+		var variants: Dictionary = source.get_meta(&"oil_standard", {})
+		variants[DEFAULT_VARIANT] = painted
+		source.set_meta(&"oil_standard", variants)
+
 
 static func course(source: Mesh, force := false) -> Mesh:
 	var key := &"oil_course_forced" if force else &"oil_course"
@@ -23,18 +67,21 @@ static func course(source: Mesh, force := false) -> Mesh:
 
 static func standard(source: Mesh, force_surfaces: Array[int] = []) -> Mesh:
 	var variants: Dictionary = source.get_meta(&"oil_standard", {})
-	var key := str(force_surfaces)
+	var key := DEFAULT_VARIANT if force_surfaces.is_empty() else str(force_surfaces)
 	if variants.has(key):
 		return variants[key]
-	var surfaces: Array[int] = []
-	for i in source.get_surface_count():
-		if (i in force_surfaces or _flat_material(source.surface_get_material(i))) and _triangles(source, i):
-			surfaces.append(i)
-	var mesh := _painted_copy(source, surfaces, true)
+	var mesh := _painted_copy(source, _standard_surfaces(source, force_surfaces), true)
 	if mesh != source:
 		variants[key] = mesh
 		source.set_meta(&"oil_standard", variants)
 	return mesh
+
+static func _standard_surfaces(source: Mesh, force_surfaces: Array[int]) -> Array[int]:
+	var surfaces: Array[int] = []
+	for i in source.get_surface_count():
+		if (i in force_surfaces or _flat_material(source.surface_get_material(i))) and _triangles(source, i):
+			surfaces.append(i)
+	return surfaces
 
 static func fit_to_size(source: Mesh, size: Vector3, orientation := Basis.IDENTITY) -> ArrayMesh:
 	var bounds := Transform3D(orientation, Vector3.ZERO) * source.get_aabb()
@@ -108,7 +155,7 @@ static func _flat_material(material: Material) -> bool:
 static func _triangles(source: Mesh, index: int) -> bool:
 	return not source is ArrayMesh or source.surface_get_primitive_type(index) == Mesh.PRIMITIVE_TRIANGLES
 
-static func _painted_copy(source: Mesh, surfaces: Array[int], use_standard: bool) -> Mesh:
+static func _painted_copy(source: Mesh, surfaces: Array[int], use_standard: bool, prepared := {}) -> Mesh:
 	if surfaces.is_empty():
 		return source
 	var result := ArrayMesh.new()
@@ -122,7 +169,11 @@ static func _painted_copy(source: Mesh, surfaces: Array[int], use_standard: bool
 		if i in surfaces:
 			var standard_paint := material as StandardMaterial3D
 			var vertex_ink := not use_standard or standard_paint == null or standard_paint.vertex_color_use_as_albedo
-			arrays = _painted_arrays(source, i, use_standard, vertex_ink)
+			if prepared.has(i):
+				arrays = prepared[i]
+			else:
+				arrays = _deindex(source, i)
+				_paint_arrays(arrays, use_standard, vertex_ink, use_standard and material != null and material.has_meta("enamel"))
 			if use_standard and standard_paint != null:
 				standard_paint = standard_paint.duplicate()
 				apply_detail(standard_paint)
@@ -135,15 +186,15 @@ static func _painted_copy(source: Mesh, surfaces: Array[int], use_standard: bool
 			result.surface_set_name(i, source.surface_get_name(i))
 	return result
 
-static func _painted_arrays(source: Mesh, index: int, use_standard: bool, vertex_ink: bool) -> Array:
+static func _deindex(source: Mesh, index: int) -> Array:
 	# Chaque face reçoit ses propres trois pigments et ses coordonnées de touche.
 	var surface := SurfaceTool.new()
 	surface.create_from(source, index)
 	surface.deindex()
-	var arrays := surface.commit_to_arrays()
+	return surface.commit_to_arrays()
+
+static func _paint_arrays(arrays: Array, use_standard: bool, vertex_ink: bool, enamel: bool) -> void:
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var paint := source.surface_get_material(index)
-	var enamel := use_standard and paint != null and paint.has_meta("enamel")
 	var original := PackedColorArray()
 	if vertex_ink and arrays[Mesh.ARRAY_COLOR] != null:
 		original = arrays[Mesh.ARRAY_COLOR]
@@ -172,7 +223,6 @@ static func _painted_arrays(source: Mesh, index: int, use_standard: bool, vertex
 			uvs[i + j] = _atlas_uv(brush_uvs[j]) if use_standard else brush_uvs[j]
 	arrays[Mesh.ARRAY_COLOR] = colors
 	arrays[Mesh.ARRAY_TEX_UV2] = uvs
-	return arrays
 
 static func _atlas_uv(face_uv: Vector2) -> Vector2:
 	var swatch := floorf((face_uv.x + 0.25) * 0.5)

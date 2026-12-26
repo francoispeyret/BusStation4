@@ -117,14 +117,12 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 static func prepare_variants(tree: SceneTree = null) -> void:
 	const Run := preload("res://arcade/run.gd")
 	# Générer l’icône système et les géométries dont la clé dépend du tirage.
+	var budget := preload("res://view/loading_budget.gd").new(tree)
 	ROAD_ITEMS.model("ghost")
-	if tree:
-		await tree.process_frame
 	for lanes in range(1, Run.COOP_LANES.size() + 1):
 		for limit: int in Run.RADAR_LIMITS:
+			await budget.checkpoint()
 			PaintedMesh.standard(ROAD_ITEMS.model("radar", {"lane_count": lanes, "speed_limit": limit}))
-		if tree:
-			await tree.process_frame
 	for variant in RoadHazards.FIR_VARIANTS:
 		PaintedMesh.standard(HAZARDS.model("fallen_fir", {"variant": variant}))
 	for biome: String in Run.BIOMES:
@@ -141,11 +139,9 @@ func add_start_previews(parent: Node3D, tree: SceneTree = null) -> void:
 	for kind: String in RoadHazards.DEFINITIONS:
 		if kind not in RoadHazards.BREAKDOWNS:
 			kinds.append(kind)
-	var deadline := Time.get_ticks_usec() + 6000
+	var budget := preload("res://view/loading_budget.gd").new(tree)
 	for i in kinds.size():
-		if tree and Time.get_ticks_usec() >= deadline:
-			await tree.process_frame
-			deadline = Time.get_ticks_usec() + 6000
+		await budget.checkpoint()
 		var prop := make_prop(kinds[i])
 		prop.position = Vector3(1.7 * (i % 10 - 4.5), 0.0, -6.0 + 2.8 * floorf(i / 10.0))
 		parent.add_child(prop)

@@ -7,7 +7,7 @@ const WIND_UV := 6.0
 const LIGHT := Vector3(-0.49, 0.61, 0.62)
 
 enum Lens { LAMP, REFLECTOR, WINDOW }
-static var _unit_lens := BoxMesh.new()
+static var _unit_lens := BoxMesh.new().get_mesh_arrays()
 var _surface := SurfaceTool.new()
 var _wind_reach := 0.0
 # Canal du feu tricolore sur les faces de ses lentilles (rouge, orange, vert).
@@ -46,7 +46,7 @@ func face(a: Vector3, b: Vector3, c: Vector3, pigment: Color, wind := Vector3.ZE
 
 # Toutes les verrines d'un modèle partagent une surface et conservent leur fonction en UV.
 func lamp_box(center: Vector3, size: Vector3, color: Color, type := Lens.LAMP) -> void:
-	var arrays := _unit_lens.get_mesh_arrays()
+	var arrays := _unit_lens
 	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var surface := _lamp_surface()
