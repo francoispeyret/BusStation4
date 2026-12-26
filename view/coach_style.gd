@@ -4,7 +4,7 @@ const MODELS := preload("res://view/arcade_meshes.res")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Paints := preload("res://view/coach_paints.gd")
 
-# Charger la bibliothèque uniquement à la première personnalisation du modèle.
+# Le chargement et l'atelier réutilisent la même bibliothèque par modèle.
 # Les exemplaires de série et le trafic continuent de partager les maillages d’origine.
 static var _libraries := {}
 

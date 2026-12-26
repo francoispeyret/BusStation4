@@ -190,6 +190,18 @@ func _action(id: String, description: String, callback: Callable) -> Button:
 	return button
 
 
+func prepare_opening() -> void:
+	# Rendre la cabine et ses deux cartes d'ombres sans ouvrir le menu.
+	_view.size = Vector2i(168, 96)
+	_camera.size = DESIGN.y * .01
+	_windshield.size = (DESIGN - Vector2(0, 306)) * .01
+	_glass.set_shader_parameter("extent", _windshield.size)
+	_body_shadow.project(Vector3.UP)
+	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	_body_shadow.suspend()
+
+
 func set_avatar(avatar: int) -> void:
 	_avatar = avatar
 	var material := Reflection.material(avatar)

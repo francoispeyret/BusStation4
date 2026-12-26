@@ -5,6 +5,10 @@ extends SceneTree
 const Store := preload("res://ui/cabinet_store.gd")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
 var failed := false
+var _shaders := {}
+var _samples: Array[Node] = []
+var _lights: Array[Node] = []
+var _lighting := {}
 
 
 func _check(condition: bool, message: String) -> void:
@@ -33,12 +37,76 @@ func _check_race_assets() -> void:
 	_check(ResourceLoader.has_cached("res://audio/boss/snowplow-battle.ogg"), "Musique du Chasse-neige prête")
 
 
+func _material(paint: Material) -> void:
+	while paint:
+		if paint is ShaderMaterial and paint.shader:
+			_shaders[paint.shader.resource_path] = true
+		paint = paint.next_pass
+
+
+func _inspect_part(part: GeometryInstance3D) -> void:
+	if part.material_override:
+		_material(part.material_override)
+		return
+	if part is MeshInstance3D and part.mesh:
+		for i in part.mesh.get_surface_count():
+			_material(part.get_active_material(i))
+	elif part is MultiMeshInstance3D and part.multimesh and part.multimesh.mesh:
+		for i in part.multimesh.mesh.get_surface_count():
+			_material(part.multimesh.mesh.surface_get_material(i))
+
+
+func _observe_preview() -> void:
+	var preview = root.get_node_or_null("Arcade/Road/StartPreview")
+	if not preview or preview.render_target_update_mode == SubViewport.UPDATE_DISABLED:
+		return
+	if _samples.is_empty():
+		_material(preview.camera.environment.sky.sky_material)
+		for item in preview.find_children("*", "CanvasItem", true, false):
+			_material(item.material)
+		_samples = preview.find_children("*", "GeometryInstance3D", true, false)
+		_lights = preview.find_children("*", "Light3D", true, false)
+	var mask := 0
+	for light in _lights:
+		if light.is_visible_in_tree():
+			mask |= 1 if light is SpotLight3D else (2 if light is OmniLight3D else 0)
+	_lighting[mask] = true
+	for part in _samples:
+		if part.layers and part.is_visible_in_tree():
+			_inspect_part(part)
+
+
+func _check_shaders(game) -> void:
+	# Comparer les matériaux soumis aux vues de chargement aux fichiers livrés.
+	# Une référence conservée par ResourceLoader ne garantit pas un dessin.
+	for view: SubViewport in [game._travel._hangar, game._workshop.get_node("Scene"),
+			game.get_node("%Cockpit")._view, game.menu_layout._folder._view]:
+		for part in view.find_children("*", "GeometryInstance3D", true, false):
+			if part.is_visible_in_tree():
+				_inspect_part(part)
+	var expected := 0
+	var pending := ["res://ui/", "res://view/"]
+	while not pending.is_empty():
+		var folder: String = pending.pop_back()
+		for file in ResourceLoader.list_directory(folder):
+			if file.ends_with("/"):
+				pending.append(folder + file)
+			elif file.ends_with(".gdshader"):
+				expected += 1
+				_check(_shaders.has(folder + file), "Shader absent des dessins de chargement · " + folder + file)
+	var gl := RenderingServer.get_current_rendering_method() == "gl_compatibility"
+	_check(_lighting.size() == (4 if gl else 2), "Passes avec et sans phares et éclairage de voirie")
+	print("Shaders au chargement ", _shaders.size(), "/", expected, ", éclairages ", _lighting.keys())
+
+
 func _check_start_models(road, reduced: bool) -> void:
 	# Lire les caches avant la sélection du profil et les premières images du garage.
 	_check(road._opening_chunks.has(road.INTRO_REAR_CHUNK) == (not reduced),
 		"Seul le départ cinématique a besoin du décor arrière")
 	var library: MeshLibrary = road.TrafficView.FLEET
 	var fleet: Array = library.get_meta("fleet")
+	for spec: Dictionary in fleet:
+		_check(ResourceLoader.has_cached("res://view/styles/%s.res" % spec.id), "Style du bus prêt · " + spec.id)
 	for variant in 3:
 		var id: String = fleet[variant].id
 		var body := library.get_item_mesh(library.find_item_by_name(id))
@@ -84,6 +152,7 @@ func _initialize() -> void:
 	var frames := 0
 	var motion := 0.0
 	var events := []
+	RenderingServer.frame_pre_draw.connect(_observe_preview)
 	while current_scene == startup and Time.get_ticks_msec() - start < 60000:
 		if DisplayServer.get_name() != "headless" and not DisplayServer.window_can_draw():
 			RenderingServer.force_draw(false)
@@ -100,6 +169,7 @@ func _initialize() -> void:
 		last = now
 		frames += 1
 		await process_frame
+	RenderingServer.frame_pre_draw.disconnect(_observe_preview)
 	print("Démarrage en ms ", Time.get_ticks_msec() - start, ", images ", frames, ", pic en ms ", max_frame)
 	print("Temps, progression, durée de l’image ", events.slice(0, 40))
 	if current_scene == startup or not current_scene:
@@ -118,6 +188,7 @@ func _initialize() -> void:
 			and hangar.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 			"Le hangar est déjà prêt et suspendu à l’arrivée sur les profils")
 		_check_start_models(game.get_node("Road"), reduced)
+		_check_shaders(game)
 	var picker: Control = game.get_node("%ProfilePicker")
 	_check(game.screen == game.Screen.PROFILES and picker.is_visible_in_tree() and game.active_slot == -1
 		and not game.get_node("%Menu").visible, "Le choix du profil précède le garage")

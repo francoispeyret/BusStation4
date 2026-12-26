@@ -135,8 +135,41 @@ func add_start_previews(parent: Node3D, preview_camera: Camera3D, variants: Arra
 	var weather := Precipitation.new()
 	parent.add_child(weather)
 	weather.sample(preview_camera, 0.0, 0.5, false)
+	var flakes := Precipitation.new(true)
+	parent.add_child(flakes)
+	flakes.sample(preview_camera, 0.0, 0.5, false)
+	var rainbow := RainbowTrail.new()
+	parent.add_child(rainbow)
+	rainbow.render_run(sample, Transform3D.IDENTITY, 0.0, 1.0)
+	var locked := MeshInstance3D.new()
+	locked.mesh = _coach_parts[0].mesh
+	locked.material_override = _silhouette
+	parent.add_child(locked)
 	# Le fantôme change le mode de transparence de toute la carrosserie.
 	PaintedMesh.preview_transparency(parent, paints.values(), BaseMaterial3D.TRANSPARENCY_ALPHA_HASH, variants, false)
+
+func prepare_fleet(tree: SceneTree) -> void:
+	# Ce montage jetable utilise les mêmes substitutions de verre, de phares,
+	# de carrosserie et d'ombres que le bus du joueur, sans changer sa sélection.
+	var seen := {}
+	for spec: Dictionary in MODELS.get_meta("fleet"):
+		if tree:
+			await tree.process_frame
+		_style = Vector3i.ZERO
+		_part(spec.id, coach, HYPNOSIS_LIGHT_LAYER)
+		for joint: Dictionary in spec.get("joints", {}).values():
+			_part(joint.key, coach, HYPNOSIS_LIGHT_LAYER)
+		if spec.has("trailer"):
+			_part(spec.trailer, coach)
+		for axle: Dictionary in spec.wheels:
+			if not seen.has(axle.key):
+				seen[axle.key] = true
+				_part(axle.key, coach)
+		# Les teintes et finitions ne changent que les paramètres du matériau.
+		_style = Vector3i.ONE
+		_part(spec.id, coach, HYPNOSIS_LIGHT_LAYER)
+		_part(spec.wheels[0].key, coach)
+	_contact.show()
 
 func add_headlight_preview(parent: Node3D) -> void:
 	# Les deux phares partagent le même shader, même quand le garage les masque.

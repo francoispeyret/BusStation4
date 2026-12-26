@@ -170,6 +170,8 @@ func prepare_startup(progress: Callable) -> void:
 	progress.call(0.40)
 	_create_stations()
 	await _travel.prepare_opening()
+	await %Cockpit.prepare_opening()
+	await menu_layout._folder.prepare_opening()
 	await %Audio.finish_synthesis()
 	progress.call(0.45)
 	await get_tree().process_frame

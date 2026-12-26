@@ -354,22 +354,27 @@ func _sample_sandstorm(run: Run, showroom: bool, reduced: bool) -> void:
 	# Les peintures de route et des paysages redéfinissent FOG. Intégrer le
 	# volume jusqu’à la profondeur du décor sur les deux moteurs de rendu.
 	if not _sand_bank:
-		_sand_bank = MeshInstance3D.new()
-		var bank := BoxMesh.new()
-		bank.size = Vector3(182, 146, 198)
-		_sand_bank.mesh = bank
-		_sand_bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var air := ShaderMaterial.new()
-		air.shader = preload("res://view/epic_dust.gdshader")
-		air.set_shader_parameter(&"dust", preload("res://view/cloud_noise.tres"))
-		air.render_priority = -20
-		_sand_bank.material_override = air
+		_sand_bank = make_sand_bank()
 		add_child(_sand_bank)
 	_sand_bank.visible = strength > 0.0
 	_sand_bank.position = Vector3(Run.Road.road_x(run.road_z), 0.0, 0.0)
 	_sand_bank.material_override.set_shader_parameter(&"strength", strength)
 	_sand_bank.material_override.set_shader_parameter(&"flow", Vector2(clock, 0.0 if reduced else run.road_z))
 	_sand_bank.material_override.set_shader_parameter(&"road", Vector2(Run.Road.road_slope(run.road_z), run.road_half_width))
+
+
+static func make_sand_bank() -> MeshInstance3D:
+	var volume := MeshInstance3D.new()
+	var bank := BoxMesh.new()
+	bank.size = Vector3(182, 146, 198)
+	volume.mesh = bank
+	volume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var air := ShaderMaterial.new()
+	air.shader = preload("res://view/epic_dust.gdshader")
+	air.set_shader_parameter(&"dust", preload("res://view/cloud_noise.tres"))
+	air.render_priority = -20
+	volume.material_override = air
+	return volume
 
 
 static func _forest_rays(phase: float, elevation: float) -> float:

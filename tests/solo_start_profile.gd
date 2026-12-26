@@ -1,6 +1,6 @@
 extends SceneTree
-## Mesure les 300 premiers mètres en solo ou l’entrée du Chasse-neige (--snowplow).
-## Lancer dans un processus neuf pour chaque essai afin de vider les caches du jeu.
+## Mesure le départ, l'entrée du Chasse-neige (--snowplow) ou tous les combats (--bosses).
+## Un processus neuf vide les ressources en mémoire, mais conserve les caches disque.
 
 const Game := preload("res://arcade.tscn")
 const Store := preload("res://ui/cabinet_store.gd")
@@ -52,11 +52,14 @@ func _initialize() -> void:
 		RenderingServer.force_draw(false)
 		await process_frame
 	var completed: bool
-	if "--snowplow" in options:
+	if "--bosses" in options:
+		completed = await _measure_bosses(road)
+	elif "--snowplow" in options:
 		completed = await _measure_snowplow(game, road)
 	else:
 		completed = await _measure_start(game, road, immediate)
-	_report(game.run)
+	if not _frames.is_empty():
+		_report(game.run)
 	RenderingServer.render_loop_enabled = true
 	game.get_node("Audio").finish_run()
 	game.queue_free()
@@ -67,6 +70,34 @@ func _initialize() -> void:
 func _draw_if_hidden() -> void:
 	if not DisplayServer.window_can_draw():
 		RenderingServer.force_draw(false)
+
+
+func _measure_bosses(road) -> bool:
+	# Les sauts de tour reconstruisent des tronçons entiers. Comparer les
+	# compilations et non les temps d'image avec une arrivée en conduite.
+	var run = road.Run.new(false, true)
+	var ready := true
+	for lap: int in run.debug_bosses():
+		var before := _compilations()
+		if not run.start_boss_debug(lap, 27):
+			return false
+		var id: String = run.boss.id
+		var draw := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW)
+		for i in 100:
+			if run.phase == "boss_dialogue":
+				run.continue_boss_dialogue()
+			run.step(0.2, 0.0, false)
+			road.render_run(run)
+			RenderingServer.force_draw(false)
+			await process_frame
+		if RenderingServer.get_rendering_device():
+			var blocking := RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW) - draw
+			print(id, " · compilations ", _compilations() - before, " dont au dessin ", blocking)
+			if blocking > 0:
+				ready = false
+		else:
+			print(id, " · 100 images, compteurs indisponibles en OpenGL")
+	return ready
 
 
 func _measure_start(game, road, immediate: bool) -> bool:

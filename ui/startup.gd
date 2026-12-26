@@ -18,7 +18,19 @@ var _pending: Array[String] = []
 
 
 func _ready() -> void:
-	if DisplayServer.get_name() == "headless":
+	var headless := DisplayServer.get_name() == "headless"
+	var maintenance := headless and "--prepare-graphics-cache" in OS.get_cmdline_user_args()
+	# L'installateur passe ici sans GPU avant la relance. Le contrôle au
+	# démarrage couvre aussi le remplacement manuel du jeu et les retours arrière.
+	if not OS.has_feature("editor") and (maintenance or not headless):
+		var cache := preload("res://updates/graphics_cache.gd")
+		var started_at := 0 if maintenance else floori(Time.get_unix_time_from_system() - Time.get_ticks_msec() / 1000.0)
+		if not cache.prepare(storage_dir, ProjectSettings.get_setting("application/config/version"), started_at):
+			push_warning("Cache graphique inaccessible. Nouvel essai au prochain lancement.")
+	if maintenance:
+		get_tree().quit()
+		return
+	if headless:
 		_open_headless.call_deferred()
 		return
 	var store := Store.new("", storage_dir)

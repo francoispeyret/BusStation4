@@ -162,6 +162,17 @@ start_game() {
         case "$main" in ''|.|..|*/*) return 1 ;; esac
         binary="$target/Contents/MacOS/$main"
     fi
+    # Bound this optional step. The graphical startup retries on failure.
+    if [ "${1:-}" = updated ]; then
+        (
+            cd "$parent" || exit 1
+            set -- "$binary" --headless --quit -- --prepare-graphics-cache
+            case "$platform" in
+                Linux) exec timeout -k 2 10 "$@" ;;
+                Darwin) exec /usr/bin/perl -e 'alarm 10; exec { $ARGV[0] } @ARGV' "$@" ;;
+            esac
+        ) </dev/null >/dev/null 2>&1 9<&- || :
+    fi
     (cd "$parent" && exec "$binary") </dev/null >/dev/null 2>&1 9<&- &
     started_pid=$!
     sleep 1
@@ -180,7 +191,7 @@ if [ "$replaced" = false ]; then
 fi
 
 write_result 'La mise à jour a été installée.' || :
-if ! start_game; then
+if ! start_game updated; then
     problem='Le démarrage a échoué. La version précédente a été restaurée.'
     case "$platform" in
         Linux) if mv -f "$backup" "$target"; then restored=true; else restored=false; fi ;;

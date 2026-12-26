@@ -168,20 +168,25 @@ func _make_projectile(kind: String) -> Node3D:
 	return null
 
 
+static func ball_landing_marker() -> MeshInstance3D:
+	var marker := MeshInstance3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.94
+	ring.outer_radius = 1.10
+	ring.rings = 28
+	ring.ring_segments = 5
+	marker.mesh = ring
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker.material_override = paint
+	return marker
+
+
 func _render_ball_landing(run, camera: Camera3D, shot: Dictionary) -> void:
 	var marker: MeshInstance3D = _landings.get(shot.id)
 	if marker == null:
-		marker = MeshInstance3D.new()
-		var ring := TorusMesh.new()
-		ring.inner_radius = 0.94
-		ring.outer_radius = 1.10
-		ring.rings = 28
-		ring.ring_segments = 5
-		marker.mesh = ring
-		marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var paint := StandardMaterial3D.new()
-		paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		marker.material_override = paint
+		marker = ball_landing_marker()
 		_landings[shot.id] = marker
 		add_child(marker)
 	marker.transform = BossActor.road_pose(run.road_z, shot.target_lane,

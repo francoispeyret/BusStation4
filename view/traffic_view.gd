@@ -56,14 +56,20 @@ func _init() -> void:
 	_indicator_on.emission_energy_multiplier = 1.6
 
 func add_start_vehicle_previews(parent: Node3D, tree: SceneTree = null) -> void:
-	var car := _make_car(0, 0)
-	_update_indicators(car, -1)
-	car.position = Vector3(-6, 0, 4)
-	car.get_node("Headlights").hide()
-	parent.add_child(car)
-	var convertible := _make_traffic_model("convertible", 0, 3, false)
-	convertible.position = Vector3(-3, 0, 4)
-	parent.add_child(convertible)
+	for kind in ["car"] + Traffic.EXTRA_TRAFFIC:
+		if kind == "jackie_car":
+			for variant in TuningCar.MODELS.get_item_list():
+				parent.add_child(TuningCar.new(variant))
+			continue
+		for variant in (TrafficModels.CAR_COUNT if kind == "car" else 1):
+			for nearby in [true, false]:
+				var vehicle := _make_traffic_model(kind, variant, 0, true)
+				vehicle.set_nearby(nearby)
+				if kind == "car":
+					_update_indicators(vehicle, -1)
+				parent.add_child(vehicle)
+	parent.add_child(make_breakdown({"type": "broken_car"}))
+	parent.add_child(make_breakdown({"type": "broken_bus"}))
 	for variant in 3:
 		if tree:
 			await tree.process_frame

@@ -8,6 +8,7 @@ const Section = preload("res://view/biomes/road_section.gd")
 const Biomes = preload("res://view/biomes/terrain.gd")
 const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const GiantScenery := preload("res://view/giants/scenery.gd")
+const StartPreview := preload("res://view/start_preview.gd")
 const Stage = preload("res://view/coach_stage.gd")
 const Effects = preload("res://view/arcade_effects.gd")
 const TrafficView = preload("res://view/traffic_view.gd")
@@ -96,30 +97,14 @@ func prepare_opening(run: Run) -> void:
 		_advance_section(run, 6000)
 
 
-func prepare_start_materials(tree: SceneTree = null) -> SubViewport:
+func prepare_start_materials(tree: SceneTree = null) -> StartPreview:
 	if not _paint_variants.is_empty():
 		return null
 	if DisplayServer.get_name() == "headless":
 		return null
-	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
-	# La vue privée est indépendante de la course et de sa caméra.
-	var preview := SubViewport.new()
-	preview.size = Vector2i(128, 80)
-	preview.msaa_3d = get_viewport().msaa_3d
-	preview.world_3d = World3D.new()
-	preview.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var preview := StartPreview.new(_stage.daylight, get_viewport().msaa_3d)
 	add_child(preview)
-
-	var models := Node3D.new()
-	preview.add_child(models)
-	var camera := Camera3D.new()
-	camera.environment = _stage.daylight.environment
-	camera.fov = 70.0
-	models.add_child(camera)
-	camera.position = Vector3(0, 12, 16)
-	camera.look_at(Vector3.ZERO)
-	models.add_child(_stage.daylight.sun.duplicate())
-
+	var models := preview.models
 	var ground := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(24, 24)
@@ -131,23 +116,27 @@ func prepare_start_materials(tree: SceneTree = null) -> SubViewport:
 	# celles des bus en panne et des bonus qui apparaissent dès les Collines.
 	await _props.add_start_previews(models, tree)
 	await _traffic.add_start_vehicle_previews(models, tree)
-	if compatibility:
-		_effects.add_start_effect_previews(models)
-		_attack_spells.add_previews(models)
-	# Sous Metal, passer à la transparence du fantôme ou du chasse-neige
-	# compile encore une variante au premier dessin. Préparer les deux au garage.
-	_stage.add_start_previews(models, camera, _paint_variants)
+	_effects.add_start_effect_previews(models)
+	_attack_spells.add_previews(models)
+	_stage.add_start_previews(models, preview.camera, _paint_variants)
+	_stage.add_headlight_preview(models)
 	_snowplow.add_start_previews(models, _paint_variants)
 	_toll_plaza.add_start_preview(models)
-	_preview_snowplow_boss(models, camera, compatibility)
-	var saucer := AlienView.Saucer.new()
-	models.add_child(saucer)
-	saucer.position.y = 5.0
-	var beam := AlienView.Beam.new()
-	models.add_child(beam)
-	beam.show_beam(Vector3.UP * 4.0, Transform3D.IDENTITY, 1.0, 0.0, true, true, false)
-	if not compatibility:
-		return preview
+	var fleet := Stage.new()
+	fleet.partner_view = true
+	models.add_child(fleet)
+	await fleet.prepare_fleet(tree)
+	await preview.add_bosses(tree)
+	preview.add_road_furniture()
+	for kind in EpicFauna.MODELS:
+		models.add_child(EpicFauna.Companion.new(kind))
+	for form: Script in EpicGuardians.FORMS.values():
+		models.add_child(form.new())
+	var pool := _props.make_prop("oil")
+	pool.material_override = _epic_fauna.pool_paint
+	models.add_child(pool)
+	if tree:
+		await tree.process_frame
 	Section.Population.add_start_previews(models)
 	GiantScenery.add_previews(models)
 	var tracks := MeshInstance3D.new()
@@ -155,69 +144,9 @@ func prepare_start_materials(tree: SceneTree = null) -> SubViewport:
 	tracks.material_override = _tire_tracks.material_override
 	tracks.cast_shadow = _tire_tracks.cast_shadow
 	models.add_child(tracks)
+	preview.retain_paints(_paint_variants)
 	return preview
 
-
-func _preview_snowplow_boss(models: Node3D, camera: Camera3D, compatibility: bool) -> void:
-	# Le combat du tour 20 ajoute des effets absents du bonus Flocon.
-	var boss := BossView.SnowplowActor.new()
-	boss.position.z = -32.0
-	models.add_child(boss)
-	boss.prepare_preview()
-	# La tempête allume aussi les phares du bus, même à midi.
-	_stage.add_headlight_preview(boss)
-	if compatibility:
-		# OpenGL distingue les projecteurs seuls des projecteurs combinés aux
-		# lampes du péage. Garder aussi les objets du combat hors de leur portée.
-		boss.add_child(_props.make_prop("shield"))
-		boss.add_child(_props.make_prop("oil"))
-		var flakes := Stage.Precipitation.new(true)
-		models.add_child(flakes)
-		flakes.sample(camera, 0.0, 0.5, false)
-		flakes.position.z = boss.position.z
-
-
-func draw_previews(preview: SubViewport, progress: Callable) -> void:
-	# Échelonner les premières apparitions, en conservant toutes les sources de
-	# lumière. La dernière image de chaque passe présente le décor au complet.
-	preview.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	var compatibility := RenderingServer.get_current_rendering_method() == "gl_compatibility"
-	var geometry: Array[Node] = []
-	if progress.is_valid():
-		for part in preview.find_children("*", "GeometryInstance3D", true, false):
-			if part.is_visible_in_tree():
-				geometry.append(part)
-	for lighting in 2:
-		if lighting == 1:
-			for light in preview.find_children("*", "Light3D", true, false):
-				if not light is DirectionalLight3D:
-					light.hide()
-		if geometry.is_empty():
-			await RenderingServer.frame_post_draw
-			continue
-		for part in geometry:
-			part.hide()
-		await RenderingServer.frame_post_draw
-		# Une nouvelle variante peut coûter beaucoup plus qu’un modèle déjà
-		# dessiné. Revenir à un seul objet après une compilation lente.
-		var count := 1
-		var shown := 0
-		while shown < geometry.size():
-			var before := Time.get_ticks_msec()
-			var end := mini(shown + count, geometry.size())
-			for i in range(shown, end):
-				geometry[i].show()
-				# Sous OpenGL, chaque surface peut compiler un nouveau matériau.
-				var part := geometry[i] as MeshInstance3D
-				if compatibility and part and part.mesh and part.mesh.get_surface_count() > 1:
-					end = i + 1
-					break
-			await RenderingServer.frame_post_draw
-			shown = end
-			count = 1 if Time.get_ticks_msec() - before > 45 else mini(16, count + 1)
-			var fraction := float(shown) / geometry.size()
-			progress.call(lerpf(0.50, 0.82, sqrt(fraction)) if lighting == 0 else lerpf(0.82, 0.97, fraction))
-	preview.queue_free()
 
 func set_coach_styles(styles: Dictionary) -> void:
 	_coach_styles = styles

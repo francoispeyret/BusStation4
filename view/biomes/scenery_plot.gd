@@ -119,14 +119,20 @@ static func prepare_models(tree: SceneTree = null) -> void:
 static func add_start_previews(parent: Node3D) -> void:
 	# Les surfaces lumineuses et l'écume sont dessinées par lots, comme en course.
 	for key in ["citySignal", "cityStreetLamp", "cityTowerNew0", "cityShopLight", "seaFoam0", "bridgePortal0"]:
+		mesh_for(key)
+	for source in _mesh_cache.values():
 		var batch := MultiMesh.new()
 		batch.transform_format = MultiMesh.TRANSFORM_3D
-		batch.mesh = mesh_for(key)
+		batch.mesh = source
 		batch.instance_count = 1
 		batch.set_instance_transform(0, Transform3D.IDENTITY)
 		var instance := MultiMeshInstance3D.new()
 		instance.multimesh = batch
 		parent.add_child(instance)
+	for kind in Wildlife.SCENES:
+		parent.add_child(Wildlife.instantiate(kind))
+	for i in Wildlife.WALKERS.size():
+		parent.add_child(Wildlife.instantiate("walker%d" % i))
 
 static func mesh_for(key: String) -> Mesh:
 	if _mesh_cache.has(key):
