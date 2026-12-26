@@ -10,7 +10,9 @@ const LIGHTS := [
 	Vector3(2.32, 5.13, -.42), Vector3(7.22, 5.01, -3.68)
 ]
 const KEY_COLORS := ["da3643", "168ea9", "ffa826", "7347a6", "e25f37", "198769", "386dc0", "db487d"]
-const SWAP_SECONDS := 4.1
+const SWAP_SECONDS := 1.5
+const LAUNCH := .075
+const STOP := .82
 const EYE := Vector3(0, 4.2, 13.4)
 const PITCH := -7.6
 
@@ -21,8 +23,10 @@ var coach: Coach
 var _pending: Coach
 var _queued: Coach
 var _elapsed := 0.0
+var _start_inspection := 0.0
 var _inspection := 0.0
 var _target := 0.0
+var _accents := preload("res://view/hangar/swap_effects.gd").new()
 
 
 func _ready() -> void:
@@ -48,6 +52,7 @@ func _ready() -> void:
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_keys(depot)
 	_lights()
+	add_child(_accents)
 	get_viewport().size_changed.connect(_resize)
 	_resize()
 	display(Models.get_meta("fleet")[0], Vector3i.ZERO, true)
@@ -119,6 +124,7 @@ func display(spec: Dictionary, style: Vector3i, instant: bool) -> void:
 	if not _pending:
 		_pending = next
 		_elapsed = 0.0
+		_start_inspection = _inspection
 		set_process(true)
 	elif not _pending.visible:
 		# La clé peut encore changer avant que le bus entre dans le cadre.
@@ -139,6 +145,7 @@ func inspect(enabled: bool, instant: bool) -> void:
 
 
 func finish_motion() -> void:
+	_accents.hide()
 	if _queued:
 		_pending.free()
 		_pending = _queued
@@ -157,31 +164,41 @@ func finish_motion() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _pending or _inspection > 0.0:
-		_inspection = move_toward(_inspection, 0.0 if _pending else _target, 3.5 * delta)
+	if not _pending:
+		_inspection = move_toward(_inspection, _target, 3.5 * delta)
 		coach.place(smoothstep(0, 1, _inspection))
-		if not _pending and _inspection == _target:
+		if _inspection == _target:
 			set_process(false)
 		return
-	_elapsed = minf(SWAP_SECONDS, _elapsed + delta * (1.6 if _queued else 1.0))
-	var t := _elapsed / SWAP_SECONDS
+	_elapsed += delta
+	# Une même horloge pour la prise d'élan, le passage et le rebond à l'arrêt.
+	# Arrondir l'ultime fraction de trame à cadence fixe (90 images à 60 Hz).
+	var t := 1.0 if _elapsed >= SWAP_SECONDS - .000001 else _elapsed / SWAP_SECONDS
 	_frame_swap(t)
 	# Allonger seulement les portions rectilignes hors de la baie sur écran large.
 	var extra := maxf(0.0, Vector2(get_viewport().size).aspect() - 1.8) * 5.0
-	var outgoing := _travel(_elapsed, .95) * 7.6
-	var incoming := _travel(SWAP_SECONDS - _elapsed, 1.1) * 6.4
+	var outgoing := _travel(t - LAUNCH, .15) * 41.0
+	var incoming := _travel(STOP - t, .14) * 35.0
 	coach.visible = outgoing < 19.0
 	if coach.visible:
-		coach.drive(outgoing + extra * smoothstep(11, 19, outgoing), true)
-	_pending.visible = t >= .25
+		_inspection = _start_inspection * (1.0 - smoothstep(0, LAUNCH, t))
+		if _inspection > 0.0:
+			coach.place(smoothstep(0, 1, _inspection))
+		else:
+			coach.drive(outgoing + extra * smoothstep(11, 19, outgoing), true)
+		coach.spring(t, true)
+	_pending.visible = t >= .27
 	if _pending.visible:
 		_pending.drive(incoming + extra * smoothstep(11, 16, incoming), false)
+		_pending.spring(t, false)
+	_accents.draw_swap(t, coach, _pending)
 	if t >= 1.0:
 		coach.free()
 		coach = _pending
 		_pending = _queued
 		_queued = null
-		_elapsed = 0.0
+		_elapsed = maxf(0.0, _elapsed - SWAP_SECONDS)
+		_start_inspection = 0.0
 		coach.place()
 		if not _pending and _target == 0.0:
 			set_process(false)
@@ -189,16 +206,16 @@ func _process(delta: float) -> void:
 
 func _frame_swap(t: float) -> void:
 	# Reculer juste assez pour garder le train avant à l'image dans le virage.
-	var wide := smoothstep(0, .31, t) * (1.0 - smoothstep(.49, .96, t))
+	var wide := smoothstep(.05, .295, t) * (1.0 - smoothstep(.47, STOP, t))
 	camera.position = EYE + Vector3.BACK * (4.0 * wide)
 	camera.rotation_degrees.x = PITCH - 4.3 * wide
 	swap_progress.emit(t)
 
 
-static func _travel(seconds: float, ramp: float) -> float:
-	# Distance à vitesse unitaire après une accélération constante au démarrage.
-	var t := clampf(seconds, 0, ramp)
-	return .5 * t * t / ramp + maxf(0, seconds - ramp)
+static func _travel(phase: float, ramp: float) -> float:
+	# Intégrale d'une accélération constante suivie d'une vitesse de croisière.
+	var t := clampf(phase, 0, ramp)
+	return .5 * t * t / ramp + maxf(0, phase - ramp)
 
 
 func _spot(source: Vector3, target: Vector3, color: Color, power: float, angle: float, shadows: bool) -> void:

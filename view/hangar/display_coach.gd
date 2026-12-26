@@ -1,5 +1,5 @@
 extends Node3D
-## Le train roulant suit le sol. La caisse prend un léger roulis en virage.
+## Le train roulant suit le sol. Seule la carrosserie se déforme.
 const Style := preload("res://view/alpin_style.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Maneuver := preload("res://view/hangar/maneuver.gd")
@@ -7,8 +7,10 @@ const Lights := preload("res://view/vehicle_lights.gd")
 const CENTER := Vector3(.72, .052, 0)
 
 var coach_id: String
+var dimensions: Vector3
 var _body := Node3D.new()
 var _hinge: Node3D
+var _trailer_axle: Node3D
 var _path: Maneuver
 var _reverse: SpotLight3D
 var _wheels: Array[MeshInstance3D] = []
@@ -20,20 +22,27 @@ func mount(spec: Dictionary, style: Vector3i) -> void:
 	_spec = spec
 	_style = style
 	coach_id = spec.id
+	dimensions = Vector3(spec.width, spec.height, spec.length)
 	add_child(_body)
 	_part(coach_id, _body)
 	var trailer: MeshInstance3D
 	if spec.has("trailer"):
 		_hinge = Node3D.new()
 		_hinge.position.z = -spec.jointZ
-		add_child(_hinge)
+		_body.add_child(_hinge)
+		_trailer_axle = Node3D.new()
+		_trailer_axle.position = _hinge.position
+		add_child(_trailer_axle)
 		trailer = _part(spec.trailer, _hinge)
 		trailer.position = -_hinge.position
 	for joint: Dictionary in spec.get("joints", {}).values():
 		_part(joint.key, _body)
 	for axle: Dictionary in spec.wheels:
-		var wheel := _part(axle.key, trailer if trailer and axle.z < spec.jointZ else self)
+		var behind: bool = trailer != null and axle.z < spec.jointZ
+		var wheel := _part(axle.key, _trailer_axle if behind else self)
 		wheel.position = Vector3(axle.x, axle.y, -axle.z)
+		if behind:
+			wheel.position -= _trailer_axle.position
 		_wheels.append(wheel)
 	for side in [-1, 1]:
 		var point := Vector3(side * spec.headlamp[0], spec.headlamp[1], -spec.headlamp[2] - .12)
@@ -76,10 +85,11 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 func place(inspection := 0.0) -> void:
 	position = CENTER + Vector3.BACK * (inspection * .47)
 	rotation.y = Maneuver.PARK - inspection * .7
-	_body.rotation = Vector3.ZERO
+	_body.transform = Transform3D.IDENTITY
 	_reverse.light_energy = 0.0
 	if _hinge:
 		_hinge.rotation.y = 0.0
+		_trailer_axle.rotation.y = 0.0
 	for i in _wheels.size():
 		_wheels[i].basis = Basis.IDENTITY
 		_wheels[i].position.y = _spec.wheels[i].y
@@ -93,10 +103,8 @@ func drive(distance: float, departing: bool) -> void:
 	rotation.y = pose.yaw
 	if _hinge:
 		_hinge.rotation.y = pose.hinge
+		_trailer_axle.rotation.y = pose.hinge
 	_reverse.light_energy = 0.0 if departing else 2.2 * smoothstep(0, .35, distance)
-	var lean := smoothstep(0.0, 3.0, distance) * (1.0 - smoothstep(4.0, 10.0, distance))
-	_body.rotation.z = lean * (-.025 if departing else .014)
-	_body.rotation.x = .015 * smoothstep(0, .8, distance) * (1.0 - smoothstep(.8, 3.5, distance))
 	# Franchir les quelques centimètres entre les rails et le carrelage.
 	position.y -= .048 * smoothstep(1.0, 6.0, distance)
 	for i in _wheels.size():
@@ -106,3 +114,38 @@ func drive(distance: float, departing: bool) -> void:
 		var edge := maxf(absf(point.x) - 2.08, absf(point.z - .71) - 4.92)
 		var floor_y := CENTER.y - .048 * smoothstep(-.15, .15, edge)
 		wheel.position.y = _spec.wheels[i].y + (floor_y - position.y) / scale.x
+
+
+func spring(t: float, departing: bool) -> void:
+	# Anticipation, détente, puis le toit se déporte à l'extérieur du virage.
+	var height: float
+	var roll: float
+	var pitch: float
+	var stretch: float
+	if departing:
+		var dip := beat(t, 0, .071, .14)
+		var kick := beat(t, .075, .164, .255)
+		stretch = beat(t, .19, .37, .59)
+		height = -.25 * dip + .16 * kick - .13 * stretch
+		roll = -.065 * dip + .25 * beat(t, .147, .276, .416)
+		pitch = -.10 * dip + .19 * kick + .09 * stretch
+	else:
+		# La caisse s'écrase sur les suspensions et rebondit deux fois.
+		var brake := beat(t, .70, .817, .881)
+		var bounce := beat(t, .818, .88, .947)
+		var settle := beat(t, .899, .941, 1)
+		stretch = beat(t, .32, .51, .705)
+		height = -.12 * stretch - .27 * brake + .16 * bounce - .057 * settle
+		roll = -.23 * beat(t, .508, .66, .795) + .09 * brake - .045 * bounce
+		pitch = -.12 * stretch + .19 * brake - .11 * bounce + .033 * settle
+	# Incliner davantage le haut que le bas, pour garder les passages de roue
+	# en face des pneus. Le soufflet et la remorque suivent la même déformation.
+	var pivot := Vector3.UP * .46
+	var shape := Basis(Vector3(1.0 - .19 * height, -.30 * roll, 0),
+		Vector3(roll, 1.0 + height, pitch),
+		Vector3(0, -.26 * pitch, 1.0 - .12 * height + .075 * stretch))
+	_body.transform = Transform3D(shape, pivot - shape * pivot + Vector3.UP * .06 * absf(pitch))
+
+
+static func beat(t: float, start: float, peak: float, end: float) -> float:
+	return smoothstep(start, peak, t) - smoothstep(peak, end, t)

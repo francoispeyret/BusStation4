@@ -393,36 +393,55 @@ func check_hangar(arcade: Node) -> void:
 	var parked: Transform3D = scene.coach.transform
 	var eye: Transform3D = scene.camera.transform
 	_click(panel.rack.hooks[0])
-	scene._process(.55)
+	scene._process(.105)
+	_check(scene.coach._body.basis.y.y < .8 and scene.coach.position.is_equal_approx(parked.origin),
+		"Le Combi s’aplatit avant de bondir")
+	scene._process(.145)
 	_check((scene.coach.position - parked.origin).dot(-parked.basis.z) > 1.0
+		and scene.coach._body.basis.y.y > 1.1
 		and not scene._pending.visible and not panel.actions[0].is_visible_in_tree(),
 		"Le Combi avance dans l’axe de la fosse, seul dans le cadre")
-	scene._process(1.0)
+	scene._process(.325)
 	_check(scene.coach.position.x > parked.origin.x + 2.0 and -scene.coach.basis.z.x > .8
 		and scene.camera.position.z > eye.origin.z and is_zero_approx(panel.rack.modulate.a),
 		"La caméra recule et le nez du Combi vire vers la droite")
-	scene._process(1.45)
+	scene._process(.37)
 	var before: Transform3D = scene._pending.transform
 	_check(scene._pending.visible and before.origin.x < parked.origin.x - 2.0 and panel.rack.modulate.a == 1.0,
 		"L’Alpin arrive par la gauche")
-	scene._process(.15)
+	scene._process(.08)
 	_check((scene._pending.position - before.origin).dot(before.basis.z) > .5,
 		"L’Alpin recule vers la fosse")
-	scene._process(1.0)
+	scene._process(.205)
+	_check(scene._pending.position.is_equal_approx(parked.origin) and scene._pending._body.basis.y.y < .8,
+		"À 1,23 s les roues sont arrêtées, la caisse s’écrase au freinage")
+	scene._process(.09)
+	_check(scene._pending._body.basis.y.y > 1.12 and scene._accents.visible, "La suspension rebondit")
+	scene._process(.179)
+	_check(scene._pending != null, "La transition n’est pas finie à 1 499 ms")
+	scene._process(.001)
 	_check(scene.coach.coach_id == "alpin" and scene.coach.transform.is_equal_approx(parked)
 		and scene.coach._style == style and scene.camera.transform.is_equal_approx(eye)
-		and panel.actions[0].is_visible_in_tree(), "Le bus se gare et les commandes reviennent")
+		and scene.coach._body.transform == Transform3D.IDENTITY and not scene._accents.visible and not scene.is_processing()
+		and panel.actions[0].is_visible_in_tree(), "À 1,5 s le bus est garé et les commandes reviennent")
+	_click(panel.actions[1])
+	scene._process(.3)
+	_check(scene._inspection == 1.0, "Les roues présentent le bus de profil")
 	_click(panel.rack.hooks[1])
-	scene._process(.35)
+	scene._process(.25)
 	var moving: Transform3D = scene.coach.transform
 	_click(panel.rack.hooks[2])
 	_check(scene.coach.transform == moving and scene._pending.coach_id == "ecolier",
 		"Changer de clé en cours de départ laisse le bus continuer sa manœuvre")
-	scene._process(2.8)
+	scene._process(1.25)
+	_check(scene._pending == null and scene.coach.coach_id == "ecolier",
+		"La transition depuis la vue de profil tient aussi en 1,5 s")
+	_click(panel.rack.hooks[1])
+	scene._process(.9)
 	_click(panel.rack.hooks[0])
 	motion.button_pressed = true
 	_check(scene._pending == null and scene.coach.coach_id == "alpin" and scene.camera.transform.is_equal_approx(eye)
-		and panel.back.visible, "Les animations réduites terminent la dernière sélection")
+		and panel.back.visible and not scene._accents.visible, "Les animations réduites terminent la dernière sélection")
 	_click(panel.back)
 	_check(arcade.screen == arcade.Screen.HOME and arcade.garage.preview_coach == "alpin"
 		and not panel.is_visible_in_tree(), "Retour au cockpit avec la sélection du hangar")
