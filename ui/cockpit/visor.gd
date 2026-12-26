@@ -68,6 +68,7 @@ func _ready() -> void:
 func _button(id: String, title: String, area: Rect2, action: Callable, hint := "") -> Button:
 	var button := Button.new()
 	button.name = id
+	button.use_parent_material = true
 	button.text = title
 	button.accessibility_name = hint if title.is_empty() else title
 	button.mouse_default_cursor_shape = CURSOR_POINTING_HAND

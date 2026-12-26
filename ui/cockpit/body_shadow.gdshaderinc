@@ -1,6 +1,7 @@
 global uniform vec3 cabin_shadow_axis;
 global uniform vec4 cabin_offsets;
 uniform sampler2D body_map : source_color, filter_nearest, repeat_disable;
+uniform float receiver_id = -1.0;
 varying vec3 projected;
 
 vec3 shadow_position(vec3 position) {
@@ -30,8 +31,9 @@ float body_shadow() {
 	float blocked = 0.0;
 	for (int y = 0; y < 3; y++) {
 		for (int x = 0; x < 3; x++) {
-			float caster = texelFetch(body_map, center + ivec2(x-1, y-1), 0).r;
-			blocked += wx[x] * wy[y] * smoothstep(.004, .018, caster - projected.z);
+			vec3 caster = texelFetch(body_map, center + ivec2(x-1, y-1), 0).rgb;
+			float other = step(.012, abs(caster.b - receiver_id));
+			blocked += wx[x] * wy[y] * other * smoothstep(.004, .018, caster.r - projected.z);
 		}
 	}
 	// Les prolongements hors gabarit pour les écrans larges restent à l’ombre.

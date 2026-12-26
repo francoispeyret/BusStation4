@@ -113,6 +113,17 @@ func _check_shadows() -> void:
 		body.hide()
 		cabin._body_shadow.suspend()
 		var bare := await _sample_light(hour, Color.BLACK)
+		if hour == 89:
+			# À la verticale, le rétroviseur est aussi dans l’axe de Réglages.
+			# Mesurer son ombre séparément pour garder le contrôle du pavillon.
+			var mirror: MeshInstance3D = cabin._body_shadow.get_node("Mirror")
+			var layers := mirror.layers
+			var with_mirror := bare
+			mirror.layers = cabin._body_shadow.BOUNCE
+			cabin._body_shadow.suspend()
+			bare = await _sample_light(hour, Color.BLACK)
+			mirror.layers = layers
+			_check(bare.x > with_mirror.x + .04, "Le miroir masque Réglages quand le toit est retiré")
 		body.show()
 		cabin._body_shadow.suspend()
 		losses.append(Vector2(bare.x - shaded.x, bare.w - shaded.w))
@@ -121,6 +132,58 @@ func _check_shadows() -> void:
 		"Le montant droit masque Réglages et le pare-brise laisse passer la lumière vers Jouer")
 	_check(losses[1].x > .04 and losses[1].y > .04, "Le pavillon protège les deux touches à midi")
 	_check(losses[2].length() < .02, "Le soleil passe à nouveau par le pare-brise l’après-midi")
+
+
+# Éteindre seulement la projection de la pièce, en conservant la pièce visible
+# et le même soleil, permet d’isoler son ombre de celle du toit et des nuages.
+func _piece_shadow(part: String, hour: float, point: Vector2) -> float:
+	var road = game.get_node("%Road")
+	game.run.lighting_time_override = hour
+	road.render_run(game.run, true)
+	var caster: MeshInstance3D = cabin._body_shadow.get_node(part)
+	var layers := caster.layers
+	var loss := 0.0
+	for mask in [layers, 0]:
+		caster.layers = mask
+		cabin._body_shadow.suspend()
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var frame: Image = cabin._view.get_texture().get_image()
+		var pixel := Vector2i((point + Vector2(cabin._inset, 0)) * Vector2(frame.get_size()) / cabin.size)
+		for y in range(-2, 3):
+			for x in range(-2, 3):
+				var value := frame.get_pixelv(pixel + Vector2i(x, y)).get_luminance()
+				loss += value if mask == 0 else -value
+		await process_frame
+	caster.layers = layers
+	cabin._body_shadow.suspend()
+	return loss / 25.0
+
+
+func _check_piece_shadows() -> void:
+	var fuel := Vector2(640, 695 + cabin._extra)
+	var speed := Vector2(463, 660 + cabin._extra)
+	var morning := await _piece_shadow("Wheel", 30, fuel)
+	var afternoon := await _piece_shadow("Wheel", 125, fuel)
+	_check(morning > .014 and absf(afternoon) < .012, "La jante ombre la jauge le matin")
+	morning = await _piece_shadow("Wheel", 30, speed)
+	afternoon = await _piece_shadow("Wheel", 125, speed)
+	_check(afternoon > .014 and absf(morning) < .012, "L’ombre se déplace vers le compteur l’après-midi")
+	for ranking in [false, true]:
+		cabin._unfold(ranking)
+		cabin._fold.kill()
+		cabin._pose_sheet(1.0)
+		var point := Vector2(443 if ranking else 106, cabin.visor.position.y + 21)
+		var noon := await _piece_shadow("Visor", 89, point)
+		var evening := await _piece_shadow("Visor", 163, point)
+		_check(noon > .08 and absf(evening) < .025,
+			"L’ombre du pare-soleil se retire de la fiche " + str(cabin._sheet.name))
+		cabin._reset_sheet()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	_check(not cabin._body_shadow.get_node("RankingSheet").visible
+		and cabin._body_shadow.get_node("Ranking").visible, "Une fiche repliée cesse de projeter son ombre")
+	await process_frame
 
 
 func _check_light() -> void:
@@ -157,6 +220,7 @@ func _run() -> void:
 		and body.mesh.get_faces().size() < 3000, "Coque isolée, un maillage de moins de 1 000 triangles")
 	if DisplayServer.get_name() != "headless":
 		await _check_shadows()
+		await _check_piece_shadows()
 		await _check_light()
 	_check_travel()
 	_click(cabin.get_node("Horn"))
@@ -200,7 +264,8 @@ func _run() -> void:
 	_click(game.get_node("%Primary"))
 	_check(game.screen == game.Screen.DRIVING and not cabin.is_visible_in_tree()
 		and cabin._view.render_target_update_mode == SubViewport.UPDATE_DISABLED
-		and cabin._body_shadow.render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		and cabin._body_shadow.render_target_update_mode == SubViewport.UPDATE_DISABLED
+		and cabin._body_shadow.interior.render_target_update_mode == SubViewport.UPDATE_DISABLED,
 		"Le départ libère la vue et coupe le rendu de la cabine")
 	game.queue_free()
 	await preload("support/audio_cleanup.gd").drain(self)

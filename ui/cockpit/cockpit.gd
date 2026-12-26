@@ -19,6 +19,7 @@ const INK := Color("50263c")
 const PAPER := Color("ffedcb")
 
 var visor := Visor.new()
+var _ink := ShaderMaterial.new()
 var _view := SubViewport.new()
 var _camera := Camera3D.new()
 var _body_shadow := BodyShadow.new()
@@ -87,13 +88,11 @@ func _ready() -> void:
 		_rest[part.name] = part.position
 		var paint := ShaderMaterial.new()
 		paint.shader = ENAMEL
-		paint.set_shader_parameter("body_map", _body_shadow.get_texture())
+		_body_shadow.track(part, part.name in ROOF, paint)
+		_body_shadow.bind_maps(paint)
 		paint.set_shader_parameter("roof_anchor", part.name in ROOF)
 		paint.set_shader_parameter("post", part.name in [&"LeftPost", &"RightPost"])
 		paint.set_shader_parameter("cloud_noise", preload("res://view/cloud_noise.tres"))
-		paint.set_shader_parameter("under_wheel", part.name in [
-			&"Dashboard", &"Speed", &"Fuel", &"Sockets", &"Guidance", &"Selector", &"Quit"])
-		paint.set_shader_parameter("paper", part.name in [&"Objectives", &"ObjectiveSheet", &"RankingSheet"])
 		match part.name:
 			&"Speed", &"Fuel", &"Dashboard":
 				paint.set_shader_parameter("backlight", .7)
@@ -129,6 +128,9 @@ func _ready() -> void:
 		button.focus_exited.connect(_blur.bind(button))
 		button.button_down.connect(_push.bind(button, true))
 		button.button_up.connect(_push.bind(button, false))
+	_ink.shader = preload("res://ui/cockpit/ink.gdshader")
+	_ink.set_shader_parameter(&"interior_map", _body_shadow.interior.get_texture())
+	visor.material = _ink
 	visor.name = "Visor"
 	add_child(visor)
 	visor.close_requested.connect(fold)
@@ -161,7 +163,7 @@ func _action(id: String, description: String, callback: Callable) -> Button:
 func set_avatar(avatar: int) -> void:
 	_avatar = avatar
 	var material := Reflection.material(avatar)
-	material.set_shader_parameter("body_map", _body_shadow.get_texture())
+	_body_shadow.bind_maps(material)
 	_parts.Glass.material_override = material
 
 
@@ -306,7 +308,7 @@ func travel_frame(station: float, approach: float) -> void:
 			part.position += Vector3(_roof_shift.x, -_roof_shift.y, 0) * .01
 		else:
 			part.position += Vector3(_dash_shift.x, -_dash_shift.y - _extra, 0) * .01
-	RenderingServer.global_shader_parameter_set(&"cabin_offsets",
+	_body_shadow.set_offsets(
 		Vector4(_dash_shift.x, -_dash_shift.y - _extra, _roof_shift.x, -_roof_shift.y) * .01)
 	_update_light(station)
 	queue_redraw()
@@ -441,12 +443,18 @@ func _pose_sheet(t: float) -> void:
 	_parts.Visor.position.y = _rest.Visor.y + lift * .01
 	visor.position = Vector2((115 if wide else 40) + _inset, hinge - lift)
 	visor.scale = factor
+	# Le papier crème du classement est 10 unités de dessin devant sa charnière.
+	var slope := -tan(_sheet.rotation.x)
+	var depth := _sheet.position.z + (.10 / factor.y if wide else 0.0)
+	_ink.set_shader_parameter(&"paper_plane",
+		Vector4(size.x * .01, size.y * .01, depth - slope * visor.position.y * .01, slope))
 	visor.modulate.a = smoothstep(.32, .94, t)
 	_parts.Objectives.visible = t < .06
 	_parts.Ranking.visible = not wide or t < .06
 	_parts.Ranking.position.y = _rest.Ranking.y - (0.0 if wide else 4.17*t)
 	_parts.Ranking.position.z = _rest.Ranking.z + (0.0 if wide else 1.18*t)
-	_parts.Visor.position.z = _rest.Visor.z + (0.0 if wide or t == 0 else 1.1)
+	# Le bourrelet passe devant le papier quand on déplie l’une ou l’autre fiche.
+	_parts.Visor.position.z = _rest.Visor.z + 1.45 * smoothstep(0.0, .45, t)
 	queue_redraw()
 	_ranking.position.y = 162 + (0.0 if wide else 417*t)
 	_ranking.visible = _parts.Ranking.visible
