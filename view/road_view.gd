@@ -84,8 +84,15 @@ func _ready() -> void:
 	_toll_plaza.hide()
 
 func prepare_assets(tree: SceneTree = null) -> void:
+	var paints: Stage.PaintedMesh
+	if tree:
+		paints = await Stage.Style.prepare_paints(tree)
+		tree_exiting.connect(paints.wait)
 	await Section.Population.prepare_models(tree)
 	await Props.prepare_variants(tree)
+	if paints:
+		paints.finish()
+		tree_exiting.disconnect(paints.wait)
 
 
 func prepare_opening(run: Run) -> void:

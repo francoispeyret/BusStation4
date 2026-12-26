@@ -52,6 +52,7 @@ func _ready() -> void:
 	window.disable_3d = true
 	window.add_child(game)
 	_progress(0.30)
+	await get_tree().process_frame
 	await game.prepare_startup(_progress)
 	window.disable_3d = false
 	# Laisser le pilote dessiner le vrai garage derrière l’affiche avant le fondu.
@@ -67,15 +68,18 @@ func _ready() -> void:
 
 
 func _load_game() -> PackedScene:
-	# Les panoramas et les deux grands modèles se décodent en parallèle.
-	# Les références restent vivantes jusqu’à leur reprise par la scène.
+	# Décoder en parallèle les modèles et les textures indépendants. Garder
+	# les références jusqu'à ce que les scripts puis la scène les reprennent.
 	var resources: Array[Resource] = []
-	var files := ["res://assets/surfer-rig.glb", "res://assets/alien-tourist.glb"]
-	for file in ResourceLoader.list_directory("res://assets/skies"):
-		if file.ends_with(".png"):
-			files.append("res://assets/skies/" + file)
+	var files := ["res://assets/surfer-rig.glb", "res://assets/alien-tourist.glb", "res://assets/profiles/drivers.png"]
+	for pattern: String in ["giants/*.glb", "skies/*.png", "pickups/*.webp", "inhabitants/*.glb",
+			"road_creatures/*.glb", "bosses/*.glb", "passenger-*.glb", "*-boss-portrait.png", "*-wheels.png", "*-stickers.png"]:
+		var directory := "res://assets".path_join(pattern.get_base_dir())
+		for file in ResourceLoader.list_directory(directory):
+			if file.match(pattern.get_file()):
+				files.append(directory.path_join(file))
 	for path: String in files:
-		if ResourceLoader.load_threaded_request(path) == OK:
+		if not ResourceLoader.has_cached(path) and ResourceLoader.load_threaded_request(path) == OK:
 			_pending.append(path)
 	while not _pending.is_empty():
 		for i in range(_pending.size() - 1, -1, -1):

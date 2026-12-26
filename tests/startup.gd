@@ -27,12 +27,13 @@ func _enter() -> void:
 
 func _check_race_assets() -> void:
 	# Ne pas précharger ces fichiers depuis le test, qui masquerait alors un oubli du jeu.
-	for folder: String in ["assets", "assets/bosses", "assets/giants", "assets/inhabitants",
+	for folder: String in ["assets", "assets/bosses", "assets/giants", "assets/inhabitants", "assets/pickups",
 			"assets/road_creatures", "assets/skies", "view", "view/biomes"]:
 		var directory := "res://" + folder + "/"
 		for file in ResourceLoader.list_directory(directory):
 			if file.get_extension() in ["glb", "res", "gdshader", "gdshaderinc"] or file.ends_with("-boss-portrait.png") \
-					or (folder == "assets/skies" and file.ends_with(".png")):
+					or (folder == "assets/skies" and file.ends_with(".png")) \
+					or (folder == "assets/pickups" and file.ends_with(".webp")):
 				_check(ResourceLoader.has_cached(directory + file), "Ressource absente du cache · " + file)
 	_check(ResourceLoader.has_cached("res://audio/boss/snowplow-battle.ogg"), "Musique du Chasse-neige prête")
 
@@ -70,9 +71,11 @@ func _observe_preview() -> void:
 	for light in _lights:
 		if light.is_visible_in_tree():
 			mask |= 1 if light is SpotLight3D else (2 if light is OmniLight3D else 0)
-	_lighting[mask] = true
+	if not _lighting.has(mask):
+		_lighting[mask] = {}
 	for part in _samples:
 		if part.layers and part.is_visible_in_tree():
+			_lighting[mask][part.get_instance_id()] = true
 			_inspect_part(part)
 
 
@@ -95,7 +98,9 @@ func _check_shaders(game) -> void:
 				expected += 1
 				_check(_shaders.has(folder + file), "Shader absent des dessins de chargement · " + folder + file)
 	var gl := RenderingServer.get_current_rendering_method() == "gl_compatibility"
-	_check(_lighting.size() == (4 if gl else 2), "Passes avec et sans phares et éclairage de voirie")
+	for mask in ([3, 1, 2, 0] if gl else [3, 0]):
+		_check(_lighting.has(mask) and _lighting.has(3) and not _lighting[mask].is_empty()
+			and _lighting[mask] == _lighting[3], "Tous les modèles sont présentés sous l’éclairage %d" % mask)
 	print("Shaders au chargement ", _shaders.size(), "/", expected, ", éclairages ", _lighting.keys())
 
 
@@ -107,10 +112,12 @@ func _check_start_models(road, reduced: bool) -> void:
 	var fleet: Array = library.get_meta("fleet")
 	for spec: Dictionary in fleet:
 		_check(ResourceLoader.has_cached("res://view/styles/%s.res" % spec.id), "Style du bus prêt · " + spec.id)
-	for variant in 3:
-		var id: String = fleet[variant].id
-		var body := library.get_item_mesh(library.find_item_by_name(id))
-		_check(body.has_meta(&"oil_standard"), "Le bus du trafic est déjà peint · " + id)
+		var body := library.get_item_mesh(library.find_item_by_name(spec.id))
+		_check(body.has_meta(&"oil_standard"), "La carrosserie est déjà peinte · " + spec.id)
+	for lanes in range(1, road.Run.COOP_LANES.size() + 1):
+		for limit: int in road.Run.RADAR_LIMITS:
+			var radar: Mesh = road._props.model("radar", {"lane_count": lanes, "speed_limit": limit})
+			_check(radar.has_meta(&"oil_standard"), "Portique prêt · %d voies, %d km/h" % [lanes, limit])
 	for kind in ["spring", "shock_absorber", "bike", "super_spring"]:
 		_check(road._props.model(kind).has_meta(&"oil_standard"), "Le bonus est déjà peint · " + kind)
 	var snowplow = road.BossView.SnowplowActor

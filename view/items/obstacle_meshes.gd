@@ -9,6 +9,9 @@ const RADAR_PANEL_HEIGHT := 1.45
 const RADAR_PANEL_Y := Run.RADAR_HEIGHT - RADAR_PANEL_HEIGHT * 0.5
 const RADAR_STATUS_SURFACE := 2
 
+# Un seul TextMesh conserve les contours des chiffres pour tous les portiques.
+static var _radar_numerals := _make_radar_numerals()
+
 
 static func oil_spill() -> ArrayMesh:
 	const SIDES := 32
@@ -62,13 +65,17 @@ static func radar(body: SurfaceTool, signs: SurfaceTool, status: SurfaceTool, la
 	Shape.box(body, Vector3(0, RADAR_PANEL_Y, 0), Vector3(width + 0.25, RADAR_PANEL_HEIGHT, 0.44), "#3f4950")
 	Shape.box(status, Vector3(0, RADAR_PANEL_Y, 0.22), Vector3(width + 0.07, 1.28, 0.08), "#e55a41")
 	Shape.box(signs, Vector3(0, RADAR_PANEL_Y, 0.27), Vector3(1.94, 1.10, 0.08), "#213036")
+	_radar_numerals.text = str(speed_limit)
+	Shape.add_primitive(signs, _radar_numerals, Vector3(0, RADAR_PANEL_Y, 0.32), Vector3.ONE, Color("#fff8e1"))
+
+
+static func _make_radar_numerals() -> TextMesh:
 	var numerals := TextMesh.new()
 	numerals.font = FONT
-	numerals.text = str(speed_limit)
 	numerals.font_size = 56
 	numerals.pixel_size = 0.022
 	numerals.depth = 0.0
-	Shape.add_primitive(signs, numerals, Vector3(0, RADAR_PANEL_Y, 0.32), Vector3.ONE, Color("#fff8e1"))
+	return numerals
 
 
 static func rockfall(body: SurfaceTool, signs: SurfaceTool) -> void:

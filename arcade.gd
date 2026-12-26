@@ -172,7 +172,6 @@ func prepare_startup(progress: Callable) -> void:
 	await _travel.prepare_opening()
 	await %Cockpit.prepare_opening()
 	await menu_layout._folder.prepare_opening()
-	await %Audio.finish_synthesis()
 	progress.call(0.45)
 	await get_tree().process_frame
 	# Chauffer le rendu sans afficher les récompenses d’un joueur avant son choix.
@@ -183,6 +182,7 @@ func prepare_startup(progress: Callable) -> void:
 	progress.call(0.50)
 	await get_tree().process_frame
 	await hud.prepare_previews(progress)
+	await %Audio.finish_synthesis()
 	startup_store = null
 
 

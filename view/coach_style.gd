@@ -9,14 +9,36 @@ const Paints := preload("res://view/coach_paints.gd")
 static var _libraries := {}
 
 
+static func _library(id: String) -> MeshLibrary:
+	if not _libraries.has(id):
+		_libraries[id] = load("res://view/styles/%s.res" % id)
+	return _libraries[id]
+
+
+static func prepare_paints(tree: SceneTree = null) -> PaintedMesh:
+	var budget := preload("res://view/loading_budget.gd").new(tree)
+	var batch := PaintedMesh.new()
+	for spec: Dictionary in MODELS.get_meta("fleet"):
+		await budget.checkpoint()
+		batch.add_standard(mesh(spec.id, Vector3i.ZERO))
+		for axle: Dictionary in spec.wheels:
+			batch.add_standard(mesh(axle.key, Vector3i.ZERO))
+		var parts := _library(spec.id)
+		for layer in ["Trim", "Base", "Vinyl1"]:
+			var item := parts.find_item_by_name(spec.id + "/" + layer)
+			if item >= 0:
+				batch.add_standard(parts.get_item_mesh(item))
+		batch.add_standard(mesh(spec.wheels[0].key, Vector3i.ONE))
+	batch.start()
+	return batch
+
+
 static func mesh(key: String, style: Vector3i) -> Mesh:
 	var source := MODELS.get_item_mesh(MODELS.find_item_by_name(key))
 	if style == Vector3i.ZERO:
 		return source
 	var id := key.get_slice("-", 0)
-	if not _libraries.has(id):
-		_libraries[id] = load("res://view/styles/%s.res" % id)
-	var parts: MeshLibrary = _libraries[id]
+	var parts := _library(id)
 	var wheels: Dictionary = parts.get_meta("wheels")
 	if wheels.has(key):
 		if style.y == 0:

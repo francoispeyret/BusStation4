@@ -20,6 +20,7 @@ func _check(ok: bool, label: String) -> void:
 
 
 func _test() -> void:
+	_check_paint_batch()
 	var stage := Stage.new()
 	root.add_child(stage)
 	var run := Run.new(false, false)
@@ -55,6 +56,23 @@ func _test() -> void:
 	if not _failed:
 		print("Flotte validée — %d bus, %d roues, 570 peintures, 190 jeux de roues et 190 livrées." % [fleet.size(), count])
 	quit(1 if _failed else 0)
+
+
+func _check_paint_batch() -> void:
+	# Les calculs parallèles ne doivent modifier ni les pigments ni les UV.
+	var source := Stage.MODELS.get_item_mesh(Stage.MODELS.find_item_by_name("alpin"))
+	var reference := Stage.PaintedMesh.standard(source.duplicate())
+	var batch := Stage.PaintedMesh.new()
+	batch.add_standard(source)
+	batch.add_standard(source)
+	batch.start()
+	batch.finish()
+	_check(source.has_meta(&"oil_standard"), "La peinture est déjà disponible après le calcul du lot")
+	var prepared := Stage.PaintedMesh.standard(source)
+	_check(prepared.get_surface_count() == reference.get_surface_count(), "Surfaces du bus conservées")
+	for i in reference.get_surface_count():
+		_check(prepared.surface_get_arrays(i) == reference.surface_get_arrays(i),
+			"Peinture parallèle identique sur la surface %d" % i)
 
 
 func _check_maneuver(model: Dictionary) -> void:
