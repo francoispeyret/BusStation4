@@ -1,5 +1,5 @@
 extends SceneTree
-## Mesure une première course solo, du bouton du garage jusqu’à 300 m.
+## Mesure les 300 premiers mètres en solo ou l’entrée du Chasse-neige (--snowplow).
 ## Lancer dans un processus neuf pour chaque essai afin de vider les caches du jeu.
 
 const Game := preload("res://arcade.tscn")
@@ -35,7 +35,9 @@ func _initialize() -> void:
 	root.disable_3d = true
 	root.add_child(game)
 	root.focus_exited.disconnect(game._on_focus_lost)
+	process_frame.connect(_draw_if_hidden)
 	await game.prepare_startup(func(_progress): pass)
+	process_frame.disconnect(_draw_if_hidden)
 	root.disable_3d = false
 	game._open_garage()
 	game.process_mode = Node.PROCESS_MODE_INHERIT
@@ -49,6 +51,25 @@ func _initialize() -> void:
 		game.garage.advance(game.run, STEP)
 		RenderingServer.force_draw(false)
 		await process_frame
+	var completed: bool
+	if "--snowplow" in options:
+		completed = await _measure_snowplow(game, road)
+	else:
+		completed = await _measure_start(game, road, immediate)
+	_report(game.run)
+	RenderingServer.render_loop_enabled = true
+	game.get_node("Audio").finish_run()
+	game.queue_free()
+	await preload("support/audio_cleanup.gd").drain(self)
+	quit(0 if completed else 1)
+
+
+func _draw_if_hidden() -> void:
+	if not DisplayServer.window_can_draw():
+		RenderingServer.force_draw(false)
+
+
+func _measure_start(game, road, immediate: bool) -> bool:
 	# 21 donne deux bus différents, 14 un bus en panne dès les premiers mètres.
 	seed(14 if immediate else 21)
 	for frame in 2000:
@@ -63,17 +84,58 @@ func _initialize() -> void:
 		_record(game.run, road._visible_props, simulation, Time.get_ticks_usec() - start)
 		if game.run.distance >= TARGET or game.run.finished:
 			break
-	var completed: bool = game.run.distance >= TARGET
-	_report(game.run)
-	RenderingServer.render_loop_enabled = true
-	game.get_node("Audio").finish_run()
-	game.queue_free()
-	await preload("support/audio_cleanup.gd").drain(self)
-	quit(0 if completed else 1)
+	return game.run.distance >= TARGET
 
 
-func _record(run, visible_props: Dictionary, simulation: int, elapsed: int) -> void:
+func _measure_snowplow(game, road) -> bool:
+	# Franchir la borne en roulant. Un départ direct au tour 20 inclurait la
+	# construction de toute la route dans la première image du boss.
+	var run = game.run
+	game._prepare_test_run()
+	run._road_items = false
+	var completed: int = run.SNOWPLOW_BOSS_LAP - 2
+	run._reset_start(27, false, 0.0, run.LIGHT_NOON_SECONDS, completed, run.Road.LAP_METRES - 24.0)
+	run.restore_past_bosses(completed)
+	run.speed = run.INITIAL_TARGET_SPEED
+	game._enter_drive()
+	var dialogue_frames := 0
+	for frame in 920:
+		var phase: String = run.phase
+		var before := _compilations()
+		var start := Time.get_ticks_usec()
+		if phase == "boss_dialogue":
+			dialogue_frames += 1
+			if dialogue_frames == 30:
+				game._continue_boss_dialogue()
+		game._advance_solo(STEP)
+		var simulation := Time.get_ticks_usec() - start
+		RenderingServer.force_draw(false)
+		await process_frame
+		var elapsed := Time.get_ticks_usec() - start
+		if frame > 25: # Écarter la téléportation initiale.
+			var event: String = run.phase if run.phase != phase else ""
+			var count := _compilations() - before
+			if count > 0:
+				if not event.is_empty():
+					event += " · "
+				event += "1 compilation" if count == 1 else "%d compilations" % count
+			_record(run, road._visible_props, simulation, elapsed, event)
+	return run.boss != null and run.boss.id == "snowplow" and run.boss.jets_active
+
+
+func _compilations() -> int:
+	# Les compteurs de pipelines ne sont disponibles que sur RenderingDevice.
+	return RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS) \
+		+ RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH) \
+		+ RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE) \
+		+ RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW) \
+		+ RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION)
+
+
+func _record(run, visible_props: Dictionary, simulation: int, elapsed: int, event := "") -> void:
 	var events: Array[String] = []
+	if not event.is_empty():
+		events.append(event)
 	if _frames.is_empty():
 		events.append("départ")
 	elif simulation > _drive_peak:

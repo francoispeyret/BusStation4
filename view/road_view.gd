@@ -139,6 +139,7 @@ func prepare_start_materials(tree: SceneTree = null) -> SubViewport:
 	_stage.add_start_previews(models, camera, _paint_variants)
 	_snowplow.add_start_previews(models, _paint_variants)
 	_toll_plaza.add_start_preview(models)
+	_preview_snowplow_boss(models, camera, compatibility)
 	var saucer := AlienView.Saucer.new()
 	models.add_child(saucer)
 	saucer.position.y = 5.0
@@ -155,6 +156,23 @@ func prepare_start_materials(tree: SceneTree = null) -> SubViewport:
 	tracks.cast_shadow = _tire_tracks.cast_shadow
 	models.add_child(tracks)
 	return preview
+
+
+func _preview_snowplow_boss(models: Node3D, camera: Camera3D, compatibility: bool) -> void:
+	# Le combat du tour 20 ajoute des effets absents du bonus Flocon.
+	var boss := BossView.SnowplowActor.new()
+	boss.position.z = -32.0
+	models.add_child(boss)
+	boss.prepare_preview()
+	if compatibility:
+		# OpenGL distingue les projecteurs seuls des projecteurs combinés aux
+		# lampes du péage. Garder aussi les objets du combat hors de leur portée.
+		boss.add_child(_props.make_prop("shield"))
+		boss.add_child(_props.make_prop("oil"))
+		var flakes := Stage.Precipitation.new(true)
+		models.add_child(flakes)
+		flakes.sample(camera, 0.0, 0.5, false)
+		flakes.position.z = boss.position.z
 
 
 func draw_previews(preview: SubViewport, progress: Callable) -> void:

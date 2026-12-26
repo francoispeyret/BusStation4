@@ -21,6 +21,18 @@ func _enter() -> void:
 		root.push_input(enter, true)
 
 
+func _check_race_assets() -> void:
+	# Ne pas précharger ces fichiers depuis le test, qui masquerait alors un oubli du jeu.
+	for folder: String in ["assets", "assets/bosses", "assets/giants", "assets/inhabitants",
+			"assets/road_creatures", "assets/skies", "view", "view/biomes"]:
+		var directory := "res://" + folder + "/"
+		for file in ResourceLoader.list_directory(directory):
+			if file.get_extension() in ["glb", "res", "gdshader", "gdshaderinc"] or file.ends_with("-boss-portrait.png") \
+					or (folder == "assets/skies" and file.ends_with(".png")):
+				_check(ResourceLoader.has_cached(directory + file), "Ressource absente du cache · " + file)
+	_check(ResourceLoader.has_cached("res://audio/boss/snowplow-battle.ogg"), "Musique du Chasse-neige prête")
+
+
 func _check_start_models(road, reduced: bool) -> void:
 	# Lire les caches avant la sélection du profil et les premières images du garage.
 	_check(road._opening_chunks.has(road.INTRO_REAR_CHUNK) == (not reduced),
@@ -33,6 +45,9 @@ func _check_start_models(road, reduced: bool) -> void:
 		_check(body.has_meta(&"oil_standard"), "Le bus du trafic est déjà peint · " + id)
 	for kind in ["spring", "shock_absorber", "bike", "super_spring"]:
 		_check(road._props.model(kind).has_meta(&"oil_standard"), "Le bonus est déjà peint · " + kind)
+	var snowplow = road.BossView.SnowplowActor
+	_check(snowplow._bridge_mesh != null and snowplow._snowball_mesh != null and road._boss_view._actor == null,
+		"Le chargement prépare les effets du Chasse-neige sans lancer de combat")
 
 
 func _check_workshop(workshop: Control) -> void:
@@ -70,6 +85,8 @@ func _initialize() -> void:
 	var motion := 0.0
 	var events := []
 	while current_scene == startup and Time.get_ticks_msec() - start < 60000:
+		if DisplayServer.get_name() != "headless" and not DisplayServer.window_can_draw():
+			RenderingServer.force_draw(false)
 		var screen = startup.get_node("Loading")
 		_check(screen.progress >= previous and screen.progress <= 1.0, "Les arrêts progressent dans l’ordre")
 		_check(screen.visible, "L’affiche couvre le chargement")
@@ -93,6 +110,7 @@ func _initialize() -> void:
 	await process_frame
 	var game = current_scene
 	_check(game.name == "Arcade" and game.can_process() and not root.disable_3d, "Le jeu est prêt")
+	_check_race_assets()
 	_check_workshop(game._workshop)
 	if DisplayServer.get_name() != "headless":
 		var hangar: SubViewport = game._travel._hangar
