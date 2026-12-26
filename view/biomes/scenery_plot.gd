@@ -83,7 +83,7 @@ func add_mesh(mesh: Mesh, label: String) -> void:
 	instance.name = label
 	instance.mesh = mesh
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	instance.extra_cull_margin = 48.0
+	instance.custom_aabb = Terrain.bent_bounds(mesh.get_aabb())
 	add_child(instance)
 
 ## Les bibliothèques importées sont déjà en mémoire. Construire une fois les variantes
@@ -174,6 +174,10 @@ static func mesh_for(key: String) -> Mesh:
 	_mesh_cache[key] = painted
 	return painted
 
+## Le vent déplace les sommets en espace monde, après la mise à l’échelle.
+static func wind_margin(mesh: Mesh) -> float:
+	return float(mesh.get_meta(&"wind_reach", 0.0)) * 1.04
+
 ## Les positions longitudinales sont locales à la parcelle. L’écart latéral
 ## est donné pour trois voies et s’élargit automatiquement en coopération.
 func add_model(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
@@ -197,7 +201,7 @@ func add_model(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 		model_scale.y *= 1.32
 	var basis := Basis(Vector3.UP, -heading).scaled(model_scale)
 	var excursion: Vector3 = Actor.EXCURSIONS.get(motion, Vector3.ZERO)
-	var flex := 0.0 if living else float(source.get_meta(&"wind_reach", 0.0)) * 1.04
+	var flex := 0.0 if living else wind_margin(source)
 	if key.begins_with("seaCliff") or key == "beach_stones":
 		var center := Vector3(Grid.center_at(z) + offset, 0.0, -local_z)
 		lift = _beach_rock_lift(key, source, Transform3D(basis, center))

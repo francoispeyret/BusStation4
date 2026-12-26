@@ -98,8 +98,14 @@ func _add_group(key: String) -> void:
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = mesh_for(key)
 	multi.instance_count = transforms.size()
+	var local := multi.mesh.get_aabb()
+	var bounds := AABB()
 	for i in transforms.size():
-		multi.set_instance_transform(i, transforms[i])
+		var pose: Transform3D = transforms[i]
+		multi.set_instance_transform(i, pose)
+		var extent := pose * local
+		bounds = extent if i == 0 else bounds.merge(extent)
+	multi.custom_aabb = Terrain.bent_bounds(bounds.grow(wind_margin(multi.mesh)))
 	var group := MultiMeshInstance3D.new()
 	group.name = key
 	group.multimesh = multi
@@ -107,7 +113,6 @@ func _add_group(key: String) -> void:
 		_crash_lofts[int(key.trim_prefix(CRASH_LOFT))] = group
 	if key in DETAIL_MODELS:
 		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	group.extra_cull_margin = 48.0
 	add_child(group)
 
 func _animate_forest(reduced_motion: bool) -> void:

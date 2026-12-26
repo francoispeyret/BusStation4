@@ -21,6 +21,7 @@ var _ramp: ShaderMaterial
 var _boost: ShaderMaterial
 var _radar_green := StandardMaterial3D.new()
 var _pickup_rings: Dictionary[String, PlaneMesh] = {}
+var _night := -1.0
 
 func _init() -> void:
 	_enamel.shader = preload("res://view/reflective_paint.gdshader")
@@ -41,6 +42,9 @@ func _init() -> void:
 	_radar_green.albedo_color = Color("#36c77b")
 
 func set_night(amount: float) -> void:
+	if amount == _night:
+		return
+	_night = amount
 	_enamel.set_shader_parameter(&"emission_strength", amount)
 	_ramp.set_shader_parameter(&"emission_strength", amount)
 	_repair.set_shader_parameter(&"emission_strength", amount)

@@ -24,10 +24,12 @@ const ASPHALT := {"bridge":Color("#566775"), "city":Color("#4f4e62"), "snow":Col
 const GROUND_Y := -0.06
 const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
 const GROUND_BEND_START := 24.0
+const BEND_MARGIN := 48.0
 const LAND_PIGMENT := 0.6
 const WATER_PIGMENT := 0.25
 const SHORE_BIOMES := ["mesa", "desert", "beach"]
 const WATER_LEVELS := {"mesa": -0.68, "desert": -0.58, "beach": -1.70, "bridge": -4.4}
+const TRANSITION := 32.0
 
 static func lap_at(z: float) -> int:
 	return 1 + floori(Road.progress_at(z))
@@ -36,14 +38,14 @@ static func biome_at(z: float, run) -> String:
 	return run.biome_for_lap(lap_at(z))
 
 static func terrain_scale(z: float, lap: int, biome: String, run) -> float:
-	var dist := 32.0
+	var dist := TRANSITION
 	var before := z - Road.z_for_lap(lap)
 	var after := Road.z_for_lap(lap + 1) - z
-	if lap > 1 and before < 32.0 and run.biome_for_lap(lap - 1) != biome:
+	if lap > 1 and before < TRANSITION and run.biome_for_lap(lap - 1) != biome:
 		dist = before
-	if after < 32.0 and run.biome_for_lap(lap + 1) != biome:
+	if after < TRANSITION and run.biome_for_lap(lap + 1) != biome:
 		dist = after
-	return smoothstep(0, 32, dist)
+	return smoothstep(0, TRANSITION, dist)
 
 static func height_at(offset: float, z: float, run) -> float:
 	var lap := lap_at(z)
@@ -217,6 +219,13 @@ static func shoulder_color_at(offset: float, z: float, run) -> Color:
 		return VERGE[biome]
 	var offset_at_mid: float = signf(offset) * (verge + run.drivable_half_width) * 0.5
 	return Color(surface(biome, base_offset(offset_at_mid, run), floorf(z / 4) * 4 + 2), 1.0)
+
+## Le shader abaisse le décor, sans l’élargir. Éviter d’étendre chaque
+## tronçon de 48 m vers la caméra et dans les deux cascades d’ombres.
+static func bent_bounds(bounds: AABB) -> AABB:
+	bounds.position.y -= BEND_MARGIN
+	bounds.size.y += BEND_MARGIN
+	return bounds
 
 static func _ground_forward(camera: Camera3D) -> Vector3:
 	var ahead := -camera.global_basis.z

@@ -91,9 +91,13 @@ func _ready() -> void:
 	environment.fog_sky_affect = 0.0
 	_clear_haze = ProjectSettings.get_setting("shader_globals/landscape_haze_distances").value
 	environment.fog_mode = Environment.FOG_MODE_DEPTH
-	sun.directional_shadow_max_distance = 115
-	# Une carte continue garde les longues ombres liées au sol sur toute la chaussée.
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	# Réserver la première cascade aux deux bus et aux obstacles proches.
+	# Fondre les longues ombres à la jonction puis de 72 à 96 m sur la route.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 96.0
+	sun.directional_shadow_split_1 = 0.32
+	sun.directional_shadow_blend_splits = true
+	sun.directional_shadow_fade_start = 0.75
 	# Inclure la couche nuageuse située au-dessus du volume cadré.
 	sun.directional_shadow_pancake_size = 420.0 if _linear_light else 100.0
 	sun.shadow_enabled = true
@@ -324,7 +328,7 @@ func _apply_shadows(phase: float, cloud_time: float) -> void:
 	var shadow_depth := _sky.clear_light * lerpf(0.58, 0.32, night)
 	var cast_shadow_opacity := lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, _sky.last_sun)
 	sun.shadow_opacity = minf(1.0, cast_shadow_opacity + SUNBREAK_SHADOW_BOOST * _sky.sunbreak)
-	# La carte plus fine permet un biais plus faible pour préserver les ombres au sol.
+	# La cascade proche permet un biais faible pour préserver les ombres au sol.
 	sun.shadow_normal_bias = lerpf(1.2, 1.8, _sky.last_sun)
 	sun.global_basis = _sky.light_basis
 	var source := _sky.cloud_direction

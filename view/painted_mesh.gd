@@ -51,6 +51,28 @@ static func fit_to_size(source: Mesh, size: Vector3, orientation := Basis.IDENTI
 	return fitted
 
 
+## Dessiner une seule instance sans modifier le lot de la course.
+static func preview_batch(source: MultiMesh) -> MultiMesh:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_colors = source.use_colors
+	batch.use_custom_data = source.use_custom_data
+	batch.mesh = source.mesh
+	batch.instance_count = 1
+	batch.set_instance_transform(0, Transform3D.IDENTITY)
+	return batch
+
+
+static func preview_particle(parent: Node3D, source: MultiMeshInstance3D) -> MultiMesh:
+	var batch := preview_batch(source.multimesh)
+	var copy := MultiMeshInstance3D.new()
+	copy.multimesh = batch
+	copy.material_override = source.material_override
+	copy.cast_shadow = source.cast_shadow
+	parent.add_child(copy)
+	return batch
+
+
 static func preview_transparency(parent: Node3D, paints: Array, solid_mode: BaseMaterial3D.Transparency,
 		variants: Array[Material], shadows: bool) -> void:
 	var box := BoxMesh.new()

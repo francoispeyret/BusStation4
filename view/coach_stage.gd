@@ -62,6 +62,9 @@ var _garage_padlock: GaragePadlock
 var _coach_parts: Array[MeshInstance3D] = []
 var _shadow_casters: Array[MeshInstance3D] = []
 var _shadow_paint := ShaderMaterial.new()
+var _silhouette_applied := false
+var _paint_opacity := -1.0
+var _paint_reveal := -1.0
 var _contact := preload("res://view/coach_contact.gd").new()
 var _silhouette := ShaderMaterial.new()
 var opacity := 1.0
@@ -221,6 +224,8 @@ func _mount(id: String) -> void:
 	_treads.clear()
 	_coach_parts.clear()
 	_shadow_casters.clear()
+	_silhouette_applied = false
+	_paint_opacity = -1.0
 	trailer_body = null
 	_hinge = null
 	_joints.clear()
@@ -344,7 +349,7 @@ func _part(key: String, parent: Node3D, body_layer := 0) -> MeshInstance3D:
 	_coach_parts.append(part)
 	# Les maillages de la flotte ont des faces orientées dans les deux sens.
 	var shadow := MeshInstance3D.new()
-	shadow.mesh = mesh
+	shadow.mesh = _shadow_mesh(mesh)
 	shadow.material_override = _shadow_paint
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	shadow.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
@@ -352,6 +357,30 @@ func _part(key: String, parent: Node3D, body_layer := 0) -> MeshInstance3D:
 	part.add_child(shadow)
 	_shadow_casters.append(shadow)
 	return part
+
+## La passe de profondeur utilise uniquement les positions. Regrouper les
+## matériaux d’une même pièce, sans réunir les roues ni les articulations.
+static func _shadow_mesh(source: Mesh) -> Mesh:
+	if source.get_surface_count() <= 1:
+		return source
+	if source.has_meta(&"coach_shadow_mesh"):
+		return source.get_meta(&"coach_shadow_mesh")
+	var vertices := PackedVector3Array()
+	for i in source.get_surface_count():
+		var surface := source.surface_get_arrays(i)
+		var points: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
+		if surface[Mesh.ARRAY_INDEX] == null:
+			vertices.append_array(points)
+		else:
+			for index in surface[Mesh.ARRAY_INDEX]:
+				vertices.append(points[index])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	var caster := ArrayMesh.new()
+	caster.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	source.set_meta(&"coach_shadow_mesh", caster)
+	return caster
 
 # Ces deux mouvements dépendent des images précédentes, contrairement à la
 # pose des roues et à la position du bus qui se déduisent directement de Run.
@@ -452,10 +481,10 @@ func _update_selection(showroom: bool) -> void:
 		_displayed_alpha = 1.0
 
 func _set_silhouette(masked: bool) -> void:
+	if masked == _silhouette_applied:
+		return
+	_silhouette_applied = masked
 	for part in _coach_parts:
-		var silhouette_applied := part.get_surface_override_material(0) == _silhouette
-		if silhouette_applied == masked:
-			continue
 		for surface in part.mesh.get_surface_count():
 			var source := part.mesh.surface_get_material(surface)
 			var paint: Material = _decorative_paint if source.has_meta("decorative_light") else paints[source]
@@ -468,11 +497,14 @@ func _update_paints(run: Run, bonus: String, masked: bool, casts_shadow: bool, c
 		shadow.visible = casts_shadow
 	var braking := not _showroom and run.braking
 	var tail_energy := 2.0 if braking else 1.23 * night
+	# Seuls le fondu, le déblocage et les bonus modifient la peinture de base.
+	var tint_changed := opacity != _paint_opacity or color_reveal != _paint_reveal
+	_paint_opacity = opacity
+	_paint_reveal = color_reveal
 	for source: StandardMaterial3D in paints:
 		var paint: StandardMaterial3D = paints[source]
 		if paint.transparency != transparency:
 			paint.transparency = transparency
-		var color := source.albedo_color
 		var layer := int(source.get_meta("glass_layer", -1))
 		if layer >= 0 and daylight:
 			daylight.tint_window(paint, layer, opacity, color_reveal)
@@ -480,7 +512,9 @@ func _update_paints(run: Run, bonus: String, masked: bool, casts_shadow: bool, c
 		if paint.emission_enabled and layer < 0:
 			var front := int(source.get_meta("lens", 0)) == 1
 			paint.emission_energy_multiplier = (1.45 * night if front else tail_energy) * opacity * color_reveal
-		paint.albedo_color = Color(color.r * color_reveal, color.g * color_reveal, color.b * color_reveal, opacity)
+		if tint_changed:
+			var color := source.albedo_color
+			paint.albedo_color = Color(color.r * color_reveal, color.g * color_reveal, color.b * color_reveal, opacity)
 	if _decorative_paint:
 		var hue := fposmod(run.time * 0.12, 1.0) if model.get("animatedNeon", false) and not reduced_motion else 0.0
 		CoachMotion.lights(_decorative_paint, coach_id, run, reduced_motion or masked)

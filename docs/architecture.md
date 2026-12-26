@@ -54,6 +54,8 @@ Les exports utilisent le cache de shaders de Godot et le cache de pipelines quan
 
 ## Reproduire les vérifications
 
+Les [mesures des ombres et du chargement des décors](performances-ombres.md) détaillent le réglage des cascades et les parcours de comparaison sur les neuf paysages.
+
 Depuis la racine, avec Godot Standard 4.8 installé et `GODOT_BIN` défini comme dans le [guide de développement](../AGENTS.md#lancer-le-projet), importer les ressources puis choisir les suites utiles.
 
 ```sh

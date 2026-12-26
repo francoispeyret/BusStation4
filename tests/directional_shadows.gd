@@ -77,6 +77,28 @@ func _check_long_shadow() -> void:
 	_check(weakest > 0.20, "L’ombre doit rester visible sur les deux sols.")
 	_check(largest_step < 0.030, "L’ombre ne doit pas présenter de coupure entre deux profondeurs voisines.")
 	print("Ombre rasante sur chaussée et accotement, contraste min %.3f et saut max %.3f." % [weakest, largest_step])
+	# Suivre un même point de l’ombre pendant que la caméra franchit la jonction.
+	var target := Vector3(0, 0, -26)
+	target.x = post.position.x + (target.z - post.position.z) * horizontal.x / horizontal.z
+	var split := sun.directional_shadow_max_distance * sun.directional_shadow_split_1
+	var forward := -camera.basis.z
+	var origin := camera.position
+	var travel := forward.dot(target - origin) - split
+	var jump := 0.0
+	for step in range(-6, 7):
+		camera.position = origin + forward * (travel + step * 0.5)
+		var pixel := Vector2i(camera.unproject_position(target).round())
+		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		shaded = await _capture(viewport)
+		post.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lit = await _capture(viewport)
+		var contrast := 1.0 - shaded.get_pixelv(pixel).get_luminance() / lit.get_pixelv(pixel).get_luminance()
+		if step > -6:
+			jump = maxf(jump, absf(contrast - previous))
+		previous = contrast
+		_check(contrast > 0.20, "L’ombre reste visible au passage de la caméra entre les cascades.")
+	_check(jump < 0.030, "La jonction des cascades reste continue en mouvement.")
+	print("Transition à %.2f m en mouvement, saut max %.3f." % [split, jump])
 	viewport.free()
 
 

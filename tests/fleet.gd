@@ -34,6 +34,10 @@ func _test() -> void:
 		stage.reduced_motion = false
 		_check(stage.coach_id == id and stage._coach_parts[0].mesh.resource_name == id, id + " — caisse")
 		_check(stage.wheels.size() == stage.model.wheels.size(), id + " — nombre de roues")
+		for caster in stage._shadow_casters:
+			var part := caster.get_parent() as MeshInstance3D
+			_check(caster.mesh.get_surface_count() == 1 and caster.mesh.get_faces() == part.mesh.get_faces(),
+				id + " — une surface d’ombre avec les mêmes triangles pour " + part.mesh.resource_name)
 		count += stage.wheels.size()
 		_check_spell_slots(stage.model)
 		for direction: float in [-1.0, 1.0]:

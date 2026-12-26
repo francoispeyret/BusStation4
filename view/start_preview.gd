@@ -6,6 +6,7 @@ const Alien := preload("res://view/alien_view.gd")
 const Boss := preload("res://view/boss_view.gd")
 const Run := preload("res://arcade/run.gd")
 const Section := preload("res://view/biomes/road_section.gd")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 
 var models := Node3D.new()
 var camera := Camera3D.new()
@@ -108,14 +109,10 @@ func _geometry() -> Array[GeometryInstance3D]:
 			var source: MultiMesh = node.multimesh
 			if not source or not source.mesh:
 				continue
-			var sample := MultiMesh.new()
-			sample.transform_format = MultiMesh.TRANSFORM_3D
-			sample.use_colors = source.use_colors
-			sample.use_custom_data = source.use_custom_data
-			sample.mesh = source.mesh
-			sample.instance_count = 1
-			sample.set_instance_transform(0, Transform3D.IDENTITY)
-			node.multimesh = sample
+			# Les aperçus déjà réduits à une particule conservent leur couleur
+			# et les paramètres de leur shader, dont le rayon de la traînée.
+			if source.instance_count != 1 or source.visible_instance_count == 0:
+				node.multimesh = PaintedMesh.preview_batch(source)
 		elif node is MeshInstance3D and not node.mesh:
 			continue
 		# Certains accessoires et débris sont initialement hors champ.

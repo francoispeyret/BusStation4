@@ -6,6 +6,7 @@ const Models := preload("res://view/gwen_model.gd")
 const SurferBall := preload("res://view/surfer_ball_mesh.gd")
 const Items := preload("res://view/road_item_models.gd")
 const ProjectileFX := preload("res://view/projectile_fx.gd")
+const PaintedMesh := preload("res://view/painted_mesh.gd")
 
 # Deux projectiles identiques peuvent coexister en coop. Seules les poses sont individuelles.
 var _saws: Array[Node3D] = []
@@ -56,6 +57,10 @@ func _prepare_pair(pool: Array[Node3D], first: Node3D, label: String) -> void:
 
 
 func add_previews(parent: Node3D) -> void:
+	# Les traînées utilisent un shader distinct des modèles des projectiles.
+	var trail := PaintedMesh.preview_particle(parent, _fx)
+	trail.set_instance_color(0, Color.WHITE)
+	trail.set_instance_custom_data(0, Color(ProjectileFX.Form.HALO, 1.0, 0.0, 0.0))
 	for source in [_saws[0], _eagles[0], _ultras[0], _balls[0], _bikes[0]]:
 		var copy: Node3D = source.duplicate()
 		parent.add_child(copy)
@@ -63,10 +68,6 @@ func add_previews(parent: Node3D) -> void:
 	var bike := MeshInstance3D.new()
 	bike.mesh = Items.bike_mesh(true)
 	parent.add_child(bike)
-	var trail := ProjectileFX.new()
-	parent.add_child(trail)
-	trail._stamp(ProjectileFX.Form.HALO, Vector3.ZERO, 1.0, Color.WHITE, 1.0)
-	trail.end_frame()
 
 
 func render_run(run, camera: Camera3D, showroom: bool, reduced_motion: bool) -> void:

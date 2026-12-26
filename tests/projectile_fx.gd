@@ -24,6 +24,23 @@ func _test() -> void:
 	root.add_child(road)
 	road.set_detail(0)
 	var view := road._attack_spells
+	var previews := RoadView.StartPreview.new(road._stage.daylight, Viewport.MSAA_DISABLED)
+	root.add_child(previews)
+	view.add_previews(previews.models)
+	var trail: MultiMesh
+	var trails := 0
+	for copy in previews.models.get_children():
+		if copy is MultiMeshInstance3D and copy.material_override is ShaderMaterial \
+				and copy.material_override.shader == view._fx.material_override.shader:
+			trails += 1
+			trail = copy.multimesh
+	var prepared := false
+	for part in previews._geometry():
+		if part is MultiMeshInstance3D and part.multimesh == trail and trail != null:
+			prepared = trail != view._fx.multimesh and trail.instance_count == 1
+	_check(trails == 1 and prepared and view._fx.multimesh.visible_instance_count == 0,
+		"Le chargement conserve un seul aperçu de la traînée sans modifier les particules en jeu.")
+	previews.free()
 	var run := Run.new(true, false)
 	var icons: Array[Mesh] = []
 	for kind in Run.EPIC_SPELLS:

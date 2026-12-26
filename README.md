@@ -1,6 +1,6 @@
 # Bus Station 4
 
-Conduite arcade en 3D avec **19 bus** et **9 biomes**. Jouez en solo ou en **coop à deux** (local ou LAN).
+Bus Station 4 est un jeu de conduite arcade en 3D pour ordinateur. Au volant de l’un des **19 bus**, traversez **9 biomes** en solo ou en **coop à deux** (sur le même écran ou en réseau local).
 
 [**Télécharger**](https://github.com/francoispeyret/BusStation4/releases) (Windows, macOS, Linux) · [Bande-annonce (30 s)](docs/media/bande-annonce.mp4)
 
@@ -38,7 +38,7 @@ En pause (**P** ou **Échap**) et en fin de course, ouvrez **Commandes** pour co
 
 Les menus se déplient sur la pochette du classement. Dans **Réglages**, choisissez **Performances** pour tester six paysages en deux minutes, puis consulter ou enregistrer le rapport. Cette option est disponible à l’accueil, en pause et au bilan d’une partie solo. **Retour** ramène aux réglages.
 
-Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revoir le montage de la version 0.92.0 en temps réel. Vous pouvez aussi le lancer pendant une pause en solo ou en coop. **Échap**, la touche de retour de la manette, un clic ou un appui sur l’écran vous ramènent aux crédits. La musique suit le volume **Musique** des réglages audio.
+Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revoir le montage de la version 0.92.0 en temps réel. Vous pouvez aussi le lancer pendant une pause en solo ou en coop. Pour revenir aux crédits, appuyez sur **Échap**, utilisez la touche de retour de la manette ou cliquez avec la souris. La musique suit le volume **Musique** des réglages audio.
 
 ![Le tableau de bord de L’Alpin et la route en vue conducteur](docs/media/accueil-depart-express.png)
 
@@ -78,7 +78,7 @@ Dès 60 %, certaines voitures peuvent enchaîner des changements de voie. Le cli
 
 ## Classements local et mondial
 
-Dans **Classement**, l’onglet **Local** réunit les dix meilleurs résultats de chaque profil de l’appareil pour la version installée, même hors connexion. **Mondial solo** et le [top 100 sur le web](https://bs4-classement.gamestation4.workers.dev/) affichent les records de la dernière version publique, avec une place par profil et par tableau. Le bouton **Détails** ouvre les autres statistiques. Cochez **Toutes versions** pour comparer les résultats des différentes versions. La dernière colonne indique la version de chaque résultat. Un tiret signale un ancien score local enregistré sans numéro de version.
+Dans **Classement**, l’onglet **Local** réunit les dix meilleurs résultats de chaque profil de cet ordinateur pour la version installée, même hors connexion. **Mondial solo** et le [top 100 sur le web](https://bs4-classement.gamestation4.workers.dev/) affichent les records de la dernière version publique, avec une place par profil et par tableau. Le bouton **Détails** ouvre les autres statistiques. Cochez **Toutes versions** pour comparer les résultats des différentes versions. La dernière colonne indique la version de chaque résultat. Un tiret signale un ancien score local enregistré sans numéro de version.
 
 Chaque onglet classe les courses indépendamment des autres.
 
@@ -87,7 +87,7 @@ Chaque onglet classe les courses indépendamment des autres.
 - **Difficulté** retient le pourcentage maximal atteint, même après une baisse au péage.
 - **Speedrun all boss** récompense le meilleur temps pour vaincre les huit boss différents, Sergeant Michu compris, dans une même course. Le chrono part à la prise de contrôle et s’arrête au dernier coup. Les pauses et les dialogues sont exclus.
 
-**Publier mes prochains scores solo** est activé par défaut. Le jeu respecte le choix enregistré pour chaque profil. Pour participer, lancez une nouvelle course solo sans guidage et signez votre résultat avec trois lettres. Les initiales, les statistiques, la version et le bus de chaque record sont publics. Le nom du profil et son avatar restent sur l’appareil. Les reprises de sauvegarde, la coop et les modes de test restent hors du classement mondial.
+**Publier mes prochains scores solo** est activé par défaut. Le jeu respecte le choix enregistré pour chaque profil. Pour participer, lancez une nouvelle course solo sans guidage et signez votre résultat avec trois lettres. Les initiales, les statistiques, la version et le bus de chaque record sont publics. Le nom du profil et son avatar restent sur votre ordinateur. Les reprises de sauvegarde, la coop et les modes de test restent hors du classement mondial.
 
 Décochez l’option pour arrêter les prochains envois. Vos records déjà publiés restent visibles. [Installation du service Cloudflare et fonctionnement du classement](leaderboard/README.md).
 
@@ -302,7 +302,7 @@ Les effets automatiques s’appliquent à la réception. Les sorts rejoignent le
 
 ### Personnaliser les touches
 
-Pour modifier une commande, ouvrez **Réglages → Commandes**, sélectionnez la touche à remplacer et appuyez sur la nouvelle touche. **Échap** annule la saisie. Le jeu refuse les touches déjà attribuées et réserve **P** et **Échap** à la pause en course. Vos choix sont enregistrés sur cet appareil. Pour retrouver les touches par défaut, réinitialisez le clavier dans le même onglet.
+Pour modifier une commande, ouvrez **Réglages → Commandes**, sélectionnez la touche à remplacer et appuyez sur la nouvelle touche. **Échap** annule la saisie. Le jeu refuse les touches déjà attribuées et réserve **P** et **Échap** à la pause en course. Vos choix sont enregistrés sur cet ordinateur. Pour retrouver les touches par défaut, réinitialisez le clavier dans le même onglet.
 
 ## Réglages graphiques
 

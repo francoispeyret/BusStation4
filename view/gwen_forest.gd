@@ -4,7 +4,8 @@ extends RefCounted
 
 const Gwen := preload("res://arcade/bosses/gwen.gd")
 const Road := preload("res://arcade/road.gd")
-const Terrain := preload("res://view/biomes/terrain_grid.gd")
+const Terrain := preload("res://view/biomes/terrain.gd")
+const Grid := preload("res://view/biomes/terrain_grid.gd")
 
 var batch: MultiMesh
 var index: int
@@ -15,7 +16,7 @@ var angle: float
 var sink := 0.0
 
 
-func _init(pose: Transform3D, z: float, height: float, at: float, ground: Terrain) -> void:
+func _init(pose: Transform3D, z: float, height: float, at: float, ground: Grid) -> void:
 	start = pose
 	impact = at
 	var side := signf(pose.origin.x - Road.road_x(z))
@@ -43,7 +44,7 @@ func update(elapsed: float, reduced: bool) -> void:
 	batch.set_instance_transform(index, Transform3D(sample(elapsed, reduced), foot))
 
 
-static func collect(population: Node, ground: Terrain, boss: Gwen, falls: Array) -> void:
+static func collect(population: Node, ground: Grid, boss: Gwen, falls: Array) -> void:
 	for group in population.get_children():
 		if not group is MultiMeshInstance3D or group.name not in [
 				"cedar0", "cedar1", "cedar2", "fir0", "fir1", "fir2", "fir_copse", "pine_copse"]:
@@ -55,6 +56,11 @@ static func collect(population: Node, ground: Terrain, boss: Gwen, falls: Array)
 			var at := boss.tree_contact(ground.run, pose.origin.x, z)
 			if at == INF:
 				continue
+			# Les cimes vont sortir du volume fixe du bosquet. Laisser Godot
+			# suivre les nouvelles poses pendant et après la chute.
+			if multi.custom_aabb != AABB():
+				multi.custom_aabb = AABB()
+				group.extra_cull_margin = Terrain.BEND_MARGIN
 			var tree := new(pose, z, multi.mesh.get_aabb().size.y * pose.basis.y.length(), at, ground)
 			# Le pied des grands cèdres contient aussi les racines, rochers et fougères.
 			# Les enfouir pendant le basculement pour les garder au ras du sol.

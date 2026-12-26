@@ -1,6 +1,8 @@
 # Guide de développement de Bus Station 4
 
-Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res://` et des commandes ci-dessous. Bus Station 4 porte l’arcade solo de Bus Station 3 (BS3) en GDScript. Le jeu, ses dix-neuf bus, ses neuf paysages et son classement local fonctionnent avec les ressources fournies.
+Bus Station 4 cible uniquement les ordinateurs sous **Windows, macOS ou Linux**. Le jeu porte l’arcade solo de Bus Station 3 (BS3) en GDScript. Ses dix-neuf bus, ses neuf paysages et son classement local fonctionnent avec les ressources fournies.
+
+Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res://` et des commandes ci-dessous.
 
 ## Worktrees, commits et builds
 
@@ -10,7 +12,7 @@ Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res
 
 ## Lancer le projet
 
-Utiliser **Godot Standard 4.8** avec **Forward+** sur ordinateur. Pour vérifier le repli en GL Compatibility, ajouter `--rendering-method gl_compatibility`. La version 4.6.1 correspond aux exécutables historiques de `build/`.
+Utiliser **Godot Standard 4.8**. Le jeu démarre par défaut en **Forward+** sous Windows et Linux ainsi que sur les Mac Apple Silicon. Sur Mac Intel, il démarre en **GL Compatibility**. Pour tester ce mode sur un autre ordinateur, ajouter `--rendering-method gl_compatibility`. La version 4.6.1 correspond aux exécutables historiques de `build/`.
 
 ```sh
 export GODOT_BIN="${GODOT_BIN:-godot}"
@@ -67,7 +69,7 @@ Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Go
 ## Entrées, stockage et benchmark
 
 - Les [commandes au clavier](README.md#commandes-au-clavier) sont personnalisables dans **Réglages → Clavier**. En coop sur clavier partagé, les touches du pavé numérique sont des alternatives du clavier droit (J2). En solo et en LAN, les deux ensembles de touches pilotent le bus local.
-- Les actions `drive_left`, `drive_right`, `brake` et `toggle_pause` couvrent le clavier et la manette. Les actions `speed_up` et `speed_down` commandent la profondeur au clavier et à la manette. Le glissement à la souris ou au tactile commande les deux axes. Pour la souris et le tactile, commencer la capture dans `_unhandled_input` afin de laisser les boutons du HUD recevoir les clics. Traiter ensuite mouvement, annulation et relâchement dans `_input`, même hors du bouton. Conserver le frein et la direction simultanés à deux doigts.
+- Les actions `drive_left`, `drive_right`, `brake` et `toggle_pause` couvrent le clavier et la manette. Les actions `speed_up` et `speed_down` commandent la profondeur au clavier et à la manette. Le glissement à la souris commande les deux axes. Commencer la capture dans `_unhandled_input` afin de laisser les boutons du HUD recevoir les clics. Traiter ensuite mouvement, annulation et relâchement dans `_input`, même hors du bouton.
 - Une perte de focus suspend la conduite ou le benchmark. La pause libère les commandes de course et suspend les lecteurs audio. Les dialogues gardent leur navigation clavier. Lors d’une modification de scène, vérifier les références `%Nom` et `unique_name_in_owner` utilisées par les scripts et les tests. Conserver les libellés français et les variantes d’animations réduites.
 - `ui/player_profiles.gd` associe les trois emplacements à `user://` (progression historique), `user://profile-2/` et `user://profile-3/`. Chacun contient sa fiche `player.json`, sa carrière dans `cabinet.json`, ses bus débloqués, ses scores, son identifiant mondial et ses courses sauvegardées. Les tests de la scène directe utilisent le dossier passé à `arcade.storage_dir`.
 - Les préférences communes se trouvent dans `user://cabinet.json`. Avant d’ajouter un réglage, examiner `DEFAULTS`, `_valid()`, la lecture des anciens JSON et l’application dans `cabinet_options.gd`. Garder les clés existantes, dont `targetFps` et `resolutionScale`. Le magasin relit le fichier avant de modifier une clé et écrit via un fichier temporaire renommé. Le volume zéro coupe le son tout en conservant le dernier volume audible.
@@ -95,7 +97,7 @@ Les points d’entrée de `tests/` se lancent aussi individuellement avec `"$GOD
 | `loading_screen.gd` | Avec une fenêtre, contrôle l’affiche, le défilement et plusieurs formats. Ajouter `-- /chemin/vers/dossier` pour y enregistrer les captures, dont `boot.png` à recopier dans `assets/boot-splash.png` après une modification visuelle. |
 | `scene_smoke.gd` | Parcours de la scène principale depuis l’accueil jusqu’aux résultats, crédits, sélection du bus, pause, reprise après benchmark et signature. |
 | `trailer.gd` | Bande-annonce des crédits, parcours des 47 plans 3D, piste audio, logo, retour aux crédits et préservation de la pause solo. |
-| `driver_ui.gd` | Clavier, glissement, multitouch, priorité du HUD et file de notifications. |
+| `driver_ui.gd` | Clavier, glissement sur les deux axes, priorité du HUD et file de notifications. |
 | `cabinet_options.gd` | Réglages graphiques et sonores, relecture, classement, fichier illisible et stockage indisponible. |
 | `effects_audio.gd` | Cycle jour/nuit, phares, impacts, projections, propulsion, synthèse et arrêt audio. |
 | `landscapes.gd` | Génération déterministe, bornes de tour, préparation du décor à 300 km/h et 30 images/s et réutilisation des tronçons du garage. |
