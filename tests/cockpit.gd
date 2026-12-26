@@ -26,6 +26,22 @@ func _click(button: Button) -> void:
 		root.push_input(event, true)
 
 
+func _key_layout() -> Dictionary:
+	var layout := {}
+	for id in [&"Play", &"Load", &"Workshop", &"Settings", &"Coop", &"LoadCoop", &"Hangar", &"More", &"Keybeds"]:
+		layout[id] = cabin._parts[id].global_transform
+	for path in ["%Primary", "%LoadRun", "%WorkshopButton", "%Settings", "%Coop", "%LoadCoopRun", "%HangarTab", "%More"]:
+		layout[path] = game.get_node(path).get_global_rect()
+	return layout
+
+
+func _check_fixed_keys(rest: Dictionary, phase: String) -> void:
+	# Contrôler aussi le mouvement intermédiaire, avant la fin du dépliage ou du repli.
+	for delay in [.10, .38]:
+		await create_timer(delay).timeout
+		_check(_key_layout() == rest, "Touches, socle et zones de clic fixes pendant " + phase)
+
+
 func _check_travel() -> void:
 	var trip = game._travel
 	var wheel: MeshInstance3D = cabin._parts.Wheel
@@ -135,6 +151,7 @@ func _run() -> void:
 	var parts: Dictionary = cabin._parts
 	_check(cabin.is_visible_in_tree() and parts.Glass.material_override != null, "Vue conducteur")
 	_check(not parts.RankingSheet.visible and not parts.ObjectiveSheet.visible, "Fiches initialement repliées")
+	_check(cabin._body_shadow.size == Vector2i(1024, 1024), "Carte d’ombres de carrosserie de 1 024 × 1 024 pixels")
 	var body: MeshInstance3D = cabin._body_shadow.get_node("Coachwork")
 	_check(body.get_world_3d() != parts.Play.get_world_3d() and body.mesh.get_surface_count() == 1
 		and body.mesh.get_faces().size() < 3000, "Coque isolée, un maillage de moins de 1 000 triangles")
@@ -156,15 +173,18 @@ func _run() -> void:
 		for i in 5:
 			cabin._process(.05)
 		_check(absf(parts[key].rotation.z - initial) > .4, "Réaction de l’aiguille " + key)
+	var keys := _key_layout()
 	_click(cabin.get_node("Objectives"))
-	await create_timer(.48).timeout
+	await _check_fixed_keys(keys, "l’ouverture des objectifs")
 	_check(parts.ObjectiveSheet.visible and cabin.visor.visible and is_equal_approx(cabin._progress, 1.0),
 		"Les objectifs se déplient")
 	_click(cabin.get_node("Ranking"))
-	await create_timer(.48).timeout
+	await _check_fixed_keys(keys, "l’ouverture du classement")
 	_check(not parts.ObjectiveSheet.visible and parts.RankingSheet.visible, "Passage au classement")
+	_check(cabin.visor.get_global_rect().end.y < game.get_node("%Quit").get_global_rect().position.y,
+		"Le classement se déplie au-dessus des commandes du tableau de bord")
 	_click(cabin.visor.get_node("Close"))
-	await create_timer(.33).timeout
+	await _check_fixed_keys(keys, "le repli du classement")
 	_check(not cabin.visor.visible and cabin.get_node("Ranking").has_focus(), "Repli et retour du focus")
 	var reduced: CheckButton = game.get_node("%CabinetOptions/%ReducedMotion")
 	reduced.button_pressed = true

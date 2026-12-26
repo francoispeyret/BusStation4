@@ -9,7 +9,7 @@ var _last := Vector3.ZERO
 
 func setup(body: MeshInstance3D) -> void:
 	name = "BodyShadow"
-	size = Vector2i(512, 512)
+	size = Vector2i(1024, 1024)
 	own_world_3d = true
 	transparent_bg = true
 	render_target_update_mode = UPDATE_DISABLED

@@ -274,7 +274,12 @@ func arrange(area: Vector2, travelling := false, factor := Vector2.ONE) -> void:
 	_hit(%Previous, 14, 791, 29, 54)
 	_hit(%Garage, 43, 791, 113, 54)
 	_hit(%Next, 156, 791, 29, 54)
-	_key_rows(0.0)
+	for row in 2:
+		var y := 683 + row * 99
+		_hit(%Primary if row == 0 else %Coop, 821, y, 217, 84)
+		_hit(%LoadRun if row == 0 else %LoadCoopRun, 1052, y, 88, 84)
+		_hit(%WorkshopButton if row == 0 else %HangarTab, 1156, y, 221, 84)
+		_hit(%Settings if row == 0 else %More, 1393, y, 231, 84)
 	%Coach.position = Vector2.ZERO
 	%Coach.size = %Garage.size
 	%CoachIndex.position = Vector2(0, 55)
@@ -310,22 +315,6 @@ func travel_frame(station: float, approach: float) -> void:
 func _update_light(station: float) -> void:
 	if is_visible_in_tree():
 		_body_shadow.project(Lighting.update(%Road._stage.daylight, %Road._stage.camera, station))
-
-
-# La fiche de scores libère de la place en resserrant les deux rangées
-# contre le bord inférieur de la console, avec leurs zones de clic.
-func _key_rows(t: float) -> void:
-	var ratio := 1.0 - .18*t
-	for id in [&"Play", &"Load", &"Workshop", &"Settings", &"Coop", &"LoadCoop", &"Hangar", &"More", &"Keybeds"]:
-		var part := _parts[id]
-		part.scale.y = ratio
-		part.position.y = (_rest[id].y + 3.96)*ratio - 3.96 - _extra*.01
-	for row in 2:
-		var y := 866.0 - (183 - row*99)*ratio
-		_hit(%Primary if row == 0 else %Coop, 821, y, 217, 84*ratio)
-		_hit(%LoadRun if row == 0 else %LoadCoopRun, 1052, y, 88, 84*ratio)
-		_hit(%WorkshopButton if row == 0 else %HangarTab, 1156, y, 221, 84*ratio)
-		_hit(%Settings if row == 0 else %More, 1393, y, 231, 84*ratio)
 
 
 func focus_links() -> void:
@@ -365,8 +354,6 @@ func _push(button: Button, pressed: bool) -> void:
 		return
 	var part := _parts[_buttons[button]]
 	var home := _rest[part.name] - Vector3.UP * _extra * .01
-	if part.scale.y != 1:
-		home.y -= (_rest[part.name].y + 3.96) * (1.0 - part.scale.y)
 	if _press_tweens.has(part):
 		_press_tweens[part].kill()
 	var tween := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -446,7 +433,13 @@ func _pose_sheet(t: float) -> void:
 	_sheet.rotation.x = -acos(clampf(factor.y, 0.0, 1.0))
 	_sheet.scale = Vector3(factor.x, 1, 1)
 	_sheet.position.x = _rest[_sheet.name].x - (1.0-width) * 6.5
-	visor.position = Vector2((115 if wide else 40) + _inset, 100)
+	# Relever la charnière et le papier juste assez pour dégager la première
+	# commande. Les touches et leurs zones de clic restent fixes.
+	var hinge := 100.0
+	var lift := maxf(0.0, hinge + visor.size.y + 12.0 - %Quit.position.y) * t if wide else 0.0
+	_sheet.position.y = _rest[_sheet.name].y + lift * .01
+	_parts.Visor.position.y = _rest.Visor.y + lift * .01
+	visor.position = Vector2((115 if wide else 40) + _inset, hinge - lift)
 	visor.scale = factor
 	visor.modulate.a = smoothstep(.32, .94, t)
 	_parts.Objectives.visible = t < .06
@@ -454,8 +447,6 @@ func _pose_sheet(t: float) -> void:
 	_parts.Ranking.position.y = _rest.Ranking.y - (0.0 if wide else 4.17*t)
 	_parts.Ranking.position.z = _rest.Ranking.z + (0.0 if wide else 1.18*t)
 	_parts.Visor.position.z = _rest.Visor.z + (0.0 if wide or t == 0 else 1.1)
-	if wide:
-		_key_rows(t)
 	queue_redraw()
 	_ranking.position.y = 162 + (0.0 if wide else 417*t)
 	_ranking.visible = _parts.Ranking.visible
@@ -533,7 +524,7 @@ func _draw() -> void:
 		draw_style_box(note, Rect2(left, 248, width, 54))
 		draw_string(FONT, Vector2(left, 284), message, HORIZONTAL_ALIGNMENT_CENTER, width, 25, PAPER)
 	if %TalentBadge.visible and (not _travelling or %WorkshopButton.position.y < -50):
-		var badge_y := y+665 + (48*_progress if _sheet == _parts.RankingSheet else 0.0)
+		var badge_y := y + 665
 		draw_style_box(_badge, Rect2(x+1348, badge_y, 38, 38))
 		draw_string(FONT, Vector2(x+1348,badge_y+27), %TalentBadge.text, HORIZONTAL_ALIGNMENT_CENTER, 38, 23, Color.WHITE)
 	if not _travelling and _keyboard and _focus and _focus.is_visible_in_tree():
