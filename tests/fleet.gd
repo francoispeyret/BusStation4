@@ -3,6 +3,7 @@ extends SceneTree
 const Run := preload("res://arcade/run.gd")
 const Stage := preload("res://view/coach_stage.gd")
 const Style := preload("res://view/alpin_style.gd")
+const Display := preload("res://view/hangar/display_coach.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 
 var _failed := false
@@ -42,12 +43,49 @@ func _test() -> void:
 			_check_wheels(stage, run)
 		_check_lights(stage, run)
 		_check_motion(stage, run)
+		_check_maneuver(stage.model)
 	_check(count == 82, "82 roues attendues, %d montées." % count)
 	_check_alpin(stage, run)
 	stage.free()
 	if not _failed:
 		print("Flotte validée — %d bus, %d roues, socles de toit, feux et animations." % [fleet.size(), count])
 	quit(1 if _failed else 0)
+
+
+func _check_maneuver(model: Dictionary) -> void:
+	var bus := Display.new()
+	bus.mount(model, Vector3i.ZERO)
+	root.add_child(bus)
+	var parked := bus.transform
+	for departing in [true, false]:
+		var sign := 1.0 if departing else -1.0
+		bus.drive(3.0, departing)
+		var previous: Array[Transform3D] = []
+		for wheel in bus._wheels:
+			previous.append(wheel.global_transform)
+		bus.drive(3.0 + sign * .1, departing)
+		for i in model.wheels.size():
+			var wheel := bus._wheels[i]
+			var axle: Dictionary = model.wheels[i]
+			var label := "%s — roue %d en %s" % [model.id, i, "sortie" if departing else "marche arrière"]
+			var delta := wheel.global_position - previous[i].origin
+			delta.y = 0.0
+			# Le moyeu avance perpendiculairement à l'axe du pneu braqué.
+			if axle.front:
+				_check(wheel.basis.x.z * sign < -.15 and absf(delta.normalized().dot(wheel.global_basis.x)) < .025,
+					label + " suit le virage")
+			else:
+				_check(is_zero_approx(wheel.basis.x.z), label + " reste droite sur son essieu arrière")
+			var rotation := previous[i].basis.inverse() * wheel.global_basis
+			var roll := atan2(rotation.y.z, rotation.y.y)
+			_check(absf(roll * axle.radius * bus.scale.x + sign * delta.length()) < .001,
+				label + " roule dans le bon sens sur la distance parcourue")
+		if bus._hinge:
+			_check(bus._hinge.rotation.y * sign < -.1, "La remorque de La Mue suit le tracteur")
+		bus.drive(0.0, departing)
+		_check(bus.transform.is_equal_approx(parked) and bus._wheels[0].basis.is_equal_approx(Basis.IDENTITY),
+			model.id + " s’arrête dans l’axe avec les roues droites")
+	bus.free()
 
 
 func _check_alpin(stage: Stage, run: Run) -> void:

@@ -10,21 +10,24 @@ const LIGHTS := [
 	Vector3(2.32, 5.13, -.42), Vector3(7.22, 5.01, -3.68)
 ]
 const KEY_COLORS := ["da3643", "168ea9", "ffa826", "7347a6", "e25f37", "198769", "386dc0", "db487d"]
-const SWAP_SECONDS := .96
+const SWAP_SECONDS := 4.1
+const EYE := Vector3(0, 4.2, 13.4)
+const PITCH := -7.6
 
 var camera := Camera3D.new()
 var board: Node3D
 var keys: Array[Node3D] = []
 var coach: Coach
 var _pending: Coach
+var _queued: Coach
 var _elapsed := 0.0
 var _inspection := 0.0
 var _target := 0.0
 
 
 func _ready() -> void:
-	camera.position = Vector3(0, 4.2, 13.4)
-	camera.rotation_degrees.x = -6.82
+	camera.position = EYE
+	camera.rotation_degrees.x = PITCH
 	camera.near = .12
 	camera.far = 60.0
 	add_child(camera)
@@ -96,22 +99,35 @@ func _redraw() -> void:
 
 
 func display(spec: Dictionary, style: Vector3i, instant: bool) -> void:
-	finish_motion()
+	if not instant and _pending and spec.id == _pending.coach_id:
+		if _queued:
+			_queued.free()
+			_queued = null
+		return
 	var next := Coach.new()
 	next.mount(spec, style)
-	if instant or not coach or coach.coach_id == spec.id:
+	add_child(next)
+	if instant or not coach or (not _pending and coach.coach_id == spec.id):
+		finish_motion()
 		if coach:
 			coach.free()
 		coach = next
-		add_child(coach)
-		coach.place(0, _inspection)
+		coach.place(_inspection)
 		_redraw()
-	else:
+		return
+	next.hide()
+	if not _pending:
 		_pending = next
-		_pending.hide()
-		add_child(_pending)
 		_elapsed = 0.0
 		set_process(true)
+	elif not _pending.visible:
+		# La clé peut encore changer avant que le bus entre dans le cadre.
+		_pending.free()
+		_pending = next
+	else:
+		if _queued:
+			_queued.free()
+		_queued = next
 
 
 func inspect(enabled: bool, instant: bool) -> void:
@@ -123,36 +139,66 @@ func inspect(enabled: bool, instant: bool) -> void:
 
 
 func finish_motion() -> void:
+	if _queued:
+		_pending.free()
+		_pending = _queued
+		_queued = null
 	if _pending:
 		coach.free()
 		coach = _pending
 		_pending = null
 		coach.show()
-		swap_progress.emit(1.0)
+		_frame_swap(1.0)
 	_inspection = _target
 	if coach:
-		coach.place(0, _inspection)
+		coach.place(_inspection)
 	set_process(false)
 	_redraw()
 
 
 func _process(delta: float) -> void:
-	_inspection = move_toward(_inspection, _target, 3.5 * delta)
-	if _pending:
-		_elapsed += delta
-		var t := minf(1.0, _elapsed / SWAP_SECONDS)
-		swap_progress.emit(t)
-		var half_width := camera.position.z * tan(deg_to_rad(camera.fov * .5)) * Vector2(get_viewport().size).aspect()
-		var distance := 4.5 + half_width
-		coach.place(distance * pow(minf(1.0, t * 1.85), 1.8))
-		_pending.visible = t > .46
-		_pending.place(-distance * pow(clampf((1.0 - t) * 1.85, 0, 1), 1.8))
-		if t >= 1.0:
-			finish_motion()
-	else:
-		coach.place(0, smoothstep(0, 1, _inspection))
-		if _inspection == _target:
+	if not _pending or _inspection > 0.0:
+		_inspection = move_toward(_inspection, 0.0 if _pending else _target, 3.5 * delta)
+		coach.place(smoothstep(0, 1, _inspection))
+		if not _pending and _inspection == _target:
 			set_process(false)
+		return
+	_elapsed = minf(SWAP_SECONDS, _elapsed + delta * (1.6 if _queued else 1.0))
+	var t := _elapsed / SWAP_SECONDS
+	_frame_swap(t)
+	# Allonger seulement les portions rectilignes hors de la baie sur écran large.
+	var extra := maxf(0.0, Vector2(get_viewport().size).aspect() - 1.8) * 5.0
+	var outgoing := _travel(_elapsed, .95) * 7.6
+	var incoming := _travel(SWAP_SECONDS - _elapsed, 1.1) * 6.4
+	coach.visible = outgoing < 19.0
+	if coach.visible:
+		coach.drive(outgoing + extra * smoothstep(11, 19, outgoing), true)
+	_pending.visible = t >= .25
+	if _pending.visible:
+		_pending.drive(incoming + extra * smoothstep(11, 16, incoming), false)
+	if t >= 1.0:
+		coach.free()
+		coach = _pending
+		_pending = _queued
+		_queued = null
+		_elapsed = 0.0
+		coach.place()
+		if not _pending and _target == 0.0:
+			set_process(false)
+
+
+func _frame_swap(t: float) -> void:
+	# Reculer juste assez pour garder le train avant à l'image dans le virage.
+	var wide := smoothstep(0, .31, t) * (1.0 - smoothstep(.49, .96, t))
+	camera.position = EYE + Vector3.BACK * (4.0 * wide)
+	camera.rotation_degrees.x = PITCH - 4.3 * wide
+	swap_progress.emit(t)
+
+
+static func _travel(seconds: float, ramp: float) -> float:
+	# Distance à vitesse unitaire après une accélération constante au démarrage.
+	var t := clampf(seconds, 0, ramp)
+	return .5 * t * t / ramp + maxf(0, seconds - ramp)
 
 
 func _spot(source: Vector3, target: Vector3, color: Color, power: float, angle: float, shadows: bool) -> void:
@@ -206,6 +252,7 @@ func _lights() -> void:
 	_spot(Vector3(3.3, 4.7, 5.8), Vector3(.75, 1.48, .5), Color("fff0da"), 17, 39, false)
 	_spot(Vector3(-3.8, 4.6, 6), Vector3(-.9, 1.1, 1), Color("ffdab0"), 13, 53, false)
 	_spot(Vector3(4.3, 5.3, -1.6), Vector3(4.6, 0, -.2), Color("ffac60"), 13, 43, false)
+	_spot(Vector3(2.5, 6.7, 10.1), Vector3(4, 1, 6), Color("ffd8ad"), 17, 58, false)
 
 
 func _air(source: Vector3) -> void:

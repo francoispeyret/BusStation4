@@ -19,6 +19,7 @@ var _scene: Building
 var _garage: Garage
 var _options: Options
 var _preview := -1
+var _refresh_pending := false
 var _controls := Control.new()
 var _hints := Label.new()
 var _picker := Panel.new()
@@ -30,6 +31,7 @@ var _logo := TextureRect.new()
 func setup(scene: Building, garage: Garage, options: Options, logo: Texture2D) -> void:
 	hide()
 	_scene = scene
+	_scene.swap_progress.connect(_clear_aisle)
 	_garage = garage
 	_options = options
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -126,9 +128,19 @@ func select(index: int) -> void:
 
 func _show_bus(instant: bool) -> void:
 	var spec: Dictionary = _garage.fleet[_preview]
-	_overview(true)
+	_overview(instant or _options.reduced_motion)
 	_scene.display(spec, _options.alpin_style, instant or _options.reduced_motion)
 	rack.select(_preview)
+	_refresh_pending = not (instant or _options.reduced_motion)
+	if not _refresh_pending:
+		_refresh_actions()
+	if not instant:
+		rack.hooks[_preview % KeyBoard.COUNT].grab_focus()
+
+
+func _refresh_actions() -> void:
+	_refresh_pending = false
+	var spec: Dictionary = _garage.fleet[_preview]
 	var locked := not _options.is_coach_unlocked(spec.id)
 	for action in actions:
 		action.disabled = spec.id != "alpin" or locked
@@ -138,14 +150,23 @@ func _show_bus(instant: bool) -> void:
 	_hints.visible = actions[0].disabled
 	_hints.text = ("Bus verrouillé\n" + _garage.lock_reason(spec.id)) if locked \
 		else "Choisis L’Alpin pour le personnaliser."
-	if not instant:
-		rack.hooks[_preview % KeyBoard.COUNT].grab_focus()
+
+
+func _clear_aisle(t: float) -> void:
+	# Laisser voir l'arrivée depuis la gauche et le braquage des roues.
+	if _refresh_pending and t >= .09:
+		_refresh_actions()
+	var opacity := 1.0 - smoothstep(.0, .09, t) + smoothstep(.86, .98, t)
+	_controls.modulate.a = opacity
+	_controls.visible = category < 0 and opacity > .0
+	back.modulate.a = opacity
+	back.visible = opacity > .0
 
 
 func _overview(instant: bool) -> void:
 	category = -1
 	_picker.hide()
-	_controls.show()
+	_controls.visible = _controls.modulate.a > .0
 	_scene.inspect(false, instant)
 	for sample in samples:
 		sample.queue_free()
@@ -163,7 +184,7 @@ func go_back() -> void:
 
 
 func open(which: int) -> void:
-	if category != -1 or actions[which].disabled:
+	if category != -1 or _refresh_pending or actions[which].disabled:
 		return
 	category = which
 	_scene.inspect(category != 0, _options.reduced_motion)

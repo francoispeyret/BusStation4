@@ -13,6 +13,7 @@ var arrows: Array[Choice] = []
 var page := 0
 var _fleet: Array
 var _preview := -1
+var _described := -1
 var _scene: Building
 var _options: Options
 var _caption := Label.new()
@@ -51,9 +52,9 @@ func setup(scene: Building, fleet: Array, options: Options) -> void:
 
 
 func _clear_passage(t: float) -> void:
-	# La plaque est derrière le véhicule en sortie. Éteindre ses inscriptions
-	# et les contours projetés le temps de son passage devant le tableau.
-	modulate.a = 1.0 - smoothstep(.08, .18, t) + smoothstep(.47, .57, t)
+	# Les cibles suivent la caméra, y compris pendant son recul.
+	arrange(size)
+	modulate.a = 1.0 - smoothstep(.15, .22, t) + smoothstep(.55, .63, t)
 
 
 func select(index: int) -> void:
@@ -83,6 +84,7 @@ func _fill() -> void:
 
 
 func _describe(slot := -1) -> void:
+	_described = slot
 	var start := page * COUNT
 	var index := start + slot if slot >= 0 else _preview
 	if index >= start and index < mini(start + COUNT, _fleet.size()):
@@ -117,4 +119,4 @@ func arrange(area: Vector2) -> void:
 	_caption.pivot_offset = _caption.size * .5
 	_caption.position = (a + b - _caption.size) * .5
 	_caption.rotation = a.angle_to_point(b)
-	_describe()
+	_describe(_described)

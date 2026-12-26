@@ -148,14 +148,17 @@ def building():
         for j in range(-7,5):
             box(i*1.6,j*1.6,-.057,1.6,1.6,.1,random.choice(['736777','756a7a','706579','716579','7b6e80']))
     section = 'Pit'
-    frame(1.19, .57, 0, -.69)
+    # Même axe que le bus garé. La bande jaune reste ouverte côté allée.
+    frame(1.09, .61, 0, -.55)
     box(0,0,.001,4.14,9.84,.016,'383347')
     box(0,0,.012,1.79,9.79,.018,'191627')
     for j in range(-6,7):
         box(0,j*.748,.021,1.74,.728,.024, '41384d' if j%3 else '373548',.008)
     for s in [-1,1]:
         box(s*2.15,0,.004,.16,10.05,.021,GOLD)
-        box(0,s*4.98,.004,4.44,.14,.021,GOLD)
+        box(s*1.77,-4.98,.004,.91,.14,.021,GOLD)
+        for j in range(3):
+            box(s*2.15, -5.38-j*.54, .004, .13, .29, .021, 'e29a42')
         for x in [.9,1.86,2.035]:
             box(x*s,0,.028,.052,9.8,.047,EDGE,.009)
         for j in range(-8,9):
@@ -165,6 +168,7 @@ def building():
                 box(1.38*s,y-.19+n*.095,.044,.66,.048,.005,'272435')
         for j in range(16):
             box(1.94*s,j*.62-4.65,.018,.12,.19,.01,'e29a42')
+    box(0,4.98,.004,4.44,.14,.021,GOLD)
     frame()
 
 
@@ -216,7 +220,7 @@ def shelves():
         pole(x,5.23,3.16,.179,.023,SILVER)
         box(x,5.064,2.965,.16,.03,.127,'e9c990')
     # Escabeau de métal.
-    frame(4.44,4.09,0,-.17)
+    frame(5.18,4.09,0,-.17)
     for s in [-1,1]:
         rod((s*.395,-.53,0),(s*.395,.41,2.05),.053,EDGE,n=6)
         rod((s*.395,.69,0),(s*.395,.41,2.05),.041,STEEL,n=6)
@@ -228,14 +232,15 @@ def shelves():
 def clutter():
     global section, transform
     section = 'Crates'
-    for x,y in [(-4.02,-4.87),(-5.43,-3.62),(-5.82,-4.53)]:
+    # Le couloir de manœuvre occupe tout le premier plan.
+    for x,y in [(-6.19,3.54),(-7.52,3.83),(-8.98,3.96)]:
         frame(x,y,0,random.uniform(-.6,.6))
         box(0,0,.4,1.05,.88,.8,WOOD,.013)
         for side in (-1,1):
             box(0,.44*side,.803,1.07,.05,.11,HONEY)
             box(.51*side,0,.83,.06,.89,.16,'b57a51')
         box(0,-.445,.37,.45,.011,.25,'edbe8e')
-    frame(-5.07,-3.81,.69)
+    frame(-7.52,3.83,.88)
     pole(0,0,0,.39,.63,'934035',.64)
     pole(0,0,.54,.686,.165,'bd5c3c')
     pole(0,0,.71,.62,.02,BLACK)
@@ -243,7 +248,7 @@ def clutter():
         a = i*2.4
         reach = random.uniform(.42,1.5)
         height = 2.73-reach+random.uniform(-.6,.43)
-        frame(-5.07,-3.81,1.39,a)
+        frame(-7.52,3.83,1.58,a)
         geometry([(0,0,0),(reach*.51,-.21,height*.71),(reach,0,height),
                   (reach*.51,.21,height*.71),(reach*.48,0,height*.76)],
                  [(0,1,4),(1,2,4),(2,3,4),(3,0,4),(0,3,2,1)],
@@ -322,7 +327,7 @@ def keyring():
 def furniture():
     import workbench
     for build,x,y,angle in [(workbench.bench,-3.73,5.63,.04),
-                            (workbench.trophies,.66,5.95,0), (workbench.cart,-3.5,-2.86,-.42)]:
+                            (workbench.trophies,.66,5.95,0), (workbench.cart,-3.68,3.88,-.36)]:
         old = set(bpy.context.scene.objects)
         build()
         for obj in set(bpy.context.scene.objects) - old:
@@ -388,7 +393,7 @@ def save_project():
     scene.camera = bpy.data.objects.new('Cadre',cam)
     scene.collection.objects.link(scene.camera)
     scene.camera.location = (0,-13.4,4.2)
-    scene.camera.rotation_euler.x = radians(83.18)
+    scene.camera.rotation_euler.x = radians(82.4)
     for area in bpy.context.screen.areas:
         if area.type == 'VIEW_3D':
             area.spaces.active.region_3d.view_perspective = 'CAMERA'

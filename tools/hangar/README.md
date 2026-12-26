@@ -12,4 +12,6 @@ Le script produit `assets/hangar.glb` pour le jeu et `build/hangar/Hangar.blend`
 
 Le GLB contient le tableau `Board` et les pièces d’une seule clé. Dans `view/hangar/hangar.gd`, chaque crochet reçoit un exemplaire avec une coque teintée, une silhouette de bus ou un cadenas. Après un changement de format, `ui/hangar/key_board.gd` projette les crochets et les extrémités de la plaque avec la caméra du hangar. La lumière des verrières, les faisceaux, les ombres et les poussières sont calculés dans Godot.
 
+L’allée devant la fosse doit rester libre pour les manœuvres. Dans `view/hangar/maneuver.gd`, les deux trajectoires se mesurent depuis la position garée, le long du trajet de l’essieu arrière. À la sortie, la distance augmente. À l’entrée, elle diminue jusqu’à zéro. Chaque roue tourne selon la distance parcourue par son moyeu et le braquage des roues avant dépend de l’empattement. Si l’orientation de la fosse change dans Blender, mettre à jour `PARK` et vérifier le dégagement de La Mue dans les deux sens.
+
 Les bus utilisent les pièces de la flotte. Pour les jantes et les illustrations de L’Alpin, voir [le guide de reconstruction des variantes](../alpin/README.md).
