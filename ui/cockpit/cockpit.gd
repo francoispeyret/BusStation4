@@ -157,6 +157,9 @@ func _ready() -> void:
 		button.button_up.connect(_push.bind(button, false))
 	_ink.shader = preload("res://ui/cockpit/ink.gdshader")
 	_ink.set_shader_parameter(&"interior_map", _body_shadow.interior.get_texture())
+	# La feuille commence presque à plat. Les glyphes doivent garder la
+	# résolution de la fenêtre, même au premier dessin de chaque contrôle.
+	visor.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_DISABLED
 	visor.material = _ink
 	visor.name = "Visor"
 	add_child(visor)
@@ -551,6 +554,7 @@ func _show_document(document: Control) -> void:
 		visor.hide()
 		visor.size = Vector2(1300, 610)
 		_document = document
+		_document.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_DISABLED
 		_document.material = _ink
 		_inherit_ink(_document)
 		_pose_sheet(_progress)

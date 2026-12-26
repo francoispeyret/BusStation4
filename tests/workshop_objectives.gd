@@ -69,6 +69,8 @@ func _check_folder(content: Control) -> void:
 	var sheet: MeshInstance3D = folder._sheet
 	_check(folder.is_visible_in_tree() and sheet.visible and sheet.name == &"RankingSheet"
 		and sheet.rotation.is_zero_approx(), "Pochette 3D dépliée · %s" % content.name)
+	_check(content.oversampling_with_scale == CanvasItem.OVERSAMPLING_WITH_SCALE_DISABLED,
+		"Les textes du garage ignorent l’échelle de l’animation · %s" % content.name)
 	_check(folder._view.render_target_update_mode in [SubViewport.UPDATE_ONCE, SubViewport.UPDATE_DISABLED],
 		"Le papier immobile n’exige aucun rendu continu")
 	var paper := folder.get_global_transform() * Rect2(44, 62, 1242, 555)
@@ -104,11 +106,14 @@ func _check_animation(button: Button) -> void:
 	var folder: Control = workshop._folder
 	workshop.reduced_motion = false
 	_click(button.get_global_rect().get_center())
+	var resolution: Vector2i = folder._view.size
 	folder._fold.custom_step(.1)
 	_check(folder._sheet.rotation.x < 0 and panel.scale.y < folder.scale.y
 		and is_equal_approx(panel.scale.y / folder.scale.y, cos(folder._sheet.rotation.x)),
 		"Le texte et les cibles suivent la projection du papier")
 	folder._fold.custom_step(1.0)
+	_check(folder._view.size == resolution and folder._view.msaa_3d != Viewport.MSAA_DISABLED,
+		"La pochette garde la même résolution et l’anticrénelage pendant la rotation")
 	_key(KEY_ESCAPE)
 	folder._fold.custom_step(.1)
 	_check(folder.visible and not panel.visible and folder._sheet.rotation.x < 0, "Repli de la pochette")

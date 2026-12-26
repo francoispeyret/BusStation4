@@ -107,6 +107,7 @@ func _guide(guide: VBoxContainer) -> void:
 		row.add_theme_constant_override("separation", 22)
 		guide.add_child(row)
 		var icon := TextureRect.new()
+		icon.texture_filter = Control.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		icon.texture = TIPS[i][0]
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

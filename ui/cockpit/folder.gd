@@ -32,9 +32,10 @@ func _build() -> void:
 	_view.own_world_3d = true
 	_view.transparent_bg = true
 	_view.positional_shadow_atlas_size = 0
+	_view.msaa_3d = Viewport.MSAA_2X
 	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_view.size = Vector2i(FRAME)
 	add_child(_view)
+	get_viewport().size_changed.connect(_on_viewport_resized, CONNECT_DEFERRED)
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = FRAME.y * .01
@@ -53,6 +54,27 @@ func _build() -> void:
 	_sheet.show()
 
 
+func _on_viewport_resized() -> void:
+	_resize_paper()
+	# Quand le facteur de la fenêtre change, certains libellés conservent
+	# les anciens glyphes jusqu’au prochain dessin de leur propre canevas.
+	if _content:
+		for label in _content.find_children("*", "Label", true, false):
+			label.queue_redraw()
+
+
+func _resize_paper() -> void:
+	if not visible:
+		return
+	# Mesurer le cadre fixe, jamais la feuille en rotation. Le plafond couvre
+	# une fenêtre 4K sans multiplier la mémoire sur les très grands écrans.
+	var pixels := get_viewport().get_stretch_transform().get_scale() * get_global_transform().get_scale()
+	var target := Vector2i((FRAME * clampf(pixels.x, 1.0, 2.5)).round())
+	if _view.size != target:
+		_view.size = target
+		_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 func arrange(area: Vector2, workshop := true) -> void:
 	# La mise en page de la course apporte déjà son échelle. Dans l’atelier,
 	# réserver les 87 premières unités pour les onglets du garage.
@@ -60,6 +82,7 @@ func arrange(area: Vector2, workshop := true) -> void:
 	var offset := Vector2(0, 45) if workshop else Vector2.ZERO
 	position = ((area - size * scale) * .5 + offset * scale).round()
 	if _content:
+		_resize_paper()
 		_place_content()
 
 
@@ -72,9 +95,12 @@ func present(panel: Control, instant: bool) -> void:
 		_fold.kill()
 	_content = panel
 	if panel:
+		# La projection animée ne doit pas réduire la résolution des glyphes.
+		panel.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_DISABLED
 		if not _view:
 			_build()
 		show()
+		_resize_paper()
 		_pose(_progress)
 	var target := 1.0 if panel else 0.0
 	if instant or is_equal_approx(_progress, target):
@@ -89,6 +115,8 @@ func _pose(t: float) -> void:
 	if not _content and t <= 0:
 		hide()
 		_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		# Les pochettes des profils, du garage et de la course ne se superposent pas.
+		_view.size = Vector2i(2, 2)
 		return
 	var ratio := Vector2(lerpf(.55, 1.0, t), maxf(.001, t))
 	_bounds = Rect2(HINGE, PAPER * ratio)

@@ -82,6 +82,9 @@ func _check_dashboard() -> void:
 	_check(parts.RankingSheet.visible and cabin._progress > 0 and cabin._progress < 1
 		and page.scale.is_equal_approx(cabin.visor.scale) and page.modulate.a < 1.0,
 		"Le contenu suit la charnière de la pochette pendant l’ouverture")
+	_check(page.oversampling_with_scale == CanvasItem.OVERSAMPLING_WITH_SCALE_DISABLED
+		and cabin.visor.oversampling_with_scale == CanvasItem.OVERSAMPLING_WITH_SCALE_DISABLED,
+		"Le texte garde la résolution de la fenêtre dès le début du dépliage")
 	await create_timer(.45).timeout
 	_check(game.get_node("%Guide").is_visible_in_tree() and page.material == cabin.visor.material
 		and page.scale == Vector2.ONE and cabin.visor.get_global_rect().encloses(page.get_global_rect()),

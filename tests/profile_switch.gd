@@ -137,6 +137,9 @@ func _exercise() -> void:
 		and cabin._parts.RankingSheet.visible and cabin._document == lobby
 		and not menu.is_visible_in_tree() and not game.get_node("%More").is_visible_in_tree(),
 		"La feuille du salon coop occupe le pare-soleil sans afficher les boutons de l’accueil")
+	_check(lobby.oversampling_with_scale == CanvasItem.OVERSAMPLING_WITH_SCALE_DISABLED
+		and lobby._content.oversampling_with_scale != CanvasItem.OVERSAMPLING_WITH_SCALE_ENABLED,
+		"Le salon coop hérite de la résolution de la feuille pendant son ouverture")
 	_check(lobby._mode_buttons[0].has_focus(), "Le clavier partagé est sélectionné à l’ouverture du salon")
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_check(lobby._mode_buttons[2].has_focus(), "La croix rejoint les modes réseau sur la même feuille")

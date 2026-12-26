@@ -37,7 +37,6 @@ func _fit(label: Label, width: int, px: int) -> void:
 
 func _setup_frame(title: String, close_text: String) -> void:
 	size = EXTENT
-	oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_header = _label(self, Rect2(0, 0, 550, 56), 42, INK, true)
 	_header.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT

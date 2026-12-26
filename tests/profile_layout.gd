@@ -146,6 +146,10 @@ func _exercise(game: Node) -> void:
 			"%s sélectionnable à la souris avec aperçu" % portrait.name)
 	await _capture("creation")
 	_check_picker(picker)
+	var folder: Control = picker._folder
+	var displayed := root.get_stretch_transform().get_scale() * folder.get_global_rect().size
+	_check(folder._view.size.x >= floori(displayed.x) and folder._view.size.y >= floori(displayed.y),
+		"La pochette du profil couvre sa taille en pixels sans agrandissement")
 	_click(create.get_global_rect())
 	await _capture("accueil")
 	_check(game.active_slot == 1 and game.profiles.get_profile(1) == {"name": PLAYER_NAME, "avatar": 0},

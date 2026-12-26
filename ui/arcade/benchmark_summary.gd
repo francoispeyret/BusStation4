@@ -17,6 +17,7 @@ var _captions := PackedStringArray()
 
 
 func present(report: Dictionary) -> void:
+	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var summary: Dictionary = report.get("summary", {})
 	var stages: Array = report.get("stages", [])
 	_values.clear()

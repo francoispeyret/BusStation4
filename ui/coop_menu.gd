@@ -52,7 +52,7 @@ func _ready() -> void:
 		_content.size = Vector2(1172, 585)
 		resized.connect(_arrange)
 		_arrange()
-	_content.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
+		_content.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
 	add_child(_content)
 	_title = Style.label("", 45, Pixel.PAPER, 700, 8)
 	_content.add_child(_title)
@@ -202,6 +202,7 @@ func _build_modes() -> void:
 			_modes_page.add_child(button)
 			_mode_buttons.append(button)
 			var art := TextureRect.new()
+			art.texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 			art.mouse_filter = Control.MOUSE_FILTER_IGNORE
