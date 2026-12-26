@@ -11,6 +11,7 @@ var _camera := Camera3D.new()
 var _mask := ShaderMaterial.new()
 var _coach := ""
 var _locked := false
+var viewpoint := Vector3(15, 9.5, -12)
 
 
 func _ready() -> void:
@@ -75,6 +76,6 @@ func _frame_bus() -> void:
 	for part: MeshInstance3D in _body.get_children():
 		bounds = bounds.merge(part.transform * part.get_aabb())
 	var pivot := bounds.get_center()
-	_camera.look_at_from_position(pivot + Vector3(15, 9.5, -12), pivot)
+	_camera.look_at_from_position(pivot + viewpoint, pivot)
 	var projected := _camera.transform.affine_inverse() * bounds
 	_camera.size = maxf(projected.size.y, projected.size.x / Vector2(_stage.size).aspect()) * 1.12

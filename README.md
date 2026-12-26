@@ -16,7 +16,7 @@ Si vous jouiez déjà, choisissez **Reprendre** sur le **profil 01** et donnez-l
 
 Pour changer de joueur depuis l’accueil, cliquez sur le **rétroviseur** en haut à droite. Il affiche le regard de votre avatar et vous ramène directement aux trois profils. Chaque profil conserve son bus, ses déblocages, ses objectifs, ses talents, ses scores et ses sauvegardes. Le son, l’affichage et les commandes restent communs à tous les joueurs.
 
-Sur le tableau de bord, choisissez **jouer** pour partir en solo ou **coop** pour jouer à deux. Le dossier à côté de chaque bouton ouvre les sauvegardes correspondantes. Les flèches en bas à gauche font défiler les véhicules. Cliquez sur le nom du bus pour parcourir les 19 modèles et choisir un véhicule débloqué.
+Sur le tableau de bord, choisissez **jouer** pour partir en solo ou **coop** pour jouer à deux. Le dossier à côté de chaque bouton ouvre les sauvegardes correspondantes. Les flèches en bas à gauche font défiler les véhicules. Cliquez sur la miniature ou le nom du bus pour parcourir les 19 modèles. Un cadenas sur la miniature signale un bus verrouillé. Le profil garde en mémoire le dernier bus jouable.
 
 Dépliez **Objectifs** ou **Classement** sous le pare-soleil. La flèche de la fiche, **Échap** ou **B / rond** la replie. Le klaxon au centre du volant, le sapin et les deux cadrans réagissent aussi au clic.
 
@@ -24,7 +24,7 @@ La maison en haut à gauche permet de revenir à l’accueil. La caméra met une
 
 La pastille rouge sur le **Garage** indique le nombre de points de talent à dépenser. Dans **Réglages → Audio**, ramenez le **Volume général** à zéro pour couper le son. Remontez-le pour retrouver le mixage de la musique et des effets sonores.
 
-Le bouton **+** regroupe le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits.
+Le bouton **+** fait glisser les touches du tableau de bord pour afficher le mode cinématique, le guide **Comment jouer**, les mises à jour, les performances et les crédits. La flèche de retour, **Échap** ou **B / rond** ramène aux commandes de départ. Le bouton rouge d’alimentation à droite permet de quitter le jeu sur les deux pages.
 
 En pause (**P** ou **Échap**) et en fin de course, ouvrez **Commandes** pour consulter les raccourcis du clavier ou de la manette et modifier les touches du clavier. **Plus** donne accès aux crédits, au test de performances en solo et au bouton **Quitter**.
 
@@ -38,7 +38,7 @@ Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revo
 
 Avec le **guidage**, le bus suit les virages automatiquement. Dirigez-le à gauche ou à droite pour éviter un obstacle, puis relâchez la direction. Le bus garde sa position sur la chaussée. Un appui prolongé s’arrête à la voie extérieure. Les esquives, les collisions et les glissades restent actives.
 
-- **En solo**, utilisez l’interrupteur **Guidage** au-dessus du sélecteur de bus. Il passe au vert quand le guidage est activé. Chaque profil garde son choix.
+- **En solo**, utilisez l’interrupteur **Guidage** au-dessus du sélecteur de bus. Le voyant vert s’allume quand la bascule est en position **I**. Chaque profil garde son choix.
 - **En coop locale ou en LAN**, chaque pilote a son bouton **Guidage** dans **Choix des bus**. Cliquez dessus ou appuyez sur une de vos touches de drift (**L1 / R1** ou **LB / RB** à la manette) avant le départ. En course, ces commandes retrouvent leur rôle d’esquive.
 
 Une sauvegarde conserve le réglage de chaque bus au moment de la course. En solo, une course guidée compte pour votre carrière et le classement local. Elle reste hors du classement mondial, même si le partage est activé.

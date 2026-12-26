@@ -125,24 +125,25 @@ func refresh() -> void:
 	var page := panel.visible
 	var extra_page := more and not page and not travelling
 	var main := not page and not more and location == 0 and not travelling and not lobby
-	var driving_seat: bool = home and main and not %Next.disabled
+	# La remise des clés conserve le cadrage extérieur jusqu’à la fin de la présentation.
+	var driving_seat: bool = home and ((main and not %Next.disabled) or extra_page)
 	if not driving_seat:
 		%Cockpit.release_layout(travelling)
-	board.visible = main or (home and extra_page)
+	board.visible = main
 	extra.visible = extra_page
-	fleet.visible = home and main
+	fleet.visible = home and (main or driving_seat)
 	$Dimmer.visible = page or not home
 	%ProfileMenu.visible = home and not menu.profile.is_empty()
-	%Quit.visible = (home and board.visible) or (not home and extra_page)
-	%HomeVersion.visible = home and %Quit.visible
-	%HomeTitle.visible = home and extra_page
+	%Quit.visible = driving_seat or (not home and extra_page)
+	%HomeVersion.visible = driving_seat
+	%HomeTitle.hide()
 	%Title.visible = not home
 	%CommandsButton.visible = not home
 	%Primary.visible = main
 	%LoadRun.visible = home and main
 	%LoadCoopRun.visible = home and main
 	%Coop.visible = home and main
-	%MoreBack.visible = not home
+	%MoreBack.visible = extra_page
 	%CinematicButton.visible = home
 	%Updates.visible = home
 	%More.text = "+" if home else "Plus"
@@ -169,7 +170,7 @@ func refresh() -> void:
 	var tab_x := inset + 40
 	for i in tabs.size():
 		var tab := tabs[i]
-		tab.visible = home or (i >= 3 and main)
+		tab.visible = (home and (tab != %More or not %Next.disabled)) or (not home and i >= 3 and main)
 		if home:
 			Pixel.button(tab, "gold" if i == _active else "cream", 41 if i == 5 else 30, 13)
 			_place(tab, tab_x, 26, TAB_W[i], 61)
@@ -179,15 +180,19 @@ func refresh() -> void:
 	if driving_seat or travelling:
 		var fit: Vector2 = Vector2.ONE * %Cockpit.fit(menu.size)
 		if travelling:
-			%Cockpit.arrange(menu.size / fit, true, fit / scale)
+			%Cockpit.arrange(menu.size / fit, false, true, fit / scale)
 			travel_frame(_station, _approach)
 			return
 		scale = fit
 		size = menu.size / scale
 		board.position = Vector2.ZERO
 		board.size = size
+		extra.position = Vector2.ZERO
+		extra.size = size
+		for tab: Button in [%WorkshopButton, %HangarTab, %Settings, %More]:
+			tab.visible = main
 		%Summary.hide()
-		%Cockpit.arrange(size)
+		%Cockpit.arrange(size, more)
 	elif home:
 		_home_actions(inset)
 	else:
@@ -208,16 +213,9 @@ func travel_frame(station: float, approach: float) -> void:
 func _home_actions(inset: float) -> void:
 	var vertical := (size.y - 720) * 0.5
 	_place(board, inset, vertical, 530, 568)
-	_place(extra, inset + 50, vertical + 266, 397, 330)
 	_place(%Summary, 552, 132, 640, 96)
 	%Summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	Pixel.label(%Summary, 29, 700, Pixel.PAPER, 7)
-	if more:
-		_place(%HomeTitle, 50, 128, 397, 99)
-		for i in 5:
-			_place([%CinematicButton, %HelpKeys, %Updates, %Benchmark, %Credits][i], 0, 65 * i, 397, 55)
-	_place(%Quit, inset + 48, size.y - 96, 144, 51)
-	_place(%HomeVersion, inset + 210, size.y - 86, 180, 34)
 	for i in 2:
 		var action: Button = [%Primary, %Coop][i]
 		Pixel.button(action, "solo" if i == 0 else "coop", 42, 22)

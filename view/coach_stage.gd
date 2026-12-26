@@ -142,8 +142,7 @@ func set_coach(id: String, locked := false, cockpit := false) -> void:
 				cancel_coach_unlock()
 			_requested = id
 			_requested_locked = locked
-			# La silhouette et la remise des clés conservent le cadrage extérieur.
-			_cockpit = cockpit and not locked
+			_cockpit = cockpit
 			if coach_id == id:
 				_displayed_locked = locked
 			if is_node_ready() and (not _showroom or reduced_motion) and coach_id != id:
@@ -324,7 +323,7 @@ func restore_motion(run: Run, data: Variant) -> void:
 
 func render_run(run: Run, showroom := false, shared_light: Daylight = null, shared_camera: Camera3D = null) -> void:
 	_update_selection(showroom)
-	var locked := showroom and _displayed_locked
+	var locked := showroom and not _cockpit and _displayed_locked
 	var unlocking := locked and coach_id == _unlocking_coach
 	var masked := locked and (not unlocking or _unlock_progress <= UNLOCK_COLOR_START)
 	_set_silhouette(masked)

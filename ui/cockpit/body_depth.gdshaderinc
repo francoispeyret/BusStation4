@@ -1,5 +1,12 @@
 global uniform vec3 cabin_direction;
 
+// Les deux glissières sont derrière les bords de la console. L’ouverture
+// du bas s’arrête avant Quitter, y compris dans la passe d’ombres.
+float strip_margin(vec2 position) {
+	float right = position.y > -3.08 ? 7.97 : 6.74;
+	return min(position.x + .22, right - position.x);
+}
+
 // Convention commune aux occultants et aux récepteurs. La teinte la plus
 // claire désigne la face la plus proche du soleil. Le fond libre vaut zéro.
 float body_depth(vec3 position) {

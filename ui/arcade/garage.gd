@@ -102,8 +102,11 @@ func refresh(state: Run) -> void:
 	state.guidance_enabled = %CabinetOptions.guidance_enabled
 	%Guidance.sync(state.guidance_enabled)
 	var locked: bool = revealing or not %CabinetOptions.is_coach_unlocked(preview_coach)
-	%Road.set_coach(preview_coach, locked, _cockpit)
+	# À l’accueil, seule la remise des clés quitte le poste de conduite.
+	%Road.set_coach(preview_coach, locked, _cockpit and not revealing)
 	var index := _coach_index(preview_coach)
+	if _cockpit and not revealing:
+		%Cockpit.set_coach(fleet[index], locked)
 	%Coach.text = fleet[index].name
 	var px := Pixel.font_size(30)
 	while px > 15 and Pixel.font(700).get_string_size(%Coach.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 196:

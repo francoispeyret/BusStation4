@@ -4,6 +4,7 @@ render_mode unshaded, cull_disabled, fog_disabled;
 #include "res://ui/cockpit/body_depth.gdshaderinc"
 
 uniform float caster_id = 0.0;
+uniform bool key_strip = false;
 varying vec3 position_in_bus;
 
 void vertex() {
@@ -16,5 +17,8 @@ void vertex() {
 }
 
 void fragment() {
+	if (key_strip && strip_margin(position_in_bus.xy) < .0) {
+		discard;
+	}
 	ALBEDO = clamp(vec3(body_depth(position_in_bus), position_in_bus.z / 8.0, caster_id), .0, 1.0);
 }

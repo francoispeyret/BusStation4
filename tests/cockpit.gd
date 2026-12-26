@@ -28,9 +28,9 @@ func _click(button: Button) -> void:
 
 func _key_layout() -> Dictionary:
 	var layout := {}
-	for id in [&"Play", &"Load", &"Workshop", &"Settings", &"Coop", &"LoadCoop", &"Hangar", &"More", &"Keybeds"]:
+	for id in [&"Play", &"Load", &"Workshop", &"Settings", &"Coop", &"LoadCoop", &"Hangar", &"More", &"Quit", &"Keybeds"]:
 		layout[id] = cabin._parts[id].global_transform
-	for path in ["%Primary", "%LoadRun", "%WorkshopButton", "%Settings", "%Coop", "%LoadCoopRun", "%HangarTab", "%More"]:
+	for path in ["%Primary", "%LoadRun", "%WorkshopButton", "%Settings", "%Coop", "%LoadCoopRun", "%HangarTab", "%More", "%Quit"]:
 		layout[path] = game.get_node(path).get_global_rect()
 	return layout
 
@@ -40,6 +40,47 @@ func _check_fixed_keys(rest: Dictionary, phase: String) -> void:
 	for delay in [.10, .38]:
 		await create_timer(delay).timeout
 		_check(_key_layout() == rest, "Touches, socle et zones de clic fixes pendant " + phase)
+
+
+func _check_dashboard() -> void:
+	var parts: Dictionary = cabin._parts
+	var guidance := game.get_node("%Guidance") as Button
+	var more := game.get_node("%More") as Button
+	var back := game.get_node("%MoreBack") as Button
+	_check(not parts.GuideLamp.visible and parts.Rocker.rotation.y < 0, "Interrupteur au repos")
+	_click(guidance)
+	await create_timer(.24).timeout
+	_check(parts.GuideLamp.visible and parts.Rocker.rotation.y > 0 and game.run.guidance_enabled,
+		"Le guidage bascule sur I et allume son voyant")
+	_click(guidance)
+	await create_timer(.24).timeout
+	_check(not parts.GuideLamp.visible and parts.Rocker.rotation.y < 0 and not game.run.guidance_enabled,
+		"Le guidage revient sur O et éteint son voyant")
+	var fixed: Transform3D = parts.Quit.transform
+	var start: float = parts.Play.position.x
+	_click(more)
+	cabin._slide.custom_step(.18)
+	_check(parts.Play.visible and parts.Cinematic.visible and parts.Play.position.x < start
+		and parts.Cinematic.position.x > cabin._rest.Cinematic.x and parts.Quit.transform == fixed,
+		"Les deux séries de touches coulissent à mi-course sans déplacer Quitter")
+	var halfway: Vector3 = parts.Cinematic.position
+	_click(back)
+	_check(parts.Cinematic.position.is_equal_approx(halfway), "Le retour inverse le mouvement sans saut")
+	await create_timer(.45).timeout
+	_check(parts.Play.visible and not parts.Cinematic.visible and is_equal_approx(parts.Play.position.x, start),
+		"Après inversion, les touches initiales retrouvent leur place")
+	_click(more)
+	await create_timer(.45).timeout
+	_check(not parts.Play.visible and parts.Cinematic.visible and parts.Back.visible and parts.Quit.transform == fixed,
+		"Les rubriques de Plus remplacent le départ sur les glissières")
+	_click(game.get_node("%HelpKeys"))
+	await process_frame
+	_check(game.get_node("%Guide").is_visible_in_tree(), "Le bouton 3D ouvre Comment jouer")
+	_click(game.get_node("%PanelBack"))
+	_check(cabin.visible and parts.Help.visible and game.get_node("%HelpKeys").has_focus(),
+		"Le retour du guide restitue les commandes de Plus et le focus")
+	_click(back)
+	await create_timer(.45).timeout
 
 
 func _check_travel() -> void:
@@ -223,6 +264,7 @@ func _run() -> void:
 		await _check_piece_shadows()
 		await _check_light()
 	_check_travel()
+	await _check_dashboard()
 	_click(cabin.get_node("Horn"))
 	cabin._process(.05)
 	_check(parts.Horn.scale.x < 1 and game.get_node("%Audio").cue.stream == game.get_node("%Audio").HORN,
@@ -245,7 +287,7 @@ func _run() -> void:
 	_click(cabin.get_node("Ranking"))
 	await _check_fixed_keys(keys, "l’ouverture du classement")
 	_check(not parts.ObjectiveSheet.visible and parts.RankingSheet.visible, "Passage au classement")
-	_check(cabin.visor.get_global_rect().end.y < game.get_node("%Quit").get_global_rect().position.y,
+	_check(cabin.visor.get_global_rect().end.y < game.get_node("%Guidance").get_global_rect().position.y,
 		"Le classement se déplie au-dessus des commandes du tableau de bord")
 	_click(cabin.visor.get_node("Close"))
 	await _check_fixed_keys(keys, "le repli du classement")
@@ -259,8 +301,16 @@ func _run() -> void:
 	_click(cabin.visor.get_node("Close"))
 	_check(not cabin.visor.visible, "Fermeture immédiate")
 	_click(game.get_node("%Previous"))
-	_check(cabin.visible and game.get_node("%Primary").disabled, "Les flèches restent en place sur un bus verrouillé")
+	_check(cabin.visible and game.get_node("%Primary").disabled and parts.Lock.visible
+		and cabin._preview._coach == game.garage.preview_coach and cabin._preview._coach != "alpin",
+		"Le sélecteur montre la miniature verrouillée, distincte du bus jouable")
+	_click(game.get_node("%More"))
+	_check(parts.Cinematic.visible and not parts.Play.visible and game.get_node("%CinematicButton").disabled
+		and game.get_node("%HelpKeys").has_focus(), "Plus sans animation ignore la cinématique verrouillée")
+	_click(game.get_node("%MoreBack"))
 	_click(game.get_node("%Next"))
+	_check(parts.Play.visible and not parts.Lock.visible and cabin._preview._coach == "alpin",
+		"Retour immédiat au premier bus jouable")
 	_click(game.get_node("%Primary"))
 	_check(game.screen == game.Screen.DRIVING and not cabin.is_visible_in_tree()
 		and cabin._view.render_target_update_mode == SubViewport.UPDATE_DISABLED

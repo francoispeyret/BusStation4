@@ -110,7 +110,7 @@ class Part:
         self.skin([([(x+v*width*.5*nx, y+v*width*.5*ny) for (x,y),(nx,ny) in zip(pts,normals)],
                     d+z*width*.5, rgb(color,k)) for v,z,k in profile], False, closed)
 
-    def label(self, text, x, y, px, d, color):
+    def label(self, text, x, y, px, d, color, max_width=None):
         # Faces de lettrage en relief. Pas de parois invisibles par glyphe.
         curve = bpy.data.curves.new("Quicksand", "FONT")
         curve.font, curve.body, curve.resolution_u = font, text, 2
@@ -122,9 +122,10 @@ class Part:
         lo = Vector((min(v.co.x for v in mesh.vertices), min(v.co.y for v in mesh.vertices)))
         hi = Vector((max(v.co.x for v in mesh.vertices), max(v.co.y for v in mesh.vertices)))
         center = (lo+hi)*.5
+        scale = min(1, max_width / (hi.x-lo.x)) if max_width else 1
         base = len(self.verts)
         for v in mesh.vertices:
-            self.vertex((x+v.co.x-center.x, y-v.co.y+center.y), d, color)
+            self.vertex((x+(v.co.x-center.x)*scale, y-(v.co.y-center.y)*scale), d, color)
         for f in mesh.polygons:
             self.faces.append([base+i for i in f.vertices])
         evaluated.to_mesh_clear()
@@ -282,8 +283,11 @@ def wheel():
 
 
 def controls():
-    p = Part("Sockets")
-    sockets = Part("Keybeds", 1223, 775, 55)
+    # Deux glissières, la seconde s’arrête avant la touche d’alimentation.
+    p = Part("Keybeds", 1223, 775, 55)
+    for x,y,w in [(813,677,819), (813,777,696), (1511,777,121)]:
+        p.box(x,y,w,97,20,53,SHADE,3,5)
+    p.finish()
     for name,x,y,w,h,color,icon,text,px in [
         ("Play",821,683,217,84,"de5100","person","jouer",39),
         ("Coop",821,782,217,84,"00b2e8","group","coop",39),
@@ -292,37 +296,90 @@ def controls():
         ("Workshop",1156,683,221,84,CREAM,"spanner","Garage",32),
         ("Hangar",1156,782,221,84,CREAM,"hangar","Hangar",32),
         ("Settings",1393,683,231,84,CREAM,"settings","Réglages",32),
-        ("More",1393,782,231,84,CREAM,"","",0),
-        ("Quit",82,655,124,39,"543249","","Quitter",19),
-        ("Guidance",46,712,127,61,CREAM,"","Guidage",18),
-        ("Selector",14,791,171,54,CREAM,"","",0),
+        ("More",1393,782,108,84,CREAM,"","",0),
+        ("Quit",1516,782,108,84,"ae273c","power","",0),
+        ("Cinematic",821,683,319,84,"ffbb34","film","Mode cinématique",29),
+        ("Help",1156,683,240,84,CREAM,"help","Comment jouer",28),
+        ("Updates",1412,683,212,84,CREAM,"download","Mises à jour",28),
+        ("Benchmark",821,782,319,84,CREAM,"gauge","Performances",31),
+        ("Credits",1156,782,221,84,CREAM,"star","Crédits",32),
+        ("Back",1393,782,108,84,"008c89","back","",0),
     ]:
         cx,cy = x+w/2, y+h/2
         r = 19 if w>200 else 14
-        base = sockets if x > 800 else p
-        base.plate(rounded(x-5,y-3,w+10,h+15,r+5,4),53,SHADE)
-        base.plate(rounded(x-1,y+2,w+2,h+6,r+1,4),60,rgb(color,.43))
         key = Part(name,cx,cy,67)
+        key.plate(rounded(x,y+3,w,h+4,r,4),60,rgb(color,.43))
         key.box(x,y,w,h,r,70,color,5,5)
-        ink = INK if color == CREAM else WHITE
+        ink = INK if color == CREAM or name == "Cinematic" else WHITE
+        margin = 31 if px in (28,29) else (40 if name == "Settings" else 45)
         if icon:
-            key.icon(icon,x+(40 if name == "Settings" else 45) if text else cx,cy,45 if name=="Coop" else 40,72,ink)
+            size = 33 if px in (28,29) else (45 if name == "Coop" else 40)
+            key.icon(icon,x+margin if text else cx,cy,size,72,ink,2.6 if name in ("Quit","Back") else 2.1)
         if text:
-            key.label(text,cx+(26 if icon else 0),cy-(16 if name=="Guidance" else 0),px,73,ink)
+            key.label(text,cx+(20 if margin == 31 else 26),cy,px,73,ink,w-margin-39)
         if name == "More":
             for dx,dy in [(36,7),(7,36)]:
                 key.box(cx-dx/2,cy-dy/2,dx,dy,3,73,INK,1,3)
-        if name == "Selector":
-            for s in (-1,1):
-                key.line([(cx+s*63,cy-8),(cx+s*71,cy),(cx+s*63,cy+8)],5,73,INK)
         key.finish()
+    # Petit écran encastré et flèches latérales. La vignette provient de la flotte Godot.
+    p = Part("Sockets")
+    p.box(9,729,176,124,19,51,SHADE,5)
+    p.box(29,645,171,84,19,51,SHADE,5)
     p.finish()
-    sockets.finish()
-    for active in (False,True):
-        p = Part("GuideOn" if active else "GuideOff",109,752,74)
-        p.box(81,740,56,24,12,74,"008c82" if active else INK,3)
-        p.disk(125 if active else 93,752,10,78,WHITE,3,20)
-        p.finish()
+    p = Part("Selector",97,790,67)
+    p.box(13,733,168,113,16,67,CREAM,5,5)
+    p.box(36,740,122,71,11,69,"ad7548",4)
+    p.box(38,742,118,67,10,71,"443041",3)
+    p.plate(rounded(41,745,112,61,8),72,"b2ded7")
+    p.plate([(42,793),(152,793),(152,800),(147,805),(48,805),(42,800)],72.2,"82b2ac")
+    for s in (-1,1):
+        p.line([(97+s*67,766),(97+s*75,775),(97+s*67,784)],5,73,INK)
+    p.finish()
+    p = Part("Lock",143,790,76)
+    p.line([(137,787),(137,781),(139,777),(143,776),(147,777),(149,781),(149,787)],6,75,DARK)
+    p.line([(137,787),(137,781),(139,777),(143,776),(147,777),(149,781),(149,787)],3,76,WHITE)
+    p.box(131,784,24,19,4,77,DARK,2,3)
+    p.box(133,786,20,15,3,79,GOLD,2,3)
+    p.disk(143,792,3,80,INK,1,10)
+    p.line([(143,793),(143,798)],3,81,INK)
+    p.finish()
+
+
+def guidance():
+    p = Part("Guidance",114,685,60)
+    p.box(33,648,163,75,15,59,"c78d59",5)
+    p.box(34,648,161,71,15,63,CREAM,4)
+    p.label("Guidage",100,664,21,65,INK)
+    p.disk(159,664,9,65,"976244",2,18)
+    p.disk(159,664,7,67,SHADE,1,18)
+    p.disk(159,664,5.6,69,"475252",2,18)
+    p.box(54,677,121,37,10,66,"8c5744",3)
+    p.box(56,678,117,35,9,68,SHADE,3)
+    p.finish()
+    p = Part("GuideLamp",159,664,70)
+    p.disk(159,664,6,70,"23fda3",1.8,20)
+    p.disk(157.4,662,1.8,71,WHITE,.6,10)
+    p.finish()
+    # Bascule à deux ailes sur un axe vertical. Le côté enfoncé rentre
+    # dans le logement, le chant opposé laisse voir la tranche de bakélite.
+    p = Part("Rocker",114.5,695.5,69)
+    def wing(x,y,w,h,r):
+        ring = rounded(x,y,w,h,r,3)
+        return ring[:4] + [(114.5,y+h)] + ring[4:12] + [(114.5,y)] + ring[12:]
+    face = wing(66,684,97,23,5)
+    p.skin([(wing(63,681,103,29,6),54,"201324"),
+            (wing(61,680,107,31,7),72,"87556a"),
+            (wing(64,682,101,27,6),76,"623e4f"),
+            (face,77,"402635")],cap=False)
+    p.plate(face[4:14],77,"502c43")
+    p.plate(face[13:] + face[:5],77,"502c43")
+    p.line(oval(86,695.5,6,6,16),2.6,78,CREAM,True)
+    p.box(141,689,3,13,1.5,78,WHITE,.8,2)
+    for x in (110,114.5,119):
+        p.line([(x,687),(x,704)],2,78,"a07378",relief=True)
+    for v in p.verts:
+        v.y -= .21 * abs(v.x)
+    p.finish()
 
 
 def mirror():
@@ -398,12 +455,13 @@ coachwork.build(Part("Coachwork"))
 dashboard()
 wheel()
 controls()
+guidance()
 mirror()
 papers()
 # Les variantes et les panneaux sont pilotés dans Godot.
 for name, degrees in [("Speed", 258), ("Fuel", 314)]:
     bpy.data.objects[name].rotation_euler.y = radians(degrees)
-for name in ("GuideOn","ObjectiveSheet","RankingSheet"):
+for name in ("GuideLamp","Lock","ObjectiveSheet","RankingSheet","Cinematic","Help","Updates","Credits","Benchmark","Back"):
     bpy.data.objects[name].hide_set(True)
 if "--" in sys.argv:
     camera = bpy.data.cameras.new("Poste de conduite")

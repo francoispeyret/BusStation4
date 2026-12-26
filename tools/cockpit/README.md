@@ -11,11 +11,17 @@ godot --rendering-method forward_plus --script res://tests/cockpit.gd
 godot --rendering-method gl_compatibility --script res://tests/cockpit.gd
 ```
 
-Le script `build.py` produit `assets/cockpit.glb` à partir des contours de `icons.svg` et de [Quicksand](https://github.com/google/fonts/tree/main/ofl/quicksand) à la graisse 700. La police et sa licence sont dans `assets/fonts/` et `credits/`. Les lettres sont des faces en relief, les touches sont biseautées et les parties fixes partagent leurs couleurs de sommet. Le modèle complet compte 22 426 triangles, variantes et fiches repliées comprises. Le massif de 360 triangles est dans `assets/cockpit-horizon.glb`.
+Le script `build.py` produit `assets/cockpit.glb` à partir des contours de `icons.svg` et de [Quicksand](https://github.com/google/fonts/tree/main/ofl/quicksand) à la graisse 700. La police et sa licence sont dans `assets/fonts/` et `credits/`. Les lettres sont des faces en relief, les touches sont biseautées et les parties fixes partagent leurs couleurs de sommet. Le modèle complet compte 27 951 triangles, les deux pages de la console et les fiches repliées comprises. Le massif de 360 triangles est dans `assets/cockpit-horizon.glb`.
 
 Le repère de dessin fait 1 670 × 940 unités. Les UV de chaque pièce reprennent ce repère, sauf ceux du rétroviseur qui cadrent le portrait. Les pivots permettent de déplacer chaque pièce indépendamment. Le script `ui/cockpit/cockpit.gd` retrouve ces pièces par nom, cale les zones de clic sur leur projection orthographique et désactive la vue à la fin du trajet ou au départ en course. Les contrôles natifs transmettent toujours les actions au menu. La caméra en perspective de `view/coach_camera.gd` suit la route derrière le pare-brise transparent.
 
-Pour modifier les dimensions d’une touche, ajuster également son rectangle dans `arrange`. À l’ouverture du classement, le pare-soleil se relève selon la place disponible au-dessus de Quitter. Les touches, leurs logements et leurs zones de clic gardent leurs dimensions et leur position. Les coordonnées du regard de chaque avatar figurent dans `ui/cockpit/reflection.gd`. Les textes des fiches, les boutons de pagination et les statistiques sont gérés par `ui/cockpit/visor.gd`.
+À l’ouverture du classement, le pare-soleil se relève selon la place disponible au-dessus de Guidage. Les touches, leurs logements et leurs zones de clic gardent leurs dimensions et leur position. Les coordonnées du regard de chaque avatar figurent dans `ui/cockpit/reflection.gd`. Les textes des fiches, les boutons de pagination et les statistiques sont gérés par `ui/cockpit/visor.gd`.
+
+## Console et sélecteur
+
+Chaque touche de la console a son pivot au centre de la face avant. Godot calcule la zone de clic à partir du bord gauche et du bord supérieur du maillage. Les touches des deux pages partagent deux glissières de 819 et 696 unités de dessin. La seconde laisse la touche Quitter fixe. Pour ajuster les glissières, modifier ensemble les logements de `controls()`, les courses de `_pose_keys()` et les limites de `strip_margin()`, communes au rendu et aux ombres. Blender masque les touches secondaires dans la scène de travail. Godot masque la page inactive à la fin de chaque glissement.
+
+La bascule `Rocker` pivote sur son axe vertical. `GuideLamp` et le halo du support suivent le guidage du profil. La miniature de `Selector` réutilise la vue du catalogue, rendue une seule fois par changement de modèle. Le cadenas de la touche suit le bus prévisualisé. La vue extérieure avec son grand cadenas reste réservée à la remise des clés et au salon coop.
 
 ## Carrosserie et ombres
 

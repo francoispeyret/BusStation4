@@ -229,7 +229,8 @@ func show_credits() -> void:
 
 
 func focus_entry() -> void:
-	for button: Button in [%MoreBack, %CinematicButton, %HelpKeys, %Primary, %Next, %CommandsButton, %Scores]:
+	var first: Button = %CinematicButton if home else %MoreBack
+	for button: Button in [first, %HelpKeys, %Primary, %Next, %CommandsButton, %Scores]:
 		if button.is_visible_in_tree() and not button.disabled:
 			button.grab_focus()
 			return

@@ -157,11 +157,26 @@ func _check_menus(arcade: Node) -> void:
 	_check(not settings_button.has_node("GamepadPrompt"), "Le focus du bureau reprend son style d’origine")
 	_tap(JOY_BUTTON_A)
 	await process_frame
-	_check(arcade.get_node("%More").is_visible_in_tree() and arcade.get_node("%Credits").is_visible_in_tree()
-		and not primary.is_visible_in_tree(), "A ouvre les commandes de Plus")
+	_check(arcade.get_node("%CinematicButton").has_focus() and arcade.get_node("%Cockpit").is_visible_in_tree()
+		and not more.is_visible_in_tree() and not primary.is_visible_in_tree(),
+		"A ouvre Plus dans la cabine et sélectionne Mode cinématique")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(arcade.get_node("%Benchmark").has_focus(), "La croix descend de la cinématique à Performances")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(arcade.get_node("%Credits").has_focus(), "La croix rejoint Crédits à droite de Performances")
+	_tap(JOY_BUTTON_DPAD_UP)
+	_check(arcade.get_node("%HelpKeys").has_focus(), "La croix remonte à Comment jouer")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(arcade.get_node("%MoreBack").has_focus(), "La flèche de retour suit Crédits")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(arcade.get_node("%Quit").has_focus(), "La croix passe de Retour à Quitter")
+	_tap(JOY_BUTTON_DPAD_UP)
+	_check(arcade.get_node("%Updates").has_focus(), "La croix remonte de Quitter à Mises à jour")
 	_tap(JOY_BUTTON_B)
 	await process_frame
-	_check(root.gui_get_focus_owner() == more and not arcade.get_node("%Credits").is_visible_in_tree(),
+	_check(more.has_focus() and not arcade.get_node("%MoreBack").is_visible_in_tree()
+		and not arcade.get_node("%Credits").is_visible_in_tree(),
 		"B ferme les commandes secondaires et revient à Plus")
 	_tap(JOY_BUTTON_DPAD_UP)
 	_tap(JOY_BUTTON_DPAD_LEFT)

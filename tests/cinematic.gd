@@ -30,16 +30,16 @@ func _press_key(code: Key) -> void:
 
 
 func _check_launcher(menu: Control, launcher: Button) -> void:
-	var board: Control = menu.get_node("Layout/Board")
+	var board: Control = menu.get_node("%Cockpit")
 	var rect := launcher.get_global_rect()
-	_check(launcher.is_visible_in_tree() and not launcher.disabled and rect.has_area()
+	_check(board.is_visible_in_tree() and launcher.is_visible_in_tree() and not launcher.disabled and rect.has_area()
 		and menu.get_global_rect().encloses(rect) and board.get_global_rect().encloses(rect),
 		"Le mode cinématique est accessible dans le menu Plus de l’accueil")
-	for name_: String in ["PlayTab", "WorkshopButton", "Benchmark", "Credits", "Updates", "HelpKeys", "More", "Quit"]:
+	for name_: String in ["Guidance", "Garage", "Benchmark", "Credits", "Updates", "HelpKeys", "MoreBack", "Quit"]:
 		var button: Button = menu.get_node("%" + name_)
 		_check(button.is_visible_in_tree() and not rect.intersects(button.get_global_rect()),
 			"Le bouton cinématique laisse le bouton %s accessible" % name_)
-	menu.get_node("%More").grab_focus()
+	menu.get_node("%MoreBack").grab_focus()
 	var visited: Array[Control] = []
 	var focus := root.gui_get_focus_owner()
 	while focus != null and focus not in visited:

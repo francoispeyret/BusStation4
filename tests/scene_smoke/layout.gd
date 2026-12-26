@@ -39,7 +39,9 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 		_check(tab.icon is DPITexture and tab.icon_alignment == HORIZONTAL_ALIGNMENT_LEFT,
 			"Une icône SVG précède le titre de l’onglet %s" % tab.text)
 	_check(hangar.text == "Hangar" and not hangar.has_node("Wip"), "Onglet Hangar sans badge")
-	_check(not menu.get_node("%HomeTitle").is_visible_in_tree(), "Jouer sans logo à %s" % window_size)
+	_check(menu.get_node("%Cockpit").is_visible_in_tree() and not menu.get_node("%HomeTitle").is_visible_in_tree()
+		and not home.is_visible_in_tree() and not menu.get_node("%Scores").is_visible_in_tree(),
+		"Accueil dans la cabine sans logo ni bandeau à %s" % window_size)
 	for node_name in ["Coach", "CoachIndex", "HomeVersion"]:
 		var control: Control = menu.get_node("%" + node_name)
 		_check(control.is_visible_in_tree() and menu.get_global_rect().encloses(control.get_global_rect()),
@@ -70,12 +72,12 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 		and load_solo.get_global_rect().size == load_coop.get_global_rect().size and load_solo.position.x == load_coop.position.x
 		and load_solo.position.y == primary.position.y and load_coop.position.y == coop.position.y,
 		"Les départs et leurs dossiers sont alignés à %s" % window_size)
-	var main := ["Primary", "LoadRun", "Coop", "LoadCoopRun", "Guidance", "Previous", "Garage", "Next"]
-	var extra := ["HelpKeys", "Updates", "Benchmark", "Credits", "CinematicButton"]
-	var common := ["PlayTab", "WorkshopButton", "HangarTab", "Scores", "Settings", "More", "Quit"]
+	var main := ["Primary", "LoadRun", "Coop", "LoadCoopRun", "WorkshopButton", "HangarTab", "Settings", "More"]
+	var extra := ["CinematicButton", "HelpKeys", "Updates", "Benchmark", "Credits", "MoreBack"]
+	var common := ["Guidance", "Previous", "Garage", "Next", "Quit"]
 	var cockpit := ["Cockpit/Ranking", "Cockpit/Objectives", "Cockpit/Pine", "Cockpit/Horn",
-		"Cockpit/Speed", "Cockpit/Fuel", "WorkshopButton", "HangarTab", "Settings", "More", "Quit"]
-	_check_buttons(menu, window_size, main + cockpit)
+		"Cockpit/Speed", "Cockpit/Fuel"]
+	_check_buttons(menu, window_size, main + common + cockpit)
 	var guidance: Button = menu.get_node("%Guidance")
 	var inactive := guidance.icon
 	_check(guidance.get_global_rect().end.y < menu.get_node("%Previous").global_position.y
@@ -87,19 +89,45 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	_check(not guidance.button_pressed and guidance.icon == inactive, "Le second clic désactive le guidage")
 	for node_name in extra:
 		_check(not menu.get_node("%" + node_name).is_visible_in_tree(), "%s attend l’ouverture de Plus" % node_name)
+	var fixed := {}
+	for node_name in common:
+		fixed[node_name] = menu.get_node("%" + node_name).get_global_rect()
+	var more_rect := more.get_global_rect()
+	var top := primary.get_global_rect()
+	var back: Button = menu.get_node("%MoreBack")
 	more.grab_focus()
 	_key(KEY_ENTER, true)
 	_key(KEY_ENTER, false)
 	await _tree.process_frame
 	for node_name in main:
 		_check(not menu.get_node("%" + node_name).is_visible_in_tree(), "Plus masque %s" % node_name)
-	_check(menu.get_node("%HomeTitle").is_visible_in_tree() and version.is_visible_in_tree()
-		and not menu.get_node("%Fleet").is_visible_in_tree(), "Plus conserve le logo et la version")
-	_check_buttons(menu, window_size, extra + common)
+	_check(menu.get_node("%Cockpit").is_visible_in_tree() and menu.get_node("%Fleet").is_visible_in_tree()
+		and version.is_visible_in_tree() and not menu.get_node("%HomeTitle").is_visible_in_tree()
+		and not home.is_visible_in_tree() and not menu.get_node("%Scores").is_visible_in_tree(),
+		"Plus conserve la cabine sans logo ni bandeau à %s" % window_size)
+	_check(menu.get_node("%CinematicButton").has_focus(), "Plus sélectionne la cinématique à %s" % window_size)
+	for node_name in common:
+		_check(menu.get_node("%" + node_name).get_global_rect().is_equal_approx(fixed[node_name]),
+			"Plus conserve la zone de clic de %s à %s" % [node_name, window_size])
+	_check(back.get_global_rect().is_equal_approx(more_rect) and more_rect.end.x <= fixed.Quit.position.x,
+		"Retour remplace Plus à gauche de Quitter à %s" % window_size)
+	for row in [["CinematicButton", "HelpKeys", "Updates"], ["Benchmark", "Credits", "MoreBack", "Quit"]]:
+		var y := top.get_center().y if row[0] == "CinematicButton" else more_rect.get_center().y
+		var left := top.position.x - 1.0
+		for node_name in row:
+			var rect: Rect2 = menu.get_node("%" + node_name).get_global_rect()
+			_check(is_equal_approx(rect.get_center().y, y) and rect.position.x >= left,
+				"%s est aligné dans sa rangée à %s" % [node_name, window_size])
+			left = rect.end.x
+	_check_buttons(menu, window_size, extra + common + cockpit)
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
 	await _tree.process_frame
-	_check(primary.is_visible_in_tree() and _tree.root.gui_get_focus_owner() == more, "Retour de Plus au bouton d’origine")
+	_check(primary.is_visible_in_tree() and more.has_focus(), "Échap revient au bouton Plus")
+	_click(more)
+	_click(back)
+	_check(primary.is_visible_in_tree() and more.has_focus() and not back.is_visible_in_tree(),
+		"La flèche de retour referme Plus au clic à %s" % window_size)
 
 
 func check_resize(menu: Control) -> void:

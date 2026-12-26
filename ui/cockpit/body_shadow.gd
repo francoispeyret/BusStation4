@@ -11,6 +11,7 @@ const FREE_STANDING := [&"Wheel", &"Horn", &"Visor", &"Mirror", &"Pine",
 var interior := SubViewport.new()
 var _camera := Camera3D.new()
 var _depth := ShaderMaterial.new()
+var _strip: ShaderMaterial
 var _casters: Dictionary[MeshInstance3D, MeshInstance3D] = {}
 var _roof: Array[StringName] = []
 var _offsets := Vector4.ZERO
@@ -25,6 +26,8 @@ func setup(body: MeshInstance3D) -> void:
 	render_target_update_mode = UPDATE_DISABLED
 	_prepare_camera(self, _camera, SUN, SPAN)
 	_depth.shader = preload("res://ui/cockpit/body_depth.gdshader")
+	_strip = _depth.duplicate()
+	_strip.set_shader_parameter(&"key_strip", true)
 	body.reparent(self, false)
 	body.material_override = _depth
 	body.layers = SUN
@@ -50,7 +53,7 @@ func _prepare_camera(view: SubViewport, camera: Camera3D, mask: int, extent: flo
 	view.add_child(camera)
 
 
-func track(part: MeshInstance3D, roof: bool, material: ShaderMaterial) -> void:
+func track(part: MeshInstance3D, roof: bool, material: ShaderMaterial, sliding: bool) -> void:
 	# La planche et les supports fixes sont des surfaces réceptrices. Les inclure
 	# dans la passe solaire occulterait toutes les commandes côté pare-brise.
 	if part.name in [&"Roof", &"LeftPost", &"RightPost", &"Dashboard", &"Sockets", &"Keybeds", &"Glass"]:
@@ -60,7 +63,7 @@ func track(part: MeshInstance3D, roof: bool, material: ShaderMaterial) -> void:
 	caster.mesh = part.mesh
 	caster.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	caster.layers = BOUNCE
-	caster.material_override = _depth
+	caster.material_override = _strip if sliding else _depth
 	var index := FREE_STANDING.find(part.name)
 	if index >= 0:
 		# La carte solaire identifie chaque pièce en bleu afin d’ignorer

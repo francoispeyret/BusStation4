@@ -64,6 +64,7 @@ func check_fleet(arcade: Node) -> void:
 	var options := arcade.get_node("%CabinetOptions")
 	var reduced_motion: CheckButton = arcade.get_node("%CabinetOptions").get_node("%ReducedMotion")
 	reduced_motion.button_pressed = true
+	var framing: Transform3D = stage.camera.transform
 	_check(fleet.size() == Store.COACHES.size(), "Chaque bus du garage est visible dans le sélecteur")
 	_check("mue" in Store.COACHES and "bloc" in Store.COACHES, "Les deux bus de récupération figurent au garage")
 	for id in ["dragon", "licorne", "neon", "dragster", "militaire", "crs", "pompier"]:
@@ -79,6 +80,9 @@ func check_fleet(arcade: Node) -> void:
 				"Nom et numéro du bus %d dans le sens %d" % [current + 1, direction])
 			_check(primary.disabled == locked and options.is_coach_unlocked(spec.id) != locked,
 				"Disponibilité du bus %d dans le sens %d" % [current + 1, direction])
+			_check(arcade.get_node("%Cockpit").is_visible_in_tree() and stage.camera.transform.is_equal_approx(framing)
+				and not stage.coach.visible and not stage._garage_padlock.visible,
+				"Le sélecteur conserve la vue conducteur sans cadenas pour " + spec.name)
 			if spec.id in [Store.ALIEN_LEGACY_REWARD_COACH, Store.ALIEN_REWARD_COACH]:
 				var expected_index := 6 if spec.id == Store.ALIEN_REWARD_COACH else 5
 				_check(current == expected_index and primary.tooltip_text == "Vaincs l’Alien pour débloquer ce bus.",
@@ -92,11 +96,9 @@ func check_fleet(arcade: Node) -> void:
 				_check(Store.new(arcade.storage_dir).values.coach == last_available, "Dernier bus jouable mémorisé")
 				var body: MeshInstance3D = stage.coach.get_child(0)
 				_check(body.mesh != null and body.mesh.resource_name == spec.id, "Carrosserie de " + spec.name)
-				var padlock: Node3D = stage.get_node_or_null("GaragePadlock")
 				var coat := body.get_active_material(0) as ShaderMaterial
 				var masked := coat != null and coat.shader == CoachStage.GARAGE_SILHOUETTE
-				_check(masked == locked and (padlock != null and padlock.visible) == locked,
-					"Le cadenas et le masque noir suivent le bus présenté.")
+				_check(not masked, "Le masque noir est réservé à la présentation extérieure de " + spec.name)
 				if current == Store.STARTER_COACH_COUNT:
 					var sequence: int = arcade.run.sequence
 					primary.pressed.emit()

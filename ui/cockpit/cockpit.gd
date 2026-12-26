@@ -11,12 +11,16 @@ const MODEL := preload("res://assets/cockpit.glb")
 const ENAMEL := preload("res://ui/cockpit/enamel.gdshader")
 const FONT := preload("res://assets/fonts/Quicksand-Bold.ttf")
 const Reflection := preload("res://ui/cockpit/reflection.gd")
+const Preview := preload("res://view/coop_coach_preview.gd")
 const Visor := preload("res://ui/cockpit/visor.gd")
 const DESIGN := Vector2(1670, 940)
 const ROOF := [&"Roof", &"Visor", &"Mirror", &"Glass", &"Pine", &"Objectives", &"Ranking",
 	&"ObjectiveSheet", &"RankingSheet"]
 const INK := Color("50263c")
 const PAPER := Color("ffedcb")
+const MAIN_KEYS := [&"Play", &"Load", &"Workshop", &"Settings", &"Coop", &"LoadCoop", &"Hangar", &"More"]
+const EXTRA_KEYS := [&"Cinematic", &"Help", &"Updates", &"Benchmark", &"Credits", &"Back"]
+const SLIDERS := MAIN_KEYS + EXTRA_KEYS
 
 var visor := Visor.new()
 var _ink := ShaderMaterial.new()
@@ -26,6 +30,11 @@ var _body_shadow := BodyShadow.new()
 var _windshield := QuadMesh.new()
 var _glass := ShaderMaterial.new()
 var _model := MODEL.instantiate()
+var _preview := Preview.new()
+var _page := 0.0
+var _more := false
+var _slide: Tween
+var _rock: Tween
 var _parts: Dictionary[StringName, MeshInstance3D] = {}
 var _rest: Dictionary[StringName, Vector3] = {}
 var _buttons: Dictionary[Button, StringName] = {}
@@ -88,8 +97,9 @@ func _ready() -> void:
 		_rest[part.name] = part.position
 		var paint := ShaderMaterial.new()
 		paint.shader = ENAMEL
-		_body_shadow.track(part, part.name in ROOF, paint)
+		_body_shadow.track(part, part.name in ROOF, paint, part.name in SLIDERS)
 		_body_shadow.bind_maps(paint)
+		paint.set_shader_parameter("key_strip", part.name in SLIDERS)
 		paint.set_shader_parameter("roof_anchor", part.name in ROOF)
 		paint.set_shader_parameter("post", part.name in [&"LeftPost", &"RightPost"])
 		paint.set_shader_parameter("cloud_noise", preload("res://view/cloud_noise.tres"))
@@ -106,13 +116,26 @@ func _ready() -> void:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_parts.ObjectiveSheet.hide()
 	_parts.RankingSheet.hide()
+	_parts.Lock.hide()
+	_preview.viewpoint = Vector3(17, 4, -7)
+	_preview.hide()
+	_view.add_child(_preview)
+	_parts.Selector.material_override.set_shader_parameter(&"selector", true)
+	_parts.Selector.material_override.set_shader_parameter(&"coach_preview", _preview.texture)
+	_parts.GuideLamp.material_override.set_shader_parameter(&"indicator", 1.0)
+	_set_guidance(false, false)
+	_pose_keys(0.0)
 	set_avatar(-1)
 	_buttons = {
 		%Primary: &"Play", %LoadRun: &"Load", %Coop: &"Coop", %LoadCoopRun: &"LoadCoop",
 		%WorkshopButton: &"Workshop", %HangarTab: &"Hangar", %Settings: &"Settings",
 		%More: &"More", %Guidance: &"Guidance", %Quit: &"Quit",
+		%CinematicButton: &"Cinematic", %HelpKeys: &"Help", %Updates: &"Updates",
+		%Benchmark: &"Benchmark", %Credits: &"Credits", %MoreBack: &"Back",
 		%Garage: &"Selector", %Previous: &"Selector", %Next: &"Selector",
 	}
+	%Quit.tooltip_text = "Quitter le jeu"
+	%MoreBack.tooltip_text = "Retour au menu principal"
 	_mirror = _action("Mirror", "Changer de profil", profile_requested.emit)
 	_objectives = _action("Objectives", "Objectifs", _unfold.bind(false))
 	_ranking = _action("Ranking", "Classement", _unfold.bind(true))
@@ -167,6 +190,61 @@ func set_avatar(avatar: int) -> void:
 	_parts.Glass.material_override = material
 
 
+func set_coach(spec: Dictionary, locked: bool) -> void:
+	# Comme dans le catalogue, le véhicule reste identifiable sous le cadenas.
+	_preview.show_coach(spec, false)
+	_parts.Lock.visible = locked
+	for part in [_parts.Play, _parts.Cinematic]:
+		part.material_override.set_shader_parameter(&"locked", locked)
+
+
+func _set_guidance(enabled: bool, animate: bool) -> void:
+	var target := .32 if enabled else -.32
+	if animate and enabled == _parts.GuideLamp.visible:
+		return
+	_parts.GuideLamp.visible = enabled
+	_parts.Guidance.material_override.set_shader_parameter(&"indicator", .37 if enabled else 0.0)
+	if _rock:
+		_rock.kill()
+	if not animate:
+		_parts.Rocker.rotation.y = target
+		return
+	_rock = create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_rock.tween_property(_parts.Rocker, "rotation:y", target, .18)
+
+
+func _select_page(more: bool, animate: bool) -> void:
+	if animate and _more == more:
+		return
+	_more = more
+	if _slide:
+		_slide.kill()
+	var target := float(more)
+	if not animate or is_equal_approx(_page, target):
+		_pose_keys(target)
+		return
+	_slide = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_slide.tween_method(_pose_keys, _page, target, .36 * sqrt(absf(target - _page)))
+
+
+func _pose_keys(progress: float) -> void:
+	_page = progress
+	for id in SLIDERS:
+		var part := _parts[id]
+		var offset := (1.0 if id in EXTRA_KEYS else 0.0) - progress
+		part.visible = absf(offset) < 1.0
+		var distance := 8.19 if _rest[id].y > -3.08 else 6.96
+		part.position.x = _rest[id].x + _dash_shift.x * .01 + distance * offset
+	# Éviter qu’un clic sur une touche en train de disparaître déclenche
+	# l’action qui va la remplacer. Plus et Retour permettent le demi-tour.
+	var sliding := progress != float(_more)
+	for button in _buttons:
+		var id := _buttons[button]
+		if id in SLIDERS and id not in [&"More", &"Back"]:
+			button.mouse_filter = MOUSE_FILTER_IGNORE if sliding else MOUSE_FILTER_STOP
+	queue_redraw()
+
+
 func _visibility() -> void:
 	var active := is_visible_in_tree()
 	set_process(active)
@@ -179,6 +257,7 @@ func _visibility() -> void:
 
 func _clear_interaction() -> void:
 	_reset_sheet()
+	_select_page(false, false)
 	_focus = null
 	for tween in _press_tweens.values():
 		tween.kill()
@@ -231,7 +310,7 @@ static func fit(area: Vector2) -> float:
 	return minf(area.x / DESIGN.x, area.y / DESIGN.y)
 
 
-func arrange(area: Vector2, travelling := false, factor := Vector2.ONE) -> void:
+func arrange(area: Vector2, more: bool, travelling := false, factor := Vector2.ONE) -> void:
 	_travelling = travelling
 	mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if _travelling else MOUSE_BEHAVIOR_INHERITED
 	focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if _travelling else FOCUS_BEHAVIOR_INHERITED
@@ -247,9 +326,9 @@ func arrange(area: Vector2, travelling := false, factor := Vector2.ONE) -> void:
 	_windshield.size = (size - Vector2(0, 306)) * .01
 	_windshield.center_offset.y = 1.53 - _extra * .005
 	_glass.set_shader_parameter("extent", _windshield.size)
-	_parts.Play.material_override.set_shader_parameter("locked", %Primary.disabled)
-	_parts.GuideOn.visible = %Guidance.button_pressed
-	_parts.GuideOff.visible = not %Guidance.button_pressed
+	var animate: bool = is_visible_in_tree() and not travelling and not %Road._stage.reduced_motion
+	_set_guidance(%Guidance.button_pressed, animate)
+	_select_page(more, animate)
 	show()
 	if _travelling:
 		return
@@ -271,20 +350,22 @@ func arrange(area: Vector2, travelling := false, factor := Vector2.ONE) -> void:
 	_hit($Speed, 305, 668, 160, 122)
 	_hit($Fuel, 543, 676, 132, 112)
 	_hit($Horn, 404, 791, 178, 149)
-	_hit(%Quit, 82, 655, 124, 41)
-	_hit(%Guidance, 46, 712, 127, 62)
-	_hit(%Previous, 14, 791, 29, 54)
-	_hit(%Garage, 43, 791, 113, 54)
-	_hit(%Next, 156, 791, 29, 54)
-	for row in 2:
-		var y := 683 + row * 99
-		_hit(%Primary if row == 0 else %Coop, 821, y, 217, 84)
-		_hit(%LoadRun if row == 0 else %LoadCoopRun, 1052, y, 88, 84)
-		_hit(%WorkshopButton if row == 0 else %HangarTab, 1156, y, 221, 84)
-		_hit(%Settings if row == 0 else %More, 1393, y, 231, 84)
+	_hit(%Guidance, 33, 648, 163, 75)
+	_hit(%Previous, 13, 733, 30, 113)
+	_hit(%Garage, 44, 733, 106, 113)
+	_hit(%Next, 151, 733, 30, 113)
+	# Le pivot Blender est au centre de la face avant de chaque touche.
+	# La lèvre sous la touche ne fait pas partie de la surface de clic.
+	for button in _buttons:
+		var id := _buttons[button]
+		if id in SLIDERS or id == &"Quit":
+			var bounds := _parts[id].get_aabb()
+			var center := DESIGN * .5 + Vector2(_rest[id].x, -_rest[id].y) * 100.0
+			var half := (Vector2(-bounds.position.x, bounds.end.y) * 100.0).round()
+			_hit(button, roundf(center.x - half.x), roundf(center.y - half.y), half.x * 2, half.y * 2)
 	%Coach.position = Vector2.ZERO
 	%Coach.size = %Garage.size
-	%CoachIndex.position = Vector2(0, 55)
+	%CoachIndex.position = Vector2(0, 114)
 	%CoachIndex.size = Vector2(%Garage.size.x, 20)
 	if _sheet:
 		_pose_sheet(_progress)
@@ -308,6 +389,7 @@ func travel_frame(station: float, approach: float) -> void:
 			part.position += Vector3(_roof_shift.x, -_roof_shift.y, 0) * .01
 		else:
 			part.position += Vector3(_dash_shift.x, -_dash_shift.y - _extra, 0) * .01
+	_pose_keys(_page)
 	_body_shadow.set_offsets(
 		Vector4(_dash_shift.x, -_dash_shift.y - _extra, _roof_shift.x, -_roof_shift.y) * .01)
 	_update_light(station)
@@ -324,12 +406,22 @@ func focus_links() -> void:
 	for button in _buttons:
 		for side in 4:
 			button.set_focus_neighbor(side, NodePath())
-	%Primary.focus_neighbor_top = %Primary.get_path_to(_ranking)
-	%Coop.focus_neighbor_left = %Coop.get_path_to(%Next)
-	%Next.focus_neighbor_right = %Next.get_path_to(%Coop)
+	var first: Button = %CinematicButton if _more else %Primary
+	var lower: Button = %Benchmark if _more else %Coop
+	first.focus_neighbor_top = first.get_path_to(_ranking)
+	lower.focus_neighbor_left = lower.get_path_to(%Next)
+	%Next.focus_neighbor_right = %Next.get_path_to(lower)
+	%Quit.focus_neighbor_top = %Quit.get_path_to(%Updates if _more else %Settings)
+	if _more:
+		# La touche Comment jouer dépasse légèrement au-dessus de Retour.
+		%HelpKeys.focus_neighbor_bottom = %HelpKeys.get_path_to(%Credits)
+		%Credits.focus_neighbor_top = %Credits.get_path_to(%HelpKeys)
+		%Credits.focus_neighbor_right = %Credits.get_path_to(%MoreBack)
+		%MoreBack.focus_neighbor_top = %MoreBack.get_path_to(%Updates)
+		%Updates.focus_neighbor_bottom = %Updates.get_path_to(%MoreBack)
 	_ranking.focus_neighbor_bottom = _ranking.get_path_to(%Guidance)
 	%Guidance.focus_neighbor_bottom = %Guidance.get_path_to(%Garage)
-	%Guidance.focus_neighbor_top = %Guidance.get_path_to(%Quit)
+	%Guidance.focus_neighbor_top = %Guidance.get_path_to(_ranking)
 	%Garage.focus_neighbor_top = %Garage.get_path_to(%Guidance)
 
 
@@ -352,18 +444,24 @@ func _blur(button: Button) -> void:
 
 
 func _push(button: Button, pressed: bool) -> void:
-	if _travelling or not is_visible_in_tree() or button.get_parent() == self or _options.reduced_motion:
+	if _travelling or not is_visible_in_tree() or button.get_parent() == self or button == %Guidance or _options.reduced_motion:
 		return
 	var part := _parts[_buttons[button]]
-	var home := _rest[part.name] - Vector3.UP * _extra * .01
 	if _press_tweens.has(part):
 		_press_tweens[part].kill()
 	var tween := create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_press_tweens[part] = tween
-	if pressed:
-		tween.tween_property(part, "position", home + Vector3(0,-.045,-.06), .065)
-	else:
-		tween.tween_property(part, "position", home, .12)
+	# L’axe X appartient à la glissière, même si on relâche en plein mouvement.
+	var depth := (_rest[part.name].z - part.position.z) / .06
+	tween.tween_method(_depress.bind(part), depth, float(pressed), .065 if pressed else .12)
+
+
+func _depress(depth: float, part: MeshInstance3D) -> void:
+	part.position.y = _rest[part.name].y - _extra * .01 - .045 * depth
+	part.position.z = _rest[part.name].z - .06 * depth
+	if part == _parts.Selector:
+		_parts.Lock.position = _rest.Lock + (part.position - _rest.Selector)
+		queue_redraw()
 
 
 func _sway() -> void:
@@ -438,7 +536,7 @@ func _pose_sheet(t: float) -> void:
 	# Relever la charnière et le papier juste assez pour dégager la première
 	# commande. Les touches et leurs zones de clic restent fixes.
 	var hinge := 100.0
-	var lift := maxf(0.0, hinge + visor.size.y + 12.0 - %Quit.position.y) * t if wide else 0.0
+	var lift := maxf(0.0, hinge + visor.size.y + 12.0 - %Guidance.position.y) * t if wide else 0.0
 	_sheet.position.y = _rest[_sheet.name].y + lift * .01
 	_parts.Visor.position.y = _rest.Visor.y + lift * .01
 	visor.position = Vector2((115 if wide else 40) + _inset, hinge - lift)
@@ -517,10 +615,11 @@ func _draw() -> void:
 	x += _dash_shift.x
 	var coach: String = %Coach.text
 	var px := 22
-	while px > 10 and FONT.get_string_size(coach, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 113:
+	while px > 10 and FONT.get_string_size(coach, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > 151:
 		px -= 1
-	draw_string(FONT, Vector2(x+43,y+825), coach, HORIZONTAL_ALIGNMENT_CENTER, 113, px, INK)
-	draw_string(FONT, Vector2(x+13,y+865), %CoachIndex.text, HORIZONTAL_ALIGNMENT_CENTER, 174, 15, PAPER)
+	var caption_y := 470.0 - _parts.Selector.position.y * 100.0 + 38.0 + px*.35
+	draw_string(FONT, Vector2(x+21,caption_y), coach, HORIZONTAL_ALIGNMENT_CENTER, 152, px, INK)
+	draw_string(FONT, Vector2(x+10,y+865), %CoachIndex.text, HORIZONTAL_ALIGNMENT_CENTER, 174, 15, PAPER)
 	draw_string(FONT, Vector2(x+913,y+935), %HomeVersion.text, HORIZONTAL_ALIGNMENT_CENTER, 165, 16, PAPER)
 	if %Primary.disabled and not _sheet and not _travelling:
 		var message: String = %Primary.tooltip_text
@@ -531,11 +630,11 @@ func _draw() -> void:
 		var left := size.x * .5 - width * .5
 		draw_style_box(note, Rect2(left, 248, width, 54))
 		draw_string(FONT, Vector2(left, 284), message, HORIZONTAL_ALIGNMENT_CENTER, width, 25, PAPER)
-	if %TalentBadge.visible and (not _travelling or %WorkshopButton.position.y < -50):
+	if %TalentBadge.visible and _page == 0.0 and (not _travelling or %WorkshopButton.position.y < -50):
 		var badge_y := y + 665
 		draw_style_box(_badge, Rect2(x+1348, badge_y, 38, 38))
 		draw_string(FONT, Vector2(x+1348,badge_y+27), %TalentBadge.text, HORIZONTAL_ALIGNMENT_CENTER, 38, 23, Color.WHITE)
-	if not _travelling and _keyboard and _focus and _focus.is_visible_in_tree():
+	if not _travelling and _keyboard and _focus and _focus.is_visible_in_tree() and _page == float(_more):
 		var rect := get_global_transform().affine_inverse() * _focus.get_global_rect()
 		var frame := StyleBoxFlat.new()
 		frame.draw_center = false

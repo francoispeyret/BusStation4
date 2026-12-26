@@ -86,15 +86,22 @@ func _test_cockpit() -> void:
 		_check(point.x > 0.5 and point.x < 0.65 and absf(point.y - 0.5) < 0.05,
 			"La voie reste au centre du pare-brise dans les virages.")
 	var framing := stage.camera.transform
+	var field := stage.camera.fov
 	stage.reduced_motion = true
 	stage.render_run(run, true)
 	_check(stage.camera.transform.is_equal_approx(framing), "Le cadrage reste stable à l’arrêt.")
+	stage.set_coach("mue", true)
+	stage.render_run(run, true)
+	_check(stage.coach.visible and stage._garage_padlock.visible and not stage._mountains.visible,
+		"La présentation extérieure conserve le cadenas du bus verrouillé.")
 	stage.set_coach("mue", true, true)
 	stage.render_run(run, true)
-	_check(stage.coach.visible and stage._garage_padlock.visible, "Un bus verrouillé se présente de l’extérieur.")
+	_check(stage.camera.transform.is_equal_approx(framing) and is_equal_approx(stage.camera.fov, field)
+		and stage._mountains.visible and not stage.coach.visible and not stage._garage_padlock.visible,
+		"Le même bus verrouillé retrouve la vue conducteur sans cadenas devant le pare-brise.")
 	stage.set_coach("mue", false, true)
 	stage.render_run(run, true)
-	_check(stage.camera.transform.is_equal_approx(framing), "Retour au pare-brise sur un bus jouable.")
+	_check(stage.camera.transform.is_equal_approx(framing), "Un bus jouable garde le même cadrage.")
 	stage.render_run(run)
 	_check(stage.coach.visible and not stage._mountains.visible and not stage.camera.transform.is_equal_approx(framing),
 		"Le départ rétablit la caméra de course.")
