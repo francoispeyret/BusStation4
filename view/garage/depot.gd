@@ -16,8 +16,6 @@ const SHADES := [
 	Vector3(-2.92, 4.12, -4.7), Vector3(2.92, 4.12, -4.7),
 ]
 const CEILING := 6.58
-const SOCKET_HEIGHT := 0.54
-const SHADE_CENTER := 0.18
 const LEFT := -1.0
 const RIGHT := 0.55
 const LIP := 0.65
@@ -175,13 +173,3 @@ func _furniture() -> void:
 		if j > 0:
 			box(Vector3(4.76, 2.38 - j * 0.57, -8.04), Vector3(0.49, 0.35, 0.41), Color("ab663a"))
 			box(Vector3(5.51, 2.35 - j * 0.57, -8.04), Vector3(0.45, 0.28, 0.37), Color("92503a"))
-
-
-func build_pendant() -> void:
-	# Le câble se déforme séparément, l’origine est au centre de l’abat-jour.
-	var p := Vector3.DOWN * SHADE_CENTER
-	cylinder(p + Vector3.UP * 0.32, p + Vector3.UP * SOCKET_HEIGHT, 0.17, IRON, 10, 0.125)
-	cylinder(p, p + Vector3.UP * 0.2, 0.52, GOLD, 12, 0.42)
-	cylinder(p + Vector3.UP * 0.2, p + Vector3.UP * 0.38, 0.42, GOLD, 12, 0.19)
-	luminous.cylinder(p, p - Vector3.UP * 0.015, 0.505, LAMP)
-	luminous.cylinder(p, p - Vector3.UP * 0.083, 0.206, Color("fffbed"), 12, 0.17)

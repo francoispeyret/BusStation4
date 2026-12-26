@@ -16,6 +16,12 @@ const MODE_ICONS := [preload("res://ui/icons/solo.svg"), preload("res://ui/icons
 @onready var panel: PanelContainer = $MenuPanel
 @onready var tabs: Array[Button] = [%PlayTab, %WorkshopButton, %HangarTab, %Scores, %Settings, %More]
 
+var previous_station := Button.new()
+var next_station := Button.new()
+var station_modal := false:
+	set(value):
+		station_modal = value
+		_update_arrows()
 var portrait := false
 var location := 0
 var travelling := false
@@ -33,6 +39,13 @@ var _team := Control.new()
 
 func _ready() -> void:
 	menu.resized.connect(refresh)
+	for arrow in [previous_station, next_station]:
+		add_child(arrow)
+		Pixel.button(arrow, "dark")
+		arrow.draw.connect(_draw_arrow.bind(arrow))
+		arrow.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	next_station.accessibility_name = "Aller au hangar"
+	next_station.focus_neighbor_left = next_station.get_path_to(previous_station)
 	_team.mouse_filter = MOUSE_FILTER_IGNORE
 	board.add_child(_team)
 	board.add_child(_score)
@@ -116,12 +129,32 @@ func _place(node: Control, x: float, y: float, width: float, height: float) -> v
 	node.size = Vector2(width, height)
 
 
+func _draw_arrow(arrow: Button) -> void:
+	var direction := 1.0 if arrow == next_station else -1.0
+	var center := arrow.size * .5
+	var tail := center - Vector2(direction * 7, 0)
+	var tip := center + Vector2(direction * 8, 0)
+	var color := Pixel.PAPER if arrow.is_hovered() or arrow.has_focus() else Color("ffd16b")
+	arrow.draw_polyline([tail + Vector2.UP * 16, tip, tail + Vector2.DOWN * 16], color, 5, true)
+
+
+func _update_arrows() -> void:
+	var overview := location > 0 and not travelling and not station_modal and not _locked
+	previous_station.visible = overview
+	next_station.visible = overview and location == 1
+	previous_station.accessibility_name = "Revenir au cockpit" if location == 1 else "Aller au garage"
+	previous_station.focus_neighbor_right = previous_station.get_path_to(next_station) if location == 1 else NodePath()
+	_place(previous_station, 16, size.y * .5 - 40, 58, 80)
+	_place(next_station, size.x - 74, size.y * .5 - 40, 58, 80)
+
+
 func refresh() -> void:
 	if not is_node_ready() or minf(menu.size.x, menu.size.y) <= 0.0:
 		return
 	scale = Vector2.ONE * Pixel.fit(menu.size)
 	size = menu.size / scale
 	portrait = size.aspect() < 1.15
+	_update_arrows()
 	var home: bool = menu.home
 	var page := panel.visible or lobby
 	%Benchmark.visible = not %Benchmark.disabled and menu.active_panel == %CabinetOptions.get_node("SettingsPanel")
@@ -172,10 +205,14 @@ func refresh() -> void:
 		var document: Control = owner.coop.menu if lobby else panel
 		%Cockpit.arrange(size, more, false, Vector2.ONE, document)
 		return
-	if location == 2 and not travelling:
+	if location > 0 or travelling:
 		for tab in tabs:
 			tab.hide()
 		%ProfileMenu.hide()
+		if travelling:
+			var fit: Vector2 = Vector2.ONE * %Cockpit.fit(menu.size)
+			%Cockpit.arrange(menu.size / fit, false, true, fit / scale)
+			travel_frame(_station, _approach)
 		return
 	if home:
 		for i in 2:
@@ -197,12 +234,8 @@ func refresh() -> void:
 			tab_x += TAB_W[i] + 11
 		else:
 			Pixel.button(tab, "cream", 24)
-	if driving_seat or travelling:
+	if driving_seat:
 		var fit: Vector2 = Vector2.ONE * %Cockpit.fit(menu.size)
-		if travelling:
-			%Cockpit.arrange(menu.size / fit, false, true, fit / scale)
-			travel_frame(_station, _approach)
-			return
 		scale = fit
 		size = menu.size / scale
 		board.position = Vector2.ZERO
@@ -223,11 +256,6 @@ func travel_frame(station: float, approach: float) -> void:
 	_station = station
 	_approach = approach
 	%Cockpit.travel_frame(station, approach)
-	# Le bandeau suit le bord du pare-soleil, sans doubler les touches de la cabine.
-	var y := lerpf(-105, 26, smoothstep(.40, .73, approach) * (1.0 - smoothstep(1.05, 1.65, station)))
-	for tab: Button in tabs + [%ProfileMenu]:
-		tab.position.y = y
-		tab.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if y < 0 or _locked else FOCUS_BEHAVIOR_INHERITED
 
 
 func _home_actions(inset: float) -> void:

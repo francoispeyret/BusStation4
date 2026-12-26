@@ -275,7 +275,10 @@ func _open_workshop() -> void:
 func _create_stations() -> void:
 	_workshop = Workshop.instantiate()
 	_workshop.profile = %CabinetOptions
-	_workshop.home_tab = %WorkshopButton
+	_workshop.exit_arrow = menu_layout.previous_station
+	_workshop.panel_toggled.connect(func(opened: bool): menu_layout.station_modal = opened)
+	menu_layout.previous_station.pressed.connect(func(): _visit(menu_layout.location - 1))
+	menu_layout.next_station.pressed.connect(_visit.bind(2))
 	_workshop.reduced_motion = %CabinetOptions.reduced_motion
 	_workshop.closed.connect(_close_workshop)
 	_workshop.process_mode = PROCESS_MODE_DISABLED
@@ -290,7 +293,9 @@ func _create_stations() -> void:
 	_travel.arrived.connect(_arrived)
 	_hangar_menu = HangarMenu.new()
 	_travel.add_child(_hangar_menu)
-	_hangar_menu.setup(_travel.building, garage, %CabinetOptions, %HomeTitle.texture)
+	_hangar_menu.setup(_travel.building, garage, %CabinetOptions)
+	for action in _hangar_menu.actions:
+		action.focus_neighbor_left = action.get_path_to(menu_layout.previous_station)
 	_hangar_menu.closed.connect(_visit.bind(0))
 
 
@@ -331,7 +336,7 @@ func _arrived(index: int) -> void:
 	elif index == 2:
 		_hangar_menu.arrive()
 	else:
-		menu_layout.tabs[index].grab_focus()
+		menu_layout.previous_station.grab_focus()
 
 
 func _return_to_road() -> void:

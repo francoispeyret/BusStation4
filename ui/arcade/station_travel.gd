@@ -125,6 +125,7 @@ func refresh_motion() -> void:
 	if destination == 2 and not moving:
 		if _workshop.reduced_motion:
 			building.finish_motion()
+			building.reset_lamps()
 		_frame()
 
 

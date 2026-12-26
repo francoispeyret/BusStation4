@@ -3,7 +3,7 @@ extends SceneTree
 ## Lancer avec une fenêtre et, en option, -- <dossier de captures>.
 
 const REFERENCE := Vector2(1672, 941)
-# Mur libre entre les étiquettes Esquive et AIRSTYLE.
+# Mur libre entre les pneus et le compresseur.
 const WALL := Vector2(365, 288)
 const TARGETS := {
 	"pneus": Vector2(136, 627),
@@ -152,7 +152,7 @@ func _check_lamps(workshop: Control) -> void:
 		_click(point + Vector2(-5.0, 0.0), i == 1)
 		for step in 4:
 			garage._process(1.0 / 30.0)
-		var rope: PackedVector3Array = garage._cables[i].points
+		var rope: PackedVector3Array = garage._lamps.cables[i].points
 		if rope[0] != Vector3.ZERO or rope[3].distance_to(rope[6] * 0.5) < 0.02:
 			printerr("Le câble doit fléchir en restant fixé au plafond ", i)
 			failed = true

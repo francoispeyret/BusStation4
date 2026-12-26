@@ -5,9 +5,12 @@ const PaintedMesh := preload("res://view/painted_mesh.gd")
 const Maneuver := preload("res://view/hangar/maneuver.gd")
 const Lights := preload("res://view/vehicle_lights.gd")
 const CENTER := Vector3(.72, .052, 0)
+const TABLE_RADIUS := 3.406
+const CLEAR_RADIUS := 3.10
 
 var coach_id: String
 var dimensions: Vector3
+var _extent := Vector3.ZERO
 var _body := Node3D.new()
 var _hinge: Node3D
 var _trailer_axle: Node3D
@@ -24,6 +27,7 @@ func mount(spec: Dictionary, style: Vector3i) -> void:
 	coach_id = spec.id
 	dimensions = Vector3(spec.width, spec.height, spec.length)
 	add_child(_body)
+	_extent = dimensions * .5
 	_part(coach_id, _body)
 	var trailer: MeshInstance3D
 	if spec.has("trailer"):
@@ -63,13 +67,19 @@ func mount(spec: Dictionary, style: Vector3i) -> void:
 	contact.material_override = shade
 	contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(contact)
-	scale = Vector3.ONE * minf(1.0, minf(6.06 / spec.length, 3.78 / spec.height))
+	# Même de trois quarts, les accessoires restent entre la palette et les clés.
+	var radius := Vector2(_extent.x, _extent.z).length()
+	scale = Vector3.ONE * minf(1.0, minf(CLEAR_RADIUS / radius, 3.78 / spec.height))
 	place(0.0)
 
 
 func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
 	part.mesh = PaintedMesh.standard(Style.mesh(key, _style))
+	if parent == _body or parent == _hinge:
+		# L’échelle reste identique quand on remplace la livrée.
+		var bounds := Style.mesh(key, Vector3i.ZERO).get_aabb()
+		_extent = _extent.max(bounds.position.abs()).max(bounds.end.abs())
 	for i in part.mesh.get_surface_count():
 		var source := part.mesh.surface_get_material(i) as StandardMaterial3D
 		if source.get_meta(&"lens", 0) == 1 or source.has_meta("glass_layer"):
@@ -82,16 +92,9 @@ func _part(key: String, parent: Node3D) -> MeshInstance3D:
 	return part
 
 
-func place(inspection := 0.0) -> void:
-	# De profil, cadrer les petits combis de plus près. Les cars longs et l’aile
-	# du Dragon doivent tenir entre les échantillons et la première clé.
-	var depth := clampf((5.69 - dimensions.z * scale.x) * 1.65, -.67, 1.53)
-	var lateral := -.14
-	if coach_id == "dragon":
-		lateral = -.29
-		depth = -.79
-	position = CENTER + Vector3(lateral, 0, depth) * inspection
-	rotation.y = Maneuver.PARK - inspection * .78
+func place(turn := 0.0) -> void:
+	position = CENTER
+	rotation.y = Maneuver.PARK + turn
 	_body.transform = Transform3D.IDENTITY
 	_reverse.light_energy = 0.0
 	if _hinge:
@@ -118,7 +121,8 @@ func drive(distance: float, departing: bool) -> void:
 		var wheel := _wheels[i]
 		wheel.basis = Basis(Vector3.UP, pose.steer[i]) * Basis(Vector3.RIGHT, pose.spin[i])
 		var point := (wheel.global_position - CENTER).rotated(Vector3.UP, -Maneuver.PARK)
-		var edge := maxf(absf(point.x) - 2.08, absf(point.z - .71) - 4.92)
+		var rail := maxf(absf(point.x) - 2.08, absf(point.z - .71) - 4.92)
+		var edge := minf(rail, Vector2(point.x, point.z).length() - TABLE_RADIUS)
 		var floor_y := CENTER.y - .048 * smoothstep(-.15, .15, edge)
 		wheel.position.y = _spec.wheels[i].y + (floor_y - position.y) / scale.x
 

@@ -102,10 +102,14 @@ func _check_panel(done: Dictionary, expected: int) -> void:
 			occupied.append(bounds)
 
 
-func _check_animation(button: Button) -> void:
+func _open_board() -> void:
+	_click(workshop.size * Vector2(0.68, 0.44))
+
+
+func _check_animation() -> void:
 	var folder: Control = workshop._folder
 	workshop.reduced_motion = false
-	_click(button.get_global_rect().get_center())
+	_open_board()
 	var resolution: Vector2i = folder._view.size
 	folder._fold.custom_step(.1)
 	_check(folder._sheet.rotation.x < 0 and panel.scale.y < folder.scale.y
@@ -124,7 +128,7 @@ func _check_animation(button: Button) -> void:
 func _check_new_stations(profile: Control, directory: String) -> void:
 	var talents := workshop.get_node("Talents") as Control
 	var reset := workshop.get_node("ResetPanel") as Control
-	_click(workshop.size * Vector2(0.68, 0.44))
+	_open_board()
 	_check(panel.visible and not talents.visible, "Le tableau sous la quatrième lampe ouvre les objectifs")
 	_key(KEY_ESCAPE)
 	_click(workshop.size * Vector2(0.30, 0.52))
@@ -194,10 +198,12 @@ func _exercise() -> void:
 	var profile := game.get_node("%CabinetOptions") as Control
 	game.get_node("%WorkshopButton").pressed.emit()
 	workshop = game._workshop
-	var button := workshop.get_node("Objectives") as Button
+	var points := workshop.get_node("Points") as Label
 	panel = workshop.get_node("ObjectivesPanel")
 	var talents := workshop.get_node("Talents") as Control
-	_check(button.text == "Objectifs" and button.visible and not panel.visible, "Vue d’ensemble du Garage")
+	_check(not workshop.has_node("Objectives") and not panel.visible and points.is_visible_in_tree()
+		and points.text == "0 points disponibles" and points.position.x < 40 and points.position.y < 40,
+		"Le compteur en haut à gauche remplace les étiquettes et le raccourci Objectifs")
 	await _capture("01-garage")
 
 	for count in [0, 12, 24, 28]:
@@ -218,7 +224,7 @@ func _exercise() -> void:
 					profile.complete_quest(id)
 		var done: Dictionary = profile.completed_quests
 		_check(done.size() == count, "Profil de test à %d objectifs" % count)
-		_click(button.get_global_rect().get_center())
+		_open_board()
 		for format in [WIDE, TALL]:
 			root.size = format
 			await _capture("02-objectifs-%02d" % count)
@@ -228,8 +234,9 @@ func _exercise() -> void:
 		_click(panel.get_global_rect().get_center())
 		_check(panel.visible and not talents.visible, "Le clic dans la liste reste dans les objectifs")
 		_click(panel.get_node("Close").get_global_rect().get_center())
-		_check(not panel.visible and button.visible and not talents.visible and not workshop._folder.visible,
-			"Retour replie la pochette et restaure la vue d’ensemble")
+		_check(not panel.visible and points.visible and not talents.visible and not workshop._folder.visible
+			and points.text == "%d points disponibles" % profile.talent_points,
+			"Retour replie la pochette et restaure le solde de la vue d’ensemble")
 		root.size = WIDE
 		await process_frame
 		await process_frame
@@ -237,25 +244,25 @@ func _exercise() -> void:
 		"La consultation conserve les 28 réussites et le solde après achat")
 
 	await _check_new_stations(profile, temp.get_current_dir())
-	_key(KEY_UP)
 	_key(KEY_ENTER)
-	_check(panel.visible and not talents.visible, "Entrée ouvre les objectifs")
+	_check(panel.visible and not talents.visible, "Entrée ouvre les objectifs depuis le tableau")
 	_key(KEY_ESCAPE)
-	_check(not panel.visible and button.has_focus(), "Échap rend le focus au bouton")
+	_check(not panel.visible and workshop._focus == workshop.Station.BOARD, "Échap rend le focus au tableau")
 	_tap(JOY_BUTTON_DPAD_UP)
-	_check(game.get_node("%WorkshopButton").has_focus(), "La manette rejoint le bandeau")
+	_check(workshop.exit_arrow.has_focus(), "La manette rejoint la navigation entre les scènes")
 	_tap(JOY_BUTTON_DPAD_DOWN)
-	_tap(JOY_BUTTON_DPAD_UP)
-	_check(button.has_focus(), "La manette passe des postes à Objectifs")
+	for i in 3:
+		_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(workshop._focus == workshop.Station.BOARD, "La manette rejoint le tableau depuis les pneus")
 	_tap(JOY_BUTTON_A)
 	_check(panel.visible, "La manette ouvre les objectifs")
 	_tap(JOY_BUTTON_B)
-	_check(not panel.visible and button.has_focus(), "La fermeture rend le focus à Objectifs")
-	_click(button.get_global_rect().get_center())
+	_check(not panel.visible and workshop._focus == workshop.Station.BOARD, "La fermeture rend le focus au tableau")
+	_open_board()
 	_click(workshop.size * Vector2(0.06, 0.65))
 	_check(not panel.visible and not talents.visible and workshop._station == -1, "Le clic extérieur ne sélectionne pas les pneus")
 	_click(workshop.size * Vector2(0.06, 0.65))
-	_check(talents.visible and not button.visible and talents.get_node("Talent0/Rank").text == "0 / 5"
+	_check(talents.visible and not points.visible and talents.get_node("Talent0/Rank").text == "0 / 5"
 		and talents._value.text == "0,5 voie   →   0,6 voie" and "1 pt" in talents._buy.text,
 		"Les pneus affichent la portée initiale et le prix de l’esquive")
 	await _capture("06-esquive")
@@ -267,7 +274,7 @@ func _exercise() -> void:
 		and talents._buy.disabled, "Au cinquième rang, l’esquive couvre une voie et l’achat est bloqué")
 	await _capture("07-esquive-max")
 	_tap(JOY_BUTTON_B)
-	_check_animation(button)
+	_check_animation()
 	_tap(JOY_BUTTON_B)
 	_check(game.screen == game.Screen.HOME, "Retour à l’accueil")
 	game.queue_free()

@@ -9,6 +9,8 @@ const Catalogue := preload("res://ui/hangar/catalogue.gd")
 const Choice := preload("res://ui/hangar/choice.gd")
 const KeyBoard := preload("res://ui/hangar/key_board.gd")
 const Pixel := preload("res://ui/pixel.gd")
+const NO_DRAG := -1
+const MOUSE := -2
 
 var rack := KeyBoard.new()
 var actions: Array[Choice] = []
@@ -27,16 +29,17 @@ var _hints := Label.new()
 var _picker := Panel.new()
 var _heading := Label.new()
 var _description := Label.new()
-var _logo := TextureRect.new()
+var _pointer := NO_DRAG
+var _last_x := 0.0
 
 
-func setup(scene: Building, garage: Garage, options: Options, logo: Texture2D) -> void:
+func setup(scene: Building, garage: Garage, options: Options) -> void:
 	hide()
 	_scene = scene
 	_scene.swap_progress.connect(_clear_aisle)
 	_garage = garage
 	_options = options
-	mouse_filter = MOUSE_FILTER_IGNORE
+	mouse_filter = MOUSE_FILTER_STOP
 	oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
 	var shade := ColorRect.new()
 	shade.mouse_filter = MOUSE_FILTER_IGNORE
@@ -44,13 +47,6 @@ func setup(scene: Building, garage: Garage, options: Options, logo: Texture2D) -
 	shade.material.shader = preload("res://ui/hangar/vignette.gdshader")
 	add_child(shade)
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_logo.texture = logo
-	_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_logo.mouse_filter = MOUSE_FILTER_IGNORE
-	_logo.position = Vector2(44, 31)
-	_logo.size = Vector2(415, 104)
-	add_child(_logo)
 	add_child(_controls)
 	_controls.mouse_filter = MOUSE_FILTER_IGNORE
 	for i in 3:
@@ -92,7 +88,68 @@ func setup(scene: Building, garage: Garage, options: Options, logo: Texture2D) -
 	get_parent().resized.connect(_arrange)
 
 
+func _press(point: Vector2, device: int) -> void:
+	if _pointer != NO_DRAG:
+		return
+	var pixel := point / size * Vector2(_scene.get_viewport().size)
+	var lamp := _scene.lamp_at(pixel)
+	if lamp >= 0:
+		if not _options.reduced_motion:
+			var center := _scene.camera.unproject_position(_scene.lamp_center(lamp))
+			_scene.kick_lamp(lamp, 1.0 if pixel.x <= center.x else -1.0)
+	elif _scene.can_turn(pixel):
+		_pointer = device
+		_last_x = point.x
+		mouse_default_cursor_shape = CURSOR_MOVE
+
+
+func _drag(x: float, device: int) -> void:
+	if device == _pointer and not is_equal_approx(x, _last_x):
+		_scene.turn_by((x - _last_x) * TAU / 820.0)
+		_last_x = x
+
+
+func _release() -> void:
+	_pointer = NO_DRAG
+	mouse_default_cursor_shape = CURSOR_ARROW
+
+
+func _gui_input(event: InputEvent) -> void:
+	# La capture du Control suit le doigt ou la souris jusque hors du plateau.
+	# Les boutons et les clés, enfants du menu, reçoivent leurs propres clics.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_press(event.position, MOUSE)
+		elif _pointer == MOUSE:
+			_release()
+	elif event is InputEventMouseMotion:
+		if _pointer == MOUSE:
+			if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+				_drag(event.position.x, MOUSE)
+			else:
+				_release()
+		elif _pointer == NO_DRAG:
+			var pixel: Vector2 = event.position / size * Vector2(_scene.get_viewport().size)
+			if not _options.reduced_motion and _scene.lamp_at(pixel) >= 0:
+				mouse_default_cursor_shape = CURSOR_POINTING_HAND
+			else:
+				mouse_default_cursor_shape = CURSOR_HSIZE if _scene.can_turn(pixel) else CURSOR_ARROW
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			_press(event.position, event.index)
+		elif event.index == _pointer:
+			_release()
+	elif event is InputEventScreenDrag:
+		_drag(event.position.x, event.index)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_release()
+
+
 func prepare() -> void:
+	_scene.reset_view()
 	_preview = _garage.fleet.find_custom(func(spec: Dictionary): return spec.id == _garage.preview_coach)
 	_show_bus(true)
 
@@ -105,7 +162,9 @@ func arrive() -> void:
 
 func leave() -> void:
 	hide()
-	_scene.inspect(false, true)
+	_release()
+	_scene.reset_lamps()
+	_scene.finish_motion()
 
 
 func select(index: int) -> void:
@@ -113,6 +172,7 @@ func select(index: int) -> void:
 		if category != -1:
 			go_back()
 		return
+	_release()
 	_preview = index
 	var id: String = _garage.fleet[index].id
 	if _options.is_coach_unlocked(id):
@@ -180,7 +240,7 @@ func open(which: int) -> void:
 	_controls.hide()
 	_heading.text = Choice.CATEGORIES[which]
 	var columns: int = [6, 5, 2][which]
-	var tile: Vector2 = [Vector2(53, 53), Vector2(75, 75), Vector2(166, 75)][which]
+	var tile: Vector2 = [Vector2(51, 51), Vector2(63, 63), Vector2(166, 75)][which]
 	_catalogue = Catalogue.options(_id, which)
 	var count := _catalogue.size()
 	var step := tile + Vector2(12, 12)
@@ -246,8 +306,7 @@ func _arrange() -> void:
 	scale = Vector2.ONE * Pixel.fit(area)
 	size = area / scale
 	var mid := size.y * .53
-	var left := maxf(48, (size.x - 1600.0) * .5 + 48)
-	_logo.position.x = left - 4
+	var left := maxf(96, (size.x - 1600.0) * .5 + 48)
 	_controls.position = Vector2(left, mid - 112)
 	_picker.position = Vector2(left - 5, mid - _picker.size.y * .5)
 	back.position = Vector2(left, _controls.position.y + 251 if category < 0 else _picker.position.y + _picker.size.y + 8)

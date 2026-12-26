@@ -175,7 +175,10 @@ func check_workshop(arcade: Node) -> void:
 			arcade._travel.seek(1.0)
 		var workshop: Control = arcade._workshop
 		_check(arcade.screen == arcade.Screen.WORKSHOP and workshop != null and workshop == prepared and workshop.can_process()
-			and menu.visible and not road.visible and button.is_visible_in_tree(), "Le garage remplace l’accueil et la route")
+			and menu.visible and not road.visible and not button.is_visible_in_tree()
+			and not arcade.get_node("%ProfileMenu").is_visible_in_tree() and not workshop.has_node("Objectives")
+			and arcade.menu_layout.previous_station.is_visible_in_tree() and arcade.menu_layout.next_station.is_visible_in_tree(),
+			"Les flèches remplacent le bandeau, l’avatar et le bouton Objectifs dans le garage")
 		if workshop == null:
 			break
 		var garage := workshop.get_node("Scene/Garage")
@@ -192,9 +195,11 @@ func check_workshop(arcade: Node) -> void:
 		if garage.is_processing():
 			garage.animate(0.0)
 			var rest: Dictionary[Node3D, Transform3D] = {}
-			for path in ["Compresseur/Aiguille", "Moteur/Charge", "Cabine/Pan0", "Cabine/Pan1", "Lampe0", "Lampe3", "Lampe4"]:
+			for path in ["Compresseur/Aiguille", "Moteur/Charge", "Cabine/Pan0", "Cabine/Pan1"]:
 				var part := garage.get_node(path) as Node3D
 				rest[part] = part.transform
+			for mount in garage._lamps.mounts:
+				rest[mount] = mount.transform
 			garage._process(2.15)
 			for part in rest:
 				_check(not rest[part].is_equal_approx(part.transform), "La pièce %s est animée" % part.name)
@@ -215,7 +220,8 @@ func check_workshop(arcade: Node) -> void:
 				_key(key, false)
 			var tree := workshop.get_node("Talents")
 			_check(tree.visible and tree._branch == ["speed", "rocket"]
-				and not workshop._travel and options.talent_points == 12,
+				and not workshop._travel and options.talent_points == 12
+				and not arcade.menu_layout.previous_station.visible and not arcade.menu_layout.next_station.visible,
 				"Une validation ouvre directement les talents du moteur sans dépenser de point")
 			for key in [KEY_DOWN, KEY_ENTER]:
 				_key(key, true)
@@ -225,15 +231,20 @@ func check_workshop(arcade: Node) -> void:
 				"Un achat au clavier actualise le badge et la sauvegarde")
 			_key(KEY_ESCAPE, true)
 			_key(KEY_ESCAPE, false)
-			_check(not tree.visible and button.is_visible_in_tree() and arcade._workshop == workshop,
+			_check(not tree.visible and workshop.exit_arrow.is_visible_in_tree() and arcade._workshop == workshop,
 				"Échap revient directement à la vue d’ensemble du garage")
 			_key(KEY_ESCAPE, true)
 			_key(KEY_ESCAPE, false)
 		else:
-			_click(arcade.get_node("%PlayTab"))
+			_click(arcade.menu_layout.next_station)
+			_check(arcade.screen == arcade.Screen.HANGAR and arcade.menu_layout.previous_station.is_visible_in_tree()
+				and not arcade.menu_layout.next_station.is_visible_in_tree(), "Le hangar ne propose que la flèche de gauche")
+			_click(arcade.menu_layout.previous_station)
+			_check(arcade.screen == arcade.Screen.WORKSHOP, "Le hangar rejoint directement le garage")
+			_click(arcade.menu_layout.previous_station)
 		await _tree.process_frame
 		_check(not workshop.visible and not workshop.can_process() and arcade.screen == arcade.Screen.HOME
-			and menu.visible and road.visible and menu.get_node("%Next").has_focus(), "Échap et Jouer suspendent le garage et rendent le focus sur le sélecteur")
+			and menu.visible and road.visible and menu.get_node("%Next").has_focus(), "Échap et la flèche gauche suspendent le garage et rendent le focus sur le sélecteur")
 		_check(arcade.run.road_z == distance and preview != selected and arcade.garage.preview_coach == preview
 			and arcade.get_node("%CabinetOptions").get_coach() == selected, "La route, l’aperçu et le bus sélectionné sont conservés")
 	# Un trajet de deux travées traverse le garage, sans deuxième minuterie.
@@ -352,6 +363,66 @@ func check_credits(arcade: Node) -> void:
 	_check(not credits_panel.visible and _tree.root.gui_get_focus_owner() == credits_button, "Retour du focus à Crédits")
 
 
+func _drag(from: Vector2, to: Vector2, touch := false) -> void:
+	for down in [true, false]:
+		var press: InputEvent = InputEventScreenTouch.new() if touch else InputEventMouseButton.new()
+		if not touch:
+			press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = down
+		press.position = from if down else to
+		_tree.root.push_input(press, true)
+		if down and from != to:
+			var move: InputEvent = InputEventScreenDrag.new() if touch else InputEventMouseMotion.new()
+			if not touch:
+				move.button_mask = MOUSE_BUTTON_MASK_LEFT
+			move.position = to
+			move.relative = to - from
+			_tree.root.push_input(move, true)
+
+
+func _check_turntable(panel: Control, scene: Node3D) -> void:
+	var deck: MeshInstance3D = scene.turntable
+	var pivot: Vector3 = scene.coach.position
+	var rest: Basis = scene.coach.basis
+	var bounds := panel.get_global_rect()
+	var pixels := Vector2(scene.get_viewport().size)
+	var center: Vector2 = bounds.position + bounds.size * scene.camera.unproject_position(pivot + Vector3.UP) / pixels
+	var offset := Vector2(192 * panel.scale.x, 0)
+	_drag(center, center + offset)
+	var angle := deck.rotation.y
+	_check(Vector2(deck.position.x, deck.position.z).is_equal_approx(Vector2(pivot.x, pivot.z))
+		and angle > 1.0 and scene.coach.position.is_equal_approx(pivot)
+		and scene.coach.basis.is_equal_approx(deck.basis * rest), "La souris entraîne le bus et les rails autour du même pivot")
+	_click(panel.actions[0])
+	_click(panel.samples[4])
+	_check(is_equal_approx(deck.rotation.y, angle) and scene.coach.basis.is_equal_approx(deck.basis * rest),
+		"La teinte change sans perdre l’angle choisi")
+	_click(panel.back)
+	_drag(center, center - offset * 2.0, true)
+	_check(is_equal_approx(deck.rotation.y, -angle), "Le doigt tourne le plateau dans l’autre sens")
+	for i in scene.LIGHTS.size():
+		var lamp: Vector3 = scene.lamp_center(i)
+		var pin: Vector3 = scene.lamp_anchor(i)
+		var point: Vector2 = bounds.position + bounds.size * scene.camera.unproject_position(lamp) / pixels
+		_drag(point, point)
+		for frame in 15:
+			scene._lamps._process(1.0 / 30)
+		_check(absf(scene.lamp_center(i).x - lamp.x) > .3 and pin == scene.lamp_anchor(i)
+			and is_equal_approx(deck.rotation.y, -angle), "La suspension %d oscille indépendamment du plateau" % i)
+		scene.reset_lamps()
+	_click(panel.rack.hooks[1])
+	_check(is_equal_approx(deck.rotation.y, -angle), "Aucun saut à la sélection d’une autre clé")
+	scene._process(.1)
+	_check(deck.rotation.y > -angle and deck.rotation.y < 0 and scene.coach.position.is_equal_approx(pivot)
+		and scene.coach.basis.is_equal_approx(deck.basis * rest), "Le tablier se réaligne avant le départ")
+	scene._process(.4)
+	_check(is_zero_approx(deck.rotation.y) and not scene.coach.position.is_equal_approx(pivot),
+		"Le bus ne quitte le pont que lorsque les deux rails sont raccordés")
+	scene._process(1.0)
+	_check(scene.coach.coach_id == "lagon" and scene._pending == null and scene.coach.position.is_equal_approx(pivot)
+		and is_zero_approx(deck.rotation.y), "Les 1,5 s de la manœuvre incluent le réalignement")
+
+
 func check_hangar(arcade: Node) -> void:
 	var options := arcade.get_node("%CabinetOptions")
 	var motion: CheckButton = options.get_node("%ReducedMotion")
@@ -406,7 +477,10 @@ func check_hangar(arcade: Node) -> void:
 		_click(panel.back)
 	_check(scene.coach._style == combi and options.coach_style("lagon") == combi
 		and options.coach_style("alpin") == style, "Chaque clé conserve ses trois choix")
+	_click(panel.rack.hooks[0])
 	motion.button_pressed = false
+	_check_turntable(panel, scene)
+	options.set_coach_style("alpin", style)
 	var parked: Transform3D = scene.coach.transform
 	var eye: Transform3D = scene.camera.transform
 	_click(panel.rack.hooks[0])

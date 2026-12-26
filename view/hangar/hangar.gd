@@ -5,6 +5,7 @@ signal swap_progress(fraction: float)
 const Model := preload("res://assets/hangar.glb")
 const Coach := preload("res://view/hangar/display_coach.gd")
 const Models := preload("res://view/arcade_meshes.res")
+const Pendants := preload("res://view/pendants.gd")
 const LIGHTS := [
 	Vector3(-7.3, 5.03, -4.45), Vector3(-2.87, 5.09, .57),
 	Vector3(2.32, 5.13, -.42), Vector3(7.22, 5.01, -3.68)
@@ -20,10 +21,14 @@ var camera := Camera3D.new()
 var board: Node3D
 var keys: Array[Node3D] = []
 var coach: Coach
+var turntable: MeshInstance3D
+var _lamps := Pendants.new()
 var _pending: Coach
 var _queued: Coach
 var _elapsed := 0.0
-var _start_inspection := 0.0
+var _manual := false
+var _start_angle := 0.0
+var _align_time := 0.0
 var _inspection := 0.0
 var _target := 0.0
 var _accents := preload("res://view/hangar/swap_effects.gd").new()
@@ -37,19 +42,13 @@ func _ready() -> void:
 	add_child(camera)
 	var depot := Model.instantiate()
 	add_child(depot)
+	turntable = depot.get_node("Turntable")
 	for part: MeshInstance3D in depot.get_children():
 		if part.name == &"Canopy" or part.name == &"Tiles":
 			var shader := ShaderMaterial.new()
 			shader.shader = preload("res://view/hangar/skylight.gdshader") if part.name == &"Canopy" \
 				else preload("res://view/hangar/floor.gdshader")
 			part.material_override = shader
-		elif part.name == &"Bulbs":
-			var bulb := StandardMaterial3D.new()
-			bulb.emission_enabled = true
-			bulb.emission = Color("ffcf74")
-			bulb.emission_energy_multiplier = 3.4
-			part.material_override = bulb
-			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_keys(depot)
 	_lights()
 	add_child(_accents)
@@ -103,6 +102,38 @@ func _redraw() -> void:
 		get_viewport().render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
+func can_turn(pixel: Vector2) -> bool:
+	if _pending:
+		return false
+	var origin := camera.project_ray_origin(pixel)
+	var ray := camera.project_ray_normal(pixel)
+	var floor_hit = Plane(Vector3.UP, Coach.CENTER.y).intersects_ray(origin, ray)
+	if floor_hit != null and Coach.CENTER.distance_to(floor_hit) <= Coach.TABLE_RADIUS:
+		return true
+	# Dans le repère du bus, la remorque fait partie du même gabarit au repos.
+	var bounds := AABB(coach.dimensions * Vector3(-.5, 0, -.5), coach.dimensions)
+	var local := coach.global_transform.affine_inverse()
+	return bounds.intersects_ray(local * origin, local.basis * ray) != null
+
+
+func turn_by(angle: float) -> void:
+	if _pending:
+		return
+	_manual = true
+	set_process(false)
+	_park(wrapf(turntable.rotation.y + angle, -PI, PI))
+
+
+func _park(angle: float) -> void:
+	turntable.rotation.y = angle
+	coach.place(angle)
+	_redraw()
+
+
+func _present() -> void:
+	_park(turntable.rotation.y if _manual else -.83 * smoothstep(0, 1, _inspection))
+
+
 func display(spec: Dictionary, style: Vector3i, instant: bool) -> void:
 	if not instant and _pending and spec.id == _pending.coach_id:
 		if _queued:
@@ -113,18 +144,23 @@ func display(spec: Dictionary, style: Vector3i, instant: bool) -> void:
 	next.mount(spec, style)
 	add_child(next)
 	if instant or not coach or (not _pending and coach.coach_id == spec.id):
+		if coach and coach.coach_id != spec.id:
+			_manual = false
 		finish_motion()
 		if coach:
 			coach.free()
 		coach = next
-		coach.place(_inspection)
-		_redraw()
+		_present()
 		return
 	next.hide()
 	if not _pending:
 		_pending = next
 		_elapsed = 0.0
-		_start_inspection = _inspection
+		# La remise en ligne emprunte le chemin le plus court et fait partie des 1,5 s.
+		_start_angle = wrapf(turntable.rotation.y, -PI, PI)
+		_align_time = 0.0 if is_zero_approx(_start_angle) else minf(.36, .12 + absf(_start_angle) * .08)
+		_manual = false
+		_inspection = 0.0
 		set_process(true)
 	elif not _pending.visible:
 		# La clé peut encore changer avant que le bus entre dans le cadre.
@@ -134,6 +170,11 @@ func display(spec: Dictionary, style: Vector3i, instant: bool) -> void:
 		if _queued:
 			_queued.free()
 		_queued = next
+
+
+func reset_view() -> void:
+	_manual = false
+	inspect(false, true)
 
 
 func inspect(enabled: bool, instant: bool) -> void:
@@ -158,7 +199,7 @@ func finish_motion() -> void:
 		_frame_swap(1.0)
 	_inspection = _target
 	if coach:
-		coach.place(_inspection)
+		_present()
 	set_process(false)
 	_redraw()
 
@@ -166,14 +207,18 @@ func finish_motion() -> void:
 func _process(delta: float) -> void:
 	if not _pending:
 		_inspection = move_toward(_inspection, _target, 3.5 * delta)
-		coach.place(smoothstep(0, 1, _inspection))
+		_present()
 		if _inspection == _target:
 			set_process(false)
 		return
 	_elapsed += delta
+	if _elapsed < _align_time:
+		_park(_start_angle * (1.0 - smoothstep(0.0, _align_time, _elapsed)))
+		return
+	turntable.rotation.y = 0.0
 	# Une même horloge pour la prise d'élan, le passage et le rebond à l'arrêt.
 	# Arrondir l'ultime fraction de trame à cadence fixe (90 images à 60 Hz).
-	var t := 1.0 if _elapsed >= SWAP_SECONDS - .000001 else _elapsed / SWAP_SECONDS
+	var t := 1.0 if _elapsed >= SWAP_SECONDS - .000001 else (_elapsed - _align_time) / (SWAP_SECONDS - _align_time)
 	_frame_swap(t)
 	# Allonger seulement les portions rectilignes hors de la baie sur écran large.
 	var extra := maxf(0.0, Vector2(get_viewport().size).aspect() - 1.8) * 5.0
@@ -181,11 +226,7 @@ func _process(delta: float) -> void:
 	var incoming := _travel(STOP - t, .14) * 35.0
 	coach.visible = outgoing < 19.0
 	if coach.visible:
-		_inspection = _start_inspection * (1.0 - smoothstep(0, LAUNCH, t))
-		if _inspection > 0.0:
-			coach.place(smoothstep(0, 1, _inspection))
-		else:
-			coach.drive(outgoing + extra * smoothstep(11, 19, outgoing), true)
+		coach.drive(outgoing + extra * smoothstep(11, 19, outgoing), true)
 		coach.spring(t, true)
 	_pending.visible = t >= .27
 	if _pending.visible:
@@ -198,7 +239,7 @@ func _process(delta: float) -> void:
 		_pending = _queued
 		_queued = null
 		_elapsed = maxf(0.0, _elapsed - SWAP_SECONDS)
-		_start_inspection = 0.0
+		_align_time = 0.0
 		coach.place()
 		if not _pending and _target == 0.0:
 			set_process(false)
@@ -218,7 +259,29 @@ static func _travel(phase: float, ramp: float) -> float:
 	return .5 * t * t / ramp + maxf(0, phase - ramp)
 
 
-func _spot(source: Vector3, target: Vector3, color: Color, power: float, angle: float, shadows: bool) -> void:
+func lamp_at(pixel: Vector2) -> int:
+	return _lamps.pick(camera.project_ray_origin(pixel), camera.project_ray_normal(pixel))
+
+
+func lamp_center(index: int) -> Vector3:
+	return _lamps.mounts[index].global_position
+
+
+func lamp_anchor(index: int) -> Vector3:
+	return _lamps.anchor(index)
+
+
+func kick_lamp(index: int, direction: float) -> void:
+	_lamps.kick(index, direction)
+	_lamps.set_process(true)
+
+
+func reset_lamps() -> void:
+	_lamps.reset()
+	_redraw()
+
+
+func _spot(source: Vector3, target: Vector3, color: Color, power: float, angle: float, shadows: bool) -> SpotLight3D:
 	var spot := SpotLight3D.new()
 	spot.position = source
 	spot.light_color = color
@@ -231,6 +294,7 @@ func _spot(source: Vector3, target: Vector3, color: Color, power: float, angle: 
 	spot.shadow_bias = .22 if RenderingServer.get_current_rendering_method() == "gl_compatibility" else .035
 	add_child(spot)
 	spot.look_at(target, Vector3.BACK)
+	return spot
 
 
 func _lights() -> void:
@@ -256,14 +320,20 @@ func _lights() -> void:
 	add_child(world)
 	var targets := [Vector3(-3.9, 1.1, -5.8), Vector3(-.6, .7, 1.7),
 		Vector3(1.6, .2, -.8), board.position]
-	for i in 4:
+	var centers: Array[Vector3] = []
+	for rim: Vector3 in LIGHTS:
+		centers.append(rim + Vector3.UP * Pendants.RIM_DROP)
+	add_child(_lamps)
+	_lamps.build(centers, 9.35)
+	for i in LIGHTS.size():
 		var source: Vector3 = LIGHTS[i] + Vector3.DOWN * .18
 		if i == 0:
 			source += Vector3(2.4, .12, 1.94)
 		elif i == 3:
 			source += Vector3(-.29, .45, 2.24)
-		_spot(source, targets[i], Color("ffb977"), [18, 19, 10, 10][i], 54, true)
-		_air(LIGHTS[i])
+		var spot := _spot(source, targets[i], Color("ffb977"), [18, 19, 10, 10][i], 54, true)
+		spot.reparent(_lamps.mounts[i])
+		_air(_lamps.mounts[i])
 	_spot(Vector3(1.4, 5.6, -3.6), Vector3(.36, 1.6, -5.7), Color("ffca83"), 10, 53, false)
 	_spot(Vector3(3.9, 5.4, -5.1), Vector3(.25, 1.25, 1), Color("93baff"), 39, 54, true)
 	_spot(Vector3(3.3, 4.7, 5.8), Vector3(.75, 1.48, .5), Color("fff0da"), 17, 39, false)
@@ -272,7 +342,8 @@ func _lights() -> void:
 	_spot(Vector3(2.5, 6.7, 10.1), Vector3(4, 1, 6), Color("ffd8ad"), 17, 58, false)
 
 
-func _air(source: Vector3) -> void:
+func _air(mount: Node3D) -> void:
+	var source := Vector3.DOWN * Pendants.RIM_DROP
 	var volume := MeshInstance3D.new()
 	var beam := QuadMesh.new()
 	beam.size = Vector2(3.55, 5.38)
@@ -282,7 +353,7 @@ func _air(source: Vector3) -> void:
 	glow.shader = preload("res://view/hangar/lamplight.gdshader")
 	volume.material_override = glow
 	volume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(volume)
+	mount.add_child(volume)
 	var dust := ShaderMaterial.new()
 	dust.shader = preload("res://view/hangar/poussiere.gdshader")
 	var batch := MultiMesh.new()
@@ -291,7 +362,7 @@ func _air(source: Vector3) -> void:
 	batch.use_custom_data = true
 	batch.instance_count = 96
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 4924 + int(source.x * 32)
+	rng.seed = 4924 + int(mount.position.x * 32)
 	for i in batch.instance_count:
 		var drop := rng.randf_range(.15, 4.5)
 		var radius := (.24 + drop * .33) * sqrt(rng.randf())
@@ -303,4 +374,4 @@ func _air(source: Vector3) -> void:
 	motes.multimesh = batch
 	motes.material_override = dust
 	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(motes)
+	mount.add_child(motes)

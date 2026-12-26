@@ -20,7 +20,11 @@ Sur le tableau de bord, choisissez **jouer** pour partir en solo ou **coop** pou
 
 Dépliez **Objectifs** ou **Classement** sous le pare-soleil. La flèche de la fiche, **Échap** ou **B / rond** la replie. Le klaxon au centre du volant, le sapin et les deux cadrans réagissent aussi au clic.
 
-Depuis le tableau de bord, ouvrez le **Hangar** et choisissez une clé sur le mur de droite. Les flèches sous les clés font défiler les 19 bus. Un cadenas indique un bus à débloquer. Vous pouvez déjà le personnaliser. Votre prochaine course garde le dernier bus choisi avec une clé débloquée. En 1,5 seconde, le bus exposé bondit vers la droite et le suivant arrive par la gauche pour se garer en marche arrière. Avec les animations réduites, le changement est immédiat.
+Les flèches sur les côtés de l’écran relient le **cockpit**, le **garage** et le **hangar**. Depuis le garage, allez à gauche pour revenir au volant ou à droite pour ouvrir le hangar. La flèche de gauche du hangar revient au garage. Cliquez sur les lampes suspendues pour les faire osciller dans les deux bâtiments.
+
+Dans le **Hangar**, faites glisser le bus ou son plateau vers la gauche ou la droite pour en faire le tour. L’angle choisi reste en place pendant la personnalisation. Sélectionnez une autre clé sur le mur de droite pour réaligner les rails et changer de bus.
+
+Les flèches sous les clés font défiler les 19 bus. Un cadenas indique un bus à débloquer. Vous pouvez déjà le personnaliser. Votre prochaine course garde le dernier bus choisi avec une clé débloquée. En 1,5 seconde, le plateau revient dans l’axe, le bus exposé bondit vers la droite et le suivant arrive par la gauche pour se garer en marche arrière. Avec les animations réduites, le changement est immédiat.
 
 Chacun des **19 bus** possède son propre catalogue. **Peinture** propose 30 teintes en cinq finitions, **Roues** offre 10 jeux de roues et **Autocollants** donne accès à 10 décors latéraux. La première case de chaque menu rétablit la pièce d’origine. Essayez les jantes Nautile et les cocotiers du Combi Lagon ou les roues Astre et la planète Saturne du Nuit Express.
 
@@ -78,15 +82,15 @@ Décochez l’option pour arrêter les prochains envois. Vos records déjà publ
 
 Depuis l’accueil, appuyez sur **Garage**. Passez la souris sur un poste pour faire ressortir son contour. Cliquez sur les pneus, le compresseur vert et son ressort, le moteur ou les sièges pour ouvrir leur arbre de talents. Le tableau à droite du moteur affiche les objectifs. La fosse permet de récupérer les points investis.
 
-Au clavier ou à la manette, appuyez sur **↓** depuis l’onglet **Garage** pour rejoindre les pneus. Parcourez les postes avec **←** et **→**. Depuis un poste, appuyez sur **↓** pour rejoindre la fosse. Validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme le panneau, puis revient à l’accueil. Vous pouvez aussi faire balancer chacune des cinq lampes en cliquant dessus. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
+Au clavier ou à la manette, appuyez sur **↓** depuis une flèche latérale pour rejoindre les pneus. **↑** depuis un poste ramène aux flèches. Parcourez les postes avec **←** et **→**. Depuis un poste, appuyez sur **↓** pour rejoindre la fosse. Validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme le panneau, puis revient à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
 
-Le badge rouge indique le solde disponible. Les deux talents **AIRSTYLE** coûtent **3 points chacun** et peuvent être achetés séparément. Chaque autre rang coûte un point. La carrière rapporte jusqu’à 24 points pour 32 points de talents possibles. Les achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
+Le compteur en haut à gauche indique les points disponibles. Les deux talents **AIRSTYLE** coûtent **3 points chacun** et peuvent être achetés séparément. Chaque autre rang coûte un point. La carrière rapporte jusqu’à 24 points pour 32 points de talents possibles. Les achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
 
 Pour changer de talents, sélectionnez **la fosse** au premier plan. Vérifiez le montant proposé puis confirmez avec **Récupérer**. Tous les rangs reviennent à zéro et les points sont immédiatement réutilisables. Les objectifs, les bus débloqués et les courses sauvegardées sont conservés.
 
 ### Objectifs de carrière en solo
 
-Le **tableau au trophée** sous la quatrième lampe et le bouton **Objectifs** en haut à droite affichent vos réussites et les objectifs à faire. Le pourcentage porte sur les 28 objectifs de la carrière et reste indépendant des points dépensés ou récupérés.
+Le **tableau au trophée** sous la quatrième lampe affiche vos réussites et les objectifs à faire. Le pourcentage porte sur les 28 objectifs de la carrière et reste indépendant des points dépensés ou récupérés.
 
 Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les quatre derniers comptent pour les 100 %. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
 

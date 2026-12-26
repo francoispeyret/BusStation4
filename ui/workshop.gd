@@ -3,6 +3,7 @@ extends Control
 ## tracer les contours blancs, qui suivent les mouvements des pièces.
 
 signal closed
+signal panel_toggled(opened: bool)
 
 const Pixel := preload("res://ui/pixel.gd")
 const Depot := preload("res://view/garage/depot.gd")
@@ -24,6 +25,7 @@ const REFERENCE := Vector2(1672, 941)
 const FOCAL_LENGTH := 1500.0
 const HIT_MARGIN := 18.0 # En pixels du cadrage de référence.
 
+@onready var _points: Label = $Points
 @onready var _scene: SubViewport = $Scene
 @onready var _mask: SubViewport = $Mask
 @onready var _garage: Node3D = $Scene/Garage
@@ -35,11 +37,8 @@ const HIT_MARGIN := 18.0 # En pixels du cadrage de référence.
 @onready var _home := _camera.transform
 
 var profile: Node
-var home_tab: Button
-var _signs := Control.new()
+var exit_arrow: Button
 var _folder := Folder.new()
-var _points := Label.new()
-var _names: Array[Label] = []
 var _station := -1
 var _travel: Tween
 var _room_fov: float
@@ -92,16 +91,20 @@ func _ready() -> void:
 	_objectives.dismissed.connect(_back)
 	_reset.dismissed.connect(_back)
 	$Back.pressed.connect(_back)
-	$Objectives.pressed.connect(_open_objectives)
-	for button: Button in [$Back, $Objectives]:
-		button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
-		button.mouse_entered.connect(_clear)
-		button.focus_entered.connect(_clear)
+	$Back.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+	$Back.mouse_entered.connect(_clear)
+	$Back.focus_entered.connect(_clear)
+	Pixel.button($Back, "dark", 22)
+	$Back.visible = not exit_arrow
+	_points.add_theme_stylebox_override("normal", Pixel.box("panel"))
+	Pixel.label(_points, 29, 700, Pixel.MINT)
+	visibility_changed.connect(_refresh_points)
+	if profile:
+		profile.talent_points_changed.connect(_refresh_points)
+	_refresh_points()
 	get_viewport().mouse_exited.connect(_clear)
 	get_viewport().size_changed.connect(_resize)
 	resized.connect(_resize)
-	_create_signs()
-	move_child(_signs, $Dim.get_index())
 	add_child(_folder)
 	move_child(_folder, _tree.get_index())
 	_resize()
@@ -118,66 +121,9 @@ func prepare_opening() -> void:
 	_scene.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
-func _create_signs() -> void:
-	_signs.mouse_filter = MOUSE_FILTER_IGNORE
-	_signs.oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
-	add_child(_signs)
-	_signs.add_child(_points)
-	_points.scale = Vector2.ONE * Pixel.UI_SCALE
-	_points.size = Vector2(268, 54)
-	_points.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_points.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_points.add_theme_stylebox_override("normal", Pixel.box("panel"))
-	Pixel.label(_points, 29, 700, Pixel.MINT)
-	Pixel.button($Back, "dark", 22)
-	Pixel.button($Objectives, "cream", 25)
-	$Back.visible = not home_tab
-	for i in STATION_NAMES.size():
-		var label := Label.new()
-		label.scale = Vector2.ONE * Pixel.UI_SCALE
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		label.text = STATION_NAMES[i]
-		label.add_theme_font_override("font", Pixel.button_font(label))
-		label.add_theme_font_size_override("font_size", Pixel.font_size(24))
-		_names.append(label)
-		_signs.add_child(label)
-		label.draw.connect(_draw_pointer.bind(label, i == Station.PIT))
-	visibility_changed.connect(_refresh_signs)
-	if profile:
-		profile.talent_points_changed.connect(_refresh_signs)
-	_refresh_signs()
-
-
-func _draw_pointer(label: Label, above: bool) -> void:
-	var base := Vector2(label.size.x * 0.5, 0 if above else label.size.y)
-	label.draw_colored_polygon(PackedVector2Array([
-		base + Vector2(-9, 0), base + Vector2(9, 0), base + Vector2(0, -10 if above else 10)
-	]), Pixel.GOLD)
-
-
-func _refresh_signs() -> void:
-	if _names.is_empty() or not is_visible_in_tree():
-		return
+func _refresh_points() -> void:
 	var count: int = profile.talent_points if profile else 0
 	_points.text = "%d point disponible" % count if count == 1 else "%d points disponibles" % count
-	var done := 0
-	for key in _objectives.entries:
-		if profile and profile.completed_quests.get(key, false):
-			done += 1
-	_names[Station.BOARD].text = "%d / %d" % [done, _objectives.entries.size()]
-	var centers := [Vector2(174, 268), Vector2(613, 250), Vector2(1118, 262),
-		Vector2(388, 217), Vector2(884, 199), Vector2(612, 624)]
-	for i in _names.size():
-		var label := _names[i]
-		var selected := _highlighted == i
-		Pixel.button_font(label).set_active(selected, reduced_motion)
-		label.add_theme_color_override("font_color", Pixel.INK if selected else Pixel.PAPER)
-		label.add_theme_stylebox_override("normal", Pixel.box("gold" if selected else "panel"))
-		# Les zones de clic restent fixes pendant la transition.
-		var width := Pixel.font(700).get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, Pixel.font_size(24)).x
-		label.size = Vector2(maxf(128, width + 32), 44)
-		label.position = centers[i] - label.size * label.scale * 0.5
 
 
 func _refresh_pose() -> void:
@@ -194,18 +140,11 @@ func _refresh_pose() -> void:
 func _resize() -> void:
 	if not is_node_ready() or size.x < 1 or size.y < 1:
 		return
-	# Les centres des étiquettes suivent les objets du décor, même lorsque l’interface rétrécit.
-	var room := minf(size.x / 1280, size.y / 720)
-	_signs.scale = Vector2.ONE * room
-	_signs.position = (size - Vector2(1280, 720) * room) / 2
 	var factor := Pixel.fit(size)
-	# Garder le compteur et le bouton sous les lampes, qui réagissent aussi aux clics.
-	var row_y := _signs.position.y + 163 * room
-	_points.position = (Vector2(45 * factor, row_y) - _signs.position) / room
-	$Objectives.scale = Vector2.ONE * factor
+	_points.scale = Vector2.ONE * factor
+	_points.position = Vector2(32, 26) * factor
 	$Back.scale = Vector2.ONE * factor
-	$Objectives.size = Vector2(182, 54)
-	$Objectives.position = Vector2(size.x - 229 * factor, row_y)
+	$Back.position = Vector2(size.x - ($Back.size.x + 32) * factor, 26 * factor)
 	var pixels := (size * get_viewport().get_stretch_transform().get_scale()).round()
 	var ratio := pixels.aspect()
 	var height := maxf(REFERENCE.y, REFERENCE.x / ratio)
@@ -255,16 +194,10 @@ func _set_modal(opened: bool) -> void:
 	_pointer = Vector2(-1, -1)
 	mouse_default_cursor_shape = CURSOR_ARROW
 	_highlight(-1 if opened else _focus)
-	$Back.visible = not opened and not home_tab
-	_signs.visible = not opened
-	_refresh_signs()
-	$Objectives.visible = not opened
+	$Back.visible = not opened and not exit_arrow
+	_points.visible = not opened
 	$Dim.visible = opened
-
-
-func _open_objectives() -> void:
-	_focus = -1
-	_open_station(Station.BOARD)
+	panel_toggled.emit(opened)
 
 
 func _active_panel() -> Control:
@@ -302,7 +235,6 @@ func _back() -> void:
 		closed.emit()
 		return
 	var zoomed := _station >= 0
-	var shortcut := _objectives.visible and _focus < 0
 	_objectives.hide()
 	_reset.hide()
 	_tree.hide()
@@ -311,8 +243,6 @@ func _back() -> void:
 	_set_modal(false)
 	if zoomed:
 		_frame(true)
-	if shortcut:
-		$Objectives.grab_focus()
 
 
 # Coordonnées centrées sur l’axe optique de la caméra en vue d’ensemble.
@@ -352,9 +282,8 @@ func _highlight(station: int) -> void:
 		for part in _garage.stations[_highlighted].get_children():
 			_copies[part].material_override = _occluder
 	_highlighted = station
-	_refresh_signs()
+	accessibility_name = STATION_NAMES[station] if station >= 0 else "Garage"
 	if station >= 0:
-		$StationName.text = STATION_NAMES[station]
 		for part in _garage.stations[station].get_children():
 			_copies[part].material_override = _ink
 	# Une sélection peut commencer même quand les animations sont coupées.
@@ -370,15 +299,6 @@ func _clear() -> void:
 
 
 func _aim(point: Vector2, click: bool) -> void:
-	var local := (point - _signs.position) / _signs.scale
-	for i in _names.size():
-		var label := _names[i]
-		if Rect2(label.position, label.size * label.scale).has_point(local):
-			mouse_default_cursor_shape = CURSOR_POINTING_HAND
-			_highlight(i)
-			if click:
-				_open_station(i)
-			return
 	var pixel := point / size * Vector2(_scene.size)
 	var ray := _camera.project_ray_normal(pixel)
 	var lamp: int = _garage.lamp_at(_home.origin, ray)
@@ -422,19 +342,12 @@ func _input(event: InputEvent) -> void:
 		_back()
 	elif $Dim.visible:
 		return
-	elif home_tab and get_viewport().gui_get_focus_owner() and not is_ancestor_of(get_viewport().gui_get_focus_owner()):
+	elif exit_arrow and get_viewport().gui_get_focus_owner() and not is_ancestor_of(get_viewport().gui_get_focus_owner()):
 		if event.is_action_pressed("ui_down"):
 			get_viewport().gui_get_focus_owner().release_focus()
 			_select_station(Station.WHEELS)
 			get_viewport().set_input_as_handled()
 		return
-	elif home_tab and $Objectives.has_focus() and event.is_action_pressed("ui_up"):
-		home_tab.grab_focus()
-		get_viewport().set_input_as_handled()
-	elif not home_tab and ($Back.has_focus() or $Objectives.has_focus()) and (event.is_action_pressed("ui_left") \
-			or event.is_action_pressed("ui_right")):
-		($Objectives if $Back.has_focus() else $Back).grab_focus()
-		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept") and _focus >= 0:
 		get_viewport().set_input_as_handled()
 		_open_station(_focus)
@@ -454,13 +367,12 @@ func _input(event: InputEvent) -> void:
 			_select_station(Station.ENGINE)
 		else:
 			_clear()
-			($Objectives if home_tab else $Back).grab_focus()
+			(exit_arrow if exit_arrow else $Back).grab_focus()
 		get_viewport().set_input_as_handled()
 
 
 func _select_station(index: int) -> void:
 	$Back.release_focus()
-	$Objectives.release_focus()
 	_focus = index
 	_pointer = Vector2(-1, -1)
 	mouse_default_cursor_shape = CURSOR_ARROW

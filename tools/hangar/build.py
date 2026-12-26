@@ -11,6 +11,8 @@ from mathutils import Matrix, Vector
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
+import turntable
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 random.seed(43)
 materials = {}
@@ -147,28 +149,13 @@ def building():
     for i in range(-12,13):
         for j in range(-7,5):
             box(i*1.6,j*1.6,-.057,1.6,1.6,.1,random.choice(['736777','756a7a','706579','716579','7b6e80']))
+    # Le tablier mobile est dessiné dans son propre repère.
     section = 'Pit'
-    # Même axe que le bus garé. La bande jaune reste ouverte côté allée.
-    frame(1.09, .61, 0, -.55)
-    box(0,0,.001,4.14,9.84,.016,'383347')
-    box(0,0,.012,1.79,9.79,.018,'191627')
-    for j in range(-6,7):
-        box(0,j*.748,.021,1.74,.728,.024, '41384d' if j%3 else '373548',.008)
-    for s in [-1,1]:
-        box(s*2.15,0,.004,.16,10.05,.021,GOLD)
-        box(s*1.77,-4.98,.004,.91,.14,.021,GOLD)
-        for j in range(3):
-            box(s*2.15, -5.38-j*.54, .004, .13, .29, .021, 'e29a42')
-        for x in [.9,1.86,2.035]:
-            box(x*s,0,.028,.052,9.8,.047,EDGE,.009)
-        for j in range(-8,9):
-            y = j*.572
-            box(1.38*s,y,.028,.86,.54,.03,'4e465b')
-            for n in range(5):
-                box(1.38*s,y-.19+n*.095,.044,.66,.048,.005,'272435')
-        for j in range(16):
-            box(1.94*s,j*.62-4.65,.018,.12,.19,.01,'e29a42')
-    box(0,4.98,.004,4.44,.14,.021,GOLD)
+    frame(*turntable.CENTER, angle=turntable.AXIS)
+    turntable.fixed(geometry, pole)
+    section = 'Turntable'
+    frame(angle=turntable.AXIS)
+    turntable.deck(geometry, pole)
     frame()
 
 
@@ -177,17 +164,22 @@ LAMPS = [(-7.3,4.45,5.03),(-2.87,-.57,5.09),(2.32,.42,5.13),(7.22,3.68,5.01)]
 
 def lamps():
     global section
+    # Une seule lampe, centrée sur la masse de l’abat-jour. Le jeu la suspend
+    # au bout d’un câble souple dans le garage comme dans le hangar.
+    frame(0, 0, -.18)
+    section = 'Shade'
+    pole(0,0,.31,.165,.22,'382a3a',.121)
+    pole(0,0,0,.58,.23,'ae6341',.39,16)
+    pole(0,0,.23,.39,.117,'744346',.16,16)
+    pole(0,0,-.027,.593,.042,'d98746',.584,16)
+    section = 'Bulb'
+    pole(0,0,-.04,.567,.015,'fff39c', n=16)
+    pole(0,0,-.135,.124,.095,'fffbea',.205)
+    pole(0,0,-.16,.06,.027,'fffbea',.124)
+    frame()
+    section = 'Cords'
     for x,y,z in LAMPS:
-        section = 'Suspensions'
-        pole(x,y,z+.23,.034,3, BLACK)
-        pole(x,y,z+.31,.165,.22,'382a3a',.121)
-        pole(x,y,z,.58,.23,'ae6341',.39,16)
-        pole(x,y,z+.23,.39,.117,'744346',.16,16)
-        pole(x,y,z-.027,.593,.042,'d98746',.584,16)
-        section = 'Bulbs'
-        pole(x,y,z-.04,.567,.015,'fff39c', n=16)
-        pole(x,y,z-.135,.124,.095,'fffbea',.205)
-        pole(x,y,z-.16,.06,.027,'fffbea',.124)
+        pole(x,y,z+.51,.034,9.35-z-.51, BLACK)
 
 
 def shelves():
@@ -346,12 +338,18 @@ def export():
             f.material_index = mapping[mat]
         obj = bpy.data.objects.new(name, data)
         bpy.context.scene.collection.objects.link(obj)
+    bpy.data.objects['Turntable'].location = turntable.CENTER
     board = bpy.data.objects['Board']
     board.location = (6.95, 3.93, 2.95)
     board.rotation_euler.z = radians(-19)
-    bpy.ops.export_scene.gltf(filepath=str(HERE.parents[1] / 'assets/hangar.glb'),
-                             export_format='GLB', export_yup=True, export_animations=False,
-                             export_cameras=False, export_texcoords=False, export_tangents=False)
+    for name in ('hangar', 'pendant'):
+        for obj in bpy.context.scene.objects:
+            pendant = obj.name in ('Shade', 'Bulb')
+            obj.select_set(obj.name != 'Cords' and pendant == (name == 'pendant'))
+        bpy.ops.export_scene.gltf(filepath=str(HERE.parents[1] / 'assets' / (name + '.glb')),
+                                 export_format='GLB', use_selection=True, export_yup=True,
+                                 export_animations=False, export_cameras=False,
+                                 export_texcoords=False, export_tangents=False)
 
 
 def save_project():
@@ -376,7 +374,13 @@ def save_project():
     for label in ('Key','Fob','Emblem','Lock'):
         bpy.data.objects[label].hide_set(True)
         bpy.data.objects[label].hide_render = True
-    for x,y,z in LAMPS:
+    for i,(x,y,z) in enumerate(LAMPS):
+        for label in ('Shade', 'Bulb'):
+            obj = bpy.data.objects[label]
+            if i:
+                obj = obj.copy()
+                scene.collection.objects.link(obj)
+            obj.location = (x,y,z+.18)
         light = bpy.data.lights.new('Suspension', 'SPOT')
         light.color = (1, .54, .23)
         light.shadow_soft_size = .32

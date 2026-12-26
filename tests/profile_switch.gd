@@ -208,8 +208,8 @@ func _exercise() -> void:
 		and profile.talent_points == 0 and not badge.visible, "Noé commence avec un garage vierge")
 	game.get_node("%WorkshopButton").pressed.emit()
 	_check(workshop.visible and workshop._points.text == "0 points disponibles"
-		and workshop._names[workshop.Station.BOARD].text.begins_with("0 / "), "Le garage affiche la carrière de Noé")
-	game.get_node("%PlayTab").pressed.emit()
+		and workshop.profile.completed_quests.is_empty(), "Le garage affiche la carrière de Noé")
+	workshop.exit_arrow.pressed.emit()
 	game.get_node("%Cockpit/Ranking").pressed.emit()
 	game.get_node("%Cockpit/Visor/Details").pressed.emit()
 	var ranking: Tree = profile.get_node("%Ranking")
@@ -244,11 +244,11 @@ func _exercise() -> void:
 		and profile.completed_quests.size() == 2 and profile.talent_ranks == {"capacity": 1}
 		and badge.visible and badge.text == "1", "Le bus, les objectifs et les talents suivent le profil modifié")
 	game.get_node("%WorkshopButton").pressed.emit()
-	_check(menu.is_visible_in_tree() and game.menu.profile.name == "Mia" and menu.text.is_empty() and menu.icon == avatar.icon,
-		"Le garage conserve le menu du profil avec le nom et l’avatar modifiés")
+	_check(not menu.is_visible_in_tree() and game.menu.profile.name == "Mia" and menu.text.is_empty() and menu.icon == avatar.icon,
+		"Le garage conserve le profil de Mia sans afficher son avatar")
 	_check(workshop.visible and workshop._points.text == "1 point disponible"
-		and workshop._names[workshop.Station.BOARD].text.begins_with("2 / "), "Le même garage retrouve la carrière de Mia")
-	game.get_node("%PlayTab").pressed.emit()
+		and workshop.profile.completed_quests.size() == 2, "Le même garage retrouve la carrière de Mia")
+	workshop.exit_arrow.pressed.emit()
 	game.get_node("%Cockpit/Ranking").pressed.emit()
 	game.get_node("%Cockpit/Visor/Details").pressed.emit()
 	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child_count() == 2

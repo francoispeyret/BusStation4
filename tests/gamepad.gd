@@ -232,7 +232,17 @@ func _check_menus(arcade: Node) -> void:
 	_check(not talents.visible and arcade.screen == arcade.Screen.WORKSHOP, "B revient au garage")
 	_tap(JOY_BUTTON_DPAD_UP)
 	await process_frame
-	_check(arcade._workshop != null and arcade._workshop.get_node("Objectives").has_focus(), "La flèche du haut rejoint Objectifs")
+	_check(arcade.menu_layout.previous_station.has_focus(), "Haut rejoint le retour au cockpit")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(arcade.menu_layout.next_station.has_focus(), "Droite rejoint la flèche vers le hangar")
+	_tap(JOY_BUTTON_A)
+	arcade._travel.seek(1.0)
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	_check(arcade.screen == arcade.Screen.HANGAR and arcade.menu_layout.previous_station.has_focus(),
+		"La croix passe de la peinture à la flèche du garage")
+	_tap(JOY_BUTTON_A)
+	arcade._travel.seek(1.0)
+	_check(arcade.screen == arcade.Screen.WORKSHOP, "La flèche du hangar revient au garage")
 	_tap(JOY_BUTTON_B)
 	await process_frame
 	arcade._travel.seek(1.0)
