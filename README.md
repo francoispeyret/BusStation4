@@ -2,9 +2,11 @@
 
 Bus Station 4 est un jeu de conduite arcade en 3D pour ordinateur. Au volant de l’un des **19 bus**, traversez **9 biomes** en solo ou en **coop à deux** (sur le même écran ou en réseau local).
 
-[**Télécharger**](https://github.com/francoispeyret/BusStation4/releases) (Windows, macOS, Linux) · [Bande-annonce (30 s)](docs/media/bande-annonce.mp4)
+[**Télécharger**](https://github.com/francoispeyret/BusStation4/releases) (Windows, macOS, Linux) · [Bande-annonce « Pile à l’heure » (1 min 30)](docs/media/pile-a-l-heure/pile-a-l-heure-v2.mp4) · [Version courte (30 s)](docs/media/bande-annonce.mp4)
 
-[![Voir la bande-annonce de Bus Station 4](docs/media/affiche.jpg)](docs/media/bande-annonce.mp4)
+[![Voir la bande-annonce « Pile à l’heure » de Bus Station 4](docs/media/affiche.jpg)](docs/media/pile-a-l-heure/pile-a-l-heure-v2.mp4)
+
+[Découvrir le storyboard et les coulisses du montage](docs/pile-a-l-heure.md)
 
 ## Départ express
 
