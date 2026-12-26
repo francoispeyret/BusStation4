@@ -41,14 +41,21 @@ func check_scene() -> void:
 	_check(road._visible_props.has(barrier.id) and road._visible_props[barrier.id].position.y > 0.0,
 		"La vue met en l’air l’objet dégagé par le chasse-neige")
 	var snowplow: Snowplow = road._snowplow
-	var beacon: SpotLight3D = snowplow._beacons.front() if snowplow._beacons.size() == 2 else null
+	var truck := snowplow._truck
+	var beacon: SpotLight3D = truck._beacons.front() if truck._beacons.size() == 2 else null
 	var initial_beacon_angle := beacon.rotation.y if beacon else 0.0
 	for frame in 6:
 		run.step(0.2, 0.0, false)
 	road.render_run(run)
 	var before_takeoff := snowplow.position
+	_check_snowplow_model(truck)
 	_check(snowplow.visible and beacon != null and beacon.light_energy > 0.0
 		and not is_equal_approx(beacon.rotation.y, initial_beacon_angle), "Les deux projecteurs du chasse-neige tournent en course")
+	road.set_reduced_motion(true)
+	road.render_run(run)
+	for part in truck._wheels + truck._rotors + truck._domes:
+		_check(part.basis.is_equal_approx(Basis.IDENTITY), "Les animations réduites figent " + part.name)
+	road.set_reduced_motion(false)
 	for frame in 3:
 		run.step(0.2, 0.0, false)
 	road.render_run(run)
@@ -82,3 +89,18 @@ func check_scene() -> void:
 		"Le salto à 70 km/h rapporte les points annoncés en vol")
 	_tree.root.remove_child(scene)
 	scene.free()
+
+
+func _check_snowplow_model(truck: Snowplow.Model) -> void:
+	_check(truck.is_visible_in_tree() and truck._wheels.size() == 6 and truck._rotors.size() == 2
+		and truck._domes.size() == 4, "Le Flocon reprend le modèle articulé du boss du tour 20")
+	var hinge := truck.find_child("Charniere", true, false) as Node3D
+	_check(hinge != null and is_equal_approx(hinge.global_position.distance_to(truck.global_position), Snowplow.BLADE_LEAD)
+		and is_equal_approx(hinge.global_basis.x.length() * Run.Road.ROAD_HALF_WIDTH, Run.LANE_WIDTH),
+		"La lame conserve son avance et sa largeur de deux voies")
+	var badge := truck.find_child("Insigne • flocon du Valhalla", true, false) as Node3D
+	_check(badge != null and is_equal_approx(badge.global_basis.x.length(), badge.global_basis.y.length()),
+		"Le flocon du hayon reste rond sur la caisse étroite")
+	for rotor in truck._rotors:
+		_check(is_equal_approx(rotor.global_basis.x.length(), rotor.global_basis.z.length())
+			and not is_zero_approx(rotor.rotation.y), "Les pales tournent dans une turbine circulaire")

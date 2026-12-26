@@ -134,10 +134,9 @@ func prepare_start_materials(tree: SceneTree = null) -> SubViewport:
 	if compatibility:
 		_effects.add_start_effect_previews(models)
 		_attack_spells.add_previews(models)
-	# Sous Metal, passer à la transparence du fantôme ou du chasse-neige
-	# compile encore une variante au premier dessin. Préparer les deux au garage.
+	# Sous Metal, préparer aussi la variante transparente du fantôme.
 	_stage.add_start_previews(models, camera, _paint_variants)
-	_snowplow.add_start_previews(models, _paint_variants)
+	models.add_child(Snowplow.Model.new())
 	_toll_plaza.add_start_preview(models)
 	var saucer := AlienView.Saucer.new()
 	models.add_child(saucer)

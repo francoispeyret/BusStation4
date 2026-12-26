@@ -1,5 +1,5 @@
 extends Node3D
-## Le camion du tour 20 conserve les articulations et les sorties de jet du modèle Blender.
+## Le Flocon et le boss du tour 20 partagent le camion et ses articulations.
 
 const MODEL := preload("res://assets/bosses/snowplow.glb")
 const PAINT := preload("res://view/snowplow_boss.gdshader")
@@ -15,6 +15,7 @@ var _domes: Array[Node3D] = []
 var _beams: Array[SpotLight3D] = []
 var _beacons: Array[SpotLight3D] = []
 var _paints: Dictionary[StandardMaterial3D, ShaderMaterial] = {}
+var _shade := ShaderMaterial.new()
 var _last_flash := 0.0
 var _last_opacity := 1.0
 
@@ -25,10 +26,9 @@ func _ready() -> void:
 	footprint.size = Vector2(10.0, 13.0)
 	footprint.subdivide_depth = 5
 	footprint.subdivide_width = 4
-	var shade := ShaderMaterial.new()
-	shade.shader = SHADOW
+	_shade.shader = SHADOW
 	shadow.mesh = footprint
-	shadow.material_override = shade
+	shadow.material_override = _shade
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(shadow)
 	var model := MODEL.instantiate() as Node3D
@@ -84,6 +84,7 @@ func animate(time: float, metres: float, jet_time: float, lamps: float, reduced:
 		_beams[i].visible = _beams[i].light_energy > 0.01
 	if opacity == _last_opacity and flash == _last_flash:
 		return
+	_shade.set_shader_parameter(&"opacity", opacity)
 	for paint: ShaderMaterial in _paints.values():
 		paint.set_shader_parameter(&"opacity", opacity)
 		paint.set_shader_parameter(&"flash", flash)

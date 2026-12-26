@@ -3,15 +3,19 @@ render_mode world_vertex_coords, unshaded, cull_disabled, depth_draw_never, fog_
 
 #include "res://view/biomes/course_projection.gdshaderinc"
 
+uniform float opacity = 1.0;
+
 varying flat float contact;
 varying vec2 ground;
 
 void vertex() {
 	// Même chaussée que les roues, y compris pendant le dérapage en roulis.
 	vec3 truck = MODEL_MATRIX[3].xyz;
-	ground = vec2(dot(VERTEX - truck, MODEL_MATRIX[0].xyz), dot(VERTEX - truck, MODEL_MATRIX[2].xyz));
+	// Revenir aux coordonnées de la caisse même lorsque le Flocon réduit sa largeur.
+	vec3 across = MODEL_MATRIX[0].xyz;
+	ground = vec2(dot(VERTEX - truck, across) / dot(across, across), dot(VERTEX - truck, MODEL_MATRIX[2].xyz));
 	float height = truck.y + course_drop(truck, MAIN_CAM_INV_VIEW_MATRIX);
-	contact = 1.0 - smoothstep(0.1, 2.8, height);
+	contact = opacity * (1.0 - smoothstep(0.1, 2.8, height));
 	VERTEX.y = 0.045 - course_drop(VERTEX, MAIN_CAM_INV_VIEW_MATRIX);
 }
 

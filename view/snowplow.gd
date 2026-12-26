@@ -3,75 +3,40 @@ extends Node3D
 const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 const Biomes := preload("res://view/biomes/terrain.gd")
-const PaintedMesh := preload("res://view/painted_mesh.gd")
-const Beacon := preload("res://view/rotating_beacon.gd")
+const Model := preload("res://view/snowplow_boss_model.gd")
 const THROW_SECONDS := 0.66
 const BLADE_LEAD := 5.65
-const BLADE_ANGLE := 0.26
-const BODY_WIDTH := 2.0 * Road.LANE_WIDTH
-const SPELL_WIDTH_SCALE := Run.SNOWPLOW_HALF_LANES * Road.LANE_WIDTH / Road.ROAD_HALF_WIDTH
 const REAR_BUMPER_Z := 4.48
-const WHEEL_HUB_WIDTH := 0.94
+const SPELL_WIDTH_SCALE := Run.SNOWPLOW_HALF_LANES * Road.LANE_WIDTH / Road.ROAD_HALF_WIDTH
+const REAR_DETAIL_SCALE := 0.85
 const FLIGHT_CLIMB := 135.0
 const FLIGHT_DRIFT := 18.0
 
-var _paints: Array[StandardMaterial3D] = []
-var _beacons: Array[SpotLight3D] = []
 var lamp_level := 0.0
-var _work_lights: Array[SpotLight3D] = []
+var _truck := Model.new()
 
 
 func _ready() -> void:
 	name = "Snowplow"
-	var orange := _paint("#eb5d23")
-	var safety_orange := _paint("#ff8136")
-	var steel := _paint("#344a59")
-	var rubber := _paint("#24272c")
-	var glass := _paint("#253c51")
-	var white := _emissive("#fff4cb", 0.65)
-	var red := _emissive("#f23827", 0.85)
-	var dome := _emissive("#ff8619", 0.68)
-	var lens := _emissive("#ffdd48", 2.0)
-	_box(Vector3(0, 1.12, 0.28), Vector3(BODY_WIDTH - 0.85, 0.72, 8.26), steel)
-	_box(Vector3(0, 2.48, 1.53), Vector3(BODY_WIDTH - 0.14, 2.35, 5.18), orange)
-	_box(Vector3(0, 3.69, 1.53), Vector3(BODY_WIDTH, 0.16, 5.30), safety_orange)
-	_box(Vector3(0, 2.51, 4.16), Vector3(BODY_WIDTH - 0.03, 1.63, 0.18), safety_orange)
-	_box(Vector3(0, 1.24, REAR_BUMPER_Z), Vector3(BODY_WIDTH, 0.50, 0.48), steel)
-	_box(Vector3(0, 2.91, -2.41), Vector3(BODY_WIDTH - 0.06, 3.85, 2.87), orange)
-	_box(Vector3(0, 3.89, -3.86), Vector3(BODY_WIDTH - 0.55, 1.21, 0.05), glass)
-	_box(Vector3(0, 0.73, -4.50), Vector3(2.95, 0.50, 2.32), steel)
-	var half_body_width := 0.5 * BODY_WIDTH
-	var wing_width := Road.ROAD_HALF_WIDTH / cos(BLADE_ANGLE)
-	for side: float in [-1.0, 1.0]:
-		_box(Vector3(side * (half_body_width - 0.02), 3.84, -2.65), Vector3(0.04, 1.12, 1.97), glass)
-		_box(Vector3(side * (half_body_width - 0.64), 2.04, -3.87), Vector3(0.61, 0.40, 0.08), white)
-		_box(Vector3(side * (half_body_width - 0.62), 1.28, 4.74), Vector3(0.78, 0.30, 0.07), red)
-		for x: float in [0.82, 1.64, 2.46]:
-			_box(Vector3(side * x, 2.50, 4.26), Vector3(0.35, 1.61, 0.035), rubber).rotation.z = side * 0.67
-		for z: float in [-2.80, 1.38, 3.39]:
-			_wheel(Vector3(side * (half_body_width - 0.5 * WHEEL_HUB_WIDTH), 0.92, z), rubber, steel)
-		var center := Vector3(side * (half_body_width - 0.86), 5.12, -2.31)
-		_beacons.append(Beacon.mount(self, center, dome, lens, rubber))
-		var point := Vector3(side * (half_body_width - 0.64), 2.04, -3.96)
-		var work := preload("res://view/vehicle_lights.gd").traffic_beam(point)
-		work.rotation_degrees = Vector3(-8.0, -side * 7.0, 0.0)
-		add_child(work)
-		_work_lights.append(work)
-		var wing := Node3D.new()
-		wing.position.z = -BLADE_LEAD
-		wing.rotation.y = -side * BLADE_ANGLE
-		add_child(wing)
-		_box(Vector3(side * wing_width * 0.5, 1.19, 0), Vector3(wing_width, 2.14, 0.34), safety_orange, wing).rotation.x = 0.23
-		_box(Vector3(side * wing_width * 0.5, 0.20, -0.24), Vector3(wing_width, 0.32, 0.40), steel, wing)
+	add_child(_truck)
+	_fit_details()
 	hide()
 
 
-func add_start_previews(parent: Node3D, variants: Array[Material]) -> void:
-	# La caisse et les feux passent du fondu à l'opaque au cours du balayage.
-	var copy := duplicate(0) as Node3D
-	parent.add_child(copy)
-	copy.show()
-	PaintedMesh.preview_transparency(parent, _paints, BaseMaterial3D.TRANSPARENCY_DISABLED, variants, true)
+func _fit_details() -> void:
+	# Réduire les projecteurs autour de leur appui sur le toit.
+	var rack := _truck.find_child("Rampe • longue portée", true, false) as MeshInstance3D
+	var bounds := rack.get_aabb()
+	rack.scale = Vector3(1.0, SPELL_WIDTH_SCALE, SPELL_WIDTH_SCALE)
+	rack.position = Vector3(0, bounds.position.y, bounds.get_center().z) * (1.0 - SPELL_WIDTH_SCALE)
+	# Le médaillon et les turbines restent ronds une fois la benne rétrécie.
+	var compensation := Vector3(1.0 / SPELL_WIDTH_SCALE, 1.0, 1.0) * REAR_DETAIL_SCALE
+	var badge := _truck.find_child("Insigne • flocon du Valhalla", true, false) as Node3D
+	badge.scale = Vector3(compensation.x, compensation.y, 1.0)
+	for mount: Node3D in _truck.find_children("Azimut_*", "Node3D", true, false):
+		mount.basis = mount.basis.scaled(compensation)
+		# Le socle se trouve 70 cm sous le pivot du canon.
+		mount.position.y -= 0.70 * (1.0 - REAR_DETAIL_SCALE)
 
 
 func render_run(run: Run, sweep: Dictionary, camera: Camera3D, showroom: bool, reduced_motion: bool) -> void:
@@ -86,7 +51,8 @@ func render_run(run: Run, sweep: Dictionary, camera: Camera3D, showroom: bool, r
 		return
 	var start := Road.metres_at_z(sweep.z)
 	var end := Road.metres_at_z(sweep.end_z)
-	var z := Road.z_at_distance(lerpf(start, end, minf(elapsed / duration, 1.0)) - BLADE_LEAD)
+	var speed := (end - start) / duration
+	var z := Road.z_at_distance(start + speed * minf(elapsed, duration) - BLADE_LEAD)
 	position = Vector3(Road.road_x(z) + sweep.get("lane", 0.0) * Road.LANE_WIDTH, 0.0, run.road_z - z)
 	position.y = Biomes.ground_bend(position, camera)
 	var forward := Vector3(Road.road_slope(z), 0, -1)
@@ -98,13 +64,13 @@ func render_run(run: Run, sweep: Dictionary, camera: Camera3D, showroom: bool, r
 	if airtime > 0.0:
 		opacity = 1.0
 		var flight := airtime / Run.SNOWPLOW_FLIGHT_SECONDS
-		var speed := (end - start) / duration
 		# Prolonger la tangente au point de décollage pendant la montée.
 		position += forward.normalized() * speed * airtime
 		transform = flight_pose(transform, flight, reduced_motion)
-	# Le pouvoir Flocon balaie deux voies, caisse et lame comprises.
+	# La charnière et le pare-chocs du boss sont déjà aux cotes du Flocon.
+	# Seule la largeur du camion passe de trois voies à deux, après la rotation.
 	basis.x *= SPELL_WIDTH_SCALE
-	_animate_paint(elapsed, opacity, reduced_motion)
+	_truck.animate(elapsed, speed * elapsed, elapsed, lamp_level, reduced_motion, opacity, 0.0)
 
 
 static func flight_pose(pose: Transform3D, progress: float, reduced_motion: bool) -> Transform3D:
@@ -116,19 +82,6 @@ static func flight_pose(pose: Transform3D, progress: float, reduced_motion: bool
 		pose.basis = pose.basis.rotated(pose.basis.x, 0.79 * tilt)
 		pose.basis = pose.basis.rotated(-pose.basis.z, 0.27 * tilt)
 	return pose
-
-
-func _animate_paint(elapsed: float, opacity: float, reduced_motion: bool) -> void:
-	var transparency := BaseMaterial3D.TRANSPARENCY_ALPHA if opacity < 1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
-	for paint in _paints:
-		if paint.transparency != transparency:
-			paint.transparency = transparency
-		paint.albedo_color.a = opacity
-	for work in _work_lights:
-		work.light_energy = 4.5 * lamp_level * opacity
-		work.visible = work.light_energy > 0.01
-	for i in _beacons.size():
-		Beacon.animate(_beacons[i], elapsed, opacity, reduced_motion, i * PI)
 
 
 static func displaced(run: Run, group: String, reduced_motion: bool) -> Array[Dictionary]:
@@ -162,53 +115,3 @@ static func displaced(run: Run, group: String, reduced_motion: bool) -> Array[Di
 					pose.pitch = float(record.get("pitch", 0.0)) + slide * 2.1
 			poses.append(pose)
 	return poses
-
-
-func _paint(html: String) -> StandardMaterial3D:
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(html)
-	paint.roughness = 0.67
-	_paints.append(paint)
-	return paint
-
-
-func _emissive(html: String, energy: float) -> StandardMaterial3D:
-	var paint := _paint(html)
-	paint.emission_enabled = true
-	paint.emission = paint.albedo_color
-	paint.emission_energy_multiplier = energy
-	return paint
-
-
-func _box(center: Vector3, dimensions: Vector3, paint: Material, parent: Node3D = null) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = dimensions
-	return _part(mesh, center, paint, parent)
-
-
-func _wheel(center: Vector3, tire: Material, hub: Material) -> void:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.92
-	mesh.bottom_radius = 0.92
-	mesh.height = 0.91
-	mesh.radial_segments = 12
-	_part(mesh, center, tire).rotation.z = PI * 0.5
-	var cap := mesh.duplicate() as CylinderMesh
-	cap.top_radius = 0.46
-	cap.bottom_radius = 0.46
-	cap.height = WHEEL_HUB_WIDTH
-	_part(cap, center, hub).rotation.z = PI * 0.5
-
-
-func _part(mesh: Mesh, center: Vector3, paint: Material, parent: Node3D = null) -> MeshInstance3D:
-	var part := MeshInstance3D.new()
-	var solid := paint as StandardMaterial3D
-	if solid != null and not solid.emission_enabled:
-		if not solid.detail_enabled:
-			PaintedMesh.apply_detail(solid)
-		mesh = PaintedMesh.standard(mesh, [0])
-	part.mesh = mesh
-	part.position = center
-	part.material_override = paint
-	(self if parent == null else parent).add_child(part)
-	return part
