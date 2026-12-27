@@ -1,5 +1,6 @@
 extends "res://view/garage/geometry.gd"
 ## Trois boîtes fermées portent le pot ouvert et les deux pinceaux.
+const SIDES := 20
 const STEEL := Color("c8c8d6")
 const GREEN := Color("12be78")
 const WOOD := Color("ffb553")
@@ -26,12 +27,12 @@ func build() -> void:
 
 func _can(at: Vector3, color: Color, opened := false) -> void:
 	frame = Transform3D(Basis.IDENTITY, at)
-	cylinder(Vector3.ZERO, Vector3.UP * .44, .217, color, 32)
-	cylinder(Vector3.ZERO, Vector3.UP * .025, .222, Color("686078"), 32)
-	tube(Vector3.UP * .433, Vector3.UP * .47, .225, .207, STEEL, 32)
-	cylinder(Vector3.UP * .438, Vector3.UP * .452, .208, color if opened else Color("958fa0"), 32)
+	cylinder(Vector3.ZERO, Vector3.UP * .44, .217, color, SIDES)
+	cylinder(Vector3.ZERO, Vector3.UP * .025, .222, Color("686078"), SIDES)
+	tube(Vector3.UP * .433, Vector3.UP * .47, .225, .207, STEEL, SIDES)
+	cylinder(Vector3.UP * .438, Vector3.UP * .452, .208, color if opened else Color("958fa0"), SIDES)
 	if not opened:
-		torus(Vector3.UP * .452, Vector3.UP, .174, .009, STEEL, 32, 5)
+		torus(Vector3.UP * .452, Vector3.UP, .174, .009, STEEL, SIDES, 5)
 		return
 	for drip: Vector2 in [Vector2(-.58,.084), Vector2(-.22,.19), Vector2(.34,.122), Vector2(.94,.15)]:
 		var radial := Vector3(sin(drip.x), 0, cos(drip.x))

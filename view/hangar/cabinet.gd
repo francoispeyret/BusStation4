@@ -34,46 +34,39 @@ func build() -> void:
 	for side in [-1, 1]:
 		box(Vector3(1.028 * side, 1.54, 0), Vector3(.044, .068, 1.11), RED, Basis.IDENTITY, .01)
 	box(Vector3(0, 1.54, -.54), Vector3(2.08, .068, .046), RED, Basis.IDENTITY, .01)
-	_sheet()
 
 
-func _sheet() -> void:
-	var bend := [Vector2(1.36, .51), Vector2(1.36, .68)]
+func finish() -> ArrayMesh:
+	var mesh := super.finish()
+	# Une seule image imprimée sur le papier. Les UV suivent la longueur
+	# déroulée de la feuille, y compris sur l'arrondi du tiroir.
+	var bend := PackedVector2Array([Vector2(1.36, .51)])
 	for i in 9:
 		var angle := i * PI / 16
 		bend.append(Vector2(1.253 + .107 * cos(angle), .696 + .107 * sin(angle)))
 	bend.append(Vector2(.96, .821))
+	var length := 0.0
 	for i in range(1, bend.size()):
-		var a: Vector2 = bend[i - 1]
-		var b: Vector2 = bend[i]
-		var delta := b - a
-		var slope := Basis(Vector3.RIGHT, -atan2(delta.y, -delta.x))
-		box(Vector3(0, a.x + b.x, a.y + b.y) * .5, Vector3(1.89, delta.length() + .003, .009),
-			Color("ffe6ac"), slope)
-	var star := PackedVector2Array()
-	for i in 10:
-		star.append(Vector2.UP.rotated(i * PI / 5.0) * (-.142 if i % 2 == 0 else -.074))
-	_decal(-.577, star, Color("ffcb12"))
-	_decal(-.186, PackedVector2Array([Vector2(-.02,.148), Vector2(.085,.148), Vector2(.012,.029),
-		Vector2(.094,.029), Vector2(-.08,-.15), Vector2(-.026,-.019), Vector2(-.103,-.019)]), Color("ff8509"))
-	_decal(.213, PackedVector2Array([Vector2(-.184,-.093), Vector2(-.06,.105), Vector2(.006,.035),
-		Vector2(.068,.135), Vector2(.19,-.093)]), Color("3197bc"))
-	_decal(.267, PackedVector2Array([Vector2(-.06,.038), Vector2(.014,.135), Vector2(.073,.035),
-		Vector2(.014,.062)]), Color("f1ffff"), false)
-	for i in 8:
-		var ray := Vector3(cos(i * PI / 4), sin(i * PI / 4), 0)
-		var center := Vector3(.66, 1.15, .836)
-		cylinder(center + ray * .113, center + ray * .15, .012, Color("d77113"))
-	cylinder(Vector3(.66, 1.15, .822), Vector3(.66, 1.15, .84), .101, Color("a24c12"), 24)
-	cylinder(Vector3(.66, 1.15, .84), Vector3(.66, 1.15, .845), .093, Color("ffb415"), 24)
-
-
-func _decal(x: float, contour: PackedVector2Array, tint: Color, outline := true) -> void:
-	var indices := Geometry2D.triangulate_polygon(contour)
-	for layer in [0, 1] if outline else [2]:
-		var points := PackedVector3Array()
-		for uv in contour:
-			var p := uv * (1.16 if layer == 0 else 1.0)
-			points.append(Vector3(x + p.x, 1.15 + p.y, .825 + layer * .005 - p.y * .06))
-		for i in range(0, indices.size(), 3):
-			tri(points[indices[i]], points[indices[i+1]], points[indices[i+2]], INK if layer == 0 else tint)
+		length += bend[i].distance_to(bend[i-1])
+	var paper := SurfaceTool.new()
+	paper.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var distance := 0.0
+	for i in bend.size():
+		if i > 0:
+			distance += bend[i].distance_to(bend[i-1])
+		var direction := (bend[mini(i+1, bend.size()-1)] - bend[maxi(i-1, 0)]).normalized()
+		for side in 2:
+			paper.set_normal(Vector3(0, direction.y, -direction.x))
+			paper.set_uv(Vector2(side, distance / length))
+			paper.add_vertex(Vector3(1.89 * (side - .5), bend[i].x, bend[i].y))
+		if i > 0:
+			for corner in [0, 1, 2, 2, 1, 3]:
+				paper.add_index(2 * (i - 1) + corner)
+	var print_material := StandardMaterial3D.new()
+	print_material.albedo_texture = preload("res://view/hangar/stickers.svg")
+	print_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	print_material.texture_repeat = false
+	print_material.roughness = .8
+	paper.set_material(print_material)
+	paper.commit(mesh)
+	return mesh

@@ -20,10 +20,11 @@ func setup(group: Node3D, camera: Camera3D, mask: SubViewport) -> void:
 		pieces.append(copy)
 		var view: Transform3D = camera.global_transform.affine_inverse() * piece.global_transform
 		var points := PackedVector2Array()
-		var vertices: PackedVector3Array = copy.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-		for vertex in vertices:
-			var p := view * vertex
-			points.append(Vector2(p.x, -p.y) / -p.z)
+		for surface in copy.mesh.get_surface_count():
+			var vertices: PackedVector3Array = copy.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+			for vertex in vertices:
+				var p := view * vertex
+				points.append(Vector2(p.x, -p.y) / -p.z)
 		var hull := Geometry2D.convex_hull(points)
 		if _hulls.is_empty():
 			_extent = Rect2(hull[0], Vector2.ZERO)

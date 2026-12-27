@@ -484,6 +484,11 @@ func check_hangar(arcade: Node) -> void:
 		"Le hangar donne accès à trois actions et aux clés sur le mur")
 	if not panel.is_visible_in_tree():
 		return
+	var cart: MeshInstance3D = scene.stations.groups[2].get_node("Servante")
+	var sheet := preload("res://view/hangar/stickers.svg")
+	_check(cart.mesh.get_surface_count() == 2 and cart.get_active_material(1).albedo_texture == sheet
+		and cart.mesh.surface_get_arrays(1)[Mesh.ARRAY_TEX_UV] != null,
+		"Les autocollants sont imprimés sur la feuille de la servante")
 	await _check_power_book(arcade, panel)
 	var style := Vector3i(27, 8, 6)
 	for i in 3:

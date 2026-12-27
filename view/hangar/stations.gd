@@ -58,7 +58,7 @@ func _piece(index: int, title: String, model: Geometry) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
 	piece.name = title
 	piece.mesh = model.finish()
-	piece.material_override = _finish
+	piece.mesh.surface_set_material(0, _finish)
 	piece.layers = 2
 	groups[index].add_child(piece)
 	return piece
