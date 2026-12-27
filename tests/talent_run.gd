@@ -11,6 +11,7 @@ func _initialize() -> void:
 	_test_dodge()
 	_test_wheels()
 	_test_engine()
+	_test_height()
 	_test_spells()
 	_test_saves()
 	_test_old_queue()
@@ -112,6 +113,35 @@ func _test_engine() -> void:
 		_check(standard.spawns.roll_loot(z + 10.0) == boosted.spawns.roll_loot(z + 10.0),
 			"Une seule chance supplémentaire par tour, sans décaler les tirages suivants.")
 	_check(extra > 25 and extra < 75, "Environ 5 % de chances de fusée supplémentaires.")
+
+
+func _test_height() -> void:
+	for spring in [false, true]:
+		for rank in range(1, 4):
+			var base := _solo({})
+			var boosted := _solo({"jump_height": rank})
+			for run in [base, boosted]:
+				run.spring_ready = spring
+				run.jumps.take_off()
+			var factor := 1.0 + 0.1 * rank
+			for i in 2:
+				_check(is_equal_approx(base.jumps.airtime_left() * factor, boosted.jumps.airtime_left()), "Durée au rang %d" % rank)
+				for frame in 20:
+					base.jumps.advance(FRAME)
+					boosted.jumps.advance(FRAME * factor)
+					_check(is_equal_approx(boosted.jump_height, base.jump_height * factor), "Hauteur au rang %d" % rank)
+				if i == 0:
+					var height := boosted.jump_height
+					for run in [base, boosted]:
+						run.spring_ready = spring
+						run.jumps.take_off("double_jump_again")
+					_check(boosted.jump_height == height, "Relance sans rupture de hauteur")
+			var copy := Snapshot.decode(Snapshot.encode(boosted))
+			_check(copy != null and copy.talent_ranks.jump_height == rank, "Reprise du vol au rang %d" % rank)
+			if copy != null:
+				_drive(copy, 5)
+				_drive(boosted, 5)
+				_check(copy.jump_height == boosted.jump_height, "Trajectoire conservée après reprise")
 
 
 func _test_spells() -> void:

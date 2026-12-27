@@ -97,7 +97,7 @@ func _exercise() -> void:
 	var path := directory.path_join("cabinet.json")
 	_check(Talents.valid_ranks({}) and Talents.valid_ranks(Talents.LIMITS), "Rangs initiaux et maximaux valides")
 	for invalid in [{"dodge": 6}, {"capacity": 3}, {"swap": 2}, {"speed": -1}, {"direct": false}, {"hydro": 2.5},
-			{"other": 1}, {"airstyle_small": 2}, {"airstyle_big": 3}]:
+			{"other": 1}, {"airstyle_small": 2}, {"airstyle_big": 3}, {"airstyle_ultra": 2}, {"jump_height": 4}]:
 		_check(not Talents.valid_ranks(invalid), "Rangs invalides acceptés %s" % invalid)
 
 	# Le profil précédent ne contenait que le solde de points.
@@ -109,8 +109,8 @@ func _exercise() -> void:
 	options.setup(null, directory, Store.new(directory))
 	options.talent_points_changed.connect(func(): changes += 1)
 	_check(options.talent_points == 2 and options.talent_ranks.is_empty(), "Reprise du solde précédent")
-	_check(not options.buy_talent("airstyle_big") and not options.buy_talent("airstyle_small")
-		and options.talent_points == 2 and changes == 0, "Deux points ne suffisent pour aucun des deux talents AIRSTYLE")
+	_check(not options.buy_talent("airstyle_big") and not options.buy_talent("airstyle_small") and not options.buy_talent("airstyle_ultra")
+		and options.talent_points == 2 and changes == 0, "Deux points ne suffisent pour aucun des trois talents AIRSTYLE")
 	_check(not options.buy_talent("other") and options.buy_talent("direct")
 		and not options.buy_talent("direct") and options.talent_points == 1 and changes == 1,
 		"Un seul point et une seule notification pour un talent à rang unique")
@@ -125,14 +125,14 @@ func _exercise() -> void:
 		"La relecture conserve les rangs entiers et les autres préférences")
 
 	# Solde préexistant supérieur au coût total, pour vérifier la conservation du reste.
-	options.talent_points = 32
+	options.talent_points = 38
 	for branch in Talents.BRANCHES:
 		for id in branch:
 			for i in range(options.talent_ranks.get(id, 0), Talents.LIMITS[id]):
 				_check(options.buy_talent(id), "Achat de %s au rang %d" % [id, i + 1])
 			_check(not options.buy_talent(id), "Le rang maximal bloque tout nouvel achat de %s" % id)
 	_check(options.talent_points == 2 and Store.new(directory).values.talent_ranks == Talents.LIMITS
-		and Talents.spent(Talents.LIMITS) == 32, "Les rangs restants coûtent 30 points, le solde non utilisé est conservé")
+		and Talents.spent(Talents.LIMITS) == 38, "Les rangs restants coûtent 36 points, le solde non utilisé est conservé")
 	var overpaid := Store.new(directory)
 	_check(overpaid.reset_talents() and overpaid.values.talent_points == Career.MAX_POINTS,
 		"Un profil incohérent ne rembourse pas au-delà du plafond de carrière")

@@ -101,7 +101,7 @@ Depuis l’accueil, appuyez sur **Garage**. Passez la souris sur un poste pour f
 
 Au clavier ou à la manette, appuyez sur **↓** depuis une flèche latérale pour rejoindre les pneus. **↑** depuis un poste ramène aux flèches. Parcourez les postes avec **←** et **→**. Depuis un poste, appuyez sur **↓** pour rejoindre la fosse. Validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme le panneau, puis revient à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
 
-Le compteur en haut à gauche indique les points disponibles. Les deux talents **AIRSTYLE** coûtent **3 points chacun** et peuvent être achetés séparément. Chaque autre rang coûte un point. La carrière rapporte jusqu’à 24 points pour 32 points de talents possibles. Les achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
+Le compteur en haut à gauche indique les points disponibles. Les trois talents **AIRSTYLE** coûtent **3 points chacun** et peuvent être achetés séparément. Chaque autre rang coûte un point. La carrière rapporte jusqu’à 24 points pour 38 points de talents possibles. Les achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
 
 Pour changer de talents, sélectionnez **la fosse** au premier plan. Vérifiez le montant proposé puis confirmez avec **Récupérer**. Tous les rangs reviennent à zéro et les points sont immédiatement réutilisables. Les objectifs, les bus débloqués et les courses sauvegardées sont conservés.
 
@@ -142,8 +142,8 @@ Une notification en bas à droite annonce chaque réussite et le bilan de fin de
 | Poste | Talents |
 | --- | --- |
 | Pneus | **Esquive** passe de 0,5 à 1 voie en cinq rangs de 0,1 voie. **Tout-terrain** compense jusqu’à 30 km/h de ralentissement sur le bas-côté et **Hydrophobe** réduit la durée des glissades sur l’eau jusqu’à 30 %. |
-| Compresseur et ressort | **Petit combo** donne accès au premier tirage dès deux figures. **Grand combo** donne accès au second dès trois figures, avec 5 % de chances de gagner un ULTRA si vous en avez débloqué. |
-| Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. |
+| Compresseur et ressort | **Petit combo** donne accès au premier tirage dès deux figures. **Grand combo** donne accès au second dès trois figures, avec 5 % de chances de gagner un ULTRA si vous en avez débloqué. **ULTRA combo** garantit un ULTRA débloqué dès cinq figures en un même vol. |
+| Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. **Toujours plus haut** ajoute 10 % de hauteur et de durée par rang aux sauts et aux relances en vol, jusqu’à 30 %. |
 | Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les touches **1 à 3**. |
 
 Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant gauche au milieu droit puis à l’arrière gauche. Seuls les emplacements occupés affichent un socle. Dès que vous lancez un pouvoir, sa place se libère et les suivants avancent. La deuxième impulsion du double saut reste sur le toit sous forme de saut simple.
@@ -262,7 +262,7 @@ La **fusée** attend elle aussi votre signal. Elle propulse les deux bus sur 400
 | Pouvoir | Utilisation |
 | --- | --- |
 | Saut et double saut | En vol, chaque saut repart de votre altitude actuelle et prolonge votre série de figures. Avec le double saut, rappuyez aussitôt ou gardez la deuxième impulsion pour plus tard. |
-| Ressort et SUPER ressort | À 70 km/h, le saut dure 2,45 s et monte à 6,7 m. Même sous fusée, il reste limité à 7,5 m de haut et 120 m par impulsion. Une relance en vol peut atteindre 9 m. Le SUPER ressort agit sur trois sauts. |
+| Ressort et SUPER ressort | Sans talent de hauteur, à 70 km/h, le saut dure 2,45 s et monte à 6,7 m. Même sous fusée, il reste limité à 7,5 m de haut et 120 m par impulsion. Une relance en vol peut atteindre 9 m. Le SUPER ressort agit sur trois sauts. |
 | Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Un saut peut prendre le relais du ballon et inversement. Le warp avance de 100 m sur la même voie. En coop, les deux bus se téléportent ensemble et conservent leur écart. Les mètres sautés ne rapportent ni points de distance ni esquives. |
 | Protections | Le bouclier absorbe un choc, le SUPER bouclier doré en absorbe trois. Le pare-choc ajoute un cœur bonus en forme de bouclier dans la barre de vie. |
 | Vélo et SUPER vélo | Le vélo retombe 50 m plus loin sur une largeur de deux voies. Le SUPER vélo balaie une voie sur 100 m en épargnant les bonus et les pare-chocs. |
@@ -275,7 +275,7 @@ Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à l
 
 ### Sorts épiques
 
-Une fois [débloqués](#débloquer-les-pouvoirs), les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Avec quatre ou cinq figures en un saut, vous avez 5 % de chances de gagner un ULTRA de puissance 5. À six ou sept figures, l’ULTRA est garanti. Dès huit figures, vous gagnez le GIGA aigle de puissance 10. Ces sorts attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
+Une fois [débloqués](#débloquer-les-pouvoirs), les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Sans **ULTRA combo**, avec quatre ou cinq figures en un saut, vous avez 5 % de chances de gagner un ULTRA de puissance 5. L’ULTRA est garanti dès six figures, ou dès cinq avec **ULTRA combo**. Dès huit figures, vous gagnez le GIGA aigle de puissance 10. Ces sorts attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
 
 | Sort | Effet |
 | --- | --- |
@@ -316,7 +316,7 @@ Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’a
 
 Les tirages portent sur les pouvoirs débloqués. Tant que le GIGA est verrouillé, huit figures ou plus donnent un ULTRA disponible. Si tous les ULTRA sont verrouillés, chaque tirage épique donne un pouvoir rare.
 
-En carrière solo, **Petit combo** abaisse le premier seuil de trois à deux figures et **Grand combo** abaisse le deuxième de quatre à trois. Les chances du tableau restent les mêmes pour chaque palier. Si vous avez uniquement Grand combo, trois figures donnent directement le second tirage. Les paliers à six et huit figures restent fixes.
+En carrière solo, **Petit combo** abaisse le premier seuil de trois à deux figures et **Grand combo** abaisse le deuxième de quatre à trois. Les chances du tableau restent les mêmes pour chaque palier. Si vous avez uniquement Grand combo, trois figures donnent directement le second tirage. **ULTRA combo** abaisse le seuil garanti de six à cinq figures. Le GIGA reste à huit figures.
 
 Seul le meilleur palier compte. Les ailes qui apparaissent à l’atterrissage annoncent la rareté du gain, du vert menthe au bleu puis au violet et à l’or.
 

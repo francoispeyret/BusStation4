@@ -219,7 +219,7 @@ func check_workshop(arcade: Node) -> void:
 				_key(key, true)
 				_key(key, false)
 			var tree := workshop.get_node("Talents")
-			_check(tree.visible and tree._branch == ["speed", "rocket"]
+			_check(tree.visible and tree._branch == ["speed", "rocket", "jump_height"]
 				and not workshop._travel and options.talent_points == 12
 				and not arcade.menu_layout.previous_station.visible and not arcade.menu_layout.next_station.visible,
 				"Une validation ouvre directement les talents du moteur sans dépenser de point")

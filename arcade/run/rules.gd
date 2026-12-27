@@ -263,7 +263,7 @@ static func _touches(dx: float, dz: float, angle: float, width: float, length: f
 
 
 static func _airstyle_rarity(figures: int, roll: int, ranks: Dictionary = {}) -> String:
-	if figures >= 6:
+	if figures >= Talents.airstyle_ultra_threshold(ranks):
 		return "EPIC"
 	# À trois figures, le grand palier peut être atteint dès le premier gain.
 	if figures < Talents.airstyle_big_threshold(ranks):

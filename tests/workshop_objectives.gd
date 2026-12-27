@@ -164,9 +164,9 @@ func _check_new_stations(profile: Control, directory: String) -> void:
 	_check(panel.visible and not talents.visible, "Le tableau sous la quatrième lampe ouvre les objectifs")
 	_key(KEY_ESCAPE)
 	_click(workshop.size * Vector2(0.30, 0.52))
-	_check(talents.visible and talents._branch == ["airstyle_small", "airstyle_big"]
+	_check(talents.visible and talents._branch == ["airstyle_small", "airstyle_big", "airstyle_ultra"]
 		and "3 pts" in talents._buy.text and talents._value.text == "3 figures   →   2 figures",
-		"Le compresseur ouvre les deux talents à trois points")
+		"Le compresseur ouvre les trois talents à trois points")
 	await _capture("03-airstyle")
 	_check_folder(talents)
 	_tap(JOY_BUTTON_DPAD_RIGHT)
@@ -179,16 +179,31 @@ func _check_new_stations(profile: Control, directory: String) -> void:
 	_click(talents.get_node("Talent0").get_global_rect().get_center())
 	_click(talents._buy.get_global_rect().get_center())
 	_check(profile.talent_ranks.get("airstyle_small") == 1 and profile.talent_points == 17 and talents._buy.disabled,
-		"Les deux talents AIRSTYLE coûtent six points et ne se rachètent pas")
+		"Les deux premiers talents AIRSTYLE coûtent six points et ne se rachètent pas")
+	_click(talents.get_node("Talent2").get_global_rect().get_center())
+	_check(talents._selection.text == "ULTRA combo" and talents._value.text == "6 figures   →   5 figures"
+		and "3 pts" in talents._buy.text, "ULTRA combo à cinq figures")
+	await _capture("03-ultra")
+	_click(talents._buy.get_global_rect().get_center())
+	_check(profile.talent_ranks.get("airstyle_ultra") == 1 and profile.talent_points == 14, "Achat du troisième combo")
+	_key(KEY_ESCAPE)
+	workshop._open_station(workshop.Station.ENGINE)
+	_click(talents.get_node("Talent2").get_global_rect().get_center())
+	_check(talents._selection.text == "Toujours plus haut" and "1 pt" in talents._buy.text, "Hauteur dans le moteur")
+	await _capture("03-hauteur")
+	for rank in range(1, 4):
+		_click(talents._buy.get_global_rect().get_center())
+		_check(profile.talent_ranks.get("jump_height") == rank and profile.talent_points == 14 - rank, "Rang de hauteur")
+	_check(talents._buy.disabled and talents._value.text == "+30 %", "Plafond de hauteur")
 	_key(KEY_ESCAPE)
 
 	_click(workshop.size * Vector2(0.48, 0.89))
-	_check(reset.visible and reset._cancel.has_focus() and "7 points" in reset._confirm.text,
-		"La fosse propose de rendre les points des trois achats")
+	_check(reset.visible and reset._cancel.has_focus() and "13 points" in reset._confirm.text,
+		"La fosse propose de rendre les points des achats")
 	await _capture("04-fosse")
 	_check_folder(reset)
 	_key(KEY_ENTER)
-	_check(not reset.visible and profile.talent_points == 17 and profile.talent_ranks.size() == 3,
+	_check(not reset.visible and profile.talent_points == 11 and profile.talent_ranks.size() == 5,
 		"Valider par défaut annule sans modifier le profil")
 	_key(KEY_DOWN)
 	_key(KEY_DOWN)
@@ -200,7 +215,7 @@ func _check_new_stations(profile: Control, directory: String) -> void:
 	_check_folder(reset)
 	var saved := Store.new(directory)
 	_check(reset.visible and not reset._confirm.visible and profile.talent_points == 24
-		and reset._values[1].text == "7" and reset._values[2].text == "24"
+		and reset._values[1].text == "13" and reset._values[2].text == "24"
 		and saved.values.talent_points == 24 and saved.values.talent_ranks.is_empty()
 		and saved.completed_quests.size() == 43, "Confirmation unique, remboursement intégral et objectifs conservés")
 	_tap(JOY_BUTTON_B)

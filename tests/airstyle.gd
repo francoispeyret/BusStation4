@@ -13,6 +13,7 @@ var _failed := false
 func _initialize() -> void:
 	_thresholds()
 	_career()
+	_ultra_combo()
 	_spins()
 	_double_jump()
 	_interruption()
@@ -139,6 +140,31 @@ func _career() -> void:
 				var base := 3 if count < second else maxi(count, 4)
 				_check(Run._airstyle_rarity(count, roll, ranks) == Run._airstyle_rarity(base, roll),
 					"Les talents changent les seuils sans changer les probabilités")
+
+
+func _ultra_combo() -> void:
+	var ranks := {"airstyle_ultra": 1}
+	for roll in range(1, 101):
+		_check(Run._airstyle_rarity(5, roll, ranks) == "EPIC", "ULTRA garanti dès cinq figures")
+		_check(Run._airstyle_rarity(4, roll, ranks) == Run._airstyle_rarity(4, roll), "Tirage inchangé à quatre figures")
+	var run := Run.new()
+	run.start(23, false, 0.0, Run.LIGHT_NOON_SECONDS, ranks, {}, ["ultra_cat", "giga_eagle"])
+	_quiet(run)
+	run.store_spell("double_jump")
+	run.contacts.encounter({"type": "super_spring"})
+	run.release_spell()
+	_tricks(run, 3)
+	run.release_spell()
+	_tricks(run, 2)
+	_land(run)
+	_check(run.airstyle_figures == 5 and run.airstyle_reward == "ultra_cat" and run.quests.counts.epic == 1,
+		"Cinq figures en un même vol donnent le seul ULTRA disponible")
+	_check(Snapshot.decode(Snapshot.encode(run)) != null, "Reprise après le gain à cinq figures")
+	run.jumps.grant_airstyle(8)
+	_check(run.airstyle_reward == "giga_eagle", "Le GIGA conserve la priorité à huit figures")
+	run.start(23, false, 0.0, Run.LIGHT_NOON_SECONDS, ranks)
+	run.jumps.grant_airstyle(5)
+	_check(run.airstyle_rarity == "R", "Repli rare si aucun ULTRA n’est disponible")
 
 
 func _spins() -> void:
