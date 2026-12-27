@@ -64,7 +64,7 @@ func _land(run: Run) -> void:
 
 func _thresholds() -> void:
 	for count in [0, 1, 2, 3, 4, 5, 6, 7, 8]:
-		var run := _run(34, count == 2)
+		var run := _run(34, count in [2, 4, 5, 6, 8])
 		var events: Array[String] = []
 		run.event_happened.connect(func(kind: String, _points: int): events.append(kind))
 		var relaunch: bool = count > 4
@@ -82,6 +82,9 @@ func _thresholds() -> void:
 			_tricks(run, count)
 		_check(run.airstyle_count == count and not events.has("airstyle") and run.jumps._airstyle_draws == 0,
 			"Pas de gain en vol à %d figures" % count)
+		for mark in [4, 6]:
+			_check(run.quests.reached.has("figures_%d" % mark) == (run.career and count >= mark),
+				"Palier %d en un saut à %d figures" % [mark, count])
 		_land(run)
 		for frame in 5:
 			run.step(FRAME, 0.0, false)
@@ -139,7 +142,7 @@ func _career() -> void:
 
 
 func _spins() -> void:
-	var run := _run()
+	var run := _run(27, true)
 	run.spring_ready = true
 	run.jumps.take_off()
 	for frame in 22:
@@ -158,6 +161,11 @@ func _spins() -> void:
 	_tricks(run, 1)
 	_land(run)
 	_check(run.jumps._airstyle_draws == 0, "Les figures de deux sauts distincts ne se cumulent pas")
+	run.spring_ready = true
+	run.jumps.take_off()
+	_tricks(run, 3)
+	_land(run)
+	_check(run.quests.counts.figures == 3 and not run.quests.reached.has("figures_4"), "Seule la meilleure série compte")
 
 
 func _double_jump() -> void:

@@ -6,6 +6,7 @@ enum Award { FAILED, DUPLICATE, POINT, BONUS, PENDING }
 const Giants := preload("res://arcade/giants.gd")
 const MAX_POINTS := 24
 const CUMULATIVE := ["speeding", "airstyle", "epic"]
+const COLLECTIONS := {"all_rare": "R", "all_epic": "EPIC"}
 const TARGETS := {
 	"tickets": [10, 50, 100, 200],
 	"passengers": [10, 25, 50, 100, 200],
@@ -14,7 +15,8 @@ const TARGETS := {
 	"speeding": [100],
 	"airstyle": [30],
 	"epic": [10],
-	"distance": [10000, 20000, 50000, 100000],
+	"figures": [4, 6],
+	"distance": [2000, 5000, 10000, 20000, 50000, 100000],
 }
 const BOSSES := ["nyc_taxi", "snowplow", "alien", "mechanical_spider", "jackie_tuning", "surfer", "gwen", "michu"]
 const GIANT_NEAR := -10.0
@@ -38,6 +40,7 @@ static func ids() -> Array[String]:
 	for family in TARGETS:
 		for mark in TARGETS[family]:
 			all.append(key(family, mark))
+	all.append_array(COLLECTIONS.keys())
 	for boss in BOSSES:
 		all.append("boss_" + boss)
 	return all
@@ -48,7 +51,7 @@ static func key(family: String, mark: int) -> String:
 
 
 static func valid_id(id: String) -> bool:
-	if id in ["giant", "all_giants"]:
+	if id in ["giant", "all_giants"] or id in COLLECTIONS:
 		return true
 	if id.begins_with("boss_"):
 		return id.trim_prefix("boss_") in BOSSES
@@ -78,6 +81,11 @@ func begin(completed: Dictionary, score: int) -> void:
 func record_score(value: int) -> void:
 	if value > counts.score:
 		_count("score", value)
+
+
+func record_figures(completed_in_jump: int) -> void:
+	if completed_in_jump > counts.figures:
+		_count("figures", completed_in_jump)
 
 
 func record_distance(metres: int) -> void:

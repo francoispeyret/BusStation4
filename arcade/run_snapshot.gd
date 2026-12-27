@@ -310,7 +310,7 @@ static func _upgrade_spells(data: Dictionary) -> bool:
 
 static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> void:
 	if target is Run.Career and data.get("counts") is Dictionary and data.get("targets") is Dictionary:
-		var missing := ["airstyle", "epic", "distance"]
+		var missing := ["airstyle", "epic", "distance", "figures"]
 		if not data.has("seen_giants"):
 			data.seen_giants = PackedStringArray()
 			missing.append_array(["collisions", "speeding"])

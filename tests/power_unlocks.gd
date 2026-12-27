@@ -178,6 +178,9 @@ func _replay() -> void:
 	game.storage_dir = temp.get_current_dir()
 	root.add_child(game)
 	game.set_physics_process(false)
+	var options = game.get_node("%CabinetOptions")
+	_check(options.power_collections() == {"all_rare": Vector2i(1, 7), "all_epic": Vector2i(0, 10)},
+		"La fusée est déjà acquise, les épiques sont verrouillés")
 	game._on_primary()
 	var run: Run = game.run
 	run.phase = "driving"
@@ -195,7 +198,11 @@ func _replay() -> void:
 		if run.finished:
 			break
 	_check(run.finished and Store.new(game.storage_dir).unlocked_powers.size() == 27, "Les trois paliers sont enregistrés")
+	var final := Store.new(game.storage_dir)
+	_check(final.completed_quests.has_all(["all_rare", "all_epic"]) and final.values.talent_points == 10,
+		"Les huit boss et les deux collections sont crédités au bilan")
 	game._on_primary()
+	_check(options.talent_points == 10, "Pas de double gain pour les collections")
 	_check(run.lap == 1 and run.powers.victories.is_empty() and run.powers.inherited.size() == 27,
 		"Rejouer au tour 1 avec les pouvoirs du profil, sans les victoires de la course précédente")
 	game.queue_free()

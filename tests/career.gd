@@ -80,7 +80,7 @@ func _exercise() -> void:
 	game.run.scoring._bonus = 8965
 	game._physics_process(FRAME)
 	game._pause()
-	_check(card.visible and "0 / 37" in card.accessibility_name and "9 / 10" in card.accessibility_description
+	_check(card.visible and "0 / 43" in card.accessibility_name and "9 / 10" in card.accessibility_description
 		and "7 / 10" in card.accessibility_description, "Premiers paliers en pause")
 	await _capture("01-objectifs")
 	root.size = Vector2i(660, 720)
@@ -171,8 +171,7 @@ func _exercise() -> void:
 	game.run.objects.clear()
 	game.run.spawns._next_road_item_z = INF
 	game.run._traffic._next_spawn = INF
-	game.run.distance = Run.Giants.center_metres(Run.Giants.FIRST_LAP) - 42.0
-	game.run.road_z = Run.Road.z_at_distance(game.run.distance)
+	game.run.road_z = Run.Road.z_at_distance(Run.Giants.center_metres(Run.Giants.FIRST_LAP) - 42.0)
 	game.run.world_heading = atan(Run.road_slope(game.run.road_z))
 	game._physics_process(FRAME)
 	_check("Maintiens" not in game.get_node("%Effect").text, "Pas de consigne devant le géant")
@@ -206,7 +205,7 @@ func _exercise() -> void:
 		profile.complete_quest(id)
 	_press("Primary")
 	game._pause()
-	_check("37 / 37" in card.accessibility_name and "Carrière complète" in card.accessibility_description
+	_check("43 / 43" in card.accessibility_name and "Carrière complète" in card.accessibility_description
 		and profile.talent_points == 23, "100 % sans 25e point")
 	await _capture("07-carriere-complete")
 	_press("Primary")

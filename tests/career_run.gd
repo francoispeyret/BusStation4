@@ -59,7 +59,7 @@ func _test_milestones() -> void:
 			_check(quests.targets[family] == Career.next_target(family, completed), "Cible suivante pour " + id)
 		quests.collect(family, 1)
 		_check(quests.targets[family] == 0 and quests.reached.size() == completed.size(), "Série terminée pour " + family)
-	_check(quests.valid() and quests.reached.values().count(Career.Award.POINT) == 27, "Les 27 paliers dans une course")
+	_check(quests.valid() and quests.reached.values().count(Career.Award.POINT) == 31, "Les 31 paliers dans une course")
 
 	# Franchir plusieurs paliers en un pas, puis sauvegarder après une pénalité.
 	var run := _solo()
@@ -138,6 +138,14 @@ func _test_boarding() -> void:
 
 func _test_distance_and_powers() -> void:
 	var run := _solo()
+	for mark in [2000, 5000]:
+		run.distance = mark - 0.01
+		run.scoring.update_score()
+		var id := Career.key("distance", mark)
+		_check(not run.quests.reached.has(id), "Avant le palier " + id)
+		run.distance = mark
+		run.scoring.update_score()
+		_check(run.quests.reached.has(id), "Au palier " + id)
 	run.distance = 9999.99
 	run.scoring.update_score()
 	_check(not run.quests.reached.has("distance_10000"), "Ne pas arrondir la distance au palier supérieur")
@@ -245,10 +253,11 @@ func _test_legacy() -> void:
 	data.quests.counts.tickets = -1
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Un compteur négatif invalide la sauvegarde")
 	# Ancien format, un seul palier attribué malgré un pic de score supérieur.
-	for family in ["distance", "airstyle", "epic"]:
+	for family in ["distance", "airstyle", "epic", "figures"]:
 		data.quests.counts.erase(family)
 		data.quests.targets.erase(family)
-	data.quests.reached.erase("distance_10000")
+	for mark in Career.TARGETS.distance:
+		data.quests.reached.erase(Career.key("distance", mark))
 	data.quests.erase("seen_giants")
 	for family in ["collisions", "speeding"]:
 		data.quests.counts.erase(family)

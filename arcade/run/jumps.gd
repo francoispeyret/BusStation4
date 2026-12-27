@@ -151,6 +151,8 @@ func advance_spin(dt: float) -> void:
 		# Une impulsion ou une figure mise en attente ne compte pas encore.
 		if (_jump_rate > 0.0 or _balloon_started >= 0.0) and run.phase in ["driving", "pulling_in", "boss_intro"]:
 			run.airstyle_count += 1
+			if run.career:
+				run.quests.record_figures(run.airstyle_count)
 		var next := _queued_spin
 		var excess := maxf(0.0, _spin_elapsed - _spin_duration)
 		_reset_spin()

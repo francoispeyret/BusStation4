@@ -107,11 +107,13 @@ Pour changer de talents, sélectionnez **la fosse** au premier plan. Vérifiez l
 
 ### Objectifs de carrière en solo
 
-Le **tableau au trophée** sous la quatrième lampe affiche vos réussites et les objectifs à faire. Le pourcentage porte sur les 37 objectifs de la carrière et reste indépendant des points dépensés ou récupérés.
+Le **tableau au trophée** sous la quatrième lampe affiche vos réussites et les objectifs à faire. Le pourcentage porte sur les 43 objectifs de la carrière et reste indépendant des points dépensés ou récupérés.
 
 La première double page regroupe les tickets, les passagers, le score, les boss et les géants. La seconde affiche les pouvoirs, les dangers et les distances. Tournez la page avec les flèches du dossier, **← / →**, **Page précédente / suivante** ou **L1 / R1** sur la manette. Le réglage **Réduire les animations** rend le changement instantané.
 
-Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les treize derniers comptent pour les 100 %. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
+À l’ouverture d’un ancien profil, le jeu valide les paliers de 2 et 5 km déjà atteints et les collections déjà complètes.
+
+Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les dix-neuf derniers comptent pour les 100 %. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
 
 | Objectif | Conditions de réussite |
 | --- | --- |
@@ -122,7 +124,10 @@ Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser 
 | Géants | Voir les neuf géants différents, sur une ou plusieurs courses. Passez à leur hauteur sans avoir à vous arrêter. |
 | Pouvoirs · AIRSTYLE | Obtenir 30 pouvoirs à la réception de figures, toutes raretés confondues. |
 | Pouvoirs · AIRSTYLE épique | Obtenir 10 pouvoirs épiques (ULTRA ou GIGA). Chacun compte aussi parmi les 30 pouvoirs. |
-| Distance | Parcourir 10, 20, 50 puis 100 km en une course. Chaque palier est un objectif distinct. Les téléportations ne comptent pas. |
+| Pouvoirs · figures | Terminer 4 puis 6 figures en un seul saut. Une relance en vol conserve la série. Toucher le sol la termine. |
+| Pouvoirs · collection rare | Débloquer les 7 pouvoirs rares du Hangar. La fusée est disponible dès le départ. |
+| Pouvoirs · collection épique | Débloquer les 10 pouvoirs épiques du Hangar, GIGA aigle compris. |
+| Distance | Parcourir 2, 5, 10, 20, 50 puis 100 km en une course. Chaque palier est un objectif distinct. Les téléportations ne comptent pas. |
 | Danger · collisions | Percuter 100 véhicules ou obstacles dans une même course. Les chocs absorbés par une protection comptent aussi. |
 | Danger · excès de vitesse | Cumuler 100 excès de vitesse aux radars sur le profil. Percuter un panneau STOP ne compte pas comme un excès de vitesse. |
 | Boss | Une première victoire sur chacun des huit adversaires, y compris Michu |

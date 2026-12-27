@@ -215,7 +215,7 @@ func _open_station(index: int) -> void:
 	match index:
 		Station.BOARD:
 			_objectives.open(profile.completed_quests if profile else {}, profile.quest_bests if profile else {},
-				profile.seen_giant_count if profile else 0, reduced_motion)
+				profile.seen_giant_count if profile else 0, reduced_motion, profile.power_collections() if profile else {})
 		Station.PIT:
 			_reset.open(profile)
 		_:

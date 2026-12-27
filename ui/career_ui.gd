@@ -8,10 +8,11 @@ const Card := preload("res://ui/career_card.gd")
 const Notice := preload("res://ui/quest_notice.gd")
 const TITLES := {"tickets": "Tickets ramassés", "passengers": "Passagers embarqués", "score": "Meilleur score",
 	"collisions": "Collisions en une course", "speeding": "Excès de vitesse cumulés",
-	"airstyle": "Pouvoirs AIRSTYLE", "epic": "Épiques AIRSTYLE", "distance": "Distance en une course"}
+	"airstyle": "Pouvoirs AIRSTYLE", "epic": "Épiques AIRSTYLE", "distance": "Distance en une course",
+	"figures": "Figures en un saut", "all_rare": "Tous les pouvoirs rares", "all_epic": "Tous les pouvoirs épiques"}
 const SUFFIXES := {"tickets": " tickets ramassés", "passengers": " passagers embarqués", "score": " points",
 	"collisions": " collisions en une course", "speeding": " excès de vitesse",
-	"airstyle": " pouvoirs AIRSTYLE", "epic": " pouvoirs épiques AIRSTYLE"}
+	"airstyle": " pouvoirs AIRSTYLE", "epic": " pouvoirs épiques AIRSTYLE", "figures": " figures en un saut"}
 
 var card := Card.new()
 var notice := Notice.new()
@@ -55,6 +56,7 @@ static func boss_catalogue() -> Dictionary:
 func reset(quests: Career = null) -> void:
 	if quests != null:
 		_profile.load_progress(quests)
+		_check_collections(quests)
 	_settled = 0
 	_retry_in = 0.0
 	notice.clear_all()
@@ -72,7 +74,16 @@ func advance(run: Run, delta: float, bottom: float) -> void:
 		notice.advance(delta, _profile.reduced_motion, bottom)
 
 
+func _check_collections(quests: Career) -> void:
+	var collections := _profile.power_collections()
+	var completed := _profile.completed_quests
+	for id in collections:
+		if collections[id].x == collections[id].y and not completed.has(id):
+			quests.reach(id)
+
+
 func _credit(quests: Career) -> void:
+	_check_collections(quests)
 	if _profile.progress_changed(quests) and not _profile.save_progress(quests):
 		_retry_in = 3.0
 	for id in quests.reached:
@@ -93,6 +104,8 @@ func _title(id: String) -> String:
 		return "Un arrêt de géant"
 	if id == "all_giants":
 		return "Tous les géants vus"
+	if id in Career.COLLECTIONS:
+		return TITLES[id]
 	if id.begins_with("distance_"):
 		return km(id.get_slice("_", 1).to_int()) + " parcourus"
 	if _bosses.has(id):
@@ -124,6 +137,13 @@ func _objectives(run: Run, completed: Dictionary) -> Array:
 		var seen := run.quests.seen_giants.size()
 		var total := Career.Giants.ALL.size()
 		rows.append(["giant", "Voir tous les géants", "%d / %d" % [seen, total], float(seen) / total, seen == total])
+	# La pause présente la prochaine collection. Le Garage montre les deux.
+	var collections := _profile.power_collections()
+	for id in collections:
+		if not completed.has(id):
+			var progress: Vector2i = collections[id]
+			rows.append(["epic", TITLES[id], "%d / %d" % [progress.x, progress.y], float(progress.x) / progress.y, false])
+			break
 	var candidates := _bosses.keys()
 	if run.michu_lap > 0:
 		candidates.push_front("boss_" + Run.Michu.ID)
@@ -160,7 +180,7 @@ func _summary(quests: Career, completed: Dictionary) -> Array:
 		if not _earned(quests, id) or Career.TARGETS.has(id.get_slice("_", 0)):
 			continue
 		var detail := "Premier arrêt devant un géant" if id == "giant" else "Première victoire"
-		if id == "all_giants":
+		if id == "all_giants" or id in Career.COLLECTIONS:
 			detail = "Collection complète"
 		if quests.reached[id] == Career.Award.BONUS:
 			detail = "Défi bonus · " + detail

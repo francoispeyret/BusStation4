@@ -642,6 +642,7 @@ func _load_run(id: String) -> void:
 	if _career_active():
 		run.quests.begin(%CabinetOptions.completed_quests, run.score)
 		run.quests.record_distance(floori(run.distance))
+		run.quests.record_figures(maxi(run.airstyle_count, run.airstyle_figures))
 	_reset_run_ui()
 	var presentation: Dictionary = restored.presentation
 	%Combo.restore(run.combo_hundredths, run.time, %CabinetOptions.reduced_motion, presentation.get("combo"))

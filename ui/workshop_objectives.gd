@@ -13,6 +13,7 @@ var arrows: Array[BaseButton] = []
 var page := 0
 var _completed := {}
 var _records := {}
+var _collections := {}
 var _giants := 0
 var _leaves: Array[Control] = []
 var _turn: Tween
@@ -46,7 +47,8 @@ func _ready() -> void:
 	visibility_changed.connect(_finish_turn)
 
 
-func open(completed: Dictionary, records: Dictionary, giants: int, reduced: bool) -> void:
+func open(completed: Dictionary, records: Dictionary, giants: int, reduced: bool, collections: Dictionary) -> void:
+	_collections = collections
 	_completed = completed
 	_records = records
 	_giants = giants
@@ -139,17 +141,26 @@ func _rows(index: int, side: int) -> Array:
 		rows.append({"id": "all_giants", "title": "Voir tous les géants", "y": 412,
 			"note": "%d / %d" % [Career.Giants.ALL.size() if _completed.has("all_giants") else _giants, Career.Giants.ALL.size()]})
 	elif side == 0:
-		rows.append({"title": "Pouvoirs", "note": "AIRSTYLE · cumul en carrière", "y": 38})
-		rows.append(_goal("airstyle", "Obtenir 30 pouvoirs", 95))
-		rows.append(_goal("epic", "Obtenir 10 pouvoirs épiques", 169))
-		rows.append({"title": "Danger", "y": 254})
-		rows.append(_goal("collisions", "100 collisions en une course", 311))
-		rows.append(_goal("speeding", "100 excès de vitesse cumulés", 385))
+		rows.append({"title": "Pouvoirs", "y": 25})
+		rows.append(_goal("airstyle", "30 pouvoirs en AIRSTYLE", 63))
+		rows.append(_goal("epic", "10 pouvoirs épiques en AIRSTYLE", 108))
+		for i in Career.TARGETS.figures.size():
+			var mark: int = Career.TARGETS.figures[i]
+			rows.append(_goal("figures", "Effectuer %d figures en un saut" % mark, 153 + 45 * i, mark))
+		for id in Career.COLLECTIONS:
+			var progress: Vector2i = _collections.get(id, Vector2i(0, CareerUI.Run.AIRSTYLE_REWARDS[Career.COLLECTIONS[id]].size()))
+			var current := progress.y if _completed.has(id) else progress.x
+			rows.append({"id": id, "title": "Débloquer " + CareerUI.TITLES[id].to_lower(),
+				"note": "%d / %d" % [current, progress.y], "y": 18 + 45 * rows.size(),
+				"progress": float(current) / progress.y})
+		rows.append({"title": "Danger", "y": 342})
+		rows.append(_goal("collisions", "100 collisions en une course", 375))
+		rows.append(_goal("speeding", "100 excès de vitesse cumulés", 414))
 	else:
-		rows.append({"title": "Distance", "note": "Record en une course", "y": 38})
+		rows.append({"title": "Distance", "note": "Record en une course", "y": 25})
 		for i in Career.TARGETS.distance.size():
 			var mark: int = Career.TARGETS.distance[i]
-			rows.append(_goal("distance", "Parcourir " + CareerUI.km(mark), 95 + 96 * i, mark))
+			rows.append(_goal("distance", "Parcourir " + CareerUI.km(mark), 63 + 65 * i, mark))
 	return rows
 
 
@@ -197,7 +208,7 @@ func _draw_leaf(leaf: Control, side: int) -> void:
 		if row.has("note"):
 			leaf.draw_string(Pixel.font(600), Vector2(left, y + 7), row.note, HORIZONTAL_ALIGNMENT_RIGHT, end - left, 19, TEAL if done else MUTED)
 		if row.has("progress"):
-			var bar := Rect2(x, y + 22, end - x, 9)
+			var bar := Rect2(x, y + (22 if side else 16), end - x, 9 if side else 6)
 			leaf.draw_style_box(Page.box(Color(TEAL, .15), 5), bar)
 			if row.progress > 0.0:
 				bar.size.x = maxf(8, bar.size.x * row.progress)
