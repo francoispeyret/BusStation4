@@ -84,11 +84,11 @@ func _check_folder(content: Control) -> void:
 
 func _check_panel(done: Dictionary, expected: int) -> void:
 	_check_folder(panel)
-	var percent := "%d %%" % roundi(100.0 * expected / 28)
+	var percent := "%d %%" % roundi(100.0 * expected / 31)
 	_check(panel.is_visible_in_tree() and panel.progress_summary.text == percent, "Progression attendue " + percent)
 	var rect := panel.get_global_rect()
 	_check(workshop.get_global_rect().encloses(rect), "Fenêtre entière visible")
-	_check(panel.entries.size() == 28 and panel.entries.has_all(Career.ids()), "Les 28 objectifs de la carrière")
+	_check(panel.entries.size() == 31 and panel.entries.has_all(Career.ids()), "Les 31 objectifs de la carrière")
 	var occupied: Array[Rect2] = []
 	for id in Career.ids():
 		var item := panel.entries.get(id) as Control
@@ -170,7 +170,7 @@ func _check_new_stations(profile: Control, directory: String) -> void:
 	_check(reset.visible and not reset._confirm.visible and profile.talent_points == 24
 		and reset._values[1].text == "7" and reset._values[2].text == "24"
 		and saved.values.talent_points == 24 and saved.values.talent_ranks.is_empty()
-		and saved.completed_quests.size() == 28, "Confirmation unique, remboursement intégral et objectifs conservés")
+		and saved.completed_quests.size() == 31, "Confirmation unique, remboursement intégral et objectifs conservés")
 	_tap(JOY_BUTTON_B)
 	_check(workshop._focus == workshop.Station.PIT, "Retour sur la fosse à la manette")
 	_tap(JOY_BUTTON_A)
@@ -206,7 +206,7 @@ func _exercise() -> void:
 		"Le compteur en haut à gauche remplace les étiquettes et le raccourci Objectifs")
 	await _capture("01-garage")
 
-	for count in [0, 12, 24, 28]:
+	for count in [0, 12, 24, 31]:
 		if count == 12:
 			for id in SAMPLE:
 				profile.complete_quest(id)
@@ -240,8 +240,8 @@ func _exercise() -> void:
 		root.size = WIDE
 		await process_frame
 		await process_frame
-	_check(profile.talent_points == 23 and Store.new(temp.get_current_dir()).completed_quests.size() == 28,
-		"La consultation conserve les 28 réussites et le solde après achat")
+	_check(profile.talent_points == 23 and Store.new(temp.get_current_dir()).completed_quests.size() == 31,
+		"La consultation conserve les 31 réussites et le solde après achat")
 
 	await _check_new_stations(profile, temp.get_current_dir())
 	_key(KEY_ENTER)
@@ -280,5 +280,5 @@ func _exercise() -> void:
 	game.queue_free()
 	await preload("support/audio_cleanup.gd").drain(self)
 	if not failed:
-		print("Garage vérifié, 28 objectifs, progression, achat, formats et manette.")
+		print("Garage vérifié, 31 objectifs, progression, achat, formats et manette.")
 	quit(1 if failed else 0)

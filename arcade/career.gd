@@ -3,11 +3,14 @@ extends RefCounted
 ## après chaque pas de simulation, y compris à la reprise d’une sauvegarde.
 
 enum Award { FAILED, DUPLICATE, POINT, BONUS, PENDING }
+const Giants := preload("res://arcade/giants.gd")
 const MAX_POINTS := 24
 const TARGETS := {
 	"tickets": [10, 50, 100, 200],
 	"passengers": [10, 25, 50, 100, 200],
 	"score": [10000, 25000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000],
+	"collisions": [100],
+	"speeding": [100],
 }
 const BOSSES := ["nyc_taxi", "snowplow", "alien", "mechanical_spider", "jackie_tuning", "surfer", "gwen", "michu"]
 const GIANT_NEAR := -10.0
@@ -15,13 +18,14 @@ const GIANT_FAR := 48.0
 const STOP_SECONDS := 1.0
 
 var targets: Dictionary[String, int] = {}
-var counts: Dictionary[String, int] = {"tickets": 0, "passengers": 0, "score": 0}
+var counts: Dictionary[String, int] = {"tickets": 0, "passengers": 0, "score": 0, "collisions": 0, "speeding": 0}
 var reached: Dictionary[String, int] = {}
+var seen_giants := PackedStringArray()
 var stopped := 0.0
 
 
 static func ids() -> Array[String]:
-	var all: Array[String] = ["giant"]
+	var all: Array[String] = ["giant", "all_giants"]
 	for family in TARGETS:
 		for mark in TARGETS[family]:
 			all.append(key(family, mark))
@@ -35,7 +39,7 @@ static func key(family: String, mark: int) -> String:
 
 
 static func valid_id(id: String) -> bool:
-	if id == "giant":
+	if id in ["giant", "all_giants"]:
 		return true
 	if id.begins_with("boss_"):
 		return id.trim_prefix("boss_") in BOSSES
@@ -92,6 +96,21 @@ func reach(id: String) -> void:
 		reached[id] = Award.PENDING
 
 
+func see_giant(id: String) -> void:
+	if id in seen_giants or Giants.find(id).is_empty():
+		return
+	seen_giants.append(id)
+	if seen_giants.size() == Giants.ALL.size():
+		reach("all_giants")
+
+
+# Une reprise conserve les rencontres et les excès déjà enregistrés sur le profil.
+func merge_progress(giants: PackedStringArray, speeding: int) -> void:
+	for id in giants:
+		see_giant(id)
+	_count("speeding", maxi(counts.speeding, speeding))
+
+
 func watch_stop(delta: float, distance: float) -> void:
 	if distance < GIANT_NEAR or distance > GIANT_FAR:
 		stopped = 0.0
@@ -104,6 +123,11 @@ func watch_stop(delta: float, distance: float) -> void:
 func valid() -> bool:
 	if not is_finite(stopped) or stopped < 0.0 or stopped > STOP_SECONDS:
 		return false
+	if seen_giants.size() > Giants.ALL.size():
+		return false
+	for id in seen_giants:
+		if seen_giants.count(id) != 1 or Giants.find(id).is_empty():
+			return false
 	if counts.size() != TARGETS.size() or (not targets.is_empty() and targets.size() != TARGETS.size()):
 		return false
 	for family in TARGETS:

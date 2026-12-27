@@ -309,6 +309,12 @@ static func _upgrade_spells(data: Dictionary) -> bool:
 
 
 static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> void:
+	if target is Run.Career and not data.has("seen_giants") and data.get("counts") is Dictionary and data.get("targets") is Dictionary:
+		data.seen_giants = PackedStringArray()
+		for family in ["collisions", "speeding"]:
+			data.counts.get_or_add(family, 0)
+			if not data.targets.is_empty():
+				data.targets.get_or_add(family, Run.Career.TARGETS[family][0])
 	if target is Run:
 		# Avant les classements par statistique, seul le niveau courant était connu.
 		if not data.has("_peak_difficulty"):

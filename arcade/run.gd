@@ -612,8 +612,11 @@ func _advance_interval(dt: float, steering: float, depth: float, brake: bool, sh
 		if _world_driver == null:
 			spells.advance_attacks(dt)
 		driving.advance(dt, 0.0 if in_ride else depth)
-		if career and not quests.reached.has("giant"):
-			_watch_giant_stop(dt, in_ride)
+		if career:
+			if not in_ride and quests.seen_giants.size() < Giants.ALL.size() and absf(giant_distance()) <= 48.0:
+				quests.see_giant(giant_for_lap(road_lap()).id)
+			if not quests.reached.has("giant"):
+				_watch_giant_stop(dt, in_ride)
 	else:
 		stops.advance(dt)
 	if _world_driver == null and (boss == null or (boss.active and not traffic.is_empty())):

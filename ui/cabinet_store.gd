@@ -35,6 +35,7 @@ static var _version_pattern := RegEx.create_from_string("^[0-9]+[.][0-9]+[.][0-9
 var values := DEFAULTS.duplicate()
 var coach_styles: Dictionary[String, Vector3i] = {}
 var completed_quests := {}
+var seen_giants := PackedStringArray()
 var quest_bests: Dictionary[String, int] = {}
 var unlocked_powers: Array[String] = []
 var _powers_unsaved := false
@@ -210,6 +211,7 @@ func _read_career(profile: Dictionary) -> void:
 			if id is String and quests[id] is bool and quests[id] and Career.valid_id(id):
 				completed_quests[id] = true
 	_merge_quest_bests(profile.get("quest_bests"))
+	_merge_giants(profile.get("seen_giants"))
 	var balance = profile.get("talent_points")
 	values.talent_points = int(balance) if _valid("talent_points", balance) else 0
 	# JSON relit aussi les entiers comme des flottants. Isoler les entrées invalides.
@@ -241,7 +243,32 @@ func _merge_quest_bests(records: Variant) -> bool:
 	return improved
 
 
-# Records d’une seule course, sans effet sur la validation des paliers.
+func _merge_giants(ids: Variant) -> void:
+	if ids is Array:
+		for id in ids:
+			if id is String and id not in seen_giants and not Career.Giants.find(id).is_empty():
+				seen_giants.append(id)
+
+
+func save_progress(quests: Career) -> bool:
+	var profile = _editable_cabinet(_player_path)
+	if profile == null:
+		return false
+	_merge_giants(profile.get("seen_giants"))
+	_merge_quest_bests(profile.get("quest_bests"))
+	quests.merge_progress(seen_giants, quest_bests.get("speeding", 0))
+	profile.seen_giants = Array(quests.seen_giants)
+	var records := quest_bests.duplicate()
+	records.speeding = quests.counts.speeding
+	profile.quest_bests = records
+	if not write_json(_player_path, profile):
+		return false
+	seen_giants = quests.seen_giants.duplicate()
+	quest_bests = records
+	return true
+
+
+# Records du profil, sans effet sur la validation des paliers.
 func record_quest_bests(counts: Dictionary) -> void:
 	if _base_dir.is_empty() or not _merge_quest_bests(counts):
 		return

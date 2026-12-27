@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_test_tickets()
 	_test_score()
 	_test_boarding()
+	_test_danger()
 	_test_giant()
 	_test_bosses()
 	_test_legacy()
@@ -57,7 +58,7 @@ func _test_milestones() -> void:
 			_check(quests.targets[family] == Career.next_target(family, completed), "Cible suivante pour " + id)
 		quests.collect(family, 1)
 		_check(quests.targets[family] == 0 and quests.reached.size() == completed.size(), "Série terminée pour " + family)
-	_check(quests.valid() and quests.reached.values().count(Career.Award.POINT) == 19, "Les 19 paliers dans une course")
+	_check(quests.valid() and quests.reached.values().count(Career.Award.POINT) == 21, "Les 21 paliers dans une course")
 
 	# Franchir plusieurs paliers en un pas, puis sauvegarder après une pénalité.
 	var run := _solo()
@@ -134,6 +135,33 @@ func _test_boarding() -> void:
 		and copy.quests.reached.has("passengers_10"), "Seuls les nouveaux voyageurs comptent au départ du quai")
 
 
+func _test_danger() -> void:
+	var run := _solo()
+	for i in 98:
+		run.contacts.encounter({"type": "cone"})
+	run.bonuses.apply("shield")
+	run.damage.hit_traffic("car", 1.0)
+	run.contacts.encounter({"type": "repair"})
+	_check(run.quests.counts.collisions == 99 and not run.quests.reached.has("collisions_100"), "99 chocs dont un protégé")
+	var copy := Snapshot.decode(Snapshot.encode(run))
+	_check(copy != null, "Reprise des collisions")
+	if copy == null:
+		return
+	copy.contacts.encounter({"type": "stop_sign"})
+	_check(copy.quests.reached.has("collisions_100") and copy.quests.counts.speeding == 0, "Le STOP est une collision sans excès")
+	run = _solo()
+	run.quests.merge_progress(PackedStringArray(["ram"]), 99)
+	run.speed = 70
+	run.contacts.encounter({"type": "radar", "speed_limit": 70, "lane": 0, "z": 0.0})
+	_check(run.quests.counts.collisions == 0 and not run.quests.reached.has("speeding_100"), "Nouvelle course et radar respecté")
+	run.contacts.encounter({"type": "radar", "speed_limit": 60, "lane": 0, "z": 0.0})
+	_check(run.quests.reached.has("speeding_100"), "Centième excès sur la carrière")
+	for giant in Run.Giants.ALL:
+		_check(not run.quests.reached.has("all_giants"), "Attendre le dernier géant distinct")
+		run.quests.see_giant(giant.id)
+	_check(run.quests.reached.has("all_giants") and run.quests.valid(), "Les neuf géants sans doublon")
+
+
 func _test_giant() -> void:
 	var run := _solo()
 	run.speed = 0.0
@@ -162,6 +190,7 @@ func _test_giant() -> void:
 	_advance(copy, 29)
 	_check(not copy.quests.reached.has("giant"), "L’arrêt doit durer une seconde complète")
 	_advance(copy, 1)
+	_check(copy.quests.seen_giants == PackedStringArray(["ram"]), "Bélier vu une seule fois après reprise")
 	_check(copy.quests.reached.has("giant"), "L’arrêt volontaire devant le Bélier est reconnu après reprise")
 	run.step(FRAME, 0.0, false, 1.0)
 	_check(run.quests.stopped == 0.0, "Redémarrer interrompt le décompte")
@@ -194,6 +223,10 @@ func _test_legacy() -> void:
 	data.quests.counts.tickets = -1
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Un compteur négatif invalide la sauvegarde")
 	# Ancien format, un seul palier attribué malgré un pic de score supérieur.
+	data.quests.erase("seen_giants")
+	for family in ["collisions", "speeding"]:
+		data.quests.counts.erase(family)
+		data.quests.targets.erase(family)
 	data.quests.counts.tickets = 0
 	data.quests.counts.score = 55000
 	data.quests.targets.score = 10000

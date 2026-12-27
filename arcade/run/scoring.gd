@@ -77,6 +77,9 @@ func record(kind: String, points := 0) -> void:
 				_speedrun_ms = maxi(1, roundi((run.time - _speedrun_start) * 1000.0))
 	if run.career:
 		match kind:
+			"speeding":
+				if run.quests.targets.speeding > 0:
+					run.quests.collect("speeding", 1)
 			"ticket":
 				run.quests.collect("tickets", 1)
 			"stop_departed":

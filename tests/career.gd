@@ -80,7 +80,7 @@ func _exercise() -> void:
 	game.run.scoring._bonus = 8965
 	game._physics_process(FRAME)
 	game._pause()
-	_check(card.visible and "0 / 28" in card.accessibility_name and "9 / 10" in card.accessibility_description
+	_check(card.visible and "0 / 31" in card.accessibility_name and "9 / 10" in card.accessibility_description
 		and "7 / 10" in card.accessibility_description, "Premiers paliers en pause")
 	await _capture("01-objectifs")
 	root.size = Vector2i(660, 720)
@@ -116,6 +116,11 @@ func _exercise() -> void:
 	for i in 18:
 		game._physics_process(0.18)
 	_check(not notice.visible, "File de notifications épuisée")
+	game.run.quests.see_giant("cat")
+	game.run.scoring.record("speeding", -100)
+	game._physics_process(FRAME)
+	var saved := Store.new(directory)
+	_check("cat" in saved.seen_giants and saved.quest_bests.get("speeding") == 1, "Cumul écrit avant la fin de course")
 	# Deux nouveaux seuils d’un coup, toujours dans la première course.
 	game.run.distance = floorf(game.run.distance)
 	game.run.scoring._bonus = 50000 - floori(game.run.distance)
@@ -139,7 +144,8 @@ func _exercise() -> void:
 	_press("LoadRun")
 	game._load_run(slot)
 	_check(game.screen == game.Screen.PAUSED and game.run.quests.counts.tickets == 9
-		and game.run.quests.targets.tickets == 50 and game.run.talent_ranks.is_empty(),
+		and game.run.quests.targets.tickets == 50 and game.run.talent_ranks.is_empty()
+		and game.run.quests.counts.speeding == 1 and "cat" in game.run.quests.seen_giants,
 		"Compteurs et rangs de la sauvegarde, prochaine cible du profil")
 	_press("Primary")
 	game.run.contacts.encounter({"type": "ticket"})
@@ -149,6 +155,7 @@ func _exercise() -> void:
 	_finish()
 	_press("Primary")
 	_check(game.run.quests.counts.tickets == 0 and game.run.quests.targets.tickets == 50
+		and game.run.quests.counts.speeding == 1 and "cat" in game.run.quests.seen_giants
 		and game.run.quests.targets.score == 100000 and game.run.talent_ranks.capacity == 1, "Nouvelle course avec paliers et achat")
 	game._pause()
 	await _capture("05-course-suivante")
@@ -194,7 +201,7 @@ func _exercise() -> void:
 		profile.complete_quest(id)
 	_press("Primary")
 	game._pause()
-	_check("28 / 28" in card.accessibility_name and "Carrière complète" in card.accessibility_description
+	_check("31 / 31" in card.accessibility_name and "Carrière complète" in card.accessibility_description
 		and profile.talent_points == 23, "100 % sans 25e point")
 	await _capture("07-carriere-complete")
 	_press("Primary")

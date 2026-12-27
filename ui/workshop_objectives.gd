@@ -20,20 +20,24 @@ func _ready() -> void:
 	progress_summary = _label(self, Rect2(470, 0, 92, 56), 27, TEAL, true)
 	_achieved = _label(self, Rect2(240, 2, 228, 34), 21, INK, true)
 	_earned = _label(self, Rect2(600, 0, 378, 56), 22, INK, true)
-	_series("tickets", "Tickets", 113)
-	_series("passengers", "Passagers", 161)
-	_series("score", "Points", 229)
-	_heading("boss", "Boss vaincus", 613, 113)
+	_series("tickets", "Tickets", 98)
+	_series("passengers", "Passagers", 140)
+	_series("score", "Points", 187)
+	_heading("boss", "Boss vaincus", 613, 98)
 	var bosses := CareerUI.boss_catalogue()
 	var i := 0
 	for id in bosses:
-		var y := 156 + 34 * i
+		var y := 138 + 32 * i
 		_entry("boss", id, bosses[id][0], 613, y, 366, 21)
 		var note := _text(bosses[id][1], 1014, y, 146, 19, MUTED)
 		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		i += 1
-	_heading("giant", "Arrêt spécial", 613, 460)
-	_entry("giant", "giant", "S’arrêter %d s devant un géant" % Career.STOP_SECONDS, 804, 460, 315, 21)
+	_heading("giant", "Géants", 613, 410)
+	_entry("giant", "giant", "S’arrêter %d s devant un géant" % Career.STOP_SECONDS, 613, 446, 510, 21)
+	_entry("giant", "all_giants", "Voir les %d géants" % Career.Giants.ALL.size(), 613, 481, 510, 21)
+	_heading("danger", "Danger", 0, 410)
+	_entry("danger", "collisions_100", "100 collisions en une course", 0, 446, 510, 21)
+	_entry("danger", "speeding_100", "100 excès de vitesse cumulés", 0, 481, 510, 21)
 
 
 func _text(text: String, x: int, y: int, width: int, px: int, color: Color) -> Label:
@@ -61,7 +65,7 @@ func _series(kind: String, title: String, y: int) -> void:
 		var id := Career.key(kind, marks[i])
 		var text := CareerUI.format_stat(marks[i])
 		if kind == "score":
-			_entry(kind, id, text, (i % 2) * 273, y + 47 + 44 * floori(i / 2.0), 216, 22)
+			_entry(kind, id, text, (i % 2) * 273, y + 36 + 32 * floori(i / 2.0), 216, 22)
 		else:
 			_entry(kind, id, text, 164 + i * 78, y, 46, 21)
 
@@ -99,8 +103,9 @@ func open(completed: Dictionary) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0, 194, 547, 2), RULE)
-	draw_rect(Rect2(613, 425, 547, 2), RULE)
+	draw_rect(Rect2(0, 163, 547, 2), RULE)
+	draw_rect(Rect2(0, 383, 547, 2), RULE)
+	draw_rect(Rect2(613, 383, 547, 2), RULE)
 	var filled := 0
 	for id in entries:
 		var center := entries[id].position + Vector2(-17, 15)

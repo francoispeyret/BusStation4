@@ -408,7 +408,7 @@ func _connect_run() -> void:
 
 func _reset_run_ui() -> void:
 	scores.reset()
-	_career_ui.reset()
+	_career_ui.reset(run.quests if _career_active() else null)
 	_events.reset()
 
 

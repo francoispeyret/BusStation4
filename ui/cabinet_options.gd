@@ -34,6 +34,8 @@ var talent_refund: int:
 	get: return _store.talent_refund()
 var completed_quests: Dictionary:
 	get: return _store.completed_quests.duplicate()
+var seen_giant_count: int:
+	get: return _store.seen_giants.size()
 var quest_bests: Dictionary:
 	get: return _store.quest_bests.duplicate()
 var unlocked_powers: Array[String]:
@@ -203,6 +205,18 @@ func graphics_settings() -> Dictionary:
 	var v := _store.values
 	return {"detail": v.detail, "resolutionScale": v.resolutionScale, "targetFps": v.targetFps,
 		"msaa": v.msaa, "msaaSamples": _msaa_samples()}
+
+
+func load_progress(quests: Store.Career) -> void:
+	quests.merge_progress(_store.seen_giants, _store.quest_bests.get("speeding", 0))
+
+
+func progress_changed(quests: Store.Career) -> bool:
+	return quests.seen_giants.size() > seen_giant_count or quests.counts.speeding > _store.quest_bests.get("speeding", 0)
+
+
+func save_progress(quests: Store.Career) -> bool:
+	return _store.save_progress(quests)
 
 
 func complete_quest(id: String) -> int:

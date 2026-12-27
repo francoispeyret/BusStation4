@@ -147,7 +147,8 @@ func open_objectives(options: Options) -> void:
 	var records := options.quest_bests
 	_completed = completed.size()
 	_objectives.clear()
-	for family in Career.TARGETS:
+	# La pochette résume trois séries et un défi. Le Garage affiche tout le tableau.
+	for family in ["tickets", "passengers", "score"]:
 		var target := Career.next_target(family, completed)
 		var count: int = records.get(family, 0)
 		# Avant l’enregistrement des records, seuls les paliers validés sont connus.
@@ -168,6 +169,15 @@ func open_objectives(options: Options) -> void:
 				title = "l" + title.substr(1)
 			challenge = [id.trim_prefix("boss_"), "Battre " + title, 0, 1]
 			break
+	if challenge[0] == "giant" and completed.has("giant"):
+		if not completed.has("all_giants"):
+			challenge = ["giant", "Voir tous les géants", options.seen_giant_count, Career.Giants.ALL.size()]
+		else:
+			for family in ["collisions", "speeding"]:
+				var goal := Career.next_target(family, completed)
+				if goal > 0:
+					challenge = ["danger", CareerUI.TITLES[family], mini(records.get(family, 0), goal), goal]
+					break
 	_objectives.append(challenge)
 	_footer = "Records solo • 1 point de talent par objectif (max. %d)" % Career.MAX_POINTS
 	if _completed >= Career.MAX_POINTS:
@@ -297,7 +307,7 @@ func _draw_objectives() -> void:
 				_portrait(Portrait.texture(2), Vector2(148, y + 18), 27)
 			"score": _icon(2, icon)
 			"nyc_taxi": _icon(3, icon)
-			"giant": _icon(0, icon)
+			"giant", "danger": _icon(0, icon)
 			_: _portrait(BossDialogue.PORTRAITS[row[0]], Vector2(127, y + 12), 34)
 		var value := "%s / %s" % [CareerUI.format_stat(row[2]), CareerUI.format_stat(row[3])]
 		var width := minf(244, FONT.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, 29).x + 4)
