@@ -1,6 +1,7 @@
 extends Node3D
 ## Travée du hangar. Les zones de sélection sont projetées depuis les crochets.
 signal swap_progress(fraction: float)
+signal parked
 
 const Model := preload("res://assets/hangar.glb")
 const Coach := preload("res://view/hangar/display_coach.gd")
@@ -18,6 +19,7 @@ const EYE := Vector3(0, 4.2, 13.4)
 const PITCH := -7.6
 
 var camera := Camera3D.new()
+var stations := preload("res://view/hangar/stations.gd").new()
 var board: Node3D
 var keys: Array[Node3D] = []
 var coach: Coach
@@ -44,11 +46,14 @@ func _ready() -> void:
 	add_child(depot)
 	turntable = depot.get_node("Turntable")
 	for part: MeshInstance3D in depot.get_children():
+		if part.name.begins_with("Etabli-") or part.name.begins_with("Servante-") or part.name == &"Oil":
+			part.hide()
 		if part.name == &"Canopy" or part.name == &"Tiles":
 			var shader := ShaderMaterial.new()
 			shader.shader = preload("res://view/hangar/skylight.gdshader") if part.name == &"Canopy" \
 				else preload("res://view/hangar/floor.gdshader")
 			part.material_override = shader
+	add_child(stations)
 	_keys(depot)
 	_lights()
 	add_child(_accents)
@@ -127,6 +132,7 @@ func turn_by(angle: float) -> void:
 func _park(angle: float) -> void:
 	turntable.rotation.y = angle
 	coach.place(angle)
+	parked.emit()
 	_redraw()
 
 

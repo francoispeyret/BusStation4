@@ -26,6 +26,10 @@ Dans le **Hangar**, faites glisser le bus ou son plateau vers la gauche ou la dr
 
 Les flèches sous les clés font défiler les 19 bus. Un cadenas indique un bus à débloquer. Vous pouvez déjà le personnaliser. Votre prochaine course garde le dernier bus choisi avec une clé débloquée. En 1,5 seconde, le plateau revient dans l’axe, le bus exposé bondit vers la droite et le suivant arrive par la gauche pour se garer en marche arrière. Avec les animations réduites, le changement est immédiat.
 
+Cliquez sur les **pots de peinture**, la **pile de pneus** ou la **servante rouge** pour personnaliser le bus. Le pot de rouleaux et la servante se surlignent ensemble et ouvrent les autocollants.
+
+Le **tableau des pouvoirs** ouvre les fiches AIRSTYLE du profil, classées par rareté. Survolez un cadenas pour lire la condition de déblocage. Sélectionnez une icône débloquée pour consulter ses effets et ses statistiques. Au-delà de huit pouvoirs, utilisez les flèches du dossier, les touches gauche et droite ou les gâchettes hautes de la manette pour tourner la page. **Retour** ramène à la page consultée.
+
 Chacun des **19 bus** possède son propre catalogue. **Peinture** propose 30 teintes en cinq finitions, **Roues** offre 10 jeux de roues et **Autocollants** donne accès à 10 décors latéraux. La première case de chaque menu rétablit la pièce d’origine. Essayez les jantes Nautile et les cocotiers du Combi Lagon ou les roues Astre et la planète Saturne du Nuit Express.
 
 Votre profil conserve les trois choix de chaque bus. Vous les retrouvez dans le hangar, sur le tableau de bord, dans le catalogue et en course. En coop, seul le bus du pilote du profil porte ses couleurs sur cette machine. En local, il s’agit du premier pilote. **Retour**, **Échap** ou **B / rond** ferme le menu, puis ramène au cockpit.

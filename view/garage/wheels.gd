@@ -7,7 +7,7 @@ const STEEL := Color("b6a6a4")
 const DARK := Color("222034")
 
 
-func build() -> void:
+func build(with_tools := true) -> void:
 	for i in 3:
 		frame = Transform3D(Basis(Vector3.RIGHT, -PI / 2),
 			Vector3(-4.22 + 0.045 * i, 0.275 + 0.55 * i, 0.62 - 0.03 * i))
@@ -17,6 +17,8 @@ func build() -> void:
 		Vector3(-3.11, 0.745, 1.28))
 	_tire(0.745, 0.24)
 	_rim(0.235)
+	if not with_tools:
+		return
 	frame = Transform3D(Basis(Vector3.RIGHT, -PI / 2), Vector3(-3.84, 0.215, 1.77))
 	_rim(0.215)
 	frame = Transform3D.IDENTITY

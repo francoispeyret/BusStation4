@@ -7,7 +7,9 @@ uniform vec2 radius;
 
 void fragment() {
 	if (active) {
-		float inside = texture(zones, UV).r;
+		// Le rouge trace le contour. Le vert protège aussi les objets devant.
+		vec2 mask = texture(zones, UV).rg;
+		float inside = max(mask.r, mask.g);
 		float edge = 0.0;
 		for (int i = 0; i < 12; i++) {
 			float angle = float(i) * (TAU / 12.0);

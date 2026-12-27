@@ -1,6 +1,7 @@
 extends Control
 ## Chaque bus a son atelier. Seule une clé débloquée change le bus de la prochaine course.
 signal closed
+signal panel_toggled(opened: bool)
 
 const Building := preload("res://view/hangar/hangar.gd")
 const Garage := preload("res://ui/arcade/garage.gd")
@@ -9,11 +10,16 @@ const Catalogue := preload("res://ui/hangar/catalogue.gd")
 const Choice := preload("res://ui/hangar/choice.gd")
 const KeyBoard := preload("res://ui/hangar/key_board.gd")
 const Pixel := preload("res://ui/pixel.gd")
+const Station := preload("res://ui/hangar/station.gd")
 const NO_DRAG := -1
 const MOUSE := -2
 
 var rack := KeyBoard.new()
-var actions: Array[Choice] = []
+var actions: Array[Station] = []
+var powers := Station.new()
+var outline := preload("res://ui/hangar/station_outline.gd").new()
+var book := preload("res://ui/hangar/power_book.gd").new()
+var _overlay := ColorRect.new()
 var samples: Array[Choice] = []
 var back := Choice.new(Choice.Kind.BACK, -1)
 var category := -1
@@ -26,6 +32,7 @@ var _catalogue: Array
 var _refresh_pending := false
 var _controls := Control.new()
 var _hints := Label.new()
+var _dim := ColorRect.new()
 var _picker := Panel.new()
 var _heading := Label.new()
 var _description := Label.new()
@@ -41,6 +48,8 @@ func setup(scene: Building, garage: Garage, options: Options) -> void:
 	_options = options
 	mouse_filter = MOUSE_FILTER_STOP
 	oversampling_with_scale = OVERSAMPLING_WITH_SCALE_ENABLED
+	add_child(outline)
+	outline.setup(scene)
 	var shade := ColorRect.new()
 	shade.mouse_filter = MOUSE_FILTER_IGNORE
 	shade.material = ShaderMaterial.new()
@@ -49,17 +58,19 @@ func setup(scene: Building, garage: Garage, options: Options) -> void:
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(_controls)
 	_controls.mouse_filter = MOUSE_FILTER_IGNORE
-	for i in 3:
-		var action := Choice.new(Choice.Kind.ACTION, i)
+	for i in 4:
+		var action := Station.new() if i < 3 else powers
 		_controls.add_child(action)
-		action.name = ["Paint", "Wheels", "Stickers"][i]
-		action.accessibility_name = Choice.CATEGORIES[i]
-		action.size = Vector2(323, 73)
-		action.position.y = i * 83
-		action.pressed.connect(open.bind(i))
-		actions.append(action)
+		outline.register(action, scene.stations.groups[i], scene.camera)
+		action.name = ["Paint", "Wheels", "Stickers", "Powers"][i]
+		action.accessibility_name = Choice.CATEGORIES[i] if i < 3 else "Pouvoirs"
+		if i < 3:
+			action.pressed.connect(open.bind(i))
+			actions.append(action)
+	powers.blocked = _coach_at
+	_controls.move_child(actions[0], -1)
+	_controls.visibility_changed.connect(outline.highlight.bind(null))
 	_controls.add_child(_hints)
-	_hints.position = Vector2(0, -139)
 	_hints.size = Vector2(323, 124)
 	_hints.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hints.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -68,6 +79,10 @@ func setup(scene: Building, garage: Garage, options: Options) -> void:
 	card.set_content_margin_all(9)
 	_hints.add_theme_stylebox_override("normal", card)
 	Pixel.label(_hints, 26, 700, Choice.CREAM)
+	_dim.color = Color("14102255")
+	add_child(_dim)
+	_dim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_dim.gui_input.connect(_dismiss)
 	add_child(_picker)
 	_picker.add_theme_stylebox_override("panel", Choice.frame(Choice.SURFACE, Choice.EDGE, 22, 3))
 	_picker.add_child(_heading)
@@ -82,10 +97,56 @@ func setup(scene: Building, garage: Garage, options: Options) -> void:
 	add_child(rack)
 	rack.setup(scene, garage.fleet, options)
 	rack.chosen.connect(select)
-	for action in actions:
+	for action in actions + [powers]:
 		action.focus_neighbor_right = action.get_path_to(rack.hooks[0])
+	actions[0].focus_neighbor_top = actions[0].get_path_to(powers)
+	actions[0].focus_neighbor_bottom = actions[0].get_path_to(actions[2])
+	actions[2].focus_neighbor_top = actions[2].get_path_to(actions[0])
+	actions[2].focus_neighbor_right = actions[2].get_path_to(actions[1])
+	actions[2].focus_neighbor_bottom = actions[2].get_path_to(back)
+	actions[1].focus_neighbor_left = actions[1].get_path_to(actions[2])
+	powers.focus_neighbor_bottom = powers.get_path_to(actions[0])
 	back.focus_neighbor_right = back.get_path_to(rack.arrows[0])
+	powers.pressed.connect(_open_book)
+	_overlay.color = Color("14102291")
+	add_child(_overlay)
+	_overlay.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	_overlay.hide()
+	_overlay.gui_input.connect(_dismiss)
+	_overlay.add_child(book)
+	book.closed.connect(_close_book)
 	get_parent().resized.connect(_arrange)
+
+
+func _coach_at(point: Vector2) -> bool:
+	return _scene.can_turn(point / size * Vector2(_scene.get_viewport().size))
+
+
+func _dismiss(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		accept_event()
+		go_back()
+
+
+func _open_book() -> void:
+	if _refresh_pending or category >= 0:
+		return
+	_release()
+	_controls.hide()
+	back.hide()
+	rack.hide()
+	panel_toggled.emit(true)
+	_overlay.show()
+	book.open(_options.unlocked_powers, _options.reduced_motion)
+
+
+func _close_book() -> void:
+	_overlay.hide()
+	panel_toggled.emit(false)
+	_controls.show()
+	back.show()
+	rack.show()
+	powers.grab_focus()
 
 
 func _press(point: Vector2, device: int) -> void:
@@ -129,6 +190,7 @@ func _gui_input(event: InputEvent) -> void:
 			else:
 				_release()
 		elif _pointer == NO_DRAG:
+			outline.highlight(null)
 			var pixel: Vector2 = event.position / size * Vector2(_scene.get_viewport().size)
 			if not _options.reduced_motion and _scene.lamp_at(pixel) >= 0:
 				mouse_default_cursor_shape = CURSOR_POINTING_HAND
@@ -161,6 +223,8 @@ func arrive() -> void:
 
 
 func leave() -> void:
+	if _overlay.visible:
+		_close_book()
 	hide()
 	_release()
 	_scene.reset_lamps()
@@ -207,14 +271,16 @@ func _clear_aisle(t: float) -> void:
 		_refresh_hint()
 	var opacity := 1.0 - smoothstep(.0, .09, t) + smoothstep(.86, .98, t)
 	_controls.modulate.a = opacity
-	_controls.visible = category < 0 and opacity > .0
+	_controls.visible = category < 0 and opacity > .0 and not _overlay.visible
 	back.modulate.a = opacity
-	back.visible = opacity > .0
+	back.visible = opacity > .0 and not _overlay.visible
 
 
 func _overview(instant: bool) -> void:
 	category = -1
 	_picker.hide()
+	_dim.hide()
+	panel_toggled.emit(false)
 	_controls.visible = _controls.modulate.a > .0
 	_scene.inspect(false, instant)
 	for sample in samples:
@@ -224,6 +290,12 @@ func _overview(instant: bool) -> void:
 
 
 func go_back() -> void:
+	if _overlay.visible:
+		if book.hint.visible:
+			book.clear_hint()
+		else:
+			book.go_back()
+		return
 	if category < 0:
 		closed.emit()
 		return
@@ -233,18 +305,20 @@ func go_back() -> void:
 
 
 func open(which: int) -> void:
-	if category != -1 or _refresh_pending:
+	if category != -1 or _refresh_pending or _overlay.visible:
 		return
 	category = which
 	_scene.inspect(category != 0, _options.reduced_motion)
 	_controls.hide()
 	_heading.text = Choice.CATEGORIES[which]
 	var columns: int = [6, 5, 2][which]
-	var tile: Vector2 = [Vector2(51, 51), Vector2(63, 63), Vector2(166, 75)][which]
+	var tile: Vector2 = [Vector2(64, 64), Vector2(79, 79), Vector2(216, 88)][which]
 	_catalogue = Catalogue.options(_id, which)
 	var count := _catalogue.size()
 	var step := tile + Vector2(12, 12)
 	_picker.size = Vector2(40, 125) + step * Vector2(columns, ceili(count / float(columns)))
+	panel_toggled.emit(true)
+	_dim.show()
 	_picker.show()
 	_description.position = Vector2(25, _picker.size.y - 51)
 	_description.clip_text = true
@@ -305,9 +379,14 @@ func _arrange() -> void:
 	var area: Vector2 = get_parent().size
 	scale = Vector2.ONE * Pixel.fit(area)
 	size = area / scale
-	var mid := size.y * .53
-	var left := maxf(96, (size.x - 1600.0) * .5 + 48)
-	_controls.position = Vector2(left, mid - 112)
-	_picker.position = Vector2(left - 5, mid - _picker.size.y * .5)
-	back.position = Vector2(left, _controls.position.y + 251 if category < 0 else _picker.position.y + _picker.size.y + 8)
+	book.arrange(size)
+	_controls.size = size
+	_hints.position = Vector2((size.x - _hints.size.x) * .5, 28)
+	outline.arrange(area, _scene.camera)
+	for action in actions + [powers]:
+		action.arrange(size, _scene.camera)
+	_picker.position = Vector2(size.x * .03, minf(size.y * .32, size.y - _picker.size.y - 25))
+	back.kind = Choice.Kind.BACK if category < 0 else Choice.Kind.CLOSE
+	back.size = Vector2(193, 60) if category < 0 else Vector2(104, 37)
+	back.position = Vector2(32, size.y - 96) if category < 0 else _picker.position + Vector2(_picker.size.x - 126, 16)
 	rack.arrange(size)

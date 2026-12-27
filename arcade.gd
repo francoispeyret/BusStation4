@@ -296,7 +296,8 @@ func _create_stations() -> void:
 	_hangar_menu = HangarMenu.new()
 	_travel.add_child(_hangar_menu)
 	_hangar_menu.setup(_travel.building, garage, %CabinetOptions)
-	for action in _hangar_menu.actions:
+	_hangar_menu.panel_toggled.connect(func(opened: bool): menu_layout.station_modal = opened)
+	for action in [_hangar_menu.actions[0], _hangar_menu.actions[2], _hangar_menu.powers]:
 		action.focus_neighbor_left = action.get_path_to(menu_layout.previous_station)
 	_hangar_menu.closed.connect(_visit.bind(0))
 
