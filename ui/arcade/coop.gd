@@ -73,7 +73,7 @@ func close() -> void:
 func select_mode(mode: String) -> void:
 	_in_catalogue = false
 	session.cinematic = not %CabinetOptions.reduced_motion
-	session.open(mode, unlocked_coaches(), %CabinetOptions.unlocked_powers)
+	session.open(mode, unlocked_coaches(), %CabinetOptions.unlocked_powers, %CabinetOptions.talent_ranks)
 	if mode == CoopSession.JOIN:
 		menu.show_join()
 	_assign_pads()
@@ -209,6 +209,17 @@ func observe(event: InputEvent, driving: bool) -> void:
 
 
 func handle_shortcut(event: InputEvent, driving: bool) -> bool:
+	if driving:
+		for player: int in session.local_players():
+			var driver := drivers[player]
+			if event is InputEventKey and driver.keyboard_player == -2:
+				continue
+			if event is InputEventJoypadButton and driver.gamepad != event.device:
+				continue
+			var action := CoopSession.Shortcuts.command(event, session.race.players[player], driver.keyboard_player == 1)
+			if not action.is_empty():
+				session.request_action(action, player)
+				return true
 	if driving and CoopInput.is_spell_event(event):
 		return true
 	if not event.is_action_pressed("toggle_pause", false, true):

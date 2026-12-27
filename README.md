@@ -101,7 +101,7 @@ Depuis l’accueil, appuyez sur **Garage**. Passez la souris sur un poste pour f
 
 Au clavier ou à la manette, appuyez sur **↓** depuis une flèche latérale pour rejoindre les pneus. **↑** depuis un poste ramène aux flèches. Parcourez les postes avec **←** et **→**. Depuis un poste, appuyez sur **↓** pour rejoindre la fosse. Validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme le panneau, puis revient à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
 
-Le compteur en haut à gauche indique les points disponibles. Les trois talents **AIRSTYLE** coûtent **3 points chacun** et peuvent être achetés séparément. Chaque autre rang coûte un point. La carrière rapporte jusqu’à 24 points pour 38 points de talents possibles. Les achats s’appliquent à tous vos bus dès la prochaine course solo. Les courses sauvegardées gardent leurs talents de départ et la coop conserve ses règles.
+Le compteur en haut à gauche indique les points disponibles. Les trois talents **AIRSTYLE** coûtent **3 points chacun** et peuvent être achetés séparément. Chaque autre rang coûte un point. La carrière rapporte jusqu’à 24 points pour 38 points de talents possibles. Les achats s’appliquent dès la prochaine course solo ou coop. Les deux bus utilisent les talents du profil actif en local et ceux de l’hôte en LAN. Une sauvegarde conserve les talents du départ.
 
 Pour changer de talents, sélectionnez **la fosse** au premier plan. Vérifiez le montant proposé puis confirmez avec **Récupérer**. Tous les rangs reviennent à zéro et les points sont immédiatement réutilisables. Les objectifs, les bus débloqués et les courses sauvegardées sont conservés.
 
@@ -144,7 +144,7 @@ Une notification en bas à droite annonce chaque réussite et le bilan de fin de
 | Pneus | **Esquive** passe de 0,5 à 1 voie en cinq rangs de 0,1 voie. **Tout-terrain** compense jusqu’à 30 km/h de ralentissement sur le bas-côté et **Hydrophobe** réduit la durée des glissades sur l’eau jusqu’à 30 %. |
 | Compresseur et ressort | **Petit combo** donne accès au premier tirage dès deux figures. **Grand combo** donne accès au second dès trois figures, avec 5 % de chances de gagner un ULTRA si vous en avez débloqué. **ULTRA combo** garantit un ULTRA débloqué dès cinq figures en un même vol. |
 | Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. **Toujours plus haut** ajoute 10 % de hauteur et de durée par rang aux sauts et aux relances en vol, jusqu’à 30 %. |
-| Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les touches **1 à 3**. |
+| Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les touches **1 à 3**. Sur clavier partagé, J2 utilise **Retour arrière** pour permuter et **7 à 9** pour choisir. |
 
 Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant gauche au milieu droit puis à l’arrière gauche. Seuls les emplacements occupés affichent un socle. Dès que vous lancez un pouvoir, sa place se libère et les suivants avancent. La deuxième impulsion du double saut reste sur le toit sous forme de saut simple.
 
@@ -221,7 +221,7 @@ En coop sur un même clavier, J1 joue à gauche et J2 à droite. En solo ou en L
 
 Au premier lancement et après réinitialisation, J1 accélère avec la touche située au-dessus de S. Le jeu détecte la disposition active du clavier pour afficher **Z** sur AZERTY ou **W** sur QWERTY.
 
-En carrière solo, un **drift** déplace le bus de 0,5 voie au départ. Chaque point investi dans **Esquive** ajoute 0,1 voie, jusqu’à une voie au rang 5. Chaque drift effectué dans les cinq dernières secondes réduit la portée du suivant de 0,1 voie, avec un minimum de 0,5 voie. En coop, chaque drift couvre une voie.
+En solo et en coop, un **drift** déplace le bus de 0,5 voie au départ. Chaque point investi dans **Esquive** ajoute 0,1 voie, jusqu’à une voie au rang 5. Chaque drift effectué dans les cinq dernières secondes réduit la portée du suivant de 0,1 voie, avec un minimum de 0,5 voie.
 
 ### Débloquer les pouvoirs
 
@@ -316,7 +316,7 @@ Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’a
 
 Les tirages portent sur les pouvoirs débloqués. Tant que le GIGA est verrouillé, huit figures ou plus donnent un ULTRA disponible. Si tous les ULTRA sont verrouillés, chaque tirage épique donne un pouvoir rare.
 
-En carrière solo, **Petit combo** abaisse le premier seuil de trois à deux figures et **Grand combo** abaisse le deuxième de quatre à trois. Les chances du tableau restent les mêmes pour chaque palier. Si vous avez uniquement Grand combo, trois figures donnent directement le second tirage. **ULTRA combo** abaisse le seuil garanti de six à cinq figures. Le GIGA reste à huit figures.
+En solo et en coop, **Petit combo** abaisse le premier seuil de trois à deux figures et **Grand combo** abaisse le deuxième de quatre à trois. Les chances du tableau restent les mêmes pour chaque palier. Si vous avez uniquement Grand combo, trois figures donnent directement le second tirage. **ULTRA combo** abaisse le seuil garanti de six à cinq figures. Le GIGA reste à huit figures.
 
 Seul le meilleur palier compte. Les ailes qui apparaissent à l’atterrissage annoncent la rareté du gain, du vert menthe au bleu puis au violet et à l’or.
 

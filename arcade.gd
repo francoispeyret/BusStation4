@@ -960,6 +960,7 @@ func _show_coop_results() -> void:
 	scores.prepare_coop(coop.session)
 	if coop.session.mode != CoopSession.JOIN:
 		coop.session.unlocked = coop.unlocked_coaches()
+		coop.session.talent_ranks = %CabinetOptions.talent_ranks
 		coop.session.unlocked_powers = %CabinetOptions.unlocked_powers
 	var summary := "%s · Difficulté %d %%" % [_distance(state.distance), state.difficulty_percent]
 	_show_menu("Fin de course en coop", summary, "Rejouer en coop")

@@ -133,7 +133,7 @@ func _refresh() -> void:
 	_buy.mouse_default_cursor_shape = Control.CURSOR_ARROW if _buy.disabled else Control.CURSOR_POINTING_HAND
 	var action := "Débloquer" if Talents.LIMITS[id] == 1 else "Améliorer"
 	_buy.text = "%s   ·   %s" % [action, "1 pt" if cost == 1 else "%d pts" % cost]
-	_notice.text = "Actif dès la prochaine course solo"
+	_notice.text = "Actif dès la prochaine course solo ou coop"
 	_notice.add_theme_color_override("font_color", TEAL if full else MUTED)
 	if full:
 		_buy.text = "Rang maximum"
@@ -160,7 +160,7 @@ func _purchase() -> void:
 	_refresh()
 	if success:
 		_notice.add_theme_color_override("font_color", TEAL)
-		_notice.text = "Rang acquis pour la prochaine course solo !"
+		_notice.text = "Rang acquis pour la prochaine course solo ou coop !"
 	else:
 		_notice.text = "Achat impossible. Vérifie ton solde et ta sauvegarde."
 	_fit(_notice, WIDTH, 21)

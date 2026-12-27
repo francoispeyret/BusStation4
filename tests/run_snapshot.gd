@@ -133,6 +133,23 @@ func _resume_coop(race: CoopRun, frames: int, label: String) -> void:
 
 func _test_coop() -> void:
 	var race := CoopRun.new()
+	var ranks := {"capacity": 1, "jump_height": 2, "airstyle_ultra": 1, "dodge": 3}
+	race.start(118, false, [], ranks)
+	for pilot in race.players:
+		_check(pilot.spell_capacity() == 2 and pilot.talent_ranks == ranks and not pilot.career, "Talents coop")
+		pilot.jumps.take_off()
+	_resume_coop(race, 60, "le saut amélioré des deux pilotes")
+	var mismatch: Dictionary = bytes_to_var(Snapshot.encode_coop(race))
+	mismatch.players[1].talent_ranks.capacity = 2
+	_check(Snapshot.decode_coop(var_to_bytes(mismatch)) == null, "Refuser des talents différents entre pilotes")
+	race.start(118, false, [], {})
+	_check(race.players[1].spell_capacity() == 1, "Un emplacement au rang zéro")
+	race.start(118)
+	var old: Dictionary = bytes_to_var(Snapshot.encode_coop(race))
+	for pilot in old.players:
+		pilot.erase("coop_talents")
+	var old_race := Snapshot.decode_coop(var_to_bytes(old))
+	_check(old_race != null and old_race.players[0].spell_capacity() == 3, "Ancienne capacité coop conservée")
 	race.start(118)
 	var first := race.players[0]
 	var second := race.players[1]

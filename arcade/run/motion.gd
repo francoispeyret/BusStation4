@@ -63,7 +63,7 @@ func request_dodge(direction: int) -> void:
 	if room <= 0.0 or is_zero_approx(room):
 		return
 	var width := 1.0
-	if run.career:
+	if run.career or run.coop_talents:
 		while not _recent_dodges.is_empty() and run.time + 1e-8 >= _recent_dodges[0] + DODGE_WINDOW:
 			_recent_dodges.remove_at(0)
 		var rank := int(run.talent_ranks.get("dodge", 0))

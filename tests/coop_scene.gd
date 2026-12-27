@@ -27,8 +27,10 @@ func _verify() -> void:
 	var style := Vector3i(27, 8, 6)
 	var lagon := Vector3i(12, 5, 9)
 	var options := game.get_node("%CabinetOptions")
+	var ranks := {"capacity": 2, "swap": 1, "direct": 1, "dodge": 5}
 	options.set_coach_style("alpin", style)
 	options.set_coach_style("lagon", lagon)
+	options._store.values.talent_ranks = ranks
 	game.get_node("%Coop").pressed.emit()
 	var menu: Node = game.coop.menu
 	menu.find_child(Session.KEYBOARD, true, false).pressed.emit()
@@ -104,9 +106,21 @@ func _verify() -> void:
 	_key(KEY_J, false)
 	for frame in roundi(Run.DODGE_SECONDS * Engine.physics_ticks_per_second):
 		game._physics_process(1.0 / Engine.physics_ticks_per_second)
-	_check(is_equal_approx(p2.lane_x, 1.0) and p1.lane_x < -0.9, "J ramène seulement J2 vers le centre.")
+	_check(is_equal_approx(p2.lane_x, 1.1) and p1.lane_x < -0.9, "La seconde esquive de J2 couvre 0,9 voie.")
 	_verify_shared_camera(game, p1, p2)
 	await _verify_health_hud(game, p1, p2)
+	_check(p1.talent_ranks == ranks and p2.talent_ranks == ranks, "Talents du profil actif pour les deux pilotes")
+	for pilot: Run in [p1, p2]:
+		pilot.store_spell("magnet")
+		pilot.store_spell("jump")
+	_key(KEY_BACKSPACE, true)
+	_key(KEY_BACKSPACE, false)
+	_key(KEY_2, true)
+	_key(KEY_2, false)
+	_check(p1.spell_queue == ["magnet"] and p2.spell_queue == ["jump", "magnet"], "Raccourcis distincts J1 et J2")
+	for pilot: Run in [p1, p2]:
+		pilot.jumps.reset()
+		pilot.spells.clear()
 	_verify_spell_controls(game, p1, p2)
 	var initial := Vector2(p1.lane_x, p2.lane_x)
 	_key(KEY_D, true)

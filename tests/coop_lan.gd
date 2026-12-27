@@ -82,7 +82,8 @@ func _test_session() -> bool:
 	host.cinematic = false
 	var garage: Array[String] = ["alpin", "lagon", "ecolier", "nocturne", "imperiale"]
 	var powers: Array[String] = ["snowflake", "ultra_ram"]
-	host.open(Session.HOST, garage, powers)
+	var ranks := {"capacity": 2, "dodge": 5, "swap": 1, "direct": 1, "speed": 1}
+	host.open(Session.HOST, garage, powers, ranks)
 	guest.open(Session.JOIN, [], ["super_magnet"])
 	guest.join("127.0.0.1")
 	if not _check(await _until(func(): return guest.players.size() == 2), "réception du catalogue hôte"):
@@ -118,6 +119,9 @@ func _test_session() -> bool:
 		return false
 	host.set_guidance(0, false)
 	for peer: Session in [host, guest]:
+		for pilot in peer.race.players:
+			if not _check(pilot.talent_ranks == ranks and not pilot.career, "Talents de l’hôte sans objectifs solo"):
+				return false
 		if not _check(peer.players[0].guidance and peer.race.players[0].guidance_enabled
 				and not peer.race.players[1].guidance_enabled,
 				"les deux postes conservent le guidage de J1 seul et le choix est figé au départ"):
@@ -134,6 +138,16 @@ func _test_session() -> bool:
 			if kind.begins_with("coop_bus_"):
 				events.append(kind))
 	var neutral: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+	for peer: Session in [host, guest]:
+		peer.race.players[1].store_spell("magnet")
+		peer.race.players[1].store_spell("jump")
+	guest.request_action("swap", 1)
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.race.players[1].spell_queue == ["jump", "magnet"]), "Permutation LAN de J2"):
+		return false
+	for peer: Session in [host, guest]:
+		peer.race.players[1].spells.clear()
 	var controls: Array[Vector4] = [Vector4.ZERO, Vector4(-0.8, 0.0, -0.5, 1.0)]
 	var advance: Array[Vector4] = [Vector4.ZERO, Vector4(0.0, 0.0, 0.6, 0.0)]
 	for frame in 130:

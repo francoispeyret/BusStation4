@@ -7,7 +7,7 @@ var _legacy_spells: Array[String] = []
 
 func spell_capacity() -> int:
 	var run := current_run()
-	if not run.career:
+	if not run.career and not run.coop_talents:
 		return MAX_SPELL_CAPACITY
 	return Talents.BASE_SPELL_CAPACITY + int(run.talent_ranks.get("capacity", 0))
 

@@ -12,6 +12,8 @@ signal session_lost(text: String)
 const CoopRun := preload("res://arcade/coop_run.gd")
 const PowerUnlocks := preload("res://arcade/power_unlocks.gd")
 const Lan := preload("res://arcade/coop_lan.gd")
+const Shortcuts := preload("res://ui/spell_shortcuts.gd")
+const SPELL_ACTIONS := ["swap", "direct1", "direct2", "direct3"]
 const CoopInput := preload("res://ui/coop_driver_input.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
@@ -25,6 +27,7 @@ const MAX_QUEUED_MESSAGES := 180
 var mode := ""
 var players: Array[Dictionary] = []
 var unlocked: Array[String] = []
+var talent_ranks := {}
 var unlocked_powers: Array[String] = []
 var race: CoopRun
 var paused := false
@@ -47,13 +50,14 @@ func _ready() -> void:
 	lan.message_received.connect(_on_message)
 
 
-func open(selected_mode: String, host_catalogue: Array[String], powers: Array[String] = []) -> void:
+func open(selected_mode: String, host_catalogue: Array[String], powers: Array[String] = [], ranks := {}) -> void:
 	close()
 	mode = selected_mode
 	if mode == JOIN:
 		return
 	unlocked = host_catalogue.duplicate()
 	unlocked_powers = powers.duplicate()
+	talent_ranks = ranks.duplicate()
 	_reset_players()
 	if mode == HOST:
 		var result := lan.host()
@@ -81,6 +85,7 @@ func close() -> void:
 	players.clear()
 	unlocked.clear()
 	unlocked_powers.clear()
+	talent_ranks.clear()
 	_clear_race()
 
 
@@ -231,7 +236,7 @@ func _apply_lobby(message: Dictionary, player: int) -> void:
 	if players[0].ready and players[1].ready and (mode != HOST or lan.connected()):
 		var seed := randi()
 		if mode == HOST and not lan.send({"type": "start", "seed": seed, "cinematic": cinematic,
-				"powers": unlocked_powers}):
+				"powers": unlocked_powers, "talents": talent_ranks}):
 			return
 		_start_race(seed, cinematic)
 
@@ -245,7 +250,7 @@ func _publish_lobby() -> void:
 func _start_race(seed: int, play_intro: bool) -> void:
 	_clear_race()
 	race = CoopRun.new()
-	race.start(seed, play_intro, unlocked_powers)
+	race.start(seed, play_intro, unlocked_powers, talent_ranks)
 	for player in players.size():
 		race.players[player].guidance_enabled = players[player].guidance
 		for model: Dictionary in MODELS.get_meta("fleet"):
@@ -267,14 +272,17 @@ func _advance_race(delta: float, input: Array[Vector4], spell_presses: int, dodg
 func _apply_and_relay_action(action: String, player: int) -> void:
 	if not _can_apply_action(action, player):
 		return
-	if mode == HOST and not lan.send({"type": "race_action", "action": action}):
+	if mode == HOST and not lan.send({"type": "race_action", "action": action, "player": player}):
 		return
-	_apply_race_action(action)
+	_apply_race_action(action, player)
 
 
 func _can_apply_action(action: String, player: int) -> bool:
 	if race == null:
 		return false
+	if action in SPELL_ACTIONS:
+		var pilot := race.players[player]
+		return not paused and not finished and pilot.phase == "driving" and not pilot.finished
 	match action:
 		"pause": return not paused and not finished
 		"resume", "end": return paused and not finished
@@ -283,7 +291,10 @@ func _can_apply_action(action: String, player: int) -> bool:
 	return false
 
 
-func _apply_race_action(action: String) -> void:
+func _apply_race_action(action: String, pilot: int) -> void:
+	if action in SPELL_ACTIONS:
+		Shortcuts.apply_command(action, race.players[pilot])
+		return
 	match action:
 		"pause":
 			race.release_controls()
@@ -318,7 +329,7 @@ func _advance_client() -> void:
 	while not _incoming.is_empty() and frames < 5:
 		var message: Dictionary = _incoming.pop_front()
 		if message.type == "race_action":
-			_apply_race_action(message.action)
+			_apply_race_action(message.action, int(message.player))
 		elif message.type == "lobby":
 			_receive_lobby(message)
 		elif race != null and not paused and not finished:
@@ -385,12 +396,27 @@ func _on_message(message: Dictionary) -> void:
 			"start":
 				var world_seed: Variant = message.get("seed")
 				if (race == null and players.size() == 2 and players[0].ready and players[1].ready
-						and _valid_seed(world_seed) and message.get("cinematic") is bool
-						and PowerUnlocks.valid_list(message.get("powers"))):
+						and _valid_uint32(world_seed) and message.get("cinematic") is bool
+						and PowerUnlocks.valid_list(message.get("powers")) and _receive_talents(message.get("talents"))):
 					unlocked_powers.assign(message.powers)
 					_start_race(int(world_seed), message.cinematic)
 			"frame", "race_action":
 				_receive_race_message(message)
+
+
+func _receive_talents(raw: Variant) -> bool:
+	if not raw is Dictionary:
+		return false
+	var ranks := {}
+	for id in raw:
+		# JSON transporte les rangs sous forme de nombres flottants.
+		if not _valid_uint32(raw[id]):
+			return false
+		ranks[id] = int(raw[id])
+	if not CoopRun.Run.Talents.valid_ranks(ranks):
+		return false
+	talent_ranks = ranks
+	return true
 
 
 func _receive_lobby(message: Dictionary) -> void:
@@ -432,7 +458,8 @@ func _receive_race_message(message: Dictionary) -> void:
 			return
 		message = {"type": "frame", "p1": p1, "p2": p2, "spells": int(spells),
 			"dodges": Vector2i(int(message.dodge1), int(message.dodge2))}
-	elif message.get("action") not in ["pause", "resume", "end", "dialogue", "reselect"]:
+	elif message.get("player") not in [0, 1, 0.0, 1.0] or (message.get("action") not in SPELL_ACTIONS
+			and message.get("action") not in ["pause", "resume", "end", "dialogue", "reselect"]):
 		return
 	if _incoming.size() >= MAX_QUEUED_MESSAGES:
 		lan.close()
@@ -446,7 +473,7 @@ static func _network_step() -> float:
 	return 1.0 / Engine.physics_ticks_per_second
 
 
-static func _valid_seed(value: Variant) -> bool:
+static func _valid_uint32(value: Variant) -> bool:
 	return (value is int or value is float) and value >= 0 and value <= 0xffffffff and value == floorf(value)
 
 
