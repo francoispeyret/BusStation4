@@ -172,6 +172,9 @@ func _record_road_impact(object: Dictionary, object_z: float) -> void:
 
 func _encounter_road_hazard(object: Dictionary, definition: Dictionary) -> void:
 	var run := current_run()
+	# Les véhicules en panne et les rebonds passent par le contrôleur de dégâts.
+	if not definition.get("bumper", false) and object.type not in RoadHazards.BREAKDOWNS and object.type != RoadHazards.COW_PAT:
+		run.damage.count_collision()
 	if definition.get("bumper", false):
 		run.damage.bump_from(object.lane, object.id)
 	elif object.type in RoadHazards.BREAKDOWNS:
@@ -201,6 +204,8 @@ func encounter(object: Dictionary) -> void:
 		if run.store_spell(type):
 			run.scoring.reward("jump_stored" if type == "jump" else type, 0 if type == "rocket" else 50, PICKUP_COMBO_GAIN)
 		return
+	if type in ["cone", "stop_sign", "barrier", "pothole", "rockfall"]:
+		run.damage.count_collision()
 	match type:
 		"hypnosis":
 			run._hypnosis_end_distance = run.distance + HYPNOSIS_METRES

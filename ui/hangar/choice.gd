@@ -1,8 +1,6 @@
 extends BaseButton
 ## Bouton d’atelier, échantillon de peinture ou vignette issue du modèle Blender.
 const Pixel := preload("res://ui/pixel.gd")
-const ICONS := [preload("res://ui/hangar/paint.svg"), preload("res://ui/hangar/wheel.svg"),
-	preload("res://ui/hangar/sticker.svg")]
 const CATEGORIES := ["Peinture", "Roues", "Autocollants"]
 const GOLD := Color("ffd16b")
 const CREAM := Color("fff3dc")
@@ -10,7 +8,7 @@ const MINT := Color("8bebcc")
 const INK := Color("162e3e")
 const SURFACE := Color("1a3043f7")
 const EDGE := Color("537c84")
-enum Kind { ACTION, BACK, SWATCH, MODEL, HOOK, ARROW }
+enum Kind { BACK, CLOSE, SWATCH, MODEL, HOOK, ARROW }
 
 var kind: Kind
 var index: int
@@ -55,16 +53,10 @@ func _draw() -> void:
 	var empty := Color.TRANSPARENT
 	var highlight := GOLD if hot else MINT
 	match kind:
-		Kind.ACTION:
-			var face := (GOLD if hot else SURFACE) if not disabled else Color("243447e3")
-			var ink := (INK if hot else CREAM) if not disabled else Color("adbecb")
-			var accent := (INK if hot else MINT) if not disabled else Color("8aa2aa")
-			draw_style_box(frame(face, CREAM if hot else EDGE, 17, 3), rect)
-			draw_texture_rect(ICONS[index], Rect2(26, center.y - 20, 40, 40), false, accent)
-			draw_string(Pixel.font(700), Vector2(87, center.y + 9), CATEGORIES[index],
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 24, ink)
-			if not disabled:
-				_arrow(Vector2(size.x - 35, center.y), 1, accent)
+		Kind.CLOSE:
+			draw_style_box(frame(Color("fff0d4"), MINT if hot else Color("b69483"), 11), rect)
+			draw_string(Pixel.font(700), Vector2(0, center.y + 7), "Retour",
+				HORIZONTAL_ALIGNMENT_CENTER, size.x, 19, Pixel.INK)
 		Kind.BACK:
 			if hot:
 				draw_style_box(frame(SURFACE, GOLD, 15), rect)

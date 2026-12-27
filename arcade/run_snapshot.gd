@@ -66,6 +66,8 @@ static func decode_coop(bytes: PackedByteArray) -> CoopRun:
 				or (player.finished and player.phase not in ["stopping", "crashing"]):
 			return null
 		player.shared_route = RefCounted.new()
+	if partner.talent_ranks != driver.talent_ranks or partner.coop_talents != driver.coop_talents:
+		return null
 	if race.is_finished() or partner._boss != null or partner._toll != null:
 		return null
 	if partner.phase == "respawning" and driver.phase != "boarding":
@@ -135,7 +137,9 @@ static func decode(bytes: PackedByteArray) -> Run:
 static func _validate_player(run: Run) -> bool:
 	if not Run.EpicSpell.valid(run) or not run.powers.valid() or not run.quests.valid():
 		return false
-	if not Run.Talents.valid_ranks(run.talent_ranks) or (not run.career and not run.talent_ranks.is_empty()):
+	if run.coop_talents and run.player_count != 2:
+		return false
+	if not Run.Talents.valid_ranks(run.talent_ranks) or (not run.career and not run.coop_talents and not run.talent_ranks.is_empty()):
 		return false
 	if not run.route.valid_difficulty() or not run.scoring.valid_records() or not run.spawns.valid():
 		return false
@@ -309,7 +313,18 @@ static func _upgrade_spells(data: Dictionary) -> bool:
 
 
 static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> void:
+	if target is Run.Career and data.get("counts") is Dictionary and data.get("targets") is Dictionary:
+		var missing := ["airstyle", "epic", "distance", "figures"]
+		if not data.has("seen_giants"):
+			data.seen_giants = PackedStringArray()
+			missing.append_array(["collisions", "speeding"])
+		for family in missing:
+			if not data.counts.has(family):
+				data.counts[family] = 0
+				if not data.targets.is_empty():
+					data.targets.get_or_add(family, Run.Career.TARGETS[family][0])
 	if target is Run:
+		data.get_or_add("coop_talents", false)
 		# Avant les classements par statistique, seul le niveau courant était connu.
 		if not data.has("_peak_difficulty"):
 			data._peak_difficulty = data.get("_difficulty_percent")

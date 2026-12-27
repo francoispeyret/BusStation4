@@ -6,6 +6,10 @@ const Pixel := preload("res://ui/pixel.gd")
 var DISPLAY := Pixel.font(700)
 var BODY := Pixel.font(500)
 const ICONS := {
+	"figures": preload("res://ui/icons/express-power.svg"),
+	"distance": preload("res://ui/icons/express-gauge.svg"),
+	"airstyle": preload("res://ui/icons/express-power.svg"),
+	"epic": preload("res://ui/icons/express-trophy.svg"),
 	"passengers": preload("res://ui/icons/express-duo.svg"),
 	"score": preload("res://ui/icons/express-trophy.svg"),
 	"boss": preload("res://ui/icons/express-flag.svg"),
@@ -91,6 +95,10 @@ static func draw_icon(canvas: CanvasItem, kind: String, done: bool, at: Vector2)
 	if done:
 		canvas.draw_circle(Vector2.ZERO, 14, MINT, true, -1, true)
 		canvas.draw_polyline(PackedVector2Array([Vector2(-7, 0), Vector2(-2, 5), Vector2(7, -6)]), INK, 2.7, true)
+	elif kind in ["collisions", "speeding"]:
+		canvas.draw_polyline(PackedVector2Array([Vector2(0, -13), Vector2(14, 11), Vector2(-14, 11), Vector2(0, -13)]), GOLD, 2, true)
+		canvas.draw_line(Vector2(0, -5), Vector2(0, 3), GOLD, 2)
+		canvas.draw_circle(Vector2(0, 7), 1.5, GOLD)
 	elif kind == "tickets":
 		canvas.draw_set_transform(at, -0.16)
 		var ticket := StyleBoxFlat.new()

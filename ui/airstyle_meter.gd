@@ -12,6 +12,7 @@ var _pulse_at := 0.0
 var _accent: Color = PALETTE[0]
 var _small := 3
 var _big := 4
+var _ultra := 6
 
 
 func _init() -> void:
@@ -36,12 +37,14 @@ func refresh(state: Run, reduced_motion: bool) -> void:
 		return
 	var small := Run.Talents.airstyle_small_threshold(state.talent_ranks)
 	var big := Run.Talents.airstyle_big_threshold(state.talent_ranks)
-	if state.airstyle_count != _count or small != _small or big != _big:
+	var ultra := Run.Talents.airstyle_ultra_threshold(state.talent_ranks)
+	if state.airstyle_count != _count or small != _small or big != _big or ultra != _ultra:
 		_count = state.airstyle_count
 		_small = small
 		_big = big
+		_ultra = ultra
 		_pulse_at = state.time
-		var rank := int(_count >= _small) + int(_count >= _big) + int(_count >= 6) + int(_count >= 8)
+		var rank := int(_count >= _small) + int(_count >= _big) + int(_count >= _ultra) + int(_count >= 8)
 		_accent = PALETTE[rank]
 		_label.text = "AIRSTYLE ×%d" % _count
 		_label.add_theme_color_override("font_color", _accent)

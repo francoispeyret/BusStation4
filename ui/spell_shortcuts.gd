@@ -19,24 +19,36 @@ const TITLES := {
 
 
 func handle_input(event: InputEvent, run: Run) -> bool:
-	if not event.is_pressed() or event.is_echo() or run.player_count != 1 or run.phase != "driving" \
-			or run.finished or run.spell_queue.is_empty():
+	var action := command(event, run)
+	if action.is_empty():
 		return false
+	apply_command(action, run)
+	return true
+
+
+static func apply_command(action: String, run: Run) -> void:
+	if action == "swap":
+		run.swap_spell()
+	elif run.talent_ranks.get("direct", 0):
+		run.release_spell(int(action.right(1)) - 1)
+
+
+static func command(event: InputEvent, run: Run, right := false) -> String:
+	if not event.is_pressed() or event.is_echo() or run.phase != "driving" or run.finished or run.spell_queue.is_empty():
+		return ""
 	var swap: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_Y
 	if event is InputEventKey:
 		if event.ctrl_pressed or event.alt_pressed or event.meta_pressed:
-			return false
+			return ""
 		# Laisser la priorité aux deux colonnes du clavier personnalisable.
 		for action in Keyboard.LEFT + Keyboard.RIGHT:
 			if event.is_action(action):
-				return false
+				return ""
 		var key: Key = event.physical_keycode if event.physical_keycode else event.keycode
-		swap = key == KEY_TAB
-		var index := int(key) - KEY_1
+		swap = key == (KEY_BACKSPACE if right else KEY_TAB)
+		var index := int(key) - (KEY_7 if right else KEY_1)
 		if index >= 0 and index < run.spell_queue.size() and run.talent_ranks.get("direct", 0) > 0:
-			run.release_spell(index)
-			return true
+			return "direct%d" % (index + 1)
 	if swap and run.talent_ranks.get("swap", 0) > 0:
-		run.swap_spell()
-		return true
-	return false
+		return "swap"
+	return ""

@@ -2,8 +2,15 @@ extends "res://arcade/run/controller.gd"
 ## Dégâts, boucliers et rebonds contre le trafic ou un obstacle.
 
 
+func count_collision() -> void:
+	var run := current_run()
+	if run.career:
+		run.quests.collect("collisions", 1)
+
+
 func hit_traffic(kind: String, side: float, breakdown: Dictionary = {}) -> void:
 	var run := current_run()
+	count_collision()
 	var heavy := kind in Traffic.HEAVY_VEHICLES
 	# Seuls les poids lourds en circulation traversent la protection de la fusée.
 	if (run.rocket_remaining > 0.0 or run.rocket_grace > 0.0) and (not breakdown.is_empty() or not heavy):
@@ -38,6 +45,7 @@ func hit_traffic(kind: String, side: float, breakdown: Dictionary = {}) -> void:
 
 func bump_from(obstacle_lane: float, obstacle_id: int) -> void:
 	var run := current_run()
+	count_collision()
 	var direction := -signf(run.motion._lane_motion) if absf(run.motion._lane_motion) > 0.0001 else signf(run.lane_x - obstacle_lane)
 	if direction == 0.0:
 		direction = 1.0 if obstacle_id % 2 != 0 else -1.0

@@ -109,6 +109,7 @@ var route_sequence := 0
 var shared_route: RefCounted
 var course_seed := 0
 var career := false
+var coop_talents := false
 var quests := Career.new()
 var powers := PowerUnlocks.new()
 var talent_ranks := {}
@@ -375,11 +376,13 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_star
 		ranks: Variant = null, completed_quests := {}, unlocked_powers: Array[String] = []) -> void:
 	_reset_start(seed_value, cinematic, start_lane, lighting_start, 0)
 	powers.inherited.assign(unlocked_powers)
-	# Seul le départ d’une carrière solo fournit les rangs, même à zéro.
-	if player_count == 1 and ranks is Dictionary and Talents.valid_ranks(ranks):
-		career = true
+	# Les deux bus profitent des talents, seule la carrière solo suit les objectifs.
+	if ranks is Dictionary and Talents.valid_ranks(ranks):
 		talent_ranks.assign(ranks)
-		quests.begin(completed_quests, score)
+		coop_talents = player_count == 2
+		career = player_count == 1
+		if career:
+			quests.begin(completed_quests, score)
 	spawns.fill()
 
 
@@ -407,6 +410,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	_invalidate_route()
 	course_seed = seed_value & 0xffffffff
 	career = false
+	coop_talents = false
 	quests = Career.new()
 	powers = PowerUnlocks.new()
 	talent_ranks = {}
@@ -612,8 +616,11 @@ func _advance_interval(dt: float, steering: float, depth: float, brake: bool, sh
 		if _world_driver == null:
 			spells.advance_attacks(dt)
 		driving.advance(dt, 0.0 if in_ride else depth)
-		if career and not quests.reached.has("giant"):
-			_watch_giant_stop(dt, in_ride)
+		if career:
+			if not in_ride and quests.seen_giants.size() < Giants.ALL.size() and absf(giant_distance()) <= 48.0:
+				quests.see_giant(giant_for_lap(road_lap()).id)
+			if not quests.reached.has("giant"):
+				_watch_giant_stop(dt, in_ride)
 	else:
 		stops.advance(dt)
 	if _world_driver == null and (boss == null or (boss.active and not traffic.is_empty())):

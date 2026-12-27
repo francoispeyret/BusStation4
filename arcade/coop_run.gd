@@ -12,7 +12,7 @@ var players: Array[Run] = [Run.new(true, true, true), Run.new(true, true, true)]
 var _driver_index := 0
 
 
-func start(seed: int, cinematic := false, unlocked_powers: Array[String] = []) -> void:
+func start(seed: int, cinematic := false, unlocked_powers: Array[String] = [], ranks: Variant = null) -> void:
 	var player_count := players.size()
 	for index in player_count:
 		var player := players[index]
@@ -20,7 +20,7 @@ func start(seed: int, cinematic := false, unlocked_powers: Array[String] = []) -
 		player._teammate = null
 		player.player_index = index
 		player.player_count = player_count
-		player.start(seed, cinematic, -1.0 if index == 0 else 1.0, Run.LIGHT_NOON_SECONDS, null, {}, unlocked_powers)
+		player.start(seed, cinematic, -1.0 if index == 0 else 1.0, Run.LIGHT_NOON_SECONDS, ranks, {}, unlocked_powers)
 	link_players(0)
 
 

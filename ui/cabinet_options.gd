@@ -5,6 +5,7 @@ signal talent_points_changed
 signal world_requested(metric: String, legacy: bool)
 signal sharing_changed(enabled: bool)
 
+const Rules := preload("res://arcade/run/rules.gd")
 const Style := preload("res://ui/cabinet_options_style.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const Profiles := preload("res://ui/player_profiles.gd")
@@ -34,6 +35,8 @@ var talent_refund: int:
 	get: return _store.talent_refund()
 var completed_quests: Dictionary:
 	get: return _store.completed_quests.duplicate()
+var seen_giant_count: int:
+	get: return _store.seen_giants.size()
 var quest_bests: Dictionary:
 	get: return _store.quest_bests.duplicate()
 var unlocked_powers: Array[String]:
@@ -59,6 +62,7 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	_road = road
 	_profiles = Profiles.new(directory)
 	_store = store if store != null else Store.new(directory)
+	_credit_previous_progress()
 	_apply_coach_styles({})
 	Style.setup(self)
 	%Clavier.setup(_store.values.keyboard)
@@ -105,6 +109,7 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 func switch_profile(store: Store) -> void:
 	var previous := coach_styles
 	_store = store
+	_credit_previous_progress()
 	_apply_coach_styles(previous)
 	%SaveState.hide()
 	%Ranking.clear()
@@ -203,6 +208,50 @@ func graphics_settings() -> Dictionary:
 	var v := _store.values
 	return {"detail": v.detail, "resolutionScale": v.resolutionScale, "targetFps": v.targetFps,
 		"msaa": v.msaa, "msaaSamples": _msaa_samples()}
+
+
+# Comme au Hangar, la fusée et les autres pouvoirs sans verrou sont disponibles d’office.
+func power_collections() -> Dictionary:
+	var progress := {}
+	for id in Store.Career.COLLECTIONS:
+		var kinds: Array = Rules.AIRSTYLE_REWARDS[Store.Career.COLLECTIONS[id]]
+		var count := 0
+		for kind in kinds:
+			if not Rules.PowerUnlocks.known(kind) or kind in _store.unlocked_powers:
+				count += 1
+		progress[id] = Vector2i(count, kinds.size())
+	return progress
+
+
+func _credit_previous_progress() -> void:
+	# Les anciens profils ont parfois conservé la réussite sans le record chiffré.
+	var best: int = _store.quest_bests.get("distance", 0)
+	for mark in Store.Career.TARGETS.distance:
+		if _store.completed_quests.has(Store.Career.key("distance", mark)):
+			best = maxi(best, mark)
+	for mark in [2000, 5000]:
+		var id := Store.Career.key("distance", mark)
+		if best >= mark and not _store.completed_quests.has(id):
+			_store.complete_quest(id)
+	var collections := power_collections()
+	for id in collections:
+		if collections[id].x == collections[id].y and not _store.completed_quests.has(id):
+			_store.complete_quest(id)
+
+
+func load_progress(quests: Store.Career) -> void:
+	quests.merge_progress(_store.seen_giants, _store.quest_bests)
+
+
+func progress_changed(quests: Store.Career) -> bool:
+	for family in Store.Career.CUMULATIVE:
+		if quests.counts[family] > _store.quest_bests.get(family, 0):
+			return true
+	return quests.seen_giants.size() > seen_giant_count
+
+
+func save_progress(quests: Store.Career) -> bool:
+	return _store.save_progress(quests)
 
 
 func complete_quest(id: String) -> int:

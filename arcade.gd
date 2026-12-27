@@ -296,7 +296,8 @@ func _create_stations() -> void:
 	_hangar_menu = HangarMenu.new()
 	_travel.add_child(_hangar_menu)
 	_hangar_menu.setup(_travel.building, garage, %CabinetOptions)
-	for action in _hangar_menu.actions:
+	_hangar_menu.panel_toggled.connect(func(opened: bool): menu_layout.station_modal = opened)
+	for action in [_hangar_menu.actions[0], _hangar_menu.actions[2], _hangar_menu.powers]:
 		action.focus_neighbor_left = action.get_path_to(menu_layout.previous_station)
 	_hangar_menu.closed.connect(_visit.bind(0))
 
@@ -407,7 +408,7 @@ func _connect_run() -> void:
 
 func _reset_run_ui() -> void:
 	scores.reset()
-	_career_ui.reset()
+	_career_ui.reset(run.quests if _career_active() else null)
 	_events.reset()
 
 
@@ -640,6 +641,8 @@ func _load_run(id: String) -> void:
 	_level_test_laps = restored.level_test_laps
 	if _career_active():
 		run.quests.begin(%CabinetOptions.completed_quests, run.score)
+		run.quests.record_distance(floori(run.distance))
+		run.quests.record_figures(maxi(run.airstyle_count, run.airstyle_figures))
 	_reset_run_ui()
 	var presentation: Dictionary = restored.presentation
 	%Combo.restore(run.combo_hundredths, run.time, %CabinetOptions.reduced_motion, presentation.get("combo"))
@@ -957,6 +960,7 @@ func _show_coop_results() -> void:
 	scores.prepare_coop(coop.session)
 	if coop.session.mode != CoopSession.JOIN:
 		coop.session.unlocked = coop.unlocked_coaches()
+		coop.session.talent_ranks = %CabinetOptions.talent_ranks
 		coop.session.unlocked_powers = %CabinetOptions.unlocked_powers
 	var summary := "%s · Difficulté %d %%" % [_distance(state.distance), state.difficulty_percent]
 	_show_menu("Fin de course en coop", summary, "Rejouer en coop")

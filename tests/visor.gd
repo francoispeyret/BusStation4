@@ -56,10 +56,24 @@ func _objectives() -> void:
 	options.switch_profile(profiles.open_store(1))
 	visor.open_objectives(options)
 	var text := visor.accessibility_description
-	_check("4 sur 28" in visor.accessibility_name and "36 sur 50" in text and "18 sur 25" in text
+	_check("4 sur 43" in visor.accessibility_name and "36 sur 50" in text and "18 sur 25" in text
 		and "19100 sur 25000" in text and "taxi" not in text, "Records solo, prochain boss et total après relecture")
 	_check(options.talent_points == 4 and profiles.open_store(0).quest_bests.is_empty(),
 		"Les records ne donnent aucun point et restent propres au profil")
+
+
+func _legacy_objectives() -> void:
+	var previous := profiles.open_store(0)
+	previous.complete_quest("distance_10000")
+	previous.unlock_powers(["super_shield", "snowflake", "alien", "super_magnet", "super_saw", "mega_eagle"])
+	options.switch_profile(previous)
+	_check(options.completed_quests.has_all(["distance_2000", "distance_5000", "all_rare"])
+		and not options.completed_quests.has("all_epic"), "Anciens paliers et collection rare, sans les épiques")
+	var balance: int = options.talent_points
+	options.switch_profile(profiles.open_store(0))
+	_check(balance == 5 and options.talent_points == balance, "Rattrapage des trois points une seule fois")
+	options.switch_profile(profiles.open_store(1))
+	_check(options.talent_points == 4 and not options.completed_quests.has("all_rare"), "Collections isolées par profil")
 
 
 func _ranking() -> void:
@@ -111,6 +125,7 @@ func _run() -> void:
 	visor.details_requested.connect(func(): details = true)
 	_objectives()
 	_ranking()
+	_legacy_objectives()
 	if not failed:
 		print("Pare-soleil vérifié, objectifs, records de profil et classement paginé.")
 	quit(1 if failed else 0)

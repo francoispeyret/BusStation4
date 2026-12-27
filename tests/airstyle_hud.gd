@@ -85,16 +85,16 @@ func _test() -> void:
 	_check(not meter.visible and notice._queue.size() == 1 and notice.text.begins_with("AIRSTYLE ×4"),
 		"La réception remplace le compteur par une seule récompense")
 	await _capture("airstyle-reception")
-	for ranks in [{"airstyle_small": 1}, {"airstyle_big": 1}, {"airstyle_small": 1, "airstyle_big": 1}]:
+	for ranks in [{"airstyle_ultra": 1}, {"airstyle_small": 1}, {"airstyle_big": 1}, {"airstyle_small": 1, "airstyle_big": 1}]:
 		var career := Run.new()
 		career.start(23, false, 0.0, Run.LIGHT_NOON_SECONDS, ranks)
 		career.spring_ready = true
 		career.jumps.take_off()
-		for count in [2, 3, 4, 6, 8]:
+		for count in [2, 3, 4, 5, 6, 8]:
 			career.airstyle_count = count
 			meter.refresh(career, true)
 			var rank := int(count >= (2 if ranks.has("airstyle_small") else 3)) \
-				+ int(count >= (3 if ranks.has("airstyle_big") else 4)) + int(count >= 6) + int(count >= 8)
+				+ int(count >= (3 if ranks.has("airstyle_big") else 4)) + int(count >= (5 if ranks.has("airstyle_ultra") else 6)) + int(count >= 8)
 			_check(meter.visible and meter._accent == meter.PALETTE[rank],
 				"Couleur du meilleur palier de carrière à %d figures" % count)
 	meter.refresh(run, true)

@@ -68,6 +68,7 @@ func take_off(event := "jump") -> void:
 		_jump_scale = SPRING_JUMP_SCALE
 	elif run.active_bonus == "shock_absorber":
 		_jump_scale = SHOCK_JUMP_SCALE
+	var factor := Talents.jump_factor(run.talent_ranks)
 	var momentum := clampf((run.speed - 30.0) / 115.0, 0.0, 1.0)
 	_jump_progress = 0.0
 	var duration := SPRING_JUMP_SECONDS if has_spring else (0.60 + 0.68 * momentum) * _jump_scale
@@ -76,14 +77,18 @@ func take_off(event := "jump") -> void:
 	if second or has_spring:
 		# Plafonner le vrai sommet de la parabole, départ du bus compris.
 		var peak := _jump_peak + _jump_start_height * 0.5 + _jump_start_height ** 2 / (16.0 * _jump_peak)
-		_jump_start_height = run.jump_height if second else 0.45
+		# Calculer la relance dans le repère du saut de base pour éviter de cumuler le bonus.
+		_jump_start_height = run.jump_height / factor if second else 0.45
 		var rise := minf(peak, SPRING_JUMP_HEIGHT) - _jump_start_height
 		if second:
 			rise = clampf(DOUBLE_JUMP_HEIGHT - _jump_start_height, 0.0, peak)
 		_jump_peak = ((sqrt(rise) + sqrt(rise + _jump_start_height)) * 0.5) ** 2
 		if second and not has_spring:
 			duration *= sqrt(_jump_peak / peak)
-	_jump_rate = maxf(1.0 / duration, run.speed / (3.6 * MAX_JUMP_METRES))
+	# Étendre la trajectoire et sa durée sans déplacer le bus à la relance.
+	_jump_peak *= factor
+	_jump_start_height = run.jump_height if second else _jump_start_height * factor
+	_jump_rate = maxf(1.0 / duration, run.speed / (3.6 * MAX_JUMP_METRES)) / factor
 	run.jump_height = _jump_start_height
 	run.motion.update_wheel_contact()
 	# Le lapin permet de prolonger le même saut à volonté. Seul le départ
@@ -151,6 +156,8 @@ func advance_spin(dt: float) -> void:
 		# Une impulsion ou une figure mise en attente ne compte pas encore.
 		if (_jump_rate > 0.0 or _balloon_started >= 0.0) and run.phase in ["driving", "pulling_in", "boss_intro"]:
 			run.airstyle_count += 1
+			if run.career:
+				run.quests.record_figures(run.airstyle_count)
 		var next := _queued_spin
 		var excess := maxf(0.0, _spin_elapsed - _spin_duration)
 		_reset_spin()
@@ -206,7 +213,7 @@ func advance(dt: float) -> void:
 	if run.jump_height == 0.0:
 		return
 	# La fusée d’un des pilotes peut accélérer les deux bus après le décollage.
-	_jump_rate = maxf(_jump_rate, run.speed / (3.6 * MAX_JUMP_METRES))
+	_jump_rate = maxf(_jump_rate, run.speed / (3.6 * MAX_JUMP_METRES * Talents.jump_factor(run.talent_ranks)))
 	_jump_progress = minf(1.0, _jump_progress + dt * _jump_rate)
 	run.jump_height = (_jump_start_height + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
 	advance_spin(dt)

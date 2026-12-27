@@ -219,7 +219,7 @@ func check_workshop(arcade: Node) -> void:
 				_key(key, true)
 				_key(key, false)
 			var tree := workshop.get_node("Talents")
-			_check(tree.visible and tree._branch == ["speed", "rocket"]
+			_check(tree.visible and tree._branch == ["speed", "rocket", "jump_height"]
 				and not workshop._travel and options.talent_points == 12
 				and not arcade.menu_layout.previous_station.visible and not arcade.menu_layout.next_station.visible,
 				"Une validation ouvre directement les talents du moteur sans dépenser de point")
@@ -423,6 +423,53 @@ func _check_turntable(panel: Control, scene: Node3D) -> void:
 		and is_zero_approx(deck.rotation.y), "Les 1,5 s de la manœuvre incluent le réalignement")
 
 
+func _check_power_book(arcade: Node, panel: Control) -> void:
+	var book: Control = panel.book
+	var catalogue := preload("res://ui/hangar/power_catalogue.gd")
+	var total := 0
+	for tier in 4:
+		for id: String in catalogue.group(tier):
+			total += 1
+			_check(catalogue.CARDS.has(id) and book.Page.ICONS.has(id), "Illustration et fiche de " + id)
+			_check(catalogue.Unlocks.known(id) == (catalogue.requirement(id) != ""), "Condition de " + id)
+	_check(total == catalogue.CARDS.size(), "Les pouvoirs suivent le catalogue AIRSTYLE")
+	var cart: BaseButton = panel.actions[2]
+	for uv: Vector2 in [Vector2(.16, .64), Vector2(.64, .5)]:
+		var motion := InputEventMouseMotion.new()
+		motion.position = cart.get_global_rect().position + cart.get_global_rect().size * uv
+		_tree.root.push_input(motion, true)
+		_check(panel.outline.active == cart and cart.pieces.size() == 2,
+			"Le pot et le meuble allument ensemble les autocollants")
+	_click(panel.powers)
+	_check(book.is_visible_in_tree() and arcade.menu_layout.station_modal and not panel.rack.visible,
+		"Le tableau ouvre le dossier et masque les commandes du hangar")
+	_click(book.tabs[3])
+	_check(book._shown.size() == 8 and book.arrows[0].disabled and not book.arrows[1].disabled,
+		"Huit pouvoirs épiques sur la première double page")
+	_key(KEY_RIGHT, true)
+	_key(KEY_RIGHT, false)
+	_check(book._shown.size() == 2 and book.arrows[1].disabled and not book.arrows[0].disabled,
+		"La flèche droite affiche les deux dernières fiches")
+	_click(book.slots[1])
+	_check(book.hint.visible and book.detail == "" and book.slots[1].accessibility_description.contains("150"),
+		"Le GIGA aigle indique son palier sans ouvrir la fiche")
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	_check(not book.hint.visible and book.is_visible_in_tree(), "Échap referme seulement l’infobulle")
+	_click(book.arrows[0])
+	_click(book.tabs[0])
+	_check(not book.hint.visible and not book.arrows[0].visible, "Pas de pagination pour huit pouvoirs")
+	_click(book.slots[0])
+	_check(book.detail == "spring" and not book._turn, "La fiche s’ouvre immédiatement en animations réduites")
+	_click(book.back)
+	_check(book.detail == "" and book.slots[0].has_focus(), "Retour sur la fiche consultée")
+	_key(KEY_ESCAPE, true)
+	_key(KEY_ESCAPE, false)
+	_check(not book.is_visible_in_tree() and panel.powers.has_focus() and not arcade.menu_layout.station_modal,
+		"Échap referme le dossier et rend la main au hangar")
+	await _tree.process_frame
+
+
 func check_hangar(arcade: Node) -> void:
 	var options := arcade.get_node("%CabinetOptions")
 	var motion: CheckButton = options.get_node("%ReducedMotion")
@@ -437,6 +484,12 @@ func check_hangar(arcade: Node) -> void:
 		"Le hangar donne accès à trois actions et aux clés sur le mur")
 	if not panel.is_visible_in_tree():
 		return
+	var cart: MeshInstance3D = scene.stations.groups[2].get_node("Servante")
+	var sheet := preload("res://view/hangar/stickers.svg")
+	_check(cart.mesh.get_surface_count() == 2 and cart.get_active_material(1).albedo_texture == sheet
+		and cart.mesh.surface_get_arrays(1)[Mesh.ARRAY_TEX_UV] != null,
+		"Les autocollants sont imprimés sur la feuille de la servante")
+	await _check_power_book(arcade, panel)
 	var style := Vector3i(27, 8, 6)
 	for i in 3:
 		_click(panel.actions[i])
