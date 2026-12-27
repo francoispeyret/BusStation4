@@ -1,6 +1,6 @@
 extends "res://view/garage/geometry.gd"
 ## Trois boîtes fermées portent le pot ouvert et les deux pinceaux.
-const SIDES := 20
+const SIDES := 16
 const STEEL := Color("c8c8d6")
 const GREEN := Color("12be78")
 const WOOD := Color("ffb553")

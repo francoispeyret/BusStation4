@@ -5,9 +5,10 @@ const INK := Color("12334a")
 const PAPER := Color("ffe1a4")
 const EDGE := Color("fff0bc")
 const THICKNESS := .008
-const SIDES := 20
+const SIDES := 16
+const SEGMENTS_PER_TURN := 20
 const TURNS := 2.85
-const STEPS := roundi(SIDES * TURNS)
+const STEPS := roundi(SEGMENTS_PER_TURN * TURNS)
 
 
 func build() -> void:
@@ -33,7 +34,7 @@ func _roll(mouth: Vector3, direction: Vector3, radius: float, height: float, win
 	for row in 17:
 		levels.append(height - fold_height * (1.0 - row / 16.0))
 	for i in STEPS + 1:
-		var turn := float(i) / SIDES
+		var turn := float(i) / SEGMENTS_PER_TURN
 		var r := radius * (1.0 - .86 * pow(turn / TURNS, 1.24))
 		var angle := .2 + winding * (.82 + turn * TAU)
 		var radial := Vector3(sin(angle), 0, cos(angle))
