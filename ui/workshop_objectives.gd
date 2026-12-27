@@ -142,11 +142,11 @@ func _rows(index: int, side: int) -> Array:
 			"note": "%d / %d" % [Career.Giants.ALL.size() if _completed.has("all_giants") else _giants, Career.Giants.ALL.size()]})
 	elif side == 0:
 		rows.append({"title": "Pouvoirs", "y": 25})
-		rows.append(_goal("airstyle", "30 pouvoirs en AIRSTYLE", 63))
-		rows.append(_goal("epic", "10 pouvoirs épiques en AIRSTYLE", 108))
 		for i in Career.TARGETS.figures.size():
 			var mark: int = Career.TARGETS.figures[i]
-			rows.append(_goal("figures", "Effectuer %d figures en un saut" % mark, 153 + 45 * i, mark))
+			rows.append(_goal("figures", "Effectuer %d figures en un même vol" % mark, 63 + 45 * i, mark))
+		rows.append(_goal("airstyle", "30 pouvoirs en AIRSTYLE", 153))
+		rows.append(_goal("epic", "10 pouvoirs épiques en AIRSTYLE", 198))
 		for id in Career.COLLECTIONS:
 			var progress: Vector2i = _collections.get(id, Vector2i(0, CareerUI.Run.AIRSTYLE_REWARDS[Career.COLLECTIONS[id]].size()))
 			var current := progress.y if _completed.has(id) else progress.x

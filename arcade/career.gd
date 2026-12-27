@@ -13,9 +13,9 @@ const TARGETS := {
 	"score": [10000, 25000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000],
 	"collisions": [100],
 	"speeding": [100],
+	"figures": [4, 6],
 	"airstyle": [30],
 	"epic": [10],
-	"figures": [4, 6],
 	"distance": [2000, 5000, 10000, 20000, 50000, 100000],
 }
 const BOSSES := ["nyc_taxi", "snowplow", "alien", "mechanical_spider", "jackie_tuning", "surfer", "gwen", "michu"]
@@ -83,9 +83,9 @@ func record_score(value: int) -> void:
 		_count("score", value)
 
 
-func record_figures(completed_in_jump: int) -> void:
-	if completed_in_jump > counts.figures:
-		_count("figures", completed_in_jump)
+func record_figures(completed_in_flight: int) -> void:
+	if completed_in_flight > counts.figures:
+		_count("figures", completed_in_flight)
 
 
 func record_distance(metres: int) -> void:

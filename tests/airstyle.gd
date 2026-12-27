@@ -84,7 +84,7 @@ func _thresholds() -> void:
 			"Pas de gain en vol à %d figures" % count)
 		for mark in [4, 6]:
 			_check(run.quests.reached.has("figures_%d" % mark) == (run.career and count >= mark),
-				"Palier %d en un saut à %d figures" % [mark, count])
+				"Palier %d en un vol à %d figures" % [mark, count])
 		_land(run)
 		for frame in 5:
 			run.step(FRAME, 0.0, false)
@@ -169,7 +169,7 @@ func _spins() -> void:
 
 
 func _double_jump() -> void:
-	var run := _run()
+	var run := _run(27, true)
 	run.store_spell("double_jump")
 	run.contacts.encounter({"type": "super_spring"})
 	run.release_spell()
@@ -178,6 +178,20 @@ func _double_jump() -> void:
 	_tricks(run, 2)
 	_land(run)
 	_check(run.jumps._airstyle_draws == 1 and run.airstyle_figures == 4, "Une seule réception pour un double saut")
+	_check(run.quests.reached.has("figures_4") and not run.quests.reached.has("figures_6"),
+		"Deux figures par impulsion valident seulement le premier palier")
+
+	run = _run(28, true)
+	run.store_spell("double_jump")
+	run.contacts.encounter({"type": "super_spring"})
+	run.release_spell()
+	_tricks(run, 3)
+	_check(not run.quests.reached.has("figures_4") and run.release_spell(), "Relance après trois figures")
+	_tricks(run, 3)
+	_check(run.jump_height > 0.0 and run.quests.reached.has_all(["figures_4", "figures_6"]),
+		"Trois figures par impulsion valident les deux objectifs avant l’atterrissage")
+	_land(run)
+	_check(run.quests.counts.figures == 6 and run.jumps._airstyle_draws == 1, "Un seul vol de six figures")
 
 
 func _interruption() -> void:

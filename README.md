@@ -122,9 +122,10 @@ Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser 
 | Meilleur score atteint | 10 000, 25 000, 50 000, 100 000, 200 000, 500 000, 1 million, 2 millions, 5 millions, 10 millions |
 | Arrêt devant un géant | Une fois, à 0 km/h pendant une seconde. Maintenez **↓** pour ralentir puis **↑** pour repartir. |
 | Géants | Voir les neuf géants différents, sur une ou plusieurs courses. Passez à leur hauteur sans avoir à vous arrêter. |
+| Pouvoirs · 4 figures | Terminer 4 figures pendant un même vol. Un double saut compte comme un seul vol. |
+| Pouvoirs · 6 figures | Terminer 6 figures pendant un même vol valide aussi le palier de 4. La série se termine à l’atterrissage. |
 | Pouvoirs · AIRSTYLE | Obtenir 30 pouvoirs à la réception de figures, toutes raretés confondues. |
 | Pouvoirs · AIRSTYLE épique | Obtenir 10 pouvoirs épiques (ULTRA ou GIGA). Chacun compte aussi parmi les 30 pouvoirs. |
-| Pouvoirs · figures | Terminer 4 puis 6 figures en un seul saut. Une relance en vol conserve la série. Toucher le sol la termine. |
 | Pouvoirs · collection rare | Débloquer les 7 pouvoirs rares du Hangar. La fusée est disponible dès le départ. |
 | Pouvoirs · collection épique | Débloquer les 10 pouvoirs épiques du Hangar, GIGA aigle compris. |
 | Distance | Parcourir 2, 5, 10, 20, 50 puis 100 km en une course. Chaque palier est un objectif distinct. Les téléportations ne comptent pas. |

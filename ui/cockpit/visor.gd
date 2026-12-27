@@ -173,7 +173,7 @@ func open_objectives(options: Options) -> void:
 		if not completed.has("all_giants"):
 			challenge = ["giant", "Voir tous les géants", options.seen_giant_count, Career.Giants.ALL.size()]
 		else:
-			for family in ["collisions", "speeding", "airstyle", "epic", "figures", "distance"]:
+			for family in ["collisions", "speeding", "figures", "airstyle", "epic", "distance"]:
 				var goal := Career.next_target(family, completed)
 				if goal > 0:
 					var count := mini(records.get(family, 0), goal)

@@ -9,10 +9,10 @@ const Notice := preload("res://ui/quest_notice.gd")
 const TITLES := {"tickets": "Tickets ramassés", "passengers": "Passagers embarqués", "score": "Meilleur score",
 	"collisions": "Collisions en une course", "speeding": "Excès de vitesse cumulés",
 	"airstyle": "Pouvoirs AIRSTYLE", "epic": "Épiques AIRSTYLE", "distance": "Distance en une course",
-	"figures": "Figures en un saut", "all_rare": "Tous les pouvoirs rares", "all_epic": "Tous les pouvoirs épiques"}
+	"figures": "Figures en un même vol", "all_rare": "Tous les pouvoirs rares", "all_epic": "Tous les pouvoirs épiques"}
 const SUFFIXES := {"tickets": " tickets ramassés", "passengers": " passagers embarqués", "score": " points",
 	"collisions": " collisions en une course", "speeding": " excès de vitesse",
-	"airstyle": " pouvoirs AIRSTYLE", "epic": " pouvoirs épiques AIRSTYLE", "figures": " figures en un saut"}
+	"airstyle": " pouvoirs AIRSTYLE", "epic": " pouvoirs épiques AIRSTYLE", "figures": " figures en un même vol"}
 
 var card := Card.new()
 var notice := Notice.new()

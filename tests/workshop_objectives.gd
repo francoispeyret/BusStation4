@@ -92,6 +92,10 @@ func _check_panel(done: Dictionary, expected: int) -> void:
 	for index in 2:
 		_check(panel.page == index and panel.arrows[index].disabled and not panel.arrows[1 - index].disabled,
 			"Bornes de la pagination")
+		if index == 1:
+			var powers: Array = panel._leaves[0].get_meta("rows")
+			_check(powers[1].id == "figures_4" and powers[2].id == "figures_6" and powers[2].y < powers[3].y,
+				"Les objectifs de quatre et six figures ouvrent la liste Pouvoirs")
 		for leaf: Control in panel._leaves:
 			_check(leaf.is_visible_in_tree() and rect.grow(.5).encloses(leaf.get_global_rect()), "Feuille visible")
 			var occupied: Array[Rect2] = []
