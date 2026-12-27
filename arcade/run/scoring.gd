@@ -63,6 +63,7 @@ func update_score() -> void:
 	run.score = floori(run.distance) + _bonus
 	if run.career:
 		run.quests.record_score(run.score)
+		run.quests.record_distance(floori(run.distance))
 
 
 func record(kind: String, points := 0) -> void:
@@ -77,6 +78,11 @@ func record(kind: String, points := 0) -> void:
 				_speedrun_ms = maxi(1, roundi((run.time - _speedrun_start) * 1000.0))
 	if run.career:
 		match kind:
+			"airstyle":
+				# La rareté finale tient compte des pouvoirs encore verrouillés.
+				run.quests.collect("airstyle", 1)
+				if run.airstyle_rarity == "EPIC":
+					run.quests.collect("epic", 1)
 			"speeding":
 				if run.quests.targets.speeding > 0:
 					run.quests.collect("speeding", 1)

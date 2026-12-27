@@ -56,7 +56,7 @@ func _objectives() -> void:
 	options.switch_profile(profiles.open_store(1))
 	visor.open_objectives(options)
 	var text := visor.accessibility_description
-	_check("4 sur 31" in visor.accessibility_name and "36 sur 50" in text and "18 sur 25" in text
+	_check("4 sur 37" in visor.accessibility_name and "36 sur 50" in text and "18 sur 25" in text
 		and "19100 sur 25000" in text and "taxi" not in text, "Records solo, prochain boss et total après relecture")
 	_check(options.talent_points == 4 and profiles.open_store(0).quest_bests.is_empty(),
 		"Les records ne donnent aucun point et restent propres au profil")

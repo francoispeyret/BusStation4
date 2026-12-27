@@ -173,10 +173,13 @@ func open_objectives(options: Options) -> void:
 		if not completed.has("all_giants"):
 			challenge = ["giant", "Voir tous les géants", options.seen_giant_count, Career.Giants.ALL.size()]
 		else:
-			for family in ["collisions", "speeding"]:
+			for family in ["collisions", "speeding", "airstyle", "epic", "distance"]:
 				var goal := Career.next_target(family, completed)
 				if goal > 0:
-					challenge = ["danger", CareerUI.TITLES[family], mini(records.get(family, 0), goal), goal]
+					var count := mini(records.get(family, 0), goal)
+					challenge = ["danger", CareerUI.TITLES[family], count, goal]
+					if family == "distance":
+						challenge = ["danger", "Distance en km", floori(count / 1000.0), floori(goal / 1000.0)]
 					break
 	_objectives.append(challenge)
 	_footer = "Records solo • 1 point de talent par objectif (max. %d)" % Career.MAX_POINTS

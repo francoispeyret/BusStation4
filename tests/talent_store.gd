@@ -40,18 +40,18 @@ func _check_quests(directory: String) -> void:
 	_check(options.complete_quest("giant") == Career.Award.DUPLICATE and changes == 1
 		and options.talent_ranks == {"capacity": 1}, "La relecture actualise les achats sans recréditer le géant")
 	var ids := Career.ids().duplicate()
-	_check(ids.size() == 31 and Career.MAX_POINTS == 24, "31 objectifs pour 24 points de talent")
+	_check(ids.size() == 37 and Career.MAX_POINTS == 24, "37 objectifs pour 24 points de talent")
 	ids.erase("tickets_10")
 	ids.erase("giant")
 	for i in ids.size():
 		var expected := Career.Award.POINT if i + 2 < Career.MAX_POINTS else Career.Award.BONUS
 		_check(options.complete_quest(ids[i]) == expected, "Récompense du palier %s" % ids[i])
 	var saved := Store.new(directory)
-	_check(saved.completed_quests.size() == 31 and saved.values.talent_points == 23
+	_check(saved.completed_quests.size() == 37 and saved.values.talent_points == 23
 		and saved.values.talent_ranks == {"capacity": 1} and saved.values.volume == 42 and changes == 23,
-		"Les sept défis bonus ne changent pas le solde de 24 points moins un achat")
+		"Les treize défis bonus ne changent pas le solde de 24 points moins un achat")
 	_check(options.complete_quest("tickets_500") == Career.Award.FAILED
-		and options.completed_quests.size() == 31 and changes == 23, "Aucun point pour le seuil retiré")
+		and options.completed_quests.size() == 37 and changes == 23, "Aucun point pour le seuil retiré")
 	_check(saved.buy_talent("airstyle_big") and saved.values.talent_points == 20
 		and not saved.buy_talent("airstyle_big") and saved.buy_talent("airstyle_small")
 		and saved.values.talent_points == 17 and saved.talent_refund() == 7,
@@ -63,7 +63,7 @@ func _check_quests(directory: String) -> void:
 		"Une nouvelle tentative ne crédite pas de second remboursement")
 	var reset := Store.new(directory)
 	_check(reset.values.talent_points == Career.MAX_POINTS and reset.values.talent_ranks.is_empty()
-		and reset.completed_quests.size() == 31 and reset.values.volume == 42
+		and reset.completed_quests.size() == 37 and reset.values.volume == 42
 		and reset.complete_quest("giant") == Career.Award.DUPLICATE and reset.buy_talent("airstyle_small")
 		and reset.values.talent_points == 21, "Les points sont réutilisables sans perdre les objectifs ni les réglages")
 	options.queue_free()
@@ -168,5 +168,5 @@ func _exercise() -> void:
 	_check_quests(quests.get_current_dir())
 	await process_frame
 	if not failed:
-		print("Garage vérifié, 31 objectifs, 24 points, achats et reprise des profils.")
+		print("Garage vérifié, 37 objectifs, 24 points, achats et reprise des profils.")
 	quit(1 if failed else 0)

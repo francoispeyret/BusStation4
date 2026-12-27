@@ -6,6 +6,9 @@ const Pixel := preload("res://ui/pixel.gd")
 var DISPLAY := Pixel.font(700)
 var BODY := Pixel.font(500)
 const ICONS := {
+	"distance": preload("res://ui/icons/express-gauge.svg"),
+	"airstyle": preload("res://ui/icons/express-power.svg"),
+	"epic": preload("res://ui/icons/express-trophy.svg"),
 	"passengers": preload("res://ui/icons/express-duo.svg"),
 	"score": preload("res://ui/icons/express-trophy.svg"),
 	"boss": preload("res://ui/icons/express-flag.svg"),

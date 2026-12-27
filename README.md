@@ -107,9 +107,11 @@ Pour changer de talents, sélectionnez **la fosse** au premier plan. Vérifiez l
 
 ### Objectifs de carrière en solo
 
-Le **tableau au trophée** sous la quatrième lampe affiche vos réussites et les objectifs à faire. Le pourcentage porte sur les 31 objectifs de la carrière et reste indépendant des points dépensés ou récupérés.
+Le **tableau au trophée** sous la quatrième lampe affiche vos réussites et les objectifs à faire. Le pourcentage porte sur les 37 objectifs de la carrière et reste indépendant des points dépensés ou récupérés.
 
-Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les sept derniers comptent pour les 100 %. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
+La première double page regroupe les tickets, les passagers, le score, les boss et les géants. La seconde affiche les pouvoirs, les dangers et les distances. Tournez la page avec les flèches du dossier, **← / →**, **Page précédente / suivante** ou **L1 / R1** sur la manette. Le réglage **Réduire les animations** rend le changement instantané.
+
+Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les treize derniers comptent pour les 100 %. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
 
 | Objectif | Conditions de réussite |
 | --- | --- |
@@ -118,13 +120,16 @@ Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser 
 | Meilleur score atteint | 10 000, 25 000, 50 000, 100 000, 200 000, 500 000, 1 million, 2 millions, 5 millions, 10 millions |
 | Arrêt devant un géant | Une fois, à 0 km/h pendant une seconde. Maintenez **↓** pour ralentir puis **↑** pour repartir. |
 | Géants | Voir les neuf géants différents, sur une ou plusieurs courses. Passez à leur hauteur sans avoir à vous arrêter. |
+| Pouvoirs · AIRSTYLE | Obtenir 30 pouvoirs à la réception de figures, toutes raretés confondues. |
+| Pouvoirs · AIRSTYLE épique | Obtenir 10 pouvoirs épiques (ULTRA ou GIGA). Chacun compte aussi parmi les 30 pouvoirs. |
+| Distance | Parcourir 10, 20, 50 puis 100 km en une course. Chaque palier est un objectif distinct. Les téléportations ne comptent pas. |
 | Danger · collisions | Percuter 100 véhicules ou obstacles dans une même course. Les chocs absorbés par une protection comptent aussi. |
 | Danger · excès de vitesse | Cumuler 100 excès de vitesse aux radars sur le profil. Percuter un panneau STOP ne compte pas comme un excès de vitesse. |
 | Boss | Une première victoire sur chacun des huit adversaires, y compris Michu |
 
 Chaque palier franchi compte, même si vous en passez plusieurs dans une seule course. Par exemple, atteindre 50 000 points dès la première course valide les paliers de 10 000, 25 000 et 50 000 points. La carte **Objectifs** en pause affiche alors votre progression vers 100 000 points. La même règle s’applique aux tickets et aux passagers.
 
-Les compteurs de tickets, de passagers, de score et de collisions repartent de zéro à chaque course. Les géants vus et les excès de vitesse se cumulent sur le profil, même si vous reprenez une sauvegarde plus ancienne. Les objectifs acquis restent enregistrés et ne rapportent jamais deux fois. À la reprise d’une ancienne sauvegarde, le jeu valide les paliers franchis d’après les compteurs enregistrés. Pour les sauvegardes de carrière antérieures aux quêtes, seul le score a été conservé.
+Les compteurs de tickets, de passagers, de score, de distance et de collisions repartent de zéro à chaque course. Les pouvoirs obtenus en AIRSTYLE, les géants vus et les excès de vitesse se cumulent sur le profil, même si vous reprenez une sauvegarde plus ancienne. Les objectifs acquis restent enregistrés et ne rapportent jamais deux fois. À la reprise d’une ancienne sauvegarde, le jeu valide les paliers franchis d’après les compteurs enregistrés. Pour les sauvegardes de carrière antérieures aux quêtes, seul le score a été conservé.
 
 Une notification en bas à droite annonce chaque réussite et le bilan de fin de course récapitule vos gains. La coop, les essais de niveaux, de géants et de boss ainsi que les tests de performances ne rapportent aucun point de talent.
 

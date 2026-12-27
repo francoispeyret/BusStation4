@@ -256,10 +256,11 @@ func save_progress(quests: Career) -> bool:
 		return false
 	_merge_giants(profile.get("seen_giants"))
 	_merge_quest_bests(profile.get("quest_bests"))
-	quests.merge_progress(seen_giants, quest_bests.get("speeding", 0))
+	quests.merge_progress(seen_giants, quest_bests)
 	profile.seen_giants = Array(quests.seen_giants)
 	var records := quest_bests.duplicate()
-	records.speeding = quests.counts.speeding
+	for family in Career.CUMULATIVE:
+		records[family] = quests.counts[family]
 	profile.quest_bests = records
 	if not write_json(_player_path, profile):
 		return false

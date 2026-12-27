@@ -7,9 +7,11 @@ const Options := preload("res://ui/cabinet_options.gd")
 const Card := preload("res://ui/career_card.gd")
 const Notice := preload("res://ui/quest_notice.gd")
 const TITLES := {"tickets": "Tickets ramassés", "passengers": "Passagers embarqués", "score": "Meilleur score",
-	"collisions": "Collisions en une course", "speeding": "Excès de vitesse cumulés"}
+	"collisions": "Collisions en une course", "speeding": "Excès de vitesse cumulés",
+	"airstyle": "Pouvoirs AIRSTYLE", "epic": "Épiques AIRSTYLE", "distance": "Distance en une course"}
 const SUFFIXES := {"tickets": " tickets ramassés", "passengers": " passagers embarqués", "score": " points",
-	"collisions": " collisions en une course", "speeding": " excès de vitesse"}
+	"collisions": " collisions en une course", "speeding": " excès de vitesse",
+	"airstyle": " pouvoirs AIRSTYLE", "epic": " pouvoirs épiques AIRSTYLE"}
 
 var card := Card.new()
 var notice := Notice.new()
@@ -31,6 +33,13 @@ static func format_stat(number: int) -> String:
 	for i in range(digits.length() - 3, 0, -3):
 		digits = digits.insert(i, " ")
 	return digits
+
+
+static func km(metres: int) -> String:
+	if metres % 1000 == 0:
+		return "%d km" % floori(metres / 1000.0)
+	# Ne jamais afficher un palier avant son franchissement.
+	return ("%.1f km" % (floori(metres / 100.0) / 10.0)).replace(".", ",")
 
 
 static func boss_catalogue() -> Dictionary:
@@ -84,6 +93,8 @@ func _title(id: String) -> String:
 		return "Un arrêt de géant"
 	if id == "all_giants":
 		return "Tous les géants vus"
+	if id.begins_with("distance_"):
+		return km(id.get_slice("_", 1).to_int()) + " parcourus"
 	if _bosses.has(id):
 		return _bosses[id][0]
 	return format_stat(id.get_slice("_", 1).to_int()) + SUFFIXES[id.get_slice("_", 0)]
@@ -103,6 +114,8 @@ func _objectives(run: Run, completed: Dictionary) -> Array:
 			continue
 		var count := mini(run.quests.counts[family], mark)
 		var detail := "%s / %s" % [format_stat(count), format_stat(mark)]
+		if family == "distance":
+			detail = "%s / %s" % [km(count), km(mark)]
 		rows.append([family, TITLES[family], detail, float(count) / mark, false])
 	if not completed.has("giant") or _earned(run.quests, "giant"):
 		var done := completed.has("giant")
@@ -137,7 +150,7 @@ func _summary(quests: Career, completed: Dictionary) -> Array:
 		var following := Career.next_target(family, completed)
 		var detail := "Série complète"
 		if following > 0:
-			detail = ("Prochain à " if earned.size() > 1 else "Prochain palier · ") + format_stat(following)
+			detail = ("Prochain à " if earned.size() > 1 else "Prochain palier · ") + (km(following) if family == "distance" else format_stat(following))
 		if earned.size() > 1:
 			detail = "%d paliers · " % earned.size() + detail
 		if quests.reached[earned.front()] == Career.Award.BONUS:

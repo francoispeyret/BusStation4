@@ -5,12 +5,16 @@ extends RefCounted
 enum Award { FAILED, DUPLICATE, POINT, BONUS, PENDING }
 const Giants := preload("res://arcade/giants.gd")
 const MAX_POINTS := 24
+const CUMULATIVE := ["speeding", "airstyle", "epic"]
 const TARGETS := {
 	"tickets": [10, 50, 100, 200],
 	"passengers": [10, 25, 50, 100, 200],
 	"score": [10000, 25000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000],
 	"collisions": [100],
 	"speeding": [100],
+	"airstyle": [30],
+	"epic": [10],
+	"distance": [10000, 20000, 50000, 100000],
 }
 const BOSSES := ["nyc_taxi", "snowplow", "alien", "mechanical_spider", "jackie_tuning", "surfer", "gwen", "michu"]
 const GIANT_NEAR := -10.0
@@ -18,10 +22,15 @@ const GIANT_FAR := 48.0
 const STOP_SECONDS := 1.0
 
 var targets: Dictionary[String, int] = {}
-var counts: Dictionary[String, int] = {"tickets": 0, "passengers": 0, "score": 0, "collisions": 0, "speeding": 0}
+var counts: Dictionary[String, int] = {}
 var reached: Dictionary[String, int] = {}
 var seen_giants := PackedStringArray()
 var stopped := 0.0
+
+
+func _init() -> void:
+	for family in TARGETS:
+		counts[family] = 0
 
 
 static func ids() -> Array[String]:
@@ -71,6 +80,11 @@ func record_score(value: int) -> void:
 		_count("score", value)
 
 
+func record_distance(metres: int) -> void:
+	if metres > counts.distance:
+		_count("distance", metres)
+
+
 func collect(family: String, amount: int) -> void:
 	_count(family, counts[family] + amount)
 
@@ -105,10 +119,11 @@ func see_giant(id: String) -> void:
 
 
 # Une reprise conserve les rencontres et les excès déjà enregistrés sur le profil.
-func merge_progress(giants: PackedStringArray, speeding: int) -> void:
+func merge_progress(giants: PackedStringArray, records: Dictionary) -> void:
 	for id in giants:
 		see_giant(id)
-	_count("speeding", maxi(counts.speeding, speeding))
+	for family in CUMULATIVE:
+		_count(family, maxi(counts[family], records.get(family, 0)))
 
 
 func watch_stop(delta: float, distance: float) -> void:

@@ -13,6 +13,7 @@ func _initialize() -> void:
 	_test_tickets()
 	_test_score()
 	_test_boarding()
+	_test_distance_and_powers()
 	_test_danger()
 	_test_giant()
 	_test_bosses()
@@ -58,7 +59,7 @@ func _test_milestones() -> void:
 			_check(quests.targets[family] == Career.next_target(family, completed), "Cible suivante pour " + id)
 		quests.collect(family, 1)
 		_check(quests.targets[family] == 0 and quests.reached.size() == completed.size(), "Série terminée pour " + family)
-	_check(quests.valid() and quests.reached.values().count(Career.Award.POINT) == 21, "Les 21 paliers dans une course")
+	_check(quests.valid() and quests.reached.values().count(Career.Award.POINT) == 27, "Les 27 paliers dans une course")
 
 	# Franchir plusieurs paliers en un pas, puis sauvegarder après une pénalité.
 	var run := _solo()
@@ -135,6 +136,27 @@ func _test_boarding() -> void:
 		and copy.quests.reached.has("passengers_10"), "Seuls les nouveaux voyageurs comptent au départ du quai")
 
 
+func _test_distance_and_powers() -> void:
+	var run := _solo()
+	run.distance = 9999.99
+	run.scoring.update_score()
+	_check(not run.quests.reached.has("distance_10000"), "Ne pas arrondir la distance au palier supérieur")
+	run.distance = 100000
+	run.scoring.update_score()
+	for mark in Career.TARGETS.distance:
+		_check(run.quests.reached.has(Career.key("distance", mark)), "Distance franchie %d" % mark)
+	run = _solo()
+	run.quests.merge_progress(PackedStringArray(), {"airstyle": 28, "epic": 9, "distance": 100000})
+	run.contacts.encounter({"type": "spring"})
+	_check(run.quests.counts.distance == 0 and run.quests.counts.airstyle == 28, "Distance remise à zéro et pouvoir routier exclu")
+	run.jumps.grant_airstyle(8)
+	_check(run.quests.counts.airstyle == 29 and run.quests.counts.epic == 9, "Un tirage épique verrouillé compte seulement pour le total")
+	run.start(23, false, 0.0, Run.LIGHT_NOON_SECONDS, {}, {}, [Run.EpicSpell.GIGA])
+	run.quests.merge_progress(PackedStringArray(), {"airstyle": 29, "epic": 9})
+	run.jumps.grant_airstyle(8)
+	_check(run.quests.reached.has_all(["airstyle_30", "epic_10"]), "Le GIGA valide les deux objectifs à la réception")
+
+
 func _test_danger() -> void:
 	var run := _solo()
 	for i in 98:
@@ -150,7 +172,7 @@ func _test_danger() -> void:
 	copy.contacts.encounter({"type": "stop_sign"})
 	_check(copy.quests.reached.has("collisions_100") and copy.quests.counts.speeding == 0, "Le STOP est une collision sans excès")
 	run = _solo()
-	run.quests.merge_progress(PackedStringArray(["ram"]), 99)
+	run.quests.merge_progress(PackedStringArray(["ram"]), {"speeding": 99})
 	run.speed = 70
 	run.contacts.encounter({"type": "radar", "speed_limit": 70, "lane": 0, "z": 0.0})
 	_check(run.quests.counts.collisions == 0 and not run.quests.reached.has("speeding_100"), "Nouvelle course et radar respecté")
@@ -223,6 +245,10 @@ func _test_legacy() -> void:
 	data.quests.counts.tickets = -1
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Un compteur négatif invalide la sauvegarde")
 	# Ancien format, un seul palier attribué malgré un pic de score supérieur.
+	for family in ["distance", "airstyle", "epic"]:
+		data.quests.counts.erase(family)
+		data.quests.targets.erase(family)
+	data.quests.reached.erase("distance_10000")
 	data.quests.erase("seen_giants")
 	for family in ["collisions", "speeding"]:
 		data.quests.counts.erase(family)

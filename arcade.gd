@@ -641,6 +641,7 @@ func _load_run(id: String) -> void:
 	_level_test_laps = restored.level_test_laps
 	if _career_active():
 		run.quests.begin(%CabinetOptions.completed_quests, run.score)
+		run.quests.record_distance(floori(run.distance))
 	_reset_run_ui()
 	var presentation: Dictionary = restored.presentation
 	%Combo.restore(run.combo_hundredths, run.time, %CabinetOptions.reduced_motion, presentation.get("combo"))

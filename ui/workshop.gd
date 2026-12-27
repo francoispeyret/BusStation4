@@ -47,6 +47,7 @@ var reduced_motion := false:
 		reduced_motion = value
 		if is_node_ready():
 			_garage.set_reduced_motion(value)
+			_objectives.instant = value
 			if value and _travel and _travel.is_running():
 				_travel.custom_step(1.0)
 			if value:
@@ -213,7 +214,8 @@ func _open_station(index: int) -> void:
 	_station = index
 	match index:
 		Station.BOARD:
-			_objectives.open(profile.completed_quests if profile else {})
+			_objectives.open(profile.completed_quests if profile else {}, profile.quest_bests if profile else {},
+				profile.seen_giant_count if profile else 0, reduced_motion)
 		Station.PIT:
 			_reset.open(profile)
 		_:

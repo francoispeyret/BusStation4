@@ -5,7 +5,7 @@ const Career := preload("res://arcade/career.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const SAMPLE := [
 	"tickets_10", "tickets_50", "passengers_10", "passengers_25", "passengers_50",
-	"score_10000", "score_25000", "score_50000", "score_100000",
+	"score_10000", "score_25000", "score_50000", "distance_10000",
 	"giant", "boss_nyc_taxi", "boss_snowplow",
 ]
 const WIDE := Vector2i(1440, 810)
@@ -84,22 +84,36 @@ func _check_folder(content: Control) -> void:
 
 func _check_panel(done: Dictionary, expected: int) -> void:
 	_check_folder(panel)
-	var percent := "%d %%" % roundi(100.0 * expected / 31)
+	var percent := "%d %%" % roundi(100.0 * expected / 37)
 	_check(panel.is_visible_in_tree() and panel.progress_summary.text == percent, "Progression attendue " + percent)
 	var rect := panel.get_global_rect()
 	_check(workshop.get_global_rect().encloses(rect), "Fenêtre entière visible")
-	_check(panel.entries.size() == 31 and panel.entries.has_all(Career.ids()), "Les 31 objectifs de la carrière")
-	var occupied: Array[Rect2] = []
-	for id in Career.ids():
-		var item := panel.entries.get(id) as Control
-		var state := "accompli" if done.has(id) else "à faire"
-		_check(item != null and item.is_visible_in_tree() and rect.encloses(item.get_global_rect())
-			and state in item.accessibility_name, "%s · %s · %s" % [id, state, root.size])
-		if item != null:
-			var bounds := item.get_global_rect()
-			for previous in occupied:
-				_check(not previous.intersects(bounds), "Chevauchement des objectifs · " + id)
-			occupied.append(bounds)
+	var ids := {}
+	for index in 2:
+		_check(panel.page == index and panel.arrows[index].disabled and not panel.arrows[1 - index].disabled,
+			"Bornes de la pagination")
+		for leaf: Control in panel._leaves:
+			_check(leaf.is_visible_in_tree() and rect.grow(.5).encloses(leaf.get_global_rect()), "Feuille visible")
+			var occupied: Array[Rect2] = []
+			for row: Dictionary in leaf.get_meta("rows"):
+				if not row.has("id"):
+					continue
+				var state := "accompli" if done.has(row.id) else "à faire"
+				_check(not ids.has(row.id) and (row.title + " · " + state) in leaf.accessibility_name, "État de " + row.id)
+				ids[row.id] = true
+				var width := preload("res://ui/pixel.gd").font(600).get_string_size(row.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+				var bounds := Rect2(row.get("x", 39), row.y - 15, width + 30, 30)
+				_check(Rect2(Vector2.ZERO, leaf.size).encloses(bounds), "Texte dans la feuille " + row.id)
+				for previous in occupied:
+					_check(not previous.intersects(bounds), "Chevauchement des objectifs · " + row.id)
+				occupied.append(bounds)
+		if index == 0:
+			_click(panel.arrows[1].get_global_rect().get_center())
+			_check(not panel._turn, "Changement instantané en animations réduites")
+			await _capture("02-defis-%02d" % expected)
+		else:
+			_tap(JOY_BUTTON_LEFT_SHOULDER)
+	_check(panel.page == 0 and ids.size() == 37 and ids.has_all(Career.ids()), "Les 37 objectifs sur les deux doubles pages")
 
 
 func _open_board() -> void:
@@ -118,7 +132,21 @@ func _check_animation() -> void:
 	folder._fold.custom_step(1.0)
 	_check(folder._view.size == resolution and folder._view.msaa_3d != Viewport.MSAA_DISABLED,
 		"La pochette garde la même résolution et l’anticrénelage pendant la rotation")
+	_key(KEY_RIGHT)
+	_check(panel._turn != null and panel.page == 1, "Feuilletage au clavier")
+	if panel._turn:
+		panel._turn.custom_step(.24)
+		panel._turn.pause()
+		await _capture("08-feuilletage")
+		panel._turn.play()
+		_check(not panel._leaves[0].visible, "Verso caché avant la tranche")
+		panel._turn.custom_step(.20)
+		_check(panel._leaves[0].visible and panel._leaves[0].material.get_shader_parameter("angle") > 0.0, "Verso en rotation")
+		panel._turn.custom_step(.50)
+	_tap(JOY_BUTTON_LEFT_SHOULDER)
+	_check(panel.page == 0 and panel._turn != null, "Feuilletage inverse à la manette")
 	_key(KEY_ESCAPE)
+	_check(not panel._turn, "Fermer pendant le feuilletage libère la feuille")
 	folder._fold.custom_step(.1)
 	_check(folder.visible and not panel.visible and folder._sheet.rotation.x < 0, "Repli de la pochette")
 	workshop.reduced_motion = true
@@ -170,7 +198,7 @@ func _check_new_stations(profile: Control, directory: String) -> void:
 	_check(reset.visible and not reset._confirm.visible and profile.talent_points == 24
 		and reset._values[1].text == "7" and reset._values[2].text == "24"
 		and saved.values.talent_points == 24 and saved.values.talent_ranks.is_empty()
-		and saved.completed_quests.size() == 31, "Confirmation unique, remboursement intégral et objectifs conservés")
+		and saved.completed_quests.size() == 37, "Confirmation unique, remboursement intégral et objectifs conservés")
 	_tap(JOY_BUTTON_B)
 	_check(workshop._focus == workshop.Station.PIT, "Retour sur la fosse à la manette")
 	_tap(JOY_BUTTON_A)
@@ -206,8 +234,9 @@ func _exercise() -> void:
 		"Le compteur en haut à gauche remplace les étiquettes et le raccourci Objectifs")
 	await _capture("01-garage")
 
-	for count in [0, 12, 24, 31]:
+	for count in [0, 12, 24, 37]:
 		if count == 12:
+			profile.record_quest_bests({"distance": 14780, "airstyle": 19, "epic": 4, "speeding": 49, "collisions": 72})
 			for id in SAMPLE:
 				profile.complete_quest(id)
 				if profile.talent_points == 2:
@@ -228,7 +257,7 @@ func _exercise() -> void:
 		for format in [WIDE, TALL]:
 			root.size = format
 			await _capture("02-objectifs-%02d" % count)
-			_check_panel(done, count)
+			await _check_panel(done, count)
 			_check(panel._earned.text.begins_with("%d / 24 " % mini(count, Career.MAX_POINTS)),
 				"Points de carrière gagnés indépendants du solde disponible")
 		_click(panel.get_global_rect().get_center())
@@ -240,8 +269,8 @@ func _exercise() -> void:
 		root.size = WIDE
 		await process_frame
 		await process_frame
-	_check(profile.talent_points == 23 and Store.new(temp.get_current_dir()).completed_quests.size() == 31,
-		"La consultation conserve les 31 réussites et le solde après achat")
+	_check(profile.talent_points == 23 and Store.new(temp.get_current_dir()).completed_quests.size() == 37,
+		"La consultation conserve les 37 réussites et le solde après achat")
 
 	await _check_new_stations(profile, temp.get_current_dir())
 	_key(KEY_ENTER)
@@ -274,11 +303,11 @@ func _exercise() -> void:
 		and talents._buy.disabled, "Au cinquième rang, l’esquive couvre une voie et l’achat est bloqué")
 	await _capture("07-esquive-max")
 	_tap(JOY_BUTTON_B)
-	_check_animation()
+	await _check_animation()
 	_tap(JOY_BUTTON_B)
 	_check(game.screen == game.Screen.HOME, "Retour à l’accueil")
 	game.queue_free()
 	await preload("support/audio_cleanup.gd").drain(self)
 	if not failed:
-		print("Garage vérifié, 31 objectifs, progression, achat, formats et manette.")
+		print("Garage vérifié, 37 objectifs, progression, achat, formats et manette.")
 	quit(1 if failed else 0)

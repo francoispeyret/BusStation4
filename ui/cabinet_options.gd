@@ -208,11 +208,14 @@ func graphics_settings() -> Dictionary:
 
 
 func load_progress(quests: Store.Career) -> void:
-	quests.merge_progress(_store.seen_giants, _store.quest_bests.get("speeding", 0))
+	quests.merge_progress(_store.seen_giants, _store.quest_bests)
 
 
 func progress_changed(quests: Store.Career) -> bool:
-	return quests.seen_giants.size() > seen_giant_count or quests.counts.speeding > _store.quest_bests.get("speeding", 0)
+	for family in Store.Career.CUMULATIVE:
+		if quests.counts[family] > _store.quest_bests.get(family, 0):
+			return true
+	return quests.seen_giants.size() > seen_giant_count
 
 
 func save_progress(quests: Store.Career) -> bool:

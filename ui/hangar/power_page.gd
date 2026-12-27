@@ -15,17 +15,13 @@ var entries: Array
 var detail: String
 var locked: Array
 var hot := ""
-var face := ShaderMaterial.new()
 
 
 func _init(second: bool) -> void:
 	right = second
 	size = Vector2(WIDTH, HEIGHT)
 	position = Vector2(836 if right else 176, 298)
-	mouse_filter = MOUSE_FILTER_IGNORE
-	face.shader = preload("res://ui/hangar/leaf.gdshader")
-	face.set_shader_parameter("hinge", 0.0 if right else float(WIDTH))
-	material = face
+	preload("res://ui/book_leaf.gd").configure(self, right)
 
 
 func center(i: int) -> Vector2:

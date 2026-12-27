@@ -2,6 +2,7 @@ extends Control
 ## Dossier du hangar. La grille, les fiches et les infobulles lisent le même catalogue.
 signal closed
 
+const BookLeaf := preload("res://ui/book_leaf.gd")
 const Catalogue := preload("res://ui/hangar/power_catalogue.gd")
 const Page := preload("res://ui/hangar/power_page.gd")
 const Pixel := preload("res://ui/pixel.gd")
@@ -137,17 +138,7 @@ func go_back() -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree() or not event.is_pressed() or detail != "" or _page_count() < 2:
 		return
-	var step := 0
-	if event is InputEventKey and not event.echo and not event.alt_pressed and not event.ctrl_pressed and not event.meta_pressed:
-		if event.keycode in [KEY_LEFT, KEY_PAGEUP]:
-			step = -1
-		elif event.keycode in [KEY_RIGHT, KEY_PAGEDOWN]:
-			step = 1
-	elif event is InputEventJoypadButton:
-		if event.button_index == JOY_BUTTON_LEFT_SHOULDER:
-			step = -1
-		elif event.button_index == JOY_BUTTON_RIGHT_SHOULDER:
-			step = 1
+	var step := BookLeaf.direction(event)
 	if step != 0:
 		get_viewport().set_input_as_handled()
 		turn(step)
@@ -195,23 +186,8 @@ func _fill(animate := false, reverse := false) -> void:
 
 
 func _flip(old: Array[Page], reverse: bool) -> void:
-	# La face sortante masque la nouvelle page jusqu'au passage sur la tranche.
-	var front := old[0 if reverse else 1]
-	var verso := _leaves[1 if reverse else 0]
-	front.z_index = 2
-	verso.z_index = 2
-	verso.hide()
-	_turn = create_tween()
-	_turn.tween_method(func(t: float):
-		front.visible = t < .5
-		verso.visible = t >= .5
-		var leaf := front if t < .5 else verso
-		leaf.face.set_shader_parameter("angle", PI * minf(t, 1.0 - t))
-	, 0.0, 1.0, .68).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_turn = BookLeaf.flip(old, _leaves, reverse)
 	_turn.tween_callback(func():
-		for leaf in old:
-			leaf.queue_free()
-		verso.z_index = 0
 		_turn = null
 		for i in _shown.size():
 			if slots[i].is_hovered() or slots[i].has_focus():
@@ -291,14 +267,7 @@ func _draw() -> void:
 	if arrows[0].visible:
 		var number := "%d / %d" % [pages[tier] + 1, _page_count()]
 		draw_string(font, Vector2(790, 255), number, HORIZONTAL_ALIGNMENT_CENTER, 92, 23, Page.INK)
-		for i in 2:
-			var arrow := arrows[i]
-			var color := Color("a89c87") if arrow.disabled else Page.INK
-			var fill := Color("efe4cd") if arrow.disabled else Color("ffcb54")
-			draw_style_box(Choice.frame(fill, Page.TEAL if _active(arrow) else fill, 11, 3), arrow.get_rect())
-			var tip := arrow.get_rect().get_center() + Vector2(-5 if i == 0 else 5, 0)
-			var dx := 10 if i == 0 else -10
-			draw_polyline(PackedVector2Array([tip + Vector2(dx, -10), tip, tip + Vector2(dx, 10)]), color, 4, true)
+		BookLeaf.draw_arrows(self, arrows)
 
 
 func _active(button: BaseButton) -> bool:
