@@ -8,13 +8,14 @@ const Items := preload("res://view/road_item_models.gd")
 const ProjectileFX := preload("res://view/projectile_fx.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
 
-# Deux projectiles identiques peuvent coexister en coop. Seules les poses sont individuelles.
+# Les deux premiers modèles restent réservés à J1 et J2. Les suivants se réutilisent par paire.
 var _saws: Array[Node3D] = []
 var _twins: Array[Node3D] = []
 var _eagles: Array[Node3D] = []
 var _ultras: Array[Node3D] = []
 var _balls: Array[Node3D] = []
 var _bikes: Array[Node3D] = []
+var _used: Dictionary[Node3D, bool] = {}
 var _fx := ProjectileFX.new()
 
 
@@ -72,38 +73,33 @@ func add_previews(parent: Node3D) -> void:
 
 func render_run(run, camera: Camera3D, showroom: bool, reduced_motion: bool) -> void:
 	var drivers: Array = [] if showroom else run.contact_drivers()
-	_fx.begin_frame()
-	for index in _saws.size():
-		var shot: AttackSpell
-		for player in drivers:
-			if player.player_index == index:
-				shot = player.attack_spell
-				break
-		var model: Node3D
-		if shot != null:
+	var count := 0
+	for player in drivers:
+		count += player.attack_spells.size()
+	_fx.begin_frame(count)
+	_used.clear()
+	for player in drivers:
+		var index: int = player.player_index
+		for shot: AttackSpell in player.attack_spells:
 			match shot.kind:
 				AttackSpell.SAW, AttackSpell.SUPER_SAW:
 					if not shot._boss_hit:
-						model = _saws[index]
-				AttackSpell.EAGLE, AttackSpell.SUPER_EAGLE, AttackSpell.MEGA_EAGLE: model = _eagles[index]
-				AttackSpell.BALL: model = _balls[index]
-				AttackSpell.BIKE, AttackSpell.SUPER_BIKE: model = _bikes[index]
-		_saws[index].visible = model == _saws[index]
-		_eagles[index].visible = model == _eagles[index]
-		_balls[index].visible = model == _balls[index]
-		_bikes[index].visible = model == _bikes[index]
-		_twins[index].visible = shot != null and shot.twin != null and not shot.twin.finished
-		if model != null:
-			_render_shot(index, run, shot, model, camera, reduced_motion)
-		if _twins[index].visible:
-			_render_shot(index + 2, run, shot.twin, _twins[index], camera, reduced_motion)
-		var flock := [shot, shot.left_wing, shot.right_wing] if shot != null and shot.kind == AttackSpell.ULTRA_EAGLE else []
-		for slot in 3:
-			var track := index + 2 * slot
-			var bird := _ultras[track]
-			bird.visible = not flock.is_empty() and flock[slot]._remaining_hits > 0
-			if bird.visible:
-				_render_shot(track, run, flock[slot], bird, camera, reduced_motion)
+						_render_shot(index, run, shot, _saws, camera, reduced_motion)
+					if shot.twin != null and not shot.twin.finished:
+						_render_shot(index, run, shot.twin, _twins, camera, reduced_motion)
+				AttackSpell.EAGLE, AttackSpell.SUPER_EAGLE, AttackSpell.MEGA_EAGLE:
+					_render_shot(index, run, shot, _eagles, camera, reduced_motion)
+				AttackSpell.ULTRA_EAGLE:
+					for bird: AttackSpell in [shot, shot.left_wing, shot.right_wing]:
+						if bird._remaining_hits > 0:
+							_render_shot(index, run, bird, _ultras, camera, reduced_motion)
+				AttackSpell.BALL:
+					_render_shot(index, run, shot, _balls, camera, reduced_motion)
+				AttackSpell.BIKE, AttackSpell.SUPER_BIKE:
+					_render_shot(index, run, shot, _bikes, camera, reduced_motion)
+	for pool in [_saws, _twins, _eagles, _ultras, _balls, _bikes]:
+		for model: Node3D in pool:
+			model.visible = _used.has(model)
 	if not reduced_motion:
 		for player in drivers:
 			for hit in player.impacts:
@@ -112,7 +108,15 @@ func render_run(run, camera: Camera3D, showroom: bool, reduced_motion: bool) -> 
 	_fx.end_frame()
 
 
-func _render_shot(index: int, run, shot: AttackSpell, model: Node3D, camera: Camera3D, reduced_motion: bool) -> void:
+func _render_shot(index: int, run, shot: AttackSpell, pool: Array[Node3D], camera: Camera3D, reduced_motion: bool) -> void:
+	while index < pool.size() and _used.has(pool[index]):
+		index += 2
+	while index >= pool.size():
+		var extra := pool[0].duplicate() as Node3D
+		pool.append(extra)
+		add_child(extra)
+	var model := pool[index]
+	_used[model] = true
 	var lane: float = shot.position.x / run.LANE_WIDTH
 	var z: float = shot.absolute_z() - run.road_z
 	var pose := BossActor.road_pose(run.road_z, lane, z, shot.position.y, camera)

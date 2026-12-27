@@ -60,7 +60,7 @@ func _test_lives() -> void:
 				"Le HUD communique immédiatement %s" % sample[1])
 	lives.free()
 
-func _test_spell_input() -> void:
+func _test_spell_input(controls: Control) -> void:
 	var driver := CoopControls.new()
 	driver.keyboard_player = -2
 	driver.gamepad = 1
@@ -76,6 +76,25 @@ func _test_spell_input() -> void:
 		"Le bouton d’action primaire produit une seule demande pour sa manette.")
 	driver.observe(event, false)
 	_check(not driver.consume_spell_request(), "Aucun pouvoir n’est mis en attente pendant la pause.")
+
+	for press in CoopControls.SpellPresses.LIMIT + 1:
+		controls.request_spell()
+		event.pressed = false
+		driver.observe(event, true)
+		event.pressed = true
+		driver.observe(event, true)
+	for step in CoopControls.SpellPresses.LIMIT:
+		_check(controls.consume_spell_request() and driver.consume_spell_request(),
+			"Chaque appui rapide est conservé jusqu’à son pas en solo et en coop.")
+	_check(not controls.consume_spell_request() and not driver.consume_spell_request(),
+		"Une rafale ne peut pas laisser une file de commandes illimitée.")
+	controls.request_spell()
+	driver.observe(event, true)
+	controls.set_driving(false)
+	driver.reset()
+	controls.set_driving(true)
+	_check(not controls.consume_spell_request() and not driver.consume_spell_request(),
+		"La pause efface les demandes de pouvoir en attente.")
 
 func _test_dodge_input(controls: Control) -> void:
 	var left := CoopControls.new()
@@ -131,13 +150,13 @@ func _test_right_keyboard(controls: Control) -> void:
 
 func _test() -> void:
 	_test_lives()
-	_test_spell_input()
 	var controls = Controls.instantiate()
 	var notices := Notices.new()
 	root.add_child(controls)
 	root.add_child(notices)
 	await process_frame
 	controls.set_driving(true)
+	_test_spell_input(controls)
 	_test_dodge_input(controls)
 	_test_right_keyboard(controls)
 	_key(KEY_LEFT, true)

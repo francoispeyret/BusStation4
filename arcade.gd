@@ -438,7 +438,7 @@ func _physics_process(delta: float) -> void:
 
 func _advance_solo(delta: float) -> void:
 	if %DriverControls.consume_spell_request():
-		run.request_power(%DriverControls.braking())
+		run.request_power(%DriverControls.spell_braking())
 	run.request_dodge(%DriverControls.consume_dodge_request())
 	run.step(delta, %DriverControls.steering(), %DriverControls.braking(),
 		%DriverControls.depth_input(), %DriverControls.consume_stop_request())

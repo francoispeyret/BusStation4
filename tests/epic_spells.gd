@@ -61,7 +61,7 @@ func _solo(kind: String) -> Run:
 	run.store_spell(kind)
 	run.step(FRAME, 0.0, false)
 	_check(run.spell_queue == [kind] and run.epic.is_empty(), "Réserve manuelle " + kind)
-	_check(run.release_spell() and run.active_spell == kind and run.epic.kind == kind, "Activation " + kind)
+	_check(run.release_spell() and run.spell_queue.is_empty() and run.epic.kind == kind, "Activation " + kind)
 	return run
 
 
@@ -85,14 +85,14 @@ func _lifetimes() -> void:
 		var remaining: int = durations[kind] * 60 - 18
 		for player in [run, copy]:
 			_drive(player, remaining)
-			_check(not player.epic.is_empty() and player.spell_progress < 1.0, "Dernière image active " + kind)
+			_check(not player.epic.is_empty() and player.epic.age < player.epic.duration, "Dernière image active " + kind)
 			_drive(player, 1)
-			_check(player.epic.is_empty() and player.spell_progress == 1.0, "Durée exacte " + kind)
+			_check(player.epics.is_empty(), "Durée exacte " + kind)
 			_drive(player, 10)
-			_check(player.active_spell.is_empty() and player.spell_completed == 1, "Un seul socle consommé " + kind)
+			_check(player.spell_queue.is_empty() and player.spell_completed == 1, "Un seul socle consommé " + kind)
 		_check(Snapshot.encode(run) == Snapshot.encode(copy), "Reprise déterministe " + kind)
 	var state: Dictionary = bytes_to_var(Snapshot.encode(_solo("ultra_turtle")))
-	state.epic.duration = INF
+	state.epics.ultra_turtle.duration = INF
 	_check(Snapshot.decode(var_to_bytes(state)) == null, "Refus d’une protection sans limite")
 
 
@@ -183,6 +183,21 @@ func _rabbit() -> void:
 		"Les relances ne consomment pas les ressorts de réserve et ne rapportent pas de points supplémentaires")
 	_drive(run, 160)
 	_check(run.jump_height == 0.0, "Atterrissage de la dernière relance")
+	run = _solo("ultra_rabbit")
+	run.store_spell("ultra_turtle")
+	run.store_spell("bike")
+	_drive(run, 12)
+	_check(run.request_power(false) and run.epics.size() == 2 and run.can_rabbit_jump(),
+		"Le lapin laisse lancer la tortue sans interrompre les rebonds")
+	_drive(run, 6)
+	_check(run.request_power(true) and run.jump_progress == 0.0 and run.spell_queue == ["bike"],
+		"Frein et pouvoir relancent le lapin sans consommer le vélo")
+	_check(run.request_power(false) and run.attack_spell != null and run.damage.consume_shield(),
+		"Le vélo part en vol pendant les deux invocations")
+	run.store_spell("jump")
+	_check(run.request_power(true) and run.spell_queue == ["jump"], "La relance du lapin préserve aussi un saut en réserve")
+	_drive(run, 360)
+	_check(run.can_rabbit_jump() and not run.damage.consume_shield(), "La tortue expire avant le lapin")
 
 
 func _volleys() -> void:

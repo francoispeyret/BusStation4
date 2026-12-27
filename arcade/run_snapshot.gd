@@ -14,7 +14,7 @@ const SKIPPED := [
 	"dodging", "difficulty_percent", "peak_difficulty", "speedrun_ms", "toll", "period",
 	"boss", "defeated_boss", "michu_lap", "objects",
 	"traffic", "boarding_progress", "jump_progress", "jump_scale", "can_spin", "balloon_elapsed",
-	"spell_progress", "hypnosis_distance_remaining", "alien_ride",
+	"attack_spell", "epic", "hypnosis_distance_remaining", "alien_ride",
 ]
 
 
@@ -111,6 +111,7 @@ static func decode(bytes: PackedByteArray) -> Run:
 		data._held_axes = Vector2.ZERO
 		data._queued_spin = Vector3.ZERO
 	var old_queue: bool = not data.has("_legacy_spells")
+	var original_size: int = data.spell_queue.size() if data.get("spell_queue") is Array else 0
 	if old_queue:
 		data._legacy_spells = run.spells._legacy_spells
 	if data.get("_boss") is Dictionary and data._boss.get("boss_lap") == Run.SURFER_BOSS_LAP:
@@ -118,10 +119,9 @@ static func decode(bytes: PackedByteArray) -> Run:
 	if not _restore(run, data) or run.player_count != 1 or run.player_index != 0 or run.finished or run.lanes != Run.LANES:
 		return null
 	if old_queue and run.career:
-		# L’ancienne file allait de trois à six pouvoirs. Garder le sort actif
-		# en tête et remettre le surplus en jeu à mesure que des places se libèrent.
+		# Vérifier la taille de l’ancienne file avant déduction du pouvoir déjà lancé.
 		var rank = run.talent_ranks.get("capacity", 0)
-		if not rank is int or rank < 0 or rank > 3 or run.spell_queue.size() > 3 + rank:
+		if not rank is int or rank < 0 or rank > 3 or original_size > 3 + rank:
 			return null
 		if rank == 3:
 			run.talent_ranks.capacity = Run.Talents.LIMITS.capacity
@@ -215,6 +215,11 @@ static func _capture(source: RefCounted) -> Dictionary:
 		if value is Controller:
 			# Les champs des contrôleurs conservent leurs clés historiques à la racine.
 			data.merge(_capture(value))
+		elif key == "attack_spells":
+			var shots: Array[Dictionary] = []
+			for shot: Run.AttackSpell in value:
+				shots.append(_capture(shot))
+			data[key] = shots
 		elif key == "_pending_bosses":
 			var laps := PackedInt32Array()
 			for script in value:
@@ -239,6 +244,9 @@ static func _capture(source: RefCounted) -> Dictionary:
 
 
 static func _restore(target: RefCounted, data: Dictionary) -> bool:
+	var legacy_spells := target is Run and not data.has("attack_spells")
+	if legacy_spells and not _upgrade_spells(data):
+		return false
 	var legacy_powers := target is Run and target._world_driver == null and not data.has("powers")
 	if legacy_powers:
 		data.powers = _capture(target.powers)
@@ -246,6 +254,14 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 	for field in _fields(target):
 		if not _restore_field(target, field, data):
 			return false
+	if legacy_spells and not data.active_spell.is_empty():
+		# La tête des anciennes files représentait aussi l’effet en cours.
+		if target.spell_queue.is_empty() or target.spell_queue[0] != data.active_spell:
+			return false
+		if data.active_spell == "double_jump":
+			target.spell_queue[0] = "jump"
+		else:
+			target.spells.consume(0)
 	if legacy_powers:
 		_restore_power_progress(target)
 	if target is Run:
@@ -263,6 +279,35 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 	return true
 
 
+# Jusqu’en 0.122, la file et le dernier effet partageaient une horloge et un socle.
+static func _upgrade_spells(data: Dictionary) -> bool:
+	if not data.get("active_spell") is String or not data.get("_spell_finished_at") is float \
+			or not data.get("_spell_started") is float or not data.has("attack_spell"):
+		return false
+	var active: String = data.active_spell
+	if not active.is_empty() and active not in Run.SPELLS:
+		return false
+	var ongoing: bool = data._spell_finished_at < 0.0
+	data.second_jump_ready = active == "double_jump"
+	data._balloon_started = data._spell_started if ongoing and active == "balloon" else -1.0
+	var shots: Array[Dictionary] = []
+	if data.attack_spell != null:
+		if not data.attack_spell is Dictionary:
+			return false
+		shots.append(data.attack_spell)
+	data.attack_spells = shots
+	var epics: Dictionary[String, Dictionary] = {}
+	var effect = data.get("epic", {})
+	if not effect is Dictionary:
+		return false
+	if ongoing and active in Run.EpicSpell.KINDS:
+		epics[active] = effect
+	elif not effect.is_empty():
+		return false
+	data.epics = epics
+	return true
+
+
 static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> void:
 	if target is Run:
 		# Avant les classements par statistique, seul le niveau courant était connu.
@@ -273,7 +318,7 @@ static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> voi
 			data._speedrun_ms = 0
 		data.get_or_add("_recent_dodges", target.motion._recent_dodges)
 		data.get_or_add("_airstyle_draws", target.jumps._airstyle_draws)
-		for key in ["guidance_enabled", "epic", "super_shield_charges", "super_spring_charges",
+		for key in ["guidance_enabled", "super_shield_charges", "super_spring_charges",
 				"airstyle_count", "airstyle_figures", "airstyle_rarity", "airstyle_reward", "airstyle_pending"]:
 			data.get_or_add(key, target.get(key))
 		if not data.has("_jump_start_height") and data.get("_jump_scale") is float:
@@ -296,7 +341,17 @@ static func _restore_field(target: RefCounted, field: Dictionary, data: Dictiona
 	if not data.has(key):
 		return false
 	var value = data[key]
-	if key == "_pending_bosses":
+	if key == "attack_spells":
+		if not value is Array:
+			return false
+		for state in value:
+			if not state is Dictionary or state.get("kind") not in Run.AttackSpell.KINDS:
+				return false
+			var shot := Run.AttackSpell.new(state.kind, target)
+			if not _restore(shot, state):
+				return false
+			current.append(shot)
+	elif key == "_pending_bosses":
 		if not value is PackedInt32Array:
 			return false
 		for lap in value:
@@ -367,9 +422,6 @@ static func _component(target: RefCounted, key: String, data: Dictionary) -> Ref
 					return boss
 		"_toll": return Run.Toll.new(1)
 		"_alien_transport": return Run.AlienRide.new()
-		"attack_spell":
-			if data.get("kind") in Run.AttackSpell.KINDS:
-				return Run.AttackSpell.new(data.kind, target)
 		"course": return SnowCourse.new(0.0, 0.0, 0.0)
 		"crash_lot": return Lots.CrashLot.new()
 	return null

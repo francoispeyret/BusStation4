@@ -26,10 +26,12 @@ static func describe(state: Run, driving: bool, mode: String, gamepad: GamepadUI
 		if state.health <= 0.0:
 			var partner: Run = state.teammate()
 			return "Retour au prochain quai desservi" if partner.health > 0.0 else ""
+	if state.can_rabbit_jump():
+		var rabbit := state.epics.ultra_rabbit
+		var command := "Pouvoir" if state.spell_queue.is_empty() else "Frein + pouvoir"
+		return "Lapin · %s pour ressauter · %d s" % [command, ceili(rabbit.duration - rabbit.age)]
 	if state.can_double_jump():
 		return "Double saut · Rappuie sur le pouvoir"
-	if state.can_rabbit_jump():
-		return "Lapin · Pouvoir pour ressauter · %d s" % ceili(state.epic.duration - state.epic.age)
 	if state.can_spin:
 		return "← → Tonneau · ↑ ↓ Salto · Drift 360°"
 	var alien_transport := state.alien_transport_active()

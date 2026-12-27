@@ -76,14 +76,26 @@ func _test_queue() -> void:
 	_check(run.spell_queue == ["balloon", AttackSpell.EAGLE, AttackSpell.SAW] and run.attack_spell == null
 		and run.objects.size() == 1, "Les deux pouvoirs sont stockés et une file pleine laisse le suivant sur la chaussée.")
 	run.objects.clear()
-	_check(run.release_spell() and run.active_spell == "balloon" and not run.release_spell(),
-		"Le premier sort garde la priorité sur la scie et l’aigle.")
-	_drive(run, Run.BALLOON_SECONDS + Run.SPELL_FINISH_SECONDS + FRAME * 2.0)
-	_check(run.release_spell() and run.attack_spell != null and run.attack_spell.kind == AttackSpell.EAGLE
-		and not run.release_spell(), "La file lance l’aigle et attend la fin de son vol.")
-	_drive(run, AttackSpell.EAGLE_SECONDS + Run.SPELL_FINISH_SECONDS + FRAME * 2.0)
-	_check(run.spell_queue == [AttackSpell.SAW] and run.release_spell() and run.active_spell == AttackSpell.SAW,
-		"Un aigle qui termine son vol libère sa place devant la scie.")
+	_check(run.release_spell() and run.balloon_elapsed >= 0.0, "Le ballon se déploie en premier.")
+	_drive(run, 0.25)
+	_check(run.release_spell() and run.release_spell() and not run.release_spell()
+		and run.attack_spells.size() == 2 and run.attack_spells[0].kind == AttackSpell.EAGLE
+		and run.attack_spells[1].kind == AttackSpell.SAW and run.spell_queue.is_empty(),
+		"L’aigle et la scie partent sur deux appuis consécutifs pendant le vol du ballon.")
+	_drive(run, 0.1)
+	var copy := Snapshot.decode(Snapshot.encode(run))
+	_check(copy != null and copy.attack_spells.size() == 2 and copy.balloon_elapsed == run.balloon_elapsed,
+		"Les deux tirs et le ballon reprennent en même temps.")
+	if copy == null:
+		return
+	for player in [run, copy]:
+		_drive(player, AttackSpell.SAW_SECONDS)
+		_check(player.attack_spells.size() == 1 and player.attack_spell.kind == AttackSpell.EAGLE
+			and player.balloon_elapsed > 0.0, "Seule la scie expire en premier.")
+		_drive(player, 1.5)
+		_check(player.attack_spells.is_empty() and player.balloon_elapsed < 0.0 and player.spell_completed == 3,
+			"Chaque tir termine son vol sans consommer une autre charge.")
+	_check(Snapshot.encode(run) == Snapshot.encode(copy), "La salve reste déterministe après reprise.")
 
 
 func _test_saw() -> void:
@@ -328,7 +340,7 @@ func _test_beach_ball() -> void:
 	var car := run._traffic.add_vehicle("car", -1, 0.0, _relative_z(run, 48.0))
 	car.swerve_at = -1.0
 	var bus := run._traffic.add_vehicle("bus", 1, 0.0, _relative_z(run, 64.0))
-	_check(run.release_spell() and not run.release_spell() and run.attack_spell != null,
+	_check(run.release_spell() and run.spell_queue == ["balloon"] and run.attack_spell != null,
 		"Le ballon de plage part devant le bus sans activer le ballon rouge.")
 	var shot := run.attack_spell
 	if shot == null:
@@ -340,7 +352,7 @@ func _test_beach_ball() -> void:
 			"Le ballon rebondit dans la voie du départ même si le bus se déplace.")
 		_drive(run, 0.35)
 		_check(is_equal_approx(shot.position.y, AttackSpell.BALL_RADIUS), "Le ballon retombe sur la chaussée.")
-	_drive(run, Run.SPELL_FINISH_SECONDS + FRAME * 2.0)
+	_drive(run, FRAME * 2.0)
 	_check(barrier.get("collected", false) and car.get("destroyed", false)
 		and not adjacent.get("collected", false) and not repair.get("collected", false)
 		and not bus.get("destroyed", false), "Le tir épargne la voie voisine, les bonus et les poids lourds.")

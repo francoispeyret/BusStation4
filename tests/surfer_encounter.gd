@@ -330,20 +330,20 @@ func _test_reserve() -> void:
 	var combo := run.combo_hundredths
 	run.spawns.add_object(run.lane_x, 0.45, Surfer.BALL)
 	_drive(run, 1.2)
-	_check(run.objects.size() == 1 and run.spell_queue == [Surfer.BALL] and run.active_spell.is_empty()
+	_check(run.objects.size() == 1 and run.spell_queue == [Surfer.BALL]
 		and boss.projectiles.is_empty() and run.combo_hundredths == combo,
 		"Le premier ballon attend le lancer. Une file pleine laisse le second sur la route sans bonus.")
 	_check(run.release_spell() and not run.release_spell() and boss.projectiles.size() == 1,
 		"Un seul ballon part malgré deux appuis.")
 	_drive(run, Surfer.RETURN_SECONDS * 0.5)
-	_check(absf(run.spell_progress - 0.5) < 0.03 and run.objects.size() == 1,
-		"L’anneau suit le vol et le ballon actif occupe sa place.")
-	_drive(run, Surfer.RETURN_SECONDS * 0.5 + Run.SPELL_FINISH_SECONDS + 2.0 * FRAME)
-	_check(run.spell_completed == 1 and run.active_spell.is_empty() and run.objects.is_empty()
+	_check(boss.projectiles.size() == 1 and run.objects.is_empty() and run.spell_queue == [Surfer.BALL],
+		"Le second ballon peut être ramassé pendant le vol du premier.")
+	_drive(run, Surfer.RETURN_SECONDS * 0.5 + 2.0 * FRAME)
+	_check(run.spell_completed == 1 and run.objects.is_empty()
 		and run.spell_queue == [Surfer.BALL], "Le second ballon entre en réserve dès qu’une place se libère.")
 	run.start(41)
 	run.store_spell(Surfer.BALL)
-	_check(not run.release_spell() and run.spell_queue == [Surfer.BALL] and run.active_spell.is_empty(),
+	_check(not run.release_spell() and run.spell_queue == [Surfer.BALL],
 		"Avant de vaincre Brice, le ballon ne peut pas être lancé sur la route.")
 
 
@@ -438,7 +438,7 @@ func _test_road_reward() -> void:
 		run.step(FRAME, 0.0, false)
 		if run.spell_queue.has(Surfer.BALL):
 			break
-	_check(run.spell_queue == [Surfer.BALL] and run.active_spell.is_empty() and not ball in run.objects,
+	_check(run.spell_queue == [Surfer.BALL] and not ball in run.objects,
 		"Le ballon de route attend sur le toit après le ramassage.")
 	_check(run.spawns.roll_loot(50.0, [Surfer.BALL]).is_empty()
 		and run.spawns.roll_loot(400.0, [Surfer.BALL]) == Surfer.BALL,
@@ -521,7 +521,7 @@ func _test_coop(index: int) -> void:
 		and other.spell_queue.is_empty() and boss.projectiles.is_empty() and driver.objects.is_empty(),
 		"Seul le pilote %d qui a ramassé le ballon peut le lancer." % (index + 1))
 	coop.step(FRAME, IDLE, 1 << index)
-	for _frame in ceili((Surfer.RETURN_SECONDS + Run.SPELL_FINISH_SECONDS + FRAME) / FRAME):
+	for _frame in ceili((Surfer.RETURN_SECONDS + FRAME) / FRAME):
 		coop.step(FRAME, IDLE)
 	_check(events.count("spell_surfer_ball") == 1 and boss.health == boss.max_health - 1
 		and player.spell_queue.is_empty(), "Le pilote %d renvoie une fois le ballon partagé." % (index + 1))

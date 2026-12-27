@@ -93,7 +93,7 @@ func hit_boss_projectile(damage := 0.25, event_kind := "boss_player_hit") -> voi
 func consume_shield() -> bool:
 	var run := current_run()
 	var partner = run.teammate()
-	if run.epic.get("kind") == "ultra_turtle" or (partner != null and partner.epic.get("kind") == "ultra_turtle"):
+	if "ultra_turtle" in run.epics or (partner != null and "ultra_turtle" in partner.epics):
 		return true
 	if not run.shield_active:
 		return false

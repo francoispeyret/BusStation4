@@ -4,13 +4,35 @@ const Keyboard := preload("res://ui/keyboard_bindings.gd")
 const SPELL_ACTION := &"release_spell"
 const RIGHT_SPELL_ACTION := &"release_spell_right"
 
+# Rejouer un appui par pas, même quand plusieurs arrivent dans la même image
+# ou le même lot de messages LAN. Six appuis suffisent pour trois doubles sauts.
+class SpellPresses:
+	const LIMIT := 6
+	var pending: Array[bool] = []
+	var brake := false
+
+	func record(braking: bool) -> void:
+		if pending.size() < LIMIT:
+			pending.append(braking)
+
+	func consume() -> bool:
+		if pending.is_empty():
+			return false
+		brake = pending.pop_front()
+		return true
+
+	func clear() -> void:
+		pending.clear()
+		brake = false
+
+
 var keyboard_player := -1
 var gamepad := -1
 
 var _keys: Dictionary[Key, int] = {}
 var _previous_slowdown := false
 var _stop_requested := false
-var _spell_requested := false
+var _spell_presses := SpellPresses.new()
 var _dodge_requested := 0
 var _bindings: Dictionary = {}
 
@@ -28,11 +50,11 @@ func observe(event: InputEvent, enabled: bool) -> void:
 			_dodge_requested = direction
 	if enabled and is_spell_event(event):
 		if event is InputEventJoypadButton and gamepad >= 0 and event.device == gamepad:
-			_spell_requested = true
+			_spell_presses.record(_strength(4) > 0.0)
 		elif event is InputEventKey and _uses_keyboard():
 			var action := RIGHT_SPELL_ACTION if keyboard_player == 1 else SPELL_ACTION
 			if keyboard_player == -1 or event.is_action_pressed(action):
-				_spell_requested = true
+				_spell_presses.record(_strength(4) > 0.0)
 	if not event is InputEventKey or not _uses_keyboard():
 		return
 	# Deux touches d’une même action peuvent être maintenues indépendamment.
@@ -51,7 +73,7 @@ func sample(enabled: bool) -> Vector4:
 	if not enabled:
 		_previous_slowdown = false
 		_stop_requested = false
-		_spell_requested = false
+		_spell_presses.clear()
 		_dodge_requested = 0
 		return Vector4.ZERO
 	var slowdown := _strength(2)
@@ -69,16 +91,18 @@ func consume_dodge_request() -> int:
 
 
 func consume_spell_request() -> bool:
-	var requested := _spell_requested
-	_spell_requested = false
-	return requested
+	return _spell_presses.consume()
+
+
+func spell_braking() -> bool:
+	return _spell_presses.brake
 
 
 func reset() -> void:
 	_keys.clear()
 	_previous_slowdown = false
 	_stop_requested = false
-	_spell_requested = false
+	_spell_presses.clear()
 	_dodge_requested = 0
 
 

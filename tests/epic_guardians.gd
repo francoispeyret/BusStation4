@@ -90,23 +90,27 @@ func _coop() -> void:
 	_quiet(race.camera_run())
 	_road.set_partner(race.players[1], "alpin")
 	race.players[0].store_spell("ultra_turtle")
+	race.players[0].store_spell("ultra_rabbit")
 	race.players[1].store_spell("ultra_cat")
-	for tick in 48:
-		race.step(FRAME, [Vector4.ZERO, Vector4.ZERO], 3 if tick == 0 else 0)
+	race.step(FRAME, [Vector4.ZERO, Vector4.ZERO], 3)
+	race.step(FRAME, [Vector4.ZERO, Vector4.ZERO], 1)
+	for tick in 46:
+		race.step(FRAME, [Vector4.ZERO, Vector4.ZERO])
 	_road.render_run(race.camera_run())
 	var models := _view._models
-	_check(models.ultra_turtle0.visible and models.ultra_cat1.visible
+	_check(models.ultra_turtle0.visible and models.ultra_rabbit0.visible and models.ultra_cat1.visible
 		and models.armor0.visible and models.armor1.visible and models.armor0.position.x < models.armor1.position.x,
-		"La tortue de J1 protège les deux bus pendant les tirs de J2")
+		"La tortue de J1 protège les deux bus pendant le saut du lapin et les tirs de J2")
 	await _capture("coop_guardians")
 	var pose: Transform3D = models.armor1.transform
 	var copy := Snapshot.decode_coop(Snapshot.encode_coop(race))
-	_check(copy != null, "Reprise avec deux invocations")
+	_check(copy != null, "Reprise avec trois invocations")
 	if copy:
 		_road.set_partner(copy.players[1], "alpin")
 		_road.render_run(copy.camera_run())
-		_check(models.armor1.transform.is_equal_approx(pose) and models.ultra_cat1.visible,
-			"La reprise retrouve les deux effets aux mêmes positions")
+		_check(models.armor1.transform.is_equal_approx(pose) and models.ultra_cat1.visible
+			and models.ultra_turtle0.visible and models.ultra_rabbit0.visible,
+			"La reprise conserve les trois invocations et la position de la carapace")
 	_road.clear_partner()
 	_road.render_run(race.camera_run(), true)
 	_check(not _view._fx.visible and models.values().all(func(node): return not node.visible),

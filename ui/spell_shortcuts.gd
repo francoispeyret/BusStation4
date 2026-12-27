@@ -20,7 +20,7 @@ const TITLES := {
 
 func handle_input(event: InputEvent, run: Run) -> bool:
 	if not event.is_pressed() or event.is_echo() or run.player_count != 1 or run.phase != "driving" \
-			or run.finished or run.spell_queue.is_empty() or run.alien_transport_active():
+			or run.finished or run.spell_queue.is_empty():
 		return false
 	var swap: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_Y
 	if event is InputEventKey:
@@ -34,11 +34,9 @@ func handle_input(event: InputEvent, run: Run) -> bool:
 		swap = key == KEY_TAB
 		var index := int(key) - KEY_1
 		if index >= 0 and index < run.spell_queue.size() and run.talent_ranks.get("direct", 0) > 0:
-			if run.active_spell.is_empty() or (index == 0 and (run.can_double_jump() or run.can_rabbit_jump())):
-				run.release_spell(index)
+			run.release_spell(index)
 			return true
 	if swap and run.talent_ranks.get("swap", 0) > 0:
-		if run.active_spell.is_empty() and run.spell_queue.size() > 1:
-			run.swap_spell()
+		run.swap_spell()
 		return true
 	return false

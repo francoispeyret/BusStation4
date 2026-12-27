@@ -235,6 +235,7 @@ func tick(delta: float, driving: bool) -> void:
 			input[player] = driver.sample(state.accepts_controls())
 			dodges[player] = driver.consume_dodge_request()
 			if driver.consume_spell_request():
+				input[player].y = float(driver.spell_braking())
 				spell_presses |= 1 << player
 	session.tick(delta, input, spell_presses, dodges)
 

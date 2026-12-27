@@ -43,6 +43,7 @@ func _test() -> void:
 	_road.set_detail(0)
 	for kind: String in ["ultra_ram", "ultra_whale", "ultra_moth", "ultra_butterfly", "ultra_fennec"]:
 		await _solo(kind)
+	_combined()
 	await _coop()
 	_road.free()
 	if not _failed:
@@ -65,7 +66,7 @@ func _solo(kind: String) -> void:
 		run.step(FRAME, 0, false)
 	_road.render_run(run)
 	var fauna := _road._epic_fauna
-	var cast := fauna._casts[0]
+	var cast := fauna._casts.get(kind + "_0") as Node3D
 	if not cast:
 		_check(false, "Modèle manquant pour " + kind)
 		return
@@ -130,6 +131,29 @@ func _solo(kind: String) -> void:
 		and (not light._sand_bank or not light._sand_bank.visible), "Disparition complète de " + kind)
 
 
+func _combined() -> void:
+	var run := Run.new(true, false)
+	run.start(23)
+	_clear(run)
+	for kind in ["ultra_fennec", "ultra_moth", "ultra_butterfly"]:
+		_check(run.store_spell(kind) and run.release_spell(), "Invocation en série de " + kind)
+	for tick in 36:
+		run.step(FRAME, 0, false)
+	_road.render_run(run)
+	var casts := _road._epic_fauna._casts
+	var night := casts.ultra_moth_0.get_child(0) as Node3D
+	var day := casts.ultra_butterfly_0.get_child(0) as Node3D
+	_check(night.is_visible_in_tree() and day.is_visible_in_tree() and night.position.distance_to(day.position) > 5.0,
+		"Les deux papillons volent de part et d’autre du même bus")
+	_check(casts.ultra_fennec_0.visible and _road._stage.daylight.sandstorm == 1.0,
+		"Le fennec maintient sa tempête pendant les deux invocations suivantes")
+	for tick in 24:
+		run.step(0.2, 0, false)
+	_road.render_run(run)
+	_check(not casts.ultra_fennec_0.visible and _road._stage.daylight.sandstorm == 0.0
+		and night.is_visible_in_tree() and day.is_visible_in_tree(), "Seule la tempête prend fin après cinq secondes")
+
+
 func _coop() -> void:
 	var race := Coop.new()
 	race.start(72)
@@ -145,20 +169,20 @@ func _coop() -> void:
 		race.step(FRAME, IDLE, 3 if tick == 0 else 0)
 	_road.render_run(driver)
 	var fauna := _road._epic_fauna
-	var second := fauna._casts[1]
-	_check(second != null and second.visible and fauna._casts[0].visible and _road._stage.daylight.sandstorm == 1.0,
+	var second := fauna._casts.get("ultra_fennec_1") as Node3D
+	_check(second != null and second.visible and fauna._casts.ultra_fennec_0.visible and _road._stage.daylight.sandstorm == 1.0,
 		"Les effets identiques des deux joueurs coexistent")
 	if second != null:
-		var first := fauna._casts[0].get_child(0) as Node3D
+		var first := fauna._casts.ultra_fennec_0.get_child(0) as Node3D
 		var other := second.get_child(0) as Node3D
 		_check(other.position.z < first.position.z - 6.0, "Le second fennec suit la profondeur de J2")
 		_road.render_run(driver)
-		_check(fauna._casts[1] == second, "Les deux modèles sont conservés entre les images")
+		_check(fauna._casts.ultra_fennec_1 == second, "Les deux modèles sont conservés entre les images")
 	await _capture("fennecs_coop")
 	driver.spells.clear()
 	_road.render_run(driver)
 	_check(_road._stage.daylight.sandstorm == 1.0 and _road._stage.daylight.environment.fog_depth_begin > 25.0
-		and not fauna._casts[0].visible and second.visible, "J2 entretient la tempête sans masquer le bus de tête")
+		and not fauna._casts.ultra_fennec_0.visible and second.visible, "J2 entretient la tempête sans masquer le bus de tête")
 	_road.clear_partner()
 
 

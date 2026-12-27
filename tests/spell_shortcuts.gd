@@ -71,14 +71,14 @@ func _test() -> void:
 	_check(not bar.handle_input(conflict, run), "Le raccourci de freinage personnalisé reste prioritaire")
 	InputMap.action_erase_event("brake", conflict)
 	_check(not bar.handle_input(_key(KEY_4), run), "Pas de quatrième emplacement")
-	_check(bar.handle_input(_key(KEY_3), run) and run.active_spell == "alien", "La touche 3 déclenche le dernier pouvoir")
+	_check(bar.handle_input(_key(KEY_3), run) and run.alien_transport_active(), "La touche 3 déclenche le dernier pouvoir")
 
 	run.start(23, false, 0.0, 0.0, {"direct": 1, "capacity": 1})
 	run.store_spell("balloon")
 	run.store_spell("snowflake")
 	await process_frame
 	_check(not bar.handle_input(_key(KEY_TAB), run), "Pas de permutation sans achat")
-	_check(bar.handle_input(_key(KEY_2), run) and run.active_spell == "snowflake" \
+	_check(bar.handle_input(_key(KEY_2), run) and not run.snowplow.is_empty() \
 			and run.spell_queue.back() == "balloon", "La deuxième touche vise le bon pouvoir")
 	run.start(23, false, 0.0, 0.0, {"swap": 1, "capacity": 1})
 	run.store_spell("balloon")
@@ -100,7 +100,7 @@ func _test() -> void:
 	_check(Shortcuts.TITLES[Run.Surfer.BALL] == "Ballon de plage"
 		and stack._icons[1].mesh == Stack.Models.SurferBall.projectile()
 		and stack._icons[1].mesh != stack._icons[0].mesh, "Le ballon de plage se distingue du ballon de vol.")
-	_check(bar.handle_input(_key(KEY_2), run) and run.active_spell == Run.Surfer.BALL
+	_check(bar.handle_input(_key(KEY_2), run) and run.spell_queue == ["balloon"]
 		and run.spell_queue.back() == "balloon" and run.boss.projectiles.size() == 1,
 		"L’accès direct renvoie le ballon de plage et conserve le ballon de vol.")
 	_test_power_icons(run, stack, bar, model)
@@ -128,8 +128,9 @@ func _test_power_icons(run: Run, stack: Stack, bar: Shortcuts, model: Dictionary
 	run.store_spell("bike")
 	run.store_spell("double_jump")
 	_check(bar.handle_input(_key(KEY_2), run) and run.can_double_jump()
-		and bar.handle_input(_key(KEY_2), run) and run.can_double_jump(),
-		"Après la première impulsion, seul le saut en tête de file reste accessible.")
+		and bar.handle_input(_key(KEY_2), run) and run.can_double_jump() and run.attack_spell != null
+		and run.attack_spell.kind == "bike" and run.spell_queue == ["jump"],
+		"La touche 2 lance le vélo en vol tout en conservant la seconde impulsion.")
 	_check(bar.handle_input(_key(KEY_1), run) and not run.can_double_jump(),
 		"Le raccourci direct permet de ressauter une fois en vol.")
 

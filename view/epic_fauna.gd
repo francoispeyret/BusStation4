@@ -26,7 +26,7 @@ const RAM_FORMATION := [Vector2(0, -2.0), Vector2(-1.9, -0.75), Vector2(1.9, -0.
 
 var pool_paint := ShaderMaterial.new()
 var _fx := Fx.new()
-var _casts: Array[Node3D] = [null, null]
+var _casts: Dictionary[String, Node3D] = {}
 
 
 class Companion extends Node3D:
@@ -81,15 +81,11 @@ func _ready() -> void:
 
 
 func _cast(index: int, kind: String) -> Node3D:
-	var cast := _casts[index]
 	var label := "%s_%d" % [kind, index]
-	if cast != null and cast.name != label:
-		cast.hide()
-		cast.queue_free()
-		cast = null
+	var cast := _casts.get(label) as Node3D
 	if cast == null:
 		cast = Node3D.new()
-		_casts[index] = cast
+		_casts[label] = cast
 		cast.name = label
 		add_child(cast)
 		for i in (RAM_FORMATION.size() if kind == "ultra_ram" else 1):
@@ -99,32 +95,34 @@ func _cast(index: int, kind: String) -> Node3D:
 
 
 func render_run(run, camera: Camera3D, showroom: bool, reduced: bool) -> void:
-	var visible_casts := 0
+	var visible_casts: Array[Node3D] = []
 	_fx.begin_frame()
 	if not showroom:
 		for player in run.contact_drivers():
-			var state: Dictionary = player.epic
-			if not state.is_empty() and state.kind in MODELS:
-				var cast := _cast(player.player_index, state.kind)
+			for kind: String in player.epics:
+				if kind not in MODELS:
+					continue
+				var state: Dictionary = player.epics[kind]
+				var cast := _cast(player.player_index, kind)
 				var pose := cast.get_child(0) as Companion
-				visible_casts |= 1 << player.player_index
+				visible_casts.append(cast)
 				# L'invocation et la disparition suivent la durée réelle du sort, pause comprise.
 				var power := smoothstep(0.0, 0.26, state.age) * smoothstep(0.0, 0.32, state.duration - state.age)
 				power = maxf(power, 0.001)
-				match state.kind:
+				match kind:
 					"ultra_ram":
 						_herd(cast, state, run.road_z, camera, reduced, power)
 					"ultra_whale":
 						_whale(pose, state, run.road_z, camera, reduced, power)
 					"ultra_fennec":
-						_cyclone(pose, player, run.road_z, camera, reduced, power)
+						_cyclone(pose, player, state, run.road_z, camera, reduced, power)
 					_:
-						_wings(pose, player, run, camera, reduced, power)
+						_wings(pose, player, state, run, camera, reduced, power)
 			if not reduced:
 				_impacts(run.road_z, player, camera)
-	for index in _casts.size():
-		if _casts[index] != null and not (visible_casts & (1 << index)):
-			_casts[index].hide()
+	for label in _casts:
+		if _casts[label] not in visible_casts:
+			_casts[label].hide()
 	_fx.end_frame()
 
 
@@ -157,12 +155,11 @@ func _whale(whale: Companion, state: Dictionary, road_z: float, camera: Camera3D
 	whale.tsunami.slide(whale, state, road_z, camera, reduced, power, _fx)
 
 
-func _wings(insect: Companion, player, run, camera: Camera3D, reduced: bool, power: float) -> void:
-	var state: Dictionary = player.epic
+func _wings(insect: Companion, player, state: Dictionary, run, camera: Camera3D, reduced: bool, power: float) -> void:
 	var night: bool = state.kind == "ultra_moth"
 	var tint: Color = COLORS[state.kind]
 	var t: float = 0.0 if reduced else state.age
-	var lane: float = player.lane_x - 1.13 + 0.30 * sin(t * 2.2)
+	var lane: float = player.lane_x + (-1.13 if night else 1.13) + 0.30 * sin(t * 2.2)
 	var z: float = player.road_z - run.road_z + 4.5 + 1.55 * cos(t * 2.1)
 	var flap := sin(t * 12.0)
 	var lift := cos(t * 12.0)
@@ -212,8 +209,8 @@ func _wings(insect: Companion, player, run, camera: Camera3D, reduced: bool, pow
 		_fx._stamp(Fx.Form.STAR, point, 0.20 + 0.32 * pow(sin(i - t * 4.4), 2), color, (1.0 - p) * power)
 
 
-func _cyclone(fox: Companion, player, road_z: float, camera: Camera3D, reduced: bool, power: float) -> void:
-	var t: float = 0.0 if reduced else player.epic.age
+func _cyclone(fox: Companion, player, state: Dictionary, road_z: float, camera: Camera3D, reduced: bool, power: float) -> void:
+	var t: float = 0.0 if reduced else state.age
 	var base := BossActor.road_pose(road_z, player.lane_x, player.road_z - road_z, 0.08, camera)
 	var radius := 1.25 * Road.LANE_WIDTH
 	fox.cyclone.global_transform = base

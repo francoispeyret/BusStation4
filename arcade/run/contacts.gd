@@ -254,7 +254,7 @@ func _check_radar(object: Dictionary) -> void:
 		run.radar_speeding.emit(object.lane, run.world_driver().road_z + object.z)
 
 
-func clear_landing_zone() -> void:
+func clear_landing_zone(keep_pickups := false) -> void:
 	var run := current_run()
 	var driver = run.world_driver()
 	var partner = run.teammate()
@@ -262,7 +262,7 @@ func clear_landing_zone() -> void:
 	driver._traffic.clear_landing_zone(delta)
 	for index in range(driver._objects.size() - 1, -1, -1):
 		var item: Dictionary = driver._objects[index]
-		if absf(item.z + delta) < 8.0:
+		if absf(item.z + delta) < 8.0 and not (keep_pickups and is_pickup(item.type)):
 			_passed_objects.erase(item.id)
 			if partner != null:
 				partner.contacts._passed_objects.erase(item.id)

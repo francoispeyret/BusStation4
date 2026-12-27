@@ -40,7 +40,7 @@ func _state(run: Run) -> Array:
 	return [run.course_seed, run.time, run.distance, run.road_z, run.lane_x, run.world_heading, run.guidance_enabled,
 		run.speed, run.target_speed, run.health, run.score, run.scoring._bonus, run.combo_hundredths,
 		run.phase, run._phase_time, run.lap, run.difficulty_percent, run.peak_difficulty, run.speedrun_ms, run.lighting_time(),
-		run.objects, run.traffic, run._traffic.pattern_queue, run.impacts, run.tire_tracks.marks, run.spell_queue, run.spell_progress,
+		run.objects, run.traffic, run._traffic.pattern_queue, run.impacts, run.tire_tracks.marks, run.spell_queue, run.balloon_elapsed, run.epics,
 		run.passengers.aboard, run.passengers.entering, run.passengers.boarded, run.alien_ride,
 		run.spawns._loot_ready_z, run.powers.inherited, run.powers.victories, run.motion._dodge_progress,
 		run.spawns._next_road_item_z, run.spawns._recent_patterns, run.contacts._random_state,

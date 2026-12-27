@@ -69,7 +69,7 @@ func advance(dt: float, depth_command: float) -> void:
 		for object in run._objects:
 			object.z -= travel
 		travel = 0.0
-		_follow_driver(partner, run, dt, path, second, touching)
+		_follow_driver(partner, run, dt, path, second, touching, forced_braking)
 		_partner_motion_time += dt
 		if touching and contact.spark:
 			_record_coop_bump(contact, partner)
@@ -137,7 +137,7 @@ static func _move(run: Run, dt: float, path: float, placement: Vector2, touching
 	return travel
 
 
-static func _follow_driver(partner: Run, driver: Run, dt: float, path: float, placement: Vector2, touching: bool) -> void:
+static func _follow_driver(partner: Run, driver: Run, dt: float, path: float, placement: Vector2, touching: bool, driver_braking: bool) -> void:
 	partner.braking = driver.braking
 	partner._advance_clock(dt)
 	_decay_timers(partner, dt)
@@ -148,7 +148,7 @@ static func _follow_driver(partner: Run, driver: Run, dt: float, path: float, pl
 	partner.speed = driver.speed
 	partner.target_speed = driver.target_speed
 	partner.motion.update_drive_engine()
-	var travel := _move(partner, dt, path, placement, touching, forced_braking, driver.course_z())
+	var travel := _move(partner, dt, path, placement, touching, forced_braking or driver_braking, driver.course_z())
 	_finish_motion(partner, travel, forced_braking, dt)
 
 

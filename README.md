@@ -128,7 +128,7 @@ Une notification en bas à droite annonce chaque réussite et le bilan de fin de
 | Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. |
 | Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les touches **1 à 3**. |
 
-Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant gauche au milieu droit puis à l’arrière gauche. Seuls les emplacements occupés affichent un socle. L’anneau du premier socle s’éteint à mesure que le pouvoir s’épuise. Le socle disparaît ensuite et les pouvoirs suivants avancent.
+Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant gauche au milieu droit puis à l’arrière gauche. Seuls les emplacements occupés affichent un socle. Dès que vous lancez un pouvoir, sa place se libère et les suivants avancent. La deuxième impulsion du double saut reste sur le toit sous forme de saut simple.
 
 ## Sauvegarder et reprendre une course
 
@@ -235,19 +235,23 @@ Quand vous ramassez un objet, son icône glisse depuis le bord gauche de l’éc
 
 Les récompenses **AIRSTYLE** gardent une illustration plus grande sur la gauche. Leur animation dure 1,6 seconde. Un nuage de fumée laisse place à une explosion de la couleur du gain, accompagnée du son de sa rareté. La silhouette du pouvoir prend ses couleurs et un reflet la traverse. Le pouvoir est acquis dès l’atterrissage. Avec les animations réduites, toutes les icônes apparaissent en fondu.
 
-Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A / croix** à la manette pour lancer le premier. La **fusée** attend elle aussi votre signal. Elle propulse les deux bus sur 400 m et protège encore deux secondes après la poussée, sauf contre les bus et les camions.
+Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A / croix** à la manette pour lancer le premier. Chaque nouvel appui lance le sort suivant **sans délai**, même en plein saut, pendant une figure ou sous l’effet d’un autre pouvoir. Les touches **1 à 3** et la permutation restent disponibles avec les talents correspondants.
+
+Vous pouvez par exemple sauter, lancer une scie puis tirer un aigle avant de retomber. Les deux tirs continuent leur course. Des invocations différentes peuvent agir ensemble. Relancer la même invocation renouvelle sa durée.
+
+La **fusée** attend elle aussi votre signal. Elle propulse les deux bus sur 400 m et protège encore deux secondes après la poussée, sauf contre les bus et les camions.
 
 | Pouvoir | Utilisation |
 | --- | --- |
-| Saut et double saut | Décollez sans tremplin. Avec le double saut, rappuyez en vol pour repartir de l’altitude actuelle ou conservez le deuxième saut pour plus tard. |
+| Saut et double saut | En vol, chaque saut repart de votre altitude actuelle et prolonge votre série de figures. Avec le double saut, rappuyez aussitôt ou gardez la deuxième impulsion pour plus tard. |
 | Ressort et SUPER ressort | À 70 km/h, le saut dure 2,45 s et monte à 6,7 m. Même sous fusée, il reste limité à 7,5 m de haut et 120 m par impulsion. Une relance en vol peut atteindre 9 m. Le SUPER ressort agit sur trois sauts. |
-| Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Le warp avance de 100 m sur la même voie. En coop, les deux bus se téléportent ensemble et conservent leur écart. Les mètres sautés ne rapportent ni points de distance ni esquives. |
+| Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Un saut peut prendre le relais du ballon et inversement. Le warp avance de 100 m sur la même voie. En coop, les deux bus se téléportent ensemble et conservent leur écart. Les mètres sautés ne rapportent ni points de distance ni esquives. |
 | Protections | Le bouclier absorbe un choc, le SUPER bouclier doré en absorbe trois. Le pare-choc ajoute un cœur bonus en forme de bouclier dans la barre de vie. |
 | Vélo et SUPER vélo | Le vélo retombe 50 m plus loin sur une largeur de deux voies. Le SUPER vélo balaie une voie sur 100 m en épargnant les bonus et les pare-chocs. |
 | Scie et SUPER scie | La scie rebondit sur les bords de la chaussée. La SUPER scie lance deux lames à 45° de chaque côté. |
 | Aigles | L’aigle poursuit une cible. Le SUPER aigle bleu peut toucher trois cibles à la suite et le MÉGA aigle de feu jusqu’à cinq. |
 | Aimant et SUPER aimant | Pendant 3 s, l’aimant suit le bus et attire les bonus dans un cercle de cinq voies de diamètre. En coop, les pilotes les reçoivent à tour de rôle, en commençant par le lanceur. Les sorts en trop disparaissent. Le SUPER aimant retire aussi les obstacles et les véhicules. |
-| Flocon et OVNI | Le flocon lance un chasse-neige qui dégage 80 m sur deux voies de large. Il reste dans l’axe du bus au moment du lancement. L’OVNI dépose les pilotes en fin de tour, hors combat. |
+| Flocon et OVNI | Le flocon lance un chasse-neige qui dégage 80 m sur deux voies de large. Il reste dans l’axe du bus au moment du lancement. L’OVNI dépose les pilotes en fin de tour, hors combat. Vous pouvez tirer depuis la soucoupe. Un autre type de sort interrompt le transport des deux bus. |
 
 Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à la fois. La priorité va à l’hypnose qui inverse les commandes, puis à l’amortisseur qui réduit les sauts et protège des nids-de-poule, au ressort simple et enfin au bouclier simple. En plein double saut, la seconde impulsion reste prioritaire.
 
@@ -263,7 +267,7 @@ Une fois [débloqués](#débloquer-les-pouvoirs), les sorts épiques se gagnent 
 | ULTRA papillon | Les paillettes du papillon de jour font fondre les obstacles dans la chaussée pendant 10 s. |
 | ULTRA tortue | Une carapace protège les deux bus pendant 6 s. Chaque pilote récupère un quart de cœur toutes les demi-secondes. |
 | ULTRA chat | Pendant 6 s, le chat lance des balles depuis le bord de l’écran sur les obstacles et les véhicules. |
-| ULTRA lapin | Décollez puis rappuyez sur **Lancer un sort** pour ressauter à volonté pendant 10 s, même en vol. Le ressort est inclus. Les relances aériennes prolongent votre série sans multiplier les points de décollage. |
+| ULTRA lapin | Pendant 10 s, **Lancer un sort** utilise le prochain pouvoir ou vous fait rebondir si le toit est vide. Utilisez **Frein + Lancer un sort** pour rebondir sans toucher à la réserve. Le ressort est inclus. Les relances en vol prolongent votre série sans multiplier les points de décollage. |
 | ULTRA fennec | Un brouillard de sable enveloppe la route pendant 5 s. Le cyclone large de deux voies et demie emporte les obstacles et les véhicules à moins de 10 m du bus. |
 | ULTRA baleine | La baleine glisse sur 150 m entre deux déferlantes. Elle laisse les bonus et les tremplins en place et remplace chaque obstacle par une flaque d’eau. |
 | GIGA aigle | Un griffon géant porte un nain qui abat son marteau et foudroie les ennemis pendant 5 s. |

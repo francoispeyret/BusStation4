@@ -234,6 +234,8 @@ func _test_session() -> bool:
 		return false
 	if not await _test_airstyle(host, guest, neutral):
 		return false
+	if not await _test_spell_burst(host, guest, neutral):
+		return false
 	if not await _test_epic(host, guest, neutral):
 		return false
 	host.request_action("end")
@@ -447,7 +449,7 @@ func _test_magnet_jump(host: Session, guest: Session, neutral: Array[Vector4]) -
 		return false
 	for cast in 3:
 		guest.tick(STEP, neutral, 2)
-		if not _check(await _until(func(): return host._remote_spell_requested), "activation de J2"):
+		if not _check(await _until(func(): return not host._remote_spell_presses.pending.is_empty()), "activation de J2"):
 			return false
 		host.tick(STEP, neutral.duplicate(), 1 if cast == 1 else 0)
 		for frame in 7:
@@ -479,7 +481,7 @@ func _test_magnet_jump(host: Session, guest: Session, neutral: Array[Vector4]) -
 	var replay := guest.race.players[1]
 	if not _check(a != null and b != null and a.twin != null and b.twin != null
 			and a.position == b.position and a.twin.position == b.twin.position
-			and jumper.active_spell == "jump" and jumper.active_spell == replay.active_spell
+			and jumper.spell_queue.is_empty() and jumper.spell_queue == replay.spell_queue
 			and jumper.jump_height > 0.0 and jumper.jump_height == replay.jump_height,
 			"les deux postes suivent les deux scies de J1 et la deuxième impulsion de J2"):
 		return false
@@ -595,7 +597,7 @@ func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -
 		return guest.race.players[1].spell_queue == [Run.Surfer.BALL]), "ballon en réserve chez l’invité"):
 		return false
 	guest.tick(STEP, neutral, 2)
-	if not _check(await _until(func(): return host._remote_spell_requested), "lancer demandé par l’invité"):
+	if not _check(await _until(func(): return not host._remote_spell_presses.pending.is_empty()), "lancer demandé par l’invité"):
 		return false
 	const MID_FLIGHT := 24
 	for frame in MID_FLIGHT:
@@ -606,11 +608,11 @@ func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -
 		guest.tick(STEP, neutral)
 		return b.time == a.time), "rattrapage du tir de J2"):
 		return false
-	if not _check(a.active_spell == Run.Surfer.BALL and a.spell_progress == b.spell_progress
+	if not _check(a.spell_queue.is_empty() and b.spell_queue.is_empty()
 			and a.boss.projectiles.size() == 1 and a.boss.projectiles == b.boss.projectiles,
-			"les deux postes partagent la trajectoire du renvoi et sa jauge"):
+			"les deux postes libèrent le socle dès le renvoi et partagent la trajectoire"):
 		return false
-	for frame in ceili((Run.Surfer.RETURN_SECONDS + Run.SPELL_FINISH_SECONDS) / STEP) + 2 - MID_FLIGHT:
+	for frame in ceili(Run.Surfer.RETURN_SECONDS / STEP) + 2 - MID_FLIGHT:
 		host.tick(STEP, neutral.duplicate())
 	host.request_action("pause")
 	if not _check(await _until(func():
@@ -645,7 +647,7 @@ func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -
 		return b.spell_queue == [Run.Surfer.BALL]), "ramassage du ballon après la victoire"):
 		return false
 	guest.tick(STEP, neutral, 2)
-	if not _check(await _until(func(): return host._remote_spell_requested), "tir sur la route demandé par J2"):
+	if not _check(await _until(func(): return not host._remote_spell_presses.pending.is_empty()), "tir sur la route demandé par J2"):
 		return false
 	for frame in 55:
 		host.tick(STEP, neutral.duplicate())
@@ -655,7 +657,7 @@ func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -
 		return guest.paused), "rejeu du premier rebond"):
 		return false
 	return _check(a.boss == null and b.boss == null and a.attack_spell != null and b.attack_spell != null
-		and a.attack_spell.position == b.attack_spell.position and a.spell_progress == b.spell_progress,
+		and a.attack_spell.position == b.attack_spell.position and a.attack_spell.progress == b.attack_spell.progress,
 		"Les deux postes partagent la position du ballon après son premier rebond sur la route.")
 
 
@@ -695,7 +697,7 @@ func _test_airstyle(host: Session, guest: Session, neutral: Array[Vector4]) -> b
 				"les deux postes avancent chaque joueur de 100 m"):
 			return false
 	guest.tick(STEP, neutral, 2)
-	if not _check(await _until(func(): return host._remote_spell_requested), "saut de J2"):
+	if not _check(await _until(func(): return not host._remote_spell_presses.pending.is_empty()), "saut de J2"):
 		return false
 	host.tick(STEP, neutral.duplicate(), 1)
 	# Trois 360° pour J1 et quatre pour J2 dans le même vol.
@@ -749,6 +751,42 @@ func _test_airstyle(host: Session, guest: Session, neutral: Array[Vector4]) -> b
 		"les deux postes rejouent les mêmes tirages, files de pouvoirs et effets automatiques")
 
 
+func _test_spell_burst(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
+	for peer: Session in [host, guest]:
+		peer.race.start(42)
+		var driver := peer.race.camera_run()
+		driver.spawns.clear_objects()
+		driver.spawns._next_road_item_z = INF
+		peer.race.players[1].contacts.encounter({"type": "hypnosis"})
+		for kind in ["jump", "super_saw", "bike"]:
+			peer.race.players[1].store_spell(kind)
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour les appuis rapides de J2"):
+		return false
+	guest.tick(STEP, [Vector4.ZERO, Vector4(0, 1, 0, 0)], 2)
+	for press in 3:
+		guest.tick(STEP, neutral, 2)
+	if not _check(await _until(func(): return host._remote_spell_presses.pending.size() == 4),
+			"quatre demandes de J2 reçues avant le prochain pas de l’hôte"):
+		return false
+	host.tick(STEP, neutral.duplicate())
+	if not _check(host.race.players[1].hypnosis_distance_remaining == 0.0
+			and host.race.players[1].spell_queue.size() == 3, "seul le premier appui inclut le frein"):
+		return false
+	for remaining in [2, 1, 0]:
+		host.tick(STEP, neutral.duplicate())
+		if not _check(host.race.players[1].spell_queue.size() == remaining, "un appui rejoué par pas de l’hôte"):
+			return false
+	host.request_action("pause")
+	return _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused) and host.race.players[1].jump_height > 0.0
+		and host.race.players[1].attack_spells.size() == 2 and Snapshot.encode_coop(host.race) == Snapshot.encode_coop(guest.race),
+		"le saut et les deux tirs en vol de J2 donnent le même résultat sur les deux postes")
+
+
 func _test_epic(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
 	for peer: Session in [host, guest]:
 		peer.race.start(42)
@@ -767,7 +805,7 @@ func _test_epic(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
 		return not guest.paused), "reprise pour les sorts épiques"):
 		return false
 	guest.tick(STEP, neutral, 2)
-	if not _check(await _until(func(): return host._remote_spell_requested), "invocation du sphynx par J2"):
+	if not _check(await _until(func(): return not host._remote_spell_presses.pending.is_empty()), "invocation du sphynx par J2"):
 		return false
 	host.tick(STEP, neutral.duplicate(), 1)
 	for frame in 26:
@@ -779,7 +817,7 @@ func _test_epic(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
 		return false
 	var world := host.race.camera_run()
 	return _check(world.objects.is_empty() and world.traffic.is_empty() and not world.epic.shots.is_empty()
-		and host.race.players[1].active_spell == "ultra_moth"
+		and "ultra_moth" in host.race.players[1].epics
 		and Snapshot.encode_coop(host.race) == Snapshot.encode_coop(guest.race),
 		"Le chat et le sphynx effacent les mêmes cibles sur les deux postes")
 

@@ -132,15 +132,13 @@ func _test_spells() -> void:
 	_check(run.spell_queue == ["snowflake", "alien", "balloon"], "Le quatrième pouvoir reste sur la route.")
 	_check(run.swap_spell() and run.spell_queue.back() == "snowflake", "Rotation du premier pouvoir en fin de file.")
 	var order := run.spell_queue.duplicate()
-	run.jump_height = 1.0
-	_check(not run.release_spell(1) and run.spell_queue == order, "Un lancement refusé ne permute rien.")
-	run.jump_height = 0.0
-	_check(run.release_spell(2) and not run.swap_spell() and run.active_spell == "snowflake",
-		"Le pouvoir choisi devient actif et empêche la permutation.")
+	run.jumps.take_off()
+	_check(not run.release_spell(3) and run.spell_queue == order, "Un lancement refusé ne permute rien.")
+	_check(run.release_spell(2) and not run.snowplow.is_empty(), "Le flocon se lance en plein saut.")
 	order.remove_at(2)
-	for i in 240:
-		run.step(FRAME, 0.0, false)
 	_check(run.spell_queue == order, "L’ordre relatif des autres pouvoirs est conservé.")
+	_check(run.swap_spell() and run.spell_queue == ["balloon", "alien"] and run.release_spell()
+		and run.balloon_elapsed >= 0.0, "Permutation et ballon sont disponibles sans attendre la fin du flocon.")
 
 
 func _test_saves() -> void:
@@ -181,11 +179,18 @@ func _test_old_queue() -> void:
 	run.store_spell("snowflake")
 	run.release_spell()
 	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
-	data.erase("_legacy_spells")
-	data.spell_queue.append_array(["balloon", "alien"])
+	for key in ["_legacy_spells", "attack_spells", "epics", "_balloon_started"]:
+		data.erase(key)
+	data.active_spell = "snowflake"
+	data._spell_started = 0.0
+	data._spell_finished_at = -1.0
+	data.attack_spell = null
+	data.epic = {}
+	data.spell_completed = 0
+	data.spell_queue.append_array(["snowflake", "balloon", "alien"])
 	var copy := Snapshot.decode(var_to_bytes(data))
-	_check(copy != null and copy.spell_queue == ["snowflake"] and copy.active_spell == "snowflake"
-		and not copy.store_spell("alien"), "L’ancienne file conserve le pouvoir actif dans l’unique place.")
+	_check(copy != null and copy.spell_queue == ["balloon"] and not copy.snowplow.is_empty()
+		and not copy.store_spell("alien"), "L’ancien flocon reste actif sans bloquer la première place.")
 	if copy == null:
 		return
 	copy = Snapshot.decode(Snapshot.encode(copy))
@@ -200,4 +205,4 @@ func _test_old_queue() -> void:
 	data.talent_ranks = {"capacity": 3}
 	copy = Snapshot.decode(var_to_bytes(data))
 	_check(copy != null and copy.talent_ranks.capacity == 2 and copy.spell_capacity() == 3
-		and copy.spell_queue == ["snowflake", "balloon", "alien"], "Une ancienne file pleine passe à trois places.")
+		and copy.spell_queue == ["balloon", "alien", "alien"], "Une ancienne file pleine passe à trois places.")

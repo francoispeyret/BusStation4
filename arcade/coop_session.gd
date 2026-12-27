@@ -12,6 +12,7 @@ signal session_lost(text: String)
 const CoopRun := preload("res://arcade/coop_run.gd")
 const PowerUnlocks := preload("res://arcade/power_unlocks.gd")
 const Lan := preload("res://arcade/coop_lan.gd")
+const CoopInput := preload("res://ui/coop_driver_input.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const MODELS := preload("res://view/arcade_meshes.res")
 
@@ -32,7 +33,7 @@ var cinematic := true
 var lan := Lan.new()
 
 var _remote_input := Vector4.ZERO
-var _remote_spell_requested := false
+var _remote_spell_presses := CoopInput.SpellPresses.new()
 var _remote_dodge := 0
 var _last_sent_input := Vector4.ZERO
 var _incoming: Array[Dictionary] = []
@@ -158,8 +159,10 @@ func tick(delta: float, input: Array[Vector4], spell_presses := 0, dodges := Vec
 	if mode == HOST:
 		input[1] = _remote_input
 		_remote_input.w = 0.0
-		spell_presses = (spell_presses & 1) | (2 if _remote_spell_requested else 0)
-		_remote_spell_requested = false
+		spell_presses &= 1
+		if _remote_spell_presses.consume():
+			input[1].y = float(_remote_spell_presses.brake)
+			spell_presses |= 2
 		dodges.y = _remote_dodge
 		_remote_dodge = 0
 		if not lan.send({"type": "frame", "p1": _encode_input(input[0]), "p2": _encode_input(input[1]),
@@ -175,7 +178,7 @@ func _clear_race() -> void:
 	finished = false
 	_incoming.clear()
 	_remote_input = Vector4.ZERO
-	_remote_spell_requested = false
+	_remote_spell_presses.clear()
 	_remote_dodge = 0
 	_last_sent_input = Vector4.ZERO
 
@@ -285,7 +288,7 @@ func _apply_race_action(action: String) -> void:
 		"pause":
 			race.release_controls()
 			_remote_input = Vector4.ZERO
-			_remote_spell_requested = false
+			_remote_spell_presses.clear()
 			_remote_dodge = 0
 			_last_sent_input = Vector4.ZERO
 			paused = true
@@ -364,7 +367,8 @@ func _on_message(message: Dictionary) -> void:
 					var stop := clampf(maxf(input.w, _remote_input.w), 0.0, 1.0)
 					_remote_input = Vector4(clampf(input.x, -1.0, 1.0), clampf(input.y, 0.0, 1.0),
 						clampf(input.z, -1.0, 1.0), stop)
-					_remote_spell_requested = _remote_spell_requested or spell_requested
+					if spell_requested:
+						_remote_spell_presses.record(input.y > 0.0)
 					if dodge != 0:
 						_remote_dodge = int(dodge)
 			"action":

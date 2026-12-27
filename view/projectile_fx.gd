@@ -12,13 +12,10 @@ const COLORS := {
 }
 enum Form { HALO, RIBBON, RING, STAR, UMBRA }
 
-# Deux tirs principaux et jusqu’à quatre aigles d’accompagnement. L’historique
-# appartient à la vue, sans influer sur le ciblage ni sur le rejeu LAN.
-var _tracks: Array[PackedVector4Array] = [
-	PackedVector4Array(), PackedVector4Array(), PackedVector4Array(), PackedVector4Array(),
-	PackedVector4Array(), PackedVector4Array(),
-]
-var _ids := PackedInt64Array([0, 0, 0, 0, 0, 0])
+# La traînée suit l’identité du projectile, même si la fin d’un tir précédent
+# lui attribue un autre modèle à l’image suivante.
+var _tracks: Dictionary[int, PackedVector4Array] = {}
+var _previous_tracks: Dictionary[int, PackedVector4Array] = {}
 var _count := 0
 
 
@@ -38,8 +35,16 @@ func _ready() -> void:
 	hide()
 
 
-func begin_frame() -> void:
+func begin_frame(volleys := 0) -> void:
 	_count = 0
+	var reuse := _previous_tracks
+	_previous_tracks = _tracks
+	_tracks = reuse
+	_tracks.clear()
+	# Jusqu’à trois oiseaux par lancer et 128 particules par oiseau.
+	var needed := volleys * 3 * 128
+	if needed > multimesh.instance_count:
+		multimesh.instance_count = maxi(needed, 2 * multimesh.instance_count)
 
 
 func end_frame() -> void:
@@ -87,12 +92,9 @@ func shoot(index: int, run, shot: Attack, pose: Transform3D, camera: Camera3D, r
 	var radius := 3.2 if mega or ultra else (2.5 if shot.kind in Attack.EAGLES else 1.7)
 	_stamp(Form.HALO, center, radius, color, 0.23 if reduced or bike else 0.52)
 	if reduced:
-		_tracks[index].clear()
 		return
-	var trail := _tracks[index]
-	if _ids[index] != shot.get_instance_id():
-		_ids[index] = shot.get_instance_id()
-		trail.clear()
+	var id := shot.get_instance_id()
+	var trail: PackedVector4Array = _previous_tracks.get(id, PackedVector4Array())
 	var lifetime := 0.23 if mega else (0.13 if shot.kind == Attack.SUPER_EAGLE else 0.17)
 	if ultra:
 		lifetime = 0.32
@@ -100,6 +102,7 @@ func shoot(index: int, run, shot: Attack, pose: Transform3D, camera: Camera3D, r
 		trail.remove_at(0)
 	if trail.is_empty() or shot.age - trail[-1].w > 0.007:
 		trail.append(Vector4(center.x, center.y, center.z - run.road_z, shot.age))
+	_tracks[id] = trail
 	var width := 1.45 if mega else (0.67 if shot.kind in Attack.EAGLES else 0.41)
 	var tip := center
 	var head := Vector2(2.0, 1.0)

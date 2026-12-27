@@ -284,12 +284,24 @@ func _verify_spell_controls(game: Node, first: Run, second: Run) -> void:
 	_key(KEY_SPACE, true)
 	_key(KEY_SPACE, false)
 	game._physics_process(1.0 / Engine.physics_ticks_per_second)
-	_check(first.active_spell == "balloon" and second.active_spell.is_empty() and not game.coop.session.paused,
+	_check(first.balloon_elapsed >= 0.0 and second.balloon_elapsed < 0.0 and not game.coop.session.paused,
 		"Espace active le pouvoir de J1 en laissant J2 et la pause indépendants.")
 	_key(KEY_0, true)
 	_key(KEY_0, false)
 	game._physics_process(1.0 / Engine.physics_ticks_per_second)
-	_check(second.active_spell == "balloon", "0 active le pouvoir de J2.")
+	_check(second.balloon_elapsed >= 0.0, "0 active le pouvoir de J2.")
+	first.spells.clear()
+	second.spells.clear()
+	for player in [first, second]:
+		player.store_spell("magnet")
+		player.store_spell("magnet")
+	for key: Key in [KEY_SPACE, KEY_0, KEY_SPACE, KEY_0]:
+		_key(key, true)
+		_key(key, false)
+	for remaining in [1, 0]:
+		game._physics_process(1.0 / Engine.physics_ticks_per_second)
+		_check(first.spell_queue.size() == remaining and second.spell_queue.size() == remaining,
+			"Deux frappes par joueur avant le même pas lancent les deux aimants sur deux pas successifs.")
 	first.spells.clear()
 	second.spells.clear()
 	game._render_coop_race(0.0)
@@ -307,13 +319,13 @@ func _verify_solo_spell_controls(game: Node) -> void:
 	_key(KEY_SPACE, true)
 	_key(KEY_SPACE, false)
 	game._physics_process(step)
-	_check(state.active_spell == "balloon" and game.get_node("%HUD").visible,
+	_check(state.balloon_elapsed >= 0.0 and game.get_node("%HUD").visible,
 		"En solo, Espace lance le pouvoir et laisse la course active.")
 	state.spells.clear()
 	state.spell_queue.append("balloon")
 	_press_pad_button(0, JOY_BUTTON_A)
 	game._physics_process(step)
-	_check(state.active_spell == "balloon", "Le bouton d’action principal lance le pouvoir en solo.")
+	_check(state.balloon_elapsed >= 0.0, "Le bouton d’action principal lance le pouvoir en solo.")
 
 
 func _verify_shared_camera(game: Node, first: Run, second: Run) -> void:

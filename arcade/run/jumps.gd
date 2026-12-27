@@ -2,6 +2,8 @@ extends "res://arcade/run/controller.gd"
 ## Décollage, trajectoire aérienne, figures et récompense à la réception.
 
 var _airstyle_draws := 0
+var _balloon_started := -1.0
+var second_jump_ready := false
 var _jump_progress := 0.0
 var _jump_start_height := 0.0
 var _jump_rate := 0.0
@@ -22,12 +24,35 @@ func reset_for_start() -> void:
 	run.airstyle_rarity = ""
 
 
+func start_balloon() -> void:
+	var run := current_run()
+	run.motion.end_dodge()
+	# Reprendre la hauteur courante et laisser finir la figure déjà engagée.
+	_balloon_started = run.time
+	_jump_start_height = run.jump_height
+	_jump_rate = 0.0
+	_jump_progress = 0.0
+	_jump_peak = 0.0
+	_jump_scale = 1.0
+
+
+func drop_from_ride() -> void:
+	var run := current_run()
+	if run.jump_height > 0.0:
+		# Chute depuis le sommet de la parabole, sans impulsion ni gain de points.
+		_jump_start_height = run.jump_height
+		_jump_peak = run.jump_height * 0.25
+		_jump_rate = 1.0 / AlienRide.DROP_SECONDS
+
+
 func take_off(event := "jump") -> void:
+	_balloon_started = -1.0
 	var run := current_run()
 	run.motion.end_dodge()
 	var rabbit := run.can_rabbit_jump()
 	var has_spring := rabbit or run.spring_ready
-	var second := event == "double_jump_again"
+	var second := event == "double_jump_again" or (event == "spell_double_jump" and run.jump_height > 0.0)
+	second_jump_ready = event == "spell_double_jump"
 	if not second:
 		run.airstyle_count = 0
 	if has_spring or event != "jump":
@@ -124,7 +149,7 @@ func advance_spin(dt: float) -> void:
 	_spin_elapsed += dt
 	if _spin_elapsed + 1e-8 >= _spin_duration:
 		# Une impulsion ou une figure mise en attente ne compte pas encore.
-		if _jump_rate > 0.0 and run.phase in ["driving", "pulling_in", "boss_intro"]:
+		if (_jump_rate > 0.0 or _balloon_started >= 0.0) and run.phase in ["driving", "pulling_in", "boss_intro"]:
 			run.airstyle_count += 1
 		var next := _queued_spin
 		var excess := maxf(0.0, _spin_elapsed - _spin_duration)
@@ -166,8 +191,11 @@ func advance(dt: float) -> void:
 	var run := current_run()
 	var elapsed := run.balloon_elapsed
 	if elapsed >= 0.0:
-		if elapsed < BALLOON_BURST_AT:
-			run.jump_height = BALLOON_HEIGHT * smoothstep(0.0, BALLOON_TRANSITION_SECONDS, elapsed)
+		advance_spin(dt)
+		if elapsed + 1e-8 >= BALLOON_SECONDS:
+			_land()
+		elif elapsed < BALLOON_BURST_AT:
+			run.jump_height = lerpf(_jump_start_height, BALLOON_HEIGHT, smoothstep(0.0, BALLOON_TRANSITION_SECONDS, elapsed))
 		elif elapsed < BALLOON_TOUCHDOWN:
 			var fall := inverse_lerp(BALLOON_BURST_AT, BALLOON_TOUCHDOWN, elapsed)
 			run.jump_height = BALLOON_HEIGHT * (1.0 - fall * fall)
@@ -183,13 +211,16 @@ func advance(dt: float) -> void:
 	run.jump_height = (_jump_start_height + 4.0 * _jump_peak * _jump_progress) * (1.0 - _jump_progress)
 	advance_spin(dt)
 	if _jump_progress == 1.0:
-		var figures := run.airstyle_count
-		reset()
-		if run.active_spell in ["jump", "double_jump"]:
-			run.spells.advance()
-		if figures >= Talents.airstyle_small_threshold(run.talent_ranks) and run.health > 0.0 \
-				and run.phase in ["driving", "pulling_in", "boss_intro"]:
-			grant_airstyle(figures)
+		_land()
+
+
+func _land() -> void:
+	var run := current_run()
+	var figures := run.airstyle_count
+	reset()
+	if figures >= Talents.airstyle_small_threshold(run.talent_ranks) and run.health > 0.0 \
+			and run.phase in ["driving", "pulling_in", "boss_intro"]:
+		grant_airstyle(figures)
 
 
 func grant_airstyle(figures: int) -> void:
@@ -220,10 +251,6 @@ func grant_airstyle(figures: int) -> void:
 		choices.append(kind)
 	run.airstyle_reward = choices[rng.randi_range(0, choices.size() - 1)]
 	if run.airstyle_reward in SPELLS:
-		# Le saut qui vient de se terminer occupe encore son socle pendant le fondu.
-		if run.active_spell == "jump" and run.spells._spell_finished_at >= 0.0 and run.spell_queue.size() >= run.spell_capacity():
-			run.spells.consume(0)
-			run.active_spell = ""
 		if not run.store_spell(run.airstyle_reward):
 			run.airstyle_pending.append(run.airstyle_reward)
 	else:
@@ -237,6 +264,8 @@ func grant_airstyle(figures: int) -> void:
 
 func reset() -> void:
 	var run := current_run()
+	_balloon_started = -1.0
+	second_jump_ready = false
 	run.jump_height = 0.0
 	run.airstyle_count = 0
 	_jump_start_height = 0.0
@@ -249,6 +278,11 @@ func reset() -> void:
 
 func valid() -> bool:
 	var run := current_run()
+	if second_jump_ready and (run.spell_queue.is_empty() or run.spell_queue[0] != "jump"):
+		return false
+	if _balloon_started != -1.0 and (not is_finite(_balloon_started) or _balloon_started < 0.0 \
+			or _balloon_started > run.time or run.balloon_elapsed >= BALLOON_SECONDS or _jump_rate != 0.0):
+		return false
 	if not is_finite(_jump_start_height) or _jump_start_height < 0.0:
 		return false
 	if not is_finite(_jump_rate) or _jump_rate < 0.0 or (_jump_rate > 0.0) != (_jump_peak > 0.0):

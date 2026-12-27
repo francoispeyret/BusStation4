@@ -12,7 +12,7 @@ var _drag_id := NONE
 var _drag_origin := Vector2.ZERO
 var _drag_range := 120.0
 var _stop_requested := false
-var _spell_requested := false
+var _spell_presses := CoopInput.SpellPresses.new()
 var _dodge_requested := 0
 
 func set_driving(active: bool) -> void:
@@ -24,7 +24,7 @@ func release_all() -> void:
 	_drag_id = NONE
 	_held.clear()
 	_stop_requested = false
-	_spell_requested = false
+	_spell_presses.clear()
 	_dodge_requested = 0
 
 func steering() -> float:
@@ -58,12 +58,14 @@ func consume_dodge_request() -> int:
 	return direction
 
 func request_spell() -> void:
-	_spell_requested = _driving
+	if _driving:
+		_spell_presses.record(_strength(BRAKE) > 0.0)
 
 func consume_spell_request() -> bool:
-	var requested := _spell_requested
-	_spell_requested = false
-	return requested
+	return _spell_presses.consume()
+
+func spell_braking() -> bool:
+	return _spell_presses.brake
 
 func braking() -> bool:
 	return _driving and (_strength(BRAKE) > 0.0 or Input.is_action_just_pressed(BRAKE)

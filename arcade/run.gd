@@ -158,16 +158,17 @@ var super_spring_charges := 0
 var active_bonus := ""
 var bonus_remaining := 0.0
 
-# Sorts en attente et sort actif.
+# Le toit ne contient que les charges disponibles. Chaque effet suit sa propre durée.
 var spell_queue: Array[String] = []
-var active_spell := ""
-var balloon_elapsed: float:
-	get: return time - spells._spell_started if active_spell == "balloon" and spells._spell_finished_at < 0.0 else -1.0
-var attack_spell: AttackSpell
-var epic: Dictionary = {}
 var spell_completed := 0
-var spell_progress: float:
-	get: return spells.progress()
+var balloon_elapsed: float:
+	get: return time - jumps._balloon_started if jumps._balloon_started >= 0.0 else -1.0
+var attack_spells: Array[AttackSpell] = []
+var attack_spell: AttackSpell:
+	get: return null if attack_spells.is_empty() else attack_spells.back()
+var epics: Dictionary[String, Dictionary] = {}
+var epic: Dictionary:
+	get: return {} if epics.is_empty() else epics.values().back()
 
 # Effets des contacts et déplacements spéciaux.
 var hypnosis_distance_remaining: float:
@@ -498,8 +499,8 @@ func start_giant_debug(id: String, seed_value: int) -> bool:
 
 
 func accepts_controls() -> bool:
-	return (phase == "driving" and not alien_transport_active()) \
-		or (phase == "crashing" and crash_progress < CRASH_TOUCHDOWN)
+	# L’OVNI pilote le bus, mais laisse les commandes de pouvoirs disponibles.
+	return phase == "driving" or (phase == "crashing" and crash_progress < CRASH_TOUCHDOWN)
 
 
 func release_controls() -> void:
@@ -608,8 +609,8 @@ func _advance_interval(dt: float, steering: float, depth: float, brake: bool, sh
 			braking = _stop_sign_remaining > 0.0 or (depth > 0.0 if inverted and not shared else brake)
 			if inverted and not shared:
 				depth = 1.0 if brake else -depth
-			if _world_driver == null:
-				spells.advance_attacks(dt)
+		if _world_driver == null:
+			spells.advance_attacks(dt)
 		driving.advance(dt, 0.0 if in_ride else depth)
 		if career and not quests.reached.has("giant"):
 			_watch_giant_stop(dt, in_ride)
@@ -632,7 +633,8 @@ func _watch_giant_stop(dt: float, in_ride: bool) -> void:
 
 func _advance_clock(dt: float) -> void:
 	time += dt
-	spells.advance()
+	if phase != "driving":
+		attack_spells.clear()
 	if defeated_boss != null and road_z >= defeated_boss.scenery_end_z:
 		defeated_boss = null
 	hit = maxf(0.0, hit - dt)

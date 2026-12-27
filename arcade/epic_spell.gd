@@ -33,11 +33,14 @@ static func begin(player, kind: String) -> Dictionary:
 
 
 static func valid(player) -> bool:
-	var effect: Dictionary = player.epic
-	if effect.is_empty():
-		return player.active_spell not in KINDS or player.spells._spell_finished_at >= 0.0
-	var kind: String = player.active_spell
-	if kind not in KINDS or effect.get("kind") != kind or player.spells._spell_finished_at >= 0.0:
+	for kind: String in player.epics:
+		if not _valid_effect(kind, player.epics[kind]):
+			return false
+	return true
+
+
+static func _valid_effect(kind: String, effect: Dictionary) -> bool:
+	if kind not in KINDS or effect.get("kind") != kind:
 		return false
 	if not _finite(effect, ["age", "duration"]) or effect.duration != SECONDS[kind] \
 			or effect.age < 0.0 or effect.age >= effect.duration:
@@ -64,8 +67,7 @@ static func _finite(data: Dictionary, keys: Array) -> bool:
 	return true
 
 
-static func advance(world, player, dt: float) -> void:
-	var effect: Dictionary = player.epic
+static func advance(world, player, effect: Dictionary, dt: float) -> void:
 	var before: float = effect.age
 	effect.age = minf(effect.duration, before + dt)
 	if effect.age + 1e-8 >= effect.duration:

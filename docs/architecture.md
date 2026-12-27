@@ -26,7 +26,7 @@ Chaque bus possède une instance de `Run`. Elle expose l’état lu par le jeu, 
 | Qui déclenche les combats ? | [encounters.gd](../arcade/run/encounters.gd) pour le calendrier et les transitions, [bosses/](../arcade/bosses/) pour chaque adversaire |
 | Comment le second pilote revient au quai ? | [stops.gd](../arcade/run/stops.gd) pour les manœuvres et [passengers.gd](../arcade/passengers.gd) pour les passagers |
 | Où sont traités les dégâts et protections ? | [damage.gd](../arcade/run/damage.gd) et [bonuses.gd](../arcade/run/bonuses.gd) |
-| Comment un sort est choisi, lancé puis libéré ? | [spells.gd](../arcade/run/spells.gd) pour la file, [magnet.gd](../arcade/run/magnet.gd) pour la répartition des prises et [transport.gd](../arcade/run/transport.gd) pour les téléportations et la soucoupe |
+| Comment les sorts s’enchaînent-ils ? | [spells.gd](../arcade/run/spells.gd) pour la file, [magnet.gd](../arcade/run/magnet.gd) pour la répartition des prises et [transport.gd](../arcade/run/transport.gd) pour les téléportations et la soucoupe |
 | Quand une figure devient une récompense ? | [jumps.gd](../arcade/run/jumps.gd) pour le vol et AIRSTYLE, [scoring.gd](../arcade/run/scoring.gd) pour les points |
 
 ### Ordre d’un pas de conduite
@@ -34,6 +34,12 @@ Chaque bus possède une instance de `Run`. Elle expose l’état lu par le jeu, 
 `Run.step()` découpe le temps pour limiter le déplacement entre deux contrôles de collision. Les attaques partent des positions du sous-pas précédent. La conduite calcule ensuite la vitesse commune et les placements, puis résout le contact éventuel entre les bus. Le partenaire teste les objets dans le nouveau repère avant le pilote de la route. Le trafic avance une fois pour les deux. Les téléportations demandées pendant les contacts attendent la fin du sous-pas.
 
 En coop, `world_driver()` désigne le bus qui possède les objets, le trafic et le boss. Un relais recalcule leurs positions relatives en gardant leurs positions dans le monde. Chaque joueur conserve sa vie, son score et ses objets déjà franchis. Le [réseau](../arcade/coop_session.gd) rejoue les mêmes commandes que la coop locale.
+
+### Pouvoirs en série
+
+[spells.gd](../arcade/run/spells.gd) retire la charge de la file dès le lancement. Le double saut laisse sa seconde impulsion en tête. Les appuis reçus entre deux pas conservent chacun l’état du frein du pilote et sont rejoués dans l’ordre, un par pas.
+
+Les tirs de `Run.attack_spells` avancent dans l’ordre de lancement. [epic_spell.gd](../arcade/epic_spell.gd) suit une durée par invocation et par pilote dans `Run.epics`. [jumps.gd](../arcade/run/jumps.gd) gère la trajectoire du saut ou du ballon depuis la hauteur courante. L’expiration de ces effets ne modifie pas la file.
 
 ### Sauvegardes
 

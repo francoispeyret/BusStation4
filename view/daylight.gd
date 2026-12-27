@@ -344,8 +344,8 @@ func _sample_sandstorm(run: Run, showroom: bool, reduced: bool) -> void:
 	var strength := 0.0
 	if not showroom and not run.alien_transport_active():
 		for player in run.contact_drivers():
-			var effect: Dictionary = player.epic
-			if effect.get("kind") == "ultra_fennec":
+			if player.epics.has("ultra_fennec"):
+				var effect: Dictionary = player.epics.ultra_fennec
 				var onset := smoothstep(0.0, 0.52, effect.age)
 				strength = maxf(strength, onset * smoothstep(0.0, 0.78, effect.duration - effect.age))
 	if strength == 0.0 and sandstorm == 0.0:

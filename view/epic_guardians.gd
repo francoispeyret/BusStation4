@@ -66,25 +66,26 @@ func render_run(run, camera: Camera3D, showroom: bool, reduced: bool, stage, par
 		var players: Array = run.contact_drivers()
 		var armored := false
 		for player in players:
-			var spell: Dictionary = player.epic
-			if spell.is_empty() or spell.age >= spell.duration or spell.kind not in FORMS:
-				continue
-			var index: int = player.player_index
-			var t: float = 0.0 if reduced else spell.age
-			var left: float = spell.duration - spell.age
-			var reveal := 1.0 if reduced else clampf(smoothstep(-0.02, 0.27, t) * smoothstep(0.0, 0.30, left), 0.001, 1.0)
-			var model := _model(spell.kind, index)
-			match spell.kind:
-				"ultra_cat":
-					_cat(model, run, spell, index, t, reveal)
-				"ultra_rabbit":
-					var coach = stage if player == run else partner_stage
-					_rabbit(model, player, coach, t, reveal)
-				"ultra_turtle":
-					_turtle(model, run, players, stage, partner_stage, t, left, reveal, index, armored)
-					armored = true
-				Epic.GIGA:
-					_griffin(model, run, spell, index, t, reveal)
+			for kind: String in player.epics:
+				if kind not in FORMS:
+					continue
+				var spell: Dictionary = player.epics[kind]
+				var index: int = player.player_index
+				var t: float = 0.0 if reduced else spell.age
+				var left: float = spell.duration - spell.age
+				var reveal := 1.0 if reduced else clampf(smoothstep(-0.02, 0.27, t) * smoothstep(0.0, 0.30, left), 0.001, 1.0)
+				var model := _model(kind, index)
+				match kind:
+					"ultra_cat":
+						_cat(model, run, spell, index, t, reveal)
+					"ultra_rabbit":
+						var coach = stage if player == run else partner_stage
+						_rabbit(model, player, coach, t, reveal)
+					"ultra_turtle":
+						_turtle(model, run, players, stage, partner_stage, t, left, reveal, index, armored)
+						armored = true
+					Epic.GIGA:
+						_griffin(model, run, spell, index, t, reveal)
 	_fx.end_frame()
 
 

@@ -80,12 +80,14 @@ func _test_roof_spells() -> void:
 	run.time += Run.SNOWPLOW_SECONDS * 0.5
 	stage.render_run(run)
 	var ring := stack._bases[0].material_override as ShaderMaterial
-	_check(stack._icons[0].mesh == Props.ROAD_ITEMS.spell_icon("snowflake")
-		and is_equal_approx(ring.get_shader_parameter("elapsed"), 0.5),
-		"Le flocon passe à l’avant et l’anneau indique la moitié de sa durée.")
-	# Rejouer les trois fins de sort, puis attendre la fin de chaque décalage.
+	_check(stack._icons[0].mesh == Props.ROAD_ITEMS.spell_icon("alien")
+		and stack._icons[1].mesh == Props.ROAD_ITEMS.spell_icon("balloon") and not stack._bases[2].visible
+		and is_equal_approx(ring.get_shader_parameter("fill"), 1.0),
+		"Le flocon lancé disparaît du toit sans éteindre l’anneau de l’OVNI.")
+	# Rejouer trois lancements, puis attendre la fin de chaque décalage.
+	run.store_spell("jump")
+	stage.render_run(run)
 	stage.reduced_motion = false
-	run.active_spell = ""
 	while not run.spell_queue.is_empty():
 		run.spell_queue.pop_front()
 		run.spell_completed += 1
@@ -263,7 +265,7 @@ func _test_projectile_reuse() -> void:
 
 	for player in race.players:
 		player.spells.clear()
-		player.attack_spell = Run.AttackSpell.new(Run.Surfer.BALL, player)
+		player.attack_spells.assign([Run.AttackSpell.new(Run.Surfer.BALL, player)])
 		player.attack_spell.advance(driver, player, 0.1)
 	spells.render_run(driver, camera, false, false)
 	var ball := spells._balls[0] as MeshInstance3D

@@ -10,6 +10,9 @@ var _failed := false
 
 func _initialize() -> void:
 	_test_capacity_and_order()
+	_test_airborne_chain()
+	_test_all_pairs()
+	_test_transport_chain()
 	_test_balloon_radars()
 	_test_balloon_rebound()
 	_test_coop_balloon()
@@ -27,7 +30,7 @@ func _test_capacity_and_order() -> void:
 	for kind in ["snowflake", "balloon", "alien"]:
 		_collect(run, kind)
 	_check(run.spell_queue == ["snowflake", "balloon", "alien"]
-		and run.active_spell.is_empty() and run.snowplow.is_empty() and not run.alien_transport_active(),
+		and run.snowplow.is_empty() and not run.alien_transport_active(),
 		"Les trois pouvoirs entrent dans la file dans l’ordre sans s’activer.")
 
 	var combo := run.combo_hundredths
@@ -40,45 +43,128 @@ func _test_capacity_and_order() -> void:
 	_check(run.health == Run.MAX_HEALTH and run.spell_queue.size() == 3,
 		"La réparation s’applique immédiatement même lorsque la file est pleine.")
 
-	_check(run.release_spell() and run.active_spell == "snowflake" and not run.snowplow.is_empty(),
-		"La commande déclenche le premier pouvoir.")
-	_check(not run.release_spell() and run.spell_queue.size() == 3,
-		"Le flocon actif occupe sa place et bloque un nouveau déclenchement.")
-	_drive(run, 0.5 * Run.SNOWPLOW_SECONDS)
-	_check(absf(run.spell_progress - 0.5) <= 0.03, "La jauge du flocon suit la durée du chasse-neige.")
-	_drive(run, 0.5 * Run.SNOWPLOW_SECONDS + 2.0 * FRAME)
-	_check(is_equal_approx(run.spell_progress, 1.0) and run.spell_queue.size() == 3,
-		"L’anneau du socle est entièrement éteint avant le retrait de l’icône.")
-	_drive(run, Run.SPELL_FINISH_SECONDS)
-	_check(run.active_spell.is_empty() and run.spell_queue == ["balloon", "alien"] and run.spell_completed == 1,
-		"L’expiration retire seulement le flocon et laisse la suite en attente.")
-
-	# Le camion quitte le périmètre bien après la fin de la jauge.
-	for _frame in 600:
-		if run.snowplow.is_empty():
-			break
-		run.step(FRAME, 0.0, false)
-	_check(run.release_spell() and run.active_spell == "balloon", "Le ballon est le prochain pouvoir disponible.")
+	_check(run.release_spell() and not run.snowplow.is_empty()
+		and run.spell_queue == ["balloon", "alien"] and run.spell_completed == 1,
+		"Le flocon libère sa place dès le lancement.")
+	_check(run.release_spell() and run.balloon_elapsed == 0.0 and run.spell_queue == ["alien"],
+		"Le ballon part sans attendre une seule image.")
 	_drive(run, 1.0)
-	_check(run.jump_height > 1.0 and run.spell_progress > 0.0, "Le ballon soulève le bus pendant son utilisation.")
+	_check(run.jump_height > 1.0 and run.balloon_elapsed > 0.0 and not run.snowplow.is_empty(),
+		"Le chasse-neige poursuit sa course sous le ballon.")
+	_drive(run, 2.0)
 	var barrier := _collect(run, "barrier")
 	_check(not barrier.get("collected", false) and run.health == Run.MAX_HEALTH,
 		"Le bus soulevé franchit une barrière sans impact.")
-	for _frame in 360:
-		if run.spell_progress >= 1.0:
+	for _frame in 60:
+		if run.balloon_elapsed < 0.0:
 			break
 		run.step(FRAME, 0.0, false)
 	run.spawns.add_object(run.lane_x, -0.05, "ramp")
 	_drive(run, 2.0 * FRAME)
-	_check(run.active_spell == "balloon" and run.jump_height > 0.0,
-		"Un tremplin reste utilisable pendant la fin du pouvoir après l’atterrissage.")
-	_drive(run, Run.SPELL_FINISH_SECONDS)
+	_check(run.balloon_elapsed < 0.0 and run.jump_height > 0.0,
+		"Un tremplin reste utilisable dès l’atterrissage.")
 	_check(run.spell_queue == ["alien"] and run.spell_completed == 2,
-		"La fin du ballon libère la première place pour l’OVNI.")
+		"Les fins d’effet ne consomment aucune charge en attente.")
 	_check(run.release_spell() and run.alien_transport_active(), "Le dernier pouvoir déclenche le transport OVNI.")
 	run.start(23)
-	_check(run.spell_queue.is_empty() and run.active_spell.is_empty() and run.spell_completed == 0,
+	_check(run.spell_queue.is_empty() and run.balloon_elapsed < 0.0 and run.spell_completed == 0,
 		"Une nouvelle course réinitialise entièrement les pouvoirs.")
+
+
+func _test_airborne_chain() -> void:
+	var run := Run.new()
+	run.start(23)
+	_clear_road(run)
+	run.jumps.take_off()
+	run.step(FRAME, 1.0, false)
+	_drive(run, 0.20)
+	var height := run.jump_height
+	for kind in ["balloon", "jump", "rocket"]:
+		run.store_spell(kind)
+	_check(run.release_spell() and run.jump_height == height and run.spin_axis != Vector3.ZERO,
+		"Le ballon prend le relais au milieu d’un tonneau, à la hauteur du bus.")
+	_drive(run, 0.3)
+	height = run.jump_height
+	_check(run.airstyle_count == 1 and run.release_spell() and run.jump_height == height
+		and run.balloon_elapsed < 0.0 and run.airstyle_count == 1, "Le saut repart du ballon et conserve la figure.")
+	_check(run.release_spell() and run.rocket_remaining > 0.0 and run.spell_queue.is_empty(),
+		"La fusée part pendant la nouvelle impulsion.")
+	_drive(run, FRAME)
+	_check(run.jump_height > height and run.speed > Run.INITIAL_TARGET_SPEED, "Le bus monte et accélère.")
+	run.store_spell("jump")
+	run.store_spell("jump")
+	_check(run.request_power(false) and run.request_power(false) and not run.request_power(false),
+		"Deux sauts successifs en vol consomment exactement deux charges.")
+	_drive(run, 4.0)
+	_check(run.jump_height == 0.0 and run.spell_completed == 5, "L’ancien ballon ne reprend pas au sol.")
+	run.store_spell("jump")
+	run.jumps.take_off()
+	run.contacts.encounter({"type": "hypnosis"})
+	_check(run.request_power(true) and run.spell_queue == ["jump"] and run.hypnosis_distance_remaining == 0.0,
+		"Un saut en réserve ne détourne pas l’annulation de l’hypnose sur un tremplin.")
+
+
+func _test_all_pairs() -> void:
+	# La carrière avec accès direct permet de garder le second saut tout en lançant le sort suivant.
+	var run := Run.new(true, false)
+	for first: String in Run.SPELLS:
+		for next: String in Run.SPELLS:
+			run.start(23, false, 0.0, Run.LIGHT_NOON_SECONDS, {"direct": 1, "capacity": 1})
+			_clear_road(run)
+			run.jumps.take_off()
+			run.step(0.13, 0.0, false)
+			run.store_spell(first)
+			run.store_spell(next)
+			_check(run.release_spell(), "Lancement en vol de " + first)
+			run.step(FRAME, 0.0, false)
+			_check(run.release_spell(1 if first == "double_jump" else 0),
+				"Enchaînement en vol de %s puis %s" % [first, next])
+			run.step(FRAME, 0.0, false)
+			_check(run.spells.valid_queue() and run.jumps.valid() and Run.EpicSpell.valid(run),
+				"État après %s puis %s" % [first, next])
+
+
+func _test_transport_chain() -> void:
+	var race := CoopRun.new()
+	race.start(42)
+	var driver := race.players[0]
+	var other := race.players[1]
+	_clear_road(driver)
+	driver.store_spell("balloon")
+	driver.store_spell("bike")
+	other.store_spell("alien")
+	other.store_spell("jump")
+	race.step(FRAME, NEUTRAL, 1)
+	race.step(FRAME, NEUTRAL, 2)
+	_check(driver.alien_transport_active() and driver.balloon_elapsed < 0.0 and driver.accepts_controls(),
+		"J2 peut appeler l’OVNI pendant le vol de J1 et les pouvoirs restent accessibles.")
+	for tick in 120:
+		race.step(FRAME, NEUTRAL)
+	race.step(FRAME, NEUTRAL, 1)
+	_check(driver.attack_spell != null and driver.attack_spell.age > 0.0 and other.alien_transport_active(),
+		"Le vélo est lancé depuis la soucoupe.")
+	var height := other.jump_height
+	race.step(FRAME, NEUTRAL, 2)
+	_check(not driver.alien_transport_active() and other.jump_height > height and driver.jump_height > 0.0,
+		"Le saut de J2 interrompt le transport et laisse redescendre J1.")
+	for tick in 150:
+		race.step(FRAME, NEUTRAL)
+	_check(driver.jump_height == 0.0 and other.jump_height == 0.0, "Les deux bus retrouvent la route.")
+	driver.contacts.encounter({"type": "stop_sign"})
+	other.store_spell("rocket")
+	race.step(FRAME, NEUTRAL, 2)
+	_check(other.spell_queue.is_empty() and other.rocket_remaining == 400.0,
+		"La fusée s’active pendant le STOP commun sans perdre de carburant.")
+	for tick in 125:
+		race.step(FRAME, NEUTRAL)
+	_check(other.rocket_remaining < 400.0 and driver.speed == other.speed, "La poussée suit le freinage imposé.")
+	driver.store_spell("alien")
+	driver.store_spell("magnet")
+	driver.release_spell()
+	driver.spawns.add_object(driver.lane_x, 3.0, "ticket")
+	var combo := driver.combo_hundredths
+	_check(driver.release_spell() and driver.combo_hundredths > combo,
+		"Un aimant lancé depuis la soucoupe attire le ticket avant la reprise de conduite.")
 
 
 func _test_balloon_radars() -> void:

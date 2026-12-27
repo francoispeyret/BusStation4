@@ -71,7 +71,7 @@ func render_run(run: Run, reduced_motion: bool, model: Dictionary,
 		if removed > 0:
 			_shift_at = run.time
 			_shifted_icons = retained if removed == 1 else 0
-			# Un aimant ou une fusée lancé directement peut libérer le deuxième
+			# Un pouvoir lancé directement peut libérer le deuxième
 			# ou le troisième socle sans déplacer les pouvoirs placés devant.
 			_shift_from = 0
 			while _shift_from < retained and _icons[_shift_from].mesh == Models.spell_icon(run.spell_queue[_shift_from]):
@@ -115,8 +115,6 @@ func render_run(run: Run, reduced_motion: bool, model: Dictionary,
 		var paint := base.material_override as ShaderMaterial
 		paint.set_shader_parameter("tint", Models.PICKUP_COLORS.get(kind, Color.WHITE))
 		paint.set_shader_parameter("fill", fill)
-		var is_active := index == 0 and not run.active_spell.is_empty()
-		paint.set_shader_parameter("elapsed", run.spell_progress if is_active else 0.0)
 		if mesh == null:
 			continue
 		var bounds := mesh.get_aabb()

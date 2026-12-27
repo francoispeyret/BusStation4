@@ -95,7 +95,40 @@ func _test() -> void:
 				run.step(FRAME, 0.0, false)
 			view.render_run(run, road._stage.camera, false, false)
 			_check(not view._bikes[0].visible, "Le vélo est rangé à la fin du tir.")
+	_test_burst(run, road)
 	road.free()
 	if not _failed:
 		print("Projectiles, traînées, pause, garage et animations réduites vérifiés.")
 	quit(1 if _failed else 0)
+
+
+func _test_burst(run: Run, road: RoadView) -> void:
+	var view := road._attack_spells
+	var camera := road._stage.camera
+	run.start(23)
+	run.objects.clear()
+	run.traffic.clear()
+	run.spawns._next_road_item_z = INF
+	run._traffic._next_spawn = INF
+	for kind in ["ultra_eagle", "ultra_eagle", "super_saw"]:
+		if not run.store_spell(kind) or not run.release_spell():
+			_check(false, "Lancement en série de " + kind)
+			return
+		run.step(FRAME, 0.0, false)
+		view.render_run(run, camera, false, false)
+	_check(view._ultras.filter(func(bird): return bird.visible).size() == 6
+		and view._saws[0].visible and view._twins[0].visible and view._fx._tracks.size() == 8,
+		"Deux vols de trois aigles et une double scie ont chacun leurs modèles et leurs traînées.")
+	if run.attack_spells.size() != 3:
+		return
+	var survivor := run.attack_spells[1].get_instance_id()
+	run.attack_spells[0].age = Run.AttackSpell.EAGLE_SECONDS - FRAME * 0.5
+	run.step(FRAME, 0.0, false)
+	view.render_run(run, camera, false, false)
+	_check(view._ultras.filter(func(bird): return bird.visible).size() == 3
+		and view._fx._tracks.size() == 5 and view._fx._tracks.has(survivor)
+		and view._fx._tracks[survivor].size() == 3,
+		"La fin du premier vol conserve la traînée des oiseaux encore en jeu.")
+	view.render_run(run, camera, true, false)
+	_check(not view._fx.visible and not view._twins[0].visible
+		and view._ultras.all(func(bird): return not bird.visible), "Le garage masque toute la salve.")

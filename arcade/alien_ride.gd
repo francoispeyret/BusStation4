@@ -15,7 +15,6 @@ var pose: Dictionary = {}
 var finished := false
 
 var _elapsed := 0.0
-var _control_elapsed := 0.0
 var _start_speed := 0.0
 var _start_lane := 0.0
 var _flight_lane := 0.0
@@ -43,11 +42,11 @@ func controls_bus() -> bool:
 	return pose.phase != "depart"
 
 
-func spell_progress() -> float:
-	if not controls_bus():
-		return 1.0
-	var duration := APPROACH_SECONDS + LIFT_SECONDS + _flight_seconds + DROP_SECONDS
-	return minf(0.999, _control_elapsed / duration)
+func depart(run) -> void:
+	_phase("depart")
+	_landing_z = run.road_z
+	pose.beam = 0.0
+	run.speed = run.target_speed
 
 
 func rebase_departure(offset: float) -> void:
@@ -56,8 +55,6 @@ func rebase_departure(offset: float) -> void:
 
 func advance(run, dt: float) -> void:
 	_elapsed += dt
-	if controls_bus():
-		_control_elapsed += dt
 	match pose.phase:
 		"approach":
 			var progress := smoothstep(0.0, APPROACH_SECONDS, _elapsed)
@@ -86,10 +83,7 @@ func advance(run, dt: float) -> void:
 			run.jump_height = CARRIED_HEIGHT * (1.0 - progress)
 			pose.beam = smoothstep(0.0, 0.22, _elapsed) * (1.0 - smoothstep(0.94, DROP_SECONDS, _elapsed))
 			if _elapsed >= DROP_SECONDS:
-				_phase("depart")
-				_landing_z = run.road_z
-				pose.beam = 0.0
-				run.speed = run.target_speed
+				depart(run)
 		"depart":
 			var progress := smoothstep(0.0, DEPART_SECONDS, _elapsed)
 			pose.z = _landing_z + 55.0 * progress - run.road_z
