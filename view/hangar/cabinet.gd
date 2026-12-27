@@ -1,13 +1,13 @@
 extends "res://view/garage/geometry.gd"
 ## Servante roulante, tiroir entrouvert et planche d'autocollants.
-const RED := Color("dc2034")
-const CHERRY := Color("98122a")
+const Paints := preload("res://view/coach_paints.gd")
 const INK := Color("22172a")
 const STEEL := Color("c6ccd8")
 const TOP := 1.52
 
 
 func build() -> void:
+	var red: Color = Paints.paint("alpin", 0).color
 	for x in [-.87, .87]:
 		for z in [-.4, .4]:
 			var hub := Vector3(x, .097, z)
@@ -15,25 +15,25 @@ func build() -> void:
 			cylinder(hub, hub + Vector3.BACK * .06, .058, STEEL, 16)
 			box(hub + Vector3(0, .068, .069), Vector3(.075, .16, .025), Color("565363"), Basis.IDENTITY, .01)
 			cylinder(hub, hub + Vector3.BACK * .09, .022, STEEL)
-	box(Vector3(0, .81, 0), Vector3(2.02, 1.22, 1.0), CHERRY, Basis.IDENTITY, .035)
+	box(Vector3(0, .81, 0), Vector3(2.02, 1.22, 1.0), red, Basis.IDENTITY, .035)
 	box(Vector3(0, .82, .502), Vector3(1.94, 1.16, .018), INK)
-	box(Vector3(0, .219, 0), Vector3(2.04, .084, 1.07), RED, Basis.IDENTITY, .018)
+	box(Vector3(0, .219, 0), Vector3(2.04, .084, 1.07), red, Basis.IDENTITY, .018)
 	for side in [-1, 1]:
-		box(Vector3(side * .984, .86, .51), Vector3(.055, 1.22, .08), RED, Basis.IDENTITY, .012)
+		box(Vector3(side * .984, .86, .51), Vector3(.055, 1.22, .08), red, Basis.IDENTITY, .012)
 	for y in [.446, .807]:
-		box(Vector3(0, y, .535), Vector3(1.9, .34, .075), RED, Basis.IDENTITY, .018)
+		box(Vector3(0, y, .535), Vector3(1.9, .34, .075), red, Basis.IDENTITY, .018)
 		for x in [-.78, .78]:
 			cylinder(Vector3(x, y - .008, .57), Vector3(x, y - .008, .653), .032, INK)
 		cylinder(Vector3(-.82, y - .008, .649), Vector3(.82, y - .008, .649), .036, STEEL, 16)
 	# Le papier se déroule sur le chant du tiroir, au-dessus des deux poignées.
-	box(Vector3(0, 1.026, .62), Vector3(1.88, .04, .24), CHERRY)
+	box(Vector3(0, 1.026, .62), Vector3(1.88, .04, .24), red.darkened(.3))
 	for x in [-.932, .932]:
-		box(Vector3(x, 1.188, .62), Vector3(.04, .33, .24), CHERRY)
-	box(Vector3(0, 1.17, .733), Vector3(1.9, .32, .055), RED, Basis.IDENTITY, .016)
-	box(Vector3(0, 1.47, 0), Vector3(2.1, .1, 1.13), Color("f3343e"), Basis.IDENTITY, .021)
+		box(Vector3(x, 1.188, .62), Vector3(.04, .33, .24), red.darkened(.3))
+	box(Vector3(0, 1.17, .733), Vector3(1.9, .32, .055), red, Basis.IDENTITY, .016)
+	box(Vector3(0, 1.47, 0), Vector3(2.1, .1, 1.13), red, Basis.IDENTITY, .021)
 	for side in [-1, 1]:
-		box(Vector3(1.028 * side, 1.54, 0), Vector3(.044, .068, 1.11), RED, Basis.IDENTITY, .01)
-	box(Vector3(0, 1.54, -.54), Vector3(2.08, .068, .046), RED, Basis.IDENTITY, .01)
+		box(Vector3(1.028 * side, 1.54, 0), Vector3(.044, .068, 1.11), red, Basis.IDENTITY, .01)
+	box(Vector3(0, 1.54, -.54), Vector3(2.08, .068, .046), red, Basis.IDENTITY, .01)
 
 
 func finish() -> ArrayMesh:
