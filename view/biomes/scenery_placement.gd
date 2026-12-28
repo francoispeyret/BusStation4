@@ -103,7 +103,7 @@ func _valid_extent(kind: String, biome: String, swept: AABB, support: Support, r
 	if Terrain.biome_at(first, ground.run) != biome or Terrain.biome_at(last, ground.run) != biome:
 		return false
 	var boss = ground.run.boss_for_scenery()
-	var wet := biome in Terrain.SHORE_BIOMES
+	var wet := ground.has_shore(biome)
 	for z in [first, 0.5 * (first + last), last]:
 		var road_x := Grid.center_at(z)
 		var near := relative.x if moving else swept.position.x - road_x
@@ -136,8 +136,7 @@ func _valid_extent(kind: String, biome: String, swept: AABB, support: Support, r
 			return false
 		if wet and support != Support.AIR and support != Support.DECK:
 			for sample_offset in [near, far, 0.5 * (near + far)]:
-				var distance := Terrain.shore_distance(biome, Terrain.base_offset(sample_offset, ground.run), z,
-					ground.shoreline)
+				var distance := ground.shore_distance(biome, Terrain.base_offset(sample_offset, ground.run), z)
 				if (distance < 0.57 if support == Support.WATER else distance > -0.57):
 					return false
 				if absf(distance) < 3.2 and ground.is_wet(biome, sample_offset + road_x, z) != (support == Support.WATER):

@@ -8,6 +8,8 @@ const Giants := preload("landscapes/giants.gd")
 const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
 const Section := preload("res://view/biomes/road_section.gd")
+const Terrain := Section.Terrain
+const Grid := Section.TerrainGrid
 const CoopRun := preload("res://arcade/coop_run.gd")
 const RoadView := preload("res://view/road_view.gd")
 
@@ -25,6 +27,7 @@ func _initialize() -> void:
 	var run := Run.new(true, false)
 	_check_road_shapes()
 	_check_natural_shoulders()
+	_check_transitions()
 	_check_route(run)
 	_check_giant_route()
 	_check_first_marker(run)
@@ -105,6 +108,68 @@ func _check_natural_shoulders() -> void:
 				sides[signf(offset)] = true
 			_check(sides.size() == 2, "%s / %d voies : fondu du terrain sur les deux accotements" % [biome, run.lanes.size()])
 			section.free()
+
+
+func _check_transitions() -> void:
+	var marker := Road.z_for_lap(2)
+	var start := floori(marker / Section.CHUNK) * Section.CHUNK
+	for wide: bool in [false, true]:
+		var run := Run.new(false, false, wide)
+		run.start(27)
+		for before: String in Run.BIOMES:
+			for after: String in Run.BIOMES:
+				run.set_route([before, after])
+				var hint := "%s → %s / %d voies" % [before, after, run.lanes.size()]
+				var grid := Grid.new(run, start)
+				var link := grid.transition
+				_check((link == null) == (before == after), hint + " — raccord uniquement au changement de biome")
+				if not link:
+					continue
+				_check(link.before == before and link.after == after and link.marker == marker,
+					hint + " — le raccord suit la borne physique")
+				var left := Terrain.ground_color(before, 12.0, marker - 0.0001, link)
+				var right := Terrain.ground_color(after, 12.0, marker + 0.0001, link)
+				_check(left.a > 0.4 and right.a > 0.4 and _color_distance(left, right) < 0.001,
+					hint + " — même pigment terrestre à la borne")
+				if link.connects("bridge"):
+					var land := after if before == "bridge" else before
+					var z := marker + (7.0 if after == "bridge" else -7.0)
+					var sand := Terrain.ground_color("bridge", 25.0, z, link)
+					var native := Terrain.surface(land, 25.0, z)
+					var beach := Terrain.surface("beach", 25.0, z)
+					_check(sand.a > 0.4 and _color_distance(sand, native) <= _color_distance(sand, beach),
+						hint + " — la teinte du paysage voisin domine sur le sable du pont")
+				for direction: int in [-1, 1]:
+					var biome := before if direction == -1 else after
+					var end := marker + direction * Terrain.TRANSITION
+					_check(Terrain.ground_color(biome, 12.0, end, link) == Terrain.surface(biome, 12.0, end),
+						hint + " — palette d’origine au bout du raccord")
+					if biome in ["beach", "bridge"]:
+						_check_strand(run, marker, direction, biome, hint)
+				if link.connects("forest") and link.connects("snow"):
+					var direction := 1.0 if before == "snow" else -1.0
+					var winter := Terrain.shoulder_color_at(run.drivable_half_width, marker - direction * 24, run)
+					var summer := Terrain.shoulder_color_at(run.drivable_half_width, marker + direction * 24, run)
+					_check(winter.b > left.b and left.b > summer.b and summer.g > summer.b,
+						hint + " — la neige laisse place au vert jusque sur l’accotement")
+
+
+func _color_distance(a: Color, b: Color) -> float:
+	var delta := a - b
+	return Vector3(delta.r, delta.g, delta.b).length()
+
+
+func _check_strand(run: Run, marker: float, direction: int, biome: String, hint: String) -> void:
+	for side: int in ([-1, 1] if biome == "bridge" else [1]):
+		var offset: float = side * (run.road_half_width + 38.0)
+		for distance: float in [6.0, 30.0]:
+			var z := marker + direction * distance
+			var grid := Grid.new(run, floori(z / Section.CHUNK) * Section.CHUNK)
+			var x := Road.road_x(z) + offset
+			_check(grid.is_wet(biome, x, z) == (distance == 30.0), hint + " — plage entre la borne et la mer")
+			if biome == "bridge":
+				_check(is_equal_approx(grid.water_height(biome, z), Terrain.WATER_LEVELS.bridge + Terrain.GROUND_Y),
+					hint + " — mer horizontale sous le tablier")
 
 
 func _check_route(run: Run) -> void:

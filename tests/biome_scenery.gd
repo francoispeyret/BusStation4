@@ -82,6 +82,12 @@ func _initialize() -> void:
 			var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
 			for index in range(seam - 1, seam + 2):
 				_audit_section(run, index, {}, index == seam)
+		for pair in [["snow", "forest"], ["forest", "snow"], ["bridge", "forest"], ["snow", "bridge"],
+				["bridge", "beach"], ["beach", "hills"]]:
+			run.set_route(pair)
+			var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
+			for index in [seam, seam + 1]:
+				_audit_section(run, index, {}, true)
 		_check_reservations(run)
 		for marker: int in [15, 15 + Run.Giants.INTERVAL * Run.Giants.ALL.size()]:
 			_check_square_houses(wide, marker)
