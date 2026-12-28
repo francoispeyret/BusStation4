@@ -56,15 +56,17 @@ vec3 sky_gradient(float height) {
 vec3 panorama_color(sampler2D source, float heading, float latitude, float blur, bool starry) {
 	float azimuth = around(heading);
 	float elevation = abs(latitude);
-	// Ramener les nuages près de l'horizon dans le cadre incliné de conduite.
-	float vertical = elevation / mix(0.095, 1.0, elevation);
-	// Garder la Voie lactée près de l’horizon, puis une échelle régulière
-	// pour que les étoiles restent ponctuelles quand la caméra se relève.
+	vec2 uv;
+	uv.x = 0.5 + (azimuth + 0.58 * sin(azimuth)) / (2.0 * HALF_TURN);
 	if (starry) {
-		vertical = min(1.0, 1.60 * elevation + 0.41 * (1.0 - exp(-24.0 * elevation)));
+		// Les nuits au format 3:1 descendent jusqu'à l'horizon. Garder la même
+		// échelle angulaire sur toute la bande visible pour préserver les étoiles.
+		uv.y = clamp(0.98 - 2.60 * latitude, 0.0, 1.0);
+	} else {
+		// Ramener les nuages près de l'horizon dans le cadre incliné de conduite.
+		float vertical = elevation / mix(0.095, 1.0, elevation);
+		uv.y = mix(0.55, latitude >= 0.0 ? 0.0 : 1.0, vertical);
 	}
-	vec2 uv = vec2(0.5 + (azimuth + 0.58 * sin(azimuth)) / (2.0 * HALF_TURN),
-		mix(0.55, latitude >= 0.0 ? 0.0 : 1.0, vertical));
 	vec3 color;
 	float edge = min(uv.x, 1.0 - uv.x);
 	if (edge < 0.035) {
@@ -76,7 +78,14 @@ vec3 panorama_color(sampler2D source, float heading, float latitude, float blur,
 		color = texture(source, uv, blur).rgb;
 	}
 	if (starry) {
-		color = mix(color, zenith.rgb, smoothstep(0.82, 1.0, vertical));
+		// Réserver aux voiles nocturnes assez de lumière pour que le fondu
+		// d'exposition ne les écrase pas dans le noir.
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		color = color * 1.64 + zenith.rgb * 0.22;
+#else
+		color = color * 2.45 + zenith.rgb * 0.40;
+#endif
+		color = mix(zenith.rgb, color, smoothstep(0.0, 0.24, uv.y));
 	} else if (elevation > 0.88) {
 		color = mix(color, texture(source, vec2(0.5, uv.y), blur).rgb, smoothstep(0.88, 1.0, elevation));
 	}

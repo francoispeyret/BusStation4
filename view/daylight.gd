@@ -35,10 +35,10 @@ const SKY_PANORAMAS := [
 		preload("res://assets/skies/breche-ardente.png"): Vector2(0.91, -0.38),
 	},
 	{
-		preload("res://assets/skies/nuit-de-saphir.png"): Vector2(0.68, 0.0),
-		preload("res://assets/skies/nuit-amethyste.png"): Vector2(0.42, 0.0),
-		preload("res://assets/skies/voie-lactee.png"): Vector2(0.04, -0.64),
-		preload("res://assets/skies/nebuleuse-de-jade.png"): Vector2(0.12, 0.15),
+		preload("res://assets/skies/nuit-de-saphir.png"): Vector2(0.68, -0.18),
+		preload("res://assets/skies/nuit-amethyste.png"): Vector2(0.42, 0.12),
+		preload("res://assets/skies/voie-lactee.png"): Vector2(0.04, -0.32),
+		preload("res://assets/skies/nebuleuse-de-jade.png"): Vector2(0.12, 0.02),
 	},
 	{
 		preload("res://assets/skies/orage-ardoise.png"): Vector2(1.0, 0.0),

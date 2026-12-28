@@ -113,12 +113,30 @@ vec4 cloud_layer(vec3 direction, float dusk, float pigment) {
 }
 
 float stars(vec2 uv) {
-	vec2 grid = uv * vec2(250.0, 125.0);
+	vec2 grid = uv * vec2(512.0, 256.0);
 	vec2 cell = floor(grid);
 	float brightness = hash_cell(cell);
-	vec2 center = vec2(hash_cell(cell + 17.0), hash_cell(cell - 9.0)) * 0.7 + 0.15;
-	float radius = length(fract(grid) - center);
-	return smoothstep(0.78, 1.0, brightness) * (1.0 - smoothstep(0.025, 0.080, radius));
+	vec2 center = vec2(hash_cell(cell + 17.0), hash_cell(cell - 9.0)) * 0.64 + 0.18;
+	vec2 offset = fract(grid) - center;
+	// Mesurer la distance à l'écran pour garder les étoiles rondes sur les côtés.
+	vec2 dx = dFdx(grid);
+	vec2 dy = dFdy(grid);
+	float area = max(abs(dx.x * dy.y - dx.y * dy.x), 0.000001);
+	vec2 pixels = vec2(offset.x * dy.y - offset.y * dy.x, offset.y * dx.x - offset.x * dx.y) / area;
+	// Étaler l'énergie des points sous-pixel pour éviter le scintillement en virage.
+	float core = min(0.0012 / area, 0.38);
+	float variance = core + 0.20;
+	float intensity = smoothstep(0.75, 1.0, brightness);
+	return intensity * intensity * (core / variance) * exp(-0.5 * dot(pixels, pixels) / variance);
+}
+
+vec3 moon_surface(vec2 point) {
+	// Le grain déjà utilisé par les nuages dessine les mers et les petits cratères.
+	float relief = textureLod(cloud_noise, vec2(0.63, 0.42) + point * 0.16, 0.0).r;
+	float seas = smoothstep(0.42, 0.67, relief);
+	float edge = smoothstep(0.62, 1.0, dot(point, point));
+	vec3 pearl = mix(vec3(0.91, 0.95, 1.0), vec3(1.0, 0.93, 0.87), aurora);
+	return pigment_rgb(pearl * (1.0 - 0.20 * seas - 0.14 * edge));
 }
 
 // Une nappe plissée, avec une lisière menthe étroite sous les rais turquoise.
@@ -226,7 +244,7 @@ void sky() {
 		float starlight = smoothstep(0.24, 0.9, night) * smoothstep(0.02, 0.15, elevations.x)
 			* transmission * (1.0 - weather_art) * (1.0 - sea_light.z);
 		starlight *= 1.0 - 0.78 * cloud_cover * (weights.x + weights.y);
-		paint += vec3(0.53, 0.65, 0.82) * stars(SKY_COORDS) * starlight;
+		paint += reflected_energy(vec3(1.12, 1.22, 1.40) * stars(SKY_COORDS) * starlight);
 	}
 	if (!AT_CUBEMAP_PASS && aurora > 0.0 && height > -0.10 && height < 0.78) {
 		float heading = atan(EYEDIR.x, -EYEDIR.z);
@@ -247,14 +265,16 @@ void sky() {
 	float sun_disk = 1.0 - smoothstep(0.024, 0.028, solar_radius);
 	paint = mix(paint, vec3(1.0, 0.95, 0.77), sun_disk_light * sun_disk);
 	paint += reflected_energy(vec3(0.14, 0.18, 0.37) * aurora * exp(-16.0 * moon_radius));
-	float lunar_scale = 1.0 + 0.44 * aurora;
-	moon_radius /= lunar_scale;
-	paint = mix(paint, vec3(0.57, 0.69, 0.91), moonlight * 0.22 * (1.0 - smoothstep(0.026, 0.16, moon_radius)));
-	vec2 lunar_offset = (EYEDIR.xy - moon_direction.xy) / lunar_scale;
-	float crater = 1.0 - smoothstep(0.004, 0.008, distance(lunar_offset, vec2(-0.008, 0.007)));
-	crater += 1.0 - smoothstep(0.003, 0.006, distance(lunar_offset, vec2(0.005, -0.011)));
-	vec3 moon_color = mix(vec3(0.89, 0.92, 1.0), vec3(1.0, 0.93, 0.87), aurora);
-	paint = mix(paint, moon_color - vec3(0.11, 0.10, 0.07) * crater, moonlight * (1.0 - smoothstep(0.024, 0.027, moon_radius)));
+	if (moonlight > 0.0) {
+		float radius = mix(0.017, 0.036, aurora);
+		float distance_to_rim = max(0.0, moon_radius - radius);
+		float glow = 0.27 * exp(-66.0 * distance_to_rim) + 0.16 * exp(-10.0 * distance_to_rim);
+		paint += reflected_energy(vec3(0.62, 0.77, 1.0) * glow * moonlight);
+		float disk = 1.0 - smoothstep(radius - 0.0008, radius + 0.0008, moon_radius);
+		if (disk > 0.0) {
+			paint = mix(paint, moon_surface((EYEDIR.xy - moon_direction.xy) / radius), moonlight * disk);
+		}
+	}
 
 	if (storm > 0.0) {
 		float altitude = smoothstep(-0.07, 0.31, height);

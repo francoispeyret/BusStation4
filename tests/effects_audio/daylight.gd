@@ -422,6 +422,9 @@ func _test_sky_panoramas(stage: Stage) -> void:
 				and variant == daylight._choose_panorama(run.course_seed, profile, cycle + variants.size()),
 				"Le tirage du ciel %d est reproductible et sans répétition avant épuisement" % profile)
 			_check(variant.has_mipmaps(), "Le panorama %s possède ses niveaux de détail" % variant.resource_path)
+			if profile == daylight.SkyProfile.NIGHT:
+				_check(variant.get_width() == 3 * variant.get_height(),
+					"La nuit %s respecte la projection panoramique 3:1" % variant.resource_path)
 			seen[variant] = true
 		_check(seen.size() >= minimum[profile], "Nombre de panoramas distincts pour le ciel %d" % profile)
 
