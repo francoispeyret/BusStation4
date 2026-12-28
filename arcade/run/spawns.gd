@@ -53,6 +53,21 @@ func resume_after_boss() -> void:
 	_next_road_item_z = run.road_z + _placement_rng.randf_range(42.0, 65.0)
 
 
+## Michu ou une ancienne sauvegarde peuvent laisser des rangées déjà préparées.
+func clear_boss_approach() -> void:
+	var run := current_run()
+	var limit := run.encounters.road_limit_z()
+	if limit == INF:
+		return
+	# L’annonce de Michu peut survenir pendant le parcours des objets au contact.
+	# Filtrer dans une nouvelle liste pour ne pas modifier celle en cours de lecture.
+	var ahead := limit - run.road_z
+	var before := func(item: Dictionary): return item.get("z") is float and item.z < ahead
+	run._objects = run._objects.filter(before)
+	run._traffic.vehicles = run._traffic.vehicles.filter(before)
+	run._traffic.pattern_queue = run._traffic.pattern_queue.filter(func(plan: Dictionary): return plan.z < limit)
+
+
 func _object_appearance_roll(id: int) -> int:
 	var run := current_run()
 	return hash(Vector2i(run.course_seed ^ 0x7ae279cb, id))
@@ -72,7 +87,8 @@ func add_object(lane: float, z: float, type: String, properties: Dictionary = {}
 	if type == Surfer.BALL and not run.boss is Surfer and not run._road_loot_unlocked(type, loot_lap(z)):
 		return false
 	var absolute_z := run.road_z + z
-	if not run.encounters.is_active() and (run.toll_clearway_at(absolute_z) or (not allow_clearway and Road.is_stop_clearway(absolute_z))):
+	if not run.encounters.is_active() and (absolute_z >= run.encounters.road_limit_z()
+			or run.toll_clearway_at(absolute_z) or (not allow_clearway and Road.is_stop_clearway(absolute_z))):
 		return false
 	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}
 	if is_pickup(type):
@@ -128,7 +144,8 @@ func fill(ahead := 210.0) -> void:
 
 func _fill_road_items(ahead: float) -> void:
 	var run := current_run()
-	while _next_road_item_z < run.road_z + ahead:
+	var horizon := minf(run.road_z + ahead, run.encounters.road_limit_z())
+	while _next_road_item_z < horizon:
 		var spawn_z := _next_road_item_z
 		if spawn_z < run.road_z:
 			# Reprise après un saut de position, sans remplir la route derrière le bus.

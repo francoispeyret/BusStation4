@@ -154,6 +154,8 @@ static func _validate_player(run: Run) -> bool:
 		return false
 	if not _valid_phase(run):
 		return false
+	if run._world_driver == null:
+		run.spawns.clear_boss_approach()
 	if run.boss is Run.Surfer:
 		return _restore_surfer_spells(run)
 	return true

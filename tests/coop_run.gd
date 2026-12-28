@@ -619,7 +619,19 @@ func _check_shared_boss() -> void:
 	coop.start(531)
 	var first := coop.players[0]
 	var second := coop.players[1]
-	_place(first, Road.z_for_lap(Run.TAXI_BOSS_LAP) - 0.5, -1.0)
+	var marker_z := Road.z_for_lap(Run.TAXI_BOSS_LAP)
+	var approach := marker_z - 180.0
+	_place(first, approach, -1.0)
+	_place(second, approach, 1.0, Run.MAX_DEPTH_OFFSET)
+	first.spawns.clear_objects()
+	first.spawns._next_road_item_z = marker_z + 38.0
+	first._traffic._next_spawn = approach
+	first.spawns.add_object(-2.0, 5.0, "cone")
+	coop.step(1.0 / 60.0, NEUTRAL)
+	_check(first.objects.size() == 1 and first.objects[0].type == "cone" and second.objects.size() == 1
+		and first.traffic.is_empty() and first._traffic.pattern_queue.is_empty(),
+		"Le bus en tête conserve le dernier cône du tour 9 sans charger le trafic ni les motifs du tour 10.")
+	_place(first, marker_z - 0.5, -1.0)
 	_place(second, first.road_z, 1.0)
 	for _frame in 5:
 		coop.step(1.0 / 60.0, NEUTRAL)
