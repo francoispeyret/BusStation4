@@ -8,6 +8,8 @@ const Session := preload("res://arcade/coop_session.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const PickupPopup := preload("res://ui/pickup_popup.gd")
 const FRAME := 1.0 / 60.0
+const RESOLUTIONS := [Vector2i(660, 384), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 720),
+	Vector2i(2560, 1440), Vector2i(3840, 720), Vector2i(3840, 2160)]
 var _failed := false
 var _sounds: Array[String] = []
 
@@ -31,14 +33,28 @@ func _capture(label: String) -> void:
 	await process_frame
 
 
-func _check_size(popup: PickupPopup) -> void:
+func _check_size(popup: PickupPopup, right := false) -> void:
 	var rect := root.get_stretch_transform() * popup.get_global_rect()
 	var ratio := 0.8 * minf(root.size.x / 1280.0, root.size.y / 720.0)
-	_check(absf(rect.position.x - 32.0 * ratio) < 1.0 and absf(rect.get_center().y - root.size.y * 0.5) < 1.0,
-		"Icône à mi-hauteur, alignée à gauche en %s" % root.size)
+	var margin := root.size.x - rect.end.x if right else rect.position.x
+	_check(absf(margin - 32.0 * ratio) < 1.0 and absf(root.size.y - rect.end.y - 112.0 * ratio) < 1.0,
+		"Icône au-dessus du kilométrage, alignée au bord du pilote en %s" % root.size)
 	var expected := minf(root.size.x / 8.0, root.size.y * 0.45)
 	_check(absf(rect.size.x - expected) < 0.5 and is_equal_approx(rect.size.x, rect.size.y),
 		"Icône en %s · %s px, carré de %.2f px attendu" % [root.size, rect.size, expected])
+
+
+func _check_reward_position(popup: PickupPopup, right := false) -> void:
+	var area := root.get_visible_rect()
+	var ratio := PickupPopup.Pixel.fit(area.size)
+	var rect := popup.get_global_rect()
+	var margin := area.end.x - rect.end.x if right else rect.position.x
+	var top := popup._figures.get_global_rect()
+	var bottom := popup._title.get_global_rect()
+	_check(absf(margin - 72.0 * ratio) < 1.0 and area.encloses(top) and area.encloses(bottom)
+		and top.end.y <= rect.position.y and rect.end.y <= bottom.position.y
+		and absf(area.end.y - bottom.end.y - 112.0 * ratio) < 1.0,
+		"Récompense et légendes au-dessus du compteur, sans chevauchement en %s" % root.size)
 
 
 func _check_reveal(game, run: Run, popup: PickupPopup) -> void:
@@ -52,46 +68,48 @@ func _check_reveal(game, run: Run, popup: PickupPopup) -> void:
 	run.scoring.record("airstyle")
 	popup.enqueue("ticket")
 	var effect := popup._reveal
-	game._refresh_hud(run, 0.18)
+	game._refresh_hud(run, 0.32)
 	var resting := popup.position
 	_check(effect.visible and not effect._burst.visible and resting.y < root.get_visible_rect().end.y
 		and popup.get_global_rect().end.x < root.get_visible_rect().get_center().x,
 		"La fumée précède l’éclat à gauche, sans couvrir le bus")
 	await _capture("airstyle-fumee")
-	game._refresh_hud(run, 0.26)
+	game._refresh_hud(run, 0.54)
 	_check(effect._burst.visible and effect._burst.scale.x < 1.0 and not effect._burst.position.is_zero_approx(),
 		"L’éclat tremble avant la fin de son expansion")
 	game._refresh_hud(run, 0.04)
-	_check(effect._burst.scale.is_equal_approx(Vector2.ONE), "Éclat à sa taille finale à 0,48 s")
+	_check(effect._burst.scale.is_equal_approx(Vector2.ONE), "Éclat à sa taille finale à 0,9 s")
 	game._refresh_hud(run, 0.19)
 	_check(not effect._burst.position.is_zero_approx() and effect.paint.get_shader_parameter("zoom") == 0.0,
 		"Le pouvoir reste caché pendant les 0,2 s de tremblement")
 	await _capture("airstyle-eclat")
-	game._refresh_hud(run, 0.12)
+	game._refresh_hud(run, 0.21)
 	var zoom: float = effect.paint.get_shader_parameter("zoom")
 	_check(effect._burst.position.is_zero_approx() and zoom > 0.0 and zoom < 1.0
-		and effect.paint.get_shader_parameter("reveal") == 0.0, "Expansion de la silhouette noire")
+		and effect.paint.get_shader_parameter("reveal") == 0.0 and not popup._title.visible,
+		"Expansion de la silhouette noire avant l’annonce du pouvoir")
 	await _capture("airstyle-silhouette")
 	game._pause()
 	game._physics_process(1.0)
 	game._on_primary()
 	_check(effect.paint.get_shader_parameter("zoom") == zoom and popup.position.is_equal_approx(resting),
 		"La révélation reste en place pendant la pause")
-	game._refresh_hud(run, 0.26)
+	game._refresh_hud(run, 0.50)
 	var glint: float = effect.paint.get_shader_parameter("glint")
 	_check(effect.paint.get_shader_parameter("reveal") == 1.0 and glint > 0.0 and glint < 1.0,
 		"Le reflet traverse le pouvoir dévoilé")
 	await _capture("airstyle-reflet")
-	game.get_node("%Notice").advance(0.15)
-	game._refresh_hud(run, 0.15)
-	_check(is_equal_approx(effect.paint.get_shader_parameter("glint"), 1.0), "Fin du reflet à 1,2 s")
+	game.get_node("%Notice").advance(0.30)
+	game._refresh_hud(run, 0.30)
+	_check(is_equal_approx(effect.paint.get_shader_parameter("glint"), 1.0), "Fin du reflet à 2,1 s")
 	game._refresh_hud(run, 0.39)
 	_check(popup.position.is_equal_approx(resting) and popup.modulate.a == 1.0 and _sounds == ["airstyle_EPIC"],
 		"Les 0,4 s de pose sont conservées même avec un ticket en attente")
+	_check_reward_position(popup)
 	await _capture("airstyle-pose")
 	game._refresh_hud(run, 0.01)
 	_check(not effect.visible and popup.material == null and popup.texture == PickupPopup.ICONS.ticket
-		and _sounds == ["airstyle_EPIC", "ticket"], "À 1,6 s le ticket retrouve le glissé ordinaire")
+		and _sounds == ["airstyle_EPIC", "ticket"], "À 2,5 s le ticket retrouve le glissé ordinaire")
 
 
 func _test() -> void:
@@ -160,8 +178,7 @@ func _test() -> void:
 	if DisplayServer.get_name() != "headless":
 		root.borderless = true
 		root.position = Vector2i.ZERO
-	for resolution in [Vector2i(660, 384), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 720),
-			Vector2i(2560, 1440), Vector2i(3840, 720), Vector2i(3840, 2160)]:
+	for resolution in RESOLUTIONS:
 		root.size = resolution
 		await process_frame
 		await process_frame
@@ -210,35 +227,54 @@ func _test() -> void:
 	session.restore_local(Session.KEYBOARD, game.coop.unlocked_coaches(), ["alpin", "lagon"], race)
 	game._begin_coop_race()
 	_sounds.clear()
+	var partner: PickupPopup = game.get_node("%PartnerPickupPopup")
+	partner.appeared.connect(func(cue: String): _sounds.append(cue))
 	var player := race.players[1]
 	player.contacts.encounter({"type": "mega_eagle"})
 	race.players[0].jumps.grant_airstyle(4)
-	game._render_coop_race(0.15)
-	_check(popup.texture == PickupPopup.ICONS.mega_eagle and _sounds == ["mega_eagle"], "J2 avant la récompense de J1")
-	_check_size(popup)
-	await _capture("coop-aigle")
+	game._render_coop_race(0.0)
+	_check(partner.texture == PickupPopup.ICONS.mega_eagle and partner.position.x >= root.get_visible_rect().end.x - 0.01,
+		"Le ramassage de J2 entre depuis la droite")
 	game._render_coop_race(0.35)
-	_check(popup.texture == PickupPopup.ICONS[race.players[0].airstyle_reward]
-		and _sounds == ["mega_eagle", "airstyle_" + race.players[0].airstyle_rarity], "Son de rareté à l’apparition")
+	_check_size(partner, true)
+	_check(popup.texture == PickupPopup.ICONS[race.players[0].airstyle_reward] and popup._reveal.visible
+		and _sounds == ["mega_eagle", "airstyle_" + race.players[0].airstyle_rarity],
+		"Les gains des deux pilotes apparaissent ensemble, chacun avec son signal")
+	await _capture("coop-aigle")
 	popup.advance(0.1, true)
 	resting = popup.position
 	popup.advance(0.4, true)
 	_check(resting.is_equal_approx(popup.position) and popup.visible and not popup._reveal.visible
 		and popup.material == null, "Image fixe avec les animations réduites")
-	popup.clear()
+	partner.advance(0.57, false)
+	_check(partner.position.x > root.get_visible_rect().end.x - partner.size.x and partner.modulate.a < 1.0,
+		"La sortie de J2 repart vers la droite")
+	game._reset_run_ui()
 	race.players[0].jumps.grant_airstyle(6)
 	player.jumps.grant_airstyle(8)
-	for frame in 95:
-		popup.advance(FRAME, false)
-	_check(popup.texture == PickupPopup.ICONS[race.players[0].airstyle_reward], "J1 garde ses 95 premières images")
-	popup.advance(FRAME, false)
-	_check(popup.texture == PickupPopup.ICONS.giga_eagle, "La révélation de J2 suit celle de J1")
-	popup.advance(1.6, false)
-	_check(not popup.visible and popup.pending_notices().is_empty(), "Fin complète des deux révélations")
+	for frame in 149:
+		game._refresh_hud(race.players[0], FRAME)
+	_check(popup.texture == PickupPopup.ICONS[race.players[0].airstyle_reward] and partner.texture == PickupPopup.ICONS.giga_eagle
+		and popup._figures.text.begins_with("J1 · ") and partner._figures.text.begins_with("J2 · "),
+		"Les deux récompenses restent affichées pendant les 149 premières images")
+	for resolution in RESOLUTIONS:
+		root.size = resolution
+		await process_frame
+		await process_frame
+		game._render_coop_race(0.0)
+		_check_reward_position(popup)
+		_check_reward_position(partner, true)
+		_check(popup.position.y == partner.position.y and not popup.get_global_rect().intersects(partner.get_global_rect()),
+			"Récompenses symétriques en %s" % root.size)
+		if resolution == Vector2i(1280, 720):
+			await _capture("coop-airstyle")
+	game._render_coop_race(FRAME)
+	_check(not popup.visible and not partner.visible and popup.pending_notices().is_empty() and partner.pending_notices().is_empty(),
+		"Fin des deux révélations au pas 150, soit 2,5 s à 60 Hz")
 	player.jumps.grant_airstyle(4)
 	game._render_coop_race(0.3)
 	game._reset_run_ui()
-	_check(not popup.visible and popup.texture == null and popup.pending_notices().is_empty(),
+	_check(not partner.visible and partner.texture == null and partner.pending_notices().is_empty(),
 		"Aucune icône ni annonce à la course suivante")
 	game.get_node("Audio").finish_run()
 	game.queue_free()

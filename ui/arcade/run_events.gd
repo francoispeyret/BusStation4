@@ -3,19 +3,16 @@ extends Node
 
 const Run := preload("res://arcade/run.gd")
 const Captions := preload("res://ui/arcade/event_captions.gd")
+const PickupPopup := preload("res://ui/pickup_popup.gd")
 
 var _pending_radar := Vector2.INF
 var _shared_boss_events: Dictionary[String, bool] = {}
 
 
-func _ready() -> void:
-	%PickupPopup.appeared.connect(%Audio.play_pickup)
-	%PickupPopup.revealed.connect(%Notice.push_notice)
-
-
 func reset() -> void:
 	%Notice.reset_notices()
-	%PickupPopup.clear()
+	for popup in %HUD.pickups:
+		popup.clear()
 	%ScoreGains.clear()
 
 
@@ -75,16 +72,17 @@ func present(state: Run, kind: String, points: int, prefix := "",
 	if kind == "spin":
 		%Audio.play_spin(state.airstyle_count)
 		return
+	var popup: PickupPopup = %HUD.pickups[state.player_index]
 	if kind == "airstyle":
-		_show_airstyle(state, prefix)
+		_show_airstyle(state, prefix, popup)
 		return
 	if kind == "bus_crash":
 		%Notice.reset_notices()
-		%PickupPopup.clear()
+		popup.clear()
 	var boss_id := state.boss.id if state.boss != null else ""
 	# « jump » désigne un tremplin, « jump_stored » le sort ramassé.
 	var pickup := "jump" if kind == "jump_stored" else kind
-	var illustrated: bool = kind != "jump" and %PickupPopup.enqueue(pickup)
+	var illustrated := kind != "jump" and popup.enqueue(pickup)
 	if not illustrated and kind != "speeding":
 		%Audio.effect(kind, boss_id, stop_engine_on_crash)
 	var caption := Captions.describe(state, kind, points, unlocked)
@@ -92,9 +90,9 @@ func present(state: Run, kind: String, points: int, prefix := "",
 		%Notice.push_notice(prefix + caption, kind)
 
 
-func _show_airstyle(state: Run, prefix: String) -> void:
+func _show_airstyle(state: Run, prefix: String, popup: PickupPopup) -> void:
 	var message := prefix + Captions.airstyle(state)
-	if not %PickupPopup.enqueue(state.airstyle_reward, state.airstyle_rarity, message):
+	if not popup.enqueue(state.airstyle_reward, state.airstyle_rarity, message):
 		var cue := "airstyle_" + state.airstyle_rarity
 		%Notice.push_notice(message, cue)
 		%Audio.effect(cue)

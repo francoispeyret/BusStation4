@@ -6,6 +6,7 @@ const Biomes := preload("res://view/biomes/terrain.gd")
 const Pixel := preload("res://ui/pixel.gd")
 const SpellShortcuts := preload("res://ui/spell_shortcuts.gd")
 const AirstyleMeter := preload("res://ui/airstyle_meter.gd")
+const PickupPopup := preload("res://ui/pickup_popup.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
@@ -16,8 +17,13 @@ var airstyle := AirstyleMeter.new()
 var gamepad_ui: GamepadUI
 var _fps_refresh_in := 0.0
 
+@onready var pickups: Array[PickupPopup] = [%PickupPopup, %PartnerPickupPopup]
+
 
 func _ready() -> void:
+	for popup in pickups:
+		popup.appeared.connect(%Audio.play_pickup)
+		popup.revealed.connect(%Notice.push_notice)
 	%Status.add_child(airstyle)
 	Pixel.label(%FpsCounter, 18, 600, Pixel.PAPER, 5)
 	%FpsCounter.scale = Vector2.ONE * Pixel.UI_SCALE
@@ -89,11 +95,13 @@ func refresh(state: Run, dt: float, driving: bool, session: CoopSession, _career
 		var status := Status.describe(state, driving, "", gamepad_ui)
 		%Effect.refresh(state, status, "", gamepad_ui, %Road)
 		%Effect.visible = not status.is_empty() and not (%Notice.visible and %Notice.text == status)
-	if driving and not dialogue:
-		%PickupPopup.advance(dt, reduced)
-	else:
-		%PickupPopup.hide()
-	var reward: bool = %PickupPopup.visible and %PickupPopup._title.visible and %Notice.text.contains("AIRSTYLE")
+	var reward := false
+	for popup in pickups:
+		if driving and not dialogue:
+			popup.advance(dt, reduced)
+			reward = reward or popup.shows_notice(%Notice.text)
+		else:
+			popup.hide()
 	%Notice.self_modulate.a = 1.0 if driving and not dialogue and not reward else 0.0
 	if %Notice.visible:
 		%Notice.offset_top = 330.0 if coop and %BossPanel.visible else 50.0

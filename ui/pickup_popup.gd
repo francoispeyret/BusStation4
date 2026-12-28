@@ -1,5 +1,5 @@
 extends TextureRect
-## Une seule illustration à la fois, même quand un aimant distribue plusieurs objets.
+## Une file par pilote, même quand un aimant distribue plusieurs objets.
 
 signal appeared(cue: String)
 signal revealed(message: String, cue: String)
@@ -49,12 +49,18 @@ const ICONS := {
 const ENTRY := 0.26
 const EXIT := 0.18
 const DURATION := 1.0
+const BOTTOM_MARGIN := 112.0 # Espace réservé au kilométrage, en unités du HUD.
+const TITLE_CENTER := 245.0
+const CAPTION_HEIGHT := 64.0
+
+@export var right_side := false
 
 var _queue: Array[Dictionary] = []
 var _elapsed := 0.0
 var _reveal := Reveal.new()
 var _figures := Label.new()
 var _title := Label.new()
+var _notice := ""
 
 
 func _ready() -> void:
@@ -74,6 +80,10 @@ func clear() -> void:
 	material = null
 	texture = null
 	hide()
+
+
+func shows_notice(message: String) -> bool:
+	return visible and _title.visible and message == _notice
 
 
 func pending_notices() -> Array[Dictionary]:
@@ -102,15 +112,15 @@ func _start() -> void:
 	_elapsed = 0.0
 	var item := _queue[0]
 	texture = ICONS[item.kind]
+	_notice = item.message
 	_figures.hide()
 	_title.hide()
 	if not item.rarity.is_empty():
 		_reveal.start(item.kind, item.rarity)
-		var message: String = item.message
-		var separator := message.find(" · ", message.find("AIRSTYLE"))
+		var separator := _notice.find(" · ", _notice.find("AIRSTYLE"))
 		if separator >= 0:
-			_figures.text = message.left(separator)
-			_title.text = message.substr(separator + 3).get_slice(" · ", 0)
+			_figures.text = _notice.left(separator)
+			_title.text = _notice.substr(separator + 3).get_slice(" · ", 0)
 			_figures.show()
 	appeared.emit(item.cue)
 
@@ -135,15 +145,16 @@ func advance(dt: float, reduced_motion: bool) -> void:
 
 	var viewport := get_viewport_rect().size
 	var ratio := Pixel.fit(viewport)
+	var bottom := viewport.y - BOTTOM_MARGIN * ratio
 	show()
 	if not item.rarity.is_empty():
 		size = Vector2.ONE * 210 * ratio
-		position = Vector2(72 * ratio, viewport.y * 0.45 - size.y * 0.5)
+		_place(viewport.x, 72 * ratio, bottom - (TITLE_CENTER + CAPTION_HEIGHT * 0.5) * ratio)
 		for caption: Label in [_figures, _title]:
-			caption.size = Vector2(maxf(330.0, caption.get_minimum_size().x), 64.0)
+			caption.size = Vector2(maxf(330.0, caption.get_minimum_size().x), CAPTION_HEIGHT)
 			var factor := minf(1.0, 330.0 / caption.size.x)
 			caption.scale = Vector2.ONE * ratio * factor
-			var center := Vector2(105, -37 if caption == _figures else 245) * ratio
+			var center := Vector2(105, -37 if caption == _figures else TITLE_CENTER) * ratio
 			caption.position = center - caption.size * caption.scale * 0.5
 		modulate.a = 1.0
 		if reduced_motion:
@@ -161,10 +172,14 @@ func advance(dt: float, reduced_motion: bool) -> void:
 	var pixels := minf(screen.x / 8.0, screen.y * 0.45)
 	size = Vector2.ONE * pixels / pixel_scale
 	var leave := smoothstep(item.duration - EXIT, item.duration, _elapsed)
-	# Même marge gauche que le kilométrage. La hauteur reste fixe pendant le glissé.
-	var left := 32.0 * ratio
+	# Même marge que le kilométrage. La hauteur reste fixe pendant le glissé.
+	var margin := 32.0 * ratio
 	if not reduced_motion:
 		var slide: float = Tween.interpolate_value(0.0, 1.0, minf(_elapsed, ENTRY), ENTRY, Tween.TRANS_BACK, Tween.EASE_OUT)
-		left = lerpf(-size.x, left, slide * (1.0 - leave))
-	position = Vector2(left, (viewport.y - size.y) * 0.5)
+		margin = lerpf(-size.x, margin, slide * (1.0 - leave))
+	_place(viewport.x, margin, bottom - size.y)
 	modulate.a = (smoothstep(0.0, 0.07, _elapsed) if reduced_motion else 1.0) * (1.0 - leave)
+
+
+func _place(width: float, margin: float, top: float) -> void:
+	position = Vector2(width - size.x - margin if right_side else margin, top)

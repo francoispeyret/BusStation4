@@ -236,6 +236,8 @@ func _test_coop(mode: String) -> void:
 	game._physics_process(FRAME)
 	var speech := {}
 	if mode == Session.KEYBOARD:
+		first.jumps.grant_airstyle(4)
+		second.jumps.grant_airstyle(4)
 		first.encounters.begin(Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP])
 		first.encounters.finish_intro()
 		game._physics_process(FRAME)
@@ -330,6 +332,10 @@ func _test_coop(mode: String) -> void:
 		and not game.get_node("Audio").motor.stream_paused, "Reprise du HUD et du son " + mode)
 	if mode == Session.KEYBOARD:
 		_check(game.get_node("%BossDialogue").snapshot() == speech, "Le dialogue coop reprend au même caractère")
+		var notices: Array = game.get_node("%Notice")._queue
+		for prefix in ["J1 · AIRSTYLE ×4", "J2 · AIRSTYLE ×4"]:
+			_check(notices.filter(func(entry): return entry.message.begins_with(prefix)).size() == 1,
+				"Une annonce conservée à la reprise pour " + prefix)
 		game._continue_boss_dialogue()
 	var before := driver.time
 	game._physics_process(FRAME)

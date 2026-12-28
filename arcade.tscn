@@ -104,6 +104,15 @@ texture_filter = 4
 expand_mode = 1
 script = ExtResource("pickup_popup")
 
+[node name="PartnerPickupPopup" type="TextureRect" parent="UI/Screen/HUD"]
+unique_name_in_owner = true
+visible = false
+mouse_filter = 2
+texture_filter = 4
+expand_mode = 1
+script = ExtResource("pickup_popup")
+right_side = true
+
 [node name="ScoreGains" type="Control" parent="UI/Screen/HUD"]
 unique_name_in_owner = true
 anchor_right = 1.0

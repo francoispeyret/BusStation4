@@ -52,8 +52,11 @@ func save(store: RunStore, run: Run, coach: String, level_laps: int, session: Co
 
 
 func _snapshot(state: Run, coop: bool) -> Dictionary:
+	var pending: Array[Dictionary] = []
+	for popup in %HUD.pickups:
+		pending.append_array(popup.pending_notices())
 	var presentation := {
-		"notices": %Notice.snapshot(%PickupPopup.pending_notices()), "music": %Audio.boss_music_position(),
+		"notices": %Notice.snapshot(pending), "music": %Audio.boss_music_position(),
 		"orders": %Audio.orders_position(), "motion": %Road._stage.motion_snapshot(),
 		"dialogue": %BossDialogue.snapshot() if state.phase == "boss_dialogue" else {},
 	}

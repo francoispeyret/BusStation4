@@ -17,11 +17,12 @@ const COLORS := {
 const INK := Color("101330")
 const PAPER := Color("fffbed")
 const TIPS := 17
-const BURST_START := 0.22
-const BURST_FULL := 0.48
+const BURST_START := 0.40
+const BURST_FULL := 0.90
 const POWER_START := BURST_FULL + 0.20
-const REVEAL := 0.86
-const GLINT_END := 1.20
+const REVEAL := 1.45
+const GLINT_START := REVEAL + 0.10
+const GLINT_END := 2.10
 const DURATION := GLINT_END + 0.40
 
 var paint := ShaderMaterial.new()
@@ -57,8 +58,8 @@ func present(age: float, area: Vector2) -> void:
 	_burst.position = Vector2(sin(age * 109.0), cos(age * 141.0)) * 5.0 * shake
 	_burst.rotation = 0.026 * shake * sin(age * 126.0)
 	paint.set_shader_parameter("zoom", smoothstep(POWER_START, REVEAL, age))
-	paint.set_shader_parameter("reveal", smoothstep(REVEAL, REVEAL + 0.05, age))
-	paint.set_shader_parameter("glint", clampf(inverse_lerp(REVEAL + 0.05, GLINT_END, age), 0.0, 1.0))
+	paint.set_shader_parameter("reveal", smoothstep(REVEAL, GLINT_START, age))
+	paint.set_shader_parameter("glint", clampf(inverse_lerp(GLINT_START, GLINT_END, age), 0.0, 1.0))
 	show()
 	queue_redraw()
 
