@@ -23,6 +23,8 @@ static func oil_spill() -> ArrayMesh:
 	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var surface := Shape.begin_surface(paint)
 	for ring in RADII.size():
+		# Rayon relatif au contour irrégulier, pour réserver un liseré sombre.
+		surface.set_uv(Vector2(RADII[ring], 0.0))
 		for i in SIDES:
 			# Les bandes irrégulières d'irisation suivent le bord noir de la flaque.
 			var angle := TAU * i / SIDES

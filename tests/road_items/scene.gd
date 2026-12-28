@@ -29,6 +29,7 @@ func check_scene() -> void:
 		"lane_count": 2, "speed_limit": 90})
 	var oil_id := types.size() + 1
 	run.objects.append({"id": oil_id, "type": Run.OIL_SPILL, "lane": 1.0, "z": 17.0, "passed": false})
+	run.objects.append({"id": oil_id + 1, "type": "oil", "lane": -1.0, "z": 17.0, "passed": false})
 	var road := arcade.get_node("Road")
 	road.render_run(run)
 	for kind: String in Run.FOOTPRINTS.keys() + ["ramp", "radar"]:
@@ -36,9 +37,16 @@ func check_scene() -> void:
 		_check(mesh != null and mesh.get_surface_count() > 0 and mesh.get_aabb().size.length_squared() > 0.0,
 			"Le modèle de route est disponible pour " + kind)
 	var slick: MeshInstance3D = road._visible_props.get(oil_id)
-	_check(slick != null and slick.mesh is ArrayMesh and slick.mesh != road._props.model("oil")
+	var water: MeshInstance3D = road._visible_props.get(oil_id + 1)
+	_check(slick != null and water != null and slick.mesh is ArrayMesh and slick.mesh != water.mesh
 		and slick.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		and slick.mesh.get_aabb().size.y < 0.10, "La flaque d’huile a un maillage plat distinct de l’eau")
+	var film := slick.get_active_material(0) as ShaderMaterial
+	var wet := water.get_active_material(0) as ShaderMaterial
+	_check(film != null and film.shader == preload("res://view/items/oil_film.gdshader")
+		and slick.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV] != null
+		and wet != null and wet.shader != film.shader and wet.get_shader_parameter("wet_surface"),
+		"Seule l’huile porte les reflets irisés, l’eau garde son aspect mouillé")
 	var minimum_depth := {"shield": 0.35, "hypnosis": 0.5, "alien": 0.6, "stop_sign": 0.3}
 	for i in types.size():
 		var prop: MeshInstance3D = road._visible_props.get(i)

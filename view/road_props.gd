@@ -15,6 +15,7 @@ const FLUIDS_AND_EFFECTS := ["oil", "oil_spill", "pothole", "rocketFlame", "boos
 var _enamel := ShaderMaterial.new()
 var _ground_paint := ShaderMaterial.new()
 var _wet_paint := ShaderMaterial.new()
+var _oil_film := ShaderMaterial.new()
 var _stripes := ShaderMaterial.new()
 var _repair := ShaderMaterial.new()
 var _branch_paint: ShaderMaterial = PaintedMesh.COURSE_PAINT.duplicate()
@@ -34,6 +35,7 @@ func _init() -> void:
 	_ground_paint.shader = _enamel.shader
 	_wet_paint.shader = _enamel.shader
 	_wet_paint.set_shader_parameter(&"wet_surface", true)
+	_oil_film.shader = preload("res://view/items/oil_film.gdshader")
 	for paint in [_enamel, _ground_paint, _wet_paint, _stripes, _repair]:
 		paint.set_shader_parameter("oil_brush", PaintedMesh.ATLAS)
 	_ramp = _enamel.duplicate()
@@ -99,6 +101,8 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 		node.material_override = _boost
 	elif kind == "repair":
 		node.material_override = _repair
+	elif kind == "oil_spill":
+		node.material_override = _oil_film
 	if kind in ["ramp", "oil", "pothole"]:
 		for index in node.mesh.get_surface_count():
 			node.set_surface_override_material(index, _wet_paint if kind == "oil" else _ground_paint)
