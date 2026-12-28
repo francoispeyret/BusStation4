@@ -42,6 +42,7 @@ func _damage_messages(run: Run) -> void:
 func _pickup_messages(run: Run) -> void:
 	_expect(Captions.describe(run, "dodge", 100), "")
 	_expect(Captions.describe(run, "boost", 100), "Turbo · +100 pts")
+	_expect(Captions.describe(run, "boss_surfer_ball_unlocked", 0), "Ballon de plage débloqué · Tour 41")
 	_expect(Captions.describe(run, "spell_surfer_ball", 0), "Ballon lancé · 3 rebonds")
 	var rewards := PackedStringArray(["Premier bus", "Second bus"])
 	_expect(Captions.describe(run, "boss_defeated", 500, rewards),

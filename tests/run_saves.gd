@@ -242,6 +242,8 @@ func _test_coop(mode: String) -> void:
 		game.get_node("%BossDialogue").advance(0.45)
 		speech = game.get_node("%BossDialogue").snapshot()
 	else:
+		for pilot in session.race.players:
+			pilot.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 		first.health = 0.75
 		first.damage.hit_traffic("bus", 1.0)
 		game._physics_process(FRAME)

@@ -57,6 +57,8 @@ Avec le **guidage**, le bus suit les virages automatiquement. Dirigez-le à gauc
 
 Une sauvegarde conserve le réglage de chaque bus au moment de la course. En solo, une course guidée compte pour votre carrière et le classement local. Elle reste hors du classement mondial, même si le partage est activé.
 
+Au départ, à la sortie du quai et quand vous reprenez le volant après le dialogue ou la défaite d’un boss, vous bénéficiez de **50 m de protection** contre les dégâts. Le compteur diminue avec les mètres conduits, y compris si vous avez désactivé les animations. Les glissades, les panneaux STOP et les radars restent actifs.
+
 ## Motifs de route
 
 La route combine **100 motifs** de cinq à dix rangées, en solo et en coop. Le [guide illustré des 80 motifs d’origine](docs/motifs-de-route.pdf) montre les premiers tracés avant l’ajout des tremplins et des barrages. Les huit derniers motifs sont exclus du tirage suivant, y compris en miroir.
@@ -107,13 +109,13 @@ Pour changer de talents, sélectionnez **la fosse** au premier plan. Vérifiez l
 
 ### Objectifs de carrière en solo
 
-Le **tableau au trophée** sous la quatrième lampe affiche vos réussites et les objectifs à faire. Le pourcentage porte sur les 43 objectifs de la carrière et reste indépendant des points dépensés ou récupérés.
+Le **tableau au trophée** sous la quatrième lampe affiche vos réussites et les objectifs à faire. Le pourcentage porte sur les 47 objectifs de la carrière et reste indépendant des points dépensés ou récupérés.
 
 La première double page regroupe les tickets, les passagers, le score, les boss et les géants. La seconde affiche les pouvoirs, les dangers et les distances. Tournez la page avec les flèches du dossier, **← / →**, **Page précédente / suivante** ou **L1 / R1** sur la manette. Le réglage **Réduire les animations** rend le changement instantané.
 
 À l’ouverture d’un ancien profil, le jeu valide les paliers de 2 et 5 km déjà atteints et les collections déjà complètes.
 
-Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les dix-neuf derniers comptent pour les 100 %. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
+Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les 23 autres comptent pour les 100 %. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
 
 | Objectif | Conditions de réussite |
 | --- | --- |
@@ -129,6 +131,8 @@ Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser 
 | Pouvoirs · collection rare | Débloquer les 7 pouvoirs rares du Hangar. La fusée est disponible dès le départ. |
 | Pouvoirs · collection épique | Débloquer les 10 pouvoirs épiques du Hangar, GIGA aigle compris. |
 | Distance | Parcourir 2, 5, 10, 20, 50 puis 100 km en une course. Chaque palier est un objectif distinct. Les téléportations ne comptent pas. |
+| Véhicules percutés | Percuter 5 puis 15 véhicules en une course. Les motos, les véhicules en panne et les chocs absorbés par une protection comptent aussi. |
+| Longueur d’un saut | Parcourir 50 puis 100 m en un seul saut. Les relances en vol prolongent le saut. Le warp, le ballon rouge et l’OVNI ne rapportent aucun mètre de saut. |
 | Danger · collisions | Percuter 100 véhicules ou obstacles dans une même course. Les chocs absorbés par une protection comptent aussi. |
 | Danger · excès de vitesse | Cumuler 100 excès de vitesse aux radars sur le profil. Percuter un panneau STOP ne compte pas comme un excès de vitesse. |
 | Boss | Une première victoire sur chacun des huit adversaires, y compris Michu |
@@ -158,7 +162,7 @@ Chaque liste présente les courses du profil actif de la plus récente à la plu
 
 ## Brice d’Osgord
 
-Au **tour 60**, ramassez un ballon de plage et gardez-le sur le toit jusqu’au bon moment. Utilisez **Lancer le sort** (**Espace** ou **0** au clavier, **A / croix** à la manette) pour le renvoyer. En coop, chaque pilote lance ses propres ballons.
+Au **tour 40**, après le péage, ramassez un ballon de plage et gardez-le sur le toit jusqu’au bon moment. Utilisez **Lancer le sort** (**Espace** ou **0** au clavier, **A / croix** à la manette) pour le renvoyer. En coop, chaque pilote lance ses propres ballons.
 
 Plus la difficulté est élevée, plus Brice lance de ballons. À **75 %** de difficulté, il lance **75 %** de ballons en plus par minute, soit un ballon toutes les **2,29 secondes** environ.
 
@@ -166,7 +170,9 @@ La position du bus au **moment du lancer** détermine la portée. À gauche, vou
 
 Une file pleine laisse le ballon sur la route. Les OVNI, inutilisables contre les boss, libèrent leurs places au début du duel. Chaque pilote récupère les siens après la victoire.
 
-**Après la victoire**, le ballon de plage peut apparaître sur la route dès le tour 61, puis dès le premier tour des parties suivantes. Ramassez-le et lancez-le comme les autres sorts. Il rebondit trois fois en ligne droite et détruit les obstacles et les voitures sur une voie. Le ballon rouge garde son effet de vol.
+**Après la victoire**, le ballon de plage peut apparaître sur la route dès le tour 41, puis dès le premier tour des parties suivantes. Ramassez-le et lancez-le comme les autres sorts. Il rebondit trois fois en ligne droite et détruit les obstacles et les voitures sur une voie. Le ballon rouge garde son effet de vol.
+
+L’Araignée mécanique vous attend au **tour 60**. Sa défaite débloque Le Bivouac et fait apparaître des flaques d’huile sur la route. Les anciennes sauvegardes qui avaient déjà atteint le tour 40 conservent l’ordre initial des deux combats.
 
 ## Sergeant Michu
 
@@ -225,7 +231,7 @@ En solo et en coop, un **drift** déplace le bus de 0,5 voie au départ. Chaque 
 
 ### Débloquer les pouvoirs
 
-Chaque victoire débloque les pouvoirs associés pour votre profil, même si vous ne les ramassez pas. Ils peuvent apparaître **dès le tour 1 des courses suivantes**. La route et les récompenses AIRSTYLE suivent les mêmes conditions de déblocage. Les boss continuent de fournir les objets nécessaires à leur combat.
+Chaque victoire débloque les pouvoirs associés pour votre profil, même si vous ne les ramassez pas. Ils peuvent apparaître **dès le tour 1 des courses suivantes**. La route et les récompenses AIRSTYLE suivent les mêmes conditions de déblocage, sauf pour le [tirage ULTRA à 5 %](#récompenses-airstyle). Les boss continuent de fournir les objets nécessaires à leur combat.
 
 | Première disponibilité | Pouvoirs |
 | --- | --- |
@@ -233,8 +239,8 @@ Chaque victoire débloque les pouvoirs associés pour votre profil, même si vou
 | Tour 11, après le taxi | Bouclier et vélo |
 | Tour 21, après le chasse-neige | Flocon |
 | Tour 31, après l’Alien | OVNI, warp et double saut |
+| Tour 41, après Brice | Ballon de plage |
 | Tour 51, après le gang de Jackie | Hypnose sur la route |
-| Tour 61, après Brice | Ballon de plage |
 | Tour 71, après Gwen | Scie circulaire et aigle |
 
 Pour les paliers suivants, battez **les huit adversaires distincts dans une même course**, y compris Sergeant Michu. La difficulté affichée en fin de course détermine les gains. Les paliers se cumulent et prennent effet à la prochaine partie.
@@ -261,9 +267,10 @@ La **fusée** attend elle aussi votre signal. Elle propulse les deux bus sur 400
 
 | Pouvoir | Utilisation |
 | --- | --- |
-| Saut et double saut | En vol, chaque saut repart de votre altitude actuelle et prolonge votre série de figures. Avec le double saut, rappuyez aussitôt ou gardez la deuxième impulsion pour plus tard. |
+| Saut et double saut | Même après un tremplin, chaque impulsion repart de votre altitude actuelle et prolonge votre série de figures. Avec le double saut, rappuyez aussitôt ou gardez la deuxième impulsion pour plus tard. |
+| Amortisseur | Pendant 120 m, les sauts sont plus courts et les nids-de-poule ne vous font aucun dégât. Un ressort chargé garde la priorité au décollage. |
 | Ressort et SUPER ressort | Sans talent de hauteur, à 70 km/h, le saut dure 2,45 s et monte à 6,7 m. Même sous fusée, il reste limité à 7,5 m de haut et 120 m par impulsion. Une relance en vol peut atteindre 9 m. Le SUPER ressort agit sur trois sauts. |
-| Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Un saut peut prendre le relais du ballon et inversement. Le warp avance de 100 m sur la même voie. En coop, les deux bus se téléportent ensemble et conservent leur écart. Les mètres sautés ne rapportent ni points de distance ni esquives. |
+| Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Un saut peut prendre le relais du ballon et inversement. Le warp avance de 100 m sur la même voie à travers un tunnel lumineux. Avec les animations réduites, seul l’anneau du portail apparaît. En coop, les deux bus se téléportent ensemble et conservent leur écart. Les mètres sautés ne rapportent ni points de distance ni esquives. |
 | Protections | Le bouclier absorbe un choc, le SUPER bouclier doré en absorbe trois. Le pare-choc ajoute un cœur bonus en forme de bouclier dans la barre de vie. |
 | Vélo et SUPER vélo | Le vélo retombe 50 m plus loin sur une largeur de deux voies. Le SUPER vélo balaie une voie sur 100 m en épargnant les bonus et les pare-chocs. |
 | Scie et SUPER scie | La scie rebondit sur les bords de la chaussée. La SUPER scie lance deux lames à 45° de chaque côté. |
@@ -275,7 +282,7 @@ Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à l
 
 ### Sorts épiques
 
-Une fois [débloqués](#débloquer-les-pouvoirs), les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Sans **ULTRA combo**, avec quatre ou cinq figures en un saut, vous avez 5 % de chances de gagner un ULTRA de puissance 5. L’ULTRA est garanti dès six figures, ou dès cinq avec **ULTRA combo**. Dès huit figures, vous gagnez le GIGA aigle de puissance 10. Ces sorts attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
+Les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Dès quatre figures en un saut, vous avez 5 % de chances de gagner un ULTRA de puissance 5, même s’il est verrouillé. Si vous avez [débloqué](#débloquer-les-pouvoirs) des ULTRA, l’un d’eux est garanti dès six figures, ou dès cinq avec **ULTRA combo**. Dès huit figures, le GIGA aigle de puissance 10 a la priorité si vous l’avez débloqué. Ces sorts attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
 
 | Sort | Effet |
 | --- | --- |
@@ -314,9 +321,9 @@ Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’a
 | 6 ou 7 | 0 % | 0 % | 0 % | Un ULTRA au hasard |
 | 8 et plus | 0 % | 0 % | 0 % | GIGA aigle |
 
-Les tirages portent sur les pouvoirs débloqués. Tant que le GIGA est verrouillé, huit figures ou plus donnent un ULTRA disponible. Si tous les ULTRA sont verrouillés, chaque tirage épique donne un pouvoir rare.
+À **quatre ou cinq figures**, le tirage à 5 % inclut les neuf ULTRA. Gagner un pouvoir verrouillé permet de le lancer une fois et laisse sa fiche verrouillée dans le Hangar. Aux paliers garantis, le jeu choisit parmi vos ULTRA débloqués tant que le GIGA est indisponible. Si vous n’avez encore aucun pouvoir épique, vous gardez 5 % de chances de recevoir un ULTRA et obtenez un pouvoir rare dans les autres cas à ces paliers.
 
-En solo et en coop, **Petit combo** abaisse le premier seuil de trois à deux figures et **Grand combo** abaisse le deuxième de quatre à trois. Les chances du tableau restent les mêmes pour chaque palier. Si vous avez uniquement Grand combo, trois figures donnent directement le second tirage. **ULTRA combo** abaisse le seuil garanti de six à cinq figures. Le GIGA reste à huit figures.
+En solo et en coop, **Petit combo** abaisse le premier seuil de trois à deux figures et **Grand combo** abaisse le deuxième de quatre à trois. À trois figures, le tirage ULTRA de Grand combo exige toujours d’avoir débloqué au moins un ULTRA. **ULTRA combo** abaisse le seuil garanti de six à cinq figures. Le GIGA reste à huit figures.
 
 Seul le meilleur palier compte. Les ailes qui apparaissent à l’atterrissage annoncent la rareté du gain, du vert menthe au bleu puis au violet et à l’or.
 

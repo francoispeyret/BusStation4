@@ -85,19 +85,8 @@ func _check_spider_reward(arcade: Node, frame: float) -> void:
 	run.road_z = Run.Road.z_for_lap(Run.SPIDER_BOSS_LAP) - 0.1
 	run.speed = Run.INITIAL_TARGET_SPEED
 	arcade._physics_process(frame)
-	if run.toll == null:
-		_check(false, "Le quarantième tour commence par le péage.")
-		return
-	run.road_z = run.toll.z + Run.Toll.FORK_FROM - 2.0
-	run.objects.clear()
-	run.traffic.clear()
-	for _tick in 600:
-		if run.boss != null:
-			break
-		run.world_heading = atan(Run.Road.road_slope(run.road_z))
-		run.step(frame, -1.0 if not run.toll.sides.has(0) else 0.0, false)
 	if not run.boss is Spider:
-		_check(false, "L’Araignée mécanique arrive au quarantième tour après le péage.")
+		_check(false, "L’Araignée mécanique arrive au soixantième tour.")
 		return
 	for tick in ceili(Spider.ENTRANCE_SECONDS / frame) + 1:
 		run.step(frame, 0.0, false)
@@ -227,6 +216,7 @@ func check_boss_dialogue(arcade: Node) -> void:
 		primary.pressed.emit()
 		_check(arcade.screen == arcade.Screen.DRIVING and stage.coach_id == coach_id,
 			"Le départ utilise le bus %s." % coach_id)
+		_check(arcade.run.cinematic_protection == 50.0, "Les animations réduites conservent la protection de départ.")
 		arcade.get_node("Audio").finish_run()
 		arcade._home()
 		_check(not arcade.garage.revealing and not padlock.visible and not primary.disabled,
@@ -343,6 +333,7 @@ func check_debug_bosses(arcade: Node) -> void:
 	if not _enter_debug_combat(arcade, Run.TAXI_BOSS_LAP, frame):
 		return
 	run.health = 0.25
+	run.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	run.damage.hit_boss_projectile()
 	_check_debug_result(arcade, "Défaite", frame, Run.OUTRO_SECONDS)
 	arcade.get_node("%BossDebugSelect").pressed.emit()
@@ -391,6 +382,7 @@ func check_debug_bosses(arcade: Node) -> void:
 	if not _enter_debug_combat(arcade, Run.JACKIE_BOSS_LAP, frame):
 		return
 	run.health = 0.25
+	run.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	run.damage.hit_boss_projectile()
 	_check_debug_result(arcade, "Défaite", frame, Run.OUTRO_SECONDS)
 	arcade.get_node("%BossDebugSelect").pressed.emit()

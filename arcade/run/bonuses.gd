@@ -12,6 +12,7 @@ func reset() -> void:
 	run.super_shield_charges = 0
 	run.super_spring_charges = 0
 	run.bumper_health = 0.0
+	run.cinematic_protection = 0.0
 
 
 func cancel_propulsion() -> void:
@@ -108,6 +109,7 @@ func activate(kind: String) -> void:
 
 func advance(travelled_metres: float) -> void:
 	var run := current_run()
+	run.cinematic_protection = maxf(0.0, run.cinematic_protection - travelled_metres)
 	if run.active_bonus.is_empty():
 		return
 	run.bonus_remaining = maxf(0.0, run.bonus_remaining - travelled_metres)
@@ -146,7 +148,8 @@ func record_snowplowed(item: Dictionary, group: String, z_delta := 0.0) -> void:
 
 func valid() -> bool:
 	var run := current_run()
-	return _valid_charges(run.super_shield_charges, run.shield_active) \
+	return run.cinematic_protection >= 0.0 and run.cinematic_protection <= CINEMATIC_PROTECTION_METRES \
+		and _valid_charges(run.super_shield_charges, run.shield_active) \
 		and _valid_charges(run.super_spring_charges, run.spring_ready) \
 		and (run.active_bonus.is_empty() or BONUS_METRES.has(run.active_bonus))
 

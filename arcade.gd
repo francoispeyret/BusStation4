@@ -394,6 +394,8 @@ func _start_solo() -> void:
 	%Road.set_coach(_race_coach)
 	run.start(randi(), not %CabinetOptions.reduced_motion, 0.0, Run.LIGHT_NOON_SECONDS,
 		%CabinetOptions.talent_ranks, %CabinetOptions.completed_quests, %CabinetOptions.unlocked_powers)
+	if %CabinetOptions.reduced_motion:
+		run.cinematics.resume_driving()
 	_reset_run_ui()
 	if _career_active():
 		scores.begin_solo(run, _race_coach)

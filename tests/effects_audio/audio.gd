@@ -351,6 +351,7 @@ func _test_survivor_engine() -> void:
 			var victim := session.race.players[victim_index]
 			var survivor := session.race.players[1 - victim_index]
 			var playback := sound.motor.get_stream_playback()
+			victim.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 			victim.health = 1.0 if contact == "bus" else 0.5
 			victim.damage.hit_traffic(contact, 1.0)
 			_check(victim.health == 0.0 and sound.motor.playing, "Le moteur reste audible à la disparition de J%d." % (victim_index + 1))
@@ -361,6 +362,7 @@ func _test_survivor_engine() -> void:
 				"Le moteur du survivant continue après la perte de J%d sur %s." % [victim_index + 1, contact])
 			game._home()
 	game._on_primary()
+	game.run.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	game.run.health = 1.0
 	game.run.damage.hit_traffic("bus", 1.0)
 	_check(not sound.motor.playing, "Le choc fatal en solo coupe toujours le moteur.")

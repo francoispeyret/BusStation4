@@ -68,7 +68,7 @@ func restore_past_bosses(completed_laps: int) -> void:
 	if not run._bosses_enabled or run.debug_boss_lap > 0:
 		return
 	for number: int in BOSS_SCHEDULE:
-		var definition: Script = BOSS_SCHEDULE[number]
+		var definition := for_lap(number)
 		if number <= completed_laps and definition not in _pending_bosses \
 				and (run.boss == null or run.boss.get_script() != definition or run.phase == "boss_outro"):
 			run.powers.defeat(definition.new().id)
@@ -145,6 +145,8 @@ func for_lap(number: int) -> Script:
 	var run := current_run()
 	if not run._bosses_enabled or run.debug_boss_lap > 0:
 		return null
+	if run.powers.legacy_boss_order and number in LEGACY_BOSS_SWAPS:
+		return LEGACY_BOSS_SWAPS[number]
 	return Michu if number == _michu_lap and number > 0 else BOSS_SCHEDULE.get(number)
 
 
@@ -230,7 +232,7 @@ func continue_boss_dialogue() -> void:
 	var run := current_run()
 	if run.phase != "boss_dialogue":
 		return
-	run.phase = "driving"
+	run.cinematics.resume_driving()
 	run._phase_time = 0.0
 	run.release_controls()
 	if run.boss is Surfer:
@@ -275,7 +277,7 @@ func finish_outro(encounter: BossEncounter = null) -> void:
 	run.finished = run.debug_boss_lap > 0
 	run.defeated_boss = encounter if run.finished or encounter.scenery_end_z > run.road_z else null
 	run.boss = null
-	run.phase = "driving"
+	run.cinematics.resume_driving()
 	run._phase_time = 0.0
 	run.stop_progress = 0.0
 	run.rpm = 850

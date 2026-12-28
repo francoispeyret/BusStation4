@@ -10,8 +10,8 @@ const AFTER_BOSS := {
 	"nyc_taxi": {"lap": 11, "kinds": ["shield", Attack.BIKE]},
 	"snowplow": {"lap": 21, "kinds": ["snowflake"]},
 	"alien": {"lap": 31, "kinds": ["alien", "warp", "double_jump"]},
+	"surfer": {"lap": 41, "kinds": [Attack.BALL]},
 	"jackie_tuning": {"lap": 51, "kinds": ["hypnosis"]},
-	"surfer": {"lap": 61, "kinds": [Attack.BALL]},
 	"gwen": {"lap": 71, "kinds": [Attack.SAW, Attack.EAGLE]},
 }
 const AFTER_FINISH := {
@@ -23,6 +23,7 @@ const AFTER_FINISH := {
 static var _requirements: Dictionary[String, String] = {}
 var inherited: Array[String] = []
 var victories: Array[String] = []
+var legacy_boss_order := false
 
 
 static func _static_init() -> void:
@@ -63,11 +64,15 @@ func defeat(id: String) -> void:
 		victories.append(id)
 
 
+func surfer_ball_lap() -> int:
+	return 61 if legacy_boss_order else AFTER_BOSS.surfer.lap
+
+
 func available(kind: String, lap: int) -> bool:
 	if not _requirements.has(kind) or kind in inherited:
 		return true
 	var id := _requirements[kind]
-	return id in victories and lap >= AFTER_BOSS[id].lap
+	return id in victories and lap >= (surfer_ball_lap() if id == "surfer" else AFTER_BOSS[id].lap)
 
 
 func earned(final_difficulty := 0) -> Array[String]:

@@ -605,6 +605,10 @@ func _check_stop_respawn() -> void:
 			"Les deux pilotes retrouvent les mêmes voyageurs après la réapparition.")
 		_check(destroyed.score - previous_score < 100 and destroyed.score > previous_score,
 			"Le bus restauré gagne les mètres de la sortie sans recevoir de prime rétroactive.")
+		_check(survivor.cinematic_protection > 49.0 and survivor.cinematic_protection == destroyed.cinematic_protection,
+			"Les deux bus sont protégés à partir de la sortie du quai.")
+		for frame in 240:
+			coop.step(STEP, NEUTRAL)
 
 	for player in coop.players:
 		player.health = 0.75
@@ -644,6 +648,10 @@ func _check_shared_boss() -> void:
 	_check(first.phase == "boss_dialogue" and second.phase == "boss_dialogue",
 		"Le dialogue du boss attend les deux joueurs.")
 	coop.continue_boss_dialogue()
+	for player in coop.players:
+		player.damage.hit_boss_projectile()
+		_check(player.cinematic_protection == 50.0 and player.health == Run.MAX_HEALTH,
+			"Le dialogue du boss rend la conduite avec 50 m de protection à chaque pilote.")
 	var boss := first.boss
 	first.objects.clear()
 	_place(second, first.road_z, 0.0)

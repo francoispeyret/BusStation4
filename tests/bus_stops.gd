@@ -252,6 +252,8 @@ func _serve(lap: int, key: Key) -> void:
 			break
 		arcade._physics_process(FRAME)
 	_check(run.phase == "driving" and run.speed > 0 and run.road_z > z, "Retour à la conduite")
+	_check(run.cinematic_protection > 49.0 and arcade.get_node("%Effect").text == "Protection · 50 m",
+		"Le HUD indique la protection à la sortie du quai")
 	_key(key, false)
 	arcade._physics_process(FRAME)
 	_check(signf(run.steer) == -side, "La direction répond après le départ")

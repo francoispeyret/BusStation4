@@ -14,6 +14,7 @@ const LIME := Color("#9cff27")
 const MINT := Color("#34ffcc")
 const AIRSTYLE_COLORS := [Color("#22f294"), Color("#109aff"), Color("#9337ff"), GOLD]
 
+var warp_tunnel := MeshInstance3D.new()
 var _count := 0
 var _items: Array[MeshInstance3D] = []
 var _used := 0
@@ -32,6 +33,14 @@ func _init() -> void:
 	multimesh.mesh = QuadMesh.new()
 	multimesh.instance_count = CAPACITY
 	multimesh.visible_instance_count = 0
+	var tunnel_paint := ShaderMaterial.new()
+	tunnel_paint.shader = preload("res://view/warp_tunnel.gdshader")
+	tunnel_paint.render_priority = 2
+	warp_tunnel.material_override = tunnel_paint
+	warp_tunnel.mesh = QuadMesh.new()
+	warp_tunnel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	warp_tunnel.hide()
+	add_child(warp_tunnel)
 	hide()
 
 
@@ -46,6 +55,7 @@ func render_run(run: Run, coach: Transform3D, model: Dictionary, props: Props, r
 		_golden_shield(coach, model, run.super_shield_charges, run.time)
 	if spring_flight:
 		_spring_trails(coach, model, run)
+	var warp_progress := 1.0
 	for hit in run.impacts:
 		var p: float = (run.time - hit.start) / hit.duration
 		if p < 0.0 or p >= 1.0:
@@ -56,7 +66,8 @@ func render_run(run: Run, coach: Transform3D, model: Dictionary, props: Props, r
 			"spell_jump":
 				_jump(coach, model, _origin(run, hit), p, hit.second, hit.spring)
 			"spell_warp":
-				_warp(coach, model, _origin(run, hit), p)
+				# Ne garder que la dernière traversée si l’aimant aspire plusieurs warps.
+				warp_progress = minf(warp_progress, p)
 			"spell_magnet", "spell_super_magnet":
 				_magnet(run, coach, model, props, hit, p)
 			"shield_used":
@@ -65,10 +76,17 @@ func render_run(run: Run, coach: Transform3D, model: Dictionary, props: Props, r
 			"super_shield", "super_spring", "bumper":
 				var tint: Color = Props.ROAD_ITEMS.PICKUP_COLORS.get(hit.type, MINT)
 				_burst(coach.origin + Vector3.UP * 0.35, p, tint, 3.2)
+	# Chaque bus traverse son portail, la caméra commune ne voit qu’un tunnel.
+	warp_tunnel.visible = warp_progress < 1.0 and not reduced and run.world_driver() == run
+	if warp_tunnel.visible:
+		warp_tunnel.position = coach.origin
+		warp_tunnel.material_override.set_shader_parameter(&"progress", warp_progress)
+	if warp_progress < 1.0:
+		_warp(coach, model, warp_progress)
 	for i in range(_used, _items.size()):
 		_items[i].hide()
 	multimesh.visible_instance_count = _count
-	visible = _count > 0 or _used > 0
+	visible = _count > 0 or _used > 0 or warp_tunnel.visible
 
 
 static func _origin(run: Run, record: Dictionary) -> Vector3:
@@ -194,18 +212,13 @@ func _spring_trails(coach: Transform3D, model: Dictionary, run: Run) -> void:
 		_star(point, 0.7 - 0.4 * t, LIME if i % 5 else GOLD, strength * (1.0 - t))
 
 
-func _warp(coach: Transform3D, model: Dictionary, origin: Vector3, p: float) -> void:
+func _warp(coach: Transform3D, model: Dictionary, p: float) -> void:
 	var strength := 1.0 - smoothstep(0.32, 1.0, p)
 	var center: Vector3 = coach.origin + Vector3.UP * (model.height * 0.58)
 	if _reduced:
 		_ring(center, 2.3, VIOLET, strength, 0, 0.0, 0.40, false, -0.75)
 		return
-	var radius := 2.7 * (1.0 - smoothstep(0.08, 0.77, p))
-	var entry := origin + Vector3.UP * 1.65
-	if radius > 0.01:
-		_ring(entry, radius, PINK, strength, 4, -p * 3.0, 0.55, true, -0.64)
-		_ring(entry, radius * 1.18, VIOLET, strength, 16, p * 3.0, 0.38, false, -0.64)
-	# Le second portail parcourt la carrosserie, de l'avant vers l'arrière.
+	# Le portail de sortie parcourt la carrosserie, de l'avant vers l'arrière.
 	var exit: Vector3 = center + coach.basis.z * (model.length * (p - 0.5))
 	var outer := 2.20 + 1.5 * p
 	_ring(exit, outer, VIOLET, strength, 0, 0.0, 0.53, false, -0.64)

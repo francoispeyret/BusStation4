@@ -14,6 +14,7 @@ func _initialize() -> void:
 	_test_score()
 	_test_boarding()
 	_test_distance_and_powers()
+	_test_jump_length()
 	_test_danger()
 	_test_giant()
 	_test_bosses()
@@ -59,7 +60,7 @@ func _test_milestones() -> void:
 			_check(quests.targets[family] == Career.next_target(family, completed), "Cible suivante pour " + id)
 		quests.collect(family, 1)
 		_check(quests.targets[family] == 0 and quests.reached.size() == completed.size(), "Série terminée pour " + family)
-	_check(quests.valid() and quests.reached.values().count(Career.Award.POINT) == 31, "Les 31 paliers dans une course")
+	_check(quests.valid() and quests.reached.values().count(Career.Award.POINT) == 35, "Les 35 paliers dans une course")
 
 	# Franchir plusieurs paliers en un pas, puis sauvegarder après une pénalité.
 	var run := _solo()
@@ -165,6 +166,45 @@ func _test_distance_and_powers() -> void:
 	_check(run.quests.reached.has_all(["airstyle_30", "epic_10"]), "Le GIGA valide les deux objectifs à la réception")
 
 
+func _test_jump_length() -> void:
+	var run := _solo()
+	# À 70 km/h, deux sauts de 48 m ne font pas un saut de 50 m.
+	for i in 2:
+		run.spring_ready = true
+		run.jumps.take_off()
+		_advance(run, 30)
+		run.transport.warp()
+		_advance(run, 125)
+	_check(run.quests.counts.jump in [47, 48] and not run.quests.reached.has("jump_50"),
+		"Ni les warps ni les sauts distincts ne cumulent les mètres en vol")
+	run = _solo()
+	run.store_spell("balloon")
+	run.release_spell()
+	_advance(run, 245)
+	_check(run.quests.counts.jump == 0, "Le ballon seul n’est pas un saut")
+	for kind in ["jump", "double_jump"]:
+		run = _solo()
+		run.bonuses.apply("super_spring")
+		run.store_spell(kind)
+		run.spawns.add_object(run.lane_x, 0.1, "ramp")
+		_advance(run, 120)
+		var height := run.jump_height
+		_check(height > 0.0 and run.request_power(false) and run.jump_height == height,
+			"Relance au cours du saut de tremplin avec " + kind)
+		_advance(run, 60)
+		var copy := Snapshot.decode(Snapshot.encode(run))
+		_check(copy != null and copy.quests.reached.has("jump_50") and not copy.quests.reached.has("jump_100"),
+			"Le premier palier survit à la reprise en plein saut")
+		if copy == null:
+			return
+		_advance(copy, 60)
+		if kind == "double_jump":
+			_check(copy.request_power(false), "Seconde impulsion du double saut après reprise")
+		_advance(copy, 160)
+		_check(copy.jump_height == 0.0 and copy.quests.reached.has("jump_100") == (kind == "double_jump"),
+			"Les relances comptent jusqu’à la réception du même saut")
+
+
 func _test_danger() -> void:
 	var run := _solo()
 	for i in 98:
@@ -179,6 +219,15 @@ func _test_danger() -> void:
 		return
 	copy.contacts.encounter({"type": "stop_sign"})
 	_check(copy.quests.reached.has("collisions_100") and copy.quests.counts.speeding == 0, "Le STOP est une collision sans excès")
+	_check(copy.quests.counts.vehicles == 1, "Seul le choc protégé contre la voiture compte comme véhicule")
+	copy._traffic.add_vehicle("motorcycle", -1, copy.lane_x, 0.1)
+	_advance(copy, 2)
+	_check(copy.quests.counts.vehicles == 2, "Un seul choc pendant le contact avec la moto")
+	for i in range(3, 16):
+		copy.bonuses.apply("shield")
+		copy.damage.hit_traffic("bus", -1.0)
+		_check(copy.quests.reached.has("vehicles_5") == (i >= 5) and copy.quests.reached.has("vehicles_15") == (i >= 15),
+			"Paliers des véhicules percutés à %d chocs" % i)
 	run = _solo()
 	run.quests.merge_progress(PackedStringArray(["ram"]), {"speeding": 99})
 	run.speed = 70
@@ -253,7 +302,8 @@ func _test_legacy() -> void:
 	data.quests.counts.tickets = -1
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Un compteur négatif invalide la sauvegarde")
 	# Ancien format, un seul palier attribué malgré un pic de score supérieur.
-	for family in ["distance", "airstyle", "epic", "figures"]:
+	data.erase("_takeoff_distance")
+	for family in ["distance", "airstyle", "epic", "figures", "jump", "vehicles"]:
 		data.quests.counts.erase(family)
 		data.quests.targets.erase(family)
 	for mark in Career.TARGETS.distance:
@@ -269,6 +319,8 @@ func _test_legacy() -> void:
 	var legacy := Snapshot.decode(var_to_bytes(data))
 	_check(legacy != null, "Reprise du format à cible fixe")
 	if legacy != null:
+		_check(legacy.quests.counts.jump == 0 and legacy.quests.counts.vehicles == 0,
+			"Une ancienne sauvegarde n’invente aucun saut ni choc de véhicule")
 		legacy.quests.begin({"score_10000": true}, legacy.score)
 		_check(legacy.quests.reached.score_10000 == Career.Award.POINT
 			and legacy.quests.reached.values().count(Career.Award.PENDING) == 2

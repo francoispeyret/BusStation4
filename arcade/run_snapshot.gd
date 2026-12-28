@@ -18,8 +18,8 @@ const SKIPPED := [
 ]
 
 
-# Le catalogue associe aussi une clé fixe à Michu, dont le tour réel dépend des infractions.
-static var _bosses := Run.debug_bosses()
+# Les clés sur disque restent celles du premier calendrier, même quand les combats changent de tour.
+static var _bosses := Run.debug_bosses().merged(Run.LEGACY_BOSS_SWAPS, true)
 
 
 static func encode(run: Run) -> PackedByteArray:
@@ -116,7 +116,7 @@ static func decode(bytes: PackedByteArray) -> Run:
 	var original_size: int = data.spell_queue.size() if data.get("spell_queue") is Array else 0
 	if old_queue:
 		data._legacy_spells = run.spells._legacy_spells
-	if data.get("_boss") is Dictionary and data._boss.get("boss_lap") == Run.SURFER_BOSS_LAP:
+	if data.get("_boss") is Dictionary and data._boss.get("id") == "surfer":
 		data._boss.get_or_add("reserved_aliens", Vector2i.ZERO)
 	if not _restore(run, data) or run.player_count != 1 or run.player_index != 0 or run.finished or run.lanes != Run.LANES:
 		return null
@@ -254,8 +254,14 @@ static func _restore(target: RefCounted, data: Dictionary) -> bool:
 	if legacy_spells and not _upgrade_spells(data):
 		return false
 	var legacy_powers := target is Run and target._world_driver == null and not data.has("powers")
-	if legacy_powers:
-		data.powers = _capture(target.powers)
+	if target is Run and target._world_driver == null:
+		# Conserver l’ordre initial si le duel du tour 40 est déjà programmé, en cours ou terminé.
+		var old_order: bool = data.get("lap") is int and data.lap >= Run.SURFER_BOSS_LAP
+		if legacy_powers:
+			target.powers.legacy_boss_order = old_order
+			data.powers = _capture(target.powers)
+		elif data.powers is Dictionary:
+			data.powers.get_or_add("legacy_boss_order", old_order)
 	_supply_legacy_defaults(target, data)
 	for field in _fields(target):
 		if not _restore_field(target, field, data):
@@ -316,7 +322,7 @@ static func _upgrade_spells(data: Dictionary) -> bool:
 
 static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> void:
 	if target is Run.Career and data.get("counts") is Dictionary and data.get("targets") is Dictionary:
-		var missing := ["airstyle", "epic", "distance", "figures"]
+		var missing := ["airstyle", "epic", "distance", "figures", "vehicles", "jump"]
 		if not data.has("seen_giants"):
 			data.seen_giants = PackedStringArray()
 			missing.append_array(["collisions", "speeding"])
@@ -326,7 +332,11 @@ static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> voi
 				if not data.targets.is_empty():
 					data.targets.get_or_add(family, Run.Career.TARGETS[family][0])
 	if target is Run:
+		# Un amortisseur déjà ramassé pouvait encore afficher jusqu’à 300 m.
+		if data.get("active_bonus") == "shock_absorber" and data.get("bonus_remaining") is float:
+			data.bonus_remaining = minf(data.bonus_remaining, Run.BONUS_METRES.shock_absorber)
 		data.get_or_add("coop_talents", false)
+		data.get_or_add("cinematic_protection", 0.0)
 		# Avant les classements par statistique, seul le niveau courant était connu.
 		if not data.has("_peak_difficulty"):
 			data._peak_difficulty = data.get("_difficulty_percent")
@@ -335,6 +345,7 @@ static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> voi
 			data._speedrun_ms = 0
 		data.get_or_add("_recent_dodges", target.motion._recent_dodges)
 		data.get_or_add("_airstyle_draws", target.jumps._airstyle_draws)
+		data.get_or_add("_takeoff_distance", -1.0)
 		for key in ["guidance_enabled", "super_shield_charges", "super_spring_charges",
 				"airstyle_count", "airstyle_figures", "airstyle_rarity", "airstyle_reward", "airstyle_pending"]:
 			data.get_or_add(key, target.get(key))

@@ -104,6 +104,8 @@ static func _active_effect(state: Run) -> String:
 			status = "Fusée · %d m · %s" % [ceili(state.rocket_remaining), status]
 	elif state.rocket_remaining > 0:
 		status = "Fusée · %d m" % ceili(state.rocket_remaining)
+	elif state.cinematic_protection > 0.0 and state.phase == "driving":
+		status = "Protection · %d m" % ceili(state.cinematic_protection)
 	elif state.rocket_grace > 0:
 		status = "Protection fusée · Sauf contre les bus"
 	elif state.slip > 0:

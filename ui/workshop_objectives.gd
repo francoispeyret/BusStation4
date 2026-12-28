@@ -157,10 +157,25 @@ func _rows(index: int, side: int) -> Array:
 		rows.append(_goal("collisions", "100 collisions en une course", 375))
 		rows.append(_goal("speeding", "100 excès de vitesse cumulés", 414))
 	else:
-		rows.append({"title": "Distance", "note": "Record en une course", "y": 25})
+		var best: int = _records.get("distance", 0)
+		rows.append({"title": "Distance en une course", "y": 25})
 		for i in Career.TARGETS.distance.size():
 			var mark: int = Career.TARGETS.distance[i]
-			rows.append(_goal("distance", "Parcourir " + CareerUI.km(mark), 63 + 65 * i, mark))
+			var row := _goal("distance", CareerUI.km(mark), 63 + 45 * floori(i / 2.0), mark)
+			if _completed.has(row.id):
+				best = maxi(best, mark)
+			row.x = 39 + 271 * (i % 2)
+			row.width = 251
+			rows.append(row)
+		rows[0].note = "Record · " + CareerUI.km(best)
+		rows.append({"title": "Véhicules percutés", "note": "En une course", "y": 210})
+		for i in Career.TARGETS.vehicles.size():
+			var mark: int = Career.TARGETS.vehicles[i]
+			rows.append(_goal("vehicles", "Percuter %d véhicules" % mark, 243 + 45 * i, mark))
+		rows.append({"title": "Longueur d’un saut", "note": "Relances comprises", "y": 342})
+		for i in Career.TARGETS.jump.size():
+			var mark: int = Career.TARGETS.jump[i]
+			rows.append(_goal("jump", "Sauter sur %d m" % mark, 375 + 39 * i, mark))
 	return rows
 
 
@@ -171,7 +186,9 @@ func _goal(family: String, title: String, y: int, mark := 0) -> Dictionary:
 	var current := mark if _completed.has(id) else mini(mark, _records.get(family, 0))
 	var note := "%d / %d" % [current, mark]
 	if family == "distance":
-		note = CareerUI.km(current) + " / " + CareerUI.km(mark)
+		note = "%d %%" % floori(100.0 * current / mark)
+	elif family == "jump":
+		note += " m"
 	return {"id": id, "title": title, "y": y, "note": note, "progress": float(current) / mark}
 
 
@@ -187,10 +204,10 @@ func _draw_leaf(leaf: Control, side: int) -> void:
 	for i in 26:
 		leaf.draw_rect(Rect2(i if side else 579 - i, 0, 1, 438), Color("8e642a", .12 * (1.0 - i / 26.0)))
 	var left := 39 if side else 18
-	var end := left + 522
 	for row: Dictionary in leaf.get_meta("rows"):
 		var y: int = row.y
 		var x: int = row.get("x", left)
+		var end: int = x + row.get("width", 522)
 		var heading := not row.has("id")
 		var done := not heading and _completed.has(row.id)
 		var ink := TEAL if done else INK
@@ -208,7 +225,7 @@ func _draw_leaf(leaf: Control, side: int) -> void:
 		if row.has("note"):
 			leaf.draw_string(Pixel.font(600), Vector2(left, y + 7), row.note, HORIZONTAL_ALIGNMENT_RIGHT, end - left, 19, TEAL if done else MUTED)
 		if row.has("progress"):
-			var bar := Rect2(x, y + (22 if side else 16), end - x, 9 if side else 6)
+			var bar := Rect2(x, y + 16, end - x, 6)
 			leaf.draw_style_box(Page.box(Color(TEAL, .15), 5), bar)
 			if row.progress > 0.0:
 				bar.size.x = maxf(8, bar.size.x * row.progress)

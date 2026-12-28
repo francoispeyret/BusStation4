@@ -184,7 +184,7 @@ func _encounter_road_hazard(object: Dictionary, definition: Dictionary) -> void:
 	elif object.type == RoadHazards.DELIVERY_BOX:
 		object.collected = true
 		run.scoring.record("delivery_box_hit")
-	elif run.rocket_remaining <= 0.0 and run.rocket_grace <= 0.0 and not run.damage.consume_shield():
+	elif run.rocket_remaining <= 0.0 and run.rocket_grace <= 0.0 and not run.damage.blocks_damage():
 		run.damage.take_damage(definition.damage)
 		run.hit = 0.65
 		run.scoring.record("road_hazard_hit")
@@ -226,7 +226,7 @@ func encounter(object: Dictionary) -> void:
 		"barrier", "pothole", "rockfall":
 			if type == "pothole" and run.active_bonus == "shock_absorber":
 				return
-			if run.rocket_remaining > 0.0 or run.rocket_grace > 0.0 or run.damage.consume_shield():
+			if run.rocket_remaining > 0.0 or run.rocket_grace > 0.0 or run.damage.blocks_damage():
 				return
 			run.damage.take_damage(0.5 if type == "rockfall" else 0.25)
 			if type == "pothole":

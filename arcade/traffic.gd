@@ -454,7 +454,7 @@ func _check_player_contact(run, vehicle: Dictionary, delta := 0.0) -> void:
 		return
 	if vehicle.type in BUMPERS:
 		vehicle[contact_key] = true
-		run.damage.bump_from(vehicle.lane, vehicle.id)
+		run.damage.bump_from(vehicle.lane, vehicle.id, true)
 		return
 	collide(run, vehicle)
 

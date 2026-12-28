@@ -27,11 +27,11 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _check_replay() -> void:
-	# Séquence observée sur la version 0.113.0, avant séparation des contrôleurs.
+	# Depuis le rééquilibrage des ressorts, cette graine donne un turbo après la figure.
 	# Le second passage redémarre la même instance avec une fusée encore active.
 	var expected := [
 		["oil", 0], ["spell_double_jump", 110], ["double_jump_again", 120],
-		["dodge", 12], ["spin", 63], ["repair", 91], ["spell_rocket", 0], ["dodge", 13],
+		["dodge", 12], ["spin", 63], ["boost", 130], ["spell_rocket", 0], ["dodge", 13],
 	]
 	var run := Run.new()
 	var events := []
@@ -50,7 +50,7 @@ func _check_replay() -> void:
 				run.request_dodge(1 if tick % 204 < 100 else -1)
 			run.step(0.025, 0.3 * sin(0.054 * tick), tick % 108 < 5, 1.0 if tick % 50 < 20 else 0.0)
 		_check(events == expected, "Ordre des contacts et récompenses au passage %d" % (attempt + 1))
-		_check(run.score == 566 and run.combo_hundredths == 130 and absf(run.distance - 157.232604) < 0.001,
+		_check(run.score == 606 and run.combo_hundredths == 130 and absf(run.distance - 158.020104) < 0.001,
 			"Distance, score et combo indépendants de la partie précédente")
 
 
@@ -65,6 +65,40 @@ func _check_controls() -> void:
 		run.step(dt, 1.0, true, 1.0, true)
 	_check(Snapshot.encode(run) == before, "Un pas invalide ne doit consommer aucune commande")
 	run.health = 1.0
+	run.damage.hit_traffic("bus", 1.0)
+	_check(run.health == 1.0 and run.cinematic_protection == 50.0, "Protection dès la prise du volant")
+	run.bonuses.apply("super_shield")
+	run.bonuses.apply("bumper")
+	run.combo_hundredths = 200
+	run.objects.clear()
+	run.spawns._next_road_item_z = 1000.0
+	run._traffic._next_spawn = 1000.0
+	run.transport.warp()
+	# Un demi-mètre par pas, jusqu'au dernier qui précède le seuil.
+	run.target_speed = 90.0
+	run.speed = run.target_speed
+	for frame in 99:
+		run.step(0.02, 0.0, false)
+	_check(run.distance == 49.5 and run.cinematic_protection == 0.5,
+		"La téléportation ne consomme aucun des 50 mètres de protection")
+	var saved := Snapshot.encode(run)
+	var restored := Snapshot.decode(saved)
+	_check(restored != null and restored.cinematic_protection == run.cinematic_protection,
+		"La reprise garde la distance de protection restante")
+	var state: Dictionary = bytes_to_var(saved)
+	state.cinematic_protection = 51.0
+	_check(Snapshot.decode(var_to_bytes(state)) == null, "Distance de protection invalide")
+	state.erase("cinematic_protection")
+	var legacy := Snapshot.decode(var_to_bytes(state))
+	_check(legacy != null and legacy.cinematic_protection == 0.0, "Une ancienne sauvegarde reprend sans protection")
+	run.contacts.encounter({"type": "pothole"})
+	run.damage.hit_boss_projectile()
+	run.damage.hit_traffic("bus", 1.0)
+	_check(not run.flat and run.super_shield_charges == 3 and run.bumper_health == 1.0
+		and run.health == 1.0 and run.combo_hundredths == 200, "La protection préserve les bonus et le combo")
+	run.step(0.02, 0.0, false)
+	_check(run.cinematic_protection == 0.0, "La protection expire au franchissement des 50 m")
+	run.bonuses.reset()
 	run.damage.hit_traffic("bus", 1.0)
 	_check(run.phase == "crashing" and run.accepts_controls() and not run.can_end_run(),
 		"Les figures restent possibles pendant le vol final")
@@ -91,6 +125,7 @@ func _check_markers() -> void:
 	_check(run.road_lap() == marker and run.lap_for_road_marker(marker) == Run.TAXI_BOSS_LAP,
 		"Le combat traverse deux sections sans changer de tour logique")
 	run.encounters.finish_outro()
+	_check(run.cinematic_protection == 50.0, "Une victoire donne 50 m de protection sur la route")
 	_check(run.lap_for_road_marker(marker + 1) == Run.TAXI_BOSS_LAP + 1,
 		"La prochaine borne redevient un changement de tour après le combat")
 

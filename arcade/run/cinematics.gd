@@ -13,7 +13,14 @@ func launch(dt: float) -> void:
 	run.rpm = roundi(850 + run.speed * 28)
 	run.motion.roll_along_road((previous_speed + run.speed) * 0.5 * dt / 3.6, dt)
 	if run.intro_progress == 1.0:
-		run.phase = "driving"
+		resume_driving()
+
+
+func resume_driving() -> void:
+	var run := current_run()
+	run.phase = "driving"
+	if not run.finished and not run.scenic:
+		run.cinematic_protection = CINEMATIC_PROTECTION_METRES
 
 
 static func _brake(run: Run, dt: float) -> void:

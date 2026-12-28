@@ -6,6 +6,7 @@ var _balloon_started := -1.0
 var second_jump_ready := false
 var _jump_progress := 0.0
 var _jump_start_height := 0.0
+var _takeoff_distance := -1.0
 var _jump_rate := 0.0
 var _jump_peak := 0.0
 var _jump_scale := 1.0
@@ -27,6 +28,7 @@ func reset_for_start() -> void:
 func start_balloon() -> void:
 	var run := current_run()
 	run.motion.end_dodge()
+	_takeoff_distance = -1.0
 	# Reprendre la hauteur courante et laisser finir la figure déjà engagée.
 	_balloon_started = run.time
 	_jump_start_height = run.jump_height
@@ -53,6 +55,9 @@ func take_off(event := "jump") -> void:
 	var has_spring := rabbit or run.spring_ready
 	var second := event == "double_jump_again" or (event == "spell_double_jump" and run.jump_height > 0.0)
 	second_jump_ready = event == "spell_double_jump"
+	# Les relances prolongent le même saut. La distance conduite exclut les téléportations.
+	if run.career and (not second or _takeoff_distance < 0.0):
+		_takeoff_distance = run.distance
 	if not second:
 		run.airstyle_count = 0
 	if has_spring or event != "jump":
@@ -212,6 +217,8 @@ func advance(dt: float) -> void:
 		return
 	if run.jump_height == 0.0:
 		return
+	if _takeoff_distance >= 0.0:
+		run.quests.record_jump(floori(run.distance - _takeoff_distance))
 	# La fusée d’un des pilotes peut accélérer les deux bus après le décollage.
 	_jump_rate = maxf(_jump_rate, run.speed / (3.6 * MAX_JUMP_METRES * Talents.jump_factor(run.talent_ranks)))
 	_jump_progress = minf(1.0, _jump_progress + dt * _jump_rate)
@@ -237,18 +244,25 @@ func grant_airstyle(figures: int) -> void:
 	rng.seed = hash(Vector3i(run.course_seed, run.player_index, _airstyle_draws))
 	_airstyle_draws += 1
 	run.airstyle_figures = figures
-	run.airstyle_rarity = _airstyle_rarity(figures, rng.randi_range(1, 100), run.talent_ranks)
+	var roll := rng.randi_range(1, 100)
+	run.airstyle_rarity = _airstyle_rarity(figures, roll, run.talent_ranks)
 	var choices: Array[String] = []
 	var driver = run.world_driver()
 	# Un GIGA encore verrouillé laisse place aux ULTRA disponibles.
 	var giga: bool = figures >= 8 and driver._road_loot_unlocked(EpicSpell.GIGA)
-	if run.airstyle_rarity == "EPIC" and not giga and not ULTRA_SPELLS.any(driver._road_loot_unlocked):
-		# La fusée est accessible dès le départ, même sans autre pouvoir rare.
-		run.airstyle_rarity = "R"
+	var open_ultra := false
+	if run.airstyle_rarity == "EPIC" and not giga:
+		var unlocked := ULTRA_SPELLS.any(driver._road_loot_unlocked)
+		# Dès quatre figures, le tirage à 5 % inclut les neuf ULTRA sans les débloquer.
+		# Même au palier garanti, conserver cette chance si la collection est vide.
+		open_ultra = figures >= 4 and roll > 100 - AIRSTYLE_ULTRA_CHANCE \
+			and (not unlocked or figures < Talents.airstyle_ultra_threshold(run.talent_ranks))
+		if not unlocked and not open_ultra:
+			run.airstyle_rarity = "R"
 	for kind: String in AIRSTYLE_REWARDS[run.airstyle_rarity]:
 		if run.airstyle_rarity == "EPIC" and (kind == EpicSpell.GIGA) != giga:
 			continue
-		if not driver._road_loot_unlocked(kind):
+		if not open_ultra and not driver._road_loot_unlocked(kind):
 			continue
 		# Le duel de Brice met de côté jusqu’à une file d’OVNI par pilote.
 		if kind == "alien" and (run.boss != null or run.spell_queue.count(kind) + run.airstyle_pending.count(kind) >= run.spell_capacity()):
@@ -272,6 +286,7 @@ func grant_airstyle(figures: int) -> void:
 func reset() -> void:
 	var run := current_run()
 	_balloon_started = -1.0
+	_takeoff_distance = -1.0
 	second_jump_ready = false
 	run.jump_height = 0.0
 	run.airstyle_count = 0
@@ -285,6 +300,9 @@ func reset() -> void:
 
 func valid() -> bool:
 	var run := current_run()
+	if _takeoff_distance != -1.0 and (not run.career or _jump_rate <= 0.0 or not is_finite(_takeoff_distance) \
+			or _takeoff_distance < 0.0 or _takeoff_distance > run.distance):
+		return false
 	if second_jump_ready and (run.spell_queue.is_empty() or run.spell_queue[0] != "jump"):
 		return false
 	if _balloon_started != -1.0 and (not is_finite(_balloon_started) or _balloon_started < 0.0 \

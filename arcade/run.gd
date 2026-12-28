@@ -152,6 +152,7 @@ var airstyle_pending: Array[String] = []
 var boost := 0.0
 var rocket_remaining := 0.0
 var rocket_grace := 0.0
+var cinematic_protection := 0.0
 var shield_active := false
 var spring_ready := false
 var super_shield_charges := 0

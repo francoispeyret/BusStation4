@@ -8,7 +8,7 @@ const Arcade := preload("res://arcade.tscn")
 const START := ["spring", "shock_absorber", "balloon", "bumper", "magnet", "rocket", "jump"]
 const FIRST_LAP := {
 	11: ["shield", "bike"], 21: ["snowflake"], 31: ["alien", "warp", "double_jump"],
-	51: ["hypnosis"], 61: ["surfer_ball"], 71: ["gwen_saw", "gwen_eagle"],
+	41: ["surfer_ball"], 51: ["hypnosis"], 71: ["gwen_saw", "gwen_eagle"],
 }
 const SUPER := ["super_magnet", "super_bike", "super_eagle", "super_saw", "super_spring", "super_shield"]
 const MEGA := ["mega_eagle", "ultra_ram", "ultra_moth", "ultra_butterfly", "ultra_turtle",
@@ -101,13 +101,31 @@ func _difficulty() -> void:
 func _airstyle() -> void:
 	var run := Run.new()
 	run.start(15)
-	for figures in [4, 6, 8]:
+	run.jumps.grant_airstyle(4)
+	var lucky := run.airstyle_reward
+	_check(lucky in Run.ULTRA_SPELLS and run.spell_queue == [lucky] and not run._road_loot_unlocked(lucky),
+		"Le tirage à 5 % donne un ULTRA même sans déblocage")
+	run = Snapshot.decode(Snapshot.encode(run))
+	_check(run != null and run.release_spell() and run.powers.earned().is_empty(),
+		"L’ULTRA reçu se lance après reprise sans entrer dans les acquis du profil")
+	if run == null:
+		return
+	for figures in [6, 8]:
 		run.jumps.grant_airstyle(figures)
 		_check(run.airstyle_rarity == "R" and run.airstyle_reward == "rocket", "Repli sur le seul rare accessible")
-	for i in 160:
+	var seen := {}
+	for i in 1200:
 		run.spells.clear()
+		run.impacts.clear()
 		run.jumps.grant_airstyle(4)
-		_check(run.airstyle_reward in START, "AIRSTYLE respecte les pouvoirs du départ")
+		_check(run.airstyle_reward in START or run.airstyle_reward in Run.ULTRA_SPELLS,
+			"Seuls les ULTRA échappent au filtre des pouvoirs du départ")
+		seen[run.airstyle_reward] = true
+	_check(seen.has_all(Run.ULTRA_SPELLS) and run.powers.inherited.is_empty(), "Les neuf ULTRA restent accessibles par chance")
+	for figures in [5, 6, 8]:
+		run.start(15)
+		run.jumps.grant_airstyle(figures)
+		_check(run.airstyle_reward in Run.ULTRA_SPELLS, "Une figure de plus conserve la chance d’ULTRA sans donner le GIGA")
 	run.start(15, false, 0.0, Run.LIGHT_NOON_SECONDS, {}, {}, ["ultra_cat"])
 	run.jumps.grant_airstyle(8)
 	_check(run.airstyle_reward == "ultra_cat" and Snapshot.decode(Snapshot.encode(run)) != null,

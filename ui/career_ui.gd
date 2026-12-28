@@ -8,10 +8,12 @@ const Card := preload("res://ui/career_card.gd")
 const Notice := preload("res://ui/quest_notice.gd")
 const TITLES := {"tickets": "Tickets ramassés", "passengers": "Passagers embarqués", "score": "Meilleur score",
 	"collisions": "Collisions en une course", "speeding": "Excès de vitesse cumulés",
+	"vehicles": "Véhicules percutés en une course", "jump": "Longueur d’un saut",
 	"airstyle": "Pouvoirs AIRSTYLE", "epic": "Épiques AIRSTYLE", "distance": "Distance en une course",
 	"figures": "Figures en un même vol", "all_rare": "Tous les pouvoirs rares", "all_epic": "Tous les pouvoirs épiques"}
 const SUFFIXES := {"tickets": " tickets ramassés", "passengers": " passagers embarqués", "score": " points",
 	"collisions": " collisions en une course", "speeding": " excès de vitesse",
+	"vehicles": " véhicules percutés en une course", "jump": " m en un saut",
 	"airstyle": " pouvoirs AIRSTYLE", "epic": " pouvoirs épiques AIRSTYLE", "figures": " figures en un même vol"}
 
 var card := Card.new()
@@ -43,10 +45,11 @@ static func km(metres: int) -> String:
 	return ("%.1f km" % (floori(metres / 100.0) / 10.0)).replace(".", ",")
 
 
-static func boss_catalogue() -> Dictionary:
+static func boss_catalogue(legacy_order := false) -> Dictionary:
 	var bosses := {}
-	for lap: int in Run.BOSS_SCHEDULE:
-		var boss: Run.BossEncounter = Run.BOSS_SCHEDULE[lap].new()
+	var schedule := Run.BOSS_SCHEDULE.merged(Run.LEGACY_BOSS_SWAPS, true) if legacy_order else Run.BOSS_SCHEDULE
+	for lap: int in schedule:
+		var boss: Run.BossEncounter = schedule[lap].new()
 		bosses["boss_" + boss.id] = [boss.title, "Tour %d" % lap]
 	var michu := Run.Michu.new()
 	bosses["boss_" + michu.id] = [michu.title, "%d infractions" % Run.MICHU_INFRACTIONS]
@@ -129,6 +132,8 @@ func _objectives(run: Run, completed: Dictionary) -> Array:
 		var detail := "%s / %s" % [format_stat(count), format_stat(mark)]
 		if family == "distance":
 			detail = "%s / %s" % [km(count), km(mark)]
+		elif family == "jump":
+			detail += " m"
 		rows.append([family, TITLES[family], detail, float(count) / mark, false])
 	if not completed.has("giant") or _earned(run.quests, "giant"):
 		var done := completed.has("giant")
@@ -144,14 +149,15 @@ func _objectives(run: Run, completed: Dictionary) -> Array:
 			var progress: Vector2i = collections[id]
 			rows.append(["epic", TITLES[id], "%d / %d" % [progress.x, progress.y], float(progress.x) / progress.y, false])
 			break
-	var candidates := _bosses.keys()
+	var bosses := boss_catalogue(true) if run.powers.legacy_boss_order else _bosses
+	var candidates := bosses.keys()
 	if run.michu_lap > 0:
 		candidates.push_front("boss_" + Run.Michu.ID)
 	if run.boss != null:
 		candidates.push_front("boss_" + run.boss.id)
 	for id in candidates:
 		if not completed.has(id):
-			rows.append(["boss", _title(id), "Première victoire · " + _bosses[id][1], -1.0, false])
+			rows.append(["boss", _title(id), "Première victoire · " + bosses[id][1], -1.0, false])
 			break
 	return rows
 
@@ -171,6 +177,8 @@ func _summary(quests: Career, completed: Dictionary) -> Array:
 		var detail := "Série complète"
 		if following > 0:
 			detail = ("Prochain à " if earned.size() > 1 else "Prochain palier · ") + (km(following) if family == "distance" else format_stat(following))
+			if family == "jump":
+				detail += " m"
 		if earned.size() > 1:
 			detail = "%d paliers · " % earned.size() + detail
 		if quests.reached[earned.front()] == Career.Award.BONUS:
