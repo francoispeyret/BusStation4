@@ -176,7 +176,11 @@ func _process(delta: float) -> void:
 	if frames < 1:
 		return
 	_elapsed -= frames
-	advance(mini(4, frames))
+	advance_hanging(mini(4, frames))
+
+
+func advance_hanging(frames: int) -> void:
+	advance(frames)
 	var active := false
 	for i in cables.size():
 		pose(i, 0.0)

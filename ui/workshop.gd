@@ -159,14 +159,26 @@ func _resize() -> void:
 	_clear()
 
 
+func _station_pose(index: int) -> Transform3D:
+	return _home if index < 0 else Transform3D(Basis.IDENTITY, EYES[index]).looking_at(TARGETS[index])
+
+
+func preview_station(previous: int, station: int, weight: float, reduced: bool) -> void:
+	# Sans pochette, le poste reste centré dans le cadre et dans le masque.
+	_highlight(previous if weight < .5 else station)
+	if reduced:
+		return
+	var pose := _station_pose(previous).interpolate_with(_station_pose(station), weight)
+	_set_camera(_home.interpolate_with(pose, .70), _room_fov)
+
+
 func _frame(animate: bool) -> void:
 	if _travel:
 		_travel.kill()
 		_travel = null
-	var goal := _home
+	var goal := _station_pose(_station)
 	var fov := _room_fov
 	if _station >= 0:
-		goal = Transform3D(Basis.IDENTITY, EYES[_station]).looking_at(TARGETS[_station])
 		var half_height: float = HALF_HEIGHT[_station]
 		goal.basis = Basis(Vector3.UP, atan(half_height * OFFSETS[_station] / 720.0)) * goal.basis
 		fov = rad_to_deg(2.0 * atan(half_height * maxf(1, 1280.0 / (720 * size.aspect()))))

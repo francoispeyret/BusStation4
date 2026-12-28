@@ -42,6 +42,7 @@
 [ext_resource type="Script" path="res://ui/arcade/run_events.gd" id="arcade_run_events"]
 [ext_resource type="Script" path="res://ui/arcade/debug_selector.gd" id="arcade_debug_selector"]
 [ext_resource type="Script" path="res://ui/arcade/benchmark_panel.gd" id="arcade_benchmark_panel"]
+[ext_resource type="Script" path="res://ui/arcade/benchmark_stations.gd" id="arcade_benchmark_stations"]
 [ext_resource type="Script" path="res://ui/arcade/race_saves.gd" id="arcade_race_saves"]
 [ext_resource type="Script" path="res://ui/arcade/showcase.gd" id="arcade_showcase"]
 [ext_resource type="Script" path="res://ui/arcade/race_scores.gd" id="arcade_race_scores"]
@@ -77,6 +78,15 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("radar_flash")
+
+[node name="BenchmarkStations" type="TextureRect" parent="UI/Screen"]
+unique_name_in_owner = true
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+expand_mode = 1
+script = ExtResource("arcade_benchmark_stations")
 
 [node name="HUD" type="Control" parent="UI/Screen"]
 script = ExtResource("arcade_race_hud")

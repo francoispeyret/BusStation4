@@ -191,9 +191,9 @@ func _build_dust() -> void:
 	add_child(dust)
 
 
-func set_reduced_motion(reduced: bool) -> void:
+func set_reduced_motion(reduced: bool, reset := false) -> void:
 	set_process(not reduced)
-	if reduced:
+	if reduced or reset:
 		_lamps.reset()
 		_elapsed = 0.0
 		animate(0.0)
@@ -205,11 +205,12 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	var current := roundi(_elapsed * MOTION_FPS)
 	if current != previous:
-		_lamps.advance(mini(4, current - previous))
-		animate(current / MOTION_FPS)
+		animate(current / MOTION_FPS, mini(4, current - previous))
 
 
-func animate(t: float) -> void:
+func animate(t: float, lamp_frames := 0) -> void:
+	if lamp_frames > 0:
+		_lamps.advance(lamp_frames)
 	# Le poids du moteur donne une période de pendule d’environ 2,6 secondes.
 	# Les chaînes sont solidaires de la charge, leur point haut reste au crochet.
 	var swing := sin(2.42 * t) * (0.037 + 0.009 * cos(0.61 * t))

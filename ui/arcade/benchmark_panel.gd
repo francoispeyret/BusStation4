@@ -4,7 +4,6 @@ extends ScrollContainer
 const Page := preload("res://ui/arcade/extra_pages.gd")
 const Summary := preload("res://ui/arcade/benchmark_summary.gd")
 const Bench := preload("res://arcade/benchmark.gd")
-const Biomes := preload("res://view/biomes/terrain.gd")
 const Audio := preload("res://audio/arcade_audio.gd")
 
 var benchmark := Bench.new()
@@ -38,7 +37,7 @@ func _ready() -> void:
 
 
 func label() -> String:
-	return "%s · %d:%02d / 2:00%s" % [Biomes.NAMES[benchmark.run.biome], floori(benchmark.elapsed / 60),
+	return "%s · %d:%02d / 2:00%s" % [Summary.stage_name(benchmark.stage), floori(benchmark.elapsed / 60),
 		floori(benchmark.elapsed) % 60, " · Fusée de nuit" if benchmark.stage == 3 else ""]
 
 
@@ -46,7 +45,7 @@ func open() -> void:
 	var done := not last_report.is_empty()
 	_summary.present(last_report)
 	%BenchSave.visible = done
-	%BenchInfo.text = "Test terminé   ·   2 min" if done else "6 paysages en 2 minutes"
+	%BenchInfo.text = "Test terminé   ·   2 min" if done else "5 paysages, le hangar et le garage en 2 minutes"
 	%BenchStart.text = "Relancer le test" if done else "Lancer le test"
 	Page.button(%BenchStart, not done)
 	%Menu.set_panel(%BenchmarkPanel, "Performances", %Benchmark, %BenchSave if done else %BenchStart)
@@ -62,16 +61,26 @@ func start() -> void:
 
 func suspend(paused: bool) -> void:
 	benchmark.pause()
-	audio.set_suspended(paused)
+	audio.set_suspended(paused or %BenchmarkStations.visible)
 
 
 func stop() -> void:
+	%BenchmarkStations.stop()
+	%Road.show()
 	audio.queue_free()
 	audio = null
 
 
 func advance(delta: float) -> void:
 	benchmark.frame(Time.get_ticks_usec())
+	if benchmark.elapsed >= Bench.DURATION:
+		return
+	if benchmark.elapsed >= Bench.ROAD_DURATION:
+		if not %BenchmarkStations.visible:
+			%Road.hide()
+			audio.set_suspended(true)
+		%BenchmarkStations.sample(Bench.STAGES[benchmark.stage], benchmark.local_time, %CabinetOptions.reduced_motion)
+		return
 	%Road.render_run(benchmark.run)
 	audio.update_run(benchmark.run, false, delta)
 

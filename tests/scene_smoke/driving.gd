@@ -74,6 +74,13 @@ func check_driving(arcade: Node) -> void:
 		"La pause masque les relevés de conduite et la version de l’accueil")
 
 
+func _benchmark_at(arcade: Node, seconds: float) -> void:
+	# La durée de préparation des scènes sur la machine de test ne décale pas la prise.
+	arcade.benchmark.pause()
+	arcade.benchmark.sample(seconds)
+	arcade._process(1.0 / 60.0)
+
+
 func check_benchmark(arcade: Node) -> void:
 	var position: float = arcade.run.distance
 	var back: Button = arcade.get_node("%PanelBack")
@@ -94,18 +101,44 @@ func check_benchmark(arcade: Node) -> void:
 		and not options.is_visible_in_tree(), "Le test de performances s’ouvre dans la pochette")
 	arcade.get_node("%BenchStart").pressed.emit()
 	_check(not arcade.get_node("%MenuPanel").visible, "Le panneau se ferme au lancement du test")
-	arcade.benchmark.sample(70.0)
-	arcade._process(1.0 / 60.0)
+	_benchmark_at(arcade, 70.0)
 	_check(arcade.benchmark.run.biome == "city" and arcade.benchmark.run.rocket_remaining > 0, "Fusée dans la ville du benchmark")
 	_check(arcade.benchmark.run.speed > 150 and arcade.benchmark.run.shared_rocket_active(),
 		"La fusée propulse le bus au-delà de 150 km/h")
 	_check(arcade.get_node("%Readings").distance.begins_with("3,") and
 		arcade.get_node("%Readings").unit == "km" and not arcade.get_node("%Combo").visible,
 		"Le benchmark sépare le chronomètre du score et conserve la distance en kilomètres")
-	arcade.benchmark.sample(74.0)
-	arcade._process(1.0 / 60.0)
+	_benchmark_at(arcade, 74.0)
 	_check(arcade.benchmark.run.rocket_grace > 0 and not arcade.benchmark.run.shared_rocket_active(),
 		"La protection persiste après la fin de la propulsion")
+	var road := arcade.get_node("%Road")
+	var stations: TextureRect = arcade.get_node("%BenchmarkStations")
+	var hangar: Node3D = arcade._travel.building
+	var workshop: Control = arcade._workshop
+	var garage: Node3D = workshop.get_node("Scene/Garage")
+	var profile := arcade.get_node("%CabinetOptions")
+	var coach: String = profile.get_coach()
+	var style: Vector3i = profile.coach_style("alpin")
+	var lamp: Vector3 = hangar.lamp_center(1)
+	_benchmark_at(arcade, 102.5)
+	_check(stations.visible and not road.visible and arcade.bench_audio.motor.stream_paused
+		and stations.texture == hangar.get_viewport().get_texture() and not arcade._hangar_menu.is_visible_in_tree()
+		and arcade.get_node("%Readings").accessibility_name.begins_with("Hangar"),
+		"Le hangar remplace la route et le moteur, sous le chronomètre")
+	_check(hangar.turntable.rotation.y < -.5 and not hangar.lamp_center(1).is_equal_approx(lamp)
+		and hangar.coach._style != style and profile.coach_style("alpin") == style,
+		"Le plateau, la lampe et la livrée changent sans modifier le profil")
+	_benchmark_at(arcade, 104.7)
+	var pose: Transform3D = hangar.coach.transform
+	arcade._on_focus_lost()
+	await _tree.process_frame
+	_check(arcade.screen == arcade.Screen.BENCH_PAUSED and hangar._pending != null
+		and hangar.coach.transform == pose and not hangar.can_process(),
+		"La perte de focus fige le changement de bus")
+	arcade.get_node("%Primary").pressed.emit()
+	_benchmark_at(arcade, 106.5)
+	_check(hangar.coach.coach_id == "lagon" and arcade.bench_audio.motor.stream_paused,
+		"Le Combi rejoint le plateau sans redémarrer le son de la route")
 	_key(KEY_P, true)
 	_key(KEY_P, false)
 	_check(not arcade.get_node("%SaveRun").visible, "Le benchmark ne peut pas être sauvegardé")
@@ -113,7 +146,10 @@ func check_benchmark(arcade: Node) -> void:
 	_check(options.is_visible_in_tree() and not benchmark.is_visible_in_tree(), "Impossible de relancer Performances pendant le test")
 	back.pressed.emit()
 	arcade.get_node("%EndRun").pressed.emit()
-	_check(arcade.get_node("%Menu").visible and arcade.run.distance == position, "Retour à la partie suspendue")
+	_check(arcade.get_node("%Menu").visible and arcade.run.distance == position
+		and road.visible and not stations.visible and hangar.can_process() and hangar._pending == null
+		and hangar.get_viewport().render_target_update_mode == SubViewport.UPDATE_DISABLED,
+		"L’arrêt du test désactive le rendu du hangar et revient à la partie suspendue")
 	_check(arcade.get_node("%Combo").snapshot() == saved_gain and arcade.get_node("%Life")._health == 1.0,
 		"Interrompre le benchmark préserve le gain de combo et les cœurs en pause.")
 	settings.pressed.emit()
@@ -122,8 +158,39 @@ func check_benchmark(arcade: Node) -> void:
 	var now := Time.get_ticks_usec()
 	arcade.benchmark.frame(now - 18_000)
 	arcade.benchmark.frame(now)
-	arcade.benchmark.sample(120.0)
-	arcade._process(0.0)
+	_benchmark_at(arcade, 104.7)
+	_check(hangar.coach.transform.is_equal_approx(pose), "La même manœuvre se rejoue après un saut de temps")
+	var motion: CheckButton = profile.get_node("%ReducedMotion")
+	arcade._pause()
+	motion.button_pressed = true
+	arcade.get_node("%Primary").pressed.emit()
+	_benchmark_at(arcade, 106.5)
+	_check(hangar.coach.coach_id == "lagon" and hangar._pending == null
+		and is_zero_approx(hangar.turntable.rotation.y) and hangar.lamp_center(1).is_equal_approx(lamp),
+		"En animations réduites, le changement de clé est immédiat et le plateau reste immobile")
+	_benchmark_at(arcade, 111.5)
+	_check(workshop._highlighted == workshop.Station.WHEELS and workshop._camera.transform.is_equal_approx(workshop._home)
+		and garage._lamps.cables[0].remaining == 0, "Le garage conserve les contours sans travelling ni oscillations")
+	arcade._pause()
+	motion.button_pressed = false
+	arcade.get_node("%Primary").pressed.emit()
+	_benchmark_at(arcade, 112.0)
+	_check(stations.texture == garage.get_viewport().get_texture() and not workshop.visible
+		and workshop._highlighted == workshop.Station.WHEELS and not workshop._camera.transform.is_equal_approx(workshop._home)
+		and arcade.get_node("%Readings").accessibility_name.begins_with("Garage"),
+		"Le garage cadre les pneus et active le contour sans ouvrir de menu")
+	_benchmark_at(arcade, 115.0)
+	_check(workshop._highlighted == workshop.Station.ENGINE and garage._lamps.cables[1].remaining > 0
+		and workshop._mask_camera.transform == workshop._camera.transform,
+		"La lumière oscille et le contour suit le moteur suspendu")
+	_benchmark_at(arcade, 118.0)
+	_check(workshop._highlighted == workshop.Station.CABIN, "La caméra atteint la cabine")
+	_benchmark_at(arcade, 120.0)
+	_check(road.visible and not stations.visible and workshop._highlighted == -1
+		and workshop._camera.transform.is_equal_approx(workshop._home) and garage._lamps.cables[1].remaining == 0
+		and garage.get_viewport().render_target_update_mode == SubViewport.UPDATE_DISABLED
+		and profile.get_coach() == coach and road._stage.coach_id == coach,
+		"Le rapport rend la vue de course au bus choisi et réinitialise le garage")
 	_check(arcade.screen == arcade.Screen.PAUSED and arcade.get_node("%BenchSave").is_visible_in_tree()
 		and arcade.run.distance == position, "Le rapport s’affiche dans le panneau de la partie suspendue")
 	back.pressed.emit()

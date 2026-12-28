@@ -1,16 +1,21 @@
 extends RefCounted
-## Parcours fixe de deux minutes de BusDrive.createBenchmark, échantillonné à chaque image.
+## Parcours fixe de deux minutes, échantillonné à chaque image.
 const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
-const STAGES := ["hills", "forest", "desert", "city", "bridge", "snow"]
+const ROAD_STAGES := ["hills", "forest", "desert", "city", "bridge"]
+const STATIONS := ["hangar", "garage"]
+const STAGES := ROAD_STAGES + STATIONS
 const STAGE_SECONDS := 20.0
-const DURATION := 120.0
+const ROAD_DURATION := len(ROAD_STAGES) * STAGE_SECONDS
+const STATION_SECONDS := 10.0
+const DURATION := ROAD_DURATION + len(STATIONS) * STATION_SECONDS
 const NIGHT_SPEEDS := [Vector2(0,180), Vector2(4,120), Vector2(8,120), Vector2(11,300), Vector2(13.7,300), Vector2(15.95,120), Vector2(20,180)]
 const PROPS := ["cone", "barrier", "oil", "pothole", "ramp", "boost", "repair"]
 
 var run := Run.new(true, false)
 var elapsed := 0.0
 var stage := 0
+var local_time := 0.0
 var _intervals: Array[PackedFloat64Array] = []
 var _last_usec := -1
 var _environment: Dictionary = {}
@@ -28,7 +33,8 @@ func start(settings: Dictionary, viewport_size: Vector2) -> void:
 		"height": int(viewport_size.y), "settings": settings.duplicate(true), "coach": "alpin"}
 	_last_usec = -1
 	run.start(27)
-	run.set_route(STAGES + ["snow", "snow"])
+	# Conserver à l’horizon du pont les mêmes tronçons qu’avant le changement de scène.
+	run.set_route(ROAD_STAGES + ["snow", "snow"])
 	sample(0.0)
 
 func pause() -> void:
@@ -43,8 +49,16 @@ func frame(now_usec: int) -> void:
 
 func sample(seconds: float) -> void:
 	elapsed = clampf(seconds, 0, DURATION)
-	stage = mini(STAGES.size() - 1, floori(elapsed / STAGE_SECONDS))
-	var local := elapsed - STAGE_SECONDS * stage
+	if elapsed >= ROAD_DURATION:
+		var station := mini(STATIONS.size() - 1, floori((elapsed - ROAD_DURATION) / STATION_SECONDS))
+		stage = ROAD_STAGES.size() + station
+		local_time = elapsed - ROAD_DURATION - STATION_SECONDS * station
+		return
+	stage = floori(elapsed / STAGE_SECONDS)
+	local_time = elapsed - STAGE_SECONDS * stage
+	_sample_road(local_time)
+
+func _sample_road(local: float) -> void:
 	var metres := local * 50
 	run.speed = 180
 	run.rocket_remaining = 0
@@ -70,8 +84,8 @@ func sample(seconds: float) -> void:
 	run.score = floori(run.distance)
 	run.lap = stage + 1
 	run.lap_progress = metres / 1000
-	run.biome = STAGES[stage]
-	# Le parcours de deux minutes traverse les quatre ambiances à des instants fixes.
+	run.biome = ROAD_STAGES[stage]
+	# La route traverse les quatre ambiances à des instants fixes.
 	var lighting_period := stage % Run.LIGHT_PERIOD_STARTS.size()
 	var lighting_cycle := floori(float(stage) / Run.LIGHT_PERIOD_STARTS.size())
 	var lighting_start: float = Run.LIGHT_PERIOD_STARTS[lighting_period]
@@ -99,6 +113,9 @@ func record_settings(settings: Dictionary) -> void:
 		changes.append({"elapsedMs": roundi(elapsed * 1000), "settings": settings.duplicate(true)})
 		_environment["settingsChanges"] = changes
 
+static func stage_duration(index: int) -> float:
+	return STAGE_SECONDS if index < ROAD_STAGES.size() else STATION_SECONDS
+
 func report() -> Dictionary:
 	var all := PackedFloat64Array()
 	var stages: Array[Dictionary] = []
@@ -106,8 +123,9 @@ func report() -> Dictionary:
 		all.append_array(_intervals[i])
 		var record := _summary(_intervals[i])
 		record["biome"] = STAGES[i]
+		record["targetDurationMs"] = stage_duration(i) * 1000
 		stages.append(record)
-	return {"game": "Bus Station 4", "benchmarkVersion": 1, "startedAtUTC": started_at,
+	return {"game": "Bus Station 4", "benchmarkVersion": 2, "startedAtUTC": started_at,
 		"targetDurationMs": DURATION * 1000, "durationMs": roundi(elapsed * 1000),
 		"environment": _environment, "summary": _summary(all), "stages": stages}
 

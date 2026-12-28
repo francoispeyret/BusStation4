@@ -291,6 +291,7 @@ func _create_stations() -> void:
 	$UI/Screen.add_child(_travel)
 	$UI/Screen.move_child(_travel, menu.get_index())
 	_travel.setup(%Road, _workshop, %Road._stage.camera)
+	%BenchmarkStations.setup(_travel.building, _workshop)
 	_travel.framed.connect(menu_layout.travel_frame)
 	_travel.arrived.connect(_arrived)
 	_hangar_menu = HangarMenu.new()
@@ -998,6 +999,9 @@ func _leave_cinematic() -> void:
 
 
 func _restore_road_after_trailer() -> void:
+	if %BenchmarkStations.visible:
+		%Road.hide()
+		return
 	# Les paramètres de lumière et de chaussée sont globaux aux deux mondes.
 	var state := benchmark.run if screen == Screen.BENCH_PAUSED else run
 	%Road.render_run(coop.camera_run if coop.camera_run else state, screen == Screen.HOME)
