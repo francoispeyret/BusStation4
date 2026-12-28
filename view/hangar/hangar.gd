@@ -59,6 +59,7 @@ func _ready() -> void:
 	add_child(stations)
 	_keys(depot)
 	_lights()
+	_dust()
 	add_child(_accents)
 	get_viewport().size_changed.connect(_resize)
 	_resize()
@@ -377,7 +378,7 @@ func _lights() -> void:
 			source += Vector3(-.29, .45, 2.24)
 		var spot := _spot(source, targets[i], Color("ffb977"), [18, 19, 10, 10][i], 54, true)
 		spot.reparent(_lamps.mounts[i])
-		_air(_lamps.mounts[i])
+		_beam(_lamps.mounts[i])
 	_spot(Vector3(1.4, 5.6, -3.6), Vector3(.36, 1.6, -5.7), Color("ffca83"), 10, 53, false)
 	_spot(Vector3(3.9, 5.4, -5.1), Vector3(.25, 1.25, 1), Color("93baff"), 39, 54, true)
 	_spot(Vector3(3.3, 4.7, 5.8), Vector3(.75, 1.48, .5), Color("fff0da"), 17, 39, false)
@@ -386,7 +387,7 @@ func _lights() -> void:
 	_spot(Vector3(2.5, 6.7, 10.1), Vector3(4, 1, 6), Color("ffd8ad"), 17, 58, false)
 
 
-func _air(mount: Node3D) -> void:
+func _beam(mount: Node3D) -> void:
 	var source := Vector3.DOWN * Pendants.RIM_DROP
 	var volume := MeshInstance3D.new()
 	var beam := QuadMesh.new()
@@ -398,19 +399,24 @@ func _air(mount: Node3D) -> void:
 	volume.material_override = glow
 	volume.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mount.add_child(volume)
+
+
+func _dust() -> void:
+	# Un seul nuage entre les suspensions, dans le repère fixe du hangar.
 	var dust := ShaderMaterial.new()
 	dust.shader = preload("res://view/hangar/poussiere.gdshader")
 	var batch := MultiMesh.new()
 	batch.mesh = QuadMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.use_custom_data = true
-	batch.instance_count = 96
+	batch.instance_count = 192 * LIGHTS.size()
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 4924 + int(mount.position.x * 32)
+	rng.seed = 4924
 	for i in batch.instance_count:
-		var drop := rng.randf_range(.15, 4.5)
-		var radius := (.24 + drop * .33) * sqrt(rng.randf())
-		var pos := source + Vector3.DOWN * drop + Vector3.RIGHT.rotated(Vector3.UP, rng.randf() * TAU) * radius
+		var center: Vector3 = LIGHTS[i % LIGHTS.size()]
+		var x := rng.randf_range(-2.6, 2.6)
+		var drop := lerpf(.15, 4.5, pow(rng.randf(), 1.4))
+		var pos := center + Vector3(x, -drop, rng.randf_range(-1.0, 1.0))
 		var width := rng.randf_range(.009, .029)
 		batch.set_instance_transform(i, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * width), pos))
 		batch.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), rng.randf()))
@@ -418,4 +424,4 @@ func _air(mount: Node3D) -> void:
 	motes.multimesh = batch
 	motes.material_override = dust
 	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mount.add_child(motes)
+	add_child(motes)
