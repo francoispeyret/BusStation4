@@ -46,6 +46,22 @@ func planned_for_lap(level: int) -> Script:
 	return for_lap(level)
 
 
+## Le quai précédent reste dégagé jusqu’à l’entrée du boss.
+func road_limit_z() -> float:
+	var run := current_run()
+	if run.boss != null or run.scenic:
+		return INF
+	# Le tour courant ne reste réservé que si le boss attend le péage, un STOP
+	# ou l’OVNI. Après la victoire, ce même tour reprend sa circulation.
+	var level := _pending_boss_lap
+	if level == 0:
+		level = run.lap + 1
+		if for_lap(level) == null:
+			return INF
+	var marker := level + run.route._held_lap_markers.size()
+	return Road.stop_z(marker - 1) - Road.STOP_CLEAR_BEFORE
+
+
 func restore_past_bosses(completed_laps: int) -> void:
 	var run := current_run()
 	# Level Test et sauvegardes antérieures au suivi des victoires.
@@ -119,6 +135,7 @@ func schedule_michu(after_lap: int) -> void:
 	_michu_lap = after_lap + 1
 	while BOSS_SCHEDULE.has(_michu_lap):
 		_michu_lap += 1
+	run.spawns.clear_boss_approach()
 	# Revalider les tronçons déjà préparés pour la prochaine destination.
 	run.sequence += 1
 	run.scoring.record("michu_announced")

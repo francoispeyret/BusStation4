@@ -205,6 +205,7 @@ func block_road(road_z: float, z: float) -> void:
 
 func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true) -> void:
 	var drivers: Array = run.contact_drivers()
+	var road_limit: float = run.encounters.road_limit_z()
 	var leader = run
 	var rear_limit: float = run.course_z() - run.road_z - Road.REAR_VISIBILITY_METRES
 	for player in drivers:
@@ -228,10 +229,11 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 				continue
 		else:
 			_drive_vehicle(run, vehicle, dt)
-		if (vehicle.has("pattern_z") or vehicle.has("weave")) and Road.is_stop_clearway(run.road_z + vehicle.z):
+		var z: float = run.road_z + vehicle.z
+		if z >= road_limit or ((vehicle.has("pattern_z") or vehicle.has("weave")) and Road.is_stop_clearway(z)):
 			vehicles.remove_at(index)
 			continue
-		var plow = run.bonuses.snowplow_at(run.road_z + vehicle.z, vehicle.lane)
+		var plow = run.bonuses.snowplow_at(z, vehicle.lane)
 		if plow != null:
 			plow.bonuses.record_snowplowed(vehicle, "traffic", run.road_z - plow.road_z)
 			vehicles.remove_at(index)
@@ -246,7 +248,7 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 		return
 	if not pattern_queue.is_empty():
 		_activate_pattern_traffic(run, leader, drivers)
-	if leader.road_z >= _next_spawn:
+	if leader.road_z >= _next_spawn and leader.road_z + SPAWN_MIN < road_limit:
 		var percent: int = run.difficulty_at(leader.road_z)
 		var gap := RoadDensity.gaps(percent).y * _rng.randf_range(0.72, 1.28)
 		_next_spawn = Road.z_at_distance(Road.metres_at_z(leader.road_z) + gap)
@@ -267,6 +269,8 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 			attempts = slots
 		for i in attempts:
 			var spawn_z: float = leader.road_z + SPAWN_MIN + fmod(distance + i * SPAWN_CLEARANCE, SPAWN_WINDOW)
+			if spawn_z >= road_limit:
+				continue
 			if not _try_spawn(run, drivers, leader.lap, spawn_z, lane, direction, bus):
 				continue
 			# Seules les voitures ont des clignotants. Un tirage indépendant

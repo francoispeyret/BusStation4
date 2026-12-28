@@ -68,9 +68,23 @@ func _test_scenery_on_arrival() -> void:
 	var road := RoadView.new()
 	root.add_child(road)
 	road.set_detail(0)
-	_run.start(41)
+	_run.start_level_test(BOSS_LAP - 2, 41)
+	_run.spawns.clear_objects()
+	_run.road_z = Run.Road.stop_z(BOSS_LAP - 1) - Run.Road.STOP_CLEAR_BEFORE - 1.0
+	_run._traffic.advance(_run, FRAME, 0.0, true)
+	_check(_run.traffic.is_empty(), "La circulation ne se renouvelle pas au-delà du dernier quai avant le taxi.")
+	_check(not _run.spawns.add_object(0.0, 180.0, Run.RoadHazards.DELIVERY_BOX, {}, true),
+		"Même les cartons autorisés près des quais restent hors du tour du boss.")
 	_run.road_z = Run.Road.z_for_lap(BOSS_LAP) - 0.10
+	_run.spawns.fill()
 	road.render_run(_run)
+	_check(_run.boss == null and road._visible_props.is_empty(),
+		"La ville est déjà dégagée avant que le bus franchisse la borne du taxi.")
+	# Une sauvegarde antérieure au dégagement des voies contient déjà des rangées.
+	var data: Dictionary = bytes_to_var(Snapshot.encode(_run))
+	data._objects.append({"type": "cone", "id": 42, "lane": 0.0, "z": 45.0, "passed": false})
+	var restored := Snapshot.decode(var_to_bytes(data))
+	_check(restored != null and restored.objects.is_empty(), "La reprise dégage la première image avant le taxi.")
 	var index := floori(_run.road_z / Section.CHUNK)
 	var town: Section = road._chunks[index]
 	var ahead := road._next_section
@@ -106,16 +120,19 @@ func _test_scheduled_arrival() -> void:
 	var marker := Run.Road.z_for_lap(BOSS_LAP)
 	var arrived_early := false
 	var early_shield := false
+	var early_objects := false
 	for i in 7200 * (BOSS_LAP - 1):
 		_run.traffic.clear()
 		for object in _run.objects:
 			early_shield = early_shield or object.type == "shield"
+			early_objects = early_objects or _run.road_z + object.z >= marker
 			object.passed = true
 		_run.step(FRAME, 0.0, false)
 		if _run.road_z >= marker:
 			break
 		arrived_early = arrived_early or _run.boss != null
 	_check(not early_shield and not _events.has("shield"), "Aucun bouclier ne jonche la route avant le taxi.")
+	_check(not early_objects, "Les motifs ordinaires ne débordent pas sur le tour du taxi.")
 	_check(not arrived_early, "Le taxi attend le franchissement de la borne du tour %d." % BOSS_LAP)
 	_check(_run.lap == BOSS_LAP and _run.biome == "city" and _run.boss != null and _events.count("boss_started") == 1,
 		"La course ordinaire déclenche le taxi au début du tour %d." % BOSS_LAP)

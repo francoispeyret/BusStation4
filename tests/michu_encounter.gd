@@ -12,6 +12,7 @@ var _failed := false
 
 func _initialize() -> void:
 	_test_trigger()
+	_test_late_notice()
 	_test_priority()
 	_test_repeat()
 	_test_toll()
@@ -85,6 +86,25 @@ func _test_trigger() -> void:
 	_check(free.boss == null and free.encounters._michu_lap == 0, "Les courses sans boss restent libres.")
 
 
+func _test_late_notice() -> void:
+	var run := Run.new()
+	run.start(45)
+	run.spawns.clear_objects()
+	var marker := Road.z_for_lap(2)
+	_place(run, marker - 170.0)
+	run.spawns._next_road_item_z = marker + 38.0
+	run.spawns.fill()
+	_check(not run.objects.is_empty(), "Un tour ordinaire est préparé avant sa borne.")
+	run._traffic.plan_pattern_vehicle(1.0, marker + 110.0, -1)
+	run._traffic.add_vehicle("car", -1, -1.0, 190.0)
+	_speed(run, Run.MICHU_INFRACTIONS - 1)
+	run.spawns.add_object(0.0, 0.1, "radar", {"speed_limit": 40})
+	run.step(STEP, 0.0, false)
+	_check(run.michu_lap == 2 and run.objects.size() == 1 and run.objects.front().type == "radar"
+		and run.traffic.is_empty() and run._traffic.pattern_queue.is_empty(),
+		"La convocation de Michu libère le prochain tour, y compris les rangées déjà préparées.")
+
+
 func _test_priority() -> void:
 	var run := Run.new()
 	run.start_level_test(8, 24)
@@ -98,6 +118,10 @@ func _test_priority() -> void:
 	_place(run, Road.z_for_lap(11) + 10.0)
 	run.route.update_lap()
 	run.encounters.finish_outro()
+	_place(run, Road.z_for_lap(12) - 30.0)
+	run.spawns.clear_objects()
+	run.spawns.fill()
+	_check(run.objects.is_empty(), "L’approche de Michu suit la borne décalée par le combat précédent.")
 	_cross(run, 12)
 	_check(run.lap == 11 and run.boss is Run.Michu, "Michu arrive au prochain tour logique libre.")
 
@@ -120,12 +144,13 @@ func _test_toll() -> void:
 	_speed(run, 20)
 	_cross(run, 8)
 	_check(run.boss == null and run.toll != null and run.biome == "city", "La ville est annoncée avant le péage.")
+	var clear := true
 	for i in 900:
-		run.traffic.clear()
-		run.objects.clear()
+		clear = clear and run.objects.is_empty() and run.traffic.is_empty()
 		run.step(STEP, 0.0, false)
 		if run.boss != null:
 			break
+	_check(clear, "Les voies du péage et sa sortie restent libres jusqu’au début du contrôle.")
 	_check(run.boss is Run.Michu and run.toll.paid, "Le contrôle attend la sortie du péage.")
 
 
