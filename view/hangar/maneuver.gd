@@ -5,6 +5,7 @@ extends RefCounted
 const PARK := PI - .55
 const STEP := .1
 const RAMP := 1.2
+const ENTRY_STRAIGHT := 1.5
 
 class Pose:
 	var center := Vector3.ZERO
@@ -40,7 +41,7 @@ func _init(spec: Dictionary, size: float, exit_right: bool) -> void:
 	_rear /= count
 	# Une fois le virage terminé, le car est parallèle à l'allée transversale.
 	# Les longueurs des rampes et de l'arc sont des multiples du pas.
-	_arc = 9.0 if departing else 4.9
+	_arc = 9.0 if departing else 8.3
 	_curvature = ((1.5 * PI if departing else .5 * PI) - PARK) / _arc
 	var start := Pose.new()
 	start.spin.resize(_wheels.size())
@@ -66,6 +67,10 @@ func at(distance: float) -> Pose:
 
 
 func _bend(s: float) -> float:
+	# À l'entrée, passer devant la servante et les affiches puis finir
+	# en ligne droite dans l'axe de la fosse. La courbe s'étend de 1,5 à 11 m.
+	if not departing:
+		s -= ENTRY_STRAIGHT
 	# Braquer puis redresser progressivement, sans cassure en sortie de courbe.
 	return _curvature * smoothstep(0, RAMP, minf(s, _arc + RAMP - s))
 

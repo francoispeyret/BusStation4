@@ -4,6 +4,7 @@ const Run := preload("res://arcade/run.gd")
 const Stage := preload("res://view/coach_stage.gd")
 const Catalogue := preload("res://ui/hangar/catalogue.gd")
 const Display := preload("res://view/hangar/display_coach.gd")
+const Hangar := preload("res://view/hangar/hangar.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 
 var _failed := false
@@ -53,6 +54,7 @@ func _test() -> void:
 		await process_frame
 	_check(count == 82, "82 roues attendues, %d montées." % count)
 	stage.free()
+	_check_hangar_entry(fleet)
 	if not _failed:
 		print("Flotte validée — %d bus, %d roues, 570 peintures, 190 jeux de roues et 190 livrées." % [fleet.size(), count])
 	quit(1 if _failed else 0)
@@ -109,6 +111,33 @@ func _check_maneuver(model: Dictionary) -> void:
 		_check(bus.transform.is_equal_approx(parked) and bus._wheels[0].basis.is_equal_approx(Basis.IDENTITY),
 			model.id + " s’arrête dans l’axe avec les roues droites")
 	bus.free()
+
+
+func _check_hangar_entry(fleet: Array) -> void:
+	var hangar := Hangar.new()
+	root.add_child(hangar)
+	var stations := hangar.stations.groups
+	var obstacles := stations[0].get_children() + stations[2].get_children()
+	# Le premier bus est déjà garé. On le fait donc entrer en dernier.
+	for i in range(1, fleet.size() + 1):
+		hangar.display(fleet[i % fleet.size()], Vector3i.ZERO, false)
+		var bus := hangar._pending
+		var parts := bus.find_children("*", "MeshInstance3D", true, false)
+		for frame in roundi(Hangar.SWAP_SECONDS * 120):
+			hangar._process(1.0 / 120)
+			if not bus.visible:
+				continue
+			for part: MeshInstance3D in parts:
+				if part.mesh is PlaneMesh: # Ombre au sol
+					continue
+				var local := part.global_transform.affine_inverse()
+				for obstacle: MeshInstance3D in obstacles:
+					var bounds := local * obstacle.global_transform * obstacle.get_aabb()
+					if part.get_aabb().intersects(bounds):
+						_check(false, "%s touche %s à l’entrée du hangar (image %d)" % [bus.coach_id, obstacle.name, frame])
+						hangar.free()
+						return
+	hangar.free()
 
 
 func _check_styles(stage: Stage, run: Run) -> void:
