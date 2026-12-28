@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_test_stop()
 	_test_bosses()
 	_test_legacy_boss_order()
+	_test_legacy_giant()
 	_test_records()
 	_test_surfer_ball()
 	_test_michu()
@@ -351,6 +352,18 @@ func _test_bosses() -> void:
 			_drive(run, 30)
 			_check(run.phase == "boss_outro", "Le taxi doit être en train de quitter la route.")
 			_resume(run, 300, "l’effondrement de la façade")
+
+
+func _test_legacy_giant() -> void:
+	var run := Run.new()
+	run.start_level_test(94, 17)
+	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	data.biome = "hills"
+	var copy := Snapshot.decode(var_to_bytes(data))
+	_check(copy != null and copy.biome == "flowers" and copy.giant_for_lap(95).id == "hen",
+		"La reprise d’une ancienne rencontre au tour 95 indique le paysage de la Poule")
+	data.depth_offset = NAN
+	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser une position invalide avant de rechercher la rencontre")
 
 
 func _test_legacy_boss_order() -> void:

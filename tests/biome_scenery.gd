@@ -18,6 +18,9 @@ const PAINT := preload("res://view/biomes/course_paint.tres")
 const LANDMARKS := {
 	"hills": ["dry_wall", "hay_bales", "ewe", "windmill", "wild_rose", "tree1", "tree3",
 		"oak", "cypresses", "paddock"],
+	"flowers": ["poppies", "daisies", "cornflowers", "lavender", "sunflower", "tulip_red", "tulip_pink",
+		"tulip_purple", "tulip_gold", "tulip_cream", "tulip_orange", "butterfly_blue", "butterfly_amber",
+		"flower_cottage", "windmill", "oak", "cypresses"],
 	"village": ["dry_wall", "village_well", "village_cottage", "village_cat", "street_tree", "villagePlanter",
 		"villageArcadeEast", "villageArcadeWest", "villageChurch", "cypresses"],
 	"forest": ["fern_bank", "forest_log", "stag", "bilberry", "mushroom_ring", "heather",
@@ -67,6 +70,10 @@ func _initialize() -> void:
 				_audit_section(run, index, seen, index % 4 == 2)
 			for model: String in LANDMARKS[biome]:
 				_check(seen.has(model), "%s / %d voies : %s est absent" % [biome, run.lanes.size(), model])
+			if biome == "flowers":
+				_check(seen.get("wildflowers", 0) > 1600 and seen.get("fields", 0) >= 450,
+					"Les massifs sauvages et les rangs cultivés couvrent la prairie")
+				_check(seen.get("paired_mills", false), "Deux moulins peuvent partager un tronçon")
 			if biome == "forest":
 				_check(seen.get("cedars", 0) >= 55 and seen.get("copse_trees", 0) >= 500,
 					"Forêt trop dégarnie sur %d voies" % run.lanes.size())
@@ -88,6 +95,11 @@ func _initialize() -> void:
 			var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
 			for index in [seam, seam + 1]:
 				_audit_section(run, index, {}, true)
+		# Contrôler les appuis à la borne dans les deux sens, y compris sans changement de paysage.
+		for other: String in Run.BIOMES:
+			for pair in [["flowers", other], [other, "flowers"]]:
+				run.set_route(pair)
+				_audit_section(run, floori(Road.z_for_lap(2) / Section.CHUNK), {}, true)
 		_check_reservations(run)
 		for marker: int in [15, 15 + Run.Giants.INTERVAL * Run.Giants.ALL.size()]:
 			_check_square_houses(wide, marker)
@@ -121,6 +133,10 @@ func _initialize() -> void:
 		_check_rabbit_hill(run)
 		run.start_level_test(84, 27)
 		_check_rabbit_hill(run)
+		run.start_giant_debug("hen", 27)
+		_check_hen_field(run)
+		run.start_level_test(94, 27)
+		_check_hen_field(run)
 	_check(Section.Population._mesh_cache.size() == prepared,
 		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:
@@ -128,10 +144,25 @@ func _initialize() -> void:
 	for i in Wildlife.WALKERS.size():
 		_check(_models.has("walker%d" % i), "Modèle de piéton absent du parcours : %d" % i)
 	if _errors == 0:
-		print("%d sections : décors des neuf biomes, voies dégagées, appuis, rives, mouvement et raccords." % _sections)
+		print("%d sections : décors des dix biomes, voies dégagées, appuis, rives, mouvement et raccords." % _sections)
 	else:
 		printerr("%d écarts dans %d sections" % [_errors, _sections])
 	quit(0 if _errors == 0 else 1)
+
+
+func _check_hen_field(run: Run) -> void:
+	var center := Run.Giants.center_z(run.road_lap())
+	var chunk := floori(center / Section.CHUNK)
+	var seen := {}
+	for index in range(chunk - 1, chunk + 2):
+		_audit_section(run, index, seen, true)
+	_check(seen.has("windmill") and seen.has("daisies"), "Le moulin et les fleurs donnent l’échelle de la Poule")
+	const Field := preload("res://view/giants/hen_field.gd")
+	var x := Road.road_x(center) - Field.DISTANCE - (run.road_half_width - Road.ROAD_HALF_WIDTH)
+	for z: float in [center - 13.0, center, center + 13.0]:
+		var grid := Grid.new(run, floori(z / Section.CHUNK) * Section.CHUNK)
+		for offset: float in [-13.0, 0.0, 13.0]:
+			_check(absf(grid.height(x + offset, z) - Field.RIDGE) < 0.06, "La Poule repose sur un talus horizontal")
 
 
 func _check_oasis(run: Run) -> void:
@@ -314,7 +345,7 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	if hill and section.population.has_node("Lapin"):
 		_check(not seen.has("Lapin"), "Le Lapin n’apparaît que sur un tronçon")
 		seen["Lapin"] = index
-	if moth or shore or oasis or clearing or lake or bridge or hill or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
+	if section.population.has_node("Poule") or moth or shore or oasis or clearing or lake or bridge or hill or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population
@@ -333,14 +364,21 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	var keys: Array[String] = []
 	var city_buildings := Vector2i.ZERO
 	if population.has_node("windmill"):
-		_check(population._sails != null, "%s : moulin sans ailes" % hint)
-	if population._sails:
-		_check_windmill(population, hint)
+		var mills: MultiMeshInstance3D = population.get_node("windmill")
+		if mills.multimesh.instance_count == 2:
+			seen.paired_mills = true
+		_check(population._sails.size() == mills.multimesh.instance_count, "%s : moulin sans ailes" % hint)
+	for sails in population._sails:
+		_check_windmill(population, sails, hint)
 	for child in population.get_children():
 		if child is MultiMeshInstance3D and child.multimesh.mesh is ArrayMesh:
 			var key: String = child.name
 			var mesh: ArrayMesh = child.multimesh.mesh
 			seen[key] = true
+			if key in Section.Population.Flowers.WILD:
+				seen.wildflowers = seen.get("wildflowers", 0) + child.multimesh.instance_count
+			if key in Section.Population.Flowers.CROPS:
+				seen.fields = seen.get("fields", 0) + child.multimesh.instance_count
 			if key.begins_with("cedar"):
 				seen.cedars = seen.get("cedars", 0) + child.multimesh.instance_count
 			if key in ["pine_copse", "fir_copse"]:
@@ -416,6 +454,26 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 				_check(first_pose == child.transform and first == SkeletonCheck.poses(child.puppet.rig),
 					"%s : la pose de %s dépend de l'image précédente" % [hint, key])
 				seen.articulation = true
+			elif child.motion == "flutter":
+				if not _models.has(key):
+					var saved_z: float = run.road_z
+					run.road_z = grid.start + 36.0
+					population.animate(2.0, true)
+					var fixed: Transform3D = child.transform
+					var still: Basis = child.body.basis
+					population.animate(4.0, true)
+					_check(fixed == child.transform and still == child.body.basis, hint + " — vol suspendu en animations réduites")
+					run.road_z = saved_z
+					child.animate(12.5, grid)
+					_models[key] = true
+				var pose: Transform3D = child.transform
+				var wing: Basis = child.body.basis
+				child.animate(13.71, grid)
+				_check(pose != child.transform and wing != child.body.basis and child.get_child_count() == 2,
+					hint + " — le papillon volette et bat des ailes")
+				child.animate(12.5, grid)
+				_check(pose == child.transform and wing == child.body.basis, hint + " — vol reproductible")
+				seen.articulation = true
 			var extent := _posed_bounds(child)
 			_check_scene_extent(grid, key, extent, hint)
 			bounds.append(extent)
@@ -448,19 +506,19 @@ func _check_sidewalk(actor: Actor, grid: Grid, hint: String) -> void:
 			"%s : %s quitte le trottoir" % [hint, actor.name])
 	_check(far - near > 3.5, "%s : %s ne parcourt pas le trottoir" % [hint, actor.name])
 
-func _check_windmill(population: Section.Population, hint: String) -> void:
+func _check_windmill(population: Section.Population, sails: MeshInstance3D, hint: String) -> void:
 	var road_z: float = population.run.road_z
 	population.run.road_z = population.start + 36.0
 	population.animate(2.0, false)
-	var first := population._sails.transform
+	var first := sails.transform
 	population.animate(5.0, false)
-	_check(first != population._sails.transform, "%s : les ailes du moulin restent figées" % hint)
+	_check(first != sails.transform, "%s : les ailes du moulin restent figées" % hint)
 	population.animate(2.0, false)
-	_check(first.is_equal_approx(population._sails.transform), "%s : rotation non reproductible" % hint)
+	_check(first.is_equal_approx(sails.transform), "%s : rotation non reproductible" % hint)
 	population.animate(2.0, true)
-	var rest := population._sails.transform
+	var rest := sails.transform
 	population.animate(5.0, true)
-	_check(rest.is_equal_approx(population._sails.transform), "%s : le moulin ignore les animations réduites" % hint)
+	_check(rest.is_equal_approx(sails.transform), "%s : le moulin ignore les animations réduites" % hint)
 	population.run.road_z = road_z
 
 func _check_field_wall(grid: Grid, mesh: Mesh, hint: String) -> void:
@@ -521,6 +579,9 @@ func _check_reduced_motion(population, actor: Actor, grid: Grid, key: String) ->
 
 # Les bornes du maillage au repos ignorent par exemple le bout des ailes et les bois.
 func _posed_bounds(actor: Actor) -> AABB:
+	if actor.motion == "flutter":
+		var wing := actor.body.mesh.get_aabb()
+		return actor.transform * ((actor.body.transform * wing).merge(actor._second_wing.transform * wing))
 	if not actor.puppet:
 		return actor.transform * actor.body.mesh.get_aabb()
 	return SkeletonCheck.bounds(actor.body, actor.puppet.rig, actor.transform)

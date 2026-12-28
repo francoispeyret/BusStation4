@@ -196,6 +196,23 @@ const PIXELS := {
 		"....LLLWWWLLL....",
 		"......LLLLL......",
 	],
+	"hen": [
+		"........R.R........",
+		".......RRRRR.......",
+		"......RRWWWRR......",
+		"......WWWWWWW......",
+		".....WWKWWWKWW.....",
+		".YY..WKWOYOWKW..YY.",
+		"YYOYYWWYKKKYWWYYOYY",
+		"OYYYYWWROOORWWYYYYO",
+		"YYOOYWWWRRRWWWYOOYY",
+		"GOYYWWWWWRWWWWWYYOG",
+		".OOPPWWWWWWWWWPPOO.",
+		"..GPPPPWWWWWPPPPG..",
+		"..CPPPPPPPPPPPPPC..",
+		"...CCPPPPPPPPPCC...",
+		".....CCCCCCCCC.....",
+	],
 	"whale": [
 		".......A............",
 		".....A.A.A..........",
@@ -221,7 +238,7 @@ func _sprite(animal: String) -> Texture2D:
 	if animal=="ram" or animal=="cat" or animal=="stag" or animal=="fennec":
 		cols["B"]=Color("a55127")
 		cols["D"]=Color("652c42")
-	if animal=="hermit_crab":
+	if animal in ["hermit_crab", "hen"]:
 		cols["D"]=Color("d52f51")
 		cols["R"]=Color("ff5459")
 	if animal=="turtle":

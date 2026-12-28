@@ -33,6 +33,7 @@ static func make(key: String) -> ArrayMesh:
 		"windmill": return _mill()
 		"mill_sails": return _sails()
 		"farm_barn": return _cottage(true)
+		"flower_cottage": return _cottage(false, Color("#155beb"))
 		"village_well": return _well()
 		"village_cottage": return _cottage(false)
 		"village_garden", "street_tree", "market_kiosk": return Town.make(key)
@@ -159,7 +160,7 @@ static func _wall() -> ArrayMesh:
 			joint = next
 	return m.mesh()
 
-static func _cottage(barn: bool) -> ArrayMesh:
+static func _cottage(barn: bool, door := BARK) -> ArrayMesh:
 	var m := Shape.new()
 	var plaster := Color("#ffcf90") if not barn else Color("#c94938")
 	var roof := Color("#bb4f46") if not barn else Color("#346475")
@@ -167,7 +168,7 @@ static func _cottage(barn: bool) -> ArrayMesh:
 	var front := body.z * 0.5
 	m.box(Vector3.UP * body.y * 0.5, body, plaster)
 	m.box(Vector3(0, 0.17, 0), Vector3(body.x + 0.21, 0.34, body.z + 0.21), STONE)
-	m.box(Vector3(0, 1.07, front + 0.055), Vector3(1.75 if barn else 0.87, 2.14, 0.11), BARK)
+	m.box(Vector3(0, 1.07, front + 0.055), Vector3(1.75 if barn else 0.87, 2.14, 0.11), door)
 	for x: float in [-0.5, 0.5]:
 		m.box(Vector3(x * body.x, 0.5 * body.y, front + 0.047), Vector3(0.16, body.y, 0.19), BARK)
 		m.tube(Vector3(x * (body.x - 0.35), body.y - 0.45, front), Vector3(x * (body.x - 0.61), body.y - 0.05, front + 0.30), 0.071, 0.069, WOOD, 4)

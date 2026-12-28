@@ -7,6 +7,7 @@ const SkeletonCheck := preload("res://tests/skeleton_check.gd")
 const Fennec := preload("res://view/giants/fennec.gd")
 const Turtle := preload("res://view/giants/turtle.gd")
 const HermitCrab := preload("res://view/giants/hermit_crab.gd")
+const Hen := preload("res://view/giants/hen.gd")
 const RabbitHill := preload("res://view/giants/rabbit_hill.gd")
 
 
@@ -61,6 +62,8 @@ func check_giant_scenery() -> void:
 							and tower.basis.z.z < 0.0, "La façade regarde l’arrivée des bus, à droite à mi-parcours")
 					elif giant.id == "rabbit":
 						_check_rabbit(plot, center)
+					elif giant.id == "hen":
+						_check_hen(plot, center)
 				var ram := plot.get_node_or_null("Bélier") as Node3D
 				if ram:
 					_check(absf(plot.start - ram.position.z - center) < 0.001
@@ -73,12 +76,38 @@ func check_giant_scenery() -> void:
 					_check(neck.transform != idle, "Le bélier lève la tête")
 					plot.animate(0.0, false)
 					_check(neck.transform == idle, "Le temps de course suffit pour rejouer la pose")
-				if plot._sails:
-					mills += 1
+				mills += plot._sails.size()
 				section.free()
 			_check(actors == 1, "Un seul %s entre les tronçons du tour %d" % [expected, marker])
 			if giant.id == "ram":
 				_check(mills == 1, "Un seul moulin auprès du Bélier au tour %d" % marker)
+
+
+func _check_hen(plot: Section.Population, center: float) -> void:
+	var hen := plot.get_node("Poule") as Hen
+	_check(absf(plot.start - hen.position.z - center) < 0.001 and hen.position.x < Road.road_x(center),
+		"La Poule se tient à gauche de la route à mi-parcours")
+	var rig := hen._rig
+	var skin := rig.get_node("Body") as MeshInstance3D
+	_check_facets(skin.mesh, "La Poule")
+	plot.animate(0.0, false)
+	var rest := SkeletonCheck.poses(rig)
+	var points := SkeletonCheck.vertices_at_pose(skin, rig, Transform3D.IDENTITY)
+	plot.animate(2.1, false)
+	var raised := SkeletonCheck.poses(rig)
+	for bone in ["WingLeft", "WingRight", "Chest", "Head", "LowerBeak"]:
+		var joint := rig.find_bone(bone)
+		_check(joint >= 0 and raised[joint] != rest[joint], "Articulation de la Poule en mouvement " + bone)
+	var moved := SkeletonCheck.vertices_at_pose(skin, rig, Transform3D.IDENTITY)
+	var drift := 0.0
+	for i in points.size():
+		if points[i].y < 0.2:
+			drift = maxf(drift, points[i].distance_to(moved[i]))
+	_check(drift < 0.001, "La Poule reste assise quand elle déploie les ailes")
+	plot.animate(2.5, true)
+	_check(SkeletonCheck.poses(rig) == rest, "Les animations réduites figent la Poule")
+	plot.animate(2.1, false)
+	_check(SkeletonCheck.poses(rig) == raised, "Le battement d’ailes suit le temps de course")
 
 
 func _check_rabbit(plot: Section.Population, center: float) -> void:

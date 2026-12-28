@@ -8,7 +8,7 @@ const Road := preload("res://arcade/road.gd")
 const BAND_WIDTH := float(TerrainGrid.STEP)
 const VILLAGE_FIELD := Color("#aa8d57")
 const VILLAGE_COURTYARD := Color("#b2a288")
-const SHORE_WAVE_WIDTHS := {"mesa": 2.8, "desert": 2.5, "beach": 5.5, "bridge": 5.5}
+const SHORE_WAVE_WIDTHS := {"flowers": 1.2, "mesa": 2.8, "desert": 2.5, "beach": 5.5, "bridge": 5.5}
 
 var _surface: SurfaceTool
 var _near: PackedVector3Array

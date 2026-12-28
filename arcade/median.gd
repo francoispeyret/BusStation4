@@ -12,7 +12,7 @@ const MAX_START := 600.0
 const HALF_WIDTH := Road.LANE_WIDTH * 0.5
 const INNER_EDGE := Road.LANE_WIDTH
 const WIDENING := Road.LANE_WIDTH * 0.5
-const BIOMES := ["hills", "forest", "mesa", "desert", "beach", "snow"]
+const BIOMES := ["hills", "flowers", "forest", "mesa", "desert", "beach", "snow"]
 
 
 static func start_metres(run, marker: int) -> float:

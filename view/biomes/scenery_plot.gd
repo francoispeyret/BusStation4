@@ -23,6 +23,7 @@ const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 const Landforms := preload("res://view/biomes/painted_landforms.gd")
 const Conifers := preload("res://view/biomes/painted_conifers.gd")
 const Woodland := preload("res://view/biomes/woodland.gd")
+const Flowers := preload("res://view/biomes/flower_models.gd")
 const Models := preload("res://view/biomes/scenery_models.gd")
 const Placement := preload("res://view/biomes/scenery_placement.gd")
 const PaintedMesh := preload("res://view/painted_mesh.gd")
@@ -36,7 +37,7 @@ const CITY_FRONT := ["cityShop0", "cityLoft1", "cityOffice0", "cityCivic1", "cit
 const CITY_BACK := ["cityLoft0", "cityOffice0", "cityTowerNew0", "cityOffice1",
 	"cityTowerNew1", "cityCivic0", "cityLoft1", "cityTowerNew1"]
 const DETAIL_MODELS := ["meadow_bloom", "meadow_wheat", "heather", "fern_bank", "mushroom_ring", "mesa_scrub",
-	"oasis_reeds", "dune_grass", "sea_pink", "snow_grass", "seaFoam0", "villageWheat", "villageWheatFar", "cityShopLight"]
+	"oasis_reeds", "dune_grass", "sea_pink", "snow_grass", "seaFoam0", "villageWheat", "villageWheatFar", "cityShopLight"] + Flowers.WILD + Flowers.CROPS
 
 class Stream:
 	var state: int
@@ -66,7 +67,7 @@ var layout: Placement
 var relief: SurfaceTool
 var _groups: Dictionary[String, Array] = {}
 var _animated: Array[Actor] = []
-var _sails: MeshInstance3D
+var _sails: Array[MeshInstance3D] = []
 var rng: Stream
 var _phases: Stream
 static var _wall_arrays: Array = []
@@ -89,9 +90,9 @@ func add_mesh(mesh: Mesh, label: String) -> void:
 ## Les bibliothèques importées sont déjà en mémoire. Construire une fois les variantes
 ## procédurales du parcours, sans créer de tronçons ni consulter la graine du joueur.
 static func prepare_models(tree: SceneTree = null) -> void:
-	var keys := CITY_FRONT + CITY_BACK + Woodland.MODELS + DETAIL_MODELS + [
+	var keys := CITY_FRONT + CITY_BACK + Woodland.MODELS + DETAIL_MODELS + Flowers.WINGS + [
 		"oak", "cypresses", "paddock", "villageArcadeEast", "villageArcadeWest", "cityCafe", "cityHotel",
-		"hay_bales", "dry_wall", "windmill", "mill_sails", "farm_barn", "wild_rose", "road_reflector",
+		"hay_bales", "dry_wall", "windmill", "mill_sails", "farm_barn", "flower_cottage", "wild_rose", "road_reflector",
 		"villageTractorBlue", "street_tree", "villageSign", "villageBarn", "village_cottage",
 		"village_well", "villageTractor", "village_garden", "villageLamp", "villagePlanter", "villageWall",
 		"villageLavoir", "villageChurch", "villageFountain", "villageMarket", "mairie-1_1", "ecole1_1",
@@ -136,7 +137,9 @@ static func mesh_for(key: String) -> Mesh:
 	if _mesh_cache.has(key):
 		return _mesh_cache[key]
 	var original: Mesh
-	if key in Woodland.MODELS:
+	if key in Flowers.WILD or key in Flowers.CROPS or key in Flowers.WINGS:
+		original = Flowers.make(key)
+	elif key in Woodland.MODELS:
 		original = Woodland.make(key)
 	elif key.begins_with(CRASH_LOFT):
 		original = CrashSet.intact_mesh()
@@ -213,10 +216,11 @@ func add_model(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 			var pivot := Node3D.new()
 			pivot.transform = site.pose.translated_local(Models.HUB)
 			add_child(pivot)
-			_sails = MeshInstance3D.new()
-			_sails.mesh = mesh_for("mill_sails")
-			_sails.extra_cull_margin = 48.0
-			pivot.add_child(_sails)
+			var sails := MeshInstance3D.new()
+			sails.mesh = mesh_for("mill_sails")
+			sails.extra_cull_margin = 48.0
+			pivot.add_child(sails)
+			_sails.append(sails)
 		return true
 	var actor := Actor.new()
 	actor.name = "%s_%d" % [key, _animated.size()]

@@ -10,12 +10,12 @@ const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const CELL := 8.0
 const INSET := 0.045
 const FOOTING := {
-	"hills": Color("#77856b"), "village": Color("#ac9b88"), "forest": Color("#638575"),
+	"hills": Color("#77856b"), "flowers": Color("#a49274"), "village": Color("#ac9b88"), "forest": Color("#638575"),
 	"mesa": Color("#ad6a56"), "desert": Color("#bc8b67"), "beach": Color("#b39a85"),
 	"city": Color("#a29ca1"), "snow": Color("#90aab9"),
 }
 
-enum Support { GROUND, FOUNDATION, WATER, AIR, DECK }
+enum Support { GROUND, FOUNDATION, WATER, AIR, DECK, FLOWER_BED }
 
 class Site:
 	var pose: Transform3D
@@ -64,6 +64,18 @@ func place(kind: String, biome: String, bounds: AABB, local: float, offset: floa
 	var planted_y := terrain_y + elevation
 	var footing_bottom := terrain_y
 	match support:
+		Support.FLOWER_BED:
+			# Incliner la base des bouquets sur les facettes, en gardant les tiges verticales.
+			# Le cisaillement ne modifie pas l’emprise horizontale réservée.
+			var dx := (ground.height(x + 1.7, z) - ground.height(x - 1.7, z)) / 3.4
+			var dz := (ground.height(x, z - 1.7) - ground.height(x, z + 1.7)) / 3.4
+			if maxf(absf(dx), absf(dz)) > 0.30:
+				return null
+			basis.x.y = dx * basis.x.x + dz * basis.x.z
+			basis.z.y = dx * basis.z.x + dz * basis.z.z
+			swept = Transform3D(basis, center) * bounds
+			swept = swept.grow(flex)
+			planted_y -= 0.04
 		Support.GROUND:
 			var radius := root_radius if root_radius > 0 else clampf(0.39 * minf(rest.size.x, rest.size.z), 0.08, 0.98)
 			var footing_heights := ground.height_range(_xz(rest) if bounds.size.y < 0.48 and excursion.is_zero_approx()

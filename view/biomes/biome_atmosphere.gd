@@ -10,6 +10,8 @@ enum Atmosphere { HORIZON, ZENITH, CLOUD_SHADOW, CLOUD_LIGHT, TINT, CLOUD_COVER,
 const ATMOSPHERES: Dictionary[String, Array] = {
 	"hills": [Color("#89d7d1"), Color("#168ca4"), Color("#17587d"), Color("#9ad9d3"),
 		Color(0.83, 0.92, 1.00, 0.09), 0.62, 0.60, Color("#fff0c9"), 1.14, 0.65, 0.48],
+	"flowers": [Color("#ffe3c3"), Color("#318fc8"), Color("#647cbb"), Color("#fff1d2"),
+		Color(0.94, 0.88, 1.00, 0.08), 0.42, 0.59, Color("#ffeac4"), 1.12, 0.61, 0.45],
 	"village": [Color("#f4ac9f"), Color("#9f547f"), Color("#684277"), Color("#ffcec0"),
 		Color(0.96, 0.79, 0.86, 0.07), 0.48, 0.60, Color("#ffe1b3"), 1.03, 0.54, 1.00],
 	"forest": [Color("#78c7b3"), Color("#126879"), Color("#1b5068"), Color("#8cccb4"),
@@ -92,7 +94,7 @@ func sample(run: Run, showroom: bool) -> void:
 	bridge = coast.y
 	snow = coast.z
 	city = coast.w
-	fields = lerpf(float(from_biome == "hills"), float(to_biome == "hills"), transition)
+	fields = lerpf(float(from_biome in ["hills", "flowers"]), float(to_biome in ["hills", "flowers"]), transition)
 
 	# La lumière polaire et celle de la Baleine ne font pas avancer l’horloge.
 	aurora = 0.0

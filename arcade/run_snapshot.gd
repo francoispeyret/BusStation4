@@ -60,7 +60,7 @@ static func decode_coop(bytes: PackedByteArray) -> CoopRun:
 		if player.player_index != index or player.player_count != 2 or player.lanes != Run.COOP_LANES \
 				or player.career or player.course_seed != driver.course_seed or not _validate_player(player):
 			return null
-		if not is_finite(player.depth_offset) or player.depth_offset < 0.0 or player.depth_offset > Run.MAX_DEPTH_OFFSET \
+		if player.depth_offset < 0.0 or player.depth_offset > Run.MAX_DEPTH_OFFSET \
 				or not player.coach_contact_size.is_finite() or player.coach_contact_size.x <= 0.0 \
 				or player.coach_contact_size.y <= 0.0 \
 				or (player.finished and player.phase not in ["stopping", "crashing"]):
@@ -148,12 +148,17 @@ static func _validate_player(run: Run) -> bool:
 	if run.scenic or run.lap < 1 or run.biome not in Run.BIOMES or run.score < 0 \
 			or not is_finite(run.health) or run.health < 0.0 or run.health > Run.MAX_HEALTH \
 			or not is_finite(run.distance) or run.distance < 0.0 or not is_finite(run.time) or run.time < 0.0 \
-			or not is_finite(run.road_z) or not is_finite(run._phase_time) or run._phase_time < 0.0 \
+			or not is_finite(run.road_z) or not is_finite(run.depth_offset) or not is_finite(run._phase_time) or run._phase_time < 0.0 \
 			or not is_finite(run.speed) or not is_finite(run.lane_x) or not is_finite(run.world_heading) \
 			or run.rear_wheels.size() != 2:
 		return false
 	if not _valid_phase(run):
 		return false
+	# Une sauvegarde antérieure à l’ajout d’un géant peut nommer l’ancien
+	# paysage au milieu d’une rencontre. Le décor suit le catalogue actuel.
+	var giant := run.giant_for_lap(run.road_lap())
+	if not giant.is_empty():
+		run.biome = giant.biome
 	if run._world_driver == null:
 		run.spawns.clear_boss_approach()
 	if run.boss is Run.Surfer:

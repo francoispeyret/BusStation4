@@ -1,6 +1,6 @@
 # Bus Station 4
 
-Bus Station 4 est un jeu de conduite arcade en 3D pour ordinateur. Au volant de l’un des **19 bus**, traversez **9 biomes** en solo ou en **coop à deux** (sur le même écran ou en réseau local).
+Bus Station 4 est un jeu de conduite arcade en 3D pour ordinateur. Au volant de l’un des **19 bus**, traversez **10 biomes** en solo ou en **coop à deux** (sur le même écran ou en réseau local).
 
 [**Télécharger**](https://github.com/francoispeyret/BusStation4/releases) (Windows, macOS, Linux) · [Bande-annonce (30 s)](docs/media/bande-annonce.mp4)
 
@@ -37,6 +37,8 @@ Votre profil conserve les trois choix de chaque bus. Vous les retrouvez dans le 
 La pastille rouge sur le **Garage** indique le nombre de points de talent à dépenser. Dans **Réglages → Audio**, ramenez le **Volume général** à zéro pour couper le son. Remontez-le pour retrouver le mixage de la musique et des effets sonores.
 
 Le bouton **+** fait glisser les touches du tableau de bord pour afficher **Cinématique**, **Aide**, **Mises à jour** et **Crédits**. La flèche de retour, **Échap** ou **B / rond** ramène aux commandes de départ. Le bouton rouge d’alimentation à droite permet de quitter le jeu sur les deux pages.
+
+Pour découvrir les **Prairies fleuries**, lancez **+ → Cinématique**. Après les Collines, le bus traverse des massifs de fleurs sauvages entrecoupés de champs de lavande, de tournesols et de tulipes. En course, ce paysage peut apparaître dès le deuxième tour.
 
 En pause (**P** ou **Échap**) et en fin de course, ouvrez **Commandes** pour consulter les raccourcis du clavier ou de la manette et modifier les touches du clavier. **Plus** donne accès à l’aide, aux crédits et au bouton **Quitter**.
 
@@ -125,7 +127,7 @@ Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser 
 | Nouveaux passagers embarqués aux arrêts | 10, 25, 50, 100, 200 |
 | Meilleur score atteint | 10 000, 25 000, 50 000, 100 000, 200 000, 500 000, 1 million, 2 millions, 5 millions, 10 millions |
 | Arrêt devant un géant | Une fois, à 0 km/h pendant une seconde. Maintenez **↓** pour ralentir puis **↑** pour repartir. |
-| Géants | Voir les neuf géants différents, sur une ou plusieurs courses. Passez à leur hauteur sans avoir à vous arrêter. |
+| Géants | Voir les dix géants différents, sur une ou plusieurs courses. Passez à leur hauteur sans avoir à vous arrêter. |
 | Pouvoirs · 4 figures | Terminer 4 figures pendant un même vol. Un double saut compte comme un seul vol. |
 | Pouvoirs · 6 figures | Terminer 6 figures pendant un même vol valide aussi le palier de 4. La série se termine à l’atterrissage. |
 | Pouvoirs · AIRSTYLE | Obtenir 30 pouvoirs à la réception de figures, toutes raretés confondues. |
@@ -199,8 +201,9 @@ Pour essayer le combat directement, ouvrez **+ → Crédits → 🛰️ → Serg
 | 65 | La Baleine · Pont | La Baleine surgit de l’océan sur votre gauche, franchit le pont au-dessus du bus puis replonge à droite. |
 | 75 | Le Papillon de nuit · Grande ville | Sur la droite, le Papillon s’accroche aux vitres d’un gratte-ciel. Ses ailes aux croissants dorés couvrent plusieurs étages. |
 | 85 | Le Lapin · Neige | Assis sur le talus à droite, le Lapin tend les oreilles sous les aurores boréales. |
+| 95 | La Poule · Prairies fleuries | La Poule lève les ailes et ouvre le bec au milieu des fleurs, près du moulin. |
 
-Le cycle reprend avec le Bélier au tour 95. Pour voir directement une rencontre, choisissez son nom dans **+ → Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
+Le cycle reprend avec le Bélier au tour 105. Pour voir directement une rencontre, choisissez son nom dans **+ → Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
 
 Le faisceau du phare fait un tour en six secondes. Avec **Réduire les animations**, il reste fixe, comme le Bernard-l’ermite.
 

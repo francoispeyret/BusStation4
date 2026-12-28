@@ -103,7 +103,9 @@ func _test_difficulty_density() -> void:
 		var damage := 0
 		# Échantillonner le départ avec sa séparation fixe et le tour suivant, dont le tracé varie.
 		for completed in 2:
-			for seed_value in range(1, 49):
+			# Espacer les graines pour couvrir tous les paysages au deuxième tour.
+			for i in range(1, 49):
+				var seed_value := (1640531527 * i) & 0x7fffffff
 				# Fixer le niveau avant le premier tirage et mesurer la même longueur de route.
 				sampled._reset_start(seed_value, false, 0.0, Run.LIGHT_NOON_SECONDS, completed)
 				sampled.route._difficulty_percent = percent
@@ -208,6 +210,7 @@ func _test_rare_hazard_generation() -> void:
 func _test_biome_obstacles() -> void:
 	var universal := ["broken_car", "broken_bus", Hazards.DELIVERY_BOX]
 	var by_biome := {
+		"flowers": ["tree_trunk", "boulder", "duck", "red_fox", "branch", Hazards.COW_PAT],
 		"hills": ["tree_trunk", "boulder", "duck", "red_fox", "branch", Hazards.COW_PAT],
 		"forest": ["tree_trunk", "fallen_fir", "boulder", "duck", "red_fox", "branch", Hazards.COW_PAT],
 		"snow": ["tree_trunk", "fallen_fir", "boulder", "white_fox", "branch", Hazards.COW_PAT],
