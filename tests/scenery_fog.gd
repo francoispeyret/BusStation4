@@ -6,12 +6,12 @@ const Daylight := preload("res://view/daylight.gd")
 const Scenery := preload("res://view/giants/scenery.gd")
 const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
-const Prop := preload("res://view/road_creature.gd")
+const RoadProps := preload("res://view/road_props.gd")
 const Passenger := preload("res://view/passenger.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const SIZE := Vector2i(480, 120)
 const WIDTH := 16.0
-const ROAD := [&"obstacle", &"voyageur"]
+const ROAD := [&"obstacle", &"branche", &"voyageur"]
 var _failed := false
 
 
@@ -143,11 +143,15 @@ func _panels() -> Node3D:
 		var key := "small_" + kind if materials.has(kind) else kind
 		materials[key] = Wildlife.body_of(inhabitant).material_override
 		inhabitant.free()
-	var obstacle := Prop.new("red_fox")
+	var props := RoadProps.new()
+	var obstacle := props.make_prop("red_fox")
+	var branch := props.make_prop("branch")
 	var passenger := Passenger.new(0)
 	materials.obstacle = obstacle.material_override
+	materials.branche = branch.material_override
 	materials.voyageur = passenger.body.material_override
 	obstacle.free()
+	branch.free()
 	passenger.free()
 	var panels := Node3D.new()
 	var width := WIDTH / (materials.size() + 1)

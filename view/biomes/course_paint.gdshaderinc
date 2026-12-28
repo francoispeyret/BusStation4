@@ -12,6 +12,7 @@ uniform bool luminous = false;
 // Les signaux de circulation et panneaux de service restent lisibles en plein jour.
 uniform bool always_lit = false;
 uniform bool window_glass = false;
+uniform float pigment_fill = 0.0;
 global uniform float fixture_light;
 global uniform float field_light;
 global uniform float course_paint_scroll;
@@ -235,6 +236,10 @@ void fragment() {
 #endif
 		EMISSION += reflected_energy(pool) * sun_pool * (0.3 + 0.7 * surface_light);
 #ifndef ROAD_SURFACE
+		// Garder la couleur de la branche dans les ombres, puis laisser les phares prendre le relais.
+		if (pigment_fill > 0.0) {
+			EMISSION += pigment_rgb(COLOR.rgb * pigment_fill * (1.0 - 0.45 * fixture_light));
+		}
 		// Réverbération de la vitrine sur sa façade, avant la courbure du sol.
 		if (shop_front.z > 0.0) {
 			vec3 delta = vec3(world_position.xz - shop_front.xy, pigment_position.y - 2.0);

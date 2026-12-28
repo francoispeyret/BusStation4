@@ -17,6 +17,7 @@ var _ground_paint := ShaderMaterial.new()
 var _wet_paint := ShaderMaterial.new()
 var _stripes := ShaderMaterial.new()
 var _repair := ShaderMaterial.new()
+var _branch_paint: ShaderMaterial = PaintedMesh.COURSE_PAINT.duplicate()
 var _ramp: ShaderMaterial
 var _boost: ShaderMaterial
 var _radar_green := StandardMaterial3D.new()
@@ -24,6 +25,7 @@ var _pickup_rings: Dictionary[String, PlaneMesh] = {}
 var _night := -1.0
 
 func _init() -> void:
+	_branch_paint.set_shader_parameter(&"pigment_fill", 0.65)
 	_enamel.shader = preload("res://view/reflective_paint.gdshader")
 	_stripes.shader = _enamel.shader
 	_stripes.set_shader_parameter(&"reflective_stripes", true)
@@ -90,7 +92,7 @@ func make_prop(kind: String, object: Dictionary = {}) -> MeshInstance3D:
 	elif kind == RoadHazards.COW_PAT:
 		node.add_child(CowPatFlies.new())
 	if kind in RoadHazards.DEFINITIONS:
-		node.material_override = PaintedMesh.COURSE_PAINT
+		node.material_override = _branch_paint if kind == "branch" else PaintedMesh.COURSE_PAINT
 	elif kind in ["cone", "barrier"]:
 		node.material_override = _stripes
 	elif kind == "boost":
