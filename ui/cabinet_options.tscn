@@ -334,7 +334,7 @@ text = "Pause"
 size_flags_horizontal = 3
 columns = 4
 theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 3
+theme_override_constants/v_separation = 2
 
 [node name="Hint" type="Label" parent="SettingsPanel/SettingsTabs/Clavier/Content/Scroll/Inset/Rows"]
 theme_type_variation = &"KeyHint"

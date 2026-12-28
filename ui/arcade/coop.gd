@@ -216,7 +216,7 @@ func handle_shortcut(event: InputEvent, driving: bool) -> bool:
 				continue
 			if event is InputEventJoypadButton and driver.gamepad != event.device:
 				continue
-			var action := CoopSession.Shortcuts.command(event, session.race.players[player], driver.keyboard_player == 1)
+			var action := CoopSession.Shortcuts.command(event, session.race.players[player], driver.keyboard_player)
 			if not action.is_empty():
 				session.request_action(action, player)
 				return true

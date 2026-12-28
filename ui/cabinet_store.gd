@@ -65,6 +65,8 @@ func _init(directory: String, settings_directory := "") -> void:
 		if not keyboard.has("speed_up:0") or Keyboard.code(Keyboard.defaults("speed_up")[0]) == KEY_W:
 			keyboard["speed_up:0"] = keyboard["speed_up:1"]
 		keyboard.erase("speed_up:1")
+	if keyboard is Dictionary and not keyboard.is_empty():
+		Keyboard.migrate_direct_keys(keyboard)
 	for key in DEFAULTS:
 		var stored = player if key in PLAYER_KEYS else settings
 		if stored is Dictionary and stored.has(key) and _valid(key, stored[key]):

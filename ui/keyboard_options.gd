@@ -70,6 +70,10 @@ func setup(changes: Dictionary) -> void:
 		_add_key(Keyboard.LEFT[i], 0, "J1 · " + Keyboard.TITLES[i])
 		for j in 2:
 			_add_key(Keyboard.RIGHT[i], j, "J2 · " + Keyboard.TITLES[i])
+	_add_label("Accès direct", Style.TEAL)
+	_add_direct_keys(Keyboard.DIRECT_LEFT, 0, "J1")
+	_add_direct_keys(Keyboard.DIRECT_RIGHT, 0, "J2")
+	_add_direct_keys(Keyboard.DIRECT_RIGHT, 1, "J2")
 	_reset.pressed.connect(func(): _save({}))
 	visibility_changed.connect(_on_visibility_changed)
 	_apply(changes)
@@ -85,7 +89,17 @@ func _add_label(title: String, color: Color, header := false) -> void:
 	_grid.add_child(label)
 
 
-func _add_key(action: StringName, index: int, title: String) -> void:
+func _add_direct_keys(actions: Array, index: int, player: String) -> void:
+	var group := HBoxContainer.new()
+	group.size_flags_horizontal = SIZE_EXPAND_FILL
+	group.alignment = BoxContainer.ALIGNMENT_CENTER
+	group.add_theme_constant_override("separation", 6)
+	_grid.add_child(group)
+	for i in actions.size():
+		_add_key(actions[i], index, "%s · Pouvoir %d · Talent Accès direct" % [player, i + 1], group)
+
+
+func _add_key(action: StringName, index: int, title: String, group: HBoxContainer = null) -> void:
 	var id := Keyboard.slot(action, index)
 	var button := Button.new()
 	button.name = "%s_%d" % [action, index]
@@ -94,9 +108,12 @@ func _add_key(action: StringName, index: int, title: String) -> void:
 	button.theme_type_variation = &"KeyBinding"
 	button.clip_text = true
 	button.tooltip_text = title + (" · Alternative" if index == 1 else "")
+	if group:
+		button.custom_minimum_size.x = 78
+		button.size_flags_horizontal = SIZE_SHRINK_CENTER
 	button.pressed.connect(_listen.bind(id))
 	button.focus_exited.connect(_cancel)
-	_grid.add_child(button)
+	(group if group else _grid).add_child(button)
 	_buttons[id] = button
 	_defaults[id] = Keyboard.defaults(action)[index]
 
@@ -180,6 +197,8 @@ func _input(event: InputEvent) -> void:
 	if not event.pressed or event.echo:
 		return
 	var key := Keyboard.code(event)
+	if _selected.begins_with("direct_") and event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_9:
+		key = event.physical_keycode
 	if key == KEY_P:
 		_help.text = "P est réservé à la pause. Choisis une autre touche."
 		return

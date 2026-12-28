@@ -232,6 +232,9 @@ En coop sur un même clavier, J1 joue à gauche et J2 à droite. En solo ou en L
 | Drift à droite | E | E | L | 9 |
 | Freiner | B | B | Entrée | Entrée |
 | Lancer un sort | Espace | Espace | 0 | 0 |
+| Accès direct aux pouvoirs | 1, 2, 3 | 1, 2, 3 | 7, 8, 9 | 1, 2, 3 |
+
+Avec le talent **Accès direct**, chaque touche lance le pouvoir de l’emplacement correspondant sur le toit. Dans **Réglages → Commandes → Clavier**, les trois boutons de chaque groupe suivent l’ordre des emplacements.
 
 Au premier lancement et après réinitialisation, J1 accélère avec la touche située au-dessus de S. Le jeu détecte la disposition active du clavier pour afficher **Z** sur AZERTY ou **W** sur QWERTY.
 
