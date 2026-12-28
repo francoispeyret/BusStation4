@@ -16,6 +16,7 @@ var active_panel: Control
 var panel_opener: Button
 var _settings_from: Button
 var home := true
+var race_pause := false
 var profile := {}
 var gamepad_ui: GamepadUI
 var _can_sign: Callable
@@ -42,8 +43,9 @@ func setup(gamepad: GamepadUI, can_sign: Callable) -> void:
 	%Quit.pressed.connect(get_tree().quit)
 
 
-func prepare(at_home: bool, title: String, summary: String, action: String) -> void:
+func prepare(at_home: bool, title: String, summary: String, action: String, paused := false) -> void:
 	home = at_home
+	race_pause = paused
 	set_panel(null)
 	%Title.text = title
 	%Summary.text = summary
@@ -181,6 +183,8 @@ func _sync_panel_navigation() -> void:
 
 
 func set_more(opened: bool) -> void:
+	if race_pause and opened:
+		return
 	set_panel(null)
 	if active_panel != null:
 		return
@@ -242,7 +246,7 @@ func show_credits() -> void:
 
 func focus_entry() -> void:
 	var first: Button = %CinematicButton if home else %MoreBack
-	for button: Button in [first, %HelpKeys, %Primary, %Next, %CommandsButton, %Scores]:
+	for button: Button in [first, %Primary, %HelpKeys, %Next, %CommandsButton, %Scores]:
 		if button.is_visible_in_tree() and not button.disabled:
 			button.grab_focus()
 			return

@@ -40,11 +40,11 @@ Le bouton **+** fait glisser les touches du tableau de bord pour afficher **Cin�
 
 Pour découvrir les **Prairies fleuries**, lancez **+ → Cinématique**. Après les Collines, le bus traverse des massifs de fleurs sauvages entrecoupés de champs de lavande, de tournesols et de tulipes. En course, ce paysage peut apparaître dès le deuxième tour.
 
-En pause (**P** ou **Échap**) et en fin de course, ouvrez **Commandes** pour consulter les raccourcis du clavier ou de la manette et modifier les touches du clavier. **Plus** donne accès à l’aide, aux crédits et au bouton **Quitter**.
+En pause (**P** ou **Échap**), les boutons **Aide** et **Quitter** sont directement accessibles. Pour modifier vos touches, ouvrez **Réglages → Commandes**. En fin de course, **Commandes** ouvre directement cet onglet et **Plus** donne accès à l’aide, aux crédits et au bouton **Quitter**.
 
 Les menus se déplient sur la pochette du classement. Dans **Réglages**, choisissez **Performances** pour lancer le test de deux minutes, puis consulter ou enregistrer le rapport des sept étapes. Cette option est disponible à l’accueil, en pause et au bilan d’une partie solo. **Retour** ramène aux réglages.
 
-Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revoir le montage de la version 0.92.0 en temps réel. Vous pouvez aussi le lancer pendant une pause en solo ou en coop. Pour revenir aux crédits, appuyez sur **Échap**, utilisez la touche de retour de la manette ou cliquez avec la souris. La musique suit le volume **Musique** des réglages audio.
+Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revoir le montage de la version 0.92.0 en temps réel. Pour revenir aux crédits, appuyez sur **Échap**, utilisez la touche de retour de la manette ou cliquez avec la souris. La musique suit le volume **Musique** des réglages audio.
 
 ![Le tableau de bord de L’Alpin et la route en vue conducteur](docs/media/accueil-depart-express.png)
 

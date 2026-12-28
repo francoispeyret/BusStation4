@@ -533,7 +533,7 @@ func _results() -> void:
 
 
 func _show_menu(title: String, summary: String, action: String) -> void:
-	menu.prepare(screen == Screen.HOME, title, summary, action)
+	menu.prepare(screen == Screen.HOME, title, summary, action, screen == Screen.PAUSED)
 	var result := screen == Screen.RESULTS
 	var points := CareerUI.format_stat(run.score) + " pts" if result and not coop.active() and run.debug_boss_lap <= 0 else ""
 	menu_layout.set_race_info(result, points, coop.session if coop.active() else null, _distance)

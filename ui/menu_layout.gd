@@ -171,11 +171,13 @@ func refresh() -> void:
 	fleet.visible = home and (main or driving_seat)
 	$Dimmer.visible = not home
 	%ProfileMenu.visible = home and not page and not menu.profile.is_empty()
-	%Quit.visible = driving_seat or (not home and extra_page)
+	var pause_actions: bool = menu.race_pause and main
+	%HelpKeys.visible = extra_page or pause_actions
+	%Quit.visible = driving_seat or (not home and extra_page) or pause_actions
 	%HomeVersion.visible = driving_seat
 	%HomeTitle.hide()
 	%Title.visible = not home
-	%CommandsButton.visible = not home
+	%CommandsButton.visible = not home and not menu.race_pause
 	%Primary.visible = main
 	%LoadRun.visible = home and main
 	%LoadCoopRun.visible = home and main
@@ -227,7 +229,10 @@ func refresh() -> void:
 	var tab_x := inset + 40
 	for i in tabs.size():
 		var tab := tabs[i]
-		tab.visible = (home and (tab != %More or not %Next.disabled)) or (not home and i >= 3 and main)
+		if menu.race_pause:
+			tab.visible = main and tab == %Settings
+		else:
+			tab.visible = (home and (tab != %More or not %Next.disabled)) or (not home and i >= 3 and main)
 		if home:
 			Pixel.button(tab, "gold" if i == _active else "cream", 41 if i == 5 else 30, 13)
 			_place(tab, tab_x, 26, TAB_W[i], 61)
@@ -304,18 +309,18 @@ func _race_actions() -> void:
 	_place(%Summary, 0, 167 if _score.visible else 100, 670, 68)
 	_place(_score, 0, 109, 650, 63)
 	if more:
+		_place(%MoreBack, 0, 30, 350, 54)
+		_place(%HelpKeys, extra.position.x, extra.position.y + 97, 350, 54)
+		_place(%Credits, 0, 164, 350, 54)
 		_place(%Quit, 54, 399, 350, 54)
-		var y := 30
-		for b: Button in [%MoreBack, %HelpKeys, %Credits]:
-			if b.visible:
-				_place(b, 0, y, 350, 54)
-				y += 67
 		return
 	if _result:
 		_results()
 		return
 	var y := 184
-	for b: Button in [%Primary, %SaveRun, %CommandsButton, %Scores, %Settings, %More, %EndRun]:
+	var actions := [%Primary, %SaveRun, %Settings, %HelpKeys, %EndRun, %Quit] if menu.race_pause else [
+		%Primary, %SaveRun, %CommandsButton, %Scores, %Settings, %More, %EndRun]
+	for b: Button in actions:
 		if b.visible:
 			_place(b, 0 if b.get_parent() == board else 54, y, 357, 54)
 			y += 64
