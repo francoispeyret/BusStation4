@@ -136,13 +136,35 @@ static func _washing_machine(shape: Shape) -> void:
 
 
 static func _branch(shape: Shape) -> void:
-	var joint := Vector3(0.10, 0.14, 0.10)
-	shape.tube(Vector3(-0.91, 0.074, 0.14), joint, 0.071, 0.047, BARK, 7)
-	shape.tube(joint, Vector3(0.87, 0.21, 0.39), 0.048, 0.018, BARK, 6)
-	shape.tube(joint, Vector3(0.69, 0.23, -0.42), 0.043, 0.016, BARK, 6)
-	shape.tube(Vector3(-0.31, 0.10, 0.13), Vector3(-0.40, 0.25, -0.34), 0.046, 0.022, BARK, 6)
-	for tip: Vector3 in [Vector3(0.84, 0.23, 0.40), Vector3(0.66, 0.25, -0.39), Vector3(-0.40, 0.27, -0.32)]:
-		shape.leaf(tip - Vector3.RIGHT * 0.14, tip + Vector3.UP * 0.049, 0.087, Color("#738950"))
+	# La fourche reste ouverte de face comme de côté après un quart de tour.
+	var bark := Color("#c36b2e")
+	var wood := Color("#ffda88")
+	var base := Vector3(-1.32, 0.25, 1.16)
+	var elbow := Vector3(-0.72, 0.19, 0.34)
+	var fork := Vector3(-0.06, 0.15, 0.04)
+	var cut := (base - elbow).normalized()
+	shape.tube(base, elbow, 0.25, 0.19, bark, 8)
+	shape.tube(base, base + cut * 0.025, 0.21, 0.206, wood, 8)
+	shape.tube(elbow + cut * 0.08, fork, 0.19, 0.15, bark.lightened(0.08), 7)
+	var stub := Vector3(-0.68, 0.47, 0.55)
+	shape.tube(elbow, stub, 0.125, 0.085, bark, 6)
+	shape.tube(stub, stub + (stub - elbow) * 0.05, 0.075, 0.07, wood, 6)
+	var offshoot := Vector3(-1.04, 0.32, -0.46)
+	shape.tube(elbow, offshoot, 0.13, 0.045, bark, 6)
+	_branch_leaves(shape, offshoot, Vector3(-0.46, 0, -0.89))
+	for direction: Vector3 in [Vector3(0.51, 0, -0.86), Vector3(0.84, 0, 0.54)]:
+		var bend := fork + direction * 0.70
+		var tip := bend + direction * 0.34 + Vector3(0.18, 0.18, -0.14)
+		shape.tube(fork - direction * 0.07, bend, 0.15, 0.105, bark, 7)
+		shape.tube(bend - direction * 0.07, tip, 0.10, 0.045, bark.lightened(0.14), 6)
+		_branch_leaves(shape, tip, direction)
+
+
+static func _branch_leaves(shape: Shape, stem: Vector3, direction: Vector3) -> void:
+	var side := direction.cross(Vector3.UP)
+	shape.leaf(stem, stem + direction * 0.68 + Vector3.UP * 0.15, 0.22, Color("#bddd38"))
+	shape.leaf(stem, stem + direction * 0.22 + side * 0.54 - Vector3.UP * 0.17, 0.21, Color("#50ac44"))
+	shape.leaf(stem, stem + direction * 0.17 - side * 0.48 + Vector3.UP * 0.04, 0.19, Color("#87cd30"))
 
 
 static func _sand_pile(shape: Shape) -> void:

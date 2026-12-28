@@ -136,8 +136,8 @@ func _test_road_creatures() -> void:
 		var base := bounds.get_center() - Vector3.UP * 0.5 * bounds.size.y
 		_check(prop.mesh == road._props.model(kind) and base.length() < 0.001
 			and bounds.size.is_equal_approx(Hazards.visual_size(kind)), "Le gabarit au repos de %s correspond au contact" % kind)
-		_check(bounds.size.z >= 0.25 * Run.LANE_WIDTH,
-			"%s occupe au moins un quart de voie" % kind)
+		_check(bounds.size.z >= 0.30 * Run.LANE_WIDTH,
+			"%s occupe au moins 30 %% de la voie" % kind)
 		var first := SkeletonCheck.poses(prop.rig)
 		var place := prop.transform
 		_run.time += 0.4
@@ -163,7 +163,7 @@ func _test_road_creatures() -> void:
 					_check(absf(pose.size.x - Run.LANE_WIDTH) <= 0.04 * Run.LANE_WIDTH,
 						"Le battement de la queue du thon préserve la largeur de la silhouette")
 				_check(pose.size.x >= Hazards.MIN_CREATURE_WIDTH and absf(pose.position.y) < 0.01,
-					"%s couvre un quart de voie et garde un appui sur la chaussée" % kind)
+					"%s couvre au moins 30 %% de la voie et garde un appui sur la chaussée" % kind)
 		road.set_reduced_motion(true)
 		road._update_props(_run)
 		var still := SkeletonCheck.poses(prop.rig)
