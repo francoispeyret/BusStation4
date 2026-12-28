@@ -113,7 +113,7 @@ static func _label(state: Run, kind: String) -> String:
 	elif kind == "spell_surfer_ball" and not state.boss is Run.Surfer:
 		caption = "Ballon lancé · 3 rebonds"
 	elif kind == "boss_surfer_ball_unlocked":
-		caption = "Ballon de plage débloqué · Tour 61"
+		caption = "Ballon de plage débloqué · Tour %d" % state.powers.surfer_ball_lap()
 	elif kind == "car_hit" and (state.rocket_remaining > 0.0 or state.rocket_grace > 0.0):
 		caption = "Accrochage · Cœurs protégés"
 	elif kind in DAMAGE_EVENTS and state.last_damage_to_bumper > 0.0:

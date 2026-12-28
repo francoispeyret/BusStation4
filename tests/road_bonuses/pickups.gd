@@ -66,6 +66,8 @@ func _test_loot_weights() -> void:
 	run.start(27)
 	run.objects.clear()
 	var counts := _sample_loot(run, 200.0, DRAWS)
+	_check(counts.spring > counts.shock_absorber and counts.super_spring > counts.double_jump,
+		"Les ressorts et SUPER ressorts sont plus fréquents que les amortisseurs et doubles sauts")
 	for kind: String in Run.EPIC_SPELLS:
 		_check(not counts.has(kind) and run.spawns.roll_loot(200.0, [kind]).is_empty()
 			and not run.spawns.add_object(0.0, 25.0, kind), "%s reste réservé à AIRSTYLE" % kind)

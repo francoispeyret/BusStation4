@@ -217,6 +217,10 @@ func _test_snow() -> void:
 	_check(_run.health == Run.MAX_HEALTH, "Rouler au milieu des rives ne touche pas la neige.")
 	_drive(1.3)
 	_drive(FRAME, -1.70)
+	_check(_run.health == Run.MAX_HEALTH and boss.projectiles.is_empty(),
+		"La protection initiale absorbe le contact sans créer de boule de neige.")
+	_drive(Snowplow.BANK_HIT_COOLDOWN)
+	_drive(FRAME, -1.70)
 	_check(_run.health == Run.MAX_HEALTH - 0.25 and boss.health == 10 and _events.count("snowplow_bank_hit") == 1,
 		"Un contact sans bouclier enlève un quart de cœur au bus.")
 	_drive(0.45)

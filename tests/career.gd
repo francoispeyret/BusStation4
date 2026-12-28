@@ -80,8 +80,14 @@ func _exercise() -> void:
 	game.run.scoring._bonus = 8965
 	game._physics_process(FRAME)
 	game._pause()
-	_check(card.visible and "0 / 43" in card.accessibility_name and "9 / 10" in card.accessibility_description
+	_check(card.visible and ("0 / %d" % Career.ids().size()) in card.accessibility_name and "9 / 10" in card.accessibility_description
 		and "7 / 10" in card.accessibility_description, "Premiers paliers en pause")
+	_check("Longueur d’un saut · 0 / 50 m" in card.accessibility_description
+		and "Véhicules percutés en une course · 0 / 5" in card.accessibility_description,
+		"Les nouveaux records sont visibles avant la première réussite")
+	var catalogue := preload("res://ui/career_ui.gd")
+	_check(catalogue.boss_catalogue().boss_surfer[1] == "Tour 40" and catalogue.boss_catalogue(true).boss_surfer[1] == "Tour 60",
+		"La pause respecte le calendrier de la sauvegarde")
 	await _capture("01-objectifs")
 	root.size = Vector2i(660, 720)
 	await _capture("pause-portrait")
@@ -205,7 +211,7 @@ func _exercise() -> void:
 		profile.complete_quest(id)
 	_press("Primary")
 	game._pause()
-	_check("43 / 43" in card.accessibility_name and "Carrière complète" in card.accessibility_description
+	_check(("%d / %d" % [Career.ids().size(), Career.ids().size()]) in card.accessibility_name and "Carrière complète" in card.accessibility_description
 		and profile.talent_points == 23, "100 % sans 25e point")
 	await _capture("07-carriere-complete")
 	_press("Primary")

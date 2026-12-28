@@ -120,6 +120,8 @@ func _test_session() -> bool:
 	host.set_guidance(0, false)
 	for peer: Session in [host, guest]:
 		for pilot in peer.race.players:
+			if not _check(pilot.cinematic_protection == 50.0, "Protection commune de départ sans cinématique"):
+				return false
 			if not _check(pilot.talent_ranks == ranks and not pilot.career, "Talents de l’hôte sans objectifs solo"):
 				return false
 		if not _check(peer.players[0].guidance and peer.race.players[0].guidance_enabled
@@ -513,6 +515,7 @@ func _test_spider_discharge(host: Session, guest: Session, neutral: Array[Vector
 		driver.encounters.begin(Spider)
 		driver.encounters.finish_intro()
 		driver.continue_boss_dialogue()
+		driver.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 		var boss := driver.boss as Spider
 		boss.target_lane = driver.lane_x
 		boss.charge_z = 0.35
@@ -644,7 +647,7 @@ func _test_surfer_ball(host: Session, guest: Session, neutral: Array[Vector4]) -
 		peer.race.step(STEP, neutral)
 		for frame in ceili(Run.Surfer.OUTRO_SECONDS / STEP) + 1:
 			peer.race.step(STEP, neutral)
-		driver.road_z = Run.Road.z_for_lap(61) + 50.0
+		driver.road_z = Run.Road.z_for_lap(41) + 50.0
 		driver.route.update_lap()
 		driver.objects.clear()
 		var second := peer.race.players[1]

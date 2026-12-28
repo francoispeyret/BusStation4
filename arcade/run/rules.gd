@@ -30,19 +30,20 @@ const BOSS_INTERVAL := 10
 const TAXI_BOSS_LAP := BOSS_INTERVAL
 const SNOWPLOW_BOSS_LAP := 2 * BOSS_INTERVAL
 const ALIEN_BOSS_LAP := 3 * BOSS_INTERVAL
-const SPIDER_BOSS_LAP := 4 * BOSS_INTERVAL
+const SURFER_BOSS_LAP := 4 * BOSS_INTERVAL
 const JACKIE_BOSS_LAP := 5 * BOSS_INTERVAL
-const SURFER_BOSS_LAP := 6 * BOSS_INTERVAL
+const SPIDER_BOSS_LAP := 6 * BOSS_INTERVAL
 const GWEN_BOSS_LAP := 7 * BOSS_INTERVAL
 const BOSS_SCHEDULE := {
 	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
 	SNOWPLOW_BOSS_LAP: preload("res://arcade/bosses/snowplow.gd"),
 	ALIEN_BOSS_LAP: preload("res://arcade/bosses/alien.gd"),
-	SPIDER_BOSS_LAP: Spider,
-	JACKIE_BOSS_LAP: Jackie,
 	SURFER_BOSS_LAP: Surfer,
+	JACKIE_BOSS_LAP: Jackie,
+	SPIDER_BOSS_LAP: Spider,
 	GWEN_BOSS_LAP: Gwen,
 }
+const LEGACY_BOSS_SWAPS := {40: Spider, 60: Surfer}
 const MICHU_INFRACTIONS := 20
 const MICHU_DEBUG_LAP := 2
 const MAX_LEVEL_TEST_LAPS := 999
@@ -70,6 +71,7 @@ const PLACEMENT_SPEED := 8.0
 
 # Départ, vitesse longitudinale et freinage final.
 const INTRO_SECONDS := 3.2
+const CINEMATIC_PROTECTION_METRES := 50.0
 const LAUNCH_WAIT := 0.65
 const INITIAL_TARGET_SPEED := 70.0
 const MAX_TARGET_SPEED := 90.0
@@ -118,6 +120,7 @@ const SNOWPLOW_FLIGHT_SECONDS := 1.55
 
 # File de sorts et récompenses de figures.
 const MAX_SPELL_CAPACITY := Talents.BASE_SPELL_CAPACITY + Talents.LIMITS.capacity
+const AIRSTYLE_ULTRA_CHANCE := 5
 const ULTRA_SPELLS := [AttackSpell.ULTRA_EAGLE] + EpicSpell.ULTRAS
 const EPIC_SPELLS := ULTRA_SPELLS + [EpicSpell.GIGA]
 const SPELLS := ["snowflake", "alien", "balloon", "jump", "double_jump", "magnet", "super_magnet", "rocket"] \
@@ -154,10 +157,10 @@ const RARE_HAZARD_ROLLS := 40
 const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
 # Les ULTRA et le GIGA sont exclusivement attribués à l’atterrissage.
 const LOOT_WEIGHTS := {
-	"boost": 24, "ticket": 20, "spring": 13, "shock_absorber": 12, "repair": 9,
+	"boost": 24, "ticket": 20, "spring": 20, "shock_absorber": 12, "repair": 9,
 	"bumper": 7, "shield": 5, "snowflake": 1, "ghost": 3, "balloon": 5, "rocket": 2, "alien": 1,
 	AttackSpell.SAW: 3, AttackSpell.EAGLE: 5, Surfer.BALL: 5,
-	"warp": 3, "super_spring": 3, "super_shield": 1,
+	"warp": 3, "super_spring": 5, "super_shield": 1,
 	"jump": 5, "double_jump": 3, "magnet": 3, "super_magnet": 1,
 	AttackSpell.BIKE: 5, AttackSpell.SUPER_BIKE: 3, AttackSpell.SUPER_EAGLE: 3,
 	AttackSpell.MEGA_EAGLE: 1, AttackSpell.SUPER_SAW: 1,
@@ -174,7 +177,7 @@ const LOOT_COOLDOWN_OVERRIDES := {
 }
 # La prise peut avoir lieu quelques mètres avant ou après la position de l’objet.
 const LOOT_CONTACT_MARGIN := 6.0
-const BONUS_METRES := {"shock_absorber": 300.0, "ghost": 200.0}
+const BONUS_METRES := {"shock_absorber": 120.0, "ghost": 200.0}
 
 # Paysages et cycle de lumière.
 const BIOMES := ["hills", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow"]
@@ -272,4 +275,4 @@ static func _airstyle_rarity(figures: int, roll: int, ranks: Dictionary = {}) ->
 		return "C"
 	if roll <= 80:
 		return "U"
-	return "R" if roll <= 95 else "EPIC"
+	return "R" if roll <= 100 - AIRSTYLE_ULTRA_CHANCE else "EPIC"

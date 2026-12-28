@@ -2,22 +2,24 @@ extends "res://arcade/run/controller.gd"
 ## Dégâts, boucliers et rebonds contre le trafic ou un obstacle.
 
 
-func count_collision() -> void:
+func count_collision(vehicle := false) -> void:
 	var run := current_run()
 	if run.career:
 		run.quests.collect("collisions", 1)
+		if vehicle:
+			run.quests.collect("vehicles", 1)
 
 
 func hit_traffic(kind: String, side: float, breakdown: Dictionary = {}) -> void:
 	var run := current_run()
-	count_collision()
+	count_collision(true)
 	var heavy := kind in Traffic.HEAVY_VEHICLES
 	# Seuls les poids lourds en circulation traversent la protection de la fusée.
 	if (run.rocket_remaining > 0.0 or run.rocket_grace > 0.0) and (not breakdown.is_empty() or not heavy):
 		if breakdown.is_empty():
 			run.scoring.record("car_hit")
 		return
-	if consume_shield():
+	if blocks_damage():
 		return
 	take_damage(breakdown.get("damage", 1.0 if heavy else 0.5))
 	if heavy and run.health == 0.0:
@@ -43,9 +45,9 @@ func hit_traffic(kind: String, side: float, breakdown: Dictionary = {}) -> void:
 		run.end_run()
 
 
-func bump_from(obstacle_lane: float, obstacle_id: int) -> void:
+func bump_from(obstacle_lane: float, obstacle_id: int, vehicle := false) -> void:
 	var run := current_run()
-	count_collision()
+	count_collision(vehicle)
 	var direction := -signf(run.motion._lane_motion) if absf(run.motion._lane_motion) > 0.0001 else signf(run.lane_x - obstacle_lane)
 	if direction == 0.0:
 		direction = 1.0 if obstacle_id % 2 != 0 else -1.0
@@ -89,13 +91,18 @@ func take_damage(hearts: float) -> void:
 
 func hit_boss_projectile(damage := 0.25, event_kind := "boss_player_hit") -> void:
 	var run := current_run()
-	if run.health <= 0.0 or run.rocket_remaining > 0.0 or run.rocket_grace > 0.0 or consume_shield():
+	if run.health <= 0.0 or run.rocket_remaining > 0.0 or run.rocket_grace > 0.0 or blocks_damage():
 		return
 	take_damage(damage)
 	run.hit = 0.65
 	run.scoring.record(event_kind)
 	if run.health == 0.0:
 		run.end_run()
+
+
+func blocks_damage() -> bool:
+	# La protection de reprise n’est pas un bouclier pour les tirs du chasse-neige.
+	return current_run().cinematic_protection > 0.0 or consume_shield()
 
 
 func consume_shield() -> bool:

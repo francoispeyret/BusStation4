@@ -39,6 +39,9 @@ func _begin_combat(definition: Script) -> CoopRun:
 	_drive(coop, driver.boss.entrance_seconds + STEP)
 	coop.continue_boss_dialogue()
 	_check(coop.players.all(func(player): return player.phase == "driving"), "Les deux bus sont en phase de combat.")
+	# Placer les impacts de cette suite après les 50 m de reprise.
+	for player in coop.players:
+		player.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	driver.objects.clear()
 	driver.traffic.clear()
 	return coop

@@ -230,6 +230,7 @@ func _test_supply_mix() -> void:
 func _test_saw(wait_for_guard: bool) -> void:
 	var run := _at_boss()
 	_start_combat(run)
+	run.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	var boss := run.boss as Gwen
 	boss._tree_next = false
 	_step(run, 1.13)
@@ -316,6 +317,8 @@ func _test_coop() -> void:
 	for index in ceili(boss.entrance_seconds / FRAME) + 1:
 		race.step(FRAME, NEUTRAL)
 	race.continue_boss_dialogue()
+	for player in race.players:
+		player.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	boss._tree_next = false
 	for index in 70:
 		race.step(FRAME, NEUTRAL)

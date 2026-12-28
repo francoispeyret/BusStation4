@@ -38,15 +38,29 @@ func _sample(kind: String) -> void:
 			"L’effet de %s reste figé en pause." % kind)
 	if kind in ["magnet", "super_magnet"]:
 		_check(pulses._used >= 2, "Les objets aspirés s’envolent vers le toit.")
-	if DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().size() > 0:
-		await RenderingServer.frame_post_draw
-		var path := OS.get_cmdline_user_args()[0].path_join(kind + ".png")
-		_check(root.get_texture().get_image().save_png(path) == OK, "Capture de " + kind)
+	if kind == "warp":
+		var tunnel := pulses.warp_tunnel
+		var progress: float = tunnel.material_override.get_shader_parameter(&"progress")
+		_check(tunnel.is_visible_in_tree() and progress > 0.0 and progress < 1.0, "Traversée du tunnel de warp.")
+		_road.render_run(_run)
+		_check(is_equal_approx(progress, tunnel.material_override.get_shader_parameter(&"progress")),
+			"Le tunnel reste figé en pause.")
+	await _capture(kind)
 	_road.set_reduced_motion(true)
 	_road.render_run(_run)
 	_check(pulses.multimesh.visible_instance_count < count and pulses._used == 0,
 		"Les particules et les objets animés sont réduits pour " + kind)
+	if kind == "warp":
+		_check(not pulses.warp_tunnel.visible and pulses.multimesh.visible_instance_count == 1,
+			"Les animations réduites conservent uniquement le portail fixe.")
 	_road.set_reduced_motion(false)
+
+
+func _capture(kind: String) -> void:
+	if DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().size() > 0:
+		await RenderingServer.frame_post_draw
+		var path := OS.get_cmdline_user_args()[0].path_join(kind + ".png")
+		_check(root.get_texture().get_image().save_png(path) == OK, "Capture de " + kind)
 
 
 func _test() -> void:
@@ -111,7 +125,7 @@ func _test() -> void:
 	_road.render_run(_run)
 	_check(not _road._effects._pulses.visible, "La nouvelle course démarre sans particules.")
 	await _test_airstyle()
-	_test_coop()
+	await _test_coop()
 	_road.free()
 	if not _failed:
 		print("Effets de pouvoirs, aspiration, pause et animations réduites vérifiés.")
@@ -179,6 +193,20 @@ func _test_coop() -> void:
 	_road.render_run(first)
 	_check(pulses.visible and pulses._used == 0 and not _road._effects._pulses.visible,
 		"Les ailes du pilote qui a réussi ses figures cohabitent avec son vortex")
+	race.start(23)
+	second.contacts.encounter({"type": "warp"})
+	for tick in 9:
+		race.step(FRAME, [Vector4.ZERO, Vector4.ZERO])
+	_road.render_run(first)
+	var driver := _road._effects._pulses
+	_check(driver.warp_tunnel.is_visible_in_tree() and not pulses.warp_tunnel.visible
+		and driver.multimesh.visible_instance_count > 0 and pulses.multimesh.visible_instance_count > 0,
+		"Le warp de J2 produit un seul tunnel et deux portails.")
+	await _capture("warp_coop")
+	for tick in 40:
+		race.step(FRAME, [Vector4.ZERO, Vector4.ZERO])
+	_road.render_run(first)
+	_check(not driver.warp_tunnel.visible and not pulses.warp_tunnel.visible, "Fin de la traversée du tunnel.")
 	# Les deux appuis renforcés à pleine vitesse donnent l'écart maximal.
 	for jumper: Run in race.players:
 		race.start(23)

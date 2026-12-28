@@ -17,8 +17,10 @@ const TARGETS := {
 	"airstyle": [30],
 	"epic": [10],
 	"distance": [2000, 5000, 10000, 20000, 50000, 100000],
+	"vehicles": [5, 15],
+	"jump": [50, 100],
 }
-const BOSSES := ["nyc_taxi", "snowplow", "alien", "mechanical_spider", "jackie_tuning", "surfer", "gwen", "michu"]
+const BOSSES := ["nyc_taxi", "snowplow", "alien", "surfer", "jackie_tuning", "mechanical_spider", "gwen", "michu"]
 const GIANT_NEAR := -10.0
 const GIANT_FAR := 48.0
 const STOP_SECONDS := 1.0
@@ -91,6 +93,11 @@ func record_figures(completed_in_flight: int) -> void:
 func record_distance(metres: int) -> void:
 	if metres > counts.distance:
 		_count("distance", metres)
+
+
+func record_jump(metres: int) -> void:
+	if metres > counts.jump:
+		_count("jump", metres)
 
 
 func collect(family: String, amount: int) -> void:

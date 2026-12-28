@@ -21,7 +21,7 @@ const CARDS := {
 		{"Portée": "50 m", "Largeur": "2 voies"}],
 	"surfer_ball": ["Ballon de plage", "Détruit les obstacles et les voitures en rebondissant.",
 		{"Rebonds": "3", "Largeur": "1 voie"}],
-	"jump": ["Saut", "Décolle sans tremplin.",
+	"jump": ["Saut", "Décolle depuis la route ou prolonge ton saut après un tremplin.",
 		{"Impulsion": "1"}],
 	"balloon": ["Ballon rouge", "Envole-toi au-dessus du trafic.",
 		{"Durée du vol": "4 s"}],

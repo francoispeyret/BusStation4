@@ -49,6 +49,8 @@ func _begin() -> Michu:
 	_check(_run.phase == "boss_dialogue" and is_zero_approx(boss.yaw) and _events.count("boss_drift") == 1
 		and is_equal_approx(boss.z, Michu.FOLLOW_DISTANCE), "Le camion termine son dérapage devant le bus.")
 	_run.continue_boss_dialogue()
+	# Tester les dégâts à l’arrêt après la zone de protection.
+	_run.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	_run.target_speed = 0.0
 	return boss
 
@@ -148,6 +150,8 @@ func _test_coop() -> void:
 	for frame in ceili(Michu.ENTRANCE_SECONDS / STEP) + 1:
 		coop.step(STEP, IDLE)
 	coop.continue_boss_dialogue()
+	for player in coop.players:
+		player.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	driver.target_speed = 0.0
 	other.depth_offset = Run.MAX_DEPTH_OFFSET
 	other.road_z = other._road_z_at_course(driver.course_z())

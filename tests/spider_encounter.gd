@@ -63,7 +63,6 @@ func _cross_marker(lap: int) -> void:
 func _begin_intro(seed_value: int) -> Spider:
 	_reset(seed_value)
 	_cross_marker(Run.SPIDER_BOSS_LAP)
-	_pass_toll()
 	return _run.boss as Spider
 
 
@@ -76,7 +75,7 @@ func _begin_combat(seed_value: int) -> Spider:
 
 func _test_entrance() -> void:
 	var boss := _begin_intro(41)
-	_check(boss != null and _run.phase == "boss_intro" and _run.biome == "desert"
+	_check(boss != null and _run.lap == 60 and _run.phase == "boss_intro" and _run.biome == "desert"
 		and boss.health == 10 and _events.count("spider_boss_started") == 1,
 		"L’Araignée entre dans le désert avec dix points de vie.")
 	if boss == null:
@@ -112,6 +111,7 @@ func _test_entrance() -> void:
 
 func _test_sweep() -> void:
 	var boss := _begin_combat(21)
+	_run.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	boss._next_stomp_at = INF
 	_run.target_speed = 0.0
 	_drive(1.7)
@@ -173,6 +173,7 @@ func _test_stationary_scorches() -> void:
 
 func _test_charge_damage() -> void:
 	var boss := _begin_combat(21)
+	_run.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	_run.target_speed = 0.0
 	boss._begin_sweep_warning(_run)
 	boss._queued_charges = 1
@@ -362,11 +363,11 @@ func _test_deferred_bosses() -> void:
 	_run.continue_boss_dialogue()
 	_cross_marker(Run.SNOWPLOW_BOSS_LAP)
 	_cross_marker(Run.ALIEN_BOSS_LAP)
-	_cross_marker(Run.SPIDER_BOSS_LAP)
+	_cross_marker(Run.SURFER_BOSS_LAP)
 	_check(_run.lap == Run.TAXI_BOSS_LAP and _run.boss.id == "nyc_taxi",
 		"Le taxi garde son tour après plusieurs kilomètres.")
 	_finish_current_boss()
-	var held_markers := Run.SPIDER_BOSS_LAP - Run.TAXI_BOSS_LAP
+	var held_markers := Run.SURFER_BOSS_LAP - Run.TAXI_BOSS_LAP
 	for scheduled_lap in [Run.SNOWPLOW_BOSS_LAP, Run.ALIEN_BOSS_LAP]:
 		var expected_id: String = Run.BOSS_SCHEDULE[scheduled_lap].new().id
 		_cross_marker(scheduled_lap + held_markers)
@@ -377,18 +378,18 @@ func _test_deferred_bosses() -> void:
 		_drive(_run.boss.entrance_seconds + FRAME)
 		_run.continue_boss_dialogue()
 		_finish_current_boss()
-	var marker := Run.SPIDER_BOSS_LAP + held_markers
+	var marker := Run.SURFER_BOSS_LAP + held_markers
 	_cross_marker(marker)
-	_check(_run.boss == null and _run.toll.marker == marker and _run.lap == Run.SPIDER_BOSS_LAP,
-		"Le péage du tour 40 précède l’Araignée même quand les combats ont décalé les bornes.")
+	_check(_run.boss == null and _run.toll.marker == marker and _run.lap == Run.SURFER_BOSS_LAP,
+		"Le péage du tour 40 précède Brice même quand les combats ont décalé les bornes.")
 	_pass_toll()
-	_check(_run.boss is Spider and _run.lap == Run.SPIDER_BOSS_LAP and _run.toll.paid
-		and _events.find("toll_easy") < _events.find("spider_boss_started"),
-		"L’Araignée démarre au tour prévu après la validation du choix.")
+	_check(_run.boss is Run.Surfer and _run.lap == Run.SURFER_BOSS_LAP and _run.toll.paid
+		and "toll_easy" in _events and _events.find("toll_easy") < _events.rfind("boss_started"),
+		"Brice démarre au tour prévu après la validation du choix.")
 	if _run.boss != null:
 		var difficulty := _run.difficulty_percent
 		_cross_marker(marker + 2)
-		_check(_run.lap == Run.SPIDER_BOSS_LAP and _run.difficulty_percent == difficulty,
+		_check(_run.lap == Run.SURFER_BOSS_LAP and _run.difficulty_percent == difficulty,
 			"Les bornes physiques franchies en combat figent la difficulté et le tour.")
 		_finish_current_boss()
 		_check(_run.toll_z_at(Road.z_for_lap(marker + 2) + 10.0) == INF

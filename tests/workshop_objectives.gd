@@ -84,7 +84,7 @@ func _check_folder(content: Control) -> void:
 
 func _check_panel(done: Dictionary, expected: int) -> void:
 	_check_folder(panel)
-	var percent := "%d %%" % roundi(100.0 * expected / 43)
+	var percent := "%d %%" % roundi(100.0 * expected / Career.ids().size())
 	_check(panel.is_visible_in_tree() and panel.progress_summary.text == percent, "Progression attendue " + percent)
 	var rect := panel.get_global_rect()
 	_check(workshop.get_global_rect().encloses(rect), "Fenêtre entière visible")
@@ -106,6 +106,9 @@ func _check_panel(done: Dictionary, expected: int) -> void:
 				_check(not ids.has(row.id) and (row.title + " · " + state) in leaf.accessibility_name, "État de " + row.id)
 				ids[row.id] = true
 				var width := preload("res://ui/pixel.gd").font(600).get_string_size(row.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+				if row.has("note"):
+					var note_width := preload("res://ui/pixel.gd").font(600).get_string_size(row.note, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x
+					_check(width + 30 + 8 + note_width <= row.get("width", 522), "Espace pour le compteur de " + row.id)
 				var bounds := Rect2(row.get("x", 39), row.y - 15, width + 30, 30)
 				_check(Rect2(Vector2.ZERO, leaf.size).encloses(bounds), "Texte dans la feuille " + row.id)
 				for previous in occupied:
@@ -117,7 +120,7 @@ func _check_panel(done: Dictionary, expected: int) -> void:
 			await _capture("02-defis-%02d" % expected)
 		else:
 			_tap(JOY_BUTTON_LEFT_SHOULDER)
-	_check(panel.page == 0 and ids.size() == 43 and ids.has_all(Career.ids()), "Les 43 objectifs sur les deux doubles pages")
+	_check(panel.page == 0 and ids.size() == Career.ids().size() and ids.has_all(Career.ids()), "Tous les objectifs sur les deux doubles pages")
 
 
 func _open_board() -> void:
@@ -217,7 +220,7 @@ func _check_new_stations(profile: Control, directory: String) -> void:
 	_check(reset.visible and not reset._confirm.visible and profile.talent_points == 24
 		and reset._values[1].text == "13" and reset._values[2].text == "24"
 		and saved.values.talent_points == 24 and saved.values.talent_ranks.is_empty()
-		and saved.completed_quests.size() == 43, "Confirmation unique, remboursement intégral et objectifs conservés")
+		and saved.completed_quests.size() == Career.ids().size(), "Confirmation unique, remboursement intégral et objectifs conservés")
 	_tap(JOY_BUTTON_B)
 	_check(workshop._focus == workshop.Station.PIT, "Retour sur la fosse à la manette")
 	_tap(JOY_BUTTON_A)
@@ -253,9 +256,10 @@ func _exercise() -> void:
 		"Le compteur en haut à gauche remplace les étiquettes et le raccourci Objectifs")
 	await _capture("01-garage")
 
-	for count in [0, 12, 24, 43]:
+	for count in [0, 12, 24, Career.ids().size()]:
 		if count == 12:
-			profile.record_quest_bests({"distance": 14780, "figures": 3, "airstyle": 19, "epic": 4, "speeding": 49, "collisions": 72})
+			profile.record_quest_bests({"distance": 14780, "figures": 3, "airstyle": 19, "epic": 4,
+				"speeding": 49, "collisions": 72, "jump": 42, "vehicles": 3})
 			for id in SAMPLE:
 				profile.complete_quest(id)
 				if profile.talent_points == 2:
@@ -288,8 +292,8 @@ func _exercise() -> void:
 		root.size = WIDE
 		await process_frame
 		await process_frame
-	_check(profile.talent_points == 23 and Store.new(temp.get_current_dir()).completed_quests.size() == 43,
-		"La consultation conserve les 43 réussites et le solde après achat")
+	_check(profile.talent_points == 23 and Store.new(temp.get_current_dir()).completed_quests.size() == Career.ids().size(),
+		"La consultation conserve les réussites et le solde après achat")
 
 	await _check_new_stations(profile, temp.get_current_dir())
 	_key(KEY_ENTER)
@@ -328,5 +332,5 @@ func _exercise() -> void:
 	game.queue_free()
 	await preload("support/audio_cleanup.gd").drain(self)
 	if not failed:
-		print("Garage vérifié, 43 objectifs, progression, achat, formats et manette.")
+		print("Garage vérifié, objectifs, progression, achat, formats et manette.")
 	quit(1 if failed else 0)

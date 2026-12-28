@@ -113,6 +113,9 @@ func _follow_shared_motion(driver: Run, partner: Run, remainder: float,
 	if partner.phase == "starting" and driver.phase == "driving":
 		partner.intro_progress = 1.0
 		partner.phase = "driving"
+	if driver.phase == "driving" and partner.phase == "driving" and remainder > 0.00001:
+		# Le partenaire suit les mêmes mètres de conduite après le départ, le quai ou le vol en OVNI.
+		partner.cinematic_protection = driver.cinematic_protection
 	partner.road_z = partner._road_z_at_course(driver.course_z())
 	partner.speed = driver.speed
 	partner.target_speed = driver.target_speed

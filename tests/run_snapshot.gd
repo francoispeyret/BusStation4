@@ -15,6 +15,7 @@ func _initialize() -> void:
 	_test_driving()
 	_test_stop()
 	_test_bosses()
+	_test_legacy_boss_order()
 	_test_records()
 	_test_surfer_ball()
 	_test_michu()
@@ -195,7 +196,7 @@ func _test_coop() -> void:
 	_resume_coop(race, 1, "l’attente du bus détruit")
 	# Ancienne sauvegarde après Brice, avec J1 éliminé avant la victoire de J2.
 	data = bytes_to_var(Snapshot.encode_coop(race))
-	data.players[1].lap = Run.SURFER_BOSS_LAP
+	data.players[1].lap = 60
 	for player_state: Dictionary in data.players:
 		player_state.erase("powers")
 		player_state.erase("guidance_enabled")
@@ -257,6 +258,12 @@ func _test_tricks() -> void:
 func _test_driving() -> void:
 	var run := Run.new()
 	run.start(23)
+	var old_bonus: Dictionary = bytes_to_var(Snapshot.encode(run))
+	old_bonus.active_bonus = "shock_absorber"
+	old_bonus.bonus_remaining = 278.5
+	var restored := Snapshot.decode(var_to_bytes(old_bonus))
+	_check(restored != null and restored.active_bonus == "shock_absorber" and restored.bonus_remaining == 120.0,
+		"Un amortisseur ancien ne dépasse pas la nouvelle portée")
 	run.objects.clear()
 	run._traffic.pattern_queue.clear()
 	run._traffic.plan_pattern_vehicle(-1.0, 108.0, -1)
@@ -311,13 +318,14 @@ func _test_bosses() -> void:
 	for lap: int in Run.BOSS_SCHEDULE:
 		var run := Run.new()
 		run.start_level_test(lap - 1, 41)
-		if lap == Run.SPIDER_BOSS_LAP:
+		if lap == Run.SURFER_BOSS_LAP:
 			run.road_z = run.toll.z + Run.Toll.OPEN_AT
 			run.world_heading = atan(Run.road_slope(run.road_z))
 			_drive(run, 6)
-			_check(run.encounters._pending_bosses == [Run.Spider] and not run.toll.sides.is_empty(),
+			_check(run.encounters._pending_bosses == [Run.Surfer] and not run.toll.sides.is_empty(),
 				"Le péage doit retenir le boss après le choix de voie.")
 			_resume(run, 320, "l’ouverture de la barrière")
+		if lap == Run.SPIDER_BOSS_LAP:
 			run.set_lighting_hour(14.0)
 		_check(run.boss != null, "Boss absent au tour %d" % lap)
 		if run.boss == null:
@@ -343,6 +351,36 @@ func _test_bosses() -> void:
 			_drive(run, 30)
 			_check(run.phase == "boss_outro", "Le taxi doit être en train de quitter la route.")
 			_resume(run, 300, "l’effondrement de la façade")
+
+
+func _test_legacy_boss_order() -> void:
+	var run := Run.new()
+	run.start_level_test(38, 42)
+	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	data.powers.erase("legacy_boss_order")
+	var before := Snapshot.decode(var_to_bytes(data))
+	_check(before != null and before.encounters.for_lap(40) == Run.Surfer,
+		"Une sauvegarde avant le tour 40 adopte le nouveau calendrier.")
+	run.start_level_test(39, 42)
+	data = bytes_to_var(Snapshot.encode(run))
+	data.powers.erase("legacy_boss_order")
+	data._pending_bosses = PackedInt32Array([40])
+	var pending := Snapshot.decode(var_to_bytes(data))
+	_check(pending != null and pending.encounters._pending_bosses == [Run.Spider],
+		"Une Araignée déjà attendue au péage du tour 40 garde sa place.")
+	if pending == null:
+		return
+	pending.road_z = pending.toll.z + Run.Toll.OPEN_AT
+	_drive(pending, 320)
+	data = bytes_to_var(Snapshot.encode(pending))
+	data.powers.erase("legacy_boss_order")
+	var active := Snapshot.decode(var_to_bytes(data))
+	_check(active != null and active.boss is Run.Spider and active.encounters.for_lap(60) == Run.Surfer,
+		"L’ancien duel de l’Araignée reprend et Brice reste programmé au tour 60.")
+	run.start_level_test(45, 42)
+	var current := Snapshot.decode(Snapshot.encode(run))
+	_check(current != null and "surfer" in current.powers.victories and current.encounters.for_lap(60) == Run.Spider,
+		"La reprise d’une course récente conserve le duel de l’Araignée au tour 60.")
 
 
 func _defeat(run: Run, definition: Script) -> void:
@@ -401,13 +439,26 @@ func _test_records() -> void:
 
 func _test_surfer_ball() -> void:
 	var run := Run.new()
-	run.start_level_test(Run.SURFER_BOSS_LAP - 1, 41)
+	run.start_level_test(58, 41)
+	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	data.erase("powers")
+	data._oil_spills_unlocked = true
+	run = Snapshot.decode(var_to_bytes(data))
+	_check(run != null and "mechanical_spider" in run.powers.victories and "surfer" not in run.powers.victories,
+		"La reprise entre les deux anciens combats conserve la victoire de l’Araignée.")
+	if run == null:
+		return
+	run.road_z = Run.Road.z_for_lap(60) + 0.1
+	run.route.update_lap()
+	_check(run.boss is Run.Surfer, "L’ancienne partie rencontre Brice au tour 60.")
+	if not run.boss is Run.Surfer:
+		return
 	_drive(run, ceili(Run.Surfer.ENTRANCE_SECONDS / FRAME) + 1)
 	run.continue_boss_dialogue()
 	run.objects.clear()
 	run.spawns.add_object(run.lane_x, 0.45, Run.Surfer.BALL)
 	# Sauvegarde antérieure au renvoi manuel, avec un ballon déjà sur la route.
-	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	data = bytes_to_var(Snapshot.encode(run))
 	data.erase("powers")
 	data._boss.pickup_footprints[Run.Surfer.BALL] = Vector2.ONE * Run.Surfer.BALL_RADIUS
 	data._boss.erase("reserved_aliens")
@@ -439,7 +490,8 @@ func _test_surfer_ball() -> void:
 		return
 	_drive(copy, ceili((Run.Surfer.RETURN_SECONDS + Run.Surfer.OUTRO_SECONDS) / FRAME))
 	_check(copy.boss == null and copy.spell_queue == ["alien"], "Une reprise en plein tir préserve l’OVNI après la victoire.")
-	_check("surfer" in copy.powers.victories, "La victoire après reprise débloque le ballon.")
+	_check("surfer" in copy.powers.victories and not copy._road_loot_unlocked(Run.Surfer.BALL, 60)
+		and copy._road_loot_unlocked(Run.Surfer.BALL, 61), "L’ancienne partie conserve le ballon au tour 61.")
 	data = bytes_to_var(Snapshot.encode(copy))
 	data.erase("powers")
 	var road := Snapshot.decode(var_to_bytes(data))

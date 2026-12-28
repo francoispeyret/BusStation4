@@ -252,6 +252,8 @@ func _start_race(seed: int, play_intro: bool) -> void:
 	race = CoopRun.new()
 	race.start(seed, play_intro, unlocked_powers, talent_ranks)
 	for player in players.size():
+		if not play_intro:
+			race.players[player].cinematics.resume_driving()
 		race.players[player].guidance_enabled = players[player].guidance
 		for model: Dictionary in MODELS.get_meta("fleet"):
 			if players[player].coach == model.id:

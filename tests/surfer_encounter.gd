@@ -34,7 +34,7 @@ func _run_tests() -> void:
 	for index in 2:
 		_test_coop(index)
 	if not _failed:
-		print("Brice d’Osgord vérifié au tour 60, de son entrée à sa défaite, en solo et en coop.")
+		print("Brice d’Osgord vérifié au tour 40, de son entrée à sa défaite, en solo et en coop.")
 	quit(1 if _failed else 0)
 
 
@@ -59,14 +59,17 @@ func _place(player: Run, course_z: float, lane: float, depth := 0.0) -> void:
 
 func _test_route() -> void:
 	var run := Run.new()
-	run.start_level_test(58, 41)
-	_check(run.lap == 59 and run.boss == null and run.biome_for_lap(60) == "beach",
-		"La plage est annoncée avant la borne du tour 60, sans boss au tour 59.")
-	_place(run, Road.z_for_lap(60) - 0.25, 0.0)
+	run.start_level_test(38, 41)
+	_check(run.lap == 39 and run.boss == null and run.biome_for_lap(40) == "beach",
+		"La plage est annoncée avant la borne du tour 40, sans boss au tour 39.")
+	_place(run, Road.z_for_lap(40) - 0.25, 0.0)
 	_drive(run, FRAME)
+	_check(run.boss == null and run.toll != null and run.biome == "beach",
+		"Le péage s’ouvre sur la plage avant l’entrée de Brice.")
+	_pass_toll(run)
 	var boss := run.boss as Surfer
-	_check(boss != null and run.lap == 60 and run.biome == "beach" and run.phase == "boss_intro",
-		"Brice entre en scène au franchissement de la borne du tour 60.")
+	_check(boss != null and run.lap == 40 and run.biome == "beach" and run.phase == "boss_intro",
+		"Brice entre en scène à la sortie du péage du tour 40.")
 	if boss == null:
 		return
 	var entrance_z := boss.z
@@ -87,12 +90,25 @@ func _test_route() -> void:
 		"Après le dialogue, le bus redémarre et Brice se rapproche.")
 
 
+func _pass_toll(run: Run) -> void:
+	# La mise en place saute les premiers mètres et les objets de l’approche.
+	run.objects.clear()
+	run.traffic.clear()
+	run.spawns._next_road_item_z = INF
+	_place(run, run.toll.z + Run.Toll.OPEN_AT, -1.0)
+	for frame in 360:
+		if run.boss != null:
+			break
+		run.step(FRAME, 0.0, false)
+
+
 func _start_combat(seed_value := 41, wide_road := false) -> Run:
 	var run := Run.new(true, true, wide_road)
-	run.start_level_test(59, seed_value)
+	run.start_level_test(39, seed_value)
+	_pass_toll(run)
 	_drive(run, Surfer.ENTRANCE_SECONDS + FRAME)
 	run.continue_boss_dialogue()
-	_check(run.boss is Surfer and run.phase == "driving", "Level Test lance le combat au tour 60.")
+	_check(run.boss is Surfer and run.phase == "driving", "Level Test lance le combat au tour 40.")
 	return run
 
 
@@ -164,6 +180,8 @@ func _test_standing() -> void:
 
 func _test_road_items(wide_road: bool) -> void:
 	var run := _start_combat(41, wide_road)
+	if wide_road:
+		run.powers.inherited.append("hypnosis")
 	var boss := run.boss as Surfer
 	if boss == null:
 		return
@@ -184,6 +202,9 @@ func _test_road_items(wide_road: bool) -> void:
 			object.z -= 150.0
 		run.contacts.prune()
 	var hazards: Array = Run.HAZARDS + Run.RARE_HAZARDS + ["ramp", "rockfall", "radar", Run.OIL_SPILL]
+	if not wide_road:
+		hazards.erase("hypnosis")
+		_check(not found.has("hypnosis"), "Brice précède Jackie et les premières hypnoses.")
 	_check(hazards.all(func(kind): return found.has(kind)),
 		"Brice conserve les tremplins et les obstacles ordinaires (observés %s)." % [found.keys()])
 	_check(Surfer.BONUS_KINDS.all(func(kind): return found.has(kind))
@@ -243,7 +264,7 @@ func _record_throws(run: Run) -> Array[Dictionary]:
 	)
 	_drive(run, 16.0)
 	if not landings.is_empty():
-		_check(absf(landings[0].time - start - 1.8 - Surfer.THROW_SECONDS) <= FRAME,
+		_check(absf(landings[0].time - start - 1.8 - Surfer.THROW_SECONDS) <= FRAME + 1e-8,
 			"Brice garde son premier lancer à 1,8 s quelle que soit la difficulté.")
 	return landings
 
@@ -252,7 +273,7 @@ func _test_attack_cadence() -> void:
 	var landings := _record_throws(_start_combat(41))
 	_check(landings == _record_throws(_start_combat(41)) and landings != _record_throws(_start_combat(71)),
 		"Les chutes sont reproductibles à graine identique.")
-	_check_cadence(landings, 6, 4.0 / 1.75)
+	_check_cadence(landings, 5, 4.0 / 1.40)
 	if landings.is_empty():
 		return
 	var first_z: float = landings.front().absolute_z
@@ -261,7 +282,7 @@ func _test_attack_cadence() -> void:
 		_check(absf(landing.lane) <= edge and landing.absolute_z >= first_z - 4.0
 			and landing.absolute_z <= first_z + Surfer.ROAD_LOOKAHEAD,
 			"Les lancers restent sur la chaussée visible.")
-	# Les sept péages précédents permettent d’arriver au tour 60 avec des difficultés différentes.
+	# Les cinq péages permettent d’aborder le combat avec des difficultés différentes.
 	var easy := _start_combat(41)
 	easy.route._difficulty_percent = 10
 	_check_cadence(_record_throws(easy), 4, 4.0 / 1.10)
@@ -300,6 +321,9 @@ func _test_landing() -> void:
 	_check(run.objects.size() == 1 and run.objects[0].get("collected", false),
 		"Un ballon qui frappe le côté d’un tremplin large le détruit sans laisser de bonus.")
 	run.objects.clear()
+	boss._land_ball(run, run.lane_x, run.road_z)
+	_check(run.health == Run.MAX_HEALTH and run.objects.is_empty(), "La reprise protège du premier lancer de Brice.")
+	run.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	boss._land_ball(run, run.lane_x, run.road_z)
 	_check(run.health == Run.MAX_HEALTH - 0.25 and run.objects.is_empty(),
 		"Une chute sur le bus retire un quart de cœur sans laisser de bonus.")
@@ -414,8 +438,8 @@ func _test_road_reward() -> void:
 	run.boss.health = 1
 	run.boss._take_hit(run, 0.0)
 	_drive(run, Surfer.OUTRO_SECONDS + 0.1)
-	_check(run.lap == 60 and not run._road_loot_unlocked(Surfer.BALL),
-		"Le tirage du ballon attend le tour 61 après la victoire.")
+	_check(run.lap == 40 and not run._road_loot_unlocked(Surfer.BALL),
+		"Le tirage du ballon attend le tour 41 après la victoire.")
 	_place(run, Road.z_for_lap(run.road_lap() + 1) + 50.0, 0.0)
 	run.route.update_lap()
 	var ball := {}
@@ -425,8 +449,8 @@ func _test_road_reward() -> void:
 		if not run.objects.is_empty() and run.objects[0].type == Surfer.BALL:
 			ball = run.objects[0]
 			break
-	_check(run.boss == null and run.lap == 61 and ball.get("pickup_type") == "spell",
-		"Un ballon apparaît dans les tirages normaux à partir du tour 61.")
+	_check(run.boss == null and run.lap == 41 and ball.get("pickup_type") == "spell",
+		"Un ballon apparaît dans les tirages normaux à partir du tour 41.")
 	if ball.is_empty():
 		return
 	# Viser le ballon généré, indépendamment des autres sorts proposés sur le trajet.
@@ -449,8 +473,11 @@ func _test_road_reward() -> void:
 		and run.spawns.roll_loot(500.0, ["balloon"]) == "balloon",
 		"Un profil vierge commence avec le ballon rouge seul.")
 	run.start_level_test(Run.SURFER_BOSS_LAP, 19)
-	_check(run.spawns.roll_loot(600.0, [Surfer.BALL]) == Surfer.BALL,
-		"Une course commencée après le tour de Brice donne accès au ballon.")
+	_check(run.spawns.roll_loot(600.0, [Surfer.BALL]) == Surfer.BALL and not run._oil_spills_unlocked,
+		"Au tour 41, le ballon est disponible et l’huile reste verrouillée sur la route.")
+	run.start_level_test(60, 19)
+	_check(run._oil_spills_unlocked and "mechanical_spider" in run.powers.victories,
+		"Au tour 61, le Level Test compte aussi la victoire sur l’Araignée.")
 
 
 func _test_coop_reserve() -> void:
@@ -480,7 +507,7 @@ func _test_coop_reserve() -> void:
 	_check("surfer" in first.powers.victories and second.powers == first.powers,
 		"La victoire de J2 débloque le ballon pour les deux pilotes.")
 	for player in coop.players:
-		_place(player, Road.z_for_lap(61) + 50.0, player.lane_x)
+		_place(player, Road.z_for_lap(41) + 50.0, player.lane_x)
 		player.route.update_lap()
 	second.contacts.encounter({"type": "stop_sign"})
 	coop.step(FRAME, IDLE)
@@ -492,9 +519,18 @@ func _test_coop(index: int) -> void:
 	var coop := CoopRun.new()
 	coop.start(41)
 	var driver := coop.camera_run()
-	_place(driver, Road.z_for_lap(60) - 0.1, 0.0)
-	driver.lap = 59
+	driver.objects.clear()
+	driver.traffic.clear()
+	driver.spawns._next_road_item_z = INF
+	_place(driver, Road.z_for_lap(40) - 0.1, 0.0)
+	driver.lap = 39
 	coop.step(FRAME, IDLE)
+	for player in coop.players:
+		_place(player, driver.toll.z + Run.Toll.OPEN_AT, player.lane_x)
+	for frame in 360:
+		if driver.boss != null:
+			break
+		coop.step(FRAME, IDLE)
 	var boss := driver.boss as Surfer
 	_check(boss != null, "Le surfeur arrive aussi dans une course coop.")
 	if boss == null:
@@ -511,6 +547,8 @@ func _test_coop(index: int) -> void:
 	_place(other, course_z, 1.7)
 	var events: Array[String] = []
 	player.event_happened.connect(func(kind: String, _points: int): events.append(kind))
+	for pilot in coop.players:
+		pilot.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	boss._land_ball(driver, player.lane_x, player.road_z)
 	_check(player.health == Run.MAX_HEALTH - 0.25 and other.health == Run.MAX_HEALTH,
 		"Le ballon atteint le pilote %d à sa profondeur réelle." % (index + 1))

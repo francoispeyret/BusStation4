@@ -55,7 +55,7 @@ func _test_flight() -> void:
 	_check(run.distance > armed_at + 500.0 and run.spring_ready, "Le ressort reste chargé au-delà de 500 m")
 	_collect(run, "spring")
 	_collect(run, "shock_absorber")
-	_check(run.spring_ready and run.active_bonus == "shock_absorber" and run.bonus_remaining == 300.0,
+	_check(run.spring_ready and run.active_bonus == "shock_absorber" and run.bonus_remaining == 120.0,
 		"L’amortisseur et le ressort peuvent être actifs simultanément")
 	_collect(run, "pothole")
 	_check(run.health == 3.0 and run.bumper_health == 1.0 and not run.flat, "L’amortisseur ignore les nids-de-poule")
@@ -70,7 +70,7 @@ func _test_flight() -> void:
 	_check(absf(damped.peak - 0.25 * normal.peak) < 0.02 and damped.distance < 0.3 * normal.distance
 		and damped.event == ["jump", 110], "Le ressort ne se cumule pas et l’amortisseur réduit le saut suivant")
 	_collect(run, "shock_absorber")
-	_verify_expiry(run, 300.0)
+	_verify_expiry(run, 120.0)
 	_collect(run, "spring")
 	run.start(27)
 	_check(not run.spring_ready, "Une nouvelle course réinitialise le ressort")

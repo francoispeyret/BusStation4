@@ -215,6 +215,7 @@ func check_benchmark(arcade: Node) -> void:
 func check_game_over(arcade: Node) -> void:
 	var title: Label = arcade.get_node("%Title")
 	var home_title: TextureRect = arcade.get_node("%HomeTitle")
+	arcade.run.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
 	for hit in 12:
 		arcade.run.objects.clear()
 		var hazard := "barrier" if hit % 2 == 0 else "pothole"

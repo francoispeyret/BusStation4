@@ -99,7 +99,7 @@ func add_start_effect_previews(parent: Node3D) -> void:
 		var copy := (pool[0] as MeshInstance3D).duplicate() as MeshInstance3D
 		parent.add_child(copy)
 		copy.show()
-	for source: MeshInstance3D in [_motor, _plume, _glow]:
+	for source: MeshInstance3D in [_motor, _plume, _glow, _pulses.warp_tunnel]:
 		var copy := source.duplicate() as MeshInstance3D
 		parent.add_child(copy)
 		copy.show()

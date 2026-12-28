@@ -173,13 +173,15 @@ func open_objectives(options: Options) -> void:
 		if not completed.has("all_giants"):
 			challenge = ["giant", "Voir tous les géants", options.seen_giant_count, Career.Giants.ALL.size()]
 		else:
-			for family in ["collisions", "speeding", "figures", "airstyle", "epic", "distance"]:
+			for family in ["collisions", "speeding", "figures", "airstyle", "epic", "distance", "vehicles", "jump"]:
 				var goal := Career.next_target(family, completed)
 				if goal > 0:
 					var count := mini(records.get(family, 0), goal)
 					challenge = ["danger", CareerUI.TITLES[family], count, goal]
 					if family == "distance":
 						challenge = ["danger", "Distance en km", floori(count / 1000.0), floori(goal / 1000.0)]
+					elif family == "jump":
+						challenge[1] = "Longueur d’un saut en m"
 					break
 			if challenge[0] == "giant":
 				var collections := options.power_collections()

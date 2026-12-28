@@ -108,7 +108,7 @@ func advance(dt: float) -> void:
 		"pulling_out":
 			_follow_stop_path(t * t, 2.0 * t, dt)
 			if t >= 1.0:
-				run.phase = "driving"
+				run.cinematics.resume_driving()
 				run.steer = 0.0
 
 
