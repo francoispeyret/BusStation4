@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Bus Station 4"
 config/description="Arcade de conduite"
-config/version="0.129.0"
+config/version="0.129.1"
 run/main_scene="res://startup.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/bg_color=Color(0.058824, 0.105882, 0.117647, 1)
@@ -147,6 +147,39 @@ release_spell_right={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"keycode":48)
 , Object(InputEventKey,"keycode":4194438)
+]
+}
+direct_1={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":49)
+]
+}
+direct_2={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":50)
+]
+}
+direct_3={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":51)
+]
+}
+direct_1_p2={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":55)
+, Object(InputEventKey,"keycode":4194439)
+]
+}
+direct_2_p2={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":56)
+, Object(InputEventKey,"keycode":4194440)
+]
+}
+direct_3_p2={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":57)
+, Object(InputEventKey,"keycode":4194441)
 ]
 }
 toggle_pause={

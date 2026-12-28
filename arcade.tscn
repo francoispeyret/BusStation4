@@ -350,11 +350,6 @@ text = "Retour"
 unique_name_in_owner = true
 text = "Cinématique"
 
-[node name="HelpKeys" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
-unique_name_in_owner = true
-toggle_mode = true
-text = "Aide"
-
 [node name="Updates" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
 toggle_mode = true
@@ -363,6 +358,11 @@ text = "Mises à jour"
 [node name="Credits" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
 text = "Crédits"
+
+[node name="HelpKeys" type="Button" parent="UI/Screen/Menu/Layout"]
+unique_name_in_owner = true
+toggle_mode = true
+text = "Aide"
 
 [node name="Quit" type="Button" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true

@@ -323,6 +323,9 @@ func _check_driving(arcade: Node) -> void:
 	_check(arcade.screen == arcade.Screen.PAUSED and root.gui_get_focus_owner() == arcade.get_node("%Primary"),
 		"Start ouvre la pause et sélectionne Reprendre")
 	_check_focus_shapes(arcade.get_node("%Menu"))
+	for id in ["SaveRun", "Settings", "HelpKeys", "EndRun", "Quit"]:
+		_tap(JOY_BUTTON_DPAD_DOWN)
+		_check(arcade.get_node("%" + id).has_focus(), "La croix rejoint %s en pause" % id)
 	_tap(JOY_BUTTON_START)
 	_check(arcade.screen == arcade.Screen.DRIVING, "Start reprend la course")
 	for direction in [-1, 1]:

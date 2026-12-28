@@ -54,8 +54,17 @@ func _check_keyboard(tabs: TabContainer, directory: String) -> void:
 		"Une seule touche d’accélération de J1 suit la disposition du clavier au premier lancement")
 	_check(alternate.is_visible_in_tree() and alternate.text == "Pavé 7" and primary.text == "←"
 		and reset.disabled, "L’onglet affiche les deux commandes de J2")
+	var power := panel.find_child("direct_2_0", true, false) as Button
+	_check(power.text == "2" and panel.find_child("direct_2_p2_0", true, false).text == "8"
+		and panel.find_child("direct_2_p2_1", true, false).text == "Pavé 2", "Accès direct des deux pilotes")
+	power.pressed.emit()
+	_tap(KEY_F)
+	_check(power.text == "F" and Store.new(directory).values.keyboard.get("direct_2:0") == KEY_F,
+		"Le raccourci du deuxième pouvoir est enregistré")
+	reset.pressed.emit()
+	_check(power.text == "2", "La réinitialisation restaure le deuxième pouvoir")
 	alternate.pressed.emit()
-	for key in [KEY_P, KEY_D, KEY_KP_9]:
+	for key in [KEY_P, KEY_D, KEY_KP_9, KEY_1]:
 		_tap(key)
 		_check(alternate.text == "…" and Store.new(directory).values.keyboard.is_empty(),
 			"Une touche réservée ou en conflit ne remplace aucune commande")
@@ -454,6 +463,11 @@ func _exercise() -> void:
 	var keys: Dictionary = Store.new(directory).values.keyboard
 	_check(keys.size() == 2 and keys.get("speed_up:0") == KEY_T and keys.get("brake:0") == KEY_F,
 		"L’ancien second raccourci personnalisé est repris sans effacer les autres choix")
+	legacy = FileAccess.open(directory.path_join("cabinet.json"), FileAccess.WRITE)
+	legacy.store_string(JSON.stringify({"keyboard": {"brake:0": KEY_1}}))
+	legacy.close()
+	keys = Store.new(directory).values.keyboard
+	_check(keys.get("brake:0") == KEY_1 and keys.get("direct_1:0") == KEY_B, "Ancienne touche de frein conservée")
 	legacy = FileAccess.open(directory.path_join("cabinet.json"), FileAccess.WRITE)
 	legacy.store_string('{"targetFps": 90, "coach": "pompier", "volume": 35, "sound": false}')
 	legacy.close()

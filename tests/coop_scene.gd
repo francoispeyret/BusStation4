@@ -183,6 +183,10 @@ func _verify() -> void:
 	game._pause()
 	_check(session.paused, "La pause doit suspendre toute la course.")
 	_check(game.get_node("%SaveRun").is_visible_in_tree(), "La pause propose la sauvegarde en coop locale.")
+	_check(game.get_node("%HelpKeys").is_visible_in_tree() and game.get_node("%Quit").is_visible_in_tree()
+		and not game.get_node("%More").is_visible_in_tree() and not game.get_node("%CommandsButton").is_visible_in_tree()
+		and not game.get_node("%Scores").is_visible_in_tree() and not game.get_node("%Credits").is_visible_in_tree(),
+		"La pause coop propose directement Aide et Quitter")
 	game.menu.show_credits()
 	game.get_node("%TrailerButton").pressed.emit()
 	_check(session.paused and game.showcase.trailer != null, "Les crédits gardent la coop en pause pendant le film.")

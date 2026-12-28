@@ -258,8 +258,7 @@ func check_hud_layout(arcade: Node) -> void:
 
 func check_pause_controls(arcade: Node) -> void:
 	var menu: Control = arcade.get_node("%Menu")
-	var commands: Button = arcade.get_node("%CommandsButton")
-	var tabs: TabContainer = arcade.get_node("%CabinetOptions/%SettingsTabs")
+	var help: Button = arcade.get_node("%HelpKeys")
 	await _tree.process_frame
 	_check(menu.get_node("Layout/Dimmer").is_visible_in_tree() and not arcade.get_node("%Fleet").is_visible_in_tree()
 		and not arcade.get_node("%WorkshopButton").is_visible_in_tree(), "La carte de pause remplace le sélecteur et le garage")
@@ -271,22 +270,17 @@ func check_pause_controls(arcade: Node) -> void:
 	for window_size in [Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720), original]:
 		_tree.root.size = window_size
 		await _tree.process_frame
-		_check_buttons(menu, window_size, ["Primary", "SaveRun", "Scores", "Settings", "CommandsButton", "More", "EndRun"])
-	commands.grab_focus()
+		_check_buttons(menu, window_size, ["Primary", "SaveRun", "Settings", "HelpKeys", "EndRun", "Quit"])
+		for id in ["Scores", "Credits", "CommandsButton", "More"]:
+			_check(not menu.get_node("%" + id).is_visible_in_tree(), "%s est retiré de la pause" % id)
+	help.grab_focus()
 	_key(KEY_ENTER, true)
 	_key(KEY_ENTER, false)
 	await check_sheet(menu)
-	_check(tabs.is_visible_in_tree() and tabs.get_current_tab_control().name == &"Clavier",
-		"Commandes ouvre directement l’onglet Clavier des réglages")
-	arcade.get_node("%PanelBack").pressed.emit()
-	_check(not tabs.is_visible_in_tree() and _tree.root.gui_get_focus_owner() == commands, "Retour de Clavier à Commandes")
-	_more_button(arcade, "Credits")
-	_check(not arcade.get_node("%Updates").is_visible_in_tree() and not arcade.get_node("%CinematicButton").is_visible_in_tree()
-		and not arcade.get_node("%Benchmark").is_visible_in_tree(), "Plus en pause exclut les actions d’accueil et Performances")
+	_check(arcade.get_node("%Guide").is_visible_in_tree(), "Aide ouvre le guide depuis la pause")
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
-	_check(arcade.screen == arcade.Screen.PAUSED and _tree.root.gui_get_focus_owner() == arcade.get_node("%More"),
-		"Échap referme Plus sans reprendre la course")
+	_check(arcade.screen == arcade.Screen.PAUSED and help.has_focus(), "Échap revient à Aide sans reprendre la course")
 
 
 func check_results(arcade: Node) -> void:

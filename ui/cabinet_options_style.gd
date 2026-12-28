@@ -108,7 +108,7 @@ static func focus(radius := 10) -> StyleBoxFlat:
 
 
 static func keycap(control: Button, fill: Color) -> void:
-	# Les vingt-quatre affectations partagent leurs styles à chaque modification.
+	# Les affectations partagent leurs styles à chaque modification.
 	if not _keycaps.has(fill):
 		var pressed := box(fill.darkened(.1))
 		_keycaps[fill] = {
