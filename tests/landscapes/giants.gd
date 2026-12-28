@@ -1,7 +1,7 @@
 extends "../support/check_group.gd"
 
 const GIANT_NODES := {5: "Bélier", 15: "Chat", 25: "Cerf", 35: "Tortue", 45: "Fennec",
-	55: "Bernard-l’ermite", 65: "Baleine", 75: "Papillon", 85: "Lapin", 95: "Poule"}
+	55: "Bernard-l’ermite", 65: "Baleine", 75: "Papillon", 85: "Lapin", 95: "Poule", 105: "PapillonDuCanyon"}
 
 
 func _check_facets(mesh: Mesh, title: String) -> void:

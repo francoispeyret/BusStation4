@@ -11,6 +11,7 @@ const Flora := preload("res://view/biomes/ground_flora.gd")
 const Alpine := preload("res://view/biomes/alpine_scenery.gd")
 const Coastal := preload("res://view/biomes/coastal_scenery.gd")
 const Arid := preload("res://view/biomes/arid_scenery.gd")
+const Canyon := preload("res://view/biomes/canyon_models.gd")
 const Town := preload("res://view/biomes/town_scenery.gd")
 const HUB := Vector3(0, 5.85, 2.36)
 const SAIL_RADIUS := 3.86
@@ -18,6 +19,8 @@ const WALL_LENGTH := 20.0
 
 
 static func make(key: String) -> ArrayMesh:
+	if key.begins_with("canyon_"):
+		return Canyon.make(key)
 	match key:
 		"meadow_bloom", "meadow_wheat", "heather", "sea_pink": return Flora.patch(key)
 		"wild_rose", "bilberry": return Flora.bramble(key == "bilberry")

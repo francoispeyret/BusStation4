@@ -238,7 +238,9 @@ func _test_danger() -> void:
 	for giant in Run.Giants.ALL:
 		_check(not run.quests.reached.has("all_giants"), "Attendre le dernier géant distinct")
 		run.quests.see_giant(giant.id)
-	_check(run.quests.reached.has("all_giants") and run.quests.valid(), "Les dix géants sans doublon")
+	_check("hen" in run.quests.seen_giants and "butterfly" in run.quests.seen_giants
+		and run.quests.reached.has("all_giants") and run.quests.valid(),
+		"Tous les géants, dont la Poule et le Papillon du Canyon, sans doublon")
 
 
 func _test_giant() -> void:

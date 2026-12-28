@@ -15,6 +15,7 @@ const BY_ID := {
 	"moth": preload("res://view/giants/moth_tower.gd"),
 	"rabbit": preload("res://view/giants/rabbit_hill.gd"),
 	"hen": preload("res://view/giants/hen_field.gd"),
+	"butterfly": preload("res://view/giants/butterfly_gorge.gd"),
 }
 
 

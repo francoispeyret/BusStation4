@@ -15,13 +15,15 @@ const ALL := [
 	{"id": "moth", "title": "Le Papillon de nuit", "biome": "city", "side": 1, "preview_hour": 21.65},
 	{"id": "rabbit", "title": "Le Lapin", "biome": "snow", "side": 1, "preview_hour": 0.0},
 	{"id": "hen", "title": "La Poule", "biome": "flowers", "side": -1, "preview_hour": 10.0},
+	{"id": "butterfly", "title": "Le Papillon", "biome": "canyon", "side": -1, "preview_hour": 10.5},
 ]
 
 
-static func for_level(level: int) -> Dictionary:
+static func for_level(level: int, legacy_cycle := false) -> Dictionary:
 	if level < FIRST_LAP or (level - FIRST_LAP) % INTERVAL != 0:
 		return {}
-	return ALL[floori(float(level - FIRST_LAP) / INTERVAL) % ALL.size()]
+	var count := 10 if legacy_cycle else ALL.size()
+	return ALL[floori(float(level - FIRST_LAP) / INTERVAL) % count]
 
 
 static func find(id: String) -> Dictionary:

@@ -2,6 +2,7 @@ extends "res://view/biomes/scenery_plot.gd"
 ## Planifie le peuplement d’une section, éventuellement à cheval sur deux
 ## paysages. Chaque bâtisseur peut rendre la main entre deux placements.
 
+const Canyon := preload("res://view/biomes/canyon.gd")
 const CityPopulation := preload("res://view/biomes/city_population.gd")
 const VillagePopulation := preload("res://view/biomes/village_population.gd")
 const FlowerPopulation := preload("res://view/biomes/flower_population.gd")
@@ -12,9 +13,11 @@ const Taxi := preload("res://arcade/bosses/taxi.gd")
 const GROUPS_PER_STEP := 8
 const MEDIAN_PLANTS := {
 	"hills": "meadow_bloom", "flowers": "meadow_bloom", "forest": "fern_bank", "mesa": "mesa_scrub",
+	"canyon": "canyon_grass",
 	"desert": "dune_grass", "beach": "sea_pink", "snow": "snow_grass",
 }
 
+static var _sandstone: ShaderMaterial
 var _themes: Array[String] = []
 var _theme_index := 0
 var _placing := false
@@ -37,7 +40,15 @@ func begin_build(course, chunk_index: int, terrain_grid: Grid) -> void:
 	layout = Placement.new(grid, CHUNK)
 	relief = SurfaceTool.new()
 	relief.begin(Mesh.PRIMITIVE_TRIANGLES)
-	relief.set_material(Landforms.PAINT)
+	if "canyon" in _themes:
+		# Le fond encaissé reçoit une part de la lumière réfléchie par le grès.
+		if not _sandstone:
+			_sandstone = Landforms.PAINT.duplicate()
+			_sandstone.set_shader_parameter("pigment_fill", 0.35)
+		relief.set_uv(Vector2.ZERO)
+		relief.set_material(_sandstone)
+	else:
+		relief.set_material(Landforms.PAINT)
 	var extents: Array[AABB] = []
 	if grid.giant_site:
 		return
@@ -60,6 +71,7 @@ func _place_theme() -> void:
 			"village": await VillagePopulation.populate(self)
 			"forest": await WildPopulation.forest(self)
 			"mesa": await WildPopulation.mesa(self)
+			"canyon": await Canyon.populate(self)
 			"desert": await WildPopulation.desert(self)
 			"beach": await CoastPopulation.beach(self)
 			"bridge": await CoastPopulation.bridge(self)

@@ -20,14 +20,15 @@ func check_debug_giants(arcade: Node) -> void:
 	_check(panel.is_visible_in_tree() and list.get_child_count() == Run.Giants.ALL.size()
 		and list.get_child_count() > 0 and list.get_child(0).has_focus(),
 		"Le catalogue s’ouvre au clavier sur le premier géant.")
-	_check(list.get_child_count() >= 10 and list.get_child(0).accessibility_name == "Le Bélier · Collines"
+	_check(list.get_child_count() >= 11 and list.get_child(0).accessibility_name == "Le Bélier · Collines"
 		and list.get_child(1).accessibility_name == "Le Chat · Village" and list.get_child(2).accessibility_name == "Le Cerf · Forêt"
 		and list.get_child(3).accessibility_name == "La Tortue · Mésa" and list.get_child(4).accessibility_name == "Le Fennec · Désert"
 		and list.get_child(5).accessibility_name == "Le Bernard-l’ermite · Plage"
 		and list.get_child(6).accessibility_name == "La Baleine · Pont"
 		and list.get_child(7).accessibility_name == "Le Papillon de nuit · Grande ville"
 		and list.get_child(8).accessibility_name == "Le Lapin · Neige"
-		and list.get_child(9).accessibility_name == "La Poule · Prairies fleuries",
+		and list.get_child(9).accessibility_name == "La Poule · Prairies fleuries"
+		and list.get_child(10).accessibility_name == "Le Papillon · Canyon",
 		"Les crédits proposent les géants dans l’ordre des rencontres.")
 	var initial_size := _tree.root.size
 	for window_size in [Vector2i(660, 384), Vector2i(660, 720)]:
@@ -61,10 +62,13 @@ func check_debug_giants(arcade: Node) -> void:
 		_check(is_equal_approx(ahead, 225.0), "Le test démarre 225 m avant le géant.")
 		if giant.id == "whale":
 			_check(run.period == "Fin de journée", "Le test de la Baleine démarre au crépuscule.")
-			_check_whale_pause(arcade, run)
+			_check_giant_pause(arcade, run, "Baleine", 120.0, 5.0)
 		elif giant.id == "rabbit":
 			_check(run.period == "Nuit", "Le test du Lapin démarre à minuit.")
 			_check_rabbit_pause(arcade, run)
+		elif giant.id == "butterfly":
+			_check(is_equal_approx(run.lighting_hour(), 10.5), "Le Papillon apparaît en fin de matinée.")
+			_check_giant_pause(arcade, run, "PapillonDuCanyon", 75.0, 1.3)
 		run.boss = Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP].new()
 		arcade._on_event("boss_defeated", 0)
 		run.boss = null
@@ -113,29 +117,33 @@ func _check_rabbit_pause(arcade: Node, run: Run) -> void:
 		and rabbit._rig.get_bone_pose(rabbit._left) != ear, "Les oreilles et le ciel reprennent leur mouvement.")
 
 
-func _check_whale_pause(arcade: Node, run: Run) -> void:
+func _check_giant_pause(arcade: Node, run: Run, model: String, ahead: float, instant: float) -> void:
 	var road := arcade.get_node("Road")
-	run.road_z = Run.Road.z_at_distance(Run.Giants.center_metres(run.road_lap()) - 120.0)
-	run.time += 5.0
+	run.road_z = Run.Road.z_at_distance(Run.Giants.center_metres(run.road_lap()) - ahead)
+	run.time = instant
 	arcade._render_drive_road(run)
-	var whale := road.find_child("Baleine", true, false) as Node3D
-	_check(whale != null, "Le saut est chargé depuis les crédits.")
-	if not whale:
+	var giant := road.find_child(model, true, false) as Node3D
+	_check(giant != null, "Chargement depuis les crédits de " + model)
+	if not giant:
 		return
-	var body := whale.get_node("Corps") as Node3D
-	var pose := body.transform
+	var pose := _giant_pose(giant)
 	var shot: Transform3D = road._stage.camera.transform
-	var instant := run.time
 	_key(KEY_P, true)
 	_key(KEY_P, false)
 	arcade._physics_process(1.0 / 60.0)
 	_check(arcade.screen == arcade.Screen.PAUSED and run.time == instant
-		and body.transform == pose and road._stage.camera.transform == shot, "La pause fige le saut et la caméra.")
+		and _giant_pose(giant) == pose and road._stage.camera.transform == shot, "La pause fige la caméra et " + model)
 	_key(KEY_P, true)
 	_key(KEY_P, false)
 	arcade._physics_process(1.0 / 60.0)
-	_check(arcade.screen == arcade.Screen.DRIVING and run.time > instant and body.transform != pose,
-		"La Baleine poursuit son ascension à la reprise de la conduite.")
+	_check(arcade.screen == arcade.Screen.DRIVING and run.time > instant and _giant_pose(giant) != pose,
+		"Reprise de l’animation de " + model)
+
+
+func _giant_pose(giant: Node3D) -> Transform3D:
+	if giant.name == "PapillonDuCanyon":
+		return giant._rig.get_bone_pose(giant._left)
+	return giant.get_node("Corps").transform
 
 
 func _check_level_test_layout(arcade: Node) -> void:

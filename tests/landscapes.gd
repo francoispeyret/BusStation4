@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_check_median()
 	_check_transitions()
 	_check_stream_banks()
+	_check_canyon()
 	_check_route(run)
 	_check_giant_route()
 	_check_first_marker(run)
@@ -115,7 +116,7 @@ func _check_natural_shoulders() -> void:
 	for wide: bool in [false, true]:
 		var run := Run.new(false, false, wide)
 		run.start(27)
-		for biome: String in ["hills", "flowers", "forest", "mesa", "desert", "beach", "snow"]:
+		for biome: String in Run.Median.BIOMES:
 			run.set_route([biome])
 			var section := Section.new()
 			section.build(run, INDEX, paint)
@@ -273,6 +274,65 @@ func _check_strand(run: Run, marker: float, direction: int, biome: String, hint:
 			if biome == "bridge":
 				_check(is_equal_approx(grid.water_height(biome, z), Terrain.WATER_LEVELS.bridge + Terrain.GROUND_Y),
 					hint + " — mer horizontale sous le tablier")
+
+
+func _check_canyon() -> void:
+	var canyon := Section.Population.Canyon
+	for wide: bool in [false, true]:
+		var run := Run.new(false, false, wide)
+		run.start(62)
+		run.set_route(["canyon", "canyon"])
+		var plot := Section.Population.new()
+		var marker := Road.z_for_lap(2)
+		var index := floori(marker / Section.CHUNK)
+		plot.begin_build(run, index, Grid.new(run, index * Section.CHUNK))
+		var creek := canyon.Creek.new(plot)
+		for local in range(0, Section.CHUNK, Grid.STEP):
+			var z := plot.start + local
+			var wall := canyon._section(plot, local, 1, INF, creek)
+			if absf(z - marker) <= 5.0:
+				_check(wall[0].x - Road.road_x(marker) > run.drivable_half_width + 5.25
+					and wall[canyon.RIM].y > 12.0, "Le Canyon se poursuit en laissant le panneau dégagé")
+		plot.free()
+		_check_creek(run)
+	for side: int in [-1, 1]:
+		var narrow := INF
+		var wide := 0.0
+		var openings := 0
+		for z in range(0, 2000, Grid.STEP):
+			if canyon.branch(z, side, Terrain.lap_at(z)) > 0.0:
+				openings += Grid.STEP
+			var width := canyon.width_at(z, side)
+			narrow = minf(narrow, width)
+			wide = maxf(wide, width)
+		_check(openings > 40 and openings < 100, "Une gorge secondaire de chaque côté en deux tours")
+		_check(narrow >= 5.0 and narrow < 5.5 and wide > 9.5 and wide <= 10.0,
+			"La paroi latérale oscille entre 5 et 10 m du bitume")
+
+
+func _check_creek(run: Run) -> void:
+	var canyon := Section.Population.Canyon
+	for lap in range(1, 11):
+		var start := floori((Road.z_for_lap(lap) + 360) / Section.CHUNK) * Section.CHUNK
+		var plot := {"run": run, "start": start, "CHUNK": Section.CHUNK}
+		var creek := canyon.Creek.new(plot)
+		_check(creek.end - creek.start >= 100 and creek.end - creek.start <= 250,
+			"Le ruisseau du Canyon serpente sur 100 à 250 m")
+		var seam := (floori(float(creek.start) / Section.CHUNK) + 1) * Section.CHUNK
+		plot.start = seam - Section.CHUNK
+		var near := creek._bank(plot, seam)
+		plot.start = seam
+		var next := canyon.Creek.new(plot)
+		var far := next._bank(plot, seam)
+		_check(creek.start == next.start and creek.end == next.end and creek.side == next.side,
+			"Le ruisseau reste sur la même rive entre deux tronçons")
+		for i in near.size():
+			_check(near[i] == far[i] + Vector3.FORWARD * Section.CHUNK, "Raccord des deux berges")
+		for z in range(creek.start, creek.end, creek.STEP):
+			var bank := creek._bank(plot, z)
+			var inner := bank[2] if creek.side > 0 else bank[4]
+			_check(absf(inner.x - Road.road_x(z)) > run.drivable_half_width,
+				"Le ruisseau reste hors de l’accotement")
 
 
 func _check_route(run: Run) -> void:
@@ -477,14 +537,14 @@ func _check_giant_route() -> void:
 	for entry: Dictionary in Run.Giants.ALL:
 		_check(entry.biome in Run.BIOMES and RoadView.GiantScenery.BY_ID.has(entry.id),
 			"Chaque géant possède un paysage et un décor")
-	for marker in range(1, 106):
+	for marker in range(1, 116):
 		var giant := run.giant_for_lap(marker)
 		_check((not giant.is_empty()) == (marker % 10 == 5), "Cadence des géants au tour %d" % marker)
 		if not giant.is_empty():
 			_check(run.biome_for_lap(marker) == giant.biome, "Paysage du géant au tour %d" % marker)
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
-	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth", "rabbit", "hen"]
+	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth", "rabbit", "hen", "butterfly"]
 	for i in 2 * ORDER.size():
 		var marker := 5 + 10 * i
 		_check(run.giant_for_lap(marker).get("id") == ORDER[i % ORDER.size()],
@@ -519,6 +579,8 @@ func _check_giant_route() -> void:
 	_check(run.biome == "snow" and run.giant_for_lap(85).id == "rabbit", "Le Lapin veille sur la Neige au tour 85")
 	run.start_level_test(94, 17)
 	_check(run.biome == "flowers" and run.giant_for_lap(95).id == "hen", "La Poule veille sur les Prairies fleuries au tour 95")
+	run.start_level_test(104, 17)
+	_check(run.biome == "canyon" and run.giant_for_lap(105).id == "butterfly", "Le Papillon attend dans le Canyon au tour 105")
 	_check(not run.start_giant_debug("inconnu", 42) and run.course_seed == 17, "Un identifiant invalide ne relance pas le tour")
 	var coop := CoopRun.new()
 	coop.start(11)
@@ -550,3 +612,5 @@ func _check_giant_route() -> void:
 			and player.biome_for_lap(87) == "snow", "Le Lapin reste au bon endroit après la prolongation du boss")
 		_check(player.giant_for_lap(95).is_empty() and player.giant_for_lap(97) == Run.Giants.for_level(95)
 			and player.biome_for_lap(97) == "flowers", "La Poule reste au bon endroit après la prolongation du boss")
+		_check(player.giant_for_lap(105).is_empty() and player.giant_for_lap(107) == Run.Giants.for_level(105)
+			and player.biome_for_lap(107) == "canyon", "Le Papillon du Canyon suit la prolongation du boss")

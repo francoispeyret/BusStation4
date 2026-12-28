@@ -16,6 +16,8 @@ const ATMOSPHERES: Dictionary[String, Array] = {
 		Color(0.96, 0.79, 0.86, 0.07), 0.48, 0.60, Color("#ffe1b3"), 1.03, 0.54, 1.00],
 	"forest": [Color("#78c7b3"), Color("#126879"), Color("#1b5068"), Color("#8cccb4"),
 		Color(0.63, 0.85, 0.84, 0.14), 0.75, 0.65, Color("#ffebb0"), 0.80, 1.00, 1.00],
+	"canyon": [Color("#ffcfa0"), Color("#30539b"), Color("#554184"), Color("#ffe4bb"),
+		Color(0.88, 0.69, 0.90, 0.12), 0.34, 0.62, Color("#ffd299"), 1.08, 0.74, 0.45],
 	"mesa": [Color("#ffaf83"), Color("#574672"), Color("#583768"), Color("#f8a78d"),
 		Color(0.93, 0.69, 0.82, 0.11), 0.66, 0.60, Color("#ffc28b"), 1.16, 0.80, 0.46],
 	"desert": [Color("#ffc89a"), Color("#93637e"), Color("#8a566c"), Color("#ffd5a1"),
@@ -109,7 +111,7 @@ func sample(run: Run, showroom: bool) -> void:
 
 
 static func _land_weights(biome: String) -> Vector4:
-	return Vector4(float(biome == "forest"), float(biome == "mesa"), float(biome == "desert"), float(biome == "village"))
+	return Vector4(float(biome == "forest"), float(biome in ["mesa", "canyon"]), float(biome == "desert"), float(biome == "village"))
 
 static func _coast_weights(biome: String) -> Vector4:
 	return Vector4(float(biome == "beach"), float(biome == "bridge"), float(biome == "snow"), float(biome == "city"))

@@ -5,20 +5,22 @@ extends RefCounted
 const Road = preload("res://arcade/road.gd")
 const Median := preload("res://arcade/median.gd")
 const NAMES := {"hills":"Collines", "flowers":"Prairies fleuries", "village":"Village", "forest":"Forêt", "mesa":"Mésa",
-	"desert":"Désert", "beach":"Plage", "bridge":"Pont", "city":"Grande ville", "snow":"Neige"}
+	"desert":"Désert", "beach":"Plage", "bridge":"Pont", "city":"Grande ville", "snow":"Neige", "canyon":"Canyon"}
 ## Pigment de base, ombre colorée et glacis clair de chaque paysage.
 const PIGMENTS := {
 	"hills": [Color("#829856"), Color("#32725f"), Color("#e1b45e")],
 	"flowers": [Color("#87af56"), Color("#32795e"), Color("#e6c46c")],
 	"village": [Color("#a6a776"), Color("#67816d"), Color("#d9ba84")],
 	"forest": [Color("#477550"), Color("#184545"), Color("#b6bf5a")],
+	"canyon": [Color("#da8862"), Color("#914860"), Color("#ffc183")],
 	"mesa": [Color("#bd7464"), Color("#834963"), Color("#efa979")],
 	"desert": [Color("#d6a36f"), Color("#a66770"), Color("#f3cd87")],
 	"beach": [Color("#dbb78c"), Color("#aa747a"), Color("#efd3a7")],
 	"city": [Color("#9197a1"), Color("#625a73"), Color("#bdb1b5")],
 	"snow": [Color("#c6dce1"), Color("#7697b4"), Color("#f5edde")],
 }
-const VERGE := {"hills":Color("#a7aa72"), "flowers":Color("#aabb68"), "village":Color("#cbb89c"), "forest":Color("#89936c"), "mesa":Color("#d8a47f"),
+const VERGE := {"hills":Color("#a7aa72"), "flowers":Color("#aabb68"), "village":Color("#cbb89c"),
+	"forest":Color("#89936c"), "mesa":Color("#d8a47f"), "canyon":Color("#df9d69"),
 	"desert":Color("#e3bf8e"), "beach":Color("#ddbb91"), "bridge":Color("#a7b9b8"), "city":Color("#b9b3b8"), "snow":Color("#dbe7e9")}
 const SHOULDER := {"village":6.0, "bridge":4.33, "city":6.90, "snow":1.16}
 const SOFT_SHOULDERS := Median.BIOMES
