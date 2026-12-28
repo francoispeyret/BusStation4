@@ -36,9 +36,9 @@ func _check_size(popup: PickupPopup) -> void:
 	var ratio := 0.8 * minf(root.size.x / 1280.0, root.size.y / 720.0)
 	_check(absf(rect.position.x - 32.0 * ratio) < 1.0 and absf(rect.get_center().y - root.size.y * 0.5) < 1.0,
 		"Icône à mi-hauteur, alignée à gauche en %s" % root.size)
-	var previous := minf(minf(root.size.x / 6.0, root.size.y / 3.0), 400.0)
-	_check(absf(rect.size.x - previous * 0.20 * 0.8) < 0.5 and is_equal_approx(rect.size.x, rect.size.y),
-		"Icône compacte en %s · %.2f px" % [root.size, rect.size.x])
+	var expected := minf(root.size.x / 8.0, root.size.y * 0.45)
+	_check(absf(rect.size.x - expected) < 0.5 and is_equal_approx(rect.size.x, rect.size.y),
+		"Icône en %s · %s px, carré de %.2f px attendu" % [root.size, rect.size, expected])
 
 
 func _check_reveal(game, run: Run, popup: PickupPopup) -> void:
@@ -161,7 +161,7 @@ func _test() -> void:
 		root.borderless = true
 		root.position = Vector2i.ZERO
 	for resolution in [Vector2i(660, 384), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(2560, 720),
-			Vector2i(2560, 1440), Vector2i(3840, 2160)]:
+			Vector2i(2560, 1440), Vector2i(3840, 720), Vector2i(3840, 2160)]:
 		root.size = resolution
 		await process_frame
 		await process_frame
