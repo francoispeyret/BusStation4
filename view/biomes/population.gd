@@ -4,13 +4,14 @@ extends "res://view/biomes/scenery_plot.gd"
 
 const CityPopulation := preload("res://view/biomes/city_population.gd")
 const VillagePopulation := preload("res://view/biomes/village_population.gd")
+const FlowerPopulation := preload("res://view/biomes/flower_population.gd")
 const WildPopulation := preload("res://view/biomes/wild_population.gd")
 const CoastPopulation := preload("res://view/biomes/coast_population.gd")
 const GwenForest := preload("res://view/gwen_forest.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const GROUPS_PER_STEP := 8
 const MEDIAN_PLANTS := {
-	"hills": "meadow_bloom", "forest": "fern_bank", "mesa": "mesa_scrub",
+	"hills": "meadow_bloom", "flowers": "meadow_bloom", "forest": "fern_bank", "mesa": "mesa_scrub",
 	"desert": "dune_grass", "beach": "sea_pink", "snow": "snow_grass",
 }
 
@@ -55,6 +56,7 @@ func _place_theme() -> void:
 	else:
 		match _theme:
 			"hills": await WildPopulation.hills(self)
+			"flowers": await FlowerPopulation.populate(self)
 			"village": await VillagePopulation.populate(self)
 			"forest": await WildPopulation.forest(self)
 			"mesa": await WildPopulation.mesa(self)
@@ -165,7 +167,7 @@ func animate(time: float, reduced_motion: bool) -> void:
 		grid.giant_site.sample(time, reduced_motion)
 	if absf(run.road_z - (start + CHUNK * 0.5)) > 191.0:
 		return
-	if _sails:
-		_sails.rotation.z = 0.63 if reduced_motion else 0.63 - time * 0.51
+	for sails in _sails:
+		sails.rotation.z = 0.63 if reduced_motion else 0.63 - time * 0.51
 	for actor in _animated:
 		actor.animate(0.0 if reduced_motion else time, grid)

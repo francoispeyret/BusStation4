@@ -29,6 +29,7 @@ func _initialize() -> void:
 	_check_natural_shoulders()
 	_check_median()
 	_check_transitions()
+	_check_stream_banks()
 	_check_route(run)
 	_check_giant_route()
 	_check_first_marker(run)
@@ -114,7 +115,7 @@ func _check_natural_shoulders() -> void:
 	for wide: bool in [false, true]:
 		var run := Run.new(false, false, wide)
 		run.start(27)
-		for biome: String in ["hills", "forest", "mesa", "desert", "beach", "snow"]:
+		for biome: String in ["hills", "flowers", "forest", "mesa", "desert", "beach", "snow"]:
 			run.set_route([biome])
 			var section := Section.new()
 			section.build(run, INDEX, paint)
@@ -193,6 +194,23 @@ func _check_median() -> void:
 			"Le terre-plein conserve son maillage en préparation progressive")
 		staged.free()
 		section.free()
+
+
+func _check_stream_banks() -> void:
+	for wide: bool in [false, true]:
+		var run := Run.new(false, false, wide)
+		run.start(27)
+		run.set_route(["flowers", "flowers"])
+		var grid := Grid.new(run, 4 * Section.CHUNK)
+		for bank: int in [-1, 1]:
+			for offset: float in [19.0, 27.0, 36.0]:
+				var z := Terrain.stream_z(bank * offset, grid.start)
+				var lateral := bank * (offset + run.road_half_width - Road.ROAD_HALF_WIDTH)
+				_check(grid.is_wet("flowers", Road.road_x(z) + lateral, z), "La rivière traverse les prairies")
+				_check(not grid.is_wet("flowers", Road.road_x(z) + bank * run.drivable_half_width, z),
+					"La chaussée et l’accotement restent au sec")
+				for edge: float in [z - 10.0, z + 10.0]:
+					_check(not grid.is_wet("flowers", Road.road_x(edge) + lateral, edge), "Le ruisseau reste entre ses rives")
 
 
 func _check_transitions() -> void:
@@ -466,7 +484,7 @@ func _check_giant_route() -> void:
 			_check(run.biome_for_lap(marker) == giant.biome, "Paysage du géant au tour %d" % marker)
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
-	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth", "rabbit"]
+	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth", "rabbit", "hen"]
 	for i in 2 * ORDER.size():
 		var marker := 5 + 10 * i
 		_check(run.giant_for_lap(marker).get("id") == ORDER[i % ORDER.size()],
@@ -499,6 +517,8 @@ func _check_giant_route() -> void:
 	tower.free()
 	run.start_level_test(84, 17)
 	_check(run.biome == "snow" and run.giant_for_lap(85).id == "rabbit", "Le Lapin veille sur la Neige au tour 85")
+	run.start_level_test(94, 17)
+	_check(run.biome == "flowers" and run.giant_for_lap(95).id == "hen", "La Poule veille sur les Prairies fleuries au tour 95")
 	_check(not run.start_giant_debug("inconnu", 42) and run.course_seed == 17, "Un identifiant invalide ne relance pas le tour")
 	var coop := CoopRun.new()
 	coop.start(11)
@@ -528,3 +548,5 @@ func _check_giant_route() -> void:
 			"Les deux pilotes retrouvent le Papillon après la prolongation du boss")
 		_check(player.giant_for_lap(85).is_empty() and player.giant_for_lap(87) == Run.Giants.for_level(85)
 			and player.biome_for_lap(87) == "snow", "Le Lapin reste au bon endroit après la prolongation du boss")
+		_check(player.giant_for_lap(95).is_empty() and player.giant_for_lap(97) == Run.Giants.for_level(95)
+			and player.biome_for_lap(97) == "flowers", "La Poule reste au bon endroit après la prolongation du boss")

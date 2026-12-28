@@ -4,11 +4,12 @@ extends RefCounted
 
 const Road = preload("res://arcade/road.gd")
 const Median := preload("res://arcade/median.gd")
-const NAMES := {"hills":"Collines", "village":"Village", "forest":"Forêt", "mesa":"Mésa",
+const NAMES := {"hills":"Collines", "flowers":"Prairies fleuries", "village":"Village", "forest":"Forêt", "mesa":"Mésa",
 	"desert":"Désert", "beach":"Plage", "bridge":"Pont", "city":"Grande ville", "snow":"Neige"}
 ## Pigment de base, ombre colorée et glacis clair de chaque paysage.
 const PIGMENTS := {
 	"hills": [Color("#829856"), Color("#32725f"), Color("#e1b45e")],
+	"flowers": [Color("#87af56"), Color("#32795e"), Color("#e6c46c")],
 	"village": [Color("#a6a776"), Color("#67816d"), Color("#d9ba84")],
 	"forest": [Color("#477550"), Color("#184545"), Color("#b6bf5a")],
 	"mesa": [Color("#bd7464"), Color("#834963"), Color("#efa979")],
@@ -17,7 +18,7 @@ const PIGMENTS := {
 	"city": [Color("#9197a1"), Color("#625a73"), Color("#bdb1b5")],
 	"snow": [Color("#c6dce1"), Color("#7697b4"), Color("#f5edde")],
 }
-const VERGE := {"hills":Color("#a7aa72"), "village":Color("#cbb89c"), "forest":Color("#89936c"), "mesa":Color("#d8a47f"),
+const VERGE := {"hills":Color("#a7aa72"), "flowers":Color("#aabb68"), "village":Color("#cbb89c"), "forest":Color("#89936c"), "mesa":Color("#d8a47f"),
 	"desert":Color("#e3bf8e"), "beach":Color("#ddbb91"), "bridge":Color("#a7b9b8"), "city":Color("#b9b3b8"), "snow":Color("#dbe7e9")}
 const SHOULDER := {"village":6.0, "bridge":4.33, "city":6.90, "snow":1.16}
 const SOFT_SHOULDERS := Median.BIOMES
@@ -28,8 +29,8 @@ const GROUND_BEND_START := 24.0
 const BEND_MARGIN := 48.0
 const LAND_PIGMENT := 0.6
 const WATER_PIGMENT := 0.25
-const SHORE_BIOMES := ["mesa", "desert", "beach"]
-const WATER_LEVELS := {"mesa": -0.68, "desert": -0.58, "beach": -1.70, "bridge": -4.4}
+const SHORE_BIOMES := ["flowers", "mesa", "desert", "beach"]
+const WATER_LEVELS := {"flowers": -0.46, "mesa": -0.68, "desert": -0.58, "beach": -1.70, "bridge": -4.4}
 const TRANSITION := 32.0
 
 ## Un tronçon de 72 m ne peut rencontrer qu'une seule borne. Le terrain, les
@@ -132,15 +133,24 @@ static func lake(x: float, z: float) -> float:
 static func oasis(x: float, z: float) -> float:
 	return basin(x, z, 432, 180, 26, 14, 29)
 
+static func stream_z(x: float, z: float) -> float:
+	var bend := 4.0 * sin(x * 0.12) + 1.7 * sin(x * 0.23)
+	return 324.0 + 720.0 * roundf((z - 324.0) / 720.0) + bend
+
 static func height(biome: String, x: float, z: float, transition: Transition = null) -> float:
 	var h := 0.0
 	match biome:
-		"hills", "forest":
+		"hills", "flowers", "forest":
 			var side := signf(x)
 			var ridge := 4.8 + 2.4 * sin(z * 0.030 + side * 1.5) + 1.4 * cos(z * 0.018 + x * 0.040) + 0.9 * sin(z * 0.048 - x * 0.024)
 			var crest := 1.0 - absf(sin(z * 0.032 - x * 0.057 + side * 2.4))
 			h = smoothstep(8.5, 42, absf(x)) * ridge + smoothstep(23, 72, absf(x)) * crest * crest * 9.0
-			if biome == "forest":
+			if biome == "flowers":
+				# Les champs s’étagent sur une pente douce, avant les collines.
+				var slope := smoothstep(13.0, 50.0, absf(x)) * (3.4 + 0.9 * sin(z * 0.05 + side))
+				h = lerpf(slope, h, smoothstep(41.0, 68.0, absf(x)))
+				h = _shore_height(-shore_distance(biome, x, z, null, transition), WATER_LEVELS.flowers, h, 5.0, 0.4)
+			elif biome == "forest":
 				var slope := 0.55 + 0.45 * sin(z * 0.062 + side * 2.0)
 				h += smoothstep(13.0, 38.0, absf(x)) * (2.1 + 6.4 * slope)
 		"village":
@@ -195,6 +205,12 @@ static func water_level(biome: String, z: float, run) -> float:
 ## permet d'écarter les facettes qui n'approchent pas le contour du bassin.
 static func shore_distance(biome: String, x: float, z: float, shoreline = null, transition: Transition = null) -> float:
 	match biome:
+		"flowers":
+			# Le ruisseau serpente de part et d’autre du remblai de la route.
+			var distance := minf(4.2 - absf(z - stream_z(x, z)), absf(x) - 14.5)
+			if transition:
+				distance = minf(distance, absf(z - transition.marker) - 12.0)
+			return distance
 		"mesa":
 			var distance := (1.03 - lake(x, z)) * 9.0
 			return maxf(distance, shoreline.shore_distance(x, z)) if shoreline else distance
@@ -227,6 +243,11 @@ static func surface(biome: String, x: float, z: float, normal := Vector3.UP, fle
 	glaze += 0.18 * cos(x * 0.045 - z * 0.073) + 0.25 * (fleck - 0.5)
 	glaze += normal.dot(Vector3(-0.78, 0.0, 0.35))
 	match biome:
+		"flowers":
+			if water:
+				var depth := shore_distance(biome, x, z)
+				return _water(Color("#25849b"), Color("#8fd3b5"), 1.0 - smoothstep(0.0, 4.0, depth), fleck)
+			glaze += 0.22 * sin(x * 0.34 - z * 0.08)
 		"hills":
 			var crop := 0.91 * sin(z * 0.078 - x * 0.087) + 0.39 * cos(x * 0.18)
 			var strips := smoothstep(-0.02, 0.06, crop) * smoothstep(9.8, 21.0, absf(x))

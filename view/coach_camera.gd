@@ -18,7 +18,7 @@ var _shot_sequence := -1
 var _shot_time := 0.0
 var _whale_phase := -1.0
 var _moth_shot := false
-var _rabbit_shot := false
+var _hill_shot := false
 var coach: Node3D
 var daylight: Daylight
 var _garage_padlock: GaragePadlock
@@ -42,20 +42,20 @@ func update_pan(run: Run, new_course: bool, showroom: bool, reduced_motion: bool
 	var target := 0.0
 	# Un changement d’option pendant la pause ne doit pas relancer
 	# le panoramique latéral à la reprise.
-	if reduced_motion and (_whale_phase >= 0.0 or _moth_shot or _rabbit_shot):
+	if reduced_motion and (_whale_phase >= 0.0 or _moth_shot or _hill_shot):
 		giant_shot = 0.0
 	_whale_phase = -1.0
 	_moth_shot = false
-	_rabbit_shot = false
+	_hill_shot = false
 	var marker := run.road_lap()
 	var giant := run.giant_for_lap(marker)
 	if not showroom and not reduced_motion and not giant.is_empty():
 		var ahead := Run.Giants.center_metres(marker) - Road.metres_at_z(run.course_z())
 		var approach := 1.0 - smoothstep(44.0, 204.0, ahead)
-		_rabbit_shot = giant.id == "rabbit"
+		_hill_shot = giant.id in ["rabbit", "hen"]
 		if giant.id == "whale":
 			_whale_phase = clampf(Whale.phase(ahead), 0.0, 1.0)
-		if _whale_phase >= 0.0 or _rabbit_shot:
+		if _whale_phase >= 0.0 or _hill_shot:
 			approach = 1.0 - smoothstep(85.0, 225.0, ahead)
 		if giant.id == "moth":
 			_moth_shot = true
@@ -191,8 +191,8 @@ func _frame_giant(run: Run, pivot: Vector3, aspect: float, angle: float, pitch: 
 	var panorama := pivot + Vector3(-side * 7.0, _chase.height + 5.2, _chase.back + 25.0)
 	var pan := lerpf(0.39, 0.51, smoothstep(0.6, 1.5, aspect))
 	var elevation := 0.13
-	if _rabbit_shot:
-		# Conserver la chaussée sous les oreilles et dégager le haut du ciel.
+	if _hill_shot:
+		# Conserver la chaussée sous le talus et dégager le haut du ciel.
 		pan = lerpf(0.55, 0.51 if _chase.wide else 0.45, smoothstep(1.35, 1.77, aspect))
 		panorama.z += 4.5
 		elevation = 0.065
@@ -222,7 +222,7 @@ func _frame_giant(run: Run, pivot: Vector3, aspect: float, angle: float, pitch: 
 	fov = lerpf(fov, rad_to_deg(2 * atan(field * maxf(1.0, 1.08 / aspect))), amount)
 	var bearing := lerpf(angle, side * pan, amount)
 	var facing := Vector3(sin(bearing), 0.0, -cos(bearing))
-	var lift := 1.0 - pow(1.0 - amount, 3.0) if (_whale_phase >= 0.0 or _rabbit_shot) else amount
+	var lift := 1.0 - pow(1.0 - amount, 3.0) if (_whale_phase >= 0.0 or _hill_shot) else amount
 	pitch = lerpf(pitch, elevation, lift)
 	look_at(position + facing - Vector3.UP * tan(pitch))
 	return facing

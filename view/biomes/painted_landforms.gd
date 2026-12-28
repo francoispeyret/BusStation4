@@ -10,7 +10,7 @@ const PAINT := preload("res://view/biomes/course_paint.tres")
 const SIDES := 10
 # La couleur du rebord se lit de loin, même sur la face qui reste à l’ombre.
 const RIMS := {
-	"hills": Color("#a5c363"), "village": Color("#c1bd72"), "forest": Color("#69a58a"),
+	"hills": Color("#a5c363"), "flowers": Color("#a8c976"), "village": Color("#c1bd72"), "forest": Color("#69a58a"),
 	"mesa": Color("#ffb164"), "desert": Color("#ffce88"), "beach": Color("#9fc65d"),
 	"bridge": Color("#8cc462"), "snow": Color("#edf8fd"),
 }
@@ -19,6 +19,7 @@ const PAINT_DIRECTION := Vector3(-0.49, 0.61, 0.62)
 # Ombre, pied, roche, lumière, crête.
 const PIGMENTS := {
 	"hills": [Color("#293c65"), Color("#287a65"), Color("#52756d"), Color("#a6bb71"), Color("#ca9da2")],
+	"flowers": [Color("#354969"), Color("#488760"), Color("#628b73"), Color("#bed36f"), Color("#eca394")],
 	"village": [Color("#494063"), Color("#63836e"), Color("#8b7381"), Color("#d1a26d"), Color("#e8b897")],
 	"forest": [Color("#233453"), Color("#1c6560"), Color("#355b6f"), Color("#75a294"), Color("#8c91b4")],
 	"mesa": [Color("#532f59"), Color("#a45362"), Color("#bf635d"), Color("#f4af70"), Color("#ffd78b")],
@@ -31,6 +32,7 @@ const PIGMENTS := {
 # Distance à la route, hauteur moyenne, rayon latéral et rayon longitudinal.
 const BANKS := {
 	"hills": Vector4(73.0, 26.0, 33.0, 28.0),
+	"flowers": Vector4(84.0, 25.0, 32.0, 28.0),
 	"village": Vector4(113.0, 19.0, 25.0, 25.0),
 	"forest": Vector4(76.0, 49.0, 24.0, 25.0),
 	"mesa": Vector4(97.0, 49.0, 25.0, 23.0),
@@ -97,7 +99,7 @@ static func _append_peak(surface: SurfaceTool, grid: Grid, length: int, biome: S
 	var marine := biome in ["beach", "bridge"]
 	var shelf := (marine and taper < 0.5) or biome == "mesa"
 	var glacier := biome == "snow"
-	var rolling := biome == "desert" or biome == "hills"
+	var rolling := biome in ["hills", "flowers", "desert"]
 	var crown: Color = RIMS[biome]
 	var rings: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(),
 		PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
@@ -133,7 +135,7 @@ static func _append_peak(surface: SurfaceTool, grid: Grid, length: int, biome: S
 		if glacier and layer >= 3:
 			tint = Color("#b4cbe3") if layer == 3 else crown
 		elif rolling:
-			tint = pigments[1] if biome == "hills" else pigments[3]
+			tint = pigments[3] if biome == "desert" else pigments[1]
 		elif layer == 3 and shelf:
 			tint = pigments[3]
 		elif layer == 4:
@@ -143,7 +145,7 @@ static func _append_peak(surface: SurfaceTool, grid: Grid, length: int, biome: S
 			_face(surface, foot, dimensions.y, pigments, rng, low[i], low[j], high[j], tint)
 			_face(surface, foot, dimensions.y, pigments, rng, low[i], high[j], high[i], tint)
 	if rolling:
-		crown = pigments[1] if biome == "hills" else pigments[3]
+		crown = pigments[3] if biome == "desert" else pigments[1]
 	var top := rings[-1]
 	for i in SIDES:
 		_face(surface, foot, dimensions.y, pigments, rng, top[i], top[(i + 1) % SIDES], tip, crown.lightened(0.14))

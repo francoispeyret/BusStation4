@@ -16,13 +16,14 @@ const EXCURSIONS := {
 	"soar": Vector3(2.3, 0.75, 4.5),
 	"glide": Vector3(1.9, 0.66, 2.35),
 	"dart": Vector3(2.2, 0.65, 2.75),
+	"flutter": Vector3(0.55, 0.47, 0.75),
 	"sail": Vector3(1.60, 0.18, 4.2),
 	"swim": Vector3(1.6, 0.68, 3.5),
 	"bob": Vector3(0.14, 0.19, 0.20),
 	"ski": Vector3(0.74, 0.07, 3.8),
 	"hop": Vector3(0.22, 0.29, 1.50),
 }
-const TURNING := ["stroll", "walk", "prowl", "desert_walk", "soar", "glide", "dart", "ski", "hop", "crawl", "swim"]
+const TURNING := ["stroll", "walk", "prowl", "desert_walk", "soar", "glide", "dart", "flutter", "ski", "hop", "crawl", "swim"]
 
 var motion: String
 var phase: float
@@ -35,6 +36,7 @@ var body_scale := 1.0
 var on_water: bool
 
 var body: MeshInstance3D
+var _second_wing: MeshInstance3D
 var puppet: Pose
 var _last_time := -INF
 var _pedestrian := false
@@ -54,6 +56,9 @@ func setup(key: String, prop: Mesh) -> void:
 	body.extra_cull_margin = 48.0
 	if elevation > 0.25:
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if motion == "flutter":
+		_second_wing = body.duplicate()
+		add_child(_second_wing)
 
 func _enter_tree() -> void:
 	# La peau vient d'être associée au squelette. Réappliquer la pose préchargée.
@@ -126,6 +131,15 @@ func animate(t: float, grid: TerrainGrid) -> void:
 			heading += 0.29 * sin(sweep)
 			stride = smoothstep(0.0, 0.55, absf(cos(sweep)))
 			distance = x
+		"flutter":
+			var turn := t * 1.12 + p
+			x = reach.x * cos(turn)
+			z = reach.z * sin(turn)
+			y = 0.18 * sin(2.8 * t + p) + 0.05 * cos(5.5 * t + p)
+			heading = atan2(-reach.x * sin(turn), reach.z * cos(turn))
+			var flap := 0.46 + 0.69 * sin(22.0 * t + p)
+			body.rotation.z = flap
+			_second_wing.basis = Basis(Vector3.BACK, -flap) * Basis.FLIP_X
 		"soar", "glide", "dart":
 			var speed := 0.89 if motion == "dart" else 0.39
 			var track := t * speed + p

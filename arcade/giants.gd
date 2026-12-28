@@ -14,6 +14,7 @@ const ALL := [
 	{"id": "whale", "title": "La Baleine", "biome": "bridge", "side": -1, "preview_hour": 20.0},
 	{"id": "moth", "title": "Le Papillon de nuit", "biome": "city", "side": 1, "preview_hour": 21.65},
 	{"id": "rabbit", "title": "Le Lapin", "biome": "snow", "side": 1, "preview_hour": 0.0},
+	{"id": "hen", "title": "La Poule", "biome": "flowers", "side": -1, "preview_hour": 10.0},
 ]
 
 
