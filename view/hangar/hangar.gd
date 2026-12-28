@@ -211,6 +211,10 @@ func finish_motion() -> void:
 
 
 func _process(delta: float) -> void:
+	advance_motion(delta)
+
+
+func advance_motion(delta: float) -> void:
 	if not _pending:
 		_inspection = move_toward(_inspection, _target, 3.5 * delta)
 		_present()
@@ -285,6 +289,10 @@ func kick_lamp(index: int, direction: float) -> void:
 func reset_lamps() -> void:
 	_lamps.reset()
 	_redraw()
+
+
+func advance_lamps(frames: int) -> void:
+	_lamps.advance_hanging(frames)
 
 
 func _spot(source: Vector3, target: Vector3, color: Color, power: float, angle: float, shadows: bool) -> SpotLight3D:

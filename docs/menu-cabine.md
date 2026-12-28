@@ -20,7 +20,7 @@ Le pare-brise laisse environ 80 % de l’écran au paysage et à la route. Le vo
 | Tableau de bord, moitié droite | **jouer** en orange au-dessus de **coop** en bleu. Les icônes à une et deux personnes distinguent les modes. Le petit dossier de chaque ligne ouvre les sauvegardes correspondantes. |
 | À côté des départs | **Garage** au-dessus de **Hangar**, puis **Réglages** au-dessus de **+** et de la touche rouge **Quitter**. La pastille des points disponibles flotte sur le coin supérieur droit de Garage sans élargir le bouton. |
 
-La touche **+** fait glisser deux rangées de boutons. **Cinématique**, **Aide** et **Mises à jour** occupent la première. **Crédits** et la flèche de retour prennent la seconde. La touche rouge reste à sa place. **Réglages → Performances** ouvre la mesure sur six paysages.
+La touche **+** fait glisser deux rangées de boutons. **Cinématique**, **Aide** et **Mises à jour** occupent la première. **Crédits** et la flèche de retour prennent la seconde. La touche rouge reste à sa place. **Réglages → Performances** permet de mesurer la fluidité sur cinq paysages, puis dans le Hangar et le Garage.
 
 Les fenêtres de l’accueil utilisent la grande feuille du classement. Le titre, les boutons et les données suivent le papier pendant son ouverture. Les pages liées, comme les commandes depuis l’aide, se succèdent sur la feuille dépliée. Le bouton **Retour** remonte d’une page puis replie la pochette. Le formulaire de profil, les postes de l’atelier et les fenêtres de pause ou de bilan utilisent le même modèle devant leur propre décor.
 

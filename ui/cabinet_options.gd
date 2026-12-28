@@ -207,7 +207,7 @@ func _on_volume_changed(value: float) -> void:
 func graphics_settings() -> Dictionary:
 	var v := _store.values
 	return {"detail": v.detail, "resolutionScale": v.resolutionScale, "targetFps": v.targetFps,
-		"msaa": v.msaa, "msaaSamples": _msaa_samples()}
+		"msaa": v.msaa, "msaaSamples": _msaa_samples(), "reducedMotion": v.reduced_motion}
 
 
 # Comme au Hangar, la fusée et les autres pouvoirs sans verrou sont disponibles d’office.

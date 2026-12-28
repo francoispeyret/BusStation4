@@ -40,7 +40,7 @@ Le bouton **+** fait glisser les touches du tableau de bord pour afficher **Cin�
 
 En pause (**P** ou **Échap**) et en fin de course, ouvrez **Commandes** pour consulter les raccourcis du clavier ou de la manette et modifier les touches du clavier. **Plus** donne accès à l’aide, aux crédits et au bouton **Quitter**.
 
-Les menus se déplient sur la pochette du classement. Dans **Réglages**, choisissez **Performances** pour tester six paysages en deux minutes, puis consulter ou enregistrer le rapport. Cette option est disponible à l’accueil, en pause et au bilan d’une partie solo. **Retour** ramène aux réglages.
+Les menus se déplient sur la pochette du classement. Dans **Réglages**, choisissez **Performances** pour lancer le test de deux minutes, puis consulter ou enregistrer le rapport des sept étapes. Cette option est disponible à l’accueil, en pause et au bilan d’une partie solo. **Retour** ramène aux réglages.
 
 Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revoir le montage de la version 0.92.0 en temps réel. Vous pouvez aussi le lancer pendant une pause en solo ou en coop. Pour revenir aux crédits, appuyez sur **Échap**, utilisez la touche de retour de la manette ou cliquez avec la souris. La musique suit le volume **Musique** des réglages audio.
 
@@ -332,7 +332,9 @@ Dans **Réglages → Affichage**, l’**anticrénelage (MSAA)** lisse les contou
 
 Pour gagner en fluidité, gardez la **résolution 3D à 1×** et essayez le MSAA 2×. Si votre carte graphique le permet, comparez le rendu en résolution 2× dans le menu **Réglages → Performances**.
 
-Le rapport du benchmark indique la version du jeu et le moteur de rendu. Le 99ᵉ percentile et le nombre d’images qui dépassent le budget de 30 images/s permettent de repérer des saccades que la moyenne masque. Voir le [bilan de stabilisation de la version 0.86.0](docs/stabilisation-0.86.0.md).
+Le test dure deux minutes. Après cinq paysages de 20 secondes, il passe 10 secondes au **Hangar** et 10 secondes au **Garage**. Le plateau tourne, la livrée change et deux bus se relaient. La caméra suit ensuite les pneus, le moteur et la cabine sous les lampes en mouvement. Le test rejoue ces interactions automatiquement et conserve le bus et les personnalisations du joueur.
+
+Le rapport du benchmark distingue les sept étapes et indique la version du jeu et le moteur de rendu. Le 99ᵉ percentile et le nombre d’images qui dépassent le budget de 30 images/s permettent de repérer des saccades que la moyenne masque. Voir le [bilan de stabilisation de la version 0.86.0](docs/stabilisation-0.86.0.md).
 
 ## Technique
 
