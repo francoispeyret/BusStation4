@@ -437,6 +437,16 @@ func _check_inertia(panel: Control, scene: Node3D, center: Vector2, motion: Chec
 	scene.reset_view()
 
 
+func _dust_positions(scene: Node3D) -> PackedVector3Array:
+	var positions := PackedVector3Array()
+	for cloud: MultiMeshInstance3D in scene.find_children("*", "MultiMeshInstance3D", true, false):
+		var paint := cloud.material_override as ShaderMaterial
+		if paint and paint.shader == preload("res://view/hangar/poussiere.gdshader"):
+			for i in cloud.multimesh.instance_count:
+				positions.append(cloud.to_global(cloud.multimesh.get_instance_transform(i).origin))
+	return positions
+
+
 func _check_turntable(panel: Control, scene: Node3D, motion: CheckButton) -> void:
 	var deck: MeshInstance3D = scene.turntable
 	var pivot: Vector3 = scene.coach.position
@@ -458,6 +468,8 @@ func _check_turntable(panel: Control, scene: Node3D, motion: CheckButton) -> voi
 	_click(panel.back)
 	_drag(center, center - offset * 2.0, true)
 	_check(is_equal_approx(deck.rotation.y, -angle), "Le doigt tourne le plateau dans l’autre sens")
+	var dust := _dust_positions(scene)
+	_check(not dust.is_empty(), "Des grains de poussière flottent dans le hangar")
 	for i in scene.LIGHTS.size():
 		var lamp: Vector3 = scene.lamp_center(i)
 		var pin: Vector3 = scene.lamp_anchor(i)
@@ -467,6 +479,7 @@ func _check_turntable(panel: Control, scene: Node3D, motion: CheckButton) -> voi
 			scene._lamps._process(1.0 / 30)
 		_check(absf(scene.lamp_center(i).x - lamp.x) > .3 and pin == scene.lamp_anchor(i)
 			and is_equal_approx(deck.rotation.y, -angle), "La suspension %d oscille indépendamment du plateau" % i)
+		_check(_dust_positions(scene) == dust, "La suspension %d n’entraîne pas la poussière" % i)
 		scene.reset_lamps()
 	_click(panel.rack.hooks[1])
 	_check(is_equal_approx(deck.rotation.y, -angle), "Aucun saut à la sélection d’une autre clé")
