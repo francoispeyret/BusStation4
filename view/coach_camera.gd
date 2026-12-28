@@ -60,7 +60,8 @@ func update_pan(run: Run, new_course: bool, showroom: bool, reduced_motion: bool
 		if giant.id == "moth":
 			_moth_shot = true
 			approach = 1.0 - smoothstep(45.0, 219.0, ahead)
-		var departure := smoothstep(-110.0, 0.0, ahead)
+		# La Baleine termine sa plongée après le passage du bus au centre.
+		var departure := smoothstep(-110.0, -12.0 if _whale_phase >= 0.0 else 0.0, ahead)
 		target = giant.side * approach * departure
 	# Le jeu peut redessiner plusieurs fois le même instant. La vitesse du
 	# turbo ou de la fusée ne raccourcit jamais la durée de la transition.
@@ -199,16 +200,25 @@ func _frame_giant(run: Run, pivot: Vector3, aspect: float, angle: float, pitch: 
 		# La fusée peut arriver à hauteur du talus avant la fin du recul.
 		field *= (1.0 + 0.75 * (1.0 - amount)) * maxf(1.0, 1.58 / maxf(aspect, 1.08))
 	if _whale_phase >= 0.0:
-		# Balayer de gauche à droite sans changer le signe du recul.
-		var follow := smoothstep(0.17, 0.9, _whale_phase)
+		# Le bus avance sous le plan du saut. Prendre du recul à la descente
+		# pour garder la queue et le point de plongée dans le cadre.
+		var follow := smoothstep(0.32, 1.0, _whale_phase)
+		var dive := smoothstep(0.44, 0.94, _whale_phase)
 		var crest := pow(sin(PI * _whale_phase), 2.0)
-		pan = lerpf(0.40, -0.58, follow)
-		panorama = pivot + Vector3(6.0 - 14.0 * follow, _chase.height + 2.0, _chase.back + 25.0)
-		elevation = 0.22 - 0.26 * crest
+		pan = lerpf(0.30, -0.39, follow)
+		var back := _chase.back + 25.0 + 32.0 * dive
+		if _chase.wide:
+			# Compenser la moitié de l’avance commune des bus. Un recul complet
+			# dévoilerait le bord du tronçon précédent sur les écrans larges.
+			var advance := maxf(0.0, run.road_z - pivot.z - run.course_z())
+			back += advance * dive * 0.5
+		panorama = pivot + Vector3(6.0 + 6.0 * follow, _chase.height + 2.0, back)
+		elevation = 0.16 * (1.0 - crest)
+		field *= lerpf(0.82, 1.0, dive)
 		# Si la fusée devance le recul, élargir le champ au sommet
 		# plutôt que d’accélérer le déplacement de la caméra.
 		field *= 1.0 + 1.5 * (1.0 - amount) * crest
-		field *= maxf(1.0, 1.45 / maxf(aspect, 1.08))
+		field *= maxf(1.0, (1.72 if _chase.wide else 1.45) / maxf(aspect, 1.08))
 	if _moth_shot:
 		# En ville, suivre aussi le virage derrière les bus pour ne pas
 		# reculer dans les immeubles du trottoir opposé.
