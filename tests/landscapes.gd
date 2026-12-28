@@ -43,10 +43,14 @@ func _check_road_shapes() -> void:
 	var straights := 0
 	var tight_left := 0
 	var tight_right := 0
+	var s_left := 0
+	var s_right := 0
+	var double_left := 0
+	var double_right := 0
 	for section in Road.SECTION_COUNT:
 		var center := (section + 0.5) * Road.SECTION_METRES
 		var slope := Road.road_slope(center)
-		var slope_change := Road.road_slope(center + 0.5) - Road.road_slope(center - 0.5)
+		var slope_change := _slope_change(center)
 		if absf(slope_change) < 1e-9:
 			straights += 1
 			var span := Road.SECTION_METRES * 0.4
@@ -60,8 +64,24 @@ func _check_road_shapes() -> void:
 			tight_left += 1
 		elif slope_change > 0.007:
 			tight_right += 1
+		else:
+			# Les deux courbes d’un S changent de sens à une trentaine de mètres d’intervalle.
+			var first := _slope_change(center - 17.0)
+			var second := _slope_change(center + 17.0)
+			if first < -0.004 and second > 0.004:
+				s_left += 1
+			elif first > 0.004 and second < -0.004:
+				s_right += 1
+			elif absf(slope_change) < 0.0002:
+				# Un double virage se redresse au centre puis repart dans le même sens.
+				var entry := _slope_change(center - 40.0)
+				var exit := _slope_change(center + 40.0)
+				if entry < -0.002 and exit < -0.002:
+					double_left += 1
+				elif entry > 0.002 and exit > 0.002:
+					double_right += 1
 
-		for fraction in [-0.5, -0.2, 0.0, 0.2, 0.5]:
+		for fraction in [-0.5, -0.38, -0.2, -0.16, 0.0, 0.16, 0.2, 0.38, 0.5]:
 			var z: float = center + fraction * Road.SECTION_METRES
 			var measured_slope := (Road.road_x(z + 0.01) - Road.road_x(z - 0.01)) / 0.02
 			_check(absf(Road.road_slope(z) - measured_slope) < 1e-6,
@@ -73,6 +93,15 @@ func _check_road_shapes() -> void:
 	_check(straights == 9 and tight_left == 3 and tight_right == 3,
 		"Le tracé contient 15 %% de droites et 10 %% de virages serrés : %d droites, %d à gauche, %d à droite"
 		% [straights, tight_left, tight_right])
+	_check(s_left == 5 and s_right == 5, "Cinq S dans chaque sens, mesuré %d / %d" % [s_left, s_right])
+	_check(double_left == 3 and double_right == 3,
+		"Trois doubles virages dans chaque sens, mesuré %d / %d" % [double_left, double_right])
+	_check(absf(Road.metres_at_z(Road.PERIOD_Z) - 6364.635255) < 0.001,
+		"La longueur du cycle reste stable pour les courses sauvegardées.")
+
+
+func _slope_change(z: float) -> float:
+	return Road.road_slope(z + 0.5) - Road.road_slope(z - 0.5)
 
 
 func _check_natural_shoulders() -> void:
