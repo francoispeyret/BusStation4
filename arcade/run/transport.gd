@@ -88,6 +88,7 @@ func warp() -> void:
 		player.contacts.clear_landing_zone()
 		player.route.update_lap()
 		player.route.guide_through_toll(0.0)
+		player.motion.guide_median(player.lane_x, 0.0)
 		player.motion.update_wheel_contact()
 	if run._toll != null:
 		run.route.update_toll_passage()
@@ -112,6 +113,7 @@ func interrupt_ride() -> void:
 	for player in driver.contact_drivers():
 		player.speed = driver.speed
 		player.jumps.drop_from_ride()
+		player.motion.guide_median(player.lane_x, 0.0)
 		# L’aimant lancé depuis la soucoupe doit pouvoir attirer les bonus alentour.
 		player.contacts.clear_landing_zone(true)
 

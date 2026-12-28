@@ -31,7 +31,7 @@ func reset() -> void:
 
 
 func resolve(first, second, first_motion: Vector2, second_motion: Vector2,
-	first_input: Vector2, second_input: Vector2, dt: float) -> Dictionary:
+	first_input: Vector2, second_input: Vector2, dt: float, path: float) -> Dictionary:
 	var first_start := Vector2(first.lane_x * first.LANE_WIDTH, first.depth_offset)
 	var second_start := Vector2(second.lane_x * second.LANE_WIDTH, second.depth_offset)
 	var extent: Vector2 = 0.5 * (first.coach_contact_size + second.coach_contact_size)
@@ -40,8 +40,21 @@ func resolve(first, second, first_motion: Vector2, second_motion: Vector2,
 		return {}
 	var first_limit: Vector2 = first.motion.coach_contact_limit()
 	var second_limit: Vector2 = second.motion.coach_contact_limit()
-	var first_end := (first_start + first_motion).clamp(Vector2(-first_limit.x, 0.0), first_limit)
-	var second_end := (second_start + second_motion).clamp(Vector2(-second_limit.x, 0.0), second_limit)
+	var first_low := Vector2(-first_limit.x, 0.0)
+	var second_low := Vector2(-second_limit.x, 0.0)
+	# Côté terre-plein, reporter la poussée sur le bus qui dispose encore de place.
+	var first_edge: float = first.motion.median_contact_limit(path, first_motion.y)
+	var second_edge: float = second.motion.median_contact_limit(path, second_motion.y)
+	if first_edge > 0.0:
+		first_low.x = first_edge
+	elif first_edge < 0.0:
+		first_limit.x = first_edge
+	if second_edge > 0.0:
+		second_low.x = second_edge
+	elif second_edge < 0.0:
+		second_limit.x = second_edge
+	var first_end := (first_start + first_motion).clamp(first_low, first_limit)
+	var second_end := (second_start + second_motion).clamp(second_low, second_limit)
 	var proposed_gap := second_end - first_end
 	var overlap := extent - proposed_gap.abs()
 	if not _touching(overlap):
@@ -89,8 +102,8 @@ func resolve(first, second, first_motion: Vector2, second_motion: Vector2,
 	var half_gap := 0.5 * extent[axis]
 	var first_offset := -direction * half_gap
 	var second_offset := direction * half_gap
-	var first_min: float = -first_limit.x if axis == 0 else 0.0
-	var second_min: float = -second_limit.x if axis == 0 else 0.0
+	var first_min: float = first_low[axis]
+	var second_min: float = second_low[axis]
 	midpoint = clampf(midpoint, maxf(first_min - first_offset, second_min - second_offset),
 		minf(first_limit[axis] - first_offset, second_limit[axis] - second_offset))
 	first_end[axis] = midpoint + first_offset

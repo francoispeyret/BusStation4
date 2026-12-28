@@ -410,6 +410,8 @@ func _test_tricks(host: Session, guest: Session, neutral: Array[Vector4]) -> boo
 func _test_dodge(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
 	for peer: Session in [host, guest]:
 		var driver := peer.race.camera_run()
+		# Tester le retour sur la voie centrale dans la ligne droite du deuxième tour.
+		driver.set_route(["hills", driver.biome_for_lap(2)])
 		driver._objects.clear()
 		driver.spawns._next_road_item_z = INF
 		for player in peer.race.players:

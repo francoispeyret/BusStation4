@@ -53,7 +53,7 @@ func advance(dt: float, depth_command: float) -> void:
 	if partner != null and not partner.alien_transport_active():
 		second.x = partner.motion.steering_motion(path, dt, other.x, maxf(0.0, partner.slip - dt), run.speed)
 		if absf(run.jump_height - partner.jump_height) < 1.10:
-			contact = _coach_contact.resolve(run, partner, placement, second, command, other, dt)
+			contact = _coach_contact.resolve(run, partner, placement, second, command, other, dt, path)
 		else:
 			_coach_contact.reset()
 	elif partner != null:

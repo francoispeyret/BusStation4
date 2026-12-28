@@ -1,6 +1,7 @@
 extends RefCounted
 ## Véhicules mobiles. Les Z sont relatifs au joueur et les vitesses en m/s.
 const Road = preload("res://arcade/road.gd")
+const Median := preload("res://arcade/median.gd")
 const RoadDensity := preload("res://arcade/road_density.gd")
 const RoadHazards := preload("res://arcade/road_hazards.gd")
 const Jackie := preload("res://arcade/bosses/jackie.gd")
@@ -11,6 +12,8 @@ const BUS_HALF_LENGTH := 3.2
 const SWERVE_SECONDS := 0.8
 const CENTER_SECONDS := 1.4
 const SIGNAL_LEAD_SECONDS := 1.2
+const CHANGE_SECONDS := SIGNAL_LEAD_SECONDS + SWERVE_SECONDS
+const RETURN_SECONDS := CHANGE_SECONDS + CENTER_SECONDS + SWERVE_SECONDS
 const BLINK_PERIOD := 0.6
 const WEAVE_START := 60
 const WEAVE_FULL := 200
@@ -147,7 +150,8 @@ func _activate_pattern_traffic(run, leader, drivers: Array) -> void:
 
 func _pattern_clear(run, plan: Dictionary, start_z: float, pace: float, duration: float, drivers: Array) -> bool:
 	for z: float in [start_z, plan.z]:
-		if Road.is_stop_clearway(z) or run.toll_clearway_at(z) or run.bonuses.snowplow_at(z, plan.lane) != null:
+		if Road.is_stop_clearway(z) or run.toll_clearway_at(z) or Median.factor(run, z) > 0.0 \
+				or run.bonuses.snowplow_at(z, plan.lane) != null:
 			return false
 	var low := minf(start_z, plan.z) - PATTERN_CLEARANCE
 	var high := maxf(start_z, plan.z) + PATTERN_CLEARANCE
@@ -284,7 +288,8 @@ func advance(run, dt: float, travel: float, driving: bool, spawn_traffic := true
 
 
 func _try_spawn(run, drivers: Array, lap: int, spawn_z: float, lane: int, direction: int, bus: bool) -> bool:
-	if Road.is_stop_clearway(spawn_z) or run.toll_clearway_at(spawn_z) or run.bonuses.snowplow_at(spawn_z, lane) != null:
+	if Road.is_stop_clearway(spawn_z) or run.toll_clearway_at(spawn_z) or Median.factor(run, spawn_z) > 0.0 \
+			or run.bonuses.snowplow_at(spawn_z, lane) != null:
 		return false
 	var ahead: float = spawn_z - run.road_z
 	for vehicle in vehicles:
@@ -316,8 +321,11 @@ func _try_spawn(run, drivers: Array, lap: int, spawn_z: float, lane: int, direct
 		candidate.stop_z = spawn_z + direction * (to_blockade - BLOCKADE_CLEARANCE)
 	for player in drivers:
 		var offset: float = player.road_z - run.road_z
-		if _meets_at_gate(run.objects, candidate, offset, player.speed) \
-				or _near_pattern_vehicle(run.road_z + _meeting_z(candidate, offset, player.speed)):
+		var meeting := _meeting_z(candidate, offset, player.speed)
+		# À vitesse constante, ne pas forcer une rencontre sur une branche étroite.
+		if (meeting < Road.LAP_METRES and Median.factor(run, run.road_z + meeting) > 0.0) \
+				or _meets_at_gate(run.objects, candidate, offset, player.speed) \
+				or _near_pattern_vehicle(run.road_z + meeting):
 			vehicles.pop_back()
 			return false
 	return true
@@ -489,12 +497,15 @@ func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
 			vehicle.z += vehicle.direction * minf(remaining, vehicle.speed * cos(tangent) * dt)
 			vehicle.indicator = 0
 			vehicle.yaw = 0.0
+			_follow_median(run, vehicle, z, tangent)
 			return
 	var velocity: float = vehicle.direction * vehicle.speed
 	if vehicle.type == "delivery_van":
 		_drive_delivery_van(run, vehicle, z, velocity * dt)
 	else:
 		vehicle.z += velocity * cos(tangent) * dt
+	if _follow_median(run, vehicle, z, tangent):
+		return
 	if vehicle.has("weave"):
 		_drive_weave(run, vehicle, tangent, dt)
 		return
@@ -519,6 +530,41 @@ func _drive_vehicle(run, vehicle: Dictionary, dt: float) -> void:
 	var to_lane: float = vehicle.home_lane if back else 0.0
 	if _change_lane(vehicle, tangent, from_lane, to_lane, leg_time) and back:
 		vehicle.swerve_time = -1.0
+
+
+# home_lane reste la voie de référence. Le déport de la branche n’est appliqué
+# qu’à la position physique, commune à l’affichage et aux contacts.
+static func _follow_median(run, vehicle: Dictionary, previous_z: float, tangent: float) -> bool:
+	if vehicle.has("impact"):
+		return false
+	var z: float = run.road_z + vehicle.z
+	var maneuver := CHANGE_SECONDS if vehicle.has("weave") else RETURN_SECONDS
+	var approach: float = Median.TRANSITION + vehicle.speed * maneuver
+	var progress := Median.relative_metres(run, Road.metres_at_z(z), approach)
+	if progress == -INF:
+		return false
+	if vehicle.direction < 0:
+		progress = Median.LENGTH - progress
+	if progress < -approach or progress > Median.LENGTH + Median.TRANSITION:
+		return false
+	# Terminer la manœuvre déjà annoncée avant de rabattre une voiture
+	# restée au centre vers la branche de son sens de circulation.
+	if progress < 0.0 and vehicle.swerve_time >= 0.0:
+		return false
+	var before: float = vehicle.lane
+	if vehicle.home_lane == 0.0 and progress < 0.0:
+		vehicle.lane = vehicle.direction * smoothstep(-Median.TRANSITION, 0.0, progress)
+	else:
+		if vehicle.home_lane == 0.0:
+			vehicle.home_lane = float(vehicle.direction)
+		vehicle.lane = Median.lane(vehicle.home_lane, Median.shape(progress))
+	var travel := z - previous_z
+	vehicle.yaw = 0.0
+	if vehicle.lane != before and absf(travel) > 0.00001:
+		vehicle.yaw = atan(tan(tangent) + (vehicle.lane - before) * Road.LANE_WIDTH / travel) - tangent
+	vehicle.indicator = 0
+	vehicle.swerve_time = -1.0
+	return true
 
 
 static func _change_lane(vehicle: Dictionary, tangent: float, from_lane: float, to_lane: float, leg_time: float) -> bool:
@@ -555,7 +601,7 @@ func _can_weave(run, car: Dictionary, lane: float) -> bool:
 		var closing: float = player.speed / 3.6 - velocity
 		if run.road_z + car.z - player.road_z < maxf(16.0, closing * (SIGNAL_LEAD_SECONDS + SWERVE_SECONDS * 0.5)):
 			return false
-	var horizon := SIGNAL_LEAD_SECONDS + SWERVE_SECONDS
+	var horizon := CHANGE_SECONDS
 	var end_z := Road.z_at_distance(Road.metres_at_z(run.road_z + car.z) + velocity * horizon)
 	if car.has("stop_z") and (car.stop_z - end_z) * car.direction <= _braking_distance(car.speed):
 		return false
@@ -590,13 +636,14 @@ func _drive_delivery_van(run, vehicle: Dictionary, z: float, movement: float) ->
 		var drop := start + direction * (remaining - SIZES.delivery_van.z - box.y - 0.15)
 		var drop_z: float = Road.z_at_distance(drop) - run.road_z
 		# Le carton inoffensif peut tomber entre deux bornes, même près d’un quai.
-		run.spawns.add_object(vehicle.lane, drop_z, RoadHazards.DELIVERY_BOX, {}, true)
+		var lane := Median.lane(vehicle.home_lane, Median.factor(run, run.road_z + drop_z))
+		run.spawns.add_object(lane, drop_z, RoadHazards.DELIVERY_BOX, {}, true)
 		remaining += DELIVERY_SPACING
 	vehicle.delivery_remaining = remaining - travelled
 
 
 func _center_is_clear(car: Dictionary, items: Array[Dictionary]) -> bool:
-	var horizon := SIGNAL_LEAD_SECONDS + 2.0 * SWERVE_SECONDS + CENTER_SECONDS
+	var horizon := RETURN_SECONDS
 	var end_z: float = car.z + car.speed * car.direction * horizon
 	for item in items:
 		if item.get("narrow", false) and item.z >= minf(car.z, end_z) - 8.0 and item.z <= maxf(car.z, end_z) + 8.0:

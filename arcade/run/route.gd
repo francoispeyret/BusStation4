@@ -4,6 +4,7 @@ extends "res://arcade/run/controller.gd"
 var _scenery_seed := 0
 var _scenery_state := 0
 var _fixed_laps := 0
+var _first_median_marker := 1
 var _lap_biomes: Array[String] = ["hills"]
 var _boss_lap_biomes: Dictionary[int, String] = {}
 var _held_lap_markers := PackedInt32Array()
@@ -19,6 +20,7 @@ func reset(completed_laps: int, start_offset: float) -> void:
 	_scenery_seed = (run.course_seed ^ 0x6d2b79f5) & 0xffffffff
 	_scenery_state = _scenery_seed
 	_fixed_laps = 0
+	_first_median_marker = 1
 	_lap_biomes = ["hills"]
 	_boss_lap_biomes.clear()
 	_held_lap_markers = PackedInt32Array()
@@ -45,6 +47,7 @@ func take_progress(previous: Run) -> void:
 	var run := current_run()
 	_scenery_state = previous.route._scenery_state
 	_fixed_laps = previous.route._fixed_laps
+	_first_median_marker = previous.route._first_median_marker
 	run.lap = previous.lap
 	_difficulty_percent = previous.route._difficulty_percent
 	_peak_difficulty = previous.route._peak_difficulty

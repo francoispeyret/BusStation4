@@ -9,6 +9,10 @@ const CoastPopulation := preload("res://view/biomes/coast_population.gd")
 const GwenForest := preload("res://view/gwen_forest.gd")
 const Taxi := preload("res://arcade/bosses/taxi.gd")
 const GROUPS_PER_STEP := 8
+const MEDIAN_PLANTS := {
+	"hills": "meadow_bloom", "forest": "fern_bank", "mesa": "mesa_scrub",
+	"desert": "dune_grass", "beach": "sea_pink", "snow": "snow_grass",
+}
 
 var _themes: Array[String] = []
 var _theme_index := 0
@@ -63,8 +67,26 @@ func _place_theme() -> void:
 			for side: int in [-1, 1]:
 				for z: float in [12.0, 48.0]:
 					add_model("road_reflector", z, side * (ROAD + 1.10), 1.0, atan(Road.road_slope(start + z)))
+		if not grid.median_rows.is_empty():
+			_plant_median()
 	_theme_index += 1
 	_placing = false
+
+func _plant_median() -> void:
+	# Seul le plateau à pleine largeur reçoit les plantes basses du paysage.
+	# Les lots sont ceux des bas-côtés, avec des tirages indépendants.
+	var plants := Stream.new(start + 177)
+	var key: String = MEDIAN_PLANTS[_theme]
+	for local in range(0, CHUNK, Grid.STEP):
+		var z := float(start + local)
+		if grid.median_rows.get(z, 0.0) < 1.0 or grid.median_rows.get(z + Grid.STEP, 0.0) < 1.0:
+			continue
+		for side: float in [-1.0, 1.0]:
+			var depth := local + 2.0 + side * (0.4 + plants.next() * 0.55)
+			var x := Grid.center_at(start + depth) + side * (0.18 + plants.next() * 0.48)
+			var size := 0.49 + plants.next() * 0.28
+			var basis := Basis(Vector3.UP, TAU * plants.next()).scaled(Vector3.ONE * size)
+			add_pose(key, Transform3D(basis, Vector3(x, Grid.MEDIAN_Y - 0.025, -depth)))
 
 func advance_build(deadline_usec := 0) -> bool:
 	if _theme_index < _themes.size():

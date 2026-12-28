@@ -6,6 +6,7 @@ const City := preload("res://view/biomes/city_layout.gd")
 const Village := preload("res://view/biomes/village_layout.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const Road := preload("res://arcade/road.gd")
+const Median := preload("res://arcade/median.gd")
 const Toll := preload("res://arcade/toll.gd")
 const GiantScenery := preload("res://view/giants/scenery.gd")
 const STEP := 4
@@ -13,6 +14,7 @@ const OUTER_BANDS := [88.0, 120.0, 164.0, 220.0, 300.0, 400.0]
 const GROUND_Y := Terrain.GROUND_Y
 const VERGE_Y := -0.015
 const SHOULDER_Y := -0.030
+const MEDIAN_Y := 0.16
 
 static var bands := PackedFloat64Array()
 static var _jitter := PackedFloat64Array()
@@ -24,6 +26,7 @@ var city_plaza: int
 var village: Village
 var giant_site
 var shoreline
+var median_rows: Dictionary[float, float] = {}
 var _rows: Dictionary[float, PackedVector3Array] = {}
 var _cuts: Dictionary[int, float] = {}
 var _water_biome := ""
@@ -72,6 +75,10 @@ func row(z: float) -> PackedVector3Array:
 	var salt := floori(z)
 	var gate_z: float = run.toll_z_at(z)
 	var plaza := Toll.fork(z - gate_z)
+	# Partager la même ouverture entre le sol, le bitume et les plantations.
+	var split := Median.factor(run, z)
+	if split > 0.0:
+		median_rows[z] = split
 	var result := PackedVector3Array()
 	for i in bands.size():
 		var offset := bands[i]
@@ -229,6 +236,8 @@ func _paving_height(x: float, z: float, biome: String, center: float) -> float:
 			if village.square(side) and local >= Village.SQUARE_FROM and local <= Village.SQUARE_TO \
 					and lateral <= run.drivable_half_width + Village.SQUARE_DEPTH:
 				return Village.WALK_TOP
+	if lateral <= run.drivable_half_width and not median_rows.is_empty():
+		return road_height(x - center, z, run)
 	return _road_strip_height(lateral, biome, run)
 
 static func _road_strip_height(lateral: float, biome: String, course) -> float:
@@ -243,10 +252,17 @@ static func _road_strip_height(lateral: float, biome: String, course) -> float:
 ## Niveau de roulement avant la courbure de caméra, accotement compris.
 static func road_height(offset: float, z: float, course) -> float:
 	var lateral := absf(offset)
-	if lateral <= course.road_half_width:
+	if lateral >= Median.INNER_EDGE and lateral <= course.road_half_width:
 		return 0.0
 	if lateral > course.drivable_half_width:
 		return Terrain.height_at(offset, z, course)
+	var median := Median.factor(course, z)
+	if lateral < Median.HALF_WIDTH * median:
+		return MEDIAN_Y * median
+	if lateral < Median.INNER_EDGE * median:
+		return SHOULDER_Y
+	if lateral <= course.road_half_width + Median.WIDENING * median:
+		return 0.0
 	var split := Toll.fork(z - course.toll_z_at(z))
 	if split > 0.0:
 		return 0.0 if lateral <= course.road_half_width + split * Toll.WIDENING else -0.02

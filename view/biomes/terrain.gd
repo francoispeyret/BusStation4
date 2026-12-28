@@ -3,6 +3,7 @@ extends RefCounted
 ## deux rives sont résolus à la position du sol, y compris devant le bus.
 
 const Road = preload("res://arcade/road.gd")
+const Median := preload("res://arcade/median.gd")
 const NAMES := {"hills":"Collines", "village":"Village", "forest":"Forêt", "mesa":"Mésa",
 	"desert":"Désert", "beach":"Plage", "bridge":"Pont", "city":"Grande ville", "snow":"Neige"}
 ## Pigment de base, ombre colorée et glacis clair de chaque paysage.
@@ -19,7 +20,7 @@ const PIGMENTS := {
 const VERGE := {"hills":Color("#a7aa72"), "village":Color("#cbb89c"), "forest":Color("#89936c"), "mesa":Color("#d8a47f"),
 	"desert":Color("#e3bf8e"), "beach":Color("#ddbb91"), "bridge":Color("#a7b9b8"), "city":Color("#b9b3b8"), "snow":Color("#dbe7e9")}
 const SHOULDER := {"village":6.0, "bridge":4.33, "city":6.90, "snow":1.16}
-const SOFT_SHOULDERS := ["hills", "forest", "mesa", "desert", "beach", "snow"]
+const SOFT_SHOULDERS := Median.BIOMES
 const ASPHALT := {"bridge":Color("#566775"), "city":Color("#4f4e62"), "snow":Color("#576475")}
 const GROUND_Y := -0.06
 const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
@@ -199,8 +200,9 @@ static func _water(depth: Color, shallows: Color, shallow: float, fleck: float) 
 static func asphalt_color(biome: String) -> Color:
 	return ASPHALT.get(biome, Color("#535366"))
 
-static func shoulder_fraction(offset: float, run) -> float:
-	return (absf(offset) - run.road_half_width) / (run.drivable_half_width - run.road_half_width)
+static func shoulder_fraction(offset: float, run, split := 0.0) -> float:
+	# Le fondu du shader se mesure en largeurs de voie depuis le bord extérieur.
+	return (absf(offset) - run.road_half_width - Median.WIDENING * split) / Road.LANE_WIDTH
 
 static func shoulder_color_at(offset: float, z: float, run) -> Color:
 	var biome := biome_at(z, run)
@@ -208,7 +210,10 @@ static func shoulder_color_at(offset: float, z: float, run) -> Color:
 		return asphalt_color(biome)
 	if biome in SOFT_SHOULDERS:
 		# Les projections reprennent la couleur moyenne de la lisière sans son grain par pixel.
-		var fraction := shoulder_fraction(offset, run)
+		var split := Median.factor(run, z)
+		if absf(offset) < Median.INNER_EDGE * split:
+			return VERGE[biome]
+		var fraction := shoulder_fraction(offset, run, split)
 		var ground := Color(surface(biome, base_offset(offset, run), z), 1.0)
 		var tint := Color(0.65, 0.73, 0.78) if biome == "snow" else Color(0.66, 0.53, 0.39)
 		var soil := tint.lerp(ground, 0.45).darkened(0.10)

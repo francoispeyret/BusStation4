@@ -156,19 +156,29 @@ func _fill_road_items(ahead: float) -> void:
 		if gate_z != INF and spawn_z > gate_z + Toll.CLEAR_TO \
 				and (run.lap_for_road_marker(marker) > run.lap or (run._toll != null and run._toll.marker == marker and not run._toll.paid)):
 			return # Le choix au péage fixe la difficulté de la prochaine séquence.
+		var metres := Road.metres_at_z(spawn_z)
+		var median := Median.start_metres(run, marker)
+		if metres >= median - RoadPatterns.MIN_BREAK_METRES and metres < median + Median.LENGTH:
+			_fill_median(median)
+			_next_road_item_z = Road.z_at_distance(median + Median.LENGTH + RoadPatterns.MIN_BREAK_METRES)
+			continue
 		var percent := run.difficulty_at(spawn_z)
 		var gap := RoadDensity.gaps(percent).x
 		var opening := marker == 1 and spawn_z < 80.0 and _recent_patterns.is_empty()
 		var cones := 0 if opening else RoadPatterns.cone_rows(_placement_rng, percent)
-		var start := Road.metres_at_z(spawn_z) + (RoadPatterns.CONE_OFFSET if cones >= 1 else 0.0)
+		var start := metres + (RoadPatterns.CONE_OFFSET if cones >= 1 else 0.0)
 		var before_gate := gate_z != INF and spawn_z <= gate_z + Toll.CLEAR_TO
 		var limit := gate_z + Toll.CLEAR_FROM if before_gate else Road.stop_z(marker) - Road.STOP_CLEAR_BEFORE
 		var limit_metres := Road.metres_at_z(limit)
+		var before_median := metres < median and median < limit_metres
+		if before_median:
+			# Laisser l'élan du dernier véhicule et le choix de la branche hors du motif.
+			limit_metres = median - RoadPatterns.MIN_BREAK_METRES
 		var index: int
 		var layout: PackedStringArray
 		var offsets: PackedFloat64Array
 		var end: float
-		# Essayer des séquences plus courtes avant de laisser place au quai ou au péage.
+		# Essayer des séquences plus courtes avant le quai, le péage ou la bifurcation.
 		for attempt in 6:
 			index = RoadPatterns.pick(_placement_rng, percent, _recent_patterns, opening)
 			layout = RoadPatterns.rows(index, run.lanes.size() == 5, _placement_rng.randi() % 2 == 1)
@@ -179,9 +189,11 @@ func _fill_road_items(ahead: float) -> void:
 			if end < limit_metres:
 				break
 		if end >= limit_metres:
-			if not before_gate:
-				_fill_stop_approach(start, limit_metres, marker)
-			_next_road_item_z = gate_z + Toll.CLEAR_TO + 8.0 if before_gate else Road.z_for_lap(marker + 1) + 38.0
+			if before_gate:
+				_next_road_item_z = gate_z + Toll.CLEAR_TO + 8.0
+			else:
+				_fill_approach(start, limit_metres, marker)
+				_next_road_item_z = Road.z_at_distance(median) if before_median else Road.z_for_lap(marker + 1) + 38.0
 			continue
 		if opening:
 			# D’abord les cônes et les cartons. Pas de circulation pendant cette mise en jambes.
@@ -194,14 +206,40 @@ func _fill_road_items(ahead: float) -> void:
 		_next_road_item_z = Road.z_at_distance(end + pause)
 
 
-# Quand un motif entier ne tient plus, finir par des objets isolés avant la zone de desserte.
-func _fill_stop_approach(metres: float, limit: float, marker: int) -> void:
+# Quand un motif entier ne tient plus, finir par des objets isolés.
+func _fill_approach(metres: float, limit: float, marker: int) -> void:
 	var run := current_run()
 	while metres < limit - RoadHazards.CONTACT_RANGE:
 		var row := "-".repeat(run.lanes.size())
 		row[_placement_rng.randi_range(0, run.lanes.size() - 1)] = "X"
 		add_pattern_row(row, Road.z_at_distance(metres) - run.road_z, marker)
 		metres += _placement_rng.randf_range(RoadPatterns.MIN_TURN_METRES, 38.0)
+
+
+func _fill_median(start: float) -> void:
+	var run := current_run()
+	var wide := run.lanes.size() == 5
+	var first_side := -1.0 if _placement_rng.randi() % 2 == 0 else 1.0
+	var bonus_lane := 2.0 if wide and _placement_rng.randi() % 2 == 0 else 1.0
+	# Les deux rangées alternent bonus et obstacle, hors des raccords. En coop,
+	# la voie du bonus reste libre sur toute la longueur de chaque branche.
+	var inset := Median.TRANSITION + RoadHazards.CONTACT_RANGE
+	for i in 2:
+		var offset := inset if i == 0 else Median.LENGTH - inset
+		var z := Road.z_at_distance(start + offset) - run.road_z
+		if z < 0.0:
+			continue
+		var side := first_side if i == 0 else -first_side
+		var factor := Median.shape(offset)
+		_add_path_loot(Median.lane(side * bonus_lane, factor), z)
+		if wide:
+			var hazard := "barrier" if _placement_rng.randi() % 2 == 0 else "pothole"
+			add_object(Median.lane(-side * (3.0 - bonus_lane), factor), z, hazard, {"narrow": true})
+		else:
+			# La voie unique reste libre, même avec le guidage activé.
+			var edge := Median.lane(-side, factor) - side * 0.55
+			var hazard := RoadHazards.DELIVERY_BOX if run._road_items and _placement_rng.randi() % 2 == 0 else "cone"
+			add_object(edge, z, hazard, {"shoulder": true, "narrow": true})
 
 
 func place_pattern(layout: PackedStringArray, offsets: PackedFloat64Array, start: float, marker: int,
@@ -306,10 +344,7 @@ func add_pattern_row(row: String, z: float, marker: int, cones := 0, gentle := f
 				properties.warning = "blockade_" + supply
 			add_object(lane, z, supply, properties)
 		elif cell == "+":
-			if run._road_items:
-				add_loot(lane, z)
-			else:
-				add_loot(lane, z, BASIC_LOOT)
+			_add_path_loot(lane, z)
 		elif cell in "^=":
 			_add_pattern_gate(jump_lane if jump_lane >= 0 else i, z, cell == "^" or not run._road_items)
 	if not obstacles[0].is_empty():
@@ -366,6 +401,13 @@ func pattern_hazard(z: float, marker: int, cell: String) -> String:
 		if roll >= 8:
 			return RoadHazards.pick(run.biome_for_lap(marker), _placement_rng.randi())
 	return HAZARDS[_placement_rng.randi_range(0, HAZARDS.size() - 1)]
+
+
+func _add_path_loot(lane: float, z: float) -> void:
+	if current_run()._road_items:
+		add_loot(lane, z)
+	else:
+		add_loot(lane, z, BASIC_LOOT)
 
 
 func add_loot(lane: float, z: float, allowed_loot: Array[String] = []) -> void:
