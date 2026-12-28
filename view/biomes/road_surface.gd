@@ -68,6 +68,14 @@ func append_row(local: int) -> void:
 			_strip(road_near, road_near.lerp(road_far, 3.7 / 4.0),
 				x - 0.08, x + 0.08, 0.015, LANE_COLOR, Finish.MARKING)
 
+func _asphalt(theme: String, z: float) -> Color:
+	var blend := _grid.transition
+	if not blend:
+		return CITY_ASPHALT if theme == "city" else Terrain.asphalt_color(theme)
+	var start := CITY_ASPHALT if blend.before == "city" else Terrain.asphalt_color(blend.before)
+	var end := CITY_ASPHALT if blend.after == "city" else Terrain.asphalt_color(blend.after)
+	return start.lerp(end, smoothstep(-Terrain.TRANSITION, Terrain.TRANSITION, z - blend.marker))
+
 func _road(a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var z := (from + to) * 0.5
 	var theme := Terrain.biome_at(z, run)
@@ -87,7 +95,7 @@ func _road(a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var soft := theme in Terrain.SOFT_SHOULDERS
 	if not soft:
 		_strip(a, b, -verge, verge, TerrainGrid.VERGE_Y, Terrain.VERGE[theme], Finish.OIL)
-	_strip(a, b, -edge, edge, 0, Terrain.asphalt_color(theme), Finish.ASPHALT)
+	_strip(a, b, -edge, edge, 0, _asphalt(theme, z), Finish.ASPHALT)
 	if theme == "bridge":
 		var outer := BRIDGE_EDGE + edge - Road.ROAD_HALF_WIDTH
 		_surface.set_normal(Vector3.DOWN)
@@ -242,7 +250,7 @@ func _village_road(a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var edge: float = run.road_half_width
 	var curb: float = run.drivable_half_width
 	var middle := 0.5 * (local + end)
-	_strip(a, b, -edge, edge, 0.0, Terrain.asphalt_color("village"), Finish.ASPHALT)
+	_strip(a, b, -edge, edge, 0.0, _asphalt("village", (from + to) * 0.5), Finish.ASPHALT)
 	for side: int in [-1, 1]:
 		if layout.in_path(side, middle):
 			var track := absf(middle - Village.CROSS)
@@ -308,10 +316,10 @@ func _city_road(a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	var world_b := Vector3(0, 0, b.z)
 	if _grid.city_crossing and local >= City.CROSS_FROM and local < City.CROSS_TO:
 		_strip(world_a, world_b, -City.EDGE - wide, City.EDGE + wide, 0.0, CITY_SIDE_STREET, Finish.ASPHALT)
-		_strip(a, b, -curb, curb, 0.003, CITY_ASPHALT, Finish.ASPHALT)
+		_strip(a, b, -curb, curb, 0.003, _asphalt("city", from + 0.5 * length), Finish.ASPHALT)
 		_city_cross_street_paint(a, b, world_a, world_b, local, length, curb, wide)
 		return
-	_strip(a, b, -curb, curb, 0.0, CITY_ASPHALT, Finish.ASPHALT)
+	_strip(a, b, -curb, curb, 0.0, _asphalt("city", from + 0.5 * length), Finish.ASPHALT)
 	for side: int in [-1, 1]:
 		_city_walk(a, b, side * curb, side * (curb + City.BOULEVARD_SIDEWALK))
 		var edge := side * (road_edge + 0.08)

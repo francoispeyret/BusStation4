@@ -64,13 +64,13 @@ vec3 painted_shoulder(vec3 ground, vec2 uv, vec3 point, out float asphalt_cover)
 	float fleck = (pigment_noise(grain) - 0.5) * pigment_coverage(grain);
 	float aa = min(0.13, 0.65 * fwidth(uv.x));
 	float edge = uv.x + 0.19 * broad + 0.13 * fleck;
-	bool snow = uv.y > 11.5;
-	vec3 tint = snow ? vec3(0.65, 0.73, 0.78) : vec3(0.66, 0.53, 0.39);
+	float snow = clamp(uv.y - 11.0, 0.0, 1.0);
+	vec3 tint = mix(vec3(0.66, 0.53, 0.39), vec3(0.65, 0.73, 0.78), snow);
 	vec3 soil = mix(tint, ground, 0.45) * (0.90 + 0.18 * fleck + 0.14 * broad);
 	vec3 dust = mix(soil, ground, smoothstep(0.10 - aa, 0.25 + aa, edge));
 	dust *= 0.92 + 0.08 * smoothstep(0.025, 0.09, uv.x);
 	asphalt_cover = 1.0 - smoothstep(0.025 - aa, 0.07 + aa, uv.x + 0.024 * fleck + 0.02 * broad);
-	vec3 base = (snow ? vec3(87.0, 100.0, 117.0) : vec3(83.0, 83.0, 102.0)) / 255.0;
+	vec3 base = mix(vec3(83.0, 83.0, 102.0), vec3(87.0, 100.0, 117.0), snow) / 255.0;
 	return mix(dust, painted_surface(base, point, 1.0), asphalt_cover);
 }
 

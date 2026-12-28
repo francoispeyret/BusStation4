@@ -24,6 +24,7 @@ var run
 var city_crossing: bool
 var city_plaza: int
 var village: Village
+var transition: Terrain.Transition
 var giant_site
 var shoreline
 var median_rows: Dictionary[float, float] = {}
@@ -36,6 +37,8 @@ var _water_to := -INF
 func _init(course, section_start: int) -> void:
 	run = course
 	start = section_start
+	var half := City.BLOCK_LENGTH * 0.5
+	transition = Terrain.transition_at(start + half, run, half + Terrain.TRANSITION + STEP)
 	var lap := Terrain.lap_at(start)
 	_water_biome = run.biome_for_lap(lap)
 	if _water_biome in Terrain.WATER_LEVELS:
@@ -64,14 +67,7 @@ func row(z: float) -> PackedVector3Array:
 		return _rows[z]
 	var lap := Terrain.lap_at(z)
 	var biome: String = run.biome_for_lap(lap)
-	var weight := Terrain.terrain_scale(z, lap, biome, run)
-	var next := Road.z_for_lap(lap + 1)
-	var previous := Road.z_for_lap(lap)
-	var border := INF
-	if run.biome_for_lap(lap + 1) != biome:
-		border = absf(z - next)
-	if lap > 1 and run.biome_for_lap(lap - 1) != biome:
-		border = minf(border, absf(z - previous))
+	var border := absf(z - transition.marker) if transition else INF
 	var salt := floori(z)
 	var gate_z: float = run.toll_z_at(z)
 	var plaza := Toll.fork(z - gate_z)
@@ -88,7 +84,7 @@ func row(z: float) -> PackedVector3Array:
 			shift = minf(minf(_jitter[i], 1.2), border * 0.86) * (2.0 * sample(i, salt, 23) - 1.0)
 		var x := Road.road_x(z + shift) + offset
 		var lateral := Terrain.base_offset(offset, run)
-		var y := Terrain.height(biome, lateral, z + shift) * weight + GROUND_Y
+		var y := Terrain.height(biome, lateral, z + shift, transition) + GROUND_Y
 		if giant_site:
 			y = giant_site.height(y, lateral, z + shift)
 		if plaza > 0.0:
@@ -150,9 +146,15 @@ func height_range(rect: Rect2) -> Vector2:
 
 func water_height(biome: String, z: float) -> float:
 	# Hors des raccords de relief, toute la rive partage le même niveau.
-	if z >= _water_from and z <= _water_to and biome == _water_biome:
+	if biome == "bridge" or (z >= _water_from and z <= _water_to and biome == _water_biome):
 		return float(Terrain.WATER_LEVELS[biome]) + GROUND_Y
 	return Terrain.water_level(biome, z, run) + GROUND_Y
+
+func has_shore(biome: String) -> bool:
+	return biome in Terrain.SHORE_BIOMES or (biome == "bridge" and transition != null)
+
+func shore_distance(biome: String, x: float, z: float) -> float:
+	return Terrain.shore_distance(biome, x, z, shoreline, transition)
 
 func is_wet(biome: String, x: float, z: float) -> bool:
 	return _facet_height(x, z) <= water_height(biome, z) + 0.0001

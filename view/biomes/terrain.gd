@@ -32,6 +32,59 @@ const SHORE_BIOMES := ["mesa", "desert", "beach"]
 const WATER_LEVELS := {"mesa": -0.68, "desert": -0.58, "beach": -1.70, "bridge": -4.4}
 const TRANSITION := 32.0
 
+## Un tronçon de 72 m ne peut rencontrer qu'une seule borne. Le terrain, les
+## accotements et la végétation partagent le même raccord en coordonnées de course.
+class Transition:
+	var marker: float
+	var before: String
+	var after: String
+
+	func _init(z: float, first: String, second: String) -> void:
+		marker = z
+		before = first
+		after = second
+
+	func connects(biome: String) -> bool:
+		return before == biome or after == biome
+
+	func relief(z: float) -> float:
+		return smoothstep(0.0, TRANSITION, absf(z - marker))
+
+	func blend(x: float, z: float) -> float:
+		# Décaler la lisière par plaques, sans toucher aux extrémités du raccord.
+		var t := smoothstep(-TRANSITION, TRANSITION, z - marker)
+		var folds := sin(x * 0.27 + z * 0.19) + 0.6 * cos(x * 0.51 - z * 0.32)
+		var strength := 0.20 if connects("snow") else 0.11
+		return clampf(t + strength * folds * 4.0 * t * (1.0 - t), 0.0, 1.0)
+
+	func snow_cover(x: float, z: float) -> float:
+		if not connects("snow"):
+			return 0.0
+		if connects("bridge"):
+			return 1.0
+		var t := blend(x, z)
+		return t if after == "snow" else 1.0 - t
+
+	# Le rivage avance différemment des deux côtés du tablier.
+	func strand_width(x: float) -> float:
+		return 17.0 + 4.8 * sin(0.16 * x + 0.03 * marker) + 1.9 * cos(0.32 * x)
+
+	func beach_end(x: float, z: float) -> float:
+		# Laisser l'eau longer la route avant de refermer la baie au large.
+		if absf(z - marker) >= TRANSITION:
+			return INF
+		return absf(z - marker) - lerpf(2.0, strand_width(x), smoothstep(19.0, 43.0, x))
+
+static func transition_at(z: float, run, reach := TRANSITION) -> Transition:
+	var lap := lap_at(z)
+	var boundary := lap if lap > 1 and z - Road.z_for_lap(lap) <= reach else lap + 1
+	var marker := Road.z_for_lap(boundary)
+	if absf(z - marker) > reach:
+		return null
+	var before: String = run.biome_for_lap(boundary - 1)
+	var after: String = run.biome_for_lap(boundary)
+	return null if before == after else Transition.new(marker, before, after)
+
 static func lap_at(z: float) -> int:
 	return 1 + floori(Road.progress_at(z))
 
@@ -39,6 +92,9 @@ static func biome_at(z: float, run) -> String:
 	return run.biome_for_lap(lap_at(z))
 
 static func terrain_scale(z: float, lap: int, biome: String, run) -> float:
+	if biome == "bridge":
+		# Le fond remonte jusqu'à la culée, la mer reste horizontale.
+		return 1.0
 	var dist := TRANSITION
 	var before := z - Road.z_for_lap(lap)
 	var after := Road.z_for_lap(lap + 1) - z
@@ -51,7 +107,8 @@ static func terrain_scale(z: float, lap: int, biome: String, run) -> float:
 static func height_at(offset: float, z: float, run) -> float:
 	var lap := lap_at(z)
 	var biome: String = run.biome_for_lap(lap)
-	return height(biome, base_offset(offset, run), z) * terrain_scale(z, lap, biome, run)
+	var h := height(biome, base_offset(offset, run), z, transition_at(z, run))
+	return maxf(h, WATER_LEVELS.bridge) if biome == "bridge" else h
 
 static func base_offset(offset: float, run) -> float:
 	var extra: float = run.road_half_width - Road.ROAD_HALF_WIDTH
@@ -75,7 +132,7 @@ static func lake(x: float, z: float) -> float:
 static func oasis(x: float, z: float) -> float:
 	return basin(x, z, 432, 180, 26, 14, 29)
 
-static func height(biome: String, x: float, z: float) -> float:
+static func height(biome: String, x: float, z: float, transition: Transition = null) -> float:
 	var h := 0.0
 	match biome:
 		"hills", "forest":
@@ -105,15 +162,23 @@ static func height(biome: String, x: float, z: float) -> float:
 				h = shelf * shelf * (7.5 + 3.2 * sin(z * 0.073 + x * 0.127) + 2.3 * cos(z * 0.033))
 			else:
 				var edge := tide(z) - 0.90
-				var distance := edge - x
+				var distance := maxf(edge - x, -transition.beach_end(x, z)) if transition else edge - x
 				h = _shore_height(distance, WATER_LEVELS[biome], 0.0, edge - 7.5, 0.17)
 		"bridge":
-			h = WATER_LEVELS[biome]
+			# Prolonger la pente sous l'eau pour découper les triangles du bord.
+			h = -6.0
+			if transition:
+				var slope := absf(z - transition.marker) / transition.strand_width(x)
+				h = maxf(h, WATER_LEVELS.bridge * pow(slope, 1.4))
 		"snow":
 			var drift := 3.85 + 1.85 * sin(z * 0.039 + x * 0.067) + 0.66 * cos(z * 0.083)
 			var crest := 1.0 - absf(sin(z * 0.036 + x * 0.048))
 			h = smoothstep(7, 34, absf(x)) * drift + smoothstep(28, 72, absf(x)) * crest * 9.0
-	return h * clampf((absf(x) - 12) / 4, 0, 1) if h > 0 else h
+	if h > 0.0:
+		h *= clampf((absf(x) - 12) / 4, 0, 1)
+	if transition and biome != "bridge":
+		h *= transition.relief(z)
+	return h
 
 static func _shore_height(distance: float, water_level: float, relief: float, width: float, drop: float) -> float:
 	if distance < 0.0:
@@ -128,7 +193,7 @@ static func water_level(biome: String, z: float, run) -> float:
 
 ## Champ signé du rivage, positif du côté de l'eau. L'échelle en mètres
 ## permet d'écarter les facettes qui n'approchent pas le contour du bassin.
-static func shore_distance(biome: String, x: float, z: float, shoreline = null) -> float:
+static func shore_distance(biome: String, x: float, z: float, shoreline = null, transition: Transition = null) -> float:
 	match biome:
 		"mesa":
 			var distance := (1.03 - lake(x, z)) * 9.0
@@ -137,8 +202,24 @@ static func shore_distance(biome: String, x: float, z: float, shoreline = null) 
 			if shoreline:
 				return shoreline.shore_distance(x, z)
 			return (1.05 - oasis(x, z)) * 8.0
-		"beach": return x - tide(z) + 0.9
+		"beach":
+			var distance := x - tide(z) + 0.9
+			return minf(distance, transition.beach_end(x, z)) if transition else distance
+		"bridge":
+			return absf(z - transition.marker) - transition.strand_width(x) if transition else INF
 	return 0.0
+
+static func ground_color(biome: String, x: float, z: float, transition: Transition,
+		normal := Vector3.UP, fleck := 0.5, shoreline = null) -> Color:
+	if not transition or absf(z - transition.marker) >= TRANSITION:
+		return surface(biome, x, z, normal, fleck, false, shoreline)
+	if transition.connects("bridge"):
+		var land := transition.after if transition.before == "bridge" else transition.before
+		var distance := z - transition.marker if transition.after == "bridge" else transition.marker - z
+		var sand := 0.44 * smoothstep(-18.0, transition.strand_width(x), distance)
+		return surface(land, x, z, normal, fleck).lerp(surface("beach", x, z, normal, fleck), sand)
+	var t := transition.blend(x, z)
+	return surface(transition.before, x, z, normal, fleck).lerp(surface(transition.after, x, z, normal, fleck), t)
 
 static func surface(biome: String, x: float, z: float, normal := Vector3.UP, fleck := 0.5, water := false,
 		shoreline = null) -> Color:
@@ -214,8 +295,11 @@ static func shoulder_color_at(offset: float, z: float, run) -> Color:
 		if absf(offset) < Median.INNER_EDGE * split:
 			return VERGE[biome]
 		var fraction := shoulder_fraction(offset, run, split)
-		var ground := Color(surface(biome, base_offset(offset, run), z), 1.0)
-		var tint := Color(0.65, 0.73, 0.78) if biome == "snow" else Color(0.66, 0.53, 0.39)
+		var x := base_offset(offset, run)
+		var transition := transition_at(z, run)
+		var ground := Color(ground_color(biome, x, z, transition), 1.0)
+		var snow := transition.snow_cover(x, z) if transition else float(biome == "snow")
+		var tint := Color(0.66, 0.53, 0.39).lerp(Color(0.65, 0.73, 0.78), snow)
 		var soil := tint.lerp(ground, 0.45).darkened(0.10)
 		var verge_color := soil.lerp(ground, smoothstep(0.10, 0.25, fraction))
 		return asphalt_color(biome).lerp(verge_color, smoothstep(0.025, 0.07, fraction))

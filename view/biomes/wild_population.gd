@@ -78,6 +78,19 @@ static func hills(plot: Plot) -> void:
 				await plot.placement_resumed
 			plot.add_model("road_reflector", z, s * (ROAD + 0.99), 1.0, atan(Road.road_slope(start + z)))
 
+## Le sous-bois et les bouquets suivent les plaques de neige, sans décaler
+## les tirages des autres arbres ni déplacer leurs points d'appui.
+static func _woodland(plot: Plot, x: float, local: float, native: String, neighbor: String) -> String:
+	var transition := plot.grid.transition
+	if transition and transition.connects("forest") and transition.connects("snow"):
+		var z := plot.start + local
+		var blend := transition.blend(x, z)
+		var chance := blend if z < transition.marker else 1.0 - blend
+		var sample := Plot.Grid.sample(roundi(x), floori(z), 31)
+		if sample < chance:
+			return neighbor
+	return native
+
 static func forest(plot: Plot) -> void:
 	var index := plot.index
 	var start := plot.start
@@ -113,7 +126,7 @@ static func forest(plot: Plot) -> void:
 				var opening := open and absf(z - center) < 13.0 + row * 2.2
 				var size := (0.63 if opening else 0.94) + rng.next() * 0.18 + 0.057 * row
 				var key := "pine_copse" if rng.next() < 0.5 else "fir_copse"
-				plot.add_model(key, z, s * x, size, PI * 0.5 * rng.variant(4))
+				plot.add_model(_woodland(plot, s * x, z, key, "frost_copse"), z, s * x, size, PI * 0.5 * rng.variant(4))
 		# Épicéas isolés entre les groupes, puis blocs de mousse et digitales.
 		for i in 14:
 			if i % 7 == 0 and plot.budget_spent():
@@ -139,7 +152,8 @@ static func forest(plot: Plot) -> void:
 			await plot.add_patch("heather", Vector2(z, s * (ROAD + 2.1)), Vector2(5.0, 0.96), 5, 1.50)
 		for i in 5:
 			var root := Vector2(8.7 + i * 13.7, s * (ROAD + 2.7 + rng.next() * 4.4))
-			await plot.add_patch("fern_bank", root, Vector2(4.9, 2.75), 6, 1.86)
+			var plants := _woodland(plot, root.y, root.x, "fern_bank", "snow_grass")
+			await plot.add_patch(plants, root, Vector2(4.9, 2.75), 6, 1.86)
 			await plot.add_patch("mushroom_ring" if i % 2 == 0 else "heather", root + Vector2(3.1, s * 0.75), Vector2(3.2, 2.5), 4, 1.5)
 
 static func mesa(plot: Plot) -> void:
@@ -235,7 +249,8 @@ static func snow(plot: Plot) -> void:
 			var z := 8.6 + i * 13.9
 			if posmod(i + index * 2 + s, 5) <= 1:
 				continue
-			plot.add_model("frost_copse", z, s * (34.0 + 5.2 * sin(index + i * 2.4)), 0.85 + 0.19 * cos(z))
+			var x := s * (34.0 + 5.2 * sin(index + i * 2.4))
+			plot.add_model(_woodland(plot, x, z, "frost_copse", "fir_copse"), z, x, 0.85 + 0.19 * cos(z))
 		for i in 4:
 			var z := 13.0 + i * 15.7 + 2.6 * cos(1.69 * (index + i) + s)
 			var offset := s * (ROAD + 4.76 + 0.85 * cos(i + index))
@@ -252,5 +267,6 @@ static func snow(plot: Plot) -> void:
 			plot.add_model("snowPole0", i * CHUNK * 0.5 + 7.0, s * (ROAD + 1.49))
 		for i in 4:
 			var center := Vector2(8.2 + i * 16.8, s * (ROAD + 2.45 + rng.next() * 6.0))
-			await plot.add_patch("snow_grass", center, Vector2(4.3, 2.0), 5, 0.98)
+			var plants := _woodland(plot, center.y, center.x, "snow_grass", "fern_bank")
+			await plot.add_patch(plants, center, Vector2(4.3, 2.0), 5, 0.98)
 			await plot.add_patch("snow_rocks", center + Vector2(2.6, s * 2.5), Vector2(2.9, 2.4), 2, 1.18)

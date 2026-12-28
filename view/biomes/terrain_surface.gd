@@ -8,7 +8,7 @@ const Road := preload("res://arcade/road.gd")
 const BAND_WIDTH := float(TerrainGrid.STEP)
 const VILLAGE_FIELD := Color("#aa8d57")
 const VILLAGE_COURTYARD := Color("#b2a288")
-const SHORE_WAVE_WIDTHS := {"mesa": 2.8, "desert": 2.5, "beach": 5.5}
+const SHORE_WAVE_WIDTHS := {"mesa": 2.8, "desert": 2.5, "beach": 5.5, "bridge": 5.5}
 
 var _surface: SurfaceTool
 var _near: PackedVector3Array
@@ -60,7 +60,7 @@ func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, biome: String
 	var normal := (c - a).cross(b - a).normalized()
 	var wet := biome == "bridge"
 	var shore := Vector3.ZERO
-	if biome in Terrain.SHORE_BIOMES:
+	if _grid.has_shore(biome):
 		var da := _water_depth(a, start, biome)
 		var db := _water_depth(b, start, biome)
 		var dc := _water_depth(c, start, biome)
@@ -78,26 +78,36 @@ func _terrain_face(a: Vector3, b: Vector3, c: Vector3, start: int, biome: String
 			return
 		if wet:
 			shore = Vector3(_shore_distance(a, biome), _shore_distance(b, biome), _shore_distance(c, biome))
-	var color := Terrain.surface(biome, center.x, center.y, normal, fleck, wet, _grid.shoreline)
+	var color := _color(biome, center, normal, fleck, wet)
 	if biome == "village":
 		var side := 1 if center.x > 0 else -1
 		var plan := _grid.village
 		var field := plan.field_band(side)
 		var offset := absf(center.x) - Road.DRIVABLE_HALF_WIDTH
 		var local := center.y - start
+		var weight := _grid.transition.relief(center.y) if _grid.transition else 1.0
 		if offset > field.x and offset < field.y and not plan.in_path(side, local, 1.7):
-			color = VILLAGE_FIELD.lerp(color, 0.24 + 0.19 * fleck)
+			color = color.lerp(VILLAGE_FIELD, weight * (0.76 - 0.19 * fleck))
 		elif plan.farmyard(side) and offset > 3.8 and offset < field.x and local > 35.4 and local < 68.5:
-			color = VILLAGE_COURTYARD.lerp(color, 0.16 + 0.23 * fleck)
-	_ground_triangle(a, b, c, normal, color, biome, center.x, shore)
+			color = color.lerp(VILLAGE_COURTYARD, weight * (0.84 - 0.23 * fleck))
+	_ground_triangle(a, b, c, normal, color, biome, center, shore)
+
+func _color(biome: String, center: Vector2, normal: Vector3, fleck: float, wet: bool) -> Color:
+	if wet:
+		return Terrain.surface(biome, center.x, center.y, normal, fleck, true, _grid.shoreline)
+	return Terrain.ground_color(biome, center.x, center.y, _grid.transition, normal, fleck, _grid.shoreline)
 
 func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
 		center: Vector2, biome: String, normal: Vector3, fleck: float) -> void:
 	var ab := a.lerp(b, depths.x / (depths.x - depths.y))
 	var ac := a.lerp(c, depths.x / (depths.x - depths.z))
+	if _grid.transition:
+		# La rive et l'eau doivent partager le même sommet, même en pente.
+		ab.y = _water_height(biome, _grid.start - ab.z)
+		ac.y = _water_height(biome, _grid.start - ac.z)
 	var wet := depths.x > 0.0
-	var inner := Terrain.surface(biome, center.x, center.y, normal, fleck, wet, _grid.shoreline)
-	var outer := Terrain.surface(biome, center.x, center.y, normal, fleck, not wet, _grid.shoreline)
+	var inner := _color(biome, center, normal, fleck, wet)
+	var outer := _color(biome, center, normal, fleck, not wet)
 	# Les intersections découpées portent la distance zéro, sur le contour visible.
 	var inner_shore := Vector3.ZERO
 	var outer_shore := Vector3.ZERO
@@ -106,19 +116,19 @@ func _split_shore(a: Vector3, b: Vector3, c: Vector3, depths: Vector3,
 	else:
 		outer_shore.y = _shore_distance(b, biome)
 		outer_shore.z = _shore_distance(c, biome)
-	_ground_triangle(a, ab, ac, normal, inner, biome, center.x, inner_shore)
-	_ground_triangle(ab, b, c, normal, outer, biome, center.x, outer_shore)
-	_ground_triangle(ab, c, ac, normal, outer, biome, center.x, Vector3(0.0, outer_shore.z, 0.0))
+	_ground_triangle(a, ab, ac, normal, inner, biome, center, inner_shore)
+	_ground_triangle(ab, b, c, normal, outer, biome, center, outer_shore)
+	_ground_triangle(ab, c, ac, normal, outer, biome, center, Vector3(0.0, outer_shore.z, 0.0))
 
 func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color: Color,
-		biome: String, center_offset: float, shore: Vector3) -> void:
+		biome: String, center: Vector2, shore: Vector3) -> void:
 	_surface.set_uv(Vector2.ZERO)
 	if color.a < 0.4:
 		_surface.set_normal(Vector3.UP)
 		_surface.set_uv2(Vector2.ZERO)
 		_surface.set_color(color)
 		var start := _grid.start
-		var wave_width: float = SHORE_WAVE_WIDTHS.get(biome, 0.0)
+		var wave_width: float = SHORE_WAVE_WIDTHS[biome] if _grid.has_shore(biome) else 0.0
 		var points := [a, b, c]
 		for i in 3:
 			var point: Vector3 = points[i]
@@ -127,11 +137,11 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 			_surface.add_vertex(point)
 		return
 	_surface.set_normal(normal)
-	if biome not in Terrain.SOFT_SHOULDERS or absf(center_offset) >= _grid.run.drivable_half_width + BAND_WIDTH:
+	if biome not in Terrain.SOFT_SHOULDERS or absf(center.x) >= _grid.run.drivable_half_width + BAND_WIDTH:
 		Oil.add_face(_surface, a, b, c, color)
 		return
 	# UV2 cadre le pinceau. UV mesure le dégradé transversal de la bordure.
-	var kind := 12.0 if biome == "snow" else 11.0
+	var snow := _grid.transition.snow_cover(center.x, center.y) if _grid.transition else float(biome == "snow")
 	var colors := Oil.face_colors(a, b, c, color)
 	var brush := Oil.face_uvs(a, b, c)
 	var points := [a, b, c]
@@ -139,7 +149,7 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 		var point: Vector3 = points[i]
 		var z := _grid.start - point.z
 		var fraction := Terrain.shoulder_fraction(point.x - Road.road_x(z), _grid.run, _grid.median_rows.get(z, 0.0))
-		_surface.set_uv(Vector2(fraction, kind))
+		_surface.set_uv(Vector2(fraction, 11.0 + snow))
 		_surface.set_uv2(brush[i])
 		_surface.set_color(colors[i])
 		_surface.add_vertex(point)
@@ -158,4 +168,4 @@ func _water_depth(point: Vector3, start: int, biome: String) -> float:
 
 func _shore_distance(point: Vector3, biome: String) -> float:
 	var coords := _terrain_coordinates(point, _grid.start, _grid.run)
-	return maxf(0.0, Terrain.shore_distance(biome, coords.x, coords.y, _grid.shoreline))
+	return maxf(0.0, _grid.shore_distance(biome, coords.x, coords.y))

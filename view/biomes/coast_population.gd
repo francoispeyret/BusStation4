@@ -61,6 +61,8 @@ static func bridge(plot: Plot, clear_span := false) -> void:
 			0.0, Placement.Support.AIR, "glide", 7.0 + rng.next() * 2.9)
 	if clear_span:
 		return
+	if plot.grid.transition:
+		await _strand(plot)
 	var boat := "fishingBoat" if posmod(index, 3) == 0 else "sailboat"
 	plot.add_model("%s%d" % [boat, posmod(index, 3)], 34.0 + rng.next() * 5.5, side * (29.0 + rng.next() * 4.0),
 		1.02 + rng.next() * 0.15, side * (0.37 + rng.next() * 0.5), Placement.Support.WATER, "sail")
@@ -71,3 +73,19 @@ static func bridge(plot: Plot, clear_span := false) -> void:
 		for i in 3:
 			plot.add_model("seaFoam0", 9.5 + i * 23.6 + rng.next() * 4.8, s * (17.3 + rng.next() * 17.0),
 				0.96 + rng.next() * 0.40, 0.8, Placement.Support.WATER)
+
+static func _strand(plot: Plot) -> void:
+	var coast := plot.grid.transition
+	var direction := 1.0 if coast.after == "bridge" else -1.0
+	var stones := "snow_rocks" if coast.connects("snow") else "beach_stones"
+	for side: int in [-1, 1]:
+		for i in 6:
+			if plot.budget_spent():
+				await plot.placement_resumed
+			var x := side * (14.2 + 5.6 * i)
+			var local := coast.marker - plot.start + direction * coast.strand_width(x)
+			plot.add_model(stones, local - direction * 4.2, x, 1.2, x)
+			if i % 3 == 1:
+				plot.add_model("driftwood", local - direction * 7.0, x, 1.1, side * 0.25)
+			else:
+				plot.add_model("sea_pink", local - direction * 8.5, x + 1.4, 1.44, x)
