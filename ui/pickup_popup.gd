@@ -46,7 +46,6 @@ const ICONS := {
 	"ultra_fennec": preload("res://assets/pickups/ultra_fennec.webp"),
 	"ultra_whale": preload("res://assets/pickups/ultra_whale.webp"),
 }
-const MAX_PIXELS := 80.0
 const ENTRY := 0.26
 const EXIT := 0.18
 const DURATION := 1.0
@@ -156,11 +155,11 @@ func advance(dt: float, reduced_motion: bool) -> void:
 		return
 	_reveal.hide()
 	material = null
-	# Un cinquième de la taille initiale, plafonné en pixels physiques même en 4K.
 	var pixel_scale := get_viewport().get_stretch_transform().get_scale()
 	var screen := viewport * pixel_scale
-	var pixels := minf(minf(screen.x / 30.0, screen.y / 15.0), MAX_PIXELS)
-	size = Vector2.ONE * pixels * Pixel.UI_SCALE / pixel_scale
+	# Au-delà du 32:9, limiter la hauteur pour laisser la jauge AIRSTYLE dégagée en coop.
+	var pixels := minf(screen.x / 8.0, screen.y * 0.45)
+	size = Vector2.ONE * pixels / pixel_scale
 	var leave := smoothstep(item.duration - EXIT, item.duration, _elapsed)
 	# Même marge gauche que le kilométrage. La hauteur reste fixe pendant le glissé.
 	var left := 32.0 * ratio
