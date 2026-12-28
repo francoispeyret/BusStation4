@@ -15,13 +15,39 @@ const SNOWSTORM_HAZE := Vector2(26.0, 52.0)
 const SKY_FADE_HALF_SECONDS := [14.0, 8.0, 8.0, 14.0]
 # Les quatre premières entrées suivent Run.LIGHT_PERIOD_STARTS.
 enum SkyProfile { MORNING, DAY, EVENING, NIGHT, STORM, SNOWSTORM }
+# Pour chaque peinture, couverture nuageuse de 0 à 1 et décalage en radians
+# qui place la trouée ou l’amas d’étoiles dans le champ de la caméra de conduite.
 const SKY_PANORAMAS := [
-	[preload("res://assets/skies/aube-corail.png"), preload("res://assets/skies/brume-de-miel.png")],
-	[preload("res://assets/skies/eclaircies-turquoise.png"), preload("res://assets/skies/cumulus-ivoire.png")],
-	[preload("res://assets/skies/front-lavande.png"), preload("res://assets/skies/braise-cuivree.png")],
-	[preload("res://assets/skies/nuit-de-saphir.png"), preload("res://assets/skies/nuit-amethyste.png")],
-	[preload("res://assets/skies/orage-ardoise.png"), preload("res://assets/skies/orage-pourpre.png")],
-	[preload("res://assets/skies/voile-opalin.png"), preload("res://assets/skies/tempete-polaire.png")],
+	{
+		preload("res://assets/skies/aube-corail.png"): Vector2(0.54, 0.0),
+		preload("res://assets/skies/brume-de-miel.png"): Vector2(0.72, 0.0),
+		preload("res://assets/skies/aube-nacree.png"): Vector2(0.24, 0.06),
+	},
+	{
+		preload("res://assets/skies/eclaircies-turquoise.png"): Vector2(0.43, 0.0),
+		preload("res://assets/skies/cumulus-ivoire.png"): Vector2(0.65, 0.0),
+		preload("res://assets/skies/cirrus-azur.png"): Vector2(0.08, -0.18),
+		preload("res://assets/skies/grain-argente.png"): Vector2(0.94, 0.21),
+	},
+	{
+		preload("res://assets/skies/front-lavande.png"): Vector2(0.31, 0.0),
+		preload("res://assets/skies/braise-cuivree.png"): Vector2(0.55, 0.0),
+		preload("res://assets/skies/breche-ardente.png"): Vector2(0.91, -0.38),
+	},
+	{
+		preload("res://assets/skies/nuit-de-saphir.png"): Vector2(0.68, -0.18),
+		preload("res://assets/skies/nuit-amethyste.png"): Vector2(0.42, 0.12),
+		preload("res://assets/skies/voie-lactee.png"): Vector2(0.04, -0.32),
+		preload("res://assets/skies/nebuleuse-de-jade.png"): Vector2(0.12, 0.02),
+	},
+	{
+		preload("res://assets/skies/orage-ardoise.png"): Vector2(1.0, 0.0),
+		preload("res://assets/skies/orage-pourpre.png"): Vector2(1.0, 0.0),
+	},
+	{
+		preload("res://assets/skies/voile-opalin.png"): Vector2(1.0, 0.0),
+		preload("res://assets/skies/tempete-polaire.png"): Vector2(1.0, 0.0),
+	},
 ]
 const SKY_SAMPLERS := [&"panorama", &"panorama_next", &"panorama_rain", &"panorama_snow"]
 const ALIEN_PANORAMA := preload("res://assets/skies/orage-ardoise.png")
@@ -65,6 +91,7 @@ var _strike_time := 0.0
 var _bolt_azimuth := 0.0
 var _panorama_keys := [Vector2i(-1, -1), Vector2i(-1, -1), Vector2i(-1, -1), Vector2i(-1, -1)]
 var _panorama_yaws := Vector4.ZERO
+var _panorama_covers := Vector4.ZERO
 
 func _ready() -> void:
 	environment = Environment.new()
@@ -151,11 +178,11 @@ func sample(run: Run, reduced_motion := false, showroom := false, cockpit := fal
 	if clear_night:
 		phase = Run.CLEAR_NIGHT_PHASE
 	_sky.track(phase, clear_night, alien_shadow, aurora)
-	_sky.mix(_biome, showroom, storm, snowstorm, sandstorm)
+	var cover := _sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow - aurora)
+	_sky.mix(_biome, showroom, storm, snowstorm, sandstorm, cover)
 	night = _sky.night
 	var shafts := cloud_shafts_enabled and not (showroom or clear_night or reduced_motion)
 	_apply_sky(run, phase, alien_shadow, shafts, reduced_motion)
-	_sample_panoramas(phase, 0.0 if clear_night else 1.0 - alien_shadow - aurora)
 	_apply_glass()
 	_apply_ambient(flash)
 	_apply_fog(run.player_count, flash)
@@ -209,7 +236,7 @@ func _apply_sky(run: Run, phase: float, alien_shadow: float, shafts_enabled: boo
 	_set_reflected_sky_parameter(&"zenith", _sky.zenith)
 	sky_paint.set_shader_parameter("cloud_shadow", _biome.cloud_shadow)
 	sky_paint.set_shader_parameter("cloud_light", _biome.cloud_light)
-	sky_paint.set_shader_parameter("cloud_cover", _biome.cloud_cover)
+	sky_paint.set_shader_parameter("cloud_cover", _sky.cloud_cover)
 	_set_reflected_sky_parameter(&"alien_shadow", alien_shadow)
 
 
@@ -242,6 +269,7 @@ func _apply_ambient(flash: float) -> void:
 	environment.ambient_light_energy = ambient_scale * ambient_energy * lerpf(1.0, 0.58, _sky.night_depth * (1.0 - flash))
 	environment.ambient_light_energy *= 1.0 - 0.45 * _sky.rain_city - 0.34 * _sky.copper
 	environment.ambient_light_energy += 0.038 * _sky.daylight * _sky.clear_sky + 0.14 * _sky.winter
+	environment.ambient_light_energy *= 1.0 - 0.16 * _sky.clarity
 	environment.ambient_light_color = environment.ambient_light_color.lerp(Color("#85546c"), sandstorm)
 	environment.ambient_light_energy = lerpf(environment.ambient_light_energy, 0.40, sandstorm)
 
@@ -303,6 +331,7 @@ func _apply_sun(showroom: bool, flash: float) -> void:
 	sun.light_color = sun.light_color.lerp(Color("#ffb299"), _sky.predawn).lerp(Color("#ffc699"), _sky.winter)
 	var direct_energy := lerpf(0.42, 0.14, night) * (1.0 - 0.68 * storm) * (1.0 - 0.62 * snowstorm)
 	var openings := 1.30 * _biome.sun_gain * _sky.sunbreak + 0.55 * _sky.moonbreak
+	openings *= 1.0 + lerpf(0.42, 0.57, night) * _sky.clarity
 	direct_energy += openings + 1.10 * _sky.twilight + 1.65 * _sky.last_sun
 	direct_energy += 0.25 * _sky.golden * (1.0 - _sky.twilight)
 	sun.light_energy = direct_energy * lerpf(1.0, 0.62, _sky.night_depth) + 0.29 * flash
@@ -325,6 +354,7 @@ func _apply_sun(showroom: bool, flash: float) -> void:
 
 func _apply_shadows(phase: float, cloud_time: float) -> void:
 	var shadow_opacity := 0.32 + 0.27 * _sky.sunbreak + 0.17 * _sky.moonbreak + 0.14 * _sky.clear_light + 0.26 * _sky.twilight
+	shadow_opacity += (0.32 * _sky.sunbreak + 0.19 * _sky.moonbreak) * _sky.clarity
 	var shadow_depth := _sky.clear_light * lerpf(0.58, 0.32, night)
 	var cast_shadow_opacity := lerpf(lerpf(shadow_opacity, 1.0, shadow_depth), 1.0, _sky.last_sun)
 	sun.shadow_opacity = minf(1.0, cast_shadow_opacity + SUNBREAK_SHADOW_BOOST * _sky.sunbreak)
@@ -333,7 +363,7 @@ func _apply_shadows(phase: float, cloud_time: float) -> void:
 	sun.global_basis = _sky.light_basis
 	var source := _sky.cloud_direction
 	var light := Vector4(source.x, source.y, source.z, _sky.cloud_light)
-	var weather := Vector4(0.67 * cloud_time, -0.29 * cloud_time, _biome.cloud_cover, night)
+	var weather := Vector4(0.67 * cloud_time, -0.29 * cloud_time, _sky.cloud_cover, night)
 	RenderingServer.global_shader_parameter_set(&"cloud_light_source", light)
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", weather)
 	cloud_shadows.set_strength(_sky.cloud_light * _cloud_shadow_fade(phase), _sky.light_basis.z)
@@ -438,10 +468,10 @@ func _set_reflected_sky_parameter(parameter: StringName, value: Variant) -> void
 	if water_paint:
 		water_paint.set_shader_parameter(parameter, value)
 
-func _sample_panoramas(phase: float, visibility: float) -> void:
+func _sample_panoramas(phase: float, visibility: float) -> float:
 	if visibility <= 0.0:
 		_set_reflected_sky_parameter(&"panorama_weights", Vector4.ZERO)
-		return
+		return _biome.cloud_cover
 
 	var snow := smoothstep(0.06, 0.94, snowstorm)
 	var rain := smoothstep(0.12, 0.86, storm) * (1.0 - snow)
@@ -454,6 +484,9 @@ func _sample_panoramas(phase: float, visibility: float) -> void:
 	var transition := _bind_period_panoramas(phase) if clear > 0.0 else 0.0
 	var weights := Vector4(clear * (1.0 - transition), clear * transition, rain, snow)
 	_set_reflected_sky_parameter(&"panorama_weights", weights * visibility)
+	# Les ombres suivent le fondu des peintures, avec davantage de trouées
+	# au-dessus des dunes qu’en forêt, même sous le même ciel.
+	return lerpf(_biome.cloud_cover, weights.dot(_panorama_covers), 0.72 * visibility)
 
 func _bind_period_panoramas(phase: float) -> float:
 	var seconds := phase * Run.LIGHT_CYCLE_SECONDS / Run.LIGHT_PHASES
@@ -479,17 +512,20 @@ func _bind_panorama(layer: int, profile: int, cycle: int) -> void:
 	if _panorama_keys[layer] == key:
 		return
 	_panorama_keys[layer] = key
-	var panorama := _choose_panorama(SKY_PANORAMAS[profile], _course_seed, profile, cycle)
+	var panorama := _choose_panorama(_course_seed, profile, cycle)
 	_set_reflected_sky_parameter(SKY_SAMPLERS[layer], panorama)
+	if layer < 2:
+		var parameter := &"panorama_night" if layer == 0 else &"panorama_next_night"
+		_set_reflected_sky_parameter(parameter, profile == SkyProfile.NIGHT)
+	var setting: Vector2 = SKY_PANORAMAS[profile][panorama]
+	_panorama_covers[layer] = setting.x
 	var yaw := float(hash([_course_seed, profile, cycle]) % 1001) / 1000.0
-	_panorama_yaws[layer] = lerpf(-0.15, 0.15, yaw)
+	_panorama_yaws[layer] = setting.y + lerpf(-0.15, 0.15, yaw)
 	_set_reflected_sky_parameter(&"panorama_yaws", _panorama_yaws)
 
-static func _choose_panorama(variants: Array, seed: int, profile: int, cycle: int) -> Texture2D:
+static func _choose_panorama(seed: int, profile: int, cycle: int) -> Texture2D:
 	# Un ordre mélangé par course donne une variante stable, sans répétition sur deux cycles de suite.
-	if variants.size() == 1:
-		return variants[0]
-	var order := variants.duplicate()
+	var order: Array = SKY_PANORAMAS[profile].keys()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([seed, profile])
 	for i in range(order.size() - 1, 0, -1):

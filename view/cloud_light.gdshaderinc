@@ -55,5 +55,7 @@ float projected_cloud_shadow(vec3 world_position, vec2 light_slope) {
 	float coverage = cloud_shadow_coverage(cloud_xz, footprint);
 	// Densifier les zones partiellement couvertes avant le fondu météo.
 	coverage += CLOUD_SHADOW_DENSITY_BOOST * coverage * (1.0 - coverage);
-	return coverage;
+	// Les voiles clairsemés laissent passer de la lumière même au centre
+	// du nuage, sur le bus comme dans la cabine.
+	return coverage * mix(0.66, 1.0, smoothstep(0.12, 0.46, cloud_light_weather.z));
 }

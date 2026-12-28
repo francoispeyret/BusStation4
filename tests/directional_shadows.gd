@@ -132,7 +132,8 @@ func _check_cloud_panorama() -> void:
 	var ground := Vector2i(192, 192)
 	var contrast := _average_luminance(shots[0], ground) - _average_luminance(shots[1], ground)
 	_check(contrast > 0.20, "Le même masque doit toujours assombrir le sol.")
-	daylight.sky_paint.set_shader_parameter(&"panorama", Daylight.SKY_PANORAMAS[Daylight.SkyProfile.NIGHT][0])
+	var night := Daylight._choose_panorama(run.course_seed, Daylight.SkyProfile.NIGHT, 0)
+	daylight.sky_paint.set_shader_parameter(&"panorama", night)
 	var other := await _capture(viewport)
 	_check(panorama != other.get_region(sky).get_data(),
 		"Le panorama choisi reste visible dans le ciel.")
