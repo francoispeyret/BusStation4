@@ -14,6 +14,7 @@ const LIGHTS := [
 const KEY_COLORS := ["da3643", "168ea9", "ffa826", "7347a6", "e25f37", "198769", "386dc0", "db487d"]
 const SWAP_SECONDS := 1.5
 const INERTIA_SECONDS := 2.0
+const MAX_INERTIA_SPEED := TAU
 const LAUNCH := .075
 const STOP := .82
 const EYE := Vector3(0, 4.2, 13.4)
@@ -135,8 +136,9 @@ func start_inertia(speed: float) -> void:
 	if _pending or is_zero_approx(speed):
 		return
 	_start_angle = turntable.rotation.y
-	# À décélération constante, la vitesse moyenne vaut la moitié de celle du lâcher.
-	_inertia_angle = speed * INERTIA_SECONDS * .5
+	var initial_speed := clampf(speed, -MAX_INERTIA_SPEED, MAX_INERTIA_SPEED)
+	# À décélération constante, la vitesse moyenne vaut la moitié de la vitesse initiale.
+	_inertia_angle = initial_speed * INERTIA_SECONDS * .5
 	_elapsed = 0.0
 	set_process(true)
 

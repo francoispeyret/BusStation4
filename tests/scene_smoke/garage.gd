@@ -405,17 +405,21 @@ func _check_inertia(panel: Control, scene: Node3D, center: Vector2, motion: Chec
 		"À mi-vitesse dans l’autre sens, le plateau parcourt la moitié de l’angle")
 	_flick(panel, point, 16, 40, 150)
 	_check(not scene.is_processing(), "Immobiliser la souris avant de lâcher supprime l’élan")
-	# 164 pixels en 40 ms donnent cinq tours par seconde au lâcher.
-	_flick(panel, point, 164, 40)
-	var total := 0.0
-	for frame in 120:
-		var previous := deck.rotation.y
-		scene._process(1.0 / 60)
-		total += angle_difference(previous, deck.rotation.y)
-		if frame == 118:
-			_check(scene.is_processing(), "Le plateau tourne encore juste avant les deux secondes")
-	_check(is_equal_approx(total, 5.0 * TAU) and not scene.is_processing(),
-		"Le plateau peut parcourir cinq tours complets avant de s’arrêter")
+	# Simuler un geste à cinq tours par seconde dans les deux sens.
+	for direction in [-1, 1]:
+		_flick(panel, point, 164 * direction, 40)
+		var total := 0.0
+		var peak := 0.0
+		for frame in 120:
+			var previous := deck.rotation.y
+			scene._process(1.0 / 60)
+			var step := angle_difference(previous, deck.rotation.y)
+			total += step
+			peak = maxf(peak, absf(step) * 60.0)
+			if frame == 118:
+				_check(scene.is_processing(), "Le plateau tourne encore juste avant les deux secondes")
+		_check(peak <= TAU and is_equal_approx(total, direction * TAU) and not scene.is_processing(),
+			"Dans chaque sens, le plateau freine de 360°/s à zéro en un tour")
 	var offset := Vector2(100 * panel.scale.x, 0)
 	_drag(center, center + offset)
 	released = deck.rotation.y
