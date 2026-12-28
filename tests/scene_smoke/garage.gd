@@ -390,27 +390,32 @@ func _flick(panel: Control, point: Vector2, distance: float, duration_ms: int, p
 func _check_inertia(panel: Control, scene: Node3D, center: Vector2, motion: CheckButton) -> void:
 	var deck: MeshInstance3D = scene.turntable
 	var point := panel.get_global_transform().affine_inverse() * center
-	_flick(panel, point, 16, 40)
+	_flick(panel, point, 12, 40)
 	var released := deck.rotation.y
-	scene._process(.1)
+	scene._process(1.0)
 	var halfway := deck.rotation.y - released
-	scene._process(.1)
+	scene._process(1.0)
 	var travel := deck.rotation.y - released
-	_check(halfway > travel * .5 and halfway < travel and not scene.is_processing(),
-		"Le plateau poursuit le geste, ralentit puis s’arrête")
-	_flick(panel, point, -16, 80)
+	_check(travel > 0.0 and is_equal_approx(halfway, travel * .75) and not scene.is_processing(),
+		"Le plateau ralentit régulièrement pendant deux secondes")
+	_flick(panel, point, -12, 80)
 	released = deck.rotation.y
-	scene._process(.25)
+	scene._process(2.1)
 	_check(is_equal_approx(released - deck.rotation.y, travel * .5),
 		"À mi-vitesse dans l’autre sens, le plateau parcourt la moitié de l’angle")
 	_flick(panel, point, 16, 40, 150)
 	_check(not scene.is_processing(), "Immobiliser la souris avant de lâcher supprime l’élan")
-	_flick(panel, point, 380, 40)
-	released = deck.rotation.y
-	for frame in 12:
+	# 164 pixels en 40 ms donnent cinq tours par seconde au lâcher.
+	_flick(panel, point, 164, 40)
+	var total := 0.0
+	for frame in 120:
+		var previous := deck.rotation.y
 		scene._process(1.0 / 60)
-	_check(is_equal_approx(angle_difference(released, deck.rotation.y), deg_to_rad(12.0))
-		and not scene.is_processing(), "Même en franchissant le demi-tour, l’élan est limité à 12°")
+		total += angle_difference(previous, deck.rotation.y)
+		if frame == 118:
+			_check(scene.is_processing(), "Le plateau tourne encore juste avant les deux secondes")
+	_check(is_equal_approx(total, 5.0 * TAU) and not scene.is_processing(),
+		"Le plateau peut parcourir cinq tours complets avant de s’arrêter")
 	var offset := Vector2(100 * panel.scale.x, 0)
 	_drag(center, center + offset)
 	released = deck.rotation.y
@@ -418,11 +423,11 @@ func _check_inertia(panel: Control, scene: Node3D, center: Vector2, motion: Chec
 	var caught := deck.rotation.y
 	_drag(center, center)
 	scene._process(.3)
-	_check(caught > released and is_equal_approx(deck.rotation.y, caught),
+	_check(angle_difference(released, caught) > 0.0 and is_equal_approx(deck.rotation.y, caught),
 		"Un nouveau clic immobilise le plateau sans saut")
 	motion.button_pressed = true
 	_drag(center, center - offset)
-	_check(deck.rotation.y < caught and not scene.is_processing(),
+	_check(angle_difference(caught, deck.rotation.y) < 0.0 and not scene.is_processing(),
 		"En animations réduites, seule la souris entraîne le plateau")
 	motion.button_pressed = false
 	scene.reset_view()

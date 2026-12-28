@@ -13,8 +13,7 @@ const LIGHTS := [
 ]
 const KEY_COLORS := ["da3643", "168ea9", "ffa826", "7347a6", "e25f37", "198769", "386dc0", "db487d"]
 const SWAP_SECONDS := 1.5
-const INERTIA_SECONDS := .2
-const MAX_INERTIA := deg_to_rad(12.0)
+const INERTIA_SECONDS := 2.0
 const LAUNCH := .075
 const STOP := .82
 const EYE := Vector3(0, 4.2, 13.4)
@@ -136,8 +135,8 @@ func start_inertia(speed: float) -> void:
 	if _pending or is_zero_approx(speed):
 		return
 	_start_angle = turntable.rotation.y
-	# Parcourir en freinant l’équivalent de 30 ms à la vitesse du lâcher.
-	_inertia_angle = clampf(speed * .03, -MAX_INERTIA, MAX_INERTIA)
+	# À décélération constante, la vitesse moyenne vaut la moitié de celle du lâcher.
+	_inertia_angle = speed * INERTIA_SECONDS * .5
 	_elapsed = 0.0
 	set_process(true)
 
@@ -235,7 +234,7 @@ func _process(delta: float) -> void:
 	if _inertia_angle != 0.0:
 		_elapsed += delta
 		var remaining := maxf(0.0, 1.0 - _elapsed / INERTIA_SECONDS)
-		var progress := 1.0 - remaining ** 3
+		var progress := 1.0 - remaining * remaining
 		_park(wrapf(_start_angle + _inertia_angle * progress, -PI, PI))
 		if is_zero_approx(remaining):
 			stop_inertia()
