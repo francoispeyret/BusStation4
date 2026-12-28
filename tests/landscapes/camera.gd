@@ -30,13 +30,17 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 		if wide:
 			coop.start(41)
 			stage.companion = coop.players[1]
-			run.road_z = Road.z_at_distance(Run.Giants.center_metres(marker) - 225.0)
+			if whale:
+				# Avec les deux bus en butée avant, la caméra arrive au plus près de la plongée.
+				run.depth_offset = Run.MAX_DEPTH_OFFSET
+				stage.companion.depth_offset = run.depth_offset
+			run.road_z = Road.z_at_distance(Run.Giants.center_metres(marker) - 225.0 + run.depth_offset)
 		else:
 			run.start_giant_debug(id, 41)
 		if whale:
 			whale.configure(Run.Giants.center_z(run.road_lap()))
 		run.speed = speed
-		var start := Road.metres_at_z(run.course_z())
+		var start := Road.metres_at_z(run.road_z)
 		var previous := 0.0
 		var maximum := 0.0
 		var dt := 1.0 / 30.0
@@ -54,10 +58,11 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 				var camera := stage.camera.position
 				var axis := Road.road_x(run.road_z - camera.z)
 				_check(absf(camera.x - axis) < run.drivable_half_width + 3.0, "La caméra reste dans le boulevard")
-			# À grande vitesse le recul est encore incomplet lorsque le
-			# rostre arrive au point haut, un peu avant le centre du corps.
-			if whale and absf(travel - 150.0) <= speed / 3.6 * dt * 0.5:
-				_check_whale_frame(stage, run, whale)
+			if whale:
+				# Émergence, point haut du rostre, entrée dans l’eau et immersion de la queue.
+				for distance: float in [120.0, 150.0, 210.0, 253.0]:
+					if absf(travel - distance) <= speed / 3.6 * dt * 0.5:
+						_check_whale_frame(stage, run, whale)
 			if rabbit and minf(absf(travel - 165.0), absf(travel - 225.0)) <= speed / 3.6 * dt * 0.5:
 				_check_rabbit_frame(stage, run, rabbit)
 			_check(absf(amount - previous) <= stage.camera.GIANT_SHOT_RATE * dt + 1e-7, "Vitesse de transition plafonnée")
@@ -75,7 +80,7 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 		_check(is_zero_approx(previous) and maximum > 0.5, "Panorama puis retour complet à la conduite")
 		_check(maximum < 0.95 if speed == Run.ROCKET_SPEED else is_equal_approx(maximum, 1.0),
 			"La fusée ne force pas la fin de la transition")
-	run.road_z = Run.Giants.center_z(run.road_lap())
+	run.road_z = run._road_z_at_course(Run.Giants.center_z(run.road_lap()))
 	if wide:
 		stage.companion.road_z = run.road_z
 	run.time += 5.0
@@ -117,13 +122,21 @@ func _check_whale_frame(stage, run: Run, whale: Whale) -> void:
 	var skin := whale._rig.get_node("Body") as MeshInstance3D
 	var points := SkeletonCheck.vertices_at_pose(skin, whale._rig, whale._body.transform)
 	var framed := true
+	var emerged := false
 	for p in points:
+		if p.y < Whale.WATER_Y:
+			continue
+		emerged = true
 		var point := offset + p
 		point.y += Section.Terrain.ground_bend(point, stage.camera)
 		if not stage.camera.is_position_in_frustum(point):
 			framed = false
 			break
-	_check(framed, "La Baleine reste entière dans le cadre à %d km/h" % run.speed)
+	_check(emerged and framed, "La partie émergée de la Baleine reste dans le cadre à %d km/h" % run.speed)
+	if whale._water._rings.visible_instance_count > 0:
+		var impact := offset + whale._water.position
+		impact.y += Section.Terrain.ground_bend(impact, stage.camera)
+		_check(stage.camera.is_position_in_frustum(impact), "Le centre des remous reste visible à %d km/h" % run.speed)
 
 
 func _check_giant_coop(marker: int) -> void:

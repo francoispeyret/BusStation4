@@ -217,10 +217,14 @@ func _check_whale_jump() -> void:
 	# Éprouver le maillage déformé, y compris les pectorales et les deux
 	# lobes de la queue, sur toute la largeur du tablier à cinq voies.
 	var clearance := INF
+	var last_x := -INF
 	for i in range(-1, 42):
 		var phase := i / 40.0
 		whale.sample(Whale.EMERGENCE - Whale.SPAN * phase, false)
 		var pose := whale._body.transform
+		_check(pose.origin.x > last_x and is_zero_approx(pose.origin.z) and pose.basis.z.is_equal_approx(Vector3.BACK),
+			"La Baleine traverse le Pont de gauche à droite sans changer de cap ni de profondeur")
+		last_x = pose.origin.x
 		var points := SkeletonCheck.vertices_at_pose(skin, whale._rig, pose)
 		var highest := -INF
 		for p in points:
@@ -233,8 +237,18 @@ func _check_whale_jump() -> void:
 			var side := -1.0 if i == 5 else 1.0
 			_check(side * pose.origin.x > 30.0 and side * pose.basis.x.y < -0.5
 				and highest > Whale.WATER_Y, "Émergence à gauche puis plongée tête la première à droite")
-			_check(side * whale._water.position.x > 30.0 and whale._water._drops.visible_instance_count > 0
-				and whale._water._rings.visible_instance_count > 0, "Les gerbes et les remous suivent le bon côté du Pont")
+			_check(whale._water.position.distance_to(pose.origin) < 1.0 and whale._water._drops.visible_instance_count > 0
+				and whale._water._rings.visible_instance_count > 0, "Le corps traverse le centre des gerbes et des remous")
+		elif i in [2, 11, 30, 39]:
+			# Au passage du rostre puis des lobes, isoler la tranche du maillage à la surface.
+			var contact := Vector3.ZERO
+			var count := 0
+			for p in points:
+				if absf(p.y - Whale.WATER_Y) < 1.0:
+					contact += p
+					count += 1
+			_check(count > 0 and (contact / count).distance_to(whale._water.position) < 2.5,
+				"La tête puis la queue passent dans la gerbe à la phase %.3f" % phase)
 		elif i == 20:
 			_check(absf(pose.origin.x + Road.road_x(center) - Road.road_x(center - pose.origin.z)) < 0.01
 				and pose.basis.x.x > 0.9, "La Baleine franchit l’axe du Pont vers la droite au sommet du saut")
