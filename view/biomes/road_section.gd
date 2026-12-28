@@ -8,6 +8,7 @@ const LapSign := preload("res://view/biomes/lap_sign.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const Road := preload("res://arcade/road.gd")
+const Median := preload("res://arcade/median.gd")
 const Population := preload("res://view/biomes/population.gd")
 const BusStop := preload("res://view/bus_stop.gd")
 const CHUNK := Population.CHUNK
@@ -35,9 +36,13 @@ func build(run, index: int, paint: Material) -> void:
 func _route_at(run) -> Array:
 	var start := _index * CHUNK
 	var margin := Terrain.TRANSITION + TerrainGrid.STEP
+	# Les Collines du garage restent réutilisables hors de la séparation.
+	var median := Median.start_metres(run, Terrain.lap_at(start))
+	if median != INF and (Road.metres_at_z(start + CHUNK) <= median or Road.metres_at_z(start) >= median + Median.LENGTH):
+		median = INF
 	return [Terrain.biome_at(start - margin, run), Terrain.biome_at(start, run),
 		Terrain.biome_at(start + CHUNK - 0.000001, run), Terrain.biome_at(start + CHUNK + margin, run),
-		run.toll_z_at(start), run.toll_z_at(start + CHUNK),
+		run.toll_z_at(start), run.toll_z_at(start + CHUNK), median,
 		run.giant_for_lap(Road.lap_at_z(start + CHUNK * 0.5)).get("id", "")]
 
 func matches_route(run) -> bool:

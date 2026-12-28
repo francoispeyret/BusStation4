@@ -39,7 +39,7 @@ func _sample_traffic(seed_value: int) -> Dictionary:
 			if not seen.has(vehicle.id):
 				seen[vehicle.id] = true
 				encounters.append([vehicle.type, vehicle.direction, vehicle.variant, vehicle.color_index])
-			if vehicle.type == "car" and absf(vehicle.lane - roundf(vehicle.lane)) > 0.1:
+			if vehicle.type == "car" and vehicle.swerve_time >= 0.0 and absf(vehicle.lane - roundf(vehicle.lane)) > 0.1:
 				changing_lane = true
 			if vehicle.z < 8.0:
 				run.traffic.remove_at(i)
@@ -262,6 +262,7 @@ func _test_empty_road() -> void:
 func _test_pattern_traffic() -> void:
 	var run := Run.new()
 	run.start(0xfedcba98)
+	run.set_route(["hills"]) # Le rendez-vous imposé à 440 m exige une chaussée sans séparation.
 	run.objects.clear()
 	run._traffic.reset(run.course_seed)
 	run._traffic._next_spawn = INF
@@ -313,17 +314,57 @@ func _test_pattern_exclusions() -> void:
 	run._traffic.advance(run, FRAME, 0.0, true)
 	_check(run.traffic.size() == 1 and run._traffic.pattern_queue.is_empty(),
 		"Le trafic du motif repart si le passage se libère à temps")
-	for edge: float in [Run.Road.stop_z(1) - Run.Road.STOP_CLEAR_BEFORE,
+	for edge: float in [Run.Road.z_at_distance(Run.Median.FIRST_START), Run.Road.stop_z(1) - Run.Road.STOP_CLEAR_BEFORE,
 			Run.Toll.gate_z(8) + Run.Toll.CLEAR_FROM]:
 		run.traffic.clear()
 		run.road_z = edge - 85.0
 		run._traffic.plan_pattern_vehicle(1.0, edge - 8.0, -1)
 		run._traffic.advance(run, FRAME, 0.0, true)
-		_check(run.traffic.is_empty(), "La projection du départ épargne le quai et le péage")
+		_check(run.traffic.is_empty(), "La projection du départ épargne le terre-plein, le quai et le péage")
 		run.road_z = edge - 30.0
 		run._traffic.advance(run, FRAME, 55.0, true)
 		_check(run.traffic.is_empty() and run._traffic.pattern_queue.is_empty(),
 			"Une occasion dépassée ne provoque pas d’apparition tardive")
+
+
+func _test_median_traffic() -> void:
+	const Median := Run.Median
+	for wide in [false, true]:
+		var run := Run.new(true, false, wide)
+		run.start(24)
+		run.objects.clear()
+		run.road_z = Run.Road.z_at_distance(Median.FIRST_START - 60.0)
+		var middle := Run.Road.z_at_distance(Median.FIRST_START + 50.0)
+		_check(not run._traffic._try_spawn(run, run.contact_drivers(), 1, middle, 1, 1, false),
+			"Le trafic libre ne surgit pas dans une branche.")
+		for direction: int in [-1, 1]:
+			var start := Median.FIRST_START + (-30.0 if direction > 0 else Median.LENGTH + 30.0)
+			for lane: int in run.lanes:
+				run.traffic.clear()
+				var car := run._traffic.add_vehicle("car", direction, lane, Run.Road.z_at_distance(start) - run.road_z)
+				car.speed = 10.0
+				car.weave = -1.0
+				car.swerve_time = -FRAME
+				var branch := float(direction if lane == 0 else lane)
+				var crossed := false
+				var clear := true
+				# Un mètre par pas, de l’approche jusqu’au-delà de la jonction.
+				for step in 142:
+					var before: float = car.lane
+					run._traffic.advance(run, 0.1, 0.0, false, false)
+					var split := Median.factor(run, run.road_z + car.z)
+					var offset: float = car.lane * Run.LANE_WIDTH
+					clear = clear and absf(car.lane - before) < 0.08 and car.indicator == 0
+					if split > 0.0:
+						clear = clear and absf(offset) - Traffic.CAR_HALF_WIDTH > Median.INNER_EDGE * split \
+							and absf(offset) + Traffic.CAR_HALF_WIDTH < run.road_half_width + Median.WIDENING * split
+					if split == 1.0:
+						crossed = true
+						clear = clear and car.lane == branch + 0.5 * signf(branch)
+				var label := "%d voies, sens %d, voie %d" % [run.lanes.size(), direction, lane]
+				_check(crossed and clear, "La voiture suit sa branche sans slalomer ni franchir les bords, " + label)
+				_check(run.traffic.size() == 1 and car.lane == branch and is_zero_approx(car.yaw),
+					"La voiture retrouve une voie entière à la jonction, " + label)
 
 
 func _test_blockade_braking() -> void:
@@ -407,6 +448,7 @@ func _test_pattern_catalog() -> void:
 					continue
 				for percent in [5, 350]:
 					run.start(index + 1)
+					run.set_route(["hills"]) # Ici chaque motif est placé sans la réservation des 100 m.
 					run.route._difficulty_percent = percent
 					run.objects.clear()
 					run._traffic.reset(run.course_seed)
@@ -525,6 +567,7 @@ func _test() -> void:
 	_test_empty_road()
 	_test_pattern_traffic()
 	_test_pattern_exclusions()
+	_test_median_traffic()
 	_test_blockade_braking()
 	_test_pattern_braking()
 	_test_pattern_coop()

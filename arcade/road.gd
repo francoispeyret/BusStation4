@@ -10,16 +10,27 @@ const LAP_METRES := 1000.0
 const STOP_BEFORE_MARKER := 38.0
 const STOP_LANE := 1.85
 const STOP_CLEAR_BEFORE := 130.0
-## Deux périodes du tracé d’origine. Les 60 portions comprennent 3 virages
-## serrés à gauche, 3 à droite et 9 lignes droites.
+## Deux périodes du tracé d’origine, découpées en portions d’environ 105 m.
 const PERIOD_Z := TAU / 0.001
 const SECTION_COUNT := 60
 const SECTION_METRES := PERIOD_Z / SECTION_COUNT
 const HALF_SECTION := SECTION_METRES * 0.5
 const STRAIGHT_SECTIONS := [2, 8, 14, 20, 26, 33, 40, 47, 56]
 const STRAIGHT_TRANSITION := SECTION_METRES * 0.30
-# Un déport positif accentue un virage à gauche, un déport négatif à droite.
-const TIGHT_OFFSETS := {4: -3.8, 11: 3.8, 23: -3.8, 30: 3.8, 42: -3.8, 57: 3.8}
+# Les courbes ouvertes compensent la longueur ajoutée par les S pour que
+# les bornes des courses sauvegardées ne dérivent pas d’un cycle à l’autre.
+const BEND_OFFSETS := {
+	# Six virages serrés, trois dans chaque sens.
+	4: -3.8, 11: 3.8, 23: -3.8, 30: 3.8, 42: -3.8, 57: 3.8,
+	# Le déport intérieur ouvre les six doubles virages au milieu.
+	5: -1.7, 16: -2.2, 27: -1.6, 34: 2.2, 48: 1.8, 53: 2.4,
+}
+# Le facteur t inverse le déport à mi-parcours. Chaque S s’écarte de
+# 1,2 à 1,4 m de part et d’autre du tracé initial.
+const S_BENDS := {
+	1: 5.0, 7: -6.0, 13: 6.0, 21: -6.0, 25: -5.0,
+	32: 6.0, 38: -5.5, 44: -5.0, 50: 5.0, 55: 5.5,
+}
 
 const SAMPLES := 2048
 const SAMPLE_STEP := PERIOD_Z / SAMPLES
@@ -38,9 +49,9 @@ static func road_x(z: float) -> float:
 		var line: Vector2 = _straight_lines[section]
 		var line_x := line.x + line.y * t * HALF_SECTION
 		return lerpf(base_x, line_x, _smooth_weight(_straight_transition(t)))
-	var tight_offset := float(TIGHT_OFFSETS.get(section, 0.0))
+	var offset := float(BEND_OFFSETS.get(section, 0.0)) + t * float(S_BENDS.get(section, 0.0))
 	var envelope := 1.0 - t * t
-	return base_x + tight_offset * envelope * envelope * envelope
+	return base_x + offset * envelope * envelope * envelope
 
 
 static func road_slope(z: float) -> float:
@@ -55,9 +66,12 @@ static func road_slope(z: float) -> float:
 		var remaining := 1.0 - u
 		var weight_slope := -signf(t) * 30.0 * u * u * remaining * remaining / STRAIGHT_TRANSITION
 		return lerpf(base_slope, line.y, _smooth_weight(u)) + weight_slope * (line_x - _base_x(z))
-	var tight_offset := float(TIGHT_OFFSETS.get(section, 0.0))
+	# Dérivée de (déport + t × amplitude du S) × (1 − t²)³ par rapport à z.
+	var offset := float(BEND_OFFSETS.get(section, 0.0))
+	var amplitude := float(S_BENDS.get(section, 0.0))
 	var envelope := 1.0 - t * t
-	return base_slope - 6.0 * tight_offset * t * envelope * envelope / HALF_SECTION
+	var derivative := amplitude * (1.0 - 7.0 * t * t) - 6.0 * offset * t
+	return base_slope + derivative * envelope * envelope / HALF_SECTION
 
 
 static func _base_x(z: float) -> float:

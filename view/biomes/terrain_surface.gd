@@ -138,7 +138,7 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 	for i in 3:
 		var point: Vector3 = points[i]
 		var z := _grid.start - point.z
-		var fraction := Terrain.shoulder_fraction(point.x - Road.road_x(z), _grid.run)
+		var fraction := Terrain.shoulder_fraction(point.x - Road.road_x(z), _grid.run, _grid.median_rows.get(z, 0.0))
 		_surface.set_uv(Vector2(fraction, kind))
 		_surface.set_uv2(brush[i])
 		_surface.set_color(colors[i])

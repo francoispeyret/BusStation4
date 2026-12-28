@@ -484,7 +484,7 @@ func _can_reuse_opening(run, index: int) -> bool:
 		and run.boss_for_scenery() == null and run.biome_for_lap(1) == "hills"
 
 func _opening_section(run, index: int) -> Section:
-	if _opening_chunks.has(index) and _can_reuse_opening(run, index):
+	if _opening_chunks.has(index) and _can_reuse_opening(run, index) and _opening_chunks[index].matches_route(run):
 		return _opening_chunks[index]
 	return null
 

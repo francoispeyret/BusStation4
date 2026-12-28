@@ -13,7 +13,7 @@ if [ "$#" -eq 0 ]; then
     set -- \
         startup player_profiles profile_switch button_weight visor cockpit play_pages scene_smoke race_feedback \
         career_run career workshop_objectives talent_run talent_store spell_shortcuts \
-        run_contracts run_snapshot run_store run_saves cinematic trailer \
+        run_contracts median run_snapshot run_store run_saves cinematic trailer \
         coop_scene coop_run coop_lan coop_boss_objects driver_ui gamepad cabinet_options world_scores \
         effects_audio landscapes benchmark fleet coach_camera bus_stops traffic road_items road_patterns road_impacts \
         road_bonuses spell_queue power_rules power_unlocks airstyle airstyle_hud pickup_popup \

@@ -8,6 +8,7 @@ const Terrain := preload("res://view/biomes/terrain.gd")
 const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const Oil := preload("res://view/biomes/oil_pigment.gd")
 const Road := preload("res://arcade/road.gd")
+const Median := preload("res://arcade/median.gd")
 const BusStop := preload("res://view/bus_stop.gd")
 const Toll := preload("res://arcade/toll.gd")
 const BAND_WIDTH := float(TerrainGrid.STEP)
@@ -48,6 +49,10 @@ func append_row(local: int) -> void:
 	var road_near := Vector3(Road.road_x(z), 0, -local)
 	var road_far := Vector3(Road.road_x(end), 0, -local - TerrainGrid.STEP)
 	_surface.set_normal(Vector3.UP)
+	var split := Vector2(_grid.median_rows.get(float(z), 0.0), _grid.median_rows.get(float(end), 0.0))
+	if split != Vector2.ZERO:
+		_median_road(road_near, road_far, z, split, run, Terrain.biome_at(z, run))
+		return
 	if boundary > z and boundary < end:
 		var join := Vector3(Road.road_x(boundary), 0, start - boundary)
 		_road(road_near, join, z, boundary, run)
@@ -114,6 +119,33 @@ func _road(a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 				_long_face(a, b, u, top, top - 0.069, pigment, -side)
 				_long_face(a, b, v, top, top - 0.069, pigment, side)
 
+func _median_road(a: Vector3, b: Vector3, z: int, split: Vector2, run, theme: String) -> void:
+	var bank := split * Median.HALF_WIDTH
+	var inner := split * Median.INNER_EDGE
+	var outer: Vector2 = Vector2.ONE * run.road_half_width + split * Median.WIDENING
+	var top := split * TerrainGrid.MEDIAN_Y
+	var shoulder := Vector2.ONE * TerrainGrid.SHOULDER_Y
+	var turf := Terrain.surface(theme, 0.0, z, Vector3.UP, TerrainGrid.sample(0, z, 913))
+	_tapered_strip(a, b, -bank, bank, top, turf, Finish.OIL)
+	for side: float in [-1.0, 1.0]:
+		_tapered_wall(a, b, side * bank, shoulder, top, side, turf.darkened(0.25))
+		_tapered_strip(a, b, side * bank, side * inner, shoulder, Terrain.VERGE[theme], Finish.OIL)
+		_tapered_strip(a, b, side * inner, side * outer, Vector2.ZERO, Terrain.asphalt_color(theme), Finish.ASPHALT)
+		# La ligne intérieure naît en pointe et s'efface à la jonction.
+		var paint := Vector2.ONE * 0.013
+		_tapered_strip(a, b, side * (inner + split * 0.125), side * (inner + split * 0.235),
+			paint, EDGE_COLOR, Finish.MARKING)
+		_tapered_strip(a, b, side * (outer - Vector2.ONE * 0.235), side * (outer - Vector2.ONE * 0.125),
+			paint, EDGE_COLOR, Finish.MARKING)
+		if run.lanes.size() == 5 and z % 12 == 0:
+			# Les voies extérieures de la coop conservent leur largeur jusque dans le raccord.
+			var dash := outer - Vector2.ONE * Road.LANE_WIDTH
+			var fraction := 3.7 / TerrainGrid.STEP
+			dash.y = lerpf(dash.x, dash.y, fraction)
+			_tapered_strip(a, a.lerp(b, fraction), side * (dash - Vector2.ONE * 0.08),
+				side * (dash + Vector2.ONE * 0.08), Vector2.ONE * 0.015, LANE_COLOR, Finish.MARKING)
+
+
 func _toll_road(a: Vector3, b: Vector3, from: float, to: float, half_width: float, theme: String) -> void:
 	var split := Vector2(Toll.fork(from), Toll.fork(to))
 	var inner := split * Toll.INNER_EDGE
@@ -124,25 +156,25 @@ func _toll_road(a: Vector3, b: Vector3, from: float, to: float, half_width: floa
 	var asphalt := Terrain.asphalt_color(theme)
 	if theme == "bridge":
 		var deck := outer + Vector2.ONE * (BRIDGE_EDGE - Road.ROAD_HALF_WIDTH) + 1.48 * split
-		_toll_strip(a, b, -deck, deck, Vector2.ONE * -0.035, BRIDGE_DECK)
+		_tapered_strip(a, b, -deck, deck, Vector2.ONE * -0.035, BRIDGE_DECK)
 		for side: float in [-1.0, 1.0]:
-			_toll_wall(a, b, side * deck, Vector2.ONE * BRIDGE_UNDERSIDE, Vector2.ONE * -0.035,
+			_tapered_wall(a, b, side * deck, Vector2.ONE * BRIDGE_UNDERSIDE, Vector2.ONE * -0.035,
 				side, BRIDGE_DECK.darkened(0.18))
-	_toll_strip(a, b, -inner + curb, inner - curb, height, turf)
+	_tapered_strip(a, b, -inner + curb, inner - curb, height, turf)
 	for side: float in [-1.0, 1.0]:
-		_toll_strip(a, b, side * outer, side * (outer + split * 0.73),
+		_tapered_strip(a, b, side * outer, side * (outer + split * 0.73),
 			Vector2(-0.02, -0.02), Color("#a19d90"))
-		_toll_strip(a, b, side * inner, side * outer, Vector2.ZERO, asphalt, Finish.ASPHALT)
-		_toll_strip(a, b, side * (inner - curb), side * inner, height, Color("#c5c6b6"))
-		_toll_wall(a, b, side * inner, Vector2.ZERO, height, side, Color("#8d9183"))
+		_tapered_strip(a, b, side * inner, side * outer, Vector2.ZERO, asphalt, Finish.ASPHALT)
+		_tapered_strip(a, b, side * (inner - curb), side * inner, height, Color("#c5c6b6"))
+		_tapered_wall(a, b, side * inner, Vector2.ZERO, height, side, Color("#8d9183"))
 		if minf(inner.x, inner.y) >= 0.62:
 			_toll_rail(a, b, side, inner - Vector2.ONE * 0.40, height)
 		var outer_line := outer - Vector2.ONE * 0.19
-		_toll_strip(a, b, side * (outer_line - Vector2.ONE * 0.07), side * (outer_line + Vector2.ONE * 0.07),
+		_tapered_strip(a, b, side * (outer_line - Vector2.ONE * 0.07), side * (outer_line + Vector2.ONE * 0.07),
 			Vector2.ONE * 0.017, EDGE_COLOR, Finish.MARKING)
 		if minf(inner.x, inner.y) > 0.30:
 			var inner_line := inner + Vector2.ONE * 0.18
-			_toll_strip(a, b, side * (inner_line - Vector2.ONE * 0.07), side * (inner_line + Vector2.ONE * 0.07),
+			_tapered_strip(a, b, side * (inner_line - Vector2.ONE * 0.07), side * (inner_line + Vector2.ONE * 0.07),
 				Vector2.ONE * 0.017, EDGE_COLOR, Finish.MARKING)
 		if from < -4.5 and to > -5.0:
 			var near := clampf(inverse_lerp(from, to, -5.0), 0.0, 1.0)
@@ -151,7 +183,7 @@ func _toll_road(a: Vector3, b: Vector3, from: float, to: float, half_width: floa
 				maxf(side * (inner.x + 0.34), side * (outer.x - 0.36)), 0.019, LANE_COLOR, Finish.MARKING)
 		elif posmod(floori(-a.z / TerrainGrid.STEP), 3) == 0:
 			var center := (inner + outer) * 0.5
-			_toll_strip(a, b, side * (center - Vector2.ONE * 0.075), side * (center + Vector2.ONE * 0.075),
+			_tapered_strip(a, b, side * (center - Vector2.ONE * 0.075), side * (center + Vector2.ONE * 0.075),
 				Vector2.ONE * 0.016, LANE_COLOR, Finish.MARKING)
 
 
@@ -159,16 +191,16 @@ func _toll_rail(a: Vector3, b: Vector3, side: float, rail: Vector2, height: Vect
 	var top := height + Vector2.ONE * 0.57
 	var near_edge := side * (rail + Vector2.ONE * 0.065)
 	var far_edge := side * (rail - Vector2.ONE * 0.065)
-	_toll_strip(a, b, near_edge, far_edge, top, Color("#b6c2bf"))
-	_toll_wall(a, b, near_edge, top - Vector2.ONE * 0.13, top, side, Color("#8d9b9d"))
-	_toll_wall(a, b, far_edge, top - Vector2.ONE * 0.13, top, -side, Color("#838f90"))
+	_tapered_strip(a, b, near_edge, far_edge, top, Color("#b6c2bf"))
+	_tapered_wall(a, b, near_edge, top - Vector2.ONE * 0.13, top, side, Color("#8d9b9d"))
+	_tapered_wall(a, b, far_edge, top - Vector2.ONE * 0.13, top, -side, Color("#838f90"))
 	# Un montant court à chaque bord de la facette de chaussée.
 	var tip := a.lerp(b, 0.041)
 	var post := Vector2(near_edge.x, lerpf(near_edge.x, near_edge.y, 0.041))
-	_toll_wall(a, tip, post, Vector2.ONE * height.x, Vector2.ONE * (top.x - 0.10), side, Color("#879390"))
+	_tapered_wall(a, tip, post, Vector2.ONE * height.x, Vector2.ONE * (top.x - 0.10), side, Color("#879390"))
 
 
-func _toll_wall(a: Vector3, b: Vector3, edge: Vector2, base: Vector2, top: Vector2, side: float, color: Color) -> void:
+func _tapered_wall(a: Vector3, b: Vector3, edge: Vector2, base: Vector2, top: Vector2, side: float, color: Color) -> void:
 	var near_top := a + Vector3(edge.x, top.x, 0.0)
 	var far_top := b + Vector3(edge.y, top.y, 0.0)
 	var near_base := a + Vector3(edge.x, base.x, 0.0)
@@ -181,7 +213,7 @@ func _toll_wall(a: Vector3, b: Vector3, edge: Vector2, base: Vector2, top: Vecto
 	_surface.set_normal(Vector3.UP)
 
 
-func _toll_strip(a: Vector3, b: Vector3, edge_a: Vector2, edge_b: Vector2, heights: Vector2,
+func _tapered_strip(a: Vector3, b: Vector3, edge_a: Vector2, edge_b: Vector2, heights: Vector2,
 		color: Color, finish := Finish.PLAIN) -> void:
 	var left := edge_a.min(edge_b)
 	var right := edge_a.max(edge_b)

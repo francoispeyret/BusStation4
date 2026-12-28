@@ -31,7 +31,7 @@ func _sample_course(seed_value: int) -> Dictionary:
 		for item in sampled.objects:
 			if not course.has(item.id):
 				var z := snappedf(sampled.road_z + float(item.z), 0.0001)
-				course[item.id] = [item.type, item.lane, z, item.get("lane_count", 1), item.get("speed_limit", 0)]
+				course[item.id] = [item.type, item.lane, z, item.get("lane_count", 1), item.get("speed_limit", 0), Run.Median.factor(sampled, z)]
 			item.passed = true
 		sampled.traffic.clear()
 		sampled.step(0.2, 0.0, false)
@@ -57,6 +57,13 @@ func _test_course() -> void:
 				"Deux éléments d’une même rangée occupent des voies distinctes")
 		rows[z].append(Vector2(lane, lane_count))
 		_check(not Run.Road.is_stop_clearway(z), "Le placement laisse libre l’approche du quai")
+		var run_split: float = entry[5]
+		if run_split > 0.0:
+			_check(run_split == 1.0 and lane_count == 1 and (
+				(absf(lane) == 1.5 and Run.is_pickup(kind))
+				or (absf(lane) == 2.05 and kind in ["cone", Hazards.DELIVERY_BOX])),
+				"Le terre-plein conserve la voie centrale de chaque branche pour les bonus")
+			continue
 		var offset := absf(lane) * Run.LANE_WIDTH
 		if offset > Run.Road.ROAD_HALF_WIDTH:
 			_check(kind in Run.RoadPatterns.SHOULDER.values() and lane_count == 1 and offset < Run.Road.DRIVABLE_HALF_WIDTH,
@@ -94,22 +101,24 @@ func _test_difficulty_density() -> void:
 	for percent: int in [5, 25, 60, 350]:
 		var count := 0
 		var damage := 0
-		for seed_value in range(1, 49):
-			# Fixer le niveau avant le premier tirage et mesurer la même longueur de route.
-			sampled._reset_start(seed_value, false, 0.0, Run.LIGHT_NOON_SECONDS, 0)
-			sampled.route._difficulty_percent = percent
-			sampled.spawns.fill(700.0)
-			for item in sampled.objects:
-				if item.z > 700.0 or item.has("pickup_type") or item.type in ["ramp", "radar"]:
-					continue
-				count += 1
-				if item.type in ["barrier", "pothole", "rockfall"] or Hazards.DEFINITIONS.get(item.type, {}).has("damage"):
-					damage += 1
+		# Échantillonner le départ avec sa séparation fixe et le tour suivant, dont le tracé varie.
+		for completed in 2:
+			for seed_value in range(1, 49):
+				# Fixer le niveau avant le premier tirage et mesurer la même longueur de route.
+				sampled._reset_start(seed_value, false, 0.0, Run.LIGHT_NOON_SECONDS, completed)
+				sampled.route._difficulty_percent = percent
+				sampled.spawns.fill(700.0)
+				for item in sampled.objects:
+					if item.z > 700.0 or item.has("pickup_type") or item.type in ["ramp", "radar"]:
+						continue
+					count += 1
+					if item.type in ["barrier", "pothole", "rockfall"] or Hazards.DEFINITIONS.get(item.type, {}).has("damage"):
+						damage += 1
 		counts.append(count)
 		dangers.append(damage)
-		sampled._traffic._next_spawn = 0.0
+		sampled._traffic._next_spawn = sampled.road_z
 		sampled._traffic.advance(sampled, 0.0, 0.0, true)
-		var gap := Run.Road.metres_at_z(sampled._traffic._next_spawn)
+		var gap := Run.Road.metres_at_z(sampled._traffic._next_spawn) - Run.Road.metres_at_z(sampled.road_z)
 		_check(gap > 0.0 and gap <= Run.RoadDensity.gaps(percent).y * 1.28 + 0.001,
 			"La difficulté commune règle aussi les tirages de circulation")
 	for i in range(1, counts.size()):

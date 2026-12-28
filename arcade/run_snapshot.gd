@@ -337,6 +337,9 @@ static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> voi
 			data.bonus_remaining = minf(data.bonus_remaining, Run.BONUS_METRES.shock_absorber)
 		data.get_or_add("coop_talents", false)
 		data.get_or_add("cinematic_protection", 0.0)
+		# Sur une ancienne route, les motifs déjà tirés peuvent occuper la voie centrale.
+		if not data.has("_first_median_marker") and data.get("road_z") is float and is_finite(data.road_z):
+			data._first_median_marker = Run.Road.lap_at_z(data.road_z) + 1
 		# Avant les classements par statistique, seul le niveau courant était connu.
 		if not data.has("_peak_difficulty"):
 			data._peak_difficulty = data.get("_difficulty_percent")
