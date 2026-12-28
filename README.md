@@ -255,9 +255,9 @@ En coop locale, les deux pilotes jouent avec les pouvoirs du profil actif. En LA
 
 ### Sorts et effets
 
-Quand vous ramassez un objet, son icône glisse depuis le bord gauche de l’écran, à mi-hauteur. Un bref signal sonore accompagne son arrivée. Si un aimant attire plusieurs objets, les icônes se succèdent dans l’ordre du ramassage.
+Quand vous ramassez un objet, son icône glisse depuis la gauche et se place au-dessus du kilométrage. Un bref signal sonore accompagne son arrivée. En coop, les icônes de **J1** apparaissent au même endroit et celles de **J2** arrivent par la droite, à la même hauteur. Les deux pilotes peuvent voir leurs gains en même temps. Pour chacun, les icônes se succèdent dans l’ordre du ramassage.
 
-Les récompenses **AIRSTYLE** gardent une illustration plus grande sur la gauche. Leur animation dure 1,6 seconde. Un nuage de fumée laisse place à une explosion de la couleur du gain, accompagnée du son de sa rareté. La silhouette du pouvoir prend ses couleurs et un reflet la traverse. Le pouvoir est acquis dès l’atterrissage. Avec les animations réduites, toutes les icônes apparaissent en fondu.
+Les récompenses **AIRSTYLE** apparaissent du même côté que les objets ramassés. Leur animation dure **2,5 secondes**. Un nuage de fumée laisse place à une explosion de la couleur du gain, accompagnée du son de sa rareté. La silhouette du pouvoir prend ses couleurs et un reflet la traverse. Le pouvoir est acquis dès l’atterrissage. Avec les animations réduites, les objets ramassés apparaissent en fondu et les récompenses AIRSTYLE sont visibles immédiatement.
 
 Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A / croix** à la manette pour lancer le premier. Chaque nouvel appui lance le sort suivant **sans délai**, même en plein saut, pendant une figure ou sous l’effet d’un autre pouvoir. Les touches **1 à 3** et la permutation restent disponibles avec les talents correspondants.
 
