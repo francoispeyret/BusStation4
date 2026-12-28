@@ -10,7 +10,7 @@ const BARK := Color("#694834")
 const WOOD := Color("#c79b61")
 const IRON := Color("#374249")
 const ROCK_COLORS := {
-	"forest": Color("#737974"), "hills": Color("#93765b"), "mesa": Color("#bf8350"),
+	"forest": Color("#737974"), "hills": Color("#93765b"), "mesa": Color("#bf8350"), "canyon": Color("#b86549"),
 	"desert": Color("#cea673"), "beach": Color("#d8b88b"), "snow": Color("#a4c4d2"),
 	"swamp": Color("#8c7862"), "jungle": Color("#727369"),
 }

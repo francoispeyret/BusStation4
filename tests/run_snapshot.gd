@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_test_stop()
 	_test_bosses()
 	_test_legacy_boss_order()
+	_test_giant_cycle()
 	_test_records()
 	_test_surfer_ball()
 	_test_michu()
@@ -253,6 +254,22 @@ func _test_tricks() -> void:
 	run.step(FRAME, -1.0, false)
 	_check(run.spin_axis == Vector3.LEFT and run.jumps._queued_spin == Vector3.BACK, "Un tonneau doit suivre le salto")
 	_resume(run, 90, "un enchaînement aérien")
+
+
+func _test_giant_cycle() -> void:
+	var run := Run.new()
+	run.start_level_test(94, 23)
+	_check(run.biome == "canyon" and run.giant_for_lap(95).id == "butterfly", "Au tour 95, le Papillon du Canyon")
+	_resume(run, 30, "la traversée du Canyon")
+	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	data.erase("_legacy_giants_until")
+	data.biome = "hills"
+	var restored := Snapshot.decode(var_to_bytes(data))
+	_check(restored != null and restored.biome_for_lap(95) == restored.biome and restored.giant_for_lap(95).id == "ram"
+		and restored.giant_for_lap(195).id == "butterfly", "Le Bélier en cours reste dans les Collines avant le nouveau cycle")
+	if restored:
+		restored.start(23)
+		_check(restored.giant_for_lap(95).id == "butterfly", "Une nouvelle course utilise le cycle complet")
 
 
 func _test_driving() -> void:

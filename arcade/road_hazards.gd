@@ -27,7 +27,7 @@ const WASHER_YAWS := [PI, PI * 5.0 / 6.0, PI * 7.0 / 6.0]
 const DEFINITIONS := {
 	"tree_trunk": {
 		"footprint": Vector2(0.45, TREE_HALF_LENGTH), "height": 0.85, "damage": 0.25,
-		"biomes": ["forest", "hills", "mesa", "beach", "snow", "swamp", "jungle"],
+		"biomes": ["forest", "hills", "mesa", "canyon", "beach", "snow", "swamp", "jungle"],
 	},
 	"fallen_fir": {
 		"footprint": Vector2(ASSET_HALF_WIDTH, TREE_HALF_LENGTH), "height": 2.75, "damage": 0.25,
@@ -50,7 +50,7 @@ const DEFINITIONS := {
 	},
 	"sand_fox": {
 		"footprint": Vector2(0.282, SMALL_CREATURE_HALF_LENGTH), "height": 0.552, "bumper": true,
-		"biomes": ["beach", "desert", "mesa"],
+		"biomes": ["beach", "desert", "mesa", "canyon"],
 	},
 	"white_fox": {
 		"footprint": Vector2(0.318, 0.654), "height": 0.624, "bumper": true,
@@ -71,7 +71,7 @@ const DEFINITIONS := {
 	},
 	COW_PAT: {
 		"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.0, "visual_height": 0.28,
-		"biomes": ["forest", "hills", "village", "mesa", "snow"],
+		"biomes": ["forest", "hills", "village", "mesa", "canyon", "snow"],
 	},
 }
 

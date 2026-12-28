@@ -5,6 +5,7 @@ var _scenery_seed := 0
 var _scenery_state := 0
 var _fixed_laps := 0
 var _first_median_marker := 1
+var _legacy_giants_until := 0
 var _lap_biomes: Array[String] = ["hills"]
 var _boss_lap_biomes: Dictionary[int, String] = {}
 var _held_lap_markers := PackedInt32Array()
@@ -21,6 +22,7 @@ func reset(completed_laps: int, start_offset: float) -> void:
 	_scenery_state = _scenery_seed
 	_fixed_laps = 0
 	_first_median_marker = 1
+	_legacy_giants_until = 0
 	_lap_biomes = ["hills"]
 	_boss_lap_biomes.clear()
 	_held_lap_markers = PackedInt32Array()
@@ -48,6 +50,7 @@ func take_progress(previous: Run) -> void:
 	_scenery_state = previous.route._scenery_state
 	_fixed_laps = previous.route._fixed_laps
 	_first_median_marker = previous.route._first_median_marker
+	_legacy_giants_until = previous.route._legacy_giants_until
 	run.lap = previous.lap
 	_difficulty_percent = previous.route._difficulty_percent
 	_peak_difficulty = previous.route._peak_difficulty
@@ -131,7 +134,7 @@ func _giant_for_level(level: int) -> Dictionary:
 		return {}
 	if level == Giants.FIRST_LAP and not run.debug_giant_id.is_empty():
 		return Giants.find(run.debug_giant_id)
-	return Giants.for_level(level)
+	return Giants.for_level(level, level <= _legacy_giants_until)
 
 
 func biome_for_lap(number: int) -> String:

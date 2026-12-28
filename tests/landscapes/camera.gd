@@ -50,10 +50,10 @@ func _check_giant_approach(marker: int, wide: bool) -> void:
 			run.rocket_remaining = maxf(0.0, 400.0 - travel) if speed == Run.ROCKET_SPEED else 0.0
 			stage.render_run(run)
 			var amount := absf(stage.camera.giant_shot)
-			if id == "moth" and amount > 0.0:
+			if id in ["moth", "butterfly"] and amount > 0.0:
 				var camera := stage.camera.position
 				var axis := Road.road_x(run.road_z - camera.z)
-				_check(absf(camera.x - axis) < run.drivable_half_width + 3.0, "La caméra reste dans le boulevard")
+				_check(absf(camera.x - axis) < run.drivable_half_width + 3.0, "La caméra reste entre les façades ou les falaises de " + id)
 			# À grande vitesse le recul est encore incomplet lorsque le
 			# rostre arrive au point haut, un peu avant le centre du corps.
 			if whale and absf(travel - 150.0) <= speed / 3.6 * dt * 0.5:

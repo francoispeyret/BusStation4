@@ -10,6 +10,7 @@ const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
 const HermitShore := preload("res://view/giants/hermit_shore.gd")
 const WhaleBridge := preload("res://view/giants/whale_bridge.gd")
+const ButterflyGorge := preload("res://view/giants/butterfly_gorge.gd")
 const RabbitHill := preload("res://view/giants/rabbit_hill.gd")
 const Placement := preload("res://view/biomes/scenery_placement.gd")
 const Actor := preload("res://view/biomes/inhabitants.gd")
@@ -24,6 +25,8 @@ const LANDMARKS := {
 		"cedar0", "cedar1", "cedar2", "pine_copse", "fir_copse", "moss_bank", "foxglove", "sedge", "buttercups"],
 	"mesa": ["mesa_hoodoo", "mesa_hoodoo_alt", "cactus0", "cactus1", "cactus2", "sandstone_scree", "rock_lizard",
 		"mesa_mushroom"],
+	"canyon": ["canyon_scree", "canyon_grass", "canyon_tree", "canyon_tree_vulture", "canyon_nest",
+		"canyon_goat", "canyon_vulture", "cactus0", "cactus1", "cactus2"],
 	"desert": ["oasis_palm", "desert_ruin", "dromedary", "pyramid0", "desert_jars", "oasis_reeds",
 		"wind_arch", "oasis_cluster"],
 	"beach": ["lifeguard_station", "driftwood", "shore_crab", "beach_parasol", "beach_palm", "sea_pink",
@@ -88,11 +91,21 @@ func _initialize() -> void:
 			var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
 			for index in [seam, seam + 1]:
 				_audit_section(run, index, {}, true)
+		for biome: String in Run.BIOMES:
+			for pair in [[biome, "canyon"], ["canyon", biome]]:
+				run.set_route(pair)
+				var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
+				for index in range(seam - 1, seam + 2):
+					_audit_section(run, index, {}, true)
 		_check_reservations(run)
 		for marker: int in [15, 15 + Run.Giants.INTERVAL * Run.Giants.ALL.size()]:
 			_check_square_houses(wide, marker)
 		# L’accès des crédits emprunte le virage du tour 5. En course, le
 		# centre du tour 25 se trouve presque à la fin de son tronçon.
+		run.start_giant_debug("butterfly", 27)
+		var center := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
+		for index in range(center - 2, center + 3):
+			_audit_section(run, index, {}, true)
 		run.start_giant_debug("stag", 27)
 		_check_clearing(run)
 		run.start_level_test(24, 27)
@@ -128,7 +141,7 @@ func _initialize() -> void:
 	for i in Wildlife.WALKERS.size():
 		_check(_models.has("walker%d" % i), "Modèle de piéton absent du parcours : %d" % i)
 	if _errors == 0:
-		print("%d sections : décors des neuf biomes, voies dégagées, appuis, rives, mouvement et raccords." % _sections)
+		print("%d sections : décors des dix biomes, voies dégagées, appuis, rives, mouvement et raccords." % _sections)
 	else:
 		printerr("%d écarts dans %d sections" % [_errors, _sections])
 	quit(0 if _errors == 0 else 1)
@@ -270,12 +283,14 @@ func _check_sliced(run: Run, index: int, reference: Section) -> void:
 			var copy := a.get_node_or_null(NodePath(group.name)) as MultiMeshInstance3D
 			_check(copy != null and copy.multimesh.mesh == group.multimesh.mesh
 				and copy.multimesh.buffer == group.multimesh.buffer, "Placements identiques pour " + group.name)
-	if b.grid.giant_site is HermitShore or b.grid.giant_site is RabbitHill:
+	if b.grid.giant_site is HermitShore or b.grid.giant_site is RabbitHill or b.grid.giant_site is ButterflyGorge:
 		var cliff := b.get_node_or_null("ReliefPeint") as MeshInstance3D
 		var staged_cliff := a.get_node_or_null("ReliefPeint") as MeshInstance3D
 		_check(cliff != null and staged_cliff != null and cliff.mesh.get_faces() == staged_cliff.mesh.get_faces(),
 			"Le relief peint reste identique après découpage")
 		var label := "Lapin" if b.grid.giant_site is RabbitHill else "Bernard-l’ermite"
+		if b.grid.giant_site is ButterflyGorge:
+			label = "PapillonDuCanyon"
 		var giant := b.get_node_or_null(label) as Node3D
 		var staged_giant := a.get_node_or_null(label) as Node3D
 		_check((not giant and not staged_giant) or (giant and staged_giant and giant.transform == staged_giant.transform),
@@ -314,7 +329,7 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	if hill and section.population.has_node("Lapin"):
 		_check(not seen.has("Lapin"), "Le Lapin n’apparaît que sur un tronçon")
 		seen["Lapin"] = index
-	if moth or shore or oasis or clearing or lake or bridge or hill or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
+	if section.population.grid.giant_site is ButterflyGorge or moth or shore or oasis or clearing or lake or bridge or hill or index == 2 or index == floori(Road.z_for_lap(2) / Section.CHUNK):
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population
@@ -327,6 +342,9 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 			var height := grid.height(x, grid.start - z)
 			expected = Vector2(minf(expected.x, height), maxf(expected.y, height))
 	_check(grid.height_range(footprint) == expected, hint + " — les neuf appuis conservent leurs hauteurs")
+	var cliffs := PackedVector3Array()
+	if population.has_node("ReliefPeint") and "canyon" in population._themes:
+		cliffs = population.get_node("ReliefPeint").mesh.get_faces()
 	var supports := PackedVector3Array()
 	var bottoms := PackedVector3Array()
 	var bounds: Array[AABB] = []
@@ -386,7 +404,9 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 							"%s : un bâtiment empiète sur la rue transversale" % hint)
 				bounds.append(extent)
 				keys.append(key)
-				if check_surface and key not in DECK and key not in WATER:
+				if pose.origin.y > 2.0 and Terrain.biome_at(grid.start - pose.origin.z, run) == "canyon":
+					_check_ledge(cliffs, pose.origin, hint + " — " + key)
+				elif check_surface and key not in DECK and key not in WATER:
 					supports.append(pose.origin)
 					bottoms.append(Vector3(extent.get_center().x, extent.position.y, extent.get_center().z))
 					if key.begins_with("seaCliff") or key == "beach_stones":
@@ -434,6 +454,18 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 	if check_surface:
 		_check_ground(section, grid, supports, bottoms, hint)
 	section.free()
+
+func _check_ledge(faces: PackedVector3Array, point: Vector3, hint: String) -> void:
+	for i in range(0, faces.size(), 3):
+		var a := faces[i]
+		var b := faces[i + 1]
+		var c := faces[i + 2]
+		if absf(a.y - point.y) > 0.06 or a.y != b.y or b.y != c.y:
+			continue
+		if Grid._on_face(Vector2(point.x, point.z), a, b, c) != INF:
+			return
+	_check(false, hint + " sans appui sur la corniche")
+
 
 func _check_sidewalk(actor: Actor, grid: Grid, hint: String) -> void:
 	var pavement := City.SIDEWALK_TOP if actor.motion == "walk" else Village.WALK_TOP

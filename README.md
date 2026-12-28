@@ -1,6 +1,6 @@
 # Bus Station 4
 
-Bus Station 4 est un jeu de conduite arcade en 3D pour ordinateur. Au volant de l’un des **19 bus**, traversez **9 biomes** en solo ou en **coop à deux** (sur le même écran ou en réseau local).
+Bus Station 4 est un jeu de conduite arcade en 3D pour ordinateur. Au volant de l’un des **19 bus**, traversez **10 biomes** en solo ou en **coop à deux** (sur le même écran ou en réseau local).
 
 [**Télécharger**](https://github.com/francoispeyret/BusStation4/releases) (Windows, macOS, Linux) · [Bande-annonce (30 s)](docs/media/bande-annonce.mp4)
 
@@ -125,7 +125,7 @@ Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser 
 | Nouveaux passagers embarqués aux arrêts | 10, 25, 50, 100, 200 |
 | Meilleur score atteint | 10 000, 25 000, 50 000, 100 000, 200 000, 500 000, 1 million, 2 millions, 5 millions, 10 millions |
 | Arrêt devant un géant | Une fois, à 0 km/h pendant une seconde. Maintenez **↓** pour ralentir puis **↑** pour repartir. |
-| Géants | Voir les neuf géants différents, sur une ou plusieurs courses. Passez à leur hauteur sans avoir à vous arrêter. |
+| Géants | Voir les dix géants différents, sur une ou plusieurs courses. Passez à leur hauteur sans avoir à vous arrêter. |
 | Pouvoirs · 4 figures | Terminer 4 figures pendant un même vol. Un double saut compte comme un seul vol. |
 | Pouvoirs · 6 figures | Terminer 6 figures pendant un même vol valide aussi le palier de 4. La série se termine à l’atterrissage. |
 | Pouvoirs · AIRSTYLE | Obtenir 30 pouvoirs à la réception de figures, toutes raretés confondues. |
@@ -199,8 +199,9 @@ Pour essayer le combat directement, ouvrez **+ → Crédits → 🛰️ → Serg
 | 65 | La Baleine · Pont | La Baleine surgit de l’océan sur votre gauche, franchit le pont au-dessus du bus puis replonge à droite. |
 | 75 | Le Papillon de nuit · Grande ville | Sur la droite, le Papillon s’accroche aux vitres d’un gratte-ciel. Ses ailes aux croissants dorés couvrent plusieurs étages. |
 | 85 | Le Lapin · Neige | Assis sur le talus à droite, le Lapin tend les oreilles sous les aurores boréales. |
+| 95 | Le Papillon · Canyon | Là où les falaises s’écartent, le Papillon déploie lentement ses ailes irisées sur votre gauche. |
 
-Le cycle reprend avec le Bélier au tour 95. Pour voir directement une rencontre, choisissez son nom dans **+ → Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
+Le cycle reprend avec le Bélier au tour 105. Pour voir directement une rencontre, choisissez son nom dans **+ → Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
 
 Le faisceau du phare fait un tour en six secondes. Avec **Réduire les animations**, il reste fixe, comme le Bernard-l’ermite.
 
@@ -209,6 +210,8 @@ Dans **+ → Crédits → 🗿 → La Baleine · Pont**, le bus arrive au crépu
 Dans **+ → Crédits → 🗿 → Le Papillon de nuit · Grande ville**, longez le boulevard à la tombée du jour. Le Papillon frémit des antennes, entrouvre les ailes puis les replie sans lâcher la façade. Avec **Réduire les animations**, il reste immobile et la caméra conserve la vue de conduite.
 
 Dans **+ → Crédits → 🗿 → Le Lapin · Neige**, le bus arrive de nuit au pied du chalet. En course, la nuit tombe progressivement à l’approche du Lapin. Les aurores éclairent ses oreilles pendant que vous conduisez. À la sortie, le paysage retrouve la lumière et la météo de l’heure en cours. Avec **Réduire les animations**, le Lapin et les aurores restent immobiles et la caméra garde son cadrage de conduite.
+
+Dans **+ → Crédits → 🗿 → Le Papillon · Canyon**, vous longez les strates de grès en fin de matinée. Repérez les chèvres et les nids de rapaces sur les corniches, puis guettez les ailes du Papillon qui dépassent de la falaise. Avec **Réduire les animations**, il garde les ailes ouvertes.
 
 Pour ajouter une rencontre, déclarez son identifiant, son nom, son biome, son côté (−1 à gauche, +1 à droite) et l’heure de départ du test dans [le catalogue](arcade/giants.gd). Associez cet identifiant à son [décor](view/giants/scenery.gd) en suivant [l’exemple du pâturage](view/giants/ram_meadow.gd). Chaque décor définit la longueur de son approche et de sa sortie, le relief, les éléments de bord de route et son modèle animé. Le jeu parcourt le catalogue dans l’ordre et en déduit la liste des crédits.
 

@@ -19,6 +19,7 @@ var _shot_time := 0.0
 var _whale_phase := -1.0
 var _moth_shot := false
 var _rabbit_shot := false
+var _butterfly_shot := false
 var coach: Node3D
 var daylight: Daylight
 var _garage_padlock: GaragePadlock
@@ -42,17 +43,19 @@ func update_pan(run: Run, new_course: bool, showroom: bool, reduced_motion: bool
 	var target := 0.0
 	# Un changement d’option pendant la pause ne doit pas relancer
 	# le panoramique latéral à la reprise.
-	if reduced_motion and (_whale_phase >= 0.0 or _moth_shot or _rabbit_shot):
+	if reduced_motion and (_whale_phase >= 0.0 or _moth_shot or _rabbit_shot or _butterfly_shot):
 		giant_shot = 0.0
 	_whale_phase = -1.0
 	_moth_shot = false
 	_rabbit_shot = false
+	_butterfly_shot = false
 	var marker := run.road_lap()
 	var giant := run.giant_for_lap(marker)
 	if not showroom and not reduced_motion and not giant.is_empty():
 		var ahead := Run.Giants.center_metres(marker) - Road.metres_at_z(run.course_z())
 		var approach := 1.0 - smoothstep(44.0, 204.0, ahead)
 		_rabbit_shot = giant.id == "rabbit"
+		_butterfly_shot = giant.id == "butterfly"
 		if giant.id == "whale":
 			_whale_phase = clampf(Whale.phase(ahead), 0.0, 1.0)
 		if _whale_phase >= 0.0 or _rabbit_shot:
@@ -209,6 +212,12 @@ func _frame_giant(run: Run, pivot: Vector3, aspect: float, angle: float, pitch: 
 		# plutôt que d’accélérer le déplacement de la caméra.
 		field *= 1.0 + 1.5 * (1.0 - amount) * crest
 		field *= maxf(1.0, 1.45 / maxf(aspect, 1.08))
+	if _butterfly_shot:
+		# À l’entrée du cirque et au retour, le virage peut ramener la
+		# falaise droite sur la trajectoire du panoramique.
+		panorama.x = Road.road_x(run.road_z - panorama.z) + 5.5
+		pan = atan2(panorama.x - pivot.x, panorama.z - pivot.z) + 0.36
+		elevation = 0.18
 	if _moth_shot:
 		# En ville, suivre aussi le virage derrière les bus pour ne pas
 		# reculer dans les immeubles du trottoir opposé.

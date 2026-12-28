@@ -36,7 +36,7 @@ const CITY_FRONT := ["cityShop0", "cityLoft1", "cityOffice0", "cityCivic1", "cit
 const CITY_BACK := ["cityLoft0", "cityOffice0", "cityTowerNew0", "cityOffice1",
 	"cityTowerNew1", "cityCivic0", "cityLoft1", "cityTowerNew1"]
 const DETAIL_MODELS := ["meadow_bloom", "meadow_wheat", "heather", "fern_bank", "mushroom_ring", "mesa_scrub",
-	"oasis_reeds", "dune_grass", "sea_pink", "snow_grass", "seaFoam0", "villageWheat", "villageWheatFar", "cityShopLight"]
+	"canyon_grass", "oasis_reeds", "dune_grass", "sea_pink", "snow_grass", "seaFoam0", "villageWheat", "villageWheatFar", "cityShopLight"]
 
 class Stream:
 	var state: int
@@ -96,6 +96,7 @@ static func prepare_models(tree: SceneTree = null) -> void:
 		"village_well", "villageTractor", "village_garden", "villageLamp", "villagePlanter", "villageWall",
 		"villageLavoir", "villageChurch", "villageFountain", "villageMarket", "mairie-1_1", "ecole1_1",
 		"forest_log", "bilberry", "mesa_hoodoo", "mesa_hoodoo_alt", "sandstone_scree",
+		"canyon_tree", "canyon_tree_vulture", "canyon_goat", "canyon_nest", "canyon_vulture", "canyon_scree",
 		"mesa_mushroom", "wind_arch", "beach_twins", "oasis_cluster", "sea_stacks", "beacon_rock",
 		"oasis_palm", "desert_ruin", "desert_jars", "pyramid0", "beach_parasol", "beach_stones",
 		"beach_palm", "driftwood", "lifeguard_station", "bridge_pier", "bridgePortal0", "bridgePost0",

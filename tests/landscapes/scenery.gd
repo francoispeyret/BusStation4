@@ -7,6 +7,7 @@ const SkeletonCheck := preload("res://tests/skeleton_check.gd")
 const Fennec := preload("res://view/giants/fennec.gd")
 const Turtle := preload("res://view/giants/turtle.gd")
 const HermitCrab := preload("res://view/giants/hermit_crab.gd")
+const ButterflyGorge := preload("res://view/giants/butterfly_gorge.gd")
 const RabbitHill := preload("res://view/giants/rabbit_hill.gd")
 
 
@@ -61,6 +62,8 @@ func check_giant_scenery() -> void:
 							and tower.basis.z.z < 0.0, "La façade regarde l’arrivée des bus, à droite à mi-parcours")
 					elif giant.id == "rabbit":
 						_check_rabbit(plot, center)
+					elif giant.id == "butterfly":
+						_check_butterfly(plot, center)
 				var ram := plot.get_node_or_null("Bélier") as Node3D
 				if ram:
 					_check(absf(plot.start - ram.position.z - center) < 0.001
@@ -79,6 +82,35 @@ func check_giant_scenery() -> void:
 			_check(actors == 1, "Un seul %s entre les tronçons du tour %d" % [expected, marker])
 			if giant.id == "ram":
 				_check(mills == 1, "Un seul moulin auprès du Bélier au tour %d" % marker)
+
+
+func _check_butterfly(plot: Section.Population, center: float) -> void:
+	var gorge := plot.grid.giant_site as ButterflyGorge
+	var butterfly := gorge.butterfly
+	_check(butterfly != null and absf(plot.start - butterfly.position.z - center) < 0.001,
+		"Le Papillon se pose à mi-parcours dans le Canyon")
+	if not butterfly:
+		return
+	var rig := butterfly._rig
+	var skin := rig.get_node("Body") as MeshInstance3D
+	_check(skin.mesh.get_surface_count() == 2 and skin.get_surface_override_material(1).get_shader_parameter("underside"),
+		"Le revers à ocelles et le dessus irisé utilisent deux textures distinctes")
+	plot.animate(0.0, false)
+	var open := SkeletonCheck.poses(rig)
+	var pose := butterfly.transform * butterfly.THORAX
+	var spread := SkeletonCheck.bounds(skin, rig, butterfly.THORAX)
+	plot.animate(butterfly.PERIOD * 0.5, false)
+	var raised := SkeletonCheck.bounds(skin, rig, butterfly.THORAX)
+	_check(spread.size.x > 39.0 and raised.size.x < 9.0 and raised.end.y > 27.1 and raised.end.y < 32.0,
+		"À la fermeture, les ailes dépassent légèrement la crête")
+	for instant: float in [0.0, 1.3, 2.6]:
+		plot.animate(instant, false)
+		var margin := INF
+		for point in SkeletonCheck.vertices_at_pose(skin, rig, pose):
+			margin = minf(margin, Road.road_x(plot.start - point.z) - plot.run.drivable_half_width - point.x)
+		_check(margin > 0.0, "Les ailes ne survolent jamais les voies")
+	plot.animate(1.3, true)
+	_check(SkeletonCheck.poses(rig) == open, "Les animations réduites gardent les ailes déployées")
 
 
 func _check_rabbit(plot: Section.Population, center: float) -> void:
