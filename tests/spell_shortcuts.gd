@@ -66,6 +66,15 @@ func _test() -> void:
 	_check(bar.handle_input(key, run) and run.spell_queue.front() == "balloon", "Tab décale la file")
 	key.echo = true
 	_check(not bar.handle_input(key, run), "Une touche maintenue ne répète pas l’action")
+	var azerty := _key(KEY_AMPERSAND)
+	azerty.physical_keycode = KEY_1
+	_check(Shortcuts.command(azerty, run) == "direct1", "Chiffre physique sur AZERTY")
+	_check(Shortcuts.command(_key(KEY_KP_2), run, 1) == "direct2"
+		and Shortcuts.command(_key(KEY_8), run, 0).is_empty(), "Pavé numérique et séparation des joueurs")
+	Shortcuts.Keyboard.apply({"direct_2:0": KEY_F})
+	_check(Shortcuts.command(_key(KEY_F), run) == "direct2" and Shortcuts.command(_key(KEY_2), run).is_empty(),
+		"Le raccourci personnalisé remplace le chiffre")
+	Shortcuts.Keyboard.apply({})
 	var conflict := _key(KEY_2)
 	InputMap.action_add_event("brake", conflict)
 	_check(not bar.handle_input(conflict, run), "Le raccourci de freinage personnalisé reste prioritaire")

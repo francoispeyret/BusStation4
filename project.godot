@@ -149,6 +149,39 @@ release_spell_right={
 , Object(InputEventKey,"keycode":4194438)
 ]
 }
+direct_1={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":49)
+]
+}
+direct_2={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":50)
+]
+}
+direct_3={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":51)
+]
+}
+direct_1_p2={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":55)
+, Object(InputEventKey,"keycode":4194439)
+]
+}
+direct_2_p2={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":56)
+, Object(InputEventKey,"keycode":4194440)
+]
+}
+direct_3_p2={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"keycode":57)
+, Object(InputEventKey,"keycode":4194441)
+]
+}
 toggle_pause={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"resource_local_to_scene":false,"resource_name":"","window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"pressed":false,"keycode":4194305,"physical_keycode":0,"key_label":0,"unicode":0,"location":0,"echo":false,"script":null)

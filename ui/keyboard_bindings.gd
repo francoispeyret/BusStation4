@@ -2,10 +2,12 @@ extends RefCounted
 ## En solo et en LAN les deux colonnes commandent le même bus.
 
 const MOVEMENT_COUNT := 5
+const DIRECT_LEFT := [&"direct_1", &"direct_2", &"direct_3"]
+const DIRECT_RIGHT := [&"direct_1_p2", &"direct_2_p2", &"direct_3_p2"]
 const LEFT := [&"drive_left", &"drive_right", &"speed_down", &"speed_up", &"brake",
-	&"dodge_left", &"dodge_right", &"release_spell"]
+	&"dodge_left", &"dodge_right", &"release_spell"] + DIRECT_LEFT
 const RIGHT := [&"drive_left_p2", &"drive_right_p2", &"speed_down_p2", &"speed_up_p2", &"brake_p2",
-	&"dodge_left_p2", &"dodge_right_p2", &"release_spell_right"]
+	&"dodge_left_p2", &"dodge_right_p2", &"release_spell_right"] + DIRECT_RIGHT
 const TITLES := ["Gauche", "Droite", "Ralentir", "Accélérer", "Freiner",
 	"Drift gauche", "Drift droite", "Lancer le sort"]
 const NAMES := {KEY_LEFT: "←", KEY_RIGHT: "→", KEY_UP: "↑", KEY_DOWN: "↓",
@@ -48,6 +50,38 @@ static func assignable(key: int) -> bool:
 	return key >= KEY_SPACE and key < KEY_UNKNOWN and key not in [
 		KEY_ESCAPE, KEY_P, KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META,
 		KEY_CAPSLOCK, KEY_NUMLOCK, KEY_SCROLLLOCK] and not OS.get_keycode_string(key).is_empty()
+
+
+# Les anciens profils pouvaient déjà employer les chiffres pour la conduite.
+# Réutiliser les touches libérées sans déplacer leurs commandes personnalisées.
+static func migrate_direct_keys(changes: Dictionary) -> void:
+	var used := {}
+	var freed: Array[Key] = []
+	for action in LEFT + RIGHT:
+		var keys := defaults(action)
+		for index in keys.size():
+			var id := slot(action, index)
+			if action in DIRECT_LEFT or action in DIRECT_RIGHT:
+				if changes.has(id):
+					return
+				continue
+			var original := code(keys[index])
+			var value = changes.get(id, original)
+			if not (value is int or value is float):
+				return
+			used[int(value)] = true
+			if changes.has(id):
+				freed.append(original)
+	for action in DIRECT_LEFT + DIRECT_RIGHT:
+		var keys := defaults(action)
+		for index in keys.size():
+			if not used.has(code(keys[index])):
+				continue
+			while not freed.is_empty() and used.has(freed.back()):
+				freed.pop_back()
+			if freed.is_empty():
+				return
+			changes[slot(action, index)] = freed.pop_back()
 
 
 static func valid(changes: Dictionary) -> bool:
