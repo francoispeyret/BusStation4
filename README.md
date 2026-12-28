@@ -184,6 +184,12 @@ Visez les portiques verts et roulez **strictement sous la limite affichée** pou
 
 Pour essayer le combat directement, ouvrez **+ → Crédits → 🛰️ → Sergeant Michu**.
 
+## Ciel et météo
+
+Un cycle dure **4 min 40 s**, dont **1 min 10 s de nuit**. Le ciel change d’un cycle à l’autre, même si vous restez dans le même paysage. Les cirrus laissent passer la lumière sur la chaussée. Sous un ciel plus couvert, les ombres des nuages s’étendent et celles des arbres s’adoucissent.
+
+Au crépuscule, une trouée orange peut apparaître entre les nuages. Par nuit claire, guettez la **Voie lactée** et la **nébuleuse de Jade**. Sur la plage et le pont, vous verrez aussi leurs reflets dans l’eau.
+
 ## Les géants de la ligne
 
 À partir du tour 5, vous croisez un géant tous les dix tours. À mi-parcours, la caméra recule pour vous laisser le contempler pendant que vous conduisez.

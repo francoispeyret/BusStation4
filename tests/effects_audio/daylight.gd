@@ -16,6 +16,7 @@ func check_daylight(stage: Stage, run: Run) -> void:
 	_test_sunset_glare(stage)
 	_test_sky_horizon(stage)
 	_test_sky_panoramas(stage)
+	_test_cloud_cover(stage)
 	_test_alien_sky(stage)
 
 
@@ -408,18 +409,30 @@ func _test_sky_panoramas(stage: Stage) -> void:
 	var daylight := stage.daylight
 	var paint := daylight.sky_paint
 	var panoramas: Array = daylight.SKY_PANORAMAS
-	_check(panoramas.size() == 6 and panoramas.all(func(deck): return deck.size() == 2),
-		"Deux panoramas sont disponibles pour chaque horaire et chaque météo")
-	if panoramas.size() != 6 or not panoramas.all(func(deck): return deck.size() == 2):
+	_check(panoramas.size() == 6, "Les quatre périodes, l’orage et le blizzard ont leurs propres panoramas")
+	if panoramas.size() != 6:
 		return
+	var minimum := [3, 4, 3, 4, 2, 2]
+	for profile in panoramas.size():
+		var variants: Dictionary = panoramas[profile]
+		var seen := {}
+		for cycle in variants.size():
+			var variant := daylight._choose_panorama(run.course_seed, profile, cycle)
+			_check(variant in variants and variant not in seen
+				and variant == daylight._choose_panorama(run.course_seed, profile, cycle + variants.size()),
+				"Le tirage du ciel %d est reproductible et sans répétition avant épuisement" % profile)
+			_check(variant.has_mipmaps(), "Le panorama %s possède ses niveaux de détail" % variant.resource_path)
+			seen[variant] = true
+		_check(seen.size() >= minimum[profile], "Nombre de panoramas distincts pour le ciel %d" % profile)
 
 	var clear_weights := Vector4(1.0, 0.0, 0.0, 0.0)
 	var sample_fractions := [0.03, 0.31, 0.68, 0.875]
 	for period in sample_fractions.size():
 		run.time = sample_fractions[period] * Run.LIGHT_CYCLE_SECONDS
 		daylight.sample(run)
-		var expected := daylight._choose_panorama(panoramas[period], run.course_seed, period, 0)
+		var expected := daylight._choose_panorama(run.course_seed, period, 0)
 		_check(paint.get_shader_parameter("panorama") == expected
+			and paint.get_shader_parameter("panorama_night") == (period == daylight.SkyProfile.NIGHT)
 			and paint.get_shader_parameter("panorama_weights") == clear_weights,
 			"Le panorama de la période %d s’affiche par temps clair" % period)
 
@@ -438,8 +451,8 @@ func _test_sky_panoramas(stage: Stage) -> void:
 	for outgoing_period in boundaries.size():
 		var incoming_period := (outgoing_period + 1) % sample_fractions.size()
 		var incoming_cycle := 1 if incoming_period == 0 else 0
-		var outgoing := daylight._choose_panorama(panoramas[outgoing_period], run.course_seed, outgoing_period, 0)
-		var incoming := daylight._choose_panorama(panoramas[incoming_period], run.course_seed, incoming_period, incoming_cycle)
+		var outgoing := daylight._choose_panorama(run.course_seed, outgoing_period, 0)
+		var incoming := daylight._choose_panorama(run.course_seed, incoming_period, incoming_cycle)
 		var boundary: float = boundaries[outgoing_period]
 		var preceding_weight := 1.0
 		var blend_offset: float = blend_offsets[outgoing_period]
@@ -449,6 +462,8 @@ func _test_sky_panoramas(stage: Stage) -> void:
 			var weights: Vector4 = paint.get_shader_parameter("panorama_weights")
 			_check(paint.get_shader_parameter("panorama") == outgoing
 				and paint.get_shader_parameter("panorama_next") == incoming
+				and paint.get_shader_parameter("panorama_night") == (outgoing_period == daylight.SkyProfile.NIGHT)
+				and paint.get_shader_parameter("panorama_next_night") == (incoming_period == daylight.SkyProfile.NIGHT)
 				and is_equal_approx(weights.x + weights.y, 1.0)
 				and is_zero_approx(weights.z) and is_zero_approx(weights.w)
 				and weights.x < preceding_weight and weights.x > 0.0,
@@ -458,14 +473,37 @@ func _test_sky_panoramas(stage: Stage) -> void:
 					"Les deux panoramas se partagent également la transition à %.0f s" % boundary)
 			preceding_weight = weights.x
 
-	var variants := [ImageTexture.new(), ImageTexture.new(), ImageTexture.new()]
-	var previous: Texture2D
-	for cycle in 9:
-		var variant := daylight._choose_panorama(variants, run.course_seed, 0, cycle)
-		_check(variant in variants and variant != previous
-			and variant == daylight._choose_panorama(variants, run.course_seed, 0, cycle),
-			"Le choix est stable et diffère du cycle précédent")
-		previous = variant
+
+func _test_cloud_cover(stage: Stage) -> void:
+	var run := Run.new(false, false)
+	var light := stage.daylight
+	for instant: float in [Run.LIGHT_NOON_SECONDS, 238.0]:
+		var clear := Vector4.INF
+		var cloudy := -Vector4.INF
+		for course_seed in 16:
+			run.start(course_seed, false, 0.0, 0.0)
+			run.time = instant
+			light.sample(run)
+			if light.storm > 0.0:
+				continue
+			var cover: float = light.sky_paint.get_shader_parameter(&"cloud_cover")
+			var sample := Vector4(cover, light.sun.light_energy, light.sun.shadow_opacity, light.environment.ambient_light_energy)
+			if cover < clear.x:
+				clear = sample
+			if cover > cloudy.x:
+				cloudy = sample
+		_check(cloudy.x - clear.x > 0.4 and clear.y > cloudy.y and clear.z > cloudy.z and clear.w < cloudy.w,
+			"À %.0f s, les éclaircies renforcent la lumière directe et les ombres dans le même paysage" % instant)
+
+	run.start(1591927987, false, 0.0, 0.0)
+	for boundary: float in Run.LIGHT_PERIOD_STARTS.slice(1) + [Run.LIGHT_CYCLE_SECONDS]:
+		var covers: Array[float] = []
+		for offset: float in [-6.0, 0.0, 6.0]:
+			run.time = boundary + offset
+			light.sample(run)
+			covers.append(light.sky_paint.get_shader_parameter(&"cloud_cover"))
+		_check(is_equal_approx(covers[1], 0.5 * (covers[0] + covers[2])),
+			"La couverture suit le fondu des deux panoramas à %.0f s" % boundary)
 
 
 func _test_alien_sky(stage: Stage) -> void:

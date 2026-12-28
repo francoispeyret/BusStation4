@@ -9,6 +9,8 @@ uniform sampler2D panorama_next : source_color, filter_linear_mipmap, repeat_dis
 uniform sampler2D panorama_rain : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D panorama_snow : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D panorama_alien : source_color, filter_linear_mipmap, repeat_disable;
+uniform bool panorama_night = false;
+uniform bool panorama_next_night = false;
 uniform vec4 panorama_yaws = vec4(0.0);
 uniform vec4 panorama_weights = vec4(0.0);
 uniform vec2 ground_horizon = vec2(0.0);
@@ -51,11 +53,16 @@ vec3 sky_gradient(float height) {
 	return mix(horizon.rgb, zenith.rgb, gradient) * sky_exposure;
 }
 
-vec3 panorama_color(sampler2D source, float heading, float latitude, float blur) {
+vec3 panorama_color(sampler2D source, float heading, float latitude, float blur, bool starry) {
 	float azimuth = around(heading);
 	float elevation = abs(latitude);
 	// Ramener les nuages près de l'horizon dans le cadre incliné de conduite.
 	float vertical = elevation / mix(0.095, 1.0, elevation);
+	// Garder la Voie lactée près de l’horizon, puis une échelle régulière
+	// pour que les étoiles restent ponctuelles quand la caméra se relève.
+	if (starry) {
+		vertical = min(1.0, 1.60 * elevation + 0.41 * (1.0 - exp(-24.0 * elevation)));
+	}
 	vec2 uv = vec2(0.5 + (azimuth + 0.58 * sin(azimuth)) / (2.0 * HALF_TURN),
 		mix(0.55, latitude >= 0.0 ? 0.0 : 1.0, vertical));
 	vec3 color;
@@ -68,7 +75,9 @@ vec3 panorama_color(sampler2D source, float heading, float latitude, float blur)
 	} else {
 		color = texture(source, uv, blur).rgb;
 	}
-	if (elevation > 0.88) {
+	if (starry) {
+		color = mix(color, zenith.rgb, smoothstep(0.82, 1.0, vertical));
+	} else if (elevation > 0.88) {
 		color = mix(color, texture(source, vec2(0.5, uv.y), blur).rgb, smoothstep(0.88, 1.0, elevation));
 	}
 	return color;
@@ -88,22 +97,25 @@ float procedural_sky_weight(vec4 weights) {
 vec3 sample_sky_panorama(vec3 direction, vec2 elevations, vec4 weights, float blur) {
 	float latitude = elevations.x / (0.5 * HALF_TURN - sign(elevations.x) * elevations.y);
 	float azimuth = atan(direction.x, -direction.z);
+	// Découvrir davantage de ciel face à la route pour ne pas étirer
+	// les amas d’étoiles et les trouées sur toute la largeur de l’écran.
+	float heading = azimuth + 0.78 * sin(azimuth);
 	vec3 paint = vec3(0.0);
 	if (weights.x > 0.0) {
-		paint += weights.x * panorama_color(panorama, azimuth + panorama_yaws.x, latitude, blur);
+		paint += weights.x * panorama_color(panorama, heading + panorama_yaws.x, latitude, blur, panorama_night);
 	}
 	if (weights.y > 0.0) {
-		paint += weights.y * panorama_color(panorama_next, azimuth + panorama_yaws.y, latitude, blur);
+		paint += weights.y * panorama_color(panorama_next, heading + panorama_yaws.y, latitude, blur, panorama_next_night);
 	}
 	vec3 weather_grade = mix(vec3(1.0), vec3(0.42, 0.49, 0.65), night);
 	if (weights.z > 0.0) {
-		paint += weights.z * weather_grade * panorama_color(panorama_rain, azimuth + panorama_yaws.z, latitude, blur);
+		paint += weights.z * weather_grade * panorama_color(panorama_rain, azimuth + panorama_yaws.z, latitude, blur, false);
 	}
 	if (weights.w > 0.0) {
-		paint += weights.w * weather_grade * panorama_color(panorama_snow, azimuth + panorama_yaws.w, latitude, blur);
+		paint += weights.w * weather_grade * panorama_color(panorama_snow, azimuth + panorama_yaws.w, latitude, blur, false);
 	}
 	if (alien_shadow > 0.0) {
-		vec3 clouds = panorama_color(panorama_alien, azimuth + 0.58, latitude, blur);
+		vec3 clouds = panorama_color(panorama_alien, azimuth + 0.58, latitude, blur, false);
 		// Plus de violet sous l’OVNI, avec les contrastes et les coups de pinceau du panorama.
 		float value = dot(clouds, vec3(0.2126, 0.7152, 0.0722));
 		vec3 alien_grade = mix(clouds, value * vec3(0.69, 0.60, 0.99), 0.68);

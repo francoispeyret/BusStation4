@@ -44,6 +44,8 @@ var night_depth: float
 var sunbreak: float
 var moonbreak: float
 var cloud_light: float
+var cloud_cover: float
+var clarity: float
 var warm_air: float
 var sky_exposure: float
 var snow: float
@@ -108,12 +110,16 @@ func _orbit(aurora: float) -> void:
 	moon_direction = _direction(_moon_height, _moon_azimuth)
 
 
-func mix(biome: Biome, showroom: bool, storm: float, snowstorm: float, sandstorm: float) -> void:
+func mix(biome: Biome, showroom: bool, storm: float, snowstorm: float, sandstorm: float, cover: float) -> void:
 	var aurora := biome.aurora
 	var crossing := biome.crossing
 	daylight = (1.0 - night) * (1.0 - _alien_shadow)
 	clear_sky = (1.0 - smoothstep(0.16, 0.72, storm)) * (1.0 - snowstorm) * (1.0 - sandstorm)
 	clear_light = clear_sky * (1.0 - _alien_shadow)
+	cloud_cover = cover
+	# Du ciel chargé (−1) au ciel dégagé (+1). Les scènes à lumière imposée
+	# retrouvent leur propre contraste pendant le fondu.
+	clarity = 0.0 if showroom or _clear_night else (1.0 - 2.0 * cover) * clear_light * (1.0 - aurora) * (1.0 - crossing)
 	var low_sun := smoothstep(-0.055, 0.045, sun_direction.y) * (1.0 - smoothstep(0.13, 0.44, sun_direction.y))
 	twilight = 0.0 if _clear_night else low_sun * clear_light * lerpf(1.0, 0.72, night) * (1.0 - aurora)
 	# L'heure dorée commence avant que le disque touche l'horizon, aussi bien le matin que le soir.
@@ -134,13 +140,19 @@ func mix(biome: Biome, showroom: bool, storm: float, snowstorm: float, sandstorm
 	var first_light := 1.0 - smoothstep(0.06, 0.57, _phase) + smoothstep(3.82, 4.0, _phase)
 	winter = snow * maxf(aurora, clear_light * first_light)
 	clear_day = daylight * clear_sky
+	# Au couchant, les masses nuageuses s’assombrissent autour de la percée
+	# orange. Le disque et ses rayons gardent leur éclat.
+	var sunset_clouds := maxf(0.0, -clarity) * setting_sun
 	sky_exposure = lerpf(1.0, 0.60, night_depth)
+	sky_exposure *= 1.0 - 0.64 * sunset_clouds
 	var dawn := 1.0 - smoothstep(1.0, 2.40, _phase) + smoothstep(FULL_NIGHT_START_PHASE, FULL_NIGHT_END_PHASE, _phase)
 	twilight_color = Color("#ff9d59").lerp(Color("#ffd998"), dawn).lerp(biome.sun_color, 0.16)
+	twilight_color = twilight_color.lerp(Color("#ff763d"), sunset_clouds)
 	warm_air = maxf(twilight, 0.72 * golden)
 	sunbreak = daylight * smoothstep(0.06, 0.22, sun_direction.y) * clear_sky
 	moonbreak = 0.0 if _clear_night else _natural_night * (1.0 - _alien_shadow) * clear_sky
 	cloud_light = (sunbreak + 0.88 * moonbreak) * (1.0 - aurora)
+	ambient = ambient.lerp(Color("#4957a3"), maxf(0.0, clarity) * moonbreak)
 	_tint_sky(biome)
 	_shadow_directions()
 

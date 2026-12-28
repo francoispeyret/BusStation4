@@ -222,9 +222,10 @@ void sky() {
 		paint = mix(paint, cloud_color, 0.46 * projected_shadow);
 		transmission = 1.0 - 0.90 * projected_shadow;
 	}
-	if (night > 0.0) {
-		float starlight = smoothstep(0.24, 0.9, night) * smoothstep(-0.01, 0.13, height)
-			* transmission * (1.0 - weather_art);
+	if (night > 0.24 && !AT_CUBEMAP_PASS) {
+		float starlight = smoothstep(0.24, 0.9, night) * smoothstep(0.02, 0.15, elevations.x)
+			* transmission * (1.0 - weather_art) * (1.0 - sea_light.z);
+		starlight *= 1.0 - 0.78 * cloud_cover * (weights.x + weights.y);
 		paint += vec3(0.53, 0.65, 0.82) * stars(SKY_COORDS) * starlight;
 	}
 	if (!AT_CUBEMAP_PASS && aurora > 0.0 && height > -0.10 && height < 0.78) {
