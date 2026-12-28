@@ -40,21 +40,21 @@ func _check_quests(directory: String) -> void:
 	_check(options.complete_quest("giant") == Career.Award.DUPLICATE and changes == 1
 		and options.talent_ranks == {"capacity": 1}, "La relecture actualise les achats sans recréditer le géant")
 	var ids := Career.ids().duplicate()
-	_check(ids.size() == 47 and Career.MAX_POINTS == 24, "47 objectifs pour 24 points de talent")
+	_check(ids.size() == 43 and Career.max_points() == 38, "43 objectifs pour 38 points de talent")
 	ids.erase("tickets_10")
 	ids.erase("giant")
 	for i in ids.size():
-		var expected := Career.Award.POINT if i + 2 < Career.MAX_POINTS else Career.Award.BONUS
+		var expected := Career.Award.POINT if i + 2 < Career.max_points() else Career.Award.BONUS
 		_check(options.complete_quest(ids[i]) == expected, "Récompense du palier %s" % ids[i])
 	var saved := Store.new(directory)
-	_check(saved.completed_quests.size() == Career.ids().size() and saved.values.talent_points == 23
-		and saved.values.talent_ranks == {"capacity": 1} and saved.values.volume == 42 and changes == 23,
-		"Les défis bonus ne changent pas le solde de 24 points moins un achat")
+	_check(saved.completed_quests.size() == 43 and saved.values.talent_points == 37
+		and saved.values.talent_ranks == {"capacity": 1} and saved.values.volume == 42 and changes == 37,
+		"Les cinq défis bonus ne changent pas le solde de 38 points moins un achat")
 	_check(options.complete_quest("tickets_500") == Career.Award.FAILED
-		and options.completed_quests.size() == Career.ids().size() and changes == 23, "Aucun point pour le seuil retiré")
-	_check(saved.buy_talent("airstyle_big") and saved.values.talent_points == 20
+		and options.completed_quests.size() == 43 and changes == 37, "Aucun point pour le seuil retiré")
+	_check(saved.buy_talent("airstyle_big") and saved.values.talent_points == 34
 		and not saved.buy_talent("airstyle_big") and saved.buy_talent("airstyle_small")
-		and saved.values.talent_points == 17 and saved.talent_refund() == 7,
+		and saved.values.talent_points == 31 and saved.talent_refund() == 7,
 		"Chaque bonus AIRSTYLE coûte trois points, sans prérequis, en plus de la capacité")
 	var stale := Store.new(directory)
 	_check(saved.buy_talent("speed") and not stale.reset_talents() and stale.talent_refund() == 8,
@@ -62,11 +62,25 @@ func _check_quests(directory: String) -> void:
 	_check(stale.reset_talents() and not saved.reset_talents() and not stale.reset_talents(),
 		"Une nouvelle tentative ne crédite pas de second remboursement")
 	var reset := Store.new(directory)
-	_check(reset.values.talent_points == Career.MAX_POINTS and reset.values.talent_ranks.is_empty()
-		and reset.completed_quests.size() == Career.ids().size() and reset.values.volume == 42
+	_check(reset.values.talent_points == Career.max_points() and reset.values.talent_ranks.is_empty()
+		and reset.completed_quests.size() == 43 and reset.values.volume == 42
 		and reset.complete_quest("giant") == Career.Award.DUPLICATE and reset.buy_talent("airstyle_small")
-		and reset.values.talent_points == 21, "Les points sont réutilisables sans perdre les objectifs ni les réglages")
+		and reset.values.talent_points == 35, "Les points sont réutilisables sans perdre les objectifs ni les réglages")
 	options.queue_free()
+
+	# Un profil complet sous l’ancien plafond a déjà dépensé quatre de ses 24 points.
+	Store.write_json(path, {"completed_quests": reset.completed_quests, "talent_points": 20,
+		"talent_ranks": {"capacity": 1, "airstyle_big": 1}})
+	var migrated := Store.new(directory)
+	_check(migrated.values.talent_points == 34 and migrated.talent_refund() == 4,
+		"Les quatorze points manquants sont disponibles sans perdre les achats")
+	for id in Talents.LIMITS:
+		for i in range(migrated.values.talent_ranks.get(id, 0), Talents.LIMITS[id]):
+			_check(migrated.buy_talent(id), "Le rattrapage finance %s au rang %d" % [id, i + 1])
+	migrated = Store.new(directory)
+	_check(migrated.values.talent_ranks == Talents.LIMITS and migrated.values.talent_points == 0
+		and migrated.reset_talents() and Store.new(directory).values.talent_points == Career.max_points(),
+		"Tous les rangs sont accessibles, sans double crédit à la relecture ou au remboursement")
 
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string('{"talent_points":6,"talent_ranks":{"dodge":2},"future":9,'
@@ -134,7 +148,7 @@ func _exercise() -> void:
 	_check(options.talent_points == 2 and Store.new(directory).values.talent_ranks == Talents.LIMITS
 		and Talents.spent(Talents.LIMITS) == 38, "Les rangs restants coûtent 36 points, le solde non utilisé est conservé")
 	var overpaid := Store.new(directory)
-	_check(overpaid.reset_talents() and overpaid.values.talent_points == Career.MAX_POINTS,
+	_check(overpaid.reset_talents() and overpaid.values.talent_points == Career.max_points(),
 		"Un profil incohérent ne rembourse pas au-delà du plafond de carrière")
 	options.queue_free()
 	await process_frame
@@ -168,5 +182,5 @@ func _exercise() -> void:
 	_check_quests(quests.get_current_dir())
 	await process_frame
 	if not failed:
-		print("Garage vérifié, objectifs, 24 points, achats et reprise des profils.")
+		print("Garage vérifié, 43 objectifs, 38 points, achats et reprise des profils.")
 	quit(1 if failed else 0)

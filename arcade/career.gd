@@ -4,7 +4,7 @@ extends RefCounted
 
 enum Award { FAILED, DUPLICATE, POINT, BONUS, PENDING }
 const Giants := preload("res://arcade/giants.gd")
-const MAX_POINTS := 24
+const Talents := preload("res://arcade/talents.gd")
 const CUMULATIVE := ["speeding", "airstyle", "epic"]
 const COLLECTIONS := {"all_rare": "R", "all_epic": "EPIC"}
 const TARGETS := {
@@ -35,6 +35,10 @@ var stopped := 0.0
 func _init() -> void:
 	for family in TARGETS:
 		counts[family] = 0
+
+
+static func max_points() -> int:
+	return Talents.spent(Talents.LIMITS)
 
 
 static func ids() -> Array[String]:

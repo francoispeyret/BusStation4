@@ -115,7 +115,7 @@ Depuis l’accueil, appuyez sur **Garage**. Passez la souris sur un poste pour f
 
 Au clavier ou à la manette, appuyez sur **↓** depuis une flèche latérale pour rejoindre les pneus. **↑** depuis un poste ramène aux flèches. Parcourez les postes avec **←** et **→**. Depuis un poste, appuyez sur **↓** pour rejoindre la fosse. Validez avec **Entrée** ou **A / croix**. **Échap** ou **B / rond** referme le panneau, puis revient à l’accueil. L’option **Réduire les animations** coupe les mouvements du décor et de la caméra en conservant les cadrages et les contours.
 
-Le compteur en haut à gauche indique les points disponibles. Les trois talents **AIRSTYLE** coûtent **3 points chacun** et peuvent être achetés séparément. Chaque autre rang coûte un point. La carrière rapporte jusqu’à 24 points pour 38 points de talents possibles. Les achats s’appliquent dès la prochaine course solo ou coop. Les deux bus utilisent les talents du profil actif en local et ceux de l’hôte en LAN. Une sauvegarde conserve les talents du départ.
+Le compteur en haut à gauche indique les points disponibles. Les trois talents **AIRSTYLE** coûtent **3 points chacun** et peuvent être achetés séparément. Chaque autre rang coûte un point. La carrière permet d’acheter tous les rangs du Garage, soit 38 points au total. Les achats s’appliquent dès la prochaine course solo ou coop. Les deux bus utilisent les talents du profil actif en local et ceux de l’hôte en LAN. Une sauvegarde conserve les talents du départ.
 
 Pour changer de talents, sélectionnez **la fosse** au premier plan. Vérifiez le montant proposé puis confirmez avec **Récupérer**. Tous les rangs reviennent à zéro et les points sont immédiatement réutilisables. Les objectifs, les bus débloqués et les courses sauvegardées sont conservés.
 
@@ -127,7 +127,7 @@ La première double page regroupe les tickets, les passagers, le score, les boss
 
 À l’ouverture d’un ancien profil, le jeu valide les paliers de 2 et 5 km déjà atteints et les collections déjà complètes.
 
-Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les 23 autres comptent pour les 100 %. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
+Les **38 premiers objectifs distincts** rapportent chacun un point à dépenser au Garage. Les cinq derniers comptent pour les 100 %. Les profils ayant dépassé l’ancien plafond de 24 objectifs récupèrent automatiquement les points manquants. Les points dépensés ne modifient pas ce plafond. Chaque réussite est enregistrée immédiatement dans votre profil, même si vous perdez ensuite la course.
 
 | Objectif | Conditions de réussite |
 | --- | --- |

@@ -36,7 +36,7 @@ Sélectionner **Objectifs** fait glisser la pochette vers le bas sans l’ouvrir
 
 Le timbre **12 / 28** indique le nombre d’objectifs accomplis sur le profil. Chaque ligne associe un pictogramme, un libellé, une valeur et une barre de progression. L’exemple présente les tickets, les passagers, le meilleur score et la victoire contre le taxi new-yorkais. La feuille **Classement** reste accessible sous la couverture.
 
-**Règle de carrière à conserver.** La mention « 1 point de talent par objectif » est abrégée sur le dessin. Seuls les [24 premiers objectifs distincts](../README.md#objectifs-de-carrière-en-solo) rapportent un point chacun. Les quatre suivants comptent pour les 100 %. Les compteurs de course repartent de zéro à chaque nouveau départ.
+**Règle de carrière à conserver.** La mention « 1 point de talent par objectif » est abrégée sur le dessin. Seuls les [38 premiers objectifs distincts](../README.md#objectifs-de-carrière-en-solo) rapportent un point chacun. Les cinq suivants comptent pour les 100 %. Les compteurs de course repartent de zéro à chaque nouveau départ.
 
 ## Classement
 

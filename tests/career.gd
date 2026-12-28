@@ -218,16 +218,16 @@ func _exercise() -> void:
 
 	# Placer la limite entre deux validations de la même image.
 	for id in Career.ids():
-		if profile.completed_quests.size() == 23:
+		if profile.completed_quests.size() == Career.max_points() - 1:
 			break
 		if id not in ["tickets_50", "tickets_100", "tickets_200"]:
 			profile.complete_quest(id)
 	_press("Primary")
 	game.run.quests.collect("tickets", 100)
 	game._physics_process(FRAME)
-	_check(profile.completed_quests.size() == 25 and profile.talent_points == 23
+	_check(profile.completed_quests.size() == Career.max_points() + 1 and profile.talent_points == Career.max_points() - 1
 		and game.run.quests.reached.tickets_50 == Career.Award.POINT
-		and game.run.quests.reached.tickets_100 == Career.Award.BONUS, "Seul le 24e objectif paie")
+		and game.run.quests.reached.tickets_100 == Career.Award.BONUS, "Seul le 38e objectif paie")
 	notice.advance(3.5, true, 22.0)
 	_check("Défi bonus" in notice.accessibility_name and notice.modulate.a == 1.0, "Défi bonus et animations réduites")
 	_finish()
@@ -236,8 +236,8 @@ func _exercise() -> void:
 		profile.complete_quest(id)
 	_press("Primary")
 	game._pause()
-	_check(("%d / %d" % [Career.ids().size(), Career.ids().size()]) in card.accessibility_name and "Carrière complète" in card.accessibility_description
-		and profile.talent_points == 23, "100 % sans 25e point")
+	_check("43 / 43" in card.accessibility_name and "Carrière complète" in card.accessibility_description
+		and profile.talent_points == Career.max_points() - 1, "100 % sans 39e point")
 	await _capture("07-carriere-complete")
 	_press("Primary")
 	_finish()

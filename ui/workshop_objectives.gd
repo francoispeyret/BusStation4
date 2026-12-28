@@ -57,7 +57,7 @@ func open(completed: Dictionary, records: Dictionary, giants: int, reduced: bool
 	var total := Career.ids().size()
 	progress_summary.text = "%d %%" % roundi(100.0 * count / total)
 	_achieved.text = "%d objectifs sur %d" % [count, total]
-	_earned.text = "%d / %d points de talent" % [mini(count, Career.MAX_POINTS), Career.MAX_POINTS]
+	_earned.text = "%d / %d points de talent" % [mini(count, Career.max_points()), Career.max_points()]
 	_fill(0)
 	show()
 	_close.grab_focus()
