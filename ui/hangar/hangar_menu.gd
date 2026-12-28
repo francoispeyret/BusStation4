@@ -13,6 +13,7 @@ const Pixel := preload("res://ui/pixel.gd")
 const Station := preload("res://ui/hangar/station.gd")
 const NO_DRAG := -1
 const MOUSE := -2
+const SPEED_WINDOW := .04
 
 var rack := KeyBoard.new()
 var actions: Array[Station] = []
@@ -38,6 +39,8 @@ var _heading := Label.new()
 var _description := Label.new()
 var _pointer := NO_DRAG
 var _last_x := 0.0
+var _last_move_ms := 0
+var _turn_speed := 0.0
 
 
 func setup(scene: Building, garage: Garage, options: Options) -> void:
@@ -159,18 +162,36 @@ func _press(point: Vector2, device: int) -> void:
 			var center := _scene.camera.unproject_position(_scene.lamp_center(lamp))
 			_scene.kick_lamp(lamp, 1.0 if pixel.x <= center.x else -1.0)
 	elif _scene.can_turn(pixel):
+		_scene.stop_inertia()
 		_pointer = device
 		_last_x = point.x
+		_last_move_ms = Time.get_ticks_msec()
+		_turn_speed = 0.0
 		mouse_default_cursor_shape = CURSOR_MOVE
 
 
-func _drag(x: float, device: int) -> void:
-	if device == _pointer and not is_equal_approx(x, _last_x):
-		_scene.turn_by((x - _last_x) * TAU / 820.0)
-		_last_x = x
+func _drag(x: float, device: int, now := Time.get_ticks_msec()) -> void:
+	if device != _pointer or is_equal_approx(x, _last_x):
+		return
+	var angle := (x - _last_x) * TAU / 820.0
+	if device == MOUSE:
+		# Lisser la vitesse en radians/s sans conserver l’élan d’un geste en sens inverse.
+		var dt := clampf((now - _last_move_ms) * .001, .001, .08)
+		if _turn_speed * angle < 0.0:
+			_turn_speed = 0.0
+		_turn_speed = lerpf(_turn_speed, angle / dt, minf(dt / SPEED_WINDOW, 1.0))
+		_last_move_ms = now
+	_scene.turn_by(angle)
+	_last_x = x
 
 
-func _release() -> void:
+func _release(with_inertia := false, now := Time.get_ticks_msec()) -> void:
+	if with_inertia and not _options.reduced_motion:
+		# Laisser le temps de lâcher le bouton, puis oublier le geste si la souris s’arrête.
+		var idle_ms := now - _last_move_ms
+		_scene.start_inertia(_turn_speed * (1.0 - smoothstep(25.0, 100.0, idle_ms)))
+	elif _scene:
+		_scene.stop_inertia()
 	_pointer = NO_DRAG
 	mouse_default_cursor_shape = CURSOR_ARROW
 
@@ -182,7 +203,7 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			_press(event.position, MOUSE)
 		elif _pointer == MOUSE:
-			_release()
+			_release(not event.canceled)
 	elif event is InputEventMouseMotion:
 		if _pointer == MOUSE:
 			if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
@@ -307,6 +328,7 @@ func go_back() -> void:
 func open(which: int) -> void:
 	if category != -1 or _refresh_pending or _overlay.visible:
 		return
+	_release()
 	category = which
 	_scene.inspect(category != 0, _options.reduced_motion)
 	_controls.hide()

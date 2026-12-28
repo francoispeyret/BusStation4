@@ -380,7 +380,64 @@ func _drag(from: Vector2, to: Vector2, touch := false) -> void:
 			_tree.root.push_input(move, true)
 
 
-func _check_turntable(panel: Control, scene: Node3D) -> void:
+func _flick(panel: Control, point: Vector2, distance: float, duration_ms: int, pause_ms := 0) -> void:
+	panel._press(point, panel.MOUSE)
+	var end_ms: int = panel._last_move_ms + duration_ms
+	panel._drag(point.x + distance, panel.MOUSE, end_ms)
+	panel._release(true, end_ms + pause_ms)
+
+
+func _check_inertia(panel: Control, scene: Node3D, center: Vector2, motion: CheckButton) -> void:
+	var deck: MeshInstance3D = scene.turntable
+	var point := panel.get_global_transform().affine_inverse() * center
+	_flick(panel, point, 12, 40)
+	var released := deck.rotation.y
+	scene._process(1.0)
+	var halfway := deck.rotation.y - released
+	scene._process(1.0)
+	var travel := deck.rotation.y - released
+	_check(travel > 0.0 and is_equal_approx(halfway, travel * .75) and not scene.is_processing(),
+		"Le plateau ralentit régulièrement pendant deux secondes")
+	_flick(panel, point, -12, 80)
+	released = deck.rotation.y
+	scene._process(2.1)
+	_check(is_equal_approx(released - deck.rotation.y, travel * .5),
+		"À mi-vitesse dans l’autre sens, le plateau parcourt la moitié de l’angle")
+	_flick(panel, point, 16, 40, 150)
+	_check(not scene.is_processing(), "Immobiliser la souris avant de lâcher supprime l’élan")
+	# Simuler un geste à cinq tours par seconde dans les deux sens.
+	for direction in [-1, 1]:
+		_flick(panel, point, 164 * direction, 40)
+		var total := 0.0
+		var peak := 0.0
+		for frame in 120:
+			var previous := deck.rotation.y
+			scene._process(1.0 / 60)
+			var step := angle_difference(previous, deck.rotation.y)
+			total += step
+			peak = maxf(peak, absf(step) * 60.0)
+			if frame == 118:
+				_check(scene.is_processing(), "Le plateau tourne encore juste avant les deux secondes")
+		_check(peak <= TAU and is_equal_approx(total, direction * TAU) and not scene.is_processing(),
+			"Dans chaque sens, le plateau freine de 360°/s à zéro en un tour")
+	var offset := Vector2(100 * panel.scale.x, 0)
+	_drag(center, center + offset)
+	released = deck.rotation.y
+	scene._process(.05)
+	var caught := deck.rotation.y
+	_drag(center, center)
+	scene._process(.3)
+	_check(angle_difference(released, caught) > 0.0 and is_equal_approx(deck.rotation.y, caught),
+		"Un nouveau clic immobilise le plateau sans saut")
+	motion.button_pressed = true
+	_drag(center, center - offset)
+	_check(angle_difference(caught, deck.rotation.y) < 0.0 and not scene.is_processing(),
+		"En animations réduites, seule la souris entraîne le plateau")
+	motion.button_pressed = false
+	scene.reset_view()
+
+
+func _check_turntable(panel: Control, scene: Node3D, motion: CheckButton) -> void:
 	var deck: MeshInstance3D = scene.turntable
 	var pivot: Vector3 = scene.coach.position
 	var rest: Basis = scene.coach.basis
@@ -388,6 +445,7 @@ func _check_turntable(panel: Control, scene: Node3D) -> void:
 	var pixels := Vector2(scene.get_viewport().size)
 	var center: Vector2 = bounds.position + bounds.size * scene.camera.unproject_position(pivot + Vector3.UP) / pixels
 	var offset := Vector2(192 * panel.scale.x, 0)
+	_check_inertia(panel, scene, center, motion)
 	_drag(center, center + offset)
 	var angle := deck.rotation.y
 	_check(Vector2(deck.position.x, deck.position.z).is_equal_approx(Vector2(pivot.x, pivot.z))
@@ -532,7 +590,7 @@ func check_hangar(arcade: Node) -> void:
 		and options.coach_style("alpin") == style, "Chaque clé conserve ses trois choix")
 	_click(panel.rack.hooks[0])
 	motion.button_pressed = false
-	_check_turntable(panel, scene)
+	_check_turntable(panel, scene, motion)
 	options.set_coach_style("alpin", style)
 	var parked: Transform3D = scene.coach.transform
 	var eye: Transform3D = scene.camera.transform

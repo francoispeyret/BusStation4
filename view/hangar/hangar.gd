@@ -13,6 +13,8 @@ const LIGHTS := [
 ]
 const KEY_COLORS := ["da3643", "168ea9", "ffa826", "7347a6", "e25f37", "198769", "386dc0", "db487d"]
 const SWAP_SECONDS := 1.5
+const INERTIA_SECONDS := 2.0
+const MAX_INERTIA_SPEED := TAU
 const LAUNCH := .075
 const STOP := .82
 const EYE := Vector3(0, 4.2, 13.4)
@@ -30,6 +32,7 @@ var _queued: Coach
 var _elapsed := 0.0
 var _manual := false
 var _start_angle := 0.0
+var _inertia_angle := 0.0
 var _align_time := 0.0
 var _inspection := 0.0
 var _target := 0.0
@@ -129,6 +132,23 @@ func turn_by(angle: float) -> void:
 	_park(wrapf(turntable.rotation.y + angle, -PI, PI))
 
 
+func start_inertia(speed: float) -> void:
+	if _pending or is_zero_approx(speed):
+		return
+	_start_angle = turntable.rotation.y
+	var initial_speed := clampf(speed, -MAX_INERTIA_SPEED, MAX_INERTIA_SPEED)
+	# À décélération constante, la vitesse moyenne vaut la moitié de la vitesse initiale.
+	_inertia_angle = initial_speed * INERTIA_SECONDS * .5
+	_elapsed = 0.0
+	set_process(true)
+
+
+func stop_inertia() -> void:
+	if _inertia_angle != 0.0:
+		_inertia_angle = 0.0
+		set_process(false)
+
+
 func _park(angle: float) -> void:
 	turntable.rotation.y = angle
 	coach.place(angle)
@@ -141,6 +161,7 @@ func _present() -> void:
 
 
 func display(spec: Dictionary, style: Vector3i, instant: bool) -> void:
+	stop_inertia()
 	if not instant and _pending and spec.id == _pending.coach_id:
 		if _queued:
 			_queued.free()
@@ -192,6 +213,7 @@ func inspect(enabled: bool, instant: bool) -> void:
 
 
 func finish_motion() -> void:
+	stop_inertia()
 	_accents.hide()
 	if _queued:
 		_pending.free()
@@ -215,6 +237,14 @@ func _process(delta: float) -> void:
 
 
 func advance_motion(delta: float) -> void:
+	if _inertia_angle != 0.0:
+		_elapsed += delta
+		var remaining := maxf(0.0, 1.0 - _elapsed / INERTIA_SECONDS)
+		var progress := 1.0 - remaining * remaining
+		_park(wrapf(_start_angle + _inertia_angle * progress, -PI, PI))
+		if is_zero_approx(remaining):
+			stop_inertia()
+		return
 	if not _pending:
 		_inspection = move_toward(_inspection, _target, 3.5 * delta)
 		_present()
