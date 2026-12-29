@@ -1,5 +1,5 @@
 extends RefCounted
-## Chaque occupant de corniche forme un seul maillage. Les animaux regardent vers +X.
+## Un seul maillage par motif du Canyon. Les animaux regardent vers +X.
 
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const SANDSTONE := preload("res://view/biomes/arid_scenery.gd").SANDSTONE
@@ -7,6 +7,16 @@ const BARK := Color("#67413b")
 const INK := Color("#302235")
 const HONEY := Color("#ffb236")
 const IVORY := Color("#fff1cc")
+
+static var _sandstone: ShaderMaterial
+
+
+static func sandstone() -> ShaderMaterial:
+	# Le fond encaissé reçoit une part de la lumière réfléchie par le grès.
+	if not _sandstone:
+		_sandstone = Shape.PAINT.duplicate()
+		_sandstone.set_shader_parameter("pigment_fill", 0.35)
+	return _sandstone
 
 
 static func make(key: String) -> ArrayMesh:
@@ -18,8 +28,14 @@ static func make(key: String) -> ArrayMesh:
 		"canyon_tree", "canyon_tree_vulture": _tree(m, key == "canyon_tree_vulture")
 		"canyon_grass": _grass(m)
 		"canyon_scree": _scree(m)
+		"canyon_thorn": _thorn(m)
+		"canyon_spire": _spire(m)
+		"canyon_bridge": _bridge(m)
 		_: return null
-	return m.mesh()
+	var mesh := m.mesh()
+	if key in ["canyon_spire", "canyon_bridge", "canyon_thorn"]:
+		mesh.surface_set_material(0, sandstone())
+	return mesh
 
 
 static func _goat(m: Shape) -> void:
@@ -169,3 +185,80 @@ static func _scree(m: Shape) -> void:
 		var root := Vector3(sin(2.4 * i) * (1.33 + 0.54 * t), -size * 0.23, 0.22 + 1.05 * t + 0.28 * cos(4.3 * i))
 		var pigment: Color = SANDSTONE[(i * 3) % 7]
 		m.stone(root, Vector3(1.13, 0.83, 1.0) * size, pigment, 0.58 * i, pigment.lightened(0.25))
+
+
+static func _thorn(m: Shape) -> void:
+	# Les rameaux vert tendre laissent dépasser les épines ivoire par paires.
+	for i in 7:
+		var ray := Vector3.RIGHT.rotated(Vector3.UP, 2.4 * i)
+		var across := ray.cross(Vector3.UP)
+		var crown := ray * (0.09 * i) + Vector3.UP * (0.78 - 0.071 * i)
+		var green := Color("#298451").lerp(Color("#9fcc3c"), 0.17 * (i % 5))
+		m.tube(Vector3.DOWN * 0.12, crown, 0.074, 0.039, BARK, 4)
+		m.oval(crown, Vector3(0.32, 0.27, 0.29), green, 5, i)
+		for side: int in [-1, 1]:
+			var sprig := ray * 0.22 + across * (side * 0.16) + Vector3.UP * 0.18
+			var tip := crown + sprig
+			m.tube(crown, tip + sprig * 0.65, 0.059, 0.003, IVORY, 4)
+			m.leaf(crown, tip + Vector3.UP * 0.27, 0.15, green.lightened(0.19), Vector2(0, 0.061))
+			m.leaf(crown, tip + across * (side * 0.31), 0.17, green, Vector2(0, 0.073))
+
+
+static func _spire(m: Shape) -> void:
+	# Hauteur, rayon et déport de chaque banc. L’épaulement s’interrompt
+	# à mi-hauteur, puis la pointe se décale sur la dernière corniche.
+	var profile := [Vector3(-0.8, 4.45, 0), Vector3(1.7, 3.94, 0), Vector3(2.9, 3.21, -0.31),
+		Vector3(3.3, 3.48, -0.29), Vector3(4.1, 3.01, -0.37), Vector3(8.6, 2.73, -0.21),
+		Vector3(9.8, 2.07, 0.16), Vector3(10.3, 2.31, 0.37), Vector3(10.7, 2.26, 0.40),
+		Vector3(11.5, 1.67, 0.59), Vector3(15.7, 1.25, 1.11), Vector3(16.2, 1.46, 1.12),
+		Vector3(16.7, 1.05, 1.26)]
+	var bands := [0, 1, 5, 6, 4, 2, 0, 5, 3, 1, 4, 6]
+	var rim := PackedVector3Array()
+	var center := Vector3.ZERO
+	for i in profile.size():
+		var level: Vector3 = profile[i]
+		center = Vector3(level.z, level.x, 0.24 * sin(0.39 * level.x))
+		var next := Shape.ring(center, Vector2(level.y, level.y * 0.82), 12, 0.27)
+		for j in next.size():
+			var radius := 0.96 + 0.19 * sin(2.4 * j) + 0.07 * cos(0.8 * level.x + j)
+			var rise := 0.44 * sin(j * 3.4) + 0.24 * cos(level.x * 0.4 + j)
+			next[j] = center.lerp(next[j], radius) + Vector3.UP * rise
+		if i > 0:
+			m.bands(rim, next, SANDSTONE[bands[i - 1]])
+		rim = next
+	m.cap(rim, center + Vector3.UP * 0.66, SANDSTONE[7], true)
+	for i in 9:
+		var foot := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 9) * 3.30
+		m.stone(foot - Vector3.UP * 0.26, Vector3(1.67, 1.74 + sin(i * 2.6), 1.56),
+			SANDSTONE[4], i, SANDSTONE[2])
+
+
+static func _bridge(m: Shape) -> void:
+	# Deux arcs en treillis supportent le platelage. Les traverses saillantes
+	# et les nœuds dorés restent visibles depuis le fond du Canyon.
+	var steel := Color("#235064")
+	var patina := Color("#398582")
+	var gold := Color("#ffb742")
+	m.box(Vector3(0, -0.13, 0), Vector3(54.0, 0.36, 4.12), BARK)
+	for i in 19:
+		var x := 3.0 * (i - 9)
+		m.box(Vector3(x, -0.37, 0), Vector3(0.34, 0.35, 4.94), steel)
+		for side: int in [-1, 1]:
+			m.box(Vector3(x, 0.52, side * 1.86), Vector3(0.17, 1.36, 0.19), steel)
+	for side: int in [-1, 1]:
+		var z := side * 2.05
+		m.box(Vector3(0, 1.18, side * 1.86), Vector3(54.0, 0.17, 0.22), gold)
+		m.box(Vector3(0, 0.58, side * 1.86), Vector3(54.0, 0.12, 0.14), patina)
+		m.box(Vector3(0, -0.18, z), Vector3(54.0, 0.45, 0.23), patina)
+		var last := Vector3.ZERO
+		for i in 17:
+			var x := 3.0 * (i - 8)
+			var node := Vector3(x, -1.32 - 4.9 * pow(absf(x) / 24.0, 3.0), z)
+			if i > 0:
+				m.tube(last, node, 0.37, 0.37, steel, 6)
+			var top := Vector3(x, -0.37, z)
+			m.tube(node, top, 0.143, 0.143, patina, 4)
+			if x != 0.0:
+				m.tube(node, top - Vector3.RIGHT * signf(x) * 3.0, 0.18, 0.18, patina, 4)
+			m.box(node, Vector3(0.60, 0.60, 0.75), gold)
+			last = node

@@ -43,7 +43,8 @@ static func populate(plot, center := INF) -> void:
 			var jitter: float = plot.Grid.sample(row, step, 636)
 			var radius := 2.62 + 0.49 * jitter
 			var offset := 15.4 + 4.0 * row + 0.9 * sin(z * 0.13) + 1.5 * jitter
-			var rise := 1.2 + 2.45 * row + fold * (2.1 + 1.76 * row) + 3.2 * jitter
+			# Les gradins les plus proches restent sous la silhouette du cratère.
+			var rise := 0.9 + 1.4 * row + fold * (1.3 + 1.05 * row) + 1.8 * jitter
 			if row == 5:
 				offset = -91.5 - 8.0 * sin(z * 0.038)
 				radius *= 2.5

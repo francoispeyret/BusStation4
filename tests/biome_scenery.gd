@@ -31,10 +31,12 @@ const LANDMARKS := {
 	"geode": ["Géode/Voûte", "Géode/Quartz", "Géode/Lanternes", "Géode/Perles"],
 	"salines": ["Digues", "Camelles", "Râteaux", "Salorge", "Déversoir"],
 	"savanna": ["baobab", "acacia", "termite_mound", "aloe", "savanna_grass", "savanna_butte", "rock_lizard"],
-	"harbor": ["harbor_crane", "harbor_crane_high", "harbor_stack", "harbor_stack_blue", "harbor_shed", "harbor_city", "harbor_ship", "gull"],
+	"harbor": ["harbor_crane", "harbor_crane_high", "harbor_stack", "harbor_stack_blue", "harbor_shed",
+		"harbor_city", "harbor_ship", "gull", "harbor_worker", "harbor_worker_helmet", "harbor_worker_vest",
+		"harbor_worker_both", "harbor_cartons", "harbor_truck", "harbor_truck_blue"],
 	"caldera": ["road_reflector", "Orgues", "Fumerolle"],
 	"canyon": ["canyon_scree", "canyon_grass", "canyon_tree", "canyon_tree_vulture", "canyon_nest",
-		"canyon_goat", "canyon_vulture", "cactus0", "cactus1", "cactus2"],
+		"canyon_goat", "canyon_vulture", "cactus0", "cactus1", "cactus2", "canyon_bridge", "canyon_spire", "canyon_thorn"],
 	"desert": ["oasis_palm", "desert_ruin", "dromedary", "pyramid0", "desert_jars", "oasis_reeds",
 		"wind_arch", "oasis_cluster"],
 	"beach": ["lifeguard_station", "driftwood", "shore_crab", "beach_parasol", "beach_palm", "sea_pink",
@@ -49,7 +51,7 @@ const LANDMARKS := {
 const DECK := ["bridge_pier", "bridgePortal0", "bridgePost0", "bridge_pennant"]
 const SEAMS := ["flowers", "canyon", "harbor", "savanna", "salines", "geode", "caldera"]
 const WATER := ["harbor_ship", "seaFoam0"]
-const CANTILEVERS := ["citySignal", "cityStreetLamp"]
+const CANTILEVERS := ["citySignal", "cityStreetLamp", "canyon_bridge"]
 
 var _errors := 0
 var _sections := 0
@@ -88,6 +90,16 @@ func _initialize() -> void:
 					"Forêt trop dégarnie sur %d voies" % run.lanes.size())
 			if biome == "city":
 				_check(not seen.has("street_tree") and not seen.has("oasis_palm"), "Un arbre exotique subsiste en ville")
+			if biome == "harbor":
+				var workers := 0
+				for key: String in Section.Population.Harbor.Freight.WORKERS:
+					workers += seen.get(key, 0)
+				_check(workers >= 24 and seen.get("harbor_cartons", 0) >= 12
+					and seen.get("harbor_truck", 0) + seen.get("harbor_truck_blue", 0) >= 6,
+					"Les livraisons et les équipes de dockers sont fréquentes sur les quais")
+			if biome == "canyon":
+				_check(seen.get("canyon_bridge") == 1 and seen.get("canyon_spire") == 1,
+					"Un seul pont et un seul piton jalonnent le premier Canyon")
 			if biome in ["village", "city"]:
 				var walkers: Vector2i = seen.get("walkers", Vector2i.ZERO)
 				var minimum := 24 if biome == "city" else 10
@@ -425,7 +437,7 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 		if child is MultiMeshInstance3D and child.multimesh.mesh is ArrayMesh:
 			var key: String = child.name
 			var mesh: ArrayMesh = child.multimesh.mesh
-			seen[key] = true
+			seen[key] = seen.get(key, 0) + child.multimesh.instance_count
 			if key in Section.Population.Flowers.WILD:
 				seen.wildflowers = seen.get("wildflowers", 0) + child.multimesh.instance_count
 			if key in Section.Population.Flowers.CROPS:
@@ -475,7 +487,15 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 							"%s : un bâtiment empiète sur la rue transversale" % hint)
 				bounds.append(extent)
 				keys.append(key)
-				if pose.origin.y > 2.0 and Terrain.biome_at(grid.start - pose.origin.z, run) == "canyon":
+				if key == "canyon_bridge":
+					_check(extent.position.y > 17.0, hint + " — le pont laisse passer le bus en saut")
+					for x: float in [-26.0, 26.0]:
+						for z: float in [-1.5, 1.5]:
+							_check_ledge(cliffs, pose * Vector3(x, 0.0, z), hint + " — culée du pont")
+				elif key.begins_with("harbor_worker") and pose.origin.x > Grid.center_at(grid.start - pose.origin.z):
+					_check(is_equal_approx(extent.position.y, Section.Population.Harbor.QUAY_Y),
+						hint + " — les pieds du docker reposent sur le quai")
+				elif pose.origin.y > 2.0 and Terrain.biome_at(grid.start - pose.origin.z, run) == "canyon":
 					_check_ledge(cliffs, pose.origin, hint + " — " + key)
 				elif check_surface and key not in DECK and key not in WATER:
 					supports.append(pose.origin)

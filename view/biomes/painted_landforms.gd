@@ -18,6 +18,8 @@ const PAINT_DIRECTION := Vector3(-0.49, 0.61, 0.62)
 
 # Ombre, pied, roche, lumière, crête.
 const PIGMENTS := {
+	"canyon": [Color("#642b4e"), Color("#ab4e4b"), Color("#cf6348"), Color("#f88a53"), Color("#ffc179")],
+	"geode": [Color("#262349"), Color("#473464"), Color("#4c5388"), Color("#8479ae"), Color("#b5a2da")],
 	"hills": [Color("#293c65"), Color("#287a65"), Color("#52756d"), Color("#a6bb71"), Color("#ca9da2")],
 	"flowers": [Color("#354969"), Color("#488760"), Color("#628b73"), Color("#bed36f"), Color("#eca394")],
 	"village": [Color("#494063"), Color("#63836e"), Color("#8b7381"), Color("#d1a26d"), Color("#e8b897")],
@@ -44,6 +46,11 @@ const BANKS := {
 const RIDGE_TAPER := {"village": 0.52, "mesa": 0.12, "desert": 0.52, "beach": 0.26, "bridge": 0.47}
 
 static func append_bank(surface: SurfaceTool, grid: Grid, length: int, biome: String, extents: Array[AABB]) -> void:
+	if biome in ["canyon", "geode"]:
+		var cut := grid.transition
+		if cut and cut.after == biome and cut.marker >= grid.start and cut.marker < grid.start + length:
+			_entrance(surface, grid, cut.marker, biome)
+		return
 	if not BANKS.has(biome):
 		return
 	var section := floori(float(grid.start) / length)
@@ -81,6 +88,65 @@ static func append_bank(surface: SurfaceTool, grid: Grid, length: int, biome: St
 		var crest := 0.68 + 0.22 * sin(section * 1.71)
 		_append_peak(surface, grid, length, biome, rng, pigments, 1.0, extents,
 			Vector2(side * (offset - 12.0), length * 0.79 - sway), Vector3(16.0, bank.y * crest, 13.0))
+
+## La section de la borne porte les deux crêtes entières. Les contreforts
+## s’étagent derrière la borne et rejoignent la paroi à mesure qu’elle s’ouvre.
+static func _entrance(surface: SurfaceTool, grid: Grid, marker: float, biome: String) -> void:
+	var cave := biome == "geode"
+	var pigments: Array = PIGMENTS[biome]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([marker, biome])
+	var extra: float = grid.run.road_half_width - Road.ROAD_HALF_WIDTH
+	for side: int in [-1, 1]:
+		var previous := PackedVector3Array()
+		# La salle souterraine s’élargit surtout à gauche, du côté du lac.
+		var mouth := 17.0
+		var inner := 30.0
+		if cave:
+			mouth = 47.0 if side < 0 else 28.0
+			inner = 91.0 if side < 0 else 39.0
+		for offset: float in [0, 9, 18, 30, 42, 57, 72, 92, 113, 142, 175, 205]:
+			var height := rng.randf_range(44.0, 72.0) if cave else rng.randf_range(32.0, 56.0)
+			height *= lerpf(0.35, 1.0, smoothstep(0.0, 21.0, offset))
+			var crest := rng.randf_range(23.0, 39.0)
+			var spur := rng.randf_range(0.0, 6.0)
+			var ridge := PackedVector3Array()
+			for profile: Vector2 in [Vector2(0, 0), Vector2(0.29, 0.39), Vector2(0.43, 0.55),
+					Vector2(0.47, 0.59), Vector2(0.77, 0.87), Vector2(1, 1), Vector2(1.7, 0)]:
+				var depth := lerpf(spur, crest, profile.x)
+				var edge := lerpf(mouth, inner, smoothstep(0.0, Terrain.TRANSITION, depth))
+				var lateral := edge + extra + offset + rng.randf_range(-2.0, 2.0)
+				var x := Road.road_x(marker + depth) + side * lateral
+				var y := height * profile.y if profile.y > 0 else -5.0
+				ridge.append(Vector3(x, y, -depth))
+			if not previous.is_empty():
+				var a := previous if side > 0 else ridge
+				var b := ridge if side > 0 else previous
+				var origin := Vector3.BACK * (grid.start - marker)
+				for i in ridge.size() - 1:
+					var tint: Color = pigments[3] if i == 2 else Color.TRANSPARENT
+					_face(surface, origin, height, pigments, rng, a[i], a[i + 1], b[i + 1], tint)
+					_face(surface, origin, height, pigments, rng, a[i], b[i + 1], b[i], tint)
+			previous = ridge
+
+## La lèvre intérieure suit exactement la voûte. La roche extérieure, éclairée
+## comme les sommets, s’évase en profondeur jusque dans les deux contreforts.
+static func append_arch(surface: SurfaceTool, rim: PackedVector3Array) -> void:
+	var pivot := rim[7] - Vector3.UP * rim[7].y
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(pivot)
+	var previous := PackedVector3Array()
+	for point in rim:
+		var ray := point - pivot
+		var ring := PackedVector3Array([ray,
+			ray * rng.randf_range(1.15, 1.29) + Vector3.FORWARD * rng.randf_range(1.0, 4.0),
+			ray * Vector3(1.69, 1.41, 1) + Vector3.FORWARD * rng.randf_range(4.0, 9.0),
+			ray * Vector3(2.64, rng.randf_range(1.64, 2.15), 1) + Vector3.FORWARD * rng.randf_range(14.0, 22.0)])
+		if not previous.is_empty():
+			for i in ring.size() - 1:
+				_face(surface, pivot, 62.0, PIGMENTS.geode, rng, previous[i], previous[i + 1], ring[i + 1], Color.TRANSPARENT)
+				_face(surface, pivot, 62.0, PIGMENTS.geode, rng, previous[i], ring[i + 1], ring[i], Color.TRANSPARENT)
+		previous = ring
 
 static func _append_peak(surface: SurfaceTool, grid: Grid, length: int, biome: String, rng: RandomNumberGenerator,
 		pigments: Array, taper: float, extents: Array[AABB], site: Vector2, dimensions: Vector3) -> void:

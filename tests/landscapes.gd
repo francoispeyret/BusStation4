@@ -232,6 +232,8 @@ func _check_transitions() -> void:
 				var grid := Grid.new(run, start)
 				var link := grid.transition
 				_check((link == null) == (before == after), hint + " — raccord uniquement au changement de biome")
+				if after in ["canyon", "geode"] and before in ["hills", after]:
+					_check_entrance(grid, after, hint)
 				if not link:
 					continue
 				_check(link.before == before and link.after == after and link.marker == marker,
@@ -261,6 +263,26 @@ func _check_transitions() -> void:
 					var summer := Terrain.shoulder_color_at(run.drivable_half_width, marker + direction * 24, run)
 					_check(winter.b > left.b and left.b > summer.b and summer.g > summer.b,
 						hint + " — la neige laisse place au vert jusque sur l’accotement")
+
+
+func _check_entrance(grid: Grid, biome: String, hint: String) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Section.Population.Landforms.append_bank(surface, grid, Section.CHUNK, biome, [])
+	var mesh := surface.commit()
+	if not grid.transition:
+		_check(mesh.get_surface_count() == 0, hint + " — pas de seconde entrée entre deux tours identiques")
+		return
+	var sides := {}
+	var clear := true
+	for point in mesh.get_faces():
+		var z := grid.start - point.z
+		var x := point.x - Road.road_x(z)
+		if z < grid.transition.marker - 0.001 or absf(x) < grid.run.drivable_half_width + 5.0:
+			clear = false
+		if absf(x) > 120.0 and point.y > 30.0:
+			sides[signf(x)] = true
+	_check(sides.size() == 2 and clear, hint + " — les deux crêtes encadrent la route derrière la borne")
 
 
 func _color_distance(a: Color, b: Color) -> float:
