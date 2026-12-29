@@ -68,6 +68,8 @@ func check_giant_scenery() -> void:
 						_check_hen(plot, center)
 					elif giant.id == "flamingo":
 						_check_flamingo(plot, center)
+					elif giant.id == "octopus":
+						_check_octopus(plot, center)
 					elif giant.id == "elephant":
 						_check_elephant(plot, center)
 					elif giant.id == "butterfly":
@@ -86,7 +88,7 @@ func check_giant_scenery() -> void:
 					_check(neck.transform == idle, "Le temps de course suffit pour rejouer la pose")
 				mills += plot._sails.size()
 				section.free()
-			_check(actors == 1, "Un seul %s entre les tronçons du tour %d" % [expected, marker])
+			_check(actors == 1, "Une seule instance de %s entre les tronçons du tour %d" % [expected, marker])
 			if giant.id == "ram":
 				_check(mills == 1, "Un seul moulin auprès du Bélier au tour %d" % marker)
 
@@ -515,3 +517,61 @@ func _check_elephant(plot: Section.Population, center: float) -> void:
 	var pose := SkeletonCheck.poses(rig)
 	plot.animate(3.0, true)
 	_check(pose == SkeletonCheck.poses(rig), "Les animations réduites figent la pose d’arrosage")
+
+
+func _check_octopus(plot: Section.Population, center: float) -> void:
+	const Harbor := preload("res://view/giants/octopus_harbor.gd")
+	var site := plot.grid.giant_site as Harbor
+	var animal := site.octopus
+	_check(animal != null and absf(plot.start - animal.position.z - center) < 0.001,
+		"La Pieuvre est placée au milieu du Port")
+	if not animal:
+		return
+	var tug := animal.tug
+	var arm := animal._body
+	_check_facets((arm._rig.get_node("Body") as MeshInstance3D).mesh, "La Pieuvre")
+	_check(plot.find_children("Remorqueur", "MeshInstance3D", true, false).size() == 1,
+		"Un seul bateau appartient au bras porteur")
+	_check(arm.cradle_at(0.0).distance_to(arm.PICKUP) < 0.005, "Le bras attend au niveau de la quille")
+	var last := Vector3.ZERO
+	for t: float in [0.2, 1.1, 3.199, 3.2, 3.201, 4.4, 5.2, 6.1]:
+		animal.sample(t, false, animal.APPROACH - t * animal.PACE)
+		_check(tug == animal.tug and tug.basis.is_equal_approx(Basis.IDENTITY),
+			"La même coque reste horizontale de la traversée au levage")
+		if t < animal.SAIL:
+			_check(animal._wake.visible and absf(tug.position.y + 0.40) < 0.005
+				and (t < 1.0 or tug.position.x > last.x), "Le sillage suit le remorqueur à flot")
+		else:
+			_check(not animal._wake.visible and tug.position.is_equal_approx(arm.cradle()),
+				"Le berceau vient sous la quille et interrompt le sillage")
+			if t < 3.21:
+				_check(last.distance_to(tug.position) < 0.003, "La prise ne crée aucun saut")
+		var point := animal.transform * tug.position
+		_check(point.x - plot.Grid.center_at(plot.start - point.z) > plot.run.drivable_half_width + 10.0,
+			"La coque reste dans le bassin")
+		last = tug.position
+	_check(tug.position.is_equal_approx(arm.RAISED) and animal._drips._rings.visible_instance_count > 0
+		and animal._drips._drops.visible_instance_count > 0, "Les filets atteignent l’eau pendant le levage")
+	var water := animal._drips
+	var impact := water._release[0] + sqrt(2.0 * water._sources[0].y / water.GRAVITY)
+	water.sample(impact - 0.01, 0.0)
+	_check(water._rings.visible_instance_count == 0, "Aucun cercle avant le premier impact")
+	water.sample(impact + 0.01, 0.0)
+	_check(water._rings.visible_instance_count == 1, "Le premier cercle apparaît au contact de l’eau")
+	animal.sample(1.0, true, 153.0)
+	var still := arm._rig.get_bone_pose(arm._head)
+	animal.sample(22.0, true, -12.0)
+	_check(still == arm._rig.get_bone_pose(arm._head) and tug.position.is_equal_approx(last),
+		"En mouvement réduit, le bateau reste levé et le regard stable")
+	var section := plot.get_parent() as Section
+	var first: Run = plot.run
+	var partner := Run.new(true, true, first.lanes.size() == 5)
+	partner.start(27)
+	partner.road_z = partner._road_z_at_course(Road.z_at_distance(Road.metres_at_z(center) - 96.0))
+	section.resume_build(partner)
+	plot.animate(1.2, false)
+	_check(animal._wake.visible, "Le sillage suit le nouveau pilote après le relais")
+	partner.road_z = partner._road_z_at_course(center)
+	plot.animate(5.8, false)
+	_check(tug == animal.tug and tug.position.is_equal_approx(arm.RAISED), "Le même bateau termine le levage après le relais")
+	section.resume_build(first)

@@ -296,8 +296,21 @@ func _test_giant_cycle() -> void:
 		restored = Snapshot.decode(Snapshot.encode(run))
 		_check(restored != null and restored.giant_for_lap(5 + count * 10).id == "ram",
 			"Une reprise respecte le cycle publié à %d géants" % count)
-	run.start_level_test(114, 23)
-	_resume(run, 30, "la traversée de la Caldeira")
+	for level in range(115, Run.Giants.ALL.size() * Run.Giants.INTERVAL, Run.Giants.INTERVAL):
+		run.start_level_test(level - 1, 23)
+		var giant := Run.Giants.for_level(level)
+		_check(run.biome == giant.biome, "Paysage de la rencontre du tour %d" % level)
+		_resume(run, 30, "la traversée de " + giant.biome)
+	var pair := CoopRun.new()
+	pair.start(23)
+	var states: Dictionary = bytes_to_var(Snapshot.encode_coop(pair))
+	states.players[1]._catalogue_size -= 1
+	_check(Snapshot.decode_coop(var_to_bytes(states)) == null, "Refus de cycles coop incompatibles")
+	for state: Dictionary in states.players:
+		state.erase("_catalogue_size")
+	var old := Snapshot.decode_coop(var_to_bytes(states))
+	_check(old != null and old.camera_run().giant_for_lap(115).id == "ram",
+		"Une course coop du Canyon conserve son cycle de rencontres")
 
 
 func _test_driving() -> void:

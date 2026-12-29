@@ -20,7 +20,7 @@ func check_debug_giants(arcade: Node) -> void:
 	_check(panel.is_visible_in_tree() and list.get_child_count() == Run.Giants.ALL.size()
 		and list.get_child_count() > 0 and list.get_child(0).has_focus(),
 		"Le catalogue s’ouvre au clavier sur le premier géant.")
-	_check(list.get_child_count() >= 15 and list.get_child(0).accessibility_name == "Le Bélier · Collines"
+	_check(list.get_child_count() >= 16 and list.get_child(0).accessibility_name == "Le Bélier · Collines"
 		and list.get_child(1).accessibility_name == "Le Chat · Village" and list.get_child(2).accessibility_name == "Le Cerf · Forêt"
 		and list.get_child(3).accessibility_name == "La Tortue · Mésa" and list.get_child(4).accessibility_name == "Le Fennec · Désert"
 		and list.get_child(5).accessibility_name == "Le Bernard-l’ermite · Plage"
@@ -32,7 +32,8 @@ func check_debug_giants(arcade: Node) -> void:
 		and list.get_child(11).accessibility_name == "La Salamandre · Caldeira"
 		and list.get_child(12).accessibility_name == "La Roussette · Géode"
 		and list.get_child(13).accessibility_name == "Le Flamant rose · Salines roses"
-		and list.get_child(14).accessibility_name == "L’Éléphant · Savane des baobabs",
+		and list.get_child(14).accessibility_name == "L’Éléphant · Savane des baobabs"
+		and list.get_child(15).accessibility_name == "La Pieuvre · Port des grues",
 		"Les crédits proposent les géants dans l’ordre des rencontres.")
 	var initial_size := _tree.root.size
 	for window_size in [Vector2i(660, 384), Vector2i(660, 720)]:
@@ -76,6 +77,8 @@ func check_debug_giants(arcade: Node) -> void:
 			_check_giant_pause(arcade, run, "Flamant", 75.0, 1.3)
 		elif giant.id == "elephant":
 			_check_giant_pause(arcade, run, "Éléphant", 75.0, 1.3)
+		elif giant.id == "octopus":
+			_check_giant_pause(arcade, run, "Pieuvre", 75.0, 1.3)
 		elif giant.id == "salamander":
 			_check_giant_pause(arcade, run, "Salamandre", 75.0, 1.3)
 		elif giant.id == "butterfly":
@@ -159,6 +162,8 @@ func _giant_pose(giant: Node3D) -> Transform3D:
 		return giant._rig.get_bone_pose(giant._chain[2])
 	if giant.name == "Éléphant":
 		return giant._rig.get_bone_pose(giant._chain[3])
+	if giant.name == "Pieuvre":
+		return giant.tug.transform
 	if giant.name == "Salamandre":
 		return giant._rig.get_bone_pose(giant._chest)
 	if giant.name == "PapillonDuCanyon":

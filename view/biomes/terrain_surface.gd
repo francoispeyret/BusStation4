@@ -10,8 +10,8 @@ const VILLAGE_FIELD := Color("#aa8d57")
 const VILLAGE_COURTYARD := Color("#b2a288")
 # UV2 est libre uniquement sur les faces d’eau. L’indice zéro garde les
 # réglages historiques du matériau de route, même dans une section mixte.
-const WATER_PROFILES := {"salines": 3, "geode": 2, "caldera": 1}
-const SHORE_WAVE_WIDTHS := {"salines": 1.3, "geode": 0.0, "caldera": 1.6, "flowers": 1.2, "mesa": 2.8, "desert": 2.5, "beach": 5.5, "bridge": 5.5}
+const WATER_PROFILES := {"harbor": 5, "salines": 3, "geode": 2, "caldera": 1}
+const SHORE_WAVE_WIDTHS := {"harbor": 3.75, "salines": 1.3, "geode": 0.0, "caldera": 1.6, "flowers": 1.2, "mesa": 2.8, "desert": 2.5, "beach": 5.5, "bridge": 5.5}
 
 var _surface: SurfaceTool
 var _near: PackedVector3Array

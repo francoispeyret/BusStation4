@@ -21,7 +21,7 @@ const COW_PAT := "cow_pat"
 const BREAKDOWNS := {"broken_car": "car", "broken_bus": "bus"}
 const BREAKDOWN_REDUCTION_PERCENT := 33
 const CONTACT_RANGE := 8.0
-const URBAN := ["city", "village"]
+const URBAN := ["city", "village", "harbor"]
 const WASHER_YAWS := [PI, PI * 5.0 / 6.0, PI * 7.0 / 6.0]
 
 const DEFINITIONS := {
@@ -37,7 +37,7 @@ const DEFINITIONS := {
 	"broken_bus": {"footprint": Vector2(ASSET_HALF_WIDTH, 3.54), "height": 3.38, "damage": 1.00},
 	"boulder": {
 		"footprint": Vector2(1.48, 1.48), "height": 1.67, "damage": 0.50,
-		"excluded": ["bridge", "city", "village", "salines"],
+		"excluded": ["bridge", "city", "village", "salines", "harbor"],
 	},
 	"trash_bin": {"footprint": Vector2(0.55, 0.51), "height": 1.35, "damage": 0.25, "biomes": URBAN},
 	"duck": {
@@ -59,7 +59,7 @@ const DEFINITIONS := {
 	"tuna": {
 		"footprint": Vector2(0.27 * TUNA_LENGTH, 0.5 * TUNA_LENGTH),
 		"height": 0.30 * TUNA_LENGTH, "bumper": true,
-		"biomes": ["bridge", "beach"],
+		"biomes": ["bridge", "beach", "harbor"],
 	},
 	DELIVERY_BOX: {"footprint": Vector2(0.55, 0.55), "height": 0.70},
 	"washing_machine": {

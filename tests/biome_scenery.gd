@@ -31,6 +31,7 @@ const LANDMARKS := {
 	"geode": ["Géode/Voûte", "Géode/Quartz", "Géode/Lanternes", "Géode/Perles"],
 	"salines": ["Digues", "Camelles", "Râteaux", "Salorge", "Déversoir"],
 	"savanna": ["baobab", "acacia", "termite_mound", "aloe", "savanna_grass", "savanna_butte", "rock_lizard"],
+	"harbor": ["harbor_crane", "harbor_crane_high", "harbor_stack", "harbor_stack_blue", "harbor_shed", "harbor_city", "harbor_ship", "gull"],
 	"caldera": ["road_reflector", "Orgues", "Fumerolle"],
 	"canyon": ["canyon_scree", "canyon_grass", "canyon_tree", "canyon_tree_vulture", "canyon_nest",
 		"canyon_goat", "canyon_vulture", "cactus0", "cactus1", "cactus2"],
@@ -46,7 +47,8 @@ const LANDMARKS := {
 		"frost_copse", "frost_fir"],
 }
 const DECK := ["bridge_pier", "bridgePortal0", "bridgePost0", "bridge_pennant"]
-const WATER := ["seaFoam0"]
+const SEAMS := ["flowers", "canyon", "harbor", "savanna", "salines", "geode", "caldera"]
+const WATER := ["harbor_ship", "seaFoam0"]
 const CANTILEVERS := ["citySignal", "cityStreetLamp"]
 
 var _errors := 0
@@ -106,7 +108,7 @@ func _initialize() -> void:
 		# Contrôler les appuis des deux paysages dans les deux sens, y compris sans changement à la borne.
 		for before: String in Run.BIOMES:
 			for after: String in Run.BIOMES:
-				if before not in ["flowers", "canyon", "savanna", "salines", "geode", "caldera"] and after not in ["flowers", "canyon", "savanna", "salines", "geode", "caldera"]:
+				if before not in SEAMS and after not in SEAMS:
 					continue
 				run.set_route([before, after])
 				var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
@@ -153,22 +155,15 @@ func _initialize() -> void:
 		_check_butterfly_gorge(run)
 		run.start_level_test(104, 27)
 		_check_butterfly_gorge(run)
-		run.start_giant_debug("bat", 27)
-		var bat_chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
-		for index in range(bat_chunk - 1, bat_chunk + 2):
-			_audit_section(run, index, {}, true)
-		run.start_giant_debug("flamingo", 27)
-		var flamingo_chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
-		for index in range(flamingo_chunk - 1, flamingo_chunk + 2):
-			_audit_section(run, index, {}, true)
-		run.start_giant_debug("elephant", 27)
-		var elephant_chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
-		for index in range(elephant_chunk - 1, elephant_chunk + 2):
-			_audit_section(run, index, {}, true)
-		run.start_giant_debug("salamander", 27)
-		var cliff := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
-		for index in range(cliff - 1, cliff + 2):
-			_audit_section(run, index, {}, true)
+		for level in range(115, Run.Giants.ALL.size() * Run.Giants.INTERVAL, Run.Giants.INTERVAL):
+			for preview in [true, false]:
+				if preview:
+					run.start_giant_debug(Run.Giants.for_level(level).id, 27)
+				else:
+					run.start_level_test(level - 1, 27)
+				var middle := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
+				for index in range(middle - 1, middle + 2):
+					_audit_section(run, index, {}, true)
 	_check(Section.Population._mesh_cache.size() == prepared,
 		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:

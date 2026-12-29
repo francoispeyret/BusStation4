@@ -75,6 +75,7 @@ func _place_theme() -> void:
 			"forest": await WildPopulation.forest(self)
 			"mesa": await WildPopulation.mesa(self)
 			"salines": await Salines.populate(self)
+			"harbor": await Harbor.populate(self)
 			"savanna": await Savanna.populate(self)
 			"geode": await Geode.populate(self)
 			"caldera": await Caldera.populate(self)

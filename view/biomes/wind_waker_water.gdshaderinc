@@ -11,6 +11,9 @@ uniform float shore_wave_speed : hint_range(0.0, 1.0, 0.01) = 0.48;
 uniform float water_reflection_strength : hint_range(0.0, 1.0, 0.01) = 0.90;
 // Réglages par bassin dans le matériau de la route. Réflexion, vitesse,
 // amplitude de la normale, écume. Le repère du cratère est en espace monde.
+uniform int harbor_count = 0;
+uniform vec4 harbor_cranes[5];
+uniform vec4 harbor_water = vec4(0.76, 1.54, 0.83, 0.34);
 uniform vec4 brine_water = vec4(0.40, 0.4, 0.27, 0.07);
 uniform vec4 salt_sea_water = vec4(0.65, 1.4, 0.82, 0.55);
 uniform vec4 caldera_water = vec4(0.45, 0.72, 0.43, 0.11);
@@ -75,6 +78,24 @@ float shore_foam(vec2 point, float distance, float pixel_width, float time) {
 	return max(0.91 * rim, 0.83 * crest);
 }
 
+// Ombre colorée et brisée du treillis, dans le repère du portique réel.
+// Le mur du quai masque le bas de chaque pied.
+float harbor_silhouette(vec2 point, float inland, float ripple) {
+	float strength = 0.0;
+	for (int i = 0; i < harbor_count; i++) {
+		vec4 crane = harbor_cranes[i];
+		vec2 local = point + vec2(0.0, course_paint_scroll) - crane.xy;
+		float y = inland / crane.w;
+		float z = dot(local, vec2(-sin(crane.z), cos(crane.z))) + 1.15 * ripple;
+		float legs = abs(abs(z) - (4.4 - 3.2 * y)) - 0.75;
+		float deck = max(abs(z) - 4.8, abs(y - 0.44) * 28.0 - 2.3);
+		float jib = abs(z + 1.1 + (y - 0.5) * 10.0) - 1.15;
+		float edge = min(deck, y < 0.46 ? legs : jib);
+		strength = max(strength, (1.0 - smoothstep(-0.25, 0.92, edge)) * (1.0 - smoothstep(0.91, 1.0, y)));
+	}
+	return strength;
+}
+
 vec3 wind_waker_water(int profile, vec3 base, vec2 point, vec2 shore, float time, vec3 view_direction, out vec3 radiance) {
 	bool lake = profile == 1;
 	vec4 settings = lake ? caldera_water : vec4(water_reflection_strength, water_distortion_speed, 1.0, 1.0);
@@ -82,6 +103,8 @@ vec3 wind_waker_water(int profile, vec3 base, vec2 point, vec2 shore, float time
 		settings = brine_water;
 	} else if (profile == 4) {
 		settings = salt_sea_water;
+	} else if (profile == 5) {
+		settings = harbor_water;
 	}
 	float shore_distance = shore.y > 0.0 ? shore.x / shore.y : 1.0;
 	float pixel_width = fwidth(shore_distance);
@@ -114,6 +137,15 @@ vec3 wind_waker_water(int profile, vec3 base, vec2 point, vec2 shore, float time
 		if (profile == 4) {
 			water = mix(water, foam_color, 0.21 * foam * offshore);
 		}
+	} else if (profile == 5) {
+		float wave = 0.39 * sin(1.7 * point.x + 1.13 * point.y + motion + 3.0 * shade)
+			+ 0.27 * sin(point.y * 6.4 + 0.92 * motion + point.x);
+		float crane = harbor_silhouette(point, shore.x, wave + distortion.y * 4.0);
+		float gold = smoothstep(0.48, 0.94, foam) * (1.0 - shade) * (1.0 - crane);
+		water = mix(water, vec3(0.35, 0.115, 0.17), crane * (0.37 + 0.20 * wave));
+		vec3 light = mix(vec3(0.11, 0.23, 0.30), vec3(1.0, 0.57, 0.21), gold);
+		radiance = reflected_energy(light * (0.25 + 0.18 * gold) * (1.0 - 0.77 * night));
+		water = mix(water, foam_color, 0.11 * foam * offshore);
 	} else if (lake) {
 		// Isoler la réverbération du lac de la Plage ou du Pont voisin.
 		// L’éclat du cratère se fragmente en traits le long de son azimut.

@@ -63,6 +63,21 @@ func _line(value: String, pos: Vector2, height: int, color: Color, align := HORI
 
 
 const PIXELS := {
+	"octopus": [
+		"...........DDDDDD.....",
+		"..........DUUUUUDD....",
+		"...R.....DUUUUUUUUD...",
+		"..WWW....DUUUUUUUUD...",
+		".YYYYY...DYKWUUYKWD...",
+		"..DDDD...DUUUUUUUUD...",
+		".DUUUDD.DDUUUUUUUUDD..",
+		"..DDUUDDUUUDUUUDUUUD..",
+		"....DUUUUDDUUUDUUDDUD.",
+		".....DDDD.DUUDDUD..DUD",
+		"...DUUUUDDUUD.DUUDDDUD",
+		"..DUDDDDUUDD...DUUUUD.",
+		".ADAAAAADDAAAAAADDDDAA",
+	],
 	"elephant": [
 		"......DDDDDDDD........",
 		"....DDBBBBBBBBD.......",

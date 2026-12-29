@@ -13,6 +13,8 @@ var _drops: MultiMesh
 var _rings: MultiMesh
 var _sources := PackedVector3Array()
 var _release := PackedFloat32Array()
+var _impact := PackedByteArray()
+var spread := 5.1
 
 
 func _init() -> void:
@@ -42,7 +44,8 @@ func _instances(mesh: Mesh) -> MultiMesh:
 	return batch
 
 
-func add_drop(time: float, point: Vector3) -> void:
+func add_drop(time: float, point: Vector3, impact := true) -> void:
+	_impact.append(int(impact))
 	_sources.append(point)
 	_release.append(time)
 
@@ -68,9 +71,9 @@ func sample(t: float, level: float) -> void:
 			_drops.set_instance_transform(drops, Transform3D(Basis.from_scale(size), point))
 			_drops.set_instance_color(drops, ICE)
 			drops += 1
-		elif age - fall < 2.45:
+		elif _impact[i] and age - fall < 2.45:
 			var progress := (age - fall) / 2.45
-			var radius := 0.3 + 5.1 * progress
+			var radius := 0.3 + spread * progress
 			point.y = level + 0.06
 			var basis := Basis(Vector3.UP, 2.4 * i).scaled(Vector3(radius, 1.0, radius))
 			_rings.set_instance_transform(rings, Transform3D(basis, point))

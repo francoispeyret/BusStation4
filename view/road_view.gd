@@ -360,6 +360,7 @@ func render_run(run, showroom := false) -> void:
 		var section: Section = _chunks[index]
 		section.position.z = run.road_z - index * Section.CHUNK
 		section.animate(run, _stage)
+	Section.Population.Harbor.publish(_chunks, _road_paint)
 	Section.Population.Geode.publish(_chunks, _road_paint, _stage.daylight.interior)
 	_roadside_lights.sample(_chunks, _stage.camera, _stage.night, _detail)
 	_update_props(run)

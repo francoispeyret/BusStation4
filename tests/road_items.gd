@@ -216,6 +216,7 @@ func _test_biome_obstacles() -> void:
 		"forest": ["tree_trunk", "fallen_fir", "boulder", "duck", "red_fox", "branch", Hazards.COW_PAT],
 		"snow": ["tree_trunk", "fallen_fir", "boulder", "white_fox", "branch", Hazards.COW_PAT],
 		"mesa": ["tree_trunk", "boulder", "duck", "sand_fox", "branch", Hazards.COW_PAT],
+		"harbor": ["duck", "tuna", "trash_bin", "washing_machine"],
 		"salines": ["duck"],
 		"savanna": ["tree_trunk", "boulder", "sand_fox", "branch", Hazards.COW_PAT],
 		"geode": ["boulder"],

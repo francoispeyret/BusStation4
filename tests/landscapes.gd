@@ -537,22 +537,27 @@ func _check_water_material() -> void:
 	root.add_child(road)
 	var run := Run.new()
 	run.start(122)
-	run.set_route(["beach", "caldera"])
-	run.road_z = Road.z_for_lap(2) - 15.0
-	road.render_run(run)
+	run.set_route(["beach", "caldera", "geode", "salines", "harbor"])
 	var paint := road._road_paint
-	_check(paint == road._stage.daylight.water_paint and paint.get_shader_parameter("water_pattern") != null
-		and paint.get_shader_parameter("oil_brush") != null, "Le matériau de la route reçoit le ciel et les textures")
 	var profiles := {}
-	for section: Section in road._chunks.values():
-		var arrays := section.mesh.surface_get_arrays(0)
-		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
-		for i in colors.size():
-			if colors[i].a < 0.4:
-				profiles[roundi(uv[i].x)] = true
-		_check(section.get_active_material(0) == paint, "Les tronçons partagent la même instance de matériau")
-	_check(profiles.has(0) and profiles.has(1), "La mer et le lac conservent leurs profils dans la même vue")
+	for lap in range(2, 6):
+		run.road_z = Road.z_for_lap(lap) - 15.0
+		road.render_run(run)
+		_check(paint == road._stage.daylight.water_paint and paint.get_shader_parameter("water_pattern") != null
+			and paint.get_shader_parameter("oil_brush") != null, "Le matériau de la route reçoit le ciel et les textures")
+		var seen := {}
+		for section: Section in road._chunks.values():
+			var arrays := section.mesh.surface_get_arrays(0)
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+			for i in colors.size():
+				if colors[i].a < 0.4:
+					seen[roundi(uv[i].x)] = true
+			_check(section.get_active_material(0) == paint, "Les tronçons partagent la même instance de matériau")
+		_check(seen.size() >= 2, "Les deux eaux gardent leurs réglages au raccord du tour %d" % lap)
+		profiles.merge(seen)
+	for id in 6:
+		_check(profiles.has(id), "Le matériau commun reçoit le profil d’eau %d" % id)
 	road.free()
 
 
@@ -570,7 +575,7 @@ func _check_giant_route() -> void:
 			_check(run.biome_for_lap(marker) == giant.biome, "Paysage du géant au tour %d" % marker)
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
-	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth", "rabbit", "hen", "butterfly", "salamander", "bat", "flamingo", "elephant"]
+	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth", "rabbit", "hen", "butterfly", "salamander", "bat", "flamingo", "elephant", "octopus"]
 	for i in 2 * ORDER.size():
 		var marker := 5 + 10 * i
 		_check(run.giant_for_lap(marker).get("id") == ORDER[i % ORDER.size()],

@@ -18,6 +18,8 @@ const ATMOSPHERES: Dictionary[String, Array] = {
 		Color(0.63, 0.85, 0.84, 0.14), 0.75, 0.65, Color("#ffebb0"), 0.80, 1.00, 1.00],
 	"salines": [Color("#ffe0d6"), Color("#3084d7"), Color("#7d77c1"), Color("#ffefdc"),
 		Color(0.95, 0.84, 0.96, 0.09), 0.54, 0.56, Color("#ffefd6"), 1.22, 0.54, 0.45],
+	"harbor": [Color("#ffb492"), Color("#524782"), Color("#964e72"), Color("#ffe4ac"),
+		Color(0.93, 0.71, 0.83, 0.10), 0.53, 0.68, Color("#ffcf83"), 1.12, 0.64, 0.47],
 	"savanna": [Color("#ffddac"), Color("#1473be"), Color("#785c8e"), Color("#ffe9c9"),
 		Color(0.99, 0.77, 0.76, 0.10), 0.35, 0.67, Color("#ffd299"), 1.21, 0.66, 0.45],
 	"geode": [Color("#354877"), Color("#211b49"), Color("#42316e"), Color("#90aacc"),
