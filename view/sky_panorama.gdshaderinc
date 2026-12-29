@@ -63,9 +63,14 @@ vec3 panorama_color(sampler2D source, float heading, float latitude, float blur,
 		// échelle angulaire sur toute la bande visible pour préserver les étoiles.
 		uv.y = clamp(0.98 - 2.60 * latitude, 0.0, 1.0);
 	} else {
-		// Ramener les nuages près de l'horizon dans le cadre incliné de conduite.
-		float vertical = elevation / mix(0.095, 1.0, elevation);
-		uv.y = mix(0.55, latitude >= 0.0 ? 0.0 : 1.0, vertical);
+		// Garder le cadrage de conduite près de l'horizon. Plus haut, prolonger
+		// la courbe par sa tangente pour ne pas étirer les nuages en plan large.
+		float anchor = abs(min(latitude, 0.22));
+		float divisor = mix(0.095, 1.0, anchor);
+		float vertical = anchor / divisor + (elevation - anchor) * 0.095 / (divisor * divisor);
+		uv.y = mix(0.55, latitude >= 0.0 ? 0.0 : 1.0, min(vertical, 1.0));
+		// Diffuser les couleurs du bord haut jusqu'au zénith avec les mipmaps.
+		blur += 6.0 * (1.0 - smoothstep(0.0, 0.02, uv.y)) + 4.0 * smoothstep(0.45, 0.88, latitude);
 	}
 	vec3 color;
 	float edge = min(uv.x, 1.0 - uv.x);
