@@ -2,13 +2,14 @@ extends RefCounted
 ## Chaque chaîne se lit de l’entrée à la sortie, de gauche à droite dans une rangée.
 ## - passage, + bonus sur le passage, ^ tremplin, = radar (ces deux derniers seuls
 ## sur la chaussée, accotements possibles). J et H réservent un saut et un ballon.
+## S propose un ressort disponible. R contrôle une seule voie entre les obstacles.
 ## Une rangée sans passage est un barrage fixe, accotements compris.
 ## Les points sont des cases de réserve.
 ## X obstacle variable, F objet du paysage, A animal local ou carton.
 ## V croisement, v dépassement. La case désigne le point de rencontre visé.
 ## Sur les bords, les minuscules de SHOULDER occupent uniquement l’accotement.
 
-const PATH := "-+^=JH"
+const PATH := "-+^=JHSR"
 const SUPPLIES := {"J": "jump", "H": "balloon"}
 const SUPPLY_WARNING_METRES := 55.0
 const SUPPLY_LEAD_METRES := 52.0
@@ -24,7 +25,7 @@ const CONE_OFFSET := 4.6
 const MIN_TURN_METRES := 26.0
 const MIN_BREAK_METRES := 44.0
 const JUMP_TARGET_METRES := 10.0
-const SHORT_JUMP := {"solo": "X+# ..^", "coop": "X+#+# ..-.^"}
+const SHORT_JUMP := {"solo": "+#X b^r", "coop": "+#+#X b^.-r"}
 
 const CATALOG := [
 	# 01–05 · Repères
@@ -56,7 +57,7 @@ const CATALOG := [
 	{"name": "Virage en S", "rank": 3, "solo": "X.+ o-# +.X #+. #p- P+o ^.s -c.", "coop": "X.-.+ o-.-# +.-.X #+.-. #p-#- P+o+o ^..-s -c-.s"},
 	{"name": "Crochet", "rank": 3, "solo": ".+. Xo- o+. ..^ .-X +#F c-o .+s", "coop": ".+.+. Xo-#- o+.+. ..^.- .-.-X +#F#+ c-o-o .+.+s"},
 	{"name": "Chicane serrée", "rank": 4, "solo": "X+# -#o #+# o#- #+X -p# .+P ##- .^.", "coop": "X+#+# -#o-# #+#+# #-o#- #+#+X -#p-# .+#+P ##-#- .^.-."},
-	{"name": "Lacet double", "rank": 5, "solo": "##+ ~-# +## #-B ##+ P-# +p* -X# o+# r.^", "coop": "##+#+ ~-#-# +#+## #-#-B ##+#+ P-#-# +#+p* -#-X# o+#+# r.-.^"},
+	{"name": "Lacet double", "rank": 5, "solo": "##+ ~R# S## b^r ##- P-# +p* -X# oS# r.^", "coop": "##+#+ ~R#-# S#+## b^.-r ##-#- P-#-# +#+p* -#-X# oS#+# r.-.^"},
 	# 26–30 · Bifurcations
 	{"name": "Fourche", "rank": 1, "solo": "s^s +co -.o +Ao c-o d+s", "coop": "s^.-s +.c.+ -..o- +.A.+ c-o-o d+.+s"},
 	{"name": "Quais jumeaux", "rank": 2, "solo": "-o. +#. -X. +p. -P. ^.s", "coop": "-.o.- +.#.+ -.X.- +.p.+ -.P.- ^..-s"},
@@ -84,9 +85,9 @@ const CATALOG := [
 	# 46–50 · Enchaînements
 	{"name": "Épingle", "rank": 3, "solo": ".^. o+# -#X o+~ .X- B.+ p-#", "coop": ".^.-. o+#+# -#X-# o+~+~ .X-.- B.+.+ p-#-#"},
 	{"name": "Ciseaux", "rank": 4, "solo": "X#- #+# -~X #+# .^. F-# ##+ P-~", "coop": "-#X#- #+#+# -#~#- #+#+# .-.^. F-#-# ##+#+ P-~-#"},
-	{"name": "Grand huit", "rank": 5, "solo": "-## X+# ##- #+~ -#o ^.. +FP o-* ##+ p-#", "coop": "-#-## X+#+# ##-#- #+#+~ -#-oo ^.-.. +#+FP o-*-* ##+#+ p-#-#"},
-	{"name": "Passage en force", "rank": 5, "solo": ".=. *+# -## -X# #+# ##- B~+ #-p +#P ^.b", "coop": ".=.-. *+#+# #--## -#-X# #+#+# ##-#- B#+~+ #-p-# +#+#P ^.-.b"},
-	{"name": "Bouquet final", "rank": 5, "solo": "+.* #-# X#+ #-~ -## .^. #+B p#- F+# -cP", "coop": "+.+.* #-#-# X#+#+ #-#-~ -#-## .^.-. #+#+B p#-#- F+#+# -c-#P"},
+	{"name": "Grand huit", "rank": 5, "solo": "-## X+# ##R #+~ S#o ^.. -FP o-* ##+ p-#", "coop": "-#-## X+#+# ##-#R #+#+~ S#-oo ^.-.. -#-FP o-*-* ##+#+ p-#-#"},
+	{"name": "Passage en force", "rank": 5, "solo": ".=. *+# -## -X# #+# ##- B~+ #-p S#P ^.b", "coop": ".=.-. *+#+# #--## -#-X# #+#+# ##-#- B#+~+ #-p-# S#+#P ^.-.b"},
+	{"name": "Bouquet final", "rank": 5, "solo": "+.* b^r X#- #R~ S## r^b #-B p#- F+# -cP", "coop": "+.+.* b^.-r X#-#- #R#-~ S#-## r^.-b #-#-B p#-#- F+#+# -c-#P"},
 	# 51–55 · Livraisons
 	{"name": "Cartons gigognes", "rank": 1, "solo": "c+c o-c +cc -.d c+o cc-", "coop": "c+c+c o-c-o +c+cc -c-.d c+o+c cc-c-"},
 	{"name": "Le facteur", "rank": 1, "solo": "d-o c+. dc- c+o -cd +co d+s", "coop": "d-o-o c+.+. dc-c- c+o+c -c-.d +c+co d+.+s"},
@@ -98,55 +99,55 @@ const CATALOG := [
 	{"name": "Chantier mobile", "rank": 2, "solo": "b+o b-. b^s c-b .+b -ob +cV", "coop": "b+o+o b-.-. b^.-s c-.-b .+.+b -o-.b +c+.V"},
 	{"name": "Corniche", "rank": 3, "solo": "r+X r#- w.+ F-b +pr -~r s^r", "coop": "r+X+. r#-#- w.+.+ F-#-b +p+.r -~-#r s^.-r"},
 	{"name": "Vannes latérales", "rank": 4, "solo": "v+w .-b r#+ P-w +#r b^r -~b b+P w-. r+V", "coop": "v+~+w .-#-b r#+#+ P-~-w +#+#r b^.-r -~-#b b+#+P w-#-. r+#+V"},
-	{"name": "La chaussée rétrécit", "rank": 5, "solo": "r+b b-# ##+ P-r +#b -p* w+B ##- r+~ -#b", "coop": "r+#+b b-#-# ##+#+ P-#-r +#+#b -#-p* w+#+B ##-#- r+~+~ -#-#b"},
+	{"name": "La chaussée rétrécit", "rank": 5, "solo": "r+b bR# ##+ P-r S#b b^r w-B ##- r+~ -#b", "coop": "r+#+b bR#-# ##+#+ P-#-r S#+#b b^.-r w-#-B ##-#- r+~+~ -#-#b"},
 	# 61–65 · Véhicules en panne
 	{"name": "Feux de détresse", "rank": 2, "solo": "s+P o-P +.P -cd c+o P.-", "coop": "s+.+P o-.-P +.c+P -.c-d c+o+o P.-.-"},
 	{"name": "Garage en épi", "rank": 3, "solo": "P.+ .^. .P- P+c -oP c+. PP- .+s", "coop": "P.+.+ .^.-. .P-.- .+P.+ -.oP- c+.+. PP-.- .+.+s"},
 	{"name": "Bus de remplacement", "rank": 3, "solo": "v+o .-B c+B -oP +.p F-# ##+ s^d", "coop": "v+o+o .-.-B c+o+B -o-#P +.p+. F-#-# ##+#+ s^.-d"},
 	{"name": "Accordéon", "rank": 4, "solo": "B-# Pp+ .^. .P- o+B -PP +.F p-# ##+", "coop": "B-#-# Pp+#+ ..^-. .-P.- o+#+B -PP#- +.F.+ p-#-# ##+#+"},
-	{"name": "Dépôt de nuit", "rank": 5, "solo": "P+B -PP +#B P-# BP+ #-~ +PP .=. P+o cB-", "coop": "P+#+B -#-PP +#+#P P-#-# BP+#+ #-~-# +PP#+ .=.-. P+o+o cB-#-"},
+	{"name": "Dépôt de nuit", "rank": 5, "solo": "P+B -PP +#B P-# BPS b^r -PP .=. P+o cB-", "coop": "P+#+B -#-PP +#+#P P-#-# BP+#S b^.-r -PP#- .=.-. P+o+o cB-#-"},
 	# 66–70 · À contresens
 	{"name": "Phare au loin", "rank": 2, "solo": "P.+ o-. +.X .^s -cd s+. -oV", "coop": "P.+.+ o-.-. +.X.+ .^.-s -.c-d s+.+. -o-.V"},
 	{"name": "Dernière seconde", "rank": 2, "solo": "+Fo -c# .+. X.- .o+ V.-", "coop": "+.+Fo -c-#. .+.+. X.-.- .o+.+ V.-.-"},
 	{"name": "Sortie de virage", "rank": 3, "solo": "o+B ##- P+# .^. -X. +p# F-. -cV", "coop": "o+#+B ##-#- P+#+# .^.-. -X-.. +p+#. F-#-. -c-.V"},
 	{"name": "L’appel de phares", "rank": 4, "solo": "v+o .-F p#+ .^. #X- P+# -#B c+. ~-d +oV", "coop": "v+o+o .-F-. p#+#+ .^.-. #X-#- P+#+# -#-#B c+.+. ~-.-d +o+.V"},
-	{"name": "Ligne de crête", "rank": 5, "solo": "-#F P+# ##- X~+ #-# +BP +#* .^. .c- VP+", "coop": "-#-#F P+#+# ##-#- X~+#+ #-#-# +B+#P +#+#* .^.-. .c-.- VP+#+"},
+	{"name": "Ligne de crête", "rank": 5, "solo": "-#F P+# ##R X~+ #-# +BP S#* r^b .c- VP+", "coop": "-#-#F P+#+# ##-#R X~+#+ #-#-# +B+#P S#+#* r^.-b .c-.- VP+#+"},
 	# 71–75 · Dépassements
 	{"name": "File lente", "rank": 2, "solo": "v.+ .o- P+. -co +.X o-.", "coop": "v.+.+ .o-.- P+.+. -co.- +.X.+ o-.-."},
 	{"name": "Dépassement éclair", "rank": 3, "solo": "c+v o-. +#P ^.b -cB X+# .p-", "coop": "c+o+v o-.-. +#+#P ^.-.b -c-#B X+#+# .p-#-"},
 	{"name": "Remontée de file", "rank": 3, "solo": "v+~ .-P B#+ .^. .X- F+o -pp +#d", "coop": "v+~+~ .-.-P B#+#+ ..^-. .-X.- F+o+o -#-pp +#+#d"},
 	{"name": "Pile ou face", "rank": 4, "solo": "-ov c+. #B- P+# -~X #+P ##- .+d -cV", "coop": "-o-.v c+.+. #B-#- P+#+# -#-~X #+#+P ##-#- .+.+d -c-.V"},
-	{"name": "Double sens", "rank": 5, "solo": "v+P X~+ .^. Pp- #+B -*# +PF #-. +cd -~V", "coop": "v+#+P X~+#+ ..^-. Pp-#- #+#+B -*-## +P+#F #-#-. +c+.d -~-.V"},
+	{"name": "Double sens", "rank": 5, "solo": "v+P X~S b^r Pp- #+B -*# +PF #R. +cd -~V", "coop": "v+#+P X~+#S b.-^r Pp-#- #+#+B -*-## +P+#F #R#-# +c+.d -~-.V"},
 	# 76–80 · Grandes traversées
 	{"name": "Le parcours du renard", "rank": 4, "solo": "A.+ .A- c+A -FX +p# .^b o-~ P#+ A-o", "coop": "A.+.+ .A-.- c+A+A -#FX- +p.+# .^.-b o-~-# P#+#+ .A-.-"},
 	{"name": "Les deux douanes", "rank": 4, "solo": "s=. P-# +FX .^s -#p o+~ ##- ..= F+# -cB", "coop": "s=.-. P-#-# +#F+X .^.-s -#p#- o+~+~ ##-#- ..-.= F+#+# -c-#B"},
-	{"name": "Grand carrousel", "rank": 5, "solo": "+Pv -o. P+# ##- #~+ .^. F-# +pB -X# c+*", "coop": "+P+.v -o-.. P+#+# ##-#- #~+#+ .^.-. F-#-# +p+#B -X-## c+*+*"},
-	{"name": "Col de minuit", "rank": 5, "solo": "r+B #p- P+# -Xr +BF b-# ##+ .^. -c. +#V", "coop": "r+#+B #p-#- P+#+# -X-#r +B+F# b-#-# ##+#+ .^.-. -c-.. +#+.V"},
-	{"name": "La dernière navette", "rank": 5, "solo": "v+o .-P +B# -#F .^s p+# ##- B~+ #-d -pV", "coop": "v+o+o .-.-P +B+## -#-#F .^.-s p+#+# ##-#- B~+#+ #-#-d -p-.V"},
+	{"name": "Grand carrousel", "rank": 5, "solo": "+Pv -o. P+# ##R #~S b^r F-# +pB -X# c+*", "coop": "+P+.v -o-.. P+#+# ##-#R #~+#S b^.-r F-#-# +p+#B -X-## c+*+*"},
+	{"name": "Col de minuit", "rank": 5, "solo": "r+B #pR P+# -Xr +BF b-# ##S r^b -c. +#V", "coop": "r+#+B #p-#R P+#+# -X-#r +B+F# b-#-# ##+#S r^.-b -c-.. +#+.V"},
+	{"name": "La dernière navette", "rank": 5, "solo": "v+o .-P SB# -#F .^s p-# ##R B~+ #-d -pV", "coop": "v+o+o .-.-P SB+## -#-#F .^.-s p-#-# ##-#R B~+#+ #-#-d -p-.V"},
 	# 81–86 · Circulation dense. Le troisième véhicule dispose d'une zone d'élan.
-	{"name": "Le chasse-croisé", "rank": 5, "solo": "v+# -X# P+# #.- V+# -o. ^.. -PB X+# #-V", "coop": "v+#+# -X-## P+#+# #.-#- V+#+# -o-.. ^.-.. -P-BB X+#+# #-#-V"},
-	{"name": "À la file", "rank": 5, "solo": "v-# #X+ P-# +.. #+v ##- .^. -P# #+X -#V", "coop": "v-#-# #X+#+ P-#-# +.-.. #+#+v ##-#- .^.-. -P-## #+#+X -#-#V"},
-	{"name": "Navette express", "rank": 5, "solo": "v#+ X-# +P# .=. #-X +## P-# ..^ ##- P+V", "coop": "v#+#+ X-#-# +P+## .-.=. #-X-# +#+## P-#-# ..-.^ ##-#- P+#+V"},
-	{"name": "Les deux convois", "rank": 5, "solo": "#+v -## #+X P-# #+V .o- X+# -P# #+B V-#", "coop": "#+#+v -#-## #+#+X P-#-# #+#+V .o-.- X+#+# -P-## #+#+B V-#-#"},
-	{"name": "Sortie d’usine", "rank": 5, "solo": "v-# ..^ XP- #+* -o. v+# ##- X+P #-. V+#", "coop": "v-#-# ..-.^ XP-#- #+#+* -o-.. v+#+# ##-#- X+P+# #-#-. V+#+#"},
-	{"name": "Défilé", "rank": 5, "solo": "v+# #P- X+# -B# #+P ..^ ##- X+# -## V+#", "coop": "v+#+# #P-#- X+#+# -B-## #+#+P ..-.^ ##-#- X+#+# -#-## V+#+#"},
+	{"name": "Le chasse-croisé", "rank": 5, "solo": "v+# -X# P+# #.R V+# So. ^.. -PB X+# #-V", "coop": "v+#+# -X-## P+#+# #.-#R V+#+# So-.. ^.-.. -P-BB X+#+# #-#-V"},
+	{"name": "À la file", "rank": 5, "solo": "vR# #X+ P-# +.. #+v ##S b^r -P# #+X -#V", "coop": "vR#-# #X+#+ P-#-# +.-.. #+#+v ##-#S b^.-r -P-## #+#+X -#-#V"},
+	{"name": "Navette express", "rank": 5, "solo": "v#+ X-# +P# .=. #-X +## PS# ..^ ##- P+V", "coop": "v#+#+ X-#-# +P+## .-.=. #-X-# +#+## PS#-# ..-.^ ##-#- P+#+V"},
+	{"name": "Les deux convois", "rank": 5, "solo": "#Sv ^.r #-X PR# #+V .o- X+# -P# #+B V-#", "coop": "#S#+v ^..-r #-#-X PR#-# #+#+V .o-.- X+#+# -P-## #+#+B V-#-#"},
+	{"name": "Sortie d’usine", "rank": 5, "solo": "vS# ..^ XP- #+* -o. v+# ##- X+P #R. V+#", "coop": "vS#-# ..-.^ XP-#- #+#+* -o-.. v+#+# ##-#- X+P+# #R#-# V+#+#"},
+	{"name": "Défilé", "rank": 5, "solo": "v+# #PR X+# -B# #SP b^r ##- X+# -## V+#", "coop": "v+#+# #P-#R X+#+# -B-## #S#+P b^.-r ##-#- X+#+# -#-## V+#+#"},
 	# 87–92 · Sacrifices. Les rangées sans passage restent fixes jusqu'aux deux accotements.
-	{"name": "La moindre casse", "rank": 6, "solo": "v+# +P# #+X B#P #-# ..^ ##- X+# +#V", "coop": "v+#+# +P+## #+#+X B#P#B #-#-# ..-.^ ##-#- X+#+# +#+#V"},
-	{"name": "Pneu ou carrosserie", "rank": 6, "solo": "#+v X#+ PpB -#P .^s #-X ##+ P+V", "coop": "#+#+v X#+#+ PpBpP -#-#P .^.-s #-#-X ##+#+ P+#+V"},
-	{"name": "Le prix du virage", "rank": 6, "solo": "v+# +X# #*B +#P #-# Bp* ##+ #+V .^.", "coop": "v+#+# +X+## #*B*# +#+#P #-#-# Bp*pB ##+#+ #+#+V .^.-."},
-	{"name": "Tôle froissée", "rank": 6, "solo": "v+# ^.. -## X+# P*# ##+ P+# +#V", "coop": "v+#+# ^.-.. -#-## X+#+# #*P*# ##+#+ P+#+# +#+#V"},
-	{"name": "Entre deux feux", "rank": 6, "solo": "v#+ #-X +B# pP* ##- #+X B#* .=. +#V", "coop": "v#+#+ #-#-X +B+## pP*Pp ##-#- #+#+X B#*#B .=.-. +#+#V"},
-	{"name": "Le passage à niveau", "rank": 6, "solo": "v+# #X+ P+# .=. +#X *#B #-P ..^ X#- #+V", "coop": "v+#+# #X+#+ P+#+# .=.-. +#+#X *#B#* #-#-P ..-.^ X#-#- #+#+V"},
+	{"name": "La moindre casse", "rank": 6, "solo": "vS# ^.b #-X B#P #R# r.^ ##- X+# +#V", "coop": "vS#+# ^..-b #-#-X B#P#B #R#-# r.-.^ ##-#- X+#+# +#+#V"},
+	{"name": "Pneu ou carrosserie", "rank": 6, "solo": "#Rv X#+ PpB S#P b^r #-X ##+ P+V", "coop": "#R#+v X#+#+ PpBpP S#-#P b^.-r #-#-X ##+#+ P+#+V"},
+	{"name": "Le prix du virage", "rank": 6, "solo": "v+# +X# #*B +#P #R# Bp* ##+ #SV b^r", "coop": "v+#+# +X+## #*B*# +#+#P #-#R# Bp*pB ##+#+ #S#+V b^.-r"},
+	{"name": "Tôle froissée", "rank": 6, "solo": "vS# ^.b -## X+# P*# ##+ PR# #+V r^b", "coop": "vS#+# ^.-.b -#-## X+#+# #*P*# ##+#+ PR#+# #+#+V r^.-b"},
+	{"name": "Entre deux feux", "rank": 6, "solo": "v#+ #-X +B# pP* ##R X#+ B#* S#V b^r", "coop": "v#+#+ #-#-X +B+## pP*Pp ##-#R X#+#+ B#*#B S#+#V b^.-r"},
+	{"name": "Le passage à niveau", "rank": 6, "solo": "vS# b.^ P-# r=b #+X *#B #-P b.^ X#- #+V", "coop": "vS#+# b.-.^ P-#-# r=.-b #+#+X *#B#* #-#-P b.-.^ X#-#- #+#+V"},
 	# 93–96 · Saut à déclencher soi-même. Dès l’alerte, laisser le toit libre pour J ou H.
-	{"name": "Sans élan", "rank": 7, "solo": "v+# ##- P-# .J. B*B #+P +X# .^. #-# +#V", "coop": "v+#+# ##-#- P-#-# .J.J. B*B*B #+#+P +X+## .^.-. #-#-# +#+#V"},
-	{"name": "La carrière", "rank": 7, "solo": "v-# -X# J.. **B +#P #+X B#P +#V .^s", "coop": "v-#-# -X-## J.J.. ***BB +#+#P #+#+X B#P#B +#+#V .^.-s"},
-	{"name": "À pic", "rank": 7, "solo": "#+v P#+ ..= #-X ##- ..J BB* ##+ #+P V+#", "coop": "#+#+v P#+#+ ..-.= #-#-X ##-#- ..J.J BB*B* ##+#+ #+#+P V+#+#"},
-	{"name": "Faille", "rank": 7, "solo": "v+# +P# #+X p*B #-# .J. *** #+B +#V ^..", "coop": "v+#+# +P+## #+#+X p*B*p #-#-# .J.J. ***** #+#+B +#+#V ^.-.."},
+	{"name": "Sans élan", "rank": 7, "solo": "v+# ##R PS# .J. B*B #+P +X# b^r #-# +#V", "coop": "v+#+# ##-#R PS#-# .J.J. B*B*B #+#+P +X+## b^.-r #-#-# +#+#V"},
+	{"name": "La carrière", "rank": 7, "solo": "vR# SX# J.. **B +#P +#X B#P +#V r^b", "coop": "vR#-# SX-## J.J.. ***BB +#+#P +#+#X B#P#B +#+#V r^.-b"},
+	{"name": "À pic", "rank": 7, "solo": "#+v P#+ #RX ##S ..J BB* ##+ #+P V+# b^r", "coop": "#+#+v P#+#+ #R#-X ##-#S ..J.J BB*B* ##+#+ #+#+P V+#+# b^.-r"},
+	{"name": "Faille", "rank": 7, "solo": "vR# +P# #+X p*B #S# .J. *** #+B #+V b^r", "coop": "vR#+# +P+## #+#+X p*B*p #-#S# .J.J. ***** #+#+B #+#+V b^.-r"},
 	# 97–100 · Convois bloqués. Trois cœurs de dégâts sur toute la largeur sans protection.
-	{"name": "Le grand barrage", "rank": 8, "solo": "v+# #P- X-# .H. BBB BBB BBB #+P +#V .^.", "coop": "v+#+# #P-#- X-#-# .H.H. BBBBB BBBBB BBBBB #+#+P +#+#V .^.-."},
-	{"name": "La coulée", "rank": 8, "solo": "v#+ .=. -#P H.. *** BBB *** BBB +#X #+V", "coop": "v#+#+ .=.-. -#-#P H.H.. ***** BBBBB ***** BBBBB +#+#X #+#+V"},
-	{"name": "Pont coupé", "rank": 8, "solo": "#-v P#- ..H BBB *** BBB *** ##+ V+# ..^", "coop": "#-#-v P#-#- ..H.H BBBBB ***** BBBBB ***** ##+#+ V+#+# ..-.^"},
-	{"name": "Terminus", "rank": 8, "solo": "v#+ #+P -#B X-# .H. *** BBB BBB *** V+#", "coop": "v#+#+ #+#+P -#-#B X-#-# .H.H. ***** BBBBB BBBBB ***** V+#+#"},
+	{"name": "Le grand barrage", "rank": 8, "solo": "v+# #PR X#S .H. BBB BBB BBB #+P +#V b^r", "coop": "v+#+# #P-#R X#-#S .H.H. BBBBB BBBBB BBBBB #+#+P +#+#V b^.-r"},
+	{"name": "La coulée", "rank": 8, "solo": "vR# S#P H.. *** BBB *** BBB +#X +#V b^r", "coop": "vR#-# S#-#P H.H.. ***** BBBBB ***** BBBBB +#+#X +#+#V b^.-r"},
+	{"name": "Pont coupé", "rank": 8, "solo": "#Rv P#S ..H BBB *** BBB *** ##+ V+# b.^", "coop": "#R#-v P#-#S ..H.H BBBBB ***** BBBBB ***** ##+#+ V+#+# b.-.^"},
+	{"name": "Terminus", "rank": 8, "solo": "v+# #RP S#B .H. *** BBB BBB *** V+# r^b", "coop": "v+#+# #R#-P S#-#B .H.H. ***** BBBBB BBBBB ***** V+#+# r^.-b"},
 ]
 
 
@@ -281,7 +282,7 @@ static func flank_bumper(obstacles: PackedStringArray, row: String, slot: int,
 		side = -side
 	for i in 2:
 		var neighbour := slot + side
-		if i >= count:
+		if i >= count or with_shoulders[neighbour] in "SR":
 			obstacles[neighbour] = ""
 		elif gentle or with_shoulders[neighbour] in PATH:
 			obstacles[neighbour] = "cone"

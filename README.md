@@ -90,7 +90,11 @@ La première séquence permet de s’entraîner sans circulation ni perte de cœ
 
 Au-delà de 60 %, des cônes peuvent prolonger les obstacles et des barrières bordent alors les passages extérieurs.
 
-Les tremplins, les radars et les bonus de route, dont les ressorts, restent présents entre les barrages. Dès 100 %, cherchez aussi un bonus suivi d’un tremplin avant un quai ou un terre-plein quand la place suffit pour atterrir.
+Chacun des **31 motifs de rangs 5 à 8** comprend au moins un tremplin, un radar et un emplacement réservé aux ressorts. Les premiers apparaissent dès 35 % de difficulté. Entre les obstacles, certains radars ne contrôlent qu’une voie.
+
+Les emplacements réservés proposent le ressort simple dès le départ et le SUPER ressort après son déblocage. Ils restent vides si tous les ressorts disponibles sont en recharge. Ramasser un ressort laisse le toit libre pour le sort de barrage.
+
+À partir de 100 %, cherchez aussi un bonus suivi d’un tremplin avant un quai ou un terre-plein quand la place suffit pour atterrir.
 
 **Gardez une place pour le sort.** Une alerte annonce les murs à sauter et les convois. Le saut ou le ballon rouge se trouve 52 m avant le barrage, même sous l’effet Fantôme. En coop, deux exemplaires sont disponibles. À 70 km/h, visez environ 9 m avant les rochers pour le saut et 14 m avant le début du convoi pour le ballon. Si vous déclenchez le ballon dès le ramassage, vous risquez de retomber au milieu des bus.
 

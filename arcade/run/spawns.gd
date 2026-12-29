@@ -266,7 +266,7 @@ func place_pattern(layout: PackedStringArray, offsets: PackedFloat64Array, start
 		var row := RoadPatterns.vary(layout[i], _placement_rng, gentle) if run._road_items else layout[i]
 		if jump_lane >= 0:
 			# Libérer la réception et éviter les bonus impossibles à ramasser en vol.
-			row = row.replace("+", "-")
+			row = row.replace("+", "-").replace("S", "-")
 			row[jump_lane] = "-"
 			jump_lane = -1
 		if "^" in row:
@@ -360,8 +360,11 @@ func add_pattern_row(row: String, z: float, marker: int, cones := 0, gentle := f
 			add_object(lane, z, supply, properties)
 		elif cell == "+":
 			_add_path_loot(lane, z)
-		elif cell in "^=":
-			_add_pattern_gate(jump_lane if jump_lane >= 0 else i, z, cell == "^" or not run._road_items)
+		elif cell == "S" and run._road_items:
+			# Effet immédiat, sans prendre la place du sort de barrage sur le toit.
+			add_loot(lane, z, ["spring", "super_spring"])
+		elif cell in "^=" or (cell == "R" and run._road_items):
+			_add_pattern_gate(jump_lane if jump_lane >= 0 else i, z, cell)
 	if not obstacles[0].is_empty():
 		add_shoulder_hazard(-1.0, z, obstacles[0])
 	if not obstacles[-1].is_empty():
@@ -371,10 +374,11 @@ func add_pattern_row(row: String, z: float, marker: int, cones := 0, gentle := f
 
 
 # La voie indiquée reste incluse lorsque le tremplin ou le radar s’élargit.
-func _add_pattern_gate(index: int, z: float, ramp: bool) -> void:
+func _add_pattern_gate(index: int, z: float, cell: String) -> void:
 	var run := current_run()
+	var ramp := cell == "^" or not run._road_items
 	var width := 1
-	if run._road_items:
+	if run._road_items and cell != "R":
 		width = _ramp_width(_placement_rng.randi_range(0, 99)) if ramp else _placement_rng.randi_range(1, run.lanes.size())
 	var first := _placement_rng.randi_range(maxi(0, index - width + 1), mini(index, run.lanes.size() - width))
 	var properties := {"lane_count": width}

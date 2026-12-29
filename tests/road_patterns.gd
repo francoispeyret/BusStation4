@@ -30,6 +30,7 @@ func _initialize() -> void:
 		_check_borders(wide)
 		_check_late_game(wide)
 	_check_sacrifice()
+	_check_spring_slot()
 	_check_shared_convoy()
 	_check_selection()
 	_check_relay()
@@ -70,7 +71,7 @@ func _check_layout(rows: PackedStringArray, wide: bool, pattern: Dictionary) -> 
 		var shoulders := 0
 		for j in row.length():
 			var cell := row[j]
-			_check(cell in ".-+^=XFAVvJH" or cell in Patterns.FIXED or cell in Patterns.SHOULDER, label + " / case inconnue")
+			_check(cell in ".-+^=XFAVvJHSR" or cell in Patterns.FIXED or cell in Patterns.SHOULDER, label + " / case inconnue")
 			if cell in Patterns.SHOULDER:
 				shoulders += 1
 				_check(j == 0 or j == row.length() - 1, label + " / accotement intérieur")
@@ -117,6 +118,17 @@ func _check_drive(rows: PackedStringArray, wide: bool, percent: int, start_z: fl
 				target = item.type in ["oil", "barrier", "pothole"]
 		_check(target, "Obstacle manquant dans l’axe du saut de " + Patterns.CATALOG[index].name)
 	_check(ramps == " ".join(rows).count("^"), "Tous les tremplins du motif restent disponibles")
+	if Patterns.CATALOG[index].rank >= 5:
+		var label: String = Patterns.CATALOG[index].name
+		var layout := "".join(rows)
+		var radars := run.objects.filter(func(item): return item.type == "radar")
+		_check(ramps >= 1 and not radars.is_empty() and radars.size() == layout.count("R") + layout.count("="),
+			label + " / tremplin ou radar manquant dans le motif difficile")
+		if "R" in layout:
+			_check(radars.all(func(item): return item.lane_count == 1 and item.speed_limit in Run.RADAR_LIMITS),
+				label + " / le radar entre les obstacles doit rester sur sa voie")
+		_check("S" in layout and run.objects.any(func(item): return item.type in ["spring", "super_spring"]),
+			label + " / aucun ressort dans le motif sans recharge préalable")
 	for line in rows:
 		paths.append(Patterns.path(line))
 	var pilot := Run.new(true, false, wide)
@@ -376,6 +388,21 @@ func _check_borders(wide: bool) -> void:
 		"Un motif ne peut ni chevaucher le péage ni anticiper le choix des pilotes.")
 
 
+func _check_spring_slot() -> void:
+	var run := Run.new()
+	run._reset_start(86, false, 0.0, Run.LIGHT_NOON_SECONDS, 0)
+	run.spawns.add_pattern_row("#S#", 100.0, 1)
+	run.spawns.add_pattern_row("#S#", 130.0, 1)
+	var loot := run.objects.filter(func(item): return item.has("pickup_type"))
+	_check(loot.size() == 1 and loot[0].type == "spring", "Le SUPER ressort verrouillé ne remplace pas un ressort en recharge")
+	run.powers.inherited.append("super_spring")
+	run.spawns.add_pattern_row("#S#", 160.0, 1)
+	run.spawns.add_pattern_row("#S#", 190.0, 1)
+	loot = run.objects.filter(func(item): return item.has("pickup_type"))
+	_check(loot.size() == 2 and loot[1].type == "super_spring" and loot[1].pickup_type == "effect",
+		"Le SUPER ressort débloqué garde sa propre recharge et ne remplit pas le toit")
+
+
 func _check_late_game(wide: bool) -> void:
 	# Trois kilomètres consécutifs sans péage, avec tous les pouvoirs en concurrence.
 	const SAMPLES := 48
@@ -392,9 +419,9 @@ func _check_late_game(wide: bool) -> void:
 				if item.type in counts:
 					counts[item.type] += 1
 		var label := "%d voies à %d %% sur %d km : %s" % [run.lanes.size(), percent, KM, counts]
-		_check(counts.ramp >= 1.8 * KM, "Trop peu de tremplins en fin de partie · " + label)
-		_check(counts.radar >= 0.45 * KM, "Trop peu de radars en fin de partie · " + label)
-		_check(counts.spring + counts.super_spring >= (2.3 if wide else 1.4) * KM,
+		_check(counts.ramp >= 2.5 * KM, "Trop peu de tremplins en fin de partie · " + label)
+		_check(counts.radar >= 1.3 * KM, "Trop peu de radars en fin de partie · " + label)
+		_check(counts.spring + counts.super_spring >= (3.0 if wide else 2.3) * KM,
 			"Trop peu de ressorts en fin de partie · " + label)
 
 
