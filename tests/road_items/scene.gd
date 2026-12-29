@@ -1,6 +1,6 @@
 extends "../support/check_group.gd"
 
-const Pixel := preload("res://ui/pixel.gd")
+const PopCitron := preload("res://ui/pop_citron.gd")
 const Run := preload("res://arcade/run.gd")
 const Audio := preload("res://audio/arcade_audio.gd")
 const Scene := preload("res://arcade.tscn")
@@ -109,13 +109,14 @@ func check_scene() -> void:
 		"Les animations réduites masquent aussi l’éclair")
 	run.contacts.encounter({"type": "ticket"})
 	arcade._render_drive_road(run)
-	var gain: Label = arcade.get_node("%ScoreGains").get_child(0)
-	var position := gain.position
+	var gains := arcade.get_node("%ScoreGains")
+	var gain = gains.get_child(0)
+	var resting: Rect2 = gain.bounds
 	run.time += 0.6
 	arcade._render_drive_road(run)
-	_check(gain.is_visible_in_tree() and gain.position.is_equal_approx(position)
-		and gain.scale.is_equal_approx(Vector2.ONE * Pixel.UI_SCALE),
-		"Les animations réduites conservent le montant sans grossissement ni dérive")
+	_check(gain.is_visible_in_tree() and gain.bounds.is_equal_approx(resting) and gain.value == 126
+		and gain.pulse == 0.0 and gains.displayed_score(run) == run.score,
+		"En mouvement réduit, le montant complet reste fixe et le compteur est à jour")
 	arcade.queue_free()
 	await preload("../support/audio_cleanup.gd").drain(_tree)
 	for filename in DirAccess.get_files_at(temp):
@@ -123,63 +124,80 @@ func check_scene() -> void:
 	DirAccess.remove_absolute(temp)
 
 
-func _check_ticket_preview(gains: Control, ticket: Label) -> void:
+func _check_ticket_preview(gains: Control) -> void:
 	var preview := SubViewport.new()
 	_tree.root.add_child(preview)
 	gains.add_start_previews(preview)
-	var prepared := false
-	for label: Label in preview.get_children():
-		if label.get_theme_font_size("font_size") == ticket.get_theme_font_size("font_size"):
-			prepared = label.get_theme_font("font") == ticket.get_theme_font("font") \
-				and label.get_theme_constant("outline_size") == ticket.get_theme_constant("outline_size") \
-				and label.get_theme_constant("shadow_outline_size") == ticket.get_theme_constant("shadow_outline_size")
-	_check(prepared and is_equal_approx(preview.get_oversampling(), ticket.get_viewport().get_oversampling()),
-		"Le chargement prépare la police du ticket et ses deux contours à la résolution de la fenêtre")
+	var sample := preview.get_child(0)
+	_check(sample is PopCitron and sample._digits == "1023456789"
+		and is_equal_approx(preview.get_oversampling(), gains.get_viewport().get_oversampling()),
+		"Le chargement prépare les dix chiffres et leurs contours à la résolution de la fenêtre")
 	preview.free()
 
 
 func _test_score_gains(arcade: Node, run: Run) -> void:
 	var gains := arcade.get_node("%ScoreGains")
+	var tones: Array[Vector2i] = []
+	var endings: Array[int] = []
+	gains.gain_started.connect(func(rank: int, points: int): tones.append(Vector2i(rank, points)))
+	gains.series_finished.connect(func(rank: int): endings.append(rank))
 	arcade._reset_run_ui()
 	_check(gains.get_child_count() == 0, "Les gains de la course précédente sont effacés au départ")
+	_check_ticket_preview(gains)
 	run.start(41)
 	run.objects.clear()
 	run.spawns.add_object(0.0, 0.1, "ticket")
 	run.spawns.add_object(1.0, -4.6, "barrier")
 	run.spawns.add_object(-1.0, -4.6, "oil")
 	arcade._physics_process(FRAME)
-	_check(gains.get_child_count() == 2, "Un ramassage et deux esquives groupées ont chacun leur montant")
-	if gains.get_child_count() != 2:
+	_check(gains.get_child_count() == 1 and tones == [Vector2i(2, 148)],
+		"Le ticket et les deux esquives groupées produisent un seul son et un seul cumul de 126 + 22 points")
+	if gains.get_child_count() != 1:
 		return
-	var ticket: Label = gains.get_child(0)
-	_check_ticket_preview(gains, ticket)
-	var dodge: Label = gains.get_child(1)
-	_check(ticket.text == "+126pts" and dodge.text == "+22pts" and not ticket.get_rect().intersects(dodge.get_rect()),
-		"Les deux gains intègrent le combo et apparaissent de part et d’autre du bus")
-	_check(ticket.get_theme_color("font_color") == preload("res://ui/pixel.gd").GOLD and dodge.get_theme_color("font_color") == preload("res://ui/pixel.gd").GOLD,
-		"Les petits et les gros gains s’affichent en jaune")
-	gains.add_gain(run, 50)
-	var medium: Label = gains.get_child(2)
-	_check(dodge.get_theme_font_size("font_size") < medium.get_theme_font_size("font_size")
-		and medium.get_theme_font_size("font_size") < ticket.get_theme_font_size("font_size")
-		and ticket.get_theme_font_size("font_size") == 40,
-		"La taille progresse de 22 à 50 points et conserve son maximum pour le ticket de 126 points")
+	var gain = gains.get_child(0)
+	var first: int = gain.value
+	var score := run.score
+	_check(gain.total == 148 and first > 0 and first < 148 and gains.displayed_score(run) == score - 148 + first
+		and arcade.get_node("%Readings").score == str(gains.displayed_score(run)),
+		"Le HUD et le montant près du bus progressent ensemble, les points sont déjà crédités")
+	run.time += 0.08
+	arcade._render_drive_road(run)
+	var before: int = gain.value
+	arcade._render_drive_road(run)
+	_check(before > first and gain.value == before and gain.pulse > 0.95 and tones.size() == 1 and run.score == score,
+		"Le compteur grossit puis reste figé en pause, sans rejouer le son")
+	run.scoring.record("dodge", 50)
+	arcade._render_drive_road(run)
+	_check(gain.total == 198 and gain.rank == 3 and gain.initial == before and gain.value > before
+		and tones == [Vector2i(2, 148), Vector2i(3, 50)], "Le gain suivant relance le décompte au chiffre visible")
 	var road := arcade.get_node("Road")
-	var side: int = ticket.side
+	var side: int = gain.side
 	var start := run.time
-	var initial: Vector2 = ticket.position + ticket.pivot_offset - road.score_anchor(run, side)
+	var center: Vector2 = gain.bounds.get_center()
 	run.lane_x = 1.0
-	run.time = start + 0.75
+	run.time = start + 0.5
 	arcade._render_drive_road(run)
-	var drift: Vector2 = ticket.position + ticket.pivot_offset - road.score_anchor(run, side)
-	_check(initial.x * side > 0.0 and (drift.x - initial.x) * side > 0.0 and absf(drift.y) < 20.0,
-		"Le gain suit le changement de voie et s’éloigne du flanc choisi")
-	run.time = start + 1.3
+	_check(gain.value == 198 and gains.displayed_score(run) == run.score and gain.pulse == 0.0
+		and gain.side == side and gain.bounds.get_center().x > center.x
+		and (gain.bounds.get_center().x - road.score_anchor(run, side).x) * side > 0.0,
+		"Le cumul rejoint le score exact et suit le bus dans sa nouvelle voie")
+	run.time = start + 1.06
 	arcade._render_drive_road(run)
-	_check(ticket.modulate.a > 0.0 and ticket.modulate.a < 1.0, "Le gain s’estompe en fin de parcours")
+	arcade._render_drive_road(run)
+	_check(endings == [3], "Un seul son termine la série au dernier rang atteint")
 	run.time = start + 1.5
 	arcade._render_drive_road(run)
-	_check(gains.get_child_count() == 0, "Les gains disparaissent après 1,5 s de course")
+	_check(gains.get_child_count() == 0, "Le cumul disparaît après 1,5 s de course")
+	run.scoring.record("dodge", 10)
+	arcade._render_drive_road(run)
+	run.time += 1.1
+	run.scoring.record("dodge", 1)
+	arcade._render_drive_road(run)
+	_check(gains.get_child_count() == 1 and gains.get_child(0).value == 1 and tones.back() == Vector2i(1, 1),
+		"Un gain isolé pendant la disparition du précédent ouvre une série à un point")
+	run.scoring.record("speeding", -10)
+	_check(gains.get_child_count() == 0 and gains.displayed_score(run) == run.score,
+		"La pénalité interrompt le cumul et s’applique sans délai")
 
 	run.start(41)
 	run.objects.clear()
@@ -187,8 +205,8 @@ func _test_score_gains(arcade: Node, run: Run) -> void:
 	run.jumps.take_off()
 	run.step(0.15, 1.0, false)
 	arcade._render_drive_road(run)
-	_check(gains.get_child_count() == 2 and gains.get_child(0).text == "+110pts" and gains.get_child(1).text == "+58pts",
-		"Le saut et le tonneau affichent chacun leur gain une seule fois")
+	_check(gains.get_child_count() == 1 and gains.get_child(0).total == 168 and gains.get_child(0).rank == 2,
+		"Le saut et le tonneau contribuent chacun une seule fois au cumul")
 	var coach: Node3D = road._stage.coach
 	var pivot := coach.to_global(Vector3.UP * float(road._stage.model.height) * 0.5)
 	var camera: Camera3D = road._stage.camera

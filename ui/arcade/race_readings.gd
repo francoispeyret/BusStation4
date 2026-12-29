@@ -5,22 +5,24 @@ var fps := ""
 var score := ""
 var distance := ""
 var unit := ""
+var _pulse := 0.0
 var _progress := 0.0
 var _coop := false
 var _benchmark := ""
 
 
-func refresh(points: String, metres: float, coop: bool, benchmark: String) -> void:
+func refresh(points: String, metres: float, coop: bool, benchmark: String, pulse := 0.0) -> void:
 	var m := maxi(0, floori(metres))
 	var next_unit := "m" if m < 1000 else "km"
 	var value := str(m) if m < 1000 else ("%d,%02d" % [floori(m / 1000.0), floori(m / 10.0) % 100])
 	var progress := ceilf((m % 1000) / 125.0) / 8.0
 	if score == points and distance == value and unit == next_unit and _coop == coop \
-			and _progress == progress and _benchmark == benchmark:
+			and _progress == progress and _benchmark == benchmark and _pulse == pulse:
 		return
 	score = points
 	distance = value
 	unit = next_unit
+	_pulse = pulse
 	_progress = progress
 	_coop = coop
 	_benchmark = benchmark
@@ -39,8 +41,13 @@ func _draw() -> void:
 		txt(distance + " " + unit, center, bottom - 69, 35, 700, PAPER, "c", -1, 150)
 		bar(center - 60, bottom - 44, 120, 8, _progress, MINT, 8)
 	else:
-		txt(score, right - width("pts", 400, 43) - 9, 52, 58, 700, PAPER, "r", 4.5, 490)
-		txt("pts", right, 53, 43, 400, PAPER, "r", 4)
+		var pivot := Vector2(right * 2.0, 104.0)
+		var stretch := Vector2(1.0 + 0.093 * _pulse, 1.0 + 0.136 * _pulse)
+		draw_set_transform(pivot * (Vector2.ONE - stretch), 0.0, stretch)
+		var color := PAPER.lerp(GOLD, 0.86 * _pulse)
+		txt(score, right - width("pts", 400, 43) - 9, 52, 58, 700, color, "r", 7, 490)
+		txt("pts", right, 53, 43, 400, PAPER, "r", 5.5)
+		draw_set_transform(Vector2.ZERO)
 		var metres_width: float = width(distance, 700, 45)
 		txt(distance, 32, bottom - 66, 45, 700, PAPER, "l", 4)
 		txt(unit, 40 + metres_width, bottom - 63, 37.5, 400, PAPER, "l", 3.5)

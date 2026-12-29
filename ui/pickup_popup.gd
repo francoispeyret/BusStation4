@@ -1,7 +1,7 @@
 extends TextureRect
 ## Une file par pilote, même quand un aimant distribue plusieurs objets.
 
-signal appeared(cue: String)
+signal appeared(cue: String, scored: bool)
 signal revealed(message: String, cue: String)
 
 const Pixel := preload("res://ui/pixel.gd")
@@ -95,13 +95,13 @@ func pending_notices() -> Array[Dictionary]:
 	return pending
 
 
-func enqueue(kind: String, rarity := "", message := "") -> bool:
+func enqueue(kind: String, rarity := "", message := "", scored := false) -> bool:
 	if not ICONS.has(kind):
 		return false
 	if not rarity.is_empty() and (not Reveal.COLORS.has(rarity) or kind not in Reveal.TILES):
 		return false
 	var cue := kind if rarity.is_empty() else "airstyle_" + rarity
-	_queue.append({"kind": kind, "cue": cue, "rarity": rarity, "message": message,
+	_queue.append({"kind": kind, "cue": cue, "rarity": rarity, "message": message, "scored": scored,
 		"duration": DURATION if rarity.is_empty() else Reveal.DURATION})
 	if _queue.size() == 1:
 		_start()
@@ -122,7 +122,7 @@ func _start() -> void:
 			_figures.text = _notice.left(separator)
 			_title.text = _notice.substr(separator + 3).get_slice(" · ", 0)
 			_figures.show()
-	appeared.emit(item.cue)
+	appeared.emit(item.cue, item.scored)
 
 
 func advance(dt: float, reduced_motion: bool) -> void:

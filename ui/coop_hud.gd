@@ -54,12 +54,17 @@ func _layout() -> void:
 		_airstyle[i].position = Vector2(72 if i == 0 else size.x - 704, 338)
 
 
-func show_driver(player: int, state, score: String, status: String, delta: float, reduced_motion: bool) -> void:
+func show_driver(player: int, state, score: String, status: String, delta: float, reduced_motion: bool,
+		pulse := 0.0) -> void:
 	var combo := "COMBO ×" + Combo.format_value(state.combo_hundredths)
 	if _combos[player] != combo:
 		_combos[player] = combo
 		queue_redraw()
-	_scores[player].text = score + " pts"
+	var label := _scores[player]
+	label.text = score + " pts"
+	label.pivot_offset = label.size * Vector2(float(player), 0.5)
+	label.scale = Vector2(1.0 + 0.093 * pulse, 1.0 + 0.136 * pulse)
+	label.self_modulate = Color.WHITE.lerp(GOLD, 0.86 * pulse)
 	_lives[player].update_lives(state.health, delta, not reduced_motion, state.bumper_health)
 	_airstyle[player].refresh(state, reduced_motion)
 	_effects[player].text = "Course terminée" if state.finished and status.is_empty() else status

@@ -230,6 +230,21 @@ func _test() -> void:
 	_check(notices.scale == Vector2.ONE and notices.rotation == 0 and notices.modulate.a > 0.99, "Animation réduite par fondu")
 	notices.advance(1.0)
 	_check(not notices.visible and notices.text.is_empty(), "Fin de la file")
+	notices.reduced_motion = false
+	notices.push_notice("Ticket · +126 pts")
+	notices.push_notice("Saut · +110 pts")
+	for i in 2:
+		notices.advance(0.07)
+		_check(notices.scale.y > 1.14 and notices.pivot_offset == notices.size * 0.5,
+			"Chaque annonce de score rebondit dès son apparition, y compris dans la file")
+		notices.advance(0.2)
+		_check(notices.scale == Vector2.ONE, "Le rebond se termine avant la lecture")
+		notices.advance(0.85)
+	notices.reduced_motion = true
+	notices.push_notice("Ticket · +126 pts")
+	notices.advance(0.07)
+	_check(notices.scale == Vector2.ONE, "Le mode réduit supprime le rebond de score")
+	notices.reset_notices()
 	var long_notice := "Fusée · Cœurs protégés sur 400 m puis 2 s"
 	notices.push_notice(long_notice, "rocket")
 	notices.push_notice("Turbo", "boost")

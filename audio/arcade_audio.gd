@@ -40,6 +40,8 @@ const SNOWPLOW_ID := "snowplow"
 const SURFER_ID := "surfer"
 const JACKIE_ID := "jackie_tuning"
 const MASTER_GAIN := 0.45
+const MOCHI := preload("res://audio/mochi.res")
+const SCORE_GAIN := 0.30
 const BOSS_MUSIC_GAIN := 0.34
 const SURFER_WAVES_GAIN := 0.18
 const BOSS_VOICE_PITCHES := [1.0, 0.86, 0.96, 1.08, 0.89, 1.02, 0.83]
@@ -48,6 +50,8 @@ var motor := AudioStreamPlayer.new()
 var rocket := AudioStreamPlayer.new()
 var cue := AudioStreamPlayer.new()
 var _tones := EffectPlayer.new()
+var _last_score_frame := -1
+var _last_score_sample: AudioStreamWAV
 var boss_music := AudioStreamPlayer.new()
 var alien_flight := AudioStreamPlayer.new()
 var spider_cannon := AudioStreamPlayer.new()
@@ -237,7 +241,31 @@ func play_cue(stream: AudioStream) -> void:
 	cue.play()
 
 
-func play_pickup(kind: String) -> void:
+func play_score_gain(rank: int, points: int) -> void:
+	_play_score(&"large" if points >= 110 else &"normal", rank)
+
+
+func play_score_finish(rank: int) -> void:
+	_play_score(&"finish", rank)
+
+
+func _play_score(kind: StringName, rank: int) -> void:
+	var samples: Array = MOCHI.get_meta(kind)
+	var sample: AudioStreamWAV = samples[clampi(rank, 1, samples.size()) - 1]
+	# Deux bus peuvent repartir du quai ensemble. Éviter de doubler le même son.
+	var frame := Engine.get_physics_frames()
+	if _last_score_frame == frame and _last_score_sample == sample:
+		return
+	_last_score_frame = frame
+	_last_score_sample = sample
+	# Banque au niveau d’origine. Le lecteur applique déjà MASTER_GAIN avant le bus Effets.
+	_tones.play_sample(sample, linear_to_db(SCORE_GAIN / MASTER_GAIN))
+
+
+func play_pickup(kind: String, scored := false) -> void:
+	# Les gains ont déjà leur son au contact, même si l’icône attend dans la file.
+	if scored:
+		return
 	# Remplacer le bip de mise en réserve. Les effets gardent leur timbre
 	# et les récompenses AIRSTYLE ont déjà un jingle par rareté.
 	if kind in Run.SPELLS:
@@ -355,11 +383,6 @@ func _dialogue_sample(boss_id: String) -> AudioStream:
 		Gwen.ID:
 			return _samples["gwen_dialogue_voice"]
 	return _samples["boss_dialogue_voice"]
-
-
-func play_spin(completed: int) -> void:
-	# Monter jusqu’à la quatrième figure sans rendre les longues séries stridentes.
-	_tones.play_sample(_samples["spin"], 0.0, [1.0, 1.125, 1.25, 1.5][mini(completed, 3)])
 
 
 func set_suspended(suspended: bool) -> void:

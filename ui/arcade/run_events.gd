@@ -9,6 +9,11 @@ var _pending_radar := Vector2.INF
 var _shared_boss_events: Dictionary[String, bool] = {}
 
 
+func _ready() -> void:
+	%ScoreGains.gain_started.connect(%Audio.play_score_gain)
+	%ScoreGains.series_finished.connect(%Audio.play_score_finish)
+
+
 func reset() -> void:
 	%Notice.reset_notices()
 	for popup in %HUD.pickups:
@@ -67,10 +72,9 @@ func present(state: Run, kind: String, points: int, prefix := "",
 		stop_engine_on_crash := true, unlocked := PackedStringArray()) -> void:
 	if points > 0:
 		%ScoreGains.add_gain(state, points)
-	if kind == "dodge":
-		return
-	if kind == "spin":
-		%Audio.play_spin(state.airstyle_count)
+	elif points < 0:
+		%ScoreGains.discard(state)
+	if kind in ["dodge", "spin", "radar_clear"]:
 		return
 	var popup: PickupPopup = %HUD.pickups[state.player_index]
 	if kind == "airstyle":
@@ -82,7 +86,7 @@ func present(state: Run, kind: String, points: int, prefix := "",
 	var boss_id := state.boss.id if state.boss != null else ""
 	# « jump » désigne un tremplin, « jump_stored » le sort ramassé.
 	var pickup := "jump" if kind == "jump_stored" else kind
-	var illustrated := kind != "jump" and popup.enqueue(pickup)
+	var illustrated := kind != "jump" and popup.enqueue(pickup, "", "", points > 0)
 	if not illustrated and kind != "speeding":
 		%Audio.effect(kind, boss_id, stop_engine_on_crash)
 	var caption := Captions.describe(state, kind, points, unlocked)

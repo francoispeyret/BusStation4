@@ -28,7 +28,6 @@ func _ready() -> void:
 	Pixel.label(%FpsCounter, 18, 600, Pixel.PAPER, 5)
 	%FpsCounter.scale = Vector2.ONE * Pixel.UI_SCALE
 	%FpsCounter.pivot_offset = %FpsCounter.size
-	Pixel.label(%Notice, 46, 600, Pixel.PAPER, 9)
 	resized.connect(_fit)
 	_fit()
 
@@ -79,7 +78,10 @@ func refresh(state: Run, dt: float, driving: bool, session: CoopSession, _career
 	var dialogue: bool = state.phase == "boss_dialogue" and driving
 	_update_boss(state, dt, driving)
 	%BossPanel.position.x = (%Readings.size.x - %BossPanel.size.x) * 0.5 if coop else 64.0
-	%Readings.refresh(CareerUI.format_stat(state.score), state.distance, coop, benchmark_label)
+	var solo := driving and not coop
+	var points: int = %ScoreGains.displayed_score(state) if solo else state.score
+	var pulse: float = %ScoreGains.score_pulse(state) if solo else 0.0
+	%Readings.refresh(CareerUI.format_stat(points), state.distance, coop, benchmark_label, pulse)
 	%Readings.self_modulate.a = 0.0 if dialogue else 1.0
 	%Status.visible = not (coop or benchmarking or dialogue)
 	%Combo.visible = %Status.visible
@@ -111,7 +113,9 @@ func refresh(state: Run, dt: float, driving: bool, session: CoopSession, _career
 func show_drivers(session: CoopSession, dt: float, driving: bool, reduced: bool) -> void:
 	for player: Run in session.race.players:
 		var status := Status.describe(player, driving, session.mode, gamepad_ui)
-		%CoopHUD.show_driver(player.player_index, player, CareerUI.format_stat(player.score), status, dt, reduced)
+		var points: int = %ScoreGains.displayed_score(player) if driving else player.score
+		var pulse: float = %ScoreGains.score_pulse(player) if driving else 0.0
+		%CoopHUD.show_driver(player.player_index, player, CareerUI.format_stat(points), status, dt, reduced, pulse)
 		%CoopHUD.show_stop(player, status, session.mode, gamepad_ui, %Road)
 
 

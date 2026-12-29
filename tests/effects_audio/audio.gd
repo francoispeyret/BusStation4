@@ -12,7 +12,7 @@ func check_samples(sound: Audio) -> void:
 	_check(sound.rocket.playing, "Boucle de fusée")
 	for kind in ["spell_magnet", "spell_super_magnet"]:
 		_check(is_equal_approx(sound._samples[kind].get_length(), 3.0), "Trois secondes de son pour " + kind)
-	for kind in ["pothole", "cone", "barrier", "oil", "repair", "boost", "spin", "lap", "toll_barrier", "toll_easy", "toll_hard"]:
+	for kind in ["pothole", "cone", "barrier", "oil", "repair", "boost", "lap", "toll_barrier", "toll_easy", "toll_hard"]:
 		var wav: AudioStreamWAV = sound._samples[kind]
 		_check(wav.get_length() > 0.17 and not wav.data.is_empty(), "Synthèse de " + kind)
 	for kind in ["spell_stored", "pickup_popup"]:
@@ -23,6 +23,7 @@ func check_samples(sound: Audio) -> void:
 			peak = maxi(peak, absi(pcm.decode_s16(byte)))
 		_check(sample.loop_mode == AudioStreamWAV.LOOP_DISABLED and sample.get_length() < 0.30 and peak >= 7000,
 			"Le signal de ramassage %s est bref et ressort du bruit du moteur." % kind)
+	_check_mochi(sound)
 	sound.play_pickup("jump")
 	var stored: AudioStreamWAV = sound._samples["spell_stored"]
 	for kind: String in Run.SPELLS:
@@ -37,6 +38,41 @@ func check_samples(sound: Audio) -> void:
 	_check(sound.motor.stream_paused and sound.rocket.stream_paused and sound._tones.stream_paused,
 		"Suspension des boucles et des bruitages de ramassage")
 	sound.set_suspended(false)
+
+
+func _check_mochi(sound: Audio) -> void:
+	for kind in [&"normal", &"large", &"finish"]:
+		var bank: Array = Audio.MOCHI.get_meta(kind)
+		_check(bank.size() == 10, "Dix niveaux de crescendo pour " + kind)
+		for sample: AudioStreamWAV in bank:
+			_check(sample.stereo and sample.format == AudioStreamWAV.FORMAT_16_BITS
+				and sample.loop_mode == AudioStreamWAV.LOOP_DISABLED and is_equal_approx(sample.get_length(), 0.5),
+				"Échantillon Mochi stéréo sans boucle pour " + kind)
+	var normal: Array = Audio.MOCHI.get_meta(&"normal")
+	var low := _attack(normal.front())
+	var high := _attack(normal.back())
+	_check(high.x > low.x and high.y > low.y * 2.0, "Le crescendo monte en volume et en hauteur")
+	_check(is_equal_approx(Audio.SCORE_GAIN, 0.30), "Mochi utilise 30 % du niveau d’origine")
+	sound.play_score_gain(1, 10)
+	_check(sound._last_score_sample == normal.front(), "Premier son de série")
+	sound.play_score_gain(100, 110)
+	_check(sound._last_score_sample == Audio.MOCHI.get_meta(&"large").back(), "Gros gain au plafond de la série")
+	sound.play_score_finish(100)
+	_check(sound._last_score_sample == Audio.MOCHI.get_meta(&"finish").back(), "La conclusion suit le rang atteint")
+
+
+func _attack(sample: AudioStreamWAV) -> Vector2:
+	# Énergie et passages par zéro du canal gauche avant le second coup de maillet.
+	var pcm := sample.data
+	var result := Vector2.ZERO
+	var previous := 0
+	for i in range(roundi(sample.mix_rate * 0.06)):
+		var value := pcm.decode_s16(i * 4)
+		result.x += value * value
+		if previous <= 0 and value > 0:
+			result.y += 1
+		previous = value
+	return result
 
 
 func check_shutdown(sound: Audio) -> void:

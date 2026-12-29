@@ -61,6 +61,12 @@ Une sauvegarde conserve le réglage de chaque bus au moment de la course. En sol
 
 Au départ, à la sortie du quai et quand vous reprenez le volant après le dialogue ou la défaite d’un boss, vous bénéficiez de **50 m de protection** contre les dégâts. Le compteur diminue avec les mètres conduits, y compris si vous avez désactivé les animations. Les glissades, les panneaux STOP et les radars restent actifs.
 
+## Gains de points
+
+Les gains rapprochés s’additionnent dans un même montant doré à côté du bus. Les chiffres rebondissent à chaque gain et le son devient de plus en plus aigu, jusqu’au dixième gain. Après 1,05 seconde sans gain, la série se termine. En coop, chaque pilote a son propre cumul.
+
+Les points sont acquis dès le contact. Le compteur rejoint progressivement le total pendant que vous roulez. Avec les animations réduites, les montants s’affichent directement, sans rebond ni étincelles.
+
 ## Motifs de route
 
 La route combine **100 motifs** de cinq à dix rangées, en solo et en coop. Le [guide illustré des 80 motifs d’origine](docs/motifs-de-route.pdf) montre les premiers tracés avant l’ajout des tremplins et des barrages. Les huit derniers motifs sont exclus du tirage suivant, y compris en miroir.
@@ -272,7 +278,7 @@ En coop locale, les deux pilotes jouent avec les pouvoirs du profil actif. En LA
 
 ### Sorts et effets
 
-Quand vous ramassez un objet, son icône glisse depuis la gauche et se place au-dessus du kilométrage. Un bref signal sonore accompagne son arrivée. En coop, les icônes de **J1** apparaissent au même endroit et celles de **J2** arrivent par la droite, à la même hauteur. Les deux pilotes peuvent voir leurs gains en même temps. Pour chacun, les icônes se succèdent dans l’ordre du ramassage.
+Quand vous ramassez un objet, son icône glisse depuis la gauche et se place au-dessus du kilométrage. Le son du gain se déclenche au ramassage, même si une autre icône est encore visible. En coop, les icônes de **J1** apparaissent au même endroit et celles de **J2** arrivent par la droite, à la même hauteur. Les deux pilotes peuvent voir leurs gains en même temps. Pour chacun, les icônes se succèdent dans l’ordre du ramassage.
 
 Les récompenses **AIRSTYLE** apparaissent du même côté que les objets ramassés. Leur animation dure **2,5 secondes**. Un nuage de fumée laisse place à une explosion de la couleur du gain, accompagnée du son de sa rareté. La silhouette du pouvoir prend ses couleurs et un reflet la traverse. Le pouvoir est acquis dès l’atterrissage. Avec les animations réduites, les objets ramassés apparaissent en fondu et les récompenses AIRSTYLE sont visibles immédiatement.
 

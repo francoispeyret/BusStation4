@@ -1,5 +1,6 @@
 extends Label
 
+const Pixel := preload("res://ui/pixel.gd")
 const DURATION := 1.12
 const MAX_DURATION := 2.8
 const FADE_IN := 0.08
@@ -50,6 +51,7 @@ const COLORS := {
 
 var reduced_motion := false
 var _queue: Array[Dictionary] = []
+var _score_notice := false
 var _elapsed := 0.0
 var _duration := DURATION
 
@@ -75,6 +77,7 @@ func reset_notices() -> void:
 	_queue.clear()
 	_elapsed = 0.0
 	text = ""
+	scale = Vector2.ONE
 	hide()
 
 func snapshot(pending: Array[Dictionary] = []) -> Dictionary:
@@ -106,9 +109,16 @@ func _show_first() -> void:
 	text = _queue[0].message
 	_duration = clampf(text.length() * 0.055, DURATION, MAX_DURATION)
 	var accent: Color = COLORS.get(_queue[0].kind, Color("#ff9b84"))
-	add_theme_color_override("font_color", accent)
+	_score_notice = text.ends_with(" pts")
+	Pixel.label(self, 58 if _score_notice else 46, 600, accent, 18 if _score_notice else 9)
 
 
 func _animate() -> void:
+	# Le rebond démarre à la présentation, même pour une annonce mise en file.
+	var bump := 0.0
+	if not reduced_motion and _score_notice:
+		bump = 0.15 * smoothstep(0.0, 0.07, _elapsed) * (1.0 - smoothstep(0.07, 0.245, _elapsed))
+		pivot_offset = size * 0.5
+	scale = Vector2(1.0 + 0.8 * bump, 1.0 + bump)
 	var fade_in := 1.0 if reduced_motion else smoothstep(0.0, FADE_IN, _elapsed)
 	modulate.a = fade_in * (1.0 - smoothstep(_duration - FADE_OUT, _duration, _elapsed))
