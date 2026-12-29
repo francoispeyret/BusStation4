@@ -65,7 +65,7 @@ func _objectives() -> void:
 func _legacy_objectives() -> void:
 	var previous := profiles.open_store(0)
 	previous.complete_quest("distance_10000")
-	previous.unlock_powers(["super_shield", "snowflake", "alien", "super_magnet", "super_saw", "mega_eagle"])
+	previous.unlock_powers(["super_shield", "snowflake", "alien", "super_magnet", "super_saw", "mega_eagle", "super_hen"])
 	options.switch_profile(previous)
 	_check(options.completed_quests.has_all(["distance_2000", "distance_5000", "all_rare"])
 		and not options.completed_quests.has("all_epic"), "Anciens paliers et collection rare, sans les épiques")

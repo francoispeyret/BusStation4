@@ -139,9 +139,9 @@ Les **38 premiers objectifs distincts** rapportent chacun un point à dépenser 
 | Pouvoirs · 4 figures | Terminer 4 figures pendant un même vol. Un double saut compte comme un seul vol. |
 | Pouvoirs · 6 figures | Terminer 6 figures pendant un même vol valide aussi le palier de 4. La série se termine à l’atterrissage. |
 | Pouvoirs · AIRSTYLE | Obtenir 30 pouvoirs à la réception de figures, toutes raretés confondues. |
-| Pouvoirs · AIRSTYLE épique | Obtenir 10 pouvoirs épiques (ULTRA ou GIGA). Chacun compte aussi parmi les 30 pouvoirs. |
-| Pouvoirs · collection rare | Débloquer les 7 pouvoirs rares du Hangar. La fusée est disponible dès le départ. |
-| Pouvoirs · collection épique | Débloquer les 10 pouvoirs épiques du Hangar, GIGA aigle compris. |
+| Pouvoirs · AIRSTYLE épique | Obtenir 10 pouvoirs épiques à la réception de figures. Chacun compte aussi parmi les 30 pouvoirs. |
+| Pouvoirs · collection rare | Débloquer les 8 pouvoirs rares du Hangar. La fusée est disponible dès le départ. |
+| Pouvoirs · collection épique | Débloquer les 11 pouvoirs épiques du Hangar, MÉGA poule et GIGA aigle compris. |
 | Distance | Parcourir 2, 5, 10, 20, 50 puis 100 km en une course. Chaque palier est un objectif distinct. Les téléportations ne comptent pas. |
 | Véhicules percutés | Percuter 5 puis 15 véhicules en une course. Les motos, les véhicules en panne et les chocs absorbés par une protection comptent aussi. |
 | Longueur d’un saut | Parcourir 50 puis 100 m en un seul saut. Les relances en vol prolongent le saut. Le warp, le ballon rouge et l’OVNI ne rapportent aucun mètre de saut. |
@@ -158,7 +158,7 @@ Une notification en bas à droite annonce chaque réussite et le bilan de fin de
 | Poste | Talents |
 | --- | --- |
 | Pneus | **Esquive** passe de 0,5 à 1 voie en cinq rangs de 0,1 voie. **Tout-terrain** compense jusqu’à 30 km/h de ralentissement sur le bas-côté et **Hydrophobe** réduit la durée des glissades sur l’eau jusqu’à 30 %. |
-| Compresseur et ressort | **Petit combo** donne accès au premier tirage dès deux figures. **Grand combo** donne accès au second dès trois figures, avec 5 % de chances de gagner un ULTRA si vous en avez débloqué. **ULTRA combo** garantit un ULTRA débloqué dès cinq figures en un même vol. |
+| Compresseur et ressort | **Petit combo** donne accès au premier tirage dès deux figures. Avec **Grand combo**, trois figures donnent 5 % de chances de gagner un pouvoir épique déjà débloqué, sauf le GIGA. **ULTRA combo** garantit ce gain dès cinq figures en un même vol. |
 | Moteur | **Vitesse max.** relève le plafond du régulateur de 90 à 140 km/h en dix rangs. **Fusée** ajoute une chance sur vingt de trouver une fusée par tour éligible. **Toujours plus haut** ajoute 10 % de hauteur et de durée par rang aux sauts et aux relances en vol, jusqu’à 30 %. |
 | Sièges | La file commence avec une place. Les deux rangs de **Capacité** permettent de garder deux puis trois pouvoirs. **Permutation** envoie le premier pouvoir en fin de file avec **Tab** ou **Y / triangle**. **Accès direct** permet de choisir un pouvoir avec les touches **1 à 3**. Sur clavier partagé, J2 utilise **Retour arrière** pour permuter et **7 à 9** pour choisir. |
 
@@ -265,7 +265,7 @@ Chaque victoire débloque les pouvoirs associés pour votre profil, même si vou
 
 | Première disponibilité | Pouvoirs |
 | --- | --- |
-| Dès le départ | Ressort, amortisseur, ballon rouge, pare-choc gris, aimant, fusée et saut |
+| Dès le départ | Ressort, amortisseur, ballon rouge, pare-choc gris, aimant, fusée, saut et poule |
 | Tour 11, après le taxi | Bouclier et vélo |
 | Tour 21, après le chasse-neige | Flocon |
 | Tour 31, après l’Alien | OVNI, warp et double saut |
@@ -277,8 +277,8 @@ Pour les paliers suivants, battez **les huit adversaires distincts dans une mêm
 
 | Difficulté finale | Pouvoirs supplémentaires |
 | --- | --- |
-| Plus de 50 % | SUPER aimant, vélo, aigle, scie, ressort et bouclier |
-| Plus de 100 % | MÉGA aigle et les huit ULTRA autres que l’aigle |
+| Plus de 50 % | SUPER aimant, vélo, aigle, scie, ressort, bouclier et poule |
+| Plus de 100 % | MÉGA aigle, MÉGA poule et les huit ULTRA autres que l’aigle |
 | Plus de 150 % | ULTRA aigle et GIGA aigle |
 
 En coop locale, les deux pilotes jouent avec les pouvoirs du profil actif. En LAN, l’hôte fournit les pouvoirs de départ. Chaque joueur conserve les déblocages obtenus ensemble. Une sauvegarde reprend avec les pouvoirs et les victoires de la course enregistrée. Les modes de test ne modifient pas le profil.
@@ -305,6 +305,7 @@ La **fusée** attend elle aussi votre signal. Elle propulse les deux bus sur 400
 | Vélo et SUPER vélo | Le vélo retombe 50 m plus loin sur une largeur de deux voies. Le SUPER vélo balaie une voie sur 100 m en épargnant les bonus et les pare-chocs. |
 | Scie et SUPER scie | La scie rebondit sur les bords de la chaussée. La SUPER scie lance deux lames à 45° de chaque côté. |
 | Aigles | L’aigle poursuit une cible. Le SUPER aigle bleu peut toucher trois cibles à la suite et le MÉGA aigle de feu jusqu’à cinq. |
+| Poule et SUPER poule | La poule lance un œuf de Pâques et la SUPER poule en lance trois. Elles visent un point à 30 m devant vous. Les œufs détruisent les obstacles les plus proches dans un rayon de 15 m autour de ce point, à raison d’un obstacle par œuf. Roulez sur l’œuf pour gagner un pouvoir rare (95 %) ou épique (5 %). |
 | Aimant et SUPER aimant | Pendant 3 s, l’aimant suit le bus et attire les bonus dans un cercle de cinq voies de diamètre. En coop, les pilotes les reçoivent à tour de rôle, en commençant par le lanceur. Les sorts en trop disparaissent. Le SUPER aimant retire aussi les obstacles et les véhicules. |
 | Flocon et OVNI | Le flocon lance un chasse-neige qui dégage 80 m sur deux voies de large. Il reste dans l’axe du bus au moment du lancement. L’OVNI dépose les pilotes en fin de tour, hors combat. Vous pouvez tirer depuis la soucoupe. Un autre type de sort interrompt le transport des deux bus. |
 
@@ -312,7 +313,9 @@ Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à l
 
 ### Sorts épiques
 
-Les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Dès quatre figures en un saut, vous avez 5 % de chances de gagner un ULTRA de puissance 5, même s’il est verrouillé. Si vous avez [débloqué](#débloquer-les-pouvoirs) des ULTRA, l’un d’eux est garanti dès six figures, ou dès cinq avec **ULTRA combo**. Dès huit figures, le GIGA aigle de puissance 10 a la priorité si vous l’avez débloqué. Ces sorts attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
+Gagnez des sorts épiques en [AIRSTYLE](#récompenses-airstyle) ou en ramassant des **œufs de Pâques**. Les œufs peuvent vous donner un pouvoir encore verrouillé sans le débloquer dans le Hangar. Seul le GIGA aigle reste réservé aux séries de huit figures ou plus.
+
+Ces sorts attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
 
 | Sort | Effet |
 | --- | --- |
@@ -325,6 +328,7 @@ Les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle
 | ULTRA lapin | Pendant 10 s, **Lancer un sort** utilise le prochain pouvoir ou vous fait rebondir si le toit est vide. Utilisez **Frein + Lancer un sort** pour rebondir sans toucher à la réserve. Le ressort est inclus. Les relances en vol prolongent votre série sans multiplier les points de décollage. |
 | ULTRA fennec | Un brouillard de sable enveloppe la route pendant 5 s. Le cyclone large de deux voies et demie emporte les obstacles et les véhicules à moins de 10 m du bus. |
 | ULTRA baleine | La baleine glisse sur 150 m entre deux déferlantes. Elle laisse les bonus et les tremplins en place et remplace chaque obstacle par une flaque d’eau. |
+| MÉGA poule | La poule survole la route pendant 10 s et lance 20 œufs à 30 m devant vous, sur des voies choisies au hasard. Ils détruisent les obstacles touchés. Chaque œuf ramassé donne un pouvoir rare (75 %) ou épique (25 %). |
 | GIGA aigle | Un griffon géant porte un nain qui abat son marteau et foudroie les ennemis pendant 5 s. |
 
 ### Figures en vol
@@ -347,13 +351,15 @@ Enchaînez des figures pendant **un même saut** pour gagner un pouvoir à l’a
 | Figures terminées | Commun | Peu commun | Rare | Épique |
 | --- | ---: | ---: | ---: | ---: |
 | 3 | 75 % | 25 % | 0 % | 0 % |
-| 4 ou 5 | 20 % | 60 % | 15 % | 5 % (un ULTRA au hasard) |
-| 6 ou 7 | 0 % | 0 % | 0 % | Un ULTRA au hasard |
+| 4 ou 5 | 20 % | 60 % | 15 % | 5 % |
+| 6 ou 7 | 0 % | 0 % | 0 % | Un ULTRA ou la MÉGA poule |
 | 8 et plus | 0 % | 0 % | 0 % | GIGA aigle |
 
-À **quatre ou cinq figures**, le tirage à 5 % inclut les neuf ULTRA. Gagner un pouvoir verrouillé permet de le lancer une fois et laisse sa fiche verrouillée dans le Hangar. Aux paliers garantis, le jeu choisit parmi vos ULTRA débloqués tant que le GIGA est indisponible. Si vous n’avez encore aucun pouvoir épique, vous gardez 5 % de chances de recevoir un ULTRA et obtenez un pouvoir rare dans les autres cas à ces paliers.
+À **quatre ou cinq figures**, le tirage à 5 % inclut les neuf ULTRA, même verrouillés, et la MÉGA poule si vous l’avez débloquée. Gagner un pouvoir verrouillé permet de le lancer une fois et laisse sa fiche verrouillée dans le Hangar.
 
-En solo et en coop, **Petit combo** abaisse le premier seuil de trois à deux figures et **Grand combo** abaisse le deuxième de quatre à trois. À trois figures, le tirage ULTRA de Grand combo exige toujours d’avoir débloqué au moins un ULTRA. **ULTRA combo** abaisse le seuil garanti de six à cinq figures. Le GIGA reste à huit figures.
+Dès **six figures**, vous gagnez un pouvoir parmi les ULTRA et la MÉGA poule que vous avez débloqués. Dès **huit figures**, le GIGA aigle a la priorité si vous l’avez débloqué. Si vous n’avez encore aucun pouvoir épique, vous gardez 5 % de chances de recevoir un ULTRA et obtenez un pouvoir rare dans les autres cas à ces paliers.
+
+En solo et en coop, **Petit combo** abaisse le premier seuil de trois à deux figures et **Grand combo** abaisse le deuxième de quatre à trois. À trois figures, seuls les ULTRA et la MÉGA poule déjà débloqués participent au tirage épique. **ULTRA combo** abaisse le seuil garanti de six à cinq figures. Le GIGA reste à huit figures.
 
 Seul le meilleur palier compte. Les ailes qui apparaissent à l’atterrissage annoncent la rareté du gain, du vert menthe au bleu puis au violet et à l’or.
 

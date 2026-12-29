@@ -3,7 +3,9 @@ extends Node2D
 
 const SMOKE := preload("res://assets/pickups/airstyle_smoke.svg")
 const MASKS := preload("res://assets/pickups/airstyle_masks.png")
-# Planche de 8 × 4 silhouettes de 256 px. Le gris à 50 % marque le contour
+const HEN_MASKS := preload("res://assets/pickups/hen_masks.svg")
+const HEN_TILES := ["hen", "super_hen", "mega_hen"]
+# Planches de silhouettes de 256 px. Le gris à 50 % marque le contour
 # du pouvoir dans son icône de 512 px, avec une marge de 8 px pour l’encrage.
 const TILES := [
 	"spring", "shield", "bumper", "gwen_eagle", "bike", "surfer_ball", "jump", "balloon",
@@ -34,15 +36,23 @@ var _age := 0.0
 func _init() -> void:
 	show_behind_parent = true
 	paint.shader = preload("res://ui/airstyle_reveal.gdshader")
-	paint.set_shader_parameter("masks", MASKS)
 	_burst.draw.connect(_draw_burst)
 	add_child(_burst)
 	hide()
 
 
+static func has_mask(kind: String) -> bool:
+	return kind in TILES or kind in HEN_TILES
+
+
 func start(kind: String, rarity: String) -> void:
-	var tile := TILES.find(kind)
-	paint.set_shader_parameter("tile", Vector2(tile % 8, floorf(tile / 8.0)))
+	var hen := kind in HEN_TILES
+	var atlas := HEN_MASKS if hen else MASKS
+	var tile := HEN_TILES.find(kind) if hen else TILES.find(kind)
+	var grid := atlas.get_size() / 256.0
+	paint.set_shader_parameter("masks", atlas)
+	paint.set_shader_parameter("grid", grid)
+	paint.set_shader_parameter("tile", Vector2(tile % int(grid.x), floorf(tile / grid.x)))
 	_accent = COLORS[rarity]
 	_burst.queue_redraw()
 

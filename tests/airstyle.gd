@@ -260,16 +260,16 @@ func _draws() -> void:
 			_check(run.spell_queue == [run.airstyle_reward], "Le sort rejoint le toit")
 		else:
 			_check(run.spell_queue.is_empty(), "Un effet automatique n’occupe aucun socle")
-	_check(seen.size() == 31 and seen.has_all(Run.ULTRA_SPELLS) and not seen.has(Run.EpicSpell.GIGA)
+	_check(seen.size() == 34 and seen.has_all(Run.EPIC_REWARDS) and not seen.has(Run.EpicSpell.GIGA)
 		and not seen.has("hypnosis") and not seen.has("shock_absorber"),
-		"À quatre ou cinq figures, les 22 pouvoirs non épiques et les neuf ULTRA sont accessibles")
+		"À quatre ou cinq figures, les 24 pouvoirs non épiques et les dix épiques hors GIGA sont accessibles")
 	seen.clear()
 	for i in 200:
 		run.spells.clear()
 		run.jumps.grant_airstyle(6 + i % 2)
 		seen[run.airstyle_reward] = true
-		_check(run.airstyle_reward in Run.ULTRA_SPELLS, "Une récompense ULTRA garantie")
-	_check(seen.size() == 9, "Tous les ULTRA peuvent être gagnés")
+		_check(run.airstyle_reward in Run.EPIC_REWARDS, "Une récompense épique garantie")
+	_check(seen.size() == 10, "Tous les ULTRA et la MÉGA poule peuvent être gagnés")
 	for figures in [8, 9, 15]:
 		run.spells.clear()
 		run.jumps.grant_airstyle(figures)
@@ -311,8 +311,8 @@ func _resume() -> void:
 		var lucky := _run(15) # Le premier tirage vaut 100.
 		lucky.jumps.grant_airstyle(figures)
 		var restored := Snapshot.decode(Snapshot.encode(lucky))
-		_check(restored != null and restored.airstyle_rarity == "EPIC" and restored.airstyle_reward in Run.ULTRA_SPELLS
-			and restored.spell_queue == [lucky.airstyle_reward], "Reprise d’un ULTRA gagné à %d figures" % figures)
+		_check(restored != null and restored.airstyle_rarity == "EPIC" and restored.airstyle_reward in Run.EPIC_REWARDS
+			and restored.spell_queue == [lucky.airstyle_reward], "Reprise d’un épique gagné à %d figures" % figures)
 		lucky.airstyle_figures = 3
 		_check(Snapshot.decode(Snapshot.encode(lucky)) == null, "Refus d’un ULTRA à trois figures")
 		lucky.airstyle_figures = figures
@@ -343,7 +343,7 @@ func _resume() -> void:
 func _coop() -> void:
 	var race := Coop.new()
 	# Reproduire le tirage du warp avec tous les pouvoirs peu communs débloqués.
-	race.start(230, false, ["warp", "super_spring", "double_jump", Run.AttackSpell.SAW, "super_bike", "super_eagle"])
+	race.start(9, false, ["warp", "super_spring", "double_jump", Run.AttackSpell.SAW, "super_bike", "super_eagle"])
 	_quiet(race.camera_run())
 	var start := Run.Road.metres_at_z(race.camera_run().course_z())
 	for player in race.players:

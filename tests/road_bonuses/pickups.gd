@@ -70,7 +70,7 @@ func _test_loot_weights() -> void:
 		"Les ressorts et SUPER ressorts sont plus fréquents que les amortisseurs et doubles sauts")
 	for kind: String in Run.EPIC_SPELLS:
 		_check(not counts.has(kind) and run.spawns.roll_loot(200.0, [kind]).is_empty()
-			and not run.spawns.add_object(0.0, 25.0, kind), "%s reste réservé à AIRSTYLE" % kind)
+			and not run.spawns.add_object(0.0, 25.0, kind), "Pas d’apparition directe de %s sur la route" % kind)
 	_check(counts.size() == Run.LOOT_WEIGHTS.size(), "Le tirage peut fournir tous les bonus de route")
 	var total_weight := 0
 	for weight: int in Run.LOOT_WEIGHTS.values():

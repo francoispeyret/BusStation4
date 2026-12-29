@@ -5,6 +5,7 @@ extends RefCounted
 const Career := preload("res://arcade/career.gd")
 const Attack := preload("res://arcade/attack_spell.gd")
 const Epic := preload("res://arcade/epic_spell.gd")
+const Hen := preload("res://arcade/hen_spell.gd")
 
 const AFTER_BOSS := {
 	"nyc_taxi": {"lap": 11, "kinds": ["shield", Attack.BIKE]},
@@ -15,8 +16,8 @@ const AFTER_BOSS := {
 	"gwen": {"lap": 71, "kinds": [Attack.SAW, Attack.EAGLE]},
 }
 const AFTER_FINISH := {
-	50: ["super_magnet", Attack.SUPER_BIKE, Attack.SUPER_EAGLE, Attack.SUPER_SAW, "super_spring", "super_shield"],
-	100: [Attack.MEGA_EAGLE] + Epic.ULTRAS,
+	50: ["super_magnet", Attack.SUPER_BIKE, Attack.SUPER_EAGLE, Attack.SUPER_SAW, "super_spring", "super_shield", Hen.SUPER],
+	100: [Attack.MEGA_EAGLE, Hen.MEGA] + Epic.ULTRAS,
 	150: [Attack.ULTRA_EAGLE, Epic.GIGA],
 }
 

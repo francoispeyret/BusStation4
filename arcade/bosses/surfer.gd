@@ -274,7 +274,7 @@ func _landing_object(run, aim_lane: float, relative_z: float) -> Dictionary:
 	var nearest := {}
 	var nearest_distance := INF
 	for object: Dictionary in run.objects:
-		if object.get("collected", false):
+		if object.get("collected", false) or object.has("flight"):
 			continue
 		var depth: float = absf(relative_z - object.z)
 		if depth > 3.0:

@@ -27,11 +27,11 @@ func _check(condition: bool, message: String) -> void:
 
 
 func _check_replay() -> void:
-	# Depuis le rééquilibrage des ressorts, cette graine donne un turbo après la figure.
+	# Avec la poule dans le butin, cette graine donne une réparation après la figure.
 	# Le second passage redémarre la même instance avec une fusée encore active.
 	var expected := [
 		["oil", 0], ["spell_double_jump", 110], ["double_jump_again", 120],
-		["dodge", 12], ["spin", 63], ["boost", 130], ["spell_rocket", 0], ["dodge", 13],
+		["dodge", 12], ["spin", 63], ["repair", 91], ["spell_rocket", 0], ["dodge", 13],
 	]
 	var run := Run.new()
 	var events := []
@@ -50,7 +50,7 @@ func _check_replay() -> void:
 				run.request_dodge(1 if tick % 204 < 100 else -1)
 			run.step(0.025, 0.3 * sin(0.054 * tick), tick % 108 < 5, 1.0 if tick % 50 < 20 else 0.0)
 		_check(events == expected, "Ordre des contacts et récompenses au passage %d" % (attempt + 1))
-		_check(run.score == 606 and run.combo_hundredths == 130 and absf(run.distance - 158.020104) < 0.001,
+		_check(run.score == 566 and run.combo_hundredths == 130 and absf(run.distance - 157.232604) < 0.001,
 			"Distance, score et combo indépendants de la partie précédente")
 
 

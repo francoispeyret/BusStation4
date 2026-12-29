@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 
 uniform sampler2D masks : filter_linear, repeat_disable;
+uniform vec2 grid;
 uniform vec2 tile;
 uniform float zoom;
 uniform float reveal;
@@ -11,7 +12,7 @@ void fragment() {
 	vec2 uv = (UV - 0.5) / max(0.001, zoom) + 0.5;
 	// La distance au contour du pouvoir exclut l’étoile déjà imprimée sur l’icône.
 	vec2 cell = clamp(uv, vec2(0.002), vec2(0.998));
-	float mask = texture(masks, (tile + cell) / vec2(8.0, 4.0)).r;
+	float mask = texture(masks, (tile + cell) / grid).r;
 	float edge = clamp(fwidth(mask) * 0.55, 0.04, 0.19);
 	float opacity = smoothstep(0.25 - edge, 0.25 + edge, mask);
 	vec3 art = texture(TEXTURE, uv).rgb;

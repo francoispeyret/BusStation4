@@ -817,6 +817,7 @@ func _test_epic(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
 		driver.spawns.add_object(0.0, 25.0, "barrier")
 		driver._traffic.add_vehicle("car", -1, 0.0, 45.0)
 		driver.store_spell("ultra_cat")
+		driver.store_spell("mega_hen")
 		peer.race.players[1].store_spell("ultra_moth")
 	host.request_action("resume")
 	if not _check(await _until(func():
@@ -835,10 +836,27 @@ func _test_epic(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
 		return guest.paused), "pause des deux invocations"):
 		return false
 	var world := host.race.camera_run()
-	return _check(world.objects.is_empty() and world.traffic.is_empty() and not world.epic.shots.is_empty()
+	if not _check(world.objects.is_empty() and world.traffic.is_empty() and not world.epic.shots.is_empty()
 		and "ultra_moth" in host.race.players[1].epics
 		and Snapshot.encode_coop(host.race) == Snapshot.encode_coop(guest.race),
-		"Le chat et le sphynx effacent les mêmes cibles sur les deux postes")
+		"Le chat et le sphynx effacent les mêmes cibles sur les deux postes"):
+		return false
+	host.request_action("resume")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not guest.paused), "reprise pour la MÉGA poule"):
+		return false
+	host.tick(STEP, neutral.duplicate(), 1)
+	for frame in 38:
+		host.tick(STEP, neutral.duplicate())
+	host.request_action("pause")
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return guest.paused), "pause en plein lancer"):
+		return false
+	return _check(world.objects.size() == 2 and world.objects[1].has("flight")
+		and Snapshot.encode_coop(host.race) == Snapshot.encode_coop(guest.race),
+		"Mêmes voies et mêmes récompenses pour l’œuf au sol et l’œuf en vol")
 
 
 func _until(condition: Callable) -> bool:

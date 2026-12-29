@@ -15,9 +15,10 @@ const BIKE_WHEELBASE := 1.48
 # Les trois premiers aigles sont présentés ailes déployées, les épiques de face.
 const EAGLES := [Run.AttackSpell.EAGLE, Run.AttackSpell.SUPER_EAGLE, Run.AttackSpell.MEGA_EAGLE]
 const SAWS := Run.AttackSpell.SAWS
+const HEN_PICKUPS := [Run.HenSpell.HEN, Run.HenSpell.SUPER] + Run.HenSpell.EGGS
 const BONUS_PICKUPS := ["spring", "shock_absorber", "snowflake", "ghost", "bumper", "alien", "surfer_ball", "balloon",
 	"super_shield", "super_spring", "warp", "jump", "double_jump", "magnet", "super_magnet",
-	"bike", "super_bike"] + EAGLES + SAWS
+	"bike", "super_bike"] + EAGLES + SAWS + HEN_PICKUPS
 # Le même repère lumineux suit le pouvoir de la chaussée jusqu’au toit.
 const PICKUP_COLORS := {
 	"snowflake": Color("#19ceff"), "alien": Color("#4bfb74"), "balloon": Color("#ff5035"),
@@ -25,6 +26,8 @@ const PICKUP_COLORS := {
 	Run.AttackSpell.SAW: Color("#c1dfff"), Run.AttackSpell.EAGLE: Color("#ffc244"),
 	"super_saw": Color("#ff9e21"), "super_eagle": Color("#229bff"), "mega_eagle": Color("#ff5018"),
 	"bike": Color("#c2ff39"), "super_bike": Color("#ff41c6"),
+	"hen": Color("#ff536a"), "super_hen": Color("#03efff"), "mega_hen": Color("#ffcf16"),
+	"easter_egg": Color("#ff1a81"), "mega_egg": Color("#ffcf16"),
 	"jump": Color("#14ebff"), "double_jump": Color("#a970ff"),
 	"magnet": Color("#39cdff"), "super_magnet": Color("#ff4db6"),
 	"bumper": Color("#3dffcc"), "shield": Color("#57d1d1"), "super_shield": Color("#ffca20"),
@@ -85,6 +88,9 @@ static func model(kind: String, object: Dictionary = {}) -> Mesh:
 		speed_limit = int(object.get("speed_limit", Run.DEFAULT_RADAR_LIMIT))
 		key = "radar_%d_%d" % [lane_count, speed_limit]
 	if _models.has(key):
+		return _models[key]
+	if kind in HEN_PICKUPS:
+		_models[key] = EpicIcons.make(kind, PICKUP_COLORS[kind], _sign_paint)
 		return _models[key]
 	if kind in ["bike", "super_bike"]:
 		var roll := Basis(Vector3.BACK, 0.20) * Basis(Vector3.UP, -1.42)

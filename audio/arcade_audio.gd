@@ -110,6 +110,9 @@ func _install_sounds() -> void:
 	_samples["spell_super_eagle"] = _samples["spell_gwen_eagle"]
 	_samples["spell_mega_eagle"] = _samples["spell_gwen_eagle"]
 	_samples["spell_super_saw"] = _samples["spell_gwen_saw"]
+	_samples["spell_hen"] = _samples["epic_paw"]
+	_samples["spell_super_hen"] = _samples["double_jump_again"]
+	_samples["spell_mega_hen"] = _samples["spell_ultra_butterfly"]
 	_samples["rabbit_bounce"] = _samples["double_jump_again"]
 	_samples["shield_used"] = SHIELD_BREAK
 	_samples["bumper_used"] = SHIELD_BREAK

@@ -5,13 +5,13 @@ const Coop := preload("res://arcade/coop_run.gd")
 const Snapshot := preload("res://arcade/run_snapshot.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const Arcade := preload("res://arcade.tscn")
-const START := ["spring", "shock_absorber", "balloon", "bumper", "magnet", "rocket", "jump"]
+const START := ["spring", "shock_absorber", "balloon", "bumper", "magnet", "rocket", "jump", "hen"]
 const FIRST_LAP := {
 	11: ["shield", "bike"], 21: ["snowflake"], 31: ["alien", "warp", "double_jump"],
 	41: ["surfer_ball"], 51: ["hypnosis"], 71: ["gwen_saw", "gwen_eagle"],
 }
-const SUPER := ["super_magnet", "super_bike", "super_eagle", "super_saw", "super_spring", "super_shield"]
-const MEGA := ["mega_eagle", "ultra_ram", "ultra_moth", "ultra_butterfly", "ultra_turtle",
+const SUPER := ["super_magnet", "super_bike", "super_eagle", "super_saw", "super_spring", "super_shield", "super_hen"]
+const MEGA := ["mega_eagle", "mega_hen", "ultra_ram", "ultra_moth", "ultra_butterfly", "ultra_turtle",
 	"ultra_cat", "ultra_rabbit", "ultra_fennec", "ultra_whale"]
 const EAGLES := ["ultra_eagle", "giga_eagle"]
 var failed := false
@@ -35,7 +35,7 @@ func _test() -> void:
 	_relay()
 	await _replay()
 	if not failed:
-		print("Déblocage des 34 pouvoirs vérifié en course, à la reprise et au départ suivant.")
+		print("Déblocage des 37 pouvoirs vérifié en course, à la reprise et au départ suivant.")
 	quit(1 if failed else 0)
 
 
@@ -197,7 +197,7 @@ func _replay() -> void:
 	root.add_child(game)
 	game.set_physics_process(false)
 	var options = game.get_node("%CabinetOptions")
-	_check(options.power_collections() == {"all_rare": Vector2i(1, 7), "all_epic": Vector2i(0, 10)},
+	_check(options.power_collections() == {"all_rare": Vector2i(1, 8), "all_epic": Vector2i(0, 11)},
 		"La fusée est déjà acquise, les épiques sont verrouillés")
 	game._on_primary()
 	var run: Run = game.run
@@ -215,13 +215,13 @@ func _replay() -> void:
 		game._physics_process(0.1)
 		if run.finished:
 			break
-	_check(run.finished and Store.new(game.storage_dir).unlocked_powers.size() == 27, "Les trois paliers sont enregistrés")
+	_check(run.finished and Store.new(game.storage_dir).unlocked_powers.size() == 29, "Les trois paliers sont enregistrés")
 	var final := Store.new(game.storage_dir)
 	_check(final.completed_quests.has_all(["all_rare", "all_epic"]) and final.values.talent_points == 10,
 		"Les huit boss et les deux collections sont crédités au bilan")
 	game._on_primary()
 	_check(options.talent_points == 10, "Pas de double gain pour les collections")
-	_check(run.lap == 1 and run.powers.victories.is_empty() and run.powers.inherited.size() == 27,
+	_check(run.lap == 1 and run.powers.victories.is_empty() and run.powers.inherited.size() == 29,
 		"Rejouer au tour 1 avec les pouvoirs du profil, sans les victoires de la course précédente")
 	game.queue_free()
 	await preload("support/audio_cleanup.gd").drain(self)

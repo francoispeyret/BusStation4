@@ -248,11 +248,11 @@ func grant_airstyle(figures: int) -> void:
 	run.airstyle_rarity = _airstyle_rarity(figures, roll, run.talent_ranks)
 	var choices: Array[String] = []
 	var driver = run.world_driver()
-	# Un GIGA encore verrouillé laisse place aux ULTRA disponibles.
+	# Un GIGA encore verrouillé laisse place aux autres épiques disponibles.
 	var giga: bool = figures >= 8 and driver._road_loot_unlocked(EpicSpell.GIGA)
 	var open_ultra := false
 	if run.airstyle_rarity == "EPIC" and not giga:
-		var unlocked := ULTRA_SPELLS.any(driver._road_loot_unlocked)
+		var unlocked := EPIC_REWARDS.any(driver._road_loot_unlocked)
 		# Dès quatre figures, le tirage à 5 % inclut les neuf ULTRA sans les débloquer.
 		# Même au palier garanti, conserver cette chance si la collection est vide.
 		open_ultra = figures >= 4 and roll > 100 - AIRSTYLE_ULTRA_CHANCE \
@@ -262,7 +262,7 @@ func grant_airstyle(figures: int) -> void:
 	for kind: String in AIRSTYLE_REWARDS[run.airstyle_rarity]:
 		if run.airstyle_rarity == "EPIC" and (kind == EpicSpell.GIGA) != giga:
 			continue
-		if not open_ultra and not driver._road_loot_unlocked(kind):
+		if not (open_ultra and kind in ULTRA_SPELLS) and not driver._road_loot_unlocked(kind):
 			continue
 		# Le duel de Brice met de côté jusqu’à une file d’OVNI par pilote.
 		if kind == "alien" and (run.boss != null or run.spell_queue.count(kind) + run.airstyle_pending.count(kind) >= run.spell_capacity()):

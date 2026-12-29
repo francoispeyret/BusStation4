@@ -546,6 +546,8 @@ func _update_props(run) -> void:
 			# Le pivot de ces modèles ne coïncide pas avec leur base.
 			prop.translate_object_local(Vector3.DOWN * prop.get_aabb().position.y)
 		prop.position.y += float(object.get("height", 0.0))
+		if object.has("flight") and object.type in Run.HenSpell.EGGS:
+			EpicFauna.fly_egg(prop, object, run, _stage.camera, _effects.reduced_motion)
 		if breakdown:
 			prop.get_node("BreakdownSmoke").render_puffs(run.time, id, _effects.reduced_motion)
 			if prop is TrafficModels:

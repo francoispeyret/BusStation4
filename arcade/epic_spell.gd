@@ -3,13 +3,14 @@ extends RefCounted
 
 const Road := preload("res://arcade/road.gd")
 const Attack := preload("res://arcade/attack_spell.gd")
+const Hen := preload("res://arcade/hen_spell.gd")
 const GIGA := "giga_eagle"
 const ULTRAS := ["ultra_ram", "ultra_moth", "ultra_butterfly", "ultra_turtle",
 	"ultra_cat", "ultra_rabbit", "ultra_fennec", "ultra_whale"]
-const KINDS := ULTRAS + [GIGA]
+const KINDS := ULTRAS + [Hen.MEGA, GIGA]
 const SECONDS := {"ultra_ram": 4.0, "ultra_moth": 10.0, "ultra_butterfly": 10.0,
 	"ultra_turtle": 6.0, "ultra_cat": 6.0, "ultra_rabbit": 10.0, "ultra_fennec": 5.0,
-	"ultra_whale": 3.0, GIGA: 5.0}
+	"ultra_whale": 3.0, Hen.MEGA: Hen.SECONDS, GIGA: 5.0}
 const CAT_FLIGHT := 0.30
 const CAT_INTERVAL := 0.38
 const THUNDER_INTERVAL := 0.55
@@ -19,6 +20,8 @@ const WHALE_METRES := 150.0
 static func begin(player, kind: String) -> Dictionary:
 	var effect := {"kind": kind, "age": 0.0, "duration": SECONDS[kind]}
 	match kind:
+		Hen.MEGA:
+			Hen.launch(player, kind)
 		"ultra_ram":
 			effect.lane = ram_lane(0.0, player.lanes.back())
 			effect.z = player.road_z + 6.0
@@ -73,6 +76,11 @@ static func advance(world, player, effect: Dictionary, dt: float) -> void:
 	if effect.age + 1e-8 >= effect.duration:
 		effect.age = effect.duration
 	match effect.kind:
+		Hen.MEGA:
+			# Le premier œuf part au lancement. Le vingtième part à 9,5 s.
+			var shot := floori((effect.age + 1e-8) / Hen.INTERVAL)
+			if shot < Hen.COUNT and shot > floori((before + 1e-8) / Hen.INTERVAL):
+				Hen.launch(player, Hen.MEGA)
 		"ultra_turtle":
 			# Les cœurs se réparent par quarts, à raison d’un demi-cœur par seconde.
 			if floori(effect.age * 2.0 + 1e-8) > floori(before * 2.0 + 1e-8):
@@ -97,7 +105,7 @@ static func ram_lane(age: float, half_lanes: float) -> float:
 	return half_lanes + 2.2 * ((age - 3.35) / 0.65) ** 2
 
 
-static func _obstacle(world, item: Dictionary) -> bool:
+static func is_obstacle(world, item: Dictionary) -> bool:
 	var type: String = item.type
 	return type in Attack.DAMAGING_OBSTACLES or type in Attack.LIGHT_OBSTACLES or type == "radar" \
 		or world.RoadHazards.DEFINITIONS.has(type)
@@ -135,7 +143,7 @@ static func _sweep(world, player, effect: Dictionary, dt: float) -> void:
 		var items: Array = world._traffic.vehicles if traffic else world._objects
 		for i in range(items.size() - 1, -1, -1):
 			var item: Dictionary = items[i]
-			if item.has("impact") or item.get("collected", false) or (not traffic and not _obstacle(world, item)):
+			if item.has("impact") or item.get("collected", false) or (not traffic and not is_obstacle(world, item)):
 				continue
 			var z: float = world.road_z + item.z
 			match kind:
@@ -181,7 +189,7 @@ static func _volley(world, player, effect: Dictionary) -> void:
 	for group: String in ["objects", "traffic"]:
 		var items: Array = world._traffic.vehicles if group == "traffic" else world._objects
 		for item: Dictionary in items:
-			if item.has("impact") or item.get("collected", false) or (group == "objects" and not _obstacle(world, item)):
+			if item.has("impact") or item.get("collected", false) or (group == "objects" and not is_obstacle(world, item)):
 				continue
 			var gap: float = player.boss_relative_z(item.z)
 			if gap < -3.0 or gap > 150.0:
