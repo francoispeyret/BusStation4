@@ -5,6 +5,7 @@ const Daylight := preload("res://view/daylight.gd")
 const RoadView := preload("res://view/road_view.gd")
 const Run := preload("res://arcade/run.gd")
 const Whale := preload("res://view/giants/whale.gd")
+const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 
 var _failures := 0
 
@@ -26,6 +27,7 @@ func _test() -> void:
 	await _check_coach_shadow()
 	await _check_cloud_panorama()
 	await _check_whale_reflections()
+	await _check_walker_shadows()
 	RenderingServer.render_loop_enabled = true
 	quit(0 if _failures == 0 else 1)
 
@@ -443,6 +445,46 @@ func _check_whale_reflections() -> void:
 	_check(_reflection_difference(base, turned) < 0.005, "Les reflets restent fixes quand la Baleine se déplace et pivote.")
 	_check(_reflection_difference(base, moved) > 0.01, "Un autre point de l’océan doit produire d’autres reflets.")
 	_check(_reflection_difference(base, same_water) < 0.005, "Le défilement du Pont ne déplace pas les reflets.")
+	viewport.free()
+
+
+func _check_walker_shadows() -> void:
+	var viewport := _viewport(Vector2i(640, 480))
+	var camera := Camera3D.new()
+	viewport.add_child(camera)
+	camera.position = Vector3(0, 3.8, 2.0)
+	camera.look_at(Vector3(0, 0, 0.55))
+	camera.fov = 33.2
+	var daylight := Daylight.new()
+	viewport.add_child(daylight)
+	var run := Run.new(false, false)
+	run.start(29)
+	run.lighting_time_override = 54.0
+	daylight.sample(run, true)
+	daylight.cloud_shadows.hide()
+	# Projeter les deux jambes vers +Z, sans superposer leurs ombres.
+	daylight.sun.look_at(Vector3(0, -0.74, 0.67))
+	var ground := _box(viewport, Vector3(8, 0.03, 8), Vector3(0, -0.015, 0), Color.GRAY)
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var lit := await _capture(viewport)
+	var weakest := 1.0
+	for i in Wildlife.WALKERS.size():
+		var model := Wildlife.instantiate("walker%d" % i)
+		# La chaussure ne doit pas masquer les pixels du sol mesurés sous la semelle.
+		Wildlife.body_of(model).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		viewport.add_child(model)
+		var rig := model.get_node("Rig/Skeleton3D") as Skeleton3D
+		var shaded := await _capture(viewport)
+		for foot: String in ["FootL", "FootR"]:
+			var ankle := rig.get_bone_global_rest(rig.find_bone(foot)).origin
+			for dz: float in [0.0, 0.06, 0.12, 0.18]:
+				var point := Vector3(ankle.x, 0, ankle.z + dz)
+				var pixel := Vector2i(camera.unproject_position(point).round())
+				var contrast := 1.0 - shaded.get_pixelv(pixel).get_luminance() / lit.get_pixelv(pixel).get_luminance()
+				weakest = minf(weakest, contrast)
+				_check(contrast > 0.15, "Ombre coupée pour %s, %s à %.2f m." % [model.scene_file_path, foot, dz])
+		model.free()
+	print("Ombres au pied des %d piétons, contraste min %.3f." % [Wildlife.WALKERS.size(), weakest])
 	viewport.free()
 
 
