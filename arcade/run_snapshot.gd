@@ -66,6 +66,8 @@ static func decode_coop(bytes: PackedByteArray) -> CoopRun:
 				or (player.finished and player.phase not in ["stopping", "crashing"]):
 			return null
 		player.shared_route = RefCounted.new()
+	if partner.route._catalogue_size != driver.route._catalogue_size:
+		return null
 	if partner.talent_ranks != driver.talent_ranks or partner.coop_talents != driver.coop_talents:
 		return null
 	if race.is_finished() or partner._boss != null or partner._toll != null:
@@ -141,6 +143,8 @@ static func _validate_player(run: Run) -> bool:
 		return false
 	if not Run.Talents.valid_ranks(run.talent_ranks) or (not run.career and not run.coop_talents and not run.talent_ranks.is_empty()):
 		return false
+	if not run.route.valid_catalogue():
+		return false
 	if not run.route.valid_difficulty() or not run.scoring.valid_records() or not run.spawns.valid():
 		return false
 	if not run.motion.valid() or not run.jumps.valid() or not run.bonuses.valid() or not run.spells.valid_queue():
@@ -155,7 +159,7 @@ static func _validate_player(run: Run) -> bool:
 	if not _valid_phase(run):
 		return false
 	# Une sauvegarde antérieure à l’ajout d’un géant peut nommer l’ancien
-	# paysage au milieu d’une rencontre. Le décor suit le catalogue actuel.
+	# paysage au milieu d’une rencontre. Le décor suit le catalogue du départ.
 	var giant := run.giant_for_lap(run.road_lap())
 	if not giant.is_empty():
 		run.biome = giant.biome
@@ -342,6 +346,8 @@ static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> voi
 			data.bonus_remaining = minf(data.bonus_remaining, Run.BONUS_METRES.shock_absorber)
 		data.get_or_add("coop_talents", false)
 		data.get_or_add("cinematic_protection", 0.0)
+		# La révision précédente utilisait les onze premiers paysages et géants.
+		data.get_or_add("_catalogue_size", target.route.CANYON_CATALOGUE)
 		# Avant le Canyon, le Bélier revenait dès le tour 105. Conserver la rencontre en cours.
 		data.get_or_add("_legacy_giants_until", data.get("lap"))
 		# Sur une ancienne route, les motifs déjà tirés peuvent occuper la voie centrale.

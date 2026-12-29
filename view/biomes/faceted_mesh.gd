@@ -10,6 +10,7 @@ enum Lens { LAMP, REFLECTOR, WINDOW }
 static var _unit_lens := BoxMesh.new().get_mesh_arrays()
 var _surface := SurfaceTool.new()
 var _wind_reach := 0.0
+var _basins: Array[Dictionary] = []
 # Canal du feu tricolore sur les faces de ses lentilles (rouge, orange, vert).
 var signal_channel := -1
 var _lamps: SurfaceTool
@@ -26,7 +27,18 @@ func mesh() -> ArrayMesh:
 		_lamps.commit(result)
 	if _wind_reach > 0.0:
 		result.set_meta(&"wind_reach", _wind_reach)
+	if not _basins.is_empty():
+		result.set_meta(&"basins", _basins)
 	return result
+
+# Le mobilier est en cache. Sa nappe rejoint le matériau du tronçon
+# seulement après placement, avec la même transformation que la pierre.
+func basin(center: Vector3, rim: PackedVector3Array, tint: Color) -> void:
+	_basins.append({"center": center, "rim": rim, "tint": tint})
+
+func round_basin(y: float, radius: float, sides: int, tint: Color) -> void:
+	var center := Vector3.UP * y
+	basin(center, ring(center, Vector2.ONE * radius, sides), tint)
 
 func face(a: Vector3, b: Vector3, c: Vector3, pigment: Color, wind := Vector3.ZERO) -> void:
 	_wind_reach = maxf(_wind_reach, maxf(wind.x, maxf(wind.y, wind.z)))

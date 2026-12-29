@@ -192,11 +192,13 @@ static func _fountain(solid: Shape) -> void:
 	for i in outer_rim.size():
 		var next := (i + 1) % outer_rim.size()
 		solid.quad(outer_rim[i], outer_rim[next], inner_rim[next], inner_rim[i], Color("#c9bdab"))
-	_round(solid, Vector3(0, 0.437, 0), 3.00, 3.00, 0.025, "#5b9295", Vector3.UP, 24)
-	_round(solid, Vector3(0, 0.63, 0), 0.67, 0.91, 0.35, "#b7b0a2", Vector3.UP, 12)
+	solid.round_basin(0.4495, 3.0, 24, Color("#5b9295"))
+	_round(solid, Vector3(0, 0.62, 0), 0.67, 0.91, 0.37, "#b7b0a2", Vector3.UP, 12)
 	_round(solid, Vector3(0, 0.91, 0), 0.25, 0.58, 0.31, STONE)
 	_round(solid, Vector3(0, 1.11, 0), 0.69, 0.42, 0.17, "#c5bfac", Vector3.UP, 12)
-	_round(solid, Vector3(0, 1.20, 0), 0.58, 0.58, 0.022, "#6aa8aa", Vector3.UP, 12)
+	solid.bands(Shape.ring(Vector3.UP * 1.19, Vector2.ONE * 0.58, 12),
+		Shape.ring(Vector3.UP * 1.211, Vector2.ONE * 0.58, 12), Color("#c5bfac"))
+	solid.round_basin(1.211, 0.58, 12, Color("#6aa8aa"))
 	_beam(solid, Vector3(0, 1.18, 0), Vector3(0, 2.05, 0), 0.073, "#a5cfca")
 	for i in 8:
 		var angle := TAU * i / 8.0

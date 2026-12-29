@@ -28,6 +28,7 @@ const PAINT := preload("res://view/biomes/course_paint.tres")
 
 var _props := Props.new()
 var _stage := Stage.new()
+var _volcano := preload("res://view/biomes/volcano.gd").new()
 var _coach_styles := {}
 var _profile_is_partner := false
 var _effects := Effects.new()
@@ -68,6 +69,8 @@ var _driver_label: Label3D
 func _ready() -> void:
 	_road_paint.shader = preload("res://view/biomes/road_paint.gdshader")
 	add_child(_stage)
+	add_child(_volcano)
+	get_viewport().size_changed.connect(_volcano.frame.bind(_road_paint, _stage.camera))
 	_stage.daylight.water_paint = _road_paint
 	_stage.daylight.cloud_shafts_enabled = _detail > 0
 	add_child(_effects)
@@ -351,12 +354,15 @@ func render_run(run, showroom := false) -> void:
 		next = INTRO_REAR_CHUNK
 	_prepare_next_section(run, next)
 	_stage.render_run(run, showroom)
+	_volcano.sample(run, _road_paint, _stage.camera)
 	_props.set_night(_stage.night)
 	_toll_plaza.render_run(run, _stage, showroom)
 	for index: int in _chunks:
 		var section: Section = _chunks[index]
 		section.position.z = run.road_z - index * Section.CHUNK
 		section.animate(run, _stage)
+	Section.Population.Harbor.publish(_chunks, _road_paint)
+	Section.Population.Geode.publish(_chunks, _road_paint, _stage.daylight.interior)
 	_roadside_lights.sample(_chunks, _stage.camera, _stage.night, _detail)
 	_update_props(run)
 	_tire_tracks.render_run(run, _stage.camera)

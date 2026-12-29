@@ -21,13 +21,13 @@ const COW_PAT := "cow_pat"
 const BREAKDOWNS := {"broken_car": "car", "broken_bus": "bus"}
 const BREAKDOWN_REDUCTION_PERCENT := 33
 const CONTACT_RANGE := 8.0
-const URBAN := ["city", "village"]
+const URBAN := ["city", "village", "harbor"]
 const WASHER_YAWS := [PI, PI * 5.0 / 6.0, PI * 7.0 / 6.0]
 
 const DEFINITIONS := {
 	"tree_trunk": {
 		"footprint": Vector2(0.45, TREE_HALF_LENGTH), "height": 0.85, "damage": 0.25,
-		"biomes": ["forest", "hills", "flowers", "mesa", "canyon", "beach", "snow", "swamp", "jungle"],
+		"biomes": ["forest", "hills", "flowers", "mesa", "canyon", "savanna", "beach", "snow", "swamp", "jungle"],
 	},
 	"fallen_fir": {
 		"footprint": Vector2(ASSET_HALF_WIDTH, TREE_HALF_LENGTH), "height": 2.75, "damage": 0.25,
@@ -37,12 +37,12 @@ const DEFINITIONS := {
 	"broken_bus": {"footprint": Vector2(ASSET_HALF_WIDTH, 3.54), "height": 3.38, "damage": 1.00},
 	"boulder": {
 		"footprint": Vector2(1.48, 1.48), "height": 1.67, "damage": 0.50,
-		"excluded": ["bridge", "city", "village"],
+		"excluded": ["bridge", "city", "village", "salines", "harbor"],
 	},
 	"trash_bin": {"footprint": Vector2(0.55, 0.51), "height": 1.35, "damage": 0.25, "biomes": URBAN},
 	"duck": {
 		"footprint": Vector2(0.318, SMALL_CREATURE_HALF_LENGTH), "height": 0.576, "bumper": true,
-		"excluded": ["snow", "desert", "city", "village"],
+		"excluded": ["snow", "savanna", "desert", "city", "village", "caldera", "geode"],
 	},
 	"red_fox": {
 		"footprint": Vector2(0.354, 0.72), "height": 0.684, "bumper": true,
@@ -50,7 +50,7 @@ const DEFINITIONS := {
 	},
 	"sand_fox": {
 		"footprint": Vector2(0.282, SMALL_CREATURE_HALF_LENGTH), "height": 0.552, "bumper": true,
-		"biomes": ["beach", "desert", "mesa", "canyon"],
+		"biomes": ["beach", "desert", "mesa", "canyon", "savanna"],
 	},
 	"white_fox": {
 		"footprint": Vector2(0.318, 0.654), "height": 0.624, "bumper": true,
@@ -59,19 +59,19 @@ const DEFINITIONS := {
 	"tuna": {
 		"footprint": Vector2(0.27 * TUNA_LENGTH, 0.5 * TUNA_LENGTH),
 		"height": 0.30 * TUNA_LENGTH, "bumper": true,
-		"biomes": ["bridge", "beach"],
+		"biomes": ["bridge", "beach", "harbor"],
 	},
 	DELIVERY_BOX: {"footprint": Vector2(0.55, 0.55), "height": 0.70},
 	"washing_machine": {
 		"footprint": Vector2(0.58, 0.55), "height": 1.28, "damage": 0.25, "biomes": URBAN,
 	},
-	"branch": {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.62, "damage": 0.25, "excluded": URBAN},
+	"branch": {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.62, "damage": 0.25, "excluded": URBAN + ["salines", "caldera", "geode"]},
 	"sand_pile": {
 		"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.86, "damage": 0.25, "biomes": ["desert"],
 	},
 	COW_PAT: {
 		"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.0, "visual_height": 0.28,
-		"biomes": ["forest", "hills", "flowers", "village", "mesa", "canyon", "snow"],
+		"biomes": ["forest", "hills", "flowers", "village", "mesa", "canyon", "savanna", "snow"],
 	},
 }
 

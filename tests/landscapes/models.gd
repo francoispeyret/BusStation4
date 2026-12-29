@@ -13,6 +13,65 @@ func check_models() -> void:
 	_check_stag_model()
 	_check_whale_jump()
 	_check_moth()
+	_check_salamander()
+	_check_bat()
+
+
+func _check_bat() -> void:
+	var model := preload("res://view/giants/bat.gd").new()
+	var body := model._rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "La Roussette")
+	var fixed := SkeletonCheck.poses(model._rig)
+	for time: float in [1.0, 2.5, 6.1]:
+		model.sample(time, false, 70.0 - 16.0 * time)
+		var points := SkeletonCheck.vertices_at_pose(body, model._rig, model._body.transform)
+		var left := INF
+		var right := INF
+		var low := INF
+		for point in points:
+			left = minf(left, point.distance_to(Vector3.LEFT * model.HOOK))
+			right = minf(right, point.distance_to(Vector3.RIGHT * model.HOOK))
+			low = minf(low, point.y)
+		_check(left < 0.18 and right < 0.18 and low > -20.0,
+			"Les deux crochets gardent leur appui et la tête reste au-dessus du lac")
+		_check(SkeletonCheck.poses(model._rig) != fixed, "La Roussette suit le passage du bus")
+		model.sample(time, true)
+		_check(SkeletonCheck.poses(model._rig) == fixed, "La pose suspendue reste fixe en animations réduites")
+	model.free()
+
+
+func _check_salamander() -> void:
+	var model := preload("res://view/giants/salamander.gd").new()
+	var body := model._rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "La Salamandre")
+	var rest := SkeletonCheck.poses(model._rig)
+	model.sample(1.0 - 2.15, false)
+	_check(model._thread.visible and model._ring.visible and model._thread.position.is_equal_approx(model.nostrils(1.0)),
+		"Le filament part du museau relevé")
+	var attached := model._ring.position
+	model.sample(0.0, false)
+	_check(not model._thread.visible and model._ring.visible and model._ring.position.y > attached.y,
+		"L’anneau s’élève seul après l’expiration")
+	var posed := SkeletonCheck.vertices_at_pose(body, model._rig, Transform3D.IDENTITY)
+	var shelf: PackedVector3Array = model.get_node("Promontoire").mesh.get_faces()
+	for foot: Vector3 in model.FEET:
+		var support := -INF
+		for i in range(0, shelf.size(), 3):
+			var height := preload("res://view/biomes/terrain_grid.gd")._on_face(
+				Vector2(foot.x, foot.z), shelf[i], shelf[i + 1], shelf[i + 2])
+			if height != INF:
+				support = maxf(support, height)
+		_check(absf(support - foot.y) < 0.03, "Une marche de basalte rejoint les doigts à leur hauteur")
+		var gap := INF
+		for point in posed:
+			gap = minf(gap, point.distance_to(foot))
+		_check(gap < 0.10, "Chaque patte conserve son appui pendant le souffle")
+	model.sample(2.8, false)
+	_check(not model._ring.visible, "Dissipation du souffle avant le cycle suivant")
+	model.sample(8.7, true)
+	_check(SkeletonCheck.poses(model._rig) == rest and not model._ring.visible and not model._thread.visible,
+		"Pose immobile en animations réduites")
+	model.free()
 
 
 func _check_cat_model() -> void:

@@ -16,6 +16,11 @@ const BY_ID := {
 	"rabbit": preload("res://view/giants/rabbit_hill.gd"),
 	"hen": preload("res://view/giants/hen_field.gd"),
 	"butterfly": preload("res://view/giants/butterfly_gorge.gd"),
+	"salamander": preload("res://view/giants/salamander_cliff.gd"),
+	"bat": preload("res://view/giants/bat_vault.gd"),
+	"flamingo": preload("res://view/giants/flamingo_pond.gd"),
+	"elephant": preload("res://view/giants/elephant_plain.gd"),
+	"octopus": preload("res://view/giants/octopus_harbor.gd"),
 }
 
 

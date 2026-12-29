@@ -79,7 +79,8 @@ func row(z: float) -> PackedVector3Array:
 	for i in bands.size():
 		var offset := bands[i]
 		var shift := 0.0
-		if _jitter[i] > 0.0 and border > 0.00001:
+		# Les bords de saumure suivent les rangées et les bandes sans décalage.
+		if biome not in ["salines", "harbor"] and _jitter[i] > 0.0 and border > 0.00001:
 			offset += _jitter[i] * (2.0 * sample(i, salt, 19) - 1.0)
 			shift = minf(minf(_jitter[i], 1.2), border * 0.86) * (2.0 * sample(i, salt, 23) - 1.0)
 		var x := Road.road_x(z + shift) + offset

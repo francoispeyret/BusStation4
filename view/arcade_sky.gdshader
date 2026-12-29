@@ -5,6 +5,7 @@ shader_type sky;
 
 uniform vec4 cloud_shadow : source_color = vec4(0.14, 0.39, 0.53, 1.0);
 uniform vec4 cloud_light : source_color = vec4(0.69, 0.86, 0.81, 1.0);
+uniform float gallery_depth = 0.0;
 uniform float cloud_cover = 0.62;
 uniform vec3 sun_direction = vec3(0.1, 0.22, -0.97);
 uniform vec3 moon_direction = vec3(-0.1, 0.25, -0.96);
@@ -348,6 +349,6 @@ void sky() {
 			COLOR = mix(paint, dust_sky(EYEDIR), sandstorm);
 			haze *= 1.0 - sandstorm * smoothstep(-0.06, 0.08, height);
 		}
-		FOG = vec4(landscape_haze.rgb, haze);
+		FOG = vec4(landscape_haze.rgb, mix(haze, 1.0, gallery_depth));
 	}
 }

@@ -28,6 +28,11 @@ const LANDMARKS := {
 		"cedar0", "cedar1", "cedar2", "pine_copse", "fir_copse", "moss_bank", "foxglove", "sedge", "buttercups"],
 	"mesa": ["mesa_hoodoo", "mesa_hoodoo_alt", "cactus0", "cactus1", "cactus2", "sandstone_scree", "rock_lizard",
 		"mesa_mushroom"],
+	"geode": ["Géode/Voûte", "Géode/Quartz", "Géode/Lanternes", "Géode/Perles"],
+	"salines": ["Digues", "Camelles", "Râteaux", "Salorge", "Déversoir"],
+	"savanna": ["baobab", "acacia", "termite_mound", "aloe", "savanna_grass", "savanna_butte", "rock_lizard"],
+	"harbor": ["harbor_crane", "harbor_crane_high", "harbor_stack", "harbor_stack_blue", "harbor_shed", "harbor_city", "harbor_ship", "gull"],
+	"caldera": ["road_reflector", "Orgues", "Fumerolle"],
 	"canyon": ["canyon_scree", "canyon_grass", "canyon_tree", "canyon_tree_vulture", "canyon_nest",
 		"canyon_goat", "canyon_vulture", "cactus0", "cactus1", "cactus2"],
 	"desert": ["oasis_palm", "desert_ruin", "dromedary", "pyramid0", "desert_jars", "oasis_reeds",
@@ -42,7 +47,8 @@ const LANDMARKS := {
 		"frost_copse", "frost_fir"],
 }
 const DECK := ["bridge_pier", "bridgePortal0", "bridgePost0", "bridge_pennant"]
-const WATER := ["seaFoam0"]
+const SEAMS := ["flowers", "canyon", "harbor", "savanna", "salines", "geode", "caldera"]
+const WATER := ["harbor_ship", "seaFoam0"]
 const CANTILEVERS := ["citySignal", "cityStreetLamp"]
 
 var _errors := 0
@@ -87,7 +93,8 @@ func _initialize() -> void:
 				var minimum := 24 if biome == "city" else 10
 				_check(mini(walkers.x, walkers.y) >= minimum,
 					"%s / %d voies : trop peu de piétons sur les deux trottoirs %s" % [biome, run.lanes.size(), walkers])
-			_check(seen.has("wind") and seen.has("articulation"), "%s : animation de végétation ou de faune absente" % biome)
+			if biome not in ["caldera", "salines", "geode"]:
+				_check(seen.has("wind") and seen.has("articulation"), "%s : animation de végétation ou de faune absente" % biome)
 			run.set_route([biome, Run.BIOMES[(i + 1) % Run.BIOMES.size()]])
 			var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
 			for index in range(seam - 1, seam + 2):
@@ -101,7 +108,7 @@ func _initialize() -> void:
 		# Contrôler les appuis des deux paysages dans les deux sens, y compris sans changement à la borne.
 		for before: String in Run.BIOMES:
 			for after: String in Run.BIOMES:
-				if before not in ["flowers", "canyon"] and after not in ["flowers", "canyon"]:
+				if before not in SEAMS and after not in SEAMS:
 					continue
 				run.set_route([before, after])
 				var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
@@ -148,6 +155,15 @@ func _initialize() -> void:
 		_check_butterfly_gorge(run)
 		run.start_level_test(104, 27)
 		_check_butterfly_gorge(run)
+		for level in range(115, Run.Giants.ALL.size() * Run.Giants.INTERVAL, Run.Giants.INTERVAL):
+			for preview in [true, false]:
+				if preview:
+					run.start_giant_debug(Run.Giants.for_level(level).id, 27)
+				else:
+					run.start_level_test(level - 1, 27)
+				var middle := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
+				for index in range(middle - 1, middle + 2):
+					_audit_section(run, index, {}, true)
 	_check(Section.Population._mesh_cache.size() == prepared,
 		"Tous les modèles statiques du parcours ont été préparés au garage")
 	for key: String in Wildlife.SCENES:
@@ -369,6 +385,16 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population
+	if population.has_node("Déversoir"):
+		_check(population.get_node("Déversoir").get_active_material(0) == section.get_active_material(0),
+			"Le déversoir et les bassins partagent le matériau de la route")
+	for landmark: String in LANDMARKS.geode + LANDMARKS.salines:
+		if population.has_node(landmark):
+			seen[landmark] = true
+	if population.has_node("Orgues"):
+		seen.Orgues = true
+	if population.find_child("Fumerolle*", false, false):
+		seen.Fumerolle = true
 	var grid := population.grid
 	var hint := "%s/%d/%d" % [Terrain.biome_at(grid.start + 32, run), run.lanes.size(), index]
 	var footprint := Rect2(Grid.center_at(grid.start + 36) + 10, -38, 4, 4)

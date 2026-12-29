@@ -36,6 +36,13 @@ func _test_daylight(stage: Stage, run: Run) -> void:
 		_check(environment.ambient_light_color not in ambient_colors, "Teinte d’ambiance propre au biome " + biome)
 		ambient_colors.append(environment.ambient_light_color)
 		_check(environment.fog_light_color not in fog_colors, "Teinte du voile propre au biome " + biome)
+		if biome == "geode":
+			_check(is_equal_approx(daylight.interior, 1.0) and is_equal_approx(environment.fog_density, 0.93)
+				and environment.fog_depth_begin == 46.0 and environment.fog_depth_end == 186.0
+				and is_equal_approx(environment.fog_depth_curve, 0.92),
+				"La voûte de la Géode masque le fond et laisse les premiers mètres dégagés")
+			fog_colors.append(environment.fog_light_color)
+			continue
 		_check(environment.fog_density > 0.0 and environment.fog_density <= 0.140001, "Voile lointain léger en " + biome)
 		if biome in ["village", "forest"]:
 			_check(environment.fog_depth_begin == 34.0 and environment.fog_depth_end == 132.0
@@ -129,6 +136,12 @@ func _test_landscape_light(stage: Stage) -> void:
 				and absf(light.environment.fog_light_color.get_luminance() - fog.get_luminance()) < 0.002
 				and absf(light.environment.ambient_light_color.get_luminance() - fill.get_luminance()) < 0.002,
 				"Raccord de lumière au tour %d à %.1f s" % [marker, clock])
+	run.set_route(["harbor", "geode", "geode", "salines"])
+	for marker in [2, 3, 4]:
+		run.road_z = Run.Road.z_for_lap(marker)
+		light.sample(run)
+		_check(absf(light.interior - (1.0 if marker == 3 else 0.5)) < 0.001,
+			"La lumière s’adapte aux deux entrées et reste stable entre deux Géodes")
 	run.start_giant_debug("whale", 41)
 	run.lighting_time_override = Run.LIGHT_NOON_SECONDS
 	var center := Run.Giants.center_metres(Run.Giants.FIRST_LAP)

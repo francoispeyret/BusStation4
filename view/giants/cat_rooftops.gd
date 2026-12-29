@@ -73,6 +73,19 @@ func populate(plot) -> void:
 		place.name = "PlaceHorloge"
 		place.position = Vector3(Road.road_x(center) - DISTANCE - plot.road_expansion, 0.0, -local)
 		place.rotation.y = 0.89
+		# La longueur du cycle peut ramener le village dans un virage serré.
+		# Reculer tout le parvis du seul dépassement, queue comprise.
+		var cat := place.cat
+		var body := cat.find_child("Body", true, false) as MeshInstance3D
+		var footprint := (place.transform * cat.transform) * body.mesh.get_aabb().grow(1.2)
+		for surface in Model.buildings.get_surface_count():
+			for point: Vector3 in Model.buildings.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+				footprint = footprint.expand(place.transform * point)
+		var clearance := 0.0
+		for depth in range(floori(footprint.position.z), ceili(footprint.end.z) + 1):
+			var limit: float = Road.road_x(plot.start - depth) - plot.run.drivable_half_width - 0.4
+			clearance = maxf(clearance, footprint.end.x - limit)
+		place.position.x -= clearance
 		plot.add_child(place)
 		if plot.budget_spent():
 			await plot.placement_resumed

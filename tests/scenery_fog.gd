@@ -130,7 +130,7 @@ func _panels() -> Node3D:
 	for giant: Dictionary in Run.Giants.ALL:
 		var model: Node3D = Scenery.BY_ID[giant.id].Model.new()
 		var body := model.find_child("Body", true, false) as MeshInstance3D
-		var paint := body.material_override.duplicate() as ShaderMaterial
+		var paint := body.get_active_material(0).duplicate() as ShaderMaterial
 		paint.set_shader_parameter(&"albedo_texture", null)
 		materials[giant.id] = paint
 		model.free()

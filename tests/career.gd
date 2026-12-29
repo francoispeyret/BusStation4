@@ -52,6 +52,30 @@ func _finish() -> void:
 	_check(game.screen == game.Screen.RESULTS, "Fin de course")
 
 
+func _test_giant_collection(profile: Control, saves: RunStore) -> void:
+	# Reconstituer une course créditée à l’époque du Canyon.
+	var legacy := Run.new()
+	legacy.start(118, false, 0.0, Run.LIGHT_NOON_SECONDS, profile.talent_ranks, profile.completed_quests)
+	legacy.route._catalogue_size = legacy.route.CANYON_CATALOGUE
+	for giant: Dictionary in Run.Giants.ALL.slice(0, legacy.route.CANYON_CATALOGUE):
+		legacy.quests.see_giant(giant.id)
+	_check(not legacy.quests.reached.has("all_giants"), "Le catalogue actuel demande aussi les nouvelles rencontres")
+	legacy.quests.reached.all_giants = profile.complete_quest("all_giants")
+	var points: int = profile.talent_points
+	_check(legacy.quests.reached.all_giants == Career.Award.POINT and profile.save_progress(legacy.quests)
+		and saves.save(legacy, "alpin", -1, null), "Enregistrement de la collection du Canyon")
+	_press("LoadRun")
+	game._load_run(saves.list_runs()[0].id)
+	var earned := "Voir tous les géants · Objectif validé"
+	_check(game.screen == game.Screen.PAUSED and earned in card.accessibility_description
+		and game.run.quests.seen_giants == legacy.quests.seen_giants, "Collection acquise sans ajouter de rencontres")
+	_press("Primary")
+	_finish()
+	_check(earned in card.accessibility_description and profile.talent_points == points
+		and profile.seen_giant_count == legacy.route.CANYON_CATALOGUE, "Bilan de l’ancienne collection sans second gain")
+	_press("Home")
+
+
 func _exercise() -> void:
 	var directory := temp.get_current_dir()
 	var store := Store.new(directory)
@@ -190,6 +214,7 @@ func _exercise() -> void:
 	await _capture("06-geant")
 	_finish()
 	_press("Home")
+	_test_giant_collection(profile, saves)
 
 	# Placer la limite entre deux validations de la même image.
 	for id in Career.ids():

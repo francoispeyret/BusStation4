@@ -12,6 +12,9 @@ const IRON := Color("#374249")
 const ROCK_COLORS := {
 	"forest": Color("#737974"), "hills": Color("#93765b"), "flowers": Color("#958668"), "mesa": Color("#bf8350"),
 	"canyon": Color("#b86549"),
+	"geode": Color("#7756ac"),
+	"savanna": Color("#b85a35"),
+	"caldera": Color("#625d88"),
 	"desert": Color("#cea673"), "beach": Color("#d8b88b"), "snow": Color("#a4c4d2"),
 	"swamp": Color("#8c7862"), "jungle": Color("#727369"),
 }

@@ -8,6 +8,7 @@ const Fennec := preload("res://view/giants/fennec.gd")
 const Turtle := preload("res://view/giants/turtle.gd")
 const HermitCrab := preload("res://view/giants/hermit_crab.gd")
 const Hen := preload("res://view/giants/hen.gd")
+const FlamingoPond := preload("res://view/giants/flamingo_pond.gd")
 const ButterflyGorge := preload("res://view/giants/butterfly_gorge.gd")
 const RabbitHill := preload("res://view/giants/rabbit_hill.gd")
 
@@ -65,6 +66,12 @@ func check_giant_scenery() -> void:
 						_check_rabbit(plot, center)
 					elif giant.id == "hen":
 						_check_hen(plot, center)
+					elif giant.id == "flamingo":
+						_check_flamingo(plot, center)
+					elif giant.id == "octopus":
+						_check_octopus(plot, center)
+					elif giant.id == "elephant":
+						_check_elephant(plot, center)
 					elif giant.id == "butterfly":
 						_check_butterfly(plot, center)
 				var ram := plot.get_node_or_null("Bélier") as Node3D
@@ -81,7 +88,7 @@ func check_giant_scenery() -> void:
 					_check(neck.transform == idle, "Le temps de course suffit pour rejouer la pose")
 				mills += plot._sails.size()
 				section.free()
-			_check(actors == 1, "Un seul %s entre les tronçons du tour %d" % [expected, marker])
+			_check(actors == 1, "Une seule instance de %s entre les tronçons du tour %d" % [expected, marker])
 			if giant.id == "ram":
 				_check(mills == 1, "Un seul moulin auprès du Bélier au tour %d" % marker)
 
@@ -430,3 +437,141 @@ func _check_hermit_shore(plot: Section.Population, center: float) -> void:
 	_check(SkeletonCheck.poses(rig) == rest and not crab._water.visible
 		and crab._beacon.transform.is_equal_approx(lantern),
 		"Le mode réduit immobilise le Bernard-l’ermite et le faisceau et masque les gouttes")
+
+
+func _check_flamingo(plot: Section.Population, center: float) -> void:
+	var site := plot.grid.giant_site as FlamingoPond
+	var bird := site.flamingo
+	_check(bird != null and absf(plot.start - bird.position.z - center) < 0.001,
+		"Un seul Flamant au centre du tour des Salines")
+	if not bird:
+		return
+	var body := bird._rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "Le Flamant")
+	bird.sample(0.0, false)
+	var lifted := bird.beak
+	_check(lifted.y > bird.WATERLINE + 8.0 and bird._waves._rings.visible_instance_count == 0,
+		"Le bec levé ne déclenche pas les cercles")
+	bird.sample(3.4, false)
+	var contact := bird.beak
+	var pose := SkeletonCheck.poses(bird._rig)
+	var points := SkeletonCheck.vertices_at_pose(body, bird._rig, Transform3D.IDENTITY)
+	var low := Vector3(0, INF, 0)
+	var planted := INF
+	var folded := INF
+	for p in points:
+		if p.z > 15.0 and p.y < low.y:
+			low = p
+		if p.x < 0.0:
+			planted = minf(planted, p.y)
+		elif p.z < 10.0:
+			folded = minf(folded, p.y)
+	_check(absf(planted) < 0.002 and folded > bird.WATERLINE + 2.0, "Une palme fixe sur le fond, l'autre repliée")
+	_check(low.distance_to(bird.impact) < 0.004 and contact.distance_to(low) < 0.004
+		and absf((bird.transform * low).y - site.WATER_Y) < 0.004, "Le bord noir du bec atteint la saumure")
+	_check(bird._waves._rings.visible_instance_count >= 2 and bird._foot._rings.visible_instance_count > 0,
+		"Les cercles du bec se distinguent du remous de la cheville")
+	bird.sample(0.0, true)
+	var rest := SkeletonCheck.poses(bird._rig)
+	bird.sample(6.7, true)
+	_check(SkeletonCheck.poses(bird._rig) == rest, "Le Flamant conserve sa pose en animations réduites")
+	bird.sample(3.4, false)
+	_check(SkeletonCheck.poses(bird._rig) == pose, "La pose du Flamant se reconstruit au temps de la course")
+
+
+func _check_elephant(plot: Section.Population, center: float) -> void:
+	const Plain := preload("res://view/giants/elephant_plain.gd")
+	var site := plot.grid.giant_site as Plain
+	var elephant := site.elephant
+	_check(elephant != null and absf(plot.start - elephant.position.z - center) < 0.001,
+		"L’Éléphant arrive au milieu de la Savane")
+	if not elephant:
+		return
+	var rig := elephant._rig
+	var skin := rig.get_node("Body") as MeshInstance3D
+	_check_facets(skin.mesh, "L’Éléphant")
+	_check(elephant.get_node("JeuneBaobab").position == elephant.PLANT, "La trompe vise le plant")
+	var first := elephant._spout_at(0.0).origin
+	for t: float in [0.0, 1.3, 3.4]:
+		plot.animate(t, false)
+		var nozzle := Transform3D.IDENTITY
+		for bone in elephant._chain:
+			nozzle = nozzle * rig.get_bone_pose(bone)
+		var spout := elephant._spout_at(t)
+		_check(spout.is_equal_approx(nozzle) and (t == 0.0 or first.distance_to(nozzle.origin) > 0.5),
+			"La pluie part du repère animé WaterOrigin")
+		var leaves := elephant._flight(nozzle.origin, elephant.PLANT, 0.83) - elephant.PLANT
+		_check(leaves.y > 5.2 and leaves.y < 6.0 and Vector2(leaves.x, leaves.z).length() < 1.0
+			and elephant._flight(nozzle.origin, elephant.PLANT, elephant.FALL).is_equal_approx(elephant.PLANT),
+			"Le jet traverse les feuilles avant de toucher la terre")
+		var feet := {}
+		for point in SkeletonCheck.vertices_at_pose(skin, rig, Transform3D.IDENTITY):
+			if point.y < 0.08:
+				var p := elephant.transform * point
+				var z := plot.start - p.z
+				var offset := Section.Terrain.base_offset(p.x - Road.road_x(z), plot.run)
+				if absf(site.height(0.0, offset, z) - p.y) < 0.06:
+					feet[Vector2(signf(point.x + 8.0), signf(point.z))] = true
+		_check(feet.size() == 4, "Les quatre pieds conservent leur appui sur la plaine")
+	plot.animate(0.0, false)
+	var pose := SkeletonCheck.poses(rig)
+	plot.animate(3.0, true)
+	_check(pose == SkeletonCheck.poses(rig), "Les animations réduites figent la pose d’arrosage")
+
+
+func _check_octopus(plot: Section.Population, center: float) -> void:
+	const Harbor := preload("res://view/giants/octopus_harbor.gd")
+	var site := plot.grid.giant_site as Harbor
+	var animal := site.octopus
+	_check(animal != null and absf(plot.start - animal.position.z - center) < 0.001,
+		"La Pieuvre est placée au milieu du Port")
+	if not animal:
+		return
+	var tug := animal.tug
+	var arm := animal._body
+	_check_facets((arm._rig.get_node("Body") as MeshInstance3D).mesh, "La Pieuvre")
+	_check(plot.find_children("Remorqueur", "MeshInstance3D", true, false).size() == 1,
+		"Un seul bateau appartient au bras porteur")
+	_check(arm.cradle_at(0.0).distance_to(arm.PICKUP) < 0.005, "Le bras attend au niveau de la quille")
+	var last := Vector3.ZERO
+	for t: float in [0.2, 1.1, 3.199, 3.2, 3.201, 4.4, 5.2, 6.1]:
+		animal.sample(t, false, animal.APPROACH - t * animal.PACE)
+		_check(tug == animal.tug and tug.basis.is_equal_approx(Basis.IDENTITY),
+			"La même coque reste horizontale de la traversée au levage")
+		if t < animal.SAIL:
+			_check(animal._wake.visible and absf(tug.position.y + 0.40) < 0.005
+				and (t < 1.0 or tug.position.x > last.x), "Le sillage suit le remorqueur à flot")
+		else:
+			_check(not animal._wake.visible and tug.position.is_equal_approx(arm.cradle()),
+				"Le berceau vient sous la quille et interrompt le sillage")
+			if t < 3.21:
+				_check(last.distance_to(tug.position) < 0.003, "La prise ne crée aucun saut")
+		var point := animal.transform * tug.position
+		_check(point.x - plot.Grid.center_at(plot.start - point.z) > plot.run.drivable_half_width + 10.0,
+			"La coque reste dans le bassin")
+		last = tug.position
+	_check(tug.position.is_equal_approx(arm.RAISED) and animal._drips._rings.visible_instance_count > 0
+		and animal._drips._drops.visible_instance_count > 0, "Les filets atteignent l’eau pendant le levage")
+	var water := animal._drips
+	var impact := water._release[0] + sqrt(2.0 * water._sources[0].y / water.GRAVITY)
+	water.sample(impact - 0.01, 0.0)
+	_check(water._rings.visible_instance_count == 0, "Aucun cercle avant le premier impact")
+	water.sample(impact + 0.01, 0.0)
+	_check(water._rings.visible_instance_count == 1, "Le premier cercle apparaît au contact de l’eau")
+	animal.sample(1.0, true, 153.0)
+	var still := arm._rig.get_bone_pose(arm._head)
+	animal.sample(22.0, true, -12.0)
+	_check(still == arm._rig.get_bone_pose(arm._head) and tug.position.is_equal_approx(last),
+		"En mouvement réduit, le bateau reste levé et le regard stable")
+	var section := plot.get_parent() as Section
+	var first: Run = plot.run
+	var partner := Run.new(true, true, first.lanes.size() == 5)
+	partner.start(27)
+	partner.road_z = partner._road_z_at_course(Road.z_at_distance(Road.metres_at_z(center) - 96.0))
+	section.resume_build(partner)
+	plot.animate(1.2, false)
+	_check(animal._wake.visible, "Le sillage suit le nouveau pilote après le relais")
+	partner.road_z = partner._road_z_at_course(center)
+	plot.animate(5.8, false)
+	_check(tug == animal.tug and tug.position.is_equal_approx(arm.RAISED), "Le même bateau termine le levage après le relais")
+	section.resume_build(first)

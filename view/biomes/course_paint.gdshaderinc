@@ -1,5 +1,6 @@
 #include "res://view/oil_brush.gdshaderinc"
 #include "res://view/retroreflection.gdshaderinc"
+global uniform float course_paint_scroll;
 #include "res://view/biomes/wind_waker_water.gdshaderinc"
 
 #include "res://view/biomes/course_projection.gdshaderinc"
@@ -15,7 +16,6 @@ uniform bool window_glass = false;
 uniform float pigment_fill = 0.0;
 global uniform float fixture_light;
 global uniform float field_light;
-global uniform float course_paint_scroll;
 global uniform float scenery_wind_time;
 varying vec3 world_position;
 varying vec3 pigment_position;
@@ -75,6 +75,7 @@ vec3 painted_shoulder(vec3 ground, vec2 uv, vec3 point, out float asphalt_cover)
 }
 
 #include "res://view/biomes/road_lights.gdshaderinc"
+#include "res://view/biomes/geode_water.gdshaderinc"
 
 // Reflet du panorama en place, interrompu par des stries fixées au sol.
 vec4 wet_asphalt(vec2 point, vec3 eye, float wetness, out vec3 streaks) {
@@ -88,8 +89,13 @@ vec4 wet_asphalt(vec2 point, vec3 eye, float wetness, out vec3 streaks) {
 	sky += sample_sky_panorama(ray, sky_elevations(ray), panorama_weights, 2.4);
 	float grazing = 1.0 - clamp(eye.y, 0.0, 1.0);
 	float strength = (0.045 + 0.175 * ribbon) * (0.72 + 0.76 * grazing);
+	sky = mix(sky, pigment_rgb(vec3(0.25, 0.22, 0.49)), geode_interior);
 	vec3 tint = sky * vec3(0.86, 0.96, 1.0) + pigment_rgb(vec3(0.125, 0.155, 0.195));
 	streaks = reflected_energy(wet_lights(world_position, eye, ripple) * (0.19 + 0.81 * ribbon)) * wetness;
+	if (geode_interior > 0.0) {
+		vec3 cave = geode_reflections(world_position, eye, ripple, 0.0);
+		streaks += reflected_energy(cave * (0.25 + 0.52 * ribbon)) * wetness * geode_interior;
+	}
 	return vec4(tint * 1.11, strength * wetness);
 }
 #else
@@ -138,7 +144,13 @@ void fragment() {
 		// Alpha code le type de pigment sur le maillage opaque.
 		if (COLOR.a < 0.4) {
 			vec3 view_direction = normalize(CAMERA_POSITION_WORLD - world_position);
-			paint = wind_waker_water(paint, pigment_position.xz, UV, scenery_wind_time, view_direction, sea_radiance);
+			int water_profile = int(round(UV2.x));
+			paint = wind_waker_water(water_profile, paint, pigment_position.xz, UV, scenery_wind_time, view_direction, sea_radiance);
+#ifdef ROAD_SURFACE
+			if (water_profile == 2) {
+				sea_radiance += geode_mirror(world_position, view_direction, scenery_wind_time);
+			}
+#endif
 		} else if (abs(COLOR.a - 0.72) < 0.04) {
 			paint = painted_oil(paint, UV2);
 #ifdef ROAD_SURFACE
@@ -268,7 +280,7 @@ void fragment() {
 #ifdef ROAD_SURFACE
 	EMISSION += reflected_energy(boulevard_light(world_position));
 	// Le poids du panorama pluvieux suit l’orage et s’efface sous la neige.
-	float wetness = panorama_weights.z * asphalt_cover;
+	float wetness = max(panorama_weights.z, geode_interior * 0.83) * asphalt_cover;
 	if (wetness > 0.001) {
 		vec3 eye = normalize(CAMERA_POSITION_WORLD - world_position);
 		vec3 streaks;
@@ -286,17 +298,19 @@ void fragment() {
 		EMISSION += reflected_energy(vec3(0.37, 0.20, 0.053)) * twin_beams(world_position) * asphalt_cover;
 	}
 #endif
-	if (COLOR.a < 0.4 && !luminous && sea_light.x + sea_light.y > 0.0) {
+	if (COLOR.a < 0.4 && !luminous) {
+		EMISSION += sea_radiance;
+		vec2 coast = water_light();
 		vec2 p = pigment_position.xz;
 		float wake = sea_caustics(p * vec2(1.37, 4.12), scenery_wind_time);
 		float eddy = sin(0.22 * p.y + 0.094 * p.x + 1.5 * sin(0.126 * p.x + scenery_wind_time * 0.26));
 		float shoal = smoothstep(0.42, 0.98, eddy);
 		shoal *= smoothstep(0.15, 0.74, pigment_noise(p * vec2(0.16, 0.22)));
 		float glint = wake * shoal * (1.0 - smoothstep(50.0, 170.0, length(VERTEX)));
-		vec3 nacre = vec3(1.0, 0.86, 0.66) * sea_light.x;
-		vec3 blue = vec3(0.04, 0.83, 0.76) * sea_light.y;
+		vec3 nacre = vec3(1.0, 0.86, 0.66) * coast.x;
+		vec3 blue = vec3(0.04, 0.83, 0.76) * coast.y;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-		EMISSION += sea_radiance + vec3(0.002, 0.005, 0.016) * sea_light.y * fixture_light;
+		EMISSION += vec3(0.002, 0.005, 0.016) * coast.y * fixture_light;
 #endif
 		EMISSION += glint * reflected_energy(nacre * 0.39 + blue * (0.27 + whale * 0.42));
 		EMISSION += whale * reflected_energy((0.016 + 0.081 * shoal) * blue);

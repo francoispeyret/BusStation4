@@ -11,10 +11,48 @@ const RabbitHill := preload("res://view/giants/rabbit_hill.gd")
 
 
 func check_giant_camera() -> void:
+	_check_caldera()
 	for marker: int in GIANT_NODES:
 		_check_giant_approach(marker, false)
 		_check_giant_approach(marker, true)
 		_check_giant_coop(marker)
+
+
+func _check_volcano_frame(road: RoadView) -> void:
+	var volcano := road._volcano
+	var camera := road._stage.camera
+	var summit := volcano.global_position + Vector3.UP * volcano.CRATER
+	var screen := camera.unproject_position(summit) / camera.get_viewport().get_visible_rect().size
+	_check(volcano.visible and screen.x > 0.10 and screen.x < 0.32 and screen.y > 0.03 and screen.y < 0.60,
+		"Le cratère reste dans le tiers gauche, sous le bord supérieur de la vue")
+	var mirror: Vector4 = road._road_paint.get_shader_parameter("caldera_crater")
+	_check(mirror.is_equal_approx(Vector4(summit.x, summit.y, summit.z, 1.0)),
+		"Le reflet du lac suit la position réelle du cratère")
+
+
+func _check_caldera() -> void:
+	var road := RoadView.new()
+	_tree.root.add_child(road)
+	var run := Run.new()
+	run.start(27)
+	run.set_route(["caldera", "caldera", "beach"])
+	for metres: float in [110.0, 425.0, 570.0, 860.0, 999.0, 1001.0]:
+		run.road_z = Road.z_at_distance(metres)
+		run.world_heading = atan(Road.road_slope(run.road_z))
+		road.render_run(run)
+		_check_volcano_frame(road)
+		var pose := road._volcano.transform
+		road.render_run(run)
+		_check(road._volcano.transform == pose, "La pause conserve la pose du volcan")
+	run.road_z = Road.z_for_lap(3) + 50.0
+	road.render_run(run)
+	_check(not road._volcano.visible and road._road_paint.get_shader_parameter("caldera_crater") == Vector4.ZERO,
+		"Le volcan et son reflet disparaissent ensemble à la sortie du lac")
+	run.start_giant_debug("salamander", 27)
+	run.road_z = Run.Giants.center_z(run.road_lap())
+	road.render_run(run)
+	_check_volcano_frame(road)
+	road.free()
 
 
 func _check_giant_approach(marker: int, wide: bool) -> void:
@@ -153,6 +191,8 @@ func _check_giant_coop(marker: int) -> void:
 	var driver := coop.camera_run()
 	var car := driver._traffic.add_vehicle("car", -1, -1.0, 25.0)
 	road.render_run(driver)
+	if Run.Giants.for_level(marker).id == "salamander":
+		_check_volcano_frame(road)
 	_check(is_equal_approx(road._stage.camera.giant_shot, Run.Giants.for_level(marker).side),
 		"Les deux pilotes profitent du panorama au tour %d" % marker)
 	var vehicle: Node3D = road._traffic._vehicles.get(car.id)

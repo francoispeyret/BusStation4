@@ -6,6 +6,7 @@ const Career := preload("res://arcade/career.gd")
 const Options := preload("res://ui/cabinet_options.gd")
 const Card := preload("res://ui/career_card.gd")
 const Notice := preload("res://ui/quest_notice.gd")
+const GIANTS_OBJECTIVE := "Voir tous les géants"
 const TITLES := {"tickets": "Tickets ramassés", "passengers": "Passagers embarqués", "score": "Meilleur score",
 	"collisions": "Collisions en une course", "speeding": "Excès de vitesse cumulés",
 	"vehicles": "Véhicules percutés en une course", "jump": "Longueur d’un saut",
@@ -138,10 +139,14 @@ func _objectives(run: Run, completed: Dictionary) -> Array:
 	if not completed.has("giant") or _earned(run.quests, "giant"):
 		var done := completed.has("giant")
 		rows.append(["giant", "S’arrêter devant un géant", "Arrêt validé" if done else "1 seconde à 0 km/h", -1.0, done])
+	# Une collection validée avant l’ajout de nouveaux géants reste acquise.
 	if not completed.has("all_giants") or _earned(run.quests, "all_giants"):
 		var seen := run.quests.seen_giants.size()
 		var total := Career.Giants.ALL.size()
-		rows.append(["giant", "Voir tous les géants", "%d / %d" % [seen, total], float(seen) / total, seen == total])
+		if completed.has("all_giants") and seen < total:
+			rows.append(["giant", GIANTS_OBJECTIVE, "Objectif validé", -1.0, true])
+		else:
+			rows.append(["giant", GIANTS_OBJECTIVE, "%d / %d" % [seen, total], float(seen) / total, seen == total])
 	# La pause présente la prochaine collection. Le Garage montre les deux.
 	var collections := _profile.power_collections()
 	for id in collections:
@@ -187,12 +192,16 @@ func _summary(quests: Career, completed: Dictionary) -> Array:
 	for id in quests.reached:
 		if not _earned(quests, id) or Career.TARGETS.has(id.get_slice("_", 0)):
 			continue
+		var title := _title(id)
 		var detail := "Premier arrêt devant un géant" if id == "giant" else "Première victoire"
-		if id == "all_giants" or id in Career.COLLECTIONS:
+		if id == "all_giants" and quests.seen_giants.size() < Career.Giants.ALL.size():
+			title = GIANTS_OBJECTIVE
+			detail = "Objectif validé"
+		elif id == "all_giants" or id in Career.COLLECTIONS:
 			detail = "Collection complète"
 		if quests.reached[id] == Career.Award.BONUS:
 			detail = "Défi bonus · " + detail
-		rows.append(["", _title(id), detail, -1.0, true])
+		rows.append(["", title, detail, -1.0, true])
 	if rows.size() > 5:
 		var others := rows.size() - 4
 		rows = rows.slice(0, 4)

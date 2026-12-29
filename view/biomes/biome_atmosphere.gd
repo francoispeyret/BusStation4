@@ -16,6 +16,16 @@ const ATMOSPHERES: Dictionary[String, Array] = {
 		Color(0.96, 0.79, 0.86, 0.07), 0.48, 0.60, Color("#ffe1b3"), 1.03, 0.54, 1.00],
 	"forest": [Color("#78c7b3"), Color("#126879"), Color("#1b5068"), Color("#8cccb4"),
 		Color(0.63, 0.85, 0.84, 0.14), 0.75, 0.65, Color("#ffebb0"), 0.80, 1.00, 1.00],
+	"salines": [Color("#ffe0d6"), Color("#3084d7"), Color("#7d77c1"), Color("#ffefdc"),
+		Color(0.95, 0.84, 0.96, 0.09), 0.54, 0.56, Color("#ffefd6"), 1.22, 0.54, 0.45],
+	"harbor": [Color("#ffb492"), Color("#524782"), Color("#964e72"), Color("#ffe4ac"),
+		Color(0.93, 0.71, 0.83, 0.10), 0.53, 0.68, Color("#ffcf83"), 1.12, 0.64, 0.47],
+	"savanna": [Color("#ffddac"), Color("#1473be"), Color("#785c8e"), Color("#ffe9c9"),
+		Color(0.99, 0.77, 0.76, 0.10), 0.35, 0.67, Color("#ffd299"), 1.21, 0.66, 0.45],
+	"geode": [Color("#354877"), Color("#211b49"), Color("#42316e"), Color("#90aacc"),
+		Color(0.31, 0.44, 0.78, 0.15), 0.40, 0.35, Color("#a6cafe"), 1.00, 0.0, 0.86],
+	"caldera": [Color("#f5a090"), Color("#39479b"), Color("#564886"), Color("#ffcfb3"),
+		Color(0.77, 0.69, 0.96, 0.13), 0.42, 0.56, Color("#ffcb96"), 1.17, 0.64, 0.46],
 	"canyon": [Color("#ffcfa0"), Color("#30539b"), Color("#554184"), Color("#ffe4bb"),
 		Color(0.88, 0.69, 0.90, 0.12), 0.34, 0.62, Color("#ffd299"), 1.08, 0.74, 0.45],
 	"mesa": [Color("#ffaf83"), Color("#574672"), Color("#583768"), Color("#f8a78d"),
@@ -43,6 +53,7 @@ var sun_gain: float
 var haze_range: float
 var scatter: float
 var depth: float
+var geode: float
 var fields: float
 var forest: float
 var mesa: float
@@ -96,6 +107,9 @@ func sample(run: Run, showroom: bool) -> void:
 	bridge = coast.y
 	snow = coast.z
 	city = coast.w
+	# Éteindre progressivement le ciel à l’entrée. Entre deux Géodes il
+	# n’y a aucun retour à la lumière du jour au passage de la borne.
+	geode = lerpf(float(from_biome == "geode"), float(to_biome == "geode"), transition)
 	fields = lerpf(float(from_biome in ["hills", "flowers"]), float(to_biome in ["hills", "flowers"]), transition)
 
 	# La lumière polaire et celle de la Baleine ne font pas avancer l’horloge.
