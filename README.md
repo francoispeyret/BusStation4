@@ -36,6 +36,8 @@ Votre profil conserve les trois choix de chaque bus. Vous les retrouvez dans le 
 
 La pastille rouge sur le **Garage** indique le nombre de points de talent à dépenser. Dans **Réglages → Audio**, ramenez le **Volume général** à zéro pour couper le son. Remontez-le pour retrouver le mixage de la musique et des effets sonores.
 
+Le réglage **Effets sonores** s’applique aussi aux menus et aux notifications d’objectifs. Au casque, le déplacement d’un bus dans le sélecteur s’entend du côté choisi. Un point de talent et un défi bonus ont chacun leur signal.
+
 Le bouton **+** fait glisser les touches du tableau de bord pour afficher **Cinématique**, **Aide**, **Mises à jour** et **Crédits**. La flèche de retour, **Échap** ou **B / rond** ramène aux commandes de départ. Le bouton rouge d’alimentation à droite permet de quitter le jeu sur les deux pages.
 
 Pour découvrir les **Prairies fleuries**, lancez **+ → Cinématique**. Après les Collines, le bus traverse des massifs de fleurs sauvages entrecoupés de champs de lavande, de tournesols et de tulipes. En course, ce paysage peut apparaître dès le deuxième tour.

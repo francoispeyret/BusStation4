@@ -1,5 +1,10 @@
 Bus Station 3 — Crédits audio
 
+Les adaptations mono décrites ci-dessous ont servi de base au nouveau
+mixage stéréo de Bus Station 4. Le klaxon, le tremplin et le ressort ont
+des résonances latérales. Les souffles du frein pneumatique et de la
+fusée se répartissent entre les deux canaux.
+
 Klaxon de départ (departure-horn.wav)
 « horn_bike » de loganzsound, publié sur Freesound le 11 décembre 2024.
 https://freesound.org/people/loganzsound/sounds/774253/

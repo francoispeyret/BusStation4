@@ -1,0 +1,132 @@
+# Effet, timbre, fréquence en Hz, largeur en %, mouvement facultatif
+# Route et collisions
+cone rubber 395 24
+barrier wood 174 36
+road_hazard_hit thud 126 26
+delivery_box_hit wood 315 25
+bumper_contact rubber 202 20
+bus_hit thud 97 30
+truck_hit metal 88 34
+coop_bus_contact rubber 278 24
+coop_bus_impact metal 156 35
+car_hit metal 248 38
+bus_crash crash 79 44 fan
+pothole rubber 114 21
+oil slide 665 37 left
+rockfall crash 148 42
+speeding metal 878 26
+toll_barrier wood 247 26
+toll_easy bell 784 32
+toll_hard bell 523 38
+lap bell 523 40 steps
+# Bonus et figures
+airstyle_C bell 523 22
+airstyle_U bell 523 32
+airstyle_R prism 523 42 steps
+airstyle_EPIC prism 392 52 steps
+boost bell 392 35
+repair bell 523 26
+ticket bell 784 22
+shield bell 330 31
+super_shield prism 392 44
+shield_block glass 784 34
+super_spring bell 659 36
+warp orbit 587 50 inward
+shock_absorber bell 494 21
+ghost orbit 322 42 drift
+bumper bell 330 27
+hypnosis orbit 511 44 drift
+spell_stored glass 612 21
+pickup_popup glass 784 20
+# Pouvoirs
+spell_jump lift 291 29
+spell_double_jump lift 380 36
+double_jump_again rubber 491 35
+spell_magnet magnet 392 42 circle
+spell_super_magnet magnet 494 55 coil
+spell_rocket jet 141 43 fan
+spell_bike glass 830 30
+spell_super_bike glass 825 42 steps
+bike_land rubber 174 31
+bike_hit metal 451 31
+eagle_ignition jet 210 42
+spell_snowflake ice 1050 47 fan
+spell_balloon lift 403 33
+spell_surfer_ball rubber 340 30
+spell_gwen_eagle wing 1180 48 right
+spell_gwen_saw rotor 443 44
+spell_saw_impact metal 770 30
+spell_saw_ricochet metal 1180 50 bounce
+# Pouvoirs épiques
+spell_ultra_eagle wing 960 48 left
+spell_ultra_ram thud 123 34
+spell_ultra_moth wing 381 46 drift
+spell_ultra_butterfly prism 659 51 steps
+spell_ultra_turtle bell 196 31
+spell_ultra_cat lift 674 32
+epic_paw rubber 245 26
+spell_ultra_rabbit bell 523 44 steps
+spell_ultra_fennec orbit 320 45 bounce
+spell_ultra_whale orbit 178 47 drift
+spell_giga_eagle prism 147 55 steps
+epic_thunder crash 72 51 fan
+# Taxi
+boss_drift slide 1070 46 right
+boss_dialogue_voice voice 218 14
+taxi_trunk_open metal 401 22
+taxi_trunk_close metal 151 23
+boss_attack jet 271 32
+boss_player_hit thud 142 30
+boss_bicycle glass 622 32
+boss_defeated prism 392 41
+# OVNI
+alien_dialogue_voice voice 416 23
+alien_boss_beam orbit 279 44 inward
+alien_boss_hit metal 288 39
+alien_bonus lift 551 45 inward
+alien_bonus_drop orbit 228 42 fan
+alien_flight hum 251 43 circle
+# Araignée
+spider_dialogue_voice voice 143 18
+spider_boss_hit metal 217 40
+spider_stomp thud 90 30
+spider_boss_collapse crash 92 43 fan
+spider_charge rotor 302 39 inward
+spider_sweep hum 346 43 circle
+# Chasse-neige
+snowplow_dialogue_voice voice 325 14
+snowplow_snowball ice 803 39 left
+snowplow_impact thud 124 35
+snowplow_ascension jet 116 49 fan
+# Surfeur
+surfer_dialogue_voice voice 288 16
+surfer_ball_land rubber 224 31
+# Jackie
+jackie_dialogue_voice voice 333 17
+jackie_boss_started rotor 88 33
+jackie_boss_drift slide 1090 45 left
+jackie_boss_growl rotor 111 33
+jackie_disco_drop glass 988 38
+jackie_attack_hypnosis orbit 570 43 drift
+jackie_attack_hotdog rubber 274 34
+jackie_car_spin slide 925 51 circle
+jackie_car_explosion crash 101 43
+jackie_boss_escape rotor 173 44 right
+# Gwen
+gwen_dialogue_voice voice 365 15
+gwen_eagle_hit wing 1404 36
+gwen_cutting rotor 190 34
+gwen_tree_fall wood 113 40 right
+gwen_sweep_warning glass 554 29
+gwen_sweep slide 415 50 left
+gwen_saw_contact metal 673 39
+gwen_saw_blocked metal 382 33
+gwen_crash crash 120 45
+# Michu
+michu_announced glass 580 30
+michu_at_limit glass 392 23
+michu_boss_started rotor 554 36 drift
+michu_jet_started jet 541 41
+michu_stops_started metal 685 42 steps
+michu_strike thud 108 33
+michu_boss_hit metal 203 38

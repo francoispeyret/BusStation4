@@ -24,15 +24,13 @@ const GWEN_TRACK := preload("res://audio/boss/gwen-battle.wav")
 const MICHU_TRACK := preload("res://audio/boss/michu-battle.wav")
 const MICHU_ORDERS := preload("res://audio/boss/michu-orders.wav")
 const Michu := preload("res://arcade/bosses/michu.gd")
-const MichuSounds := preload("res://audio/michu_sounds.gd")
 const Gwen := preload("res://arcade/bosses/gwen.gd")
-const GwenSounds := preload("res://audio/gwen_sounds.gd")
 const Run := preload("res://arcade/run.gd")
 const JACKIE_TRACK := preload("res://audio/boss/jackie-battle.ogg")
 const BOSS_LAUGH := preload("res://audio/boss/taxi-laugh.wav")
 const BOSS_SCREAM := preload("res://audio/boss/taxi-scream.wav")
 const BOSS_EXPLOSION := preload("res://audio/boss/taxi-explosion.wav")
-const Chimes := preload("res://audio/arcade_chimes.gd")
+const EFFECTS := preload("res://audio/stereo.res")
 const AlienRide := preload("res://arcade/alien_ride.gd")
 const Spider := preload("res://arcade/bosses/spider.gd")
 const SPIDER_ID := "mechanical_spider"
@@ -76,34 +74,6 @@ var _sample_time := -1.0
 var _shutdown_pitch := 0.0
 var _shutdown_gain := 0.0
 var _finish_cue_played := false
-var _synthesis := Thread.new()
-
-
-# Le synthétiseur ne consulte ni les lecteurs, ni l’arbre de scène. Les ressources
-# qu’il produit ne rejoignent les lecteurs qu'après la fin du calcul.
-static func _synthesize() -> Dictionary:
-	var samples := Chimes.build()
-	samples.merge(GwenSounds.build())
-	samples.merge(MichuSounds.build())
-	return {"samples": samples, "flight": Chimes.alien_flight(),
-		"sweep": Chimes.spider_sweep(), "charge": Chimes.spider_charge(Spider.CHARGE_SECONDS)}
-
-
-func begin_synthesis() -> void:
-	_synthesis.start(_synthesize)
-
-
-func finish_synthesis() -> void:
-	if not _synthesis.is_started():
-		return
-	while _synthesis.is_alive():
-		await get_tree().process_frame
-	_install_sounds(_synthesis.wait_to_finish())
-
-
-func _exit_tree() -> void:
-	if _synthesis.is_started():
-		_synthesis.wait_to_finish()
 
 
 func _ready() -> void:
@@ -122,15 +92,18 @@ func _ready() -> void:
 	_jackie_boss_loop = _looping_track(JACKIE_TRACK)
 	spider_cannon.volume_db = linear_to_db(MASTER_GAIN * 0.45)
 	boss_music.stream = _taxi_boss_loop
-	if not _synthesis.is_started():
-		_install_sounds(_synthesize())
+	_install_sounds()
 
 
-func _install_sounds(sounds: Dictionary) -> void:
-	alien_flight.stream = sounds.flight
-	_spider_sweep = sounds.sweep
-	_spider_charge = sounds.charge
-	_samples = sounds.samples
+func _install_sounds() -> void:
+	# La banque précalculée est partagée. Les alias et les enregistrements sont
+	# propres au lecteur, qui garde les boucles sur leurs pistes dédiées.
+	_samples = EFFECTS.get_meta(&"samples").duplicate()
+	alien_flight.stream = _samples.alien_flight
+	_spider_sweep = _samples.spider_sweep
+	_spider_charge = _samples.spider_charge
+	for loop in ["alien_flight", "spider_sweep", "spider_charge"]:
+		_samples.erase(loop)
 	for spell: String in Run.SPELLS:
 		_samples[spell] = _samples["spell_stored"]
 	_samples["jump_stored"] = _samples["spell_stored"]
