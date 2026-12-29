@@ -11,6 +11,7 @@ Grognement du nain — growl, auteur anonyme sur OpenGameArt.
 Converti en mono, filtré, ralenti et quantifié sur 8 bits.
 https://opengameart.org/content/growl
 
+Le mixage stéréo ajoute de courts échos aux tirs et au grognement.
 Les médias externes sont sous CC0 1.0.
 https://creativecommons.org/publicdomain/zero/1.0/
 

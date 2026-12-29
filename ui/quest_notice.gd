@@ -1,6 +1,9 @@
 extends "res://ui/pixel_draw.gd"
 ## Une pause fige aussi la file des objectifs.
 
+signal appeared(talent: bool)
+signal cleared
+
 const ENTER := 0.25
 const HOLD := 2.6
 const EXIT := 0.32
@@ -8,6 +11,7 @@ const DURATION := ENTER + HOLD + EXIT
 
 var _queue: Array[Dictionary] = []
 var _elapsed := 0.0
+var _pending := false
 var _title := ""
 var _reward := ""
 
@@ -28,6 +32,7 @@ func push(title: String, point: bool) -> void:
 
 func _show_first() -> void:
 	var entry := _queue[0]
+	_pending = true
 	_title = entry.title
 	_reward = "+1 point de talent" if entry.point else "Défi bonus"
 	accessibility_name = "Quête accomplie · %s · %s" % [_title, _reward]
@@ -37,6 +42,8 @@ func _show_first() -> void:
 
 func clear_all() -> void:
 	_queue.clear()
+	_pending = false
+	cleared.emit()
 	_elapsed = 0.0
 	hide()
 
@@ -53,6 +60,10 @@ func advance(delta: float, reduced: bool, top: float) -> void:
 			return
 		_show_first()
 	show()
+	# Une quête peut être créditée pendant un dialogue ou derrière le menu de pause.
+	if _pending and is_visible_in_tree():
+		_pending = false
+		appeared.emit(_queue[0].point)
 	var enter := smoothstep(0.0, ENTER, _elapsed)
 	var leave := smoothstep(ENTER + HOLD, DURATION, _elapsed)
 	modulate.a = 1.0 if reduced else enter * (1.0 - leave)

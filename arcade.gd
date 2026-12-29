@@ -10,6 +10,7 @@ const WorldScores := preload("res://online/world_scores.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
 const CoopInput := preload("res://ui/coop_driver_input.gd")
+const InterfaceAudio := preload("res://ui/arcade/interface_audio.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
 const Showcase := preload("res://ui/arcade/showcase.gd")
 const RaceScores := preload("res://ui/arcade/race_scores.gd")
@@ -63,6 +64,7 @@ var _workshop: Control
 var _travel: StationTravel
 var _hangar_menu: HangarMenu
 var _career_ui := CareerUI.new()
+var _interface_audio := InterfaceAudio.new()
 
 @onready var menu: Menu = %Menu
 @onready var showcase: Showcase = $Showcase
@@ -153,6 +155,10 @@ func _setup_actions() -> void:
 	gamepad_ui.mode_changed.connect(_on_input_mode_changed)
 	gamepad_ui.text_editing_changed.connect(_on_text_editing_changed)
 	gamepad_ui.watch_options(%CabinetOptions)
+	add_child(_interface_audio)
+	_interface_audio.watch(menu)
+	_interface_audio.watch(%ProfilePicker)
+	_interface_audio.connect_notice(_career_ui.notice)
 
 
 func _setup_coop() -> void:
@@ -182,7 +188,6 @@ func prepare_startup(progress: Callable) -> void:
 	progress.call(0.50)
 	await get_tree().process_frame
 	await hud.prepare_previews(progress)
-	await %Audio.finish_synthesis()
 	startup_store = null
 
 
@@ -297,6 +302,10 @@ func _create_stations() -> void:
 	_hangar_menu = HangarMenu.new()
 	_travel.add_child(_hangar_menu)
 	_hangar_menu.setup(_travel.building, garage, %CabinetOptions)
+	_interface_audio.watch(_workshop)
+	_interface_audio.watch(_hangar_menu)
+	_workshop.panel_toggled.connect(_interface_audio.panel_changed)
+	_hangar_menu.panel_toggled.connect(_interface_audio.panel_changed)
 	_hangar_menu.panel_toggled.connect(func(opened: bool): menu_layout.station_modal = opened)
 	for action in [_hangar_menu.actions[0], _hangar_menu.actions[2], _hangar_menu.powers]:
 		action.focus_neighbor_left = action.get_path_to(menu_layout.previous_station)
@@ -320,6 +329,8 @@ func _visit(index: int) -> void:
 	elif screen == Screen.HANGAR:
 		_hangar_menu.leave()
 		garage.refresh(run)
+	if menu_layout.location != index:
+		_interface_audio.request("ui_left" if index < menu_layout.location else "ui_right")
 	menu_layout.location = index
 	screen = [Screen.HOME, Screen.WORKSHOP, Screen.HANGAR][index]
 	if index == 0 and not _travel.moving and _travel.destination == 0:
@@ -363,6 +374,8 @@ func _on_primary() -> void:
 		if not %Primary.disabled:
 			coop.session.request_action("reselect" if screen == Screen.RESULTS else "resume")
 		return
+	if screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.phase != "stopping"):
+		_interface_audio.request("ui_resume")
 	match screen:
 		Screen.BENCH_PAUSED:
 			_bench.suspend(false)
@@ -479,10 +492,12 @@ func _process(delta: float) -> void:
 #endregion
 
 #region Pause, résultats et signature
-func _pause() -> void:
+func _pause(manual := true) -> void:
 	if coop.active():
 		coop.session.request_action("pause")
 		return
+	if manual and screen in [Screen.DRIVING, Screen.BENCHMARK]:
+		_interface_audio.request("ui_pause")
 	if screen == Screen.BENCHMARK:
 		screen = Screen.BENCH_PAUSED
 		_bench.suspend(true)
@@ -661,7 +676,7 @@ func _load_run(id: String) -> void:
 #region Commandes et dialogues
 func _on_focus_lost() -> void:
 	if screen in [Screen.DRIVING, Screen.BENCHMARK]:
-		_pause()
+		_pause(false)
 
 
 func _input(event: InputEvent) -> void:
@@ -679,6 +694,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if screen == Screen.PROFILES:
 		if %ProfilePicker.handle_input(event, gamepad_ui):
+			if event.is_action_pressed("ui_cancel"):
+				_interface_audio.request("ui_back")
 			get_viewport().set_input_as_handled()
 		return
 	if screen == Screen.HANGAR or menu_layout.travelling:
@@ -692,6 +709,8 @@ func _input(event: InputEvent) -> void:
 	if screen in [Screen.COOP_MENU, Screen.WORKSHOP]:
 		return
 	if menu.handle_input(event, _selector):
+		if event.is_action_pressed("ui_cancel"):
+			_interface_audio.request("ui_back")
 		return
 	if event.is_action_pressed("toggle_debug_panel", false, true):
 		_toggle_debug_panel()
@@ -942,6 +961,8 @@ func _coop_summary() -> String:
 
 
 func _show_coop_pause(paused: bool) -> void:
+	if get_window().has_focus():
+		_interface_audio.request("ui_pause" if paused else "ui_resume")
 	coop.release_controls()
 	%Audio.set_suspended(paused)
 	if paused:

@@ -31,7 +31,6 @@ func _initialize() -> void:
 	game.storage_dir = temp.get_current_dir()
 	game.startup_store = store
 	game.process_mode = Node.PROCESS_MODE_DISABLED
-	game.get_node("Audio").begin_synthesis()
 	root.disable_3d = true
 	root.add_child(game)
 	root.focus_exited.disconnect(game._on_focus_lost)

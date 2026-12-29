@@ -47,7 +47,6 @@ func _ready() -> void:
 	var game := _make_game(packed)
 	game.startup_store = store
 	game.process_mode = Node.PROCESS_MODE_DISABLED
-	game.get_node("Audio").begin_synthesis()
 	var window := get_window()
 	window.disable_3d = true
 	window.add_child(game)

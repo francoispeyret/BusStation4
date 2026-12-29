@@ -9,4 +9,5 @@ https://creativecommons.org/publicdomain/zero/1.0/
 
 Game adaptation: a 4.643-second excerpt, mixed to mono at 32 kHz,
 lightly equalized and level-matched, with a phase-aligned crossfade
-for continuous looping.
+for continuous looping. The Bus Station 4 stereo mix keeps the engine
+centered and places cabin reflections on either side.

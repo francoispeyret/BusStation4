@@ -23,6 +23,7 @@ func check_samples(sound: Audio) -> void:
 			peak = maxi(peak, absi(pcm.decode_s16(byte)))
 		_check(sample.loop_mode == AudioStreamWAV.LOOP_DISABLED and sample.get_length() < 0.30 and peak >= 7000,
 			"Le signal de ramassage %s est bref et ressort du bruit du moteur." % kind)
+	_check_stereo()
 	_check_mochi(sound)
 	sound.play_pickup("jump")
 	var stored: AudioStreamWAV = sound._samples["spell_stored"]
@@ -38,6 +39,23 @@ func check_samples(sound: Audio) -> void:
 	_check(sound.motor.stream_paused and sound.rocket.stream_paused and sound._tones.stream_paused,
 		"Suspension des boucles et des bruitages de ramassage")
 	sound.set_suspended(false)
+
+
+func _check_stereo() -> void:
+	var bank: Dictionary = Audio.EFFECTS.get_meta(&"samples")
+	for key: String in bank:
+		var wav: AudioStreamWAV = bank[key]
+		var pcm := wav.data
+		var bytes := 1 if wav.format == AudioStreamWAV.FORMAT_8_BITS else 2
+		var center := 0.0
+		var side := 0.0
+		for i in range(0, pcm.size(), 2 * bytes):
+			var left := pcm.decode_s8(i) if bytes == 1 else pcm.decode_s16(i)
+			var right := pcm.decode_s8(i+1) if bytes == 1 else pcm.decode_s16(i+2)
+			center += (left + right) ** 2
+			side += (left - right) ** 2
+		_check(wav.stereo and side > center * 0.005 and center > side * 2.0,
+			"Le son %s possède deux canaux distincts et reste audible en mono." % key)
 
 
 func _check_mochi(sound: Audio) -> void:
@@ -186,11 +204,14 @@ func _test_alien_flight_audio(sound: Audio) -> void:
 	var player := sound.alien_flight
 	var stream := player.stream as AudioStreamWAV
 	var pcm := stream.data
-	var first := pcm.decode_s16(0)
-	var next := pcm.decode_s16(2)
-	var last := pcm.decode_s16(pcm.size() - 2)
-	_check(stream.loop_mode == AudioStreamWAV.LOOP_FORWARD and stream.loop_end == stream.mix_rate * 2
-		and absi((first - last) - (next - first)) <= 8, "La propulsion OVNI boucle sans saut de phase.")
+	_check(stream.stereo and stream.loop_mode == AudioStreamWAV.LOOP_FORWARD
+		and stream.loop_end == stream.mix_rate * 2, "La boucle de l’OVNI dure deux secondes en stéréo.")
+	for channel in [0, 2]:
+		var first := pcm.decode_s16(channel)
+		var next := pcm.decode_s16(4 + channel)
+		var last := pcm.decode_s16(pcm.size() - 4 + channel)
+		_check(absi((first - last) - (next - first)) <= 8,
+			"La propulsion OVNI boucle sans saut de phase sur le canal %d." % (channel >> 1))
 	run.transport.begin_ride()
 	var quiet_approach := true
 	var heard_flight := false
