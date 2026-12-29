@@ -104,6 +104,8 @@ func _ready() -> void:
 		# Le filtre tournant doit intégrer les quatre phases du tramage des nuages.
 		RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_ULTRA)
 		sun.shadow_blur = 0.55
+		# Avec les 420 m de profondeur en Forward+, le biais par défaut coupe l’ombre des jambes.
+		sun.shadow_bias = 0.01
 	environment.background_mode = Environment.BG_SKY
 	environment.sky = Sky.new()
 	environment.sky.radiance_size = Sky.RADIANCE_SIZE_32

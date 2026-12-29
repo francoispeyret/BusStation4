@@ -102,7 +102,8 @@ func _initialize() -> void:
 					"Un seul pont et un seul piton jalonnent le premier Canyon")
 			if biome in ["village", "city"]:
 				var walkers: Vector2i = seen.get("walkers", Vector2i.ZERO)
-				var minimum := 24 if biome == "city" else 10
+				# Douze tronçons, avec une place et des réservations aux arrêts.
+				var minimum := 74 if biome == "city" else 14
 				_check(mini(walkers.x, walkers.y) >= minimum,
 					"%s / %d voies : trop peu de piétons sur les deux trottoirs %s" % [biome, run.lanes.size(), walkers])
 			if biome not in ["caldera", "salines", "geode"]:
@@ -509,6 +510,7 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 			var key := String(child.name).rsplit("_", false, 1)[0]
 			seen[key] = true
 			if key.begins_with("walker"):
+				_check(key not in keys, "%s : %s apparaît deux fois sur le même tronçon" % [hint, key])
 				var side := Vector2i(1, 0) if child.offset < 0 else Vector2i(0, 1)
 				seen.walkers = seen.get("walkers", Vector2i.ZERO) + side
 				_check_sidewalk(child, grid, hint)
@@ -579,17 +581,21 @@ func _check_ledge(faces: PackedVector3Array, point: Vector3, hint: String) -> vo
 
 
 func _check_sidewalk(actor: Actor, grid: Grid, hint: String) -> void:
+	_check(actor.scale.is_equal_approx(Vector3.ONE), "%s : %s change de gabarit sur le trottoir" % [hint, actor.name])
 	var pavement := City.SIDEWALK_TOP if actor.motion == "walk" else Village.WALK_TOP
 	var near := INF
 	var far := -INF
-	for second in 17:
+	# Couvrir un aller-retour entier, même sur la plus longue rue du Village.
+	var duration := ceilf(4.0 * actor.walk_radius / 0.9 + 2.0)
+	for second in int(duration) + 1:
 		actor.animate(second, grid)
 		var point := actor.position
 		near = minf(near, point.z)
 		far = maxf(far, point.z)
 		_check(is_equal_approx(grid.height(point.x, grid.start - point.z), pavement),
 			"%s : %s quitte le trottoir" % [hint, actor.name])
-	_check(far - near > 3.5, "%s : %s ne parcourt pas le trottoir" % [hint, actor.name])
+	_check(far - near > 4.4 and far - near > 2.0 * actor.walk_radius - 0.65,
+		"%s : %s ne parcourt pas le trottoir" % [hint, actor.name])
 
 func _check_windmill(population: Section.Population, sails: MeshInstance3D, hint: String) -> void:
 	var road_z: float = population.run.road_z

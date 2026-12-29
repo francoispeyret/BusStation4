@@ -1,11 +1,22 @@
 extends RefCounted
 ## Chaque silhouette est un seul maillage pondéré. Les squelettes restent individuels.
 
-# Les trois tenues de rue reprennent les silhouettes CITY, COAST et SUN.
-const WALKERS := preload("res://view/passenger.gd").MODELS + [
+const WALKERS := [
+	preload("res://assets/inhabitants/coast.glb"),
+	preload("res://assets/inhabitants/lina.glb"),
+	preload("res://assets/inhabitants/maya.glb"),
+	preload("res://assets/inhabitants/ravi.glb"),
+	preload("res://assets/inhabitants/ama.glb"),
+	preload("res://assets/inhabitants/ines.glb"),
+	preload("res://assets/inhabitants/lucia.glb"),
+	preload("res://assets/inhabitants/omar.glb"),
+	preload("res://assets/inhabitants/kenji.glb"),
+	preload("res://assets/inhabitants/sun.glb"),
+	preload("res://assets/inhabitants/noah.glb"),
+	preload("res://assets/inhabitants/sakura.glb"),
+	preload("res://assets/inhabitants/jade.glb"),
+	preload("res://assets/inhabitants/stella.glb"),
 	preload("res://assets/inhabitants/walker2.glb"),
-	preload("res://assets/inhabitants/walker0.glb"),
-	preload("res://assets/inhabitants/walker1.glb"),
 ]
 const SCENES := {
 	"ewe": preload("res://assets/inhabitants/ewe.glb"),
@@ -29,6 +40,7 @@ const SCENES := {
 }
 static var _bounds: Dictionary[String, AABB] = {}
 static var _paint: ShaderMaterial
+static var _textured: Dictionary[Texture2D, ShaderMaterial] = {}
 
 static func scene(kind: String) -> PackedScene:
 	if kind.begins_with("walker"):
@@ -36,8 +48,7 @@ static func scene(kind: String) -> PackedScene:
 	return SCENES.get(kind)
 
 static func body_of(model: Node3D) -> MeshInstance3D:
-	var rig := model.get_node("Rig/Skeleton3D")
-	return rig.get_node("Body" if rig.has_node("Body") else "Passenger")
+	return model.get_node("Rig/Skeleton3D/Body")
 
 static func bounds(kind: String) -> AABB:
 	if not _bounds.has(kind):
@@ -54,5 +65,17 @@ static func instantiate(kind: String) -> Node3D:
 		_paint.set_shader_parameter(&"daylight_fill", 0.245)
 		_paint.set_shader_parameter(&"scenery", true)
 	var model: Node3D = scene(kind).instantiate()
-	body_of(model).material_override = _paint
+	var body := body_of(model)
+	var source := body.get_active_material(0) as BaseMaterial3D
+	if source and source.albedo_texture:
+		# Les vêtements reçoivent uniquement la lumière du décor et des phares.
+		var texture := source.albedo_texture
+		if not _textured.has(texture):
+			var paint := ShaderMaterial.new()
+			paint.shader = preload("res://view/biomes/pedestrian.gdshader")
+			paint.set_shader_parameter(&"albedo_texture", texture)
+			_textured[texture] = paint
+		body.material_override = _textured[texture]
+	else:
+		body.material_override = _paint
 	return model

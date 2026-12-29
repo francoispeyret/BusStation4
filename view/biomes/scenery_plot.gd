@@ -19,6 +19,7 @@ const Grid := preload("res://view/biomes/terrain_grid.gd")
 const Road := preload("res://arcade/road.gd")
 const RoadsideLights := preload("res://view/roadside_lights.gd")
 const Actor := preload("res://view/biomes/inhabitants.gd")
+const Sidewalk := preload("res://view/biomes/sidewalk.gd")
 const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 const Landforms := preload("res://view/biomes/painted_landforms.gd")
 const Conifers := preload("res://view/biomes/painted_conifers.gd")
@@ -71,6 +72,7 @@ var layout: Placement
 var relief: SurfaceTool
 var _groups: Dictionary[String, Array] = {}
 var _animated: Array[Actor] = []
+var _walkers: Array[int] = []
 var _sails: Array[MeshInstance3D] = []
 var rng: Stream
 var _phases: Stream
@@ -233,21 +235,24 @@ func add_model(key: String, local_z: float, x: float, size := 1.0, yaw := 0.0,
 			_sails.append(sails)
 		return true
 	var actor := Actor.new()
-	actor.name = "%s_%d" % [key, _animated.size()]
 	actor.body_scale = size
 	actor.base = site.pose.origin
 	actor.motion = motion
 	actor.along = z
 	actor.offset = offset
-	actor.phase = _phases.next() * TAU
 	actor.elevation = site.elevation
 	actor.yaw = heading
 	actor.on_water = support == Placement.Support.WATER
+	_add_actor(actor, key, source)
+	return true
+
+func _add_actor(actor: Actor, key: String, source: Mesh) -> void:
+	actor.name = "%s_%d" % [key, _animated.size()]
+	actor.phase = _phases.next() * TAU
 	actor.setup(key, source)
 	actor.animate(run.time, grid)
 	add_child(actor)
 	_animated.append(actor)
-	return true
 
 func add_patch(key: String, center: Vector2, span: Vector2, count: int, size := 1.0, root := 0.0) -> void:
 	var spin := rng.next() * TAU
@@ -299,22 +304,39 @@ func add_field_wall(from: float, to: float, offset: float) -> void:
 	mesh.surface_set_material(0, source.surface_get_material(0))
 	add_mesh(mesh, "dry_wall_" + str(get_child_count()))
 
-func add_walkers(side: int, slots: Array, pedestrians: Stream) -> void:
-	var motion := "stroll" if _theme == "village" else "walk"
-	var first := pedestrians.variant(slots.size())
-	var model := pedestrians.variant(Wildlife.WALKERS.size())
-	var remaining := 2
-	for i in slots.size():
-		var slot: Vector2 = slots[(first + i) % slots.size()]
-		var z := slot.x + 0.5 * (pedestrians.next() - 0.5)
-		if _theme == "village" and grid.village.in_path(side, z, 3.0):
+func add_walkers(side: int, from: int, to: int, count: int, pedestrians: Stream) -> void:
+	var city := _theme == "city"
+	var height := City.SIDEWALK_TOP if city else Village.WALK_TOP
+	for path in Sidewalk.paths(layout, side, from, to, city):
+		var model := pedestrians.variant(Wildlife.WALKERS.size())
+		if not layout.reserve_ground_strip("walker%d" % model, _theme, path.parts):
 			continue
-		var offset := side * (ROAD + slot.y + 0.24 * (pedestrians.next() - 0.5))
-		if add_model("walker%d" % model, z, offset, 0.95 + 0.09 * pedestrians.next(), 0.0, Placement.Support.GROUND, motion):
-			remaining -= 1
-			if remaining == 0:
-				break
-			model = (model + 1) % Wildlife.WALKERS.size()
+		# Dans une file, les demi-tours sont décalés de moins d'une seconde.
+		# Même à 1,27 m/s, il reste plus d'un mètre entre les deux silhouettes.
+		var length := float(path.parts.size())
+		var pair := city and count >= 2 and length >= 9.0
+		var gap := 2.1 + pedestrians.next() * 0.8 if pair else 0.0
+		var start_phase := pedestrians.next() * TAU
+		for i in (2 if pair else 1):
+			if _walkers.size() == Wildlife.WALKERS.size():
+				return
+			while model in _walkers:
+				model = (model + 1) % Wildlife.WALKERS.size()
+			_walkers.append(model)
+			var actor := Actor.new()
+			actor.motion = "walk" if city else "stroll"
+			actor.walk_radius = (length - gap) * 0.5
+			actor.walk_phase = start_phase
+			actor.walk_delay = 0.73 * i
+			var local := path.first + actor.walk_radius + gap * i
+			actor.along = start + local
+			actor.yaw = atan(Road.road_slope(actor.along))
+			actor.offset = path.offset
+			actor.base = Vector3(Grid.center_at(actor.along) + path.offset, height, -local)
+			_add_actor(actor, "walker%d" % model, null)
+			count -= 1
+			if count == 0:
+				return
 
 func _beach_rock_lift(key: String, mesh: Mesh, pose: Transform3D) -> float:
 	if not _rock_contacts.has(key):

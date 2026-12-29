@@ -101,6 +101,10 @@ func _check_fog(view: SubViewport, panels: Node3D, camera: Camera3D, light: Dayl
 		camera.position.y = panels.position.y - Terrain.GROUND_CURVATURE * pow(maxf(0.0, distance - 24.0), 2.0)
 		RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(0, 0, 0, 0.07))
 		var dark := await _capture(view, panels, camera)
+		if distance == 12.0:
+			for key in dark:
+				if String(key).begins_with("walker"):
+					_check(dark[key].get_luminance() < 0.01, "%s émet de la lumière sans éclairage." % key)
 		RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(1, 1, 1, 0.07))
 		var bright := await _capture(view, panels, camera)
 		var delta := {}
@@ -141,7 +145,11 @@ func _panels() -> Node3D:
 		var inhabitant := Wildlife.instantiate(kind)
 		# Le Cerf et le Fennec existent aussi en taille ordinaire.
 		var key := "small_" + kind if materials.has(kind) else kind
-		materials[key] = Wildlife.body_of(inhabitant).material_override
+		var paint := Wildlife.body_of(inhabitant).material_override as ShaderMaterial
+		if paint.get_shader_parameter(&"albedo_texture") != null:
+			paint = paint.duplicate() as ShaderMaterial
+			paint.set_shader_parameter(&"albedo_texture", null)
+		materials[key] = paint
 		inhabitant.free()
 	var props := RoadProps.new()
 	var obstacle := props.make_prop("red_fox")

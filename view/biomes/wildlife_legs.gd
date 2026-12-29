@@ -20,9 +20,24 @@ class Leg:
 
 var legs: Array[Leg] = []
 var _rig: Skeleton3D
+static var _soles: Dictionary[String, Vector2] = {}
+var _shoe: Vector2
 
 func _init(rig: Skeleton3D, kind: String) -> void:
 	_rig = rig
+	if kind.begins_with("walker"):
+		# Le talon et la pointe sont à des distances différentes de la cheville
+		# selon la chaussure. Mesurer une seule fois les sommets près du sol.
+		if not _soles.has(kind):
+			var body := rig.get_node("Body") as MeshInstance3D
+			var vertices: PackedVector3Array = body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var ends := Vector2.ZERO
+			for point in vertices:
+				if point.y < 0.015:
+					ends.x = minf(ends.x, point.z)
+					ends.y = maxf(ends.y, point.z)
+			_soles[kind] = ends
+		_shoe = _soles[kind]
 	for side: int in [-1, 1]:
 		var suffix := "L" if side < 0 else "R"
 		if kind == "shore_crab":
@@ -84,6 +99,27 @@ func plant(pose: Transform3D, grid: Grid, motion: String, cycle: float, stride: 
 		target += vertical * (floor_y + clearance - 0.006 - contact.y)
 		_solve(leg, root, target)
 
+# Un cycle couvre deux pas. Le talon se pose avant que la pointe opposée ne
+# quitte le sol. Pendant l'appui, la semelle recule de la distance parcourue.
+func walk(cycle: float, stride: float, step_size: float, ground: float) -> void:
+	var root := _rig.get_bone_pose(0)
+	for leg in legs:
+		var u := fposmod(cycle + leg.phase, TAU) / TAU
+		var recovery := clampf((u - 0.61) / 0.39, 0.0, 1.0)
+		var forward := 1.0 - 4.0 * u + 4.0 * smoothstep(0.0, 1.0, recovery)
+		var heel := 1.0 - smoothstep(0.0, 0.105, u) + smoothstep(0.85, 0.98, u)
+		var push := smoothstep(0.345, 0.66, u) - smoothstep(0.66, 0.89, u)
+		var pitch := (0.205 * heel - 0.56 * push) * stride
+		var roll := Quaternion(Vector3.RIGHT, pitch)
+		var pivot := leg.sole
+		pivot.z = (_shoe.y if pitch > 0.0 else _shoe.x) - leg.foot.z
+		var target := leg.foot + pivot - roll * pivot
+		target.x -= leg.side * absf(leg.foot.x) * 0.34 * stride
+		target.z -= forward * step_size * stride
+		var lift := sin(PI * recovery)
+		target.y += ground + 0.18 * step_size * lift * lift * stride
+		_solve(leg, root, target, roll)
+
 # Sur l’asphalte, une seule patte avant se replie. Les autres restent en appui.
 func plant_on_road(side: float, lift: float) -> void:
 	var root := _rig.get_bone_pose(0)
@@ -93,7 +129,7 @@ func plant_on_road(side: float, lift: float) -> void:
 			target += Vector3(0.0, lift, -0.45 * lift)
 		_solve(leg, root, target)
 
-func _solve(leg: Leg, root: Transform3D, target: Vector3) -> void:
+func _solve(leg: Leg, root: Transform3D, target: Vector3, ankle := Quaternion.IDENTITY) -> void:
 	var hip := root * _rig.get_bone_rest(leg.hip).origin
 	var axis := target - hip
 	var distance := maxf(axis.length(), 0.001)
@@ -112,4 +148,4 @@ func _solve(leg: Leg, root: Transform3D, target: Vector3) -> void:
 	_rig.set_bone_pose_position(leg.knee, leg.upper * stretch)
 	_rig.set_bone_pose_rotation(leg.knee, upper.inverse() * lower)
 	_rig.set_bone_pose_position(leg.ankle, leg.lower * stretch)
-	_rig.set_bone_pose_rotation(leg.ankle, lower.inverse())
+	_rig.set_bone_pose_rotation(leg.ankle, lower.inverse() * ankle)

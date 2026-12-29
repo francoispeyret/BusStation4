@@ -5,9 +5,12 @@ const Road := preload("res://arcade/road.gd")
 const SkeletonCheck := preload("res://tests/skeleton_check.gd")
 const Whale := preload("res://view/giants/whale.gd")
 const Tower := preload("res://view/giants/moth_tower.gd")
+const Wildlife := preload("res://view/biomes/wildlife_models.gd")
+const WalkPose := preload("res://view/biomes/wildlife_pose.gd")
 
 
 func check_models() -> void:
+	_check_walkers()
 	_check_ram_model()
 	_check_ultra_cat()
 	_check_stag_model()
@@ -15,6 +18,59 @@ func check_models() -> void:
 	_check_moth()
 	_check_salamander()
 	_check_bat()
+
+
+func _check_walkers() -> void:
+	# Hauteurs au repos, chaussures et coiffures comprises, dans l’ordre des planches.
+	const HEIGHTS := {
+		"coast": 1.84, "lina": 1.52, "maya": 1.81, "ravi": 1.79, "ama": 1.67,
+		"ines": 1.64, "lucia": 1.77, "omar": 1.94, "kenji": 1.76, "sun": 1.85,
+		"noah": 1.34, "sakura": 1.57, "jade": 1.66, "stella": 1.45, "walker2": 1.776,
+	}
+	var names := HEIGHTS.keys()
+	_check(Wildlife.WALKERS.size() == names.size(), "Les quinze piétons figurent au catalogue")
+	for i in mini(Wildlife.WALKERS.size(), names.size()):
+		var title: String = names[i]
+		var model := Wildlife.instantiate("walker%d" % i)
+		_check(model.scene_file_path.get_file() == title + ".glb", "Modèle attendu à l’indice %d : %s" % [i, title])
+		var body := Wildlife.body_of(model)
+		var rig := model.get_node("Rig/Skeleton3D") as Skeleton3D
+		var bounds := SkeletonCheck.bounds(body, rig, Transform3D.IDENTITY)
+		_check(absf(bounds.position.y) < 0.005 and absf(bounds.size.y - HEIGHTS[title]) < 0.01,
+			"%s doit mesurer %.2f m, pieds au sol. Mesure au repos %s" % [title, HEIGHTS[title], bounds])
+		var mesh := body.mesh
+		_check_facets(mesh, title)
+		_check(mesh.get_surface_count() == 1 and mesh.get_faces().size() <= 3 * 2500,
+			title + " tient dans une surface de 2 500 triangles au maximum")
+		var source := mesh.surface_get_material(0) as BaseMaterial3D
+		var paint := body.get_active_material(0) as ShaderMaterial
+		_check(source and source.albedo_texture and paint
+				and paint.get_shader_parameter(&"albedo_texture") == source.albedo_texture,
+			title + " conserve sa texture avec l’éclairage du décor")
+		_check_stride(body, rig, i, title)
+		model.free()
+
+
+func _check_stride(body: MeshInstance3D, rig: Skeleton3D, index: int, title: String) -> void:
+	var pose := WalkPose.new(rig, "walker%d" % index)
+	var right := pose.feet.legs[1]
+	var planted := 0.0
+	for frame in 16:
+		var phase := frame / 16.0
+		var distance := 4.0 * pose._step_size * phase
+		pose.walk(phase, 0.0, 1.0, distance, 0.0)
+		var sole := SkeletonCheck.bounds(body, rig, Transform3D.IDENTITY).position.y
+		_check(absf(sole) < 0.02, "%s perd le contact au sol à la phase %.2f" % [title, phase])
+		var foot := rig.get_bone_pose(0) * rig.get_bone_pose(right.hip) * rig.get_bone_pose(right.knee) \
+			* rig.get_bone_pose(right.ankle)
+		if frame == 0:
+			_check(foot.basis.z.y < -0.12, title + " attaque du talon")
+		elif frame == 2:
+			planted = foot.origin.z - distance
+		elif frame == 5:
+			_check(absf(foot.origin.z - distance - planted) < 0.005, title + " glisse en appui")
+		elif frame == 9:
+			_check(foot.basis.z.y > 0.25, title + " pousse sur la pointe du pied")
 
 
 func _check_bat() -> void:

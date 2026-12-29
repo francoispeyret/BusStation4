@@ -7,7 +7,6 @@ const Pose := preload("res://view/biomes/wildlife_pose.gd")
 
 const EXCURSIONS := {
 	"graze": Vector3(0.13, 0.12, 0.23),
-	"stroll": Vector3(0.0, 0.07, 2.1),
 	"walk": Vector3(0.0, 0.07, 2.15),
 	"prowl": Vector3(0.27, 0.08, 1.65),
 	"desert_walk": Vector3(0.14, 0.10, 2.65),
@@ -23,7 +22,7 @@ const EXCURSIONS := {
 	"ski": Vector3(0.74, 0.07, 3.8),
 	"hop": Vector3(0.22, 0.29, 1.50),
 }
-const TURNING := ["stroll", "walk", "prowl", "desert_walk", "soar", "glide", "dart", "flutter", "ski", "hop", "crawl", "swim"]
+const TURNING := ["walk", "prowl", "desert_walk", "soar", "glide", "dart", "flutter", "ski", "hop", "crawl", "swim"]
 
 var motion: String
 var phase: float
@@ -40,6 +39,9 @@ var _second_wing: MeshInstance3D
 var puppet: Pose
 var _last_time := -INF
 var _pedestrian := false
+var walk_radius := 0.0
+var walk_phase := 0.0
+var walk_delay := 0.0
 
 func setup(key: String, prop: Mesh) -> void:
 	if prop:
@@ -68,6 +70,9 @@ func animate(t: float, grid: TerrainGrid) -> void:
 	if t == _last_time:
 		return
 	_last_time = t
+	if _pedestrian:
+		_walk(t)
+		return
 	var p := phase
 	var x := 0.0
 	var y := 0.0
@@ -86,11 +91,9 @@ func animate(t: float, grid: TerrainGrid) -> void:
 			heading += 0.15 * sin(0.48 * t + p)
 			stride = 0.25 * absf(cos(0.37 * t + p))
 			distance = reach.z * forage
-		"stroll", "walk", "prowl", "desert_walk", "ski", "hop", "crawl":
+		"walk", "prowl", "desert_walk", "ski", "hop", "crawl":
 			var speed := 0.38
-			if _pedestrian:
-				speed = (0.50 if motion == "stroll" else 0.57) * body_scale + 0.075 * cos(2.0 * p)
-			elif motion == "hop":
+			if motion == "hop":
 				speed = 0.73
 			elif motion == "ski":
 				speed = 0.74
@@ -171,12 +174,11 @@ func animate(t: float, grid: TerrainGrid) -> void:
 			pitch = 0.06 * cos(t * 1.52 + p)
 	var absolute_z := along + z
 	var world_x := TerrainGrid.center_at(absolute_z) + offset + x
-	# Les piétons restent sur un trottoir plat. Éviter trois sondages du relief par image.
-	var ground_y := base.y - elevation if _pedestrian else grid.height(world_x, absolute_z, not on_water)
+	var ground_y := grid.height(world_x, absolute_z, not on_water)
 	position = Vector3(world_x, ground_y + elevation + y, base.z - z)
 	var attitude := Vector3(-pitch, -heading, roll)
 	var posed := Basis.from_euler(attitude)
-	if not _pedestrian and not on_water and elevation < 0.25 and puppet:
+	if not on_water and elevation < 0.25 and puppet:
 		var step := 0.27
 		var dx := (grid.height(world_x + step, absolute_z) - ground_y) / step
 		var dz := (grid.height(world_x, absolute_z + step) - ground_y) / step
@@ -186,3 +188,26 @@ func animate(t: float, grid: TerrainGrid) -> void:
 	basis = posed.scaled(Vector3.ONE * body_scale)
 	if puppet:
 		puppet.sample(t, phase, motion, stride, distance / body_scale, y, transform, grid)
+
+# Seuls les bouts du trajet ralentissent. La phase de marche suit la distance
+# cumulée, même après un demi-tour ou la reconstruction d'une section.
+func _walk(t: float) -> void:
+	const EASE := 0.52
+	var speed := (1.01 if motion == "stroll" else 1.16) + 0.11 * cos(2.0 * walk_phase)
+	var duration := 2.0 * walk_radius / speed + EASE
+	var clock := t + walk_delay + walk_phase * duration / PI
+	var lap := floorf(clock / duration)
+	var elapsed := clock - lap * duration
+	var edge := minf(elapsed, duration - elapsed)
+	var ease := minf(edge / EASE, 1.0)
+	var distance := speed * (edge - EASE * 0.5) if edge >= EASE else speed * edge * ease * 0.5
+	if elapsed > duration * 0.5:
+		distance = 2.0 * walk_radius - distance
+	var direction := 1.0 if int(lap) % 2 == 0 else -1.0
+	var dz := direction * (distance - walk_radius)
+	var z := along + dz
+	var turn := 0.5 * (1.0 - direction * smoothstep(0.0, 1.0, ease))
+	position = Vector3(TerrainGrid.center_at(z) + offset, base.y, base.z - dz)
+	basis = Basis(Vector3.UP, -atan(TerrainGrid.Road.road_slope(z)) - PI * turn)
+	# La chaussée est courbe. Inclure la composante latérale dans la longueur des pas.
+	puppet.walk(t, phase, ease, (lap * 2.0 * walk_radius + distance) / cos(yaw), -elevation)

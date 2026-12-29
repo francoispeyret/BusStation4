@@ -14,10 +14,6 @@ const CRASH_LOFT := Plot.CRASH_LOFT
 const CITY_FRONT := Plot.CITY_FRONT
 const CITY_BACK := Plot.CITY_BACK
 const Lots := preload("res://view/biomes/city_lots.gd")
-# Milieux de trajets entre deux éléments de mobilier (Z local, recul depuis la bordure).
-# Chaque milieu est à trois mètres au moins de la rue transversale.
-const CITY_NEAR_WALKS := [Vector2(3.65, 1.28), Vector2(17.95, 3.2), Vector2(22.65, 1.3)]
-const CITY_FAR_WALKS := [Vector2(43.2, 1.35), Vector2(43.45, 3.2), Vector2(52.6, 1.7), Vector2(68.3, 1.35)]
 
 static func populate(plot: Plot) -> void:
 	var start := plot.start
@@ -76,8 +72,10 @@ static func populate(plot: Plot) -> void:
 					next - back_curb - 0.65, row, i + 2)
 		if plot.budget_spent():
 			await plot.placement_resumed
-		plot.add_walkers(side, CITY_NEAR_WALKS, near_walkers)
-		plot.add_walkers(side, CITY_FAR_WALKS, far_walkers)
+		# Laisser libre la rue transversale, même pendant le demi-tour.
+		plot.add_walkers(side, 1, int(City.CROSS_FROM) - 1, 3, near_walkers)
+		var count := 5 if side == plaza_side else 4
+		plot.add_walkers(side, int(City.CROSS_TO) + 1, CHUNK - 1, count, far_walkers)
 
 static func _building(plot: Plot, side: int, from: float, to: float, front: float, back: float, row: int, belt: int) -> void:
 	var index := plot.index
