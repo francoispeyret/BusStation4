@@ -3,7 +3,12 @@ extends SceneTree
 ## godot --headless --script res://tools/mochi_bake/bake.gd
 
 const RATE := 24000
-const PITCH := [1.0, 1.125, 1.25, 1.5, 1.6875, 2.0, 2.25, 2.5, 2.8125, 3.0]
+# Première octave en ré majeur, puis par demi-tons pour prolonger les séries rapides.
+const SEMITONES := [
+	0, 2, 4, 5, 7, 9, 11, 12,
+	13, 14, 15, 16, 17, 18, 19, 20,
+	21, 22, 23, 24, 25, 26, 27, 28,
+]
 
 
 func _initialize() -> void:
@@ -13,11 +18,10 @@ func _initialize() -> void:
 	var finish: Array[AudioStreamWAV] = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42341
-	for index in PITCH.size():
-		var pitch := 294.0 * pow(PITCH[index], 1.04)
-		var rise := minf(index / 7.0, 1.0)
-		# Crescendo de 0,7 dB par gain, plafonné pour les longues séries.
-		var level := 0.140 * db_to_linear(0.7 * mini(index, 8))
+	for index in SEMITONES.size():
+		var pitch := 294.0 * pow(2.0, SEMITONES[index] / 12.0)
+		var rise := float(index) / (SEMITONES.size() - 1)
+		var level := 0.140 * db_to_linear(5.6 * rise)
 		for big in [false, true]:
 			var data := PackedVector2Array()
 			data.resize(RATE / 2)
@@ -31,10 +35,11 @@ func _initialize() -> void:
 				normal.append(_pcm(data, level))
 		var tail := PackedVector2Array()
 		tail.resize(RATE / 2)
-		_wood(tail, rng, 0.0, pitch * 0.749, 0.53, -0.23, 0.93)
-		_wood(tail, rng, 0.048, pitch * 0.5, 0.66, 0.17, 1.18)
-		_mode(tail, 0.049, pitch * 1.502, 0.19, 0.16, 0.098, 0.003)
-		finish.append(_pcm(tail, 0.225 + 0.080 * rise))
+		# Arpège majeur ascendant (4:5:6), avec la note du dernier gain au milieu.
+		_wood(tail, rng, 0.0, pitch * 0.8, 0.80, -0.23, 0.70)
+		_wood(tail, rng, 0.090, pitch, 0.86, 0.23, 0.72)
+		_wood(tail, rng, 0.190, pitch * 1.2, 1.0, 0.0, 1.04)
+		finish.append(_pcm(tail, 0.132 + 0.046 * rise))
 	bank.set_meta(&"normal", normal)
 	bank.set_meta(&"large", large)
 	bank.set_meta(&"finish", finish)
@@ -65,6 +70,9 @@ static func _wood(data: PackedVector2Array, rng: RandomNumberGenerator, at: floa
 
 static func _mode(data: PackedVector2Array, at: float, f: float, volume: float, pan: float,
 		decay: float, attack: float, bend := 0.0, glide := 0.008) -> void:
+	# Écarter les harmoniques qui dépasseraient la fréquence de Nyquist à l’attaque.
+	if f * (1.0 + bend) >= RATE * 0.5:
+		return
 	var offset := roundi(at * RATE)
 	var stereo := Vector2(sqrt(1.0 - pan), sqrt(1.0 + pan)) * volume
 	var length := mini(data.size() - offset, roundi(5.6 * decay * RATE))
@@ -75,7 +83,12 @@ static func _mode(data: PackedVector2Array, at: float, f: float, volume: float, 
 
 
 static func _pcm(data: PackedVector2Array, level: float) -> AudioStreamWAV:
-	# Caler l'énergie de l'attaque sur la référence Mochi, avant les réglages de volume.
+	# Ajouter les reflets avant de mesurer l’attaque. Parcourir à rebours pour
+	# que chaque reflet ne reprenne que le son direct de l’autre canal.
+	for i in range(data.size() - 1, 579, -1):
+		data[i] += Vector2(data[i - 505].y, data[i - 580].x) * 0.056
+		if i >= 1120:
+			data[i] += Vector2(data[i - 1120].y, data[i - 950].x) * 0.039
 	var energy := 0.0
 	for i in RATE / 10:
 		energy += data[i].length_squared()
@@ -83,13 +96,7 @@ static func _pcm(data: PackedVector2Array, level: float) -> AudioStreamWAV:
 	var pcm := PackedByteArray()
 	pcm.resize(data.size() * 4)
 	for i in data.size():
-		var sample := data[i]
-		# Reflets courts de la boîte de résonance vers l’autre canal.
-		if i >= 580:
-			sample += Vector2(data[i - 505].y, data[i - 580].x) * 0.056
-		if i >= 1120:
-			sample += Vector2(data[i - 1120].y, data[i - 950].x) * 0.039
-		sample *= scale * smoothstep(0.0, 240.0, data.size() - i)
+		var sample := data[i] * scale * smoothstep(0.0, 240.0, data.size() - i)
 		pcm.encode_s16(i * 4, roundi(_soft(sample.x) * 32767))
 		pcm.encode_s16(i * 4 + 2, roundi(_soft(sample.y) * 32767))
 	var wav := AudioStreamWAV.new()

@@ -61,32 +61,47 @@ func _check_stereo() -> void:
 func _check_mochi(sound: Audio) -> void:
 	for kind in [&"normal", &"large", &"finish"]:
 		var bank: Array = Audio.MOCHI.get_meta(kind)
-		_check(bank.size() == 10, "Dix niveaux de crescendo pour " + kind)
+		_check(bank.size() == 24, "24 niveaux de crescendo pour " + kind)
+		var energy := 0.0
 		for sample: AudioStreamWAV in bank:
 			_check(sample.stereo and sample.format == AudioStreamWAV.FORMAT_16_BITS
 				and sample.loop_mode == AudioStreamWAV.LOOP_DISABLED and is_equal_approx(sample.get_length(), 0.5),
 				"Échantillon Mochi stéréo sans boucle pour " + kind)
+			if kind != &"finish":
+				var attack := _attack(sample)
+				_check(attack.x > energy, "Le volume augmente à chaque gain pour " + kind)
+				energy = attack.x
 	var normal: Array = Audio.MOCHI.get_meta(&"normal")
-	var low := _attack(normal.front())
-	var high := _attack(normal.back())
-	_check(high.x > low.x and high.y > low.y * 2.0, "Le crescendo monte en volume et en hauteur")
-	_check(is_equal_approx(Audio.SCORE_GAIN, 0.30), "Mochi utilise 30 % du niveau d’origine")
+	var tenth := _attack(normal[9])
+	_check(tenth.y > _attack(normal.front()).y and _attack(normal.back()).y > tenth.y * 1.5,
+		"La hauteur continue de monter après le dixième gain")
+	_check(is_equal_approx(Audio.SCORE_GAIN, 0.15), "Le volume des notifications passe de 30 % à 15 %")
 	sound.play_score_gain(1, 10)
 	_check(sound._last_score_sample == normal.front(), "Premier son de série")
+	sound.play_score_gain(11, 10)
+	_check(sound._last_score_sample == normal[10], "Le onzième gain a son propre son")
 	sound.play_score_gain(100, 110)
 	_check(sound._last_score_sample == Audio.MOCHI.get_meta(&"large").back(), "Gros gain au plafond de la série")
 	sound.play_score_finish(100)
 	_check(sound._last_score_sample == Audio.MOCHI.get_meta(&"finish").back(), "La conclusion suit le rang atteint")
+	var first := _attack(sound._last_score_sample)
+	var second := _attack(sound._last_score_sample, 0.090)
+	var third := _attack(sound._last_score_sample, 0.190)
+	_check(second.x > first.x * 0.5 and third.x > first.x * 0.5 and first.y < second.y and second.y < third.y,
+		"Trois notes ascendantes et audibles concluent la série")
 
 
-func _attack(sample: AudioStreamWAV) -> Vector2:
-	# Énergie et passages par zéro du canal gauche avant le second coup de maillet.
+func _attack(sample: AudioStreamWAV, at := 0.0) -> Vector2:
+	# Énergie stéréo et passages par zéro du canal gauche pendant un coup de maillet.
 	var pcm := sample.data
 	var result := Vector2.ZERO
 	var previous := 0
+	var offset := roundi(at * sample.mix_rate)
 	for i in range(roundi(sample.mix_rate * 0.06)):
-		var value := pcm.decode_s16(i * 4)
-		result.x += value * value
+		var byte := (offset + i) * 4
+		var value := pcm.decode_s16(byte)
+		var right := pcm.decode_s16(byte + 2)
+		result.x += value * value + right * right
 		if previous <= 0 and value > 0:
 			result.y += 1
 		previous = value
