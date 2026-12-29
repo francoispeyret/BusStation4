@@ -263,6 +263,10 @@ func _test_giant_cycle() -> void:
 	_check(run.biome == "canyon" and run.giant_for_lap(105).id == "butterfly", "Au tour 105, le Papillon du Canyon")
 	_resume(run, 30, "la traversée du Canyon")
 	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	data.erase("_catalogue_size")
+	for i in data._lap_biomes.size():
+		if data._lap_biomes[i] not in Run.BIOMES.slice(0, 11):
+			data._lap_biomes[i] = "hills"
 	data.erase("_legacy_giants_until")
 	data.biome = "hills"
 	var restored := Snapshot.decode(var_to_bytes(data))
@@ -270,7 +274,30 @@ func _test_giant_cycle() -> void:
 		and restored.giant_for_lap(215).id == "butterfly", "Le Bélier en cours reste dans les Collines avant le nouveau cycle")
 	if restored:
 		restored.start(23)
-		_check(restored.giant_for_lap(105).id == "butterfly", "Une nouvelle course utilise le cycle complet")
+		_check(restored.giant_for_lap(115).id == "salamander", "Une nouvelle course utilise le cycle complet")
+	run.start(23)
+	run.route._catalogue_size = 11
+	run.road_z = Run.Giants.center_z(115)
+	run.lap = 115
+	run.biome = run.biome_for_lap(115)
+	data = bytes_to_var(Snapshot.encode(run))
+	data.erase("_catalogue_size")
+	restored = Snapshot.decode(var_to_bytes(data))
+	_check(restored != null and restored.biome == "hills" and restored.giant_for_lap(115).id == "ram",
+		"Le catalogue à onze géants préserve le Bélier au tour 115")
+	if restored:
+		for i in range(116, 240):
+			_check(restored.biome_for_lap(i) == run.biome_for_lap(i), "Les tirages futurs restent identiques")
+	data._catalogue_size = 999
+	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refus d’un catalogue inconnu")
+	for count in range(11, Run.Giants.ALL.size() + 1):
+		run.start(23)
+		run.route._catalogue_size = count
+		restored = Snapshot.decode(Snapshot.encode(run))
+		_check(restored != null and restored.giant_for_lap(5 + count * 10).id == "ram",
+			"Une reprise respecte le cycle publié à %d géants" % count)
+	run.start_level_test(114, 23)
+	_resume(run, 30, "la traversée de la Caldeira")
 
 
 func _test_driving() -> void:

@@ -1,5 +1,6 @@
 #include "res://view/oil_brush.gdshaderinc"
 #include "res://view/retroreflection.gdshaderinc"
+global uniform float course_paint_scroll;
 #include "res://view/biomes/wind_waker_water.gdshaderinc"
 
 #include "res://view/biomes/course_projection.gdshaderinc"
@@ -15,7 +16,6 @@ uniform bool window_glass = false;
 uniform float pigment_fill = 0.0;
 global uniform float fixture_light;
 global uniform float field_light;
-global uniform float course_paint_scroll;
 global uniform float scenery_wind_time;
 varying vec3 world_position;
 varying vec3 pigment_position;
@@ -134,11 +134,15 @@ void fragment() {
 #endif
 	vec3 paint = COLOR.rgb;
 	vec3 sea_radiance = vec3(0.0);
+	int water_profile = 0;
 	if (!luminous) {
 		// Alpha code le type de pigment sur le maillage opaque.
 		if (COLOR.a < 0.4) {
 			vec3 view_direction = normalize(CAMERA_POSITION_WORLD - world_position);
-			paint = wind_waker_water(paint, pigment_position.xz, UV, scenery_wind_time, view_direction, sea_radiance);
+#ifdef ROAD_SURFACE
+			water_profile = int(round(UV2.x));
+#endif
+			paint = wind_waker_water(water_profile, paint, pigment_position.xz, UV, scenery_wind_time, view_direction, sea_radiance);
 		} else if (abs(COLOR.a - 0.72) < 0.04) {
 			paint = painted_oil(paint, UV2);
 #ifdef ROAD_SURFACE
@@ -286,7 +290,9 @@ void fragment() {
 		EMISSION += reflected_energy(vec3(0.37, 0.20, 0.053)) * twin_beams(world_position) * asphalt_cover;
 	}
 #endif
-	if (COLOR.a < 0.4 && !luminous && sea_light.x + sea_light.y > 0.0) {
+	if (water_profile != 0) {
+		EMISSION += sea_radiance;
+	} else if (COLOR.a < 0.4 && !luminous && sea_light.x + sea_light.y > 0.0) {
 		vec2 p = pigment_position.xz;
 		float wake = sea_caustics(p * vec2(1.37, 4.12), scenery_wind_time);
 		float eddy = sin(0.22 * p.y + 0.094 * p.x + 1.5 * sin(0.126 * p.x + scenery_wind_time * 0.26));

@@ -36,6 +36,7 @@ func _initialize() -> void:
 	_check_first_marker(run)
 	await _check_streaming(run)
 	_check_shared_sections()
+	_check_water_material()
 
 	Models.new(self, _check).check_models()
 	Scenery.new(self, _check).check_giant_scenery()
@@ -531,20 +532,45 @@ func _check_prepared_opening() -> void:
 	road.free()
 
 
+func _check_water_material() -> void:
+	var road := RoadView.new()
+	root.add_child(road)
+	var run := Run.new()
+	run.start(122)
+	run.set_route(["beach", "caldera"])
+	run.road_z = Road.z_for_lap(2) - 15.0
+	road.render_run(run)
+	var paint := road._road_paint
+	_check(paint == road._stage.daylight.water_paint and paint.get_shader_parameter("water_pattern") != null
+		and paint.get_shader_parameter("oil_brush") != null, "Le matériau de la route reçoit le ciel et les textures")
+	var profiles := {}
+	for section: Section in road._chunks.values():
+		var arrays := section.mesh.surface_get_arrays(0)
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		for i in colors.size():
+			if colors[i].a < 0.4:
+				profiles[roundi(uv[i].x)] = true
+		_check(section.get_active_material(0) == paint, "Les tronçons partagent la même instance de matériau")
+	_check(profiles.has(0) and profiles.has(1), "La mer et le lac conservent leurs profils dans la même vue")
+	road.free()
+
+
 func _check_giant_route() -> void:
 	var run := Run.new()
 	run.start(11)
 	for entry: Dictionary in Run.Giants.ALL:
 		_check(entry.biome in Run.BIOMES and RoadView.GiantScenery.BY_ID.has(entry.id),
 			"Chaque géant possède un paysage et un décor")
-	for marker in range(1, 116):
+	_check(Run.BIOMES.size() == Run.Giants.ALL.size(), "Les catalogues grandissent par duos")
+	for marker in range(1, 6 + Run.Giants.INTERVAL * Run.Giants.ALL.size()):
 		var giant := run.giant_for_lap(marker)
 		_check((not giant.is_empty()) == (marker % 10 == 5), "Cadence des géants au tour %d" % marker)
 		if not giant.is_empty():
 			_check(run.biome_for_lap(marker) == giant.biome, "Paysage du géant au tour %d" % marker)
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
-	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth", "rabbit", "hen", "butterfly"]
+	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth", "rabbit", "hen", "butterfly", "salamander"]
 	for i in 2 * ORDER.size():
 		var marker := 5 + 10 * i
 		_check(run.giant_for_lap(marker).get("id") == ORDER[i % ORDER.size()],

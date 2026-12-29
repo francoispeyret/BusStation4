@@ -9,11 +9,15 @@ uniform float water_tile_size : hint_range(4.0, 60.0, 0.5) = 24.0;
 uniform float water_distortion_speed : hint_range(0.0, 4.0, 0.05) = 3.0;
 uniform float shore_wave_speed : hint_range(0.0, 1.0, 0.01) = 0.48;
 uniform float water_reflection_strength : hint_range(0.0, 1.0, 0.01) = 0.90;
+// Réglages par bassin dans le matériau de la route. Réflexion, vitesse,
+// amplitude de la normale, écume. Le repère du cratère est en espace monde.
+uniform vec4 caldera_water = vec4(0.45, 0.72, 0.43, 0.11);
+uniform vec4 caldera_crater = vec4(0.0);
 uniform vec4 solar_glint = vec4(0.0);
 group_uniforms;
 
 // Le panorama actif est déjà en mémoire. La réflexion ne redessine pas la scène.
-vec3 water_reflection(vec3 water, vec3 view_direction, vec2 ripples, float wave_shade, out vec3 radiance) {
+vec3 water_reflection(float strength, vec3 water, vec3 view_direction, vec2 ripples, float wave_shade, out vec3 radiance) {
 	vec3 normal = normalize(vec3(0.27 * ripples.x, 1.0, 0.27 * ripples.y));
 	vec3 ray = reflect(-view_direction, normal);
 	ray.y = max(ray.y, 0.0);
@@ -32,7 +36,7 @@ vec3 water_reflection(vec3 water, vec3 view_direction, vec2 ripples, float wave_
 #endif
 	float grazing = 1.0 - clamp(view_direction.y, 0.0, 1.0);
 	float fresnel = 0.24 + 0.74 * grazing * grazing;
-	float reflection = water_reflection_strength * fresnel;
+	float reflection = strength * fresnel;
 	// La part miroir du ciel ne dépend pas de l’éclairement diffus de l’eau.
 	radiance *= reflection * (0.30 * sea_light.x + 0.21 * sea_light.y);
 	water = mix(water, reflected * vec3(0.88, 0.96, 1.0), reflection);
@@ -69,15 +73,17 @@ float shore_foam(vec2 point, float distance, float pixel_width, float time) {
 	return max(0.91 * rim, 0.83 * crest);
 }
 
-vec3 wind_waker_water(vec3 base, vec2 point, vec2 shore, float time, vec3 view_direction, out vec3 radiance) {
+vec3 wind_waker_water(int profile, vec3 base, vec2 point, vec2 shore, float time, vec3 view_direction, out vec3 radiance) {
+	bool lake = profile == 1;
+	vec4 settings = lake ? caldera_water : vec4(water_reflection_strength, water_distortion_speed, 1.0, 1.0);
 	float shore_distance = shore.y > 0.0 ? shore.x / shore.y : 1.0;
 	float pixel_width = fwidth(shore_distance);
 	// Les cellules et l'écume du large se fondent dans les hauts-fonds.
 	float offshore = smoothstep(0.13, 0.98, shore_distance);
-	vec3 shallows = mix(base, vec3(0.52, 0.81, 0.76), 0.35);
+	vec3 shallows = mix(base, vec3(0.52, 0.81, 0.76), lake ? 0.06 : 0.35);
 
 	vec2 uv = point / water_tile_size;
-	float motion = time * water_distortion_speed;
+	float motion = time * settings.y;
 	float d1 = uv.x + uv.y + 0.07 * motion;
 	float d2 = 1.3 * (uv.x + uv.y + 0.25) + 0.5 * motion;
 	vec2 distortion = 0.15 * vec2(sin(d1), cos(d1)) + 0.05 * vec2(sin(d2), cos(d2));
@@ -87,14 +93,28 @@ vec3 wind_waker_water(vec3 base, vec2 point, vec2 shore, float time, vec3 view_d
 	vec3 water = mix(shallows, base, offshore);
 	water = mix(water, water * vec3(0.73, 0.85, 0.92), shade * offshore);
 	radiance = vec3(0.0);
-	if (water_reflection_strength > 0.0) {
-		water = water_reflection(water, view_direction, distortion * mix(0.65, 1.0, offshore), shade, radiance);
+	if (settings.x > 0.0) {
+		water = water_reflection(settings.x, water, view_direction, distortion * settings.z * mix(0.65, 1.0, offshore), shade, radiance);
 		radiance *= (0.4 + 0.6 * offshore) * (1.0 - 0.39 * foam);
 	}
-	water = mix(water, foam_color, (0.67 - 0.53 * sea_light.y - 0.46 * sea_light.x) * foam * offshore);
+	if (lake) {
+		// Isoler la réverbération du lac de la Plage ou du Pont voisin.
+		// L’éclat du cratère se fragmente en traits le long de son azimut.
+		vec3 eye = normalize(view_direction);
+		vec2 toward = normalize(caldera_crater.xz - vec2(point.x, point.y + course_paint_scroll));
+		float across = abs(dot(eye.xz, vec2(-toward.y, toward.x)) + 0.11 * distortion.x);
+		float streak = 1.0 - smoothstep(0.006, 0.088, across);
+		float ripple = sin(4.8 * point.y + 0.71 * point.x + 5.0 * distortion.y + motion
+			+ 1.36 * sin(point.x * 2.2 + 0.68 * motion) + 2.1 * shade);
+		float glow = streak * smoothstep(0.45, 0.93, -dot(eye.xz, toward)) * caldera_crater.w;
+		radiance = reflected_energy(vec3(0.97, 0.27, 0.09) * glow * (0.26 + 0.14 * ripple + 0.08 * shade));
+		radiance += reflected_energy(vec3(0.04, 0.17, 0.22) * (1.0 - 0.48 * night));
+	} else {
+		water = mix(water, foam_color, (0.67 - 0.53 * sea_light.y - 0.46 * sea_light.x) * foam * offshore);
+	}
 
 	if (shore_distance < 1.0) {
-		water = mix(water, foam_color, 0.75 * shore_foam(point, shore_distance, pixel_width, time));
+		water = mix(water, foam_color, 0.75 * settings.w * shore_foam(point, shore_distance, pixel_width, time));
 	}
 	return water;
 }

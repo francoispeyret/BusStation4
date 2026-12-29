@@ -2,6 +2,7 @@ extends "res://view/biomes/scenery_plot.gd"
 ## Planifie le peuplement d’une section, éventuellement à cheval sur deux
 ## paysages. Chaque bâtisseur peut rendre la main entre deux placements.
 
+const Caldera := preload("res://view/biomes/caldera.gd")
 const Canyon := preload("res://view/biomes/canyon.gd")
 const CityPopulation := preload("res://view/biomes/city_population.gd")
 const VillagePopulation := preload("res://view/biomes/village_population.gd")
@@ -71,6 +72,7 @@ func _place_theme() -> void:
 			"village": await VillagePopulation.populate(self)
 			"forest": await WildPopulation.forest(self)
 			"mesa": await WildPopulation.mesa(self)
+			"caldera": await Caldera.populate(self)
 			"canyon": await Canyon.populate(self)
 			"desert": await WildPopulation.desert(self)
 			"beach": await CoastPopulation.beach(self)

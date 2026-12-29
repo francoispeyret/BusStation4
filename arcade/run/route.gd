@@ -5,6 +5,10 @@ var _scenery_seed := 0
 var _scenery_state := 0
 var _fixed_laps := 0
 var _first_median_marker := 1
+# Les deux catalogues grandissent en fin de liste, un paysage et un géant
+# à la fois. Leurs ordres diffèrent mais leurs préfixes publiés sont stables.
+const CANYON_CATALOGUE := 11
+var _catalogue_size := BIOMES.size()
 var _legacy_giants_until := 0
 var _lap_biomes: Array[String] = ["hills"]
 var _boss_lap_biomes: Dictionary[int, String] = {}
@@ -22,6 +26,7 @@ func reset(completed_laps: int, start_offset: float) -> void:
 	_scenery_state = _scenery_seed
 	_fixed_laps = 0
 	_first_median_marker = 1
+	_catalogue_size = BIOMES.size()
 	_legacy_giants_until = 0
 	_lap_biomes = ["hills"]
 	_boss_lap_biomes.clear()
@@ -40,6 +45,7 @@ func set_lap_difficulty() -> void:
 
 
 func share_landscapes(previous: Run) -> void:
+	_catalogue_size = previous.route._catalogue_size
 	_lap_biomes = previous.route._lap_biomes
 	_boss_lap_biomes = previous.route._boss_lap_biomes
 	_held_lap_markers = previous.route._held_lap_markers
@@ -50,6 +56,7 @@ func take_progress(previous: Run) -> void:
 	_scenery_state = previous.route._scenery_state
 	_fixed_laps = previous.route._fixed_laps
 	_first_median_marker = previous.route._first_median_marker
+	_catalogue_size = previous.route._catalogue_size
 	_legacy_giants_until = previous.route._legacy_giants_until
 	run.lap = previous.lap
 	_difficulty_percent = previous.route._difficulty_percent
@@ -134,7 +141,7 @@ func _giant_for_level(level: int) -> Dictionary:
 		return {}
 	if level == Giants.FIRST_LAP and not run.debug_giant_id.is_empty():
 		return Giants.find(run.debug_giant_id)
-	return Giants.for_level(level, level <= _legacy_giants_until)
+	return Giants.for_level(level, 10 if level <= _legacy_giants_until else _catalogue_size)
 
 
 func biome_for_lap(number: int) -> String:
@@ -149,11 +156,11 @@ func biome_for_lap(number: int) -> String:
 	# Les requêtes du rendu gardent le même parcours et ne consomment aucun tirage de trafic.
 	while _lap_biomes.size() < number:
 		_scenery_state = (_scenery_state * 1664525 + 1013904223) & 0xffffffff
-		var pick := float(_scenery_state) / 4294967296.0 * BIOMES.size()
+		var pick := float(_scenery_state) / 4294967296.0 * _catalogue_size
 		var index := floori(pick)
 		if _lap_biomes.size() == 1 and index == 0:
 			# Redistribuer un second « Collines » avec la fraction du même tirage.
-			index = 1 + floori(pick * (BIOMES.size() - 1))
+			index = 1 + floori(pick * (_catalogue_size - 1))
 		_lap_biomes.append(BIOMES[index])
 	if _boss_lap_biomes.has(number):
 		return _boss_lap_biomes[number]
@@ -287,6 +294,21 @@ func guide_through_toll(dt: float) -> void:
 		var tangent := atan(road_slope(run.road_z) + side * edge_slope)
 		run.world_heading = lerp_angle(run.world_heading, tangent, 1.0 - exp(-10.0 * dt))
 		run.heading = run.world_heading - atan(road_slope(run.road_z))
+
+
+func valid_catalogue() -> bool:
+	if _catalogue_size < CANYON_CATALOGUE or _catalogue_size > mini(BIOMES.size(), Giants.ALL.size()):
+		return false
+	if _legacy_giants_until < 0 or _lap_biomes.is_empty():
+		return false
+	var available := BIOMES.slice(0, _catalogue_size)
+	for id in _lap_biomes:
+		if id not in available:
+			return false
+	for id in _boss_lap_biomes.values():
+		if id not in available:
+			return false
+	return current_run().biome in available
 
 
 func valid_difficulty() -> bool:
