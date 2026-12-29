@@ -7,6 +7,8 @@ signal race_started
 signal race_advanced(delta: float)
 signal race_paused(paused: bool)
 signal race_finished
+signal ultra_started(kinds: Array[String])
+signal ultra_ended
 signal session_lost(text: String)
 
 const CoopRun := preload("res://arcade/coop_run.gd")
@@ -33,6 +35,9 @@ var race: CoopRun
 var paused := false
 var finished := false
 var cinematic := true
+var ultra_enabled := false
+var _after_ultra := Callable()
+var _showing_ultra := false
 var lan := Lan.new()
 
 var _remote_input := Vector4.ZERO
@@ -152,14 +157,14 @@ func tick(delta: float, input: Array[Vector4], spell_presses := 0, dodges := Vec
 		return
 	if mode == JOIN:
 		var spell_requested := (spell_presses & 2) != 0
-		if not paused and not finished and (input[1] != _last_sent_input or input[1].w > 0.0
+		if not _showing_ultra and not paused and not finished and (input[1] != _last_sent_input or input[1].w > 0.0
 				or spell_requested or dodges.y != 0):
 			lan.send({"type": "input", "input": _encode_input(input[1]), "spell": spell_requested,
 				"dodge": dodges.y})
 			_last_sent_input = input[1]
 		_advance_client()
 		return
-	if paused or finished:
+	if paused or finished or _after_ultra.is_valid():
 		return
 	if mode == HOST:
 		input[1] = _remote_input
@@ -170,6 +175,40 @@ func tick(delta: float, input: Array[Vector4], spell_presses := 0, dodges := Vec
 			spell_presses |= 2
 		dodges.y = _remote_dodge
 		_remote_dodge = 0
+	if ultra_enabled and spell_presses:
+		var kinds: Array[String] = []
+		for i in 2:
+			if spell_presses & (1 << i):
+				var kind := race.players[i].spells.pending_ultra(0, input[i].y > 0.0)
+				if not kind.is_empty() and not kinds.has(kind):
+					kinds.append(kind)
+		if not kinds.is_empty():
+			_begin_ultra(kinds, _relay_frame.bind(delta, input.duplicate(), spell_presses, dodges))
+			return
+	_relay_frame(delta, input, spell_presses, dodges)
+
+
+# L’hôte garde la trame complète, y compris les commandes simultanées de J2.
+# Le client attend cette trame pour appliquer les pouvoirs, quelle que soit
+# sa cadence de rendu ou sa préférence locale d’animations réduites.
+func _begin_ultra(kinds: Array[String], command: Callable) -> void:
+	if mode == HOST and not lan.send({"type": "ultra", "kinds": kinds}):
+		return
+	_after_ultra = command
+	_remote_input = Vector4.ZERO
+	_remote_dodge = 0
+	ultra_started.emit(kinds)
+
+
+func finish_ultra() -> void:
+	var command := _after_ultra
+	_after_ultra = Callable()
+	if command.is_valid():
+		command.call()
+
+
+func _relay_frame(delta: float, input: Array[Vector4], spell_presses: int, dodges: Vector2i) -> void:
+	if mode == HOST:
 		if not lan.send({"type": "frame", "p1": _encode_input(input[0]), "p2": _encode_input(input[1]),
 				"spells": spell_presses, "dodge1": dodges.x, "dodge2": dodges.y}):
 			return
@@ -178,6 +217,8 @@ func tick(delta: float, input: Array[Vector4], spell_presses := 0, dodges := Vec
 
 
 func _clear_race() -> void:
+	_showing_ultra = false
+	_after_ultra = Callable()
 	race = null
 	paused = false
 	finished = false
@@ -274,6 +315,15 @@ func _advance_race(delta: float, input: Array[Vector4], spell_presses: int, dodg
 func _apply_and_relay_action(action: String, player: int) -> void:
 	if not _can_apply_action(action, player):
 		return
+	if ultra_enabled and action.begins_with("direct") and race.players[player].talent_ranks.get("direct", 0):
+		var kind := race.players[player].spells.pending_ultra(int(action.right(1)) - 1)
+		if not kind.is_empty():
+			_begin_ultra([kind], _relay_action.bind(action, player))
+			return
+	_relay_action(action, player)
+
+
+func _relay_action(action: String, player: int) -> void:
 	if mode == HOST and not lan.send({"type": "race_action", "action": action, "player": player}):
 		return
 	_apply_race_action(action, player)
@@ -281,6 +331,8 @@ func _apply_and_relay_action(action: String, player: int) -> void:
 
 func _can_apply_action(action: String, player: int) -> bool:
 	if race == null:
+		return false
+	if _after_ultra.is_valid() and action != "pause":
 		return false
 	if action in SPELL_ACTIONS:
 		var pilot := race.players[player]
@@ -299,6 +351,7 @@ func _apply_race_action(action: String, pilot: int) -> void:
 		return
 	match action:
 		"pause":
+			_after_ultra = Callable()
 			race.release_controls()
 			_remote_input = Vector4.ZERO
 			_remote_spell_presses.clear()
@@ -330,6 +383,14 @@ func _advance_client() -> void:
 	var frames := 0
 	while not _incoming.is_empty() and frames < 5:
 		var message: Dictionary = _incoming.pop_front()
+		if message.type == "ultra":
+			_showing_ultra = true
+			_last_sent_input = Vector4.ZERO
+			ultra_started.emit(message.kinds)
+			continue
+		if _showing_ultra:
+			_showing_ultra = false
+			ultra_ended.emit()
 		if message.type == "race_action":
 			_apply_race_action(message.action, int(message.player))
 		elif message.type == "lobby":
@@ -376,7 +437,7 @@ func _on_message(message: Dictionary) -> void:
 				var spell_requested: Variant = message.get("spell")
 				var dodge: Variant = message.get("dodge")
 				if input.is_finite() and spell_requested is bool and _valid_dodge(dodge) \
-						and race != null and not paused and not finished:
+						and race != null and not paused and not finished and not _after_ultra.is_valid():
 					var stop := clampf(maxf(input.w, _remote_input.w), 0.0, 1.0)
 					_remote_input = Vector4(clampf(input.x, -1.0, 1.0), clampf(input.y, 0.0, 1.0),
 						clampf(input.z, -1.0, 1.0), stop)
@@ -402,7 +463,7 @@ func _on_message(message: Dictionary) -> void:
 						and PowerUnlocks.valid_list(message.get("powers")) and _receive_talents(message.get("talents"))):
 					unlocked_powers.assign(message.powers)
 					_start_race(int(world_seed), message.cinematic)
-			"frame", "race_action":
+			"frame", "race_action", "ultra":
 				_receive_race_message(message)
 
 
@@ -450,7 +511,17 @@ func _receive_lobby(message: Dictionary) -> void:
 func _receive_race_message(message: Dictionary) -> void:
 	if race == null:
 		return
-	if message.type == "frame":
+	if message.type == "ultra":
+		var kinds: Variant = message.get("kinds")
+		if not kinds is Array or kinds.size() not in [1, 2]:
+			return
+		var validated: Array[String] = []
+		for kind in kinds:
+			if kind not in CoopRun.Run.ULTRA_SPELLS or kind in validated:
+				return
+			validated.append(kind)
+		message = {"type": "ultra", "kinds": validated}
+	elif message.type == "frame":
 		var p1 := _decode_input(message.get("p1"))
 		var p2 := _decode_input(message.get("p2"))
 		var spells: Variant = message.get("spells")

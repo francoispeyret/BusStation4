@@ -26,31 +26,56 @@ func swap_spell() -> bool:
 	return true
 
 
+# Même arbitrage pour l’aperçu cinématique et pour la commande effective.
+func _brake_action() -> String:
+	var run := current_run()
+	if can_rabbit_jump():
+		return "rabbit"
+	if can_double_jump():
+		return ""
+	if run.hypnosis_distance_remaining > 0.0:
+		return "hypnosis"
+	if run.active_bonus == "shock_absorber":
+		return "shock_absorber"
+	if run.spring_ready and run.super_spring_charges == 0:
+		return "spring"
+	if run.shield_active and run.super_shield_charges == 0:
+		return "shield"
+	return ""
+
+
+func pending_ultra(index := 0, brake_pressed := false) -> String:
+	var run := current_run()
+	if not _can_choose_spell() or index < 0 or index >= run.spell_queue.size():
+		return ""
+	if index > 0 and not run.talent_ranks.get("direct", 0):
+		return ""
+	if brake_pressed and not _brake_action().is_empty():
+		return ""
+	var kind := run.spell_queue[index]
+	return kind if kind in ULTRA_SPELLS else ""
+
+
 func request_power(brake_pressed: bool) -> bool:
 	var run := current_run()
 	# Utiliser les deux entrées du même pilote, avant le partage du frein en coop.
 	if not _can_choose_spell():
 		return false
-	if brake_pressed and can_rabbit_jump():
-		_launch_jump(run)
-		return true
-	if not brake_pressed or can_double_jump():
-		return release_spell()
-	var effect := ""
-	if run.hypnosis_distance_remaining > 0.0:
-		run._hypnosis_end_distance = run.distance
-		effect = "hypnosis"
-	elif run.active_bonus == "shock_absorber":
-		run.bonuses.clear_active()
-		effect = "shock_absorber"
-	elif run.spring_ready and run.super_spring_charges == 0:
-		run.spring_ready = false
-		effect = "spring"
-	elif run.shield_active and run.super_shield_charges == 0:
-		run.shield_active = false
-		effect = "shield"
-	else:
-		return release_spell()
+	var effect := _brake_action() if brake_pressed else ""
+	match effect:
+		"":
+			return release_spell()
+		"rabbit":
+			_launch_jump(run)
+			return true
+		"hypnosis":
+			run._hypnosis_end_distance = run.distance
+		"shock_absorber":
+			run.bonuses.clear_active()
+		"spring":
+			run.spring_ready = false
+		"shield":
+			run.shield_active = false
 	run.scoring.record("cancel_" + effect)
 	return true
 

@@ -3,6 +3,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled;
 
 uniform vec3 tint : source_color;
 uniform bool charged = false;
+uniform float strength = 1.0;
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
@@ -21,5 +22,5 @@ void fragment() {
 		flare = 1.0 - smoothstep(0.0, 0.18 + aa, ray + distance_to_ring);
 	}
 	ALBEDO = tint * (rim + 0.46 * glow * glow + 0.68 * inner) + vec3(1.7 * flare);
-	ALPHA = 1.0;
+	ALPHA = strength;
 }

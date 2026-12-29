@@ -94,6 +94,12 @@ func render_run(run, coach: Node3D, model: Dictionary, shoulder_color: Callable,
 		for i in range(_drawn.get(kind, 0), pool.size()):
 			pool[i].hide()
 
+func lift_for_warp(run: Run, coach: Node3D, model: Dictionary, trailer: Node3D, ground: float, progress: float) -> void:
+	_shield.render_run(run, coach, model, reduced_motion)
+	_pack.global_transform = trailer.global_transform if trailer else coach.global_transform
+	_pulses.lift_for_warp(coach.transform, ground, progress)
+
+
 func add_start_effect_previews(parent: Node3D) -> void:
 	for pool: Array in _parts.values():
 		var copy := (pool[0] as MeshInstance3D).duplicate() as MeshInstance3D
@@ -104,6 +110,7 @@ func add_start_effect_previews(parent: Node3D) -> void:
 		parent.add_child(copy)
 		copy.show()
 	parent.add_child(CoachShield.make_panel())
+	parent.add_child(SpellPulses.make_ripple())
 	for source: MultiMeshInstance3D in [_sparks, _contact_sparks, _spray, _smoke, _debris, _pulses]:
 		PaintedMesh.preview_particle(parent, source)
 

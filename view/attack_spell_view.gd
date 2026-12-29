@@ -126,7 +126,8 @@ func _render_shot(index: int, run, shot: AttackSpell, pool: Array[Node3D], camer
 	model.transform = pose
 	if shot.kind in AttackSpell.EAGLES:
 		var phase := index * 0.55 if shot.kind == AttackSpell.ULTRA_EAGLE else 0.0
-		var flap := 0.0 if reduced_motion else 0.62 * sin(shot.age * 7.0 * TAU + phase)
+		var flap := 0.0 if reduced_motion else lerpf(0.66, 0.065, smoothstep(0.10, 0.28, shot.age)) \
+			* sin(shot.age * 7.0 * TAU + phase)
 		model.get_node("LeftWing").rotation.z = -flap
 		model.get_node("RightWing").rotation.z = flap
 	elif shot.kind in [AttackSpell.BIKE, AttackSpell.SUPER_BIKE]:
@@ -153,4 +154,4 @@ func _render_shot(index: int, run, shot: AttackSpell, pool: Array[Node3D], camer
 			model.rotate_object_local(Vector3.LEFT, AttackSpell.BALL_BOUNCES * TAU * shot.progress)
 		else:
 			model.rotate_object_local(Vector3.BACK, 39.0 * shot.age)
-	_fx.shoot(index, run, shot, model.transform, camera, reduced_motion)
+	_fx.shoot(index, run, shot, model.transform, camera, reduced_motion, is_same(pool, _twins))

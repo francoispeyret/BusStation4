@@ -12,6 +12,7 @@ const CoopSession := preload("res://arcade/coop_session.gd")
 const CoopInput := preload("res://ui/coop_driver_input.gd")
 const InterfaceAudio := preload("res://ui/arcade/interface_audio.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
+const UltraIntro := preload("res://view/ultra/intro.gd")
 const Showcase := preload("res://ui/arcade/showcase.gd")
 const RaceScores := preload("res://ui/arcade/race_scores.gd")
 const Pixel := preload("res://ui/pixel.gd")
@@ -57,6 +58,8 @@ var bench_audio: Audio:
 var last_report: Dictionary:
 	get: return _bench.last_report if _bench != null else {}
 
+var _ultra: UltraIntro
+var _ultra_slot := 0
 var _world := WorldScores.new()
 var _race_coach := ""
 var _level_test_laps := -1
@@ -169,6 +172,8 @@ func _setup_coop() -> void:
 	coop.session.race_advanced.connect(_render_coop_race)
 	coop.session.race_paused.connect(_show_coop_pause)
 	coop.session.race_finished.connect(_show_coop_results)
+	coop.session.ultra_started.connect(_begin_ultra)
+	coop.session.ultra_ended.connect(_clear_ultra)
 
 
 func prepare_startup(progress: Callable) -> void:
@@ -253,6 +258,7 @@ func _home() -> void:
 
 
 func _apply_preferences() -> void:
+	coop.session.ultra_enabled = not %CabinetOptions.reduced_motion
 	Pixel.ButtonWeight.reduced_motion = %CabinetOptions.reduced_motion
 	%FpsCounter.visible = %CabinetOptions.show_fps
 	%Notice.reduced_motion = %CabinetOptions.reduced_motion
@@ -445,6 +451,19 @@ func _physics_process(delta: float) -> void:
 	if screen == Screen.CINEMATIC:
 		showcase.advance(delta)
 		return
+	if _ultra:
+		if coop.active() and coop.session.mode == CoopSession.JOIN:
+			_ultra.advance(delta)
+			coop.tick(delta, false)
+		elif _ultra.advance(delta):
+			_clear_ultra()
+			if coop.active():
+				coop.session.finish_ultra()
+			else:
+				run.release_spell(_ultra_slot)
+		return
+	if screen == Screen.DRIVING and %Road.advance_warp(delta):
+		return
 	if coop.active():
 		coop.tick(delta, screen == Screen.DRIVING)
 	elif (screen in [Screen.HOME, Screen.COOP_MENU] or menu_layout.travelling) and %Road.visible:
@@ -453,9 +472,43 @@ func _physics_process(delta: float) -> void:
 		_advance_solo(delta)
 
 
+func _preview_ultra(index: int, brake := false) -> bool:
+	if %CabinetOptions.reduced_motion:
+		return false
+	var kind := run.spells.pending_ultra(index, brake)
+	if kind.is_empty():
+		return false
+	_ultra_slot = index
+	_begin_ultra([kind])
+	return true
+
+
+func _begin_ultra(kinds: Array[String]) -> void:
+	if _ultra:
+		return
+	%DriverControls.set_driving(false, true)
+	%Audio.set_suspended(true)
+	_ultra = UltraIntro.new()
+	%UI/Screen.add_child(_ultra)
+	_ultra.start(kinds, %CabinetOptions.reduced_motion)
+
+
+func _clear_ultra() -> void:
+	if not _ultra:
+		return
+	_ultra.hide()
+	_ultra.queue_free()
+	_ultra = null
+	%Audio.set_suspended(false)
+	%DriverControls.set_driving(not coop.active() and screen == Screen.DRIVING and run.accepts_controls(), true)
+
+
 func _advance_solo(delta: float) -> void:
 	if %DriverControls.consume_spell_request():
-		run.request_power(%DriverControls.spell_braking())
+		var brake: bool = %DriverControls.spell_braking()
+		if _preview_ultra(0, brake):
+			return
+		run.request_power(brake)
 	run.request_dodge(%DriverControls.consume_dodge_request())
 	run.step(delta, %DriverControls.steering(), %DriverControls.braking(),
 		%DriverControls.depth_input(), %DriverControls.consume_stop_request())
@@ -504,6 +557,7 @@ func _pause(manual := true) -> void:
 		_show_menu("En pause", _bench.label(), "Reprendre")
 	elif screen == Screen.DRIVING:
 		screen = Screen.PAUSED
+		_clear_ultra()
 		run.release_controls()
 		%Audio.set_suspended(true)
 		_show_solo_pause()
@@ -680,6 +734,15 @@ func _on_focus_lost() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _ultra:
+		# Continuer à suivre les touches maintenues et leurs relâchements,
+		# sans enregistrer de nouvelle impulsion pendant le film.
+		if coop.active():
+			coop.observe(event, false)
+		if not (coop.active() and event is InputEventJoypadButton and not coop.owns_pad(event.device)):
+			_handle_pause_input(event)
+		get_viewport().set_input_as_handled()
+		return
 	if showcase.trailer:
 		showcase.handle_trailer_input(event)
 		get_viewport().set_input_as_handled()
@@ -730,7 +793,7 @@ func _handle_driver_input(event: InputEvent) -> bool:
 			or coop.handle_shortcut(event, screen == Screen.DRIVING)
 	if screen != Screen.DRIVING:
 		return false
-	if _handle_boss_dialogue_input(event, run) or hud.shortcuts.handle_input(event, run):
+	if _handle_boss_dialogue_input(event, run) or hud.shortcuts.handle_input(event, run, _preview_ultra):
 		return true
 	if CoopInput.is_spell_event(event):
 		%DriverControls.request_spell()
@@ -842,7 +905,7 @@ func _on_radar_speeding(lane: float, absolute_z: float) -> void:
 
 
 func _render_drive_road(state: Run) -> void:
-	%Road.render_run(state)
+	%Road.render_run(state, false, true)
 	_events.after_render(state)
 
 
@@ -922,6 +985,7 @@ func _restore_coop(restored: Dictionary) -> void:
 
 
 func _prepare_coop_race() -> void:
+	coop.session.ultra_enabled = not %CabinetOptions.reduced_motion
 	_reset_run_ui()
 	menu.hide()
 	coop.prepare_drivers()
@@ -961,6 +1025,7 @@ func _coop_summary() -> String:
 
 
 func _show_coop_pause(paused: bool) -> void:
+	_clear_ultra()
 	if get_window().has_focus():
 		_interface_audio.request("ui_pause" if paused else "ui_resume")
 	coop.release_controls()
@@ -991,6 +1056,7 @@ func _show_coop_results() -> void:
 
 
 func _clear_coop_presentation() -> void:
+	_clear_ultra()
 	showcase.end_trailer()
 	if coop.camera_run != null:
 		%Audio.finish_run()

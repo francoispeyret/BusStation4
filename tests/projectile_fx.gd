@@ -42,6 +42,7 @@ func _test() -> void:
 		"Le chargement conserve un seul aperçu de la traînée sans modifier les particules en jeu.")
 	previews.free()
 	var run := Run.new(true, false)
+	var halo := {}
 	var icons: Array[Mesh] = []
 	for kind in Run.EPIC_SPELLS:
 		var icon := Models.spell_icon(kind)
@@ -67,6 +68,12 @@ func _test() -> void:
 		road.render_run(run)
 		var count := view._fx.multimesh.visible_instance_count
 		_check(view._fx.visible and count >= 12, "Traînée de " + kind)
+		# Le serveur de rendu sans fenêtre ne mémorise pas les couleurs du lot.
+		if DisplayServer.get_name() != "headless":
+			for i in count:
+				if view._fx.multimesh.get_instance_custom_data(i).r == view.ProjectileFX.Form.HALO:
+					halo[kind] = view._fx.multimesh.get_instance_color(i).a
+					break
 		_check(view._twins[0].visible == (kind == "super_saw"), "La seconde lame est propre à la double scie.")
 		var flock := view._ultras.filter(func(bird): return bird.visible)
 		_check(flock.size() == (3 if kind == "ultra_eagle" else 0), "L’ULTRA aigle déploie trois oiseaux.")
@@ -95,6 +102,10 @@ func _test() -> void:
 				run.step(FRAME, 0.0, false)
 			view.render_run(run, road._stage.camera, false, false)
 			_check(not view._bikes[0].visible, "Le vélo est rangé à la fin du tir.")
+	if DisplayServer.get_name() != "headless":
+		_check(halo[Run.AttackSpell.BIKE] < halo[Run.AttackSpell.SUPER_BIKE]
+			and halo[Run.AttackSpell.SAW] < halo[Run.AttackSpell.SUPER_SAW],
+			"Les halos du vélo et de la scie restent plus discrets que leurs variantes renforcées.")
 	_test_burst(run, road)
 	road.free()
 	if not _failed:

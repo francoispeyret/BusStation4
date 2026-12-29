@@ -38,6 +38,11 @@ func _sample(kind: String) -> void:
 			"L’effet de %s reste figé en pause." % kind)
 	if kind in ["magnet", "super_magnet"]:
 		_check(pulses._used >= 2, "Les objets aspirés s’envolent vers le toit.")
+		var lens := pulses._ripples[0]
+		_check(lens.is_visible_in_tree() and lens.material_override.get_shader_parameter(&"charged") == (kind == "super_magnet"),
+			"Réfraction au passage de l’anneau de " + kind)
+		var phase: float = lens.material_override.get_shader_parameter(&"pull")
+		_check(is_equal_approx(phase, _run.time / 0.70), "La distorsion de %s converge en 0,7 s." % kind)
 	if kind == "warp":
 		var tunnel := pulses.warp_tunnel
 		var progress: float = tunnel.material_override.get_shader_parameter(&"progress")
@@ -51,8 +56,10 @@ func _sample(kind: String) -> void:
 	_check(pulses.multimesh.visible_instance_count < count and pulses._used == 0,
 		"Les particules et les objets animés sont réduits pour " + kind)
 	if kind == "warp":
-		_check(not pulses.warp_tunnel.visible and pulses.multimesh.visible_instance_count == 1,
+		_check(not pulses.warp_tunnel.visible and not pulses.warp_beam.visible and pulses.multimesh.visible_instance_count == 1,
 			"Les animations réduites conservent uniquement le portail fixe.")
+	if kind in ["magnet", "super_magnet"]:
+		_check(not pulses._ripples[0].visible, "Aucune réfraction en animations réduites.")
 	_road.set_reduced_motion(false)
 
 
@@ -108,6 +115,8 @@ func _test() -> void:
 		if kind in ["magnet", "super_magnet"]:
 			var pulses := _road._effects._pulses
 			_check(pulses.visible and pulses._used == 0, "Le vortex de %s continue après la première collecte" % kind)
+			var phase: float = pulses._ripples[0].material_override.get_shader_parameter(&"pull")
+			_check(is_equal_approx(phase, fposmod(_run.time / 0.70, 1.0)), "Le cycle de réfraction se répète.")
 			_drive(90)
 			_run.spawns.add_object(_run.lane_x + 1.0, 4.0, "ticket")
 			_drive(6)
@@ -125,6 +134,7 @@ func _test() -> void:
 	_road.render_run(_run)
 	_check(not _road._effects._pulses.visible, "La nouvelle course démarre sans particules.")
 	await _test_airstyle()
+	await _test_warp()
 	await _test_coop()
 	_road.free()
 	if not _failed:
@@ -150,6 +160,13 @@ func _test_airstyle() -> void:
 		_road.render_run(_run)
 		var count := pulses.multimesh.visible_instance_count
 		_check(count > previous and count < 96, "La célébration suit le nombre de figures puis la rareté")
+		if DisplayServer.get_name() != "headless":
+			var colors := {}
+			for i in count:
+				var shape := pulses.multimesh.get_instance_custom_data(i)
+				if shape.r > 0.10 and shape.r < 0.25 and shape.g > 0.5:
+					colors[pulses.multimesh.get_instance_color(i).to_html(false)] = true
+			_check(colors.size() >= 3, "Les étoiles de chaque AIRSTYLE ont des sillages de plusieurs couleurs.")
 		previous = count
 		await _sample("airstyle_%d_%s" % [hit.figures, hit.rarity])
 		_check(pulses.multimesh.visible_instance_count == 2 * hit.figures,
@@ -157,6 +174,43 @@ func _test_airstyle() -> void:
 		_drive(54)
 		_road.render_run(_run)
 		_check(not pulses.visible, "Les ailes disparaissent après l’atterrissage")
+
+
+func _test_warp() -> void:
+	_run.start(23)
+	_road.render_run(_run)
+	var stage := _road._stage
+	var camera := stage.camera.transform
+	var departure := _run.road_z
+	_run.contacts.encounter({"type": "warp"})
+	_road.render_run(_run, false, true)
+	var beam := _road._effects._pulses.warp_beam
+	_check(_road.advance_warp(0.14) and stage.coach.position.y > 2.0 and beam.is_visible_in_tree()
+		and _road._rendered_z == departure and stage.camera.transform.is_equal_approx(camera),
+		"La soucoupe soulève le bus sur le décor de départ.")
+	var height := stage.coach.position.y
+	var span: Vector3 = beam._column_paint.get_shader_parameter(&"span")
+	_check(not stage.camera.is_position_in_frustum(beam._column.global_position + span),
+		"L’émetteur du rayon reste hors champ.")
+	await _capture("warp_depart")
+	_road.render_run(_run, false, true)
+	_check(_road.advance_warp(0.0) and is_equal_approx(stage.coach.position.y, height),
+		"La pause ne relance pas le décollage.")
+	_check(_road.advance_warp(0.14) and _road._rendered_z == _run.road_z and not _road.advance_warp(FRAME)
+		and stage.coach.position.y > height, "Changement de décor au sommet du rayon.")
+	_drive(11)
+	_road.render_run(_run)
+	_check(beam.is_visible_in_tree() and stage.coach.position.y > 1.0, "Le rayon accompagne la descente.")
+	await _capture("warp_arrivee")
+	_drive(35)
+	_road.render_run(_run)
+	_check(not beam.visible and absf(stage.coach.position.y) < 0.2, "Retour sur la route après le warp.")
+	_road.set_reduced_motion(true)
+	_run.contacts.encounter({"type": "warp"})
+	_road.render_run(_run, false, true)
+	_check(not _road.advance_warp(FRAME) and not beam.visible and absf(stage.coach.position.y) < 0.2,
+		"Le warp réduit est instantané.")
+	_road.set_reduced_motion(false)
 
 
 func _test_coop() -> void:
@@ -194,14 +248,21 @@ func _test_coop() -> void:
 	_check(pulses.visible and pulses._used == 0 and not _road._effects._pulses.visible,
 		"Les ailes du pilote qui a réussi ses figures cohabitent avec son vortex")
 	race.start(23)
+	_road.render_run(first)
 	second.contacts.encounter({"type": "warp"})
+	_road.render_run(first, false, true)
+	var driver := _road._effects._pulses
+	_check(_road.advance_warp(0.14) and driver.warp_beam.is_visible_in_tree() and pulses.warp_beam.is_visible_in_tree()
+		and _road._stage.coach.position.y > 2.0 and _road._partner_stage.coach.position.y > 2.0,
+		"Le warp de J2 soulève ensemble les deux joueurs dans deux rayons.")
+	await _capture("warp_coop_depart")
+	_road.advance_warp(0.14)
 	for tick in 9:
 		race.step(FRAME, [Vector4.ZERO, Vector4.ZERO])
 	_road.render_run(first)
-	var driver := _road._effects._pulses
 	_check(driver.warp_tunnel.is_visible_in_tree() and not pulses.warp_tunnel.visible
-		and driver.multimesh.visible_instance_count > 0 and pulses.multimesh.visible_instance_count > 0,
-		"Le warp de J2 produit un seul tunnel et deux portails.")
+		and driver.warp_beam.is_visible_in_tree() and pulses.warp_beam.is_visible_in_tree(),
+		"Un seul tunnel et deux rayons à l’arrivée du warp de J2.")
 	await _capture("warp_coop")
 	for tick in 40:
 		race.step(FRAME, [Vector4.ZERO, Vector4.ZERO])

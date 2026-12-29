@@ -73,8 +73,9 @@ func _ribbon(a: Vector3, b: Vector3, radius: float, color: Color, strength: floa
 	_stamp(Form.UMBRA if head.x > 0.0 else Form.RIBBON, (a + b) * 0.5, radius, color, strength, axes, head)
 
 
-func shoot(index: int, run, shot: Attack, pose: Transform3D, camera: Camera3D, reduced: bool) -> void:
+func shoot(index: int, run, shot: Attack, pose: Transform3D, camera: Camera3D, reduced: bool, twin: bool) -> void:
 	var color: Color = COLORS[shot.kind]
+	var light := 0.72 if not twin and shot.kind in [Attack.BIKE, Attack.SAW] else 1.0
 	var mega := shot.kind == Attack.MEGA_EAGLE
 	var ultra := shot.kind == Attack.ULTRA_EAGLE
 	var bike := shot.kind in [Attack.BIKE, Attack.SUPER_BIKE]
@@ -84,13 +85,13 @@ func shoot(index: int, run, shot: Attack, pose: Transform3D, camera: Camera3D, r
 		var axle := pose.basis.rotated(pose.basis.z.normalized(), PI * 0.5)
 		for side: float in [-1, 1]:
 			var wheel := center + pose.basis.z * (0.5 * Items.BIKE_WHEELBASE * side)
-			_stamp(Form.RING, wheel, Items.BIKE_RADIUS * 1.12, color, 0.94, axle)
+			_stamp(Form.RING, wheel, Items.BIKE_RADIUS * 1.12, color, 0.94 * light, axle)
 		if shot.kind == Attack.BIKE:
 			var z: float = shot.landing_z() - run.road_z
 			var goal := BossActor.road_pose(run.road_z, shot.position.x / run.LANE_WIDTH, z, 0.09, camera)
-			_stamp(Form.RING, goal.origin, Attack.BIKE_RADIUS / 0.89, color, 0.72, goal.basis)
+			_stamp(Form.RING, goal.origin, Attack.BIKE_RADIUS / 0.89, color, 0.62, goal.basis)
 	var radius := 3.2 if mega or ultra else (2.5 if shot.kind in Attack.EAGLES else 1.7)
-	_stamp(Form.HALO, center, radius, color, 0.23 if reduced or bike else 0.52)
+	_stamp(Form.HALO, center, radius, color, light * (0.23 if reduced or bike else 0.52))
 	if reduced:
 		return
 	var id := shot.get_instance_id()
@@ -120,7 +121,7 @@ func shoot(index: int, run, shot: Attack, pose: Transform3D, camera: Camera3D, r
 			var spark := point + Vector3(side * (0.6 + spread * fade), sin(64.0 * sample.w), 0.0)
 			_ribbon(spark, spark + Vector3(side * 0.45, 0.45, 2.4), 0.23 * fade, color, fade)
 		else:
-			_ribbon(tip, point, width * (0.3 + fade), color, fade)
+			_ribbon(tip, point, width * (0.3 + fade), color, fade * light)
 		if mega:
 			var flame := point + Vector3.UP * (0.8 + 0.7 * sin(82.0 * sample.w)) * (1.0 - fade)
 			_stamp(Form.HALO, flame, 1.6 * fade, color, 0.5 * fade)
@@ -136,7 +137,7 @@ func shoot(index: int, run, shot: Attack, pose: Transform3D, camera: Camera3D, r
 		var offset := 1.25 if shot.kind in Attack.EAGLES else 0.22
 		var point := center + pose.basis * Vector3(side * (offset + 1.5 * t), t * sin(i * 7.1), 5.0 * t)
 		var hue := color.lerp(Color("#ffed72") if mega else Color.WHITE, 0.48 * t)
-		_stamp(Form.STAR, point, (0.45 + 0.2 * sin(i)) * (1.0 - t), hue, 1.0 - t)
+		_stamp(Form.STAR, point, (0.45 + 0.2 * sin(i)) * (1.0 - t), hue, (1.0 - t) * light)
 
 
 func impact(hit: Dictionary, age: float, road_z: float, camera: Camera3D) -> void:

@@ -20,6 +20,7 @@ const AttackSpellView := preload("res://view/attack_spell_view.gd")
 const EpicFauna := preload("res://view/epic_fauna.gd")
 const EpicGuardians := preload("res://view/epic_guardians.gd")
 const AlienView = preload("res://view/alien_view.gd")
+const WarpBeam := preload("res://view/warp_beam.gd")
 const TollPlaza := preload("res://view/toll_plaza.gd")
 const CHUNKS_AHEAD := [3, 4, 5, 7]
 const INTRO_REAR_CHUNK := -2
@@ -65,6 +66,9 @@ var _partner_stage: Stage
 var _partner_effects: Effects
 var _partner_label: Label3D
 var _driver_label: Label3D
+var _warp_run: Run
+var _warp_elapsed := 0.0
+var _rendered_z := 0.0
 
 func _ready() -> void:
 	_road_paint.shader = preload("res://view/biomes/road_paint.gdshader")
@@ -310,10 +314,42 @@ func radar_flash_origin(run: Run, lane: float, absolute_z: float) -> Vector2:
 	emitter += Vector3.BACK.rotated(Vector3.UP, -atan(Run.road_slope(absolute_z))) * 0.32
 	return camera.unproject_position(to_global(emitter))
 
-func render_run(run, showroom := false) -> void:
+## Le déplacement logique reste immédiat. Pendant l’aspiration, la présentation
+## conserve les tronçons, les obstacles et la caméra du dernier pas de conduite.
+func advance_warp(delta: float) -> bool:
+	if _warp_run == null:
+		return false
+	_warp_elapsed += delta
+	var progress := _warp_elapsed / WarpBeam.ASCENT_SECONDS
+	if progress >= 1.0 or _stage.reduced_motion:
+		render_run(_warp_run)
+		return true
+	_lift_for_warp(_stage, _effects, _warp_run, progress)
+	if _partner != null and _partner_stage.visible and WarpBeam.arrival(_partner) < 1.0:
+		_lift_for_warp(_partner_stage, _partner_effects, _partner, progress)
+		_driver_label.position = _stage.driver_label_position()
+		_partner_label.position = _partner_stage.driver_label_position()
+	return true
+
+
+func _lift_for_warp(stage: Stage, effects: Effects, state: Run, progress: float) -> void:
+	var ground := stage.lift_for_warp(progress) - state.jump_height
+	effects.lift_for_warp(state, stage.coach, stage.model, stage.trailer_body, ground, progress)
+
+
+func render_run(run, showroom := false, animate_warp := false) -> void:
+	var same_run: bool = _course_id == run.get_instance_id()
+	if animate_warp and same_run and not showroom and not _stage.reduced_motion \
+			and run.road_z - _rendered_z > 0.5 * Run.WARP_METRES and WarpBeam.arrival(run) < 1.0:
+		if _warp_run != run:
+			_warp_run = run
+			_warp_elapsed = 0.0
+			advance_warp(0.0)
+		return
+	_warp_run = null
+	_rendered_z = run.road_z
 	RenderingServer.global_shader_parameter_set(&"course_paint_scroll", run.road_z)
 	RenderingServer.global_shader_parameter_set(&"scenery_wind_time", 0.0 if _stage.reduced_motion else run.time)
-	var same_run: bool = _course_id == run.get_instance_id()
 	if not same_run or _sequence != run.sequence:
 		var defeated := run.defeated_boss as Taxi
 		var keep_scenery: bool = (same_run and _sequence >= run.route_sequence) \

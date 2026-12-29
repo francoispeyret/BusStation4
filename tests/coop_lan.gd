@@ -826,7 +826,22 @@ func _test_epic(host: Session, guest: Session, neutral: Array[Vector4]) -> bool:
 	guest.tick(STEP, neutral, 2)
 	if not _check(await _until(func(): return not host._remote_spell_presses.pending.is_empty()), "invocation du sphynx par J2"):
 		return false
+	var previews: Array[Array] = []
+	guest.ultra_started.connect(func(kinds: Array[String]): previews.append(kinds))
+	host.ultra_enabled = true
+	var before := Snapshot.encode_coop(host.race)
 	host.tick(STEP, neutral.duplicate(), 1)
+	host.tick(STEP, neutral.duplicate())
+	host.request_action("direct1", 0)
+	if not _check(await _until(func():
+		guest.tick(STEP, neutral)
+		return not previews.is_empty()) and previews == [["ultra_cat", "ultra_moth"]]
+		and Snapshot.encode_coop(host.race) == before and Snapshot.encode_coop(guest.race) == before,
+		"Deux ULTRA simultanés suspendent la même trame sur les deux postes"):
+		return false
+	host.finish_ultra()
+	host.finish_ultra()
+	host.ultra_enabled = false
 	for frame in 26:
 		host.tick(STEP, neutral.duplicate())
 	host.request_action("pause")

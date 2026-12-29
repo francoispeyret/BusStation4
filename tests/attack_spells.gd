@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_test_chain_eagles()
 	_test_ultra_eagle()
 	_test_beach_ball()
+	_test_eagle_takeoff()
 	_test_eagle()
 	_test_eagle_ignores_harmless_targets()
 	_test_eagle_oncoming_traffic()
@@ -358,6 +359,23 @@ func _test_beach_ball() -> void:
 		and not bus.get("destroyed", false), "Le tir épargne la voie voisine, les bonus et les poids lourds.")
 	_check(events.count("surfer_ball_land") == 3 and run.attack_spell == null and run.spell_queue == ["balloon"]
 		and run.release_spell() and run.balloon_elapsed >= 0.0, "Après trois rebonds, le ballon rouge prend le relais.")
+
+
+func _test_eagle_takeoff() -> void:
+	for kind in AttackSpell.EAGLES:
+		var run := _quiet_run()
+		run.spawns.add_object(0.0, _relative_z(run, 88.0), "barrier")
+		var barrier := run.objects.back() as Dictionary
+		run.store_spell(kind)
+		_check(run.release_spell(), "Décollage de " + kind)
+		var shot := run.attack_spell
+		var initial := shot.position.y
+		_drive(run, 0.10)
+		_check(shot.position.y > initial + 1.4 and shot.direction.y > 0.12, "Montée de " + kind)
+		_drive(run, 0.24)
+		_check(absf(shot.direction.y) < 0.05, "Vol plané de " + kind)
+		_drive(run, 0.95)
+		_check(barrier.get("collected", false), "Piqué sur la cible de " + kind)
 
 
 func _test_eagle() -> void:

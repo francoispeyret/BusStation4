@@ -292,10 +292,16 @@ func _advance_eagle(world, player, dt: float, targets: Array[Target], target: Ta
 			targets.erase(target)
 	var goal := position + Vector3(0.0, 0.0, 100.0)
 	goal.y = 4.0
+	var gap := 100.0
 	if target != null:
 		goal = target.point
-		var gap := Vector2(goal.x - position.x, goal.z - position.z).length()
+		gap = Vector2(goal.x - position.x, goal.z - position.z).length()
 		goal.y += 3.4 * smoothstep(0.0, 18.0, gap)
+	# Un coup d’aile au départ puis un vol plané. Raccourcir la montée si la
+	# cible est proche pour laisser la place au piqué, même à contre-sens.
+	if age * _speed < 20.0 and gap > 8.0:
+		var climb := 0.32 * (1.0 - smoothstep(0.0, 20.0, age * _speed)) * smoothstep(8.0, 22.0, gap)
+		goal.y = maxf(goal.y, position.y + gap * climb)
 	var next := position.move_toward(goal, _speed * dt)
 	if not next.is_equal_approx(position):
 		direction = (next - position).normalized()

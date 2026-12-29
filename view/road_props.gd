@@ -168,6 +168,8 @@ func _pickup_ring(kind: String) -> PlaneMesh:
 		var paint := ShaderMaterial.new()
 		paint.shader = PICKUP_RING
 		paint.set_shader_parameter("tint", ROAD_ITEMS.PICKUP_COLORS[kind])
+		if kind in ["magnet", "bike", "gwen_saw"]:
+			paint.set_shader_parameter("strength", 0.78)
 		paint.set_shader_parameter("charged", kind.begins_with("super_") or kind in ["mega_eagle", "double_jump"])
 		var disc := PlaneMesh.new()
 		disc.size = Vector2(3.1, 3.1)

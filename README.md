@@ -289,7 +289,7 @@ Quand vous ramassez un objet, son icône glisse depuis la gauche et se place au-
 
 Les récompenses **AIRSTYLE** apparaissent du même côté que les objets ramassés. Leur animation dure **2,5 secondes**. Un nuage de fumée laisse place à une explosion de la couleur du gain, accompagnée du son de sa rareté. La silhouette du pouvoir prend ses couleurs et un reflet la traverse. Le pouvoir est acquis dès l’atterrissage. Avec les animations réduites, les objets ramassés apparaissent en fondu et les récompenses AIRSTYLE sont visibles immédiatement.
 
-Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A / croix** à la manette pour lancer le premier. Chaque nouvel appui lance le sort suivant **sans délai**, même en plein saut, pendant une figure ou sous l’effet d’un autre pouvoir. Les touches **1 à 3** et la permutation restent disponibles avec les talents correspondants.
+Les sorts attendent sur le toit. Appuyez sur **Espace** (J1), **0** (J2) ou **A / croix** à la manette pour lancer le premier. Chaque nouvel appui lance le sort suivant, même en plein saut, pendant une figure ou sous l’effet d’un autre pouvoir. Les touches **1 à 3** et la permutation restent disponibles avec les talents correspondants.
 
 Vous pouvez par exemple sauter, lancer une scie puis tirer un aigle avant de retomber. Les deux tirs continuent leur course. Des invocations différentes peuvent agir ensemble. Relancer la même invocation renouvelle sa durée.
 
@@ -300,12 +300,12 @@ La **fusée** attend elle aussi votre signal. Elle propulse les deux bus sur 400
 | Saut et double saut | Même après un tremplin, chaque impulsion repart de votre altitude actuelle et prolonge votre série de figures. Avec le double saut, rappuyez aussitôt ou gardez la deuxième impulsion pour plus tard. |
 | Amortisseur | Pendant 120 m, les sauts sont plus courts et les nids-de-poule ne vous font aucun dégât. Un ressort chargé garde la priorité au décollage. |
 | Ressort et SUPER ressort | Sans talent de hauteur, à 70 km/h, le saut dure 2,45 s et monte à 6,7 m. Même sous fusée, il reste limité à 7,5 m de haut et 120 m par impulsion. Une relance en vol peut atteindre 9 m. Le SUPER ressort agit sur trois sauts. |
-| Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Un saut peut prendre le relais du ballon et inversement. Le warp avance de 100 m sur la même voie à travers un tunnel lumineux. Avec les animations réduites, seul l’anneau du portail apparaît. En coop, les deux bus se téléportent ensemble et conservent leur écart. Les mètres sautés ne rapportent ni points de distance ni esquives. |
+| Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Un saut peut prendre le relais du ballon et inversement. Le rayon de l’OVNI aspire le bus puis le redépose 100 m plus loin sur la même voie. Avec les animations réduites, seul l’anneau du portail apparaît. En coop, les deux bus se téléportent ensemble et conservent leur écart. Les mètres sautés ne rapportent ni points de distance ni esquives. |
 | Protections | Le bouclier absorbe un choc, le SUPER bouclier doré en absorbe trois. Le pare-choc ajoute un cœur bonus en forme de bouclier dans la barre de vie. |
 | Vélo et SUPER vélo | Le vélo retombe 50 m plus loin sur une largeur de deux voies. Le SUPER vélo balaie une voie sur 100 m en épargnant les bonus et les pare-chocs. |
 | Scie et SUPER scie | La scie rebondit sur les bords de la chaussée. La SUPER scie lance deux lames à 45° de chaque côté. |
-| Aigles | L’aigle poursuit une cible. Le SUPER aigle bleu peut toucher trois cibles à la suite et le MÉGA aigle de feu jusqu’à cinq. |
-| Aimant et SUPER aimant | Pendant 3 s, l’aimant suit le bus et attire les bonus dans un cercle de cinq voies de diamètre. En coop, les pilotes les reçoivent à tour de rôle, en commençant par le lanceur. Les sorts en trop disparaissent. Le SUPER aimant retire aussi les obstacles et les véhicules. |
+| Aigles | L’aigle prend de la hauteur puis plane vers sa cible. Le SUPER aigle bleu peut toucher trois cibles à la suite et le MÉGA aigle de feu jusqu’à cinq. |
+| Aimant et SUPER aimant | Pendant 3 s, l’aimant suit le bus et attire les bonus dans un cercle de cinq voies de diamètre. Toutes les 0,7 s, une onde converge du bord du cercle vers le bus. En coop, les pilotes les reçoivent à tour de rôle, en commençant par le lanceur. Les sorts en trop disparaissent. Le SUPER aimant retire aussi les obstacles et les véhicules. |
 | Flocon et OVNI | Le flocon lance un chasse-neige qui dégage 80 m sur deux voies de large. Il reste dans l’axe du bus au moment du lancement. L’OVNI dépose les pilotes en fin de tour, hors combat. Vous pouvez tirer depuis la soucoupe. Un autre type de sort interrompt le transport des deux bus. |
 
 Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à la fois. La priorité va à l’hypnose qui inverse les commandes, puis à l’amortisseur qui réduit les sauts et protège des nids-de-poule, au ressort simple et enfin au bouclier simple. En plein double saut, la seconde impulsion reste prioritaire.
@@ -313,6 +313,10 @@ Maintenez **Frein** et appuyez sur **Lancer un sort** pour annuler un effet à l
 ### Sorts épiques
 
 Les sorts épiques se gagnent exclusivement en [AIRSTYLE](#récompenses-airstyle). Dès quatre figures en un saut, vous avez 5 % de chances de gagner un ULTRA de puissance 5, même s’il est verrouillé. Si vous avez [débloqué](#débloquer-les-pouvoirs) des ULTRA, l’un d’eux est garanti dès six figures, ou dès cinq avec **ULTRA combo**. Dès huit figures, le GIGA aigle de puissance 10 a la priorité si vous l’avez débloqué. Ces sorts attendent sur le toit jusqu’à votre commande. En coop, chaque pilote peut lancer sa propre invocation. Les deux bus profitent de la route dégagée.
+
+Quand vous lancez un **ULTRA**, la course se fige pendant les quatre secondes de la scène du géant. Le pouvoir démarre au retour sur la route et garde toute sa durée. Si vous mettez le jeu en pause pendant la scène, le pouvoir reste sur le toit. **Réduire les animations** permet de le lancer immédiatement.
+
+En coop, deux ULTRA différents demandés au même instant jouent leurs scènes dans l’ordre des pilotes, puis se déclenchent ensemble. Deux demandes du même ULTRA partagent une seule scène. En LAN, l’hôte règle la durée de l’arrêt. Un invité qui réduit les animations garde la vue de la route pendant cet arrêt.
 
 | Sort | Effet |
 | --- | --- |

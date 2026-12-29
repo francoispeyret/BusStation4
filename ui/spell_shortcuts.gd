@@ -18,10 +18,12 @@ const TITLES := {
 }
 
 
-func handle_input(event: InputEvent, run: Run) -> bool:
+func handle_input(event: InputEvent, run: Run, preview := Callable()) -> bool:
 	var action := command(event, run)
 	if action.is_empty():
 		return false
+	if action.begins_with("direct") and preview.is_valid() and preview.call(int(action.right(1)) - 1):
+		return true
 	apply_command(action, run)
 	return true
 

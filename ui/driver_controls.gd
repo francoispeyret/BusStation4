@@ -15,16 +15,17 @@ var _stop_requested := false
 var _spell_presses := CoopInput.SpellPresses.new()
 var _dodge_requested := 0
 
-func set_driving(active: bool) -> void:
+func set_driving(active: bool, keep_spells := false) -> void:
 	if _driving != active:
-		release_all()
+		release_all(keep_spells)
 	_driving = active
 
-func release_all() -> void:
+func release_all(keep_spells := false) -> void:
 	_drag_id = NONE
 	_held.clear()
 	_stop_requested = false
-	_spell_presses.clear()
+	if not keep_spells:
+		_spell_presses.clear()
 	_dodge_requested = 0
 
 func steering() -> float:

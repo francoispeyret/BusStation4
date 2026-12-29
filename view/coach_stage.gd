@@ -18,6 +18,7 @@ const TerrainGrid := preload("res://view/biomes/terrain_grid.gd")
 const Road := preload("res://arcade/road.gd")
 const Run := preload("res://arcade/run.gd")
 const AlienRide := preload("res://arcade/alien_ride.gd")
+const WarpBeam := preload("res://view/warp_beam.gd")
 const GaragePadlock := preload("res://view/garage_padlock.gd")
 const SpellStack := preload("res://view/spell_stack.gd")
 const GARAGE_SILHOUETTE := preload("res://view/garage_silhouette.gdshader")
@@ -84,6 +85,7 @@ var _unlock_progress := 0.0
 var reduced_motion := false
 var partner_view := false
 var companion: Run
+var _warp_origin := Vector3.ZERO
 
 func _ready() -> void:
 	_beam.shader = preload("res://view/headlight_air.gdshader")
@@ -429,11 +431,26 @@ func render_run(run: Run, showroom := false, shared_light: Daylight = null, shar
 		if _garage_padlock.visible:
 			_garage_padlock.set_unlock_pose(_unlock_progress if unlocking else 0.0, reduced_motion)
 		_frame()
+	if not showroom and not reduced_motion and not run.impacts.is_empty():
+		var drop := WarpBeam.drop_height(WarpBeam.arrival(run))
+		if drop > 0.0:
+			coach.position.y += drop
+			on_road = false
 	_apply_ground_contact(run, on_road, casts_shadow, shared_camera if partner_view else camera)
 	_update_trails(run, masked or not coach.visible, color_reveal, ghost_opacity)
 	if not partner_view:
 		rain.sample(camera, run.time, daylight.storm * (1.0 - daylight.interior), reduced_motion)
 		snowfall.sample(camera, run.time, daylight.snowstorm, reduced_motion)
+
+func lift_for_warp(progress: float) -> float:
+	if progress == 0.0:
+		_warp_origin = coach.position
+		_contact.hide()
+		_exhaust.hide()
+		_rainbow.reset()
+	coach.position = _warp_origin + Vector3.UP * (WarpBeam.HEIGHT * progress * progress)
+	return _warp_origin.y
+
 
 func _update_visibility(run: Run, ghost_opacity: float) -> void:
 	var ride_phase: String = "" if _showroom else run.alien_ride.get("phase", "")

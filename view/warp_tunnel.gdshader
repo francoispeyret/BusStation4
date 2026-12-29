@@ -15,12 +15,12 @@ void fragment() {
 	float radius = length(p);
 	float angle = atan(p.y, p.x + 0.00001) / TAU;
 	float travel = progress * (2.0 - progress);
-	float strength = 1.0 - smoothstep(0.30, 0.95, progress);
+	float strength = 1.0 - smoothstep(0.10, 0.62, progress);
 	float edge = smoothstep(0.32, 1.08, radius);
 	// Les trois rubans reprennent la spirale de l’icône du warp.
 	float wheel = 3.0 * fract(angle - 0.13 * radius + 0.32 * travel);
 	vec3 tint = wheel < 1.0 ? vec3(0.55, 0.46, 1.0)
-		: (wheel < 2.0 ? vec3(1.0, 0.36, 0.76) : vec3(0.37, 0.92, 1.0));
+		: (wheel < 2.0 ? vec3(0.41, 1.0, 0.75) : vec3(0.37, 0.92, 1.0));
 	float arc = smoothstep(0.0, 0.55, fract(wheel)) * (1.0 - smoothstep(0.85, 1.0, fract(wheel)));
 	float rim = abs(radius - (0.50 + 1.26 * travel - 0.12 * arc));
 	float ring = (1.0 - smoothstep(0.0, 0.021, rim)) + 0.45 * (1.0 - smoothstep(0.0, 0.12, rim));
@@ -34,7 +34,7 @@ void fragment() {
 		* (1.0 - smoothstep(0.0, 0.045 + 0.15 * seed, width));
 	ray *= smoothstep(0.0, 0.16, head) * (1.0 - smoothstep(0.83, 1.0, head));
 	float glow = arc * (ring + edge * 0.12);
-	vec3 ray_tint = mix(vec3(1.0, 0.42, 0.78), vec3(0.35, 0.89, 1.0), seed);
+	vec3 ray_tint = mix(vec3(0.44, 1.0, 0.76), vec3(0.35, 0.89, 1.0), seed);
 	ALPHA = strength * min(1.0, edge * 0.44 + 0.36 * (glow + ray * edge));
 	ALBEDO = pigment_rgb(vec3(0.16, 0.07, 0.33)) * ALPHA
 		+ strength * (pigment_rgb(tint) * glow + pigment_rgb(ray_tint) * ray * edge);
