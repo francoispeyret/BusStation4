@@ -144,7 +144,7 @@ func _check_natural_shoulders() -> void:
 
 
 func _check_median() -> void:
-	# À pleine ouverture, cette rangée porte aussi les pointillés en coop.
+	# À pleine ouverture, cette rangée porte aussi les pointillés.
 	const Z := 396.0
 	const INDEX := 5
 	var paint := StandardMaterial3D.new()
@@ -174,8 +174,12 @@ func _check_median() -> void:
 				bank[signf(x)] = true
 			elif absf(absf(x) - Run.Median.INNER_EDGE) < 0.001 and is_equal_approx(point.y, Section.TerrainGrid.SHOULDER_Y):
 				shoulders[signf(x)] = true
-		var expected := [-3, -2, -1, 1, 2, 3] if wide else [-2, -1, 1, 2]
+		var expected := [-3, -2, -1, 1, 2, 3]
 		_check(lines.size() == expected.size() and lines.has_all(expected), "Deux rives et un trait par séparation de voies")
+		_check(Grid.road_height(2.75 * Road.LANE_WIDTH, Z, run) == 0.0,
+			"Le bitume de la voie extérieure porte les roues")
+		_check(is_equal_approx(section.population.grid.drivable_edge(Z), 3.5 * Road.LANE_WIDTH),
+			"Les décors laissent la voie extérieure et son accotement dégagés")
 		_check(bank.size() == 2 and shoulders.size() == 2, "Terre-plein surélevé entre deux accotements")
 
 		var staged := Section.new()

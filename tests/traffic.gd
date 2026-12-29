@@ -357,7 +357,7 @@ func _test_median_traffic() -> void:
 					clear = clear and absf(car.lane - before) < 0.08 and car.indicator == 0
 					if split > 0.0:
 						clear = clear and absf(offset) - Traffic.CAR_HALF_WIDTH > Median.INNER_EDGE * split \
-							and absf(offset) + Traffic.CAR_HALF_WIDTH < run.road_half_width + Median.WIDENING * split
+							and absf(offset) + Traffic.CAR_HALF_WIDTH < Median.road_edge(run, split)
 					if split == 1.0:
 						crossed = true
 						clear = clear and car.lane == branch + 0.5 * signf(branch)

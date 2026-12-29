@@ -77,7 +77,7 @@ static func _section(plot, local: int, side: int, center: float, creek: Creek) -
 	var fade := Terrain.terrain_scale(z, lap, "canyon", plot.run)
 	if Terrain.biome_at(z, plot.run) != "canyon":
 		fade = 0.0
-	var edge: float = plot.run.road_half_width + Median.WIDENING * Median.factor(plot.run, z)
+	var edge := Median.road_edge(plot.run, Median.factor(plot.run, z))
 	var fork := Toll.fork(z - plot.run.toll_z_at(z))
 	var width := width_at(z, side)
 	# Préserver les guichets, le quai et le panneau, même entre deux coupes.
@@ -136,7 +136,7 @@ static func _populate_face(plot, side: int, near: PackedVector3Array, far: Packe
 	var dry := side != creek.side or creek.clearance(z) == 0.0
 	if not dry:
 		# La rive extérieure reste habitée dans la grande alcôve.
-		var edge: float = plot.ROAD + Median.WIDENING * Median.factor(plot.run, z)
+		var edge: float = Median.road_edge(plot.run, Median.factor(plot.run, z)) + Road.LANE_WIDTH - plot.road_expansion
 		var bank: float = edge + 5.5 + rng.next() * 0.64
 		if rng.next() < 0.18 and offset > bank + 1.5:
 			plot.add_model("cactus%d" % rng.variant(), local + 2, side * bank, 0.69, rng.next() * TAU)

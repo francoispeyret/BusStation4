@@ -75,7 +75,7 @@ La route combine **100 motifs** de cinq à dix rangées, en solo et en coop. Le 
 
 La partie commence à **5 %** de difficulté. Vous gagnez 5 points tous les quatre tours terminés. Au péage, tous les huit tours, la voie gauche enlève 10 points avec un minimum de 5 % et la droite ajoute 10 points. En coop, le premier bus à passer choisit pour les deux.
 
-Dans les paysages naturels, un **terre-plein central** sépare parfois la route sur **100 m**. Choisissez votre côté avant la pointe. Chaque branche garde une voie en solo, deux en coop, avec des accotements de chaque côté. Les deux pilotes peuvent se séparer pour ramasser les bonus et éviter les obstacles, puis se rejoindre à la sortie.
+Dans les paysages naturels, un **terre-plein central** sépare parfois la route sur **100 m**. En solo comme en coop, chaque branche offre **deux voies** et deux accotements. Vous pouvez encore changer de côté jusqu’à **8 m après la pointe**. En solo, la route retrouve ses trois voies à la sortie. En coop, les deux pilotes peuvent se séparer ou rester ensemble.
 
 La première séquence permet de s’entraîner sans circulation ni perte de cœur. Dès la deuxième, surveillez les animaux qui font rebondir le bus et les véhicules qui arrivent en face. Les cônes, les cartons et les bouses restent traversables. À 70 km/h, un saut ordinaire sur un tremplin suffit à franchir l’obstacle bas placé 10 m plus loin.
 

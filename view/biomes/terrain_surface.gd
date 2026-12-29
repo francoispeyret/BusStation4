@@ -144,7 +144,8 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 			_surface.add_vertex(point)
 		return
 	_surface.set_normal(normal)
-	if biome not in Terrain.SOFT_SHOULDERS or absf(center.x) >= _grid.run.drivable_half_width + BAND_WIDTH:
+	var edge: float = _grid.run.drivable_half_width if _grid.median_rows.is_empty() else Terrain.Median.DRIVABLE_EDGE
+	if biome not in Terrain.SOFT_SHOULDERS or absf(center.x) >= edge + BAND_WIDTH:
 		Oil.add_face(_surface, a, b, c, color)
 		return
 	# UV2 cadre le pinceau. UV mesure le dégradé transversal de la bordure.

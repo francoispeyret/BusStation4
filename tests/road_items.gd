@@ -59,10 +59,9 @@ func _test_course() -> void:
 		_check(not Run.Road.is_stop_clearway(z), "Le placement laisse libre l’approche du quai")
 		var run_split: float = entry[5]
 		if run_split > 0.0:
-			_check(run_split == 1.0 and lane_count == 1 and (
-				(absf(lane) == 1.5 and Run.is_pickup(kind))
-				or (absf(lane) == 2.05 and kind in ["cone", Hazards.DELIVERY_BOX])),
-				"Le terre-plein conserve la voie centrale de chaque branche pour les bonus")
+			_check(run_split == 1.0 and lane_count == 1 and absf(lane) in [1.5, 2.5]
+				and (Run.is_pickup(kind) or kind in ["cone", Hazards.DELIVERY_BOX]),
+				"Les bonus et obstacles du terre-plein sont centrés sur une des deux voies")
 			continue
 		var offset := absf(lane) * Run.LANE_WIDTH
 		if offset > Run.Road.ROAD_HALF_WIDTH:

@@ -4,14 +4,15 @@ extends RefCounted
 const Road := preload("res://arcade/road.gd")
 const LENGTH := 100.0
 const TRANSITION := 26.0
-const APPROACH := 16.0
+const CHOICE_END := 8.0
 const REAR_CLEARANCE := 3.0
 const FIRST_START := 350.0
 const MIN_START := 300.0
 const MAX_START := 600.0
 const HALF_WIDTH := Road.LANE_WIDTH * 0.5
 const INNER_EDGE := Road.LANE_WIDTH
-const WIDENING := Road.LANE_WIDTH * 0.5
+const OUTER_EDGE := INNER_EDGE + 2.0 * Road.LANE_WIDTH
+const DRIVABLE_EDGE := OUTER_EDGE + HALF_WIDTH
 const BIOMES := ["hills", "flowers", "forest", "mesa", "desert", "beach", "snow", "canyon"]
 
 
@@ -48,18 +49,33 @@ static func shape(relative: float) -> float:
 	return smoothstep(0.0, TRANSITION, minf(relative, LENGTH - relative))
 
 
+static func divided(relative: float) -> bool:
+	return relative > CHOICE_END and relative < LENGTH + REAR_CLEARANCE
+
+
+## Les trois voies du solo et les cinq de la coop rejoignent les mêmes deux branches.
+static func road_edge(run, split: float) -> float:
+	return lerpf(run.road_half_width, OUTER_EDGE, split)
+
+
+static func drivable_edge(run, split: float) -> float:
+	return lerpf(run.drivable_half_width, DRIVABLE_EDGE, split)
+
+
 static func lane(lane_index: float, split: float) -> float:
-	return lane_index + signf(lane_index) * split * WIDENING / Road.LANE_WIDTH
+	return lane_index + signf(lane_index) * split * 0.5
 
 
-## Anticiper la pointe pour dégager la carrosserie, même si le bus arrive au centre.
+## La pointe est franchissable. Le guidage ne sépare les bus qu’après le choix.
+static func guidance(relative: float) -> float:
+	return smoothstep(CHOICE_END, TRANSITION, relative) * smoothstep(0.0, TRANSITION, LENGTH - relative)
+
+
 static func clearance(relative: float, half_span: float) -> float:
 	# À la sortie, le conducteur retrouve toute la largeur dès que l’arrière est passé.
-	var clearance_weight := smoothstep(-APPROACH, 0.0, relative) * (1.0 - smoothstep(LENGTH, LENGTH + REAR_CLEARANCE, relative))
-	return HALF_WIDTH * shape(relative) + (half_span + 0.25) * clearance_weight
+	var rear := 1.0 - smoothstep(LENGTH, LENGTH + REAR_CLEARANCE, relative)
+	return (HALF_WIDTH * shape(relative) + (half_span + 0.25) * rear) * smoothstep(CHOICE_END, TRANSITION, relative)
 
 
 static func inner_lane(relative: float) -> float:
-	var approach := smoothstep(-APPROACH, 10.0, relative)
-	var merge := smoothstep(0.0, TRANSITION, LENGTH - relative)
-	return Road.LANE_WIDTH * approach * merge + WIDENING * shape(relative)
+	return (INNER_EDGE + HALF_WIDTH) * guidance(relative)
