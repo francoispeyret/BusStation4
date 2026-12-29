@@ -6,9 +6,11 @@ extends RefCounted
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const Road := preload("res://arcade/road.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
+const Freight := preload("res://view/biomes/harbor_freight.gd")
 const MODELS := ["harbor_crane", "harbor_crane_high", "harbor_shed", "harbor_stack",
-	"harbor_stack_blue", "harbor_city", "harbor_ship"]
+	"harbor_stack_blue", "harbor_city", "harbor_ship"] + Freight.MODELS
 const QUAY := 12.0
+const QUAY_Y := 0.045
 const RED := Color("#d44429")
 const OXIDE := Color("#8d3035")
 const GOLD := Color("#ffb51f")
@@ -59,6 +61,7 @@ static func populate(plot, center := INF) -> void:
 		await plot.placement_resumed
 	plot.add_model("harbor_shed", 38.0, -57.0, 0.91 + 0.13 * plot.rng.next())
 	plot.add_model("harbor_city", 36.0, -104.0, 0.82 + 0.32 * plot.rng.next())
+	await _deliveries(plot)
 	for i in 6:
 		var local: float = 6.5 + 11.6 * i
 		var x := 14.0 + 3.8 * sin(i * 2.13 + index)
@@ -78,6 +81,27 @@ static func populate(plot, center := INF) -> void:
 			var local := 11.0 + i * 22.0
 			plot.add_model("gull", local, 21.0 + 5.1 * i, 1.17, 0.0, plot.Placement.Support.AIR,
 				"glide", 8.6 + 2.1 * sin(index + i))
+
+
+## Réserver les aires de livraison avant les rangées de conteneurs. Une des
+## deux palettes accompagne un camion, avec le chargement côté hayon.
+static func _deliveries(plot) -> void:
+	var rng = plot.rng
+	var parking: int = rng.variant(2)
+	for i in 2:
+		if plot.budget_spent():
+			await plot.placement_resumed
+		var local: float = 13.0 + 37.0 * i + 8.0 * rng.next()
+		var yaw := atan(Road.road_slope(plot.start + local))
+		if i == parking:
+			var truck := "harbor_truck_blue" if rng.variant(2) else "harbor_truck"
+			var reverse: bool = rng.next() < 0.4
+			plot.add_model(truck, local, -13.2, 1.0, yaw + (PI if reverse else 0.0))
+			local += -6.1 if reverse else 6.1
+		plot.add_model("harbor_cartons", local, -12.0, 1.0, yaw + 0.34 * (rng.next() - 0.5))
+		var crew: int = rng.variant(Freight.WORKERS.size())
+		plot.add_model(Freight.WORKERS[crew], local - 2.0, -10.5, 1.0, yaw + 2.55)
+		plot.add_model(Freight.WORKERS[(crew + 1) % Freight.WORKERS.size()], local + 2.1, -11.7, 1.02, yaw + 0.25)
 
 
 ## Le reflet des portiques absents ou hors champ disparaît avec leur tronçon.
@@ -107,7 +131,7 @@ static func _quay(m: Shape, plot, a: float, b: float) -> void:
 	var far := Vector3(plot.Grid.center_at(b) + shift, 0.0, plot.start - b)
 	var inner := Road.DRIVABLE_HALF_WIDTH
 	var outer := QUAY + 0.35
-	var y := 0.045 if not toll else -0.04
+	var y := QUAY_Y if not toll else -0.04
 	var p := near + Vector3(inner, y, 0.0)
 	var q := near + Vector3(outer, y, 0.0)
 	var r := far + Vector3(outer, y, 0.0)
@@ -130,6 +154,11 @@ static func _quay(m: Shape, plot, a: float, b: float) -> void:
 		_bollard(m, q.lerp(r, 0.5) + Vector3(-1.32, 0, 0), atan(Road.road_slope(z)))
 	if phase == 3:
 		m.box(q.lerp(r, 0.5) + Vector3(0.09, -1.02, 0), Vector3(0.32, 1.96, 0.71), STEEL, -atan(Road.road_slope(z)))
+		# À mi-distance entre les bollards, les pieds sur le quai surélevé.
+		if plot.rng.next() < 0.48:
+			var worker: String = Freight.WORKERS[plot.rng.variant(Freight.WORKERS.size())]
+			plot.add_model(worker, z - plot.start, 10.46, 1.0, atan(Road.road_slope(z)) + 0.64,
+				plot.Placement.Support.DECK, "", QUAY_Y)
 
 
 static func _bollard(m: Shape, p: Vector3, yaw: float) -> void:
@@ -149,6 +178,7 @@ static func make(key: String) -> ArrayMesh:
 		"harbor_stack", "harbor_stack_blue": _stack(m, key == "harbor_stack_blue")
 		"harbor_city": _skyline(m)
 		"harbor_ship": _ship(m)
+		_: return Freight.make(key)
 	return m.mesh()
 
 

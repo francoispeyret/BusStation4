@@ -72,8 +72,10 @@ static func populate(plot, center := INF) -> void:
 		for j in ARC.size() - 1:
 			var stone: Color = SHALE[posmod(j + row, SHALE.size())]
 			shell.quad(near[j], far[j], far[j + 1], near[j + 1], stone)
-		if transition and (z == transition.marker or to == transition.marker):
-			_portal(shell, near if z == transition.marker else far)
+		if transition and z == transition.marker:
+			plot.Landforms.append_arch(plot.relief, near)
+		elif transition and to == transition.marker:
+			_portal(shell, far)
 		if absf(to - z - 6.0) < 0.0001:
 			_features(plot, gallery, shell, prisms, lanterns, drops, row, near, center)
 		near = far

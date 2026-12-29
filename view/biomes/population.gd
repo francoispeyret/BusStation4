@@ -20,7 +20,6 @@ const MEDIAN_PLANTS := {
 	"desert": "dune_grass", "beach": "sea_pink", "snow": "snow_grass",
 }
 
-static var _sandstone: ShaderMaterial
 var _water: SurfaceTool
 var _themes: Array[String] = []
 var _theme_index := 0
@@ -45,12 +44,8 @@ func begin_build(course, chunk_index: int, terrain_grid: Grid) -> void:
 	relief = SurfaceTool.new()
 	relief.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if "canyon" in _themes:
-		# Le fond encaissé reçoit une part de la lumière réfléchie par le grès.
-		if not _sandstone:
-			_sandstone = Landforms.PAINT.duplicate()
-			_sandstone.set_shader_parameter("pigment_fill", 0.35)
 		relief.set_uv(Vector2.ZERO)
-		relief.set_material(_sandstone)
+		relief.set_material(Models.Canyon.sandstone())
 	else:
 		relief.set_material(Landforms.PAINT)
 	var extents: Array[AABB] = []
