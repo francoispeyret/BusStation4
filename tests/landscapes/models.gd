@@ -5,9 +5,11 @@ const Road := preload("res://arcade/road.gd")
 const SkeletonCheck := preload("res://tests/skeleton_check.gd")
 const Whale := preload("res://view/giants/whale.gd")
 const Tower := preload("res://view/giants/moth_tower.gd")
+const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 
 
 func check_models() -> void:
+	_check_hiker()
 	_check_ram_model()
 	_check_ultra_cat()
 	_check_stag_model()
@@ -15,6 +17,21 @@ func check_models() -> void:
 	_check_moth()
 	_check_salamander()
 	_check_bat()
+
+
+func _check_hiker() -> void:
+	var hiker := Wildlife.instantiate("walker12")
+	var body := Wildlife.body_of(hiker)
+	var mesh := body.mesh
+	_check_facets(mesh, "Le randonneur")
+	_check(mesh.get_surface_count() == 1 and mesh.get_faces().size() <= 3 * 2500,
+		"Le randonneur tient dans une surface de 2 500 triangles au maximum")
+	var source := mesh.surface_get_material(0) as BaseMaterial3D
+	var paint := body.get_active_material(0) as ShaderMaterial
+	_check(source and source.albedo_texture and paint
+			and paint.get_shader_parameter(&"albedo_texture") == source.albedo_texture,
+		"Le randonneur conserve sa texture après la mise en place de l’éclairage du décor")
+	hiker.free()
 
 
 func _check_bat() -> void:

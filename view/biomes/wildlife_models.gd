@@ -29,6 +29,7 @@ const SCENES := {
 }
 static var _bounds: Dictionary[String, AABB] = {}
 static var _paint: ShaderMaterial
+static var _textured: Dictionary[Texture2D, ShaderMaterial] = {}
 
 static func scene(kind: String) -> PackedScene:
 	if kind.begins_with("walker"):
@@ -54,5 +55,17 @@ static func instantiate(kind: String) -> Node3D:
 		_paint.set_shader_parameter(&"daylight_fill", 0.245)
 		_paint.set_shader_parameter(&"scenery", true)
 	var model: Node3D = scene(kind).instantiate()
-	body_of(model).material_override = _paint
+	var body := body_of(model)
+	var source := body.get_active_material(0) as BaseMaterial3D
+	if source and source.albedo_texture:
+		# Comme les géants, le randonneur porte ses motifs dans la texture du GLB.
+		var texture := source.albedo_texture
+		if not _textured.has(texture):
+			var paint := ShaderMaterial.new()
+			paint.shader = preload("res://view/giants/cat.gdshader")
+			paint.set_shader_parameter(&"albedo_texture", texture)
+			_textured[texture] = paint
+		body.material_override = _textured[texture]
+	else:
+		body.material_override = _paint
 	return model

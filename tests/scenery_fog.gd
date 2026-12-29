@@ -141,7 +141,11 @@ func _panels() -> Node3D:
 		var inhabitant := Wildlife.instantiate(kind)
 		# Le Cerf et le Fennec existent aussi en taille ordinaire.
 		var key := "small_" + kind if materials.has(kind) else kind
-		materials[key] = Wildlife.body_of(inhabitant).material_override
+		var paint := Wildlife.body_of(inhabitant).material_override as ShaderMaterial
+		if paint.get_shader_parameter(&"albedo_texture") != null:
+			paint = paint.duplicate() as ShaderMaterial
+			paint.set_shader_parameter(&"albedo_texture", null)
+		materials[key] = paint
 		inhabitant.free()
 	var props := RoadProps.new()
 	var obstacle := props.make_prop("red_fox")
