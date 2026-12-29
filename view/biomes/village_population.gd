@@ -8,8 +8,6 @@ const Terrain := Plot.Terrain
 const ROAD := Plot.ROAD
 const Grid := Plot.Grid
 const Village := Plot.Village
-const VILLAGE_WALKS := [Vector2(3.15, 1.25), Vector2(13.7, 1.35), Vector2(23.4, 1.25),
-	Vector2(33.0, 1.5), Vector2(39.1, 1.3), Vector2(48.5, 1.5), Vector2(55.2, 1.25), Vector2(61.7, 1.25)]
 
 static func populate(plot: Plot) -> void:
 	var start := plot.start
@@ -84,7 +82,7 @@ static func _streets(plot: Plot, side: int, plan: Village) -> void:
 		if not plan.in_path(side, z, 3.25) and (not square or z < Village.SQUARE_FROM):
 			var key := "villagePlanter" if posmod(floori(z) + side, 3) == 0 else "villageWall"
 			plot.add_model(key, z, side * (ROAD + 2.85), 1.0, PI * 0.5 if key == "villagePlanter" else 0.0)
-	plot.add_walkers(side, VILLAGE_WALKS, plot.rng.fork())
+	plot.add_walkers(side, 1, Plot.CHUNK - 1, 2, plot.rng.fork())
 
 static func _houses(plot: Plot, side: int, span: Vector2, row: int, quarter: int) -> void:
 	var index := plot.index

@@ -22,7 +22,7 @@ func _init(skeleton: Skeleton3D, kind: String) -> void:
 	_kind = kind
 	_origin = rig.get_bone_rest(0).origin
 	# Les enfants ont une foulée plus courte à vitesse égale, proportionnelle à la hauteur du bassin.
-	_step_size = 0.31 * _origin.y if kind.begins_with("walker") else STEP.get(kind, 0.25)
+	_step_size = 0.33 * _origin.y if kind.begins_with("walker") else STEP.get(kind, 0.25)
 	feet = Legs.new(rig, kind)
 
 func sample(t: float, phase: float, motion: String, stride: float, distance: float, rise: float,
@@ -41,8 +41,8 @@ func sample(t: float, phase: float, motion: String, stride: float, distance: flo
 		_crab(clock, cycle)
 	elif _kind == "pigeon":
 		_pigeon(clock, cycle, stride)
-	elif motion in ["walk", "stroll", "ski"]:
-		_person(clock, cycle, stride, motion == "ski")
+	elif motion == "ski":
+		_ski(cycle)
 	else:
 		_quadruped(clock, cycle, stride, rise)
 	if not feet.legs.is_empty():
@@ -158,26 +158,29 @@ func _whale(t: float) -> void:
 	_rotate(&"FlipperL", -0.15 * sin(wave), 0.0, -0.23 * sin(wave + 0.54))
 	_rotate(&"FlipperR", -0.15 * sin(wave), 0.0, 0.23 * sin(wave - 0.54))
 
-func _person(t: float, cycle: float, stride: float, ski: bool) -> void:
-	var swing := sin(cycle) * stride
-	var turn := 0.16 * sin(t * 1.6)
-	if ski:
-		var lean := sin(cycle)
-		_body(Vector3(0.099 * lean, -0.15 - 0.043 * cos(2 * cycle), 0.14), -0.14, 0.06 * lean, -0.14 * lean)
-		_rotate(&"Spine", -0.32 - 0.06 * cos(2 * cycle), -0.15 * lean)
-		_rotate(&"Head", 0.39, -0.16 * lean, 0.13 * lean)
-	else:
-		var drop := _step_size * (0.12 - 0.08 * cos(2.0 * cycle) * stride)
-		_body(Vector3.DOWN * drop, 0.0, 0.083 * swing, 0.024 * swing)
-		_rotate(&"Spine", -0.063, -0.19 * swing, -0.052 * swing)
-		_rotate(&"Head", 0.034 + 0.04 * sin(t * 2.5), turn + 0.11 * swing)
+func walk(t: float, phase: float, stride: float, distance: float, ground: float) -> void:
+	var cycle := distance * TAU / (4.0 * _step_size) + phase
+	var swing := cos(cycle) * stride
+	var support := sin(cycle - 0.18) * stride
+	# Bassin bas au transfert de poids, puis haut au passage de la jambe libre.
+	var drop := _step_size * (0.086 + 0.042 * cos(2.0 * cycle - 1.15) * stride)
+	_body(Vector3(_step_size * 0.105 * support, -drop, 0.0), 0.0, 0.105 * swing, 0.041 * support)
+	_rotate(&"Spine", -0.048, -0.20 * swing, -0.065 * support)
+	_rotate(&"Head", 0.039 + 0.016 * sin(2.0 * cycle) * stride, 0.14 * sin(t * 1.6 + phase) + 0.09 * swing, 0.02 * support)
 	for side: int in [-1, 1]:
 		var suffix := "L" if side < 0 else "R"
-		if ski:
-			var push := side * cos(cycle)
-			_rotate("Arm" + suffix, 0.36 + 0.45 * push, 0.0, side * 0.18)
-			_rotate("Elbow" + suffix, 0.95 - 0.14 * push)
-			_rotate("Pole" + suffix, -1.22 + 0.17 * push, 0.0, -side * 0.20)
-		else:
-			_rotate("Arm" + suffix, -0.14 - side * 0.45 * swing)
-			_rotate("Elbow" + suffix, 0.24 + 0.15 * stride - 0.13 * side * swing)
+		_rotate("Arm" + suffix, -0.12 - side * 0.32 * swing, 0.0, side * 0.045)
+		_rotate("Elbow" + suffix, 0.20 + stride * (0.12 - side * 0.17 * cos(cycle - 0.38)))
+	feet.walk(cycle, stride, _step_size, ground)
+
+func _ski(cycle: float) -> void:
+	var lean := sin(cycle)
+	_body(Vector3(0.099 * lean, -0.15 - 0.043 * cos(2 * cycle), 0.14), -0.14, 0.06 * lean, -0.14 * lean)
+	_rotate(&"Spine", -0.32 - 0.06 * cos(2 * cycle), -0.15 * lean)
+	_rotate(&"Head", 0.39, -0.16 * lean, 0.13 * lean)
+	for side: int in [-1, 1]:
+		var suffix := "L" if side < 0 else "R"
+		var push := side * cos(cycle)
+		_rotate("Arm" + suffix, 0.36 + 0.45 * push, 0.0, side * 0.18)
+		_rotate("Elbow" + suffix, 0.95 - 0.14 * push)
+		_rotate("Pole" + suffix, -1.22 + 0.17 * push, 0.0, -side * 0.20)

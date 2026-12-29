@@ -68,11 +68,11 @@ static func instantiate(kind: String) -> Node3D:
 	var body := body_of(model)
 	var source := body.get_active_material(0) as BaseMaterial3D
 	if source and source.albedo_texture:
-		# Comme les géants, les piétons portent leurs motifs dans la texture du GLB.
+		# Les vêtements reçoivent uniquement la lumière du décor et des phares.
 		var texture := source.albedo_texture
 		if not _textured.has(texture):
 			var paint := ShaderMaterial.new()
-			paint.shader = preload("res://view/giants/cat.gdshader")
+			paint.shader = preload("res://view/biomes/pedestrian.gdshader")
 			paint.set_shader_parameter(&"albedo_texture", texture)
 			_textured[texture] = paint
 		body.material_override = _textured[texture]
