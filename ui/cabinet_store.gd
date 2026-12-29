@@ -232,6 +232,13 @@ func _read_career(profile: Dictionary) -> void:
 			if rank >= 0 and rank <= Talents.LIMITS[id]:
 				ranks[id] = int(rank)
 	values.talent_ranks = ranks
+	# Rattraper les objectifs autrefois sans récompense, sans recréditer les rangs achetés.
+	var earned := mini(completed_quests.size(), Career.max_points())
+	values.talent_points = maxi(values.talent_points, earned - _spent_points())
+
+
+func _spent_points() -> int:
+	return Talents.spent(values.talent_ranks) + int(_legacy_capacity)
 
 
 func _merge_quest_bests(records: Variant) -> bool:
@@ -292,8 +299,8 @@ func complete_quest(id: String) -> int:
 	_read_career(profile)
 	if completed_quests.has(id):
 		return Career.Award.DUPLICATE
-	# Les dépenses au garage ne rouvrent jamais les 24 premières récompenses.
-	var point := completed_quests.size() < Career.MAX_POINTS
+	# Dépenser ou rembourser un rang ne débloque pas de récompense supplémentaire.
+	var point: bool = values.talent_points + _spent_points() < Career.max_points()
 	if not profile.get("completed_quests") is Dictionary:
 		profile.completed_quests = {}
 	profile.completed_quests[id] = true
@@ -330,8 +337,8 @@ func buy_talent(id: String) -> bool:
 
 
 func talent_refund() -> int:
-	var paid := Talents.spent(values.talent_ranks) + int(_legacy_capacity)
-	return mini(paid, maxi(0, Career.MAX_POINTS - values.talent_points))
+	var paid := _spent_points()
+	return mini(paid, maxi(0, Career.max_points() - values.talent_points))
 
 
 func reset_talents() -> bool:

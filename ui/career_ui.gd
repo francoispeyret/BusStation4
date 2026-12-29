@@ -225,13 +225,13 @@ func prepare_card(run: Run, results: bool) -> void:
 		heading = "100 %"
 		rows.append(["", "Carrière complète", "Tous les objectifs sont validés !", -1.0, true])
 	var points := run.quests.reached.values().count(Career.Award.POINT)
-	var footer := "+1 point de talent · %d maximum" % Career.MAX_POINTS
+	var footer := "+1 point de talent · %d maximum" % Career.max_points()
 	if run.quests.reached.values().has(Career.Award.FAILED):
 		footer = "Échec de sauvegarde du profil"
 	elif completed.size() == total:
-		footer = "%d points de talent gagnés" % Career.MAX_POINTS
-	elif completed.size() >= Career.MAX_POINTS:
-		footer = "%d points gagnés · Vise les 100 %% !" % Career.MAX_POINTS
+		footer = "%d points de talent gagnés" % Career.max_points()
+	elif completed.size() >= Career.max_points():
+		footer = "%d points gagnés · Vise les 100 %% !" % Career.max_points()
 	elif points > 0:
 		footer = ("1 point gagné" if points == 1 else "%d points gagnés" % points) + " sur cette course"
 	card.content(heading, completed.size(), total, rows, footer)

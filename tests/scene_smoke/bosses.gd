@@ -370,10 +370,13 @@ func check_debug_bosses(arcade: Node) -> void:
 	_check(run.phase == "boss_outro" and not run.finished, "La victoire de debug joue l’ascension du Chasse-neige.")
 	_check_debug_result(arcade, "Victoire", frame, snowplow_outro)
 	arcade.get_node("%BossDebugSelect").pressed.emit()
-	list.get_child(laps.find(Run.SPIDER_BOSS_LAP)).pressed.emit()
+	var spider_card := list.get_child(laps.find(Run.SPIDER_BOSS_LAP))
+	_check(spider_card.image.resource_path == "res://assets/spider-boss-portrait.png",
+		"Le catalogue montre le nain qui pilote l’Araignée mécanique.")
+	spider_card.pressed.emit()
 	if not _enter_debug_combat(arcade, Run.SPIDER_BOSS_LAP, frame):
 		return
-	_check(run.boss.speaker == run.boss.title, "L’Araignée mécanique se présente elle-même.")
+	_check(run.boss.speaker == "Nain mécanicien", "Le pilote de l’Araignée mécanique prend la parole.")
 	_hit_spider_with_boost(run, frame)
 	_check(run.phase == "boss_outro" and not run.finished, "La victoire de debug joue la sortie de l’Araignée.")
 	_check_debug_result(arcade, "Victoire", frame, Spider.OUTRO_SECONDS)

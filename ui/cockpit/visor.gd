@@ -190,9 +190,9 @@ func open_objectives(options: Options) -> void:
 						challenge = ["danger", CareerUI.TITLES[id], collections[id].x, collections[id].y]
 						break
 	_objectives.append(challenge)
-	_footer = "Records solo • 1 point de talent par objectif (max. %d)" % Career.MAX_POINTS
-	if _completed >= Career.MAX_POINTS:
-		_footer = "Records solo • %d points de talent gagnés" % Career.MAX_POINTS
+	_footer = "Records solo • 1 point de talent par objectif (max. %d)" % Career.max_points()
+	if _completed >= Career.max_points():
+		_footer = "Records solo • %d points de talent gagnés" % Career.max_points()
 	accessibility_name = "Objectifs • %d sur %d" % [_completed, Career.ids().size()]
 	accessibility_description = ""
 	for goal in _objectives:
