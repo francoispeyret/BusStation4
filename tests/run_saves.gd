@@ -166,8 +166,14 @@ func _test() -> void:
 			"Une sauvegarde disparue laisse le garage et la liste accessibles")
 		_tap(JOY_BUTTON_DPAD_DOWN)
 		await process_frame
+		# La ligne peut être libérée à la fin du pas physique, avant le prochain
+		# rafraîchissement de l’indicateur de manette.
+		await physics_frame
+		_check(second.has_node("GamepadPrompt"), "La manette cible la seconde sauvegarde")
 		_tap(JOY_BUTTON_A)
 		await process_frame
+		await process_frame
+		_check(game.get_node("%Primary").has_node("GamepadPrompt"), "La manette cible Reprendre après chargement")
 		_check(game.screen == game.Screen.PAUSED and Snapshot.encode(game.run) == frozen
 			and game._race_coach == "lagon" and game.get_node("Road")._stage.coach_id == "lagon"
 			and game.get_node("Audio").motor.stream_paused, "Reprise du bus et de la course exacte en pause")
@@ -183,6 +189,14 @@ func _test() -> void:
 		game._pause()
 		game._home()
 		game.get_node("%LoadRun").pressed.emit()
+		await process_frame
+		await physics_frame
+		_check(rows.get_child(0).has_node("GamepadPrompt"), "La manette cible la sauvegarde la plus récente")
+		_tap(JOY_BUTTON_B)
+		await process_frame
+		await process_frame
+		_check(game.get_node("%LoadRun").has_node("GamepadPrompt"), "Retour à la manette sans charger la course")
+		_tap(JOY_BUTTON_A)
 		rows.get_child(0).pressed.emit()
 		_check(game.run.boss != null and game._level_test_laps == Run.ALIEN_BOSS_LAP - 1
 			and game._is_test_run(game.run) and game.get_node("Audio").boss_music.stream_paused

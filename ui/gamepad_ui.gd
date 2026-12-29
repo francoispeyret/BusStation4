@@ -12,7 +12,7 @@ var _device := -1
 var _playstation := false
 var _axis_values := {}
 var _option_popups: Array[PopupMenu] = []
-var _prompt := Control.new()
+var _prompt: Control
 var _outline := StyleBoxFlat.new()
 var _field: LineEdit
 var _original_text := ""
@@ -22,10 +22,6 @@ var _alphabet := INITIALS_ALPHABET
 
 func _ready() -> void:
 	set_process(false)
-	_prompt.name = "GamepadPrompt"
-	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_prompt.z_index = 1
-	_prompt.draw.connect(_draw_prompt)
 	_outline.bg_color = Color.TRANSPARENT
 	_outline.border_color = FOCUS_COLOR
 	_outline.set_border_width_all(2)
@@ -110,9 +106,9 @@ func _set_device(device: int) -> void:
 	if device < 0:
 		_finish_text()
 	set_process(device >= 0)
-	_prompt.queue_redraw()
 	mode_changed.emit()
 	_refresh_prompt()
+	_prompt.queue_redraw()
 
 
 func _process(_dt: float) -> void:
@@ -122,6 +118,14 @@ func _process(_dt: float) -> void:
 
 
 func _refresh_prompt() -> void:
+	# Un bouton temporaire, comme une ligne de sauvegarde, peut avoir été
+	# supprimé avec son indicateur entre deux images.
+	if not is_instance_valid(_prompt):
+		_prompt = Control.new()
+		_prompt.name = "GamepadPrompt"
+		_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_prompt.z_index = 1
+		_prompt.draw.connect(_draw_prompt)
 	var focus := get_viewport().gui_get_focus_owner() if _device >= 0 else null
 	if focus is BaseButton and focus.disabled:
 		focus = null
