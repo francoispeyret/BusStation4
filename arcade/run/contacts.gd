@@ -35,7 +35,7 @@ func check_objects(travel: float) -> void:
 		if run._world_driver == null:
 			object.z -= travel
 			# Un seul avertissement partagé, avant d'arriver à la rangée de sorts.
-			if object.z <= 55.0 and object.has("warning"):
+			if object.z <= RoadPatterns.SUPPLY_WARNING_METRES and object.has("warning"):
 				if object.z > 0.0 and not run.alien_transport_active():
 					run.scoring.record(object.warning)
 				object.erase("warning")
