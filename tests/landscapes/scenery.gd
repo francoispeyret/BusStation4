@@ -4,6 +4,8 @@ const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
 const Section := preload("res://view/biomes/road_section.gd")
 const SkeletonCheck := preload("res://tests/skeleton_check.gd")
+const SeatedCat := preload("res://view/giants/seated_cat.gd")
+const Square := preload("res://view/giants/clock_square.gd")
 const Fennec := preload("res://view/giants/fennec.gd")
 const Turtle := preload("res://view/giants/turtle.gd")
 const HermitCrab := preload("res://view/giants/hermit_crab.gd")
@@ -221,32 +223,34 @@ func _check_cat_square(plot: Section.Population, center: float) -> void:
 	var place := plot.get_node("PlaceHorloge") as Node3D
 	_check(absf(plot.start - place.position.z - center) < 0.001, "Place à mi-parcours")
 	# Inclure le débattement de la queue et contrôler la chaussée dans les virages.
-	var cat := place.get_node("Chat") as Node3D
-	var body := cat.find_child("Body", true, false) as MeshInstance3D
+	var cat := place.get_node("Chat") as SeatedCat
+	var body := cat._rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "Le Chat du Village")
 	var tower := place.get_node("Beffroi") as MeshInstance3D
-	# La place est oblique. Transformer les sommets avant de calculer les
-	# limites évite d’inclure un coin vide entre le chêne et le parvis.
-	var support := Vector2(20.5, 4.6)
-	var treetop := -INF
-	var crown := -INF
-	var tail := INF
 	var footprint := (place.transform * cat.transform) * body.mesh.get_aabb().grow(1.2)
 	for surface in tower.mesh.get_surface_count():
 		for point: Vector3 in tower.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
 			footprint = footprint.expand(place.transform * point)
-			if point.x > 23.0:
-				treetop = maxf(treetop, point.y)
-			if Vector2(point.x, point.z).distance_to(support) < 0.6:
-				crown = maxf(crown, point.y)
-	for point: Vector3 in body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-		if Vector2(point.x, point.z).distance_to(support) < 0.6:
-			tail = minf(tail, point.y + cat.position.y)
-	_check(treetop > 12.0 and crown > 8.0 and absf(crown - tail) < 0.3, "La couronne du chêne soutient la queue")
+	_check(cat.position.y + body.mesh.get_aabb().end.y > tower.mesh.get_aabb().end.y,
+		"Les oreilles du Chat dépassent le beffroi")
 	for depth in range(floori(footprint.position.z), ceili(footprint.end.z) + 1):
 		_check(footprint.end.x < Road.road_x(plot.start - depth) - plot.run.drivable_half_width,
 			"La place et le chat restent à gauche de la chaussée")
+	plot.run.road_z = center - 50.0
+	plot.animate(0.0, true)
+	var rest := SkeletonCheck.poses(cat._rig)
+	plot.animate(1.4, false)
+	var head := cat._rig.get_bone_pose(cat._head)
+	_check(cat._rig.get_bone_pose(cat._chest) != rest[cat._chest]
+		and cat._rig.get_bone_pose(cat._tail) != rest[cat._tail], "Le Chat respire et remue la queue")
+	_check_cat_feet(cat, body)
 	plot.run.road_z = center
-	plot.animate(4.0, false)
+	plot.animate(1.4, false)
+	_check(cat._rig.get_bone_pose(cat._head) != head, "Le Chat tourne la tête au passage du bus")
+	plot.animate(4.0, true)
+	_check(SkeletonCheck.poses(cat._rig) == rest, "Les animations réduites figent le Chat sur la place")
+	plot.animate(5.8, false)
+	_check_cat_feet(cat, body)
 	var walkers := 0
 	for actor in plot._animated:
 		if actor.motion == "stroll":
@@ -255,6 +259,26 @@ func _check_cat_square(plot: Section.Population, center: float) -> void:
 			_check(absf(actor.position.x - Road.road_x(z)) > plot.run.drivable_half_width,
 				"Les piétons restent sur le trottoir devant le Chat")
 	_check(walkers > 0, "La place du Chat conserve ses piétons")
+
+
+func _check_cat_feet(cat: SeatedCat, body: MeshInstance3D) -> void:
+	var points := SkeletonCheck.vertices_at_pose(body, cat._rig, Transform3D.IDENTITY)
+	var supports := [false, false, false, false]
+	var on_square := true
+	for point in points:
+		var local := cat.transform * point
+		if local.y < Square.PAVEMENT - 0.01 or local.z < Square.FACADE + 1.25 or local.z > 16.0:
+			on_square = false
+		if local.y > Square.PAVEMENT + 0.03:
+			continue
+		if point.z < -4.0:
+			supports[0] = true
+		elif point.z > 9.0:
+			supports[1] = true
+		elif point.z > 3.5 and point.x > 0.5:
+			supports[2 if point.x < 4.0 else 3] = true
+	_check(on_square and not supports.has(false),
+		"Le bassin, la queue et les deux pattes avant restent sur les dalles, à l’écart des façades")
 
 
 func _check_turtle_lake(plot: Section.Population, center: float) -> void:

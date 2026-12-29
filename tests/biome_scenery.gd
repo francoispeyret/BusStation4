@@ -115,7 +115,9 @@ func _initialize() -> void:
 				for index in range(seam - 1, seam + 2):
 					_audit_section(run, index, {}, true)
 		_check_reservations(run)
-		for marker: int in [15, 15 + Run.Giants.INTERVAL * Run.Giants.ALL.size()]:
+		# Après treize cycles, la place tombe sur un virage serré près d’une couture.
+		var cycle := Run.Giants.INTERVAL * Run.Giants.ALL.size()
+		for marker: int in [15, 15 + cycle, 15 + 13 * cycle]:
 			_check_square_houses(wide, marker)
 		# L’accès des crédits emprunte le virage du tour 5. En course, le
 		# centre du tour 25 se trouve presque à la fin de son tronçon.
