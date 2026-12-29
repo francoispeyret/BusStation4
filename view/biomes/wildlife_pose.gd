@@ -21,7 +21,8 @@ func _init(skeleton: Skeleton3D, kind: String) -> void:
 	rig = skeleton
 	_kind = kind
 	_origin = rig.get_bone_rest(0).origin
-	_step_size = STEP.get(kind, 0.25)
+	# Les enfants ont une foulée plus courte à vitesse égale, proportionnelle à la hauteur du bassin.
+	_step_size = 0.31 * _origin.y if kind.begins_with("walker") else STEP.get(kind, 0.25)
 	feet = Legs.new(rig, kind)
 
 func sample(t: float, phase: float, motion: String, stride: float, distance: float, rise: float,
@@ -166,7 +167,8 @@ func _person(t: float, cycle: float, stride: float, ski: bool) -> void:
 		_rotate(&"Spine", -0.32 - 0.06 * cos(2 * cycle), -0.15 * lean)
 		_rotate(&"Head", 0.39, -0.16 * lean, 0.13 * lean)
 	else:
-		_body(Vector3.UP * (-0.031 + 0.021 * cos(2.0 * cycle) * stride), 0.0, 0.083 * swing, 0.024 * swing)
+		var drop := _step_size * (0.12 - 0.08 * cos(2.0 * cycle) * stride)
+		_body(Vector3.DOWN * drop, 0.0, 0.083 * swing, 0.024 * swing)
 		_rotate(&"Spine", -0.063, -0.19 * swing, -0.052 * swing)
 		_rotate(&"Head", 0.034 + 0.04 * sin(t * 2.5), turn + 0.11 * swing)
 	for side: int in [-1, 1]:

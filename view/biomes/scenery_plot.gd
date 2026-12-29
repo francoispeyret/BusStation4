@@ -71,6 +71,7 @@ var layout: Placement
 var relief: SurfaceTool
 var _groups: Dictionary[String, Array] = {}
 var _animated: Array[Actor] = []
+var _walkers: Array[int] = []
 var _sails: Array[MeshInstance3D] = []
 var rng: Stream
 var _phases: Stream
@@ -305,16 +306,23 @@ func add_walkers(side: int, slots: Array, pedestrians: Stream) -> void:
 	var model := pedestrians.variant(Wildlife.WALKERS.size())
 	var remaining := 2
 	for i in slots.size():
+		# Les deux trottoirs partagent le même choix de silhouettes sans doublon par tronçon.
+		if _walkers.size() == Wildlife.WALKERS.size():
+			break
+		while model in _walkers:
+			model = (model + 1) % Wildlife.WALKERS.size()
 		var slot: Vector2 = slots[(first + i) % slots.size()]
 		var z := slot.x + 0.5 * (pedestrians.next() - 0.5)
 		if _theme == "village" and grid.village.in_path(side, z, 3.0):
 			continue
 		var offset := side * (ROAD + slot.y + 0.24 * (pedestrians.next() - 0.5))
-		if add_model("walker%d" % model, z, offset, 0.95 + 0.09 * pedestrians.next(), 0.0, Placement.Support.GROUND, motion):
+		# Conserver la séquence des emplacements. Chaque GLB porte désormais sa taille en mètres.
+		pedestrians.next()
+		if add_model("walker%d" % model, z, offset, 1.0, 0.0, Placement.Support.GROUND, motion):
+			_walkers.append(model)
 			remaining -= 1
 			if remaining == 0:
 				break
-			model = (model + 1) % Wildlife.WALKERS.size()
 
 func _beach_rock_lift(key: String, mesh: Mesh, pose: Transform3D) -> float:
 	if not _rock_contacts.has(key):

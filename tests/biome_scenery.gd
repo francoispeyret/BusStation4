@@ -509,6 +509,7 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 			var key := String(child.name).rsplit("_", false, 1)[0]
 			seen[key] = true
 			if key.begins_with("walker"):
+				_check(key not in keys, "%s : %s apparaît deux fois sur le même tronçon" % [hint, key])
 				var side := Vector2i(1, 0) if child.offset < 0 else Vector2i(0, 1)
 				seen.walkers = seen.get("walkers", Vector2i.ZERO) + side
 				_check_sidewalk(child, grid, hint)
@@ -579,6 +580,7 @@ func _check_ledge(faces: PackedVector3Array, point: Vector3, hint: String) -> vo
 
 
 func _check_sidewalk(actor: Actor, grid: Grid, hint: String) -> void:
+	_check(actor.scale.is_equal_approx(Vector3.ONE), "%s : %s change de gabarit sur le trottoir" % [hint, actor.name])
 	var pavement := City.SIDEWALK_TOP if actor.motion == "walk" else Village.WALK_TOP
 	var near := INF
 	var far := -INF
