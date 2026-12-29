@@ -142,6 +142,7 @@ func _initialize() -> void:
 	var temp := DirAccess.create_temp("bs4-startup")
 	var store := Store.new(temp.get_current_dir())
 	store.set_value("fullscreen", false)
+	store.set_value("resolutionScale", 0.75)
 	store.set_value("coach", "lagon")
 	_check(store.set_value("keyboard", {"dodge_left:0": KEY_T}), "La touche de drift est enregistrée")
 	var reduced := "--reduced" in OS.get_cmdline_user_args()
@@ -187,6 +188,10 @@ func _initialize() -> void:
 	await process_frame
 	var game = current_scene
 	_check(game.name == "Arcade" and game.can_process() and not root.disable_3d, "Le jeu est prêt")
+	_check(root.scaling_3d_scale == 0.75 and game._travel._hangar.scaling_3d_scale == 0.75
+		and game._workshop.get_node("Scene").scaling_3d_scale == 0.75
+		and game.get_node("%CabinetOptions/%Scale").selected == Store.SCALES.find(0.75),
+		"La route, le hangar et le garage reprennent la résolution 3D avant le choix du profil")
 	_check_race_assets()
 	_check_workshop(game._workshop)
 	if DisplayServer.get_name() != "headless":

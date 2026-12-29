@@ -119,6 +119,28 @@ func _check_keyboard(tabs: TabContainer, directory: String) -> void:
 	tabs.current_tab = 0
 
 
+func _check_render_scale(options, directory: String) -> void:
+	var scale: OptionButton = options.get_node("%Scale")
+	var output := root.size
+	var mode := root.mode
+	var canvas := root.get_stretch_transform()
+	_check(scale.selected == Store.SCALES.find(1.0) and root.scaling_3d_scale == 1.0,
+		"Le rendu est natif par défaut")
+	for index in Store.SCALES.size():
+		var factor: float = Store.SCALES[index]
+		scale.item_selected.emit(index)
+		_check(scale.selected == index and scale.text.begins_with("%d %%" % roundi(factor * 100)),
+			"Pourcentage du rendu 3D pour %s" % factor)
+		_check(is_equal_approx(root.scaling_3d_scale, factor) and options.graphics_settings().resolutionScale == factor
+			and Store.new(directory).values.resolutionScale == factor, "Échelle appliquée, mesurée et relue pour %s" % factor)
+		_check(root.size == output and root.mode == mode and root.get_stretch_transform() == canvas,
+			"La fenêtre et le canevas 2D conservent leurs dimensions")
+	var store := Store.new(directory)
+	for invalid in [0, -0.5, 0.751, 1.5, 3, "0.75", true, null]:
+		_check(not store.set_value("resolutionScale", invalid), "Rejet d’une résolution 3D invalide")
+	scale.item_selected.emit(Store.SCALES.find(1.0))
+
+
 func _check_msaa(options) -> void:
 	var detail: OptionButton = options.get_node("%Detail")
 	var scale: OptionButton = options.get_node("%Scale")
@@ -356,6 +378,7 @@ func _exercise() -> void:
 	var tabs: TabContainer = options.get_node("%SettingsTabs")
 	settings.show()
 	await process_frame
+	_check_render_scale(options, directory)
 	_check_msaa(options)
 	_check(tabs.get_tab_count() == 4 and tabs.get_tab_title(0) == "Affichage" and tabs.get_tab_title(1) == "Audio"
 		and tabs.get_tab_title(2) == "Accessibilité" and tabs.get_tab_title(3) == "Commandes",
@@ -370,7 +393,7 @@ func _exercise() -> void:
 	options.get_node("%FPS").item_selected.emit(0)
 	fps_toggle.button_pressed = true
 	_check(options.show_fps and Engine.max_fps == 30, "Le relevé des FPS conserve la limite de fréquence choisie")
-	options.get_node("%Scale").item_selected.emit(1)
+	options.get_node("%Scale").item_selected.emit(Store.SCALES.find(2.0))
 	tabs.current_tab = 2
 	_check(options.get_node("%ReducedMotion").is_visible_in_tree() and not fullscreen.is_visible_in_tree(),
 		"L’onglet Accessibilité présente les animations")
@@ -475,6 +498,7 @@ func _exercise() -> void:
 	legacy_unlock.store_string('{"coach":"imperiale"}')
 	legacy_unlock.close()
 	var migrated := Store.new(directory)
+	_check(migrated.values.resolutionScale == 1.0, "Rendu natif sans préférence de résolution")
 	_check(migrated.values.msaa == Store.MSAA_AUTO, "Les anciennes préférences utilisent le MSAA automatique")
 	_check(not migrated.values.show_fps and migrated.values.targetFps == 90, "Anciennes préférences sans compteur de FPS")
 	_check(migrated.values.volume == 35 and not migrated.values.sound and migrated.values.boss_music_volume == 100

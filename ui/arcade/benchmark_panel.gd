@@ -52,7 +52,7 @@ func open() -> void:
 
 
 func start() -> void:
-	benchmark.start(%CabinetOptions.graphics_settings(), get_viewport().get_visible_rect().size)
+	benchmark.start(%CabinetOptions.graphics_settings(), get_viewport().size)
 	audio = Audio.new()
 	add_child(audio)
 	audio.start_run(180)

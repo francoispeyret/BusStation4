@@ -71,8 +71,9 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 		%Detail.add_item(item)
 	for fps in Store.FPS:
 		%FPS.add_item("%d FPS" % fps if fps else "Illimitée")
-	for scale in Store.SCALES:
-		%Scale.add_item("%d×" % scale)
+	%Scale.item_count = Store.SCALES.size()
+	get_viewport().size_changed.connect(_refresh_scales)
+	_refresh_scales()
 	for item in ["Auto", "Inactif", "2×", "4×", "8×"]:
 		%MSAA.add_item(item)
 	%Detail.item_selected.connect(func(i: int): _change("detail", Store.DETAILS[i]))
@@ -148,6 +149,16 @@ func _sync_volume(slider: HSlider, label: Label, title: String, percent: int) ->
 	slider.set_value_no_signal(percent)
 	label.text = title
 	slider.get_parent().get_node(slider.name + "Value").text = "%d %%" % percent
+
+
+func _refresh_scales() -> void:
+	# La taille logique de l’interface peut différer du nombre de pixels de la fenêtre.
+	var pixels := Vector2(get_viewport().size)
+	for i in Store.SCALES.size():
+		var factor: float = Store.SCALES[i]
+		var rendered := Vector2i(pixels * factor)
+		var label := "%d %% · %d×%d" % [roundi(factor * 100), rendered.x, rendered.y]
+		%Scale.set_item_text(i, "100 % (native)" if factor == 1.0 else label)
 
 
 func _apply_graphics() -> void:

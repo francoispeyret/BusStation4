@@ -76,6 +76,16 @@ func add_road_furniture() -> void:
 	models.add_child(stop)
 	var grid := Section.TerrainGrid.new(sample, 0)
 	models.add_child(Section.LapSign.new(2, grid, Vector3.ZERO))
+	# Les éboulis ont le même format de sommets que la Géode et le Volcan.
+	# Préparer leurs shaders sans construire les deux paysages au démarrage.
+	var lava := ShaderMaterial.new()
+	lava.shader = preload("res://view/biomes/volcano.gdshader")
+	for paint in [Section.Population.Geode.rock_material(), lava]:
+		var rock := MeshInstance3D.new()
+		rock.mesh = Section.Population.mesh_for("sandstone_scree")
+		rock.material_override = paint
+		rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		models.add_child(rock)
 
 
 func retain_paints(paints: Array[Material]) -> void:

@@ -371,9 +371,11 @@ Pour modifier une commande, ouvrez **Réglages → Commandes**, sélectionnez la
 
 ## Réglages graphiques
 
-Dans **Réglages → Affichage**, l’**anticrénelage (MSAA)** lisse les contours des modèles. En mode **Auto**, il suit les détails graphiques. Il est désactivé au niveau Bas, réglé sur 4× en Moyen et Haut, et sur 8× en Extrême. Vous pouvez aussi fixer ce réglage indépendamment des détails.
+Dans **Réglages → Affichage → Résolution 3D**, choisissez **85 %, 75 %, 60 % ou 50 %** pour alléger le travail de la carte graphique. Essayez d’abord **75 %**. Si vous jouez en 1 920 × 1 080, le jeu calcule alors la course en 1 440 × 810 et garde les menus et les compteurs en 1 920 × 1 080. Le changement est immédiat, même en pause, et commun aux trois profils.
 
-Pour gagner en fluidité, gardez la **résolution 3D à 1×** et essayez le MSAA 2×. Si votre carte graphique le permet, comparez le rendu en résolution 2× dans le menu **Réglages → Performances**.
+**100 %** correspond à la résolution native par défaut. **200 %** double la largeur et la hauteur du rendu 3D de la course, ce qui demande plus de puissance graphique.
+
+L’**anticrénelage (MSAA)** lisse les contours des modèles. En mode **Auto**, il suit les détails graphiques. Il est désactivé au niveau Bas, réglé sur 4× en Moyen et Haut, et sur 8× en Extrême. Vous pouvez aussi fixer ce réglage indépendamment des détails et comparer la fluidité dans **Réglages → Performances**.
 
 Le test dure deux minutes. Après cinq paysages de 20 secondes, il passe 10 secondes au **Hangar** et 10 secondes au **Garage**. Le plateau tourne, la livrée change et deux bus se relaient. La caméra suit ensuite les pneus, le moteur et la cabine sous les lampes en mouvement. Le test rejoue ces interactions automatiquement et conserve le bus et les personnalisations du joueur.
 

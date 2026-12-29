@@ -17,13 +17,13 @@ const ALIEN_REWARD_COACH := "lilas"
 const SPIDER_REWARD_COACH := "bivouac"
 const DETAILS := ["low", "medium", "high", "extreme"]
 const FPS := [30, 60, 90, 120, 240, 0]
-const SCALES := [1, 2]
+const SCALES := [0.5, 0.6, 0.75, 0.85, 1.0, 2.0]
 const MSAA_AUTO := -1
 const MSAA := [MSAA_AUTO, 0, 2, 4, 8]
 const METRICS := ["score", "distance", "difficulty", "speedrun"]
 const LOCAL_LIMIT := 10
 const DEFAULTS := {
-	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1, "msaa": MSAA_AUTO,
+	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1.0, "msaa": MSAA_AUTO,
 	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
 	"reduced_motion": false, "fullscreen": true, "show_fps": false, "share_scores": true,
 	"keyboard": {}, "guidance": false, "talent_points": 0, "talent_ranks": {},
@@ -426,7 +426,7 @@ static func _valid(key: String, value: Variant) -> bool:
 		"coach": return value in COACHES
 		"detail": return value in DETAILS
 		"targetFps": return _whole(value) and int(value) in FPS
-		"resolutionScale": return _whole(value) and int(value) in SCALES
+		"resolutionScale": return (value is int or value is float) and float(value) in SCALES
 		"talent_points": return _whole(value) and int(value) >= 0
 		"msaa": return _whole(value) and int(value) in MSAA
 		"volume": return _whole(value) and value >= 1 and value <= 100

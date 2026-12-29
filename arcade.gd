@@ -296,6 +296,7 @@ func _create_stations() -> void:
 	$UI/Screen.add_child(_travel)
 	$UI/Screen.move_child(_travel, menu.get_index())
 	_travel.setup(%Road, _workshop, %Road._stage.camera)
+	%CabinetOptions.preferences_changed.connect(_travel.refresh_render_scale)
 	%BenchmarkStations.setup(_travel.building, _workshop)
 	_travel.framed.connect(menu_layout.travel_frame)
 	_travel.arrived.connect(_arrived)
