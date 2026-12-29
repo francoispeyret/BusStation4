@@ -570,7 +570,7 @@ func _check_giant_route() -> void:
 			_check(run.biome_for_lap(marker) == giant.biome, "Paysage du géant au tour %d" % marker)
 			_check(absf(Road.progress_at(Run.Giants.center_z(marker)) - (marker - 0.5)) < 1e-8,
 				"Le géant se trouve à 500 m de la borne")
-	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth", "rabbit", "hen", "butterfly", "salamander"]
+	const ORDER := ["ram", "cat", "stag", "turtle", "fennec", "hermit_crab", "whale", "moth", "rabbit", "hen", "butterfly", "salamander", "bat"]
 	for i in 2 * ORDER.size():
 		var marker := 5 + 10 * i
 		_check(run.giant_for_lap(marker).get("id") == ORDER[i % ORDER.size()],

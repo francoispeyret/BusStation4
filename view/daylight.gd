@@ -69,6 +69,7 @@ var sunset_rays := SunsetRays.new()
 var night := 0.0
 var lamp_level := 0.0
 var cloud_shafts_enabled := true
+var interior := 0.0
 var storm := 0.0
 var snowstorm := 0.0
 var sandstorm := 0.0
@@ -152,6 +153,15 @@ func sample(run: Run, reduced_motion := false, showroom := false, cockpit := fal
 	var clear_night := run.is_clear_night()
 	var cycle := run.lighting_cycle()
 	_biome.sample(run, showroom)
+	interior = _biome.geode
+	# La courbure découvre le ciel derrière le dernier arc visible.
+	# Prolonger la brume du tunnel jusqu’à l’approche du portail de sortie.
+	var depth := interior
+	if depth > 0.0:
+		var marker := Terrain.lap_at(run.road_z)
+		if run.biome_for_lap(marker + 1) != "geode":
+			depth *= smoothstep(25.0, 130.0, Run.Road.z_for_lap(marker + 1) - run.road_z)
+	sky_paint.set_shader_parameter(&"gallery_depth", depth)
 	aurora = _biome.aurora
 	sky_paint.set_shader_parameter(&"aurora", aurora)
 	sky_paint.set_shader_parameter(&"aurora_time", run.time if aurora > 0.0 and not reduced_motion else 0.0)
@@ -167,7 +177,7 @@ func sample(run: Run, reduced_motion := false, showroom := false, cockpit := fal
 	_sample_sandstorm(run, showroom, reduced_motion)
 	storm *= (1.0 - alien_shadow) * (1.0 - snowstorm) * (1.0 - aurora)
 	var weather_time := run.time if run.scenic or run.lighting_time_override >= 0.0 else run.lighting_time()
-	var flash := _sample_lightning(weather_time, reduced_motion)
+	var flash := _sample_lightning(weather_time, reduced_motion) * (1.0 - interior)
 	var cloud_time := 0.0 if reduced_motion else weather_time
 	sky_paint.set_shader_parameter("storm", storm)
 	sky_paint.set_shader_parameter("snowstorm", snowstorm)
@@ -210,13 +220,13 @@ func _apply_sky(run: Run, phase: float, alien_shadow: float, shafts_enabled: boo
 	RenderingServer.global_shader_parameter_set(&"sea_light", sea)
 	RenderingServer.global_shader_parameter_set(&"sky_light_mix", sky)
 	var morning_rays := _forest_rays(phase, _sky.sun_height) if shafts_enabled else 0.0
-	_place_gaps(run, sun_direction, _biome.forest * _sky.clear_day * morning_rays, _sky.copper)
+	_place_gaps(run, sun_direction, _biome.forest * _sky.clear_day * morning_rays, _sky.copper * (1.0 - interior))
 	_set_reflected_sky_parameter(&"sky_exposure", _sky.sky_exposure)
 	lamp_level = maxf(smoothstep(0.03, 0.86, night), maxf(0.52 * storm, 0.54 * snowstorm))
 	lamp_level = maxf(lamp_level, 0.41 * _sky.twilight)
 	lamp_level = maxf(lamp_level, maxf(0.94 * _sky.predawn, 0.88 * _biome.crossing))
 	lamp_level = maxf(lamp_level, maxf(0.91 * _sky.rain_city, 0.79 * _biome.village * _sky.warm_air))
-	lamp_level = maxf(lamp_level, 0.88 * sandstorm)
+	lamp_level = maxf(lamp_level, maxf(0.88 * sandstorm, interior))
 	RenderingServer.global_shader_parameter_set(&"fixture_light", lamp_level)
 	sky_paint.set_shader_parameter(&"twilight", _sky.warm_air)
 	sky_paint.set_shader_parameter(&"twilight_color", _sky.twilight_color)
@@ -228,7 +238,7 @@ func _apply_sky(run: Run, phase: float, alien_shadow: float, shafts_enabled: boo
 		shafts = 0.0
 	var sunset := _sky.setting_sun * (1.0 - _biome.crossing) * (1.0 - _biome.forest)
 	var tint := _biome.sun_color.lerp(_sky.twilight_color, _sky.warm_air)
-	sunset_rays.sample(sun_direction, sunset, reduced_motion, shafts, tint)
+	sunset_rays.sample(sun_direction, sunset * (1.0 - interior), reduced_motion, shafts * (1.0 - interior), tint)
 	if water_paint:
 		var glint := Vector4(sun_direction.x, sun_direction.y, sun_direction.z, _sky.warm_air)
 		water_paint.set_shader_parameter(&"solar_glint", glint)
@@ -287,6 +297,7 @@ func _apply_fog(player_count: int, flash: float) -> void:
 	# Le voile du paysage et le brouillard natif partagent la même couleur linéaire.
 	var fog := fog_light.srgb_to_linear().lerp(Color.BLACK, (1.0 - _sky.sky_exposure) * (1.0 - flash))
 	fog = fog.lerp(Color("#b14c2b").srgb_to_linear(), sandstorm)
+	fog = fog.lerp(Color("#213661").srgb_to_linear(), interior)
 	environment.fog_light_color = fog.linear_to_srgb()
 	var haze_range := _clear_haze.y * lerpf(1.0, _biome.haze_range, _sky.daylight)
 	var haze := Vector2(_clear_haze.x, haze_range).lerp(SNOWSTORM_HAZE, snowstorm)
@@ -314,6 +325,10 @@ func _apply_fog(player_count: int, flash: float) -> void:
 		environment.fog_depth_end = lerpf(environment.fog_depth_end, 66.0 + margin, sandstorm)
 		environment.fog_depth_curve = lerpf(environment.fog_depth_curve, 0.94, sandstorm)
 		environment.fog_density = lerpf(environment.fog_density, 0.97, sandstorm)
+	environment.fog_depth_begin = lerpf(environment.fog_depth_begin, 46.0, interior)
+	environment.fog_depth_end = lerpf(environment.fog_depth_end, 186.0, interior)
+	environment.fog_depth_curve = lerpf(environment.fog_depth_curve, 0.92, interior)
+	environment.fog_density = lerpf(environment.fog_density, 0.93, interior)
 	RenderingServer.global_shader_parameter_set(&"course_haze", Vector4(environment.fog_depth_begin,
 		environment.fog_depth_end, environment.fog_depth_curve, environment.fog_density))
 
@@ -350,6 +365,9 @@ func _apply_sun(showroom: bool, flash: float) -> void:
 		environment.ambient_light_energy += 0.035 * bounce * _sky.clear_day
 	sun.light_color = sun.light_color.lerp(Color("#ffa551"), sandstorm)
 	sun.light_energy = lerpf(sun.light_energy, 0.88, sandstorm)
+	sun.light_energy *= 1.0 - 0.95 * interior
+	environment.ambient_light_color = environment.ambient_light_color.lerp(Color("#918aca"), interior)
+	environment.ambient_light_energy = lerpf(environment.ambient_light_energy, 0.46 * AMBIENT_ENERGY_SCALE, interior)
 
 
 func _apply_shadows(phase: float, cloud_time: float) -> void:
@@ -366,7 +384,7 @@ func _apply_shadows(phase: float, cloud_time: float) -> void:
 	var weather := Vector4(0.67 * cloud_time, -0.29 * cloud_time, _sky.cloud_cover, night)
 	RenderingServer.global_shader_parameter_set(&"cloud_light_source", light)
 	RenderingServer.global_shader_parameter_set(&"cloud_light_weather", weather)
-	cloud_shadows.set_strength(_sky.cloud_light * _cloud_shadow_fade(phase), _sky.light_basis.z)
+	cloud_shadows.set_strength(_sky.cloud_light * _cloud_shadow_fade(phase) * (1.0 - interior), _sky.light_basis.z)
 
 
 func _sample_sandstorm(run: Run, showroom: bool, reduced: bool) -> void:

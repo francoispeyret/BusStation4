@@ -28,6 +28,7 @@ const LANDMARKS := {
 		"cedar0", "cedar1", "cedar2", "pine_copse", "fir_copse", "moss_bank", "foxglove", "sedge", "buttercups"],
 	"mesa": ["mesa_hoodoo", "mesa_hoodoo_alt", "cactus0", "cactus1", "cactus2", "sandstone_scree", "rock_lizard",
 		"mesa_mushroom"],
+	"geode": ["Géode/Voûte", "Géode/Quartz", "Géode/Lanternes", "Géode/Perles"],
 	"caldera": ["road_reflector", "Orgues", "Fumerolle"],
 	"canyon": ["canyon_scree", "canyon_grass", "canyon_tree", "canyon_tree_vulture", "canyon_nest",
 		"canyon_goat", "canyon_vulture", "cactus0", "cactus1", "cactus2"],
@@ -88,7 +89,7 @@ func _initialize() -> void:
 				var minimum := 24 if biome == "city" else 10
 				_check(mini(walkers.x, walkers.y) >= minimum,
 					"%s / %d voies : trop peu de piétons sur les deux trottoirs %s" % [biome, run.lanes.size(), walkers])
-			if biome != "caldera":
+			if biome not in ["caldera", "geode"]:
 				_check(seen.has("wind") and seen.has("articulation"), "%s : animation de végétation ou de faune absente" % biome)
 			run.set_route([biome, Run.BIOMES[(i + 1) % Run.BIOMES.size()]])
 			var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
@@ -103,7 +104,7 @@ func _initialize() -> void:
 		# Contrôler les appuis des deux paysages dans les deux sens, y compris sans changement à la borne.
 		for before: String in Run.BIOMES:
 			for after: String in Run.BIOMES:
-				if before not in ["flowers", "canyon", "caldera"] and after not in ["flowers", "canyon", "caldera"]:
+				if before not in ["flowers", "canyon", "geode", "caldera"] and after not in ["flowers", "canyon", "geode", "caldera"]:
 					continue
 				run.set_route([before, after])
 				var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
@@ -150,6 +151,10 @@ func _initialize() -> void:
 		_check_butterfly_gorge(run)
 		run.start_level_test(104, 27)
 		_check_butterfly_gorge(run)
+		run.start_giant_debug("bat", 27)
+		var bat_chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
+		for index in range(bat_chunk - 1, bat_chunk + 2):
+			_audit_section(run, index, {}, true)
 		run.start_giant_debug("salamander", 27)
 		var cliff := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
 		for index in range(cliff - 1, cliff + 2):
@@ -375,6 +380,9 @@ func _audit_section(run: Run, index: int, seen: Dictionary, check_surface: bool)
 		_check_sliced(run, index, section)
 	_sections += 1
 	var population := section.population
+	for landmark: String in LANDMARKS.geode:
+		if population.has_node(landmark):
+			seen[landmark] = true
 	if population.has_node("Orgues"):
 		seen.Orgues = true
 	if population.find_child("Fumerolle*", false, false):

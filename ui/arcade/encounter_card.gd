@@ -63,6 +63,20 @@ func _line(value: String, pos: Vector2, height: int, color: Color, align := HORI
 
 
 const PIXELS := {
+	"bat": [
+		"..V...............V..",
+		"..XV....X...X....VX..",
+		"..XUV..XUXXXUX..VUX..",
+		".XXURVXXYYXYYXXVRUXX.",
+		".XVURRXKWWKWWKXRRUVX.",
+		"XVRVUYXKKKKKKKXYUVRVX",
+		"XVROOYYXKKKKKXYYOORVX",
+		"XROXYXXVVXXXVVXXYXORX",
+		"XX.X.X.XUVVVUX.X.X.XX",
+		"X......XXUUUXX......X",
+		"........XKXKX........",
+		"........K...K........",
+	],
 	"ram": [
 		"...GGG.....GGG...",
 		"..GYYYGWWWGYYYG..",

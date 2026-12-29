@@ -14,6 +14,30 @@ func check_models() -> void:
 	_check_whale_jump()
 	_check_moth()
 	_check_salamander()
+	_check_bat()
+
+
+func _check_bat() -> void:
+	var model := preload("res://view/giants/bat.gd").new()
+	var body := model._rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "La Roussette")
+	var fixed := SkeletonCheck.poses(model._rig)
+	for time: float in [1.0, 2.5, 6.1]:
+		model.sample(time, false, 70.0 - 16.0 * time)
+		var points := SkeletonCheck.vertices_at_pose(body, model._rig, model._body.transform)
+		var left := INF
+		var right := INF
+		var low := INF
+		for point in points:
+			left = minf(left, point.distance_to(Vector3.LEFT * model.HOOK))
+			right = minf(right, point.distance_to(Vector3.RIGHT * model.HOOK))
+			low = minf(low, point.y)
+		_check(left < 0.18 and right < 0.18 and low > -20.0,
+			"Les deux crochets gardent leur appui et la tête reste au-dessus du lac")
+		_check(SkeletonCheck.poses(model._rig) != fixed, "La Roussette suit le passage du bus")
+		model.sample(time, true)
+		_check(SkeletonCheck.poses(model._rig) == fixed, "La pose suspendue reste fixe en animations réduites")
+	model.free()
 
 
 func _check_salamander() -> void:

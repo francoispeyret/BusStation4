@@ -75,6 +75,7 @@ vec3 painted_shoulder(vec3 ground, vec2 uv, vec3 point, out float asphalt_cover)
 }
 
 #include "res://view/biomes/road_lights.gdshaderinc"
+#include "res://view/biomes/geode_water.gdshaderinc"
 
 // Reflet du panorama en place, interrompu par des stries fixées au sol.
 vec4 wet_asphalt(vec2 point, vec3 eye, float wetness, out vec3 streaks) {
@@ -88,8 +89,13 @@ vec4 wet_asphalt(vec2 point, vec3 eye, float wetness, out vec3 streaks) {
 	sky += sample_sky_panorama(ray, sky_elevations(ray), panorama_weights, 2.4);
 	float grazing = 1.0 - clamp(eye.y, 0.0, 1.0);
 	float strength = (0.045 + 0.175 * ribbon) * (0.72 + 0.76 * grazing);
+	sky = mix(sky, pigment_rgb(vec3(0.25, 0.22, 0.49)), geode_interior);
 	vec3 tint = sky * vec3(0.86, 0.96, 1.0) + pigment_rgb(vec3(0.125, 0.155, 0.195));
 	streaks = reflected_energy(wet_lights(world_position, eye, ripple) * (0.19 + 0.81 * ribbon)) * wetness;
+	if (geode_interior > 0.0) {
+		vec3 cave = geode_reflections(world_position, eye, ripple, 0.0);
+		streaks += reflected_energy(cave * (0.25 + 0.52 * ribbon)) * wetness * geode_interior;
+	}
 	return vec4(tint * 1.11, strength * wetness);
 }
 #else
@@ -141,8 +147,13 @@ void fragment() {
 			vec3 view_direction = normalize(CAMERA_POSITION_WORLD - world_position);
 #ifdef ROAD_SURFACE
 			water_profile = int(round(UV2.x));
+			if (water_profile == 2) {
+				sea_radiance = geode_mirror(world_position, view_direction, scenery_wind_time);
+			} else
 #endif
-			paint = wind_waker_water(water_profile, paint, pigment_position.xz, UV, scenery_wind_time, view_direction, sea_radiance);
+			{
+				paint = wind_waker_water(water_profile, paint, pigment_position.xz, UV, scenery_wind_time, view_direction, sea_radiance);
+			}
 		} else if (abs(COLOR.a - 0.72) < 0.04) {
 			paint = painted_oil(paint, UV2);
 #ifdef ROAD_SURFACE
@@ -272,7 +283,7 @@ void fragment() {
 #ifdef ROAD_SURFACE
 	EMISSION += reflected_energy(boulevard_light(world_position));
 	// Le poids du panorama pluvieux suit l’orage et s’efface sous la neige.
-	float wetness = panorama_weights.z * asphalt_cover;
+	float wetness = max(panorama_weights.z, geode_interior * 0.83) * asphalt_cover;
 	if (wetness > 0.001) {
 		vec3 eye = normalize(CAMERA_POSITION_WORLD - world_position);
 		vec3 streaks;

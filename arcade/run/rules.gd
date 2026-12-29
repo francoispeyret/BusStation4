@@ -181,7 +181,7 @@ const LOOT_CONTACT_MARGIN := 6.0
 const BONUS_METRES := {"shock_absorber": 120.0, "ghost": 200.0}
 
 # Paysages et cycle de lumière.
-const BIOMES := ["hills", "flowers", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow", "canyon", "caldera"]
+const BIOMES := ["hills", "flowers", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow", "canyon", "caldera", "geode"]
 const PERIODS := ["Matin", "Journée", "Fin de journée", "Nuit"]
 const LIGHT_CYCLE_SECONDS := 280.0
 const LIGHT_PHASES := 4.0

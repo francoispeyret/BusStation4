@@ -42,7 +42,7 @@ const DEFINITIONS := {
 	"trash_bin": {"footprint": Vector2(0.55, 0.51), "height": 1.35, "damage": 0.25, "biomes": URBAN},
 	"duck": {
 		"footprint": Vector2(0.318, SMALL_CREATURE_HALF_LENGTH), "height": 0.576, "bumper": true,
-		"excluded": ["snow", "desert", "city", "village", "caldera"],
+		"excluded": ["snow", "desert", "city", "village", "caldera", "geode"],
 	},
 	"red_fox": {
 		"footprint": Vector2(0.354, 0.72), "height": 0.684, "bumper": true,
@@ -65,7 +65,7 @@ const DEFINITIONS := {
 	"washing_machine": {
 		"footprint": Vector2(0.58, 0.55), "height": 1.28, "damage": 0.25, "biomes": URBAN,
 	},
-	"branch": {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.62, "damage": 0.25, "excluded": URBAN + ["caldera"]},
+	"branch": {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.62, "damage": 0.25, "excluded": URBAN + ["caldera", "geode"]},
 	"sand_pile": {
 		"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.86, "damage": 0.25, "biomes": ["desert"],
 	},

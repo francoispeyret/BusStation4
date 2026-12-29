@@ -432,7 +432,7 @@ func render_run(run: Run, showroom := false, shared_light: Daylight = null, shar
 	_apply_ground_contact(run, on_road, casts_shadow, shared_camera if partner_view else camera)
 	_update_trails(run, masked or not coach.visible, color_reveal, ghost_opacity)
 	if not partner_view:
-		rain.sample(camera, run.time, daylight.storm, reduced_motion)
+		rain.sample(camera, run.time, daylight.storm * (1.0 - daylight.interior), reduced_motion)
 		snowfall.sample(camera, run.time, daylight.snowstorm, reduced_motion)
 
 func _update_visibility(run: Run, ghost_opacity: float) -> void:
@@ -456,7 +456,7 @@ func _pose_attachments(run: Run, masked: bool) -> void:
 		wheels[i].position.y = axle.y
 		wheels[i].rotation = Vector3(-fmod(run.road_z / float(axle.radius), TAU), -steer, 0)
 	if not _joints.is_empty():
-		var weather := maxf(daylight.storm, daylight.snowstorm) if daylight else 0.0
+		var weather := maxf(daylight.storm * (1.0 - daylight.interior), daylight.snowstorm) if daylight else 0.0
 		CoachMotion.pose(coach_id, _joints, run, reduced_motion or masked, weather)
 	if _showroom or not coach.visible or run.finished or run.health <= 0.0:
 		_spell_stack.hide()

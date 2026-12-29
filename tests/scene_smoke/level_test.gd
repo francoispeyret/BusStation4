@@ -20,7 +20,7 @@ func check_debug_giants(arcade: Node) -> void:
 	_check(panel.is_visible_in_tree() and list.get_child_count() == Run.Giants.ALL.size()
 		and list.get_child_count() > 0 and list.get_child(0).has_focus(),
 		"Le catalogue s’ouvre au clavier sur le premier géant.")
-	_check(list.get_child_count() >= 12 and list.get_child(0).accessibility_name == "Le Bélier · Collines"
+	_check(list.get_child_count() >= 13 and list.get_child(0).accessibility_name == "Le Bélier · Collines"
 		and list.get_child(1).accessibility_name == "Le Chat · Village" and list.get_child(2).accessibility_name == "Le Cerf · Forêt"
 		and list.get_child(3).accessibility_name == "La Tortue · Mésa" and list.get_child(4).accessibility_name == "Le Fennec · Désert"
 		and list.get_child(5).accessibility_name == "Le Bernard-l’ermite · Plage"
@@ -29,7 +29,8 @@ func check_debug_giants(arcade: Node) -> void:
 		and list.get_child(8).accessibility_name == "Le Lapin · Neige"
 		and list.get_child(9).accessibility_name == "La Poule · Prairies fleuries"
 		and list.get_child(10).accessibility_name == "Le Papillon · Canyon"
-		and list.get_child(11).accessibility_name == "La Salamandre · Caldeira",
+		and list.get_child(11).accessibility_name == "La Salamandre · Caldeira"
+		and list.get_child(12).accessibility_name == "La Roussette · Géode",
 		"Les crédits proposent les géants dans l’ordre des rencontres.")
 	var initial_size := _tree.root.size
 	for window_size in [Vector2i(660, 384), Vector2i(660, 720)]:
@@ -67,6 +68,8 @@ func check_debug_giants(arcade: Node) -> void:
 		elif giant.id == "rabbit":
 			_check(run.period == "Nuit", "Le test du Lapin démarre à minuit.")
 			_check_rabbit_pause(arcade, run)
+		elif giant.id == "bat":
+			_check_giant_pause(arcade, run, "Roussette", 75.0, 1.3)
 		elif giant.id == "salamander":
 			_check_giant_pause(arcade, run, "Salamandre", 75.0, 1.3)
 		elif giant.id == "butterfly":
@@ -144,6 +147,8 @@ func _check_giant_pause(arcade: Node, run: Run, model: String, ahead: float, ins
 
 
 func _giant_pose(giant: Node3D) -> Transform3D:
+	if giant.name == "Roussette":
+		return giant._rig.get_bone_pose(giant._head)
 	if giant.name == "Salamandre":
 		return giant._rig.get_bone_pose(giant._chest)
 	if giant.name == "PapillonDuCanyon":
