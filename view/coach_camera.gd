@@ -54,7 +54,7 @@ func update_pan(run: Run, new_course: bool, showroom: bool, reduced_motion: bool
 	if not showroom and not reduced_motion and not giant.is_empty():
 		var ahead := Run.Giants.center_metres(marker) - Road.metres_at_z(run.course_z())
 		var approach := 1.0 - smoothstep(44.0, 204.0, ahead)
-		_hill_shot = giant.id in ["rabbit", "hen", "salamander", "bat"]
+		_hill_shot = giant.id in ["rabbit", "hen", "salamander", "bat", "flamingo"]
 		_butterfly_shot = giant.id == "butterfly"
 		if giant.id == "whale":
 			_whale_phase = clampf(Whale.phase(ahead), 0.0, 1.0)

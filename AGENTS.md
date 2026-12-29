@@ -1,6 +1,6 @@
 # Guide de développement de Bus Station 4
 
-Bus Station 4 cible uniquement les ordinateurs sous **Windows, macOS ou Linux**. Le jeu porte l’arcade solo de Bus Station 3 (BS3) en GDScript. Ses dix-neuf bus, ses treize paysages et son classement local fonctionnent avec les ressources fournies.
+Bus Station 4 cible uniquement les ordinateurs sous **Windows, macOS ou Linux**. Le jeu porte l’arcade solo de Bus Station 3 (BS3) en GDScript. Ses dix-neuf bus, ses quatorze paysages et son classement local fonctionnent avec les ressources fournies.
 
 Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res://` et des commandes ci-dessous.
 

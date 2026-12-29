@@ -127,7 +127,7 @@ Les **24 premiers objectifs distincts** rapportent chacun un point à dépenser 
 | Nouveaux passagers embarqués aux arrêts | 10, 25, 50, 100, 200 |
 | Meilleur score atteint | 10 000, 25 000, 50 000, 100 000, 200 000, 500 000, 1 million, 2 millions, 5 millions, 10 millions |
 | Arrêt devant un géant | Une fois, à 0 km/h pendant une seconde. Maintenez **↓** pour ralentir puis **↑** pour repartir. |
-| Géants | Voir les treize géants différents, sur une ou plusieurs courses. Passez à leur hauteur sans avoir à vous arrêter. |
+| Géants | Voir les quatorze géants différents, sur une ou plusieurs courses. Passez à leur hauteur sans avoir à vous arrêter. |
 | Pouvoirs · 4 figures | Terminer 4 figures pendant un même vol. Un double saut compte comme un seul vol. |
 | Pouvoirs · 6 figures | Terminer 6 figures pendant un même vol valide aussi le palier de 4. La série se termine à l’atterrissage. |
 | Pouvoirs · AIRSTYLE | Obtenir 30 pouvoirs à la réception de figures, toutes raretés confondues. |
@@ -211,8 +211,9 @@ Au crépuscule, une trouée orange peut apparaître entre les nuages. Par nuit c
 | 105 | Le Papillon · Canyon | Là où les falaises s’écartent, le Papillon déploie lentement ses ailes irisées sur votre gauche. |
 | 115 | La Salamandre · Caldeira | Sur la droite, la Salamandre lève le museau et souffle un anneau de vapeur au-dessus des orgues de basalte. |
 | 125 | La Roussette · Géode | À gauche, la Roussette suit le bus des yeux. Les cristaux éclairent son aile déployée au-dessus du lac souterrain. |
+| 135 | Le Flamant rose · Salines roses | Sur une patte dans le bassin turquoise à droite, le Flamant courbe le cou. Son bec dessine des cercles à la surface. |
 
-Le cycle reprend avec le Bélier au tour 135. Les courses déjà sauvegardées gardent leur cycle de rencontres et de paysages. Pour voir directement une rencontre, choisissez son nom dans **+ → Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
+Le cycle reprend avec le Bélier au tour 145. Les courses déjà sauvegardées gardent leur cycle de rencontres et de paysages. Pour voir directement une rencontre, choisissez son nom dans **+ → Crédits → 🗿**. Ce test démarre 225 m avant le géant et ne modifie ni le classement ni les récompenses.
 
 Le faisceau du phare fait un tour en six secondes. Avec **Réduire les animations**, il reste fixe, comme le Bernard-l’ermite.
 

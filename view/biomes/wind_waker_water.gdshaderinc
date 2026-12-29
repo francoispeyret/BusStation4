@@ -11,6 +11,8 @@ uniform float shore_wave_speed : hint_range(0.0, 1.0, 0.01) = 0.48;
 uniform float water_reflection_strength : hint_range(0.0, 1.0, 0.01) = 0.90;
 // Réglages par bassin dans le matériau de la route. Réflexion, vitesse,
 // amplitude de la normale, écume. Le repère du cratère est en espace monde.
+uniform vec4 brine_water = vec4(0.40, 0.4, 0.27, 0.07);
+uniform vec4 salt_sea_water = vec4(0.65, 1.4, 0.82, 0.55);
 uniform vec4 caldera_water = vec4(0.45, 0.72, 0.43, 0.11);
 uniform vec4 caldera_crater = vec4(0.0);
 uniform vec4 solar_glint = vec4(0.0);
@@ -76,11 +78,16 @@ float shore_foam(vec2 point, float distance, float pixel_width, float time) {
 vec3 wind_waker_water(int profile, vec3 base, vec2 point, vec2 shore, float time, vec3 view_direction, out vec3 radiance) {
 	bool lake = profile == 1;
 	vec4 settings = lake ? caldera_water : vec4(water_reflection_strength, water_distortion_speed, 1.0, 1.0);
+	if (profile == 3) {
+		settings = brine_water;
+	} else if (profile == 4) {
+		settings = salt_sea_water;
+	}
 	float shore_distance = shore.y > 0.0 ? shore.x / shore.y : 1.0;
 	float pixel_width = fwidth(shore_distance);
 	// Les cellules et l'écume du large se fondent dans les hauts-fonds.
 	float offshore = smoothstep(0.13, 0.98, shore_distance);
-	vec3 shallows = mix(base, vec3(0.52, 0.81, 0.76), lake ? 0.06 : 0.35);
+	vec3 shallows = mix(base, vec3(0.52, 0.81, 0.76), profile == 0 ? 0.35 : 0.06);
 
 	vec2 uv = point / water_tile_size;
 	float motion = time * settings.y;
@@ -91,13 +98,23 @@ vec3 wind_waker_water(int profile, vec3 base, vec2 point, vec2 shore, float time
 	float foam = texture(water_pattern, vec2(1.0) - uv - distortion.yx).r;
 	vec3 foam_color = vec3(0.875, 0.988, 1.0);
 	vec3 water = mix(shallows, base, offshore);
-	water = mix(water, water * vec3(0.73, 0.85, 0.92), shade * offshore);
+	water = mix(water, water * vec3(0.73, 0.85, 0.92), shade * offshore * (profile == 3 ? 0.27 : 1.0));
 	radiance = vec3(0.0);
 	if (settings.x > 0.0) {
 		water = water_reflection(settings.x, water, view_direction, distortion * settings.z * mix(0.65, 1.0, offshore), shade, radiance);
 		radiance *= (0.4 + 0.6 * offshore) * (1.0 - 0.39 * foam);
 	}
-	if (lake) {
+	// Conserver les couleurs voisines. Un point scintille brièvement dans quelques cellules.
+	if (profile == 3 || profile == 4) {
+		vec2 cell = floor(point / 9.0);
+		vec2 local = abs(fract(point / 9.0) - 0.5);
+		float pulse = sin(time * 2.4 + dot(cell, vec2(15.27, 21.08)));
+		float gleam = smoothstep(0.975, 1.0, pulse) * (1.0 - smoothstep(0.0, 0.033, length(local)));
+		radiance = reflected_energy((vec3(0.94, 0.96, 1.0) * gleam + base * 0.36) * (1.0 - 0.7 * night));
+		if (profile == 4) {
+			water = mix(water, foam_color, 0.21 * foam * offshore);
+		}
+	} else if (lake) {
 		// Isoler la réverbération du lac de la Plage ou du Pont voisin.
 		// L’éclat du cratère se fragmente en traits le long de son azimut.
 		vec3 eye = normalize(view_direction);

@@ -37,7 +37,7 @@ const DEFINITIONS := {
 	"broken_bus": {"footprint": Vector2(ASSET_HALF_WIDTH, 3.54), "height": 3.38, "damage": 1.00},
 	"boulder": {
 		"footprint": Vector2(1.48, 1.48), "height": 1.67, "damage": 0.50,
-		"excluded": ["bridge", "city", "village"],
+		"excluded": ["bridge", "city", "village", "salines"],
 	},
 	"trash_bin": {"footprint": Vector2(0.55, 0.51), "height": 1.35, "damage": 0.25, "biomes": URBAN},
 	"duck": {
@@ -65,7 +65,7 @@ const DEFINITIONS := {
 	"washing_machine": {
 		"footprint": Vector2(0.58, 0.55), "height": 1.28, "damage": 0.25, "biomes": URBAN,
 	},
-	"branch": {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.62, "damage": 0.25, "excluded": URBAN + ["caldera", "geode"]},
+	"branch": {"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.62, "damage": 0.25, "excluded": URBAN + ["salines", "caldera", "geode"]},
 	"sand_pile": {
 		"footprint": Vector2(ASSET_HALF_WIDTH, ASSET_HALF_WIDTH), "height": 0.86, "damage": 0.25, "biomes": ["desert"],
 	},

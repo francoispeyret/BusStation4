@@ -8,6 +8,7 @@ const Fennec := preload("res://view/giants/fennec.gd")
 const Turtle := preload("res://view/giants/turtle.gd")
 const HermitCrab := preload("res://view/giants/hermit_crab.gd")
 const Hen := preload("res://view/giants/hen.gd")
+const FlamingoPond := preload("res://view/giants/flamingo_pond.gd")
 const ButterflyGorge := preload("res://view/giants/butterfly_gorge.gd")
 const RabbitHill := preload("res://view/giants/rabbit_hill.gd")
 
@@ -65,6 +66,8 @@ func check_giant_scenery() -> void:
 						_check_rabbit(plot, center)
 					elif giant.id == "hen":
 						_check_hen(plot, center)
+					elif giant.id == "flamingo":
+						_check_flamingo(plot, center)
 					elif giant.id == "butterfly":
 						_check_butterfly(plot, center)
 				var ram := plot.get_node_or_null("Bélier") as Node3D
@@ -430,3 +433,43 @@ func _check_hermit_shore(plot: Section.Population, center: float) -> void:
 	_check(SkeletonCheck.poses(rig) == rest and not crab._water.visible
 		and crab._beacon.transform.is_equal_approx(lantern),
 		"Le mode réduit immobilise le Bernard-l’ermite et le faisceau et masque les gouttes")
+
+
+func _check_flamingo(plot: Section.Population, center: float) -> void:
+	var site := plot.grid.giant_site as FlamingoPond
+	var bird := site.flamingo
+	_check(bird != null and absf(plot.start - bird.position.z - center) < 0.001,
+		"Un seul Flamant au centre du tour des Salines")
+	if not bird:
+		return
+	var body := bird._rig.get_node("Body") as MeshInstance3D
+	_check_facets(body.mesh, "Le Flamant")
+	bird.sample(0.0, false)
+	var lifted := bird.beak
+	_check(lifted.y > bird.WATERLINE + 8.0 and bird._waves._rings.visible_instance_count == 0,
+		"Le bec levé ne déclenche pas les cercles")
+	bird.sample(3.4, false)
+	var contact := bird.beak
+	var pose := SkeletonCheck.poses(bird._rig)
+	var points := SkeletonCheck.vertices_at_pose(body, bird._rig, Transform3D.IDENTITY)
+	var low := Vector3(0, INF, 0)
+	var planted := INF
+	var folded := INF
+	for p in points:
+		if p.z > 15.0 and p.y < low.y:
+			low = p
+		if p.x < 0.0:
+			planted = minf(planted, p.y)
+		elif p.z < 10.0:
+			folded = minf(folded, p.y)
+	_check(absf(planted) < 0.002 and folded > bird.WATERLINE + 2.0, "Une palme fixe sur le fond, l'autre repliée")
+	_check(low.distance_to(bird.impact) < 0.004 and contact.distance_to(low) < 0.004
+		and absf((bird.transform * low).y - site.WATER_Y) < 0.004, "Le bord noir du bec atteint la saumure")
+	_check(bird._waves._rings.visible_instance_count >= 2 and bird._foot._rings.visible_instance_count > 0,
+		"Les cercles du bec se distinguent du remous de la cheville")
+	bird.sample(0.0, true)
+	var rest := SkeletonCheck.poses(bird._rig)
+	bird.sample(6.7, true)
+	_check(SkeletonCheck.poses(bird._rig) == rest, "Le Flamant conserve sa pose en animations réduites")
+	bird.sample(3.4, false)
+	_check(SkeletonCheck.poses(bird._rig) == pose, "La pose du Flamant se reconstruit au temps de la course")

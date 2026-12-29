@@ -18,6 +18,7 @@ const BY_ID := {
 	"butterfly": preload("res://view/giants/butterfly_gorge.gd"),
 	"salamander": preload("res://view/giants/salamander_cliff.gd"),
 	"bat": preload("res://view/giants/bat_vault.gd"),
+	"flamingo": preload("res://view/giants/flamingo_pond.gd"),
 }
 
 
