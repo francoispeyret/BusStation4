@@ -247,6 +247,7 @@ func _check_cat_square(plot: Section.Population, center: float) -> void:
 	plot.run.road_z = center
 	plot.animate(1.4, false)
 	_check(cat._rig.get_bone_pose(cat._head) != head, "Le Chat tourne la tête au passage du bus")
+	_check(_cat_eyes_follow_head(cat), "Les deux yeux du Chat restent solidaires de la tête au passage du bus")
 	plot.animate(4.0, true)
 	_check(SkeletonCheck.poses(cat._rig) == rest, "Les animations réduites figent le Chat sur la place")
 	plot.animate(5.8, false)
@@ -259,6 +260,19 @@ func _check_cat_square(plot: Section.Population, center: float) -> void:
 			_check(absf(actor.position.x - Road.road_x(z)) > plot.run.drivable_half_width,
 				"Les piétons restent sur le trottoir devant le Chat")
 	_check(walkers > 0, "La place du Chat conserve ses piétons")
+
+
+func _cat_eyes_follow_head(cat: SeatedCat) -> bool:
+	var eyes := cat._rig.get_node_or_null("Eyes") as MeshInstance3D
+	if not eyes or not eyes.skin or eyes.get_node_or_null(eyes.skeleton) != cat._rig:
+		return false
+	var vertices: PackedVector3Array = eyes.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var posed := SkeletonCheck.vertices_at_pose(eyes, cat._rig, Transform3D.IDENTITY)
+	var head := cat._rig.get_bone_pose(cat._head) * cat._rig.get_bone_rest(cat._head).affine_inverse()
+	for i in vertices.size():
+		if posed[i].distance_to(head * vertices[i]) > 0.001:
+			return false
+	return not vertices.is_empty()
 
 
 func _check_cat_feet(cat: SeatedCat, body: MeshInstance3D) -> void:

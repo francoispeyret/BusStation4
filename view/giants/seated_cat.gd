@@ -3,6 +3,7 @@ extends Node3D
 
 const Body := preload("res://assets/giants/seated_cat.glb")
 static var _fur: ShaderMaterial
+static var _iris: ShaderMaterial
 static var _shade: Mesh
 var _rig: Skeleton3D
 var _chest: int
@@ -18,15 +19,23 @@ func _init() -> void:
 	_head = _rig.find_bone("Head")
 	_tail = _rig.find_bone("Tail")
 	var body := _rig.get_node("Body") as MeshInstance3D
+	var eyes := _rig.get_node("Eyes") as MeshInstance3D
 	if not _fur:
 		var coat := body.get_active_material(0) as StandardMaterial3D
 		_fur = ShaderMaterial.new()
 		_fur.shader = preload("res://view/giants/cat.gdshader")
 		_fur.set_shader_parameter(&"albedo_texture", coat.albedo_texture)
 		_fur.set_shader_parameter(&"edge_color", Color("#ffa95e", 0.45))
+		# Les iris portent leurs couleurs aux sommets et gardent leurs normales lisses.
+		_iris = ShaderMaterial.new()
+		_iris.shader = preload("res://view/passenger.gdshader")
+		_iris.set_shader_parameter(&"scenery", true)
+		_iris.set_shader_parameter(&"daylight_fill", 0.60)
 		_shade = _make_shade()
 	body.material_override = _fur
 	body.extra_cull_margin = 48.0
+	eyes.material_override = _iris
+	eyes.extra_cull_margin = body.extra_cull_margin
 	var contact := MeshInstance3D.new()
 	contact.mesh = _shade
 	contact.extra_cull_margin = 48.0
