@@ -6,7 +6,7 @@ const Giants := preload("res://arcade/giants.gd")
 const Road := preload("res://arcade/road.gd")
 const BY_ID := {
 	"ram": preload("res://view/giants/ram_meadow.gd"),
-	"cat": preload("res://view/giants/cat_rooftops.gd"),
+	"cat": preload("res://view/giants/cat_square.gd"),
 	"stag": preload("res://view/giants/stag_clearing.gd"),
 	"turtle": preload("res://view/giants/turtle_lake.gd"),
 	"fennec": preload("res://view/giants/fennec_oasis.gd"),

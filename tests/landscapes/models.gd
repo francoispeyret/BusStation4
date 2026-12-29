@@ -9,7 +9,7 @@ const Tower := preload("res://view/giants/moth_tower.gd")
 
 func check_models() -> void:
 	_check_ram_model()
-	_check_cat_model()
+	_check_ultra_cat()
 	_check_stag_model()
 	_check_whale_jump()
 	_check_moth()
@@ -74,41 +74,13 @@ func _check_salamander() -> void:
 	model.free()
 
 
-func _check_cat_model() -> void:
-	const Square := preload("res://view/giants/clock_square.gd")
+func _check_ultra_cat() -> void:
+	# Le pouvoir conserve son propre modèle couché au bord de l’écran.
 	var cat := preload("res://view/giants/cat.gd").new()
 	var rig := cat._rig
 	var body := rig.get_node("Body") as MeshInstance3D
-	_check_facets(body.mesh, "Le chat")
-	# La première patte touche le bord du cadran, les trois autres le rampant.
-	var clock := Square.DIAL + Vector3.BACK * 0.30 - Vector3.UP * Square.RIDGE
-	var nearest := INF
-	var supports := [INF, INF, INF]
-	var ears := [false, false]
-	var tail := false
-	for point: Vector3 in body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
-		if point.x < -18.0:
-			var radius := Vector2(point.x - clock.x, point.y - clock.y).length()
-			nearest = minf(nearest, Vector2(radius - 2.45, point.z - clock.z).length())
-		elif point.y > 8.6 and point.x < 1.0:
-			ears[int(point.x > -4.0)] = true
-		elif point.y < -7.0 and point.z > 8.0:
-			tail = true
-		else:
-			var foot := -1
-			if point.x < 0.0 and point.z > 7.5:
-				foot = 0
-			elif point.x > 7.0 and point.x < 9.5 and point.z > 2.5:
-				foot = 1
-			elif point.x > 11.0 and point.x < 14.0 and point.z > 3.5:
-				foot = 2
-			if foot >= 0:
-				var fall := (Square.RIDGE - Square.EAVES) * (point.z + 1.5) / 9.5
-				supports[foot] = minf(supports[foot], point.y + fall)
-	_check(nearest < 0.15 and ears[0] and ears[1] and tail,
-		"Patte au cadran, deux oreilles dressées et queue pendante")
-	for gap: float in supports:
-		_check(gap > -0.3 and gap < 0.06, "Les trois autres pattes reposent sur les tuiles")
+	_check_facets(body.mesh, "Le chat du pouvoir ULTRA")
+	_check(absf(body.mesh.get_aabb().size.x - 43.0) < 0.5, "L’ULTRA chat tient sur sa barre lumineuse")
 	var chest := rig.find_bone("Chest")
 	var tip := rig.find_bone("Tail")
 	var head := rig.find_bone("Head")
@@ -128,7 +100,7 @@ func _check_cat_model() -> void:
 		and bent.origin.y > reach.origin.y + 1.0 and rig.get_bone_pose_rotation(paw).get_angle() > 0.65,
 		"Le chat soulève l’avant-bras et replie le poignet vers le museau")
 	cat.sample(4.5, false)
-	_check((rig.get_bone_pose(foreleg) * rig.get_bone_pose(paw)).is_equal_approx(reach), "La patte revient au bord du cadran")
+	_check((rig.get_bone_pose(foreleg) * rig.get_bone_pose(paw)).is_equal_approx(reach), "La patte revient au bout de la barre")
 	cat.sample(3.1, false)
 	var up := rig.get_bone_pose(head)
 	var muzzle := up * down.affine_inverse()

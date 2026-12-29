@@ -2,7 +2,7 @@ extends RefCounted
 ## La place occupe plusieurs parcelles. Seule celle du milieu instancie le décor.
 
 const Road := preload("res://arcade/road.gd")
-const Cat := preload("res://view/giants/cat.gd")
+const Cat := preload("res://view/giants/seated_cat.gd")
 const Square := preload("res://view/giants/clock_square.gd")
 const Shape := preload("res://view/biomes/faceted_mesh.gd")
 const APPROACH := 108.0
@@ -48,7 +48,8 @@ class Model extends Node3D:
 		houses.name = "Beffroi"
 		add_child(houses)
 		cat.name = "Chat"
-		cat.position.y = Square.RIDGE
+		cat.position = Vector3(-1.5, Square.PAVEMENT, 1.2)
+		cat.rotation.y = 0.25
 		add_child(cat)
 
 
@@ -90,21 +91,21 @@ func populate(plot) -> void:
 		if plot.budget_spent():
 			await plot.placement_resumed
 		_paving(plot)
-		_furniture(plot, "villageFountain", Vector2(-15, 11), 1.45)
-		for point: Vector2 in [Vector2(-25.5, 6), Vector2(-8, 10.5), Vector2(8, 10.5)]:
+		_furniture(plot, "villageFountain", Vector2(-16, 10), 1.45)
+		for point: Vector2 in [Vector2(-25.5, 6), Vector2(-14, 3.5), Vector2(12, 6)]:
 			_furniture(plot, "villageLamp", point, 1.28)
-		for point: Vector2 in [Vector2(-25.6, 12), Vector2(-18.9, 8.3), Vector2(11.5, 13.2)]:
+		for point: Vector2 in [Vector2(-25.6, 12), Vector2(-19.8, 6.3), Vector2(15.5, 10.5)]:
 			_furniture(plot, "street_tree", point, 1.38)
-		for x: float in [-6.0, -2.0, 5.6, 11.5]:
+		for x: float in [-12.0, 9.0, 13.5]:
 			_furniture(plot, "villagePlanter", Vector2(x, 10.8), 1.28)
-		for x: float in [-8.5, 1.0, 7.5]:
+		for x: float in [-11.5, 9.0, 13.5]:
 			_furniture(plot, "cityBench0", Vector2(x, 13.5), 1.05)
-		for x: float in [-22.0, -12.0, 0.0, 8.0]:
+		for x: float in [-22.0, -9.0, 11.5]:
 			_furniture(plot, "villageLamp", Vector2(x, 15.3), 1.14)
 		if plot.budget_spent():
 			await plot.placement_resumed
 		# La rue longe la place à gauche du clocher. De l’autre côté,
-		# les façades en retrait laissent la queue et le chêne dégagés.
+		# les façades en retrait laissent le chêne dégagé.
 		_house(plot, "home-1_0", -24.8, -10.9, -PI / 2.0)
 		_house(plot, "home-1_1", -32.1, -1.9)
 		_house(plot, "shop-1_0", -32.8, 6.9)
@@ -158,7 +159,7 @@ func _house(plot, key: String, x: float, z: float, yaw := 0.0) -> void:
 
 # Le mobilier suit la place, y compris au-delà de la couture des deux tronçons.
 func _furniture(plot, key: String, point: Vector2, size: float) -> void:
-	var pose := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), Vector3(point.x, 0.06, point.y))
+	var pose := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), Vector3(point.x, Square.PAVEMENT, point.y))
 	plot.add_pose(key, place.transform * pose)
 
 
@@ -167,11 +168,11 @@ func _paving(plot) -> void:
 	var paving := Shape.new()
 	var last := PackedVector3Array()
 	for i in 12:
-		var outer := place.transform * Vector3(-28 + i * 4, 0.06, 16)
+		var outer := place.transform * Vector3(-28 + i * 4, Square.PAVEMENT, 16)
 		var inner := outer
 		inner.x = plot.Grid.center_at(plot.start - outer.z) - plot.run.drivable_half_width - plot.Village.WALK_WIDTH
 		inner.y = plot.Village.WALK_TOP
-		if i in [1, 4, 7]:
+		if i in [1, 7]:
 			var tree := outer.lerp(inner, 0.67)
 			plot.add_pose("street_tree", Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 1.4), tree))
 			plot.add_pose("villagePlanter", Transform3D(Basis.IDENTITY, tree + Vector3.BACK * 2.2))
@@ -186,4 +187,9 @@ func _paving(plot) -> void:
 
 func sample(time: float, reduced_motion: bool) -> void:
 	if place:
-		place.cat.sample(time, reduced_motion)
+		var plot = place.get_parent()
+		var z: float = plot.run.road_z
+		var x: float = Road.road_x(z) + plot.run.lane_x * Road.LANE_WIDTH
+		var bus := Vector3(x, 1.8 + plot.run.jump_height, plot.start - z)
+		var local := (place.transform * place.cat.transform).affine_inverse() * bus
+		place.cat.sample(time, reduced_motion, local)

@@ -1,7 +1,9 @@
 extends "res://view/biomes/village_buildings.gd"
 ## Rangée de maisons mitoyennes du Village, façades vers +Z.
-## Le faîtage court sous le ventre. La queue passe au-delà du dernier pignon.
+## Les façades reculent derrière le Chat, le beffroi reste au bord de la place.
 
+const PAVEMENT := 0.06
+const FACADE := -13.5
 const RIDGE := 10.2
 const EAVES := 7.78
 const TOWER := Vector3(-22.68, 0, -0.58)
@@ -13,19 +15,16 @@ const BRASS := Color("#ce9143")
 func build() -> Mesh:
 	# La chaussée se courbe au loin. Les petites dalles suivent sa projection.
 	for i in 15:
-		for j in 8:
+		for j in range(-2, 8):
 			if (i >= 12 and j >= 7) or (i == 14 and j >= 6):
 				continue
-			var center := Vector3(-30 + i * 4, -0.14, -14 + j * 4)
+			var center := Vector3(-30 + i * 4, PAVEMENT - 0.2, -14 + j * 4)
 			var color := LIMESTONE.lightened(0.06 * sin(2.1 * i + 4.2 * j))
 			_body.box(center, Vector3(4, 0.4, 4), color)
 	for i in 4:
 		_house(i)
 	_tower()
 	_old_oak()
-	# Porche entre la tour et la première maison.
-	_body.box(Vector3(-17.8, 5.35, -0.7), Vector3(4.0, 0.7, 5.4), LIMESTONE)
-	_gable(Vector3(-17.8, 5.7, -0.7), Vector2(6.1, 4.2), 1.15, TILE, LIMESTONE, PI / 2.0)
 	var result := _body.mesh()
 	# Un cadran rétroéclairé reste lisible même quand la tour est à contre-jour.
 	var face := Shape.new()
@@ -43,12 +42,12 @@ func _house(i: int) -> void:
 	var wall: Color = [Color("#efc17d"), Color("#e6a492"), Color("#f1cf9d"), Color("#b4d7b6")][i]
 	var paint: Color = [Color("#317f80"), Color("#356582"), Color("#32796c"), Color("#9c3d56")][i]
 	var tile: Color = [Color("#bc4e43"), Color("#cf603d"), TILE, Color("#bd5439")][i]
-	var roof := Vector3(x, EAVES, -1.5)
-	_body.box(Vector3(x, EAVES * 0.5, -1.5), Vector3(8.0, EAVES, 18.0), wall)
-	_body.box(roof - Vector3.UP * 0.14, Vector3(8.0, 0.28, 18.3), OAK)
-	_body.box(Vector3(x, 0.26, -1.5), Vector3(8.0, 0.52, 18.22), LIMESTONE)
-	_gable(roof, Vector2(19, 8), RIDGE - EAVES, tile, wall, PI / 2.0)
-	var door := Vector3(x, 0.06, 7.52)
+	var roof := Vector3(x, EAVES, FACADE - 5.0)
+	_body.box(Vector3(x, EAVES * 0.5, roof.z), Vector3(8.0, EAVES, 10.0), wall)
+	_body.box(roof - Vector3.UP * 0.14, Vector3(8.0, 0.28, 10.3), OAK)
+	_body.box(Vector3(x, 0.26, roof.z), Vector3(8.0, 0.52, 10.22), LIMESTONE)
+	_gable(roof, Vector2(11, 8), RIDGE - EAVES, tile, wall, PI / 2.0)
+	var door := Vector3(x, PAVEMENT, FACADE + 0.02)
 	_arch(door, Vector3.BACK, 1.62, 2.05, 0.19, paint, TRIM)
 	_body.box(door + Vector3(0, 0.09, 0.25), Vector3(2.14, 0.18, 0.67), TRIM)
 	_body.lamp_box(door + Vector3(0, 2.10, 0.04), Vector3(1.02, 0.63, 0.06), Color("#ffda94"), Shape.Lens.WINDOW)
@@ -60,10 +59,10 @@ func _house(i: int) -> void:
 	_window(door + Vector3.UP * 5.45, Vector3.BACK, paint)
 	if i == 0 or i == 3:
 		var outer := Vector3.LEFT if i == 0 else Vector3.RIGHT
-		for z: float in [-8.0, -4.0, 0.0, 4.0]:
+		for z: float in [roof.z - 2.5, roof.z + 2.5]:
 			_window(Vector3(x, 4.3, z) + outer * 4.01, outer, paint)
 	if i == 0 or i == 2:
-		var chimney := Vector3(x - 1.8 if i == 0 else x + 1.8, EAVES, 6.42)
+		var chimney := Vector3(x - 1.8 if i == 0 else x + 1.8, EAVES, FACADE - 1.1)
 		_body.box(chimney + Vector3.UP * 1.24, Vector3(0.90, 2.76, 0.91), wall)
 		_body.box(chimney + Vector3.UP * 2.59, Vector3(1.12, 0.28, 1.12), TILE)
 		Town.awning(_body, door + Vector3.UP * 3.8, Vector3.BACK, 7.3, 1.24, paint)
@@ -108,8 +107,6 @@ func _dial(origin: Vector3) -> void:
 	_body.oval(face, Vector3.ONE * 0.21, BRASS)
 
 
-# La fourche et les bouquets bas s’écartent vers la place. Le dessus de la
-# couronne épouse le coude de la queue, qui retombe librement devant l’arbre.
 func _old_oak() -> void:
 	var fork := OAK_BASE + Vector3(-0.18, 4.24, -0.14)
 	_body.tube(OAK_BASE - Vector3.UP * 0.42, OAK_BASE + Vector3.UP * 0.2, 2.92, 2.80, LIMESTONE, 12)
@@ -120,7 +117,7 @@ func _old_oak() -> void:
 		var ray := Vector3.RIGHT.rotated(Vector3.UP, TAU * i / 9.0 + 0.29)
 		_body.tube(OAK_BASE + Vector3.UP * 1.5, OAK_BASE + 2.43 * ray + Vector3.UP * 0.25, 0.63, 0.09, OAK)
 		var joint := fork + ray * 2.78 + Vector3.UP * (0.32 + 0.32 * (i % 3))
-		# La cime reste basse sous la queue et s’élève du côté de la rue.
+		# La cime s’élève du côté de la rue.
 		var height := 5.05 + 0.33 * (i % 3) + 2.8 * smoothstep(-0.65, 0.67, ray.x)
 		var crown := OAK_BASE + ray * Vector3(4.65, 0.0, 3.76) + Vector3.UP * height
 		_body.tube(fork - Vector3.UP * 0.6, joint, 0.52, 0.36, OAK, 6)

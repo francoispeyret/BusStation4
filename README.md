@@ -207,7 +207,7 @@ Au crépuscule, une trouée orange peut apparaître entre les nuages. Par nuit c
 | Tour | Géant et paysage | Rencontre |
 | ---: | --- | --- |
 | 5 | Le Bélier · Collines | Le Bélier veille sur son pâturage. |
-| 15 | Le Chat · Village | Depuis les toits, le Chat tend la patte vers l’horloge. |
+| 15 | Le Chat · Village | Assis sur la place de l’horloge, le Chat suit votre bus du regard. |
 | 25 | Le Cerf · Forêt | Le Cerf se penche vers la route, une forêt miniature sur ses bois. |
 | 35 | La Tortue · Mésa | La Tortue soulève une patte au-dessus du lac, ses pitons de grès et ses cactus sur le dos. |
 | 45 | Le Fennec · Désert | Enroulé autour d’une oasis, le Fennec dort le museau posé sur sa queue. |
