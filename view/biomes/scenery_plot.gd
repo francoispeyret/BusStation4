@@ -22,6 +22,7 @@ const Actor := preload("res://view/biomes/inhabitants.gd")
 const Wildlife := preload("res://view/biomes/wildlife_models.gd")
 const Landforms := preload("res://view/biomes/painted_landforms.gd")
 const Conifers := preload("res://view/biomes/painted_conifers.gd")
+const Savanna := preload("res://view/biomes/savanna.gd")
 const Woodland := preload("res://view/biomes/woodland.gd")
 const Flowers := preload("res://view/biomes/flower_models.gd")
 const Models := preload("res://view/biomes/scenery_models.gd")
@@ -91,7 +92,7 @@ func add_mesh(mesh: Mesh, label: String) -> void:
 ## Les bibliothèques importées sont déjà en mémoire. Construire une fois les variantes
 ## procédurales du parcours, sans créer de tronçons ni consulter la graine du joueur.
 static func prepare_models(tree: SceneTree = null) -> void:
-	var keys := CITY_FRONT + CITY_BACK + Woodland.MODELS + DETAIL_MODELS + Flowers.WINGS + [
+	var keys := Savanna.MODELS + CITY_FRONT + CITY_BACK + Woodland.MODELS + DETAIL_MODELS + Flowers.WINGS + [
 		"oak", "cypresses", "paddock", "villageArcadeEast", "villageArcadeWest", "cityCafe", "cityHotel",
 		"hay_bales", "dry_wall", "windmill", "mill_sails", "farm_barn", "flower_cottage", "wild_rose", "road_reflector",
 		"villageTractorBlue", "street_tree", "villageSign", "villageBarn", "village_cottage",
@@ -141,6 +142,8 @@ static func mesh_for(key: String) -> Mesh:
 	var original: Mesh
 	if key in Flowers.WILD or key in Flowers.CROPS or key in Flowers.WINGS:
 		original = Flowers.make(key)
+	elif key in Savanna.MODELS:
+		original = Savanna.make(key)
 	elif key in Woodland.MODELS:
 		original = Woodland.make(key)
 	elif key.begins_with(CRASH_LOFT):

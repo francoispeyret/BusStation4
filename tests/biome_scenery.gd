@@ -30,6 +30,7 @@ const LANDMARKS := {
 		"mesa_mushroom"],
 	"geode": ["Géode/Voûte", "Géode/Quartz", "Géode/Lanternes", "Géode/Perles"],
 	"salines": ["Digues", "Camelles", "Râteaux", "Salorge", "Déversoir"],
+	"savanna": ["baobab", "acacia", "termite_mound", "aloe", "savanna_grass", "savanna_butte", "rock_lizard"],
 	"caldera": ["road_reflector", "Orgues", "Fumerolle"],
 	"canyon": ["canyon_scree", "canyon_grass", "canyon_tree", "canyon_tree_vulture", "canyon_nest",
 		"canyon_goat", "canyon_vulture", "cactus0", "cactus1", "cactus2"],
@@ -105,7 +106,7 @@ func _initialize() -> void:
 		# Contrôler les appuis des deux paysages dans les deux sens, y compris sans changement à la borne.
 		for before: String in Run.BIOMES:
 			for after: String in Run.BIOMES:
-				if before not in ["flowers", "canyon", "salines", "geode", "caldera"] and after not in ["flowers", "canyon", "salines", "geode", "caldera"]:
+				if before not in ["flowers", "canyon", "savanna", "salines", "geode", "caldera"] and after not in ["flowers", "canyon", "savanna", "salines", "geode", "caldera"]:
 					continue
 				run.set_route([before, after])
 				var seam := floori(Road.z_for_lap(2) / Section.CHUNK)
@@ -159,6 +160,10 @@ func _initialize() -> void:
 		run.start_giant_debug("flamingo", 27)
 		var flamingo_chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
 		for index in range(flamingo_chunk - 1, flamingo_chunk + 2):
+			_audit_section(run, index, {}, true)
+		run.start_giant_debug("elephant", 27)
+		var elephant_chunk := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)
+		for index in range(elephant_chunk - 1, elephant_chunk + 2):
 			_audit_section(run, index, {}, true)
 		run.start_giant_debug("salamander", 27)
 		var cliff := floori(Run.Giants.center_z(run.road_lap()) / Section.CHUNK)

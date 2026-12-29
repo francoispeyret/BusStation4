@@ -5,10 +5,11 @@ extends RefCounted
 const Road = preload("res://arcade/road.gd")
 const Median := preload("res://arcade/median.gd")
 const Salines := preload("res://view/biomes/salines.gd")
-const NAMES := {"salines":"Salines roses", "hills":"Collines", "flowers":"Prairies fleuries", "village":"Village", "forest":"Forêt", "mesa":"Mésa",
+const NAMES := {"savanna":"Savane des baobabs", "salines":"Salines roses", "hills":"Collines", "flowers":"Prairies fleuries", "village":"Village", "forest":"Forêt", "mesa":"Mésa",
 	"desert":"Désert", "beach":"Plage", "bridge":"Pont", "city":"Grande ville", "snow":"Neige", "canyon":"Canyon", "caldera":"Caldeira", "geode":"Géode"}
 ## Pigment de base, ombre colorée et glacis clair de chaque paysage.
 const PIGMENTS := {
+	"savanna": [Color("#e9ad45"), Color("#b36138"), Color("#ffe177")],
 	"salines": [Color("#f8dacd"), Color("#b399c8"), Color("#fff9e6")],
 	"hills": [Color("#829856"), Color("#32725f"), Color("#e1b45e")],
 	"flowers": [Color("#87af56"), Color("#32795e"), Color("#e6c46c")],
@@ -23,7 +24,7 @@ const PIGMENTS := {
 	"city": [Color("#9197a1"), Color("#625a73"), Color("#bdb1b5")],
 	"snow": [Color("#c6dce1"), Color("#7697b4"), Color("#f5edde")],
 }
-const VERGE := {"salines":Color("#f4d6ce"), "geode":Color("#554a74"), "caldera":Color("#857997"), "hills":Color("#a7aa72"), "flowers":Color("#aabb68"), "village":Color("#cbb89c"),
+const VERGE := {"savanna":Color("#de9555"), "salines":Color("#f4d6ce"), "geode":Color("#554a74"), "caldera":Color("#857997"), "hills":Color("#a7aa72"), "flowers":Color("#aabb68"), "village":Color("#cbb89c"),
 	"forest":Color("#89936c"), "mesa":Color("#d8a47f"), "canyon":Color("#df9d69"),
 	"desert":Color("#e3bf8e"), "beach":Color("#ddbb91"), "bridge":Color("#a7b9b8"), "city":Color("#b9b3b8"), "snow":Color("#dbe7e9")}
 const SHOULDER := {"village":6.0, "bridge":4.33, "city":6.90, "snow":1.16}
@@ -181,6 +182,10 @@ static func height(biome: String, x: float, z: float, transition: Transition = n
 		"salines":
 			var shore := shore_distance(biome, x, z, null, transition)
 			h = _shore_height(-shore, WATER_LEVELS.salines, 0.0, 0.25, 0.44)
+		"savanna":
+			var plain := 1.34 + 0.77 * sin(0.038 * z + 0.028 * x) + 0.35 * cos(0.13 * z)
+			h = smoothstep(13.0, 61.0, absf(x)) * plain
+			h += smoothstep(75.0, 167.0, absf(x)) * (3.4 + 2.2 * sin(z * 0.022))
 		"mesa":
 			var terrace := smoothstep(10, 28, absf(x)) * (4.4 + 2.7 * sin(x * 0.083 + z * 0.025))
 			var rise := terrace + smoothstep(27, 45, absf(x)) * (4.5 + 2.2 * cos(x * 0.032 - z * 0.033))
@@ -306,6 +311,8 @@ static func surface(biome: String, x: float, z: float, normal := Vector3.UP, fle
 			if water:
 				var tint := Salines.color_at(x, z, shoreline)
 				return _water(tint, tint.lightened(0.13), fleck, fleck)
+		"savanna":
+			glaze += 0.16 * sin(0.42 * x + 0.11 * z) + wind(x, z) * 0.18
 		"mesa":
 			if shoreline:
 				var distance: float = shoreline.shore_distance(x, z)

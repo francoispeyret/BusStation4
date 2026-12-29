@@ -63,6 +63,21 @@ func _line(value: String, pos: Vector2, height: int, color: Color, align := HORI
 
 
 const PIXELS := {
+	"elephant": [
+		"......DDDDDDDD........",
+		"....DDBBBBBBBBD.......",
+		".DDDBBBDDDDBBBBBD.....",
+		"DBBBBBBDLLLDBBBDD.....",
+		"DBBBBDDLLLLDBBKBD.....",
+		"DBBBBDDLLLLDBBBBDD....",
+		"DBBBBDDLDLDBBBYDBD....",
+		"DBBBBBDDDDBWWY.BBD....",
+		"DBBBBBDDBBBBY..BDD....",
+		".DBBDDBDDBBD...DDA....",
+		".DBBD.DBDBBD...AA.A...",
+		".DLLD.DDDLLD..A.A..A..",
+		"...............A..A...",
+	],
 	"flamingo": [
 		"......RRRRRR......",
 		".....RWWWRYKR.....",

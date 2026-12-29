@@ -68,6 +68,8 @@ func check_giant_scenery() -> void:
 						_check_hen(plot, center)
 					elif giant.id == "flamingo":
 						_check_flamingo(plot, center)
+					elif giant.id == "elephant":
+						_check_elephant(plot, center)
 					elif giant.id == "butterfly":
 						_check_butterfly(plot, center)
 				var ram := plot.get_node_or_null("Bélier") as Node3D
@@ -473,3 +475,43 @@ func _check_flamingo(plot: Section.Population, center: float) -> void:
 	_check(SkeletonCheck.poses(bird._rig) == rest, "Le Flamant conserve sa pose en animations réduites")
 	bird.sample(3.4, false)
 	_check(SkeletonCheck.poses(bird._rig) == pose, "La pose du Flamant se reconstruit au temps de la course")
+
+
+func _check_elephant(plot: Section.Population, center: float) -> void:
+	const Plain := preload("res://view/giants/elephant_plain.gd")
+	var site := plot.grid.giant_site as Plain
+	var elephant := site.elephant
+	_check(elephant != null and absf(plot.start - elephant.position.z - center) < 0.001,
+		"L’Éléphant arrive au milieu de la Savane")
+	if not elephant:
+		return
+	var rig := elephant._rig
+	var skin := rig.get_node("Body") as MeshInstance3D
+	_check_facets(skin.mesh, "L’Éléphant")
+	_check(elephant.get_node("JeuneBaobab").position == elephant.PLANT, "La trompe vise le plant")
+	var first := elephant._spout_at(0.0).origin
+	for t: float in [0.0, 1.3, 3.4]:
+		plot.animate(t, false)
+		var nozzle := Transform3D.IDENTITY
+		for bone in elephant._chain:
+			nozzle = nozzle * rig.get_bone_pose(bone)
+		var spout := elephant._spout_at(t)
+		_check(spout.is_equal_approx(nozzle) and (t == 0.0 or first.distance_to(nozzle.origin) > 0.5),
+			"La pluie part du repère animé WaterOrigin")
+		var leaves := elephant._flight(nozzle.origin, elephant.PLANT, 0.83) - elephant.PLANT
+		_check(leaves.y > 5.2 and leaves.y < 6.0 and Vector2(leaves.x, leaves.z).length() < 1.0
+			and elephant._flight(nozzle.origin, elephant.PLANT, elephant.FALL).is_equal_approx(elephant.PLANT),
+			"Le jet traverse les feuilles avant de toucher la terre")
+		var feet := {}
+		for point in SkeletonCheck.vertices_at_pose(skin, rig, Transform3D.IDENTITY):
+			if point.y < 0.08:
+				var p := elephant.transform * point
+				var z := plot.start - p.z
+				var offset := Section.Terrain.base_offset(p.x - Road.road_x(z), plot.run)
+				if absf(site.height(0.0, offset, z) - p.y) < 0.06:
+					feet[Vector2(signf(point.x + 8.0), signf(point.z))] = true
+		_check(feet.size() == 4, "Les quatre pieds conservent leur appui sur la plaine")
+	plot.animate(0.0, false)
+	var pose := SkeletonCheck.poses(rig)
+	plot.animate(3.0, true)
+	_check(pose == SkeletonCheck.poses(rig), "Les animations réduites figent la pose d’arrosage")
