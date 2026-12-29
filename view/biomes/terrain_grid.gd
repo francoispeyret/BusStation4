@@ -209,6 +209,11 @@ func _height_in_row(point: Vector2, band: int, from: float, to: float) -> float:
 			return h
 	return INF
 
+func drivable_edge(z: float) -> float:
+	if median_rows.is_empty():
+		return run.drivable_half_width
+	return Median.drivable_edge(run, Median.factor(run, z))
+
 func _paving_height(x: float, z: float, biome: String, center: float) -> float:
 	var lateral := absf(x - center)
 	if biome == "city":
@@ -239,7 +244,7 @@ func _paving_height(x: float, z: float, biome: String, center: float) -> float:
 			if village.square(side) and local >= Village.SQUARE_FROM and local <= Village.SQUARE_TO \
 					and lateral <= run.drivable_half_width + Village.SQUARE_DEPTH:
 				return Village.WALK_TOP
-	if lateral <= run.drivable_half_width and not median_rows.is_empty():
+	if not median_rows.is_empty() and lateral <= Median.DRIVABLE_EDGE and lateral <= drivable_edge(z):
 		return road_height(x - center, z, run)
 	return _road_strip_height(lateral, biome, run)
 
@@ -257,14 +262,14 @@ static func road_height(offset: float, z: float, course) -> float:
 	var lateral := absf(offset)
 	if lateral >= Median.INNER_EDGE and lateral <= course.road_half_width:
 		return 0.0
-	if lateral > course.drivable_half_width:
-		return Terrain.height_at(offset, z, course)
 	var median := Median.factor(course, z)
+	if lateral > Median.drivable_edge(course, median):
+		return Terrain.height_at(offset, z, course)
 	if lateral < Median.HALF_WIDTH * median:
 		return MEDIAN_Y * median
 	if lateral < Median.INNER_EDGE * median:
 		return SHOULDER_Y
-	if lateral <= course.road_half_width + Median.WIDENING * median:
+	if lateral <= Median.road_edge(course, median):
 		return 0.0
 	var split := Toll.fork(z - course.toll_z_at(z))
 	if split > 0.0:

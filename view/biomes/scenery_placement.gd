@@ -121,7 +121,7 @@ func _valid_extent(kind: String, biome: String, swept: AABB, support: Support, r
 		var near := relative.x if moving else swept.position.x - road_x
 		var far := relative.y if moving else swept.end.x - road_x
 		var lateral := 0.0 if near < 0.0 and far > 0.0 else minf(absf(near), absf(far))
-		if support != Support.DECK and lateral < ground.run.drivable_half_width + 0.13:
+		if support != Support.DECK and lateral < ground.drivable_edge(z) + 0.13:
 			return false
 		if kind != "bridge_pier" and lateral < ground.run.drivable_half_width + 7.0:
 			var gate_z: float = ground.run.toll_z_at(z)

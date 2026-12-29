@@ -59,10 +59,10 @@ func request_dodge(direction: int) -> void:
 			or run.speed <= 0.0 or run.slip > 0.0 or run.balloon_elapsed >= 0.0
 			or run.alien_transport_active() or run._stop_sign_remaining > 0.0):
 		return
-	var split := Median.factor(run, run.road_z)
-	var room := Median.lane(run.lanes.back(), split) - side * run.lane_x
-	if split > 0.0 and side * run.lane_x < 0.0:
-		room = absf(run.lane_x) - Median.lane(1.0, split)
+	var relative := Median.relative_metres(run, Road.metres_at_z(run.road_z), Median.REAR_CLEARANCE)
+	var room := _outer_lane(run, relative) - side * run.lane_x
+	if Median.divided(relative) and side * run.lane_x < 0.0:
+		room = absf(run.lane_x) - Median.lane(1.0, Median.shape(relative))
 	if room <= 0.0 or is_zero_approx(room):
 		return
 	var width := 1.0
@@ -168,7 +168,8 @@ func steering_motion(path: float, dt: float, command: float, remaining_slip: flo
 		# La commande déplace le bus par rapport à la route. Le relâchement
 		# garde le décalage choisi, sans avoir à contre-braquer.
 		var travel := minf(PLACEMENT_SPEED * dt, path * tan(MAX_HEADING)) * grip
-		var edge := Median.lane(run.lanes.back(), Median.factor(run, run.road_z)) * LANE_WIDTH
+		var relative := Median.relative_metres(run, Road.metres_at_z(run.road_z))
+		var edge := _outer_lane(run, relative) * LANE_WIDTH
 		var offset := run.lane_x * LANE_WIDTH
 		var target := clampf(offset + command * travel, -edge, edge)
 		# Revenir progressivement sur la chaussée après une glissade ou une poussée.
@@ -223,8 +224,20 @@ func drive(forward_metres: float, lateral_metres: float, dt: float, reference_z:
 	return run.road_z - previous_z
 
 
+static func _merging_solo(run: Run, relative: float) -> bool:
+	return run.lanes == LANES and relative + REAR_AXLE_Z + WHEELBASE > Median.LENGTH - Median.TRANSITION
+
+
+static func _outer_lane(run: Run, relative: float) -> float:
+	var split := Median.shape(relative)
+	if _merging_solo(run, relative):
+		# La voie supplémentaire du solo disparaît à hauteur de l’essieu avant.
+		return Median.lane(1.0, split) + Median.shape(relative + REAR_AXLE_Z + WHEELBASE)
+	return Median.road_edge(run, split) / LANE_WIDTH - 0.5
+
+
 func _branch_side(previous_lane: float) -> float:
-	if previous_lane != 0.0:
+	if not is_zero_approx(previous_lane):
 		return signf(previous_lane)
 	if _input != 0.0:
 		return signf(_input)
@@ -235,8 +248,8 @@ func median_contact_limit(path: float, placement: float) -> float:
 	var run := current_run()
 	var depth := clampf(run.depth_offset + placement, 0.0, _max_depth_offset) - run.depth_offset
 	var metres := Road.metres_at_z(run.road_z) + path + depth
-	var relative := Median.relative_metres(run, metres, Median.APPROACH)
-	if relative <= -Median.APPROACH or relative >= Median.LENGTH + Median.REAR_CLEARANCE:
+	var relative := Median.relative_metres(run, metres, Median.REAR_CLEARANCE)
+	if not Median.divided(relative):
 		return 0.0
 	# Au contact, les deux caisses s’alignent sur la tangente de la route.
 	var slope := road_slope(Road.z_at_distance(metres))
@@ -249,24 +262,27 @@ func median_contact_limit(path: float, placement: float) -> float:
 ## Le signe du décalage identifie la branche, y compris à la reprise d’une course.
 func guide_median(previous_lane: float, dt: float, previous_z := INF) -> void:
 	var run := current_run()
-	var relative := Median.relative_metres(run, Road.metres_at_z(run.road_z), Median.APPROACH)
-	if relative <= -Median.APPROACH or relative >= Median.LENGTH + Median.REAR_CLEARANCE:
+	var relative := Median.relative_metres(run, Road.metres_at_z(run.road_z), Median.REAR_CLEARANCE)
+	if not Median.divided(relative):
 		return
 	var side := _branch_side(previous_lane)
-	var split := Median.shape(relative)
 	var offset := side * run.lane_x * LANE_WIDTH
 	var angle := run.heading
 	var span := BUS_HALF_WIDTH * absf(cos(angle)) + BUS_HALF_LENGTH * absf(sin(angle))
 	var inner := Median.clearance(relative, span / cos(atan(road_slope(run.road_z))))
-	if run.guidance_enabled and run.slip == 0.0 and not run.dodging:
+	var guided := run.guidance_enabled and run.slip == 0.0
+	if guided and not run.dodging:
 		# Le guidage suit le centre de la voie choisie, même au retour des voies.
 		if previous_z != INF:
 			var previous := relative + Road.metres_at_z(previous_z) - Road.metres_at_z(run.road_z)
-			offset += Median.WIDENING * (split - Median.shape(previous))
+			offset += Median.HALF_WIDTH * (Median.guidance(relative) - Median.guidance(previous))
 		inner = maxf(inner, Median.inner_lane(relative))
 	elif offset < inner:
 		run.heading *= exp(-10.0 * dt)
 		run.world_heading = atan(road_slope(run.road_z)) + run.heading
+	# Même pendant une esquive en fusée, accompagner la fermeture de la voie supplémentaire.
+	if guided and _merging_solo(run, relative):
+		offset = minf(offset, _outer_lane(run, relative) * LANE_WIDTH)
 	run.lane_x = side * maxf(offset, inner) / LANE_WIDTH
 
 
@@ -274,7 +290,8 @@ func limit_to_roadside(bus_x: float, road_angle: float) -> bool:
 	var run := current_run()
 	var angle := run.world_heading - road_angle
 	var half_span := BUS_HALF_WIDTH * absf(cos(angle)) + BUS_HALF_LENGTH * absf(sin(angle))
-	var limit := run.drivable_half_width - (half_span + 0.16) / cos(road_angle)
+	var edge := Median.drivable_edge(run, Median.factor(run, run.road_z))
+	var limit := edge - (half_span + 0.16) / cos(road_angle)
 	var offset := bus_x - road_x(run.road_z)
 	run.lane_x = clampf(offset, -limit, limit) / LANE_WIDTH
 	return absf(offset) > limit
@@ -303,15 +320,17 @@ func _tire_contact(x: float, z: float, median_start: float) -> float:
 	var run := current_run()
 	var offset := absf(x - road_x(z))
 	var gate := run.toll
-	var split := Toll.fork(z - gate.z) if gate != null else 0.0
-	var plaza := split > 0.0
-	if not plaza and median_start != INF:
-		split = Median.shape(Road.metres_at_z(z) - median_start)
-	var widening := Toll.WIDENING if plaza else Median.WIDENING
-	var beyond := offset - (run.road_half_width + widening * split)
-	if split > 0.0:
-		var inner := Toll.INNER_EDGE if plaza else Median.INNER_EDGE
-		beyond = maxf(beyond, inner * split - offset)
+	var plaza := Toll.fork(z - gate.z) if gate != null else 0.0
+	var beyond := offset - run.road_half_width
+	if plaza > 0.0:
+		beyond = maxf(beyond - Toll.WIDENING * plaza, Toll.INNER_EDGE * plaza - offset)
+	elif median_start != INF:
+		var relative := Road.metres_at_z(z) - median_start
+		var split := Median.shape(relative)
+		beyond = offset - Median.road_edge(run, split)
+		# Ne pas pénaliser les roues qui passent sur la pointe pendant le choix et le guidage.
+		if relative >= Median.TRANSITION and split > 0.0:
+			beyond = maxf(beyond, Median.INNER_EDGE * split - offset)
 	return clampf(0.5 + beyond / TIRE_WIDTH, 0.0, 1.0)
 
 

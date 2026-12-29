@@ -71,6 +71,9 @@ func warp() -> void:
 	for player in players:
 		player.bonuses.record_impact("spell_warp", 0.70)
 		player.motion.end_dodge()
+		if player.lanes == LANES and Median.factor(player, player.road_z) > 0.0:
+			# Depuis la voie extérieure, le saut de 100 m rejoint la route à trois voies.
+			player.lane_x = clampf(player.lane_x, LANES.front(), LANES.back())
 		player.road_z = player._road_z_at_course(reference)
 		for effect: Dictionary in player.epics.values():
 			EpicSpell.rebase(effect, WARP_METRES)

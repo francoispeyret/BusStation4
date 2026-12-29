@@ -65,7 +65,7 @@ func append_to(plot) -> void:
 
 
 func _bank(plot, z: int) -> PackedVector3Array:
-	var edge: float = plot.run.drivable_half_width + Median.WIDENING * Median.factor(plot.run, z)
+	var edge := Median.road_edge(plot.run, Median.factor(plot.run, z)) + Road.LANE_WIDTH
 	var x := Road.road_x(z) + side * (edge + 2.85 + 0.84 * sin(z * 0.151) + 0.36 * cos(z * 0.29))
 	var taper := smoothstep(0.0, 8.0, minf(z - start, end - z))
 	var radius := taper * (1.04 + 0.19 * cos(z * 0.23))

@@ -218,11 +218,14 @@ func _fill_approach(metres: float, limit: float, marker: int) -> void:
 
 func _fill_median(start: float) -> void:
 	var run := current_run()
-	var wide := run.lanes.size() == 5
-	var first_side := -1.0 if _placement_rng.randi() % 2 == 0 else 1.0
-	var bonus_lane := 2.0 if wide and _placement_rng.randi() % 2 == 0 else 1.0
-	# Les deux rangées alternent bonus et obstacle, hors des raccords. En coop,
-	# la voie du bonus reste libre sur toute la longueur de chaque branche.
+	var solo := run.lanes == LANES
+	# En solo, tirer le côté et la voie ensemble pour conserver la suite du parcours.
+	var layout := _placement_rng.randi()
+	var first_side := -1.0 if layout % 2 == 0 else 1.0
+	var lane_roll := layout >> 1 if solo else _placement_rng.randi()
+	var bonus_lane := 2.0 if lane_roll % 2 == 0 else 1.0
+	# Les deux rangées alternent bonus et obstacle, hors des raccords.
+	# La voie du bonus reste libre sur toute la longueur de chaque branche.
 	var inset := Median.TRANSITION + RoadHazards.CONTACT_RANGE
 	for i in 2:
 		var offset := inset if i == 0 else Median.LENGTH - inset
@@ -232,14 +235,13 @@ func _fill_median(start: float) -> void:
 		var side := first_side if i == 0 else -first_side
 		var factor := Median.shape(offset)
 		_add_path_loot(Median.lane(side * bonus_lane, factor), z)
-		if wide:
-			var hazard := "barrier" if _placement_rng.randi() % 2 == 0 else "pothole"
-			add_object(Median.lane(-side * (3.0 - bonus_lane), factor), z, hazard, {"narrow": true})
+		# Les cônes et cartons du solo restent franchissables sans perdre de cœur.
+		var hazard: String
+		if solo:
+			hazard = RoadHazards.DELIVERY_BOX if run._road_items and _placement_rng.randi() % 2 == 0 else "cone"
 		else:
-			# La voie unique reste libre, même avec le guidage activé.
-			var edge := Median.lane(-side, factor) - side * 0.55
-			var hazard := RoadHazards.DELIVERY_BOX if run._road_items and _placement_rng.randi() % 2 == 0 else "cone"
-			add_object(edge, z, hazard, {"shoulder": true, "narrow": true})
+			hazard = "barrier" if _placement_rng.randi() % 2 == 0 else "pothole"
+		add_object(Median.lane(-side * (3.0 - bonus_lane), factor), z, hazard, {"narrow": true})
 
 
 func place_pattern(layout: PackedStringArray, offsets: PackedFloat64Array, start: float, marker: int,

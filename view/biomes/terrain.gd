@@ -377,7 +377,7 @@ static func asphalt_color(biome: String) -> Color:
 
 static func shoulder_fraction(offset: float, run, split := 0.0) -> float:
 	# Le fondu du shader se mesure en largeurs de voie depuis le bord extérieur.
-	return (absf(offset) - run.road_half_width - Median.WIDENING * split) / Road.LANE_WIDTH
+	return (absf(offset) - Median.road_edge(run, split)) / Road.LANE_WIDTH
 
 static func shoulder_color_at(offset: float, z: float, run) -> Color:
 	var biome := biome_at(z, run)

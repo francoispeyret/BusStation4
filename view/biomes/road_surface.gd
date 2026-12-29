@@ -130,7 +130,7 @@ func _road(a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 func _median_road(a: Vector3, b: Vector3, z: int, split: Vector2, run, theme: String) -> void:
 	var bank := split * Median.HALF_WIDTH
 	var inner := split * Median.INNER_EDGE
-	var outer: Vector2 = Vector2.ONE * run.road_half_width + split * Median.WIDENING
+	var outer := Vector2(Median.road_edge(run, split.x), Median.road_edge(run, split.y))
 	var top := split * TerrainGrid.MEDIAN_Y
 	var shoulder := Vector2.ONE * TerrainGrid.SHOULDER_Y
 	var turf := Terrain.surface(theme, 0.0, z, Vector3.UP, TerrainGrid.sample(0, z, 913))
@@ -145,8 +145,8 @@ func _median_road(a: Vector3, b: Vector3, z: int, split: Vector2, run, theme: St
 			paint, EDGE_COLOR, Finish.MARKING)
 		_tapered_strip(a, b, side * (outer - Vector2.ONE * 0.235), side * (outer - Vector2.ONE * 0.125),
 			paint, EDGE_COLOR, Finish.MARKING)
-		if run.lanes.size() == 5 and z % 12 == 0:
-			# Les voies extérieures de la coop conservent leur largeur jusque dans le raccord.
+		if z % 12 == 0:
+			# Les pointillés suivent le bord extérieur jusque dans le raccord.
 			var dash := outer - Vector2.ONE * Road.LANE_WIDTH
 			var fraction := 3.7 / TerrainGrid.STEP
 			dash.y = lerpf(dash.x, dash.y, fraction)

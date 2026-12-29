@@ -15,11 +15,14 @@ var failures := 0
 func _initialize() -> void:
 	_check_layout()
 	_check_objects()
+	_check_late_choice()
 	_check_driving()
+	_check_outer_lane()
+	_check_merge_dodge()
 	_check_coop()
 	_check_shared_branch()
 	if failures == 0:
-		print("Terre-plein vérifié sur 100 m, guidage, accotements, esquives, téléportation et reprise coop.")
+		print("Terre-plein vérifié sur 100 m, choix tardif, deux voies par branche, esquives et reprise solo et coop.")
 	quit(0 if failures == 0 else 1)
 
 
@@ -72,14 +75,18 @@ func _check_objects() -> void:
 					continue
 				var side := signf(item.lane)
 				var offset := absf(item.lane) * Road.LANE_WIDTH
-				_check(split == 1.0 and offset > Median.INNER_EDGE and offset < run.drivable_half_width,
+				_check(split == 1.0 and offset > Median.INNER_EDGE and offset < Median.OUTER_EDGE,
 					"Les objets se trouvent sur les branches, hors des raccords")
 				if item.has("pickup_type"):
 					bonuses[side] = item.lane
 				else:
+					var kinds := ["barrier", "pothole"] if wide else ["cone", Run.RoadHazards.DELIVERY_BOX]
+					_check(item.type in kinds and not item.get("shoulder", false),
+						"Chaque mode garde ses obstacles, sur la chaussée")
 					hazards[side] = item.lane
 			for side: float in [-1.0, 1.0]:
-				_check(bonuses.has(side) and hazards.has(side) and bonuses[side] != hazards[side],
+				_check(bonuses.has(side) and hazards.has(side) and bonuses[side] != hazards[side]
+					and absf(bonuses[side]) in [1.5, 2.5] and absf(hazards[side]) in [1.5, 2.5],
 					"Chaque branche propose un bonus et un obstacle contournable")
 
 
@@ -92,6 +99,34 @@ func _place(run: Run, metres: float, lane: float) -> void:
 	run.spawns._next_road_item_z = INF
 	run._traffic._next_spawn = INF
 	run.motion.update_wheel_contact()
+
+
+func _check_late_choice() -> void:
+	for wide: bool in [false, true]:
+		var run := Run.new(false, false, wide)
+		for side: int in [-1, 1]:
+			run.start(11)
+			_place(run, START + 1.0, -side * 0.25)
+			_check(Median.factor(run, run.road_z) > 0.0 and run.motion.median_contact_limit(1.0, 0.0) == 0.0,
+				"La pointe est visible avant de séparer les deux bus")
+			run.request_dodge(side)
+			_check(run.dodging, "Une esquive peut encore traverser la pointe")
+			for tick in 90:
+				run.step(STEP, 0.0, false)
+				_check(run.shoulder_contact == 0.0, "Aucune pénalité en changeant de branche sur la pointe")
+			_check(is_equal_approx(run.lane_x, side * 1.5), "Le pilote choisit sa branche après la pointe")
+			_place(run, START + 7.5, -side * 0.01)
+			run.step(STEP, side, false)
+			_check(run.lane_x * side > 0.0, "Le braquage reste libre pendant les huit premiers mètres")
+			for tick in 80:
+				run.step(STEP, -side if tick > 1 else 0.0, false)
+				_check(run.lane_x * side > 0.0, "La branche reste choisie après les huit premiers mètres")
+			_place(run, START + 4.0, -side * 0.1)
+			run.guidance_enabled = false
+			run.request_dodge(side)
+			for tick in 18:
+				run.step(STEP, 0.0, false)
+			_check(run.lane_x * side > 0.0, "Sans guidage, une esquive tardive peut aussi franchir la pointe")
 
 
 func _check_driving() -> void:
@@ -108,7 +143,7 @@ func _check_driving() -> void:
 				_check(is_equal_approx(run.lane_x, side * 1.5), "Le guidage suit la branche choisie")
 		_check(is_equal_approx(run.lane_x, side), "Retour sur la voie ordinaire")
 	for side: float in [-1.0, 1.0]:
-		for offset: float in [1.1, 1.9]:
+		for offset: float in [1.1, 2.9]:
 			_place(run, START + 50.0, side * offset)
 			_check(run.shoulder_contact > 0.0, "Les deux accotements de chaque branche ralentissent le bus")
 		_place(run, START - 50.0, side)
@@ -123,6 +158,59 @@ func _check_driving() -> void:
 		_place(run, START + 104.0, -side * 0.01)
 		run.motion.guide_median(side * 0.01, STEP)
 		_check(run.lane_x * side < 0.0, "Le bus peut traverser le centre dès que son arrière est dégagé")
+
+
+func _check_outer_lane() -> void:
+	var run := Run.new(false, false)
+	for side: int in [-1, 1]:
+		run.start(11)
+		_place(run, START + 32.0, side * 1.5)
+		run.request_dodge(side)
+		for tick in 20:
+			run.step(STEP, 0.0, false)
+		_check(is_equal_approx(run.lane_x, side * 2.5) and run.shoulder_contact == 0.0,
+			"La voie extérieure est accessible par esquive en solo")
+		var resumed := Snapshot.decode(Snapshot.encode(run))
+		_check(resumed != null and resumed.lane_x == run.lane_x, "Reprise solo sur la voie extérieure")
+		run.transport.warp()
+		_check(is_equal_approx(run.lane_x, side), "Le warp depuis la voie extérieure rejoint les trois voies")
+		if resumed == null:
+			continue
+		resumed.speed = Run.ROCKET_SPEED
+		resumed.rocket_remaining = 100.0
+		for tick in 52:
+			resumed.step(STEP, 0.0, false)
+			_check(resumed.shoulder_contact == 0.0, "Retour de la voie extérieure sans toucher l’accotement")
+		_check(is_equal_approx(resumed.lane_x, side), "Retour guidé sur les trois voies à 300 km/h")
+	# Dans le virage du tour 12, maintenir la direction pendant le rabattement.
+	run.start_level_test(11, 27)
+	var start := Median.start_metres(run, 12)
+	_check(is_finite(start), "Le virage comporte un terre-plein")
+	if is_finite(start):
+		_place(run, start + 70.0, 2.5)
+		for tick in 105:
+			run.step(STEP, 1.0, false)
+			_check(run.shoulder_contact == 0.0, "L’essieu avant suit le raccord extérieur en virage")
+
+
+func _check_merge_dodge() -> void:
+	var run := Run.new(false, false)
+	for side: int in [-1, 1]:
+		run.start(11)
+		_place(run, START + 40.0, side * 1.5)
+		run.damage.bump_from(side * 1.5, 1, true)
+		for tick in 20:
+			run.step(STEP, 0.0, false)
+		_check(is_equal_approx(run.lane_x, side * 2.5), "Le rebond vise la voie libre de la branche")
+		_place(run, START + 74.0, side * 1.5)
+		run.speed = Run.ROCKET_SPEED
+		run.rocket_remaining = 100.0
+		run.request_dodge(side)
+		for tick in 24:
+			var previous := run.lane_x
+			run.step(STEP, 0.0, false)
+			_check(absf(run.lane_x - previous) < 0.2, "Le raccord reste progressif pendant une esquive en fusée")
+		_check(is_equal_approx(run.lane_x, side), "L’esquive accompagne le retour à trois voies")
 
 
 func _check_coop() -> void:

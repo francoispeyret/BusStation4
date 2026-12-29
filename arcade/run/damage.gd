@@ -52,9 +52,13 @@ func bump_from(obstacle_lane: float, obstacle_id: int, vehicle := false) -> void
 	if direction == 0.0:
 		direction = 1.0 if obstacle_id % 2 != 0 else -1.0
 	var road_angle := atan(road_slope(run.road_z))
-	var limit := run.road_half_width - (BUS_HALF_WIDTH + 0.16) / cos(road_angle)
+	var split := Median.factor(run, run.road_z)
+	var limit := Median.road_edge(run, split) - (BUS_HALF_WIDTH + 0.16) / cos(road_angle)
+	var inner := run.motion.median_contact_limit(0.0, 0.0)
 	for side: float in [direction, -direction]:
 		var destination := run.lane_x + side
+		if inner != 0.0 and signf(inner) * destination * LANE_WIDTH < absf(inner) - 0.0001:
+			continue
 		if absf(destination) * LANE_WIDTH > limit or _teammate_blocks_bump(destination):
 			continue
 		# Le rebond impose une voie sans consommer la récupération du pilote.
