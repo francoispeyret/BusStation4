@@ -5,7 +5,7 @@ const PICKUP_POINTS := {"boost": 105, "ticket": 126, "spring": 53, "shock_absorb
 	Run.AttackSpell.SAW: 53, Run.AttackSpell.EAGLE: 53, Run.Surfer.BALL: 53,
 	"warp": 53, "super_spring": 53, "super_shield": 53, "jump": 53, "double_jump": 53,
 	"magnet": 53, "super_magnet": 53, "bike": 53, "super_bike": 53, "super_saw": 53,
-	"super_eagle": 53, "mega_eagle": 53}
+	"super_eagle": 53, "mega_eagle": 53, "hen": 53, "super_hen": 53}
 
 
 func check_pickups() -> void:

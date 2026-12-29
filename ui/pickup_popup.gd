@@ -28,6 +28,7 @@ const ICONS := {
 	"magnet": preload("res://assets/pickups/magnet.webp"),
 	"super_bike": preload("res://assets/pickups/super_bike.webp"),
 	"super_eagle": preload("res://assets/pickups/super_eagle.webp"),
+	"hen": preload("res://assets/pickups/hen.svg"),
 	"super_shield": preload("res://assets/pickups/super_shield.webp"),
 	"snowflake": preload("res://assets/pickups/snowflake.webp"),
 	"alien": preload("res://assets/pickups/alien.webp"),
@@ -35,6 +36,8 @@ const ICONS := {
 	"super_saw": preload("res://assets/pickups/super_saw.webp"),
 	"rocket": preload("res://assets/pickups/rocket.webp"),
 	"mega_eagle": preload("res://assets/pickups/mega_eagle.webp"),
+	"super_hen": preload("res://assets/pickups/super_hen.svg"),
+	"mega_hen": preload("res://assets/pickups/mega_hen.svg"),
 	"ultra_eagle": preload("res://assets/pickups/ultra_eagle.webp"),
 	"giga_eagle": preload("res://assets/pickups/giga_eagle.webp"),
 	"ultra_ram": preload("res://assets/pickups/ultra_ram.webp"),
@@ -98,7 +101,7 @@ func pending_notices() -> Array[Dictionary]:
 func enqueue(kind: String, rarity := "", message := "", scored := false) -> bool:
 	if not ICONS.has(kind):
 		return false
-	if not rarity.is_empty() and (not Reveal.COLORS.has(rarity) or kind not in Reveal.TILES):
+	if not rarity.is_empty() and (not Reveal.COLORS.has(rarity) or not Reveal.has_mask(kind)):
 		return false
 	var cue := kind if rarity.is_empty() else "airstyle_" + rarity
 	_queue.append({"kind": kind, "cue": cue, "rarity": rarity, "message": message, "scored": scored,

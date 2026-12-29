@@ -44,7 +44,7 @@ func check_objects(travel: float) -> void:
 		var local_z: float = object.z + delta
 		# La boule de Jackie se révèle au loin, avant les tests de collision.
 		if local_z > RoadHazards.CONTACT_RANGE or run.has_passed_object(object) or object.has("impact") \
-				or object.get("collected", false) or run.health <= 0.0 or run.alien_transport_active():
+				or object.get("collected", false) or object.has("flight") or run.health <= 0.0 or run.alien_transport_active():
 			continue
 		var reach := RoadHazards.CONTACT_RANGE if RoadHazards.DEFINITIONS.has(object.type) else 4.5
 		if local_z <= reach and run.bonuses.snowplow_at(run.road_z + local_z, object.lane) == null:
@@ -69,7 +69,7 @@ func prune(keep_rear := true) -> void:
 		var object := run._objects[index]
 		if run.road_z + object.z > rear_z and not object.get("collected", false):
 			var plow = run.bonuses.snowplow_at(run.road_z + object.z, object.lane) if plowing else null
-			if plow == null:
+			if plow == null or object.has("flight"):
 				if kept != index:
 					run._objects[kept] = object
 				kept += 1
@@ -194,11 +194,11 @@ func _encounter_road_hazard(object: Dictionary, definition: Dictionary) -> void:
 
 func encounter(object: Dictionary) -> void:
 	var run := current_run()
-	var type: String = object.type
+	var type: String = object.get("egg_reward", object.type)
 	var is_spell: bool = object.get("pickup_type", _pickup_type(type)) == "spell"
 	if is_spell and run.spell_queue.size() >= run.spell_capacity():
 		return
-	if run._road_items and run.boss == null and LOOT_WEIGHTS.has(type) and not object.has("supply"):
+	if run._road_items and run.boss == null and LOOT_WEIGHTS.has(object.type) and not object.has("supply"):
 		run.world_driver().spawns.collected(type, run.road_z)
 	if is_spell:
 		if run.store_spell(type):

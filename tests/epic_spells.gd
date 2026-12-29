@@ -72,7 +72,7 @@ func _drive(run: Run, frames: int) -> void:
 
 func _lifetimes() -> void:
 	var durations := {"ultra_ram": 4, "ultra_turtle": 6, "ultra_rabbit": 10, "ultra_cat": 6,
-		"ultra_fennec": 5, "ultra_moth": 10, "ultra_butterfly": 10, "ultra_whale": 3, "giga_eagle": 5}
+		"ultra_fennec": 5, "ultra_moth": 10, "ultra_butterfly": 10, "ultra_whale": 3, "giga_eagle": 5, "mega_hen": 10}
 	for kind: String in durations:
 		var run := _solo(kind)
 		run.spawns.add_object(0, 35, "barrier")

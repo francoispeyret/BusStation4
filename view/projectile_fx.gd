@@ -143,7 +143,7 @@ func impact(hit: Dictionary, age: float, road_z: float, camera: Camera3D) -> voi
 	var t: float = age / hit.duration
 	if t < 0.0 or t >= 1.0:
 		return
-	var color: Color = COLORS.get(hit.spell, Color.WHITE)
+	var color: Color = COLORS.get(hit.spell, Items.PICKUP_COLORS.get(hit.spell, Color.WHITE))
 	var lane: float = (hit.x - Attack.Road.road_x(hit.z)) / Attack.Road.LANE_WIDTH
 	var pose := BossActor.road_pose(road_z, lane, hit.z - road_z, hit.height + 0.08, camera)
 	var radius: float = hit.strength * (1.0 - (1.0 - t) * (1.0 - t)) * 4.0

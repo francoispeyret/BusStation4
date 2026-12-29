@@ -22,7 +22,7 @@ func sweep(effect: Dictionary) -> void:
 	effect.x = road_x(run.road_z) + run.lane_x * LANE_WIDTH
 	effect.z = run.road_z
 	for item: Dictionary in driver._objects:
-		if item.get("collected", false) or item.has("impact"):
+		if item.get("collected", false) or item.has("impact") or item.has("flight"):
 			continue
 		var pickup := is_pickup(item.type)
 		if not pickup and (not charged or (run.boss != null and run.boss.pickup_footprints.has(item.type))):
@@ -51,7 +51,7 @@ func sweep(effect: Dictionary) -> void:
 			var recipient = players[index]
 			if item.get("spell_owner", recipient.player_index) != recipient.player_index:
 				continue
-			if item.type in SPELLS and recipient.spell_queue.size() >= recipient.spell_capacity():
+			if item.get("egg_reward", item.type) in SPELLS and recipient.spell_queue.size() >= recipient.spell_capacity():
 				continue
 			capture.motion.recipient = recipient.player_index
 			recipient.contacts.encounter(item)

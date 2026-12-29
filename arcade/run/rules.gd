@@ -15,6 +15,7 @@ const Toll := preload("res://arcade/toll.gd")
 const Median := preload("res://arcade/median.gd")
 const RoadHazards := preload("res://arcade/road_hazards.gd")
 const AttackSpell := preload("res://arcade/attack_spell.gd")
+const HenSpell := preload("res://arcade/hen_spell.gd")
 const EpicSpell := preload("res://arcade/epic_spell.gd")
 const TireTracks := preload("res://arcade/tire_tracks.gd")
 const BossEncounter = preload("res://arcade/bosses/encounter.gd")
@@ -123,15 +124,16 @@ const SNOWPLOW_FLIGHT_SECONDS := 1.55
 const MAX_SPELL_CAPACITY := Talents.BASE_SPELL_CAPACITY + Talents.LIMITS.capacity
 const AIRSTYLE_ULTRA_CHANCE := 5
 const ULTRA_SPELLS := [AttackSpell.ULTRA_EAGLE] + EpicSpell.ULTRAS
-const EPIC_SPELLS := ULTRA_SPELLS + [EpicSpell.GIGA]
+const EPIC_REWARDS := ULTRA_SPELLS + [HenSpell.MEGA]
+const EPIC_SPELLS := EPIC_REWARDS + [EpicSpell.GIGA]
 const SPELLS := ["snowflake", "alien", "balloon", "jump", "double_jump", "magnet", "super_magnet", "rocket"] \
-	+ AttackSpell.KINDS + EpicSpell.KINDS
+	+ AttackSpell.KINDS + EpicSpell.KINDS + [HenSpell.HEN, HenSpell.SUPER]
 # Pouvoirs marqués « Oui » dans la colonne AIRSTYLE. Le tirage des figures
 # est indépendant des poids et des délais d’apparition sur la route.
 const AIRSTYLE_REWARDS := {
 	"C": ["spring", "shield", "bumper", AttackSpell.EAGLE, AttackSpell.BIKE, Surfer.BALL, "jump", "balloon"],
-	"U": ["warp", "super_spring", "double_jump", AttackSpell.SAW, "magnet", AttackSpell.SUPER_BIKE, AttackSpell.SUPER_EAGLE],
-	"R": ["super_shield", "snowflake", "alien", "super_magnet", AttackSpell.SUPER_SAW, "rocket", AttackSpell.MEGA_EAGLE],
+	"U": ["warp", "super_spring", "double_jump", AttackSpell.SAW, "magnet", AttackSpell.SUPER_BIKE, AttackSpell.SUPER_EAGLE, HenSpell.HEN],
+	"R": ["super_shield", "snowflake", "alien", "super_magnet", AttackSpell.SUPER_SAW, "rocket", AttackSpell.MEGA_EAGLE, HenSpell.SUPER],
 	"EPIC": EPIC_SPELLS,
 }
 const MAGNET_RADIUS := 2.5 * LANE_WIDTH
@@ -156,7 +158,7 @@ const OIL_SPILL := "oil_spill"
 const RARE_HAZARDS := ["hypnosis", "stop_sign"]
 const RARE_HAZARD_ROLLS := 40
 const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
-# Les ULTRA et le GIGA sont exclusivement attribués à l’atterrissage.
+# Les pouvoirs épiques ne sont jamais posés directement sur la route.
 const LOOT_WEIGHTS := {
 	"boost": 24, "ticket": 20, "spring": 20, "shock_absorber": 12, "repair": 9,
 	"bumper": 7, "shield": 5, "snowflake": 1, "ghost": 3, "balloon": 5, "rocket": 2, "alien": 1,
@@ -165,6 +167,7 @@ const LOOT_WEIGHTS := {
 	"jump": 5, "double_jump": 3, "magnet": 3, "super_magnet": 1,
 	AttackSpell.BIKE: 5, AttackSpell.SUPER_BIKE: 3, AttackSpell.SUPER_EAGLE: 3,
 	AttackSpell.MEGA_EAGLE: 1, AttackSpell.SUPER_SAW: 1,
+	HenSpell.HEN: 3, HenSpell.SUPER: 1,
 }
 const LOOT_COOLDOWN_METRES := 160.0
 const LOOT_COOLDOWN_OVERRIDES := {
@@ -175,6 +178,7 @@ const LOOT_COOLDOWN_OVERRIDES := {
 	"double_jump": 300.0, "magnet": 300.0, "super_magnet": 500.0,
 	AttackSpell.BIKE: 220.0, AttackSpell.SUPER_BIKE: 300.0, AttackSpell.SUPER_EAGLE: 350.0,
 	AttackSpell.MEGA_EAGLE: 520.0, AttackSpell.SUPER_SAW: 500.0,
+	HenSpell.HEN: 300.0, HenSpell.SUPER: 500.0,
 }
 # La prise peut avoir lieu quelques mètres avant ou après la position de l’objet.
 const LOOT_CONTACT_MARGIN := 6.0
@@ -213,6 +217,8 @@ const FOOTPRINTS := {
 	"jump": [0.68, 0.32], "double_jump": [0.68, 0.32], "magnet": [0.73, 0.35], "super_magnet": [0.73, 0.35],
 	AttackSpell.BIKE: [0.82, 0.35], AttackSpell.SUPER_BIKE: [0.82, 0.35], AttackSpell.SUPER_SAW: [0.82, 0.35],
 	AttackSpell.SUPER_EAGLE: [0.78, 0.70], AttackSpell.MEGA_EAGLE: [0.78, 0.70],
+	HenSpell.HEN: [0.72, 0.48], HenSpell.SUPER: [0.72, 0.48],
+	HenSpell.EGG: [0.58, 0.48], HenSpell.MEGA_EGG: [0.58, 0.48],
 }
 const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
 
@@ -245,7 +251,7 @@ static func _loot_cooldown(kind: String) -> float:
 
 
 static func is_pickup(kind: String) -> bool:
-	return LOOT_WEIGHTS.has(kind)
+	return LOOT_WEIGHTS.has(kind) or kind in HenSpell.EGGS
 
 
 static func _pickup_type(kind: String) -> String:

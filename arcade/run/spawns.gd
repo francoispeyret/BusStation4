@@ -63,7 +63,8 @@ func clear_boss_approach() -> void:
 	# Filtrer dans une nouvelle liste pour ne pas modifier celle en cours de lecture.
 	var ahead := limit - run.road_z
 	var before := func(item: Dictionary): return item.get("z") is float and item.z < ahead
-	run._objects = run._objects.filter(before)
+	run._objects = run._objects.filter(func(item: Dictionary):
+		return item.get("type") in HenSpell.EGGS or before.call(item))
 	run._traffic.vehicles = run._traffic.vehicles.filter(before)
 	run._traffic.pattern_queue = run._traffic.pattern_queue.filter(func(plan: Dictionary): return plan.z < limit)
 
@@ -87,18 +88,18 @@ func add_object(lane: float, z: float, type: String, properties: Dictionary = {}
 	if type == Surfer.BALL and not run.boss is Surfer and not run._road_loot_unlocked(type, loot_lap(z)):
 		return false
 	var absolute_z := run.road_z + z
-	if not run.encounters.is_active() and (absolute_z >= run.encounters.road_limit_z()
+	if type not in HenSpell.EGGS and not run.encounters.is_active() and (absolute_z >= run.encounters.road_limit_z()
 			or run.toll_clearway_at(absolute_z) or (not allow_clearway and Road.is_stop_clearway(absolute_z))):
 		return false
 	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}
 	if is_pickup(type):
-		object.pickup_type = _pickup_type(type)
+		object.pickup_type = _pickup_type(properties.get("egg_reward", type))
 	object.merge(properties)
 	if RoadHazards.DEFINITIONS.has(type):
 		var spawn_biome := run.biome_for_lap(Road.lap_at_z(run.road_z + z))
 		object.merge(RoadHazards.appearance(type, spawn_biome, _object_appearance_roll(_object_id)))
 	var plow = run.bonuses.snowplow_at(absolute_z, lane)
-	if plow != null:
+	if plow != null and not object.has("flight"):
 		plow.bonuses.record_snowplowed(object, "objects", run.road_z - plow.road_z)
 	else:
 		run._objects.append(object)
@@ -473,6 +474,12 @@ func clear_objects() -> void:
 
 func valid() -> bool:
 	var run := current_run()
+	for item in run._objects:
+		if item.get("type") in HenSpell.EGGS:
+			if not HenSpell.valid(run, item):
+				return false
+		elif item.has("flight") or item.has("egg_reward"):
+			return false
 	if _rocket_roll_lap < 0 or _recent_patterns.size() > RoadPatterns.HISTORY:
 		return false
 	for index in _recent_patterns:

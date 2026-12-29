@@ -11,11 +11,12 @@ const MODELS := {
 	"ultra_fennec": preload("res://assets/giants/fennec.glb"),
 	"ultra_moth": preload("res://assets/giants/moth.glb"),
 	"ultra_butterfly": preload("res://assets/giants/moth.glb"),
+	"mega_hen": preload("res://assets/giants/hen.glb"),
 }
 const COLORS := {
 	"ultra_ram": Color("#ffac28"), "ultra_whale": Color("#26edff"),
 	"ultra_fennec": Color("#ff8c1a"), "ultra_moth": Color("#aa56ff"),
-	"ultra_butterfly": Color("#1effb2"),
+	"ultra_butterfly": Color("#1effb2"), "mega_hen": Color("#ffcf16"),
 }
 
 const GOLD := Color("#ffe573")
@@ -45,6 +46,9 @@ class Companion extends Node3D:
 		skin.set_shader_parameter("coat", original.albedo_texture)
 		skin.set_shader_parameter("aura", COLORS[kind])
 		skin.set_shader_parameter("daylight_wings", kind == "ultra_butterfly")
+		if kind == "mega_hen":
+			skin.set_shader_parameter("golden_feathers", true)
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh.material_override = skin
 		mesh.extra_cull_margin = 12.0
 		if kind == "ultra_whale":
@@ -116,6 +120,8 @@ func render_run(run, camera: Camera3D, showroom: bool, reduced: bool) -> void:
 						_whale(pose, state, run.road_z, camera, reduced, power)
 					"ultra_fennec":
 						_cyclone(pose, player, state, run.road_z, camera, reduced, power)
+					"mega_hen":
+						_hen(pose, player.player_index, run.time, camera, reduced, 1.0 if reduced else power)
 					_:
 						_wings(pose, player, state, run, camera, reduced, power)
 			if not reduced:
@@ -207,6 +213,60 @@ func _wings(insect: Companion, player, state: Dictionary, run, camera: Camera3D,
 		var point := base * Vector3(x, 0.88 * sin(i + t) - p * p * altitude, -p * (12.0 + 18.0 * sin(i * 4.3)))
 		var color := tint if i % 3 == 0 else (ROSE if night or i % 2 else GOLD)
 		_fx._stamp(Fx.Form.STAR, point, 0.20 + 0.32 * pow(sin(i - t * 4.4), 2), color, (1.0 - p) * power)
+
+
+static func _hen_center(camera: Camera3D, index: int, t: float) -> Vector3:
+	# Garder une place de chaque côté de la jauge de boss, même pendant un saut.
+	var side := -1.0 if index == 0 else 1.0
+	var point := Vector2(0.5 + side * (0.18 + 0.05 * sin(2.1 * t)), 0.17 + 0.012 * sin(5.3 * t))
+	return camera.project_position(camera.get_viewport().get_visible_rect().size * point, 16.0)
+
+
+func _hen(bird: Companion, index: int, time: float, camera: Camera3D, reduced: bool, power: float) -> void:
+	var t := 0.0 if reduced else time
+	var center := _hen_center(camera, index, t)
+	var side := -1.0 if index == 0 else 1.0
+	var flap := sin(t * 15.0)
+	var bank := side * 0.15 * sin(2.1 * t)
+	var pose := Basis.from_euler(Vector3(0.21, -side * 0.63, bank))
+	var axes := camera.global_basis * pose.scaled(Vector3.ONE * 0.096 * power)
+	bird.global_transform = Transform3D(axes, center - axes * Vector3(0, 15, 0))
+	bird.turn("WingLeft", Vector3.BACK, 0.54 * flap - 0.28)
+	bird.turn("WingRight", Vector3.BACK, 0.28 - 0.54 * flap)
+	bird.turn("Head", Vector3.RIGHT, 0.15 + 0.08 * flap)
+	bird.turn("LowerBeak", Vector3.RIGHT, maxf(0.0, 0.18 * sin(2.0 * TAU * t)))
+	_fx._stamp(Fx.Form.HALO, center, 4.1, GOLD, 0.24 * power)
+	if reduced:
+		return
+	for i in 18:
+		var p := fposmod(t * 1.6 + i * 0.618, 1.0)
+		var point := center + camera.global_basis * Vector3(sin(i * 2.4) * (1.7 + p), -2.25 * p, -p)
+		_fx._stamp(Fx.Form.STAR, point, 0.32 * (1.0 - p), ROSE if i % 3 == 0 else GOLD, power)
+
+
+static func fly_egg(prop: MeshInstance3D, egg: Dictionary, run, camera: Camera3D, reduced: bool) -> void:
+	var flight: Dictionary = egg.flight
+	var elapsed: float = run.time - flight.start
+	if elapsed >= flight.duration:
+		return
+	var p := maxf(0.0, elapsed / flight.duration)
+	var mega: bool = egg.type == "mega_egg"
+	var launch: Vector3
+	if mega:
+		launch = _hen_center(camera, flight.thrower, 0.0 if reduced else run.time) - camera.global_basis.y
+	else:
+		launch = BossActor.road_pose(run.road_z, flight.origin_lane, flight.origin_z - run.road_z,
+			flight.origin_height + 3.8, camera).origin
+	# La couronne indique le point de chute dès le lancer. Seul l’œuf suit la parabole.
+	var ring := prop.get_node("PickupRing") as MeshInstance3D
+	var target := ring.global_transform
+	var center := prop.mesh.get_aabb().get_center()
+	var point := launch.lerp(prop.to_global(center), p)
+	if not reduced:
+		point.y += (4.0 if mega else 14.0) * p * (1.0 - p)
+		prop.rotate_object_local(Vector3.RIGHT, -TAU * p)
+	prop.global_position = point - prop.global_basis * center
+	ring.global_transform = target
 
 
 func _cyclone(fox: Companion, player, state: Dictionary, road_z: float, camera: Camera3D, reduced: bool, power: float) -> void:

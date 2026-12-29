@@ -15,6 +15,10 @@ const LIME := Color("#70ec69")
 static func make(kind: String, tint: Color, paint: Material) -> Mesh:
 	var shape := Shape.new()
 	match kind:
+		"hen", "super_hen", "mega_hen":
+			_hen(shape, kind)
+		"easter_egg", "mega_egg":
+			_egg(shape, Vector3(0, 1.05, 0), 0.63, kind == "mega_egg")
 		"ultra_moth", "ultra_butterfly":
 			_wings(shape, tint, kind == "ultra_moth")
 		"ultra_turtle":
@@ -35,6 +39,66 @@ static func _eyes(shape: Shape, x: float, y: float, z: float, radius := 0.13) ->
 		var eye := Vector3(side * x, y, z)
 		shape.oval(eye, Vector3(1, 1.22, 0.74) * radius, INK, 8)
 		shape.oval(eye + Vector3(-0.2, 0.44, 0.64) * radius, Vector3.ONE * 0.35 * radius, SNOW)
+
+
+static func _hen(shape: Shape, kind: String) -> void:
+	var mega := kind == "mega_hen"
+	var triple := kind == "super_hen"
+	var coat := Color("#ffcf16") if mega else MILK
+	var crest := Color("#ff1265") if mega else Color("#ff2041")
+	var trim := SAND if mega else (Color("#03efff") if triple else SNOW)
+	shape.oval(Vector3(0, 0.94, -0.07), Vector3(0.62, 0.55, 0.50), coat, 10)
+	shape.oval(Vector3(0, 1.38, 0.10), Vector3(0.55, 0.51, 0.49), coat, 10)
+	for i in range(-1, 2):
+		var curl := Vector3(i * 0.15, 1.89 - 0.08 * absi(i), 0.09)
+		shape.oval(curl, Vector3(0.12, 0.22, 0.12), crest, 7)
+	for side: float in [-1, 1]:
+		if triple:
+			shape.oval(Vector3(side * 0.21, 1.44, 0.51), Vector3(0.267, 0.196, 0.106), Color("#0063d8"), 8)
+			_egg(shape, Vector3(side * 0.45, 0.68, 0.46), 0.215, false)
+		for i in 3:
+			var wing := Vector3(side * 0.48, 0.9 + i * 0.10, -0.10)
+			var tip := Vector3(side * (0.76 + 0.10 * i), 0.78 + i * (0.42 if mega else 0.26), -0.06)
+			shape.tube(wing, tip, 0.175, 0.035, coat if i == 1 else trim, 7)
+	_eyes(shape, 0.21, 1.45, 0.59 if triple else 0.54, 0.103)
+	shape.oval(Vector3(0, 1.11, 0.54), Vector3(0.12, 0.16, 0.09), crest)
+	shape.tube(Vector3(0, 1.30, 0.54), Vector3(0, 1.20, 0.83), 0.164, 0.024, SAND, 5)
+	_egg(shape, Vector3(0, 0.62, 0.57), 0.25 if triple else 0.303, mega)
+
+
+static func _egg(shape: Shape, center: Vector3, radius: float, mega: bool) -> void:
+	# Les frises épousent la coque des deux côtés, même quand l’œuf tourne en vol.
+	const PROFILE := [-0.91, -0.67, -0.53, -0.21, 0.02, 0.40, 0.53, 0.88]
+	var shell := Color("#5327b8") if mega else Color("#ff1a81")
+	var gold := Color("#ffd000")
+	var cyan := Color("#03efff")
+	var palette := [shell, gold, shell, gold if mega else cyan, shell, cyan if mega else gold, shell]
+	var rim := PackedVector3Array()
+	for row in PROFILE.size():
+		var ring := PackedVector3Array()
+		for i in 16:
+			var y: float = PROFILE[row]
+			if row == 3 or row == 4:
+				y += 0.15 if i % 2 else -0.15
+			var width := sqrt(1.0 - y * y) * (1.0 - 0.15 * y)
+			var angle := i * TAU / 16.0
+			ring.append(center + Vector3(width * cos(angle), y * 1.32, width * sin(angle)) * radius)
+		if row == 0:
+			shape.cap(ring, center + Vector3.DOWN * (1.32 * radius), shell, false)
+		else:
+			shape.bands(rim, ring, palette[row - 1])
+		rim = ring
+	shape.cap(rim, center + Vector3.UP * (1.32 * radius), gold if mega else shell, true)
+	for i in 8:
+		var angle := i * TAU / 8.0
+		var jewel := center + Vector3(0.94 * cos(angle), 0.29, 0.94 * sin(angle)) * radius
+		shape.oval(jewel, Vector3(0.11, 0.15, 0.11) * radius, gold if mega else SNOW, 4)
+	if mega:
+		for side: float in [-1, 1]:
+			var wing := center + Vector3(side * 0.83, 0.07, 0.0) * radius
+			for i in 3:
+				var tip := center + Vector3(side * (1.29 + i * 0.11), 0.12 + i * 0.32, 0) * radius
+				shape.tube(wing, tip, 0.16 * radius, 0.02 * radius, GOLD if i == 1 else gold, 5)
 
 
 static func _muzzle(shape: Shape, kind: String) -> void:

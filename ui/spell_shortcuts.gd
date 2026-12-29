@@ -10,6 +10,7 @@ const TITLES := {
 	"magnet": "Aimant", "super_magnet": "Super aimant",
 	"bike": "Vélo", "super_bike": "Super vélo", "super_saw": "Super scie",
 	"super_eagle": "Super aigle", "mega_eagle": "Méga aigle",
+	"hen": "Poule", "super_hen": "Super poule", "mega_hen": "MÉGA poule",
 	"ultra_eagle": "ULTRA aigle", "ultra_ram": "ULTRA moutmout", "ultra_moth": "ULTRA sphynx",
 	"ultra_butterfly": "ULTRA papillon", "ultra_turtle": "ULTRA tortue", "ultra_cat": "ULTRA chat",
 	"ultra_rabbit": "ULTRA lapin", "ultra_fennec": "ULTRA fennec", "ultra_whale": "ULTRA baleine",

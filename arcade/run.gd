@@ -323,6 +323,9 @@ func _take_shared_road(previous) -> void:
 		_alien_transport.rebase_departure(-delta)
 		previous._alien_transport = null
 	_objects = previous._objects
+	for item in _objects:
+		if item.has("flight"):
+			item.flight.start += time - previous.time
 	_traffic = previous._traffic
 	_shift_road_items(delta)
 	var empty_objects: Array[Dictionary] = []
@@ -656,6 +659,8 @@ func _advance_clock(dt: float) -> void:
 	for object in _objects:
 		if object.has("impact"):
 			Traffic.animate_impact(object, dt)
+		elif object.has("flight") and time + 1e-8 >= object.flight.start + object.flight.duration:
+			HenSpell.land(self, object)
 
 
 func _update_course(travel: float) -> void:

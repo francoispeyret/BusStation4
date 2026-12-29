@@ -107,6 +107,8 @@ static func _launch(run: Run, kind: String) -> void:
 	if kind not in AttackSpell.KINDS:
 		run.transport.interrupt_ride()
 	match kind:
+		HenSpell.HEN, HenSpell.SUPER:
+			HenSpell.launch(run, kind)
 		"magnet", "super_magnet":
 			run.scoring.record("spell_" + kind)
 			run.magnet.attract(kind)

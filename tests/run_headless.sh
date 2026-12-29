@@ -17,7 +17,7 @@ if [ "$#" -eq 0 ]; then
         coop_scene coop_run coop_lan coop_boss_objects driver_ui interface_audio gamepad cabinet_options world_scores \
         effects_audio landscapes benchmark fleet coach_camera bus_stops traffic road_items road_patterns road_impacts \
         road_bonuses spell_queue power_rules power_unlocks airstyle airstyle_hud pickup_popup \
-        epic_spells epic_fauna epic_guardians attack_spells projectile_fx spell_pulses \
+        epic_spells hen_spells epic_fauna epic_guardians attack_spells projectile_fx spell_pulses \
         boss_encounter boss_fx alien_encounter spider_encounter snowplow_encounter \
         jackie_encounter jackie_view surfer_encounter gwen_encounter michu_encounter \
         michu_attacks michu_view michu_audio game_updates

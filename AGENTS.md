@@ -108,7 +108,8 @@ Les points d’entrée de `tests/` se lancent aussi individuellement avec `"$GOD
 | `fleet.gd` | Montage des 19 bus et de leurs 82 roues, braquage, roulage, feux et pièces mobiles. |
 | `traffic.gd` | Circulation dans les deux sens, changements de voie, phares, projection des voitures, perte de cœur, protection fusée et vol plané de fin de course. |
 | `boss_encounter.gd` | Entrée, prolongation du biome, objets de route, impacts, invulnérabilité, tirs, esquive et crash de victoire. |
-| `power_unlocks.gd` | Première apparition des 34 pouvoirs, seuils de difficulté, AIRSTYLE, profils, relais coop et rejeu. |
+| `power_unlocks.gd` | Première apparition des 37 pouvoirs, seuils de difficulté, AIRSTYLE, profils, relais coop et rejeu. |
+| `hen_spells.gd` | Ciblage des œufs, salve de la MÉGA poule, raretés, ramassage, sauvegarde et partage en coop. |
 
 **Test graphique.** Lancer `"$GODOT_BIN" --script res://tests/biome_scenery.gd` avec une fenêtre, un GPU et le moteur Forward+ pour vérifier les emprises des décors, les appuis, les rives et les habitants sur les trois et cinq voies. Pour examiner une saccade, mesurer aussi le premier panneau et la première propulsion avec le même moteur. Exécuter également ce contrôle en GL Compatibility.
 Le test `"$GODOT_BIN" --script res://tests/directional_shadows.gd` vérifie la continuité des ombres rasantes, leur recouvrement par les nuages et l’absence de stries sur la carrosserie avec le même moteur. Exécuter également ce contrôle en GL Compatibility.

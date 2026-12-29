@@ -1,6 +1,6 @@
 extends SceneTree
 ## Vérifie à la fois les modèles animés et les projections des objets sortis du jeu.
-## Avec une fenêtre, ajouter -- /chemin/de/captures pour contrôler les cinq effets.
+## Avec une fenêtre, ajouter -- /chemin/de/captures pour contrôler les effets.
 
 const Run := preload("res://arcade/run.gd")
 const Coop := preload("res://arcade/coop_run.gd")
@@ -43,11 +43,12 @@ func _test() -> void:
 	_road.set_detail(0)
 	for kind: String in ["ultra_ram", "ultra_whale", "ultra_moth", "ultra_butterfly", "ultra_fennec"]:
 		await _solo(kind)
+	await _hen()
 	_combined()
 	await _coop()
 	_road.free()
 	if not _failed:
-		print("Apparition, projections, pause et animations réduites des cinq invocations vérifiées en solo et en coop.")
+		print("Apparition, projections, pause et animations réduites des six invocations vérifiées en solo et en coop.")
 	quit(1 if _failed else 0)
 
 
@@ -129,6 +130,50 @@ func _solo(kind: String) -> void:
 	_road.render_run(run)
 	_check(not cast.visible and light.sandstorm == 0.0 and not fauna._fx.visible
 		and (not light._sand_bank or not light._sand_bank.visible), "Disparition complète de " + kind)
+
+
+func _hen() -> void:
+	var run := Run.new()
+	run.start(23)
+	_clear(run)
+	run.store_spell("super_hen")
+	run.release_spell()
+	for tick in 12:
+		run.step(FRAME, 0, false)
+	_road.render_run(run)
+	for egg in run.objects:
+		var prop: MeshInstance3D = _road._visible_props[egg.id]
+		_check(prop.position.y > 2.0 and prop.get_node("PickupRing").global_position.y < 0.5,
+			"Les œufs volent au-dessus des cibles indiquées au sol")
+	await _capture("super_hen")
+	run.store_spell("mega_hen")
+	run.release_spell()
+	for tick in 41:
+		run.step(FRAME, 0, false)
+	_road.render_run(run)
+	var cast: Node3D = _road._epic_fauna._casts.mega_hen_0
+	var bird := cast.get_child(0) as Fauna.Companion
+	var normal: MeshInstance3D = _road._visible_props[run.objects[0].id]
+	var gold: MeshInstance3D = _road._visible_props[run.objects[-1].id]
+	var pose := bird.transform
+	var shot := gold.transform
+	_check(bird.is_visible_in_tree() and pose.is_finite() and normal.mesh != gold.mesh
+		and normal.position.y < 0.5 and gold.position.y > 2.0, "La MÉGA poule vole et lance des œufs distincts")
+	_road.render_run(run)
+	_check(bird.transform.is_equal_approx(pose) and gold.transform.is_equal_approx(shot),
+		"La pause fige la poule et son œuf")
+	await _capture("mega_hen")
+	_road.set_reduced_motion(true)
+	_road.render_run(run)
+	var wing := bird.rig.find_bone("WingLeft")
+	var fixed := bird.rig.get_bone_pose(wing)
+	run.step(0.1, 0, false)
+	_road.render_run(run)
+	_check(bird.rig.get_bone_pose(wing) == fixed and bird.is_visible_in_tree(), "Les ailes se figent en animations réduites")
+	_road.set_reduced_motion(false)
+	run.spells.clear()
+	_road.render_run(run)
+	_check(not cast.visible, "La poule disparaît avec le sort")
 
 
 func _combined() -> void:

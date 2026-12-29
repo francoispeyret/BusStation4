@@ -519,10 +519,10 @@ func _check_power_book(arcade: Node, panel: Control) -> void:
 		"Huit pouvoirs épiques sur la première double page")
 	_key(KEY_RIGHT, true)
 	_key(KEY_RIGHT, false)
-	_check(book._shown.size() == 2 and book.arrows[1].disabled and not book.arrows[0].disabled,
-		"La flèche droite affiche les deux dernières fiches")
-	_click(book.slots[1])
-	_check(book.hint.visible and book.detail == "" and book.slots[1].accessibility_description.contains("150"),
+	_check(book._shown.size() == 3 and book._shown[1] == "mega_hen" and book.arrows[1].disabled and not book.arrows[0].disabled,
+		"La flèche droite affiche les trois dernières fiches, dont la MÉGA poule")
+	_click(book.slots[2])
+	_check(book.hint.visible and book.detail == "" and book.slots[2].accessibility_description.contains("150"),
 		"Le GIGA aigle indique son palier sans ouvrir la fiche")
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
