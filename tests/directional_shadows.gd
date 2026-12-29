@@ -134,10 +134,32 @@ func _check_cloud_panorama() -> void:
 	_check(contrast > 0.20, "Le même masque doit toujours assombrir le sol.")
 	var night := Daylight._choose_panorama(run.course_seed, Daylight.SkyProfile.NIGHT, 0)
 	daylight.sky_paint.set_shader_parameter(&"panorama", night)
+	daylight.sky_paint.set_shader_parameter(&"panorama_night", true)
 	var other := await _capture(viewport)
 	_check(panorama != other.get_region(sky).get_data(),
 		"Le panorama choisi reste visible dans le ciel.")
 	print("Ciel et ombres des nuages, contraste au sol %.3f." % contrast)
+
+	# Deux bandes de même hauteur doivent garder la même épaisseur en plan large.
+	var bands := Image.create_empty(400, 200, false, Image.FORMAT_RGBA8)
+	bands.fill(Color.BLACK)
+	bands.fill_rect(Rect2i(0, 9, 400, 8), Color.RED)
+	bands.fill_rect(Rect2i(0, 21, 400, 8), Color.GREEN)
+	bands.generate_mipmaps()
+	daylight.sky_paint.set_shader_parameter(&"panorama_night", false)
+	daylight.sky_paint.set_shader_parameter(&"panorama", ImageTexture.create_from_image(bands))
+	camera.rotation_degrees.x = 26.0
+	var wide := await _capture(viewport)
+	var upper := 0
+	var lower := 0
+	for y in wide.get_height():
+		var pixel := wide.get_pixel(192, y)
+		if pixel.r - pixel.g > 0.4:
+			upper += 1
+		elif pixel.g - pixel.r > 0.4:
+			lower += 1
+	print("Projection des nuages en plan large, bandes de %d et %d px." % [upper, lower])
+	_check(lower > 8 and absi(upper - lower) <= 3, "Les nuages ne doivent pas s’étirer en hauteur en plan large.")
 	viewport.free()
 
 
