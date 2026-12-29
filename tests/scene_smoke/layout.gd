@@ -158,6 +158,7 @@ func check_resize(menu: Control) -> void:
 	var board: Control = layout.get_node("Board")
 	var settings: Button = menu.get_node("%Settings")
 	var tabs: TabContainer = menu.get_node("%CabinetOptions/%SettingsTabs")
+	var resolution: OptionButton = menu.get_node("%CabinetOptions/%Scale")
 	var back: Button = menu.get_node("%PanelBack")
 	var benchmark: Button = menu.get_node("%Benchmark")
 	for window_size in [Vector2i(1100, 640), Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720)]:
@@ -179,6 +180,9 @@ func check_resize(menu: Control) -> void:
 		_check(tabs.get_global_rect().is_equal_approx(pages.get_global_rect())
 			and tabs.get_current_tab_control().get_global_rect().has_area(),
 			"Les onglets et leurs réglages disposent de toute la zone de contenu à %s" % window_size)
+		var half := Vector2i(Vector2(window_size) * 0.5)
+		_check(resolution.get_item_text(0) == "50 %% · %d×%d" % [half.x, half.y],
+			"Les dimensions du rendu 3D suivent la fenêtre de %s" % window_size)
 		_check(benchmark.is_visible_in_tree() and not benchmark.disabled
 			and panel.get_node("Content/Header").get_global_rect().encloses(benchmark.get_global_rect())
 			and not back.get_global_rect().intersects(benchmark.get_global_rect()),

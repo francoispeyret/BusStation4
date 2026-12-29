@@ -84,6 +84,7 @@ text = "Résolution 3D"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 42)
 accessibility_name = "Résolution 3D"
+tooltip_text = "Sous 100 %, la carte graphique calcule moins de pixels pour la 3D. Les menus et les compteurs gardent la résolution de l’écran."
 
 [node name="MSAALabel" type="Label" parent="SettingsPanel/SettingsTabs/Affichage/Inset/Options/SettingsGrid"]
 text = "Anticrénelage (MSAA)"

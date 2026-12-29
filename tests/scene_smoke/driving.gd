@@ -144,6 +144,11 @@ func check_benchmark(arcade: Node) -> void:
 	_check(not arcade.get_node("%SaveRun").visible, "Le benchmark ne peut pas être sauvegardé")
 	settings.pressed.emit()
 	_check(options.is_visible_in_tree() and not benchmark.is_visible_in_tree(), "Impossible de relancer Performances pendant le test")
+	var scale: OptionButton = profile.get_node("%Scale")
+	scale.item_selected.emit(Store.SCALES.find(0.5))
+	_check(road.get_viewport().scaling_3d_scale == 0.5 and hangar.get_viewport().scaling_3d_scale == 0.5
+		and garage.get_viewport().scaling_3d_scale == 0.5 and arcade.get_node("%Cockpit")._view.scaling_3d_scale == 1.0,
+		"Réduire le rendu en pause préserve les commandes du cockpit")
 	back.pressed.emit()
 	arcade.get_node("%EndRun").pressed.emit()
 	_check(arcade.get_node("%Menu").visible and arcade.run.distance == position
@@ -193,10 +198,14 @@ func check_benchmark(arcade: Node) -> void:
 		"Le rapport rend la vue de course au bus choisi et réinitialise le garage")
 	_check(arcade.screen == arcade.Screen.PAUSED and arcade.get_node("%BenchSave").is_visible_in_tree()
 		and arcade.run.distance == position, "Le rapport s’affiche dans le panneau de la partie suspendue")
+	var environment: Dictionary = arcade.last_report.environment
+	_check(environment.settings.resolutionScale == 0.5 and Vector2i(environment.width, environment.height) == _tree.root.size,
+		"Le rapport distingue la résolution de sortie du facteur de rendu 3D")
 	back.pressed.emit()
 	_check(options.is_visible_in_tree() and benchmark.is_visible_in_tree() and not settings.is_visible_in_tree(),
 		"Retour depuis le rapport rétablit les réglages de la partie suspendue")
 	show_fps.button_pressed = false
+	scale.item_selected.emit(Store.SCALES.find(1.0))
 	_key(KEY_ESCAPE, true)
 	_key(KEY_ESCAPE, false)
 	_check(arcade.screen == arcade.Screen.PAUSED and not arcade.get_node("%MenuPanel").visible,

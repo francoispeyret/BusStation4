@@ -46,7 +46,7 @@ func prepare_previews(progress := Callable()) -> void:
 		for shader: Shader in [%RadarFlash.material.shader, preload("res://ui/combo_trail.gdshader"),
 				preload("res://ui/airstyle_reveal.gdshader"), preload("res://ui/hangar/vignette.gdshader"),
 				preload("res://ui/cockpit/ink.gdshader"), preload("res://ui/workshop.gdshader"),
-				preload("res://view/trailer_finish.gdshader")]:
+				preload("res://ui/hangar/leaf.gdshader"), preload("res://view/trailer_finish.gdshader")]:
 			var sample := ColorRect.new()
 			sample.material = ShaderMaterial.new()
 			sample.material.shader = shader

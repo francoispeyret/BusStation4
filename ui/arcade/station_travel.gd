@@ -35,6 +35,14 @@ func setup(road: Node3D, workshop: Control, road_camera: Camera3D) -> void:
 	set_process(false)
 	hide()
 	_build()
+	refresh_render_scale()
+
+
+func refresh_render_scale() -> void:
+	# Ces deux vues ont déjà leur propre plafond de qualité. Les masques restent nets.
+	var factor := minf(1.0, get_viewport().scaling_3d_scale)
+	_garage.scaling_3d_scale = factor
+	_hangar.scaling_3d_scale = factor
 
 
 func _build() -> void:
