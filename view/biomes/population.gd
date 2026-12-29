@@ -21,6 +21,7 @@ const MEDIAN_PLANTS := {
 }
 
 static var _sandstone: ShaderMaterial
+var _water: SurfaceTool
 var _themes: Array[String] = []
 var _theme_index := 0
 var _placing := false
@@ -132,6 +133,10 @@ func advance_build(deadline_usec := 0) -> bool:
 	_group_index = deadline
 	if _group_index < _group_keys.size():
 		return false
+	if _water:
+		_water.index()
+		add_mesh(_water.commit(), "EauDuDécor")
+		_water = null
 	_groups.clear()
 	_group_keys.clear()
 	return true
@@ -142,6 +147,10 @@ func _add_group(key: String) -> void:
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.mesh = mesh_for(key)
 	multi.instance_count = transforms.size()
+	if multi.mesh.has_meta(&"basins"):
+		for basin: Dictionary in multi.mesh.get_meta(&"basins"):
+			for placement: Transform3D in transforms:
+				_add_basin(placement, basin)
 	var local := multi.mesh.get_aabb()
 	var bounds := AABB()
 	for i in transforms.size():
@@ -158,6 +167,29 @@ func _add_group(key: String) -> void:
 	if key in DETAIL_MODELS:
 		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(group)
+
+# Une seule surface d’eau pour les éléments plus fins que la grille du sol.
+# La section a déjà envoyé son maillage avant le début du peuplement.
+func water_surface() -> SurfaceTool:
+	if not _water:
+		_water = SurfaceTool.new()
+		_water.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_water.set_material((get_parent() as MeshInstance3D).get_active_material(0))
+		_water.set_normal(Vector3.UP)
+	return _water
+
+func _add_basin(pose: Transform3D, basin: Dictionary) -> void:
+	var surface := water_surface()
+	# Les parois en pierre arrêtent l’eau, sans rouleaux de plage.
+	surface.set_uv(Vector2.ZERO)
+	surface.set_uv2(Vector2(Terrain.Water.BASIN, 0.0))
+	surface.set_color(Color(basin.tint, Terrain.WATER_PIGMENT))
+	var center: Vector3 = pose * basin.center
+	var rim: PackedVector3Array = pose * basin.rim
+	for i in rim.size():
+		surface.add_vertex(center)
+		surface.add_vertex(rim[i])
+		surface.add_vertex(rim[(i + 1) % rim.size()])
 
 func _animate_forest(reduced_motion: bool) -> void:
 	var boss := run.boss_for_scenery() as GwenForest.Gwen

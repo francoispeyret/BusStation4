@@ -10,8 +10,11 @@ const VILLAGE_FIELD := Color("#aa8d57")
 const VILLAGE_COURTYARD := Color("#b2a288")
 # UV2 est libre uniquement sur les faces d’eau. L’indice zéro garde les
 # réglages historiques du matériau de route, même dans une section mixte.
-const WATER_PROFILES := {"harbor": 5, "salines": 3, "geode": 2, "caldera": 1}
-const SHORE_WAVE_WIDTHS := {"harbor": 3.75, "salines": 1.3, "geode": 0.0, "caldera": 1.6, "flowers": 1.2, "mesa": 2.8, "desert": 2.5, "beach": 5.5, "bridge": 5.5}
+const WATER_PROFILES := {
+	"harbor": Terrain.Water.HARBOR, "salines": Terrain.Water.BRINE,
+	"geode": Terrain.Water.GEODE, "caldera": Terrain.Water.CALDERA,
+}
+const SHORE_WAVE_WIDTHS := {"harbor": 3.75, "salines": 1.3, "geode": 2.3, "caldera": 1.6, "flowers": 1.2, "mesa": 2.8, "desert": 2.5, "beach": 5.5, "bridge": 5.5}
 
 var _surface: SurfaceTool
 var _near: PackedVector3Array
@@ -129,7 +132,7 @@ func _ground_triangle(a: Vector3, b: Vector3, c: Vector3, normal: Vector3, color
 	if color.a < 0.4:
 		_surface.set_normal(Vector3.UP)
 		var sea := biome == "salines" and absf(center.x) >= Terrain.Salines.BANKS[-1]
-		_surface.set_uv2(Vector2(4 if sea else WATER_PROFILES.get(biome, 0), 0.0))
+		_surface.set_uv2(Vector2(Terrain.Water.SALT_SEA if sea else WATER_PROFILES.get(biome, Terrain.Water.COAST), 0.0))
 		_surface.set_color(color)
 		var start := _grid.start
 		var wave_width: float = SHORE_WAVE_WIDTHS[biome] if _grid.has_shore(biome) else 0.0

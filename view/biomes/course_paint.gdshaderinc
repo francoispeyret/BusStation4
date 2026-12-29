@@ -140,20 +140,17 @@ void fragment() {
 #endif
 	vec3 paint = COLOR.rgb;
 	vec3 sea_radiance = vec3(0.0);
-	int water_profile = 0;
 	if (!luminous) {
 		// Alpha code le type de pigment sur le maillage opaque.
 		if (COLOR.a < 0.4) {
 			vec3 view_direction = normalize(CAMERA_POSITION_WORLD - world_position);
+			int water_profile = int(round(UV2.x));
+			paint = wind_waker_water(water_profile, paint, pigment_position.xz, UV, scenery_wind_time, view_direction, sea_radiance);
 #ifdef ROAD_SURFACE
-			water_profile = int(round(UV2.x));
 			if (water_profile == 2) {
-				sea_radiance = geode_mirror(world_position, view_direction, scenery_wind_time);
-			} else
-#endif
-			{
-				paint = wind_waker_water(water_profile, paint, pigment_position.xz, UV, scenery_wind_time, view_direction, sea_radiance);
+				sea_radiance += geode_mirror(world_position, view_direction, scenery_wind_time);
 			}
+#endif
 		} else if (abs(COLOR.a - 0.72) < 0.04) {
 			paint = painted_oil(paint, UV2);
 #ifdef ROAD_SURFACE
@@ -301,19 +298,19 @@ void fragment() {
 		EMISSION += reflected_energy(vec3(0.37, 0.20, 0.053)) * twin_beams(world_position) * asphalt_cover;
 	}
 #endif
-	if (water_profile != 0) {
+	if (COLOR.a < 0.4 && !luminous) {
 		EMISSION += sea_radiance;
-	} else if (COLOR.a < 0.4 && !luminous && sea_light.x + sea_light.y > 0.0) {
+		vec2 coast = water_light();
 		vec2 p = pigment_position.xz;
 		float wake = sea_caustics(p * vec2(1.37, 4.12), scenery_wind_time);
 		float eddy = sin(0.22 * p.y + 0.094 * p.x + 1.5 * sin(0.126 * p.x + scenery_wind_time * 0.26));
 		float shoal = smoothstep(0.42, 0.98, eddy);
 		shoal *= smoothstep(0.15, 0.74, pigment_noise(p * vec2(0.16, 0.22)));
 		float glint = wake * shoal * (1.0 - smoothstep(50.0, 170.0, length(VERTEX)));
-		vec3 nacre = vec3(1.0, 0.86, 0.66) * sea_light.x;
-		vec3 blue = vec3(0.04, 0.83, 0.76) * sea_light.y;
+		vec3 nacre = vec3(1.0, 0.86, 0.66) * coast.x;
+		vec3 blue = vec3(0.04, 0.83, 0.76) * coast.y;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-		EMISSION += sea_radiance + vec3(0.002, 0.005, 0.016) * sea_light.y * fixture_light;
+		EMISSION += vec3(0.002, 0.005, 0.016) * coast.y * fixture_light;
 #endif
 		EMISSION += glint * reflected_energy(nacre * 0.39 + blue * (0.27 + whale * 0.42));
 		EMISSION += whale * reflected_energy((0.016 + 0.081 * shoal) * blue);

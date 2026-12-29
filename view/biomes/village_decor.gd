@@ -182,7 +182,7 @@ static func _fountain(shape: Shape) -> void:
 	for i in SIDES:
 		var next := (i + 1) % SIDES
 		shape.quad(outside[i], inside[i], inside[next], outside[next], lime)
-	shape.tube(Vector3.UP * 0.39, Vector3.UP * 0.42, 1.51, 1.51, Color("#619e9b"), SIDES)
+	shape.round_basin(0.42, 1.51, SIDES, Color("#619e9b"))
 	shape.tube(Vector3.UP * 0.42, Vector3.UP * 0.70, 0.47, 0.34, lime, 8)
 	shape.tube(Vector3.UP * 0.70, Vector3.UP * 1.66, 0.27, 0.20, STONE, 8)
 	shape.tube(Vector3.UP * 1.64, Vector3.UP * 1.85, 0.32, 0.29, lime, 8)

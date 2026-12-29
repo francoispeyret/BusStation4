@@ -1,5 +1,4 @@
 // Les faces de la nappe et l’asphalte partagent les mêmes repères lumineux.
-uniform float geode_interior = 0.0;
 uniform vec4 geode_lights[24];
 uniform int geode_count = 0;
 uniform vec4 geode_drops[8];
@@ -37,7 +36,7 @@ vec3 geode_mirror(vec3 point, vec3 eye, float time) {
 	vec2 p = point.xz - vec2(0.0, course_paint_scroll);
 	float stroke = sin(dot(p, vec2(0.49, 3.3)) + 0.83 * time) * cos(dot(p, vec2(0.23, -8.7)) - time);
 	float ripple = stroke * 0.26 + 0.12 * sin(p.y * 1.28 + time);
-	vec3 gloss = geode_reflections(point, eye, ripple, -0.78);
+	vec3 gloss = geode_reflections(point, eye, ripple, -0.78) * water_reflection_strength * geode_water.x;
 	vec3 light = vec3(0.071, 0.12, 0.26) + gloss * (0.39 + 0.18 * stroke);
 	for (int i = 0; i < geode_drips; i++) {
 		vec4 drop = geode_drops[i];

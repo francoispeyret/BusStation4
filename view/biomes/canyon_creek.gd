@@ -32,7 +32,7 @@ func clearance(z: int) -> float:
 
 func append_to(plot) -> void:
 	var near := PackedVector3Array()
-	var surface: SurfaceTool = plot.relief
+	var banks: SurfaceTool = plot.relief
 	for z in range(maxi(start, plot.start), mini(end, plot.start + plot.CHUNK) + 1, STEP):
 		var far := _bank(plot, z)
 		if not near.is_empty():
@@ -42,7 +42,8 @@ func append_to(plot) -> void:
 				var c := far[i + 1]
 				var d := near[i + 1]
 				if i == 2 or i == 3:
-					surface.set_normal(Vector3.UP)
+					var surface: SurfaceTool = plot.water_surface()
+					surface.set_uv2(Vector2(Terrain.Water.CREEK, 0.0))
 					surface.set_color(WATER)
 					var left := Vector2(float(i == 3), 0.69)
 					var right := Vector2(float(i == 2), 0.69)
@@ -56,10 +57,10 @@ func append_to(plot) -> void:
 					surface.set_uv(left)
 					surface.add_vertex(a)
 				else:
-					surface.set_uv(Vector2.ZERO)
-					surface.set_normal((c - a).cross(b - a).normalized())
-					Oil.add_face(surface, a, b, c, BANK)
-					Oil.add_face(surface, a, c, d, BANK)
+					banks.set_uv(Vector2.ZERO)
+					banks.set_normal((c - a).cross(b - a).normalized())
+					Oil.add_face(banks, a, b, c, BANK)
+					Oil.add_face(banks, a, c, d, BANK)
 		near = far
 
 

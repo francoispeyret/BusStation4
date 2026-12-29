@@ -222,15 +222,16 @@ func _lavoir() -> void:
 		_body.box(Vector3(x, 2.45, -0.09), Vector3(0.18, 0.19, 4.47), OAK)
 	_gable(Vector3(0, 2.51, -0.08), Vector2(4.88, 6.89), 0.89, TILE.lightened(0.08), Color.TRANSPARENT, PI * 0.5)
 	_body.box(Vector3(0, 0.54, 0.11), Vector3(4.74, 0.81, 2.58), stone)
-	_body.box(Vector3(0, 0.956, 0.11), Vector3(4.29, 0.03, 1.93), Color("#759d96"))
+	# Glisser les quatre bords sous la margelle.
+	var center := Vector3(0, 0.971, 0.11)
+	_body.basin(center, PackedVector3Array([
+		center + Vector3(-2.17, 0, -0.98), center + Vector3(2.17, 0, -0.98),
+		center + Vector3(2.17, 0, 0.98), center + Vector3(-2.17, 0, 0.98),
+	]), Color("#759d96"))
 	for z: float in [-1.07, 1.28]:
 		_body.box(Vector3(0, 0.97, z), Vector3(4.97, 0.18, 0.42), TRIM)
 	for x: float in [-2.32, 2.32]:
 		_body.box(Vector3(x, 0.97, 0.11), Vector3(0.32, 0.18, 2.06), TRIM)
-	for i in 7:
-		var z := -0.66 + i * 0.25
-		var x := 1.26 * sin(i * 5.83)
-		_body.box(Vector3(x, 0.976, z), Vector3(0.57 + 0.35 * cos(i * 1.9), 0.008, 0.055), Color("#9fbbb0"))
 	_body.box(Vector3(0, 0.63, 2.01), Vector3(1.17, 0.15, 0.32), OAK.lightened(0.20))
 	for x: float in [-0.44, 0.44]:
 		_body.box(Vector3(x, 0.35, 2.01), Vector3(0.13, 0.41, 0.19), OAK)

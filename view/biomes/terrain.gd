@@ -36,6 +36,8 @@ const GROUND_CURVATURE := 0.00095 # Même courbure que course_paint.gdshader.
 const GROUND_BEND_START := 24.0
 const BEND_MARGIN := 48.0
 const LAND_PIGMENT := 0.6
+# Profil de la face d’eau dans UV2.x, lu par wind_waker_water.gdshaderinc.
+enum Water { COAST, CALDERA, GEODE, BRINE, SALT_SEA, HARBOR, BASIN, CREEK }
 const WATER_PIGMENT := 0.25
 const SHORE_BIOMES := ["harbor", "salines", "geode", "flowers", "mesa", "desert", "beach", "caldera"]
 const WATER_LEVELS := {"harbor": -1.49, "salines": -0.72, "geode": -0.72, "caldera": -2.35, "flowers": -0.46, "mesa": -0.68, "desert": -0.58, "beach": -1.70, "bridge": -4.4}
@@ -179,7 +181,7 @@ static func height(biome: String, x: float, z: float, transition: Transition = n
 			var shore := shore_distance(biome, x, z, null, transition)
 			h = _shore_height(-shore, WATER_LEVELS.geode, ledge, 2.7, 0.68)
 		"caldera":
-			var wall := smoothstep(13.0, 60.0, absf(x)) if x > 0 else smoothstep(79.0, 131.0, -x)
+			var wall := smoothstep(13.0, 60.0, absf(x)) if x > 0 else 0.22 * smoothstep(79.0, 131.0, -x)
 			var ridge := 13.0 + 5.2 * sin(z * 0.022 + x * 0.042) + 2.4 * cos(z * 0.14)
 			var shore := shore_distance(biome, x, z, null, transition)
 			h = _shore_height(-shore, WATER_LEVELS.caldera, wall * ridge, 5.0, 0.62)

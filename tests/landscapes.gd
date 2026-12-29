@@ -558,7 +558,95 @@ func _check_water_material() -> void:
 		profiles.merge(seen)
 	for id in 6:
 		_check(profiles.has(id), "Le matériau commun reçoit le profil d’eau %d" % id)
+	# Les eaux sans reflet propre gardent le profil historique de la Plage.
+	var samples := {"flowers": 324.0, "mesa": 108.0, "desert": 180.0, "bridge": 320.0}
+	for biome in samples:
+		run.set_route([biome])
+		var section := Section.new()
+		section.build(run, floori(samples[biome] / Section.CHUNK), paint)
+		var data := section.mesh.surface_get_arrays(0)
+		var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
+		var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+		var found := false
+		for i in colors.size():
+			if colors[i].a < 0.4:
+				found = true
+				_check(uv[i].x == Terrain.Water.COAST, "Profil littoral dans " + biome)
+		_check(found and section.get_active_material(0) == paint, "Eau de la Plage dans " + biome)
+		section.free()
+	_check_scenery_water(paint)
 	road.free()
+
+
+func _scenery_water_faces(section: Section, profile: int) -> PackedVector3Array:
+	var water := section.population.get_node_or_null("EauDuDécor") as MeshInstance3D
+	_check(water != null and water.get_active_material(0) == section.get_active_material(0),
+		"Le décor et le sol utilisent la même instance de matériau d’eau")
+	if not water:
+		return PackedVector3Array()
+	var arrays := water.mesh.surface_get_arrays(0)
+	var pigments: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var profiles: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var valid := not pigments.is_empty()
+	for i in pigments.size():
+		if absf(pigments[i].a - Terrain.WATER_PIGMENT) > 0.005 or normals[i].y < 0.999 or profiles[i].x != profile:
+			valid = false
+			break
+	_check(valid, "Pigment, normale et profil %d sur toute la nappe" % profile)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var faces := PackedVector3Array()
+	for i in arrays[Mesh.ARRAY_INDEX]:
+		faces.append(vertices[i])
+	return faces
+
+
+func _check_scenery_water(paint: ShaderMaterial) -> void:
+	var run := Run.new(false, false)
+	run.start(62)
+	# Placer les quatre meubles sur un tronçon sec sans dépendre du tirage des emplacements.
+	run.set_route(["hills"])
+	var section := Section.new()
+	section.begin_build(run, 0, paint)
+	while not section.population:
+		section.advance_build()
+	var pose := Transform3D(Basis(Vector3.UP, 0.89).scaled(Vector3.ONE * 1.45), Vector3(-16, 0.28, -10))
+	var expected := PackedVector3Array()
+	var basins := {
+		"villageFountain": [Vector3(0, 0.42, 0), Vector3(1.51, 0.42, 0)],
+		"village_well": [Vector3(0, 0.14, 0), Vector3(0.83, 0.14, 0)],
+		"villageLavoir": [Vector3(0, 0.971, 0.11), Vector3(2.17, 0.971, 1.09)],
+		"cityFountain": [Vector3(3.0, 0.4495, 0), Vector3(0.58, 1.211, 0)],
+	}
+	for key in basins:
+		section.population.add_pose(key, pose)
+		for point: Vector3 in basins[key]:
+			expected.append(pose * point)
+		pose.origin.z -= 12.0
+	while not section.advance_build(1, 1):
+		pass
+	var faces := _scenery_water_faces(section, Terrain.Water.BASIN)
+	_check(faces.size() == 3 * (10 + 8 + 4 + 24 + 12), "Les cinq nappes couvrent exactement leurs bassins")
+	for point in expected:
+		var found := false
+		for vertex in faces:
+			if vertex.distance_to(point) < 0.001:
+				found = true
+				break
+		_check(found, "Les niveaux et les bords de l’eau suivent la pose du mobilier")
+	section.free()
+
+	run.set_route(["canyon"])
+	var creek := Section.Population.Canyon.Creek.new({"run": run, "start": 0, "CHUNK": Section.CHUNK})
+	var seam := floori(float(creek.start) / Section.CHUNK) + 1
+	for index: int in [seam - 1, seam]:
+		section = Section.new()
+		section.build(run, index, paint)
+		var bank := creek._bank(section.population, seam * Section.CHUNK)
+		var stream := _scenery_water_faces(section, Terrain.Water.CREEK)
+		_check(stream.has(bank[2]) and stream.has(bank[3]) and stream.has(bank[4]),
+			"Le ruisseau joint les deux berges à la couture des tronçons")
+		section.free()
 
 
 func _check_giant_route() -> void:

@@ -215,7 +215,7 @@ static func _well() -> ArrayMesh:
 			var angle := 0.39 * (level % 2)
 			var piece := ring[i].rotated(Vector3.UP, angle) + Vector3.UP * (0.29 * level)
 			m.box(piece + Vector3.UP * 0.17, Vector3(0.77, 0.33, 0.26), STONE.lightened(0.08 * (i % 4)), -i * TAU / 8 + PI / 2 - angle)
-	m.tube(Vector3.UP * 0.07, Vector3.UP * 0.14, 0.83, 0.83, Color("#385b60"), 8)
+	m.round_basin(0.14, 0.83, 8, Color("#385b60"))
 	for x: float in [-0.93, 0.93]:
 		m.box(Vector3(x, 1.63, 0), Vector3(0.15, 3.26, 0.15), BARK)
 	m.tube(Vector3(-0.95, 1.62, 0), Vector3(0.95, 1.62, 0), 0.12, 0.12, WOOD)

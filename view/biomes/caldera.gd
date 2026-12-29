@@ -47,7 +47,7 @@ static func populate(plot, center := INF) -> void:
 			if row == 5:
 				offset = -91.5 - 8.0 * sin(z * 0.038)
 				radius *= 2.5
-				rise = 12.0 + 8.0 * fold + 6.0 * jitter
+				rise = 1.65 + 4.5 * fold + 1.7 * jitter
 			elif gap < 0.02 or (gate and offset < 22.0):
 				continue
 			else:
