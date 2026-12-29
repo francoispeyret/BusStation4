@@ -193,7 +193,7 @@ func _fill_road_items(ahead: float) -> void:
 			if before_gate:
 				_next_road_item_z = gate_z + Toll.CLEAR_TO + 8.0
 			else:
-				_fill_approach(start, limit_metres, marker)
+				_fill_approach(start, limit_metres, marker, percent, cones)
 				_next_road_item_z = Road.z_at_distance(median) if before_median else Road.z_for_lap(marker + 1) + 38.0
 			continue
 		if opening:
@@ -207,9 +207,21 @@ func _fill_road_items(ahead: float) -> void:
 		_next_road_item_z = Road.z_at_distance(end + pause)
 
 
-# Quand un motif entier ne tient plus, finir par des objets isolés.
-func _fill_approach(metres: float, limit: float, marker: int) -> void:
+# Quand un motif entier ne tient plus, compléter le tronçon avant le quai ou le terre-plein.
+func _fill_approach(metres: float, limit: float, marker: int, percent: int, cones: int) -> void:
 	var run := current_run()
+	# Les grands barrages laissent parfois plus de 200 m sans motif. Réserver la
+	# prise d’élan, l’obstacle à franchir et toute la pause qui suit la réception.
+	if percent >= 100:
+		var jump := RoadPatterns.SHORT_JUMP
+		var rows: PackedStringArray = (jump.coop if run.lanes.size() == 5 else jump.solo).split(" ")
+		var offsets := RoadPatterns.offsets(rows, RoadDensity.gaps(percent).x)
+		var resume := metres + offsets[-1] + RoadPatterns.JUMP_TARGET_METRES + RoadPatterns.MIN_BREAK_METRES
+		if resume < limit:
+			if _placement_rng.randi() % 2:
+				RoadPatterns.mirror_rows(rows)
+			place_pattern(rows, offsets, metres, marker, cones)
+			metres = resume
 	while metres < limit - RoadHazards.CONTACT_RANGE:
 		var row := "-".repeat(run.lanes.size())
 		row[_placement_rng.randi_range(0, run.lanes.size() - 1)] = "X"

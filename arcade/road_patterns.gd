@@ -10,6 +10,7 @@ extends RefCounted
 
 const PATH := "-+^=JH"
 const SUPPLIES := {"J": "jump", "H": "balloon"}
+const SUPPLY_WARNING_METRES := 55.0
 const SUPPLY_LEAD_METRES := 52.0
 const CONVOY_RANK := 8
 const CONVOY_BREAK := 3
@@ -23,6 +24,7 @@ const CONE_OFFSET := 4.6
 const MIN_TURN_METRES := 26.0
 const MIN_BREAK_METRES := 44.0
 const JUMP_TARGET_METRES := 10.0
+const SHORT_JUMP := {"solo": "X+# ..^", "coop": "X+#+# ..-.^"}
 
 const CATALOG := [
 	# 01–05 · Repères
@@ -129,22 +131,22 @@ const CATALOG := [
 	{"name": "Sortie d’usine", "rank": 5, "solo": "v-# ..^ XP- #+* -o. v+# ##- X+P #-. V+#", "coop": "v-#-# ..-.^ XP-#- #+#+* -o-.. v+#+# ##-#- X+P+# #-#-. V+#+#"},
 	{"name": "Défilé", "rank": 5, "solo": "v+# #P- X+# -B# #+P ..^ ##- X+# -## V+#", "coop": "v+#+# #P-#- X+#+# -B-## #+#+P ..-.^ ##-#- X+#+# -#-## V+#+#"},
 	# 87–92 · Sacrifices. Les rangées sans passage restent fixes jusqu'aux deux accotements.
-	{"name": "La moindre casse", "rank": 6, "solo": "v+# -P# #+X B#P #-# ..^ ##- X+# -#V", "coop": "v+#+# -P-## #+#+X B#P#B #-#-# ..-.^ ##-#- X+#+# -#-#V"},
-	{"name": "Pneu ou carrosserie", "rank": 6, "solo": "#+v X#- PpB -#P .^s #+X ##- P+V", "coop": "#+#+v X#-#- PpBpP -#-#P .^.-s #+#+X ##-#- P+#+V"},
-	{"name": "Le prix du virage", "rank": 6, "solo": "v+# -X# #*B +#P #-# Bp* ##- #+V", "coop": "v+#+# -X-## #*B*# +#+#P #-#-# Bp*pB ##-#- #+#+V"},
-	{"name": "Tôle froissée", "rank": 6, "solo": "v-# ^.. -## X+# P*# ##+ P-# -#V", "coop": "v-#-# ^.-.. -#-## X+#+# #*P*# ##+#+ P-#-# -#-#V"},
-	{"name": "Entre deux feux", "rank": 6, "solo": "v#+ #-X +B# pP* ##- #+X B#* -#V", "coop": "v#+#+ #-#-X +B+## pP*Pp ##-#- #+#+X B#*#B -#-#V"},
-	{"name": "Le passage à niveau", "rank": 6, "solo": "v+# #X- P+# .=. +#X *#B #-P ..^ X#- #+V", "coop": "v+#+# #X-#- P+#+# .=.-. +#+#X *#B#* #-#-P ..-.^ X#-#- #+#+V"},
-	# 93–96 · Saut à déclencher soi-même. Garder la voie du sort pour franchir les rochers.
-	{"name": "Sans élan", "rank": 7, "solo": "v-# ##+ P-# .J. B*B #+P -X# .^. #-# -#V", "coop": "v-#-# ##+#+ P-#-# .J.J. B*B*B #+#+P -X-## .^.-. #-#-# -#-#V"},
-	{"name": "La carrière", "rank": 7, "solo": "v+# -X# J.. **B +#P #-X B#P -#V", "coop": "v+#+# -X-## J.J.. ***BB +#+#P #-#-X B#P#B -#-#V"},
-	{"name": "À pic", "rank": 7, "solo": "#+v P#- #+X ##- ..J BB* ##+ #-P V+#", "coop": "#+#+v P#-#- #+#+X ##-#- ..J.J BB*B* ##+#+ #-#-P V+#+#"},
-	{"name": "Faille", "rank": 7, "solo": "v+# -P# #+X p*B #-# .J. *** #+B -#V", "coop": "v+#+# -P-## #+#+X p*B*p #-#-# .J.J. ***** #+#+B -#-#V"},
+	{"name": "La moindre casse", "rank": 6, "solo": "v+# +P# #+X B#P #-# ..^ ##- X+# +#V", "coop": "v+#+# +P+## #+#+X B#P#B #-#-# ..-.^ ##-#- X+#+# +#+#V"},
+	{"name": "Pneu ou carrosserie", "rank": 6, "solo": "#+v X#+ PpB -#P .^s #-X ##+ P+V", "coop": "#+#+v X#+#+ PpBpP -#-#P .^.-s #-#-X ##+#+ P+#+V"},
+	{"name": "Le prix du virage", "rank": 6, "solo": "v+# +X# #*B +#P #-# Bp* ##+ #+V .^.", "coop": "v+#+# +X+## #*B*# +#+#P #-#-# Bp*pB ##+#+ #+#+V .^.-."},
+	{"name": "Tôle froissée", "rank": 6, "solo": "v+# ^.. -## X+# P*# ##+ P+# +#V", "coop": "v+#+# ^.-.. -#-## X+#+# #*P*# ##+#+ P+#+# +#+#V"},
+	{"name": "Entre deux feux", "rank": 6, "solo": "v#+ #-X +B# pP* ##- #+X B#* .=. +#V", "coop": "v#+#+ #-#-X +B+## pP*Pp ##-#- #+#+X B#*#B .=.-. +#+#V"},
+	{"name": "Le passage à niveau", "rank": 6, "solo": "v+# #X+ P+# .=. +#X *#B #-P ..^ X#- #+V", "coop": "v+#+# #X+#+ P+#+# .=.-. +#+#X *#B#* #-#-P ..-.^ X#-#- #+#+V"},
+	# 93–96 · Saut à déclencher soi-même. Dès l’alerte, laisser le toit libre pour J ou H.
+	{"name": "Sans élan", "rank": 7, "solo": "v+# ##- P-# .J. B*B #+P +X# .^. #-# +#V", "coop": "v+#+# ##-#- P-#-# .J.J. B*B*B #+#+P +X+## .^.-. #-#-# +#+#V"},
+	{"name": "La carrière", "rank": 7, "solo": "v-# -X# J.. **B +#P #+X B#P +#V .^s", "coop": "v-#-# -X-## J.J.. ***BB +#+#P #+#+X B#P#B +#+#V .^.-s"},
+	{"name": "À pic", "rank": 7, "solo": "#+v P#+ ..= #-X ##- ..J BB* ##+ #+P V+#", "coop": "#+#+v P#+#+ ..-.= #-#-X ##-#- ..J.J BB*B* ##+#+ #+#+P V+#+#"},
+	{"name": "Faille", "rank": 7, "solo": "v+# +P# #+X p*B #-# .J. *** #+B +#V ^..", "coop": "v+#+# +P+## #+#+X p*B*p #-#-# .J.J. ***** #+#+B +#+#V ^.-.."},
 	# 97–100 · Convois bloqués. Trois cœurs de dégâts sur toute la largeur sans protection.
-	{"name": "Le grand barrage", "rank": 8, "solo": "v-# #P- X-# .H. BBB BBB BBB #-P -#V", "coop": "v-#-# #P-#- X-#-# .H.H. BBBBB BBBBB BBBBB #-#-P -#-#V"},
-	{"name": "La coulée", "rank": 8, "solo": "v-# -#P H.. *** BBB *** BBB -#X #+V", "coop": "v-#-# -#-#P H.H.. ***** BBBBB ***** BBBBB -#-#X #+#+V"},
-	{"name": "Pont coupé", "rank": 8, "solo": "#-v P#- ..H BBB *** BBB *** ##- V+#", "coop": "#-#-v P#-#- ..H.H BBBBB ***** BBBBB ***** ##-#- V+#+#"},
-	{"name": "Terminus", "rank": 8, "solo": "v#- #-P -#B X-# .H. *** BBB BBB *** V-#", "coop": "v#-#- #-#-P -#-#B X-#-# .H.H. ***** BBBBB BBBBB ***** V-#-#"},
+	{"name": "Le grand barrage", "rank": 8, "solo": "v+# #P- X-# .H. BBB BBB BBB #+P +#V .^.", "coop": "v+#+# #P-#- X-#-# .H.H. BBBBB BBBBB BBBBB #+#+P +#+#V .^.-."},
+	{"name": "La coulée", "rank": 8, "solo": "v#+ .=. -#P H.. *** BBB *** BBB +#X #+V", "coop": "v#+#+ .=.-. -#-#P H.H.. ***** BBBBB ***** BBBBB +#+#X #+#+V"},
+	{"name": "Pont coupé", "rank": 8, "solo": "#-v P#- ..H BBB *** BBB *** ##+ V+# ..^", "coop": "#-#-v P#-#- ..H.H BBBBB ***** BBBBB ***** ##+#+ V+#+# ..-.^"},
+	{"name": "Terminus", "rank": 8, "solo": "v#+ #+P -#B X-# .H. *** BBB BBB *** V+#", "coop": "v#+#+ #+#+P -#-#B X-#-# .H.H. ***** BBBBB BBBBB ***** V+#+#"},
 ]
 
 
@@ -192,9 +194,13 @@ static func rows(index: int, coop: bool, mirror: bool) -> PackedStringArray:
 	var pattern: Dictionary = CATALOG[index]
 	var result: PackedStringArray = (pattern.coop if coop else pattern.solo).split(" ")
 	if mirror:
-		for i in result.size():
-			result[i] = result[i].reverse()
+		mirror_rows(result)
 	return result
+
+
+static func mirror_rows(layout: PackedStringArray) -> void:
+	for i in layout.size():
+		layout[i] = layout[i].reverse()
 
 
 static func path(row: String) -> PackedInt32Array:

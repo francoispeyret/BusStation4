@@ -28,6 +28,7 @@ func _initialize() -> void:
 		_check_jump(wide)
 		_check_shoulders(wide)
 		_check_borders(wide)
+		_check_late_game(wide)
 	_check_sacrifice()
 	_check_shared_convoy()
 	_check_selection()
@@ -175,6 +176,9 @@ func _check_blockades(rows: PackedStringArray, wide: bool, index: int) -> void:
 	if layout.rank == 6:
 		return
 	_check(supply >= 0, layout.name + " / sort manquant")
+	for i in supply:
+		if offsets[supply] - offsets[i] <= Patterns.SUPPLY_WARNING_METRES:
+			_check("+" not in rows[i], layout.name + " / un bonus peut remplir le toit après l’alerte")
 	var end := supply + 1
 	while end < rows.size() and Patterns.path(rows[end]).is_empty():
 		end += 1
@@ -353,6 +357,16 @@ func _check_borders(wide: bool) -> void:
 		"Les objets isolés occupent le dernier intervalle trop court pour un motif")
 	for item in run.objects:
 		_check(item.z + run.road_z < stop, "L’approche du quai reste libre")
+	run.route._difficulty_percent = 200
+	for remaining in [70.0, 100.0]:
+		run.objects.clear()
+		run.spawns._next_road_item_z = Road.z_at_distance(Road.metres_at_z(stop) - remaining)
+		run.spawns.fill(300.0)
+		var ramps := run.objects.filter(func(item): return item.type == "ramp")
+		_check(ramps.size() == (1 if remaining == 100.0 else 0),
+			"Le saut court doit tenir en entier avant la zone réservée au quai")
+		for item in run.objects:
+			_check(item.z + run.road_z < stop, "Le saut court laisse le quai libre")
 	run.objects.clear()
 	var gate := Run.Toll.gate_z(8)
 	run.road_z = gate - 140.0
@@ -360,6 +374,28 @@ func _check_borders(wide: bool) -> void:
 	run.spawns.fill(400.0)
 	_check(run.objects.is_empty() and run.spawns._next_road_item_z > gate + Run.Toll.CLEAR_TO,
 		"Un motif ne peut ni chevaucher le péage ni anticiper le choix des pilotes.")
+
+
+func _check_late_game(wide: bool) -> void:
+	# Trois kilomètres consécutifs sans péage, avec tous les pouvoirs en concurrence.
+	const SAMPLES := 48
+	const LAPS := 3
+	const KM := SAMPLES * LAPS
+	var run := Run.new(true, false, wide)
+	for percent in [60, 100, 150, 200]:
+		var counts := {"ramp": 0, "radar": 0, "spring": 0, "super_spring": 0}
+		for i in range(1, SAMPLES + 1):
+			run._reset_start(i, false, 0.0, Run.LIGHT_NOON_SECONDS, 100)
+			run.route._difficulty_percent = percent
+			run.spawns.fill(Road.z_for_lap(run.lap + LAPS) - run.road_z)
+			for item in run.objects:
+				if item.type in counts:
+					counts[item.type] += 1
+		var label := "%d voies à %d %% sur %d km : %s" % [run.lanes.size(), percent, KM, counts]
+		_check(counts.ramp >= 1.8 * KM, "Trop peu de tremplins en fin de partie · " + label)
+		_check(counts.radar >= 0.45 * KM, "Trop peu de radars en fin de partie · " + label)
+		_check(counts.spring + counts.super_spring >= (2.3 if wide else 1.4) * KM,
+			"Trop peu de ressorts en fin de partie · " + label)
 
 
 func _check_selection() -> void:

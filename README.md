@@ -90,6 +90,8 @@ La première séquence permet de s’entraîner sans circulation ni perte de cœ
 
 Au-delà de 60 %, des cônes peuvent prolonger les obstacles et des barrières bordent alors les passages extérieurs.
 
+Les tremplins, les radars et les bonus de route, dont les ressorts, restent présents entre les barrages. Dès 100 %, cherchez aussi un bonus suivi d’un tremplin avant un quai ou un terre-plein quand la place suffit pour atterrir.
+
 **Gardez une place pour le sort.** Une alerte annonce les murs à sauter et les convois. Le saut ou le ballon rouge se trouve 52 m avant le barrage, même sous l’effet Fantôme. En coop, deux exemplaires sont disponibles. À 70 km/h, visez environ 9 m avant les rochers pour le saut et 14 m avant le début du convoi pour le ballon. Si vous déclenchez le ballon dès le ramassage, vous risquez de retomber au milieu des bus.
 
 Dès 60 %, certaines voitures peuvent enchaîner des changements de voie. Le clignotant s’allume 1,2 s avant chaque déplacement. À 60 % de difficulté, 30 % des voitures ordinaires tentent ces manœuvres. Cette proportion augmente progressivement jusqu’à concerner toutes les voitures ordinaires à 200 % de difficulté. Les autres véhicules et les rencontres prévues dans les motifs gardent leur conduite propre. En LAN, les deux pilotes doivent utiliser la même version du générateur.
