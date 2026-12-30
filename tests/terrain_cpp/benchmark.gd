@@ -1,6 +1,7 @@
 extends SceneTree
 ## Comparaison CPU du relief seul, puis du tronçon complet dans le moteur.
-## Le descripteur est chargé à la demande. Le jeu ne dépend pas du prototype.
+## Le même code de jeu construit les deux variantes. Seule la grille choisit
+## son générateur à la création, avant de calculer la première rangée.
 
 const Run := preload("res://arcade/run.gd")
 const Section := preload("res://view/biomes/road_section.gd")
@@ -9,11 +10,9 @@ const Paint := preload("res://view/biomes/course_paint.tres")
 const SEED := 27
 const COUNT := 9
 const PASSES := 6
-const IDS := ["hills", "flowers", "village", "forest", "mesa", "desert", "beach", "bridge",
-	"city", "snow", "canyon", "caldera", "geode", "salines", "savanna", "harbor"]
+const IDS := Grid.Native.BIOMES
 
 var run := Run.new(false, false)
-var biome_id: int
 var failures := 0
 var triangles := 0
 var poses := 0
@@ -23,13 +22,17 @@ var gpu_instances := 0
 func _initialize() -> void:
 	await process_frame
 	var args := OS.get_cmdline_user_args()
-	if args.size() < 2 or Run.BIOMES != IDS or Section.CHUNK != 72 or Grid.STEP != 4:
+	if args.is_empty() or args.size() > 2 or args[0].begins_with("--") \
+			or (args.size() == 2 and args[1] != "--verify-only"):
+		printerr("benchmark.gd -- rapport.json [--verify-only]")
+		quit(1)
+		return
+	if Run.BIOMES != IDS or Section.CHUNK != 72 or Grid.STEP != 4:
 		printerr("Vérifier les paramètres et la liste des paysages.")
 		quit(1)
 		return
-	if GDExtensionManager.load_extension(args[0]) != GDExtensionManager.LOAD_STATUS_OK \
-			or not ClassDB.class_exists(&"TerrainPrototype"):
-		printerr("Impossible de charger le prototype ", args[0])
+	if not Grid.Native.available():
+		printerr("Générateur de terrain C++ indisponible.")
 		quit(1)
 		return
 	run.start(SEED)
@@ -39,9 +42,7 @@ func _initialize() -> void:
 		"platform": OS.get_name(), "debug": OS.is_debug_build(), "seed": SEED, "sections": COUNT, "passes": PASSES,
 		"biomes": {}}
 	# Ce premier parcours sert aussi de chauffe. Ne jamais le chronométrer.
-	for id in IDS.size():
-		biome_id = id
-		var biome: String = IDS[id]
+	for biome: String in IDS:
 		run.set_route([biome])
 		report.biomes[biome] = {"name": Section.Terrain.NAMES[biome],
 			"terrain": {"gd": [], "cpp": []}, "section": {"gd": [], "cpp": []}}
@@ -65,7 +66,6 @@ func _initialize() -> void:
 	if not args.has("--verify-only"):
 		for cycle in PASSES:
 			for id in IDS.size():
-				biome_id = id
 				var biome: String = IDS[id]
 				run.set_route([biome])
 				var entry: Dictionary = report.biomes[biome]
@@ -79,9 +79,9 @@ func _initialize() -> void:
 	if failures > 0:
 		quit(1)
 		return
-	var file := FileAccess.open(args[1], FileAccess.WRITE)
+	var file := FileAccess.open(args[0], FileAccess.WRITE)
 	if not file:
-		printerr("Impossible d'écrire ", args[1])
+		printerr("Impossible d'écrire ", args[0])
 		quit(1)
 		return
 	file.store_string(JSON.stringify(report, "\t") + "\n")
@@ -89,86 +89,62 @@ func _initialize() -> void:
 	quit()
 
 
-func _native(grid: Grid):
-	var village := PackedVector4Array()
-	for side in [-1, 1]:
-		var field := grid.village.field_band(side)
-		village.append(Vector4(field.x, field.y, float(grid.village.farmyard(side)), float(grid.village.has_path(side))))
-	var generator = ClassDB.instantiate(&"TerrainPrototype")
-	if not generator.prepare(biome_id, grid.start, run.road_half_width, run.drivable_half_width,
-			village, Grid.bands, Grid._jitter, grid._rows):
-		failures += 1
-		return null
-	return generator
-
-
-func _terrain(grid: Grid, surface: SurfaceTool, native: bool) -> void:
+func _terrain(grid: Grid, surface: SurfaceTool) -> void:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surface.set_uv(Vector2.ZERO)
 	surface.set_uv2(Vector2.ZERO)
-	if native:
-		var generator = _native(grid)
-		for row in Section.CHUNK / Grid.STEP:
-			generator.append_row(surface, row)
-	else:
-		var generator := Section.TerrainSurface.new(grid, surface)
-		for local in range(0, Section.CHUNK, Grid.STEP):
-			generator.append_row(local)
-
-
-func _build(index: int, native: bool) -> Section:
-	var section := Section.new()
-	if not native:
-		section.build(run, index, Paint)
-		return section
-	# Conserver l'initialisation du jeu, même le calcul de la première rangée.
-	# Échanger seulement la boucle de relief, puis rendre la main à RoadSection.
-	section.begin_build(run, index, Paint)
-	_append_native(section)
-	while not section.advance_build():
-		pass
-	return section
-
-
-func _append_native(section: Section) -> void:
-	var generator = _native(section._grid)
+	var generator := Section.TerrainSurface.new(grid, surface)
 	for local in range(0, Section.CHUNK, Grid.STEP):
-		generator.append_row(section._surface, local / Grid.STEP)
-		section._paving.append_row(local)
-	section._local = Section.CHUNK
+		generator.append_row(local)
 
 
 func _measure(native: bool, complete: bool) -> int:
+	Grid.Native.force_script = not native
 	var total := 0
 	for index in range(1, COUNT + 1):
+		var grid: Grid
 		var start := Time.get_ticks_usec()
 		if complete:
-			var section := _build(index, native)
+			var section := Section.new()
+			section.build(run, index, Paint)
 			total += Time.get_ticks_usec() - start
+			grid = section.population.grid
 			section.free()
 		else:
-			var grid := Grid.new(run, index * Section.CHUNK)
+			grid = Grid.new(run, index * Section.CHUNK)
 			var surface := SurfaceTool.new()
-			_terrain(grid, surface, native)
+			_terrain(grid, surface)
 			total += Time.get_ticks_usec() - start
+		_check_generator(grid, native)
 	return total
+
+
+func _check_generator(grid: Grid, native: bool) -> void:
+	if (grid.generator != null) != native:
+		printerr("Générateur de terrain inattendu à ", grid.start, " m")
+		failures += 1
 
 
 func _validate(index: int) -> bool:
 	var start := index * Section.CHUNK
+	Grid.Native.force_script = true
 	var ref_grid := Grid.new(run, start)
+	Grid.Native.force_script = false
 	var cpp_grid := Grid.new(run, start)
+	if ref_grid.generator != null or cpp_grid.generator == null:
+		printerr("Les deux grilles doivent utiliser des générateurs différents.")
+		return false
 	if ref_grid.giant_site or ref_grid.transition or run.toll_z_at(start) != INF:
 		return false
 	var gd := SurfaceTool.new()
 	var cpp := SurfaceTool.new()
-	_terrain(ref_grid, gd, false)
-	_terrain(cpp_grid, cpp, true)
+	_terrain(ref_grid, gd)
+	_terrain(cpp_grid, cpp)
 	if not ref_grid.median_rows.is_empty() or ref_grid._rows.size() != 19 or cpp_grid._rows.size() != 19:
 		return false
 	for z in ref_grid._rows:
 		if ref_grid._rows[z] != cpp_grid._rows.get(z):
-			_diff("grille %d" % z, ref_grid._rows[z], cpp_grid._rows[z])
+			_diff("grille %d" % z, ref_grid._rows[z], cpp_grid._rows.get(z))
 	var source := gd.commit_to_arrays()
 	triangles += source[Mesh.ARRAY_VERTEX].size() / 3
 	_check_arrays("relief", source, cpp.commit_to_arrays())
@@ -207,15 +183,13 @@ func _readback(section: Section) -> Array:
 
 
 func _checked_section(index: int, native: bool, placements: Dictionary) -> Section:
+	Grid.Native.force_script = not native
 	var section := Section.new()
 	section.begin_build(run, index, Paint)
-	if native:
-		_append_native(section)
-	else:
-		section.advance_build(Section.CHUNK / Grid.STEP)
+	_check_generator(section._grid, native)
 	# Le pilote sans affichage ne garantit pas la relecture des MultiMesh.
 	# Capturer les transformations par modèle avant le transfert au moteur.
-	while not section.advance_build():
+	while not section.advance_build(Section.CHUNK / Grid.STEP):
 		var population := section.population
 		if population and not population.layout and population._group_index == 0:
 			placements.merge(population._groups.duplicate(true))

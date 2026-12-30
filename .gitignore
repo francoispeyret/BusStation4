@@ -1,5 +1,6 @@
 .godot/
 build/*
 !build/.gdignore
+/native/terrain/bin/
 export_credentials.cfg
 .DS_Store

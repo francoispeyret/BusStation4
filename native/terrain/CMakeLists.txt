@@ -3,25 +3,22 @@ project(bs4_terrain LANGUAGES CXX)
 
 set(GODOTCPP_TARGET template_release CACHE STRING "Godot target")
 # OS est également utilisé par print_string.cpp dans godot-cpp 4.5.
-set(GODOTCPP_BUILD_PROFILE "${CMAKE_CURRENT_BINARY_DIR}/profile.json" CACHE FILEPATH "Classes du prototype" FORCE)
+set(GODOTCPP_BUILD_PROFILE "${CMAKE_CURRENT_BINARY_DIR}/profile.json" CACHE FILEPATH "Classes du terrain" FORCE)
 file(WRITE "${GODOTCPP_BUILD_PROFILE}" [[
 {"enabled_classes": ["RefCounted", "SurfaceTool", "ArrayMesh", "OS"]}
 ]])
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+    add_compile_options(/fp:precise)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     add_compile_options(-ffp-contract=off)
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(GODOTCPP_USE_STATIC_CPP ON CACHE BOOL "Inclure le runtime C++ dans la bibliothèque")
 endif()
 add_subdirectory("${GODOT_CPP_DIR}" godot-cpp)
 
 add_library(terrain SHARED terrain.cpp)
 target_compile_features(terrain PRIVATE cxx_std_17)
 target_link_libraries(terrain PRIVATE godot::cpp)
-
-# Seule la machine qui fait la mesure charge cette bibliothèque hors du projet.
-file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/terrain.gdextension" CONTENT
-"[configuration]
-entry_symbol = \"terrain_init\"
-compatibility_minimum = \"4.5\"
-
-[libraries]
-$<GENEX_EVAL:$<TARGET_PROPERTY:godot-cpp,GODOTCPP_PLATFORM>> = \"$<TARGET_FILE_NAME:terrain>\"
-")
+set_target_properties(terrain PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}>")

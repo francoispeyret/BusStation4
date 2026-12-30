@@ -46,6 +46,11 @@ func _terrain_span(start: int, from: float, to: float, run) -> void:
 	_water_heights.clear()
 	var far := _grid.row(to)
 	var biome := Terrain.biome_at(0.5 * (from + to), run)
+	if _grid.generator:
+		_grid.generator.append_span(_surface, TerrainGrid.Native.BIOMES.find(biome), from, to, _near, far,
+				_grid.median_rows.get(from, 0.0), _grid.median_rows.get(to, 0.0), not _grid.median_rows.is_empty())
+		_near = far
+		return
 	var seed := floori(from)
 	for i in range(TerrainGrid.bands.size() - 1):
 		var a := _near[i]

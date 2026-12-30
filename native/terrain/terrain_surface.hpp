@@ -68,7 +68,7 @@ struct Water {
     float profile;
 };
 
-inline Water water_settings(Biome biome) {
+inline Water water_settings(Biome biome, const Transition &transition) {
     switch (biome) {
         case Biome::harbor: return {3.75f, 5};
         case Biome::salines: return {1.3f, 3};
@@ -78,7 +78,9 @@ inline Water water_settings(Biome biome) {
         case Biome::mesa: return {2.8f, 0};
         case Biome::desert: return {2.5f, 0};
         case Biome::beach: return {5.5f, 0};
-        default: return {0, 0}; // Le pont hors raccord est entièrement sur l’eau.
+        // Hors raccord, le tablier ne rencontre jamais de rive.
+        case Biome::bridge: return {transition ? 5.5f : 0.f, 0};
+        default: return {0, 0};
     }
 }
 
@@ -96,13 +98,36 @@ inline bool soft_shoulders(Biome biome) {
     }
 }
 
-class TerrainRow {
+class TerrainSpan {
+    // arcade/median.gd : les routes à trois et cinq voies convergent vers
+    // les mêmes deux branches, puis retrouvent leur largeur d'origine.
+    static constexpr double MedianOuterEdge = LaneWidth + 2.0 * LaneWidth;
+    static constexpr double MedianDrivableEdge = MedianOuterEdge + 0.5 * LaneWidth;
+
     SurfaceTool &out;
     const Parameters &params;
+    const Span &span;
     const Biome biome;
     const Water water;
-    const double water_y;
+    const double level;
     const bool soft;
+    const double drivable_edge;
+
+    // Même règle que TerrainGrid.water_height(). Le niveau de la mer sous
+    // le pont reste fixe. Les autres eaux remontent au sol à la borne.
+    double water_height(Vector3 point) const {
+        const auto &transition = params.transition;
+        if (!transition || biome == Biome::bridge) {
+            return level + GroundY;
+        }
+        const double z = double(params.start) - point.z;
+        // La position locale stockée en float peut tomber de l'autre côté
+        // de la borne, y compris pour un sommet de la rangée de raccord.
+        if ((z < transition.marker ? transition.before : transition.after) != biome) {
+            return GroundY;
+        }
+        return level * transition.relief(z) + GroundY;
+    }
 
     Vector2 coordinates(Vector3 p) const {
         const double z = double(params.start) - p.z;
@@ -111,21 +136,40 @@ class TerrainRow {
 
     float distance(Vector3 p) const {
         const Vector2 coords = coordinates(p);
-        return std::max(0.0, shore_distance(biome, coords.x, coords.y));
+        return std::max(0.0, shore_distance(biome, coords.x, coords.y,
+                params.giant_center, params.transition));
+    }
+
+    Color tint(Vector2 center, Vector3 normal, double fleck, bool wet) const {
+        if (wet) {
+            return surface(biome, center.x, center.y, normal, fleck, true, params.giant_center);
+        }
+        return ground_color(biome, center.x, center.y, params.transition,
+                normal, fleck, params.giant_center);
     }
 
     Color village_tint(Color base, Vector2 center, double fleck) const {
         const VillageSide &plan = params.village[center.x > 0 ? 1 : 0];
         const double offset = std::abs(center.x) - (1.5 * LaneWidth + LaneWidth);
         const double local = double(center.y) - params.start;
+        const double weight = params.transition ? params.transition.relief(center.y) : 1.0;
         const bool path = plan.has_path && std::abs(local - 32.0) < 3.65 + 1.7;
         if (offset > plan.field.x && offset < plan.field.y && !path) {
-            return base.lerp(rgb(0xaa8d57), 0.76 - 0.19 * fleck);
+            return base.lerp(rgb(0xaa8d57), weight * (0.76 - 0.19 * fleck));
         }
         if (plan.farmyard && offset > 3.8 && offset < plan.field.x && local > 35.4 && local < 68.5) {
-            return base.lerp(rgb(0xb2a288), 0.84 - 0.23 * fleck);
+            return base.lerp(rgb(0xb2a288), weight * (0.84 - 0.23 * fleck));
         }
         return base;
+    }
+
+    double shoulder_fraction(Vector3 point) const {
+        const double z = double(params.start) - point.z;
+        // Comme median_rows.get(z, 0.0), un sommet décalé ne consulte pas
+        // la séparation d'une rangée voisine.
+        const double split = z == span.from ? span.near_split : z == span.to ? span.far_split : 0.0;
+        const double edge = lerp(params.road_half_width, MedianOuterEdge, split);
+        return (std::abs(point.x - road_x(z)) - edge) / LaneWidth;
     }
 
     void emit(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, Color color,
@@ -138,14 +182,18 @@ class TerrainRow {
             out.set_color(color);
             for (int i = 0; i < 3; ++i) {
                 out.set_uv(Vector2(shore[i], water.width));
-                p[i].y = water_y;
+                p[i].y = water_height(p[i]);
                 out.add_vertex(p[i]);
             }
             return;
         }
         out.set_normal(normal);
-        const bool shoulder = soft && std::abs(center.x) < params.drivable_half_width + Step;
-        if (!shoulder) {
+        const bool shoulder = soft && std::abs(center.x) < drivable_edge + Step;
+        double snow = 0.0;
+        if (shoulder) {
+            snow = params.transition ? params.transition.snow_cover(center.x, center.y)
+                                     : double(biome == Biome::snow);
+        } else {
             out.set_uv(Vector2());
         }
         Color colors[3];
@@ -153,9 +201,7 @@ class TerrainRow {
         paint(p, color, colors, brush);
         for (int i = 0; i < 3; ++i) {
             if (shoulder) {
-                const double z = double(params.start) - p[i].z;
-                const double fraction = (std::abs(p[i].x - road_x(z)) - params.road_half_width) / LaneWidth;
-                out.set_uv(Vector2(fraction, biome == Biome::snow ? 12 : 11));
+                out.set_uv(Vector2(shoulder_fraction(p[i]), 11.0 + snow));
             }
             out.set_uv2(brush[i]);
             out.set_color(colors[i]);
@@ -168,11 +214,16 @@ class TerrainRow {
     void split(Vector3 a, Vector3 b, Vector3 c, Vector3 depths, Vector2 center,
             Vector3 normal, double fleck) const {
         const double da = depths.x;
-        const Vector3 ab = a.lerp(b, da / (da - depths.y));
-        const Vector3 ac = a.lerp(c, da / (da - depths.z));
+        Vector3 ab = a.lerp(b, da / (da - depths.y));
+        Vector3 ac = a.lerp(c, da / (da - depths.z));
+        if (params.transition) {
+            // Partager les deux sommets de coupe, même sur une rive en pente.
+            ab.y = water_height(ab);
+            ac.y = water_height(ac);
+        }
         const bool wet = da > 0.0;
-        const Color inner = surface(biome, center.x, center.y, normal, fleck, wet);
-        const Color outer = surface(biome, center.x, center.y, normal, fleck, !wet);
+        const Color inner = tint(center, normal, fleck, wet);
+        const Color outer = tint(center, normal, fleck, !wet);
         Vector3 inner_shore, outer_shore;
         if (wet) {
             inner_shore.x = distance(a);
@@ -186,10 +237,11 @@ class TerrainRow {
     }
 
 public:
-    TerrainRow(SurfaceTool &surface, const Parameters &input)
-        : out(surface), params(input), biome(input.biome), water(water_settings(biome)),
-          water_y(water.width > 0 || biome == Biome::bridge ? water_level(biome) + GroundY : 0.0),
-          soft(soft_shoulders(biome)) {}
+    TerrainSpan(SurfaceTool &surface, const Parameters &input, const Span &limits)
+        : out(surface), params(input), span(limits), biome(input.biome),
+          water(water_settings(biome, params.transition)), level(water_level(biome)),
+          soft(soft_shoulders(biome)),
+          drivable_edge(span.median ? MedianDrivableEdge : params.drivable_half_width) {}
 
     void face(Vector3 a, Vector3 b, Vector3 c, double fleck) const {
         const Vector2 center = coordinates((a + b + c) / 3.0f);
@@ -197,7 +249,9 @@ public:
         bool wet = biome == Biome::bridge;
         Vector3 shore;
         if (water.width > 0) {
-            const double da = water_y - a.y, db = water_y - b.y, dc = water_y - c.y;
+            const double da = water_height(a) - a.y;
+            const double db = water_height(b) - b.y;
+            const double dc = water_height(c) - c.y;
             wet = da > 0;
             if (wet != (db > 0) || wet != (dc > 0)) {
                 if (wet == (db > 0)) {
@@ -213,7 +267,7 @@ public:
                 shore = Vector3(distance(a), distance(b), distance(c));
             }
         }
-        Color color = surface(biome, center.x, center.y, normal, fleck, wet);
+        Color color = tint(center, normal, fleck, wet);
         if (biome == Biome::village) {
             color = village_tint(color, center, fleck);
         }
@@ -223,10 +277,10 @@ public:
 
 } // namespace detail
 
-inline void append_row(godot::SurfaceTool &surface, const Parameters &params, int row,
+inline void append_span(godot::SurfaceTool &surface, const Parameters &params, const Span &span,
         const godot::Vector3 *near_row, const godot::Vector3 *far_row) {
-    const detail::TerrainRow output(surface, params);
-    const int seed = params.start + row * Step;
+    const detail::TerrainSpan output(surface, params, span);
+    const int seed = static_cast<int>(std::floor(span.from));
     for (int i = 0; i < Columns - 1; ++i) {
         const auto &a = near_row[i], &b = near_row[i + 1];
         const auto &c = far_row[i + 1], &d = far_row[i];

@@ -389,8 +389,8 @@ Le rapport du benchmark distingue les sept étapes et indique la version du jeu 
 
 ## Technique
 
-**Godot Standard 4.8** · **GDScript** · **Forward+** sur Windows, Linux et Mac Apple Silicon. Sur Mac Intel, le jeu démarre en **GL Compatibility**. Les options `--rendering-method gl_compatibility` et `--rendering-method forward_plus` permettent de choisir le moteur au lancement.
+**Godot Standard 4.8** · **GDScript et C++** · **Forward+** sur Windows, Linux et Mac Apple Silicon. Sur Mac Intel, le jeu démarre en **GL Compatibility**. Les options `--rendering-method gl_compatibility` et `--rendering-method forward_plus` permettent de choisir le moteur au lancement.
 
-Ouvrez [project.godot](project.godot) dans Godot et appuyez sur **F5**.
+Ouvrez [project.godot](project.godot) dans Godot et appuyez sur **F5**. Pour activer le relief C++ depuis les sources, lancez d’abord `sh native/terrain/build.sh`. Le jeu utilise GDScript si la bibliothèque est absente ou si vous ajoutez `-- --terrain-gdscript` au lancement. Le [comparatif en course](tests/terrain_cpp/README.md) détaille les performances et la compilation.
 
 [Guide de développement](AGENTS.md) · [Architecture et tests](docs/architecture.md) · [Simulation](arcade/run.gd) · [Exports](export_presets.cfg) · [GitHub Actions](.github/workflows/release.yml) · [Crédits](credits/)

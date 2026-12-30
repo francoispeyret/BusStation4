@@ -1,65 +1,113 @@
-# Génération du terrain de Bus Station 4 en C++
+# Génération du terrain en course
 
-Sur les 16 paysages, le prototype réduit de **40,0 %** le temps de préparation d’un tronçon de 72 m, de **18,53 à 11,12 ms** en Release. Le relief seul passe de 7,75 à 0,34 ms, soit une accélération de **23,1 fois**. La chaussée et les décors restent en GDScript.
+Le jeu utilise la GDExtension C++ pour le relief des 16 paysages, leurs raccords, les appuis et les rives des 16 géants, les terre-pleins et les zones de péage. Le générateur GDScript reste disponible pour la comparaison et en cas d’absence de la bibliothèque.
 
-La Caldeira profite le plus du changement en proportion, avec 73,1 % de temps gagné. Les Salines roses économisent 9,94 ms par tronçon. La Plage reste le paysage le plus lent à préparer, à 26,92 ms malgré les 0,33 ms du relief. Pour réduire encore ce coût, il faudrait mesurer séparément le placement des objets et la construction du reste du décor.
+## Course avec affichage en 1280 × 720
 
-## Mesures Release par paysage
+Sur Apple M4 Pro, le C++ réduit de **8,0 %** le temps de mise à jour et de **1,5 %** le temps moyen d’une image avec rendu. Le jeu répartit la création d’un tronçon sur plusieurs images. L’économie observée en course atteint 0,090 ms par image sur cette machine. Le [gain de 40 % du prototype](prototype.md) concernait la préparation complète d’un tronçon.
 
-Bus Station 4 v0.140.0 (`6346f1c`), Godot Standard 4.8, macOS sur Apple M4 Pro, Apple Clang 21, C++17 avec `-O3 -ffp-contract=off`. Le moteur d’export macOS arm64 exécute le jeu sans affichage. Les temps sont exprimés en **millisecondes par tronçon**. Le facteur compare les deux générateurs de relief. Le pourcentage indique la réduction de durée pour le tronçon complet.
+Sur quatre passages, les moyennes varient de 6,030 à 6,059 ms en GDScript et de 5,935 à 5,982 ms en C++. L’inverse des durées médianes correspond à environ 166 et 168 images/s de calcul avec présentation demandée, sans limite de débit. Les deux versions respectent le budget de 16,67 ms des 60 images/s sur les **18 144 images** de chaque version. Aucun des 272 changements de tronçon par version ne nécessite de finir la construction en urgence.
 
-| Paysage | Relief GDScript | Relief C++ | Facteur | Tronçon GDScript | Tronçon hybride | Temps gagné |
+| Temps par image (ms) | GDScript | C++ | Temps gagné |
+| --- | ---: | ---: | ---: |
+| Image, moyenne | 6,040 | 5,950 | 1,5 % |
+| Image, P95 | 8,611 | 8,413 | 2,3 % |
+| Image, P99 | 10,959 | 10,871 | 0,8 % |
+| Mise à jour, moyenne | 1,725 | 1,588 | 8,0 % |
+| Mise à jour, P95 | 3,433 | 3,109 | 9,4 % |
+| Mise à jour, P99 | 4,349 | 4,214 | 3,1 % |
+
+### Par trajet
+
+Les temps sont exprimés en millisecondes par image. GD désigne GDScript. La mise à jour gagne du temps sur les 19 trajets. La plus forte baisse se situe entre la Caldeira et la Géode. Sur Village → Forêt, le coût de l’image entière augmente de 0,010 ms. Les [mesures détaillées](mesures/macos-affichage.json) permettent de relire chaque passage.
+
+| Scénario | Image GD | Image C++ | Gain | Mise à jour GD | Mise à jour C++ | Gain |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Caldeira | 9,10 | 0,41 | ×22,33 | 12,10 | 3,26 | 73,1 % |
-| Canyon | 6,81 | 0,30 | ×22,56 | 13,75 | 7,19 | 47,7 % |
-| Collines | 6,44 | 0,37 | ×17,32 | 18,92 | 12,78 | 32,5 % |
-| Désert | 9,16 | 0,38 | ×23,89 | 15,98 | 7,24 | 54,7 % |
-| Forêt | 6,45 | 0,35 | ×18,30 | 21,79 | 15,50 | 28,9 % |
-| Grande ville | 6,18 | 0,29 | ×21,51 | 14,75 | 8,86 | 39,9 % |
-| Géode | 8,68 | 0,35 | ×24,96 | 15,72 | 7,58 | 51,8 % |
-| Mésa | 8,87 | 0,35 | ×25,63 | 15,72 | 7,02 | 55,3 % |
-| Neige | 7,00 | 0,33 | ×20,94 | 15,04 | 8,20 | 45,5 % |
-| Plage | 10,00 | 0,33 | ×30,38 | 36,42 | 26,92 | 26,1 % |
-| Pont | 5,41 | 0,26 | ×20,56 | 10,49 | 5,19 | 50,5 % |
-| Port des grues | 8,28 | 0,27 | ×30,15 | 13,05 | 4,96 | 62,0 % |
-| Prairies fleuries | 7,90 | 0,36 | ×21,74 | 31,21 | 23,46 | 24,8 % |
-| Salines roses | 9,95 | 0,26 | ×38,29 | 15,00 | 5,06 | 66,3 % |
-| Savane des baobabs | 6,38 | 0,36 | ×17,95 | 18,12 | 12,01 | 33,7 % |
-| Village | 7,49 | 0,35 | ×21,64 | 29,90 | 22,48 | 24,8 % |
-| **Ensemble** | 7,75 | 0,34 | ×23,12 | 18,53 | 11,12 | 40,0 % |
+| Solo avec terre-plein | 4,685 | 4,574 | 2,4 % | 1,861 | 1,827 | 1,8 % |
+| Le Bélier | 7,296 | 7,129 | 2,3 % | 2,731 | 2,591 | 5,1 % |
+| Péage | 4,756 | 4,717 | 0,8 % | 0,986 | 0,893 | 9,4 % |
+| Collines → Prairies fleuries | 7,032 | 6,937 | 1,4 % | 2,596 | 2,439 | 6,1 % |
+| Prairies fleuries → Village | 10,603 | 10,556 | 0,4 % | 2,006 | 1,676 | 16,4 % |
+| Village → Forêt | 7,708 | 7,718 | -0,1 % | 1,656 | 1,516 | 8,5 % |
+| Forêt → Mésa | 6,613 | 6,520 | 1,4 % | 1,699 | 1,517 | 10,7 % |
+| Mésa → Désert | 6,164 | 6,095 | 1,1 % | 1,705 | 1,488 | 12,7 % |
+| Désert → Plage | 6,059 | 5,923 | 2,3 % | 1,915 | 1,695 | 11,5 % |
+| Plage → Pont | 6,462 | 6,326 | 2,1 % | 2,190 | 1,983 | 9,4 % |
+| Pont → Grande ville | 6,340 | 6,285 | 0,9 % | 1,602 | 1,469 | 8,3 % |
+| Grande ville → Neige | 7,991 | 7,960 | 0,4 % | 1,842 | 1,705 | 7,4 % |
+| Neige → Canyon | 6,330 | 6,240 | 1,4 % | 1,832 | 1,698 | 7,3 % |
+| Canyon → Caldeira | 5,812 | 5,765 | 0,8 % | 1,267 | 1,068 | 15,8 % |
+| Caldeira → Géode | 5,858 | 5,801 | 1,0 % | 1,265 | 1,041 | 17,7 % |
+| Géode → Salines roses | 4,771 | 4,642 | 2,7 % | 1,183 | 0,992 | 16,1 % |
+| Salines roses → Savane des baobabs | 5,613 | 5,553 | 1,1 % | 1,290 | 1,134 | 12,1 % |
+| Savane des baobabs → Port des grues | 6,206 | 6,144 | 1,0 % | 1,537 | 1,384 | 10,0 % |
+| Port des grues → Collines | 6,220 | 6,206 | 0,2 % | 1,507 | 1,372 | 8,9 % |
 
-Sur les six passages, le temps moyen par tronçon complet varie de 18,38 à 19,32 ms en GDScript et de 10,94 à 11,46 ms en hybride. Chaque passage traite 144 tronçons.
+## Contrôle en 960 × 540 sans présentation
 
-Le même protocole avec l’exécutable de l’éditeur donne 22,83 ms contre 13,57 ms par tronçon, soit 40,6 % de temps gagné. Les chronométrages bruts sont disponibles pour [le moteur Release](mesures/macos-release.json) et [l’éditeur](mesures/macos-editeur.json).
+Le rendu reste actif et les images ne sont pas présentées à l’écran. Le temps de mise à jour baisse de 7,9 % et celui de l’image entière de 2,0 %. Le P99 de l’image augmente de 0,051 ms. Les deux versions restent sous 16,67 ms sur les 18 144 images chacune, sans retard sur les 272 changements de tronçon. Les [mesures de cette série](mesures/macos-course.json) comprennent aussi les résultats par scénario.
 
-## Ce qui a été testé
+| Temps par image (ms) | GDScript | C++ | Temps gagné |
+| --- | ---: | ---: | ---: |
+| Image, moyenne | 4,788 | 4,691 | 2,0 % |
+| Image, P95 | 7,665 | 7,494 | 2,2 % |
+| Image, P99 | 8,877 | 8,928 | -0,6 % |
+| Mise à jour, moyenne | 1,623 | 1,495 | 7,9 % |
+| Mise à jour, P95 | 3,336 | 2,976 | 10,8 % |
+| Mise à jour, P99 | 4,117 | 4,016 | 2,5 % |
 
-Le banc reprend les neuf tronçons de 72 m de chaque paysage du [test de stabilité](../stability_profile.gd), du tronçon 1 au 9 inclus, avec la graine 27 et une chaussée à trois voies. Ce sont 144 tronçons homogènes entre 72 et 720 m. Le prototype est limité à cette portion du tracé. Il exclut les raccords entre paysages, les géants, les terre-pleins et les péages. Il ne remplace aucun script en jeu.
+## Ce que mesure le comparatif
 
-- Pour le **relief seul**, les deux versions partent d’une grille neuve et remplissent un `SurfaceTool` Godot. Le temps inclut la création du générateur, les échanges avec l’extension, les hauteurs, la triangulation, les rives, les normales, les couleurs et les UV. Il s’arrête avant l’indexation et la création du maillage.
-- Pour le **tronçon complet**, la référence utilise `RoadSection.build()`. La variante hybride remplace la génération du relief et alimente le cache utilisé par les décors. Elle conserve l’ordre des rangées, la chaussée, les marquages, l’indexation, la création du maillage et le peuplement existants. L’initialisation commune calcule encore la première rangée en GDScript avant que le C++ ne la recalcule. Ce léger surcoût est inclus.
-- Avant toute mesure, le banc **compare les deux sorties** en vérifiant les 19 rangées par tronçon, les tableaux du relief brut et tous les canaux du maillage final, indices compris, sans tolérance numérique. Les 234 798 triangles de relief ont passé ce contrôle. Il compare aussi 9 674 transformations groupées par modèle avant le transfert au moteur. Une exécution séparée avec Metal Forward+ vérifie les transformations de 11 180 instances en incluant les lots imbriqués et ceux créés directement par les décors. Les deux décomptes se recouvrent.
-- Un **passage de contrôle** chauffe les deux versions après préparation des modèles. Les six passages suivants alternent l’ordre des versions entre paysages et entre passages. Le chronomètre mesure le temps écoulé dans les appels de construction, hors libération des nœuds, vérifications et dessin à l’écran. Chaque valeur brute est le cumul en microsecondes des neuf tronçons. Chaque ligne donne la médiane des six cumuls divisée par neuf. Pour l’ensemble, on cumule d’abord les 16 paysages de chaque passage, puis on divise la médiane par 144. Les ratios sont calculés avant arrondi.
+Le jeu v0.140.0 tourne sur un Apple M4 Pro, avec le moteur Release arm64 de Godot Standard 4.8, Metal et Forward+. Les deux générateurs partagent le même exécutable et les mêmes modèles. Les réglages sont ceux du profil temporaire en détail moyen, à l’échelle 100 %, synchronisation verticale et limite d’images désactivées. Le pilote audio est Dummy. Les deux séries utilisent des fenêtres de tailles différentes. Les écarts GDScript / C++ se lisent à l’intérieur de chaque série.
 
-Les tronçons sont normalement préparés sur plusieurs images. Les temps économisés s’appliquent à 72 m de route. Ils ne mesurent ni le débit d’images ni les saccades en course. La prochaine étape utile serait de tester les raccords et le chargement progressif, puis les temps d’image aux 95ᵉ et 99ᵉ percentiles à grande vitesse.
+Chaque passage rejoue 19 séquences dans les deux modes. L’ordre alterne entre les scénarios, puis s’inverse au passage suivant. La médiane porte sur les quatre passages. Pour chaque passage, on calcule la moyenne de ses 4 536 temps d’image et les percentiles sur la série entière. Une image sur cent dépasse environ le P99. Les résultats par scénario utilisent le même calcul sur les images de ce seul scénario. Un gain négatif indique un ralentissement.
 
-## Reproduire sur macOS
+- **Solo** démarre à 265 m avec la vitesse initiale du jeu. Le bus traverse le premier terre-plein pendant les 840 images mesurées. Ce terre-plein se trouve déjà dans les tronçons visibles à l’entrée en course.
+- **Le Bélier** et **le péage** démarrent à 3 920 et 6 710 m. Les 480 et 720 images suivantes couvrent la préparation et le passage du premier géant et du premier péage.
+- **Les 16 raccords** démarrent à 535 m. Au cours des 156 images de chaque scénario, le bus reste dans le premier paysage et le jeu prépare le raccord avec le suivant puis les tronçons au-delà de la borne. Chaque paysage apparaît une fois de chaque côté d’un raccord. Le [test de géométrie](parity.gd) traite les 256 couples ordonnés et les 16 géants, sur trois et cinq voies.
 
-Depuis la racine du jeu, avec Git, Clang, CMake, Ninja, Python 3, Godot Standard 4.8 et ses modèles d’export macOS. Le premier lancement récupère le [code de godot-cpp](https://github.com/godotengine/godot-cpp/tree/27d9dd23c83871e0619fca5dc2cddfbfd69e926a). L’extension optimisée est compilée dans un dossier temporaire en dehors du projet. Les exports ordinaires excluent les tests et n’ont aucune dépendance native supplémentaire.
+Les trajets sont automatisés en solo, graine 27 et pas de simulation fixe de 1/60 s. La santé est restaurée avant chaque pas. Les 18 scénarios rapides commencent en fusée à 300 km/h. Les collisions et le ralentissement du péage restent actifs. L’entrée en conduite, le chargement initial et les 24 premières images de chaque trajet sont exclus. Le test contrôle les positions du bus, la vitesse, le score, le nombre d’objets et la progression des tronçons. Il échoue en cas de divergence du rejeu.
+
+La **mise à jour** chronomètre `_advance_solo`, dont la simulation, la préparation progressive du décor et l’interface. L’**image** couvre aussi le rendu forcé et l’attente de l’image suivante. La série 1280 × 720 demande la présentation à l’écran, celle en 960 × 540 s’en dispense. Ces chronométrages ne donnent ni la latence du moniteur ni une prédiction des FPS sur une autre machine. Les scènes courtes sont sensibles aux variations de charge et aux caches partagés. Comparer les résultats d’ensemble avant d’interpréter un écart de quelques centièmes de milliseconde.
+
+## Fidélité du terrain
+
+Le [contrôle de parité](parity.gd) a comparé 1 348 tronçons sur ce Mac, dont 132 dans les zones des géants. Il vérifie les rangées, les séparations, tous les canaux des triangles du relief et les maillages indexés avec chaussée. Les 2 292 330 triangles et les 1 348 maillages ont donné les mêmes données dans les deux générateurs. Ce test inclut les tronçons voisins touchés par les 32 m de dégradé de chaque côté d’une borne, le tracé complet, la zone avant le départ, les péages et le tour 999.
+
+## Fonctionnement et compilation
+
+La [grille du jeu](../../view/biomes/terrain_grid.gd) choisit une instance de [BusTerrain](../../native/terrain/terrain.cpp) par tronçon de 72 m. La GDExtension remplit les rangées du relief, puis écrit les triangles, les couleurs, les normales, les rives et les coordonnées de texture dans le même `SurfaceTool` que la chaussée. Les hauteurs tiennent compte des géants et des élargissements du péage. Le tracé de la séparation est partagé avec la chaussée et les plantations.
+
+GDScript conserve le calendrier des rencontres, les choix de parcours, les règles de conduite, la chaussée, les modèles des géants, les barrières et le placement des décors. Le jeu garde son budget de préparation par image. Si la bibliothèque manque, le générateur GDScript prend le relais. Pour sélectionner ce dernier dès le démarrage, ajouter `-- --terrain-gdscript` à la commande du jeu.
+
+La compilation nécessite Git, Python 3, CMake, un compilateur C++17 et Ninja sur macOS ou Linux, ou Visual Studio 2022 avec C++ et Git Bash sur Windows. Le premier lancement récupère la [révision épinglée de godot-cpp](https://github.com/godotengine/godot-cpp/tree/27d9dd23c83871e0619fca5dc2cddfbfd69e926a). Choisir un cache externe au projet et propre à la copie de travail.
 
 ```sh
 export TERRAIN_CACHE="$(mktemp -d)"
 export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
-tests/terrain_cpp/release_macos.sh
-python3 tests/terrain_cpp/report.py "$TERRAIN_CACHE/release.json"
-tests/terrain_cpp/run.sh
-python3 tests/terrain_cpp/report.py "$TERRAIN_CACHE/results.json"
+sh native/terrain/build.sh
+"$GODOT_BIN" --headless --import
+sh tests/run_headless.sh terrain_cpp/parity landscapes median
+"$GODOT_BIN" --path .
 ```
 
-Le script Release utilise une copie de `HEAD` et le banc local avec une scène d’entrée temporaire. Le test avec l’exécutable de l’éditeur utilise le dossier de travail. Pour vérifier uniquement la géométrie et les placements, utiliser `tests/terrain_cpp/run.sh --verify-only`. Après compilation et import, la relecture des instances avec le moteur graphique s’effectue ainsi.
+Adapter `GODOT_BIN` au système hôte. La bibliothèque installée dans `native/terrain/bin/` est locale et ignorée par Git. Le plugin d’export ajoute la version universelle au dossier `Contents/Frameworks` de l’application Mac. Sous Windows et Linux, le PCK embarque uniquement la bibliothèque de sa cible, extraite dans un dossier temporaire privé au premier usage. La CI construit chaque version sur sa plateforme.
+
+## Reproduire sur macOS
+
+Installer les modèles d’export de Godot 4.8. Depuis la racine du jeu, avec les variables précédentes, utiliser les commandes ci-dessous. Le script crée une copie temporaire des fichiers suivis par Git et y remplace la scène d’entrée. Laisser la fenêtre visible sans piloter le bus. Le profil de test est temporaire.
 
 ```sh
-"$GODOT_BIN" --rendering-method forward_plus --resolution 480x270 --audio-driver Dummy \
-    --script res://tests/terrain_cpp/benchmark.gd -- \
-    "$TERRAIN_CACHE/build/terrain.gdextension" "$TERRAIN_CACHE/gpu.json" --verify-only
+tests/terrain_cpp/release_macos.sh --present
+python3 -B tests/terrain_cpp/race_report.py "$TERRAIN_CACHE/present.json"
+tests/terrain_cpp/release_macos.sh --race
+python3 -B tests/terrain_cpp/race_report.py "$TERRAIN_CACHE/race.json"
+```
+
+Pour isoler le coût de création de 144 tronçons homogènes et vérifier les placements, utiliser le banc sans affichage. Les [mesures du prototype](prototype.md) ont été conservées séparément.
+
+```sh
+tests/terrain_cpp/run.sh --verify-only
+tests/terrain_cpp/release_macos.sh
+python3 tests/terrain_cpp/report.py "$TERRAIN_CACHE/release.json"
 ```

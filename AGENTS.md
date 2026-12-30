@@ -1,6 +1,6 @@
 # Guide de développement de Bus Station 4
 
-Bus Station 4 cible uniquement les ordinateurs sous **Windows, macOS ou Linux**. Le jeu porte l’arcade solo de Bus Station 3 (BS3) en GDScript. Ses dix-neuf bus, ses seize paysages et son classement local fonctionnent avec les ressources fournies.
+Bus Station 4 cible uniquement les ordinateurs sous **Windows, macOS ou Linux**. Le jeu porte l’arcade solo de Bus Station 3 (BS3) en GDScript avec un générateur de terrain C++ optionnel. Ses dix-neuf bus, ses seize paysages et son classement local fonctionnent avec les ressources fournies.
 
 Ce guide couvre le dossier qui contient `project.godot`, racine des chemins `res://` et des commandes ci-dessous.
 
@@ -21,6 +21,12 @@ export GODOT_BIN="${GODOT_BIN:-godot}"
 ```
 
 Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot` avant ces commandes. Dans l’éditeur, **F5** lance `startup.tscn`, puis le choix du profil avant le garage. **F6** sur `arcade.tscn` ouvre directement le garage. L’import initial prépare notamment les textures, les polices et les échantillons audio nécessaires aux scripts de test.
+
+### Terrain natif
+
+Lancer `sh native/terrain/build.sh` avant l’import pour activer le relief C++ sur la plateforme hôte. Il faut Git, CMake, Python 3, un compilateur C++17 et Ninja sur Linux ou macOS, ou Visual Studio 2022 avec C++ sous Windows. Pour les compilations suivantes, réutiliser le dossier externe indiqué par `TERRAIN_CACHE`. Les fichiers de `native/terrain/bin/` restent locaux. Le jeu sélectionne GDScript si la bibliothèque manque ou si on ajoute `-- --terrain-gdscript`.
+
+Après toute modification du relief, du tracé ou des rives des géants, garder les formules de `native/terrain/` et de `view/biomes/` synchronisées. Recompiler puis lancer `sh tests/run_headless.sh terrain_cpp/parity landscapes median`. Le [comparatif en course](tests/terrain_cpp/README.md) détaille les mesures et la vérification des décors.
 
 ## Où intervenir
 
@@ -125,6 +131,8 @@ Pour les trois bibliothèques suivantes, placer le dossier `dist/` de Bus Statio
 | `node tools/mesh_bake/bake.cjs` | `view/arcade_meshes.res` — flotte, roues, métadonnée `fleet`, premiers décors. |
 | `node tools/biome_bake/bake.cjs` | `view/biomes/models.res` — variantes de modèles des paysages. |
 | `node tools/prop_bake/bake.cjs` | `view/arcade_props.res` — accessoires et effets issus de `dist/world.js` de BS3. |
+
+Pour embarquer le terrain natif, compiler la bibliothèque de chaque cible au préalable. Le plugin `addons/terrain_export` intègre celle de la cible dans le PCK sous Linux et Windows ou dans `Contents/Frameworks` sous macOS. La CI construit et vérifie les bibliothèques sur les systèmes correspondants.
 
 Pour créer un exécutable, installer les modèles d’export correspondant exactement à l’éditeur utilisé. Les noms des préréglages sont sensibles à la casse. Après l’import, créer les destinations et lancer les exports voulus.
 
