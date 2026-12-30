@@ -38,8 +38,9 @@ case "$(uname -s)" in
         output=linux.bin
         ;;
     MINGW*|MSYS*)
-        # Le générateur Visual Studio configure MSVC même depuis Git Bash.
-        set -- -G "Visual Studio 17 2022" -A x64
+        # CMake détecte la version de Visual Studio installée sur le runner.
+        # Seule l’architecture doit correspondre au modèle Godot Windows.
+        set -- -A x64
         library=terrain.dll
         output=windows.bin
         ;;

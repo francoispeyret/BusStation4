@@ -80,7 +80,7 @@ La [grille du jeu](../../view/biomes/terrain_grid.gd) choisit une instance de [B
 
 GDScript conserve le calendrier des rencontres, les choix de parcours, les règles de conduite, la chaussée, les modèles des géants, les barrières et le placement des décors. Le jeu garde son budget de préparation par image. Si la bibliothèque manque, le générateur GDScript prend le relais. Pour sélectionner ce dernier dès le démarrage, ajouter `-- --terrain-gdscript` à la commande du jeu.
 
-La compilation nécessite Git, Python 3, CMake, un compilateur C++17 et Ninja sur macOS ou Linux, ou Visual Studio 2022 avec C++ et Git Bash sur Windows. Le premier lancement récupère la [révision épinglée de godot-cpp](https://github.com/godotengine/godot-cpp/tree/27d9dd23c83871e0619fca5dc2cddfbfd69e926a). Choisir un cache externe au projet et propre à la copie de travail.
+La compilation nécessite Git, Python 3, CMake, un compilateur C++17 et Ninja sur macOS ou Linux, ou Visual Studio 2022 ou 2026 avec C++ (CMake 4.2 minimum pour Visual Studio 2026) et Git Bash sur Windows. Le premier lancement récupère la [révision épinglée de godot-cpp](https://github.com/godotengine/godot-cpp/tree/27d9dd23c83871e0619fca5dc2cddfbfd69e926a). Choisir un cache externe au projet et propre à la copie de travail.
 
 ```sh
 export TERRAIN_CACHE="$(mktemp -d)"

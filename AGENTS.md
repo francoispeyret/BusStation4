@@ -24,7 +24,7 @@ Sur macOS, si `godot` est absent du `PATH`, définir `GODOT_BIN=/Applications/Go
 
 ### Terrain natif
 
-Lancer `sh native/terrain/build.sh` avant l’import pour activer le relief C++ sur la plateforme hôte. Il faut Git, CMake, Python 3, un compilateur C++17 et Ninja sur Linux ou macOS, ou Visual Studio 2022 avec C++ sous Windows. Pour les compilations suivantes, réutiliser le dossier externe indiqué par `TERRAIN_CACHE`. Les fichiers de `native/terrain/bin/` restent locaux. Le jeu sélectionne GDScript si la bibliothèque manque ou si on ajoute `-- --terrain-gdscript`.
+Lancer `sh native/terrain/build.sh` avant l’import pour activer le relief C++ sur la plateforme hôte. Il faut Git, CMake, Python 3, un compilateur C++17 et Ninja sur Linux ou macOS, ou Visual Studio 2022 ou 2026 avec C++ (CMake 4.2 minimum pour Visual Studio 2026) sous Windows. Pour les compilations suivantes, réutiliser le dossier externe indiqué par `TERRAIN_CACHE`. Les fichiers de `native/terrain/bin/` restent locaux. Le jeu sélectionne GDScript si la bibliothèque manque ou si on ajoute `-- --terrain-gdscript`.
 
 Après toute modification du relief, du tracé ou des rives des géants, garder les formules de `native/terrain/` et de `view/biomes/` synchronisées. Recompiler puis lancer `sh tests/run_headless.sh terrain_cpp/parity landscapes median`. Le [comparatif en course](tests/terrain_cpp/README.md) détaille les mesures et la vérification des décors.
 
