@@ -49,7 +49,12 @@ static func _driving_hint(state: Run, driving: bool, mode: String, gamepad: Game
 			and state.hypnosis_distance_remaining > 0.0:
 		status = "Hypnose · %d m · Frein + pouvoir pour annuler" % ceili(state.hypnosis_distance_remaining)
 	elif driving and state.route.toll_choice_available():
-		status = "Péage · À droite pour viser les 100 %"
+		if state.endless:
+			var level := state.difficulty_percent
+			status = "Péage · Gauche %d %% · Droite %d %%" % [maxi(10, level - Run.Toll.CHOICE_STEP),
+				mini(100, level + Run.Toll.CHOICE_STEP)]
+		else:
+			status = "Péage · À droite pour viser les 100 %"
 	elif driving and state.can_request_stop():
 		var side := "gauche" if state.stop_side(state.road_lap()) < 0 else "droite"
 		status = "Arrêt à %s · %s" % [side, _stop_prompt(state.player_index, mode, gamepad)]

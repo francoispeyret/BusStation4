@@ -68,6 +68,8 @@ static func decode_coop(bytes: PackedByteArray) -> CoopRun:
 		player.shared_route = RefCounted.new()
 	if partner.route._catalogue_size != driver.route._catalogue_size:
 		return null
+	if partner.endless != driver.endless or partner.finale_difficulty != driver.finale_difficulty:
+		return null
 	if partner.talent_ranks != driver.talent_ranks or partner.coop_talents != driver.coop_talents:
 		return null
 	if race.is_finished() or partner._boss != null or partner._toll != null:
@@ -149,7 +151,15 @@ static func _validate_player(run: Run) -> bool:
 		return false
 	if not run.motion.valid() or not run.jumps.valid() or not run.bonuses.valid() or not run.spells.valid_queue():
 		return false
-	if run.scenic or run.lap < 1 or run.lap > Run.ALIEN_BOSS_LAP or run.michu_lap != 0 or run.biome not in Run.BIOMES or run.score < 0 \
+	if run.endless:
+		if run.lap < Run.ALIEN_BOSS_LAP or run.boss != null or run.defeated_boss != null \
+				or not run.encounters._pending_bosses.is_empty() or run.debug_boss_lap > 0 \
+				or not Run.Career.BOSSES.all(run.powers.victories.has) \
+				or not run.earned_powers().all(run.powers.inherited.has):
+			return false
+	elif run.lap > Run.ALIEN_BOSS_LAP or run.finale_difficulty != 0:
+		return false
+	if run.scenic or run.lap < 1 or run.michu_lap != 0 or run.biome not in Run.BIOMES or run.score < 0 \
 			or not is_finite(run.health) or run.health < 0.0 or run.health > Run.MAX_HEALTH \
 			or not is_finite(run.distance) or run.distance < 0.0 or not is_finite(run.time) or run.time < 0.0 \
 			or not is_finite(run.road_z) or not is_finite(run.depth_offset) or not is_finite(run._phase_time) or run._phase_time < 0.0 \
@@ -341,6 +351,10 @@ static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> voi
 				if not data.targets.is_empty():
 					data.targets.get_or_add(family, Run.Career.TARGETS[family][0])
 	if target is Run:
+		# La première démo arrêtait la course à la victoire sur l’Alien.
+		if not data.has("endless") and not data.has("finale_difficulty"):
+			data.endless = false
+			data.finale_difficulty = 0
 		# Un amortisseur déjà ramassé pouvait encore afficher jusqu’à 300 m.
 		if data.get("active_bonus") == "shock_absorber" and data.get("bonus_remaining") is float:
 			data.bonus_remaining = minf(data.bonus_remaining, Run.BONUS_METRES.shock_absorber)

@@ -261,7 +261,7 @@ func _draw() -> void:
 	draw_line(Vector2(208, 297), Vector2(1464, 297), Color("90bab2"), 2)
 	draw_string(font, Vector2(208, 259), "POUVOIRS", HORIZONTAL_ALIGNMENT_LEFT, -1, 33, Page.INK)
 	if Catalogue.TIERS[tier] == "EPIC" and detail.is_empty():
-		var target := "%d boss · %d %% à l’arrivée" % [
+		var target := "%d boss · %d %% face à l’Alien" % [
 			Catalogue.Unlocks.Career.BOSSES.size(), Catalogue.Unlocks.ULTRA_DIFFICULTY]
 		draw_string(font, Vector2(410, 255), target, HORIZONTAL_ALIGNMENT_CENTER, 400, 22, Page.TEAL)
 	draw_string(font, Vector2(1020, 255), _count, HORIZONTAL_ALIGNMENT_RIGHT, 275, 23, Page.TEAL)

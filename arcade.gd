@@ -5,7 +5,6 @@ extends Node
 const Run := preload("res://arcade/run.gd")
 const RunStore := preload("res://ui/run_store.gd")
 const Store := preload("res://ui/cabinet_store.gd")
-const Profiles := preload("res://ui/player_profiles.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
 const CoopInput := preload("res://ui/coop_driver_input.gd")
@@ -20,6 +19,7 @@ const Workshop := preload("res://ui/workshop.tscn")
 const Bench := preload("res://arcade/benchmark.gd")
 const Audio := preload("res://audio/arcade_audio.gd")
 const Menu := preload("res://ui/arcade/menu.gd")
+const DemoTicket := preload("res://ui/arcade/demo_ticket.gd")
 const RaceHUD := preload("res://ui/arcade/race_hud.gd")
 const CoopController := preload("res://ui/arcade/coop.gd")
 const GarageController := preload("res://ui/arcade/garage.gd")
@@ -35,15 +35,14 @@ const Biomes := RaceHUD.Biomes
 
 enum Screen {
 	HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED,
-	COOP_MENU, CINEMATIC, SAVING, WORKSHOP, PROFILES, HANGAR
+	COOP_MENU, CINEMATIC, SAVING, WORKSHOP, HANGAR, WELCOME, FINALE
 }
 
 var run := Run.new()
 var screen := Screen.HOME
 var storage_dir := "user://"
 var startup_store: Store
-var profiles: Profiles
-var active_slot := -1
+var first_launch_flow := false
 var gamepad_ui := GamepadUI.new()
 var benchmark_origin := Screen.HOME
 var saved: bool:
@@ -55,6 +54,7 @@ var bench_audio: Audio:
 var last_report: Dictionary:
 	get: return _bench.last_report if _bench != null else {}
 
+var _ticket: DemoTicket
 var _race_coach := ""
 var _level_test_laps := -1
 var _workshop: Control
@@ -87,29 +87,19 @@ func _ready() -> void:
 	get_window().min_size = Vector2i(660, 384)
 	get_window().focus_exited.connect(_on_focus_lost)
 	_connect_run()
-	_setup_profile()
+	_setup_settings()
 	_setup_actions()
 	_setup_coop()
 	# L’entrée directe dans cette scène (éditeur, tests) garde son initialisation immédiate.
 	if not startup_store:
 		_create_stations()
-		if profiles:
-			open_profiles()
-		else:
-			_open_garage()
+		_open_garage()
 		%Road.prepare_assets()
 		hud.prepare_previews()
 
 
-func _setup_profile() -> void:
-	var store := startup_store
-	if profiles:
-		if not store:
-			store = Store.new("", storage_dir)
-		%ProfilePicker.selected.connect(_select_profile)
-		%ProfileMenu.get_popup().id_pressed.connect(_sign_out)
-		%Cockpit.profile_requested.connect(_sign_out.bind(0))
-	%CabinetOptions.setup(%Road, storage_dir, store)
+func _setup_settings() -> void:
+	%CabinetOptions.setup(%Road, storage_dir, startup_store)
 	Pixel.ButtonWeight.reduced_motion = %CabinetOptions.reduced_motion
 	_career_ui.setup(%CabinetOptions, %Menu, %HUD)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
@@ -146,7 +136,6 @@ func _setup_actions() -> void:
 	gamepad_ui.watch_options(%CabinetOptions)
 	add_child(_interface_audio)
 	_interface_audio.watch(menu)
-	_interface_audio.watch(%ProfilePicker)
 	_interface_audio.connect_notice(_career_ui.notice)
 
 
@@ -157,6 +146,8 @@ func _setup_coop() -> void:
 	coop.session.race_started.connect(_begin_coop_race)
 	coop.session.race_advanced.connect(_render_coop_race)
 	coop.session.race_paused.connect(_show_coop_pause)
+	coop.session.finale_reached.connect(_coop_finale)
+	coop.session.race_continued.connect(_continue_drive)
 	coop.session.race_finished.connect(_show_coop_results)
 
 
@@ -169,7 +160,7 @@ func prepare_startup(progress: Callable) -> void:
 	await menu_layout._folder.prepare_opening()
 	progress.call(0.45)
 	await get_tree().process_frame
-	# Chauffer le rendu sans afficher les récompenses d’un joueur avant son choix.
+	# Chauffer le rendu sous l’affiche avant d’afficher le bus sélectionné.
 	garage.reset_road(run)
 	%Road.set_coach(Store.DEFAULTS.coach)
 	%Road.set_reduced_motion(%CabinetOptions.reduced_motion)
@@ -177,56 +168,49 @@ func prepare_startup(progress: Callable) -> void:
 	progress.call(0.50)
 	await get_tree().process_frame
 	await hud.prepare_previews(progress)
-	startup_store = null
 
 
 #endregion
 
-#region Profils, garage et atelier
-func _switch_profile(slot: int, store: Store) -> void:
-	garage.switch_profile()
-	active_slot = slot
-	menu.profile = profiles.get_profile(slot) if slot >= 0 else {}
-	_race_coach = ""
-	%CabinetOptions.switch_profile(store)
-	_reset_run_ui()
-
-
-func open_profiles() -> void:
-	screen = Screen.PROFILES
-	menu.hide()
-	hud.hide()
-	%Road.hide()
-	if active_slot >= 0:
-		_switch_profile(-1, Store.new("", storage_dir))
-	%ProfilePicker.open(profiles)
-
-
-func _sign_out(_id: int) -> void:
-	if menu.home and menu.dismiss_panel():
-		_return_to_road()
-		open_profiles()
-
-
-func _select_profile(slot: int) -> void:
-	var store := profiles.open_store(slot)
-	if not store:
-		open_profiles()
-		%ProfilePicker.show_error()
-		return
-	_switch_profile(slot, store)
-	%ProfilePicker.configure_menu(%ProfileMenu, menu.profile)
-	%Cockpit.set_avatar(menu.profile.avatar)
-	%ProfilePicker.hide()
-	%Road.show()
-	_open_garage()
-
-
+#region Garage et atelier
 func _open_garage() -> void:
 	_home()
+	if first_launch_flow and not %CabinetOptions.welcomed and not garage.revealing:
+		screen = Screen.WELCOME
+		var fresh := not FileAccess.file_exists(storage_dir.path_join("cabinet.json"))
+		_open_ticket(_welcome_done)
+		_ticket.welcome(gamepad_ui, fresh or %CabinetOptions.guidance_enabled, %CabinetOptions.reduced_motion)
+
+
+func _open_ticket(callback: Callable) -> void:
+	menu.hide()
+	hud.hide()
+	%DriverControls.set_driving(false)
+	_ticket = DemoTicket.new()
+	$UI/Screen.add_child(_ticket)
+	_interface_audio.watch(_ticket)
+	_ticket.chosen.connect(callback)
+
+
+func _close_ticket() -> void:
+	if _ticket != null:
+		_ticket.hide()
+		_ticket.queue_free()
+		_ticket = null
+
+
+func _welcome_done(drive: bool) -> void:
+	if screen != Screen.WELCOME:
+		return
+	%CabinetOptions.guidance_enabled = _ticket.guidance.button_pressed
+	%CabinetOptions.welcomed = true
+	_home()
+	if drive:
+		_on_primary()
 
 
 func _home() -> void:
+	_close_ticket()
 	scores.leave_run()
 	var returning := screen != Screen.HOME
 	if coop.menu != null and returning:
@@ -499,7 +483,8 @@ func _distance(meters: float) -> String:
 
 
 func _show_solo_pause() -> void:
-	var summary := "%s · %s · %s pts" % [garage.coach_name(_race_coach), _distance(run.distance), CareerUI.format_stat(run.score)]
+	var label := "Route infinie · Tour %d" % run.lap if run.endless else garage.coach_name(_race_coach)
+	var summary := "%s · %s · %s pts" % [label, _distance(run.distance), CareerUI.format_stat(run.score)]
 	_show_menu("En pause", summary, "Reprendre")
 
 
@@ -516,9 +501,15 @@ func _request_finish() -> void:
 
 
 func _results() -> void:
+	var from_road := screen == Screen.DRIVING
 	screen = Screen.RESULTS
 	if run.finished and not _is_test_run(run):
-		%CabinetOptions.unlock_powers(run.powers.earned(run.difficulty_percent))
+		%CabinetOptions.unlock_powers(run.earned_powers())
+		if from_road and run.can_continue_endless():
+			if _career_active():
+				_career_ui.prepare_card(run, true)
+			_offer_route(run)
+			return
 	if run.debug_boss_lap > 0:
 		var encounter := run.defeated_boss if run.defeated_boss != null else run.boss
 		var title := "Défaite"
@@ -531,19 +522,89 @@ func _results() -> void:
 	_demo_results(run, "Rejouer")
 
 
+func _offer_route(state: Run) -> void:
+	screen = Screen.FINALE
+	_events.clear_radar()
+	%BossDialogue.hide()
+	var guest := coop.active() and coop.session.mode == CoopSession.JOIN
+	var points := CareerUI.format_stat(state.score) + " pts"
+	if coop.active():
+		coop.release_controls()
+		var players := coop.session.race.players
+		points = "J1  %s   ·   J2  %s" % [CareerUI.format_stat(players[0].score), CareerUI.format_stat(players[1].score)]
+	var stats := "%s   ·   %s   ·   %d %%" % [points, _distance(state.distance), state.finale_difficulty]
+	var reward := "OVNI à bord ! Vise 100 % à ta prochaine finale."
+	if "ultra_ram" in state.powers.inherited:
+		reward = "Moutmout t’attend sur le toit du bus !"
+	elif state.finale_difficulty >= Run.PowerUnlocks.ULTRA_DIFFICULTY:
+		reward = "3 ULTRA débloqués · Moutmout sur le toit !"
+	_open_ticket(_choose_route)
+	_ticket.victory(stats, reward, guest, %CabinetOptions.reduced_motion)
+
+
+func _choose_route(keep_driving: bool) -> void:
+	if screen != Screen.FINALE:
+		return
+	if coop.active():
+		if coop.session.mode == CoopSession.JOIN:
+			if not keep_driving:
+				_home()
+		else:
+			coop.session.choose_finale(keep_driving)
+	elif keep_driving and run.continue_endless():
+		_continue_drive()
+	else:
+		_close_ticket()
+		_results()
+
+
+func _continue_drive() -> void:
+	_close_ticket()
+	_events.reset()
+	var state := coop.session.race.camera_run() if coop.active() else run
+	%Audio.start_run(state.speed, false)
+	if coop.active():
+		screen = Screen.DRIVING
+		_show_drive()
+		_render_coop_race(0.0)
+	else:
+		%Life.update_lives(state.health, 0.0, false, state.bumper_health)
+		_enter_drive()
+	if state.spell_queue.is_empty():
+		%Notice.push_notice("Route infinie · Bats ton record de distance !", "ticket")
+	else:
+		var gift: String = state.spell_queue.front()
+		%Notice.push_notice("Route infinie · %s sur le toit !" % SpellShortcuts.TITLES[gift],
+			"airstyle_R" if gift == "alien" else "airstyle_EPIC")
+
+
 func _demo_results(state: Run, action: String) -> void:
 	var total := state.powers.victories.size()
 	var summary := "%s · %d boss sur 3 · Difficulté %d %%" % [_distance(state.distance), total, state.difficulty_percent]
 	if total < Run.Career.BOSSES.size():
+		if state.health <= 0.0:
+			summary += "\n" + _retry_tip(state)
 		_show_menu("Fin de course", summary, action)
 		return
-	if "ultra_ram" in state.powers.inherited:
-		summary += "\nMerci d’avoir joué à la démo !"
-	elif state.difficulty_percent >= Run.PowerUnlocks.ULTRA_DIFFICULTY:
-		summary += "\n3 ULTRA débloqués · Rejoue pour les lancer !"
+	if state.endless:
+		summary = "%s · Tour %d · Difficulté %d %%" % [_distance(state.distance), state.lap, state.difficulty_percent]
+	if "ultra_ram" not in state.powers.inherited and state.finale_difficulty < Run.PowerUnlocks.ULTRA_DIFFICULTY:
+		summary += "\nVise 100 % à droite au péage du tour 8."
 	else:
-		summary += "\nVise les 100 % à droite au péage du tour 8."
-	_show_menu("Démo terminée !", summary, action)
+		summary += "\nMerci d’avoir joué à la démo !"
+	_show_menu("Route infinie" if state.endless else "Ligne terminée !", summary, action)
+
+
+func _retry_tip(state: Run) -> String:
+	# Suggérer une seule action, limitée à la rencontre déjà vue.
+	if state.boss != null:
+		match state.boss.id:
+			"nyc_taxi": return "Passe sur les vélos blancs pour toucher le taxi."
+			"snowplow": return "Prends un bouclier et fonce dans la neige."
+			"alien": return "Prends un ressort avant le tremplin."
+	if not state.guidance_enabled and not coop.active():
+		return "Active le guidage pour suivre les virages."
+	return "Freine aux arrêts pour récupérer tes cœurs."
 
 
 func _show_menu(title: String, summary: String, action: String) -> void:
@@ -581,9 +642,7 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 
 func _on_text_editing_changed(editing: bool) -> void:
 	var hint := "↑↓ Lettre · ←→ Position · %s Valider" % gamepad_ui.confirm_glyph()
-	if screen == Screen.PROFILES:
-		%ProfilePicker.show_edit_hint(hint if editing else "")
-	elif screen == Screen.RESULTS:
+	if screen == Screen.RESULTS:
 		scores.show_edit_hint(hint if editing else "")
 
 
@@ -615,7 +674,7 @@ func _save_score() -> void:
 
 #region Enregistrement et chargement
 func _run_store() -> RunStore:
-	return RunStore.new(profiles.directory(active_slot) if profiles else storage_dir)
+	return RunStore.new(storage_dir)
 
 
 func _open_run_saves(mode := RunStore.Mode.SOLO) -> void:
@@ -677,6 +736,16 @@ func _on_focus_lost() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _ticket != null:
+		if _ticket.blocks_confirmation(event):
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("ui_cancel"):
+			get_viewport().set_input_as_handled()
+			if screen == Screen.WELCOME:
+				_welcome_done(false)
+			else:
+				_ticket.secondary.grab_focus()
+		return
 	if screen == Screen.SAVING:
 		get_viewport().set_input_as_handled()
 		return
@@ -684,12 +753,6 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed("ui_cancel"):
 			get_viewport().set_input_as_handled()
 			_leave_cinematic()
-		return
-	if screen == Screen.PROFILES:
-		if %ProfilePicker.handle_input(event, gamepad_ui):
-			if event.is_action_pressed("ui_cancel"):
-				_interface_audio.request("ui_back")
-			get_viewport().set_input_as_handled()
 		return
 	if screen == Screen.HANGAR or menu_layout.travelling:
 		if event.is_action_pressed("ui_cancel"):
@@ -751,6 +814,9 @@ func _handle_pause_input(event: InputEvent) -> void:
 
 
 func _on_input_mode_changed() -> void:
+	if _ticket != null:
+		_ticket.update_keys(gamepad_ui)
+		return
 	var active := not gamepad_ui.confirm_glyph().is_empty()
 	garage.update_badge()
 	%CabinetOptions/%Clavier.show_gamepad_keys(active, gamepad_ui.playstation_active())
@@ -847,6 +913,7 @@ func _open_coop() -> void:
 
 
 func _enter_lobby() -> void:
+	_close_ticket()
 	if screen == Screen.COOP_MENU:
 		return
 	_clear_coop_presentation()
@@ -921,7 +988,10 @@ func _on_pads_available(available: bool) -> void:
 func _coop_summary() -> String:
 	var name_mode: String = {CoopSession.KEYBOARD: "Clavier partagé", CoopSession.GAMEPADS: "Deux manettes"}.get(
 		coop.session.mode, "Réseau local")
-	return name_mode + " · " + _distance(coop.session.race.camera_run().distance)
+	var state := coop.session.race.camera_run()
+	if state.endless:
+		name_mode += " · Route infinie · Tour %d" % state.lap
+	return name_mode + " · " + _distance(state.distance)
 
 
 func _show_coop_pause(paused: bool) -> void:
@@ -940,12 +1010,23 @@ func _show_coop_pause(paused: bool) -> void:
 		_render_coop_race(0.0)
 
 
+func _coop_finale() -> void:
+	%Audio.finish_run()
+	_credit_coop_rewards()
+	_offer_route(coop.session.race.camera_run())
+
+
+func _credit_coop_rewards() -> void:
+	%CabinetOptions.unlock_powers(coop.session.race.camera_run().earned_powers())
+	_career_ui.credit_coop_collections()
+
+
 func _show_coop_results() -> void:
+	_close_ticket()
 	screen = Screen.RESULTS
 	%Audio.finish_run()
 	var state := coop.session.race.camera_run()
-	%CabinetOptions.unlock_powers(state.powers.earned(state.difficulty_percent))
-	_career_ui.credit_coop_collections()
+	_credit_coop_rewards()
 	scores.prepare_coop(coop.session)
 	if coop.session.mode != CoopSession.JOIN:
 		coop.session.unlocked = coop.unlocked_coaches()

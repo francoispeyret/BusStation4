@@ -2,8 +2,6 @@ extends Control
 ## Le poste de conduite est dans son propre espace 3D. Le pare-brise reste
 ## transparent et la caméra du jeu continue de suivre la route en perspective.
 
-signal profile_requested
-
 const Road := preload("res://arcade/road.gd")
 const Lighting := preload("res://ui/cockpit/lighting.gd")
 const BodyShadow := preload("res://ui/cockpit/body_shadow.gd")
@@ -29,6 +27,7 @@ var _camera := Camera3D.new()
 var _body_shadow := BodyShadow.new()
 var _windshield := QuadMesh.new()
 var _glass := ShaderMaterial.new()
+var _reflection := Reflection.material()
 var _model := MODEL.instantiate()
 var _preview := Preview.new()
 var _page := 0.0
@@ -38,7 +37,6 @@ var _rock: Tween
 var _parts: Dictionary[StringName, MeshInstance3D] = {}
 var _rest: Dictionary[StringName, Vector3] = {}
 var _buttons: Dictionary[Button, StringName] = {}
-var _mirror: Button
 var _objectives: Button
 var _ranking: Button
 var _tree: Button
@@ -55,7 +53,6 @@ var _time := 0.0
 var _travelling := false
 var _roof_shift := Vector2.ZERO
 var _dash_shift := Vector2.ZERO
-var _avatar := -1
 var _inset := 0.0
 var _extra := 0.0
 var _focus: Button
@@ -134,7 +131,8 @@ func _ready() -> void:
 	_parts.GuideLamp.material_override.set_shader_parameter(&"indicator", 1.0)
 	_set_guidance(false, false)
 	_pose_keys(0.0)
-	set_avatar(-1)
+	_body_shadow.bind_maps(_reflection)
+	_parts.Glass.material_override = _reflection
 	_buttons = {
 		%Primary: &"Play", %LoadRun: &"Load", %Coop: &"Coop", %LoadCoopRun: &"LoadCoop",
 		%WorkshopButton: &"Workshop", %HangarTab: &"Hangar", %Settings: &"Settings",
@@ -145,7 +143,6 @@ func _ready() -> void:
 	}
 	%Quit.tooltip_text = "Quitter le jeu"
 	%MoreBack.tooltip_text = "Retour au menu principal"
-	_mirror = _action("Mirror", "Changer de profil", profile_requested.emit)
 	_objectives = _action("Objectives", "Objectifs", _unfold.bind(false))
 	_ranking = _action("Ranking", "Classement", _unfold.bind(true))
 	_tree = _action("Pine", "Balancer le sapin", _sway)
@@ -205,13 +202,6 @@ func prepare_opening() -> void:
 	_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	_body_shadow.suspend()
-
-
-func set_avatar(avatar: int) -> void:
-	_avatar = avatar
-	var material := Reflection.material(avatar)
-	_body_shadow.bind_maps(material)
-	_parts.Glass.material_override = material
 
 
 func set_coach(spec: Dictionary, locked: bool) -> void:
@@ -366,12 +356,8 @@ func arrange(area: Vector2, more: bool, travelling := false, factor := Vector2.O
 	%HomeVersion.position = Vector2(_inset + 910, _extra + 907)
 	%HomeVersion.size = Vector2(165, 28)
 	%HomeVersion.modulate.a = 0
-	%ProfileMenu.hide()
 	%Scores.hide()
 	%PlayTab.hide()
-	_mirror.visible = not %Menu.profile.is_empty()
-	_mirror.tooltip_text = "%s · Changer de profil" % %Menu.profile.get("name", "")
-	_hit(_mirror, 1179, 25, 464, 182, true)
 	_hit(_tree, 1380, 211, 100, 120, true)
 	_hit(_objectives, 79, 98, 702, 64, true)
 	_hit(_ranking, 108, 162, 626, 44, true)
@@ -521,7 +507,10 @@ func _process(delta: float) -> void:
 		_parts.Pine.scale = Vector3.ONE
 	_tree.position.x = 1380 + _inset + sin(angle)*80.0
 	var z: float = owner.run.road_z
-	var turn := clampf((Road.road_slope(z) - Road.road_slope(z + 16.0)) * .75, -.12, .12)
+	var slope := Road.road_slope(z)
+	var bend := clampf((slope - Road.road_slope(z - 48.0)) * .32, -.14, .14)
+	_reflection.set_shader_parameter(&"route", Vector2(fposmod(z, 12.0), bend))
+	var turn := clampf((slope - Road.road_slope(z + 16.0)) * .75, -.12, .12)
 	_parts.Wheel.rotation.z = 0.0 if reduced else lerpf(_parts.Wheel.rotation.z, turn, 1.0 - exp(-5*dt))
 	_parts.Horn.rotation.z = _parts.Wheel.rotation.z
 	_press = move_toward(_press, 0, dt * 3.8)
@@ -541,7 +530,7 @@ func _unfold(ranking: bool) -> void:
 	_sheet = _parts.RankingSheet if ranking else _parts.ObjectiveSheet
 	_sheet.show()
 	if ranking:
-		visor.open_scores(_options, owner.garage.coach_name, _avatar)
+		visor.open_scores(_options, owner.garage.coach_name)
 	else:
 		visor.open_objectives(_options)
 	visor.focus_entry()

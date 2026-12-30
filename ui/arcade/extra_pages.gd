@@ -19,7 +19,7 @@ const TIPS := [
 	[preload("res://assets/pickups/spring.webp"), "Multiplie tes points",
 		"En vol, braque pour faire un tonneau. Accélère ou ralentis pour un salto. Utilise le drift pour faire un 360°."],
 	[preload("res://assets/pickups/repair.webp"), "Débloque les 3 ULTRA",
-		"Au tour 8, prends à droite au péage. Bats les 3 boss à 100 % de difficulté finale pour invoquer les géants au prochain départ."],
+		"Prends à droite au péage du tour 8 et bats l’Alien à 100 %. Invoque les géants sur la route infinie ou à la prochaine partie."],
 ]
 
 

@@ -85,7 +85,7 @@ const AIRSTYLE_EFFECTS := {
 	"spring": "Ressort", "super_spring": "SUPER ressort", "warp": "Warp",
 	"shield": "Bouclier", "super_shield": "SUPER bouclier", "bumper": "Pare-choc",
 }
-const AIRSTYLE_RARITIES := {"C": "Commun", "U": "Peu commun", "R": "Rare", "EPIC": "Épique"}
+const AIRSTYLE_RARITIES := {"C": "Commun", "U": "Peu commun", "R": "Rare"}
 const DAMAGE_EVENTS := ["barrier", "pothole", "rockfall", "car_hit", "bus_hit", "truck_hit",
 	"boss_player_hit", "spider_laser_hit", "spider_blast_hit", "snowplow_bank_hit", "surfer_ball_player_hit",
 	"gwen_saw_hit", "road_hazard_hit",
@@ -96,7 +96,9 @@ const HEART_LOSS := ["", "−¼ cœur", "−½ cœur", "−¾ cœur", "−1 cœu
 static func airstyle(state: Run) -> String:
 	var reward := state.airstyle_reward
 	var title: String = SpellShortcuts.TITLES.get(reward, AIRSTYLE_EFFECTS.get(reward, reward))
-	var message := "AIRSTYLE ×%d · %s · %s" % [state.airstyle_figures, title, AIRSTYLE_RARITIES[state.airstyle_rarity]]
+	var message := "AIRSTYLE ×%d · %s" % [state.airstyle_figures, title]
+	if state.airstyle_rarity in AIRSTYLE_RARITIES:
+		message += " · " + AIRSTYLE_RARITIES[state.airstyle_rarity]
 	return message + " · En attente" if state.airstyle_pending.has(reward) else message
 
 
@@ -126,7 +128,9 @@ static func _label(state: Run, kind: String) -> String:
 		caption = "%d infractions · Contrôle au tour %d" % [Run.MICHU_INFRACTIONS, state.michu_lap]
 	elif kind == "lap":
 		caption = "%s · %s" % [Biomes.NAMES[state.biome], state.period]
-		if state.lap == Run.Toll.LAP_INTERVAL:
+		if state.endless and state.lap % Run.Toll.LAP_INTERVAL == 0:
+			caption = "Péage · Choisis ta difficulté"
+		elif state.lap == Run.Toll.LAP_INTERVAL:
 			caption = "Péage · 100 % à droite en finale"
 		elif state.lap == Run.ALIEN_BOSS_LAP:
 			caption = "Dernier duel · %d %%" % state.difficulty_percent

@@ -178,6 +178,7 @@ func _coop_collections() -> void:
 		driver.powers.defeat(id)
 	for difficulty in [80, 100, 100]:
 		driver.route._difficulty_percent = difficulty
+		driver.finale_difficulty = difficulty
 		session.race_finished.emit()
 		var saved := Store.new(game.storage_dir)
 		var expected := 1 if difficulty == 80 else 2

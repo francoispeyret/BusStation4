@@ -129,7 +129,7 @@ func _check_shaders(game) -> void:
 
 
 func _check_start_models(road, reduced: bool) -> void:
-	# Lire les caches avant la sélection du profil et les premières images du garage.
+	# Contrôler les ressources nécessaires dès les premières images du garage.
 	_check(road._opening_chunks.has(road.INTRO_REAR_CHUNK) == (not reduced),
 		"Seul le départ cinématique a besoin du décor arrière")
 	var library: MeshLibrary = road.TrafficView.FLEET
@@ -168,6 +168,7 @@ func _initialize() -> void:
 	store.set_value("fullscreen", false)
 	store.set_value("resolutionScale", 0.75)
 	store.set_value("coach", "lagon")
+	_check(store.set_value("welcomed", true), "Simulation d’une seconde ouverture de la démo")
 	_check(store.set_value("keyboard", {"dodge_left:0": KEY_T}), "La touche de drift est enregistrée")
 	var reduced := "--reduced" in OS.get_cmdline_user_args()
 	store.set_value("reduced_motion", reduced)
@@ -215,38 +216,22 @@ func _initialize() -> void:
 	_check(root.scaling_3d_scale == 0.75 and game._travel._hangar.scaling_3d_scale == 0.75
 		and game._workshop.get_node("Scene").scaling_3d_scale == 0.75
 		and game.get_node("%CabinetOptions/%Scale").selected == Store.SCALES.find(0.75),
-		"La route, le hangar et le garage reprennent la résolution 3D avant le choix du profil")
+		"La route, le hangar et le garage reprennent la résolution 3D dès le démarrage")
 	_check_race_assets()
 	_check_workshop(game._workshop)
 	if DisplayServer.get_name() != "headless":
 		var hangar: SubViewport = game._travel._hangar
 		_check(hangar.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME) > 0
 			and hangar.render_target_update_mode == SubViewport.UPDATE_DISABLED,
-			"Le hangar est déjà prêt et suspendu à l’arrivée sur les profils")
+			"Le hangar est déjà prêt et suspendu à l’arrivée au cockpit")
 		_check_start_models(game.get_node("Road"), reduced)
 		_check_shaders(game)
-	var picker: Control = game.get_node("%ProfilePicker")
-	_check(game.screen == game.Screen.PROFILES and picker.is_visible_in_tree() and game.active_slot == -1
-		and not game.get_node("%Menu").visible, "Le choix du profil précède le garage")
-	# Une instance sans ancrage dans le jeu exporté reste visible, mais mesure 0 × 0.
-	var screen := root.get_visible_rect()
-	_check(picker.get_global_rect().is_equal_approx(screen)
-		and picker.get_node("Backdrop").get_global_rect().is_equal_approx(screen),
-		"Le sélecteur de profils et son décor couvrent la fenêtre dès le démarrage")
-	_check(picker.get_node("Center/Content").get_global_rect().get_center().distance_to(screen.get_center()) <= 1.0,
-		"Les billets des profils sont centrés dès le démarrage")
-	_check(root.gui_get_focus_owner() == picker.get_node("%Slots").get_child(0)
-		and "progression" in picker.get_node("%Feedback").text, "La progression existante est signalée")
-	_enter()
-	await process_frame
-	var field: LineEdit = picker.get_node("%PlayerName")
-	_check(field.has_focus(), "La création permet de saisir son nom")
-	field.text = "Camille"
-	_enter()
-	await process_frame
-	_check(game.active_slot == 0 and not picker.visible and game.menu.profile.name == "Camille"
-		and game.get_node("%ProfileMenu").text.is_empty(),
-		"Valider le nom ouvre le garage sans démarrer une course")
+	_check(game.screen == game.Screen.HOME and game.get_node("%Menu").is_visible_in_tree()
+		and not game.has_node("%ProfileMenu") and not game.has_node("%ProfilePicker")
+		and not game.get_node("%Cockpit").has_node("Mirror"), "Le jeu s’ouvre sur le cockpit sans sélection de profil")
+	_check(not FileAccess.file_exists(game.storage_dir.path_join("player.json"))
+		and not ResourceLoader.has_cached("res://assets/profiles/drivers.png"),
+		"Aucune fiche créée et aucun portrait chargé")
 	_check(game.storage_dir == temp.get_current_dir() and game.garage.preview_coach == "lagon", "Le bus choisi est conservé")
 	_check("T" in Keyboard.names(&"dodge_left"), "La touche de drift est appliquée dès l’arrivée au garage")
 	var dodge := game.get_node("%CabinetOptions/%Clavier").find_child("dodge_left_0", true, false) as Button

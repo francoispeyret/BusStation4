@@ -260,6 +260,7 @@ func _check_light() -> void:
 
 func _run() -> void:
 	var folder := DirAccess.create_temp("bs4-cockpit-")
+	preload("res://ui/cabinet_store.gd").new(folder.get_current_dir()).set_value("fullscreen", false)
 	game = load("res://arcade.tscn").instantiate()
 	game.storage_dir = folder.get_current_dir()
 	root.add_child(game)
@@ -268,6 +269,13 @@ func _run() -> void:
 	cabin = game.get_node("%Cockpit")
 	var parts: Dictionary = cabin._parts
 	_check(cabin.is_visible_in_tree() and parts.Glass.material_override != null, "Vue conducteur")
+	_check(parts.Mirror.visible and parts.Glass.visible and not cabin.has_node("Mirror")
+		and not cabin.has_signal("profile_requested"), "Le rétro reflète la route sans commande de profil")
+	var reflection: ShaderMaterial = parts.Glass.material_override
+	game.run.road_z = 37
+	cabin._process(.05)
+	_check(is_equal_approx(reflection.get_shader_parameter("route").x, 1.0), "Les marquages suivent la distance du bus")
+	game.run.road_z = 0
 	_check(not parts.RankingSheet.visible and not parts.ObjectiveSheet.visible, "Fiches initialement repliées")
 	_check(cabin._body_shadow.size == Vector2i(1024, 1024), "Carte d’ombres de carrosserie de 1 024 × 1 024 pixels")
 	var body: MeshInstance3D = cabin._body_shadow.get_node("Coachwork")

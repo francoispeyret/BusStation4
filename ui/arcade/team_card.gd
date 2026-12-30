@@ -2,21 +2,22 @@ extends Panel
 ## Une ligne par pilote, même quand les deux jouent sur le même clavier.
 
 const Pixel := preload("res://ui/pixel.gd")
-const Portrait := preload("res://ui/driver_portrait.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
 
 
-func setup(index: int, state, distance: String, profile: Dictionary) -> void:
+func setup(index: int, state, distance: String, coach_name: String) -> void:
 	size = Vector2(364, 128)
 	mouse_filter = MOUSE_FILTER_IGNORE
 	add_theme_stylebox_override("panel", Pixel.box("panel"))
-	var avatar := Portrait.new()
-	avatar.portrait = Portrait.texture(profile.get("avatar", index))
-	avatar.position = Vector2(16, 17)
-	avatar.size = Vector2(95, 95)
-	add_child(avatar)
-	var driver: String = profile.get("name", "Joueur %d" % (index + 1))
-	_line("J%d  %s" % [index + 1, driver], 11, 24, Pixel.GOLD if index == 0 else Pixel.BLUE)
+	var number := Label.new()
+	Pixel.label(number, 48, 700, Pixel.GOLD if index == 0 else Pixel.BLUE)
+	number.text = "J%d" % (index + 1)
+	number.position = Vector2(16, 16)
+	number.size = Vector2(95, 96)
+	number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	add_child(number)
+	_line(coach_name, 11, 24, Pixel.GOLD if index == 0 else Pixel.BLUE)
 	_line(CareerUI.format_stat(state.score) + " pts", 45, 32, Pixel.PAPER)
 	_line(distance, 83, 23, Pixel.PAPER)
 

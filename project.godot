@@ -19,6 +19,10 @@ boot_splash/bg_color=Color(0.058824, 0.105882, 0.117647, 1)
 boot_splash/image="res://assets/boot-splash.png"
 config/icon="res://assets/bus-mark.svg"
 
+[demo]
+
+full_game_app_id=0
+
 [display]
 
 window/size/viewport_width=1100

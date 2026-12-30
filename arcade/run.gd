@@ -102,6 +102,8 @@ var coach_contact_size := 2.0 * Vector2(BUS_HALF_WIDTH, BUS_HALF_LENGTH)
 
 # Identité de la partie et progression de carrière.
 var finished := false
+var endless := false
+var finale_difficulty := 0
 var sequence := 0
 # Les transitions de boss changent la séquence mais conservent le même parcours.
 var route_sequence := 0
@@ -393,7 +395,7 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_star
 
 
 ## En rejouant, le pilote peut essayer les trois ULTRA sans attendre un
-## tirage AIRSTYLE. Le profil de départ reste figé pendant toute la course.
+## tirage AIRSTYLE. Les nouveaux acquis deviennent utilisables après la finale.
 func give_stage_power(level: int) -> void:
 	var giant := Giants.for_level(level)
 	if giant.is_empty():
@@ -410,6 +412,73 @@ func give_stage_power(level: int) -> void:
 			return
 	if not kind.is_empty() and store_spell(kind) and level > 1:
 		scoring.record(kind)
+
+
+## Les péages de la route infinie ne changent jamais les gains de la finale.
+func earned_powers() -> Array[String]:
+	return powers.earned(finale_difficulty)
+
+
+func can_continue_endless() -> bool:
+	var partner = teammate()
+	return _world_driver == null and finished and not endless and health > 0.0 \
+		and (partner == null or partner.finished) and debug_boss_lap == 0 \
+		and lap == ALIEN_BOSS_LAP and defeated_boss != null and defeated_boss.id == "alien" \
+		and finale_difficulty in FINALE_DIFFICULTIES and Career.BOSSES.all(powers.victories.has)
+
+
+func continue_endless() -> bool:
+	if not can_continue_endless():
+		return false
+	# Les deux bus partagent le même tirage et les mêmes acquis, même en LAN.
+	for kind in earned_powers():
+		if kind not in powers.inherited:
+			powers.inherited.append(kind)
+	_resume_endless()
+	var partner = teammate()
+	if partner != null:
+		partner._resume_endless()
+	spawns.resume_after_boss()
+	spawns.fill()
+	return true
+
+
+func _resume_endless() -> void:
+	var driver = world_driver()
+	if health <= 0.0:
+		# Le partenaire éliminé revient de l’autre côté du bus encore en jeu.
+		depth_offset = driver.depth_offset
+		road_z = driver.road_z
+		lane_x = -1.0 if driver.lane_x > 0.0 else 1.0
+		world_heading = atan(road_slope(road_z))
+		heading = 0.0
+		steer = 0.0
+		tire_tracks.reset()
+		reset_coach()
+	else:
+		# Comme après le taxi, les protections encore présentes restent à bord.
+		finished = false
+		flat = false
+	endless = true
+	defeated_boss = null
+	lap = driver.lap
+	biome = driver.biome
+	lap_progress = fmod(Road.progress_at(course_z()), 1.0)
+	_phase_time = 0.0
+	stop_progress = 0.0
+	crash_progress = 0.0
+	crash_entry_height = 0.0
+	health = MAX_HEALTH
+	speed = 0.0
+	target_speed = maxf(driver.target_speed, INITIAL_TARGET_SPEED)
+	gear = 1
+	rpm = 850
+	driving.reset_contact()
+	motion.update_wheel_contact()
+	cinematics.resume_driving()
+	release_controls()
+	give_stage_power(1)
+	sequence += 1
 
 
 func start_scenic(seed_value: int) -> void:
@@ -439,6 +508,8 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 	coop_talents = false
 	quests = Career.new()
 	powers = PowerUnlocks.new()
+	endless = false
+	finale_difficulty = 0
 	talent_ranks = {}
 	scenic = false
 	boss = null

@@ -4,6 +4,7 @@ extends "res://ui/pixel_draw.gd"
 var _lap := 0
 var _difficulty := 0
 var _wins := 0
+var _endless := false
 var fps := ""
 var score := ""
 var distance := ""
@@ -14,12 +15,14 @@ var _coop := false
 var _benchmark := ""
 
 
-func route_status(lap: int, difficulty: int, wins: int) -> void:
-	if _lap == lap and _difficulty == difficulty and _wins == wins:
+func route_status(lap: int, difficulty: int, wins: int, endless := false) -> void:
+	if _lap == lap and _difficulty == difficulty and _wins == wins and _endless == endless:
 		return
 	_lap = lap
 	_difficulty = difficulty
 	_wins = wins
+	_endless = endless
+	_update_description()
 	queue_redraw()
 
 
@@ -38,9 +41,14 @@ func refresh(points: String, metres: float, coop: bool, benchmark: String, pulse
 	_progress = progress
 	_coop = coop
 	_benchmark = benchmark
-	accessibility_name = benchmark if not benchmark.is_empty() else (
-		("" if coop else score + " pts · ") + distance + " " + unit)
+	_update_description()
 	queue_redraw()
+
+
+func _update_description() -> void:
+	accessibility_name = _benchmark if not _benchmark.is_empty() else (
+		("" if _coop else score + " pts · ") + distance + " " + unit
+		+ (" · Route infinie · Tour %d" % _lap if _endless else ""))
 
 
 func _draw() -> void:
@@ -70,9 +78,17 @@ func _draw() -> void:
 		var x := size.x * .25 if _coop else 148.0
 		var y := bottom - 119.0
 		panel(x - 116, y - 17, 232, 34, 17, Color(INK, 0.88))
-		txt("TOUR %d/9" % _lap, x - 100, y, 18, 700, PAPER, "l", 0)
-		for i in 3:
-			draw_circle(Vector2(x - 8 + i * 15, y) * 2, 9.0, GOLD if i < _wins else Color(PAPER, .35), true, -1, true)
+		if _endless:
+			var points := PackedVector2Array()
+			for i in 41:
+				var angle := TAU * i / 40.0
+				points.append(Vector2(x - 86 + 14 * cos(angle), y + 7 * sin(2 * angle)) * 2)
+			draw_polyline(points, GOLD, 5, true)
+			txt("TOUR %d" % _lap, x - 59, y, 18, 700, PAPER, "l", 0, 100)
+		else:
+			txt("TOUR %d/9" % _lap, x - 100, y, 18, 700, PAPER, "l", 0)
+			for i in 3:
+				draw_circle(Vector2(x - 8 + i * 15, y) * 2, 9.0, GOLD if i < _wins else Color(PAPER, .35), true, -1, true)
 		txt("%d %%" % _difficulty, x + 100, y, 19, 700, GOLD if _difficulty >= 100 else MINT, "r", 0)
 
 

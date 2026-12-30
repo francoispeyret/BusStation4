@@ -1,6 +1,6 @@
 extends RefCounted
-## Les acquis du profil sont figés au départ. Seules les victoires de cette
-## course comptent pour les paliers de difficulté à l’arrivée.
+## La finale tient compte des victoires de la course et de la difficulté face à l’Alien.
+## La poursuite ajoute les gains aux acquis, sans effacer ces victoires.
 
 const Career := preload("res://arcade/career.gd")
 const Attack := preload("res://arcade/attack_spell.gd")

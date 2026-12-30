@@ -7,7 +7,7 @@ signal message_received(message: Dictionary)
 const DEFAULT_PORT := 45124
 # Une démo et le jeu complet peuvent afficher la même version, mais rejouent des parcours différents.
 # Garder un nombre pour que le jeu complet puisse aussi refuser proprement la connexion.
-const PROTOCOL_VERSION := -1
+const PROTOCOL_VERSION := -2
 const HEADER_SIZE := 4
 const MAX_PACKET_SIZE := 16 * 1024
 const MAX_BUFFER_SIZE := 8 * MAX_PACKET_SIZE

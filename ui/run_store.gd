@@ -140,7 +140,10 @@ func _read(id: String, dir: DirAccess, mode: Mode) -> Dictionary:
 	if bytes.size() != length or digest != _digest(bytes):
 		return {}
 	var row = bytes_to_var(bytes)
-	if not row is Dictionary or row.is_typed() or not _valid(row):
+	if not row is Dictionary or row.is_typed():
+		return {}
+	row.get_or_add("endless", false)
+	if not _valid(row):
 		return {}
 	var saved_mode := Mode.COOP if row.version == COOP_VERSION else Mode.SOLO
 	if mode != Mode.ALL and mode != saved_mode:
@@ -156,7 +159,8 @@ static func _digest(bytes: PackedByteArray) -> PackedByteArray:
 
 
 static func _stats(run: Run) -> Dictionary:
-	var stats := {"time": run.time, "difficulty": run.difficulty_percent, "lap": run.lap, "seed": run.course_seed}
+	var stats := {"time": run.time, "difficulty": run.difficulty_percent, "lap": run.lap,
+		"endless": run.endless, "seed": run.course_seed}
 	if run.player_count == 1:
 		stats.score = run.score
 		stats.distance = run.distance
@@ -200,8 +204,9 @@ static func _valid(row: Dictionary) -> bool:
 	return row.get("timestamp") is int and row.timestamp > 0 and row.get("date") is String and row.date.length() == 21 \
 		and row.get("time") is float and is_finite(row.time) and row.time >= 0.0 \
 		and row.get("difficulty") is int and row.difficulty >= Run.RoadDensity.START_PERCENT \
-		and row.difficulty <= 100 and row.difficulty % Run.RoadDensity.LAP_STEP == 0 \
-		and row.get("lap") is int and row.lap > 0 and row.lap <= Run.ALIEN_BOSS_LAP \
+		and row.difficulty <= Run.MAX_DIFFICULTY and row.difficulty % Run.RoadDensity.LAP_STEP == 0 \
+		and row.get("endless") is bool and row.get("lap") is int and row.lap > 0 \
+		and (row.lap >= Run.ALIEN_BOSS_LAP if row.endless else row.lap <= Run.ALIEN_BOSS_LAP) \
 		and row.get("seed") is int and row.seed >= 0 and row.seed <= 0xffffffff \
 		and row.get("preview_size") is Vector2i and (row.preview_size == Vector2i.ZERO or _valid_size(row.preview_size)) \
 		and row.get("preview") is PackedByteArray and row.preview.size() == row.preview_size.x * row.preview_size.y * 3 \

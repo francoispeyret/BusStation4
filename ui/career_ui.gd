@@ -10,12 +10,12 @@ const GIANTS_OBJECTIVE := "Voir tous les géants"
 const TITLES := {"tickets": "Tickets ramassés", "passengers": "Passagers embarqués", "score": "Meilleur score",
 	"collisions": "Collisions en une course", "speeding": "Excès de vitesse cumulés",
 	"vehicles": "Véhicules percutés en une course", "jump": "Longueur d’un saut",
-	"airstyle": "Pouvoirs AIRSTYLE", "epic": "Épiques AIRSTYLE", "distance": "Distance en une course",
-	"figures": "Figures en un même vol", "all_rare": "Tous les pouvoirs rares", "all_epic": "Tous les pouvoirs épiques"}
+	"airstyle": "Pouvoirs AIRSTYLE", "epic": "ULTRA en AIRSTYLE", "distance": "Distance en une course",
+	"figures": "Figures en un même vol", "all_rare": "Tous les pouvoirs rares", "all_epic": "Tous les ULTRA"}
 const SUFFIXES := {"tickets": " tickets ramassés", "passengers": " passagers embarqués", "score": " points",
 	"collisions": " collisions en une course", "speeding": " excès de vitesse",
 	"vehicles": " véhicules percutés en une course", "jump": " m en un saut",
-	"airstyle": " pouvoirs AIRSTYLE", "epic": " pouvoirs épiques AIRSTYLE", "figures": " figures en un même vol"}
+	"airstyle": " pouvoirs AIRSTYLE", "epic": " ULTRA en AIRSTYLE", "figures": " figures en un même vol"}
 
 var card := Card.new()
 var notice := Notice.new()
@@ -238,7 +238,7 @@ func prepare_card(run: Run, results: bool) -> void:
 	var points := run.quests.reached.values().count(Career.Award.POINT)
 	var footer := "+1 point de talent · %d maximum" % Career.max_points()
 	if run.quests.reached.values().has(Career.Award.FAILED):
-		footer = "Échec de sauvegarde du profil"
+		footer = "Progression non enregistrée"
 	elif completed.size() == total:
 		footer = "%d points de talent gagnés" % Career.max_points()
 	elif completed.size() >= Career.max_points():

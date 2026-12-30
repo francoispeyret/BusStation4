@@ -6,6 +6,8 @@ signal status_changed(text: String)
 signal race_started
 signal race_advanced(delta: float)
 signal race_paused(paused: bool)
+signal finale_reached
+signal race_continued
 signal race_finished
 signal session_lost(text: String)
 
@@ -13,6 +15,7 @@ const CoopRun := preload("res://arcade/coop_run.gd")
 const PowerUnlocks := preload("res://arcade/power_unlocks.gd")
 const Lan := preload("res://arcade/coop_lan.gd")
 const Shortcuts := preload("res://ui/spell_shortcuts.gd")
+const FINALE_ACTIONS := ["continue_endless", "results"]
 const SPELL_ACTIONS := ["swap", "direct1", "direct2", "direct3"]
 const CoopInput := preload("res://ui/coop_driver_input.gd")
 const Store := preload("res://ui/cabinet_store.gd")
@@ -32,6 +35,7 @@ var unlocked_powers: Array[String] = []
 var race: CoopRun
 var paused := false
 var finished := false
+var finale_pending := false
 var cinematic := true
 var lan := Lan.new()
 
@@ -41,6 +45,8 @@ var _remote_dodge := 0
 var _last_sent_input := Vector4.ZERO
 var _incoming: Array[Dictionary] = []
 var _pads_available := false
+var _focused := true
+var _remote_focused := true
 
 
 func _ready() -> void:
@@ -136,13 +142,38 @@ func set_ready(player: int, ready: bool) -> void:
 	_submit_lobby({"type": "ready", "ready": ready}, player)
 
 
+func set_focused(value: bool) -> void:
+	_focused = value
+	if race == null:
+		return
+	if mode == JOIN:
+		lan.send({"type": "focus", "focused": value})
+	else:
+		_pause_if_needed()
+
+
+func _pause_if_needed() -> void:
+	if race == null or not race.camera_run().endless or paused or finished:
+		return
+	if not _focused or not _remote_focused or (mode == GAMEPADS and not _pads_available):
+		request_action("pause")
+
+
+func choose_finale(keep_driving: bool) -> bool:
+	if not finale_pending or mode == JOIN:
+		return false
+	return _apply_and_relay_action("continue_endless" if keep_driving else "results", 0)
+
+
 func request_action(action: String, player := -1) -> void:
+	if race == null or finale_pending:
+		return
 	if player == -1:
 		player = local_players()[0]
 	if player not in local_players():
 		return
 	if mode == JOIN:
-		lan.send({"type": "action", "action": action})
+		lan.send({"type": "action", "action": action, "endless": race.camera_run().endless})
 	else:
 		_apply_and_relay_action(action, player)
 
@@ -155,7 +186,7 @@ func tick(delta: float, input: Array[Vector4], spell_presses := 0, dodges := Vec
 		if not paused and not finished and (input[1] != _last_sent_input or input[1].w > 0.0
 				or spell_requested or dodges.y != 0):
 			lan.send({"type": "input", "input": _encode_input(input[1]), "spell": spell_requested,
-				"dodge": dodges.y})
+				"dodge": dodges.y, "endless": race.camera_run().endless})
 			_last_sent_input = input[1]
 		_advance_client()
 		return
@@ -181,7 +212,13 @@ func _clear_race() -> void:
 	race = null
 	paused = false
 	finished = false
+	finale_pending = false
+	_remote_focused = true
 	_incoming.clear()
+	_reset_input()
+
+
+func _reset_input() -> void:
 	_remote_input = Vector4.ZERO
 	_remote_spell_presses.clear()
 	_remote_dodge = 0
@@ -268,20 +305,29 @@ func _advance_race(delta: float, input: Array[Vector4], spell_presses: int, dodg
 	race_advanced.emit(delta)
 	if race.is_finished():
 		finished = true
-		race_finished.emit()
+		finale_pending = race.can_continue_endless()
+		if finale_pending:
+			race.release_controls()
+			_reset_input()
+			finale_reached.emit()
+		else:
+			race_finished.emit()
 
 
-func _apply_and_relay_action(action: String, player: int) -> void:
+func _apply_and_relay_action(action: String, player: int) -> bool:
 	if not _can_apply_action(action, player):
-		return
+		return false
 	if mode == HOST and not lan.send({"type": "race_action", "action": action, "player": player}):
-		return
+		return false
 	_apply_race_action(action, player)
+	return true
 
 
 func _can_apply_action(action: String, player: int) -> bool:
 	if race == null:
 		return false
+	if finale_pending:
+		return player == 0 and action in FINALE_ACTIONS
 	if action in SPELL_ACTIONS:
 		var pilot := race.players[player]
 		return not paused and not finished and pilot.phase == "driving" and not pilot.finished
@@ -298,12 +344,20 @@ func _apply_race_action(action: String, pilot: int) -> void:
 		Shortcuts.apply_command(action, race.players[pilot])
 		return
 	match action:
+		"continue_endless", "results":
+			finale_pending = false
+			if action == "continue_endless" and race.continue_endless():
+				finished = false
+				_reset_input()
+				race_continued.emit()
+				# L’autre fenêtre peut avoir perdu le focus pendant le choix de l’hôte.
+				if mode != JOIN:
+					_pause_if_needed()
+			else:
+				race_finished.emit()
 		"pause":
 			race.release_controls()
-			_remote_input = Vector4.ZERO
-			_remote_spell_presses.clear()
-			_remote_dodge = 0
-			_last_sent_input = Vector4.ZERO
+			_reset_input()
 			paused = true
 			race_paused.emit(true)
 		"resume":
@@ -331,7 +385,8 @@ func _advance_client() -> void:
 	while not _incoming.is_empty() and frames < 5:
 		var message: Dictionary = _incoming.pop_front()
 		if message.type == "race_action":
-			_apply_race_action(message.action, int(message.player))
+			if _can_apply_action(message.action, int(message.player)):
+				_apply_race_action(message.action, int(message.player))
 		elif message.type == "lobby":
 			_receive_lobby(message)
 		elif race != null and not paused and not finished:
@@ -368,7 +423,16 @@ func _on_peer_lost(reason: String) -> void:
 
 func _on_message(message: Dictionary) -> void:
 	if mode == HOST:
+		# J2 peut encore envoyer des commandes de la finale pendant son rattrapage.
+		# Un appui antérieur au choix de l’hôte ne doit pas consommer le sort de reprise.
+		if message.get("type") in ["input", "action"] and (race == null
+				or not message.get("endless") is bool or message.endless != race.camera_run().endless):
+			return
 		match message.get("type"):
+			"focus":
+				if race != null and message.get("focused") is bool:
+					_remote_focused = message.focused
+					_pause_if_needed()
 			"select", "confirm", "guidance", "ready":
 				_apply_lobby(message, 1)
 			"input":
@@ -461,6 +525,7 @@ func _receive_race_message(message: Dictionary) -> void:
 		message = {"type": "frame", "p1": p1, "p2": p2, "spells": int(spells),
 			"dodges": Vector2i(int(message.dodge1), int(message.dodge2))}
 	elif message.get("player") not in [0, 1, 0.0, 1.0] or (message.get("action") not in SPELL_ACTIONS
+			and message.get("action") not in FINALE_ACTIONS
 			and message.get("action") not in ["pause", "resume", "end", "dialogue", "reselect"]):
 		return
 	if _incoming.size() >= MAX_QUEUED_MESSAGES:

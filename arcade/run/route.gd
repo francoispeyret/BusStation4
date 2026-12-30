@@ -106,8 +106,11 @@ func toll_clearway_at(absolute_z: float) -> bool:
 func difficulty_at(absolute_z: float) -> int:
 	var run := current_run()
 	var driver = run.world_driver()
+	if driver.endless:
+		return run.difficulty_percent
 	var level := lap_for_road_marker(Road.lap_at_z(absolute_z))
-	return run.difficulty_percent + maxi(0, RoadDensity.automatic_gain(level) - RoadDensity.automatic_gain(driver.lap))
+	var gain := maxi(0, RoadDensity.automatic_gain(level) - RoadDensity.automatic_gain(driver.lap))
+	return mini(MAX_DIFFICULTY, run.difficulty_percent + gain)
 
 
 func giant_distance() -> float:
@@ -138,6 +141,8 @@ func _giant_for_level(level: int) -> Dictionary:
 		return {}
 	if level == Giants.FIRST_LAP and not run.debug_giant_id.is_empty():
 		return Giants.find(run.debug_giant_id)
+	if run.endless:
+		level = Giants.FIRST_LAP + posmod(level - Giants.FIRST_LAP, Giants.INTERVAL * Giants.ALL.size())
 	return Giants.for_level(level)
 
 
@@ -150,6 +155,13 @@ func biome_for_lap(number: int) -> String:
 		return BIOMES[posmod(maxi(0, number - 1), BIOMES.size())]
 	if run.boss != null and number >= run.lap + _held_lap_markers.size():
 		return run.boss.biome
+	var level := lap_for_road_marker(number)
+	if run.endless and level > ALIEN_BOSS_LAP:
+		# Chaque tour se recalcule sans agrandir la sauvegarde ni toucher aux tirages du trafic.
+		var guardian := _giant_for_level(level)
+		if not guardian.is_empty():
+			return guardian.biome
+		return BIOMES[posmod(hash(Vector2i(_scenery_seed, level)), BIOMES.size())]
 	# Les requêtes du rendu gardent le même parcours et ne consomment aucun tirage de trafic.
 	while _lap_biomes.size() < number:
 		_scenery_state = (_scenery_state * 1664525 + 1013904223) & 0xffffffff
@@ -161,7 +173,6 @@ func biome_for_lap(number: int) -> String:
 		_lap_biomes.append(BIOMES[index])
 	if _boss_lap_biomes.has(number):
 		return _boss_lap_biomes[number]
-	var level := lap_for_road_marker(number)
 	var encounter := run.encounters.planned_for_lap(level)
 	if encounter != null:
 		return encounter.BIOME
@@ -221,10 +232,10 @@ func update_lap() -> void:
 	run.lap_progress = fmod(progress, 1.0) if encounter == null else run.world_driver().lap_progress
 	var new_lap := lap_for_road_marker(marker)
 	if new_lap > run.lap:
-		var gained := RoadDensity.automatic_gain(new_lap) - RoadDensity.automatic_gain(run.lap)
+		if run._world_driver == null and not run.endless:
+			_difficulty_percent += RoadDensity.automatic_gain(new_lap) - RoadDensity.automatic_gain(run.lap)
 		run.lap = new_lap
 		if run._world_driver == null:
-			_difficulty_percent += gained
 			if run.lap % Toll.LAP_INTERVAL == 0:
 				run._toll = Toll.new(marker)
 			var definition := run.encounters.for_lap(run.lap)
@@ -248,7 +259,7 @@ func update_toll_passage() -> void:
 		if first != null:
 			run._toll.paid = true
 			var side: int = run._toll.sides[first.player_index]
-			_difficulty_percent = maxi(RoadDensity.START_PERCENT, _difficulty_percent + side * Toll.CHOICE_STEP)
+			_difficulty_percent = clampi(_difficulty_percent + side * Toll.CHOICE_STEP, RoadDensity.START_PERCENT, MAX_DIFFICULTY)
 			first.scoring.record("toll_easy" if side < 0 else "toll_hard")
 	if run._toll.paid and run.course_z() >= run._toll.z + Toll.FORK_TO:
 		run.encounters.start_pending()
@@ -314,13 +325,26 @@ func valid_catalogue() -> bool:
 
 func valid_difficulty() -> bool:
 	if _difficulty_percent < RoadDensity.START_PERCENT or _difficulty_percent > _peak_difficulty \
-			or _peak_difficulty > 100 or _difficulty_percent % RoadDensity.LAP_STEP != 0 \
+			or _peak_difficulty > MAX_DIFFICULTY or _difficulty_percent % RoadDensity.LAP_STEP != 0 \
 			or _peak_difficulty % RoadDensity.LAP_STEP != 0:
 		return false
 	var run := current_run()
 	# En coop seul le pilote conserve le péage et la difficulté commune.
 	if run._world_driver != null:
 		return true
+	if run.endless:
+		# Après l’Alien seuls les péages franchis peuvent changer le niveau.
+		var gates := floori(run.lap / float(Toll.LAP_INTERVAL)) - floori(ALIEN_BOSS_LAP / float(Toll.LAP_INTERVAL))
+		if gates > 0:
+			if run._toll == null or lap_for_road_marker(run._toll.marker) != run.lap - run.lap % Toll.LAP_INTERVAL:
+				return false
+			if not run._toll.paid:
+				if run.lap % Toll.LAP_INTERVAL != 0:
+					return false
+				gates -= 1
+		var rise := _peak_difficulty - run.finale_difficulty
+		var drop := _peak_difficulty - _difficulty_percent
+		return run.finale_difficulty in FINALE_DIFFICULTIES and rise >= 0 and rise + drop <= gates * Toll.CHOICE_STEP
 	var base := RoadDensity.START_PERCENT + RoadDensity.automatic_gain(run.lap)
 	if run._toll == null or not run._toll.paid:
 		return _difficulty_percent == base and _peak_difficulty == base

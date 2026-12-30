@@ -12,10 +12,10 @@ fi
 if [ "$#" -eq 0 ]; then
     # Les scénarios du jeu complet restent appelables individuellement.
     set -- \
-        startup demo_isolation demo_route demo_powers demo_garage \
-        player_profiles profile_switch button_weight cockpit play_pages race_feedback \
+        startup demo_flow demo_isolation demo_route demo_powers demo_garage \
+        player_profiles profile_switch button_weight cockpit visor play_pages race_feedback \
         talent_run spell_shortcuts run_store run_saves cinematic \
-        coop_scene coop_run coop_lan coop_boss_objects driver_ui interface_audio \
+        coop_scene coop_finale coop_run coop_lan coop_boss_objects driver_ui interface_audio \
         benchmark coach_camera bus_stops road_impacts airstyle_hud pickup_popup boss_fx
 fi
 

@@ -4,14 +4,22 @@ Au volant d’un bus, traversez six paysages et affrontez trois boss en neuf tou
 
 ## Premier départ
 
-Choisissez un profil, sélectionnez un bus au tableau de bord puis appuyez sur **Jouer**. Pour vous concentrer sur les obstacles, activez le **Guidage** à gauche du volant. Le bus suivra les virages pendant que vous changerez de voie. En coop, chaque pilote choisit son guidage dans le catalogue.
+Au premier lancement, le billet de bienvenue présente les commandes du clavier ou de la manette. Choisissez **Prendre le volant** pour démarrer aussitôt ou **Menu** pour choisir un autre bus et jouer à deux. Aux lancements suivants, vous arrivez directement au tableau de bord.
+
+Le **Guidage** suit les virages et vous laisse changer de voie. Il est actif par défaut sur une installation neuve. Changez ce réglage sur le billet ou à gauche du volant. En coop, chaque pilote choisit son guidage dans le catalogue.
 
 - Freinez à l’approche d’un arrêt pour prendre des passagers et retrouver vos trois cœurs.
 - Lancez les pouvoirs dans l’ordre du toit. Un tremplin puis des figures en vol peuvent rapporter un autre pouvoir grâce à AIRSTYLE.
 - Consultez le **Hangar** pour découvrir les pouvoirs et le **Garage** pour dépenser vos points de talent. Quatre bus sont prêts au départ et deux autres se gagnent en course.
 - Suivez le compteur au-dessus de la distance. Chaque point doré représente une victoire. Au tour 8, prenez à droite au péage pour viser les **100 %** en finale.
 
-Les données des trois profils et les classements locaux sont enregistrés dans le dossier utilisateur Godot **Bus Station 4 Demo**. La démo fonctionne hors ligne. Elle dispose de son propre protocole LAN.
+## Après le neuvième tour
+
+Une fois les trois boss battus, choisissez **Continuer à l’infini** ou **Voir le bilan**. Le lien vers Steam est facultatif. En réseau local, l’hôte choisit la suite pour les deux pilotes.
+
+Sur la route infinie, les bus retrouvent leurs trois cœurs. Vous conservez le trajet, le score, le combo et le temps réalisé contre les trois boss. Les six paysages et les trois géants reviennent sans autre combat de boss. Tous les huit tours, choisissez la difficulté au péage, de 10 à 100 %. Vous pouvez sauvegarder depuis la pause ou terminer la course pour signer votre score.
+
+La démo fonctionne hors ligne, sans création de profil. Le dossier utilisateur Godot **Bus Station 4 Demo** conserve les réglages, la progression et les courses de l’ancien premier emplacement. Les autres emplacements restent sur disque. Leurs scores sont toujours visibles au classement local. En LAN, utilisez la même version de la démo des deux côtés.
 
 <details>
 <summary>Parcours et récompenses à vérifier pendant la recette</summary>
@@ -26,11 +34,11 @@ Les données des trois profils et les classements locaux sont enregistrés dans 
 | 6 | Neige | Chasse-neige |
 | 7 | Désert | Fennec |
 | 8 | Village | Péage |
-| 9 | Mésa | Alien et fin de la démo |
+| 9 | Mésa | Alien et choix de poursuivre |
 
 Chaque boss a quatre points de vie. Après le taxi et le chasse-neige, le bus est réparé et reçoit une fusée puis un flocon lors du premier passage. La fusée est accessible dès le départ. Le chasse-neige débloque le flocon et l’Alien débloque l’OVNI. Ce sont les trois seuls sorts rares parmi les dix-huit fiches du Hangar.
 
-La difficulté part de 10 % et gagne dix points par tour. Au péage, la gauche retire dix points et la droite en ajoute dix. Une victoire à 80 % permet de rejouer avec l’OVNI. Les trois victoires dans la même course à 100 % de difficulté finale débloquent ensemble les trois ULTRA. Au rejeu, Moutmout arrive au départ, le Lapin après le taxi et le Fennec après le chasse-neige. Les récompenses AIRSTYLE respectent le même verrou.
+Pendant les neuf premiers tours, la difficulté part de 10 % et gagne dix points par tour. Au péage, la gauche retire dix points et la droite en ajoute dix. Une première victoire à 80 % donne l’OVNI dès la reprise. Les trois victoires dans la même course à 100 % de difficulté finale débloquent ensemble les trois ULTRA. La difficulté retenue est celle du combat contre l’Alien. Les péages suivants ne modifient plus les gains. Au retour sur la route à 100 %, Moutmout est sur le toit et les trois ULTRA peuvent être gagnés en AIRSTYLE. Au rejeu, Moutmout arrive au départ, le Lapin après le taxi et le Fennec après le chasse-neige. Les récompenses AIRSTYLE respectent le même verrou.
 
 </details>
 
@@ -58,7 +66,9 @@ En carrière, un **drift** déplace le bus de 0,5 voie au départ. Chaque point 
 
 ## Construire la branche demo
 
-Cette branche suit sa propre progression à partir de [main](https://github.com/francoispeyret/BusStation4/tree/main). Intégrer les correctifs du jeu complet sur `demo` puis vérifier les limites du catalogue, les deux choix au péage et l’isolation des profils. Ne pas publier de tag de la version complète depuis cette branche.
+Cette branche suit sa propre progression à partir de [main](https://github.com/francoispeyret/BusStation4/tree/main). Intégrer les correctifs du jeu complet sur `demo` puis vérifier les limites du catalogue, les deux choix au péage et l’isolation des sauvegardes. Ne pas publier de tag de la version complète depuis cette branche.
+
+Dans `project.godot`, renseigner `demo/full_game_app_id` avec l’identifiant numérique du **jeu complet** pour que le bouton de victoire ouvre sa fiche Steam. Avec la valeur `0`, le bouton ouvre la recherche « Bus Station 4 » dans la boutique. L’ajout à la liste de souhaits reste à l’initiative du joueur.
 
 Avec Godot Standard 4.8 et ses modèles d’export, depuis la racine du projet, exécuter les commandes suivantes.
 
@@ -72,7 +82,7 @@ mkdir -p build/linux build/windows build/macos
 "$GODOT_BIN" --headless --export-release macOS
 ```
 
-Le test `demo_route` conduit à 60 Hz avec le guidage activé, sauvegarde après le péage, reprend la course et vérifie le rejeu. Les scénarios historiques du jeu complet restent disponibles sur [main](https://github.com/francoispeyret/BusStation4/tree/main/tests).
+Le test `demo_flow` vérifie le premier lancement, la victoire et la reprise depuis le menu. Le test `demo_route` conduit à 60 Hz jusqu’au péage du tour 16 puis simule les franchissements jusqu’au tour 128. Le test `coop_finale` couvre les deux choix de fin de course et la synchronisation en réseau local. Les scénarios historiques du jeu complet restent disponibles sur [main](https://github.com/francoispeyret/BusStation4/tree/main/tests).
 
 | Plateforme | Contenu à déposer | Lancement |
 | --- | --- | --- |

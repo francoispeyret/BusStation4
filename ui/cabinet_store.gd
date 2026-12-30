@@ -26,7 +26,7 @@ const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1.0, "msaa": MSAA_AUTO,
 	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
 	"reduced_motion": false, "fullscreen": true, "show_fps": false, "share_scores": false,
-	"keyboard": {}, "guidance": false, "talent_points": 0, "talent_ranks": {},
+	"keyboard": {}, "welcomed": false, "guidance": false, "talent_points": 0, "talent_ranks": {},
 }
 const PLAYER_KEYS := ["coach", "guidance", "share_scores", "talent_points", "talent_ranks"]
 
@@ -432,7 +432,7 @@ static func _valid(key: String, value: Variant) -> bool:
 		"msaa": return _whole(value) and int(value) in MSAA
 		"volume": return _whole(value) and value >= 1 and value <= 100
 		"boss_music_volume", "effects_volume": return _whole(value) and value >= 0 and value <= 100
-		"sound", "reduced_motion", "fullscreen", "show_fps", "share_scores", "guidance": return value is bool
+		"sound", "reduced_motion", "fullscreen", "show_fps", "share_scores", "guidance", "welcomed": return value is bool
 	return false
 
 

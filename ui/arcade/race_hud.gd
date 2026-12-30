@@ -81,7 +81,7 @@ func refresh(state: Run, dt: float, driving: bool, session: CoopSession, _career
 	var solo := driving and not coop
 	var points: int = %ScoreGains.displayed_score(state) if solo else state.score
 	var pulse: float = %ScoreGains.score_pulse(state) if solo else 0.0
-	%Readings.route_status(state.lap, state.difficulty_percent, state.powers.victories.size())
+	%Readings.route_status(state.lap, state.difficulty_percent, state.powers.victories.size(), state.endless)
 	%Readings.refresh(CareerUI.format_stat(points), state.distance, coop, benchmark_label, pulse)
 	%Readings.self_modulate.a = 0.0 if dialogue else 1.0
 	%Status.visible = not (coop or benchmarking or dialogue)

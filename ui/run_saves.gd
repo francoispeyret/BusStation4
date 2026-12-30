@@ -59,10 +59,11 @@ func _add_row(entry: Dictionary) -> void:
 	else:
 		title = entry.coach
 		lines.append("%s pts    ·    %s" % [CareerUI.format_stat(entry.score), _distance(entry.distance)])
-	var progress := "Difficulté %d %%    ·    %s    ·    Graine %d" % [entry.difficulty, duration, entry.seed]
+	var route := "Infini · " if entry.get("endless", false) else ""
+	var progress := "%sTour %d    ·    %d %%    ·    %s    ·    Graine %d" % [route, entry.lap, entry.difficulty, duration, entry.seed]
 	var row := Button.new()
 	row.custom_minimum_size.y = 156
-	row.accessibility_name = "Charger %s, %s. Tour %d. %s. %s." % [title, entry.date, entry.lap, progress, ". ".join(lines)]
+	row.accessibility_name = "Charger %s, %s. %s. %s." % [title, entry.date, progress, ". ".join(lines)]
 	row.pressed.connect(load_requested.emit.bind(entry.id))
 	rows.add_child(row)
 	var content := Control.new()

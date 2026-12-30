@@ -142,7 +142,7 @@ func _rows(index: int, side: int) -> Array:
 			"note": "%d / %d" % [Career.Giants.ALL.size() if _completed.has("all_giants") else _giants, Career.Giants.ALL.size()]})
 		rows.append({"title": "Défi ULTRA", "y": 330})
 		rows.append({"title": "Bats les 3 boss dans la même course.", "hint": true, "y": 368})
-		rows.append({"title": "Au péage, choisis la droite pour finir à 100 %.", "hint": true, "y": 404})
+		rows.append({"title": "Tour 8 · À droite pour défier l’Alien à 100 %.", "hint": true, "y": 404})
 	elif side == 0:
 		rows.append({"title": "Pouvoirs", "y": 25})
 		for i in Career.TARGETS.figures.size():
@@ -153,7 +153,7 @@ func _rows(index: int, side: int) -> Array:
 		for id in Career.COLLECTIONS:
 			var progress: Vector2i = _collections.get(id, Vector2i(0, CareerUI.Run.AIRSTYLE_REWARDS[Career.COLLECTIONS[id]].size()))
 			var current := progress.y if _completed.has(id) else progress.x
-			rows.append({"id": id, "title": "Débloquer " + CareerUI.TITLES[id].to_lower(),
+			rows.append({"id": id, "title": "Débloquer tous les ULTRA" if id == "all_epic" else "Débloquer tous les pouvoirs rares",
 				"note": "%d / %d" % [current, progress.y], "y": 18 + 45 * rows.size(),
 				"progress": float(current) / progress.y})
 		rows.append({"title": "Danger", "y": 342})

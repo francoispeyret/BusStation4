@@ -7,7 +7,6 @@ signal details_requested
 const Options := preload("res://ui/cabinet_options.gd")
 const Career := preload("res://arcade/career.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
-const Portrait := preload("res://ui/driver_portrait.gd")
 const BossDialogue := preload("res://ui/boss_dialogue.gd")
 const FONT := preload("res://assets/fonts/Quicksand-Bold.ttf")
 const ICONS := preload("res://ui/cockpit/visor.svg")
@@ -35,7 +34,6 @@ var _completed := 0
 var _footer := ""
 var _page := 0
 var _rows: Array = []
-var _avatar: AtlasTexture
 var _coach_name: Callable
 var _notice := ""
 
@@ -189,9 +187,8 @@ func open_objectives(options: Options) -> void:
 	_navigation([_close])
 
 
-func open_scores(options: Options, coach_name: Callable, avatar := -1) -> void:
+func open_scores(options: Options, coach_name: Callable) -> void:
 	_coach_name = coach_name
-	_avatar = Portrait.texture(avatar) if avatar >= 0 else null
 	_open(true)
 	accessibility_name = "Classement local"
 	_notice = "Termine une course et signe ton résultat pour figurer ici."
@@ -249,18 +246,22 @@ func _icon(index: int, rect: Rect2, tint := Color.WHITE) -> void:
 func _portrait(image: Texture2D, center: Vector2, radius: float) -> void:
 	var points := PackedVector2Array()
 	var uv := PackedVector2Array()
-	var area := Rect2(Vector2.ZERO, Vector2.ONE)
-	if image is AtlasTexture:
-		var sheet: Vector2 = image.atlas.get_size()
-		area = Rect2(image.region.position / sheet, image.region.size / sheet)
-		image = image.atlas
 	for i in 32:
 		var offset := Vector2.from_angle(TAU * i / 32.0)
 		points.append(center + offset * radius)
-		uv.append(area.get_center() + 0.5 * area.size * offset)
+		uv.append((Vector2.ONE + offset) * 0.5)
 	draw_circle(center, radius + 2.5, OCHRE, true, -1, true)
 	draw_polygon(points, PackedColorArray([Color.WHITE]), uv, image)
 	draw_circle(center, radius, PAPER, false, 1.8, true)
+
+
+func _passenger(center: Vector2, color: Color) -> void:
+	var shoulders := Rect2(center + Vector2(-24, 0), Vector2(48, 23))
+	var head := center - Vector2(0, 12)
+	for border in [3, 0]:
+		var tint := PAPER if border else color
+		draw_style_box(_pill(tint, 13 + border), shoulders.grow(border))
+		draw_circle(head, 15 + border, tint, true, -1, true)
 
 
 func _draw_objectives() -> void:
@@ -282,8 +283,8 @@ func _draw_objectives() -> void:
 		match row[0]:
 			"tickets": _icon(1, icon)
 			"passengers":
-				_portrait(Portrait.texture(0), Vector2(106, y + 10), 30)
-				_portrait(Portrait.texture(2), Vector2(148, y + 18), 27)
+				_passenger(Vector2(107, y + 6), TEAL)
+				_passenger(Vector2(145, y + 16), INK)
 			"score": _icon(2, icon)
 			"nyc_taxi": _icon(3, icon)
 			"giant", "danger": _icon(0, icon)
@@ -328,15 +329,13 @@ func _draw_scores() -> void:
 func _draw_score(index: int, row: Dictionary, y: int) -> void:
 	if row.personal_best:
 		draw_style_box(_pill(Color("ffc9439b"), 17), Rect2(69, y - 25, 1166, 50))
-		if _avatar:
-			_portrait(_avatar, Vector2(228, y), 26)
 	if index < MEDALS.size():
 		var medal: Color = MEDALS[index]
 		draw_circle(Vector2(131, y + 2), 25, medal.darkened(0.55), true, -1, true)
 		draw_circle(Vector2(131, y), 24, medal, true, -1, true)
 		draw_circle(Vector2(131, y), 20, medal.lightened(0.6), false, 2, true)
 	_text(str(index + 1), 93, y, 32, 76, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(row.name, 266, y, 34, 128)
+	_text(row.name, 243, y, 34, 128, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(CareerUI.format_stat(row.score), 454, y, 33, 232, HORIZONTAL_ALIGNMENT_CENTER)
 	var km := ("%.1f" % (row.distance / 1000.0)).replace(".", ",") + " km"
 	_text(km, 696, y, 32, 207, HORIZONTAL_ALIGNMENT_CENTER)

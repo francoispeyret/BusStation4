@@ -14,7 +14,6 @@ var panel_opener: Button
 var _settings_from: Button
 var home := true
 var race_pause := false
-var profile := {}
 var gamepad_ui: GamepadUI
 var _can_sign: Callable
 
@@ -251,10 +250,6 @@ func update_focus_links() -> void:
 		%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)
 		%Coop.focus_neighbor_right = %Coop.get_path_to(%LoadCoopRun)
 	%Guidance.focus_neighbor_left = %Guidance.get_path_to(commands) if garage else NodePath()
-	%More.focus_neighbor_right = %More.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
-	%ProfileMenu.focus_neighbor_left = %ProfileMenu.get_path_to(%More)
-	%ProfileMenu.focus_neighbor_bottom = %ProfileMenu.get_path_to(%Next) if garage else NodePath()
-	%Next.focus_neighbor_top = %Next.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
 	var signing: bool = active and %Signing.visible
 	%Primary.focus_neighbor_left = %Primary.get_path_to(%SaveScore) if signing else NodePath()
 	%SaveScore.focus_neighbor_left = %SaveScore.get_path_to(%Initials) if signing else NodePath()

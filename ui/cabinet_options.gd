@@ -38,6 +38,9 @@ var feedback: String:
 	get: return _store.feedback
 var reduced_motion: bool:
 	get: return _store.values.reduced_motion
+var welcomed: bool:
+	get: return _store.values.welcomed
+	set(value): _change("welcomed", value)
 var guidance_enabled: bool:
 	get: return _store.values.guidance
 	set(enabled): _change("guidance", enabled)
@@ -334,7 +337,7 @@ func _refresh_ranking() -> void:
 	var legacy: bool = %Legacy.button_pressed
 	%ScoreVersion.text = "Toutes versions" if legacy else "v" + Store.game_version()
 	%Ranking.accessibility_name = "Classement local"
-	%ScoreIntro.text = "Les 10 meilleurs scores de chaque profil"
+	%ScoreIntro.text = "Les meilleurs scores sur cet appareil"
 	var rows := _profiles.local_scores(_store, _metric, legacy)
 	%Ranking.display(rows, _metric, legacy)
 	%ScoreMessage.visible = rows.is_empty()

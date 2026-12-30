@@ -119,7 +119,7 @@ func is_active() -> bool:
 
 func for_lap(number: int) -> Script:
 	var run := current_run()
-	if not run._bosses_enabled or run.debug_boss_lap > 0:
+	if not run._bosses_enabled or run.endless or run.debug_boss_lap > 0:
 		return null
 	return BOSS_SCHEDULE.get(number)
 
@@ -249,6 +249,12 @@ func finish_outro(encounter: BossEncounter = null) -> void:
 	if encounter == null:
 		encounter = run.boss
 	run.finished = run.debug_boss_lap > 0 or encounter.id == "alien"
+	if encounter.id == "alien" and run._world_driver == null:
+		run.finale_difficulty = run.difficulty_percent
+		# Le bus éliminé avant la victoire ne joue pas la cinématique de sortie.
+		var partner = run.teammate()
+		if partner != null:
+			partner.finale_difficulty = run.finale_difficulty
 	run.defeated_boss = encounter if run.finished or encounter.scenery_end_z > run.road_z else null
 	run.boss = null
 	run.cinematics.resume_driving()

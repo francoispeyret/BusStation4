@@ -27,6 +27,11 @@ func _test() -> void:
 	guest.message_received.connect(_guest_messages.append)
 	host.peer_lost.connect(func(_reason: String) -> void: _host_disconnects += 1)
 	extra.peer_lost.connect(func(_reason: String) -> void: _extra_disconnects += 1)
+	var rejected := []
+	guest.peer_lost.connect(rejected.append, CONNECT_ONE_SHOT)
+	guest._receive({"protocol": -1, "host": true, "version": Session.Store.game_version()})
+	if not _check(not guest.connected() and rejected.size() == 1, "refus de la démo antérieure au choix de finale"):
+		return
 	if not _check(host.host(0) == OK, "écoute sur un port libre"):
 		return
 	var port := host.listening_port()

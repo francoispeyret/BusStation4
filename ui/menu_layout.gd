@@ -62,7 +62,6 @@ func _ready() -> void:
 	%PanelBack.icon = preload("res://ui/icons/previous.svg")
 	%PanelBack.custom_minimum_size = Vector2(158, 52)
 	%Benchmark.custom_minimum_size = Vector2(248, 52)
-	Pixel.button(%ProfileMenu)
 	Pixel.button(%Quit, "dark")
 	Pixel.label(%HomeVersion, 21, 500, Pixel.PAPER, 5)
 	Pixel.label(%CoachIndex, 18, 500, Color("80506b"))
@@ -164,7 +163,6 @@ func refresh() -> void:
 	extra.visible = extra_page
 	fleet.visible = home and (main or driving_seat)
 	$Dimmer.visible = not home
-	%ProfileMenu.visible = home and not page and not menu.profile.is_empty()
 	var pause_actions: bool = menu.race_pause and main
 	%HelpKeys.visible = extra_page or pause_actions
 	%Quit.visible = driving_seat or (not home and extra_page) or pause_actions
@@ -203,7 +201,6 @@ func refresh() -> void:
 	if location > 0 or travelling:
 		for tab in tabs:
 			tab.hide()
-		%ProfileMenu.hide()
 		if travelling:
 			var fit: Vector2 = Vector2.ONE * %Cockpit.fit(menu.size)
 			%Cockpit.arrange(menu.size / fit, false, true, fit / scale)
@@ -215,7 +212,6 @@ func refresh() -> void:
 			Pixel.button(action, "solo" if i == 0 else "coop", 42, 22)
 			action.icon = MODE_ICONS[i]
 			action.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_place(%ProfileMenu, size.x - inset - 101, 26, 61, 61)
 	var tab_x := inset + 40
 	for i in tabs.size():
 		var tab := tabs[i]
@@ -281,7 +277,7 @@ func set_race_info(result: bool, points: String, session, distance: Callable) ->
 		for i in 2:
 			var card := TeamCard.new()
 			var player = session.race.players[i]
-			card.setup(i, player, distance.call(player.distance), menu.profile if i == session.local_players()[0] else {})
+			card.setup(i, player, distance.call(player.distance), owner.garage.coach_name(session.players[i].coach))
 			card.position.y = 151 * i
 			_team.add_child(card)
 

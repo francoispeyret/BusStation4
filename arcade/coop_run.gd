@@ -172,3 +172,11 @@ func end_run() -> void:
 
 func is_finished() -> bool:
 	return players[0].finished and players[1].finished
+
+
+func can_continue_endless() -> bool:
+	return is_finished() and camera_run().can_continue_endless()
+
+
+func continue_endless() -> bool:
+	return is_finished() and camera_run().continue_endless()

@@ -12,7 +12,6 @@
 [ext_resource type="PackedScene" path="res://ui/driver_controls.tscn" id="8"]
 [ext_resource type="Script" path="res://ui/boss_hud.gd" id="boss_hud"]
 [ext_resource type="PackedScene" path="res://ui/boss_dialogue.tscn" id="boss_dialogue"]
-[ext_resource type="PackedScene" path="res://ui/profile_picker.tscn" id="profiles"]
 
 [ext_resource type="Script" path="res://ui/arcade/race_readings.gd" id="race_readings"]
 [ext_resource type="Script" path="res://ui/arcade/driver_prompt.gd" id="driver_prompt"]
@@ -434,16 +433,6 @@ mouse_filter = 2
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="ProfileMenu" type="MenuButton" parent="UI/Screen/Menu/Layout"]
-unique_name_in_owner = true
-visible = false
-texture_filter = 4
-focus_mode = 2
-flat = false
-theme_override_constants/icon_max_width = 43
-icon_alignment = 1
-expand_icon = true
-
 [node name="Cockpit" type="Control" parent="UI/Screen/Menu/Layout"]
 unique_name_in_owner = true
 visible = false
@@ -645,16 +634,6 @@ visible = false
 theme_type_variation = &"ExpressLink"
 icon = ExtResource("express-download")
 text = "Enregistrer le rapport"
-
-[node name="ProfilePicker" parent="UI/Screen" instance=ExtResource("profiles")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 
 [node name="CinematicExit" type="Button" parent="UI/Screen"]
 unique_name_in_owner = true

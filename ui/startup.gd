@@ -1,10 +1,9 @@
 extends CanvasLayer
-## La sélection du profil apparaît après la préparation des sons, du décor et du rendu.
+## Le poste de conduite apparaît après la préparation des sons, du décor et du rendu.
 
 const GAME := "res://arcade.tscn"
 const Store := preload("res://ui/cabinet_store.gd")
 const Giants := preload("res://arcade/giants.gd")
-const Profiles := preload("res://ui/player_profiles.gd")
 const Options := preload("res://ui/cabinet_options.gd")
 # Ouvrir les principaux groupes de dépendances dans l’ordre, avant que la scène
 # ne les réclame tous sur la même image. Les chemins restent ceux du jeu exporté.
@@ -34,7 +33,7 @@ func _ready() -> void:
 	if headless:
 		_open_headless.call_deferred()
 		return
-	var store := Store.new("", storage_dir)
+	var store := Store.new(storage_dir)
 	$Loading.reduced_motion = store.values.reduced_motion
 	get_window().min_size = Vector2i(660, 384)
 	Options.apply_window_mode(get_window(), store.values.fullscreen)
@@ -57,7 +56,8 @@ func _ready() -> void:
 	window.disable_3d = false
 	# Laisser le pilote dessiner le vrai garage derrière l’affiche avant le fondu.
 	await RenderingServer.frame_post_draw
-	game.open_profiles()
+	game._open_garage()
+	game.startup_store = null
 	_progress(1.0)
 	await RenderingServer.frame_post_draw
 	if not store.values.reduced_motion:
@@ -71,7 +71,7 @@ func _load_game() -> PackedScene:
 	# Décoder en parallèle les modèles et les textures indépendants. Garder
 	# les références jusqu'à ce que les scripts puis la scène les reprennent.
 	var resources: Array[Resource] = []
-	var files := ["res://assets/surfer-rig.glb", "res://assets/alien-tourist.glb", "res://assets/profiles/drivers.png"]
+	var files := ["res://assets/surfer-rig.glb", "res://assets/alien-tourist.glb"]
 	for giant: Dictionary in Giants.ALL:
 		files.append("res://assets/giants/%s.glb" % giant.id)
 	for boss in ["taxi", "snowplow", "alien"]:
@@ -110,7 +110,7 @@ func _exit_tree() -> void:
 func _make_game(packed: PackedScene) -> Node:
 	var game := packed.instantiate()
 	game.storage_dir = storage_dir
-	game.profiles = Profiles.new(storage_dir)
+	game.first_launch_flow = true
 	return game
 
 

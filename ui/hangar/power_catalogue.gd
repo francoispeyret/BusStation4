@@ -3,7 +3,7 @@ extends RefCounted
 const Rules := preload("res://arcade/run/rules.gd")
 const Unlocks := preload("res://arcade/power_unlocks.gd")
 const TIERS := ["C", "U", "R", "EPIC"]
-const TITLES := ["Commun", "Peu commun", "Rare", "Épique"]
+const TITLES := ["Commun", "Peu commun", "Rare", "ULTRA"]
 const BOSS := {
 	"nyc_taxi": "le taxi", "snowplow": "le chasse-neige", "alien": "l’Alien",
 }
@@ -56,6 +56,6 @@ static func requirement(kind: String) -> String:
 		if kind in Unlocks.AFTER_BOSS[id].kinds:
 			return "Bats %s pour débloquer ce pouvoir." % BOSS[id]
 	if kind in Rules.ULTRA_SPELLS:
-		return "Bats les %d boss en une course et termine à %d %% de difficulté ou plus." % [
+		return "Bats les %d boss en une course avec %d %% de difficulté face à l’Alien." % [
 			Unlocks.Career.BOSSES.size(), Unlocks.ULTRA_DIFFICULTY]
 	return ""

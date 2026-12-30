@@ -25,6 +25,9 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(_on_pads_changed)
 	session.lobby_changed.connect(_show_catalogue)
 	session.session_lost.connect(_session_lost)
+	session.race_continued.connect(release_controls)
+	get_window().focus_exited.connect(session.set_focused.bind(false))
+	get_window().focus_entered.connect(session.set_focused.bind(true))
 
 
 func active() -> bool:
@@ -94,7 +97,7 @@ func _show_catalogue() -> void:
 	lobby_entered.emit()
 	if not _in_catalogue:
 		menu.show_catalogue(session.mode, session.local_players(), session.unlocked, session.players,
-			_catalogue_pads(), %Menu.profile.get("name", ""), %CabinetOptions.coach_styles)
+			_catalogue_pads(), "", %CabinetOptions.coach_styles)
 		_in_catalogue = true
 		# Le catalogue vient d’être créé. Ses contrôles héritent de l’encre de la feuille.
 		%Menu.layout.refresh()
