@@ -2,6 +2,7 @@ extends RefCounted
 ## Les placements et le rendu échantillonnent les mêmes triangles, dans le
 ## repère de la section. La courbure de caméra s'applique ensuite au shader.
 
+const Native := preload("res://native/terrain/backend.gd")
 const City := preload("res://view/biomes/city_layout.gd")
 const Village := preload("res://view/biomes/village_layout.gd")
 const Terrain := preload("res://view/biomes/terrain.gd")
@@ -19,6 +20,7 @@ const MEDIAN_Y := 0.16
 static var bands := PackedFloat64Array()
 static var _jitter := PackedFloat64Array()
 
+var generator
 var start: int
 var run
 var city_crossing: bool
@@ -50,8 +52,12 @@ func _init(course, section_start: int) -> void:
 	giant_site = GiantScenery.for_section(run, start, City.BLOCK_LENGTH)
 	if giant_site and giant_site.has_method(&"shore_distance"):
 		shoreline = giant_site
-	if not bands.is_empty():
-		return
+	if bands.is_empty():
+		_prepare_bands()
+	generator = Native.create(self, bands, _jitter)
+
+
+static func _prepare_bands() -> void:
 	for i in range(OUTER_BANDS.size() - 1, -1, -1):
 		bands.append(-OUTER_BANDS[i])
 	for offset in range(-64, 65, STEP):
@@ -75,6 +81,10 @@ func row(z: float) -> PackedVector3Array:
 	var split := Median.factor(run, z)
 	if split > 0.0:
 		median_rows[z] = split
+	if generator:
+		var points: PackedVector3Array = generator.row(Native.BIOMES.find(biome), z, plaza)
+		_rows[z] = points
+		return points
 	var result := PackedVector3Array()
 	for i in bands.size():
 		var offset := bands[i]

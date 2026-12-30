@@ -1,7 +1,15 @@
+param([string]$InputFile)
+
 $ErrorActionPreference = 'Stop'
-$inputDirectory = (Resolve-Path 'build/windows').Path
-if (!(Test-Path -LiteralPath "$inputDirectory/BusStation4.exe" -PathType Leaf)) {
-    throw 'BusStation4.exe est absent de l’export Windows.'
+if ($InputFile) {
+    $binaries = Get-Item -LiteralPath $InputFile
+} else {
+    $inputDirectory = (Resolve-Path 'build/windows').Path
+    if (!(Test-Path -LiteralPath "$inputDirectory/BusStation4.exe" -PathType Leaf)) {
+        throw 'BusStation4.exe est absent de l’export Windows.'
+    }
+    $binaries = Get-ChildItem -LiteralPath $inputDirectory -Recurse -File -Force |
+        Where-Object { $_.Extension -in '.exe', '.dll' }
 }
 foreach ($key in 'ESIGNER_USERNAME', 'ESIGNER_PASSWORD', 'ESIGNER_CREDENTIAL_ID', 'ESIGNER_TOTP_SECRET') {
     if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($key))) {
@@ -22,8 +30,6 @@ try {
     # Le lanceur Java lit les secrets en mémoire. Sa ligne de commande contient uniquement le chemin du binaire.
     '<Configuration status="OFF"><Loggers><Root level="off"/></Loggers></Configuration>' |
         Set-Content -LiteralPath "$temp/log4j2.xml" -Encoding utf8NoBOM
-    $binaries = Get-ChildItem -LiteralPath $inputDirectory -Recurse -File -Force |
-        Where-Object { $_.Extension -in '.exe', '.dll' }
     foreach ($binary in $binaries) {
         & java "-Dlog4j.configurationFile=$temp/log4j2.xml" --class-path "$temp/tool/jar/code_sign_tool-1.3.3.jar" "$PSScriptRoot/SignWindows.java" $binary.FullName *> $null
         if ($LASTEXITCODE -ne 0) {

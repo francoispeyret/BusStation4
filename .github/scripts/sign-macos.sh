@@ -29,6 +29,7 @@ app=${apps[0]}
 main=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
 for arch in arm64 x86_64; do
   lipo "$app/Contents/MacOS/$main" -verify_arch "$arch"
+  lipo "$app/Contents/Frameworks/libterrain.dylib" -verify_arch "$arch"
 done
 
 printf '%s' "$APPLE_CERTIFICATE_P12_BASE64" | base64 -D > "$work/certificate.p12"

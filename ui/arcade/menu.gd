@@ -9,7 +9,7 @@ const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const DebugSelector := preload("res://ui/arcade/debug_selector.gd")
 const CREDIT_FILES := ["cinematic-audio", "trailer-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
 	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "surfer-boss-audio", "gwen-boss-audio",
-	"michu-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL", "Quicksand-OFL"]
+	"michu-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL", "Quicksand-OFL", "godot-cpp"]
 
 var _pages := ExtraPages.new()
 var active_panel: Control
