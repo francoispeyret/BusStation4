@@ -1,6 +1,6 @@
 #!/bin/sh
 # Depuis un projet déjà importé. Sans argument, exécuter toutes les suites
-# autonomes de la CI. Sinon, accepter par exemple « run_contracts coop_run ».
+# autonomes de la CI. Sinon, accepter par exemple « demo_route coop_run ».
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -10,17 +10,13 @@ if [ "$godot_bin" = godot ] && ! command -v godot >/dev/null 2>&1 && [ -x /Appli
 fi
 
 if [ "$#" -eq 0 ]; then
+    # Les scénarios du jeu complet restent appelables individuellement.
     set -- \
-        startup player_profiles profile_switch button_weight visor cockpit play_pages scene_smoke race_feedback \
-        career_run career workshop_objectives talent_run talent_store spell_shortcuts \
-        run_contracts median run_snapshot run_store run_saves cinematic trailer \
-        coop_scene coop_run coop_lan coop_boss_objects driver_ui interface_audio gamepad cabinet_options world_scores \
-        effects_audio landscapes benchmark fleet coach_camera bus_stops traffic road_items road_patterns road_impacts \
-        road_bonuses spell_queue power_rules power_unlocks airstyle airstyle_hud pickup_popup \
-        epic_spells hen_spells epic_fauna epic_guardians attack_spells projectile_fx spell_pulses \
-        boss_encounter boss_fx alien_encounter spider_encounter snowplow_encounter \
-        jackie_encounter jackie_view surfer_encounter gwen_encounter michu_encounter \
-        michu_attacks michu_view michu_audio game_updates
+        startup demo_isolation demo_route demo_powers demo_garage \
+        player_profiles profile_switch button_weight cockpit play_pages race_feedback \
+        talent_run spell_shortcuts run_store run_saves cinematic \
+        coop_scene coop_run coop_lan coop_boss_objects driver_ui interface_audio \
+        benchmark coach_camera bus_stops road_impacts airstyle_hud pickup_popup boss_fx
 fi
 
 log=$(mktemp "${TMPDIR:-/tmp}/bs4-tests.XXXXXXXX")

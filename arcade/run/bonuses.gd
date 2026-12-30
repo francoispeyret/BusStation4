@@ -37,7 +37,7 @@ func collect(kind: String) -> bool:
 			run.scoring.reward(kind, 70, PICKUP_COMBO_GAIN)
 		"ticket":
 			run.scoring.reward(kind, 120, PICKUP_COMBO_GAIN)
-		"shield", "super_shield", "spring", "super_spring", "shock_absorber", "ghost", "warp", "bumper":
+		"shield", "spring", "super_spring", "shock_absorber", "ghost", "bumper":
 			apply(kind)
 			run.scoring.reward(kind, 50, PICKUP_COMBO_GAIN)
 		"rocket":
@@ -52,16 +52,12 @@ func collect(kind: String) -> bool:
 func apply(kind: String) -> void:
 	var run := current_run()
 	match kind:
-		"shield", "super_shield":
+		"shield":
 			clear_active()
-			if kind == "super_shield":
-				run.super_shield_charges = 3
 			run.shield_active = true
-		"warp":
-			run.world_driver().transport.request_warp()
 		"bumper":
 			run.bumper_health = 1.0
-		_:
+		"spring", "super_spring", "shock_absorber", "ghost":
 			activate(kind)
 
 
@@ -149,7 +145,7 @@ func record_snowplowed(item: Dictionary, group: String, z_delta := 0.0) -> void:
 func valid() -> bool:
 	var run := current_run()
 	return run.cinematic_protection >= 0.0 and run.cinematic_protection <= CINEMATIC_PROTECTION_METRES \
-		and _valid_charges(run.super_shield_charges, run.shield_active) \
+		and run.super_shield_charges == 0 \
 		and _valid_charges(run.super_spring_charges, run.spring_ready) \
 		and (run.active_bonus.is_empty() or BONUS_METRES.has(run.active_bonus))
 

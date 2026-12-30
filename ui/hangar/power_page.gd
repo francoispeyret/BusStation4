@@ -27,6 +27,10 @@ func _init(second: bool) -> void:
 func center(i: int) -> Vector2:
 	if entries.size() == 1:
 		return size * .5
+	if entries.size() == 2:
+		return Vector2(186 + i * 288, size.y * .5)
+	if entries.size() == 3 and i == 2:
+		return Vector2(size.x * .5, 363)
 	return Vector2(186 + i % 2 * 288, 133 + floori(i / 2.0) * 230)
 
 

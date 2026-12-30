@@ -46,14 +46,11 @@ static func km(metres: int) -> String:
 	return ("%.1f km" % (floori(metres / 100.0) / 10.0)).replace(".", ",")
 
 
-static func boss_catalogue(legacy_order := false) -> Dictionary:
+static func boss_catalogue() -> Dictionary:
 	var bosses := {}
-	var schedule := Run.BOSS_SCHEDULE.merged(Run.LEGACY_BOSS_SWAPS, true) if legacy_order else Run.BOSS_SCHEDULE
-	for lap: int in schedule:
-		var boss: Run.BossEncounter = schedule[lap].new()
+	for lap: int in Run.BOSS_SCHEDULE:
+		var boss: Run.BossEncounter = Run.BOSS_SCHEDULE[lap].new()
 		bosses["boss_" + boss.id] = [boss.title, "Tour %d" % lap]
-	var michu := Run.Michu.new()
-	bosses["boss_" + michu.id] = [michu.title, "%d infractions" % Run.MICHU_INFRACTIONS]
 	return bosses
 
 
@@ -79,11 +76,24 @@ func advance(run: Run, delta: float, bottom: float) -> void:
 
 
 func _check_collections(quests: Career) -> void:
+	for id in _pending_collections():
+		quests.reach(id)
+
+
+func credit_coop_collections() -> void:
+	# La coop débloque des pouvoirs sans remplir le carnet de course solo.
+	for id in _pending_collections():
+		_profile.complete_quest(id)
+
+
+func _pending_collections() -> Array[String]:
+	var pending: Array[String] = []
 	var collections := _profile.power_collections()
 	var completed := _profile.completed_quests
 	for id in collections:
 		if collections[id].x == collections[id].y and not completed.has(id):
-			quests.reach(id)
+			pending.append(id)
+	return pending
 
 
 func _credit(quests: Career) -> void:
@@ -108,6 +118,10 @@ func _title(id: String) -> String:
 		return "Un arrêt de géant"
 	if id == "all_giants":
 		return "Tous les géants vus"
+	if id == "passengers_1":
+		return "Premier passager embarqué"
+	if id == "epic_1":
+		return "Premier ULTRA en AIRSTYLE"
 	if id in Career.COLLECTIONS:
 		return TITLES[id]
 	if id.begins_with("distance_"):
@@ -154,15 +168,12 @@ func _objectives(run: Run, completed: Dictionary) -> Array:
 			var progress: Vector2i = collections[id]
 			rows.append(["epic", TITLES[id], "%d / %d" % [progress.x, progress.y], float(progress.x) / progress.y, false])
 			break
-	var bosses := boss_catalogue(true) if run.powers.legacy_boss_order else _bosses
-	var candidates := bosses.keys()
-	if run.michu_lap > 0:
-		candidates.push_front("boss_" + Run.Michu.ID)
+	var candidates := _bosses.keys()
 	if run.boss != null:
 		candidates.push_front("boss_" + run.boss.id)
 	for id in candidates:
-		if not completed.has(id):
-			rows.append(["boss", _title(id), "Première victoire · " + bosses[id][1], -1.0, false])
+		if _bosses.has(id) and not completed.has(id):
+			rows.append(["boss", _title(id), "Première victoire · " + _bosses[id][1], -1.0, false])
 			break
 	return rows
 

@@ -14,7 +14,7 @@ const ATTACK_INTERVAL := 5.20
 const WARNING_SECONDS := 0.82
 const TRUNK_LEAD := 2.0
 const TRUNK_CLOSED := 0.80
-const RECOVERY_SECONDS := 6.0
+const RECOVERY_SECONDS := 4.0
 const BARRAGE_CHANCE := 0.72
 const ENTRANCE_DRIFT_AT := 8.55
 const ENTRANCE_SECONDS := ENTRANCE_DRIFT_AT + 2.25
@@ -58,7 +58,7 @@ func _init() -> void:
 	dialogue = "Moi, c’est Malik. Ce boulevard est à moi. Montre-moi ce que ton bus a dans le ventre !"
 	biome = BIOME
 	instruction = "Passe sur les vélos blancs"
-	max_health = 10
+	max_health = 4
 	attack_spell_recovery = RECOVERY_SECONDS
 	entrance_progress = 0.0
 	entrance_seconds = ENTRANCE_SECONDS

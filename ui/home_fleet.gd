@@ -10,6 +10,7 @@ const Preview := preload("res://view/coop_coach_preview.gd")
 const PAGE_SIZE := 8
 
 var _grid := GridContainer.new()
+var _pager := HBoxContainer.new()
 var _page_number := Label.new()
 var _hint := Label.new()
 var _choose := Button.new()
@@ -28,7 +29,6 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_theme_constant_override("separation", 14)
 	_grid.name = "Grid"
-	_grid.columns = 4
 	_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_grid.add_theme_constant_override("h_separation", 20)
 	_grid.add_theme_constant_override("v_separation", 18)
@@ -37,10 +37,12 @@ func _ready() -> void:
 	footer.name = "Footer"
 	footer.add_theme_constant_override("separation", 12)
 	add_child(footer)
-	footer.add_child(Style.page_button(-1, _turn_page, true))
+	footer.add_child(_pager)
+	_pager.add_theme_constant_override("separation", 12)
+	_pager.add_child(Style.page_button(-1, _turn_page, true))
 	Page.label(_page_number, 26, 700)
-	footer.add_child(_page_number)
-	footer.add_child(Style.page_button(1, _turn_page, true))
+	_pager.add_child(_page_number)
+	_pager.add_child(Style.page_button(1, _turn_page, true))
 	_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -65,6 +67,8 @@ func prepare(fleet: Array, current: int, selected: int, unlocked: Callable, reas
 	_unlocked = unlocked
 	_reason = reason
 	_pages = ceili(float(fleet.size()) / PAGE_SIZE)
+	_pager.visible = _pages > 1
+	_grid.columns = 3 if fleet.size() == 6 else 4
 	if _grid.get_child_count() == 0:
 		for slot in PAGE_SIZE:
 			_add_tile(slot)

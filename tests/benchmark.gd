@@ -23,13 +23,13 @@ func _initialize() -> void:
 	bench.sample(73.7)
 	_check(is_equal_approx(bench.run.distance, 3700) and is_equal_approx(bench.run.rocket_grace, 2.0), "Extinction à 700 m")
 	bench.sample(99.99)
-	_check(bench.run.biome == "bridge" and bench.run.distance > 4999.0, "Le pont dure jusqu’à 1 min 40")
+	_check(bench.run.biome == "mesa" and bench.run.distance > 4999.0, "La Mésa dure jusqu’à 1 min 40")
 	bench.sample(100)
 	_check(Bench.STAGES[bench.stage] == "hangar" and bench.local_time == 0, "Entrée dans le hangar à 1 min 40")
 	bench.sample(110)
 	_check(Bench.STAGES[bench.stage] == "garage" and bench.local_time == 0, "Entrée dans le garage à 1 min 50")
 	bench.sample(121)
-	_check(bench.elapsed == 120 and bench.local_time == 10 and bench.run.biome == "bridge",
+	_check(bench.elapsed == 120 and bench.local_time == 10 and bench.run.biome == "mesa",
 		"Le test s’arrête au garage après deux minutes sans affecter de bâtiment à la route")
 	bench.start({}, Vector2(1100,640))
 	for second in 121:

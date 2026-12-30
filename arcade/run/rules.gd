@@ -28,7 +28,7 @@ const Michu := preload("res://arcade/bosses/michu.gd")
 const CoopContact := preload("res://arcade/coop_contact.gd")
 
 # Calendrier des combats et phases sans conduite.
-const BOSS_INTERVAL := 10
+const BOSS_INTERVAL := PowerUnlocks.BOSS_INTERVAL
 const TAXI_BOSS_LAP := BOSS_INTERVAL
 const SNOWPLOW_BOSS_LAP := 2 * BOSS_INTERVAL
 const ALIEN_BOSS_LAP := 3 * BOSS_INTERVAL
@@ -40,12 +40,8 @@ const BOSS_SCHEDULE := {
 	TAXI_BOSS_LAP: preload("res://arcade/bosses/taxi.gd"),
 	SNOWPLOW_BOSS_LAP: preload("res://arcade/bosses/snowplow.gd"),
 	ALIEN_BOSS_LAP: preload("res://arcade/bosses/alien.gd"),
-	SURFER_BOSS_LAP: Surfer,
-	JACKIE_BOSS_LAP: Jackie,
-	SPIDER_BOSS_LAP: Spider,
-	GWEN_BOSS_LAP: Gwen,
 }
-const LEGACY_BOSS_SWAPS := {40: Spider, 60: Surfer}
+const LEGACY_BOSS_SWAPS := {}
 const MICHU_INFRACTIONS := 20
 const MICHU_DEBUG_LAP := 2
 const MAX_LEVEL_TEST_LAPS := 999
@@ -123,17 +119,15 @@ const SNOWPLOW_FLIGHT_SECONDS := 1.55
 # File de sorts et récompenses de figures.
 const MAX_SPELL_CAPACITY := Talents.BASE_SPELL_CAPACITY + Talents.LIMITS.capacity
 const AIRSTYLE_ULTRA_CHANCE := 5
-const ULTRA_SPELLS := [AttackSpell.ULTRA_EAGLE] + EpicSpell.ULTRAS
-const EPIC_REWARDS := ULTRA_SPELLS + [HenSpell.MEGA]
-const EPIC_SPELLS := EPIC_REWARDS + [EpicSpell.GIGA]
-const SPELLS := ["snowflake", "alien", "balloon", "jump", "double_jump", "magnet", "super_magnet", "rocket"] \
-	+ AttackSpell.KINDS + EpicSpell.KINDS + [HenSpell.HEN, HenSpell.SUPER]
-# Pouvoirs marqués « Oui » dans la colonne AIRSTYLE. Le tirage des figures
-# est indépendant des poids et des délais d’apparition sur la route.
+const ULTRA_SPELLS := EpicSpell.ULTRAS
+const EPIC_REWARDS := ULTRA_SPELLS
+const EPIC_SPELLS := ULTRA_SPELLS
+const SPELLS := ["balloon", "jump", "double_jump", "magnet", AttackSpell.BIKE, AttackSpell.SUPER_BIKE,
+	AttackSpell.EAGLE, AttackSpell.SAW] + PowerUnlocks.RARE + ULTRA_SPELLS
 const AIRSTYLE_REWARDS := {
-	"C": ["spring", "shield", "bumper", AttackSpell.EAGLE, AttackSpell.BIKE, Surfer.BALL, "jump", "balloon"],
-	"U": ["warp", "super_spring", "double_jump", AttackSpell.SAW, "magnet", AttackSpell.SUPER_BIKE, AttackSpell.SUPER_EAGLE, HenSpell.HEN],
-	"R": ["super_shield", "snowflake", "alien", "super_magnet", AttackSpell.SUPER_SAW, "rocket", AttackSpell.MEGA_EAGLE, HenSpell.SUPER],
+	"C": PowerUnlocks.COMMON,
+	"U": PowerUnlocks.UNCOMMON,
+	"R": PowerUnlocks.RARE,
 	"EPIC": EPIC_SPELLS,
 }
 const MAGNET_RADIUS := 2.5 * LANE_WIDTH
@@ -155,37 +149,34 @@ const LANES := [-1, 0, 1]
 const COOP_LANES := [-2, -1, 0, 1, 2]
 const HAZARDS := ["cone", "barrier", "oil", "pothole"]
 const OIL_SPILL := "oil_spill"
-const RARE_HAZARDS := ["hypnosis", "stop_sign"]
+const RARE_HAZARDS := ["stop_sign"]
 const RARE_HAZARD_ROLLS := 40
 const BASIC_LOOT: Array[String] = ["boost", "repair", "rocket"]
 # Les pouvoirs épiques ne sont jamais posés directement sur la route.
 const LOOT_WEIGHTS := {
 	"boost": 24, "ticket": 20, "spring": 20, "shock_absorber": 12, "repair": 9,
 	"bumper": 7, "shield": 5, "snowflake": 1, "ghost": 3, "balloon": 5, "rocket": 2, "alien": 1,
-	AttackSpell.SAW: 3, AttackSpell.EAGLE: 5, Surfer.BALL: 5,
-	"warp": 3, "super_spring": 5, "super_shield": 1,
-	"jump": 5, "double_jump": 3, "magnet": 3, "super_magnet": 1,
-	AttackSpell.BIKE: 5, AttackSpell.SUPER_BIKE: 3, AttackSpell.SUPER_EAGLE: 3,
-	AttackSpell.MEGA_EAGLE: 1, AttackSpell.SUPER_SAW: 1,
-	HenSpell.HEN: 3, HenSpell.SUPER: 1,
+	AttackSpell.SAW: 3, AttackSpell.EAGLE: 5, "super_spring": 5,
+	"jump": 5, "double_jump": 3, "magnet": 3,
+	AttackSpell.BIKE: 5, AttackSpell.SUPER_BIKE: 3,
 }
 const LOOT_COOLDOWN_METRES := 160.0
 const LOOT_COOLDOWN_OVERRIDES := {
 	"bumper": 220.0, "shield": 220.0, "snowflake": 220.0, "ghost": 240.0,
 	"balloon": 260.0, "rocket": 500.0, "alien": 650.0,
-	AttackSpell.SAW: 300.0, AttackSpell.EAGLE: 300.0, Surfer.BALL: 300.0,
-	"warp": 300.0, "super_spring": 420.0, "super_shield": 550.0,
-	"double_jump": 300.0, "magnet": 300.0, "super_magnet": 500.0,
-	AttackSpell.BIKE: 220.0, AttackSpell.SUPER_BIKE: 300.0, AttackSpell.SUPER_EAGLE: 350.0,
-	AttackSpell.MEGA_EAGLE: 520.0, AttackSpell.SUPER_SAW: 500.0,
-	HenSpell.HEN: 300.0, HenSpell.SUPER: 500.0,
+	AttackSpell.SAW: 300.0, AttackSpell.EAGLE: 300.0, "super_spring": 420.0,
+	"double_jump": 300.0, "magnet": 300.0,
+	AttackSpell.BIKE: 220.0, AttackSpell.SUPER_BIKE: 300.0,
 }
 # La prise peut avoir lieu quelques mètres avant ou après la position de l’objet.
 const LOOT_CONTACT_MARGIN := 6.0
 const BONUS_METRES := {"shock_absorber": 120.0, "ghost": 200.0}
 
 # Paysages et cycle de lumière.
-const BIOMES := ["hills", "flowers", "village", "forest", "mesa", "desert", "beach", "bridge", "city", "snow", "canyon", "caldera", "geode", "salines", "savanna", "harbor"]
+const BIOMES := ["hills", "village", "city", "snow", "desert", "mesa"]
+# Les tours intermédiaires rythment la démo, quel que soit le nombre de
+# kilomètres parcourus en duel. Les boss et géants imposent les autres décors.
+const TRANSITS := {2: "village", 5: "hills", 8: "village"}
 const PERIODS := ["Matin", "Journée", "Fin de journée", "Nuit"]
 const LIGHT_CYCLE_SECONDS := 280.0
 const LIGHT_PHASES := 4.0
@@ -211,14 +202,10 @@ const FOOTPRINTS := {
 	"rockfall": [1.15, 0.78], "alien": [0.64, 0.32], "balloon": [0.65, 0.40],
 	"hypnosis": [1.10, 0.17], "stop_sign": [0.96, 0.26], OIL_SPILL: PUDDLE_FOOTPRINT,
 	Jackie.HOTDOG: [0.92, 0.40],
-	Surfer.BALL: [Surfer.BALL_RADIUS, Surfer.BALL_RADIUS],
 	AttackSpell.SAW: [0.82, 0.35], AttackSpell.EAGLE: [0.78, 0.70],
-	"warp": [0.74, 0.32], "super_spring": [0.65, 0.32], "super_shield": [0.78, 0.24],
-	"jump": [0.68, 0.32], "double_jump": [0.68, 0.32], "magnet": [0.73, 0.35], "super_magnet": [0.73, 0.35],
-	AttackSpell.BIKE: [0.82, 0.35], AttackSpell.SUPER_BIKE: [0.82, 0.35], AttackSpell.SUPER_SAW: [0.82, 0.35],
-	AttackSpell.SUPER_EAGLE: [0.78, 0.70], AttackSpell.MEGA_EAGLE: [0.78, 0.70],
-	HenSpell.HEN: [0.72, 0.48], HenSpell.SUPER: [0.72, 0.48],
-	HenSpell.EGG: [0.58, 0.48], HenSpell.MEGA_EGG: [0.58, 0.48],
+	"super_spring": [0.65, 0.32],
+	"jump": [0.68, 0.32], "double_jump": [0.68, 0.32], "magnet": [0.73, 0.35],
+	AttackSpell.BIKE: [0.82, 0.35], AttackSpell.SUPER_BIKE: [0.82, 0.35],
 }
 const CONTACT_HEIGHTS := {"rockfall": 1.12, "hypnosis": 2.42, "stop_sign": 2.86}
 
@@ -240,10 +227,7 @@ static func ramp_half_width(lane_count: int) -> float:
 
 
 static func debug_bosses() -> Dictionary:
-	# La borne d’essai de Michu ne réserve aucun tour en course.
-	var catalog := BOSS_SCHEDULE.duplicate()
-	catalog[MICHU_DEBUG_LAP] = Michu
-	return catalog
+	return BOSS_SCHEDULE.duplicate()
 
 
 static func _loot_cooldown(kind: String) -> float:
@@ -251,7 +235,7 @@ static func _loot_cooldown(kind: String) -> float:
 
 
 static func is_pickup(kind: String) -> bool:
-	return LOOT_WEIGHTS.has(kind) or kind in HenSpell.EGGS
+	return LOOT_WEIGHTS.has(kind)
 
 
 static func _pickup_type(kind: String) -> String:

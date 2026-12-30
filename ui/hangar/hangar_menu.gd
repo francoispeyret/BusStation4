@@ -109,7 +109,7 @@ func setup(scene: Building, garage: Garage, options: Options) -> void:
 	actions[2].focus_neighbor_bottom = actions[2].get_path_to(back)
 	actions[1].focus_neighbor_left = actions[1].get_path_to(actions[2])
 	powers.focus_neighbor_bottom = powers.get_path_to(actions[0])
-	back.focus_neighbor_right = back.get_path_to(rack.arrows[0])
+	back.focus_neighbor_right = back.get_path_to(rack.arrows[0] if rack.arrows[0].visible else rack.hooks[0])
 	powers.pressed.connect(_open_book)
 	_overlay.color = Color("14102291")
 	add_child(_overlay)

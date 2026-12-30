@@ -46,9 +46,9 @@ static func setup(root: Control) -> void:
 			popup.add_theme_color_override("font_hover_color", INK)
 			popup.add_theme_stylebox_override("panel", box(PAPER))
 			popup.add_theme_stylebox_override("hover", box(GOLD))
-	for id in ["ShowFps", "Fullscreen", "ReducedMotion", "ShareScores", "Legacy"]:
+	for id in ["ShowFps", "Fullscreen", "ReducedMotion", "Legacy"]:
 		var toggle: Button = root.get_node("%" + id)
-		_toggle(toggle, 20 if id in ["ShareScores", "Legacy"] else 23)
+		_toggle(toggle, 20 if id == "Legacy" else 23)
 		if id == "Legacy":
 			toggle.layout_direction = Control.LAYOUT_DIRECTION_RTL
 		else:
@@ -69,20 +69,15 @@ static func setup(root: Control) -> void:
 	var scores: VBoxContainer = root.get_node("ScoresPanel")
 	var fit := func():
 		var slim := scores.size.x < COMPACT_WIDTH
-		_tabs(root.get_node("%ScoreTabs"), slim)
 		_tabs(root.get_node("%MetricTabs"), slim)
 		scores.add_theme_constant_override("separation", 6 if slim else 10)
 		root.get_node("%ScoreVersion").visible = not slim
 		root.get_node("%ScoreIntro").visible = not slim
-		root.get_node("%ScoreTabs").clip_tabs = slim
-		root.get_node("%ScoreTabs").size_flags_horizontal = Control.SIZE_EXPAND_FILL if slim else Control.SIZE_FILL
 	scores.resized.connect(fit)
 	fit.call()
 	Page.label(root.get_node("%ScoreIntro"), 19)
 	Page.label(root.get_node("%ScoreVersion"), 19, 700, TEAL)
 	Page.label(root.get_node("%ScoreMessage"), 25, 700)
-	Page.label(root.get_node("%SharingStatus"), 18, 600, MUTED)
-	Page.button(root.get_node("%RefreshWorld"), false, 20)
 
 
 static func box(fill: Color, radius := 10) -> StyleBoxFlat:

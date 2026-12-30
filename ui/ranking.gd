@@ -1,5 +1,5 @@
 extends Tree
-## Tableau commun aux résultats signés sur cet appareil et au top mondial.
+## Résultats signés sur cet appareil.
 
 const Pixel := preload("res://ui/pixel.gd")
 const Style := preload("res://ui/cabinet_options_style.gd")

@@ -5,8 +5,9 @@ signal peer_lost(reason: String)
 signal message_received(message: Dictionary)
 
 const DEFAULT_PORT := 45124
-# La version couvre aussi la simulation rejouée par les deux pairs.
-const PROTOCOL_VERSION := 75
+# Une démo et le jeu complet peuvent afficher la même version, mais rejouent des parcours différents.
+# Garder un nombre pour que le jeu complet puisse aussi refuser proprement la connexion.
+const PROTOCOL_VERSION := -1
 const HEADER_SIZE := 4
 const MAX_PACKET_SIZE := 16 * 1024
 const MAX_BUFFER_SIZE := 8 * MAX_PACKET_SIZE
@@ -217,9 +218,10 @@ func _read(now: int) -> void:
 
 func _receive(envelope: Dictionary) -> void:
 	if not connected():
-		if envelope.get("protocol") != PROTOCOL_VERSION or envelope.get("host") != (_server == null) \
-				or envelope.get("version") != ProjectSettings.get_setting("application/config/version"):
-			_lose_peer("Utilisez la même version de Bus Station 4 sur les deux ordinateurs.")
+		if typeof(envelope.get("protocol")) not in [TYPE_INT, TYPE_FLOAT] or envelope.protocol != PROTOCOL_VERSION \
+				or not envelope.get("host") is bool or envelope.host != (_server == null) \
+				or not envelope.get("version") is String or envelope.version != ProjectSettings.get_setting("application/config/version"):
+			_lose_peer("Utilisez la même version de la démo sur les deux ordinateurs.")
 			return
 		_ready_peer = true
 		peer_ready.emit()

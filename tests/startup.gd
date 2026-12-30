@@ -4,11 +4,18 @@ extends SceneTree
 
 const Store := preload("res://ui/cabinet_store.gd")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
+# Ces matériaux restent des dépendances des bibliothèques communes.
+# Ils doivent être chargés, mais ils ne sont jamais dessinés dans la démo.
+const UNUSED_SHADERS := [
+	"gwen_warning", "jackie_disco_ray", "michu_beam", "michu_burst", "michu_jet", "michu_paint", "michu_wave",
+	"spider_beam", "spider_fire", "spider_flare", "spider_ground", "spider_light", "spider_steel", "steam"
+]
 var failed := false
 var _shaders := {}
 var _samples: Array[Node] = []
 var _lights: Array[Node] = []
 var _lighting := {}
+var _excluded := PackedStringArray()
 
 
 func _check(condition: bool, message: String) -> void:
@@ -25,12 +32,29 @@ func _enter() -> void:
 		root.push_input(enter, true)
 
 
+func _exported(path: String) -> bool:
+	for pattern in _excluded:
+		if path.trim_prefix("res://").match(pattern):
+			return false
+	return true
+
+
 func _check_race_assets() -> void:
+	# En projet, vérifier les mêmes ressources que dans le paquet de la démo.
+	if FileAccess.file_exists("res://export_presets.cfg"):
+		var presets := ConfigFile.new()
+		_check(presets.load("res://export_presets.cfg") == OK, "Lecture des préréglages")
+		var exclusions: String = presets.get_value("preset.0", "exclude_filter")
+		for index in [1, 2]:
+			_check(presets.get_value("preset.%d" % index, "exclude_filter") == exclusions, "Contenu identique des trois exports")
+		_excluded = exclusions.split(",")
 	# Ne pas précharger ces fichiers depuis le test, qui masquerait alors un oubli du jeu.
 	for folder: String in ["assets", "assets/bosses", "assets/giants", "assets/inhabitants", "assets/pickups",
 			"assets/road_creatures", "assets/skies", "view", "view/biomes"]:
 		var directory := "res://" + folder + "/"
 		for file in ResourceLoader.list_directory(directory):
+			if not _exported(directory + file):
+				continue
 			if file.get_extension() in ["glb", "res", "gdshader", "gdshaderinc"] or file.ends_with("-boss-portrait.png") \
 					or (folder == "assets/skies" and file.ends_with(".png")) \
 					or (folder == "assets/pickups" and file.ends_with(".webp")):
@@ -94,7 +118,7 @@ func _check_shaders(game) -> void:
 		for file in ResourceLoader.list_directory(folder):
 			if file.ends_with("/"):
 				pending.append(folder + file)
-			elif file.ends_with(".gdshader"):
+			elif file.ends_with(".gdshader") and _exported(folder + file) and file.get_basename() not in UNUSED_SHADERS:
 				expected += 1
 				_check(_shaders.has(folder + file), "Shader absent des dessins de chargement · " + folder + file)
 	var gl := RenderingServer.get_current_rendering_method() == "gl_compatibility"
@@ -238,17 +262,15 @@ func _initialize() -> void:
 		_check(previous == 1.0, "Le dernier arrêt est affiché avant le garage")
 		_check((motion == 0.0) == reduced, "Le défilement suit les animations réduites")
 		_check(game.get_node("Road").find_children("*", "SubViewport", true, false).is_empty(), "La prévisualisation est libérée")
-	if "--level-test" in OS.get_cmdline_user_args():
-		_check(game.menu.active_panel == game.get_node("%LevelTestPanel"), "Le sélecteur de tours reste ouvert")
-	else:
-		_check(game.menu.active_panel == null and game.screen == game.Screen.HOME, "Le menu attend la commande du joueur")
-		_check(not hints.is_visible_in_tree()
-			and game.get_node("%Primary").text == "Jouer en solo" and game.get_node("%More").is_visible_in_tree(),
-			"Le garage présente le départ en solo et Plus sans bandeau de touches")
-		_check(root.gui_get_focus_owner() == game.get_node("%Primary"), "Le départ a le focus au garage")
-		_enter()
-		await physics_frame
-		_check(game.screen == game.Screen.DRIVING, "Le bouton de départ reste fonctionnel")
+	_check(not game.has_node("%LevelTestPanel"), "Aucun sélecteur de tours même avec --level-test")
+	_check(game.menu.active_panel == null and game.screen == game.Screen.HOME, "Le menu attend la commande du joueur")
+	_check(not hints.is_visible_in_tree()
+		and game.get_node("%Primary").text == "Jouer en solo" and game.get_node("%More").is_visible_in_tree(),
+		"Le garage présente le départ en solo et Plus sans bandeau de touches")
+	_check(root.gui_get_focus_owner() == game.get_node("%Primary"), "Le départ a le focus au garage")
+	_enter()
+	await physics_frame
+	_check(game.screen == game.Screen.DRIVING, "Le bouton de départ reste fonctionnel")
 	current_scene = null
 	game.queue_free()
 	await preload("support/audio_cleanup.gd").drain(self)

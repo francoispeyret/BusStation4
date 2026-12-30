@@ -42,17 +42,27 @@ func _damage_messages(run: Run) -> void:
 func _pickup_messages(run: Run) -> void:
 	_expect(Captions.describe(run, "dodge", 100), "")
 	_expect(Captions.describe(run, "boost", 100), "Turbo · +100 pts")
-	_expect(Captions.describe(run, "boss_surfer_ball_unlocked", 0), "Ballon de plage débloqué · Tour 41")
-	_expect(Captions.describe(run, "spell_surfer_ball", 0), "Ballon lancé · 3 rebonds")
-	var rewards := PackedStringArray(["Premier bus", "Second bus"])
+	_expect(Captions.describe(run, "boss_surfer_ball_unlocked", 0), "")
+	_expect(Captions.describe(run, "snowflake", 0), "Flocon en réserve")
+	_expect(Captions.describe(run, "alien", 0), "OVNI en réserve")
+	_expect(Captions.describe(run, "rocket", 0), "Fusée en réserve")
+	_expect(Captions.describe(run, "ultra_ram", 0), "ULTRA moutmout en réserve")
+	_expect(Captions.describe(run, "spell_ultra_rabbit", 0), "ULTRA lapin · Sauts illimités !")
+	_expect(Captions.describe(run, "spell_ultra_fennec", 0), "ULTRA fennec · Tempête de sable")
+	var rewards := PackedStringArray(["Le Tramway des Lilas débloqué"])
 	_expect(Captions.describe(run, "boss_defeated", 500, rewards),
-		"Boss vaincu ! · Premier bus · Second bus · +500 pts")
-	run.airstyle_figures = 3
+		"Boss vaincu ! · Le Tramway des Lilas débloqué · +500 pts")
+	run.airstyle_figures = 4
 	run.airstyle_rarity = "R"
-	run.airstyle_reward = "spring"
-	_expect(Captions.airstyle(run), "AIRSTYLE ×3 · Ressort · Rare")
-	run.airstyle_pending.append("spring")
-	_expect(Captions.airstyle(run), "AIRSTYLE ×3 · Ressort · Rare · En attente")
+	run.airstyle_reward = "rocket"
+	_expect(Captions.airstyle(run), "AIRSTYLE ×4 · Fusée · Rare")
+	run.airstyle_pending.append("rocket")
+	_expect(Captions.airstyle(run), "AIRSTYLE ×4 · Fusée · Rare · En attente")
+	run.lap = Run.Toll.LAP_INTERVAL
+	_expect(Captions.describe(run, "lap", 0), "Péage · 100 % à droite en finale")
+	run.lap = Run.ALIEN_BOSS_LAP
+	run.route._difficulty_percent = 100
+	_expect(Captions.describe(run, "lap", 0), "Dernier duel · 100 %")
 
 
 func _priority(run: Run) -> void:

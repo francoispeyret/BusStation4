@@ -3,6 +3,7 @@ extends CanvasLayer
 
 const GAME := "res://arcade.tscn"
 const Store := preload("res://ui/cabinet_store.gd")
+const Giants := preload("res://arcade/giants.gd")
 const Profiles := preload("res://ui/player_profiles.gd")
 const Options := preload("res://ui/cabinet_options.gd")
 # Ouvrir les principaux groupes de dépendances dans l’ordre, avant que la scène
@@ -71,8 +72,12 @@ func _load_game() -> PackedScene:
 	# les références jusqu'à ce que les scripts puis la scène les reprennent.
 	var resources: Array[Resource] = []
 	var files := ["res://assets/surfer-rig.glb", "res://assets/alien-tourist.glb", "res://assets/profiles/drivers.png"]
-	for pattern: String in ["giants/*.glb", "skies/*.png", "pickups/*.webp", "inhabitants/*.glb",
-			"road_creatures/*.glb", "bosses/*.glb", "passenger-*.glb", "*-boss-portrait.png", "*-wheels.png", "*-stickers.png"]:
+	for giant: Dictionary in Giants.ALL:
+		files.append("res://assets/giants/%s.glb" % giant.id)
+	for boss in ["taxi", "snowplow", "alien"]:
+		files.append("res://assets/%s-boss-portrait.png" % boss)
+	for pattern: String in ["skies/*.png", "pickups/*.webp", "inhabitants/*.glb",
+			"road_creatures/*.glb", "bosses/*.glb", "passenger-*.glb", "*-wheels.png", "*-stickers.png"]:
 		var directory := "res://assets".path_join(pattern.get_base_dir())
 		for file in ResourceLoader.list_directory(directory):
 			if file.match(pattern.get_file()):

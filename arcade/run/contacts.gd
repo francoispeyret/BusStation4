@@ -215,7 +215,6 @@ func encounter(object: Dictionary) -> void:
 			run.damage.hit_boss_projectile()
 			return
 		"stop_sign":
-			run.encounters.record_infraction()
 			run.motion.end_dodge()
 			run._stop_sign_entry_speed = run.speed
 			run._stop_sign_remaining = STOP_SIGN_SECONDS
@@ -253,7 +252,6 @@ func _check_radar(object: Dictionary) -> void:
 	elif _radar_margin(object) == 0:
 		run.scoring.record("michu_at_limit")
 	else:
-		run.encounters.record_infraction()
 		run.scoring.reduce_combo(150)
 		run.scoring.record("speeding", -100)
 		run.radar_speeding.emit(object.lane, run.world_driver().road_z + object.z)

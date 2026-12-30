@@ -5,21 +5,19 @@ extends RefCounted
 const Career := preload("res://arcade/career.gd")
 const Attack := preload("res://arcade/attack_spell.gd")
 const Epic := preload("res://arcade/epic_spell.gd")
-const Hen := preload("res://arcade/hen_spell.gd")
 
+# Le Hangar et AIRSTYLE puisent dans les mêmes quatre familles.
+const COMMON := ["spring", "shield", "bumper", Attack.EAGLE, Attack.BIKE, "jump", "balloon"]
+const UNCOMMON := ["super_spring", "double_jump", Attack.SAW, "magnet", Attack.SUPER_BIKE]
+const RARE := ["snowflake", "alien", "rocket"]
+const ROAD := COMMON + UNCOMMON + RARE + ["boost", "ticket", "repair", "shock_absorber", "ghost", "stop_sign"]
+const BOSS_INTERVAL := 3
 const AFTER_BOSS := {
-	"nyc_taxi": {"lap": 11, "kinds": ["shield", Attack.BIKE]},
-	"snowplow": {"lap": 21, "kinds": ["snowflake"]},
-	"alien": {"lap": 31, "kinds": ["alien", "warp", "double_jump"]},
-	"surfer": {"lap": 41, "kinds": [Attack.BALL]},
-	"jackie_tuning": {"lap": 51, "kinds": ["hypnosis"]},
-	"gwen": {"lap": 71, "kinds": [Attack.SAW, Attack.EAGLE]},
+	"nyc_taxi": {"lap": BOSS_INTERVAL + 1, "kinds": ["shield", Attack.BIKE]},
+	"snowplow": {"lap": 2 * BOSS_INTERVAL + 1, "kinds": ["snowflake"]},
+	"alien": {"lap": 3 * BOSS_INTERVAL + 1, "kinds": ["alien", "double_jump"]},
 }
-const AFTER_FINISH := {
-	50: ["super_magnet", Attack.SUPER_BIKE, Attack.SUPER_EAGLE, Attack.SUPER_SAW, "super_spring", "super_shield", Hen.SUPER],
-	100: [Attack.MEGA_EAGLE, Hen.MEGA] + Epic.ULTRAS,
-	150: [Attack.ULTRA_EAGLE, Epic.GIGA],
-}
+const ULTRA_DIFFICULTY := 100
 
 static var _requirements: Dictionary[String, String] = {}
 var inherited: Array[String] = []
@@ -31,9 +29,8 @@ static func _static_init() -> void:
 	for id: String in AFTER_BOSS:
 		for kind: String in AFTER_BOSS[id].kinds:
 			_requirements[kind] = id
-	for tier in AFTER_FINISH.values():
-		for kind: String in tier:
-			_requirements[kind] = ""
+	for kind: String in Epic.ULTRAS:
+		_requirements[kind] = ""
 
 
 static func known(kind: Variant) -> bool:
@@ -65,15 +62,13 @@ func defeat(id: String) -> void:
 		victories.append(id)
 
 
-func surfer_ball_lap() -> int:
-	return 61 if legacy_boss_order else AFTER_BOSS.surfer.lap
-
-
 func available(kind: String, lap: int) -> bool:
-	if not _requirements.has(kind) or kind in inherited:
+	if not known(kind):
+		return kind in ROAD
+	if kind in inherited:
 		return true
 	var id := _requirements[kind]
-	return id in victories and lap >= (surfer_ball_lap() if id == "surfer" else AFTER_BOSS[id].lap)
+	return id in victories and lap >= AFTER_BOSS[id].lap
 
 
 func earned(final_difficulty := 0) -> Array[String]:
@@ -81,8 +76,6 @@ func earned(final_difficulty := 0) -> Array[String]:
 	for id in victories:
 		if AFTER_BOSS.has(id):
 			result.append_array(AFTER_BOSS[id].kinds)
-	if victories.size() == Career.BOSSES.size():
-		for threshold: int in AFTER_FINISH:
-			if final_difficulty > threshold:
-				result.append_array(AFTER_FINISH[threshold])
+	if final_difficulty >= ULTRA_DIFFICULTY and Career.BOSSES.all(victories.has):
+		result.append_array(Epic.ULTRAS)
 	return result

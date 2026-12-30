@@ -20,9 +20,9 @@ const HINTS := {
 	"swap": "Avec Tab ou Y / triangle, décale le premier pouvoir en fin de file.",
 	"direct": "Appuie sur 1, 2 ou 3 pour utiliser un pouvoir directement depuis sa place dans la file.",
 	"jump_height": "Sauts et relances en vol : +10 % de hauteur et de durée par rang, jusqu’à 30 %.",
-	"airstyle_ultra": "Dès cinq figures en un même vol, gagne un ULTRA ou la MÉGA poule parmi les pouvoirs débloqués.",
+	"airstyle_ultra": "Une fois les ULTRA débloqués, gagne un ULTRA dès cinq figures en un même vol.",
 	"airstyle_small": "Dès deux figures en un même vol, gagne un pouvoir commun ou peu commun à la réception.",
-	"airstyle_big": "Avec trois figures, tu as 5 % de chances de gagner un ULTRA ou la MÉGA poule parmi tes pouvoirs débloqués.",
+	"airstyle_big": "Une fois les ULTRA débloqués, trois figures te donnent 5 % de chances d’en gagner un.",
 }
 const WIDTH := 546
 const RIGHT_PAGE := 614

@@ -77,10 +77,10 @@ func _init() -> void:
 	id = "alien"
 	title = "Boss Alien"
 	speaker = "Alien"
-	dialogue = "C'est toi qui a lancé un chasse-neige dans l'espace ? Pff, Ton mode de transport est dépassé !\nTu vas voir de quoi mon vaisseau spatial est capable !"
+	dialogue = "C’est toi qui as envoyé un chasse-neige en orbite ?\nEssaie donc de toucher ma soucoupe avec ton bus !"
 	biome = BIOME
 	instruction = PHASE_INSTRUCTIONS[CombatPhase.CLOSE]
-	max_health = 10
+	max_health = 4
 	entrance_progress = 0.0
 	entrance_seconds = ENTRANCE_SECONDS
 	outro_seconds = OUTRO_SECONDS
@@ -277,7 +277,7 @@ func _open_beams(run) -> void:
 	var lane_limit: float = run.road_half_width / Road.LANE_WIDTH - 0.12
 	target_lane = clampf(target.lane_x, -lane_limit, lane_limit)
 	var side := -signf(target_lane) if absf(target_lane) > 0.42 else (-1.0 if _attack_rng.randf() < 0.5 else 1.0)
-	var count := 1 if health > 5 else _attack_rng.randi_range(2, MAX_VEHICLES_PER_WAVE)
+	var count := 1 if health * 2 > max_health else _attack_rng.randi_range(2, MAX_VEHICLES_PER_WAVE)
 	for index in count:
 		var aim := target_lane + index * 0.90 * side
 		var distance := z + index * 2.6

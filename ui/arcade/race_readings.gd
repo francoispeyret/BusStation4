@@ -1,6 +1,9 @@
 extends "res://ui/pixel_draw.gd"
 ## Les mesures changent moins souvent que la simulation, surtout après le premier kilomètre.
 
+var _lap := 0
+var _difficulty := 0
+var _wins := 0
 var fps := ""
 var score := ""
 var distance := ""
@@ -9,6 +12,15 @@ var _pulse := 0.0
 var _progress := 0.0
 var _coop := false
 var _benchmark := ""
+
+
+func route_status(lap: int, difficulty: int, wins: int) -> void:
+	if _lap == lap and _difficulty == difficulty and _wins == wins:
+		return
+	_lap = lap
+	_difficulty = difficulty
+	_wins = wins
+	queue_redraw()
 
 
 func refresh(points: String, metres: float, coop: bool, benchmark: String, pulse := 0.0) -> void:
@@ -52,6 +64,16 @@ func _draw() -> void:
 		txt(distance, 32, bottom - 66, 45, 700, PAPER, "l", 4)
 		txt(unit, 40 + metres_width, bottom - 63, 37.5, 400, PAPER, "l", 3.5)
 		bar(32, bottom - 42.5, 8 + metres_width + width(unit, 400, 37.5), 8, _progress, MINT, 8)
+
+	if _benchmark.is_empty() and _lap > 0:
+		# Trois tampons de ligne. L’or marque les combats gagnés.
+		var x := size.x * .25 if _coop else 148.0
+		var y := bottom - 119.0
+		panel(x - 116, y - 17, 232, 34, 17, Color(INK, 0.88))
+		txt("TOUR %d/9" % _lap, x - 100, y, 18, 700, PAPER, "l", 0)
+		for i in 3:
+			draw_circle(Vector2(x - 8 + i * 15, y) * 2, 9.0, GOLD if i < _wins else Color(PAPER, .35), true, -1, true)
+		txt("%d %%" % _difficulty, x + 100, y, 19, 700, GOLD if _difficulty >= 100 else MINT, "r", 0)
 
 
 func _draw_benchmark(bottom: float) -> void:

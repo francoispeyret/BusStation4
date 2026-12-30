@@ -19,7 +19,7 @@ const ROOF := [&"Roof", &"Visor", &"Mirror", &"Glass", &"Pine", &"Objectives", &
 const INK := Color("50263c")
 const PAPER := Color("ffedcb")
 const MAIN_KEYS := [&"Play", &"Load", &"Workshop", &"Settings", &"Coop", &"LoadCoop", &"Hangar", &"More"]
-const EXTRA_KEYS := [&"Cinematic", &"Help", &"Updates", &"Credits", &"Back"]
+const EXTRA_KEYS := [&"Cinematic", &"Help", &"Credits", &"Back"]
 const SLIDERS := MAIN_KEYS + EXTRA_KEYS
 
 var visor := Visor.new()
@@ -118,6 +118,11 @@ func _ready() -> void:
 				paint.set_shader_parameter("backlight", 1.0)
 		part.material_override = paint
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Le modèle partagé conserve la touche de mise à jour du jeu complet.
+	# La retirer et centrer les deux touches restantes sur la glissière.
+	_parts.Updates.hide()
+	for id in [&"Cinematic", &"Help"]:
+		_rest[id].x += 1.14
 	_parts.ObjectiveSheet.hide()
 	_parts.RankingSheet.hide()
 	_parts.Lock.hide()
@@ -134,7 +139,7 @@ func _ready() -> void:
 		%Primary: &"Play", %LoadRun: &"Load", %Coop: &"Coop", %LoadCoopRun: &"LoadCoop",
 		%WorkshopButton: &"Workshop", %HangarTab: &"Hangar", %Settings: &"Settings",
 		%More: &"More", %Guidance: &"Guidance", %Quit: &"Quit",
-		%CinematicButton: &"Cinematic", %HelpKeys: &"Help", %Updates: &"Updates",
+		%CinematicButton: &"Cinematic", %HelpKeys: &"Help",
 		%Credits: &"Credits", %MoreBack: &"Back",
 		%Garage: &"Selector", %Previous: &"Selector", %Next: &"Selector",
 	}
@@ -271,7 +276,6 @@ func _visibility() -> void:
 	_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if active else SubViewport.UPDATE_DISABLED
 	if not active:
 		_body_shadow.suspend()
-		# La bande-annonce masque le menu et revient aux crédits sur la même feuille.
 		if not _document or not visible:
 			_clear_interaction()
 
@@ -434,14 +438,13 @@ func focus_links() -> void:
 	first.focus_neighbor_top = first.get_path_to(_ranking)
 	lower.focus_neighbor_left = lower.get_path_to(%Next)
 	%Next.focus_neighbor_right = %Next.get_path_to(lower)
-	%Quit.focus_neighbor_top = %Quit.get_path_to(%Updates if _more else %Settings)
+	%Quit.focus_neighbor_top = %Quit.get_path_to(%HelpKeys if _more else %Settings)
 	if _more:
 		%CinematicButton.focus_neighbor_bottom = %CinematicButton.get_path_to(%Credits)
 		%HelpKeys.focus_neighbor_bottom = %HelpKeys.get_path_to(%Credits)
 		%Credits.focus_neighbor_top = %Credits.get_path_to(%HelpKeys if first.disabled else first)
 		%Credits.focus_neighbor_right = %Credits.get_path_to(%MoreBack)
-		%MoreBack.focus_neighbor_top = %MoreBack.get_path_to(%Updates)
-		%Updates.focus_neighbor_bottom = %Updates.get_path_to(%MoreBack)
+		%MoreBack.focus_neighbor_top = %MoreBack.get_path_to(%HelpKeys)
 	_ranking.focus_neighbor_bottom = _ranking.get_path_to(%Guidance)
 	%Guidance.focus_neighbor_bottom = %Guidance.get_path_to(%Garage)
 	%Guidance.focus_neighbor_top = %Guidance.get_path_to(_ranking)

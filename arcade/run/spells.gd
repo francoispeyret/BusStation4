@@ -81,14 +81,8 @@ func release_spell(index := 0) -> bool:
 	if index >= run.spell_queue.size() or (index > 0 and not run.talent_ranks.get("direct", 0)):
 		return false
 	var kind := run.spell_queue[index]
-	if kind not in SPELLS or (kind == "alien" and not run.transport.can_start_ride()):
+	if not _available(run, kind) or (kind == "alien" and not run.transport.can_start_ride()):
 		return false
-	if kind == Surfer.BALL:
-		if run.boss is Surfer:
-			if not run.boss.active:
-				return false
-		elif "surfer" not in run.powers.victories and not run._road_loot_unlocked(kind):
-			return false
 
 	# Valider avant de modifier la file. L’aimant peut la remplir dès son lancement.
 	if kind == "double_jump":
@@ -107,9 +101,7 @@ static func _launch(run: Run, kind: String) -> void:
 	if kind not in AttackSpell.KINDS:
 		run.transport.interrupt_ride()
 	match kind:
-		HenSpell.HEN, HenSpell.SUPER:
-			HenSpell.launch(run, kind)
-		"magnet", "super_magnet":
+		"magnet":
 			run.scoring.record("spell_" + kind)
 			run.magnet.attract(kind)
 			return
@@ -127,10 +119,7 @@ static func _launch(run: Run, kind: String) -> void:
 			run.epics.erase(kind)
 			run.epics[kind] = EpicSpell.begin(run, kind)
 		_ when kind in AttackSpell.KINDS:
-			if kind == Surfer.BALL and run.boss is Surfer:
-				run.boss.return_ball(run)
-			else:
-				run.attack_spells.append(AttackSpell.new(kind, run))
+			run.attack_spells.append(AttackSpell.new(kind, run))
 	run.scoring.record("spell_" + kind)
 	if kind == "ultra_rabbit":
 		run.jumps.take_off("double_jump_again" if run.jump_height > 0.0 else "spell_jump")
@@ -196,9 +185,13 @@ func advance_attacks(dt: float) -> void:
 				index += 1
 
 
+static func _available(run: Run, kind: String) -> bool:
+	return kind in SPELLS and (kind not in ULTRA_SPELLS or kind in run.powers.inherited)
+
+
 func store_spell(kind: String) -> bool:
 	var run := current_run()
-	if run.spell_queue.size() >= spell_capacity():
+	if not _available(run, kind) or run.spell_queue.size() >= spell_capacity():
 		return false
 	run.spell_queue.append(kind)
 	return true
@@ -216,6 +209,9 @@ func valid_queue() -> bool:
 			return false
 	for queue in [run.spell_queue, _legacy_spells, run.airstyle_pending]:
 		for kind in queue:
-			if kind not in SPELLS:
+			if not _available(run, kind):
 				return false
+	for shot in run.attack_spells:
+		if shot.kind not in SPELLS:
+			return false
 	return true

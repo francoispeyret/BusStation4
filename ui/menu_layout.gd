@@ -30,7 +30,6 @@ var more := false
 var _station := 0.0
 var _approach := 0.0
 var _active := 0
-var _locked := false
 var _result := false
 var _folder := Folder.new()
 var _score := Label.new()
@@ -94,8 +93,8 @@ func _ready() -> void:
 	%Initials.add_theme_font_size_override("font_size", 28)
 	%Summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	%Summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	for button: Button in [%SaveRun, %BossDebugSelect, %GiantDebugSelect, %Home, %CommandsButton,
-			%EndRun, %MoreBack, %CinematicButton, %HelpKeys, %Updates, %Credits]:
+	for button: Button in [%SaveRun, %Home, %CommandsButton,
+			%EndRun, %MoreBack, %CinematicButton, %HelpKeys, %Credits]:
 		var kind := "gold" if button == %CinematicButton else "cream"
 		Pixel.button(button, "coral" if button == %EndRun else kind, 26)
 	refresh()
@@ -119,11 +118,6 @@ func set_more(opened: bool) -> void:
 	refresh()
 
 
-func set_navigation_locked(locked: bool) -> void:
-	_locked = locked
-	refresh()
-
-
 func _place(node: Control, x: float, y: float, width: float, height: float) -> void:
 	node.position = Vector2(x, y).round()
 	node.size = Vector2(width, height)
@@ -139,7 +133,7 @@ func _draw_arrow(arrow: Button) -> void:
 
 
 func _update_arrows() -> void:
-	var overview := location > 0 and not travelling and not station_modal and not _locked
+	var overview := location > 0 and not travelling and not station_modal
 	previous_station.visible = overview
 	next_station.visible = overview and location == 1
 	previous_station.accessibility_name = "Revenir au cockpit" if location == 1 else "Aller au garage"
@@ -184,7 +178,6 @@ func refresh() -> void:
 	%Coop.visible = home and main
 	%MoreBack.visible = extra_page
 	%CinematicButton.visible = home
-	%Updates.visible = home
 	%More.text = "+" if home else "Plus"
 	%Scores.icon = preload("res://ui/icons/trophy.svg") if home else null
 	%Settings.icon = preload("res://ui/icons/sliders.svg") if home else null
@@ -223,9 +216,6 @@ func refresh() -> void:
 			action.icon = MODE_ICONS[i]
 			action.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_place(%ProfileMenu, size.x - inset - 101, 26, 61, 61)
-	for button: Button in tabs + [%ProfileMenu]:
-		button.mouse_behavior_recursive = MOUSE_BEHAVIOR_DISABLED if _locked else MOUSE_BEHAVIOR_INHERITED
-		button.focus_behavior_recursive = FOCUS_BEHAVIOR_DISABLED if _locked else FOCUS_BEHAVIOR_INHERITED
 	var tab_x := inset + 40
 	for i in tabs.size():
 		var tab := tabs[i]
@@ -332,7 +322,7 @@ func _results() -> void:
 	if %Signing.visible:
 		_place(%Signing, 0, y, 382, 54)
 		y += 88
-	for b: Button in [%Primary, %BossDebugSelect, %GiantDebugSelect, %Home]:
+	for b: Button in [%Primary, %Home]:
 		if b.visible:
 			_place(b, 0, y, 382, 54)
 			y += 66

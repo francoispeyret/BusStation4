@@ -99,19 +99,21 @@ func _test() -> void:
 		"Y ou triangle fait tourner la file")
 	_check(not bar.handle_input(_key(KEY_2), run), "La permutation seule ne permet pas l’accès direct")
 	run.start(23, false, 0.0, 0.0, {"direct": 1, "capacity": 1})
-	run.encounters.begin(Run.Surfer)
-	run.encounters.finish_intro()
-	run.continue_boss_dialogue()
 	run.store_spell("balloon")
-	run.store_spell(Run.Surfer.BALL)
+	_check(not run.store_spell("surfer_ball") and not run.store_spell("ultra_rabbit")
+		and not bar.handle_input(_key(KEY_2), run), "Aucun accès au ballon de plage ou à un ULTRA verrouillé")
+	var powers := Run.PowerUnlocks.new()
+	for boss: String in Run.Career.BOSSES:
+		powers.defeat(boss)
+	run.start(23, false, 0.0, 0.0, {"direct": 1, "capacity": 1}, {}, powers.earned(100))
+	_check(run.spell_queue == ["ultra_ram"] and run.store_spell("ultra_rabbit"),
+		"Au rejeu, le lapin peut rejoindre Moutmout sur le toit.")
 	stack.render_run(run, true, model)
 	await process_frame
-	_check(Shortcuts.TITLES[Run.Surfer.BALL] == "Ballon de plage"
-		and stack._icons[1].mesh == Stack.Models.SurferBall.projectile()
-		and stack._icons[1].mesh != stack._icons[0].mesh, "Le ballon de plage se distingue du ballon de vol.")
-	_check(bar.handle_input(_key(KEY_2), run) and run.spell_queue == ["balloon"]
-		and run.spell_queue.back() == "balloon" and run.boss.projectiles.size() == 1,
-		"L’accès direct renvoie le ballon de plage et conserve le ballon de vol.")
+	_check(Shortcuts.TITLES.ultra_rabbit == "ULTRA lapin" and stack._icons[1].mesh == Stack.Models.spell_icon("ultra_rabbit")
+		and stack._icons[1].mesh != stack._icons[0].mesh, "Les deux ULTRA ont des silhouettes distinctes.")
+	_check(bar.handle_input(_key(KEY_2), run) and run.spell_queue == ["ultra_ram"] and run.can_rabbit_jump(),
+		"L’accès direct lance le lapin et conserve Moutmout.")
 	_test_power_icons(run, stack, bar, model)
 	stack.free()
 	if not failed:
@@ -121,9 +123,11 @@ func _test() -> void:
 
 func _test_power_icons(run: Run, stack: Stack, bar: Shortcuts, model: Dictionary) -> void:
 	var icons: Array[Mesh] = []
+	var unlocked := run.powers.inherited.duplicate()
 	for kind: String in Run.SPELLS:
-		run.start(23, false, 0.0, 0.0, {"direct": 1})
-		run.store_spell(kind)
+		run.start(23, false, 0.0, 0.0, {"direct": 1}, {}, unlocked)
+		run.spells.clear() # Libérer la place du cadeau de départ.
+		_check(run.store_spell(kind), "Mise en réserve de " + kind)
 		stack.render_run(run, true, model)
 		var icon := stack._icons[0].mesh
 		_check(icon != null and icon not in icons and icon.get_aabb().has_volume()

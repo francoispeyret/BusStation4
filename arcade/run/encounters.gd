@@ -117,37 +117,11 @@ func is_active() -> bool:
 	return run.boss != null and run.boss.active
 
 
-func record_infraction() -> void:
-	var run := current_run()
-	var driver = run.world_driver()
-	if not driver._bosses_enabled or driver.debug_boss_lap > 0 or run.boss != null:
-		return
-	driver.encounters._infractions += 1
-	# En coop le second bus peut déjà avoir franchi la borne pendant ce sous-pas.
-	driver.encounters.schedule_michu(maxi(run.lap, driver.lap))
-
-
-func schedule_michu(after_lap: int) -> void:
-	var run := current_run()
-	if _michu_lap > 0 or _infractions < MICHU_INFRACTIONS:
-		return
-	_infractions -= MICHU_INFRACTIONS
-	_michu_lap = after_lap + 1
-	while BOSS_SCHEDULE.has(_michu_lap):
-		_michu_lap += 1
-	run.spawns.clear_boss_approach()
-	# Revalider les tronçons déjà préparés pour la prochaine destination.
-	run.sequence += 1
-	run.scoring.record("michu_announced")
-
-
 func for_lap(number: int) -> Script:
 	var run := current_run()
 	if not run._bosses_enabled or run.debug_boss_lap > 0:
 		return null
-	if run.powers.legacy_boss_order and number in LEGACY_BOSS_SWAPS:
-		return LEGACY_BOSS_SWAPS[number]
-	return Michu if number == _michu_lap and number > 0 else BOSS_SCHEDULE.get(number)
+	return BOSS_SCHEDULE.get(number)
 
 
 func begin(definition: Script) -> void:
@@ -274,7 +248,7 @@ func finish_outro(encounter: BossEncounter = null) -> void:
 	var run := current_run()
 	if encounter == null:
 		encounter = run.boss
-	run.finished = run.debug_boss_lap > 0
+	run.finished = run.debug_boss_lap > 0 or encounter.id == "alien"
 	run.defeated_boss = encounter if run.finished or encounter.scenery_end_z > run.road_z else null
 	run.boss = null
 	run.cinematics.resume_driving()
@@ -288,16 +262,16 @@ func finish_outro(encounter: BossEncounter = null) -> void:
 			for i in encounter.reserved_aliens[run.player_index]:
 				if not run.store_spell("alien"):
 					run.spells._legacy_spells.append("alien")
-		run._oil_spills_unlocked = run._oil_spills_unlocked or encounter.id == "mechanical_spider"
+		# La victoire ouvre la prochaine étape avec un bus réparé. Le combat
+		# a déjà libéré le toit. En coop chaque pilote reçoit son propre sort.
+		run.health = MAX_HEALTH
+		run.flat = false
+		run.give_stage_power(run.lap + 1)
 		run.lap_progress = fmod(Road.progress_at(run.course_z()), 1.0)
 		if run._world_driver == null:
-			# Les infractions commises entre l’annonce et le combat restent acquises.
-			schedule_michu(run.lap)
 			run.spawns.resume_after_boss()
 			run.spawns.fill()
 	run.sequence += 1
 	run.scoring.record("boss_outro_finished")
-	if encounter is Surfer and not run.finished and run._world_driver == null and Surfer.BALL not in run.powers.inherited:
-		run.scoring.record("boss_surfer_ball_unlocked")
 	if encounter.id == "alien":
 		run.scoring.record("alien_boss_finished")

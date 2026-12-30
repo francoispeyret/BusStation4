@@ -187,7 +187,7 @@ static func _valid(row: Dictionary) -> bool:
 	match row.version:
 		SOLO_VERSION:
 			if row.has("players") or not _valid_player(row) or not row.get("level_test_laps") is int \
-					or row.level_test_laps < -1 or row.level_test_laps > Run.MAX_LEVEL_TEST_LAPS:
+					or row.level_test_laps < -1 or row.level_test_laps >= Run.ALIEN_BOSS_LAP:
 				return false
 		COOP_VERSION:
 			if not row.get("mode") is String or row.mode not in [CoopSession.KEYBOARD, CoopSession.GAMEPADS] \
@@ -200,7 +200,8 @@ static func _valid(row: Dictionary) -> bool:
 	return row.get("timestamp") is int and row.timestamp > 0 and row.get("date") is String and row.date.length() == 21 \
 		and row.get("time") is float and is_finite(row.time) and row.time >= 0.0 \
 		and row.get("difficulty") is int and row.difficulty >= Run.RoadDensity.START_PERCENT \
-		and row.get("lap") is int and row.lap > 0 \
+		and row.difficulty <= 100 and row.difficulty % Run.RoadDensity.LAP_STEP == 0 \
+		and row.get("lap") is int and row.lap > 0 and row.lap <= Run.ALIEN_BOSS_LAP \
 		and row.get("seed") is int and row.seed >= 0 and row.seed <= 0xffffffff \
 		and row.get("preview_size") is Vector2i and (row.preview_size == Vector2i.ZERO or _valid_size(row.preview_size)) \
 		and row.get("preview") is PackedByteArray and row.preview.size() == row.preview_size.x * row.preview_size.y * 3 \

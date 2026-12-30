@@ -5,7 +5,7 @@ const Pixel := preload("res://ui/pixel.gd")
 const ICONS := preload("res://ui/cockpit/visor.svg")
 const MARKS := {
 	&"CreditsPanel": 2, &"ScoresPanel": 4, &"RunSaves": 10, &"Guide": 11,
-	&"SettingsPanel": 12, &"UpdatePanel": 13, &"BenchmarkPanel": 14,
+	&"SettingsPanel": 12, &"BenchmarkPanel": 14,
 }
 const INK := Color("501f36")
 const TEAL := Color("007979")
@@ -14,12 +14,12 @@ const CREAM := Color("ffefce")
 const RADIUS := 13
 const FOCUS_MARGIN := 4
 const TIPS := [
-	[preload("res://assets/pickups/shield.webp"), "Va le plus loin possible",
-		"Avec le guidage, le bus suit les virages. Déplace-toi à gauche ou à droite pour éviter les obstacles et garder tes trois cœurs."],
+	[preload("res://assets/pickups/shield.webp"), "9 tours pour battre 3 boss",
+		"Évite le trafic et suis les consignes des boss aux tours 3, 6 et 9. Freine aux arrêts pour récupérer tes cœurs."],
 	[preload("res://assets/pickups/spring.webp"), "Multiplie tes points",
 		"En vol, braque pour faire un tonneau. Accélère ou ralentis pour un salto. Utilise le drift pour faire un 360°."],
-	[preload("res://assets/pickups/repair.webp"), "Récupère tes cœurs",
-		"Freine à l’approche d’un arrêt pour te garer. Quand les passagers montent, tu récupères tes trois cœurs."],
+	[preload("res://assets/pickups/repair.webp"), "Débloque les 3 ULTRA",
+		"Au tour 8, prends à droite au péage. Bats les 3 boss à 100 % de difficulté finale pour invoquer les géants au prochain départ."],
 ]
 
 
@@ -94,7 +94,6 @@ static func mark(page: StringName) -> AtlasTexture:
 func setup(menu: Control) -> void:
 	_guide(menu.get_node("%Guide"))
 	_credits(menu.get_node("%CreditsPanel"))
-	_level(menu.get_node("%CompletedLaps"))
 
 
 func _guide(guide: VBoxContainer) -> void:
@@ -152,15 +151,6 @@ func _credits(panel: VBoxContainer) -> void:
 	author.reparent(intro, false)
 	author.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label(author, 49, 700, TEAL)
-	var trailer: Button = panel.get_node("%TrailerButton")
-	trailer.reparent(intro, false)
-	trailer.custom_minimum_size = Vector2(396, 58)
-	trailer.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var fallback := trailer.get_theme_font("font").fallbacks
-	button(trailer, true, 23)
-	if not fallback.is_empty():
-		Pixel.button_font(trailer).fallbacks = fallback
-
 	var contents := VBoxContainer.new()
 	contents.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	contents.add_theme_constant_override("separation", 11)
@@ -171,16 +161,6 @@ func _credits(panel: VBoxContainer) -> void:
 	var heading: Label = header.get_node("Licenses")
 	heading.text = "Ressources et licences"
 	label(heading, 26, 700, TEAL)
-	var emoji := SystemFont.new()
-	emoji.font_names = PackedStringArray(["Apple Color Emoji", "Noto Color Emoji", "Segoe UI Emoji"])
-	var unicorn: Button = panel.get_node("%LevelTest")
-	unicorn.text = "🦄"
-	unicorn.accessibility_name = "Level Test"
-	for entry: Button in [panel.get_node("%BossDebug"), panel.get_node("%GiantDebug"), unicorn]:
-		button(entry)
-		entry.custom_minimum_size = Vector2(52, 48)
-		entry.add_theme_font_override("font", emoji)
-		entry.tooltip_text = entry.accessibility_name
 	contents.add_child(rule())
 	var licenses: TextEdit = panel.get_node("%CreditsText")
 	licenses.reparent(contents, false)
@@ -192,48 +172,3 @@ func _credits(panel: VBoxContainer) -> void:
 	licenses.add_theme_color_override("font_color", INK)
 	licenses.add_theme_color_override("selection_color", Color(GOLD, .64))
 	licenses.add_theme_color_override("font_selected_color", INK)
-
-
-func _level(field: SpinBox) -> void:
-	var form: VBoxContainer = field.get_parent()
-	form.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
-	form.alignment = BoxContainer.ALIGNMENT_CENTER
-	form.add_theme_constant_override("separation", 22)
-	var heading: Label = form.get_node("CompletedLapsLabel")
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label(heading, 26)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
-	form.add_child(row)
-	form.move_child(row, field.get_index())
-	field.reparent(row, false)
-	field.custom_minimum_size = Vector2(196, 74)
-	var edit := field.get_line_edit()
-	edit.add_theme_font_size_override("font_size", 42)
-	edit.add_theme_font_override("font", Pixel.font(700))
-	edit.add_theme_color_override("font_color", INK)
-	edit.add_theme_color_override("caret_color", INK)
-	edit.add_theme_stylebox_override("normal", box(CREAM))
-	edit.add_theme_stylebox_override("focus", focus())
-	for step in [-1, 1]:
-		var arrow := Button.new()
-		arrow.custom_minimum_size.x = 76
-		arrow.text = "<" if step < 0 else ">"
-		arrow.accessibility_name = "Un tour de moins" if step < 0 else "Un tour de plus"
-		button(arrow, false, 36)
-		arrow.pressed.connect(func():
-			field.apply()
-			field.value += step
-		)
-		row.add_child(arrow)
-		if step < 0:
-			row.move_child(arrow, 0)
-	var preview: Label = form.get_node("%LevelTestPreview")
-	preview.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label(preview, 34, 700, TEAL)
-	var start: Button = form.get_node("%LevelTestStart")
-	start.icon = null
-	start.custom_minimum_size = Vector2(380, 60)
-	start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	button(start, true, 25)

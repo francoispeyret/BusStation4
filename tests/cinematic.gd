@@ -36,7 +36,7 @@ func _check_launcher(menu: Control, launcher: Button) -> void:
 		and menu.get_global_rect().encloses(rect) and board.get_global_rect().encloses(rect),
 		"Le mode cinématique est accessible dans le menu Plus de l’accueil")
 	_check(not menu.get_node("%Benchmark").is_visible_in_tree(), "Performances reste réservé aux réglages")
-	for name_: String in ["Guidance", "Garage", "Credits", "Updates", "HelpKeys", "MoreBack", "Quit"]:
+	for name_: String in ["Guidance", "Garage", "Credits", "HelpKeys", "MoreBack", "Quit"]:
 		var button: Button = menu.get_node("%" + name_)
 		_check(button.is_visible_in_tree() and not rect.intersects(button.get_global_rect()),
 			"Le bouton cinématique laisse le bouton %s accessible" % name_)

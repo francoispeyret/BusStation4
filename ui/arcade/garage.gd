@@ -14,18 +14,12 @@ const COACH_REWARDS := {
 	Store.TAXI_REWARD_COACH: {
 		"boss": "nyc_taxi", "opponent": "le taxi", "unlock_label": "L’Impériale débloquée",
 	},
-	Store.ALIEN_LEGACY_REWARD_COACH: {
-		"boss": "alien", "opponent": "l’Alien", "unlock_label": "Le Belvédère débloqué",
-	},
 	Store.ALIEN_REWARD_COACH: {
 		"boss": "alien", "opponent": "l’Alien", "unlock_label": "Le Tramway des Lilas débloqué",
 	},
-	Store.SPIDER_REWARD_COACH: {
-		"boss": "mechanical_spider", "opponent": "l’Araignée mécanique", "unlock_label": "Le Bivouac débloqué",
-	},
 }
 
-var fleet: Array = Models.get_meta("fleet")
+var fleet: Array = Store.available_fleet(Models)
 var preview_coach := ""
 var revealing := false
 var _gamepad: GamepadUI

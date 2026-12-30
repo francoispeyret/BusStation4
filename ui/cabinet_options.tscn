@@ -358,12 +358,6 @@ theme_override_constants/separation = 6
 [node name="Scope" type="HBoxContainer" parent="ScoresPanel"]
 theme_override_constants/separation = 12
 
-[node name="ScoreTabs" type="TabBar" parent="ScoresPanel/Scope"]
-unique_name_in_owner = true
-focus_mode = 2
-accessibility_name = "Classements"
-clip_tabs = false
-
 [node name="ScoreIntro" type="Label" parent="ScoresPanel/Scope"]
 unique_name_in_owner = true
 theme_type_variation = &"KeyHint"
@@ -377,13 +371,6 @@ size_flags_horizontal = 3
 theme_type_variation = &"KeyHint"
 horizontal_alignment = 2
 clip_text = true
-
-[node name="RefreshWorld" type="Button" parent="ScoresPanel/Scope"]
-unique_name_in_owner = true
-visible = false
-theme_type_variation = &"MenuBack"
-text = "Actualiser"
-disabled = true
 
 [node name="Stats" type="HBoxContainer" parent="ScoresPanel"]
 
@@ -434,16 +421,3 @@ hide_root = true
 hide_folding = true
 select_mode = 1
 script = ExtResource("4")
-
-[node name="ShareScores" type="CheckButton" parent="ScoresPanel"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
-text = "Publier mes prochains scores solo"
-tooltip_text = "Tes initiales, tes records, la version du jeu et ton bus seront publics. Les courses solo guidées restent locales."
-disabled = true
-
-[node name="SharingStatus" type="Label" parent="ScoresPanel"]
-unique_name_in_owner = true
-visible = false
-theme_type_variation = &"KeyHint"
-autowrap_mode = 2

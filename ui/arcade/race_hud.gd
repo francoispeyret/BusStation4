@@ -46,7 +46,7 @@ func prepare_previews(progress := Callable()) -> void:
 		for shader: Shader in [%RadarFlash.material.shader, preload("res://ui/combo_trail.gdshader"),
 				preload("res://ui/airstyle_reveal.gdshader"), preload("res://ui/hangar/vignette.gdshader"),
 				preload("res://ui/cockpit/ink.gdshader"), preload("res://ui/workshop.gdshader"),
-				preload("res://ui/hangar/leaf.gdshader"), preload("res://view/trailer_finish.gdshader")]:
+				preload("res://ui/hangar/leaf.gdshader")]:
 			var sample := ColorRect.new()
 			sample.material = ShaderMaterial.new()
 			sample.material.shader = shader
@@ -56,7 +56,7 @@ func prepare_previews(progress := Callable()) -> void:
 
 
 func notice_margin() -> float:
-	return 140.0 if %BossPanel.visible else (100.0 if airstyle.visible else 0.0)
+	return (140.0 if %BossPanel.visible else 0.0) + (100.0 if airstyle.visible else 0.0)
 
 
 func clear_coop() -> void:
@@ -81,6 +81,7 @@ func refresh(state: Run, dt: float, driving: bool, session: CoopSession, _career
 	var solo := driving and not coop
 	var points: int = %ScoreGains.displayed_score(state) if solo else state.score
 	var pulse: float = %ScoreGains.score_pulse(state) if solo else 0.0
+	%Readings.route_status(state.lap, state.difficulty_percent, state.powers.victories.size())
 	%Readings.refresh(CareerUI.format_stat(points), state.distance, coop, benchmark_label, pulse)
 	%Readings.self_modulate.a = 0.0 if dialogue else 1.0
 	%Status.visible = not (coop or benchmarking or dialogue)

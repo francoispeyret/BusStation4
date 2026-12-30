@@ -5,9 +5,8 @@ const Road := preload("res://arcade/road.gd")
 const Attack := preload("res://arcade/attack_spell.gd")
 const Hen := preload("res://arcade/hen_spell.gd")
 const GIGA := "giga_eagle"
-const ULTRAS := ["ultra_ram", "ultra_moth", "ultra_butterfly", "ultra_turtle",
-	"ultra_cat", "ultra_rabbit", "ultra_fennec", "ultra_whale"]
-const KINDS := ULTRAS + [Hen.MEGA, GIGA]
+const ULTRAS := ["ultra_ram", "ultra_rabbit", "ultra_fennec"]
+const KINDS := ULTRAS
 const SECONDS := {"ultra_ram": 4.0, "ultra_moth": 10.0, "ultra_butterfly": 10.0,
 	"ultra_turtle": 6.0, "ultra_cat": 6.0, "ultra_rabbit": 10.0, "ultra_fennec": 5.0,
 	"ultra_whale": 3.0, Hen.MEGA: Hen.SECONDS, GIGA: 5.0}
@@ -37,7 +36,7 @@ static func begin(player, kind: String) -> Dictionary:
 
 static func valid(player) -> bool:
 	for kind: String in player.epics:
-		if not _valid_effect(kind, player.epics[kind]):
+		if kind not in player.powers.inherited or not _valid_effect(kind, player.epics[kind]):
 			return false
 	return true
 

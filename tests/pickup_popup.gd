@@ -37,7 +37,7 @@ func _check_size(popup: PickupPopup, right := false) -> void:
 	var rect := root.get_stretch_transform() * popup.get_global_rect()
 	var ratio := 0.8 * minf(root.size.x / 1280.0, root.size.y / 720.0)
 	var margin := root.size.x - rect.end.x if right else rect.position.x
-	_check(absf(margin - 32.0 * ratio) < 1.0 and absf(root.size.y - rect.end.y - 112.0 * ratio) < 1.0,
+	_check(absf(margin - 32.0 * ratio) < 1.0 and absf(root.size.y - rect.end.y - PickupPopup.BOTTOM_MARGIN * ratio) < 1.0,
 		"Icône au-dessus du kilométrage, alignée au bord du pilote en %s" % root.size)
 	var expected := minf(root.size.x / 8.0, root.size.y * 0.45)
 	_check(absf(rect.size.x - expected) < 0.5 and is_equal_approx(rect.size.x, rect.size.y),
@@ -53,19 +53,17 @@ func _check_reward_position(popup: PickupPopup, right := false) -> void:
 	var bottom := popup._title.get_global_rect()
 	_check(absf(margin - 72.0 * ratio) < 1.0 and area.encloses(top) and area.encloses(bottom)
 		and top.end.y <= rect.position.y and rect.end.y <= bottom.position.y
-		and absf(area.end.y - bottom.end.y - 112.0 * ratio) < 1.0,
+		and absf(area.end.y - bottom.end.y - PickupPopup.BOTTOM_MARGIN * ratio) < 1.0,
 		"Récompense et légendes au-dessus du compteur, sans chevauchement en %s" % root.size)
 
 
-func _check_reveal(game, run: Run, popup: PickupPopup) -> void:
+func _check_reveal(game, run: Run, popup: PickupPopup, unlocked: Array[String]) -> void:
 	game._reset_run_ui()
-	run.start(23)
+	run.start(23, false, 0.0, Run.LIGHT_NOON_SECONDS, null, {}, unlocked)
 	game._enter_drive()
 	_cues.clear()
-	run.airstyle_reward = "ultra_cat"
-	run.airstyle_rarity = "EPIC"
-	run.airstyle_figures = 6
-	run.scoring.record("airstyle")
+	run.jumps.grant_airstyle(6)
+	_check(run.airstyle_reward in Run.ULTRA_SPELLS, "Six figures au rejeu donnent un ULTRA de la démo")
 	popup.enqueue("ticket")
 	var effect := popup._reveal
 	game._refresh_hud(run, 0.32)
@@ -133,14 +131,14 @@ func _test() -> void:
 	run._traffic._next_spawn = INF
 	game.get_node("Audio").start_run(run.speed, false)
 	game._enter_drive()
-	for kind: String in Run.LOOT_WEIGHTS.keys() + ["hypnosis"]:
+	for kind: String in Run.LOOT_WEIGHTS:
 		run.spell_queue.clear()
 		var previous := run.score
 		run.contacts.encounter({"type": kind})
 		_check(scored_cues.back() == (run.score > previous), "Seuls les gains remplacent le bip de " + kind)
 		_check(popup.texture != null and popup.texture == PickupPopup.ICONS.get(kind), "Illustration de " + kind)
 		popup.clear()
-	_check(_cues.size() == Run.LOOT_WEIGHTS.size() + 1, "Un seul signal par collecte, même à zéro point")
+	_check(_cues.size() == Run.LOOT_WEIGHTS.size(), "Un seul signal par collecte, même à zéro point")
 	run.jumps.grant_airstyle(6)
 	game._refresh_hud(run, 0.5)
 	_check(popup.texture == PickupPopup.ICONS.rocket and popup._reveal._accent == PickupPopup.Reveal.COLORS.R
@@ -150,7 +148,7 @@ func _test() -> void:
 		for kind: String in Run.AIRSTYLE_REWARDS[rarity]:
 			_cues.clear()
 			run.airstyle_rarity = rarity
-			run.airstyle_figures = 8 if kind == Run.EpicSpell.GIGA else 4
+			run.airstyle_figures = 6 if rarity == "EPIC" else 4
 			run.airstyle_reward = kind
 			run.scoring.record("airstyle")
 			game._refresh_hud(run, 0.5)
@@ -158,7 +156,11 @@ func _test() -> void:
 				and popup._reveal.visible and popup._reveal._accent == PickupPopup.Reveal.COLORS[rarity]
 				and _cues == ["airstyle_" + rarity], "Illustration, éclat et jingle de " + kind)
 			popup.clear()
-	await _check_reveal(game, run, popup)
+	var powers := Run.PowerUnlocks.new()
+	for boss: String in Run.Career.BOSSES:
+		powers.defeat(boss)
+	var unlocked := powers.earned(100)
+	await _check_reveal(game, run, popup, unlocked)
 	game._reset_run_ui()
 	_cues.clear()
 	run.start(23)
@@ -227,7 +229,7 @@ func _test() -> void:
 		"Les animations réduites conservent le fondu sans déplacement")
 	game.coop.ensure_menu()
 	var race := Coop.new()
-	race.start(42, false, ["ultra_cat", "giga_eagle"])
+	race.start(42, false, unlocked)
 	var session: Session = game.coop.session
 	session.restore_local(Session.KEYBOARD, game.coop.unlocked_coaches(), ["alpin", "lagon"], race)
 	game._begin_coop_race()
@@ -235,17 +237,17 @@ func _test() -> void:
 	var partner: PickupPopup = game.get_node("%PartnerPickupPopup")
 	partner.appeared.connect(func(cue: String, _scored: bool): _cues.append(cue))
 	var player := race.players[1]
-	player.contacts.encounter({"type": "mega_eagle"})
+	player.contacts.encounter({"type": "snowflake"})
 	race.players[0].jumps.grant_airstyle(4)
 	game._render_coop_race(0.0)
-	_check(partner.texture == PickupPopup.ICONS.mega_eagle and partner.position.x >= root.get_visible_rect().end.x - 0.01,
+	_check(partner.texture == PickupPopup.ICONS.snowflake and partner.position.x >= root.get_visible_rect().end.x - 0.01,
 		"Le ramassage de J2 entre depuis la droite")
 	game._render_coop_race(0.35)
 	_check_size(partner, true)
 	_check(popup.texture == PickupPopup.ICONS[race.players[0].airstyle_reward] and popup._reveal.visible
-		and _cues == ["mega_eagle", "airstyle_" + race.players[0].airstyle_rarity],
+		and _cues == ["snowflake", "airstyle_" + race.players[0].airstyle_rarity],
 		"Les gains des deux pilotes apparaissent ensemble, chacun avec son signal")
-	await _capture("coop-aigle")
+	await _capture("coop-flocon")
 	popup.advance(0.1, true)
 	resting = popup.position
 	popup.advance(0.4, true)
@@ -259,7 +261,8 @@ func _test() -> void:
 	player.jumps.grant_airstyle(8)
 	for frame in 149:
 		game._refresh_hud(race.players[0], FRAME)
-	_check(popup.texture == PickupPopup.ICONS[race.players[0].airstyle_reward] and partner.texture == PickupPopup.ICONS.giga_eagle
+	_check(race.players[0].airstyle_reward in Run.ULTRA_SPELLS and player.airstyle_reward in Run.ULTRA_SPELLS
+		and popup.texture == PickupPopup.ICONS[race.players[0].airstyle_reward] and partner.texture == PickupPopup.ICONS[player.airstyle_reward]
 		and popup._figures.text.begins_with("J1 · ") and partner._figures.text.begins_with("J2 · "),
 		"Les deux récompenses restent affichées pendant les 149 premières images")
 	for resolution in RESOLUTIONS:

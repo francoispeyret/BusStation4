@@ -110,7 +110,7 @@ func _exercise() -> void:
 	_key(KEY_P)
 	_key(KEY_O, true)
 	_check(game.screen == game.Screen.PROFILES and game.active_slot == -1 and picker.is_visible_in_tree()
-		and not game.get_node("%Menu").visible and not game.get_node("%DebugPanel").visible,
+		and not game.get_node("%Menu").visible and not game.has_node("%DebugPanel"),
 		"Les raccourcis du jeu sont inactifs avant la connexion")
 	_check(slots.get_child_count() == 3 and picker.get_node("%Avatars").get_child_count() == 12,
 		"Trois emplacements et douze avatars")
@@ -164,7 +164,7 @@ func _exercise() -> void:
 	game.menu.close_panel()
 	profile.unlock_coach(Store.TAXI_REWARD_COACH)
 	profile.acknowledge_coach_reveal(Store.TAXI_REWARD_COACH)
-	profile.complete_quest("tickets_10")
+	profile.complete_quest("tickets_2")
 	profile.complete_quest("giant")
 	_check(profile.buy_talent("capacity") and profile.save_score("LIA", 4242, 42.0), "Achat et record de Lia")
 	game.get_node("%Primary").pressed.emit()
@@ -213,8 +213,9 @@ func _exercise() -> void:
 	game.get_node("%Cockpit/Ranking").pressed.emit()
 	game.get_node("%Cockpit/Visor/Details").pressed.emit()
 	var ranking: Tree = profile.get_node("%Ranking")
-	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child(0).get_text(1) == "LIA",
-		"Noé voit le record local de Lia")
+	_check(ranking.is_visible_in_tree() and ranking.get_root().get_child(0).get_text(1) == "LIA"
+		and not profile.has_node("%ShareScores") and not profile.has_node("%RefreshWorld"),
+		"Noé voit le record local de Lia, sans commande de partage en ligne")
 	game.menu.close_panel()
 	profile.save_score("NOE", 9876, 98.0)
 	game.get_node("%LoadRun").pressed.emit()
@@ -225,7 +226,7 @@ func _exercise() -> void:
 	game.menu.close_panel()
 
 	# Interrompre la révélation d’un bus ne la valide pas pour l’autre pilote.
-	profile.unlock_coach(Store.SPIDER_REWARD_COACH)
+	profile.unlock_coach(Store.ALIEN_REWARD_COACH)
 	game._home()
 	_check(game.garage.revealing, "Le nouveau bus de Noé est présenté")
 	_check(game.get_node("%LoadRun").disabled and game.get_node("%LoadCoopRun").disabled,
@@ -240,8 +241,8 @@ func _exercise() -> void:
 		"Le profil retrouve sa livrée sur le tableau de bord et sur la route")
 	guidance.button_pressed = false
 	_check(game.active_slot == 1 and game.garage.preview_coach == "lagon" and profile.is_coach_unlocked(Store.TAXI_REWARD_COACH)
-		and not game.garage.revealing and not profile.is_coach_unlocked(Store.SPIDER_REWARD_COACH)
-		and profile.completed_quests.size() == 2 and profile.talent_ranks == {"capacity": 1}
+		and not game.garage.revealing and not profile.is_coach_unlocked(Store.ALIEN_REWARD_COACH)
+		and profile.completed_quests == {"tickets_2": true, "giant": true} and profile.talent_ranks == {"capacity": 1}
 		and badge.visible and badge.text == "1", "Le bus, les objectifs et les talents suivent le profil modifié")
 	game.get_node("%WorkshopButton").pressed.emit()
 	_check(not menu.is_visible_in_tree() and game.menu.profile.name == "Mia" and menu.text.is_empty() and menu.icon == avatar.icon,
@@ -266,8 +267,8 @@ func _exercise() -> void:
 	_check(not guidance.button_pressed, "La reprise n’a pas remplacé le choix du profil")
 	await _sign_out()
 	slots.get_child(0).pressed.emit()
-	_check(game.active_slot == 0 and game.garage.revealing and game.garage.preview_coach == Store.SPIDER_REWARD_COACH,
-		"La présentation du nouveau bus reprend au retour de Noé")
+	_check(game.active_slot == 0 and game.garage.revealing and game.garage.preview_coach == Store.ALIEN_REWARD_COACH,
+		"La présentation du Tramway des Lilas reprend au retour de Noé")
 	game.queue_free()
 	await preload("support/audio_cleanup.gd").drain(self)
 	if not failed:

@@ -8,19 +8,19 @@ const Talents := preload("res://arcade/talents.gd")
 const CUMULATIVE := ["speeding", "airstyle", "epic"]
 const COLLECTIONS := {"all_rare": "R", "all_epic": "EPIC"}
 const TARGETS := {
-	"tickets": [10, 50, 100, 200],
-	"passengers": [10, 25, 50, 100, 200],
-	"score": [10000, 25000, 50000, 100000, 200000, 500000, 1000000, 2000000, 5000000, 10000000],
-	"collisions": [100],
-	"speeding": [100],
+	"tickets": [2, 4, 6, 8],
+	"passengers": [1, 3, 5, 8, 10],
+	"score": [1500, 3000, 5000, 7500, 10000, 15000, 20000, 25000, 35000, 50000],
+	"collisions": [12],
+	"speeding": [5],
 	"figures": [4, 6],
-	"airstyle": [30],
-	"epic": [10],
-	"distance": [2000, 5000, 10000, 20000, 50000, 100000],
-	"vehicles": [5, 15],
-	"jump": [50, 100],
+	"airstyle": [5],
+	"epic": [1],
+	"distance": [1000, 2000, 3000, 4000, 5000, 7000],
+	"vehicles": [2, 5],
+	"jump": [30, 60],
 }
-const BOSSES := ["nyc_taxi", "snowplow", "alien", "surfer", "jackie_tuning", "mechanical_spider", "gwen", "michu"]
+const BOSSES := ["nyc_taxi", "snowplow", "alien"]
 const GIANT_NEAR := -10.0
 const GIANT_FAR := 48.0
 const STOP_SECONDS := 1.0

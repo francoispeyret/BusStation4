@@ -135,18 +135,21 @@ func _rows(index: int, side: int) -> Array:
 	elif index == 0:
 		rows.append({"title": "Boss vaincus", "y": 32})
 		for id in _bosses:
-			rows.append({"id": id, "title": _bosses[id][0], "note": _bosses[id][1], "y": 39 + 32 * rows.size()})
-		rows.append({"title": "Géants", "y": 342})
-		rows.append({"id": "giant", "title": "S’arrêter 1 s devant un géant", "y": 376})
-		rows.append({"id": "all_giants", "title": "Voir tous les géants", "y": 412,
+			rows.append({"id": id, "title": _bosses[id][0], "note": _bosses[id][1], "y": 32 + 38 * rows.size()})
+		rows.append({"title": "Géants", "y": 198})
+		rows.append({"id": "giant", "title": "S’arrêter 1 s devant un géant", "y": 236})
+		rows.append({"id": "all_giants", "title": "Voir tous les géants", "y": 274,
 			"note": "%d / %d" % [Career.Giants.ALL.size() if _completed.has("all_giants") else _giants, Career.Giants.ALL.size()]})
+		rows.append({"title": "Défi ULTRA", "y": 330})
+		rows.append({"title": "Bats les 3 boss dans la même course.", "hint": true, "y": 368})
+		rows.append({"title": "Au péage, choisis la droite pour finir à 100 %.", "hint": true, "y": 404})
 	elif side == 0:
 		rows.append({"title": "Pouvoirs", "y": 25})
 		for i in Career.TARGETS.figures.size():
 			var mark: int = Career.TARGETS.figures[i]
 			rows.append(_goal("figures", "Effectuer %d figures en un même vol" % mark, 63 + 45 * i, mark))
-		rows.append(_goal("airstyle", "30 pouvoirs en AIRSTYLE", 153))
-		rows.append(_goal("epic", "10 pouvoirs épiques en AIRSTYLE", 198))
+		rows.append(_goal("airstyle", "Gagner %d pouvoirs en AIRSTYLE" % Career.TARGETS.airstyle[0], 153))
+		rows.append(_goal("epic", "Gagner un ULTRA en AIRSTYLE", 198))
 		for id in Career.COLLECTIONS:
 			var progress: Vector2i = _collections.get(id, Vector2i(0, CareerUI.Run.AIRSTYLE_REWARDS[Career.COLLECTIONS[id]].size()))
 			var current := progress.y if _completed.has(id) else progress.x
@@ -154,8 +157,8 @@ func _rows(index: int, side: int) -> Array:
 				"note": "%d / %d" % [current, progress.y], "y": 18 + 45 * rows.size(),
 				"progress": float(current) / progress.y})
 		rows.append({"title": "Danger", "y": 342})
-		rows.append(_goal("collisions", "100 collisions en une course", 375))
-		rows.append(_goal("speeding", "100 excès de vitesse cumulés", 414))
+		rows.append(_goal("collisions", "%d collisions en une course" % Career.TARGETS.collisions[0], 375))
+		rows.append(_goal("speeding", "%d excès de vitesse cumulés" % Career.TARGETS.speeding[0], 414))
 	else:
 		var best: int = _records.get("distance", 0)
 		rows.append({"title": "Distance en une course", "y": 25})
@@ -208,6 +211,9 @@ func _draw_leaf(leaf: Control, side: int) -> void:
 		var y: int = row.y
 		var x: int = row.get("x", left)
 		var end: int = x + row.get("width", 522)
+		if row.get("hint", false):
+			leaf.draw_string(Pixel.font(600), Vector2(x, y + 8), row.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, TEAL)
+			continue
 		var heading := not row.has("id")
 		var done := not heading and _completed.has(row.id)
 		var ink := TEAL if done else INK

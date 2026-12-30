@@ -52,7 +52,7 @@ const ICONS := {
 const ENTRY := 0.26
 const EXIT := 0.18
 const DURATION := 1.0
-const BOTTOM_MARGIN := 112.0 # Espace réservé au kilométrage, en unités du HUD.
+const BOTTOM_MARGIN := 148.0 # Espace réservé à la progression et au kilométrage, en unités du HUD.
 const TITLE_CENTER := 245.0
 const CAPTION_HEIGHT := 64.0
 

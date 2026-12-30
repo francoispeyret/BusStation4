@@ -110,7 +110,7 @@ func _check_released_driver() -> void:
 	var partner := coop.players[1]
 	coop = null
 	_check(partner.world_driver() == partner and partner.biome_for_lap(1) == "hills"
-		and partner.giant_for_lap(5).get("id") == "ram",
+		and partner.giant_for_lap(1).get("id") == "ram",
 		"Le partenaire peut encore interroger le parcours après la libération du pilote.")
 
 
@@ -127,7 +127,7 @@ func _check_shared_toll() -> void:
 	_place(second, marker - 0.10, 1.0, 8.0)
 	coop.step(1.0 / 60.0, NEUTRAL)
 	var gate := first.toll
-	_check(gate != null and gate == second.toll and second.difficulty_percent == 10,
+	_check(gate != null and gate == second.toll and second.difficulty_percent == 80,
 		"Le péage et sa difficulté sont communs aux deux bus.")
 	if gate == null:
 		return
@@ -142,16 +142,21 @@ func _check_shared_toll() -> void:
 		coop.step(1.0 / 60.0, commands)
 		if first.road_z > gate.z + 2.0:
 			break
-	_check(gate.paid and gate.sides == {0: -1, 1: 1} and first.difficulty_percent == 20
-		and second.difficulty_percent == 20 and gate.opening(-1, first.time) > 0.99 and gate.opening(1, first.time) > 0.99,
+	_check(gate.paid and gate.sides == {0: -1, 1: 1} and first.difficulty_percent == 90
+		and second.difficulty_percent == 90 and gate.opening(-1, first.time) > 0.99 and gate.opening(1, first.time) > 0.99,
 		"Le bus en tête fixe une fois la difficulté alors que les deux barrières peuvent s’ouvrir.")
-	_check(first.peak_difficulty == 20 and second.peak_difficulty == 20, "Les deux bus ont le même pic.")
+	_check(first.peak_difficulty == 90 and second.peak_difficulty == 90, "Les deux bus ont le même pic.")
 	first.health = 0.0
 	first.end_run()
 	coop.step(1.0 / 60.0, NEUTRAL)
-	_check(coop.camera_run() == second and second.toll == gate and second.difficulty_percent == 20
-		and first.peak_difficulty == 20 and second.peak_difficulty == 20,
+	_check(coop.camera_run() == second and second.toll == gate and second.difficulty_percent == 90
+		and first.peak_difficulty == 90 and second.peak_difficulty == 90,
 		"Le changement de pilote du monde conserve le péage déjà payé.")
+	_place(second, Road.z_for_lap(Run.ALIEN_BOSS_LAP) - 0.1, 0.0)
+	coop.step(1.0 / 60.0, NEUTRAL)
+	_check(second.boss != null and second.boss.id == "alien"
+		and first.difficulty_percent == 100 and second.difficulty_percent == 100,
+		"Le choix à droite au tour 8 donne 100 % aux deux pilotes à l’arrivée de l’Alien.")
 
 
 func _check_lighting_handoff() -> void:
@@ -610,7 +615,16 @@ func _check_stop_respawn() -> void:
 		for frame in 240:
 			coop.step(STEP, NEUTRAL)
 
+	# Le taxi apparaît 38 m après le deuxième quai, avant la fin des 50 m de protection.
+	# Attendre la fin du dialogue et la reprise de la conduite avant de simuler le choc.
+	for frame in 1200:
+		if coop.camera_run().phase == "boss_dialogue":
+			coop.continue_boss_dialogue()
+		if coop.camera_run().phase == "driving" and coop.camera_run().cinematic_protection == 0.0:
+			break
+		coop.step(STEP, NEUTRAL)
 	for player in coop.players:
+		_check(player.phase == "driving" and player.cinematic_protection == 0.0, "Protection terminée avant le choc.")
 		player.health = 0.75
 		player.damage.hit_traffic("bus", 1.0)
 	for frame in 190:
@@ -634,7 +648,7 @@ func _check_shared_boss() -> void:
 	coop.step(1.0 / 60.0, NEUTRAL)
 	_check(first.objects.size() == 1 and first.objects[0].type == "cone" and second.objects.size() == 1
 		and first.traffic.is_empty() and first._traffic.pattern_queue.is_empty(),
-		"Le bus en tête conserve le dernier cône du tour 9 sans charger le trafic ni les motifs du tour 10.")
+		"Le bus en tête conserve le dernier cône du tour 2 sans charger le trafic ni les motifs du tour 3.")
 	_place(first, marker_z - 0.5, -1.0)
 	_place(second, first.road_z, 1.0)
 	for _frame in 5:

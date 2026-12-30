@@ -15,7 +15,7 @@ var tabs: Array[BaseButton] = []
 var slots: Array[BaseButton] = []
 var arrows: Array[BaseButton] = []
 var back: BaseButton
-var tier := 1
+var tier := 0
 var pages := [0, 0, 0, 0]
 var detail := ""
 var locked: Array = []
@@ -260,6 +260,10 @@ func _draw() -> void:
 	_tab(tier)
 	draw_line(Vector2(208, 297), Vector2(1464, 297), Color("90bab2"), 2)
 	draw_string(font, Vector2(208, 259), "POUVOIRS", HORIZONTAL_ALIGNMENT_LEFT, -1, 33, Page.INK)
+	if Catalogue.TIERS[tier] == "EPIC" and detail.is_empty():
+		var target := "%d boss · %d %% à l’arrivée" % [
+			Catalogue.Unlocks.Career.BOSSES.size(), Catalogue.Unlocks.ULTRA_DIFFICULTY]
+		draw_string(font, Vector2(410, 255), target, HORIZONTAL_ALIGNMENT_CENTER, 400, 22, Page.TEAL)
 	draw_string(font, Vector2(1020, 255), _count, HORIZONTAL_ALIGNMENT_RIGHT, 275, 23, Page.TEAL)
 	var border := Page.TEAL if _active(back) else Color("b69483")
 	draw_style_box(Choice.frame(Color("fff0d4"), border, 12, 2), back.get_rect())

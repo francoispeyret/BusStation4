@@ -6,7 +6,7 @@ const Building := preload("res://view/hangar/hangar.gd")
 const Options := preload("res://ui/cabinet_options.gd")
 const Choice := preload("res://ui/hangar/choice.gd")
 const Pixel := preload("res://ui/pixel.gd")
-const COUNT := 8
+const COUNT := 6
 
 var hooks: Array[Choice] = []
 var arrows: Array[Choice] = []
@@ -37,6 +37,7 @@ func setup(scene: Building, fleet: Array, options: Options) -> void:
 		hook.focus_exited.connect(_describe)
 	for direction: int in [-1, 1]:
 		var arrow := Choice.new(Choice.Kind.ARROW, direction)
+		arrow.visible = _fleet.size() > COUNT
 		arrow.accessibility_name = "Clés suivantes" if direction > 0 else "Clés précédentes"
 		arrow.tooltip_text = arrow.accessibility_name
 		add_child(arrow)

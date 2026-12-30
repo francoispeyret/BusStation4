@@ -1,9 +1,9 @@
 extends RefCounted
 ## La difficulté commune agit sur le rythme des tirages, qui restent propres à la graine.
 
-const START_PERCENT := 5
-const LAP_INTERVAL := 4
-const LAP_STEP := 5
+const START_PERCENT := 10
+const LAP_INTERVAL := 1
+const LAP_STEP := 10
 const ITEM_RATE_MULTIPLIER := 1.5
 const TRAFFIC_RATE_MULTIPLIER := 1.75
 const ITEM_MIN_GAP := 4.5

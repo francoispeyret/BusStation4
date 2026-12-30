@@ -12,6 +12,9 @@ const LIGHTS := [
 	Vector3(2.32, 5.13, -.42), Vector3(7.22, 5.01, -3.68)
 ]
 const KEY_COLORS := ["da3643", "168ea9", "ffa826", "7347a6", "e25f37", "198769", "386dc0", "db487d"]
+# Le modèle possède deux rangées de quatre crochets. Les deux clés des
+# victoires occupent ceux du centre, sous les quatre clés du départ.
+const HOOKS := [0, 1, 2, 3, 5, 6]
 const SWAP_SECONDS := 1.5
 const INERTIA_SECONDS := 2.0
 const MAX_INERTIA_SPEED := TAU
@@ -71,7 +74,7 @@ func _keys(depot: Node3D) -> void:
 	var template: Node3D = depot.get_node("Key")
 	for piece in ["Fob", "Emblem", "Lock"]:
 		depot.get_node(piece).reparent(template)
-	for i in 8:
+	for i: int in HOOKS:
 		var key := template.duplicate() as Node3D
 		board.add_child(key)
 		key.position = Vector3((i % 4 - 1.5) * .939, 1.328 - floori(i / 4.0) * 1.208, .283)

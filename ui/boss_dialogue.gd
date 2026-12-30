@@ -8,12 +8,7 @@ const LETTERS_PER_VOICE_TICK := 3
 const PORTRAITS := {
 	"nyc_taxi": preload("res://assets/taxi-boss-portrait.png"),
 	"alien": preload("res://assets/alien-boss-portrait.png"),
-	"mechanical_spider": preload("res://assets/spider-boss-portrait.png"),
 	"snowplow": preload("res://assets/snowplow-boss-portrait.png"),
-	"jackie_tuning": preload("res://assets/jackie-boss-portrait.png"),
-	"surfer": preload("res://assets/surfer-boss-portrait.png"),
-	"gwen": preload("res://assets/gwen-boss-portrait.png"),
-	"michu": preload("res://assets/michu-boss-portrait.png"),
 }
 
 @onready var _portrait: TextureRect = $PortraitCard/Portrait

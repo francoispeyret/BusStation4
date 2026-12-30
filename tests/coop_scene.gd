@@ -188,11 +188,9 @@ func _verify() -> void:
 		and not game.get_node("%Scores").is_visible_in_tree() and not game.get_node("%Credits").is_visible_in_tree(),
 		"La pause coop propose directement Aide et Quitter")
 	game.menu.show_credits()
-	game.get_node("%TrailerButton").pressed.emit()
-	_check(session.paused and game.showcase.trailer != null, "Les crédits gardent la coop en pause pendant le film.")
+	_check(session.paused and not game.has_node("%TrailerButton"), "Les crédits gardent la coop en pause.")
 	game._request_finish()
-	_check(game.showcase.trailer == null and road.visible and not game.get_node("%Menu").visible,
-		"La reprise de la simulation coop ferme le film et retrouve la route partagée.")
+	_check(road.visible and not game.get_node("%Menu").visible, "La reprise retrouve la route partagée.")
 	for frame in 300:
 		await physics_frame
 		if session.finished:
@@ -201,7 +199,7 @@ func _verify() -> void:
 	var initials: LineEdit = game.get_node("%Initials")
 	_check(game.get_node("%Menu/Layout/Dimmer").is_visible_in_tree()
 		and game.get_node("%More").is_visible_in_tree() and game.get_node("%CommandsButton").is_visible_in_tree()
-		and "Difficulté %d %%" % session.race.camera_run().difficulty_percent in game.get_node("%Summary").text,
+		and "Difficulté %d %%" % session.race.camera_run().difficulty_percent in game.get_node("%Summary").text,
 		"Le bilan coop reprend les actions et la difficulté finale du bilan solo.")
 	for player in [1, 2]:
 		_check(initials.placeholder_text == "J%d" % player and initials.accessibility_name == "Initiales du joueur %d" % player,

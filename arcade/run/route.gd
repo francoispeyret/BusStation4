@@ -5,9 +5,6 @@ var _scenery_seed := 0
 var _scenery_state := 0
 var _fixed_laps := 0
 var _first_median_marker := 1
-# Les deux catalogues grandissent en fin de liste, un paysage et un géant
-# à la fois. Leurs ordres diffèrent mais leurs préfixes publiés sont stables.
-const CANYON_CATALOGUE := 11
 var _catalogue_size := BIOMES.size()
 var _legacy_giants_until := 0
 var _lap_biomes: Array[String] = ["hills"]
@@ -141,7 +138,7 @@ func _giant_for_level(level: int) -> Dictionary:
 		return {}
 	if level == Giants.FIRST_LAP and not run.debug_giant_id.is_empty():
 		return Giants.find(run.debug_giant_id)
-	return Giants.for_level(level, 10 if level <= _legacy_giants_until else _catalogue_size)
+	return Giants.for_level(level)
 
 
 func biome_for_lap(number: int) -> String:
@@ -170,7 +167,11 @@ func biome_for_lap(number: int) -> String:
 		return encounter.BIOME
 	# Conserver le tirage ordinaire pour ne pas décaler les paysages suivants.
 	var giant := _giant_for_level(level)
-	return giant.biome if not giant.is_empty() else _lap_biomes[maxi(1, number) - 1]
+	if not giant.is_empty():
+		return giant.biome
+	if run._bosses_enabled and level > _fixed_laps and TRANSITS.has(level):
+		return TRANSITS[level]
+	return _lap_biomes[maxi(1, number) - 1]
 
 
 func set_route(ids: Array) -> void:
@@ -297,7 +298,7 @@ func guide_through_toll(dt: float) -> void:
 
 
 func valid_catalogue() -> bool:
-	if _catalogue_size < CANYON_CATALOGUE or _catalogue_size > mini(BIOMES.size(), Giants.ALL.size()):
+	if _catalogue_size != BIOMES.size():
 		return false
 	if _legacy_giants_until < 0 or _lap_biomes.is_empty():
 		return false
@@ -312,5 +313,20 @@ func valid_catalogue() -> bool:
 
 
 func valid_difficulty() -> bool:
-	return _peak_difficulty >= _difficulty_percent and _peak_difficulty >= RoadDensity.START_PERCENT \
-		and _peak_difficulty % RoadDensity.LAP_STEP == 0
+	if _difficulty_percent < RoadDensity.START_PERCENT or _difficulty_percent > _peak_difficulty \
+			or _peak_difficulty > 100 or _difficulty_percent % RoadDensity.LAP_STEP != 0 \
+			or _peak_difficulty % RoadDensity.LAP_STEP != 0:
+		return false
+	var run := current_run()
+	# En coop seul le pilote conserve le péage et la difficulté commune.
+	if run._world_driver != null:
+		return true
+	var base := RoadDensity.START_PERCENT + RoadDensity.automatic_gain(run.lap)
+	if run._toll == null or not run._toll.paid:
+		return _difficulty_percent == base and _peak_difficulty == base
+	if run.lap < Toll.LAP_INTERVAL or absi(_difficulty_percent - base) != Toll.CHOICE_STEP:
+		return false
+	if run.player_count == 1 and run._toll.sides.get(run.player_index) != signi(_difficulty_percent - base):
+		return false
+	var before_gate := RoadDensity.START_PERCENT + RoadDensity.automatic_gain(Toll.LAP_INTERVAL)
+	return _peak_difficulty == maxi(before_gate, _difficulty_percent)

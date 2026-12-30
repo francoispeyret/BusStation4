@@ -158,7 +158,7 @@ func _test() -> void:
 	if rows.get_child_count() == 2:
 		var first: Button = rows.get_child(0)
 		var second: Button = rows.get_child(1)
-		_check(root.gui_get_focus_owner() == first and "Tour 30" in first.accessibility_name
+		_check(root.gui_get_focus_owner() == first and "Tour 9" in first.accessibility_name
 			and "Combi Lagon" in second.accessibility_name and str(run.course_seed) in second.accessibility_name,
 			"La sélection commence sur la plus récente, le bus et la graine figurent dans la liste")
 		game._load_run("run-absent.bs4")

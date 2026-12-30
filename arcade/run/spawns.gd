@@ -53,18 +53,15 @@ func resume_after_boss() -> void:
 	_next_road_item_z = run.road_z + _placement_rng.randf_range(42.0, 65.0)
 
 
-## Michu ou une ancienne sauvegarde peuvent laisser des rangées déjà préparées.
+## À la reprise, réserver une approche dégagée avant le combat.
 func clear_boss_approach() -> void:
 	var run := current_run()
 	var limit := run.encounters.road_limit_z()
 	if limit == INF:
 		return
-	# L’annonce de Michu peut survenir pendant le parcours des objets au contact.
-	# Filtrer dans une nouvelle liste pour ne pas modifier celle en cours de lecture.
 	var ahead := limit - run.road_z
 	var before := func(item: Dictionary): return item.get("z") is float and item.z < ahead
-	run._objects = run._objects.filter(func(item: Dictionary):
-		return item.get("type") in HenSpell.EGGS or before.call(item))
+	run._objects = run._objects.filter(before)
 	run._traffic.vehicles = run._traffic.vehicles.filter(before)
 	run._traffic.pattern_queue = run._traffic.pattern_queue.filter(func(plan: Dictionary): return plan.z < limit)
 
@@ -79,21 +76,24 @@ func loot_lap(z: float) -> int:
 	return run.lap_for_road_marker(Road.lap_at_z(run.road_z + z))
 
 
+# Les boss ont leurs propres objets de combat, comme le vélo blanc du taxi.
+static func _allowed_object(run: Run, type: String) -> bool:
+	return type in FOOTPRINTS or type in RoadHazards.DEFINITIONS or type in ["radar", "ramp"] \
+		or (run.boss != null and type in run.boss.pickup_footprints)
+
+
 func add_object(lane: float, z: float, type: String, properties: Dictionary = {}, allow_clearway := false) -> bool:
 	var run := current_run()
-	if type in EPIC_SPELLS:
+	if not _allowed_object(run, type):
 		return false
 	_object_id += 1
-	# Les ballons tombés pendant le duel ne font pas partie du tirage de la route.
-	if type == Surfer.BALL and not run.boss is Surfer and not run._road_loot_unlocked(type, loot_lap(z)):
-		return false
 	var absolute_z := run.road_z + z
-	if type not in HenSpell.EGGS and not run.encounters.is_active() and (absolute_z >= run.encounters.road_limit_z()
+	if not run.encounters.is_active() and (absolute_z >= run.encounters.road_limit_z()
 			or run.toll_clearway_at(absolute_z) or (not allow_clearway and Road.is_stop_clearway(absolute_z))):
 		return false
 	var object := {"id": _object_id, "lane": lane, "z": z, "type": type, "passed": false}
 	if is_pickup(type):
-		object.pickup_type = _pickup_type(properties.get("egg_reward", type))
+		object.pickup_type = _pickup_type(type)
 	object.merge(properties)
 	if RoadHazards.DEFINITIONS.has(type):
 		var spawn_biome := run.biome_for_lap(Road.lap_at_z(run.road_z + z))
@@ -491,10 +491,9 @@ func clear_objects() -> void:
 func valid() -> bool:
 	var run := current_run()
 	for item in run._objects:
-		if item.get("type") in HenSpell.EGGS:
-			if not HenSpell.valid(run, item):
-				return false
-		elif item.has("flight") or item.has("egg_reward"):
+		if not item.get("type") is String or not _allowed_object(run, item.type):
+			return false
+		if item.has("flight") or item.has("egg_reward"):
 			return false
 	if _rocket_roll_lap < 0 or _recent_patterns.size() > RoadPatterns.HISTORY:
 		return false

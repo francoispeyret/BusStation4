@@ -1,14 +1,14 @@
-name: Builds et releases
+name: Builds de la démo Steam
 
+# Même entrée que sur main pour le sélecteur de branche. La démo produit
+# uniquement des archives de validation, sans accès aux secrets de signature.
 on:
   workflow_dispatch:
     inputs:
       verify_only:
-        description: Tester les trois exports sans utiliser les certificats de distribution
+        description: Vérifier les trois exports de la démo
         type: boolean
-        default: false
-  push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+        default: true
 
 permissions:
   contents: read
@@ -17,46 +17,9 @@ env:
   GODOT_VERSION: '4.8'
 
 jobs:
-  prepare:
-    outputs:
-      windows_mode: ${{ steps.release.outputs.windows_mode }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          sparse-checkout: /project.godot
-          sparse-checkout-cone-mode: false
-
-      - name: Vérifier la version et les plateformes de la release
-        id: release
-        env:
-          TAG: ${{ github.ref_name }}
-        run: |
-          if [[ "$GITHUB_REF_TYPE" != tag ]]; then
-            echo 'windows_mode=signed' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          version=$(sed -n 's/^config\/version="\([^"]*\)"$/\1/p' project.godot)
-          test "$TAG" = "v$version"
-          platforms=$(git log -1 --format='%(trailers:key=Release-Platforms,valueonly)')
-          case "$platforms" in
-            linux,macos) mode=omit ;;
-            ''|linux,macos,windows) mode=signed ;;
-            linux,macos,windows-unsigned) mode=unsigned ;;
-            *) echo "Plateformes de release inconnues : $platforms" >&2; exit 1 ;;
-          esac
-          echo "windows_mode=$mode" >> "$GITHUB_OUTPUT"
-
   linux:
-    needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions:
-      contents: read
-      attestations: write
-      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,9 +34,6 @@ jobs:
           "$GODOT_BIN" --headless --import
           sh tests/run_headless.sh
 
-      - name: Tester le remplacement du jeu Linux et la restauration
-        run: sh tests/update_unix.sh
-
       - name: Exporter Linux
         run: |
           mkdir -p build/linux build/release
@@ -81,26 +41,20 @@ jobs:
           test -x build/linux/BusStation4.x86_64
           build/linux/BusStation4.x86_64 --headless --quit
           mkdir -p "$RUNNER_TEMP/bs4-export-smoke"
-          for test in startup scene_smoke; do
+          for test in startup demo_isolation; do
             "$GODOT_BIN" --headless --path "$RUNNER_TEMP/bs4-export-smoke" \
               --main-pack "$PWD/build/linux/BusStation4.x86_64" --script "$PWD/tests/$test.gd"
           done
-          tar -czf build/release/BusStation4-linux-x86_64.tar.gz -C build/linux .
-
-      - name: Signer l’attestation de provenance de l’archive Linux
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: build/release/BusStation4-linux-x86_64.tar.gz
+          tar -czf build/release/BusStation4-Demo-linux-x86_64.tar.gz -C build/linux .
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dist-linux
-          path: build/release/BusStation4-linux-x86_64.tar.gz
+          name: demo-linux
+          path: build/release/BusStation4-Demo-linux-x86_64.tar.gz
           if-no-files-found: error
           compression-level: 0
 
   desktop:
-    needs: prepare
     strategy:
       fail-fast: false
       matrix:
@@ -108,15 +62,14 @@ jobs:
           - preset: Windows
             runner: windows-2025
             folder: windows
-            file: BusStation4-windows-x86_64.zip
+            file: BusStation4-Demo-windows-x86_64.zip
           - preset: macOS
             runner: macos-15-intel
             folder: macos
-            file: BusStation4-macos-universal.zip
+            file: BusStation4-Demo-macos-universal.zip
     name: Build ${{ matrix.preset }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
-    environment: ${{ inputs.verify_only && 'export-test' || 'release-signing' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -140,8 +93,8 @@ jobs:
             "$GODOT_BIN" --headless --export-release "$PRESET"
           fi
 
-      - name: Contrôler le bundle universel sur macOS pendant un essai
-        if: runner.os == 'macOS' && inputs.verify_only
+      - name: Contrôler le bundle universel sur macOS
+        if: runner.os == 'macOS'
         shell: bash
         run: |
           ditto -x -k build/macos/BusStation4.zip "$RUNNER_TEMP/jeu"
@@ -153,188 +106,26 @@ jobs:
           lipo "$binary" -verify_arch x86_64
           "$binary" --headless --quit
 
-      - name: Signer, notarier et vérifier l’application macOS
-        if: runner.os == 'macOS' && !inputs.verify_only
-        shell: bash
-        env:
-          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_NOTARY_KEY_BASE64: ${{ secrets.APPLE_NOTARY_KEY_BASE64 }}
-          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
-          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
-        run: bash .github/scripts/sign-macos.sh
-
-      - name: Tester la mise à jour macOS
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          if [[ -f build/release/BusStation4-macos-universal.zip ]]; then
-            sh tests/update_unix.sh build/release/BusStation4-macos-universal.zip
-          else
-            sh tests/update_unix.sh
-          fi
-
-      - name: Signer, horodater et vérifier les exécutables Windows
-        if: runner.os == 'Windows' && !inputs.verify_only && needs.prepare.outputs.windows_mode == 'signed'
-        shell: pwsh
-        env:
-          ESIGNER_USERNAME: ${{ secrets.ESIGNER_USERNAME }}
-          ESIGNER_PASSWORD: ${{ secrets.ESIGNER_PASSWORD }}
-          ESIGNER_CREDENTIAL_ID: ${{ secrets.ESIGNER_CREDENTIAL_ID }}
-          ESIGNER_TOTP_SECRET: ${{ secrets.ESIGNER_TOTP_SECRET }}
-        run: ./.github/scripts/sign-windows.ps1
+          cp build/macos/BusStation4.zip build/release/BusStation4-Demo-macos-universal.zip
 
       - name: Créer le ZIP Windows portable
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          [IO.Compression.ZipFile]::CreateFromDirectory("$env:GITHUB_WORKSPACE/build/windows", "$env:GITHUB_WORKSPACE/build/release/BusStation4-windows-x86_64.zip")
-
-      - name: Tester la mise à jour Windows et la restauration
-        if: runner.os == 'Windows'
-        shell: powershell
-        run: ./tests/update_windows.ps1 -ReleaseArchive build/release/BusStation4-windows-x86_64.zip
+          [IO.Compression.ZipFile]::CreateFromDirectory("$env:GITHUB_WORKSPACE/build/windows", "$env:GITHUB_WORKSPACE/build/release/BusStation4-Demo-windows-x86_64.zip")
 
       - name: Démarrer le jeu Windows
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $target = Join-Path $env:RUNNER_TEMP 'jeu-extrait'
-          Expand-Archive build/release/BusStation4-windows-x86_64.zip $target
+          Expand-Archive build/release/BusStation4-Demo-windows-x86_64.zip $target
           $game = Start-Process "$target/BusStation4.exe" -WorkingDirectory $target -ArgumentList '--headless','--quit' -PassThru -Wait
           if ($game.ExitCode -ne 0) { throw "Le jeu a quitté avec le code $($game.ExitCode)." }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !inputs.verify_only && (runner.os != 'Windows' || needs.prepare.outputs.windows_mode != 'omit') }}
         with:
-          name: dist-${{ matrix.folder }}
+          name: demo-${{ matrix.folder }}
           path: build/release/${{ matrix.file }}
           if-no-files-found: error
           compression-level: 0
-
-  assemble:
-    if: ${{ !inputs.verify_only }}
-    needs: [prepare, linux, desktop]
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: read
-      attestations: write
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: dist-*
-          merge-multiple: true
-          path: release
-
-      - name: Attester la provenance du ZIP Windows
-        if: needs.prepare.outputs.windows_mode != 'omit'
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: release/BusStation4-windows-x86_64.zip
-
-      - name: Calculer les empreintes des fichiers à distribuer
-        working-directory: release
-        shell: bash
-        env:
-          WINDOWS_MODE: ${{ needs.prepare.outputs.windows_mode }}
-        run: |
-          files=(BusStation4-linux-x86_64.tar.gz BusStation4-macos-universal.zip)
-          if [[ "$WINDOWS_MODE" != omit ]]; then files+=(BusStation4-windows-x86_64.zip); fi
-          sha256sum "${files[@]}" > SHA256SUMS
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: BusStation4
-          path: release/
-          if-no-files-found: error
-          compression-level: 0
-
-  publish:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [prepare, assemble]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    concurrency:
-      group: release-${{ github.ref }}
-      cancel-in-progress: false
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: BusStation4
-          path: release
-
-      - name: Publier les archives vérifiées
-        working-directory: release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-          WINDOWS_MODE: ${{ needs.prepare.outputs.windows_mode }}
-        run: |
-          sha256sum --check SHA256SUMS
-          mapfile -t files < <(awk '{print $2}' SHA256SUMS)
-          files+=(SHA256SUMS)
-          notes=()
-          if [[ "$WINDOWS_MODE" == unsigned ]]; then
-            cat > "$RUNNER_TEMP/windows.md" <<'EOF'
-          **Windows x86-64** — Téléchargez `BusStation4-windows-x86_64.zip`, extrayez l’archive et lancez `BusStation4.exe`. L’exécutable est distribué sans signature Authenticode. Windows peut afficher un avertissement SmartScreen.
-
-          Si votre version affiche une erreur de signature lors de la mise à jour, fermez le jeu et remplacez `BusStation4.exe` par celui du ZIP. Vos scores et réglages sont conservés. Les versions intégrant le correctif peuvent ensuite installer les mises à jour depuis le jeu.
-          EOF
-            notes=(--notes-file "$RUNNER_TEMP/windows.md")
-          fi
-          if ! draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null); then
-            gh release create "$TAG" "${files[@]}" --verify-tag --title "Bus Station 4 $TAG" --generate-notes "${notes[@]}"
-          elif [[ "$draft" == true ]]; then
-            gh release upload "$TAG" "${files[@]}" --clobber
-            if [[ "$WINDOWS_MODE" == unsigned ]]; then
-              gh release view "$TAG" --json body --jq '.body' > "$RUNNER_TEMP/draft.md"
-              if grep -Fq -f <(head -n 1 "$RUNNER_TEMP/windows.md") "$RUNNER_TEMP/draft.md"; then
-                notes=()
-              else
-                echo >> "$RUNNER_TEMP/windows.md"
-                cat "$RUNNER_TEMP/draft.md" >> "$RUNNER_TEMP/windows.md"
-              fi
-            fi
-            gh release edit "$TAG" --draft=false "${notes[@]}"
-          else
-            # Une relance peut retrouver une release déjà publiée et immuable.
-            assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
-            for file in "${files[@]}"; do
-              grep -Fxq "$file" <<< "$assets" || { echo "Fichier absent de la release publiée : $file" >&2; exit 1; }
-            done
-          fi
-
-  check-leaderboard:
-    if: github.repository == 'francoispeyret/BusStation4'
-    needs: publish
-    runs-on: ubuntu-24.04
-    timeout-minutes: 7
-    permissions:
-      contents: read
-    steps:
-      - name: Vérifier la version live après publication
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          api=repos/francoispeyret/BusStation4/releases/latest
-          scores=https://bs4-classement.gamestation4.workers.dev/v1/scores
-          while (( SECONDS < 300 )); do
-            # Une publication plus récente peut avoir devancé ce job ou sa relance.
-            if latest=$(gh api "$api" --jq 'select(.draft == false and .prerelease == false) | .tag_name') &&
-               [[ "$latest" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
-               printf '%s\n' "$GITHUB_REF_NAME" "$latest" | sort -VC &&
-               live=$(curl -fsS --max-time 10 "$scores" | jq -er '.version') &&
-               [[ "v$live" == "$latest" ]]; then
-              echo "Classement synchronisé avec $latest."
-              exit 0
-            fi
-            sleep 20
-          done
-          echo "::error::Synchronisation du classement non confirmée. Vérifier GitHub et la tâche planifiée de bs4-classement."
-          exit 1

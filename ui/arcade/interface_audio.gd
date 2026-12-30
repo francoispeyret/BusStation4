@@ -118,7 +118,7 @@ func _press(button: BaseButton) -> void:
 		&"PanelBack", &"MoreBack", &"Back", &"Cancel", &"Close", &"Home", &"CinematicExit", &"EndRun":
 			request("ui_back")
 		&"More", &"Scores", &"Settings", &"Credits", &"Objectives", &"Ranking", &"CommandsButton", \
-				&"HelpKeys", &"SeeKeys", &"Garage", &"Local", &"World", &"Details", &"Updates":
+				&"HelpKeys", &"SeeKeys", &"Garage", &"Details":
 			request("ui_tab")
 		_:
 			request("ui_confirm")

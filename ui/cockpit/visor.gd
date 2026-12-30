@@ -7,7 +7,6 @@ signal details_requested
 const Options := preload("res://ui/cabinet_options.gd")
 const Career := preload("res://arcade/career.gd")
 const CareerUI := preload("res://ui/career_ui.gd")
-const WorldScores := preload("res://online/world_scores.gd")
 const Portrait := preload("res://ui/driver_portrait.gd")
 const BossDialogue := preload("res://ui/boss_dialogue.gd")
 const FONT := preload("res://assets/fonts/Quicksand-Bold.ttf")
@@ -27,8 +26,6 @@ const PAINT := {
 }
 
 var _close: Button
-var _local: Button
-var _global: Button
 var _previous: Button
 var _next: Button
 var _details: Button
@@ -38,25 +35,16 @@ var _completed := 0
 var _footer := ""
 var _page := 0
 var _rows: Array = []
-var _local_rows: Array = []
 var _avatar: AtlasTexture
 var _coach_name: Callable
 var _notice := ""
-# Lecture indépendante des requêtes par distance, chrono, etc. du classement détaillé.
-var _world := WorldScores.new()
 
 
 func _ready() -> void:
 	hide()
 	texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	add_child(_world)
-	_world.scores_received.connect(_world_received)
 	_close = _button("Close", "", Rect2(0, 0, 56, 56), close_requested.emit, "Replier la feuille")
 	_close.draw.connect(_arrow.bind(_close, Vector2.UP))
-	_local = _button("Local", "Local", Rect2(763, 61, 166, 57), _select.bind(false))
-	_global = _button("World", "Mondial solo", Rect2(939, 61, 227, 57), _select.bind(true))
-	_local.toggle_mode = true
-	_global.toggle_mode = true
 	_details = _button("Details", "Détails", Rect2(1045, 534, 151, 44), details_requested.emit)
 	_details.add_theme_font_size_override("font_size", 25)
 	_previous = _button("Previous", "", Rect2(524, 528, 62, 52), _turn.bind(-1), "Page précédente")
@@ -118,14 +106,14 @@ func _open(ranking: bool) -> void:
 	_ranking = ranking
 	size = Vector2(1300, 610) if ranking else Vector2(740, 480)
 	_close.position = Vector2(1199, 43) if ranking else Vector2(645, 26)
-	for button in [_local, _global, _details, _previous, _next]:
+	for button in [_details, _previous, _next]:
 		button.visible = ranking
 	show()
 	queue_redraw()
 
 
 func focus_entry() -> void:
-	(_local if _ranking else _close).grab_focus()
+	(_details if _ranking else _close).grab_focus()
 
 
 # Une direction ne doit pas sortir de la feuille vers les commandes du tableau de bord.
@@ -202,39 +190,19 @@ func open_objectives(options: Options) -> void:
 
 
 func open_scores(options: Options, coach_name: Callable, avatar := -1) -> void:
-	_local_rows = options.local_scores()
 	_coach_name = coach_name
 	_avatar = Portrait.texture(avatar) if avatar >= 0 else null
 	_open(true)
-	_select(false)
-
-
-func _select(world: bool) -> void:
-	_local.set_pressed_no_signal(not world)
-	_global.set_pressed_no_signal(world)
-	accessibility_name = "Classement mondial solo" if world else "Classement local"
-	if world:
-		_display([], "Chargement du classement mondial…")
-		_world.fetch("score", false)
-	else:
-		_display(_local_rows, "Termine une course et signe ton résultat pour figurer ici.")
-
-
-func _world_received(rows: Array, error: String, _version: String) -> void:
-	if _ranking and _global.button_pressed:
-		_display(rows, error if not error.is_empty() else "Aucun résultat publié pour le moment.")
-
-
-func _display(rows: Array, message: String) -> void:
-	_notice = message
-	_rows = rows
+	accessibility_name = "Classement local"
+	_notice = "Termine une course et signe ton résultat pour figurer ici."
+	_rows = options.local_scores()
 	_page = 0
 	_previous.visible = _rows.size() > PER_PAGE
 	_next.visible = _previous.visible
 	if _previous.visible:
-		_navigation([_local, _global, _close, _previous, _next, _details])
+		_navigation([_close, _previous, _next, _details])
 	else:
-		_navigation([_local, _global, _close, _details])
+		_navigation([_close, _details])
 	_turn(0)
 
 
@@ -339,8 +307,8 @@ func _draw_objectives() -> void:
 
 func _draw_scores() -> void:
 	_icon(4, Rect2(90, 37, 91, 94))
-	_text("Classement", 199, 80, 63, 490)
-	draw_line(Vector2(708, 118), Vector2(1182, 118), Color("9d67436e"), 3)
+	_text("Classement local", 199, 80, 63, 670)
+	_text("DÉMO", 902, 80, 39, 253, HORIZONTAL_ALIGNMENT_RIGHT)
 	for column in [["Rang", 131], ["Pilote", 307], ["Score", 570], ["Distance", 798], ["Bus", 1043]]:
 		_text(column[0], column[1] - 95, 146, 30, 190, HORIZONTAL_ALIGNMENT_CENTER)
 	for i in PER_PAGE + 1:
@@ -358,7 +326,7 @@ func _draw_scores() -> void:
 
 
 func _draw_score(index: int, row: Dictionary, y: int) -> void:
-	if _local.button_pressed and row.personal_best:
+	if row.personal_best:
 		draw_style_box(_pill(Color("ffc9439b"), 17), Rect2(69, y - 25, 1166, 50))
 		if _avatar:
 			_portrait(_avatar, Vector2(228, y), 26)

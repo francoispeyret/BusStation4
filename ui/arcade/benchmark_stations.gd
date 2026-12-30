@@ -5,6 +5,7 @@ extends TextureRect
 const Building := preload("res://view/hangar/hangar.gd")
 const Workshop := preload("res://ui/workshop.gd")
 const Garage := preload("res://view/garage/garage.gd")
+const Store := preload("res://ui/cabinet_store.gd")
 const MOTION_FPS := Garage.MOTION_FPS
 const Station := Workshop.Station
 const POSTS := [Station.WHEELS, Station.ENGINE, Station.CABIN]
@@ -72,9 +73,9 @@ func stop() -> void:
 
 
 func _display(index: int, style: Vector3i, instant: bool) -> void:
-	_hangar.display(Building.Models.get_meta("fleet")[index], style, instant)
+	_hangar.display(Store.available_fleet(Building.Models)[index], style, instant)
 	for slot in _hangar.keys.size():
-		_hangar.set_key(slot, slot, slot >= 4, slot == index)
+		_hangar.set_key(slot, slot, slot >= Store.STARTER_COACH_COUNT, slot == index)
 
 
 func _swap(t: float, at: float, angle: float, index: int, style: Vector3i) -> void:

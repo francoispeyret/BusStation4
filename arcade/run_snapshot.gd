@@ -19,7 +19,7 @@ const SKIPPED := [
 
 
 # Les clés sur disque restent celles du premier calendrier, même quand les combats changent de tour.
-static var _bosses := Run.debug_bosses().merged(Run.LEGACY_BOSS_SWAPS, true)
+static var _bosses := Run.BOSS_SCHEDULE
 
 
 static func encode(run: Run) -> PackedByteArray:
@@ -149,7 +149,7 @@ static func _validate_player(run: Run) -> bool:
 		return false
 	if not run.motion.valid() or not run.jumps.valid() or not run.bonuses.valid() or not run.spells.valid_queue():
 		return false
-	if run.scenic or run.lap < 1 or run.biome not in Run.BIOMES or run.score < 0 \
+	if run.scenic or run.lap < 1 or run.lap > Run.ALIEN_BOSS_LAP or run.michu_lap != 0 or run.biome not in Run.BIOMES or run.score < 0 \
 			or not is_finite(run.health) or run.health < 0.0 or run.health > Run.MAX_HEALTH \
 			or not is_finite(run.distance) or run.distance < 0.0 or not is_finite(run.time) or run.time < 0.0 \
 			or not is_finite(run.road_z) or not is_finite(run.depth_offset) or not is_finite(run._phase_time) or run._phase_time < 0.0 \
@@ -346,10 +346,6 @@ static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> voi
 			data.bonus_remaining = minf(data.bonus_remaining, Run.BONUS_METRES.shock_absorber)
 		data.get_or_add("coop_talents", false)
 		data.get_or_add("cinematic_protection", 0.0)
-		# La révision précédente utilisait les onze premiers paysages et géants.
-		data.get_or_add("_catalogue_size", target.route.CANYON_CATALOGUE)
-		# Avant le Canyon, le Bélier revenait dès le tour 105. Conserver la rencontre en cours.
-		data.get_or_add("_legacy_giants_until", data.get("lap"))
 		# Sur une ancienne route, les motifs déjà tirés peuvent occuper la voie centrale.
 		if not data.has("_first_median_marker") and data.get("road_z") is float and is_finite(data.road_z):
 			data._first_median_marker = Run.Road.lap_at_z(data.road_z) + 1

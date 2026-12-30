@@ -6,7 +6,6 @@ const Run := preload("res://arcade/run.gd")
 const RunStore := preload("res://ui/run_store.gd")
 const Store := preload("res://ui/cabinet_store.gd")
 const Profiles := preload("res://ui/player_profiles.gd")
-const WorldScores := preload("res://online/world_scores.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
 const CoopInput := preload("res://ui/coop_driver_input.gd")
@@ -24,7 +23,6 @@ const Menu := preload("res://ui/arcade/menu.gd")
 const RaceHUD := preload("res://ui/arcade/race_hud.gd")
 const CoopController := preload("res://ui/arcade/coop.gd")
 const GarageController := preload("res://ui/arcade/garage.gd")
-const DebugSelector := preload("res://ui/arcade/debug_selector.gd")
 const RaceSaves := preload("res://ui/arcade/race_saves.gd")
 const RunEvents := preload("res://ui/arcade/run_events.gd")
 const BenchmarkPanel := preload("res://ui/arcade/benchmark_panel.gd")
@@ -57,7 +55,6 @@ var bench_audio: Audio:
 var last_report: Dictionary:
 	get: return _bench.last_report if _bench != null else {}
 
-var _world := WorldScores.new()
 var _race_coach := ""
 var _level_test_laps := -1
 var _workshop: Control
@@ -72,7 +69,6 @@ var _interface_audio := InterfaceAudio.new()
 @onready var hud: RaceHUD = %HUD
 @onready var garage: GarageController = $GarageController
 @onready var coop: CoopController = $CoopController
-@onready var _selector: DebugSelector = $DebugSelector
 @onready var _saves: RaceSaves = $RaceSaves
 @onready var _events: RunEvents = $RunEvents
 @onready var _bench: BenchmarkPanel = %BenchmarkPanel
@@ -91,7 +87,6 @@ func _ready() -> void:
 	get_window().min_size = Vector2i(660, 384)
 	get_window().focus_exited.connect(_on_focus_lost)
 	_connect_run()
-	%DebugPanel.hour_changed.connect(_set_debug_hour)
 	_setup_profile()
 	_setup_actions()
 	_setup_coop()
@@ -116,22 +111,16 @@ func _setup_profile() -> void:
 		%Cockpit.profile_requested.connect(_sign_out.bind(0))
 	%CabinetOptions.setup(%Road, storage_dir, store)
 	Pixel.ButtonWeight.reduced_motion = %CabinetOptions.reduced_motion
-	scores.setup(_world)
 	_career_ui.setup(%CabinetOptions, %Menu, %HUD)
-	%UpdatePanel.initialize(storage_dir)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
 
 
 func _setup_actions() -> void:
 	menu.setup(gamepad_ui, _can_sign_score)
-	showcase.trailer_closed.connect(_restore_road_after_trailer)
 	hud.gamepad_ui = gamepad_ui
 	garage.setup(gamepad_ui)
 	garage.preview_changed.connect(func(): garage.refresh(run))
 	_bench.storage_dir = storage_dir
-	_selector.level_requested.connect(_start_level_test)
-	_selector.boss_requested.connect(_start_boss_debug)
-	_selector.giant_requested.connect(_start_giant_debug)
 	%Primary.pressed.connect(_on_primary)
 	%LoadRun.pressed.connect(_open_run_saves)
 	%LoadCoopRun.pressed.connect(_open_run_saves.bind(RunStore.Mode.COOP))
@@ -207,7 +196,6 @@ func open_profiles() -> void:
 	screen = Screen.PROFILES
 	menu.hide()
 	hud.hide()
-	%DebugPanel.hide()
 	%Road.hide()
 	if active_slot >= 0:
 		_switch_profile(-1, Store.new("", storage_dir))
@@ -236,8 +224,6 @@ func _select_profile(slot: int) -> void:
 
 func _open_garage() -> void:
 	_home()
-	if OS.has_feature("level_test") or "--level-test" in OS.get_cmdline_user_args():
-		_selector.open_level_test()
 
 
 func _home() -> void:
@@ -323,7 +309,6 @@ func _visit(index: int) -> void:
 		return
 	if screen == Screen.COOP_MENU:
 		_home()
-	%DebugPanel.hide()
 	menu_layout.more = false
 	if index == 2:
 		_hangar_menu.prepare()
@@ -411,11 +396,16 @@ func _start_solo() -> void:
 	if %CabinetOptions.reduced_motion:
 		run.cinematics.resume_driving()
 	_reset_run_ui()
-	if _career_active():
-		scores.begin_solo(run, _race_coach)
 	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
 	%Audio.start_run(run.speed)
 	_enter_drive()
+	_departure_notice(run)
+
+
+func _departure_notice(state: Run) -> void:
+	%Notice.push_notice("Démo · 9 tours pour battre 3 boss", "ticket")
+	if not state.spell_queue.is_empty():
+		%Notice.push_notice(SpellShortcuts.TITLES[state.spell_queue.front()] + " sur le toit !", "airstyle_EPIC")
 
 
 func _connect_run() -> void:
@@ -475,12 +465,6 @@ func _advance_solo(delta: float) -> void:
 func _process(delta: float) -> void:
 	if screen in [Screen.PAUSED, Screen.RESULTS] and _career_active():
 		_update_career_card()
-	if %DebugPanel.visible:
-		var state := _debug_lighting_run()
-		if state == null:
-			%DebugPanel.hide()
-		else:
-			%DebugPanel.set_hour(state.lighting_hour())
 	if screen != Screen.BENCHMARK:
 		return
 	_bench.advance(delta)
@@ -544,8 +528,22 @@ func _results() -> void:
 			title = "Combat interrompu"
 		_show_menu(title, encounter.title, "Rejouer")
 		return
-	var summary := "%s · Difficulté %d %%" % [_distance(run.distance), run.difficulty_percent]
-	_show_menu("Fin du Level Test" if _level_test_laps >= 0 else "Fin de course", summary, "Rejouer")
+	_demo_results(run, "Rejouer")
+
+
+func _demo_results(state: Run, action: String) -> void:
+	var total := state.powers.victories.size()
+	var summary := "%s · %d boss sur 3 · Difficulté %d %%" % [_distance(state.distance), total, state.difficulty_percent]
+	if total < Run.Career.BOSSES.size():
+		_show_menu("Fin de course", summary, action)
+		return
+	if "ultra_ram" in state.powers.inherited:
+		summary += "\nMerci d’avoir joué à la démo !"
+	elif state.difficulty_percent >= Run.PowerUnlocks.ULTRA_DIFFICULTY:
+		summary += "\n3 ULTRA débloqués · Rejoue pour les lancer !"
+	else:
+		summary += "\nVise les 100 % à droite au péage du tour 8."
+	_show_menu("Démo terminée !", summary, action)
 
 
 func _show_menu(title: String, summary: String, action: String) -> void:
@@ -559,8 +557,6 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	%DriverControls.set_driving(false)
 	%SaveRun.visible = _can_save_run()
 	var debug_boss := not coop.active() and run.debug_boss_lap > 0
-	%BossDebugSelect.visible = screen == Screen.RESULTS and debug_boss
-	%GiantDebugSelect.visible = screen == Screen.RESULTS and not coop.active() and not run.debug_giant_id.is_empty()
 	%Home.visible = screen == Screen.RESULTS
 	%EndRun.visible = screen == Screen.BENCH_PAUSED or (screen == Screen.PAUSED and run.can_end_run())
 	if screen == Screen.PAUSED and coop.active():
@@ -612,7 +608,7 @@ func _can_sign_score() -> bool:
 
 func _save_score() -> void:
 	if _can_sign_score() and not menu_layout.extra.visible:
-		scores.sign(run, coop.session if coop.active() else null, _career_active(), _race_coach)
+		scores.sign(run, coop.session if coop.active() else null, _race_coach)
 
 
 #endregion
@@ -681,10 +677,6 @@ func _on_focus_lost() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if showcase.trailer:
-		showcase.handle_trailer_input(event)
-		get_viewport().set_input_as_handled()
-		return
 	if screen == Screen.SAVING:
 		get_viewport().set_input_as_handled()
 		return
@@ -709,12 +701,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if screen in [Screen.COOP_MENU, Screen.WORKSHOP]:
 		return
-	if menu.handle_input(event, _selector):
+	if menu.handle_input(event):
 		if event.is_action_pressed("ui_cancel"):
 			_interface_audio.request("ui_back")
-		return
-	if event.is_action_pressed("toggle_debug_panel", false, true):
-		_toggle_debug_panel()
 		return
 	if _handle_driver_input(event):
 		get_viewport().set_input_as_handled()
@@ -772,33 +761,6 @@ func _on_input_mode_changed() -> void:
 	elif active and screen != Screen.SAVING and menu.visible and menu.active_panel == null \
 			and (focus == null or (focus is BaseButton and focus.disabled)):
 		menu.focus_entry()
-
-
-func _toggle_debug_panel() -> void:
-	var state := _debug_lighting_run()
-	if state != null:
-		if %DebugPanel.visible:
-			%DebugPanel.hide()
-		else:
-			%DebugPanel.set_hour(state.lighting_hour())
-			%DebugPanel.show()
-		get_viewport().set_input_as_handled()
-
-
-func _debug_lighting_run() -> Run:
-	if menu.active_panel != null or screen not in [Screen.HOME, Screen.DRIVING, Screen.PAUSED]:
-		return null
-	return coop.session.race.camera_run() if coop.active() else run
-
-
-func _set_debug_hour(hour: float) -> void:
-	var state := _debug_lighting_run()
-	if state == null:
-		return
-	state.set_lighting_hour(hour)
-	%Road.render_run(state, screen == Screen.HOME)
-	if screen == Screen.DRIVING:
-		_refresh_hud(state, 0.0)
 
 
 func _handle_boss_dialogue_input(event: InputEvent, state: Run) -> bool:
@@ -911,6 +873,7 @@ func _begin_coop_race() -> void:
 	%Audio.start_run(coop.session.race.camera_run().speed)
 	_show_drive()
 	_render_coop_race(0.0)
+	_departure_notice(coop.session.race.camera_run())
 
 
 func _restore_coop(restored: Dictionary) -> void:
@@ -982,17 +945,16 @@ func _show_coop_results() -> void:
 	%Audio.finish_run()
 	var state := coop.session.race.camera_run()
 	%CabinetOptions.unlock_powers(state.powers.earned(state.difficulty_percent))
+	_career_ui.credit_coop_collections()
 	scores.prepare_coop(coop.session)
 	if coop.session.mode != CoopSession.JOIN:
 		coop.session.unlocked = coop.unlocked_coaches()
 		coop.session.talent_ranks = %CabinetOptions.talent_ranks
 		coop.session.unlocked_powers = %CabinetOptions.unlocked_powers
-	var summary := "%s · Difficulté %d %%" % [_distance(state.distance), state.difficulty_percent]
-	_show_menu("Fin de course en coop", summary, "Rejouer en coop")
+	_demo_results(state, "Rejouer en coop")
 
 
 func _clear_coop_presentation() -> void:
-	showcase.end_trailer()
 	if coop.camera_run != null:
 		%Audio.finish_run()
 		%Road.clear_partner()
@@ -1020,15 +982,6 @@ func _leave_cinematic() -> void:
 	menu.set_more(true)
 	if not %CinematicButton.disabled:
 		%CinematicButton.grab_focus()
-
-
-func _restore_road_after_trailer() -> void:
-	if %BenchmarkStations.visible:
-		%Road.hide()
-		return
-	# Les paramètres de lumière et de chaussée sont globaux aux deux mondes.
-	var state := benchmark.run if screen == Screen.BENCH_PAUSED else run
-	%Road.render_run(coop.camera_run if coop.camera_run else state, screen == Screen.HOME)
 
 
 func _start_benchmark() -> void:

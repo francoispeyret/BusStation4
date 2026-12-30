@@ -387,7 +387,29 @@ func start(seed_value: int, cinematic := false, start_lane := 0.0, lighting_star
 		career = player_count == 1
 		if career:
 			quests.begin(completed_quests, score)
+	if _bosses_enabled:
+		give_stage_power(1)
 	spawns.fill()
+
+
+## En rejouant, le pilote peut essayer les trois ULTRA sans attendre un
+## tirage AIRSTYLE. Le profil de départ reste figé pendant toute la course.
+func give_stage_power(level: int) -> void:
+	var giant := Giants.for_level(level)
+	if giant.is_empty():
+		return
+	var kind := "ultra_" + str(giant.id)
+	if kind not in powers.inherited:
+		if level == 1:
+			kind = "alien" if "alien" in powers.inherited else ""
+		elif level == TAXI_BOSS_LAP + 1:
+			kind = "rocket"
+		elif level == SNOWPLOW_BOSS_LAP + 1 and "snowplow" in powers.victories:
+			kind = "snowflake"
+		else:
+			return
+	if not kind.is_empty() and store_spell(kind) and level > 1:
+		scoring.record(kind)
 
 
 func start_scenic(seed_value: int) -> void:

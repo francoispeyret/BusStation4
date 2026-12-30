@@ -1,15 +1,12 @@
 extends Control
 ## Navigation du menu principal, des pages annexes et du focus à la manette.
 
-signal leaving_credits
 signal returning_to_road
 
 const ExtraPages := preload("res://ui/arcade/extra_pages.gd")
 const GamepadUI := preload("res://ui/gamepad_ui.gd")
-const DebugSelector := preload("res://ui/arcade/debug_selector.gd")
-const CREDIT_FILES := ["cinematic-audio", "trailer-audio", "bus-engine", "shield-break", "taxi-boss-audio", "alien-boss-audio",
-	"spider-boss-audio", "snowplow-boss-audio", "jackie-boss-audio", "surfer-boss-audio", "gwen-boss-audio",
-	"michu-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL", "Quicksand-OFL"]
+const CREDIT_FILES := ["cinematic-audio", "bus-engine", "shield-break", "taxi-boss-audio",
+	"snowplow-boss-audio", "alien-boss-audio", "ArchivoBlack-OFL", "Rubik-OFL", "Quicksand-OFL"]
 
 var _pages := ExtraPages.new()
 var active_panel: Control
@@ -28,8 +25,7 @@ func setup(gamepad: GamepadUI, can_sign: Callable) -> void:
 	gamepad_ui = gamepad
 	_pages.setup(self)
 	_can_sign = can_sign
-	%HomeVersion.text = "v%s" % ProjectSettings.get_setting("application/config/version")
-	%UpdatePanel.navigation_changed.connect(_sync_panel_navigation)
+	%HomeVersion.text = "DÉMO · v%s" % ProjectSettings.get_setting("application/config/version")
 	%Scores.pressed.connect(open_scores)
 	%Settings.pressed.connect(_open_settings)
 	%More.pressed.connect(set_more.bind(true))
@@ -37,7 +33,6 @@ func setup(gamepad: GamepadUI, can_sign: Callable) -> void:
 	%CommandsButton.pressed.connect(_open_commands.bind(%CommandsButton))
 	%HelpKeys.pressed.connect(_open_guide)
 	%SeeKeys.pressed.connect(_open_commands.bind(%SeeKeys))
-	%Updates.pressed.connect(_open_updates)
 	%PanelBack.pressed.connect(close_panel)
 	%Credits.pressed.connect(show_credits)
 	%Quit.pressed.connect(get_tree().quit)
@@ -71,7 +66,7 @@ func dismiss_panel() -> bool:
 
 # Un panneau ouvert reçoit la suite de l’événement via Godot. L’arcade ne
 # doit ni piloter le bus ni déclencher la pause derrière ce panneau.
-func handle_input(event: InputEvent, selector: DebugSelector) -> bool:
+func handle_input(event: InputEvent) -> bool:
 	if %Cockpit.visor.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		%Cockpit.fold()
@@ -86,8 +81,6 @@ func handle_input(event: InputEvent, selector: DebugSelector) -> bool:
 		elif event.is_action_pressed("ui_cancel") and not gamepad_ui.is_option_open():
 			get_viewport().set_input_as_handled()
 			close_panel()
-		elif active_panel == %LevelTestPanel and selector.handle_gamepad(event):
-			get_viewport().set_input_as_handled()
 		return true
 	if layout.extra.is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
@@ -102,7 +95,7 @@ func _move_tab(bar: TabBar, event: InputEvent) -> bool:
 	if direction == 0:
 		return false
 	var index := bar.current_tab + direction
-	if index == bar.tab_count and bar == %CabinetOptions.get_node("%ScoreTabs"):
+	if index == bar.tab_count and bar == %CabinetOptions.get_node("%MetricTabs"):
 		%CabinetOptions.get_node("%Legacy").grab_focus()
 		return true
 	if index < 0 or index >= bar.tab_count:
@@ -113,12 +106,6 @@ func _move_tab(bar: TabBar, event: InputEvent) -> bool:
 
 
 func set_panel(panel: Control, title := "", opener: Button = null, entry: Control = null) -> void:
-	# En LAN, le partenaire peut reprendre la course pendant la projection.
-	if active_panel == %CreditsPanel and panel != %CreditsPanel:
-		leaving_credits.emit()
-	var leaving_update := active_panel == %UpdatePanel and panel != %UpdatePanel
-	if leaving_update and not %UpdatePanel.can_leave():
-		return
 	if panel != null and home and (layout.lobby or layout.location != 0 or layout.travelling):
 		returning_to_road.emit()
 	if panel != null and opener in [%Scores, %Settings]:
@@ -131,16 +118,14 @@ func set_panel(panel: Control, title := "", opener: Button = null, entry: Contro
 		_settings_from = opener
 	elif panel != %BenchmarkPanel:
 		_settings_from = null
-	if leaving_update:
-		%UpdatePanel.cancel()
 	%MenuPanel.visible = panel != null
-	for link: Button in [%LoadRun, %LoadCoopRun, %Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:
+	for link: Button in [%LoadRun, %LoadCoopRun, %Scores, %Settings, %CommandsButton, %HelpKeys]:
 		link.set_pressed_no_signal(link == opener)
 	if panel != null:
 		%PanelTitle.text = title
 		%MenuPanel.get_node("Content/Header/PageIcon").texture = ExtraPages.mark(panel.name)
 		panel.show()
-	_sync_panel_navigation()
+	layout.refresh()
 	update_focus_links()
 	if panel != null:
 		(entry if entry != null else %PanelBack).grab_focus()
@@ -156,11 +141,6 @@ func close_panel() -> void:
 	if panel_opener == %SeeKeys:
 		_open_guide()
 		return
-	if panel_opener in [%BossDebug, %GiantDebug, %LevelTest]:
-		var entry := panel_opener
-		show_credits()
-		entry.grab_focus()
-		return
 	var opener := panel_opener
 	set_panel(null)
 	if active_panel == null:
@@ -170,16 +150,6 @@ func close_panel() -> void:
 			opener.grab_focus()
 		else:
 			focus_entry()
-
-
-func _sync_panel_navigation() -> void:
-	var updating := active_panel == %UpdatePanel
-	var locked: bool = updating and not %UpdatePanel.can_leave()
-	%PanelBack.disabled = locked
-	%PanelBack.text = %UpdatePanel.back_label() if updating else "Retour"
-	layout.set_navigation_locked(locked)
-	if updating and not locked and get_viewport().gui_get_focus_owner() == null:
-		%PanelBack.grab_focus()
 
 
 func set_more(opened: bool) -> void:
@@ -216,18 +186,11 @@ func _open_settings() -> void:
 
 func open_scores(notice := "", opener: Button = null) -> void:
 	%CabinetOptions.refresh_scores(notice)
-	set_panel(%CabinetOptions.get_node("ScoresPanel"), "Classement", opener if opener != null else %Scores,
-		%CabinetOptions.get_node("%ScoreTabs"))
-
-
-func _open_updates() -> void:
-	set_panel(%UpdatePanel, %Updates.text, %Updates, %UpdatePanel.entry_control())
+	set_panel(%CabinetOptions.get_node("ScoresPanel"), "Classement local", opener if opener != null else %Scores,
+		%CabinetOptions.get_node("%MetricTabs"))
 
 
 func show_credits() -> void:
-	%BossDebug.visible = home
-	%GiantDebug.visible = home
-	%LevelTest.visible = home
 	if %CreditsText.text.is_empty():
 		var sections := PackedStringArray()
 		for file in CREDIT_FILES:
@@ -260,7 +223,7 @@ func update_focus_links() -> void:
 		%Benchmark.focus_neighbor_bottom = %Benchmark.get_path_to(bar)
 		%PanelBack.focus_neighbor_bottom = NodePath()
 		if active_panel == %CreditsPanel:
-			%PanelBack.focus_neighbor_bottom = %PanelBack.get_path_to(%TrailerButton)
+			%PanelBack.focus_neighbor_bottom = %PanelBack.get_path_to(%CreditsText)
 		elif active_panel == %CabinetOptions.get_node("SettingsPanel"):
 			%PanelBack.focus_neighbor_bottom = %PanelBack.get_path_to(bar)
 		return
@@ -281,8 +244,8 @@ func update_focus_links() -> void:
 	elif %Primary.disabled:
 		commands = %Coop if home else %CommandsButton
 	for control: Control in [%Primary, %LoadRun, %Coop, %LoadCoopRun, %SaveRun,
-			%Home, %BossDebugSelect, %GiantDebugSelect, %CommandsButton, %EndRun,
-			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Quit]:
+			%Home, %CommandsButton, %EndRun,
+			%MoreBack, %HelpKeys, %CinematicButton, %Credits, %Quit]:
 		control.focus_neighbor_right = control.get_path_to(garage) if garage else NodePath()
 	if home and %Fleet.visible and not %LoadRun.disabled:
 		%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)

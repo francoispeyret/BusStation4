@@ -1,44 +1,23 @@
 extends Node
-## Un score local par pilote. Seule une course solo éligible peut obtenir
-## un ticket au départ puis être publiée après la signature.
+## La démo conserve les scores de chaque pilote sur cet appareil.
 
 const Run := preload("res://arcade/run.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
-const WorldScores := preload("res://online/world_scores.gd")
 
 var saved := false
 var pending_players: Array[int] = []
-var _world: WorldScores
 var _summary := ""
 
 
-func setup(world: WorldScores) -> void:
-	_world = world
-	add_child(_world)
-	%CabinetOptions.setup_world(not _world.endpoint.is_empty(), %CabinetOptions.share_scores)
-	%CabinetOptions.world_requested.connect(_world.fetch)
-	%CabinetOptions.sharing_changed.connect(_world.set_sharing)
-	_world.scores_received.connect(%CabinetOptions.show_world_scores)
-	_world.sharing_status.connect(%CabinetOptions.show_sharing_status)
-	_world.record_updated.connect(%CabinetOptions.refresh_visible_world)
-
-
 func reset() -> void:
-	_world.reset_run()
 	saved = false
 	%Initials.clear()
 
 
 func leave_run() -> void:
-	_world.reset_run()
 	pending_players.clear()
 	%Initials.placeholder_text = "ABC"
 	%Initials.accessibility_name = "Tes trois initiales"
-
-
-func begin_solo(run: Run, coach: String) -> void:
-	if _can_share(run):
-		_world.begin_run(%CabinetOptions.world_player_id(), coach)
 
 
 func prepare_coop(session: CoopSession) -> void:
@@ -61,17 +40,7 @@ func show_edit_hint(hint: String) -> void:
 		%Summary.text = hint
 
 
-func guidance_blocks(run: Run, session: CoopSession) -> bool:
-	if session:
-		return session.race.players.all(func(player: Run): return player.guidance_enabled)
-	return run.guidance_enabled
-
-
-func _can_share(run: Run) -> bool:
-	return not run.guidance_enabled and %CabinetOptions.share_scores and not _world.endpoint.is_empty()
-
-
-func sign(run: Run, session: CoopSession, career: bool, solo_coach := "") -> void:
+func sign(run: Run, session: CoopSession, solo_coach := "") -> void:
 	var driver := session.race.players[pending_players[0]] if session else run
 	var coach: String = session.players[pending_players[0]].coach if session else solo_coach
 	if not %CabinetOptions.save_score(%Initials.text, driver.score, driver.distance,
@@ -88,7 +57,3 @@ func sign(run: Run, session: CoopSession, career: bool, solo_coach := "") -> voi
 	saved = true
 	%Signing.hide()
 	%Menu.open_scores(%CabinetOptions.feedback, %Primary)
-	if guidance_blocks(run, session):
-		%CabinetOptions.show_sharing_status("Guidage activé. Cette course reste au classement local.")
-	elif career and run.finished and _can_share(run):
-		_world.submit(%Initials.text, run.score, run.distance, run.time, run.peak_difficulty, run.speedrun_ms)

@@ -5,15 +5,15 @@ const Career := preload("res://arcade/career.gd")
 const PowerUnlocks := preload("res://arcade/power_unlocks.gd")
 const Talents := preload("res://arcade/talents.gd")
 const Keyboard := preload("res://ui/keyboard_bindings.gd")
-const COACHES := ["alpin", "lagon", "ecolier", "nocturne", "imperiale",
-	"belvedere", "lilas", "bivouac", "solaire", "mistral", "bloc", "mue",
-	"dragon", "licorne", "neon", "dragster", "militaire", "crs", "pompier"]
+const TAXI_REWARD_COACH := "imperiale"
+const ALIEN_REWARD_COACH := "lilas"
+const STARTERS := ["alpin", "lagon", "ecolier", "nocturne"]
+const COACHES := STARTERS + [TAXI_REWARD_COACH, ALIEN_REWARD_COACH]
 const STARTER_COACH_COUNT := 4
 # Indices de peinture, de roues et d’autocollants, sans charger la flotte 3D.
 const STYLE_COUNTS := Vector3i(30, 10, 10)
-const TAXI_REWARD_COACH := "imperiale"
+# Identifiants des anciens profils. Ils ne donnent aucune clé dans la démo.
 const ALIEN_LEGACY_REWARD_COACH := "belvedere"
-const ALIEN_REWARD_COACH := "lilas"
 const SPIDER_REWARD_COACH := "bivouac"
 const DETAILS := ["low", "medium", "high", "extreme"]
 const FPS := [30, 60, 90, 120, 240, 0]
@@ -25,7 +25,7 @@ const LOCAL_LIMIT := 10
 const DEFAULTS := {
 	"coach": "alpin", "detail": "medium", "targetFps": 0, "resolutionScale": 1.0, "msaa": MSAA_AUTO,
 	"volume": 60, "sound": true, "boss_music_volume": 100, "effects_volume": 100,
-	"reduced_motion": false, "fullscreen": true, "show_fps": false, "share_scores": true,
+	"reduced_motion": false, "fullscreen": true, "show_fps": false, "share_scores": false,
 	"keyboard": {}, "guidance": false, "talent_points": 0, "talent_ranks": {},
 }
 const PLAYER_KEYS := ["coach", "guidance", "share_scores", "talent_points", "talent_ranks"]
@@ -76,13 +76,9 @@ func _init(directory: String, settings_directory := "") -> void:
 		return
 	if player is Dictionary:
 		_read_career(player)
-	# Le Belvédère atteste d’une victoire contre l’Alien dans une ancienne sauvegarde.
-	if is_coach_unlocked(ALIEN_LEGACY_REWARD_COACH) and not is_coach_unlocked(ALIEN_REWARD_COACH):
-		unlock_coach(ALIEN_REWARD_COACH)
 	if not is_coach_unlocked(values.coach):
 		values.coach = DEFAULTS.coach
-	# Les quêtes et les bus des anciens profils attestent de victoires
-	# individuelles, jamais des huit victoires dans une même course.
+	# Les quêtes et les clés attestent de victoires individuelles uniquement.
 	var previous := PowerUnlocks.new()
 	for id: String in Career.BOSSES:
 		if completed_quests.has("boss_" + id):
@@ -95,6 +91,11 @@ func _init(directory: String, settings_directory := "") -> void:
 	if player is Dictionary:
 		_merge_powers(player.get("unlocked_powers"))
 		_read_coach_styles(player)
+
+
+static func available_fleet(models: MeshLibrary) -> Array:
+	# Filtrer les fiches par identifiant sans réindexer les maillages ni leurs gabarits.
+	return models.get_meta("fleet").filter(func(spec: Dictionary): return spec.id in COACHES)
 
 
 static func _valid_style(value: Variant) -> bool:

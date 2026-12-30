@@ -2,7 +2,7 @@ extends RefCounted
 ## Parcours fixe de deux minutes, échantillonné à chaque image.
 const Run := preload("res://arcade/run.gd")
 const Road := preload("res://arcade/road.gd")
-const ROAD_STAGES := ["hills", "forest", "desert", "city", "bridge"]
+const ROAD_STAGES := ["hills", "village", "desert", "city", "mesa"]
 const STATIONS := ["hangar", "garage"]
 const STAGES := ROAD_STAGES + STATIONS
 const STAGE_SECONDS := 20.0
@@ -33,7 +33,7 @@ func start(settings: Dictionary, viewport_size: Vector2) -> void:
 		"height": int(viewport_size.y), "settings": settings.duplicate(true), "coach": "alpin"}
 	_last_usec = -1
 	run.start(27)
-	# Conserver à l’horizon du pont les mêmes tronçons qu’avant le changement de scène.
+	# Conserver à l’horizon de la Mésa les mêmes tronçons qu’avant le changement de scène.
 	run.set_route(ROAD_STAGES + ["snow", "snow"])
 	sample(0.0)
 

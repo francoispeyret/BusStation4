@@ -6,21 +6,8 @@ const Giants := preload("res://arcade/giants.gd")
 const Road := preload("res://arcade/road.gd")
 const BY_ID := {
 	"ram": preload("res://view/giants/ram_meadow.gd"),
-	"cat": preload("res://view/giants/cat_square.gd"),
-	"stag": preload("res://view/giants/stag_clearing.gd"),
-	"turtle": preload("res://view/giants/turtle_lake.gd"),
 	"fennec": preload("res://view/giants/fennec_oasis.gd"),
-	"hermit_crab": preload("res://view/giants/hermit_shore.gd"),
-	"whale": preload("res://view/giants/whale_bridge.gd"),
-	"moth": preload("res://view/giants/moth_tower.gd"),
 	"rabbit": preload("res://view/giants/rabbit_hill.gd"),
-	"hen": preload("res://view/giants/hen_field.gd"),
-	"butterfly": preload("res://view/giants/butterfly_gorge.gd"),
-	"salamander": preload("res://view/giants/salamander_cliff.gd"),
-	"bat": preload("res://view/giants/bat_vault.gd"),
-	"flamingo": preload("res://view/giants/flamingo_pond.gd"),
-	"elephant": preload("res://view/giants/elephant_plain.gd"),
-	"octopus": preload("res://view/giants/octopus_harbor.gd"),
 }
 
 

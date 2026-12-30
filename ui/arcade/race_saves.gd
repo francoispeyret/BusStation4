@@ -28,7 +28,6 @@ func read(store: RunStore, id: String) -> Dictionary:
 func save(store: RunStore, run: Run, coach: String, level_laps: int, session: CoopSession) -> void:
 	%Menu.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
 	%Menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
-	%DebugPanel.hide()
 	%Summary.text = "Sauvegarde en cours…"
 	var state := session.race.camera_run() if session else run
 	var presentation := _snapshot(state, session != null)
@@ -57,7 +56,7 @@ func _snapshot(state: Run, coop: bool) -> Dictionary:
 		pending.append_array(popup.pending_notices())
 	var presentation := {
 		"notices": %Notice.snapshot(pending), "music": %Audio.boss_music_position(),
-		"orders": %Audio.orders_position(), "motion": %Road._stage.motion_snapshot(),
+		"motion": %Road._stage.motion_snapshot(),
 		"dialogue": %BossDialogue.snapshot() if state.phase == "boss_dialogue" else {},
 	}
 	if coop:
@@ -90,4 +89,4 @@ func restore_presentation(state: Run, presentation: Dictionary, sound_state: Run
 		%Road._partner_stage.restore_motion(state.teammate(), presentation.get("partner_motion"))
 	%Road.render_run(state)
 	%Audio.restore_run(sound_state if sound_state != null else state,
-		presentation.get("music"), presentation.get("orders"))
+		presentation.get("music"))

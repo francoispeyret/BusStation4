@@ -113,10 +113,6 @@ static func _label(state: Run, kind: String) -> String:
 	var caption: String = MESSAGES.get(kind, "")
 	if kind in Run.EPIC_SPELLS:
 		caption = SpellShortcuts.TITLES[kind] + " en réserve"
-	elif kind == "spell_surfer_ball" and not state.boss is Run.Surfer:
-		caption = "Ballon lancé · 3 rebonds"
-	elif kind == "boss_surfer_ball_unlocked":
-		caption = "Ballon de plage débloqué · Tour %d" % state.powers.surfer_ball_lap()
 	elif kind == "car_hit" and (state.rocket_remaining > 0.0 or state.rocket_grace > 0.0):
 		caption = "Accrochage · Cœurs protégés"
 	elif kind in DAMAGE_EVENTS and state.last_damage_to_bumper > 0.0:
@@ -130,6 +126,10 @@ static func _label(state: Run, kind: String) -> String:
 		caption = "%d infractions · Contrôle au tour %d" % [Run.MICHU_INFRACTIONS, state.michu_lap]
 	elif kind == "lap":
 		caption = "%s · %s" % [Biomes.NAMES[state.biome], state.period]
+		if state.lap == Run.Toll.LAP_INTERVAL:
+			caption = "Péage · 100 % à droite en finale"
+		elif state.lap == Run.ALIEN_BOSS_LAP:
+			caption = "Dernier duel · %d %%" % state.difficulty_percent
 	elif kind == "stop_departed":
 		var passengers := state.passengers.aboard.size()
 		caption = "1 voyageur à bord" if passengers == 1 else "%d voyageurs à bord" % passengers

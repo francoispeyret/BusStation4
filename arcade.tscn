@@ -12,8 +12,6 @@
 [ext_resource type="PackedScene" path="res://ui/driver_controls.tscn" id="8"]
 [ext_resource type="Script" path="res://ui/boss_hud.gd" id="boss_hud"]
 [ext_resource type="PackedScene" path="res://ui/boss_dialogue.tscn" id="boss_dialogue"]
-[ext_resource type="PackedScene" path="res://ui/update_panel.tscn" id="update_panel"]
-[ext_resource type="PackedScene" path="res://ui/debug_panel.tscn" id="debug_panel"]
 [ext_resource type="PackedScene" path="res://ui/profile_picker.tscn" id="profiles"]
 
 [ext_resource type="Script" path="res://ui/arcade/race_readings.gd" id="race_readings"]
@@ -29,7 +27,6 @@
 [ext_resource type="Script" path="res://ui/home_fleet.gd" id="home_fleet"]
 [ext_resource type="Script" path="res://ui/guidance_button.gd" id="guidance_button"]
 [ext_resource type="Script" path="res://ui/run_saves.gd" id="run_saves"]
-[ext_resource type="Script" path="res://ui/trailer_button.gd" id="trailer_button"]
 [ext_resource type="Theme" path="res://ui/menu_theme.tres" id="menu"]
 [ext_resource type="Texture2D" path="res://ui/icons/home.svg" id="home"]
 [ext_resource type="Texture2D" path="res://ui/icons/express-play.svg" id="express-play"]
@@ -40,7 +37,6 @@
 [ext_resource type="Script" path="res://ui/arcade/garage.gd" id="arcade_garage"]
 [ext_resource type="Script" path="res://ui/arcade/coop.gd" id="arcade_coop"]
 [ext_resource type="Script" path="res://ui/arcade/run_events.gd" id="arcade_run_events"]
-[ext_resource type="Script" path="res://ui/arcade/debug_selector.gd" id="arcade_debug_selector"]
 [ext_resource type="Script" path="res://ui/arcade/benchmark_panel.gd" id="arcade_benchmark_panel"]
 [ext_resource type="Script" path="res://ui/arcade/benchmark_stations.gd" id="arcade_benchmark_stations"]
 [ext_resource type="Script" path="res://ui/arcade/race_saves.gd" id="arcade_race_saves"]
@@ -312,16 +308,6 @@ toggle_mode = true
 accessibility_name = "Charger une course en coop locale"
 tooltip_text = "Charger une course en coop locale"
 
-[node name="BossDebugSelect" type="Button" parent="UI/Screen/Menu/Layout/Board"]
-unique_name_in_owner = true
-visible = false
-text = "Choisir un boss"
-
-[node name="GiantDebugSelect" type="Button" parent="UI/Screen/Menu/Layout/Board"]
-unique_name_in_owner = true
-visible = false
-text = "Choisir un géant"
-
 [node name="Home" type="Button" parent="UI/Screen/Menu/Layout/Board"]
 unique_name_in_owner = true
 visible = false
@@ -349,11 +335,6 @@ text = "Retour"
 [node name="CinematicButton" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
 text = "Cinématique"
-
-[node name="Updates" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
-unique_name_in_owner = true
-toggle_mode = true
-text = "Mises à jour"
 
 [node name="Credits" type="Button" parent="UI/Screen/Menu/Layout/Extra"]
 unique_name_in_owner = true
@@ -525,15 +506,6 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="UpdatePanel" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages" instance=ExtResource("update_panel")]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-
 [node name="HomeFleet" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
 unique_name_in_owner = true
 visible = false
@@ -621,49 +593,12 @@ unique_name_in_owner = true
 theme_type_variation = &"TicketName"
 text = "François Peyret"
 
-[node name="TrailerButton" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/Feature"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-focus_neighbor_top = NodePath("%PanelBack")
-theme_type_variation = &"ExpressPrimary"
-theme_override_font_sizes/font_size = 16
-tooltip_text = "Projection en temps réel · Échap ou clic pour revenir aux crédits"
-accessibility_name = "Lire la bande-annonce de Bus Station 4, 1 minute et 19 secondes"
-text = "🎥  Bande-annonce · 1 min 19"
-script = ExtResource("trailer_button")
-
 [node name="LicensesHeader" type="HBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel"]
 
 [node name="Licenses" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/LicensesHeader"]
 size_flags_horizontal = 3
 theme_type_variation = &"MenuSection"
 text = "RESSOURCES ET LICENCES"
-
-[node name="BossDebug" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/LicensesHeader"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(40, 40)
-theme_type_variation = &"MenuLink"
-theme_override_font_sizes/font_size = 22
-accessibility_name = "Combats de boss"
-text = "🛰️"
-
-[node name="GiantDebug" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/LicensesHeader"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(40, 40)
-theme_type_variation = &"MenuLink"
-theme_override_font_sizes/font_size = 22
-accessibility_name = "Géants de la ligne"
-tooltip_text = "Géants de la ligne"
-text = "🗿"
-
-[node name="LevelTest" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel/LicensesHeader"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(0, 40)
-theme_type_variation = &"MenuLink"
-text = "Level Test"
 
 [node name="CreditsText" type="TextEdit" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel"]
 unique_name_in_owner = true
@@ -672,75 +607,6 @@ accessibility_name = "Ressources et licences"
 editable = false
 wrap_mode = 1
 context_menu_enabled = false
-
-[node name="BossDebugPanel" type="ScrollContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
-unique_name_in_owner = true
-visible = false
-anchor_right = 1.0
-anchor_bottom = 1.0
-horizontal_scroll_mode = 0
-follow_focus = true
-
-[node name="Inset" type="MarginContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BossDebugPanel"]
-size_flags_horizontal = 3
-theme_type_variation = &"MenuScrollInset"
-
-[node name="BossDebugList" type="GridContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/BossDebugPanel/Inset"]
-unique_name_in_owner = true
-theme_override_constants/separation = 8
-
-[node name="GiantDebugPanel" type="ScrollContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
-unique_name_in_owner = true
-visible = false
-anchor_right = 1.0
-anchor_bottom = 1.0
-horizontal_scroll_mode = 0
-follow_focus = true
-
-[node name="Inset" type="MarginContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/GiantDebugPanel"]
-size_flags_horizontal = 3
-theme_type_variation = &"MenuScrollInset"
-
-[node name="GiantDebugList" type="GridContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/GiantDebugPanel/Inset"]
-unique_name_in_owner = true
-theme_override_constants/separation = 8
-
-[node name="LevelTestPanel" type="ScrollContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
-unique_name_in_owner = true
-visible = false
-anchor_right = 1.0
-anchor_bottom = 1.0
-horizontal_scroll_mode = 0
-follow_focus = true
-
-[node name="Inset" type="MarginContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/LevelTestPanel"]
-size_flags_horizontal = 3
-theme_type_variation = &"MenuScrollInset"
-
-[node name="Form" type="VBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/LevelTestPanel/Inset"]
-theme_override_constants/separation = 12
-
-[node name="CompletedLapsLabel" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/LevelTestPanel/Inset/Form"]
-text = "Tours déjà écoulés"
-
-[node name="CompletedLaps" type="SpinBox" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/LevelTestPanel/Inset/Form"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(110, 42)
-size_flags_horizontal = 0
-accessibility_name = "Tours déjà écoulés"
-alignment = 1
-
-[node name="LevelTestPreview" type="Label" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/LevelTestPanel/Inset/Form"]
-unique_name_in_owner = true
-text = "Départ au tour 1"
-
-[node name="LevelTestStart" type="Button" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/LevelTestPanel/Inset/Form"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-size_flags_horizontal = 0
-theme_type_variation = &"ExpressPrimary"
-icon = ExtResource("express-play")
-text = "Lancer la partie"
 
 [node name="BenchmarkPanel" type="ScrollContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages"]
 script = ExtResource("arcade_benchmark_panel")
@@ -807,18 +673,6 @@ theme = ExtResource("menu")
 theme_type_variation = &"MenuSound"
 text = "Retour à l’accueil"
 
-[node name="DebugPanel" parent="UI/Screen" instance=ExtResource("debug_panel")]
-unique_name_in_owner = true
-visible = false
-layout_mode = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -304.0
-offset_top = 92.0
-offset_right = -24.0
-offset_bottom = 156.0
-grow_horizontal = 0
-
 [node name="GarageController" type="Node" parent="."]
 script = ExtResource("arcade_garage")
 
@@ -827,9 +681,6 @@ script = ExtResource("arcade_coop")
 
 [node name="RunEvents" type="Node" parent="."]
 script = ExtResource("arcade_run_events")
-
-[node name="DebugSelector" type="Node" parent="."]
-script = ExtResource("arcade_debug_selector")
 
 [node name="RaceSaves" type="Node" parent="."]
 script = ExtResource("arcade_race_saves")
