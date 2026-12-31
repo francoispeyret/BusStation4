@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Edit := preload("res://view/trailer_shots.gd")
+const Road := preload("res://arcade/road.gd")
 const SHOTS := Edit.SHOTS
 const FRAMES := Edit.FRAMES
 
@@ -25,6 +26,27 @@ func _press_key(code: Key) -> void:
 		root.push_input(event, true)
 
 
+func _check_driving(trailer: Node, shot: Dictionary, end: int) -> void:
+	var run = trailer._shot.run
+	var drifts := 0
+	var dodging := false
+	var left := false
+	var right := false
+	_check(not run.guidance_enabled, "Direction manuelle sur %s" % shot.id)
+	# Échantillonner aussi les trajectoires lorsque le lecteur saute des images.
+	for frame in range(shot.at, end, 5):
+		trailer.seek_frame(frame)
+		if run.dodging and not dodging:
+			drifts += 1
+		dodging = run.dodging
+		if not dodging and run.jump_height == 0.0:
+			left = left or run.steer < -0.15
+			right = right or run.steer > 0.15
+		if shot.id == "airstyle" and frame == shot.at + 200:
+			_check(run.airstyle_count == 3, "Les trois figures se suivent sur la neige")
+	_check(left and right and drifts == int(shot.id == "slalom"), "Virages au volant sur %s" % shot.id)
+
+
 func _check_shots(trailer: Node) -> void:
 	_check(SHOTS.size() == 25 and SHOTS[0].at == 0 and SHOTS[-2].id == "whale"
 		and SHOTS[-1].id == "logo" and SHOTS[-1].at == 2952,
@@ -45,7 +67,21 @@ func _check_shots(trailer: Node) -> void:
 		if shot.id != "logo":
 			var pose := camera.transform
 			var start: float = trailer._shot.run.distance
+			var start_z: float = trailer._shot.run.road_z
+			if shot.id in ["slalom", "airstyle"]:
+				_check_driving(trailer, shot, end)
 			trailer.seek_frame(end - 1)
+			var run = trailer._shot.run
+			if shot.id == "tempete":
+				var debris := 0
+				for hit: Dictionary in run.impacts:
+					if hit.type == "epic_displace" and hit.kind == "ultra_fennec":
+						debris += 1
+				_check(run.biome == "desert" and debris >= 10, "Le fennec projette les barrages du désert")
+			if shot.id == "soucoupe":
+				var travel := Road.metres_at_z(run.road_z) - Road.metres_at_z(start_z)
+				_check(run.alien_ride.get("phase") == "carry" and travel > 110.0
+					and is_equal_approx(run.speed, 400.0), "Traversée de la ville à pleine vitesse sous la soucoupe")
 			if playing:
 				_check(trailer._shot.run.distance > start + 75.0, "Course simulée sur %s" % shot.id)
 				if hud:

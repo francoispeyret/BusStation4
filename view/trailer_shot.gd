@@ -7,6 +7,7 @@ const Road := Run.Road
 const Boss := preload("res://view/trailer_boss.gd")
 const Edit := preload("res://view/trailer_shots.gd")
 const Gameplay := preload("res://view/trailer_gameplay.gd")
+const Spell := preload("res://view/trailer_spell.gd")
 const Village := preload("res://view/trailer_village.gd")
 const Whale := preload("res://view/giants/whale.gd")
 const SEED := 27
@@ -14,6 +15,7 @@ const SEED := 27
 var run: Run
 var shot: Dictionary
 var _gameplay: Gameplay
+var _spell: Spell
 var _village: Village
 var _boss: Boss
 var _giant: bool
@@ -27,6 +29,11 @@ func _init(index: int) -> void:
 		_gameplay = Gameplay.new()
 		_gameplay.start(shot)
 		run = _gameplay.run
+		return
+	if shot.get("mode") == "spell":
+		_spell = Spell.new()
+		_spell.start(shot)
+		run = _spell.run
 		return
 	if shot.get("mode") == "boss":
 		_boss = Boss.new()
@@ -59,6 +66,9 @@ func _distance(metres: float) -> float:
 func render(road, frame: int) -> void:
 	if _gameplay:
 		_gameplay.render(road, frame)
+		return
+	if _spell:
+		_spell.render(road, frame, _length)
 		return
 	if _village:
 		_village.render(road, run, shot, frame, _length)
@@ -93,8 +103,6 @@ func render(road, frame: int) -> void:
 		camera.rotate_object_local(Vector3.RIGHT, deg_to_rad(travel * shot.get("pitch1", 0.0)))
 		camera.rotate_object_local(Vector3.UP, deg_to_rad(travel * shot.get("yaw1", 0.0)))
 		camera.rotate_object_local(Vector3.BACK, deg_to_rad(lerpf(shot.roll0, shot.roll1, travel)))
-	elif shot.id == "pilote":
-		_frame_pilot(road._alien_view._boss_ship, camera, u)
 	else:
 		_frame_coach(camera, u)
 	road._stage.daylight.align_ground_horizon(camera)
@@ -184,17 +192,6 @@ func _frame_still_giant(camera: Camera3D) -> void:
 		pitch = 0.02
 	camera.fov = 56.0
 	camera.look_at(camera.position + Vector3(sin(pan), -tan(pitch), -cos(pan)))
-
-
-func _frame_pilot(ship, camera: Camera3D, u: float) -> void:
-	ship.show()
-	ship.position = Vector3(Road.road_x(run.road_z), 7.0, 0.0)
-	ship.rotation = Vector3(0, -0.18 + 0.32 * u, 0.05 - 0.14 * u)
-	ship.sample(8.0 + u * 1.25, false, 0.0)
-	camera.position = ship.position + Vector3(2.0 - u * 3, 4.7 - u * 0.8, 11.0 - u * 4.4)
-	camera.look_at(ship.position + Vector3.UP * (3.28 + u * 0.44))
-	camera.fov = lerpf(37, 31, u)
-	camera.rotate_object_local(Vector3.BACK, deg_to_rad(lerpf(5, -3, u)))
 
 
 # Interpolation cubique de Hermite, avec tangente nulle par défaut.

@@ -21,7 +21,7 @@ const SHOTS := [
 	{"at": 683, "id": "slalom", "mode": "play", "bus": "alpin", "biome": "village"},
 	{"at": 1003, "id": "airstyle", "mode": "play", "bus": "dragster", "biome": "snow"},
 
-	# Roue du Dragster sur le break, puis départ de la fusée.
+	# Le Dragster passe du fennec de l’oasis au tourbillon sur la route.
 	{"at": 1283, "id": "turbo", "bus": "dragster", "biome": "desert", "start": 315, "end": 345, "light": 104,
 		"camera": [[224, 11, 3.2, 1.65, 47, 2, 0, 0, 0], [266, 10, 2.4, 1.57, 48, 3, 0, 0, 0]]},
 	{"at": 1322, "id": "roue", "bus": "dragster", "biome": "desert", "start": 345, "end": 350, "light": 105,
@@ -34,11 +34,10 @@ const SHOTS := [
 		"vehicles": [["car", 1, 59, 12], ["work_van", -1, 123, 14], ["car", 1, 182, -8]]},
 	{"at": 1522, "id": "fennec", "mode": "giant", "bus": "dragster", "start": 75, "end": 8, "light": 165,
 		"ramp": 0.35, "f0": 1, "f1": 0.68, "roll0": 3, "roll1": -3, "pitch1": 3, "yaw1": 6},
-	{"at": 1603, "id": "stag", "mode": "giant", "start": 66, "end": 8, "light": 28, "ramp": 0.4, "f0": 1.03,
-		"f1": 0.78, "roll0": 4, "roll1": -3, "pitch1": 4, "yaw1": 8},
+	{"at": 1603, "id": "tempete", "mode": "spell", "spell": "ultra_fennec", "light": 165, "bus": "dragster", "biome": "desert"},
 	{"at": 1682, "id": "taxi", "mode": "boss"},
 	{"at": 1802, "id": "spider", "mode": "boss"},
-	{"at": 1897, "id": "pilote", "biome": "mesa", "start": 659, "end": 686, "light": 193},
+	{"at": 1897, "id": "soucoupe", "mode": "spell", "spell": "alien", "bus": "neon", "biome": "city"},
 
 	# Dernière course, combats et saut en raccord sur le pont.
 	{"at": 1963, "id": "pointe", "mode": "play", "bus": "neon", "biome": "city"},

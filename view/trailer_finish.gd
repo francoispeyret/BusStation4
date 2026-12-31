@@ -46,7 +46,9 @@ func sample(frame: int, cut: int) -> void:
 	var jitter := Vector2(sin(frame * 1.72) * 4.5, sin(frame * 1.13) * 5.2 - 1.5) * shake
 	_effect.set_shader_parameter(&"zoom", 1.0 + push)
 	_effect.set_shader_parameter(&"jitter", jitter)
-	_effect.set_shader_parameter(&"blur", push * 0.97)
+	# Dans la traversée de la ville, étirer les façades en gardant la soucoupe lisible.
+	var flight := 0.04 if cut == 1897 else 0.0
+	_effect.set_shader_parameter(&"blur", push * 0.97 + flight)
 	_effect.set_shader_parameter(&"glow", 4.6 * accent + 2.5 * pulse + 1.6 * kick)
 	var flash := smoothstep(WHALE - 11.0, WHALE, frame) * (1.0 - smoothstep(WHALE, WHALE + 19.0, frame))
 	_effect.set_shader_parameter(&"flare", Vector3(881.0, 604.0, 0.47 * flash))

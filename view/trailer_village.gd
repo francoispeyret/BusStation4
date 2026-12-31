@@ -37,19 +37,19 @@ func render(road, run: Run, shot: Dictionary, frame: int, length: int) -> void:
 	var v := lerpf(u, smoothstep(0.0, 1.0, u), 0.43)
 	match shot.id:
 		"abribus":
-			_frame(camera, stop, Vector3(2.4, 0.43, 5.3).lerp(Vector3(0.82, 1.25, 4.1), v),
+			_frame(camera, stop, Vector3(3.0, 0.47, 6.25).lerp(Vector3(1.0, 1.23, 4.90), v),
 				Vector3(-2.2, 1.61, -1.05), lerpf(36.0, 43.0, v))
 		"salut":
-			_frame(camera, stop, Vector3(-0.2, 1.32, 0.30).lerp(Vector3(-0.99, 1.57, 0.74), v),
-				Vector3(-2.69, 1.51, lerpf(-0.88, -0.74, v)), lerpf(33.0, 35.5, v))
+			_frame(camera, stop, Vector3(1.68, 0.96, -1.42).lerp(Vector3(1.1, 1.32, 0.45), v),
+				Vector3(-2.69, 1.09, lerpf(-1.04, -0.9, v)), lerpf(31.0, 35.5, v))
 		"arrivee":
-			_frame(camera, stop, Vector3(-1.89, 1.62, -3.1).lerp(Vector3(-2.6, 1.08, -6.65), v),
-				Vector3(-1.0, 1.46, 1.1).lerp(Vector3(-1.45, 1.47, -1.16), v), lerpf(48.0, 46.0, v))
+			_frame(camera, stop, Vector3(-1.6, 1.3, -4.35).lerp(Vector3(-2.6, 1.08, -6.8), v),
+				Vector3(-1.0, 1.21, 0.1).lerp(Vector3(-1.5, 1.56, -1.7), v), lerpf(54.0, 49.0, v))
 		"embarquement":
 			# Déboucher les visages dans l’ombre du véhicule.
 			road._stage.daylight.environment.ambient_light_energy *= 1.95
-			_frame(camera, stop, Vector3(-2.51, 1.17, 3.40).lerp(Vector3(-1.83, 1.38, 1.59), v),
-				Vector3(lerpf(-1.79, -1.5, v), 1.23, -0.43), 49.0)
+			_frame(camera, stop, Vector3(-2.32, 1.17, 4.0).lerp(Vector3(-1.85, 1.38, 2.45), v),
+				Vector3(lerpf(-1.79, -1.5, v), 1.23, -0.43), 51.0)
 	road._stage.daylight.align_ground_horizon(camera)
 
 
@@ -64,12 +64,13 @@ static func _greet(stop: Stop, time: float) -> void:
 	var rider := stop.passengers[0]
 	var rig := rider.skeleton
 	var turn := smoothstep(2.95, 3.8, time) * (1.0 - smoothstep(5.8, 7.72, time))
-	var lift := smoothstep(3.75, 4.4, time) * (1.0 - smoothstep(5.76, 6.46, time))
-	var salute := 0.44 * sin((time - 4.4) * 8.8)
+	var lift := smoothstep(3.75, 4.48, time) * (1.0 - smoothstep(5.12, 5.95, time))
+	# L’épaule guide le salut. Le coude ne fléchit que sur son axe, jusqu’à 45°.
+	var salute := 0.10 * cos((time - 4.58) * 7.0)
 	rig.set_bone_pose_rotation(rig.find_bone("Spine"), Quaternion.from_euler(Vector3(-0.048, -0.46 * turn, 0.0)))
 	rig.set_bone_pose_rotation(rig.find_bone("Head"), Quaternion.from_euler(Vector3(0.04, -0.12 - 0.46 * turn + 0.13 * cos(time * 2.5), 0.09 * turn)))
-	rig.set_bone_pose_rotation(rig.find_bone("ArmR"), Quaternion.from_euler(Vector3(-0.12 + 0.85 * lift, 0.0, 0.045 + 1.16 * lift)))
-	rig.set_bone_pose_rotation(rig.find_bone("ElbowR"), Quaternion.from_euler(Vector3(0.2 + 0.35 * lift, 0.0, (1.36 + salute) * lift)))
+	rig.set_bone_pose_rotation(rig.find_bone("ArmR"), Quaternion.from_euler(Vector3(-0.12 + (1.17 + salute) * lift, 0.0, 0.045 + 0.42 * lift)))
+	rig.set_bone_pose_rotation(rig.find_bone("ElbowR"), Quaternion(Vector3.RIGHT, 0.2 + 0.58 * lift))
 
 	if stop.passengers.size() > 1:
 		# Son voisin suit son regard un instant plus tard.
