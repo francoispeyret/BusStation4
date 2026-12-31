@@ -3,12 +3,12 @@ extends Node3D
 const Road = preload("res://arcade/road.gd")
 const Terrain = preload("res://view/biomes/terrain.gd")
 const PaintedMesh = preload("res://view/painted_mesh.gd")
-const FURNITURE := preload("res://view/arcade_meshes.res")
+const STATIONS := preload("res://view/stations.res")
 const Passengers := preload("res://arcade/passengers.gd")
 const Passenger := preload("res://view/passenger.gd")
 const CURB_HEIGHT := 0.16
 const PLATFORM_HALF_LENGTH := 4.70
-const LAMP_HEIGHT := 2.52
+const LAMP_HEIGHT := 2.15
 # Partie découverte du quai, derrière le panneau et la file d’attente.
 const EXIT_SPOTS := [Vector2(2.35, 2.52), Vector2(3.31, 3.18), Vector2(4.06, 2.21)]
 const QUEUE_GAP := 1.10
@@ -23,7 +23,8 @@ var _threshold: Vector3
 var _lamp: OmniLight3D
 static var _cube := BoxMesh.new()
 static var _boxes: Dictionary[String, Mesh] = {}
-static var _stop_mesh: Mesh
+static var _glass: ShaderMaterial
+static var _fixtures: ShaderMaterial
 static var _paint := PaintedMesh.COURSE_PAINT
 static var _lit_paint: ShaderMaterial
 static var _bus_letters: ArrayMesh
@@ -37,22 +38,29 @@ func build(run, lap: int, section_start: int) -> void:
 	if not _bus_letters:
 		_lit_paint = _paint.duplicate()
 		_lit_paint.set_shader_parameter("luminous", true)
+		_fixtures = _lit_paint.duplicate()
 		_lit_paint.set_shader_parameter("always_lit", true)
+		_glass = ShaderMaterial.new()
+		_glass.shader = preload("res://view/cabin_glass.gdshader")
+		_glass.set_shader_parameter("on_course", true)
+		_glass.set_shader_parameter("reflection", Color("#a5def8"))
+		_glass.set_shader_parameter("opacity", 0.54)
 		var label := TextMesh.new()
 		label.text = "BUS"
 		label.font = preload("res://assets/archivo-black.woff2")
 		label.font_size = 48
-		label.pixel_size = 0.012
+		label.pixel_size = 0.008
 		label.depth = 0.0
 		_bus_letters = _colored_mesh(label.get_mesh_arrays(), "#ffeccc")
 	var platform := _platform_part(z, Vector3(3.6, 0.40, 2 * PLATFORM_HALF_LENGTH), 3.4, CURB_HEIGHT - 0.20, "#c7bca7")
 	platform.name = "Platform"
 	_platform_part(z, Vector3(0.15, 0.025, 8.8), 1.82, CURB_HEIGHT, "#f6c365").name = "CurbStripe"
-	if run.biome_for_lap(lap) == "bridge":
+	var biome: String = run.biome_for_lap(lap)
+	if biome == "bridge":
 		var foot := Terrain.water_level("bridge", z, run) - 0.82
 		for along: float in [-3.23, 3.23]:
 			_box(Vector3(0.83, -0.21 - foot, 0.92), 4.64, (foot - 0.21) * 0.5, along, "#819396")
-	_make_shelter()
+	_make_shelter(biome)
 	var group: Array[int] = run.passengers.waiting(run.course_seed, lap, run.stop_passengers(lap))
 	for i in group.size():
 		var waiting := Vector3(_side * 2.70, CURB_HEIGHT, QUEUE_FRONT - QUEUE_GAP * i)
@@ -84,13 +92,20 @@ func _platform_part(stop_z: float, size_: Vector3, offset: float, y: float, hex:
 	part.basis = basis.inverse()
 	return part
 
-func _make_shelter() -> void:
+func _make_shelter(biome: String) -> void:
+	# La face ouverte regarde la voie. Le demi-quai vers +Z reste libre pour la sortie.
+	var model := STATIONS.get_item_mesh(STATIONS.find_item_by_name(biome))
+	var shelter := _part(model, Vector3(_side * 3.90, CURB_HEIGHT, -2.0))
+	shelter.name = "Shelter"
+	shelter.rotation.y = -_side * PI * 0.5
+	_part(model.get_meta("Light"), Vector3.ZERO, _fixtures, shelter).name = "Fixtures"
+	if model.has_meta("Glass"):
+		var pane := _part(model.get_meta("Glass"), Vector3.ZERO, _glass, shelter)
+		pane.name = "Glass"
+		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 	_lamp = OmniLight3D.new()
-	for z in [-3.85, -0.15]:
-		_box(Vector3(0.14, 2.64, 0.14), 4.80, 1.42, z, "#28595a")
-	_box(Vector3(2.42, 0.19, 4.5), 3.90, 2.83, -2.0, "#286b70")
-	_box(Vector3(0.10, 0.08, 4.22), 2.74, 2.75, -2.0, "#ffda8b", true)
-	_lamp.position = Vector3(_side * 2.85, LAMP_HEIGHT, -0.50)
+	_lamp.position = Vector3(-0.15, LAMP_HEIGHT, 0.42)
 	_lamp.light_color = Color("#ffdc9c")
 	_lamp.light_specular = 0.0
 	_lamp.omni_range = 8.5
@@ -98,18 +113,19 @@ func _make_shelter() -> void:
 	_lamp.distance_fade_enabled = true
 	_lamp.distance_fade_begin = 40.0
 	_lamp.distance_fade_length = 20.0
-	add_child(_lamp)
+	shelter.add_child(_lamp)
 
-	_part(_stop_model(), Vector3(_side * 3.86, CURB_HEIGHT, 0.89))
-	_box(Vector3(1.54, 0.64, 0.16), 3.86, 3.15, 0.89, "#23576a")
-	_part(_bus_letters, Vector3(_side * 3.86, 3.15, 0.98), _lit_paint)
+	var mast := _part(STATIONS.get_item_mesh(STATIONS.find_item_by_name("sign")),
+		Vector3(_side * 3.86, CURB_HEIGHT, 0.89))
+	mast.name = "BusSign"
+	_part(_bus_letters, Vector3(0, 2.59, 0.085), _lit_paint, mast)
+	_part(_bus_letters, Vector3(0, 2.59, -0.085), _lit_paint, mast).rotation.y = PI
 
-func _box(size_: Vector3, x: float, y: float, z: float, hex: String, lit := false, parent: Node3D = self) -> void:
-	var key := hex + str(lit)
-	if not _boxes.has(key):
+func _box(size_: Vector3, x: float, y: float, z: float, hex: String, parent: Node3D = self) -> void:
+	if not _boxes.has(hex):
 		var mesh := _colored_mesh(_cube.get_mesh_arrays(), hex)
-		_boxes[key] = mesh if lit else PaintedMesh.course(mesh, true)
-	var part := _part(_boxes[key], Vector3(_side * x, y, z), _lit_paint if lit else _paint, parent)
+		_boxes[hex] = PaintedMesh.course(mesh, true)
+	var part := _part(_boxes[hex], Vector3(_side * x, y, z), _paint, parent)
 	part.scale = size_
 
 func _part(mesh_: Mesh, point: Vector3, paint: Material = _paint, parent: Node3D = self) -> MeshInstance3D:
@@ -120,11 +136,6 @@ func _part(mesh_: Mesh, point: Vector3, paint: Material = _paint, parent: Node3D
 	part.extra_cull_margin = 48.0
 	parent.add_child(part)
 	return part
-
-static func _stop_model() -> Mesh:
-	if not _stop_mesh:
-		_stop_mesh = PaintedMesh.course(FURNITURE.get_item_mesh(FURNITURE.find_item_by_name("stop")), true)
-	return _stop_mesh
 
 static func _colored_mesh(arrays: Array, hex: String) -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = null
@@ -172,13 +183,13 @@ func _make_door(model: Dictionary) -> void:
 		_threshold.z = -0.5 * (joints.door_front.pivot[2] + joints.door_back.pivot[2])
 	_door.position = Vector3(_side * (model.width * 0.5 + 0.045), 0.0, _threshold.z)
 	add_child(_door)
-	_box(Vector3(0.08, 2.16, 1.04), 0.0, 1.37, 0.0, "#162337", false, _door)
-	_box(Vector3(0.05, 0.10, 0.96), 0.05, 2.36, 0.0, "#507488", false, _door)
+	_box(Vector3(0.08, 2.16, 1.04), 0.0, 1.37, 0.0, "#162337", _door)
+	_box(Vector3(0.05, 0.10, 0.96), 0.05, 2.36, 0.0, "#507488", _door)
 	for z in [-0.46, 0.46]:
-		_box(Vector3(0.04, 1.97, 0.055), 0.07, 1.34, z, "#7ca0a6", false, _door)
-		_box(Vector3(0.035, 0.92, 0.045), 0.10, 1.12, z, "#ffbd41", false, _door)
-	_box(Vector3(0.25, 0.11, 0.97), 0.09, 0.34, 0.0, "#364458", false, _door)
-	_box(Vector3(0.04, 0.055, 0.94), 0.21, 0.38, 0.0, "#ffd269", false, _door)
+		_box(Vector3(0.04, 1.97, 0.055), 0.07, 1.34, z, "#7ca0a6", _door)
+		_box(Vector3(0.035, 0.92, 0.045), 0.10, 1.12, z, "#ffbd41", _door)
+	_box(Vector3(0.25, 0.11, 0.97), 0.09, 0.34, 0.0, "#364458", _door)
+	_box(Vector3(0.04, 0.055, 0.94), 0.21, 0.38, 0.0, "#ffd269", _door)
 
 func _animate_queue(boarded: float, time: float, reduced: bool) -> void:
 	var start := Vector3(_side * 2.70, CURB_HEIGHT, QUEUE_FRONT)

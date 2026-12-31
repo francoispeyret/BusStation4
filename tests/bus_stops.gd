@@ -100,6 +100,45 @@ func _check_passenger(rider: Passenger, side: int) -> void:
 	rider.pose(run.time, side, 0.0, false)
 
 
+func _check_shelters() -> void:
+	var sample := Run.new()
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	var meshes := {}
+	for biome: String in Run.BIOMES:
+		for side in [-1, 1]:
+			sample.start(16 if side < 0 else 18)
+			sample.set_route([biome])
+			var stop := Section.BusStop.new()
+			stop.build(sample, 1, int(Road.stop_z(1)))
+			root.add_child(stop)
+			var shelter := stop.get_node("Shelter") as MeshInstance3D
+			var lamps := shelter.get_node("Fixtures") as MeshInstance3D
+			var material := lamps.material_override as ShaderMaterial
+			_check(shelter.mesh.resource_name == biome, "Choix de l’abri pour " + biome)
+			_check(is_equal_approx(shelter.basis.z.x, -float(side)), "Façade vers la route pour " + biome)
+			var bounds := shelter.transform * shelter.mesh.get_aabb()
+			_check(absf(bounds.position.y - stop.CURB_HEIGHT) < 0.01
+				and bounds.position.z > -stop.PLATFORM_HALF_LENGTH and bounds.end.z < 0.5
+				and maxf(absf(bounds.position.x), absf(bounds.end.x)) < 5.2
+				and minf(absf(bounds.position.x), absf(bounds.end.x)) > 2.65, "Emprise de l’abri pour " + biome)
+			_check(shelter.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2] != null,
+				"Pigments préparés pour " + biome)
+			_check(lamps.mesh.get_aabb().end.y > 1.8 and material.get_shader_parameter("luminous")
+				and not material.get_shader_parameter("always_lit"), "Éclairage commandé par le ciel pour " + biome)
+			for light in [0.0, 1.0]:
+				stop.animate(sample, {"camera": camera, "night": light, "reduced_motion": false})
+				_check(stop._lamp.visible == (light > 0) and stop._lamp.light_energy >= light,
+					"Éclairage du quai pour " + biome)
+			if side < 0:
+				_check(not meshes.has(shelter.mesh), "Chaque biome a son abri")
+				meshes[shelter.mesh] = true
+			else:
+				_check(meshes.has(shelter.mesh), "Maillage commun aux deux côtés de la route")
+			stop.free()
+	camera.free()
+
+
 func _check_profiles() -> void:
 	var seen := {}
 	for lap in range(1, 65):
@@ -272,6 +311,7 @@ func _test() -> void:
 	run = arcade.run
 	# Le premier quai est à gauche avec trois voyageurs, le troisième à droite avec un.
 	run.start(16)
+	_check_shelters()
 	_check_profiles()
 	_check_doors()
 	run.event_happened.connect(func(kind: String, _points: int):
