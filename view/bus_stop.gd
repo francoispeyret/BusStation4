@@ -8,6 +8,8 @@ const Passengers := preload("res://arcade/passengers.gd")
 const Passenger := preload("res://view/passenger.gd")
 const CURB_HEIGHT := 0.16
 const PLATFORM_HALF_LENGTH := 4.70
+const PLATFORM_WIDTH := 3.60
+const PLATFORM_OFFSET := 3.40
 const LAMP_HEIGHT := 2.15
 # Partie découverte du quai, derrière le panneau et la file d’attente.
 const EXIT_SPOTS := [Vector2(2.35, 2.52), Vector2(3.31, 3.18), Vector2(4.06, 2.21)]
@@ -52,7 +54,8 @@ func build(run, lap: int, section_start: int) -> void:
 		label.pixel_size = 0.008
 		label.depth = 0.0
 		_bus_letters = _colored_mesh(label.get_mesh_arrays(), "#ffeccc")
-	var platform := _platform_part(z, Vector3(3.6, 0.40, 2 * PLATFORM_HALF_LENGTH), 3.4, CURB_HEIGHT - 0.20, "#c7bca7")
+	var platform := _platform_part(z, Vector3(PLATFORM_WIDTH, 0.40, 2 * PLATFORM_HALF_LENGTH),
+		PLATFORM_OFFSET, CURB_HEIGHT - 0.20, "#c7bca7")
 	platform.name = "Platform"
 	_platform_part(z, Vector3(0.15, 0.025, 8.8), 1.82, CURB_HEIGHT, "#f6c365").name = "CurbStripe"
 	var biome: String = run.biome_for_lap(lap)
@@ -70,6 +73,13 @@ func build(run, lap: int, section_start: int) -> void:
 		rider.rotation.y = _side * PI * 0.5
 		passengers.append(rider)
 
+## Intervalle du quai sur l’axe du parcours, pour interrompre les garde-corps du pont.
+static func platform_span(stop_z: float, side: float) -> Vector2:
+	var angle := atan(Road.road_slope(stop_z))
+	var center := stop_z - side * PLATFORM_OFFSET * sin(angle)
+	var radius := PLATFORM_HALF_LENGTH * cos(angle) + 0.5 * PLATFORM_WIDTH * absf(sin(angle))
+	return Vector2(center - radius, center + radius)
+
 func _platform_part(stop_z: float, size_: Vector3, offset: float, y: float, hex: String) -> MeshInstance3D:
 	var box := BoxMesh.new()
 	box.size = size_
@@ -78,17 +88,27 @@ func _platform_part(stop_z: float, size_: Vector3, offset: float, y: float, hex:
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 	var center_x := Road.road_x(stop_z)
-	# Chaque rangée du quai conserve le même écart au bord de la chaussée.
+	# Les extrémités suivent la tangente de l’abri. Côté voie, quai et bande
+	# jaune suivent la courbe. Côté fond, garder au moins l’appui sous les pieds.
 	for i in vertices.size():
-		var z := stop_z - vertices[i].z
-		vertices[i].x += Road.road_x(z) - center_x + _side * offset
-		vertices[i].y += y
-		normals[i].z += Road.road_slope(z) * normals[i].x
-		normals[i] = normals[i].normalized()
+		var local := vertices[i] + Vector3(_side * offset, y, 0.0)
+		var point := basis * local
+		var z := stop_z - point.z
+		var edge := Road.road_x(z) - center_x + local.x
+		var outer := is_equal_approx(_side * local.x, PLATFORM_OFFSET + 0.5 * PLATFORM_WIDTH)
+		var tangent := outer and _side * point.x > _side * edge
+		if not tangent:
+			point.x = edge
+		if tangent or normals[i].x == 0.0:
+			normals[i] = basis * normals[i]
+		else:
+			normals[i].z = Road.road_slope(z) * normals[i].x
+			normals[i] = normals[i].normalized()
+		vertices[i] = point
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	var part := _part(PaintedMesh.course(_colored_mesh(arrays, hex), true), Vector3.ZERO)
-	# Annule la rotation héritée du bus pour raccorder le quai aux rangées de la route.
+	# Les sommets sont déjà exprimés dans le repère du tronçon.
 	part.basis = basis.inverse()
 	return part
 

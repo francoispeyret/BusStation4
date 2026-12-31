@@ -61,9 +61,16 @@ func _check_platform(lap: int, section: Section) -> void:
 		var along := run.road_z - point.z
 		var offset := side * (point.x - Road.road_x(along)) - Road.STOP_LANE * Road.LANE_WIDTH
 		rows[roundi(point.z * 1000)] = true
-		edge_error = maxf(edge_error, minf(absf(offset - 1.6), absf(offset - 5.2)))
+		# Au fond, c’est le plus extérieur des deux bords (courbe ou tangente) qui porte le toit.
+		var outer := minf(offset, side * stop.to_local(point).x)
+		edge_error = maxf(edge_error, minf(absf(offset - 1.6), absf(outer - 5.2)))
 		top = maxf(top, point.y)
 	_check(rows.size() > 2 and edge_error < 0.001, "Les bords du quai suivent le virage au tour %d" % lap)
+	var stripe := stop.get_node("CurbStripe") as MeshInstance3D
+	for vertex: Vector3 in stripe.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var point := stripe.global_transform * vertex
+		var offset := side * (point.x - Road.road_x(run.road_z - point.z)) - Road.STOP_LANE * Road.LANE_WIDTH
+		_check(absf(absf(offset - 1.82) - 0.075) < 0.001, "La bande jaune suit la route au tour %d" % lap)
 	_check(is_equal_approx(top, stop.CURB_HEIGHT), "Le quai conserve sa hauteur avant la projection")
 	var road_paint := section.mesh.surface_get_material(0) as ShaderMaterial
 	var course_include := '#include "res://view/biomes/course_paint.gdshaderinc"'
@@ -100,24 +107,52 @@ func _check_passenger(rider: Passenger, side: int) -> void:
 	rider.pose(run.time, side, 0.0, false)
 
 
+func _supported(deck: MeshInstance3D, point: Vector3) -> bool:
+	var local := deck.to_local(point)
+	var faces := deck.mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		if Geometry3D.segment_intersects_triangle(local + Vector3.UP * 0.02, local - Vector3.UP * 0.02,
+				faces[i], faces[i + 1], faces[i + 2]) != null:
+			return true
+	return false
+
+
 func _check_shelters() -> void:
 	var sample := Run.new()
 	var camera := Camera3D.new()
 	root.add_child(camera)
 	var meshes := {}
+	# Deux virages prononcés, à gauche au tour 26 et à droite au tour 12.
+	sample.start(21)
 	for biome: String in Run.BIOMES:
 		for side in [-1, 1]:
-			sample.start(16 if side < 0 else 18)
-			sample.set_route([biome])
+			var lap := 26 if side < 0 else 12
+			var stop_z := Road.stop_z(lap)
+			var route := []
+			route.resize(lap)
+			route.fill(biome)
+			sample.set_route(route)
 			var stop := Section.BusStop.new()
-			stop.build(sample, 1, int(Road.stop_z(1)))
+			stop.build(sample, lap, int(stop_z))
 			root.add_child(stop)
 			var shelter := stop.get_node("Shelter") as MeshInstance3D
 			var lamps := shelter.get_node("Fixtures") as MeshInstance3D
 			var material := lamps.material_override as ShaderMaterial
 			_check(shelter.mesh.resource_name == biome, "Choix de l’abri pour " + biome)
 			_check(is_equal_approx(shelter.basis.z.x, -float(side)), "Façade vers la route pour " + biome)
+			var tangent := Vector3(Road.road_slope(stop_z), 0.0, -1.0).normalized()
+			_check(is_equal_approx(absf(shelter.global_basis.x.dot(tangent)), 1.0), "Abri parallèle à la route pour " + biome)
 			var bounds := shelter.transform * shelter.mesh.get_aabb()
+			var deck := stop.get_node("Platform") as MeshInstance3D
+			for x in [bounds.position.x, bounds.end.x]:
+				for z in [bounds.position.z, bounds.end.z]:
+					_check(_supported(deck, stop.to_global(Vector3(x, stop.CURB_HEIGHT, z))),
+						"L’abri de %s repose entièrement sur le quai au tour %d" % [biome, lap])
+			if biome == "bridge":
+				var span := Section.BusStop.platform_span(stop_z, side)
+				var extent := deck.mesh.get_aabb()
+				_check(absf(span.x - stop_z + extent.end.z) < 0.005
+					and absf(span.y - stop_z + extent.position.z) < 0.005, "Garde-corps dégagés aux deux extrémités")
 			_check(absf(bounds.position.y - stop.CURB_HEIGHT) < 0.01
 				and bounds.position.z > -stop.PLATFORM_HALF_LENGTH and bounds.end.z < 0.5
 				and maxf(absf(bounds.position.x), absf(bounds.end.x)) < 5.2
