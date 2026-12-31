@@ -27,6 +27,7 @@ func _initialize() -> void:
 	var run := Run.new(true, false)
 	_check_road_shapes()
 	_check_natural_shoulders()
+	_check_stop_bays()
 	_check_median()
 	_check_transitions()
 	_check_stream_banks()
@@ -140,6 +141,34 @@ func _check_natural_shoulders() -> void:
 					break
 				sides[signf(offset)] = true
 			_check(sides.size() == 2, "%s / %d voies : fondu du terrain sur les deux accotements" % [biome, run.lanes.size()])
+			section.free()
+
+
+func _check_stop_bays() -> void:
+	var z := Road.stop_z(1)
+	var index := floori(z / Section.CHUNK)
+	for wide: bool in [false, true]:
+		for seed_value in [16, 18]:
+			var run := Run.new(false, false, wide)
+			run.start(seed_value)
+			run.set_route(["hills"])
+			var side := run.stop_side(1)
+			var offset := side * run.stop_lane * Road.LANE_WIDTH
+			var section := Section.new()
+			section.build(run, index, StandardMaterial3D.new())
+			var arrays := section.mesh.surface_get_arrays(0)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var edges := {}
+			for i in vertices.size():
+				var along := index * Section.CHUNK - vertices[i].z
+				var x := vertices[i].x - Road.road_x(along)
+				if absf(along - z) < 6.0 and absf(x) > run.road_half_width + 0.1 and uv[i].y == Section.Finish.ASPHALT:
+					edges[signf(x)] = absf(x)
+			_check(edges.size() == 1 and edges.get(float(side), 0.0) > absf(offset) + 1.4,
+				"Le bitume rejoint le quai uniquement du côté desservi")
+			_check(Grid.road_height(offset, z, run) == 0.0 and Grid.road_height(-offset, z, run) < 0.0
+				and Grid.road_height(offset, z - 30.0, run) < 0.0, "Les roues suivent la desserte et les accotements")
 			section.free()
 
 

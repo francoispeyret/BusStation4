@@ -16,6 +16,10 @@ const GROUND_Y := Terrain.GROUND_Y
 const VERGE_Y := -0.015
 const SHOULDER_Y := -0.030
 const MEDIAN_Y := 0.16
+# Desserte du quai depuis la voie extérieure, y compris en coopération.
+const BAY_WIDTH := 3.0
+const BAY_PLATEAU := 9.0
+const BAY_END := 22.0
 
 static var bands := PackedFloat64Array()
 static var _jitter := PackedFloat64Array()
@@ -256,7 +260,24 @@ func _paving_height(x: float, z: float, biome: String, center: float) -> float:
 				return Village.WALK_TOP
 	if not median_rows.is_empty() and lateral <= Median.DRIVABLE_EDGE and lateral <= drivable_edge(z):
 		return road_height(x - center, z, run)
+	if lateral > run.road_half_width and _on_stop_bay(x - center, z, biome, run):
+		return 0.0
 	return _road_strip_height(lateral, biome, run)
+
+static func bay_width(distance: float) -> float:
+	return BAY_WIDTH * (1.0 - smoothstep(BAY_PLATEAU, BAY_END, absf(distance)))
+
+static func _on_stop_bay(offset: float, z: float, biome: String, course) -> bool:
+	if biome in ["city", "village", "bridge"] or absf(offset) > course.road_half_width + BAY_WIDTH:
+		return false
+	var lap := Terrain.lap_at(z)
+	var delta := z - Road.stop_z(lap)
+	if absf(delta) > BAY_END + STEP or signf(offset) != course.stop_side(lap):
+		return false
+	# Interpoler les mêmes deux rangées que le ruban de bitume.
+	var local := fposmod(z, STEP)
+	var width := lerpf(bay_width(delta - local), bay_width(delta - local + STEP), local / STEP)
+	return absf(offset) <= course.road_half_width + width
 
 static func _road_strip_height(lateral: float, biome: String, course) -> float:
 	if lateral <= course.road_half_width or biome == "city":
@@ -284,7 +305,10 @@ static func road_height(offset: float, z: float, course) -> float:
 	var split := Toll.fork(z - course.toll_z_at(z))
 	if split > 0.0:
 		return 0.0 if lateral <= course.road_half_width + split * Toll.WIDENING else -0.02
-	var strip := _road_strip_height(lateral, Terrain.biome_at(z, course), course)
+	var biome := Terrain.biome_at(z, course)
+	if _on_stop_bay(offset, z, biome, course):
+		return 0.0
+	var strip := _road_strip_height(lateral, biome, course)
 	return strip if strip != -INF else GROUND_Y + Terrain.height_at(offset, z, course)
 
 static func _on_face(point: Vector2, a: Vector3, b: Vector3, c: Vector3) -> float:

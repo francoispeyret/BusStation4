@@ -96,6 +96,16 @@ func _road(a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 	if not soft:
 		_strip(a, b, -verge, verge, TerrainGrid.VERGE_Y, Terrain.VERGE[theme], Finish.OIL)
 	_strip(a, b, -edge, edge, 0, _asphalt(theme, z), Finish.ASPHALT)
+	# Relier la voie au quai sur l’accotement. Les trottoirs de ville et du
+	# village et le tablier du pont ont déjà leur propre revêtement.
+	if theme != "bridge":
+		var marker := Terrain.lap_at(z)
+		var stop := Road.stop_z(marker)
+		if from < stop + TerrainGrid.BAY_END and to > stop - TerrainGrid.BAY_END:
+			var side: int = run.stop_side(marker)
+			var widths := Vector2(TerrainGrid.bay_width(from - stop), TerrainGrid.bay_width(to - stop))
+			var border := Vector2.ONE * side * edge
+			_tapered_strip(a, b, border, border + side * widths, Vector2.ZERO, _asphalt(theme, z), Finish.ASPHALT)
 	if theme == "bridge":
 		var outer := BRIDGE_EDGE + edge - Road.ROAD_HALF_WIDTH
 		_surface.set_normal(Vector3.DOWN)
@@ -115,9 +125,10 @@ func _road(a: Vector3, b: Vector3, from: float, to: float, run) -> void:
 			_long_face(a, b, deck_edge, -0.017, BRIDGE_UNDERSIDE, BRIDGE_DECK.darkened(0.18), side)
 			# Le quai élargit le tablier sur la rive desservie.
 			var lap := Terrain.lap_at(z)
-			var rail_clearance := BusStop.PLATFORM_HALF_LENGTH + (to - from) * 0.5
-			if absf(z - Road.stop_z(lap)) < rail_clearance and side == run.stop_side(lap):
-				continue
+			if side == run.stop_side(lap):
+				var span := BusStop.platform_span(Road.stop_z(lap), side)
+				if from < span.y and to > span.x:
+					continue
 			for rail in RAILS:
 				var u: float = side * (rail[0] + Road.LANE_WIDTH + widening)
 				var v: float = side * (rail[1] + Road.LANE_WIDTH + widening)

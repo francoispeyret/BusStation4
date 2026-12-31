@@ -2,6 +2,9 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_add;
 
 #include "res://view/paint_light.gdshaderinc"
+#include "res://view/biomes/course_projection.gdshaderinc"
+
+uniform bool on_course = false;
 
 global uniform float fixture_light;
 uniform float opacity = 0.0;
@@ -12,6 +15,11 @@ varying vec3 pane_normal;
 void vertex() {
 	pane_point = VERTEX;
 	pane_normal = NORMAL;
+	// Les abribus suivent le dénivelé visuel de la chaussée, les vitres de cabine restent locales.
+	if (on_course) {
+		vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		VERTEX.y -= course_drop(world, MAIN_CAM_INV_VIEW_MATRIX);
+	}
 }
 
 void fragment() {
@@ -29,4 +37,8 @@ void fragment() {
 	// Le ciel provient déjà d’une couleur source, seule l’ampoule est additive.
 	ALBEDO = reflection.rgb * band * 0.37 + reflected_energy(cabin);
 	ALPHA = opacity;
+	if (on_course) {
+		ALBEDO += reflection.rgb * 0.11 * (1.0 - 0.8 * fixture_light);
+		ALPHA *= 1.0 - course_fog(VERTEX).a;
+	}
 }

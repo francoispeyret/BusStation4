@@ -5,6 +5,8 @@ const Road = Run.Road
 const Audio = preload("res://audio/arcade_audio.gd")
 const Section = preload("res://view/biomes/road_section.gd")
 const Passenger := preload("res://view/passenger.gd")
+const Wildlife := preload("res://view/biomes/wildlife_models.gd")
+const SkeletonCheck := preload("res://tests/skeleton_check.gd")
 const FRAME := 1.0 / 60.0
 
 var arcade: Node
@@ -61,9 +63,16 @@ func _check_platform(lap: int, section: Section) -> void:
 		var along := run.road_z - point.z
 		var offset := side * (point.x - Road.road_x(along)) - Road.STOP_LANE * Road.LANE_WIDTH
 		rows[roundi(point.z * 1000)] = true
-		edge_error = maxf(edge_error, minf(absf(offset - 1.6), absf(offset - 5.2)))
+		# Au fond, c’est le plus extérieur des deux bords (courbe ou tangente) qui porte le toit.
+		var outer := minf(offset, side * stop.to_local(point).x)
+		edge_error = maxf(edge_error, minf(absf(offset - 1.6), absf(outer - 5.2)))
 		top = maxf(top, point.y)
 	_check(rows.size() > 2 and edge_error < 0.001, "Les bords du quai suivent le virage au tour %d" % lap)
+	var stripe := stop.get_node("CurbStripe") as MeshInstance3D
+	for vertex: Vector3 in stripe.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		var point := stripe.global_transform * vertex
+		var offset := side * (point.x - Road.road_x(run.road_z - point.z)) - Road.STOP_LANE * Road.LANE_WIDTH
+		_check(absf(absf(offset - 1.82) - 0.075) < 0.001, "La bande jaune suit la route au tour %d" % lap)
 	_check(is_equal_approx(top, stop.CURB_HEIGHT), "Le quai conserve sa hauteur avant la projection")
 	var road_paint := section.mesh.surface_get_material(0) as ShaderMaterial
 	var course_include := '#include "res://view/biomes/course_paint.gdshaderinc"'
@@ -86,18 +95,89 @@ func _check_passenger(rider: Passenger, side: int) -> void:
 		and knee >= 0, "Le corps est relié au squelette de marche")
 	if knee < 0:
 		return
-	var bounds := rider.body.mesh.get_aabb()
-	_check(absf(bounds.position.y) < 0.002 and bounds.end.y < 2.5, "Pieds au sol et tête sous l'abri")
-	rider.pose(run.time, side, rider.step_length, false)
-	var stance := rig.get_bone_pose_rotation(knee)
-	rider.pose(run.time, side, rider.step_length * 2.0, false)
-	var swing := rig.get_bone_pose_rotation(knee)
-	_check(stance.angle_to(swing) > 0.3, "Le genou se plie pendant le retour du pied")
-	rider.pose(run.time, side, rider.step_length * 2.0, true)
-	_check(stance.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Pas de flexion en animations réduites")
-	rider.pose(run.time, side, rider.step_length * 2.0, false)
-	_check(swing.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Même pose à distance égale")
+	rider.pose(run.time, side, 0.0, true)
+	var rest := rig.get_bone_pose_rotation(knee)
+	var flexion := 0.0
+	for i in 16:
+		var distance := 0.1 * (i + 1)
+		rider.pose(run.time, side, distance, false)
+		var bounds := SkeletonCheck.bounds(rider.body, rig, Transform3D.IDENTITY)
+		_check(absf(bounds.position.y) < 0.02 and bounds.end.y < 2.5, "Pieds au sol et tête sous l’abri")
+		var walking := rig.get_bone_pose_rotation(knee)
+		flexion = maxf(flexion, rest.angle_to(walking))
+		rider.pose(run.time, side, distance, true)
+		_check(rest.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Pas de flexion en animations réduites")
+		rider.pose(run.time, side, distance, false)
+		_check(walking.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Même pose à distance égale")
+	_check(flexion > 0.3, "Le genou se plie pendant le retour du pied")
 	rider.pose(run.time, side, 0.0, false)
+
+
+func _supported(deck: MeshInstance3D, point: Vector3) -> bool:
+	var local := deck.to_local(point)
+	var faces := deck.mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		if Geometry3D.segment_intersects_triangle(local + Vector3.UP * 0.02, local - Vector3.UP * 0.02,
+				faces[i], faces[i + 1], faces[i + 2]) != null:
+			return true
+	return false
+
+
+func _check_shelters() -> void:
+	var sample := Run.new()
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	var meshes := {}
+	# Deux virages prononcés, à gauche au tour 26 et à droite au tour 12.
+	sample.start(21)
+	for biome: String in Run.BIOMES:
+		for side in [-1, 1]:
+			var lap := 26 if side < 0 else 12
+			var stop_z := Road.stop_z(lap)
+			var route := []
+			route.resize(lap)
+			route.fill(biome)
+			sample.set_route(route)
+			var stop := Section.BusStop.new()
+			stop.build(sample, lap, int(stop_z))
+			root.add_child(stop)
+			var shelter := stop.get_node("Shelter") as MeshInstance3D
+			var lamps := shelter.get_node("Fixtures") as MeshInstance3D
+			var material := lamps.material_override as ShaderMaterial
+			_check(shelter.mesh.resource_name == biome, "Choix de l’abri pour " + biome)
+			_check(is_equal_approx(shelter.basis.z.x, -float(side)), "Façade vers la route pour " + biome)
+			var tangent := Vector3(Road.road_slope(stop_z), 0.0, -1.0).normalized()
+			_check(is_equal_approx(absf(shelter.global_basis.x.dot(tangent)), 1.0), "Abri parallèle à la route pour " + biome)
+			var bounds := shelter.transform * shelter.mesh.get_aabb()
+			var deck := stop.get_node("Platform") as MeshInstance3D
+			for x in [bounds.position.x, bounds.end.x]:
+				for z in [bounds.position.z, bounds.end.z]:
+					_check(_supported(deck, stop.to_global(Vector3(x, stop.CURB_HEIGHT, z))),
+						"L’abri de %s repose entièrement sur le quai au tour %d" % [biome, lap])
+			if biome == "bridge":
+				var span := Section.BusStop.platform_span(stop_z, side)
+				var extent := deck.mesh.get_aabb()
+				_check(absf(span.x - stop_z + extent.end.z) < 0.005
+					and absf(span.y - stop_z + extent.position.z) < 0.005, "Garde-corps dégagés aux deux extrémités")
+			_check(absf(bounds.position.y - stop.CURB_HEIGHT) < 0.01
+				and bounds.position.z > -stop.PLATFORM_HALF_LENGTH and bounds.end.z < 0.5
+				and maxf(absf(bounds.position.x), absf(bounds.end.x)) < 5.2
+				and minf(absf(bounds.position.x), absf(bounds.end.x)) > 2.65, "Emprise de l’abri pour " + biome)
+			_check(shelter.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2] != null,
+				"Pigments préparés pour " + biome)
+			_check(lamps.mesh.get_aabb().end.y > 1.8 and material.get_shader_parameter("luminous")
+				and not material.get_shader_parameter("always_lit"), "Éclairage commandé par le ciel pour " + biome)
+			for light in [0.0, 1.0]:
+				stop.animate(sample, {"camera": camera, "night": light, "reduced_motion": false})
+				_check(stop._lamp.visible == (light > 0) and stop._lamp.light_energy >= light,
+					"Éclairage du quai pour " + biome)
+			if side < 0:
+				_check(not meshes.has(shelter.mesh), "Chaque biome a son abri")
+				meshes[shelter.mesh] = true
+			else:
+				_check(meshes.has(shelter.mesh), "Maillage commun aux deux côtés de la route")
+			stop.free()
+	camera.free()
 
 
 func _check_profiles() -> void:
@@ -106,11 +186,22 @@ func _check_profiles() -> void:
 		var group := run.passengers.waiting(run.course_seed, lap, run.stop_passengers(lap))
 		for profile in group:
 			seen[profile] = true
-	_check(seen.size() == Passenger.MODELS.size(), "Tous les profils se présentent au fil des arrêts")
+	_check(seen.size() == Wildlife.WALKERS.size(), "Tous les piétons se présentent au fil des arrêts")
 	var sizes := {}
-	for profile in Passenger.MODELS.size():
+	for profile in Run.Passengers.Profile.size():
 		var rider := Passenger.new(profile)
 		root.add_child(rider)
+		var name := String(Run.Passengers.Profile.find_key(profile)).to_lower()
+		if profile == Run.Passengers.Profile.CITY:
+			name = "walker2"
+		var walker := Passenger.WALKER_PROFILES.find(profile)
+		var street := Wildlife.instantiate("walker%d" % walker)
+		var body := Wildlife.body_of(street)
+		_check(street.scene_file_path.get_file() == name + ".glb" and rider.body.mesh == body.mesh
+			and rider.body.material_override == body.material_override
+			and rider.body.material_override.get_shader_parameter("albedo_texture") != null,
+			"Même personnage et même texture sur le trottoir et au quai pour " + name)
+		street.free()
 		_check_passenger(rider, 1)
 		sizes[rider.body.mesh] = rider.body.mesh.get_aabb().size.y
 		rider.free()
@@ -272,6 +363,7 @@ func _test() -> void:
 	run = arcade.run
 	# Le premier quai est à gauche avec trois voyageurs, le troisième à droite avec un.
 	run.start(16)
+	_check_shelters()
 	_check_profiles()
 	_check_doors()
 	run.event_happened.connect(func(kind: String, _points: int):

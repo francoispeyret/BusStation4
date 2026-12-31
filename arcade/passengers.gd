@@ -1,7 +1,8 @@
 extends RefCounted
 ## Une seule file au quai, y compris lorsque deux bus partagent le trajet.
 
-enum Profile { CITY, COAST, SUN, LINA, KENJI, MAYA, OMAR, INES, NOAH, AMA, LUCIA, RAVI }
+# Les sauvegardes mémorisent ces indices, y compris au milieu d’un embarquement.
+enum Profile { CITY, COAST, SUN, LINA, KENJI, MAYA, OMAR, INES, NOAH, AMA, LUCIA, RAVI, SAKURA, JADE, STELLA }
 const GROUP_MAX := 3
 const STAY_MAX := 2
 const DOOR_SECONDS := 0.225

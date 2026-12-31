@@ -72,7 +72,7 @@ func _load_game() -> PackedScene:
 	var resources: Array[Resource] = []
 	var files := ["res://assets/surfer-rig.glb", "res://assets/alien-tourist.glb", "res://assets/profiles/drivers.png"]
 	for pattern: String in ["giants/*.glb", "skies/*.png", "pickups/*.webp", "inhabitants/*.glb",
-			"road_creatures/*.glb", "bosses/*.glb", "passenger-*.glb", "*-boss-portrait.png", "*-wheels.png", "*-stickers.png"]:
+			"road_creatures/*.glb", "bosses/*.glb", "*-boss-portrait.png", "*-wheels.png", "*-stickers.png"]:
 		var directory := "res://assets".path_join(pattern.get_base_dir())
 		for file in ResourceLoader.list_directory(directory):
 			if file.match(pattern.get_file()):
