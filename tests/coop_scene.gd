@@ -408,6 +408,7 @@ func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
 	game.set_physics_process(false)
 	var hud: Control = game.get_node("%HUD")
 	var coop := game.get_node("%CoopHUD")
+	var speed: Control = game.get_node("%Speed")
 	var left: Control = coop._lives[0]
 	var right: Control = coop._lives[1]
 	var left_score: Label = coop._scores[0]
@@ -422,6 +423,11 @@ func _verify_health_hud(game: Node, first: Run, second: Run) -> void:
 		await process_frame
 		var bounds := hud.get_global_rect()
 		var center := bounds.get_center()
+		game._refresh_hud(first, 0.0)
+		var dial := speed.get_global_rect()
+		_check(speed.is_visible_in_tree() and absf(dial.get_center().x - center.x) < 1.0
+			and not coop._effects[0].get_global_rect().intersects(dial)
+			and not coop._effects[1].get_global_rect().intersects(dial), "Les messages de chaque pilote dégagent le cadran commun")
 		var left_slots := _heart_slots(left)
 		var right_slots := _heart_slots(right)
 		var left_score_rect := left_score.get_global_rect()

@@ -206,12 +206,19 @@ func check_hud_layout(arcade: Node) -> void:
 	var life: Control = arcade.get_node("%Life")
 	var combo: Combo = arcade.get_node("%Combo")
 	var readings := arcade.get_node("%Readings")
+	var speed := arcade.get_node("%Speed")
 	var combo_before: int = arcade.run.combo_hundredths
 	var time_before: float = arcade.run.time
 	var metres_before: float = arcade.run.distance
-	_check(arcade.get_node_or_null("%Tour") == null and arcade.get_node_or_null("%Pause") == null
-		and not arcade.get_node("%DriverControls").has_node("Buttons") and not arcade.has_node("%Speed"),
-		"La route reste dégagée, sans tour, cadran ni commandes tactiles")
+	_check(arcade.get_node_or_null("%Pause") == null and not arcade.get_node("%DriverControls").has_node("Buttons"),
+		"La route reste dégagée, sans commandes tactiles")
+	var original_speed: float = arcade.run.speed
+	arcade.run.speed = 84.0
+	arcade.run.distance = 6420.0
+	arcade._refresh_hud(arcade.run, 0.0)
+	_check("Tour 01 · 6,42 km · Difficulté 5 %" in readings.accessibility_name and speed.accessibility_name == "84 km/h",
+		"Tour, distance, difficulté et vitesse réelle dès le départ")
+	arcade.run.speed = original_speed
 	for sample in [[0, "0", "m"], [999, "999", "m"], [1000, "1,00", "km"], [9999, "9,99", "km"]]:
 		arcade.run.distance = sample[0]
 		arcade._refresh_hud(arcade.run, 0.0)
@@ -232,16 +239,20 @@ func check_hud_layout(arcade: Node) -> void:
 		var hud: Rect2 = arcade.get_node("%HUD").get_global_rect()
 		var message := notice.get_global_rect()
 		var hearts := life.get_global_rect()
+		var dial: Rect2 = speed.get_global_rect()
 		var combo_rect := combo.get_global_rect()
 		_check(notice.is_visible_in_tree() and hud.encloses(message) and not message.intersects(combo_rect)
 			and message.end.y < hud.get_center().y, "Annonce en haut, à l’écart du combo à %s" % window_size)
-		_check(life.is_visible_in_tree() and hud.encloses(hearts) and hearts.end.y > hud.end.y * 0.9 and
-			absf(hearts.get_center().x - hud.get_center().x) <= 0.5, "Cœurs centrés en bas à %s" % window_size)
+		_check(speed.is_visible_in_tree() and hud.encloses(dial) and dial.end.x < hearts.position.x
+			and dial.end.y > hud.end.y * 0.9, "Cadran à gauche des cœurs à %s" % window_size)
+		_check(life.is_visible_in_tree() and hud.encloses(hearts) and hearts.end.y > hud.end.y * 0.9
+			and hearts.end.x < hud.get_center().x, "Cœurs en bas à gauche à %s" % window_size)
 		_check(combo.is_visible_in_tree() and hud.encloses(combo_rect) and combo_rect.position.x > hud.get_center().x
-			and combo_rect.end.y < hud.get_center().y, "Combo en haut à droite à %s" % window_size)
+			and combo_rect.position.y > hud.end.y * 0.85, "Combo en bas à droite à %s" % window_size)
+		_check(message.position.y > 105.0 * readings.scale.y, "Annonce sous les statistiques à %s" % window_size)
 		var fps: Label = arcade.get_node("%FpsCounter")
 		_check(fps.is_visible_in_tree() and fps.text.ends_with(" FPS") and hud.encloses(fps.get_global_rect())
-			and not fps.get_global_rect().intersects(hearts), "FPS à l’écart des cœurs à %s" % window_size)
+			and not fps.get_global_rect().intersects(combo_rect), "FPS à l’écart du combo à %s" % window_size)
 	notice.advance(2.8)
 	_check(notice.text == "Turbo · +100 pts", "Le bonus suit la notification plus longue")
 	notice.reset_notices()

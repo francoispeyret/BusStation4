@@ -1,57 +1,74 @@
-extends "res://ui/pixel_draw.gd"
-## Les mesures changent moins souvent que la simulation, surtout après le premier kilomètre.
+extends "res://ui/arcade/hud_draw.gd"
+## Indicateurs communs de course et total individuel en solo.
+
+const Run := preload("res://arcade/run.gd")
+const FLAG := preload("res://ui/icons/hud/drapeau.svg")
+const ARM := preload("res://ui/icons/hud/bras-muscle.svg")
 
 var fps := ""
 var score := ""
 var distance := ""
 var unit := ""
+var lap := 0
+var difficulty := 0
 var _pulse := 0.0
-var _progress := 0.0
 var _coop := false
 var _benchmark := ""
+var _shade := GradientTexture2D.new()
 
 
-func refresh(points: String, metres: float, coop: bool, benchmark: String, pulse := 0.0) -> void:
-	var m := maxi(0, floori(metres))
+func _ready() -> void:
+	# Ombre douce sur le ciel pour garder la rangée lisible à contre-jour.
+	_shade.gradient = Gradient.new()
+	_shade.gradient.colors = PackedColorArray([Color("03192399"), Color("03192300")])
+	_shade.fill = GradientTexture2D.FILL_RADIAL
+	_shade.fill_from = Vector2(0.5, 0.0)
+	_shade.fill_to = Vector2(1.0, 0.0)
+
+
+func refresh(points: String, state: Run, coop: bool, benchmark: String, pulse := 0.0) -> void:
+	var m := maxi(0, floori(state.distance))
 	var next_unit := "m" if m < 1000 else "km"
 	var value := str(m) if m < 1000 else ("%d,%02d" % [floori(m / 1000.0), floori(m / 10.0) % 100])
-	var progress := ceilf((m % 1000) / 125.0) / 8.0
 	if score == points and distance == value and unit == next_unit and _coop == coop \
-			and _progress == progress and _benchmark == benchmark and _pulse == pulse:
+			and lap == state.lap and difficulty == state.difficulty_percent and _benchmark == benchmark and _pulse == pulse:
 		return
 	score = points
 	distance = value
 	unit = next_unit
+	lap = state.lap
+	difficulty = state.difficulty_percent
 	_pulse = pulse
-	_progress = progress
 	_coop = coop
 	_benchmark = benchmark
 	accessibility_name = benchmark if not benchmark.is_empty() else (
-		("" if coop else score + " pts · ") + distance + " " + unit)
+		"Tour %02d · %s %s · Difficulté %d %%" % [lap, distance, unit, difficulty] + ("" if coop else " · " + score + " pts"))
 	queue_redraw()
 
 
 func _draw() -> void:
-	var right := size.x * 0.5 - 32
-	var bottom := size.y * 0.5
 	if not _benchmark.is_empty():
-		_draw_benchmark(bottom)
-	elif _coop:
-		var center := size.x * 0.25
-		txt(distance + " " + unit, center, bottom - 69, 35, 700, PAPER, "c", -1, 150)
-		bar(center - 60, bottom - 44, 120, 8, _progress, MINT, 8)
-	else:
-		var pivot := Vector2(right * 2.0, 104.0)
+		_draw_benchmark(size.y * 0.5)
+		return
+	draw_set_transform(Vector2(size.x * 0.5, 0))
+	draw_texture_rect(_shade, Rect2(Vector2(-462, 0) * UNIT, Vector2(924, 212) * UNIT), false)
+	# Les grands nombres s’allongent vers les bords pour préserver le kilométrage.
+	var lap_text := "%02d" % lap
+	var extra := mini(2, lap_text.length() - 2) * 8
+	_stat(FLAG, -176 - 2 * extra, lap_text, -131 - extra)
+	number(distance + " " + unit, Vector2(-11, 40), 29, 163)
+	_stat(ARM, 117, "%d %%" % difficulty, 186 if difficulty >= 100 else 178)
+	if not _coop:
 		var stretch := Vector2(1.0 + 0.093 * _pulse, 1.0 + 0.136 * _pulse)
-		draw_set_transform(pivot * (Vector2.ONE - stretch), 0.0, stretch)
-		var color := PAPER.lerp(GOLD, 0.86 * _pulse)
-		txt(score, right - width("pts", 400, 43) - 9, 52, 58, 700, color, "r", 7, 490)
-		txt("pts", right, 53, 43, 400, PAPER, "r", 5.5)
-		draw_set_transform(Vector2.ZERO)
-		var metres_width: float = width(distance, 700, 45)
-		txt(distance, 32, bottom - 66, 45, 700, PAPER, "l", 4)
-		txt(unit, 40 + metres_width, bottom - 63, 37.5, 400, PAPER, "l", 3.5)
-		bar(32, bottom - 42.5, 8 + metres_width + width(unit, 400, 37.5), 8, _progress, MINT, 8)
+		draw_set_transform(size - Vector2(141, 108) * UNIT, deg_to_rad(-1.5), stretch)
+		number(score.replace(" ", " ") + " pts", Vector2(0, 15), 43, 243, CREAM.lerp(GOLD, 0.86 * _pulse))
+
+
+func _stat(icon: Texture2D, x: float, value: String, label_x: float) -> void:
+	var rect := Rect2(Vector2(x - 19.5, 10.5) * UNIT, Vector2.ONE * 39 * UNIT)
+	draw_texture_rect(icon, Rect2(rect.position + Vector2(0, 4), rect.size), false, SHADOW)
+	draw_texture_rect(icon, rect, false)
+	number(value, Vector2(label_x, 40), 29, 2 * (label_x - x - 24))
 
 
 func _draw_benchmark(bottom: float) -> void:
