@@ -6,6 +6,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 global uniform float scenery_wind_time;
 global uniform float fixture_light;
 uniform int kind = 0;
+instance uniform float volcano_presence = 1.0;
 varying float strength;
 varying vec3 tint;
 
@@ -28,6 +29,8 @@ void vertex() {
 		size = height * (0.16 + age * (0.32 + 0.26 * noise)) * (crater ? 1.65 : 1.0);
 		strength = (crater ? 0.40 : 0.36) * (1.0 - smoothstep(0.27, 1.0, age)) * smoothstep(0.0, 0.08, age);
 		if (crater) {
+			// Les volutes se superposent au-dessus du cratère.
+			strength *= volcano_presence * volcano_presence;
 			tint = mix(vec3(1.0, 0.49, 0.28), vec3(0.55, 0.47, 0.75), age);
 		}
 	} else {

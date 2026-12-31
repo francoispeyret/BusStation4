@@ -70,7 +70,6 @@ func _ready() -> void:
 	_road_paint.shader = preload("res://view/biomes/road_paint.gdshader")
 	add_child(_stage)
 	add_child(_volcano)
-	get_viewport().size_changed.connect(_volcano.frame.bind(_road_paint, _stage.camera))
 	_stage.daylight.water_paint = _road_paint
 	_stage.daylight.cloud_shafts_enabled = _detail > 0
 	add_child(_effects)
@@ -354,7 +353,7 @@ func render_run(run, showroom := false) -> void:
 		next = INTRO_REAR_CHUNK
 	_prepare_next_section(run, next)
 	_stage.render_run(run, showroom)
-	_volcano.sample(run, _road_paint, _stage.camera)
+	_volcano.sample(run, _road_paint)
 	_props.set_night(_stage.night)
 	_toll_plaza.render_run(run, _stage, showroom)
 	for index: int in _chunks:
