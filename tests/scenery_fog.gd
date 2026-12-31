@@ -11,7 +11,7 @@ const Passenger := preload("res://view/passenger.gd")
 const PAINT := preload("res://view/biomes/course_paint.tres")
 const SIZE := Vector2i(480, 120)
 const WIDTH := 16.0
-const ROAD := [&"obstacle", &"branche", &"voyageur"]
+const ROAD := [&"obstacle", &"branche"]
 var _failed := false
 
 
@@ -103,7 +103,7 @@ func _check_fog(view: SubViewport, panels: Node3D, camera: Camera3D, light: Dayl
 		var dark := await _capture(view, panels, camera)
 		if distance == 12.0:
 			for key in dark:
-				if String(key).begins_with("walker"):
+				if key == &"voyageur" or String(key).begins_with("walker"):
 					_check(dark[key].get_luminance() < 0.01, "%s émet de la lumière sans éclairage." % key)
 		RenderingServer.global_shader_parameter_set(&"landscape_haze", Vector4(1, 1, 1, 0.07))
 		var bright := await _capture(view, panels, camera)
@@ -157,7 +157,9 @@ func _panels() -> Node3D:
 	var passenger := Passenger.new(0)
 	materials.obstacle = obstacle.material_override
 	materials.branche = branch.material_override
-	materials.voyageur = passenger.body.material_override
+	var passenger_paint := passenger.body.material_override.duplicate() as ShaderMaterial
+	passenger_paint.set_shader_parameter(&"albedo_texture", null)
+	materials.voyageur = passenger_paint
 	obstacle.free()
 	branch.free()
 	passenger.free()

@@ -5,6 +5,8 @@ const Road = Run.Road
 const Audio = preload("res://audio/arcade_audio.gd")
 const Section = preload("res://view/biomes/road_section.gd")
 const Passenger := preload("res://view/passenger.gd")
+const Wildlife := preload("res://view/biomes/wildlife_models.gd")
+const SkeletonCheck := preload("res://tests/skeleton_check.gd")
 const FRAME := 1.0 / 60.0
 
 var arcade: Node
@@ -93,17 +95,21 @@ func _check_passenger(rider: Passenger, side: int) -> void:
 		and knee >= 0, "Le corps est relié au squelette de marche")
 	if knee < 0:
 		return
-	var bounds := rider.body.mesh.get_aabb()
-	_check(absf(bounds.position.y) < 0.002 and bounds.end.y < 2.5, "Pieds au sol et tête sous l'abri")
-	rider.pose(run.time, side, rider.step_length, false)
-	var stance := rig.get_bone_pose_rotation(knee)
-	rider.pose(run.time, side, rider.step_length * 2.0, false)
-	var swing := rig.get_bone_pose_rotation(knee)
-	_check(stance.angle_to(swing) > 0.3, "Le genou se plie pendant le retour du pied")
-	rider.pose(run.time, side, rider.step_length * 2.0, true)
-	_check(stance.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Pas de flexion en animations réduites")
-	rider.pose(run.time, side, rider.step_length * 2.0, false)
-	_check(swing.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Même pose à distance égale")
+	rider.pose(run.time, side, 0.0, true)
+	var rest := rig.get_bone_pose_rotation(knee)
+	var flexion := 0.0
+	for i in 16:
+		var distance := 0.1 * (i + 1)
+		rider.pose(run.time, side, distance, false)
+		var bounds := SkeletonCheck.bounds(rider.body, rig, Transform3D.IDENTITY)
+		_check(absf(bounds.position.y) < 0.02 and bounds.end.y < 2.5, "Pieds au sol et tête sous l’abri")
+		var walking := rig.get_bone_pose_rotation(knee)
+		flexion = maxf(flexion, rest.angle_to(walking))
+		rider.pose(run.time, side, distance, true)
+		_check(rest.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Pas de flexion en animations réduites")
+		rider.pose(run.time, side, distance, false)
+		_check(walking.is_equal_approx(rig.get_bone_pose_rotation(knee)), "Même pose à distance égale")
+	_check(flexion > 0.3, "Le genou se plie pendant le retour du pied")
 	rider.pose(run.time, side, 0.0, false)
 
 
@@ -180,11 +186,22 @@ func _check_profiles() -> void:
 		var group := run.passengers.waiting(run.course_seed, lap, run.stop_passengers(lap))
 		for profile in group:
 			seen[profile] = true
-	_check(seen.size() == Passenger.MODELS.size(), "Tous les profils se présentent au fil des arrêts")
+	_check(seen.size() == Wildlife.WALKERS.size(), "Tous les piétons se présentent au fil des arrêts")
 	var sizes := {}
-	for profile in Passenger.MODELS.size():
+	for profile in Run.Passengers.Profile.size():
 		var rider := Passenger.new(profile)
 		root.add_child(rider)
+		var name := String(Run.Passengers.Profile.find_key(profile)).to_lower()
+		if profile == Run.Passengers.Profile.CITY:
+			name = "walker2"
+		var walker := Passenger.WALKER_PROFILES.find(profile)
+		var street := Wildlife.instantiate("walker%d" % walker)
+		var body := Wildlife.body_of(street)
+		_check(street.scene_file_path.get_file() == name + ".glb" and rider.body.mesh == body.mesh
+			and rider.body.material_override == body.material_override
+			and rider.body.material_override.get_shader_parameter("albedo_texture") != null,
+			"Même personnage et même texture sur le trottoir et au quai pour " + name)
+		street.free()
 		_check_passenger(rider, 1)
 		sizes[rider.body.mesh] = rider.body.mesh.get_aabb().size.y
 		rider.free()
