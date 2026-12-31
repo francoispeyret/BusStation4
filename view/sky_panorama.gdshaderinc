@@ -72,15 +72,16 @@ vec3 panorama_color(sampler2D source, float heading, float latitude, float blur,
 		// Diffuser les couleurs du bord haut jusqu'au zénith avec les mipmaps.
 		blur += 6.0 * (1.0 - smoothstep(0.0, 0.02, uv.y)) + 4.0 * smoothstep(0.45, 0.88, latitude);
 	}
-	vec3 color;
+	// Calculer les dérivées de texture sur les deux côtés du raccord, avant
+	// la branche. Sinon le niveau de mipmap peut sauter sur une colonne.
+	vec3 color = texture(source, uv, blur).rgb;
 	float edge = min(uv.x, 1.0 - uv.x);
 	if (edge < 0.035) {
 		// Éviter un niveau de mipmap trop flou au saut de longitude.
-		color = textureLod(source, uv, blur).rgb;
+		vec3 border = textureLod(source, uv, blur).rgb;
 		vec3 opposite = textureLod(source, vec2(1.0 - uv.x, uv.y), blur).rgb;
-		color = mix(0.5 * (color + opposite), color, smoothstep(0.0, 0.035, edge));
-	} else {
-		color = texture(source, uv, blur).rgb;
+		border = mix(0.5 * (border + opposite), border, smoothstep(0.0, 0.035, edge));
+		color = mix(border, color, smoothstep(0.02, 0.035, edge));
 	}
 	if (starry) {
 		// Réserver aux voiles nocturnes assez de lumière pour que le fondu
