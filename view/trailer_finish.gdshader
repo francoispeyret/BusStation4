@@ -12,8 +12,8 @@ uniform float blur = 0.0;
 uniform float glow = 0.0;
 uniform vec3 flare = vec3(0.0);
 uniform float title_time = -1.0;
-uniform sampler2D ticket : source_color, filter_linear, repeat_disable;
-uniform vec3 ticket_pose;
+uniform sampler2D ticket : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D release_mark : source_color, filter_linear_mipmap, repeat_disable;
 
 float bell(float x) {
 	float v = 1.0 + x * x * 0.125;
@@ -56,33 +56,59 @@ float sparks(vec2 pixel, float t, float halo) {
 	return light * exp(-1.35 * dot(delta, delta) / (radius * radius));
 }
 
-vec3 title(vec2 uv) {
+// Papier du jeu et deux mentions sur des lignes indépendantes de la même texture.
+float release_alpha(vec2 pixel, float line, float scale, float resolution) {
+	vec2 at = pixel / scale + vec2(384.0, line);
+	if (at.x < 0.0 || at.x >= 768.0 || abs(at.y - line) >= 55.0) {
+		return 0.0;
+	}
+	return textureLod(release_mark, at / vec2(768.0, 224.0), log2(2.0 * resolution / scale)).a;
+}
+
+vec3 title(vec2 uv, float resolution) {
 	float t = title_time;
-	vec2 pixel = uv * FRAME - 0.5;
-	vec2 d = pixel - vec2(959.5, ticket_pose.z);
-	vec2 pos = vec2(dot(d, ticket_pose.xy), d.y * ticket_pose.x - d.x * ticket_pose.y) + TICKET_SIZE * 0.5;
-	vec2 shadow = max(abs(pos - vec2(1086.0, 402.0)) - vec2(961.0, 187.0), vec2(0.0)) / vec2(134.0, 129.0);
-	vec2 p = uv * 2.0 - vec2(1.0, 0.895);
-	float back = exp(-1.61 * p.x * p.x - 1.87 * p.y * p.y);
-	float halo = exp(-3.9 * t);
-	vec3 color = vec3(3.2, 9.5, 16.3) + vec3(13.0, 39.0, 48.0) * back * (0.97 + 0.07 * t);
-	color += vec3(27.0, 18.0, 8.0) * back * bell((d.y + 136.0) / 128.0) * (0.21 + halo);
-	color += vec3(43.0, 41.0, 30.0) * halo;
-	color *= 1.0 - 0.46 * bell(shadow.x) * bell(shadow.y);
-	if (pos.x >= 0.0 && pos.x < 2171.0 && pos.y >= 110.0 && pos.y < 610.0) {
-		vec4 stamp = textureLod(ticket, (pos + 0.5) / TICKET_SIZE, 0.0);
+	vec2 pixel = uv * FRAME;
+	// Les accords de la coda sont espacés de 1,33 s.
+	float announce = smoothstep(1.23, 1.56, t);
+	float platform = smoothstep(2.545, 2.88, t);
+	float rise = smoothstep(0.73, 1.43, t);
+	float entry = exp(-8.0 * t);
+	float close = bell((t - 4.0) / 0.20);
+	float pulse = 0.26 * bell((t - 1.33) / 0.14) + 0.14 * bell((t - 2.67) / 0.16);
+	vec2 d = pixel - vec2(960.0, 491.0 - 103.0 * rise - 46.0 * entry);
+	vec2 p = uv * 2.0 - vec2(1.0, 0.85);
+	float back = exp(-1.65 * p.x * p.x - 2.1 * p.y * p.y);
+	float halo = exp(-4.3 * t) + 0.12 * close + pulse;
+	vec3 color = vec3(3.0, 7.0, 21.0) + vec3(11.0, 42.0, 65.0) * back;
+	// Une trouée de lumière passe derrière le bord haut du ticket.
+	vec2 sun = vec2(d.x + 210.0 - 50.0 * t, d.y + 145.0);
+	float light = (0.78 + halo) * bell(sun.x / 390.0);
+	color += vec3(70.0, 44.0, 13.0) * light * bell(sun.y / 141.0);
+	color += vec3(58.0, 43.0, 24.0) * light * bell(sun.y / 34.0);
+	color += vec3(54.0, 47.0, 27.0) * halo * back;
+	color += vec3(1.0, 0.72, 0.36) * (2.85 * sparks(pixel, t, halo) + 1.22 * sparks(pixel * 1.72 + 44.0, t * 1.33, halo));
+
+	float scale = 0.616 + 0.225 * entry - 0.038 * exp(-4.5 * t) * sin(t * 15.0) + 0.008 * t;
+	float angle = -0.07 * entry + 0.014 * sin(7.5 * t) * exp(-2.2 * t);
+	vec2 pos = (mat2(vec2(cos(angle), -sin(angle)), vec2(sin(angle), cos(angle))) * d) / scale + TICKET_SIZE * 0.5;
+	vec2 shadow = max(abs(pos - vec2(1086.0, 410.0)) - vec2(969.0, 188.0), vec2(0.0)) / vec2(134.0, 120.0);
+	color *= 1.0 - 0.59 * bell(shadow.x) * bell(shadow.y);
+	if (pos.x >= 0.0 && pos.x < 2172.0 && pos.y >= 110.0 && pos.y < 610.0) {
+		vec4 stamp = textureLod(ticket, pos / TICKET_SIZE, log2(resolution / scale));
 		stamp.a *= smoothstep(111.0, 126.0, pos.y) * (1.0 - smoothstep(598.0, 608.0, pos.y));
-		float sweep = smoothstep(0.3, 1.92, t) * 3100.0 - 430.0;
-		float shine = bell((pos.x + pos.y * 0.45 - sweep) / 129.0);
-		shine *= smoothstep(0.2, 0.4, t) * (1.0 - smoothstep(1.68, 2.0, t));
-		color = mix(color, stamp.rgb * 255.0, stamp.a);
-		color += vec3(44.0, 40.0, 30.0) * stamp.a * (shine + 0.85 * exp(-13.5 * t));
+		float sweep = smoothstep(0.18, 1.45, t) * 3130.0 - 420.0;
+		float shine = bell((pos.x + pos.y * 0.45 - sweep) / 140.0);
+		color = mix(color, stamp.rgb * 255.0 + vec3(52.0, 44.0, 32.0) * (shine + 0.76 * entry), stamp.a);
 	}
-	vec3 grain = hash3(floor(uv * FRAME));
+
+	vec2 line = pixel - vec2(960.0, 658.0 + 26.0 * (1.0 - announce));
+	float letters = release_alpha(line, 52.0, 1.0, resolution);
+	color = mix(color, vec3(255.0, 196.0, 85.0) + vec3(0.0, 9.0, 26.0) * close, letters * announce);
+	vec2 brand = pixel - vec2(960.0, 826.0 + 20.0 * (1.0 - platform));
+	float steam = release_alpha(brand, 168.0, 1.14, resolution);
+	color = mix(color, vec3(255.0), steam * platform);
+	vec3 grain = hash3(floor(pixel));
 	color += (grain.x + grain.y - 1.0) * 1.7 + (fract(grain.z + t * 17.0) - 0.5) * 1.2;
-	if (abs(d.x) >= 719.0 || abs(d.y) >= 170.0) {
-		color += vec3(0.99, 0.776, 0.475) * sparks(pixel, t, halo);
-	}
 	return color;
 }
 
@@ -90,7 +116,7 @@ void fragment() {
 	vec3 color = vec3(0.0);
 	if (fade > 0.0) {
 		if (title_time >= 0.0) {
-			color = title(UV);
+			color = title(UV, FRAME.x * SCREEN_PIXEL_SIZE.x);
 		} else {
 			vec2 uv = UV;
 			vec2 texel = TEXTURE_PIXEL_SIZE;

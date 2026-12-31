@@ -1,6 +1,10 @@
-Bande-annonce de Bus Station 4 · 0.92.0
+Teaser de lancement de Bus Station 4
 
-Musique de la bande-annonce (trailer.ogg)
-Extrait de 0 min 00 à 1 min 19 de l’enregistrement J4FLT5LcdQk.
-https://www.youtube.com/watch?v=J4FLT5LcdQk
-Adaptation pour le jeu avec ajustement du niveau et fondu de fin en stéréo à 48 kHz.
+« Calm Urban Hip Hop Short » de vicatestudio
+Musique intégrale · Pixabay · 54 s
+https://pixabay.com/music/beats-calm-urban-hip-hop-short-516706/
+
+Le mixage stéréo associe la musique aux sons du jeu.
+Klaxon de loganzsound, moteur de qubodup, tremplin d’Aeva,
+fusée de theMinesAreShakin, laser de Kenney et ressac de Bus Station 4.
+Les notices des bruitages figurent dans les crédits audio du jeu.

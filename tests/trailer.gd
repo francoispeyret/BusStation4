@@ -1,7 +1,8 @@
 extends SceneTree
 
-const SHOTS := preload("res://view/trailer_shots.gd").SHOTS
-const FRAMES := 79 * 60
+const Edit := preload("res://view/trailer_shots.gd")
+const SHOTS := Edit.SHOTS
+const FRAMES := Edit.FRAMES
 
 var failed := false
 
@@ -25,8 +26,9 @@ func _press_key(code: Key) -> void:
 
 
 func _check_shots(trailer: Node) -> void:
-	_check(SHOTS.size() == 48 and SHOTS[0].at == 0 and SHOTS[-1].id == "logo" and SHOTS[-1].at == 4472,
-		"Le montage démarre à zéro et révèle le logo sur le dernier accord")
+	_check(SHOTS.size() == 25 and SHOTS[0].at == 0 and SHOTS[-2].id == "whale"
+		and SHOTS[-1].id == "logo" and SHOTS[-1].at == 2952,
+		"Le montage démarre à zéro et révèle le logo après la baleine")
 	var camera: Camera3D = trailer.road._stage.camera
 	for i in SHOTS.size():
 		var shot: Dictionary = SHOTS[i]
@@ -35,16 +37,40 @@ func _check_shots(trailer: Node) -> void:
 		trailer._prepare_cuts(1.0 / 60.0)
 		trailer.seek_frame(shot.at)
 		_check(trailer.frame == shot.at and camera.transform.is_finite(), "Coupe vers %s" % shot.id)
+		var hud: Control = trailer.road.get_node_or_null("TrailerHUD")
+		var playing: bool = shot.get("mode") == "play"
+		_check((hud != null and hud.visible) == playing, "Compteurs en course seulement sur %s" % shot.id)
 		if shot.has("bus"):
 			_check(trailer.road._stage.coach_id == shot.bus, "Bus du plan %s" % shot.id)
 		if shot.id != "logo":
 			var pose := camera.transform
+			var start: float = trailer._shot.run.distance
 			trailer.seek_frame(end - 1)
+			if playing:
+				_check(trailer._shot.run.distance > start + 75.0, "Course simulée sur %s" % shot.id)
+				if hud:
+					_check_hud(hud, trailer._shot.run, shot.id)
+			if shot.id == "phares":
+				_check(trailer._shot.run.passengers.aboard.size() == 2, "Les voyageurs sont montés")
 			_check(not pose.is_equal_approx(camera.transform), "Travelling du plan %s" % shot.id)
 	trailer.seek_frame(FRAMES - 1)
 	_check(trailer.frame == FRAMES - 1 and trailer._image.material.get_shader_parameter(&"fade") == 0.0,
 		"La dernière image est noire après le fondu")
 	trailer.seek_frame(FRAMES)
+
+
+func _check_hud(hud: Control, run, shot: String) -> void:
+	_check(hud.speed.speed == roundi(run.speed) and hud.lap == run.lap and hud.difficulty == run.difficulty_percent
+		and hud.unit == "m" and hud.distance == str(floori(run.distance)), "Compteurs synchronisés sur %s" % shot)
+	var hearts := preload("res://ui/lives.gd").new()
+	hearts.refresh(run)
+	_check(hud.life.accessibility_name == hearts.accessibility_name, "Cœurs et protection du bus sur %s" % shot)
+	hearts.free()
+	var frame := hud.get_global_rect()
+	for meter: Control in [hud.speed, hud.life, hud.combo]:
+		_check(meter.is_visible_in_tree() and frame.encloses(meter.get_global_rect()), "Indicateurs cadrés sur %s" % shot)
+	_check(hud.speed.get_rect().end.x <= hud.life.position.x and hud.life.get_rect().end.x <= hud.combo.position.x
+		and hud.combo.position.y > hud.size.y * 0.5, "Cadran, cœurs et combo distincts au bas de %s" % shot)
 
 
 func _test() -> void:
@@ -61,7 +87,7 @@ func _test() -> void:
 	arcade.get_node("%More").pressed.emit()
 	arcade.get_node("%Credits").pressed.emit()
 	await process_frame
-	_check(button.is_visible_in_tree() and not button.disabled and button.text.contains("🎥"),
+	_check(button.is_visible_in_tree() and not button.disabled and button.text.contains("🎥") and button.text.contains("54 s"),
 		"La bande-annonce est accessible depuis les crédits")
 	_check(credits.get_global_rect().grow(0.1).encloses(button.get_global_rect())
 		and not button.get_global_rect().intersects(arcade.get_node("%CreditsAuthor").get_global_rect()),
@@ -79,7 +105,8 @@ func _test() -> void:
 		_check(is_equal_approx(trailer._image.size.aspect(), 16.0 / 9.0), "Cadrage 16:9")
 		var music := player.stream as AudioStreamOggVorbis
 		_check(player.playing and music != null and not music.loop
-			and is_equal_approx(music.get_length(), 79.0), "Musique de 79 s sans boucle")
+			and is_equal_approx(music.get_length(), 54.36082)
+			and ceili(music.get_length() * Edit.FPS) == FRAMES, "Piste intégrale sans boucle, à une image près")
 		_check(player.bus == &"BossMusic", "La musique suit le volume choisi")
 		_check_shots(trailer)
 		await process_frame
@@ -100,7 +127,7 @@ func _test() -> void:
 	button.pressed.emit()
 	_check(arcade.showcase.trailer != null and arcade.showcase.trailer.frame == 0, "Relecture depuis la pause")
 	if arcade.showcase.trailer != null:
-		arcade.showcase.trailer.seek_frame(4200)
+		arcade.showcase.trailer.seek_frame(SHOTS[-2].at + 90)
 		_press_key(KEY_ESCAPE)
 		await process_frame
 		_check(arcade.showcase.trailer == null and credits.is_visible_in_tree() and root.gui_get_focus_owner() == button,

@@ -1,15 +1,20 @@
 extends RefCounted
-## Chaque prise possède une course privée. Hors combats, les positions dépendent
+## Chaque prise possède une course privée. Hors simulations, les positions dépendent
 ## uniquement de l'image du montage, quelle que soit la fréquence de rendu.
 
 const Run := preload("res://arcade/run.gd")
 const Road := Run.Road
 const Boss := preload("res://view/trailer_boss.gd")
 const Edit := preload("res://view/trailer_shots.gd")
+const Gameplay := preload("res://view/trailer_gameplay.gd")
+const Village := preload("res://view/trailer_village.gd")
+const Whale := preload("res://view/giants/whale.gd")
 const SEED := 27
 
 var run: Run
 var shot: Dictionary
+var _gameplay: Gameplay
+var _village: Village
 var _boss: Boss
 var _giant: bool
 var _length: int
@@ -18,6 +23,11 @@ var _length: int
 func _init(index: int) -> void:
 	shot = Edit.SHOTS[index]
 	_length = Edit.SHOTS[index + 1].at - shot.at
+	if shot.get("mode") == "play":
+		_gameplay = Gameplay.new()
+		_gameplay.start(shot)
+		run = _gameplay.run
+		return
 	if shot.get("mode") == "boss":
 		_boss = Boss.new()
 		_boss.start(shot.id)
@@ -32,8 +42,12 @@ func _init(index: int) -> void:
 		run.start(SEED)
 		run.set_route([shot.biome, shot.biome, shot.biome])
 		run.biome = shot.biome
-	if shot.has("boarding"):
+	if shot.get("mode") == "village":
+		_village = Village.new()
+	elif shot.id == "phares":
+		# Garder le quai vide à la reprise de la route.
 		run.passengers.arrive(SEED, 1, run.stop_passengers(1))
+		run.passengers.advance(1.0)
 	# Le décor du prochain plan se prépare à sa position d'entrée.
 	run.road_z = Road.z_at_distance(_distance(shot.start))
 
@@ -43,6 +57,12 @@ func _distance(metres: float) -> float:
 
 
 func render(road, frame: int) -> void:
+	if _gameplay:
+		_gameplay.render(road, frame)
+		return
+	if _village:
+		_village.render(road, run, shot, frame, _length)
+		return
 	if _boss:
 		_boss.render(road, frame)
 		return
@@ -66,6 +86,8 @@ func render(road, frame: int) -> void:
 	var camera: Camera3D = road._stage.camera
 	if _giant and road._stage.reduced_motion:
 		_frame_still_giant(camera)
+	elif shot.id == "whale":
+		_frame_whale(camera, u, metres)
 	elif _giant:
 		camera.fov *= lerpf(shot.f0, shot.f1, smoothstep(0.0, 1.0, u))
 		camera.rotate_object_local(Vector3.RIGHT, deg_to_rad(travel * shot.get("pitch1", 0.0)))
@@ -85,11 +107,6 @@ func _animate_bus(u: float, seconds: float) -> void:
 		var forward := 0.004 * maxf(0.1, shot.end - shot.start)
 		run.heading = clampf(atan(drift * Road.LANE_WIDTH / forward), -0.255, 0.255)
 		run.steer = run.heading * 3.0
-	if shot.has("boarding"):
-		run.phase = "boarding"
-		run.passengers.advance(lerpf(shot.boarding[0], shot.boarding[1], u))
-	if shot.has("shield"):
-		run.shield_active = true
 	if shot.has("rocket"):
 		run.rocket_remaining = 400.0 - seconds * 75.0
 	if shot.has("jump"):
@@ -134,6 +151,24 @@ func _frame_coach(camera: Camera3D, u: float) -> void:
 	camera.look_at(pivot + Vector3.UP * pose[3] + forward * pose[6] + right * pose[7])
 	camera.rotate_object_local(Vector3.RIGHT, deg_to_rad(pose[8]))
 	camera.rotate_object_local(Vector3.BACK, deg_to_rad(pose[5]))
+
+
+# Reculer à la plongée pour garder la gerbe à droite et le phare à gauche.
+func _frame_whale(camera: Camera3D, u: float, ahead: float) -> void:
+	var bridge := Road.z_at_distance(run.distance + ahead)
+	var bus := Vector3(Road.road_x(run.road_z), 0.0, 0.0)
+	var lift := smoothstep(0.02, 0.4, u)
+	var sweep := smoothstep(0.24, 0.74, u)
+	var dive := smoothstep(0.60, 0.993, u)
+	var dolly := smoothstep(0.0, 0.62, u)
+	var x := Whale.HALF_WIDTH * (2.0 * Whale.phase(ahead) - 1.0)
+	var focus := lerpf(0.52, 0.9, lift) + 0.1 * dive
+	camera.position = bus + Vector3(8.5 - 12.5 * sweep + 13.0 * dive,
+		10.5 - 4.1 * lift + 5.0 * dive, 25.0 + 2.5 * dolly + 51.0 * dive)
+	camera.look_at(Vector3(Road.road_x(bridge) + x * focus,
+		lerpf(4.0, 15.0, lift) - 12.0 * dive, run.road_z - bridge))
+	camera.fov = 52.0 - 10.0 * dolly + 16.0 * dive
+	camera.rotate_object_local(Vector3.BACK, deg_to_rad(-4.0 + 6.0 * smoothstep(0.0, 1.0, u)))
 
 
 # Avec les animations réduites, les géants restent sur le bas-côté. Adopter

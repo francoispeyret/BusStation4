@@ -7,7 +7,7 @@ signal finished
 const Edit := preload("res://view/trailer_shots.gd")
 const Shot := preload("res://view/trailer_shot.gd")
 const Audio := preload("res://audio/arcade_audio.gd")
-const TRACK := preload("res://audio/trailer.ogg")
+const TRACK := preload("res://audio/teaser-launch.ogg")
 
 var player := AudioStreamPlayer.new()
 var road := preload("res://view/trailer_road.gd").new()
@@ -83,7 +83,7 @@ func _process(delta: float) -> void:
 
 
 func _prepare_cuts(delta: float) -> void:
-	# La plage et les géants demandent plus de travail qu'un plan de 0,45 s
+	# Le pont et les géants demandent plus de travail qu'un plan de 0,65 s
 	# ne le permet. Profiter des plans longs, sans charger tout le film.
 	if _preparing >= Edit.SHOTS.size() - 1 or _preparing > _index + 4:
 		return
@@ -108,6 +108,7 @@ func seek_frame(n: int) -> void:
 		index += 1
 	var changed := index != _index
 	if changed:
+		Shot.Gameplay.hide_hud(road)
 		if index == Edit.SHOTS.size() - 1:
 			_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			_shot = null

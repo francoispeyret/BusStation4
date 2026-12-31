@@ -638,8 +638,8 @@ focus_neighbor_top = NodePath("%PanelBack")
 theme_type_variation = &"ExpressPrimary"
 theme_override_font_sizes/font_size = 16
 tooltip_text = "Projection en temps réel · Échap ou clic pour revenir aux crédits"
-accessibility_name = "Lire la bande-annonce de Bus Station 4, 1 minute et 19 secondes"
-text = "🎥  Bande-annonce · 1 min 19"
+accessibility_name = "Lire la bande-annonce de Bus Station 4, 54 secondes"
+text = "🎥  Bande-annonce · 54 s"
 script = ExtResource("trailer_button")
 
 [node name="LicensesHeader" type="HBoxContainer" parent="UI/Screen/Menu/Layout/MenuPanel/Content/Pages/CreditsPanel"]

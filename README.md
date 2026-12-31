@@ -46,7 +46,7 @@ En pause (**P** ou **Échap**), les boutons **Aide** et **Quitter** sont directe
 
 Les menus se déplient sur la pochette du classement. Dans **Réglages**, choisissez **Performances** pour lancer le test de deux minutes, puis consulter ou enregistrer le rapport des sept étapes. Cette option est disponible à l’accueil, en pause et au bilan d’une partie solo. **Retour** ramène aux réglages.
 
-Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revoir le montage de la version 0.92.0 en temps réel. Pour revenir aux crédits, appuyez sur **Échap**, utilisez la touche de retour de la manette ou cliquez avec la souris. La musique suit le volume **Musique** des réglages audio.
+Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 54 s** pour revoir le teaser de lancement en temps réel. Pour revenir aux crédits, appuyez sur **Échap**, utilisez la touche de retour de la manette ou cliquez avec la souris. La musique suit le volume **Musique** des réglages audio.
 
 ![Le tableau de bord de L’Alpin et la route en vue conducteur](docs/media/accueil-depart-express.png)
 
