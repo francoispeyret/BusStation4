@@ -6,39 +6,45 @@ const Steam := preload("res://view/biomes/steam.gd")
 const Paint := preload("res://view/biomes/faceted_mesh.gd")
 const CRATER := 118.0
 const SECTORS := 44
-const DEPTH := 460.0
+const SUMMIT := Vector3(-155.0, 16.0, -720.0)
 const APPROACH := 330.0 / Road.LAP_METRES
+const DEPARTURE := 180.0 / Road.LAP_METRES
 const LAVA := Color("#ff7327")
 static var _cone: Mesh
 var _presence := 0.0
-var _summit_x := 0.0
-var _exit := 0.0
 
 
 func _init() -> void:
 	name = "Volcan"
+	# Le sommet reste fixe au-delà des tronçons, côté lac. Seule la route défile.
+	position = SUMMIT - Vector3.UP * CRATER
+	rotation.y = atan2(-SUMMIT.x, -SUMMIT.z)
 	visible = false
 
 
-func sample(run, water: ShaderMaterial, camera: Camera3D) -> void:
+static func _visibility(run) -> float:
 	var progress := Road.progress_at(run.road_z)
 	var lap := 1 + floori(progress)
 	var t := fmod(progress, 1.0)
 	if run.biome_for_lap(lap) != "caldera":
-		if t <= 1.0 - APPROACH or run.biome_for_lap(lap + 1) != "caldera":
-			if visible:
-				hide()
-				water.set_shader_parameter("caldera_crater", Vector4.ZERO)
-			return
-		t -= 1.0
-		lap += 1
-	# Deux tours de lac partagent le massif. Seuls le premier et le dernier
-	# pilotent respectivement la montée à l’horizon et la sortie par la gauche.
-	var arrival := 1.0 if lap > 1 and run.biome_for_lap(lap - 1) == "caldera" else t
-	var departure := 0.0 if t <= 0.0 or run.biome_for_lap(lap + 1) == "caldera" else t
-	_presence = smoothstep(-APPROACH, 45.0 / Road.LAP_METRES, arrival)
-	_summit_x = lerpf(0.47, 0.29, smoothstep(-APPROACH, 1.0, arrival)) - 0.10 * smoothstep(0.0, 1.0, departure)
-	_exit = pow(departure, 7)
+		if t > 1.0 - APPROACH and run.biome_for_lap(lap + 1) == "caldera":
+			return smoothstep(1.0 - APPROACH, 1.0, t)
+		return 0.0
+	# Deux tours de Caldeira consécutifs partagent le même massif.
+	if t > 1.0 - DEPARTURE and run.biome_for_lap(lap + 1) != "caldera":
+		return 1.0 - smoothstep(1.0 - DEPARTURE, 1.0, t)
+	return 1.0
+
+
+func sample(run, water: ShaderMaterial) -> void:
+	var presence := _visibility(run)
+	if presence == _presence:
+		return
+	_presence = presence
+	if presence == 0.0:
+		hide()
+		water.set_shader_parameter("caldera_crater", Vector4.ZERO)
+		return
 	if get_child_count() == 0:
 		if not _cone:
 			_cone = _build()
@@ -50,29 +56,10 @@ func sample(run, water: ShaderMaterial, camera: Camera3D) -> void:
 		var plume := Steam.new(Steam.Kind.CRATER)
 		plume.position.y = CRATER - 15.0
 		add_child(plume)
+	for part: GeometryInstance3D in get_children():
+		part.set_instance_shader_parameter(&"volcano_presence", presence)
+	water.set_shader_parameter("caldera_crater", Vector4(SUMMIT.x, SUMMIT.y, SUMMIT.z, presence))
 	show()
-	frame(water, camera)
-
-
-func frame(water: ShaderMaterial, camera: Camera3D) -> void:
-	if not visible or not camera.is_inside_tree():
-		return
-	# La progression sur la ligne centrale fixe l’abscisse dans l’image.
-	# Un virage ou le panoramique de la Salamandre ne renverse pas la course du sommet.
-	var basis_view := camera.get_camera_transform().basis
-	var size := camera.get_viewport().get_visible_rect().size
-	if size.x <= 0.0 or size.y <= 0.0:
-		return
-	# Le flanc occupe davantage de largeur relative en fenêtre étroite.
-	var u := _summit_x - 0.60 * (1.0 + 1.0 / size.aspect()) * _exit
-	var summit := camera.project_position(size * Vector2(u, 0.052), DEPTH)
-	# Pendant le panoramique, redescendre le pied du massif à l’horizon
-	# dans le plan de la caméra afin de conserver l’abscisse du cratère.
-	var drop := maxf(0.0, summit.y - CRATER) / maxf(0.1, basis_view.y.y)
-	summit -= basis_view.y * (drop + 234.0 * (1.0 - _presence))
-	var eye := camera.global_position - summit
-	global_transform = Transform3D(Basis(Vector3.UP, atan2(eye.x, eye.z)), summit - Vector3.UP * CRATER)
-	water.set_shader_parameter("caldera_crater", Vector4(summit.x, summit.y, summit.z, _presence))
 
 
 # Les nervures suivent les mêmes secteurs sur toute la pente. La lèvre

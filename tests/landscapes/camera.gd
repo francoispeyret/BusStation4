@@ -18,7 +18,7 @@ func check_giant_camera() -> void:
 		_check_giant_coop(marker)
 
 
-func _check_volcano_frame(road: RoadView, approaching := false) -> Vector2:
+func _check_volcano_frame(road: RoadView, fading := false) -> Vector2:
 	var volcano := road._volcano
 	var camera := road._stage.camera
 	var summit := volcano.global_position + Vector3.UP * volcano.CRATER
@@ -27,7 +27,7 @@ func _check_volcano_frame(road: RoadView, approaching := false) -> Vector2:
 		"Le cratère reste sous le bord supérieur de la vue")
 	var mirror: Vector4 = road._road_paint.get_shader_parameter("caldera_crater")
 	_check(Vector3(mirror.x, mirror.y, mirror.z).is_equal_approx(summit)
-		and (mirror.w > 0.0 and mirror.w < 1.0 if approaching else is_equal_approx(mirror.w, 1.0)),
+		and (mirror.w > 0.0 and mirror.w < 1.0 if fading else is_equal_approx(mirror.w, 1.0)),
 		"Le reflet du lac suit la position réelle du cratère")
 	return screen
 
@@ -38,21 +38,17 @@ func _check_caldera() -> void:
 	var run := Run.new()
 	run.start(27)
 	run.set_route(["beach", "caldera", "beach"])
-	var previous := Vector2(0.5, 1.0)
+	var pose := road._volcano.transform
+	_check(-pose.origin.z > RoadView.CHUNKS_AHEAD.max() * Section.CHUNK
+		and -pose.origin.z < road._stage.camera.far,
+		"Le volcan est à l’horizon, au-delà des tronçons de route")
 	for metres: float in [850.0, 920.0, 1000.0, 1110.0, 1425.0, 1570.0, 1760.0, 1860.0, 1990.0]:
 		run.road_z = Road.z_at_distance(metres)
 		run.world_heading = atan(Road.road_slope(run.road_z))
 		road.render_run(run)
-		var screen := _check_volcano_frame(road, metres <= 1000.0)
-		_check(screen.x < previous.x, "Le massif défile vers la gauche même en virage")
-		if metres <= 1110.0:
-			_check(screen.x > 0.38 and screen.y < previous.y, "Le sommet monte près du centre avant la borne")
-		elif metres < 1800.0:
-			_check(screen.x > 0.0 and screen.y < 0.07, "Le volcan domine le lac")
-		else:
-			_check(screen.x < 0.0, "Le sommet sort à gauche avant la fin du paysage")
-		previous = screen
-		var pose := road._volcano.transform
+		var screen := _check_volcano_frame(road, metres < 1000.0 or metres > 1800.0)
+		_check(road._volcano.transform == pose, "Le massif reste fixe en virage et pendant les fondus")
+		_check(screen.x > 0.0 and screen.x < 1.0 and screen.y < 0.10, "Le cratère domine le lac")
 		road.render_run(run)
 		_check(road._volcano.transform == pose, "La pause conserve la pose du volcan")
 	run.road_z = Road.z_for_lap(3) + 50.0
@@ -62,15 +58,20 @@ func _check_caldera() -> void:
 	run.set_route(["caldera", "caldera", "beach"])
 	run.road_z = Road.z_at_distance(999.0)
 	road.render_run(run)
-	var before := _check_volcano_frame(road)
+	_check_volcano_frame(road)
 	run.road_z = Road.z_at_distance(1001.0)
 	road.render_run(run)
-	_check(before.distance_to(_check_volcano_frame(road)) < 0.001 and before.x > 0.1,
-		"Le même volcan traverse sans saut deux tours consécutifs de Caldeira")
+	_check_volcano_frame(road)
+	_check(road._volcano.transform == pose, "Le même volcan traverse deux tours consécutifs de Caldeira")
 	run.start_giant_debug("salamander", 27)
 	run.road_z = Run.Giants.center_z(run.road_lap())
 	road.render_run(run)
-	_check(_check_volcano_frame(road).x < 0.33, "Le volcan reste à gauche pendant le panoramique")
+	var panorama := _check_volcano_frame(road)
+	_check(panorama.x < 0.33 and road._volcano.transform == pose, "Le volcan reste fixe à gauche de la Salamandre")
+	road._stage.reduced_motion = true
+	road.render_run(run)
+	_check(road._volcano.transform == pose and panorama.distance_to(_check_volcano_frame(road)) > 0.1,
+		"À position égale du bus, seul le cadrage change avec le panoramique")
 	road.free()
 
 
