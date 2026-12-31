@@ -149,11 +149,7 @@ func prepare_start_materials(tree: SceneTree = null) -> StartPreview:
 		await tree.process_frame
 	Section.Population.add_start_previews(models)
 	GiantScenery.add_previews(models)
-	var tracks := MeshInstance3D.new()
-	tracks.mesh = plane
-	tracks.material_override = _tire_tracks.material_override
-	tracks.cast_shadow = _tire_tracks.cast_shadow
-	models.add_child(tracks)
+	_tire_tracks.add_start_preview(models)
 	preview.retain_paints(_paint_variants)
 	return preview
 

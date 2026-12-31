@@ -5,6 +5,7 @@ var _exhaust: bool
 var _rate: int
 var _lifetime: float
 var _puffs: Array[Dictionary] = []
+var _uploaded := 0
 var _previous_origins: Array[Vector3] = []
 var _last_time := -1.0
 var _run_id := 0
@@ -25,8 +26,11 @@ func _ready() -> void:
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
+	multimesh.use_colors = true
 	multimesh.mesh = QuadMesh.new()
-	extra_cull_margin = 2.0
+	# Le nuage peut parcourir le tiers de sa vitesse initiale (fusée à
+	# 300 km/h), puis monter de 5,6 m. Les instances restent au point de tir.
+	extra_cull_margin = 36.0
 	hide()
 
 func render_run(run, chassis: Transform3D, model: Dictionary, reduced_motion: bool, opacity := 1.0) -> void:
@@ -34,7 +38,7 @@ func render_run(run, chassis: Transform3D, model: Dictionary, reduced_motion: bo
 	var emitting: bool = not pipes.is_empty() if _exhaust else run.phase in ["stopping", "crashing"]
 	if not emitting:
 		if visible:
-			_puffs.clear()
+			_clear_puffs()
 			multimesh.visible_instance_count = 0
 			hide()
 		return
@@ -59,7 +63,7 @@ func render_run(run, chassis: Transform3D, model: Dictionary, reduced_motion: bo
 	var per_outlet := ceili(_lifetime * _rate) + 1
 	if not visible or _run_id != run.get_instance_id() or _sequence != run.sequence \
 			or coach_id != _coach_id or _previous_origins.size() != origins.size() or time < _last_time:
-		_puffs.clear()
+		_clear_puffs()
 		_run_id = run.get_instance_id()
 		_sequence = run.sequence
 		_coach_id = coach_id
@@ -90,7 +94,7 @@ func render_run(run, chassis: Transform3D, model: Dictionary, reduced_motion: bo
 func render_skid(run, wheels: Array[Node3D], model: Dictionary, reduced_motion: bool) -> void:
 	var time: float = run.time
 	if _run_id != run.get_instance_id() or _sequence != run.sequence or time < _last_time or reduced_motion:
-		_puffs.clear()
+		_clear_puffs()
 		_run_id = run.get_instance_id()
 		_sequence = run.sequence
 		_last_time = -1.0
@@ -104,13 +108,16 @@ func render_skid(run, wheels: Array[Node3D], model: Dictionary, reduced_motion: 
 		var capacity := wheels.size() * (ceili(_lifetime * _rate) + 1)
 		if multimesh.instance_count < capacity:
 			multimesh.instance_count = capacity
+			_uploaded = 0
 		if floori(time * _rate) > floori(_last_time * _rate):
 			# Les essieux arrière de la flotte peuvent aussi appartenir à la remorque.
 			for i in wheels.size():
 				var axle: Dictionary = model.wheels[i]
 				if axle.front:
 					continue
-				var point := to_local(wheels[i].global_position)
+				# Le MultiMesh défile avec les anciennes bouffées. Les roues
+				# restent repérées par rapport au parent (la scène du bus).
+				var point := get_parent_node_3d().to_local(wheels[i].global_position)
 				point.y -= float(axle.radius) * 0.75
 				point.z -= run.road_z
 				_emit(time, point, Vector3.ZERO, i)
@@ -118,21 +125,37 @@ func render_skid(run, wheels: Array[Node3D], model: Dictionary, reduced_motion: 
 	_draw_puffs(time, run.road_z)
 	visible = not _puffs.is_empty()
 
+func _clear_puffs() -> void:
+	_puffs.clear()
+	_uploaded = 0
+
+
 func _draw_puffs(time: float, road_z: float) -> void:
+	# La transparence impose de conserver l’ordre d’émission. Seule la sortie
+	# des plus anciennes bouffées oblige à décaler les instances restantes.
 	while not _puffs.is_empty() and time - _puffs.front().birth >= _lifetime:
 		_puffs.pop_front()
-
+		_uploaded = 0
 	multimesh.visible_instance_count = _puffs.size()
-	for i in _puffs.size():
+	if _puffs.is_empty():
+		return
+
+	# Les dates et les positions envoyées au GPU restent proches de zéro,
+	# même après des centaines de tours. Le défilement est commun au lot.
+	var first := _puffs[0]
+	var anchor: float = first.origin.z
+	position.z = road_z + anchor
+	for i in range(_uploaded, _puffs.size()):
 		var puff := _puffs[i]
-		var age: float = time - puff.birth
-		# La traînée de l'air amortit l'élan du bus ; la fumée monte aussi à l'arrêt.
-		var center: Vector3 = puff.origin + puff.velocity * (1.0 - exp(-3.0 * age)) / 3.0
-		center.z += road_z
-		center.y += age * (2.3 + 0.8 * puff.seed)
-		center.x += age * (0.4 + 0.32 * sin(age * 3.0 + TAU * puff.seed))
-		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, center))
-		multimesh.set_instance_custom_data(i, Color(age / _lifetime, puff.seed, 0.0, 1.0))
+		var point: Vector3 = puff.origin
+		point.z -= anchor
+		var v: Vector3 = puff.velocity
+		multimesh.set_instance_transform(i, Transform3D(Basis.IDENTITY, point))
+		multimesh.set_instance_color(i, Color(puff.seed, 0.0, 0.0))
+		multimesh.set_instance_custom_data(i, Color(v.x, v.y, v.z, puff.birth - first.birth))
+	_uploaded = _puffs.size()
+	(material_override as ShaderMaterial).set_shader_parameter(&"puff_clock", Vector2(time - first.birth, _lifetime))
+
 
 func _emit(birth: float, origin: Vector3, velocity: Vector3, outlet: int) -> void:
 	var seed_value := fposmod(floor(birth * _rate) * 0.618034 + outlet * 0.37, 1.0)

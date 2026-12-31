@@ -273,8 +273,18 @@ func check_exhaust(stage: Stage) -> void:
 				"La fumée suit la bouche du pot en virage sur " + id)
 		var count := smoke.multimesh.visible_instance_count
 		_check(count >= 4, "Les deux pots continuent à émettre en roulant")
+		var paint := smoke.material_override as ShaderMaterial
+		var clock: Vector2 = paint.get_shader_parameter(&"puff_clock")
+		_check(is_equal_approx(clock.x, run.time) and is_equal_approx(clock.y, 1.05),
+			"La fumée suit le temps écoulé depuis la première bouffée")
 		stage.render_run(run)
-		_check(smoke.multimesh.visible_instance_count == count, "L'échappement se fige en pause")
+		_check(smoke.multimesh.visible_instance_count == count and paint.get_shader_parameter(&"puff_clock") == clock,
+			"L'échappement se fige en pause")
+		run.time = 0.1
+		stage.render_run(run)
+		var rewind: Vector2 = paint.get_shader_parameter(&"puff_clock")
+		_check(is_zero_approx(rewind.x) and smoke.multimesh.visible_instance_count == 2,
+			"Un retour en arrière remet les deux pots à l’origine du temps local")
 	run.start(27)
 	stage.render_run(run, true)
 	_check(smoke.multimesh.visible_instance_count == 2, "Le départ efface la traînée de l'ancienne course")

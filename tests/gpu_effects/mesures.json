@@ -1,0 +1,465 @@
+{
+  "reference": "939d684896016e32d866b2543ef9be11e7a846c7",
+  "forward_plus": {
+    "cpu": "Apple M4 Pro",
+    "frames": 240,
+    "godot": "4.8-stable (official)",
+    "gpu": "Apple M4 Pro (Apple9)",
+    "renderer": "forward_plus",
+    "size": "(768, 432)",
+    "warmup": 120,
+    "ref": {
+      "chips": [
+        {"frame_us": 49422, "gpu_ms": 26.642, "script_us": 16776},
+        {"frame_us": 48355, "gpu_ms": 25.829, "script_us": 16795},
+        {"frame_us": 49484, "gpu_ms": 27.387, "script_us": 16886},
+        {"frame_us": 49798, "gpu_ms": 27.267, "script_us": 16883}
+      ],
+      "elephant": [
+        {"frame_us": 54513, "gpu_ms": 32.761, "script_us": 30158},
+        {"frame_us": 54092, "gpu_ms": 32.251, "script_us": 30377},
+        {"frame_us": 54085, "gpu_ms": 32.243, "script_us": 30454},
+        {"frame_us": 54904, "gpu_ms": 32.988, "script_us": 30379}
+      ],
+      "exhaust": [
+        {"frame_us": 42253, "gpu_ms": 27.177, "script_us": 4933},
+        {"frame_us": 43126, "gpu_ms": 26.94, "script_us": 4936},
+        {"frame_us": 43304, "gpu_ms": 27.093, "script_us": 4922},
+        {"frame_us": 43238, "gpu_ms": 26.986, "script_us": 4935}
+      ],
+      "skid": [
+        {"frame_us": 46302, "gpu_ms": 37.356, "script_us": 3331},
+        {"frame_us": 44435, "gpu_ms": 37.223, "script_us": 3291},
+        {"frame_us": 44443, "gpu_ms": 36.865, "script_us": 3254},
+        {"frame_us": 45018, "gpu_ms": 37.073, "script_us": 3356}
+      ],
+      "tracks": [
+        {"frame_us": 447905, "gpu_ms": 58.593, "script_us": 331686},
+        {"frame_us": 413825, "gpu_ms": 35.711, "script_us": 327244},
+        {"frame_us": 412071, "gpu_ms": 26.8, "script_us": 327448},
+        {"frame_us": 413467, "gpu_ms": 27.518, "script_us": 326603}
+      ],
+      "whale": [
+        {"frame_us": 50802, "gpu_ms": 27.832, "script_us": 21774},
+        {"frame_us": 49522, "gpu_ms": 28.068, "script_us": 21678},
+        {"frame_us": 49173, "gpu_ms": 27.811, "script_us": 21733},
+        {"frame_us": 50515, "gpu_ms": 28.068, "script_us": 21878}
+      ]
+    },
+    "new": {
+      "chips": [
+        {"frame_us": 44532, "gpu_ms": 25.127, "script_us": 5512},
+        {"frame_us": 41992, "gpu_ms": 25.514, "script_us": 4912},
+        {"frame_us": 40062, "gpu_ms": 22.624, "script_us": 4274},
+        {"frame_us": 42435, "gpu_ms": 25.782, "script_us": 4607}
+      ],
+      "elephant": [
+        {"frame_us": 40650, "gpu_ms": 29.491, "script_us": 1332},
+        {"frame_us": 37713, "gpu_ms": 27.514, "script_us": 1560},
+        {"frame_us": 38580, "gpu_ms": 26.596, "script_us": 1400},
+        {"frame_us": 39195, "gpu_ms": 26.561, "script_us": 1554}
+      ],
+      "exhaust": [
+        {"frame_us": 44204, "gpu_ms": 27.245, "script_us": 3033},
+        {"frame_us": 39634, "gpu_ms": 26.548, "script_us": 2470},
+        {"frame_us": 37778, "gpu_ms": 24.7, "script_us": 2229},
+        {"frame_us": 38441, "gpu_ms": 24.389, "script_us": 2537}
+      ],
+      "skid": [
+        {"frame_us": 45854, "gpu_ms": 37.221, "script_us": 2202},
+        {"frame_us": 38150, "gpu_ms": 33.933, "script_us": 2011},
+        {"frame_us": 39062, "gpu_ms": 34.164, "script_us": 1921},
+        {"frame_us": 42213, "gpu_ms": 35.028, "script_us": 2215}
+      ],
+      "tracks": [
+        {"frame_us": 44925, "gpu_ms": 22.704, "script_us": 4363},
+        {"frame_us": 38504, "gpu_ms": 19.142, "script_us": 4597},
+        {"frame_us": 37745, "gpu_ms": 21.712, "script_us": 4152},
+        {"frame_us": 40272, "gpu_ms": 22.402, "script_us": 3667}
+      ],
+      "whale": [
+        {"frame_us": 38886, "gpu_ms": 26.686, "script_us": 766},
+        {"frame_us": 35908, "gpu_ms": 25.437, "script_us": 855},
+        {"frame_us": 37169, "gpu_ms": 24.254, "script_us": 730},
+        {"frame_us": 37637, "gpu_ms": 25.19, "script_us": 759}
+      ]
+    },
+    "comparisons": {
+      "tracks-024.png": {"foreground": 7052, "changed": 0, "mean": 0.0},
+      "tracks-093.png": {"foreground": 6704, "changed": 0, "mean": 0.0},
+      "tracks-171.png": {"foreground": 6865, "changed": 0, "mean": 0.0},
+      "tracks-230.png": {"foreground": 7431, "changed": 0, "mean": 0.0},
+      "chips-024.png": {"foreground": 3325, "changed": 3, "mean": 0.014637},
+      "chips-093.png": {"foreground": 4043, "changed": 0, "mean": 0.0},
+      "chips-171.png": {"foreground": 4471, "changed": 2, "mean": 0.005592},
+      "chips-230.png": {"foreground": 3341, "changed": 4, "mean": 0.012671},
+      "exhaust-024.png": {"foreground": 54959, "changed": 2, "mean": 1.2e-05},
+      "exhaust-093.png": {"foreground": 46490, "changed": 5, "mean": 3.6e-05},
+      "exhaust-171.png": {"foreground": 165799, "changed": 3, "mean": 6e-06},
+      "exhaust-230.png": {"foreground": 81392, "changed": 14, "mean": 5.7e-05},
+      "skid-024.png": {"foreground": 100081, "changed": 7, "mean": 2.3e-05},
+      "skid-093.png": {"foreground": 98601, "changed": 0, "mean": 0.0},
+      "skid-171.png": {"foreground": 135555, "changed": 8, "mean": 2e-05},
+      "skid-230.png": {"foreground": 116145, "changed": 0, "mean": 0.0},
+      "elephant-024.png": {"foreground": 2369, "changed": 0, "mean": 0.0},
+      "elephant-093.png": {"foreground": 2483, "changed": 0, "mean": 0.0},
+      "elephant-171.png": {"foreground": 2443, "changed": 0, "mean": 0.0},
+      "elephant-230.png": {"foreground": 2338, "changed": 0, "mean": 0.0},
+      "whale-024.png": {"foreground": 13796, "changed": 0, "mean": 0.0},
+      "whale-093.png": {"foreground": 25497, "changed": 0, "mean": 0.0},
+      "whale-171.png": {"foreground": 10583, "changed": 0, "mean": 0.0},
+      "whale-230.png": {"foreground": 12262, "changed": 0, "mean": 0.0}
+    }
+  },
+  "gl_compatibility": {
+    "cpu": "Apple M4 Pro",
+    "frames": 240,
+    "godot": "4.8-stable (official)",
+    "gpu": "Apple M4 Pro",
+    "renderer": "gl_compatibility",
+    "size": "(768, 432)",
+    "warmup": 120,
+    "ref": {
+      "chips": [
+        {"frame_us": 97576, "gpu_ms": 0.0, "script_us": 17482},
+        {"frame_us": 90137, "gpu_ms": 0.0, "script_us": 17073},
+        {"frame_us": 97488, "gpu_ms": 0.0, "script_us": 17687},
+        {"frame_us": 125617, "gpu_ms": 0.0, "script_us": 17846}
+      ],
+      "elephant": [
+        {"frame_us": 116833, "gpu_ms": 0.0, "script_us": 30604},
+        {"frame_us": 113000, "gpu_ms": 0.0, "script_us": 30705},
+        {"frame_us": 117095, "gpu_ms": 0.0, "script_us": 30632},
+        {"frame_us": 109616, "gpu_ms": 0.0, "script_us": 30383}
+      ],
+      "exhaust": [
+        {"frame_us": 91017, "gpu_ms": 0.0, "script_us": 6384},
+        {"frame_us": 76946, "gpu_ms": 0.0, "script_us": 5697},
+        {"frame_us": 80711, "gpu_ms": 0.0, "script_us": 5882},
+        {"frame_us": 94462, "gpu_ms": 0.0, "script_us": 6357}
+      ],
+      "skid": [
+        {"frame_us": 102045, "gpu_ms": 0.0, "script_us": 4510},
+        {"frame_us": 78686, "gpu_ms": 0.0, "script_us": 3890},
+        {"frame_us": 81492, "gpu_ms": 0.0, "script_us": 3950},
+        {"frame_us": 92019, "gpu_ms": 0.0, "script_us": 4218}
+      ],
+      "tracks": [
+        {"frame_us": 500190, "gpu_ms": 0.0, "script_us": 345555},
+        {"frame_us": 463171, "gpu_ms": 0.0, "script_us": 333476},
+        {"frame_us": 476531, "gpu_ms": 0.0, "script_us": 336838},
+        {"frame_us": 476461, "gpu_ms": 0.0, "script_us": 334990}
+      ],
+      "whale": [
+        {"frame_us": 102917, "gpu_ms": 0.0, "script_us": 22045},
+        {"frame_us": 99438, "gpu_ms": 0.0, "script_us": 22174},
+        {"frame_us": 98539, "gpu_ms": 0.0, "script_us": 22324},
+        {"frame_us": 96197, "gpu_ms": 0.0, "script_us": 21984}
+      ]
+    },
+    "new": {
+      "chips": [
+        {"frame_us": 87106, "gpu_ms": 0.0, "script_us": 5158},
+        {"frame_us": 81509, "gpu_ms": 0.0, "script_us": 5488},
+        {"frame_us": 76015, "gpu_ms": 0.0, "script_us": 5148},
+        {"frame_us": 76519, "gpu_ms": 0.0, "script_us": 5196}
+      ],
+      "elephant": [
+        {"frame_us": 81078, "gpu_ms": 0.0, "script_us": 1762},
+        {"frame_us": 68684, "gpu_ms": 0.0, "script_us": 1631},
+        {"frame_us": 69987, "gpu_ms": 0.0, "script_us": 1655},
+        {"frame_us": 72362, "gpu_ms": 0.0, "script_us": 1666}
+      ],
+      "exhaust": [
+        {"frame_us": 85931, "gpu_ms": 0.0, "script_us": 2970},
+        {"frame_us": 72120, "gpu_ms": 0.0, "script_us": 2818},
+        {"frame_us": 75276, "gpu_ms": 0.0, "script_us": 2967},
+        {"frame_us": 75360, "gpu_ms": 0.0, "script_us": 2921}
+      ],
+      "skid": [
+        {"frame_us": 91295, "gpu_ms": 0.0, "script_us": 2466},
+        {"frame_us": 79767, "gpu_ms": 0.0, "script_us": 2614},
+        {"frame_us": 78650, "gpu_ms": 0.0, "script_us": 2504},
+        {"frame_us": 77221, "gpu_ms": 0.0, "script_us": 2516}
+      ],
+      "tracks": [
+        {"frame_us": 119280, "gpu_ms": 0.0, "script_us": 6990},
+        {"frame_us": 77624, "gpu_ms": 0.0, "script_us": 5431},
+        {"frame_us": 73985, "gpu_ms": 0.0, "script_us": 5353},
+        {"frame_us": 73378, "gpu_ms": 0.0, "script_us": 5357}
+      ],
+      "whale": [
+        {"frame_us": 79829, "gpu_ms": 0.0, "script_us": 911},
+        {"frame_us": 75148, "gpu_ms": 0.0, "script_us": 850},
+        {"frame_us": 72841, "gpu_ms": 0.0, "script_us": 822},
+        {"frame_us": 75046, "gpu_ms": 0.0, "script_us": 931}
+      ]
+    },
+    "comparisons": {
+      "tracks-024.png": {"foreground": 7052, "changed": 0, "mean": 0.0},
+      "tracks-093.png": {"foreground": 6704, "changed": 0, "mean": 0.0},
+      "tracks-171.png": {"foreground": 6865, "changed": 0, "mean": 0.0},
+      "tracks-230.png": {"foreground": 7431, "changed": 0, "mean": 0.0},
+      "chips-024.png": {"foreground": 3325, "changed": 3, "mean": 0.016341},
+      "chips-093.png": {"foreground": 4043, "changed": 0, "mean": 0.0},
+      "chips-171.png": {"foreground": 4471, "changed": 2, "mean": 0.006934},
+      "chips-230.png": {"foreground": 3341, "changed": 34, "mean": 0.098673},
+      "exhaust-024.png": {"foreground": 56158, "changed": 21630, "mean": 0.176514},
+      "exhaust-093.png": {"foreground": 47515, "changed": 21049, "mean": 0.218057},
+      "exhaust-171.png": {"foreground": 168205, "changed": 60549, "mean": 0.156226},
+      "exhaust-230.png": {"foreground": 82904, "changed": 29526, "mean": 0.1553},
+      "skid-024.png": {"foreground": 97645, "changed": 8456, "mean": 0.030328},
+      "skid-093.png": {"foreground": 96584, "changed": 7615, "mean": 0.027879},
+      "skid-171.png": {"foreground": 133169, "changed": 12602, "mean": 0.033203},
+      "skid-230.png": {"foreground": 113005, "changed": 11623, "mean": 0.036509},
+      "elephant-024.png": {"foreground": 2375, "changed": 46, "mean": 0.583719},
+      "elephant-093.png": {"foreground": 2491, "changed": 52, "mean": 0.570989},
+      "elephant-171.png": {"foreground": 2450, "changed": 61, "mean": 0.69932},
+      "elephant-230.png": {"foreground": 2342, "changed": 60, "mean": 0.784515},
+      "whale-024.png": {"foreground": 13809, "changed": 1286, "mean": 0.398967},
+      "whale-093.png": {"foreground": 16774, "changed": 1585, "mean": 1.313282},
+      "whale-171.png": {"foreground": 10596, "changed": 1316, "mean": 0.477853},
+      "whale-230.png": {"foreground": 12317, "changed": 887, "mean": 1.528348}
+    }
+  },
+  "pilot": {
+    "cpu": "Apple M4 Pro",
+    "debug": false,
+    "detail": "medium",
+    "godot": "4.8-stable (official)",
+    "gpu": "Apple M4 Pro (Apple9)",
+    "msaa": 2,
+    "renderer": "forward_plus",
+    "scale": 1.0,
+    "seed": 27,
+    "size": "(1280, 720)",
+    "warmup": 60,
+    "order": ["ref-1", "new-1", "new-2", "ref-2"],
+    "totals": {
+      "ref-1": {
+        "clean": [
+          {"draw_compilations": 0, "frame_us": 1076618, "frames": 300, "gpu_ms": 1026.541999, "marks": 0, "signature": 3287832515, "update_us": 529669},
+          {"draw_compilations": 0, "frame_us": 986268, "frames": 300, "gpu_ms": 961.419999, "marks": 0, "signature": 3287832515, "update_us": 497741}
+        ],
+        "elephant": [
+          {"draw_compilations": 0, "frame_us": 606446, "frames": 180, "gpu_ms": 510.586, "marks": 0, "signature": 2424118347, "update_us": 300621},
+          {"draw_compilations": 0, "frame_us": 548705, "frames": 180, "gpu_ms": 503.326999, "marks": 0, "signature": 2424118347, "update_us": 282338}
+        ],
+        "mud": [
+          {"draw_compilations": 0, "frame_us": 1406399, "frames": 300, "gpu_ms": 1014.813001, "marks": 16790, "signature": 4248457902, "update_us": 1120231},
+          {"draw_compilations": 0, "frame_us": 1406474, "frames": 300, "gpu_ms": 962.946001, "marks": 16790, "signature": 4248457902, "update_us": 1133643}
+        ],
+        "whale": [
+          {"draw_compilations": 0, "frame_us": 451937, "frames": 180, "gpu_ms": 361.554, "marks": 0, "signature": 3679629480, "update_us": 177341},
+          {"draw_compilations": 0, "frame_us": 436450, "frames": 180, "gpu_ms": 361.694, "marks": 0, "signature": 3679629480, "update_us": 179197}
+        ]
+      },
+      "new-1": {
+        "clean": [
+          {"draw_compilations": 0, "frame_us": 1060713, "frames": 300, "gpu_ms": 993.607999, "marks": 0, "signature": 3287832515, "update_us": 549554},
+          {"draw_compilations": 0, "frame_us": 980916, "frames": 300, "gpu_ms": 959.075001, "marks": 0, "signature": 3287832515, "update_us": 490261}
+        ],
+        "elephant": [
+          {"draw_compilations": 0, "frame_us": 646024, "frames": 180, "gpu_ms": 538.061998, "marks": 0, "signature": 2424118347, "update_us": 294257},
+          {"draw_compilations": 0, "frame_us": 628958, "frames": 180, "gpu_ms": 509.802, "marks": 0, "signature": 2424118347, "update_us": 272725}
+        ],
+        "mud": [
+          {"draw_compilations": 0, "frame_us": 1038861, "frames": 300, "gpu_ms": 983.511001, "marks": 16790, "signature": 4248457902, "update_us": 542990},
+          {"draw_compilations": 0, "frame_us": 997842, "frames": 300, "gpu_ms": 964.417999, "marks": 16790, "signature": 4248457902, "update_us": 503579}
+        ],
+        "whale": [
+          {"draw_compilations": 0, "frame_us": 613819, "frames": 180, "gpu_ms": 365.432, "marks": 0, "signature": 3679629480, "update_us": 173299},
+          {"draw_compilations": 0, "frame_us": 533347, "frames": 180, "gpu_ms": 373.638999, "marks": 0, "signature": 3679629480, "update_us": 173553}
+        ]
+      },
+      "new-2": {
+        "clean": [
+          {"draw_compilations": 0, "frame_us": 1040901, "frames": 300, "gpu_ms": 967.521999, "marks": 0, "signature": 3287832515, "update_us": 511247},
+          {"draw_compilations": 0, "frame_us": 1029384, "frames": 300, "gpu_ms": 978.323003, "marks": 0, "signature": 3287832515, "update_us": 542973}
+        ],
+        "elephant": [
+          {"draw_compilations": 0, "frame_us": 558838, "frames": 180, "gpu_ms": 502.499, "marks": 0, "signature": 2424118347, "update_us": 252976},
+          {"draw_compilations": 0, "frame_us": 594006, "frames": 180, "gpu_ms": 510.986, "marks": 0, "signature": 2424118347, "update_us": 280724}
+        ],
+        "mud": [
+          {"draw_compilations": 0, "frame_us": 984372, "frames": 300, "gpu_ms": 960.093001, "marks": 16790, "signature": 4248457902, "update_us": 501927},
+          {"draw_compilations": 0, "frame_us": 1085473, "frames": 300, "gpu_ms": 983.758998, "marks": 16790, "signature": 4248457902, "update_us": 549938}
+        ],
+        "whale": [
+          {"draw_compilations": 0, "frame_us": 525654, "frames": 180, "gpu_ms": 369.467001, "marks": 0, "signature": 3679629480, "update_us": 175547},
+          {"draw_compilations": 0, "frame_us": 449666, "frames": 180, "gpu_ms": 363.854001, "marks": 0, "signature": 3679629480, "update_us": 165690}
+        ]
+      },
+      "ref-2": {
+        "clean": [
+          {"draw_compilations": 0, "frame_us": 991657, "frames": 300, "gpu_ms": 959.086, "marks": 0, "signature": 3287832515, "update_us": 495666},
+          {"draw_compilations": 0, "frame_us": 1036571, "frames": 300, "gpu_ms": 968.079001, "marks": 0, "signature": 3287832515, "update_us": 525874}
+        ],
+        "elephant": [
+          {"draw_compilations": 0, "frame_us": 560971, "frames": 180, "gpu_ms": 502.725001, "marks": 0, "signature": 2424118347, "update_us": 283362},
+          {"draw_compilations": 0, "frame_us": 598144, "frames": 180, "gpu_ms": 508.486002, "marks": 0, "signature": 2424118347, "update_us": 297007}
+        ],
+        "mud": [
+          {"draw_compilations": 0, "frame_us": 1389785, "frames": 300, "gpu_ms": 962.680001, "marks": 16790, "signature": 4248457902, "update_us": 1139495},
+          {"draw_compilations": 0, "frame_us": 1361298, "frames": 300, "gpu_ms": 956.353002, "marks": 16790, "signature": 4248457902, "update_us": 1117467}
+        ],
+        "whale": [
+          {"draw_compilations": 0, "frame_us": 447918, "frames": 180, "gpu_ms": 361.641, "marks": 0, "signature": 3679629480, "update_us": 181976},
+          {"draw_compilations": 0, "frame_us": 445864, "frames": 180, "gpu_ms": 362.052999, "marks": 0, "signature": 3679629480, "update_us": 183798}
+        ]
+      }
+    }
+  },
+  "race": {
+    "cpu": "Apple M4 Pro",
+    "debug": false,
+    "detail": "medium",
+    "godot": "4.8-stable (official)",
+    "gpu": "Apple M4 Pro (Apple9)",
+    "msaa": 2,
+    "renderer": "forward_plus",
+    "scale": 1.0,
+    "seed": 27,
+    "size": "(1280, 720)",
+    "warmup": 60,
+    "order": ["ref-1", "new-1", "new-2", "ref-2"],
+    "totals": {
+      "ref-1": {
+        "clean": [
+          {"draw_compilations": 0, "frame_us": 1069172, "frames": 300, "gpu_ms": 1013.946, "late": 0, "marks": 0, "p50_us": 3543, "p95_us": 3799, "signature": 3287832515, "update_us": 575698},
+          {"draw_compilations": 0, "frame_us": 990938, "frames": 300, "gpu_ms": 958.145001, "late": 0, "marks": 0, "p50_us": 3219, "p95_us": 3723, "signature": 3287832515, "update_us": 492390},
+          {"draw_compilations": 0, "frame_us": 1001813, "frames": 300, "gpu_ms": 964.586999, "late": 0, "marks": 0, "p50_us": 3247, "p95_us": 3822, "signature": 3287832515, "update_us": 503642},
+          {"draw_compilations": 0, "frame_us": 978365, "frames": 300, "gpu_ms": 958.146999, "late": 0, "marks": 0, "p50_us": 3216, "p95_us": 3475, "signature": 3287832515, "update_us": 486668},
+          {"draw_compilations": 0, "frame_us": 993699, "frames": 300, "gpu_ms": 962.220002, "late": 0, "marks": 0, "p50_us": 3225, "p95_us": 3794, "signature": 3287832515, "update_us": 505735},
+          {"draw_compilations": 0, "frame_us": 990998, "frames": 300, "gpu_ms": 961.032998, "late": 0, "marks": 0, "p50_us": 3234, "p95_us": 3634, "signature": 3287832515, "update_us": 497062}
+        ],
+        "elephant": [
+          {"draw_compilations": 0, "frame_us": 594342, "frames": 180, "gpu_ms": 506.239, "late": 0, "marks": 0, "p50_us": 3070, "p95_us": 4416, "signature": 2424118347, "update_us": 290266},
+          {"draw_compilations": 0, "frame_us": 556575, "frames": 180, "gpu_ms": 501.535, "late": 0, "marks": 0, "p50_us": 2850, "p95_us": 3852, "signature": 2424118347, "update_us": 279020},
+          {"draw_compilations": 0, "frame_us": 560828, "frames": 180, "gpu_ms": 502.058, "late": 0, "marks": 0, "p50_us": 2884, "p95_us": 3902, "signature": 2424118347, "update_us": 281199},
+          {"draw_compilations": 0, "frame_us": 550918, "frames": 180, "gpu_ms": 502.155001, "late": 0, "marks": 0, "p50_us": 2862, "p95_us": 3815, "signature": 2424118347, "update_us": 279651},
+          {"draw_compilations": 0, "frame_us": 552327, "frames": 180, "gpu_ms": 501.049001, "late": 0, "marks": 0, "p50_us": 2846, "p95_us": 3910, "signature": 2424118347, "update_us": 278596},
+          {"draw_compilations": 0, "frame_us": 558168, "frames": 180, "gpu_ms": 501.964, "late": 0, "marks": 0, "p50_us": 2871, "p95_us": 3994, "signature": 2424118347, "update_us": 281451}
+        ],
+        "mud": [
+          {"draw_compilations": 0, "frame_us": 1371578, "frames": 300, "gpu_ms": 954.667002, "late": 0, "marks": 16790, "p50_us": 4878, "p95_us": 5904, "signature": 4248457902, "update_us": 1118824},
+          {"draw_compilations": 0, "frame_us": 1391814, "frames": 300, "gpu_ms": 960.519002, "late": 0, "marks": 16790, "p50_us": 4991, "p95_us": 5937, "signature": 4248457902, "update_us": 1128118},
+          {"draw_compilations": 0, "frame_us": 1363522, "frames": 300, "gpu_ms": 955.897999, "late": 0, "marks": 16790, "p50_us": 4835, "p95_us": 6020, "signature": 4248457902, "update_us": 1114159},
+          {"draw_compilations": 0, "frame_us": 1381053, "frames": 300, "gpu_ms": 958.63, "late": 0, "marks": 16790, "p50_us": 4958, "p95_us": 5876, "signature": 4248457902, "update_us": 1121655},
+          {"draw_compilations": 0, "frame_us": 1376308, "frames": 300, "gpu_ms": 958.061, "late": 0, "marks": 16790, "p50_us": 4892, "p95_us": 5822, "signature": 4248457902, "update_us": 1120309},
+          {"draw_compilations": 0, "frame_us": 1380651, "frames": 300, "gpu_ms": 956.01, "late": 0, "marks": 16790, "p50_us": 4946, "p95_us": 5919, "signature": 4248457902, "update_us": 1118411}
+        ],
+        "whale": [
+          {"draw_compilations": 0, "frame_us": 507188, "frames": 180, "gpu_ms": 366.213999, "late": 0, "marks": 0, "p50_us": 2434, "p95_us": 4392, "signature": 3679629480, "update_us": 191880},
+          {"draw_compilations": 0, "frame_us": 442970, "frames": 180, "gpu_ms": 361.162001, "late": 0, "marks": 0, "p50_us": 2185, "p95_us": 3620, "signature": 3679629480, "update_us": 176243},
+          {"draw_compilations": 0, "frame_us": 569010, "frames": 180, "gpu_ms": 369.971999, "late": 0, "marks": 0, "p50_us": 3262, "p95_us": 5056, "signature": 3679629480, "update_us": 192286},
+          {"draw_compilations": 0, "frame_us": 441120, "frames": 180, "gpu_ms": 361.669, "late": 0, "marks": 0, "p50_us": 2196, "p95_us": 3801, "signature": 3679629480, "update_us": 178753},
+          {"draw_compilations": 0, "frame_us": 494862, "frames": 180, "gpu_ms": 367.09, "late": 0, "marks": 0, "p50_us": 2396, "p95_us": 4829, "signature": 3679629480, "update_us": 190663},
+          {"draw_compilations": 0, "frame_us": 483846, "frames": 180, "gpu_ms": 365.376001, "late": 0, "marks": 0, "p50_us": 2300, "p95_us": 4602, "signature": 3679629480, "update_us": 190287}
+        ]
+      },
+      "new-1": {
+        "clean": [
+          {"draw_compilations": 0, "frame_us": 1056848, "frames": 300, "gpu_ms": 1000.500001, "late": 0, "marks": 0, "p50_us": 3497, "p95_us": 3844, "signature": 3287832515, "update_us": 554682},
+          {"draw_compilations": 0, "frame_us": 992339, "frames": 300, "gpu_ms": 962.728, "late": 0, "marks": 0, "p50_us": 3232, "p95_us": 3784, "signature": 3287832515, "update_us": 497527},
+          {"draw_compilations": 0, "frame_us": 1015802, "frames": 300, "gpu_ms": 965.049002, "late": 0, "marks": 0, "p50_us": 3249, "p95_us": 4038, "signature": 3287832515, "update_us": 502650},
+          {"draw_compilations": 0, "frame_us": 988925, "frames": 300, "gpu_ms": 959.534001, "late": 0, "marks": 0, "p50_us": 3217, "p95_us": 3596, "signature": 3287832515, "update_us": 488820},
+          {"draw_compilations": 0, "frame_us": 1017493, "frames": 300, "gpu_ms": 967.747, "late": 0, "marks": 0, "p50_us": 3260, "p95_us": 3958, "signature": 3287832515, "update_us": 510719},
+          {"draw_compilations": 0, "frame_us": 1023032, "frames": 300, "gpu_ms": 965.874001, "late": 0, "marks": 0, "p50_us": 3244, "p95_us": 4205, "signature": 3287832515, "update_us": 510330}
+        ],
+        "elephant": [
+          {"draw_compilations": 0, "frame_us": 600328, "frames": 180, "gpu_ms": 520.001998, "late": 0, "marks": 0, "p50_us": 3262, "p95_us": 4224, "signature": 2424118347, "update_us": 277727},
+          {"draw_compilations": 0, "frame_us": 593773, "frames": 180, "gpu_ms": 509.309001, "late": 0, "marks": 0, "p50_us": 3057, "p95_us": 4416, "signature": 2424118347, "update_us": 269236},
+          {"draw_compilations": 0, "frame_us": 701194, "frames": 180, "gpu_ms": 546.503, "late": 0, "marks": 0, "p50_us": 3646, "p95_us": 6243, "signature": 2424118347, "update_us": 291397},
+          {"draw_compilations": 0, "frame_us": 546658, "frames": 180, "gpu_ms": 503.098, "late": 0, "marks": 0, "p50_us": 2843, "p95_us": 3782, "signature": 2424118347, "update_us": 255465},
+          {"draw_compilations": 0, "frame_us": 548022, "frames": 180, "gpu_ms": 502.950001, "late": 0, "marks": 0, "p50_us": 2858, "p95_us": 3715, "signature": 2424118347, "update_us": 251541},
+          {"draw_compilations": 0, "frame_us": 544300, "frames": 180, "gpu_ms": 503.054, "late": 0, "marks": 0, "p50_us": 2844, "p95_us": 3665, "signature": 2424118347, "update_us": 250022}
+        ],
+        "mud": [
+          {"draw_compilations": 0, "frame_us": 1062412, "frames": 300, "gpu_ms": 1004.503002, "late": 0, "marks": 16790, "p50_us": 3542, "p95_us": 3822, "signature": 4248457902, "update_us": 553007},
+          {"draw_compilations": 0, "frame_us": 991936, "frames": 300, "gpu_ms": 959.366, "late": 0, "marks": 16790, "p50_us": 3229, "p95_us": 3717, "signature": 4248457902, "update_us": 494511},
+          {"draw_compilations": 0, "frame_us": 1115812, "frames": 300, "gpu_ms": 1021.882999, "late": 0, "marks": 16790, "p50_us": 3484, "p95_us": 5884, "signature": 4248457902, "update_us": 542271},
+          {"draw_compilations": 0, "frame_us": 1023620, "frames": 300, "gpu_ms": 969.148999, "late": 0, "marks": 16790, "p50_us": 3284, "p95_us": 4242, "signature": 4248457902, "update_us": 519082},
+          {"draw_compilations": 0, "frame_us": 994452, "frames": 300, "gpu_ms": 962.053998, "late": 0, "marks": 16790, "p50_us": 3227, "p95_us": 3745, "signature": 4248457902, "update_us": 496279},
+          {"draw_compilations": 0, "frame_us": 1016314, "frames": 300, "gpu_ms": 966.233001, "late": 0, "marks": 16790, "p50_us": 3234, "p95_us": 4011, "signature": 4248457902, "update_us": 503995}
+        ],
+        "whale": [
+          {"draw_compilations": 0, "frame_us": 437911, "frames": 180, "gpu_ms": 361.464, "late": 0, "marks": 0, "p50_us": 2154, "p95_us": 3915, "signature": 3679629480, "update_us": 159539},
+          {"draw_compilations": 0, "frame_us": 548530, "frames": 180, "gpu_ms": 370.207999, "late": 0, "marks": 0, "p50_us": 3064, "p95_us": 4732, "signature": 3679629480, "update_us": 177893},
+          {"draw_compilations": 0, "frame_us": 439730, "frames": 180, "gpu_ms": 364.038001, "late": 0, "marks": 0, "p50_us": 2177, "p95_us": 3674, "signature": 3679629480, "update_us": 171050},
+          {"draw_compilations": 0, "frame_us": 446061, "frames": 180, "gpu_ms": 361.512, "late": 0, "marks": 0, "p50_us": 2153, "p95_us": 4145, "signature": 3679629480, "update_us": 160529},
+          {"draw_compilations": 0, "frame_us": 498196, "frames": 180, "gpu_ms": 367.170001, "late": 0, "marks": 0, "p50_us": 2324, "p95_us": 4910, "signature": 3679629480, "update_us": 172561},
+          {"draw_compilations": 0, "frame_us": 514550, "frames": 180, "gpu_ms": 365.342001, "late": 0, "marks": 0, "p50_us": 2448, "p95_us": 4724, "signature": 3679629480, "update_us": 171483}
+        ]
+      },
+      "new-2": {
+        "clean": [
+          {"draw_compilations": 0, "frame_us": 1064086, "frames": 300, "gpu_ms": 1001.327999, "late": 0, "marks": 0, "p50_us": 3529, "p95_us": 3781, "signature": 3287832515, "update_us": 554588},
+          {"draw_compilations": 0, "frame_us": 1027768, "frames": 300, "gpu_ms": 974.106999, "late": 0, "marks": 0, "p50_us": 3316, "p95_us": 4094, "signature": 3287832515, "update_us": 514734},
+          {"draw_compilations": 0, "frame_us": 1001535, "frames": 300, "gpu_ms": 963.703, "late": 0, "marks": 0, "p50_us": 3242, "p95_us": 3849, "signature": 3287832515, "update_us": 506697},
+          {"draw_compilations": 0, "frame_us": 1016649, "frames": 300, "gpu_ms": 981.127, "late": 0, "marks": 0, "p50_us": 3301, "p95_us": 3798, "signature": 3287832515, "update_us": 508535},
+          {"draw_compilations": 0, "frame_us": 1050422, "frames": 300, "gpu_ms": 998.318999, "late": 0, "marks": 0, "p50_us": 3403, "p95_us": 4022, "signature": 3287832515, "update_us": 564337},
+          {"draw_compilations": 0, "frame_us": 1018888, "frames": 300, "gpu_ms": 996.581997, "late": 0, "marks": 0, "p50_us": 3352, "p95_us": 3661, "signature": 3287832515, "update_us": 511103}
+        ],
+        "elephant": [
+          {"draw_compilations": 0, "frame_us": 586937, "frames": 180, "gpu_ms": 508.669002, "late": 0, "marks": 0, "p50_us": 2976, "p95_us": 4322, "signature": 2424118347, "update_us": 266872},
+          {"draw_compilations": 0, "frame_us": 570756, "frames": 180, "gpu_ms": 503.849, "late": 0, "marks": 0, "p50_us": 2873, "p95_us": 4259, "signature": 2424118347, "update_us": 257267},
+          {"draw_compilations": 0, "frame_us": 572298, "frames": 180, "gpu_ms": 507.273, "late": 0, "marks": 0, "p50_us": 2967, "p95_us": 4159, "signature": 2424118347, "update_us": 274768},
+          {"draw_compilations": 0, "frame_us": 582885, "frames": 180, "gpu_ms": 509.384998, "late": 0, "marks": 0, "p50_us": 3015, "p95_us": 4366, "signature": 2424118347, "update_us": 264473},
+          {"draw_compilations": 0, "frame_us": 585321, "frames": 180, "gpu_ms": 510.755, "late": 0, "marks": 0, "p50_us": 2972, "p95_us": 4355, "signature": 2424118347, "update_us": 280135},
+          {"draw_compilations": 0, "frame_us": 555646, "frames": 180, "gpu_ms": 508.513, "late": 0, "marks": 0, "p50_us": 2890, "p95_us": 3953, "signature": 2424118347, "update_us": 265396}
+        ],
+        "mud": [
+          {"draw_compilations": 0, "frame_us": 992513, "frames": 300, "gpu_ms": 961.703001, "late": 0, "marks": 16790, "p50_us": 3235, "p95_us": 3740, "signature": 4248457902, "update_us": 497400},
+          {"draw_compilations": 0, "frame_us": 989985, "frames": 300, "gpu_ms": 962.243001, "late": 0, "marks": 16790, "p50_us": 3234, "p95_us": 3713, "signature": 4248457902, "update_us": 495072},
+          {"draw_compilations": 0, "frame_us": 1015106, "frames": 300, "gpu_ms": 974.471, "late": 0, "marks": 16790, "p50_us": 3289, "p95_us": 3921, "signature": 4248457902, "update_us": 511747},
+          {"draw_compilations": 0, "frame_us": 1013898, "frames": 300, "gpu_ms": 979.394, "late": 0, "marks": 16790, "p50_us": 3301, "p95_us": 3736, "signature": 4248457902, "update_us": 525035},
+          {"draw_compilations": 0, "frame_us": 1024870, "frames": 300, "gpu_ms": 991.379, "late": 0, "marks": 16790, "p50_us": 3345, "p95_us": 3876, "signature": 4248457902, "update_us": 528498},
+          {"draw_compilations": 0, "frame_us": 1042612, "frames": 300, "gpu_ms": 1001.174, "late": 0, "marks": 16790, "p50_us": 3369, "p95_us": 4001, "signature": 4248457902, "update_us": 523775}
+        ],
+        "whale": [
+          {"draw_compilations": 0, "frame_us": 567346, "frames": 180, "gpu_ms": 380.729999, "late": 0, "marks": 0, "p50_us": 3180, "p95_us": 4642, "signature": 3679629480, "update_us": 184523},
+          {"draw_compilations": 0, "frame_us": 512899, "frames": 180, "gpu_ms": 369.925001, "late": 0, "marks": 0, "p50_us": 2469, "p95_us": 5057, "signature": 3679629480, "update_us": 174906},
+          {"draw_compilations": 0, "frame_us": 441471, "frames": 180, "gpu_ms": 362.787, "late": 0, "marks": 0, "p50_us": 2140, "p95_us": 3809, "signature": 3679629480, "update_us": 155759},
+          {"draw_compilations": 0, "frame_us": 449864, "frames": 180, "gpu_ms": 362.561998, "late": 0, "marks": 0, "p50_us": 2156, "p95_us": 4214, "signature": 3679629480, "update_us": 157762},
+          {"draw_compilations": 0, "frame_us": 505404, "frames": 180, "gpu_ms": 369.153, "late": 0, "marks": 0, "p50_us": 2465, "p95_us": 4907, "signature": 3679629480, "update_us": 175769},
+          {"draw_compilations": 0, "frame_us": 465309, "frames": 180, "gpu_ms": 363.624999, "late": 0, "marks": 0, "p50_us": 2194, "p95_us": 4261, "signature": 3679629480, "update_us": 163883}
+        ]
+      },
+      "ref-2": {
+        "clean": [
+          {"draw_compilations": 0, "frame_us": 1077516, "frames": 300, "gpu_ms": 1016.752, "late": 0, "marks": 0, "p50_us": 3526, "p95_us": 4178, "signature": 3287832515, "update_us": 570236},
+          {"draw_compilations": 0, "frame_us": 986968, "frames": 300, "gpu_ms": 962.079999, "late": 0, "marks": 0, "p50_us": 3236, "p95_us": 3645, "signature": 3287832515, "update_us": 490442},
+          {"draw_compilations": 0, "frame_us": 1025719, "frames": 300, "gpu_ms": 976.951, "late": 0, "marks": 0, "p50_us": 3294, "p95_us": 3916, "signature": 3287832515, "update_us": 523692},
+          {"draw_compilations": 0, "frame_us": 1000608, "frames": 300, "gpu_ms": 967.671999, "late": 0, "marks": 0, "p50_us": 3250, "p95_us": 3761, "signature": 3287832515, "update_us": 507087},
+          {"draw_compilations": 0, "frame_us": 1008220, "frames": 300, "gpu_ms": 974.038998, "late": 0, "marks": 0, "p50_us": 3278, "p95_us": 3886, "signature": 3287832515, "update_us": 501454},
+          {"draw_compilations": 0, "frame_us": 992533, "frames": 300, "gpu_ms": 965.414, "late": 0, "marks": 0, "p50_us": 3240, "p95_us": 3665, "signature": 3287832515, "update_us": 488723}
+        ],
+        "elephant": [
+          {"draw_compilations": 0, "frame_us": 608614, "frames": 180, "gpu_ms": 511.339, "late": 0, "marks": 0, "p50_us": 3067, "p95_us": 4538, "signature": 2424118347, "update_us": 305768},
+          {"draw_compilations": 0, "frame_us": 563585, "frames": 180, "gpu_ms": 504.364, "late": 0, "marks": 0, "p50_us": 2908, "p95_us": 4001, "signature": 2424118347, "update_us": 280060},
+          {"draw_compilations": 0, "frame_us": 712909, "frames": 180, "gpu_ms": 546.920001, "late": 0, "marks": 0, "p50_us": 3601, "p95_us": 6587, "signature": 2424118347, "update_us": 316410},
+          {"draw_compilations": 0, "frame_us": 599274, "frames": 180, "gpu_ms": 513.114001, "late": 0, "marks": 0, "p50_us": 3081, "p95_us": 4383, "signature": 2424118347, "update_us": 296662},
+          {"draw_compilations": 0, "frame_us": 594453, "frames": 180, "gpu_ms": 508.339999, "late": 0, "marks": 0, "p50_us": 3048, "p95_us": 4473, "signature": 2424118347, "update_us": 307429},
+          {"draw_compilations": 0, "frame_us": 611571, "frames": 180, "gpu_ms": 510.780999, "late": 0, "marks": 0, "p50_us": 3170, "p95_us": 4654, "signature": 2424118347, "update_us": 311710}
+        ],
+        "mud": [
+          {"draw_compilations": 0, "frame_us": 1451213, "frames": 300, "gpu_ms": 958.038998, "late": 0, "marks": 16790, "p50_us": 5310, "p95_us": 6231, "signature": 4248457902, "update_us": 1196771},
+          {"draw_compilations": 0, "frame_us": 1490799, "frames": 300, "gpu_ms": 965.322999, "late": 0, "marks": 16790, "p50_us": 5393, "p95_us": 6318, "signature": 4248457902, "update_us": 1227324},
+          {"draw_compilations": 0, "frame_us": 1473614, "frames": 300, "gpu_ms": 962.027002, "late": 0, "marks": 16790, "p50_us": 5307, "p95_us": 6329, "signature": 4248457902, "update_us": 1221277},
+          {"draw_compilations": 0, "frame_us": 1492734, "frames": 300, "gpu_ms": 962.250003, "late": 0, "marks": 16790, "p50_us": 5264, "p95_us": 6682, "signature": 4248457902, "update_us": 1231361},
+          {"draw_compilations": 0, "frame_us": 1530696, "frames": 300, "gpu_ms": 974.427, "late": 0, "marks": 16790, "p50_us": 5557, "p95_us": 6698, "signature": 4248457902, "update_us": 1252463},
+          {"draw_compilations": 0, "frame_us": 1532971, "frames": 300, "gpu_ms": 989.391999, "late": 0, "marks": 16790, "p50_us": 5447, "p95_us": 6557, "signature": 4248457902, "update_us": 1249326}
+        ],
+        "whale": [
+          {"draw_compilations": 0, "frame_us": 443240, "frames": 180, "gpu_ms": 362.956, "late": 0, "marks": 0, "p50_us": 2199, "p95_us": 3993, "signature": 3679629480, "update_us": 181225},
+          {"draw_compilations": 0, "frame_us": 462383, "frames": 180, "gpu_ms": 362.449, "late": 0, "marks": 0, "p50_us": 2207, "p95_us": 4112, "signature": 3679629480, "update_us": 179763},
+          {"draw_compilations": 0, "frame_us": 684607, "frames": 180, "gpu_ms": 390.589, "late": 0, "marks": 0, "p50_us": 3550, "p95_us": 6795, "signature": 3679629480, "update_us": 218254},
+          {"draw_compilations": 0, "frame_us": 607827, "frames": 180, "gpu_ms": 378.513, "late": 0, "marks": 0, "p50_us": 3512, "p95_us": 6196, "signature": 3679629480, "update_us": 202165},
+          {"draw_compilations": 0, "frame_us": 458185, "frames": 180, "gpu_ms": 364.845999, "late": 0, "marks": 0, "p50_us": 2212, "p95_us": 4182, "signature": 3679629480, "update_us": 179447},
+          {"draw_compilations": 0, "frame_us": 459604, "frames": 180, "gpu_ms": 362.760001, "late": 0, "marks": 0, "p50_us": 2187, "p95_us": 4315, "signature": 3679629480, "update_us": 175424}
+        ]
+      }
+    }
+  }
+}

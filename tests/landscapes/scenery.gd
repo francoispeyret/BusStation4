@@ -530,8 +530,24 @@ func _check_elephant(plot: Section.Population, center: float) -> void:
 	_check_facets(skin.mesh, "L’Éléphant")
 	_check(elephant.get_node("JeuneBaobab").position == elephant.PLANT, "La trompe vise le plant")
 	var first := elephant._spout_at(0.0).origin
-	for t: float in [0.0, 1.3, 3.4]:
+	var shower := elephant.get_node("Averse") as MultiMeshInstance3D
+	var rain_material := shower.material_override as ShaderMaterial
+	_check(shower.multimesh.instance_count == 256 and shower.multimesh.use_custom_data,
+		"Les huit filets d’arrosage conservent chacun 32 gouttes")
+	for t: float in [0.0, 1.3, 1.316, 3.4, 1.3]:
 		plot.animate(t, false)
+		var spouts: PackedVector4Array = rain_material.get_shader_parameter(&"spouts")
+		var period := elephant.FALL + elephant.SPLASH
+		for i in elephant.STEPS:
+			var age := fposmod(t + period * i / elephant.STEPS, period)
+			var source := elephant._spout_at(t - age)
+			var p := source.origin
+			var x := source.basis.x
+			var z := source.basis.z
+			_check(spouts[3 * i].is_equal_approx(Vector4(p.x, p.y, p.z, age))
+				and spouts[3 * i + 1].is_equal_approx(Vector4(x.x, x.y, x.z, 0.0))
+				and spouts[3 * i + 2].is_equal_approx(Vector4(z.x, z.y, z.z, 0.0)),
+				"Chaque filet retrouve les narines au lâcher, même en marche arrière")
 		var nozzle := Transform3D.IDENTITY
 		for bone in elephant._chain:
 			nozzle = nozzle * rig.get_bone_pose(bone)
@@ -553,8 +569,12 @@ func _check_elephant(plot: Section.Population, center: float) -> void:
 		_check(feet.size() == 4, "Les quatre pieds conservent leur appui sur la plaine")
 	plot.animate(0.0, false)
 	var pose := SkeletonCheck.poses(rig)
+	var rain: PackedVector4Array = rain_material.get_shader_parameter(&"spouts")
+	plot.animate(3.4, false)
 	plot.animate(3.0, true)
 	_check(pose == SkeletonCheck.poses(rig), "Les animations réduites figent la pose d’arrosage")
+	_check(rain == rain_material.get_shader_parameter(&"spouts"),
+		"Les animations réduites ramènent la pluie à sa pose initiale")
 
 
 func _check_octopus(plot: Section.Population, center: float) -> void:

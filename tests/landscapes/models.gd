@@ -340,6 +340,20 @@ func _check_whale_jump() -> void:
 			_check(absf(pose.origin.x + Road.road_x(center) - Road.road_x(center - pose.origin.z)) < 0.01
 				and pose.basis.x.x > 0.9, "La Baleine franchit l’axe du Pont vers la droite au sommet du saut")
 	_check(is_finite(clearance) and clearance > 16.0, "La Baleine survole le tablier, les véhicules et leurs équipements")
+	var water := whale._water
+	_check(water._drops.instance_count == 324 and water._drops.use_custom_data,
+		"Les deux gerbes réutilisent les 36 filets de neuf gouttes")
+	for phase: float in [0.0, 0.65, 0.72, 1.16]:
+		whale.sample(Whale.EMERGENCE - Whale.SPAN * phase, false)
+		_check(water._drops.visible_instance_count == 0,
+			"Aucune goutte avant un impact ou après le fondu de la Baleine")
+	for phase: float in [0.125, 0.875, 1.10, 0.125]:
+		whale.sample(Whale.EMERGENCE - Whale.SPAN * phase, false)
+		var spray_time: Vector2 = water._spray.get_shader_parameter(&"spray_time")
+		var seconds := (phase - (0.72 if phase >= 0.65 else 0.0)) * Whale.Spray.DURATION
+		var fade := 0.5 if phase == 1.10 else 1.0
+		_check(water._drops.visible_instance_count > 0 and spray_time.is_equal_approx(Vector2(seconds, fade)),
+			"Les deux gerbes et leur fondu suivent la distance, même en marche arrière")
 	whale.sample(115.0, true)
 	var rest := whale._body.transform
 	var bones := SkeletonCheck.poses(whale._rig)

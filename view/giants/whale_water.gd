@@ -6,15 +6,10 @@ const Ripples := preload("res://view/giants/turtle_water.gd")
 const DURATION := 9.26
 const GRAVITY := 9.81
 const CRESTS := 7
+const STREAMS := 36
+const BEADS := 9
 const FOAM := Color("#d6ffff")
 
-class Drop:
-	var delay: float
-	var origin: Vector3
-	var velocity: Vector3
-	var width: float
-
-static var _spray: Array[Drop] = []
 static var _paint: ShaderMaterial
 static var _bead: SphereMesh
 static var _ring: ArrayMesh
@@ -23,6 +18,9 @@ var _takeoff: Vector3
 var _landing: Vector3
 var _drops: MultiMesh
 var _rings: MultiMesh
+var _spray := ShaderMaterial.new()
+var _first_release := INF
+var _last_impact := 0.0
 
 
 func _init() -> void:
@@ -34,45 +32,53 @@ func _init() -> void:
 		_bead = SphereMesh.new()
 		_bead.radial_segments = 5
 		_bead.rings = 2
-		_prepare_spray()
-	_drops = _batch(_bead, _spray.size())
-	_rings = _batch(_ring, CRESTS)
+	_spray.shader = preload("res://view/giants/whale_spray.gdshader")
+	_spray.set_shader_parameter(&"gravity", GRAVITY)
+	_drops = _batch(_bead, STREAMS * BEADS, _spray)
+	_rings = _batch(_ring, CRESTS, _paint)
+	_prepare_spray()
 
 
-func _batch(mesh: Mesh, count: int) -> MultiMesh:
+func _batch(mesh: Mesh, count: int, paint: ShaderMaterial) -> MultiMesh:
 	var batch := MultiMesh.new()
 	batch.transform_format = MultiMesh.TRANSFORM_3D
 	batch.mesh = mesh
-	batch.use_colors = true
+	batch.use_colors = mesh == _ring
+	batch.use_custom_data = mesh == _bead
 	batch.instance_count = count
 	batch.visible_instance_count = 0
 	var layer := MultiMeshInstance3D.new()
 	layer.multimesh = batch
-	layer.material_override = _paint
+	layer.material_override = paint
 	layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	layer.extra_cull_margin = 48.0
 	add_child(layer)
 	return batch
 
 
-static func _prepare_spray() -> void:
+func _prepare_spray() -> void:
 	# La tête puis la queue soulèvent des éventails de filets qui se fragmentent.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 713
-	for i in 36:
+	# Portée maximale de 31 m et hauteur de 23 m, hors étirement des gouttes.
+	_drops.custom_aabb = AABB(Vector3(-38, -7, -38), Vector3(76, 38, 76))
+	for i in STREAMS:
 		var angle := i * 2.4
 		var delay := rng.randf_range(0.0, 0.9) + (1.95 if i % 3 == 0 else 0.0)
 		var lift := rng.randf_range(12.0, 20.0)
 		var speed := rng.randf_range(3.2, 6.0)
-		for j in 9:
+		for j in BEADS:
 			var a := angle + rng.randf_range(-0.15, 0.15)
 			var radial := Vector3(cos(a), 0.0, sin(a))
-			var drop := Drop.new()
-			drop.delay = delay + j * 0.035
-			drop.origin = radial * rng.randf_range(2.7, 5.0)
-			drop.velocity = radial * speed + Vector3.UP * lift * (1.05 - 0.083 * j)
-			drop.width = rng.randf_range(0.24, 0.53) + 0.016 * j * j
-			_spray.append(drop)
+			var release := delay + j * 0.035
+			var origin := radial * rng.randf_range(2.7, 5.0)
+			var v := radial * speed + Vector3.UP * lift * (1.05 - 0.083 * j)
+			var width := rng.randf_range(0.24, 0.53) + 0.016 * j * j
+			var index := i * BEADS + j
+			_drops.set_instance_transform(index, Transform3D(Basis.from_scale(Vector3.ONE * width), origin))
+			_drops.set_instance_custom_data(index, Color(v.x, v.y, v.z, release))
+			_first_release = minf(_first_release, release)
+			_last_impact = maxf(_last_impact, release + 2.0 * v.y / GRAVITY)
 
 
 func configure(takeoff: Vector3, landing: Vector3) -> void:
@@ -99,19 +105,9 @@ func sample(t: float) -> void:
 			_rings.set_instance_transform(rings, Transform3D(pose, Vector3.UP * 0.09))
 			_rings.set_instance_color(rings, Color(FOAM, 0.83 * opacity * fade))
 			rings += 1
-		for drop in _spray:
-			var age := seconds - drop.delay
-			if age <= 0.0 or age >= 2.0 * drop.velocity.y / GRAVITY:
-				continue
-			var point := drop.origin + drop.velocity * age - Vector3.UP * (0.5 * GRAVITY * age * age)
-			var velocity := drop.velocity - Vector3.UP * (GRAVITY * age)
-			var direction := Basis(Quaternion(Vector3.UP, velocity.normalized()))
-			var width := drop.width * (1.0 - 0.55 * smoothstep(0.1, 0.95, age))
-			var length := width * (1.0 + 0.28 * absf(velocity.y))
-			var pose := direction.scaled_local(Vector3(width, length, width))
-			var tint := Color("#72d5ed").lerp(FOAM, smoothstep(0.0, 3.2, point.y))
-			_drops.set_instance_transform(drops, Transform3D(pose, point))
-			_drops.set_instance_color(drops, Color(tint, fade * smoothstep(0.0, 0.28, point.y)))
-			drops += 1
+		# Pendant la gerbe, le shader sélectionne les gouttes en vol.
+		if seconds > _first_release and seconds < _last_impact:
+			_spray.set_shader_parameter(&"spray_time", Vector2(seconds, fade))
+			drops = _drops.instance_count
 	_rings.visible_instance_count = rings
 	_drops.visible_instance_count = drops

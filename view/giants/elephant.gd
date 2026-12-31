@@ -13,14 +13,17 @@ const TRUNK := ["Head", "TrunkBase", "TrunkMid", "TrunkTip", "WaterOrigin"]
 static var _skin: ShaderMaterial
 static var _sapling: Mesh
 static var _spectrum: Mesh
-static var _bead: SphereMesh
+static var _drops: MultiMesh
 var _rig: Skeleton3D
 var _chain: Array[int] = []
 var _chest: int
 var _left: int
 var _right: int
 var _tail: int
-var _drops := MultiMesh.new()
+var _rain := ShaderMaterial.new()
+var _spouts := PackedVector4Array()
+var _releases := PackedFloat64Array()
+var _last_time := -INF
 var _rainbow := MeshInstance3D.new()
 
 
@@ -43,12 +46,7 @@ func _init() -> void:
 		_skin.set_shader_parameter(&"edge_color", Color("#ff8b4e", 0.40))
 		_sapling = _make_sapling()
 		_spectrum = _make_spectrum()
-		_bead = SphereMesh.new()
-		_bead.radial_segments = 5
-		_bead.rings = 2
-		var water := ShaderMaterial.new()
-		water.shader = preload("res://view/giants/turtle_water.gdshader")
-		_bead.material = water
+		_drops = _make_drops()
 	body.material_override = _skin
 	body.extra_cull_margin = 48.0
 	var tree := MeshInstance3D.new()
@@ -57,13 +55,18 @@ func _init() -> void:
 	tree.position = PLANT
 	tree.extra_cull_margin = 48.0
 	add_child(tree)
-	_drops.transform_format = MultiMesh.TRANSFORM_3D
-	_drops.mesh = _bead
-	_drops.use_colors = true
-	_drops.instance_count = STEPS * STREAMS
+	_spouts.resize(3 * STEPS)
+	_releases.resize(STEPS)
+	_releases.fill(-INF)
+	_rain.shader = preload("res://view/giants/elephant_shower.gdshader")
+	_rain.set_shader_parameter(&"plant", PLANT)
+	_rain.set_shader_parameter(&"fall_time", FALL)
+	_rain.set_shader_parameter(&"splash_time", SPLASH)
+	_rain.set_shader_parameter(&"streams", STREAMS)
 	var shower := MultiMeshInstance3D.new()
 	shower.name = "Averse"
 	shower.multimesh = _drops
+	shower.material_override = _rain
 	shower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shower.extra_cull_margin = 48.0
 	add_child(shower)
@@ -107,37 +110,59 @@ func _spout_at(t: float, apply := false) -> Transform3D:
 	return pose * _rig.get_bone_rest(_chain[4])
 
 
+# Référence de la parabole de elephant_shower pour contrôler le passage
+# du jet dans les feuilles, y compris sans moteur de rendu.
 static func _flight(source: Vector3, impact: Vector3, age: float) -> Vector3:
 	var p := source.lerp(impact, age / FALL)
 	p.y += 4.905 * age * (FALL - age)
 	return p
 
 
-func _shower(t: float) -> void:
-	var period := FALL + SPLASH
+static func _make_drops() -> MultiMesh:
+	var bead := SphereMesh.new()
+	bead.radial_segments = 5
+	bead.rings = 2
+	var drops := MultiMesh.new()
+	drops.transform_format = MultiMesh.TRANSFORM_3D
+	drops.mesh = bead
+	drops.use_custom_data = true
+	drops.instance_count = STEPS * STREAMS
+	# Du sommet de la trompe aux rebonds à 3,22 m du plant. Ce volume
+	# sert aussi au tri des transparences avec l’arc-en-ciel.
+	drops.custom_aabb = AABB(Vector3(20, -1, -2), Vector3(10, 19, 9))
 	for i in STEPS:
-		var age := fposmod(t + period * i / STEPS, period)
-		var source := _spout_at(t - age)
 		for j in STREAMS:
 			var number := i * STREAMS + j
 			var angle := 2.39996 * number
-			var direction := Vector3(cos(angle), 0.0, sin(angle))
-			var origin := source * (direction * 0.22 + Vector3.BACK * (0.38 if j % 2 else -0.38))
-			var impact := PLANT + direction * (0.84 + 1.26 * fposmod(j * 0.618 + i * 0.26, 1.0))
-			var point: Vector3
+			var radius := 0.84 + 1.26 * fposmod(j * 0.618 + i * 0.26, 1.0)
 			var diameter := 0.086 + 0.079 * fposmod(number * 0.382, 1.0)
-			var stretch := 1.0
-			if age < FALL:
-				point = _flight(origin, impact, age)
-				stretch = 1.83 + 0.76 * sin(angle) + 2.7 * (1.0 - smoothstep(0.0, 0.62, age))
-			else:
-				var bounce := (age - FALL) / SPLASH
-				point = impact + direction * bounce * 1.12
-				point.y += 4.905 * SPLASH * SPLASH * bounce * (1.0 - bounce)
-				diameter *= 1.0 - bounce
-			var size := Vector3(1.0, stretch, 1.0) * diameter
-			_drops.set_instance_transform(number, Transform3D(Basis.from_scale(size), point))
-			_drops.set_instance_color(number, Color(0.69, 0.90, 1.0, 0.84))
+			drops.set_instance_transform(number, Transform3D.IDENTITY)
+			drops.set_instance_custom_data(number, Color(cos(angle), sin(angle), radius, diameter))
+	return drops
+
+
+func _shower(t: float) -> void:
+	if t == _last_time:
+		return
+	_last_time = t
+	var period := FALL + SPLASH
+	for i in STEPS:
+		var age := fposmod(t + period * i / STEPS, period)
+		var release := t - age
+		var slot := 3 * i
+		# Les huit gouttes d'un même lâcher gardent la même pose pendant
+		# un cycle. Le test symétrique accepte aussi un retour en arrière.
+		if absf(release - _releases[i]) > 0.5 * period:
+			_releases[i] = release
+			var source := _spout_at(release)
+			var x := source.basis.x
+			var z := source.basis.z
+			_spouts[slot] = Vector4(source.origin.x, source.origin.y, source.origin.z, age)
+			_spouts[slot + 1] = Vector4(x.x, x.y, x.z, 0.0)
+			_spouts[slot + 2] = Vector4(z.x, z.y, z.z, 0.0)
+		else:
+			_spouts[slot].w = age
+	_rain.set_shader_parameter(&"spouts", _spouts)
 
 
 static func _make_sapling() -> ArrayMesh:

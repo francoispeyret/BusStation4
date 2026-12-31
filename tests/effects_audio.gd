@@ -34,6 +34,7 @@ func _test() -> void:
 	vehicles.check_vehicles()
 	spells.check_spells()
 	vehicles.check_shoulder_vibration()
+	_test_shoulder_spray()
 	spells.check_pickups()
 	propulsion.check_trails()
 
@@ -63,6 +64,50 @@ func _test_cone_speed() -> void:
 	clear_road.step(0.2, 0, false)
 	_check(run.impacts.size() == 1 and run.impacts[0].type == "cone", "Le cône touché se renverse")
 	_check(run.speed == clear_road.speed and run.distance == clear_road.distance, "Le cône laisse le bus poursuivre à la même vitesse")
+
+
+func _test_shoulder_spray() -> void:
+	var run := Run.new(false, false)
+	run.start_level_test(998, 27)
+	run.time = 86400.0
+	run.speed = 100.0
+	for wheel in run.rear_wheels:
+		wheel.contact = 1.0
+	var color := func(_offset: float, _z: float) -> Color: return Color.SADDLE_BROWN
+	var spray := Effects.ShoulderSpray.new()
+	root.add_child(spray)
+	spray.render_run(run, color)
+	run.time += 0.05
+	spray.render_run(run, color)
+	var count := spray.multimesh.visible_instance_count
+	var clock := float(spray._paint.get_shader_parameter("flight_clock"))
+	_check(count >= 2 and clock < 10.0 and absf(spray.position.z) < 1.0,
+		"Au tour 999, les deux roues projettent dans un repère local")
+	var random_state := spray._random.state
+	spray.render_run(run, color)
+	_check(spray.multimesh.visible_instance_count == count and spray._random.state == random_state
+		and is_equal_approx(spray._paint.get_shader_parameter("flight_clock"), clock),
+		"Les projections et leur tirage restent figés en pause")
+	run.jump_height = 1.0
+	run.time += 0.1
+	run.road_z += 5.0
+	spray.render_run(run, color)
+	_check(spray.multimesh.visible_instance_count == count and spray._random.state == random_state
+		and is_equal_approx(spray.position.z, 5.0)
+		and is_equal_approx(spray._paint.get_shader_parameter("flight_clock"), clock + 0.1),
+		"En saut, les éclats déjà lancés suivent la route sans nouvelle émission")
+	run.time += 1.3
+	spray.render_run(run, color)
+	_check(spray.multimesh.visible_instance_count == 0, "Les derniers éclats ont rejoint le sol")
+	run.jump_height = 0.0
+	run.time += 0.05
+	spray.render_run(run, color)
+	_check(spray.multimesh.visible_instance_count > 0, "Le contact des roues reprend")
+	run.start(27)
+	spray.render_run(run, color)
+	_check(spray.multimesh.visible_instance_count == 0 and spray._chips.is_empty(),
+		"Une nouvelle course efface les projections")
+	spray.free()
 
 
 func _test_impacts_and_audio(run: Run, propulsion: Propulsion) -> void:

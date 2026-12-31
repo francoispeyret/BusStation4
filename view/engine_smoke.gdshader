@@ -5,6 +5,9 @@ uniform bool exhaust = false;
 uniform float opacity = 1.0;
 uniform vec4 tint : source_color = vec4(0.0);
 uniform float size_scale = 1.0;
+// (temps depuis la première émission, durée de vie). À zéro, les autres
+// effets qui partagent ce matériau fournissent directement la pose et l’âge.
+uniform vec2 puff_clock = vec2(0.0);
 
 varying float age;
 varying float seed;
@@ -26,10 +29,24 @@ void vertex() {
 	age = INSTANCE_CUSTOM.r;
 	seed = INSTANCE_CUSTOM.g;
 	puff_opacity = INSTANCE_CUSTOM.a;
+	vec3 center = MODELVIEW_MATRIX[3].xyz;
+	float spread = INSTANCE_CUSTOM.b;
+	if (puff_clock.y > 0.0) {
+		float seconds = max(0.0, puff_clock.x - INSTANCE_CUSTOM.a);
+		age = seconds / puff_clock.y;
+		seed = COLOR.r;
+		puff_opacity = 1.0;
+		spread = 0.0;
+		// Inertie du véhicule, freinage par l’air, ascension et dérive latérale.
+		vec3 drift = INSTANCE_CUSTOM.xyz * ((1.0 - exp(-3.0 * seconds)) / 3.0);
+		drift.y += seconds * (2.3 + 0.8 * seed);
+		drift.x += seconds * (0.4 + 0.32 * sin(seconds * 3.0 + TAU * seed));
+		center += mat3(MODELVIEW_MATRIX) * drift;
+	}
 	float size = mix(exhaust ? 0.51 : 0.48, exhaust ? 1.80 : 2.6, age) * mix(0.82, 1.18, seed);
-	size *= size_scale * mix(1.0, 1.9, INSTANCE_CUSTOM.b);
+	size *= size_scale * mix(1.0, 1.9, spread);
 	// Le centre reste dans le monde ; seule la silhouette se tourne vers la caméra.
-	VERTEX = MODELVIEW_MATRIX[3].xyz + vec3(VERTEX.xy * size, 0.0);
+	VERTEX = center + vec3(VERTEX.xy * size, 0.0);
 }
 
 void fragment() {

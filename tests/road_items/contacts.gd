@@ -112,6 +112,58 @@ func _test_new_obstacle_contacts() -> void:
 		marked_metres += 0.5 * (mark[0].distance_to(mark[2]) + mark[1].distance_to(mark[3]))
 	_check(_run.tire_tracks.remaining == 0.0 and absf(marked_metres - 50.0) < 0.15,
 		"Les deux traces suivent les pneus pendant cinquante mètres et s’arrêtent")
+	_test_tire_track_view()
+
+
+func _test_tire_track_view() -> void:
+	var view := RoadView.TireTrackView.new()
+	var camera := Camera3D.new()
+	_tree.root.add_child(view)
+	_tree.root.add_child(camera)
+	view.render_run(_run, camera)
+	var marks: Array[PackedVector2Array] = _run.tire_tracks.marks
+	var vertices := view._driver.vertices
+	_check(view.visible and view._used == marks.size() * 12 and view._used > 12,
+		"Chaque paire de traces forme quatre triangles")
+	if vertices.size() > 12:
+		var mark := marks[0]
+		var corner := mark[0] - (mark[1] - mark[0]).normalized() * 0.125
+		var height := RoadView.TerrainGrid.road_height(corner.x - Run.Road.road_x(corner.y), corner.y, _run)
+		var expected := Vector3(corner.x, height + 0.024, _run.road_z - corner.y)
+		_check((view.position + vertices[0]).is_equal_approx(expected),
+			"Le premier bord repose juste au-dessus du bitume avant la courbure")
+		marks.pop_front()
+		view.render_run(_run, camera)
+		_check(view._driver.vertices == vertices.slice(12),
+			"Le retrait de la première marque conserve tous les appuis suivants")
+
+	var coop := CoopRun.new()
+	coop.start(27)
+	var driver := coop.players[0]
+	var partner := coop.players[1]
+	driver.road_z = 131072.0
+	var first := PackedVector2Array([Vector2(-1, 131070), Vector2(1, 131070),
+		Vector2(-1, 131071), Vector2(1, 131071)])
+	var second := PackedVector2Array([Vector2(-1, 131074), Vector2(1, 131074),
+		Vector2(-1, 131075), Vector2(1, 131075)])
+	driver.tire_tracks.marks.assign([first, second])
+	partner.tire_tracks.marks.assign([first])
+	view.render_run(driver, camera)
+	_check(view._used == 36 and view._driver.vertices.size() == 24 and view._partner.vertices.size() == 12,
+		"Les deux pilotes conservent leurs marques sans relier les deux côtés d’un saut")
+	driver.road_z += 0.001
+	view.render_run(driver, camera)
+	_check(is_equal_approx(view.position.z, 0.001), "Les traces défilent au millimètre après 131 km")
+	driver.tire_tracks.reset()
+	view.render_run(driver, camera)
+	_check(view.visible and view._used == 12, "Les traces du partenaire restent seules")
+	_check(is_equal_approx(view.custom_aabb.position.z, 1.0) and is_equal_approx(view.custom_aabb.end.z, 2.0),
+		"Le tri des transparences ne tient compte que des marques restantes")
+	partner.tire_tracks.reset()
+	view.render_run(driver, camera)
+	_check(not view.visible, "Le maillage est masqué après la dernière marque")
+	camera.free()
+	view.free()
 
 
 func _test_road_creatures() -> void:
