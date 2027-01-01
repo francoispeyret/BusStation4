@@ -29,6 +29,8 @@ var fleet: Array = Models.get_meta("fleet")
 var preview_coach := ""
 var revealing := false
 var _gamepad: GamepadUI
+var _solo_lap := 0
+var _coop_lap := 0
 
 
 func setup(gamepad: GamepadUI) -> void:
@@ -45,6 +47,27 @@ func setup(gamepad: GamepadUI) -> void:
 func switch_profile() -> void:
 	cancel_reveal()
 	preview_coach = ""
+	set_checkpoints(0, 0)
+
+
+func set_checkpoints(solo_lap: int, coop_lap: int) -> void:
+	_solo_lap = solo_lap
+	_coop_lap = coop_lap
+	_update_checkpoints()
+
+
+func _update_checkpoints() -> void:
+	# La remise des clés désactive les deux reprises sans effacer les tours du profil.
+	_checkpoint_button(%LoadRun, "solo", _solo_lap)
+	_checkpoint_button(%LoadCoopRun, "coop locale", _coop_lap)
+
+
+func _checkpoint_button(button: Button, mode: String, lap: int) -> void:
+	button.disabled = revealing or lap <= 0
+	button.focus_mode = Control.FOCUS_NONE if button.disabled else Control.FOCUS_ALL
+	button.mouse_default_cursor_shape = Control.CURSOR_ARROW if button.disabled else Control.CURSOR_POINTING_HAND
+	button.tooltip_text = "Reprendre en %s · Tour %d" % [mode, lap] if lap > 0 else "Aucune course à reprendre en %s" % mode
+	button.accessibility_name = button.tooltip_text
 
 
 func coach_name(id: String) -> String:
@@ -183,7 +206,8 @@ func update_action() -> void:
 	%HangarTab.disabled = revealing
 	primary.text = "Bus verrouillé" if locked else HOME_ACTION
 	primary.tooltip_text = reason if locked else ""
-	for button: BaseButton in [%LoadRun, %LoadCoopRun, %Guidance, %Previous, %Garage, %WorkshopButton, %Next]:
+	_update_checkpoints()
+	for button: BaseButton in [%Guidance, %Previous, %Garage, %WorkshopButton, %Next]:
 		button.disabled = revealing
 	%CinematicButton.disabled = locked or revealing
 	%CinematicButton.tooltip_text = reason if locked else "Observer le trajet du bus sélectionné"

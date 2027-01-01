@@ -43,7 +43,7 @@ var feedback := ""
 var _base_dir: String
 var _player_path: String
 var _settings_path: String
-var _session_scores := {}
+var _session_scores := {false: {}, true: {}}
 var _coach_progress: Dictionary[String, Dictionary] = {}
 var _legacy_capacity := false
 
@@ -479,7 +479,8 @@ static func valid_version(version: Variant) -> bool:
 	return version is String and version.length() <= 64 and _version_pattern.search(version) != null
 
 
-func add_score(text: String, score: int, distance: float, difficulty := 0, speedrun_ms := 0, coach := "") -> bool:
+func add_score(text: String, score: int, distance: float, difficulty := 0, speedrun_ms := 0,
+		coach := "", resumed := false) -> bool:
 	if _base_dir.is_empty():
 		return false
 	var name := initials(text)
@@ -490,7 +491,7 @@ func add_score(text: String, score: int, distance: float, difficulty := 0, speed
 		feedback = "Ce résultat est invalide."
 		return false
 	var id := "score-%d-%s.json" % [int(Time.get_unix_time_from_system() * 1e6), _unique_suffix()]
-	var row := {"name": name, "score": score, "distance": floori(distance), "version": game_version()}
+	var row := {"name": name, "score": score, "distance": floori(distance), "version": game_version(), "resumed": resumed}
 	if coach in COACHES:
 		row.coach = coach
 	if difficulty > 0:
@@ -499,10 +500,10 @@ func add_score(text: String, score: int, distance: float, difficulty := 0, speed
 		row.speedrun = speedrun_ms
 	var saved := write_json(_base_dir.path_join(id), row)
 	if not saved:
-		_session_scores[id] = row
-	# Conserver l’union des quatre tops de cette version. Un score provisoire
+		_session_scores[resumed][id] = row
+	# Conserver l’union des quatre tops de cette version et catégorie. Un score provisoire
 	# ne doit jamais évincer un résultat qui sera encore là au redémarrage.
-	var rows := _read_scores(_base_dir, false) if saved else _session_scores
+	var rows: Dictionary = _read_scores(_base_dir, false, resumed) if saved else _session_scores[resumed]
 	if rows.size() > LOCAL_LIMIT:
 		var keep := {}
 		for metric in METRICS:
@@ -514,25 +515,25 @@ func add_score(text: String, score: int, distance: float, difficulty := 0, speed
 			if saved:
 				DirAccess.remove_absolute(_base_dir.path_join(old_id))
 			else:
-				_session_scores.erase(old_id)
+				rows.erase(old_id)
 	feedback = "Score enregistré." if saved else "Score conservé pour cette session. Le stockage local est indisponible."
 	return true
 
 
-func top_scores(metric := "score", legacy := false, directory := "") -> Array:
+func top_scores(metric := "score", legacy := false, directory := "", resumed := false) -> Array:
 	var folder := _base_dir if directory.is_empty() else ProjectSettings.globalize_path(directory)
 	if folder.is_empty() or metric not in METRICS:
 		return []
-	var rows := _read_scores(folder, legacy)
+	var rows := _read_scores(folder, legacy, resumed)
 	if folder == _base_dir:
-		rows.merge(_session_scores)
+		rows.merge(_session_scores[resumed])
 	var best := _best(rows, metric)
 	for i in best.size():
 		best[i].personal_best = folder == _base_dir and i == 0
 	return best
 
 
-static func _read_scores(folder: String, legacy: bool) -> Dictionary:
+static func _read_scores(folder: String, legacy: bool, resumed: bool) -> Dictionary:
 	var rows := {}
 	var dir := DirAccess.open(folder)
 	if not dir:
@@ -544,6 +545,7 @@ static func _read_scores(folder: String, legacy: bool) -> Dictionary:
 		if row is Dictionary and row.get("name") is String and _valid_initials(row.name) \
 				and _whole(row.get("score")) and row.score >= 0 \
 				and _whole(row.get("distance")) and row.distance >= 0 \
+				and row.get("resumed", false) is bool and row.get("resumed", false) == resumed \
 				and (not row.has("version") or valid_version(row.version)) \
 				and (legacy or row.get("version") == game_version()):
 			rows[filename] = row

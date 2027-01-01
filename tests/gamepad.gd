@@ -67,6 +67,37 @@ func _check_focus_shapes(container: Node) -> void:
 					"Le focus doit épouser le bouton %s (%s, coin %d)" % [button.name, state, corner])
 
 
+func _check_checkpoints(arcade: Node) -> void:
+	var solo: Button = arcade.get_node("%LoadRun")
+	var coop: Button = arcade.get_node("%LoadCoopRun")
+	var primary: Button = arcade.get_node("%Primary")
+	var team: Button = arcade.get_node("%Coop")
+	_check(solo.disabled and coop.disabled, "Un profil neuf ne propose aucune reprise")
+	for laps: Vector2i in [Vector2i.ZERO, Vector2i(0, 20), Vector2i(10, 0), Vector2i(10, 20)]:
+		arcade.garage.set_checkpoints(laps.x, laps.y)
+		arcade.garage.update_action()
+		primary.grab_focus()
+		_tap(JOY_BUTTON_DPAD_RIGHT)
+		_check(solo.has_focus() if laps.x > 0 else arcade.get_node("%WorkshopButton").has_focus(),
+			"La croix saute la reprise solo uniquement si elle est indisponible")
+		_tap(JOY_BUTTON_DPAD_LEFT)
+		_check(primary.has_focus(), "La croix revient à Jouer en solo")
+		team.grab_focus()
+		_tap(JOY_BUTTON_DPAD_RIGHT)
+		_check(coop.has_focus() if laps.y > 0 else arcade.get_node("%HangarTab").has_focus(),
+			"La croix saute la reprise coop uniquement si elle est indisponible")
+		_tap(JOY_BUTTON_DPAD_LEFT)
+		_check(team.has_focus(), "La croix revient à Jouer en coop")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_DPAD_UP)
+	_check(solo.has_focus(), "Les deux points de reprise sont voisins")
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	_check(coop.has_focus(), "La croix descend sur la reprise coop")
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	arcade.garage.set_checkpoints(0, 0)
+	arcade.garage.update_action()
+
+
 func _check_menus(arcade: Node) -> void:
 	var primary: Button = arcade.get_node("%Primary")
 	var coop: Button = arcade.get_node("%Coop")
@@ -93,10 +124,7 @@ func _check_menus(arcade: Node) -> void:
 	_check(arcade.gamepad_ui.confirm_glyph() == "A", "La première action allume l’indicateur A")
 	_check(not arcade.get_node("%CabinetOptions/%CommandHints").is_visible_in_tree(),
 		"Le passage à la manette conserve l’accueil sans bandeau de touches")
-	_tap(JOY_BUTTON_DPAD_RIGHT)
-	_check(arcade.get_node("%LoadCoopRun").has_focus(), "La croix rejoint le dossier coop à droite")
-	_tap(JOY_BUTTON_DPAD_LEFT)
-	_check(coop.has_focus(), "La croix revient à Jouer en coop")
+	_check_checkpoints(arcade)
 	_tap(JOY_BUTTON_A)
 	_check(arcade.coop.menu.visible, "A ouvre les modes coop")
 	_check_focus_shapes(arcade.coop.menu)
@@ -108,7 +136,6 @@ func _check_menus(arcade: Node) -> void:
 	_tap(JOY_BUTTON_DPAD_UP)
 	_check(arcade.get_node("%Cockpit/Objectives").has_focus(), "La croix rejoint Objectifs")
 	primary.grab_focus()
-	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_tap(JOY_BUTTON_DPAD_RIGHT)
 	_check(workshop.has_focus(), "La croix rejoint Garage sur le tableau de bord")
 	_tap(JOY_BUTTON_DPAD_DOWN)
@@ -323,7 +350,7 @@ func _check_driving(arcade: Node) -> void:
 	_check(arcade.screen == arcade.Screen.PAUSED and root.gui_get_focus_owner() == arcade.get_node("%Primary"),
 		"Start ouvre la pause et sélectionne Reprendre")
 	_check_focus_shapes(arcade.get_node("%Menu"))
-	for id in ["SaveRun", "Settings", "HelpKeys", "EndRun", "Quit"]:
+	for id in ["Settings", "HelpKeys", "EndRun", "Quit"]:
 		_tap(JOY_BUTTON_DPAD_DOWN)
 		_check(arcade.get_node("%" + id).has_focus(), "La croix rejoint %s en pause" % id)
 	_tap(JOY_BUTTON_START)

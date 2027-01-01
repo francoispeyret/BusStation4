@@ -80,11 +80,11 @@ func open_store(slot: int) -> Store:
 	return Store.new(directory(slot), _root)
 
 
-func local_scores(active: Store, metric: String, legacy: bool) -> Array:
+func local_scores(active: Store, metric: String, legacy: bool, resumed := false) -> Array:
 	# Consulter uniquement les résultats, sans charger ni modifier les autres carrières.
 	var rows := []
 	for slot in COUNT:
-		rows.append_array(active.top_scores(metric, legacy, directory(slot)))
+		rows.append_array(active.top_scores(metric, legacy, directory(slot), resumed))
 	Store.sort_scores(rows, metric)
 	return rows
 

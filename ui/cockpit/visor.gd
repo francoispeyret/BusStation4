@@ -212,12 +212,13 @@ func open_scores(options: Options, coach_name: Callable, avatar := -1) -> void:
 func _select(world: bool) -> void:
 	_local.set_pressed_no_signal(not world)
 	_global.set_pressed_no_signal(world)
-	accessibility_name = "Classement mondial solo" if world else "Classement local"
+	accessibility_name = "Classement mondial solo sans reprise" if world else "Classement local sans reprise"
+	_details.tooltip_text = "Voir les courses avec reprise et les autres classements"
 	if world:
 		_display([], "Chargement du classement mondial…")
 		_world.fetch("score", false)
 	else:
-		_display(_local_rows, "Termine une course et signe ton résultat pour figurer ici.")
+		_display(_local_rows, "Termine une course sans reprise et signe ton résultat.")
 
 
 func _world_received(rows: Array, error: String, _version: String) -> void:
@@ -339,7 +340,8 @@ func _draw_objectives() -> void:
 
 func _draw_scores() -> void:
 	_icon(4, Rect2(90, 37, 91, 94))
-	_text("Classement", 199, 80, 63, 490)
+	_text("Classement", 199, 64, 54, 490)
+	_text("Sans reprise", 201, 108, 25, 490)
 	draw_line(Vector2(708, 118), Vector2(1182, 118), Color("9d67436e"), 3)
 	for column in [["Rang", 131], ["Pilote", 307], ["Score", 570], ["Distance", 798], ["Bus", 1043]]:
 		_text(column[0], column[1] - 95, 146, 30, 190, HORIZONTAL_ALIGNMENT_CENTER)

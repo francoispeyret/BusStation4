@@ -92,18 +92,18 @@ func _check_legacy(root_dir: String) -> void:
 	run.start(21)
 	_check(old.set_value("coach", "lagon") and old.add_score("NOM", 123, 80)
 		and old.unlock_coach(Store.ALIEN_LEGACY_REWARD_COACH) and old.set_value("share_scores", true)
-		and Runs.new(root_dir).save(run, "lagon", -1, null), "Partie sauvegardée avant les profils")
+		and Runs.new(root_dir).save(run, "lagon"), "Partie sauvegardée avant les profils")
 	var startup := Store.new("", root_dir)
 	_check(startup.values.volume == 52 and startup.values.coach == "alpin" and not startup.values.share_scores
 		and startup.completed_quests.is_empty() and startup.top_scores().is_empty()
 		and not startup.is_coach_unlocked(Store.ALIEN_LEGACY_REWARD_COACH)
 		and not old.is_coach_unlocked(Store.ALIEN_REWARD_COACH), "Au démarrage, seuls les réglages partagés sont actifs")
-	_check(profiles.create(2, "Test", 3) and Runs.new(profiles.directory(2)).list_runs().is_empty()
+	_check(profiles.create(2, "Test", 3) and Runs.new(profiles.directory(2)).checkpoints().is_empty()
 		and profiles.open_store(2).top_scores().is_empty(), "Créer ailleurs préserve le premier emplacement")
 	_check(profiles.create(0, "Alice", 0) and not profiles.has_legacy_progress(), "Reprise sur le premier profil")
 	var player := profiles.open_store(0)
-	var runs := Runs.new(profiles.directory(0)).list_runs()
+	var runs := Runs.new(profiles.directory(0)).checkpoints()
 	_check(player.values.coach == "lagon" and player.completed_quests.has("tickets_10") and player.values.talent_points == 1
 		and player.is_coach_unlocked(Store.ALIEN_REWARD_COACH) and player.values.share_scores
-		and player.top_scores().size() == 1 and runs.size() == 1 and Runs.new(profiles.directory(2)).restore(runs[0].id).is_empty(),
+		and player.top_scores().size() == 1 and runs.size() == 1 and Runs.new(profiles.directory(2)).restore(runs[Runs.Mode.SOLO].id, Runs.Mode.SOLO).is_empty(),
 		"Les scores, la carrière et la course d’origine appartiennent au seul profil 1")

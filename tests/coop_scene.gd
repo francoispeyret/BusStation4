@@ -182,7 +182,7 @@ func _verify() -> void:
 	_verify_boss_dialogue(game, session)
 	game._pause()
 	_check(session.paused, "La pause doit suspendre toute la course.")
-	_check(game.get_node("%SaveRun").is_visible_in_tree(), "La pause propose la sauvegarde en coop locale.")
+	_check(not game.has_node("%SaveRun"), "La pause coop ne propose plus de sauvegarde manuelle.")
 	_check(game.get_node("%HelpKeys").is_visible_in_tree() and game.get_node("%Quit").is_visible_in_tree()
 		and not game.get_node("%More").is_visible_in_tree() and not game.get_node("%CommandsButton").is_visible_in_tree()
 		and not game.get_node("%Scores").is_visible_in_tree() and not game.get_node("%Credits").is_visible_in_tree(),

@@ -4,7 +4,7 @@ extends RefCounted
 const Pixel := preload("res://ui/pixel.gd")
 const ICONS := preload("res://ui/cockpit/visor.svg")
 const MARKS := {
-	&"CreditsPanel": 2, &"ScoresPanel": 4, &"RunSaves": 10, &"Guide": 11,
+	&"CreditsPanel": 2, &"ScoresPanel": 4, &"Guide": 11,
 	&"SettingsPanel": 12, &"UpdatePanel": 13, &"BenchmarkPanel": 14,
 }
 const INK := Color("501f36")

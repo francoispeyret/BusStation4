@@ -184,7 +184,7 @@ func _check_world_scores(options, directory: String) -> void:
 	var status: Label = options.get_node("%SharingStatus")
 	var requests := []
 	var choices := []
-	options.world_requested.connect(func(metric, legacy): requests.append([metric, legacy]))
+	options.world_requested.connect(func(metric, legacy, resumed): requests.append([metric, legacy, resumed]))
 	options.sharing_changed.connect(func(enabled: bool): choices.append(enabled))
 	options.setup_world(false, false)
 	panel.show()
@@ -210,7 +210,7 @@ func _check_world_scores(options, directory: String) -> void:
 	tabs.grab_focus()
 	_tap(KEY_RIGHT)
 	await process_frame
-	_check(tabs.current_tab == 1 and requests == [["score", false]] and refresh.disabled and message.is_visible_in_tree()
+	_check(tabs.current_tab == 1 and requests == [["score", false, false]] and refresh.disabled and message.is_visible_in_tree()
 		and message.text.begins_with("Chargement") and not table.visible, "La flèche droite ouvre le classement mondial")
 	tabs.current_tab = 0
 	tabs.current_tab = 1
@@ -238,7 +238,21 @@ func _check_world_scores(options, directory: String) -> void:
 	_check(options.get_global_rect().encloses(table.get_global_rect()) and table.size.y > 60
 		and options.get_global_rect().encloses(status.get_global_rect()) and share.is_visible_in_tree(),
 		"La liste et le partage restent visibles dans un petit panneau")
-	refresh.pressed.emit()
+	var resume: TabBar = options.get_node("%ResumeTabs")
+	var metric: TabBar = options.get_node("%MetricTabs")
+	var legacy: CheckBox = options.get_node("%Legacy")
+	_check(options.get_global_rect().encloses(resume.get_global_rect()) and not metric.get_offset_buttons_visible()
+		and not tabs.get_offset_buttons_visible(), "Tous les filtres restent lisibles dans un petit panneau")
+	legacy.grab_focus()
+	_tap(KEY_DOWN)
+	_tap(KEY_RIGHT)
+	await process_frame
+	_check(resume.has_focus() and resume.current_tab == 1 and requests.back() == ["score", false, true],
+		"Le clavier permet d’accéder aux courses reprises depuis le filtre des versions")
+	legacy.button_pressed = true
+	resume.current_tab = 0
+	_check(requests.slice(-2) == [["score", true, true], ["score", true, false]],
+		"Chaque combinaison de reprise et de version déclenche une requête distincte")
 	options.refresh_scores()
 	options.show_world_scores(rows)
 	options.show_sharing_status("")
@@ -319,6 +333,10 @@ func _check_rankings() -> void:
 	store.add_score("RUN", 0, 10, 5, 3723455)
 	for i in 12:
 		store.add_score("TOP", 50 + i, 50 + i, 10)
+	for i in 12:
+		store.add_score("CHK", 100 + i, 3000 + i, 150, 100000 + i, "lagon", true)
+	Store.write_json(directory.path_join("score-checkpoint.json"), {"name": "RET", "score": 200, "distance": 1,
+		"version": "0.1.0", "resumed": true})
 	Store.write_json(directory.path_join("score-old.json"), {"name": "OLD", "score": 9999, "distance": 1})
 	Store.write_json(directory.path_join("score-version.json"), {"name": "VER", "score": 900, "distance": 2,
 		"version": "0.1.0", "difficulty": 145, "speedrun": 0})
@@ -350,8 +368,23 @@ func _check_rankings() -> void:
 	tabs.current_tab = 0
 	_check(table.get_root().get_child(0).get_text(3) == "—" and table.get_root().get_child(1).get_text(3) == "0.1.0"
 		and table.get_root().get_child(2).get_text(3) == Store.game_version(), "Legacy regroupe les trois générations de fichiers")
+	var resume: TabBar = options.get_node("%ResumeTabs")
+	resume.current_tab = 1
+	_check(table.get_root().get_child(0).get_text(1) == "RET" and table.columns == 4,
+		"Les reprises de toutes versions restent indépendantes des scores sans reprise")
+	legacy.button_pressed = false
+	for i in 4:
+		tabs.current_tab = i
+		_check(table.get_root().get_child_count() == 10 and table.get_root().get_child(0).get_text(1) == "CHK",
+			"Chaque statistique conserve un top 10 distinct pour les reprises")
+	_check(options.save_score("NEW", 999, 3000, 5, 0, "alpin", true), "Signature d’une course reprise")
+	options.refresh_scores(options.feedback, true)
+	_check(resume.current_tab == 1 and table.get_root().get_child(0).get_text(1) == "NEW",
+		"Une signature ouvre le tableau de la course terminée")
 	options.refresh_scores()
-	_check(not legacy.button_pressed and table.columns == 3, "La réouverture revient à la version courante")
+	_check(not legacy.button_pressed and resume.current_tab == 0 and table.columns == 3
+		and table.get_root().get_child(0).get_text(1) == "TOP" and table.get_root().get_child_count() == 10,
+		"La réouverture retrouve le top 10 sans reprise de la version courante")
 	options.queue_free()
 
 
@@ -524,6 +557,9 @@ func _exercise() -> void:
 	var unavailable_directory := directory.path_join("dossier-absent")
 	var unavailable := Store.new(unavailable_directory)
 	_check(unavailable.add_score("AAA", 20, 18) and unavailable.top_scores().size() == 1, "Classement de session si écriture impossible")
+	_check(unavailable.add_score("RES", 40, 20, 5, 0, "lagon", true) and unavailable.top_scores()[0].name == "AAA"
+		and unavailable.top_scores("score", false, "", true)[0].name == "RES",
+		"Les classements de session restent séparés quand l’écriture est impossible")
 	_check(unavailable.unlock_coach(Store.TAXI_REWARD_COACH) and unavailable.is_coach_unlocked(Store.TAXI_REWARD_COACH),
 		"Sans stockage, le bus gagné reste disponible en session")
 	_check(unavailable.is_coach_reveal_pending(Store.TAXI_REWARD_COACH), "La présentation reste disponible en session")

@@ -37,7 +37,7 @@ const Biomes := RaceHUD.Biomes
 
 enum Screen {
 	HOME, DRIVING, PAUSED, RESULTS, BENCHMARK, BENCH_PAUSED,
-	COOP_MENU, CINEMATIC, SAVING, WORKSHOP, PROFILES, HANGAR
+	COOP_MENU, CINEMATIC, WORKSHOP, PROFILES, HANGAR
 }
 
 var run := Run.new()
@@ -117,6 +117,7 @@ func _setup_profile() -> void:
 	%CabinetOptions.setup(%Road, storage_dir, store)
 	Pixel.ButtonWeight.reduced_motion = %CabinetOptions.reduced_motion
 	scores.setup(_world)
+	_world.checkpoint_failed.connect(func(): %Notice.push_notice("Checkpoint disponible en local uniquement."))
 	_career_ui.setup(%CabinetOptions, %Menu, %HUD)
 	%UpdatePanel.initialize(storage_dir)
 	%CabinetOptions.preferences_changed.connect(_preferences_changed)
@@ -133,10 +134,8 @@ func _setup_actions() -> void:
 	_selector.boss_requested.connect(_start_boss_debug)
 	_selector.giant_requested.connect(_start_giant_debug)
 	%Primary.pressed.connect(_on_primary)
-	%LoadRun.pressed.connect(_open_run_saves)
-	%LoadCoopRun.pressed.connect(_open_run_saves.bind(RunStore.Mode.COOP))
-	%RunSaves.load_requested.connect(_load_run)
-	%SaveRun.pressed.connect(_save_run)
+	%LoadRun.pressed.connect(_load_checkpoint.bind(RunStore.Mode.SOLO))
+	%LoadCoopRun.pressed.connect(_load_checkpoint.bind(RunStore.Mode.COOP))
 	%Coop.pressed.connect(_open_coop)
 	%CinematicButton.pressed.connect(_start_cinematic)
 	%CinematicExit.pressed.connect(_leave_cinematic)
@@ -248,6 +247,7 @@ func _home() -> void:
 	screen = Screen.HOME
 	_level_test_laps = -1
 	_apply_preferences()
+	_refresh_checkpoints()
 	garage.prepare(run, returning)
 	_show_menu(%HomeTitle.accessibility_name, "", GarageController.HOME_ACTION)
 
@@ -369,8 +369,6 @@ func _return_to_road() -> void:
 
 #region Départ, reprise et boucles de jeu
 func _on_primary() -> void:
-	if screen == Screen.SAVING:
-		return
 	if coop.active():
 		if not %Primary.disabled:
 			coop.session.request_action("reselect" if screen == Screen.RESULTS else "resume")
@@ -425,6 +423,7 @@ func _connect_run() -> void:
 
 func _reset_run_ui() -> void:
 	scores.reset()
+	_saves.pending = false
 	_career_ui.reset(run.quests if _career_active() else null)
 	_events.reset()
 
@@ -467,6 +466,8 @@ func _advance_solo(delta: float) -> void:
 	if _career_active():
 		_career_ui.advance(run, delta, hud.notice_margin())
 	_refresh_hud(run, delta)
+	if _saves.pending:
+		_save_checkpoint()
 	if run.finished:
 		%Audio.finish_run()
 		_results()
@@ -557,7 +558,6 @@ func _show_menu(title: String, summary: String, action: String) -> void:
 	_events.clear_radar()
 	%BossDialogue.hide()
 	%DriverControls.set_driving(false)
-	%SaveRun.visible = _can_save_run()
 	var debug_boss := not coop.active() and run.debug_boss_lap > 0
 	%BossDebugSelect.visible = screen == Screen.RESULTS and debug_boss
 	%GiantDebugSelect.visible = screen == Screen.RESULTS and not coop.active() and not run.debug_giant_id.is_empty()
@@ -622,32 +622,36 @@ func _run_store() -> RunStore:
 	return RunStore.new(profiles.directory(active_slot) if profiles else storage_dir)
 
 
-func _open_run_saves(mode := RunStore.Mode.SOLO) -> void:
-	if screen != Screen.HOME or garage.revealing:
+func _refresh_checkpoints() -> void:
+	_saves.slots = _run_store().checkpoints()
+	garage.set_checkpoints(_saves.slots.get(RunStore.Mode.SOLO, {}).get("lap", 0),
+		_saves.slots.get(RunStore.Mode.COOP, {}).get("lap", 0))
+
+
+func _save_checkpoint() -> void:
+	_saves.pending = false
+	var session := coop.session if coop.active() else null
+	if screen != Screen.DRIVING or (not session and (_is_test_run(run) or run.finished or run.scenic)) \
+			or (session and not session.can_save()):
 		return
-	_saves.open_list(_run_store(), mode, garage.coach_name)
-
-
-func _can_save_run() -> bool:
-	return screen == Screen.PAUSED and (coop.session.can_save() if coop.active() else not run.finished)
-
-
-func _save_run() -> void:
-	if not _can_save_run():
+	var key := "" if session else _world.checkpoint_key()
+	if not _saves.save(_run_store(), run, _race_coach, session, key):
+		%Notice.push_notice("Échec du checkpoint. Vérifie l’espace disponible.")
 		return
-	menu.set_panel(null)
-	# La pause a déjà libéré les commandes et suspendu le son. Ce mode bloque
-	# aussi les raccourcis et les autres actions du menu jusqu'au renommage.
-	screen = Screen.SAVING
-	await _saves.save(_run_store(), run, _race_coach, _level_test_laps, coop.session if coop.active() else null)
-	screen = Screen.PAUSED
+	var lap := session.race.camera_run().lap if session else run.lap
+	%Notice.push_notice("Checkpoint · Tour %d" % lap)
+	if not key.is_empty():
+		_world.register_checkpoint(key, run.time)
 
 
-func _load_run(id: String) -> void:
-	if screen != Screen.HOME or menu.active_panel != %RunSaves:
+func _load_checkpoint(mode: RunStore.Mode) -> void:
+	if screen != Screen.HOME or garage.revealing or menu.active_panel != null or not _saves.slots.has(mode):
 		return
-	var restored := _saves.read(_run_store(), id)
+	var restored := _run_store().restore(_saves.slots[mode].id, mode)
 	if restored.is_empty():
+		_refresh_checkpoints()
+		garage.update_action()
+		%Cockpit.checkpoint_error()
 		return
 	# Ne remplacer la course qu'après validation complète. Une nouvelle instance
 	# invalide aussi les tronçons et le trafic de la vue du garage.
@@ -657,12 +661,14 @@ func _load_run(id: String) -> void:
 	run = restored.run
 	_connect_run()
 	_race_coach = restored.coach
-	_level_test_laps = restored.level_test_laps
 	if _career_active():
 		run.quests.begin(%CabinetOptions.completed_quests, run.score)
 		run.quests.record_distance(floori(run.distance))
 		run.quests.record_figures(maxi(run.airstyle_count, run.airstyle_figures))
 	_reset_run_ui()
+	scores.resumed = true
+	if _career_active():
+		scores.begin_solo(run, _race_coach, restored.checkpoint)
 	var presentation: Dictionary = restored.presentation
 	%Combo.restore(run.combo_hundredths, run.time, %CabinetOptions.reduced_motion, presentation.get("combo"))
 	%Life.refresh(run)
@@ -683,9 +689,6 @@ func _on_focus_lost() -> void:
 func _input(event: InputEvent) -> void:
 	if showcase.trailer:
 		showcase.handle_trailer_input(event)
-		get_viewport().set_input_as_handled()
-		return
-	if screen == Screen.SAVING:
 		get_viewport().set_input_as_handled()
 		return
 	if screen == Screen.CINEMATIC:
@@ -769,7 +772,7 @@ func _on_input_mode_changed() -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if active and screen == Screen.CINEMATIC:
 		%CinematicExit.grab_focus()
-	elif active and screen != Screen.SAVING and menu.visible and menu.active_panel == null \
+	elif active and menu.visible and menu.active_panel == null \
 			and (focus == null or (focus is BaseButton and focus.disabled)):
 		menu.focus_entry()
 
@@ -862,6 +865,8 @@ func _on_coop_event(kind: String, points: int, player: int) -> void:
 
 
 func _present_event(state: Run, kind: String, points: int, player_prefix := "", stop_engine_on_crash := true) -> void:
+	if kind in ["lap", "boss_outro_finished"]:
+		_saves.observe(state, kind)
 	var unlocked := PackedStringArray()
 	if kind == "boss_defeated" and not _is_test_run(state):
 		%CabinetOptions.unlock_powers(state.powers.earned())
@@ -916,6 +921,7 @@ func _begin_coop_race() -> void:
 func _restore_coop(restored: Dictionary) -> void:
 	coop.restore(restored)
 	_prepare_coop_race()
+	scores.resumed = true
 	coop.sync_camera()
 	_saves.restore_presentation(coop.camera_run, restored.presentation, coop.sound_run(coop.camera_run))
 	hud.show_drivers(coop.session, 0.0, false, true)
@@ -940,6 +946,8 @@ func _render_coop_race(delta: float) -> void:
 	%Audio.update_run(sound_state, sound_state.braking, delta)
 	%Notice.advance(delta)
 	_refresh_hud(state, delta)
+	if _saves.pending:
+		_save_checkpoint()
 	_events.finish_coop_frame()
 
 

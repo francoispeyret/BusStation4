@@ -41,8 +41,8 @@ function validVersion(value) {
   return typeof value === 'string' && value.length <= 64 && /^\d+\.\d+\.\d+[-+.a-z0-9]*$/i.test(value);
 }
 
-function showScores({scores, version}, metric, legacy) {
-  if (!Array.isArray(scores) || scores.length > 100 || !validVersion(version)) throw new Error();
+function showScores({scores, version, resumed = false}, metric, legacy, requestedResume) {
+  if (resumed !== requestedResume || !Array.isArray(scores) || scores.length > 100 || !validVersion(version)) throw new Error();
   const rows = document.createDocumentFragment();
   for (const [index, result] of scores.entries()) {
     const {name, version: release} = result;
@@ -77,8 +77,10 @@ async function loadScores() {
   currentRequest = controller;
   const metric = filters.elements.metric.value;
   const legacy = filters.elements.legacy.checked;
+  const resumed = filters.elements.resumed.value === '1';
   const query = new URLSearchParams({metric});
   if (legacy) query.set('legacy', '1');
+  if (resumed) query.set('resumed', '1');
   stat.textContent = metrics[metric].title;
   rule.textContent = metrics[metric].rule;
   versionHeader.hidden = !legacy;
@@ -97,7 +99,7 @@ async function loadScores() {
     }
     if (!response.ok) throw new Error();
     const data = await response.json();
-    if (controller === currentRequest) showScores(data, metric, legacy);
+    if (controller === currentRequest) showScores(data, metric, legacy, resumed);
   } catch {
     if (controller === currentRequest) {
       message.textContent = 'Le classement est indisponible. Réessaie dans un instant.';

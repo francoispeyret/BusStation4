@@ -12,11 +12,11 @@ Après le chargement, choisissez l’un des **trois profils**. Sur un emplacemen
 
 Le **crayon** sur un profil permet de modifier le nom et l’avatar sans perdre sa progression. À la manette, appuyez sur **↑** depuis le profil pour rejoindre le crayon. Pour saisir un nom, appuyez sur **A / croix** dans le champ, changez de lettre avec **↑ ↓**, déplacez-vous avec **← →** et validez avec **A / croix**.
 
-Si vous jouiez déjà, choisissez **Reprendre** sur le **profil 01** et donnez-lui un nom et un avatar. Votre progression et vos courses sauvegardées restent disponibles sur cet emplacement. Les deux autres permettent de démarrer une carrière indépendante.
+Si vous jouiez déjà, choisissez **Reprendre** sur le **profil 01** et donnez-lui un nom et un avatar. Cet emplacement conserve votre progression et permet de reprendre votre dernière course sauvegardée dans chaque mode. Les deux autres permettent de démarrer une carrière indépendante.
 
 Pour changer de joueur depuis l’accueil, cliquez sur le **rétroviseur** en haut à droite. Il affiche le regard de votre avatar et vous ramène directement aux trois profils. Chaque profil conserve son bus, ses déblocages, ses objectifs, ses talents, ses scores et ses sauvegardes. Le son, l’affichage et les commandes restent communs à tous les joueurs.
 
-Sur le tableau de bord, choisissez **jouer** pour partir en solo ou **coop** pour jouer à deux. Le dossier à côté de chaque bouton ouvre les sauvegardes correspondantes. Les flèches en bas à gauche font défiler les véhicules. Cliquez sur la miniature ou le nom du bus pour parcourir les 19 modèles. Un cadenas sur la miniature signale un bus verrouillé. Le profil garde en mémoire le dernier bus jouable.
+Sur le tableau de bord, choisissez **jouer** pour partir en solo ou **coop** pour jouer à deux. Le dossier à côté de chaque bouton reprend directement le dernier [checkpoint](#sauvegarder-et-reprendre-une-course) du mode choisi. Les flèches en bas à gauche font défiler les véhicules. Cliquez sur la miniature ou le nom du bus pour parcourir les 19 modèles. Un cadenas sur la miniature signale un bus verrouillé. Le profil garde en mémoire le dernier bus jouable.
 
 Dépliez **Objectifs** ou **Classement** sous le pare-soleil. La flèche de la fiche, **Échap** ou **B / rond** la replie. Le klaxon au centre du volant, le sapin et les deux cadrans réagissent aussi au clic.
 
@@ -110,6 +110,11 @@ Dès 60 %, certaines voitures peuvent enchaîner des changements de voie. Le cli
 
 Dans **Classement**, l’onglet **Local** réunit les dix meilleurs résultats de chaque profil de cet ordinateur pour la version installée, même hors connexion. **Mondial solo** et le [top 100 sur le web](https://bs4-classement.gamestation4.workers.dev/) affichent les records de la dernière version publique, avec une place par profil et par tableau. Le bouton **Détails** ouvre les autres statistiques. Cochez **Toutes versions** pour comparer les résultats des différentes versions. La dernière colonne indique la version de chaque résultat. Un tiret signale un ancien score local enregistré sans numéro de version.
 
+Dans **Détails**, choisissez **Sans reprise** ou **Avec reprise** pour chaque statistique. Ces deux classements sont indépendants, pour la version courante comme pour **Toutes versions** (Legacy). L’aperçu du pare-soleil affiche les scores sans reprise.
+
+- **Sans reprise** regroupe les courses jouées depuis le départ. Une pause ou une sauvegarde automatique ne change rien au classement.
+- **Avec reprise** regroupe les courses pour lesquelles vous avez chargé au moins un checkpoint.
+
 Chaque onglet classe les courses indépendamment des autres.
 
 - **Score** retient le plus de points. En cas d’égalité, la distance départage les joueurs.
@@ -117,7 +122,7 @@ Chaque onglet classe les courses indépendamment des autres.
 - **Difficulté** retient le pourcentage maximal atteint, même après une baisse au péage.
 - **Speedrun all boss** récompense le meilleur temps pour vaincre les huit boss différents, Sergeant Michu compris, dans une même course. Le chrono part à la prise de contrôle et s’arrête au dernier coup. Les pauses et les dialogues sont exclus.
 
-**Publier mes prochains scores solo** est activé par défaut. Le jeu respecte le choix enregistré pour chaque profil. Pour participer, lancez une nouvelle course solo sans guidage et signez votre résultat avec trois lettres. Les initiales, les statistiques, la version et le bus de chaque record sont publics. Le nom du profil et son avatar restent sur votre ordinateur. Les reprises de sauvegarde, la coop et les modes de test restent hors du classement mondial.
+**Publier mes prochains scores solo** est activé par défaut. Le jeu respecte le choix enregistré pour chaque profil. Pour participer, lancez une nouvelle course solo sans guidage et signez votre résultat avec trois lettres. Les initiales, les statistiques, la version et le bus de chaque record sont publics. Le nom du profil et son avatar restent sur votre ordinateur. Une reprise peut participer si le serveur a enregistré le checkpoint pour ce profil, ce bus et cette version du jeu. Les anciennes sauvegardes manuelles, les reprises depuis une autre version et la coop restent locales. Les modes de test sont hors classement.
 
 Décochez l’option pour arrêter les prochains envois. Vos records déjà publiés restent visibles. [Installation du service Cloudflare et fonctionnement du classement](leaderboard/README.md).
 
@@ -178,11 +183,15 @@ Sur les **19 bus**, les pouvoirs se placent en zigzag sur le toit, de l’avant 
 
 ## Sauvegarder et reprendre une course
 
-En solo ou en **coop locale**, appuyez sur **P** ou **Échap**, puis choisissez **Sauvegarder la course**. Chaque sauvegarde crée une nouvelle entrée dans le profil actif, y compris à deux. La course et les commandes restent suspendues pendant l’écriture. Cette option est indisponible en LAN.
+En solo et en **coop locale**, le jeu crée un checkpoint après chaque victoire contre un boss, dès que vous reprenez le volant. Les boss programmés arrivent tous les dix tours jusqu’à Gwen au tour 70. Une victoire contre Sergeant Michu crée aussi un checkpoint. Après Gwen, le jeu continue de sauvegarder aux tours 80, 90, 100 et suivants, même sans combat.
 
-À l’accueil, ouvrez le dossier à droite de **Jouer en solo** ou de **Jouer en coop** pour retrouver les sauvegardes du mode choisi.
+Chaque profil a un emplacement solo et un emplacement coop locale. Le prochain checkpoint du même mode remplace le précédent. Vous pouvez réessayer depuis le dernier checkpoint tant qu’il reste disponible. Un nouveau départ ne l’efface pas. Les parties en réseau local et les modes de test ne créent aucun checkpoint.
 
-Chaque liste présente les courses du profil actif de la plus récente à la plus ancienne, avec une capture, la date, la difficulté, le temps de jeu, la graine et les résultats de chaque bus. Les fiches **Coop · Clavier** et **Coop · Manettes** indiquent les commandes utilisées. Sélectionnez **Charger** sur la ligne de la course souhaitée. Pour une partie à deux manettes, connectez les deux avant de reprendre.
+À l’accueil, sélectionnez le **dossier** à côté de **jouer** ou de **coop**. Il indique le tour enregistré et reste grisé si aucune course n’est disponible. La course s’ouvre en pause. Choisissez **Reprendre** quand vous êtes prêt. Si la partie se jouait à deux manettes, reconnectez-les avant de repartir.
+
+Au premier lancement après la mise à jour, le dossier propose la dernière sauvegarde manuelle compatible du mode choisi si vous en avez une. Les anciens fichiers restent sur votre ordinateur.
+
+Pour le classement mondial, chaque départ ou reprise en ligne ouvre une session de 24 heures, pauses comprises. Vous pouvez reprendre un checkpoint enregistré par le serveur plusieurs jours plus tard. Le temps de jeu, les points et la distance déjà acquis sont conservés. Une panne réseau laisse le checkpoint local utilisable.
 
 ## Brice d’Osgord
 

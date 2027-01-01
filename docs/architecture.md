@@ -43,6 +43,10 @@ Les tirs de `Run.attack_spells` avancent dans l’ordre de lancement. [epic_spel
 
 ### Sauvegardes
 
+[race_saves.gd](../ui/arcade/race_saves.gd) repère la fin de la scène de victoire et les tours multiples de dix après Gwen. [arcade.gd](../arcade.gd) attend la fin du pas de simulation et le rafraîchissement des deux bus avant d’enregistrer le checkpoint. [run_store.gd](../ui/run_store.gd) remplace le fichier solo ou coop du profil par renommage. Les sauvegardes manuelles antérieures restent lisibles.
+
+Le chargement marque la course comme reprise jusqu’au prochain départ. Pour une course partagée, [world_scores.gd](../online/world_scores.gd) conserve le ticket en mémoire et transmet la référence aléatoire du checkpoint après son écriture. Le [serveur](../leaderboard/README.md#participation-et-limites) utilise cette référence pour associer un nouveau ticket au temps déjà validé et au classement avec reprise.
+
 [run_snapshot.gd](../arcade/run_snapshot.gd) écrit les champs des contrôleurs avec les noms historiques à la racine de l’état du pilote. Deux contrôleurs ne peuvent donc pas employer le même nom pour des champs enregistrés. Pour un nouvel état persistant, prévoir une valeur de reprise pour les anciennes parties et vérifier le trajet sauvegarde → reprise → pas suivant. Les références faibles et les demandes de téléportation du sous-pas en cours sont exclues.
 
 ## Interface, rendu et audio

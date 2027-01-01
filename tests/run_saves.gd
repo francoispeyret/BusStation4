@@ -1,7 +1,5 @@
 extends SceneTree
-## Parcours pause → sauvegarde → nouveau garage → reprise. Avec une fenêtre,
-## vérifie aussi la capture et accepte un dossier d'images après --.
-
+## Victoire, checkpoint automatique, redémarrage du jeu et reprise directe.
 const Store := preload("res://ui/run_store.gd")
 const Snapshot := preload("res://arcade/run_snapshot.gd")
 const Run := preload("res://arcade/run.gd")
@@ -54,175 +52,115 @@ func _snapshot() -> PackedByteArray:
 	return Snapshot.encode_coop(game.coop.session.race) if game.coop.active() else Snapshot.encode(game.run)
 
 
-func _save() -> void:
-	var save: Button = game.get_node("%SaveRun")
-	var frozen := _snapshot()
-	_check(save.is_visible_in_tree() and not frozen.is_empty(), "La pause propose une course à sauvegarder")
-	_check(not game.get_node("%LoadRun").is_visible_in_tree() and not game.get_node("%LoadCoopRun").is_visible_in_tree(),
-		"Les disquettes de chargement restent réservées à l’accueil")
-	save.pressed.emit()
-	_check(game.screen == game.Screen.SAVING and not game.get_node("%DriverControls")._driving,
-		"Mode de sauvegarde sans commandes de conduite")
-	save.pressed.emit()
-	_tap(JOY_BUTTON_START)
-	_tap(JOY_BUTTON_B)
-	game._on_primary()
-	game._request_finish()
+func _victory(driver: Run) -> void:
+	# La capture a lieu au retour du volant, une fois que les deux bus de
+	# la coop ont reçu la scène de victoire et repris la route.
+	driver.encounters.finish_intro()
 	game._physics_process(FRAME)
-	_check(game.screen == game.Screen.SAVING, "La pause, la fin de course et le retour sont bloqués")
-	for i in 12:
-		await process_frame
-		if game.screen != game.Screen.SAVING:
-			break
-	_check(game.screen == game.Screen.PAUSED and _snapshot() == frozen
-		and root.gui_get_focus_owner() == save, "Retour à la pause sans altération de la simulation")
+	if game.coop.active():
+		game.coop.session.race.continue_boss_dialogue()
+	else:
+		driver.continue_boss_dialogue()
+	driver.boss.health = 1
+	driver.boss._take_hit(driver, 0.0)
+	game._physics_process(FRAME)
+	_check(driver.phase == "boss_outro", "La victoire précède le checkpoint")
+	driver._phase_time = driver.boss.outro_seconds - FRAME * 0.5
+	game._physics_process(FRAME)
+	_check(driver.phase == "driving" and driver.boss == null and driver.cinematic_protection > 0.0,
+		"Reprise de la conduite protégée")
 
 
 func _test() -> void:
-	var file := FileAccess.open(temp.get_current_dir().path_join("cabinet.json"), FileAccess.WRITE)
-	file.store_string(JSON.stringify({"fullscreen": false, "sound": false, "coach": "lagon"}))
-	file.close()
+	var profile := preload("res://ui/cabinet_store.gd").new(temp.get_current_dir())
+	profile.set_value("fullscreen", false)
+	profile.set_value("sound", false)
+	profile.set_value("reduced_motion", true)
+	profile.set_value("coach", "lagon")
+	profile.unlock_coach(profile.TAXI_REWARD_COACH)
+	profile.acknowledge_coach_reveal(profile.TAXI_REWARD_COACH)
+	var store := Store.new(temp.get_current_dir())
 	await _garage()
 	await _capture("accueil")
-	_tap(JOY_BUTTON_DPAD_RIGHT)
-	_check(root.gui_get_focus_owner() == game.get_node("%LoadRun"), "Disquette à droite du départ solo")
-	_tap(JOY_BUTTON_A)
-	await process_frame
-	var empty: Label = game.get_node("%RunSaves/Notice")
-	_check(empty.is_visible_in_tree() and "solo" in empty.text and game.get_node("%PanelTitle").text == "Sauvegardes solo",
-		"La liste vide indique comment sauvegarder en solo")
-	_tap(JOY_BUTTON_B)
-	_check(game.get_node("%LoadRun").has_focus(), "Retour à la disquette solo")
-	_tap(JOY_BUTTON_DPAD_DOWN)
-	_check(game.get_node("%LoadCoopRun").has_focus(), "La croix descend directement sur la disquette coop")
-	_tap(JOY_BUTTON_A)
-	await process_frame
-	_check(empty.is_visible_in_tree() and "coop locale" in empty.text and game.get_node("%PanelTitle").text == "Sauvegardes coop",
-		"La liste vide indique comment sauvegarder en coop")
-	_tap(JOY_BUTTON_B)
-	_check(game.get_node("%LoadCoopRun").has_focus(), "Retour à la disquette coop")
+	_check(game.get_node("%LoadRun").disabled and game.get_node("%LoadCoopRun").disabled,
+		"Aucune reprise avant le premier checkpoint")
 	game.get_node("%Primary").pressed.emit()
 	var run: Run = game.run
-	run.start(0xfedcba98)
-	for i in 480:
-		run.step(FRAME, sin(i * 0.04) * 0.08, false)
 	run.store_spell("balloon")
 	run.health = 1.75
-	run.spawns.add_object(run.lane_x, 0.0, "ticket")
+	run.road_z = Run.Road.z_for_lap(Run.TAXI_BOSS_LAP) - 0.10
 	game._physics_process(FRAME)
-	run.jumps.grant_airstyle(6)
+	_check(run.boss != null and store.checkpoints().is_empty(), "Aucune capture à l’arrivée au tour 10")
+	if run.boss == null:
+		quit(1)
+		return
+	_victory(run)
+	var slots := store.checkpoints()
+	_check(slots.size() == 1 and slots.has(Store.Mode.SOLO) and slots[Store.Mode.SOLO].lap == 10,
+		"Checkpoint automatique à la sortie du taxi")
+	var frozen := _snapshot()
+	var saved_time := run.time
+	_check(game.screen == game.Screen.DRIVING and not game.scores.resumed, "La capture ne suspend ni ne reclasse la course")
 	game._pause()
-	await _capture("pause")
-	var frozen := Snapshot.encode(run)
-	var notice: String = game.get_node("%Notice").text
-	var combo: Dictionary = game.get_node("%Combo").snapshot()
-	_check(not notice.is_empty(), "La notification doit être en cours")
-	await _save()
-	_check(not game.get_node("%Notice")._queue.back().kind.begins_with("airstyle_"),
-		"Sauvegarder ne dévoile pas le pouvoir dans la partie en cours")
-	var store := Store.new(temp.get_current_dir())
-	var entries := store.list_runs()
-	_check(entries.size() == 1, "Un seul fichier malgré la seconde demande")
-	if graphical and not entries.is_empty():
-		_check(entries[0].preview is Image and not entries[0].preview.is_empty(), "Vignette issue de la course")
-	game.storage_dir = temp.get_current_dir().path_join("absent")
-	await _save()
-	_check("impossible" in game.get_node("%Summary").text, "Échec d’écriture affiché, reprise possible")
-	game.queue_free()
-	await process_frame
-
-	await _garage()
-	game.get_node("%Next").pressed.emit()
-	game._start_level_test(Run.ALIEN_BOSS_LAP - 1)
-	for i in ceili(game.run.boss.entrance_seconds / FRAME) + 1:
-		game.run.step(FRAME, 0.0, false)
+	_check(not game.has_node("%SaveRun") and not game.has_node("%RunSaves"), "Ni sauvegarde manuelle ni liste")
+	game._on_primary()
 	game._physics_process(FRAME)
-	game.get_node("%BossDialogue").advance(0.45)
-	var speech: Dictionary = game.get_node("%BossDialogue").snapshot()
-	_check(game.run.phase == "boss_dialogue" and speech.letters > 0, "Dialogue en cours")
-	game._on_focus_lost()
-	_check(game.get_node("Audio").boss_music_position() >= 0.0, "La musique du boss est suspendue")
-	await _save()
+	_check(not game.scores.resumed and frozen != _snapshot(), "Continuer depuis la pause reste un départ direct")
 	game.queue_free()
 	await process_frame
-
 	await _garage()
-	game.get_node("%LoadCoopRun").pressed.emit()
-	_check(game.get_node("%RunSaves/Notice").is_visible_in_tree() and game.get_node("%RunSaves").rows.get_child_count() == 0,
-		"La liste coop reste vide malgré deux sauvegardes solo")
-	game.get_node("%LoadRun").pressed.emit()
-	await _capture("sauvegardes")
-	var rows: VBoxContainer = game.get_node("%RunSaves").rows
-	await _check_rows(rows)
-	_check(rows.get_child_count() == 2, "Les deux courses sont disponibles après relance")
-	if rows.get_child_count() == 2:
-		var first: Button = rows.get_child(0)
-		var second: Button = rows.get_child(1)
-		_check(root.gui_get_focus_owner() == first and "Tour 30" in first.accessibility_name
-			and "Combi Lagon" in second.accessibility_name and str(run.course_seed) in second.accessibility_name,
-			"La sélection commence sur la plus récente, le bus et la graine figurent dans la liste")
-		game._load_run("run-absent.bs4")
-		_check(game.screen == game.Screen.HOME and game.get_node("%RunSaves/Notice").is_visible_in_tree(),
-			"Une sauvegarde disparue laisse le garage et la liste accessibles")
-		_tap(JOY_BUTTON_DPAD_DOWN)
-		await process_frame
-		# La ligne peut être libérée à la fin du pas physique, avant le prochain
-		# rafraîchissement de l’indicateur de manette.
-		await physics_frame
-		_check(second.has_node("GamepadPrompt"), "La manette cible la seconde sauvegarde")
-		_tap(JOY_BUTTON_A)
-		await process_frame
-		await process_frame
-		_check(game.get_node("%Primary").has_node("GamepadPrompt"), "La manette cible Reprendre après chargement")
-		_check(game.screen == game.Screen.PAUSED and Snapshot.encode(game.run) == frozen
-			and game._race_coach == "lagon" and game.get_node("Road")._stage.coach_id == "lagon"
-			and game.get_node("Audio").motor.stream_paused, "Reprise du bus et de la course exacte en pause")
-		game.get_node("%Primary").pressed.emit()
-		_check(game.get_node("%Notice").text == notice and game.get_node("%DriverControls")._driving
-			and game.get_node("%Combo").snapshot() == combo and not game.get_node("Audio").motor.stream_paused,
-			"Reprise du HUD, des commandes et du son")
-		_check(game.get_node("%Notice")._queue.back().kind == "airstyle_" + run.airstyle_rarity,
-			"Une annonce AIRSTYLE encore en attente est conservée à la reprise")
+	var button: Button = game.get_node("%LoadRun")
+	_check(not button.disabled and "10" in button.tooltip_text and game.get_node("%LoadCoopRun").disabled,
+		"Le dossier identifie le checkpoint du tour 10 après redémarrage")
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	_check(button.has_focus(), "La manette cible le checkpoint")
+	_tap(JOY_BUTTON_A)
+	await process_frame
+	_check(game.screen == game.Screen.PAUSED and game.scores.resumed and game._race_coach == "lagon"
+		and game.get_node("Audio").motor.stream_paused and game.run.health == 1.75
+		and game.run.course_seed == run.course_seed and game.run.time == saved_time
+		and game.run.spell_queue == run.spell_queue, "Reprise du bus et de la course en pause")
+	await _capture("reprise")
+	game._on_primary()
+	game._physics_process(FRAME)
+	_check(game.run.time > 0 and game.run.event_happened.is_connected(game._on_event)
+		and not game.get_node("Audio").motor.stream_paused, "Reprise de la conduite, du son et des événements")
+	var before := FileAccess.get_file_as_bytes(temp.get_current_dir().path_join(Store.SLOTS[Store.Mode.SOLO]))
+	game._home()
+	game._start_level_test(Run.TAXI_BOSS_LAP - 1)
+	_victory(game.run)
+	_check(FileAccess.get_file_as_bytes(temp.get_current_dir().path_join(Store.SLOTS[Store.Mode.SOLO])) == before,
+		"Une victoire en Level Test ne remplace jamais la carrière")
+	game._home()
+	game._on_primary()
+	_check(not game.scores.resumed, "Un nouveau départ réinitialise la catégorie")
+	for i in Run.MICHU_INFRACTIONS:
+		game.run.encounters.record_infraction()
+	game.run.road_z = Run.Road.z_for_lap(2) - 0.05
+	game._physics_process(FRAME)
+	_check(game.run.boss is Run.Michu, "Michu arrive hors des tours multiples de dix")
+	if game.run.boss is Run.Michu:
+		_victory(game.run)
+		_check(store.checkpoints()[Store.Mode.SOLO].lap == 2, "Michu donne son propre checkpoint")
+	game._home()
+	game._on_primary()
+	for marker in [79, 80]:
+		game.run.road_z = Run.Road.z_for_lap(marker) - 0.05
+		game.run.speed = 70.0
 		game._physics_process(FRAME)
-		_check(game.run.time > run.time and game.run.event_happened.is_connected(game._on_event)
-			and game.run.radar_speeding.is_connected(game._on_radar_speeding), "La course reprend avec ses événements")
-		game._pause()
-		game._home()
-		game.get_node("%LoadRun").pressed.emit()
-		await process_frame
-		await physics_frame
-		_check(rows.get_child(0).has_node("GamepadPrompt"), "La manette cible la sauvegarde la plus récente")
-		_tap(JOY_BUTTON_B)
-		await process_frame
-		await process_frame
-		_check(game.get_node("%LoadRun").has_node("GamepadPrompt"), "Retour à la manette sans charger la course")
-		_tap(JOY_BUTTON_A)
-		rows.get_child(0).pressed.emit()
-		_check(game.run.boss != null and game._level_test_laps == Run.ALIEN_BOSS_LAP - 1
-			and game._is_test_run(game.run) and game.get_node("Audio").boss_music.stream_paused
-			and game.get_node("Audio").boss_music_position() >= 0.0,
-			"Le combat et le statut hors classement du Level Test sont préservés")
-		game.get_node("%Primary").pressed.emit()
-		_check(game.get_node("%BossDialogue").is_visible_in_tree()
-			and game.get_node("%BossDialogue").snapshot() == speech, "Le dialogue reprend au même caractère")
+		_check(store.checkpoints()[Store.Mode.SOLO].lap == (2 if marker == 79 else 80),
+			"Après Gwen le prochain checkpoint est au tour 80")
+	game._home()
+	button.pressed.emit()
+	_check(game.screen == game.Screen.PAUSED and game.run.lap == 80, "Le checkpoint du tour 80 est jouable")
 	game.queue_free()
 	await process_frame
 	await _test_coop(Session.KEYBOARD)
 	await _test_coop(Session.GAMEPADS)
 	await preload("support/audio_cleanup.gd").drain(self)
 	if not failed:
-		print("Sauvegarde, verrouillage, relance et reprise vérifiés en solo, au clavier partagé et à deux manettes.")
+		print("Checkpoints après victoire et reprise directe en solo, au clavier partagé et à deux manettes vérifiés.")
 	quit(1 if failed else 0)
-
-
-func _check_rows(rows: VBoxContainer) -> void:
-	var initial := root.size
-	for size in [Vector2i(660, 384), Vector2i(660, 720), initial]:
-		root.size = size
-		await process_frame
-		for row: Button in rows.get_children():
-			for label: Label in row.find_children("*", "Label", true, false):
-				_check(row.get_global_rect().encloses(label.get_global_rect()), "Fiche lisible à %s" % size)
 
 
 func _test_coop(mode: String) -> void:
@@ -248,70 +186,20 @@ func _test_coop(mode: String) -> void:
 	second.health = 1.75
 	second.scoring.reward("ticket", 123)
 	game._physics_process(FRAME)
-	var speech := {}
-	if mode == Session.KEYBOARD:
-		first.jumps.grant_airstyle(4)
-		second.jumps.grant_airstyle(4)
-		first.encounters.begin(Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP])
-		first.encounters.finish_intro()
-		game._physics_process(FRAME)
-		game.get_node("%BossDialogue").advance(0.45)
-		speech = game.get_node("%BossDialogue").snapshot()
-	else:
-		for pilot in session.race.players:
-			pilot.bonuses.advance(Run.CINEMATIC_PROTECTION_METRES)
-		first.health = 0.75
-		first.damage.hit_traffic("bus", 1.0)
-		game._physics_process(FRAME)
-		_check(session.race.camera_run() == second, "J2 mène la course après le choc de J1")
-	game._on_focus_lost()
+	first.encounters.begin(Run.BOSS_SCHEDULE[Run.TAXI_BOSS_LAP])
+	_victory(first)
 	var frozen := _snapshot()
-	var notice: String = game.get_node("%Notice").text
-	await _capture("pause-" + mode)
-	await _save()
-	_check(session.paused and "sauvegardée" in game.get_node("%Summary").text, "Écriture en pause " + mode)
+	var slots := Store.new(temp.get_current_dir()).checkpoints()
+	_check(slots.size() == 2 and not session.paused, "Les deux modes conservent leur checkpoint " + mode)
 	for lan in [Session.HOST, Session.JOIN]:
 		session.mode = lan
-		game._show_coop_pause(true)
-		game._save_run()
-		_check(not game.get_node("%SaveRun").visible and game.screen == game.Screen.PAUSED,
-			"Pas de sauvegarde pour le mode " + lan)
+		_check(not session.can_save(), "Pas de checkpoint pour le mode " + lan)
+	session.mode = mode
 	game.queue_free()
 	await process_frame
 
 	await _garage()
-	var solo: Button = game.get_node("%LoadRun")
-	var coop: Button = game.get_node("%LoadCoopRun")
-	var rows: VBoxContainer = game.get_node("%RunSaves").rows
-	solo.pressed.emit()
-	_check(solo.button_pressed and not coop.button_pressed and rows.get_child_count() == 2
-		and rows.get_children().all(func(b): return "Coop" not in b.accessibility_name),
-		"La disquette solo ne montre que les deux courses solo")
-	var entries := Store.new(temp.get_current_dir()).list_runs()
-	game._load_run(entries.front().id)
-	_check(game.screen == game.Screen.HOME and game.get_node("%RunSaves/Notice").is_visible_in_tree(),
-		"La liste solo refuse l’identifiant d’une sauvegarde coop")
-	coop.pressed.emit()
-	var expected := 1 if mode == Session.KEYBOARD else 2
-	_check(coop.button_pressed and not solo.button_pressed and rows.get_child_count() == expected
-		and rows.get_children().all(func(b): return "Coop" in b.accessibility_name)
-		and not game.get_node("%RunSaves/Notice").is_visible_in_tree(),
-		"La disquette coop ne montre que les parties à deux du profil")
-	if rows.get_child_count() == 0:
-		game.queue_free()
-		await process_frame
-		return
-	await _check_rows(rows)
-	await _capture("liste-" + mode)
-	var row: Button = rows.get_child(0)
-	_check(row.has_focus(), "La partie coop la plus récente est sélectionnée")
-	game._load_run(entries.back().id)
-	_check(game.screen == game.Screen.HOME and game.get_node("%RunSaves/Notice").is_visible_in_tree(),
-		"La liste coop refuse l’identifiant d’une sauvegarde solo")
-	var label := "Coop · Clavier" if mode == Session.KEYBOARD else "Coop · Manettes"
-	_check(label in row.accessibility_name and "J1 · L’Alpin" in row.accessibility_name
-		and "J2 · Combi Lagon" in row.accessibility_name, "Les deux bus figurent sur la fiche " + label)
-	row.pressed.emit()
+	game.get_node("%LoadCoopRun").pressed.emit()
 	if not game.coop.active():
 		_check(false, "Impossible de charger la coop " + mode)
 		game.queue_free()
@@ -324,7 +212,7 @@ func _test_coop(mode: String) -> void:
 	var road: Node = game.get_node("Road")
 	var driver := session.race.camera_run()
 	_check(game.screen == game.Screen.PAUSED and session.paused and session.mode == mode and _snapshot() == frozen
-		and game.get_node("Audio").motor.stream_paused and game.get_node("%Notice").text == notice,
+		and game.get_node("Audio").motor.stream_paused and game.scores.resumed,
 		"La coop chargée reste figée avec le son et les notifications " + mode)
 	_check(game.coop.camera_run == driver and road._stage.coach_id == session.players[driver.player_index].coach
 		and road._partner_stage.coach_id == session.players[1 - driver.player_index].coach,
@@ -343,16 +231,8 @@ func _test_coop(mode: String) -> void:
 		_check(game.coop.drivers[0].keyboard_player == 0 and game.coop.drivers[1].keyboard_player == 1,
 			"Les commandes du clavier restent séparées")
 	game._on_primary()
-	var overlay := "%BossDialogue" if mode == Session.KEYBOARD else "%CoopHUD"
-	_check(not session.paused and game.get_node(overlay).is_visible_in_tree()
+	_check(not session.paused and game.get_node("%CoopHUD").is_visible_in_tree()
 		and not game.get_node("Audio").motor.stream_paused, "Reprise du HUD et du son " + mode)
-	if mode == Session.KEYBOARD:
-		_check(game.get_node("%BossDialogue").snapshot() == speech, "Le dialogue coop reprend au même caractère")
-		var notices: Array = game.get_node("%Notice")._queue
-		for prefix in ["J1 · AIRSTYLE ×4", "J2 · AIRSTYLE ×4"]:
-			_check(notices.filter(func(entry): return entry.message.begins_with(prefix)).size() == 1,
-				"Une annonce conservée à la reprise pour " + prefix)
-		game._continue_boss_dialogue()
 	var before := driver.time
 	game._physics_process(FRAME)
 	_check(driver.time > before and session.race.players.all(func(p): return p.radar_speeding.is_connected(game._on_radar_speeding)),
@@ -363,7 +243,7 @@ func _test_coop(mode: String) -> void:
 		game._physics_process(FRAME)
 		if session.finished:
 			break
-	_check(session.finished and game.scores.pending_players == [0, 1] and not game.get_node("%SaveRun").visible,
+	_check(session.finished and game.scores.pending_players == [0, 1],
 		"Les deux résultats peuvent être signés après reprise " + mode)
 	game._on_primary()
 	_check(session.race == null and game.coop.menu.visible, "Retour au choix des bus après reprise " + mode)

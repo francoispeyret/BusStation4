@@ -90,7 +90,7 @@ func close() -> void:
 
 
 func can_save() -> bool:
-	return mode in [KEYBOARD, GAMEPADS] and paused and not finished and race != null and not race.is_finished()
+	return mode in [KEYBOARD, GAMEPADS] and not finished and race != null and not race.is_finished()
 
 
 func restore_local(selected_mode: String, catalogue: Array[String], coaches: Array[String], saved_race: CoopRun) -> void:
