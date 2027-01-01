@@ -211,6 +211,12 @@ func _check_manual_steering() -> void:
 		coop.step(STEP, commands)
 	_check(is_equal_approx(first.world_heading, cap) and second.world_heading > cap + 0.025,
 		"Le joueur 2 change son cap sans tourner le bus du joueur 1.")
+	_check(is_zero_approx(first.suspension.deflection.z) and second.suspension.deflection.z > 0.05,
+		"L’appui latéral du joueur 2 ne se transmet pas au joueur 1.")
+	coop.step(0.2, [Vector4.ZERO, Vector4(0.0, 1.0, 0.0, 0.0)])
+	_check(first.suspension.deflection.x > 0.03
+		and is_equal_approx(first.suspension.deflection.x, second.suspension.deflection.x),
+		"Le frein commun fait plonger le nez des deux bus.")
 
 
 func _check_guidance() -> void:

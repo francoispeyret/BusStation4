@@ -11,6 +11,7 @@ var route := preload("res://arcade/run/route.gd").new(self)
 var encounters := preload("res://arcade/run/encounters.gd").new(self)
 var stops := preload("res://arcade/run/stops.gd").new(self)
 var motion := preload("res://arcade/run/motion.gd").new(self)
+var suspension := preload("res://arcade/run/suspension.gd").new(self)
 var cinematics := preload("res://arcade/run/cinematics.gd").new(self)
 var driving := preload("res://arcade/run/driving.gd").new(self)
 var spawns := preload("res://arcade/run/spawns.gd").new(self)
@@ -458,6 +459,7 @@ func _reset_start(seed_value: int, cinematic: bool, start_lane: float, lighting_
 ## État commun au départ et au retour au quai. Le retour conserve le score,
 ## les tirages, les talents et la progression du joueur éliminé.
 func reset_coach() -> void:
+	motion.reset_dynamics()
 	finished = false
 	hit = 0.0
 	impacts.clear()
@@ -515,6 +517,7 @@ func release_controls() -> void:
 	motion._input = 0.0
 	if phase != "driving" or alien_transport_active():
 		motion.end_dodge()
+		motion.reset_dynamics()
 	braking = _stop_sign_remaining > 0.0 \
 		or phase in ["stopping", "pulling_in", "boarding", "boss_intro", "boss_dialogue", "boss_outro"]
 

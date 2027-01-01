@@ -54,6 +54,7 @@ func begin_pull_in() -> void:
 	var partner = run.teammate()
 	if partner != null:
 		partner.motion.end_dodge()
+		partner.motion.reset_dynamics()
 		partner.slip = 0.0
 	run._phase_time = 0.0
 	var marker := run.road_lap()

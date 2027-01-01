@@ -54,6 +54,8 @@ Dans **+ → Crédits**, choisissez **🎥 Bande-annonce · 1 min 19** pour revo
 
 ## Guidage
 
+En **conduite manuelle**, les roues braquent avant que la caisse prenne son appui. À vitesse élevée, un virage serré peut soulever les roues intérieures et élargir la trajectoire. Relâchez un peu la direction ou contre-braquez pour reprendre votre ligne. Le bus conserve son cap quand les roues sont droites.
+
 Avec le **guidage**, le bus suit les virages automatiquement. Dirigez-le à gauche ou à droite pour éviter un obstacle, puis relâchez la direction. Le bus garde sa position sur la chaussée. Un appui prolongé s’arrête à la voie extérieure. Les esquives, les collisions et les glissades restent actives.
 
 - **En solo**, utilisez l’interrupteur **Guidage** au-dessus du sélecteur de bus. Le voyant vert s’allume quand la bascule est en position **I**. Chaque profil garde son choix.
@@ -310,7 +312,7 @@ La **fusée** attend elle aussi votre signal. Elle propulse les deux bus sur 400
 | Pouvoir | Utilisation |
 | --- | --- |
 | Saut et double saut | Même après un tremplin, chaque impulsion repart de votre altitude actuelle et prolonge votre série de figures. Avec le double saut, rappuyez aussitôt ou gardez la deuxième impulsion pour plus tard. |
-| Amortisseur | Pendant 120 m, les sauts sont plus courts et les nids-de-poule ne vous font aucun dégât. Un ressort chargé garde la priorité au décollage. |
+| Amortisseur | Pendant 120 m, le bus penche moins en virage, rebondit moins et saute moins haut. Les nids-de-poule ne vous font aucun dégât. Un ressort chargé garde la priorité au décollage. |
 | Ressort et SUPER ressort | Sans talent de hauteur, à 70 km/h, le saut dure 2,45 s et monte à 6,7 m. Même sous fusée, il reste limité à 7,5 m de haut et 120 m par impulsion. Une relance en vol peut atteindre 9 m. Le SUPER ressort agit sur trois sauts. |
 | Ballon rouge et warp | Le ballon fait voler le bus pendant quatre secondes. Un saut peut prendre le relais du ballon et inversement. Le warp avance de 100 m sur la même voie à travers un tunnel lumineux. Avec les animations réduites, seul l’anneau du portail apparaît. En coop, les deux bus se téléportent ensemble et conservent leur écart. Les mètres sautés ne rapportent ni points de distance ni esquives. |
 | Protections | Le bouclier absorbe un choc, le SUPER bouclier doré en absorbe trois. Le pare-choc ajoute un cœur bonus en forme de bouclier dans la barre de vie. |

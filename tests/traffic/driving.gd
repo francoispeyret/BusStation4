@@ -7,6 +7,8 @@ const FRAME := 1.0 / 60.0
 func check_driving() -> void:
 	_test_placement()
 	_test_manual_steering()
+	_test_weight_transfer()
+	_test_suspension()
 	_test_guidance()
 	_test_dodge()
 	_test_cruise_speed()
@@ -37,7 +39,8 @@ func _test_placement() -> void:
 	var stopped_heading := stopped.world_heading
 	stopped.step(0.2, 1.0, false)
 	_check(stopped.steer > 0.0 and stopped.lane_x == 0.0 and stopped.road_z == 0.0
-		and stopped.world_heading == stopped_heading, "Le bus immobile braque ses roues sur place")
+		and stopped.world_heading == stopped_heading and stopped.suspension.deflection == Vector3.ZERO,
+		"Le bus immobile braque ses roues sans pencher")
 	var cone := {"id": -1, "type": "cone", "lane": 0.0, "z": 6.0, "passed": false}
 	stopped.objects.append(cone)
 	var car := stopped._traffic.add_vehicle("car", 1, 1.0, 12.0)
@@ -80,6 +83,83 @@ func _test_manual_steering() -> void:
 	_check(turned_heading > initial_heading + 0.02 and run.steer == 0.0
 		and is_equal_approx(run.world_heading, turned_heading),
 		"Relâcher la direction recentre les roues et conserve le cap acquis par le braquage")
+
+
+func _test_weight_transfer() -> void:
+	var run := Run.new()
+	for direction: int in [-1, 1]:
+		for hz: int in [40, 60, 120]:
+			run.start(27)
+			var heading := run.world_heading
+			for tick in roundi(0.30 * hz):
+				run.step(1.0 / hz, direction, false)
+			var turn := (run.world_heading - heading) * direction
+			var lean := run.suspension.deflection.z * direction
+			_check(turn > 0.14 and turn < 0.17 and lean > 0.17 and lean < 0.21
+				and run.suspension.inside_lift() * direction > 0.0,
+				"À 70 km/h, l’appui soulève les roues intérieures à %d Hz." % hz)
+			run.step(1.0 / hz, -direction, false)
+			_check(run.suspension.deflection.z * direction > 0.0,
+				"La caisse ne change pas de côté au premier pas du contre-braquage.")
+			for tick in roundi(0.30 * hz) - 1:
+				run.step(1.0 / hz, -direction, false)
+			_check(run.suspension.deflection.z * direction < -0.15
+				and (run.world_heading - heading) * direction < turn, "Le contre-braquage inverse l’appui et corrige le cap.")
+	run.start(27)
+	run.target_speed = 34.0
+	run.speed = run.target_speed
+	for tick in 18:
+		run.step(FRAME, 1.0, false)
+	_check(run.suspension.deflection.z < 0.10 and run.suspension.inside_lift() == 0.0,
+		"À faible vitesse les roues restent au sol pour le même braquage.")
+	run.transport.warp()
+	_check(run.suspension.deflection == Vector3.ZERO and run.motion._yaw_rate == 0.0,
+		"Une téléportation laisse le bus à plat, sans rotation résiduelle.")
+	var damped := Run.new()
+	run.start(27)
+	damped.start(27)
+	damped.bonuses.apply("shock_absorber")
+	for tick in 24:
+		run.step(FRAME, 1.0, false)
+		damped.step(FRAME, 1.0, false)
+	_check(run.suspension.deflection.z > damped.suspension.deflection.z
+		and run.world_heading < damped.world_heading and run.lane_x < damped.lane_x
+		and run.speed == damped.speed, "À vitesse et braquage identiques, le roulis élargit la trajectoire.")
+
+
+func _test_suspension() -> void:
+	var run := Run.new()
+	run.start(27)
+	run.step(0.2, 0.0, true)
+	_check(run.suspension.deflection.x > 0.03, "Le nez plonge au freinage.")
+	run.step(0.2, 0.0, false)
+	_check(run.suspension.deflection.x < 0.0, "La reprise de vitesse relève le nez.")
+	run.start(27)
+	run.jumps.take_off()
+	var compression := 0.0
+	var rebound := 0.0
+	for tick in 90:
+		run.step(FRAME, 0.0, false)
+		var height := run.suspension.deflection.y
+		if run.jump_height > 0.0:
+			_check(is_zero_approx(height), "Pas d’impulsion du sol en vol.")
+		compression = minf(compression, height)
+		if compression < -0.04:
+			rebound = maxf(rebound, height)
+	_check(compression < -0.04 and rebound > 0.01 and rebound < -compression
+		and absf(run.suspension.deflection.y) < 0.005, "La réception comprime puis détend la suspension.")
+
+	# Franchir une seule fois la bordure des deux essieux, puis rester au même endroit.
+	run.start(27)
+	run.speed = 90.0
+	run.lane_x = 1.55
+	var lift := 0.0
+	for tick in 120:
+		run.motion.update_wheel_contact(true)
+		run.suspension.advance(FRAME, run.speed, run.world_heading)
+		lift = maxf(lift, run.suspension.inside_lift())
+	_check(lift > 0.0 and run.shoulder_contact == 0.5 and run.suspension.deflection.length() < 0.001,
+		"Retomber sur le même accotement ne réamorce pas le rebond.")
 
 
 func _test_guidance() -> void:
