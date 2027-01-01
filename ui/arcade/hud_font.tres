@@ -1,0 +1,7 @@
+[gd_resource type="FontVariation" format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/Quicksand-Bold.ttf" id="Quicksand"]
+
+[resource]
+base_font = ExtResource("Quicksand")
+spacing_glyph = 2

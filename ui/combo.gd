@@ -1,12 +1,23 @@
-extends "res://ui/pixel_draw.gd"
+extends "res://ui/arcade/hud_draw.gd"
 ## Le multiplicateur reste aligné à droite. Seul le gain temporaire se déplace.
 
 const GAIN_DURATION := 0.60
+var show_gain := true
 var _hundredths := 100
 var _gain_text := ""
 var _gain_started_at := 0.0
 var _gain_progress := 0.0
 var _reduced_motion := false
+var _badge := StyleBoxFlat.new()
+
+
+func _ready() -> void:
+	_badge.bg_color = Color("6ef4a7")
+	_badge.set_corner_radius_all(roundi(14 * UNIT))
+	_badge.shadow_color = Color(SHADOW, 0.48)
+	_badge.shadow_size = 5
+	_badge.shadow_offset = Vector2(0, 4)
+	_badge.anti_aliasing_size = 2.0
 
 
 func snapshot() -> Dictionary:
@@ -31,7 +42,7 @@ func set_multiplier(hundredths: int, run_time: float, reduced_motion: bool) -> v
 	_reduced_motion = reduced_motion
 	if hundredths != _hundredths:
 		var gain := hundredths - _hundredths
-		_gain_text = "+" + format_value(gain) if gain > 0 else ""
+		_gain_text = "+" + format_value(gain) if show_gain and gain > 0 else ""
 		_gain_started_at = run_time
 		_hundredths = hundredths
 	accessibility_name = "COMBO ×" + format_value(_hundredths)
@@ -43,11 +54,16 @@ func set_multiplier(hundredths: int, run_time: float, reduced_motion: bool) -> v
 
 
 func _draw() -> void:
-	var right := size.x * 0.5
-	txt(accessibility_name, right, 22, 33, 600, MINT, "r", 3.5)
+	var tilt := deg_to_rad(-5.0)
+	var center := size * 0.5
+	draw_set_transform_matrix(Transform2D(tilt, Vector2.ONE, deg_to_rad(11), center))
+	draw_style_box(_badge, Rect2(Vector2(-105, -17) * UNIT, Vector2(210, 34) * UNIT))
+	draw_set_transform(center, tilt)
+	number("Combo ×" + format_value(_hundredths), Vector2(0, 8.5), 25, 187, Color("0e3334"), false)
 	if not _gain_text.is_empty():
 		var travel := 0.0 if _reduced_motion else smoothstep(0.0, 1.0, _gain_progress)
-		txt(_gain_text, right - width(accessibility_name, 600, 33) - 20 - 24 * travel, 22 - travel * 14, 25, 600, GOLD, "r")
+		draw_set_transform(center)
+		number(_gain_text, Vector2(-154 - 22 * travel, 9 - 14 * travel), 23, 78, GOLD)
 
 
 static func format_value(hundredths: int) -> String:

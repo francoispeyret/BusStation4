@@ -380,7 +380,7 @@ func _start_solo() -> void:
 	if %CabinetOptions.reduced_motion:
 		run.cinematics.resume_driving()
 	_reset_run_ui()
-	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
+	%Life.refresh(run)
 	%Audio.start_run(run.speed)
 	_enter_drive()
 	_departure_notice(run)
@@ -568,7 +568,7 @@ func _continue_drive() -> void:
 		_show_drive()
 		_render_coop_race(0.0)
 	else:
-		%Life.update_lives(state.health, 0.0, false, state.bumper_health)
+		%Life.refresh(state)
 		_enter_drive()
 	if state.spell_queue.is_empty():
 		%Notice.push_notice("Route infinie · Bats ton record de distance !", "ticket")
@@ -720,7 +720,7 @@ func _load_run(id: String) -> void:
 	_reset_run_ui()
 	var presentation: Dictionary = restored.presentation
 	%Combo.restore(run.combo_hundredths, run.time, %CabinetOptions.reduced_motion, presentation.get("combo"))
-	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
+	%Life.refresh(run)
 	%Road.set_coach(_race_coach)
 	_saves.restore_presentation(run, presentation)
 	screen = Screen.PAUSED
@@ -1095,7 +1095,7 @@ func _start_level_test(completed_laps: int) -> void:
 	_level_test_laps = completed_laps
 	_prepare_test_run()
 	run.start_level_test(completed_laps, randi())
-	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
+	%Life.refresh(run)
 	_enter_drive()
 
 
@@ -1104,7 +1104,7 @@ func _start_giant_debug(giant_id: String) -> void:
 		return
 	_level_test_laps = -1
 	_prepare_test_run()
-	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
+	%Life.refresh(run)
 	_enter_drive()
 
 
@@ -1114,7 +1114,7 @@ func _start_boss_debug(boss_lap: int) -> void:
 	_level_test_laps = -1
 	_prepare_test_run()
 	run.start_boss_debug(boss_lap, randi())
-	%Life.update_lives(run.health, 0.0, false, run.bumper_health)
+	%Life.refresh(run)
 	_enter_drive()
 
 

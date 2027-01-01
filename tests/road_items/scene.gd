@@ -91,7 +91,8 @@ func check_scene() -> void:
 	run.objects[1].z = 0.1
 	arcade._physics_process(FRAME)
 	_check(arcade.get_node("%Notice").text == "Bouclier activé · +53 pts"
-		and arcade.get_node("%Effect").text == "Bouclier actif", "Le HUD annonce la protection dès le ramassage")
+		and arcade.get_node("%Effect").text == "Bouclier actif"
+		and "Bouclier actif" in arcade.get_node("%Life").accessibility_name, "Le HUD annonce la protection dès le ramassage")
 	var combo = arcade.get_node("%Combo")
 	_check(combo.accessibility_name == "COMBO ×1,05" and combo._gain_text == "+0,05",
 		"Le ramassage actualise le multiplicateur et affiche le gain")

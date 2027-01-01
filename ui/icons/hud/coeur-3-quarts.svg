@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <title>Trois quarts de cœur</title>
+  <defs>
+    <linearGradient id="vie75-rouge" x2="0" y2="1">
+      <stop stop-color="#ff505b"/><stop offset="0.62" stop-color="#fc3747"/><stop offset="1" stop-color="#ec2638"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#vie75-rouge)" d="M24 10.1 C17.2 .6 2.8 4.7 2.8 16.7 Q2.8 20.25 4.25 23.5 C7.45 30.9 16.5 38.3 22.65 42.55 Q24 43.45 25.35 42.55 C31.5 38.3 40.55 30.9 43.75 23.5 Q45.2 20.25 45.2 16.7 C45.2 4.7 30.8 .6 24 10.1 Z"/>
+  <path fill="#ad122c" opacity=".48" d="M3.3 20.8 C6.4 27.1 16.9 35.6 24 38.2 C31.1 35.6 41.6 27.1 44.7 20.8 Q41.55 31.7 24 43.1 Q6.45 31.7 3.3 20.8Z"/>
+  <path fill="#fff0eb" d="M7.8 15.1C7.2 12.7 10.6 8.9 14.4 9.2C16.2 9.4 16.7 11.6 14.8 12.2C12.4 12.8 11.4 13.9 10.2 15.6C9.4 16.6 8.1 16.2 7.8 15.1Z"/>
+  <circle fill="#fff0eb" cx="8.7" cy="18.9" r="1" opacity=".85"/>
+  <path fill="#513849" d="M24 10.1C30.8 .6 45.2 4.7 45.2 16.7 Q45.2 20.25 43.75 23.5 H24Z"/>
+  <path d="M24 10.1V23.5H43.75" stroke="#160e1a" stroke-width="2" fill="none" stroke-linejoin="round"/>
+  <path d="M24 10.1 C17.2 .6 2.8 4.7 2.8 16.7 Q2.8 20.25 4.25 23.5 C7.45 30.9 16.5 38.3 22.65 42.55 Q24 43.45 25.35 42.55 C31.5 38.3 40.55 30.9 43.75 23.5 Q45.2 20.25 45.2 16.7 C45.2 4.7 30.8 .6 24 10.1 Z" fill="none" stroke="#160e1a" stroke-width="2.7" stroke-linejoin="round"/>
+</svg>

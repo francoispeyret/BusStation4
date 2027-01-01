@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <title>Tour</title>
+  <g transform="translate(9.2 0) skewX(-13)" fill="#ffedc8">
+    <path d="M3 8 C16 -1 25 17 38 8 V31 C25 40 16 22 3 31 V8Z" stroke="#ffedc8" stroke-width="3.1" stroke-linejoin="round" fill="none"/>
+    <path d="M3 8Q6.5 5.7 10 5.8V13.47Q6.5 13.37 3 15.67Z
+      M17 7.06Q20.5 8 24 8.94V16.61Q20.5 15.67 17 14.73Z
+      M31 10.2Q34.5 10.3 38 8V15.67Q34.5 17.97 31 17.87Z
+      M10 13.47Q13.5 13.5 17 14.73V22.4Q13.5 21.17 10 21.14Z
+      M24 16.61Q27.5 17.84 31 17.87V25.54Q27.5 25.51 24 24.28Z
+      M3 23.34Q6.5 21.04 10 21.14V28.8Q6.5 28.7 3 31Z
+      M17 22.4Q20.5 23.34 24 24.28V31.94Q20.5 31 17 30.06Z
+      M31 25.54Q34.5 25.64 38 23.34V31Q34.5 33.3 31 33.2Z"/>
+    <path d="M3 8V42" stroke="#ffedc8" stroke-width="4.3" stroke-linecap="round"/>
+  </g>
+</svg>

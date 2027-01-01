@@ -50,13 +50,14 @@ func _check_race_assets() -> void:
 		_excluded = exclusions.split(",")
 	# Ne pas précharger ces fichiers depuis le test, qui masquerait alors un oubli du jeu.
 	for folder: String in ["assets", "assets/bosses", "assets/giants", "assets/inhabitants", "assets/pickups",
-			"assets/road_creatures", "assets/skies", "view", "view/biomes"]:
+			"assets/road_creatures", "assets/skies", "ui/icons/hud", "view", "view/biomes"]:
 		var directory := "res://" + folder + "/"
 		for file in ResourceLoader.list_directory(directory):
 			if not _exported(directory + file):
 				continue
 			if file.get_extension() in ["glb", "res", "gdshader", "gdshaderinc"] or file.ends_with("-boss-portrait.png") \
 					or (folder == "assets/skies" and file.ends_with(".png")) \
+					or (folder == "ui/icons/hud" and file.ends_with(".svg")) \
 					or (folder == "assets/pickups" and file.ends_with(".webp")):
 				_check(ResourceLoader.has_cached(directory + file), "Ressource absente du cache · " + file)
 	_check(ResourceLoader.has_cached("res://audio/boss/snowplow-battle.ogg"), "Musique du Chasse-neige prête")

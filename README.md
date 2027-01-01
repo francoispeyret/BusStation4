@@ -11,11 +11,13 @@ Le **Guidage** suit les virages et vous laisse changer de voie. Il est actif par
 - Freinez à l’approche d’un arrêt pour prendre des passagers et retrouver vos trois cœurs.
 - Lancez les pouvoirs dans l’ordre du toit. Un tremplin puis des figures en vol peuvent rapporter un autre pouvoir grâce à AIRSTYLE.
 - Consultez le **Hangar** pour découvrir les pouvoirs et le **Garage** pour dépenser vos points de talent. Quatre bus sont prêts au départ et deux autres se gagnent en course.
-- Suivez le compteur au-dessus de la distance. Chaque point doré représente une victoire. Au tour 8, prenez à droite au péage pour viser les **100 %** en finale.
+- En haut de l’écran, le drapeau à damier indique le tour, le kilométrage apparaît au centre et le bras indique la difficulté. Chaque point doré sous le numéro du tour représente une victoire. Au tour 8, prenez à droite au péage pour viser les **100 %** en finale.
+
+Le cadran indique votre vitesse. Les trois cœurs se vident par quarts et l’icône bleue signale un bouclier ou un pare-choc. En solo, le score, le combo et les bonus apparaissent en bas à droite. En coop, chaque pilote retrouve ses points et ses vies de son côté du cadran commun.
 
 ## Après le neuvième tour
 
-Une fois les trois boss battus, choisissez **Continuer à l’infini** ou **Voir le bilan**. Le lien vers Steam est facultatif. En réseau local, l’hôte choisit la suite pour les deux pilotes.
+Une fois les trois boss battus, choisissez **Continuer à l’infini** ou **Voir le bilan**. Si vous continuez, le symbole ∞ remplace les trois points sous le numéro du tour. Le lien vers Steam est facultatif. En réseau local, l’hôte choisit la suite pour les deux pilotes.
 
 Sur la route infinie, les bus retrouvent leurs trois cœurs. Vous conservez le trajet, le score, le combo et le temps réalisé contre les trois boss. Les six paysages et les trois géants reviennent sans autre combat de boss. Tous les huit tours, choisissez la difficulté au péage, de 10 à 100 %. Vous pouvez sauvegarder depuis la pause ou terminer la course pour signer votre score.
 

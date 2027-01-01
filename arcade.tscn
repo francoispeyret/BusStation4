@@ -15,6 +15,7 @@
 
 [ext_resource type="Script" path="res://ui/arcade/race_readings.gd" id="race_readings"]
 [ext_resource type="Script" path="res://ui/arcade/driver_prompt.gd" id="driver_prompt"]
+[ext_resource type="Script" path="res://ui/arcade/speedometer.gd" id="speedometer"]
 [ext_resource type="Script" path="res://ui/combo.gd" id="combo"]
 [ext_resource type="Script" path="res://ui/score_gains.gd" id="score_gains"]
 [ext_resource type="Script" path="res://ui/pickup_popup.gd" id="pickup_popup"]
@@ -120,14 +121,27 @@ unique_name_in_owner = true
 mouse_filter = 2
 script = ExtResource("race_readings")
 
+[node name="Speed" type="Control" parent="UI/Screen/HUD/Readings"]
+unique_name_in_owner = true
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 70.0
+offset_top = -350.0
+offset_right = 430.0
+offset_bottom = -68.0
+mouse_filter = 2
+script = ExtResource("speedometer")
+
 [node name="Combo" type="Control" parent="UI/Screen/HUD/Readings"]
 unique_name_in_owner = true
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -844.0
-offset_top = 154.0
-offset_right = -64.0
-offset_bottom = 242.0
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -531.0
+offset_top = -179.0
+offset_right = -71.0
+offset_bottom = -59.0
 mouse_filter = 2
 script = ExtResource("combo")
 
@@ -147,7 +161,7 @@ anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -420.0
 offset_right = 420.0
-offset_top = 50.0
+offset_top = 128.0
 mouse_filter = 2
 horizontal_alignment = 1
 autowrap_mode = 3
@@ -168,14 +182,12 @@ script = ExtResource("driver_prompt")
 
 [node name="Life" type="Control" parent="UI/Screen/HUD/Readings/Status"]
 unique_name_in_owner = true
-anchor_left = 0.5
-anchor_right = 0.5
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = -220.0
-offset_top = -175.0
-offset_right = 220.0
-offset_bottom = -71.0
+offset_left = 449.0
+offset_top = -232.0
+offset_right = 881.0
+offset_bottom = -138.0
 mouse_filter = 2
 script = ExtResource("5")
 
@@ -194,13 +206,11 @@ unique_name_in_owner = true
 unique_name_in_owner = true
 visible = false
 anchor_left = 1.0
-anchor_top = 1.0
 anchor_right = 1.0
-anchor_bottom = 1.0
 offset_left = -112.0
-offset_top = -45.0
+offset_top = 14.0
 offset_right = -24.0
-offset_bottom = -22.0
+offset_bottom = 37.0
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(0.96, 0.97, 0.93, 0.92)

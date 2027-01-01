@@ -5,8 +5,9 @@ const Pixel := preload("res://ui/pixel.gd")
 const FACE := preload("res://ui/quicksand_bold.tres")
 const WINDOW := 1.05
 const DURATION := WINDOW + 0.37
-const PAPER := Color("fff9dc")
-const GOLD := Color("ffdb27")
+const PAPER := Color("ffedc8")
+const GOLD := Color("ffcf01")
+const DIGIT_ADVANCE := 36.5
 
 static var _star_points := PackedVector2Array([Vector2.UP, Vector2(0.23, -0.23), Vector2.RIGHT, Vector2(0.23, 0.23),
 	Vector2.DOWN, Vector2(-0.23, 0.23), Vector2.LEFT, Vector2(-0.23, -0.23)])
@@ -33,22 +34,27 @@ static func _pulse(t: float, peak: float, end: float) -> float:
 
 func present(anchor: Vector2, side: int, age: float, series_age: float, value: int, rank: int,
 		now: float, reduced_motion: bool) -> void:
-	visible = anchor.is_finite() and age < DURATION
+	visible = anchor.is_finite() and size.x > 0.0 and size.y > 0.0 and age < DURATION
 	if not visible:
 		bounds = Rect2()
 		return
 	_age = age
 	_rank = rank
-	_digits = str(value)
+	var digits := str(value)
+	if _digits != digits:
+		_digits = digits
+		accessibility_name = "+%s pts" % digits
+		_extra = (digits.length() - 3) * DIGIT_ADVANCE * 0.5
 	_reduced = reduced_motion
-	_extra = maxf(0.0, _digits.length() - 3) * 14.0
 	var rise := 1.0 if _reduced else smoothstep(0.0, 0.115, age)
 	var level := clampf((rank - 2 + rise) / 6.0, 0.0, 1.0)
 	_charge = 0.76 * level + 0.24 * minf(1.0, value / 450.0)
-	var weight := 0.82 + _charge * 0.39
-	var tilt := -0.108
+	# L’ancre projetée est en coordonnées écran, le dessin suit la grille 1536 × 864 du HUD.
+	var ratio := minf(size.x / 1536.0, size.y / 864.0)
+	var weight := (0.92 + _charge * 0.34) * ratio
+	var tilt := deg_to_rad(-9.0)
 	var zoom := Vector2.ONE * weight
-	var offset := -30.0 - 12.0 * _charge
+	var offset := 11.0 - 12.0 * _charge
 	if not _reduced:
 		var hit := _pulse(age, 0.083, 0.237) - 0.19 * _pulse(age - 0.132, 0.109, 0.232)
 		var entry := smoothstep(-0.02, 0.105, series_age)
@@ -59,11 +65,11 @@ func present(anchor: Vector2, side: int, age: float, series_age: float, value: i
 		_twinkle = 0.58 + 0.42 * sin(now * 9.3)
 	# Réserver les deux bords du texte, y compris au sommet du rebond et en coop.
 	var space := anchor.x if side < 0 else size.x - anchor.x
-	var half := 90.0 + _extra
+	var half := 116.0 + _extra
 	var fit := minf(1.0, maxf(112.0, space - 24.0) / (2.0 * half * weight * 1.16))
 	zoom *= fit
-	var center := anchor + Vector2(side * ((110.0 + _extra) * weight * fit + 28.0), offset)
-	var radius := Vector2(half * zoom.x, (36.0 + half * absf(tilt)) * zoom.y)
+	var center := anchor + Vector2(side * (half + 2.0) * weight * fit, offset * ratio)
+	var radius := Vector2(half * zoom.x, (44.0 + half * absf(tilt)) * zoom.y)
 	var margin := radius + Vector2.ONE * 5.0
 	center = center.clamp(margin, size - margin)
 	bounds = Rect2(center - radius, 2.0 * radius)
@@ -79,35 +85,31 @@ func _draw() -> void:
 		pose = pose.scaled_local(Vector2.ONE * (1.0 - 0.8 * smoothstep(WINDOW + 0.04, WINDOW + 0.19, _age)))
 	if fade <= 0.0:
 		return
-	if _rank > 1:
-		_underline(pose, fade)
+	_underline(pose, fade)
 	var flash := 0.0 if _reduced else _pulse(_age, 0.066, 0.31)
-	var fill := Color("ffe733").lerp(Color("ffbb22"), _charge).lerp(PAPER, 0.68 * flash)
+	var fill := Color("ffbf00").lerp(PAPER, 0.68 * flash)
 	for i in range(-1, _digits.length() + 1):
 		var unit := i == _digits.length()
 		var glyph := "pts" if unit else ("+" if i < 0 else _digits[i])
 		var leap := 0.0 if _reduced else _pulse(_age - 0.017 * (i + 1), 0.091, 0.224)
-		var x := 4.0 - 14.0 * _digits.length() + i * 28.0 + (9.0 if unit else 0.0)
-		var pos := Vector2(x, (7.0 if unit else 0.0) - 4.9 * leap)
+		var x := 3.0 + (i - (_digits.length() - 1) * 0.5) * DIGIT_ADVANCE + (11.0 if unit else 0.0)
+		var baseline := 9.0 if unit else (12.0 if i < 0 else 19.0)
+		var pos := Vector2(x, baseline - 4.9 * leap)
 		draw_set_transform_matrix(pose.translated_local(pos).scaled_local(Vector2(0.5, 0.5 + 0.043 * leap)))
-		_letter(glyph, 42 if unit else (72 if i < 0 else 94), PAPER if unit else fill, fade)
-	if not _reduced:
-		var shine := _twinkle + 0.4 * flash
-		_star(pose, Vector2(62.0 + _extra, -20.0), 9.2 * shine, 0.12, fade)
-		_star(pose, Vector2(-67.0 - _extra, 22.0), 5.8 * shine, -0.16, fade)
+		_letter(glyph, 56 if unit else (94 if i < 0 else 124), PAPER if unit else fill, fade)
+	var shine := 1.0 if _reduced else 0.76 + 0.24 * _twinkle + 0.4 * flash
+	_star(pose, Vector2(-95.0 - _extra, 25.0), 11.5 * shine, 0.0, fade)
 
 
 func _letter(glyph: String, px: int, fill: Color, fade: float) -> void:
 	# La fonte est dessinée au double de sa taille pour conserver les arrondis.
 	var width: float = FACE.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	var base := Vector2(-width * 0.5, px * 0.3475).round()
-	var edge := 12 if glyph == "pts" else 15
+	var base := Vector2(-width * 0.5, 0.0).round()
+	var edge := 12 if glyph == "pts" else 16
 	var ink := Color(Pixel.INK, fade)
-	draw_string_outline(FACE, base + Vector2(0, 6), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, px, edge + 1, ink)
+	draw_string_outline(FACE, base + Vector2(0, 7), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, px, edge + 1, ink)
 	draw_string_outline(FACE, base, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, px, edge, ink)
-	draw_string(FACE, base, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color("fb7323", fade))
-	base.y -= 2.0
-	draw_string_outline(FACE, base, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 1 if glyph == "pts" else 3, Color(fill, fade))
+	draw_string_outline(FACE, base, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 4 if glyph == "pts" else 6, Color(fill, fade))
 	draw_string(FACE, base, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(fill, fade))
 
 
@@ -115,7 +117,7 @@ func _underline(pose: Transform2D, fade: float) -> void:
 	var line := PackedVector2Array()
 	for i in 17:
 		var u := i / 16.0
-		line.append(Vector2(lerpf(-60.0 - _extra, 63.0 + _extra, u), 28.0 - 6.0 * sin(u * 2.65)))
+		line.append(Vector2(lerpf(-89.0 - _extra, 95.0 + _extra, u), 42.0 - 34.0 * u + 20.0 * u * u))
 	for i in range(15, 0, -1):
 		line.append(line[i] + Vector2.DOWN * (3.0 + 1.8 * _charge) * sin(PI * i / 16.0))
 	draw_set_transform_matrix(pose)
@@ -141,7 +143,7 @@ func _sparks(release: bool) -> void:
 		var angle := 0.16 + TAU * (i + 0.21 * sin(i * 7.0 + _rank * 2.7)) / 10.0
 		var dir := Vector2.from_angle(angle)
 		var travel := (1.0 - pow(1.0 - t, 3.0)) * (21.0 + 17.0 * sin(4.0 * i) + (13.0 if release else 0.0))
-		var pos := dir * Vector2(77.0 + _extra, 30.0) + dir * travel + Vector2.DOWN * 17.0 * t * t
+		var pos := dir * Vector2(100.0 + _extra, 38.0) + dir * travel + Vector2.DOWN * 17.0 * t * t
 		if release:
 			pos *= 0.82
 		draw_set_transform_matrix(_pose)

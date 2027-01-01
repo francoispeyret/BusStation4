@@ -7,7 +7,7 @@ signal revealed(message: String, cue: String)
 const Pixel := preload("res://ui/pixel.gd")
 const Reveal := preload("res://ui/airstyle_reveal.gd")
 const ICONS := {
-	"boost": preload("res://assets/pickups/boost.webp"),
+	"boost": preload("res://ui/icons/hud/acceleration.svg"),
 	"repair": preload("res://assets/pickups/repair.webp"),
 	"ticket": preload("res://assets/pickups/ticket.webp"),
 	"ghost": preload("res://assets/pickups/ghost.webp"),
@@ -52,12 +52,15 @@ const ICONS := {
 const ENTRY := 0.26
 const EXIT := 0.18
 const DURATION := 1.0
-const BOTTOM_MARGIN := 148.0 # Espace réservé à la progression et au kilométrage, en unités du HUD.
+const BOTTOM_MARGIN := 112.0
+const SOLO_BOTTOM := 141.0 # Espace au-dessus du score, en unités du HUD.
+const SOLO_MARGIN := 73.0
 const TITLE_CENTER := 245.0
 const CAPTION_HEIGHT := 64.0
 
 @export var right_side := false
 
+var solo := false
 var _queue: Array[Dictionary] = []
 var _elapsed := 0.0
 var _reveal := Reveal.new()
@@ -67,6 +70,7 @@ var _notice := ""
 
 
 func _ready() -> void:
+	stretch_mode = STRETCH_KEEP_ASPECT_CENTERED
 	add_child(_reveal)
 	for caption: Label in [_figures, _title]:
 		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -79,6 +83,8 @@ func _ready() -> void:
 
 func clear() -> void:
 	_queue.clear()
+	_title.hide()
+	_figures.hide()
 	_reveal.hide()
 	material = null
 	texture = null
@@ -128,8 +134,9 @@ func _start() -> void:
 	appeared.emit(item.cue, item.scored)
 
 
-func advance(dt: float, reduced_motion: bool) -> void:
+func advance(dt: float, reduced_motion: bool, turbo := false) -> void:
 	if _queue.is_empty():
+		_show_turbo(turbo)
 		return
 	var item := _queue[0]
 	# Seuls les ramassages peuvent défiler plus vite quand la file se remplit.
@@ -142,13 +149,14 @@ func advance(dt: float, reduced_motion: bool) -> void:
 		_queue.pop_front()
 		if _queue.is_empty():
 			clear()
+			_show_turbo(turbo)
 			return
 		_start()
 		item = _queue[0]
 
 	var viewport := get_viewport_rect().size
 	var ratio := Pixel.fit(viewport)
-	var bottom := viewport.y - BOTTOM_MARGIN * ratio
+	var bottom := viewport.y - (SOLO_BOTTOM if solo else BOTTOM_MARGIN) * ratio
 	show()
 	if not item.rarity.is_empty():
 		size = Vector2.ONE * 210 * ratio
@@ -169,14 +177,11 @@ func advance(dt: float, reduced_motion: bool) -> void:
 		return
 	_reveal.hide()
 	material = null
-	var pixel_scale := get_viewport().get_stretch_transform().get_scale()
-	var screen := viewport * pixel_scale
-	# Au-delà du 32:9, limiter la hauteur pour laisser la jauge AIRSTYLE dégagée en coop.
-	var pixels := minf(screen.x / 8.0, screen.y * 0.45)
-	size = Vector2.ONE * pixels / pixel_scale
+	size = _pickup_size(viewport)
 	var leave := smoothstep(item.duration - EXIT, item.duration, _elapsed)
-	# Même marge que le kilométrage. La hauteur reste fixe pendant le glissé.
-	var margin := 32.0 * ratio
+	var margin := (SOLO_MARGIN if solo else 32.0) * ratio
+	if turbo and item.kind == "boost" and _queue.size() == 1:
+		leave = 0.0
 	if not reduced_motion:
 		var slide: float = Tween.interpolate_value(0.0, 1.0, minf(_elapsed, ENTRY), ENTRY, Tween.TRANS_BACK, Tween.EASE_OUT)
 		margin = lerpf(-size.x, margin, slide * (1.0 - leave))
@@ -184,5 +189,28 @@ func advance(dt: float, reduced_motion: bool) -> void:
 	modulate.a = (smoothstep(0.0, 0.07, _elapsed) if reduced_motion else 1.0) * (1.0 - leave)
 
 
+# Garder un carré en pixels physiques, même après l’arrondi de la fenêtre.
+func _pickup_size(viewport: Vector2) -> Vector2:
+	var pixel_scale := get_viewport().get_stretch_transform().get_scale()
+	var screen := viewport * pixel_scale
+	var side := 150.0 * Pixel.fit(screen) if solo else minf(screen.x / 8.0, screen.y * 0.45)
+	return Vector2.ONE * side / pixel_scale
+
+
+# Le turbo reste visible après l’animation et s’efface devant les autres ramassages.
+func _show_turbo(active: bool) -> void:
+	if not active:
+		if visible:
+			clear()
+		return
+	var viewport := get_viewport_rect().size
+	var ratio := Pixel.fit(viewport)
+	texture = ICONS.boost
+	modulate.a = 1.0
+	size = _pickup_size(viewport)
+	_place(viewport.x, SOLO_MARGIN * ratio, viewport.y - SOLO_BOTTOM * ratio - size.y)
+	show()
+
+
 func _place(width: float, margin: float, top: float) -> void:
-	position = Vector2(width - size.x - margin if right_side else margin, top)
+	position = Vector2(width - size.x - margin if right_side or solo else margin, top)
