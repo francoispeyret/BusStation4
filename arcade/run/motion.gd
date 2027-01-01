@@ -2,6 +2,7 @@ extends "res://arcade/run/controller.gd"
 ## Pilotage, esquive, moteur et contacts des pneus avec la chaussée.
 
 var _input := 0.0
+var _yaw_rate := 0.0
 var _lane_motion := 0.0
 var _dodge_lanes := 0.0
 var _dodge_forced := false
@@ -11,6 +12,11 @@ var _recent_dodges := PackedFloat64Array()
 var _slip_scale := 1.0
 var _slide_direction := 1.0
 var _max_depth_offset := SOLO_DEPTH_OFFSET
+
+
+func reset_dynamics() -> void:
+	_yaw_rate = 0.0
+	current_run().suspension.reset()
 
 
 func reset(start_lane: float, cinematic: bool) -> void:
@@ -80,6 +86,7 @@ func request_dodge(direction: int) -> void:
 
 func begin_dodge(lanes_to_cross: float, forced := false) -> void:
 	var run := current_run()
+	_yaw_rate = 0.0
 	_dodge_lanes = lanes_to_cross
 	_dodge_forced = forced
 	_dodge_progress = 0.0
@@ -148,6 +155,28 @@ func update_drive_engine() -> void:
 	run.rpm = roundi(1500.0 + run.speed * 89.0 / (1.0 + (run.gear - 1) * 0.64))
 
 
+static func wheel_angle(steering: float, speed_kmh: float) -> float:
+	return steering * 0.28 / (1.0 + absf(speed_kmh) / 72.0)
+
+
+func _turn(path: float, dt: float, angle: float, grip: float) -> float:
+	if path <= 0.0:
+		_yaw_rate = 0.0
+		return 0.0
+	# La roue intérieure se déleste. La trajectoire s’élargit sous un appui
+	# soutenu, mais le contre-braquage reste disponible immédiatement.
+	var lean := current_run().suspension.deflection.z * signf(angle)
+	grip *= 1.0 - 0.22 * smoothstep(0.055, 0.20, lean)
+	var target := path / dt / WHEELBASE * tan(angle) * grip
+	var response := 32.0 if target * _yaw_rate < 0.0 else 21.0
+	var previous := _yaw_rate
+	_yaw_rate = lerpf(previous, target, 1.0 - exp(-response * dt))
+	var yaw := target * dt + (previous - _yaw_rate) / response
+	if target == 0.0 and absf(_yaw_rate) < 0.0001:
+		_yaw_rate = 0.0
+	return yaw
+
+
 func steering_motion(path: float, dt: float, command: float, remaining_slip: float, speed_kmh: float) -> float:
 	var run := current_run()
 	if run.dodging and not _dodge_forced and path <= 0.0:
@@ -159,12 +188,13 @@ func steering_motion(path: float, dt: float, command: float, remaining_slip: flo
 		run.steer = _dodge_lanes * sin(TAU * _dodge_progress)
 		return _dodge_lanes * LANE_WIDTH * (smoothstep(0.0, 1.0, _dodge_progress) - before)
 	var previous_steer := run.steer
-	var response := 9.0 if command != 0.0 else 15.0
+	var response := 14.0 if command * run.steer >= 0.0 and command != 0.0 else 22.0
 	run.steer += (command - run.steer) * (1.0 - exp(-response * dt))
 	if command == 0.0 and absf(run.steer) < 0.0001:
 		run.steer = 0.0
 	var grip := 0.74 if run.flat else 1.0
 	if run.guidance_enabled and remaining_slip == 0.0:
+		_yaw_rate = 0.0
 		# La commande déplace le bus par rapport à la route. Le relâchement
 		# garde le décalage choisi, sans avoir à contre-braquer.
 		var travel := minf(PLACEMENT_SPEED * dt, path * tan(MAX_HEADING)) * grip
@@ -174,7 +204,7 @@ func steering_motion(path: float, dt: float, command: float, remaining_slip: flo
 		var target := clampf(offset + command * travel, -edge, edge)
 		# Revenir progressivement sur la chaussée après une glissade ou une poussée.
 		return move_toward(offset, target, travel) - offset
-	var wheel_angle := (previous_steer + run.steer) * 0.5 * 0.28 / (1.0 + absf(speed_kmh) / 72.0)
+	var angle := wheel_angle((previous_steer + run.steer) * 0.5, speed_kmh)
 	var slip_yaw := 0.0
 	if remaining_slip > 0.0:
 		grip = 0.55
@@ -182,8 +212,10 @@ func steering_motion(path: float, dt: float, command: float, remaining_slip: flo
 		slip_yaw = _slide_direction * 2.1 * sin(slide * 8.3) * sin(PI * slide / SLIP_SECONDS)
 	var previous_heading := run.world_heading
 	var road_angle := atan(road_slope(run.road_z))
-	var yaw := path / WHEELBASE * tan(wheel_angle) * grip + slip_yaw * dt
-	run.world_heading = clampf(previous_heading + yaw, road_angle - MAX_HEADING, road_angle + MAX_HEADING)
+	var heading := previous_heading + _turn(path, dt, angle, grip) + slip_yaw * dt
+	run.world_heading = clampf(heading, road_angle - MAX_HEADING, road_angle + MAX_HEADING)
+	if run.world_heading != heading:
+		_yaw_rate = 0.0
 	if path == 0.0:
 		return 0.0
 	var next_z := Road.z_at_distance(Road.metres_at_z(run.road_z) + path)
@@ -214,9 +246,11 @@ func drive(forward_metres: float, lateral_metres: float, dt: float, reference_z:
 		var target := DODGE_YAW * lateral_metres / (PLACEMENT_SPEED * dt)
 		run.world_heading = road_angle + move_toward(run.heading, target, DODGE_YAW * dt / 0.1)
 	if align_with_road:
+		_yaw_rate = 0.0
 		run.lane_x = (offset + lateral_metres) / LANE_WIDTH
 		run.world_heading = road_angle
 	elif limit_to_roadside(road_x(run.road_z) + offset + lateral_metres, road_angle):
+		_yaw_rate = 0.0
 		run.world_heading += (road_angle - run.world_heading) * (1.0 - exp(-7.0 * dt))
 	run.heading = run.world_heading - road_angle
 	guide_median(previous_lane, dt, INF if align_with_road else previous_z)
@@ -306,12 +340,26 @@ func update_wheel_contact(rolling := false) -> void:
 	# Les quatre pneus partagent le même tronçon, chacun à sa propre abscisse.
 	var centre := Road.metres_at_z(run.road_z)
 	var median_start := centre - Median.relative_metres(run, centre, Median.REAR_CLEARANCE)
+	var lift := run.suspension.inside_lift()
 	for wheel in run.rear_wheels:
 		wheel.x = bus_x + wheel.side * BUS_HALF_WIDTH * c + REAR_AXLE_Z * s
 		wheel.z = run.road_z - wheel.side * BUS_HALF_WIDTH * s + REAR_AXLE_Z * c
-		wheel.contact = 0.0 if run.jump_height > 0.0 else _tire_contact(wheel.x, wheel.z, median_start)
-		if run.jump_height == 0.0:
-			run.shoulder_contact += wheel.contact + _tire_contact(wheel.x + WHEELBASE * s, wheel.z + WHEELBASE * c, median_start)
+		var rear := _tire_contact(wheel.x, wheel.z, median_start)
+		var front := _tire_contact(wheel.x + WHEELBASE * s, wheel.z + WHEELBASE * c, median_start)
+		# Mémoriser le survol de la bordure même quand les roues se lèvent.
+		# La retombée au même endroit ne donne pas une seconde impulsion.
+		var overlap := Vector2(front, rear)
+		var previous: Vector2 = wheel.get("edge_overlap", overlap)
+		wheel.edge_overlap = overlap
+		if run.jump_height > 0.0 or lift * wheel.side > 0.0:
+			wheel.contact = 0.0
+			continue
+		if rolling and run.phase == "driving":
+			var hit := (overlap - previous).max(Vector2.ZERO)
+			if hit != Vector2.ZERO:
+				run.suspension.cross_edge(wheel.side, hit.x, hit.y)
+		wheel.contact = rear
+		run.shoulder_contact += rear + front
 	run.shoulder_contact *= 0.25
 	run.tire_tracks.update(run.rear_wheels, rolling, run.jump_height == 0.0)
 
@@ -341,6 +389,12 @@ func set_input(steering: float) -> void:
 
 func valid() -> bool:
 	var run := current_run()
+	if not is_finite(_yaw_rate) or absf(_yaw_rate) > 10.0:
+		return false
+	for wheel in run.rear_wheels:
+		var overlap = wheel.get("edge_overlap", Vector2.ZERO)
+		if not overlap is Vector2 or not overlap.is_finite() or overlap != overlap.clamp(Vector2.ZERO, Vector2.ONE):
+			return false
 	if not is_finite(_slip_scale) or _slip_scale < 0.7 or _slip_scale > 1.0:
 		return false
 	if _recent_dodges.size() > run.talent_ranks.get("dodge", 0):

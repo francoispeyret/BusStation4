@@ -78,6 +78,12 @@ func _test_invalid() -> void:
 	var run := Run.new()
 	run.start(23)
 	var data: Dictionary = bytes_to_var(Snapshot.encode(run))
+	data.deflection = Vector3(0.0, 0.0, NAN)
+	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un roulis invalide.")
+	for key in ["deflection", "_spring_velocity", "_yaw_rate"]:
+		data.erase(key)
+	for wheel in data.rear_wheels:
+		wheel.erase("edge_overlap")
 	data._speedrun_ms = 1
 	_check(Snapshot.decode(var_to_bytes(data)) == null, "Refuser un chrono sans les huit victoires.")
 	data._speedrun_ms = 0
@@ -94,6 +100,8 @@ func _test_invalid() -> void:
 	data._difficulty_percent = 15
 	data._traffic.erase("pattern_queue")
 	var legacy := Snapshot.decode(var_to_bytes(data))
+	_check(legacy != null and legacy.suspension.deflection == Vector3.ZERO and legacy.motion._yaw_rate == 0.0,
+		"Une ancienne course reprend avec une suspension au repos.")
 	_check(legacy != null and not legacy.guidance_enabled, "Une ancienne course solo reprend en conduite manuelle.")
 	_check(legacy != null and legacy.powers.victories.is_empty(), "Aucune victoire au premier tour.")
 	_check(legacy != null and legacy.peak_difficulty == 15 and legacy.speedrun_ms == 0,
@@ -315,6 +323,10 @@ func _test_giant_cycle() -> void:
 
 func _test_driving() -> void:
 	var run := Run.new()
+	run.start(27)
+	for tick in 18:
+		run.step(FRAME, 1.0, false)
+	_resume(run, 45, "un virage sur les roues extérieures")
 	run.start(23)
 	var old_bonus: Dictionary = bytes_to_var(Snapshot.encode(run))
 	old_bonus.active_bonus = "shock_absorber"

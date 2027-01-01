@@ -47,6 +47,9 @@ func advance(dt: float, depth_command: float) -> void:
 	run.target_speed = clampf(run.target_speed + adjustment * TARGET_SPEED_RATE * dt, 0.0, maximum)
 
 	var forced_braking := run._stop_sign_remaining > 0.0
+	var previous_speed := run.speed
+	var previous_heading := run.world_heading
+	var partner_heading := partner.world_heading if partner != null else 0.0
 	var path := _shared_path(run, partner, dt, forced_braking)
 	placement.x = run.motion.steering_motion(path, dt, command.x, run.slip, run.speed)
 	var contact := {}
@@ -63,13 +66,13 @@ func advance(dt: float, depth_command: float) -> void:
 	if touching:
 		placement = contact.first
 		second = contact.second
-	var travel := _move(run, dt, path, placement, touching, forced_braking)
+	var travel := _move(run, dt, path, placement, touching, forced_braking, previous_speed, previous_heading)
 	if partner != null:
 		# Le second bus teste déjà les objets dans le nouveau repère du pilote.
 		for object in run._objects:
 			object.z -= travel
 		travel = 0.0
-		_follow_driver(partner, run, dt, path, second, touching, forced_braking)
+		_follow_driver(partner, run, dt, path, second, touching, forced_braking, partner_heading)
 		_partner_motion_time += dt
 		if touching and contact.spark:
 			_record_coop_bump(contact, partner)
@@ -118,7 +121,7 @@ static func _shared_path(run: Run, partner: Run, dt: float, forced_braking: bool
 
 
 static func _move(run: Run, dt: float, path: float, placement: Vector2, touching: bool,
-		forced_braking: bool, reference_z := INF) -> float:
+		forced_braking: bool, previous_speed: float, previous_heading: float, reference_z := INF) -> float:
 	var previous_depth := run.depth_offset
 	run.depth_offset = clampf(previous_depth + placement.y, 0.0, run.motion._max_depth_offset)
 	var depth_travel := run.depth_offset - previous_depth
@@ -132,12 +135,15 @@ static func _move(run: Run, dt: float, path: float, placement: Vector2, touching
 			run.rocket_remaining = 0.0
 			run.rocket_grace = 2.0
 	run.jumps.advance(dt)
+	run.suspension.advance(dt, previous_speed, previous_heading)
 	run.motion.update_wheel_contact(true)
 	run.scoring.apply_shoulder_penalty(path)
 	return travel
 
 
-static func _follow_driver(partner: Run, driver: Run, dt: float, path: float, placement: Vector2, touching: bool, driver_braking: bool) -> void:
+static func _follow_driver(partner: Run, driver: Run, dt: float, path: float, placement: Vector2,
+		touching: bool, driver_braking: bool, previous_heading: float) -> void:
+	var previous_speed := partner.speed
 	partner.braking = driver.braking
 	partner._advance_clock(dt)
 	_decay_timers(partner, dt)
@@ -148,7 +154,8 @@ static func _follow_driver(partner: Run, driver: Run, dt: float, path: float, pl
 	partner.speed = driver.speed
 	partner.target_speed = driver.target_speed
 	partner.motion.update_drive_engine()
-	var travel := _move(partner, dt, path, placement, touching, forced_braking or driver_braking, driver.course_z())
+	var travel := _move(partner, dt, path, placement, touching, forced_braking or driver_braking,
+		previous_speed, previous_heading, driver.course_z())
 	_finish_motion(partner, travel, forced_braking, dt)
 
 

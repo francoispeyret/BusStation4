@@ -147,7 +147,8 @@ static func _validate_player(run: Run) -> bool:
 		return false
 	if not run.route.valid_difficulty() or not run.scoring.valid_records() or not run.spawns.valid():
 		return false
-	if not run.motion.valid() or not run.jumps.valid() or not run.bonuses.valid() or not run.spells.valid_queue():
+	if not run.motion.valid() or not run.suspension.valid() or not run.jumps.valid() \
+			or not run.bonuses.valid() or not run.spells.valid_queue():
 		return false
 	if run.scenic or run.lap < 1 or run.biome not in Run.BIOMES or run.score < 0 \
 			or not is_finite(run.health) or run.health < 0.0 or run.health > Run.MAX_HEALTH \
@@ -360,6 +361,9 @@ static func _supply_legacy_defaults(target: RefCounted, data: Dictionary) -> voi
 			data._speedrun_start = 0.0
 			data._speedrun_ms = 0
 		data.get_or_add("_recent_dodges", target.motion._recent_dodges)
+		data.get_or_add("_yaw_rate", 0.0)
+		data.get_or_add("deflection", Vector3.ZERO)
+		data.get_or_add("_spring_velocity", Vector3.ZERO)
 		data.get_or_add("_airstyle_draws", target.jumps._airstyle_draws)
 		data.get_or_add("_takeoff_distance", -1.0)
 		for key in ["guidance_enabled", "super_shield_charges", "super_spring_charges",

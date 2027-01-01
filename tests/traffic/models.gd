@@ -144,6 +144,22 @@ func _test_coach_grounding() -> void:
 		var contacts := stage.wheels.size() + (2 if stage.trailer_body else 1)
 		_check(stage._contact.visible and stage._contact.multimesh.instance_count == contacts,
 			"Une ombre de contact par roue et par caisse de " + id)
+		run.start(27)
+		for frame in 18:
+			run.step(FRAME, 1.0, false)
+		stage.render_run(run)
+		var lift := run.suspension.inside_lift()
+		_check(lift > 0.05 and stage.coach.rotation.z > 0.15, "Prise d’appui en virage de " + id)
+		for wheel in stage.wheels:
+			var expected := lift if wheel.position.x > 0.0 else 0.0
+			_check(absf(_wheel_clearance(wheel, stage.camera) - expected) < 0.001,
+				"Seuls les pneus intérieurs se soulèvent sur " + id)
+		stage.reduced_motion = true
+		stage.render_run(run)
+		_check(is_zero_approx(stage.coach.rotation.z) and run.suspension.inside_lift() == lift,
+			"Les animations réduites conservent la physique de " + id)
+		stage.reduced_motion = false
+		run.start(27)
 		run.request_dodge(1)
 		for frame in roundi(Run.DODGE_SECONDS / FRAME):
 			run.step(FRAME, 0.0, false)

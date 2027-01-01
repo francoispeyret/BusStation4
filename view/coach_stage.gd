@@ -452,7 +452,7 @@ func _pose_attachments(run: Run, masked: bool) -> void:
 		_pose_trailer(run)
 	for i in wheels.size():
 		var axle: Dictionary = model.wheels[i]
-		var steer: float = run.steer * 0.28 / (1 + absf(run.speed) / 72) if axle.front else 0.0
+		var steer := run.motion.wheel_angle(run.steer, run.speed) if axle.front else 0.0
 		wheels[i].position.y = axle.y
 		wheels[i].rotation = Vector3(-fmod(run.road_z / float(axle.radius), TAU), -steer, 0)
 	if not _joints.is_empty():
@@ -618,12 +618,14 @@ func driver_label_position() -> Vector3:
 
 
 func _ground_wheels(run: Run, road_camera: Camera3D) -> void:
-	# La suspension laisse la caisse osciller sans soulever les pneus, remorque comprise.
+	# Hors butée de suspension, chaque pneu reste en appui, remorque comprise.
 	for i in wheels.size():
 		var wheel := wheels[i]
 		var center := wheel.global_position
 		var z := run.road_z + global_position.z - center.z
 		var ground := TerrainGrid.road_height(center.x - Road.road_x(z), z, run)
+		if _body_pose.inside_lift * wheel.position.x > 0.0:
+			ground += absf(_body_pose.inside_lift)
 		var normal := Vector3.UP
 		if road_camera:
 			ground += Terrain.ground_bend(center, road_camera)

@@ -10,6 +10,7 @@ var model: Dictionary
 var up: float
 var pitch: float
 var roll: float
+var inside_lift: float
 var height_scale: float
 var on_road: bool
 
@@ -66,7 +67,16 @@ func _road_motion(run: Run, d: float, bounce: float, showroom: bool, reduced_mot
 	up = sin(d * 1.05) * bounce * 0.018
 	if not run.flat:
 		up += cos(d * 0.73) * bounce * 0.008
-	roll = run.steer * 0.072
+	inside_lift = 0.0
+	pitch = 0.032 * sin(run.stop_progress * PI * 1.28) * (1 - float(run.stop_progress))
+	roll = 0.0 if run.phase == "driving" else run.steer * 0.072
+	if run.phase == "driving" and not showroom and not reduced_motion and not run.alien_transport_active():
+		var travel := run.suspension.deflection
+		pitch += travel.x
+		up += travel.y
+		roll = travel.z
+		inside_lift = run.suspension.inside_lift()
+		up += 0.5 * absf(inside_lift)
 	if run.dodging:
 		roll = 0.0 if reduced_motion else run.steer * 0.11
 	if run.flat:
@@ -84,7 +94,6 @@ func _road_motion(run: Run, d: float, bounce: float, showroom: bool, reduced_mot
 		var t := run.time + 0.037 * run.player_index
 		up += (0.5 + 0.5 * sin(TAU * 11.0 * t)) * 0.085 * vibration
 		roll += sin(TAU * 8.0 * t) * 0.018 * vibration
-	pitch = 0.032 * sin(run.stop_progress * PI * 1.28) * (1 - float(run.stop_progress))
 
 
 func _balloon(run: Run, flight: float, reduced_motion: bool) -> void:

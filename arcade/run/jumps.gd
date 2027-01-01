@@ -230,6 +230,9 @@ func advance(dt: float) -> void:
 
 func _land() -> void:
 	var run := current_run()
+	if _jump_rate > 0.0 and run.phase == "driving":
+		# Dérivée de la parabole au moment où les pneus retrouvent la route.
+		run.suspension.land((_jump_start_height + 4.0 * _jump_peak) * _jump_rate)
 	var figures := run.airstyle_count
 	reset()
 	if figures >= Talents.airstyle_small_threshold(run.talent_ranks) and run.health > 0.0 \
