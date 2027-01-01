@@ -6,7 +6,7 @@ const Epic := preload("res://arcade/epic_spell.gd")
 const Road := preload("res://arcade/road.gd")
 const Actor := preload("res://view/boss_actor.gd")
 const FX := preload("res://view/projectile_fx.gd")
-const Cat := preload("res://view/giants/cat.gd")
+const Cat := preload("res://view/giants/seated_cat.gd")
 const Turtle := preload("res://view/giants/turtle.gd")
 const Rabbit := preload("res://view/giants/rabbit.gd")
 const Griffin := preload("res://view/storm_griffin.gd")
@@ -104,21 +104,20 @@ func _screen_pose(x: float, y: float, depth: float, width: float, extent: float)
 func _cat(cat: Cat, run, spell: Dictionary, index: int, t: float, reveal: float) -> void:
 	# La barre lumineuse sert de rebord au chat. La patte libre pointe vers le jeu.
 	var side := 1.0 if index == 0 else -1.0
-	var pose := _screen_pose(0.5 + side * (0.63 - 0.245 * reveal), 0.37, 4.0, 0.19, 43.0)
+	var pose := _screen_pose(0.5 + side * (0.63 - 0.245 * reveal), 0.37, 4.0, 0.115, 26.0)
 	pose.basis.x *= side
-	cat.global_transform = pose
-	cat.sample(t, _reduced)
+	# Tenir compte de la perspective en bord d’écran pour poser les pattes sur la barre.
+	var pixels := pose.basis.y.length()
+	var facing := Basis.looking_at(_camera.global_position - pose.origin, _camera.global_basis.y, true)
+	cat.global_transform = Transform3D(facing.scaled_local(Vector3(side, 1, 1) * pixels), pose.origin)
 	var strike := 0.0
 	if not _reduced and not spell.shots.is_empty():
 		var elapsed: float = t - spell.shots.back().start
 		strike = 1.0 - smoothstep(0.0, 0.25, elapsed)
-	cat._rig.set_bone_pose_rotation(cat._foreleg, Quaternion(Vector3.BACK, 0.39 * strike))
-	cat._rig.set_bone_pose_rotation(cat._paw, Quaternion(Vector3.UP, 0.57 * strike))
-	var wrist := cat._rig.get_bone_pose(cat._foreleg) * cat._rig.get_bone_pose(cat._paw)
-	var paw := pose * (wrist * Vector3(-1.3, -1.4, 3.5))
-	var pixels := pose.basis.y.length()
-	var edge := pose * Vector3(-13.0, -0.75, -1.0)
-	_fx._ribbon(edge, pose * Vector3(31.0, -0.75, -1.0), pixels * 1.8, PINK, 1.0)
+	cat.sample_spell(t, _reduced, strike)
+	var paw := cat.to_global(cat.paw_position())
+	var edge := pose * Vector3(-17.0, -0.5, 0.0)
+	_fx._ribbon(edge, pose * Vector3(17.0, -0.5, 0.0), pixels * 1.8, PINK, 1.0)
 	_fx._stamp(FX.Form.STAR, edge, pixels * 2.4, GOLD, 0.96)
 	for shot: Dictionary in spell.shots:
 		var age: float = spell.age - shot.start
@@ -145,7 +144,7 @@ func _ball_path(paw: Vector3, target: Vector3, p: float) -> Vector3:
 	# Répartir le trajet à l’écran, même pour la balle la plus lointaine.
 	var from := _camera.unproject_position(paw)
 	var to := _camera.unproject_position(target)
-	var depth := lerpf(4.0, -_camera.to_local(target).z, p * p)
+	var depth := lerpf(-_camera.to_local(paw).z, -_camera.to_local(target).z, p * p)
 	var arc := Vector2.UP * (0.40 * _screen.y * p * (1.0 - p))
 	return _camera.project_position(from.lerp(to, p) + arc, depth)
 

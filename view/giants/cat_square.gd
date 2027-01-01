@@ -48,6 +48,7 @@ class Model extends Node3D:
 		houses.name = "Beffroi"
 		add_child(houses)
 		cat.name = "Chat"
+		cat.add_contact_shadow()
 		cat.position = Vector3(-1.5, Square.PAVEMENT, 1.2)
 		cat.rotation.y = 0.25
 		add_child(cat)

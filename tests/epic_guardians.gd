@@ -5,6 +5,7 @@ const Run := preload("res://arcade/run.gd")
 const Coop := preload("res://arcade/coop_run.gd")
 const Snapshot := preload("res://arcade/run_snapshot.gd")
 const RoadView := preload("res://view/road_view.gd")
+const CatSquare := preload("res://view/giants/cat_square.gd")
 const FRAME := 1.0 / 60.0
 
 var _failed := false
@@ -57,7 +58,21 @@ func _solo(kind: String, frames: int) -> void:
 		return
 	match kind:
 		"ultra_cat":
-			_check(_view._models.ball0.visible, "Une balle quitte la patte du chat")
+			var place := CatSquare.Model.new()
+			var village_body := place.cat._rig.get_node("Body") as MeshInstance3D
+			var spell_body := model.find_child("Body", true, false) as MeshInstance3D
+			_check(spell_body and spell_body.mesh == village_body.mesh and spell_body.skin
+				and spell_body.material_override == village_body.material_override,
+				"Le pouvoir ULTRA et la place partagent le même maillage et le même pelage")
+			place.free()
+			var paw := model.to_global(model.paw_position())
+			var shot: Dictionary = run.epics[kind].shots[0]
+			var target := _view._target(run, shot)
+			_check(_view._ball_path(paw, target, 0.0).distance_to(paw) < 0.001,
+				"Le tir commence à la profondeur réelle de la patte")
+			var progress: float = (run.epics[kind].age - shot.start) / _view.Epic.CAT_FLIGHT
+			_check(_view._models.ball0.visible and _view._models.ball0.position.is_equal_approx(
+				_view._ball_path(paw, target, progress)), "Une balle quitte la patte du chat")
 		"ultra_rabbit":
 			_check(run.jump_height > 3.0 and model.position.y > run.jump_height, "Le lapin suit le saut du pilote")
 		"ultra_turtle":
