@@ -3,15 +3,16 @@ extends "controls.gd"
 const Combo := preload("res://ui/combo.gd")
 
 
-func _check_buttons(menu: Control, window_size: Vector2i, names: Array) -> void:
+func _check_buttons(menu: Control, window_size: Vector2i, names: Array, disabled := []) -> void:
 	var buttons: Array[Button] = []
 	for node_name in names:
 		var button: Button = menu.get_node("%" + node_name)
 		if button.icon != null:
 			_check(button.icon is DPITexture or button.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "L’icône de %s s’adapte à la résolution de l’écran" % node_name)
 		var rect := button.get_global_rect()
-		_check(button.is_visible_in_tree() and not button.disabled and rect.has_area() and menu.get_global_rect().encloses(rect),
-			"%s utilisable dans la fenêtre de %s" % [node_name, window_size])
+		_check(button.is_visible_in_tree() and button.disabled == (node_name in disabled)
+			and rect.has_area() and menu.get_global_rect().encloses(rect),
+			"Visibilité et disponibilité de %s dans la fenêtre de %s" % [node_name, window_size])
 		_check(not button.text.is_empty() or not button.accessibility_name.is_empty(), "%s a un libellé accessible" % node_name)
 		for other in buttons:
 			_check(not rect.intersects(other.get_global_rect()), "%s et %s se chevauchent à %s" % [node_name, other.name, window_size])
@@ -26,7 +27,7 @@ func _check_buttons(menu: Control, window_size: Vector2i, names: Array) -> void:
 		focused = _tree.root.gui_get_focus_owner()
 	_check(focused == initial, "La tabulation revient au bouton initial à %s" % window_size)
 	for button in buttons:
-		_check(button in visited, "Tabulation jusqu’à %s à %s" % [button.name, window_size])
+		_check((button in visited) != button.disabled, "Tabulation pour %s à %s" % [button.name, window_size])
 
 
 func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
@@ -77,7 +78,7 @@ func _check_home_controls(menu: Control, window_size: Vector2i) -> void:
 	var common := ["Guidance", "Previous", "Garage", "Next", "Quit"]
 	var cockpit := ["Cockpit/Ranking", "Cockpit/Objectives", "Cockpit/Pine", "Cockpit/Horn",
 		"Cockpit/Speed", "Cockpit/Fuel"]
-	_check_buttons(menu, window_size, main + common + cockpit)
+	_check_buttons(menu, window_size, main + common + cockpit, ["LoadRun", "LoadCoopRun"])
 	var guidance: Button = menu.get_node("%Guidance")
 	var inactive := guidance.icon
 	_check(guidance.get_global_rect().end.y < menu.get_node("%Previous").global_position.y
@@ -285,7 +286,7 @@ func check_pause_controls(arcade: Node) -> void:
 	for window_size in [Vector2i(660, 384), Vector2i(1200, 480), Vector2i(660, 720), original]:
 		_tree.root.size = window_size
 		await _tree.process_frame
-		_check_buttons(menu, window_size, ["Primary", "SaveRun", "Settings", "HelpKeys", "EndRun", "Quit"])
+		_check_buttons(menu, window_size, ["Primary", "Settings", "HelpKeys", "EndRun", "Quit"])
 		for id in ["Scores", "Credits", "CommandsButton", "More"]:
 			_check(not menu.get_node("%" + id).is_visible_in_tree(), "%s est retiré de la pause" % id)
 	help.grab_focus()

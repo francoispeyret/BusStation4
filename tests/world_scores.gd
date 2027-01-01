@@ -162,15 +162,15 @@ func _offline(world: OfflineWorld) -> void:
 	game._home()
 	game._on_primary()
 	var saves := RunStore.new(game.storage_dir)
-	_check(saves.save(game.run, "lagon", -1, null, {}), "Sauvegarde pour le test de reprise")
+	_check(saves.save(game.run, "lagon"), "Checkpoint local sans référence mondiale")
 	game._home()
-	game._open_run_saves()
-	game._load_run(saves.list_runs()[0].id)
+	game.get_node("%LoadRun").pressed.emit()
 	count = requests.size()
 	world.reply({"token": TOKEN}, 201)
 	game._on_primary()
 	_finish()
-	_check(requests.size() == count and "locale" in status.text, "Une sauvegarde chargée ne récupère pas un ancien jeton")
+	_check(requests.size() == count and "locale" in status.text and options.get_node("%ResumeTabs").current_tab == 1,
+		"Un checkpoint local ne récupère pas un ancien ticket et ouvre le tableau avec reprise")
 	game._home()
 	game._start_level_test(1)
 	_check(requests.size() == count, "Aucune session mondiale en Level Test")
@@ -191,6 +191,54 @@ func _offline(world: OfflineWorld) -> void:
 		"Le maximum et le chrono de victoire signés sont identiques en local et à l’envoi")
 	world.reply({}, 429)
 	_check("minute" in status.text, "Limite du serveur indiquée à la signature")
+
+
+func _checkpoint(world: OfflineWorld) -> void:
+	var requests := world.requests
+	game._home()
+	game._on_primary()
+	world.reply({"token": TOKEN}, 201)
+	for i in 120:
+		game.run.step(1.0 / 60.0, 0.0, false)
+	game._save_checkpoint()
+	var checkpoint: String = requests[-1].body.get("checkpoint", "")
+	_check(requests[-1].url.ends_with("/v1/checkpoints") and checkpoint.length() == 64 and checkpoint != TOKEN
+		and requests[-1].body.token == TOKEN and requests[-1].body.duration == ceili(game.run.time),
+		"Inscription du checkpoint sans publier de résultat")
+	var count := requests.size()
+	_finish()
+	_check(options.get_node("%ResumeTabs").current_tab == 0 and requests.size() == count,
+		"La signature sans reprise attend la sauvegarde du checkpoint")
+	world.reply({"saved": true}, 201)
+	_check(requests[-1].url.ends_with("/v1/scores") and requests[-1].body.token == TOKEN,
+		"Le départ initial utilise son propre ticket")
+	world.reply({"improved": true})
+	game._home()
+	game.get_node("%LoadRun").pressed.emit()
+	_check(requests[-1].url.ends_with("/v1/runs") and requests[-1].body.get("checkpoint") == checkpoint,
+		"Reprise du checkpoint avec un nouveau ticket")
+	var next := "a".repeat(64)
+	world.reply({"token": next}, 201)
+	game._on_primary()
+	_finish()
+	_check(requests[-1].body.token == next and options.get_node("%ResumeTabs").current_tab == 1
+		and Store.new(game.storage_dir).top_scores("score", false, "", true).size() == 2,
+		"Record avec reprise signé et conservé séparément")
+	world.reply({"improved": true})
+	options.get_node("%ScoreTabs").current_tab = 1
+	_check(requests[-1].url.ends_with("?metric=score&resumed=1"), "Version live avec reprise")
+	options.get_node("%Legacy").button_pressed = true
+	world.reply({"scores": [], "version": "2.0.0", "resumed": true})
+	_check(requests[-1].url.ends_with("?metric=score&legacy=1&resumed=1"), "Toutes versions avec reprise")
+	world.reply({"scores": [], "version": "2.0.0"})
+	_check("illisible" in options.get_node("%ScoreMessage").text, "Un ancien serveur ne mélange pas les catégories")
+	game._home()
+	game.get_node("%LoadRun").pressed.emit()
+	world.reply({}, 410)
+	count = requests.size()
+	game._on_primary()
+	_finish()
+	_check(requests.size() == count and "expirée" in status.text, "Un checkpoint refusé reste local, sans départ de secours")
 
 
 func _wrangler() -> void:
@@ -218,6 +266,21 @@ func _wrangler() -> void:
 		await process_frame
 	_check(table.visible and table.columns == 4 and table.get_root().get_child(0).get_text(3) == Store.game_version(),
 		"Relire la version enregistrée depuis D1")
+
+	game._home()
+	game.get_node("%LoadRun").pressed.emit()
+	_check(game.scores.resumed, "Le checkpoint enregistré dans D1 est chargé")
+	game._on_primary()
+	_finish()
+	deadline = Time.get_ticks_msec() + 18000
+	while status.text.begins_with("Envoi") and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check("Nouveau record" in status.text, "Nouveau record indépendant après reprise dans D1")
+	options.get_node("%ScoreTabs").current_tab = 1
+	while options.get_node("%RefreshWorld").disabled and Time.get_ticks_msec() < deadline:
+		await process_frame
+	_check(options.get_node("%ResumeTabs").current_tab == 1 and table.visible
+		and table.get_root().get_child(0).get_text(1) == "ETO", "Relire le score avec reprise depuis D1")
 
 
 func _test() -> void:
@@ -255,11 +318,16 @@ func _test() -> void:
 	game._on_primary()
 	game._pause()
 	game._on_primary()
+	if live:
+		for i in 60:
+			game.run.step(1.0 / 60.0, 0.0, false)
+		game._save_checkpoint()
 	_finish()
 	if live:
 		await _wrangler()
 	else:
 		_offline(game._world)
+		_checkpoint(game._world)
 		_coop_guidance(game._world)
 	game.queue_free()
 	await preload("support/audio_cleanup.gd").drain(self)

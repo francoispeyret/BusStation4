@@ -5,80 +5,43 @@ const Run := preload("res://arcade/run.gd")
 const RunStore := preload("res://ui/run_store.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
 
-
-func open_list(store: RunStore, mode: RunStore.Mode, coach_name: Callable) -> void:
-	var coop := mode == RunStore.Mode.COOP
-	var entries := store.list_runs(mode)
-	for entry in entries:
-		for player in entry.get("players", [entry]):
-			player.coach = coach_name.call(player.coach)
-	var first: Button = %RunSaves.prepare(entries, coop)
-	%Menu.set_panel(%RunSaves, "Sauvegardes coop" if coop else "Sauvegardes solo",
-		%LoadCoopRun if coop else %LoadRun, first)
+var slots := {}
+var pending := false
 
 
-func read(store: RunStore, id: String) -> Dictionary:
-	var mode := RunStore.Mode.COOP if %Menu.panel_opener == %LoadCoopRun else RunStore.Mode.SOLO
-	var restored := store.restore(id, mode)
-	if restored.is_empty():
-		%RunSaves.show_error("Impossible de charger cette course. La sauvegarde est absente, endommagée ou incompatible.")
-	return restored
+func observe(state: Run, kind: String) -> void:
+	# La coop annonce les événements des deux joueurs. Attendre la fin du pas
+	# complet pour que les deux bus soient sortis de la scène de victoire.
+	if state != state.world_driver():
+		return
+	if kind == "boss_outro_finished":
+		pending = true
+	elif kind == "lap" and state.lap > Run.GWEN_BOSS_LAP and state.lap % Run.BOSS_INTERVAL == 0:
+		# Après Gwen, ne pas demander au joueur de provoquer Michu pour sauvegarder.
+		pending = state.encounters.planned_for_lap(state.lap) == null
 
 
-func save(store: RunStore, run: Run, coach: String, level_laps: int, session: CoopSession) -> void:
-	%Menu.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
-	%Menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
-	%DebugPanel.hide()
-	%Summary.text = "Sauvegarde en cours…"
+func save(store: RunStore, run: Run, coach: String, session: CoopSession, checkpoint: String) -> bool:
 	var state := session.race.camera_run() if session else run
 	var presentation := _snapshot(state, session != null)
-	var headless := DisplayServer.get_name() == "headless"
-	var preview: Image
-	if headless:
-		await get_tree().process_frame
-	else:
-		preview = await _capture_run()
-		await RenderingServer.frame_post_draw
-	var written := false
-	if headless or preview != null:
-		written = store.save_coop(session, preview, presentation) if session != null else \
-			store.save(run, coach, level_laps, preview, presentation)
-	%Menu.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
-	%Menu.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
-	%Summary.text = "Course sauvegardée." if written else "Sauvegarde impossible. Vérifie l’espace disponible."
-	if session != null and %Primary.disabled:
-		%Summary.text += "\nReconnecte les deux manettes pour reprendre."
-	%SaveRun.grab_focus()
+	if session:
+		return store.save_coop(session, presentation)
+	return store.save(state, coach, presentation, checkpoint)
 
 
 func _snapshot(state: Run, coop: bool) -> Dictionary:
-	var pending: Array[Dictionary] = []
+	var notices: Array[Dictionary] = []
 	for popup in %HUD.pickups:
-		pending.append_array(popup.pending_notices())
+		notices.append_array(popup.pending_notices())
 	var presentation := {
-		"notices": %Notice.snapshot(pending), "music": %Audio.boss_music_position(),
+		"notices": %Notice.snapshot(notices), "music": %Audio.boss_music_position(),
 		"orders": %Audio.orders_position(), "motion": %Road._stage.motion_snapshot(),
-		"dialogue": %BossDialogue.snapshot() if state.phase == "boss_dialogue" else {},
 	}
 	if coop:
 		presentation.partner_motion = %Road._partner_stage.motion_snapshot()
 	else:
 		presentation.combo = %Combo.snapshot()
 	return presentation
-
-
-func _capture_run() -> Image:
-	# La route reste figée. Retirer la carte de pause pour cette seule image.
-	%Menu.hide()
-	await RenderingServer.frame_post_draw
-	var image := get_viewport().get_texture().get_image()
-	%Menu.show()
-	if image == null or image.is_empty():
-		return null
-	var ratio := Vector2(RunStore.MAX_PREVIEW) / Vector2(image.get_size())
-	var size := Vector2(image.get_size()) * minf(ratio.x, ratio.y)
-	image.resize(maxi(1, roundi(size.x)), maxi(1, roundi(size.y)), Image.INTERPOLATE_LANCZOS)
-	return image
 
 
 func restore_presentation(state: Run, presentation: Dictionary, sound_state: Run = null) -> void:

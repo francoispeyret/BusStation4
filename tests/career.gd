@@ -63,9 +63,9 @@ func _test_giant_collection(profile: Control, saves: RunStore) -> void:
 	legacy.quests.reached.all_giants = profile.complete_quest("all_giants")
 	var points: int = profile.talent_points
 	_check(legacy.quests.reached.all_giants == Career.Award.POINT and profile.save_progress(legacy.quests)
-		and saves.save(legacy, "alpin", -1, null), "Enregistrement de la collection du Canyon")
+		and saves.save(legacy, "alpin"), "Enregistrement de la collection du Canyon")
+	game._refresh_checkpoints()
 	_press("LoadRun")
-	game._load_run(saves.list_runs()[0].id)
 	var earned := "Voir tous les géants · Objectif validé"
 	_check(game.screen == game.Screen.PAUSED and earned in card.accessibility_description
 		and game.run.quests.seen_giants == legacy.quests.seen_giants, "Collection acquise sans ajouter de rencontres")
@@ -121,8 +121,7 @@ func _exercise() -> void:
 	await process_frame
 	_check(not card.visible, "La carte laisse place aux réglages")
 	game.menu.set_panel(null)
-	_check(saves.save(game.run, "alpin", -1, null), "Enregistrement à neuf tickets")
-	var slot: String = saves.list_runs()[0].id
+	_check(saves.save(game.run, "alpin"), "Enregistrement à neuf tickets")
 	_press("Primary")
 	game.run.spawns.add_object(game.run.lane_x, 0.1, "ticket")
 	for i in 34:
@@ -175,7 +174,6 @@ func _exercise() -> void:
 	_press("Home")
 	_check(profile.buy_talent("capacity") and badge.text == "3", "Dépense au Garage")
 	_press("LoadRun")
-	game._load_run(slot)
 	_check(game.screen == game.Screen.PAUSED and game.run.quests.counts.tickets == 9
 		and game.run.quests.targets.tickets == 50 and game.run.talent_ranks.is_empty()
 		and game.run.quests.counts.airstyle == 12 and game.run.quests.counts.epic == 3

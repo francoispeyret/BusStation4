@@ -101,42 +101,7 @@ func _run() -> void:
 	buses._select(7)
 	await _capture("locked")
 	buses.free()
-	var saves := preload("res://ui/run_saves.gd").new()
-	var scroll := ScrollContainer.new()
-	var inset := MarginContainer.new()
-	var rows := VBoxContainer.new()
-	var notice := Label.new()
-	scroll.name = "Scroll"
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	inset.name = "Inset"
-	inset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rows.name = "Rows"
-	notice.name = "Notice"
-	saves.add_child(scroll)
-	saves.add_child(notice)
-	scroll.add_child(inset)
-	inset.add_child(rows)
-	saves.size = area.size
-	area.add_child(saves)
-	saves.show()
-	var entries := []
-	var preview := Backdrop.get_image()
-	preview.resize(384, 216)
-	for i in 3:
-		entries.append({"time": 438, "seed": 7435, "score": 19340, "distance": 8670.0, "lap": 9,
-			"coach": fleet[i].name, "difficulty": 10, "date": "24/12/2026 · 18:20:00",
-			"preview": preview, "id": str(i)})
-	var first: Button = saves.prepare(entries, false)
-	first.grab_focus()
-	await _capture("saves")
-	_check("8,67 km" in first.accessibility_name and saves._distance(531) == "531 m", "Unités des sauvegardes.")
-	for row in entries:
-		row.players = [{"coach": "L’Alpin", "score": 19340, "distance": 8670.0},
-			{"coach": "Combi Lagon", "score": 17240, "distance": 8620.0}]
-		row.mode = Session.KEYBOARD
-	saves.prepare(entries, true).grab_focus()
-	await _capture("saves-coop")
 	_viewport.free()
 	if not _failed:
-		print("Vues Jouer vérifiées, choix des bus, catalogue coop, réseau local et sauvegardes.")
+		print("Vues Jouer vérifiées, choix des bus, catalogue coop et réseau local.")
 	quit(1 if _failed else 0)

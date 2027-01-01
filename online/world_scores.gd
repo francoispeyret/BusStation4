@@ -4,6 +4,7 @@ extends Node
 signal scores_received(rows: Array, error: String, version: String)
 signal sharing_status(message: String)
 signal record_updated
+signal checkpoint_failed
 
 const Store := preload("res://ui/cabinet_store.gd")
 const OFFLINE := "Classement mondial indisponible. Réessaie plus tard."
@@ -12,6 +13,8 @@ const INVALID := "Réponse du classement mondial illisible."
 
 class Attempt:
 	signal started
+	signal checkpoint_finished
+	var registering := false
 	var opening := true
 	var token := ""
 	var error := ""
@@ -61,7 +64,7 @@ func set_sharing(enabled: bool) -> void:
 	sharing_status.emit("Partage actif dès la prochaine course solo sans guidage." if enabled else "")
 
 
-func begin_run(player: String, coach: String) -> void:
+func begin_run(player: String, coach: String, checkpoint := "") -> void:
 	if endpoint.is_empty():
 		return
 	var attempt := Attempt.new()
@@ -69,10 +72,10 @@ func begin_run(player: String, coach: String) -> void:
 	if player.is_empty():
 		attempt.error = "Profil mondial indisponible sur cet appareil."
 	else:
-		var reply := await _request("/v1/runs", {
-			"player": player, "coach": coach,
-			"version": Store.game_version(),
-		})
+		var payload := {"player": player, "coach": coach, "version": Store.game_version()}
+		if not checkpoint.is_empty():
+			payload.checkpoint = checkpoint
+		var reply := await _request("/v1/runs", payload)
 		attempt.error = reply.error
 		if attempt.error.is_empty():
 			var token = reply.data.get("token")
@@ -82,6 +85,34 @@ func begin_run(player: String, coach: String) -> void:
 				attempt.error = INVALID
 	attempt.opening = false
 	attempt.started.emit()
+
+
+# La clé identifie le checkpoint du profil. Le ticket de la course ne quitte
+# jamais la mémoire et reste disponible pour la signature sans reprise.
+func checkpoint_key() -> String:
+	if _attempt == null or _attempt.signed or not _attempt.error.is_empty():
+		return ""
+	return Crypto.new().generate_random_bytes(32).hex_encode()
+
+
+func register_checkpoint(key: String, duration: float) -> void:
+	var attempt := _attempt
+	if attempt == null or key.is_empty():
+		return
+	if attempt.opening:
+		await attempt.started
+	if attempt.registering:
+		await attempt.checkpoint_finished
+	if attempt.cancelled or not attempt.error.is_empty():
+		return
+	attempt.registering = true
+	var reply := await _request("/v1/checkpoints", {
+		"token": attempt.token, "checkpoint": key, "duration": ceili(duration),
+	})
+	attempt.registering = false
+	attempt.checkpoint_finished.emit()
+	if attempt == _attempt and (not reply.error.is_empty() or reply.data.get("saved") != true):
+		checkpoint_failed.emit()
 
 
 func submit(initials: String, score: int, distance: float, duration: float, difficulty: int, speedrun_ms: int) -> void:
@@ -95,6 +126,10 @@ func submit(initials: String, score: int, distance: float, duration: float, diff
 	sharing_status.emit("Envoi du score au classement mondial…")
 	if attempt.opening:
 		await attempt.started
+	# Un arrêt juste après la victoire ne doit pas consommer le ticket
+	# pendant l'enregistrement du checkpoint.
+	if attempt.registering:
+		await attempt.checkpoint_finished
 	if attempt.cancelled:
 		return
 	var message := attempt.error
@@ -117,11 +152,11 @@ func submit(initials: String, score: int, distance: float, duration: float, diff
 		sharing_status.emit(message)
 
 
-func fetch(metric: String, legacy: bool) -> void:
+func fetch(metric: String, legacy: bool, resumed := false) -> void:
 	if endpoint.is_empty():
 		scores_received.emit([], OFFLINE, "")
 		return
-	_next_query = {"metric": metric, "legacy": legacy}
+	_next_query = {"metric": metric, "legacy": legacy, "resumed": resumed}
 	if _reading:
 		return
 	_reading = true
@@ -131,15 +166,18 @@ func fetch(metric: String, legacy: bool) -> void:
 	while not _next_query.is_empty():
 		metric = _next_query.metric
 		legacy = _next_query.legacy
+		resumed = _next_query.resumed
 		_next_query = {}
-		reply = await _request("/v1/scores?metric=" + metric + ("&legacy=1" if legacy else ""))
+		reply = await _request("/v1/scores?metric=" + metric + ("&legacy=1" if legacy else "")
+			+ ("&resumed=1" if resumed else ""))
 	_reading = false
 	if not reply.error.is_empty():
 		scores_received.emit([], reply.error, "")
 		return
 	var rows = reply.data.get("scores")
 	var version = reply.data.get("version")
-	if not rows is Array or rows.size() > 100 or not Store.valid_version(version):
+	if not rows is Array or rows.size() > 100 or not Store.valid_version(version) \
+			or reply.data.get("resumed", false) != resumed:
 		scores_received.emit([], INVALID, "")
 		return
 	for row in rows:

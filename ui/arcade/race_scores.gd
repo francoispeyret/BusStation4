@@ -7,6 +7,7 @@ const CoopSession := preload("res://arcade/coop_session.gd")
 const WorldScores := preload("res://online/world_scores.gd")
 
 var saved := false
+var resumed := false
 var pending_players: Array[int] = []
 var _world: WorldScores
 var _summary := ""
@@ -26,6 +27,7 @@ func setup(world: WorldScores) -> void:
 func reset() -> void:
 	_world.reset_run()
 	saved = false
+	resumed = false
 	%Initials.clear()
 
 
@@ -36,9 +38,10 @@ func leave_run() -> void:
 	%Initials.accessibility_name = "Tes trois initiales"
 
 
-func begin_solo(run: Run, coach: String) -> void:
-	if _can_share(run):
-		_world.begin_run(%CabinetOptions.world_player_id(), coach)
+func begin_solo(run: Run, coach: String, checkpoint := "") -> void:
+	# Une reprise locale ne doit jamais demander de ticket de nouveau départ.
+	if _can_share(run) and (not resumed or not checkpoint.is_empty()):
+		_world.begin_run(%CabinetOptions.world_player_id(), coach, checkpoint)
 
 
 func prepare_coop(session: CoopSession) -> void:
@@ -75,7 +78,7 @@ func sign(run: Run, session: CoopSession, career: bool, solo_coach := "") -> voi
 	var driver := session.race.players[pending_players[0]] if session else run
 	var coach: String = session.players[pending_players[0]].coach if session else solo_coach
 	if not %CabinetOptions.save_score(%Initials.text, driver.score, driver.distance,
-			driver.peak_difficulty, driver.speedrun_ms, coach):
+			driver.peak_difficulty, driver.speedrun_ms, coach, resumed):
 		%Initials.grab_focus()
 		%Summary.text = "%d points · %s" % [driver.score, %CabinetOptions.feedback]
 		return
@@ -87,7 +90,7 @@ func sign(run: Run, session: CoopSession, career: bool, solo_coach := "") -> voi
 			return
 	saved = true
 	%Signing.hide()
-	%Menu.open_scores(%CabinetOptions.feedback, %Primary)
+	%Menu.open_scores(%CabinetOptions.feedback, %Primary, resumed)
 	if guidance_blocks(run, session):
 		%CabinetOptions.show_sharing_status("Guidage activé. Cette course reste au classement local.")
 	elif career and run.finished and _can_share(run):

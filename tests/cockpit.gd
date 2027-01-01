@@ -44,6 +44,17 @@ func _check_fixed_keys(rest: Dictionary, phase: String) -> void:
 
 func _check_dashboard() -> void:
 	var parts: Dictionary = cabin._parts
+	var solo: Button = game.get_node("%LoadRun")
+	var coop: Button = game.get_node("%LoadCoopRun")
+	_check(parts.Load.material_override.get_shader_parameter("locked")
+		and parts.LoadCoop.material_override.get_shader_parameter("locked"), "Les deux dossiers vides sont grisés")
+	game.garage.set_checkpoints(30, 0)
+	game.garage.update_action()
+	_check(not parts.Load.material_override.get_shader_parameter("locked") and not solo.disabled
+		and "Tour 30" in solo.tooltip_text and solo.accessibility_name == solo.tooltip_text
+		and coop.disabled and "coop locale" in coop.accessibility_name, "La reprise solo annonce le tour de la course")
+	game.garage.set_checkpoints(0, 0)
+	game.garage.update_action()
 	var guidance := game.get_node("%Guidance") as Button
 	var more := game.get_node("%More") as Button
 	var back := game.get_node("%MoreBack") as Button

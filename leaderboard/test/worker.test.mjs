@@ -8,6 +8,7 @@ import worker from '../src/worker.mjs';
 const schema = readFileSync(new URL('../migrations/0001_leaderboard.sql', import.meta.url), 'utf8');
 const rankings = readFileSync(new URL('../migrations/0002_rankings.sql', import.meta.url), 'utf8');
 const liveRelease = readFileSync(new URL('../migrations/0003_live_release.sql', import.meta.url), 'utf8');
+const checkpoints = readFileSync(new URL('../migrations/0004_checkpoints.sql', import.meta.url), 'utf8');
 const player = randomBytes(32).toString('hex');
 const game = {player, coach: 'alpin', version: '0.86.0'};
 const result = {name: 'BUS', score: 226, distance: 100, duration: 5};
@@ -39,13 +40,15 @@ function d1(db) {
   };
 }
 
-function fixture(t, seed) {
+function fixture(t, seed, beforeCheckpoints) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   db.exec(schema);
   seed?.(db);
   db.exec(rankings);
   db.exec(liveRelease);
+  beforeCheckpoints?.(db);
+  db.exec(checkpoints);
   let now = Date.now();
   t.mock.method(Date, 'now', () => now);
   const env = {LIVE_VERSION: game.version, DB: d1(db), RATE_LIMITER: {limit: async () => ({success: true})}};
@@ -67,6 +70,7 @@ function fixture(t, seed) {
       return token;
     },
     post: (token, values = {}) => request('/v1/scores', {...result, token, ...values}),
+    save: (token, checkpoint, duration) => request('/v1/checkpoints', {token, checkpoint, duration}),
     async top(query = '') {
       const response = await request('/v1/scores?' + query);
       assert.equal(response.status, 200);
@@ -218,12 +222,12 @@ test('la limitation réseau précède tout accès à D1', async t => {
     return {success: false};
   }};
   env.DB = null;
-  for (const [path, data] of [['/v1/runs', game], ['/v1/scores', result], ['/v1/scores']]) {
+  for (const [path, data] of [['/v1/runs', game], ['/v1/checkpoints', {}], ['/v1/scores', result], ['/v1/scores']]) {
     const response = await request(path, data, {headers: {'CF-Connecting-IP': '192.0.2.1'}});
     assert.equal(response.status, 429);
     assert.equal(response.headers.get('Retry-After'), '60');
   }
-  assert.equal(keys.size, 3);
+  assert.equal(keys.size, 4);
 });
 
 test('migration des anciens scores, des distances connues et de la modération', async t => {
@@ -242,6 +246,123 @@ test('migration des anciens scores, des distances connues et de la modération',
   assert.deepEqual(await top('metric=speedrun&legacy=1'), []);
   db.exec('UPDATE scores SET hidden = 0 WHERE id = 42');
   assert.deepEqual((await top('metric=distance&legacy=1')).map(row => row.name), ['BAN', 'HIS']);
+  assert.deepEqual(await top('metric=distance&legacy=1&resumed=1'), []);
+});
+
+test('migration des quatre statistiques, de la modération et des tickets déjà émis', async t => {
+  const {db, top} = fixture(t, null, db => {
+    const insert = db.prepare(`
+      INSERT INTO scores (id, player_hash, metric, coach, version, name, score, distance,
+                          difficulty, speedrun, duration, posted_at, hidden)
+      VALUES (?, 'history', ?, 'lagon', '0.86.0', 'HIS', 156000, 85000, 175, 2700123, 3000, 100, ?)
+    `);
+    ['score', 'distance', 'difficulty', 'speedrun'].forEach((metric, i) => insert.run(42 + i, metric, i === 3 ? 1 : 0));
+    db.exec("INSERT INTO runs VALUES ('token', 'history', 'lagon', '0.86.0', 12345)");
+  });
+  assert.equal(db.prepare('SELECT base_duration FROM runs').get().base_duration, 0);
+  assert.deepEqual(await top(), []);
+  assert.deepEqual(db.prepare('SELECT id, resumed, priority, tiebreak FROM scores ORDER BY id').all()
+    .map(row => Object.values(row)), [
+    [42, 0, 156000, 85000], [43, 0, 85000, 0], [44, 0, 175, 0], [45, 0, -2700123, 0],
+  ]);
+  db.exec('UPDATE scores SET hidden = 0 WHERE id = 45');
+  assert.equal((await top('metric=speedrun'))[0].name, 'HIS');
+  assert.deepEqual(await top('metric=speedrun&resumed=1'), []);
+});
+
+test('sans et avec reprise, quatre classements par statistique et modération commune', async t => {
+  const {db, request, start, save, post, advance, top} = fixture(t);
+  const old = '0.85.0';
+  for (const [version, direct, resumed, extra] of [[old, 'OLD', 'REP', 1000], [game.version, 'NEW', 'CHK', 0]]) {
+    const checkpoint = randomBytes(32).toString('hex');
+    const token = await start({version});
+    advance(1800);
+    const response = await save(token, checkpoint, 1800);
+    assert.equal(response.status, 201);
+    assert.deepEqual(await response.json(), {saved: true});
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM checkpoints').get().n, 1);
+    const entry = db.prepare('SELECT * FROM checkpoints').get();
+    assert.doesNotMatch(JSON.stringify(entry), new RegExp([checkpoint, token, player].join('|')));
+    const stats = {duration: 3000, score: 200000 + extra, distance: 80000 + extra,
+      difficulty: 150 + extra, speedrun: 2400000 - extra};
+    advance(1200);
+    assert.equal((await post(token, {...stats, name: direct})).status, 200);
+    const retry = await start({version, checkpoint});
+    advance(1200);
+    assert.deepEqual(await (await post(retry, {...stats, name: resumed})).json(), {improved: true});
+    assert.equal((await post(retry, {...stats, name: direct})).status, 410);
+    advance(1);
+  }
+  for (const metric of ['score', 'distance', 'difficulty', 'speedrun']) {
+    for (const [query, name] of [
+      ['', 'NEW'], ['resumed=0', 'NEW'], ['resumed=1', 'CHK'], ['legacy=1', 'OLD'],
+      ['legacy=1&resumed=1', 'REP'], ['version=' + old + '&resumed=1', 'REP'],
+    ]) {
+      const {scores, resumed} = await (await request('/v1/scores?metric=' + metric + '&' + query)).json();
+      assert.deepEqual(scores.map(row => row.name), [name]);
+      assert.equal(resumed, query.includes('resumed=1') ? true : undefined);
+    }
+  }
+  db.exec("UPDATE scores SET hidden = 1 WHERE metric = 'score' AND name = 'REP'");
+  assert.deepEqual(await top(), []);
+  assert.deepEqual(await top('resumed=1&legacy=1&metric=distance'), []);
+});
+
+test('seul le dernier checkpoint validé du profil, du bus et de la version autorise une reprise', async t => {
+  const {request, start, save, post, advance} = fixture(t);
+  const token = await start();
+  const first = randomBytes(32).toString('hex');
+  const checkpoint = randomBytes(32).toString('hex');
+  const body = {token, checkpoint, duration: 300};
+  assert.equal((await request('/v1/checkpoints')).status, 405);
+  for (const invalid of [{duration: 0}, {duration: 1.5}, {duration: '300'}, {checkpoint: token},
+    {checkpoint: 1}, {token: null}, {player}, {resumed: true}]) {
+    assert.equal((await request('/v1/checkpoints', {...body, ...invalid})).status, 400);
+  }
+  for (const invalid of [{checkpoint: ''}, {checkpoint: null}, {checkpoint: 1}, {resumed: true}]) {
+    assert.equal((await request('/v1/runs', {...game, ...invalid})).status, 400);
+  }
+  assert.equal((await save(token, first, 300)).status, 410);
+  advance(300);
+  assert.equal((await save(token, first, 300)).status, 201);
+  advance(300);
+  assert.equal((await save(token, checkpoint, 600)).status, 201);
+  assert.equal((await save(token, first, 300)).status, 410);
+  for (const invalid of [{checkpoint: first}, {coach: 'lilas'}, {version: '1.0.0'}, {player: 'a'.repeat(64)}]) {
+    assert.equal((await request('/v1/runs', {...game, checkpoint, ...invalid})).status, 410);
+  }
+  const retry = await start({checkpoint});
+  assert.equal((await post(retry, {duration: 599})).status, 422);
+  assert.equal((await post(await start({checkpoint}), {duration: 610})).status, 422);
+  const second = await start({checkpoint});
+  advance(120);
+  assert.equal((await save(second, first, 720)).status, 201);
+  assert.equal((await save(token, checkpoint, 720)).status, 410);
+  assert.equal((await post(second, {duration: 720})).status, 200);
+  assert.equal((await save(second, checkpoint, 721)).status, 410);
+});
+
+test('la durée et le délai de 24 h se vérifient par segment lors des reprises successives', async t => {
+  const {env, start, save, post, advance, top} = fixture(t);
+  const first = randomBytes(32).toString('hex');
+  const checkpoint = randomBytes(32).toString('hex');
+  const token = await start();
+  const halfDay = 12 * 3600;
+  advance(halfDay);
+  assert.equal((await save(token, first, halfDay)).status, 201);
+  advance(halfDay);
+  assert.equal((await save(token, checkpoint, halfDay + 1)).status, 410);
+  await worker.scheduled({scheduledTime: Date.now()}, env);
+  const second = await start({checkpoint: first});
+  advance(halfDay);
+  assert.equal((await save(second, checkpoint, 2 * halfDay)).status, 201);
+  advance(halfDay);
+  assert.equal((await post(second, {duration: 2 * halfDay})).status, 410);
+  const third = await start({checkpoint});
+  advance(120);
+  assert.equal((await post(third, {duration: 2 * halfDay + 120})).status, 200);
+  assert.equal((await top('resumed=1')).length, 1);
+  assert.deepEqual(await top(), []);
 });
 
 test('records indépendants par onglet et version, meilleur de chaque profil en Legacy', async t => {
@@ -289,6 +410,7 @@ test('paramètres de classement, pourcentages et chronos invalides', async t => 
   const {request, post, start, advance} = fixture(t);
   for (const query of [
     'version=', 'version=0.1.1&legacy=1', 'legacy=all', 'metric=coach', 'version=1.02.3',
+    'resumed=true', 'resumed=', 'resumed=1&resumed=0',
     'version=0.1.2&version=0.1.3', 'legacy=1&legacy=0', 'metric=score&metric=speedrun',
   ]) {
     assert.equal((await request('/v1/scores?' + query)).status, 400);

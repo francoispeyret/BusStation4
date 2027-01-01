@@ -80,7 +80,8 @@ func _ranking() -> void:
 	var coach_name := func(id: String): return id
 	visor.open_scores(options, coach_name)
 	_check(visor._rows.is_empty() and not visor.get_node("Next").visible
-		and "signe" in visor.accessibility_description, "Aucun score avant signature")
+		and "signe" in visor.accessibility_description and "sans reprise" in visor.accessibility_name,
+		"Le pare-soleil indique la catégorie avant la première signature")
 	var first := profiles.open_store(0)
 	for i in 6:
 		first.add_score("ELS", 5000 - i * 100, 800 + i, 5, 0, "alpin")

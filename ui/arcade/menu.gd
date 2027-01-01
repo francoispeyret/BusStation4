@@ -134,7 +134,7 @@ func set_panel(panel: Control, title := "", opener: Button = null, entry: Contro
 	if leaving_update:
 		%UpdatePanel.cancel()
 	%MenuPanel.visible = panel != null
-	for link: Button in [%LoadRun, %LoadCoopRun, %Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:
+	for link: Button in [%Scores, %Settings, %Updates, %CommandsButton, %HelpKeys]:
 		link.set_pressed_no_signal(link == opener)
 	if panel != null:
 		%PanelTitle.text = title
@@ -214,8 +214,8 @@ func _open_settings() -> void:
 	set_panel(%CabinetOptions.get_node("SettingsPanel"), %Settings.text, %Settings, tabs.get_tab_bar())
 
 
-func open_scores(notice := "", opener: Button = null) -> void:
-	%CabinetOptions.refresh_scores(notice)
+func open_scores(notice := "", opener: Button = null, resumed := false) -> void:
+	%CabinetOptions.refresh_scores(notice, resumed)
 	set_panel(%CabinetOptions.get_node("ScoresPanel"), "Classement", opener if opener != null else %Scores,
 		%CabinetOptions.get_node("%ScoreTabs"))
 
@@ -280,13 +280,15 @@ func update_focus_links() -> void:
 		commands = %MoreBack
 	elif %Primary.disabled:
 		commands = %Coop if home else %CommandsButton
-	for control: Control in [%Primary, %LoadRun, %Coop, %LoadCoopRun, %SaveRun,
+	for control: Control in [%Primary, %LoadRun, %Coop, %LoadCoopRun,
 			%Home, %BossDebugSelect, %GiantDebugSelect, %CommandsButton, %EndRun,
 			%MoreBack, %HelpKeys, %Updates, %CinematicButton, %Credits, %Quit]:
 		control.focus_neighbor_right = control.get_path_to(garage) if garage else NodePath()
-	if home and %Fleet.visible and not %LoadRun.disabled:
-		%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)
-		%Coop.focus_neighbor_right = %Coop.get_path_to(%LoadCoopRun)
+	if home and %Fleet.visible:
+		if not %LoadRun.disabled:
+			%Primary.focus_neighbor_right = %Primary.get_path_to(%LoadRun)
+		if not %LoadCoopRun.disabled:
+			%Coop.focus_neighbor_right = %Coop.get_path_to(%LoadCoopRun)
 	%Guidance.focus_neighbor_left = %Guidance.get_path_to(commands) if garage else NodePath()
 	%More.focus_neighbor_right = %More.get_path_to(%ProfileMenu) if %ProfileMenu.visible else NodePath()
 	%ProfileMenu.focus_neighbor_left = %ProfileMenu.get_path_to(%More)

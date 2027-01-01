@@ -1,5 +1,5 @@
 extends RefCounted
-## Chaque fichier réunit la fiche, sa vignette et l’état autonome de la course.
+## Un checkpoint par mode et par profil. Les anciennes sauvegardes restent lisibles.
 
 const Run := preload("res://arcade/run.gd")
 const CoopSession := preload("res://arcade/coop_session.gd")
@@ -11,7 +11,8 @@ const HASH_BYTES := 32
 const MAX_BYTES := 16 * 1024 * 1024
 const MAX_PREVIEW := Vector2i(384, 216)
 
-enum Mode { ALL, SOLO, COOP }
+enum Mode { SOLO, COOP }
+const SLOTS := {Mode.SOLO: "run-checkpoint-solo.bs4", Mode.COOP: "run-checkpoint-coop.bs4"}
 
 var _base_dir: String
 
@@ -20,16 +21,18 @@ func _init(directory: String) -> void:
 	_base_dir = ProjectSettings.globalize_path(directory)
 
 
-func save(run: Run, coach: String, level_test_laps: int, preview: Image, presentation: Dictionary = {}) -> bool:
+func save(run: Run, coach: String, presentation: Dictionary = {}, checkpoint := "") -> bool:
 	var row := _stats(run)
 	row.version = SOLO_VERSION
 	row.coach = coach
-	row.level_test_laps = level_test_laps
+	row.level_test_laps = -1
+	row.game_version = CabinetStore.game_version()
+	row.checkpoint = checkpoint
 	row.snapshot = Snapshot.encode(run)
-	return _write(row, preview, presentation)
+	return _write(row, Mode.SOLO, presentation)
 
 
-func save_coop(session: CoopSession, preview: Image, presentation: Dictionary = {}) -> bool:
+func save_coop(session: CoopSession, presentation: Dictionary = {}) -> bool:
 	if not session.can_save():
 		return false
 	var row := _stats(session.race.camera_run())
@@ -40,34 +43,24 @@ func save_coop(session: CoopSession, preview: Image, presentation: Dictionary = 
 		row.players.append({"coach": session.players[player.player_index].coach,
 			"score": player.score, "distance": player.distance})
 	row.snapshot = Snapshot.encode_coop(session.race)
-	return _write(row, preview, presentation)
+	return _write(row, Mode.COOP, presentation)
 
 
-func _write(row: Dictionary, preview: Image, presentation: Dictionary) -> bool:
+func _write(row: Dictionary, mode: Mode, presentation: Dictionary) -> bool:
 	row.timestamp = int(Time.get_unix_time_from_system() * 1e6)
 	var now := Time.get_datetime_dict_from_system()
 	row.date = "%02d/%02d/%04d · %02d:%02d:%02d" % [now.day, now.month, now.year, now.hour, now.minute, now.second]
 	row.presentation = presentation
 	row.preview_size = Vector2i.ZERO
 	row.preview = PackedByteArray()
-	if preview != null:
-		if preview.is_empty() or preview.is_compressed() or not _valid_size(preview.get_size()):
-			return false
-		var image: Image = preview.duplicate()
-		image.clear_mipmaps()
-		image.convert(Image.FORMAT_RGB8)
-		row.preview_size = image.get_size()
-		row.preview = image.get_data()
 	if not _valid(row):
 		return false
 	var bytes := var_to_bytes(row)
 	if bytes.size() > MAX_BYTES:
 		return false
-	var suffix := Crypto.new().generate_random_bytes(12).hex_encode()
-	# Départager deux écritures dans le même tic de l’horloge système.
-	var id := "run-%d-%020d-%s.bs4" % [row.timestamp, Time.get_ticks_usec(), suffix]
-	var path := _base_dir.path_join(id)
-	var temp := path + ".tmp"
+	# Le fichier précédent reste disponible jusqu’au renommage de l’écriture terminée.
+	var path := _base_dir.path_join(SLOTS[mode])
+	var temp := path + "." + Crypto.new().generate_random_bytes(12).hex_encode() + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if not file:
 		return false
@@ -81,32 +74,42 @@ func _write(row: Dictionary, preview: Image, presentation: Dictionary) -> bool:
 	return false
 
 
-func list_runs(mode := Mode.ALL) -> Array[Dictionary]:
-	var rows: Array[Dictionary] = []
+func checkpoints() -> Dictionary:
+	var slots := {}
 	var dir := DirAccess.open(_base_dir)
 	if not dir:
-		return rows
-	for id in dir.get_files():
-		var row := _read(id, dir, mode)
-		if row.is_empty():
+		return slots
+	# Avant les checkpoints, les noms commençaient par l’horodatage. À défaut
+	# de checkpoint, proposer la dernière sauvegarde manuelle du même mode.
+	var files := dir.get_files()
+	files.reverse()
+	for id in files:
+		if slots.size() == SLOTS.size():
+			break
+		if not id.begins_with("run-") or not id.ends_with(".bs4"):
 			continue
-		# La liste ne reconstruit ni la simulation ni les générateurs aléatoires.
-		row.erase("snapshot")
-		row.erase("presentation")
-		row.id = id
-		var size: Vector2i = row.preview_size
-		row.preview = null if size == Vector2i.ZERO else Image.create_from_data(
-			size.x, size.y, false, Image.FORMAT_RGB8, row.preview)
-		rows.append(row)
-	rows.sort_custom(func(a: Dictionary, b: Dictionary):
-		return a.id > b.id if a.timestamp == b.timestamp else a.timestamp > b.timestamp)
-	return rows
+		var row := _read(id, dir)
+		if row.is_empty() or row.get("level_test_laps", -1) != -1:
+			continue
+		var mode := Mode.COOP if row.version == COOP_VERSION else Mode.SOLO
+		if slots.has(mode):
+			continue
+		# Une sauvegarde de débogage portait le même marqueur qu’une carrière.
+		# Si elle est plus récente, continuer à chercher la vraie course.
+		if id != SLOTS[mode] and _decode(id, row).is_empty():
+			continue
+		slots[mode] = {"id": id, "lap": row.lap}
+	return slots
 
 
-func restore(id: String, mode := Mode.ALL) -> Dictionary:
-	var row := _read(id, DirAccess.open(_base_dir), mode)
-	if row.is_empty():
+func restore(id: String, mode: Mode) -> Dictionary:
+	var row := _read(id, DirAccess.open(_base_dir))
+	if row.is_empty() or (row.version == COOP_VERSION) != (mode == Mode.COOP):
 		return {}
+	return _decode(id, row)
+
+
+func _decode(id: String, row: Dictionary) -> Dictionary:
 	if row.version == COOP_VERSION:
 		var race := Snapshot.decode_coop(row.snapshot)
 		if race == null or not _matches(row, race.camera_run()):
@@ -119,12 +122,17 @@ func restore(id: String, mode := Mode.ALL) -> Dictionary:
 			coaches.append(info.coach)
 		return {"race": race, "mode": row.mode, "coaches": coaches, "presentation": row.presentation}
 	var run := Snapshot.decode(row.snapshot)
-	if run == null or not _matches(row, run):
+	if run == null or not _matches(row, run) or row.level_test_laps != -1 \
+			or run.debug_boss_lap > 0 or not run.debug_giant_id.is_empty():
 		return {}
-	return {"run": run, "coach": row.coach, "level_test_laps": row.level_test_laps, "presentation": row.presentation}
+	# Seul un checkpoint de la version courante peut ouvrir une session mondiale.
+	var key := ""
+	if id == SLOTS[Mode.SOLO] and row.get("game_version") == CabinetStore.game_version():
+		key = row.get("checkpoint", "")
+	return {"run": run, "coach": row.coach, "presentation": row.presentation, "checkpoint": key}
 
 
-func _read(id: String, dir: DirAccess, mode: Mode) -> Dictionary:
+func _read(id: String, dir: DirAccess) -> Dictionary:
 	if not id.begins_with("run-") or not id.ends_with(".bs4") or not id.is_valid_filename():
 		return {}
 	if not dir or dir.is_link(id):
@@ -141,9 +149,6 @@ func _read(id: String, dir: DirAccess, mode: Mode) -> Dictionary:
 		return {}
 	var row = bytes_to_var(bytes)
 	if not row is Dictionary or row.is_typed() or not _valid(row):
-		return {}
-	var saved_mode := Mode.COOP if row.version == COOP_VERSION else Mode.SOLO
-	if mode != Mode.ALL and mode != saved_mode:
 		return {}
 	return row
 
@@ -186,6 +191,9 @@ static func _valid(row: Dictionary) -> bool:
 		return false
 	match row.version:
 		SOLO_VERSION:
+			var key = row.get("checkpoint", "")
+			if not key is String or (not key.is_empty() and (key.length() != 64 or not key.is_valid_hex_number(false))):
+				return false
 			if row.has("players") or not _valid_player(row) or not row.get("level_test_laps") is int \
 					or row.level_test_laps < -1 or row.level_test_laps > Run.MAX_LEVEL_TEST_LAPS:
 				return false

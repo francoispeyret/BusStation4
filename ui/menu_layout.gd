@@ -94,7 +94,7 @@ func _ready() -> void:
 	%Initials.add_theme_font_size_override("font_size", 28)
 	%Summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	%Summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	for button: Button in [%SaveRun, %BossDebugSelect, %GiantDebugSelect, %Home, %CommandsButton,
+	for button: Button in [%BossDebugSelect, %GiantDebugSelect, %Home, %CommandsButton,
 			%EndRun, %MoreBack, %CinematicButton, %HelpKeys, %Updates, %Credits]:
 		var kind := "gold" if button == %CinematicButton else "cream"
 		Pixel.button(button, "coral" if button == %EndRun else kind, 26)
@@ -318,8 +318,8 @@ func _race_actions() -> void:
 		_results()
 		return
 	var y := 184
-	var actions := [%Primary, %SaveRun, %Settings, %HelpKeys, %EndRun, %Quit] if menu.race_pause else [
-		%Primary, %SaveRun, %CommandsButton, %Scores, %Settings, %More, %EndRun]
+	var actions := [%Primary, %Settings, %HelpKeys, %EndRun, %Quit] if menu.race_pause else [
+		%Primary, %CommandsButton, %Scores, %Settings, %More, %EndRun]
 	for b: Button in actions:
 		if b.visible:
 			_place(b, 0 if b.get_parent() == board else 54, y, 357, 54)

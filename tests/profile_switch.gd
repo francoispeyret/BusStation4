@@ -170,9 +170,9 @@ func _exercise() -> void:
 	game.get_node("%Primary").pressed.emit()
 	_check(game.run.guidance_enabled and not guidance.is_visible_in_tree(),
 		"Le guidage reste actif au départ après un changement de bus")
+	game._save_checkpoint()
 	game._pause()
-	await game._save_run()
-	var saves := RunStore.new(game.profiles.directory(1)).list_runs()
+	var saves := RunStore.new(game.profiles.directory(1)).checkpoints()
 	_check(saves.size() == 1 and not menu.is_visible_in_tree(), "Sauvegarde dans le profil, avatar masqué en pause")
 	game._home()
 	await _sign_out()
@@ -218,12 +218,8 @@ func _exercise() -> void:
 	game.menu.close_panel()
 	profile.save_score("NOE", 9876, 98.0)
 	game.get_node("%LoadRun").pressed.emit()
-	_check(game.get_node("%RunSaves/Notice").is_visible_in_tree(), "Aucune sauvegarde de Lia chez Noé")
-	if saves.size() == 1:
-		game._load_run(saves[0].id)
-		_check(game.screen == game.Screen.HOME, "Même avec son identifiant, la course de Lia reste inaccessible")
-	game.menu.close_panel()
-
+	_check(game.get_node("%LoadRun").disabled and game.screen == game.Screen.HOME,
+		"Aucun checkpoint de Lia chez Noé")
 	# Interrompre la révélation d’un bus ne la valide pas pour l’autre pilote.
 	profile.unlock_coach(Store.SPIDER_REWARD_COACH)
 	game._home()
@@ -256,9 +252,6 @@ func _exercise() -> void:
 		and ranking.get_root().get_child(1).get_text(1) == "LIA", "Les résultats des deux profils sont classés ensemble")
 	game.menu.close_panel()
 	game.get_node("%LoadRun").pressed.emit()
-	var rows: VBoxContainer = game.get_node("%RunSaves").rows
-	if rows.get_child_count() == 1:
-		rows.get_child(0).pressed.emit()
 	_check(game.screen == game.Screen.PAUSED and game._race_coach == "lagon", "Reprise après modification du profil")
 	_check(game.get_node("%Road")._stage._style == style, "La course sauvegardée retrouve les pièces du pilote")
 	_check(game.run.guidance_enabled, "La reprise respecte le guidage de la course sauvegardée")

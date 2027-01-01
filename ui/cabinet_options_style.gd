@@ -12,6 +12,7 @@ const GOLD := Page.GOLD
 const PAPER := Page.CREAM
 const MUTED := Color("75505a")
 const COMPACT_WIDTH := 920
+const SCORES_COMPACT_WIDTH := 980
 static var _keycaps: Dictionary[Color, Dictionary] = {}
 
 
@@ -68,9 +69,13 @@ static func setup(root: Control) -> void:
 			Page.label(cell, 23, 700)
 	var scores: VBoxContainer = root.get_node("ScoresPanel")
 	var fit := func():
-		var slim := scores.size.x < COMPACT_WIDTH
+		var slim := scores.size.x < SCORES_COMPACT_WIDTH
 		_tabs(root.get_node("%ScoreTabs"), slim)
-		_tabs(root.get_node("%MetricTabs"), slim)
+		_tabs(root.get_node("%ResumeTabs"), slim)
+		var metrics: TabBar = root.get_node("%MetricTabs")
+		_tabs(metrics, slim)
+		if metrics.tab_count == 4:
+			metrics.set_tab_title(3, "Chrono" if slim else "Chrono des 8 boss")
 		scores.add_theme_constant_override("separation", 6 if slim else 10)
 		root.get_node("%ScoreVersion").visible = not slim
 		root.get_node("%ScoreIntro").visible = not slim

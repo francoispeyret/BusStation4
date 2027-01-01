@@ -60,6 +60,7 @@ var _inset := 0.0
 var _extra := 0.0
 var _focus: Button
 var _keyboard := false
+var _checkpoint_error_time := 0.0
 var _retracting := false
 var _badge := StyleBoxFlat.new()
 var _shadow := StyleBoxFlat.new()
@@ -278,6 +279,7 @@ func _visibility() -> void:
 
 func _clear_interaction() -> void:
 	_document = null
+	_checkpoint_error_time = 0.0
 	_reset_sheet()
 	_select_page(false, false)
 	_focus = null
@@ -352,6 +354,8 @@ func arrange(area: Vector2, more: bool, travelling := false, factor := Vector2.O
 	_glass.set_shader_parameter("extent", _windshield.size)
 	var animate: bool = is_visible_in_tree() and not travelling and not %Road._stage.reduced_motion
 	_set_guidance(%Guidance.button_pressed, animate)
+	_parts.Load.material_override.set_shader_parameter(&"locked", %LoadRun.disabled)
+	_parts.LoadCoop.material_override.set_shader_parameter(&"locked", %LoadCoopRun.disabled)
 	_select_page(more, animate)
 	show()
 	if _travelling:
@@ -442,6 +446,12 @@ func focus_links() -> void:
 		%Credits.focus_neighbor_right = %Credits.get_path_to(%MoreBack)
 		%MoreBack.focus_neighbor_top = %MoreBack.get_path_to(%Updates)
 		%Updates.focus_neighbor_bottom = %Updates.get_path_to(%MoreBack)
+	else:
+		# Sauter un dossier vide sans passer à la reprise de l’autre mode.
+		%Primary.focus_neighbor_right = %Primary.get_path_to(%WorkshopButton if %LoadRun.disabled else %LoadRun)
+		%Coop.focus_neighbor_right = %Coop.get_path_to(%HangarTab if %LoadCoopRun.disabled else %LoadCoopRun)
+		%WorkshopButton.focus_neighbor_left = %WorkshopButton.get_path_to(%Primary if %LoadRun.disabled else %LoadRun)
+		%HangarTab.focus_neighbor_left = %HangarTab.get_path_to(%Coop if %LoadCoopRun.disabled else %LoadCoopRun)
 	_ranking.focus_neighbor_bottom = _ranking.get_path_to(%Guidance)
 	%Guidance.focus_neighbor_bottom = %Guidance.get_path_to(%Garage)
 	%Guidance.focus_neighbor_top = %Guidance.get_path_to(_ranking)
@@ -452,7 +462,7 @@ func _emphasize(button: Button, active: bool) -> void:
 	if not visible or _travelling:
 		return
 	var part := _parts[_buttons[button]]
-	part.material_override.set_shader_parameter("highlight", 1.0 if active else 0.0)
+	part.material_override.set_shader_parameter("highlight", 1.0 if active and not button.disabled else 0.0)
 
 
 func _focus_button(button: Button) -> void:
@@ -501,7 +511,16 @@ func _honk() -> void:
 	_sway()
 
 
+func checkpoint_error() -> void:
+	_checkpoint_error_time = 4.0
+	queue_redraw()
+
+
 func _process(delta: float) -> void:
+	if _checkpoint_error_time > 0.0:
+		_checkpoint_error_time -= delta
+		if _checkpoint_error_time <= 0.0:
+			queue_redraw()
 	if not _travelling:
 		_update_light(0.0)
 	var reduced: bool = _options.reduced_motion
@@ -684,8 +703,12 @@ func _draw() -> void:
 	draw_string(FONT, Vector2(x+21,caption_y), coach, HORIZONTAL_ALIGNMENT_CENTER, 152, px, INK)
 	draw_string(FONT, Vector2(x+10,y+865), %CoachIndex.text, HORIZONTAL_ALIGNMENT_CENTER, 174, 15, PAPER)
 	draw_string(FONT, Vector2(x+913,y+935), %HomeVersion.text, HORIZONTAL_ALIGNMENT_CENTER, 165, 16, PAPER)
-	if %Primary.disabled and not _sheet and not _travelling:
-		var message: String = %Primary.tooltip_text
+	var message: String = %Primary.tooltip_text if %Primary.disabled else ""
+	if _checkpoint_error_time > 0.0:
+		message = "Reprise impossible. Le point de reprise est absent ou endommagé."
+	elif _keyboard and _focus in [%LoadRun, %LoadCoopRun] and _focus.is_visible_in_tree():
+		message = _focus.tooltip_text
+	if not message.is_empty() and not _sheet and not _travelling:
 		var width := FONT.get_string_size(message, HORIZONTAL_ALIGNMENT_CENTER, -1, 25).x + 56
 		var note := StyleBoxFlat.new()
 		note.bg_color = Color("301b30eb")

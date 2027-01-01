@@ -2,7 +2,7 @@ extends Control
 
 signal preferences_changed
 signal talent_points_changed
-signal world_requested(metric: String, legacy: bool)
+signal world_requested(metric: String, legacy: bool, resumed: bool)
 signal sharing_changed(enabled: bool)
 
 const Rules := preload("res://arcade/run/rules.gd")
@@ -20,6 +20,9 @@ var _world_configured := false
 var _profiles: Profiles
 var _pending_metric := ""
 var _pending_legacy := false
+var _pending_resumed := false
+var _resumed: bool:
+	get: return %ResumeTabs.current_tab == 1
 var _metric: String:
 	get: return Store.METRICS[%MetricTabs.current_tab]
 var talent_points: int:
@@ -89,13 +92,22 @@ func setup(road: Node, directory := "user://", store: Store = null) -> void:
 	%MetricTabs.focus_neighbor_top = %MetricTabs.get_path_to(%ScoreTabs)
 	%ScoreTabs.focus_neighbor_bottom = %ScoreTabs.get_path_to(%MetricTabs)
 	%ScoreTabs.focus_neighbor_right = %ScoreTabs.get_path_to(%Legacy)
+	%Legacy.focus_neighbor_bottom = %Legacy.get_path_to(%ResumeTabs)
+	%ResumeTabs.focus_neighbor_top = %ResumeTabs.get_path_to(%Legacy)
+	%MetricTabs.focus_neighbor_right = %MetricTabs.get_path_to(%ResumeTabs)
+	%ResumeTabs.focus_neighbor_left = %ResumeTabs.get_path_to(%MetricTabs)
 	%ScoreTabs.add_tab("Local")
 	%ScoreTabs.add_tab("Mondial solo")
+	%ResumeTabs.add_tab("Sans reprise")
+	%ResumeTabs.add_tab("Avec reprise")
+	%ResumeTabs.set_tab_tooltip(0, "Courses terminées sans charger de checkpoint. Les pauses sont autorisées.")
+	%ResumeTabs.set_tab_tooltip(1, "Courses reprises au moins une fois depuis un checkpoint.")
 	for title in ["Score", "Distance", "Difficulté", "Chrono des 8 boss"]:
 		%MetricTabs.add_tab(title)
 	%MetricTabs.set_tab_tooltip(2, "Difficulté maximale atteinte pendant la course.")
 	%MetricTabs.set_tab_tooltip(3, "Temps pour vaincre les huit boss, Michu compris, dans une même course.")
 	%ScoreTabs.tab_changed.connect(_refresh_ranking.unbind(1))
+	%ResumeTabs.tab_changed.connect(_refresh_ranking.unbind(1))
 	%MetricTabs.tab_changed.connect(_refresh_ranking.unbind(1))
 	%Legacy.toggled.connect(_refresh_ranking.unbind(1))
 	%RefreshWorld.pressed.connect(_request_world)
@@ -336,10 +348,10 @@ func acknowledge_coach_reveal(id: String) -> void:
 	_store.acknowledge_coach_reveal(id)
 
 
-func refresh_scores(notice := "") -> void:
-	for tabs: TabBar in [%ScoreTabs, %MetricTabs]:
+func refresh_scores(notice := "", resumed := false) -> void:
+	for tabs: TabBar in [%ScoreTabs, %MetricTabs, %ResumeTabs]:
 		tabs.set_block_signals(true)
-		tabs.current_tab = 0
+		tabs.current_tab = 1 if tabs == %ResumeTabs and resumed else 0
 		tabs.set_block_signals(false)
 	%Legacy.set_pressed_no_signal(false)
 	_refresh_ranking()
@@ -350,15 +362,17 @@ func refresh_scores(notice := "") -> void:
 func _refresh_ranking() -> void:
 	var world: bool = %ScoreTabs.current_tab == 1
 	var legacy: bool = %Legacy.button_pressed
-	%ScoreVersion.text = "Toutes versions" if legacy else ("Version live" if world else "v" + Store.game_version())
+	%ScoreVersion.text = "Legacy" if legacy else ("Version live" if world else "v" + Store.game_version())
 	%RefreshWorld.visible = world
 	%Ranking.accessibility_name = "Classement mondial solo" if world else "Classement local"
+	%Ranking.accessibility_name += " avec reprise" if _resumed else " sans reprise"
 	%ScoreIntro.text = "Top 100 mondial en solo" if world else "Les 10 meilleurs scores de chaque profil"
 	if world:
 		_request_world()
 	else:
-		var rows := _profiles.local_scores(_store, _metric, legacy)
-		_display_scores(rows, "Termine une course et signe ton résultat pour figurer ici.")
+		var rows := _profiles.local_scores(_store, _metric, legacy, _resumed)
+		_display_scores(rows, "Reprends une course depuis un checkpoint et signe ton résultat pour figurer ici."
+			if _resumed else "Termine une course sans charger de checkpoint et signe ton résultat pour figurer ici.")
 
 
 func _display_scores(rows: Array, empty_message: String) -> void:
@@ -393,11 +407,13 @@ func _request_world(force := false) -> void:
 		return
 	%ScoreMessage.text = "Chargement du classement mondial…"
 	%RefreshWorld.disabled = true
-	if not force and _pending_metric == _metric and _pending_legacy == %Legacy.button_pressed:
+	if not force and _pending_metric == _metric and _pending_legacy == %Legacy.button_pressed \
+			and _pending_resumed == _resumed:
 		return
 	_pending_metric = _metric
 	_pending_legacy = %Legacy.button_pressed
-	world_requested.emit(_pending_metric, _pending_legacy)
+	_pending_resumed = _resumed
+	world_requested.emit(_pending_metric, _pending_legacy, _pending_resumed)
 
 
 func show_world_scores(rows: Array, error := "", version := "") -> void:
@@ -437,5 +453,6 @@ func record_quest_bests(counts: Dictionary) -> void:
 	_store.record_quest_bests(counts)
 
 
-func save_score(initials: String, score: int, distance: float, difficulty := 0, speedrun_ms := 0, coach := "") -> bool:
-	return _store.add_score(initials, score, distance, difficulty, speedrun_ms, coach)
+func save_score(initials: String, score: int, distance: float, difficulty := 0, speedrun_ms := 0,
+		coach := "", resumed := false) -> bool:
+	return _store.add_score(initials, score, distance, difficulty, speedrun_ms, coach, resumed)

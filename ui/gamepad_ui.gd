@@ -118,8 +118,7 @@ func _process(_dt: float) -> void:
 
 
 func _refresh_prompt() -> void:
-	# Un bouton temporaire, comme une ligne de sauvegarde, peut avoir été
-	# supprimé avec son indicateur entre deux images.
+	# Un bouton temporaire peut avoir été supprimé avec son indicateur entre deux images.
 	if not is_instance_valid(_prompt):
 		_prompt = Control.new()
 		_prompt.name = "GamepadPrompt"

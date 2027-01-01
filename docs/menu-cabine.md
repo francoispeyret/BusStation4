@@ -17,7 +17,7 @@ Le pare-brise laisse environ 80 % de l’écran au paysage et à la route. Le vo
 | Pare-soleil, moitié gauche | Une feuille jaune pliée sur la droite forme une pochette aussi large que le pare-soleil. La couverture porte une couronne et le mot **Objectifs**. Juste en dessous, une feuille blanche laisse dépasser un trophée et le mot **Classement**. Chaque libellé est sélectionnable directement. |
 | Rétroviseur, quart supérieur droit | Le miroir cadre le regard de l’avatar actif. Un clic revient au choix des profils. Un sapin suspendu complète le décor. |
 | À gauche du volant | Interrupteur de **Guidage** avec voyant, puis sélecteur du bus avec sa miniature et ses deux flèches. |
-| Tableau de bord, moitié droite | **jouer** en orange au-dessus de **coop** en bleu. Les icônes à une et deux personnes distinguent les modes. Le petit dossier de chaque ligne ouvre les sauvegardes correspondantes. |
+| Tableau de bord, moitié droite | **jouer** en orange au-dessus de **coop** en bleu. Les icônes à une et deux personnes distinguent les modes. Le petit dossier de chaque ligne reprend le dernier checkpoint du mode choisi. |
 | À côté des départs | **Garage** au-dessus de **Hangar**, puis **Réglages** au-dessus de **+** et de la touche rouge **Quitter**. La pastille des points disponibles flotte sur le coin supérieur droit de Garage sans élargir le bouton. |
 
 La touche **+** fait glisser deux rangées de boutons. **Cinématique**, **Aide** et **Mises à jour** occupent la première. **Crédits** et la flèche de retour prennent la seconde. La touche rouge reste à sa place. **Réglages → Performances** permet de mesurer la fluidité sur cinq paysages, puis dans le Hangar et le Garage.
@@ -48,7 +48,7 @@ La pochette ouverte couvre environ **deux tiers de la surface de l’écran**. U
 
 Dans la vue **Local**, les colonnes indiquent le rang, le pilote, le score, la distance et le bus. Les trois premiers reçoivent une médaille. Un trait jaune et l’avatar signalent la ligne du joueur. Les flèches au bas de la feuille changent de page.
 
-La maquette montre le classement par score. Les onglets **Local** et **Mondial solo** conservent les [règles de classement et de partage](../README.md#classements-local-et-mondial), y compris les autres critères et le filtre de version. Le nom de profil et l’avatar restent sur l’appareil.
+La maquette montre le classement par score. Les onglets **Local** et **Mondial solo** conservent les [règles de classement et de partage](../README.md#classements-local-et-mondial), y compris les autres critères, le filtre de version et la séparation des courses avec ou sans reprise. Le nom de profil et l’avatar restent sur l’appareil.
 
 ## Retour et navigation proposés
 

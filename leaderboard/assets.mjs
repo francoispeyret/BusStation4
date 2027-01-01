@@ -4,7 +4,7 @@ import {copyFileSync, mkdirSync} from 'node:fs';
 const dir = new URL('./public/assets/', import.meta.url);
 mkdirSync(dir, {recursive: true});
 for (const path of [
-  'assets/boot-splash.png', 'assets/bus-mark.svg',
+  'assets/busstation4-title.png', 'assets/bus-mark.svg',
   'assets/rubik.woff2', 'assets/archivo-black.woff2',
   'credits/Rubik-OFL.txt', 'credits/ArchivoBlack-OFL.txt',
 ]) {
