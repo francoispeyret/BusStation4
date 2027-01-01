@@ -166,7 +166,7 @@ func _turn(path: float, dt: float, angle: float, grip: float) -> float:
 	# La roue intérieure se déleste. La trajectoire s’élargit sous un appui
 	# soutenu, mais le contre-braquage reste disponible immédiatement.
 	var lean := current_run().suspension.deflection.z * signf(angle)
-	grip *= 1.0 - 0.22 * smoothstep(0.055, 0.20, lean)
+	grip *= 1.0 - 0.22 * smoothstep(0.10, 0.20, lean)
 	var target := path / dt / WHEELBASE * tan(angle) * grip
 	var response := 32.0 if target * _yaw_rate < 0.0 else 21.0
 	var previous := _yaw_rate
