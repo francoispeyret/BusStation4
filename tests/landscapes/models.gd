@@ -131,52 +131,36 @@ func _check_salamander() -> void:
 
 
 func _check_ultra_cat() -> void:
-	# Le pouvoir conserve son propre modèle couché au bord de l’écran.
-	var cat := preload("res://view/giants/cat.gd").new()
+	var cat := preload("res://view/giants/seated_cat.gd").new()
 	var rig := cat._rig
 	var body := rig.get_node("Body") as MeshInstance3D
 	_check_facets(body.mesh, "Le chat du pouvoir ULTRA")
-	_check(absf(body.mesh.get_aabb().size.x - 43.0) < 0.5, "L’ULTRA chat tient sur sa barre lumineuse")
-	var chest := rig.find_bone("Chest")
-	var tip := rig.find_bone("Tail")
-	var head := rig.find_bone("Head")
-	var foreleg := rig.find_bone("Foreleg")
-	var paw := rig.find_bone("Paw")
-	cat.sample(0.0, false)
-	var down := rig.get_bone_pose(head)
-	var whiskers := cat.get_node("Moustaches") as MeshInstance3D
-	var reach := rig.get_bone_pose(foreleg) * rig.get_bone_pose(paw)
-	var rest := rig.get_bone_pose(chest)
-	var still := rig.get_bone_pose(tip)
-	cat.sample(2.0, false)
-	_check(rig.get_bone_pose(chest) != rest and rig.get_bone_pose(tip) != still,
+	cat.sample_spell(0.0, false, 0.0)
+	var reach := cat.paw_position()
+	var rest := SkeletonCheck.poses(rig)
+	cat.sample_spell(2.0, false, 1.0)
+	var strike := cat.paw_position()
+	_check(rig.get_bone_pose(cat._chest) != rest[cat._chest] and rig.get_bone_pose(cat._tail) != rest[cat._tail],
 		"Le chat respire et remue la queue")
-	var bent := rig.get_bone_pose(foreleg) * rig.get_bone_pose(paw)
-	_check(rig.get_bone_parent(paw) == foreleg and bent.origin.x > reach.origin.x + 1.5
-		and bent.origin.y > reach.origin.y + 1.0 and rig.get_bone_pose_rotation(paw).get_angle() > 0.65,
-		"Le chat soulève l’avant-bras et replie le poignet vers le museau")
-	cat.sample(4.5, false)
-	_check((rig.get_bone_pose(foreleg) * rig.get_bone_pose(paw)).is_equal_approx(reach), "La patte revient au bout de la barre")
-	cat.sample(3.1, false)
-	var up := rig.get_bone_pose(head)
-	var muzzle := up * down.affine_inverse()
-	var nose := Vector3(-7.12, 0.17, 7.18)
-	_check(absf(rig.get_bone_pose_rotation(head).get_angle() - 0.16) < 0.001,
-		"La tête du chat s’incline de 0,16 radian au maximum")
-	_check((muzzle * nose).y > nose.y + 1.7 and whiskers.transform.is_equal_approx(muzzle),
-		"Le chat relève la tête et les moustaches suivent le museau")
+	_check(rig.get_bone_parent(cat._paw) == cat._foreleg and strike.x < reach.x - 1.5
+		and strike.y > reach.y + 1.0 and rig.get_bone_pose_rotation(cat._paw).get_angle() > 0.5,
+		"Le chat lève la patte et rabat le poignet pour lancer la balle")
+	var distance := INF
+	for point in SkeletonCheck.vertices_at_pose(body, rig, Transform3D.IDENTITY):
+		distance = minf(distance, point.distance_to(strike))
+	_check(distance < 0.4, "La balle part de la patte du maillage animé")
+	cat.sample_spell(3.1, false, 0.0)
+	_check(cat.paw_position().is_equal_approx(reach), "La patte revient sur la barre après le tir")
+	var up := rig.get_bone_pose(cat._head)
+	_check(absf(rig.get_bone_pose_rotation(cat._head).get_angle() - 0.16) < 0.001
+		and up.origin.y > rest[cat._head].origin.y + 0.55, "Le chat relève le menton")
 	for t: float in [5.0, 5.9, 6.8, 7.2]:
-		cat.sample(t, false)
-		_check(rig.get_bone_pose(head).is_equal_approx(down) and whiskers.transform.is_equal_approx(Transform3D.IDENTITY)
-			and (rig.get_bone_pose(foreleg) * rig.get_bone_pose(paw)).is_equal_approx(reach),
-			"Le chat retrouve sa pose initiale et garde la patte tendue pendant la pause")
-	cat.sample(10.3, false)
-	_check(rig.get_bone_pose(head).is_equal_approx(up), "Le chat relève la tête au cycle suivant")
-	cat.sample(3.1, true)
-	_check(rig.get_bone_pose(head).is_equal_approx(down) and whiskers.transform.is_equal_approx(Transform3D.IDENTITY)
-		and rig.get_bone_pose(chest) == rest and rig.get_bone_pose(tip) == still
-		and (rig.get_bone_pose(foreleg) * rig.get_bone_pose(paw)).is_equal_approx(reach),
-		"Les animations réduites immobilisent le chat")
+		cat.sample_spell(t, false, 0.0)
+		_check(rig.get_bone_pose(cat._head).is_equal_approx(rest[cat._head]), "Le chat repose la tête entre deux cycles")
+	cat.sample_spell(10.3, false, 0.0)
+	_check(rig.get_bone_pose(cat._head).is_equal_approx(up), "Le chat relève la tête au cycle suivant")
+	cat.sample_spell(3.1, true, 1.0)
+	_check(SkeletonCheck.poses(rig) == rest, "Les animations réduites immobilisent le chat même pendant un tir")
 	cat.free()
 
 

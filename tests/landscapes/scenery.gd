@@ -226,6 +226,8 @@ func _check_cat_square(plot: Section.Population, center: float) -> void:
 	var cat := place.get_node("Chat") as SeatedCat
 	var body := cat._rig.get_node("Body") as MeshInstance3D
 	_check_facets(body.mesh, "Le Chat du Village")
+	_check(cat.position.is_equal_approx(Vector3(-1.5, Square.PAVEMENT, 1.2)) and is_equal_approx(cat.rotation.y, 0.25)
+		and is_equal_approx(body.mesh.get_aabb().size.y, 26.0), "Le Chat garde sa position, son orientation et ses 26 m")
 	var tower := place.get_node("Beffroi") as MeshInstance3D
 	var footprint := (place.transform * cat.transform) * body.mesh.get_aabb().grow(1.2)
 	for surface in tower.mesh.get_surface_count():
@@ -247,7 +249,7 @@ func _check_cat_square(plot: Section.Population, center: float) -> void:
 	plot.run.road_z = center
 	plot.animate(1.4, false)
 	_check(cat._rig.get_bone_pose(cat._head) != head, "Le Chat tourne la tête au passage du bus")
-	_check(_cat_eyes_follow_head(cat), "Les deux yeux du Chat restent solidaires de la tête au passage du bus")
+	_check(_cat_face_follows_head(cat, body), "Les deux yeux du Chat restent solidaires de la tête au passage du bus")
 	plot.animate(4.0, true)
 	_check(SkeletonCheck.poses(cat._rig) == rest, "Les animations réduites figent le Chat sur la place")
 	plot.animate(5.8, false)
@@ -262,17 +264,22 @@ func _check_cat_square(plot: Section.Population, center: float) -> void:
 	_check(walkers > 0, "La place du Chat conserve ses piétons")
 
 
-func _cat_eyes_follow_head(cat: SeatedCat) -> bool:
-	var eyes := cat._rig.get_node_or_null("Eyes") as MeshInstance3D
-	if not eyes or not eyes.skin or eyes.get_node_or_null(eyes.skeleton) != cat._rig:
-		return false
-	var vertices: PackedVector3Array = eyes.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var posed := SkeletonCheck.vertices_at_pose(eyes, cat._rig, Transform3D.IDENTITY)
+func _cat_face_follows_head(cat: SeatedCat, body: MeshInstance3D) -> bool:
+	# Les yeux et les moustaches font partie du pelage texturé.
+	var vertices: PackedVector3Array = body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var posed := SkeletonCheck.vertices_at_pose(body, cat._rig, Transform3D.IDENTITY)
 	var head := cat._rig.get_bone_pose(cat._head) * cat._rig.get_bone_rest(cat._head).affine_inverse()
+	var left := false
+	var right := false
 	for i in vertices.size():
-		if posed[i].distance_to(head * vertices[i]) > 0.001:
+		var vertex := vertices[i]
+		if vertex.y < 18.0 or vertex.z < 8.0:
+			continue
+		if posed[i].distance_to(head * vertex) > 0.001:
 			return false
-	return not vertices.is_empty()
+		left = left or vertex.x < 2.0
+		right = right or vertex.x > 4.0
+	return left and right
 
 
 func _check_cat_feet(cat: SeatedCat, body: MeshInstance3D) -> void:
@@ -285,12 +292,12 @@ func _check_cat_feet(cat: SeatedCat, body: MeshInstance3D) -> void:
 			on_square = false
 		if local.y > Square.PAVEMENT + 0.03:
 			continue
-		if point.z < -4.0:
+		if point.z < -4.0 and point.x > -4.0:
 			supports[0] = true
-		elif point.z > 9.0:
+		elif point.x < -5.0 and point.z > 1.0:
 			supports[1] = true
-		elif point.z > 3.5 and point.x > 0.5:
-			supports[2 if point.x < 4.0 else 3] = true
+		elif point.z > 5.0 and point.x > 2.0:
+			supports[2 if point.x < 5.5 else 3] = true
 	_check(on_square and not supports.has(false),
 		"Le bassin, la queue et les deux pattes avant restent sur les dalles, à l’écart des façades")
 
