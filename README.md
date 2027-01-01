@@ -63,6 +63,12 @@ Une sauvegarde conserve le réglage de chaque bus au moment de la course. En sol
 
 Au départ, à la sortie du quai et quand vous reprenez le volant après le dialogue ou la défaite d’un boss, vous bénéficiez de **50 m de protection** contre les dégâts. Le compteur diminue avec les mètres conduits, y compris si vous avez désactivé les animations. Les glissades, les panneaux STOP et les radars restent actifs.
 
+## Interface de course
+
+En haut de l’écran, le drapeau à damier indique le tour, la distance apparaît au centre et le bras indique le pourcentage de difficulté. En solo, le cadran affiche la vitesse réelle à gauche des trois cœurs. Chaque cœur se vide par quarts dans le sens des aiguilles d’une montre. L’icône bleue apparaît dès que vous avez un bouclier ou un pare-choc. Avec un pare-choc, son remplissage indique les quarts de cœur bonus restants.
+
+Le score et le combo se trouvent en bas à droite. En coop, chaque pilote conserve ses points et son combo de son côté de l’écran. Le cadran commun sépare les deux réserves de vie.
+
 ## Gains de points
 
 Les gains rapprochés s’additionnent dans un même montant doré à côté du bus. Les chiffres rebondissent à chaque gain et le son devient de plus en plus aigu, jusqu’au dixième gain. Après 1,05 seconde sans gain, la série se termine. En coop, chaque pilote a son propre cumul.
@@ -291,7 +297,7 @@ En coop locale, les deux pilotes jouent avec les pouvoirs du profil actif. En LA
 
 ### Sorts et effets
 
-Quand vous ramassez un objet, son icône glisse depuis la gauche et se place au-dessus du kilométrage. Le son du gain se déclenche au ramassage, même si une autre icône est encore visible. En coop, les icônes de **J1** apparaissent au même endroit et celles de **J2** arrivent par la droite, à la même hauteur. Les deux pilotes peuvent voir leurs gains en même temps. Pour chacun, les icônes se succèdent dans l’ordre du ramassage.
+En solo, les objets ramassés apparaissent au-dessus du score. Le turbo y reste visible pendant son effet et laisse la place aux autres ramassages. Le son du gain se déclenche au ramassage, même si une autre icône est encore visible. En coop, les icônes de **J1** arrivent par la gauche et celles de **J2** arrivent par la droite, à la même hauteur. Les deux pilotes peuvent voir leurs gains en même temps. Pour chacun, les icônes se succèdent dans l’ordre du ramassage.
 
 Les récompenses **AIRSTYLE** apparaissent du même côté que les objets ramassés. Leur animation dure **2,5 secondes**. Un nuage de fumée laisse place à une explosion de la couleur du gain, accompagnée du son de sa rareté. La silhouette du pouvoir prend ses couleurs et un reflet la traverse. Le pouvoir est acquis dès l’atterrissage. Avec les animations réduites, les objets ramassés apparaissent en fondu et les récompenses AIRSTYLE sont visibles immédiatement.
 

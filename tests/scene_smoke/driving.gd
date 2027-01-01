@@ -52,7 +52,7 @@ func check_driving(arcade: Node) -> void:
 	_key(KEY_DOWN, false)
 	_check(arcade.run.depth_offset == 0.0 and arcade.run.target_speed < 70.0 and not arcade.run.braking,
 		"Maintenir la flèche du bas réduit la consigne à la butée proche")
-	# C'est pendant le transport par la soucoupe que le cadran réapparaissait.
+	# Le transport par la soucoupe dépasse la plage de vitesse du régulateur.
 	var flight := Run.new()
 	flight.start(11)
 	flight.store_spell("alien")
@@ -61,8 +61,8 @@ func check_driving(arcade: Node) -> void:
 		flight.step(0.2, 0.0, false)
 	arcade._refresh_hud(flight, 0.0)
 	_check(flight.alien_ride.get("phase") == "carry" and flight.speed > 200.0
-		and not arcade.get_node("%HUD").has_node("Speed") and arcade.get_node("%Life").is_visible_in_tree(),
-		"Le vol en soucoupe conserve les cœurs sans afficher de compteur de vitesse")
+		and arcade.get_node("%Speed").speed == roundi(flight.speed) and arcade.get_node("%Life").is_visible_in_tree(),
+		"Le vol en soucoupe conserve les cœurs et affiche la vitesse réelle")
 	arcade._refresh_hud(arcade.run, 0.0)
 	_key(KEY_P, true)
 	_key(KEY_P, false)
@@ -106,7 +106,7 @@ func check_benchmark(arcade: Node) -> void:
 	_check(arcade.benchmark.run.speed > 150 and arcade.benchmark.run.shared_rocket_active(),
 		"La fusée propulse le bus au-delà de 150 km/h")
 	_check(arcade.get_node("%Readings").distance.begins_with("3,") and
-		arcade.get_node("%Readings").unit == "km" and not arcade.get_node("%Combo").visible,
+		arcade.get_node("%Readings").unit == "km" and not arcade.get_node("%Combo").visible and not arcade.get_node("%Speed").visible,
 		"Le benchmark sépare le chronomètre du score et conserve la distance en kilomètres")
 	_benchmark_at(arcade, 74.0)
 	_check(arcade.benchmark.run.rocket_grace > 0 and not arcade.benchmark.run.shared_rocket_active(),
